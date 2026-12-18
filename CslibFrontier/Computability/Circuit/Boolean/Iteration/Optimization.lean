@@ -14,7 +14,6 @@ import CslibFrontier.Tactic.NatLog
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!

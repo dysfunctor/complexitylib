@@ -238,8 +238,9 @@ theorem le_of_solves_freqMoment {σ : Type*} {n b r k : ℕ} {ε : ℝ} (hk : k 
       exact fun h => hA (by rw [h, disjointness_eq_decide_freqMoment_eq hk])
   exact PublicCoin.le_of_ecomplexityFun_disjointness_le hε hr (by exact_mod_cast hcc)
 
-/-- **Computing `F_k` exactly needs `Ω(n)` bits of memory, even with randomness**
-[AlonMatiasSzegedy1999, Proposition 3.8], for error `1 / 3`: `n ≤ 36864 (b + 1) + 2 ^ 12`. -/
+/-- **Computing `F_k` exactly needs `Ω(n)` bits of memory, even with randomness**, for `k ≠ 1`
+[AlonMatiasSzegedy1999, Proposition 3.8]: the case `ε = 1 / 3` of `le_of_solves_freqMoment`, with
+`n ≤ 36864 (b + 1) + 2 ^ 12`. -/
 theorem le_of_solves_freqMoment_one_third {σ : Type*} {n b k : ℕ} (hk : k ≠ 1)
     (μ : Randomized σ (Fin n × Fin 3) ℕ)
     (hμ : μ.Solves (1 / 3) (fun s c => c = freqMoment k s) (2 * n)) (hspace : μ.SpaceLE n b) :

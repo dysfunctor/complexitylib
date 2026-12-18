@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.AdviceCuts
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphCutCurve
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.SectionProjection
-public import CslibFrontier.Foundations.RingTheory.MvPolynomial.RationalImageFiltration
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.SectionProjection
+import CslibFrontier.Foundations.RingTheory.MvPolynomial.RationalImageFiltration
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.AffineSectionDegree
 
 /-!
@@ -19,6 +19,13 @@ import CslibFrontier.Foundations.RingTheory.MvPolynomial.AffineSectionDegree
 The pivot clears every parameter ratio and raises the numerator degree of every output
 by at most one. The degree filtration of the graph therefore grows at most as fast as
 the polynomial ring on the original parameters with its cutoff multiplied by 2n.
+
+## Main results
+
+* `graphChart_finrank_le_choose` bounds the filtered dimension at every degree.
+* `graphChart_weighted_components_le` bounds the number of components after weighted cuts.
+* `graphChart_projected_fiber_relation` bounds the degree of a polynomial relation on a
+  dependent projection of the reduced fiber.
 -/
 
 public section
@@ -80,9 +87,7 @@ private theorem chart_filtration_data (k : Type*) [Field k] (m s n : ℕ)
   have hg : Algebra.adjoin k (Set.range x) = ⊤ := by
     rw [Algebra.adjoin_range_eq_range_aeval, he, AlgHom.range_eq_top]
     exact G.rangeRestrict_surjective
-  have ht := (algebraicIndependent_graphChartCoord k m s n j).lift_cardinalMk_le_trdeg
-  have hh : Fintype.card (Param m s n) ≤ Algebra.trdeg k G.range := by
-    simpa [Cardinal.mk_fintype] using ht
+  have hh := (trdeg_graphChart_eq k m s n j).ge
   refine ⟨hg, hh, ?_⟩
   intro N
   let W := evalFiltration k x N
@@ -98,12 +103,13 @@ private theorem chart_filtration_data (k : Type*) [Field k] (m s n : ℕ)
 
 /-- All minimal components on a standard chart cut by any family of affine
 linear forms fit within the degree bound (2n)^h. -/
-theorem graphChart_component_count_le (k : Type*) [Field k] (m s n : ℕ) [Finite (DegreeIndex m n)]
-    (hn : 1 ≤ n) (j : Option (Param m s n)) {T : Type*} [Finite T]
+theorem graphChart_component_count_le (k : Type*) [Field k] (m s n : ℕ)
+    (hn : 1 ≤ n) (j : Option (Param m s n)) {T : Type*}
     (L : T → MvPolynomial (Option (Param m s n) ⊕ DegreeIndex m n) k)
     (hL : ∀ t, (L t).totalDegree ≤ 1) :
     (Ideal.span (Set.range ((graphChartEval k m s n j).rangeRestrict ∘ L))).minimalPrimes.ncard ≤
       (2 * n) ^ Fintype.card (Param m s n) := by
+  let : Finite (DegreeIndex m n) := (Finsupp.finite_of_degree_eq (σ := Fin m) n).to_subtype
   let G := graphChartEval k m s n j
   let x := G.rangeRestrict ∘ X
   obtain ⟨hg, hh, hb⟩ := chart_filtration_data k m s n hn j
@@ -155,7 +161,7 @@ theorem graphChart_weighted_components_le {E k : Type*} [Field E] [Field k]
 /-- Relations of dependent projections of the reduced marked graph fiber have degree at
 most (2n)^(2h), uniformly over chart, output values and linear projection. -/
 theorem graphChart_projected_fiber_relation {E k : Type*} [Field E] [Field k]
-    (m s n : ℕ) [Finite (DegreeIndex m n)] (hn : 1 ≤ n) (j : Option (Param m s n))
+    (m s n : ℕ) (hn : 1 ≤ n) (j : Option (Param m s n))
     (φ : E →+* k) (c : DegreeIndex m n → k) {l r : ℕ} (idx : Fin l → Param m s n)
     (w : Fin r → Fin l → E) :
     let z := graphChartCoord k m s n j ∘ idx
@@ -163,6 +169,7 @@ theorem graphChart_projected_fiber_relation {E k : Type*} [Field E] [Field k]
     let y := fun i => Ideal.Quotient.mk J.radical (sliceForm φ (w i) z)
     ¬AlgebraicIndependent k y → ∃ P : MvPolynomial (Fin r) k, P ≠ 0 ∧ aeval y P = 0 ∧
       P.totalDegree ≤ ((2 * n) ^ Fintype.card (Param m s n)) ^ 2 := by
+  let : Finite (DegreeIndex m n) := (Finsupp.finite_of_degree_eq (σ := Fin m) n).to_subtype
   intro z J y hdep
   let G := graphChartEval k m s n j
   let x := G.rangeRestrict ∘ X

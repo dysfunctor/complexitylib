@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Foundations.Data.Nat.Bits
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 
 /-!
 # The existing binary subtraction word algorithm

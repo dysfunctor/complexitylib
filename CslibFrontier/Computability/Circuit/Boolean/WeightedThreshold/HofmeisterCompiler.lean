@@ -144,7 +144,7 @@ theorem PUniformIntThrDepth_subset_PUniformExtMajDepth_succ (d : ℕ) :
   ∀ a k : ℕ, ∃ (n₀ : ℕ)
     (decideSAT : (Σ n, Circuit Unbounded.extSignature n 1) → Bool)
     (T S : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ),
-    ComputableInO decideSAT (Unbounded.encExtCircuit 1) encBool T S ∧
+    ComputableInOWithOutput decideSAT (Unbounded.encExtCircuit 1) encBool T S ∧
     (∀ c, n₀ ≤ c.fst → c.snd.depthWith majorityCost ≤ d → c.snd.depth ≤ 2 * (d + 1) →
       (Unbounded.encExtCircuit 1 c).length ≤ (c.fst + 1) ^ a →
       (decideSAT c = true ↔ c ∈ SignatureCircuitSAT (Unbounded.extInterpretation majority))) ∧
@@ -158,7 +158,7 @@ circuits (`encIntThresholdCircuit 1`). -/
   ∀ a k : ℕ, ∃ (n₀ : ℕ)
     (decideSAT : (Σ n, Circuit IntThreshold.signature n 1) → Bool)
     (T S : (Σ n, Circuit IntThreshold.signature n 1) → ℕ),
-    ComputableInO decideSAT (encIntThresholdCircuit 1) encBool T S ∧
+    ComputableInOWithOutput decideSAT (encIntThresholdCircuit 1) encBool T S ∧
     (∀ c, n₀ ≤ c.fst → c.snd.depth ≤ d →
       (encIntThresholdCircuit 1 c).length ≤ (c.fst + 1) ^ a →
       (decideSAT c = true ↔ c ∈ SignatureCircuitSAT IntThreshold.interpretation)) ∧
@@ -196,12 +196,12 @@ theorem lift_superpoly_savings_via_polytime
     (hf : ComputableInPolyTime f encA encB) (hsz : ∀ x, sizeB (f x) = sizeA x)
     (hPQ : ∀ x, P x → Q (f x)) (hSpec : ∀ x y, P x → SpecB (f x) y → SpecA x y)
     (hTarget : ∀ a' k : ℕ, ∃ (n₀ : ℕ) (alg : β → γ) (T S : β → ℕ),
-      ComputableInO alg encB encG T S ∧
+      ComputableInOWithOutput alg encB encG T S ∧
       (∀ b, n₀ ≤ sizeB b → Q b → (encB b).length ≤ (sizeB b + 1) ^ a' → SpecB b (alg b)) ∧
       ∃ M : ℕ, ∀ b, n₀ ≤ sizeB b → Q b → (encB b).length ≤ (sizeB b + 1) ^ a' →
         T b ≤ M * (2 ^ sizeB b / (sizeB b + 1) ^ k) + M) :
     ∀ a k : ℕ, ∃ (n₀ : ℕ) (alg : α → γ) (T S : α → ℕ),
-      ComputableInO alg encA encG T S ∧
+      ComputableInOWithOutput alg encA encG T S ∧
       (∀ x, n₀ ≤ sizeA x → P x → (encA x).length ≤ (sizeA x + 1) ^ a → SpecA x (alg x)) ∧
       ∃ M : ℕ, ∀ x, n₀ ≤ sizeA x → P x → (encA x).length ≤ (sizeA x + 1) ^ a →
         T x ≤ M * (2 ^ sizeA x / (sizeA x + 1) ^ k) + M := by
@@ -270,7 +270,7 @@ circuits with additive error `ε n`. -/
   ∀ a k : ℕ, ∃ (n₀ : ℕ)
     (approxCAPP : (Σ n, Circuit Unbounded.extSignature n 1) → ℚ)
     (T S : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ),
-    ComputableInO approxCAPP (Unbounded.encExtCircuit 1) encRat T S ∧
+    ComputableInOWithOutput approxCAPP (Unbounded.encExtCircuit 1) encRat T S ∧
     (∀ c, n₀ ≤ c.fst → c.snd.depthWith majorityCost ≤ d → c.snd.depth ≤ 2 * (d + 1) →
       (Unbounded.encExtCircuit 1 c).length ≤ (c.fst + 1) ^ a →
       |approxCAPP c - circuitAcceptProb (Unbounded.extInterpretation majority) c| ≤ ε c.fst) ∧
@@ -284,7 +284,7 @@ circuits with additive error `ε n`. -/
   ∀ a k : ℕ, ∃ (n₀ : ℕ)
     (approxCAPP : (Σ n, Circuit IntThreshold.signature n 1) → ℚ)
     (T S : (Σ n, Circuit IntThreshold.signature n 1) → ℕ),
-    ComputableInO approxCAPP (encIntThresholdCircuit 1) encRat T S ∧
+    ComputableInOWithOutput approxCAPP (encIntThresholdCircuit 1) encRat T S ∧
     (∀ c, n₀ ≤ c.fst → c.snd.depth ≤ d →
       (encIntThresholdCircuit 1 c).length ≤ (c.fst + 1) ^ a →
       |approxCAPP c - circuitAcceptProb IntThreshold.interpretation c| ≤ ε c.fst) ∧

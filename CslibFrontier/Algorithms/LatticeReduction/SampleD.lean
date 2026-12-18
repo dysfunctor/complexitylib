@@ -43,8 +43,6 @@ Gram–Schmidt centers.
 
 ## Main results
 
-* `Cslib.Algorithms.LatticeReduction.spanInt_discreteTopology`: the integer span of any
-  `ℝ`-linearly independent finite family is discrete.
 * `Cslib.Algorithms.LatticeReduction.sampleD_apply_toReal_proj`: exact pointwise product mass
   formula against `InnerProductSpace.gramSchmidtProj`.
 * `Cslib.Algorithms.LatticeReduction.sampleD_ge_ratio_mul_discreteGaussian`: pointwise ratio lower
@@ -88,7 +86,7 @@ private theorem gaussianMass_intLatticeReal_mem_Icc {s ε : ℝ} (hs : 0 < s) (h
     ZLattice.intLatticeReal s hs ε hε hη c
   simpa only [Module.finrank_self, pow_one, ZLattice.covolume_intLatticeReal, div_one] using h
 
-/-! ### Lattice coordinate setup and discreteness -/
+/-! ### Lattice coordinate setup -/
 
 section LatticeSetup
 
@@ -97,38 +95,6 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] {n : ℕ}
 private theorem norm_gramSchmidt_pos {B : Fin n → E} (hB : LinearIndependent ℝ B) (i : Fin n) :
     0 < ‖gramSchmidt ℝ B i‖ :=
   norm_pos_iff.mpr (gramSchmidt_ne_zero i hB)
-
-/-- The integer span of any `ℝ`-linearly independent finite family is discrete. -/
-theorem spanInt_discreteTopology {B : Fin n → E} (hB : LinearIndependent ℝ B) :
-    DiscreteTopology (Submodule.span ℤ (Set.range B)) := by
-  cases n with
-  | zero =>
-    have : Subsingleton (Submodule.span ℤ (Set.range B)) := by
-      refine ⟨fun x y => Subtype.ext ?_⟩
-      have hspan : Submodule.span ℤ (Set.range B) = ⊥ := by
-        rw [Set.range_eq_empty, Submodule.span_empty]
-      have hx : (x : E) = 0 := (Submodule.mem_bot ℤ).mp (hspan ▸ x.property)
-      have hy : (y : E) = 0 := (Submodule.mem_bot ℤ).mp (hspan ▸ y.property)
-      rw [hx, hy]
-    infer_instance
-  | succ m =>
-    let δ : ℝ := Finset.univ.inf' Finset.univ_nonempty fun i => ‖gramSchmidt ℝ B i‖
-    have hδ : 0 < δ := (Finset.lt_inf'_iff _).2 fun i _ => norm_gramSchmidt_pos hB i
-    refine discreteTopology_iff_isOpen_singleton.mpr fun x => ?_
-    have hball : Metric.ball x δ = {x} := by
-      ext y
-      simp only [Metric.mem_ball, Set.mem_singleton_iff]
-      refine ⟨fun hlt => ?_, fun h => h ▸ by simpa using hδ⟩
-      by_contra hne
-      have hsub_ne : (y : E) - (x : E) ≠ 0 := fun h0 => hne (Subtype.ext (sub_eq_zero.mp h0))
-      obtain ⟨i, hi⟩ := exists_norm_gramSchmidt_le_of_mem_span_int (𝕜 := ℝ)
-        (Submodule.sub_mem _ y.property x.property) hsub_ne
-      have hle : δ ≤ ‖gramSchmidt ℝ B i‖ := Finset.inf'_le _ (Finset.mem_univ i)
-      have hdist : dist y x = ‖(y : E) - (x : E)‖ := by
-        rw [Subtype.dist_eq, dist_eq_norm]
-      linarith
-    rw [← hball]
-    exact Metric.isOpen_ball
 
 private def intComb (B : Fin n → E) (z : Fin n → ℤ) : Submodule.span ℤ (Set.range B) :=
   ⟨∑ i : Fin n, z i • B i,

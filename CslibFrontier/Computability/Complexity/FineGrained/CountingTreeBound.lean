@@ -30,7 +30,7 @@ Specifically:
   `CountingSparsify.countingTreeBound_countingThresholdBase` proves `CountingTreeBound`
   unconditionally for every `1 ≤ K` and `1 ≤ B`.
 
-We then specialize the correctness and native `ComputableInO` transfer theorems of
+We then specialize the correctness and native `ComputableInOWithOutput` transfer theorems of
 `CountingSparsification` and `ThreeOccurrenceReduction` both for any budget-satisfying `M` and
 unconditionally at `M = countingThresholdBase K B`.
 
@@ -46,7 +46,8 @@ unconditionally at `M = countingThresholdBase K B`.
   correctness of `CountingSparsify.search` without an external `CountingTreeBound` witness.
 * `Cslib.Complexity.CountingSparsify.exists_computableInO_search_of_budget`,
   `Cslib.Complexity.CountingSparsify.exists_computableInO_search_countingThresholdBase`: native
-  `ComputableInO ... T T` time-and-space transfer certificates for `CountingSparsify.search`.
+  `ComputableInOWithOutput ... T T` time-and-space transfer certificates for
+  `CountingSparsify.search`.
 * `Cslib.Complexity.CountingSparsify.exists_computableInO_search_threeOccurrence_promise_of_budget`,
   `Cslib.Complexity.CountingSparsify.exists_computableInO_search_threeOccurrence_of_budget`,
   `Cslib.Complexity.CountingSparsify.exists_computableInO_search_threeOccurrence_thresholdBase`:
@@ -148,21 +149,23 @@ theorem search_eq_modelCount_countingThresholdBase {k B : ℕ} (hkK : k ≤ K) (
 
 include hM hK in
 /-- **Time and space of `search` under the integer parameter budget.**
-Given a total leaf routine `g` with `hg : ComputableInO g encCNF encNat t t` satisfying the global
+Given a total leaf routine `g` with `hg : ComputableInOWithOutput g encCNF encNat t t` satisfying
+the global
 bound `ht` (`O(2 ^ (δ * ψ.length) * (|encCNF ψ| + 1) ^ e)`) for every `ψ : CNF ℕ` and bounded by
 `2 ^ ψ.numVars` on sparse width-`≤ k` formulas, `search M K k B g` has a combined time-and-space
-certificate `ComputableInO (search M K k B g) encCNF encNat T T` with fixed-parameter transfer
+certificate `ComputableInOWithOutput (search M K k B g) encCNF encNat T T` with fixed-parameter
+transfer
 bound `T φ ≤ C₀ * (2 ^ ((1 / B + occBound K M * δ) * φ.numVars) * (|encCNF φ| + 1) ^ E) + C₀`. -/
 theorem exists_computableInO_search_of_budget (hM2 : 2 ≤ M) {k B : ℕ} (hkK : k ≤ K) (hB : 1 ≤ B)
     (hbudget : 2 ≤ K → countingBChoiceCoeff K ≤ M ∧
       B * countingBChoiceCoeff K * Nat.clog 2 (4 * countingDepthCoeff K M * M) ≤ M)
-    {g : CNF ℕ → ℕ} {t : CNF ℕ → ℕ} (hg : ComputableInO g encCNF encNat t t)
+    {g : CNF ℕ → ℕ} {t : CNF ℕ → ℕ} (hg : ComputableInOWithOutput g encCNF encNat t t)
     (hg_le : ∀ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ k) →
       isSparse (countingThreshold M) K ψ = true → g ψ ≤ 2 ^ ψ.numVars)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
     (ht : ∀ ψ : CNF ℕ, (t ψ : ℝ) ≤ c * (2 ^ (δ * ψ.length) * ((encCNF ψ).length + 1) ^ e) + c) :
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (search M K k B g) encCNF encNat T T ∧
+      ComputableInOWithOutput (search M K k B g) encCNF encNat T T ∧
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * δ) * φ.numVars) *
           (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ :=
@@ -172,13 +175,13 @@ theorem exists_computableInO_search_of_budget (hM2 : 2 ≤ M) {k B : ℕ} (hkK :
 include hK in
 /-- **Unconditional time and space of `search` at `countingThresholdBase K B`.** -/
 theorem exists_computableInO_search_countingThresholdBase {k B : ℕ} (hkK : k ≤ K) (hB : 1 ≤ B)
-    {g : CNF ℕ → ℕ} {t : CNF ℕ → ℕ} (hg : ComputableInO g encCNF encNat t t)
+    {g : CNF ℕ → ℕ} {t : CNF ℕ → ℕ} (hg : ComputableInOWithOutput g encCNF encNat t t)
     (hg_le : ∀ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ k) →
       isSparse (countingThreshold (countingThresholdBase K B)) K ψ = true → g ψ ≤ 2 ^ ψ.numVars)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
     (ht : ∀ ψ : CNF ℕ, (t ψ : ℝ) ≤ c * (2 ^ (δ * ψ.length) * ((encCNF ψ).length + 1) ^ e) + c) :
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (search (countingThresholdBase K B) K k B g) encCNF encNat T T ∧
+      ComputableInOWithOutput (search (countingThresholdBase K B) K k B g) encCNF encNat T T ∧
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K (countingThresholdBase K B) * δ) * φ.numVars) *
           (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ :=
@@ -189,7 +192,8 @@ include hM hK in
 /-- **End-to-end counting sparsification from a dense 3-occurrence model counter under the integer
 parameter budget (promised runtime).**
 Given `2 ≤ k ≤ K` and a total model counter `f : CNF ℕ → ℕ` with a combined time-and-space
-certificate `ComputableInO f encCNF encNat tf tf` that on every dense formula `χ` of width `≤ k`
+certificate `ComputableInOWithOutput f encCNF encNat tf tf` that on every dense formula `χ` of width
+`≤ k`
 and variable occurrence `≤ 3` computes `χ.modelCount` and satisfies
 `(tf χ : ℝ) ≤ c * (2 ^ (δ * χ.numVars) * (|encCNF χ| + 1) ^ e) + c`, the search
 `search M K k B (guardOccurrenceCounter k f)` computes `φ.modelCount` on every formula `φ` of width
@@ -199,7 +203,7 @@ theorem exists_computableInO_search_threeOccurrence_promise_of_budget
     (hM2 : 2 ≤ M) {k B : ℕ} (hk2 : 2 ≤ k) (hkK : k ≤ K) (hB : 1 ≤ B)
     (hbudget : 2 ≤ K → countingBChoiceCoeff K ≤ M ∧
       B * countingBChoiceCoeff K * Nat.clog 2 (4 * countingDepthCoeff K M * M) ≤ M)
-    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInO f encCNF encNat tf tf)
+    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf tf)
     (hf_eq : ∀ χ : CNF ℕ, (∀ c ∈ χ, c.length ≤ k) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars → f χ = χ.modelCount)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
@@ -209,7 +213,7 @@ theorem exists_computableInO_search_threeOccurrence_promise_of_budget
     (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) →
       search M K k B (guardOccurrenceCounter k f) φ = φ.modelCount) ∧
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (search M K k B (guardOccurrenceCounter k f)) encCNF encNat T T ∧
+      ComputableInOWithOutput (search M K k B (guardOccurrenceCounter k f)) encCNF encNat T T ∧
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * (k * δ)) * φ.numVars) *
           (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ :=
@@ -221,7 +225,7 @@ include hM hK in
 parameter budget.**
 Given `2 ≤ k ≤ K` and a total model counter `f : CNF ℕ → ℕ` that computes `χ.modelCount` on every
 dense formula `χ` of width `≤ k` and variable occurrence `≤ 3` and has a combined time-and-space
-certificate `ComputableInO f encCNF encNat tf tf` with global bound
+certificate `ComputableInOWithOutput f encCNF encNat tf tf` with global bound
 `(tf χ : ℝ) ≤ c * (2 ^ (δ * χ.numVars) * (|encCNF χ| + 1) ^ e) + c`, the search
 `search M K k B (guardOccurrenceCounter k f)` computes `φ.modelCount` on every formula `φ` of width
 `≤ k` and has a combined time-and-space certificate with fixed-parameter transfer bound
@@ -230,7 +234,7 @@ theorem exists_computableInO_search_threeOccurrence_of_budget
     (hM2 : 2 ≤ M) {k B : ℕ} (hk2 : 2 ≤ k) (hkK : k ≤ K) (hB : 1 ≤ B)
     (hbudget : 2 ≤ K → countingBChoiceCoeff K ≤ M ∧
       B * countingBChoiceCoeff K * Nat.clog 2 (4 * countingDepthCoeff K M * M) ≤ M)
-    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInO f encCNF encNat tf tf)
+    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf tf)
     (hf_eq : ∀ χ : CNF ℕ, (∀ c ∈ χ, c.length ≤ k) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars → f χ = χ.modelCount)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
@@ -238,7 +242,7 @@ theorem exists_computableInO_search_threeOccurrence_of_budget
     (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) →
       search M K k B (guardOccurrenceCounter k f) φ = φ.modelCount) ∧
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (search M K k B (guardOccurrenceCounter k f)) encCNF encNat T T ∧
+      ComputableInOWithOutput (search M K k B (guardOccurrenceCounter k f)) encCNF encNat T T ∧
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * (k * δ)) * φ.numVars) *
           (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ :=
@@ -250,7 +254,7 @@ include hK in
 `countingThresholdBase K B` (promised runtime).** -/
 theorem exists_computableInO_search_threeOccurrence_thresholdBase
     {k B : ℕ} (hk2 : 2 ≤ k) (hkK : k ≤ K) (hB : 1 ≤ B)
-    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInO f encCNF encNat tf tf)
+    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf tf)
     (hf_eq : ∀ χ : CNF ℕ, (∀ c ∈ χ, c.length ≤ k) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars → f χ = χ.modelCount)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
@@ -260,7 +264,7 @@ theorem exists_computableInO_search_threeOccurrence_thresholdBase
     (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) →
       search (countingThresholdBase K B) K k B (guardOccurrenceCounter k f) φ = φ.modelCount) ∧
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO
+      ComputableInOWithOutput
         (search (countingThresholdBase K B) K k B (guardOccurrenceCounter k f)) encCNF encNat T T ∧
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^
@@ -276,7 +280,7 @@ include hK in
 `countingThresholdBase K B`.** -/
 theorem exists_computableInO_search_polySpace_countingThresholdBase
     {k B : ℕ} (hkK : k ≤ K) (hB : 1 ≤ B)
-    {g : CNF ℕ → ℕ} {t s : CNF ℕ → ℕ} (hg : ComputableInO g encCNF encNat t s)
+    {g : CNF ℕ → ℕ} {t s : CNF ℕ → ℕ} (hg : ComputableInOWithOutput g encCNF encNat t s)
     (hg_le : ∀ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ k) →
       isSparse (countingThreshold (countingThresholdBase K B)) K ψ = true → g ψ ≤ 2 ^ ψ.numVars)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e a b : ℕ}
@@ -287,7 +291,7 @@ theorem exists_computableInO_search_polySpace_countingThresholdBase
       isSparse (countingThreshold (countingThresholdBase K B)) K ψ = true →
       s ψ ≤ a * ((encCNF ψ).length + 1) ^ b) :
     ∃ T S : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (search (countingThresholdBase K B) K k B g) encCNF encNat T S ∧
+      ComputableInOWithOutput (search (countingThresholdBase K B) K k B g) encCNF encNat T S ∧
       PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) S ∧
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K (countingThresholdBase K B) * δ) * φ.numVars) *
@@ -300,7 +304,7 @@ include hK in
 at `countingThresholdBase K B`.** -/
 theorem exists_computableInO_search_threeOccurrence_polySpace_thresholdBase
     {k B : ℕ} (hk2 : 2 ≤ k) (hkK : k ≤ K) (hB : 1 ≤ B)
-    {f : CNF ℕ → ℕ} {tf sf : CNF ℕ → ℕ} (hf : ComputableInO f encCNF encNat tf sf)
+    {f : CNF ℕ → ℕ} {tf sf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf sf)
     (hf_eq : ∀ χ : CNF ℕ, (∀ c ∈ χ, c.length ≤ k) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars → f χ = χ.modelCount)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e a b : ℕ}
@@ -312,7 +316,8 @@ theorem exists_computableInO_search_threeOccurrence_polySpace_thresholdBase
     (∀ φ : CNF ℕ, search (countingThresholdBase K B) K k B (guardOccurrenceCounter k f) φ =
       if (φ.all fun c => decide (c.length ≤ k)) then φ.modelCount else 0) ∧
     ∃ T S : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (search (countingThresholdBase K B) K k B (guardOccurrenceCounter k f))
+      ComputableInOWithOutput
+        (search (countingThresholdBase K B) K k B (guardOccurrenceCounter k f))
         encCNF encNat T S ∧
       PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) S ∧
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤

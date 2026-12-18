@@ -9,7 +9,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Data.Nat.Size
-import Mathlib.Tactic.Linarith
 
 /-! # Pure binary-size facts
 

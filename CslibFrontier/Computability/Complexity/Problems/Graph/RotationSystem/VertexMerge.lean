@@ -63,12 +63,12 @@ def mergeIncidentEquiv {G : Graph} (h k : Dart G) (hk : h.vertex ≠ k.vertex) :
   right_inv _ := rfl
 
 /-- Exactly one nonempty vertex fiber is removed, including when either old fiber was unary. -/
-theorem card_incidentVertices_mergeGraph {G : Graph} (r : RotationSystem G) (h k : Dart G)
+theorem card_incidentVertices_mergeGraph {G : Graph} (h k : Dart G)
     (hk : h.vertex ≠ k.vertex) :
     Nat.card (IncidentVertex (mergeGraph h k)) + 1 = Nat.card (IncidentVertex G) := by
-  let _ : Finite (IncidentVertex G) := Finite.of_surjective
-    (r.rotateOrbitEquiv : Quotient (Perm.SameCycle.setoid r.rotate) → IncidentVertex G)
-    r.rotateOrbitEquiv.surjective
+  have : Finite (IncidentVertex G) :=
+    Finite.of_surjective (fun d : Dart G => (⟨d.vertex, d, rfl⟩ : IncidentVertex G))
+      fun ⟨_, d, hd⟩ => ⟨d, Subtype.ext hd⟩
   let v : IncidentVertex G := ⟨k.vertex, k, rfl⟩
   let e : {x : IncidentVertex G // x ≠ v} ≃ {x : IncidentVertex G // x.val ≠ k.vertex} :=
     Equiv.subtypeEquivRight (fun _ => not_congr Subtype.ext_iff)
@@ -95,7 +95,7 @@ private theorem merge_orbit_count {G : Graph} (r : RotationSystem G) (h k : Dart
   rw [card_orbits_permCongr]
   have h₁ := (card_orbits_mul_swap r.rotate h k (fun he => hk (congrArg Dart.vertex he))).2
     (fun he => hk ((r.sameCycle_iff _ _).mp he))
-  have h₂ := r.card_incidentVertices_mergeGraph h k hk
+  have h₂ := card_incidentVertices_mergeGraph h k hk
   have h₃ := Nat.card_congr r.rotateOrbitEquiv
   omega
 

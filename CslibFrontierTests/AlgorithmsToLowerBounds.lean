@@ -72,8 +72,8 @@ example : ∃ t : ℕ → ℕ,
     computableInPolyTime_certificateQuery
       (.const 1) (.const 1) (.const 0) (.const decoder.code)
   obtain ⟨d, _, hbuild⟩ := hbuildPoly.exists_degree
-  have hℓ : ComputableInO (fun _ : List Bool => certLength 1 0) encBits encUnary
-      (fun x => x.length) (fun x => x.length) := ComputableInO.const 1
+  have hℓ : ComputableInOWithOutput (fun _ : List Bool => certLength 1 0) encBits encUnary
+      (fun x => x.length) (fun x => x.length) := ComputableInOWithOutput.const 1
   let cost (c : Σ n, Circuit signature n 1) : ℕ :=
     2 ^ (k * ((encCircuit 1 c).length + (encCircuit 1 c).length))
   let K := max (cost (certificateQuery (r := fun _ => 1) family (fun _ => 0) ([], [false])))

@@ -99,24 +99,24 @@ def StoredGrid {K : Type} [Field K] (S : ShrinkGrid K) {n j r out : ℕ}
     {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
     (step : ShrinkVertexStep A B) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))) (c : Cursor) (mem : ℕ → ℕ) : Prop :=
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))) (c : Cursor) (mem : ℕ → ℕ) : Prop :=
   let count := bundleCount n j r * (3 * quarter (2 ^ j))
   c.guesses + count * 8 ≤ c.base ∧
     ∃ grid : S.SelectedGridTerm (step.inputNetwork N) term, ∀ (i : Fin count) e,
       ((grid.choice (step.motifAt i)).val e).val =
-        mem (c.guesses + i.val * 8 + (NativeAdmission.supplyOrder.symm e).val)
+        mem (c.guesses + i.val * 8 + (supplyOrder.symm e).val)
 
 theorem StoredGrid.of_frame {K : Type} [Field K] {S : ShrinkGrid K} {n j r out : ℕ}
     {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
     {step : ShrinkVertexStep A B} {N : A.Network K}
     {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))} {c : Cursor} {old newMem : ℕ → ℕ}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))} {c : Cursor} {old newMem : ℕ → ℕ}
     (stored : StoredGrid S step N term c old) (frame : ∀ addr < c.base, newMem addr = old addr) :
     StoredGrid S step N term c newMem := by
   obtain ⟨cap, grid, words⟩ := stored
   refine ⟨cap, grid, fun i e => (words i e).trans (frame _ ?_).symm⟩
   have hi := i.isLt
-  have he := (NativeAdmission.supplyOrder.symm e).isLt
+  have he := (supplyOrder.symm e).isLt
   omega
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

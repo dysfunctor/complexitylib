@@ -130,7 +130,7 @@ private theorem noAdjScanProg_spec {w m : ℕ} (args : NoAdjArgs) {adjL xs : Lis
         omega
       have hentry : s.mem (args.adjPtr + args.x * args.numVerts + s.mem (args.ptr + k)) =
           adjL.getD (args.x * m + s.mem (args.ptr + k)) 0 := by
-        rw [hnv, Nat.add_assoc, hadj.get _ hidx_lt, List.getElem_eq_getD 0]
+        rw [hnv, Nat.add_assoc, hadj.getD _ hidx_lt 0]
       dsimp only [noAdjStep]
       framed_triple
       refine ⟨⟨by split_ifs <;> omega, ?_⟩, rfl⟩

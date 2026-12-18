@@ -16,7 +16,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.DoubleCountingMembershipTally
 
 open Turing Turing.DoubleCounting.MembershipTally
-open MultiTapeTM ComputableInSpace NondeterministicQueryMachine
+open MultiTapeTM ComputableInSpaceWithOutput NondeterministicQueryMachine
 open Cslib.DoubleCounting
 
 private def unusedWalk : NondeterministicQueryMachine Unit where
@@ -99,7 +99,7 @@ example :
     let step (p : State Bool × Bool × Option Bool × Bool) :=
       (machine negativeContext walk (enter p.2.1) fuel).next (p.1, p.2.2)
     let enc := encProd (encState encBool) (encProd encBool encReadChoice)
-    ComputableInSpace step enc (encState encBool) (fun p => (enc p).length) ∧
+    ComputableInSpaceWithOutput step enc (encState encBool) (fun p => (enc p).length) ∧
       ∀ context, step (initial negativeContext, context, none, true) =
         .inr (.inl (⟨negativeContext, 0, Scan.Result.zero⟩, context)) := by
   intro walk enter fuel step enc
@@ -224,14 +224,14 @@ example :
     let enc := encRetainedState encBool encBool
     let budget (p : Bool × Context) := (encIn p).length
     let enter (p : Bool × Context) : RetainedState Bool Bool := retainedInitial p.1 p.2
-    ComputableInSpace enter encIn enc budget ∧
-      ComputableInSpace (fun p => tally.next (enter p, none, true)) encIn enc budget ∧
-      ComputableInSpace (fun p => tally.query (enter p)) encIn encNat budget ∧
-      ComputableInSpace (fun p => tally.halted (enter p)) encIn encBool budget ∧
-      ComputableInSpace (fun p => retainedReply (enter p)) encIn (encSilentOption encBool)
+    ComputableInSpaceWithOutput enter encIn enc budget ∧
+      ComputableInSpaceWithOutput (fun p => tally.next (enter p, none, true)) encIn enc budget ∧
+      ComputableInSpaceWithOutput (fun p => tally.query (enter p)) encIn encNat budget ∧
+      ComputableInSpaceWithOutput (fun p => tally.halted (enter p)) encIn encBool budget ∧
+      ComputableInSpaceWithOutput (fun p => retainedReply (enter p)) encIn (encSilentOption encBool)
         budget := by
   intro encIn enc budget enter
-  have hentry : ComputableInSpace enter encIn enc budget :=
+  have hentry : ComputableInSpaceWithOutput enter encIn enc budget :=
     retainedInitial_budget encBool encBool (fst encBool encContext) (snd encBool encContext)
   have hquery := retainedMachine_query_inSpace contextEdge start id 0 entry false encBool encBool
     baseline (budget_const (encIn := encBool) (encB := encNat) 0)
@@ -260,14 +260,14 @@ example :
         Native.replayChoices R.I R.P R.F R.C (R.machine.initCfg (encBool true)) indices =
           some (passingSelectors, final) ∧ final.Halted ∧ final.output = [true] := by
   intro budget
-  have hid : ComputableInSpace id encBool encBool (fun flag => (encBool flag).length) :=
+  have hid : ComputableInSpaceWithOutput id encBool encBool (fun flag => (encBool flag).length) :=
     of_inO ComputableInDegree.id'.inO_one
-  have hcontext : ComputableInSpace id encBool encBool budget :=
+  have hcontext : ComputableInSpaceWithOutput id encBool encBool budget :=
     hid.mono_le fun flag => by
       simp only [budget, encBool_apply, List.length_singleton]
       omega
-  have hparams : ComputableInSpace (fun _ : Bool => expanded) encBool encContext budget :=
-    ComputableInSpace.budget_const expanded
+  have hparams : ComputableInSpaceWithOutput (fun _ : Bool => expanded) encBool encContext budget :=
+    ComputableInSpaceWithOutput.budget_const expanded
   have hsource : expanded.source < expanded.size := by decide
   have hroutines : Nonempty
       (Routines tally (fun flag => retainedInitial flag expanded) encBool budget) :=
@@ -315,7 +315,7 @@ example :
 
 example :
     let E := encState (Turing.DoubleCounting.BoundedWalk.encState (N := 2) encUnit)
-    ComputableInSpace reply E (encSilentOption encBool) (fun s => (E s).length) :=
+    ComputableInSpaceWithOutput reply E (encSilentOption encBool) (fun s => (E s).length) :=
   reply_inSpace _
 
 private def budget (input : List Bool) : ℕ :=
@@ -328,7 +328,7 @@ private theorem routines : Nonempty
     negativeContext (fun _ => negativeContext) encUnit ?_ ?_
     (budget_const ()) (budget_const 0) (budget_const ())
     (budget_const true) (budget_const false) (fun _ => 0) ?_ ?_
-  · exact (ComputableInSpace.budget_const negativeContext)
+  · exact (ComputableInSpaceWithOutput.budget_const negativeContext)
   · intro input
     rw [encBits_apply]
     unfold budget

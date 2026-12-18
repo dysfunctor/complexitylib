@@ -12,7 +12,6 @@ public import CslibFrontier.Probability.Minimax.Value
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
 /-!

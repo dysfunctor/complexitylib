@@ -200,16 +200,16 @@ theorem sampleQFImplOfEps_space_le :
   QuotientFilter.implOfEps_space_le (by norm_num) (by decide) (by decide) le_rfl
     hfit_qf_space_eps_example (by decide)
 
-/-- Non-vacuous end-to-end execution of `sampleQFImplOfEps.steps_exec` on `sampleFilterOps`:
-from any initial state distribution `ν₀` satisfying `sampleQFImplOfEps.initInv ν₀`, executing the
-6-operation sequence `sampleFilterOps` produces a final distribution `ν_final` whose transcript
-satisfies `(spec (2 ^ 32) 16 (1 / 16)).Contract sampleFilterOps` (zero false negatives and
-false-positive probability `≤ 1 / 16`) with total expected operation time at most
-`6 * charge`. -/
-theorem nonvacuous_sampleQFImplOfEps_steps
-    (ν₀ : PMF (LatentState (FilterSeed 32 16) (Data rQF)))
-    (hinv : sampleQFImplOfEps.initInv ν₀) :
-    ∃ (ν_final : PMF (SeqOutcome (FilterSeed 32 16) (@Result (2 ^ 32)) (Data rQF))) (T_ops : ℝ≥0∞),
+/-- Allocate from zeroed memory with frontier 100. The resulting distribution supports all
+six operations, with false-positive probability at most `1 / 16` and expected operation time
+at most `6 * charge`. -/
+theorem nonvacuous_sampleQFImplOfEps_steps :
+    let P := subroutineCode 64 32 16 (epsLog (1 / 16 : ℝ≥0∞))
+    let x := (Data.init [] : Data rQF).set P.frontierReg 100
+    ∃ (ν₀ : PMF (LatentState (FilterSeed 32 16) (Data rQF)))
+      (ν_final : PMF (SeqOutcome (FilterSeed 32 16) (@Result (2 ^ 32)) (Data rQF))) (T_ops : ℝ≥0∞),
+      ExecCodeDist 64 P.initFresh x (ν₀.map LatentState.data) sampleQFImplOfEps.initTime ∧
+      sampleQFImplOfEps.initInv ν₀ ∧
       ExecSteps (subroutineCode 64 32 16 (epsLog (1 / 16 : ℝ≥0∞)))
         (spec (2 ^ 32) 16 (1 / 16 : ℝ≥0∞))
         (FilterSeed 32 16) 64 100 sampleQFImplOfEps.space encode decode
@@ -217,13 +217,23 @@ theorem nonvacuous_sampleQFImplOfEps_steps
       (spec (2 ^ 32) 16 (1 / 16 : ℝ≥0∞)).Contract sampleFilterOps
         (ν_final.map SeqOutcome.transcript) ∧
       T_ops ≤ ((sampleFilterOps.length * charge : ℕ) : ℝ≥0∞) := by
+  intro P x
+  have hx : x.Bounded 64 :=
+    (Data.Bounded.init (by simp [InputFits])).set (by decide)
+  have hfr : x.regs P.frontierReg = 100 := by simp [x, Data.set]
+  have hz : ∀ a ∈ (Block.mk 100 sampleQFImplOfEps.space).footprint, x.mem a = 0 := by
+    intro a _
+    simp [x, Data.set, Data.init]
+  obtain ⟨ν₀, hinit, hinv, _⟩ :=
+    sampleQFImplOfEps.initFresh_exec hx hfr (fun j => Fin.elim0 j) hz
   obtain ⟨ν_final, T_ops, hex, hcontract, hcost⟩ :=
     sampleQFImplOfEps.steps_exec sampleFilterOps ν₀ validOpSeq_sampleFilterOps hinv
   have hbound : ∀ (ops : List (Op (2 ^ 32))) (c : ℕ),
       ((0 : ℕ) : ℝ≥0∞) + ((ops.map (fun _ => c)).sum : ℕ) = ((ops.length * c : ℕ) : ℝ≥0∞) := by
     intro ops c
     simp only [Nat.cast_zero, zero_add, List.map_const', List.sum_replicate, smul_eq_mul]
-  exact ⟨ν_final, T_ops, hex, hcontract, hcost.trans_eq (hbound sampleFilterOps charge)⟩
+  exact ⟨ν₀, ν_final, T_ops, hinit, hinv, hex, hcontract,
+    hcost.trans_eq (hbound sampleFilterOps charge)⟩
 
 /-! ### Cluster input and scan records keep their encoded words -/
 

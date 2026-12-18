@@ -73,7 +73,7 @@ example (A : ℕ) : ComputableInPolyTime
 -- size needs no padding: one fixed counter satisfies the budget at every sufficiently large n.
 example : ∃ (count T S : (Σ k, Circuit Boolean.signature k 1) → ℕ) (A e : ℕ),
     count ⟨4, ContractionCircuitCounting.sample⟩ = 10 ∧
-    ComputableInO count (Boolean.encCircuit 1) encNat T S ∧
+    ComputableInOWithOutput count (Boolean.encCircuit 1) encNat T S ∧
     ∀ n : ℕ, 4 ≤ n → 2 ^ ((16 * A) ^ 2) ≤ n + 2 →
       T ⟨4, ContractionCircuitCounting.sample⟩ ≤ 2 ^ (n / 2) *
         ((Boolean.encCircuit 1 ⟨4, ContractionCircuitCounting.sample⟩).length + 1) ^ e := by

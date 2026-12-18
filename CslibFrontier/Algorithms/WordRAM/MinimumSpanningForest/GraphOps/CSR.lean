@@ -35,8 +35,9 @@ Constructs an undirected CSR adjacency representation (`UndirCSR`, `HoldsUndirCS
 ## Main results
 
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.HoldsUndirCSR.offset_le_end`,
-  `HoldsUndirCSR.congr`, `HoldsUndirCSR.of_modifies_Ico`, `HoldsUndirCSR.mem_slice_iff`,
-  `HoldsUndirCSR.slot`, `HoldsUndirCSR.exists_slot`
+  `HoldsUndirCSR.congr`, `HoldsUndirCSR.of_eq_below`, `HoldsUndirCSR.of_modifies_Ico`,
+  `HoldsUndirCSR.mem_slice_iff`, `HoldsUndirCSR.slot`, `HoldsUndirCSR.exists_slot`,
+  `HoldsUndirCSR.sum_deg`
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.realizes_buildUndirCSR`, `buildUndirCSR_spec`
 -/
 
@@ -99,32 +100,31 @@ theorem HoldsUndirCSR.congr {n : ℕ} {offBase adjBase : ℕ} {es : List (Indexe
     (hoff : ∀ a, offBase ≤ a → a < offBase + n + 1 → m₂ a = m₁ a)
     (hadj : ∀ a, adjBase ≤ a → a < adjBase + 4 * es.length → m₂ a = m₁ a)
     (h : HoldsUndirCSR offBase adjBase es m₁) : HoldsUndirCSR offBase adjBase es m₂ := by
-  refine ⟨(hoff _ le_rfl (by omega)).trans h.off_zero, fun u => ?_,
+  refine ⟨(hoff _ le_rfl (by omega)).trans h.off_zero, fun u => by grind [h.off_mono u],
     (hoff _ (by omega) (by omega)).trans h.off_end, fun u => ?_⟩
-  · have hu1 := hoff (offBase + u.val) (by omega) (by omega)
-    have hu2 := hoff (offBase + u.val + 1) (by omega) (by omega)
-    rw [hu1, hu2]
-    exact h.off_mono u
-  · have hu1 := hoff (offBase + u.val) (by omega) (by omega)
-    have hu2 := hoff (offBase + u.val + 1) (by omega) (by omega)
-    have hhi := h.offset_le_end (u.val + 1) u.isLt
-    rw [hu1, hu2]
-    have hmap :
-        ((List.range (m₁ (offBase + u.val + 1) - m₁ (offBase + u.val))).map (fun k =>
-          let p := m₁ (offBase + u.val) + k
-          (m₂ (adjBase + 2 * p), m₂ (adjBase + 2 * p + 1)))) =
-        ((List.range (m₁ (offBase + u.val + 1) - m₁ (offBase + u.val))).map (fun k =>
-          let p := m₁ (offBase + u.val) + k
-          (m₁ (adjBase + 2 * p), m₁ (adjBase + 2 * p + 1)))) := by
-      refine List.map_congr_left fun k hk => ?_
+  have hhi := h.offset_le_end (u.val + 1) u.isLt
+  rw [hoff (offBase + u.val) (by omega) (by omega),
+    hoff (offBase + u.val + 1) (by omega) (by omega)]
+  have hmap :
+      ((List.range (m₁ (offBase + u.val + 1) - m₁ (offBase + u.val))).map (fun k =>
+        let p := m₁ (offBase + u.val) + k
+        (m₂ (adjBase + 2 * p), m₂ (adjBase + 2 * p + 1)))) =
+      ((List.range (m₁ (offBase + u.val + 1) - m₁ (offBase + u.val))).map (fun k =>
+        let p := m₁ (offBase + u.val) + k
+        (m₁ (adjBase + 2 * p), m₁ (adjBase + 2 * p + 1)))) :=
+    List.map_congr_left fun k hk => by
       rw [List.mem_range] at hk
       rw [← Nat.add_assoc] at hhi
-      have hp_lt : m₁ (offBase + u.val) + k < 2 * es.length := by omega
-      ext <;> dsimp only
-      · exact hadj _ (by omega) (by omega)
-      · exact hadj _ (by omega) (by omega)
-    rw [hmap]
-    exact h.adj_perm u
+      exact Prod.ext (hadj _ (by omega) (by omega)) (hadj _ (by omega) (by omega))
+  exact hmap ▸ h.adj_perm u
+
+/-- Preserves `HoldsUndirCSR offBase adjBase es` across memory equality below `lim`. -/
+theorem HoldsUndirCSR.of_eq_below {n offBase adjBase lim : ℕ} {es : List (IndexedEdge n)}
+    {m₁ m₂ : ℕ → ℕ} (h : HoldsUndirCSR offBase adjBase es m₁)
+    (heq : ∀ a < lim, m₂ a = m₁ a) (hoff : offBase + n + 1 ≤ lim)
+    (hadj : adjBase + 4 * es.length ≤ lim) :
+    HoldsUndirCSR offBase adjBase es m₂ :=
+  h.congr (fun _ _ _ => heq _ (by omega)) (fun _ _ _ => heq _ (by omega))
 
 /-- Preserves `HoldsUndirCSR offBase adjBase es` across a `Memory.Modifies (Set.Ico lo hi)`
 when both `offBase + n + 1` and `adjBase + 4 * es.length` lie below `lo` and `s.frontier`. -/
@@ -135,8 +135,8 @@ theorem HoldsUndirCSR.of_modifies_Ico {n offBase adjBase lo hi : ℕ} {es : List
     (hoff_fr : offBase + n + 1 ≤ s.frontier) (hadj_fr : adjBase + 4 * es.length ≤ s.frontier) :
     HoldsUndirCSR offBase adjBase es s'.mem :=
   h.congr
-    (fun _ _ ha => hmod.mem_eq_of_not_mem (by omega) (by simp only [Set.mem_Ico]; omega))
-    (fun _ _ ha => hmod.mem_eq_of_not_mem (by omega) (by simp only [Set.mem_Ico]; omega))
+    (fun _ _ _ => hmod.mem_eq_of_not_mem (by omega) (by region_omega))
+    (fun _ _ _ => hmod.mem_eq_of_not_mem (by omega) (by region_omega))
 
 /-- Membership equivalence for vertex `u`'s CSR neighbor slice. -/
 theorem HoldsUndirCSR.mem_slice_iff {n : ℕ} {offBase adjBase : ℕ} {es : List (IndexedEdge n)}
@@ -147,18 +147,10 @@ theorem HoldsUndirCSR.mem_slice_iff {n : ℕ} {offBase adjBase : ℕ} {es : List
       ∃ i : Fin es.length, i.val = eIdx ∧
         ((es[i.val].u = u ∧ es[i.val].v.val = nb) ∨
          (es[i.val].v = u ∧ es[i.val].u.val = nb)) := by
-  rw [(h.adj_perm u).mem_iff, List.mem_append, List.mem_map, List.mem_map]
-  constructor
-  · rintro (⟨i, hi, hpair⟩ | ⟨i, hi, hpair⟩)
-    · rw [List.mem_filter, decide_eq_true_eq] at hi
-      exact ⟨i, congrArg Prod.snd hpair, Or.inl ⟨hi.2, congrArg Prod.fst hpair⟩⟩
-    · rw [List.mem_filter, decide_eq_true_eq] at hi
-      exact ⟨i, congrArg Prod.snd hpair, Or.inr ⟨hi.2, congrArg Prod.fst hpair⟩⟩
-  · rintro ⟨i, rfl, ⟨hu, hv⟩ | ⟨hv, hu⟩⟩
-    · exact Or.inl ⟨i, List.mem_filter.mpr ⟨List.mem_finRange i, decide_eq_true hu⟩,
-        Prod.ext hv rfl⟩
-    · exact Or.inr ⟨i, List.mem_filter.mpr ⟨List.mem_finRange i, decide_eq_true hv⟩,
-        Prod.ext hu rfl⟩
+  rw [(h.adj_perm u).mem_iff]
+  simp only [List.mem_append, List.mem_map, List.mem_filter, List.mem_finRange, true_and,
+    decide_eq_true_eq, Prod.mk.injEq]
+  grind
 
 /-- Slot `p` of vertex `u`'s CSR adjacency slice holds the half-edge `(x, i)` of an input edge
 `i` joining `u` and `x`. -/
@@ -185,12 +177,29 @@ theorem HoldsUndirCSR.exists_slot {n offBase adjBase : ℕ} {es : List (IndexedE
   rw [List.mem_range] at hk
   exact ⟨_, Nat.le_add_right _ k, by omega, congrArg Prod.fst hp, congrArg Prod.snd hp⟩
 
+/-- The sum of CSR adjacency slice lengths over all vertices equals `2 * es.length`. -/
+theorem HoldsUndirCSR.sum_deg {n offBase adjBase : ℕ} {es : List (IndexedEdge n)}
+    {mem : ℕ → ℕ} (h : HoldsUndirCSR offBase adjBase es mem) :
+    ∑ v : Fin n, (mem (offBase + v.val + 1) - mem (offBase + v.val)) = 2 * es.length := by
+  have hsum : ∀ k ≤ n,
+      ∑ i ∈ Finset.range k, (mem (offBase + i + 1) - mem (offBase + i)) = mem (offBase + k) := by
+    intro k hk
+    induction k with
+    | zero => simpa using h.off_zero.symm
+    | succ k ih =>
+      have hmono : mem (offBase + k) ≤ mem (offBase + k + 1) := h.off_mono ⟨k, hk⟩
+      rw [Finset.sum_range_succ, ih (by omega), show offBase + (k + 1) = offBase + k + 1 by omega]
+      omega
+  rw [Fin.sum_univ_eq_sum_range (fun i => mem (offBase + i + 1) - mem (offBase + i)) n,
+    hsum n le_rfl, h.off_end]
+
 /-! ## Degree-Prefix Helpers and CSR Loop Steps -/
 
 private def edgeDegPrefix {n : ℕ} (es : List (IndexedEdge n)) (k : ℕ) (u : Fin n) : ℕ :=
   (es.take k).countP (fun e => decide (e.u = u)) +
   (es.take k).countP (fun e => decide (e.v = u))
 
+@[local simp]
 private theorem edgeDegPrefix_zero {n : ℕ} (es : List (IndexedEdge n)) (u : Fin n) :
     edgeDegPrefix es 0 u = 0 := by
   simp only [edgeDegPrefix, List.take_zero, List.countP_nil]
@@ -214,24 +223,15 @@ private theorem edgeDegPrefix_mono {n : ℕ} (es : List (IndexedEdge n)) {k₁ k
 private theorem sum_edgeDegPrefix {n : ℕ} (es : List (IndexedEdge n)) (k : ℕ) (hk : k ≤ es.length) :
     ∑ u : Fin n, edgeDegPrefix es k u = 2 * k := by
   induction k with
-  | zero => simp only [edgeDegPrefix_zero, Finset.sum_const_zero, Nat.mul_zero]
+  | zero => simp
   | succ k ih =>
-    have hk' : k < es.length := by omega
-    have hsum : ∀ u : Fin n, edgeDegPrefix es (k + 1) u =
-        edgeDegPrefix es k u + (if es[k].u = u then 1 else 0) +
-          (if es[k].v = u then 1 else 0) := fun u => edgeDegPrefix_succ es hk' u
-    simp_rw [hsum, Finset.sum_add_distrib]
-    have hs1 : ∑ u : Fin n, (if es[k].u = u then 1 else 0) = 1 := by simp
-    have hs2 : ∑ u : Fin n, (if es[k].v = u then 1 else 0) = 1 := by simp
-    have ih' := ih (by omega)
-    omega
+    simp_rw [edgeDegPrefix_succ es (by omega : k < es.length), Finset.sum_add_distrib]
+    simp [ih (by omega)]; omega
 
 private theorem edgeDegPrefix_le {n : ℕ} (es : List (IndexedEdge n)) (k : ℕ) (hk : k ≤ es.length)
-    (u : Fin n) : edgeDegPrefix es k u ≤ 2 * k := by
-  have h1 : edgeDegPrefix es k u ≤ ∑ v : Fin n, edgeDegPrefix es k v :=
+    (u : Fin n) : edgeDegPrefix es k u ≤ 2 * k :=
+  sum_edgeDegPrefix es k hk ▸
     Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ u)
-  rw [sum_edgeDegPrefix es k hk] at h1
-  exact h1
 
 private structure CSREnv where
   edgeBase : ℕ
@@ -286,11 +286,8 @@ private theorem csrCount_framed {w n edgeBase offBase : ℕ} {es : List (Indexed
       (∀ u : Fin n, t.mem (offBase + u.val) = edgeDegPrefix es k u) ∧ t.mem (offBase + n) = 0)
     ⟨rfl, fun u => (hzero u (by omega)).trans (edgeDegPrefix_zero es u).symm,
       hzero n (by omega)⟩
-    (fun k hk t ⟨htfr, hdeg, hend⟩ ⟨hfr, hframe⟩ => by
-      obtain ⟨hu, hv, _, _⟩ :=
-        hin₀.congr (fun x _ hx => hframe x (by omega) (by region_omega)) k hk
-      have hu_lt := es[k].u.isLt
-      have hv_lt := es[k].v.isLt
+    (fun k hk t ⟨htfr, hdeg, hend⟩ hmod => by
+      obtain ⟨hu, hv, _, _⟩ := hin₀.of_modifies_Ico hmod hdisj (by omega) k hk
       have hcu : t.mem (offBase + t.mem (edgeBase + 4 * k)) = edgeDegPrefix es k es[k].u :=
         hu ▸ hdeg _
       have hcu_le := edgeDegPrefix_le es k hk.le es[k].u
@@ -303,11 +300,10 @@ private theorem csrCount_framed {w n edgeBase offBase : ℕ} {es : List (Indexed
       · dsimp only; rw [hv_mid, hu, Function.update_apply]
         split_ifs <;> fits [hdeg es[k].u, hdeg es[k].v]
       · dsimp only; rw [hv_mid, hu]
-        refine ⟨htfr, fun u => ?_, ?_⟩
-        · rw [edgeDegPrefix_succ es hk u, ← hdeg u]
-          simp only [Function.update_apply, add_right_inj, Fin.val_inj]
-          split_ifs <;> subst_vars <;> first | omega | simp only [‹es[k].v = es[k].u›]
-        · rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega), hend])
+        refine ⟨htfr, fun u => ?_, by update_simp; exact hend⟩
+        rw [edgeDegPrefix_succ es hk u, ← hdeg u]
+        simp only [Function.update_apply, add_right_inj, Fin.val_inj]
+        grind)
     (n := es.length) fun _ h _ => h
   exact (h.wellFormed hwf₀).mono le_rfl fun _ _ ⟨⟨h1, h2, h3⟩, h4⟩ => ⟨h1, h4, h2, h3⟩
 
@@ -467,9 +463,9 @@ private theorem csrScatter_framed {w n edgeBase adj cur fEnd : ℕ}
       Memory.FramedTriple w t (csrScatterBody (⟨edgeBase, cur, adj⟩, k)) 10
         (Set.Ico cur (cur + n) ∪ Set.Ico adj (adj + 4 * es.length)) fun () t' =>
           inv₃ (k + 1) t' := by
-    rintro k hk t ⟨htfr, hslots⟩ ⟨hfr, hframe⟩
+    rintro k hk t ⟨htfr, hslots⟩ hmod
     obtain ⟨hu, hv, _, _⟩ :=
-      ht₂_in.congr (fun x _ hx => hframe x (by omega) (by region_omega)) k hk
+      ht₂_in.congr (fun _ _ _ => hmod.mem_eq_of_not_mem (by omega) (by region_omega)) k hk
     -- Edge `k` pushes `(v, k)` onto `u`'s slots, then `(u, k)` onto `v`'s.
     let L₁ := Function.update (edgeHalves es k) es[k].u
       (edgeHalves es k es[k].u ++ [(es[k].v.val, k)])
@@ -548,97 +544,90 @@ private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (Indexed
   let cur := adj + 4 * m
   let fEnd := cur + n
   have hfit_off : Fits w (off + (n + 1)) := by fits
-  let s₀ : Memory.State := ⟨clear s.mem off (n + 1), off + (n + 1)⟩
+  let s₀ : Memory.State := ⟨clear s.mem off (n + 1), adj⟩
   have hwf₀ : Memory.WellFormed w s₀ := hwf.step (o := .alloc (n + 1)) hfit_off
   have hin₀ : HoldsIndexedEdges edgeBase es s₀.mem :=
-    hin.congr fun x hx1 hx2 => clear_of_not_owns (by dsimp only [Block.Owns]; omega)
+    hin.congr fun _ _ _ => clear_of_not_owns (by dsimp only [Block.Owns]; omega)
   have hzero₀ : ∀ j < n + 1, s₀.mem (off + j) = 0 := fun j hj =>
     clear_of_owns (Block.owns_add (b := ⟨off, n + 1⟩) hj)
-  have hft_cnt := csrCount_framed hwf₀ (by fits) hin₀ (by omega) (by dsimp only [s₀]; omega) hzero₀
+  obtain ⟨_, s₁, -, hs₁_def, hft_cnt, hmod₁, hs₁_fr, hwf₁, hdeg₁, hend₁⟩ :=
+    (csrCount_framed hwf₀ (by fits) hin₀ hin_lt (by wram_omega) hzero₀).exists_eq
+  subst s₁
   let s₁ := (Memory.spec 0).clientState s₀ (forRangeProg csrCountBody ⟨edgeBase, off⟩ m)
-  obtain ⟨hv₁, hm₁, hmod₁, hs₁_fr, hwf₁, hdeg₁, hend₁⟩ := framedTriple_iff_realization.mp hft_cnt
   let degAt (i : ℕ) : ℕ := if h : i < n then edgeDegPrefix es m ⟨i, h⟩ else 0
-  have hdegAt_val : ∀ u : Fin n, degAt u.val = edgeDegPrefix es m u := fun u => dite_eq_left u.isLt
   have hs₁_sum : ∀ j ≤ n + 1, ∑ i ∈ Finset.range j, s₁.mem (off + i) =
-      ∑ i ∈ Finset.range j, degAt i := fun j hj => by
-    refine Finset.sum_congr rfl fun i hi => ?_
+      ∑ i ∈ Finset.range j, degAt i := fun j hj => Finset.sum_congr rfl fun i hi => by
     rw [Finset.mem_range] at hi
     dsimp only [degAt]
     split_ifs with hlt
     · exact hdeg₁ ⟨i, hlt⟩
     · rw [show i = n by omega, hend₁]
   have hsum_deg : ∑ i ∈ Finset.range n, degAt i = 2 * m := by
-    rw [← Fin.sum_univ_eq_sum_range degAt n, Finset.sum_congr rfl fun u _ => hdegAt_val u]
-    exact sum_edgeDegPrefix es m (le_refl m)
+    rw [← Fin.sum_univ_eq_sum_range degAt n]
+    simpa only [degAt, Fin.is_lt, ↓reduceDIte] using sum_edgeDegPrefix es m le_rfl
   have hsum_n1 : ∑ i ∈ Finset.range (n + 1), s₁.mem (off + i) = 2 * m := by
-    rw [hs₁_sum (n + 1) (le_refl (n + 1)), Finset.sum_range_succ]
-    rw [show degAt n = 0 from dite_eq_right (Nat.lt_irrefl n), Nat.add_zero, hsum_deg]
+    rw [hs₁_sum (n + 1) le_rfl, Finset.sum_range_succ,
+      show degAt n = 0 from dite_eq_right (Nat.lt_irrefl n), Nat.add_zero, hsum_deg]
   have hsum_fit : Fits w (∑ i ∈ Finset.range (n + 1), s₁.mem (off + i)) :=
     hsum_n1 ▸ (by fits : Fits w (2 * m))
-  have hft_ps := prefixSumProg_spec hwf₁ (by fits) (by rw [hs₁_fr]) hsum_fit
+  obtain ⟨_, s₂_pre, -, hs₂pre_def, hft_ps, hmod_ps, -, hs₂_fr, hwf₂_pre, hs₂_vals⟩ :=
+    (prefixSumProg_spec hwf₁ (by fits) (by rw [hs₁_fr]) hsum_fit).exists_eq
+  subst s₂_pre
   let s₂_pre := (Memory.spec 0).clientState s₁ (prefixSumProg off (n + 1))
-  obtain ⟨hv_ps, hm_ps, hmod_ps, hs₂_res, hs₂_fr, hwf₂_pre, hs₂_vals⟩ :=
-    framedTriple_iff_realization.mp hft_ps
   let offFn : Fin (n + 1) → ℕ := fun j => ∑ i ∈ Finset.range j.val, degAt i
-  have hoffFn_eq : ∀ j (hj : j < n + 1), s₂_pre.mem (off + j) = offFn ⟨j, hj⟩ := fun j hj => by
-    rw [hs₂_vals j hj, hs₁_sum j (le_of_lt hj)]
+  have hoffFn_eq : ∀ j (hj : j < n + 1), s₂_pre.mem (off + j) = offFn ⟨j, hj⟩ :=
+    fun j hj => (hs₂_vals j hj).trans (hs₁_sum j hj.le)
   have hoffFn_mono : ∀ u : Fin n, offFn u.castSucc ≤ offFn u.succ := fun u => by
-    simp only [offFn, Fin.val_castSucc, Fin.val_succ, Finset.sum_range_succ]; omega
+    simp only [offFn, Fin.val_castSucc, Fin.val_succ, Finset.sum_range_succ]
+    omega
   have hoffFn_diff : ∀ u : Fin n, offFn u.succ - offFn u.castSucc = edgeDegPrefix es m u :=
     fun u => by
-      simp only [offFn, Fin.val_castSucc, Fin.val_succ, Finset.sum_range_succ, hdegAt_val u]
+      simp only [offFn, Fin.val_castSucc, Fin.val_succ, Finset.sum_range_succ,
+        show degAt u.val = edgeDegPrefix es m u from dite_eq_left u.isLt]
       omega
-  have hoffVal_n : offFn ⟨n, Nat.lt_succ_self n⟩ = 2 * m := hsum_deg
   have hs₂_in_pre : HoldsIndexedEdges edgeBase es s₂_pre.mem :=
-    hin₀.congr fun x hx1 hx2 =>
-      ((hmod_ps.mem_eq_of_not_mem (by rw [hs₁_fr]; dsimp only [s₀]; omega) (by region_omega)).trans
-        (hmod₁.mem_eq_of_not_mem (by dsimp only [s₀]; omega) (by region_omega)))
+    (hin₀.of_modifies_Ico hmod₁ hin_lt (by wram_omega)).of_modifies_Ico
+      hmod_ps hin_lt (by rw [hs₁_fr]; wram_omega)
   let s₂_cur : Memory.State := ⟨s₂_pre.mem, fEnd⟩
   have hwf₂_cur : Memory.WellFormed w s₂_cur :=
-    ⟨by dsimp only [s₂_cur, fEnd, cur, adj, off, m]; fits, hwf₂_pre.mem_fits⟩
-  have hs₂_copy_fit : ∀ i < n, Fits w (s₂_cur.mem (off + i)) := fun i hi => hwf₂_pre.mem_fits _
-  let s₂ := (Memory.spec 0).clientState s₂_cur (Memory.copy off cur n)
-  have hcp := Memory.FramedTriple.copy (s := s₂_cur) (src := off) (dst := cur) (n := n)
-    (Q := fun _ t => t = ⟨Cslib.WordRAM.ArrayCopy.copyPrefix s₂_cur.mem off cur n, fEnd⟩)
-    (Or.inl (by omega)) (show off + n ≤ fEnd by omega) (show cur + n ≤ fEnd by omega)
-    hs₂_copy_fit rfl
-  obtain ⟨-, -, -, hs₂_eq, hwf₂⟩ := framedTriple_iff_realization.mp (hcp.wellFormed hwf₂_cur)
-  have hs₂_mem_eq : s₂.mem = Cslib.WordRAM.ArrayCopy.copyPrefix s₂_cur.mem off cur n :=
-    congrArg Memory.State.mem hs₂_eq
-  have hs₂_fr_eq : s₂.frontier = fEnd := congrArg Memory.State.frontier hs₂_eq
-  have hs₂_in : HoldsIndexedEdges edgeBase es s₂.mem := hs₂_in_pre.congr fun x hx1 hx2 => by
-    rw [hs₂_mem_eq, Cslib.WordRAM.ArrayCopy.copyPrefix_outside (by omega)]
-  have hs₂_cur_eq : ∀ u : Fin n, s₂.mem (cur + u.val) = offFn u.castSucc := fun u => by
-    rw [hs₂_mem_eq, Cslib.WordRAM.ArrayCopy.copyPrefix_read u.isLt]
-    exact hoffFn_eq u.val (by omega)
-  have hft_sc := csrScatter_framed offFn (by fits) (by fits)
-    ⟨rfl, rfl, by omega⟩ hs₂_fr_eq hwf₂ hs₂_in hoffFn_mono hoffFn_diff hoffVal_n hs₂_cur_eq
-  refine ⟨hs₁_fr, hs₂_fr.trans hs₁_fr, hsum_fit, ?_⟩
-  exact Memory.FramedTriple.mono
-    (Memory.FramedTriple.frame_empty_of_ge_frontier (S := Set.Ico off fEnd)
-    (Memory.FramedTriple.allocBlock_bind hfit_off
-    (Memory.FramedTriple.seq hft_cnt (by region_omega)
-    (Memory.FramedTriple.seq hft_ps (by region_omega)
-    (Memory.FramedTriple.allocBlockDirty_bind_at (hs₂_fr.trans hs₁_fr)
-      (show Fits w (off + (n + 1) + 4 * m) by fits)
-    (Memory.FramedTriple.allocBlockDirty_bind (show Fits w (cur + n) by fits)
-    (Memory.FramedTriple.seq hcp (by region_omega)
-    (Memory.FramedTriple.call hft_sc (by region_omega)
-      fun _ t₃ ⟨hfr₃, hwt₃, hperm₃⟩ (hm₃ : Memory.Modifies _ s₂ t₃) => by
-      have hoff : ∀ j (hj : j < n + 1), t₃.mem (off + j) = offFn ⟨j, hj⟩ := fun j hj => by
-        rw [hm₃.mem_eq_of_not_mem (by omega) (by region_omega), hs₂_mem_eq,
-          Cslib.WordRAM.ArrayCopy.copyPrefix_outside (by omega)]
-        exact hoffFn_eq j hj
-      refine Memory.FramedTriple.pure (c := 0) ⟨rfl, rfl, by omega, hwt₃,
-        show HoldsUndirCSR off adj es t₃.mem from
-        ⟨by rw [← Nat.add_zero off, hoff 0 (Nat.zero_lt_succ n)]; rfl, fun u => ?_,
-          by rw [hoff n (Nat.lt_succ_self n)]; exact hoffVal_n, fun u => ?_⟩⟩
-      all_goals
-        rw [show t₃.mem (off + u.val) = offFn u.castSucc from hoff u.val (by omega),
-          show t₃.mem (off + u.val + 1) = offFn u.succ from hoff (u.val + 1) (by omega)]
-      · exact hoffFn_mono u
-      · rw [hoffFn_diff u]; exact hperm₃ u)))))))
-    fun _ ha => (Set.mem_Ico.mp ha).1) (by dsimp only; omega) fun _ _ h => h
+    ⟨by
+      dsimp only [s₂_cur, fEnd, cur, adj, off, m]
+      fits, hwf₂_pre.mem_fits⟩
+  obtain ⟨_, s₂, -, -, hcp, -, rfl, hwf₂⟩ :=
+    ((Memory.FramedTriple.copy (s := s₂_cur) (src := off) (dst := cur) (n := n)
+      (Q := fun _ t => t = ⟨ArrayCopy.copyPrefix s₂_cur.mem off cur n, fEnd⟩)
+      (.inl (by omega)) (by wram_omega) (by wram_omega)
+      (fun _ _ => hwf₂_pre.mem_fits _) rfl).wellFormed hwf₂_cur).exists_eq
+  have hs₂_in : HoldsIndexedEdges edgeBase es (ArrayCopy.copyPrefix s₂_cur.mem off cur n) :=
+    hs₂_in_pre.congr fun _ _ _ => ArrayCopy.copyPrefix_outside (by omega)
+  have hs₂_cur_eq : ∀ u : Fin n,
+      ArrayCopy.copyPrefix s₂_cur.mem off cur n (cur + u.val) = offFn u.castSucc := fun u =>
+    (ArrayCopy.copyPrefix_read u.isLt).trans (hoffFn_eq u.val (by omega))
+  obtain ⟨_, t₃, -, -, hft_sc, hm₃, hfr₃, hwt₃, hperm₃⟩ :=
+    (csrScatter_framed offFn (by fits) (by fits) ⟨rfl, rfl, by omega⟩
+      rfl hwf₂ hs₂_in hoffFn_mono hoffFn_diff hsum_deg hs₂_cur_eq).exists_eq
+  have hfr_s2pre : s₂_pre.frontier = adj := hs₂_fr.trans hs₁_fr
+  refine ⟨hs₁_fr, hfr_s2pre, hsum_fit, ?_⟩
+  have hfit_adj : Fits w (s₂_pre.frontier + 4 * m) := hfr_s2pre.symm ▸ (by fits)
+  have hfit_cur : Fits w (s₂_pre.frontier + 4 * m + n) := hfr_s2pre.symm ▸ (by fits)
+  dsimp only [s₂_cur, fEnd, cur] at hcp hft_sc
+  rw [← hfr_s2pre] at hcp hft_sc
+  apply Memory.FramedTriple.drop_fresh
+  unfold buildUndirCSR
+  framed_walk [hfit_adj, hfit_cur]
+  dsimp only
+  rw [hfr_s2pre]
+  have hoff : ∀ j (hj : j < n + 1), t₃.mem (off + j) = offFn ⟨j, hj⟩ := fun j hj => by
+    rw [hm₃.mem_eq_of_not_mem (by wram_omega) (by region_omega)]
+    exact (ArrayCopy.copyPrefix_outside (by omega)).trans (hoffFn_eq j hj)
+  refine ⟨rfl, rfl, by omega, hwt₃,
+    ⟨by rw [← Nat.add_zero s.frontier, hoff 0 (Nat.zero_lt_succ n)]
+        rfl, fun u => ?_,
+      (hoff n (Nat.lt_succ_self n)).trans hsum_deg, fun u => ?_⟩⟩
+  all_goals
+    rw [hoff u.val (by omega), Nat.add_assoc, hoff (u.val + 1) (by omega)]
+  · exact hoffFn_mono u
+  · exact (hoffFn_diff u).symm ▸ hperm₃ u
 
 /-- Uniform `Realizes .exact` certificate for `buildUndirCSR` with `work = 0`. -/
 theorem realizes_buildUndirCSR :
@@ -653,47 +642,34 @@ theorem realizes_buildUndirCSR :
       (fun w g s =>
         let off := s.frontier
         let adj := off + (g.numVertices + 1)
-        let cur := adj + 4 * g.numEdges
-        let fEnd := cur + g.numVertices
         let s₀ : Memory.State := ⟨clear s.mem off (g.numVertices + 1), adj⟩
         let s₁ := (Memory.spec 0).clientState s₀
           (forRangeProg csrCountBody ⟨g.edgeBase, off⟩ g.numEdges)
         let s₂_pre := (Memory.spec 0).clientState s₁ (prefixSumProg off (g.numVertices + 1))
-        Fits w 16 ∧ Fits w fEnd ∧
+        Fits w 16 ∧ Fits w (adj + 4 * g.numEdges + g.numVertices) ∧
         s₁.frontier = adj ∧ s₂_pre.frontier = adj ∧
         Fits w (∑ i ∈ Finset.range (g.numVertices + 1), s₁.mem (off + i)))
       (fun _ _ => 0) := by
     unfold buildUndirCSR
-    have hblkZ_R : ∀ (st : Memory.State) (k : ℕ),
-        (Memory.spec 0).clientResult st (Memory.allocBlock k) = ⟨st.frontier, k⟩ :=
-      fun _ _ => rfl
-    have hblkZ_S : ∀ (st : Memory.State) (k : ℕ),
+    have hblkZ_R (st : Memory.State) (k : ℕ) :
+        (Memory.spec 0).clientResult st (Memory.allocBlock k) = ⟨st.frontier, k⟩ := rfl
+    have hblkZ_S (st : Memory.State) (k : ℕ) :
         (Memory.spec 0).clientState st (Memory.allocBlock k) =
-          ⟨clear st.mem st.frontier k, st.frontier + k⟩ :=
-      fun _ _ => rfl
-    have hblkR : ∀ (st : Memory.State) (k : ℕ),
-        (Memory.spec 0).clientResult st (Memory.allocBlockDirty k) = ⟨st.frontier, k⟩ :=
-      fun _ _ => rfl
-    have hblkS : ∀ (st : Memory.State) (k : ℕ),
-        (Memory.spec 0).clientState st (Memory.allocBlockDirty k) = ⟨st.mem, st.frontier + k⟩ :=
-      fun _ _ => rfl
+          ⟨clear st.mem st.frontier k, st.frontier + k⟩ := rfl
     realize [realizes_allocBlock, realizes_csrCountProg, realizes_prefixSumProg,
       realizes_allocBlockDirty, realizes_copy, realizes_csrScatterProg]
     all_goals
       rcases h with ⟨h16, hfit, hs₁_fr, hs₂_fr, hsum⟩
       try simp only [hblkZ_R, hblkZ_S] at hs₁_fr hs₂_fr hsum ⊢
       first
-      | exact h16
-      | exact hfit.of_le (by omega)
-      | rw [hs₁_fr]
-      | exact hsum
-      | (simp only [hblkR, hblkS, hs₂_fr] at *; omega)
-  refine hraw.consequence (fun w g s _ hmem ⟨h16, hin_lt, hfit, hedges⟩ => ?_)
-    (fun _ _ => le_rfl)
+      | exact h16 | fits | rw [hs₁_fr]
+      | (repeat rw [Memory.clientState_allocBlockDirty] at *
+         simp only [Memory.clientResult_allocBlockDirty, hs₂_fr] at *; omega)
+  refine hraw.consequence (fun w g s _ hmem ⟨h16, hin_lt, hfit, hedges⟩ => ?_) (fun _ _ => le_rfl)
   obtain ⟨es, hes_len, hin⟩ := exists_indexedEdges_of_mem_lt hedges
-  have hspec := buildUndirCSR_word_spec hmem hin (hes_len ▸ hin_lt) (hes_len ▸ hfit)
-  rcases hspec with ⟨hs₁_fr, hs₂_fr, hsum_fit, _⟩
-  refine ⟨h16, hfit.of_le (by omega), by simpa [hes_len] using hs₁_fr,
+  obtain ⟨hs₁_fr, hs₂_fr, hsum_fit, _⟩ :=
+    buildUndirCSR_word_spec hmem hin (hes_len ▸ hin_lt) (hes_len ▸ hfit)
+  refine ⟨h16, by fits, by simpa [hes_len] using hs₁_fr,
     by simpa [hes_len] using hs₂_fr, by simpa [hes_len] using hsum_fit⟩
 
 /-- Framed specification for `buildUndirCSR`: allocates and populates an undirected CSR

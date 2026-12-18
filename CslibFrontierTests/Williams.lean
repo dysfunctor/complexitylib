@@ -27,7 +27,7 @@ private def oddOnes (word : List Bool) : Bool := word.foldl (fun b x => b ^^ x) 
 
 private theorem oddOnes_mem_DTIME : {w | oddOnes w = true} ∈ DTIME encBits id :=
   setOf_mem_DTIME_of_computableInO
-    (ComputableInO.foldl_bits_finite encBool (fun b x => b ^^ x) false) (fun _ => le_rfl)
+    (ComputableInOWithOutput.foldl_bits_finite encBool (fun b x => b ^^ x) false) (fun _ => le_rfl)
 
 example : oddOnes [true, false, true, true] = true ∧ oddOnes [true, true] = false ∧
     (((2 ^ chunkWidth 1 6) ^ (1 * chunkCount 1 6)) : ℕ).size = 7 ∧
@@ -48,7 +48,7 @@ example :
   have hlifted : (Set.univ : Set (ULift.{1} (List Bool))) ∈ DTIME liftedEncoding id := by
     obtain ⟨c, h⟩ := computableInTimeAndSpace_of_const (encIn := liftedEncoding)
       (encOut := encBool) true
-    exact ⟨0, c, fun _ => 0, decidableInTimeAndSpace_iff.mpr
+    exact mem_DTIME_iff_exists_space.mpr ⟨0, c, fun _ => 0, decidableInTimeAndSpace_iff.mpr
       ⟨Function.const _ true, by simpa only [Nat.zero_mul, Nat.zero_add] using h,
         fun _ => by simp⟩⟩
   exact ⟨DTIME_subset_DSPACE_sqrt encBits id (fun _ => le_rfl) oddOnes_mem_DTIME,

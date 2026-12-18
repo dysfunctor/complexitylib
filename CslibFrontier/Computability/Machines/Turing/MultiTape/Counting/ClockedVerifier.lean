@@ -75,7 +75,7 @@ variable {α : Type*}
 
 /-- Native binary witness generation with the charged running time of its unary length routine. -/
 theorem exists_guess_machine_bigO (enc : α ↪ List Bool) (target T S : α → ℕ)
-    (hprepare : ComputableInBigO target enc encUnary T S) :
+    (hprepare : ComputableInO target enc encUnary T S) :
     ∃ (c k : ℕ) (Q : Type) (_ : Finite Q) (machine : MultiTapeCTM k Bool Q),
       Binary machine ∧ machine.Nonblocking ∧
         ∀ a, let clock := c * (T a + 1) + (c * (T a + 1) + 4 + (target a + 1))
@@ -121,7 +121,7 @@ theorem exists_guess_machine_bigO (enc : α ↪ List Bool) (target T S : α → 
 /-- Preserve the framed input while generating its complete indexed word once per branch.
 The clock includes both the native length routine and the linear framing and guessing work. -/
 theorem exists_framedGuess_machine_bigO (enc : α ↪ List Bool) (target T S : α → ℕ)
-    (hprepare : ComputableInBigO target enc encUnary T S) :
+    (hprepare : ComputableInO target enc encUnary T S) :
     ∃ (K k : ℕ) (Q : Type) (_ : Finite Q) (machine : MultiTapeCTM k Bool Q)
       (clock : α → ℕ),
       Binary machine ∧ machine.Nonblocking ∧
@@ -176,9 +176,9 @@ theorem exists_framedGuess_machine_bigO (enc : α ↪ List Bool) (target T S : �
 /-- Verify only the framed words the guesser actually emits. The clock includes the framing,
 length routine, binary guesses and deterministic verifier. -/
 theorem exists_verifier_machine_onLength_bigO (enc : α ↪ List Bool) (target T S : α → ℕ)
-    (hprepare : ComputableInBigO target enc encUnary T S) (output : α × List Bool → List Bool)
+    (hprepare : ComputableInO target enc encUnary T S) (output : α × List Bool → List Bool)
     (TV SV : {a : α × List Bool // a.2.length = target a.1} → ℕ)
-    (hverify : ComputableInBigO (output ∘ Subtype.val)
+    (hverify : ComputableInO (output ∘ Subtype.val)
       ((Function.Embedding.subtype _).trans (encProd enc encBits)) encBits TV SV)
     (budget : α → ℕ) (hbudget : ∀ a, TV a ≤ budget a.val.1) :
     ∃ (K k : ℕ) (Q : Type) (_ : Finite Q) (machine : MultiTapeCTM k Bool Q)

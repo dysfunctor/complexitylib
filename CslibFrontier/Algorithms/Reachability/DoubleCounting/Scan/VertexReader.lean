@@ -50,7 +50,7 @@ public section
 
 namespace Turing.DoubleCounting.VertexReader
 
-open MultiTapeTM ComputableInSpace Cslib.BitString
+open MultiTapeTM ComputableInSpaceWithOutput Cslib.BitString
 
 /-- Live ID registers. No list of bits or destination vertices is retained. -/
 structure State where
@@ -173,51 +173,54 @@ theorem result_eq_decodeFinWord (N : ℕ) (w : List Bool) :
 
 /-- Initialize the vertex reader from a binary dimension computed within the input budget. -/
 theorem init_budget {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ}
-    {dimension : α → ℕ} (hdim : ComputableInSpace dimension encIn encNat budget) :
-    ComputableInSpace (fun a => (machine (dimension a)).init) encIn encState budget := by
+    {dimension : α → ℕ} (hdim : ComputableInSpaceWithOutput dimension encIn encNat budget) :
+    ComputableInSpaceWithOutput (fun a => (machine (dimension a)).init) encIn encState budget := by
   space [machine]
 
 /-- The actual input query is a native binary-register projection. -/
 theorem query_inSpace (N : ℕ) :
-    ComputableInSpace (machine N).query encState encNat (fun s => (encState s).length) := by
+    ComputableInSpaceWithOutput (machine N).query encState encNat (fun s => (encState s).length) :=
+      by
   space [machine]
 
 /-- The halt comparison uses the retained width, with no dimension-dependent constant. -/
 theorem isHalted_inSpace :
-    ComputableInSpace isHalted encState encBool (fun s => (encState s).length) := by
+    ComputableInSpaceWithOutput isHalted encState encBool (fun s => (encState s).length) := by
   space [isHalted]
 
 /-- The machine's halt predicate uses the reader-state comparison. -/
 theorem halted_inSpace (N : ℕ) :
-    ComputableInSpace (machine N).halted encState encBool (fun s => (encState s).length) :=
+    ComputableInSpaceWithOutput (machine N).halted encState encBool
+      (fun s => (encState s).length) :=
   isHalted_inSpace
 
 /-- Native transition computation uses only binary addition and finite option/flag operations. -/
 theorem advance_inSpace :
-    ComputableInSpace (fun p : State × Option Bool => advance p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : State × Option Bool => advance p.1 p.2)
       (QueryMachine.encStateRead encState) encState
       (fun p => (QueryMachine.encStateRead encState p).length) := by
   space [advance]
 
 /-- The machine's next state uses the certified reader update. -/
 theorem next_inSpace (N : ℕ) :
-    ComputableInSpace (machine N).next (QueryMachine.encStateRead encState) encState
+    ComputableInSpaceWithOutput (machine N).next (QueryMachine.encStateRead encState) encState
       (fun p => (QueryMachine.encStateRead encState p).length) :=
   advance_inSpace
 
 /-- The rank check and optional binary result are native scalar operations. -/
 theorem result_inSpace :
-    ComputableInSpace result encState (encSilentOption encNat) (fun s => (encState s).length) := by
+    ComputableInSpaceWithOutput result encState (encSilentOption encNat)
+      (fun s => (encState s).length) := by
   space [result]
 
 /-- No intermediate output is materialized. -/
 theorem emit_inSpace (N : ℕ) :
-    ComputableInSpace (machine N).emit (QueryMachine.encStateRead encState) encBits
+    ComputableInSpaceWithOutput (machine N).emit (QueryMachine.encStateRead encState) encBits
       (fun p => (QueryMachine.encStateRead encState p).length) := budget_const []
 
 /-- Native finalization encodes the range-checked optional rank. -/
 theorem finish_inSpace (N : ℕ) :
-    ComputableInSpace (machine N).finish encState encBits
+    ComputableInSpaceWithOutput (machine N).finish encState encBits
       (fun s => (encState s).length) := result_inSpace.of_enc_eq fun _ => rfl
 
 /-- Only the final optional rank is emitted. -/

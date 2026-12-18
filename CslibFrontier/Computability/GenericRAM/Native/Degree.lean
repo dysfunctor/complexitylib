@@ -89,7 +89,7 @@ theorem degreeBounded_comp {size : α → ℕ} {u : β → ℕ}
 
 /-- A linear-time, linear-space computation has encoded output of linear length. -/
 theorem length_of_linear {h : β → γ}
-    (hh : ComputableInO h em eo (fun b => (em b).length) (fun b => (em b).length)) :
+    (hh : ComputableInOWithOutput h em eo (fun b => (em b).length) (fun b => (em b).length)) :
     DegreeBounded (fun b => (em b).length) (fun b => (eo (h b)).length) 1 := by
   obtain ⟨k, -, hl⟩ := hh
   exact ⟨k, fun b => by simpa only [pow_one] using hl b⟩
@@ -131,7 +131,8 @@ theorem ofDegree_hasDegree (h : ComputableInDegree f ei em d 1) : (ofDegree h).H
 /-! ## The combinators preserve the degree -/
 
 theorem linear_hasDegree
-    (h : ComputableInO f ei em (fun a => (ei a).length) (fun a => (ei a).length)) (hd : 1 ≤ d) :
+    (h : ComputableInOWithOutput f ei em (fun a => (ei a).length) (fun a => (ei a).length))
+      (hd : 1 ≤ d) :
     (linear h).HasDegree d :=
   ⟨DegreeBounded.self.mono_deg hd, DegreeBounded.self.mono_deg hd, length_of_linear h⟩
 
@@ -152,7 +153,7 @@ theorem prod_hasDegree (c : NativeCertificate f ei em) (c' : NativeCertificate g
       simp only [length_encProd, le_refl]⟩
 
 theorem post_hasDegree {h : β → γ} (c : NativeCertificate f ei em)
-    (hh : ComputableInO h em eo (fun b => (em b).length) (fun b => (em b).length))
+    (hh : ComputableInOWithOutput h em eo (fun b => (em b).length) (fun b => (em b).length))
     (hc : c.HasDegree d) : (post c hh).HasDegree d :=
   ⟨hc.time, hc.space, degreeBounded_comp (f := f) (length_of_linear hh) hc.length⟩
 

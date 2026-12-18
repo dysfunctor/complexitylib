@@ -13,8 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.CodeTemplate
 public import CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
 import all CslibFrontier.Computability.WordRAM.Trace.RecordGeneration
 import all CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
-import all CslibFrontier.Computability.WordRAM.Trace.AdjacentRowCode
-import all CslibFrontier.Computability.WordRAM.Trace.BatcherEqualityTail
+public import CslibFrontier.Computability.WordRAM.Trace.AdjacentRowCode
 import all CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 import all CslibFrontier.Computability.Circuit.Boolean.Broadcast
 import all CslibFrontier.Computability.Circuit.Boolean.Equality
@@ -33,7 +32,7 @@ parametric families:
   `Formula.andList` (`DagNode.balanced`) inside `Probe.traceCheck`.
 
 Each member is generated directly in binary arithmetic via `BroadcastNative.sourcePair`,
-`EqualityTail.gates`, and `Probe.AdjacentCode.row`, without constructing unary `Formula` trees.
+`EqualBitsCode.gates`, and `Probe.AdjacentCode.row`, without constructing unary `Formula` trees.
 This supplies `DagCodeFamily`, `DagCodeFamilySums` (closed-form `O(1)` prefix sums), and
 `DagCodeFamilyPrev` (small `inputMembers` and `outputsAllGates = true`) for `U6`, `U7`, and `U5`.
 -/
@@ -72,7 +71,7 @@ def memberCode : AugFamily → ℕ → List (Circuits.Boolean.Op × List ℕ) ×
     let n := count * R
     if t = 0 then ([(.const false, [])], [n])
     else
-      (EqualityTail.gates n (fun j : Fin k => j.val + R * (t - 1))
+      (EqualBitsCode.gates n (fun j : Fin k => j.val + R * (t - 1))
         (fun j : Fin k => j.val + R * t), [n + 6 * k])
   | .adjacentRow n a w, t =>
     let R := (a + (w + w)) + 1
@@ -123,24 +122,7 @@ def inputMembers : AugFamily → ℕ → ℕ → ℕ → List ℕ
       let r := wire / R
       [r, r + 1]
 
-/-! ### Gate counts, arities, and wire ranges of `EqualityTail.gates` and `AdjacentCode.row` -/
-
-theorem length_equalityTail_heads {k : ℕ} (frontier : ℕ) (a b : Fin k → ℕ) :
-    (EqualityTail.heads frontier a b).length = 5 * k := by
-  simp only [EqualityTail.heads, List.length_flatten, List.map_ofFn, Function.comp_def,
-    EqualityTail.head, List.length_cons, List.length_nil]
-  simp
-  omega
-
-theorem length_equalityTail_joins (frontier k : ℕ) :
-    (EqualityTail.joins frontier k).length = k := by
-  simp [EqualityTail.joins]
-
-theorem length_equalityTail_gates {k : ℕ} (frontier : ℕ) (a b : Fin k → ℕ) :
-    (EqualityTail.gates frontier a b).length = 6 * k + 1 := by
-  simp only [EqualityTail.gates, List.length_append, length_equalityTail_heads,
-    length_equalityTail_joins, List.length_singleton]
-  omega
+/-! ### Gate counts, arities, and wire ranges of `EqualBitsCode.gates` and `AdjacentCode.row` -/
 
 private theorem dagArity_nil : dagArity [] = 0 := rfl
 
@@ -151,39 +133,39 @@ private theorem dagArity_cons (x : Circuits.Boolean.Op × List ℕ)
 private theorem dagArity_append (xs ys : List (Circuits.Boolean.Op × List ℕ)) :
     dagArity (xs ++ ys) = dagArity xs + dagArity ys := by simp [dagArity]
 
-theorem dagArity_equalityTail_heads {k : ℕ} (frontier : ℕ) (a b : Fin k → ℕ) :
-    dagArity (EqualityTail.heads frontier a b) = 8 * k := by
-  simp only [EqualityTail.heads, dagArity, List.map_flatten, List.sum_flatten, List.map_ofFn,
-    Function.comp_def, EqualityTail.head, List.map_cons, List.map_nil, List.length_cons,
+theorem dagArity_equalBitsCode_bitTests {k : ℕ} (frontier : ℕ) (a b : Fin k → ℕ) :
+    dagArity (EqualBitsCode.bitTests frontier a b) = 8 * k := by
+  simp only [EqualBitsCode.bitTests, dagArity, List.map_flatten, List.sum_flatten, List.map_ofFn,
+    Function.comp_def, EqualBitsCode.bitTest, List.map_cons, List.map_nil, List.length_cons,
     List.length_nil, List.sum_cons, List.sum_nil]
   simp
   omega
 
-theorem dagArity_equalityTail_joins (frontier k : ℕ) :
-    dagArity (EqualityTail.joins frontier k) = 2 * k := by
-  simp only [EqualityTail.joins, dagArity, List.map_ofFn, Function.comp_def, List.length_cons,
+theorem dagArity_equalBitsCode_joins (frontier k : ℕ) :
+    dagArity (EqualBitsCode.joins frontier k) = 2 * k := by
+  simp only [EqualBitsCode.joins, dagArity, List.map_ofFn, Function.comp_def, List.length_cons,
     List.length_nil]
   simp
   omega
 
-theorem dagArity_equalityTail_gates {k : ℕ} (frontier : ℕ) (a b : Fin k → ℕ) :
-    dagArity (EqualityTail.gates frontier a b) = 10 * k := by
-  simp only [EqualityTail.gates, dagArity_append, dagArity_equalityTail_heads,
-    dagArity_equalityTail_joins, dagArity_cons, dagArity_nil, List.length_nil]
+theorem dagArity_equalBitsCode_gates {k : ℕ} (frontier : ℕ) (a b : Fin k → ℕ) :
+    dagArity (EqualBitsCode.gates frontier a b) = 10 * k := by
+  simp only [EqualBitsCode.gates, dagArity_append, dagArity_equalBitsCode_bitTests,
+    dagArity_equalBitsCode_joins, dagArity_cons, dagArity_nil, List.length_nil]
   omega
 
-theorem mem_argWires_equalityTail_gates {k : ℕ} {frontier : ℕ} {a b : Fin k → ℕ} {x : ℕ}
-    (hx : x ∈ argWires (EqualityTail.gates frontier a b, [])) :
+theorem mem_argWires_equalBitsCode_gates {k : ℕ} {frontier : ℕ} {a b : Fin k → ℕ} {x : ℕ}
+    (hx : x ∈ argWires (EqualBitsCode.gates frontier a b, [])) :
     (∃ j : Fin k, x = a j ∨ x = b j) ∨ (frontier ≤ x ∧ x < frontier + 6 * k) := by
-  rw [EqualityTail.gates, argWires, List.mem_flatMap] at hx
+  rw [EqualBitsCode.gates, argWires, List.mem_flatMap] at hx
   obtain ⟨g, hg, hxg⟩ := hx
   simp only [List.mem_append, List.mem_singleton] at hg
   rcases hg with (hH | rfl) | hJ
-  · rw [EqualityTail.heads, List.mem_flatten] at hH
+  · rw [EqualBitsCode.bitTests, List.mem_flatten] at hH
     obtain ⟨l, hl, hgl⟩ := hH
     rw [List.mem_ofFn] at hl
     obtain ⟨j, rfl⟩ := hl
-    simp only [EqualityTail.head, List.mem_cons, List.not_mem_nil, or_false] at hgl
+    simp only [EqualBitsCode.bitTest, List.mem_cons, List.not_mem_nil, or_false] at hgl
     rcases hgl with rfl | rfl | rfl | rfl | rfl <;>
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hxg
     · exact Or.inl ⟨j, hxg⟩
@@ -192,7 +174,7 @@ theorem mem_argWires_equalityTail_gates {k : ℕ} {frontier : ℕ} {a b : Fin k 
     · rcases hxg with rfl | rfl <;> exact Or.inr ⟨by omega, by have := j.isLt; omega⟩
     · rcases hxg with rfl | rfl <;> exact Or.inr ⟨by omega, by have := j.isLt; omega⟩
   · simp at hxg
-  · rw [EqualityTail.joins, List.mem_ofFn] at hJ
+  · rw [EqualBitsCode.joins, List.mem_ofFn] at hJ
     obtain ⟨j, rfl⟩ := hJ
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hxg
     rcases hxg with rfl | rfl <;> exact Or.inr ⟨by omega, by have := j.isLt; omega⟩
@@ -203,10 +185,10 @@ theorem length_row_gates (a w t frontier : ℕ) :
   unfold Probe.AdjacentCode.row
   split_ifs with ht
   · simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.input,
-      Probe.AdjacentCode.compare, length_equalityTail_gates]
+      Probe.AdjacentCode.compare, EqualBitsCode.length_gates]
   · simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.neg,
       Probe.AdjacentCode.negate, Probe.AdjacentCode.input, Probe.AdjacentCode.compare,
-      length_equalityTail_gates]; omega
+      EqualBitsCode.length_gates]; omega
 
 theorem output_row (a w t frontier : ℕ) :
     (Probe.AdjacentCode.row a w t frontier).output =
@@ -214,10 +196,10 @@ theorem output_row (a w t frontier : ℕ) :
   unfold Probe.AdjacentCode.row
   split_ifs with ht
   · simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.input,
-      Probe.AdjacentCode.compare, length_equalityTail_gates]
+      Probe.AdjacentCode.compare, EqualBitsCode.length_gates]
   · simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.neg,
       Probe.AdjacentCode.negate, Probe.AdjacentCode.input, Probe.AdjacentCode.compare,
-      length_equalityTail_gates]; omega
+      EqualBitsCode.length_gates]; omega
 
 theorem dagArity_row_gates (a w t frontier : ℕ) :
     dagArity (Probe.AdjacentCode.row a w t frontier).gates =
@@ -226,10 +208,10 @@ theorem dagArity_row_gates (a w t frontier : ℕ) :
   split_ifs with ht
   · simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.input,
       Probe.AdjacentCode.compare, dagArity_append, dagArity_cons, dagArity_nil,
-      dagArity_equalityTail_gates]
+      dagArity_equalBitsCode_gates]
   · simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.neg,
       Probe.AdjacentCode.negate, Probe.AdjacentCode.input, Probe.AdjacentCode.compare,
-      dagArity_append, dagArity_cons, dagArity_nil, dagArity_equalityTail_gates]; omega
+      dagArity_append, dagArity_cons, dagArity_nil, dagArity_equalBitsCode_gates]; omega
 
 private theorem mem_argWires_row_lt (a w t frontier x : ℕ)
     (hx : x ∈ argWires ((Probe.AdjacentCode.row a w t frontier).gates, [])) :
@@ -239,10 +221,10 @@ private theorem mem_argWires_row_lt (a w t frontier x : ℕ)
   have hCmp : ∀ k l r f g, g ∈ (Probe.AdjacentCode.compare k l r f).gates → x ∈ g.2 →
       (f ≤ x ∧ x < f + 6 * k) ∨ (l ≤ x ∧ x < l + k) ∨ (r ≤ x ∧ x < r + k) := by
     intro k l r f g hg hxg
-    have hmem : x ∈ argWires (EqualityTail.gates f (fun i : Fin k => l + i.val)
+    have hmem : x ∈ argWires (EqualBitsCode.gates f (fun i : Fin k => l + i.val)
         (fun i => r + i.val), []) :=
       List.mem_flatMap.2 ⟨g, hg, hxg⟩
-    rcases mem_argWires_equalityTail_gates hmem with ⟨j, rfl | rfl⟩ | hge
+    rcases mem_argWires_equalBitsCode_gates hmem with ⟨j, rfl | rfl⟩ | hge
     · exact Or.inr (Or.inl ⟨by omega, by have := j.isLt; omega⟩)
     · exact Or.inr (Or.inr ⟨by omega, by have := j.isLt; omega⟩)
     · exact Or.inl hge
@@ -280,35 +262,35 @@ private theorem mem_argWires_row_lt (a w t frontier x : ℕ)
       · exact Or.inr (Or.inr ⟨htPos, by omega, by omega⟩)
       · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
     · rcases hCmp w _ _ _ g hPrev hxg with h1 | h2 | h3
-      · simp only [Probe.AdjacentCode.compare, length_equalityTail_gates] at h1
+      · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates] at h1
         exact Or.inl ⟨by omega, by omega⟩
       · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
       · exact Or.inr (Or.inr ⟨htPos, by omega, by omega⟩)
-    · simp only [Probe.AdjacentCode.compare, length_equalityTail_gates, List.mem_cons,
+    · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.mem_cons,
         List.not_mem_nil, or_false] at hxg
       rcases hxg with rfl | rfl <;> exact Or.inl ⟨by omega, by omega⟩
     · rcases hCmp a _ _ _ g hSame2 hxg with h1 | h2 | h3
-      · simp only [Probe.AdjacentCode.compare, length_equalityTail_gates, List.length_append,
+      · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.length_append,
           List.length_singleton] at h1
         exact Or.inl ⟨by omega, by omega⟩
       · exact Or.inr (Or.inr ⟨htPos, by omega, by omega⟩)
       · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-    · simp only [Probe.AdjacentCode.compare, length_equalityTail_gates, List.length_append,
+    · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.length_append,
         List.length_singleton, List.mem_singleton] at hxg
       subst hxg; exact Or.inl ⟨by omega, by omega⟩
     · rcases hCmp w _ _ _ g hFirst hxg with h1 | h2 | h3
-      · simp only [Probe.AdjacentCode.compare, length_equalityTail_gates, List.length_append,
+      · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.length_append,
           List.length_singleton] at h1
         exact Or.inl ⟨by omega, by omega⟩
       · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
       · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-    · simp only [Probe.AdjacentCode.compare, length_equalityTail_gates, List.length_append,
+    · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.length_append,
         List.length_singleton, List.mem_cons, List.not_mem_nil, or_false] at hxg
       rcases hxg with rfl | rfl <;> exact Or.inl ⟨by omega, by omega⟩
-    · simp only [Probe.AdjacentCode.compare, length_equalityTail_gates, List.length_append,
+    · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.length_append,
         List.length_singleton, List.mem_cons, List.not_mem_nil, or_false] at hxg
       rcases hxg with rfl | rfl <;> exact Or.inl ⟨by omega, by omega⟩
-    · simp only [Probe.AdjacentCode.compare, length_equalityTail_gates, List.length_append,
+    · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.length_append,
         List.length_singleton, List.mem_cons, List.not_mem_nil, or_false] at hxg
       rcases hxg with rfl | rfl
       · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
@@ -331,7 +313,7 @@ instance : DagCodeFamilySums AugFamily where
         | zero => simp [sizeSum, DagCodeFamily.member, memberCode]
         | succ m =>
           simp only [sizeSum, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel,
-            DagCodeFamily.member, memberCode, length_equalityTail_gates]
+            DagCodeFamily.member, memberCode, EqualBitsCode.length_gates]
           ring
       | adjacentRow n a w =>
         cases m with
@@ -365,7 +347,7 @@ instance : DagCodeFamilySums AugFamily where
         | zero => simp [aritySum, DagCodeFamily.member, memberCode, dagArity]
         | succ m =>
           simp only [aritySum, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel,
-            DagCodeFamily.member, memberCode, dagArity_equalityTail_gates]
+            DagCodeFamily.member, memberCode, dagArity_equalBitsCode_gates]
           ring
       | adjacentRow n a w =>
         cases m with
@@ -433,7 +415,7 @@ instance : DagCodeFamilyPrev AugFamily where
           omega
         · rcases hmem with hout | harg
           · simp only [List.mem_singleton] at hout; omega
-          · rcases mem_argWires_equalityTail_gates harg with ⟨j, rfl | rfl⟩ | hge
+          · rcases mem_argWires_equalBitsCode_gates harg with ⟨j, rfl | rfl⟩ | hge
             · have hj : j.val < k := j.isLt
               have hmod : (j.val + R * (t - 1)) % R = j.val := by
                 rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
@@ -530,27 +512,19 @@ theorem member_broadcastLinks_eq (count k width : ℕ) (t : Fin count) :
       Circuit.code_oneGate, Circuit.appendCodes, Circuit.compCode, Circuit.compCodeWire]
   · have hpos : 0 < t.val := Nat.pos_of_ne_zero ht
     simp only [ht, ↓reduceIte, hpos, ↓reduceDIte]
-    rw [EqualityTail.equalBits_code]
+    rw [Formula.code_toCircuit_equalBits]
     simp only [finProdFinEquiv_apply_val, Fin.val_castAdd, Fin.val_castSucc, Nat.mul_comm]
 
 theorem member_adjacentRow_eq (n a w : ℕ) (t : Fin n) :
     DagCodeFamily.member (AugFamily.adjacentRow n a w) t.val =
-      (Probe.AdjacentCode.rowFormula a w t).toCircuit.code := by
-  have h := Probe.AdjacentCode.row_exact a w t 0
+      (Probe.rowCheck a w t).toCircuit.code := by
+  have h := Probe.AdjacentCode.shiftCode_eq_compile (Probe.rowCheck a w t) 0
+  rw [Probe.AdjacentCode.row_exact] at h
   have hShift : Circuit.shiftCodeWire (n * ((a + (w + w)) + 1)) 0 = id := by
-    funext x; by_cases hx : x < n * ((a + (w + w)) + 1) <;> simp [Circuit.shiftCodeWire, hx]
-  have hG := congrArg Probe.AdjacentCode.Fragment.gates h
-  have hO := congrArg Probe.AdjacentCode.Fragment.output h
-  simp only [Probe.AdjacentCode.compile, Probe.AdjacentCode.codeFragment, Circuit.shiftCode,
-    hShift, List.map_id, Prod.mk.eta, List.map_id', Nat.add_zero] at hG hO
-  simp only [DagCodeFamily.member, memberCode]
-  apply Prod.ext hG.symm
-  have hlen : (Probe.AdjacentCode.rowFormula a w t).toCircuit.code.2.length = 1 := by
-    simp [Circuit.code]
-  rcases he : (Probe.AdjacentCode.rowFormula a w t).toCircuit.code.2 with _ | ⟨v, _ | ⟨v', vs⟩⟩
-  · simp [he] at hlen
-  · simp [he] at hO; exact congrArg (fun x => [x]) hO.symm
-  · simp [he] at hlen
+    funext x
+    simp [Circuit.shiftCodeWire]
+  simpa only [DagCodeFamily.member, memberCode, Circuit.shiftCode, hShift, List.map_id,
+    Prod.mk.eta, List.map_id', Nat.add_zero] using h.symm
 
 /-- Realization of `(Probe.adjacentCheck n a w).toCircuit` by a `DagNode.balanced` node. -/
 theorem realizes_adjacentCheck {W S : Type} [DagWireMap W] [DagSubstMap S]

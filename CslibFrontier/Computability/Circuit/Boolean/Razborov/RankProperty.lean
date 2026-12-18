@@ -45,7 +45,7 @@ The **rank test** (`rankTest n a := Smolensky.rankTestMod 2 n a`) accepts a Bool
   of the circuit's matrix is at most the size of that support (`rank_mul_two_pow_le_size`).
 * **Largeness.** At least half of all functions pass the test at every `n` and `a`
   (`two_pow_two_pow_le_two_mul_ncard_rankTest`).
-* **Tradeoff.** At level `a = ⌈n/2⌉ - s` with `1 ≤ s` and `100 s² ≤ n + 1`, a depth-`d` AC⁰[2]
+* **Tradeoff.** At level `a = ⌈n/2⌉ - s` with `100 s² ≤ n + 1`, a depth-`d` AC⁰[2]
   circuit computing a function that passes the test has size at least `2 · 2 ^ ℓ / (5 (n + 1))`
   whenever `ℓ ^ d + 2 ≤ 2 s` (`two_mul_two_pow_le_size_of_mem_rankTest`).
 
@@ -204,14 +204,14 @@ theorem rank_mul_two_pow_le_size {f : BooleanFunction n} {C : Circuit Unbounded.
     (zeroSumMatrix a fun x => bitVal (ZMod 2) (f x)).rank * 2 ^ ℓ ≤ C.size * 2 ^ n :=
   Smolensky.rankMod_mul_two_pow_le_size (p := 2) hC hℓ (by simpa using hd)
 
-/-- **The size–depth tradeoff for the rank test**: let `1 ≤ s` and `100 s² ≤ n + 1`. If `f` passes
+/-- **The size–depth tradeoff for the rank test**: let `100 s² ≤ n + 1`. If `f` passes
 the rank test at level `⌈n/2⌉ - s` and a circuit of the AC⁰[2] basis of depth `d` computes `f`,
 then its size is at least `2 · 2 ^ ℓ / (5 (n + 1))` for every `ℓ ≥ 1` with `ℓ ^ d + 2 ≤ 2 s`. -/
 theorem two_mul_two_pow_le_size_of_mem_rankTest {f : BooleanFunction n} {s : ℕ}
-    (hs : 1 ≤ s) (h : 100 * s ^ 2 ≤ n + 1) (hf : f ∈ rankTest n ((n + 1) / 2 - s))
+    (h : 100 * s ^ 2 ≤ n + 1) (hf : f ∈ rankTest n ((n + 1) / 2 - s))
     {C : Circuit Unbounded.extSignature n 1}
     (hC : C.Computes (Unbounded.extInterpretation (modGate 2)) (single f)) {ℓ : ℕ} (hℓ : 1 ≤ ℓ)
     (hd : ℓ ^ C.depth + 2 ≤ 2 * s) : 2 * 2 ^ ℓ ≤ 5 * (n + 1) * C.size :=
-  Smolensky.two_mul_two_pow_le_size_of_mem_rankTestMod (p := 2) hs h hf hC hℓ (by simpa using hd)
+  Smolensky.two_mul_two_pow_le_size_of_mem_rankTestMod (p := 2) h hf hC hℓ (by simpa using hd)
 
 end Cslib.Circuits.Boolean.Razborov

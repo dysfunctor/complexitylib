@@ -92,7 +92,7 @@ end CslibFrontierTests.PolynomialAtomCompression
 
 namespace CslibFrontierTests.PolynomialAtomCutoffs
 
-open Cslib Finset Matrix
+open Cslib Finset Matrix Cslib.LogSpaceDerandomization
 
 -- All three functions execute with rational inputs, including both transition regions.
 /-- info: true -/

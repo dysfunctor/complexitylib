@@ -780,7 +780,9 @@ theorem layoutBound_of_weightedKernel {d : ℕ} (hd : 3 ≤ d) {A : ℝ} (hA : 0
   have hdiff_le : (Fintype.card Q.external : ℝ) - Fintype.card Q.blocks ≤ G.cycleRank := by
     have hcard := Q.card_add_card_external_le
     have hconn := G.card_le_card_add_one_of_connected hG
-    have hβ : Nat.card E + 1 ≤ G.cycleRank + Nat.card V := by grind [Multigraph.cycleRank]
+    have hβ : Nat.card E + 1 ≤ G.cycleRank + Nat.card V := by
+      rw [G.cycleRank_eq_card_add_one_sub hG]
+      omega
     rw [← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card, sub_le_iff_le_add']
     exact_mod_cast (by omega : Nat.card Q.external ≤ Nat.card Q.blocks + G.cycleRank)
   have ⟨hE3, hV3⟩ := hQ.card_external_and_blocks_le_three_mul_cycleRank hd hG two

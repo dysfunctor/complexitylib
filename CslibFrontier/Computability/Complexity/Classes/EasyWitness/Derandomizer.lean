@@ -201,9 +201,10 @@ theorem exists_computableInO_check {ℓ : List Bool → ℕ} {V : List Bool × L
     (hcheck : ∀ w t, A.check w t = V (undelimit w, t.take (ℓ (undelimit w))))
     (hp : ComputableInPolyTime A.proofLen encBits encNat)
     (hℓ : ComputableInPolyTime ℓ encBits encNat)
-    (hV : ComputableInO V (encProd encBits encBits) encBool T S) :
+    (hV : ComputableInOWithOutput V (encProd encBits encBits) encBool T S) :
     ∃ (TG SG : List Bool × List Bool → ℕ) (C d : ℕ),
-      ComputableInO (fun a : List Bool × List Bool => A.check a.1 (A.table a.1 a.2)) encWordCert
+      ComputableInOWithOutput
+        (fun a : List Bool × List Bool => A.check a.1 (A.table a.1 a.2)) encWordCert
         encBool (fun a => TG a + T (undelimit a.1, (A.table a.1 a.2).take (ℓ (undelimit a.1))))
         (fun a => SG a + S (undelimit a.1, (A.table a.1 a.2).take (ℓ (undelimit a.1)))) ∧
       ∀ a, TG a ≤ C * ((encWordCert a).length + 1) ^ d := by
@@ -216,7 +217,7 @@ theorem exists_computableInO_check {ℓ : List Bool → ℕ} {V : List Bool × L
       fun a => V (undelimit a.1, (A.table a.1 a.2).take (ℓ (undelimit a.1))) :=
     funext fun a => hcheck _ _
   rw [hfun]
-  exact ⟨TG, SG, C, d, ComputableInO.comp hV hGO, hTGle⟩
+  exact ⟨TG, SG, C, d, ComputableInOWithOutput.comp hV hGO, hTGle⟩
 
 /-! ### The running time of the verifier -/
 
@@ -227,7 +228,8 @@ a polynomial-time map `gen'`, and the check of the table in a certificate is com
 words in the domain, `Tc` and `2 ^ O(seedBits)` times a polynomial. -/
 theorem exists_computableInO_accepts {Tc Sc : List Bool × List Bool → ℕ}
     (hok : ComputableInPolyTime A.domain encBits encBool)
-    (hcheck : ComputableInO (fun a : List Bool × List Bool => A.check a.1 (A.table a.1 a.2))
+    (hcheck :
+      ComputableInOWithOutput (fun a : List Bool × List Bool => A.check a.1 (A.table a.1 a.2))
       encWordCert encBool Tc Sc)
     (harthur : ComputableInPolyTime
       (fun a : (List Bool × List Bool) × List Bool => A.arthurOnCert a.1.1 a.1.2 a.2)
@@ -239,7 +241,8 @@ theorem exists_computableInO_accepts {Tc Sc : List Bool × List Bool → ℕ}
       gen' (a, 2 ^ A.seedBits a.1) z = A.generator a.1 a.2 z)
     (hseed : ComputableInPolyTime A.seedBits encBits encUnary) :
     ∃ (T S' : List Bool × List Bool → ℕ) (C d Cs Ds : ℕ),
-      ComputableInO (fun a : List Bool × List Bool => A.accepts a.1 a.2) encWordCert encBool
+      ComputableInOWithOutput
+        (fun a : List Bool × List Bool => A.accepts a.1 a.2) encWordCert encBool
         T S' ∧
       ∀ w c : List Bool, T (w, c) ≤ C * ((encWordCert (w, c)).length + 1) ^ d +
         if A.domain w = true then Tc (w, c) + Cs * 2 ^ (Ds * A.seedBits w) *
@@ -254,7 +257,7 @@ theorem exists_computableInO_accepts {Tc Sc : List Bool × List Bool → ℕ}
     (enc := encWordCert) (V := Function.uncurry (Function.uncurry A.arthurOnCert))
     (gen := Function.uncurry A.generator) (seed := fun a => A.seedBits a.1) gen' harthur hgen
     hgen' (by polytime)
-  have hIte := ComputableInO.ite (ComputableInO.ite hOO hcheck h0O) hSD h0O
+  have hIte := ComputableInOWithOutput.ite (ComputableInOWithOutput.ite hOO hcheck h0O) hSD h0O
   have hacc : (fun a : List Bool × List Bool => A.accepts a.1 a.2) = fun a =>
       if (if A.domain a.1 = true then A.check a.1 (A.table a.1 a.2) else false) = true then
         seedDecider (Function.uncurry (Function.uncurry A.arthurOnCert))

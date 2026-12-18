@@ -10,10 +10,12 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.FPAUS.Amplification
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.BoundedUniform
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Probability.DDGTree.Rejection
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
@@ -1074,7 +1076,7 @@ theorem exists_oraclePPTSampler_of_oracle_count (R : SelfReducible enc W) (A : S
         (ENNReal.ofReal ((1 / 2 : ℝ) ^ q)) := by
   obtain ⟨countProg, hcert, heq⟩ := hcount_oracle
   exact ⟨R.boundedConditionalOracleSample countProg,
-    R.isOraclePPTOn_boundedConditionalOracleSample hcert,
+    R.isOraclePPTOn_boundedConditionalOracleSample hcert.isOraclePPTOn,
     fun x q => R.closeTo_boundedConditionalOracleSample A countProg
       (fun z _ => (heq z).trans (hcount_eq z)) q⟩
 

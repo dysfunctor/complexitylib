@@ -45,7 +45,13 @@ theorem diffMatrix_transpose {ι α : Type*} [DecidableEq α] (i : ι) :
   Matrix.ext fun _ _ => by simp [ne_comm]
 
 /-- Support condition for an adversary matrix of a relational problem `(P, R)` on `ι → α`: every
-nonzero entry `(x, y)` connects distinct valid inputs sharing no valid output. -/
+nonzero entry `(x, y)` connects distinct valid inputs sharing no valid output.
+
+For example, let the ten inputs be the three-element subsets of a five-element set, each
+accepting its own elements. Every two triples intersect, so only the zero matrix is allowed
+and both relational bounds vanish. Each fixed output succeeds on six triples. Averaged over
+inputs, every input-independent distribution therefore succeeds with probability `3/5`,
+insufficient for worst-case success `2/3`. -/
 @[expose] def IsRelAdversaryMatrix {ι α β : Type*} (P : (ι → α) → Prop)
     (R : (ι → α) → β → Prop) (Γ : Matrix (ι → α) (ι → α) ℝ) : Prop :=
   ∀ x y, Γ x y ≠ 0 → P x ∧ P y ∧ x ≠ y ∧ ∀ b, ¬(R x b ∧ R y b)
@@ -116,7 +122,7 @@ theorem eq_zero_of_maxDiffNorm_eq_zero {P : (ι → α) → Prop} {f : (ι → �
 
 /-- **Nonnegative spectral adversary bound `ADV(P, R)`** for relational problems on `ι → α`:
 supremum of `‖Γ‖ / maxDiffNorm Γ` over real symmetric nonnegative matrices satisfying
-`IsRelAdversaryMatrix P R Γ`. -/
+`IsRelAdversaryMatrix P R Γ`, supported only on pairs with disjoint valid output sets. -/
 noncomputable def spectralAdversaryRel (P : (ι → α) → Prop) (R : (ι → α) → β → Prop) : ℝ :=
   sSup {r : ℝ | ∃ Γ : Matrix (ι → α) (ι → α) ℝ,
     Γ.IsSymm ∧ (∀ x y, 0 ≤ Γ x y) ∧ IsRelAdversaryMatrix P R Γ ∧
@@ -124,7 +130,7 @@ noncomputable def spectralAdversaryRel (P : (ι → α) → Prop) (R : (ι → �
 
 /-- **Negative-weight adversary bound `ADV±(P, R)`** for relational problems on `ι → α`:
 supremum of `‖Γ‖ / maxDiffNorm Γ` over all real symmetric matrices satisfying
-`IsRelAdversaryMatrix P R Γ`. -/
+`IsRelAdversaryMatrix P R Γ`, supported only on pairs with disjoint valid output sets. -/
 noncomputable def generalAdversaryRel (P : (ι → α) → Prop) (R : (ι → α) → β → Prop) : ℝ :=
   sSup {r : ℝ | ∃ Γ : Matrix (ι → α) (ι → α) ℝ,
     Γ.IsSymm ∧ IsRelAdversaryMatrix P R Γ ∧

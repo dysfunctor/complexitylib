@@ -60,7 +60,7 @@ theorem exists_mem_P_delimit_append_mem_iff_of_mem_EXP {A : Set α} (hA : A ∈ 
     ∃ B ∈ P encBits, ∃ f : ℕ → ℕ, ComputableInPolyTime f encUnary encUnary ∧
       ∀ (a : α) (u : List Bool), 2 ^ f (enc a).length ≤ u.length →
         (delimit (enc a) ++ u ∈ B ↔ a ∈ A) := by
-  obtain ⟨k, c₁, c₂, s, hdec⟩ := mem_EXP_iff.mp hA
+  obtain ⟨k, c₁, c₂, hdec⟩ := mem_EXP_iff.mp hA
   obtain ⟨g, ⟨k', State, hfin, tm, htm⟩, hg⟩ := decidableInTimeAndSpace_iff.mp hdec
   -- the clocked run: `tm` on `undelimit z`, for `|z|` steps
   let Ψ : List Bool → Bool := fun z =>

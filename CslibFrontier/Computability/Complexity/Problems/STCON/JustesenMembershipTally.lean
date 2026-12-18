@@ -51,7 +51,7 @@ public section
 namespace Cslib.Complexity.STCON
 
 open Cslib.Code.JustesenFamily Cslib.DoubleCounting
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open _root_.Turing.DoubleCounting _root_.Turing.QueryMachine.Subdivision
 
 variable {k : ℕ} {State : Type} [Fintype State]
@@ -86,10 +86,10 @@ theorem justesenSourceMembershipMachine_parts_inSpace
     let E := MembershipTally.encRetainedState encJustesenSubdivisionContext
       encJustesenSubdivisionState
     let encStep := encProd E encReadChoice
-    ComputableInSpace M.query E encNat (fun s => (E s).length) ∧
-      ComputableInSpace M.next encStep E (fun p => (encStep p).length) ∧
-      ComputableInSpace M.halted E encBool (fun s => (E s).length) ∧
-      ComputableInSpace MembershipTally.retainedReply E (encSilentOption encBool)
+    ComputableInSpaceWithOutput M.query E encNat (fun s => (E s).length) ∧
+      ComputableInSpaceWithOutput M.next encStep E (fun p => (encStep p).length) ∧
+      ComputableInSpaceWithOutput M.halted E encBool (fun s => (E s).length) ∧
+      ComputableInSpaceWithOutput MembershipTally.retainedReply E (encSilentOption encBool)
         (fun s => (E s).length) := by
   intro M E encStep
   let edge := justesenWeightedSubdivisionCallback ntm
@@ -413,7 +413,7 @@ theorem configurationJustesenMembershipTally_exists_routines
     {rank : α → ℕ} {params : α → MembershipTally.Context}
     (hrank : ComputableInLogSpace rank enc encNat)
     (hrank_lt : ∀ a, rank a < (configurationSeedSearchParameters ntm c (enc a)).search.seedLimit)
-    (hparams : ComputableInSpace params enc MembershipTally.encContext
+    (hparams : ComputableInSpaceWithOutput params enc MembershipTally.encContext
       (fun a => Nat.log2 (enc a).length))
     (hvalid : ∀ a,
       let setup := configurationSeedSearchSetup ntm c (enc a)
@@ -440,7 +440,7 @@ theorem configurationJustesenMembershipTally_exists_routines
   let S a := (C + A + 1) * b a
   have hlog (a : α) : b a ≤ S a := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
   have hsmall (a : α) : Nat.log2 (enc a).length ≤ S a := (Nat.le_succ _).trans (hlog a)
-  have hctx : ComputableInSpace ctx enc encJustesenSubdivisionContext S :=
+  have hctx : ComputableInSpaceWithOutput ctx enc encJustesenSubdivisionContext S :=
     (configurationJustesenSubdivisionContext_inSpace ntm c hrank hrank_lt).mono_le hsmall
   have hsource (a : α) : (params a).source < (params a).size := (hvalid a).1 ▸ (hvalid a).2.1
   have hcallee (a : α) (u v : Fin (params a).size) : ∀ t ≤ 3,

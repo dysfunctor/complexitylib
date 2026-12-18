@@ -21,16 +21,18 @@ of the exponent. No unary charge for the base is introduced.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.natPow`: power with both arguments supplied at runtime.
-* `Turing.MultiTapeTM.ComputableInSpace.budget_natPow_variable`: compute a power within a
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.natPow`: power with both arguments supplied at
+  runtime.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_natPow_variable`: compute a power within a
   caller's budget that covers this output-length bound.
-* `Turing.MultiTapeTM.ComputableInSpace.twoPowUnary`: `2 ^ n` in binary from `n` in unary, in
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.twoPowUnary`: `2 ^ n` in binary from `n` in unary,
+  in
   linear space.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 private def powStep (q : ℕ × ℕ) : ℕ × ℕ := (q.1, q.2 * q.1)
 
@@ -40,7 +42,7 @@ private theorem iterate_powStep (a n : ℕ) : powStep^[n] (a, 1) = (a, a ^ n) :=
   | succ n ih => rw [Function.iterate_succ_apply', ih]; rfl
 
 private theorem powStep_inSpace :
-    ComputableInSpace powStep (encProd encNat encNat) (encProd encNat encNat)
+    ComputableInSpaceWithOutput powStep (encProd encNat encNat) (encProd encNat encNat)
       fun q => (encProd encNat encNat q).length := by
   have hbase := fst encNat encNat
   have hacc := snd encNat encNat
@@ -49,7 +51,7 @@ private theorem powStep_inSpace :
 /-- A runtime exponent is evaluated by repeated multiplication within the possible output
 length plus the binary counter length. The bound is valid also at base or exponent zero. -/
 theorem natPow :
-    ComputableInSpace (fun q : ℕ × ℕ => q.1 ^ q.2) (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => q.1 ^ q.2) (encProd encNat encNat) encNat
       fun q => (q.2 + 1) * (encNat q.1).length + (encNat q.2).length + 1 := by
   let B (q : ℕ × ℕ) := (q.2 + 1) * (encNat q.1).length + (encNat q.2).length + 1
   have hin : (fun q : ℕ × ℕ => (encProd encNat encNat q).length) ≼ B :=
@@ -74,24 +76,25 @@ theorem natPow :
 /-- A power with a computed exponent stays within a budget covering both arguments and the
 possible output length. Unlike `budget_natPow`, the exponent here is an input-dependent value. -/
 theorem budget_natPow_variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {a n : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
-    (hn : ComputableInSpace n encIn encNat Bs)
+    {a n : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
     (hbound : (fun x => (n x + 1) * (encNat (a x)).length + (encNat (n x)).length + 1) ≼ Bs) :
-    ComputableInSpace (fun x => a x ^ n x) encIn encNat Bs :=
+    ComputableInSpaceWithOutput (fun x => a x ^ n x) encIn encNat Bs :=
   budget_comp natPow (budget_prod ha hn) hbound
 
 /-- Binary powers of two from unary exponents, in linear space, without an exponential unary
 intermediate. -/
 theorem twoPowUnary :
-    ComputableInSpace (fun n : ℕ => 2 ^ n) encUnary encNat fun n => (encUnary n).length := by
+    ComputableInSpaceWithOutput (fun n : ℕ => 2 ^ n) encUnary encNat fun n => (encUnary n).length :=
+      by
   simpa only [encUnary_apply, List.length_replicate] using
     (of_inO (ComputableInDegree.two_pow_length encUnary).inO_one)
 
 /-- Powers of a fixed base fit in any workspace budget that covers the exponent's value. -/
 theorem budget_natPow_constBase {α : Type} {enc : α ↪ List Bool} {S n : α → ℕ}
     (base : ℕ)
-    (hn : ComputableInSpace n enc encNat S) (hb : n ≼ S) :
-    ComputableInSpace (fun a => base ^ n a) enc encNat S := by
+    (hn : ComputableInSpaceWithOutput n enc encNat S) (hb : n ≼ S) :
+    ComputableInSpaceWithOutput (fun a => base ^ n a) enc encNat S := by
   let width := (encNat base).length
   refine budget_natPow_variable (budget_const base) hn
     (BigOLe.trans (.of_le_linear (width + 1) (width + 1) fun a => ?_) hb)
@@ -101,8 +104,8 @@ theorem budget_natPow_constBase {α : Type} {enc : α ↪ List Bool} {S n : α �
 
 /-- A binary power of two fits in any budget that bounds the value of its exponent. -/
 theorem budget_twoPow {α : Type} {enc : α ↪ List Bool} {S n : α → ℕ}
-    (hn : ComputableInSpace n enc encNat S) (hb : n ≼ S) :
-    ComputableInSpace (fun a => 2 ^ n a) enc encNat S :=
+    (hn : ComputableInSpaceWithOutput n enc encNat S) (hb : n ≼ S) :
+    ComputableInSpaceWithOutput (fun a => 2 ^ n a) enc encNat S :=
   budget_natPow_constBase 2 hn hb
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

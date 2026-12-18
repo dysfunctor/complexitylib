@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.CellProbe.Defs
+public import CslibFrontier.Computability.CellProbe.Scheme
 public import CslibFrontier.DataStructure.StateTransition.Amortized
 
 /-!
@@ -381,21 +381,21 @@ theorem seqProbes_le_ofFn (C : StateTransitionImpl D P s₀)
 @[expose, simps -fullyApplied initPotential charge]
 def padCells (h : cells ≤ cells') (C : StateTransitionImpl D P s₀) :
     StateTransitionImpl D (P.padCells h) s₀ where
-  rep s m' := ∃ m : Mem cells w, m' = padMem h m ∧ C.rep s m
+  rep s m' := ∃ m : Mem cells w, m' = padMem m ∧ C.rep s m
   potential m' := C.potential (fun i => m' (Fin.castLE h i))
   initPotential := C.initPotential
   charge := C.charge
   init_rep := ⟨P.init, rfl, C.init_rep⟩
   init_potential := by
-    have hunpad : (fun i => padMem h P.init (Fin.castLE h i)) = P.init :=
+    have hunpad : (fun i => padMem P.init (Fin.castLE h i)) = P.init :=
       funext (padMem_castLE h P.init)
-    change C.potential (fun i => padMem h P.init (Fin.castLE h i)) ≤ C.initPotential
+    change C.potential (fun i => padMem P.init (Fin.castLE h i)) ≤ C.initPotential
     rw [hunpad]
     exact C.init_potential
   step_exec {s m'} o hr hv := by
     obtain ⟨m, rfl, hrm⟩ := hr
     obtain ⟨s', hstep, hr', hpot⟩ := C.step_exec o hrm hv
-    have hunpad : ∀ m₁ : Mem cells w, (fun i => padMem h m₁ (Fin.castLE h i)) = m₁ :=
+    have hunpad : ∀ m₁ : Mem cells w, (fun i => padMem m₁ (Fin.castLE h i)) = m₁ :=
       fun m₁ => funext (padMem_castLE h m₁)
     refine ⟨s', ?_, ?_, ?_⟩
     · simpa only [Scheme.padCells, ProbeTree.run_padCells] using hstep
@@ -407,7 +407,7 @@ def padCells (h : cells ≤ cells') (C : StateTransitionImpl D P s₀) :
 @[simp]
 theorem padCells_rep (h : cells ≤ cells') (C : StateTransitionImpl D P s₀) (s : D.State)
     (m' : Mem cells' w) :
-    (C.padCells h).rep s m' ↔ ∃ m : Mem cells w, m' = padMem h m ∧ C.rep s m :=
+    (C.padCells h).rep s m' ↔ ∃ m : Mem cells w, m' = padMem m ∧ C.rep s m :=
   Iff.rfl
 
 @[simp]

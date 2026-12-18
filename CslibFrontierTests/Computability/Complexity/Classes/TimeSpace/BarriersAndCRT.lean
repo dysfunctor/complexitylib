@@ -285,15 +285,15 @@ private theorem parityPrefixVerifier_decidable (k : ℕ) (stepOdd stepEven : Boo
         (fun p => c₁ * id (encBits p.1).length + c₂)
         (fun p => s (encProd encBits encBits p).length) := by
   have hpar :=
-    (ComputableInO.foldl_bits_finite encBool xor false).comp
-      (ComputableInO.fstAfterFrame encBits encBits)
+    (ComputableInOWithOutput.foldl_bits_finite encBool xor false).comp
+      (ComputableInOWithOutput.fstAfterFrame encBits encBits)
   have htake :=
-    ComputableInO.takeAfterFrame
-      (ComputableInO.constZero (encIn := encBits) (encMid := encUnary) k)
-  have hodd := (ComputableInO.foldl_bits_finite encBool stepOdd initOdd).comp htake
-  have heven := (ComputableInO.foldl_bits_finite encBool stepEven initEven).comp htake
+    ComputableInOWithOutput.takeAfterFrame
+      (ComputableInOWithOutput.constZero (encIn := encBits) (encMid := encUnary) k)
+  have hodd := (ComputableInOWithOutput.foldl_bits_finite encBool stepOdd initOdd).comp htake
+  have heven := (ComputableInOWithOutput.foldl_bits_finite encBool stepEven initEven).comp htake
   have hV :
-      ComputableInO (parityPrefixVerifier k stepOdd stepEven initOdd initEven)
+      ComputableInOWithOutput (parityPrefixVerifier k stepOdd stepEven initOdd initEven)
         (encProd encBits encBits) encBool (fun p => p.1.length) (fun p => p.1.length) := by
     refine (hpar.ite hodd heven).mono (k + 4) (fun p => ?_) (fun p => ?_)
     · have hlen : (p.2.take k).length ≤ k := List.length_take_le k p.2

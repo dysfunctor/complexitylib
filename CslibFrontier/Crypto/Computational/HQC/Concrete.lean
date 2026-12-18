@@ -827,8 +827,6 @@ theorem not_nativeQuantum_mixedTwo_indistinguishableWithin_fullWeight
         (twoWordLength fullWeightHQCParams.toTwoParams) ε := fun h =>
   not_nativeQuantum_mixedTwo_computationallyIndistinguishable_fullWeight <|
     NativeQuantum.ComputationallyIndistinguishable.of_within h
-      (supportsLength_mixedTwoRealEnsemble fullWeightHQCParams)
-      (supportsLength_mixedTwoUniformEnsemble fullWeightHQCParams)
       (by change PolynomiallyBounded fun _ => 2 * 2; fun_prop) hε
 
 private theorem distinguishingGame_mixedThreeReal_fullWeight (κ : ℕ) :
@@ -888,8 +886,6 @@ theorem not_nativeQuantum_mixedThree_indistinguishableWithin_fullWeight
         (threeWordLength fullWeightHQCParams.toThreeParams) ε := fun h =>
   not_nativeQuantum_mixedThree_computationallyIndistinguishable_fullWeight <|
     NativeQuantum.ComputationallyIndistinguishable.of_within h
-      (supportsLength_mixedThreeRealEnsemble fullWeightHQCParams)
-      (supportsLength_mixedThreeUniformEnsemble fullWeightHQCParams)
       (by change PolynomiallyBounded fun _ => 3 * 2 + (2 - 1); fun_prop) hε
 
 /-- **Code-dimension correctness impossibility:** when `P.codeLen < P.k`, the codeword space

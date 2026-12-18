@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.Pseudoentropy.HashPair
 import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Amplify
+import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Concrete
 import CslibFrontier.Probability.Collision
 import CslibFrontier.Tactic.PPT
 
@@ -455,6 +456,99 @@ theorem adversary_dependent_vs_fixed_accSet_andTwoBits :
     have hmem := hall f hf_col 0
     simp only [f, ↓reduceIte] at hmem
     exact hw_notMem hmem
+
+/- ### 6. Concrete bounds, finite-control transfers, `< 1` regimes, and sharpness -/
+
+section ConcreteBoundsTests
+
+open Cslib.Probability.ControlTime
+open scoped BigOperators ENNReal NNReal
+
+private theorem drop_one_flipHeadBit (w : List Bool) :
+    (flipHeadBit w).drop 1 = w.drop 1 := by
+  cases w with
+  | nil => rfl
+  | cons _ _ => rfl
+
+-- Concrete sharpness and `Game.SuccWithin.not_of_lt` refutations (`= 1` / `≥ 1/2` breaks).
+example (n : ℕ) :
+    Game.succProbability (ProbComp.eval
+      (accessibleEscapeGame (fun _ w => w.drop 1) (fun k => k + 1)
+        (fun _ z => ({z} : Finset (BitString _))) flipHeadBitFinder n)) = 1 ∧
+      Game.succProbability (ProbComp.eval
+        (accessibleEscapeGame (fun _ w => w.drop 1) (fun k => k + 1)
+          (fun k z =>
+            fiberSet (wordToFinMap (k + 1) k (fun w => w.drop 1))
+              (wordToFinMap (k + 1) k (fun w => w.drop 1) z))
+          flipHeadBitFinder n)) = 0 ∧
+      Game.succProbability (ProbComp.eval
+        (randomCollisionGame (fun _ w => w.drop 1) (fun k => k + 1)
+          flipHeadBitFinder n)) = 1 :=
+  ⟨succProbability_accessibleEscapeGame_singleton_flipHead_eq_one _ _ (by omega)
+      (fun w _ => drop_one_flipHeadBit w),
+    succProbability_accessibleEscapeGame_fullFiber_eq_zero _ _ _ flipHeadBitFinder n,
+    succProbability_randomCollisionGame_flipHead_eq_one _ _ (by omega)
+      (fun w _ => drop_one_flipHeadBit w)⟩
+
+example :
+    ¬ Game.SuccWithin
+        (fun A n => ProbComp.eval
+          (accessibleEscapeGame (fun _ w => w.drop 1) (fun k => k + 1)
+            (fun _ z => ({z} : Finset (BitString _))) A n))
+        WithinSecondPreimageControl (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.SuccWithin
+        (fun A n => ProbComp.eval
+          (randomCollisionGame (fun _ w => w.drop 1) (fun k => k + 1) A n))
+        WithinSecondPreimageControl (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  obtain ⟨B, _, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPT_flipHeadBitFinder
+  refine ⟨Game.SuccWithin.not_of_lt 0 B flipHeadBitFinder (hw 0) ?_,
+    Game.SuccWithin.not_of_lt 0 B flipHeadBitFinder (hw 0) ?_⟩
+  · rw [succProbability_accessibleEscapeGame_singleton_flipHead_eq_one (fun _ w => w.drop 1)
+      (fun k => k + 1) (n := 0) (by omega) (fun w _ => drop_one_flipHeadBit w)]
+    norm_num
+  · rw [succProbability_randomCollisionGame_flipHead_eq_one (fun _ w => w.drop 1)
+      (fun k => k + 1) (n := 0) (by omega) (fun w _ => drop_one_flipHeadBit w)]
+    norm_num
+
+example :
+    ¬ Game.SuccWithin
+        (fun A n => ProbComp.eval (randomCollisionGame (fun _ w => w.drop 1) (fun _ => 2) A n))
+        WithinSecondPreimageControl (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  obtain ⟨B, _, hw⟩ := exists_withinControlProfile_of_isPPTOn
+    (isPPT_pairCollisionInverter [false, false] [true, false])
+  have hge := succProbability_randomCollisionGame_pair_ge (fun _ w => w.drop 1) (fun _ => 2) 0
+    (z₀ := [false, false]) (z₁ := [true, false]) (by decide) rfl rfl rfl
+  exact Game.SuccWithin.not_of_lt 0 B
+    (pairCollisionInverter [false, false] [true, false]) (hw 0)
+    (lt_of_lt_of_le (by norm_num) hge)
+
+example (G : ShrinkingCollisionGrid) :
+    Game.succProbability (ProbComp.eval
+      (targetCollisionGame (rompelHash G).keyLen (rompelHash G).eval (fun _ _ => true)
+        treeOverflowFinder 0)) = 1 ∧
+      ¬ Game.SuccWithin
+        (fun A n => ProbComp.eval
+          (targetCollisionGame (rompelHash G).keyLen (rompelHash G).eval (fun _ _ => true) A n))
+        WithinTargetCollisionControl (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  refine ⟨succProbability_targetCollisionGame_uowhfTreeHash_overflow_eq_one
+    (rompelCompression G).eval (rompelCompression G).keyLen (rompelCompression G).blockLen 0,
+    ?_⟩
+  obtain ⟨B₁, _, hw₁⟩ :=
+    exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).choose
+  obtain ⟨B₂, _, hw₂⟩ :=
+    exists_withinControlProfile_of_isPPTOn (isPPT_fixedTreeOverflowFinder 0).find
+  exact Game.SuccWithin.not_of_lt 0 (B₁, B₂) (fixedTreeOverflowFinder 0)
+    (by unfold WithinTargetCollisionControl; exact ⟨hw₁ 0, hw₂ 0⟩) <| by
+    change 1 / 2 < Game.succProbability (ProbComp.eval
+      (targetCollisionGame (fun m => (m + 1) * (rompelCompression G).keyLen m)
+        (uowhfTreeHash (rompelCompression G).eval (rompelCompression G).keyLen
+          (rompelCompression G).blockLen) (fun _ _ => true)
+        (fixedTreeOverflowFinder 0) 0))
+    rw [succProbability_targetCollisionGame_uowhfTreeHash_fixedOverflow_eq_one
+      (rompelCompression G).eval (rompelCompression G).keyLen (rompelCompression G).blockLen 0]
+    norm_num
+
+end ConcreteBoundsTests
 
 end CslibFrontierTests.Crypto.InaccessibleEntropy
 

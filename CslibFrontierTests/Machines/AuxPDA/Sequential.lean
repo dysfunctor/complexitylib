@@ -113,7 +113,7 @@ end
 section
 namespace CslibFrontierTests.PrefixQuery
 
-open Turing Turing.CountingAuxPDA Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.CountingAuxPDA Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 private abbrev request : (List Bool × List Bool) × List Bool :=
   (([true, false], [false, true]), [false])
@@ -242,7 +242,7 @@ example :
         done.stack = [3, 7] ∧ done.tapes.output = [false] ∧ done.tapes.inputPos = 0 ∧
         (∀ i, done.tapes.workTapePos i = 0) ∧
         done.tapes.workTapes (Fin.last scratch) = tapeOfList [true] := by
-  have h : ComputableInSpace (fun _ : List Bool => [true]) encBits encBits
+  have h : ComputableInSpaceWithOutput (fun _ : List Bool => [true]) encBits encBits
       (fun w => (encBits w).length.log2) := budget_const _
   obtain ⟨scratch, Q, writer, _, _, _, _, _, hw⟩ := exists_logspaceWordWriter (Stack := ℕ) h
   obtain ⟨_, ⟨trace, hTrace⟩, _⟩ := hw [] [3, 7] [false]

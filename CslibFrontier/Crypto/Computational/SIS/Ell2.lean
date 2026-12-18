@@ -267,8 +267,9 @@ such as `SIS.collisionResistantForOn_ajtaiWordHash`. -/
 theorem SISEll2.toSIS {P : SISParams} {β₁ : ℕ → ℕ} (h : SISEll2 P)
     (hβ : ∀ κ, Real.sqrt (P.m κ) * β₁ κ ≤ P.β κ) :
     SIS { P with β := β₁ } :=
-  fun S ⟨k, State, hfin, machine, c, d, hrun⟩ =>
-    negligible_of_le (h S ⟨k, State, hfin, machine, c, d, fun x => hrun ⟨x.secParam, x.matrix⟩⟩)
+  fun S hS =>
+    negligible_of_le
+      (h S (hS.congr_enc (fun x => ⟨x.secParam, x.matrix⟩) (fun _ => rfl) fun _ => rfl))
       fun κ => sisAdvantage_le_sisEll2Advantage (P.q κ) (hβ κ) (S κ)
 
 end Cslib.Crypto

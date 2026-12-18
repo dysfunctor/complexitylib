@@ -129,7 +129,7 @@ abbrev tupleEncoding (enc : M.Encoding) :=
 def unpack (enc : M.Encoding) : NativeCertificate
     (fun s : FiniteState M r => (s.pc, s.regs, s.default, s.memory))
     (encoding enc) (tupleEncoding enc) :=
-  linear (ComputableInO.of_eq fun _ => rfl)
+  linear (ComputableInOWithOutput.of_eq fun _ => rfl)
 
 /-- Construct the state from its identically encoded field tuple. -/
 def pack (enc : M.Encoding) : NativeCertificate
@@ -137,7 +137,7 @@ def pack (enc : M.Encoding) : NativeCertificate
         ℕ × (Fin r → M.Value) × M.Value × SparseMemory M.Address M.Value) =>
       (⟨pc, regs, default, memory⟩ : FiniteState M r))
     (tupleEncoding enc) (encoding enc) :=
-  linear (ComputableInO.of_eq fun _ => rfl)
+  linear (ComputableInOWithOutput.of_eq fun _ => rfl)
 
 variable {α : Type} {ei : α ↪ List Bool} {s : α → FiniteState M r}
   {k : α → M.Config} {v : α → M.Value}
@@ -155,7 +155,7 @@ def fields (enc : M.Encoding) (c : NativeCertificate s ei (encoding enc)) :=
 /-- Read a fixed register, using the complete tuple input-length guarantee. -/
 def register (enc : M.Encoding) (c : NativeCertificate s ei (encoding enc)) (i : Fin r) :
     NativeCertificate (fun a => (s a).regs i) ei enc.value :=
-  post (fst (snd (fields enc c))) (ComputableInO.pi_apply enc.value i)
+  post (fst (snd (fields enc c))) (ComputableInOWithOutput.pi_apply enc.value i)
 
 @[simp] theorem register_time (enc : M.Encoding) (c : NativeCertificate s ei (encoding enc))
     (i : Fin r) : (register enc c i).time = c.time := rfl
@@ -167,7 +167,7 @@ def register (enc : M.Encoding) (c : NativeCertificate s ei (encoding enc)) (i :
 def operands (enc : M.Encoding) (c : NativeCertificate s ei (encoding enc))
     {n : ℕ} (args : Fin n → Fin r) :
     NativeCertificate (fun a => (s a).regs ∘ args) ei (encPi enc.value) :=
-  post (fst (snd (fields enc c))) (ComputableInO.pi_gather enc.value args)
+  post (fst (snd (fields enc c))) (ComputableInOWithOutput.pi_gather enc.value args)
 
 @[simp] theorem operands_time (enc : M.Encoding) (c : NativeCertificate s ei (encoding enc))
     {n : ℕ} (args : Fin n → Fin r) : (operands enc c args).time = c.time := rfl
@@ -180,7 +180,7 @@ def setCertificate (enc : M.Encoding) (c : NativeCertificate s ei (encoding enc)
     (d : Fin r) (value : NativeCertificate v ei enc.value) :
     NativeCertificate (fun a => (s a).set d (v a)) ei (encoding enc) :=
   let fs := fields enc c
-  let regs := post (prod (fst (snd fs)) value) (ComputableInO.pi_update enc.value d)
+  let regs := post (prod (fst (snd fs)) value) (ComputableInOWithOutput.pi_update enc.value d)
   post (prod (fst fs) (prod regs (snd (snd fs)))) (pack enc).computes
 
 @[simp] theorem setCertificate_time (enc : M.Encoding)
@@ -351,7 +351,7 @@ def pcEquals (enc : M.Encoding) (c : NativeCertificate s ei (encoding enc)) (pc 
   (⟨fun p => ((encNat p.1).length + 1) *
       ((encNat p.1).length + (encNat p.2).length + 1),
     fun p => (encProd encNat encNat p).length,
-    ComputableInO.eq encNat⟩ :
+    ComputableInOWithOutput.eq encNat⟩ :
     NativeCertificate (fun p : ℕ × ℕ => decide (p.1 = p.2))
       (encProd encNat encNat) encBool).comp
       (prod (fst (fields enc c)) (const pc))
@@ -371,7 +371,7 @@ def dispatchCertificate (enc : M.Encoding) (N : M.NativePrimitives enc)
 def configInput (enc : M.Encoding) :
     NativeCertificate (Prod.fst : M.Config × FiniteState M r → M.Config)
       (inputEncoding enc) enc.config :=
-  linear (ComputableInO.fst enc.config (encoding enc))
+  linear (ComputableInOWithOutput.fst enc.config (encoding enc))
 
 @[simp] theorem configInput_time (enc : M.Encoding) (q : M.Config × FiniteState M r) :
     (configInput enc).time q = (inputEncoding enc q).length := rfl
@@ -383,7 +383,7 @@ def configInput (enc : M.Encoding) :
 def stateInput (enc : M.Encoding) :
     NativeCertificate (Prod.snd : M.Config × FiniteState M r → FiniteState M r)
       (inputEncoding enc) (encoding enc) :=
-  linear (ComputableInO.snd enc.config (encoding enc))
+  linear (ComputableInOWithOutput.snd enc.config (encoding enc))
 
 @[simp] theorem stateInput_time (enc : M.Encoding) (q : M.Config × FiniteState M r) :
     (stateInput enc).time q = (inputEncoding enc q).length := rfl
@@ -471,7 +471,7 @@ def stepSpace (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Program M r) 
 The existential machine and constant are outside the quantifier over all configurations/states;
 they may depend on the fixed program and register count. -/
 theorem step_inO (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Program M r) :
-    ComputableInO (fun q : M.Config × FiniteState M r => step q.1 p q.2)
+    ComputableInOWithOutput (fun q : M.Config × FiniteState M r => step q.1 p q.2)
       (inputEncoding enc) (resultEncoding enc) (stepTime enc N p) (stepSpace enc N p) :=
   (stepCertificate enc N p).computes
 

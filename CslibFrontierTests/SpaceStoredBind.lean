@@ -15,7 +15,7 @@ import CslibFrontierTests.SpaceQueryLoop
 Whether more than half of the bits of a word are ones: the number of ones is computed once by the
 counting routine of `CslibFrontierTests.SpaceQueryLoop` and stored, and the comparison with the
 length of the word is a function of the stored count and the word, in context form.
-`Turing.MultiTapeTM.ComputableInSpace.bindWith` adds the two budgets.
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.bindWith` adds the two budgets.
 -/
 
 open Turing Turing.MultiTapeTM
@@ -29,9 +29,11 @@ def compare (p : ℕ × List Bool) : Bool := decide (p.2.length < 2 * p.1)
 word. -/
 abbrev budget (p : ℕ × List Bool) : ℕ := (encNat p.1).length + Nat.log2 (encBits p.2).length
 
-theorem compare_inSpace : ComputableInSpace compare (encProd encNat encBits) encBool budget := by
-  have hlen : ComputableInSpace (fun p : ℕ × List Bool => p.2.length) (encProd encNat encBits)
-      encNat budget := ComputableInSpace.budget_inputLength (.refl _)
+theorem compare_inSpace :
+    ComputableInSpaceWithOutput compare (encProd encNat encBits) encBool budget := by
+  have hlen :
+    ComputableInSpaceWithOutput (fun p : ℕ × List Bool => p.2.length) (encProd encNat encBits)
+      encNat budget := ComputableInSpaceWithOutput.budget_inputLength (.refl _)
   space [compare]
 
 example : compare (2, [true, false, true]) = true := rfl
@@ -39,9 +41,10 @@ example : compare (1, [true, false, false]) = false := rfl
 
 /-- **Majority** within logarithmic space, by storing the number of ones. -/
 theorem majority_inSpace :
-    ComputableInSpace (fun w : List Bool => decide (w.length < 2 * w.count true)) encBits encBool
+    ComputableInSpaceWithOutput
+      (fun w : List Bool => decide (w.length < 2 * w.count true)) encBits encBool
       fun w => Nat.log2 w.length :=
-  (ComputableInSpace.bindWith (Sg := fun w => Nat.log2 (encBits w).length)
+  (ComputableInSpaceWithOutput.bindWith (Sg := fun w => Nat.log2 (encBits w).length)
     SpaceQueryLoopTest.count_inSpace compare_inSpace).weaken
     ⟨3, fun w => by simp only [encBits_apply]; omega⟩
 

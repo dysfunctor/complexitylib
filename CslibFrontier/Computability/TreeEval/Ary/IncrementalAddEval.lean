@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.TreeEval.Ary.CookMertz
 public import CslibFrontier.Computability.TreeEval.Ary.Packed
 public import CslibFrontier.Computability.TreeEval.CatalyticRegisterStep
 public import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

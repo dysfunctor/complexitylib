@@ -22,10 +22,8 @@ Overlaying `x.addressSpaces` onto an arbitrary host store `base` via
 `Set.range f`, matches `Op.eval` exactly, and transports both `CodeExecPeak` and `CodeExecDist`
 with zero step overhead and peak-frontier bound `embedPeak f base peak₁`.
 
-All definitions and theorems are universe-polymorphic over `ι₁ : Type u` and `ι₂ : Type v`, and
-this module stays independent of `CslibFrontier.DataStructure` and
-`CslibFrontier.Computability.WordRAM.Resizable`. It is original infrastructure for tracking issue
-`#13293`.
+All definitions and theorems are universe-polymorphic over `ι₁ : Type u` and `ι₂ : Type v`. This
+module is original infrastructure and stays independent of `CslibFrontier.DataStructure`.
 
 ## Main definitions
 

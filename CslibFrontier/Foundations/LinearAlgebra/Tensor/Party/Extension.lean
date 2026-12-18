@@ -43,133 +43,135 @@ namespace SpectralPoint
 /-- The product `f t = ∏ l, F (π l t) ^ θ l` of Proposition A.7 (prop:extend). -/
 private noncomputable def extendProduct (π : L → I' → I) (θ : L → ℝ) (F : SpectralPoint K I)
     (t : PartyTensor K I') : ℝ :=
-  ∏ l, F (push (π l) t) ^ θ l
+  ∏ l, F.pull (π l) t ^ θ l
 
-/-- The product `f` is multiplicative and monotone, `f ≥ 0` and `f 1 = 1`. -/
-private theorem extendProduct_spec (π : L → I' → I) (θ : L → ℝ) (hθ : ∀ l, 0 ≤ θ l)
+/-- The product `f` is nonnegative and multiplicative. -/
+private theorem extendProduct_spec (π : L → I' → I) (θ : L → ℝ)
     (F : SpectralPoint K I) :
-    (∀ t, 0 ≤ extendProduct π θ F t) ∧ extendProduct π θ F 1 = 1 ∧
-    (∀ s t, extendProduct π θ F (s * t) = extendProduct π θ F s * extendProduct π θ F t) ∧
-    ∀ {s t}, s ≤ t → extendProduct π θ F s ≤ extendProduct π θ F t := by
-  refine ⟨fun t => Finset.prod_nonneg fun l _ => Real.rpow_nonneg (F.nonneg _) _, ?_,
-    fun s t => ?_, fun {s t} h => ?_⟩
-  · refine Finset.prod_eq_one fun l _ => ?_
-    rw [F.congr (antisymmRel_push_one _), F.map_one, Real.one_rpow]
+    (∀ t, 0 ≤ extendProduct π θ F t) ∧
+    (∀ s t, extendProduct π θ F (s * t) = extendProduct π θ F s * extendProduct π θ F t) := by
+  refine ⟨fun t => Finset.prod_nonneg fun l _ => Real.rpow_nonneg (F.nonneg _) _,
+    fun s t => ?_⟩
   · rw [extendProduct, extendProduct, extendProduct, ← Finset.prod_mul_distrib]
     refine Finset.prod_congr rfl fun l _ => ?_
-    rw [F.congr (antisymmRel_push_mul _ s t), F.map_mul, Real.mul_rpow (F.nonneg _) (F.nonneg _)]
-  · exact Finset.prod_le_prod₀ (fun l _ => Real.rpow_nonneg (F.nonneg _) _) fun l _ =>
-      Real.rpow_le_rpow (F.nonneg _) (F.monotone (push_le_push _ h)) (hθ l)
+    rw [map_mul, Real.mul_rpow ((F.pull (π l)).nonneg _) ((F.pull (π l)).nonneg _)]
 
-/-- A cover of `ιA` by `b_j` gives a cover of `A` by `a_j` with `a_j ≤ π_l b_j` for every `l`. As in
-the paper: if `ιA = ∑ s_j` with `s_j ≤ b_j`, then every `s_j` has trivial index sets outside
-`ι(I)`, like `ιA`, so `s_j = ιa_j` with `∑ a_j = A`; and push-forwards preserve restrictions. -/
-private theorem exists_cover_of_coveredBy_push (ι : I → I') {A : PartyTensor K I} {κ : Type}
-    [Fintype κ] {b : κ → PartyTensor K I'} (h : (push ι A).CoveredBy b) :
-    ∃ c : κ → PartyTensor K I, A.CoveredBy c ∧
-      ∀ k, ∀ π : I' → I, (∀ i, π (ι i) = i) → c k ≤ push π (b k) := by
-  obtain ⟨v, hv, hr⟩ := coveredBy_iff.1 h
-  let emb : (∀ i, A.Index i) → ∀ q, (push ι A).Index q := fun x _ j => x j.val
-  refine ⟨fun k => A.withEntry fun x => v k (emb x), CoveredBy.withEntry A _ fun x => hv (emb x),
-    fun k π hπ => ?_⟩
-  have h1 : push ι (A.withEntry fun x => v k (emb x)) ≤ (push ι A).withEntry (v k) :=
-    le_of_entry_eq (fun _ x => x) fun x => by
-      rw [push_entry]
-      refine congrArg (v k) (funext fun _ => funext fun ⟨_, heq⟩ => ?_)
-      subst heq
-      rfl
-  have h4 := antisymmRel_push_push π ι (A.withEntry fun x => v k (emb x))
-  rw [show π ∘ ι = id from funext hπ] at h4
-  exact (h4.trans (antisymmRel_push_id _)).ge.trans (push_le_push π (h1.trans (hr k)))
+/-- `f(ιA) = φ(A)`, as `π_l ι = id`. -/
+private theorem extendProduct_push (ι : I → I') (π : L → I' → I) (hπ : ∀ l i, π l (ι i) = i)
+    (θ : L → ℝ) (hθ : ∀ l, 0 ≤ θ l) (hθ1 : ∑ l, θ l = 1) (F : SpectralPoint K I)
+    (A : PartyTensor K I) :
+    extendProduct π θ F (push ι A) = F A := by
+  have retr (l : L) : (F.pull (π l)).pull ι = F := by
+    rw [pull_comp, show π l ∘ ι = id from funext (hπ l), pull_id]
+  simp only [extendProduct, ← pull_apply, retr]
+  rw [← Real.rpow_sum_of_nonneg (F.nonneg A) (fun l _ => hθ l), hθ1, Real.rpow_one]
 
 /-- `φ(A) ≤ ∑ φ(a_j) ≤ ∑ f(b_j)` for every cover `(b_j)` of `ιA`. -/
 private theorem le_sum_extendProduct (ι : I → I') (π : L → I' → I) (hπ : ∀ l i, π l (ι i) = i)
     (θ : L → ℝ) (hθ : ∀ l, 0 ≤ θ l) (hθ1 : ∑ l, θ l = 1) (F : SpectralPoint K I)
     (A : PartyTensor K I) {κ : Type} [Fintype κ] (b : κ → PartyTensor K I')
     (hb : (push ι A).CoveredBy b) : F A ≤ ∑ k, extendProduct π θ F (b k) := by
-  obtain ⟨a, ha, hr⟩ := exists_cover_of_coveredBy_push ι hb
+  obtain ⟨a, ha, hr⟩ := push_coveredBy_iff.mp hb
   refine (F.le_sum A a ha).trans (Finset.sum_le_sum fun k _ => ?_)
-  -- `F (a k)` is at most every factor `F (π l (b k))`, so at most their weighted geometric mean
-  rcases (F.nonneg (a k)).eq_or_lt with h0 | h0
-  · rw [← h0]
-    exact (extendProduct_spec π θ hθ F).1 _
-  · calc F (a k) = F (a k) ^ (∑ l, θ l) := by rw [hθ1, Real.rpow_one]
-      _ = ∏ l, F (a k) ^ θ l := Real.rpow_sum_of_pos h0 _ _
-      _ ≤ extendProduct π θ F (b k) := Finset.prod_le_prod₀
-        (fun l _ => Real.rpow_nonneg h0.le _) fun l _ =>
-          Real.rpow_le_rpow h0.le (F.monotone (hr k _ (hπ l))) (hθ l)
+  rw [← extendProduct_push ι π hπ θ hθ hθ1 F (a k)]
+  exact Finset.prod_le_prod₀ (fun l _ => Real.rpow_nonneg (F.nonneg _) _) fun l _ =>
+    Real.rpow_le_rpow (F.nonneg _) ((F.pull (π l)).monotone (hr k)) (hθ l)
 
-/-- `f(ιA) = φ(A)`, as `π_l ι = id`. -/
-private theorem extendProduct_push (ι : I → I') (π : L → I' → I) (hπ : ∀ l i, π l (ι i) = i)
-    (θ : L → ℝ) (hθ1 : ∑ l, θ l = 1) (F : SpectralPoint K I) (A : PartyTensor K I) :
-    extendProduct π θ F (push ι A) = F A := by
-  have retr (l : L) : AntisymmRel (· ≤ ·) (push (π l) (push ι A)) A := by
-    have h := antisymmRel_push_push (π l) ι A
-    rw [show π l ∘ ι = id from funext (hπ l)] at h
-    exact h.trans (antisymmRel_push_id _)
-  have h1 : extendProduct π θ F (push ι A) = ∏ l, F A ^ θ l :=
-    Finset.prod_congr rfl fun l _ => by rw [F.congr (retr l)]
-  rw [h1]
-  rcases (F.nonneg A).eq_or_lt with h0 | h0
-  · obtain ⟨l, hl⟩ : ∃ l, θ l ≠ 0 := by
-      by_contra! hne
-      simp [hne] at hθ1
-    rw [← h0]
-    exact Finset.prod_eq_zero (Finset.mem_univ l) (Real.zero_rpow hl)
-  · rw [← Real.rpow_sum_of_pos h0, hθ1, Real.rpow_one]
-
-/-- There is an upper functional `p ≤ f` with `p(ιA) = φ(A)` for all `A`: the infimum `p(t)` of
-`∑ f(b_j)` over the covers `(b_j)` of `t`. -/
-private theorem exists_upperFunctional_extend (ι : I → I') (π : L → I' → I)
-    (hπ : ∀ l i, π l (ι i) = i) (θ : L → ℝ) (hθ : ∀ l, 0 ≤ θ l) (hθ1 : ∑ l, θ l = 1)
-    (F : SpectralPoint K I) :
-    ∃ p : UpperFunctional K I', (∀ t, p t ≤ extendProduct π θ F t) ∧
-      ∀ A : PartyTensor K I, p (push ι A) = F A := by
+/-- A multiplicative cost on concrete tensors admits a spectral minorant with prescribed
+values on a multiplicative family, provided every cover of a family member costs at least
+its prescribed value. The cost itself need not respect restriction, or even mutual
+restriction. This allows both products of pullbacks and costs based on local dimensions. -/
+theorem exists_le_of_cover_bound {M : Type*} [One M] [Mul M]
+    (cost : PartyTensor K I' → ℝ) (c₀ : ∀ t, 0 ≤ cost t)
+    (cmul : ∀ s t, cost (s * t) = cost s * cost t)
+    (g : M → PartyTensor K I') (g1 : AntisymmRel (· ≤ ·) (g 1) 1)
+    (gmul : ∀ a b, AntisymmRel (· ≤ ·) (g (a * b)) (g a * g b))
+    (d : M → ℝ) (d1 : d 1 = 1) (dmul : ∀ a b, d (a * b) = d a * d b)
+    (exactCost : ∀ a, cost (g a) = d a)
+    (bound : ∀ a {κ : Type} [Fintype κ] (b : κ → PartyTensor K I'),
+      (g a).CoveredBy b → d a ≤ ∑ k, cost (b k)) :
+    ∃ G : SpectralPoint K I', (∀ t, G t ≤ cost t) ∧ ∀ a, G (g a) = d a := by
   classical
-  obtain ⟨f0, f1, fmul, fmono⟩ := extendProduct_spec π θ hθ F
-  set f : PartyTensor K I' → ℝ := extendProduct π θ F
-  have hcongr {s t : PartyTensor K I'} (h : AntisymmRel (· ≤ ·) s t) : f s = f t :=
-    le_antisymm (fmono h.1) (fmono h.2)
-  -- the sums `∑ f (b k)` over the covers of a class of tensors
-  set S : Antisymmetrization (PartyTensor K I') (· ≤ ·) → Set ℝ := fun m =>
-    {W | ∃ (κ : Type) (_ : Fintype κ) (b : κ → Antisymmetrization (PartyTensor K I') (· ≤ ·)),
-      (tensorCovering K I').CoveredBy m b ∧ ∑ k, f (ofAntisymmetrization (· ≤ ·) (b k)) = W}
-  have hne (t) : (S t).Nonempty :=
-    ⟨_, Unit, inferInstance, fun _ => t, (tensorCovering K I').refl t, rfl⟩
+  have d0 (a) : 0 ≤ d a := (c₀ _).trans_eq (exactCost a)
+  -- Only the target is a class. Suppliers retain their actual shapes.
+  let S (m : Antisymmetrization (PartyTensor K I') (· ≤ ·)) : Set ℝ :=
+    {w | ∃ (κ : Type) (_ : Fintype κ) (b : κ → PartyTensor K I'),
+      (tensorCovering K I').CoveredBy m (fun k => toAntisymmetrization (· ≤ ·) (b k)) ∧
+        ∑ k, cost (b k) = w}
+  have hup (t) : cost t ∈ S (toAntisymmetrization (· ≤ ·) t) :=
+    ⟨Unit, inferInstance, fun _ => t, (tensorCovering K I').refl _, by simp⟩
+  have hne (t) : (S t).Nonempty := by
+    simpa only [toAntisymmetrization_ofAntisymmetrization] using
+      Set.nonempty_of_mem (hup (ofAntisymmetrization (· ≤ ·) t))
   have h0 (t w) : w ∈ S t → 0 ≤ w := by
     rintro ⟨_, _, _, -, rfl⟩
-    exact Finset.sum_nonneg fun _ _ => f0 _
-  have hlow (A : PartyTensor K I) (w) :
-      w ∈ S (toAntisymmetrization (· ≤ ·) (push ι A)) → F A ≤ w := by
-    rintro ⟨κ, _, b, hb, rfl⟩
-    refine le_sum_extendProduct ι π hπ θ hθ hθ1 F A _ (tensorCovering_coveredBy.1 ?_)
-    simpa only [toAntisymmetrization_ofAntisymmetrization] using hb
-  have hup (t : PartyTensor K I') : f t ∈ S (toAntisymmetrization (· ≤ ·) t) :=
-    ⟨Unit, inferInstance, fun _ => toAntisymmetrization (· ≤ ·) t, (tensorCovering K I').refl _,
-      by simpa using hcongr (antisymmRel_ofAntisymmetrization_toAntisymmetrization t)⟩
+    exact Finset.sum_nonneg fun _ _ => c₀ _
+  have hlow (a : M) (w) : w ∈ S (toAntisymmetrization (· ≤ ·) (g a)) → d a ≤ w := by
+    rintro ⟨_, _, b, hb, rfl⟩
+    exact bound a b (tensorCovering_coveredBy.1 hb)
   have hpre : IsUpperFunctional (tensorCovering K I') (fun t => sInf (S t)) := by
-    refine isUpperFunctional_sInf hne h0 (by simpa only [f1, toAntisymmetrization_one] using hup 1)
-      (fun w hw => ?_) ?_ ?_
-    · rw [← toAntisymmetrization_one,
-        ← (toAntisymmetrization_eq _ _ _).2 (antisymmRel_push_one (K := K) ι)] at hw
-      simpa only [F.map_one] using hlow 1 w hw
+    refine isUpperFunctional_sInf hne h0 ?_ (fun w hw => ?_) ?_ ?_
+    · have h := hup (g 1)
+      rwa [exactCost, d1, (toAntisymmetrization_eq _ _ _).2 g1, toAntisymmetrization_one] at h
+    · rw [← toAntisymmetrization_one, ← (toAntisymmetrization_eq _ _ _).2 g1] at hw
+      simpa only [d1] using hlow 1 w hw
     · rintro s t _ ⟨κ, _, b, hb, rfl⟩ _ ⟨κ', _, b', hb', rfl⟩
-      refine ⟨Σ _ : κ, κ', inferInstance, _, (tensorCovering K I').mul_mul hb hb', ?_⟩
-      rw [Fintype.sum_sigma, Finset.sum_mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
-        (hcongr (antisymmRel_ofAntisymmetrization_mul _ _)).trans (fmul _ _)
+      refine ⟨Σ _ : κ, κ', inferInstance, fun i => b i.1 * b' i.2, ?_, ?_⟩
+      · simpa only [toAntisymmetrization_mul] using (tensorCovering K I').mul_mul hb hb'
+      · simp only [Fintype.sum_sigma, cmul, Finset.sum_mul_sum]
     · intro κ _ t b hb w hw
       choose μ _ c hc hw using hw
-      refine ⟨_, ⟨Σ k, μ k, inferInstance, _, (tensorCovering K I').bind hb hc, rfl⟩, ?_⟩
+      refine ⟨_, ⟨Σ k, μ k, inferInstance, fun i => c i.1 i.2,
+        (tensorCovering K I').bind hb hc, rfl⟩, ?_⟩
       rw [Fintype.sum_sigma]
       exact (Finset.sum_congr rfl fun k _ => hw k).le
-  have Pf (t) : UpperFunctional.ofIsUpperFunctional hpre t ≤ f t := by
+  let p := UpperFunctional.ofIsUpperFunctional hpre
+  have pf (t) : p t ≤ cost t := by
+    unfold p
     rw [UpperFunctional.ofIsUpperFunctional_apply]
     exact csInf_le ⟨0, h0 _⟩ (hup t)
-  refine ⟨UpperFunctional.ofIsUpperFunctional hpre, Pf, fun A => le_antisymm
-    ((Pf _).trans (extendProduct_push ι π hπ θ hθ1 F A).le) ?_⟩
-  rw [UpperFunctional.ofIsUpperFunctional_apply]
-  exact le_csInf (hne _) (hlow A)
+  have pA (a) : p (g a) = d a := by
+    refine le_antisymm ((pf _).trans_eq (exactCost a)) ?_
+    unfold p
+    rw [UpperFunctional.ofIsUpperFunctional_apply]
+    exact le_csInf (hne _) (hlow a)
+  -- Localize at the positive image of the prescribed family.
+  let f (A : M) := toAntisymmetrization (· ≤ ·) (g A)
+  have mul (A B) : f (A * B) = f A * f B := by
+    rw [show f A * f B = _ from (toAntisymmetrization_mul _ _).symm]
+    exact (toAntisymmetrization_eq _ _ _).2 (gmul A B)
+  have val (A) : p.lift (f A) = d A := (p.lift_toAntisymmetrization _).trans (pA A)
+  let P : Submonoid (Antisymmetrization (PartyTensor K I') (· ≤ ·)) :=
+    { carrier := {x | ∃ A, 0 < d A ∧ f A = x}
+      one_mem' := ⟨1, one_pos.trans_eq d1.symm,
+        ((toAntisymmetrization_eq _ _ _).2 g1).trans
+          toAntisymmetrization_one⟩
+      mul_mem' := by
+        rintro _ _ ⟨A, hA, rfl⟩ ⟨B, hB, rfl⟩
+        exact ⟨A * B, (mul_pos hA hB).trans_eq (dmul A B).symm, mul A B⟩ }
+  obtain ⟨q, hq, hle, hk, -⟩ := p.isUpperFunctional_lift.exists_localize P
+    (by
+      rintro _ ⟨A, hA, rfl⟩
+      rwa [val])
+    (by
+      rintro _ ⟨A, _, rfl⟩ _ ⟨B, _, rfl⟩
+      rw [← mul, val, val, val, dmul])
+  obtain ⟨G, hG, keep⟩ := (UpperFunctional.ofIsUpperFunctional hq).exists_spectralPoint_le
+  have le (t) : G t ≤ p t := by
+    refine (hG t).trans ?_
+    rw [UpperFunctional.ofIsUpperFunctional_apply]
+    exact (hle _).trans_eq (p.lift_toAntisymmetrization t)
+  refine ⟨G, fun t => (le t).trans (pf t), fun A => le_antisymm
+    ((le _).trans_eq (pA A)) ?_⟩
+  rcases (d0 A).eq_or_lt with h | h
+  · exact h.ge.trans (G.nonneg _)
+  have hkeep := hk (f A) ⟨A, h, rfl⟩
+  rw [val] at hkeep
+  have lower := keep 1 (g A) (d A)⁻¹ (by positivity) (fun t => by
+    simpa only [f, UpperFunctional.ofIsUpperFunctional_apply, toAntisymmetrization_mul,
+      toAntisymmetrization_one] using hkeep (toAntisymmetrization (· ≤ ·) t)) 1
+  rwa [G.congr (antisymmRel_one_mul _), G.congr (antisymmRel_one_mul _), G.map_one,
+    inv_mul_eq_div, le_div_iff₀ h, one_mul] at lower
 
 /-- Simultaneous strengthening of Proposition A.7 of [AnthropicVPVNP2026]. If all moves
 retract the same inclusion, a single spectral point dominated by the weighted geometric
@@ -177,44 +179,11 @@ mean agrees with the original point on **every** tensor pushed along the inclusi
 theorem exists_extend (ι : I → I') (π : L → I' → I) (hπ : ∀ l i, π l (ι i) = i) (θ : L → ℝ)
     (hθ : ∀ l, 0 ≤ θ l) (hθ1 : ∑ l, θ l = 1) (F : SpectralPoint K I) :
     ∃ G : SpectralPoint K I', (∀ t, G t ≤ ∏ l, F (push (π l) t) ^ θ l) ∧ G.pull ι = F := by
-  obtain ⟨p, pf, pA⟩ := exists_upperFunctional_extend ι π hπ θ hθ hθ1 F
-  -- The positive image of the old parties is a multiplicative submonoid for p.
-  let f (A : PartyTensor K I) := toAntisymmetrization (· ≤ ·) (push ι A)
-  have mul (A B) : f (A * B) = f A * f B := by
-    rw [show f A * f B = _ from (toAntisymmetrization_mul _ _).symm]
-    exact (toAntisymmetrization_eq _ _ _).2 (antisymmRel_push_mul ι A B)
-  have val (A) : p.lift (f A) = F A := (p.lift_toAntisymmetrization _).trans (pA A)
-  let S : Submonoid (Antisymmetrization (PartyTensor K I') (· ≤ ·)) :=
-    { carrier := {x | ∃ A, 0 < F A ∧ f A = x}
-      one_mem' := ⟨1, one_pos.trans_eq F.map_one.symm,
-        ((toAntisymmetrization_eq _ _ _).2 (antisymmRel_push_one ι)).trans
-          toAntisymmetrization_one⟩
-      mul_mem' := by
-        rintro _ _ ⟨A, hA, rfl⟩ ⟨B, hB, rfl⟩
-        exact ⟨A * B, (mul_pos hA hB).trans_eq (F.map_mul A B).symm, mul A B⟩ }
-  obtain ⟨q, hq, hle, hk, -⟩ := p.isUpperFunctional_lift.exists_localize S
-    (by
-      rintro _ ⟨A, hA, rfl⟩
-      rwa [val])
-    (by
-      rintro _ ⟨A, _, rfl⟩ _ ⟨B, _, rfl⟩
-      rw [← mul, val, val, val, F.map_mul])
-  obtain ⟨G, hG, keep⟩ := (UpperFunctional.ofIsUpperFunctional hq).exists_spectralPoint_le
-  have le (t) : G t ≤ p t := by
-    refine (hG t).trans ?_
-    rw [UpperFunctional.ofIsUpperFunctional_apply]
-    exact (hle _).trans_eq (p.lift_toAntisymmetrization t)
-  refine ⟨G, fun t => (le t).trans (pf t), ext fun A => le_antisymm
-    ((le _).trans_eq (pA A)) ?_⟩
-  rcases (F.nonneg A).eq_or_lt with h | h
-  · exact h.ge.trans (G.nonneg _)
-  have hkeep := hk (f A) ⟨A, h, rfl⟩
-  rw [val] at hkeep
-  have lower := keep 1 (push ι A) (F A)⁻¹ (by positivity) (fun t => by
-    simpa only [f, UpperFunctional.ofIsUpperFunctional_apply, toAntisymmetrization_mul,
-      toAntisymmetrization_one] using hkeep (toAntisymmetrization (· ≤ ·) t)) 1
-  rwa [G.congr (antisymmRel_one_mul _), G.congr (antisymmRel_one_mul _), G.map_one,
-    inv_mul_eq_div, le_div_iff₀ h, one_mul] at lower
+  obtain ⟨f0, fmul⟩ := extendProduct_spec π θ F
+  obtain ⟨G, hG, he⟩ := exists_le_of_cover_bound _ f0 fmul (push ι)
+    (antisymmRel_push_one ι) (antisymmRel_push_mul ι) F F.map_one F.map_mul
+    (extendProduct_push ι π hπ θ hθ hθ1 F) (le_sum_extendProduct ι π hπ θ hθ hθ1 F)
+  exact ⟨G, hG, ext he⟩
 
 end SpectralPoint
 

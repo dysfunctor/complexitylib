@@ -780,9 +780,8 @@ private theorem stepIdealTrunc_need_eq {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) (t_c
       | zero => rfl
       | succ m =>
         rw [StepTruncResult.parentRehashed, hmask (Nat.succ_pos m)]
-        refine decide_eq_false_iff_not.mpr ?_
-        have h := P.not_inSubtree_ancestor_of_not_inSubtree (Nat.le_succ m) hsub
-        rwa [P.ancestorAt_succ le_rfl, P.ancestorAt_refl] at h
+        exact decide_eq_false_iff_not.mpr
+          (by simpa using P.not_inSubtree_ancestor_of_not_inSubtree (Nat.le_succ m) hsub)
     have hgv : P.IsGoodNodeSeed ℓ (t_cur.lastRow hℓ v) (res.seeds.toFull.primSetAt S' ℓ hℓ v) := by
       rw [hprim_off hpr, show t_cur.lastRow hℓ v = seeds.seed ℓ hℓ v from
         ht_eq ℓ (Nat.lt_succ_self ℓ) hℓ v]

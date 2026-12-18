@@ -23,8 +23,8 @@ The trivial algorithm shows that `3` is an admissible exponent over `ℚ`, so th
 exponents is nonempty; every admissible exponent is at least `2`, so `omega ℚ` is a true infimum
 with `2 ≤ omega ℚ ≤ 3`; and the headline gives `omega ℚ ≤ 9 / 4` and circuits of size
 `O(n ^ (9/4 + 1/100))`. Over `𝔽₂` a circuit can output the product of every pair of matrices
-without computing matrix multiplication in the formal model. Over every field, including `𝔽₂`,
-`omega` is the rank exponent. -/
+without computing matrix multiplication in the formal model. Over every nontrivial commutative
+semiring `omega` is the rank exponent. For example, `ℕ × ℤ` has exponent three. -/
 
 namespace CslibFrontierTests.MatrixMultiplicationExponent
 
@@ -51,6 +51,13 @@ exponent `3`. -/
 example : AdmissibleExponent ℚ 3 :=
   admissibleExponent_of_rank (by norm_num) (Cslib.Tensor.rank_mm 2 2 2)
     (by rw [show (3 : ℝ) = ((3 : ℕ) : ℝ) by norm_num, Real.rpow_natCast]; norm_num) (by norm_num)
+
+/-- Nonzero additive units and zero divisors can coexist with a cubic exponent.
+In `ℕ × ℤ` the first coordinate of `1` still has no additive inverse. -/
+example : omega (ℕ × ℤ) = 3 := by
+  rw [omega_eq_three_iff, isAddUnit_iff_exists]
+  rintro ⟨d, -, hd⟩
+  exact Nat.succ_ne_zero d.1 (congrArg Prod.fst hd)
 
 /-- **`ω ≤ 9/4` over `ℚ`.** -/
 example : omega ℚ ≤ 9 / 4 :=

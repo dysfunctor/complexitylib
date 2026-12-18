@@ -230,7 +230,7 @@ theorem acc0SAT_decider_nonvacuous :
     ∃ (ε δ c₀ : ℝ), 0 < ε ∧ ε < δ ∧ δ < 1 ∧ 0 < c₀ ∧
       ∃ (decideSAT : (Σ n, Circuit Unbounded.extSignature n 1) → Bool)
         (T : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ),
-        ComputableInO decideSAT (Unbounded.encExtCircuit 1) encBool T T ∧
+        ComputableInOWithOutput decideSAT (Unbounded.encExtCircuit 1) encBool T T ∧
         ∃ c_sat c_unsat,
           c_sat.2.depth ≤ 1 ∧
           ((Unbounded.encExtCircuit 1 c_sat).length : ℝ) ≤ (2 : ℝ) ^ ((c_sat.1 : ℝ) ^ ε) ∧
@@ -280,7 +280,7 @@ theorem acc0_sharpSatCounter_nonvacuous :
     ∃ (ε δ c₀ : ℝ), 0 < ε ∧ ε < δ ∧ δ < 1 ∧ 0 < c₀ ∧
       ∃ (countSAT : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ)
         (T : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ),
-        ComputableInO countSAT (Unbounded.encExtCircuit 1) encNat T T ∧
+        ComputableInOWithOutput countSAT (Unbounded.encExtCircuit 1) encNat T T ∧
         ∃ n,
           ((Unbounded.encExtCircuit 1 (constTrueExt n)).length : ℝ) ≤ (2 : ℝ) ^ ((n : ℝ) ^ ε) ∧
           countSAT (constTrueExt n) = 2 ^ n ∧

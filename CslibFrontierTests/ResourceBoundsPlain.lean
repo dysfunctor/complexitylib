@@ -5,11 +5,13 @@ Authors: Samuel Schlesinger, Christian Reitwiessner
 -/
 
 import CslibFrontier.Computability.Complexity.Classes.Space.Closure
+import CslibFrontier.Computability.Complexity.Classes.Space.Time
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Membership
 import CslibFrontier.Computability.Complexity.Parameterized
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree
 import CslibFrontier.Tactic.PolyTime
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
@@ -17,8 +19,9 @@ import Cslib.Computability.Machines.Turing.MultiTape.Combinators.Id
 
 /-! Plain computability within bounds up to constants, within a space bound, within polynomial
 space and in fpt time. Upstream machines that are not tidy satisfy the plain notions;
-`ComputableInO` and `ComputableInSpace` charge encoded output. Polynomial-space clients,
-including the decider for `TQBF`, use the plain calculus directly. -/
+`ComputableInO` and `ComputableInSpace` leave the write-only output uncharged, whereas
+`ComputableInOWithOutput` and `ComputableInSpaceWithOutput` charge encoded output. Polynomial-space
+clients, including the decider for `TQBF`, use the plain calculus directly. -/
 
 open Lean Elab Command in
 run_cmd do
@@ -39,7 +42,7 @@ open Cslib Cslib.Complexity Turing Turing.MultiTapeTM
 
 /-- The copy machine streams arbitrarily long words with zero workspace. -/
 private theorem copy_uncharged :
-    ComputableInBigO (id : List Bool → List Bool) encBits encBits (·.length) (fun _ => 0) :=
+    ComputableInO (id : List Bool → List Bool) encBits encBits (·.length) (fun _ => 0) :=
   ⟨1, computableInTimeAndSpace_id.mono (fun w => by simp [encBits_apply])
     (fun _ => Nat.zero_le _)⟩
 
@@ -53,25 +56,30 @@ private theorem copy_output_not_constant :
 /-- Forgetting output growth admits streaming; it cannot reconstruct a constant charged bound.
 Materializing the intermediate word explicitly pays its length in workspace. -/
 example :
-    ComputableInBigO (id : List Bool → List Bool) encBits encBits (·.length) (fun _ => 0) ∧
-    ¬ComputableInO (id : List Bool → List Bool) encBits encBits (·.length) (fun _ => 0) ∧
-    ComputableInBigO (id ∘ id : List Bool → List Bool) encBits encBits
+    ComputableInO (id : List Bool → List Bool) encBits encBits (·.length) (fun _ => 0) ∧
+    ¬ComputableInOWithOutput (id : List Bool → List Bool) encBits encBits (·.length) (fun _ => 0) ∧
+    ComputableInO (id ∘ id : List Bool → List Bool) encBits encBits
       (fun w => w.length + (id w).length) (fun w => (encBits (id w)).length) := by
   refine ⟨copy_uncharged, fun h => copy_output_not_constant h.length_le, ?_⟩
   simpa only [Nat.zero_add] using copy_uncharged.comp copy_uncharged
 
 /-- A separate linear output bound reconstructs the charged certificate, with independently
 chosen constants and the original same-machine time/workspace realization. -/
-example : ComputableInO (id : List Bool → List Bool) encBits encBits (·.length) (·.length) :=
+example :
+    ComputableInOWithOutput (id : List Bool → List Bool) encBits encBits (·.length) (·.length) :=
   (copy_uncharged.weaken (.refl _) (.of_le fun _ => Nat.zero_le _)).with_output_bound
     (BigOLe.of_le fun _ => le_rfl)
 
-/-- The factorization remains available at unrelated input and output universes. -/
+/-- The factorization remains available at unrelated input and output universes, for both
+time-space and space-only bounds. -/
 example {α : Type u} {β : Type v} (f : α → β) (encIn : α ↪ List Bool)
     (encOut : β ↪ List Bool) (T S : α → ℕ) :
-    ComputableInO f encIn encOut T S ↔ ComputableInBigO f encIn encOut T S ∧
-      BigOLe (fun a => (encOut (f a)).length) S :=
-  computableInO_iff_computableInBigO_and_length_le
+    (ComputableInOWithOutput f encIn encOut T S ↔ ComputableInO f encIn encOut T S ∧
+      BigOLe (fun a => (encOut (f a)).length) S) ∧
+    (ComputableInSpaceWithOutput f encIn encOut S ↔ ComputableInSpace f encIn encOut S ∧
+      BigOLe (fun a => (encOut (f a)).length) S) :=
+  ⟨computableInOWithOutput_iff_computableInO_and_length_le,
+    computableInSpaceWithOutput_iff_computableInSpace_and_length_le⟩
 
 /-! ### Independent plain polynomial degrees -/
 
@@ -138,13 +146,13 @@ example {α : Type u} {β : Type v} (encIn : α ↪ List Bool) (encOut : β ↪ 
 /-- Upstream's copy machine, which is not tidy and has no work tape, computes the identity within
 linear time and space. -/
 theorem id_computableInO :
-    ComputableInO (id : List Bool → List Bool) encBits encBits (·.length) (·.length) :=
+    ComputableInOWithOutput (id : List Bool → List Bool) encBits encBits (·.length) (·.length) :=
   ⟨1, computableInTimeAndSpace_id.mono (fun w => by simp) fun _ => Nat.zero_le _,
     fun w => by simp [encBits_apply]⟩
 
 /-- The copy machine computes the identity within linear space, in some time. -/
 theorem id_computableInSpace :
-    ComputableInSpace (id : List Bool → List Bool) encBits encBits (·.length) :=
+    ComputableInSpaceWithOutput (id : List Bool → List Bool) encBits encBits (·.length) :=
   ⟨_, 1, computableInTimeAndSpace_id.mono (fun _ => le_rfl) fun _ => Nat.zero_le _,
     fun w => by simp [encBits_apply]⟩
 
@@ -155,36 +163,86 @@ theorem id_computableInPolySpace :
     computableInTimeAndSpace_id.mono (fun _ => le_rfl) fun _ => Nat.zero_le _,
     fun w => by simp [encBits_apply]⟩
 
+/-- Superlinear growth of `2 ^ (n + 2)` over `n * (n + 3)`, used to rule out logarithmic
+output-length caps on linear-output transducers. -/
+private theorem mul_add_three_lt_two_pow (n : ℕ) : n * (n + 3) < 2 ^ (n + 2) := by
+  induction n with
+  | zero => norm_num
+  | succ m ih =>
+    rcases m with _ | _ | m
+    · norm_num
+    · norm_num
+    · rw [pow_succ]; nlinarith
+
 /-- Plain charged bounds hold up to constants, while the value condition separates
-`ComputableInSpace` from `ComputableInLogSpace`. -/
+`ComputableInSpaceWithOutput` from textbook uncharged `ComputableInSpace` and its `Nat.log2`
+specialization `ComputableInLogSpace`. -/
 example {α β : Type} {f : α → β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
-    (hlog : ComputableInSpace f encIn encOut fun a => Nat.log2 (encIn a).length) :
-    ComputableInO (id : List Bool → List Bool) encBits encBits (·.length) (·.length) ∧
-    ComputableInSpace (id : List Bool → List Bool) encBits encBits (·.length) ∧
-    (¬ComputableInSpace (id : List Bool → List Bool) encBits encBits fun _ => 0) ∧
+    (hlog : ComputableInSpaceWithOutput f encIn encOut fun a => Nat.log2 (encIn a).length) :
+    ComputableInOWithOutput (id : List Bool → List Bool) encBits encBits (·.length) (·.length) ∧
+    ComputableInSpaceWithOutput (id : List Bool → List Bool) encBits encBits (·.length) ∧
+    ComputableInSpace (id : List Bool → List Bool) encBits encBits (fun _ => 0) ∧
+    (¬ComputableInSpaceWithOutput (id : List Bool → List Bool) encBits encBits fun _ => 0) ∧
     ComputableInLogSpace (id : List Bool → List Bool) encBits encBits ∧
-    (¬ComputableInSpace (id : List Bool → List Bool) encBits encBits
+    ComputableInSpace (id : List Bool → List Bool) encBits encBits (fun w => Nat.log2 w.length) ∧
+    (¬ComputableInSpaceWithOutput (id : List Bool → List Bool) encBits encBits
       fun w => Nat.log2 w.length) ∧
     ComputableInLogSpace f encIn encOut ∧
     ComputableInPolySpace (id : List Bool → List Bool) encBits encBits := by
-  refine ⟨id_computableInO, id_computableInSpace, ?_,
-    ⟨_, 0, computableInTimeAndSpace_id.mono (fun _ => le_rfl) fun _ => Nat.zero_le _⟩,
-    ?_, (let ⟨t, c, hc, _⟩ := hlog; ⟨t, c, hc⟩), id_computableInPolySpace⟩
+  refine ⟨id_computableInO, id_computableInSpace,
+    ⟨_, 0, computableInTimeAndSpace_id.mono (fun _ => le_rfl) fun _ => Nat.zero_le _⟩, ?_,
+    ComputableInLogSpace.id, ComputableInLogSpace.id, ?_, hlog.computableInSpace,
+    id_computableInPolySpace⟩
   · rintro ⟨t, c, -, hl⟩
     simpa [encBits_apply] using hl (List.replicate (c + 1) true)
   · rintro ⟨t, c, -, hl⟩
-    have key (n : ℕ) : n * (n + 3) < 2 ^ (n + 2) := by
-      induction n with
-      | zero => norm_num
-      | succ m ih =>
-        rcases m with _ | _ | m
-        · norm_num
-        · norm_num
-        · rw [pow_succ]; nlinarith
     have h := hl (List.replicate (2 ^ (c + 2)) true)
-    simp only [encBits_apply, id, List.length_replicate,
-      Nat.log2_two_pow] at h
-    nlinarith [key c]
+    simp only [encBits_apply, id, List.length_replicate, Nat.log2_two_pow] at h
+    nlinarith [mul_add_three_lt_two_pow c]
+
+/-- A non-identity logspace transducer (`computableInLogSpace_delimit`, emitting `2 * |w| + 1`
+bits per input word `w`) satisfies uncharged `ComputableInSpace` at `Nat.log2`, fails
+output-charged `ComputableInSpaceWithOutput` at `Nat.log2`, and lifts through the
+configuration-counting time-bound bridge (`ComputableInSpace.exists_time_two_pow`), the
+logarithmic output-length bound (`ComputableInSpace.exists_log2_output_le`), and the
+`ComputableInSpace` / `ComputableInO` equivalence. -/
+example :
+    ComputableInSpace (fun w : List Bool => encBits w) encBits (encDelimited encBits)
+      (fun w => Nat.log2 w.length) ∧
+    (¬ComputableInSpaceWithOutput (fun w : List Bool => encBits w) encBits (encDelimited encBits)
+      (fun w => Nat.log2 w.length)) ∧
+    (∃ c, ComputableInO (fun w : List Bool => encBits w) encBits (encDelimited encBits)
+      (fun w => (w.length + 2) * 2 ^ (c * (Nat.log2 w.length + 1)))
+      (fun w => Nat.log2 w.length)) ∧
+    (∃ K, ∀ w : List Bool,
+      Nat.log2 ((encDelimited encBits (encBits w)).length + 1) ≤
+        K * (Nat.log2 w.length + Nat.log2 w.length + 1)) ∧
+    (∃ T, ComputableInO (fun w : List Bool => encBits w) encBits (encDelimited encBits)
+      T (fun w => Nat.log2 w.length)) ∧
+    (∃ (t : ℕ → ℕ) (c : ℕ),
+      ComputableInTimeAndSpaceOfLength (fun w : List Bool => encBits w) encBits
+        (encDelimited encBits) t fun n => c * (Nat.log2 n + 1)) := by
+  have hdel : ComputableInSpace (fun w : List Bool => encBits w) encBits (encDelimited encBits)
+      (fun w => Nat.log2 w.length) :=
+    computableInLogSpace_delimit encBits
+  refine ⟨hdel, ?_, hdel.exists_time_two_pow, hdel.exists_log2_output_le,
+    computableInSpace_iff_exists_computableInO.mp hdel, hdel.exists_time_of_length⟩
+  rintro ⟨t, c, -, hl⟩
+  have h := hl (List.replicate (2 ^ (c + 2)) true)
+  simp only [encDelimited_apply, encBits_apply, length_delimit, List.length_replicate,
+    Nat.log2_two_pow] at h
+  nlinarith [mul_add_three_lt_two_pow c]
+
+/-- Uncharged `ComputableInSpace` transports across equivalent encodings and weakens up to
+constants without charging output length. -/
+example :
+    ComputableInSpace (id : List Bool → List Bool) encBits encBits (fun w => w.length) ∧
+    ComputableInSpace (fun w : List Bool => w) encBits encBits (fun _ => 0) ∧
+    ComputableInSpace (id ∘ (id : List Bool → List Bool)) encBits encBits (fun _ => 0) := by
+  have h0 : ComputableInSpace (id : List Bool → List Bool) encBits encBits (fun _ => 0) :=
+    ComputableInSpace.of_inO copy_uncharged
+  exact ⟨h0.mono_le fun _ => Nat.zero_le _, h0.of_enc_eq fun _ => rfl,
+    h0.of_encIn_eq id fun _ => rfl⟩
 
 /-! ### Compositional automation within plain polynomial space -/
 
@@ -226,15 +284,21 @@ private theorem exists_computableInTimeAndSpace_single : ∃ c,
   computableInTimeAndSpace_of_exists_finite_ne
     ⟨false, (Set.finite_singleton [true]).subset fun w hw => by simpa using hw⟩
 
-/-- Plain polynomial-space and fpt-time deciders give membership in `PSPACE` and `FPT`. -/
-example (κ : List Bool → ℕ) : single ∈ PSPACE encBits ∧ single ∈ FPT encBits κ := by
+/-- Plain polynomial-space, uncharged `ComputableInSpace` (`DSPACE`), and fpt-time deciders give
+membership in `PSPACE`, `DSPACE`, and `FPT`. -/
+example (κ : List Bool → ℕ) :
+    single ∈ PSPACE encBits ∧ single ∈ DSPACE encBits (fun _ => 0) ∧ single ∈ FPT encBits κ := by
   obtain ⟨c, h⟩ := exists_computableInTimeAndSpace_single
   have hf : ComputableInPolySpace (fun w : List Bool => decide (w = [true])) encBits encBool :=
     ⟨_, fun _ => 1, by fun_prop, h.mono (fun _ => le_rfl) fun _ => Nat.zero_le _,
       fun _ => by simp⟩
+  have hsp : ComputableInSpace (fun w : List Bool => decide (w = [true])) encBits encBool
+      (fun _ => 0) :=
+    ComputableInSpace.of_bounds h (BigOLe.refl _)
   have hfpt : ComputableInFPTTime (fun w : List Bool => decide (w = [true])) encBits encBool κ :=
     ⟨fun _ => c, 0, h.mono (fun _ => by simp) fun _ => Nat.zero_le _⟩
   exact ⟨⟨_, hf, fun w => by simp [single]⟩,
+    mem_DSPACE_iff_computableInSpace.mpr ⟨_, hsp, fun w => by simp [single]⟩,
     mem_FPT_iff_computableInFPTTime.mpr ⟨_, hfpt, fun w => by simp [single]⟩⟩
 
 /-! ### From library certificates to plain ones -/
@@ -243,10 +307,10 @@ example (κ : List Bool → ℕ) : single ∈ PSPACE encBits ∧ single ∈ FPT 
 compose with plain preprocessing. -/
 example {α : Type} {enc : α ↪ List Bool} {f : α → Logic.PL.QBF ℕ}
     (hf : ComputableInPolyTime f enc encQBF) :
-    ComputableInO Prod.fst (encProd encBits encBits) encBits
+    ComputableInOWithOutput Prod.fst (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length)
       (fun p => (encProd encBits encBits p).length) ∧
-    ComputableInSpace Prod.fst (encProd encBits encBits) encBits
+    ComputableInSpaceWithOutput Prod.fst (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length) ∧
     ComputableInPolySpace
       (fun word : List Bool => word.foldl (fun reversed bit => bit :: reversed) [])
@@ -258,8 +322,8 @@ example {α : Type} {enc : α ↪ List Bool} {f : α → Logic.PL.QBF ℕ}
   obtain ⟨dec, hdec, hA⟩ := TQBF_mem_PSPACE
   have hcomp : ComputableInPolySpace (fun a => dec (f a)) enc encBool := by fun_prop
   obtain ⟨g, hg, hSAT⟩ := mem_FPT_iff_computableInFPTTime.mp SAT_mem_FPT
-  exact ⟨(ComputableInO.fst encBits encBits),
-    ComputableInSpace.fst encBits encBits,
+  exact ⟨(ComputableInOWithOutput.fst encBits encBits),
+    ComputableInSpaceWithOutput.fst encBits encBits,
     ComputableInPolySpace.of_polyTime (by polytime),
     ⟨dec, hdec, hA⟩,
     ⟨_, hcomp, fun a => hA (f a)⟩,

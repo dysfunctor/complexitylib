@@ -448,7 +448,30 @@ private meta def tryFunPropHead (goal : MVarId) (spec : PredSpec)
   for thm in thms do
     if ← tryM do
         let proof ← thm.getProof
-        let sgs ← goal.apply proof
+        let saved ← saveState
+        let sgs ←
+          try goal.apply proof
+          catch ex =>
+            if ex.isInterrupt then throw ex
+            unless spec.pred == ``IsOraclePPTOn || spec.pred == ``IsPPTOn do throw ex
+            saved.restore
+            -- `goal.apply` unifies left-to-right; with irreducible `spec.pred`, output
+            -- projections (e.g., `port.reply` in `WordPort.isOraclePPTOn_netCall`) fail
+            -- before `prog` instantiates `port`. Unify `prog` first, then `concl`, and
+            -- defer `.instImplicit` metavariables to `solveSubgoals`.
+            let (mvars, _, concl) ← forallMetaTelescope (← instantiateMVars (← inferType proof))
+            let concl := (← whnfR concl).consumeMData
+            unless concl.isAppOfArity spec.pred spec.arity do throwError "pred mismatch"
+            unless ← isDefEq concl.getAppArgs[spec.progIdx]!
+                target.getAppArgs[spec.progIdx]! do
+              throwError "prog mismatch"
+            unless ← isDefEq concl target do throwError "concl mismatch"
+            let mut sgs : Array MVarId := #[]
+            for mv in mvars do
+              let m := mv.mvarId!
+              if !(← m.isAssigned) then sgs := sgs.push m
+            goal.assign (mkAppN proof mvars)
+            pure sgs.toList
         for sg in sgs do
           let sgTy ← instantiateMVars (← sg.getType)
           if ← withNewMCtxDepth (isDefEq sgTy target) then throwError "no progress"

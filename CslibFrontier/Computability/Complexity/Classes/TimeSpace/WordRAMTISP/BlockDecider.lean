@@ -53,10 +53,10 @@ public section
 namespace Cslib.WordRAM
 
 open _root_.Turing _root_.Turing.MultiTapeTM Cslib.Complexity
-open _root_.Turing.MultiTapeTM.ComputableInO (weaken_same)
+open _root_.Turing.MultiTapeTM.ComputableInOWithOutput (weaken_same)
 
 private abbrev TMCompO {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) (encB : β ↪ List Bool)
-    (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInO f encA encB T S
+    (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInOWithOutput f encA encB T S
 
 /-! ### 1. Guarded initial write-table construction in `QComp` -/
 
@@ -147,7 +147,7 @@ private theorem ramBlockInitTable_gathers_inO {r : ℕ} (A_pow B_pow K_w : ℕ) 
       if ramBlockStaticGuard A_pow B_pow K_w q then q.inputTotalLen :: q.inputPrefix else [])
       (encList encNat) Dm2 :=
     qcomp_ite hg_m (qcomp_of_lin (weaken_same (T' := QN)
-      ((MultiTapeTM.ComputableInO.delimit' (encRAMBlockQuery_inputTotalLen_inO r)).append
+      ((MultiTapeTM.ComputableInOWithOutput.delimit' (encRAMBlockQuery_inputTotalLen_inO r)).append
         (encRAMBlockQuery_inputPrefix_inO r) fun _ => (encList_cons encNat _ _).symm) 4 fun q => by
         have := encRAMBlockQuery_inputTotalLen_length_le r q
         have := encRAMBlockQuery_inputPrefix_length_le r q
@@ -240,7 +240,8 @@ private theorem ramBlockInitTable_guarded_inO {r : ℕ} (A_pow B_pow K_w : ℕ) 
       if ramBlockStaticGuard A_pow B_pow K_w q then
         gatherByIndex q.w 0 (q.inputTotalLen :: q.inputPrefix)
           (q.endSnap.writes.map RAMWriteEntry.addr) else []) (encList encNat) Dgb :=
-    ((MultiTapeTM.ComputableInO.fst (encList encNat) _).comp_linear hgb).of_enc_eq fun q =>
+    ((MultiTapeTM.ComputableInOWithOutput.fst (encList encNat) _).comp_linear hgb).of_enc_eq
+      fun q =>
       congrArg (encList encNat) (by
         dsimp only [Function.comp_apply]
         split_ifs <;> rfl)
@@ -248,7 +249,8 @@ private theorem ramBlockInitTable_guarded_inO {r : ℕ} (A_pow B_pow K_w : ℕ) 
       if ramBlockStaticGuard A_pow B_pow K_w q then
         gatherByKey q.w (none : Option ℕ) (q.startSnap.writes.map fun e => (e.addr, some e.val))
           (q.endSnap.writes.map RAMWriteEntry.addr) else []) (encList (encOption encNat)) Dgb :=
-    ((MultiTapeTM.ComputableInO.snd (encList encNat) _).comp_linear hgb).of_enc_eq fun q =>
+    ((MultiTapeTM.ComputableInOWithOutput.snd (encList encNat) _).comp_linear hgb).of_enc_eq
+      fun q =>
       congrArg (encList (encOption encNat)) (by
         dsimp only [Function.comp_apply]
         split_ifs <;> rfl)
@@ -500,7 +502,8 @@ private theorem ramBlockDecider_iter_inO {r : ℕ} (p : Program .additive r)
           (Nat.mul_le_mul_left _
             (Nat.pow_le_pow_right (Nat.le_add_left 1 _) (Nat.le_add_right d_step 1))))).trans_eq
         (by ring : _ = 3 * K_sw ^ d_step * QT (d_step + 1) q))).trans_eq (add_mul _ _ _).symm
-  have hiter := MultiTapeTM.ComputableInO.iterate (R := R_it) (Q := R_it) (B := B_it) hrunSteps
+  have hiter :=
+    MultiTapeTM.ComputableInOWithOutput.iterate (R := R_it) (Q := R_it) (B := B_it) hrunSteps
     hinitSt hstep hstep_bd hstep_bd fun q k hk =>
       (ramBlockDecider_traj_bounds p q k hk).enc_length_le
   -- Phase 3: Collapse the iteration time and space bounds into `QT D_it q * F` and `QT D_it q`.

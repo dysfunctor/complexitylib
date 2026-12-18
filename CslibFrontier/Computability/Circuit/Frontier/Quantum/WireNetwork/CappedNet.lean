@@ -14,10 +14,10 @@ import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.SpliceTw
 import Mathlib.Data.Fintype.Sum
 
 /-!
-# Closing open wire-network states and component cycle-rank bounds
+# Closing open wire-network states and bounding the connected rank expression
 
 Closes any `OpenState d W M s` (`d ∈ {3, 4}`) into a `CappedWireNet d W M s` with degree-one
-output leaves and component cycle-rank inequality (`OpenState.toCappedWireNet`), and compiles
+output leaves and a bound on `connectedRankOn` (`OpenState.toCappedWireNet`), and compiles
 arbitrary active gate lists (`exists_cappedWireNet`).
 -/
 
@@ -133,8 +133,8 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
     rw [Fintype.card_sum]
     obtain ⟨hc1, hc2⟩ := S.card_V
     rcases hd with rfl | rfl <;> omega
-  · -- Component cycle-rank bound: `G_fin.cycleRankOn Comp + {q | inV q ∈ Comp}.ncard ≤ s + 1`
-    intro Comp hComp_cut hComp_conn
+  · -- Closed-set bound: `G_fin.connectedRankOn Comp + {q | inV q ∈ Comp}.ncard ≤ s + 1`
+    intro Comp hComp_cut hComp_card
     have hloopless_ind : (G_fin.induce Comp).Loopless :=
       (capGraph_loopless S.loopless S.tip).induce Comp
     have hinc_eq (w : Comp) :
@@ -198,7 +198,7 @@ private theorem OpenState.toCappedWireNet {d : ℕ} (hd : d = 3 ∨ d = 4) {W : 
       simp only [Finset.sum_const, smul_eq_mul, mul_one, hcardW, hcardI]
       omega
     obtain ⟨hc1, hc2⟩ := S.card_V
-    rw [Multigraph.cycleRankOn]
+    rw [Multigraph.connectedRankOn]
     rcases hd with rfl | rfl <;> omega
   · -- Contraction identity
     intro y x

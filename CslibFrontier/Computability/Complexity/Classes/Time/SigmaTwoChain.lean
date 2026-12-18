@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.LinearClock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
@@ -64,6 +65,8 @@ and on a virtually padded input.
 
 ## Main results
 
+* `Cslib.Complexity.exists_chain_verifier`: per-instance linear-time verifier for a chain of
+  iterates.
 * `Cslib.Complexity.mem_SigmaTwoTIME_of_chain`: a chain of iterates with a linear threshold is in
   `Σ₂TIME`.
 * `Cslib.Complexity.mem_SigmaTwoTIME_of_chain_of_mem_NTIME`: the same when the wrong claims about
@@ -75,7 +78,8 @@ and on a virtually padded input.
   `Cslib.Complexity.add_two_mul_length_le_of_drop_frames`,
   `Cslib.Complexity.drop_map_range_eq_cons`: framed-word extensionality, length bounds, and indexed
   chain projections for chain verification.
-* `Cslib.Complexity.exists_replay`: linear-time prefix replay of any `ComputableInO` function.
+* `Cslib.Complexity.exists_replay`: linear-time prefix replay of any `ComputableInOWithOutput`
+  function.
 * `Cslib.Complexity.cvRest`, `Cslib.Complexity.cvPos`, `Cslib.Complexity.cvVerdict`,
   `Cslib.Complexity.replayTest`, `Cslib.Complexity.cvVerdict_nil`,
   `Cslib.Complexity.cvVerdict_single`, `Cslib.Complexity.cvVerdict_cons_cons`,
@@ -156,7 +160,7 @@ private theorem leadingTruesT_run (v : List Bool) :
 
 /-- **The leading `true`s of a word**, counted in linear time. -/
 theorem leadingTrues_inO :
-    ComputableInO leadingTrues encBits encUnary (fun v => (encBits v).length)
+    ComputableInOWithOutput leadingTrues encBits encUnary (fun v => (encBits v).length)
       (fun v => (encBits v).length) :=
   (ComputableInDegree.of_transducer leadingTruesT fun v => (leadingTruesT_run v).symm).inO_one
 
@@ -285,9 +289,9 @@ private theorem refuteTest_eq_false_iff {rB : List Bool × List Bool → List Bo
 time and space, writes on every clock a prefix of the encoded value of `f`, and all of it once the
 clock is long enough. -/
 theorem exists_replay {β γ : Type} {eβ : β ↪ List Bool} {eγ : γ ↪ List Bool} {f : β → γ}
-    {T S : β → ℕ} (hf : ComputableInO f eβ eγ T S) :
+    {T S : β → ℕ} (hf : ComputableInOWithOutput f eβ eγ T S) :
     ∃ (c : ℕ) (r : List Bool × List Bool → List Bool),
-      ComputableInO r (encProd encBits encBits) encBits
+      ComputableInOWithOutput r (encProd encBits encBits) encBits
         (fun p => (encProd encBits encBits p).length)
         (fun p => (encProd encBits encBits p).length) ∧
       (∀ u x, r (u, eβ x) <+: eγ (f x)) ∧
@@ -418,18 +422,18 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- Linear time and space in the encoded input of the verifier. -/
 private abbrev Lin (enc : α ↪ List Bool) {β : Type} (f : VerifierInput α → β)
     (e : β ↪ List Bool) : Prop :=
-  ComputableInO f (eV enc) e (fun x => (eV enc x).length) (fun x => (eV enc x).length)
+  ComputableInOWithOutput f (eV enc) e (fun x => (eV enc x).length) (fun x => (eV enc x).length)
 
 private theorem lin_comp {β γ : Type} {eβ : β ↪ List Bool} {eγ : γ ↪ List Bool} {f : β → γ}
     {g : VerifierInput α → β}
-    (hf : ComputableInO f eβ eγ (fun b => (eβ b).length) (fun b => (eβ b).length))
+    (hf : ComputableInOWithOutput f eβ eγ (fun b => (eβ b).length) (fun b => (eβ b).length))
     (hg : Lin enc g eβ) : Lin enc (fun x => f (g x)) eγ :=
   hf.comp_linear hg
 
 private theorem lin_pair {β₁ β₂ γ : Type} {e₁ : β₁ ↪ List Bool} {e₂ : β₂ ↪ List Bool}
     {eγ : γ ↪ List Bool} {f : β₁ × β₂ → γ} {g₁ : VerifierInput α → β₁}
     {g₂ : VerifierInput α → β₂}
-    (hf : ComputableInO f (encProd e₁ e₂) eγ (fun b => (encProd e₁ e₂ b).length)
+    (hf : ComputableInOWithOutput f (encProd e₁ e₂) eγ (fun b => (encProd e₁ e₂ b).length)
       (fun b => (encProd e₁ e₂ b).length))
     (h₁ : Lin enc g₁ e₁) (h₂ : Lin enc g₂ e₂) : Lin enc (fun x => f (g₁ x, g₂ x)) eγ :=
   hf.comp_linear ((h₁.prod h₂).mono 2 (fun _ => by omega) fun _ => by omega)
@@ -438,7 +442,7 @@ private theorem lin_pair {β₁ β₂ γ : Type} {e₁ : β₁ ↪ List Bool} {e
 private theorem lin_eq_short {g₁ g₂ : VerifierInput α → List Bool}
     (h₁ : Lin enc g₁ encBits) (h₂ : Lin enc g₂ encBits) (hl₁ : ∀ x, (g₁ x).length ≤ 2)
     (hl₂ : ∀ x, (g₂ x).length ≤ 2) : Lin enc (fun x => decide (g₁ x = g₂ x)) encBool := by
-  refine (ComputableInO.eq' h₁ h₂).mono 16 (fun x => ?_) fun x => ?_
+  refine (ComputableInOWithOutput.eq' h₁ h₂).mono 16 (fun x => ?_) fun x => ?_
   · simp only [encBits_apply]; nlinarith [hl₁ x, hl₂ x]
   · have := hl₁ x
     have := hl₂ x
@@ -448,7 +452,7 @@ private theorem lin_eq_short {g₁ g₂ : VerifierInput α → List Bool}
 private theorem lin_copies (K : ℕ) {g : VerifierInput α → List Bool}
     (hg : Lin enc g encBits) : Lin enc (fun x => (List.replicate K (g x)).flatten) encBits := by
   induction K with
-  | zero => exact ComputableInO.const []
+  | zero => exact ComputableInOWithOutput.const []
   | succ K ih => exact (hg.bitsAppend' ih).mono 2 (fun _ => by omega) fun _ => by omega
 
 /-- The bit at a computed position of a computed word, in linear time. -/
@@ -456,7 +460,7 @@ private theorem lin_bitAt {g : VerifierInput α → List Bool}
     {n : VerifierInput α → ℕ} (hg : Lin enc g encBits) (hn : Lin enc n encUnary) :
     Lin enc (fun x => ((g x).drop (n x)).take 1) encBits :=
   lin_pair ComputableInDegree.bitsTake.inO_one
-    (lin_pair ComputableInDegree.bitsDrop.inO_one hg hn) (ComputableInO.const 1)
+    (lin_pair ComputableInDegree.bitsDrop.inO_one hg hn) (ComputableInOWithOutput.const 1)
 
 private theorem lin_u : Lin enc (fun x => x.exist) encBits :=
   eV_exist_inO enc
@@ -468,7 +472,7 @@ private theorem lin_afterIndex :
     Lin enc (fun x => x.univ.drop (leadingTrues x.univ + 1)) encBits :=
   lin_pair (g₁ := fun x => x.univ) (g₂ := fun x => leadingTrues x.univ + 1)
     ComputableInDegree.bitsDrop.inO_one lin_v
-    (lin_comp (g := fun x => leadingTrues x.univ) ComputableInO.unarySucc'
+    (lin_comp (g := fun x => leadingTrues x.univ) ComputableInOWithOutput.unarySucc'
       (lin_comp leadingTrues_inO lin_v))
 
 private theorem lin_cvPos : Lin enc (fun x => cvPos x.univ) encUnary :=
@@ -477,29 +481,30 @@ private theorem lin_cvPos : Lin enc (fun x => cvPos x.univ) encUnary :=
 private theorem lin_cvCert : Lin enc (fun x => cvCert x.univ) encBits :=
   lin_pair (g₁ := fun x => x.univ.drop (leadingTrues x.univ + 1)) (g₂ := fun x => cvPos x.univ + 1)
     ComputableInDegree.bitsDrop.inO_one lin_afterIndex
-    (lin_comp (g := fun x => cvPos x.univ) ComputableInO.unarySucc' lin_cvPos)
+    (lin_comp (g := fun x => cvPos x.univ) ComputableInOWithOutput.unarySucc' lin_cvPos)
 
 private theorem lin_cvRest (w₀ : List Bool) :
     Lin enc (fun x => cvRest w₀ x.exist x.univ) (encList encBits) := by
   have hws : Lin enc (fun x => w₀ :: frames (undelimit (dropDelimited x.exist)))
       (encList encBits) :=
-    lin_pair (ComputableInO.cons' (enc := encBits)) (ComputableInO.const w₀)
+    lin_pair (ComputableInOWithOutput.cons' (enc := encBits)) (ComputableInOWithOutput.const w₀)
       (lin_comp computableInDegree_frames.inO_one lin_u.dropDelimited'.undelimit')
   exact lin_pair (ComputableInDegree.dropUnary encBits).inO_one hws
     (lin_comp leadingTrues_inO lin_v)
 
 private theorem lin_word (w₀ : List Bool) :
     Lin enc (fun x => (cvRest w₀ x.exist x.univ).headD []) encBits :=
-  lin_comp (ComputableInO.headD' (enc := encBits) []) (lin_cvRest w₀)
+  lin_comp (ComputableInOWithOutput.headD' (enc := encBits) []) (lin_cvRest w₀)
 
 private theorem lin_tail (w₀ : List Bool) :
     Lin enc (fun x => (cvRest w₀ x.exist x.univ).tail) (encList encBits) :=
-  lin_comp (ComputableInO.tail' (enc := encBits)) (lin_cvRest w₀)
+  lin_comp (ComputableInOWithOutput.tail' (enc := encBits)) (lin_cvRest w₀)
 
 private theorem lin_framedNext (w₀ : List Bool) :
     Lin enc (fun x => delimit ((cvRest w₀ x.exist x.univ).tail.headD []) ++ [true]) encBits :=
-  ((lin_comp (ComputableInO.headD' (enc := encBits) []) (lin_tail w₀)).delimit'.bitsAppend'
-    (ComputableInO.const [true])).mono 2 (fun _ => by omega) fun _ => by omega
+  ((lin_comp (ComputableInOWithOutput.headD' (enc := encBits) [])
+    (lin_tail w₀)).delimit'.bitsAppend'
+    (ComputableInOWithOutput.const [true])).mono 2 (fun _ => by omega) fun _ => by omega
 
 variable {Pb : α → List Bool}
   {rF rG rB : List Bool × List Bool → List Bool}
@@ -515,10 +520,11 @@ private theorem lin_clock (K : ℕ) :
 test. -/
 private theorem cvVerdict_inO (w₀ : List Bool) {clk : VerifierInput α → List Bool}
     {b : VerifierInput α → Bool}
-    (hrG : ComputableInO rG (encProd encBits encBits) encBits
+    (hrG : ComputableInOWithOutput rG (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length))
     (hclk : Lin enc clk encBits)
-    (hPb : ComputableInO Pb enc encBits (fun a => (enc a).length) (fun a => (enc a).length))
+    (hPb :
+      ComputableInOWithOutput Pb enc encBits (fun a => (enc a).length) (fun a => (enc a).length))
     (hb : Lin enc b encBool) :
     Lin enc (fun x => cvVerdict rG (clk x) (Pb x.input) w₀ x.exist x.univ (b x)) encBool := by
   have hpb : Lin enc (fun x => Pb x.input) encBits := lin_comp hPb (eV_input_inO enc)
@@ -532,17 +538,20 @@ private theorem cvVerdict_inO (w₀ : List Bool) {clk : VerifierInput α → Lis
     (hpb.delimit'.bitsAppend' (lin_word w₀)).mono 2 (fun _ => by omega) fun _ => by omega
   have hg2 : Lin enc (fun x => (rG (clk x, delimit (Pb x.input) ++
       (cvRest w₀ x.exist x.univ).headD [])).take 2) encBits :=
-    lin_pair ComputableInDegree.bitsTake.inO_one (lin_pair hrG hclk hinG) (ComputableInO.const 2)
-  have hgc := lin_eq_short hg2 (ComputableInO.const [true]) (fun _ => by simp) (fun _ => by simp)
+    lin_pair ComputableInDegree.bitsTake.inO_one (lin_pair hrG hclk hinG)
+      (ComputableInOWithOutput.const 2)
+  have hgc :=
+    lin_eq_short hg2 (ComputableInOWithOutput.const [true]) (fun _ => by simp) (fun _ => by simp)
   exact ((he0.or' (he1.and' hgc)).or' (he1.not'.and' hb)).mono 5 (fun _ => by omega)
     fun _ => by omega
 
 /-- The test by replay is linear, given a linear replay, clock and parameter. -/
 private theorem replayTest_inO (w₀ : List Bool) {clk : VerifierInput α → List Bool}
-    (hrF : ComputableInO rF (encProd encBits encBits) encBits
+    (hrF : ComputableInOWithOutput rF (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length))
     (hclk : Lin enc clk encBits)
-    (hPb : ComputableInO Pb enc encBits (fun a => (enc a).length) (fun a => (enc a).length)) :
+    (hPb :
+      ComputableInOWithOutput Pb enc encBits (fun a => (enc a).length) (fun a => (enc a).length)) :
     Lin enc (fun x => replayTest rF (clk x) (Pb x.input) w₀ x.exist x.univ) encBool := by
   have hpb : Lin enc (fun x => Pb x.input) encBits := lin_comp hPb (eV_input_inO enc)
   have hinF : Lin enc (fun x => delimit (Pb x.input) ++
@@ -555,21 +564,23 @@ private theorem replayTest_inO (w₀ : List Bool) {clk : VerifierInput α → Li
 
 /-- The test by refutation is linear, given a linear replay and parameter. -/
 private theorem refuteTest_inO (w₀ : List Bool) (K : ℕ)
-    (hrB : ComputableInO rB (encProd encBits encBits) encBits
+    (hrB : ComputableInOWithOutput rB (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length))
-    (hPb : ComputableInO Pb enc encBits (fun a => (enc a).length) (fun a => (enc a).length)) :
+    (hPb :
+      ComputableInOWithOutput Pb enc encBits (fun a => (enc a).length) (fun a => (enc a).length)) :
     Lin enc (fun x => refuteTest rB K (Pb x.input) w₀ x.exist x.univ) encBool := by
   have hpb : Lin enc (fun x => Pb x.input) encBits := lin_comp hPb (eV_input_inO enc)
   -- the position is past the framed words of the parameter's length
   have hlong : Lin enc (fun x => delimit (Pb x.input) ++ [true, true]) encBits :=
-    (hpb.delimit'.bitsAppend' (ComputableInO.const [true, true])).mono 2
+    (hpb.delimit'.bitsAppend' (ComputableInOWithOutput.const [true, true])).mono 2
       (fun _ => by omega) fun _ => by omega
-  have hfar := lin_eq_short (lin_bitAt hlong lin_cvPos) (ComputableInO.const [])
+  have hfar := lin_eq_short (lin_bitAt hlong lin_cvPos) (ComputableInOWithOutput.const [])
     (fun _ => (List.length_take_le _ _).trans (by omega)) (fun _ => by simp)
   -- the certificate is short
   have hfour : Lin enc (fun x => (List.replicate 4 (cvCert x.univ)).flatten) encBits :=
     lin_copies 4 lin_cvCert
-  have hlong4 := lin_eq_short (lin_bitAt lin_u hfour.bitsLengthUnary') (ComputableInO.const [])
+  have hlong4 :=
+    lin_eq_short (lin_bitAt lin_u hfour.bitsLengthUnary') (ComputableInOWithOutput.const [])
     (fun _ => (List.length_take_le _ _).trans (by omega)) (fun _ => by simp)
   -- the replay on the claim
   have hj : Lin enc (fun x => List.replicate (cvPos x.univ) true) encBits :=
@@ -585,8 +596,9 @@ private theorem refuteTest_inO (w₀ : List Bool) (K : ℕ)
   have hrun : Lin enc (fun x => (rB ((List.replicate K (x.exist ++ Pb x.input)).flatten,
       delimit (cvClaim (Pb x.input) w₀ x.exist x.univ) ++ cvCert x.univ)).take 2) encBits :=
     lin_pair ComputableInDegree.bitsTake.inO_one (lin_pair hrB hclock hinput)
-      (ComputableInO.const 2)
-  have hacc := lin_eq_short hrun (ComputableInO.const [true]) (fun _ => by simp) (fun _ => by simp)
+      (ComputableInOWithOutput.const 2)
+  have hacc :=
+    lin_eq_short hrun (ComputableInOWithOutput.const [true]) (fun _ => by simp) (fun _ => by simp)
   exact ((hfar.or' hlong4.not').or' hacc.not').mono 5 (fun _ => by omega) fun _ => by omega
 
 end Cost
@@ -595,13 +607,13 @@ end Cost
 linear-time parameter map `Pb` and clock `clk` depending on `v`. -/
 theorem cvReplayVerdict_inO {rF rG : List Bool × List Bool → List Bool}
     {Pb clk : List Bool → List Bool} (w₀ : List Bool)
-    (hPb : ComputableInO Pb encBits encBits (fun z => z.length) (fun z => z.length))
-    (hclk : ComputableInO clk encBits encBits (fun v => v.length) (fun v => v.length))
-    (hrF : ComputableInO rF (encProd encBits encBits) encBits
+    (hPb : ComputableInOWithOutput Pb encBits encBits (fun z => z.length) (fun z => z.length))
+    (hclk : ComputableInOWithOutput clk encBits encBits (fun v => v.length) (fun v => v.length))
+    (hrF : ComputableInOWithOutput rF (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length))
-    (hrG : ComputableInO rG (encProd encBits encBits) encBits
+    (hrG : ComputableInOWithOutput rG (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length) (fun p => (encProd encBits encBits p).length)) :
-    ComputableInO
+    ComputableInOWithOutput
       (fun p : List Bool × List Bool =>
         cvVerdict rG (clk p.2) (Pb (undelimit p.1)) w₀ (dropDelimited p.1) p.2
           (replayTest rF (clk p.2) (Pb (undelimit p.1)) w₀ (dropDelimited p.1) p.2))
@@ -610,9 +622,9 @@ theorem cvReplayVerdict_inO {rF rG : List Bool × List Bool → List Bool}
       (fun p => (encProd encBits encBits p).length) := by
   have hclkV : Lin encBits (fun x => clk x.univ) encBits := lin_comp hclk lin_v
   have hframe := cvVerdict_inO (enc := encBits) w₀ hrG hclkV hPb (replayTest_inO w₀ hrF hclkV hPb)
-  have hz := ComputableInO.fst encBits encBits
+  have hz := ComputableInOWithOutput.fst encBits encBits
   have htoV := (eV_mk_inO encBits hz.undelimit' hz.dropDelimited'
-    (ComputableInO.snd encBits encBits)).mono
+    (ComputableInOWithOutput.snd encBits encBits)).mono
     (T' := fun p => (encProd encBits encBits p).length)
     (S' := fun p => (encProd encBits encBits p).length) 3
     (fun _ => by omega) (fun _ => by omega)
@@ -644,18 +656,193 @@ private theorem threshold_mono {c d T : ℕ} (h : c ≤ d) : c * T + c ≤ d * T
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-/-- **The common part of the chain theorems**, for an arbitrary test of the step that is linear in
-the instance, the encoded parameter and the two blocks. Soundness of the test (`hstep`): a guessed
-word following an iterate that passes at every position is the next iterate. Completeness (in
-`hcomplete`): it passes along an honest chain. -/
-private theorem mem_SigmaTwoTIME_of_chainTest {π σ : Type} {eP : π ↪ List Bool}
-    {eS : σ ↪ List Bool} {A : Set α} {t : ℕ → ℕ} {P : α → π} {s₀ : σ} {step : α → List Bool → σ → σ}
-    {goal : π × σ → Bool} {Tg Sg : π × σ → ℕ} {TP SP : α → ℕ}
+/-- Completeness of a chain verifier: along an honest chain, padding to any length `L` above the
+threshold satisfies the frame verdict on every universal block `v` of length `L`. -/
+private theorem chainTest_complete {π σ : Type} {eP : π ↪ List Bool} {eS : σ ↪ List Bool}
+    {P : α → π} {s₀ : σ} {step : α → List Bool → σ → σ} {goal : π × σ → Bool}
+    {Tg : π × σ → ℕ} {rG : List Bool × List Bool → List Bool} {cG D : ℕ}
     {test : VerifierInput (α × List Bool) → Bool}
-    (hP : ComputableInO P enc eP TP SP)
+    (heqG : ∀ clk x, cG * (Tg x + 1) ≤ clk.length → rG (clk, encProd eP eS x) = encBool (goal x))
+    {a : α} {tVal L : ℕ} (hL : (2 * D + 10) * tVal + (2 * D + 10) ≤ L)
+    {bw : List Bool} {m : ℕ} (hgoalm : goal (P a, (step a bw)^[m] s₀) = true)
+    (hTg : Tg (P a, (step a bw)^[m] s₀) ≤ D * ((enc a).length + tVal) + D)
+    (hpre : (encProd encBits (encList eS) (bw, (List.range m).map
+      fun i => (step a bw)^[i + 1] s₀)).length ≤ D * tVal + D)
+    (htst : ∀ u v : List Bool, D * tVal + D ≤ u.length → v.length = u.length →
+      undelimit u = bw → leadingTrues v < m →
+      (∃ r, cvRest (eS s₀) u v = eS ((step a bw)^[leadingTrues v] s₀) ::
+        eS ((step a bw)^[leadingTrues v + 1] s₀) :: r) →
+      test ⟨(a, eP (P a)), u, v⟩ = true) :
+    ∃ u : List Bool, u.length = L ∧ ∀ v : List Bool, v.length = L →
+      cvVerdict rG
+        ((List.replicate (cG * (D + 1)) (u ++ encProd enc encBits (a, eP (P a)))).flatten)
+        (eP (P a)) (eS s₀) u v (test ⟨(a, eP (P a)), u, v⟩) = true := by
+  have hLD : D * tVal + D ≤ L := by nlinarith
+  have hL2 : 2 * (D * tVal + D + 1) ≤ L := by nlinarith
+  set f := step a bw
+  set l := (List.range m).map fun i => f^[i + 1] s₀ with hl
+  simp only [length_encProd, encBits_apply] at hpre
+  set u := delimit bw ++ (delimit (encList eS l) ++
+    List.replicate (L - (2 * bw.length + 2 * (encList eS l).length + 2)) false) with hu_def
+  have hlen : u.length = L := by enc_len [hu_def]
+  have hu₁ : undelimit u = bw := undelimit_delimit_append _ _
+  have hws : eS s₀ :: frames (undelimit (dropDelimited u)) =
+      (List.range (m + 1)).map fun i => eS (f^[i] s₀) := by
+    rw [hu_def, dropDelimited_delimit_append, undelimit_delimit_append, frames_encList, hl,
+      List.map_map, List.range_succ_eq_map, List.map_cons, List.map_map]
+    rfl
+  refine ⟨u, hlen, fun v hv => ?_⟩
+  rcases hR : cvRest (eS s₀) u v with _ | ⟨w, rest⟩
+  · exact cvVerdict_nil hR
+  obtain ⟨hi, hw, hr⟩ := drop_map_range_eq_cons (by rwa [cvRest, hws] at hR)
+  rcases rest with _ | ⟨w', r⟩
+  · have him : leadingTrues v = m := by
+      by_contra hne
+      exact nomatch hr.trans (List.drop_eq_getElem_cons (by simp; omega))
+    have hg := heqG
+      ((List.replicate (cG * (D + 1)) (u ++ encProd enc encBits (a, eP (P a)))).flatten)
+      (P a, f^[m] s₀) (mul_succ_le_clock hTg (hlen ▸ (by nlinarith : tVal ≤ L)) (by enc_len))
+    rw [cvVerdict_single hR, hw, him]
+    exact show decide ((rG (_, encProd eP eS (P a, f^[m] s₀))).take 2 = [true]) = true by
+      rw [hg, hgoalm]
+      rfl
+  · obtain ⟨hi', hw', -⟩ := drop_map_range_eq_cons hr.symm
+    rw [cvVerdict_cons_cons hR]
+    exact htst u v (hlen ▸ hLD) (hv.trans hlen.symm) hu₁ (by omega) ⟨r, by rw [hR, hw, hw']⟩
+
+/-- Soundness of a chain verifier: if an existential block `u` of length `L` passes the verdict on
+every universal block `v` of length `L`, then its framed entries are the honest iterates and the
+final iterate satisfies `goal`. -/
+private theorem chainTest_sound {π σ : Type} {eP : π ↪ List Bool} {eS : σ ↪ List Bool}
+    {A : Set α} {P : α → π} {s₀ : σ} {step : α → List Bool → σ → σ} {goal : π × σ → Bool}
+    {rG : List Bool × List Bool → List Bool} {c₀ : ℕ} {clk : List Bool}
+    {test : VerifierInput (α × List Bool) → Bool}
+    (hpreG : ∀ clk x, rG (clk, encProd eP eS x) <+: encBool (goal x))
+    (hsound : ∀ a bw m, goal (P a, (step a bw)^[m] s₀) = true → a ∈ A)
+    {a : α} {tVal L : ℕ} (h10 : 10 ≤ L) (hL₀ : c₀ * tVal + c₀ ≤ L)
+    (hstep : ∀ u : List Bool, c₀ * tVal + c₀ ≤ u.length →
+      ∀ (k : ℕ) (w' : List Bool) (r : List (List Bool)),
+      (eS s₀ :: frames (undelimit (dropDelimited u))).drop k =
+        eS ((step a (undelimit u))^[k] s₀) :: w' :: r →
+      2 * k + 4 * w'.length ≤ u.length →
+      (∀ v : List Bool, v.length = u.length → leadingTrues v = k →
+        test ⟨(a, eP (P a)), u, v⟩ = true) →
+      w' = eS ((step a (undelimit u))^[k + 1] s₀))
+    {u : List Bool} (hu : u.length = L)
+    (hV : ∀ v : List Bool, v.length = L →
+      cvVerdict rG clk (eP (P a)) (eS s₀) u v (test ⟨(a, eP (P a)), u, v⟩) = true) :
+    a ∈ A := by
+  set bw := undelimit u
+  set E := undelimit (dropDelimited u)
+  set f := step a bw
+  have hEL : 2 * E.length ≤ L := by
+    have := length_undelimit_add_dropDelimited_le (dropDelimited u)
+    have := length_dropDelimited_le u
+    dsimp only [E]
+    omega
+  have hchain : ∀ k ≤ (frames E).length,
+      (eS s₀ :: frames E).drop k = eS (f^[k] s₀) :: (frames E).drop k := by
+    intro k hk
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      obtain ⟨w', r, hwr⟩ : ∃ w' r, (frames E).drop k = w' :: r :=
+        ⟨_, _, List.drop_eq_getElem_cons (by omega)⟩
+      have ihk := hwr ▸ ih (by omega)
+      have hbound := add_two_mul_length_le_of_drop_frames hwr
+      have hw' : w' = eS (f^[k + 1] s₀) :=
+        hstep u (hu.symm ▸ hL₀) k w' r ihk (by omega) fun v hv hk => by
+          have h := hV v (hv.trans hu)
+          rwa [cvVerdict_cons_cons (by rwa [cvRest, hk] : cvRest (eS s₀) u v = _)] at h
+      rw [← List.tail_drop, ihk, List.tail_cons, hw', ← List.tail_drop, hwr, List.tail_cons]
+  set m := (frames E).length
+  have hR : cvRest (eS s₀) u (pick m 0 L) = [eS (f^[m] s₀)] := by
+    rw [cvRest, pick, leadingTrues_pickCert, hchain m le_rfl, List.drop_length]
+  have hlast := hV (pick m 0 L) (length_pick (by have := length_frames_le E; omega))
+  simp only [cvVerdict_single hR, decide_eq_true_iff] at hlast
+  have hpre : rG (clk, delimit (eP (P a)) ++ eS (f^[m] s₀)) <+: [goal (P a, f^[m] s₀)] :=
+    hpreG clk (P a, f^[m] s₀)
+  rw [List.take_of_length_le (hpre.length_le.trans (by simp))] at hlast
+  obtain ⟨r, hr⟩ := hlast ▸ hpre
+  exact hsound a bw m (List.cons.inj hr).1.symm
+
+/-- **The common part of the chain theorems**, with a per-instance threshold `t : α → ℕ`, returning
+a linear-time verifier `V` on `encCertTriple enc` directly. -/
+private theorem exists_chainTest_verifier {π σ : Type} {eP : π ↪ List Bool}
+    {eS : σ ↪ List Bool} {A : Set α} {t : α → ℕ} {P : α → π} {s₀ : σ}
+    {step : α → List Bool → σ → σ} {goal : π × σ → Bool} {Tg Sg : π × σ → ℕ} {TP SP : α → ℕ}
+    {test : VerifierInput (α × List Bool) → Bool}
+    (hP : ComputableInOWithOutput P enc eP TP SP)
+    (hPcost : ∃ K, ∀ a, TP a ≤ K * ((enc a).length + t a) + K ∧
+      (eP (P a)).length ≤ K * ((enc a).length + t a) + K)
+    (hgoal : ComputableInOWithOutput goal (encProd eP eS) encBool Tg Sg)
+    (htest : Lin (encProd enc encBits) test encBool)
+    (hsound : ∀ a bw m, goal (P a, (step a bw)^[m] s₀) = true → a ∈ A)
+    (hstep : ∃ c, ∀ a (u : List Bool), c * t a + c ≤ u.length →
+      ∀ (k : ℕ) (w' : List Bool) (r : List (List Bool)),
+      (eS s₀ :: frames (undelimit (dropDelimited u))).drop k =
+        eS ((step a (undelimit u))^[k] s₀) :: w' :: r →
+      2 * k + 4 * w'.length ≤ u.length →
+      (∀ v : List Bool, v.length = u.length → leadingTrues v = k →
+        test ⟨(a, eP (P a)), u, v⟩ = true) →
+      w' = eS ((step a (undelimit u))^[k + 1] s₀))
+    (hcomplete : ∃ D, ∀ a ∈ A, ∃ bw m, goal (P a, (step a bw)^[m] s₀) = true ∧
+      Tg (P a, (step a bw)^[m] s₀) ≤ D * ((enc a).length + t a) + D ∧
+      (encProd encBits (encList eS) (bw, (List.range m).map
+        fun i => (step a bw)^[i + 1] s₀)).length ≤ D * t a + D ∧
+      ∀ u v : List Bool, D * t a + D ≤ u.length → v.length = u.length →
+        undelimit u = bw → leadingTrues v < m →
+        (∃ r, cvRest (eS s₀) u v = eS ((step a bw)^[leadingTrues v] s₀) ::
+          eS ((step a bw)^[leadingTrues v + 1] s₀) :: r) →
+        test ⟨(a, eP (P a)), u, v⟩ = true) :
+    ∃ (V : α × (List Bool × List Bool) → Bool) (c : ℕ),
+      ComputableInOWithOutput V (encCertTriple enc) encBool
+        (fun x => (encCertTriple enc x).length)
+        (fun x => (encCertTriple enc x).length) ∧
+      ∀ a L, c * t a + c ≤ L →
+        (a ∈ A ↔ ∃ u : List Bool, u.length = L ∧
+          ∀ v : List Bool, v.length = L → V (a, (u, v)) = true) := by
+  obtain ⟨K, hK⟩ := hPcost
+  obtain ⟨c₀, hstep⟩ := hstep
+  obtain ⟨D, hcomplete⟩ := hcomplete
+  obtain ⟨cG, rG, hrG, hpreG, heqG⟩ := exists_replay hgoal
+  have hframe := cvVerdict_inO (enc := encProd enc encBits) (eS s₀) hrG
+    (lin_clock (cG * (D + 1))) (Pb := Prod.snd) (ComputableInOWithOutput.snd enc encBits) htest
+  have hpb :=
+    (hP.comp' (ComputableInOWithOutput.fst enc (encProd encBits encBits))).of_enc_eq fun _ => rfl
+  have hinput := eV_mk_inO (encProd enc encBits) ((ComputableInOWithOutput.fst enc _).prod hpb)
+    ((ComputableInOWithOutput.fst encBits encBits).comp_linear (ComputableInOWithOutput.snd enc _))
+    ((ComputableInOWithOutput.snd encBits encBits).comp_linear (ComputableInOWithOutput.snd enc _))
+  obtain ⟨g, hg, hgV⟩ := (hframe.comp' hinput).exists_linear_eq_of_time_le (3 * K + 8)
+  refine ⟨g, 2 * D + 10 + c₀, hg, fun a L hL => ?_⟩
+  have hT (u v : List Bool) (hu : u.length = L) (hv : v.length = L) :
+      g (a, (u, v)) = cvVerdict rG
+        ((List.replicate (cG * (D + 1)) (u ++ encProd enc encBits (a, eP (P a)))).flatten)
+        (eP (P a)) (eS s₀) u v (test ⟨(a, eP (P a)), u, v⟩) := by
+    refine hgV (a, (u, v)) ?_
+    obtain ⟨hTP, hPlen⟩ := hK a
+    have ht : t a ≤ L := by nlinarith
+    have hKX := Nat.mul_le_mul_left K (by enc_len :
+      (enc a).length + t a ≤ (encProd enc (encProd encBits encBits) (a, (u, v))).length)
+    rw [Nat.add_mul, Nat.mul_assoc]
+    enc_len [eV_apply, Function.comp_apply, Function.Embedding.toFun_eq_coe] at hKX ⊢
+  refine ⟨fun ha => ?_, fun ⟨u, hu, hV⟩ => ?_⟩
+  · obtain ⟨bw, m, hgoalm, hTg, hpre, htst⟩ := hcomplete a ha
+    obtain ⟨u, hu, hV⟩ := chainTest_complete heqG ((threshold_mono (by omega)).trans hL)
+      hgoalm hTg hpre htst
+    exact ⟨u, hu, fun v hv => (hT u v hu hv).trans (hV v hv)⟩
+  · exact chainTest_sound hpreG hsound (by omega) ((threshold_mono (by omega)).trans hL)
+      (hstep a) hu fun v hv => (hT u v hu hv).symm.trans (hV v hv)
+
+/-- Specialization of `exists_chainTest_verifier` to a length-indexed `Σ₂TIME` bound. -/
+private theorem mem_SigmaTwoTIME_of_chainTest {π σ : Type} {eP : π ↪ List Bool}
+    {eS : σ ↪ List Bool} {A : Set α} {t : ℕ → ℕ} {P : α → π} {s₀ : σ}
+    {step : α → List Bool → σ → σ} {goal : π × σ → Bool} {Tg Sg : π × σ → ℕ} {TP SP : α → ℕ}
+    {test : VerifierInput (α × List Bool) → Bool}
+    (hP : ComputableInOWithOutput P enc eP TP SP)
     (hPcost : ∃ K, ∀ a, TP a ≤ K * ((enc a).length + t (enc a).length) + K ∧
       (eP (P a)).length ≤ K * ((enc a).length + t (enc a).length) + K)
-    (hgoal : ComputableInO goal (encProd eP eS) encBool Tg Sg)
+    (hgoal : ComputableInOWithOutput goal (encProd eP eS) encBool Tg Sg)
     (htest : Lin (encProd enc encBits) test encBool)
     (hsound : ∀ a bw m, goal (P a, (step a bw)^[m] s₀) = true → a ∈ A)
     (hstep : ∃ c, ∀ a (u : List Bool), c * t (enc a).length + c ≤ u.length →
@@ -675,148 +862,49 @@ private theorem mem_SigmaTwoTIME_of_chainTest {π σ : Type} {eP : π ↪ List B
         (∃ r, cvRest (eS s₀) u v = eS ((step a bw)^[leadingTrues v] s₀) ::
           eS ((step a bw)^[leadingTrues v + 1] s₀) :: r) →
         test ⟨(a, eP (P a)), u, v⟩ = true) :
-    A ∈ SigmaTwoTIME enc t := by
-  obtain ⟨K, hK⟩ := hPcost
-  obtain ⟨c₀, hstep⟩ := hstep
-  obtain ⟨D, hcomplete⟩ := hcomplete
-  obtain ⟨cG, rG, hrG, hpreG, heqG⟩ := exists_replay hgoal
-  -- the verifier computes the parameter and then runs a linear frame
-  let clkG (x : VerifierInput (α × List Bool)) : List Bool :=
-    (List.replicate (cG * (D + 1)) (x.exist ++ encProd enc encBits x.input)).flatten
-  have hframe := cvVerdict_inO (enc := encProd enc encBits) (eS s₀) hrG
-    (lin_clock (cG * (D + 1))) (Pb := Prod.snd) (ComputableInO.snd enc encBits) htest
-  have hpb := (hP.comp' (ComputableInO.fst enc (encProd encBits encBits))).of_enc_eq fun _ => rfl
-  have hinput := eV_mk_inO (encProd enc encBits) ((ComputableInO.fst enc _).prod hpb)
-    ((ComputableInO.fst encBits encBits).comp_linear (ComputableInO.snd enc _))
-    ((ComputableInO.snd encBits encBits).comp_linear (ComputableInO.snd enc _))
-  refine mem_SigmaTwoTIME_of_time_le (c := 2 * D + 10 + c₀) (K := 3 * K + 8)
-    (hframe.comp' hinput) (fun a L hL u v hu hv => ?_) fun a L hL => ?_
-  · -- on certificates of the required length, computing the parameter is linear
-    obtain ⟨hTP, hPlen⟩ := hK a
-    have ht : t (enc a).length ≤ L :=
-      (Nat.le_mul_of_pos_left _ (by omega)).trans ((Nat.le_add_right _ _).trans hL)
-    have hX : (enc a).length + t (enc a).length ≤
-        (encProd enc (encProd encBits encBits) (a, (u, v))).length := by enc_len
-    have hKX := Nat.mul_le_mul_left K hX
-    rw [Nat.add_mul, Nat.mul_assoc]
-    enc_len [eV_apply, Function.comp_apply, Function.Embedding.toFun_eq_coe] at hKX ⊢
-  have h10 : 10 ≤ L := by omega
-  have hL2 : 2 * (D * t (enc a).length + D + 1) ≤ L := by nlinarith
-  have hLD : D * t (enc a).length + D ≤ L := by omega
-  have hLt : t (enc a).length ≤ L := by nlinarith
-  have hL₀ : c₀ * t (enc a).length + c₀ ≤ L := (threshold_mono (by omega)).trans hL
-  constructor
-  · -- completeness: the honest chain, padded
-    intro ha
-    obtain ⟨bw, m, hgoalm, hTg, hpre, htst⟩ := hcomplete a ha
-    set f := step a bw with hf
-    set l := (List.range m).map fun i => f^[i + 1] s₀ with hl
-    simp only [length_encProd, encBits_apply] at hpre
-    set u := delimit bw ++ (delimit (encList eS l) ++
-      List.replicate (L - (2 * bw.length + 2 * (encList eS l).length + 2)) false) with hu_def
-    have hlen : u.length = L := by enc_len [hu_def]
-    have hu₁ : undelimit u = bw := undelimit_delimit_append _ _
-    have hws : eS s₀ :: frames (undelimit (dropDelimited u)) =
-        (List.range (m + 1)).map fun i => eS (f^[i] s₀) := by
-      rw [hu_def, dropDelimited_delimit_append, undelimit_delimit_append, frames_encList, hl,
-        List.map_map, List.range_succ_eq_map, List.map_cons, List.map_map]
-      rfl
-    refine ⟨u, hlen, fun v hv => ?_⟩
-    change cvVerdict rG (clkG ⟨(a, eP (P a)), u, v⟩) (eP (P a)) (eS s₀) u v
-      (test ⟨(a, eP (P a)), u, v⟩) = true
-    rcases hR : cvRest (eS s₀) u v with _ | ⟨w, rest⟩
-    · exact cvVerdict_nil hR
-    obtain ⟨hi, hw, hr⟩ := drop_map_range_eq_cons (by rwa [cvRest, hws] at hR)
-    rcases rest with _ | ⟨w', r⟩
-    · have him : leadingTrues v = m := by
-        by_contra hne
-        exact nomatch hr.trans (List.drop_eq_getElem_cons (by simp [List.length_map]; omega))
-      have hg := heqG (clkG ⟨(a, eP (P a)), u, v⟩) (P a, f^[m] s₀)
-        (mul_succ_le_clock hTg (hlen ▸ hLt) (by enc_len))
-      simp only [encProd_apply, encBool_apply, hgoalm] at hg
-      simp [cvVerdict_single hR, hw, him, hg]
-    · obtain ⟨hi', hw', -⟩ := drop_map_range_eq_cons hr.symm
-      rw [cvVerdict_cons_cons hR]
-      exact htst u v (hlen ▸ hLD) (hv.trans hlen.symm) hu₁ (by omega) ⟨r, by rw [hR, hw, hw']⟩
-  · -- soundness: the guessed words are the iterates, by induction
-    rintro ⟨u, hu, hV⟩
-    set bw := undelimit u with hbw
-    set E := undelimit (dropDelimited u) with hE
-    set f := step a bw with hf
-    have hEL : 2 * E.length ≤ L := by
-      have := length_undelimit_add_dropDelimited_le (dropDelimited u)
-      have := length_dropDelimited_le u
-      dsimp only [E]; omega
-    have hchain : ∀ k ≤ (frames E).length,
-        (eS s₀ :: frames E).drop k = eS (f^[k] s₀) :: (frames E).drop k := by
-      intro k hk
-      induction k with
-      | zero => rfl
-      | succ k ih =>
-        have ihk := ih (by omega)
-        obtain ⟨w', r, hwr⟩ : ∃ w' r, (frames E).drop k = w' :: r :=
-          ⟨_, _, List.drop_eq_getElem_cons (by omega)⟩
-        rw [hwr] at ihk
-        have hbound := add_two_mul_length_le_of_drop_frames hwr
-        have hw' : w' = eS (f^[k + 1] s₀) := by
-          refine hstep a u (hu.symm ▸ hL₀) k w' r ihk (by omega) fun v hv hk => ?_
-          have h := hV v (hv.trans hu)
-          have hR : cvRest (eS s₀) u v = eS (f^[k] s₀) :: w' :: r := by rwa [cvRest, hk]
-          change cvVerdict rG (clkG ⟨(a, eP (P a)), u, v⟩) (eP (P a)) (eS s₀) u v
-            (test ⟨(a, eP (P a)), u, v⟩) = true at h
-          rwa [cvVerdict_cons_cons hR] at h
-        rw [← List.tail_drop, ihk, List.tail_cons, hw', ← List.tail_drop, hwr, List.tail_cons]
-    set m := (frames E).length with hm
-    have hR : cvRest (eS s₀) u (pick m 0 L) = [eS (f^[m] s₀)] := by
-      rw [cvRest, pick, leadingTrues_pickCert, hchain m le_rfl, List.drop_length]
-    have hmE := length_frames_le E
-    have hlast := hV (pick m 0 L) (length_pick (by omega))
-    change cvVerdict rG (clkG ⟨(a, eP (P a)), u, pick m 0 L⟩) (eP (P a)) (eS s₀) u (pick m 0 L)
-      (test ⟨(a, eP (P a)), u, pick m 0 L⟩) = true at hlast
-    simp only [cvVerdict_single hR, decide_eq_true_iff] at hlast
-    have hpre := hpreG (clkG ⟨(a, eP (P a)), u, pick m 0 L⟩) (P a, f^[m] s₀)
-    simp only [encProd_apply, encBool_apply] at hpre
-    rw [List.take_of_length_le (hpre.length_le.trans (by simp))] at hlast
-    obtain ⟨r, hr⟩ := hlast ▸ hpre
-    exact hsound a bw m (List.cons.inj hr).1.symm
+    A ∈ SigmaTwoTIME enc t :=
+  mem_SigmaTwoTIME_iff.mpr <|
+    exists_chainTest_verifier (t := fun a => t (enc a).length) hP hPcost hgoal htest hsound hstep
+      hcomplete
 
-/-- **Chains of iterates are in `Σ₂TIME`.** Let `next` be computable within time `Tn` and `goal`
-within time `Tg`, on encoded triples `(p, s, bw)` and pairs `(p, s)`, and let `P` be linear. If
-`a ∈ A` exactly when, for some parameter `bw` and some `m`, the `m`-th iterate `s_m` of
-`s ↦ next (P a, s, bw)` from `s₀` satisfies `goal (P a, s_m)`, and for `a ∈ A` such a chain exists
-whose steps and goal test cost `O(n + t n)` while its encoded iterates `s₁, …, s_m` (with `bw`)
-have length `O(t n)`, then `A` is in `Σ₂TIME(t)`. Soundness needs no cost bound: dishonest
-certificates are rejected however long the honest computation would be. -/
-theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : σ ↪ List Bool}
-    {A : Set α} {t : ℕ → ℕ} {P : α → π} {s₀ : σ} {next : π × (σ × List Bool) → σ}
+/-- **Per-instance linear-time `Σ₂` verifier for a chain of iterates.** Generalizes
+`Cslib.Complexity.mem_SigmaTwoTIME_of_chain` from length-indexed bounds `t (enc a).length` to an
+arbitrary per-instance threshold `t : α → ℕ`, so clients whose time clock depends on a coordinate
+of `a` (such as advice-bounded machines) can apply the same chain verification directly. -/
+theorem exists_chain_verifier {π σ : Type} {eP : π ↪ List Bool} {eS : σ ↪ List Bool}
+    {A : Set α} {t : α → ℕ} {P : α → π} {s₀ : σ} {next : π × (σ × List Bool) → σ}
     {goal : π × σ → Bool} {Tn Sn : π × (σ × List Bool) → ℕ} {Tg Sg : π × σ → ℕ}
-    (hP : ComputableInO P enc eP (fun a => (enc a).length) (fun a => (enc a).length))
-    (hnext : ComputableInO (fun x => (next x, true)) (encProd eP (encProd eS encBits))
+    (hP : ComputableInOWithOutput P enc eP (fun a => (enc a).length) (fun a => (enc a).length))
+    (hnext : ComputableInOWithOutput (fun x => (next x, true)) (encProd eP (encProd eS encBits))
       (encProd eS encBool) Tn Sn)
-    (hgoal : ComputableInO goal (encProd eP eS) encBool Tg Sg)
+    (hgoal : ComputableInOWithOutput goal (encProd eP eS) encBool Tg Sg)
     (hsound : ∀ a bw m, goal (P a, (fun s => next (P a, (s, bw)))^[m] s₀) = true → a ∈ A)
     (hcomplete : ∃ D, ∀ a ∈ A, ∃ bw m,
       goal (P a, (fun s => next (P a, (s, bw)))^[m] s₀) = true ∧
       (∀ i < m, Tn (P a, ((fun s => next (P a, (s, bw)))^[i] s₀, bw)) ≤
-        D * ((enc a).length + t (enc a).length) + D) ∧
-      Tg (P a, (fun s => next (P a, (s, bw)))^[m] s₀) ≤
-        D * ((enc a).length + t (enc a).length) + D ∧
+        D * ((enc a).length + t a) + D) ∧
+      Tg (P a, (fun s => next (P a, (s, bw)))^[m] s₀) ≤ D * ((enc a).length + t a) + D ∧
       (encProd encBits (encList eS) (bw, (List.range m).map
-        fun i => (fun s => next (P a, (s, bw)))^[i + 1] s₀)).length ≤
-        D * t (enc a).length + D) :
-    A ∈ SigmaTwoTIME enc t := by
+        fun i => (fun s => next (P a, (s, bw)))^[i + 1] s₀)).length ≤ D * t a + D) :
+    ∃ (V : α × (List Bool × List Bool) → Bool) (c : ℕ),
+      ComputableInOWithOutput V (encCertTriple enc) encBool
+        (fun x => (encCertTriple enc x).length)
+        (fun x => (encCertTriple enc x).length) ∧
+      ∀ a L, c * t a + c ≤ L →
+        (a ∈ A ↔ ∃ u : List Bool, u.length = L ∧
+          ∀ v : List Bool, v.length = L → V (a, (u, v)) = true) := by
   obtain ⟨D, hcomplete⟩ := hcomplete
   obtain ⟨cF, rF, hrF, hpreF, heqF⟩ := exists_replay hnext
   obtain ⟨cP, hcP⟩ := hP.length_le
   let clkF (x : VerifierInput (α × List Bool)) : List Bool :=
     (List.replicate (cF * (D + 1)) (x.exist ++ encProd enc encBits x.input)).flatten
-  refine mem_SigmaTwoTIME_of_chainTest (step := fun a bw s => next (P a, (s, bw)))
+  refine exists_chainTest_verifier (t := t) (step := fun a bw s => next (P a, (s, bw)))
     (test := fun x => replayTest rF (clkF x) x.input.2 (eS s₀) x.exist x.univ) hP
     ⟨cP + 1, fun a => ?_⟩ hgoal
     (replayTest_inO (enc := encProd enc encBits) (eS s₀) hrF (lin_clock (cF * (D + 1)))
-      (Pb := Prod.snd) (ComputableInO.snd enc encBits))
+      (Pb := Prod.snd) (ComputableInOWithOutput.snd enc encBits))
     hsound ⟨10, fun a u hu k w' r hk hshort hall => ?_⟩ ⟨D + 1, fun a ha => ?_⟩
-  · have hX : (enc a).length ≤ (enc a).length + t (enc a).length := Nat.le_add_right _ _
+  · have hX : (enc a).length ≤ (enc a).length + t a := Nat.le_add_right _ _
     have h1 := Nat.mul_le_mul_left (cP + 1) hX
     have h2 : (enc a).length ≤ (cP + 1) * (enc a).length :=
       Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
@@ -825,8 +913,7 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
       rw [Nat.mul_add_one]
       exact Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.le_succ _)) (Nat.le_succ _)
     exact ⟨by omega, by omega⟩
-  · -- the replay at index `k` agrees with `w'` at every position
-    set f := fun s => next (P a, (s, undelimit u)) with hf
+  · set f := fun s => next (P a, (s, undelimit u)) with hf
     set clk := (List.replicate (cF * (D + 1)) (u ++ encProd enc encBits (a, eP (P a)))).flatten
     have hpos : ∀ j ≤ (delimit w' ++ [true]).length,
         ((rF (clk, delimit (eP (P a)) ++ (delimit (eS (f^[k] s₀)) ++ undelimit u))).drop j).take 1 =
@@ -842,8 +929,7 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
     simp only [encProd_apply, encBits_apply, encBool_apply, eq_of_forall_take_drop hpos] at hpre
     exact (eq_of_delimit_prefix hpre).trans
       (congrArg eS (Function.iterate_succ_apply' f k s₀).symm)
-  · -- the honest chain passes the test
-    obtain ⟨bw, m, hgoalm, hTn, hTg, hpre⟩ := hcomplete a ha
+  · obtain ⟨bw, m, hgoalm, hTn, hTg, hpre⟩ := hcomplete a ha
     refine ⟨bw, m, hgoalm, hTg.trans (threshold_mono (Nat.le_succ D)),
       hpre.trans (threshold_mono (Nat.le_succ D)), fun u v hu _ hbw hi ⟨r, hR⟩ => ?_⟩
     dsimp only at hR ⊢
@@ -854,6 +940,34 @@ theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : �
     have hnext : f^[leadingTrues v + 1] s₀ = next (P a, (f^[leadingTrues v] s₀, bw)) :=
       Function.iterate_succ_apply' f _ s₀
     simp only [replayTest, hR, List.headD_cons, List.tail_cons, hbw, hx, hnext, decide_true]
+
+/-- **Chains of iterates are in `Σ₂TIME`.** Let `next` be computable within time `Tn` and `goal`
+within time `Tg`, on encoded triples `(p, s, bw)` and pairs `(p, s)`, and let `P` be linear. If
+`a ∈ A` exactly when, for some parameter `bw` and some `m`, the `m`-th iterate `s_m` of
+`s ↦ next (P a, s, bw)` from `s₀` satisfies `goal (P a, s_m)`, and for `a ∈ A` such a chain exists
+whose steps and goal test cost `O(n + t n)` while its encoded iterates `s₁, …, s_m` (with `bw`)
+have length `O(t n)`, then `A` is in `Σ₂TIME(t)`. Soundness needs no cost bound: dishonest
+certificates are rejected however long the honest computation would be. -/
+theorem mem_SigmaTwoTIME_of_chain {π σ : Type} {eP : π ↪ List Bool} {eS : σ ↪ List Bool}
+    {A : Set α} {t : ℕ → ℕ} {P : α → π} {s₀ : σ} {next : π × (σ × List Bool) → σ}
+    {goal : π × σ → Bool} {Tn Sn : π × (σ × List Bool) → ℕ} {Tg Sg : π × σ → ℕ}
+    (hP : ComputableInOWithOutput P enc eP (fun a => (enc a).length) (fun a => (enc a).length))
+    (hnext : ComputableInOWithOutput (fun x => (next x, true)) (encProd eP (encProd eS encBits))
+      (encProd eS encBool) Tn Sn)
+    (hgoal : ComputableInOWithOutput goal (encProd eP eS) encBool Tg Sg)
+    (hsound : ∀ a bw m, goal (P a, (fun s => next (P a, (s, bw)))^[m] s₀) = true → a ∈ A)
+    (hcomplete : ∃ D, ∀ a ∈ A, ∃ bw m,
+      goal (P a, (fun s => next (P a, (s, bw)))^[m] s₀) = true ∧
+      (∀ i < m, Tn (P a, ((fun s => next (P a, (s, bw)))^[i] s₀, bw)) ≤
+        D * ((enc a).length + t (enc a).length) + D) ∧
+      Tg (P a, (fun s => next (P a, (s, bw)))^[m] s₀) ≤
+        D * ((enc a).length + t (enc a).length) + D ∧
+      (encProd encBits (encList eS) (bw, (List.range m).map
+        fun i => (fun s => next (P a, (s, bw)))^[i + 1] s₀)).length ≤
+        D * t (enc a).length + D) :
+    A ∈ SigmaTwoTIME enc t :=
+  mem_SigmaTwoTIME_iff.mpr <|
+    exists_chain_verifier (t := fun a => t (enc a).length) hP hnext hgoal hsound hcomplete
 
 /-- **Chains of iterates whose step is refutable in nondeterministic time are in `Σ₂TIME`.** Let
 `goal` be computable within time `Tg` on encoded pairs `(p, s)`, let `P` be computable within time
@@ -869,9 +983,9 @@ the verifier. -/
 theorem mem_SigmaTwoTIME_of_chain_of_mem_NTIME {π σ : Type} {eP : π ↪ List Bool}
     {eS : σ ↪ List Bool} {A : Set α} {t τ : ℕ → ℕ} {P : α → π} {s₀ : σ} {next : π × σ → σ}
     {goal : π × σ → Bool} {Tg Sg : π × σ → ℕ} {TP SP : α → ℕ}
-    (hP : ComputableInO P enc eP TP SP)
+    (hP : ComputableInOWithOutput P enc eP TP SP)
     (hwrong : {x : ChainClaim π σ | x.IsWrong eS next} ∈ NTIME (encChainClaim eP eS) τ)
-    (hgoal : ComputableInO goal (encProd eP eS) encBool Tg Sg)
+    (hgoal : ComputableInOWithOutput goal (encProd eP eS) encBool Tg Sg)
     (hshort : ∀ a i, (eS ((fun s => next (P a, s))^[i] s₀)).length ≤ (eP (P a)).length)
     (hsound : ∀ a m, goal (P a, (fun s => next (P a, s))^[m] s₀) = true → a ∈ A)
     (hcomplete : ∃ D, (∀ a, TP a ≤ D * ((enc a).length + t (enc a).length) + D) ∧
@@ -905,7 +1019,7 @@ theorem mem_SigmaTwoTIME_of_chain_of_mem_NTIME {π σ : Type} {eP : π ↪ List 
     ⟨D, fun a => ⟨hTP a, (hpar a).trans
       (Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.le_add_left _ _)) _)⟩⟩ hgoal
     (refuteTest_inO (enc := encProd enc encBits) (eS s₀) (16 * cB) hrB (Pb := Prod.snd)
-      (ComputableInO.snd enc encBits))
+      (ComputableInOWithOutput.snd enc encBits))
     (fun a _ m => hsound a m) ⟨C, fun a u hu k w' r hk hk' hall => ?_⟩ ⟨C + D + 2, fun a ha => ?_⟩
   · -- a wrong bit of `w'` has a certificate that the test rejects
     obtain ⟨h8, h4⟩ := hthreshold hu

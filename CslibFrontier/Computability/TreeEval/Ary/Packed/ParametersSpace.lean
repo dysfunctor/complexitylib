@@ -31,25 +31,25 @@ public section
 
 namespace Cslib.TreeEval.Ary.Packed
 
-open Turing MultiTapeTM ComputableInSpace
+open Turing MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Runtime chunk width is computed by measuring the binary product, not by a finite lookup. -/
 @[local fun_prop] theorem chunkWidth_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => chunkWidth q.1 q.2)
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => chunkWidth q.1 q.2)
       (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
   space [chunkWidth]
 
 /-- Ceiling division uses binary addition, predecessor and division at runtime. -/
 @[local fun_prop] theorem chunkCount_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => chunkCount q.1 q.2)
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => chunkCount q.1 q.2)
       (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
-  refine ComputableInSpace.of_enc_eq
+  refine ComputableInSpaceWithOutput.of_enc_eq
     (f := fun q => (q.2 + chunkWidth q.1 q.2 - 1) / chunkWidth q.1 q.2) (by space) fun q => by
     rw [chunkCount, Nat.ceilDiv_eq_add_pred_div]
 
 /-- The chunk alphabet size has only `chunkWidth + 1` binary digits. -/
 @[local fun_prop] theorem alphabetSize_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => 2 ^ chunkWidth q.1 q.2)
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => 2 ^ chunkWidth q.1 q.2)
       (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
   refine budget_natPow_variable (budget_const (encB := encNat) 2)
     chunkWidth_inSpace ?_
@@ -61,7 +61,7 @@ open Turing MultiTapeTM ComputableInSpace
 
 /-- The corrected strict degree threshold is computed from the runtime packed parameters. -/
 @[local fun_prop] theorem gateDegree_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => gateDegree q.1 q.2)
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => gateDegree q.1 q.2)
       (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
   space [gateDegree]
 
@@ -78,10 +78,10 @@ theorem fieldModulus_eq_boundedFirstPrime (d b : ℕ) :
 /-- Native initialization finds the exact selected prime in binary-input-linear space.
 The hidden constant is uniform in both runtime parameters. -/
 @[local fun_prop] theorem fieldModulus_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => fieldModulus q.1 q.2)
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => fieldModulus q.1 q.2)
       (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
   have := PrimeSearch.boundedFirstPrime_inSpace
-  refine ComputableInSpace.of_enc_eq (f := fun q => PrimeSearch.boundedFirstPrime
+  refine ComputableInSpaceWithOutput.of_enc_eq (f := fun q => PrimeSearch.boundedFirstPrime
     (gateDegree q.1 q.2 + 2) (2 * (gateDegree q.1 q.2 + 1))) (by space) fun q =>
     congrArg encNat (fieldModulus_eq_boundedFirstPrime q.1 q.2)
 
@@ -95,7 +95,7 @@ abbrev encParameters : ℕ × ℕ × ℕ × ℕ ↪ List Bool :=
 
 /-- All four parameters can be initialized uniformly with their encoded output charged. -/
 theorem parameters_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => parameters q.1 q.2)
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => parameters q.1 q.2)
       (encProd encNat encNat) encParameters (fun q => (encProd encNat encNat q).length) := by
   space [parameters]
 

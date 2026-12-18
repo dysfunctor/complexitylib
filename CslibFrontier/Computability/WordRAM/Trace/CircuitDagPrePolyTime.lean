@@ -38,6 +38,7 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime
 open Circuits Circuits.Boolean Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open Cslib.WordRAM.RegisterTrace.Compiler
 open Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.DescriptorRelocation
+open bitonicSortTraceCircuit (comparator)
 
 /-! ### Section 1: `dagNoSubst` short-circuit table -/
 

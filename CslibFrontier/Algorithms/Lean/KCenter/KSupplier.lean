@@ -45,9 +45,9 @@ best possible polynomial-time approximation factor for metric `k`-supplier is `3
 ## Limitations
 
 The `3`-approximation is a pure Lean function over facility and client lists; no machine-level
-Word-RAM running time is certified (tracked in `#9248`). The `3 - ε` hardness section formalizes
-the combinatorial gap reduction on bipartite incidence relations, not the encoded NP-hardness
-statement (`P = NP` from a polynomial-time `< 3`-approximation).
+Word-RAM running time is certified (an open item in `roadmap/algorithms.md`). The `3 - ε` hardness
+section formalizes the combinatorial gap reduction on bipartite incidence relations, not the encoded
+NP-hardness statement (`P = NP` from a polynomial-time `< 3`-approximation).
 
 ## Main definitions
 

@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Foundations.Combinatorics.Expander.Lazy
 public import CslibFrontier.Foundations.Combinatorics.Expander.Perm
 public import CslibFrontier.Foundations.Algebra.Shear
@@ -60,6 +61,8 @@ The explicit constants are far from optimal; the point is that they do not depen
 * `Cslib.RotationMap.shearTranslationMove`: the four moves of the graph.
 * `Cslib.RotationMap.shearTranslation`: the `8`-regular shear-translation multigraph on
   `ZMod n × ZMod n`.
+* `Cslib.RotationMap.lazyShearEdgeEquiv`: exact `4`-bit encoding of the `16` edge labels of
+  `(shearTranslation n).lazy`.
 
 ## Main results
 
@@ -102,6 +105,41 @@ unit shears and the two unit translations, a variant of the Margulis–Gabber–
 [Hoory, Linial and Wigderson, Section 8][HooryLinialWigderson2006]. -/
 def shearTranslation (n : ℕ) : RotationMap (ZMod n × ZMod n) (Fin 4 × Bool) :=
   ofPerms (shearTranslationMove n)
+
+/-- Exact `4`-bit bijection onto the `16` edge labels of `(shearTranslation n).lazy`: bit `0`
+selects lazy self-loop vs. active edge, bit `1` selects forward vs. inverse permutation, and
+bits `(2, 3)` select one of the four generators in `shearTranslationMove`. -/
+def lazyShearEdgeEquiv : BitString 4 ≃ (Fin 4 × Bool) ⊕ (Fin 4 × Bool) where
+  toFun u :=
+    let k : Fin 4 :=
+      match u 2, u 3 with
+      | false, false => 0
+      | false, true => 1
+      | true, false => 2
+      | true, true => 3
+    if u 0 then .inr (k, u 1) else .inl (k, u 1)
+  invFun e :=
+    let (b₀, k, b₁) :=
+      match e with
+      | .inl (k, b₁) => (false, k, b₁)
+      | .inr (k, b₁) => (true, k, b₁)
+    let (b₂, b₃) :=
+      match k with
+      | ⟨0, _⟩ => (false, false)
+      | ⟨1, _⟩ => (false, true)
+      | ⟨2, _⟩ => (true, false)
+      | ⟨3, _⟩ => (true, true)
+    ![b₀, b₁, b₂, b₃]
+  left_inv u := by
+    funext ⟨i, hi⟩
+    cases h0 : u 0 <;> cases h1 : u 1 <;> cases h2 : u 2 <;> cases h3 : u 3 <;>
+      match i, hi with
+      | 0, _ | 1, _ | 2, _ | 3, _ => simp [h0, h1, h2, h3]
+  right_inv := by
+    rintro (⟨⟨k, hk⟩, b₁⟩ | ⟨⟨k, hk⟩, b₁⟩) <;>
+      match k, hk, b₁ with
+      | 0, _, false | 0, _, true | 1, _, false | 1, _, true
+      | 2, _, false | 2, _, true | 3, _, false | 3, _, true => rfl
 
 /-! ### Squared changes along permutations -/
 

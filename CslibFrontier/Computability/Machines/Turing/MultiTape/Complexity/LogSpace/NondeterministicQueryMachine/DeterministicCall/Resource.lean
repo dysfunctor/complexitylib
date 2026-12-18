@@ -23,22 +23,23 @@ public section
 
 namespace Turing.QueryMachine
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 open NondeterministicQueryMachine (encReadChoice)
 
 /-- The rejecting-choice adapter preserves linear workspace for the query, transition and
 halt test. The transition input carries the original optional read and the binary selector. -/
 theorem withRejectingChoice_parts_inSpace {τ : Type} (M : QueryMachine τ)
     (encS : τ ↪ List Bool)
-    (hq : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hn : ComputableInSpace M.next (encStateRead encS) encS fun p => (encStateRead encS p).length)
-    (hh : ComputableInSpace M.halted encS encBool fun s => (encS s).length) :
+    (hq : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hn : ComputableInSpaceWithOutput M.next (encStateRead encS) encS fun p =>
+      (encStateRead encS p).length)
+    (hh : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length) :
     let B := M.withRejectingChoice
     let enc := encSilentOption encS
     let encNext := encProd enc encReadChoice
-    ComputableInSpace B.query enc encNat (fun s => (enc s).length) ∧
-    ComputableInSpace B.next encNext enc (fun p => (encNext p).length) ∧
-    ComputableInSpace B.halted enc encBool (fun s => (enc s).length) := by
+    ComputableInSpaceWithOutput B.query enc encNat (fun s => (enc s).length) ∧
+    ComputableInSpaceWithOutput B.next encNext enc (fun p => (encNext p).length) ∧
+    ComputableInSpaceWithOutput B.halted enc encBool (fun s => (enc s).length) := by
   intro B enc encNext
   exact ⟨by space [B, withRejectingChoice], by space [B, withRejectingChoice, Option.map],
     by space [B, withRejectingChoice]⟩

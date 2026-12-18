@@ -30,8 +30,8 @@ records failure and always rejects, while `some s` is checked by `P s = target`.
 probability is retained without conditioning. This matters even for ideal keys, whose support
 includes zero maps. The program is an explicit parameter: the construction asserts neither that
 it succeeds nor that it has UOV's source signing distribution or unbounded retry behavior.
-Implementing and verifying that algorithm remains issue #4987, with the algebraic precursor
-in #5219.
+Implementing and verifying that algorithm remains issue #4987; its algebraic precursor (block
+keys and the signing linearization) is `CslibFrontier/Crypto/Protocols/UOV/BlockKey.lean`.
 
 For the ordinary UOV experiment, pass this scheme and the independent sampler
 `fun _ => ProbComp.uniform (Fin o → F)` to `Signature.targetExperiment`. For the multiple-target

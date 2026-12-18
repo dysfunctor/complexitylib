@@ -22,19 +22,19 @@ open Turing.MultiTapeTM
 example {π α β ε : Type} {encP : π ↪ List Bool} {encA : α ↪ List Bool}
     {encB : β ↪ List Bool} {encE : ε ↪ List Bool}
     {f : π × α → ε} {g : π × β → ε} {Tf Sf : π × α → ℕ} {Tg Sg : π × β → ℕ}
-    (hf : ComputableInO f (encProd encP encA) encE Tf Sf)
-    (hg : ComputableInO g (encProd encP encB) encE Tg Sg) :
-    ComputableInO
+    (hf : ComputableInOWithOutput f (encProd encP encA) encE Tf Sf)
+    (hg : ComputableInOWithOutput g (encProd encP encB) encE Tg Sg) :
+    ComputableInOWithOutput
       (fun p : π × (α ⊕ β) => p.2.elim (fun a => f (p.1, a)) (fun b => g (p.1, b)))
       (encProd encP (encSum encA encB)) encE
       (fun p => (encProd encP (encSum encA encB) p).length +
         p.2.elim (fun a => Tf (p.1, a)) (fun b => Tg (p.1, b)))
       (fun p => (encProd encP (encSum encA encB) p).length +
         p.2.elim (fun a => Sf (p.1, a)) (fun b => Sg (p.1, b))) :=
-  ComputableInO.sumElimSnd hf hg
+  ComputableInOWithOutput.sumElimSnd hf hg
 
-example : ComputableInO (fun l : List Bool => l.length) encBits encNat
-    (fun l => l.length) (fun l => l.length) := ComputableInO.lengthNat
+example : ComputableInOWithOutput (fun l : List Bool => l.length) encBits encNat
+    (fun l => l.length) (fun l => l.length) := ComputableInOWithOutput.lengthNat
 
 run_cmd do
   let env ← Lean.getEnv

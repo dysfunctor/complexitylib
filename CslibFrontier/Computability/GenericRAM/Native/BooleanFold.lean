@@ -95,7 +95,7 @@ def clock : NativeCertificate (fun n : ℕ => 2 ^ n) encUnary encNat where
   time n := (encUnary n).length
   space n := (encUnary n).length
   computes := by
-    apply ComputableInO.of_linear
+    apply ComputableInOWithOutput.of_linear
     apply ComputableInDegree.of_transducer twoPowT
     intro n
     change encNat (2 ^ n) = twoPowT.run () (encUnary n)
@@ -232,7 +232,7 @@ noncomputable def visitCertificate {body : CallbackInput β → β}
     (cb : NativeCertificate body (encCallbackInput encB) encB) :
     NativeCertificate (visit body) (encStreamState encB) (encStreamAcc encB) :=
   ((NativeCertificate.linear ((encStreamAcc_width_inO encB).comp_linear
-    (ComputableInO.snd encNat (encStreamAcc encB)))).prod
+    (ComputableInOWithOutput.snd encNat (encStreamAcc encB)))).prod
       (cb.comp (NativeCertificate.ofPolyTime prepare_polyTime))).post
     (encStreamAcc_mk_deg encB).inO_one
 

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Polynomial.StagedJetArithmetic
 public import CslibFrontier.Foundations.Data.Polynomial.TruncatedAlgebra
-import Mathlib.Tactic.Ring
 
 /-!
 # Bridge between `Polynomial.Truncated` and `Cslib.JetTable`

@@ -61,15 +61,17 @@ theorem shortDesc_eq_decide (x : List Bool) :
 /-! ### Shortness in linear time -/
 
 /-- Comparing `2 ^ L` with `n`, both in unary, in linear time: `n` is halved `L` times by
-`Turing.MultiTapeTM.ComputableInO.unary_halvings`, which costs `n + n / 2 + ⋯`, and the result is
+`Turing.MultiTapeTM.ComputableInOWithOutput.unary_halvings`, which costs `n + n / 2 + ⋯`, and the
+result is
 tested for positivity. -/
 private theorem computableInO_two_pow_le :
-    ComputableInO (fun p : ℕ × ℕ => decide (2 ^ p.2 ≤ p.1)) (encProd encUnary encUnary)
+    ComputableInOWithOutput (fun p : ℕ × ℕ => decide (2 ^ p.2 ≤ p.1)) (encProd encUnary encUnary)
       encBool (fun p => p.1 + p.2) fun p => p.1 + p.2 := by
   have hlen (n : ℕ) : (encUnary n).length = n := by simp [encUnary_apply]
-  have hpos : ComputableInO (fun k : ℕ => [decide (0 < k)]) encUnary encBits (fun v => v)
+  have hpos : ComputableInOWithOutput (fun k : ℕ => [decide (0 < k)]) encUnary encBits (fun v => v)
       fun v => v :=
-    (((ComputableInO.foldl_bits_finite encBool (fun _ _ => true) false).comp_enc encUnary).of_enc_eq
+    (((ComputableInOWithOutput.foldl_bits_finite encBool (fun _ _ => true) false).comp_enc
+      encUnary).of_enc_eq
       fun k => by
         cases k with
         | zero => rfl
@@ -77,10 +79,11 @@ private theorem computableInO_two_pow_le :
           simp [encUnary_apply, List.replicate_succ, List.foldl_const,
             Function.iterate_fixed (f := fun _ : Bool => true) rfl]).mono_le
       (fun n => (hlen n).le) fun _ => Nat.zero_le _
-  have hnil : ComputableInO (fun _ : ℕ => ([] : List Bool)) encUnary encBits (fun v => v)
+  have hnil : ComputableInOWithOutput (fun _ : ℕ => ([] : List Bool)) encUnary encBits (fun v => v)
       fun v => v :=
-    (ComputableInO.constZero _).mono 1 (fun n => by rw [hlen]; omega) fun _ => Nat.zero_le _
-  refine (ComputableInO.unary_halvings hnil hpos).of_enc_eq fun p => ?_
+    (ComputableInOWithOutput.constZero _).mono 1 (fun n => by rw [hlen]; omega) fun _ =>
+      Nat.zero_le _
+  refine (ComputableInOWithOutput.unary_halvings hnil hpos).of_enc_eq fun p => ?_
   simp only [encBool_apply, encBits_apply, List.map_const', List.flatten_replicate_nil,
     List.nil_append, List.cons.injEq, and_true]
   exact decide_eq_decide.mpr (Nat.div_pos_iff.trans (and_iff_right (by positivity))).symm
@@ -88,9 +91,9 @@ private theorem computableInO_two_pow_le :
 /-- **Shortness is decided within linear time and space.** The length of the word and of the
 framed description are written in unary, and the first is halved once per bit of the second. -/
 theorem computableInO_shortDesc :
-    ComputableInO shortDesc encBits encBool (fun x => x.length) fun x => x.length := by
+    ComputableInOWithOutput shortDesc encBits encBool (fun x => x.length) fun x => x.length := by
   refine (computableInO_two_pow_le.comp
-    (by fun_prop : ComputableInO (fun x : List Bool => (x.length, (undelimit x).length))
+    (by fun_prop : ComputableInOWithOutput (fun x : List Bool => (x.length, (undelimit x).length))
       encBits (encProd encUnary encUnary) _ _)).mono 8 (fun x => ?_) fun x => ?_
   all_goals
     have h₁ := length_undelimit_le x

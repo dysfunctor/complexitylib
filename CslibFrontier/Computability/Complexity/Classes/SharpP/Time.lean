@@ -198,7 +198,7 @@ input–certificate pair. At every certificate length above the affine threshold
 exactly one accepted certificate per accepting terminal branch. -/
 theorem exists_verifier_of_mem_SharpTIME (hf : f ∈ SharpTIME enc t) :
     ∃ (V : α × List Bool → Bool) (c : ℕ),
-      MultiTapeTM.ComputableInO V (encProd enc encBits) encBool
+      MultiTapeTM.ComputableInOWithOutput V (encProd enc encBits) encBool
         (fun p => (encProd enc encBits p).length) (fun p => (encProd enc encBits p).length) ∧
       ∀ a length, c * t (enc a).length + c ≤ length → acceptCount V a length = f a := by
   obtain ⟨c, _, _, hfinite, table, hcount⟩ := exists_choiceTable_of_mem_SharpTIME hf

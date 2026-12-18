@@ -12,8 +12,6 @@ public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.Algebra.Polynomial.FieldDivision
 
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

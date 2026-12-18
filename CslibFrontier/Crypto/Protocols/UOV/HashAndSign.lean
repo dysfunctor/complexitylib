@@ -66,7 +66,7 @@ extracted-model single-issuer VOLE-ACT credit conservation
   Preimage`. `idealUOVSystem` instantiates this interface with `UOV.idealKeyGen` and uniform
   preimage sampling so that `(idealUOVSystem F v o derive).toRawScheme = UOV.idealRawScheme derive`
   (`idealUOVSystem_toRawScheme`). Concrete round-3 UOV signing and vinegar-retry bounds remain
-  tracked in #4987 and #5219.
+  tracked in #4987.
 * **Programmable ROM `Tag`, starting after vinegar derandomization.** `detScheme` models
   deterministic unsalted hash-and-sign (`Σ_Tag` of [VOLEACT2026], Protocol Specification / Tag)
   after per-target derandomization: key generation draws `invTable ← PMF.pi (eval ∘ invert sk)` and

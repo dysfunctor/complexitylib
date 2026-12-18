@@ -47,7 +47,7 @@ internal to the proofs and re-exported word-transducer primitives live in
   specialization.
 * `Turing.MultiTapeTM.ComputableInTimeAndSpace.foldl_bits_stream_spec`: an invariant
   supplies the bounds and a postcondition.
-* `Turing.MultiTapeTM.ComputableInO.foldl_bits_finite`: a fixed finite-state fold takes
+* `Turing.MultiTapeTM.ComputableInOWithOutput.foldl_bits_finite`: a fixed finite-state fold takes
   linear time and constant work space, including a bound on its encoded final state.
 
 ## References
@@ -215,9 +215,9 @@ theorem ComputableInTimeAndSpace.foldl_bits_stream_spec {σ : Type}
 /-- A fold with a fixed finite state type takes linear time and constant work space. The constant
 may depend on the state type, its encoding and the transition function; this is not a uniform bound
 for a family of growing state types. The encoded final state is bounded as well. -/
-theorem ComputableInO.foldl_bits_finite {σ : Type} [Finite σ]
+theorem ComputableInOWithOutput.foldl_bits_finite {σ : Type} [Finite σ]
     (enc : σ ↪ List Bool) (step : σ → Bool → σ) (init : σ) :
-    ComputableInO (fun l => l.foldl step init) encBits enc List.length (fun _ => 0) := by
+    ComputableInOWithOutput (fun l => l.foldl step init) encBits enc List.length (fun _ => 0) := by
   classical
   let := Fintype.ofFinite σ
   let b := Finset.univ.sup (fun s => (enc s).length)
@@ -228,7 +228,7 @@ theorem ComputableInO.foldl_bits_finite {σ : Type} [Finite σ]
   obtain ⟨c, h⟩ := hk.foldl_bits_stream init
     (R := fun _ => k) (Q := fun _ => 0) (B := fun _ => b)
     (fun _ _ _ => le_rfl) (fun _ _ _ => le_rfl) (fun _ _ _ => hb _)
-  refine ComputableInO.of_bounds h (c * (k + 2 * b + 2) + b) ?_ ?_ ?_
+  refine ComputableInOWithOutput.of_bounds h (c * (k + 2 * b + 2) + b) ?_ ?_ ?_
   · intro l
     have hr : l.length * (k + b + 1) + b + 1 ≤ (k + 2 * b + 2) * (l.length + 1) := by nlinarith
     exact (Nat.mul_le_mul_left c hr).trans (by nlinarith)
@@ -349,10 +349,10 @@ theorem ComputableInTimeAndSpace.iterate_unary_stream_sum {σ : Type} {enc : σ 
       (fun x => c * (tF (f^[x.2] x.1) + (∑ i ∈ Finset.range x.2, R x i) + B x + 1))
       (fun x => c * (sF (f^[x.2] x.1) + Q x + B x + 1)) := by
   have hfst := (PairEncoding.fst (enc₁ := enc) (enc₂ := encBool)
-    (enc := encProd enc encBool)).inO_one.computableInBigO
-  obtain ⟨cN, hN⟩ := (ComputableInBigO.of_bounds hnext (.of_le fun _ => le_rfl)
+    (enc := encProd enc encBool)).inO_one.computableInO
+  obtain ⟨cN, hN⟩ := (ComputableInO.of_bounds hnext (.of_le fun _ => le_rfl)
     (.of_le fun _ => le_rfl)).comp hfst
-  obtain ⟨cE, hE⟩ := (ComputableInBigO.of_bounds hemit (.of_le fun _ => le_rfl)
+  obtain ⟨cE, hE⟩ := (ComputableInO.of_bounds hemit (.of_le fun _ => le_rfl)
     (.of_le fun _ => le_rfl)).comp hfst
   let D := 8 * (cN + cE + 1)
   have hst (x : σ × ℕ) (j : ℕ) (hj : j ≤ x.2) :

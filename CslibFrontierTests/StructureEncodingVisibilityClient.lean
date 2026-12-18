@@ -27,11 +27,11 @@ example {n : ℕ} :
 
 -- The shared degree lift retains the caller's workspace rather than replacing it by length.
 example {n : ℕ} {α : Type} {enc : α ↪ List Bool} {budget : α → ℕ}
-    {f : α → TaggedTable n} (hf : ComputableInSpace f enc encPublicTable budget) :
-    ComputableInSpace (fun a => (f a).tag) enc encBool budget := by
+    {f : α → TaggedTable n} (hf : ComputableInSpaceWithOutput f enc encPublicTable budget) :
+    ComputableInSpaceWithOutput (fun a => (f a).tag) enc encBool budget := by
   fun_prop
 
-example {n : ℕ} : ComputableInO (TaggedTable.tag (n := n)) encPublicTable encBool
+example {n : ℕ} : ComputableInOWithOutput (TaggedTable.tag (n := n)) encPublicTable encBool
     (fun t => (encPublicTable t).length) (fun t => (encPublicTable t).length) := by
   fun_prop
 

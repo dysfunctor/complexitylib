@@ -59,6 +59,9 @@ and bundles `Finite State` (with a single initial state) as needed for Nivat's t
   `Cslib.Automata.RationalTransducer.apply_comp`: rational transduction combinators and composition.
 * `Cslib.Automata.RationalTransducer.exists_nivat_representation`: Nivat's theorem ([Nivat1968],
   [MateescuSalomaa1997]).
+* `Cslib.Automata.RationalTransducer.exists_translates_iff_iff`: a relation is computed by a
+  rational transducer iff it is `{(h w, g w) | w ∈ R}` for a regular `R` and morphisms `h`, `g`
+  ([Yu1997], Theorem 2.15).
 
 ## References
 
@@ -66,6 +69,8 @@ and bundles `Finite State` (with a single initial state) as needed for Nivat's t
   Languages, Vol. 1, Chapter 4, pp. 175–251][MateescuSalomaa1997]
 * [M. Nivat, *Transductions des langages de Chomsky*, Annales de l'Institut Fourier 18 (1),
   pp. 339–455][Nivat1968]
+* [S. Yu, *Regular Languages*, Handbook of Formal Languages, Vol. 1, Chapter 2,
+  pp. 41–110][Yu1997]
 -/
 
 public section
@@ -746,6 +751,41 @@ theorem exists_nivat_representation [Finite α] [Finite β] (T : RationalTransdu
         ⟨ms, ⟨by change ms.flatMap _ ∈ L; rwa [hu'], sf, hsf, hch⟩, hv'⟩,
       fun ⟨ms, ⟨hmsL, sf, hsf, hch⟩, hv'⟩ =>
         ⟨h ms, hmsL, sf, hsf, ms, hch, rfl, hv'⟩⟩
+
+/-- The relation computed by `T` read off from a Nivat representation of its transduction. -/
+private theorem translates_iff_of_apply_eq {T : RationalTransducer α β} {E : Type}
+    {h : Language.Hom E α} {g : Language.Hom E β} {R : Language E}
+    (hT : ∀ L : Language α, T.apply L = (L.preimage h ⊓ R).image g) (u : List α) (v : List β) :
+    Transducer.Translates T u v ↔ ∃ w ∈ R, h w = u ∧ g w = v := by
+  have hv : v ∈ T.apply {u} ↔ v ∈ (Language.preimage h {u} ⊓ R).image g := by rw [hT]
+  simp only [mem_apply, Language.mem_image, Language.mem_inf, Language.mem_preimage] at hv
+  constructor
+  · intro huv
+    obtain ⟨w, ⟨hw, hR⟩, hg⟩ := hv.mp ⟨u, rfl, huv⟩
+    exact ⟨w, hR, hw, hg⟩
+  · rintro ⟨w, hR, hw, hg⟩
+    obtain ⟨u', rfl, huv⟩ := hv.mpr ⟨w, ⟨hw, hR⟩, hg⟩
+    exact huv
+
+/-- **Nivat's characterization of rational relations** [Nivat1968; Yu1997, Theorem 2.15]: over
+finite alphabets, a relation `ρ ⊆ α* × β*` is computed by a rational transducer if and only if
+there are a finite alphabet `E`, a regular language `R ⊆ E*` and morphisms `h : E* → α*` and
+`g : E* → β*` with `ρ = {(h w, g w) | w ∈ R}`. -/
+theorem exists_translates_iff_iff [Finite α] [Finite β] (ρ : List α → List β → Prop) :
+    (∃ T : RationalTransducer α β, ∀ u v, Transducer.Translates T u v ↔ ρ u v) ↔
+      ∃ (E : Type) (_ : Finite E) (h : Language.Hom E α) (g : Language.Hom E β)
+        (R : Language E), R.IsRegular ∧ ∀ u v, ρ u v ↔ ∃ w ∈ R, h w = u ∧ g w = v := by
+  constructor
+  · rintro ⟨T, hT⟩
+    obtain ⟨E, hE, h, g, R, hR, -, hrep⟩ := T.exists_nivat_representation
+    exact ⟨E, hE, h, g, R, hR, fun u v => (hT u v).symm.trans
+      (translates_iff_of_apply_eq hrep u v)⟩
+  · rintro ⟨E, hE, h, g, R, hR, hρ⟩
+    obtain ⟨TR, hTR⟩ := exists_ofInterRegular hR
+    refine ⟨(ofPreimage h).comp (TR.comp (ofHom g)), fun u v => ?_⟩
+    rw [hρ]
+    refine translates_iff_of_apply_eq (fun L => ?_) u v
+    rw [apply_comp, apply_comp, apply_ofPreimage, hTR, apply_ofHom]
 
 end Nivat
 

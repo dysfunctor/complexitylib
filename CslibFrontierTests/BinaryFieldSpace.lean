@@ -33,7 +33,8 @@ namespace CslibFrontierTests.Merged.BinaryFieldHorner
 open Turing Turing.BinaryField
 
 /-- The native evaluator supplies linear workspace through an ordinary import. -/
-example : MultiTapeTM.ComputableInSpace HornerInput.evaluate encHornerInput encCoefficients
+example :
+    MultiTapeTM.ComputableInSpaceWithOutput HornerInput.evaluate encHornerInput encCoefficients
     (fun p => (encHornerInput p).length) :=
   HornerInput.evaluate_inSpace
 
@@ -79,7 +80,7 @@ end CslibFrontierTests.Merged.BinaryFieldPower
 
 namespace CslibFrontierTests.Merged.BinaryFieldSpace
 
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open Turing.BinaryField Cslib.BinaryField
 
 -- At degree one, X has root zero and X + 1 has root one after reduction.
@@ -96,11 +97,11 @@ example : fieldMulMod [true, true, true] [true] [true, false, true] =
 
 example : fieldMulMod [] [true] [true] = [] := by decide
 
-example : ComputableInSpace
+example : ComputableInSpaceWithOutput
     (fun p : MulInput => fieldMulMod p.modulus p.right p.left)
     encMulInput encCoefficients (fun p => (encMulInput p).length) := by
-  have hid : ComputableInSpace (fun p : MulInput => p) encMulInput encMulInput
-      (fun p => (encMulInput p).length) := of_inO (ComputableInO.of_eq fun _ => rfl)
+  have hid : ComputableInSpaceWithOutput (fun p : MulInput => p) encMulInput encMulInput
+      (fun p => (encMulInput p).length) := of_inO (ComputableInOWithOutput.of_eq fun _ => rfl)
   exact budget_comp_linear fieldMulMod_inSpace
     (encMulInput_mk_budget (encMulInput_modulus_budget hid)
       (encMulInput_right_budget hid) (encMulInput_left_budget hid))
@@ -117,11 +118,11 @@ example : Cslib.modBits [] [true, false, true] = [] := by decide
 example : (Cslib.modBits [true, false, false] [false, false, true]).length ≤ 2 := by decide
 
 -- Preserve the supplied modulus across two native scalar calls with different input records.
-example : ComputableInSpace
+example : ComputableInSpaceWithOutput
     (fun p : MulInput => Cslib.modBits p.modulus (fieldMulMod p.modulus p.left p.right))
     encMulInput encCoefficients (fun p => (encMulInput p).length) := by
-  have hid : ComputableInSpace (fun p : MulInput => p) encMulInput encMulInput
-      (fun p => (encMulInput p).length) := of_inO (ComputableInO.of_eq fun _ => rfl)
+  have hid : ComputableInSpaceWithOutput (fun p : MulInput => p) encMulInput encMulInput
+      (fun p => (encMulInput p).length) := of_inO (ComputableInOWithOutput.of_eq fun _ => rfl)
   exact budget_comp_linear
     (g := fun p : RemainderInput => Cslib.modBits p.modulus p.dividend) modBits_inSpace
     (encRemainderInput_mk_budget (encMulInput_modulus_budget hid) fieldMulMod_inSpace)
@@ -130,7 +131,7 @@ end CslibFrontierTests.Merged.BinaryFieldSpace
 
 namespace CslibFrontierTests.Merged.BinaryIrreducibleSpace
 
-open Cslib Turing.BinaryField Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Cslib Turing.BinaryField Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 -- X² + X + 1 is irreducible; X² + 1 has divisor X + 1.
 example : isIrreducibleCode 7 = true := by decide
@@ -149,14 +150,14 @@ example : (trialRun ⟨7, 2, 2⟩).good = true := by decide
 example : (trialRun ⟨5, 3, 0⟩).good = true ∧ (trialRun ⟨5, 3, 0⟩).divisor = 3 := by decide
 
 -- Compose binary successor arithmetic with the actual native irreducibility test.
-example : ComputableInSpace (fun n : ℕ => isIrreducibleCode (n + 1))
+example : ComputableInSpaceWithOutput (fun n : ℕ => isIrreducibleCode (n + 1))
     encNat encBool (fun n => (encNat n).length) := by
-  have hid : ComputableInSpace (fun n : ℕ => n) encNat encNat
-      (fun n => (encNat n).length) := of_inO (ComputableInO.of_eq fun _ => rfl)
+  have hid : ComputableInSpaceWithOutput (fun n : ℕ => n) encNat encNat
+      (fun n => (encNat n).length) := of_inO (ComputableInOWithOutput.of_eq fun _ => rfl)
   exact budget_comp_linear isIrreducibleCode_inSpace (budget_natSucc hid)
 
 -- The returned native register record can be consumed through its named accumulator field.
-example : ComputableInSpace (fun p : TrialInput => (trialRun p).good)
+example : ComputableInSpaceWithOutput (fun p : TrialInput => (trialRun p).good)
     encTrialInput encBool (fun p => (encTrialInput p).length) :=
   encTrialState_good_budget trialRun_inSpace
 
@@ -167,7 +168,7 @@ namespace CslibFrontierTests.Merged.BinaryModulusSpace
 namespace CslibFrontierTests.BinaryModulusSpace
 
 open Cslib Cslib.BinaryField Turing.BinaryField
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- A passing candidate zero is kept as a successful answer. -/
 example : Cslib.findCode (fun _ => true) 0 3 = some 0 := rfl
@@ -184,7 +185,7 @@ example : modulusBitsScan 0 = [] := by
 
 /-- Native modulus search can retain the degree in the same linear space bound. -/
 example :
-    ComputableInSpace (fun w => (w, modulusBitsScan w)) encNat (encProd encNat encBits)
+    ComputableInSpaceWithOutput (fun w => (w, modulusBitsScan w)) encNat (encProd encNat encBits)
       (fun w => w + 1) := by
   have hin : (fun w => (encNat w).length) ≼ fun w => w + 1 :=
     .of_le fun w => (length_encNat_le_self w).trans (Nat.le_succ w)

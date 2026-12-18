@@ -34,7 +34,8 @@ Subexponential nondeterministic time (`Cslib.Complexity.NSUBEXP`) is defined as 
 `⋂_{ε > 0} NTIME enc (fun n => 2 ^ ⌈n ^ ε⌉)`. Computing the exact certificate length
 `2 ^ (⌈n ^ (p / q)⌉ + K)` in unary for a rational exponent `p / q < ε` via
 `Turing.MultiTapeTM.ComputableInPolyTime.unary_ceil_rpow` and
-`Turing.MultiTapeTM.ComputableInO.unary_two_pow`, and running a polynomial-time verifier on the
+`Turing.MultiTapeTM.ComputableInOWithOutput.unary_two_pow`, and running a polynomial-time verifier
+on the
 guessed certificate, stays within time `2 ^ ⌈n ^ ε⌉` eventually and therefore places the verified
 problem in `NTIME enc (fun n => 2 ^ ⌈n ^ ε⌉)`.
 
@@ -55,6 +56,8 @@ yields the basic closure rules for `NSUBEXP` mirroring those for `NP`:
 
 ## Main results
 
+* `Cslib.Complexity.eventually_mul_ceil_rpow_add_le_ceil_rpow`: affine bounds on `⌈n ^ α⌉₊` are
+  eventually dominated by `⌈n ^ ε⌉₊` for `α < ε` and `0 < ε`.
 * `Cslib.Complexity.mem_NSUBEXP_of_guard`: guarded `NSUBEXP` membership.
 * `Cslib.Complexity.PolyTimeCTTReducible.mem_NSUBEXP` and
   `Cslib.Complexity.PolyTimeReducible.mem_NSUBEXP`: `NSUBEXP` is closed under polynomial-time
@@ -78,7 +81,9 @@ private theorem mul_two_pow_le (k e : ℕ) : k * 2 ^ e ≤ 2 ^ (e + k) := calc
   k * 2 ^ e ≤ 2 ^ k * 2 ^ e := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
   _ = 2 ^ (e + k) := by rw [← pow_add, add_comm]
 
-private theorem eventually_mul_ceil_rpow_add_le_ceil_rpow
+/-- For `α < ε` with `0 < ε`, any affine multiple `M * ⌈n ^ α⌉₊ + K` is eventually at most
+`⌈n ^ ε⌉₊`. -/
+theorem eventually_mul_ceil_rpow_add_le_ceil_rpow
     {α ε : ℝ} (hαε : α < ε) (hε : 0 < ε) (M K : ℕ) :
     ∀ᶠ n : ℕ in atTop, M * ⌈(n : ℝ) ^ α⌉₊ + K ≤ ⌈(n : ℝ) ^ ε⌉₊ := by
   filter_upwards [tendsto_natCast_atTop_atTop.eventually
@@ -131,7 +136,7 @@ private theorem setOf_exists_two_pow_ceil_rpow_mem_NTIME
       (eventually_mul_ceil_rpow_add_le_ceil_rpow hε (hα.trans hε)
         (d₂ + 2) ((d₂ + 2) * K + 2 * d₂ + (c₂ + 3))))
   refine setOf_exists_mem_NTIME_of_eventually (M₀ := M₀) (C₀ := 1)
-    (ComputableInO.unary_two_pow.comp hLO) hVO fun a w hbig hw => ?_
+    (ComputableInOWithOutput.unary_two_pow.comp hLO) hVO fun a w hbig hw => ?_
   obtain ⟨⟨hn1, hTL_le⟩, hexp⟩ := hM₀ (enc a).length hbig
   set n := (enc a).length
   set E := L a

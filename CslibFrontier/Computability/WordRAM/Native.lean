@@ -380,7 +380,7 @@ def transportCertificate (enc : B.genericModel.Encoding) (N : B.genericModel.Nat
     rw [hden a]
     exact ⟨m, hm, executes_toGeneric_iff.mpr hex⟩
 
-/-- Parameterized `ComputableInO` transport theorem from `WordRAM.Executes`. -/
+/-- Parameterized `ComputableInOWithOutput` transport theorem from `WordRAM.Executes`. -/
 theorem transport_inO (enc : B.genericModel.Encoding) (N : B.genericModel.NativePrimitives enc)
     (p : Program B r) {f : α → ℕ} {cfg : α → ℕ}
     {initState : α → FiniteState B.genericModel r} {u : α → State r} {steps : α → ℕ}
@@ -389,7 +389,7 @@ theorem transport_inO (enc : B.genericModel.Encoding) (N : B.genericModel.Native
     (cInit : NativeCertificate initState ei (FiniteState.encoding enc))
     (hden : ∀ a, (initState a).denote = (u a).toGeneric B)
     (hExec : ∀ a, ∃ m ≤ steps a, Executes (cfg a) p (u a) (f a) m) :
-    Turing.MultiTapeTM.ComputableInO f ei enc.value
+    Turing.MultiTapeTM.ComputableInOWithOutput f ei enc.value
       (fun a => cSteps.time a + (cCfg.time a + cInit.time a) +
         FiniteState.runTime enc N p.toGeneric (steps a, (cfg a, initState a)))
       (fun a => cSteps.space a + (cCfg.space a + cInit.space a) +

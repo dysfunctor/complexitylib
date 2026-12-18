@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.Combinatorics.DepthReduction
+import CslibFrontier.Foundations.Combinatorics.DualPolar.SymplecticTwoTwo
 import CslibFrontier.Foundations.Combinatorics.Expander.AffinePlane
 import CslibFrontier.Foundations.Combinatorics.Expander.Hom
 import CslibFrontier.Foundations.Combinatorics.Expander.LowerBound
@@ -26,8 +27,9 @@ hypotheses are checked, and where possible the conclusion is compared with a dir
 the sunflower lemma and plucking on the edges of `K₅` and on three singletons, Valiant's depth
 reduction on a path, the ball bound on the 5-cycle, the central binomial and tail bounds at
 explicit sizes, the Stein–Lovász covering and transversal bounds on small non-uniform incidence
-systems, and the expander mixing lemma, simple rotation maps, homomorphisms and connected
-components on small rotation maps. This shows that the hypotheses are satisfiable and pins down
+systems, the expander mixing lemma, simple rotation maps, homomorphisms and connected
+components on small rotation maps, and the dual polar arrays at `C_2(2)`, `²A_3(2)`, `D_3(2)` and
+the `4`-cube. This shows that the hypotheses are satisfiable and pins down
 the counting conventions (for instance that `interedges` counts darts).
 -/
 
@@ -395,5 +397,77 @@ example :
   obtain ⟨G, hGcov, hGcard⟩ := exists_cover_card_le_card_div_add_log_div hit
     (p := 1 / 4) (a := 1) (by norm_num) le_rfl hdeg
   exact ⟨G, hGcov, by simpa using hGcard⟩
+
+/-! ### Dual polar arrays and the graph `C_2(2)` -/
+
+-- The array of `C_2(2)` (`m = 2`, `q = 2`, `s = q ^ e = 2`): `15` vertices in shells of sizes
+-- `1, 6, 8`, with `b = (6, 4, 0)` and `c = (0, 1, 3)`.
+example : DualPolar.vertexCount 2 (2 : ℕ) 2 = 15 ∧
+    (List.range 3).map (DualPolar.shellSize 2 (2 : ℕ) 2) = [1, 6, 8] ∧
+    (List.range 3).map (DualPolar.b 2 (2 : ℕ) 2) = [6, 4, 0] ∧
+    (List.range 3).map (DualPolar.c (2 : ℕ)) = [0, 1, 3] := by decide
+
+-- Its eigenvalues are `6, 1, -3`, the numbers `a_j` are `0, 1, 3`, and the spectral gap is
+-- `5 / 6 = 1 - 1 / 2 + (2 + 2) / (2 * 2 * 3)`.
+example : (List.range 3).map (DualPolar.eigenvalue 2 (2 : ℤ) 2) = [6, 1, -3] ∧
+    (List.range 3).map (DualPolar.a 2 (2 : ℤ) 2) = [0, 1, 3] := by decide
+
+example : DualPolar.spectralGap 2 (2 : ℚ) 2 = 5 / 6 ∧
+    1 - (2 : ℚ)⁻¹ < DualPolar.spectralGap 2 2 2 := by
+  refine ⟨?_, DualPolar.one_sub_inv_lt_spectralGap 2 (by norm_num) (by norm_num) (by decide)⟩
+  rw [DualPolar.spectralGap_eq 2 (by norm_num) (by norm_num) (by decide)]
+  norm_num [Finset.sum_range_succ]
+
+-- The eigenvectors are `(1, 1, 1)`, `(-12, -2, 3)` and `(4, -2, 1)`, multiples of the standard
+-- sequences `(1, θ / 6, …)`; they are orthogonal for the weights `1, 6, 8` of the shells.
+example : (List.range 3).map (DualPolar.eigenvector 2 (2 : ℤ) 2 0) = [1, 1, 1] ∧
+    (List.range 3).map (DualPolar.eigenvector 2 (2 : ℤ) 2 1) = [-12, -2, 3] ∧
+    (List.range 3).map (DualPolar.eigenvector 2 (2 : ℤ) 2 2) = [4, -2, 1] := by decide
+
+example : ∀ j l : Fin 3, j ≠ l → ∑ i ∈ range 3, DualPolar.shellSize 2 (2 : ℤ) 2 i *
+    DualPolar.eigenvector 2 2 2 j i * DualPolar.eigenvector 2 2 2 l i = 0 := by decide
+
+-- Over `ℤ` (no field needed), `hasEigenvector_intersectionMatrix` verifies that `![-12, -2, 3]`
+-- is a `1`-eigenvector of `C_2(2)`'s intersection matrix, `eigenvalue_strictAntiOn` orders its
+-- spectrum, and `eigenvalue_self_eq_neg_eigenvalue_zero_iff` distinguishes `D_3(2)` (`s = 1`)
+-- from `C_2(2)` (`s = 2`).
+example :
+    (DualPolar.intersectionMatrix 2 (2 : ℤ) 2).mulVec ![-12, -2, 3] = ![-12, -2, 3] ∧
+    DualPolar.eigenvalue 2 (2 : ℤ) 2 2 < DualPolar.eigenvalue 2 (2 : ℤ) 2 0 ∧
+    DualPolar.eigenvalue 3 (2 : ℤ) 1 3 = -DualPolar.eigenvalue 3 (2 : ℤ) 1 0 ∧
+    DualPolar.eigenvalue 2 (2 : ℤ) 2 2 ≠ -DualPolar.eigenvalue 2 (2 : ℤ) 2 0 := by
+  have hev := DualPolar.hasEigenvector_intersectionMatrix 2 (q := (2 : ℤ)) (s := 2)
+    (by decide) (by decide : 1 ≤ 2)
+  have hmem := Module.End.mem_eigenspace_iff.mp hev.1
+  have h1 : DualPolar.eigenvalue 2 (2 : ℤ) 2 1 = 1 := by decide
+  have hvec : (fun i : Fin 3 => DualPolar.eigenvector 2 (2 : ℤ) 2 1 i) = ![-12, -2, 3] := by
+    decide
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simpa [Matrix.mulVecLin_apply, h1, hvec] using hmem
+  · exact DualPolar.eigenvalue_strictAntiOn 2 (by decide) (by decide)
+      (by decide) (by decide) (by decide)
+  · exact (DualPolar.eigenvalue_self_eq_neg_eigenvalue_zero_iff 3 (q := (2 : ℤ)) (s := 1)
+      (by decide) (by decide)).mpr rfl
+  · intro h
+    have h21 : (2 : ℤ) = 1 :=
+      (DualPolar.eigenvalue_self_eq_neg_eigenvalue_zero_iff 2 (q := (2 : ℤ)) (s := 2)
+        (by decide) (by decide)).mp h
+    omega
+
+-- The Hermitian graph `²A_3(2)` (`m = 2`, `q = 4`, `s = q ^ (1 / 2) = 2`) has the parameters of
+-- a strongly regular graph `(27, 10, 1, 5)`.
+example : DualPolar.vertexCount 2 (4 : ℕ) 2 = 27 ∧ DualPolar.b 2 (4 : ℕ) 2 0 = 10 ∧
+    DualPolar.a 2 (4 : ℤ) 2 1 = 1 ∧ DualPolar.c (4 : ℕ) 2 = 5 := by decide
+
+-- `D_3(2)` (`s = 1`) is bipartite: `30` vertices and the symmetric spectrum `7, 2, -2, -7`.
+example : DualPolar.vertexCount 3 (2 : ℕ) 1 = 30 ∧
+    (List.range 4).map (DualPolar.eigenvalue 3 (2 : ℤ) 1) = [7, 2, -2, -7] := by decide
+
+-- At `q = 1` and `s = 1` nothing divides by `q - 1`, and the array is that of the `4`-cube:
+-- `2 ^ 4` vertices, `b_j = 4 - j`, `c_j = j` and eigenvalues `4 - 2 j`.
+example : DualPolar.vertexCount 4 (1 : ℕ) 1 = 16 ∧
+    (List.range 5).map (DualPolar.b 4 (1 : ℕ) 1) = [4, 3, 2, 1, 0] ∧
+    (List.range 5).map (DualPolar.c (1 : ℕ)) = [0, 1, 2, 3, 4] ∧
+    (List.range 5).map (DualPolar.eigenvalue 4 (1 : ℤ) 1) = [4, 2, 0, -2, -4] := by decide
 
 end CslibFrontierTests.CombinatoricsExamples

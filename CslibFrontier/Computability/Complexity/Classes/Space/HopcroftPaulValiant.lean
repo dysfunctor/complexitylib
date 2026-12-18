@@ -83,7 +83,7 @@ pebbling upper bound [HopcroftPaulValiant1977], connecting `Cslib.Pebbling.Hopcr
   `O(√(t log t))` inclusion via packed Tree Evaluation ([Williams2025]); this module preserves the
   classic Hopcroft–Paul–Valiant pure-pebbling path (`O(t / log₂ t)`) [HopcroftPaulValiant1977] and
   completes the descending-DAG stack (`Descending` / `PebblingWords` / `SavitchWalk`) with native
-  `ComputableInSpace` and `MultiTapeTM` theorems.
+  `ComputableInSpaceWithOutput` and `MultiTapeTM` theorems.
 * Time-constructibility of `t` is not assumed: `BlockComputation.Driver` guesses candidate runtime
   bounds directly from `w.length`.
 
@@ -100,7 +100,7 @@ pebbling upper bound [HopcroftPaulValiant1977], connecting `Cslib.Pebbling.Hopcr
 * `Cslib.Complexity.blackPebblable_descending_hpvPebbleBudget`: every vertex of a descending
   in-degree-`≤ d` DAG is black-pebblable with `hpvPebbleBudget d N` pebbles.
 * `Cslib.Complexity.computableInSpace_eval_descending_of_hopcroftPaulValiant`: generic native
-  `ComputableInSpace` evaluation of descending DAGs in Hopcroft–Paul–Valiant space.
+  `ComputableInSpaceWithOutput` evaluation of descending DAGs in Hopcroft–Paul–Valiant space.
 * `Cslib.Complexity.DTIME_subset_DSPACE_div_log_via_pebbling`: pure-pebbling simulation
   `DTIME enc t ⊆ DSPACE enc (fun n => t n / (Nat.log2 (t n) + 1))` whenever `∀ n, n ≤ t n`.
 
@@ -114,7 +114,7 @@ pebbling upper bound [HopcroftPaulValiant1977], connecting `Cslib.Pebbling.Hopcr
 
 public section
 
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open Turing.MultiTapePTM.BlockComputation
 
 namespace Cslib.Complexity
@@ -127,9 +127,9 @@ attribute [local fun_prop] Descending.budget_diffIndex Descending.budget_getD_di
 
 @[local fun_prop]
 private theorem budget_bitsBne {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {u v : α → List Bool} (hu : ComputableInSpace u encIn encBits Bs)
-    (hv : ComputableInSpace v encIn encBits Bs) :
-    ComputableInSpace (fun x => u x != v x) encIn encBool Bs :=
+    {u v : α → List Bool} (hu : ComputableInSpaceWithOutput u encIn encBits Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encBits Bs) :
+    ComputableInSpaceWithOutput (fun x => u x != v x) encIn encBool Bs :=
   (budget_boolNot (budget_decideEq hu hv)).of_enc_eq fun x =>
     congrArg encBool <| Bool.eq_iff_iff.mpr (by simp [bne])
 
@@ -182,13 +182,13 @@ theorem hpvPebbleBudget_le_mul_div (d N : ℕ) :
 /-- `Nat.log2` is natively computable in linear encoded-input space. -/
 @[local fun_prop]
 private theorem natLog2_inSpace :
-    ComputableInSpace Nat.log2 encNat encNat (fun n => (encNat n).length) :=
+    ComputableInSpaceWithOutput Nat.log2 encNat encNat (fun n => (encNat n).length) :=
   (budget_natPred natSize).of_enc_eq fun n => by rw [Nat.log2_eq_size_sub_one]
 
 /-- `hpvPebbleBudget d` is natively computable in linear encoded-input space. -/
 @[local fun_prop]
 theorem hpvPebbleBudget_inSpace (d : ℕ) :
-    ComputableInSpace (hpvPebbleBudget d) encNat encNat (fun N => (encNat N).length) := by
+    ComputableInSpaceWithOutput (hpvPebbleBudget d) encNat encNat (fun N => (encNat N).length) := by
   space [hpvPebbleBudget]
 
 /-- Bridge from Hopcroft–Paul–Valiant's real-valued bound to `BlackPebblable` at integer budget
@@ -348,11 +348,12 @@ private theorem iterate_indStep (t k : ℕ) :
     rfl
 
 private theorem indStep_inSpace :
-    ComputableInSpace indStep encIndState encIndState (fun s => (encIndState s).length) := by
+    ComputableInSpaceWithOutput indStep encIndState encIndState (fun s => (encIndState s).length) :=
+      by
   space [indStep]
 
 private theorem singletonWord_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => List.ofFn fun i : Fin q.1 => decide (i.val = q.2))
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => List.ofFn fun i : Fin q.1 => decide (i.val = q.2))
       (encProd encNat encNat) encBits
       fun q => q.1 + (encProd encNat encNat q).length + 1 := by
   have hbound (q : ℕ × ℕ) (k : ℕ) (hk : k ≤ q.1) :
@@ -360,8 +361,8 @@ private theorem singletonWord_inSpace :
         3 * (q.1 + (encProd encNat encNat q).length + 1) := by
     have hk_le := length_encNat_mono hk
     enc_len [iterate_indStep, encIndState, List.length_ofFn]
-  have hiter := ComputableInSpace.iterate (fst encNat encNat)
-    (by space : ComputableInSpace (fun q : ℕ × ℕ => (q.2, 0, ([] : List Bool)))
+  have hiter := ComputableInSpaceWithOutput.iterate (fst encNat encNat)
+    (by space : ComputableInSpaceWithOutput (fun q : ℕ × ℕ => (q.2, 0, ([] : List Bool)))
       (encProd encNat encNat) encIndState fun q => (encProd encNat encNat q).length)
     indStep_inSpace hbound hbound
   refine (hiter.snd'.snd'.weaken (.of_le_linear 12 12 fun q => by enc_len)).of_enc_eq fun q => ?_
@@ -376,11 +377,11 @@ private theorem indicatorSingleton_eq_ofFn {n t : ℕ} (ht : t < n) :
 private theorem budget_pi {α Index Value : Type} [Fintype Index]
     {encIn : α ↪ List Bool} {enc : Value ↪ List Bool} {values : α → Index → Value} {Bs : α → ℕ}
     (hIn : (fun a => (encIn a).length) ≼ Bs)
-    (hvalues : ∀ i, ComputableInSpace (fun a => values a i) encIn enc Bs) :
-    ComputableInSpace values encIn (encPi enc) Bs := by
+    (hvalues : ∀ i, ComputableInSpaceWithOutput (fun a => values a i) encIn enc Bs) :
+    ComputableInSpaceWithOutput values encIn (encPi enc) Bs := by
   classical
   choose T hT using fun i => (hvalues i).exists_inO
-  refine (of_inO (ComputableInO.pi hT)).weaken (hIn.add ⟨Fintype.card Index, fun a => ?_⟩)
+  refine (of_inO (ComputableInOWithOutput.pi hT)).weaken (hIn.add ⟨Fintype.card Index, fun a => ?_⟩)
   simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul]
   exact Nat.mul_le_mul_left _ (Nat.le_succ _)
 
@@ -483,13 +484,13 @@ private theorem dagJointStep_eq {α : Type} {d : ℕ}
 private theorem dagRoundMid_inSpace {α : Type} {encP : α ↪ List Bool}
     {edge : DagParam α → List Bool → List Bool → Bool}
     {Te Se : DagParam α × List Bool × List Bool → ℕ}
-    (hedge : ComputableInO (fun (p, u, v) => edge p u v)
+    (hedge : ComputableInOWithOutput (fun (p, u, v) => edge p u v)
       (Reachability.encEdgeArgs (encDagParam α encP)) encBool Te Se) :
-    ComputableInSpace (dagRoundMid edge) (encDagRT α encP) (encDagY α encP)
+    ComputableInSpaceWithOutput (dagRoundMid edge) (encDagRT α encP) (encDagY α encP)
       (dagRoundSpace encP Se) := by
   have hlen : (fun x : DagRT α => (encDagRT α encP x).length) ≼ dagRoundSpace encP Se :=
     .of_le fun x => by simp only [dagRoundSpace]; omega
-  have hnext : ComputableInSpace
+  have hnext : ComputableInSpaceWithOutput
       (fun x : DagRT α => (Walk.roundStep edge ((x.param, x.width), x.walk)).2)
       (encDagRT α encP) Walk.encState (dagRoundSpace encP Se) :=
     snd' (budget_comp (Walk.computableInSpace_roundStep (encP := encDagParam α encP) hedge)
@@ -503,14 +504,14 @@ private theorem dagRoundMid_inSpace {α : Type} {encP : α ↪ List Bool}
 private theorem dagUpdate_inSpace {α : Type} {encP : α ↪ List Bool} {d : ℕ} (hd1 : 1 ≤ d)
     (child : α → ℕ → Fin d → ℕ) (gates : α → ℕ → (Fin d → List Bool) → List Bool)
     (source : α → List Bool) (Sg : α → ℕ)
-    (hchild_in : ∀ a, ComputableInSpace (fun q : α × ℕ => child q.1 q.2 a)
+    (hchild_in : ∀ a, ComputableInSpaceWithOutput (fun q : α × ℕ => child q.1 q.2 a)
       (encProd encP encNat) encNat fun q => (encProd encP encNat q).length + Sg q.1)
-    (hsource_in : ComputableInSpace source encP encBits fun p => (encP p).length + Sg p)
-    (hgates_in : ComputableInSpace
+    (hsource_in : ComputableInSpaceWithOutput source encP encBits fun p => (encP p).length + Sg p)
+    (hgates_in : ComputableInSpaceWithOutput
       (fun q : α × ℕ × (Fin d → List Bool) => gates q.1 q.2.1 q.2.2)
       (encProd encP (encProd encNat (encPi encBits))) encBits
       fun q => (encProd encP (encProd encNat (encPi encBits)) q).length + Sg q.1) :
-    ComputableInSpace (dagUpdate child gates source) (encDagY α encP) (encDagRT α encP)
+    ComputableInSpaceWithOutput (dagUpdate child gates source) (encDagY α encP) (encDagRT α encP)
       fun y => (encDagY α encP y).length + Sg y.prev.param.input + 1 := by
   have : Nonempty (Fin d) := ⟨⟨0, hd1⟩⟩
   let Sy : DagY α → ℕ := fun y => (encDagY α encP y).length + Sg y.prev.param.input + 1
@@ -526,11 +527,11 @@ private theorem dagUpdate_inSpace {α : Type} {encP : α ↪ List Bool} {d : ℕ
       (length_encNat_le_self _)
     have hw_le := (encDagRT_walk_length_le α encP y.prev).trans (encDagY_prev_length_le α encP y)
     enc_len [Walk.encState] at hw_le ⊢
-  have hsrc : ComputableInSpace (fun y : DagY α => source y.prev.param.input)
+  have hsrc : ComputableInSpaceWithOutput (fun y : DagY α => source y.prev.param.input)
       (encDagY α encP) encBits Sy :=
     budget_comp hsource_in (by space) (.of_le fun y => by
       have := hp_len_le y; simp only [Sy]; omega)
-  have hchildVals : ComputableInSpace
+  have hchildVals : ComputableInSpaceWithOutput
       (fun y : DagY α => fun a : Fin d => (y.prev.table.lookup
         (child y.prev.param.input (Descending.diffIndex y.prev.walk.1 y.nextWalk.1) a)).getD [])
       (encDagY α encP) (encPi encBits) Sy :=
@@ -540,7 +541,7 @@ private theorem dagUpdate_inSpace {α : Type} {encP : α ↪ List Bool} {d : ℕ
           (y.prev.param.input, Descending.diffIndex y.prev.walk.1 y.nextWalk.1))
         (by space) ⟨4, fun y => by
           have := hp_len_le y; have := hi_len_le y; enc_len [Sy]⟩)
-  have hgates_y : ComputableInSpace
+  have hgates_y : ComputableInSpaceWithOutput
       (fun y : DagY α => gates y.prev.param.input (Descending.diffIndex y.prev.walk.1 y.nextWalk.1)
         fun a => (y.prev.table.lookup (child y.prev.param.input
           (Descending.diffIndex y.prev.walk.1 y.nextWalk.1) a)).getD [])
@@ -585,23 +586,25 @@ private noncomputable def dagInit {α : Type} (d : ℕ) (N target : α → ℕ)
 private theorem dagJointStep_inSpace {α : Type} {encP : α ↪ List Bool} {d : ℕ} (hd1 : 1 ≤ d)
     (child : α → ℕ → Fin d → ℕ) (gates : α → ℕ → (Fin d → List Bool) → List Bool)
     (source : α → List Bool) (Sg : α → ℕ)
-    (hchild_in : ∀ a, ComputableInSpace (fun q : α × ℕ => child q.1 q.2 a)
+    (hchild_in : ∀ a, ComputableInSpaceWithOutput (fun q : α × ℕ => child q.1 q.2 a)
       (encProd encP encNat) encNat fun q => (encProd encP encNat q).length + Sg q.1)
-    (hsource_in : ComputableInSpace source encP encBits fun p => (encP p).length + Sg p)
-    (hgates_in : ComputableInSpace
+    (hsource_in : ComputableInSpaceWithOutput source encP encBits fun p => (encP p).length + Sg p)
+    (hgates_in : ComputableInSpaceWithOutput
       (fun q : α × ℕ × (Fin d → List Bool) => gates q.1 q.2.1 q.2.2)
       (encProd encP (encProd encNat (encPi encBits))) encBits
       fun q => (encProd encP (encProd encNat (encPi encBits)) q).length + Sg q.1) :
     let edge : DagParam α → List Bool → List Bool → Bool := fun q u v =>
       wordStep (Descending.ready (child q.input)) q.pebbles u v
-    ComputableInSpace (dagJointStep edge child gates source) (encDagRT α encP) (encDagRT α encP)
+    ComputableInSpaceWithOutput (dagJointStep edge child gates source) (encDagRT α encP)
+      (encDagRT α encP)
       fun x => dagRoundSpace encP (dagEdgeSpace encP Sg) x +
         ((encDagY α encP (dagRoundMid edge x)).length + Sg x.param.input + 1) := by
   intro edge
   let encParam := encDagParam α encP
   let Sc : DagParam α × ℕ → ℕ :=
     fun (q, i) => (encProd encParam encNat (q, i)).length + Sg q.input
-  have hchild_p : ∀ a : Fin d, ComputableInSpace (fun q : DagParam α × ℕ => child q.1.input q.2 a)
+  have hchild_p : ∀ a : Fin d,
+    ComputableInSpaceWithOutput (fun q : DagParam α × ℕ => child q.1.input q.2 a)
       (encProd encParam encNat) encNat Sc := fun a => by
     have hIn : (fun q : DagParam α × ℕ => (encProd encParam encNat q).length) ≼ Sc :=
       .of_le fun ⟨⟨_, _⟩, _⟩ => by simp only [Sc]; omega
@@ -713,16 +716,16 @@ theorem computableInSpace_eval_descending_of_hopcroftPaulValiant
     (hzero : ∀ p, value p 0 = source p)
     (hsucc : ∀ p i, 0 < i → i < N p → value p i = gates p i fun a => value p (child p i a))
     (B Sg : α → ℕ) (hval_len : ∀ p i, i < N p → (value p i).length ≤ B p)
-    (hN_in : ComputableInSpace N encP encNat fun p => (encP p).length + Sg p)
-    (htarget_in : ComputableInSpace target encP encNat fun p => (encP p).length + Sg p)
-    (hchild_in : ∀ a, ComputableInSpace (fun q : α × ℕ => child q.1 q.2 a)
+    (hN_in : ComputableInSpaceWithOutput N encP encNat fun p => (encP p).length + Sg p)
+    (htarget_in : ComputableInSpaceWithOutput target encP encNat fun p => (encP p).length + Sg p)
+    (hchild_in : ∀ a, ComputableInSpaceWithOutput (fun q : α × ℕ => child q.1 q.2 a)
       (encProd encP encNat) encNat fun q => (encProd encP encNat q).length + Sg q.1)
-    (hsource_in : ComputableInSpace source encP encBits fun p => (encP p).length + Sg p)
-    (hgates_in : ComputableInSpace
+    (hsource_in : ComputableInSpaceWithOutput source encP encBits fun p => (encP p).length + Sg p)
+    (hgates_in : ComputableInSpaceWithOutput
       (fun q : α × ℕ × (Fin d → List Bool) => gates q.1 q.2.1 q.2.2)
       (encProd encP (encProd encNat (encPi encBits))) encBits
       fun q => (encProd encP (encProd encNat (encPi encBits)) q).length + Sg q.1) :
-    ComputableInSpace (fun p => value p (target p)) encP encBits
+    ComputableInSpaceWithOutput (fun p => value p (target p)) encP encBits
       fun p => (encP p).length + (N p) ^ 2 +
         hpvPebbleBudget d (N p) * (B p + Nat.log2 (N p) + 1) + Sg p + 1 := by
   rcases isEmpty_or_nonempty α with hα | ⟨⟨p₀⟩⟩
@@ -746,16 +749,17 @@ theorem computableInSpace_eval_descending_of_hopcroftPaulValiant
     .of_le fun p => le_trans (Nat.le_add_right _ _) (hS_bound p).1
   have hN_s := hN_in.weaken (.of_le fun p => (hS_bound p).1)
   have htarget_s := htarget_in.weaken (.of_le fun p => (hS_bound p).1)
-  have hN_unary_s : ComputableInSpace N encP encUnary S_out :=
-    budget_comp (g := fun n : ℕ => n) (of_inO ComputableInO.natToUnary) hN_s
+  have hN_unary_s : ComputableInSpaceWithOutput N encP encUnary S_out :=
+    budget_comp (g := fun n : ℕ => n) (of_inO ComputableInOWithOutput.natToUnary) hN_s
       (.of_le fun p => (hS_bound p).2.1)
-  have hdst_s : ComputableInSpace
+  have hdst_s : ComputableInSpaceWithOutput
       (fun p => Cslib.BitString.indicatorList {⟨target p, htarget p⟩}) encP encBits S_out :=
     (budget_comp singletonWord_inSpace (budget_prod hN_s htarget_s) ⟨4, fun p => by
       have := hS_bound p
       enc_len⟩).of_enc_eq fun p => by
         rw [indicatorSingleton_eq_ofFn (htarget p)]
-  have hinit_s : ComputableInSpace (dagInit d N target htarget) encP (encDagRT α encP) S_out := by
+  have hinit_s :
+    ComputableInSpaceWithOutput (dagInit d N target htarget) encP (encDagRT α encP) S_out := by
     space [dagInit]
   have hreach (p : α) : Reachability.reach (edge ⟨p, hpvPebbleBudget d (N p)⟩) (N p) (N p)
       (List.replicate (N p) false)
@@ -777,7 +781,7 @@ theorem computableInSpace_eval_descending_of_hopcroftPaulValiant
       enc_len [dagEdgeSpace, encDagParam_apply, encDagParamFields, hul, hvl]
   let w0 (p : α) : Walk.State :=
     (List.replicate (N p) false, [(Cslib.BitString.indicatorList {⟨target p, htarget p⟩}, N p)])
-  have hiter := ComputableInSpace.iterate (n := fun p => 2 ^ (N p + 1) - 1)
+  have hiter := ComputableInSpaceWithOutput.iterate (n := fun p => 2 ^ (N p + 1) - 1)
     (budget_natPred (budget_twoPow (budget_natSucc hN_s) (.of_le fun p => (hS_bound p).2.2.2.2.1)))
     hinit_s (dagJointStep_inSpace hd1 child gates source Sg hchild_in hsource_in hgates_in)
     (Q := fun p => 600 * S_out p) (B := fun p => 100 * S_out p)
@@ -826,16 +830,16 @@ theorem computableInSpace_eval_descending_of_hopcroftPaulValiant_div_log
     (hzero : ∀ p, value p 0 = source p)
     (hsucc : ∀ p i, 0 < i → i < N p → value p i = gates p i fun a => value p (child p i a))
     (B Sg : α → ℕ) (hval_len : ∀ p i, i < N p → (value p i).length ≤ B p)
-    (hN_in : ComputableInSpace N encP encNat fun p => (encP p).length + Sg p)
-    (htarget_in : ComputableInSpace target encP encNat fun p => (encP p).length + Sg p)
-    (hchild_in : ∀ a, ComputableInSpace (fun q : α × ℕ => child q.1 q.2 a)
+    (hN_in : ComputableInSpaceWithOutput N encP encNat fun p => (encP p).length + Sg p)
+    (htarget_in : ComputableInSpaceWithOutput target encP encNat fun p => (encP p).length + Sg p)
+    (hchild_in : ∀ a, ComputableInSpaceWithOutput (fun q : α × ℕ => child q.1 q.2 a)
       (encProd encP encNat) encNat fun q => (encProd encP encNat q).length + Sg q.1)
-    (hsource_in : ComputableInSpace source encP encBits fun p => (encP p).length + Sg p)
-    (hgates_in : ComputableInSpace
+    (hsource_in : ComputableInSpaceWithOutput source encP encBits fun p => (encP p).length + Sg p)
+    (hgates_in : ComputableInSpaceWithOutput
       (fun q : α × ℕ × (Fin d → List Bool) => gates q.1 q.2.1 q.2.2)
       (encProd encP (encProd encNat (encPi encBits))) encBits
       fun q => (encProd encP (encProd encNat (encPi encBits)) q).length + Sg q.1) :
-    ComputableInSpace (fun p => value p (target p)) encP encBits
+    ComputableInSpaceWithOutput (fun p => value p (target p)) encP encBits
       fun p => (encP p).length + (N p) ^ 2 +
         (N p / (Nat.log2 (N p) + 1)) * (B p + Nat.log2 (N p) + 1) +
         B p + Nat.log2 (N p) + Sg p + 1 := by
@@ -887,8 +891,8 @@ theorem hpvCoverage (T : ℕ) : T ≤ hpvHorizon T * hpvBlockWidth T := by
 
 /-- Computing `hpvBlockWidth T` takes space linear in the binary encoding of `T`. -/
 theorem hpvBlockWidth_inSpace :
-    ComputableInSpace hpvBlockWidth encNat encNat (fun T => (encNat T).length) := by
-  refine (budget_natPow_variable (budget_const 2) (by space : ComputableInSpace
+    ComputableInSpaceWithOutput hpvBlockWidth encNat encNat (fun T => (encNat T).length) := by
+  refine (budget_natPow_variable (budget_const 2) (by space : ComputableInSpaceWithOutput
       (fun T : ℕ => 2 * T.size / 3) encNat encNat fun T => (encNat T).length)
     (.of_le_linear 4 4 fun T => ?_)).of_enc_eq fun T => by rw [hpvBlockWidth_eq]
   have hexp_le : (2 * T.size / 3).size ≤ T.size :=
@@ -898,9 +902,10 @@ theorem hpvBlockWidth_inSpace :
 
 /-- Computing `hpvHorizon T` takes space linear in the binary encoding of `T`. -/
 theorem hpvHorizon_inSpace :
-    ComputableInSpace hpvHorizon encNat encNat (fun T => (encNat T).length) := by
+    ComputableInSpaceWithOutput hpvHorizon encNat encNat (fun T => (encNat T).length) := by
   have _ := hpvBlockWidth_inSpace
-  exact (by space : ComputableInSpace (fun T => (T + hpvBlockWidth T - 1) / hpvBlockWidth T)
+  exact
+    (by space : ComputableInSpaceWithOutput (fun T => (T + hpvBlockWidth T - 1) / hpvBlockWidth T)
     encNat encNat fun T => (encNat T).length).of_enc_eq fun T => by
       rw [hpvHorizon_eq, Nat.ceilDiv_eq_add_pred_div]
 
@@ -1164,12 +1169,12 @@ private theorem dagChild_eq_blockTree {k q : ℕ} (σ : ℕ) {n : ℕ} (hn : n <
           (MultiTapePTM.scheduleOfNat k q σ) ⟨n, hn⟩ hd.1 hd.2)) ⟨n, hn⟩ <;> rfl
 
 private theorem dagChild_inSpace (k : ℕ) (a : Fin (k * 3 + 1)) :
-    ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × ℕ => dagChild k p.1.1 p.1.2.1 p.2 a)
+    ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × ℕ => dagChild k p.1.1 p.1.2.1 p.2 a)
       (encProd (encProd encNat (encProd encNat encNat)) encNat) encNat
       (fun p => (encProd (encProd encNat (encProd encNat encNat)) encNat p).length) := by
   let E := encProd (encProd encNat (encProd encNat encNat)) encNat
   refine Fin.cases ?_ ?_ a
-  · refine (by space : ComputableInSpace
+  · refine (by space : ComputableInSpaceWithOutput
       (fun p : (ℕ × ℕ × ℕ) × ℕ => if p.2 = 0 then 0 else if p.2 - 1 < p.1.2.1 then p.2 - 1 else 0)
       E encNat fun p => (E p).length).of_enc_eq ?_
     rintro ⟨⟨σ, q, peb⟩, _ | n⟩
@@ -1177,13 +1182,13 @@ private theorem dagChild_inSpace (k : ℕ) (a : Fin (k * 3 + 1)) :
     · by_cases hn : n < q <;> simp [dagChild, hn]
   · intro p
     set hd := finProdFinEquiv.symm p
-    have hval : ComputableInSpace
+    have hval : ComputableInSpaceWithOutput
         (fun x : (ℕ × ℕ × ℕ) × ℕ =>
           (ScheduleRead.search k (hd.1.val + 1) ⟨x.1.1, x.2 - 1, hd.2.val⟩).elim 0 (· + 1))
         E encNat fun x => (E x).length :=
       budget_comp_linear (optionElim (encA := encNat) 0 (by space))
         (budget_comp_linear (ScheduleRead.search_inSpace k (hd.1.val + 1)) (by space))
-    refine (by space : ComputableInSpace
+    refine (by space : ComputableInSpaceWithOutput
       (fun x : (ℕ × ℕ × ℕ) × ℕ =>
         if x.2 = 0 then 0
         else if x.2 - 1 < x.1.2.1 then
@@ -1384,30 +1389,31 @@ private noncomputable def hpvResume {k s : ℕ} {Q : Type} (M : MultiTapeTM k Bo
 
 private theorem hpvStepPhase0_inSpace {k s : ℕ} {Q : Type} (M : MultiTapeTM k Bool Q)
     (e : Q ≃ Fin s) :
-    ComputableInSpace (hpvStepPhase0 M e) encHpv encHpv (fun x => (encHpv x).length) := by
+    ComputableInSpaceWithOutput (hpvStepPhase0 M e) encHpv encHpv (fun x => (encHpv x).length) := by
   space [hpvStepPhase0, Encoding.windowBits]
 
 private theorem hpvStepPhase1_inSpace :
-    ComputableInSpace hpvStepPhase1 encHpv encHpv (fun x => (encHpv x).length) := by
+    ComputableInSpaceWithOutput hpvStepPhase1 encHpv encHpv (fun x => (encHpv x).length) := by
   let S : HpvState → ℕ := fun x => (encHpv x).length
   let S3 : HpvState → ℕ := fun x => S x + (x.args.horizon + 1)
   have hS3 : (fun x : HpvState => (encHpv x).length) ≼ S3 := .of_le fun _ => Nat.le_add_right _ _
-  have hq1_u : ComputableInSpace (fun x : HpvState => x.args.horizon + 1) encHpv encUnary S3 :=
-    budget_comp (g := fun n : ℕ => n) (of_inO ComputableInO.natToUnary)
+  have hq1_u :
+    ComputableInSpaceWithOutput (fun x : HpvState => x.args.horizon + 1) encHpv encUnary S3 :=
+    budget_comp (g := fun n : ℕ => n) (of_inO ComputableInOWithOutput.natToUnary)
       (f := fun x : HpvState => x.args.horizon + 1) (by space)
       (.of_le fun _ => Nat.le_add_left _ _)
-  have hb3 : ComputableInSpace (fun x : HpvState =>
+  have hb3 : ComputableInSpaceWithOutput (fun x : HpvState =>
       (⟨x.args, 2, ⟨(x.walk.cur.1, [(x.walk.next.1, x.args.horizon + 1)]), ([], []),
         x.walk.stepsLeft⟩, x.mem⟩ : HpvState)) encHpv encHpv S3 := by space
-  have h23 : ComputableInSpace (fun x : HpvState =>
+  have h23 : ComputableInSpaceWithOutput (fun x : HpvState =>
       if x.mem.pad.length < (x.args.horizon + 1) ^ 2 then
         ⟨x.args, 1, x.walk, ⟨x.mem.src, x.mem.tbl, false :: x.mem.pad⟩⟩
       else ⟨x.args, 2, ⟨(x.walk.cur.1, [(x.walk.next.1, x.args.horizon + 1)]), ([], []),
         x.walk.stepsLeft⟩, x.mem⟩) encHpv encHpv S := by
-    have hb2 : ComputableInSpace (fun x : HpvState =>
+    have hb2 : ComputableInSpaceWithOutput (fun x : HpvState =>
         (⟨x.args, 1, x.walk, ⟨x.mem.src, x.mem.tbl, false :: x.mem.pad⟩⟩ : HpvState))
         encHpv encHpv S := by space
-    refine ((by space : ComputableInSpace
+    refine ((by space : ComputableInSpaceWithOutput
       (fun x : HpvState => decide (x.mem.pad.length < (x.args.horizon + 1) ^ 2))
       encHpv encBool S).ite hb2 hb3).weaken ⟨3, fun x => ?_⟩ |>.of_enc_eq fun x => by
         simp only [decide_eq_true_eq]
@@ -1424,10 +1430,10 @@ private theorem hpvStepPhase1_inSpace :
   space [hpvStepPhase1]
 
 private theorem hpvCanStep_inSpace :
-    ComputableInSpace hpvCanStep encHpv encBool (fun x => (encHpv x).length) := by
-  have _ : ComputableInSpace Walk.topLevel Walk.encState encNat
+    ComputableInSpaceWithOutput hpvCanStep encHpv encBool (fun x => (encHpv x).length) := by
+  have _ : ComputableInSpaceWithOutput Walk.topLevel Walk.encState encNat
       (fun ws => (Walk.encState ws).length) :=
-    (budget_unaryToNat (by space : ComputableInSpace
+    (budget_unaryToNat (by space : ComputableInSpaceWithOutput
       (fun ws : Walk.State => (ws.2.headD ([], 0)).2)
       Walk.encState encUnary fun ws => (Walk.encState ws).length)).of_enc_eq fun ws => by
         rcases ws with ⟨cur, _ | ⟨⟨t, l⟩, rest⟩⟩ <;> rfl
@@ -1435,7 +1441,7 @@ private theorem hpvCanStep_inSpace :
   space [hpvCanStep]
 
 private theorem hpvPhase2Finish_inSpace (k : ℕ) :
-    ComputableInSpace (hpvPhase2Finish k) (encProd encHpv Walk.encState) encHpv
+    ComputableInSpaceWithOutput (hpvPhase2Finish k) (encProd encHpv Walk.encState) encHpv
       (fun p => (encProd encHpv Walk.encState p).length) := by
   space [hpvPhase2Finish]
 
@@ -1459,26 +1465,27 @@ private noncomputable def hpvRoundSpace (k : ℕ) (x : HpvState) : ℕ :=
     hpvEdgeBound (k := k) hpvEdgeSpace x
 
 private theorem hpvPhase2Prep_inSpace (k : ℕ) :
-    ComputableInSpace (hpvPhase2Prep k) encHpv (encProd encHpv Walk.encState)
+    ComputableInSpaceWithOutput (hpvPhase2Prep k) encHpv (encProd encHpv Walk.encState)
       (hpvRoundSpace k) := by
   let encParam := encProd encNat (encProd encNat encNat)
   obtain ⟨Te, hedge⟩ := (Descending.wordStep_inSpace
     (child := fun p : ℕ × ℕ × ℕ => dagChild k p.1 p.2.1) (s := fun p : ℕ × ℕ × ℕ => p.2.2)
     (dagChild_inSpace k) (snd encNat (encProd encNat encNat)).snd').exists_inO
-  have hedge' : ComputableInO (fun p => dagEdge k p.1 p.2.1 p.2.2)
+  have hedge' : ComputableInOWithOutput (fun p => dagEdge k p.1 p.2.1 p.2.2)
       (Reachability.encEdgeArgs encParam) encBool Te hpvEdgeSpace := by
     simpa only [Reachability.encEdgeArgs, dagEdge, hpvEdgeSpace] using hedge
   have hSround_ge : (fun x : HpvState => (encHpv x).length) ≼ hpvRoundSpace k :=
     .of_le fun x => by dsimp only [hpvRoundSpace]; omega
-  have hq1_unary : ComputableInSpace (fun x : HpvState => x.args.horizon + 1) encHpv encUnary
+  have hq1_unary :
+    ComputableInSpaceWithOutput (fun x : HpvState => x.args.horizon + 1) encHpv encUnary
       (hpvRoundSpace k) :=
-    budget_comp (g := fun n : ℕ => n) (of_inO ComputableInO.natToUnary)
+    budget_comp (g := fun n : ℕ => n) (of_inO ComputableInOWithOutput.natToUnary)
       (f := fun x : HpvState => x.args.horizon + 1) (by space) (.of_le fun x => by
       have h1 : x.args.horizon + 1 ≤
           (Walk.topLevel x.walk.cur + 1) * (Walk.topLevel x.walk.cur + (x.args.horizon + 1) + 1) :=
         (by omega : x.args.horizon + 1 ≤ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
       dsimp only [hpvRoundSpace]; omega)
-  have hround_x : ComputableInSpace
+  have hround_x : ComputableInSpaceWithOutput
       (fun x : HpvState => (Walk.roundStep (dagEdge k)
         (((x.args.schedule, x.args.horizon, hpvPebbleBudget (k * 3 + 1) (x.args.horizon + 1)),
           x.args.horizon + 1), x.walk.cur)).2)
@@ -1504,8 +1511,9 @@ private theorem hpvPhase2Prep_inSpace (k : ℕ) :
   space [hpvPhase2Prep]
 
 private theorem hpvStepPhase2_inSpace (k : ℕ) :
-    ComputableInSpace (hpvStepPhase2 k) encHpv encHpv (fun x => (encHpv x).length) := by
-  have hcore : ComputableInSpace (fun x => hpvPhase2Finish k (hpvPhase2Prep k x)) encHpv encHpv
+    ComputableInSpaceWithOutput (hpvStepPhase2 k) encHpv encHpv (fun x => (encHpv x).length) := by
+  have hcore :
+    ComputableInSpaceWithOutput (fun x => hpvPhase2Finish k (hpvPhase2Prep k x)) encHpv encHpv
       (hpvRoundSpace k) :=
     budget_comp_linear (hpvPhase2Finish_inSpace k) (hpvPhase2Prep_inSpace k)
   have hedge_le : ∀ x : HpvState, hpvCanStep x = true →
@@ -1537,7 +1545,7 @@ private theorem hpvStepPhase2_inSpace (k : ℕ) :
         enc_len [hpvEdgeSpace, hul, hvl]
     dsimp only [hpvRoundSpace, q] at htop_mul hpad_l ⊢
     omega
-  have hguard_lin : ComputableInSpace
+  have hguard_lin : ComputableInSpaceWithOutput
       (fun x : HpvState => if hpvCanStep x then hpvPhase2Finish k (hpvPhase2Prep k x) else x)
       encHpv encHpv (fun x => (encHpv x).length) :=
     (hpvCanStep_inSpace.ite hcore (by space)).weaken ⟨102, fun x => by
@@ -1548,18 +1556,18 @@ private theorem hpvStepPhase2_inSpace (k : ℕ) :
 
 private theorem hpvCallerStep_inSpace {k s : ℕ} {Q : Type} (M : MultiTapeTM k Bool Q)
     (e : Q ≃ Fin s) :
-    ComputableInSpace (hpvCallerStep M e) encHpv encHpv (fun x => (encHpv x).length) := by
+    ComputableInSpaceWithOutput (hpvCallerStep M e) encHpv encHpv (fun x => (encHpv x).length) := by
   have _ := hpvStepPhase0_inSpace M e
   have _ := hpvStepPhase1_inSpace
   have _ := hpvStepPhase2_inSpace k
   space [hpvCallerStep]
 
 private theorem hpvRequest_inSpace {k s : ℕ} {Q : Type} [Finite Q] (e : Q ≃ Fin s) :
-    ComputableInSpace (hpvRequest (k := k) e) encHpv
+    ComputableInSpaceWithOutput (hpvRequest (k := k) e) encHpv
       (encOption (QueryReplay.CheckedGate.encState (k := k) (Q := Q)))
       (fun x => (encHpv x).length) := by
   have hlookup (a : Fin (k * 3 + 1)) :
-      ComputableInSpace
+      ComputableInSpaceWithOutput
         (fun x : HpvState =>
           (x.mem.tbl.lookup (dagChild k x.args.schedule x.args.horizon
             (Descending.diffIndex x.walk.cur.1 x.walk.next.1) a)).getD [])
@@ -1568,7 +1576,7 @@ private theorem hpvRequest_inSpace {k s : ℕ} {Q : Type} [Finite Q] (e : Q ≃ 
       (f := fun x : HpvState => ((x.args.schedule, x.args.horizon, 0),
         Descending.diffIndex x.walk.cur.1 x.walk.next.1)) (by space))
   have _ := hlookup 0
-  have _ : ComputableInSpace
+  have _ : ComputableInSpaceWithOutput
       (fun x : HpvState => fun (h : Fin k) (δ : Fin 3) =>
         (x.mem.tbl.lookup (dagChild k x.args.schedule x.args.horizon
           (Descending.diffIndex x.walk.cur.1 x.walk.next.1)
@@ -1581,7 +1589,7 @@ private theorem hpvRequest_inSpace {k s : ℕ} {Q : Type} [Finite Q] (e : Q ≃ 
 
 private theorem hpvResume_inSpace {k s : ℕ} {Q : Type} [Finite Q] (M : MultiTapeTM k Bool Q)
     (e : Q ≃ Fin s) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : HpvState × QueryReplay.CheckedGate.State k Q => hpvResume M e p.1 p.2)
       (encProd encHpv (QueryReplay.CheckedGate.encState (k := k) (Q := Q))) encHpv
       (fun p =>
@@ -2664,7 +2672,7 @@ theorem DTIME_subset_DSPACE_div_log_via_pebbling {α : Type*} (enc : α ↪ List
     (ht : ∀ n, n ≤ t n) :
     DTIME enc t ⊆ DSPACE enc (fun n => t n / (Nat.log2 (t n) + 1)) := by
   classical
-  rintro A ⟨c₁, c₂, _, k, Q, hfin, M, hM⟩
+  rintro A ⟨c₁, c₂, k, Q, hfin, M, hM⟩
   let : Finite Q := hfin
   let : Fintype Q := Fintype.ofFinite Q
   obtain ⟨K, hE⟩ := hpvEvaluator_correct M (Fintype.equivFin Q)

@@ -249,7 +249,7 @@ theorem mem_NE : NEXPBoundedAcceptance ∈ NE encNEXPBoundedAcceptanceInstance :
   obtain ⟨dC, _, hcert_deg⟩ := (by fun_prop : ComputableInPolyTime
     (fun a : NEXPBoundedAcceptanceInstance => 2 * a.steps + 1)
     encNEXPBoundedAcceptanceInstance encNat).exists_degree
-  have hℓ := ComputableInO.comp ComputableInO.natToUnary hcert_deg.inO
+  have hℓ := ComputableInOWithOutput.comp ComputableInOWithOutput.natToUnary hcert_deg.inO
   obtain ⟨dV, _, hV_deg⟩ := computableInPolyTime_verifier.exists_degree
   let k := dC + dV + 1
   rw [Set.ext (b := {a | ∃ w, w.length = 2 * a.steps + 1 ∧ verifier (a, w) = true})

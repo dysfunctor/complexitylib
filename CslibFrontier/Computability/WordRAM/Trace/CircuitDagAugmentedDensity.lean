@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagConstDensity
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmented
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagUpstream
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
+import Mathlib.Data.Nat.Bitwise
 
 /-!
 # Constant-density consumer bounds for `augmentedDagSlice` and `augmentedDag`
@@ -505,6 +506,15 @@ private theorem ImageBounds.shift {lo hi lower upper : ℕ} {x : ℕ × ℕ}
   unfold shiftInterval
   split <;> omega
 
+private theorem inputImage_cond_of_pos {r : ℕ} (hr : 0 < r) (c : ℕ)
+    (left right : SubstExpr) (m lo hi : ℕ) :
+    SubstExpr.inputImage (.cond r c left right) m lo hi =
+      intervalUnion (left.inputImage m lo hi)
+        (shiftInterval c (right.inputImage (m - c) lo hi)) := by
+  cases r with
+  | zero => omega
+  | succ _ => rfl
+
 private theorem recordExpr_inputImage_bounds (d a w m lo hi : ℕ) :
     let RW := (a + d) + ((a + (w + w)) + 1)
     let raw := (a + w) + 1
@@ -514,7 +524,7 @@ private theorem recordExpr_inputImage_bounds (d a w m lo hi : ℕ) :
   intro RW raw
   set lower := ((lo - (2 + a + RW)) / raw) * RW
   set upper := ((hi + raw - 1) / raw) * RW
-  have hdig (b : ℕ) (loE : WireExpr) (hb : b ≤ 1 + a) (hrb : loE.rangeBound RW ≤ RW + 1) :
+  have hdig (m b : ℕ) (loE : WireExpr) (hb : b ≤ 1 + a) (hrb : loE.rangeBound RW ≤ RW + 1) :
       ImageBounds lo hi lower upper ((digits RW (affine raw b) loE).inputImage m lo hi) := by
     have hne : ¬ (RW = 0 ∨ raw = 0) := by omega
     simp only [ImageBounds, WireExpr.inputImage, hne, ↓reduceIte]
@@ -525,16 +535,10 @@ private theorem recordExpr_inputImage_bounds (d a w m lo hi : ℕ) :
       exact ⟨by omega, Nat.mul_le_mul_right RW (Nat.div_le_div_right (by omega)),
         (Nat.min_le_right _ _).trans
           (Nat.mul_le_mul_right RW (Nat.div_le_div_right (by omega)))⟩
-  have addr := hdig 1 idE (by omega) (by simp [WireExpr.rangeBound])
-  have flag := hdig 0 (affine 0 0) (by omega) (by simp [WireExpr.rangeBound])
-  have value := hdig (1 + a) idE le_rfl (by simp [WireExpr.rangeBound])
+  have addr (m : ℕ) := hdig m 1 idE (by omega) (by simp [WireExpr.rangeBound])
+  have flag (m : ℕ) := hdig m 0 (affine 0 0) (by omega) (by simp [WireExpr.rangeBound])
+  have value (m : ℕ) := hdig m (1 + a) idE le_rfl (by simp [WireExpr.rangeBound])
   have empty : ImageBounds lo hi lower upper (0, 0) := fun h => absurd h (Nat.lt_irrefl _)
-  have hRW' : RW = (RW - 1) + 1 := by omega
-  have hcond_step : ∀ (c : ℕ) (loE hiE : SubstExpr),
-      SubstExpr.inputImage (.cond RW c loE hiE) m lo hi =
-        intervalUnion (loE.inputImage m lo hi) (shiftInterval c (hiE.inputImage m lo hi)) := by
-    intro c loE hiE
-    conv_lhs => rw [hRW', SubstExpr.inputImage]
   have hrec : DagWires.recordExpr d a w =
       .cond RW a (.inp (digits RW (affine raw 1) idE))
         (.cond RW d (.bit (divE RW) (d - 1) (modE RW))
@@ -542,11 +546,12 @@ private theorem recordExpr_inputImage_bounds (d a w m lo hi : ℕ) :
             (.cond RW a (.inp (digits RW (affine raw 1) idE))
               (.cond RW w (.inp (digits RW (affine raw (1 + a)) idE))
                 (.const false))))) := rfl
-  rw [hrec, hcond_step, hcond_step, hcond_step, hcond_step, hcond_step]
+  simp only [hrec, inputImage_cond_of_pos (show 0 < RW by omega)]
   simp only [SubstExpr.inputImage]
   rw [show shiftInterval w (0, 0) = (0, 0) by simp [shiftInterval]]
-  have payload := flag.union ((addr.union ((value.union empty).shift a)).shift 1)
-  have recBounds := addr.union ((empty.union (payload.shift d)).shift a)
+  have payload := (flag (m - a - d)).union
+    (((addr (m - a - d - 1)).union (((value (m - a - d - 1 - a)).union empty).shift a)).shift 1)
+  have recBounds := (addr m).union ((empty.union (payload.shift d)).shift a)
   intro h
   obtain ⟨hne, hlo, hhi⟩ := recBounds h
   exact ⟨hne, hlo, by omega⟩
@@ -906,20 +911,16 @@ private theorem readTraceExpr_inputImage_prefix {a w u base m lo hi : ℕ}
     r.2 ≤ r.1 ∨ r.2 ≤ hi := by
   dsimp only
   set raw := (a + (w + 1)) + 1
-  have hcond : ∀ (c m' : ℕ) (loE hiE : SubstExpr),
-      SubstExpr.inputImage (.cond raw c loE hiE) m' lo hi =
-        intervalUnion (loE.inputImage m' lo hi) (shiftInterval c (hiE.inputImage m' lo hi)) := by
-    intro c m' loE hiE
-    have hraw : raw = (raw - 1) + 1 := by omega
-    rw [hraw, SubstExpr.inputImage]
   have hrt : DagWires.readTraceExpr a w u base =
       .cond 0 (u * raw) (.inp idE)
         (.cond raw 1 (.const false)
           (.cond raw a (.bit (digits raw (affine 1 base) (affine 0 0)) (a - 1) (modE raw))
             (.cond raw w (.const false)
               (.inp (digits raw (affine 1 (u * raw)) (affine 0 0)))))) := rfl
-  rw [hrt, SubstExpr.inputImage, hcond, hcond, hcond]
-  have hdig : (digits raw (affine 1 (u * raw)) (affine 0 0)).inputImage (m - u * raw) lo hi =
+  rw [hrt, SubstExpr.inputImage]
+  simp only [inputImage_cond_of_pos (show 0 < raw by omega)]
+  have hdig (width : ℕ) :
+      (digits raw (affine 1 (u * raw)) (affine 0 0)).inputImage width lo hi =
       (0, 0) := by
     have hne : ¬ (raw = 0 ∨ 1 = 0) := by omega
     simp only [WireExpr.inputImage, hne, hhi, ↓reduceIte]
@@ -2113,10 +2114,11 @@ theorem pairWordsWith_isSome {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache
     (hk : k < K.arity i + K.outputCount i) :
     (D.pairWordsWith K D.allGates budget rem n i wireCount k).1.isSome := by
   have hlen : K.arity i + K.outputCount i = (PairSweep.orderedConsumers Ct).length := by
-    rw [← consumerCount_eq_length hC, consumerCount_eq D, cacheArity hK i, (hK i).2.1]
+    rw [← consumerCount_eq_length_orderedConsumers hC.code,
+      consumerCount_eq D, cacheArity hK i, (hK i).2.1]
   have hk' : k < (PairSweep.orderedConsumers Ct).length := hlen ▸ hk
-  rw [pairWordsWith_fst hD hK hi, consumerAt_eq hD hC ⟨k, hk'⟩,
-    consumerWire_eq hD hC ⟨k, hk'⟩]
+  rw [pairWordsWith_fst hD hK hi, consumerAt_eq_rawConsumer hD hC.code ⟨k, hk'⟩,
+    consumerWire_eq_circuitWire hD hC.code ⟨k, hk'⟩]
   obtain ⟨_, hu⟩ := Option.isSome_iff_exists.mp (upstreamWith_isSome hi hPre hArg hrem
     (wireCount := wireCount) (w := PairSweep.circuitWire Ct (PairSweep.consumerOrder Ct ⟨k, hk'⟩))
     (k := k))
@@ -2195,7 +2197,7 @@ theorem augmentedDag_pairWords_eq (emit : EventOutput.Family) (addr : PublicWiri
   have hInv := buildAugmentedGraphRaw_invariants hr ht hfit hV.1 hV.2.1 hK (D := D) rfl
   have hk' : k < D.cache.arity D.root + D.cache.outputCount D.root := by
     rw [cacheArity hK D.root, (hK D.root).2.1, ← consumerCount_eq D,
-      consumerCount_eq_length hR, ← hcount]
+      consumerCount_eq_length_orderedConsumers hR.code, ← hcount]
     exact hk
   have his := pairWordsWith_isSome hV.1 hK hR hV.2.2.1 hInv.1 hInv.2 hrem (wireCount := L.wireCount)
     hk'

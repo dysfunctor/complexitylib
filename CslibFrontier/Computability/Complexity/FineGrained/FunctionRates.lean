@@ -144,27 +144,29 @@ theorem mem_FTIME_iff_computableInTimeO {t : ℕ → ℕ} :
       have := Nat.mul_le_mul_left k (ht a)
       dsimp only; omega⟩
 
-/-- A function computable within time `O(T)` has a `ComputableInO` certificate within time and
+/-- A function computable within time `O(T)` has a `ComputableInOWithOutput` certificate within time
+and
 charged workspace `O(t)`, for a natural clock `t` within `O(T)`. -/
 theorem ComputableInTimeO.exists_computableInO (h : ComputableInTimeO f encIn encMid T) :
-    ∃ (t : α → ℕ) (c : ℕ), ComputableInO f encIn encMid t t ∧
+    ∃ (t : α → ℕ) (c : ℕ), ComputableInOWithOutput f encIn encMid t t ∧
       ∀ a, (t a : ℝ) ≤ c * T a + c := by
   obtain ⟨c, t, s, ht, hf⟩ := h
   obtain ⟨k, hf'⟩ := hf.exists_space_linear
   exact ⟨t, c, .of_bounds hf' (k + 1) (fun _ => by nlinarith) (fun _ => by nlinarith)
     (fun a => by nlinarith [hf.length_le a]), ht⟩
 
-/-- A `ComputableInO` certificate within time `t ≤ T` gives `ComputableInTimeO` within `T`. -/
+/-- A `ComputableInOWithOutput` certificate within time `t ≤ T` gives `ComputableInTimeO` within
+`T`. -/
 theorem ComputableInTimeO.of_computableInO {t S : α → ℕ}
-    (hf : ComputableInO f encIn encMid t S) (hT : ∀ a, (t a : ℝ) ≤ T a) :
+    (hf : ComputableInOWithOutput f encIn encMid t S) (hT : ∀ a, (t a : ℝ) ≤ T a) :
     ComputableInTimeO f encIn encMid T := by
   obtain ⟨c, hf', -⟩ := hf
   exact ⟨c, _, _, fun a => by cast_nlinarith [hT a], hf'⟩
 
-/-- A `ComputableInO` certificate within `c * (2 ^ (δ * μ a) * (L + 1) ^ e)` gives
+/-- A `ComputableInOWithOutput` certificate within `c * (2 ^ (δ * μ a) * (L + 1) ^ e)` gives
 `ComputableInExpTime`. -/
 theorem ComputableInExpTime.of_computableInO {μ : α → ℕ} {δ : ℝ} {t S : α → ℕ}
-    (hf : ComputableInO f encIn encMid t S) (c e : ℕ)
+    (hf : ComputableInOWithOutput f encIn encMid t S) (c e : ℕ)
     (ht : ∀ a, (t a : ℝ) ≤ c * (2 ^ (δ * μ a) * ((encIn a).length + 1) ^ e)) :
     ComputableInExpTime f encIn encMid μ δ :=
   ⟨e, (ComputableInTimeO.of_computableInO hf ht).mono c

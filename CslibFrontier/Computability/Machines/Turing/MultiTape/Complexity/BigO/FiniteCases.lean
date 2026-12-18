@@ -14,22 +14,25 @@ import CslibFrontier.Foundations.Data.List.Fold
 # Finite case analysis within asymptotic bounds
 
 A computed key of a fixed finite type selects one of finitely many branches, each of which
-receives the original input. The dispatch chains `Turing.MultiTapeTM.ComputableInO.ite` over an
+receives the original input. The dispatch chains `Turing.MultiTapeTM.ComputableInOWithOutput.ite`
+over an
 enumeration of the key type, testing the key against each value; since the enumeration is fixed,
 its length only affects the hidden constant. Neither the key nor the result type needs an
 inhabitant. The same chaining gives the disjunction of a fixed finite list of computed Booleans.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.finite_cases`: dispatch on a computed finite key, within the
+* `Turing.MultiTapeTM.ComputableInOWithOutput.finite_cases`: dispatch on a computed finite key,
+  within the
   key's bounds plus a common branch bound.
-* `Turing.MultiTapeTM.ComputableInO.list_any`: the disjunction of a fixed finite list of computed
+* `Turing.MultiTapeTM.ComputableInOWithOutput.list_any`: the disjunction of a fixed finite list of
+  computed
   Booleans, within their common bound.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 variable {α β : Type} {encIn : α ↪ List Bool}
 
@@ -38,9 +41,9 @@ bounds plus a common bound for the branches. This also handles an empty key type
 empty input type). -/
 theorem finite_cases {Tag : Type} [Finite Tag] {encOut : β ↪ List Bool}
     {tagEncoding : Tag ↪ List Bool} {key : α → Tag} {branch : Tag → α → β} {T₀ S₀ T S : α → ℕ}
-    (hkey : ComputableInO key encIn tagEncoding T₀ S₀)
-    (hbranch : ∀ tag, ComputableInO (branch tag) encIn encOut T S) :
-    ComputableInO (fun a => branch (key a) a) encIn encOut (fun a => T₀ a + T a)
+    (hkey : ComputableInOWithOutput key encIn tagEncoding T₀ S₀)
+    (hbranch : ∀ tag, ComputableInOWithOutput (branch tag) encIn encOut T S) :
+    ComputableInOWithOutput (fun a => branch (key a) a) encIn encOut (fun a => T₀ a + T a)
       (fun a => S₀ a + S a) := by
   classical
   let _ := Fintype.ofFinite Tag
@@ -51,7 +54,7 @@ theorem finite_cases {Tag : Type} [Finite Tag] {encOut : β ↪ List Bool}
       fun a => branch (key a) a).inO_one.mono 0 isEmptyElim isEmptyElim
   | inr hnonempty =>
     let fallback := Classical.choice hnonempty
-    have hselect (tags : List Tag) : ComputableInO (fun a =>
+    have hselect (tags : List Tag) : ComputableInOWithOutput (fun a =>
         tags.foldr (fun tag rest => if key a = tag then branch tag a else rest)
           (branch fallback a)) encIn encOut (fun a => T₀ a + T a) (fun a => S₀ a + S a) := by
       induction tags with
@@ -70,8 +73,8 @@ theorem finite_cases {Tag : Type} [Finite Tag] {encOut : β ↪ List Bool}
 The time bound also charges the input length, which pays for the constant answer of the empty
 list. -/
 theorem list_any {ι : Type} (l : List ι) {p : ι → α → Bool} {T S : α → ℕ}
-    (hp : ∀ i ∈ l, ComputableInO (p i) encIn encBool T S) :
-    ComputableInO (fun a => l.any fun i => p i a) encIn encBool
+    (hp : ∀ i ∈ l, ComputableInOWithOutput (p i) encIn encBool T S) :
+    ComputableInOWithOutput (fun a => l.any fun i => p i a) encIn encBool
       (fun a => T a + (encIn a).length) S := by
   induction l with
   | nil => exact (constZero false).mono 1 (fun a => by omega) fun a => by omega
@@ -82,4 +85,4 @@ theorem list_any {ι : Type} (l : List ι) {p : ι → α → Bool} {T S : α �
     · simp only [List.any_cons]
     all_goals omega
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

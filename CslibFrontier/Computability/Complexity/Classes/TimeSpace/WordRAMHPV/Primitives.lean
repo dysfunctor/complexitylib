@@ -26,7 +26,8 @@ import CslibFrontier.Tactic.Space
 /-!
 # Turing-machine primitives for the Hopcroft–Paul–Valiant Word-RAM evaluator
 
-Provides concrete multi-tape Turing-machine encodings and `ComputableInSpace` certificates for
+Provides concrete multi-tape Turing-machine encodings and `ComputableInSpaceWithOutput` certificates
+for
 the primitive operations used when lowering `Cslib.WordRAM.HPV.evalHPV` (`#15039`):
 
 * `Cslib.WordRAM.HPV.TMCPU`, `encTMCPU`, `encWriteInfo`: `r`-independent CPU state and write
@@ -41,7 +42,7 @@ public section
 
 namespace Cslib.WordRAM.HPV
 
-open Cslib.WordRAM Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Cslib.WordRAM Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ### `TMCPU` and `WriteInfo` encodings -/
 
@@ -168,21 +169,6 @@ theorem length_encWriteInfo_le {w : ℕ} {wr : WriteInfo} (hw : wr.WordsLt w) :
   have h2 := length_encNat_le_of_lt_two_pow hw.2
   enc_len [encWriteInfo_apply, encWriteInfoFields]
 
-/-! ### Generic list dispatch within arbitrary budget -/
-
-private lemma budget_dispatch {κ α β : Type} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
-    {S : α → ℕ} (l : List κ) (d : κ) (F : κ → α → β)
-    (hF : ∀ x, ComputableInSpace (F x) encIn encB S)
-    {i : α → ℕ} (hi : ComputableInSpace i encIn encNat S) :
-    ComputableInSpace (fun a => F (l.getD (i a) d) a) encIn encB S := by
-  induction l generalizing i with
-  | nil => simpa using hF d
-  | cons x l ih =>
-    have hz := budget_natIsZero hi
-    have hpred := budget_natPred hi
-    refine (budget_ite hz (hF x) (ih hpred)).of_enc_eq fun a => ?_
-    rcases i a with _ | c <;> simp
-
 /-! ### Single-step Word-RAM query and advance on `TMCPU` -/
 
 /-- Extract the memory address queried by instruction `ins` on `TMCPU` state `s`, if any. -/
@@ -252,11 +238,12 @@ theorem stepQueryTM_wordsLt {B : Basis} {r w pcBound a : ℕ} (p : Program B r) 
 
 /-- `stepQueryTM p` is computable in linear space. -/
 theorem stepQueryTM_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
-    ComputableInSpace (stepQueryTM p) encTMCPU (encSilentOption encNat)
+    ComputableInSpaceWithOutput (stepQueryTM p) encTMCPU (encSilentOption encNat)
       fun s => (encTMCPU s).length := by
-  have hdisp : ComputableInSpace (fun s : TMCPU => stepQueryInstr ((p.map some).getD s.pc none) s)
+  have hdisp :
+    ComputableInSpaceWithOutput (fun s : TMCPU => stepQueryInstr ((p.map some).getD s.pc none) s)
       encTMCPU (encSilentOption encNat) fun s => (encTMCPU s).length := by
-    refine budget_dispatch (p.map some) none stepQueryInstr (fun ins => ?_) (by space)
+    refine budget_dispatch (p.map some) none stepQueryInstr (fun ins _ => ?_) (by space)
     cases ins with
     | none => exact budget_const none
     | some ins => cases ins with
@@ -264,7 +251,7 @@ theorem stepQueryTM_inSpace {B : Basis} {r : ℕ} (p : Program B r) :
         | load _ _ => space [stepQueryInstr]
         | const _ _ | copy _ _ | alu _ _ _ | store _ _ => exact budget_const none
       | jump _ | branch _ _ | halt _ | rand _ _ => exact budget_const none
-  have hfh : ComputableInSpace (fun s : TMCPU => s.faulted || s.halted) encTMCPU encBool
+  have hfh : ComputableInSpaceWithOutput (fun s : TMCPU => s.faulted || s.halted) encTMCPU encBool
       fun s => (encTMCPU s).length := by space
   exact (budget_ite hfh (budget_const none) hdisp).of_enc_eq fun _ => rfl
 
@@ -566,7 +553,7 @@ theorem stepAdvanceTM_wordsLt {B : Basis} {r w twoPowW lv : ℕ} {p : Program B 
         cases interpChecked B w _ _ <;> simp
 
 private lemma readArgsList_inSpace (ks : List ℕ) :
-    ComputableInSpace (fun regs : List ℕ => ks.map fun idx => regs.getD idx 0)
+    ComputableInSpaceWithOutput (fun regs : List ℕ => ks.map fun idx => regs.getD idx 0)
       (encList encNat) (encList encNat) fun regs => (encList encNat regs).length := by
   induction ks with
   | nil => exact budget_const []
@@ -597,7 +584,7 @@ private lemma readArgs_length_le {B : Basis} {r : ℕ} (f : B.Op) (args : Fin (B
 
 private lemma stepInstrTM_alu_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ}
     (f : B.Op) (d : Fin r) (args : Fin (B.Arity f) → Fin r) :
-    ComputableInSpace (stepInstrTM (some (.op (.alu f d args))))
+    ComputableInSpaceWithOutput (stepInstrTM (some (.op (.alu f d args))))
       (encProd (encProd encNat encNat) (encProd encTMCPU encNat)) (encProd encTMCPU encWriteInfo)
       fun q => q.1.1 + (encProd (encProd encNat encNat) (encProd encTMCPU encNat) q).length := by
   let encIn := encProd (encProd encNat encNat) (encProd encTMCPU encNat)
@@ -606,15 +593,16 @@ private lemma stepInstrTM_alu_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r :
   have hS : (fun q => (encIn q).length) ≼ S :=
     .of_le fun _ => Nat.le_add_left _ _
   have hid := budget_id hS
-  have hs : ComputableInSpace (fun q : (ℕ × ℕ) × TMCPU × ℕ => q.2.1) encIn encTMCPU S :=
+  have hs : ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × TMCPU × ℕ => q.2.1) encIn encTMCPU S :=
     fst' (snd' hid)
-  have hargs : ComputableInSpace (fun q : (ℕ × ℕ) × TMCPU × ℕ => readArgs f args q.2.1.regs)
+  have hargs :
+    ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × TMCPU × ℕ => readArgs f args q.2.1.regs)
       encIn (encList encNat) S := by
     have hmap := budget_comp_linear
       (readArgsList_inSpace ((List.finRange (B.Arity f)).map fun k => (args k).val))
       (encTMCPU_regs_budget hs)
     exact hmap.of_enc_eq fun q => by simp [readArgs, List.map_map, Function.comp_def]
-  have hinterp : ComputableInSpace
+  have hinterp : ComputableInSpaceWithOutput
       (fun q : (ℕ × ℕ) × TMCPU × ℕ => interpChecked B q.1.1 f (readArgs f args q.2.1.regs))
       encIn (encSilentOption encNat) S := by
     refine budget_comp (hB f) (budget_prod (fst' (fst' hid)) hargs) ?_
@@ -626,16 +614,16 @@ private lemma stepInstrTM_alu_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r :
       enc_len
     dsimp only [S]
     nlinarith
-  have hnone : ComputableInSpace (fun _ : TMCPU => (⟨false, true, 0, []⟩, WriteInfo.none))
+  have hnone : ComputableInSpaceWithOutput (fun _ : TMCPU => (⟨false, true, 0, []⟩, WriteInfo.none))
       encTMCPU (encProd encTMCPU encWriteInfo) fun s => (encTMCPU s).length :=
     budget_const _
-  have hsome : ComputableInSpace
+  have hsome : ComputableInSpaceWithOutput
       (fun p : TMCPU × ℕ =>
         (⟨false, false, p.1.pc + 1, p.1.regs.set d.val p.2⟩, WriteInfo.none))
       (encProd encTMCPU encNat) (encProd encTMCPU encWriteInfo)
       fun p => (encProd encTMCPU encNat p).length := by
     space [WriteInfo.none]
-  have hcont : ComputableInSpace (fun p : TMCPU × Option ℕ =>
+  have hcont : ComputableInSpaceWithOutput (fun p : TMCPU × Option ℕ =>
       p.2.elim (⟨false, true, 0, []⟩, WriteInfo.none) fun val =>
         (⟨false, false, p.1.pc + 1, p.1.regs.set d.val val⟩, WriteInfo.none))
       (encProd encTMCPU (encSilentOption encNat)) (encProd encTMCPU encWriteInfo)
@@ -646,7 +634,7 @@ private lemma stepInstrTM_alu_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r :
 
 private lemma stepInstrTM_op_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ}
     (o : Op B r) :
-    ComputableInSpace (stepInstrTM (some (.op o)))
+    ComputableInSpaceWithOutput (stepInstrTM (some (.op o)))
       (encProd (encProd encNat encNat) (encProd encTMCPU encNat)) (encProd encTMCPU encWriteInfo)
       fun q => q.1.1 + (encProd (encProd encNat encNat) (encProd encTMCPU encNat) q).length := by
   let encIn := encProd (encProd encNat encNat) (encProd encTMCPU encNat)
@@ -659,25 +647,25 @@ private lemma stepInstrTM_op_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : 
   have hlv := snd' (snd' hid)
   cases o with
   | const d v =>
-    exact (by space [WriteInfo.none] : ComputableInSpace
+    exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
       (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
         if v < q.1.2 then (⟨false, false, q.2.1.pc + 1, q.2.1.regs.set d.val v⟩,
           WriteInfo.none)
         else (⟨false, true, 0, []⟩, WriteInfo.none))
       encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
   | copy d src =>
-    exact (by space [WriteInfo.none] : ComputableInSpace
+    exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
       (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
         (⟨false, false, q.2.1.pc + 1, q.2.1.regs.set d.val (q.2.1.regs.getD src.val 0)⟩,
           WriteInfo.none))
       encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
   | load d _ =>
-    exact (by space [WriteInfo.none] : ComputableInSpace
+    exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
       (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
         (⟨false, false, q.2.1.pc + 1, q.2.1.regs.set d.val q.2.2⟩, WriteInfo.none))
       encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
   | store a src =>
-    exact (by space : ComputableInSpace
+    exact (by space : ComputableInSpaceWithOutput
       (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
         (⟨false, false, q.2.1.pc + 1, q.2.1.regs⟩,
           ⟨true, q.2.1.regs.getD a.val 0, q.2.1.regs.getD src.val 0⟩))
@@ -686,7 +674,7 @@ private lemma stepInstrTM_op_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : 
 
 private lemma stepInstrTM_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ}
     (ins : Option (Instr B r)) :
-    ComputableInSpace (stepInstrTM ins)
+    ComputableInSpaceWithOutput (stepInstrTM ins)
       (encProd (encProd encNat encNat) (encProd encTMCPU encNat)) (encProd encTMCPU encWriteInfo)
       fun q => q.1.1 + (encProd (encProd encNat encNat) (encProd encTMCPU encNat) q).length := by
   let encIn := encProd (encProd encNat encNat) (encProd encTMCPU encNat)
@@ -700,23 +688,23 @@ private lemma stepInstrTM_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ
   | some ins => cases ins with
     | rand _ _ => exact (budget_const _).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
     | halt i =>
-      exact (by space [WriteInfo.none] : ComputableInSpace
+      exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
         (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
           (⟨true, false, q.2.1.regs.getD i.val 0, []⟩, WriteInfo.none))
         encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
     | jump t =>
-      exact (by space [WriteInfo.none] : ComputableInSpace
+      exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
         (fun q : (ℕ × ℕ) × TMCPU × ℕ => (⟨false, false, t, q.2.1.regs⟩, WriteInfo.none))
         encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
     | branch c t => cases c with
       | eq i j =>
-        exact (by space [WriteInfo.none] : ComputableInSpace
+        exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
           (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
             (⟨false, false, if decide (q.2.1.regs.getD i.val 0 = q.2.1.regs.getD j.val 0)
               then t else q.2.1.pc + 1, q.2.1.regs⟩, WriteInfo.none))
           encIn encOut S).of_enc_eq fun ⟨⟨_, _⟩, _, _⟩ => rfl
       | lt i j =>
-        exact (by space [WriteInfo.none] : ComputableInSpace
+        exact (by space [WriteInfo.none] : ComputableInSpaceWithOutput
           (fun q : (ℕ × ℕ) × TMCPU × ℕ =>
             (⟨false, false, if decide (q.2.1.regs.getD i.val 0 < q.2.1.regs.getD j.val 0)
               then t else q.2.1.pc + 1, q.2.1.regs⟩, WriteInfo.none))
@@ -725,7 +713,7 @@ private lemma stepInstrTM_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ
 
 /-- `stepAdvanceTM p` is computable within `w + |encInput|` workspace for any `LinearSpaceBasis`. -/
 theorem stepAdvanceTM_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p : Program B r) :
-    ComputableInSpace (stepAdvanceTM p)
+    ComputableInSpaceWithOutput (stepAdvanceTM p)
       (encProd (encProd encNat encNat) (encProd encTMCPU encNat)) (encProd encTMCPU encWriteInfo)
       fun q => q.1.1 + (encProd (encProd encNat encNat) (encProd encTMCPU encNat) q).length := by
   let encIn := encProd (encProd encNat encNat) (encProd encTMCPU encNat)
@@ -735,9 +723,10 @@ theorem stepAdvanceTM_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p
     .of_le fun _ => Nat.le_add_left _ _
   have hid := budget_id hS
   have hs := fst' (snd' hid)
-  have hdisp := budget_dispatch (p.map some) none stepInstrTM (stepInstrTM_inSpace hB)
+  have hdisp := budget_dispatch (p.map some) none stepInstrTM (fun _ _ => stepInstrTM_inSpace hB _)
     (encTMCPU_pc_budget hs)
-  have hfh : ComputableInSpace (fun q : (ℕ × ℕ) × TMCPU × ℕ => q.2.1.faulted || q.2.1.halted)
+  have hfh :
+    ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × TMCPU × ℕ => q.2.1.faulted || q.2.1.halted)
       encIn encBool S := by space
   exact (budget_ite hfh (budget_prod hs (budget_const WriteInfo.none)) hdisp).of_enc_eq
     fun ⟨⟨_, _⟩, _, _⟩ => rfl
@@ -747,7 +736,7 @@ theorem stepAdvanceTM_inSpace {B : Basis} (hB : LinearSpaceBasis B) {r : ℕ} (p
 /-- `initMem x a` is computable from `(a, x)` in `(encNat a).length + Nat.log2 (encBits x).length`
 workspace. -/
 theorem initMem_inSpace :
-    ComputableInSpace (fun q : ℕ × List Bool => initMem q.2 q.1)
+    ComputableInSpaceWithOutput (fun q : ℕ × List Bool => initMem q.2 q.1)
       (encProd encNat encBits) encNat
       fun q => (encNat q.1).length + Nat.log2 (encBits q.2).length := by
   let S (q : ℕ × List Bool) := (encNat q.1).length + Nat.log2 (encBits q.2).length
@@ -764,7 +753,7 @@ theorem initMem_inSpace :
 
 /-- `initMem` with a general context `(x, aux)` where `x = q.2.1`. -/
 theorem initMem_ctx_inSpace {α : Type} {encA : α ↪ List Bool} :
-    ComputableInSpace (fun q : ℕ × (List Bool × α) => initMem q.2.1 q.1)
+    ComputableInSpaceWithOutput (fun q : ℕ × (List Bool × α) => initMem q.2.1 q.1)
       (encProd encNat (encProd encBits encA)) encNat
       fun q => (encNat q.1).length + Nat.log2 (encProd encBits encA q.2).length := by
   have hproj : ComputableInLogSpace (fun q : ℕ × (List Bool × α) => (q.1, q.2.1))
@@ -874,7 +863,7 @@ private lemma codeLookup_space_le (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) :
 
 /-- `codeLookup hi V M code tau` is computable in linear space. -/
 theorem codeLookup_inSpace :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun q : (ℕ × ℕ) × (ℕ × ℕ × ℕ) => codeLookup q.1.1 q.1.2 q.2.1 q.2.2.1 q.2.2.2)
       (encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat)))
       (encSilentOption encNat)
@@ -883,12 +872,13 @@ theorem codeLookup_inSpace :
   let encIn := encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))
   let init (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) : CodeLookupSt :=
     ⟨q.1.1 * q.1.2, q.1.2, q.2.2.2, q.2.1, q.2.2.1, none⟩
-  have hinit : ComputableInSpace init encIn encCodeLookupSt fun q => (encIn q).length := by
+  have hinit : ComputableInSpaceWithOutput init encIn encCodeLookupSt fun q => (encIn q).length :=
+    by
     space [init]
-  have hstep : ComputableInSpace codeLookupStep encCodeLookupSt encCodeLookupSt
+  have hstep : ComputableInSpaceWithOutput codeLookupStep encCodeLookupSt encCodeLookupSt
       fun st => (encCodeLookupSt st).length := by
     space [codeLookupStep]
-  have hdone : ComputableInSpace codeLookupDone encCodeLookupSt encBool
+  have hdone : ComputableInSpaceWithOutput codeLookupDone encCodeLookupSt encBool
       fun st => (encCodeLookupSt st).length := by
     space [codeLookupDone]
   have hspec := fun q : (ℕ × ℕ) × (ℕ × ℕ × ℕ) =>
@@ -899,7 +889,7 @@ theorem codeLookup_inSpace :
     (encNat q.2.2.1).length + 6)
   have hit := iterateUntil hinit hstep hdone hdn hlt (Q := fun q => B q + B q) (B := B)
     (fun q j hj => Nat.add_le_add (hlen q j hj) (hlen q j hj)) hlen
-  have hres' : ComputableInSpace
+  have hres' : ComputableInSpaceWithOutput
       (fun q : (ℕ × ℕ) × (ℕ × ℕ × ℕ) => codeLookup q.1.1 q.1.2 q.2.1 q.2.2.1 q.2.2.2)
       encIn (encSilentOption encNat) (fun q => (encIn q).length + (B q + B q) + B q) :=
     (encCodeLookupSt_res_budget hit).of_enc_eq fun q =>
@@ -1015,7 +1005,7 @@ private lemma codeStrictInc_space_le (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) :
 
 /-- `codeStrictInc hi V M code lo` is computable in linear space. -/
 theorem codeStrictInc_inSpace :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun q : (ℕ × ℕ) × (ℕ × ℕ × ℕ) => codeStrictInc q.1.1 q.1.2 q.2.1 q.2.2.1 q.2.2.2)
       (encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat)))
       encBool
@@ -1024,12 +1014,13 @@ theorem codeStrictInc_inSpace :
   let encIn := encProd (encProd encNat encNat) (encProd encNat (encProd encNat encNat))
   let init (q : (ℕ × ℕ) × (ℕ × ℕ × ℕ)) : CodeStrictSt :=
     ⟨q.1.1, q.1.1 * q.1.2, q.1.2, q.2.1, q.2.2.1, q.2.2.2, true, false⟩
-  have hinit : ComputableInSpace init encIn encCodeStrictSt fun q => (encIn q).length := by
+  have hinit : ComputableInSpaceWithOutput init encIn encCodeStrictSt fun q => (encIn q).length :=
+    by
     space [init]
-  have hstep : ComputableInSpace codeStrictStep encCodeStrictSt encCodeStrictSt
+  have hstep : ComputableInSpaceWithOutput codeStrictStep encCodeStrictSt encCodeStrictSt
       fun st => (encCodeStrictSt st).length := by
     space [codeStrictStep]
-  have hdone : ComputableInSpace CodeStrictSt.done encCodeStrictSt encBool
+  have hdone : ComputableInSpaceWithOutput CodeStrictSt.done encCodeStrictSt encBool
       fun st => (encCodeStrictSt st).length := by
     space
   choose n _ hdn hlt hok hlen using fun q : (ℕ × ℕ) × (ℕ × ℕ × ℕ) =>
@@ -1039,7 +1030,7 @@ theorem codeStrictInc_inSpace :
     (encNat q.2.2.1).length + max (encNat q.2.2.2).length (encNat q.1.1).length + 10)
   have hit := iterateUntil hinit hstep hdone hdn hlt (Q := fun q => B q + B q) (B := B)
     (fun q j hj => Nat.add_le_add (hlen q j hj) (hlen q j hj)) hlen
-  have hok' : ComputableInSpace
+  have hok' : ComputableInSpaceWithOutput
       (fun q : (ℕ × ℕ) × (ℕ × ℕ × ℕ) => codeStrictInc q.1.1 q.1.2 q.2.1 q.2.2.1 q.2.2.2)
       encIn encBool (fun q => (encIn q).length + (B q + B q) + B q) :=
     (encCodeStrictSt_ok_budget hit).of_enc_eq fun q => congrArg encBool (hok q).symm
@@ -1047,9 +1038,9 @@ theorem codeStrictInc_inSpace :
 
 /-- `logWidth k x.length` is computable from `x` in `Nat.log2 (encBits x).length` space. -/
 theorem logWidth_inSpace (k : ℕ) :
-    ComputableInSpace (fun x : List Bool => logWidth k x.length) encBits encNat
+    ComputableInSpaceWithOutput (fun x : List Bool => logWidth k x.length) encBits encNat
       fun x => Nat.log2 (encBits x).length := by
-  have hlog : ComputableInSpace (fun x : List Bool => Nat.log2 x.length) encBits encNat
+  have hlog : ComputableInSpaceWithOutput (fun x : List Bool => Nat.log2 x.length) encBits encNat
       fun x => Nat.log2 (encBits x).length := log2BitsLength
   have hmul := budget_natMul (budget_const k) (budget_natSucc hlog)
   exact hmul.of_enc_eq fun x => by simp [logWidth, Nat.log2_eq_log_two]
@@ -1057,15 +1048,16 @@ theorem logWidth_inSpace (k : ℕ) :
 /-- `2 ^ logWidth k x.length` is computable from `x` in
 `logWidth k x.length + Nat.log2 (encBits x).length` space. -/
 theorem twoPowLogWidth_inSpace (k : ℕ) :
-    ComputableInSpace (fun x : List Bool => 2 ^ logWidth k x.length) encBits encNat
+    ComputableInSpaceWithOutput (fun x : List Bool => 2 ^ logWidth k x.length) encBits encNat
       fun x => logWidth k x.length + Nat.log2 (encBits x).length :=
   budget_twoPow ((logWidth_inSpace k).mono_le fun _ => Nat.le_add_left _ _)
     (.of_le fun _ => Nat.le_add_right _ _)
 
 /-- `hpvBudgetMax T` is computable from `T` in linear space `(encNat T).length`. -/
 theorem hpvBudgetMax_inSpace :
-    ComputableInSpace hpvBudgetMax encNat encNat fun T => (encNat T).length := by
-  have hsz : ComputableInSpace Nat.size encNat encNat fun T => (encNat T).length := natSize
+    ComputableInSpaceWithOutput hpvBudgetMax encNat encNat fun T => (encNat T).length := by
+  have hsz : ComputableInSpaceWithOutput Nat.size encNat encNat fun T => (encNat T).length :=
+    natSize
   have hid := budget_id (enc := encNat) (.refl _)
   have hdiv := budget_natDiv hid hsz
   have hres := budget_natAdd (budget_natMul (budget_const 192) hdiv) (budget_const 3074)

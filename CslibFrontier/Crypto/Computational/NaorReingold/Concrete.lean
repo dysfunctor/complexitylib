@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.Realization.OpenOracleSimulation
+import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -1247,9 +1248,6 @@ private theorem length_encode_smul_le_nrGroupWordCap (d0 : F.Desc) (z : ZMod (F.
   exact hsm ▸ Finset.le_sup (f := fun j => (F.encode d0 (j • F.generator d0)).length)
     (Finset.mem_range.mpr (ZMod.val_lt z))
 
-private noncomputable def nrDDHTupleLog (d0 : F.Desc) (word : List Bool) : ℕ :=
-  ((List.range (F.order d0)).find? (fun j => F.encode d0 (j • F.generator d0) == word)).getD 0
-
 /-- Four-query `IsOraclePPT` DDH-tuple distinguisher for `F` on fixed descriptor `d0`: queries
 the `2`-bit prefix inputs `00, 10, 01, 11` (padded with `false`) and checks the DDH exponent
 product identity modulo `F.order d0` (scanning `O(F.order d0)` elements, which is `O(1)` in `n`
@@ -1264,11 +1262,11 @@ noncomputable def nrDDHTupleDistinguisher (inLen : ℕ → ℕ) (d0 : F.Desc) :
       let w₁₀ ← List.take (F.nrGroupWordCap d0) <$> ProbOracleComp.query ((), true :: false :: pad)
       let w₀₁ ← List.take (F.nrGroupWordCap d0) <$> ProbOracleComp.query ((), false :: true :: pad)
       let w₁₁ ← List.take (F.nrGroupWordCap d0) <$> ProbOracleComp.query ((), true :: true :: pad)
-      let z₀₀ := F.nrDDHTupleLog d0 w₀₀
-      let z₁₀ := F.nrDDHTupleLog d0 w₁₀
-      let z₀₁ := F.nrDDHTupleLog d0 w₀₁
-      let z₁₁ := F.nrDDHTupleLog d0 w₁₁
       let q := F.order d0
+      let z₀₀ := ofBits (F.findExpAux d0 w₀₀ (q - 1))
+      let z₁₀ := ofBits (F.findExpAux d0 w₁₀ (q - 1))
+      let z₀₁ := ofBits (F.findExpAux d0 w₀₁ (q - 1))
+      let z₁₁ := ofBits (F.findExpAux d0 w₁₁ (q - 1))
       pure (if z₀₀ = 0 then (z₁₀ == 0 && z₀₁ == 0 && z₁₁ == 0)
             else ((z₀₀ * z₁₁) % q == (z₁₀ * z₀₁) % q))
     else pure false
@@ -1288,56 +1286,32 @@ theorem isQueryBounded_nrDDHTupleDistinguisher (inLen : ℕ → ℕ) (d0 : F.Des
   · simp only [nrDDHTupleDistinguisher, hm, ↓reduceIte]
     exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le 4)
 
-@[local fun_prop]
-private theorem computableInPolyTime_nrDDHTupleLog (F : PrimeOrderGroupFamily) (d0 : F.Desc) :
-    ComputableInPolyTime (F.nrDDHTupleLog d0) encBits encNat := by
-  unfold nrDDHTupleLog
-  have hlist : ∀ elems : List ℕ, ComputableInPolyTime
-      (fun w => ((elems.find? (fun j => F.encode d0 (j • F.generator d0) == w)).getD 0))
-      encBits encNat := by
-    intro elems
-    induction elems with
-    | nil => simp only [List.find?_nil, Option.getD_none]; fun_prop
-    | cons j js ih =>
-      simp only [List.find?_cons]
-      have hcond : ComputableInPolyTime (fun w => F.encode d0 (j • F.generator d0) == w)
-          encBits encBool := by realize_ppt
-      exact (ComputableInPolyTime.ite hcond (ComputableInPolyTime.const j) ih).of_enc_eq
-        fun w => by cases F.encode d0 (j • F.generator d0) == w <;> simp
-  exact hlist (List.range (F.order d0))
-
 /-- Uniform strict `IsOraclePPT` realization of `nrDDHTupleDistinguisher` for fixed `d0`
 (`O(F.order d0)` discrete-log lookup is `O(1)` in `n`). -/
 theorem isOraclePPT_nrDDHTupleDistinguisher {inLen : ℕ → ℕ} (d0 : F.Desc)
     (hinLen : ComputableInPolyTime inLen encUnary encUnary) :
     IsOraclePPT encBool (F.nrDDHTupleDistinguisher inLen d0) := by
   have _ := hinLen
+  have _ := F.computableInPolyTime_findExpAux (F.order d0 - 1)
   realize_ppt [nrDDHTupleDistinguisher]
 
-private theorem nrDDHTupleLog_smul_generator (F : PrimeOrderGroupFamily) (d0 : F.Desc)
+private theorem ofBits_findExpAux_order_sub_one_eq (F : PrimeOrderGroupFamily) (d0 : F.Desc)
     (z : ZMod (F.order d0)) :
-    F.nrDDHTupleLog d0 (F.encode d0 (z • F.generator d0)) = z.val := by
-  have : NeZero (F.order d0) := ⟨(F.prime_order d0).ne_zero⟩
-  have hmem : (List.range (F.order d0)).find?
-      (fun j => F.encode d0 (j • F.generator d0) == F.encode d0 (z • F.generator d0)) =
-      some z.val := by
-    rw [List.find?_eq_some_iff_getElem]
-    refine ⟨?_, z.val, by simp [ZMod.val_lt], by simp, ?_⟩
-    · simp only [beq_iff_eq]
-      rw [← Nat.cast_smul_eq_nsmul (ZMod (F.order d0)), ZMod.natCast_zmod_val]
-    · intro k hkj
-      have hne_enc : F.encode d0 (k • F.generator d0) ≠ F.encode d0 (z • F.generator d0) := by
-        intro heq
-        have hsm := F.smul_generator_injective d0 (a₁ := (k : ZMod (F.order d0))) (a₂ := z) (by
-          dsimp only
-          rw [Nat.cast_smul_eq_nsmul (ZMod (F.order d0))]
-          exact F.encode_injective d0 heq)
-        have hkv : (k : ZMod (F.order d0)).val = k :=
-          ZMod.val_natCast_of_lt (hkj.trans (ZMod.val_lt z))
-        rw [← hkv, hsm] at hkj
-        exact lt_irrefl _ hkj
-      simp [List.getElem_range, hne_enc]
-  simp [nrDDHTupleLog, hmem]
+    ofBits (F.findExpAux d0 (F.encode d0 (z • F.generator d0)) (F.order d0 - 1)) = z.val := by
+  have hle : ∀ k w, ofBits (F.findExpAux d0 w k) ≤ k := fun k w => by
+    induction k with
+    | zero => simp [PrimeOrderGroupFamily.findExpAux, ofBits]
+    | succ k ih =>
+      dsimp only [PrimeOrderGroupFamily.findExpAux]
+      split_ifs
+      · simp [ofBits, Nat.foldr_bit_bits]
+      · omega
+  have hlt : ofBits (F.findExpAux d0 (F.encode d0 (z • F.generator d0)) (F.order d0 - 1)) <
+      F.order d0 :=
+    lt_of_le_of_lt (hle _ _) (Nat.sub_lt (F.prime_order d0).pos Nat.one_pos)
+  have hcast := F.ofBits_findExpAux_eq d0 z (F.order d0 - 1)
+    (Nat.le_sub_one_of_lt (ZMod.val_lt z))
+  simpa [ZMod.val_natCast_of_lt hlt] using congrArg ZMod.val hcast
 
 private theorem naorReingoldExp_pairPrefix (F : PrimeOrderGroupFamily) (d0 : F.Desc) {m : ℕ}
     (hm : 2 ≤ m) (α₀ : ZMod (F.order d0)) (α : Fin m → ZMod (F.order d0))
@@ -1363,7 +1337,7 @@ private theorem eval_naorReingoldWordRealGame_ddhTuple (inLen : ℕ → ℕ) (d0
     Probability.PMF.bind_eq_pure_of_forall_mem_support fun α _ => ?_
   simp only [naorReingoldEval, F.naorReingoldExp_pairPrefix d0 hm,
     List.take_of_length_le (F.length_encode_smul_le_nrGroupWordCap d0 _),
-    F.nrDDHTupleLog_smul_generator d0, Bool.false_eq_true, ↓reduceIte, mul_one]
+    F.ofBits_findExpAux_order_sub_one_eq d0, Bool.false_eq_true, ↓reduceIte, mul_one]
   by_cases h0 : α₀.val = 0
   · have hz : α₀ = 0 := ZMod.val_injective _ (by simpa using h0); simp [hz]
   · simp only [h0, ↓reduceIte]
@@ -1419,12 +1393,14 @@ private theorem eval_naorReingoldWordIdealGame_ddhTuple_le (inLen : ℕ → ℕ)
       PMF.pure_map, List.length_cons, List.length_replicate,
       show inLen n - 2 + 1 + 1 = inLen n by omega]
     have htake_log : ∀ x : BitString m, ∀ B : BitString m → ZMod (F.order d0),
-        F.nrDDHTupleLog d0 (List.take (F.nrGroupWordCap d0)
-          (F.encode d0 (B x • F.generator d0))) = (B x).val := fun x B => by
+        ofBits (F.findExpAux d0 (List.take (F.nrGroupWordCap d0)
+          (F.encode d0 (B x • F.generator d0))) (F.order d0 - 1)) = (B x).val := fun x B => by
       rw [List.take_of_length_le (F.length_encode_smul_le_nrGroupWordCap d0 (B x)),
-        F.nrDDHTupleLog_smul_generator d0]
+        F.ofBits_findExpAux_order_sub_one_eq d0]
     change (PMF.uniformOfFintype (BitString m → ZMod (F.order d0))).bind (fun B => PMF.pure (
-      if F.nrDDHTupleLog d0 (List.take _ (F.encode d0 (B (emb 0) • F.generator d0))) = 0 then _
+      if ofBits (F.findExpAux d0 (List.take _ (F.encode d0 (B (emb 0) • F.generator d0)))
+          (F.order d0 - 1)) = 0
+      then _
       else _)) = _
     simp_rw [htake_log]
     rw [← Probability.PMF.uniformOfFintype_pi_map_comp_embedding emb, PMF.bind_map]; rfl

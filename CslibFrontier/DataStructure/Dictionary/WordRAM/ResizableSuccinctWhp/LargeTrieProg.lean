@@ -56,9 +56,10 @@ certified in-place operations (`bufLookupRtProg`, `bufEverPresentRtProg`, `bufDe
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.realizesBounded_bufInitEmptyRt`:
   width-independent `RealizesBounded .exact` certificate for `bufInitEmptyRtProg` with zero extra
   scratch words.
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.bufInitEmptyRtProg_framedTriple`:
-  `Memory.FramedTriple` specification (memory cost at most `2`, write frame `rt.hdrSet`) yielding
-  `rt.MemRep emptyBufTrie` on zero-backed child and metadata regions.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.bufInitEmptyRtProg_framedTriple`,
+  `bufInitEmptyRtProg_writes_framedTriple`: `Memory.FramedTriple` specifications (memory cost at
+  most `2`, write frame `rt.hdrSet`), respectively yielding `rt.MemRep emptyBufTrie` on zero-backed
+  child and metadata regions and raw two-write without zeroedness assumptions.
 -/
 
 public section
@@ -270,6 +271,27 @@ theorem realizesBounded_bufInitEmptyRt :
       | exact hIA_fit
       | exact Nat.one_lt_two_pow_iff.mpr (by omega)
 
+/-- Raw header-write `Memory.FramedTriple` specification for `bufInitEmptyRtProg`: writes
+`nodeAlloc := 1` and `itemAlloc := 0` inside `rt.hdrSet` at memory cost at most `2` and leaves
+`s.frontier` unchanged, without requiring zeroed child or metadata regions. -/
+theorem bufInitEmptyRtProg_writes_framedTriple {w : ℕ} {rt : BufRt} {s : Memory.State}
+    (hv : rt.Valid w) (hfr : rt.inFrontier s.frontier) :
+    Memory.FramedTriple w s (bufInitEmptyRtProg rt) 2 rt.hdrSet fun _ t =>
+      t.frontier = s.frontier ∧
+      t.mem = Function.update (Function.update s.mem (rt.base + rt.hdrNA) 1)
+        (rt.base + rt.hdrIA) 0 := by
+  have hNA_mem : rt.base + rt.hdrNA ∈ rt.hdrSet := Or.inl rfl
+  have hIA_mem : rt.base + rt.hdrIA ∈ rt.hdrSet := Or.inr rfl
+  have hw4 := hv.four_le_w
+  have h1_fit : Fits w 1 := Nat.one_lt_two_pow_iff.mpr (by omega)
+  have h0_fit : Fits w 0 := Nat.two_pow_pos w
+  unfold bufInitEmptyRtProg
+  simp only [pure_bind]
+  refine Memory.FramedTriple.write_bind_of_mem
+    (lt_of_lt_of_le hv.hdrNA_lt_end hfr) h1_fit hNA_mem ?_
+  exact Memory.FramedTriple.write
+    (lt_of_lt_of_le hv.hdrIA_lt_end hfr) h0_fit hIA_mem ⟨rfl, rfl⟩
+
 /-- Framed specification for `bufInitEmptyRtProg`: writes `nodeAlloc := 1` and `itemAlloc := 0`
 inside `rt.hdrSet` at memory cost at most `2`, leaves `s.frontier` unchanged, and establishes
 `rt.MemRep emptyBufTrie` whenever `rt.childSet` and `rt.metaSet` hold all zeros initially. -/
@@ -282,30 +304,19 @@ theorem bufInitEmptyRtProg_framedTriple {w : ℕ} {rt : BufRt} {s : Memory.State
       t.mem = Function.update (Function.update s.mem (rt.base + rt.hdrNA) 1)
         (rt.base + rt.hdrIA) 0 ∧
       rt.MemRep emptyBufTrie t.mem := by
+  refine (bufInitEmptyRtProg_writes_framedTriple hv hfr).mono le_rfl fun _ t ⟨hft, hmem⟩ =>
+    ⟨hft, hmem, ?_⟩
   have hne := hv.hhdrNe
   have hna_lt := hv.hhdrNA
   have hia_lt := hv.hhdrIA
   have hcm := hv.hdisjCM
   have hmn := hv.hmaxNodesPos
-  have hw4 := hv.four_le_w
   have hw_pos := hv.hw_pos
-  have hNA_mem : rt.base + rt.hdrNA ∈ rt.hdrSet := Or.inl rfl
-  have hIA_mem : rt.base + rt.hdrIA ∈ rt.hdrSet := Or.inr rfl
-  have h1_fit : Fits w 1 := Nat.one_lt_two_pow_iff.mpr (by omega)
-  have h0_fit : Fits w 0 := Nat.two_pow_pos w
-  unfold bufInitEmptyRtProg
-  simp only [pure_bind]
-  refine Memory.FramedTriple.write_bind_of_mem
-    (lt_of_lt_of_le hv.hdrNA_lt_end hfr) h1_fit hNA_mem ?_
-  refine Memory.FramedTriple.write
-    (lt_of_lt_of_le hv.hdrIA_lt_end hfr) h0_fit hIA_mem ⟨rfl, rfl, ?_⟩
+  rw [hmem]
   refine BufRt.memRep_empty hmn ?_ ?_ (fun idx hidx => ?_) ?_
-  · dsimp only
-    rw [Function.update_of_ne (by omega), Function.update_self]
-  · dsimp only
-    exact Function.update_self _ _ _
-  · dsimp only
-    rw [readPacked_update_outside hw_pos hidx (Or.inl (by omega)),
+  · rw [Function.update_of_ne (by omega), Function.update_self]
+  · exact Function.update_self _ _ _
+  · rw [readPacked_update_outside hw_pos hidx (Or.inl (by omega)),
       readPacked_update_outside hw_pos hidx (Or.inl (by omega))]
     exact readPacked_eq_zero_of_zero_range hw_pos hidx fun a h1 h2 => hzeroC a ⟨h1, h2⟩
   · have hm2 : 2 < rt.metaEntries := by

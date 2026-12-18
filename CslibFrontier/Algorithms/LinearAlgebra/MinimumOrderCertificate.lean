@@ -20,7 +20,8 @@ transfer function `P / Q` **satisfies** it (`Cslib.LinearAlgebra.LowPassSpec.Sat
 some reference level `c > 0`, `Q (i ω) ≠ 0` on both bands and its squared gain `G` lies in
 `[c / 10 ^ (r / 10), c]` on `[0, ω_p]` and is at most `c / 10 ^ (a / 10)` on `[ω_s, ∞)`
 (`Complex.MeetsGainSpec`). The reference level is existential, so a specification read relative to
-the passband maximum and one read relative to any other level are both covered. The condition
+the passband maximum and one read relative to any other level are both covered. Ruling out the
+existential specification rules out both readings. The condition
 `Q (i ω) ≠ 0` is on the given pair `P, Q`, not on the reduced fraction: `X / X`, whose
 singularity at DC is removable, satisfies no specification with `0 ≤ ω_p`, although its reduced
 form `1` has no pole there. Cancel common factors before applying it.
@@ -48,7 +49,7 @@ here.
 ## Main definitions
 
 * `Cslib.LinearAlgebra.LowPassSpec`, `Cslib.LinearAlgebra.LowPassSpec.Satisfies`: the
-  specification and its meaning.
+  specification with an arbitrary reference level.
 * `Cslib.LinearAlgebra.MinOrderCert`, `Cslib.LinearAlgebra.minOrderCheck`: the certificate and the
   check.
 

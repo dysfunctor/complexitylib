@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.Bimatrix.Basic
 public import CslibFrontier.GameTheory.Strategic.Nash
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
 
 /-!
 # Bimatrix games as cost games

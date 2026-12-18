@@ -89,7 +89,7 @@ theorem exists_computableInO_decodeOutput_seeded {enc : α ↪ List Bool}
     (hgs : ComputableInPolyTime gs enc (encList encGateCode))
     (hX : ComputableInPolyTime X enc encBits)
     (hwf : ∀ a, ∀ g ∈ gs a, g.WellFormed (X a).length) :
-    ∃ A e : ℕ, ComputableInO
+    ∃ A e : ℕ, ComputableInOWithOutput
       (fun p : SeededInput gs => decodeOutput (gs p.input) (X p.input) p.seed)
       (SeededInput.encoding enc gs) encBits
       (fun p => 2 ^ (A * ((gs p.input).length + 1) /

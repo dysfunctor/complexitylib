@@ -143,7 +143,7 @@ theorem exists_builder : ∃ (k C : ℕ) (p : ℕ → ℕ → Code .exact (Regis
   obtain ⟨cuts, picked⟩ := ready i hit
   have supplies (t : Fin (bundleCount n j r * (3 * quarter (2 ^ j)))) (col : Fin 8) :
       z.mem (wb + t.val * 8 + col.val) =
-        (children i).term.width ((place i).motifAt t) (NativeAdmission.supplyOrder col) := by
+        (children i).term.width ((place i).motifAt t) (supplyOrder col) := by
     have ht : t.val < a.motifs := t.isLt
     have hc := col.isLt
     refine (below _ (by dsimp only [table]; omega)).trans ((widths t col).trans ?_)

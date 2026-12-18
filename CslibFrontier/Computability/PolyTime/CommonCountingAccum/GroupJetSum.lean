@@ -29,7 +29,7 @@ and shared accumulator-step certificate machinery for
 * `groupSumBody`, `streamGroupJetSumPrefix`, `streamGroupJetSum`, `groupJetSumCertificate`:
   streaming `2 ^ d` group sum with prefix bit-length bounds, fixed-denominator clearing
   (`cast_streamGroupJetSum_cleared`), cross-group factorization
-  (`toJetTable_prodJet_streamGroupJetSum`), explicit `ComputableInO` bounds, and
+  (`toJetTable_prodJet_streamGroupJetSum`), explicit `ComputableInOWithOutput` bounds, and
   `ComputableInPolySpace`.
 
 ## References
@@ -101,10 +101,11 @@ theorem applyAccumCombine_polyTime (combine : (ℕ × ℕ) → JetRows → ρ �
         ((dims, ctx), combine dims acc (cb_eval (ctx, w))))
       (encProd encΩ (encJetAccum encCtx)) (encJetAccum encCtx) :=
   (NativeCertificate.linear
-    ((ComputableInO.fst (encProd (encProd encUnary encUnary) encCtx) encIntTable).comp_linear
-      (ComputableInO.snd encΩ (encJetAccum encCtx)))).prod
+    ((ComputableInOWithOutput.fst
+      (encProd (encProd encUnary encUnary) encCtx) encIntTable).comp_linear
+      (ComputableInOWithOutput.snd encΩ (encJetAccum encCtx)))).prod
     ((NativeCertificate.ofPolyTime (applyAccumCombine_polyTime combine hcomb)).comp
-      ((NativeCertificate.linear (ComputableInO.of_eq fun _ => rfl)).prod
+      ((NativeCertificate.linear (ComputableInOWithOutput.of_eq fun _ => rfl)).prod
         (ceval.comp (NativeCertificate.ofPolyTime prepareAccumEval_polyTime))))
 
 /-- `accumStepBodyCertificate` is polynomial when the evaluator certificate is polynomial. -/
@@ -145,7 +146,8 @@ theorem exists_accumStepBodyCertificate_time_le (combine : (ℕ × ℕ) → JetR
   have hcComb := NativeCertificate.ofPolyTime_isPolynomial
     (applyAccumCombine_polyTime (encCtx := encCtx) (encΩ := encΩ) combine hcomb)
   have hcArg_sp : HasPolySpace
-      ((NativeCertificate.linear (ComputableInO.of_eq fun _ => rfl)).prod (ceval.comp cPrep)) :=
+      ((NativeCertificate.linear (ComputableInOWithOutput.of_eq fun _ => rfl)).prod
+        (ceval.comp cPrep)) :=
     hasPolySpace_prod .self (hasPolySpace_comp hceval hcPrep.2)
   have hover_pb : PolyBounded (fun st => (encProd encΩ (encJetAccum encCtx) st).length)
       (fun st => 2 * (encProd encΩ (encJetAccum encCtx) st).length + cPrep.time st +
@@ -270,7 +272,7 @@ noncomputable abbrev groupSumBodyCertificate {evalGroupProd : α × (ℕ × List
       (BooleanFold.encCallbackInput (encJetAccum encCtx)) (encJetAccum encCtx) :=
   ((accumStepBodyCertificate (ρ := JetRows)
       (fun p acc y => addJet p.1 p.2 acc y) combineGroupAdd_polyTime cprod).comp
-    (NativeCertificate.linear (ComputableInO.of_eq
+    (NativeCertificate.linear (ComputableInOWithOutput.of_eq
       (f := fun p : BooleanFold.CallbackInput (((ℕ × ℕ) × α) × JetRows) =>
         ((p.width, p.word), p.acc)) fun _ => rfl))).congr
     fun ⟨⟨_, _⟩, ⟨⟨_, _⟩, _⟩, _⟩ => rfl
@@ -301,7 +303,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
         (BooleanFold.runPrefix (groupSumBody evalGroupProd) (d x) j
           (((J x, ℓ x), ctx x), zeroJet (J x) (ℓ x)))).length + 1) ^ dt) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
-      ComputableInO (fun x => streamGroupJetSum evalGroupProd (J x) (ℓ x) (d x) (ctx x))
+      ComputableInOWithOutput (fun x => streamGroupJetSum evalGroupProd (J x) (ℓ x) (d x) (ctx x))
         encIn encIntTable (fun x => (2 ^ d x + 1) * (R x + P x)) P := by
   obtain ⟨M_bits, hM_pb, hM_le⟩ := exists_natAbs_rowEntry_le_two_pow
     (NativeCertificate.polyBounded_length_of_space hcprod_sp)
@@ -355,7 +357,7 @@ private theorem groupJetSum_run_inO {J ℓ d : ι → ℕ} {ctx : ι → α}
     ((⟨_, _, hcomp⟩ : NativeCertificate _ encIn _).post
       (BooleanFold.encStreamAcc_acc_inO (encJetAccum encCtx)))).computes⟩
 
-/-- Explicit `ComputableInO` time `O((2 ^ d + 1) * P)` and space `O(P)` bound for
+/-- Explicit `ComputableInOWithOutput` time `O((2 ^ d + 1) * P)` and space `O(P)` bound for
 `streamGroupJetSum`. -/
 theorem computableInO_streamGroupJetSum {J ℓ d : ι → ℕ} {ctx : ι → α}
     {evalGroupProd : α × (ℕ × List Bool) → JetRows}
@@ -364,7 +366,7 @@ theorem computableInO_streamGroupJetSum {J ℓ d : ι → ℕ} {ctx : ι → α}
     (hprod : ComputableInPolyTime evalGroupProd
       (encGroupProdInput encCtx) encIntTable) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
-      ComputableInO (fun x => streamGroupJetSum evalGroupProd (J x) (ℓ x) (d x) (ctx x))
+      ComputableInOWithOutput (fun x => streamGroupJetSum evalGroupProd (J x) (ℓ x) (d x) (ctx x))
         encIn encIntTable (fun x => (2 ^ d x + 1) * P x) P := by
   have hcprod := NativeCertificate.ofPolyTime_isPolynomial hprod
   obtain ⟨ct, dt, hvt⟩ := (BooleanFold.visitCertificate_isPolynomial _

@@ -25,7 +25,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.Nat.Log2
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Prod
@@ -87,7 +86,7 @@ neither `(encIn a).length ≤ t a` nor time-constructibility), and arbitrary blo
   **multi-bit transducers** `f : α → β` (streaming arbitrarily long outputs up to `t a` onto the
   uncharged write-only output tape): an evaluator-generic reduction (`exists_space_of_evaluator`)
   together with TreeEval-free Hopcroft–Paul–Valiant pebbling instantiations (`exists_space_div_log`,
-  `ComputableInTimeAndSpaceOfLength.exists_space_div_log`, `ComputableInBigO.exists_space_div_log`,
+  `ComputableInTimeAndSpaceOfLength.exists_space_div_log`, `ComputableInO.exists_space_div_log`,
   and output-charged `computableInSpace_div_log_of_length_le`).
 
 ## Main definitions
@@ -114,10 +113,11 @@ neither `(encIn a).length ≤ t a` nor time-constructibility), and arbitrary blo
 * `Turing.MultiTapeTM.ComputableInTimeAndSpaceOfLength.exists_space_div_log`: length-indexed
   counterpart producing a length-indexed halting clock and `O(max n (t n) / (log₂ (...) + 1) + 1)`
   work-tape space.
-* `Turing.MultiTapeTM.ComputableInBigO.exists_space_div_log`: uncharged asymptotic workspace
+* `Turing.MultiTapeTM.ComputableInO.exists_space_div_log`: uncharged asymptotic workspace
   `O(max |x| T / (log₂ (max |x| T) + 1))` for arbitrary multi-bit transducers.
 * `Turing.MultiTapeTM.ComputableInTimeAndSpace.computableInSpace_div_log_of_length_le`: charged
-  `ComputableInSpace` certificate whenever `|encOut (f a)|` is bounded by the `t / log₂ t` budget.
+  `ComputableInSpaceWithOutput` certificate whenever `|encOut (f a)|` is bounded by the `t / log₂ t`
+  budget.
 
 ## References
 
@@ -1362,7 +1362,7 @@ private theorem bitProbeTM_spec {k : ℕ} {Q : Type} (M : MultiTapeTM k Bool Q)
 
 section StreamingTransducer
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 open MultiTapePTM.BlockComputation
 
 /-- Synthesize the virtual bit of `virtWord w mode j` at index `pos` from `(N, mode, j)` and the
@@ -1465,37 +1465,37 @@ private theorem virtCallee_runFrom (E : ScheduleSearch.Evaluator) (k' : ℕ)
 
 private theorem virtCallee_query_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
-    ComputableInSpace (virtCallee E k' P).query (encVirtCallee E) encNat
+    ComputableInSpaceWithOutput (virtCallee E k' P).query (encVirtCallee E) encNat
       (fun x => (encVirtCallee E x).length) := by
   have _ := (Driver.machine_linearSpace E k' P).query
   space [virtCallee]
 
 private theorem virtCallee_next_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
-    ComputableInSpace (virtCallee E k' P).next
+    ComputableInSpaceWithOutput (virtCallee E k' P).next
       (QueryMachine.encStateRead (encVirtCallee E)) (encVirtCallee E)
       (fun p => (QueryMachine.encStateRead (encVirtCallee E) p).length) := by
   have _ := (Driver.machine_linearSpace E k' P).query
   have _ := (Driver.machine_linearSpace E k' P).next
   have _ := natSize
-  have _ : ComputableInSpace (fun p : VirtCalleeState E × Option Bool => encNat p.1.1.2.2)
+  have _ : ComputableInSpaceWithOutput (fun p : VirtCalleeState E × Option Bool => encNat p.1.1.2.2)
       (QueryMachine.encStateRead (encVirtCallee E)) encBits
       (fun p => (QueryMachine.encStateRead (encVirtCallee E) p).length) :=
-    budget_comp_linear (of_inO (ComputableInO.of_eq (encIn := encNat) (encMid := encBits)
+    budget_comp_linear (of_inO (ComputableInOWithOutput.of_eq (encIn := encNat) (encMid := encBits)
       (f := encNat) fun _ => rfl)) (by space)
   dsimp only [virtCallee, virtBit]
   space
 
 private theorem virtCallee_halted_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
-    ComputableInSpace (virtCallee E k' P).halted (encVirtCallee E) encBool
+    ComputableInSpaceWithOutput (virtCallee E k' P).halted (encVirtCallee E) encBool
       (fun x => (encVirtCallee E x).length) :=
   (budget_comp_linear (Driver.machine_linearSpace E k' P).halted
     (snd encVirtArgs (Driver.encState E))).of_enc_eq fun _ => rfl
 
 private theorem virtCallee_finish_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
-    ComputableInSpace (virtCallee E k' P).finish (encVirtCallee E) encBits
+    ComputableInSpaceWithOutput (virtCallee E k' P).finish (encVirtCallee E) encBits
       (fun x => (encVirtCallee E x).length) :=
   (budget_comp_linear (Driver.machine_linearSpace E k' P).finish
     (snd encVirtArgs (Driver.encState E))).of_enc_eq fun _ => rfl
@@ -1545,19 +1545,19 @@ private noncomputable abbrev encStreamLoop (E : ScheduleSearch.Evaluator) :
 
 private theorem streamRequest_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
-    ComputableInSpace (streamRequest E k' P) encStreamCaller (encOption (encVirtCallee E))
+    ComputableInSpaceWithOutput (streamRequest E k' P) encStreamCaller (encOption (encVirtCallee E))
       (fun s => (encStreamCaller s).length) := by
   space [streamRequest]
 
 private theorem streamResume_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
-    ComputableInSpace (fun p : StreamCaller × VirtCalleeState E =>
+    ComputableInSpaceWithOutput (fun p : StreamCaller × VirtCalleeState E =>
         streamResume E k' P p.1 p.2)
       (encProd encStreamCaller (encVirtCallee E)) encStreamCaller
       (fun p => (encProd encStreamCaller (encVirtCallee E) p).length) := by
   have hfin := budget_comp_linear (virtCallee_finish_inSpace E k' P)
     (snd encStreamCaller (encVirtCallee E))
-  have _ : ComputableInSpace
+  have _ : ComputableInSpaceWithOutput
       (fun p : StreamCaller × VirtCalleeState E =>
         ((Driver.machine E k' P).finish p.2.2).headD false)
       (encProd encStreamCaller (encVirtCallee E)) encBool
@@ -1566,19 +1566,19 @@ private theorem streamResume_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
   space [streamResume]
 
 private theorem streamCaller_next_inSpace :
-    ComputableInSpace streamCaller.next (QueryMachine.encStateRead encStreamCaller)
+    ComputableInSpaceWithOutput streamCaller.next (QueryMachine.encStateRead encStreamCaller)
       encStreamCaller (fun p => (QueryMachine.encStateRead encStreamCaller p).length) := by
   space [streamCaller]
 
 private theorem streamCaller_emit_inSpace :
-    ComputableInSpace streamCaller.emit (QueryMachine.encStateRead encStreamCaller)
+    ComputableInSpaceWithOutput streamCaller.emit (QueryMachine.encStateRead encStreamCaller)
       encBits (fun p => (QueryMachine.encStateRead encStreamCaller p).length) := by
   have _ := of_finite (encIn := encBool) (encB := encBits) (fun b : Bool => [b])
   dsimp only [streamCaller]
   space
 
 private theorem streamCaller_halted_inSpace :
-    ComputableInSpace streamCaller.halted encStreamCaller encBool
+    ComputableInSpaceWithOutput streamCaller.halted encStreamCaller encBool
       (fun s => (encStreamCaller s).length) := by
   space [streamCaller]
 
@@ -1607,7 +1607,7 @@ private noncomputable def streamDriver (E : ScheduleSearch.Evaluator) (k' : ℕ)
 
 private theorem streamDriver_query_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
-    ComputableInSpace (streamDriver E k' P).query (encStreamDriver E) encNat
+    ComputableInSpaceWithOutput (streamDriver E k' P).query (encStreamDriver E) encNat
       (fun a => (encStreamDriver E a).length) :=
   sumElim QueryMachine.InputLength.query_inSpace
     (QueryMachine.withCalls_query_inSpace streamCaller (virtCallee E k' P)
@@ -1616,12 +1616,12 @@ private theorem streamDriver_query_inSpace (E : ScheduleSearch.Evaluator) (k' : 
 
 private theorem streamDriver_next_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
-    ComputableInSpace (streamDriver E k' P).next
+    ComputableInSpaceWithOutput (streamDriver E k' P).next
       (QueryMachine.encStateRead (encStreamDriver E)) (encStreamDriver E)
       (fun a => (QueryMachine.encStateRead (encStreamDriver E) a).length) := by
   have _ := QueryMachine.InputLength.next_inSpace
   have _ := QueryMachine.InputLength.halted_inSpace
-  have _ : ComputableInSpace QueryMachine.InputLength.State.index _ _ _ :=
+  have _ : ComputableInSpaceWithOutput QueryMachine.InputLength.State.index _ _ _ :=
     QueryMachine.InputLength.query_inSpace
   have _ := QueryMachine.withCalls_next_inSpace streamCaller (virtCallee E k' P)
     (streamRequest E k' P) (streamResume E k' P) encStreamCaller (encVirtCallee E)
@@ -1640,7 +1640,7 @@ private theorem streamDriver_next_inSpace (E : ScheduleSearch.Evaluator) (k' : �
 
 private theorem streamDriver_emit_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
-    ComputableInSpace (streamDriver E k' P).emit
+    ComputableInSpaceWithOutput (streamDriver E k' P).emit
       (QueryMachine.encStateRead (encStreamDriver E)) encBits
       (fun a => (QueryMachine.encStateRead (encStreamDriver E) a).length) := by
   have hloop_emit := QueryMachine.withCalls_emit_inSpace streamCaller (virtCallee E k' P)
@@ -1650,7 +1650,7 @@ private theorem streamDriver_emit_inSpace (E : ScheduleSearch.Evaluator) (k' : �
 
 private theorem streamDriver_halted_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
-    ComputableInSpace (streamDriver E k' P).halted (encStreamDriver E) encBool
+    ComputableInSpaceWithOutput (streamDriver E k' P).halted (encStreamDriver E) encBool
       (fun a => (encStreamDriver E a).length) :=
   sumElim (budget_const false)
     (QueryMachine.withCalls_halted_inSpace streamCaller (virtCallee E k' P)
@@ -1659,7 +1659,7 @@ private theorem streamDriver_halted_inSpace (E : ScheduleSearch.Evaluator) (k' :
 
 private theorem streamDriver_finish_inSpace (E : ScheduleSearch.Evaluator) (k' : ℕ)
     (P : OuterSearch.Parameters) :
-    ComputableInSpace (streamDriver E k' P).finish (encStreamDriver E) encBits
+    ComputableInSpaceWithOutput (streamDriver E k' P).finish (encStreamDriver E) encBits
       (fun a => (encStreamDriver E a).length) :=
   budget_const []
 
@@ -2320,17 +2320,17 @@ theorem ComputableInTimeAndSpaceOfLength.exists_space_div_log
   exact ⟨c, t', ht'⟩
 
 /-- **Uncharged asymptotic `O(T / log₂ T)` workspace for multi-bit transducers.** -/
-theorem ComputableInBigO.exists_space_div_log
+theorem ComputableInO.exists_space_div_log
     {α β : Type*} {f : α → β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
     {T S : α → ℕ}
-    (h : ComputableInBigO f encIn encOut T S) :
+    (h : ComputableInO f encIn encOut T S) :
     ∃ T' : α → ℕ,
-      ComputableInBigO f encIn encOut T'
+      ComputableInO f encIn encOut T'
         fun a => max (encIn a).length (T a) /
           (Nat.log2 (max (encIn a).length (T a)) + 1) := by
   obtain ⟨cT, hcT⟩ := h
   obtain ⟨cS, t', hsim⟩ := hcT.exists_space_div_log
-  refine ⟨t', ComputableInBigO.of_bounds hsim (.refl t') ⟨cS * (4 * cT + 5), fun a => ?_⟩⟩
+  refine ⟨t', ComputableInO.of_bounds hsim (.refl t') ⟨cS * (4 * cT + 5), fun a => ?_⟩⟩
   set x := max (encIn a).length (T a)
   set y := max (encIn a).length (cT * (T a + 1))
   have hy : y ≤ (cT + 1) * x + cT := by
@@ -2346,7 +2346,8 @@ theorem ComputableInBigO.exists_space_div_log
     nlinarith
   exact (Nat.mul_le_mul_left cS h3).trans_eq (Nat.mul_assoc _ _ _).symm
 
-/-- **Charged `ComputableInSpace` Hopcroft–Paul–Valiant certificate** whenever the encoded output
+/-- **Charged `ComputableInSpaceWithOutput` Hopcroft–Paul–Valiant certificate** whenever the encoded
+output
 length is itself bounded up to a constant by `max |encIn a| (t a) / (log₂ (...) + 1)`. -/
 theorem ComputableInTimeAndSpace.computableInSpace_div_log_of_length_le
     {α β : Type*} {f : α → β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
@@ -2355,10 +2356,10 @@ theorem ComputableInTimeAndSpace.computableInSpace_div_log_of_length_le
     (hlen : (fun a => (encOut (f a)).length) ≼
       fun a => max (encIn a).length (t a) /
         (Nat.log2 (max (encIn a).length (t a)) + 1)) :
-    ComputableInSpace f encIn encOut
+    ComputableInSpaceWithOutput f encIn encOut
       fun a => max (encIn a).length (t a) /
         (Nat.log2 (max (encIn a).length (t a)) + 1) := by
-  obtain ⟨T', hbig⟩ := (ComputableInBigO.of_bounds h (.refl t) (.refl s)).exists_space_div_log
-  exact ComputableInSpace.of_inO (hbig.with_output_bound hlen)
+  obtain ⟨T', hbig⟩ := (ComputableInO.of_bounds h (.refl t) (.refl s)).exists_space_div_log
+  exact ComputableInSpaceWithOutput.of_inO (hbig.with_output_bound hlen)
 
 end Turing.MultiTapeTM

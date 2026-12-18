@@ -24,25 +24,28 @@ row on every draw. This is idea 6 in issue #474: the dense atoms of the OpenAI p
 channels on one seed space `κ`: a *rank channel* `Y`, over whose retained set the row gate ranks
 the row, and a *usage channel* `Yt`, which masks the table. In the preprint, `Y` and `Yt` retain at
 rates `a` and `t ≤ a`. For a draw `s`, the row gate is `R = ρ (rank_K {G x w / a : Y s w})`
-(`Matrix.rowGate`). The *preparatory value* is `h (G x y / a) · R` (`Matrix.atomPrep`), and its
-conditional mean given `Yt(y)` is the *normalizer* `q_y` (`Matrix.atomNormalizer`). The atom is
+(`Cslib.LogSpaceDerandomization.rowGate`). The *preparatory value* is `h (G x y / a) · R`
+(`Cslib.LogSpaceDerandomization.atomPrep`), and its conditional mean given `Yt(y)` is the
+*normalizer* `q_y` (`Cslib.LogSpaceDerandomization.atomNormalizer`). The atom is
 `1{Yt s y} · k (G x y / a) · R / c(q_y)`, with the clipped denominator `c(q) = max (1/2) (min 1 q)`
-(`Matrix.denseAtom`) [OpenAI2026LogSpace, (5.10), (5.11)].
+(`Cslib.LogSpaceDerandomization.denseAtom`) [OpenAI2026LogSpace, (5.10), (5.11)].
 
 **The identity** [OpenAI2026LogSpace, Lemma 5.1]. Suppose `h = 1` wherever `k ≠ 0`, the row has
 mass at most `M`, `ρ ∈ [0, 1]` is one through `η > 0`, each vertex `w ≠ y` is retained by `Y`
 on at most a `c a` fraction of the draws with `Yt(y)`, and `K ≥ 2 (1 + c M / η)`. Then the gate
-is full on at least half of these draws (`Matrix.card_filter_rowGate_lt_one_mul_le`), so
-`q_y ≥ 1/2`. The clipping does nothing, and the conditional mean of the atom is exactly
-`k (G x y / a)` (`Matrix.expect_denseAtom`). The atom is bounded by `2 |k (G x y / a)|`
-(`Matrix.abs_denseAtom_le`). The preprint takes `K` larger, so that the gate fails with
-probability at most `1/8` and `q_y ≥ 7/8`; the identity only needs `q_y ≥ 1/2`.
+is full on at least half of these draws
+(`Cslib.LogSpaceDerandomization.card_filter_rowGate_lt_one_mul_le`), so `q_y ≥ 1/2`. The clipping
+does nothing, and the conditional mean of the atom is exactly `k (G x y / a)`
+(`Cslib.LogSpaceDerandomization.expect_denseAtom`). The atom is bounded by `2 |k (G x y / a)|`
+(`Cslib.LogSpaceDerandomization.abs_denseAtom_le`). The preprint takes `K` larger, so that the gate
+fails with probability at most `1/8` and `q_y ≥ 7/8`; the identity only needs `q_y ≥ 1/2`.
 
 **Row support** [OpenAI2026LogSpace, Lemma 5.5, first part]. If `k` vanishes through `e`, `ρ`
 vanishes from `g ≤ e` on, and `Yt ⊆ Y`, then on every draw the row has fewer than `K` nonzero
-atom entries (`Matrix.card_filter_denseAtom_ne_zero_lt`). The same holds for the preparatory
-values and any other `m (G x y / a) · R` (`Matrix.card_filter_mul_rowGate_ne_zero_lt`). This
-holds for every real matrix, with no sign or accuracy hypothesis.
+atom entries (`Cslib.LogSpaceDerandomization.card_filter_denseAtom_ne_zero_lt`). The same holds for
+the preparatory values and any other `m (G x y / a) · R`
+(`Cslib.LogSpaceDerandomization.card_filter_mul_rowGate_ne_zero_lt`). This holds for every real
+matrix, with no sign or accuracy hypothesis.
 
 **Bins** [OpenAI2026LogSpace, (5.6), (5.7)]. For a switch `χ`, zero through `1/2` and one from
 `1`, and decreasing scales `b`, the weights `ω₀(w) = χ (w / b₀)` and
@@ -54,19 +57,21 @@ formed.
 
 ## Main definitions
 
-* `Matrix.atomPrep`, `Matrix.atomNormalizer`, `Matrix.denseAtom`: the dense atom.
+* `Cslib.LogSpaceDerandomization.atomPrep`, `Cslib.LogSpaceDerandomization.atomNormalizer`,
+  `Cslib.LogSpaceDerandomization.denseAtom`: the dense atom.
 * `Cslib.binWeight`: the bin weights.
 
 ## Main results
 
 * `Finset.expect_mul_div_clip_eq`, `Cslib.abs_mul_div_clip_le`: bias removal and magnitude bound
   for dividing by a clipped gate normalizer.
-* `Matrix.denseAtom_nonneg`: nonnegativity from nonnegative cutoffs and gates.
-* `Matrix.expect_denseAtom`, `Matrix.expect_denseAtom_of_retentionChannels`: the dense atom
-  identity.
-* `Matrix.abs_denseAtom_le`: the atom is bounded.
-* `Matrix.card_filter_mul_rowGate_ne_zero_lt`, `Matrix.card_filter_denseAtom_ne_zero_lt`: row
-  support.
+* `Cslib.LogSpaceDerandomization.denseAtom_nonneg`: nonnegativity from nonnegative cutoffs and
+  gates.
+* `Cslib.LogSpaceDerandomization.expect_denseAtom`,
+  `Cslib.LogSpaceDerandomization.expect_denseAtom_of_retentionChannels`: the dense atom identity.
+* `Cslib.LogSpaceDerandomization.abs_denseAtom_le`: the atom is bounded.
+* `Cslib.LogSpaceDerandomization.card_filter_mul_rowGate_ne_zero_lt`,
+  `Cslib.LogSpaceDerandomization.card_filter_denseAtom_ne_zero_lt`: row support.
 * `Cslib.sum_range_binWeight`, `Cslib.sum_range_mul_binWeight`, `Cslib.binWeight_nonneg`,
   `Cslib.binWeight_succ_ne_zero`: the bins.
 
@@ -121,7 +126,8 @@ theorem abs_mul_div_clip_le {m γ : ℝ} (hγ0 : 0 ≤ γ) (hγ1 : γ ≤ 1) (q 
 
 end Cslib
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {V κ : Type*} [Fintype V]
 
@@ -263,7 +269,7 @@ theorem denseAtom_nonneg {H : Matrix V V ℝ}
 
 end Nonneg
 
-end Matrix
+end Cslib.LogSpaceDerandomization
 
 namespace Cslib
 

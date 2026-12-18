@@ -24,18 +24,19 @@ public section
 
 namespace Turing.NondeterministicQueryMachine
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Linear-space callback steps give a linear-space dispatched step with the same read and
 selector encoding. -/
 theorem dispatch_next_inSpace {σ τ : Type}
     (left : NondeterministicQueryMachine σ) (right : NondeterministicQueryMachine τ)
     (encL : σ ↪ List Bool) (encR : τ ↪ List Bool)
-    (hleft : ComputableInSpace left.next (encProd encL encReadChoice) encL
+    (hleft : ComputableInSpaceWithOutput left.next (encProd encL encReadChoice) encL
       fun p => (encProd encL encReadChoice p).length)
-    (hright : ComputableInSpace right.next (encProd encR encReadChoice) encR
+    (hright : ComputableInSpaceWithOutput right.next (encProd encR encReadChoice) encR
       fun p => (encProd encR encReadChoice p).length) :
-    ComputableInSpace (left.dispatch right).next (encProd (encSum encL encR) encReadChoice)
+    ComputableInSpaceWithOutput (left.dispatch right).next
+      (encProd (encSum encL encR) encReadChoice)
       (encSum encL encR) fun p => (encProd (encSum encL encR) encReadChoice p).length := by
   space [dispatch]
 

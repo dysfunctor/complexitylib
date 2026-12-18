@@ -18,7 +18,6 @@ import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

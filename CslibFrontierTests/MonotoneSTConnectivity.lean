@@ -69,22 +69,28 @@ example {s t : Fin (2 ^ 1000)} (hst : s ≠ t) :
 /-- **The circuit bound instantiated** on an actual monotone circuit, the formula of
 `Cslib.Circuits.Monotone.exists_computes_of_monotone`. -/
 example {s t : Fin (2 ^ 1000)} (hst : s ≠ t) :
-    ∃ C : Circuit Monotone.signature (edgeCount (2 ^ 1000)) 1,
-      C.Computes interpretation (single (stConnectivity s t)) ∧ 7781 ≤ C.depthWith binaryCost := by
+    (∃ C : Circuit Monotone.signature (edgeCount (2 ^ 1000)) 1,
+      C.Computes interpretation (single (stConnectivity s t))) ∧
+      ∀ C : Circuit Monotone.signature (edgeCount (2 ^ 1000)) 1,
+        C.Computes interpretation (single (stConnectivity s t)) →
+        7781 ≤ C.depthWith binaryCost := by
   obtain ⟨F, hF⟩ := exists_computes_of_monotone (monotone_stConnectivity s t)
-  refine ⟨F.toCircuit, hF.toCircuit, ?_⟩
-  have h := sq_log_le_mul_depthWith_add_of_computes_stConnectivity hst hF.toCircuit
+  refine ⟨⟨F.toCircuit, hF.toCircuit⟩, fun D hD => ?_⟩
+  have h := sq_log_le_mul_depthWith_add_of_computes_stConnectivity hst hD
   rw [Nat.log_pow one_lt_two] at h
   omega
 
 /-- **The formula size bound instantiated** on an actual monotone formula:
 `1000 ² / 2 ^ 9 - 9 = 1944`. -/
 example {s t : Fin (2 ^ 1000)} (hst : s ≠ t) :
-    ∃ F : Formula Monotone.signature (edgeCount (2 ^ 1000)),
-      F.Computes interpretation (stConnectivity s t) ∧ 2 ^ 1944 ≤ F.leafSize := by
+    (∃ F : Formula Monotone.signature (edgeCount (2 ^ 1000)),
+      F.Computes interpretation (stConnectivity s t)) ∧
+      ∀ F : Formula Monotone.signature (edgeCount (2 ^ 1000)),
+        F.Computes interpretation (stConnectivity s t) →
+        2 ^ 1944 ≤ F.leafSize := by
   obtain ⟨F, hF⟩ := exists_computes_of_monotone (monotone_stConnectivity s t)
-  refine ⟨F, hF, ?_⟩
-  have h := two_pow_le_leafSize_of_computes_stConnectivity hst hF
+  refine ⟨⟨F, hF⟩, fun G hG => ?_⟩
+  have h := two_pow_le_leafSize_of_computes_stConnectivity hst hG
   rw [Nat.log_pow one_lt_two, show (1000 ^ 2 / 2 ^ 9 - 9 : ℕ) = 1944 by norm_num] at h
   exact h
 

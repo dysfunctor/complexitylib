@@ -13,8 +13,9 @@ import CslibFrontierTests.HierarchyCutoffs
 set_option linter.privateModule false
 
 namespace SingleRegression
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
-    Matrix.HierarchyParams.H4RankEnvironment
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
+    Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 open scoped BigOperators
 noncomputable section
 local instance (p : Prop) : Decidable p := Classical.propDecidable p

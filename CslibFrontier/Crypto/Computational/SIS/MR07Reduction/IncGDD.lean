@@ -266,20 +266,6 @@ private theorem one_le_q_mul_s_of_dualMass {n q : ℕ} (hn : 1 ≤ n) (hq : 1 �
   have hqR : (1 : ℝ) ≤ q := by exact_mod_cast hq
   nlinarith
 
-private theorem mem_dual_intLatticeReal_iff (w : ℝ) :
-    w ∈ LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) intLatticeReal ↔ ∃ k : ℤ, w = (k : ℝ) := by
-  constructor
-  · intro hw
-    have h1 : (1 : ℝ) ∈ intLatticeReal := (mem_intLatticeReal_iff 1).mpr ⟨1, by simp⟩
-    obtain ⟨k, hk⟩ := Submodule.mem_one.mp (hw 1 h1)
-    refine ⟨k, ?_⟩
-    simpa [innerₗ_apply_apply] using hk.symm
-  · rintro ⟨k, rfl⟩ x hx
-    obtain ⟨m, rfl⟩ := (mem_intLatticeReal_iff x).mp hx
-    rw [Submodule.mem_one]
-    refine ⟨m * k, ?_⟩
-    simp [innerₗ_apply_apply]
-
 /-- Dual-mass bridge connecting `MR07Core`'s `2 / s` hypothesis on `(intLattice B)*` to
 `MR07Samplers`'s `1 / (q * s)` hypothesis on `intLatticeReal*`. -/
 private theorem gaussianMass_dual_intReal_le_of_intLattice_two_div
@@ -306,14 +292,15 @@ private theorem gaussianMass_dual_intReal_le_of_intLattice_two_div
   have hself : inner ℝ e0 e0 = 1 := by rw [real_inner_self_eq_norm_sq, he0_norm, one_pow]
   have hmem_Dg : ∀ w : D1, ((q : ℝ) * (w : ℝ)) • e0 ∈ Dg := by
     intro w x hx
-    obtain ⟨k, hk⟩ := (mem_dual_intLatticeReal_iff (w : ℝ)).mp w.property
+    obtain ⟨k, hk⟩ := (mem_intLatticeReal_iff (w : ℝ)).mp
+      (dualSubmodule_intLatticeReal ▸ w.property)
     refine Submodule.span_induction ?_ ?_ ?_ ?_ hx
     · rintro _ ⟨j, rfl⟩
       rw [Submodule.mem_one]
       by_cases hj : j = i0
       · subst hj
         refine ⟨k, ?_⟩
-        simp only [innerₗ_apply_apply, real_inner_smul_left, real_inner_smul_right, e0, hk,
+        simp only [innerₗ_apply_apply, real_inner_smul_left, real_inner_smul_right, e0, ← hk,
           algebraMap_int_eq, eq_intCast]
         rw [show inner ℝ (EuclideanSpace.basisFun (Fin n) ℝ i0)
             (EuclideanSpace.basisFun (Fin n) ℝ i0) = 1 from hself]
@@ -442,11 +429,10 @@ private theorem isPPTOn_callSISSolver {P : SISParams} (hP : MR07ParamPolyTime P)
     IsPPTOn (encProd encUnary (encList (encList encNat))) (encList encIntBin)
       (fun p => callSISSolver P F p.1 p.2) := by
   have hF_list : IsPPTOn P.encInput (encList encIntBin)
-      (fun x => List.ofFn <$> F x.secParam x.matrix) := by
-    obtain ⟨k, State, hfin, tm, c, d, hrun⟩ := hF
-    refine ⟨k, State, hfin, tm, c, d, fun x => ?_⟩
-    simpa only [SIS.encodeVec, encBits_apply,
-      ProbComp.eval_map, PMF.map_comp, Function.comp_def] using hrun x
+      (fun x => List.ofFn <$> F x.secParam x.matrix) :=
+    hF.congr_enc id (fun _ => rfl) fun x => by
+      simp only [id_eq, SIS.encodeVec, encBits_apply, ProbComp.eval_map, PMF.map_comp,
+        Function.comp_def]
   exact (hF_list.preprocess (makeSISInput_polytime hP)).congr fun _ => rfl
 
 /-- Exact single-column combiner realizing `MR07Core.combineColumn`: solves `S *ᵥ ξ = v + u / q`,

@@ -65,10 +65,11 @@ to asymptotic and concrete computational security on bit strings (`List Bool`).
 
 ## Main results
 
-* `Cslib.Crypto.succProbability_hashChainAuthGame_le`,
-  `Cslib.Crypto.OneWayPermutation.hashChainAuth_secure`: concrete `dyadicSize (d n)` bound (for
-  any length-preserving bijection) and asymptotic adaptive security of S/KEY hash-chain
-  authentication from any `OneWayPermutation`.
+* `Cslib.Crypto.succProbability_hashChainAuthGame_eq_zero_of_zero`,
+  `Cslib.Crypto.succProbability_hashChainAuthGame_le`,
+  `Cslib.Crypto.OneWayPermutation.hashChainAuth_secure`: degenerate `d n = 0` vanishing, concrete
+  `dyadicSize (d n)` bound (for any length-preserving bijection), and asymptotic adaptive security
+  of S/KEY hash-chain authentication from any `OneWayPermutation`.
 * `Cslib.Crypto.succProbability_hashChainStateGame_le`,
   `Cslib.Crypto.OneWayPermutation.hashChainState_secure`: exact factor-`1` concrete bound (for any
   length-preserving bijection) and asymptotic security for fixed-state `verifySkip` verification.
@@ -597,6 +598,25 @@ private theorem sum_range_branch_le_dyadic {f : List Bool → List Bool} (d : �
         rw [← mul_assoc, ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (dyadicSize_pos _).ne')
           (ENNReal.natCast_ne_top _), one_mul]
 
+/-- When the chain length schedule satisfies `d n = 0`, no adaptive forger can win
+`hashChainAuthGame` (`0 < skip` conflicts with `0 + skip ≤ 0`). -/
+theorem succProbability_hashChainAuthGame_eq_zero_of_zero (f : List Bool → List Bool)
+    (d : ℕ → ℕ) (adversary : HashChainForger) {n : ℕ} (hdz : d n = 0) :
+    Game.succProbability (ProbComp.eval (hashChainAuthGame f d adversary n)) = 0 := by
+  have hzero : ProbComp.eval (hashChainAuthGame f d adversary n) = PMF.pure false := by
+    simp only [hashChainAuthGame, hdz, ProbComp.eval_bind, ProbComp.eval_pure,
+      BitString.eval_sampleList]
+    rw [← PMF.bind_const (BitString.uniformList n) (PMF.pure false)]
+    refine PMF.bind_congr_on_support _ _ _ fun seed _ => ?_
+    rw [← PMF.bind_const _ (PMF.pure false)]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨skip, tok⟩, log⟩ _ => ?_
+    have hfail : (decide (0 < skip) && decide ((initState f seed 0).step + skip ≤
+        (initState f seed 0).limit)) = false := by
+      simp only [initState, Nat.zero_add, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+      omega
+    simp [verifySkip, ← Bool.and_assoc, hfail]
+  simp [Game.succProbability, hzero]
+
 /-- Concrete adaptive security bound for `hashChainAuthGame`: for any length-preserving bijection
 `f`, any `HashChainForger` wins at security parameter `n` with probability at most
 `dyadicSize (d n)` times the inversion success of `hashChainInverter f d adversary` against `f`. -/
@@ -648,20 +668,8 @@ theorem succProbability_hashChainAuthGame_le {f : List Bool → List Bool}
       _ ≤ _ := hstep2
       _ = _ := Finset.sum_congr rfl hterms
       _ ≤ _ := hnn
-  · have hdz : d n = 0 := Nat.eq_zero_of_not_pos hD
-    have hzero : ProbComp.eval (hashChainAuthGame f d adversary n) = PMF.pure false := by
-      simp only [hashChainAuthGame, hdz, ProbComp.eval_bind, ProbComp.eval_pure,
-        BitString.eval_sampleList]
-      rw [← PMF.bind_const (BitString.uniformList n) (PMF.pure false)]
-      refine PMF.bind_congr_on_support _ _ _ fun seed _ => ?_
-      rw [← PMF.bind_const _ (PMF.pure false)]
-      refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨skip, tok⟩, log⟩ _ => ?_
-      have hfail : (decide (0 < skip) && decide ((initState f seed 0).step + skip ≤
-          (initState f seed 0).limit)) = false := by
-        simp only [initState, Nat.zero_add, Bool.and_eq_false_iff, decide_eq_false_iff_not]
-        omega
-      simp [verifySkip, ← Bool.and_assoc, hfail]
-    simp [Game.succProbability, hzero]
+  · exact (succProbability_hashChainAuthGame_eq_zero_of_zero f d adversary
+      (Nat.eq_zero_of_not_pos hD)).trans_le zero_le
 
 /-- Asymptotic S/KEY hash-chain security: if `f` is a `OneWayPermutation` and `d` is a
 polynomial-time chain depth schedule, every strict oracle-PPT forger wins `hashChainAuthGame` with

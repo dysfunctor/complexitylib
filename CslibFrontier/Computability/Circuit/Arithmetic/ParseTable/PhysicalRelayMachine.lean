@@ -42,11 +42,11 @@ def processor : WordRAM.Program Basis.exact 27 :=
 
 /-- Lifting a checked relay scan to the flat processor costs at most 56 additional steps. -/
 theorem processor_exec {w T : ℕ} (words : List ℕ) (x y : Data 25)
-    (hin : InputFits w words) (len : 25 ≤ words.length) (endFits : Fits w (words.length + 1))
+    (len : 25 ≤ words.length) (endFits : Fits w (words.length + 1))
     (regs : ∀ j : Fin 25, x.regs j = words.getD j.val 0)
     (mem : x.mem = (Data.init words : Data 25).mem) (run : ExecWithin w code x y T) :
     ∃ t ≤ T + 56, Executes w processor (.init words) (y.regs 19) t := by
-  obtain ⟨out, both, view⟩ := run.with_inputPrefix words hin len endFits regs mem
+  obtain ⟨out, both, view⟩ := run.inputPrefix_seq_rename words len endFits regs mem
   obtain ⟨steps, ht, hr⟩ := both
   have hv : out.regs (bankReg 19) = y.regs 19 := congrFun (congrArg Data.regs view) 19
   exact ⟨steps + 1, by omega, hv ▸ hr.executes (bankReg 19)⟩
@@ -65,7 +65,7 @@ theorem exists_private_machine :
         let last := tm.runFrom (tm.initCfg (requestEncoding (w, T, words))) (n^20)
         last.Halted ∧ last.output = encNat value := by
   exact Circuits.Frontier.SixPartyLayout.NativeRawLocalJob.exists_framed_privateClock
-    processor (encList encNat) id (fun _ => 0) (fun read => read)
+    processor (encList encNat) id (fun _ => 0) ComputableInOWithOutput.id'
 
 open Layers Neighbors SlotDirection
 
@@ -97,7 +97,7 @@ theorem exists_physical_machine :
   intro κ inst n w h low side width base key v out inc words L mem T last h₀ hwidth room
     hin len endFits regs ho hi hc ht hw hsetup
   obtain ⟨y, run, _, ok⟩ := physical_exec key v mem hwidth out inc room ho hi
-  have flat := processor_exec words (initial L mem) y hin len endFits regs rfl run
+  have flat := processor_exec words (initial L mem) y len endFits regs rfl run
   obtain ⟨halt, eqn⟩ := machine n w T words (y.regs 19) h₀ hin flat hc ht hw hsetup
   refine ⟨halt, ?_⟩
   rw [show last.output = encNat (y.regs 19) from eqn, encNat.injective.eq_iff]

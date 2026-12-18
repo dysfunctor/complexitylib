@@ -524,7 +524,7 @@ private theorem cfgOfResult_degree :
       (FiniteRandCfg.encoding B r) 1 1 := by
   let encFS := FiniteState.encoding (r := r) B.encoding
   let encOpt := encSilentOption (encProd (encSilentOption encNat) encFS)
-  have hLeft : Turing.MultiTapeTM.ComputableInO
+  have hLeft : Turing.MultiTapeTM.ComputableInOWithOutput
       (fun q : FiniteState B.genericModel r × FiniteState B.genericModel r =>
         some ((none : Option ℕ), q.2))
       (encProd encFS encFS) encOpt
@@ -532,18 +532,18 @@ private theorem cfgOfResult_degree :
     (ComputableInDegree.optionSome (enc₁ := encProd (encSilentOption encNat) encFS).comp
       ((ComputableInDegree.const (none : Option ℕ)).prod
         (ComputableInDegree.snd encFS encFS))).inO_one
-  have hRight : Turing.MultiTapeTM.ComputableInO
+  have hRight : Turing.MultiTapeTM.ComputableInOWithOutput
       (fun q : FiniteState B.genericModel r × ℕ => some (some q.2, q.1))
       (encProd encFS encNat) encOpt
       (fun q => (encProd encFS encNat q).length) (fun q => (encProd encFS encNat q).length) :=
     (ComputableInDegree.optionSome (enc₁ := encProd (encSilentOption encNat) encFS).comp
       ((ComputableInDegree.optionSome (enc₁ := encNat).comp
         (ComputableInDegree.snd encFS encNat)).prod (ComputableInDegree.fst encFS encNat))).inO_one
-  have hSum := Turing.MultiTapeTM.ComputableInO.sumElimSnd hLeft hRight
-  have hOpt := Turing.MultiTapeTM.ComputableInO.optionElimSnd
-    (Turing.MultiTapeTM.ComputableInO.const (encIn := encFS)
+  have hSum := Turing.MultiTapeTM.ComputableInOWithOutput.sumElimSnd hLeft hRight
+  have hOpt := Turing.MultiTapeTM.ComputableInOWithOutput.optionElimSnd
+    (Turing.MultiTapeTM.ComputableInOWithOutput.const (encIn := encFS)
       (none : Option (Option ℕ × FiniteState B.genericModel r))) hSum
-  have hMono : Turing.MultiTapeTM.ComputableInO
+  have hMono : Turing.MultiTapeTM.ComputableInOWithOutput
       (fun q : FiniteState B.genericModel r × Option (FiniteState B.genericModel r ⊕ ℕ) =>
         q.2.elim none (Sum.elim (fun fs' => some (none, fs')) (fun v => some (some v, q.1))))
       (encProd encFS (FiniteState.resultEncoding B.encoding)) encOpt

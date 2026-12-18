@@ -139,7 +139,7 @@ example : ComputableInPolyTime
 payload type. -/
 
 example {α : Type} (enc : α ↪ List Bool) :
-    ComputableInO (fun p : Option α × α => match p.1 with | none => p.2 | some a => a)
+    ComputableInOWithOutput (fun p : Option α × α => match p.1 with | none => p.2 | some a => a)
       (encProd (encSilentOption enc) enc) enc
       (fun p => (encProd (encSilentOption enc) enc p).length)
       fun p => (encProd (encSilentOption enc) enc p).length := by

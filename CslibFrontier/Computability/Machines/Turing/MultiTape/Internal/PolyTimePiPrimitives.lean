@@ -37,7 +37,7 @@ theorem ofFn {count : ℕ} {values : α → Fin count → Value}
       (fun a => (input a).length + ∑ i, ((input a).length + 1) ^ d i) :=
     PolyBounded.self.add (.sum Finset.univ fun i _ =>
       (PolyBounded.self.add (.const 1)).pow (d i))
-  exact (ComputableInO.ofFn fun i => (hd i).inO).computableInPolyTime hbound hbound
+  exact (ComputableInOWithOutput.ofFn fun i => (hd i).inO).computableInPolyTime hbound hbound
 
 /-- Construct a table by computing each entry, retaining the original input in each computation. -/
 @[fun_prop]
@@ -50,7 +50,7 @@ theorem pi [Fintype Index] {values : α → Index → Value}
 @[fun_prop]
 theorem pi_apply [Fintype Index] (enc : Value ↪ List Bool) (i : Index) :
     ComputableInPolyTime (fun values : Index → Value => values i) (encPi enc) enc :=
-  (ComputableInO.pi_apply enc i).computableInPolyTime .self .self
+  (ComputableInOWithOutput.pi_apply enc i).computableInPolyTime .self .self
 
 /-- Update a fixed table entry while charging for all preserved entries. -/
 @[fun_prop]
@@ -60,7 +60,7 @@ theorem pi_update [Fintype Index] [DecidableEq Index]
     (hvalue : ComputableInPolyTime value input enc) (i : Index) :
     ComputableInPolyTime (fun a => Function.update (values a) i (value a))
       input (encPi enc) :=
-  ((ComputableInO.pi_update enc i).computableInPolyTime .self .self).comp
+  ((ComputableInOWithOutput.pi_update enc i).computableInPolyTime .self .self).comp
     (hvalues.prod hvalue)
 
 /-- Read a computed index of a fixed finite table, charging the index and all stored entries. -/

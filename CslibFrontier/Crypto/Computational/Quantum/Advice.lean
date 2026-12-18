@@ -70,7 +70,7 @@ theorem SupportsLength.advised (h : SupportsLength X L) (a : ℕ → List Bool) 
 The circuit description, qubit, gate and query schedules are all charged on the paired input.
 No efficiency condition is placed on producing the advice. -/
 theorem withClassicalAdvice_of_within
-    (hX : SupportsLength X L) (hY : SupportsLength Y L) (hL : PolynomiallyBounded L)
+    (hL : PolynomiallyBounded L)
     {ε : ℕ → OracleCircuit.Resources → ℝ≥0}
     (h : ∀ a : ℕ → List Bool, PolynomiallyBounded (fun n => (a n).length) →
       IndistinguishableWithin (advisedEnsemble X a) (advisedEnsemble Y a)
@@ -83,8 +83,7 @@ theorem withClassicalAdvice_of_within
     Game.WithClassicalAdvice X Y (test family) := by
   intro a ha
   have length := (((PolynomiallyBounded.const 2).mul ha).add (PolynomiallyBounded.const 1)).add hL
-  have hi := ComputationallyIndistinguishable.of_within (h a ha)
-    (hX.advised a) (hY.advised a) length hneg
+  have hi := ComputationallyIndistinguishable.of_within (h a ha) length hneg
   simpa only [distinguishingGame_eq_bind, advisedEnsemble, PMF.bind_map, Function.comp_def] using
     computationallyIndistinguishable_iff.mp hi family
 

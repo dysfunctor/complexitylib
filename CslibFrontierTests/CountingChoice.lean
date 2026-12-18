@@ -61,7 +61,7 @@ private theorem two_mem : (fun _ => 2) ∈ SharpTIME encBits (fun _ => 0) := by
 -- both paths halt immediately with the same configuration. The native clock can be constant.
 example :
     ∃ (V : List Bool × List Bool → Bool) (c : ℕ),
-      ComputableInO V (encProd encBits encBits) encBool
+      ComputableInOWithOutput V (encProd encBits encBits) encBool
         (fun p => (encProd encBits encBits p).length)
         (fun p => (encProd encBits encBits p).length) ∧
       ∀ input length, c ≤ length → acceptCount V input length = 2 := by

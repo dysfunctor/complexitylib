@@ -40,8 +40,8 @@ not a subroutine that can be replaced, the honest parties take their further ste
 adversary schedules them (`AuthWireQ.tickSender`, `AuthWireQ.tickReceiver`), and no equivalence
 with the interactive Turing machine model of the universal composability framework is claimed. The
 signature functionality is ideal: no signature scheme and no computational assumption is involved,
-which is why the error is zero. Uniform strict-PPT emulation (`Computational.EmulatesOn`, tracked
-in #6043) requires separate encoding/time certificates and is left to follow-up work;
+which is why the error is zero. Uniform strict-PPT emulation (`Computational.EmulatesOn`; runtime
+work tracked in #11047) requires separate encoding/time certificates and is left to follow-up work;
 `authChannel_close` establishes zero-error `Computational.Close` without time bounds.
 Multi-message, multi-session and adaptive-corruption channels are tracked in #8377.
 

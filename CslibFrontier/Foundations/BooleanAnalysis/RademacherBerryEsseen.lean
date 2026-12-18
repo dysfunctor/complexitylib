@@ -55,6 +55,8 @@ This module develops two closely related analytic tools for finite Rademacher su
 * `Cslib.BitString.concaveOn_gaussianErf`, `Cslib.BitString.expect_gaussianErf_le`:
   concavity and Jensen's inequality for `gaussianErf` on `[0, ∞)`.
 * `Cslib.BitString.rademacher_antiConcentration`: elementary small-ball bound for Rademacher sums.
+* `Cslib.BitString.rademacher_antiConcentration_of_abs_le`: the same bound `(b - a) + 8τ` for
+  signed coefficients with `|c r| ≤ τ` (the regular case of the halfspace regularity lemma).
 * `Cslib.BitString.rademacher_berryEsseen`: 1D Berry–Esseen bound via Stein's method for finite
   Rademacher sums (`|Pr[∑ ε_r c_r ≤ z] - Φ(z)| ≤ 30 ∑ c_r³`).
 * `Cslib.BitString.rademacher_abs_sub_lt_le_gaussianErf`: centered-interval anti-concentration
@@ -68,6 +70,8 @@ This module develops two closely related analytic tools for finite Rademacher su
 * [Stein1972] C. Stein, *A Bound for the Error in the Normal Approximation to the Distribution of
   a Sum of Dependent Random Variables*, 1972.
 * [ODonnell2014] R. O'Donnell, *Analysis of Boolean Functions*, 2014.
+* [Servedio2007] R. A. Servedio, *Every Linear Threshold Function Has a Low-Weight Approximator*,
+  2007.
 -/
 
 public section
@@ -389,6 +393,47 @@ theorem rademacher_antiConcentration {ℓ : ℕ} {c : Fin ℓ → ℝ} (hc : ∀
           (Finset.sum_le_univ_sum_of_nonneg hterm_nonneg)
   have hfinal : (1 / 2) * p ≤ M := hlower.trans hupper
   dsimp only [M, δ] at hfinal
+  linarith
+
+open Finset in
+/-- **Anti-concentration of a regular Rademacher sum.** If `∑ c r ^ 2 = 1` and every `|c r| ≤ τ`,
+the Rademacher sum `∑ ±c r` lies in `[a, b]` with probability at most `(b - a) + 8τ`. Signs of the
+coefficients are absorbed into the Rademacher variables, and `∑ |c r| ^ 3 ≤ τ ∑ c r ^ 2 = τ`
+reduces this to `rademacher_antiConcentration`. This is the regular case of the critical-index
+regularity lemma for halfspaces [Servedio2007]. -/
+theorem rademacher_antiConcentration_of_abs_le {ℓ : ℕ} (c : Fin ℓ → ℝ) {τ : ℝ}
+    (hsum : ∑ r, c r ^ 2 = 1) (hreg : ∀ r, |c r| ≤ τ) {a b : ℝ} (hab : a ≤ b) :
+    (𝔼 ε : Fin ℓ → Bool,
+      if a ≤ ∑ r, signVal (ε r) * c r ∧ ∑ r, signVal (ε r) * c r ≤ b then (1 : ℝ) else 0) ≤
+    (b - a) + 8 * τ := by
+  let s : Fin ℓ → Bool := fun r => decide (c r < 0)
+  let e : (Fin ℓ → Bool) ≃ (Fin ℓ → Bool) :=
+    { toFun := fun ε r => xor (ε r) (s r)
+      invFun := fun ε r => xor (ε r) (s r)
+      left_inv := fun ε => by funext r; simp
+      right_inv := fun ε => by funext r; simp }
+  have hflip : ∀ ε : Fin ℓ → Bool,
+      ∑ r, signVal (ε r) * c r = ∑ r, signVal (e ε r) * |c r| := by
+    intro ε
+    refine sum_congr rfl fun r _ => ?_
+    simp only [e, s, Equiv.coe_fn_mk]
+    by_cases h : c r < 0
+    · rw [abs_of_neg h]; cases ε r <;> simp [signVal, h]
+    · rw [abs_of_nonneg (not_lt.mp h)]; cases ε r <;> simp [signVal, h]
+  have hsum' : ∑ r, |c r| ^ 2 = 1 := by simpa [sq_abs] using hsum
+  have hBE := rademacher_antiConcentration (c := fun r => |c r|) (fun r => abs_nonneg _) hsum' hab
+  have hcube : ∑ r, |c r| ^ 3 ≤ τ := by
+    calc ∑ r, |c r| ^ 3 = ∑ r, |c r| * |c r| ^ 2 := sum_congr rfl fun r _ => by ring
+      _ ≤ ∑ r, τ * |c r| ^ 2 :=
+          sum_le_sum fun r _ => mul_le_mul_of_nonneg_right (hreg r) (sq_nonneg _)
+      _ = τ := by rw [← mul_sum, hsum', mul_one]
+  have hEq : (𝔼 ε : Fin ℓ → Bool,
+      if a ≤ ∑ r, signVal (ε r) * c r ∧ ∑ r, signVal (ε r) * c r ≤ b then (1 : ℝ) else 0) =
+      𝔼 ε : Fin ℓ → Bool, (if a ≤ ∑ r, signVal (ε r) * |c r| ∧
+        ∑ r, signVal (ε r) * |c r| ≤ b then (1 : ℝ) else 0) := by
+    simp_rw [hflip]
+    exact Fintype.expect_equiv e _ _ fun _ => rfl
+  rw [hEq]
   linarith
 
 /-! ### Mills's ratio bounds for the standard Gaussian -/

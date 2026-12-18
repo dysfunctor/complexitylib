@@ -21,7 +21,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.VirtualWordSimulation
 
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open Turing.MultiTapeTM.Universal VirtualWord
 
 /-! ### Encoding preservation and arbitrary-state copier simulation -/
@@ -63,7 +63,7 @@ example : ∃ time c, ComputableInTimeAndSpace
       (encData p.val.data).length + Nat.log2 (Simulation.encInput p).length + 1)) := by
   have hp := fst (encProd encNat encBool) (encSilentOption encBool)
   have hb := snd (encProd encNat encBool) (encSilentOption encBool)
-  have hf : ComputableInSpace copier.finish (encProd encNat encBool) encBits
+  have hf : ComputableInSpaceWithOutput copier.finish (encProd encNat encBool) encBits
       (fun s => (encProd encNat encBool s).length) :=
     (fst encNat encBool).of_enc_eq (fun _ => rfl)
   refine Simulation.computableInSpace copier (encProd encNat encBool) (fst _ _)

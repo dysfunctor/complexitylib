@@ -387,14 +387,13 @@ theorem synthesis_entryOneHot_reduce {p N r c : ℕ} [Fact p.Prime]
       (c * (12 * p ^ 3 * (r + 1) * (r + c + 1))) :=
   synthesis_entryOneHot_reduceUpTo A hA c
 
-/-- **Rank threshold over `ZMod p`**: given `entryOneHot A`, deciding `t ≤ (A x).rank` (for
-`t ≤ r + 1`) costs at most `14 * p ^ 3 * (c + 1) * (r + 1) * (r + c + 1)` De Morgan gates. -/
+/-- **Rank threshold over `ZMod p`**: given `entryOneHot A`, deciding `t ≤ (A x).rank` costs at
+most `14 * p ^ 3 * (c + 1) * (r + 1) * (r + c + 1)` De Morgan gates. -/
 theorem synthesis_le_rank_zmod {p N r c : ℕ} [Fact p.Prime]
     (A : BitString N → Matrix (Fin r) (Fin c) (ZMod p)) {s : Set (BooleanFunction N)}
-    (hA : entryOneHot A ⊆ s) {t : ℕ} (ht : t ≤ r + 1) :
+    (hA : entryOneHot A ⊆ s) (t : ℕ) :
     Synthesis interpretation s {fun x => decide (t ≤ (A x).rank)}
       (14 * p ^ 3 * (c + 1) * (r + 1) * (r + c + 1)) := by
-  have _ := ht -- kept to preserve the pre-existing signature
   have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
   have hred := synthesis_entryOneHot_reduce A hA
   have hrank := synthesis_le_rank_of_reduce_nonzero A
@@ -423,9 +422,9 @@ theorem synthesis_le_rank_zmod {p N r c : ℕ} [Fact p.Prime]
 /-- Rank threshold over `ZMod p` when the one-hot entry indicators are themselves synthesized. -/
 theorem synthesis_le_rank_zmod_of_synthesis {p N r c : ℕ} [Fact p.Prime]
     (A : BitString N → Matrix (Fin r) (Fin c) (ZMod p)) {s : Set (BooleanFunction N)} {cost : ℕ}
-    (hA : Synthesis interpretation s (entryOneHot A) cost) {t : ℕ} (ht : t ≤ r + 1) :
+    (hA : Synthesis interpretation s (entryOneHot A) cost) (t : ℕ) :
     Synthesis interpretation s {fun x => decide (t ≤ (A x).rank)}
       (cost + 14 * p ^ 3 * (c + 1) * (r + 1) * (r + c + 1)) :=
-  hA.trans (synthesis_le_rank_zmod A Set.subset_union_right ht)
+  hA.trans (synthesis_le_rank_zmod A Set.subset_union_right t)
 
 end Cslib.Circuits.Boolean

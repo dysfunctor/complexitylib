@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.ResilientComposition
 import CslibFrontier.Probability.Extractor.LeftoverHash
 import CslibFrontier.Probability.Extractor.ResilientTwoSource
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Chattopadhyay–Zuckerman resilient functions and two-source extractor reduction
@@ -376,6 +377,17 @@ example : dist (nobf3.map (majority 3)) (PMF.uniformOfFintype Bool) ≤ 1 / 2 :=
     (t := 3) (q := 1) (ε₁ := 0) (ε₂ := 1 / 2) (γ := 0) (by decide) (by decide) le_rfl
     hZ hf_bias hf_res
   simpa using h
+
+-- The two general bounds above allow distance 1/2. Exactly three of the four free-bit
+-- assignments give true, so majority is strictly closer to uniform than parity.
+example : dist (nobf3.map (majority 3)) (PMF.uniformOfFintype Bool) = 1 / 4 := by
+  have hcount : #(univ.filter fun u : ↥Q₀ᶜ → Bool =>
+      true = majority 3 (fun i => if h : i ∈ Q₀ then u ⟨1, by decide⟩ ^^ u ⟨2, by decide⟩
+        else u ⟨i, mem_compl.mpr h⟩)) = 3 := by decide
+  rw [dist_uniformOfFintype_bool, nobf3, PMF.map_comp, map_apply_toReal, ← sum_filter]
+  simp only [Function.comp_apply, uniformOfFintype_apply_toReal, sum_const, nsmul_eq_mul,
+    hcount, show Fintype.card (↥Q₀ᶜ → Bool) = 4 by decide]
+  norm_num
 
 -- Negative NOBF boundary: `parity₃` has uniform coalition influence `1` and collapses to the
 -- constant `false` distribution (`dist = 1 / 2` from uniform) under `nobf3`.

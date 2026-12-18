@@ -167,4 +167,34 @@ example (sample : List Bool → ProbComp ℕ)
       pure ((List.range n).foldl (fun parity _ => !parity) true)) := by
   ppt
 
+/-! ### Universe polymorphism, halting extraction, and `Operation = Empty` unification -/
+
+-- `IsPPTOn` and `IsOraclePPTOn` work across higher universes (`Type 1`).
+example :
+    IsPPTOn (Equiv.ulift.toEmbedding.trans encBool) (Equiv.ulift.toEmbedding.trans encBool)
+      (fun x : ULift.{1} Bool => pure (ULift.up (!x.down))) := by
+  have hdet : ComputableInPolyTime (fun x : ULift.{1} Bool => ULift.up (!x.down))
+      (Equiv.ulift.toEmbedding.trans encBool) (Equiv.ulift.toEmbedding.trans encBool) := by
+    have hnot : ComputableInPolyTime Bool.not encBool encBool := by fun_prop
+    obtain ⟨t, s, ht, hs, k, State, hfin, tm, htm⟩ := hnot
+    exact ⟨t, s, ht, hs, k, State, hfin, tm, fun x => htm x.down⟩
+  exact hdet.isPPTOn
+
+-- `IsPPTOn` coincides with `IsOraclePPTOn (Operation := Empty)` and extracts a halting witness
+-- with direct clock monotonicity (`eval_runClosed_eq_of_halted`).
+example {α β : Type*} {input : α ↪ List Bool} {output : β ↪ List Bool}
+    {program : α → ProbComp β} (h : IsPPTOn input output program) :
+    IsOraclePPTOn (Operation := Empty) input output
+      (fun a => ProbOracleComp.sample (program a)) ∧
+    ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : Turing.MultiTapePTM k Bool State)
+      (c d : ℕ), ∀ a padding,
+      (ProbComp.eval (program a)).map output =
+        ProbComp.eval (machine.runClosed (c * ((input a).length + 1) ^ d + padding) (input a)) := by
+  refine ⟨isPPTOn_iff_isOraclePPTOn_empty.mp h, ?_⟩
+  obtain ⟨k, State, hfin, machine, c, d, hrun⟩ := h.exists_halting_polyClock
+  refine ⟨k, State, hfin, machine, c, d, fun a padding => ?_⟩
+  obtain ⟨hout, hhalt⟩ := hrun a
+  exact hout.trans
+    (machine.eval_runClosed_eq_of_halted (input a) (Nat.le_add_right _ padding) hhalt).symm
+
 end CslibFrontierTests.PPT

@@ -48,25 +48,29 @@ and `CslibFrontier.Probability.LocalitySensitiveHash.Measure`):
    Internally applying `k`-fold `AND`-amplification (`IsLocalitySensitive.and`) eliminates any
    upper-bound assumption on `p₂`: in the small-radius regime `r₁ = α * d`
    (`α = min (1 / (8 * c)) (η / (64 * c ^ 2))`), for every `0 < p₁` and `p₂ < 1` not exponentially
-   tiny (`exp (-2 * d * δ²) ≤ p₂ * exp (-(4 log 2 / η))`), every `(r₁, c * r₁, p₁, p₂)`-LSH on
-   `Fin d → Bool` satisfies `1 / c - η ≤ Real.log (1 / p₁) / Real.log (1 / p₂)` for arbitrarily
-   small `η > 0` [ODonnellWuZhou2014], matching the `ρ = 1 / c` bit-sampling upper bound
+   tiny (`exp (-2 * d * δ²) ≤ p₂ * exp (-(4 log 2 / η))` with `δ = α * min (1 / 4) (η / 8)`),
+   every `(r₁, c * r₁, p₁, p₂)`-LSH on `Fin d → Bool` satisfies
+   `1 / c - η ≤ Real.log (1 / p₁) / Real.log (1 / p₂)` for arbitrarily small `η > 0`
+   [ODonnellWuZhou2014], matching the `ρ = 1 / c` bit-sampling upper bound
    (`isLocalitySensitive_bitSampling`) [IndykMotwani1998].
 3. **O'Donnell–Wu–Zhou Euclidean `ℓ₂` lower bound (`lshExponent_euclidean_ge_inv_sq_sub`,
    `lshExponent_euclidean_measure_ge_inv_sq_sub`):**
    Embedding `Fin d → Bool` into `EuclideanSpace ℝ (Fin d)` via a rescaled hypercube
    `(R / R₀) • boolToEuclidean d` (where `dist (s • u) (s • v) = s * √(hammingDist x y)`)
-   transfers the Hamming bound at factor `c ^ 2` to arbitrary positive radius `0 < R`, yielding
-   `1 / c ^ 2 - η ≤ Real.log (1 / p₁) / Real.log (1 / p₂)` for every `(R, c * R, p₁, p₂)`-LSH on
-   `EuclideanSpace ℝ (Fin d)` — both for discrete seed laws `seed : PMF κ` (`collisionProb`) and
-   for general probability-measure seed laws `seed : Measure κ` (`measureCollisionProb`, including
-   Gaussian `p`-stable LSH `p2StableHash` and `simHash`) [ODonnellWuZhou2014], matching
-   Andoni–Indyk's `1 / c²` [AndoniIndyk2008].
+   transfers the Hamming bound at factor `c ^ 2` to arbitrary positive radius `0 < R`. For
+   `0 < p₁` and `p₂ < 1` not exponentially small in `d` (the condition of item 2 with `c ^ 2` in
+   place of `c`), it yields `1 / c ^ 2 - η ≤ Real.log (1 / p₁) / Real.log (1 / p₂)` for every
+   `(R, c * R, p₁, p₂)`-LSH on `EuclideanSpace ℝ (Fin d)` — both for discrete seed laws
+   `seed : PMF κ` (`collisionProb`) and for general probability-measure seed laws
+   `seed : Measure κ` (`measureCollisionProb`, including Gaussian `p`-stable LSH `p2StableHash` and
+   `simHash`) [ODonnellWuZhou2014], matching Andoni–Indyk's `1 / c²` [AndoniIndyk2008].
 4. **Hypercontractive `ρ₂ = 0` bounds (`lshExponent_hamming_ge_hypercontractive`,
    `lshExponent_euclidean_ge_hypercontractive`,
    `lshExponent_euclidean_measure_ge_hypercontractive`):**
    Evaluating at the macroscopic far radius `c * r = (1 / 2 - δ) * d` (`ρ₂ = 0`, exact ratio `c`,
-   with the larger concentration shift `δ = min (1 / (8 * c)) (η / 16)`) yields
+   with the larger concentration shift `δ = min (1 / (8 * c)) (η / 16)`, where `c ^ 2` replaces `c`
+   in the Euclidean case) yields, again for `0 < p₁` and `p₂ < 1` not exponentially small in `d`
+   (`exp (-2 * d * δ²) ≤ p₂ * exp (-(4 log 2 / η))`),
    `1 / (2 * c - 1) - η ≤ log (1 / p₁) / log (1 / p₂)` for Hamming distance and
    `1 / (2 * c ^ 2 - 1) - η ≤ log (1 / p₁) / log (1 / p₂)` for Euclidean `ℓ₂` at arbitrary `0 < R`
    (for both `PMF` and `Measure` seeds) [ODonnellWuZhou2014] [MotwaniNaorPanigrahy2007].
@@ -81,17 +85,18 @@ and `CslibFrontier.Probability.LocalitySensitiveHash.Measure`):
   `log ρ₁ / log ρ₂ - 2 log 2 / log (1 / p₂) ≤ log (1 / p₁) / log (1 / p₂)` for general
   `(r₁, r₂, ρ₁, ρ₂)` [ODonnellWuZhou2014].
 * `Cslib.Probability.lshExponent_hamming_ge_inv_sub`: O'Donnell–Wu–Zhou optimal `ρ ≥ 1 / c - η`
-  lower bound for Hamming / `ℓ₁` LSH [ODonnellWuZhou2014].
+  lower bound for Hamming / `ℓ₁` LSH, for `p₂` not exponentially small in `d` [ODonnellWuZhou2014].
 * `Cslib.Probability.lshExponent_euclidean_ge_inv_sq_sub`,
   `Cslib.Probability.lshExponent_euclidean_measure_ge_inv_sq_sub`: O'Donnell–Wu–Zhou optimal
   `ρ ≥ 1 / c² - η` lower bounds for Euclidean `ℓ₂` LSH at arbitrary radius `0 < R` (over `PMF`
-  and `Measure` seed laws respectively) [ODonnellWuZhou2014].
+  and `Measure` seed laws respectively), for `p₂` not exponentially small in `d`
+  [ODonnellWuZhou2014].
 * `Cslib.Probability.lshExponent_hamming_ge_hypercontractive`,
   `Cslib.Probability.lshExponent_euclidean_ge_hypercontractive`,
   `Cslib.Probability.lshExponent_euclidean_measure_ge_hypercontractive`: hypercontractive
   `1 / (2 c - 1) - η` and `1 / (2 c² - 1) - η` LSH lower bounds at exact ratio `c`, macroscopic
-  far radius `r₂ = (1 / 2 - δ) * d`, and arbitrary Euclidean `0 < R` [ODonnellWuZhou2014]
-  [MotwaniNaorPanigrahy2007].
+  far radius `r₂ = (1 / 2 - δ) * d`, and arbitrary Euclidean `0 < R`, for `p₂` not exponentially
+  small in `d` [ODonnellWuZhou2014] [MotwaniNaorPanigrahy2007].
 
 ## References
 
@@ -975,7 +980,8 @@ LSH** [ODonnellWuZhou2014]: for arbitrary positive near radius `0 < R`, approxim
 `c > 1`, and error `η > 0`, every `(R, c * R, p₁, p₂)`-LSH on `EuclideanSpace ℝ (Fin d)` over a
 probability-measure seed law `seed : Measure κ` (`measureCollisionProb`, such as Gaussian
 `p`-stable LSH `p2StableHash` and `simHash`) with measurable pairwise collision events, `0 < p₁`,
-`p₂ < 1`, and `exp (-2 * d * δ²) ≤ p₂ * exp (-(4 * log 2 / η))` satisfies
+`p₂ < 1`, and `exp (-2 * d * δ²) ≤ p₂ * exp (-(4 * log 2 / η))`, where
+`δ = min (1 / (8 * c ^ 2)) (η / (64 * c ^ 4)) * min (1 / 4) (η / 8)`, satisfies
 `1 / c ^ 2 - η ≤ Real.log (1 / p₁) / Real.log (1 / p₂)`, matching Andoni–Indyk's `1 / c²`
 [AndoniIndyk2008]. -/
 theorem lshExponent_euclidean_measure_ge_inv_sq_sub
@@ -1007,7 +1013,10 @@ theorem lshExponent_euclidean_measure_ge_inv_sq_sub
 [ODonnellWuZhou2014]: discrete-seed (`seed : PMF κ`) specialization of
 `lshExponent_euclidean_measure_ge_inv_sq_sub`, for arbitrary positive near radius `0 < R`,
 approximation factor `c > 1`, and error `η > 0`, matching Andoni–Indyk's `1 / c²`
-[AndoniIndyk2008]. -/
+[AndoniIndyk2008]. As there, `p₂` must not be exponentially small in `d`: the theorem assumes
+`exp (-2 * d * δ²) ≤ p₂ * exp (-(4 * log 2 / η))` with
+`δ = min (1 / (8 * c ^ 2)) (η / (64 * c ^ 4)) * min (1 / 4) (η / 8)`, and the bound can fail
+without such a condition. -/
 theorem lshExponent_euclidean_ge_inv_sq_sub
     {κ Y : Type*} {d : ℕ} {seed : PMF κ} {hash : κ → EuclideanSpace ℝ (Fin d) → Y}
     {R c η p₁ p₂ : ℝ} (hR : 0 < R) (hc : 1 < c) (hη : 0 < η)
@@ -1055,7 +1064,9 @@ theorem lshExponent_euclidean_measure_ge_hypercontractive
 
 /-- **Hypercontractive `ρ ≥ 1 / (2 c² - 1) - η` lower bound for Euclidean `ℓ₂` LSH at arbitrary
 radius `0 < R`** [ODonnellWuZhou2014] [MotwaniNaorPanigrahy2007]: discrete-seed (`seed : PMF κ`)
-specialization of `lshExponent_euclidean_measure_ge_hypercontractive`. -/
+specialization of `lshExponent_euclidean_measure_ge_hypercontractive`. As there, `p₂` must not be
+exponentially small in `d`: the theorem assumes `exp (-2 * d * δ²) ≤ p₂ * exp (-(4 * log 2 / η))`
+with `δ = min (1 / (8 * c ^ 2)) (η / 16)`, and the bound can fail without such a condition. -/
 theorem lshExponent_euclidean_ge_hypercontractive
     {κ Y : Type*} {d : ℕ} {seed : PMF κ} {hash : κ → EuclideanSpace ℝ (Fin d) → Y}
     {R c η p₁ p₂ : ℝ} (hR : 0 < R) (hc : 1 < c) (hη : 0 < η)

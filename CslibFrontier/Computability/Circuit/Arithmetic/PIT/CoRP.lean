@@ -24,6 +24,7 @@ import CslibFrontier.Foundations.Data.Nat.Totient
 import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Tactic.NormNum.GCD
 
 /-!
 # Polynomial identity testing in `coRP`
@@ -702,45 +703,13 @@ private theorem card_filter_eval_ne_zero_ge {n w : ℕ} (c : Circuit (arithSigna
     (hne : c.polynomial 0 ≠ 0) (hw : 4 * 2 ^ c.size ≤ 2 ^ w) :
     (2 ^ w) ^ n ≤ 2 * (Finset.univ.filter fun x : Fin n → Fin (2 ^ w) =>
       c.eval (arithInterpretation ℚ) (fun i => ((x i).val : ℚ)) 0 ≠ 0).card := by
-  let S : Finset ℚ := (Finset.range (2 ^ w)).image (Nat.cast : ℕ → ℚ)
-  have hScard : S.card = 2 ^ w := by
-    rw [Finset.card_image_of_injective _ Nat.cast_injective, Finset.card_range]
-  have hsz := MvPolynomial.card_filter_eval_eq_zero_piFinset_mul_card_le
-    hne (c.totalDegree_polynomial_le_two_pow 0) S
-  rw [hScard] at hsz
-  have hzero : (Finset.univ.filter fun x : Fin n → Fin (2 ^ w) =>
-      c.eval (arithInterpretation ℚ) (fun i => ((x i).val : ℚ)) 0 = 0).card ≤
-      (Fintype.piFinset (fun _ : Fin n => S) |>.filter fun f =>
-        MvPolynomial.eval f (c.polynomial 0) = 0).card := by
-    refine Finset.card_le_card_of_injOn (fun x i => ((x i).val : ℚ)) ?_ ?_
-    · intro x hx
-      simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq] at hx
-      simp only [Finset.coe_filter, Fintype.mem_piFinset, Set.mem_ofPred_eq, S,
-        Finset.mem_image, Finset.mem_range]
-      refine ⟨fun i => ⟨(x i).val, (x i).isLt, rfl⟩, ?_⟩
-      rwa [Circuit.eval_polynomial]
-    · intro x _ y _ hxy
-      funext i
-      exact Fin.ext (Nat.cast_injective (congrFun hxy i))
-  have h4zero : 4 * (Finset.univ.filter fun x : Fin n → Fin (2 ^ w) =>
-      c.eval (arithInterpretation ℚ) (fun i => ((x i).val : ℚ)) 0 = 0).card ≤ (2 ^ w) ^ n := by
-    have hmul : 4 * 2 ^ c.size * (Finset.univ.filter fun x : Fin n → Fin (2 ^ w) =>
-        c.eval (arithInterpretation ℚ) (fun i => ((x i).val : ℚ)) 0 = 0).card ≤
-        2 ^ c.size * (2 ^ w) ^ n :=
-      calc 4 * 2 ^ c.size * _
-          ≤ 2 ^ w * _ := Nat.mul_le_mul_right _ hw
-        _ = _ * 2 ^ w := mul_comm _ _
-        _ ≤ _ * 2 ^ w := Nat.mul_le_mul_right _ hzero
-        _ ≤ 2 ^ c.size * (2 ^ w) ^ n := hsz
-    have hpos : 0 < 2 ^ c.size := by positivity
-    nlinarith
-  have htotal : (Finset.univ.filter fun x : Fin n → Fin (2 ^ w) =>
-      c.eval (arithInterpretation ℚ) (fun i => ((x i).val : ℚ)) 0 ≠ 0).card +
-      (Finset.univ.filter fun x : Fin n → Fin (2 ^ w) =>
-        c.eval (arithInterpretation ℚ) (fun i => ((x i).val : ℚ)) 0 = 0).card = (2 ^ w) ^ n := by
-    rw [add_comm, Finset.card_filter_add_card_filter_not]
-    simp [Fintype.card_fin]
-  omega
+  have hdeg : 2 * (c.polynomial 0).totalDegree ≤ Fintype.card (Fin (2 ^ w)) := by
+    rw [Fintype.card_fin]
+    exact le_trans (Nat.mul_le_mul_left 2 (c.totalDegree_polynomial_le_two_pow 0)) (by omega)
+  have hinj : Function.Injective (fun a : Fin (2 ^ w) => ((a : ℕ) : ℚ)) :=
+    Nat.cast_injective.comp Fin.val_injective
+  simpa only [Fintype.card_fin, Circuit.eval_polynomial] using
+    MvPolynomial.card_le_two_mul_card_filter_eval_ne_zero hne hinj hdeg
 
 private theorem trial_inner_acceptCount_ge {n : ℕ} (c : Circuit (arithSignature ℚ) n 1)
     (u : BitString (n * ((encRatArithCircuit 1 ⟨n, c⟩).length + 2)))

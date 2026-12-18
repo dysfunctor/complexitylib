@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding
 import CslibFrontier.Computability.Circuit.Boolean.EncodingSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Bounding the binary encoding of an arithmetic circuit
@@ -42,23 +40,10 @@ theorem length_encCode_le {F : Type} (eF : F ↪ List Bool) {N M : ℕ}
     (hop : ∀ g ∈ c.code.1, (ArithOp.encoding eF g.1).length ≤ P)
     (hwire : ∀ w : Wire N c.size, (encNat w.toNat).length ≤ L) :
     (Circuit.encCode (ArithOp.encoding eF) c.code).length ≤
-      2 * (c.size * (2 * (2 * P + 1 + 2 * (2 * L + 1)) + 1)) + 1 + M * (2 * L + 1) := by
-  have hline (gate : ArithOp F × List ℕ) (hgate : gate ∈ c.code.1) :
-      (Circuit.encGate (ArithOp.encoding eF) gate).length ≤ 2 * P + 1 + 2 * (2 * L + 1) := by
-    have hr := hop gate hgate
-    change gate ∈ c.program.code at hgate
-    rw [Program.code_eq_ofFn_lines] at hgate
-    obtain ⟨line, rfl⟩ := List.mem_ofFn.mp hgate
-    set ln := c.program.lines line
-    have hlen : (encList encNat ln.code.2).length ≤ 2 * (2 * L + 1) :=
-      (Boolean.length_encList_encNat_wires_le (L := L) ln.wires
-        fun j => hwire (ln.wires j)).trans
-        (Nat.mul_le_mul_right _ (by cases ln.op <;> simp))
-    enc_len [Circuit.encGate]
-  have hg := length_encList_le_mul (Circuit.encGate (ArithOp.encoding eF))
-    (Circuit.length_code_fst c).le hline
-  have ho : (encList encNat c.code.2).length ≤ M * (2 * L + 1) :=
-    Boolean.length_encList_encNat_wires_le c.outputs fun j => hwire (c.outputs j)
-  enc_len [Circuit.encCode]
+      2 * (c.size * (2 * (2 * P + 1 + 2 * (2 * L + 1)) + 1)) + 1 + M * (2 * L + 1) :=
+  Circuit.length_encCode_le_of_arity_le c (ArithOp.encoding eF) (K := 2) (P := P) (L := L)
+    (fun k => show ArithOp.arity F (c.program.lines k).op ≤ 2 from
+      by cases (c.program.lines k).op <;> simp)
+    hop hwire
 
 end Cslib.Circuits.Arithmetic

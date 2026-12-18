@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Quadratic bounds for `exp` and `log` near zero

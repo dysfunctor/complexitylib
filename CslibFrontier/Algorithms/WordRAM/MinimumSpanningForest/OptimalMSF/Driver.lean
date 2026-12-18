@@ -25,12 +25,20 @@ import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Linarith
 
 /-!
-# Optimal Deterministic Minimum Spanning Forest Word-RAM Driver
+# Pettie–Ramachandran Minimum Spanning Forest Driver for Word-Sized Natural Weights
 
-Top-level assembly and Theorem 5.8 realization of Pettie and Ramachandran's optimal deterministic
-minimum spanning forest algorithm on the Word RAM, corresponding to Section 2.1 (p. 18), Section 2.3
-(pp. 19–20), Section 3.2 (pp. 21–22), Section 4.1 (p. 23), Section 5 (pp. 23–24), and Section 5.1
-(pp. 25–27, Theorem 5.8 p. 27) of [PettieRamachandran2002] (#8624).
+A step towards, not, Theorem 5.8 of [PettieRamachandran2002] (Section 5.1, p. 27), which remains
+open in #8624. This module assembles Pettie and Ramachandran's deterministic minimum spanning forest
+algorithm as a Word-RAM program on word-sized natural weights, following Section 2.1 (p. 18),
+Section 2.3 (pp. 19–20), Section 3.2 (pp. 21–22), Section 4.1 (p. 23), Section 5 (pp. 23–24), and
+Section 5.1 (pp. 25–27).
+
+Theorem 5.8 bounds the running time of a comparison-based algorithm (Section 1, p. 17). The theorems
+here assert only that some `Program .standard` meets the bound, and such a program may compute on
+the weights. The bound `O(optDepthMN m n + 1)` then says nothing about optimality: for
+`m ≤ n.choose 2` it is equivalent to `O(m + 1)`, by `le_two_mul_optDepthMN` and
+`exists_optDepthMN_le_linear` (proved downstream), so any linear-time algorithm for word-sized
+integer weights would also prove it.
 
 Given an `n`-vertex, `m`-edge weighted undirected multigraph in standard `Kruskal.encode` layout
 `[n, m, u₀, v₀, w₀, ...]`, `optimalMSFProg` proceeds as follows:
@@ -50,8 +58,8 @@ Given an `n`-vertex, `m`-edge weighted undirected multigraph in standard `Kruska
 width-blind (`¬prog.ReadsWidth`), random-free (`prog.IsRandFree`) `Program .standard` executing in
 `O(optDepthMN m n + m + n + 1)` instructions (`ExecutesList`) on raw multigraphs (where
 `optDepthMN` over simple graphs saturates once `m > n.choose 2`, and isolated vertices separately
-account for the vertex overhead), while `optimalMSF_simpleGraph_isMST_spec` realizes Theorem 5.8
-in `O(optDepthMN m n + 1)` instructions on connected simple graphs, certifying both
+account for the vertex overhead), while `optimalMSF_simpleGraph_isMST_spec` gives
+`O(optDepthMN m n + 1)` instructions on connected simple graphs, certifying both
 `IsMinSpanningForest (graphEdges G wt) msfEs` and `SimpleGraph.IsMST`.
 
 ## Main definitions
@@ -74,20 +82,19 @@ in `O(optDepthMN m n + 1)` instructions on connected simple graphs, certifying b
   `O(optDepthMN m n + m + n + 1)` memory-cost bound for `optimalMSFProg`.
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.optimalMSF_wordRAM_spec`: width-blind,
   random-free `Program .standard` driver theorem executing in `O(optDepthMN m n + m + n + 1)`
-  instructions (`ExecutesList`) on raw multigraphs (`IsMinSpanningForest`).
+  instructions (`ExecutesList`) on raw multigraphs with word-sized natural weights
+  (`IsMinSpanningForest`, toward #8624).
 * `Cslib.Algorithms.WordRAM.MinimumSpanningForest.isMST_toSimpleGraph_of_isMinSpanningForest`:
   bridge from `IsMinSpanningForest` to Mathlib `SimpleGraph.IsMST` on connected graphs.
-* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.optimalMSF_simpleGraph_isMST_spec`: Theorem 5.8
-  of [PettieRamachandran2002] (Section 5.1, p. 27, #8624) on connected simple graphs
-  (`IsMinSpanningForest` and `SimpleGraph.IsMST`) in `O(optDepthMN m n + 1)` `Program .standard`
-  instructions.
+* `Cslib.Algorithms.WordRAM.MinimumSpanningForest.optimalMSF_simpleGraph_isMST_spec`: connected
+  simple graphs with word-sized natural weights (`IsMinSpanningForest` and `SimpleGraph.IsMST`) in
+  `O(optDepthMN m n + 1)` `Program .standard` instructions, toward #8624.
 
 ## References
 
 * [PettieRamachandran2002]: Seth Pettie and Vijaya Ramachandran, "An Optimal Minimum Spanning
   Tree Algorithm", *JACM* 49(1), 2002, Section 2.1 (p. 18), Section 2.3 (pp. 19–20), Section 3.2
-  (pp. 21–22), Section 4.1 (p. 23), Section 5 (pp. 23–24), and Section 5.1 (pp. 25–27,
-  Theorem 5.8 p. 27).
+  (pp. 21–22), Section 4.1 (p. 23), Section 5 (pp. 23–24), and Section 5.1 (pp. 25–27).
 -/
 
 public section
@@ -848,12 +855,17 @@ theorem optimalMSFProg_spec {w n : ℕ} (es : List (WeightedEdge n ℕ))
     · rw [hprog]; exact hspec.2.1
     · simpa [hprog] using hspec.2.2
 
-/-- **Width-blind deterministic `O(optDepthMN m n + m + n + 1)` Word-RAM Minimum Spanning
-Forest driver theorem**: there exists a single fixed, width-blind (`¬prog.ReadsWidth`),
-random-free (`prog.IsRandFree`) standard-basis Word-RAM program `prog : Program .standard r` and
-a universal constant `C : ℕ` such that for every vertex count `n : ℕ`, every weighted undirected
-multigraph `es : List (WeightedEdge n ℕ)` (`m = es.length`), and every word width `w : ℕ`
-satisfying `Fits w (optimalMSFWordBound n m)` and `∀ e ∈ es, Fits w e.weight`, running `prog` from
+/-- A step towards, not, Theorem 5.8 of [PettieRamachandran2002] (Section 5.1, p. 27), which
+remains open in #8624: a **width-blind deterministic `O(optDepthMN m n + m + n + 1)` Word-RAM
+minimum spanning forest program for word-sized natural weights**. The statement admits any
+`Program .standard`, with no opaque-key or comparison-only condition on its use of the weights, and
+its bound is equivalent to `O(m + n + 1)`, so it does not express optimality.
+
+There exists a single fixed, width-blind (`¬prog.ReadsWidth`), random-free (`prog.IsRandFree`)
+standard-basis Word-RAM program `prog : Program .standard r` and a universal constant `C : ℕ` such
+that for every vertex count `n : ℕ`, every weighted undirected multigraph
+`es : List (WeightedEdge n ℕ)` (`m = es.length`), and every word width `w : ℕ` satisfying
+`Fits w (optimalMSFWordBound n m)` and `∀ e ∈ es, Fits w e.weight`, running `prog` from
 `State.init (Kruskal.encode es)` halts in `steps ≤ C * (optDepthMN m n + m + n + 1)` instructions
 (`ExecutesList`), outputting `Kruskal.encodeEdges msfEs` for a minimum spanning forest `msfEs` of
 `es` (`IsMinSpanningForest es msfEs`). Logarithmic word width suffices for the workspace threshold
@@ -861,8 +873,8 @@ satisfying `Fits w (optimalMSFWordBound n m)` and `∀ e ∈ es, Fits w e.weight
 theorem allows any larger word width `w`. On raw multigraphs, edge saturation of `optDepthMN m n`
 at `optDepthMN (n.choose 2) n` follows from `m > n.choose 2` (absorbing input scanning and
 deduplication into `+ m`), while isolated vertices separately explain the `+ n` vertex overhead;
-see `optimalMSF_simpleGraph_isMST_spec` for the Theorem 5.8 `O(T*(m, n) + 1)` bound on connected
-simple graphs. -/
+see `optimalMSF_simpleGraph_isMST_spec` for the `O(optDepthMN m n + 1)` bound on connected simple
+graphs. -/
 theorem optimalMSF_wordRAM_spec :
     ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
       ∀ (n : ℕ) (es : List (WeightedEdge n ℕ)) (w : ℕ),
@@ -959,12 +971,19 @@ theorem isMST_toSimpleGraph_of_isMinSpanningForest {n : ℕ}
     convert totalWeight_graphEdges T' wt
   omega
 
-/-- **Theorem 5.8 (`O(T*(m, n) + 1)` deterministic Word-RAM MST on connected simple graphs)**
-([PettieRamachandran2002], Section 5.1, p. 27, #8624): on connected `G : SimpleGraph (Fin n)`
-with `m = G.edgeFinset.card` edges and natural weights `wt : Sym2 (Fin n) → ℕ` (allowing ties),
-for every word width `w : ℕ` satisfying `Fits w (optimalMSFWordBound n m)` (logarithmic width
-suffices for this workspace threshold, with the additional `Fits w` condition for edge weights,
-and any larger width `w` is allowed), the width-blind, random-free standard-basis program `prog`
+/-- A step towards, not, Theorem 5.8 of [PettieRamachandran2002] (Section 5.1, p. 27), which
+remains open in #8624: a **deterministic `O(optDepthMN m n + 1)` Word-RAM minimum spanning tree
+program on connected simple graphs with word-sized natural weights**. The statement admits any
+`Program .standard`, with no opaque-key or comparison-only condition on its use of the weights.
+Since `m ≤ n.choose 2`, its bound is equivalent to `O(m + 1)` (`le_two_mul_optDepthMN` and
+`exists_optDepthMN_le_linear`), so any linear-time algorithm for word-sized integer weights would
+prove it, and it does not express optimality.
+
+On connected `G : SimpleGraph (Fin n)` with `m = G.edgeFinset.card` edges and natural
+weights `wt : Sym2 (Fin n) → ℕ` (allowing ties), for every word width `w : ℕ`
+satisfying `Fits w (optimalMSFWordBound n m)` (logarithmic width suffices for this workspace
+threshold, with the additional `Fits w` condition for edge weights, and any larger width `w` is
+allowed), the width-blind, random-free standard-basis program `prog`
 computes `Kruskal.encodeEdges msfEs` in `steps ≤ C * (optDepthMN m n + 1)` instructions,
 certifying both `IsMinSpanningForest (graphEdges G wt) msfEs` (so `msfEs` consists of `n - 1`
 canonical, duplicate-free, loop-free edges of `G` with preserved weights `e.weight = wt e.sym2`

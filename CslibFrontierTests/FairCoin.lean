@@ -148,9 +148,9 @@ example (B n u : ℕ) (symbol : Option Bool) :
 private abbrev encQuery : ℕ × ℕ × ℕ × ℕ × Option Bool ↪ List Bool :=
   encProd encNat (encProd encNat (encProd encNat (encProd encNat (encSilentOption encBool))))
 
-open ComputableInSpace in
+open ComputableInSpaceWithOutput in
 -- A concrete query on its exact binary argument encoding has a native linear-space certificate.
-example : ComputableInSpace
+example : ComputableInSpaceWithOutput
     (fun a : ℕ × ℕ × ℕ × ℕ × Option Bool =>
       liveCoinCountWithSymbol (machine true) a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2)
     encQuery encNat (fun a => (encQuery a).length) := by

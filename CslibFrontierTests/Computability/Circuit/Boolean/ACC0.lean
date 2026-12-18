@@ -76,6 +76,15 @@ example : ∃ L : Language Bool, (L : Set (List Bool)) ∈ P encBits ∧
   obtain ⟨L, hP, hnot3⟩ := exists_mem_P_notMem_AC0Mod (p := 3)
   exact ⟨L, hP, hnot3, fun hAC0 => hnot3 (AC0_subset_AC0Mod 3 hAC0)⟩
 
+/-- Boundary witness: `DepthClass` with `D = Nat.log 2` matches `NC 1` and admits constant-depth
+languages at `n = 0, 1` where `Nat.log 2 n = 0`. -/
+example : DepthClass Boolean.interpretation (Nat.log 2) = NC 1 ∧
+    (⊤ : Language Bool) ∈ DepthClass Unbounded.interpretation (Nat.log 2) :=
+  ⟨(polylogDepth_one_eq_depthClass_log Boolean.interpretation).symm,
+    (DepthClass.mono_depth (D := fun _ => 0) fun _ => Nat.zero_le _)
+      ((DepthClass.eq_add_one Unbounded.interpretation (fun _ => 0)).symm ▸
+        ConstDepth.top_mem (Signature.Hom.id _))⟩
+
 end CslibFrontierTests.Computability.Circuit.Boolean.ACC0
 
 end

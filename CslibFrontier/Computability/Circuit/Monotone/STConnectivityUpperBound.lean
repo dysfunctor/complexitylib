@@ -356,7 +356,8 @@ private theorem stConnectivityLanguage_mem_polylogDepth {σ : Signature}
       C.Computes I (single (stConnectivity s t)) ∧
         C.depth ≤ c * (Nat.clog 2 N + 1) ^ i ∧ C.size ≤ 3 * N ^ 4) :
     stConnectivityLanguage ∈ Boolean.PolylogDepth I i := by
-  refine ⟨c * 2 ^ i + 1, fun n => 3 * (n + 2) ^ 4, by fun_prop, fun n => ?_⟩
+  refine Boolean.PolylogDepth.mem_iff.2 ⟨c * 2 ^ i + 1, fun n => 3 * (n + 2) ^ 4, by fun_prop,
+    fun n => ?_⟩
   have hpos : 1 ≤ (Nat.log 2 n + 1) ^ i := Nat.one_le_pow _ _ (Nat.succ_pos _)
   have hbig : 1 ≤ (n + 2) ^ 4 := Nat.one_le_pow _ _ (Nat.succ_pos _)
   by_cases hn : ∃ M, edgeCount (M + 2) = n
@@ -410,7 +411,8 @@ theorem stConnectivityLanguage_mem_MonotoneAC_one : stConnectivityLanguage ∈ M
 of [Karchmer and Wigderson][KarchmerWigderson1990]. -/
 theorem stConnectivityLanguage_notMem_MonotoneNC_one :
     stConnectivityLanguage ∉ MonotoneNC 1 := by
-  rintro ⟨c, _, -, hC⟩
+  intro hmem
+  obtain ⟨c, _, -, hC⟩ := Boolean.PolylogDepth.mem_iff.1 hmem
   obtain ⟨k, hk⟩ : ∃ k, k = 2 ^ 13 * (c + 1) := ⟨_, rfl⟩
   obtain ⟨M, hM⟩ : ∃ M, M + 2 = 2 ^ k := by
     have : 2 ^ 1 ≤ 2 ^ k := Nat.pow_le_pow_right (by omega) (by omega)

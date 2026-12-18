@@ -52,7 +52,8 @@ modular algorithms and a deterministic `Prover.ofHistoryFun` prover
    `exists_polyTimeCoreProver_of_isLogSpaceUniform`): achieves exact `acceptProb = 1` against
    `verifierWithLineCheck C (fun q => pure (check q)) inst` whenever `inst.modulus.Prime`,
    `minModulus (C inst.index) ≤ inst.modulus`, `inst.CorrectOutputFor C`, and `check` accepts all
-   correct line equations, with native multi-tape `ComputableInO` time and space polynomial in
+   correct line equations, with native multi-tape `ComputableInOWithOutput` time and space
+   polynomial in
    `S + |encReplyInput|` per message and total prover time polynomial in `S + |encInstance|` across
    all rounds of the core interaction. The delegated line-equation subprotocol prover remains open
    under #892.
@@ -71,15 +72,18 @@ modular algorithms and a deterministic `Prover.ofHistoryFun` prover
 * `Cslib.Interactive.GKR.tableFn_evalLayerTable`: `evalLayerTable` computes `LayeredCircuit.value`.
 * `Cslib.Interactive.GKR.ofNatCoeffList_sumcheckRoundCoeffs`: `sumcheckRoundCoeffs` computes the
   exact honest GKR sumcheck round polynomial.
-* `Cslib.Interactive.GKR.length_coreHistoryReply_le`: unconditional reply-length bound
-  `≤ (sizeBound + 3) * elemWidth p`.
+* `Cslib.Interactive.GKR.length_coreHistoryReply_le`,
+  `Cslib.Interactive.GKR.length_coreHistoryReply_le_of_width_le`: reply-length bounds
+  `≤ (sizeBound + 3) * elemWidth p` (unconditional) and `≤ (W + 3) * elemWidth p` (under a
+  per-layer width bound `∀ i < depth, width i ≤ W`).
 * `Cslib.Interactive.GKR.support_run_verifierWithLineCheck_coreHistoryProver_bounds`: transcript
   length and message/reply length bounds on every core GKR execution.
 * `Cslib.Interactive.GKR.acceptProb_verifierWithLineCheck_coreHistoryProver`: exact completeness
   `acceptProb = 1` against `verifierWithLineCheck` whenever `check` accepts correct line equations.
 * `Cslib.Interactive.GKR.exists_computableInO_coreHistoryReply_of_paddedWiring`,
   `Cslib.Interactive.GKR.exists_polyTimeCoreProver_of_paddedWiring`: native multi-tape
-  `ComputableInO` per-message and total-interaction `poly(S, log p, |encInstance|)` runtime
+  `ComputableInOWithOutput` per-message and total-interaction `poly(S, log p, |encInstance|)`
+  runtime
   certificates with completeness `acceptProb = 1` under polynomial-time padded wiring.
 * `Cslib.Interactive.GKR.exists_computableInO_coreHistoryReply_of_isLogSpaceUniform`,
   `Cslib.Interactive.GKR.exists_polyTimeCoreProver_of_isLogSpaceUniform`: matching per-message and
@@ -999,12 +1003,12 @@ private theorem coreStateOfHistory_remaining_le {I : Type} (C : I → LayeredCir
   exact hfold h coreInit (Nat.zero_le _)
 
 /-- Every reply produced by `coreHistoryReply` has bit length at most
-`((C inst.index).sizeBound + 3) * elemWidth inst.modulus`. -/
-theorem length_coreHistoryReply_le {I : Type} (C : I → LayeredCircuit)
+`(W + 3) * elemWidth inst.modulus` whenever every layer `i < (C inst.index).depth` has width at
+most `W`. -/
+theorem length_coreHistoryReply_le_of_width_le {I : Type} (C : I → LayeredCircuit)
     (wiring : WiringQuery I → Bool) (inst : Instance I) (h : Interaction.History)
-    (msg : List Bool) :
-    (coreHistoryReply C wiring inst h msg).length ≤
-      ((C inst.index).sizeBound + 3) * elemWidth inst.modulus := by
+    (msg : List Bool) {W : ℕ} (hW : ∀ i < (C inst.index).depth, (C inst.index).width i ≤ W) :
+    (coreHistoryReply C wiring inst h msg).length ≤ (W + 3) * elemWidth inst.modulus := by
   have hrem := coreStateOfHistory_remaining_le C inst h
   dsimp only [coreHistoryReply, coreReply]
   set s := coreStateOfHistory C inst h
@@ -1014,12 +1018,23 @@ theorem length_coreHistoryReply_le {I : Type} (C : I → LayeredCircuit)
         mem_sumcheckRoundCoeffs_lt C wiring inst.index _ inst.modulus _ _ _ hc),
       length_sumcheckRoundCoeffs]
     exact Nat.mul_le_mul_right _ (by omega)
-  · have hi : s.remaining - 1 ≤ (C inst.index).depth := by omega
-    have hw : (C inst.index).width (s.remaining - 1) ≤ (C inst.index).sizeBound :=
-      (C inst.index).width_le_sizeBound hi
+  · have hi : s.remaining - 1 < (C inst.index).depth := by
+      simp only [Bool.or_eq_true, decide_eq_true_eq] at hskip
+      omega
+    have hw : (C inst.index).width (s.remaining - 1) ≤ W := hW (s.remaining - 1) hi
     rw [length_encodeResidues (fun _ hc => mem_linePolyCoeffs_lt inst.modulus _ _ _ _ hc),
       length_linePolyCoeffs]
     exact Nat.mul_le_mul_right _ (by omega)
+
+/-- Every reply produced by `coreHistoryReply` has bit length at most
+`((C inst.index).sizeBound + 3) * elemWidth inst.modulus`. -/
+theorem length_coreHistoryReply_le {I : Type} (C : I → LayeredCircuit)
+    (wiring : WiringQuery I → Bool) (inst : Instance I) (h : Interaction.History)
+    (msg : List Bool) :
+    (coreHistoryReply C wiring inst h msg).length ≤
+      ((C inst.index).sizeBound + 3) * elemWidth inst.modulus :=
+  length_coreHistoryReply_le_of_width_le C wiring inst h msg fun _ hi =>
+    (C inst.index).width_le_sizeBound hi.le
 
 /-- On every execution of `verifierWithLineCheck` (with a deterministic line checker) against
 `coreHistoryProver`, the transcript has at most `1 + depth * (4 * sizeBound + 2)` rounds, every
@@ -2031,11 +2046,11 @@ private theorem exists_computableInO_of_paddedAccess {I : Type} {encI : I ↪ Li
     (pad : I → ℕ) (hpad_ge : ∀ ι, W ι + (C ι).sizeBound ≤ pad ι)
     (hpad_le : ∀ ι, pad ι ≤ W ι + (C ι).sizeBound)
     (hpad_comp : ∃ P₀ : ℕ → ℕ, Cslib.PolynomiallyBounded P₀ ∧ Monotone P₀ ∧
-      ComputableInO pad encI encUnary
+      ComputableInOWithOutput pad encI encUnary
         (fun ι => P₀ (W ι + (C ι).sizeBound + (encI ι).length))
         (fun ι => P₀ (W ι + (C ι).sizeBound + (encI ι).length))) :
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun x : Instance I × (Interaction.History × List Bool) =>
           coreHistoryReply C wiring x.1 x.2.1 x.2.2)
         (Interaction.encReplyInput (encInstance I encI)) encBits
@@ -2049,9 +2064,9 @@ private theorem exists_computableInO_of_paddedAccess {I : Type} {encI : I ↪ Li
     (by polytime : ComputableInPolyTime
       (fun x : Instance I × (Interaction.History × List Bool) => x.1.index)
       encIn encI).exists_computableInO
-  have hidO : ComputableInO id encIn encIn (fun x => (encIn x).length)
+  have hidO : ComputableInOWithOutput id encIn encIn (fun x => (encIn x).length)
       (fun x => (encIn x).length) :=
-    ComputableInO.of_linear (ComputableInDegree.of_eq fun _ => rfl)
+    ComputableInOWithOutput.of_linear (ComputableInDegree.of_eq fun _ => rfl)
   obtain ⟨Tf, Sf, hTf, hSf, hfO⟩ :=
     (computableInPolyTime_paddedCoreHistoryReply acc).exists_computableInO
   have hcomp := hfO.comp (hidO.prod (hpadO.comp hidxO))
@@ -2173,13 +2188,13 @@ private theorem exists_computableInO_paddedSizeBound (C : ℕ → LayeredCircuit
     (hw : ComputableInPolyTime (fun q : ℕ × ℕ => (C q.1).width q.2)
       (encProd encNat encNat) encUnary) :
     ∃ P₀ : ℕ → ℕ, Cslib.PolynomiallyBounded P₀ ∧ Monotone P₀ ∧
-      ComputableInO (fun n => n + (C n).sizeBound) encNat encUnary
+      ComputableInOWithOutput (fun n => n + (C n).sizeBound) encNat encUnary
         (fun n => P₀ (n + (C n).sizeBound + (encNat n).length))
         (fun n => P₀ (n + (C n).sizeBound + (encNat n).length)) := by
   obtain ⟨Td, Sd, hTd, hSd, hdO⟩ := hd.exists_computableInO
-  have hidN : ComputableInO id encNat encNat (fun n => (encNat n).length)
+  have hidN : ComputableInOWithOutput id encNat encNat (fun n => (encNat n).length)
       (fun n => (encNat n).length) :=
-    ComputableInO.of_linear (ComputableInDegree.of_eq fun _ => rfl)
+    ComputableInOWithOutput.of_linear (ComputableInDegree.of_eq fun _ => rfl)
   have hpadBin_pt : ComputableInPolyTime
       (fun p : ℕ × ℕ =>
         p.1 + max p.2 (((List.range (p.2 + 1)).map fun i => 2 ^ (C p.1).width i).foldl max 1))
@@ -2197,7 +2212,8 @@ private theorem exists_computableInO_paddedSizeBound (C : ℕ → LayeredCircuit
         (computableInPolyTime_foldl_max_nat hmap))
   obtain ⟨Tp, Sp, hTp, hSp, hpO⟩ := hpadBin_pt.exists_computableInO
   have hpadO :=
-    ComputableInO.natToUnary.comp (hpO.comp (hidN.prod (ComputableInO.natToUnary.comp hdO)))
+    ComputableInOWithOutput.natToUnary.comp
+      (hpO.comp (hidN.prod (ComputableInOWithOutput.natToUnary.comp hdO)))
   let sz (n : ℕ) : ℕ := n + (C n).sizeBound + (encNat n).length
   have hN : PolyBounded sz (fun n => n) :=
     PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
@@ -2223,7 +2239,7 @@ private theorem exists_computableInO_paddedSizeBound (C : ℕ → LayeredCircuit
     have h2 := hSp.comp hmidL
     growth_poly [hL, h1, hD, h2, hN, hS]
   obtain ⟨P₀, hP₀, hmP₀, hP₀le⟩ := exists_poly_mono (hTbd.add hSbd)
-  have hpadO' : ComputableInO (fun n => n + (C n).sizeBound) encNat encUnary
+  have hpadO' : ComputableInOWithOutput (fun n => n + (C n).sizeBound) encNat encUnary
       (fun n => (((encNat n).length + (Td n + (C n).depth)) + Tp (n, (C n).depth)) +
         (n + (C n).sizeBound))
       (fun n => (((encNat n).length + (Sd n + (C n).depth)) + Sp (n, (C n).depth)) +
@@ -2255,7 +2271,7 @@ theorem exists_computableInO_coreHistoryReply_of_paddedWiring (C : ℕ → Layer
     {wiring : WiringQuery ℕ → Bool}
     (hlookup : ComputableInPolyTime wiring (encWiringQuery ℕ encUnary encNat) encBool) :
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun ⟨inst, h, msg⟩ => coreHistoryReply C wiring inst h msg)
         (Interaction.encReplyInput (encInstance ℕ encNat)) encBits
         (fun x => P (x.1.index + (C x.1.index).sizeBound +
@@ -2287,7 +2303,8 @@ theorem exists_computableInO_coreHistoryReply_of_paddedWiring (C : ℕ → Layer
 
 /-- **Complete `poly(S, log p, |encInstance|)` core GKR honest prover** under polynomial-time
 padded wiring: combines perfect completeness (`acceptProb = 1` against `verifierWithLineCheck`
-whenever `check` accepts all correct line equations), the native multi-tape `ComputableInO`
+whenever `check` accepts all correct line equations), the native multi-tape
+`ComputableInOWithOutput`
 per-message runtime bound `≤ P (2 * S + |encReplyInput|)`, the reply-length bound
 `≤ (S + 3) * elemWidth p`, and the total prover-time bound `≤ P_tot (2 * S + |encInstance|)`
 across all rounds of every execution. The delegated line-equation subprotocol prover remains open
@@ -2304,7 +2321,7 @@ theorem exists_polyTimeCoreProver_of_paddedWiring (C : ℕ → LayeredCircuit)
     ∃ (time : Instance ℕ × (Interaction.History × List Bool) → ℕ) (P P_tot : ℕ → ℕ),
       Cslib.PolynomiallyBounded P ∧ Monotone P ∧
       Cslib.PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun ⟨inst, h, msg⟩ => coreHistoryReply C wiring inst h msg)
         (Interaction.encReplyInput (encInstance ℕ encNat)) encBits time time ∧
       (∀ (inst : Instance ℕ) (h : Interaction.History) (msg : List Bool) (S : ℕ),
@@ -2354,7 +2371,7 @@ theorem exists_computableInO_coreHistoryReply_of_isLogSpaceUniform {I : Type}
     (hu : LayeredCircuit.IsLogSpaceUniform encI C) {wiring : WiringQuery I → Bool}
     (hw : ComputableInPolyTime wiring (encWiringQuery I encI encUnary) encBool) :
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Monotone P ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun ⟨inst, h, msg⟩ => coreHistoryReply C wiring inst h msg)
         (Interaction.encReplyInput (encInstance I encI)) encBits
         (fun x => P ((C x.1.index).sizeBound +
@@ -2394,7 +2411,7 @@ theorem exists_computableInO_coreHistoryReply_of_isLogSpaceUniform {I : Type}
     unfold LayeredCircuit.sizeBound
     exact binary_max' (unary_to_binary.comp hdU) hmax
   obtain ⟨Ts, Ss, hTs, hSs, hsO⟩ := hsb_pt.exists_computableInO
-  have hpadO := ComputableInO.natToUnary.comp hsO
+  have hpadO := ComputableInOWithOutput.natToUnary.comp hsO
   let sz (ι : I) : ℕ := 0 + (C ι).sizeBound + (encI ι).length
   have hS : PolyBounded sz (fun ι => (C ι).sizeBound) :=
     PolyBounded.self.mono fun _ => by dsimp only [sz]; omega
@@ -2410,7 +2427,8 @@ theorem exists_computableInO_coreHistoryReply_of_isLogSpaceUniform {I : Type}
   exact ⟨P, hP, hmP, by simpa only [zero_add] using hcomp⟩
 
 /-- **Complete `poly(sizeBound, log p, |encInstance|)` core GKR honest prover** for any
-`IsLogSpaceUniform` circuit family: combines perfect completeness, per-message `ComputableInO`
+`IsLogSpaceUniform` circuit family: combines perfect completeness, per-message
+`ComputableInOWithOutput`
 runtime, reply-length bound, and total prover-time bound across all rounds of every execution. -/
 theorem exists_polyTimeCoreProver_of_isLogSpaceUniform {I : Type}
     {encI : I ↪ List Bool} {C : I → LayeredCircuit}
@@ -2422,7 +2440,7 @@ theorem exists_polyTimeCoreProver_of_isLogSpaceUniform {I : Type}
     ∃ (time : Instance I × (Interaction.History × List Bool) → ℕ) (P P_tot : ℕ → ℕ),
       Cslib.PolynomiallyBounded P ∧ Monotone P ∧
       Cslib.PolynomiallyBounded P_tot ∧ Monotone P_tot ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun ⟨inst, h, msg⟩ => coreHistoryReply C wiring inst h msg)
         (Interaction.encReplyInput (encInstance I encI)) encBits time time ∧
       (∀ (inst : Instance I) (h : Interaction.History) (msg : List Bool),

@@ -27,7 +27,8 @@ The common sufficient margin is `0 < η ≤ θ / 10000`, where `θ` is the atom'
 and `η` is the compression scale. The comparison constant depends only on the chosen function,
 `θ`, and `η`; it is independent of the row, finite retained set, rank, schedule, and error
 envelope. The rank includes the actual compressed default. Only the true row uses zero padding.
-The bridges to `Matrix.atomPrep` and `Matrix.auxScore` use their existing zero-padded ranks.
+The bridges to `Cslib.LogSpaceDerandomization.atomPrep` and `Cslib.LogSpaceDerandomization.auxScore`
+use their existing zero-padded ranks.
 
 These results instantiate the scalar laws in the stationary-reference portion of
 [OpenAI2026LogSpace, Lemma 8.2] for the three pre-incoming row functions of Section 5.5.
@@ -239,7 +240,8 @@ theorem exists_stationaryContinuation_root_bound (hθ : 0 < θ) (hη : 0 < η)
 end PolynomialAtomRow
 end Cslib
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 open Finset
 
@@ -259,4 +261,4 @@ theorem auxScore_polynomial_eq (θ : ℝ) (K : ℕ) (a : ℝ) (G : Matrix V V �
       Cslib.PolynomialAtomRow.auxiliary.eval θ (G x y / a)
         (kthLargest K T fun z => G x z / a) := rfl
 
-end Matrix
+end Cslib.LogSpaceDerandomization

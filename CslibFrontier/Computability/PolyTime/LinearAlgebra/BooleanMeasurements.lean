@@ -216,7 +216,8 @@ theorem exists_computableInO_search {encC : C ↪ List Bool}
     ∃ overhead workspace : C × ℕ → ℕ,
       PolyBounded (fun p => (encProd encC encUnary p).length) overhead ∧
       PolyBounded (fun p => (encProd encC encUnary p).length) workspace ∧
-      ComputableInO (search matOf targetOf) (encProd encC encUnary) (encSilentOption encBits)
+      ComputableInOWithOutput (search matOf targetOf) (encProd encC encUnary)
+        (encSilentOption encBits)
         (fun p => (2 ^ p.2 + 1) * overhead p) workspace := by
   obtain ⟨P, Q, hP, hQ, hs⟩ := GenericRAM.BooleanSearch.exists_computableInO
     (NativeCertificate.ofPolyTime (listTest_polyTime hM ht))

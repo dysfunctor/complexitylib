@@ -12,17 +12,10 @@ public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazD
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.TriangleDAG
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazApprox
-import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazInterpolation
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Ring.Pow
-import Mathlib.Algebra.Field.GeomSum
-import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -120,8 +113,8 @@ open scoped BigOperators
 /-- `harnikRazFn k N` is monotone with respect to subset inclusion. -/
 theorem harnikRazFn_mono {k N : ℕ} {x y : Finset (Fin N)} (hxy : x ⊆ y)
     (hx : harnikRazFn k N x) : harnikRazFn k N y := by
-  unfold harnikRazFn at hx ⊢
-  split_ifs at hx ⊢ with h
+  rw [harnikRazFn] at hx ⊢
+  split_ifs at hx ⊢
   · rcases hx with ⟨P, hP⟩
     exact ⟨P, hP.trans hxy⟩
 
@@ -130,23 +123,16 @@ theorem harnikRazFn_mono {k N : ℕ} {x y : Finset (Fin N)} (hxy : x ⊆ y)
 theorem harnikRazFn_padToN_hrGraph {k N : ℕ} (hk : 2 ≤ k) (hN : hrN k (max 10 k) ≤ N)
     (P : Fin (hrD k (hrEll k N)) → Fin (hrQ k (hrEll k N))) :
     harnikRazFn k N (padToN N (hrGraph k (hrEll k N) P)) := by
-  unfold harnikRazFn
-  simp only [hk, hN, and_self, ↓reduceIte]
+  simp only [harnikRazFn, hk, hN, and_self, ↓reduceIte]
   exact ⟨P, Finset.Subset.rfl⟩
 
 /-- The empty input `∅` is always a NO input of `harnikRazFn k N`. -/
 theorem not_harnikRazFn_empty (k N : ℕ) : ¬ harnikRazFn k N ∅ := by
-  unfold harnikRazFn
+  rw [harnikRazFn]
   split_ifs with h
   · rintro ⟨P, hsub⟩
     obtain ⟨hℓ_ge, hN_ℓ_le, _⟩ := hrEll_spec h.1 h.2
-    have hcard_pos : 0 < (hrGraph k (hrEll k N) P).card := by
-      rw [hrGraph_card]
-      have hk_pos : 0 < k := by omega
-      have hℓ_pos : 0 < hrEll k N := by omega
-      unfold hrCol hrBits
-      positivity
-    obtain ⟨e, he⟩ := padToN_nonempty (N := N) hN_ℓ_le (Finset.card_pos.mp hcard_pos)
+    obtain ⟨e, he⟩ := padToN_hrGraph_nonempty (by omega) (by omega) hN_ℓ_le P
     exact Finset.notMem_empty e (hsub he)
   · exact id
 
@@ -161,10 +147,6 @@ private theorem hrPolyProb_unspread_le_geom {k ℓ s₀ : ℕ} (hk : 2 ≤ k) (h
     hrPolyProb k ℓ (fun P => ∃ T ∈ D_out, T ⊆ hrGraph k ℓ P) ≤ ((1 : ℝ) / 4) ^ s₀ := by
   classical
   have hmq : hrCol k ℓ < hrQ k ℓ := hrCol_lt_hrQ hk hℓ
-  have hrq_8 : (hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ) ≤ (1 : ℝ) / 8 := by
-    rw [div_le_iff₀ (Nat.cast_pos.mpr (hrQ_pos k ℓ))]
-    have hnat : 8 * hrR k ℓ ≤ hrQ k ℓ := hrQ_ge_eight_mul_hrR (ℓ := ℓ) hk
-    cast_linarith [hnat]
   have hP_ub :
       hrPolyProb k ℓ (fun P => ∃ T ∈ D_out, T ⊆ hrGraph k ℓ P) ≤
       ∑ s ∈ Finset.Icc s₀ ℓ, ((1 : ℝ) / 8) ^ s := by
@@ -172,68 +154,45 @@ private theorem hrPolyProb_unspread_le_geom {k ℓ s₀ : ℕ} (hk : 2 ≤ k) (h
         hrPolyProb k ℓ (fun P => ∃ T ∈ D_out, T ⊆ hrGraph k ℓ P) ≤
         ∑ s ∈ Finset.Icc s₀ ℓ,
           ∑ T ∈ sizeLayer D_out s, hrPolyProb k ℓ (fun P => T ⊆ hrGraph k ℓ P) :=
-      calc hrPolyProb k ℓ (fun P => ∃ T ∈ D_out, T ⊆ hrGraph k ℓ P)
-          ≤ hrPolyProb k ℓ (fun P => ∃ s ∈ Finset.Icc s₀ ℓ,
-              ∃ T ∈ sizeLayer D_out s, T ⊆ hrGraph k ℓ P) :=
-            hrPolyProb_mono k ℓ fun _ ⟨T, hT, hsub⟩ =>
-              ⟨T.card, Finset.mem_Icc.mpr ⟨hmin T hT, hU.left T (hDsub hT)⟩,
-                T, Finset.mem_filter.mpr ⟨hT, rfl⟩, hsub⟩
-        _ ≤ ∑ s ∈ Finset.Icc s₀ ℓ,
-              hrPolyProb k ℓ (fun P => ∃ T ∈ sizeLayer D_out s, T ⊆ hrGraph k ℓ P) :=
-            hrPolyProb_exists_finset_le k ℓ _ _
-        _ ≤ ∑ s ∈ Finset.Icc s₀ ℓ,
-              ∑ T ∈ sizeLayer D_out s, hrPolyProb k ℓ (fun P => T ⊆ hrGraph k ℓ P) :=
-            Finset.sum_le_sum fun _ _ => hrPolyProb_exists_finset_le k ℓ _ _
+      (hrPolyProb_mono k ℓ fun _ ⟨T, hT, hsub⟩ =>
+        ⟨T.card, Finset.mem_Icc.mpr ⟨hmin T hT, hU.left T (hDsub hT)⟩,
+          T, mem_sizeLayer.mpr ⟨hT, rfl⟩, hsub⟩).trans <|
+        (hrPolyProb_exists_finset_le k ℓ _ _).trans <|
+          Finset.sum_le_sum fun _ _ => hrPolyProb_exists_finset_le k ℓ _ _
     refine h1.trans (Finset.sum_le_sum fun s hs => ?_)
     obtain ⟨hs_ge, hs_le⟩ := Finset.mem_Icc.mp hs
     have heach : ∀ T ∈ sizeLayer D_out s,
         hrPolyProb k ℓ (fun P => T ⊆ hrGraph k ℓ P) = ((hrQ k ℓ : ℝ) ^ s)⁻¹ := fun T hT => by
-      rw [sizeLayer, Finset.mem_filter] at hT
+      obtain ⟨hTD, hTcard⟩ := mem_sizeLayer.mp hT
       have hcard_d : T.card ≤ hrD k ℓ := by
-        unfold hrD
-        exact le_trans (hT.right ▸ hs_le) (by nlinarith only [hk])
-      rw [hrPolyProb_subset_hrGraph hmq.le T (hV T (hDsub hT.left)) hcard_d, hT.right]
+        rw [hrD]; exact (hTcard ▸ hs_le).trans (by nlinarith only [hk])
+      rw [hrPolyProb_subset_hrGraph hmq.le T (hV T (hDsub hTD)) hcard_d, hTcard]
     rw [Finset.sum_congr rfl heach, Finset.sum_const, nsmul_eq_mul]
-    have hsub_layer : sizeLayer D_out s ⊆
-        F_out.dom.filter (fun T => T.card = s ∧ ∅ ⊆ T) := fun T hT => by
-      rw [sizeLayer, Finset.mem_filter] at hT
-      exact Finset.mem_filter.mpr ⟨hDsub hT.left, hT.right, Finset.empty_subset T⟩
+    have hsub_layer : sizeLayer D_out s ⊆ F_out.dom.filter (fun T => T.card = s ∧ ∅ ⊆ T) :=
+      fun T hT => Finset.mem_filter.mpr ⟨hDsub (mem_sizeLayer.mp hT).1, (mem_sizeLayer.mp hT).2,
+        Finset.empty_subset T⟩
     have hcard_lt : ((sizeLayer D_out s).card : ℝ) < (hrR k ℓ : ℝ) ^ s := by
-      have hle_c : ((sizeLayer D_out s).card : ℝ) ≤
-          ((F_out.dom.filter (fun T => T.card = s ∧ ∅ ⊆ T)).card : ℝ) := by
-        exact_mod_cast Finset.card_le_card hsub_layer
       have hun := hU.right ∅ s (by simp only [Finset.card_empty]; omega) hs_le
-      simpa only [Finset.card_empty, Nat.sub_zero] using lt_of_le_of_lt hle_c hun
+      simpa only [Finset.card_empty, Nat.sub_zero] using
+        lt_of_le_of_lt (by exact_mod_cast Finset.card_le_card hsub_layer) hun
     calc ((sizeLayer D_out s).card : ℝ) * ((hrQ k ℓ : ℝ) ^ s)⁻¹
         ≤ (hrR k ℓ : ℝ) ^ s * ((hrQ k ℓ : ℝ) ^ s)⁻¹ :=
-          mul_le_mul_of_nonneg_right (le_of_lt hcard_lt) (by positivity)
+          mul_le_mul_of_nonneg_right hcard_lt.le (by positivity)
       _ = ((hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ)) ^ s := by rw [div_pow, div_eq_mul_inv]
-      _ ≤ ((1 : ℝ) / 8) ^ s := pow_le_pow_left₀ (by positivity) hrq_8 s
-  have hgeom_sum : ∑ j ∈ Finset.range (ℓ + 1 - s₀), ((1 : ℝ) / 8) ^ j ≤ (8 : ℝ) / 7 := by
-    rw [geom_sum_eq (by norm_num : ((1 : ℝ) / 8) ≠ 1)]
-    have hnonneg : (0 : ℝ) ≤ ((1 : ℝ) / 8) ^ (ℓ + 1 - s₀) := by positivity
-    have hden : ((1 : ℝ) / 8) - 1 = -(7 : ℝ) / 8 := by norm_num
-    rw [hden]
-    linarith
+      _ ≤ ((1 : ℝ) / 8) ^ s := pow_le_pow_left₀ (by positivity) (hrR_div_hrQ_le_eighth hk) s
   have hgeom :
       ∑ s ∈ Finset.Icc s₀ ℓ, ((1 : ℝ) / 8) ^ s ≤ ((1 : ℝ) / 8) ^ s₀ * ((8 : ℝ) / 7) := by
-    rw [← Finset.Ico_succ_right_eq_Icc, Finset.sum_Ico_eq_sum_range, Order.succ_eq_add_one,
-      show ∑ j ∈ Finset.range (ℓ + 1 - s₀), ((1 : ℝ) / 8) ^ (s₀ + j) =
-        ((1 : ℝ) / 8) ^ s₀ * ∑ j ∈ Finset.range (ℓ + 1 - s₀), ((1 : ℝ) / 8) ^ j by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => pow_add _ _ _]
-    exact mul_le_mul_of_nonneg_left hgeom_sum (by positivity)
+    rw [← Finset.Ico_succ_right_eq_Icc]
+    exact (geom_sum_Ico_le_of_lt_one (by norm_num) (by norm_num)).trans_eq (by ring)
   have hcmp : ((1 : ℝ) / 8) ^ s₀ * ((8 : ℝ) / 7) ≤ ((1 : ℝ) / 4) ^ s₀ := by
     have hhalf : ((1 : ℝ) / 2) ^ s₀ ≤ (1 : ℝ) / 2 := by
       simpa only [pow_one] using pow_le_pow_of_le_one (by norm_num) (by norm_num) hs₀
     rw [show ((1 : ℝ) / 8) ^ s₀ = ((1 : ℝ) / 2) ^ s₀ * ((1 : ℝ) / 4) ^ s₀ by
-      rw [← mul_pow]
-      norm_num]
+      rw [← mul_pow]; norm_num]
     have hpos4 : (0 : ℝ) < ((1 : ℝ) / 4) ^ s₀ := by positivity
     calc ((1 : ℝ) / 2) ^ s₀ * ((1 : ℝ) / 4) ^ s₀ * ((8 : ℝ) / 7)
         ≤ ((1 : ℝ) / 2) * ((1 : ℝ) / 4) ^ s₀ * ((8 : ℝ) / 7) :=
-          mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hhalf (le_of_lt hpos4))
-            (by norm_num)
+          mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hhalf hpos4.le) (by norm_num)
       _ ≤ ((1 : ℝ) / 4) ^ s₀ := by linarith only [hpos4]
   exact hP_ub.trans (hgeom.trans hcmp)
 
@@ -247,40 +206,24 @@ private theorem output_advantage_nonpos {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max
   let D_out := F_out.dom.filter (fun T => τ ≤ F_out.weight T)
   have heval_iff : ∀ z : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)),
       τ ≤ F_out.eval z ↔ ∃ T ∈ D_out, T ⊆ z := fun z => by
-    unfold WeightedFamily.eval
-    constructor
-    · intro hle
-      obtain ⟨T, hT, hTeq⟩ := Finset.exists_mem_eq_sup'
-        (s := F_out.dom.filter (fun T => T ⊆ z))
-        ⟨∅, Finset.mem_filter.mpr ⟨F_out.empty_mem, Finset.empty_subset z⟩⟩ F_out.weight
-      rw [Finset.mem_filter] at hT
-      exact ⟨T, Finset.mem_filter.mpr ⟨hT.left, by linarith⟩, hT.right⟩
-    · rintro ⟨T, hT, hsub⟩
-      rw [Finset.mem_filter] at hT
-      exact le_trans hT.right (Finset.le_sup' F_out.weight (Finset.mem_filter.mpr ⟨hT.left, hsub⟩))
-  rw [show (fun P => τ ≤ F_out.eval (hrGraph k ℓ P)) =
-        (fun P => ∃ T ∈ D_out, T ⊆ hrGraph k ℓ P) from funext fun _ => propext (heval_iff _),
-      show (fun Y => τ ≤ F_out.eval Y) =
-        (fun Y => ∃ T ∈ D_out, T ⊆ Y) from funext fun _ => propext (heval_iff _)]
+    simp only [WeightedFamily.le_eval_iff, D_out, Finset.mem_filter]
+    grind
+  rw [hrPolyProb_congr k ℓ fun _ => heval_iff _, bernProb_congr fun _ _ => heval_iff _]
   by_cases hDe : D_out = ∅
   · simp only [hDe, Finset.notMem_empty, false_and, exists_false, hrPolyProb_false,
       bernProb_false, sub_self, le_rfl]
   · by_cases h0 : ∅ ∈ D_out
-    · rw [show (fun P => ∃ T ∈ D_out, T ⊆ hrGraph k ℓ P) = (fun _ => True) from
-            funext fun _ => propext ⟨fun _ => trivial, fun _ => ⟨∅, h0, Finset.empty_subset _⟩⟩,
-          show (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) => ∃ T ∈ D_out, T ⊆ Y) =
-            (fun _ => True) from
-            funext fun _ => propext ⟨fun _ => trivial, fun _ => ⟨∅, h0, Finset.empty_subset _⟩⟩,
-          hrPolyProb_true, bernProb_true, sub_self]
+    · rw [hrPolyProb_congr k ℓ fun _ => ⟨fun _ => trivial, fun _ => ⟨∅, h0, Finset.empty_subset _⟩⟩,
+        bernProb_congr fun _ _ => ⟨fun _ => trivial, fun _ => ⟨∅, h0, Finset.empty_subset _⟩⟩,
+        hrPolyProb_true, bernProb_true, sub_self]
     · obtain ⟨T₀, hT₀, hT₀_min⟩ :=
         Finset.exists_min_image D_out Finset.card (Finset.ne_empty_iff_nonempty.mp hDe)
-      set s₀ := T₀.card
-      have hs₀_pos : 1 ≤ s₀ :=
+      have hs₀_pos : 1 ≤ T₀.card :=
         Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp fun h => h0 (h ▸ hT₀))
-      have hY_lb : ((1 : ℝ) / 4) ^ s₀ ≤
-          bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => ∃ T ∈ D_out, T ⊆ Y) := by
-        rw [← bernProb_subset (Finset.subset_univ T₀) ((1 : ℝ) / 4)]
-        exact bernProb_mono (by norm_num) (by norm_num) fun Y _ hsub => ⟨T₀, hT₀, hsub⟩
+      have hY_lb : ((1 : ℝ) / 4) ^ T₀.card ≤
+          bernProb Finset.univ ((1 : ℝ) / 4) (fun Y => ∃ T ∈ D_out, T ⊆ Y) :=
+        (bernProb_subset (Finset.subset_univ T₀) ((1 : ℝ) / 4)).symm.trans_le
+          (bernProb_mono (by norm_num) (by norm_num) fun _ _ hsub => ⟨T₀, hT₀, hsub⟩)
       have hP_ub := hrPolyProb_unspread_le_geom hk hℓ hU hV (Finset.filter_subset _ _)
         hT₀_min hs₀_pos
       linarith only [hY_lb, hP_ub]
@@ -302,13 +245,11 @@ theorem harnikRaz_pointwise_advantage_kary {k N S : ℕ}
   have hℓ : max 10 k ≤ ℓ := (hrEll_spec hk hN).left
   have hℓ1 : 1 ≤ ℓ := by omega
   have hr1 : (1 : ℝ) < (hrR k ℓ : ℝ) := by
-    have hnat : 2 ≤ hrR k ℓ := hrR_ge_two hℓ1
-    cast_linarith [hnat]
+    have : 2 ≤ hrR k ℓ := hrR_ge_two hℓ1
+    cast_linarith
   obtain ⟨F, E_yes, E_no, hU, hV, hPyes, hPno, hEvalYes, hEvalNo⟩ :=
     circuit_pref_approx hk hN C S le_rfl
   let F_out := approxWire F C.out
-  have hU_out : IsUnspread (hrR k ℓ : ℝ) ℓ F_out.dom := approxWire_unspread hℓ1 hr1 hU C.out
-  have hV_out : ∀ T ∈ F_out.dom, IsValid T := approxWire_valid hV C.out
   have hout_yes : ∀ P, ¬ E_yes P →
       C.eval (padToN N (hrGraph k ℓ P)) ≤ F_out.eval (hrGraph k ℓ P) := fun P hnot =>
     approxWire_rel_evalWire (R := (· ≤ ·)) (fun _ => le_rfl) C F (hrGraph k ℓ P) le_rfl C.out
@@ -318,28 +259,21 @@ theorem harnikRaz_pointwise_advantage_kary {k N S : ℕ}
   have hP_bound :
       hrPolyProb k ℓ (fun P => τ ≤ C.eval (padToN N (hrGraph k ℓ P))) ≤
       hrPolyProb k ℓ (fun P => τ ≤ F_out.eval (hrGraph k ℓ P)) +
-        (S : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) := by
-    have himp : ∀ P, τ ≤ C.eval (padToN N (hrGraph k ℓ P)) →
-        τ ≤ F_out.eval (hrGraph k ℓ P) ∨ E_yes P := fun P hτ => by
-      by_cases hE : E_yes P
-      · exact Or.inr hE
-      · exact Or.inl (le_trans hτ (hout_yes P hE))
-    exact (hrPolyProb_mono k ℓ himp).trans
-      ((hrPolyProb_or_le k ℓ _ _).trans (add_le_add le_rfl hPyes))
+        (S : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) :=
+    (hrPolyProb_mono k ℓ fun P hτ => (em (E_yes P)).symm.imp
+      (fun hE => hτ.trans (hout_yes P hE)) id).trans <|
+      (hrPolyProb_or_le k ℓ _ _).trans (add_le_add le_rfl hPyes)
   have hY_bound :
       bernProb Finset.univ ((1 : ℝ) / 4)
         (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) => τ ≤ F_out.eval Y) ≤
       bernProb Finset.univ ((1 : ℝ) / 4)
         (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) => τ ≤ C.eval (padToN N Y)) +
-        (S : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) := by
-    have himp : ∀ Y, τ ≤ F_out.eval Y → τ ≤ C.eval (padToN N Y) ∨ E_no Y := fun Y hτ => by
-      by_cases hE : E_no Y
-      · exact Or.inr hE
-      · exact Or.inl (le_trans hτ (hout_no Y hE))
-    exact (bernProb_mono (by norm_num) (by norm_num) fun Y _ => himp Y).trans
-      ((bernProb_or_le Finset.univ (by norm_num) (by norm_num) _ _).trans
-        (add_le_add le_rfl hPno))
-  have hadv := output_advantage_nonpos hk hℓ F_out hU_out hV_out τ
+        (S : ℝ) * ((1 / 2 : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹) :=
+    (bernProb_mono (by norm_num) (by norm_num) fun Y _ hτ => (em (E_no Y)).symm.imp
+      (fun hE => hτ.trans (hout_no Y hE)) id).trans <|
+      (bernProb_or_le Finset.univ (by norm_num) (by norm_num) _ _).trans (add_le_add le_rfl hPno)
+  have hadv := output_advantage_nonpos hk hℓ F_out
+    (approxWire_unspread hℓ1 hr1 hU C.out) (approxWire_valid hV C.out) τ
   linarith
 
 /-! ### Finite-Image Telescoping, Expectation Gap, and Randomized Mixtures -/
@@ -386,16 +320,14 @@ private theorem hrPolyExpect_telescoping (k ℓ : ℕ) (a : ℝ) (M : ℕ) (t : 
   let w : (Fin (hrD k ℓ) → Fin (hrQ k ℓ)) → ℝ := fun _ => ((hrQ k ℓ : ℝ) ^ hrD k ℓ)⁻¹
   have hw : ∑ P, w P = 1 := by
     have hpos : (0 : ℝ) < (hrQ k ℓ : ℝ) := Nat.cast_pos.mpr (hrQ_pos k ℓ)
-    have hne : (hrQ k ℓ : ℝ) ^ hrD k ℓ ≠ 0 := by positivity
     simp only [w, Finset.sum_const, Finset.card_univ, Fintype.card_pi, Fintype.card_fin,
-      Finset.prod_const, nsmul_eq_mul, Nat.cast_pow, mul_inv_cancel₀ hne]
+      Finset.prod_const, nsmul_eq_mul, Nat.cast_pow, mul_inv_cancel₀ (pow_ne_zero _ hpos.ne')]
   have hL : hrPolyExpect k ℓ g = ∑ P, w P * g P := by
-    unfold hrPolyExpect; rw [div_eq_inv_mul, Finset.mul_sum]
+    rw [hrPolyExpect, div_eq_inv_mul, Finset.mul_sum]
   have hR : ∀ j, hrPolyProb k ℓ (fun P => t (j + 1) ≤ g P) =
       ∑ P, if t (j + 1) ≤ g P then w P else 0 := fun j => by
-    unfold hrPolyProb; rw [div_eq_inv_mul, Finset.mul_sum]
-    refine Finset.sum_congr rfl fun P _ => ?_
-    split_ifs <;> ring
+    rw [hrPolyProb, div_eq_inv_mul, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun P _ => by split_ifs <;> ring
   rw [hL, weightedSum_telescoping w hw a M t g htel]
   exact congrArg (a + ·) (Finset.sum_congr rfl fun j _ => by rw [hR j])
 
@@ -412,76 +344,59 @@ private theorem bounded_fn_telescoping {α : Type*} [Finite α] [Nonempty α]
   let vals : Finset ℝ := insert a (insert b (Finset.univ.image f))
   have ha_mem : a ∈ vals := Finset.mem_insert_self a _
   have hb_mem : b ∈ vals := Finset.mem_insert_of_mem (Finset.mem_insert_self b _)
-  have hab : a ≤ b :=
-    let ⟨x₀⟩ := ‹Nonempty α›
-    le_trans (hbound x₀).left (hbound x₀).right
+  have hab : a ≤ b := let ⟨x₀⟩ := ‹Nonempty α›; (hbound x₀).1.trans (hbound x₀).2
   have hval_bounds : ∀ v ∈ vals, a ≤ v ∧ v ≤ b := fun v hv => by
-    rcases Finset.mem_insert.mp hv with rfl | hv'
+    simp only [vals, Finset.mem_insert, Finset.mem_image, Finset.mem_univ, true_and] at hv
+    rcases hv with rfl | rfl | ⟨x, rfl⟩
     · exact ⟨le_rfl, hab⟩
-    · rcases Finset.mem_insert.mp hv' with rfl | hv''
-      · exact ⟨hab, le_rfl⟩
-      · rcases Finset.mem_image.mp hv'' with ⟨x, _, rfl⟩
-        exact hbound x
+    · exact ⟨hab, le_rfl⟩
+    · exact hbound x
   set n := vals.card
   have hn_pos : 0 < n := Finset.card_pos.mpr ⟨a, ha_mem⟩
   let emb : Fin n ↪o ℝ := vals.orderEmbOfFin rfl
   let t : ℕ → ℝ := fun i => if h : i < n then emb ⟨i, h⟩ else b
-  have ht_mem : ∀ i (hi : i < n), t i ∈ vals := fun i hi => by
-    simp only [t, hi, ↓reduceDIte]
-    exact vals.orderEmbOfFin_mem rfl ⟨i, hi⟩
   have hrange : ∀ v ∈ vals, ∃ i : Fin n, emb i = v := fun v hv => by
-    change v ∈ Set.range emb
-    rw [Finset.range_orderEmbOfFin]
+    rw [← Finset.mem_coe, ← vals.range_orderEmbOfFin rfl] at hv
     exact hv
   have ht0 : t 0 = a := by
     obtain ⟨i, hi⟩ := hrange a ha_mem
-    have hle : t 0 ≤ a := by
-      simp only [t, hn_pos, ↓reduceDIte]
-      rw [← hi]
-      exact emb.monotone (show (⟨0, hn_pos⟩ : Fin n) ≤ i from Nat.zero_le i.val)
-    exact le_antisymm hle (hval_bounds _ (ht_mem 0 hn_pos)).left
+    refine le_antisymm ?_ (hval_bounds _ (by
+      simpa only [t, hn_pos, ↓reduceDIte] using vals.orderEmbOfFin_mem rfl ⟨0, hn_pos⟩)).1
+    simpa only [t, hn_pos, ↓reduceDIte, ← hi] using emb.monotone (Nat.zero_le i.val)
   have htlast : t (n - 1) = b := by
     have hlt : n - 1 < n := by omega
     obtain ⟨i, hi⟩ := hrange b hb_mem
-    have hge : b ≤ t (n - 1) := by
-      simp only [t, hlt, ↓reduceDIte]
-      rw [← hi]
-      exact emb.monotone (show i ≤ ⟨n - 1, hlt⟩ from Nat.le_sub_one_of_lt i.isLt)
-    exact le_antisymm (hval_bounds _ (ht_mem (n - 1) hlt)).right hge
-  refine ⟨n - 1, t, ht0, htlast, fun j hj => ?_, fun x => ?_⟩
-  · have hj1 : j < n := by omega
-    have hj2 : j + 1 < n := by omega
-    simp only [t, hj1, hj2, ↓reduceDIte]
-    exact emb.monotone (Nat.le_succ j)
-  · obtain ⟨idx, hidx⟩ := hrange (f x)
-      (Finset.mem_insert_of_mem
-        (Finset.mem_insert_of_mem (Finset.mem_image_of_mem f (Finset.mem_univ x))))
-    have hidx_le : idx.val ≤ n - 1 := Nat.le_sub_one_of_lt idx.isLt
-    have hiff : ∀ j ∈ Finset.range (n - 1), t (j + 1) ≤ f x ↔ j < idx.val := fun j hj => by
-      have hj2 : j + 1 < n := by
-        rw [Finset.mem_range] at hj
-        omega
-      simp only [t, hj2, ↓reduceDIte]
-      rw [← hidx, emb.le_iff_le]
-      exact Nat.succ_le_iff
-    have hsum_eq :
-        (∑ j ∈ Finset.range (n - 1),
-          (t (j + 1) - t j) * (if t (j + 1) ≤ f x then (1 : ℝ) else 0)) =
-        ∑ j ∈ Finset.range idx.val, (t (j + 1) - t j) := by
-      rw [show Finset.range idx.val = (Finset.range (n - 1)).filter (fun j => j < idx.val) by
-            ext j
-            simp only [Finset.mem_filter, Finset.mem_range]
-            omega,
-          Finset.sum_filter]
-      refine Finset.sum_congr rfl fun j hj => ?_
-      by_cases hlt : j < idx.val
-      · simp only [hlt, (hiff j hj).mpr hlt, ↓reduceIte, mul_one]
-      · simp only [hlt, mt (hiff j hj).mp hlt, ↓reduceIte, mul_zero]
-    rw [hsum_eq, Finset.sum_range_sub t idx.val, ht0,
-      show t idx.val = f x by
-        simp only [t, idx.isLt, ↓reduceDIte]
-        exact hidx]
-    ring
+    refine le_antisymm (hval_bounds _ (by
+      simpa only [t, hlt, ↓reduceDIte] using vals.orderEmbOfFin_mem rfl ⟨n - 1, hlt⟩)).2 ?_
+    simpa only [t, hlt, ↓reduceDIte, ← hi] using emb.monotone (Nat.le_sub_one_of_lt i.isLt)
+  refine ⟨n - 1, t, ht0, htlast, fun j hj => by
+      simp only [t, show j < n by omega, show j + 1 < n by omega, ↓reduceDIte]
+      exact emb.monotone (Nat.le_succ j),
+    fun x => ?_⟩
+  obtain ⟨idx, hidx⟩ := hrange (f x) (Finset.mem_insert_of_mem
+    (Finset.mem_insert_of_mem (Finset.mem_image_of_mem f (Finset.mem_univ x))))
+  have hiff : ∀ j ∈ Finset.range (n - 1), t (j + 1) ≤ f x ↔ j < idx.val := fun j hj => by
+    have hj2 : j + 1 < n := by
+      rw [Finset.mem_range] at hj
+      omega
+    simp only [t, hj2, ↓reduceDIte, ← hidx, emb.le_iff_le]
+    exact Nat.succ_le_iff
+  have hsum_eq :
+      (∑ j ∈ Finset.range (n - 1),
+        (t (j + 1) - t j) * (if t (j + 1) ≤ f x then (1 : ℝ) else 0)) =
+      ∑ j ∈ Finset.range idx.val, (t (j + 1) - t j) := by
+    have hrange_eq :
+        Finset.range idx.val = (Finset.range (n - 1)).filter (fun j => j < idx.val) := by
+      ext j
+      simp only [Finset.mem_filter, Finset.mem_range]
+      omega
+    rw [hrange_eq, Finset.sum_filter]
+    exact Finset.sum_congr rfl fun j hj => by
+      simp only [hiff j hj]
+      split_ifs <;> ring
+  rw [hsum_eq, Finset.sum_range_sub t idx.val, ht0,
+    show t idx.val = f x by simp only [t, idx.isLt, ↓reduceDIte, hidx]]
+  ring
 
 /-- **Bounded-Range Expectation Gap for Fan-In-`k` Monotone Real Circuits**
 [HarnikRaz2000], [CavalarKumarRossman2022].
@@ -584,30 +499,22 @@ theorem harnikRaz_exact_size_lb {k N S : ℕ}
     (1 - (2 : ℝ) ^ (-(20 : ℤ))) * (4 : ℝ) ^ ℓ ≤ (S : ℝ) := by
   intro ℓ
   obtain ⟨hℓ_ge, hN_ℓ_le, _⟩ := hrEll_spec hk hN
-  have hP1 : hrPolyProb k ℓ (fun P => 1 ≤ C.eval (padToN N (hrGraph k ℓ P))) = 1 := by
-    have hev : (fun P => (1 : ℝ) ≤ C.eval (padToN N (hrGraph k ℓ P))) = (fun _ => True) := by
-      funext P
-      exact propext ⟨fun _ => trivial, fun _ =>
-        (hcomp _).left (harnikRazFn_padToN_hrGraph hk hN P)⟩
-    rw [hev, hrPolyProb_true]
+  have hP1 : hrPolyProb k ℓ (fun P => 1 ≤ C.eval (padToN N (hrGraph k ℓ P))) = 1 :=
+    (hrPolyProb_congr k ℓ fun P =>
+      ⟨fun _ => trivial, fun _ => (hcomp _).1 (harnikRazFn_padToN_hrGraph hk hN P)⟩).trans
+      (hrPolyProb_true k ℓ)
   have hY_le :
       bernProb Finset.univ ((1 : ℝ) / 4)
         (fun Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) => 1 ≤ C.eval (padToN N Y)) ≤
       ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ := by
-    have himp : ∀ Y : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)),
-        1 ≤ C.eval (padToN N Y) → ∃ P : Fin (hrD k ℓ) → Fin (hrQ k ℓ), hrGraph k ℓ P ⊆ Y := by
-      intro Y h1
-      have hfn : harnikRazFn k N (padToN N Y) := by
-        by_contra hnot
-        have hlt := (hcomp _).right hnot
-        linarith only [h1, hlt]
-      unfold harnikRazFn at hfn
-      simp only [hk, hN, and_self, ↓reduceIte] at hfn
-      rcases hfn with ⟨P, hsub⟩
-      exact ⟨P, (padToN_subset_iff (hrQ_pos k ℓ) hN_ℓ_le _ _).mp hsub⟩
-    exact (bernProb_mono (by norm_num) (by norm_num) fun Y _ => himp Y).trans
-      (hrP2_no_sound hk (le_trans (le_max_left 10 k) hℓ_ge)).left
-  have h20 := (hrP2_no_sound hk (le_trans (le_max_left 10 k) hℓ_ge)).right
+    refine (bernProb_mono (by norm_num) (by norm_num) fun Y _ h1 => ?_).trans
+      (hrP2_no_sound hk (le_trans (le_max_left 10 k) hℓ_ge)).1
+    have hfn : harnikRazFn k N (padToN N Y) := by_contra fun hnot => by
+      linarith only [h1, (hcomp _).2 hnot]
+    simp only [harnikRazFn, hk, hN, and_self, ↓reduceIte] at hfn
+    rcases hfn with ⟨P, hsub⟩
+    exact ⟨P, (padToN_subset_iff (hrQ_pos k ℓ) hN_ℓ_le _ _).mp hsub⟩
+  have h20 := (hrP2_no_sound hk (le_trans (le_max_left 10 k) hℓ_ge)).2
   exact ⟨harnikRaz_advantage_size_lb hk hN C (by rw [hP1]; linarith only [hY_le]),
          harnikRaz_advantage_size_lb hk hN C (by rw [hP1]; linarith only [hY_le, h20])⟩
 

@@ -10,7 +10,6 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Interpolation
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Lagrange interpolation in polynomial time: checked instances

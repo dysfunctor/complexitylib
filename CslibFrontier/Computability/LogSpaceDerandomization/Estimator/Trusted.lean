@@ -34,7 +34,8 @@ least one.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation NormalizedMoments
 open scoped BigOperators
@@ -531,4 +532,4 @@ theorem pays_sourceDetector_sum {A M r a k u l pad : ℕ} {Cb : ℝ} (hCb : 0 �
   simpa only [card_range] using
     Pays.sum (range HP.k) fun i' hi' => pays_child hCb (hr i' (mem_range.1 hi')) hlu hlk
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

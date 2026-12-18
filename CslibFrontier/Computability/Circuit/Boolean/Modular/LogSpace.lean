@@ -81,18 +81,18 @@ public section
 
 namespace Cslib.Circuits.Boolean
 
-open BitString Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open BitString Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open Cslib.Circuits.Circuit
 
 /-! ### `Nat.clog 2` in binary space and formula helpers -/
 
 private theorem natClog_two_inSpace :
-    ComputableInSpace (Nat.clog 2) encNat encNat fun n => (encNat n).length :=
+    ComputableInSpaceWithOutput (Nat.clog 2) encNat encNat fun n => (encNat n).length :=
   (budget_comp_linear natSize (budget_natPred (of_inO ComputableInDegree.id'.inO_one))).of_enc_eq
     fun n => congrArg encNat (Nat.clog_two_eq_size_pred n)
 
 private theorem twoPow_min_size_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => 2 ^ min p.2 p.1.size)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => 2 ^ min p.2 p.1.size)
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length :=
   budget_twoPow (by space) (.of_le fun p => by
     have h1 : min p.2 p.1.size ≤ p.1.size := Nat.min_le_right _ _
@@ -123,7 +123,7 @@ theorem gateOutputs_zeroOne (inLen : ℕ) : (zeroOne inLen).GateOutputs :=
 
 /-- `zeroOne` preserves `LinearSpaceCodeOn`. -/
 theorem linearSpaceCodeOn_zeroOne {α : Type} {enc : α ↪ List Bool} {P : α → Prop}
-    {inLen : α → ℕ} (hin : ComputableInSpace inLen enc encNat fun a => (enc a).length) :
+    {inLen : α → ℕ} (hin : ComputableInSpaceWithOutput inLen enc encNat fun a => (enc a).length) :
     LinearSpaceCodeOn P (fun a _ => zeroOne (inLen a)) enc encOp :=
   LinearSpaceCodeOn.append arity_le_two
     (LinearSpaceCodeOn.oneGate (σ := signature) (Op.const false) (fun _ _ => Fin.elim0)
@@ -135,9 +135,9 @@ section FormulaHelpers
 
 variable {α : Type} {enc : α ↪ List Bool} {P : α → Prop} {n : α → ℕ}
 
-private theorem bInput (hn : ComputableInSpace n enc encNat fun a => (enc a).length)
+private theorem bInput (hn : ComputableInSpaceWithOutput n enc encNat fun a => (enc a).length)
     (w : (a : α) → P a → Fin (n a))
-    (f : α → ℕ) (hf : ComputableInSpace f enc encNat fun a => (enc a).length)
+    (f : α → ℕ) (hf : ComputableInSpaceWithOutput f enc encNat fun a => (enc a).length)
     (hfeq : ∀ a (h : P a), f a = (w a h).val) :
     LinearSpaceCodeOn P (fun a h => (Formula.input (σ := signature) (w a h)).toCircuit)
       enc encOp :=
@@ -151,10 +151,10 @@ private theorem bXor {f g : (a : α) → P a → Formula signature (n a)}
 
 private theorem bGate2 (op : Op) (har : signature.Arity op = 2)
     (w₀ w₁ : (a : α) → P a → Fin (n a))
-    (hn : ComputableInSpace n enc encNat fun a => (enc a).length)
+    (hn : ComputableInSpaceWithOutput n enc encNat fun a => (enc a).length)
     (f₀ f₁ : α → ℕ)
-    (hf₀ : ComputableInSpace f₀ enc encNat fun a => (enc a).length)
-    (hf₁ : ComputableInSpace f₁ enc encNat fun a => (enc a).length)
+    (hf₀ : ComputableInSpaceWithOutput f₀ enc encNat fun a => (enc a).length)
+    (hf₁ : ComputableInSpaceWithOutput f₁ enc encNat fun a => (enc a).length)
     (heq₀ : ∀ a (h : P a), f₀ a = (w₀ a h).val)
     (heq₁ : ∀ a (h : P a), f₁ a = (w₁ a h).val) :
     LinearSpaceCodeOn P
@@ -178,7 +178,7 @@ end FormulaHelpers
 /-! ### Carry-save arithmetic (`csa3to2`, `csa4to2`, `reducePairs`, `sumReducedPairs`) -/
 
 private theorem linearSpaceCode_csa3to2 : LinearSpaceCode csa3to2 encNat encOp := by
-  have hn2 : ComputableInSpace (fun p : ℕ × ℕ => p.1 + (p.1 + p.1))
+  have hn2 : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => p.1 + (p.1 + p.1))
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length := by space
   have hsum := LinearSpaceCodeOn.pi_uniform
     (cs := fun w (_ : True) j => (csaSumFormula w j).toCircuit) arity_le_two
@@ -204,7 +204,7 @@ private theorem linearSpaceCode_csa3to2 : LinearSpaceCode csa3to2 encNat encOp :
     have hc := bInput (P := Q) hn2
       (fun p h => Fin.natAdd p.1 (Fin.natAdd p.1 ⟨p.2 - 1, by have := h.1.2; omega⟩))
       (fun p => p.1 + (p.1 + (p.2 - 1))) (by space) (fun _ _ => rfl)
-    refine (LinearSpaceCodeOn.dite (by space : ComputableInSpace
+    refine (LinearSpaceCodeOn.dite (by space : ComputableInSpaceWithOutput
         (fun p : ℕ × ℕ => decide (0 < p.2)) (encProd encNat encNat) encBool
         fun p => (encProd encNat encNat p).length)
       ((ha.formula_and hb).formula_or ((ha.formula_and hc).formula_or (hb.formula_and hc)))
@@ -282,8 +282,8 @@ private theorem linearSpaceCodeOn_pairWithZero {α : Type} {enc : α ↪ List Bo
 
 private theorem linearSpaceCodeOn_reducePairs {α : Type} {enc : α ↪ List Bool}
     {P : α → Prop} {k n w : α → ℕ}
-    (hk : ComputableInSpace k enc encNat fun a => (enc a).length)
-    (hw : ComputableInSpace w enc encNat fun a => (enc a).length)
+    (hk : ComputableInSpaceWithOutput k enc encNat fun a => (enc a).length)
+    (hw : ComputableInSpaceWithOutput w enc encNat fun a => (enc a).length)
     {cs : (a : α) → P a → Fin (k a) → Circuit signature (n a) (w a + w a)}
     (hcs : LinearSpaceCodeOn (fun p : α × ℕ => P p.1 ∧ p.2 < k p.1)
       (fun p h => cs p.1 h.1 ⟨p.2, h.2⟩) (encProd enc encNat) encOp)
@@ -302,7 +302,7 @@ private theorem linearSpaceCodeOn_reducePairs {α : Type} {enc : α ↪ List Boo
 private theorem linearSpaceCode_carryLookahead_step :
     LinearSpaceCode (fun p : ℕ × ℕ => CarryLookahead.step p.1 p.2)
       (encProd encNat encNat) encOp := by
-  have hn3 : ComputableInSpace (fun q : (ℕ × ℕ) × ℕ => q.1.1 + q.1.1)
+  have hn3 : ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × ℕ => q.1.1 + q.1.1)
       (encProd (encProd encNat encNat) encNat) encNat
       fun q => (encProd (encProd encNat encNat) encNat q).length := by space
   have hgen : LinearSpaceCodeOn (fun q : (ℕ × ℕ) × ℕ => True ∧ q.2 < q.1.1)
@@ -334,9 +334,10 @@ private theorem linearSpaceCode_carryLookahead_step :
 
 private theorem linearSpaceCode_carryLookahead_initial :
     LinearSpaceCode CarryLookahead.initial encNat encOp := by
-  have hn2 : ComputableInSpace (fun p : ℕ × ℕ => p.1 + p.1 + 1) (encProd encNat encNat) encNat
+  have hn2 :
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => p.1 + p.1 + 1) (encProd encNat encNat) encNat
       fun p => (encProd encNat encNat p).length := by space
-  have hcond : ComputableInSpace (fun p : ℕ × ℕ => decide (p.2 < p.1))
+  have hcond : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => decide (p.2 < p.1))
       (encProd encNat encNat) encBool fun p => (encProd encNat encNat p).length := by space
   let Qt := fun p : ℕ × ℕ => (True ∧ p.2 < p.1 + 1) ∧ decide (p.2 < p.1) = true
   let Qf := fun p : ℕ × ℕ => (True ∧ p.2 < p.1 + 1) ∧ decide (p.2 < p.1) = false
@@ -389,7 +390,7 @@ private theorem linearSpaceCode_carryLookahead_carries :
     (LinearSpaceCodeOn.stepChain (step := fun w _ s => CarryLookahead.step (w + 1) (2 ^ s))
       arity_le_two
       (budget_comp_linear natClog_two_inSpace (by space :
-        ComputableInSpace (fun w : ℕ => w + 1) encNat encNat fun w => (encNat w).length))
+        ComputableInSpaceWithOutput (fun w : ℕ => w + 1) encNat encNat fun w => (encNat w).length))
       hstep_clamped
       (fun _ _ _ _ => by simp only [CarryLookahead.size_step])
       (fun _ _ _ _ => GateOutputs.append
@@ -406,9 +407,11 @@ private theorem linearSpaceCode_carryLookahead_carries :
 
 private theorem linearSpaceCode_carryLookahead_finish :
     LinearSpaceCode CarryLookahead.finish encNat encOp := by
-  have hn : ComputableInSpace (fun w : ℕ => (w + w + 1) + ((w + 1) + (w + 1))) encNat encNat
+  have hn :
+    ComputableInSpaceWithOutput (fun w : ℕ => (w + w + 1) + ((w + 1) + (w + 1))) encNat encNat
       fun w => (encNat w).length := by space
-  have hn2 : ComputableInSpace (fun p : ℕ × ℕ => (p.1 + p.1 + 1) + ((p.1 + 1) + (p.1 + 1)))
+  have hn2 :
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => (p.1 + p.1 + 1) + ((p.1 + 1) + (p.1 + 1)))
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length := by space
   have hleaf : LinearSpaceCodeOn (fun p : ℕ × ℕ => True ∧ p.2 < p.1)
       (fun p h => (CarryLookahead.sumFormula p.1 ⟨p.2, h.2⟩).toCircuit)
@@ -506,8 +509,8 @@ private theorem gateOutputs_sumReducedPairs (n w : ℕ) (cs : List (Circuit sign
 
 private theorem linearSpaceCodeOn_sumReducedPairs {α : Type} {enc : α ↪ List Bool}
     {P : α → Prop} {k n w : α → ℕ}
-    (hk : ComputableInSpace k enc encNat fun a => (enc a).length)
-    (hw : ComputableInSpace w enc encNat fun a => (enc a).length)
+    (hk : ComputableInSpaceWithOutput k enc encNat fun a => (enc a).length)
+    (hw : ComputableInSpaceWithOutput w enc encNat fun a => (enc a).length)
     {cs : (a : α) → P a → Fin (k a) → Circuit signature (n a) (w a + w a)}
     (hcs : LinearSpaceCodeOn (fun p : α × ℕ => P p.1 ∧ p.2 < k p.1)
       (fun p h => cs p.1 h.1 ⟨p.2, h.2⟩) (encProd enc encNat) encOp)
@@ -529,7 +532,7 @@ private theorem linearSpaceCodeOn_sumReducedPairs {α : Type} {enc : α ↪ List
 namespace Modular
 
 private theorem linearSpaceCode_subtract : LinearSpaceCode subtract encNat encOp := by
-  have hn2 : ComputableInSpace (fun p : ℕ × ℕ => p.1 + p.1) (encProd encNat encNat) encNat
+  have hn2 : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => p.1 + p.1) (encProd encNat encNat) encNat
       fun p => (encProd encNat encNat p).length := by space
   have hsubIn : LinearSpaceCode subtractInputs encNat encOp :=
     LinearSpaceCodeOn.append arity_le_two
@@ -698,7 +701,7 @@ private theorem gateOutputs_dotProduct (k w : ℕ) : (dotProduct k w).GateOutput
 /-- `dotProduct` has a linear-space code specification. -/
 theorem linearSpaceCode_dotProduct :
     LinearSpaceCode (fun p : ℕ × ℕ => dotProduct p.1 p.2) (encProd encNat encNat) encOp := by
-  have hn3 : ComputableInSpace (fun q : (ℕ × ℕ) × ℕ => q.1.1 + q.1.1)
+  have hn3 : ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × ℕ => q.1.1 + q.1.1)
       (encProd (encProd encNat encNat) encNat) encNat
       fun q => (encProd (encProd encNat encNat) encNat q).length := by space
   let Qt := fun q : (ℕ × ℕ) × ℕ =>
@@ -706,7 +709,7 @@ theorem linearSpaceCode_dotProduct :
   have hbit : LinearSpaceCodeOn (fun q : (ℕ × ℕ) × ℕ => (True ∧ q.1.2 < q.1.1) ∧ q.2 < q.1.1)
       (fun q h => (partialProductBit q.1.1 ⟨q.1.2, h.1.2⟩ ⟨q.2, h.2⟩).toCircuit)
       (encProd (encProd encNat encNat) encNat) encOp :=
-    (LinearSpaceCodeOn.dite (by space : ComputableInSpace
+    (LinearSpaceCodeOn.dite (by space : ComputableInSpaceWithOutput
         (fun q : (ℕ × ℕ) × ℕ => decide (q.1.2 ≤ q.2)) (encProd (encProd encNat encNat) encNat)
         encBool fun q => (encProd (encProd encNat encNat) encNat q).length)
       (LinearSpaceCodeOn.formula_and
@@ -983,7 +986,7 @@ private theorem bitAt_eq (m s : ℕ) : bitAt m s = decide (m / 2 ^ s % 2 = 1) :=
       Nat.div_eq_of_lt (h1.trans (Nat.pow_lt_pow_right one_lt_two (by omega)))]
 
 private theorem bitAt_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => bitAt p.1 p.2) (encProd encNat encNat) encBool
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => bitAt p.1 p.2) (encProd encNat encNat) encBool
       fun p => (encProd encNat encNat p).length := by
   have := twoPow_min_size_inSpace
   space [bitAt]
@@ -1080,10 +1083,10 @@ theorem eval_binPowStep {m W L : ℕ} (mulLeft : Circuit signature (L + m * m * 
 /-- `Circuit.stepChain` of `binPowStep` preserves `LinearSpaceCodeOn`. -/
 theorem linearSpaceCodeOn_binPowChain {α : Type} {enc : α ↪ List Bool} {P : α → Prop}
     {m W L exp steps : α → ℕ}
-    (hm : ComputableInSpace m enc encNat fun a => (enc a).length)
-    (hW : ComputableInSpace W enc encNat fun a => (enc a).length)
-    (hexp : ComputableInSpace exp enc encNat fun a => (enc a).length)
-    (hsteps : ComputableInSpace steps enc encNat fun a => (enc a).length)
+    (hm : ComputableInSpaceWithOutput m enc encNat fun a => (enc a).length)
+    (hW : ComputableInSpaceWithOutput W enc encNat fun a => (enc a).length)
+    (hexp : ComputableInSpaceWithOutput exp enc encNat fun a => (enc a).length)
+    (hsteps : ComputableInSpaceWithOutput steps enc encNat fun a => (enc a).length)
     {mulLeft : (a : α) → P a → Circuit signature (L a + m a * m a * W a) (L a)}
     (hmul : LinearSpaceCodeOn P mulLeft enc encOp)
     (hmul_gate : ∀ a (h : P a), (mulLeft a h).GateOutputs) :
@@ -1092,8 +1095,9 @@ theorem linearSpaceCodeOn_binPowChain {α : Type} {enc : α ↪ List Bool} {P : 
         (steps a))
       enc encOp := by
   let encR := encProd enc encNat
-  have hL : ComputableInSpace L enc encNat fun a => (enc a).length := hmul.outputCount_inSpace
-  have hbit : ComputableInSpace (fun r : α × ℕ => bitAt (exp r.1) r.2) encR encBool
+  have hL : ComputableInSpaceWithOutput L enc encNat fun a => (enc a).length :=
+    hmul.outputCount_inSpace
+  have hbit : ComputableInSpaceWithOutput (fun r : α × ℕ => bitAt (exp r.1) r.2) encR encBool
       fun r => (encR r).length :=
     budget_comp_linear bitAt_inSpace (budget_prod (budget_comp_linear hexp (fst _ _)) (snd _ _))
   have hbit1 := budget_comp_linear hbit (fst encR encNat)

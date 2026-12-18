@@ -72,8 +72,9 @@ private noncomputable def envStep
 private theorem isOraclePPTOn_envStep (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) :
     IsOraclePPTOn (Operation := pkeExecWire.Channel) encEnvParam
       (pkeExecWire.reply q) (envStep q) :=
-  pkeExecWire.isOraclePPTOn_lowerWith_query (query := fun _ : EnvParam => q)
-    (limit := EnvParam.replyBound) (.const _) (.const _) (by fun_prop)
+  IsOraclePPTOn.iff_encoded.mpr <|
+    pkeExecWire.isOraclePPTOn_lowerWith_query (query := fun _ : EnvParam => q)
+      (limit := EnvParam.replyBound) (.const _) (.const _) (by fun_prop)
 
 private theorem isOraclePPTOn_envSeq {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
     {f : EnvParam → FunctionOracleComp pkeExecWire.Channel α}

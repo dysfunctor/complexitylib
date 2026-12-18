@@ -59,10 +59,10 @@ public section
 namespace Cslib.WordRAM
 
 open _root_.Turing _root_.Turing.MultiTapeTM
-open _root_.Turing.MultiTapeTM.ComputableInO (weaken_same)
+open _root_.Turing.MultiTapeTM.ComputableInOWithOutput (weaken_same)
 
 private abbrev TMCompO {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) (encB : β ↪ List Bool)
-    (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInO f encA encB T S
+    (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInOWithOutput f encA encB T S
 
 private abbrev TMPoly {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) (encB : β ↪ List Bool) :
     Prop := MultiTapeTM.ComputableInPolyTime f encA encB
@@ -267,9 +267,9 @@ abbrev DecSnapInput.regs (q : DecSnapInput) : ℕ := q.bounds.regs
 @[expose] def decSnapT (d : ℕ) (q : DecSnapInput) : ℕ :=
   (encDecSnapIn q).length + (q.raw.length + 1) * (decSnapW q) ^ d
 
-/-- Shorthand for `MultiTapeTM.ComputableInO` under `encDecSnapIn` and `decSnapT`. -/
+/-- Shorthand for `MultiTapeTM.ComputableInOWithOutput` under `encDecSnapIn` and `decSnapT`. -/
 abbrev DecComp {β : Type} (f : DecSnapInput → β) (encB : β ↪ List Bool) (D : ℕ) : Prop :=
-  MultiTapeTM.ComputableInO f encDecSnapIn encB (decSnapT D) (decSnapT D)
+  MultiTapeTM.ComputableInOWithOutput f encDecSnapIn encB (decSnapT D) (decSnapT D)
 
 section DecoderComplexity
 
@@ -304,7 +304,7 @@ private theorem dec_prod {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪
 
 private theorem dec_const {β : Type} {encB : β ↪ List Bool} (b : β) (D : ℕ) :
     DecComp (fun _ => b) encB D :=
-  dec_of_lin (MultiTapeTM.ComputableInO.const b)
+  dec_of_lin (MultiTapeTM.ComputableInOWithOutput.const b)
 
 private theorem dec_ite {β : Type} {encB : β ↪ List Bool}
     {c : DecSnapInput → Bool} {f g : DecSnapInput → β} {D : ℕ}
@@ -463,8 +463,8 @@ private theorem dec_hdr_inO :
       ((ComputableInDegree.of_dropDelimited (encIn := encBits) (encMid := encBits)
         fun _ => rfl).inO_one.comp_linear dec_raw)
   have hmaxPC_sz : DecComp (fun q => q.maxPC.size) encNat 2 :=
-    (MultiTapeTM.ComputableInO.lengthNat.comp_linear
-      ((MultiTapeTM.ComputableInO.of_eq (encIn := encNat) (encMid := encBits)
+    (MultiTapeTM.ComputableInOWithOutput.lengthNat.comp_linear
+      ((MultiTapeTM.ComputableInOWithOutput.of_eq (encIn := encNat) (encMid := encBits)
         fun _ => rfl).comp_linear hmaxPC)).of_enc_eq fun q =>
       congrArg encNat (Nat.size_eq_bits_len q.maxPC).symm
   -- Phase 2: Check header length bounds in poly(`decSnapW q`) time.
@@ -486,8 +486,8 @@ private theorem dec_hdr_inO :
       encDecHdrLenInput 2 :=
     weaken_same (T' := decSnapT 2)
       (encDecHdrLenInput_mk_inO
-        (MultiTapeTM.ComputableInO.lengthNat.comp_linear hpcRaw) hmaxPC_sz
-        (MultiTapeTM.ComputableInO.lengthNat.comp_linear hregsRaw) hr (dec_w (D := 2)))
+        (MultiTapeTM.ComputableInOWithOutput.lengthNat.comp_linear hpcRaw) hmaxPC_sz
+        (MultiTapeTM.ComputableInOWithOutput.lengthNat.comp_linear hregsRaw) hr (dec_w (D := 2)))
       8 fun _ => by omega
   obtain ⟨dlen, hhdrLenOk⟩ := dec_poly_of_W (k := 1) (K := 32) hlenIn (fun q => by
     rw [encDecHdrLenInput_apply, encDecHdrLenInputFields,
@@ -556,7 +556,7 @@ private theorem dec_prefilter_inO :
         prefilterFrames (3 * q.w + 2) q.raw.length (dropDelimited (dropDelimited q.raw)))
         encBool D := by
   have hrawLen : DecComp (fun q => q.raw.length) encNat 2 :=
-    MultiTapeTM.ComputableInO.lengthNat.comp_linear dec_raw
+    MultiTapeTM.ComputableInOWithOutput.lengthNat.comp_linear dec_raw
   obtain ⟨dw3, hw3⟩ := dec_poly_of_W (k := 1) (K := 4) (dec_w (D := 2))
     (fun q => by
       have hw_le : q.w ≤ decSnapW q := by
@@ -617,7 +617,7 @@ private theorem dec_safeWrites_inO :
         encBool D ∧
       DecComp decSafeWrites (encList encRAMWriteEntry) D := by
   obtain ⟨D3, h2_D3, hpreW⟩ := dec_prefilter_inO
-  obtain ⟨dmap, hmapW⟩ := ComputableInO.streamMap decodeRAMWriteEntry_polyTime
+  obtain ⟨dmap, hmapW⟩ := ComputableInOWithOutput.streamMap decodeRAMWriteEntry_polyTime
   let D4 := max D3 dmap
   have hD3_D4 : D3 ≤ D4 := le_max_left _ _
   have hsafeFrames : DecComp (fun q =>

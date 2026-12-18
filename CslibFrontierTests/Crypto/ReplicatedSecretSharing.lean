@@ -562,10 +562,10 @@ stands, giving a plain-model protocol for `k` transfers of group elements, and
 over the `k` DDH transfers, for any simulators of the DDH transfer. -/
 example (F : PrimeOrderGroupFamily) (k n : ℕ) (d : F.Desc)
     (S₂ : (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
-      (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+      (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (I : Finset (Fin 2)) (x : (i : Fin 2) → (batchOTSpec k (F.Carrier d)).Query () i)
     (D : ((i : I) → PartyView ((batchOTSpec k (F.Carrier d)).Query ())
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (fun _ => Unit) (seqBatchOTSchedule k (F.Carrier d)))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
           (seqBatchOTSchedule k (F.Carrier d))) i) ×

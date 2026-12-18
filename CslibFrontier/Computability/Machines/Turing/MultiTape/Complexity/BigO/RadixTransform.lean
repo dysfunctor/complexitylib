@@ -35,7 +35,7 @@ import Mathlib.Tactic.Ring
 /-!
 # Composable `linearPolyBox` combinators and streaming cyclic-radix transforms
 
-Provides reusable `Turing.MultiTapeTM.ComputableInO` building blocks parameterized by the
+Provides reusable `Turing.MultiTapeTM.ComputableInOWithOutput` building blocks parameterized by the
 `linearPolyBox` time/space envelope from `BigO.RadixSort`:
 * Composable wrappers for `List.range`, `streamMapWith`, `streamFlatMapWith`, `streamFilterWith`,
   `streamSum`, iterated `flatMap` (`computableInO_iterFlatMap_box`), `listMap_getD`, `listZipWith`,
@@ -180,12 +180,12 @@ width-bounded intermediate output. -/
 theorem computableInO_comp_polyTime_box {ι α γ : Type}
     {encIn : ι ↪ List Bool} {encA : α ↪ List Bool} {encOut : γ ↪ List Bool}
     {ET ES N W : ι → ℕ} {d₁ : ℕ} {g : ι → α} {h : α → γ}
-    (hg : ComputableInO g encIn encA
+    (hg : ComputableInOWithOutput g encIn encA
       (fun q => linearPolyBox (ET q) (N q) (W q) d₁)
       (fun q => linearPolyBox (ES q) (N q) (W q) d₁))
     (hh : ComputableInPolyTime h encA encOut)
     (hbound : (fun q => (encA (g q)).length) ≼ W) :
-    ∃ d, ComputableInO (fun q => h (g q)) encIn encOut
+    ∃ d, ComputableInOWithOutput (fun q => h (g q)) encIn encOut
       (fun q => linearPolyBox (ET q) (N q) (W q) d)
       (fun q => linearPolyBox (ES q) (N q) (W q) d) := by
   obtain ⟨d₂, hh'⟩ := hh.exists_computableInO_pow
@@ -200,20 +200,20 @@ private theorem BigOLe.log2_linear_of_size {ι : Type*} {N W M : ι → ℕ}
 /-- Any constant function fits in any `linearPolyBox` envelope. -/
 theorem computableInO_const_box {ι α : Type} {encIn : ι ↪ List Bool} {encA : α ↪ List Bool}
     {N W : ι → ℕ} (d : ℕ) (a : α) :
-    ComputableInO (fun _ : ι => a) encIn encA
+    ComputableInOWithOutput (fun _ : ι => a) encIn encA
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d) :=
-  (ComputableInO.constZero a).weaken BigOLe.linearPolyBox_base
+  (ComputableInOWithOutput.constZero a).weaken BigOLe.linearPolyBox_base
     (BigOLe.of_le fun _ => Nat.zero_le _)
 
 /-- Lift `List.range` into a `linearPolyBox` `MultiTapeTM` certificate. -/
 theorem computableInO_listRange_box {ι : Type} {encIn : ι ↪ List Bool}
     {E N W : ι → ℕ} {dN : ℕ} {nFn : ι → ℕ}
-    (hn : ComputableInO nFn encIn encNat
+    (hn : ComputableInOWithOutput nFn encIn encNat
       (fun x => linearPolyBox (E x) (N x) (W x) dN)
       (fun x => linearPolyBox (E x) (N x) (W x) dN))
     (hn_len : nFn ≼ N) (hn_sz : (fun x => (encNat (nFn x)).length) ≼ W) :
-    ∃ d, ComputableInO (fun x => List.range (nFn x)) encIn (encList encNat)
+    ∃ d, ComputableInOWithOutput (fun x => List.range (nFn x)) encIn (encList encNat)
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
   obtain ⟨dr, hr⟩ := computableInO_listRange
@@ -253,17 +253,17 @@ private theorem streamWith_box_cost {ι σ α : Type}
 theorem computableInO_streamMapWith_box {ι σ α β : Type}
     {encIn : ι ↪ List Bool} {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {E N W : ι → ℕ} {dP dL : ℕ} {pFn : ι → σ} {LFn : ι → List α} {f : σ × α → β}
-    (hP : ComputableInO pFn encIn encS
+    (hP : ComputableInOWithOutput pFn encIn encS
       (fun x => linearPolyBox (E x) (N x) (W x) dP)
       (fun x => linearPolyBox (E x) (N x) (W x) dP))
-    (hL : ComputableInO LFn encIn (encList encA)
+    (hL : ComputableInOWithOutput LFn encIn (encList encA)
       (fun x => linearPolyBox (E x) (N x) (W x) dL)
       (fun x => linearPolyBox (E x) (N x) (W x) dL))
     (hf : ComputableInPolyTime f (encProd encS encA) encB)
     (hP_sz : (fun x => (encS (pFn x)).length) ≼ W)
     (hL_len : (fun x => (LFn x).length) ≼ N)
     (hL_mem : ∃ c, ∀ x, ∀ a ∈ LFn x, (encA a).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => (LFn x).map fun a => f (pFn x, a)) encIn (encList encB)
+    ∃ d, ComputableInOWithOutput (fun x => (LFn x).map fun a => f (pFn x, a)) encIn (encList encB)
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
   obtain ⟨dm, hm⟩ := computableInO_streamMapWith f hf
@@ -274,41 +274,44 @@ theorem computableInO_streamMapWith_box {ι σ α β : Type}
 theorem computableInO_streamFlatMapWith_box {ι σ α β : Type}
     {encIn : ι ↪ List Bool} {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {E N W : ι → ℕ} {dP dL : ℕ} {pFn : ι → σ} {LFn : ι → List α} {f : σ × α → List β}
-    (hP : ComputableInO pFn encIn encS
+    (hP : ComputableInOWithOutput pFn encIn encS
       (fun x => linearPolyBox (E x) (N x) (W x) dP)
       (fun x => linearPolyBox (E x) (N x) (W x) dP))
-    (hL : ComputableInO LFn encIn (encList encA)
+    (hL : ComputableInOWithOutput LFn encIn (encList encA)
       (fun x => linearPolyBox (E x) (N x) (W x) dL)
       (fun x => linearPolyBox (E x) (N x) (W x) dL))
     (hf : ComputableInPolyTime f (encProd encS encA) (encList encB))
     (hP_sz : (fun x => (encS (pFn x)).length) ≼ W)
     (hL_len : (fun x => (LFn x).length) ≼ N)
     (hL_mem : ∃ c, ∀ x, ∀ a ∈ LFn x, (encA a).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => (LFn x).flatMap fun a => f (pFn x, a)) encIn (encList encB)
+    ∃ d,
+      ComputableInOWithOutput (fun x => (LFn x).flatMap fun a => f (pFn x, a)) encIn (encList encB)
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
   obtain ⟨dm, hm⟩ := computableInO_streamFlatMapWith f hf
   have hstep := streamWith_box_cost (E := E) (dP := dP) (dL := dL) (dm := dm) hP_sz hL_len hL_mem
   exact ⟨_, (hm.comp (computableInO_prod_box hP hL)).weaken hstep hstep⟩
 
-/-- Lift `ComputableInO.streamFilterWith` into a `linearPolyBox` `MultiTapeTM` certificate. -/
+/-- Lift `ComputableInOWithOutput.streamFilterWith` into a `linearPolyBox` `MultiTapeTM`
+certificate. -/
 theorem computableInO_streamFilterWith_box {ι σ α : Type}
     {encIn : ι ↪ List Bool} {encS : σ ↪ List Bool} {encA : α ↪ List Bool}
     {E N W : ι → ℕ} {dP dL : ℕ} {pFn : ι → σ} {LFn : ι → List α} {p : σ × α → Bool}
-    (hP : ComputableInO pFn encIn encS
+    (hP : ComputableInOWithOutput pFn encIn encS
       (fun x => linearPolyBox (E x) (N x) (W x) dP)
       (fun x => linearPolyBox (E x) (N x) (W x) dP))
-    (hL : ComputableInO LFn encIn (encList encA)
+    (hL : ComputableInOWithOutput LFn encIn (encList encA)
       (fun x => linearPolyBox (E x) (N x) (W x) dL)
       (fun x => linearPolyBox (E x) (N x) (W x) dL))
     (hp : ComputableInPolyTime p (encProd encS encA) encBool)
     (hP_sz : (fun x => (encS (pFn x)).length) ≼ W)
     (hL_len : (fun x => (LFn x).length) ≼ N)
     (hL_mem : ∃ c, ∀ x, ∀ a ∈ LFn x, (encA a).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => (LFn x).filter fun a => p (pFn x, a)) encIn (encList encA)
+    ∃ d,
+      ComputableInOWithOutput (fun x => (LFn x).filter fun a => p (pFn x, a)) encIn (encList encA)
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
-  obtain ⟨dm, hm⟩ := ComputableInO.streamFilterWith hp
+  obtain ⟨dm, hm⟩ := ComputableInOWithOutput.streamFilterWith hp
   have hstep := streamWith_box_cost (E := E) (dP := dP) (dL := dL) (dm := dm) hP_sz hL_len hL_mem
   have hle (x : ι) : (encList encA (LFn x)).length ≤
       (encProd encS (encList encA) (pFn x, LFn x)).length := by enc_len
@@ -317,19 +320,19 @@ theorem computableInO_streamFilterWith_box {ι σ α : Type}
     ((BigOLe.of_le fun x => Nat.add_le_add_left (Nat.add_le_add (hle x)
       (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))) _).trans hstep)⟩
 
-/-- Lift `ComputableInO.streamSum` into a `linearPolyBox` `MultiTapeTM` certificate. -/
+/-- Lift `ComputableInOWithOutput.streamSum` into a `linearPolyBox` `MultiTapeTM` certificate. -/
 theorem computableInO_streamSum_box {ι : Type}
     {encIn : ι ↪ List Bool} {E N W : ι → ℕ} {dL : ℕ} {LFn : ι → List ℕ}
-    (hL : ComputableInO LFn encIn (encList encNat)
+    (hL : ComputableInOWithOutput LFn encIn (encList encNat)
       (fun x => linearPolyBox (E x) (N x) (W x) dL)
       (fun x => linearPolyBox (E x) (N x) (W x) dL))
     (hL_len : (fun x => (LFn x).length) ≼ N)
     (hL_sz : (fun x => (LFn x).length.size) ≼ W)
     (hL_mem : ∃ c, ∀ x, ∀ a ∈ LFn x, (encNat a).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => (LFn x).sum) encIn encNat
+    ∃ d, ComputableInOWithOutput (fun x => (LFn x).sum) encIn encNat
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
-  obtain ⟨ds, hsum⟩ := ComputableInO.streamSum
+  obtain ⟨ds, hsum⟩ := ComputableInOWithOutput.streamSum
   obtain ⟨c, hc⟩ := hL_mem
   let D := max (max dL ds) 1
   have hW : (fun x => (LFn x).length.size + listMax (fun a => (encNat a).length) (LFn x) + 1) ≼ W :=
@@ -353,10 +356,10 @@ theorem computableInO_iterFlatMap_box {ι α : Type}
     {encIn : ι ↪ List Bool} {encA : α ↪ List Bool}
     {E N W : ι → ℕ} {dC dI : ℕ}
     {cnt : ι → ℕ} {init : ι → List α} {step : α → List α}
-    (hcnt : ComputableInO cnt encIn encNat
+    (hcnt : ComputableInOWithOutput cnt encIn encNat
       (fun x => linearPolyBox (E x) (N x) (W x) dC)
       (fun x => linearPolyBox (E x) (N x) (W x) dC))
-    (hinit : ComputableInO init encIn (encList encA)
+    (hinit : ComputableInOWithOutput init encIn (encList encA)
       (fun x => linearPolyBox (E x) (N x) (W x) dI)
       (fun x => linearPolyBox (E x) (N x) (W x) dI))
     (hstep : ComputableInPolyTime step encA (encList encA))
@@ -364,13 +367,14 @@ theorem computableInO_iterFlatMap_box {ι α : Type}
     (hinv : ∃ c, ∀ x k, k ≤ cnt x →
       ((fun L : List α => L.flatMap step)^[k] (init x)).length ≤ c * (N x + 1) ∧
       ∀ a ∈ (fun L : List α => L.flatMap step)^[k] (init x), (encA a).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => (fun L : List α => L.flatMap step)^[cnt x] (init x))
+    ∃ d, ComputableInOWithOutput (fun x => (fun L : List α => L.flatMap step)^[cnt x] (init x))
       encIn (encList encA)
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
   obtain ⟨dp, hpass_raw⟩ := computableInO_streamFlatMapWith (encP := encUnit) (encA := encA)
     (encB := encA) (fun q : Unit × α => step q.2) (hstep.comp (ComputableInPolyTime.snd _ _))
-  have hpass : ComputableInO (fun L : List α => L.flatMap step) (encList encA) (encList encA)
+  have hpass :
+    ComputableInOWithOutput (fun L : List α => L.flatMap step) (encList encA) (encList encA)
       (fun L => (encList encA L).length +
         (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ dp)
       (fun L => (encList encA L).length +
@@ -392,7 +396,7 @@ theorem computableInO_iterFlatMap_box {ι α : Type}
     exact Nat.add_le_add (length_encList_le_mul encA hl hm)
       (Nat.mul_le_mul (Nat.add_le_add_right hl 1)
         (Nat.pow_le_pow_left (Nat.add_le_add_right (listMax_le hm) 1) dp))
-  have hit := ComputableInO.iterate hcnt hinit hpass hR hR fun x k hk =>
+  have hit := ComputableInOWithOutput.iterate hcnt hinit hpass hR hR fun x k hk =>
     length_encList_le_mul encA (hinv x k hk).1 (hinv x k hk).2
   let D := max (max dC dI) (max (dp + 1) 3)
   have hcnt1 : (fun x => cnt x + 1) ≼ W := hcnt_le.add (BigOLe.const 1 W)
@@ -441,10 +445,10 @@ theorem computableInO_iterFlatMap_box {ι α : Type}
 theorem computableInO_listMap_getD_box {ι β : Type}
     {encIn : ι ↪ List Bool} {encB : β ↪ List Bool}
     {N W : ι → ℕ} {dT dQ : ℕ} (dflt : β) {tabFn : ι → List β} {qFn : ι → List ℕ}
-    (hT : ComputableInO tabFn encIn (encList encB)
+    (hT : ComputableInOWithOutput tabFn encIn (encList encB)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dT)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dT))
-    (hQ : ComputableInO qFn encIn (encList encNat)
+    (hQ : ComputableInOWithOutput qFn encIn (encList encNat)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dQ)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dQ))
     (hNsz : (fun x => (N x).size) ≼ W)
@@ -452,7 +456,7 @@ theorem computableInO_listMap_getD_box {ι β : Type}
     (hT_mem : ∃ c, ∀ x, ∀ b ∈ tabFn x, (encB b).length ≤ c * (W x + 1))
     (hQ_len : (fun x => (qFn x).length) ≼ N)
     (hQ_mem : ∃ c, ∀ x, ∀ i ∈ qFn x, (encNat i).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => (qFn x).map fun idx => (tabFn x).getD idx dflt)
+    ∃ d, ComputableInOWithOutput (fun x => (qFn x).map fun idx => (tabFn x).getD idx dflt)
       encIn (encList encB)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d) := by
@@ -491,10 +495,10 @@ theorem computableInO_listMap_getD_box {ι β : Type}
 theorem computableInO_listZipWith_box {ι α β γ : Type}
     {encIn : ι ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     {E N W : ι → ℕ} {d1 d2 : ℕ} {L1 : ι → List α} {L2 : ι → List β} {f : α × β → γ}
-    (h1 : ComputableInO L1 encIn (encList encA)
+    (h1 : ComputableInOWithOutput L1 encIn (encList encA)
       (fun x => linearPolyBox (E x) (N x) (W x) d1)
       (fun x => linearPolyBox (E x) (N x) (W x) d1))
-    (h2 : ComputableInO L2 encIn (encList encB)
+    (h2 : ComputableInOWithOutput L2 encIn (encList encB)
       (fun x => linearPolyBox (E x) (N x) (W x) d2)
       (fun x => linearPolyBox (E x) (N x) (W x) d2))
     (hf : ComputableInPolyTime f (encProd encA encB) encC)
@@ -503,7 +507,7 @@ theorem computableInO_listZipWith_box {ι α β γ : Type}
     (h1_mem : ∃ c, ∀ x, ∀ a ∈ L1 x, (encA a).length ≤ c * (W x + 1))
     (h2_len : (fun x => (L2 x).length) ≼ N)
     (h2_mem : ∃ c, ∀ x, ∀ b ∈ L2 x, (encB b).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => List.zipWith (Function.curry f) (L1 x) (L2 x))
+    ∃ d, ComputableInOWithOutput (fun x => List.zipWith (Function.curry f) (L1 x) (L2 x))
       encIn (encList encC)
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
@@ -541,13 +545,13 @@ theorem computableInO_zipWithPar_box {ι σ α β γ : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     {E N W : ι → ℕ} {dP d1 d2 : ℕ} {pFn : ι → σ}
     {L1 : ι → List α} {L2 : ι → List β} {f : σ × (α × β) → γ}
-    (hP : ComputableInO pFn encIn encS
+    (hP : ComputableInOWithOutput pFn encIn encS
       (fun x => linearPolyBox (E x) (N x) (W x) dP)
       (fun x => linearPolyBox (E x) (N x) (W x) dP))
-    (h1 : ComputableInO L1 encIn (encList encA)
+    (h1 : ComputableInOWithOutput L1 encIn (encList encA)
       (fun x => linearPolyBox (E x) (N x) (W x) d1)
       (fun x => linearPolyBox (E x) (N x) (W x) d1))
-    (h2 : ComputableInO L2 encIn (encList encB)
+    (h2 : ComputableInOWithOutput L2 encIn (encList encB)
       (fun x => linearPolyBox (E x) (N x) (W x) d2)
       (fun x => linearPolyBox (E x) (N x) (W x) d2))
     (hf : ComputableInPolyTime f (encProd encS (encProd encA encB)) encC)
@@ -557,7 +561,8 @@ theorem computableInO_zipWithPar_box {ι σ α β γ : Type}
     (h1_mem : ∃ c, ∀ x, ∀ a ∈ L1 x, (encA a).length ≤ c * (W x + 1))
     (h2_len : (fun x => (L2 x).length) ≼ N)
     (h2_mem : ∃ c, ∀ x, ∀ b ∈ L2 x, (encB b).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => List.zipWith (fun a b => f (pFn x, (a, b))) (L1 x) (L2 x))
+    ∃ d,
+      ComputableInOWithOutput (fun x => List.zipWith (fun a b => f (pFn x, (a, b))) (L1 x) (L2 x))
       encIn (encList encC)
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
@@ -575,13 +580,13 @@ theorem computableInO_gatherByKey_box {ι α : Type}
     {encIn : ι ↪ List Bool} {encA : α ↪ List Bool}
     {N W : ι → ℕ} {db dD dQ : ℕ} (dflt : α) {bFn : ι → ℕ}
     {dFn : ι → List (ℕ × α)} {qFn : ι → List ℕ}
-    (hb : ComputableInO bFn encIn encNat
+    (hb : ComputableInOWithOutput bFn encIn encNat
       (fun x => linearPolyBox (encIn x).length (N x) (W x) db)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) db))
-    (hD : ComputableInO dFn encIn (encList (encProd encNat encA))
+    (hD : ComputableInOWithOutput dFn encIn (encList (encProd encNat encA))
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dD)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dD))
-    (hQ : ComputableInO qFn encIn (encList encNat)
+    (hQ : ComputableInOWithOutput qFn encIn (encList encNat)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dQ)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dQ))
     (hNsz : (fun x => (N x).size) ≼ W)
@@ -590,7 +595,7 @@ theorem computableInO_gatherByKey_box {ι α : Type}
     (hMD : ∃ c, ∀ x, ∀ p ∈ dFn x,
       (encNat p.1).length ≤ c * (W x + 1) ∧ (encA p.2).length ≤ c * (W x + 1))
     (hMQ : ∃ c, ∀ x, ∀ q ∈ qFn x, (encNat q).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => gatherByKey (bFn x) dflt (dFn x) (qFn x))
+    ∃ d, ComputableInOWithOutput (fun x => gatherByKey (bFn x) dflt (dFn x) (qFn x))
       encIn (encList encA)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d) := by
@@ -647,13 +652,13 @@ private theorem streamFold_box_of_enc {ι δ σ α γ : Type}
     {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encOut : γ ↪ List Bool}
     {E N W : ι → ℕ} {dI dX dsf : ℕ} {argFn : ι → δ} {initFn : ι → σ} {xsFn : ι → List α}
     {elems : δ → List α} {f : δ → γ} {Wst : δ → ℕ}
-    (hf : ComputableInO f encSt encOut
+    (hf : ComputableInOWithOutput f encSt encOut
       (fun q => (encSt q).length + ((elems q).length + 1) * (Wst q + 1) ^ dsf)
       (fun q => (Wst q + 1) ^ dsf + ((elems q).length + 1) * (Wst q + 1)))
-    (hinit : ComputableInO initFn encIn encS
+    (hinit : ComputableInOWithOutput initFn encIn encS
       (fun x => linearPolyBox (E x) (N x) (W x) dI)
       (fun x => linearPolyBox (E x) (N x) (W x) dI))
-    (hxs : ComputableInO xsFn encIn (encList encA)
+    (hxs : ComputableInOWithOutput xsFn encIn (encList encA)
       (fun x => linearPolyBox (E x) (N x) (W x) dX)
       (fun x => linearPolyBox (E x) (N x) (W x) dX))
     (harg : ∀ x, encSt (argFn x) = encStreamInput encS encA (initFn x, xsFn x))
@@ -662,7 +667,7 @@ private theorem streamFold_box_of_enc {ι δ σ α γ : Type}
     (hxs_len : (fun x => (xsFn x).length) ≼ N)
     (hxs_mem : ∃ c, ∀ x, ∀ a ∈ xsFn x, (encA a).length ≤ c * (W x + 1))
     (hWst : (fun x => Wst (argFn x)) ≼ W) :
-    ∃ d, ComputableInO (fun x => f (argFn x)) encIn encOut
+    ∃ d, ComputableInOWithOutput (fun x => f (argFn x)) encIn encOut
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
   obtain ⟨cX, hcX⟩ := hxs_mem
@@ -685,25 +690,25 @@ private theorem streamFold_box_of_enc {ι δ σ α γ : Type}
       ((BigOLe.pow_linearPolyBox (hWst.add (BigOLe.const 1 W)) (by omega)).add
         (BigOLe.mul_linearPolyBox hlen' (hWst.add (BigOLe.const 1 W)) hD1)))⟩
 
-/-- Lift a `ComputableInO.streamFold` certificate into a `linearPolyBox` certificate. -/
+/-- Lift a `ComputableInOWithOutput.streamFold` certificate into a `linearPolyBox` certificate. -/
 theorem computableInO_streamFold_box {ι σ α γ : Type}
     {encIn : ι ↪ List Bool} {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encOut : γ ↪ List Bool}
     {E N W : ι → ℕ} {dI dX dsf : ℕ} {initFn : ι → σ} {xsFn : ι → List α}
     {f : σ × List α → γ} {Wst : σ × List α → ℕ}
-    (hf : ComputableInO f (encStreamInput encS encA) encOut
+    (hf : ComputableInOWithOutput f (encStreamInput encS encA) encOut
       (fun q => (encStreamInput encS encA q).length + (q.2.length + 1) * (Wst q + 1) ^ dsf)
       (fun q => (Wst q + 1) ^ dsf + (q.2.length + 1) * (Wst q + 1)))
-    (hinit : ComputableInO initFn encIn encS
+    (hinit : ComputableInOWithOutput initFn encIn encS
       (fun x => linearPolyBox (E x) (N x) (W x) dI)
       (fun x => linearPolyBox (E x) (N x) (W x) dI))
-    (hxs : ComputableInO xsFn encIn (encList encA)
+    (hxs : ComputableInOWithOutput xsFn encIn (encList encA)
       (fun x => linearPolyBox (E x) (N x) (W x) dX)
       (fun x => linearPolyBox (E x) (N x) (W x) dX))
     (hinit_len : (fun x => (encS (initFn x)).length) ≼ W)
     (hxs_len : (fun x => (xsFn x).length) ≼ N)
     (hxs_mem : ∃ c, ∀ x, ∀ a ∈ xsFn x, (encA a).length ≤ c * (W x + 1))
     (hWst : (fun x => Wst (initFn x, xsFn x)) ≼ W) :
-    ∃ d, ComputableInO (fun x => f (initFn x, xsFn x)) encIn encOut
+    ∃ d, ComputableInOWithOutput (fun x => f (initFn x, xsFn x)) encIn encOut
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) :=
   streamFold_box_of_enc (argFn := fun x => (initFn x, xsFn x)) (elems := Prod.snd)
@@ -728,10 +733,10 @@ theorem computableInO_streamFold_emit_box {ι σ α β : Type}
     {encIn : ι ↪ List Bool} {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {E N W : ι → ℕ} {dI dL : ℕ} {init : ι → σ} {elems : ι → List α}
     {next : σ × α → σ} {emit : σ × α → List β} {g : ι → List β}
-    (hI : ComputableInO init encIn encS
+    (hI : ComputableInOWithOutput init encIn encS
       (fun x => linearPolyBox (E x) (N x) (W x) dI)
       (fun x => linearPolyBox (E x) (N x) (W x) dI))
-    (hL : ComputableInO elems encIn (encList encA)
+    (hL : ComputableInOWithOutput elems encIn (encList encA)
       (fun x => linearPolyBox (E x) (N x) (W x) dL)
       (fun x => linearPolyBox (E x) (N x) (W x) dL))
     (hnext : ComputableInPolyTime next (encProd encS encA) encS)
@@ -744,14 +749,15 @@ theorem computableInO_streamFold_emit_box {ι σ α β : Type}
     (hA : ∃ c, ∀ x, ∀ a ∈ elems x, (encA a).length ≤ c * (W x + 1))
     (hOut_len : (fun x => (g x).length) ≼ N)
     (hOut_mem : ∃ c, ∀ x, ∀ b ∈ g x, (encB b).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO g encIn (encList encB)
+    ∃ d, ComputableInOWithOutput g encIn (encList encB)
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
   obtain ⟨cS, hcS⟩ := hS; obtain ⟨cA, hcA⟩ := hA; obtain ⟨cO, hcO⟩ := hOut_mem
   let lMax (q : σ × List α) : ℕ :=
     listMax (fun j => (encS (streamState q.1 next q.2 j)).length) (List.range (q.2.length + 1)) +
     listMax (fun a => (encA a).length) q.2
-  obtain ⟨ds, hsf⟩ := ComputableInO.streamFold (encA := encA) (encS := encS) (encB := encB)
+  obtain ⟨ds, hsf⟩ :=
+    ComputableInOWithOutput.streamFold (encA := encA) (encS := encS) (encB := encB)
     (encIn := encStreamInput encS encA) Prod.fst Prod.snd (fun _ => rfl) hnext hemit
     (g := fun q : σ × List α => foldEmit next emit q.1 q.2)
     (fun q => foldEmit_streamEmit encB next emit q.1 q.2)
@@ -855,7 +861,7 @@ private theorem radixPass_streamState_inv {bIn : ℕ} (hb : 0 < bIn) (w : ℕ �
 
 private theorem computableInO_radixLinearPass {bIn : ℕ} (hb : 0 < bIn) (w : ℕ → ℤ)
     (hw_poly : ComputableInPolyTime w encNat encIntBin) (hw_abs : ∀ s < bIn, |w s| ≤ 1) :
-    ∃ d, ComputableInO (radixLinearPass bIn w) (encList encIntBin) (encList encIntBin)
+    ∃ d, ComputableInOWithOutput (radixLinearPass bIn w) (encList encIntBin) (encList encIntBin)
       (fun xs => (encList encIntBin xs).length +
         (xs.length + 1) * (listMax (fun z => (encIntBin z).length) xs + 1) ^ d)
       (fun xs => (encList encIntBin xs).length +
@@ -865,7 +871,8 @@ private theorem computableInO_radixLinearPass {bIn : ℕ} (hb : 0 < bIn) (w : �
   have hemit : ComputableInPolyTime (radixPassEmit bIn w)
       (encProd encRadixPassState encIntBin) (encList encIntBin) := by polytime [radixPassEmit]
   let W (xs : List ℤ) := listMax (fun z => (encIntBin z).length) xs
-  obtain ⟨d, hsf⟩ := ComputableInO.streamFold_const (encA := encIntBin) (encS := encRadixPassState)
+  obtain ⟨d, hsf⟩ :=
+    ComputableInOWithOutput.streamFold_const (encA := encIntBin) (encS := encRadixPassState)
     (encB := encIntBin) ⟨0, 0⟩ hnext hemit (g := radixLinearPass bIn w)
     (radixPassLoop_eq_streamEmit bIn w 0 0) (lMax := W)
     (B := fun xs => (xs.length + 1) * (W xs + 1)) (3 * bIn.size + 4)
@@ -907,13 +914,16 @@ private theorem computableInO_radixLinearPass {bIn : ℕ} (hb : 0 < bIn) (w : �
 private theorem computableInO_radixStep {bIn bOut : ℕ} (hb : 0 < bIn) (c : ℕ → ℕ → ℤ)
     (hc_poly : ∀ t < bOut, ComputableInPolyTime (c t) encNat encIntBin)
     (hc_abs : ∀ t < bOut, ∀ s < bIn, |c t s| ≤ 1) :
-    ∃ d, ComputableInO (DenseRect.radixStep bIn bOut c) (encList encIntBin) (encList encIntBin)
+    ∃ d,
+      ComputableInOWithOutput (DenseRect.radixStep bIn bOut c) (encList encIntBin)
+      (encList encIntBin)
       (fun xs => (encList encIntBin xs).length +
         (xs.length + 1) * (listMax (fun z => (encIntBin z).length) xs + 1) ^ d)
       (fun xs => (encList encIntBin xs).length +
         (xs.length + 1) * (listMax (fun z => (encIntBin z).length) xs + 1) ^ d) := by
   suffices ∀ k ≤ bOut, ∃ d,
-      ComputableInO (fun xs => (List.range k).flatMap fun t => radixLinearPass bIn (c t) xs)
+      ComputableInOWithOutput
+        (fun xs => (List.range k).flatMap fun t => radixLinearPass bIn (c t) xs)
         (encList encIntBin) (encList encIntBin)
         (fun xs => (encList encIntBin xs).length +
           (xs.length + 1) * (listMax (fun z => (encIntBin z).length) xs + 1) ^ d)
@@ -923,7 +933,7 @@ private theorem computableInO_radixStep {bIn bOut : ℕ} (hb : 0 < bIn) (c : ℕ
   intro k
   induction k with
   | zero =>
-    exact fun _ => ⟨0, (ComputableInO.constZero ([] : List ℤ)).weaken
+    exact fun _ => ⟨0, (ComputableInOWithOutput.constZero ([] : List ℤ)).weaken
       BigOLe.linearPolyBox_base (BigOLe.of_le fun _ => Nat.zero_le _)⟩
   | succ k ih =>
     intro hk
@@ -994,17 +1004,17 @@ theorem computableInO_radixTransform_box {ι : Type} {encIn : ι ↪ List Bool}
     (hb : 0 < bIn) (hble : bIn ≤ bOut)
     (hc_poly : ∀ t < bOut, ComputableInPolyTime (c t) encNat encIntBin)
     (hc_abs : ∀ t < bOut, ∀ s < bIn, |c t s| ≤ 1)
-    (hL : ComputableInO Lfn encIn encNat
+    (hL : ComputableInOWithOutput Lfn encIn encNat
       (fun x => linearPolyBox (E x) (N x) (W x) dL)
       (fun x => linearPolyBox (E x) (N x) (W x) dL))
-    (hX : ComputableInO xsFn encIn (encList encIntBin)
+    (hX : ComputableInOWithOutput xsFn encIn (encList encIntBin)
       (fun x => linearPolyBox (E x) (N x) (W x) dX)
       (fun x => linearPolyBox (E x) (N x) (W x) dX))
     (hxlen : ∀ x, (xsFn x).length = bIn ^ Lfn x * Tfn x)
     (hN_le : (fun x => bOut ^ Lfn x * Tfn x) ≼ N)
     (hL_W : Lfn ≼ W)
     (hX_mem : ∃ cM, ∀ x, ∀ z ∈ xsFn x, z.natAbs.size ≤ cM * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => radixTransform bIn bOut c (Lfn x) (xsFn x))
+    ∃ d, ComputableInOWithOutput (fun x => radixTransform bIn bOut c (Lfn x) (xsFn x))
       encIn (encList encIntBin)
       (fun x => linearPolyBox (E x) (N x) (W x) d)
       (fun x => linearPolyBox (E x) (N x) (W x) d) := by
@@ -1029,7 +1039,7 @@ theorem computableInO_radixTransform_box {ι : Type} {encIn : ι ↪ List Bool}
     Nat.add_le_add (length_encList_le_mul encIntBin (hlen_k x k hk) (hmem_k x k hk))
       (Nat.mul_le_mul (Nat.add_le_add_right (hlen_k x k hk) 1)
         (Nat.pow_le_pow_left (Nat.add_le_add_right (listMax_le (hmem_k x k hk)) 1) ds))
-  have hit := ComputableInO.iterate hL hX hs (R := Rnd) (Q := Rnd) (B := Bnd)
+  have hit := ComputableInOWithOutput.iterate hL hX hs (R := Rnd) (Q := Rnd) (B := Bnd)
     hstep_le hstep_le fun x k hk => length_encList_le_mul encIntBin (hlen_k x k hk) (hmem_k x k hk)
   have hBmax_W : Bmax ≼ W := ⟨bIn.size * cL + cM + 2, fun x => by
     have := hcL x; dsimp only [Bmax]; nlinarith⟩
@@ -1112,7 +1122,7 @@ private theorem radixPassLoop_one_eq_streamEmit (D r : ℕ) (acc : ℤ) (xs : Li
 private theorem computableInO_chunkSum_raw :
     let Wst (q : ℕ × List ℤ) :=
       q.1.size + q.2.length.size + listMax (fun z => (encIntBin z).length) q.2
-    ∃ d, ComputableInO (fun q : ℕ × List ℤ => radixLinearPass q.1 (fun _ => 1) q.2)
+    ∃ d, ComputableInOWithOutput (fun q : ℕ × List ℤ => radixLinearPass q.1 (fun _ => 1) q.2)
       encChunkSumIn (encList encIntBin)
       (fun q => (encChunkSumIn q).length + (q.2.length + 1) * (Wst q + 1) ^ d)
       (fun q => (Wst q + 1) ^ d + (q.2.length + 1) * (Wst q + 1)) := by
@@ -1122,7 +1132,7 @@ private theorem computableInO_chunkSum_raw :
       (encList encIntBin) := by polytime [chunkSumEmit]
   let Wst (q : ℕ × List ℤ) :=
     q.1.size + q.2.length.size + listMax (fun z => (encIntBin z).length) q.2
-  exact ComputableInO.streamFold (encIn := encChunkSumIn) (init := fun q => ⟨q.1, 0, 0⟩)
+  exact ComputableInOWithOutput.streamFold (encIn := encChunkSumIn) (init := fun q => ⟨q.1, 0, 0⟩)
     (elems := Prod.snd) (fun _ => rfl) hnext hemit
     (fun ⟨D, xs⟩ => radixPassLoop_one_eq_streamEmit D 0 0 xs) (lMax := Wst)
     (B := fun q => (q.2.length + 1) * (Wst q + 1)) 12
@@ -1159,17 +1169,17 @@ private theorem computableInO_chunkSum_raw :
 `linearPolyBox` native `MultiTapeTM` time and space. -/
 theorem computableInO_chunkSum_box {ι : Type} {encIn : ι ↪ List Bool}
     {N W DFn : ι → ℕ} {dD dX : ℕ} {xsFn : ι → List ℤ}
-    (hD : ComputableInO DFn encIn encNat
+    (hD : ComputableInOWithOutput DFn encIn encNat
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dD)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dD))
-    (hxs : ComputableInO xsFn encIn (encList encIntBin)
+    (hxs : ComputableInOWithOutput xsFn encIn (encList encIntBin)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dX)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dX))
     (hNsz : (fun x => (N x).size) ≼ W)
     (hD_sz : (fun x => (encNat (DFn x)).length) ≼ W)
     (hxs_len : (fun x => (xsFn x).length) ≼ N)
     (hxs_mem : ∃ c, ∀ x, ∀ z ∈ xsFn x, (encIntBin z).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => radixLinearPass (DFn x) (fun _ => 1) (xsFn x))
+    ∃ d, ComputableInOWithOutput (fun x => radixLinearPass (DFn x) (fun _ => 1) (xsFn x))
       encIn (encList encIntBin)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d) := by
@@ -1178,7 +1188,8 @@ theorem computableInO_chunkSum_box {ι : Type} {encIn : ι ↪ List Bool}
   have hzeroN := computableInO_const_box (encIn := encIn) (encA := encNat) (N := N) (W := W) dD 0
   have hzeroZ := computableInO_const_box (encIn := encIn) (encA := encIntBin) (N := N) (W := W) dD
     (0 : ℤ)
-  have hinit_box : ComputableInO (fun x => (⟨DFn x, 0, 0⟩ : ChunkSumState)) encIn encChunkSumState
+  have hinit_box :
+    ComputableInOWithOutput (fun x => (⟨DFn x, 0, 0⟩ : ChunkSumState)) encIn encChunkSumState
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dD)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dD) :=
     (encChunkSumState_mk_inO hD hzeroN hzeroZ).weaken

@@ -608,7 +608,7 @@ private theorem eventually_pad_cost_le_two_pow_two_pow (C D c t : ℕ) (ht : 1 �
 from unary `n` runs in native multi-tape Turing-machine time and charged space
 `O(2 ^ 2 ^ (⌊log₂ n⌋ / t))`. -/
 theorem computableInO_constantDepthHittingList (c t : ℕ) (ht : 1 ≤ t) :
-    ComputableInO (constantDepthHittingList c t) encUnary encNatPointList
+    ComputableInOWithOutput (constantDepthHittingList c t) encUnary encNatPointList
       (fun n => 2 ^ 2 ^ (Nat.log 2 n / t))
       (fun n => 2 ^ 2 ^ (Nat.log 2 n / t)) := by
   obtain ⟨C, D, hpad⟩ := ComputableInPolyTime.exists_computableInO_pad
@@ -631,7 +631,7 @@ theorem computableInO_constantDepthHittingList (c t : ℕ) (ht : 1 ≤ t) :
 `c` and real `ε > 0`, enumerating `constantDepthHittingList c ⌈ε⁻¹⌉₊ n` from unary `n` runs in
 native multi-tape Turing-machine time and charged space `O(2 ^ ⌈n ^ ε⌉₊)`. -/
 theorem computableInO_constantDepthHittingList_rpow (c : ℕ) {ε : ℝ} (hε : 0 < ε) :
-    ComputableInO (constantDepthHittingList c ⌈ε⁻¹⌉₊) encUnary encNatPointList
+    ComputableInOWithOutput (constantDepthHittingList c ⌈ε⁻¹⌉₊) encUnary encNatPointList
       (fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊)
       (fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊) := by
   obtain ⟨ht, htε⟩ := Nat.one_le_ceil_inv_and hε

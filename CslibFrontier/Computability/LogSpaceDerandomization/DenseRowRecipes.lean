@@ -32,7 +32,8 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 /-- The bin in atom units, with destination routing included before the row normalization.
 For an unrouted bin use the routing function constantly equal to one. -/
@@ -260,4 +261,4 @@ structure DenseBinRecipe where
   /-- Padded row rank. -/
   K : ℕ
 
-end Matrix
+end Cslib.LogSpaceDerandomization

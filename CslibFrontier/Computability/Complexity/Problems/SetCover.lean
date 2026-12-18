@@ -12,10 +12,8 @@ public import CslibFrontier.Algorithms.Lean.SetCover.Greedy
 public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import Mathlib.Data.List.GetD
 
 /-!
@@ -244,13 +242,18 @@ theorem greedyIndices_isCover {S : SetSystem} (hS : S.Coverable) :
   obtain ⟨i, hi, hui⟩ := hcov
   exact ⟨i, List.mem_toFinset.2 hi, List.mem_toFinset.1 hui⟩
 
-theorem greedyIndices_length_le_one_add_log {S : SetSystem} (hS : S.Coverable) :
+theorem greedyIndices_length_le_one_add_log {S : SetSystem} (hS : S.Coverable)
+    (hground : S.ground ≠ []) :
     (S.greedyIndices.length : ℝ) ≤ (1 + Real.log S.ground.toFinset.card) * S.optCoverSize := by
   obtain ⟨C, hC, hcard⟩ := exists_isCover_optCoverSize hS
+  have hcard_pos : 1 ≤ S.ground.toFinset.card := by
+    obtain ⟨a, ha⟩ := List.exists_mem_of_ne_nil S.ground hground
+    exact Finset.card_pos.2 ⟨a, List.mem_toFinset.2 ha⟩
   have h := Cslib.Algorithms.Lean.SetCover.sum_greedy_le_one_add_log_mul
     (S := fun i : Fin S.sets.length => S.sets[i].toFinset) (w := fun _ => (1 : ℝ))
     (J := List.finRange S.sets.length) (U := S.ground.toFinset) (C := C)
-    (d := S.ground.toFinset.card) (fun _ _ => zero_le_one) (fun j _ => List.mem_finRange j)
+    (d := S.ground.toFinset.card) hcard_pos (fun _ _ => zero_le_one)
+    (fun j _ => List.mem_finRange j)
     (fun a ha => by
       obtain ⟨i, hi, hai⟩ := hC a (List.mem_toFinset.1 ha)
       exact ⟨i, hi, List.mem_toFinset.2 hai⟩)
@@ -515,15 +518,19 @@ theorem greedyIndices_isCover {W : WeightedSetSystem} (hW : W.Coverable) :
   obtain ⟨i, hi, hui⟩ := hcov
   exact ⟨i, List.mem_toFinset.2 hi, List.mem_toFinset.1 hui⟩
 
-theorem greedyWeight_le_one_add_log {W : WeightedSetSystem} (hW : W.Coverable) :
+theorem greedyWeight_le_one_add_log {W : WeightedSetSystem} (hW : W.Coverable)
+    (hground : W.ground ≠ []) :
     (W.coverWeight W.greedyIndices.toFinset : ℝ) ≤
       (1 + Real.log W.ground.toFinset.card) * W.optCoverWeight := by
   obtain ⟨C, hC, hwt⟩ := exists_isCover_optCoverWeight hW
+  have hcard_pos : 1 ≤ W.ground.toFinset.card := by
+    obtain ⟨a, ha⟩ := List.exists_mem_of_ne_nil W.ground hground
+    exact Finset.card_pos.2 ⟨a, List.mem_toFinset.2 ha⟩
   have h := Cslib.Algorithms.Lean.SetCover.sum_greedy_le_one_add_log_mul
     (S := fun i : Fin W.sets.length => W.sets[i].elements.toFinset)
     (w := fun i => (W.sets[i].weight : ℝ))
     (J := List.finRange W.sets.length) (U := W.ground.toFinset) (C := C)
-    (d := W.ground.toFinset.card) (fun i _ => Nat.cast_nonneg _)
+    (d := W.ground.toFinset.card) hcard_pos (fun i _ => Nat.cast_nonneg _)
     (fun j _ => List.mem_finRange j)
     (fun a ha => by
       obtain ⟨i, hi, hai⟩ := hC a (List.mem_toFinset.1 ha)

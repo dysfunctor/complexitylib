@@ -11,7 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 # Concrete tests for combinatorial subset-pair unranking and streaming folds
 
 Kernel-checked boundary, completeness, Möbius cancellation/reconstruction, `fun_prop`, and
-streaming `ComputableInO` tests for `Cslib.GenericRAM.SubsetPairFold`.
+streaming `ComputableInOWithOutput` tests for `Cslib.GenericRAM.SubsetPairFold`.
 -/
 
 open Cslib.GenericRAM Turing.MultiTapeTM Cslib.GenericRAM.SubsetPairFold
@@ -94,11 +94,11 @@ private noncomputable def parityCallbackCert :
       (encProd encDecodedPair encBool) encBool :=
   NativeCertificate.ofPolyTime (by fun_prop)
 
-example : ∃ T S, ComputableInO (fun p : ℕ × ℕ =>
+example : ∃ T S, ComputableInOWithOutput (fun p : ℕ × ℕ =>
       SubsetPairFold.run (fun x : DecodedPair × Bool => Bool.xor x.1.negSign x.2) p.1 p.2 false)
       encParams encBool T S ∧ PolyBounded (fun p : ℕ × ℕ => (encParams p).length) S := by
-  let cn := NativeCertificate.linear (ComputableInO.fst encUnary encUnary)
-  let cq := NativeCertificate.linear (ComputableInO.snd encUnary encUnary)
+  let cn := NativeCertificate.linear (ComputableInOWithOutput.fst encUnary encUnary)
+  let cq := NativeCertificate.linear (ComputableInOWithOutput.snd encUnary encUnary)
   let ci : NativeCertificate (fun _ : ℕ × ℕ => false) encParams encBool := .const false
   have hcb_poly : parityCallbackCert.IsPolynomial := NativeCertificate.ofPolyTime_isPolynomial _
   obtain ⟨ct, dt, hct⟩ := hcb_poly.1.exists_le; obtain ⟨cs, ds, hcs⟩ := hcb_poly.2.exists_le

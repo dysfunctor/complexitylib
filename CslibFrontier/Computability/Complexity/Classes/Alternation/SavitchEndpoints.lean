@@ -268,7 +268,8 @@ private theorem length_levelMarks (w i : ℕ) : (levelMarks w i).length = (2 * w
 
 /-- The level marks are written in one streaming pass, in time linear in their length. -/
 private theorem computableInO_levelMarks :
-    ComputableInO (fun p : ℕ × ℕ => levelMarks p.1 p.2) (encProd encUnary encUnary) encBits
+    ComputableInOWithOutput (fun p : ℕ × ℕ => levelMarks p.1 p.2)
+      (encProd encUnary encUnary) encBits
       (fun p => (2 * p.1 + 2) * p.2 + p.1) (fun p => (2 * p.1 + 2) * p.2 + p.1) := by
   have hnext : ComputableInTimeAndSpace (id : ℕ → ℕ) encUnary encUnary
       (fun n => 4 * (encUnary n).length + 8) (fun _ => 0) :=
@@ -285,7 +286,8 @@ private theorem computableInO_levelMarks :
     (fun x i _ => by simp)
   simp only [Function.iterate_id, id_eq, List.append_nil, Finset.sum_const, Finset.card_range,
     smul_eq_mul] at hc
-  refine ComputableInO.of_bounds hc (20 * c + 20) (fun x => ?_) (fun x => ?_) (fun x => ?_)
+  refine ComputableInOWithOutput.of_bounds hc (20 * c + 20) (fun x => ?_) (fun x => ?_)
+    (fun x => ?_)
   · simp only [encUnary_apply, List.length_replicate]
     have key : 4 * x.1 + 8 + x.2 * (10 * x.1 + 20) + x.1 + 1 ≤
         20 * ((2 * x.1 + 2) * x.2 + x.1 + 1) := by nlinarith
@@ -452,24 +454,25 @@ private theorem endpointWord_eq (d : Bool) {i : ℕ} {z : List Bool}
 on a multi-tape machine within time and space `O((2 * w + 2) * i + w + |z|)`, linear in the number
 `(2 * w + 2) * i` of moves of the midpoint game. -/
 private theorem computableInO_endpointWord (d : Bool) :
-    ComputableInO (endpointWord d) (encProd encUnary (encProd encUnary encBits)) encBits
+    ComputableInOWithOutput (endpointWord d) (encProd encUnary (encProd encUnary encBits)) encBits
       (fun p => (2 * p.1 + 2) * p.2.1 + p.1 + p.2.2.length)
       (fun p => (2 * p.1 + 2) * p.2.1 + p.1 + p.2.2.length) := by
-  have hrev : ComputableInO List.reverse encBits encBits (fun l => (encBits l).length)
+  have hrev : ComputableInOWithOutput List.reverse encBits encBits (fun l => (encBits l).length)
       (fun l => (encBits l).length) :=
     .of_bounds ComputableInTimeAndSpace.reverse_bits 2
       (fun l => by enc_len) (fun _ => by omega)
       (fun l => by enc_len [List.length_reverse])
-  have hzip : ComputableInO (fun q : List Bool × List Bool => (endpointZip d).run .seek q.1 q.2)
+  have hzip :
+    ComputableInOWithOutput (fun q : List Bool × List Bool => (endpointZip d).run .seek q.1 q.2)
       (encProd encBits encBits) encBits (fun q => (encProd encBits encBits q).length)
       (fun q => (encProd encBits encBits q).length) :=
     .of_bounds (endpointZip d).computableInTimeAndSpace_run 3 (fun q => by omega)
       (fun q => by enc_len)
       (fun q => (length_run_le (endpointZip d) .seek q.1 q.2).trans (by enc_len))
-  have hpair := (ComputableInO.fst encUnary (encProd encUnary encBits)).prod
-    (ComputableInO.snd encUnary (encProd encUnary encBits)).fst'
+  have hpair := (ComputableInOWithOutput.fst encUnary (encProd encUnary encBits)).prod
+    (ComputableInOWithOutput.snd encUnary (encProd encUnary encBits)).fst'
   have hmarks := computableInO_levelMarks.comp hpair
-  have hz := hrev.comp_linear (ComputableInO.snd encUnary (encProd encUnary encBits)).snd'
+  have hz := hrev.comp_linear (ComputableInOWithOutput.snd encUnary (encProd encUnary encBits)).snd'
   have h := hrev.comp_linear (hzip.comp_linear (hmarks.prod hz))
   refine h.mono 8 (fun p => ?_) (fun p => ?_) <;>
   · simp only [length_encProd, encUnary_apply, encBits_apply, List.length_replicate]
@@ -515,8 +518,8 @@ theorem lastMidpoint_congr {i : ℕ} {z z' : List Bool} {d : Bool}
 /-- A machine computes any function with the same encoded outputs, within the same bounds. -/
 private theorem computableInO_of_encOut_eq {α β γ : Type*} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} {encOut' : γ ↪ List Bool} {f : α → β} {g : α → γ} {T S : α → ℕ}
-    (h : ComputableInO f encIn encOut T S) (he : ∀ a, encOut (f a) = encOut' (g a)) :
-    ComputableInO g encIn encOut' T S := by
+    (h : ComputableInOWithOutput f encIn encOut T S) (he : ∀ a, encOut (f a) = encOut' (g a)) :
+    ComputableInOWithOutput g encIn encOut' T S := by
   obtain ⟨c, ⟨k, State, hfin, tm, htm⟩, hl⟩ := h
   exact ⟨c, ⟨k, State, hfin, tm, fun a => he a ▸ htm a⟩, fun a => he a ▸ hl a⟩
 
@@ -525,18 +528,18 @@ midpoint of the last of the first `i` levels whose half is `d`, as an option, is
 multi-tape machine within time and space `O((2 * w + 2) * i + w + |z|)`: the moves are padded or
 cut to the length of the game by the pad scan, and then the endpoint machine runs. -/
 theorem computableInO_lastMidpoint (d : Bool) :
-    ComputableInO (fun ((w, i, z) : ℕ × ℕ × List Bool) => lastMidpoint w i z d)
+    ComputableInOWithOutput (fun ((w, i, z) : ℕ × ℕ × List Bool) => lastMidpoint w i z d)
       (encProd encUnary (encProd encUnary encBits)) (encSilentOption encBits)
       (fun ((w, i, z) : ℕ × ℕ × List Bool) => (2 * w + 2) * i + w + z.length)
       (fun ((w, i, z) : ℕ × ℕ × List Bool) => (2 * w + 2) * i + w + z.length) := by
-  have hzip : ComputableInO (fun q : List Bool × List Bool => padZip.run () q.1 q.2)
+  have hzip : ComputableInOWithOutput (fun q : List Bool × List Bool => padZip.run () q.1 q.2)
       (encProd encBits encBits) encBits (fun q => (encProd encBits encBits q).length)
       (fun q => (encProd encBits encBits q).length) :=
     .of_bounds padZip.computableInTimeAndSpace_run 3 (fun q => by omega)
       (fun q => by enc_len)
       (fun q => by enc_len [padZip_run, List.length_map, List.length_range])
-  have hfst := ComputableInO.fst encUnary (encProd encUnary encBits)
-  have hsnd := ComputableInO.snd encUnary (encProd encUnary encBits)
+  have hfst := ComputableInOWithOutput.fst encUnary (encProd encUnary encBits)
+  have hsnd := ComputableInOWithOutput.snd encUnary (encProd encUnary encBits)
   have hmarks := computableInO_levelMarks.comp (hfst.prod hsnd.fst')
   have hpad := hfst.prod (hsnd.fst'.prod (hzip.comp_linear (hmarks.prod hsnd.snd')))
   have h := computableInO_of_encOut_eq ((computableInO_endpointWord d).comp hpad)

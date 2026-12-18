@@ -61,25 +61,21 @@ theorem supplierValue_pair (y z : X) (hyz : y ≠ z) (t : ℝ) :
   simp [hx, hθ, show (univ : Finset (Fin 2)) = {0, 1} by decide, S.delta_pair, A,
     S.supplierExteriorValue_pair, hyz, Real.transportCost]
 
-variable [Infinite K] (C : SiteCone X) (hd : S.HasHomogeneousPrice C) (hc : S.HasConvexPrice C)
-
-/-- Evaluating the Section 9 structure computes the placed exterior supplier value. -/
-theorem exteriorSupplierValue_val {E I : Type} [AddCommGroup E] [Module K E] [FiniteDimensional K E]
-    [Fintype I] [DecidableEq I] (A : I → Submodule K E) (l : I → X × ℝ) :
-    (S.exteriorSupplierValue C hd hc).val A l = S.supplierValue A l :=
-  S.toAdditiveSupplierValue_val C hd hc _ A l
+variable (C : SiteCone X) (hd : S.HasHomogeneousPrice C) (hc : S.HasConvexPrice C)
 
 /-- The actual supplier value satisfies the pair-price law used in Section 10. -/
-theorem exteriorSupplierValue_hasPairPrices : (S.exteriorSupplierValue C hd hc).HasPairPrices := by
+theorem toAdditiveSupplierValue_hasPairPrices (hs : S.HasDiminishingIncrements) :
+    (S.toAdditiveSupplierValue C hd hc hs).HasPairPrices := by
   intro y z hyz t
-  rw [S.exteriorSupplierValue_val]
+  rw [S.toAdditiveSupplierValue_val]
   exact S.supplierValue_pair y z hyz t
 
 include hd hc in
 /-- **Theorem 8.1**, for actual exterior sector prices on a cone with homogeneous,
 geodesically convex tensor prices. Some Vandermonde choice achieves the unit-star budget
 up to the stated loss with absolute constant 200. -/
-theorem exists_vandermonde_near_star [CompleteCAT0Space X] {ι : Type} [Fintype ι] [Nonempty ι]
+theorem exists_vandermonde_near_star [Infinite K] [CompleteCAT0Space X]
+    {ι : Type} [Fintype ι] [Nonempty ι]
     {N b q : ℕ} (slots : Fin N ≃ ι × Fin q) (hNb : N = 2 * b) (hb : 0 < b) (hq : 0 < q)
     (y : ι → X) (hbar : IsBarycenter (fun _ => 1) y C.tip)
     (hy : ∀ i, dist (y i) C.tip = 1) (θ : Fin N → ℝ) {M : ℝ} (hM : 100 * Real.log N ≤ M)
@@ -88,11 +84,12 @@ theorem exists_vandermonde_near_star [CompleteCAT0Space X] {ι : Type} [Fintype 
       let loss := ∑ i, Real.softplus (θ i) -
         S.supplierValue (colSub (vandMat b t)) (fun i => (y (slots i).1, θ i))
       0 ≤ loss ∧ loss ≤ 200 * M * (1 + N / (q : ℝ) ^ 2) * Real.log N := by
-  have h := (S.exteriorSupplierValue C hd hc).exists_vandermonde_near_star slots hNb hb hq y hbar
-    hy θ hM hθ (S.exteriorSupplierValue_hasPairPrices C hd hc)
+  have h :=
+    (S.toAdditiveSupplierValue C hd hc S.hasDiminishingIncrements).exists_vandermonde_near_star
+      slots hNb hb hq y hbar hy θ hM hθ (S.toAdditiveSupplierValue_hasPairPrices C hd hc _)
   obtain ⟨t, ht, hlo, hhi⟩ := h
   refine ⟨t, ht, ?_⟩
   change 0 ≤ _ ∧ _ ≤ _
-  simpa only [exteriorSupplierValue_val] using And.intro hlo hhi
+  simpa only [toAdditiveSupplierValue_val] using And.intro hlo hhi
 
 end Cslib.PartyTensor.SpectralSpace

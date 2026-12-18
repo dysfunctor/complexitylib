@@ -49,6 +49,15 @@ Intermediate Word-RAM realization step extending
 * `RootStorage.rootInitAllGenProg_framedTriple`, `RootStorage.realizes_rootInitAllGen`:
   `O(N_1)` `Memory.FramedTriple` and `Realizes .exact` certificates for `rootInitAllGenProg`.
 
+## Implementation notes
+
+* Exports `RootStorage.writeRootHdrGenProg`, `RootStorage.readRootHdrGenProg`,
+  `RootStorage.WriteRootHdrPre`, `RootStorage.ReadRootHdrPre`,
+  `RootStorage.realizes_writeRootHdrGen`, `RootStorage.realizes_readRootHdrGen`,
+  `RootStorage.writeRootHdr_framedTriple`, `RootStorage.readRootHdr_framedTriple`,
+  `RootStorage.rootPoolPtrBounds_of_valid`, and `RootStorage.witnessRegime3` for reuse across
+  sibling `RootStorage` modules.
+
 ## References
 
 * [T. Li, J. Liang, H. Yu, and R. Zhou,
@@ -204,7 +213,8 @@ theorem pool_write_frame {w : ℕ} {fe : RootForestEnv} {mem mem' : ℕ → ℕ}
 
 /-! ## Section 2: Word-Bounds and Header Primitives -/
 
-private theorem rootPoolPtrBounds_of_valid {w totalBits V : ℕ} {fe : RootForestEnv}
+/-- Extract `RootPoolPtrBounds (rootPoolEnv fe)` from `RootForestEnvValid`. -/
+theorem rootPoolPtrBounds_of_valid {w totalBits V : ℕ} {fe : RootForestEnv}
     {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s) :
     RootPoolPtrBounds (rootPoolEnv fe) := by
   have htc : fe.tableCap1 + 1 < 2 ^ fe.ptrBits := by
@@ -218,20 +228,24 @@ private theorem rootPoolPtrBounds_of_valid {w totalBits V : ℕ} {fe : RootFores
   dsimp only [tailDirCap, rootPoolEnv]
   exact hv.tailDirCap_lt_pow.le
 
-private def writeRootHdrGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog Unit
+/-- Write header field `hidx` (`count` at `2 * u₁`, `insCount` at `2 * u₁ + 1`) inside `fe`. -/
+def writeRootHdrGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog Unit
   | (fe, (hidx, v)) =>
     writeBitsAtGenProg (⟨fe.streamBase, fe.forestBitOff + hidx * fe.ptrBits, fe.ptrBits, fe.w⟩, v)
 
-private def readRootHdrGenProg : RootForestEnv × ℕ → Memory.Prog ℕ
+/-- Read header field `hidx` (`count` at `2 * u₁`, `insCount` at `2 * u₁ + 1`) inside `fe`. -/
+def readRootHdrGenProg : RootForestEnv × ℕ → Memory.Prog ℕ
   | (fe, hidx) =>
     readBitsAtGenProg ⟨fe.streamBase, fe.forestBitOff + hidx * fe.ptrBits, fe.ptrBits, fe.w⟩
 
-private def WriteRootHdrPre (w : ℕ) : RootForestEnv × (ℕ × ℕ) → Memory.State → Prop
+/-- Admissibility domain for `writeRootHdrGenProg`. -/
+@[expose] def WriteRootHdrPre (w : ℕ) : RootForestEnv × (ℕ × ℕ) → Memory.State → Prop
   | (fe, (hidx, v)), s =>
     ∃ totalBits V,
       RootForestEnvValid w totalBits V fe s ∧ hidx < 2 * fe.numRoots ∧ v < 2 ^ fe.ptrBits
 
-private def ReadRootHdrPre (w : ℕ) : RootForestEnv × ℕ → Memory.State → Prop
+/-- Admissibility domain for `readRootHdrGenProg`. -/
+@[expose] def ReadRootHdrPre (w : ℕ) : RootForestEnv × ℕ → Memory.State → Prop
   | (fe, hidx), s =>
     ∃ totalBits V, RootForestEnvValid w totalBits V fe s ∧ hidx < 2 * fe.numRoots
 
@@ -257,7 +271,8 @@ private theorem rootHdr_bitAccess_facts {w totalBits V hidx : ℕ} {fe : RootFor
   exact ⟨⟨totalBits, rfl, hw_pos, hv.ptrBits_le,
     Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hlt, hv.frontier_le⟩, hslot_w, by stride_omega⟩
 
-private theorem realizes_writeRootHdrGen :
+/-- Uniform `Realizes .exact` certificate (`work = 0`) for `writeRootHdrGenProg`. -/
+theorem realizes_writeRootHdrGen :
     Realizes .exact writeRootHdrGenProg encode encode WriteRootHdrPre (fun _ _ => 0) := by
   realize [realizes_writeBitsAtGen]
   all_goals
@@ -270,7 +285,8 @@ private theorem realizes_writeRootHdrGen :
     dsimp only [Fits] at *
     first | exact hf.1 | omega
 
-private theorem realizes_readRootHdrGen :
+/-- Uniform `Realizes .exact` certificate (`work = 0`) for `readRootHdrGenProg`. -/
+theorem realizes_readRootHdrGen :
     Realizes .exact readRootHdrGenProg encode encode ReadRootHdrPre (fun _ _ => 0) := by
   realize [realizes_readBitsAtGen]
   all_goals
@@ -283,7 +299,8 @@ private theorem realizes_readRootHdrGen :
     dsimp only [Fits] at *
     first | exact hf.1 | omega
 
-private theorem writeRootHdr_framedTriple {w totalBits V hidx v : ℕ} {fe : RootForestEnv}
+/-- `Memory.FramedTriple` specification (`cost ≤ 4`) for `writeRootHdrGenProg`. -/
+theorem writeRootHdr_framedTriple {w totalBits V hidx v : ℕ} {fe : RootForestEnv}
     {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s)
     (hwf : Memory.WellFormed w s) (hhidx : hidx < 2 * fe.numRoots) (hv_lt : v < 2 ^ fe.ptrBits) :
     Memory.FramedTriple w s (writeRootHdrGenProg (fe, (hidx, v))) 4
@@ -311,7 +328,8 @@ private theorem writeRootHdr_framedTriple {w totalBits V hidx v : ℕ} {fe : Roo
     fun off width hdisj =>
       readBitsAt_writeBitsAt_of_disjoint hw_pos (by wram_omega [hlt.1, hdisj]) _ _⟩
 
-private theorem readRootHdr_framedTriple {w totalBits V hidx : ℕ} {fe : RootForestEnv}
+/-- Read-only `Memory.FramedTriple` specification (`cost ≤ 2`) for `readRootHdrGenProg`. -/
+theorem readRootHdr_framedTriple {w totalBits V hidx : ℕ} {fe : RootForestEnv}
     {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s)
     (hhidx : hidx < 2 * fe.numRoots) :
     Memory.FramedTriple w s (readRootHdrGenProg (fe, hidx)) 2 ∅ fun r t =>
@@ -1135,7 +1153,8 @@ theorem rootInitAllGenProg_framedTriple {U V n R p_min q_min p_max q_max w total
 
 /-! ## Section 5: Closed Non-Vacuity Witness -/
 
-private theorem witnessRegime3 :
+/-- Concrete `ValidRegime` witness (`V = 3`) for non-vacuity examples. -/
+theorem witnessRegime3 :
     ValidRegime (thresholdN 1 1 ^ 2) 3 (thresholdN 1 1) (2 ^ (thresholdLogN 1 1 - 2)) 1 1 1 1 := by
   have h4 := ValidRegime.four_le_thresholdLogN 1 1
   have htn := thresholdN_eq 1 1

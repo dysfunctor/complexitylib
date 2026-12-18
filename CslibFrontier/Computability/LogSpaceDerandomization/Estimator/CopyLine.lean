@@ -38,7 +38,8 @@ a weight of the parent of the source. The symbols move to the suffixes of the ma
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.LogSpaceEstimation NormalizedMoments HierarchyBase
 open scoped BigOperators
@@ -227,4 +228,4 @@ theorem conditionalTableMean_copyTable {i j : Fin (HP.m + 1)} {s t : Fin J} {ks 
     rw [← h.1, ← h.2, retainedMask_parent, retainedMask_parent]
   · exact expect_const_zero _
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

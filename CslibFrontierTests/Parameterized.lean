@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Complexity.Parameterized.VertexCover
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Tests: fixed-parameter tractability

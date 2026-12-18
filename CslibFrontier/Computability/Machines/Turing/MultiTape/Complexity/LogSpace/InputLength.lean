@@ -35,7 +35,7 @@ namespace Turing.MultiTapeTM
 binary, is computed within space `log₂ n + 1`, where the space charges the work tapes and the
 output but not the read-only input. -/
 theorem inputLength_inSpace {α : Type} (enc : α ↪ List Bool) :
-    ComputableInSpace (fun a => (enc a).length) enc encNat
+    ComputableInSpaceWithOutput (fun a => (enc a).length) enc encNat
       fun a => Nat.log2 (enc a).length + 1 :=
   ((ComputableInLogSpace.comp' computableInLogSpace_bitsLength
       (ComputableInLogSpace.of_eq (f := fun a => enc a) (encIn := enc) (encMid := encBits)

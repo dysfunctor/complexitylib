@@ -52,14 +52,14 @@ abbrev arcs (n j r out : ℕ) := (n * 2 ^ tagBits (2 ^ j)) * out * 2 ^ r
 payload, along with the packed network from which the native slot fields are read. -/
 structure Child (idx : S.GuessIndex (count n j r) I) (i : I) where
   term : (placement i).geometry.PackedTerm ((placement i).inputNetwork N) (placement i).layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j))))
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))
   grid : S.SelectedGridTerm ((placement i).inputNetwork N) term
   ordered : term.order = relativeBundleOrder (placement i).geometry
   selected : (placement i).layout = cheaperLayout term.width
   physical : ∀ t, let a := (placement i).motifAt t
     term.order.demandAt ((placement i).inputNetwork N).width a = idx.demand t ∧
       grid.direction a = idx.direction t ∧ ∀ e, ((grid.choice a).val e).val =
-        (idx.rows i t).val (NativeAdmission.supplyOrder.symm e)
+        (idx.rows i t).val (supplyOrder.symm e)
 
 abbrev layoutReg : Fin bankSize :=
   Fin.castAdd 78 (Fin.castAdd 3 (Fin.natAdd 2 NativeLayout.result))

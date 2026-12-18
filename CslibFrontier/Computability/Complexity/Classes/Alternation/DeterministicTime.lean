@@ -60,8 +60,8 @@ theorem RecognizesInSpace.mem_DTIME {s : ℕ → ℕ}
     (h : atm.RecognizesInSpace enc A fun a => s (enc a).length) :
     ∃ c, A ∈ DTIME enc fun n => 2 ^ (c * (Nat.log2 n + s n + 1)) := by
   obtain ⟨c, hc⟩ := exists_computableInTimeAndSpace_reachableAccepts fun a => (h a).1
-  exact ⟨c, 1, 0, fun n => 2 ^ (c * (Nat.log2 n + s n + 1)), decidableInTimeAndSpace_iff.mpr
-    ⟨_, hc.mono (fun _ => by simp) fun _ => le_rfl,
+  exact ⟨c, 1, 0, decidableInTimeAndSpace_iff.mpr
+    ⟨_, hc.mono (fun _ => by simp) fun _ => by simp,
       fun a => (h a).2.trans (reachableAccepts_iff (h a).1).symm⟩⟩
 
 end Turing.MultiTapeATM

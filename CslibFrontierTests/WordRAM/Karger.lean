@@ -280,6 +280,23 @@ theorem highProbProgram_disconnected :
   rw [halted_ne_of_eq (k := 0) minCut_disconnectedW] at hdisc
   simpa using hdisc
 
+/-! ## 4. `k = 0` stride word-fit boundary check -/
+
+/-- Boundary witness for `computeDegreesAndTotal_exec` at `k = 0` with `str = 3` at `w = 4`
+(where `wb + str * k = 0` drops `str`, exercising the explicit `Fits w str` precondition). -/
+example :
+    ∃ y : Data 16,
+      ExecWithin 4 computeDegreesAndTotal
+        ⟨fun r => if r = Reg.stride then 3 else 0, fun _ => 0⟩ y 6 ∧
+      Fits 4 (y.regs Reg.stride) := by
+  let x : Data 16 := ⟨fun r => if r = Reg.stride then 3 else 0, fun _ => 0⟩
+  obtain ⟨y, hy, -, -, -, -, -, -, -, hstr, -⟩ :=
+    computeDegreesAndTotal_exec (w := 4) (wb := 0) (db := 0) (str := 3) (k := 0)
+      (W := fun i => Fin.elim0 i) (x := x)
+      rfl rfl rfl rfl (by decide) (Or.inl (by decide)) (by decide) (by decide) (by decide)
+      (by decide) (by decide) (fun i => Fin.elim0 i)
+  exact ⟨y, hy, hstr⟩
+
 end CslibFrontierTests.WordRAMKargerMinCut
 
 end WordRAMKargerMinCutSection

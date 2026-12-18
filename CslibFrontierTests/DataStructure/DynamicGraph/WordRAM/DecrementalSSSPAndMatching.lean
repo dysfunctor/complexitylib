@@ -243,19 +243,25 @@ private theorem neimanSolomonCharge_sparse_n_independent (sS : DynamicMatchingHa
     neimanSolomonCharge sS (.insertEdge eid eS) = neimanSolomonCharge sH (.insertEdge eid eH) ∧
     neimanSolomonCharge sS (.deleteEdge eid) = neimanSolomonCharge sH (.deleteEdge eid) := by
   simp [neimanSolomonCharge, hC]
+private theorem ns_single_e01_edgeSet (s₁ : DynamicMatchingHandleState 6 5)
+    (hH : s₁.handles =
+      Function.update (DynamicMatchingHandleState.empty 6 5).handles 0 (some e01)) :
+    s₁.edgeSet = {e01} := by
+  ext e
+  rw [s₁.mem_edgeSet_iff, hH, Finset.mem_singleton]
+  exact ⟨fun ⟨eid, h⟩ => by
+      by_cases h0 : eid = 0
+      · subst h0
+        simpa using h.symm
+      · simp [Function.update_of_ne h0, DynamicMatchingHandleState.empty] at h,
+    fun h => ⟨0, by simp [h]⟩⟩
 private theorem ns_single_e01_mate (s₁ : DynamicMatchingHandleState 6 5)
     (hH : s₁.handles =
       Function.update (DynamicMatchingHandleState.empty 6 5).handles 0 (some e01)) :
     s₁.mate 0 = some 1 ∧
       (Finset.univ.filter fun v : Fin 6 => (s₁.mate v).isSome).card / 2 = 1 := by
   have hmem_e01 : ∀ e, e ∈ s₁.edgeSet ↔ e = e01 := fun e => by
-    rw [s₁.mem_edgeSet_iff, hH]
-    exact ⟨fun ⟨eid, h⟩ => by
-        by_cases h0 : eid = 0
-        · subst h0
-          simpa using h.symm
-        · simp [Function.update_of_ne h0, DynamicMatchingHandleState.empty] at h,
-      fun h => ⟨0, by simp [h]⟩⟩
+    rw [ns_single_e01_edgeSet s₁ hH, Finset.mem_singleton]
   have hmate_only : ∀ u v : Fin 6, s₁.mate u = some v → (u = 0 ∧ v = 1) ∨ (u = 1 ∧ v = 0) :=
     fun u v huv => by
       have hne : u ≠ v := fun h => by
@@ -290,6 +296,41 @@ private theorem ns_single_e01_mate (s₁ : DynamicMatchingHandleState 6 5)
   rw [hfilt]
   decide
 
+/-- Zeroed starting configuration of `nsSampleImpl`, holding `n = 6` and `mCap = 5`. -/
+private def nsSampleStart : Data rNS :=
+  ⟨fun r => if r = ⟨0, by decide⟩ then 6 else if r = ⟨1, by decide⟩ then 5 else 0, fun _ => 0⟩
+private theorem nsSampleStart_bounded : nsSampleStart.Bounded 16 :=
+  ⟨fun r => by fin_cases r <;> decide, fun _ => by change Fits 16 0; decide⟩
+
+/-- `neimanSolomon_runsOps_amortized` on a concrete valid history: inserting and then deleting one
+edge from the empty graph costs at most `6401 + 7201` instructions after initialization. -/
+example : ∃ pc₀ x₀ t_init tr s_fin z t_ops,
+    Runs 16 neimanSolomonSubroutine.initFreshProg ⟨0, nsSampleStart⟩ ⟨pc₀, x₀⟩ t_init ∧
+    nsSampleImpl.RunsOps nsSampleImpl.prepareRegs (DynamicMatchingHandleState.empty 6 5) x₀
+      [.insertEdge 0 e01, .deleteEdge 0] tr s_fin z t_ops ∧
+    t_init ≤ 38 ∧ t_ops ≤ 13602 := by
+  obtain ⟨pc₀, x₀, t_init, tr, s_fin, z, t_ops, hinit, _, hruns, hops, hvalid, ht_init, ht_ops⟩ :=
+    neimanSolomon_runsOps_amortized (n := 6) (mCap := 5) (w := 16) (base := 0) (by decide)
+      (by decide) nsSampleStart_bounded (by simp [nsSampleStart])
+      (fun j => by fin_cases j <;> simp [nsSampleStart]) (fun _ _ => rfl)
+      [.insertEdge 0 e01, .deleteEdge 0] (by
+        refine ⟨by simp [dynamicMatchingSpec, dynamicMatchingValid,
+          DynamicMatchingHandleState.empty, DynamicMatchingState.empty], fun s₁ _ hstep => ⟨?_,
+            fun _ _ _ => trivial⟩⟩
+        simp [dynamicMatchingSpec, dynamicMatchingValid, hstep.1])
+  refine ⟨pc₀, x₀, t_init, tr, s_fin, z, t_ops, hinit, hruns, ht_init, ht_ops.trans ?_⟩
+  match tr, hops, hvalid with
+  | [⟨o₁, _, s₁⟩, ⟨o₂, _, _⟩], hops, .cons _ _ hstep₁ _ =>
+    obtain ⟨h₁, hrest⟩ := List.cons.inj hops
+    obtain rfl : o₁ = .insertEdge 0 e01 := h₁
+    obtain rfl : o₂ = .deleteEdge 0 := (List.cons.inj hrest).1
+    have hcard : s₁.edgeSet.card = 1 := by
+      rw [ns_single_e01_edgeSet s₁ hstep₁.1]
+      rfl
+    simp [StateTransitionSpec.totalCostTranscript, neimanSolomonCharge, hcard,
+      (Nat.sqrt_eq 2 : Nat.sqrt 4 = 2), DynamicMatchingHandleState.empty,
+      DynamicMatchingState.empty]
+
 /-- Non-vacuous concrete inhabited Word-RAM execution of `nsSampleImpl`: initializes in `≤ 38`
 steps via `initFresh_exec`, inserts edge `e01` via `step_exec`, checks concrete output register
 values for both `matchedMate 0` (`2`) and `matchingSize` (`1`), executes a concrete `deleteEdge 0`
@@ -315,12 +356,9 @@ example :
         nsSampleImpl.decode .matchingSize yS.regs =
           some ((Finset.univ.filter fun v : Fin 6 => (s.mate v).isSome).card / 2) ∧
         nsSampleImpl.rep s₂ z ∧ s₂.handles 0 = none := by
-  let d₀ : Data rNS :=
-    ⟨fun r => if r = ⟨0, by decide⟩ then 6 else if r = ⟨1, by decide⟩ then 5 else 0, fun _ => 0⟩
-  have hd₀ : d₀.Bounded 16 :=
-    ⟨fun r => by fin_cases r <;> decide, fun _ => by change Fits 16 0; decide⟩
-  obtain ⟨x₀, ⟨t_init, ht_init, _⟩, _, hrep₀, _, _⟩ := nsSampleImpl.initFresh_exec hd₀
-    (by simp [d₀]) (fun j => by fin_cases j <;> simp [d₀]) (fun _ _ => rfl)
+  obtain ⟨x₀, ⟨t_init, ht_init, _⟩, _, hrep₀, _, _⟩ := nsSampleImpl.initFresh_exec
+    nsSampleStart_bounded (by simp [nsSampleStart])
+    (fun j => by fin_cases j <;> simp [nsSampleStart]) (fun _ _ => rfl)
   rw [neimanSolomonImpl_initTime] at ht_init
   let opIns : DynamicMatchingOp 6 5 := .insertEdge 0 e01
   have hvIns : (dynamicMatchingSpec 6 5).valid (DynamicMatchingHandleState.empty 6 5) opIns := by

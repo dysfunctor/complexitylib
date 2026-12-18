@@ -14,25 +14,30 @@ import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Ring
 
 /-!
-# Section 5b & Theorem 1.1: `BCKLS14` Commutative `4`-Call Program & Complete Main Theorem
+# Call Complexity of Clean Powering with Central Coefficients, and the Commutative `4`-Call Program
 
 Umbrella module re-exporting `LowerBound` and `GraySylvesterProg` (including `Theorem 34.5`),
 and proving from first principles (`0` custom axioms):
 1. `bckls14_commutative_four_call_z_program` (`Buhrman et al., STOC 2014, §3 / Mertz 2023, Sol. 5`):
    For every `k : ℕ`, constructs an explicit passive-output, `4`-unit-call register program over
    `ℤ` computing `x^k` cleanly in **every** commutative ring `R`.
-2. `thm_1_1_exact_noncomm_powering_complexity` (`Theorem 1.1`): Complete synthesis resolving
-   Mertz (*Bull. EATCS* 141, 2023, Open Problem 15) in the algebraic non-commutative clean
-   register-program model (`RegProg`).
+2. `noncomm_pow_call_complexity_of_central_coeffs`: for register programs whose update polynomials
+   have coefficients in a commutative ring `K` acting centrally (`RegProg K m`), `k + 1` calls are
+   necessary and sufficient to compute `x^k` cleanly for `k ≥ 2`. This does not settle Problem 15
+   of Mertz's survey; see below.
 
 ## Model Boundaries
 - The `⌈log_2(k + 1)⌉ + 1` register count in `thm_34_5_universal_z_program` is in the
   arbitrary-degree `X`-free polynomial-shear model (`grayEpochShear` has degree `k`); Ben-Or–Cleve
   compilation to elementary degree-2 instructions and coefficient bit-length bounds are not
   formalized here.
-- The `k + 1` lower bound rules out straight-line algebraic non-commutative register programs
-  (`RegProg`: polynomial shears interleaved with scalar-weighted additive oracle calls), not
-  entrywise commutative decompositions of matrices over a field.
+- The `k + 1` lower bound covers only updates whose coefficients are scalars from `K`. Mertz
+  (*ECCC* TR23-179, Definition 4, p. 17) lets an update add "some polynomial over all the other
+  registers", which hold elements of a ring `R`, and does not restrict the coefficients to central
+  scalars. Over `R = Matrix n n K` the coefficients could then be matrix units, and
+  `E_{pi} * a * E_{jq} = a i j • E_{pq}` lets an update read single entries of a register. The lower
+  bound says nothing about such programs, so Problem 15 (p. 34), which asks for a clean program for
+  `x^k` in the non-commutative setting with linear space and constantly many calls, stays open here.
 -/
 
 public section
@@ -271,24 +276,25 @@ theorem bckls14_commutative_four_call_z_program (k : ℕ) :
     by simp [bckls14Prog, bckls14OutShear, RegInstr.isCall, hC1, hC2],
     fun R _ inst => cleanlyComputesPowInAlg_int_inst inst (bckls14Prog_cleanlyComputesPowInAlg k R)⟩
 
-/-- **`Theorem 1.1` (Main Theorem: Exact Non-Commutative Clean Powering Call Complexity):**
-    Complete machine-checked resolution of Mertz (*Bull. EATCS* 141, 2023, Open Problem 15) in the
-    algebraic non-commutative register-program model (`RegProg`):
+/-- **Exact call complexity of clean powering with central coefficients.** Programs are
+    `RegProg K m`: every update polynomial has coefficients in the commutative ring `K`, which acts
+    centrally on the registers. Richer updates, such as polynomials with matrix coefficients over a
+    matrix ring, are not covered, so this is not a resolution of Problem 15 of Mertz's survey
+    (*ECCC* TR23-179, p. 34), whose Definition 4 does not impose this restriction.
     1. Base case `k = 1`: `0` calls impossible over every nontrivial `CommRing K`; `1` unit call
        suffices over `ℤ` (and every associative ring `R`).
     2. All-ring, unbounded-space lower bound (`k ≥ 2`): over **every** nontrivial commutative ring
        `K` (in particular every field of characteristic `p ≥ 0`) and every `m ≥ 0`, no `C`-call
        clean register program (`C ≤ k`, active or passive, any finite polynomial degree) computes
-       `X^k` (not even on upper-triangular matrices in `Matrix (Fin (k + 1)) (Fin (k + 1)) K`).
-       This rules out straight-line algebraic non-commutative register programs (`RegProg`), not
-       entrywise commutative decompositions of matrices over a field.
+       `X^k` (not even on upper-triangular matrices in `Matrix (Fin (k + 1)) (Fin (k + 1)) K`,
+       where the coefficients are still scalars from `K`, not matrices).
     3. Universal division-free `(k + 1)`-call upper bound (`k ≥ 2`) & commutative separation:
        an explicit passive-output, `(k + 1)`-unit-call `ℤ`-program on `⌈log_2(k + 1)⌉ + 1` registers
        (in the arbitrary-degree `X`-free polynomial-shear model, without formalizing Ben-Or–Cleve
        degree-2 compilation or coefficient bit-length bounds) computes `x^k` cleanly over **every**
        associative ring `R` with `1` (and over `FreeAlg K _`), whereas `4` unit calls over `ℤ`
        suffice over every commutative ring `R` for all `k : ℕ`. -/
-theorem thm_1_1_exact_noncomm_powering_complexity :
+theorem noncomm_pow_call_complexity_of_central_coeffs :
     ((∀ (K : Type*) [CommRing K] [Nontrivial K] (m : ℕ) (P : RegProg K m),
         P.numCalls = 0 → ¬ CleanlyComputesPowFree P 1) ∧
       ∃ P₁ : RegProg ℤ 0, P₁.IsPassive ∧ P₁.IsUnitCall ∧ P₁.numCalls = 1 ∧

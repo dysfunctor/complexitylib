@@ -5,7 +5,6 @@ Authors: Erik Demaine
 -/
 
 import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Loop
-import Mathlib.Tactic.FinCases
 
 /-!
 Finite face-boundary and closed-passage regression cases. Numerical genus is checked through

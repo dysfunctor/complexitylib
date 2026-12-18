@@ -13,7 +13,8 @@ public import Mathlib.Tactic.FunProp
 /-!
 # Composing computations within a fixed workspace budget
 
-The `fun_prop` rules in this module preserve the budget in `ComputableInSpace`. They compose
+The `fun_prop` rules in this module preserve the budget in `ComputableInSpaceWithOutput`. They
+compose
 existing arithmetic, list, option and conditional certificates. Composition uses a routine
 whose workspace is linear in its own encoded argument; the caller's certificate pays for that
 argument. No rule infers a bound on the states of an iteration.
@@ -25,9 +26,9 @@ length.
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
-attribute [fun_prop] ComputableInSpace
+attribute [fun_prop] ComputableInSpaceWithOutput
 attribute [fun_prop] budget_comp_linear budget_prod fst' snd' budget_ite budget_const
 attribute [fun_prop] budget_natSucc budget_natPred budget_natIsZero budget_natEq
   budget_natAdd budget_natMul budget_natDiv budget_natSub budget_natMod budget_natLt budget_natPow
@@ -37,15 +38,16 @@ attribute [fun_prop] budget_cons budget_snoc budget_headD budget_tail budget_isE
 /-- Copy an encoded value when the caller's budget covers its input length. -/
 @[fun_prop]
 theorem budget_id {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
-    (h : (fun a => (enc a).length) ≼ S) : ComputableInSpace (fun a => a) enc enc S :=
-  (of_inO (ComputableInO.of_eq fun _ => rfl)).weaken h
+    (h : (fun a => (enc a).length) ≼ S) : ComputableInSpaceWithOutput (fun a => a) enc enc S :=
+  (of_inO (ComputableInOWithOutput.of_eq fun _ => rfl)).weaken h
 
 /-- The minimum of two binary naturals, within the budget. -/
 @[fun_prop]
 theorem budget_natMin {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {a b : α → ℕ}
-    (ha : ComputableInSpace a enc encNat S) (hb : ComputableInSpace b enc encNat S) :
-    ComputableInSpace (fun x => min (a x) (b x)) enc encNat S :=
+    (ha : ComputableInSpaceWithOutput a enc encNat S)
+      (hb : ComputableInSpaceWithOutput b enc encNat S) :
+    ComputableInSpaceWithOutput (fun x => min (a x) (b x)) enc encNat S :=
   (budget_ite (budget_natLt ha hb) ha hb).of_enc_eq fun x => by
     simp only [min_def_lt, decide_eq_true_eq]
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

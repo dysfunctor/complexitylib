@@ -425,7 +425,7 @@ theorem two_mul_two_pow_le_of_rank_bound {n s rk ℓ M : ℕ} (h : 100 * s ^ 2 �
 
 /-- Size–depth tradeoff for `rankTestMod p` at level `⌈n/2⌉ - s`. -/
 theorem two_mul_two_pow_le_size_of_mem_rankTestMod {p : ℕ} [Fact p.Prime] {f : BooleanFunction n}
-    {s : ℕ} (_hs : 1 ≤ s) (h : 100 * s ^ 2 ≤ n + 1) (hf : f ∈ rankTestMod p n ((n + 1) / 2 - s))
+    {s : ℕ} (h : 100 * s ^ 2 ≤ n + 1) (hf : f ∈ rankTestMod p n ((n + 1) / 2 - s))
     {C : Circuit Unbounded.extSignature n 1}
     (hC : C.Computes (Unbounded.extInterpretation (modGate p)) (single f)) {ℓ : ℕ} (hℓ : 1 ≤ ℓ)
     (hd : ((p - 1) * ℓ) ^ C.depth + 2 ≤ 2 * s) : 2 * 2 ^ ℓ ≤ 5 * (n + 1) * C.size := by
@@ -470,7 +470,7 @@ theorem two_mul_two_pow_le_size_of_mem_rankPropertyMod {p : ℕ} [Fact p.Prime] 
   obtain ⟨hsq, hgap⟩ := middleSliceGap_bounds hm
   have hdepth : ((p - 1) * ℓ) ^ C.depth ≤ ((p - 1) * ℓ) ^ d :=
     Nat.pow_le_pow_right (Nat.mul_pos (by omega) hℓ) hCd
-  exact two_mul_two_pow_le_size_of_mem_rankTestMod (by omega) hsq
+  exact two_mul_two_pow_le_size_of_mem_rankTestMod hsq
     (rankPropertyMod_apply p m ▸ hf) hC hℓ (by omega)
 
 /-- Exponent parameter for `rankLengthMod`. -/

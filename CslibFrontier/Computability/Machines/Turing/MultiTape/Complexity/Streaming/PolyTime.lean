@@ -26,13 +26,15 @@ namespace Turing.MultiTapeTM
 and `D p` bounds every state reached while streaming `p.2` from `p.1`, the stream runs within time
 `(|p.2| + 1) (D p + 1)^d` for a fixed `d`: the input is never copied, so a round costs a power of
 the state only. -/
-theorem ComputableInO.foldl_bits_pair_of_polyTime {σ : Type} {enc : σ ↪ List Bool}
+theorem ComputableInOWithOutput.foldl_bits_pair_of_polyTime {σ : Type} {enc : σ ↪ List Bool}
     {step : σ → Bool → σ}
     (hstep : ComputableInPolyTime (fun p : σ × Bool => step p.1 p.2) (encProd enc encBool) enc)
     (D : σ × List Bool → ℕ)
     (hD : ∀ p : σ × List Bool, ∀ i ≤ p.2.length,
       (enc ((p.2.take i).foldl step p.1)).length ≤ D p) :
-    ∃ d, ComputableInO (fun p : σ × List Bool => p.2.foldl step p.1) (encProd enc encBits) enc
+    ∃ d,
+      ComputableInOWithOutput (fun p : σ × List Bool => p.2.foldl step p.1)
+      (encProd enc encBits) enc
       (fun p => (p.2.length + 1) * (D p + 1) ^ d) (fun p => (D p + 1) ^ d) := by
   obtain ⟨d, e, ⟨⟨t, s, ⟨ct, ht⟩, ⟨cs, hs⟩, hf⟩, -⟩⟩ := hstep.exists_degree
   have hin (p : σ × List Bool) (i : ℕ) (hi : i < p.2.length) :
@@ -59,7 +61,7 @@ theorem ComputableInO.foldl_bits_pair_of_polyTime {σ : Type} {enc : σ ↪ List
       (3 * (D p + 1)) ^ d ≤ (3 * (D p + 1)) ^ (d + 1) ∧
       (3 * (D p + 1)) ^ (d + 1) = 3 ^ (d + 1) * (D p + 1) ^ (d + 1) := fun p =>
     ⟨Nat.le_self_pow (by omega) _, Nat.pow_le_pow_right (by omega) (by omega), mul_pow _ _ _⟩
-  refine ⟨d + 1, ComputableInO.of_bounds hc k (fun p => ?_) (fun p => ?_) (fun p => ?_)⟩
+  refine ⟨d + 1, ComputableInOWithOutput.of_bounds hc k (fun p => ?_) (fun p => ?_) (fun p => ?_)⟩
   · simp only [Finset.sum_const, Finset.card_range, smul_eq_mul]
     obtain ⟨hZ, hZ', hZe⟩ := hbig p
     set Z := (3 * (D p + 1)) ^ (d + 1)

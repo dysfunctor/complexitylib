@@ -26,7 +26,7 @@ namespace CslibFrontierTests.StochasticAtom
 
 section DenseAtomAndBins
 
-open Finset Matrix Cslib Cslib.Probability
+open Finset Matrix Cslib.LogSpaceDerandomization Cslib Cslib.Probability
 open scoped BigOperators
 
 private noncomputable def k : ℝ → ℝ := fun d => if d ≤ 1 / 2 then 0 else d
@@ -94,7 +94,7 @@ end DenseAtomAndBins
 
 section SignedResidualBins
 
-open Matrix Finset
+open Matrix Cslib.LogSpaceDerandomization Finset
 open scoped BigOperators
 
 private noncomputable def base : Matrix (Fin 2) (Fin 2) ℝ :=
@@ -160,7 +160,7 @@ end SignedResidualBins
 
 section SourceRelease
 
-open Finset Matrix Cslib
+open Finset Matrix Cslib.LogSpaceDerandomization Cslib
 open scoped BigOperators
 
 private def error (σ : Fin 2) (_ _ : Fin 2) : ℝ := if σ = 0 then 2 else 3

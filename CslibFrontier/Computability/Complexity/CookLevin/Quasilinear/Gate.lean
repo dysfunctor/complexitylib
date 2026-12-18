@@ -13,7 +13,6 @@ import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Carry
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

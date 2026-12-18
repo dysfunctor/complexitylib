@@ -192,13 +192,13 @@ private abbrev encCallback (encC : C ↪ List Bool) :=
 private def contextCertificate :
     NativeCertificate (fun p : BooleanFold.CallbackInput (C × Option (List Bool)) => p.acc.1)
       (encCallback encC) encC :=
-  NativeCertificate.linear ((ComputableInO.fst encC encResult).comp_linear
+  NativeCertificate.linear ((ComputableInOWithOutput.fst encC encResult).comp_linear
     (BooleanFold.encCallbackInput_acc_inO (encAccumulator encC)))
 
 private def resultCertificate :
     NativeCertificate (fun p : BooleanFold.CallbackInput (C × Option (List Bool)) => p.acc.2)
       (encCallback encC) encResult :=
-  NativeCertificate.linear ((ComputableInO.snd encC encResult).comp_linear
+  NativeCertificate.linear ((ComputableInOWithOutput.snd encC encResult).comp_linear
     (BooleanFold.encCallbackInput_acc_inO (encAccumulator encC)))
 
 private theorem word_polyTime :
@@ -257,8 +257,8 @@ noncomputable def certificate {test : C × List Bool → Bool}
     NativeCertificate (run test) (encProd encC encUnary) encResult :=
   (NativeCertificate.snd ((NativeCertificate.snd
     (BooleanFold.certificate
-      (NativeCertificate.linear (ComputableInO.snd encC encUnary))
-      ((NativeCertificate.linear (ComputableInO.fst encC encUnary)).prod
+      (NativeCertificate.linear (ComputableInOWithOutput.snd encC encUnary))
+      ((NativeCertificate.linear (ComputableInOWithOutput.fst encC encUnary)).prod
         (NativeCertificate.const none)) (stepCertificate ct))).post
     (BooleanFold.encStreamAcc_acc_inO _))).congr (fun _ => rfl)
 
@@ -287,13 +287,13 @@ theorem exists_computableInO_of_visit_bounds {test : C × List Bool → Bool}
       (BooleanFold.visitCertificate (stepCertificate ct)).space (runPrefix test p j) ≤ Q p) :
     ∃ overhead : C × ℕ → ℕ,
       PolyBounded (fun p => (encProd encC encUnary p).length) overhead ∧
-      ComputableInO (run test) (encProd encC encUnary) encResult
+      ComputableInOWithOutput (run test) (encProd encC encUnary) encResult
         (fun p => (2 ^ p.2 + 1) * (overhead p + R p)) (fun p => overhead p + Q p) := by
   let size := fun p : C × ℕ => (encProd encC encUnary p).length
   let cn := BooleanFold.clock.comp
-    (NativeCertificate.linear (ComputableInO.snd encC encUnary))
-  let ci := ((NativeCertificate.linear (ComputableInO.snd encC encUnary)).prod
-    ((NativeCertificate.linear (ComputableInO.fst encC encUnary)).prod
+    (NativeCertificate.linear (ComputableInOWithOutput.snd encC encUnary))
+  let ci := ((NativeCertificate.linear (ComputableInOWithOutput.snd encC encUnary)).prod
+    ((NativeCertificate.linear (ComputableInOWithOutput.fst encC encUnary)).prod
       (NativeCertificate.const (em := encResult) none))).post
     (BooleanFold.encStreamAcc_mk_deg (encAccumulator encC)).inO_one
   let cv := BooleanFold.visitCertificate (stepCertificate ct)
@@ -309,9 +309,10 @@ theorem exists_computableInO_of_visit_bounds {test : C × List Bool → Bool}
       have h := hstate p j hj
       rw [length_encProd] at h
       exact le_trans (Nat.le_add_left _ _) h)
-  have hfinal := (ComputableInO.snd encC encResult).comp_linear
+  have hfinal := (ComputableInOWithOutput.snd encC encResult).comp_linear
     ((BooleanFold.encStreamAcc_acc_inO (encAccumulator encC)).comp_linear
-      ((ComputableInO.snd encNat (BooleanFold.encStreamAcc (encAccumulator encC))).comp_linear
+      ((ComputableInOWithOutput.snd encNat
+        (BooleanFold.encStreamAcc (encAccumulator encC))).comp_linear
         hrun))
   let stateSize := fun p : C × ℕ => 2 * (p.2 + 1) + 1 + B p
   let overhead := fun p : C × ℕ => cn.time p + (size p + ci.time p) +
@@ -351,7 +352,7 @@ theorem exists_computableInO_of_bounds {test : C × List Bool → Bool}
     (hS : ∀ p w, w.length = p.2 → ct.space (p.1, w) ≤ S p) :
     ∃ overhead : C × ℕ → ℕ,
       PolyBounded (fun p => (encProd encC encUnary p).length) overhead ∧
-      ComputableInO (run test) (encProd encC encUnary) encResult
+      ComputableInOWithOutput (run test) (encProd encC encUnary) encResult
         (fun p => (2 ^ p.2 + 1) * (overhead p + T p)) (fun p => overhead p + S p) := by
   let encState := BooleanFold.encStreamState (encAccumulator encC)
   let prepare := fun p : ℕ × BooleanFold.StreamAcc (C × Option (List Bool)) =>
@@ -433,7 +434,7 @@ theorem exists_computableInO {test : C × List Bool → Bool}
     ∃ overhead workspace : C × ℕ → ℕ,
       PolyBounded (fun p => (encProd encC encUnary p).length) overhead ∧
       PolyBounded (fun p => (encProd encC encUnary p).length) workspace ∧
-      ComputableInO (run test) (encProd encC encUnary) encResult
+      ComputableInOWithOutput (run test) (encProd encC encUnary) encResult
         (fun p => (2 ^ p.2 + 1) * overhead p) workspace := by
   let size := fun p : C × ℕ => (encProd encC encUnary p).length
   let B := fun p : C × ℕ => 2 * (encC p.1).length + 3 * p.2 + 1

@@ -44,7 +44,8 @@ their actual copying, framing, rewinding and intermediate marshalling; they prov
 an encoded program through finite control.
 
 The constructors use the existing machine combinators directly. In particular, they do not select
-a machine from `ComputableInPolyTime`, `ComputableInO`, `ComputableInDegree`, or a normal-form
+a machine from `ComputableInPolyTime`, `ComputableInOWithOutput`, `ComputableInDegree`, or a
+normal-form
 existence theorem. Their resource formulas retain the constants of those combinators. The exact
 static program charge is `NativeCompiler.staticBits`, the `eDesc` length of the packaged machine
 under its recorded state encoding.

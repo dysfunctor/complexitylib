@@ -24,7 +24,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Schedule, target interval, target port and candidate preceding interval. -/
 structure WindowArgs where
@@ -58,17 +58,19 @@ theorem inWindow_eq (k c σ i δ j : ℕ) :
 
 /-- Native window membership uses space linear in actual binary input storage. -/
 theorem inWindow_inSpace (k c : ℕ) :
-    ComputableInSpace (inWindow k c) encWindowArgs encBool
+    ComputableInSpaceWithOutput (inWindow k c) encWindowArgs encBool
       (fun a => (encWindowArgs a).length) := by
-  have htarget : ComputableInSpace (fun a : WindowArgs => (a.schedule, a.target)) encWindowArgs
+  have htarget :
+    ComputableInSpaceWithOutput (fun a : WindowArgs => (a.schedule, a.target)) encWindowArgs
       (encProd encNat encNat) (fun a => (encWindowArgs a).length) := by space
-  have hcand : ComputableInSpace (fun a : WindowArgs => (a.schedule, a.candidate)) encWindowArgs
+  have hcand :
+    ComputableInSpaceWithOutput (fun a : WindowArgs => (a.schedule, a.candidate)) encWindowArgs
       (encProd encNat encNat) (fun a => (encWindowArgs a).length) := by space
   have := budget_comp_linear (read_inSpace k c 2) htarget
   have := budget_comp_linear (read_inSpace k c 0) htarget
   have := budget_comp_linear (read_inSpace k c 2) hcand
   have := budget_comp_linear (read_inSpace k c 0) hcand
-  have hmain : ComputableInSpace (fun a : WindowArgs =>
+  have hmain : ComputableInSpaceWithOutput (fun a : WindowArgs =>
       let pi := read k c 2 (a.schedule, a.target)
       let ni := read k c 0 (a.schedule, a.target)
       let pj := read k c 2 (a.schedule, a.candidate)

@@ -52,7 +52,7 @@ is in `NTIME(n)`, so in `DTIME(t')`, and a nondeterministic machine for the orig
 The instances of the `Σ₂TIME(t)` problem may have any encoding, while the hypothesis is about
 words of bits. So the universal block is read on words, with the machine of `V` clocked to linear
 time on all of them
-(`Turing.MultiTapeTM.ComputableInO.exists_linear_words_eq_of_time_le`).
+(`Turing.MultiTapeTM.ComputableInOWithOutput.exists_linear_words_eq_of_time_le`).
 
 Two features of `Cslib.Complexity.SigmaTwoTIME` are used. Every certificate length above the
 threshold decides membership, so the rounded length `L y` may be used. And the verifier is linear
@@ -99,7 +99,7 @@ theorem SigmaTwoTIME_subset_NTIME {α : Type} {enc : α ↪ List Bool} {t t' τ 
   replace hVeq (y : α) (u v : List Bool) :
       V' (delimit (enc y) ++ (delimit u ++ v)) = V (y, (u, v)) := hVeq (y, (u, v)) (by omega)
   -- the universal block, as a verifier on the framed instance followed by the certificate
-  have htriple : ComputableInO
+  have htriple : ComputableInOWithOutput
       (fun x : List Bool × List Bool =>
         delimit (undelimit x.1) ++ (delimit (dropDelimited x.1) ++ x.2))
       (encProd encBits encBits) encBits
@@ -107,7 +107,7 @@ theorem SigmaTwoTIME_subset_NTIME {α : Type} {enc : α ↪ List Bool} {t t' τ 
       fun x => (encProd encBits encBits x).length :=
     .mono (by fun_prop) 3 (fun _ => by omega) fun _ => by omega
   have hW := (hV'.comp_linear htriple).not'
-  have hℓ : ComputableInO (fun z : List Bool => (dropDelimited z).length) encBits encUnary
+  have hℓ : ComputableInOWithOutput (fun z : List Bool => (dropDelimited z).length) encBits encUnary
       (fun z => z.length) fun z => z.length := by fun_prop
   have hB := setOf_exists_mem_NTIME (t := id) (C := 5) hℓ hW fun z v hv => by
     have := length_dropDelimited_le z
@@ -117,7 +117,7 @@ theorem SigmaTwoTIME_subset_NTIME {α : Type} {enc : α ↪ List Bool} {t t' τ 
   have hV₂ := (hdec.of_encIn_eq (encD := encProd enc encBits)
     (fun x : α × List Bool => delimit (enc x.1) ++ x.2) fun _ => rfl).not'
   -- the certificate length, from the time-constructibility of `t`
-  have hL : ComputableInO (fun y : α => c * 2 ^ Nat.size (t (enc y).length)) enc encUnary
+  have hL : ComputableInOWithOutput (fun y : α => c * 2 ^ Nat.size (t (enc y).length)) enc encUnary
       (fun y => t (enc y).length) fun y => t (enc y).length :=
     ((ht.computableInO_unaryClock c).of_encIn_eq (encD := enc) (fun y : α => enc y)
       fun _ => rfl).of_enc_eq fun _ => rfl

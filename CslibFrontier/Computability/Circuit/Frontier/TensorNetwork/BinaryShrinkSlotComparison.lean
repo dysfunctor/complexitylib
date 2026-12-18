@@ -33,7 +33,7 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
 local notation "d" => 2 ^ j
 local notation "k" => tagBits (2 ^ j)
 local notation "G" => ShrinkVertexStep.geometry step
-local notation "pad" => cyclicTag (tagNumbers k)
+local notation "pad" => cyclicTag (zmodEquivFin k)
 local notation "Id" => Geometry.PaddedSlot G (ShrinkVertexStep.layout step) out
 
 /-- The compact binary dart range has exactly the number of original numbered darts. -/
@@ -78,7 +78,7 @@ def slotReference (outgoing : Bool) (a : Id) : Id :=
 
 /-- The comparison part of the slot record, in the actual binary numbering. -/
 def childSlotKey (outgoing : Bool) (a : Id) : Fin (compactCapacity n d k r out) :=
-  (G).compactIdentifierKey supplyNumbers step.layout out (Nat.two_pow_pos j)
+  (G).compactIdentifierKey supplyNumbers step.layout out
     (step.slotReference outgoing a)
 
 /-- Numeric form of a real slot's reference key from its actual old CD source ordinal. -/
@@ -96,8 +96,8 @@ theorem compactPosition_eq_slotPositionNumber
     (a : Position (Fin n) (Fin k → ZMod 2) (BitString r)) :
     (compactPosition a).val = (step.slotPositionNumber a).val := by
   obtain ⟨x, tag, lane⟩ := a
-  change (equivFin r lane).val + 2 ^ r * (tagNumbers k tag).val + (2 ^ k * 2 ^ r) * x.val =
-    (equivFin r lane).val + 2 ^ r * ((tagNumbers k tag).val + 2 ^ k * x.val)
+  change (equivFin r lane).val + 2 ^ r * (zmodEquivFin k tag).val + (2 ^ k * 2 ^ r) * x.val =
+    (equivFin r lane).val + 2 ^ r * ((zmodEquivFin k tag).val + 2 ^ k * x.val)
   ring
 
 /-- The suffix is the low word of the physical endpoint ordinal. -/
@@ -105,7 +105,7 @@ theorem slotPositionNumber_mod (a : Position (Fin n) (Fin k → ZMod 2) (BitStri
     (step.slotPositionNumber a).val % 2 ^ r = (equivFin r (laneCoord a)).val := by
   obtain ⟨x, tag, lane⟩ := a
   change ((equivFin r lane).val + 2 ^ r *
-    ((tagNumbers k tag).val + 2 ^ k * x.val)) % 2 ^ r = (equivFin r lane).val
+    ((zmodEquivFin k tag).val + 2 ^ k * x.val)) % 2 ^ r = (equivFin r lane).val
   simp only [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (equivFin r lane).isLt]
 
 /-- The existing native suffix replacement only needs the low lane word of the endpoint. -/
@@ -141,12 +141,12 @@ theorem childSlotKey_real (outgoing : Bool) (e : Supply) (a : (G).Motif)
         (step.slotGroup outgoing slot) (supplyNumbers.symm e) i.val := by
   let slot : Id := .inl ⟨e, a, i⟩
   let v := (G).paddedEnd pad step.layout outgoing slot
-  change ((G).compactIdentifierKey supplyNumbers step.layout out (Nat.two_pow_pos j)
+  change ((G).compactIdentifierKey supplyNumbers step.layout out
     (.inl ⟨e, (G).shiftMotif (-laneCoord v) a, i⟩)).val = _
-  rw [compactIdentifierKey_real, compactDartCapacity_eq, BitString.neg_eq_self]
-  change ((supplyNumbers.symm e).val * arcCount n j r +
+  rw [compactIdentifierKey_real, BitString.neg_eq_self]
+  change ((supplyNumbers.symm e).val * compactDartCapacity n d k r +
     (compactDart (shiftDart (laneCoord v) a.val)).val) * out + i.val = _
-  rw [compactDart_relative]
+  rw [compactDart_relative, compactDartCapacity_eq]
   unfold realSlotWord
   change _ = (_ + replaceResidual j r (relativeArcNumber n j r 0 a.val)
     (step.slotPositionNumber v)) * out + _
@@ -162,7 +162,7 @@ theorem childSlotKey_padding (outgoing : Bool)
         (step.slotGroup outgoing slot) i.val := by
   let slot : Id := .inr (a, i)
   let v := (G).paddedEnd pad step.layout outgoing slot
-  change ((G).compactIdentifierKey supplyNumbers step.layout out (Nat.two_pow_pos j)
+  change ((G).compactIdentifierKey supplyNumbers step.layout out
     (.inr (shiftPosition (-laneCoord v) a, i))).val = _
   rw [compactIdentifierKey_padding, compactDartCapacity_eq, BitString.neg_eq_self,
     step.compactPosition_eq_slotPositionNumber]
@@ -173,10 +173,10 @@ theorem childSlotKey_padding (outgoing : Bool)
   have added := BitString.val_equivFin_add lane (laneCoord v)
   change (8 * arcCount n j r) * out +
       ((equivFin r (lane + laneCoord v)).val + 2 ^ r *
-        ((tagNumbers k tag).val + 2 ^ k * x.val)) * out + i.val = _
+        ((zmodEquivFin k tag).val + 2 ^ k * x.val)) * out + i.val = _
   rw [added]
   change _ = (8 * arcCount n j r) * out +
-    (((equivFin r lane).val + 2 ^ r * ((tagNumbers k tag).val + 2 ^ k * x.val)) -
+    (((equivFin r lane).val + 2 ^ r * ((zmodEquivFin k tag).val + 2 ^ k * x.val)) -
       (equivFin r lane).val + ((equivFin r lane).val ^^^ (equivFin r (laneCoord v)).val)) * out +
     i.val
   rw [Nat.add_sub_cancel_left, Nat.add_comm (2 ^ r * _)]

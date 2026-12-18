@@ -50,7 +50,8 @@ so no deterministic tidy certificate is needed.
   composition, charging every intermediate word.
 * `IsTidyOraclePPTOn.cond`, `.finite_cases`: dispatch executing only the
   selected branch.
-* `ComputesTidilyInTimeOn.of_inO`, `.map_with_retained`: lift deterministic `ComputableInO`
+* `ComputesTidilyInTimeOn.of_inO`, `.map_with_retained`: lift deterministic
+  `ComputableInOWithOutput`
   functions into clean phases and compose a timed tidy interactive phase with a retained framed
   word and deterministic postprocessor.
 
@@ -120,11 +121,12 @@ theorem ComputesTidilyInTimeOn.bind {Operation α β γ : Type} [DecidableEq Ope
     (fun b State oracle s s' hb => (hn b).mono (hu a State oracle s (b, s') hb))
   simpa only [map_bind] using hcomp
 
-/-- Every deterministic `ComputableInO` function is tidily computable as a pure oracle phase
+/-- Every deterministic `ComputableInOWithOutput` function is tidily computable as a pure oracle
+phase
 within a constant factor of its time bound. -/
 theorem ComputesTidilyInTimeOn.of_inO {α β Operation : Type} [DecidableEq Operation]
     [Finite Operation] {ei : α ↪ List Bool} {eo : β ↪ List Bool} {f : α → β} {T S : α → ℕ}
-    (h : ComputableInO f ei eo T S) :
+    (h : ComputableInOWithOutput f ei eo T S) :
     ∃ c, ComputesTidilyInTimeOn ei eo (fun a => c * (T a + 1))
       (fun a => (pure (f a) : FunctionOracleComp Operation β)) := by
   obtain ⟨c, ⟨_, _, _, tm, htm⟩, _⟩ := Turing.MultiTapeTM.Internal.NormalForm.inO h
@@ -142,9 +144,9 @@ theorem ComputesTidilyInTimeOn.map_with_retained {α β γ σ δ Operation : Typ
     {prog : β → FunctionOracleComp Operation γ} {time : β → ℕ} {read finish Sp Sk : α → ℕ}
     {T S : σ × γ → ℕ}
     (hp : ComputesTidilyInTimeOn small result time prog)
-    (hprepare : ComputableInO prepare input small read Sp)
-    (hkeep : ComputableInO (fun a => delimit (frame (keep a))) input encBits read Sk)
-    (hpost : ComputableInO post (encProd frame result) output T S)
+    (hprepare : ComputableInOWithOutput prepare input small read Sp)
+    (hkeep : ComputableInOWithOutput (fun a => delimit (frame (keep a))) input encBits read Sk)
+    (hpost : ComputableInOWithOutput post (encProd frame result) output T S)
     (hfinish : ∀ a (State : Type) (oracle : Operation × List Bool → StateT State PMF (List Bool))
       (s : State), ∀ z ∈ (ProbOracleComp.runWith oracle (prog (prepare a)) s).support,
         T (keep a, z.1) ≤ finish a) :
@@ -219,8 +221,13 @@ theorem of_polyBounded [Finite Operation] {k : ℕ} {Control : Type} [Finite Con
 theorem isOraclePPTOn {program : α → FunctionOracleComp Operation γ}
     (h : IsTidyOraclePPTOn input output program) : IsOraclePPTOn input output program := by
   obtain ⟨hops, k, Control, hfinite, machine, c, d, h⟩ := h
-  exact ⟨hops, k, Control, hfinite, machine, c, d,
-    fun a State oracle s => ((h a).runOracle oracle s).symm⟩
+  let _ := hops
+  let _ := hfinite
+  refine IsOraclePPTOn.of_halting_clock machine
+    (polynomiallyBounded_iff_le.mpr ⟨c, d, fun _ => le_rfl⟩) fun a State oracle s => ?_
+  refine ⟨?_, ((h a) []).halted oracle s (machine.initialConfig (input a))
+    (Cfg.init_eq_wordsCfg machine.initial (input a)) (fun _ => rfl)⟩
+  simpa only [ProbOracleComp.runWith_map] using ((h a).runOracle oracle s).symm
 
 /-- Equality of the complete stateful semantics preserves a clean realization. -/
 theorem congr {program program' : α → FunctionOracleComp Operation γ}

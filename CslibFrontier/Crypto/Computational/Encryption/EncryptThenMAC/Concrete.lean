@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Tactic.GameHop
 
 /-!
 # Concrete Query Bounds and Reduction Steps for Encrypt-then-MAC
@@ -440,9 +440,9 @@ theorem oneTimeINDCPAQueries_encryptThenMAC (E : SymmetricCipher) (M : MACScheme
     fun _ _ _ hq => isQueryBounded_etmToOneTimeCPAAdversary M _ _ _ hq
 
 /-- Query-bounded IND-CCA transfer for `encryptThenMAC` ([BonehShoup2023], Theorem 9.2 and
-Theorem 9.1 eq. (9.3)) over time-unbounded `Game.WithinQueries` adversaries, achieving the tight
-`2 * q` MAC loss `ε_cpa n q + 2 * q * ε_mac n q` via `ccaToCIAtIndexAdversary` (without the
-factor-of-`2` `dyadicSize` loss of `ccaToCIHiddenBitAdversary`). -/
+Theorem 9.1 eq. (9.3)) over time-unbounded `Game.WithinQueries` adversaries. The advantage is
+at most `ε_cpa n q + 2 * q * ε_mac n q`. Summing over `ccaToCIAtIndexAdversary` avoids the
+`dyadicSize` overhead of `ccaToCIHiddenBitAdversary`. -/
 theorem indccaQueries_encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
     (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n))
     {ε_cpa ε_mac : ℕ → ℕ → ℝ≥0}
@@ -454,37 +454,9 @@ theorem indccaQueries_encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
     Game.IndistinguishableWithin
       (fun adv n => ProbComp.eval ((encryptThenMAC E M hctLen).ccaGame adv false n))
       (fun adv n => ProbComp.eval ((encryptThenMAC E M hctLen).ccaGame adv true n))
-      Game.WithinQueries (fun n q => ε_cpa n q + 2 * (q : ℝ≥0) * ε_mac n q) := by
-  intro n q adv hq
-  let E' := encryptThenMAC E M hctLen
-  obtain ⟨ctBound, _, hctBound⟩ := E'.exists_ciphertext_length_bound_of_length_eq
-  obtain ⟨tagBound, _, htagBound⟩ := M.exists_tag_length_bound_of_length_eq
-  have hbit (bit : Bool) :
-      (Game.advantage (ProbComp.eval (E'.ccaGame adv bit n))
-          (ProbComp.eval (E'.ccaRejectGame adv bit n)) : ℝ) ≤
-        (q : ℝ) * (ε_mac n q : ℝ) := by
-    have hsum := E'.advantage_ccaGame_ccaRejectGame_le_sum ctBound (fun _ => q) adv bit n
-      (SymmetricCipher.isDecryptionQueryBounded_of_isQueryBounded hq) (hctBound n)
-    refine hsum.trans ?_
-    have hterm : ∀ j ∈ Finset.range q,
-        (Game.succProbability (ProbComp.eval
-          (E'.ciGame (SymmetricCipher.ccaToCIAtIndexAdversary ctBound j bit adv) n)) : ℝ) ≤
-          (ε_mac n q : ℝ) := by
-      intro j _
-      rw [succProbability_ciGame_encryptThenMAC_eq E M hctLen tagBound _ n (htagBound n)]
-      exact NNReal.coe_le_coe.mpr (hmac n q _
-        (isQueryBounded_etmToMACForger E M tagBound _ n []
-          (SymmetricCipher.isQueryBounded_ccaToCIAtIndexAdversary ctBound j bit adv n [] hq)))
-    simpa [Finset.sum_const, Finset.card_range, nsmul_eq_mul] using
-      Finset.sum_le_sum hterm
-  have hrej : Game.advantage (ProbComp.eval (E'.ccaRejectGame adv false n))
-      (ProbComp.eval (E'.ccaRejectGame adv true n)) ≤ ε_cpa n q := by
-    rw [← E'.eval_cpaGame_ccaToCPAAdversary ctBound adv false n (hctBound n),
-      ← E'.eval_cpaGame_ccaToCPAAdversary ctBound adv true n (hctBound n),
-      advantage_cpaGame_encryptThenMAC_eq E M hctLen _ n]
-    exact hcpa n q _ (isQueryBounded_etmToCPAAdversary M _ n []
-      (SymmetricCipher.isQueryBounded_ccaToCPAAdversary ctBound adv n [] hq))
-  rw [← NNReal.coe_le_coe]
-  game_trans using [hbit false, hrej, hbit true]
+      Game.WithinQueries (fun n q => ε_cpa n q + 2 * (q : ℝ≥0) * ε_mac n q) :=
+  cca_withinQueries_of_ae (encryptThenMAC E M hctLen)
+    (indcpaQueries_encryptThenMAC E M hctLen hcpa)
+    (intctxtQueries_encryptThenMAC E M hctLen hmac)
 
 end Cslib.Crypto

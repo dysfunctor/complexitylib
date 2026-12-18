@@ -49,7 +49,7 @@ example : count 1 16 1 ExplicitTensorNetwork.entry ([] : CSP (List ℕ) ℕ) = 1
 example : count 1 16 1 ExplicitTensorNetwork.entry [⟨[5, 13], []⟩] = 0 := by decide
 
 -- The supplied local weight certificate produces an ordinary native machine for the input tables.
-example : ComputableInO (count 1 16 1 ExplicitTensorNetwork.entry)
+example : ComputableInOWithOutput (count 1 16 1 ExplicitTensorNetwork.entry)
     (encCSP (encList encNat) encNat) encNat
     (certificate (encList encNat) 1 16 1 ExplicitTensorNetwork.entry
       (fun w _ => tableWeight_polyTime w)).time
@@ -228,7 +228,7 @@ example :
 example {B L_coeff : ℕ}
     (hTB : CountingSparsify.CountingTreeBound 2 3 B L_coeff (by decide) (by decide))
     {f tf : CNF ℕ → ℕ}
-    (hf : Turing.MultiTapeTM.ComputableInO f encCNF Turing.MultiTapeTM.encNat tf tf)
+    (hf : Turing.MultiTapeTM.ComputableInOWithOutput f encCNF Turing.MultiTapeTM.encNat tf tf)
     (hf_eq : ∀ χ : CNF ℕ, (∀ c ∈ χ, c.length ≤ 3) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars → f χ = χ.modelCount)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
@@ -242,7 +242,7 @@ example {B L_coeff : ℕ}
 example {B L_coeff : ℕ}
     (hTB : CountingSparsify.CountingTreeBound 2 3 B L_coeff (by decide) (by decide))
     {f tf : CNF ℕ → ℕ}
-    (hf : Turing.MultiTapeTM.ComputableInO f encCNF Turing.MultiTapeTM.encNat tf tf)
+    (hf : Turing.MultiTapeTM.ComputableInOWithOutput f encCNF Turing.MultiTapeTM.encNat tf tf)
     (hf_eq : ∀ χ : CNF ℕ, (∀ c ∈ χ, c.length ≤ 3) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars → f χ = χ.modelCount)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}

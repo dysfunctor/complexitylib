@@ -40,9 +40,9 @@ Scope notes relative to [GentryPeikertVaikuntanathan2008]:
 * `gpvIBEHandler` memoizes `Extract(id)` per identity in `kCache` (in contrast to stateless
   `gpvIBE.keyGen`), which is necessary in multi-query adaptive ROM security so repeated
   `Extract(id)` queries return identical keys and do not leak independent kernel preimages.
-* Machine-level PPT realization (`IsOraclePPT` / `IsPPT`), concrete `gpvMPTrapdoorIdeal`
-  instantiation, and source-checked `CslibFrontierResults/` registration are deferred in #13801
-  alongside #6861, #1213, and #640. (Bibliographic metadata only was checked; the full source PDF
+* Concrete `gpvMPTrapdoorIdeal` instantiation (#13801 item 2) and source-checked
+  `CslibFrontierResults/` registration (#13801 item 3) are deferred in #13801 alongside
+  #6861, #1213, and #640. (Bibliographic metadata only was checked; the full source PDF
   for the IBE construction was not inspected locally.)
 
 ## Main definitions

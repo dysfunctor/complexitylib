@@ -31,8 +31,10 @@ A proof is a finite string, and a position past its end reads as `false`.
 
 For the **adaptive** counterpart, where each query position may depend on previously read proof
 bits, see `Cslib.Complexity.AdaptivePCPVerifier` and `Cslib.Complexity.AdaptivePCP` in
-`CslibFrontier/Computability/Complexity/Classes/PCP/Adaptive.lean` (which proves the constant-query
-equivalence `Cslib.Complexity.AdaptivePCP_const_eq_PCP` and embeds `AdaptivePCP` into
+`CslibFrontier/Computability/Complexity/Classes/PCP/Adaptive.lean` (which proves the
+`O(log n)`-query non-adaptive simulation
+`Cslib.Complexity.exists_mem_PCP_two_pow_sub_one_of_mem_AdaptivePCP`, the constant-query
+equivalence `Cslib.Complexity.AdaptivePCP_const_eq_PCP`, and embeds `AdaptivePCP` into
 `Cslib.Complexity.PCPPoly` via `Cslib.Complexity.AdaptivePCP_subset_PCPPoly`), and
 `Cslib.Complexity.PCPPoly` in `CslibFrontier/Computability/Complexity/Classes/PCP/Oracle.lean` for
 the adaptive proof-oracle model.

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.CellProbe.OfWordRAM
 public import CslibFrontier.DataStructure.CellProbe.StateTransition
-public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Existence
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Lookup
+import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Existence
 import CslibFrontier.DataStructure.StateTransition.TotalCost
 
 /-!
@@ -81,7 +81,7 @@ index `≥ T.wordSize keys` are `0`, since `T.wordAt keys off = 0` outside the t
 @[expose]
 def tableMem {w₀ : ℕ} (space : ℕ) (T : Table w₀) (keys : List (Fin (2 ^ w₀))) (w : ℕ) :
     Mem space w :=
-  fun c => wordOfNat w (T.wordAt keys c.val)
+  fun c => BitVec.ofFin (wordOfNat w (T.wordAt keys c.val))
 
 /-- Fixed deterministic `w`-bit cell-probe query algorithm on `space` cells obtained by simulating
 `lookupCode` via `CellProbe.OfWordRAM`. Depends only on `(space, w)`, never on `w₀`, `T`, or
@@ -111,8 +111,8 @@ theorem staticStep_run {w₀ w space : ℕ} {T : Table w₀} {keys : List (Fin (
   have hle : space + persCount subroutineCode.input ≤ space := by
     rw [persCount_subroutineCode, Nat.add_zero]
   let mRaw : Mem (space + persCount subroutineCode.input) w :=
-    fun c => wordOfNat w (T.wordAt keys c.val)
-  have hpad : padMem hle mRaw = tableMem space T keys w := by
+    fun c => BitVec.ofFin (wordOfNat w (T.wordAt keys c.val))
+  have hpad : padMem mRaw = tableMem space T keys w := by
     funext c
     have hc : c.val < space + persCount subroutineCode.input := by
       rw [persCount_subroutineCode, Nat.add_zero]; exact c.isLt
@@ -123,7 +123,7 @@ theorem staticStep_run {w₀ w space : ℕ} {T : Table w₀} {keys : List (Fin (
     intro off hoff
     have hfit_w : Fits w (T.wordAt keys off) := T.wordAt_fits hw₀ hw hfit_sz off
     simp only [d, mRaw, unpackData, Nat.zero_add, Nat.zero_le, true_and, hoff, ↓reduceDIte,
-      Nat.sub_zero, Fin.val_castAdd]
+      Nat.sub_zero, Fin.val_castAdd, BitVec.toNat_ofFin]
     exact wordOfNat_val_of_lt hfit_w
   have hstored : T.StoredAt keys 0 d.mem := fun off hoff => by
     simpa only [Nat.zero_add] using hmem_at off (lt_of_lt_of_le hoff hsz)

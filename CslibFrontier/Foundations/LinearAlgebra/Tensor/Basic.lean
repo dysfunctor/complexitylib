@@ -76,6 +76,10 @@ Matrix multiplication of `p × q` by `q × r` matrices is the tensor `Tensor.mm 
   powers of matrix multiplication.
 * `Cslib.Tensor.Rank.add`, `Cslib.Tensor.Rank.tprod`, `Cslib.Tensor.Rank.dsum`,
   `Cslib.Tensor.rank_mm`: rank bounds.
+* `Cslib.Tensor.mul_mul_le_of_rank_mm`: sharpness of the naive algorithm
+  when `1` has no additive inverse.
+* `Cslib.Tensor.rank_seven_mm_two_iff`: a seven-product algorithm exists exactly when
+  `1` has an additive inverse.
 * `Cslib.Tensor.Rank.restrictScalars`: descending a tensor rank decomposition over a finite
   extension of degree `d` costs at most `d²` ([OpenAI2026MatrixExponentNineFourths], §2.4).
 * `Cslib.Tensor.Rank.rank_flattening_submatrix_le`, `Cslib.Tensor.mm_output_minor`,
@@ -935,6 +939,86 @@ theorem rank_mm (p q r : ℕ) : Rank (p * q * r) (mm p q r : Tensor R _ _ _) := 
     Finset.sum_ite_irrel, Finset.sum_const_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
   grind
 
+/-- The `p * q * r` terms of `rank_mm` are necessary over any commutative semiring where
+`1` has no additive inverse. This library deduction allows zero divisors.
+Multiplying the equations for the nonzero entries and expanding gives a sum equal to `1`.
+Some choice of one term per entry therefore has product with no additive inverse. If two
+entries chose the same term, exchanging one leg would factor this product through a summand
+of a zero entry, hence through an additive unit. -/
+theorem mul_mul_le_of_rank_mm {p q r s : ℕ} (hR : ¬ IsAddUnit (1 : R))
+    (hr : Rank s (mm p q r : Tensor R _ _ _)) : p * q * r ≤ s := by
+  obtain ⟨A, B, C, h⟩ := hr
+  have off (x : Fin p × Fin q) (y : Fin q × Fin r) (z : Fin p × Fin r)
+      (hxyz : ¬ (x.1 = z.1 ∧ x.2 = y.1 ∧ y.2 = z.2)) :
+      ∀ l, IsAddUnit (A l x * B l y * C z l) := by
+    rw [← IsAddUnit.sum_univ_iff, ← restrict_unit, h, mm_apply, ite_eq_right hxyz]
+    exact isAddUnit_zero
+  let w : Fin p × Fin q × Fin r → Fin s → R :=
+    fun ⟨i, j, k⟩ l => A l (i, j) * B l (j, k) * C (i, k) l
+  have hsum (u) : ∑ l, w u l = 1 := by
+    obtain ⟨i, j, k⟩ := u
+    simp [w, ← restrict_unit, h]
+  have hp : ¬ IsAddUnit (∏ u, ∑ l, w u l) := by simpa only [hsum, prod_const_one] using hR
+  rw [Fintype.prod_sum, IsAddUnit.sum_univ_iff, not_forall] at hp
+  obtain ⟨f, hf⟩ := hp
+  suffices Function.Injective f by
+    simpa only [Fintype.card_prod, Fintype.card_fin, mul_assoc] using
+      Fintype.card_le_of_injective f this
+  rintro ⟨i, j, k⟩ ⟨i', j', k'⟩ he
+  by_contra hne
+  rw [← mul_prod_erase _ _ (mem_univ (i, j, k)),
+    ← mul_prod_erase _ _ (mem_erase.mpr ⟨Ne.symm hne, mem_univ _⟩), ← mul_assoc, he] at hf
+  apply hf
+  apply IsAddUnit.mul_right
+  let l := f (i', j', k')
+  by_cases hij : i = i' ∧ j = j'
+  · have hz := off (i, j) (j, k) (i', k') (by grind) l
+    convert hz.mul_right (A l (i', j') * B l (j', k') * C (i, k) l) using 1
+    dsimp only [w, l]
+    ac_rfl
+  · have hz := off (i, j) (j', k') (i', k') (by simpa using hij) l
+    convert hz.mul_right (A l (i', j') * B l (j, k) * C (i, k) l) using 1
+    dsimp only [w, l]
+    ac_rfl
+
+/-- An additive inverse of one supplies all negatives, preserving the given semiring. -/
+private noncomputable abbrev commRingOfIsAddUnitOne (h : IsAddUnit (1 : R)) : CommRing R :=
+  let d := (isAddUnit_iff_exists.mp h).choose
+  let _ : Neg R := ⟨(d * ·)⟩
+  { ‹CommSemiring R› with
+    neg := Neg.neg
+    zsmul := zsmulRec
+    neg_add_cancel := fun x => by
+      change d * x + x = 0
+      have hd : d + 1 = 0 := (isAddUnit_iff_exists.mp h).choose_spec.2
+      simpa [add_mul] using congrArg (· * x) hd }
+
+/-- A two-by-two matrix product admits seven bilinear products exactly when `1` has an
+additive inverse. The forward implication is a library deduction. The converse uses
+[Strassen1969], §2, pp. 354–355, products I–VII and the four output formulas, with scalar
+blocks indexed from zero. This bounds the number of bilinear products, not all operations. -/
+theorem rank_seven_mm_two_iff :
+    Rank 7 (mm 2 2 2 : Tensor R _ _ _) ↔ IsAddUnit (1 : R) := by
+  constructor
+  · exact fun h => of_not_not fun hn =>
+      (by decide : ¬ 2 * 2 * 2 ≤ 7) (mul_mul_le_of_rank_mm hn h)
+  · intro h
+    let _ := commRingOfIsAddUnitOne h
+    let e (i j : Fin 2) : Fin 2 × Fin 2 → R := Pi.single (i, j) 1
+    let l := Matrix.of ![e 0 0 + e 1 1, e 1 0 + e 1 1, e 0 0, e 1 1, e 0 0 + e 0 1,
+      e 1 0 - e 0 0, e 0 1 - e 1 1]
+    let r := Matrix.of ![e 0 0 + e 1 1, e 0 0, e 0 1 - e 1 1, e 1 0 - e 0 0, e 1 1,
+      e 0 0 + e 0 1, e 1 0 + e 1 1]
+    let m (i : Fin 7) : Fin 7 → R := Pi.single i 1
+    let d : Matrix (Fin 2 × Fin 2) (Fin 7) R := Matrix.of fun ij =>
+      ![![m 0 + m 3 - m 4 + m 6, m 2 + m 4], ![m 1 + m 3, m 0 + m 2 - m 1 + m 5]] ij.1 ij.2
+    refine ⟨l, r, d, ext_of_bil fun a b => ?_⟩
+    rw [bil_restrict]
+    funext ⟨i, j⟩
+    fin_cases i <;> fin_cases j <;>
+      simp [bil_mm, Fin.sum_univ_two, Matrix.mulVec, d, m, bil_unit, l, r, e,
+        add_dotProduct, sub_dotProduct, -Pi.add_apply, -Pi.sub_apply] <;> ring
+
 /-- Matrix multiplication tensors multiply as block matrix multiplication. -/
 theorem tprod_mm_mm (p q r p' q' r' : ℕ) :
     tprod (mm p q r) (mm p' q' r') =
@@ -1144,23 +1228,29 @@ theorem mm_output_minor (p q r : ℕ) (j : Fin q) :
 
 end
 
+end Flattening
+
+variable {K : Type*} [CommSemiring K] [Nontrivial K]
+
 /-- **The flattening bound.** A rank decomposition of `⟨p, q, r⟩` with `q ≥ 1` has at least `p r`
 terms. -/
 theorem mul_le_of_rank_mm {p q r s : ℕ} (hq : 0 < q) (h : Rank s (mm p q r : Tensor K _ _ _)) :
     p * r ≤ s := by
-  let j : Fin q := ⟨0, hq⟩
-  have hle := h.rank_flattening_submatrix_le (id : Fin p × Fin r → _)
-    (fun z : Fin p × Fin r => (z.1, j)) (fun z => (j, z.2))
-  simpa only [id_eq, mm_output_minor, Matrix.rank_one, Fintype.card_prod, Fintype.card_fin]
-    using hle
+  by_cases hK : IsAddUnit (1 : K)
+  · let _ := commRingOfIsAddUnitOne hK
+    let j : Fin q := ⟨0, hq⟩
+    have hle := h.rank_flattening_submatrix_le (id : Fin p × Fin r → _)
+      (fun z : Fin p × Fin r => (z.1, j)) (fun z => (j, z.2))
+    simpa only [id_eq, mm_output_minor, Matrix.rank_one, Fintype.card_prod, Fintype.card_fin]
+      using hle
+  · exact (Nat.mul_le_mul_right r (Nat.le_mul_of_pos_right p hq)).trans
+      (mul_mul_le_of_rank_mm hK h)
 
 /-- A rank decomposition of `⟨v, v, v⟩` has at least `v ^ 2` terms. -/
 theorem mul_self_le_of_rank_mm {v s : ℕ} (h : Rank s (mm v v v : Tensor K _ _ _)) : v * v ≤ s := by
   rcases Nat.eq_zero_or_pos v with rfl | hv
   · simp
   · exact mul_le_of_rank_mm hv h
-
-end Flattening
 
 end Tensor
 

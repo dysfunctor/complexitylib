@@ -20,7 +20,6 @@ import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.LinearAlgebra.Dimension.Finite
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

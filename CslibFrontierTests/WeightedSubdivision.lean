@@ -17,7 +17,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.WeightedSubdivision
 
 open Cslib Cslib.LayeredDigraph.Subdivision
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open Turing.QueryMachine.Subdivision
 
 private def rectangle : LayeredDigraph (Fin 3 × Fin 2) where
@@ -96,13 +96,13 @@ private def rankWeight : Query (ℕ × ℕ) → ℕ :=
 routine. This example uses a one-bit seed and a constant code-bit routine. -/
 example :
     let enc := encCallback (encProd encNat encNat) (encSilentOption encBool)
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (callback readFirst (fun _ : Query (ℕ × ℕ) => none) rankWeight
         (fun t => t.getD false)).next
       (QueryMachine.encStateRead enc) enc
       (fun p => (QueryMachine.encStateRead enc p).length) := by
   let encCtx := encProd encNat encNat
-  have hw : ComputableInSpace rankWeight (encQuery encCtx) encNat
+  have hw : ComputableInSpaceWithOutput rankWeight (encQuery encCtx) encNat
       (fun q => (encQuery encCtx q).length) :=
     sourceWeight_inSpace encCtx Prod.fst Prod.snd (fun _ => 1) (fun _ _ => false)
       (fst encNat encNat) (snd encNat encNat) (budget_const 1)

@@ -68,8 +68,9 @@ register_result "williams-low-depth-constructivity" where
     ⋃ k, NC k, and ACC⁰ via a generic PPoly-collapsing CircuitClassExhaustion bridge, using \
     NaturalProof.IsUseful (a.e.-exclusion) and native MultiTapeTM P/O(log N) constructivity. \
     Corollaries give an unconditional ACC⁰-useful P/O(log N)-constructive witness via \
-    NEXP ⊄ ACC⁰ and an unconditional N-bit advice sharpness witness showing O(log N) cannot be \
-    relaxed to N."
+    NEXP ⊄ ACC⁰ and an unconditional P/poly-useful property with N bits of advice, so at that \
+    advice length the existence of a useful property says nothing about NEXP ⊄ P/poly; advice \
+    lengths between O(log N) and N are not addressed."
 
 register_result "depth-preserving-bfnw-capp" where
   title := "Depth-preserving zero-advice BFNW hardness-to-CAPP transfers for P/poly, TC⁰, and NCᵏ"

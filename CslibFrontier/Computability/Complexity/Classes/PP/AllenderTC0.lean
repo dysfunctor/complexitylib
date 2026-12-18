@@ -44,6 +44,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Unconditional `PP ⊄ DLOGTIME-uniform TC⁰`, `PP ⊆ P/poly → CH ⊆ P/poly`, and `MAEXP ⊆ PEXP`
@@ -345,10 +346,10 @@ private theorem eval_runClosedConfigFrom_ofDeterministic {k : ℕ} {State : Type
   rwa [PMF.monad_map_eq_map, Probability.PMF.map_map_eq_self _ fun _ => rfl, PMF.pure_map,
     ← OracleComp.evalWith_eq_interpret] at hfst
 
-/-- Deterministic preimage of a `PPTIME` language under a `ComputableInO` function. -/
+/-- Deterministic preimage of a `PPTIME` language under a `ComputableInOWithOutput` function. -/
 private theorem preimage_mem_PPTIME {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {B : Set β} {t' t : ℕ → ℕ} {g : α → β} {T S : α → ℕ} {C : ℕ}
-    (hB : B ∈ PPTIME encB t') (hg : ComputableInO g encA encB T S)
+    (hB : B ∈ PPTIME encB t') (hg : ComputableInOWithOutput g encA encB T S)
     (ht : ∀ a, T a + t' (encB (g a)).length ≤ C * t (encA a).length + C) :
     g ⁻¹' B ∈ PPTIME encA t := by
   obtain ⟨c₁, c₂, k₁, State₁, hfin₁, m₁, hm₁⟩ := hB

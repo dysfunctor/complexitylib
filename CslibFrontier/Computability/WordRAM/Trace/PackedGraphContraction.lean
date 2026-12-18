@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.PackedCheckerGraph
+public import CslibFrontier.Computability.WordRAM.Trace.CheckerWords
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepLabels
 import all CslibFrontier.Computability.WordRAM.Trace.PackedCheckerGraph
 
@@ -74,10 +75,10 @@ def exteriorValues (bits : ℕ → Bool) : BitString o :=
 open scoped Classical in
 /-- Contract the actual fixed signed checker templates with the emitted raw matching and
 the pinned exterior inputs. The continuation uses the literal exterior output slots. -/
-noncomputable def packedGraphContraction (program : Desc) (width base gateSource tagBase : ℕ)
+noncomputable def packedGraphContraction (program : Desc) (width base : ℕ)
     (rest : ℕ → ℕ) (x : BitString n) (value : BitString o → ℤ) : ℤ :=
   let L := consumerLayout c base
-  let records := checkerRecords c gateSource tagBase
+  let records := checkerRecords c
   let words := checkerWords program width records
   ∑ a : PortAssignment c,
     if (PairRelations L (circuitConsumerMemory c L (consumerOrder c) rest) (a.raw c) ∧
@@ -90,14 +91,14 @@ noncomputable def packedGraphContraction (program : Desc) (width base gateSource
 circuit, has the accepting multiplicity of the Boolean graph for every exterior weight. -/
 theorem exists_packedGraphContraction :
     ∃ program : Desc, Signed.valid program ∧ ∀ {n o : ℕ} (c : Circuit signature n o)
-      (width base gateSource tagBase : ℕ) (rest : ℕ → ℕ) (x : BitString n)
+      (width base : ℕ) (rest : ℕ → ℕ) (x : BitString n)
       (value : BitString o → ℤ), 24 ≤ width →
       2 * ((delimit (eDesc program)).length + 1) ≤ width →
-      packedGraphContraction c program width base gateSource tagBase rest x value =
+      packedGraphContraction c program width base rest x value =
         value (c.eval interpretation x) := by
   classical
   obtain ⟨program, hvalid, hcount⟩ := exists_checkerWords_count
-  refine ⟨program, hvalid, fun {n o} c width base gateSource tagBase rest x value hn hh => ?_⟩
+  refine ⟨program, hvalid, fun {n o} c width base rest x value hn hh => ?_⟩
   let L := consumerLayout c base
   let order := consumerOrder c
   let a₀ := evaluatedPorts c base x
@@ -108,15 +109,15 @@ theorem exists_packedGraphContraction :
   let f (a : PortAssignment c) : ℤ :=
     if (PairRelations L (circuitConsumerMemory c L order rest) (a.raw c) ∧
         ExteriorPins c x (a.raw c)) then
-      ((checkerWords program width (checkerRecords c gateSource tagBase)).map
+      ((checkerWords program width (checkerRecords c)).map
         (fun word => Signed.universalCount (word.map (Sum.elim id (a.raw c))))).prod *
           value (exteriorValues c (a.raw c))
     else 0
   have hf (a : PortAssignment c) :
       f a = if CompleteChecks (L := L) c order rest x (a.raw c) then
         value (c.eval interpretation x) else 0 := by
-    have he := (hcount width (checkerRecords c gateSource tagBase) (a.raw c) hn hh).2
-    have hc := checkerRecords_iff c base gateSource tagBase rest x (a.raw c)
+    have he := (hcount width (checkerRecords c) (a.raw c) hn hh).2
+    have hc := checkerRecords_iff c base rest x (a.raw c)
     change CompleteChecks (L := L) c order rest x (a.raw c) ↔ _ at hc
     unfold f
     split

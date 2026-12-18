@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Tests for GSTS Deterministic and Randomized SAT / PSAT Defeaters

@@ -31,8 +31,8 @@ bounds:
   exact `(Fintype.card (C i) : ℝ≥0)⁻¹` plain `soundGame` winning-probability equality
   (`succProbability_soundGame_linearProbFamily_zeroGuess`) and a
   `((Fintype.card (C i₀) : ℝ≥0)⁻¹) ^ (k i₀)` lower bound for word-encoded `k`-fold parallel
-  `acceptanceGame` (`inv_card_pow_le_acceptanceGame_linearProbFamily_zeroGuess`). Pair with
-  `Game.SuccWithin.not_of_lt` to refute any strictly smaller `Game.SuccWithin` bound.
+  `acceptanceGame` (`inv_card_pow_le_acceptanceGame_linearProbFamily_zeroGuess`). At any budget
+  that admits the corresponding prover, `Game.SuccWithin.not_of_lt` rules out a smaller bound.
 
 ## Scope and limitations
 
@@ -183,8 +183,8 @@ section ChallengeGuessing
 /-- **Sharp plain-model challenge-guessing attack equality**: whenever `u i y ≠ 0`, the
 algebraic zero-response prover `interactiveFixedProver (-(ι i c₀ • u i y)) 0` passes verification
 at challenge `c₀` and no other challenge (by prime group order and injectivity of `ι i`), winning
-`soundGame` with exact probability `(Fintype.card (C i) : ℝ≥0)⁻¹`. Pair with
-`Game.SuccWithin.not_of_lt` to refute strictly smaller `Game.SuccWithin` bounds. -/
+`soundGame` with exact probability `(Fintype.card (C i) : ℝ≥0)⁻¹`. This rules out a smaller
+`Game.SuccWithin` bound at any budget that admits this fixed prover. -/
 theorem succProbability_soundGame_linearProbFamily_zeroGuess {Y N C : ℕ × F.Desc → Type}
     [∀ i, AddCommGroup (N i)] [∀ i, Module (ZMod (F.order i.2)) (N i)] [∀ i, DecidableEq (N i)]
     (ψ : ∀ i, Y i → ZMod (F.order i.2) →ₗ[ZMod (F.order i.2)] N i)
@@ -214,8 +214,8 @@ theorem succProbability_soundGame_linearProbFamily_zeroGuess {Y N C : ℕ × F.D
 with commitment `fun i j => -(ι i (c₀ i j) • u i (yFn i))` and zero response (ignoring its input
 statement word and carrying no `IsPPT` or finite-control witness) succeeds in `k`-fold parallel
 `acceptanceGame` at `i₀` (under exact `PMF.uniformOfFintype` challenges) with probability at least
-`((Fintype.card (C i₀) : ℝ≥0)⁻¹) ^ (k i₀)`. Pair with `Game.SuccWithin.not_of_lt` to refute
-strictly smaller `Game.SuccWithin` bounds. -/
+`((Fintype.card (C i₀) : ℝ≥0)⁻¹) ^ (k i₀)`. This rules out a smaller
+`Game.SuccWithin` bound at any budget that admits this constant prover. -/
 theorem inv_card_pow_le_acceptanceGame_linearProbFamily_zeroGuess
     {Y N C : ℕ × F.Desc → Type}
     [∀ i, AddCommGroup (N i)] [∀ i, Module (ZMod (F.order i.2)) (N i)] [∀ i, DecidableEq (N i)]

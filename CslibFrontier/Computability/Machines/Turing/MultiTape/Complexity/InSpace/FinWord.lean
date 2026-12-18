@@ -25,18 +25,18 @@ default in range can compute the defaulted value from the same optional decoding
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 open Cslib.BitString
 
 /-- Decode a fixed-width finite index within the budget for its bits and count.
 Malformed widths and out-of-range values yield an absent result. -/
 theorem decodeFinWord_inSpace {α : Type} {enc : α ↪ List Bool} {budget count : α → ℕ}
-    {bits : α → List Bool} (hcount : ComputableInSpace count enc encNat budget)
-    (hbits : ComputableInSpace bits enc encBits budget) :
-    ComputableInSpace (fun x => (decodeFinWord (N := count x) (bits x)).map Fin.val)
+    {bits : α → List Bool} (hcount : ComputableInSpaceWithOutput count enc encNat budget)
+    (hbits : ComputableInSpaceWithOutput bits enc encBits budget) :
+    ComputableInSpaceWithOutput (fun x => (decodeFinWord (N := count x) (bits x)).map Fin.val)
       enc (encSilentOption encNat) budget := by
-  refine (by space : ComputableInSpace (fun x =>
+  refine (by space : ComputableInSpaceWithOutput (fun x =>
       if (bits x).length = (count x).size then
         if ofBits (bits x).reverse < count x then some (ofBits (bits x).reverse) else none
       else none) enc (encSilentOption encNat) budget).of_enc_eq fun x =>
@@ -52,12 +52,13 @@ theorem decodeFinWord_inSpace {α : Type} {enc : α ↪ List Bool} {budget count
 /-- Use a fixed in-range default with an existing finite-word decoder certificate. -/
 theorem decodeFinWord_getD_inSpace {α : Type} {enc : α ↪ List Bool} {budget count : α → ℕ}
     {bits : α → List Bool} {fallback : ℕ} (hFallback : ∀ x, fallback < count x)
-    (hDecode : ComputableInSpace (fun x => (decodeFinWord (N := count x) (bits x)).map Fin.val)
+    (hDecode :
+      ComputableInSpaceWithOutput (fun x => (decodeFinWord (N := count x) (bits x)).map Fin.val)
       enc (encSilentOption encNat) budget) :
-    ComputableInSpace (fun x =>
+    ComputableInSpaceWithOutput (fun x =>
       ((decodeFinWord (N := count x) (bits x)).getD ⟨fallback, hFallback x⟩).val)
       enc encNat budget :=
   (budget_optionGetD fallback hDecode).of_enc_eq fun x => congrArg encNat
     (Option.getD_map Fin.val ⟨fallback, hFallback x⟩ (decodeFinWord (bits x))).symm
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

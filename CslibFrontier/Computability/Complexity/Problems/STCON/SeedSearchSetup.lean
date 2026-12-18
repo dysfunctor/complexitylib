@@ -33,7 +33,7 @@ public section
 
 namespace Cslib.Complexity.STCON
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open Reachability.Hoza Cslib.LayeredDigraph.Subdivision
 open _root_.Turing.QueryMachine.Subdivision
 
@@ -55,7 +55,7 @@ private def setup (p : SeedSearchParameters) : SeedSearchSetup :=
   ⟨p, ids.1, ids.2⟩
 
 private theorem setup_inSpace :
-    ComputableInSpace setup encSeedSearchParameters encSeedSearchSetup
+    ComputableInSpaceWithOutput setup encSeedSearchParameters encSeedSearchSetup
       (fun p => (encSeedSearchParameters p).length) := by
   have := subdivisionEndpointIDs_inSpace
   space [setup]
@@ -66,7 +66,7 @@ private theorem setup_inSpace :
 
 /-- Lookup uses linear native workspace in the encoded setup and binary source position. -/
 theorem originalSourceID_inSpace :
-    ComputableInSpace (fun p : SeedSearchSetup × ℕ => p.1.originalSourceID p.2)
+    ComputableInSpaceWithOutput (fun p : SeedSearchSetup × ℕ => p.1.originalSourceID p.2)
       (encProd encSeedSearchSetup encNat) encNat
       (fun p => (encProd encSeedSearchSetup encNat p).length) := by
   have := rootID_inSpace

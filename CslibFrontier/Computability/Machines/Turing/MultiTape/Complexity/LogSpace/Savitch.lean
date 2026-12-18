@@ -41,11 +41,13 @@ recursion needs exactly one input bit, at the input head of its source vertex.
 
 No machine is built by hand, and the recursion is not specified here: it is the midpoint
 recursion `Cslib.Reachability.reach`, which
-`Turing.MultiTapeTM.ComputableInSpace.reach` runs within the space of one chain of frames for any
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.reach` runs within the space of one chain of frames
+for any
 edge test of two stored words and the input. This file supplies the edge test of the graph on
 words in that form (`Turing.MultiTapeNTM.SquareSavitch.inputEdge_inSpace`); it reads the one input
 bit it needs at a computed position. The search over the radices is a loop of
-`Turing.MultiTapeTM.ComputableInSpace.loopWith` whose registers are the radix and the answer.
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.loopWith` whose registers are the radix and the
+answer.
 
 The space bound `S` is not computed. The search tries the radices
 `roundRadix State n j = 4 ^ j * startRadix State n` of
@@ -294,7 +296,7 @@ enc_structure encSearch : SearchState where radix : encNat, answer : (encSilentO
 
 section Round
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 variable {α : Type} (enc : α ↪ List Bool)
 
@@ -309,7 +311,7 @@ attribute [local fun_prop] edgeWithSymbol_budget overflow_budget bad_budget
 input: within the stored words and registers and the logarithm of the length of the input. The
 one input bit is read at the input head of the source. -/
 theorem inputEdge_inSpace (mode : Bool) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun q : ((List Bool × List Bool) × SearchState) × α =>
         inputEdge ntm mode q.1.2.radix (enc q.2) q.1.1.1 q.1.1.2)
       (encProd encEdgeRegisters enc) encBool
@@ -329,9 +331,9 @@ abbrev roundBudget (p : SearchState × α) : ℕ :=
 /-- **The recursion of a round, within the space of its frames.** From the stored radix and the
 input, the midpoint recursion at depth `W`, the width of the vertices, from the start vertex to
 the sink is computable within space `O((W + 1) * (W + log₂ B + log₂ n + 1))`
-(`Turing.MultiTapeTM.ComputableInSpace.reach`). -/
+(`Turing.MultiTapeTM.ComputableInSpaceWithOutput.reach`). -/
 theorem sinkReach_inSpace (mode : Bool) :
-    ComputableInSpace (fun p : SearchState × α => sinkReach ntm mode p.1.radix (enc p.2))
+    ComputableInSpaceWithOutput (fun p : SearchState × α => sinkReach ntm mode p.1.radix (enc p.2))
       (encProd encSearch enc) encBool (roundBudget (k := k) enc) := by
   -- the width and the endpoints, from the stored radix
   let S (p : SearchState × α) : ℕ :=
@@ -339,14 +341,14 @@ theorem sinkReach_inSpace (mode : Bool) :
   have hctx : CoversContext encSearch enc S := .of_le fun p => by dsimp only [S]; omega
   have hB := encSearch_radix_budget (budget_registers hctx)
   have hN := vertexBound_budget (k := k) hB
-  have hWu : ComputableInSpace (fun p : SearchState × α => vertexWidth k p.1.radix)
+  have hWu : ComputableInSpaceWithOutput (fun p : SearchState × α => vertexWidth k p.1.radix)
       (encProd encSearch enc) encUnary S :=
     (budget_comp_linear natSizeUnary hN).of_enc_eq fun _ => rfl
-  have hWb : ComputableInSpace (fun p : SearchState × α => vertexWidth k p.1.radix)
+  have hWb : ComputableInSpaceWithOutput (fun p : SearchState × α => vertexWidth k p.1.radix)
       (encProd encSearch enc) encNat S :=
     (budget_comp_linear natSize hN).of_enc_eq fun _ => rfl
   have hpair := budget_prod hWb (startID_budget ntm hB)
-  have hsrc : ComputableInSpace
+  have hsrc : ComputableInSpaceWithOutput
       (fun p : SearchState × α => lowBits (vertexWidth k p.1.radix) (startID ntm p.1.radix))
       (encProd encSearch enc) encBits S :=
     budget_comp_linear listToBits ((lowBits_inSpace.comp hpair).weaken
@@ -374,7 +376,7 @@ noncomputable def search (p : SearchState × α) : Option SearchState :=
   else some ⟨p.1.radix, some (sinkReach ntm false p.1.radix (enc p.2))⟩
 
 /-- A round of the search, within the budget of a round. -/
-theorem search_inSpace : ComputableInSpace (search ntm enc) (encProd encSearch enc)
+theorem search_inSpace : ComputableInSpaceWithOutput (search ntm enc) (encProd encSearch enc)
     (encSilentOption encSearch) (roundBudget (k := k) enc) := by
   have hreg := budget_registers (encR := encSearch) (encA := enc) (Bs := roundBudget (k := k) enc)
     (.of_le fun p => by dsimp only [roundBudget]; nlinarith)
@@ -393,7 +395,7 @@ end Turing.MultiTapeNTM.SquareSavitch
 
 namespace Turing.MultiTapeNTM
 
-open MultiTapeTM ConfigurationGraph SquareSavitch ComputableInSpace
+open MultiTapeTM ConfigurationGraph SquareSavitch ComputableInSpaceWithOutput
 
 /-- **Savitch's theorem** [Savitch1970], for general space bounds. No constructibility is assumed:
 the machine tries growing bounds, as in Sipser's proof of Theorem 8.5 [Sipser2013]. A
@@ -416,7 +418,7 @@ theorem exists_decidableInTimeAndSpace_sq {α : Type} {enc : α ↪ List Bool} {
     Nat.find_min' (hex a) (not_overflowReachable_of_runsInSpace (hA a).1 le_rfl)
   have hB (a : α) (j : ℕ) := card_lt_roundRadix (State := State) (enc a).length j
   -- the first radix
-  have hinit : ComputableInSpace
+  have hinit : ComputableInSpaceWithOutput
       (fun a => (⟨roundRadix State (enc a).length 0, none⟩ : SearchState)) enc encSearch
       fun a => Nat.log2 (enc a).length :=
     (encSearch_mk_budget (budget_natMul (budget_natAdd (inputLength enc) (budget_const 2))

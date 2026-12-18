@@ -29,7 +29,7 @@ public section
 
 namespace Turing.MultiTapeTM
 
-open CounterProgram CounterProgram.Instr CounterProgram.Expr ComputableInSpace
+open CounterProgram CounterProgram.Instr CounterProgram.Expr ComputableInSpaceWithOutput
 
 /-- Number of binary digits of a natural number, computed in logarithmic space. -/
 theorem computableInLogSpace_natBitLength :

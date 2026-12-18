@@ -26,7 +26,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Motion
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k : ℕ} {Q : Type}
 
@@ -80,10 +80,10 @@ variable [Finite Q]
 
 /-- Uniform native motion verification. Constants depend only on the fixed tape/control types;
 widths, origins, positions and windows are runtime data charged by their actual encodings. -/
-theorem valid_inSpace : ComputableInSpace (valid (k := k) (Q := Q)) encArgs encBool
+theorem valid_inSpace : ComputableInSpaceWithOutput (valid (k := k) (Q := Q)) encArgs encBool
     (fun a => (encArgs a).length) := by
   classical
-  have hwork : ComputableInSpace
+  have hwork : ComputableInSpaceWithOutput
       (fun a : Args k Q => fun h : Fin k =>
         workMatches a.config.width (a.config.heads h) (a.expected (some h)))
       encArgs (encPi (Index := Fin k) encBool) fun a => (encArgs a).length :=

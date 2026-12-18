@@ -122,10 +122,11 @@ private theorem partition_linear : ComputableInDegree partition inputEncoding
       (ComputableInDegree.bitsDrop.comp (hrest.prod he)))
 
 -- No fixed cutoff or tape-length bound: every unary count and raw word is charged linearly.
-example : ComputableInO partition inputEncoding (encProd encBits (encProd encBits encBits))
+example :
+    ComputableInOWithOutput partition inputEncoding (encProd encBits (encProd encBits encBits))
     (fun p => p.1.length + p.2.1 + p.2.2 + 1)
     (fun p => p.1.length + p.2.1 + p.2.2 + 1) := by
-  apply (ComputableInO.of_linear partition_linear).mono 2 <;>
+  apply (ComputableInOWithOutput.of_linear partition_linear).mono 2 <;>
     intro p <;>
     simp only [inputEncoding, length_encProd, encBits_apply, encUnary_apply,
       List.length_replicate] <;> omega
@@ -409,13 +410,13 @@ example (bit : Bool) (n : ℕ) : ProbComp.eval (Encryption.game fixture.keyGen f
     ProbComp.eval_map, BitString.eval_sampleList, PMF.map, Function.comp_def]
 
 -- The same nonconstant callback has a native linear time and workspace certificate.
-private theorem evaluateEncrypt_native : ComputableInO
+private theorem evaluateEncrypt_native : ComputableInOWithOutput
     (fun p : (ℕ × List Bool × Bool) × List Bool => evaluateEncrypt p.1 p.2)
     (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits
     (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length)
     (fun p => (encProd (encProd encUnary (encProd encBits encBool)) encBits p).length) := by
-  have hinput := ComputableInO.fst (encProd encUnary (encProd encBits encBool)) encBits
-  have hseed := ComputableInO.snd (encProd encUnary (encProd encBits encBool)) encBits
+  have hinput := ComputableInOWithOutput.fst (encProd encUnary (encProd encBits encBool)) encBits
+  have hseed := ComputableInOWithOutput.snd (encProd encUnary (encProd encBits encBool)) encBits
   exact (hinput.snd'.snd'.append hseed (fun _ => rfl)).mono 2
     (fun _ => by omega) (fun _ => by omega)
 
@@ -426,7 +427,7 @@ private noncomputable def widthFixture : Scheme :=
 
 -- Every raw tuple is covered: no hypothesis about tape length is imposed. The callback's
 -- explicit clock is linear in the row width; retained output uses its separate support size.
-example : ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧ ComputableInO
+example : ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧ ComputableInOWithOutput
     (fun p : ℕ × List Bool × List Bool =>
       Scheme.encryptBitsCoins evaluateEncrypt p.1 p.1 [] p.2.1 p.2.2)
     (encProd encUnary (encProd encBits encBits)) (encList encBits)

@@ -63,12 +63,12 @@ public lemma length_le_encProd_right (enc₁ : α ↪ List Bool) (enc₂ : β �
 public instance : PairEncoding enc₁ enc₂ (encProd enc₁ enc₂) where
   fst := .of_undelimit fun p => by simp
   snd := .of_dropDelimited fun p => by simp
-  pair := fun {_ encIn f g t s} hf hg => by
+  pairOn := fun {_ encIn f g t s} hf hg => by
     obtain ⟨c₁, k₁, Q₁, _, tm₁, h₁⟩ := Internal.NormalForm.bigO
-      (show ComputableInBigO f encIn enc₁ t s from
+      (show ComputableInO f encIn enc₁ t s from
         ⟨1, hf.mono (fun _ => by omega) (fun _ => by omega)⟩)
     obtain ⟨c₂, k₂, Q₂, _, tm₂, h₂⟩ := Internal.NormalForm.bigO
-      (show ComputableInBigO g encIn enc₂ t s from
+      (show ComputableInO g encIn enc₂ t s from
         ⟨1, hg.mono (fun _ => by omega) (fun _ => by omega)⟩)
     obtain ⟨c₀, k₀, Q₀, _, tm₀, h₀⟩ := Internal.NormalForm.linear
       (ComputableInDegree.of_delimit (f := id)

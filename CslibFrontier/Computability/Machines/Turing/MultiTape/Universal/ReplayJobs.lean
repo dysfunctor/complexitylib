@@ -103,7 +103,8 @@ theorem length_eReplayJobs_le_space (js : List (List ℕ × List Bool)) :
 
 /-- One native scan checks the framed jobs with time and space charged explicitly. -/
 theorem checkReplayJobs_inO (d : Desc) :
-    ComputableInO (checkReplayJobs d) eReplayJobs encBool replayJobsTime replayJobsSpace := by
+    ComputableInOWithOutput
+      (checkReplayJobs d) eReplayJobs encBool replayJobsTime replayJobsSpace := by
   have hround (js : List (List ℕ × List Bool)) (i : ℕ) (hi : i < js.length) (bit : Bool) :
       ((encProd encBool eReplayArgs (bit, js[i])).length + 1) ^ 4 ≤ (maxSize js + 4) ^ 4 := by
     unfold maxSize
@@ -111,9 +112,10 @@ theorem checkReplayJobs_inO (d : Desc) :
     apply Nat.pow_le_pow_left _ 4
     simp only [eReplayArgs, length_encProd, encBool_apply, List.length_singleton] at hm ⊢
     omega
-  have hf := ComputableInO.foldl (encA := eReplayArgs) (encL := eReplayJobs) (encB := encBool)
+  have hf :=
+    ComputableInOWithOutput.foldl (encA := eReplayArgs) (encL := eReplayJobs) (encB := encBool)
     (list := fun js => js) (init := fun _ => true) (step := fun ok p => checkOne d (ok, p))
-    ComputableInO.id' (ComputableInO.const true) (checkOne_degree d).inO
+    ComputableInOWithOutput.id' (ComputableInOWithOutput.const true) (checkOne_degree d).inO
     (R := fun js => (maxSize js + 4) ^ 4) (Q := fun js => (maxSize js + 4) ^ 4) (B := fun _ => 1)
     (fun js i hi => hround js i hi _) (fun js i hi => hround js i hi _)
     (fun _ _ _ => by simp)

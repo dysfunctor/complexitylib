@@ -63,7 +63,7 @@ open Cslib.Algorithms.Lean.Kruskal Cslib.Algorithms.WordRAM.Kruskal
 /-! ## Edge Records, Layouts, and Shared Argument Structures -/
 
 /-- Weighted graph edge on `Fin n` tagged with its original input edge identifier `id`. -/
-structure IndexedEdge (n : ℕ) where
+@[ext] structure IndexedEdge (n : ℕ) where
   /-- First endpoint vertex. -/
   u : Fin n
   /-- Second endpoint vertex. -/
@@ -77,6 +77,20 @@ structure IndexedEdge (n : ℕ) where
 /-- Forget the edge identifier to obtain a `WeightedEdge n ℕ`. -/
 @[expose] def IndexedEdge.toWeighted {n : ℕ} (e : IndexedEdge n) : WeightedEdge n ℕ :=
   ⟨e.u, e.v, e.weight⟩
+
+/-- First endpoint projection of `IndexedEdge.toWeighted`. -/
+@[simp] theorem IndexedEdge.toWeighted_u {n : ℕ} (e : IndexedEdge n) :
+    e.toWeighted.u = e.u := rfl
+
+/-- Second endpoint projection of `IndexedEdge.toWeighted`. -/
+@[simp] theorem IndexedEdge.toWeighted_v {n : ℕ} (e : IndexedEdge n) :
+    e.toWeighted.v = e.v := rfl
+
+/-- Weight projection of `IndexedEdge.toWeighted`. -/
+@[simp] theorem IndexedEdge.toWeighted_weight {n : ℕ} (e : IndexedEdge n) :
+    e.toWeighted.weight = e.weight := rfl
+
+attribute [scoped grind =] IndexedEdge.toWeighted_u IndexedEdge.toWeighted_v
 
 /-- Memory `mem` stores `es` in stride-4 `(u, v, weight, id)` layout starting at `base`. -/
 abbrev HoldsIndexedEdges {n : ℕ} (base : ℕ) (es : List (IndexedEdge n)) (mem : ℕ → ℕ) : Prop :=
@@ -106,14 +120,25 @@ theorem HoldsIndexedEdges.endpoints_lt {n base : ℕ} {es : List (IndexedEdge n)
 theorem holdsIndexedEdges_append {n : ℕ} {base : ℕ} {xs ys : List (IndexedEdge n)}
     {mem : ℕ → ℕ} (hx : HoldsIndexedEdges base xs mem)
     (hy : HoldsIndexedEdges (base + 4 * xs.length) ys mem) :
-    HoldsIndexedEdges base (xs ++ ys) mem := by
-  intro i hi
+    HoldsIndexedEdges base (xs ++ ys) mem := fun i hi => by
   by_cases hlt : i < xs.length
-  · simpa [List.getElem_append_left hlt] using hx i hlt
-  · have hge : xs.length ≤ i := Nat.le_of_not_lt hlt
-    have hlt2 : i - xs.length < ys.length := by rw [List.length_append] at hi; omega
-    simpa [List.getElem_append_right hge, show base + 4 * xs.length + 4 * (i - xs.length) =
-      base + 4 * i by omega] using hy (i - xs.length) hlt2
+  · simpa only [List.getElem_append_left hlt] using hx i hlt
+  · have hlt2 : i - xs.length < ys.length := by rw [List.length_append] at hi; omega
+    simpa only [List.getElem_append_right (Nat.le_of_not_lt hlt),
+      show base + 4 * xs.length + 4 * (i - xs.length) = base + 4 * i by omega] using
+      hy (i - xs.length) hlt2
+
+/-- Appends a single `IndexedEdge` stored at `base + 4 * xs.length` to `HoldsIndexedEdges`. -/
+theorem HoldsIndexedEdges.append_singleton {n base : ℕ} {xs : List (IndexedEdge n)}
+    {e : IndexedEdge n} {mem : ℕ → ℕ} (hx : HoldsIndexedEdges base xs mem)
+    (hu : mem (base + 4 * xs.length) = e.u.val)
+    (hv : mem (base + 4 * xs.length + 1) = e.v.val)
+    (hw : mem (base + 4 * xs.length + 2) = e.weight)
+    (hid : mem (base + 4 * xs.length + 3) = e.id) :
+    HoldsIndexedEdges base (xs ++ [e]) mem :=
+  holdsIndexedEdges_append hx fun i hi => by
+    obtain rfl : i = 0 := Nat.lt_one_iff.mp hi
+    simpa only [Nat.mul_zero, Nat.add_zero, List.getElem_singleton] using ⟨hu, hv, hw, hid⟩
 
 /-- Reconstructs a length-`m` list of `IndexedEdge n` values satisfying `HoldsIndexedEdges` from
 pointwise endpoint bounds `< n` in raw memory `mem`. -/
@@ -125,6 +150,20 @@ theorem exists_indexedEdges_of_mem_lt {n base m : ℕ} {mem : ℕ → ℕ}
      ⟨mem (base + 4 * k.val + 1), (h k.val k.isLt).2⟩,
      mem (base + 4 * k.val + 2), mem (base + 4 * k.val + 3)⟩, by simp, fun i hi => by
     simp only [List.getElem_ofFn]; trivial⟩
+
+/-- Builds `HoldsIndexedEdges dstBase (idxs.map fun i => es[i.val]) m₂` from a stride-4
+word-by-word copy out of `HoldsIndexedEdges srcBase es m₁`. -/
+theorem HoldsIndexedEdges.map_getElem_of_copy {n srcBase dstBase : ℕ}
+    {es : List (IndexedEdge n)} {idxs : List (Fin es.length)} {m₁ m₂ : ℕ → ℕ}
+    (hin : HoldsIndexedEdges srcBase es m₁)
+    (hcopy : ∀ j (hj : j < idxs.length), ∀ q < 4,
+      m₂ (dstBase + 4 * j + q) = m₁ (srcBase + 4 * idxs[j].val + q)) :
+    HoldsIndexedEdges dstBase (idxs.map fun i => es[i.val]) m₂ := fun j hj => by
+  have hj' : j < idxs.length := by simpa only [List.length_map] using hj
+  obtain ⟨hu, hv, hw, hid⟩ := hin idxs[j].val idxs[j].isLt
+  simp only [List.getElem_map]
+  exact ⟨(hcopy j hj' 0 (by decide)).trans hu, (hcopy j hj' 1 (by decide)).trans hv,
+    (hcopy j hj' 2 (by decide)).trans hw, (hcopy j hj' 3 (by decide)).trans hid⟩
 
 /-- Preserves `HoldsIndexedEdges base es` across any `Memory.FramedTriple` whose modified set `S`
 is disjoint from `[base, base + 4 * es.length)` below `s.frontier`. -/
@@ -146,7 +185,7 @@ theorem HoldsIndexedEdges.of_modifies_Ico {n base lo hi : ℕ} {es : List (Index
     (hmod : Memory.Modifies (Set.Ico lo hi) s s')
     (hlt : base + 4 * es.length ≤ lo) (hfr : base + 4 * es.length ≤ s.frontier) :
     HoldsIndexedEdges base es s'.mem :=
-  h.congr fun _ _ ha => hmod.mem_eq_of_not_mem (by omega) (by simp only [Set.mem_Ico]; omega)
+  h.congr fun _ _ _ => hmod.mem_eq_of_not_mem (by omega) (by region_omega)
 
 /-- Arguments for copying one stride-4 `IndexedEdge` record from `srcBase + 4 * srcIdx` to
 `dstBase + 4 * dstIdx`. -/
@@ -314,23 +353,18 @@ private theorem initIndexedEdges_word_spec {w inBase count : ℕ} {s : Memory.St
         t.mem (s.frontier + 4 * i + 3) = i) ∧ Memory.WellFormed w t)
     ⟨⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, ⟨hfit, hwf.mem_fits⟩⟩
     (fun k hk t ⟨⟨htfr, hpref⟩, hwt⟩ ⟨_, hframe⟩ => by
-      have hin_eq : ∀ q < 3, t.mem (inBase + 3 * k + q) = s.mem (inBase + 3 * k + q) :=
-        fun q hq => hframe _ (by dsimp only; omega) (by region_omega)
+      have hm : ∀ a < s.frontier, t.mem a = s.mem a :=
+        fun a ha => hframe a (by dsimp only; omega) (by region_omega)
       refine Memory.FramedTriple.wellFormed hwt ?_
       unfold initIndexedEdgesBody
       framed_walk
       all_goals try exact hwt.mem_fits _
       refine ⟨htfr, fun i hi => ?_⟩
-      dsimp only
       by_cases hik : i = k
       · subst i
-        have h0 := hin_eq 0 (by decide)
-        have h1 := hin_eq 1 (by decide)
-        have h2 := hin_eq 2 (by decide)
-        simp only [Nat.add_zero] at h0
-        refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp <;> simp [h0, h1, h2]
+        refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp <;> exact hm _ (by omega)
       · have hp := hpref i (by omega)
-        refine ⟨?_, ?_, ?_, ?_⟩ <;> update_simp <;> simp [hp])
+        refine ⟨?_, ?_, ?_, ?_⟩ <;> (update_simp; simp [hp]))
     fun _ h _ => h
   exact ((Memory.FramedTriple.allocBlockDirty_bind hfit (hit.call (c₂ := 0) subset_rfl
     fun _ _ ⟨⟨hfr, hvals⟩, hw⟩ _ => Memory.FramedTriple.pure ⟨rfl, hfr, hw, hvals⟩))
@@ -458,12 +492,12 @@ private theorem emitEdgeBody_forRange_framed (copyId : Bool) {w : ℕ}
   let S := Set.Ico (outBase + emitDstOff copyId)
     (outBase + emitDstOff copyId + emitStride copyId * count)
   refine forRangeProg_framed_triple (S := S) (c := emitStepCost copyId)
-    (fun k t => t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
+    (fun k t => (t.frontier = s.frontier ∧
       ∀ j < k, ∀ q < emitStride copyId,
         t.mem (outBase + emitDstOff copyId + emitStride copyId * j + q) =
-          s.mem (srcBase + emitStride copyId * s.mem (selBase + j) + q))
-    ⟨rfl, hwf, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-    (fun k hk t ⟨htfr, hwt, hpref⟩ ⟨_, hframe⟩ => ?_) fun _ h _ => h
+          s.mem (srcBase + emitStride copyId * s.mem (selBase + j) + q)) ∧ Memory.WellFormed w t)
+    ⟨⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩, hwf⟩
+    (fun k hk t ⟨⟨htfr, hpref⟩, hwt⟩ ⟨_, hframe⟩ => ?_) fun _ ⟨⟨h1, h2⟩, h3⟩ _ => ⟨h1, h3, h2⟩
   have hsel_eq : t.mem (selBase + k) = s.mem (selBase + k) :=
     hframe _ (by omega) (hsel_disj k hk)
   have hsrc_le := hsrc_lt k hk
@@ -471,26 +505,19 @@ private theorem emitEdgeBody_forRange_framed (copyId : Bool) {w : ℕ}
       t.mem (srcBase + emitStride copyId * s.mem (selBase + k) + q) =
         s.mem (srcBase + emitStride copyId * s.mem (selBase + k) + q) :=
     fun q hq => hframe _ (by omega) (hsrc_disj k hk q hq)
+  refine Memory.FramedTriple.wellFormed hwt ?_
   cases copyId
   all_goals
     dsimp only [emitEdgeBody, emitDstOff, emitStride, emitStepCost, cond, S] at *
-    have htmem := hwt.mem_fits
     framed_triple [hsel_eq]
-    all_goals try exact htmem _
-    refine ⟨htfr, ?_, fun j hj q hq => ?_⟩
-    · refine ⟨htfr ▸ hwf.frontier_fits, fun z => ?_⟩
-      simp only [Function.update_apply]
-      split_ifs <;> exact htmem _
-    · by_cases hjk : j = k
-      · subst j
-        have h0 := hsrc_eq 0 (by omega)
-        have h1 := hsrc_eq 1 (by omega)
-        have h2 := hsrc_eq 2 (by omega)
-        try have h3 := hsrc_eq 3 (by omega)
-        rcases (by omega : q = 0 ∨ q = 1 ∨ q = 2 ∨ q = 3) with rfl | rfl | rfl | rfl <;>
-          first | omega | (update_simp; simp_all)
-      · have hp := hpref j (by omega) q hq
-        update_simp; exact hp
+    all_goals try exact hwt.mem_fits _
+    refine ⟨htfr, fun j hj q hq => ?_⟩
+    by_cases hjk : j = k
+    · subst j
+      rcases (by omega : q = 0 ∨ q = 1 ∨ q = 2 ∨ q = 3) with rfl | rfl | rfl | rfl <;>
+        first | omega | (have h := hsrc_eq _ (by omega); update_simp
+                         simpa only [Nat.add_zero] using h)
+    · update_simp; exact hpref j (by omega) q hq
 
 /-- Materialize `d.count` selected raw edges (`d = { srcBase, selBase, count }`) from
 stride-3 `d.srcBase` and indices at `d.selBase` into a length-prefixed `Kruskal.encodeEdges`
@@ -513,51 +540,48 @@ private theorem emitMSFEdges_word_spec {w : ℕ} {d : SelectedEdgesArgs} {s : Me
       s'.mem outBase = 3 * d.count ∧
       ∀ j < d.count, ∀ q < 3,
         s'.mem (outBase + 1 + 3 * j + q) = s.mem (d.srcBase + 3 * s.mem (d.selBase + j) + q) := by
-  let S : Set ℕ := Set.Ico (s.frontier + 1) (s.frontier + 1 + 3 * d.count)
-  let S₀ : Set ℕ := Set.Ico s.frontier (s.frontier + (3 * d.count + 1))
   let s₁ : Memory.State :=
     ⟨Function.update s.mem s.frontier (3 * d.count), s.frontier + (3 * d.count + 1)⟩
-  have hwf₁ : Memory.WellFormed w s₁ := by
-    refine ⟨hfit, fun a => ?_⟩
-    by_cases ha : a = s.frontier <;> simp only [s₁, Function.update_apply, ha, ↓reduceIte]
-    · fits
-    · exact hwf.mem_fits a
-  have hs₁_sel : ∀ j < d.count, s₁.mem (d.selBase + j) = s.mem (d.selBase + j) := fun j hj => by
-    update_simp [s₁]
-  have hs₁_src : ∀ j < d.count, ∀ q < 3,
-      s₁.mem (d.srcBase + 3 * s.mem (d.selBase + j) + q) =
-        s.mem (d.srcBase + 3 * s.mem (d.selBase + j) + q) := fun j hj q hq => by
-    have := hsrc_lt j hj
-    update_simp [s₁]
+  have hwf₁ : Memory.WellFormed w s₁ :=
+    (hwf.step (o := .allocDirty (3 * d.count + 1)) hfit).step
+      (o := .write s.frontier (3 * d.count))
+      ⟨by
+        dsimp only [Memory.step]
+        omega, by fits⟩
+  have hs₁_lt : ∀ a < s.frontier, s₁.mem a = s.mem a := fun a ha => by update_simp [s₁]
+  have hs₁_sel : ∀ j < d.count, s₁.mem (d.selBase + j) = s.mem (d.selBase + j) :=
+    fun j hj => hs₁_lt _ (by omega)
   have hft_it := emitEdgeBody_forRange_framed false d.srcBase d.selBase s.frontier d.count
-    hwf₁ (show s.frontier + 1 + 3 * d.count ≤ s₁.frontier by dsimp only [s₁]; omega)
-    (by dsimp only [s₁]; omega)
-    (fun j hj => by dsimp only [emitDstOff, emitStride, cond]; region_omega)
+    hwf₁
+    (by
+      dsimp only [emitDstOff, emitStride, cond, s₁]
+      omega)
+    (by wram_omega)
+    (fun j hj => by
+      dsimp only [emitDstOff, emitStride, cond]
+      region_omega)
     (fun j hj => by
       have := hsrc_lt j hj
+      dsimp only [emitStride, cond]
       rw [hs₁_sel j hj]
-      change d.srcBase + 3 * s.mem (d.selBase + j) + 3 ≤ s₁.frontier
-      dsimp only [s₁]
-      omega)
+      wram_omega)
     (fun j hj q hq => by
       have := hsrc_lt j hj
-      rw [hs₁_sel j hj]
       dsimp only [emitDstOff, emitStride, cond] at hq ⊢
+      rw [hs₁_sel j hj]
       region_omega)
   obtain ⟨_, t', _, _, hft_it, hm, hfr', hwt', hvals⟩ := hft_it.exists_eq
-  dsimp only [emitDstOff, emitStride, emitStepCost, cond] at hft_it
-  apply Memory.FramedTriple.frame_empty_of_ge_frontier (S := S₀) _ fun _ ha => (Set.mem_Ico.mp ha).1
+  dsimp only [emitDstOff, emitStride, emitStepCost, cond] at hft_it hm hvals
+  apply Memory.FramedTriple.drop_fresh
   unfold emitMSFEdges
   framed_triple
   refine ⟨rfl, hfr', hwt', ?_, fun j hj q hq => ?_⟩
-  · have hout_mem : t'.mem s.frontier = s₁.mem s.frontier :=
-      hm.mem_eq_of_not_mem (by dsimp only [s₁]; omega) (by
-        dsimp only [emitDstOff, emitStride, cond]
-        region_omega)
-    simpa [s₁, Function.update_self] using hout_mem
-  · have hv := hvals j hj q hq
-    dsimp only [emitDstOff, emitStride, cond] at hv
-    rwa [hs₁_sel j hj, hs₁_src j hj q hq] at hv
+  · exact (hm.mem_eq_of_not_mem (by wram_omega) (by region_omega)).trans
+      (Function.update_self _ _ _)
+  · have := hsrc_lt j hj
+    exact (hvals j hj q hq).trans (by
+      rw [hs₁_sel j hj]
+      exact hs₁_lt _ (by omega))
 
 /-- Uniform `Realizes .exact` certificate for `emitMSFEdges` with `work = 0`. -/
 theorem realizes_emitMSFEdges :
@@ -590,30 +614,20 @@ theorem emitMSFEdges_spec {w n : ℕ} {d : SelectedEdgesArgs}
         s'.frontier = s.frontier + (3 * d.count + 1) ∧
         Memory.WellFormed w s' ∧
         outputList s'.mem outBase = Kruskal.encodeEdges (selIds.map fun i => es[i.val]) := by
-  have hsrc_lt : ∀ j < d.count, d.srcBase + 3 * s.mem (d.selBase + j) + 3 ≤ s.frontier := by
-    intro j hj
-    have hj' : j < selIds.length := hcnt ▸ hj
-    rw [hsel j hj']
-    have := selIds[j].isLt
-    omega
+  have hsrc_lt : ∀ j < d.count, d.srcBase + 3 * s.mem (d.selBase + j) + 3 ≤ s.frontier :=
+    fun j hj => by have := (selIds[j]'(hcnt ▸ hj)).isLt; rw [hsel j (hcnt ▸ hj)]; omega
   refine (emitMSFEdges_word_spec hwf hsel_lt hfit hsrc_lt).mono le_rfl
     fun outBase s' ⟨hout, hfr, hwf', hhdr, hvals⟩ => ⟨hout, hfr, hwf', ?_⟩
-  let outEs := selIds.map fun i => es[i.val]
-  have hholds : HoldsEdges (s.frontier + 1) outEs s'.mem := by
-    intro j hj
-    have hj' : j < selIds.length := by simpa [outEs] using hj
-    have hsel_j : s.mem (d.selBase + j) = selIds[j].val := hsel j hj'
-    obtain ⟨hu, hv, hw⟩ := hin selIds[j].val selIds[j].isLt
-    have hq : ∀ q < 3,
-        s'.mem (s.frontier + 1 + 3 * j + q) = s.mem (d.srcBase + 3 * selIds[j].val + q) :=
-      fun q hq => by
-        have h := hvals j (hcnt ▸ hj') q hq
-        rwa [hout, hsel_j] at h
-    simpa [outEs] using
-      ⟨(hq 0 (by decide)).trans hu, (hq 1 (by decide)).trans hv, (hq 2 (by decide)).trans hw⟩
   rw [hout] at hhdr ⊢
-  exact outputList_eq_iff.mpr
-    ⟨by rw [hhdr, hcnt, length_encodeEdges]; simp, holdsList_of_holdsEdges hholds⟩
+  refine outputList_eq_iff.mpr
+    ⟨by simp [hhdr, hcnt, length_encodeEdges], holdsList_of_holdsEdges fun j hj => ?_⟩
+  have hj' : j < selIds.length := by simpa only [List.length_map] using hj
+  obtain ⟨hu, hv, hw⟩ := hin selIds[j].val selIds[j].isLt
+  have hq : ∀ q < 3,
+      s'.mem (s.frontier + 1 + 3 * j + q) = s.mem (d.srcBase + 3 * selIds[j].val + q) :=
+    fun q hq => by simpa only [hout, hsel j hj'] using hvals j (hcnt ▸ hj') q hq
+  simpa only [List.getElem_map] using
+    ⟨(hq 0 (by decide)).trans hu, (hq 1 (by decide)).trans hv, (hq 2 (by decide)).trans hw⟩
 
 /-- Materialize `d.count` selected stride-4 `IndexedEdge` records (`d : SelectedEdgesArgs`)
 from `d.srcBase` and indices at `d.selBase` into a fresh stride-4 `IndexedEdge` array, preserving
@@ -634,24 +648,17 @@ private theorem emitIndexedEdgesFromIdxs_word_spec {w : ℕ} {d : SelectedEdgesA
       Memory.WellFormed w s' ∧
       ∀ j < d.count, ∀ q < 4,
         s'.mem (outBase + 4 * j + q) = s.mem (d.srcBase + 4 * s.mem (d.selBase + j) + q) := by
-  let S : Set ℕ := Set.Ico s.frontier (s.frontier + 4 * d.count)
-  have hwf₁ : Memory.WellFormed w ⟨s.mem, s.frontier + 4 * d.count⟩ := ⟨hfit, hwf.mem_fits⟩
   have hft_it := emitEdgeBody_forRange_framed true d.srcBase d.selBase s.frontier d.count
-    hwf₁ (show s.frontier + 0 + 4 * d.count ≤ _ by dsimp only; omega) (by dsimp only; omega)
+    (s := ⟨s.mem, s.frontier + 4 * d.count⟩) ⟨hfit, hwf.mem_fits⟩
+    (by dsimp only [emitDstOff, emitStride, cond]; omega) (by dsimp only; omega)
     (fun j hj => by dsimp only [emitDstOff, emitStride, cond]; region_omega)
-    (fun j hj => by
-      have := hsrc_lt j hj
-      change d.srcBase + 4 * s.mem (d.selBase + j) + 4 ≤ _
-      dsimp only
-      omega)
+    (fun j hj => by have := hsrc_lt j hj; dsimp only [emitStride, cond]; omega)
     (fun j hj q hq => by
-      have := hsrc_lt j hj
-      dsimp only [emitDstOff, emitStride, cond] at hq ⊢
-      region_omega)
+      have := hsrc_lt j hj; dsimp only [emitDstOff, emitStride, cond] at hq ⊢; region_omega)
   obtain ⟨_, _, _, _, hft_it, _, hfr', hwt', hvals⟩ := hft_it.exists_eq
   dsimp only [emitDstOff, emitStride, emitStepCost, cond] at hft_it hvals
   rw [Nat.add_zero] at hft_it hvals
-  apply Memory.FramedTriple.frame_empty_of_ge_frontier (S := S) _ fun _ ha => (Set.mem_Ico.mp ha).1
+  apply Memory.FramedTriple.drop_fresh
   unfold emitIndexedEdgesFromIdxs
   framed_triple
 
@@ -685,21 +692,11 @@ theorem emitIndexedEdgesFromIdxs_spec {w n : ℕ} {d : SelectedEdgesArgs}
         s'.frontier = s.frontier + 4 * d.count ∧
         Memory.WellFormed w s' ∧
         HoldsIndexedEdges outBase (idxs.map fun i => es[i.val]) s'.mem := by
-  have hsrc_lt : ∀ j < d.count, d.srcBase + 4 * s.mem (d.selBase + j) + 4 ≤ s.frontier := by
-    intro j hj
-    have hj' : j < idxs.length := hcnt ▸ hj
-    rw [hsel j hj']
-    have := idxs[j].isLt
-    omega
+  have hsrc_lt : ∀ j < d.count, d.srcBase + 4 * s.mem (d.selBase + j) + 4 ≤ s.frontier :=
+    fun j hj => by have := (idxs[j]'(hcnt ▸ hj)).isLt; rw [hsel j (hcnt ▸ hj)]; omega
   refine (emitIndexedEdgesFromIdxs_word_spec hwf hsel_lt hfit hsrc_lt).mono le_rfl
-    fun outBase s' ⟨hout, hfr, hwf', hvals⟩ => ⟨hout, hfr, hwf', fun j hj => ?_⟩
-  have hj' : j < idxs.length := by simpa using hj
-  have hsel_j : s.mem (d.selBase + j) = idxs[j].val := hsel j hj'
-  obtain ⟨hu, hv, hw, hid⟩ := hin idxs[j].val idxs[j].isLt
-  have hq : ∀ q < 4, s'.mem (outBase + 4 * j + q) = s.mem (d.srcBase + 4 * idxs[j].val + q) :=
-    fun q hq => by have hv' := hvals j (hcnt ▸ hj') q hq; rwa [hsel_j] at hv'
-  simp only [List.getElem_map]
-  exact ⟨(hq 0 (by decide)).trans hu, (hq 1 (by decide)).trans hv,
-    (hq 2 (by decide)).trans hw, (hq 3 (by decide)).trans hid⟩
+    fun outBase s' ⟨hout, hfr, hwf', hvals⟩ => ⟨hout, hfr, hwf',
+      hin.map_getElem_of_copy fun j hj q hq => by
+        simpa only [hsel j hj] using hvals j (hcnt ▸ hj) q hq⟩
 
 end Cslib.Algorithms.WordRAM.MinimumSpanningForest

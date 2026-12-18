@@ -15,3 +15,12 @@ references.bib merge=bibkeys
 # merges entries by key and their lines three ways. Where `merge.sourcesmd.driver` is not
 # configured, git uses its ordinary text merge.
 manual/sources.md merge=sourcesmd
+# `manual/programs-crypto-and-probability/assumptions.md` names the opt-in local driver of
+# `scripts/resolve_assumptions_conflict.py`, which merges sections, prose lines, and inventory
+# table rows by assumption name. Where `merge.assumptionsmd.driver` is not configured, git uses its
+# ordinary text merge.
+manual/programs-crypto-and-probability/assumptions.md merge=assumptionsmd
+# `scripts/reduction_witnesses_baseline.json` names the opt-in local driver of
+# `scripts/resolve_witnesses_conflict.py`, which merges baseline entries by key. Where
+# `merge.witnessesjson.driver` is not configured, git uses its ordinary text merge.
+scripts/reduction_witnesses_baseline.json merge=witnessesjson

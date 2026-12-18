@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Computability.RecursiveInClockedJoin
+import Mathlib.Tactic.IntervalCases
 
 /-! # Unbounded search and handlers in clocked oracle programs -/
 

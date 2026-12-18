@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Complexity.Problems.Clique
 import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Karp reductions and NP-completeness tests

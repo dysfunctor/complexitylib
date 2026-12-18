@@ -24,7 +24,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.Encoding.NativeChecked
 
-open Cslib Cslib.BitString MultiTapeTM ComputableInSpace QueryReplay
+open Cslib Cslib.BitString MultiTapeTM ComputableInSpaceWithOutput QueryReplay
 
 variable {k s : ℕ} {Q : Type} [Finite Q]
 
@@ -40,7 +40,8 @@ open scoped NativeEncode in
 /-- Exact validation uses native linear space in the actual input word and binary width.
 Equality uses its existing independent linear workspace bound, not its quadratic time bound. -/
 theorem parse_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (parse (k := k) e) NativeDecode.encArgs (encSilentOption encRawResult)
+    ComputableInSpaceWithOutput (parse (k := k) e) NativeDecode.encArgs
+      (encSilentOption encRawResult)
       (fun p => (NativeDecode.encArgs p).length) := by
   have := NativeDecode.parse_inSpace (k := k) e
   have := NativeEncode.serialize_bits_inSpace (k := k) e

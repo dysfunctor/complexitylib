@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Word
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.WordBridge
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 
 set_option linter.privateModule false
 

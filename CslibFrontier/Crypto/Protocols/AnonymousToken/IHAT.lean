@@ -73,9 +73,14 @@ specifications for the MOLE protocol family (tracked under #7068); concrete redu
   redemption verification never accepts, the OMUF success probability is zero.
 * `Cslib.Crypto.AnonymousToken.IHAT.chalBindState_logged_validAnchorSet`: every honest redemption
   logged by `chalBindOracle` carries a valid (non-empty, duplicate-free) Anchor Set.
-* `Cslib.Crypto.AnonymousToken.IHAT.advantage_unlinkExperiment_eq_zero_of_redeemDistIndep`: if
-  `redeemReq` has identical output distributions on every admissible token and show index, every
-  adversary has zero distinguishing advantage in `unlinkExperiment`.
+* `Cslib.Crypto.AnonymousToken.IHAT.RedeemDistIndep.nullifier_eq`: a nullifier-deterministic scheme
+  whose request law ignores the token and show index gives all accepted redemptions under the same
+  `RedeemParams` one nullifier.
+
+No unlinkability theorem for a working multishow scheme is proved in this module.
+`Cslib.Crypto.AnonymousToken.IHAT.advantage_unlinkExperiment_eq_zero_of_redeemDistIndep` is only a
+check of `unlinkExperiment` on schemes with such a constant request law, and those cannot give two
+shows under the same `RedeemParams` different nullifiers.
 
 ## Implementation notes
 
@@ -387,7 +392,11 @@ def omufExperiment [DecidableEq T.PK] [DecidableEq T.Context] [DecidableEq T.Nul
   let (out, st) ← ((A pks).runState (omufOracle S keys)).run ⟨[]⟩
   return omufAccept S pks st out
 
-/-- Asymptotic `IHAT-OMUF` security over a family of schemes indexed by security parameter `n`. -/
+/-- Asymptotic `IHAT-OMUF` security over a family of schemes indexed by security parameter `n`.
+
+The class must contain an admissible adversary. An adversary family outputs issuance and redemption
+contexts at every `n`, so a single `n` with empty `(T n).Context` leaves no adversary families; the
+property then fails instead of holding for every scheme family. -/
 def OneMoreUnforgeable {T : ℕ → Types}
     [∀ n, DecidableEq (T n).PK] [∀ n, DecidableEq (T n).Context]
     [∀ n, DecidableEq (T n).Nullifier]
@@ -395,7 +404,7 @@ def OneMoreUnforgeable {T : ℕ → Types}
     {Adversary : Type*}
     (toAdv : Adversary → ∀ n, OmufAdversary (T n) (N n))
     (Admissible : Adversary → Prop) : Prop :=
-  Game.Indistinguishable
+  (∃ A, Admissible A) ∧ Game.Indistinguishable
     (fun A n => ProbComp.eval (omufExperiment (F n) (N n) (toAdv A n)))
     (fun _ _ => PMF.pure false)
     Admissible
@@ -603,7 +612,11 @@ def chalBindExperiment [DecidableEq T.PK] [DecidableEq T.Context] [DecidableEq T
   let (out, st) ← ((A pks).runState (chalBindOracle S keys)).run ⟨[], [], []⟩
   return chalBindAccept S pks st out
 
-/-- Asymptotic `IHAT-ChalBind` security over a family of schemes. -/
+/-- Asymptotic `IHAT-ChalBind` security over a family of schemes.
+
+The class must contain an admissible adversary. An adversary family outputs a context, a challenge
+and a redemption request at every `n`, so a single `n` where one of these types is empty leaves no
+adversary families; the property then fails instead of holding for every scheme family. -/
 def ChallengeBinding {T : ℕ → Types}
     [∀ n, DecidableEq (T n).PK] [∀ n, DecidableEq (T n).Context]
     [∀ n, DecidableEq (T n).Challenge] [∀ n, DecidableEq (T n).Nullifier]
@@ -611,7 +624,7 @@ def ChallengeBinding {T : ℕ → Types}
     {Adversary : Type*}
     (toAdv : Adversary → ∀ n, ChalBindAdversary (T n) (N n))
     (Admissible : Adversary → Prop) : Prop :=
-  Game.Indistinguishable
+  (∃ A, Admissible A) ∧ Game.Indistinguishable
     (fun A n => ProbComp.eval (chalBindExperiment (F n) (N n) (toAdv A n)))
     (fun _ _ => PMF.pure false)
     Admissible
@@ -863,13 +876,30 @@ def Unlinkable {T : ℕ → Types}
     (fun A n => ProbComp.eval (unlinkExperiment (F n) (toAdv A n) true))
     Admissible
 
-/-- Idealized zero-knowledge / hiding condition: `redeemReq` has the same output distribution for
-any two tokens and valid show indices under identical `RedeemParams`. -/
+/-- Constant request law: under identical `RedeemParams`, `redeemReq` has the same output
+distribution for any two tokens and valid show indices. This is not zero-knowledge, which hides the
+token *given* the nullifier: here the nullifier carried by the request is independent of the token
+and show index too, so working multishow schemes do not satisfy it
+(`RedeemDistIndep.nullifier_eq`). -/
 def RedeemDistIndep (S : Scheme T) : Prop :=
   ∀ (tok₀ tok₁ : T.Token) (params : RedeemParams T) (i₀ i₁ : ℕ),
     i₀ < params.maxShows →
     i₁ < params.maxShows →
     ProbComp.eval (S.redeemReq tok₀ params i₀) = ProbComp.eval (S.redeemReq tok₁ params i₁)
+
+/-- Under `RedeemDistIndep`, a nullifier-deterministic scheme assigns the same nullifier to all
+accepted redemptions under the same `RedeemParams`, whatever the tokens and show indices. A verifier
+that rejects repeated nullifiers then accepts at most one of them. -/
+theorem RedeemDistIndep.nullifier_eq {S : Scheme T} (hind : RedeemDistIndep S)
+    (hdet : S.NullifierDeterministic) {tok₀ tok₁ : T.Token} {params : RedeemParams T} {i₀ i₁ : ℕ}
+    (hi₀ : i₀ < params.maxShows) (hi₁ : i₁ < params.maxShows)
+    {rreq₀ rreq₁ : T.RedeemRequest} {nf₀ nf₁ : T.Nullifier}
+    (hr₀ : some rreq₀ ∈ (ProbComp.eval (S.redeemReq tok₀ params i₀)).support)
+    (hr₁ : some rreq₁ ∈ (ProbComp.eval (S.redeemReq tok₁ params i₁)).support)
+    (hv₀ : S.verifyRedeem params rreq₀ = some nf₀)
+    (hv₁ : S.verifyRedeem params rreq₁ = some nf₁) : nf₀ = nf₁ := by
+  rw [← hind tok₀ tok₁ params i₀ i₁ hi₀ hi₁] at hr₁
+  exact hdet tok₀ params params i₀ rreq₀ rreq₁ nf₀ nf₁ rfl rfl hr₀ hr₁ hv₀ hv₁
 
 private theorem eval_unlinkOracle_eq_of_redeemDistIndep [DecidableEq T.PK] [DecidableEq T.Context]
     (S : Scheme T) (hind : RedeemDistIndep S) (q : UnlinkQuery T) (st : UnlinkState T) :
@@ -897,8 +927,11 @@ private theorem eval_unlinkOracle_eq_of_redeemDistIndep [DecidableEq T.PK] [Deci
           rw [hind ht0.token ht1.token ⟨anchors, ht0.ctxIss, ctxRed, chal, maxShows⟩
             showIndex0 showIndex1 hi₀ hi₁]
 
-/-- If `redeemReq` is distributionally independent of `(tok, showIndex)` on admissible inputs,
-every adversary has zero distinguishing advantage in `unlinkExperiment`. -/
+/-- A check of the game, not an unlinkability theorem for working multishow schemes: if the law of
+`redeemReq` is the same for all tokens and valid show indices (`RedeemDistIndep`), every adversary
+has zero distinguishing advantage in `unlinkExperiment`. By `RedeemDistIndep.nullifier_eq`, the
+hypothesis excludes nullifier-deterministic schemes that give two shows under the same
+`RedeemParams` different nullifiers. -/
 theorem advantage_unlinkExperiment_eq_zero_of_redeemDistIndep
     [DecidableEq T.PK] [DecidableEq T.Context]
     (S : Scheme T) (hind : RedeemDistIndep S) (A : UnlinkAdversary T) :

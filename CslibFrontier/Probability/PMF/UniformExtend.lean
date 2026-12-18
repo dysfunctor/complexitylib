@@ -31,6 +31,8 @@ embedding (`uniformOfFintype_bind_bind_adaptiveExtend`).
 
 * `Cslib.Probability.PMF.uniformOfFintype_bind_bind_extend`: a uniform function whose values on
   the range of a map are replaced by entries of an independent uniform table is uniform.
+* `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_forall_mem`: extension probability of a
+  key-distinct partial table under a uniform function.
 -/
 
 public section
@@ -98,5 +100,33 @@ theorem uniformOfFintype_bind_bind_extend [Fintype ι] [DecidableEq ι] [Fintype
   simp only [hext, hpull]
   exact uniformOfFintype_bind_bind_adaptiveExtend (fun _ => ⟨Subtype.val, Subtype.val_injective⟩)
     (fun _ _ => rfl) g
+
+/-- Extension probability of a key-distinct partial function table `T : List (α × β)` under a
+uniform random function `f : α → β`: `Pr_{f}[∀ p ∈ T, f p.1 = p.2] = (|β| ^ |T|)⁻¹`. -/
+theorem toOuterMeasure_uniformOfFintype_forall_mem {α β : Type*} [Fintype α] [DecidableEq α]
+    [Fintype β] [Nonempty β] (T : List (α × β)) (hnodup : T.Pairwise (fun a b => a.1 ≠ b.1)) :
+    (uniformOfFintype (α → β)).toOuterMeasure {f | ∀ p ∈ T, f p.1 = p.2} =
+      ((Fintype.card β : ENNReal) ^ T.length)⁻¹ := by
+  classical
+  have hnd : (T.map Prod.fst).Nodup :=
+    List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hnodup)
+  let e : Fin T.length ↪ α :=
+    ⟨fun i => T[i].1, fun i j hij => by
+      have hinj := List.nodup_iff_injective_getElem.mp hnd
+      have hval : (⟨i.val, by simp⟩ : Fin (T.map Prod.fst).length) = ⟨j.val, by simp⟩ :=
+        hinj (by simpa using hij)
+      exact Fin.ext (congrArg (fun k : Fin (T.map Prod.fst).length => k.val) hval)⟩
+  let tgt : Fin T.length → β := fun i => T[i].2
+  have hset : {f : α → β | ∀ p ∈ T, f p.1 = p.2} =
+      (fun f : α → β => fun i => f (e i)) ⁻¹' ({tgt} : Set (Fin T.length → β)) := by
+    ext f
+    simp only [Set.mem_ofPred_eq, Set.mem_preimage, Set.mem_singleton_iff, funext_iff, e, tgt]
+    exact ⟨fun h i => h T[i] (List.getElem_mem ..), fun h p hp => by
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hp
+      exact h ⟨i, hi⟩⟩
+  rw [hset, ← _root_.PMF.toOuterMeasure_map_apply, uniformOfFintype_pi_map_comp_embedding e,
+    _root_.PMF.toOuterMeasure_apply_singleton, uniformOfFintype_apply, Fintype.card_fun,
+    Fintype.card_fin]
+  norm_cast
 
 end Cslib.Probability.PMF

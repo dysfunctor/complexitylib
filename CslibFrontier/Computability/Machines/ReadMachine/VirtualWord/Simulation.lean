@@ -42,7 +42,7 @@ public section
 
 namespace Turing.VirtualWord.Simulation
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 open QueryMachine (encStateRead)
 
 @[expose] section
@@ -194,21 +194,21 @@ theorem length_resume_le (enc : σ ↪ List Bool) (p : Runtime.Input)
 
 /-- Decoding the retained header uses native space linear in the charged state. -/
 theorem data_inSpace (enc : σ ↪ List Bool) :
-    ComputableInSpace (data (σ := σ)) (encState enc) encData
+    ComputableInSpaceWithOutput (data (σ := σ)) (encState enc) encData
       (fun s => (encState enc s).length) :=
   budget_comp_linear (f := State.runtime) Runtime.header_inSpace
     (encState_runtime_budget enc (budget_id (.refl _)))
 
 /-- The virtual width is computed without allocating the virtual input. -/
 theorem width_inSpace (enc : σ ↪ List Bool) :
-    ComputableInSpace (fun s : State σ => Evaluator.width (data s)) (encState enc) encNat
+    ComputableInSpaceWithOutput (fun s : State σ => Evaluator.width (data s)) (encState enc) encNat
       (fun s => (encState enc s).length) :=
   budget_comp_linear Evaluator.width_data_inSpace (data_inSpace enc)
 
 /-- The optional-read adapter has a native certificate from the outer query certificate alone. -/
 theorem symbol_inSpace (enc : σ ↪ List Bool)
-    (hq : ComputableInSpace M.query enc encNat (fun s => (enc s).length)) :
-    ComputableInSpace (fun p : State σ × Option Bool => symbol M p.1 p.2)
+    (hq : ComputableInSpaceWithOutput M.query enc encNat (fun s => (enc s).length)) :
+    ComputableInSpaceWithOutput (fun p : State σ × Option Bool => symbol M p.1 p.2)
       (encStateRead (encState enc)) (encSilentOption encBool)
       (fun p => (encStateRead (encState enc) p).length) := by
   have := data_inSpace enc
@@ -219,22 +219,22 @@ theorem symbol_inSpace (enc : σ ↪ List Bool)
 /-- Native certificates for every simulator component; all outer continuations are arbitrary.
 Only ordinary native outer component certificates are premises, never substitution certificates. -/
 theorem components_inSpace (enc : σ ↪ List Bool)
-    (hq : ComputableInSpace M.query enc encNat (fun s => (enc s).length))
-    (hn : ComputableInSpace M.next (encStateRead enc) enc
+    (hq : ComputableInSpaceWithOutput M.query enc encNat (fun s => (enc s).length))
+    (hn : ComputableInSpaceWithOutput M.next (encStateRead enc) enc
       (fun p => (encStateRead enc p).length))
-    (he : ComputableInSpace M.emit (encStateRead enc) encBits
+    (he : ComputableInSpaceWithOutput M.emit (encStateRead enc) encBits
       (fun p => (encStateRead enc p).length))
-    (hh : ComputableInSpace M.halted enc encBool (fun s => (enc s).length))
-    (hf : ComputableInSpace M.finish enc encBits (fun s => (enc s).length)) :
-    ComputableInSpace (machine M).query (encState enc) encNat
+    (hh : ComputableInSpaceWithOutput M.halted enc encBool (fun s => (enc s).length))
+    (hf : ComputableInSpaceWithOutput M.finish enc encBits (fun s => (enc s).length)) :
+    ComputableInSpaceWithOutput (machine M).query (encState enc) encNat
       (fun s => (encState enc s).length) ∧
-    ComputableInSpace (machine M).next (encStateRead (encState enc))
+    ComputableInSpaceWithOutput (machine M).next (encStateRead (encState enc))
       (encState enc) (fun p => (encStateRead (encState enc) p).length) ∧
-    ComputableInSpace (machine M).emit (encStateRead (encState enc))
+    ComputableInSpaceWithOutput (machine M).emit (encStateRead (encState enc))
       encBits (fun p => (encStateRead (encState enc) p).length) ∧
-    ComputableInSpace (machine M).halted (encState enc) encBool
+    ComputableInSpaceWithOutput (machine M).halted (encState enc) encBool
       (fun s => (encState enc s).length) ∧
-    ComputableInSpace (machine M).finish (encState enc) encBits
+    ComputableInSpaceWithOutput (machine M).finish (encState enc) encBits
       (fun s => (encState enc s).length) := by
   have := Runtime.halted_inSpace
   have := Runtime.query_inSpace
@@ -332,13 +332,13 @@ theorem length_run_le (enc : σ ↪ List Bool) (p : Input) (T B : ℕ)
 shared across all runtime headers and original inputs. The only semantic premises are the outer
 machine's own termination/output and saved-state bound; no oracle or substitution is assumed. -/
 theorem computableInSpace (enc : σ ↪ List Bool)
-    (hq : ComputableInSpace M.query enc encNat (fun s => (enc s).length))
-    (hn : ComputableInSpace M.next (encStateRead enc) enc
+    (hq : ComputableInSpaceWithOutput M.query enc encNat (fun s => (enc s).length))
+    (hn : ComputableInSpaceWithOutput M.next (encStateRead enc) enc
       (fun p => (encStateRead enc p).length))
-    (he : ComputableInSpace M.emit (encStateRead enc) encBits
+    (he : ComputableInSpaceWithOutput M.emit (encStateRead enc) encBits
       (fun p => (encStateRead enc p).length))
-    (hh : ComputableInSpace M.halted enc encBool (fun s => (enc s).length))
-    (hf : ComputableInSpace M.finish enc encBits (fun s => (enc s).length))
+    (hh : ComputableInSpaceWithOutput M.halted enc encBool (fun s => (enc s).length))
+    (hf : ComputableInSpaceWithOutput M.finish enc encBits (fun s => (enc s).length))
     {β : Type} (encOut : β ↪ List Bool) (f : Input → β) (T B : Input → ℕ)
     (hhalt : ∀ p, M.halted
       (M.run (word p.val.original p.val.data.cut p.val.data.suffix) (T p)) = true)

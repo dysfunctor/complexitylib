@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 public import CslibFrontier.Crypto.Protocols.MPC.Beaver
+public import CslibFrontier.Crypto.Protocols.MPC.OTMultiplication.Basis
 public import CslibFrontier.Crypto.Protocols.MPC.SharedMul
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.ZMod.Basic
@@ -71,7 +72,8 @@ differences:
 * `Cslib.Crypto.Protocols.MPC.otBitWidth`, `Cslib.Crypto.Protocols.MPC.zmodToBits`:
   canonical bit-width `⌈log₂ q⌉` and little-endian binary decomposition of `ZMod q` via
   `BitString.indexBits`.
-* `Cslib.Crypto.Protocols.MPC.otMul2SenderPairs`: Gilboa 1-out-of-2 OT message pairs.
+* `Cslib.Crypto.Protocols.MPC.otMul2SenderPairs`: Gilboa 1-out-of-2 OT message pairs (specializing
+  `otMul2BasisPairs` to the binary basis `2^i`).
 * `Cslib.Crypto.Protocols.MPC.otMul2BitsFunctionality`,
   `Cslib.Crypto.Protocols.MPC.otMul2BitsProtocol`, `Cslib.Crypto.Protocols.MPC.otMul2BitsSim`,
   `Cslib.Crypto.Protocols.MPC.otMul2Functionality`, `Cslib.Crypto.Protocols.MPC.otMul2Protocol`,
@@ -91,7 +93,8 @@ differences:
 * `Cslib.Crypto.Protocols.MPC.val_equivFin_zmodToBits`: binary decomposition correctness for
   `zmodToBits`.
 * `Cslib.Crypto.Protocols.MPC.otMul2_correct`, `Cslib.Crypto.Protocols.MPC.otMul2ZMod_correct`:
-  exact algebraic reconstruction `(∑ i, r i) + (∑ i, t i) = a * b` for every mask vector `r`.
+  exact algebraic reconstruction `(∑ i, r i) + (∑ i, t i) = a * b` for binary decomposition
+  (specializing `otMul2Basis_correct`).
 * `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_otMul2Bits`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_otMul2`: full-coalition perfect
   semi-honest privacy of `otMul2BitsProtocol` and `otMul2Protocol` in `batchOTWorld`.
@@ -148,7 +151,14 @@ open scoped ENNReal
 `m_{i, 0} = -r i` and `m_{i, 1} = a * 2^i - r i`. -/
 @[expose] def otMul2SenderPairs {R : Type*} [Ring R] {k : ℕ} (a : R) (r : Fin k → R) :
     Fin k → Bool → R :=
-  fun i bit => (if bit then a * (2 : R) ^ (i : ℕ) else 0) - r i
+  otMul2BasisPairs (fun i => (2 : R) ^ (i : ℕ)) a r
+
+private theorem sum_bitString_pow2 {R : Type*} [Ring R] {k : ℕ} (bits : BitString k) :
+    (∑ i : Fin k, if bits i then (2 : R) ^ (i : ℕ) else 0) = (BitString.equivFin k bits : ℕ) := by
+  simp only [BitString.val_equivFin_eq_sum, Nat.cast_sum, Nat.cast_mul, Nat.cast_pow,
+    Nat.cast_ofNat]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  cases bits i <;> simp
 
 /-- **Gilboa (1999) algebraic correctness:** for every `a : R`, `bits : BitString k`, and
 mask vector `r : Fin k → R`, the local additive shares `∑ i, r i` and
@@ -157,10 +167,7 @@ theorem otMul2_correct {R : Type*} [Ring R] {k : ℕ} (a : R) (bits : BitString 
     (r : Fin k → R) :
     (∑ i : Fin k, r i) + (∑ i : Fin k, otMul2SenderPairs a r i (bits i)) =
       a * (BitString.equivFin k bits : ℕ) := by
-  simp only [otMul2SenderPairs, BitString.val_equivFin_eq_sum, Nat.cast_sum, Nat.cast_mul,
-    Nat.cast_pow, Nat.cast_ofNat, ← Finset.sum_add_distrib, add_sub_cancel, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  cases bits i <;> simp
+  rw [otMul2SenderPairs, otMul2Basis_correct, sum_bitString_pow2]
 
 /-- Corollary for `b : ZMod q`: decomposing `b` into `otBitWidth q` bits yields additive shares
 summing identically to `a * b` for every mask vector `r`. -/
@@ -171,23 +178,20 @@ theorem otMul2ZMod_correct {q : ℕ} [NeZero q] (a b : ZMod q)
       a * b := by
   rw [otMul2_correct, val_equivFin_zmodToBits, ZMod.natCast_zmod_val]
 
-private def otMul2MaskEquiv {R : Type*} [Ring R] {k : ℕ} (a : R) (bits : BitString k) :
+private abbrev otMul2MaskEquiv {R : Type*} [Ring R] {k : ℕ} (a : R) (bits : BitString k) :
     (Fin k → R) ≃ (Fin k → R) :=
-  Function.Involutive.toPerm (fun r i => otMul2SenderPairs a r i (bits i)) fun _ =>
-    funext fun _ => sub_sub_cancel _ _
+  otMul2BasisMaskEquiv (fun i => (2 : R) ^ (i : ℕ)) a bits
 
 private theorem otMul2SenderPairs_maskEquiv {R : Type*} [Ring R] {k : ℕ} (a : R)
     (bits : BitString k) (t : Fin k → R) :
     (fun i => otMul2SenderPairs a (otMul2MaskEquiv a bits t) i (bits i)) = t :=
-  (otMul2MaskEquiv a bits).right_inv t
+  otMul2BasisPairs_maskEquiv (fun i => (2 : R) ^ (i : ℕ)) a bits t
 
 private theorem otMul2Share0_maskEquiv {R : Type*} [Ring R] {k : ℕ} (a : R)
     (bits : BitString k) (t : Fin k → R) :
     (∑ i : Fin k, otMul2MaskEquiv a bits t i) =
       a * (BitString.equivFin k bits : ℕ) - ∑ i : Fin k, t i := by
-  have h := otMul2_correct a bits (otMul2MaskEquiv a bits t)
-  rw [otMul2SenderPairs_maskEquiv] at h
-  exact eq_sub_of_add_eq h
+  rw [otMul2MaskEquiv, otMul2Basis_share0_maskEquiv, sum_bitString_pow2]
 
 /-! ### Simulation helper lemmas for shifted additive share sums -/
 

@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Classes.Space.PolyLog
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
-import CslibFrontier.Computability.Complexity.Classes.Time
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
 import CslibFrontier.Foundations.Data.Nat.Log

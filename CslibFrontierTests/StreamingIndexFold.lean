@@ -60,7 +60,7 @@ example {β : Type} (enc : β ↪ List Bool) (body : ℕ × β → β) (initial 
 
 private noncomputable def keepCertificate :
     NativeCertificate (fun p : ℕ × Bool => p.2) (encProd encNat encBool) encBool :=
-  NativeCertificate.linear (ComputableInO.snd encNat encBool)
+  NativeCertificate.linear (ComputableInOWithOutput.snd encNat encBool)
 
 -- Binary carry has quadratic successor TIME (`32`) and linear charged WORKSPACE (`20`).
 example :

@@ -33,7 +33,8 @@ once.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability
 
@@ -180,4 +181,4 @@ theorem countP_environments (Q : Environment P 3 → Prop) [DecidablePred Q] (te
       rw [ofCoords_congr hv (validCoords_coord σ) hd, ofCoords_coord]
     exact ⟨⟨i, hi⟩, mem_filter.2 ⟨mem_univ _, (h i hi).2 ⟨hv, ho ▸ (mem_filter.1 hσ).2⟩⟩, ho⟩
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

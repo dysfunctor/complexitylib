@@ -229,8 +229,8 @@ circuit tests of size `2 ^ O(n)`, uniform seed sets of size `2 ^ O(n)` (`hΩ`) a
 of `2 ^ (-O(n))` above `1 / 2 + q / 2 ^ (n + 1)` (`hgap`) make the low-agreement property
 `P/poly`-natural. The `hgap`, `O(n)`-bit seed and nonuniform `P/poly` restrictions keep it from
 the non-trivial learners of Theorem 8, whose complexity distinguisher is
-`UniformLearning.HasNontrivialLearner.exists_isComplexityDistinguisher`; natural properties from
-them are open on [#9175](https://github.com/cslib-community/cslib-frontier/issues/9175). -/
+`UniformLearning.HasNontrivialLearner.exists_isComplexityDistinguisher`; Theorem 8 does not
+supply natural properties from them, and none are formalized. -/
 theorem isNatural_PPoly_lowAgreement_of_card_le_of_gap {A : ∀ n, QueryLearner (Fin n) (Ω n)}
     {q t : ℕ → ℕ} {ε δ : ℕ → ℝ} {c : ℕ} (hΩ : ∀ n, Fintype.card (Ω n) ≤ 2 ^ (c * (n + 1)))
     (ht : ∀ n, t n ≤ 2 ^ (c * (n + 1))) (hA : ∀ n, (A n).HasCircuitTests (q n) (t n))
@@ -285,8 +285,7 @@ low-agreement property is `P/poly`-natural and useful against `SIZE s`.
 Weak `(1 / 2 - 1 / n ^ k, 1 / n)` learners strictly violate `hgap` for all `k ≥ 2, n ≥ 2`, `hΩ`
 excludes `ω(n)`-bit randomized learners, `QueryLearner.bestOf` amplification and `cikkLearner`, and
 constructivity is nonuniform `P/poly` rather than uniform `BPP`- or `P`-natural. Natural properties
-from weak learners are open on
-[#9175](https://github.com/cslib-community/cslib-frontier/issues/9175). -/
+from weak learners are not formalized. -/
 theorem isNatural_PPoly_and_isUseful_SIZE_of_card_le_of_gap
     {A : ∀ n, QueryLearner (Fin n) (Ω n)} {q t s : ℕ → ℕ}
     {ε δ : ℕ → ℝ} {c : ℕ} (hΩ : ∀ n, Fintype.card (Ω n) ≤ 2 ^ (c * (n + 1)))

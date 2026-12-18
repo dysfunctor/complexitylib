@@ -43,7 +43,7 @@ public section
 
 namespace Turing.MultiTapeTM
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 private def countdown : QueryMachine ℕ where
   init := 0
@@ -137,10 +137,10 @@ private theorem ComputableInTimeAndSpace.flatMap_range_binaryIndex {σ : Type} {
       exact Nat.size_le_size (by omega)
     dsimp only [S]
     omega
-  have hn : ComputableInSpace (@bumpIndex σ) (encProd enc encNat) (encProd enc encNat)
+  have hn : ComputableInSpaceWithOutput (@bumpIndex σ) (encProd enc encNat) (encProd enc encNat)
       (fun p => (encProd enc encNat p).length) := by space [bumpIndex]
   obtain ⟨tn, cn, hn, _⟩ := hn
-  have hf : ComputableInSpace (fun _ : σ × ℕ => ([] : List Bool)) (encProd enc encNat)
+  have hf : ComputableInSpaceWithOutput (fun _ : σ × ℕ => ([] : List Bool)) (encProd enc encNat)
       encBits (fun _ => 0) := constZero []
   obtain ⟨tf, cf, hf, _⟩ := hf
   obtain ⟨C, h⟩ := ComputableInTimeAndSpace.iterate_unary_stream_sum hn he hf
@@ -168,14 +168,14 @@ The count is supplied in unary by a logspace computation. -/
 theorem ComputableInLogSpace.flatMap_range {α σ : Type} {encIn : α ↪ List Bool}
     {enc : σ ↪ List Bool} {params : α → σ} {count : α → ℕ} {emit : σ × ℕ → List Bool}
     {t : σ × ℕ → ℕ} {c : ℕ}
-    (hp : ComputableInSpace params encIn enc (fun a => Nat.log2 (encIn a).length))
+    (hp : ComputableInSpaceWithOutput params encIn enc (fun a => Nat.log2 (encIn a).length))
     (hr : ComputableInLogSpace count encIn encUnary)
     (he : ComputableInTimeAndSpace emit (encProd enc encNat) encBits t
       (fun p => c * ((encProd enc encNat p).length + 1))) :
     ComputableInLogSpace (fun a => (List.range (count a)).flatMap fun i => emit (params a, i))
       encIn encBits := by
-  obtain ⟨tp, cp, hp, hplen⟩ := hp
-  have hpf : ComputableInLogSpace params encIn enc := ⟨tp, cp, hp⟩
+  have hpf : ComputableInLogSpace params encIn enc := hp.computableInSpace
+  obtain ⟨_, cp, -, hplen⟩ := hp
   have hargs := ComputableInLogSpace.pair (ComputableInLogSpace.pair hpf
     (ComputableInLogSpace.const (encMid := encNat) 0)) hr
   obtain ⟨_, cr, _, hb⟩ := hr.unaryToBinary_inSpace
@@ -219,7 +219,7 @@ private theorem log2_encProd_nat_le {σ : Type} (e : σ ↪ List Bool) (p : ℕ 
   omega
 
 private theorem expandUnaryPrefix_inBigO {σ : Type} (e : σ ↪ List Bool) :
-    ∃ tL, ComputableInBigO Prod.fst (encProd encNat e) (encDelimited encUnary) tL
+    ∃ tL, ComputableInO Prod.fst (encProd encNat e) (encDelimited encUnary) tL
       (fun p => p.1.size + (e p.2).length.log2) := by
   obtain ⟨_, c1, hnat⟩ := exists_computableInTimeAndSpace_natToUnary
   obtain ⟨_, c2, hdelim⟩ :=
@@ -246,7 +246,7 @@ private theorem expandUnaryPrefix_inBigO {σ : Type} (e : σ ↪ List Bool) :
     (encProd encNat e) encNat (fun p => e p.2) fun _ => rfl
   obtain ⟨c4, hleft⟩ := hfst.comp_space hnatDelim'
   set C1 := c3 * (c1 + c2 + 5)
-  refine ⟨_, ComputableInBigO.of_bounds hleft (.refl _)
+  refine ⟨_, ComputableInO.of_bounds hleft (.refl _)
     (S := fun p : ℕ × σ => p.1.size + (e p.2).length.log2) ⟨c4 * (C1 + 7), fun p => by
       have h1 := log2_encProd_nat_le e p
       have h2 : (encNat ((encNat p.1).length + 1)).length ≤ p.1.size + 1 :=
@@ -265,11 +265,11 @@ in work space `O(n.size + (e x).length.log2 + (encOut (f (n, x))).length)` witho
 theorem ComputableInLogSpace.inSpace_of_unary {σ β : Type} {e : σ ↪ List Bool}
     {encOut : β ↪ List Bool} {f : ℕ × σ → β}
     (hf : ComputableInLogSpace f (encProd encUnary e) encOut) :
-    ComputableInSpace f (encProd encNat e) encOut
+    ComputableInSpaceWithOutput f (encProd encNat e) encOut
       (fun p => p.1.size + (e p.2).length.log2 + (encOut (f p)).length) := by
   obtain ⟨_, hleftB⟩ := expandUnaryPrefix_inBigO e
   obtain ⟨tR, cR, hright⟩ := ComputableInLogSpace.snd encNat e
-  have hrightB : ComputableInBigO Prod.snd (encProd encNat e) e tR
+  have hrightB : ComputableInO Prod.snd (encProd encNat e) e tR
       (fun p => p.1.size + (e p.2).length.log2) := by
     refine ⟨3 * cR + 1, hright.mono (fun p => by nlinarith) fun p => ?_⟩
     have h1 := log2_length_encProd_le encNat e p

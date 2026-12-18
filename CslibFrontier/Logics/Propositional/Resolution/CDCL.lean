@@ -23,8 +23,9 @@ The steps (`Cslib.Algorithms.Lean.CDCL.EagerStep`) are:
 
 * **unit propagation**, while no clause is false;
 * **decide**, only if no clause is false and no unit propagation applies;
-* **restart**, only if no clause is false: at any such state, not only after a conflict, as in
-  Algorithm 1 of [PipatsrisawatDarwiche2011];
+* **restart** whenever the current trail falsifies no clause. This permits a restart even
+  when unit propagation would expose a contradiction. Algorithm 1 of [PipatsrisawatDarwiche2011]
+  (preprint, pp. 6–7, lines 4–14) checks for such a contradiction before considering a restart.
 * **fail**, if a clause is false and there is no decision;
 * **learn and backjump**, at a conflict, for a clause allowed by the learning scheme that is an
   *asserting clause* (`Cslib.Algorithms.Lean.CDCL.IsAssertingClause`): it follows from the

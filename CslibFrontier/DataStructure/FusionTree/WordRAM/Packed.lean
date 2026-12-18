@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.Packing
 public import CslibFrontier.Computability.WordRAM.Structured
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Tactic.Ring
-import Mathlib.Tactic.Linarith
 
 /-!
 # Guarded parallel comparison for fusion trees
@@ -163,23 +161,39 @@ theorem parallelCompareResult_guard {b n q i : ℕ} (s : ℕ → ℕ) (x : Data 
   simpa [parallelCompareResult, Data.set] using packedDifference_guard s hs hq hi
 
 /-- Actual checked-overflow execution in exactly two instructions, from arbitrary memory.
-The total packed width must fit a word; input delivery is the caller's responsibility. -/
-theorem parallelCompare_exec {w b n q : ℕ} (s : ℕ → ℕ) (x : Data 5)
+The node must be nonempty (`0 < n`) and the total packed width must fit a word, so every input and
+output register holds a `w`-bit word; input delivery is the caller's responsibility. -/
+theorem parallelCompare_exec {w b n q : ℕ} (s : ℕ → ℕ) (x : Data 5) (hn : 0 < n)
     (hs : ∀ i < n, s i < 2 ^ b) (hq : q < 2 ^ b) (hw : (b + 1) * n ≤ w)
     (hxq : x.regs 0 = q) (hxn : x.regs 1 = packedNode b n s)
     (hxm : x.regs 2 = queryMultiplier b n) :
-    Exec w parallelCompareCode x (parallelCompareResult x b n s q) 2 := by
+    Exec w parallelCompareCode x (parallelCompareResult x b n s q) 2 ∧
+      ∀ i, Fits w ((parallelCompareResult x b n s q).regs i) := by
+  have hb_le : b ≤ w := Nat.le_of_succ_le ((Nat.le_mul_of_pos_right (b + 1) hn).trans hw)
+  have hqf : Fits w q := hq.trans_le (Nat.pow_le_pow_right (by decide) hb_le)
+  have hnf : Fits w (packedNode b n s) :=
+    (packedNode_lt s hs).trans_le (Nat.pow_le_pow_right (by decide) hw)
+  have hmf : Fits w (queryMultiplier b n) :=
+    (queryMultiplier_lt b n).trans_le (Nat.pow_le_pow_right (by decide) hw)
   have hm : Fits w (q * queryMultiplier b n) :=
     (query_mul_multiplier_lt hq).trans_le (Nat.pow_le_pow_right (by decide) hw)
   have hd : Fits w (packedDifference b n s q) :=
     (packedDifference_lt s hs).trans_le (Nat.pow_le_pow_right (by decide) hw)
-  exact .seq (show Exec w (.op (.bin .mul 3 0 2)) x (x.set 3 (q * queryMultiplier b n)) 1 by
+  refine ⟨.seq (show Exec w (.op (.bin .mul 3 0 2)) x (x.set 3 (q * queryMultiplier b n)) 1 by
       simpa only [hxq, hxm, BinOp.eval] using Exec.bin (x := x) (d := 3) (i := 0) (j := 2)
         (f := .mul) (by simpa only [BinOp.eval, hxq, hxm] using hm))
     (show Exec w (.op (.bin .sub 4 1 3)) (x.set 3 (q * queryMultiplier b n))
         (parallelCompareResult x b n s q) 1 by
       simpa [parallelCompareResult, packedDifference, hxn, Data.set] using
         Exec.bin (x := x.set 3 (q * queryMultiplier b n)) (d := 4) (i := 1) (j := 3) (f := .sub)
-          (by simpa [packedDifference, hxn, Data.set] using hd))
+          (by simpa [packedDifference, hxn, Data.set] using hd)),
+    fun i => ?_⟩
+  rcases i with ⟨_ | _ | _ | _ | _ | _, hi⟩
+  · simpa [parallelCompareResult, hxq] using hqf
+  · simpa [parallelCompareResult, hxn] using hnf
+  · simpa [parallelCompareResult, hxm] using hmf
+  · simpa [parallelCompareResult] using hm
+  · simpa [parallelCompareResult] using hd
+  · omega
 
 end Cslib.DataStructure.FusionTree.WordRAM

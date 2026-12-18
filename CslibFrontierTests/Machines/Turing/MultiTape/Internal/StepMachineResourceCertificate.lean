@@ -37,9 +37,9 @@ def emitter : StepMachine Bool Bool Bool where
 -- It does not quantify an unencoded runtime width or a family of finite lookup machines.
 private theorem finiteCertificate {α β : Type*} [Finite α] {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} (f : α → β) :
-    ComputableInO f encIn encOut (fun _ => 1) (fun _ => 1) := by
+    ComputableInOWithOutput f encIn encOut (fun _ => 1) (fun _ => 1) := by
   obtain ⟨c, hc⟩ := computableInTimeAndSpace_of_finite (encIn := encIn) (encOut := encOut) f
-  refine ComputableInO.of_bounds hc c (fun _ => by dsimp; omega)
+  refine ComputableInOWithOutput.of_bounds hc c (fun _ => by dsimp; omega)
     (fun _ => by simp) (fun a => ?_)
   have hl := hc.length_le a
   dsimp at hl ⊢
@@ -88,12 +88,13 @@ theorem halts (word : List Bool) : emitter.HaltsAt word (word.length + 1) := by
 -- Whole-run uncharged BigO contract, refutation of the charged O analogue, and zero-round halted
 -- initializer path.
 example :
-    ComputableInBigO (id : List Bool → List Bool) encBits encBits List.length (fun _ => 1) ∧
-    (¬ ComputableInO (id : List Bool → List Bool) encBits encBits List.length (fun _ => 1)) ∧
-    (∃ t, ComputableInBigO (fun _ : List Bool => ([] : List Bool))
+    ComputableInO (id : List Bool → List Bool) encBits encBits List.length (fun _ => 1) ∧
+    (¬ ComputableInOWithOutput (id : List Bool → List Bool) encBits encBits List.length
+      (fun _ => 1)) ∧
+    (∃ t, ComputableInO (fun _ : List Bool => ([] : List Bool))
       encBits encBits t (fun _ => 1)) := by
   refine ⟨?_, ?_, ?_⟩
-  · have h := certificate.computableInBigO (encIn := encBits) (encOut := encBits)
+  · have h := certificate.computableInO (encIn := encBits) (encOut := encBits)
       (id : List Bool → List Bool) (fun w => w.length + 1) halts
       (fun w => (finish w).2.symm)
       (tMax := fun _ => 1) (sMax := fun _ => 1) (by intros; exact ⟨le_rfl, le_rfl⟩)
@@ -102,8 +103,8 @@ example :
     have h := hlen (List.replicate (2 * c + 1) false)
     simp only [id_eq, encBits_apply, List.length_replicate, Nat.one_add] at h
     omega
-  · refine ⟨_, certificate.computableInBigO_of_init (encIn := encBits) (encOut := encBits)
-      (ComputableInO.constZero true) (fun _ => []) (fun _ => 0)
+  · refine ⟨_, certificate.computableInO_of_init (encIn := encBits) (encOut := encBits)
+      (ComputableInOWithOutput.constZero true) (fun _ => []) (fun _ => 0)
       (tMax := fun _ => 1) (sMax := fun _ => 1) ?_ ?_ ?_⟩
     · intro w
       simp [StepMachine.HaltsAt, StepMachine.run, StepMachine.initCfg, StepMachine.withInit,

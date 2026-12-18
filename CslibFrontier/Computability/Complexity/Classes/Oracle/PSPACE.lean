@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -586,7 +587,7 @@ theorem ComputableInPolyTimeWithOracle.computableInPolySpaceWithOracle {A : Set 
     (hf : ComputableInPolyTimeWithOracle A f input output) :
     ComputableInPolySpaceWithOracle A f input output := by
   obtain ⟨prog, hcert, hprog⟩ := hf
-  obtain ⟨_, k, State, hfin, machine, c, d, htidy⟩ := hcert.oraclePhase
+  obtain ⟨_, k, State, hfin, machine, c, d, htidy⟩ := hcert.isOraclePPTOn.oraclePhase
   let T : α → ℕ := fun a => c * ((input a).length + 1) ^ d
   refine ⟨k, State, hfin, machine, fun a => T a + 2, by growth_poly, fun a => ?_⟩
   obtain ⟨h_in, cfg, hrep, hmem⟩ := exists_represents_mem_support machine A (T a)

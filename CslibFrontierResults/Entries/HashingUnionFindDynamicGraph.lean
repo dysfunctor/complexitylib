@@ -57,8 +57,7 @@ register_result "cuckoo-pseudoforest-and-capacitated-placement" where
     only; random-graph load thresholds and Word-RAM runtime are not claimed."
 
 register_result "simple-tabulation-kwise-and-four-tuple-dichotomy" where
-  title := "Simple tabulation hashing is exactly 3-wise independent with an XOR-rectangle \
-    4-tuple dichotomy"
+  title := "Simple tabulation hashing, 3-wise independence and the 4-tuple dichotomy"
   topic := "data structures"
   sources := [
     { paper := PatrascuThorup2012,
@@ -130,50 +129,58 @@ register_result "three-wise-linear-probing-log-lower-bound" where
     runtime."
 
 register_result "disjoint-set-two-param-inverse-ackermann-lower-bound" where
-  title := "Two-parameter Ω(m · α(m, n)) lower bound and Θ(m · α(m, n)) pincer for disjoint-set \
-    forests"
+  title := "Memoryless ancestor-rewiring disjoint-set forests: Ω(m · α(m, n)) lower bound at all \
+    m ≥ n ≥ 1, and worst-case Θ(m · α(m, n)) for path compression with union by rank"
   topic := "data structures"
   sources := [
     { paper := Tarjan1977,
-      theorem := "§5 (lower-bound setting; formalization proves a narrower memoryless \
-        AdversaryPolicy analogue along sparse sizes rather than Theorems 5.3–5.4 for general \
-        separable reference machines and arbitrary m ≥ n ≥ 1)",
+      theorem := "after §5 Theorem 5.4 (formalization proves the analogue for the narrower \
+        memoryless AdversaryPolicy class at all m ≥ n ≥ 1, not the theorem for general separable \
+        reference machines)",
       locator := "Stanford CS-TR-77-603 (March 1977), §5 pp. 25–32 [PDF pp. 27–34]" }
   ]
   theorems := [
-    Cslib.DataStructure.DisjointSet.LowerBound.exists_standardCompressions_valid,
-    Cslib.DataStructure.DisjointSet.LowerBound.exists_validForestExec_hardSchedule,
+    Cslib.DataStructure.DisjointSet.LowerBound.exists_rankedForestExec_omega_inverseAckermann,
     Cslib.DataStructure.DisjointSet.LowerBound.pathHalving_and_pathSplitting_omega_inverseAckermann,
     Cslib.DataStructure.DisjointSet.LowerBound.unionFind_twoParam_inverseAckermann_pincer,
     Cslib.DataStructure.DisjointSet.LowerBound.not_exists_linear_bound_unionFind
   ]
   corollaries := [
+    Cslib.DataStructure.DisjointSet.LowerBound.exists_standardCompressions_valid,
+    Cslib.DataStructure.DisjointSet.LowerBound.exists_validForestExec_hardSchedule,
     Cslib.DataStructure.DisjointSet.LowerBound.le_inverseAckermannTwo_hardParams,
-    Cslib.DataStructure.DisjointSet.LowerBound.inverseAckermannTwo_hardParams_le,
+    Cslib.DataStructure.DisjointSet.LowerBound.inverseAckermannTwo_le_of_log_le,
     Cslib.DataStructure.DisjointSet.LowerBound.colorCrossings_coarse_add_one_le,
     Cslib.DataStructure.DisjointSet.LowerBound.runSameList_total_le_linear
   ]
   review := .recorded
-  reviewNote := "Inspected 2026-12-11 against Tarjan1977 Stanford CS-TR-77-603 (48 pp., SHA-256 \
-    472af3b45c910aa0, §5 pp. 25–32 [PDF pp. 27–34]) and Seidel2006 EWCG 2006 slides (SHA-256 \
-    14d93e998f6d8fb7, upper bounds only; dropped from sources). Kept at .recorded under Faithful \
-    Headlines Rule 2: AdversaryPolicy is restricted to memoryless-on-forest-state strict-ancestor \
-    rewiring along Ackermann-sparse sizes N = 2 ^ hardRank k (4 ^ (k - 1) * q) (not general \
-    separable reference machines for arbitrary m ≥ n ≥ 1 as in Tarjan1977 Theorems 5.3–5.4), and \
-    the upper bound in unionFind_twoParam_inverseAckermann_pincer uses array-backed \
-    UnionFind.tarjan_run_two_param rather than Tarjan1977 §4 Theorem 4.1's pure reference machine."
-  scope := "Zero-Real, computable lower bound in the memoryless-on-forest-state separable \
-    strict-ancestor-rewiring pointer-forest model AdversaryPolicy (no auxiliary node state, \
-    narrower than general separable reference machines in Tarjan1977/Tarjan1979) covering full \
-    path compression, path halving, and path splitting (algorithms of TarjanVanLeeuwen1984), \
-    paired with the matching two-parameter inverse-Ackermann pincer m * Nat.inverseAckermannTwo \
-    m N ≤ 2 * steps and steps ≤ m * (5 * Nat.inverseAckermannTwo m N + 2) on array-backed \
-    UnionFind.run (UnionFind.init N) (via UnionFind.tarjan_run_two_param, not a pure reference \
-    machine) along the sparse sequence N = 2 ^ hardRank k (4 ^ (k - 1) * q) (k ≥ 2, q ≥ 1; not \
-    arbitrary m ≥ n ≥ 1 as in Tarjan1977 Theorem 5.4), superlinearity at every density q : ℕ, \
-    and a linear 4 * qs.length + n pure-query contrast (CLRS2009). General reference-machine \
-    auxiliary state, Tarjan1977 §4 Theorem 4.1 / §5 Theorems 5.3–5.4, and cell-probe lower bounds \
-    are not claimed."
+  reviewNote := "Prior source check (2026-12-11): Tarjan1977 Stanford CS-TR-77-603 (48 pp., \
+    SHA-256 472af3b45c910aa0, §5 pp. 25–32 [PDF pp. 27–34]) and Seidel2006 EWCG 2006 slides \
+    (SHA-256 14d93e998f6d8fb7, upper bounds only; dropped from sources). Outside-authoring-fleet \
+    agent source delta check (not human review) by reviewer-codex-edemaine-17773 at \
+    66b757e5738dc0ef917daf6ff733f981a751edbb in \
+    https://github.com/cslib-community/cslib-frontier/pull/17773#pullrequestreview-6387161669 \
+    verified the locator and all-m ≥ n ≥ 1 analogue against Tarjan1977 §3 and §5 Theorem 5.4, \
+    noting the two meanings of m (total links and finds vs. m finds plus n - 1 intermixed unions) \
+    now recorded in scope and docstrings (no statement or proof changes after 66b757e573). Kept \
+    at .recorded under Faithful Headlines Rule 2: AdversaryPolicy is memoryless strict-ancestor \
+    rewiring, not Tarjan1977's separable reference machines, so Theorem 5.4 itself stays open."
+  scope := "For every AdversaryPolicy (linking rule and strict-ancestor find-path rewiring that \
+    depend only on the current forest, with no auxiliary node state) and all m ≥ n ≥ 1, some \
+    execution with nl + q = m total links and finds on n singletons charges q + c find-path node \
+    visits with m * Nat.inverseAckermannTwo m n ≤ 8 * (q + c). By contrast, Tarjan1977 §5 \
+    Theorem 5.4 has m finds intermixed with n - 1 unions and counts reference-machine instructions \
+    under the separated-record conditions. This covers full path compression, path halving and \
+    path splitting (algorithms of TarjanVanLeeuwen1984). For array-backed UnionFind.run \
+    (UnionFind.init n), unionFind_twoParam_inverseAckermann_pincer exhibits a client of total \
+    history length m with m * Nat.inverseAckermannTwo m n ≤ 8 * steps and the matching upper \
+    bound, while the universal upper bound steps ≤ m * (5 * Nat.inverseAckermannTwo m n + 2) for \
+    every client of length m is supplied separately by UnionFind.tarjan_run_two_param. \
+    Nat.inverseAckermannTwo is a constant-shift variant of Tarjan's α. Also registered: \
+    superlinearity at every density q : ℕ and a linear 4 * qs.length + n pure-query contrast \
+    (CLRS2009). Open and not claimed: the bound for general separable reference machines \
+    (Tarjan1977 §5 Theorems 5.3–5.4), the pure-reference-machine upper bound (§4 Theorem 4.1), and \
+    cell-probe lower bounds."
 
 register_result "even-shiloach-decremental-sssp-wordram" where
   title := "Even–Shiloach deterministic Word-RAM decremental bounded-distance SSSP"
@@ -203,38 +210,40 @@ register_result "even-shiloach-decremental-sssp-wordram" where
     scheme to positively-weighted directed multigraphs via a Fibonacci heap."
 
 register_result "neiman-solomon-dynamic-matching-wordram" where
-  title := "Neiman–Solomon deterministic Word-RAM fully dynamic (3/2)-approximate matching"
+  title := "Fully dynamic (3/2)-approximate matching in amortized O(√|E|) Word-RAM time per update \
+    (a variant after Neiman–Solomon)"
   topic := "data structures"
+  original := true
   sources := [
     { paper := NeimanSolomon2016,
       theorem := "§2 (no augmenting paths of length ≤ 3 ⇒ 3/2-approximate MCM, citing \
-        Hopcroft–Karp 1973 [13]; dynamic implementation uses amortized epoch rebuilds and static \
-        capacity O(n + mCap) rather than §3 Theorem 3.2 worst-case updates or §5 Theorem 5.1 \
-        dynamic O(n + |E|) space)",
+        Hopcroft–Karp 1973 [13]; background)",
       locator := "arXiv:1207.1277v2 (2013-02-18), §2 p. 3 [PDF p. 4]" }
   ]
   theorems := [
     Cslib.DataStructure.DynamicGraph.two_mul_opt_le_three_mul_card_of_no_len3_aug,
+    Cslib.DataStructure.DynamicGraph.neimanSolomon_runsOps_amortized,
     Cslib.DataStructure.DynamicGraph.neimanSolomon_matchedMate_worstCase,
     Cslib.DataStructure.DynamicGraph.neimanSolomon_matchingSize_worstCase
   ]
   review := .recorded
-  reviewNote := "Inspected 2026-12-11 against NeimanSolomon2016 arXiv:1207.1277v2 \
-    (https://arxiv.org/pdf/1207.1277.pdf, 14 pp., SHA-256 752e5e6d5602a132); dropped \
-    misattributed Berge1957 (NeimanSolomon2016 §2 attributes the length-3 augmenting-path \
-    3/2-approximation to Hopcroft–Karp 1973 [13]). Kept at .recorded under Faithful Headlines \
-    Rule 2: neimanSolomonImpl achieves amortized O(√(|E| + 1)) update time via epoch rebuilds \
-    rather than §3 Theorem 3.2's worst-case O(√(n + m)) bound, and allocates static-capacity \
-    O(n + mCap) space (5 * n + 12 * mCap words) rather than §5 Theorem 5.1's dynamic O(n + |E|) \
-    space in the current edge count."
-  scope := "Certified WordRAM.StateTransitionImpl (neimanSolomonImpl over Basis.exact, lifting \
-    via StateTransitionImpl.toStandard) implementing dynamicMatchingSpec for handle-addressed \
-    undirected dynamic graphs, maintaining a matching with no length-1 or length-3 augmenting \
-    paths (2 * |M*| ≤ 3 * |M|, two_mul_opt_le_three_mul_card_of_no_len3_aug, per \
-    NeimanSolomon2016 §2 citing HopcroftKarp1973) in static-capacity O(n + mCap) space \
-    (neimanSolomonSpace n mCap = 5 * n + 12 * mCap words; not dynamic O(n + |E|) space as in \
-    §5 Theorem 5.1) with worst-case ≤ 10 instruction matchedMate queries \
-    (neimanSolomon_matchedMate_worstCase), worst-case ≤ 8 instruction matchingSize queries \
-    (neimanSolomon_matchingSize_worstCase), and O(√(|E| + 1)) amortized update charge \
-    neimanSolomonCharge via epoch rebuilds. Worst-case (de-amortized) update bounds (§3 Theorem \
-    3.2), dynamic O(n + |E|) space (§5 Theorem 5.1), and (1 + ε)-approximations are not claimed."
+  reviewNote := "Compared by the author's agent on 2026-12-16 with NeimanSolomon2016 \
+    arXiv:1207.1277v2 (https://arxiv.org/pdf/1207.1277v2, 14 pp., SHA-256 752e5e6d5602a132); not \
+    an independent source check. The entry does not state Theorem 3.2 (§3), which maintains a \
+    3/2-approximate matching in worst-case O(√(n + m)) time per update, or Theorem 5.1 (§5), \
+    which maintains a maximal matching in amortized O(√m) time with O(n + m) space for the \
+    current edge count m. §1.1 of the paper credits a 3/2-approximation with amortized O(√m) \
+    updates to A. Anand (personal communication)."
+  scope := "Library variant, without a claim of novelty. neimanSolomon_runsOps_amortized: from \
+    zeroed memory and the empty graph on n vertices, any valid sequence of handle-addressed edge \
+    insertions, deletions and queries runs, after at most 38 initialization instructions, within \
+    the sum of 800 * (Nat.sqrt (2 * |E| + 2) + 4) + 2401 for each update of a graph with |E| \
+    edges, 11 for each matchedMate query and 9 for each matchingSize query. This bounds the \
+    total, not each update. Every state carries a matching with no augmenting path of length 1 \
+    or 3, so 2 * |M*| ≤ 3 * |M| for every matching M* \
+    (two_mul_opt_le_three_mul_card_of_no_len3_aug). Queries take at most 10 (matchedMate) and 8 \
+    (matchingSize) instructions in the worst case, without the final halt. The program is \
+    neimanSolomonSubroutine over Basis.exact, certified by neimanSolomonImpl; it uses 5 * n + 12 \
+    * mCap words for a fixed number mCap of edge handles, under the stated word-width \
+    conditions. Worst-case update bounds (Theorem 3.2), space linear in the current number of \
+    edges (Theorem 5.1) and (1 + ε)-approximations are not claimed."

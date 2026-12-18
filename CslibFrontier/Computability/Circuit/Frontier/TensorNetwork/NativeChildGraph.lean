@@ -33,7 +33,7 @@ theorem exists_builder : ∃ (k₁ k₂ C : ℕ) (program : Code .exact
       {B : Level (n * 2 ^ tagBits (2 ^ j)) (2 ^ next) (shrinkBits next tail)}
       (step : ShrinkVertexStep A B) {K : Type} [CommSemiring K] (N : A.Network K)
       (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ next)
-        (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+        (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
       (T : Tables) (child : ForbiddenRows.Arrays) (mem : ℕ → ℕ),
       let r := shrinkBits next tail
       let out := 2 ^ next

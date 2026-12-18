@@ -92,21 +92,21 @@ noncomputable def encCaller := encProd (encFinite (Fin 3)) encBool
 noncomputable def encCallee := encProd encBool (encProd encBool encBool)
 noncomputable def encState := encSum encCaller (encProd encCaller encCallee)
 
-example : ComputableInSpace machine.query encState encNat
+example : ComputableInSpaceWithOutput machine.query encState encNat
     (fun s => (encState s).length) :=
   QueryMachine.withCalls_query_inSpace caller reader request resume encCaller encCallee
-    (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-    (ComputableInSpace.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _)
 
-example : ComputableInSpace machine.halted encState encBool
+example : ComputableInSpaceWithOutput machine.halted encState encBool
     (fun s => (encState s).length) :=
   QueryMachine.withCalls_halted_inSpace caller reader request resume encCaller encCallee
-    (ComputableInSpace.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _)
 
-example : ComputableInSpace machine.finish encState encBits
+example : ComputableInSpaceWithOutput machine.finish encState encBits
     (fun s => (encState s).length) :=
   QueryMachine.withCalls_finish_inSpace caller reader request resume encCaller encCallee
-    (ComputableInSpace.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _)
 
 /-! The library states these certificates with the reducible names `QueryMachine.encWithCalls`
 and `QueryMachine.encStateRead`; goals spelled out with the combinators still match them, and
@@ -121,17 +121,19 @@ example (s : Caller ⊕ (Caller × Callee)) (b : Bool) :
     (QueryMachine.encStateRead encState (s, some b)).length = 2 * (encState s).length + 3 := by
   enc_len
 
-example : ComputableInSpace machine.next (encProd encState (encSilentOption encBool)) encState
+example :
+    ComputableInSpaceWithOutput machine.next (encProd encState (encSilentOption encBool)) encState
     (fun p => (encProd encState (encSilentOption encBool) p).length) :=
   QueryMachine.withCalls_next_inSpace caller reader request resume encCaller encCallee
-    (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-    (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-    (ComputableInSpace.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _)
 
-example : ComputableInSpace machine.emit (encProd encState (encSilentOption encBool)) encBits
+example :
+    ComputableInSpaceWithOutput machine.emit (encProd encState (encSilentOption encBool)) encBits
     (fun p => (encProd encState (encSilentOption encBool) p).length) :=
   QueryMachine.withCalls_emit_inSpace caller reader request resume encCaller encCallee
-    (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
 
 /-- The five composed certificates feed the existing compiler unchanged. -/
 example {α β : Type} (enc : α ↪ List Bool) (encOut : β ↪ List Bool)
@@ -144,17 +146,17 @@ example {α β : Type} (enc : α ↪ List Bool) (encOut : β ↪ List Bool)
     ∃ t c, ComputableInTimeAndSpace f enc encOut t (fun a => c * S a) := by
   apply machine.computableInSpace (encS := encState)
     (QueryMachine.withCalls_query_inSpace caller reader request resume encCaller encCallee
-      (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-      (ComputableInSpace.of_finite _))
+      (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
+      (ComputableInSpaceWithOutput.of_finite _))
     (QueryMachine.withCalls_next_inSpace caller reader request resume encCaller encCallee
-      (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-      (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-      (ComputableInSpace.of_finite _))
+      (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
+      (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
+      (ComputableInSpaceWithOutput.of_finite _))
     (QueryMachine.withCalls_emit_inSpace caller reader request resume encCaller encCallee
-      (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _))
+      (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _))
     (QueryMachine.withCalls_halted_inSpace caller reader request resume encCaller encCallee
-      (ComputableInSpace.of_finite _))
+      (ComputableInSpaceWithOutput.of_finite _))
     (QueryMachine.withCalls_finish_inSpace caller reader request resume encCaller encCallee
-      (ComputableInSpace.of_finite _)) time hhalt hf S hlog hsize
+      (ComputableInSpaceWithOutput.of_finite _)) time hhalt hf S hlog hsize
 
 end CslibFrontierTests.QueryMachineCall

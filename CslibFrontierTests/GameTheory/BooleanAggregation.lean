@@ -8,8 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.GameTheory.PredictionMarket.BooleanAggregation
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!

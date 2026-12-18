@@ -39,11 +39,11 @@ register_result "adaptive-krylov-sparse-linear-solving-wordram" where
     width-independent Word-RAM solver adaptiveKrylovProgram (Program .standard 32, \
     not_readsWidth_* / isRandFree_*) for canonical CSR SparseModPSystem inputs over prime fields \
     ZMod p (including p = 2 and n = 0). Under fitting word widths Fits w (p^2 + p + 4) and \
-    Fits w (dbase + 10n + 32), adaptiveKrylovProgram runs unconditionally with zero randomness in \
-    O(n + m) scratch space and O((d + 1) n (n + m) + (d + 1) log p) time (d = deg(minpolyVec A b) \
-    ≤ n), recovers minpolyVec A b, and certifies either a solution (status = 1) or a nonzero \
-    kernel vector (status = 2). The module also contains a deterministic single-projection step \
-    (projectedKrylovStepProgram, modeled after the scalar-recurrence pass of Wiedemann 1986 \
-    with Berlekamp–Massey synthesis) that takes a caller-supplied projection vector rather than \
-    sampling random projections; it is intentionally left as an unregistered step rather than a \
-    Wiedemann (1986) randomized-solver headline (tracked in #13029)."
+    Fits w (dbase + 10n + 32), the structured code leaves final memory unchanged outside the \
+    10n + 32 cells starting at dbase. This comparison of initial and final memory does not \
+    establish peak space. The deterministic program runs in O((d + 1) n (n + m) + (d + 1) \
+    log p) time (d = deg(minpolyVec A b) ≤ n), recovers minpolyVec A b, and certifies either \
+    a solution (status = 1) or a nonzero kernel vector (status = 2). The module also includes \
+    projectedKrylovStepProgram, a deterministic step based on the scalar recurrence in \
+    Wiedemann (1986) with Berlekamp–Massey synthesis. The caller supplies the projection vector. \
+    Formalizing the randomized solver remains open (#13029)."

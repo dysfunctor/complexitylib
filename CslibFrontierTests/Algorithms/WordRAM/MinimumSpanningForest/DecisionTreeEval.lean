@@ -220,14 +220,15 @@ private theorem dtTable3_leaf_entry (mask : ℕ) (hlen : (maskEdgePairs 3 mask).
     (hd0 : dtTable3 (dtTable3 (0 + mask) + 1) = 0)
     (hsub : ∀ j : Fin (maskEdgePairs 3 mask).length,
       dtTable3 (dtTable3 (0 + mask) + 2 + j.val) =
-        pairIdx (maskEdgePairs 3 mask)[j.val].1.val (maskEdgePairs 3 mask)[j.val].2.val)
+        Nat.pairIdx (maskEdgePairs 3 mask)[j.val].1.val (maskEdgePairs 3 mask)[j.val].2.val)
     (hleaf : dtTable3 (dtTable3 (0 + mask) + 2 + (maskEdgePairs 3 mask).length +
         2 * (2 ^ 0 - 1) + (1 - 2 ^ 0)) =
       maskOfFinset (Finset.univ : Finset (Fin (maskEdgePairs 3 mask).length))) :
     let entryPtr := dtTable3 (0 + mask); let pairs := maskEdgePairs 3 mask
     let e := pairs.length; let d := dtTable3 (entryPtr + 1)
     dtTable3 entryPtr = e ∧ d = optDepth (endsOfMask 3 mask) ∧
-    (∀ j (hj : j < e), dtTable3 (entryPtr + 2 + j) = pairIdx (pairs[j]).1.val (pairs[j]).2.val) ∧
+    (∀ j (hj : j < e),
+      dtTable3 (entryPtr + 2 + j) = Nat.pairIdx (pairs[j]).1.val (pairs[j]).2.val) ∧
     ∃ T : MSFDT e, T.IsComplete d ∧ T.Correct (endsOfMask 3 mask) ∧
       HoldsCompleteTree d (entryPtr + 2 + e)
         (entryPtr + 2 + e + 2 * (2 ^ d - 1)) d 1 dtTable3 T := by
@@ -245,7 +246,8 @@ private theorem dtTable3_holds : HoldsDTTable 3 0 dtTable3 := by
     | have hd2 : dtTable3 (dtTable3 (0 + 7) + 1) = 2 := by decide
       have hsub : ∀ j : Fin (maskEdgePairs 3 7).length,
           dtTable3 (dtTable3 (0 + 7) + 2 + j.val) =
-            pairIdx (maskEdgePairs 3 7)[j.val].1.val (maskEdgePairs 3 7)[j.val].2.val := by decide
+            Nat.pairIdx (maskEdgePairs 3 7)[j.val].1.val
+              (maskEdgePairs 3 7)[j.val].2.val := by decide
       refine ⟨by decide, hd2.trans k3_optDepth_eq_two.symm, fun j hj => hsub ⟨j, hj⟩,
         k3MaskTree, ?_, k3MaskTree_correct, ?_⟩
       · rw [hd2]

@@ -10,15 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 public import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dimension.LinearMap
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.Matrix.ToLin
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -28,18 +19,16 @@ import Mathlib.Tactic.Ring
 # Field-Independent Random Row-Sample Rank Lemma
 
 Proves the random row-sample rank lemma for systematic matroids `M([-I_m | M])` over an arbitrary
-field `F`: for `M ∈ F^{m × n}` (`m, n ≥ 1`) of primal girth `d = g(M_M)` and any column subset
-`X₀ ⊆ Fin n` of size `1 ≤ s < d`, sampling `T = ⌈2 m s / (d - s)⌉` i.i.d. uniform rows
-`y : Fin T → Fin m` yields `Pr[rank(M[y, X₀]) < s] ≤ 2 / s` and `E[rank(M[y, X₀])] ≥ s - 2`.
+field `F`: for `M ∈ F^{m × n}` and any column subset `X₀ ⊆ Fin n` of size `1 ≤ s < g(M_M)`
+(which forces `1 ≤ m`, `1 ≤ n`, and finite primal girth `d = g(M_M)`), sampling
+`T = ⌈2 m s / (d - s)⌉` i.i.d. uniform rows `y : Fin T → Fin m` yields
+`Pr[rank(M[y, X₀]) < s] ≤ 2 / s` and `E[rank(M[y, X₀])] ≥ s - 2`.
 
 ## Main results
 
 * `Cslib.Circuits.Linear.MatroidGirthLB.random_row_sample_rank_lemma`: Theorem 4.1, stochastic
   domination of the row-appending rank process by a binomial distribution and Chebyshev tail bound.
-* `Cslib.Circuits.Linear.MatroidGirthLB.matroidGirth_le_add_one`: upper bound `g(M_M) ≤ m + 1`.
-* `Cslib.Circuits.Linear.MatroidGirthLB.hammingWeight_single`,
-  `Cslib.Circuits.Linear.MatroidGirthLB.hammingWeight_le_card`,
-  `Cslib.Circuits.Linear.MatroidGirthLB.hammingWeight_of_supported`,
+* `Cslib.Circuits.Linear.MatroidGirthLB.hammingWeight_of_supported`,
   `Cslib.Circuits.Linear.MatroidGirthLB.rank_le_card_cols`: weight and matrix-rank helpers
   reused by the depth-3 circuit lower bound.
 
@@ -58,39 +47,7 @@ open scoped BigOperators
 
 namespace Cslib.Circuits.Linear.MatroidGirthLB
 
-/-! ## Basic Matroid Girth and Matrix Rank Helpers -/
-
-/-- The Hamming weight of a vector in `Fin n → F` is at most `n`. -/
-theorem hammingWeight_le_card {n : ℕ} {F : Type*} [Zero F] (v : Fin n → F) :
-    hammingWeight v ≤ n := by
-  classical
-  unfold hammingWeight
-  simpa using (Finset.card_filter_le (Finset.univ : Finset (Fin n)) (fun i => v i ≠ 0))
-
-/-- A standard basis vector `Pi.single j 1` has Hamming weight `1`. -/
-theorem hammingWeight_single {n : ℕ} {F : Type*} [Field F] (j : Fin n) :
-    hammingWeight (Pi.single j (1 : F)) = 1 := by
-  classical
-  unfold hammingWeight
-  have h :
-      Finset.univ.filter (fun i : Fin n => (Pi.single j (1 : F) : Fin n → F) i ≠ 0) = {j} := by
-    ext i
-    simp [Pi.single_apply]
-  rw [h, Finset.card_singleton]
-
-/-- Whenever `1 ≤ n`, the primal girth of `M ∈ F^{m × n}` is at most `m + 1`. -/
-theorem matroidGirth_le_add_one {m n : ℕ} {F : Type*} [Field F]
-    (hn : 1 ≤ n) (M : Matrix (Fin m) (Fin n) F) :
-    matroidGirth M ≤ m + 1 := by
-  let j0 : Fin n := ⟨0, hn⟩
-  let x : Fin n → F := Pi.single j0 (1 : F)
-  have hx : x ≠ 0 := fun h => by
-    have h0 := congr_fun h j0
-    simp [x] at h0
-  have h1 := matroidGirth_le M hx
-  have h2 : hammingWeight x = 1 := hammingWeight_single j0
-  have h3 : hammingWeight (M.mulVec x) ≤ m := hammingWeight_le_card (M.mulVec x)
-  omega
+/-! ## Basic Weight and Matrix Rank Helpers -/
 
 /-- Any vector vanishing outside `X₀` has Hamming weight at most `|X₀|`. -/
 theorem hammingWeight_of_supported {n : ℕ} {F : Type*} [Zero F]
@@ -202,7 +159,7 @@ private lemma rank_submatrix_cons_jump_count {m n t : ℕ} {F : Type*} [Field F]
     (y : Fin t → Fin m) (hlt : subRank M X₀ y < X₀.card) :
     (Finset.univ.filter fun r : Fin m =>
       subRank M X₀ (Fin.cons r y) ≤ subRank M X₀ y).card ≤
-      m - (matroidGirth M - X₀.card) := by
+      m - ((matroidGirth M).toNat - X₀.card) := by
   classical
   set A := M.submatrix y (fun j : {j // j ∈ X₀} => j.val)
   have hltA : A.rank < X₀.card := hlt
@@ -220,8 +177,8 @@ private lemma rank_submatrix_cons_jump_count {m n t : ℕ} {F : Type*} [Field F]
     simpa [x, hj] using congr_fun hx0 j
   have hx_wt : hammingWeight x ≤ X₀.card :=
     hammingWeight_of_supported X₀ x fun j hj => by simp [x, hj]
-  have hMx_wt : matroidGirth M - X₀.card ≤ hammingWeight (M.mulVec x) := by
-    have hg := matroidGirth_le M hx_ne
+  have hMx_wt : (matroidGirth M).toNat - X₀.card ≤ hammingWeight (M.mulVec x) := by
+    have hg := ENat.toNat_le_of_le_natCast (matroidGirth_le M hx_ne)
     omega
   have hMx_eq : ∀ r : Fin m, (M.mulVec x) r = rowDotLin M X₀ r v := by
     intro r
@@ -257,7 +214,7 @@ private lemma rank_submatrix_cons_jump_count {m n t : ℕ} {F : Type*} [Field F]
     simp only [Finset.card_univ, Fintype.card_fin] at hle
     omega
   have hSjump : S_jump.card = hammingWeight (M.mulVec x) := rfl
-  change S_stay.card ≤ m - (matroidGirth M - X₀.card)
+  change S_stay.card ≤ m - ((matroidGirth M).toNat - X₀.card)
   omega
 
 /-! ## Finite Binomial CDF, Moments, and Chebyshev Bound -/
@@ -474,10 +431,11 @@ private noncomputable def rankLeProb {m n : ℕ} {F : Type*} [Field F]
 
 private lemma rankLeProb_le_binomCDF {m n : ℕ} {F : Type*} [Field F]
     (hm : 1 ≤ m) (hn : 1 ≤ n) (M : Matrix (Fin m) (Fin n) F) (X₀ : Finset (Fin n)) :
-    let p₀ : ℝ := ((matroidGirth M - X₀.card : ℕ) : ℝ) / (m : ℝ)
+    let p₀ : ℝ := (((matroidGirth M).toNat - X₀.card : ℕ) : ℝ) / (m : ℝ)
     ∀ t k : ℕ, k < X₀.card → rankLeProb M X₀ t k ≤ binomCDF p₀ t k := by
   classical
   intro p₀ t
+  set d := (matroidGirth M).toNat
   have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
   have hp0_nonneg : 0 ≤ p₀ := by positivity
   induction t with
@@ -490,10 +448,10 @@ private lemma rankLeProb_le_binomCDF {m n : ℕ} {F : Type*} [Field F]
     simpa using (Nat.cast_le (α := ℝ).mpr hcard)
   | succ t ih =>
     intro k hk
-    have hd_le : matroidGirth M ≤ m + 1 := matroidGirth_le_add_one hn M
-    have h1mp0 : 1 - p₀ = ((m - (matroidGirth M - X₀.card) : ℕ) : ℝ) / (m : ℝ) := by
-      dsimp only [p₀]
-      rw [Nat.cast_sub (by omega : matroidGirth M - X₀.card ≤ m)]
+    have hd_le : d ≤ m + 1 := ENat.toNat_le_of_le_natCast (matroidGirth_le_add_one hn M)
+    have h1mp0 : 1 - p₀ = ((m - (d - X₀.card) : ℕ) : ℝ) / (m : ℝ) := by
+      change 1 - ((d - X₀.card : ℕ) : ℝ) / (m : ℝ) = _
+      rw [Nat.cast_sub (by omega : d - X₀.card ≤ m)]
       field_simp [hm_pos.ne']
     have h1mp0_nonneg : 0 ≤ 1 - p₀ := h1mp0 ▸ by positivity
     let good := Finset.univ.filter fun y : Fin (t + 1) → Fin m => subRank M X₀ y ≤ k
@@ -508,8 +466,7 @@ private lemma rankLeProb_le_binomCDF {m n : ℕ} {F : Type*} [Field F]
       rw [← Equiv.sum_comp (Fin.consEquiv fun _ : Fin (t + 1) => Fin m),
         Fintype.sum_prod_type_right]
       rfl
-    have hnat :
-        good.card ≤ m * S_lt.card + (m - (matroidGirth M - X₀.card)) * (S_le \ S_lt).card := by
+    have hnat : good.card ≤ m * S_lt.card + (m - (d - X₀.card)) * (S_le \ S_lt).card := by
       rw [hcard_succ]
       have hzero : ∀ y ∉ S_le,
           (Finset.univ.filter fun r : Fin m => subRank M X₀ (Fin.cons r y) ≤ k).card = 0 := by
@@ -530,19 +487,19 @@ private lemma rankLeProb_le_binomCDF {m n : ℕ} {F : Type*} [Field F]
           _ = m * S_lt.card := by simp [mul_comm]
       · calc ∑ y ∈ S_le \ S_lt,
             (Finset.univ.filter fun r : Fin m => subRank M X₀ (Fin.cons r y) ≤ k).card
-            ≤ ∑ _y ∈ S_le \ S_lt, (m - (matroidGirth M - X₀.card)) :=
+            ≤ ∑ _y ∈ S_le \ S_lt, (m - (d - X₀.card)) :=
               Finset.sum_le_sum fun y hy => by
                 simp only [Finset.mem_sdiff, S_le, S_lt, Finset.mem_filter, Finset.mem_univ,
                   true_and, not_lt] at hy
                 have hrank : subRank M X₀ y = k := by omega
                 simpa [hrank] using rank_submatrix_cons_jump_count M X₀ y (by omega)
-          _ = (m - (matroidGirth M - X₀.card)) * (S_le \ S_lt).card := by simp [mul_comm]
+          _ = (m - (d - X₀.card)) * (S_le \ S_lt).card := by simp [mul_comm]
     have hstep : rankLeProb M X₀ (t + 1) k ≤
         p₀ * ((S_lt.card : ℝ) / (m : ℝ) ^ t) + (1 - p₀) * rankLeProb M X₀ t k := by
       have hsdiff : ((S_le \ S_lt).card : ℝ) = (S_le.card : ℝ) - (S_lt.card : ℝ) := by
         rw [Finset.card_sdiff_of_subset hsub, Nat.cast_sub (Finset.card_le_card hsub)]
       have hbound : (good.card : ℝ) ≤ (m : ℝ) * (S_lt.card : ℝ) +
-          ((m - (matroidGirth M - X₀.card) : ℕ) : ℝ) * ((S_le.card : ℝ) - (S_lt.card : ℝ)) := by
+          ((m - (d - X₀.card) : ℕ) : ℝ) * ((S_le.card : ℝ) - (S_lt.card : ℝ)) := by
         rw [← hsdiff]
         exact_mod_cast hnat
       unfold rankLeProb
@@ -552,8 +509,8 @@ private lemma rankLeProb_le_binomCDF {m n : ℕ} {F : Type*} [Field F]
       have hdiv :=
         div_le_div_of_nonneg_right hbound (by positivity : (0 : ℝ) ≤ (m : ℝ) * (m : ℝ) ^ t)
       refine le_trans hdiv (le_of_eq ?_)
-      dsimp only [p₀]
-      rw [Nat.cast_sub (by omega : matroidGirth M - X₀.card ≤ m)]
+      change _ = (((d - X₀.card : ℕ) : ℝ) / (m : ℝ)) * _ + _
+      rw [Nat.cast_sub (by omega : d - X₀.card ≤ m)]
       field_simp [hm_pos.ne']
       ring
     cases k with
@@ -577,13 +534,13 @@ private lemma rankLeProb_le_binomCDF {m n : ℕ} {F : Type*} [Field F]
 /-! ## Random Row-Sample Rank Theorem -/
 
 /-- **Theorem 4.1 (Field-Independent Random Row-Sample Rank Lemma):** Over every field `F`, for
-`M ∈ F^{m × n}` (`m, n ≥ 1`) of girth `d = g(M_M)` and any column subset `X₀` of size
-`1 ≤ s < d`, drawing `T = ⌈2 m s / (d - s)⌉` i.i.d. uniform rows `y : Fin T → Fin m` yields
-`Pr[rank(M[y, X₀]) < s] ≤ 2 / s` and `E[rank(M[y, X₀])] ≥ s - 2`. -/
+`M ∈ F^{m × n}` and any column subset `X₀` of size `1 ≤ s < g(M_M)` (which forces `1 ≤ m`,
+`1 ≤ n`, and finite primal girth `d = g(M_M)`), drawing `T = ⌈2 m s / (d - s)⌉` i.i.d. uniform
+rows `y : Fin T → Fin m` yields `Pr[rank(M[y, X₀]) < s] ≤ 2 / s` and `E[rank(M[y, X₀])] ≥ s - 2`. -/
 theorem random_row_sample_rank_lemma {m n : ℕ} {F : Type*} [Field F]
-    (hm : 1 ≤ m) (hn : 1 ≤ n) (M : Matrix (Fin m) (Fin n) F)
-    (X₀ : Finset (Fin n)) (hs1 : 1 ≤ X₀.card) (hsd : X₀.card < matroidGirth M) :
-    let d := matroidGirth M
+    (M : Matrix (Fin m) (Fin n) F)
+    (X₀ : Finset (Fin n)) (hs1 : 1 ≤ X₀.card) (hsd : (X₀.card : ℕ∞) < matroidGirth M) :
+    let d := (matroidGirth M).toNat
     let s := X₀.card
     let T := Nat.ceil (2 * (m : ℝ) * (s : ℝ) / ((d : ℝ) - (s : ℝ)))
     (((Finset.univ.filter fun y : Fin T → Fin m =>
@@ -595,16 +552,20 @@ theorem random_row_sample_rank_lemma {m n : ℕ} {F : Type*} [Field F]
       ((m : ℝ) ^ T)) := by
   classical
   dsimp only
-  set d := matroidGirth M
+  set d := (matroidGirth M).toNat
   set s := X₀.card
   set T := Nat.ceil (2 * (m : ℝ) * (s : ℝ) / ((d : ℝ) - (s : ℝ)))
   set p₀ : ℝ := ((d - s : ℕ) : ℝ) / (m : ℝ)
+  have hn : 1 ≤ n := hs1.trans (by simpa only [Fintype.card_fin] using X₀.card_le_univ)
+  have hfin : matroidGirth M ≠ ⊤ := mt (matroidGirth_eq_top_iff M).mp (by omega)
+  have hsd_nat : s < d := by
+    rw [← Nat.cast_lt (α := ℕ∞), ENat.natCast_toNat hfin]
+    exact hsd
+  have hd_le : d ≤ m + 1 := ENat.toNat_le_of_le_natCast (matroidGirth_le_add_one hn M)
+  have hm : 1 ≤ m := by omega
   have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm
   have hs_pos : (0 : ℝ) < (s : ℝ) := by exact_mod_cast hs1
-  have hds_pos : (0 : ℝ) < (d : ℝ) - (s : ℝ) := by
-    have : (s : ℝ) < (d : ℝ) := by exact_mod_cast hsd
-    linarith
-  have hd_le : d ≤ m + 1 := matroidGirth_le_add_one hn M
+  have hds_pos : (0 : ℝ) < (d : ℝ) - (s : ℝ) := sub_pos.mpr (Nat.cast_lt.mpr hsd_nat)
   have hp0_nonneg : 0 ≤ p₀ := by positivity
   have hp0_le_one : p₀ ≤ 1 := by
     dsimp [p₀]
@@ -614,7 +575,7 @@ theorem random_row_sample_rank_lemma {m n : ℕ} {F : Type*} [Field F]
     have hT : 2 * (m : ℝ) * (s : ℝ) / ((d : ℝ) - (s : ℝ)) ≤ (T : ℝ) := Nat.le_ceil _
     have hp0_eq : p₀ = ((d : ℝ) - (s : ℝ)) / (m : ℝ) := by
       dsimp [p₀]
-      rw [Nat.cast_sub (le_of_lt hsd)]
+      rw [Nat.cast_sub (le_of_lt hsd_nat)]
     rw [hp0_eq]
     have hmul := mul_le_mul_of_nonneg_right hT (div_nonneg hds_pos.le hm_pos.le)
     refine le_trans (le_of_eq ?_) hmul
@@ -645,21 +606,11 @@ theorem random_row_sample_rank_lemma {m n : ℕ} {F : Type*} [Field F]
       _ ≤ ∑ y : Fin T → Fin m, (subRank M X₀ y : ℝ) :=
             Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun _ _ _ => by positivity
   have hcard_compl : S_bad.card + S_good.card = m ^ T := by
-    have hdisj : Disjoint S_bad S_good := by
-      rw [Finset.disjoint_left]
-      intro y h1 h2
-      simp only [S_bad, S_good, Finset.mem_filter, Finset.mem_univ, true_and] at h1 h2
-      omega
-    have hunion : S_bad ∪ S_good = Finset.univ := by
-      ext y
-      simp only [S_bad, S_good, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
-        iff_true]
-      omega
-    rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_univ, Fintype.card_fun,
-      Fintype.card_fin, Fintype.card_fin]
-  have hcardR : (S_good.card : ℝ) = (m : ℝ) ^ T - (S_bad.card : ℝ) := by
-    have : (S_bad.card : ℝ) + (S_good.card : ℝ) = (m : ℝ) ^ T := by exact_mod_cast hcard_compl
-    linarith
+    simpa [S_bad, S_good, not_lt] using
+      Finset.card_filter_add_card_filter_not
+        (s := (Finset.univ : Finset (Fin T → Fin m))) (p := fun y => subRank M X₀ y < s)
+  have hcardR : (S_good.card : ℝ) = (m : ℝ) ^ T - (S_bad.card : ℝ) :=
+    eq_sub_of_add_eq' (by exact_mod_cast hcard_compl)
   have hmT_pos : (0 : ℝ) < (m : ℝ) ^ T := pow_pos hm_pos T
   have h1 : (s : ℝ) * (1 - (S_bad.card : ℝ) / (m : ℝ) ^ T) ≤
       (∑ y : Fin T → Fin m, (subRank M X₀ y : ℝ)) / (m : ℝ) ^ T := by

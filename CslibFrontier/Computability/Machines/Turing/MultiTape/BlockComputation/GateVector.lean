@@ -24,7 +24,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.GateVector
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 open Cslib.TreeEval.Ary.Packed
 open scoped QueryGate Interpolation
 
@@ -105,14 +105,14 @@ variable [Finite Q]
   encSum encCaller (encProd encCaller Interpolation.encState)
 
 /-- Replacing the requested chunk retains the actual point and assignment limit. -/
-theorem setChunk_inSpace : ComputableInSpace (fun a => setChunk a.1 a.2)
+theorem setChunk_inSpace : ComputableInSpaceWithOutput (fun a => setChunk a.1 a.2)
     (encProd (QueryGate.encParams Interpolation.encContext) encNat)
     (QueryGate.encParams Interpolation.encContext)
     (fun a => (encProd (QueryGate.encParams Interpolation.encContext) encNat a).length) := by
   space [setChunk]
 
 /-- Preparing one coordinate is native in the actual caller-state storage. -/
-theorem start_inSpace : ComputableInSpace (start (k := k) (Q := Q)) encCaller
+theorem start_inSpace : ComputableInSpaceWithOutput (start (k := k) (Q := Q)) encCaller
     Interpolation.encState (fun a => (encCaller a).length) := by
   have := Interpolation.initial_inSpace (k := k) (Q := Q)
   have := budget_comp_linear (encIn := encCaller) setChunk_inSpace
@@ -120,12 +120,12 @@ theorem start_inSpace : ComputableInSpace (start (k := k) (Q := Q)) encCaller
   space [start]
 
 /-- Reading a completed accumulator needs no output stream. -/
-theorem answer_inSpace : ComputableInSpace (answer (k := k) (Q := Q))
+theorem answer_inSpace : ComputableInSpaceWithOutput (answer (k := k) (Q := Q))
     Interpolation.encState encNat (fun a => (Interpolation.encState a).length) :=
   sumElim (QueryGate.encState_acc_budget _ (budget_id (.refl _))) (budget_const 0)
 
 /-- Resumption charges the appended returned coordinate and the retained output prefix. -/
-theorem resume_inSpace : ComputableInSpace
+theorem resume_inSpace : ComputableInSpaceWithOutput
     (fun a : CallerState × Interpolation.State k Q => resume a.1 a.2)
     (encProd encCaller Interpolation.encState) encCaller
     (fun a => (encProd encCaller Interpolation.encState a).length) := by
@@ -133,13 +133,13 @@ theorem resume_inSpace : ComputableInSpace
   space [resume]
 
 /-- A call is requested only while a coordinate remains. -/
-theorem request_inSpace : ComputableInSpace (request (k := k) (Q := Q)) encCaller
+theorem request_inSpace : ComputableInSpaceWithOutput (request (k := k) (Q := Q)) encCaller
     (encSilentOption Interpolation.encState) (fun a => (encCaller a).length) := by
   have := start_inSpace (k := k) (Q := Q)
   space [request]
 
 /-- Runtime vector parameters initialize only fresh small counters and an empty prefix. -/
-theorem initial_inSpace : ComputableInSpace (initial (k := k) (Q := Q)) encParams encState
+theorem initial_inSpace : ComputableInSpaceWithOutput (initial (k := k) (Q := Q)) encParams encState
     (fun a => (encParams a).length) := by
   unfold encState
   space [initial]

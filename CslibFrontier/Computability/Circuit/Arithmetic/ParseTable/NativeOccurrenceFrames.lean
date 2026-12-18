@@ -31,7 +31,7 @@ namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeOccurrenceReplay.Frames
 
 open Cslib.WordRAM
 
-variable {α : Type} {r k : ℕ}
+variable {α : Type*} {r k : ℕ}
 
 /-- A literal source image of the register arguments of the selected rows. -/
 def sourceImage (words : α → Fin r → ℕ) (rows : List α) (base : ℕ) (mem : ℕ → ℕ)

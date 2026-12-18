@@ -21,9 +21,10 @@ noncomputable section
 
 /-! Fixed structural requests, a nonconstant two-bin input, exact signs and finite steps. -/
 namespace EstimatedInputRegression
-open Finset Cslib Cslib.Probability Cslib.RowCompression Matrix Matrix.HierarchyParams
-open Matrix.HierarchyParams.H4RankEnvironment
-open Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Finset Cslib Cslib.Probability Cslib.RowCompression Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
 open scoped BigOperators
 attribute [local instance] Classical.propDecidable
 local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
@@ -244,8 +245,9 @@ unequal source/rank/usage rates. These are target/one-child mean regressions, no
 shared-midpoint residual mean or perturbed-child error theorem. -/
 
 namespace CanonicalRegression
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
-  Matrix.HierarchyParams.H4RankEnvironment
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 open scoped BigOperators
 local instance (p : Prop) : Decidable p := Classical.propDecidable p
 local instance : Fact (Nat.Prime 5) := ⟨by decide⟩

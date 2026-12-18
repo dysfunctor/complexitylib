@@ -56,5 +56,6 @@ register_result "aby-2pc-ot-conversions" where
     independent per-wire keys (as allowed by §III-C1, p. 6, matching Cslib.Crypto.Garbling) \
     rather than free-XOR correlated keys; (3) in §IV-E (p. 7), b2aBitOffer implements s_{i,c} = \
     (b_0[i] ⊕ c)·2^i - r_i matching the receiver formula, correcting the swapped prose definitions \
-    of s_{i,0} and s_{i,1}. Garbled-circuit A2Y, A2B, and circuit-based Y2A (§§IV-C, IV-D, IV-F) \
-    over CslibFrontier.Crypto.Protocols.MPC.Yao are not registered here and are tracked in #13261."
+    of s_{i,0} and s_{i,1}. Per-instance fixed-k garbled-circuit A2Y, A2B, and k-OT Y2A steps \
+    over CslibFrontier.Crypto.Protocols.MPC.Yao live in ABY.GarbledConversions and are not \
+    registered as asymptotic security headlines (tracked in #13261)."

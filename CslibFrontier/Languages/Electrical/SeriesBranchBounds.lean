@@ -169,48 +169,56 @@ theorem seriesRLImpedance_mul_I (R L ω : ℝ) :
     seriesRLImpedance R L (ω * I) = ⟨R, L * ω⟩ := by
   apply Complex.ext <;> simp [seriesRLImpedance]
 
-/-- At `s = i ω` the R–L–C impedance has resistance `R` and reactance `ω L - 1 / (ω C)`. -/
-theorem seriesRLCImpedance_mul_I (R L C ω : ℝ) :
+/-- At `s = i ω` (with `C ≠ 0` and `ω ≠ 0`) the R–L–C impedance has resistance `R` and reactance
+`ω L - 1 / (ω C)`. -/
+theorem seriesRLCImpedance_mul_I (R L : ℝ) {C ω : ℝ} (hC : C ≠ 0) (hω : ω ≠ 0) :
     seriesRLCImpedance R L C (ω * I) = ⟨R, L * ω - 1 / (C * ω)⟩ := by
+  have hC' : (C : ℂ) ≠ 0 := by exact_mod_cast hC
+  have hω' : (ω : ℂ) ≠ 0 := by exact_mod_cast hω
   have h : (1 : ℂ) / (C * (ω * I)) = ((-(1 / (C * ω)) : ℝ) : ℂ) * I := by
-    rw [one_div, show (C : ℂ) * (ω * I) = ((C * ω : ℝ) : ℂ) * I by push_cast; ring, mul_inv,
-      Complex.inv_I]
+    rw [div_eq_iff (mul_ne_zero hC' (mul_ne_zero hω' I_ne_zero))]
     push_cast
+    field_simp [hC', hω']
+    rw [I_sq]
     ring
   rw [seriesRLCImpedance, h]
   apply Complex.ext <;> simp [sub_eq_add_neg]
 
-/-- **The impedance of the realization `seriesRL R L`** is `R + L s`, at every `s`. -/
-theorem drivingPointImpedance_seriesRL (R L : ℚ) (hL : L ≠ 0) (s : ℂ) :
+/-- **The impedance of the realization `seriesRL R L`** is `R + L s`, wherever `L s + R ≠ 0`
+(off the branch pole). -/
+theorem drivingPointImpedance_seriesRL (R L : ℚ) (hL : L ≠ 0) {s : ℂ}
+    (h : (L : ℂ) * s + R ≠ 0) :
     drivingPointImpedance (seriesRL R L).toSystem s = seriesRLImpedance R L s := by
-  rw [drivingPointImpedance, seriesRL_transferFunction R L hL, seriesRLImpedance, neg_div, inv_neg,
-    neg_neg, inv_div, div_one]
+  rw [drivingPointImpedance, seriesRL_transferFunction R L hL h, seriesRLImpedance, neg_div,
+    inv_neg, neg_neg, inv_div, div_one]
   push_cast
   ring
 
 /-- **The impedance of the realization `seriesRLC R L C`** is `R + L s + 1 / (C s)`, at every
-`s ≠ 0`. -/
+`s ≠ 0` away from the branch poles (`L C s² + R C s + 1 ≠ 0`). -/
 theorem drivingPointImpedance_seriesRLC (R L C : ℚ) (hL : L ≠ 0) (hC : C ≠ 0) {s : ℂ}
-    (hs : s ≠ 0) :
+    (hs : s ≠ 0) (h : (L : ℂ) * C * s ^ 2 + R * C * s + 1 ≠ 0) :
     drivingPointImpedance (seriesRLC R L C).toSystem s = seriesRLCImpedance R L C s := by
   have hC' : (C : ℂ) ≠ 0 := by exact_mod_cast hC
-  rw [drivingPointImpedance, seriesRLC_transferFunction R L C hL hC, seriesRLCImpedance, neg_div,
+  rw [drivingPointImpedance, seriesRLC_transferFunction R L C hL hC h, seriesRLCImpedance, neg_div,
     inv_neg, neg_neg, inv_div]
   push_cast
   field_simp
   ring
 
 /-- **The admittance of the realization `seriesRLC R L C`** is `1 / (R + L s + 1 / (C s))`, at
-every `s ≠ 0`. -/
+every `s ≠ 0` away from the branch poles (`L C s² + R C s + 1 ≠ 0`). -/
 theorem drivingPointAdmittance_seriesRLC (R L C : ℚ) (hL : L ≠ 0) (hC : C ≠ 0) {s : ℂ}
-    (hs : s ≠ 0) :
+    (hs : s ≠ 0) (h : (L : ℂ) * C * s ^ 2 + R * C * s + 1 ≠ 0) :
     drivingPointAdmittance (seriesRLC R L C).toSystem s = (seriesRLCImpedance R L C s)⁻¹ := by
-  rw [← drivingPointImpedance_seriesRLC R L C hL hC hs, drivingPointImpedance_eq_inv, inv_inv]
+  rw [← drivingPointImpedance_seriesRLC R L C hL hC hs h, drivingPointImpedance_eq_inv, inv_inv]
 
-/-- **The admittance of the realization `seriesRL R L`** is `1 / (R + L s)`, at every `s`. -/
-theorem drivingPointAdmittance_seriesRL (R L : ℚ) (hL : L ≠ 0) (s : ℂ) :
+/-- **The admittance of the realization `seriesRL R L`** is `1 / (R + L s)`, wherever
+`L s + R ≠ 0` (off the branch pole). -/
+theorem drivingPointAdmittance_seriesRL (R L : ℚ) (hL : L ≠ 0) {s : ℂ}
+    (h : (L : ℂ) * s + R ≠ 0) :
     drivingPointAdmittance (seriesRL R L).toSystem s = (seriesRLImpedance R L s)⁻¹ := by
-  rw [← drivingPointImpedance_seriesRL R L hL s, drivingPointImpedance_eq_inv, inv_inv]
+  rw [← drivingPointImpedance_seriesRL R L hL h, drivingPointImpedance_eq_inv, inv_inv]
 
 /-! ### Boxes of element values and their bounds -/
 
@@ -405,7 +413,7 @@ theorem impedance_holds {P : RLCBox} (hP : P.valid = true) {B : FreqBand}
   rw [abs_of_pos h0] at hlo hhi
   have hXlo := reactanceLo_le hL0' hC0' hL1 hC1 h0 hlo
   have hXhi := le_reactanceHi (P := P) (hL0'.trans hL1) (hC0'.trans_le hC1) hL2 hC2 h0 hhi
-  rw [seriesRLCImpedance_mul_I]
+  rw [seriesRLCImpedance_mul_I _ _ (hC0'.trans_le hC1).ne' h0.ne']
   refine ⟨?_, ?_, hXlo, hXhi, ?_, ?_⟩
   · rintro _ ⟨⟩; exact hR1
   · rintro _ ⟨⟩; exact hR2

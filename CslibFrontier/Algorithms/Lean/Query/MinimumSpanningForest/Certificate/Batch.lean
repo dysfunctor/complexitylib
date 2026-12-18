@@ -28,7 +28,8 @@ admissible edges of a group), with the quota selection of Lemma 3.3; the selecte
 `S_v` of size `k`. Each such `v` gets the lighter of its spoke and a selected edge to a new portal.
 Edges whose admissibility test failed form `R'`. Finally the forest is replaced by `MSF(F ∪ D)`.
 Batch processing, with the paper's Lemma 3.2 (§3.2, p. 15) and the accounting after its Lemma 3.3
-(p. 16), is a step in the proof of their Theorem 4.1 (§4, p. 25), tracked in #8325.
+(p. 16), is a step in the proof of their Theorem 4.1 (§4, p. 25), proved as
+`Cslib.Query.exists_msf_program_countQueries_le`.
 
 `Cslib.Query.Certificate.batch test msfSub r st B` is this procedure as a comparison program in
 `FreeM (LEQuery E)`, acting on the state `st` of the call (`Cslib.Query.Certificate.State`) and

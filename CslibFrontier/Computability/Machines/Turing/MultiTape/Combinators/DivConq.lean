@@ -24,7 +24,7 @@ second solution. Its evaluation with a cost is the inductive relation
 
 If the parts are computable, the solution is computable within the cost of the evaluation, when
 the cost of every node covers the costs of its parts and the lengths of the words it touches
-(`Turing.MultiTapeTM.ComputableInO.divConq`). The machine runs the recursion as a
+(`Turing.MultiTapeTM.ComputableInOWithOutput.divConq`). The machine runs the recursion as a
 `Turing.MultiTapeTM.StackLoop`, keeping the pending problems and saved data on a stack, so a node
 does not pay for the frames of its ancestors.
 
@@ -35,7 +35,7 @@ does not pay for the frames of its ancestors.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.divConq`: divide and conquer within the cost of the
+* `Turing.MultiTapeTM.ComputableInOWithOutput.divConq`: divide and conquer within the cost of the
   evaluation.
 -/
 
@@ -243,7 +243,7 @@ end DivConq
 
 namespace DivConq
 
-open ComputableInO
+open ComputableInOWithOutput
 
 variable {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encG : γ ↪ List Bool}
 
@@ -274,15 +274,15 @@ variable (D : DivConq α β γ) {Tt St Tb Sb Tl Sl : α → ℕ} {Tm Sm : α × 
 
 /-- The swap of the components of a pair, in linear time. -/
 private lemma swap_inO {σ τ : Type} {encS : σ ↪ List Bool} {encT : τ ↪ List Bool} :
-    ComputableInO (fun p : σ × τ => (p.2, p.1)) (encProd encS encT) (encProd encT encS)
+    ComputableInOWithOutput (fun p : σ × τ => (p.2, p.1)) (encProd encS encT) (encProd encT encS)
       (fun p => (encProd encS encT p).length) (fun p => (encProd encS encT p).length) :=
   ((snd encS encT).prod (fst encS encT)).mono 2 (fun _ => by omega) (fun _ => by omega)
 
 /-- A call round, within the costs of its parts. -/
-private lemma roundCall_inO (hisBase : ComputableInO D.isBase encA encBool Tt St)
-    (hbase : ComputableInO D.base encA encB Tb Sb)
-    (hleft : ComputableInO D.left encA encA Tl Sl) :
-    ComputableInO D.roundCall (encProd (encSilentOption (encFrame encA encG)) encA)
+private lemma roundCall_inO (hisBase : ComputableInOWithOutput D.isBase encA encBool Tt St)
+    (hbase : ComputableInOWithOutput D.base encA encB Tb Sb)
+    (hleft : ComputableInOWithOutput D.left encA encA Tl Sl) :
+    ComputableInOWithOutput D.roundCall (encProd (encSilentOption (encFrame encA encG)) encA)
       (encProd (encList (encFrame encA encG)) (encVal encA encB))
       (fun p => (encProd (encSilentOption (encFrame encA encG)) encA p).length + Tt p.2 + St p.2 +
         if D.isBase p.2 then Tb p.2 + Sb p.2 + (encB (D.base p.2)).length
@@ -293,12 +293,12 @@ private lemma roundCall_inO (hisBase : ComputableInO D.isBase encA encBool Tt St
   have hfst := fst (encSilentOption (encFrame encA encG)) encA
   have hsnd := snd (encSilentOption (encFrame encA encG)) encA
   have hc := hisBase.comp hsnd
-  have hl := (ComputableInO.optionToList (enc := encFrame encA encG)).comp hfst
-  have hb := (ComputableInO.inr encA (encSum encB encB)).comp
-    ((ComputableInO.inl encB encB).comp (hbase.comp hsnd))
+  have hl := (ComputableInOWithOutput.optionToList (enc := encFrame encA encG)).comp hfst
+  have hb := (ComputableInOWithOutput.inr encA (encSum encB encB)).comp
+    ((ComputableInOWithOutput.inl encB encB).comp (hbase.comp hsnd))
   have hcons := (ComputableInDegree.cons (encFrame encA encG)).inO_one.comp
-    (((ComputableInO.inl encA encG).comp hsnd).prod hl)
-  have hlf := (ComputableInO.inl encA (encSum encB encB)).comp (hleft.comp hsnd)
+    (((ComputableInOWithOutput.inl encA encG).comp hsnd).prod hl)
+  have hlf := (ComputableInOWithOutput.inl encA (encSum encB encB)).comp (hleft.comp hsnd)
   refine (hc.ite (hl.prod hb) (hcons.prod hlf)).mono 8 (fun p => ?_) (fun p => ?_)
   all_goals
     obtain ⟨o, a⟩ := p
@@ -308,20 +308,20 @@ private lemma roundCall_inO (hisBase : ComputableInO D.isBase encA encBool Tt St
 
 /-- `fun b => ([], inr (inr b))`, in linear time. -/
 private lemma final_inO :
-    ComputableInO (fun b : β => (([] : List (Frame α γ)), (.inr (.inr b) : Val α β))) encB
+    ComputableInOWithOutput (fun b : β => (([] : List (Frame α γ)), (.inr (.inr b) : Val α β))) encB
       (encProd (encList (encFrame encA encG)) (encVal encA encB)) (fun b => (encB b).length)
       (fun b => (encB b).length) :=
   ((const (encMid := encList (encFrame encA encG)) []).prod
-    ((ComputableInO.inr encA (encSum encB encB)).comp
-      (ComputableInO.inr encB encB))).mono 4 (fun b => by simp; omega)
+    ((ComputableInOWithOutput.inr encA (encSum encB encB)).comp
+      (ComputableInOWithOutput.inr encB encB))).mono 4 (fun b => by simp; omega)
     (fun b => by simp; omega)
 
 /-- A round on a returned solution, with the components swapped, within the costs of its
 parts. -/
 private lemma retSwap_inO
-    (hmid : ComputableInO D.mid (encProd encA encB) (encProd encA encG) Tm Sm)
-    (hjoin : ComputableInO D.join (encProd encG encB) encB Tj Sj) :
-    ComputableInO (fun q : β × Option (Frame α γ) => q.2.elim
+    (hmid : ComputableInOWithOutput D.mid (encProd encA encB) (encProd encA encG) Tm Sm)
+    (hjoin : ComputableInOWithOutput D.join (encProd encG encB) encB Tj Sj) :
+    ComputableInOWithOutput (fun q : β × Option (Frame α γ) => q.2.elim
         (([] : List (Frame α γ)), (.inr (.inr q.1) : Val α β))
         (fun x => x.elim (fun a => ([.inr (D.mid (a, q.1)).2], .inl (D.mid (a, q.1)).1))
           (fun g => ([], .inr (.inl (D.join (g, q.1)))))))
@@ -338,17 +338,17 @@ private lemma retSwap_inO
   -- the middle: the second subproblem is called, the saved data pushed
   have hm := hmid.comp (swap_inO (encS := encB) (encT := encA))
   have hpush := (ComputableInDegree.cons (encFrame encA encG)).inO_one.comp
-    (((ComputableInO.inr encA encG).comp ((snd encA encG).comp hm)).prod
+    (((ComputableInOWithOutput.inr encA encG).comp ((snd encA encG).comp hm)).prod
       ((const (encMid := encList (encFrame encA encG)) []).comp hm))
-  have hcall := (ComputableInO.inl encA (encSum encB encB)).comp ((fst encA encG).comp hm)
+  have hcall := (ComputableInOWithOutput.inl encA (encSum encB encB)).comp ((fst encA encG).comp hm)
   have hM := hpush.prod hcall
   -- the combination
   have hj := hjoin.comp (swap_inO (encS := encB) (encT := encG))
   have hJ := (const (encMid := encList (encFrame encA encG)) []).prod
-    ((ComputableInO.inr encA (encSum encB encB)).comp
-      ((ComputableInO.inl encB encB).comp hj))
-  have hx := ComputableInO.sumElimSnd hM hJ
-  have h := ComputableInO.optionElimSnd (final_inO (encA := encA) (encG := encG)) hx
+    ((ComputableInOWithOutput.inr encA (encSum encB encB)).comp
+      ((ComputableInOWithOutput.inl encB encB).comp hj))
+  have hx := ComputableInOWithOutput.sumElimSnd hM hJ
+  have h := ComputableInOWithOutput.optionElimSnd (final_inO (encA := encA) (encG := encG)) hx
   refine h.mono 16 (fun q => ?_) (fun q => ?_)
   all_goals
     obtain ⟨b, _ | _ | _⟩ := q <;>
@@ -358,12 +358,12 @@ private lemma retSwap_inO
     nlinarith
 
 /-- A round, within the costs of the parts of the recursion it runs. -/
-private lemma round_inO (hisBase : ComputableInO D.isBase encA encBool Tt St)
-    (hbase : ComputableInO D.base encA encB Tb Sb)
-    (hleft : ComputableInO D.left encA encA Tl Sl)
-    (hmid : ComputableInO D.mid (encProd encA encB) (encProd encA encG) Tm Sm)
-    (hjoin : ComputableInO D.join (encProd encG encB) encB Tj Sj) :
-    ComputableInO D.loop.round
+private lemma round_inO (hisBase : ComputableInOWithOutput D.isBase encA encBool Tt St)
+    (hbase : ComputableInOWithOutput D.base encA encB Tb Sb)
+    (hleft : ComputableInOWithOutput D.left encA encA Tl Sl)
+    (hmid : ComputableInOWithOutput D.mid (encProd encA encB) (encProd encA encG) Tm Sm)
+    (hjoin : ComputableInOWithOutput D.join (encProd encG encB) encB Tj Sj) :
+    ComputableInOWithOutput D.loop.round
       (encProd (encSilentOption (encFrame encA encG)) (encVal encA encB))
       (encProd (encList (encFrame encA encG)) (encVal encA encB))
       (fun p => (encProd (encSilentOption (encFrame encA encG)) (encVal encA encB) p).length +
@@ -383,12 +383,13 @@ private lemma round_inO (hisBase : ComputableInO D.isBase encA encBool Tt St)
   have hCall := D.roundCall_inO (encG := encG) hisBase hbase hleft
   have hRet := (D.retSwap_inO hmid hjoin).comp
     (swap_inO (encS := encSilentOption (encFrame encA encG)) (encT := encB))
-  have hFin := ((ComputableInO.optionToList (enc := encFrame encA encG)).comp
+  have hFin := ((ComputableInOWithOutput.optionToList (enc := encFrame encA encG)).comp
     (fst (encSilentOption (encFrame encA encG)) encB)).prod
-    ((ComputableInO.inr encA (encSum encB encB)).comp
-      ((ComputableInO.inr encB encB).comp (snd (encSilentOption (encFrame encA encG)) encB)))
-  have hS := ComputableInO.sumElimSnd hRet hFin
-  have hR := ComputableInO.sumElimSnd hCall hS
+    ((ComputableInOWithOutput.inr encA (encSum encB encB)).comp
+      ((ComputableInOWithOutput.inr encB encB).comp
+        (snd (encSilentOption (encFrame encA encG)) encB)))
+  have hS := ComputableInOWithOutput.sumElimSnd hRet hFin
+  have hR := ComputableInOWithOutput.sumElimSnd hCall hS
   refine (hR.of_enc_eq fun p => ?_).mono 8 (fun p => ?_) (fun p => ?_)
   · obtain ⟨o, a | b | b⟩ := p
     · rfl
@@ -404,9 +405,9 @@ private lemma round_inO (hisBase : ComputableInO D.isBase encA encBool Tt St)
       enc_len [Function.comp_apply, Sum.elim_inr] at *
 
 /-- The halting test of the loop, in linear time. -/
-private lemma halt_inO : ComputableInO D.loop.halt (encVal encA encB) encBool
+private lemma halt_inO : ComputableInOWithOutput D.loop.halt (encVal encA encB) encBool
     (fun v => (encVal encA encB v).length) (fun v => (encVal encA encB v).length) := by
-  have hw : ComputableInO (fun w : List Bool => (w.headD false, w.tail.headD false))
+  have hw : ComputableInOWithOutput (fun w : List Bool => (w.headD false, w.tail.headD false))
       encBits (encProd encBool encBool) (fun w => w.length) (fun w => w.length) :=
     ((ComputableInDegree.headD (enc₁ := encBool) (enc := encBits) false).inO_one.prod
       ((ComputableInDegree.headD (enc₁ := encBool) (enc := encBits) false).inO_one.comp
@@ -429,16 +430,16 @@ evaluation plus the initialization. The cost of a base problem must cover its te
 and the lengths of the problem and its solution; the cost of a node must cover its test, the first
 subproblem, the middle and the combination, and the lengths of all the values they read and
 write. -/
-theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
+theorem ComputableInOWithOutput.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encG : γ ↪ List Bool} (D : DivConq α β γ)
     {init : δ → α} {F : δ → β} {C : δ → ℕ} {cb : α → ℕ} {cn : α → β → β → ℕ}
     {Ti Si : δ → ℕ} {Tt St Tb Sb Tl Sl : α → ℕ} {Tm Sm : α × β → ℕ} {Tj Sj : γ × β → ℕ}
-    (hinit : ComputableInO init encIn encA Ti Si)
-    (hisBase : ComputableInO D.isBase encA encBool Tt St)
-    (hbase : ComputableInO D.base encA encB Tb Sb)
-    (hleft : ComputableInO D.left encA encA Tl Sl)
-    (hmid : ComputableInO D.mid (encProd encA encB) (encProd encA encG) Tm Sm)
-    (hjoin : ComputableInO D.join (encProd encG encB) encB Tj Sj)
+    (hinit : ComputableInOWithOutput init encIn encA Ti Si)
+    (hisBase : ComputableInOWithOutput D.isBase encA encBool Tt St)
+    (hbase : ComputableInOWithOutput D.base encA encB Tb Sb)
+    (hleft : ComputableInOWithOutput D.left encA encA Tl Sl)
+    (hmid : ComputableInOWithOutput D.mid (encProd encA encB) (encProd encA encG) Tm Sm)
+    (hjoin : ComputableInOWithOutput D.join (encProd encG encB) encB Tj Sj)
     (hcb : ∀ a, D.isBase a = true →
       Tt a + St a + Tb a + Sb a + (encA a).length + (encB (D.base a)).length + 1 ≤ cb a)
     (hcn : ∀ a b₁ b₂, D.isBase a = false →
@@ -448,13 +449,13 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
         (encA (D.mid (a, b₁)).1).length + (encG (D.mid (a, b₁)).2).length + (encB b₂).length +
         (encB (D.join ((D.mid (a, b₁)).2, b₂))).length + 1 ≤ cn a b₁ b₂)
     (heval : ∀ x, D.Eval cb cn (init x) (F x) (C x)) :
-    ComputableInO F encIn encB (fun x => (encIn x).length + Ti x + Si x + C x)
+    ComputableInOWithOutput F encIn encB (fun x => (encIn x).length + Ti x + Si x + C x)
       (fun x => (encIn x).length + Ti x + Si x + C x) := by
   classical
   -- the certificates of the loop
   have hR := D.round_inO (encG := encG) hisBase hbase hleft hmid hjoin
   have hH := D.halt_inO (encA := encA) (encB := encB)
-  have hI := (ComputableInO.inl encA (encSum encB encB)).comp hinit
+  have hI := (ComputableInOWithOutput.inl encA (encSum encB encB)).comp hinit
   set encF := DivConq.encFrame encA encG with hencF
   set encV := DivConq.encVal encA encB with hencV
   -- the cost of a round
@@ -510,7 +511,7 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
   have hlen := fun x => DivConq.Eval.length_le (encA := encA) (encB := encB)
     (fun a ha => by have := hcb a ha; omega)
     (fun a b₁ b₂ ha => by have := hcn a b₁ b₂ ha; omega) (heval x)
-  have hSL := ComputableInO.stackLoop D.loop (fun x => m x + 1) hI
+  have hSL := ComputableInOWithOutput.stackLoop D.loop (fun x => m x + 1) hI
     hH hR
     (fun x i hi => by
       rcases Nat.lt_or_ge i (m x) with hi' | hi'
@@ -520,13 +521,13 @@ theorem ComputableInO.divConq {δ α β γ : Type} {encIn : δ ↪ List Bool}
     (fun x => by simp only [Function.comp_apply, hfinal x]; rfl)
     (fun x => by simp only [Function.comp_apply, hfinal x])
   -- the solution is the final value without its two tags
-  have hdrop : ComputableInO (fun v : DivConq.Val α β => (encV v).drop 2) encV encBits
+  have hdrop : ComputableInOWithOutput (fun v : DivConq.Val α β => (encV v).drop 2) encV encBits
       (fun v => (encV v).length) (fun v => (encV v).length) := by
-    have htail : ComputableInO List.tail encBits encBits (fun w => w.length)
+    have htail : ComputableInOWithOutput List.tail encBits encBits (fun w => w.length)
         (fun w => w.length) :=
-      ComputableInO.of_linear (ComputableInDegree.of_tail
+      ComputableInOWithOutput.of_linear (ComputableInDegree.of_tail
         (f := List.tail) (encIn := encBits) (encMid := encBits) fun _ => rfl)
-    refine ((htail.comp htail).comp (ComputableInO.of_linear
+    refine ((htail.comp htail).comp (ComputableInOWithOutput.of_linear
       (ComputableInDegree.of_eq (f := fun v => encV v) (encIn := encV)
         (encMid := encBits) fun _ => rfl))).of_enc_eq (fun v => ?_) |>.mono 3 (fun v => ?_)
         (fun v => ?_)

@@ -18,7 +18,6 @@ import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Order.Filter.AtTopBot.Archimedean
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!

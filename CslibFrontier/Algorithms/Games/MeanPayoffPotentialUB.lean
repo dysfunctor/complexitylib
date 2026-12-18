@@ -382,7 +382,8 @@ private def scaleEdge {n : ℕ} (p : ℤ) (q : ℕ) (e : Edge n) : Edge n :=
   ⟨e.target, (q : ℤ) * e.weight - p⟩
 
 /-- Threshold-shifted game reducing cycle-mean threshold `≥ p / q` (`0 < q`) to `≥ 0` via edge
-scaling `w ↦ q * w - p` [ZwickPaterson1996] [BrimEtAl2011]. -/
+scaling `w ↦ q * w - p` [ZwickPaterson1996] [BrimEtAl2011]. At zero denominator this map
+still produces weights `-p`, but `Player0WinsThreshold` excludes that case. -/
 @[expose] def thresholdGame {n : ℕ} (G : MeanPayoffGame n) (p : ℤ) (q : ℕ) :
     MeanPayoffGame n where
   owner := G.owner
@@ -403,10 +404,11 @@ scaling `w ↦ q * w - p` [ZwickPaterson1996] [BrimEtAl2011]. -/
     rw [h2, h3] at h1
     exact le_trans h1 (Nat.add_le_add_right (Nat.mul_le_mul_left q hbw) _)
 
-/-- Positional strategy `σ` guarantees every reachable simple cycle from `u` has mean `≥ p / q`. -/
+/-- A positive denominator and a positional strategy `σ` guaranteeing that every reachable
+simple cycle from `u` has mean `≥ p / q`. -/
 @[expose] def Player0WinsThreshold {n : ℕ} (G : MeanPayoffGame n) (p : ℤ) (q : ℕ)
     (σ : Fin n → Edge n) (u : Fin n) : Prop :=
-  IsValidStrategy0 G σ ∧
+  0 < q ∧ IsValidStrategy0 G σ ∧
     ∀ (pwalk c : List (Edge n)), IsStratWalkFrom G σ u pwalk →
       IsStratSimpleCycle G σ (walkEnd u pwalk) c → (p : ℚ) / (q : ℚ) ≤ cycleMean c
 
@@ -2135,7 +2137,7 @@ theorem player0WinsThreshold_iff_leastProgressMeasure_ne_top {n : ℕ} (G : Mean
       leastProgressMeasure (thresholdGame G p q) u ≠ ⊤ := by
   rw [leastProgressMeasure_ne_top_iff_player0WinsSimpleCycles]
   constructor
-  · rintro ⟨σ, hσv, hσw⟩
+  · rintro ⟨σ, _, hσv, hσw⟩
     refine ⟨fun v => scaleEdge p q (σ v), ?_, ?_⟩
     · intro v hv
       rw [thresholdGame_edges_eq]
@@ -2154,7 +2156,7 @@ theorem player0WinsThreshold_iff_leastProgressMeasure_ne_top {n : ℕ} (G : Mean
       exact (threshold_cycle_nonneg_iff hq hne).mp (hσw pwalk c hp ⟨hcw, hne, hend, hnd⟩)
   · rintro ⟨σ', hσ'v, hσ'w⟩
     obtain ⟨σ, hσv, hstrat_eq⟩ := exists_preimage_strategy_threshold G hσ'v
-    refine ⟨σ, hσv, fun pwalk c hp hc => ?_⟩
+    refine ⟨σ, hq, hσv, fun pwalk c hp hc => ?_⟩
     obtain ⟨hc_walk, hc_ne, hc_end, hc_nd⟩ := hc
     have hp' := hstrat_eq u _ ((isStratWalkFrom_threshold_iff G hq σ u pwalk).mpr hp)
     have hc_walk' := hstrat_eq (walkEnd u pwalk) _

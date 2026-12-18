@@ -69,7 +69,7 @@ namespace Cslib.Circuits.Boolean
 
 open Cslib.Circuits Cslib.Circuits.Circuit Cslib.Circuits.Boolean.IntMatPow
   Cslib.Circuits.Boolean.MatrixSquaring Cslib.Complexity
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
   _root_.Turing.MultiTapeNTM.ConfigurationGraph _root_.Turing.MultiTapePTM.ConfigurationGraph
 open scoped Matrix
 
@@ -343,14 +343,16 @@ private theorem depth_plCircuit_le :
 
 private theorem plBaseBitGate_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {n u v bit : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) (hbit : ComputableInSpace bit encIn encNat Bs) :
-    ComputableInSpace (fun x => plBaseBitGate M c (n x) (u x) (v x) (bit x))
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+      (hu : ComputableInSpaceWithOutput u encIn encNat Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encNat Bs)
+      (hbit : ComputableInSpaceWithOutput bit encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => plBaseBitGate M c (n x) (u x) (v x) (bit x))
       encIn encGate Bs := by
   have hB := radix_budget (radixExponent State c) hn
   have hq := queryIndex_budget (k := k) hB hu
   have he (sym : Option Bool) :
-      ComputableInSpace (fun x => entryBit
+      ComputableInSpaceWithOutput (fun x => entryBit
         (coinCountWithSymbol M (plRadix State c (n x)) (n x) (u x) (v x) sym) (bit x))
         encIn encBool Bs := by
     have := coinCountWithSymbol_budget M hB hn hu hv
@@ -360,13 +362,14 @@ private theorem plBaseBitGate_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs
 
 private theorem linearSpaceCode_plCircuit :
     LinearSpaceCode (plCircuit M c d) encNat encOp := by
-  have hn : ComputableInSpace (fun p : ℕ × ℕ => p.1) (encProd encNat encNat) encNat
+  have hn : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => p.1) (encProd encNat encNat) encNat
       fun p => (encProd encNat encNat p).length := fst _ _
-  have hi : ComputableInSpace (fun p : ℕ × ℕ => p.2) (encProd encNat encNat) encNat
+  have hi : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => p.2) (encProd encNat encNat) encNat
       fun p => (encProd encNat encNat p).length := snd _ _
   have hB := radix_budget (radixExponent State c) hn
   have hV := vertexBound_budget (k := k) hB
-  have hT : ComputableInSpace (fun p : ℕ × ℕ => polyClock d p.1) (encProd encNat encNat) encNat
+  have hT :
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => polyClock d p.1) (encProd encNat encNat) encNat
       fun p => (encProd encNat encNat p).length := by
     space [polyClock]
   have hnumG := totalGates_inSpace hV hT
@@ -376,12 +379,13 @@ private theorem linearSpaceCode_plCircuit :
     hn hV hT (startID_budget M.toNTM hB) hi
     (plBaseBitGate_inSpace M c hn (by space) (by space) (by space))
     (fun hj => budget_boolNot (bad_budget (k := k) (State := State) hB hn hj))
-  have hn1 : ComputableInSpace (fun n : ℕ => n) encNat encNat fun n => (encNat n).length :=
+  have hn1 : ComputableInSpaceWithOutput (fun n : ℕ => n) encNat encNat fun n =>
+    (encNat n).length :=
     of_inO ComputableInDegree.id'.inO_one
   have hs := totalGates_inSpace
     (vertexBound_budget (k := k) (radix_budget (radixExponent State c) hn1))
     (by space [polyClock] :
-      ComputableInSpace (polyClock d) encNat encNat fun n => (encNat n).length)
+      ComputableInSpaceWithOutput (polyClock d) encNat encNat fun n => (encNat n).length)
   refine ⟨hn1, budget_const 1,
     ⟨fun n => totalGates (plVerts k State c n) (polyClock d n), hs,
       fun n _ => (size_matPowCircuit ..).symm⟩,

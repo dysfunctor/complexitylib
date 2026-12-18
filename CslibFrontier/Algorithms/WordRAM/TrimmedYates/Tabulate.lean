@@ -73,6 +73,10 @@ theorem tabulateDom_preserves {cellBody : Code .standard numRegs} (i : Fin numRe
   refine ⟨trieInit_preserves i ?_, ?_, ?_, hcell fun hc => hi (Or.inl hc), ?_,
     trieSet_preserves i ?_, ?_⟩ <;> clear hcell <;> revert i hi <;> decide +kernel
 
+/-- Tabulate `cellBody` over the active domain `dom` into a fresh depth-`Reg.dim` trie rooted at
+`Reg.builtRoot`, assuming the updated bump limit, `2 ^ d`, and every tabulated leaf value
+`cellFn X` (`X ∈ dom`) fit a `w`-bit word, and certifying that every word in the newly allocated
+trie region `[free, free')` fits a `w`-bit word. -/
 theorem exec_tabulateDom {w d domPtr free T_cell : ℕ}
     {cellBody : Code .standard numRegs} {dom : List (Finset (Fin d))}
     {cellFn : Finset (Fin d) → ℕ} {Inv : Data numRegs → Prop} (x : Data numRegs)
@@ -91,14 +95,16 @@ theorem exec_tabulateDom {w d domPtr free T_cell : ℕ}
       ∃ u, ExecWithin w cellBody s u T_cell ∧ u.regs rTrieVal = cellFn dom[p] ∧
         u.mem = s.mem ∧ ∀ i, ¬ IsCellMod i → u.regs i = s.regs i)
     (hfit_free : Fits w (free + 2 + 2 * d * dom.length))
-    (hfit_mask : Fits w (2 ^ d)) :
+    (hfit_mask : Fits w (2 ^ d))
+    (hfit_cell : ∀ X ∈ dom, Fits w (cellFn X)) :
     ∃ y free' S' outFn,
       ExecWithin w (tabulateDom cellBody) x y (dom.length * (14 * d + T_cell + 16) + 9) ∧
       y.regs Reg.builtRoot = free ∧ y.regs Reg.free = free' ∧
       free + 2 ≤ free' ∧ free' ≤ free + 2 + 2 * d * dom.length ∧
       S' ⊆ Set.Ico free free' ∧ TrieRep y.mem d free S' outFn ∧
       (∀ X ∈ dom, outFn (setMask X) = cellFn X) ∧
-      (∀ a, a < free ∨ free' ≤ a → y.mem a = x.mem a) := by
+      (∀ a, a < free ∨ free' ≤ a → y.mem a = x.mem a) ∧
+      ∀ a, free ≤ a → a < free' → Fits w (y.mem a) := by
   have hfit_d : Fits w d := hfit_mask.of_le Nat.lt_two_pow_self.le
   -- What `¬ IsTabMod i` gives, in the shapes of the frames below.
   have hnt (i : Fin numRegs) (hi : ¬ IsTabMod i) : ¬ IsCellMod i ∧ i ≠ rCellIdx ∧
@@ -110,7 +116,7 @@ theorem exec_tabulateDom {w d domPtr free T_cell : ℕ}
   refine WP.exists_execWithin ?_
   wram_exec * [tabulateDom]
   wram_call (exec_trieInit (d := d))
-    with s₀ ⟨hs₀_root, hs₀_free, hs₀_rep, hs₀_frame, hs₀_regs⟩
+    with s₀ ⟨hs₀_root, hs₀_free, hs₀_rep, hs₀_zero, hs₀_frame, hs₀_regs⟩
   wram_exec *
   let P (p : ℕ) (s : Data numRegs) : Prop :=
     (∀ i, ¬ IsTabMod i → s.regs i = x.regs i) ∧ s.regs Reg.builtRoot = free ∧
@@ -118,12 +124,14 @@ theorem exec_tabulateDom {w d domPtr free T_cell : ℕ}
       free + 2 ≤ curFree ∧ curFree ≤ free + 2 + 2 * d * p ∧
       S ⊆ Set.Ico free curFree ∧ TrieRep s.mem d free S fn ∧
       (∀ q (hq : q < dom.length), q < p → fn (setMask dom[q]) = cellFn dom[q]) ∧
-      (∀ a, a < free ∨ curFree ≤ a → s.mem a = x.mem a)
+      (∀ a, a < free ∨ curFree ≤ a → s.mem a = x.mem a) ∧
+      ∀ a, free ≤ a → a < curFree → Fits w (s.mem a)
   have hbody (s : Data numRegs) (hs : P (s.regs rCellIdx) s) (hp : s.regs rCellIdx < dom.length) :
       ∃ z, ExecWithin w (tabulateDomStep cellBody) s z (14 * d + T_cell + 14) ∧
         P (s.regs rCellIdx + 1) z ∧ z.regs rCellIdx = s.regs rCellIdx + 1 := by
     generalize hp_eq : s.regs rCellIdx = p at hs hp ⊢
-    obtain ⟨hsx, hssav, curFree, S, fn, hsfree, hcf_lo, hcf_hi, hS_sub, hsrep, hdone, hsframe⟩ := hs
+    obtain ⟨hsx, hssav, curFree, S, fn, hsfree, hcf_lo, hcf_hi, hS_sub, hsrep, hdone, hsframe,
+        hsfit⟩ := hs
     have hsmem (a : ℕ) (ha : a < free) : s.mem a = x.mem a := hsframe a (Or.inl ha)
     obtain ⟨hmk, hsz⟩ := hdom p hp
     rw [two_mul] at hmk hsz
@@ -135,17 +143,16 @@ theorem exec_tabulateDom {w d domPtr free T_cell : ℕ}
     wram_exec * [tabulateDomStep, hrmk, hrsz]
     wram_call (hcell (p := p)) with u₁ ⟨hu₁_val, hu₁_mem, hu₁_regs⟩
     · wram_exec *
-      obtain ⟨u₃, S', free', he_set, hu₃_free, hcf_le', hfree'_le, hS'_sub, hu₃_frame, hu₃_rep,
-          hu₃_regs⟩ :=
-        exec_trieSet (lo := free) (free := curFree) ((u₁.set rTrieRoot free).set rTrieKey
-          (setMask dom[p])) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-          (by regs_frame) (by regs_frame) (by regs_frame) (by omega) hS_sub
-          (by simpa only [Data.set_mem, hu₁_mem] using hsrep) (setMask_lt _) hcf_fit
-          (by fits [setMask_lt dom[p]])
-      wram_call he_set
+      wram_call (exec_trieSet (lo := free) (free := curFree))
+          [setMask_lt dom[p], hfit_mask.of_le (setMask_lt dom[p]).le,
+            hfit_cell _ (List.getElem_mem hp)]
+        with u₃ ⟨S', free', hu₃_free, hcf_le', hfree'_le, hS'_sub, hu₃_frame, hu₃_rep, hu₃_fit,
+          hu₃_regs⟩
       wram_exec *
       refine ⟨⟨fun i hi => ?_, by regs_frame, free', S', _, by regs_frame, by omega,
-        by rw [mul_add]; omega, hS'_sub, hu₃_rep, fun q hq hqp => ?_, fun a ha => ?_⟩, by wram_simp⟩
+        by rw [mul_add]; omega, hS'_sub, hu₃_rep, fun q hq hqp => ?_, fun a ha => ?_,
+        fun a h1 h2 => hu₃_fit a <| if h : curFree ≤ a then .inl ⟨h, h2⟩ else
+          .inr (by simpa only [Data.set_mem, hu₁_mem] using hsfit a h1 (by omega))⟩, by wram_simp⟩
       · obtain ⟨_, _, _, _, _, _, _, _, _, _⟩ := hnt i hi
         regs_frame
       · simp only [Nat.mod_eq_of_lt (setMask_lt _), setMask_injective.eq_iff, hnd.getElem_inj_iff]
@@ -157,15 +164,16 @@ theorem exec_tabulateDom {w d domPtr free T_cell : ℕ}
         simpa only [Data.set_mem, hu₁_mem] using hsframe a (by omega)
     · exact hInv_congr x _ (fun a ha => (hsmem a ha).symm)
         (fun i hi => by obtain ⟨_, _, _, _, _, _, _⟩ := hnt i hi; regs_frame) hInv_init
-  obtain ⟨y, hloop, ⟨-, hysav, free', S', outFn, hyfree, hlo', hhi', hS', hyrep, hydone, hyframe⟩,
-      -⟩ := ExecWithin.loop_count (x := (s₀.set Reg.builtRoot free).set rCellIdx 0) P
+  obtain ⟨y, hloop, ⟨-, hysav, free', S', outFn, hyfree, hlo', hhi', hS', hyrep, hydone, hyframe,
+      hyfit⟩, -⟩ := ExecWithin.loop_count (x := (s₀.set Reg.builtRoot free).set rCellIdx 0) P
     (fun s hs => (hs.1 _ (by decide)).trans hdl) hbody (by wram_simp [Nat.zero_le])
     ⟨fun i hi => by obtain ⟨_, _, _, _, _, _, _, _, _, _⟩ := hnt i hi; regs_frame,
       by wram_simp, free + 2, _, _, by regs_frame, le_rfl, by simp,
       by simp [Set.insert_subset_iff], hs₀_rep, by simp,
-      fun a ha => hs₀_frame a ⟨by omega, by omega⟩⟩
+      fun a ha => hs₀_frame a ⟨by omega, by omega⟩,
+      fun a h1 h2 => (hs₀_zero a h1 h2).symm ▸ fits_zero w⟩
   refine WP.of_execWithin hloop ⟨by wram_simp; linarith, hysav, free', hyfree, hlo', hhi', S', hS',
-    outFn, hyrep, fun X hX => ?_, hyframe⟩
+    outFn, hyrep, fun X hX => ?_, hyframe, hyfit⟩
   obtain ⟨q, hq, rfl⟩ := List.getElem_of_mem hX
   exact hydone q hq hq
 
@@ -253,11 +261,13 @@ theorem exec_tabulateMul {w d domPtr free rootF rootG B : ℕ}
       with u₅ ⟨hres, hm₅, -⟩
     wram_exec * [hres]
     exact ⟨by wram_simp, by simp only [Data.set_mem, hm₅, hu₃_mem, hu₁_mem]⟩
-  obtain ⟨y, free', S', outFn, he, hysav, hyfree, hlo', hhi', hS', hyrep, hydom, hyframe⟩ :=
+  obtain ⟨y, free', S', outFn, he, hysav, hyfree, hlo', hhi', hS', hyrep, hydom, hyframe, -⟩ :=
     exec_tabulateDom (cellBody := mulCellBody)
       (cellFn := fun X => Signed.encode (valF X * valG X))
       (T_cell := 18 * d + 37) x hz ho hd hdp hdl hfree hfree_pos
       hnd hdom hdom_below ⟨hrF, hrG⟩ hInv_congr hcell hfit_free hfit_mask
+      (fun X hX => hfit_val.of_le ((Signed.encode_le_two_mul_add_one (hvalFG X hX)).trans
+        (by omega)))
   have he' := he.mono (T₂ := dom.length * (32 * d + 53) + 9) (le_of_eq (by ring))
   exact ⟨y, free', outFn, he', hysav, hyfree, hlo', hhi', HoldsTrie.iff_exists_trieRep.mpr
     ⟨S', fun a ha => ⟨hfree_pos.trans (hS' ha).1, (hS' ha).2⟩, hyrep⟩, hydom, hyframe,

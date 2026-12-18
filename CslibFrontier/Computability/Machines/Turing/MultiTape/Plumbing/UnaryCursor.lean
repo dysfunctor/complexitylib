@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
+import Mathlib.Order.SuccPred.Nat
 
 /-!
 # Moving between consecutive separators on the read-only input tape

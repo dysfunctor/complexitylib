@@ -69,15 +69,16 @@ $$\mathcal{C} \in \bigl\{\mathsf{TC}^0,\;\; \mathsf{NC}^k\ (k \ge 0),\;\;
    `Nat.log 2 T.length % 2 = b`) destroys `IsLarge` and `IsNatural PPoly` while preserving
    i.o.-nonemptiness, usefulness, and `P/O(log N)`-constructivity
    (`not_NEXP_subset_TC0_iff_exists_useful_nonLarge`).
-4. **Sharpness witnesses:**
+4. **Limiting examples:**
    * `exists_useful_PPoly_PWithAdvice_linear_unconditional`: hardwiring one Shannon-hard truth
      table per `n ≥ 16` unconditionally yields a `P/poly`-useful, non-large property in
-     `PWithAdvice id` (`N` bits of advice), showing why relaxing `O(log N)` advice to linear advice
-     trivializes the equivalence [Shannon1949].
+     `PWithAdvice id` (`N` bits of advice) [Shannon1949]. With `N` bits in place of `O(log N)`,
+     the existence of such a property therefore carries no information about `NEXP ⊄ P/poly`.
+     Advice lengths between `O(log N)` and `N` are not addressed.
    * `not_isUseful_unthinned_evenOdd_singleton`: an even-`false`/odd-`parity` language lies
      outside `AC⁰` [Hastad1986], yet its unthinned singleton property collides with `⊥ ∈ AC⁰` on
-     all even lengths and fails `IsUseful AC0`, demonstrating why the thinned diagonal schedule
-     `nSeq` is necessary.
+     all even lengths and fails `IsUseful AC0`. So `L ∉ Λ` alone does not make the unthinned
+     singleton property useful, which is why the engine restricts to a schedule `nSeq`.
 
 ## Model and scope notes
 
@@ -113,7 +114,8 @@ $$\mathcal{C} \in \bigl\{\mathsf{TC}^0,\;\; \mathsf{NC}^k\ (k \ge 0),\;\;
   original parity-thinning remark (`∃ᶠ n` vs. `∀ᶠ n` in `IsLarge`) instantiated at `TC⁰`.
 * `Cslib.Circuits.Boolean.exists_useful_PPoly_PWithAdvice_linear_unconditional`,
   `Cslib.Circuits.Boolean.not_isUseful_unthinned_evenOdd_singleton`:
-  advice-budget and diagonal-thinning sharpness witnesses.
+  an unconditional useful property with `N` bits of advice, and a language outside `AC⁰` whose
+  unthinned singleton property is not useful.
 
 ## References
 
@@ -309,7 +311,7 @@ private def exhaustionNC (k : ℕ) : CircuitClassExhaustion (NC k) where
     ⟨C, hCc, hCd.trans (Nat.mul_le_mul_right _ hd),
       hCs.trans (Nat.pow_le_pow_right (Nat.succ_pos n) hd)⟩
   covers M hM := by
-    obtain ⟨c, s, hs, hC⟩ := hM
+    obtain ⟨c, s, hs, hC⟩ := PolylogDepth.mem_iff.1 hM
     obtain ⟨C_s, e_s, hsle⟩ := polynomiallyBounded_iff_le.1 hs
     refine ⟨max c (C_s + e_s), 1, fun n hn => ?_⟩
     obtain ⟨C, hCc, hCd, hCs⟩ := hC n
@@ -319,7 +321,7 @@ private def exhaustionNC (k : ℕ) : CircuitClassExhaustion (NC k) where
   complete L := by
     rintro ⟨d, N₀, hL⟩
     let B : ℕ := (Finset.range N₀).sup fun m => 2 ^ m * (2 * m + 3) + 1
-    refine ⟨max d B, fun n => B + (n + 1) ^ d, by fun_prop, fun n => ?_⟩
+    refine PolylogDepth.mem_iff.2 ⟨max d B, fun n => B + (n + 1) ^ d, by fun_prop, fun n => ?_⟩
     by_cases hn : N₀ ≤ n
     · obtain ⟨C, hCc, hCd, hCs⟩ := hL n hn
       exact ⟨C, hCc, hCd.trans (Nat.mul_le_mul_right _ (le_max_left _ _)),
@@ -341,7 +343,8 @@ private def exhaustionIUnionNC : CircuitClassExhaustion (⋃ k, NC k) where
     ⟨C, hCc, hCd.trans (Nat.mul_le_mul hd (Nat.pow_le_pow_right (Nat.succ_pos _) hd)),
       hCs.trans (Nat.pow_le_pow_right (Nat.succ_pos n) hd)⟩
   covers M hM := by
-    obtain ⟨k, c, s, hs, hC⟩ := Set.mem_iUnion.1 hM
+    obtain ⟨k, hMk⟩ := Set.mem_iUnion.1 hM
+    obtain ⟨c, s, hs, hC⟩ := PolylogDepth.mem_iff.1 hMk
     obtain ⟨C_s, e_s, hsle⟩ := polynomiallyBounded_iff_le.1 hs
     refine ⟨max k (max c (C_s + e_s)), 1, fun n hn => ?_⟩
     obtain ⟨C, hCc, hCd, hCs⟩ := hC n
@@ -445,14 +448,14 @@ private theorem hardwireDeMorgan_computes_eval {n : ℕ} (C : Circuit signature 
 
 private theorem PPoly_eq_NC_of_circuitEvalLanguage_mem_NC {k₀ : ℕ}
     (hEval : circuitEvalLanguage ∈ NC k₀) : PPoly = NC k₀ := by
-  obtain ⟨cU, sU, hsU, hU⟩ := hEval
+  obtain ⟨cU, sU, hsU, hU⟩ := PolylogDepth.mem_iff.1 hEval
   obtain ⟨cE, dE, hsE⟩ := polynomiallyBounded_iff_le.1 hsU
   refine Set.Subset.antisymm (fun L hL => ?_) (NC_subset_PPoly k₀)
   obtain ⟨Cfam, p, hp, hCfam⟩ := mem_PPoly_iff_exists_circuits.1 hL
   let Nbound : ℕ → ℕ := fun n => n + 124 * (p n + 1) * (n + p n + 2)
   obtain ⟨e, he⟩ := PolynomiallyBounded.exists_clog_le_mul_log (s := fun n => Nbound n + 1)
     (by dsimp only [Nbound]; fun_prop)
-  refine ⟨cU * (e + 1) ^ k₀ + 1, fun n => cE * (Nbound n + 1) ^ dE + 2,
+  refine PolylogDepth.mem_iff.2 ⟨cU * (e + 1) ^ k₀ + 1, fun n => cE * (Nbound n + 1) ^ dE + 2,
     by dsimp only [Nbound]; fun_prop, fun n => ?_⟩
   obtain ⟨hCs, hCc⟩ := hCfam n
   set N := (evalPrefix (Cfam n)).length + n
@@ -639,12 +642,14 @@ theorem not_NEXP_subset_TC0_iff_exists_useful_nonLarge :
     dsimp only [C']
     rwa [ite_eq_left hlog_mod]
 
-/-! ### Part 5: Quantitative Sharpness Witnesses & Barriers -/
+/-! ### Part 5: Limiting examples for the advice length and the thinning -/
 
-/-- **Advice sharpness (`O(log N)` cannot be relaxed to `N`)** [Shannon1949]: unconditionally,
-hardwiring one Shannon-hard truth table per `n ≥ 16` yields an eventually-nonempty, non-large,
-`P/poly`-useful (hence `TC⁰`/`NC¹`/`ACC⁰`-useful) property in `PWithAdvice id` (`N` bits of
-advice), showing why Williams's `O(log N)` advice ceiling is tight against `P/poly`. -/
+/-- **An unconditional useful property with `N` bits of advice** [Shannon1949]: hardwiring one
+Shannon-hard truth table per `n ≥ 16` yields an eventually-nonempty, non-large, `P/poly`-useful
+(hence `TC⁰`/`NC¹`/`ACC⁰`-useful) property in `PWithAdvice id` (`N` bits of advice). So if `N` bits
+replace `O(log N)` in Williams's equivalence for `P/poly`, the side asserting a useful property
+holds unconditionally and says nothing about `NEXP ⊄ P/poly`. This does not show that `O(log N)`
+is optimal: advice lengths between `O(log N)` and `N` are not addressed. -/
 theorem exists_useful_PPoly_PWithAdvice_linear_unconditional :
     ∃ C : ∀ n, Set (BooleanFunction n),
       (∀ᶠ n in Filter.atTop, (C n).Nonempty) ∧
@@ -724,10 +729,10 @@ theorem exists_useful_PPoly_PWithAdvice_linear_unconditional :
       rw [hT_eq, ofFn_mem_truthTableLanguage, Equiv.symm_apply_apply]
       simp only [C, hm16, ↓reduceIte, Set.mem_singleton_iff]
 
-/-- **Dynamic-demand thinning sharpness**: the unthinned singleton property `{L_eo.slice n}` of
-an even-`false`/odd-`parity` language `L_eo` is nonempty for all `n`, yet `L_eo ∉ AC⁰`
-[Hastad1986] while `{L_eo.slice n}` collides with `⊥ ∈ AC⁰` on all even lengths and therefore
-fails `IsUseful AC0`, showing why thinning to a diagonalized schedule `nSeq` is necessary. -/
+/-- **Unthinned singleton properties can fail to be useful**: for an even-`false`/odd-`parity`
+language `L_eo`, the property `{L_eo.slice n}` is nonempty for all `n` and `L_eo ∉ AC⁰`
+[Hastad1986], yet `{L_eo.slice n}` collides with `⊥ ∈ AC⁰` on all even lengths and therefore fails
+`IsUseful AC0`. So `L ∉ AC⁰` alone does not make the unthinned singleton property useful. -/
 theorem not_isUseful_unthinned_evenOdd_singleton :
     ∃ L : Language Bool,
       L ∉ AC0 ∧

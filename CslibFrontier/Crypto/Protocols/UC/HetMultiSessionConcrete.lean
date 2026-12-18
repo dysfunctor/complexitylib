@@ -42,7 +42,7 @@ entry (`∃ j₀, 0 < w j₀`).
   All results inherit `MultiSession`'s `composeFamily` execution semantics (built atop
   `HetMultiSession`: static-corruption, pull-only, fixed-`n`-party, fixed-`m`-session execution
   with unbounded local computation and message lengths); PPT ITMs and dynamic session spawning
-  remain open (#5293, #6043, #11047).
+  remain open (#5293, #11047).
 * **Call counting.** Both `OracleComp.IsQueryBounded` (`ucWithinCalls`) and `Machine.IsBounded`
   charge `1` per external oracle query and `1` per private random sample.
 

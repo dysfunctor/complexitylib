@@ -128,9 +128,11 @@ example : ∃ e : Circuit (arithSignature ℚ) 2 2, e.size ≤ 17 ∧
 /-- The generic `2 × 2` adjugate has a circuit with at most `15 · 2⁴ + 22` gates; its entry
 `(0, 0)` is the variable of entry `(1, 1)`. -/
 example : ∃ d : Circuit (arithSignature ℚ) (2 * 2) (2 * 2), d.size ≤ 262 ∧
+    (∀ i j : Fin 2, d.polynomial (finProdFinEquiv (i, j)) =
+      (genericMatrix ℚ 2).adjugate i j) ∧
     d.polynomial (finProdFinEquiv (0, 0)) = X (finProdFinEquiv (1, 1)) := by
   obtain ⟨d, hsize, hd⟩ := exists_circuit_adjugate (K := ℚ) 2
-  refine ⟨d, hsize, (hd 0 0).trans ?_⟩
+  refine ⟨d, hsize, hd, (hd 0 0).trans ?_⟩
   simp [Matrix.adjugate_fin_two, genericMatrix]
 
 end CslibFrontierTests.ArithmeticGradient

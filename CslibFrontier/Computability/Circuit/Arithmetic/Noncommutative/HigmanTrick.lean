@@ -123,9 +123,9 @@ namespace Formula
 private theorem one_le_leafSize_add_size (F : Formula (arithSignature ℤ) m) :
     1 ≤ F.leafSize + F.size := by
   cases F with
-  | input _ => simp only [Formula.leafSize, Formula.size, add_zero, le_rfl]
+  | input _ => simp only [Formula.leafSize_input, Formula.size_input, add_zero, le_rfl]
   | gate _ _ =>
-    simp only [Formula.size]
+    simp only [Formula.size_gate]
     omega
 
 private theorem maxAbsConst_args_le {op : ArithOp ℤ}
@@ -424,8 +424,8 @@ private theorem cost_constF (c : ℤ) : (constF c : Formula (arithSignature ℤ)
 private theorem leafSize_add_size_constF (c : ℤ) :
     (constF c : Formula (arithSignature ℤ) m).leafSize +
       (constF c : Formula (arithSignature ℤ) m).size = 1 := by
-  simp only [constF, Formula.size, Formula.leafSize, Finset.univ_eq_empty, Finset.sum_empty,
-    zero_add]
+  simp only [constF, Formula.size_gate, Formula.leafSize_gate, Finset.univ_eq_empty,
+    Finset.sum_empty, zero_add]
 
 private theorem maxAbsConst_constF (c : ℤ) :
     maxAbsConst (constF c : Formula (arithSignature ℤ) m) = c.natAbs := by

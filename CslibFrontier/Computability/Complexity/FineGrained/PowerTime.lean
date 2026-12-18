@@ -70,7 +70,7 @@ constants `C` and `e`, with `L` the length of the encoded input. -/
 same power in the exponent. The overhead changes the exponential coefficient and polynomial
 degree. -/
 theorem ComputableInPowerExpTime.of_polyBounded_time {f : α → β} {t s : α → ℕ}
-    {C e : ℕ} {p : ℝ} (hF : ComputableInO f encA encB t s)
+    {C e : ℕ} {p : ℝ} (hF : ComputableInOWithOutput f encA encB t s)
     (ht : PolyBounded
       (fun a => ⌈(2 : ℝ) ^ (C * (μA a + 1 : ℝ) ^ p) * ((encA a).length + 1 : ℝ) ^ e⌉₊) t) :
     ComputableInPowerExpTime f encA encB μA p := by

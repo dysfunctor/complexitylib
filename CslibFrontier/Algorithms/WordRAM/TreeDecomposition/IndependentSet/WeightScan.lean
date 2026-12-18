@@ -151,8 +151,8 @@ theorem forgetWeightProg_spec {w : ℕ} (args : ForgetWeightArgs) {wtL LP LB : L
       have hbm := bagMemProg_framed (w := w)
         ⟨s.mem (args.bagBPtr + k), args.bagPPtr, args.bagPLen⟩ hLP hlenP
       have hwu : s.mem (args.wtPtr + s.mem (args.bagBPtr + k)) =
-          wtL.getD (s.mem (args.bagBPtr + k)) 0 := by
-        rw [hwt.get _ hu, List.getElem_eq_getD 0]
+          wtL.getD (s.mem (args.bagBPtr + k)) 0 :=
+        hwt.getD _ hu 0
       have hwf_hi : args.wtPtr + s.mem (args.bagBPtr + k) < s.frontier := by
         have := hwt.1
         omega

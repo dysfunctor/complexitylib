@@ -32,20 +32,28 @@ for Ring-LWE BFV and BGV ciphertexts over `Negacyclic (ZMod q) d`:
   `replicatedAccessScheme` (`replicatedOwner`, `replicatedEffectiveShare`,
   `bfv_replicated_decrypt_correct`, `bgv_replicated_decrypt_correct`).
 * `CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Simulation`: unconditional statistical
-  simulation of 1-round partial-decryption transcripts for both additive `n`-of-`n` sharing
+  simulation of 1-round partial-decryption transcripts — both single-ciphertext (`dist`) and
+  fixed-`Q` shared-key multi-ciphertext (`CloseTo`) — for additive `n`-of-`n` sharing
   (`partialDecrypt_sim_dist_le`, `bfv_partialDecrypt_sim_dist_le`,
-  `bgv_partialDecrypt_sim_dist_le`) and general monotone access structures via
+  `bgv_partialDecrypt_sim_dist_le`, `MultiAdditiveView`, `multiAdditiveReal`, `multiAdditiveSim`,
+  `partialDecrypt_multi_closeTo`) and general monotone access structures via
   `replicatedAccessScheme` (`replicated_partialDecrypt_sim_dist_le`,
-  `bfv_replicated_partialDecrypt_sim_dist_le`, `bgv_replicated_partialDecrypt_sim_dist_le`).
+  `bfv_replicated_partialDecrypt_sim_dist_le`, `bgv_replicated_partialDecrypt_sim_dist_le`,
+  `MultiReplicatedView`, `multiReplicatedReal`, `multiReplicatedSim`,
+  `replicated_partialDecrypt_multi_closeTo`).
 
 ## Scope
 
-All theorems in this subtree are self-contained statistical-distance and deterministic decryption
-statements over `Negacyclic (ZMod q) d` (zero computational assumptions). They cover 1-round
-static passive partial decryption of a single ciphertext with bounded phase noise; distributed
-key generation and adaptive/multi-ciphertext composition are outside scope. Primary paper PDFs
-were not locally inspected for internal theorem or section locators, and no
-`CslibFrontierResults/` entries are claimed.
+The three modules directly re-exported here (`Smudging`, `Decrypt`, and `Simulation`) provide
+self-contained statistical-distance, `CloseTo`, and deterministic decryption statements over
+`Negacyclic (ZMod q) d` (zero computational assumptions) for 1-round static passive partial
+decryption — both single-ciphertext and fixed-`Q` shared-key multi-ciphertext transcripts with
+bounded phase noise; adaptive corruption and distributed key generation are outside scope. Concrete
+`ℝ≥0` smudging bounds (`smudgingError`), uniform `Q`-ciphertext `smudgingError` corollaries, exact
+1D tightness and `B_sm = 0` breaks, finite-control computational bounds, and parameter-degeneration
+/ small-parameter break witnesses live in the sibling modules `ThresholdFHE.Concrete.Smudging` and
+`ThresholdFHE.Concrete`. Primary paper PDFs were not locally inspected for internal theorem or
+section locators, and no `CslibFrontierResults/` entries are claimed.
 
 ## References
 

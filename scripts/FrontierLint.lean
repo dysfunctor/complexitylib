@@ -802,7 +802,7 @@ def isLogSpaceComb (s : String) : Bool :=
       "listHeadD", "unaryToBinary", "optionGetD", "mapToBits_range_of_le", "of_eq"].contains (leafStr s)
 
 def isSpaceComb (s : String) : Bool :=
-  s.startsWith "Turing.MultiTapeTM.ComputableInSpace." &&
+  s.startsWith "Turing.MultiTapeTM.ComputableInSpaceWithOutput." &&
     let leaf := leafStr s
     let base := if leaf.endsWith "'" then (leaf.dropEnd 1).toString else leaf
     ["comp", "prod", "pair", "fst", "snd", "id", "const", "ite"].contains base
@@ -857,9 +857,9 @@ def countRules : Array CountRule := #[
   { rule := "logspace-bypass", closureKey := "space",
     closureRoots := #[`CslibFrontier.Tactic.Space],
     exemptPrefixes := ["CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/InSpace/"],
-    sigPred := (·.contains `Turing.MultiTapeTM.ComputableInSpace),
+    sigPred := (·.contains `Turing.MultiTapeTM.ComputableInSpaceWithOutput),
     combPred := isSpaceComb, minCount := 3, tactics := ["space"],
-    mkMsg := fun nm n => s!"`{nm}` has {n} manual `ComputableInSpace` / `budget_*` combinator calls without invoking `space`; consider `space` from `CslibFrontier.Tactic.Space`." },
+    mkMsg := fun nm n => s!"`{nm}` has {n} manual `ComputableInSpaceWithOutput` / `budget_*` combinator calls without invoking `space`; consider `space` from `CslibFrontier.Tactic.Space`." },
   { rule := "growth-poly-bypass", closureKey := "growth_poly",
     closureRoots := #[`CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation],
     exemptPrefixes := ["CslibFrontier/Computability/Machines/Turing/MultiTape/ResourceBounds/Polynomial/"],

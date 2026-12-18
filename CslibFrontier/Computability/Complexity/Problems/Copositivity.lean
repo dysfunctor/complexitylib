@@ -35,7 +35,6 @@ import CslibFrontier.Foundations.Data.List.DotProduct
 import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 

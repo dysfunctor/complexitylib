@@ -54,17 +54,20 @@ example (C : Circuit signature (edgeCount (3 * 2 ^ 15)) 1)
 on `n = 2 ^ 17` vertices, there exists a monotone formula computing `clique (2 ^ 17) (2 ^ 16)`, and
 every such formula has strictly more than `2 ^ 7` leaves and at least `2 ^ 7` gates. -/
 example :
-    ∃ F : Formula signature (edgeCount (2 ^ 17)),
-      F.Computes interpretation (clique (2 ^ 17) (2 ^ 16)) ∧
+    (∃ F : Formula signature (edgeCount (2 ^ 17)),
+      F.Computes interpretation (clique (2 ^ 17) (2 ^ 16))) ∧
+    ∀ F : Formula signature (edgeCount (2 ^ 17)),
+      F.Computes interpretation (clique (2 ^ 17) (2 ^ 16)) →
       2 ^ 7 < F.leafSize ∧ 2 ^ 7 ≤ F.size := by
   have hk1 : 2 ^ 16 ≤ 2 ^ 17 := by decide
   have hk2 : 2 ^ 12 + 2 < min (2 ^ 16) (2 ^ 17 - 2 ^ 16 + 2) := by decide
   obtain ⟨F, hF⟩ := exists_computes_of_monotone (f := clique (2 ^ 17) (2 ^ 16))
     (fun _ _ h => clique_le_clique h)
-  have h1 := two_pow_lt_leafSize_clique hk1 hk2 hF
-  have h2 := two_pow_le_size_clique hk1 hk2 hF
+  refine ⟨⟨F, hF⟩, fun G hG => ?_⟩
+  have h1 := two_pow_lt_leafSize_clique hk1 hk2 hG
+  have h2 := two_pow_le_size_clique hk1 hk2 hG
   have heq : (min (2 ^ 16) (2 ^ 17 - 2 ^ 16 + 2) - (2 ^ 12 + 3)) / 2 ^ 13 = 7 := by decide
   rw [heq] at h1 h2
-  exact ⟨F, hF, h1, h2⟩
+  exact ⟨h1, h2⟩
 
 end CslibFrontierTests.CliqueMonotoneDepth

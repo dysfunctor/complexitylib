@@ -56,7 +56,7 @@ public section
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.AuxPDA _root_.Turing.MultiTapeTM
-  _root_.Turing.MultiTapeTM.ComputableInSpace _root_.Turing.QueryMachine.Simulation
+  _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput _root_.Turing.QueryMachine.Simulation
 
 /-! ### 1. Abstract deterministic pushdown query machines -/
 
@@ -836,22 +836,23 @@ private theorem detPdaRoutines_exists_haltingPath {α σ : Type}
 /-- Compile a deterministic pushdown query machine via `PushdownPassCompiler`. -/
 private theorem exists_detPdaRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     (M : DetPushdownQueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
     (hnext : ∀ top : Option (Option Bool),
-      ComputableInSpace (fun p : σ × Option Bool => M.next (p.1, p.2, top))
+      ComputableInSpaceWithOutput (fun p : σ × Option Bool => M.next (p.1, p.2, top))
         (encProd encS (encSilentOption encBool)) encS
         fun p => (encProd encS (encSilentOption encBool) p).length)
-    (hpdaOp : ComputableInSpace M.pdaOp encS (encFinite DetPdaOp) fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+    (hpdaOp : ComputableInSpaceWithOutput M.pdaOp encS (encFinite DetPdaOp) fun s =>
+      (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
     (start : α → σ) (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hstart : ComputableInSpace start enc encS S)
+    (hstart : ComputableInSpaceWithOutput start enc encS S)
     (hsize : ∃ c, ∀ a s st, M.Reachable (enc a) (start a) s st → (encS s).length ≤ c * S a) :
     Nonempty (DetPdaRoutines M start enc S) := by
   obtain ⟨cS, hS⟩ := hsize
-  have hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length := by
+  have hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length := by
     have := hpdaOp
     space [DetPushdownQueryMachine.halted]
-  have hflag : ComputableInSpace (fun p : PassState σ => detFlagWord (M.pdaOp p.state))
+  have hflag : ComputableInSpaceWithOutput (fun p : PassState σ => detFlagWord (M.pdaOp p.state))
       (encPass encS) encBits fun p => (encPass encS p).length :=
     budget_finite (encC := encBits) detFlagWord (by
       have := hpdaOp
@@ -905,15 +906,16 @@ private theorem exists_detPdaRoutines {α σ : Type} {enc : α ↪ List Bool} {e
 `Turing.AuxPDA` deciding the same language `A` in work space `O(S a)`. -/
 theorem exists_detAuxPDA_decidesInSpace {α σ : Type} {enc : α ↪ List Bool}
     {encS : σ ↪ List Bool} (M : DetPushdownQueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
     (hnext : ∀ top : Option (Option Bool),
-      ComputableInSpace (fun p : σ × Option Bool => M.next (p.1, p.2, top))
+      ComputableInSpaceWithOutput (fun p : σ × Option Bool => M.next (p.1, p.2, top))
         (encProd encS (encSilentOption encBool)) encS
         fun p => (encProd encS (encSilentOption encBool) p).length)
-    (hpdaOp : ComputableInSpace M.pdaOp encS (encFinite DetPdaOp) fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+    (hpdaOp : ComputableInSpaceWithOutput M.pdaOp encS (encFinite DetPdaOp) fun s =>
+      (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
     (start : α → σ) (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hstart : ComputableInSpace start enc encS S)
+    (hstart : ComputableInSpaceWithOutput start enc encS S)
     (hinit : ∀ a, M.pdaOp (start a) = .stay)
     (hsize : ∃ c, ∀ a s st, M.Reachable (enc a) (start a) s st → (encS s).length ≤ c * S a)
     {A : Set α}

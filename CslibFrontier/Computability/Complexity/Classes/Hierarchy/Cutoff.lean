@@ -60,7 +60,7 @@ a length where the clock beats its running time it would answer the negation of 
 theorem setOf_cutDiagonal_notMem_DTIME {f ℓ J : ℕ → ℕ} (hℓ : ∀ L, ∀ᶠ n in atTop, L < ℓ n)
     (hJ : ∀ c, ∃ᶠ n in atTop, c * f n + c ≤ J n) :
     {x | cutDiagonal ℓ J x = true} ∉ DTIME encBits f := by
-  rintro ⟨c₁, c₂, s, hA⟩
+  rintro ⟨c₁, c₂, hA⟩
   obtain ⟨g, ⟨k, State, hfinite, tm, htm⟩, hg⟩ := decidableInTimeAndSpace_iff.mp hA
   have := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding

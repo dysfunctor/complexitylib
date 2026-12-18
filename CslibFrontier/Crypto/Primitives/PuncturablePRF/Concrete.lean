@@ -18,7 +18,6 @@ import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Tactic.NormNum
 
 /-!
 # Concrete circuit-bounded security and leaf-relation separation for GGM PPRF

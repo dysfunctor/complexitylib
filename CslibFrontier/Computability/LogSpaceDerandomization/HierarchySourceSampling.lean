@@ -26,7 +26,8 @@ open Finset Cslib Cslib.Probability
 open scoped BigOperators
 noncomputable section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime] {V : Type} [Fintype V]
   (HP : FourthRootHierarchyParams 16 1 16 32 8) (D : ZMod P) (ident : V → ZMod P)
@@ -190,4 +191,4 @@ theorem source_request_mean (hD : D ≠ 0) (hid : Function.Injective ident)
         (ht ▸ rate_antitone hks) (by norm_num)) (by positivity)))
     C hC hC1 hCf hi (source_nonempty D ident r hr hD hid H hsH hs x) y
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

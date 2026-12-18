@@ -125,13 +125,13 @@ theorem Formula.inner_toGeneralNoncommABP_le {K : Type*} [CommSemiring K] {n : �
     | add =>
       have h0 := ih 0
       have h1 := ih 1
-      simp only [Formula.toGeneralNoncommABP, GeneralNoncommABP.add_inner, Formula.size,
+      simp only [Formula.toGeneralNoncommABP, GeneralNoncommABP.add_inner, Formula.size_gate,
         Fin.sum_univ_two] at h0 h1 ⊢
       omega
     | mul =>
       have h0 := ih 0
       have h1 := ih 1
-      simp only [Formula.toGeneralNoncommABP, GeneralNoncommABP.mul_inner, Formula.size,
+      simp only [Formula.toGeneralNoncommABP, GeneralNoncommABP.mul_inner, Formula.size_gate,
         Fin.sum_univ_two] at h0 h1 ⊢
       omega
 

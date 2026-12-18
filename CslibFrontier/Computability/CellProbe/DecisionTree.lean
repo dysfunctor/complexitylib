@@ -16,7 +16,7 @@ public import CslibFrontier.Computability.DecisionTree.Cost
 
 This file embeds static Boolean query trees (`Cslib.DecisionTree (Fin S) α`) as read-only 1-bit
 cell-probe trees (`Cslib.CellProbe.ProbeTree S 1 α`), identifying Boolean assignments
-`Fin S → Bool` with 1-bit cell memories `Mem S 1` (`Fin S → Fin 2`).
+`Fin S → Bool` with 1-bit cell memories `Mem S 1` (`Fin S → BitVec 1`).
 
 ## Main definitions
 
@@ -38,30 +38,28 @@ public section
 
 namespace Cslib.CellProbe
 
-/-- View a 1-bit cell memory `Mem S 1` (`Fin S → Fin 2`) as a Boolean assignment `Fin S → Bool`
-(`0 ↦ false`, `1 ↦ true`). -/
+/-- View a 1-bit cell memory `Mem S 1` (`Fin S → BitVec 1`) as a Boolean assignment `Fin S → Bool`
+(`0#1 ↦ false`, `1#1 ↦ true`). -/
 @[expose] def memToBool {S : ℕ} (m : Mem S 1) : Fin S → Bool :=
-  fun i => (m i).val == 1
+  fun i => m i == 1#1
 
 /-- Encode a Boolean assignment `x : Fin S → Bool` as a 1-bit cell memory `Mem S 1`
-(`false ↦ 0`, `true ↦ 1`). -/
+(`false ↦ 0#1`, `true ↦ 1#1`). -/
 @[expose] def boolToMem {S : ℕ} (x : Fin S → Bool) : Mem S 1 :=
-  fun i => cond (x i) ⟨1, by decide⟩ ⟨0, by decide⟩
+  fun i => BitVec.ofBool (x i)
 
-@[simp]
+@[simp, scoped grind =]
 theorem memToBool_boolToMem {S : ℕ} (x : Fin S → Bool) :
     memToBool (boolToMem x) = x := by
   funext i
   cases hx : x i <;> simp [memToBool, boolToMem, hx]
 
-@[simp]
+@[simp, scoped grind =]
 theorem boolToMem_memToBool {S : ℕ} (m : Mem S 1) :
     boolToMem (memToBool m) = m := by
   funext i
-  cases hmi : m i with
-  | mk v hv =>
-    have hv2 : v = 0 ∨ v = 1 := by omega
-    rcases hv2 with rfl | rfl <;> simp [memToBool, boolToMem, hmi]
+  have hmi : m i = 0#1 ∨ m i = 1#1 := by bv_omega
+  rcases hmi with h | h <;> simp [memToBool, boolToMem, h]
 
 namespace ProbeTree
 
@@ -70,56 +68,58 @@ namespace ProbeTree
   | .leaf a => pure a
   | .node i ifFalse ifTrue => do
       let v ← read i
-      if v.val == 1 then ofDecisionTree ifTrue else ofDecisionTree ifFalse
+      if v == 1#1 then ofDecisionTree ifTrue else ofDecisionTree ifFalse
 
-@[simp]
+@[simp, scoped grind =]
 theorem run_ofDecisionTree {S : ℕ} {α : Type} (t : DecisionTree (Fin S) α) (m : Mem S 1) :
     (ofDecisionTree t).run m = (t.eval (memToBool m), m) := by
   induction t with
   | leaf a => rfl
   | node i ifFalse ifTrue ihF ihT =>
-    change (if (m i).val == 1 then ofDecisionTree ifTrue else ofDecisionTree ifFalse).run m =
+    change (if m i == 1#1 then ofDecisionTree ifTrue else ofDecisionTree ifFalse).run m =
       (cond (memToBool m i) (ifTrue.eval (memToBool m)) (ifFalse.eval (memToBool m)), m)
     cases hbit : memToBool m i <;> simp only [memToBool] at hbit <;> simp [hbit, ihF, ihT]
 
-@[simp]
+@[simp, scoped grind =]
 theorem probes_ofDecisionTree {S : ℕ} {α : Type} (t : DecisionTree (Fin S) α) (m : Mem S 1) :
     (ofDecisionTree t).probes m = t.cost (memToBool m) := by
   induction t with
   | leaf a => rfl
   | node i ifFalse ifTrue ihF ihT =>
-    change 1 + (if (m i).val == 1 then ofDecisionTree ifTrue
+    change 1 + (if m i == 1#1 then ofDecisionTree ifTrue
       else ofDecisionTree ifFalse).probes m =
       cond (memToBool m i) (ifTrue.cost (memToBool m)) (ifFalse.cost (memToBool m)) + 1
     cases hbit : memToBool m i <;> simp only [memToBool] at hbit <;>
       simp only [hbit, Bool.false_eq_true, ↓reduceIte, ihF, ihT, Bool.cond_false,
         Bool.cond_true] <;> omega
 
-@[simp]
+@[simp, scoped grind =]
 theorem probedCells_ofDecisionTree {S : ℕ} {α : Type} (t : DecisionTree (Fin S) α) (m : Mem S 1) :
     (ofDecisionTree t).probedCells m = t.queries (memToBool m) := by
   induction t with
   | leaf a => rfl
   | node i ifFalse ifTrue ihF ihT =>
-    change insert i ((if (m i).val == 1 then ofDecisionTree ifTrue
+    change insert i ((if m i == 1#1 then ofDecisionTree ifTrue
       else ofDecisionTree ifFalse).probedCells m) =
       insert i (cond (memToBool m i) (ifTrue.queries (memToBool m)) (ifFalse.queries (memToBool m)))
     cases hbit : memToBool m i <;> simp only [memToBool] at hbit <;> simp [hbit, ihF, ihT]
 
-@[simp]
+@[simp, scoped grind =]
 theorem depth_ofDecisionTree {S : ℕ} {α : Type} (t : DecisionTree (Fin S) α) :
     (ofDecisionTree t).depth = t.depth := by
   induction t with
   | leaf a => rfl
   | node i ifFalse ifTrue ihF ihT =>
-    change (Finset.univ : Finset (Fin (2 ^ 1))).sup (fun v : Fin (2 ^ 1) =>
-      (if v.val == 1 then ofDecisionTree ifTrue else ofDecisionTree ifFalse).depth) + 1 =
+    change (Finset.univ : Finset (BitVec 1)).sup (fun v : BitVec 1 =>
+      (if v == 1#1 then ofDecisionTree ifTrue else ofDecisionTree ifFalse).depth) + 1 =
       max ifFalse.depth ifTrue.depth + 1
-    have huniv : (Finset.univ : Finset (Fin (2 ^ 1))) = {⟨0, by decide⟩, ⟨1, by decide⟩} := by
-      decide
+    have huniv : (Finset.univ : Finset (BitVec 1)) = {0#1, 1#1} := by
+      ext v
+      have hv : v = 0#1 ∨ v = 1#1 := by bv_omega
+      simp [hv]
     rw [huniv, Finset.sup_insert, Finset.sup_singleton]
-    have h0 : ((⟨0, by decide⟩ : Fin (2 ^ 1)).val == 1) = false := rfl
-    have h1 : ((⟨1, by decide⟩ : Fin (2 ^ 1)).val == 1) = true := rfl
+    have h0 : ((0#1 : BitVec 1) == 1#1) = false := rfl
+    have h1 : ((1#1 : BitVec 1) == 1#1) = true := rfl
     simp only [h0, Bool.false_eq_true, ↓reduceIte, h1, ihF, ihT, Nat.max_def]
 
 end ProbeTree

@@ -25,7 +25,8 @@ unit interval, and along primary copies they approach the solution.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability
 
@@ -205,4 +206,4 @@ theorem sub_rewardVec_mem_Icc (hL : B.Fits Hz L) (h0 : B.size 0 ≤ P) {p e : Fi
 
 end Final
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

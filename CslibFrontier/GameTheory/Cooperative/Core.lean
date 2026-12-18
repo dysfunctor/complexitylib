@@ -12,7 +12,6 @@ public import Mathlib.Order.Bounds.Defs
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.LinearProgramming
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # The Bondareva–Shapley theorem, approximate cores, and linear exchange economies

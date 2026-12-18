@@ -46,7 +46,8 @@ upper bound itself (and hence a quantum-vs.-classical SMP separation) is not for
   `Cslib.Communication.rsFingerprint_swapTest_soundness`,
   `Cslib.Communication.exists_prime_quantumFingerprint_equality`: a prime `p ∈ [2n, 4n]` whose
   `2 * Nat.clog 2 p`-qubit fingerprints pass the SWAP test with probability `1` on equal strings
-  and whose cubed single-copy acceptance probability is `< 125 / 512 < 1 / 4` on distinct ones.
+  and whose single-copy acceptance probability on distinct ones is `< 5 / 8`, with cube
+  `< 125 / 512 < 1 / 4`.
 
 ## References
 
@@ -310,15 +311,15 @@ theorem rsFingerprint_swapTest_completeness {n p : ℕ} [NeZero p] (x : BitStrin
   rw [swapTest_acceptProb_eq hnorm hnorm, inner_self_eq_norm_sq_to_K, hnorm]
   norm_num
 
-/-- **Soundness of Reed–Solomon quantum fingerprinting (`3` independent copies)**: for any prime
-`p ≥ 2n` and distinct `x ≠ y`, a single SWAP test accepts with probability `< 5 / 8`, and `3`
-independent SWAP tests accept with probability `< 125 / 512 < 1 / 4`. -/
+/-- **Single-copy soundness of Reed–Solomon quantum fingerprinting**: for any prime `p ≥ 2n` and
+distinct `x ≠ y`, one SWAP test on the fingerprints of `x` and `y` accepts with probability
+`< 5 / 8`. -/
 theorem rsFingerprint_swapTest_soundness {n p : ℕ} [Fact p.Prime] (hp : 2 * n ≤ p)
     {x y : BitString n} (hne : x ≠ y) :
-    (measureProb
+    measureProb
       ((swapTestCircuit (2 * Nat.clog 2 p)).eval
         (swapInitState (rsFingerprint (p := p) x) (rsFingerprint (p := p) y)))
-      (swapAcceptSet (2 * Nat.clog 2 p))) ^ 3 < 125 / 512 := by
+      (swapAcceptSet (2 * Nat.clog 2 p)) < 5 / 8 := by
   have hnormx := norm_rsFingerprint (p := p) x
   have hnormy := norm_rsFingerprint (p := p) y
   rw [swapTest_acceptProb_eq hnormx hnormy]
@@ -336,21 +337,13 @@ theorem rsFingerprint_swapTest_soundness {n p : ℕ} [Fact p.Prime] (hp : 2 * n 
     (norm_inner_rsFingerprint_le_of_ne hne).trans_lt hn1
   have hsq : ‖@inner ℂ _ _ (rsFingerprint (p := p) x) (rsFingerprint (p := p) y)‖ ^ 2 < 1 / 4 := by
     nlinarith [norm_nonneg (@inner ℂ _ _ (rsFingerprint (p := p) x) (rsFingerprint (p := p) y))]
-  have hsingle :
-      (1 + ‖@inner ℂ _ _ (rsFingerprint (p := p) x) (rsFingerprint (p := p) y)‖ ^ 2) / 2 <
-        5 / 8 := by linarith
-  have hcube :
-      ((1 + ‖@inner ℂ _ _ (rsFingerprint (p := p) x) (rsFingerprint (p := p) y)‖ ^ 2) / 2) ^ 3 <
-        (5 / 8 : ℝ) ^ 3 :=
-    pow_lt_pow_left₀ hsingle (div_nonneg (add_nonneg zero_le_one (sq_nonneg _)) zero_le_two)
-      (by decide)
-  linarith [show (5 / 8 : ℝ) ^ 3 = 125 / 512 by norm_num]
+  linarith
 
 /-- **Reed–Solomon fingerprint parameters for `EQ_n`** (the SWAP-test analysis behind
 [BuhrmanCleveWatrousDeWolf2001] §2): for every `n ≥ 1`, Bertrand's postulate supplies a prime
 `p ∈ [2n, 4n]` with `6 * Nat.clog 2 p ≤ 6 * Nat.clog 2 n + 12`, such that the single-copy SWAP test
 on `2 * Nat.clog 2 p`-qubit fingerprints accepts `x = y` with probability `1`, and the cube of its
-acceptance probability on `x ≠ y` is `< 125 / 512 < 1 / 4`.
+acceptance probability on `x ≠ y` is `< (5 / 8) ^ 3 = 125 / 512 < 1 / 4`.
 
 This is not the quantum SMP upper bound: no 3-copy circuit or SMP protocol object is defined, and
 the three-repetition error is only the arithmetic cube of the single-copy probability (#12166). -/
@@ -377,7 +370,8 @@ theorem exists_prime_quantumFingerprint_equality {n : ℕ} (hn : 1 ≤ n) :
           Nat.mul_le_mul_left _ (Nat.le_pow_clog (by decide : 1 < 2) n)
       _ = 2 ^ (Nat.clog 2 n + 2) := by rw [← pow_add, add_comm]
   exact ⟨p, hfact, by omega, fun x => rsFingerprint_swapTest_completeness x,
-    fun x y hne => rsFingerprint_swapTest_soundness hpLt.le hne⟩
+    fun x y hne => (pow_lt_pow_left₀ (rsFingerprint_swapTest_soundness hpLt.le hne)
+      (measureProb_nonneg _ _) three_ne_zero).trans_eq (by norm_num)⟩
 
 end QuantumFingerprinting
 

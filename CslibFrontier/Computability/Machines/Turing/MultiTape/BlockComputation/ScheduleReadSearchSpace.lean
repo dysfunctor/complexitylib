@@ -25,7 +25,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Binary encoding of `(schedule, (target, port))` as framed binary naturals (`encNat`). -/
 enc_structure encSearchArgs : SearchArgs where
@@ -38,7 +38,7 @@ enc_structure encSearchState : SearchState where
 
 /-- A search step uses native space linear in its actual encoded state. -/
 theorem searchStep_inSpace (k c : ℕ) :
-    ComputableInSpace (searchStep k c) encSearchState encSearchState
+    ComputableInSpaceWithOutput (searchStep k c) encSearchState encSearchState
       (fun a => (encSearchState a).length) := by
   have := inWindow_inSpace k c
   space [searchStep]
@@ -46,9 +46,10 @@ theorem searchStep_inSpace (k c : ℕ) :
 /-- A predecessor search stores only binary counters and the latest witness, with native
 space linear in the actual schedule/target/port encoding. -/
 theorem search_inSpace (k c : ℕ) :
-    ComputableInSpace (search k c) encSearchArgs (encSilentOption encNat)
+    ComputableInSpaceWithOutput (search k c) encSearchArgs (encSilentOption encNat)
       (fun a => (encSearchArgs a).length) := by
-  have hinit : ComputableInSpace (fun a : SearchArgs => SearchState.mk a 0 none) encSearchArgs
+  have hinit :
+    ComputableInSpaceWithOutput (fun a : SearchArgs => SearchState.mk a 0 none) encSearchArgs
       encSearchState (fun a => (encSearchArgs a).length) := by space
   have hstates (a : SearchArgs) (j : ℕ) (hj : j ≤ a.target) :
       (encSearchState ((searchStep k c)^[j] ⟨a, 0, none⟩)).length ≤

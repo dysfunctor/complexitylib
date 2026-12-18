@@ -8,12 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.RecordGeneration
-import Cslib.Foundations.Data.Fin.Tuple
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 
 /-!

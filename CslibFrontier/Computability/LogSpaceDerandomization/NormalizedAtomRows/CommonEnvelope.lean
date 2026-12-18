@@ -33,7 +33,8 @@ The row/normalization proof patterns are adapted from Samuel Schlesinger.
 -/
 public section
 noncomputable section
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
 open Finset Cslib Cslib.Probability Cslib.RowCompression
 open scoped BigOperators
 attribute [local instance] Classical.propDecidable
@@ -226,4 +227,4 @@ theorem commonMeanEnvelope_moment_le_cost
       ((row_mono_abs _ _ hNu _ _ fun σ x y _ _ =>
         (he i him x y).trans (le_abs_self _)).trans (hc i him)))).trans (le_max_right _ _)
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

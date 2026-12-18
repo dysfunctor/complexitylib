@@ -128,7 +128,7 @@ def orientedHalfKey (incoming : Bool)
 
 variable {K : Type} [Field K] (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
   (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
   (h : step.PreparedHidden N term v)
   (bits : (a : Arc (n * 2 ^ tagBits (2 ^ j)) out r) →

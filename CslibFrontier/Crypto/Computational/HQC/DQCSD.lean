@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.Quantum
 public import CslibFrontier.Crypto.Primitives.HQC.Syndrome
-import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
 # Native quantum HQC syndrome-decoding assumptions
@@ -284,8 +283,6 @@ theorem NativeQuantumTwoDQCSDP.of_within {params : DQCSDParameters}
       Negligible (fun κ => ε κ ⟨qubits κ, gates κ, queries κ, descriptionBits κ⟩)) :
     NativeQuantumTwoDQCSDP params publicParity :=
   NativeQuantum.ComputationallyIndistinguishable.of_within h
-    (supportsLength_twoRealEnsemble params publicParity)
-    (supportsLength_twoUniformEnsemble params publicParity)
     ((PolynomiallyBounded.const 2).mul hn) hneg
 
 /-- Concrete native quantum 3-DQCSD-PT security with exact sample lengths and separate circuit
@@ -352,8 +349,6 @@ theorem NativeQuantumThreeDQCSDPT.of_within {params : DQCSDTruncatedParameters}
       Negligible (fun κ => ε κ ⟨qubits κ, gates κ, queries κ, descriptionBits κ⟩)) :
     NativeQuantumThreeDQCSDPT params firstParity secondParity :=
   NativeQuantum.ComputationallyIndistinguishable.of_within h
-    (supportsLength_threeRealEnsemble params firstParity secondParity)
-    (supportsLength_threeUniformEnsemble params firstParity secondParity)
     (((PolynomiallyBounded.const 4).mul hn).mono_of_le fun κ => by
       dsimp only [threeWordLength]
       calc 3 * params.blockLength κ + (params.blockLength κ - params.truncation κ)

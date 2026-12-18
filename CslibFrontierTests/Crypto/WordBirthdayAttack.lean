@@ -8,7 +8,6 @@ module
 
 import CslibFrontier.Crypto.Computational.PseudorandomPermutation.BirthdayAttack
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tests for the word-level birthday attack on block ciphers

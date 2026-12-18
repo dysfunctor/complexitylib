@@ -80,9 +80,11 @@ Because the algorithm tosses fresh coins at unboundedly many steps, it is packag
    `∑_{i ≥ j} (H_{k_i + 1} - H_{k_i}) = ∑_{i ≥ j} 1 / (k_i + 1)`, yielding
    `E[PARTITION] ≤ H_k · #outside`.
 3. **Offline deficit lower bound (`outsideCount_le_scheduleCost`):**
-   Against any valid (not necessarily lazy) offline schedule `(problem α k).ValidSchedule s₀ reqs
-   offStates`, the suffix deficit `max_{0 ≤ i ≤ m} (|C \ U_i| - k_i)` satisfies
-   `isOutside + Δdeficit ≤ ΔOPT` at every step, yielding `#outside ≤ OPT` with zero additive slack.
+   Against any demand-paging offline schedule `(problem α k).ValidSchedule s₀ reqs offStates`,
+   which may evict several pages on a miss, the suffix deficit `max_{0 ≤ i ≤ m} (|C \ U_i| - k_i)`
+   satisfies `isOutside + Δdeficit ≤ ΔOPT` at every step, yielding `#outside ≤ OPT` with zero
+   additive slack. Offline schedules that prefetch reduce to these by
+   `exists_validSchedule_scheduleCost_le`.
 
 ## Main definitions
 
@@ -2121,9 +2123,9 @@ private theorem outsideCount_add_deficit_le {k : ℕ} (hk : 0 < k) {tr : PartTra
     have hih := ih (validPartTracker_step hk htr p)
     omega
 
-/-- **Offline deficit lower bound (`#outside ≤ OPT`).** Against any valid (not necessarily lazy)
-offline schedule from `s₀`, the number of outside requests encountered by `stepPartTracker` never
-exceeds the offline schedule's fault cost. -/
+/-- **Offline deficit lower bound (`#outside ≤ OPT`).** Against any demand-paging offline schedule
+from `s₀`, which may evict several pages on a miss, the number of outside requests encountered by
+`stepPartTracker` never exceeds the offline schedule's fault cost. -/
 theorem outsideCount_le_scheduleCost {k : ℕ} (hk : 0 < k) {s₀ : Finset α}
     (hs₀ : ValidCache k s₀) {reqs : List α} {offStates : List (Finset α)}
     (hv : (problem α k).ValidSchedule s₀ reqs offStates) :

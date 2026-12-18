@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Probabilistic.PPT.Composition
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
+import Mathlib.Tactic.TypeStar
 
 /-!
 # Certified fair-bit and word sampling
@@ -47,22 +48,33 @@ private def coinMachine : Turing.MultiTapePTM 0 Bool Unit where
 
 /-- Sampling one fair bit is strict PPT for every fixed input encoding. -/
 @[fun_prop]
-theorem isPPTOn_uniform_bool {α : Type} (input : α ↪ List Bool) :
+theorem isPPTOn_uniform_bool {α : Type*} (input : α ↪ List Bool) :
     IsPPTOn input Turing.MultiTapeTM.encBool (fun _ => ProbComp.uniform Bool) := by
-  refine ⟨0, Unit, inferInstance, coinMachine, 1, 0, fun a => ?_⟩
-  change (ProbComp.eval (ProbComp.uniform Bool)).map (fun bit => [bit]) = _
-  simp [Turing.MultiTapePTM.runClosed, Turing.MultiTapePTM.run, Turing.MultiTapePTM.runFrom,
-    Turing.MultiTapePTM.runConfigFrom, Turing.MultiTapeMachine.runConfigFrom, coinMachine,
-    Turing.MultiTapeMachine.initialConfig, Turing.Cfg.init, Turing.MultiTapeMachine.Config.step,
-    Turing.Action.apply]
+  refine IsPPTOn.of_halting_clock coinMachine (t := fun _ => 1)
+    (polynomiallyBounded_iff_le.mpr ⟨1, 0, fun _ => by simp⟩) (fun a => ?_)
+    (fun a final hfinal => ?_)
+  · change (ProbComp.eval (ProbComp.uniform Bool)).map (fun bit => [bit]) = _
+    simp [Turing.MultiTapePTM.runClosed, Turing.MultiTapePTM.run, Turing.MultiTapePTM.runFrom,
+      Turing.MultiTapePTM.runConfigFrom, Turing.MultiTapeMachine.runConfigFrom, coinMachine,
+      Turing.MultiTapeMachine.initialConfig, Turing.Cfg.init, Turing.MultiTapeMachine.Config.step,
+      Turing.Action.apply]
+  · simp only [Turing.MultiTapePTM.runClosedConfigFrom, Turing.MultiTapePTM.runConfigFrom,
+      Turing.MultiTapeMachine.runConfigFrom, coinMachine, Turing.MultiTapeMachine.initialConfig,
+      Turing.Cfg.init, bind_map_left, ProbComp.eval_bind, ProbComp.eval_pure] at hfinal
+    rw [PMF.mem_support_bind_iff] at hfinal
+    obtain ⟨bit, -, hbit⟩ := hfinal
+    rw [PMF.mem_support_pure_iff] at hbit
+    exact congrArg (fun cfg => cfg.tapes.state) hbit
 
 /-- Uniform words have one finite fair-coin implementation for all unary input lengths. -/
 theorem isPPTOn_sampleList :
     IsPPTOn Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits BitString.sampleList := by
-  refine ⟨0, Unit, inferInstance, Turing.MultiTapePTM.uniformListMachine, 1, 1, fun n => ?_⟩
-  simpa only [BitString.eval_sampleList, Turing.MultiTapeTM.coe_encBits,
-    Turing.MultiTapeTM.encUnary_apply, List.length_replicate, pow_one, one_mul, PMF.map_id] using
-    (Turing.MultiTapePTM.eval_uniformListMachine (Turing.MultiTapeTM.encUnary n)).symm
+  refine IsPPTOn.of_halting_clock Turing.MultiTapePTM.uniformListMachine (t := fun n => n + 1)
+    (polynomiallyBounded_iff_le.mpr ⟨1, 1, fun _ => by simp⟩) (fun n => ?_) (fun n => ?_)
+  · simpa only [BitString.eval_sampleList, Turing.MultiTapeTM.coe_encBits,
+      Turing.MultiTapeTM.encUnary_apply, List.length_replicate, PMF.map_id] using
+      (Turing.MultiTapePTM.eval_uniformListMachine (Turing.MultiTapeTM.encUnary n)).symm
+  · exact Turing.MultiTapePTM.uniformListMachine_halted (Turing.MultiTapeTM.encUnary n)
 
 /-- Running a deterministic polynomial-time function on the input paired with an efficiently
 computed unary count of independent fair bits is a uniform strict PPT program. -/

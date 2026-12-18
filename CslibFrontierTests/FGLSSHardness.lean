@@ -62,7 +62,7 @@ def noQueries : PCPVerifier (List Bool) where
 example :
     ∃ T S, PolyBounded (fun x : List Bool => x.length + 1) T ∧
       PolyBounded (fun x : List Bool => x.length + 1) S ∧
-      ComputableInO noQueries.fglssEdgeList encBits encGraph T S := by
+      ComputableInOWithOutput noQueries.fglssEdgeList encBits encGraph T S := by
   have h : noQueries.PolyTime encBits :=
     ⟨ComputableInPolyTime.const _, ComputableInPolyTime.const _, ComputableInPolyTime.const _⟩
   simpa [noQueries] using noQueries.computableInO_fglssEdgeList h (fun _ => 0) (by simp [noQueries])

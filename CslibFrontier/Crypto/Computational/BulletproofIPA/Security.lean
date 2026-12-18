@@ -8,18 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Computational Soundness and 1-Round Tree-Forking Extraction for Bulletproofs IPA
@@ -302,6 +302,26 @@ theorem isPPTOn_ipaStepToDLAdversary {k : ℕ → ℕ}
   F.isPPTOn_vectorRelationToDLAdversary (computableInPolyTime_ipaVecLen hk)
     (F.isPPTOn_ipaStepToVectorRelAdversary hk hA)
 
+/-- Distributional form of `ipaStepToDLAdversary` expressed directly via public word extraction so
+downstream finite-control reductions can lift through `vectorRelationToDLAdversary`. -/
+theorem eval_ipaStepToDLAdversary (k : ℕ → ℕ) (A : F.IPAStepAdversary)
+    (n : ℕ) (input : F.Desc × List Bool) :
+    ProbComp.eval (F.ipaStepToDLAdversary k A n input) =
+      ProbComp.eval (F.vectorRelationToDLAdversary (fun n => 2 * 2 ^ (k n + 1) + 1)
+        (fun n inp => do
+          let gw := ipaGensFromList (2 ^ (k n + 1)) inp.2
+          let tr ← A n (inp.1, gw)
+          return (F.ipaExtractStepWord inp.1
+            (tr.challenges.getD 0 0) (tr.challenges.getD 1 0)
+            (tr.challenges.getD 2 0) (tr.challenges.getD 3 0)
+            (tr.witnesses.getD 0 ⟨[], []⟩) (tr.witnesses.getD 1 ⟨[], []⟩)
+            (tr.witnesses.getD 2 ⟨[], []⟩) (tr.witnesses.getD 3 ⟨[], []⟩)).relation?.elim
+            ⟨0, []⟩ fun rel => ⟨0, rel.a ++ rel.b ++ [rel.z]⟩)
+        n input) := by
+  unfold ipaStepToDLAdversary ipaStepToVectorRelAdversary ipaStepRelWord? trExtractWord
+    ipaDecompToVectorRelWord
+  rfl
+
 private theorem isVectorRelation_ipaDecompToVectorRelWord (d : F.Desc) {len : ℕ}
     (gens : Fin (2 * len + 1) → F.Carrier d)
     (rel : DLRelation (F.ipaGensOfVec d len gens)) :
@@ -491,7 +511,7 @@ run `P.commit`, draw a uniform nonzero challenge `x`, run `P.respond`, and accep
 /-- Single-step adversary obtained from a 1-round prover `P` by running `P.commit` once and
 forking `P.respond` across four canonicalized fair-coin nonzero challenges sampled with
 `F.sampleNonzeroExp`. -/
-noncomputable def proverToStepAdversary (P : F.IPARound1Prover) : F.IPAStepAdversary :=
+@[expose] noncomputable def proverToStepAdversary (P : F.IPARound1Prover) : F.IPAStepAdversary :=
   fun n input => do
     let (targetWord, roundWord, st) ← P.commit n input
     let xs ← OracleComp.replicate 4 (F.sampleNonzeroExp n input.1)
@@ -603,6 +623,39 @@ theorem isPPTOn_ipaTreeExtract {P : F.IPARound1Prover} (hP : P.IsPPT) :
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
   realize_ppt [ipaTreeExtract]
+
+/-- Every non-`none` output of `F.ipaTreeExtract P n (d, gw)` witnesses four units in
+`ZMod (F.order d)` with pairwise distinct squares. -/
+theorem exists_four_distinct_sq_of_mem_support_ipaTreeExtract (P : F.IPARound1Prover)
+    (n : ℕ) (d : F.Desc) (gw : IPAGensWord) {out : List Bool × IPAWitnessWord}
+    (hout : some out ∈ (ProbComp.eval (F.ipaTreeExtract P n (d, gw))).support) :
+    ∃ x : Fin 4 → (ZMod (F.order d))ˣ, Pairwise (fun i j => (x i).val ^ 2 ≠ (x j).val ^ 2) := by
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  simp only [ipaTreeExtract] at hout
+  supp_cases hout with ⟨tr, -, htr⟩
+  split_ifs at htr with hv
+  simp only [ipaValid4ChallengesWord, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    List.mem_map, forall_exists_index, and_imp, forall_apply_eq_imp_iff₂] at hv
+  rcases hv with ⟨⟨⟨⟨⟨⟨⟨hlen, hnz⟩, h01⟩, h02⟩, h03⟩, h12⟩, h13⟩, h23⟩
+  have hch_nz (j : Fin 4) : ((tr.challenges.getD j.val 0 : ℕ) : ZMod (F.order d)) ≠ 0 := by
+    have hj : j.val < tr.challenges.length := lt_of_lt_of_eq j.isLt hlen.symm
+    have hmod := hnz _ (List.getElem_mem hj)
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, Option.getD_some,
+      Ne, ZMod.natCast_eq_zero_iff, Nat.dvd_iff_mod_eq_zero]
+    exact hmod
+  let x : Fin 4 → (ZMod (F.order d))ˣ := fun j =>
+    Units.mk0 (tr.challenges.getD j.val 0 : ZMod (F.order d)) (hch_nz j)
+  refine ⟨x, fun i j hij heq => ?_⟩
+  have hsq (k : Fin 4) :
+      ((tr.challenges.map fun u => u % F.order d).map fun u => (u * u) % F.order d).getD k.val 0 =
+        ((x k).val ^ 2).val := by
+    have hk : k.val < tr.challenges.length := lt_of_lt_of_eq k.isLt hlen.symm
+    simp only [x, Units.val_mk0, List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.getElem?_eq_getElem hk, Option.map_some, Option.getD_some, sq, ZMod.val_mul,
+      ZMod.val_natCast, Nat.mul_mod_mod, Nat.mod_mul_mod]
+  have hval := congrArg ZMod.val heq
+  rw [← hsq i, ← hsq j] at hval
+  fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | simp_all
 
 /-- Extraction success game for `ipaTreeExtract`: runs `ipaTreeExtract P` on fresh length-`2`
 generators and accepts when it returns `some (targetWord, wWord)` encoding a valid opening `w` for

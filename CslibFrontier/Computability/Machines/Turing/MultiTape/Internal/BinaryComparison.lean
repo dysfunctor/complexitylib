@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySubtraction
-import Mathlib.Tactic.Linarith
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.ZipTransducer
 
 /-! # Binary subtraction and comparison
@@ -39,7 +38,7 @@ The comparisons run in linear time and in work space linear in the first operand
   within the same bounds.
 * `Turing.MultiTapeTM.ComputableInDegree.natLt`, `.natLe`, `.natEq`: their linear
   forms.
-* `ComputableInO.natLt`: strict comparison in quadratic time and linear charged space.
+* `ComputableInOWithOutput.natLt`: strict comparison in quadratic time and linear charged space.
 -/
 
 @[expose] public section
@@ -175,7 +174,8 @@ namespace ComputableInDegree
 `bitsToNat` drops the leading zeros, and `natLt` guards against underflow. -/
 public theorem natSub : ComputableInDegree (fun p : ℕ × ℕ => p.1 - p.2) (encProd encNat encNat)
     encNat 1 1 := by
-  have hdiff := (ComputableInO.bitsToNat.computableInDegree (d := 1) (e := 1) ⟨1, fun _ => by simp⟩
+  have hdiff :=
+    (ComputableInOWithOutput.bitsToNat.computableInDegree (d := 1) (e := 1) ⟨1, fun _ => by simp⟩
     ⟨1, fun _ => by simp⟩ le_rfl).comp
     (BinarySub.zipTransducer.computableInDegree
       (f := fun p : ℕ × ℕ => BinarySub.zipTransducer.run false p.1.bits p.2.bits)
@@ -187,16 +187,16 @@ end ComputableInDegree
 
 end Turing.MultiTapeTM
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 /-- **The strict order in binary**, from the linear zip-transducer certificate
 `Turing.MultiTapeTM.computableInTimeAndSpace_natLt`. -/
 public theorem natLt :
-    ComputableInO (fun p : ℕ × ℕ => decide (p.1 < p.2)) (encProd encNat encNat) encBool
+    ComputableInOWithOutput (fun p : ℕ × ℕ => decide (p.1 < p.2)) (encProd encNat encNat) encBool
       (fun p => ((encProd encNat encNat p).length + 1) ^ 2)
       fun p => (encProd encNat encNat p).length + 1 :=
   (of_linear ComputableInDegree.natLt).mono 1
     (fun p => by have := Nat.le_self_pow two_ne_zero ((encProd encNat encNat p).length + 1); omega)
     (fun _ => by omega)
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

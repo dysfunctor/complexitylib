@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifSlice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ClockedVerifier
+import CslibFrontier.Computability.WordRAM.Turing.Overhead
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Foundations.Data.List.RowMajor
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifInput
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
@@ -26,6 +26,8 @@ hidden references; its bits are never supplied as part of the public header.
 -/
 
 public section
+
+open Cslib.BitString.TapeField
 
 namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
 
@@ -71,7 +73,7 @@ noncomputable def RawFrame.encoding : RawFrame ↪ List Bool :=
 
 private def frameFields (a : RawFrame × List Bool) : List (Fin 9) → List ℕ
   | [] => []
-  | j :: js => (readCut (RawFrame.cutInput a j)).map Bool.toNat ++ frameFields a js
+  | j :: js => (readCutInput (RawFrame.cutInput a j)).map Bool.toNat ++ frameFields a js
 
 /-- Expand into the exact input-list order consumed by the fixed processor. -/
 def frameWords (a : RawFrame × List Bool) : List ℕ :=
@@ -82,13 +84,13 @@ def frameWords (a : RawFrame × List Bool) : List ℕ :=
   (framedInput a).length + a.1.scratch + ∑ j : Fin 9, cutCost (RawFrame.cutInput a j)
 
 private theorem cut_input_inO (j : Fin 9) :
-    ComputableInO (fun a => RawFrame.cutInput a j) framedInput cutEncoding
+    ComputableInOWithOutput (fun a => RawFrame.cutInput a j) framedInput cutEncoding
       (fun a => (framedInput a).length) (fun a => (framedInput a).length) := by
-  let d := ComputableInO.fst frameRepEncoding encBits
-  let g := ComputableInO.snd frameRepEncoding encBits
+  let d := ComputableInOWithOutput.fst frameRepEncoding encBits
+  let g := ComputableInOWithOutput.snd frameRepEncoding encBits
   let cuts := d.snd'.fst'
   let ex := d.snd'.snd'.snd'.snd'
-  let cj := (ComputableInO.pi_apply RawCut.encoding j).comp_linear cuts
+  let cj := (ComputableInOWithOutput.pi_apply RawCut.encoding j).comp_linear cuts
   let reframe := (cj.prod (ex.prod g)).of_encIn_eq
     (encD := framedInput) (fun a => (a.1.rep, a.2)) (fun _ => rfl)
   refine (reframe.of_enc_eq (encC := cutEncoding) (g := fun a => RawFrame.cutInput a j)
@@ -100,24 +102,24 @@ private theorem cut_input_inO (j : Fin 9) :
     omega
 
 private theorem frame_fields_inO (js : List (Fin 9)) :
-    ComputableInO (fun a => frameFields a js) framedInput (encList encNat)
+    ComputableInOWithOutput (fun a => frameFields a js) framedInput (encList encNat)
       (fun a => (framedInput a).length +
         (js.map (fun j => (framedInput a).length + cutCost (RawFrame.cutInput a j))).sum)
       (fun a => (framedInput a).length +
         (js.map (fun j => (framedInput a).length + cutCost (RawFrame.cutInput a j))).sum) := by
   induction js with
   | nil => simpa only [frameFields, List.map_nil, List.sum_nil, Nat.add_zero] using
-      (ComputableInO.const (encIn := framedInput) (encMid := encList encNat) [])
+      (ComputableInOWithOutput.const (encIn := framedInput) (encMid := encList encNat) [])
   | cons j js ih =>
     simpa only [frameFields, List.map_cons, List.sum_cons, Function.comp_apply, Nat.add_left_comm]
       using
-      (ComputableInO.listAppend' (readWordCut_inO.comp (cut_input_inO j)) ih)
+      (ComputableInOWithOutput.listAppend' (readWordCut_inO.comp (cut_input_inO j)) ih)
 
 /-- One fixed native multitape program expands the compact descriptor and the
 actual private bit word, within the sum of the literal slice charges. -/
 theorem frameWords_inO :
-    ComputableInO frameWords framedInput (encList encNat) frameCost frameCost := by
-  let d := ComputableInO.fst frameRepEncoding encBits
+    ComputableInOWithOutput frameWords framedInput (encList encNat) frameCost frameCost := by
+  let d := ComputableInOWithOutput.fst frameRepEncoding encBits
   let rebase (a : RawFrame × List Bool) := (a.1.rep, a.2)
   have head := d.fst'.of_encIn_eq (encD := framedInput) rebase (fun _ => rfl)
   have claim := d.snd'.snd'.snd'.fst'.of_encIn_eq (encD := framedInput) rebase (fun _ => rfl)

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.StateCode
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Layered
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import Mathlib.Data.List.GetD
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # The layout of the quasilinear formula

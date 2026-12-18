@@ -10,8 +10,9 @@ import CslibFrontierTests.HierarchyCutoffs
 
 /-! Nonzero products, shared randomness, normalization and actual-child regressions. -/
 set_option linter.privateModule false
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
-open Matrix.HierarchyParams.H4RankEnvironment
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 open scoped BigOperators
 noncomputable section
 local instance (p : Prop) : Decidable p := Classical.propDecidable p
@@ -75,7 +76,7 @@ private theorem big_K (HP : FourthRootHierarchyParams 16 1 16 32 8) : 1 < HP.K :
 -- Arbitrary earlier estimates need no desired output certificate for actual range/support.
 -- The parameter assumptions are inhabited by the library's fourth-root hierarchy witness.
 example : Nonempty (FourthRootHierarchyParams 16 1 16 32 8) :=
-  Matrix.FourthRootHierarchyParams.nonempty (by norm_num) (by norm_num)
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.nonempty (by norm_num) (by norm_num)
 
 -- Literal zero base survives the complete actual substitution, even with nonzero children.
 example (HP : FourthRootHierarchyParams 16 1 16 32 8) (σ : Environment 5 3) :

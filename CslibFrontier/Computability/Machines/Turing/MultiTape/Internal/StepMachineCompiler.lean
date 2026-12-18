@@ -33,7 +33,7 @@ realizing machines are normalized only within this internal compiler proof. The 
 where the step machine has it between rounds, so each round pays for its callbacks and state,
 not a new traversal of the whole input.
 
-Whole-run conclusions use independent, uncharged `ComputableInBigO` bounds. An emitter may write
+Whole-run conclusions use independent, uncharged `ComputableInO` bounds. An emitter may write
 an unbounded output with constant workspace; no bound on the whole output is added.
 
 ## Main definitions
@@ -44,9 +44,9 @@ an unbounded output with constant workspace; no bound on the whole output is add
 
 ## Main results
 
-* `Turing.StepMachine.ResourceCertificate.computableInBigO_of_init`: compile a computed initial
+* `Turing.StepMachine.ResourceCertificate.computableInO_of_init`: compile a computed initial
   state, retaining the original time/workspace formulas and halting/output hypotheses.
-* `Turing.StepMachine.ResourceCertificate.computableInBigO`: the fixed-initial-state case.
+* `Turing.StepMachine.ResourceCertificate.computableInO`: the fixed-initial-state case.
 -/
 
 namespace Turing.StepMachine
@@ -122,25 +122,26 @@ lemma slotT_run_some (c : Bool) (w : List Bool) : slotT.run (some c) w = c :: w 
   | nil => rfl
   | cons b w ih => simp [ih]
 
-open ComputableInO
+open ComputableInOWithOutput
 
 variable {τ : Type} {enc : τ ↪ List Bool}
 
 /-- The value behind the recorded symbol. -/
-public lemma peek_snd : ComputableInO Prod.snd (encPeek enc) enc
+public lemma peek_snd : ComputableInOWithOutput Prod.snd (encPeek enc) enc
     (fun p => (encPeek enc p).length) fun p => (encPeek enc p).length :=
   of_linear (ComputableInDegree.of_transducer (Transducer.dropPrefix 2) fun p => by
     rw [Transducer.run_dropPrefix]
     obtain ⟨_ | b, t⟩ := p <;> rfl)
 
 /-- The recorded symbol. -/
-public lemma peek_fst : ComputableInO Prod.fst (encPeek enc) (encSilentOption encBool)
+public lemma peek_fst : ComputableInOWithOutput Prod.fst (encPeek enc) (encSilentOption encBool)
     (fun p => (encPeek enc p).length) fun p => (encPeek enc p).length :=
   of_linear (ComputableInDegree.of_transducer peekSymT fun p => by
     obtain ⟨_ | b, t⟩ := p <;> simp [peekWord, peekSymT_run_three])
 
 /-- No symbol recorded in front of a value. -/
-public lemma peek_none : ComputableInO (fun t => ((none : Option Bool), t)) enc (encPeek enc)
+public lemma peek_none :
+    ComputableInOWithOutput (fun t => ((none : Option Bool), t)) enc (encPeek enc)
     (fun t => (enc t).length) fun t => (enc t).length :=
   of_linear (ComputableInDegree.of_transducer slotT fun t => by
     cases h : enc t with
@@ -160,9 +161,9 @@ public abbrev encAug (encS : σ ↪ List Bool) : σ × SignType ↪ List Bool :=
 
 /-- The step, read from the state behind the symbol under the input head. -/
 lemma step_peek_inO
-    (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
+    (hstep : ComputableInOWithOutput (fun p : σ × Option Bool => step p.1 p.2)
       (encProd encS (encSilentOption encBool)) (encAction encS) TS SS) :
-    ComputableInO (fun p : Option Bool × (σ × SignType) => step p.2.1 p.1)
+    ComputableInOWithOutput (fun p : Option Bool × (σ × SignType) => step p.2.1 p.1)
       (encPeek (encAug encS)) (encAction encS)
       (fun p => (encPeek (encAug encS) p).length + (encPeek (encAug encS) p).length +
         TS (p.2.1, p.1))
@@ -232,9 +233,9 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
     {encIn : γ ↪ List Bool} {encOut : ω ↪ List Bool} (init : γ → σ) (halt : σ → Bool)
     (step : σ → Option Bool → StepMachine.Action σ Bool) (g : γ → ω) (rounds : γ → ℕ)
     {TI SI : γ → ℕ} {TH SH : σ → ℕ} {TS SS : σ × Option Bool → ℕ}
-    (hinit : ComputableInO init encIn encS TI SI)
-    (hhalt : ComputableInO halt encS encBool TH SH)
-    (hstep : ComputableInO (fun p : σ × Option Bool => step p.1 p.2)
+    (hinit : ComputableInOWithOutput init encIn encS TI SI)
+    (hhalt : ComputableInOWithOutput halt encS encBool TH SH)
+    (hstep : ComputableInOWithOutput (fun p : σ × Option Bool => step p.1 p.2)
       (encProd encS (encSilentOption encBool)) (encAction encS) TS SS)
     (hrounds : ∀ x, (StepMachine.mk (init x) halt step).HaltsAt (encIn x) (rounds x))
     (hg : ∀ x, encOut (g x) =
@@ -265,7 +266,7 @@ private theorem Internal.compileStepMachine {σ γ ω : Type} {encS : σ ↪ Lis
       (encIn := encBool) (encMid := encBool) fun b : Bool => !b)).comp_linear
       (hhalt.comp (peek_snd (enc := encAug encS)).fst'))
   have fI := (peek_none (enc := encAug encS)).comp_linear
-    (hinit.prod (ComputableInO.constZero (0 : SignType)))
+    (hinit.prod (ComputableInOWithOutput.constZero (0 : SignType)))
   obtain ⟨cE, ⟨kE, SE, _, tmE, htmE⟩, -⟩ := Internal.NormalForm.inO fE
   obtain ⟨cN, ⟨kN, SN, _, tmN, htmN⟩, -⟩ := Internal.NormalForm.inO fN
   obtain ⟨cM, ⟨kM, SM, _, tmM, htmM⟩, -⟩ := Internal.NormalForm.inO fM
@@ -437,8 +438,8 @@ open MultiTapeTM
 to `S`; the whole-run output is not charged to workspace. -/
 public structure ResourceCertificate {σ : Type} (m : StepMachine σ Bool Bool) (encS : σ ↪ List Bool)
     (T S : σ → ℕ) : Prop where
-  computable_halt : ComputableInO m.halt encS encBool T S
-  computable_step : ComputableInO (fun p : σ × Option Bool => m.step p.1 p.2)
+  computable_halt : ComputableInOWithOutput m.halt encS encBool T S
+  computable_step : ComputableInOWithOutput (fun p : σ × Option Bool => m.step p.1 p.2)
     (encProd encS (encSilentOption encBool)) (encAction encS)
     (fun p => T p.1) fun p => S p.1
 
@@ -453,16 +454,16 @@ output `encOut (g x)`, and its steps along the run take time `tMax x` and space 
 is computable in time `O(TI x + (rounds x + 1) * (tMax x + sMax x + SI x + 1) + n)` and
 space `O(SI x + sMax x)`: the initial state bounds the states along the run, besides the steps.
 -/
-public theorem ResourceCertificate.computableInBigO_of_init {σ γ ω : Type} {encS : σ ↪ List Bool}
+public theorem ResourceCertificate.computableInO_of_init {σ γ ω : Type} {encS : σ ↪ List Bool}
     {encIn : γ ↪ List Bool} {encOut : ω ↪ List Bool} {m : StepMachine σ Bool Bool} {T S : σ → ℕ}
     (hm : m.ResourceCertificate encS T S) {init : γ → σ} {TI SI : γ → ℕ}
-    (hinit : ComputableInO init encIn encS TI SI) (g : γ → ω) (rounds : γ → ℕ)
+    (hinit : ComputableInOWithOutput init encIn encS TI SI) (g : γ → ω) (rounds : γ → ℕ)
     (hrounds : ∀ x, (m.withInit (init x)).HaltsAt (encIn x) (rounds x))
     (hg : ∀ x, encOut (g x) = ((m.withInit (init x)).run (encIn x) (rounds x)).out)
     {tMax sMax : γ → ℕ}
     (hmax : ∀ x, ∀ i ≤ rounds x, T ((m.withInit (init x)).run (encIn x) i).state ≤ tMax x ∧
       S ((m.withInit (init x)).run (encIn x) i).state ≤ sMax x) :
-    ComputableInBigO g encIn encOut
+    ComputableInO g encIn encOut
       (fun x => TI x + (rounds x + 1) * (tMax x + sMax x + SI x + 1) + (encIn x).length)
       fun x => SI x + sMax x := by
   obtain ⟨cS, hcS⟩ := hm.computable_step.length_le
@@ -507,18 +508,19 @@ public theorem ResourceCertificate.computableInBigO_of_init {σ γ ω : Type} {e
   bigO
 
 /-- **Compile a resource-certified step machine**, from its initial state: as
-`Turing.StepMachine.ResourceCertificate.computableInBigO_of_init`, in time
+`Turing.StepMachine.ResourceCertificate.computableInO_of_init`, in time
 `O((rounds x + 1) * (tMax x + sMax x + 1) + n)` and space `O(sMax x)`. -/
-public theorem ResourceCertificate.computableInBigO {σ γ ω : Type} {encS : σ ↪ List Bool}
+public theorem ResourceCertificate.computableInO {σ γ ω : Type} {encS : σ ↪ List Bool}
     {encIn : γ ↪ List Bool} {encOut : ω ↪ List Bool} {m : StepMachine σ Bool Bool} {T S : σ → ℕ}
     (hm : m.ResourceCertificate encS T S) (g : γ → ω) (rounds : γ → ℕ)
     (hrounds : ∀ x, m.HaltsAt (encIn x) (rounds x))
     (hg : ∀ x, encOut (g x) = (m.run (encIn x) (rounds x)).out) {tMax sMax : γ → ℕ}
     (hmax : ∀ x, ∀ i ≤ rounds x,
       T (m.run (encIn x) i).state ≤ tMax x ∧ S (m.run (encIn x) i).state ≤ sMax x) :
-    ComputableInBigO g encIn encOut
+    ComputableInO g encIn encOut
       (fun x => (rounds x + 1) * (tMax x + sMax x + 1) + (encIn x).length) sMax :=
-  (hm.computableInBigO_of_init (ComputableInO.constZero m.init) g rounds hrounds hg hmax).weaken
+  (hm.computableInO_of_init
+    (ComputableInOWithOutput.constZero m.init) g rounds hrounds hg hmax).weaken
     (.of_le_linear 2 0 fun x => by simp only [Nat.add_zero]; omega) (.of_le fun x => by omega)
 
 end Turing.StepMachine

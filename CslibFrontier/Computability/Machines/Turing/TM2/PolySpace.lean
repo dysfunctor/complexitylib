@@ -117,7 +117,8 @@ theorem computableInPolySpace_encList {α β αΓ βΓ : Type} [Finite αΓ]
       (dpi_apply (fun k => encList (encFinite (h.tm.Γ k))) h.tm.k₁)).comp
       ((ComputableInPolySpace.of_polyTime TM2.cfg_stacks).comp hrun))
   obtain ⟨S, hS, hword⟩ := hword.exists_inSpace
-  refine ComputableInPolySpace.of_inSpace hS (ComputableInSpace.of_enc_eq hword fun a => ?_)
+  refine ComputableInPolySpace.of_inSpace hS
+    (ComputableInSpaceWithOutput.of_enc_eq hword fun a => ?_)
   have heval := hC _ _ (p.eval (ea a).length) (h.outputsFun a)
     fun i k => (hstacks a i k).trans (hp a)
   exact congrArg (encList encB) <| by

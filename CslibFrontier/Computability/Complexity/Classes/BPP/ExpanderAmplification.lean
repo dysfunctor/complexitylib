@@ -15,9 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Expander.Chernoff
-import CslibFrontier.Foundations.Combinatorics.Expander.Hitting
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
@@ -46,7 +44,7 @@ Given `m = p(n)` base coin bits, let `h = (m + 1) / 2` so `m ≤ 2 * h ≤ m + 1
   the `m`-bit prefix maps vertices onto `BitString m` either `1`-to-`1` (`m` even) or `2`-to-`1`
   (`m` odd), preserving acceptance density identically with zero modulo bias.
 * Each of the `16 = 2 ^ 4` neighbors of `(shearTranslation (2 ^ h)).lazy` is indexed bijectively by
-  `4` random bits (`Cslib.Complexity.lazyShearEdgeEquiv`), and each step on
+  `4` random bits (`Cslib.RotationMap.lazyShearEdgeEquiv`), and each step on
   `ZMod (2 ^ h) × ZMod (2 ^ h)` is computed via division-free modular addition, subtraction,
   increment, and decrement (`Cslib.Complexity.shearStepNat`), certified in polynomial time on
   native `MultiTapeTM`.
@@ -58,8 +56,6 @@ Given `m = p(n)` base coin bits, let `h = (m + 1) / 2` so `m ≤ 2 * h ≤ m + 1
 
 * `Cslib.Complexity.expanderRpStepFactor`, `Cslib.Complexity.expanderBppStepFactor`: explicit walk
   step factors derived from `spectralExpansion_lazy_shearTranslation_le` (`λ ≤ 1 - 1 / 8192`).
-* `Cslib.Complexity.lazyShearEdgeEquiv`: exact `4`-bit encoding of the `16` lazy shear-translation
-  edge labels.
 * `Cslib.Complexity.shearStepNat`: division-free bit-level transition on `ZMod M × ZMod M`.
 * `Cslib.Complexity.expanderWalkAcceptCount`: number of accepting vertices along the `t`-step walk.
 * `Cslib.Complexity.expanderWalkAny`: one-sided disjunction along the expander walk.
@@ -115,41 +111,7 @@ deviation `δ = 1 / 8 < 1 / 6`, and denominator `36` in the expander Chernoff bo
 `2 * exp (-(q(n) + 1)) ≤ 2 ^ (-q(n))`. -/
 @[expose] def expanderBppStepFactor : ℕ := 18874368
 
-/-! ### Four-bit edge labels and division-free transition on `ZMod (2 ^ h) × ZMod (2 ^ h)` -/
-
-/-- Exact `4`-bit bijection onto the `16` edge labels of `(shearTranslation N).lazy`: bit `0`
-selects lazy self-loop vs. active edge, bit `1` selects forward vs. inverse permutation, and
-bits `(2, 3)` select one of the four generators in `shearTranslationMove`. -/
-def lazyShearEdgeEquiv : BitString 4 ≃ (Fin 4 × Bool) ⊕ (Fin 4 × Bool) where
-  toFun u :=
-    let k : Fin 4 :=
-      match u 2, u 3 with
-      | false, false => 0
-      | false, true => 1
-      | true, false => 2
-      | true, true => 3
-    if u 0 then .inr (k, u 1) else .inl (k, u 1)
-  invFun e :=
-    let (b₀, k, b₁) :=
-      match e with
-      | .inl (k, b₁) => (false, k, b₁)
-      | .inr (k, b₁) => (true, k, b₁)
-    let (b₂, b₃) :=
-      match k with
-      | ⟨0, _⟩ => (false, false)
-      | ⟨1, _⟩ => (false, true)
-      | ⟨2, _⟩ => (true, false)
-      | ⟨3, _⟩ => (true, true)
-    ![b₀, b₁, b₂, b₃]
-  left_inv u := by
-    funext i
-    rcases Bool.eq_false_or_eq_true (u 0) with h0 | h0 <;>
-      rcases Bool.eq_false_or_eq_true (u 1) with h1 | h1 <;>
-      rcases Bool.eq_false_or_eq_true (u 2) with h2 | h2 <;>
-      rcases Bool.eq_false_or_eq_true (u 3) with h3 | h3 <;>
-      fin_cases i <;> simp [h0, h1, h2, h3]
-  right_inv e := by
-    rcases e with ⟨k, b₁⟩ | ⟨k, b₁⟩ <;> fin_cases k <;> cases b₁ <;> rfl
+/-! ### Division-free transition on `ZMod (2 ^ h) × ZMod (2 ^ h)` -/
 
 private def addMod (M x y : ℕ) : ℕ :=
   if x + y < M then x + y else x + y - M

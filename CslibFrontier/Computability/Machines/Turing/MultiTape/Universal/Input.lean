@@ -80,26 +80,28 @@ private theorem input_emission (p : ℕ) (x : List ℕ) :
     rcases p with _ | (_ | p) <;> simp [inputNext, inputEmit, inputSymbol]
 
 private theorem inputNext_inO :
-    ComputableInO inputNext (encProd encNat encUnary) encNat
+    ComputableInOWithOutput inputNext (encProd encNat encUnary) encNat
       (fun q => ((encNat q.1).length + 1) ^ 2 + q.2 + 1)
       (fun q => (encNat q.1).length + q.2 + 1) := by
-  refine ((ComputableInO.natPred.comp (ComputableInO.fst encNat encUnary)).mono 8
+  refine
+    ((ComputableInOWithOutput.natPred.comp (ComputableInOWithOutput.fst encNat encUnary)).mono 8
     (fun q => ?_) (fun q => ?_)).of_enc_eq (fun _ => rfl)
   · have := Nat.le_self_pow two_ne_zero ((encNat q.1).length + 1)
     enc_len
   · enc_len
 
 private theorem inputEmit_inO :
-    ComputableInO inputEmit (encProd encNat encUnary) (encSilentOption encUnary)
+    ComputableInOWithOutput inputEmit (encProd encNat encUnary) (encSilentOption encUnary)
       (fun q => (encProd encNat encUnary q).length)
       (fun q => (encProd encNat encUnary q).length) := by
-  have hc := (ComputableInO.eq encNat).comp
-    ((ComputableInO.const (encIn := encProd encNat encUnary) (encMid := encNat) 1).prod
-      (ComputableInO.fst encNat encUnary))
-  have hs := (ComputableInO.of_linear
+  have hc := (ComputableInOWithOutput.eq encNat).comp
+    ((ComputableInOWithOutput.const (encIn := encProd encNat encUnary) (encMid := encNat) 1).prod
+      (ComputableInOWithOutput.fst encNat encUnary))
+  have hs := (ComputableInOWithOutput.of_linear
     (OptionEncoding.some (enc₁ := encUnary) (enc := encSilentOption encUnary))).comp_linear
-      (ComputableInO.snd encNat encUnary)
-  refine ((hc.ite hs (ComputableInO.const none)).mono 16 (fun q => ?_) (fun q => ?_)).of_enc_eq
+      (ComputableInOWithOutput.snd encNat encUnary)
+  refine
+    ((hc.ite hs (ComputableInOWithOutput.const none)).mono 16 (fun q => ?_) (fun q => ?_)).of_enc_eq
     (fun q => by simp [inputEmit, Function.comp_apply, eq_comm])
   all_goals
     dsimp only [Function.comp_apply]
@@ -118,13 +120,13 @@ public theorem length_inputSymbol_le (x : List ℕ) (p : ℕ) :
       enc_len at this ⊢
 
 private theorem inputSymbol_pair_inO :
-    ComputableInO (fun q : ℕ × List ℕ => inputSymbol q.2 q.1)
+    ComputableInOWithOutput (fun q : ℕ × List ℕ => inputSymbol q.2 q.1)
       (encProd encNat (encList encUnary)) (encSilentOption encUnary)
       (fun q => ((encList encUnary q.2).length + 1) * ((encNat q.1).length + 1) ^ 2)
       (fun q => (encProd encNat (encList encUnary) q).length) := by
   obtain ⟨cN, hN, -⟩ := inputNext_inO
   obtain ⟨cE, hE, -⟩ := inputEmit_inO
-  obtain ⟨cF, hF, -⟩ := (ComputableInO.const (encIn := encNat)
+  obtain ⟨cF, hF, -⟩ := (ComputableInOWithOutput.const (encIn := encNat)
     (encMid := encSilentOption encUnary) none)
   let B (q : ℕ × List ℕ) := (encNat q.1).length
   let N (q : ℕ × List ℕ) := (encList encUnary q.2).length
@@ -159,7 +161,7 @@ private theorem inputSymbol_pair_inO :
       rw [← Finset.mul_sum, ← Finset.mul_sum, hsum]
       ring
     let C := c * (cF + K + 2 * (cN + cE) + 16) + 1
-    refine ComputableInO.of_bounds h C
+    refine ComputableInOWithOutput.of_bounds h C
       (fun q => ?_) (fun q => ?_) (fun q => ?_)
     · let Z := (N q + 1) * (B q + 1) ^ 2
       have hb : B q + 1 ≤ (B q + 1) ^ 2 := Nat.le_self_pow two_ne_zero _
@@ -259,12 +261,12 @@ of the binary position length; workspace is linear in the complete encoded input
 certificate contains an actual multitape machine, including the cost of reordering the arguments
 for the streaming pass. -/
 public theorem inputSymbol_stream_inO :
-    ComputableInO (fun q : List ℕ × ℕ => inputSymbol q.1 q.2)
+    ComputableInOWithOutput (fun q : List ℕ × ℕ => inputSymbol q.1 q.2)
       (encProd (encList encUnary) encNat) (encSilentOption encUnary)
       (fun q => ((encList encUnary q.1).length + 1) * ((encNat q.2).length + 1) ^ 2)
       (fun q => (encProd (encList encUnary) encNat q).length) := by
-  have hswap := (ComputableInO.snd (encList encUnary) encNat).prod
-    (ComputableInO.fst (encList encUnary) encNat)
+  have hswap := (ComputableInOWithOutput.snd (encList encUnary) encNat).prod
+    (ComputableInOWithOutput.fst (encList encUnary) encNat)
   refine ((inputSymbol_pair_inO.comp hswap).mono 8 (fun q => ?_) (fun q => ?_)).of_enc_eq
     (fun _ => rfl)
   · simp only [length_encProd]

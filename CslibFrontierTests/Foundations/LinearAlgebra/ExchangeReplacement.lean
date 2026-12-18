@@ -8,7 +8,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.ExchangeReplacement
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for auxiliary exchange matrices and polynomial replacement rows

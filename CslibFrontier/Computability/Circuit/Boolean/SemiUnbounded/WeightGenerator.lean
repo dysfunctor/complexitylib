@@ -30,7 +30,8 @@ Compared with Hoza's layered-digraph generator (`Cslib.Reachability.Hoza.SeedWei
 2-adic halving loop of `CslibFrontier/Algorithms/Reachability/MinIsolation/Generator/Scale.lean`
 is replaced by direct AND-level scaling `scaleByLevel andLevel acc = 6 ^ andLevel * acc`,
 certified in workspace linear in the encoded pair plus the numeric `andLevel` via
-`Turing.MultiTapeTM.ComputableInSpace.budget_natPow_constBase`. Leaves and OR gates receive
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_natPow_constBase`. Leaves and OR gates
+receive
 weight `0`.
 
 Two entry points are provided:
@@ -86,7 +87,7 @@ public section
 namespace Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 
 open Cslib.Code.JustesenFamily Cslib.Reachability.Hoza
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Boolean predicate identifying AND gates (leaves and OR gates return `false`). -/
 @[expose] def isAndGate {G : Type*} (C : LayeredSemiUnboundedCircuit G) (g : G) : Bool :=
@@ -101,10 +102,10 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 /-- Direct AND-level scaling `6 ^ andLevel * accumulator` runs in native workspace linear in
 the encoded binary pair plus the numeric `andLevel`. -/
 theorem scaleByLevel_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => scaleByLevel p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => scaleByLevel p.1 p.2)
       (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length + p.1) := by
-  have _ : ComputableInSpace (fun p : ℕ × ℕ => 6 ^ p.1) (encProd encNat encNat) encNat
+  have _ : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => 6 ^ p.1) (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length + p.1) :=
     budget_natPow_constBase 6 (by space) (.of_le fun _ => Nat.le_add_left _ _)
   space [scaleByLevel]
@@ -164,9 +165,9 @@ theorem gateWeightRank_eq_generatedGateWeight {N : ℕ}
 Both the seed width and the gate's AND-level are charged numerically, while the context, rank,
 and flag are charged through the encoded request. -/
 theorem gateWeightRank_inSpace [Inhabited κ] (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+    (hc : ComputableInSpaceWithOutput (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
       encBool (fun p => (encProd encContext encNat p).length)) :
-    ComputableInSpace (gateWeightRank code) (encGateRequest encContext) encNat
+    ComputableInSpaceWithOutput (gateWeightRank code) (encGateRequest encContext) encNat
       (fun q => (encGateRequest encContext q).length + q.seed.width + q.andLevel) := by
   let B (q : GateRequest κ) := (encGateRequest encContext q).length + q.seed.width + q.andLevel
   have hid := budget_id (show (fun q => (encGateRequest encContext q).length) ≼ B from
@@ -198,7 +199,7 @@ theorem gateWeightRank_justesen_eq {N : ℕ} (C : LayeredSemiUnboundedCircuit (F
 /-- Native workspace certificate for the Justesen-instantiated retained-rank gate-weight
 evaluator. -/
 theorem gateWeightRank_justesen_inSpace :
-    ComputableInSpace (gateWeightRank justesenCodeBit)
+    ComputableInSpaceWithOutput (gateWeightRank justesenCodeBit)
       (encGateRequest (encProd encFieldContext encNat)) encNat
       (fun q => (encGateRequest (encProd encFieldContext encNat) q).length +
         q.seed.width + q.andLevel) := by
@@ -211,7 +212,7 @@ width, and AND-level are all logarithmic in the input length yields a `Computabl
 gate-weight evaluator. -/
 theorem gateWeightRank_inLogSpace [Inhabited κ] {α : Type} {encIn : α ↪ List Bool}
     (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+    (hc : ComputableInSpaceWithOutput (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
       encBool (fun p => (encProd encContext encNat p).length))
     {req : α → GateRequest κ}
     (hreq : ComputableInLogSpace req encIn (encGateRequest encContext))
@@ -231,11 +232,11 @@ theorem gateWeightRank_inLogSpace [Inhabited κ] {α : Type} {encIn : α ↪ Lis
 uses workspace linear in the encoded binary pair `(gateCount, maxAndLevel)` plus the numeric
 `maxAndLevel`. -/
 theorem generatedGateWeightBound_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => generatedGateWeightBound p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => generatedGateWeightBound p.1 p.2)
       (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length + p.2) := by
   have _ := codeLength_inSpace
-  have hpair : ComputableInSpace (fun p : ℕ × ℕ => (p.2 + codeLength p.1 0, 1))
+  have hpair : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => (p.2 + codeLength p.1 0, 1))
       (encProd encNat encNat) (encProd encNat encNat)
       (fun p => (encProd encNat encNat p).length + p.2) := by space
   refine (budget_comp scaleByLevel_inSpace hpair <| hpair.length_le.add
@@ -323,7 +324,7 @@ theorem evalInput_canonicalInput {N : ℕ} (C : LayeredSemiUnboundedCircuit (Fin
 /-- One native machine prepares the Justesen field context and evaluates `evalInput` from the
 binary header and raw seed in workspace linear in `(encInput x).length + x.header.andLevel + 1`. -/
 theorem evalInput_inSpace :
-    ComputableInSpace evalInput encInput encNat
+    ComputableInSpaceWithOutput evalInput encInput encNat
       (fun x => (encInput x).length + x.header.andLevel + 1) := by
   let B (x : Input) := (encInput x).length + x.header.andLevel + 1
   have hid := budget_id (show (fun x => (encInput x).length) ≼ B from
@@ -334,8 +335,8 @@ theorem evalInput_inSpace :
     (budget_prod (encHeader_gateCount_budget hheader) (budget_const 0))
   have hseedReq := SeedRank.encRequest_mk_budget (encProd encFieldContext encNat)
     (budget_prod hfield (encHeader_gate_budget hheader))
-    (budget_comp_linear (of_inO ComputableInO.bitsToNat) hseed)
-    (budget_comp_linear (of_inO ComputableInO.lengthNat) hseed)
+    (budget_comp_linear (of_inO ComputableInOWithOutput.bitsToNat) hseed)
+    (budget_comp_linear (of_inO ComputableInOWithOutput.lengthNat) hseed)
   have hreq := encGateRequest_mk_budget (encProd encFieldContext encNat) hseedReq
     (encHeader_andLevel_budget hheader) (encHeader_isAnd_budget hheader)
   have hseedLe : (fun x : Input => x.seed.length) ≼ B := .of_le fun x => by

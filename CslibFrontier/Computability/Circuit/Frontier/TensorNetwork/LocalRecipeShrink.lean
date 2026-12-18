@@ -50,7 +50,7 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
   {K : Type} [Field K] (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
   (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
   (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) (O : step.ShrinkOrders v)
   {k : ℕ} {scalar : Fin k → K} (bank : (step.preparedTerm N term S grid).ScalarBank v scalar)
@@ -95,7 +95,7 @@ theorem encodes_mapSpec (z : step.PreparedHidden N term v)
       (step.shrinkEnv N term v O z bits) := by
   refine SelectorMap.encodes_partyEntryLabels S
     (term.order.demandAt (WidthNetwork.width (step.inputNetwork N)) m.motif)
-    (grid.direction m.motif) (grid.fits m.motif) (grid.choice m.motif).val m.party
+    (grid.direction m.motif) (grid.choice m.motif).val m.party
     (step.demandWord v N term (ContractionReads.actual _ _) z.1 m)
     (cast (congrArg (fun w => SourceFields w m.party) (grid.width_eq m.motif))
       (step.preparedMapSupply N term v z bits m))

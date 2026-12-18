@@ -46,7 +46,7 @@ theorem IsOraclePPTOn.query_bounds {Operation α β : Type} [DecidableEq Operati
     ∃ c d : ℕ, ∀ a, (program a).IsQueryBounded (c * ((input a).length + 1) ^ d) ∧
       (program a).QueriesSatisfy fun request =>
         request.2.length ≤ c * ((input a).length + 1) ^ d := by
-  obtain ⟨_, k, Control, _, machine, c, d, h⟩ := h
+  obtain ⟨k, Control, _, machine, c, d, h⟩ := h.exists_halting_polyClock
   refine ⟨c, d, fun a => ?_⟩
   obtain ⟨hcalls, hsize⟩ :=
     machine.query_bounds_runOracle (c * ((input a).length + 1) ^ d) (input a)
@@ -57,8 +57,9 @@ theorem IsOraclePPTOn.query_bounds {Operation α β : Type} [DecidableEq Operati
         (output <$> program a) (s, [])).support) :
       transcript.length ≤ c * ((input a).length + 1) ^ d ∧
         ∀ entry ∈ transcript, entry.1.2.length ≤ c * ((input a).length + 1) ^ d := by
-    rw [h a (State × OracleComp.Transcript (fun _ : Operation × List Bool => List Bool))
-      (OracleComp.withTranscript oracle) (s, [])] at hmem
+    rw [ProbOracleComp.runWith_map,
+      (h a (State × OracleComp.Transcript (fun _ : Operation × List Bool => List Bool))
+        (OracleComp.withTranscript oracle) (s, [])).1] at hmem
     exact ⟨hcalls.length_transcript_le oracle hmem, hsize.forall_mem_transcript oracle hmem⟩
   exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mp
       (ProbOracleComp.isQueryBounded_of_length_transcript_le fun State oracle s s' result

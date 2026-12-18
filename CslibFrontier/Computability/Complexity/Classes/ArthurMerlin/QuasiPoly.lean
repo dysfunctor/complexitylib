@@ -26,6 +26,7 @@ import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Quasipolynomial Merlin–Arthur (`MAQP`), `QPSPACE`, and Shannon-Hard Space Languages

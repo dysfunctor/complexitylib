@@ -978,7 +978,7 @@ theorem isPPTOn_lyubashevskyKnowledgeExtractor {A : MaliciousProver Lyubashevsky
     (hA : A.IsPPT encLyubashevskyParams) :
     IsPPTOn (encProd encLyubashevskyParams encBits) encBits
       (lyubashevskyKnowledgeExtractor A) :=
-  isPPTOn_knowledgeExtractor isPPTOn_lyubashevskySampleChallenge
+  isPPTOn_knowledgeExtractor (enc := lyubashevskyEncoding) isPPTOn_lyubashevskySampleChallenge
     computableInPolyTime_lyubashevskyExtractorAdapter hA
 
 /-- **Lyubashevsky identification is a proof of knowledge of relaxed SIS solutions.** For the

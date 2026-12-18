@@ -100,8 +100,10 @@ private theorem star3_dist_leaves {a b : Fin 4} (ha : a ≠ 0) (hb : b ≠ 0) (h
 
 example :
     (doubleCoverageTree star3 star3_isTree 2).IsCompetitiveFrom ![1, 2, 3] 3 6 ∧
-      ∀ (A : DetStrategy (problem (NatMetric.ofTree star3 star3_isTree) 3)) {c : Nat},
-        c < 3 → ∀ b : Nat, ¬ A.IsCompetitiveFrom ![1, 2, 3] c b := by
+      (let P := problem (NatMetric.ofTree star3 star3_isTree) 3
+       ∀ (A : DetStrategy P) (b : Nat), ∃ reqs offStates,
+         P.ValidSchedule ![1, 2, 3] reqs offStates ∧
+         5 * P.scheduleCost ![1, 2, 3] reqs offStates + b < 2 * A.cost ![1, 2, 3] reqs) := by
   have hpair : pairSum (NatMetric.ofTree star3 star3_isTree) (![1, 2, 3] : Fin 3 → Fin 4) / 2 =
       6 := by
     unfold pairSum
@@ -115,7 +117,10 @@ example :
       star3_dist_leaves (by decide) (by decide) (by decide)]
     decide
   rw [← hpair]
-  exact doubleCoverageTree_optimal_ratio star3 star3_isTree (z := 0) (by decide) (by decide)
+  obtain ⟨hupper, hlower⟩ :=
+    doubleCoverageTree_optimal_ratio star3 star3_isTree
+      (n := 2) (s₀ := ![1, 2, 3]) (z := 0) (by decide) (by decide)
+  exact ⟨hupper, fun A b => hlower A (p := 5) (q := 2) (by decide) b⟩
 
 -- Unit weights recover the unweighted `star3` distance `d(1, 3) = 2`.
 example :
@@ -166,9 +171,11 @@ example :
 example :
     (doubleCoverageWeightedTree star3 star3_isTree star3Weight star3Weight_symm star3Weight_pos
         2).IsCompetitiveFrom ![1, 2, 3] 3 22 ∧
-      ∀ (A : DetStrategy (problem (NatMetric.ofWeightedTree star3 star3_isTree star3Weight
-          star3Weight_symm star3Weight_pos) 3)) {c : Nat},
-        c < 3 → ∀ b : Nat, ¬ A.IsCompetitiveFrom ![1, 2, 3] c b := by
+      (let P := problem (NatMetric.ofWeightedTree star3 star3_isTree star3Weight
+          star3Weight_symm star3Weight_pos) 3
+       ∀ (A : DetStrategy P) (b : Nat), ∃ reqs offStates,
+         P.ValidSchedule ![1, 2, 3] reqs offStates ∧
+         5 * P.scheduleCost ![1, 2, 3] reqs offStates + b < 2 * A.cost ![1, 2, 3] reqs) := by
   have hpair : pairSum (NatMetric.ofWeightedTree star3 star3_isTree star3Weight star3Weight_symm
       star3Weight_pos) (![1, 2, 3] : Fin 3 → Fin 4) / 2 = 22 := by
     unfold pairSum
@@ -186,7 +193,9 @@ example :
       star3Weight_dist_leaves (by decide) (by decide) (by decide)]
     decide
   rw [← hpair]
-  exact doubleCoverageWeightedTree_optimal_ratio star3 star3_isTree star3Weight star3Weight_symm
-    star3Weight_pos (z := 0) (by decide) (by decide)
+  obtain ⟨hupper, hlower⟩ :=
+    doubleCoverageWeightedTree_optimal_ratio star3 star3_isTree star3Weight star3Weight_symm
+      star3Weight_pos (n := 2) (s₀ := ![1, 2, 3]) (z := 0) (by decide) (by decide)
+  exact ⟨hupper, fun A b => hlower A (p := 5) (q := 2) (by decide) b⟩
 
 end CslibFrontierTests.KServerDoubleCoverageTree

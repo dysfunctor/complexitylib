@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Reduction.CountingTuring
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -278,7 +279,8 @@ theorem PolyTimeOracleProgram.substOracle {α Y : Type}
     OracleComp.iterate (c * ((encA a).length + 1) ^ d) (substCfgStep machine inner)
       (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (encA a)), ?_,
       fun O hO => ?_⟩
-  · simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
+  · refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
+    simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
     exact hit.map (decY.computableInPolyTime.comp (by fun_prop))
   · let B : Set (List Bool) :=
       {w | OracleComp.interpret (m := Id) (languageOracle O) (inner w) = true}
@@ -346,7 +348,8 @@ theorem PolyTimeOracleProgram.substAnswersBits {α β Y : Type}
       split_ifs <;> simp [OracleComp.interpret_map]
     rw [heq]
     exact Probability.IsOraclePPTOn.cond hcond_pt
-      ((hcertB.preprocess ((ComputableInPolyTime.fst encB encNat).comp hdec_pt)).map_with htest_pt)
+      ((hcertB.isOraclePPTOn.preprocess
+        ((ComputableInPolyTime.fst encB encNat).comp hdec_pt)).map_with htest_pt)
       (ComputableInPolyTime.const false).isOraclePPTOn
   · change OracleComp.interpret (m := Id) (languageOracle O)
       (inner (encProd encB encNat (b, i))) = true ↔ (g b).testBit i = true

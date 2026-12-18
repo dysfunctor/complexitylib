@@ -24,7 +24,7 @@ namespace Turing.MultiTapeTM.Internal.NormalForm
 
 /-- A normalized realizing machine for a plain charged-space certificate. -/
 theorem space {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {f : α → β} {S : α → ℕ} (h : ComputableInSpace f encIn encOut S) :
+    {f : α → β} {S : α → ℕ} (h : ComputableInSpaceWithOutput f encIn encOut S) :
     ∃ T : α → ℕ, ∃ c : ℕ,
       (∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State),
         ∀ a, tm.ComputesTidilyInTimeAndSpace (encIn a) (encOut (f a))

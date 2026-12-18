@@ -61,6 +61,8 @@ They are hypotheses, not theorems.
   `Cslib.Crypto.PairingGroupFamily.dbdhRealGame`,
   `Cslib.Crypto.PairingGroupFamily.dbdhRandomGame`,
   `Cslib.Crypto.PairingGroupFamily.DecisionBDH`: asymptotic Decision BDH games and assumption.
+* `Cslib.Crypto.PairingGroupFamily.dbdhIdentityTest`: identity-element Decision BDH test checking
+  `u₀ = 0` and `z = 0`.
 
 ## Main results
 
@@ -70,8 +72,11 @@ They are hypotheses, not theorems.
   discrete logarithms.
 * `Cslib.Crypto.PairingGroupFamily.decisionBDH_iff_encoded`: word-level equivalence for Decision
   BDH.
-* `Cslib.Crypto.PairingGroupFamily.DecisionBDH.negligible_expected_inv_order`,
-  `Cslib.Crypto.PairingGroupFamily.DecisionBDH.negligible_inv_order`: `DecisionBDH` implies
+* `Cslib.Crypto.PairingGroupFamily.isPPT_dbdhIdentityTest`,
+  `Cslib.Crypto.PairingGroupFamily.expected_inv_order_le_two_mul_advantage_dbdh`,
+  `Cslib.Crypto.PairingGroupFamily.DecisionBDH.negligible_expected_inv_order`,
+  `Cslib.Crypto.PairingGroupFamily.DecisionBDH.negligible_inv_order`: uniform strict PPT and
+  expected inverse group-order lower bound for `dbdhIdentityTest`, and `DecisionBDH` implication of
   negligible expected inverse group order (and deterministic-schedule `(P.G₀.order (d n))⁻¹`).
 * `Cslib.Crypto.PairingGroupFamily.not_ddh_of_symmetric`: symmetric pairings break DDH.
 * `Cslib.Crypto.PairingGroupFamily.DiscreteLog.target_of_sourceZero`,
@@ -431,16 +436,39 @@ theorem decisionBDH_iff_encoded (setup : ℕ → PMF P.G₀.Desc) :
     exact h (fun n tup => w (n, tup)) hwPPT
 
 /-- Identity-element Decision BDH test accepting iff both `u₀ = 0` and `z = 0`. -/
-private def dbdhIdentityTest : P.DBDHDistinguisher :=
+@[expose] def dbdhIdentityTest : P.DBDHDistinguisher :=
   fun _ _ u₀ _ _ _ z => pure (decide (u₀ = 0) && decide (z = 0))
 
-private theorem isPPT_dbdhIdentityTest : P.dbdhIdentityTest.IsPPT := by
+/-- `dbdhIdentityTest` runs in uniform strict PPT (original). -/
+theorem isPPT_dbdhIdentityTest : P.dbdhIdentityTest.IsPPT := by
   refine (by realize_ppt : IsPPTOn P.encDBDHInput encBool fun x =>
       pure (decide (P.G₀.encode x.groupParameters x.leftZero = P.G₀.encode x.groupParameters 0) &&
         decide (P.GT.encode x.groupParameters x.candidateTarget =
           P.GT.encode x.groupParameters 0))).congr fun x => ?_
   simp only [dbdhIdentityTest, ProbComp.eval_pure,
     (P.G₀.encode_injective _).eq_iff, (P.GT.encode_injective _).eq_iff]
+
+/-- **Expected inverse group order bound via `dbdhIdentityTest` (original):** over any setup
+distribution `setup`, `(∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal` is bounded above by
+`2` times the Decision BDH advantage of `P.dbdhIdentityTest`. -/
+theorem expected_inv_order_le_two_mul_advantage_dbdh (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) :
+    (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤
+      2 * Game.advantage (P.dbdhRealGame setup P.dbdhIdentityTest n)
+        (P.dbdhRandomGame setup P.dbdhIdentityTest n) := by
+  refine P.G₀.expected_inv_order_le_two_mul_advantage_of_inv_sq (setup n) _ _
+    (fun d => ?_) (fun d => ?_)
+  · simp only [eval_dbdhRealExperiment, dbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
+      P.G₀.generator_ne_zero, P.GT.generator_ne_zero, or_false]
+    have hcond (a b c : ZMod (P.G₀.order d)) :
+        (decide (a = 0) && decide (a * b * c = 0)) = decide (a = 0) := by
+      by_cases ha : a = 0 <;> simp [ha]
+    simp only [hcond, PMF.bind_const]
+    simpa only [ZMod.card, eq_comm (a := (0 : ZMod (P.G₀.order d)))] using
+      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
+  · simp only [eval_dbdhRandomExperiment, dbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
+      P.G₀.generator_ne_zero, P.GT.generator_ne_zero, or_false, PMF.bind_const]
+    rw [Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true,
+      PMF.uniformOfFintype_apply, ZMod.card]
 
 /-- **Expected inverse group order is negligible under `DecisionBDH`** (original): if
 `P.DecisionBDH setup` holds, then `n ↦ (∑' d, setup n d * (P.G₀.order d)⁻¹).toNNReal` is
@@ -449,24 +477,7 @@ theorem DecisionBDH.negligible_expected_inv_order {P : PairingGroupFamily}
     {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
     Negligible fun n => (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
   have hadv := hDBDH P.dbdhIdentityTest P.isPPT_dbdhIdentityTest
-  have hbound : ∀ n, (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤
-      2 * Game.advantage (dbdhRealGame P setup P.dbdhIdentityTest n)
-        (dbdhRandomGame P setup P.dbdhIdentityTest n) := by
-    intro n
-    refine P.G₀.expected_inv_order_le_two_mul_advantage_of_inv_sq (setup n) _ _
-      (fun d => ?_) (fun d => ?_)
-    · simp only [eval_dbdhRealExperiment, dbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
-        P.G₀.generator_ne_zero, P.GT.generator_ne_zero, or_false]
-      have hcond (a b c : ZMod (P.G₀.order d)) :
-          (decide (a = 0) && decide (a * b * c = 0)) = decide (a = 0) := by
-        by_cases ha : a = 0 <;> simp [ha]
-      simp only [hcond, PMF.bind_const]
-      simpa only [ZMod.card, eq_comm (a := (0 : ZMod (P.G₀.order d)))] using
-        Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
-    · simp only [eval_dbdhRandomExperiment, dbdhIdentityTest, ProbComp.eval_pure, smul_eq_zero,
-        P.G₀.generator_ne_zero, P.GT.generator_ne_zero, or_false, PMF.bind_const]
-      rw [Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true,
-        PMF.uniformOfFintype_apply, ZMod.card]
+  have hbound := P.expected_inv_order_le_two_mul_advantage_dbdh setup
   negligible using hbound
 
 /-- Along a deterministic group-parameter schedule `d : ℕ → P.G₀.Desc`, `P.DecisionBDH` at

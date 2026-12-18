@@ -8,7 +8,7 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Computational.ProxySignature.Security
+import CslibFrontier.Crypto.Computational.ProxySignature.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Tactic.PPT
@@ -20,7 +20,7 @@ import Mathlib.Tactic.NormNum.Prime
 # Warrant-based Schnorr proxy signature ROM security tests
 
 Exercises the public theorems and explicit reductions of
-`CslibFrontier.Crypto.Computational.ProxySignature.{Scheme, ForkPass, Security}`:
+`CslibFrontier.Crypto.Computational.ProxySignature.{Scheme, ForkPass, Security, Concrete}`:
 
 * Concrete `d23` (`q = 11`, `m = 3`) completeness (`eval_proxyVerifyROM_honest_eq_one`),
   malformed commitment rejection (`proxyVerifyWord`), and two-fork original-signer secret
@@ -31,6 +31,10 @@ Exercises the public theorems and explicit reductions of
 * Unconditional parameter discharge via Bertrand primes on an additive prime-field instantiation
   `decodablePrimeFields : DecodablePrimeOrderGroupFamily`, leaving only `DiscreteLog`.
 * Dishonest original-signer proxy-protection counterexample via `not_proxyProtected_kpw97`.
+* Concrete `< 1` regime parameters (`proxyConcreteError_lt_one`), finite-control transfers
+  (`WithinDiscreteLogControl`,
+  `succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin`), KPW97 query bounds, and
+  `zeroChallengeWarrantForger` necessity witnesses (`ConcreteTests`).
 -/
 
 set_option linter.privateModule false
@@ -227,5 +231,102 @@ example :
           (schnorrDecodableGroups.wordProxyProtectionGame d23 3 n (forger n))) :=
   schnorrDecodableGroups.not_proxyProtected_kpw97
     (ComputableInPolyTime.const d23) (ComputableInPolyTime.const 3)
+
+/-! ### Concrete security regime, finite-control transfers, and challenge-width necessity -/
+
+section ConcreteTests
+
+open Cslib.Crypto.DecodablePrimeOrderGroupFamily Cslib.Probability.ControlTime
+
+example : proxyConcreteError 1 (2 ^ 20) 21 21 0 < 1 := by
+  refine proxyConcreteError_lt_one 1 (2 ^ 20) 21 21 0 (by norm_num) (by norm_num) ?_
+  norm_num
+
+example {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
+    (n clock keysLen : ℕ)
+    (hkeys : ∀ keys ∈ (ProbComp.eval
+        (schnorrDecodableGroups.proxyWarrantNativeKeyGen n d23)).support,
+      keys.1.length ≤ keysLen)
+    (hadv : ∀ keysWord : List Bool, keysWord.length ≤ keysLen →
+      ∀ (Store : Type) (oracle : Bool × List Bool → StateT Store PMF (List Bool)) (s : Store),
+        ProbOracleComp.runWith oracle ((encProd encBits encBits) <$> warrantForger n keysWord) s =
+          ProbOracleComp.runWith oracle
+            (machine.runOracle clock (encProd encUnary encBits (n, keysWord))) s) :
+    Game.succProbability (wordProxyWarrantEufCmaGame (encBitString 3)
+      (schnorrDecodableGroups.proxyWarrantNativeROMScheme n d23 3) (warrantForger n)) ≤
+      proxyConcreteError clock (schnorrDecodableGroups.order d23) n 3
+        (Game.succProbability (schnorrDecodableGroups.discreteLogGame (fun _ => PMF.pure d23)
+          (schnorrDecodableGroups.proxyConcreteForkingAdversary machine (fun _ => 3)
+            clock keysLen) n)) :=
+  schnorrDecodableGroups.succProbability_wordProxyWarrantEufCmaGame_le_of_runOracle
+    (fun _ => d23) (fun _ => 3) machine n clock keysLen (by decide) hkeys (warrantForger n) hadv
+
+example (description : ℕ → schnorrDecodableGroups.Desc)
+    (hdescription : PolynomiallyBounded fun n =>
+      (schnorrDecodableGroups.encDesc (description n)).length)
+    (width : ℕ → ℕ) (hwidth : ComputableInPolyTime width encUnary encUnary)
+    (hwq : ∀ n, 2 ^ width n ≤ schnorrDecodableGroups.order (description n))
+    {εDL : ℕ → ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin
+      (schnorrDecodableGroups.discreteLogGame fun j => PMF.pure (description j))
+      (PrimeOrderGroupFamily.WithinDiscreteLogControl
+        schnorrDecodableGroups.toPrimeOrderGroupFamily) εDL) :
+    ∃ (c e keyC keyD : ℕ) (B' : ControlProfile), PolynomiallyBounded B'.profile ∧
+      ∀ n, Game.succProbability (wordProxyWarrantEufCmaGame (encBitString (width n))
+        (schnorrDecodableGroups.proxyWarrantNativeROMScheme n (description n) (width n))
+        (warrantForger n)) ≤
+        proxyConcreteError (savedCoinBudget c e keyC keyD n)
+          (schnorrDecodableGroups.order (description n)) n (width n) (εDL n B') :=
+  let ⟨c, e, keyC, keyD, B', hB', hbound⟩ :=
+    schnorrDecodableGroups.succProbability_wordProxyWarrantEufCmaGame_le_of_controlWithin
+      hdescription hwidth hdlog warrantForger_ppt
+  ⟨c, e, keyC, keyD, B', hB', fun n => hbound n (hwq n)⟩
+
+example (keysWord : List Bool) :
+    (schnorrDecodableGroups.zeroChallengeWarrantForger d23 keysWord).IsQueryBounded 0 := by
+  unfold DecodablePrimeOrderGroupFamily.zeroChallengeWarrantForger
+  exact OracleComp.IsCostBounded.pure _ _
+
+example :
+    (1 / 8 : ℝ≥0) ≤ Game.succProbability (wordProxyWarrantEufCmaGame (encBitString 3)
+      (schnorrDecodableGroups.proxyWarrantNativeROMScheme 8 d23 3)
+      (schnorrDecodableGroups.zeroChallengeWarrantForger d23)) := by
+  have h :=
+    schnorrDecodableGroups.inv_two_pow_le_succProbability_wordProxyWarrantEufCmaGame_zeroChallenge
+      d23 3 8
+  norm_num at h ⊢
+  exact h
+
+example :
+    Game.succProbability (wordProxyWarrantEufCmaGame (encBitString 0)
+      (schnorrDecodableGroups.proxyWarrantNativeROMScheme 8 d23 0)
+      (schnorrDecodableGroups.zeroChallengeWarrantForger d23)) = 1 :=
+  le_antisymm (Game.succProbability_le_one _) (by
+    simpa using
+      schnorrDecodableGroups.inv_two_pow_le_succProbability_wordProxyWarrantEufCmaGame_zeroChallenge
+        d23 0 8)
+
+example :
+    ¬ schnorrDecodableGroups.ProxyWarrantEUFCMA (fun _ => d23) (fun _ => 3) := by
+  refine schnorrDecodableGroups.not_proxyWarrantEUFCMA_of_not_negligible
+    (ComputableInPolyTime.const d23) fun hneg => ?_
+  have hev := (hneg 0).eventually (gt_mem_nhds (by norm_num : (0 : ℝ≥0) < 1 / 8))
+  obtain ⟨N, hN⟩ := hev.exists_forall_of_atTop
+  have hlt := hN N le_rfl
+  norm_num at hlt
+
+example (keysWord : List Bool) :
+    (schnorrDecodableGroups.originalSignerCancellationForger d23 3 keysWord).IsQueryBounded 2 ∧
+      OracleComp.QueriesSatisfy
+        (Sum.elim (fun _ => True) (fun q : Bool × List Bool => q.1 = true))
+        (schnorrDecodableGroups.originalSignerCancellationForger d23 3 keysWord) ∧
+      ¬ (Game.succProbability (schnorrDecodableGroups.wordProxyProtectionGame d23 3 8
+          (schnorrDecodableGroups.originalSignerCancellationForger d23 3)) ≤ (9 / 10 : ℝ≥0)) :=
+  let hq := schnorrDecodableGroups.isQueryBounded_originalSignerCancellationForger d23 3 keysWord
+  ⟨hq.1, hq.2, by
+    rw [schnorrDecodableGroups.succProbability_originalSignerCancellation_eq_one]
+    norm_num⟩
+
+end ConcreteTests
 
 end CslibFrontierTests.Crypto.ProxySignatureSecurity

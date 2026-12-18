@@ -163,7 +163,8 @@ noncomputable def fastBranchDemoCert :
     NativeCertificate fastBranchDemo (encProd encUnary encCNF) encNat :=
   NativeCertificate.branch
     (NativeCertificate.ofPolyTime computableInPolyTime_isEmptyCNF)
-    (BooleanFold.clock.comp (NativeCertificate.linear (ComputableInO.fst encUnary encCNF)))
+    (BooleanFold.clock.comp
+      (NativeCertificate.linear (ComputableInOWithOutput.fst encUnary encCNF)))
     (NativeCertificate.const 0)
 
 theorem fastBranchDemoCert_isPolynomial : fastBranchDemoCert.IsPolynomial := by
@@ -179,11 +180,12 @@ theorem fastBranchDemoCert_isPolynomial : fastBranchDemoCert.IsPolynomial := by
 
 /-- End-to-end instantiation of `computableInO_of_guarded_fallback` across `n < 3` vs `n ≥ 3`:
 combining `fastBranchDemoCert` with `countCNFExhaustiveCertificate` absorbs the `2 ^ n` exhaustive
-search on `n < 3` into a polynomial time and polynomial workspace `ComputableInO` bound. -/
+search on `n < 3` into a polynomial time and polynomial workspace `ComputableInOWithOutput` bound.
+-/
 theorem targetDemo_computableInO_absorbed :
     ∃ C d : ℕ, ∃ S : ℕ × CNF ℕ → ℕ,
       PolyBounded (fun x => (encProd encUnary encCNF x).length) S ∧
-      ComputableInO targetDemo (encProd encUnary encCNF) encNat
+      ComputableInOWithOutput targetDemo (encProd encUnary encCNF) encNat
         (fun x => fastBranchDemoCert.time x + C * ((encProd encUnary encCNF x).length + 1) ^ d)
         S := by
   obtain ⟨P_ex, Q_ex, hP, hQ, hT_ex⟩ := exists_countCNFExhaustive_time_le
@@ -204,7 +206,7 @@ while keeping polynomial workspace. -/
 theorem targetDemo_subexp_absorbed :
     ∃ e : ℕ, ∃ S : ℕ × CNF ℕ → ℕ,
       PolyBounded (fun x => (encProd encUnary encCNF x).length) S ∧
-      ComputableInO targetDemo (encProd encUnary encCNF) encNat
+      ComputableInOWithOutput targetDemo (encProd encUnary encCNF) encNat
         (fun x => ((encProd encUnary encCNF x).length + 1) ^ e *
           ⌈(2 : ℝ) ^ Real.sqrt (x.1 : ℝ)⌉₊) S := by
   obtain ⟨P_ex, Q_ex, hP, hQ, hT_ex⟩ := exists_countCNFExhaustive_time_le

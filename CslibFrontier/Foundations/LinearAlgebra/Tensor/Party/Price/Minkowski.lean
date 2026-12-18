@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Segment
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCone
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SpectralDiagonal
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Triangle
 
 /-!
 # Minkowski addition of spectral diagonals on a homogeneous flat
@@ -166,8 +167,11 @@ theorem delta_image_add_triple [Infinite K] (he : Isometry e) {A : Finset E} (hA
   have hR : R.Nonempty := insert_nonempty ..
   have htr (x y z : E) :
       2 * d {x, y, z} ≤ dist x y + dist y z + dist z x := by
-    simpa only [d, image_insert, image_singleton, he.dist_eq] using
-      S.two_mul_delta_triple_le (e x) (e y) (e z)
+    have ht := S.two_mul_delta_le_perimeter ![e x, e y, e z]
+    rw [show (univ : Finset (Fin 3)) = {0, 1, 2} by decide] at ht
+    simp only [image_insert, Matrix.cons_val_zero, Matrix.cons_val_one, image_singleton,
+      Matrix.cons_val, he.dist_eq, dist_comm x z] at ht
+    simpa only [d, image_insert, image_singleton, add_comm, add_left_comm, add_assoc] using ht
   have hneg : 2 * d R ≤ p := by simpa only [R, p, dist_neg_neg] using htr (-a) (-b) (-c)
   have hpos : 2 * d T ≤ p := htr a b c
   have hupper : d (A + T) ≤ d A + d T := hadd hA hT

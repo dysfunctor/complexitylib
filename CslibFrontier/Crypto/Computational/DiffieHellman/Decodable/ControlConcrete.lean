@@ -7,8 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WordControlConcrete
-public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PolyTime
 
@@ -25,18 +25,12 @@ adversary-independent finite-control overhead certificates lifting `WithinWordCD
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.WithinCDHControl`: finite-control `ControlProfile`
   admissibility predicate for typed CDH adversaries.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.wordToTypedSteps`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.wordToTypedControlProfile`,
-  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.wordToTypedControlBudget`: explicit wrapper step
-  schedule, `ControlProfile`, and scalar `StageControlBudget` for `wordToTypedCDHAdversary`.
 
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.cdh_of_controlWithin`: asymptotic recovery of
   `PrimeOrderGroupFamily.CDH` from `WithinCDHControl` bounds negligible on polynomial step
   profiles.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.polynomiallyBounded_wordToTypedSteps`: polynomial
-  closure of `wordToTypedSteps`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.exists_withinCDHControl_wordToTypedCDHAdversary`:
   adversary-independent `(kGlue, sGlue, c, d)` finite-control lift for `wordToTypedCDHAdversary`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.withinCDHControlUpTo_wordToTypedCDHAdversary`:
@@ -49,7 +43,7 @@ public section
 
 namespace Cslib.Crypto
 
-open Cslib.Crypto.Encryption Probability Probability.ControlTime Turing.MultiTapeTM
+open Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped NNReal
 
 namespace PrimeOrderGroupFamily
@@ -98,31 +92,6 @@ attribute [local fun_prop]
   Cslib.Crypto.PrimeOrderGroupFamily.encCDHInput_leftPublic_polyTime
   Cslib.Crypto.PrimeOrderGroupFamily.encCDHInput_rightPublic_polyTime
 
-/-- Step schedule achieved by wrapping a word-level CDH solver inside
-`DecodablePrimeOrderGroupFamily.wordToTypedCDHAdversary`. -/
-@[expose] def wordToTypedSteps (c d : ℕ) (t : ℕ → ℕ) : ℕ → ℕ :=
-  seqTime (twoStageStep1 c d t) (gluePoly c d)
-
-/-- Finite-control profile achieved by `DecodablePrimeOrderGroupFamily.wordToTypedCDHAdversary`. -/
-@[expose] def wordToTypedControlProfile (kGlue sGlue c d : ℕ) (B : ControlProfile) :
-    ControlProfile where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  profile := wordToTypedSteps c d B.profile
-
-/-- Scalar finite-control budget achieved by `wordToTypedCDHAdversary` at input length `m`. -/
-@[expose] def wordToTypedControlBudget (kGlue sGlue c d : ℕ) (B : StageControlBudget)
-    (m : ℕ) : StageControlBudget where
-  tapes := B.tapes + kGlue
-  states := B.states + sGlue
-  steps := wordToTypedSteps c d (fun _ => B.steps) m
-
-/-- `wordToTypedSteps` preserves `PolynomiallyBounded` schedules. -/
-theorem polynomiallyBounded_wordToTypedSteps {c d : ℕ} {t : ℕ → ℕ} (ht : PolynomiallyBounded t) :
-    PolynomiallyBounded (wordToTypedSteps c d t) :=
-  polynomiallyBounded_seqTime (polynomiallyBounded_twoStageStep1 ht)
-    (polynomiallyBounded_gluePoly c d)
-
 /-- **Adversary-independent finite-control overhead for `wordToTypedCDHAdversary`:** fixed
 overheads `(kGlue, sGlue, c, d)` lift `WithinWordCDHControl` to `WithinCDHControl`. -/
 theorem exists_withinCDHControl_wordToTypedCDHAdversary (F : DecodablePrimeOrderGroupFamily) :
@@ -130,7 +99,7 @@ theorem exists_withinCDHControl_wordToTypedCDHAdversary (F : DecodablePrimeOrder
       (adversary : ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool)),
       PrimeOrderGroupFamily.WithinWordCDHControl F.toPrimeOrderGroupFamily n B adversary →
       PrimeOrderGroupFamily.WithinCDHControl F.toPrimeOrderGroupFamily n
-        (wordToTypedControlProfile kGlue sGlue c d B)
+        (keepPrepPostControlProfile kGlue sGlue c d B)
         (F.wordToTypedCDHAdversary adversary) := by
   let prep (x : F.toPrimeOrderGroupFamily.CDHInput) : ℕ × F.Desc × List Bool × List Bool :=
     (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
@@ -143,21 +112,11 @@ theorem exists_withinCDHControl_wordToTypedCDHAdversary (F : DecodablePrimeOrder
   have hpost : ComputableInPolyTime post
       (encProd F.toPrimeOrderGroupFamily.encCDHInput encBits) encBits := by
     polytime [post]
-  obtain ⟨t₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_keep_prep_controlTime hprep
-  obtain ⟨t₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ := exists_pure_controlTime hpost
-  let c := c₁ + c₂
-  let d := d₁ + d₂
-  refine ⟨t₂ + t₁ + 2, s₁ + s₂ + compOverheadStates, c, d, by omega, by omega,
-    fun n B adversary hA => ?_⟩
-  have hs1 := (h1 hA).mono (t₂ := fun a =>
-      twoStageStep1 c d B.profile (F.toPrimeOrderGroupFamily.encCDHInput a).length)
-      le_rfl le_rfl fun _ =>
-    twoStageStep1_le (Nat.le_add_right c₁ c₂) (Nat.le_add_right d₁ d₂) (fun _ => le_rfl) _
-  have hs2 := h2.mono le_rfl le_rfl fun _ =>
-    gluePoly_mono (c' := c) (d' := d) (Nat.le_add_left c₂ c₁) (Nat.le_add_left d₂ d₁) le_rfl
-  have hcomb := hs1.bind_seqTime (gluePoly_mono_right c d) hs2
-  refine (hcomb.mono (by dsimp only [wordToTypedControlProfile]; omega)
-    (by dsimp only [wordToTypedControlProfile]; omega) fun _ => le_rfl).congr fun x => ?_
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hpp⟩ :=
+    exists_withinControlProfile_keepPrepPost
+      (ComputableInPolyTime.id' (encIn := F.toPrimeOrderGroupFamily.encCDHInput)) hprep hpost
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B adversary hA => ?_⟩
+  refine (hpp n B (fun x => adversary x.1 x.2) hA).congr fun x => ?_
   simp only [DecodablePrimeOrderGroupFamily.wordToTypedCDHAdversary, ProbComp.eval_bind,
     ProbComp.eval_map, ProbComp.eval_pure, pmf_norm, Function.comp_def, prep, post]
   refine congrArg (PMF.map · _) (funext fun guess => ?_)
@@ -171,21 +130,18 @@ theorem withinCDHControlUpTo_wordToTypedCDHAdversary
     (hwrap : ∀ B' : ControlProfile,
       PrimeOrderGroupFamily.WithinWordCDHControl F.toPrimeOrderGroupFamily n B' adversary →
       PrimeOrderGroupFamily.WithinCDHControl F.toPrimeOrderGroupFamily n
-        (wordToTypedControlProfile kGlue sGlue c d B')
+        (keepPrepPostControlProfile kGlue sGlue c d B')
         (F.wordToTypedCDHAdversary adversary))
     (hA : WithinControlProfileUpTo F.toPrimeOrderGroupFamily.encWordCDHInput encBits
       (fun k => gluePoly c d (maxLen k)) n B fun x => adversary x.1 x.2) :
     WithinControlProfileUpTo F.toPrimeOrderGroupFamily.encCDHInput encBits maxLen n
-      (wordToTypedControlBudget kGlue sGlue c d B (maxLen n))
+      (keepPrepPostControlBudget kGlue sGlue c d B (maxLen n))
       (fun x => F.encode x.groupParameters <$>
         F.wordToTypedCDHAdversary adversary x.secParam x.groupParameters x.leftPublic
           x.rightPublic) := by
   rcases hA with ⟨T, hT, hc⟩
-  refine ⟨wordToTypedSteps c d T, fun m hm => ?_, hwrap ⟨B.tapes, B.states, T⟩ hc⟩
-  have h1 := twoStageStep1_le_const hm hT
-  have hg := gluePoly_mono_right c d h1
-  dsimp only [wordToTypedControlBudget, wordToTypedSteps, seqTime]
-  omega
+  exact ⟨keepPrepPostSteps c d T, fun _ hm => keepPrepPostSteps_le_const hm hT,
+    hwrap ⟨B.tapes, B.states, T⟩ hc⟩
 
 /-- Concrete finite-control `SuccWithin` reduction from `WithinWordCDHControl` to `WithinCDHControl`
 for every `DecodablePrimeOrderGroupFamily`. -/
@@ -196,13 +152,13 @@ theorem wordCDH_succWithin_of_cdh (F : DecodablePrimeOrderGroupFamily) (setup : 
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧ Game.SuccWithin
       (F.toPrimeOrderGroupFamily.cdhWordGame setup)
       (PrimeOrderGroupFamily.WithinWordCDHControl F.toPrimeOrderGroupFamily)
-      fun n B => ε n (wordToTypedControlProfile kGlue sGlue c d B) := by
+      fun n B => ε n (keepPrepPostControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
     exists_withinCDHControl_wordToTypedCDHAdversary F
   refine ⟨kGlue, sGlue, c, d, hc, hd, ?_⟩
   simpa using Game.SuccWithin.of_reduction hcdh
     F.wordToTypedCDHAdversary
-    (fun _ B => wordToTypedControlProfile kGlue sGlue c d B)
+    (fun _ B => keepPrepPostControlProfile kGlue sGlue c d B)
     (fun _ _ => 1) (fun _ _ => 0)
     hmap
     (fun n _ A _ => by

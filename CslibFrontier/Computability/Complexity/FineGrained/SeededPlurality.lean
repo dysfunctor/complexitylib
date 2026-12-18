@@ -43,15 +43,15 @@ theorem computableInO_amplifySeededPlurality {α β : Type} [DecidableEq β]
     {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
     {ℓ r : α → ℕ} {V : α × List Bool → β} {Tv Sv Ttr Str Tw Sw : α × List Bool → ℕ}
     {R : α → ℕ} (fallback : β)
-    (hV : ComputableInO V (encProd enc encBits) encOut Tv Sv)
-    (htr : ComputableInO (fun p => 2 * r p.1) (encProd enc encBits) encUnary Ttr Str)
-    (hw : ComputableInO (fun p => ℓ p.1) (encProd enc encBits) encUnary Tw Sw)
+    (hV : ComputableInOWithOutput V (encProd enc encBits) encOut Tv Sv)
+    (htr : ComputableInOWithOutput (fun p => 2 * r p.1) (encProd enc encBits) encUnary Ttr Str)
+    (hw : ComputableInOWithOutput (fun p => ℓ p.1) (encProd enc encBits) encUnary Tw Sw)
     (hR : ∀ a w, w.length = ℓ a → Tv (a, w) ≤ R a) :
     let amplified (p : α × List Bool) :=
       Cslib.ProbComp.plurality fallback (repeatVotes (2 * r p.1) (ℓ p.1) V p)
     ∃ c d e S,
       let outputBits (p : α × List Bool) := (2 * r p.1) * (2 * (c * (R p.1 + 1)) + 1)
-      ComputableInO amplified (encProd enc encBits) encOut
+      ComputableInOWithOutput amplified (encProd enc encBits) encOut
         (fun p => (2 * r p.1 + 1) *
           (((encProd enc encBits p).length + Ttr p + Tw p + 1) ^ d + outputBits p + R p.1) +
           (outputBits p + 1) ^ e) S ∧
@@ -90,9 +90,9 @@ theorem computableInPowerExpTime_amplifySeededPlurality {α β : Type} [Decidabl
     {enc : α ↪ List Bool} {encOut : β ↪ List Bool} {μ : α → ℕ} {q : ℝ} {C E : ℕ}
     {ℓ r : α → ℕ} {V : α × List Bool → β} {Tv Sv Ttr Str Tw Sw : α × List Bool → ℕ}
     {R : α → ℕ} (fallback : β)
-    (hV : ComputableInO V (encProd enc encBits) encOut Tv Sv)
-    (htr : ComputableInO (fun p => 2 * r p.1) (encProd enc encBits) encUnary Ttr Str)
-    (hw : ComputableInO (fun p => ℓ p.1) (encProd enc encBits) encUnary Tw Sw)
+    (hV : ComputableInOWithOutput V (encProd enc encBits) encOut Tv Sv)
+    (htr : ComputableInOWithOutput (fun p => 2 * r p.1) (encProd enc encBits) encUnary Ttr Str)
+    (hw : ComputableInOWithOutput (fun p => ℓ p.1) (encProd enc encBits) encUnary Tw Sw)
     (hR : ∀ a w, w.length = ℓ a → Tv (a, w) ≤ R a)
     (hbudget : PolyBounded (fun p : α × List Bool =>
         ⌈(2 : ℝ) ^ (C * (μ p.1 + 1 : ℝ) ^ q) * ((encProd enc encBits p).length + 1 : ℝ) ^ E⌉₊)

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WangTile.Robinson.Canonical.Certificates
-import Mathlib.Tactic.FinCases
 
 /-!
 # Border certificates for the canonical Robinson carrier

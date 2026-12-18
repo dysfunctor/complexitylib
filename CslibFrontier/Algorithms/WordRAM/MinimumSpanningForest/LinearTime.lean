@@ -22,8 +22,9 @@ connected Minimum Spanning Tree (`O(m + 1)`) composition toward #8624, combining
    [KhannaPuttermanSong2026]), lifted to canonical bitmask optimal depth `optDepthMN` via
    `optDepthMN_le_of_freeM`.
 2. The Pettie–Ramachandran deterministic Word-RAM driver (`optimalMSF_wordRAM_spec`, with
-   `isMST_toSimpleGraph_of_isMinSpanningForest` for the simple-graph specialization, corresponding
-   to Theorem 5.8 of [PettieRamachandran2002] and Theorem 2.6 of [KhannaPuttermanSong2026]).
+   `isMST_toSimpleGraph_of_isMinSpanningForest` for the simple-graph specialization), a word-sized
+   natural-weight step towards Theorem 5.8 of [PettieRamachandran2002], quoted as Theorem 2.6 of
+   [KhannaPuttermanSong2026].
 
 As in the OptimalMSF driver, the execution model is a single fixed, width-blind
 (`¬prog.ReadsWidth`), random-free (`prog.IsRandFree`) standard-basis Word-RAM program
@@ -86,7 +87,7 @@ theorem exists_optDepthMN_le_linear :
 
 /-- **Word-sized natural-weight `O(m + n + 1)` Word-RAM Minimum Spanning Forest** (combining
 `exists_optDepthMN_le_linear` from [KhannaPuttermanSong2026] Theorem 4.1 with
-`optimalMSF_wordRAM_spec` from [PettieRamachandran2002] Theorem 5.8, toward #8624): there exists
+`optimalMSF_wordRAM_spec`, a step towards [PettieRamachandran2002] Theorem 5.8; #8624): there exists
 a fixed, width-blind (`¬prog.ReadsWidth`), random-free (`prog.IsRandFree`) standard-basis Word-RAM
 program `prog : Program .standard r` and a universal constant `C : ℕ` such that for every vertex
 count `n : ℕ`, every weighted undirected multigraph `es : List (WeightedEdge n ℕ)`

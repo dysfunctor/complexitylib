@@ -50,7 +50,8 @@ private theorem row_mass (x : ZMod 5) : ∑ w, W x w ≤ 1 / 2 := by
 -- the atom at `(0, 1)` has conditional mean `k (W 0 1 / f) = k 2 = 2`, for `K = 8002`.
 example : 𝔼 s ∈ ({s | affineRetains 5 2 1 s (id 1)} :
       Finset (Matrix (Fin 2) (Fin 1) (ZMod 5) × (Fin 2 → ZMod 5))),
-    Matrix.denseAtom (fun s v => affineRetains 5 2 ⌈(5 : ℕ) * (1 / 2 : ℝ)⌉₊ s (id v))
+    Cslib.LogSpaceDerandomization.denseAtom (fun s v => affineRetains 5 2 ⌈(5 : ℕ) * (1 / 2 : ℝ)⌉₊ s
+        (id v))
       (fun s v => affineRetains 5 2 1 s (id v)) k (fun _ => 1) ρ 8002 ((1 / 2 : ℝ) ^ 2) W s 0 1 =
     2 := by
   have hceil : ⌈(5 : ℕ) * (1 / 2 : ℝ)⌉₊ = 3 := by

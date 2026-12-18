@@ -59,10 +59,10 @@ public section
 namespace Cslib.WordRAM
 
 open _root_.Turing _root_.Turing.MultiTapeTM
-open _root_.Turing.MultiTapeTM.ComputableInO (weaken_same)
+open _root_.Turing.MultiTapeTM.ComputableInOWithOutput (weaken_same)
 
 private abbrev TMCompO {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) (encB : β ↪ List Bool)
-    (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInO f encA encB T S
+    (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInOWithOutput f encA encB T S
 
 private abbrev TMPoly {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) (encB : β ↪ List Bool) :
     Prop := MultiTapeTM.ComputableInPolyTime f encA encB
@@ -98,23 +98,24 @@ private theorem computableInO_fastEq {α : Type} [DecidableEq α] (encA : α ↪
         ((encProd encA encA p).length + 1) * ((encProd encA encA p).length.size + 1) ^ d) := by
   -- Phase 1: Compose length comparison with bitstream zip-and-all comparison.
   let encIn := encProd encA encA
-  have h1b := ((MultiTapeTM.ComputableInO.of_eq (encIn := encA) (encMid := encBits)
-    fun _ => rfl).comp_linear (MultiTapeTM.ComputableInO.fst encA encA)).of_enc_eq
+  have h1b := ((MultiTapeTM.ComputableInOWithOutput.of_eq (encIn := encA) (encMid := encBits)
+    fun _ => rfl).comp_linear (MultiTapeTM.ComputableInOWithOutput.fst encA encA)).of_enc_eq
       (g := fun p : α × α => encA p.1) fun _ => rfl
-  have h2b := ((MultiTapeTM.ComputableInO.of_eq (encIn := encA) (encMid := encBits)
-    fun _ => rfl).comp_linear (MultiTapeTM.ComputableInO.snd encA encA)).of_enc_eq
+  have h2b := ((MultiTapeTM.ComputableInOWithOutput.of_eq (encIn := encA) (encMid := encBits)
+    fun _ => rfl).comp_linear (MultiTapeTM.ComputableInOWithOutput.snd encA encA)).of_enc_eq
       (g := fun p : α × α => encA p.2) fun _ => rfl
   have hbeq_poly : MultiTapeTM.ComputableInPolyTime (fun p : ℕ × ℕ => p.1 == p.2)
       (encProd encNat encNat) encBool := by polytime
   obtain ⟨d_eq, _, heq_deg⟩ := hbeq_poly.exists_degree
-  have hlenEq := heq_deg.inO.comp ((MultiTapeTM.ComputableInO.lengthNat.comp_linear h1b).prod
-    (MultiTapeTM.ComputableInO.lengthNat.comp_linear h2b))
+  have hlenEq :=
+    heq_deg.inO.comp ((MultiTapeTM.ComputableInOWithOutput.lengthNat.comp_linear h1b).prod
+    (MultiTapeTM.ComputableInOWithOutput.lengthNat.comp_linear h2b))
   obtain ⟨d_z, hz0⟩ := computableInO_listZipWith (encA := encNat) (encB := encNat) (encC := encBool)
     (fun p : ℕ × ℕ => p.1 == p.2) hbeq_poly
   have hall := computableInO_listAllTrue.comp
     ((hz0.of_enc_eq (g := fun p : List ℕ × List ℕ => List.zipWith (fun a b : ℕ => a == b) p.1 p.2)
-      fun _ => rfl).comp ((MultiTapeTM.ComputableInO.bitsToNats.comp_linear h1b).prod
-        (MultiTapeTM.ComputableInO.bitsToNats.comp_linear h2b)))
+      fun _ => rfl).comp ((MultiTapeTM.ComputableInOWithOutput.bitsToNats.comp_linear h1b).prod
+        (MultiTapeTM.ComputableInOWithOutput.bitsToNats.comp_linear h2b)))
   have hAnd := (ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
     fun p : Bool × Bool => p.1 && p.2).inO_one
   let D := max d_eq d_z + 2
@@ -244,12 +245,12 @@ abbrev QT {r : ℕ} (D : ℕ) (q : RAMBlockQuery r) : ℕ := (QN q + 1) * (QS q)
 
 /-- Linear-time/space computability on `RAMBlockQuery r`. -/
 abbrev QLin {r : ℕ} {β : Type} (f : RAMBlockQuery r → β) (encB : β ↪ List Bool) : Prop :=
-  MultiTapeTM.ComputableInO f (encRAMBlockQuery r) encB QN QN
+  MultiTapeTM.ComputableInOWithOutput f (encRAMBlockQuery r) encB QN QN
 
 /-- Quasilinear-time/space computability at polylog exponent `D` on `RAMBlockQuery r`. -/
 abbrev QComp {r : ℕ} {β : Type} (f : RAMBlockQuery r → β) (encB : β ↪ List Bool)
     (D : ℕ) : Prop :=
-  MultiTapeTM.ComputableInO f (encRAMBlockQuery r) encB (QT D) (QT D)
+  MultiTapeTM.ComputableInOWithOutput f (encRAMBlockQuery r) encB (QT D) (QT D)
 
 section QCompCombinators
 
@@ -270,7 +271,7 @@ private theorem qcomp_comp_pow {D d D' C c_n K_l c_l : ℕ} {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : α → β} {g : RAMBlockQuery r → α} {T_f : α → ℕ} {e_f w_f : RAMBlockQuery r → ℕ}
     (hC : 1 ≤ C) (hDD' : D ≤ D') (hdD' : d ≤ D') (hD' : 1 ≤ D')
-    (hf : MultiTapeTM.ComputableInO f encA encB T_f T_f) (hg : QComp g encA D)
+    (hf : MultiTapeTM.ComputableInOWithOutput f encA encB T_f T_f) (hg : QComp g encA D)
     (hTf : ∀ q, T_f (g q) ≤ e_f q + c_n * (QN q + 1) * (w_f q) ^ d)
     (he_f : ∀ q, e_f q ≤ K_l * ((QN q + 1) * QS q) + c_l)
     (hw_f : ∀ q, w_f q ≤ C * QS q) :
@@ -293,7 +294,7 @@ theorem qcomp_of_lin {D : ℕ} {β : Type} {encB : β ↪ List Bool}
 /-- Constant functions are `QComp` at any exponent `D`. -/
 theorem qcomp_const {β : Type} {encB : β ↪ List Bool} (c : β) (D : ℕ) :
     QComp (fun _ : RAMBlockQuery r => c) encB D :=
-  weaken_same (T' := QT D) (MultiTapeTM.ComputableInO.const c) 1 fun q => by
+  weaken_same (T' := QT D) (MultiTapeTM.ComputableInOWithOutput.const c) 1 fun q => by
     have h1 : QN q ≤ QT D q :=
       (Nat.le_succ _).trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow D _ (Nat.succ_pos _)))
     dsimp only [QT, QN] at h1 ⊢
@@ -326,23 +327,24 @@ theorem qcomp_ite {D : ℕ} {β : Type} {encB : β ↪ List Bool}
 
 private theorem qlin_toBits {β : Type} {encB : β ↪ List Bool}
     {f : RAMBlockQuery r → β} (hf : QLin f encB) : QLin (fun q => encB (f q)) encBits :=
-  ((MultiTapeTM.ComputableInO.of_eq (encIn := encB) (encMid := encBits)
+  ((MultiTapeTM.ComputableInOWithOutput.of_eq (encIn := encB) (encMid := encBits)
     fun _ => rfl).comp_linear hf).of_enc_eq fun _ => rfl
 
 private theorem qlin_natSize {f : RAMBlockQuery r → ℕ} (hf : QLin f encNat) :
     QLin (fun q => (f q).size) encNat :=
-  (MultiTapeTM.ComputableInO.lengthNat.comp_linear (qlin_toBits hf)).of_enc_eq fun q =>
+  (MultiTapeTM.ComputableInOWithOutput.lengthNat.comp_linear (qlin_toBits hf)).of_enc_eq fun q =>
     congrArg encNat (Nat.size_eq_bits_len (f q)).symm
 
 private theorem qlin_N (r : ℕ) : QLin (fun q : RAMBlockQuery r => QN q) encNat :=
-  (MultiTapeTM.ComputableInO.lengthNat.comp_linear
-    (MultiTapeTM.ComputableInO.of_eq (encIn := encRAMBlockQuery r) (encMid := encBits)
+  (MultiTapeTM.ComputableInOWithOutput.lengthNat.comp_linear
+    (MultiTapeTM.ComputableInOWithOutput.of_eq (encIn := encRAMBlockQuery r) (encMid := encBits)
       fun _ => rfl)).of_enc_eq fun _ => rfl
 
 /-- Zero check `q.steps == 0` is `QLin`. -/
 theorem qlin_stepsIsZero (r : ℕ) :
     QLin (fun q : RAMBlockQuery r => q.steps == 0) encBool :=
-  (MultiTapeTM.ComputableInO.natIsZero.comp_linear (encRAMBlockQuery_steps_inO r)).of_enc_eq
+  (MultiTapeTM.ComputableInOWithOutput.natIsZero.comp_linear
+    (encRAMBlockQuery_steps_inO r)).of_enc_eq
     fun q => congrArg encBool (by
       dsimp only [Function.comp_apply]
       rw [Bool.eq_iff_iff]
@@ -373,7 +375,8 @@ theorem qlin_endPC (r : ℕ) : QLin (fun q : RAMBlockQuery r => q.endSnap.pc) en
 /-- Starting register list projection is `QLin`. -/
 theorem qlin_startRegs (r : ℕ) :
     QLin (fun q : RAMBlockQuery r => List.ofFn q.startSnap.regs) (encList encNat) :=
-  ((MultiTapeTM.ComputableInO.of_eq (encIn := encFinFn r encNat) (encMid := encList encNat)
+  ((MultiTapeTM.ComputableInOWithOutput.of_eq (encIn := encFinFn r encNat)
+    (encMid := encList encNat)
     fun _ => rfl).comp_linear
       ((encRAMSparseSnapshot_regs_inO r).comp_linear (encRAMBlockQuery_startSnap_inO r))).of_enc_eq
     fun _ => rfl
@@ -381,7 +384,8 @@ theorem qlin_startRegs (r : ℕ) :
 /-- Ending register list projection is `QLin`. -/
 theorem qlin_endRegs (r : ℕ) :
     QLin (fun q : RAMBlockQuery r => List.ofFn q.endSnap.regs) (encList encNat) :=
-  ((MultiTapeTM.ComputableInO.of_eq (encIn := encFinFn r encNat) (encMid := encList encNat)
+  ((MultiTapeTM.ComputableInOWithOutput.of_eq (encIn := encFinFn r encNat)
+    (encMid := encList encNat)
     fun _ => rfl).comp_linear
       ((encRAMSparseSnapshot_regs_inO r).comp_linear (encRAMBlockQuery_endSnap_inO r))).of_enc_eq
     fun _ => rfl
@@ -662,7 +666,7 @@ theorem qcomp_streamMap_writes {D K_w : ℕ} {β : Type} {encB : β ↪ List Boo
     (hg_bd : ∀ q, g q = true →
       listMax (fun e => (encRAMWriteEntry e).length) (ws q) ≤ 3 * (K_w * QS q) + 1) :
     ∃ D', D ≤ D' ∧ QComp (fun q => if g q then (ws q).map f else []) (encList encB) D' := by
-  obtain ⟨d_m, hm⟩ := ComputableInO.streamMap hf
+  obtain ⟨d_m, hm⟩ := ComputableInOWithOutput.streamMap hf
   have hws_g := qcomp_ite hg (qcomp_of_lin hws) (qcomp_const [] D)
   let D' := max (max D d_m) 1
   have hDD' : D ≤ D' := le_trans (le_max_left _ _) (le_max_left _ _)
@@ -834,11 +838,13 @@ theorem qcomp_zipWith {D K : ℕ} {α β γ : Type}
 theorem qcomp_fastEq {D K : ℕ} {α : Type} [DecidableEq α] {encA : α ↪ List Bool}
     {f g : RAMBlockQuery r → α} {F : RAMBlockQuery r → ℕ}
     (hF : ∀ q, 1 ≤ F q) (hK : 4 ≤ K)
-    (hf : MultiTapeTM.ComputableInO f (encRAMBlockQuery r) encA (fun q => QT D q * F q) (QT D))
+    (hf :
+      MultiTapeTM.ComputableInOWithOutput f (encRAMBlockQuery r) encA (fun q => QT D q * F q)
+      (QT D))
     (hg : QComp g encA D)
     (hflen : ∀ q, (encA (f q)).length ≤ K * ((QN q + 1) * QS q))
     (hglen : ∀ q, (encA (g q)).length ≤ K * ((QN q + 1) * QS q)) :
-    ∃ D', D ≤ D' ∧ MultiTapeTM.ComputableInO (fun q => decide (f q = g q))
+    ∃ D', D ≤ D' ∧ MultiTapeTM.ComputableInOWithOutput (fun q => decide (f q = g q))
       (encRAMBlockQuery r) encBool (fun q => QT D' q * F q) (QT D') := by
   obtain ⟨d_eq, heq⟩ := computableInO_fastEq encA
   let D' := max D d_eq + 2
@@ -978,8 +984,8 @@ private theorem ramBlockG1_scalar_inO {r : ℕ} (A_pow B_pow K_w : ℕ) (hA : 0 
   have hw := encRAMBlockQuery_w_inO r
   have hitl := encRAMBlockQuery_inputTotalLen_inO r
   have hpref_len : QLin (fun q : RAMBlockQuery r => q.inputPrefix.length) encNat :=
-    (weaken_same (MultiTapeTM.ComputableInO.unaryToNat.comp
-      (MultiTapeTM.ComputableInO.listLengthUnary encNat)) 2 fun l => by
+    (weaken_same (MultiTapeTM.ComputableInOWithOutput.unaryToNat.comp
+      (MultiTapeTM.ComputableInOWithOutput.listLengthUnary encNat)) 2 fun l => by
       have := length_le_length_encList encNat l
       omega).comp_linear (encRAMBlockQuery_inputPrefix_inO r)
   -- Phase 1: Size-screen `q.steps` and `q.w`.

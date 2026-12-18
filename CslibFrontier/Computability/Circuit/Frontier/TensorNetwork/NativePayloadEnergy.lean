@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPayloadWords
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
@@ -83,7 +84,7 @@ theorem exec {w pos neg den A : ℕ} (old : Demand → ℕ) (width : Supply → 
   have da := rs (den * A) (by dsimp only [r]; omega)
   have a80 := rs (80 * (den * A)) (by dsimp only [r]; omega)
   have value : admitsWidths (((pos : ℚ) - neg) / den) A old width = decide (l ≤ r) := by
-    rw [← energyCheck_eq _ _ _ _ posD]
+    rw [← energyCheck_eq_admitsWidths posD]
     simp only [energyCheck, l, r, s, d, Nat.mul_assoc]
   rw [value]
   wram_exec [code, ha, hb, hf, hs, hp, hn, hd, hA, sf, m, m31, a2, a3, b2, deq, demandFit,

@@ -12,7 +12,6 @@ import CslibFrontier.Foundations.Data.Fin.Third
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Selfridge–Conway Discrete Three-Player Envy-Free Cake Cutting

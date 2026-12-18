@@ -55,7 +55,7 @@ import Mathlib.Tactic.Ring
 
 This module defines canonical zero-advice infinitely-often subexponential deterministic Circuit
 Acceptance Probability Problem (`CAPP`) predicates on native multi-tape Turing machines
-(`Turing.MultiTapeTM.ComputableInO`), and proves **depth-preserving zero-advice
+(`Turing.MultiTapeTM.ComputableInOWithOutput`), and proves **depth-preserving zero-advice
 Babai–Fortnow–Nisan–Wigderson (BFNW) hardness-to-`CAPP` transfers** for `P/poly`, `TC⁰`, and `NCᵏ`
 (`k ≥ 1`):
 
@@ -133,13 +133,13 @@ open Cslib.Crypto.PRG Cslib.Crypto.PRG.NisanWigderson
 /-- **Zero-advice infinitely-often subexponential deterministic `±1/12`-`CAPP`**: for every root
 `r ≥ 1`, there exists a deterministic estimator `est` on `Circuit.encCircuit encOp 1` succeeding
 with error `≤ 1 / 12` in time `O(2 ^ Nat.nthRoot r m)` on all admitted circuits at infinitely many
-input arities `m`. -/
+input arities `m`. The estimate is rational and may lie outside `[0, 1]`. -/
 @[expose] def HasIOSubexpDetCAPPAt {σ : Signature} (I : Interpretation σ Bool)
     (encOp : σ.Op ↪ List Bool) (P_adm : ∀ m : ℕ, Circuit σ m 1 → Prop) : Prop :=
   ∀ r : ℕ, 1 ≤ r →
     ∃ (est : (Σ n, Circuit σ n 1) → ℚ)
       (T S : (Σ n, Circuit σ n 1) → ℕ) (C₀ : ℕ),
-      ComputableInO est (Circuit.encCircuit encOp 1) encRat T S ∧
+      ComputableInOWithOutput est (Circuit.encCircuit encOp 1) encRat T S ∧
       ∃ᶠ m : ℕ in atTop, ∀ c : Circuit σ m 1, P_adm m c →
         T ⟨m, c⟩ ≤ C₀ * 2 ^ Nat.nthRoot r m + C₀ ∧
         |est ⟨m, c⟩ - (c.satCount I : ℚ) / (2 : ℚ) ^ m| ≤ 1 / 12
@@ -2259,7 +2259,7 @@ private theorem computableInPolyTime_bfnwPaddedEst {σ : Signature} {encOp : σ.
     (hevalC : ComputableInPolyTime (fun p : (Σ n, Circuit σ n 1) × List Bool => evalC p.1 p.2)
       (encProd (Circuit.encCircuit encOp 1) encBits) encBool)
     {gL : List Bool → Bool} {c_E : ℕ}
-    (hgL : ComputableInO gL encBits encBool (fun y => 2 ^ y.length ^ c_E)
+    (hgL : ComputableInOWithOutput gL encBits encBool (fun y => 2 ^ y.length ^ c_E)
       fun y => 2 ^ y.length ^ c_E)
     (E : ℕ) (hE : 1 ≤ E) :
     ComputableInPolyTime (bfnwPaddedEst evalC gL c_E E)
@@ -2317,7 +2317,7 @@ private theorem computableInPolyTime_bfnwPaddedEst {σ : Signature} {encOp : σ.
   have hgL_take : ComputableInPolyTime
       (fun q : ((Σ n, Circuit σ n 1) × ℕ) × List Bool => gL (q.2.take (KOf q.1)))
       (encProd encIn encBits) encBool := by
-    refine ComputableInO.computableInPolyTime_take
+    refine ComputableInOWithOutput.computableInPolyTime_take
       (fun _ _ h => Nat.pow_le_pow_right Nat.two_pos (Nat.pow_le_pow_left h c_E)) hgL hK
       (PolyBounded.of_forall_le 2 1 fun p => ?_)
     have hpow_le : (KOf p) ^ c_E ≤ Nat.log 2 p.2 + 1 := by
@@ -2364,7 +2364,7 @@ private theorem exists_bfnw_det_estimator {σ : Signature} {I : Interpretation �
     {r d_enc C_enc : ℕ} (hr : 1 ≤ r) :
     let E := r * (max c_E 13 + 1)
     ∃ (est : (Σ n, Circuit σ n 1) → ℚ) (T S : (Σ n, Circuit σ n 1) → ℕ) (K_time : ℕ),
-      ComputableInO est (Circuit.encCircuit encOp 1) encRat T S ∧
+      ComputableInOWithOutput est (Circuit.encCircuit encOp 1) encRat T S ∧
       ∀ (K m : ℕ), K ≥ K_time → m = (K + 2) ^ E → ∀ c : Circuit σ m 1,
         (Circuit.encCircuit encOp 1 ⟨m, c⟩).length ≤ C_enc * (m + 1) ^ d_enc →
         T ⟨m, c⟩ ≤ 2 ^ Nat.nthRoot r m ∧

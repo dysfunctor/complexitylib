@@ -70,18 +70,18 @@ run_cmd do
     if (← getEnv).contains name then
       throwError "Retired space compatibility declaration was imported: {name}"
 
-open Turing.MultiTapeTM ComputableInSpace
+open Turing.MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Counting from zero retains the bound on every reachable state, including the final state. -/
-example : ComputableInSpace (fun n : ℕ => (· + 1)^[n] 0) encNat encNat
+example : ComputableInSpaceWithOutput (fun n : ℕ => (· + 1)^[n] 0) encNat encNat
     (fun n => (encNat n).length) := by
-  have hid : ComputableInSpace (id : ℕ → ℕ) encNat encNat
+  have hid : ComputableInSpaceWithOutput (id : ℕ → ℕ) encNat encNat
       (fun n => (encNat n).length) := of_inO (.of_eq fun _ => rfl)
   have hstep := natSucc.weaken linear_succ
   apply budget_iterate hid (budget_const 0) hstep
     (B := fun n => (encNat n).length) _ (.refl _)
   intro n k hk
-  simpa only [id, ComputableInO.iterate_succ_eq, zero_add, length_encNat_eq_size] using
+  simpa only [id, ComputableInOWithOutput.iterate_succ_eq, zero_add, length_encNat_eq_size] using
     Nat.size_le_size hk
 
 /-- The same growing loop cannot be justified with an empty reachable-state window. -/
@@ -92,18 +92,20 @@ example : ¬(∀ n k : ℕ, k ≤ n → (encNat ((· + 1)^[k] 0)).length ≤ 0) 
 example : (· + 1)^[0] (0 : ℕ) = 0 ∧ (· + 1)^[17] (0 : ℕ) = 17 := by decide
 
 /-- A zero-workspace streaming copy cannot satisfy a constant charged-space certificate. -/
-example : ¬ComputableInSpace (id : List Bool → List Bool) encBits encBits (fun _ => 0) := by
+example : ¬ComputableInSpaceWithOutput (id : List Bool → List Bool) encBits encBits (fun _ => 0) :=
+    by
   rintro ⟨_, c, _, hl⟩
   simpa [encBits_apply] using hl (List.replicate (c + 1) true)
 
 /-- Budget composition uses both independent operands; no certificate can be inferred for an
 arbitrary second function. -/
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f g : α → ℕ}
-    (hf : ComputableInSpace f enc encNat S) (hg : ComputableInSpace g enc encNat S) :
-    ComputableInSpace (fun a => (f a / g a, f a % g a, f a * g a)) enc
+    (hf : ComputableInSpaceWithOutput f enc encNat S)
+      (hg : ComputableInSpaceWithOutput g enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => (f a / g a, f a % g a, f a * g a)) enc
       (encProd encNat (encProd encNat encNat)) S := by
   fail_if_success
-    have : ComputableInSpace (fun a => f a / g a) enc encNat S := budget_natDiv hf hf
+    have : ComputableInSpaceWithOutput (fun a => f a / g a) enc encNat S := budget_natDiv hf hf
   exact budget_prod (budget_natDiv hf hg)
     (budget_prod (budget_natMod hf hg) (budget_natMul hf hg))
 
@@ -114,7 +116,7 @@ example : (17 / 0, 17 % 0, 17 * 0) = (0, 17, 0) ∧
 /-- `dispatch` only requires linear-space bounds on the default and list entries, not on
 unreachable branch keys. -/
 example (g : List Bool → List Bool) :
-    ComputableInSpace (fun w : List Bool => if ([0].getD 0 0) = 0 then w else g w)
+    ComputableInSpaceWithOutput (fun w : List Bool => if ([0].getD 0 0) = 0 then w else g w)
       encBits encBits (fun w => (encBits w).length) := by
   refine dispatch [0] 0 (fun k w => if k = 0 then w else g w) (fun k hk => ?_)
     (budget_const (encB := encNat) 0)

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalFixed
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Classical
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 
 /-!
 # Classical participants in computational quantum UC
@@ -21,12 +22,34 @@ to arbitrary quantum environments.
 
 ## Main results
 
+* `Machine.IsReplyBounded.toQ` preserves supported reply bounds for a lifted machine.
 * `Profile.eligible_all_toQ` and `Profile.tests_all_toQ` certify the lifted participants.
 * `run_toQ` identifies the execution laws, and `close_toQ_iff` compares the two
   indistinguishability predicates after sampling the auxiliary input.
 -/
 
 public noncomputable section
+
+namespace Cslib.Crypto.Protocols.UC
+
+open _root_.Cslib.Crypto.Protocols.UC.Quantum in
+/-- A classical reply bound still holds after lifting to imports with no lent wires. -/
+theorem Machine.IsReplyBounded.toQ {n : ℕ} {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
+    (h : Machine.IsReplyBounded M iI iE)
+    {LI : ℕ → ιI → Type} [∀ k j, IsEmpty (LI k j)]
+    {LE : ℕ → ιE → Type} {card : ℕ → ιI → ℕ} (lend : ∀ k j, LI k j ≃ Fin (card k j)) :
+    QMachine.IsReplyBounded (fun k C => QMachine.ofMachine (LI k) (LE k) (M k C))
+      iI iE lend := by
+  obtain ⟨bound, hpoly, fits⟩ := h
+  refine ⟨bound, hpoly, fun p q pos s x hx => ?_⟩
+  apply fits p q s x
+  change x ∈ OracleComp.support (qLowerWith iI (lend p.secParam) pos p.replyBound
+    (ProbOracleComp.simulate liftC (((M p.secParam p.corrupted).handle q).run s))) at hx
+  rw [qLowerWith_simulate_liftC] at hx
+  exact ProbOracleComp.support_simulate_subset _ _ hx
+
+end Cslib.Crypto.Protocols.UC
 
 namespace Cslib.Crypto.Protocols.UC.Quantum.Computational
 

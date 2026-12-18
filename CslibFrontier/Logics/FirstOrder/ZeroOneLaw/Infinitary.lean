@@ -62,6 +62,10 @@ As an illustration beyond first-order logic, graph connectivity is definable in 
   `Cslib.Logic.FO.AlmostSurePebbleEquiv.structProb_zero_one_law`: asymptotic transfer and `0-1` law
   for any `k`-pebble-invariant property, with `L^k_{∞ω}` specializations `tendsto_one_iff`,
   `tendsto_zero_iff`, and `zero_one_law`, and constructor `of_finset`.
+* `Cslib.Logic.FO.tendsto_infinitaryProb_one_of_finset`,
+  `Cslib.Logic.FO.infinitary_zero_one_law_of_finset`: transfer steps for one fixed `k`, which assume
+  a finite set of almost-sure sentences whose nonempty finite models are all `k`-pebble
+  back-and-forth equivalent to `M₀`.
 * `Cslib.Logic.FO.graph.isPebbleBackAndForth_of_satisfies_extensionAxiom_lt`: `< k`-extension axioms
   make `PartialIsoOn Language.graph` a `k`-pebble back-and-forth invariant on simple graphs.
 * `Cslib.Logic.FO.graph.almostSurePebbleEquiv_binomialRandomStructure`,
@@ -324,7 +328,14 @@ theorem tendsto_infinitaryProb_one_of_finset (μ : ∀ n, PMF (L.Structure (Fin 
       obtain ⟨Inv, a, b, hInv, hab⟩ := hbf n ⟨⟨0, hn⟩⟩ S hS
       exact (realizeInfinitary_iff_of_isPebbleBackAndForth hInv hab hφ).2 hM₀
 
-/-- **Measure-independent `0-1` law for `L^k_{∞ω}`.** -/
+/-- A transfer step, not the Kolaitis–Vardi `0-1` law: it derives a `0-1` law for `μ` from two
+hypotheses that carry the main argument. They are that every sentence of a finite set `T₀` holds
+with probability tending to `1` under `μ n`, and that every nonempty finite model of `T₀` is
+`k`-pebble back-and-forth equivalent to one structure `M₀` from `∅`. Then the probability under
+`μ n` of every closed `L^k_{∞ω}` formula tends to `0` or to `1`. For an arbitrary `μ` this
+conclusion can fail. The `0-1` law itself, without these hypotheses, is
+`Relational.uniformStructure_infinitary_zero_one_law` for uniform random structures and
+`graph.randomGraph_infinitary_zero_one_law` for `G(n, 1/2)`. -/
 theorem infinitary_zero_one_law_of_finset (μ : ∀ n, PMF (L.Structure (Fin n)))
     (T₀ : Finset L.Sentence)
     (hT₀ : ∀ ψ ∈ T₀, Tendsto (fun n => sentenceProb (μ n) ψ) atTop (nhds 1))

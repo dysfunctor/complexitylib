@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.ICSignature
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.UniformRelabel
@@ -81,6 +80,10 @@ multiplication (all tracked under `#10426`).
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_acceptedSet_authorized`,
+  `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_accepted_forgery_of_ne`,
+  `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_corrupt_forgery_of_ne`:
+  accepted-set authorization and corrupt forgery extraction lemmas.
 * `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_honest_always_accepted`: every honest
   party is accepted whenever `2 * t + 1 ≤ n` and `|C| ≤ t`.
 * `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthAuth_reconstruct_sound_le`,
@@ -244,7 +247,9 @@ theorem icAuth_honest_always_accepted {F : Type} [Field F] [DecidableEq F] {n : 
     omega
   exact hcard.trans (Finset.card_le_card hsub)
 
-private lemma icAuth_acceptedSet_authorized {F : Type} [Field F] [DecidableEq F] {n : ℕ}
+/-- Under honest majority `2 * t + 1 ≤ n` and `|C| ≤ t`, `icAuthAcceptedSet` always contains `Cᶜ`
+and is therefore `Shamir.authorized`. -/
+theorem icAuth_acceptedSet_authorized {F : Type} [Field F] [DecidableEq F] {n : ℕ}
     (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
     (C : Finset (Fin n)) (hC : C.card ≤ params.threshold)
     (adv : ICAuthAdversary F n C)
@@ -260,7 +265,10 @@ private lemma icAuth_acceptedSet_authorized {F : Type} [Field F] [DecidableEq F]
     omega
   exact hcard.trans (Finset.card_le_card hsub)
 
-private lemma exists_corrupt_forgery_of_reconstruct_ne {F : Type} [Field F] [DecidableEq F]
+/-- Whenever active reconstruction fails (`≠ s`) under honest majority and `|C| ≤ t`, some
+corrupt party `i ∈ C` is accepted (`i ∈ icAuthAcceptedSet`) with an altered opened share
+`(oS i).val ≠ Shamir.share params r s i`. -/
+theorem icAuth_accepted_forgery_of_ne {F : Type} [Field F] [DecidableEq F]
     {n : ℕ} (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
     (C : Finset (Fin n)) (hC : C.card ≤ params.threshold)
     (adv : ICAuthAdversary F n C) (r : Shamir.Randomness params) (s : F)
@@ -268,11 +276,9 @@ private lemma exists_corrupt_forgery_of_reconstruct_ne {F : Type} [Field F] [Dec
     (hne : icAuthReconstruct params
         (icAuthVotes C adv (icAuthStateOf (Shamir.share params r s) y b))
         (icAuthOpenSigs C adv (icAuthStateOf (Shamir.share params r s) y b)) ≠ s) :
-    ∃ i ∈ C, ∃ j ∈ Cᶜ,
-      let st := icAuthStateOf (Shamir.share params r s) y b
-      let oS := icAuthOpenSigs C adv st
-      (oS i).val ≠ Shamir.share params r s i ∧
-        (st.checks i j).Verify ⟨(oS i).val, (oS i).masks j⟩ := by
+    let st := icAuthStateOf (Shamir.share params r s) y b
+    ∃ i ∈ icAuthAcceptedSet params (icAuthVotes C adv st),
+      i ∈ C ∧ (icAuthOpenSigs C adv st i).val ≠ Shamir.share params r s i := by
   let st := icAuthStateOf (Shamir.share params r s) y b
   let votes := icAuthVotes C adv st
   have hauth := icAuth_acceptedSet_authorized params h2t C hC adv (Shamir.share params r s) y b
@@ -287,6 +293,27 @@ private lemma exists_corrupt_forgery_of_reconstruct_ne {F : Type} [Field F] [Dec
   have hiC : i ∈ C := by
     by_contra h
     exact hiNe (by simp [icAuthOpenSigs, st, icAuthStateOf, h])
+  exact ⟨i, hiA, hiC, hiNe⟩
+
+/-- Whenever active reconstruction fails (`≠ s`) under honest majority and `|C| ≤ t`, some
+corrupt party `i ∈ C` broadcasts a modified share verified by some honest verifier `j ∈ Cᶜ`. -/
+theorem icAuth_corrupt_forgery_of_ne {F : Type} [Field F] [DecidableEq F]
+    {n : ℕ} (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
+    (C : Finset (Fin n)) (hC : C.card ≤ params.threshold)
+    (adv : ICAuthAdversary F n C) (r : Shamir.Randomness params) (s : F)
+    (y : Fin n → Fin n → F) (b : Fin n × Fin n → Fˣ)
+    (hne : icAuthReconstruct params
+        (icAuthVotes C adv (icAuthStateOf (Shamir.share params r s) y b))
+        (icAuthOpenSigs C adv (icAuthStateOf (Shamir.share params r s) y b)) ≠ s) :
+    ∃ i ∈ C, ∃ j ∈ Cᶜ,
+      let st := icAuthStateOf (Shamir.share params r s) y b
+      let oS := icAuthOpenSigs C adv st
+      (oS i).val ≠ Shamir.share params r s i ∧
+        (st.checks i j).Verify ⟨(oS i).val, (oS i).masks j⟩ := by
+  let st := icAuthStateOf (Shamir.share params r s) y b
+  let votes := icAuthVotes C adv st
+  obtain ⟨i, hiA, hiC, hiNe⟩ :=
+    icAuth_accepted_forgery_of_ne params h2t C hC adv r s y b hne
   obtain ⟨j, hjF, hjNotC⟩ : ∃ j ∈ Finset.univ.filter (fun j => votes j i = true), j ∉ C := by
     by_contra! hallJ
     have hle := Finset.card_le_card hallJ
@@ -338,7 +365,7 @@ private lemma icAuth_auth_reconstruct_sound_ennreal_le
       ((Finset.sum_le_card_nsmul _ _ (((Fintype.card F - 1 : ℕ) : ℝ≥0∞)⁻¹)
         fun ij hij => ?_).trans ?_))
   · obtain ⟨i, hiC, j, hjCc, h1, h2⟩ :=
-      exists_corrupt_forgery_of_reconstruct_ne params h2t C hC adv r s y b hb
+      icAuth_corrupt_forgery_of_ne params h2t C hC adv r s y b hb
     exact Set.mem_biUnion (x := (i, j)) (Finset.mem_product.mpr ⟨hiC, hjCc⟩) ⟨h1, h2⟩
   · have hj₀ : ij.2 ∉ C := Finset.mem_compl.mp (Finset.mem_product.mp hij).2
     refine PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update ij (badPair y ij)

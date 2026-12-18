@@ -42,7 +42,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Supplier
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Input length, block width, schedule, interval, assignment limit/counter and padded stride. -/
 structure Args where
@@ -119,7 +119,7 @@ open scoped Assignments Providers.Labels Gate Load in
 /-- All preparation work from explicit label words uses native space linear in the binary
 metadata and the words. Original input symbols remain on the query input, outside this state. -/
 theorem prepareWords_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (prepareWords (k := k) e) encWordArgs CheckedGate.encState
+    ComputableInSpaceWithOutput (prepareWords (k := k) e) encWordArgs CheckedGate.encState
       (fun a => (encWordArgs a).length) := by
   let E := encWordArgs (k := k)
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
@@ -128,7 +128,7 @@ theorem prepareWords_inSpace (e : Q ≃ Fin s) :
   have := ScheduleRead.origin_inSpace k 0
   have := ScheduleRead.fullrow_inSpace k
   have := Load.load_inSpace (k := k) (Q := Q)
-  refine (by space : ComputableInSpace (fun a : WordArgs k =>
+  refine (by space : ComputableInSpaceWithOutput (fun a : WordArgs k =>
       let comb := Providers.Labels.combine e ⟨a.blockWidth,
         ScheduleRead.providerMap k (a.schedule, a.interval), a.words.previous, a.words.providers⟩
       let orig := ScheduleRead.origin k 0 (a.schedule, a.interval)
@@ -147,7 +147,7 @@ open scoped Assignments in
 /-- All preparation work uses native space linear in actual binary metadata and assignment
 storage. Original input symbols remain on the query input, outside this state. -/
 theorem prepare_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (prepare (k := k) e) encArgs CheckedGate.encState
+    ComputableInSpaceWithOutput (prepare (k := k) e) encArgs CheckedGate.encState
       (fun a => (encArgs a).length) := by
   have := Assignments.labels_inSpace k
   have := Encoding.width_inSpace k s

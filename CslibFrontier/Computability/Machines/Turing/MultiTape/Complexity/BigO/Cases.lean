@@ -24,13 +24,13 @@ inputs of their case only.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.sumElimSnd`: case analysis on a sum component.
-* `Turing.MultiTapeTM.ComputableInO.optionElimSnd`: case analysis on an option component.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.sumElimSnd`: case analysis on a sum component.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.optionElimSnd`: case analysis on an option component.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 variable {π α β ε : Type} {encP : π ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
   {encE : ε ↪ List Bool}
@@ -39,15 +39,15 @@ variable {π α β ε : Type} {encP : π ↪ List Bool} {encA : α ↪ List Bool
 and dropping `k` symbols after it, in linear time. -/
 private lemma keepFrame_drop {σ : Type} {encS : σ ↪ List Bool} {h : σ → π × α} (k : ℕ)
     (hh : ∀ s, ∃ u, encS s = delimit (encP (h s).1) ++ u ∧ encA (h s).2 = u.drop k) :
-    ComputableInO h encS (encProd encP encA) (fun s => (encS s).length)
+    ComputableInOWithOutput h encS (encProd encP encA) (fun s => (encS s).length)
       (fun s => (encS s).length) := by
   have hlen : ∀ s, (encP (h s).1).length + (encA (h s).2).length ≤ (encS s).length := fun s => by
     obtain ⟨u, hs, hu⟩ := hh s
     rw [hs, hu, List.length_append, length_delimit, List.length_drop]
     omega
-  have h₁ : ComputableInO (fun s => (h s).1) encS (encDelimited encP)
+  have h₁ : ComputableInOWithOutput (fun s => (h s).1) encS (encDelimited encP)
       (fun s => (encS s).length) (fun s => (encS s).length) := by
-    have hu : ComputableInO (fun s => (h s).1) encS encP (fun s => (encS s).length)
+    have hu : ComputableInOWithOutput (fun s => (h s).1) encS encP (fun s => (encS s).length)
         (fun s => (encS s).length) :=
       of_linear (.of_undelimit fun s => by
         obtain ⟨u, hs, -⟩ := hh s
@@ -57,10 +57,11 @@ private lemma keepFrame_drop {σ : Type} {encS : σ ↪ List Bool} {h : σ → �
     · have := hlen s
       omega
   -- the word after the frame, then `k` symbols dropped
-  have hd : ComputableInO (fun s => dropDelimited (encS s)) encS encBits
+  have hd : ComputableInOWithOutput (fun s => dropDelimited (encS s)) encS encBits
       (fun s => (encS s).length) (fun s => (encS s).length) :=
     of_linear (.of_dropDelimited fun s => rfl)
-  have hdrop : ∀ k : ℕ, ComputableInO (fun s => (dropDelimited (encS s)).drop k) encS encBits
+  have hdrop : ∀ k : ℕ,
+    ComputableInOWithOutput (fun s => (dropDelimited (encS s)).drop k) encS encBits
       (fun s => (encS s).length) (fun s => (encS s).length) := by
     intro k
     induction k with
@@ -75,7 +76,7 @@ private lemma keepFrame_drop {σ : Type} {encS : σ ↪ List Bool} {h : σ → �
           omega
         simp only [encBits_apply]
         omega
-  have h₂ : ComputableInO (fun s => (h s).2) encS encA (fun s => (encS s).length)
+  have h₂ : ComputableInOWithOutput (fun s => (h s).2) encS encA (fun s => (encS s).length)
       (fun s => (encS s).length) :=
     (hdrop k).of_enc_eq fun s => by
       obtain ⟨u, hs, hu⟩ := hh s
@@ -87,14 +88,16 @@ private lemma keepFrame_drop {σ : Type} {encS : σ ↪ List Bool} {h : σ → �
 global bounds restricted to their inputs, so only the chosen branch's bound is needed there. -/
 private theorem of_linear_cases {γ : Type} {enc : γ ↪ List Bool} {test : γ → Bool}
     {f : γ → ε} {T S : γ → ℕ}
-    (htest : ComputableInO test enc encBool (fun x => (enc x).length) (fun x => (enc x).length))
-    (htrue : ComputableInO (fun x : {x // test x = true} => f x)
+    (htest :
+      ComputableInOWithOutput test enc encBool (fun x => (enc x).length) (fun x => (enc x).length))
+    (htrue : ComputableInOWithOutput (fun x : {x // test x = true} => f x)
       ((Function.Embedding.subtype _).trans enc) encE
       (fun x => (enc x).length + T x) (fun x => (enc x).length + S x))
-    (hfalse : ComputableInO (fun x : {x // test x = false} => f x)
+    (hfalse : ComputableInOWithOutput (fun x : {x // test x = false} => f x)
       ((Function.Embedding.subtype _).trans enc) encE
       (fun x => (enc x).length + T x) (fun x => (enc x).length + S x)) :
-    ComputableInO f enc encE (fun x => (enc x).length + T x) (fun x => (enc x).length + S x) := by
+    ComputableInOWithOutput f enc encE (fun x => (enc x).length + T x)
+      (fun x => (enc x).length + S x) := by
   obtain ⟨c₀, ⟨k₀, Q₀, _, tm₀, h₀⟩, -⟩ := Internal.NormalForm.inO htest
   obtain ⟨c₁, ⟨k₁, Q₁, _, tm₁, h₁⟩, l₁⟩ := Internal.NormalForm.inO htrue
   obtain ⟨c₂, ⟨k₂, Q₂, _, tm₂, h₂⟩, l₂⟩ := Internal.NormalForm.inO hfalse
@@ -136,9 +139,9 @@ right case, so is the case analysis, within the bounds of the branch taken plus 
 encoded input. -/
 theorem sumElimSnd {f : π × α → ε} {g : π × β → ε} {Tf Sf : π × α → ℕ}
     {Tg Sg : π × β → ℕ}
-    (hf : ComputableInO f (encProd encP encA) encE Tf Sf)
-    (hg : ComputableInO g (encProd encP encB) encE Tg Sg) :
-    ComputableInO
+    (hf : ComputableInOWithOutput f (encProd encP encA) encE Tf Sf)
+    (hg : ComputableInOWithOutput g (encProd encP encB) encE Tg Sg) :
+    ComputableInOWithOutput
       (fun p : π × (α ⊕ β) => p.2.elim (fun a => f (p.1, a)) (fun b => g (p.1, b)))
       (encProd encP (encSum encA encB)) encE
       (fun p => (encProd encP (encSum encA encB) p).length +
@@ -147,9 +150,9 @@ theorem sumElimSnd {f : π × α → ε} {g : π × β → ε} {Tf Sf : π × α
         p.2.elim (fun a => Sf (p.1, a)) (fun b => Sg (p.1, b))) := by
   set enc := encProd encP (encSum encA encB)
   -- the test
-  have htest : ComputableInO (fun p : π × (α ⊕ β) => p.2.isLeft) enc encBool
+  have htest : ComputableInOWithOutput (fun p : π × (α ⊕ β) => p.2.isLeft) enc encBool
       (fun p => (enc p).length) (fun p => (enc p).length) :=
-    (ComputableInO.isLeft_deg encA encB).inO_one.comp_linear (snd encP (encSum encA encB))
+    (ComputableInOWithOutput.isLeft_deg encA encB).inO_one.comp_linear (snd encP (encSum encA encB))
   -- the two branches, on their cases
   let L : {p : π × (α ⊕ β) // p.2.isLeft = true} → π × α :=
     fun p => (p.val.1, p.val.2.getLeft (by simpa using p.property))
@@ -177,9 +180,9 @@ theorem sumElimSnd {f : π × α → ε} {g : π × β → ε} {Tf Sf : π × α
 `none` case and `g` on the pair in the `some` case, so is the case analysis, within the bounds of
 the branch taken plus the length of the encoded input. -/
 theorem optionElimSnd {f : π → ε} {g : π × α → ε} {Tf Sf : π → ℕ} {Tg Sg : π × α → ℕ}
-    (hf : ComputableInO f encP encE Tf Sf)
-    (hg : ComputableInO g (encProd encP encA) encE Tg Sg) :
-    ComputableInO (fun p : π × Option α => p.2.elim (f p.1) (fun a => g (p.1, a)))
+    (hf : ComputableInOWithOutput f encP encE Tf Sf)
+    (hg : ComputableInOWithOutput g (encProd encP encA) encE Tg Sg) :
+    ComputableInOWithOutput (fun p : π × Option α => p.2.elim (f p.1) (fun a => g (p.1, a)))
       (encProd encP (encSilentOption encA)) encE
       (fun p => (encProd encP (encSilentOption encA) p).length +
         p.2.elim (Tf p.1) (fun a => Tg (p.1, a)))
@@ -187,14 +190,14 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε} {Tf Sf : π → ℕ}
         p.2.elim (Sf p.1) (fun a => Sg (p.1, a))) := by
   set enc := encProd encP (encSilentOption encA)
   -- the test
-  have htest : ComputableInO (fun p : π × Option α => p.2.isSome) enc encBool
+  have htest : ComputableInOWithOutput (fun p : π × Option α => p.2.isSome) enc encBool
       (fun p => (enc p).length) (fun p => (enc p).length) :=
     (ComputableInDegree.isSome encA).inO_one.comp_linear (snd encP (encSilentOption encA))
   -- the two branches, on their cases
   let N : {p : π × Option α // p.2.isSome = false} → π := fun p => p.val.1
   let S : {p : π × Option α // p.2.isSome = true} → π × α :=
     fun p => (p.val.1, p.val.2.get p.property)
-  have hN : ComputableInO N ((Function.Embedding.subtype _).trans enc) encP
+  have hN : ComputableInOWithOutput N ((Function.Embedding.subtype _).trans enc) encP
       (fun s => ((Function.Embedding.subtype _).trans enc s).length)
       (fun s => ((Function.Embedding.subtype _).trans enc s).length) :=
     of_linear (.of_undelimit fun ⟨⟨x, o⟩, _⟩ => by simp [enc, N, undelimit_delimit_append])
@@ -210,4 +213,4 @@ theorem optionElimSnd {f : π → ε} {g : π × α → ε} {Tf Sf : π → ℕ}
   · convert hf.comp hN using 1 <;> funext p <;>
       rcases p with ⟨⟨x, _ | _⟩, hp⟩ <;> first | rfl | cases hp
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

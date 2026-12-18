@@ -24,14 +24,14 @@ open Cslib Cslib.Complexity Turing Turing.MultiTapeTM
 
 /-- `c * n + c` in unary, within linear time and space. -/
 private theorem computableInO_linear_unary (c : ℕ) :
-    ComputableInO (fun x : List Bool => c * x.length + c) encBits encUnary
+    ComputableInOWithOutput (fun x : List Bool => c * x.length + c) encBits encUnary
       (fun x => x.length) (fun x => x.length) := by
   induction c with
   | zero =>
-    simpa using ComputableInO.const (encIn := encBits) (encMid := encUnary) 0
+    simpa using ComputableInOWithOutput.const (encIn := encBits) (encMid := encUnary) 0
   | succ c ih =>
-    have hstep := ComputableInO.lengthUnary.append
-      (ComputableInO.const (encIn := encBits) (encMid := encUnary) 1)
+    have hstep := ComputableInOWithOutput.lengthUnary.append
+      (ComputableInOWithOutput.const (encIn := encBits) (encMid := encUnary) 1)
       (g := fun x : List Bool => x.length + 1) (encOut := encUnary)
       fun x => by simp [encUnary_apply, List.replicate_add]
     have h := ih.append hstep (g := fun x : List Bool => (c + 1) * x.length + (c + 1))
@@ -47,9 +47,10 @@ problem in `DTIME n` is in `PromiseBPTIME n`. -/
 theorem mem_PromiseBPTIME_of_mem_DTIME {A : Set (List Bool)} {Q : PromiseProblem (List Bool)}
     (hA : A ∈ DTIME encBits fun n => n) (hyes : Q.yes ⊆ A) (hno : Q.no ⊆ Aᶜ) :
     Q ∈ PromiseBPTIME encBits fun n => n := by
-  have hV := (computableInO_indicator_of_mem_DTIME hA).comp (ComputableInO.fst encBits encBits)
+  have hV :=
+    (computableInO_indicator_of_mem_DTIME hA).comp (ComputableInOWithOutput.fst encBits encBits)
   refine mem_PromiseBPTIME_of_verifier (ℓ := fun _ => 0) (t := fun n => n) (C := 6)
-    (ComputableInO.const (encIn := encBits) (encMid := encUnary) 0) hV (fun x w hw => ?_)
+    (ComputableInOWithOutput.const (encIn := encBits) (encMid := encUnary) 0) hV (fun x w hw => ?_)
     (fun x hx => ?_) fun x hx => ?_
   · simp only [List.length_eq_zero_iff] at hw
     subst hw
@@ -69,8 +70,8 @@ accepting: a concrete member of `PromiseBPTIME n`. -/
 example : (⟨Set.univ, ∅, Set.disjoint_empty _⟩ : PromiseProblem (List Bool)) ∈
     PromiseBPTIME encBits fun n => n := by
   refine mem_PromiseBPTIME_of_verifier (V := fun _ => true) (ℓ := fun _ => 0) (t := fun n => n)
-    (C := 4) (ComputableInO.const (encIn := encBits) (encMid := encUnary) 0)
-    (ComputableInO.const (encIn := encProd encBits encBits) (encMid := encBool) true)
+    (C := 4) (ComputableInOWithOutput.const (encIn := encBits) (encMid := encUnary) 0)
+    (ComputableInOWithOutput.const (encIn := encProd encBits encBits) (encMid := encBool) true)
     (fun x w hw => ?_) (fun x _ => by simp) fun x hx => absurd hx (Set.notMem_empty x)
   simp only [List.length_eq_zero_iff] at hw
   subst hw

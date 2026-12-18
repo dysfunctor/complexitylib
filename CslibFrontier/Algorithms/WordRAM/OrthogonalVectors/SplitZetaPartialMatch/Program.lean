@@ -756,11 +756,11 @@ private theorem exists_computableInO_listMax_proj {encA : α ↪ List Bool} (f :
     (hc : 1 ≤ c) (hf : ComputableInPolyTime f encA encUnary)
     (henc : ∀ a, (encA a).length ≤ c * f a)
     (proj : PartialMatchInstance → List α)
-    (hproj : ComputableInO proj encPartialMatchInstance (encList encA)
+    (hproj : ComputableInOWithOutput proj encPartialMatchInstance (encList encA)
       (fun I => (encPartialMatchInstance I).length)
       (fun I => (encPartialMatchInstance I).length))
     (hbound : ∀ I, listMax f (proj I) ≤ pmDataDim I) :
-    ∃ D : ℕ, ComputableInO (fun I => listMax f (proj I)) encPartialMatchInstance encUnary
+    ∃ D : ℕ, ComputableInOWithOutput (fun I => listMax f (proj I)) encPartialMatchInstance encUnary
       (fun I => 2 * (encPartialMatchInstance I).length +
         c ^ D * ((proj I).length + 1) * (pmDataDim I + 1) ^ D)
       (fun I => (encPartialMatchInstance I).length + c ^ D * (pmDataDim I + 1) ^ D) := by
@@ -768,7 +768,7 @@ private theorem exists_computableInO_listMax_proj {encA : α ↪ List Bool} (f :
       (encProd encUnary encA) encUnary :=
     ComputableInPolyTime.unary_max.comp
       (.prod (ComputableInPolyTime.fst _ _) (hf.comp (ComputableInPolyTime.snd _ _)))
-  obtain ⟨D, hfold⟩ := ComputableInO.streamFold_pair_final
+  obtain ⟨D, hfold⟩ := ComputableInOWithOutput.streamFold_pair_final
     (encA := encA) (encS := encUnary) (encOut := encUnary)
     hnext (ComputableInPolyTime.of_eq (f := _root_.id) fun _ => rfl)
     (lMax := fun p => p.1 + c * listMax f p.2)
@@ -791,7 +791,7 @@ private theorem exists_computableInO_listMax_proj {encA : α ↪ List Bool} (f :
       have : c * (pmDataDim I + 1) = c * pmDataDim I + c := by ring
       omega
     exact (Nat.pow_le_pow_left hlin D).trans (Nat.mul_pow c (pmDataDim I + 1) D).le
-  refine ⟨D, ((hfold.comp ((ComputableInO.constZero 0).prod hproj)).of_enc_eq
+  refine ⟨D, ((hfold.comp ((ComputableInOWithOutput.constZero 0).prod hproj)).of_enc_eq
     fun I => by simp [Function.comp_apply, foldl_max_eq_max_listMax]).mono 1 ?_ ?_⟩
   · intro I
     dsimp only [Function.comp_apply]
@@ -828,7 +828,7 @@ private theorem computableInPolyTime_pmEmbedQuery :
 /-- Streaming `MultiTapeTM` computation of `pmDataDim I` in unary. -/
 private theorem exists_computableInO_pmDataDim :
     ∃ D₁ D₂ D₃ : ℕ,
-      ComputableInO pmDataDim encPartialMatchInstance encUnary
+      ComputableInOWithOutput pmDataDim encPartialMatchInstance encUnary
         (fun I =>
           (2 * (encPartialMatchInstance I).length +
             1 ^ D₁ * (I.db.length + 1) * (pmDataDim I + 1) ^ D₁) +
@@ -952,7 +952,7 @@ private theorem pmToOV_bound_common (D₁ D₂ D₃ D₄ D₅ : ℕ) (I : Partia
 /-- **Streaming `MultiTapeTM` complexity of `pmToOV`:** computable in time and space
 `O(|encPartialMatchInstance I| + (|I.db| + |I.queries| + 1) · (pmDataDim I + 1) ^ e)`. -/
 theorem exists_computableInO_pmToOV :
-    ∃ e : ℕ, ComputableInO pmToOV encPartialMatchInstance encOV
+    ∃ e : ℕ, ComputableInOWithOutput pmToOV encPartialMatchInstance encOV
       (fun I => (encPartialMatchInstance I).length +
         (I.db.length + I.queries.length + 1) * (pmDataDim I + 1) ^ e)
       (fun I => (encPartialMatchInstance I).length +

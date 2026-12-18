@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Counting
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.RealifiedTrace
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD

@@ -115,8 +115,7 @@ private theorem card_boundedDict (U V n : ℕ) :
   simp [BoundedDict, Fintype.card_sigma, card_sizedDict]
 
 private theorem card_mem_two (w : ℕ) : Fintype.card (Mem 2 w) = 2 ^ (2 * w) := by
-  simp only [Mem, Fintype.card_pi, Fintype.card_fin, Finset.prod_const, Finset.card_univ]
-  rw [← pow_mul, mul_comm]
+  rw [card_mem, ← pow_mul, mul_comm]
 
 private noncomputable def boundedDictEmb {U V n w : ℕ}
     (hfit : Fintype.card (BoundedDict U V n) ≤ 2 ^ (2 * w)) :

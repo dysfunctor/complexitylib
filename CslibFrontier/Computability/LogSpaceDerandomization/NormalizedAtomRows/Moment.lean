@@ -25,10 +25,12 @@ and norm proof patterns are adapted from Samuel Schlesinger.
 -/
 
 public section
-open Matrix.FourthRootHierarchyParams Matrix.HierarchyParams.H4RankEnvironment
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Matrix Cslib.RowCompression Cslib.Probability
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression Cslib.Probability
 open scoped BigOperators
 
 variable {P J : ℕ} [Fact P.Prime]
@@ -66,9 +68,10 @@ lemma actualNoiseMax_budget
   simp only [abs_of_nonneg (hnonneg _ _ _)] at hh
   unfold actualNoiseMax
   simpa only [actualNoiseEntry] using hh
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Matrix Cslib.RowCompression Cslib.Probability
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression Cslib.Probability
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 open Classical in
@@ -130,4 +133,4 @@ theorem raw_prefix_row_budget
   simp only [μ, z, actualClippedMean, actualNoiseEntry, Fin.isValue, ↓reduceIte,
     one_ne_zero, div_one]
   ring
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

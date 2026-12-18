@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
+public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridGame
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Oracle-World and Private-Coin Perturbation Bounds for `m`-Party MPC Protocols
@@ -33,6 +35,10 @@ General statistical-distance (`CloseTo`) stability bounds for `Steps.evalWith`,
   `Protocol.evalWith` by `sc.oracleRounds * δ`.
 * `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_le_add_mul_of_oracleCloseTo`: additive `δ`
   oracle perturbation bound (`sc.oracleRounds * δ`) on `semiHonestAdvantage`.
+* `Cslib.Crypto.Protocols.MPC.ProtocolFamily.realGame_advantage_le_add_mul_of_oracleCloseTo` and
+  `Cslib.Crypto.Protocols.MPC.ProtocolFamily.SemiHonestWithin.of_oracleCloseTo`: generic
+  `ProtocolFamily.realGame` and `SemiHonestWithin` perturbation transfers across `δ`-close oracle
+  worlds.
 * `Cslib.Crypto.Protocols.MPC.closeTo_evalWith_of_sampleCoins`: `CloseTo` perturbation of
   `Protocol.evalWith` by `∑ i, ε i` under per-party coin-sampler perturbations.
 * `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_le_add_of_sampleCoinsCloseTo`: additive
@@ -92,6 +98,50 @@ theorem semiHonestAdvantage_le_add_mul_of_oracleCloseTo {m : ℕ} {spec : MultiO
       semiHonestAdvantage proto W₁ f I S x D + (sc.oracleRounds : ℝ≥0) * δ :=
   semiHonestAdvantage_le_add_of_closeTo proto W₁ W₂ f I S x D
     (by simpa [ENNReal.coe_mul] using closeTo_evalWith_of_oracle proto W₁ W₂ δ hW x)
+
+/-- Replacing a `ProtocolFamily` oracle world `W₁` by a `δ`-close world `W₂` perturbs
+`P.realGame` by at most `r * δ` in `Game.advantage` when every `(P.sc n d).oracleRounds ≤ r`. -/
+theorem ProtocolFamily.realGame_advantage_le_add_mul_of_oracleCloseTo {m : ℕ}
+    (P : ProtocolFamily m) (W₁ W₂ : WorldFamily P) (setup : ℕ → PMF P.Desc)
+    (I : Finset (Fin m)) (Z : Environment P I) (n r : ℕ)
+    (hr : ∀ d, (P.sc n d).oracleRounds ≤ r) {δ : ℝ≥0}
+    (hW : ∀ d op q,
+      CloseTo (ProbComp.eval (W₁ n d op q)) (ProbComp.eval (W₂ n d op q)) (δ : ℝ≥0∞)) :
+    Game.advantage (P.realGame W₁ setup I Z n) (P.realGame W₂ setup I Z n) ≤
+      (r : ℝ≥0) * δ := by
+  simp only [ProtocolFamily.realGame, Protocol.realJoint, PMF.monad_bind_eq_bind]
+  peel_binds d c
+  have hct : CloseTo
+      (PMF.map (Prod.map I.restrict id) ((P.protocol n d).evalWith (W₁ n d) c.inputs))
+      (PMF.map (Prod.map I.restrict id) ((P.protocol n d).evalWith (W₂ n d) c.inputs))
+      (((r : ℝ≥0) * δ : ℝ≥0) : ℝ≥0∞) := by
+    have hround : (((P.sc n d).oracleRounds : ℝ≥0∞) * (δ : ℝ≥0∞)) ≤
+        (((r : ℝ≥0) * δ : ℝ≥0) : ℝ≥0∞) := by
+      rw [ENNReal.coe_mul, ENNReal.coe_natCast]
+      gcongr
+      exact hr d
+    exact ((closeTo_evalWith_of_oracle (P.protocol n d) (W₁ n d) (W₂ n d) (δ : ℝ≥0∞)
+      (hW d) c.inputs).map (Prod.map I.restrict id)).mono hround
+  exact Game.advantage_bind_le_of_closeTo hct fun res => ProbComp.eval (Z.guess n d c.state res)
+
+/-- Transfer concrete `ProtocolFamily.SemiHonestWithin` security from oracle world `W₁` to any
+world `W₂` within `δ n` per oracle query, adding `r n * δ n` when
+`(P.sc n d).oracleRounds ≤ r n`. -/
+theorem ProtocolFamily.SemiHonestWithin.of_oracleCloseTo {m : ℕ} {Resource : Type*}
+    {P : ProtocolFamily m} {W₁ W₂ : WorldFamily P} {f : FunctionalityFamily P}
+    {setup : ℕ → PMF P.Desc} {I : Finset (Fin m)} {E : P.Encoding}
+    {Within : ℕ → Resource → Environment P I → Prop} {ε : ℕ → Resource → ℝ≥0}
+    (r : ℕ → ℕ) (hr : ∀ n d, (P.sc n d).oracleRounds ≤ r n) {δ : ℕ → ℝ≥0}
+    (h : P.SemiHonestWithin W₁ f setup I E Within ε)
+    (hW : ∀ n d op q,
+      CloseTo (ProbComp.eval (W₁ n d op q)) (ProbComp.eval (W₂ n d op q)) (δ n : ℝ≥0∞)) :
+    P.SemiHonestWithin W₂ f setup I E Within (fun n res => ε n res + (r n : ℝ≥0) * δ n) := by
+  obtain ⟨S, hS, hind⟩ := h
+  refine ⟨S, hS, fun n res Z hZ => ?_⟩
+  game_trans using [
+    ProtocolFamily.realGame_advantage_le_add_mul_of_oracleCloseTo P W₂ W₁ setup I Z n (r n)
+      (hr n) fun d op q => (hW n d op q).symm,
+    hind n res Z hZ]
 
 /-- Replacing each party `i`'s private-coin sampler `proto.sampleCoins i` by an `ε i`-close
 sampler `sampleCoins' i` perturbs `proto.evalWith W x` by at most `∑ i, ε i`. -/

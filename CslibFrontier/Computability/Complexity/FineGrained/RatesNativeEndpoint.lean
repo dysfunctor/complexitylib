@@ -97,12 +97,13 @@ theorem SharpDeclaredKSAT_of_not_valid {k : ℕ} {x : DeclaredCNF}
     SharpDeclaredKSAT k x = 0 := by
   simp only [SharpDeclaredKSAT, h, Bool.false_eq_true, ↓reduceIte]
 
-/-- Package a `ComputableInO` runtime bounded by `C * (2 ^ (A * sharpCountingExponent (μ x)) *
+/-- Package a `ComputableInOWithOutput` runtime bounded by
+`C * (2 ^ (A * sharpCountingExponent (μ x)) *
 (|encA x| + 1) ^ d) + C` into `ComputableInSingleSubexpTime`. -/
 private theorem computableInSingleSubexpTime_of_sharpCountingExponent {α β : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {f : α → β} {μ : α → ℕ}
     {T S : α → ℕ} (A d C : ℕ)
-    (hO : ComputableInO f encA encB T S)
+    (hO : ComputableInOWithOutput f encA encB T S)
     (hT : ∀ x, (T x : ℝ) ≤
       C * ((2 : ℝ) ^ ((A : ℝ) * SubexponentialSAT.sharpCountingExponent (μ x)) *
         (((encA x).length : ℝ) + 1) ^ d) + C) :

@@ -250,10 +250,12 @@ theorem exists_deMorgan_simulation (C : Circuit signature n m) :
 /-- **Arbitrary real-weight threshold circuits of depth `O((log n) ^ i)` lie in `NCⁱ⁺¹`**
 (zero fan-in or weight restriction). -/
 theorem polylogDepth_subset_NC_succ (i : ℕ) : PolylogDepth interpretation i ⊆ NC (i + 1) := by
-  rintro L ⟨c, s, hs, hC⟩
+  intro L hL
+  obtain ⟨c, s, hs, hC⟩ := PolylogDepth.mem_iff.1 hL
   have hK : PolynomiallyBounded fun n => (n + s n + 2) ^ 2 + 2 + (n + s n + 1) := by fun_prop
   obtain ⟨e, he⟩ := PolynomiallyBounded.exists_clog_le_mul_log hK
-  refine ⟨c * (14 * e + 9), fun n => s n * (70 * (n + s n + 1) * ((n + s n + 2) ^ 2 + 2) ^ 2),
+  refine PolylogDepth.mem_iff.2
+    ⟨c * (14 * e + 9), fun n => s n * (70 * (n + s n + 1) * ((n + s n + 2) ^ 2 + 2) ^ 2),
     by fun_prop, fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
   obtain ⟨D, hDe, hDs, hDd⟩ := exists_deMorgan_simulation C

@@ -244,17 +244,18 @@ example :
 
 -- Both bridges expose the polynomial row functions in the existing atom API.
 example (G : Matrix (Fin 2) (Fin 2) ℝ) (x y : Fin 2) :
-    Matrix.atomPrep (polynomialPrepCutoff4 10000) (polynomialRowCutoff4 10000) 2 1 G univ x y =
+    Cslib.LogSpaceDerandomization.atomPrep (polynomialPrepCutoff4 10000) (polynomialRowCutoff4
+        10000) 2 1 G univ x y =
       PolynomialAtomRow.preparation.eval 10000 (G x y)
         (firstRank univ 2 0 fun z _ => G x z) := by
-  rw [Matrix.atomPrep_polynomial_eq, PolynomialAtomRow.eval_firstRank_zero]
+  rw [Cslib.LogSpaceDerandomization.atomPrep_polynomial_eq, PolynomialAtomRow.eval_firstRank_zero]
   simp only [div_one]
 
 example (G : Matrix (Fin 2) (Fin 2) ℝ) (x y : Fin 2) :
-    Matrix.auxScore (polynomialAuxCutoff4 10000) 2 1 G univ x y =
+    Cslib.LogSpaceDerandomization.auxScore (polynomialAuxCutoff4 10000) 2 1 G univ x y =
       PolynomialAtomRow.auxiliary.eval 10000 (G x y)
         (firstRank univ 2 0 fun z _ => G x z) := by
-  rw [Matrix.auxScore_polynomial_eq, PolynomialAtomRow.eval_firstRank_zero]
+  rw [Cslib.LogSpaceDerandomization.auxScore_polynomial_eq, PolynomialAtomRow.eval_firstRank_zero]
   simp only [div_one]
 
 private noncomputable def completingIncrements (i : ℕ) : Fin 2 → Fin 2 → ℝ :=

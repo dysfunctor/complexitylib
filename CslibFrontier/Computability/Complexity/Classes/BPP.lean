@@ -166,8 +166,7 @@ def PromiseBPP (enc : α ↪ List Bool) : Set (PromiseProblem α) :=
 random strings, with respect to the encoding `enc` of instances [Gill][Gill1977],
 [Arora and Barak, Section 7.1][AroraBarak09]. -/
 def BPP (enc : α ↪ List Bool) : Set (Set α) :=
-  {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encProd enc encBits) encBool ∧ DecidesWithBoundedError enc p V A}
+  {A | ofSet A ∈ PromiseBPP enc}
 
 variable {enc : α ↪ List Bool} {Q : PromiseProblem α} {A : Set α}
 

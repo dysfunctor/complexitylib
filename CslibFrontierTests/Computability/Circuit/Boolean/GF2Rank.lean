@@ -38,7 +38,7 @@ theorem entryBits_inputMatrix_subset : entryBits inputMatrix ⊆ inputs 4 := by
 
 /-- The rank test on four input bits costs at most `630` gates. -/
 example : complexity interpretation (single fun x => decide (1 ≤ (inputMatrix x).rank)) ≤ 630 :=
-  (synthesis_le_rank inputMatrix entryBits_inputMatrix_subset (by omega)).complexity_le
+  (synthesis_le_rank inputMatrix entryBits_inputMatrix_subset 1).complexity_le
 
 /-- On the all-zero input the matrix has rank `0`, so the test rejects. -/
 example : (inputMatrix fun _ => false).rank = 0 := by
@@ -59,6 +59,6 @@ example : complexity interpretation (single fun x => decide (1 ≤ (xorMatrix x)
     intro f hf
     obtain ⟨i, l, rfl⟩ := mem_entryBits.mp hf
     simp [xorMatrix]
-  exact (synthesis_le_rank_of_synthesis xorMatrix hentry (by omega)).complexity_le
+  exact (synthesis_le_rank_of_synthesis xorMatrix hentry 1).complexity_le
 
 end CslibFrontierTests.Computability.Circuit.Boolean.GF2Rank

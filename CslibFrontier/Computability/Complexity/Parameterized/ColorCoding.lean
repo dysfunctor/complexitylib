@@ -126,6 +126,12 @@ def Reaches (m v : ℕ) : Prop :=
   ∃ p : List ℕ, G.IsVertexPath (p ++ [v]) ∧ ((p ++ [v]).map χ).Nodup ∧
     ∀ c, m.testBit c = true ↔ c ∈ (p ++ [v]).map χ
 
+/-- Unfolding `ColorCoding.Reaches` for external `module` clients. -/
+theorem reaches_iff_exists {G : Graph} {χ : ℕ → ℕ} {m v : ℕ} :
+    Reaches G χ m v ↔ ∃ p : List ℕ, G.IsVertexPath (p ++ [v]) ∧ ((p ++ [v]).map χ).Nodup ∧
+      ∀ c, m.testBit c = true ↔ c ∈ (p ++ [v]).map χ :=
+  Iff.rfl
+
 /-- The entry of the dynamic programming table at the color set `m`, given the entries at
 smaller color sets: the vertices `v` with `χ v ∈ m` such that `m = {χ v}`, or some neighbor of
 `v` is in the entry at `m \ {χ v}`. -/

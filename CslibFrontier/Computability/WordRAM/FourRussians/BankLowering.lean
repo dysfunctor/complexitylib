@@ -58,40 +58,6 @@ open Cslib.WordRAM
   hnw := fun t => (L.subOps_compatible t).2.choose_spec.choose_spec.1
   hrun := fun t k x => (L.subOps_compatible t).2.choose_spec.choose_spec.2 k x
 
-private theorem sum_pow_sum_le {F : MixedOpFamily} {ε : ℝ}
-    (L : MixedLowering F StorageBackend.wordAligned ε) {C : ℕ}
-    (hsum : ∀ Lc Lf, ((∑ t : Fin L.qTab,
-        2 ^ (L.subCap Lc Lf t + 1) * 2 ^ (L.cMax * (L.subCap Lc Lf t + 1)) : ℕ) : ℝ) ≤
-      (C : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf))) (Lc Lf : ℕ) :
-    let B := mixedBankSpec L
-    let Ssum := ∑ t : Fin L.qTab, 2 ^ (B.cap Lc Lf t + 1) * 2 ^ (L.cMax * (B.cap Lc Lf t + 1))
-    B.extraWords Lc Lf ≤ 2 * Ssum ∧
-      (1 : ℝ) ≤ (2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf) ∧
-      (Ssum : ℝ) ≤ (C : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) := by
-  intro B Ssum
-  have htab : B.tableWords Lc Lf ≤ Ssum :=
-    Finset.sum_le_sum fun t _ => Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
-  have hscr : B.scrWords Lc Lf ≤ Ssum :=
-    Finset.sup_le fun t _ => by
-      have hle : 2 ^ (B.cMax * (B.cap Lc Lf t + 1)) ≤
-          2 ^ (B.cap Lc Lf t + 1) * 2 ^ (L.cMax * (B.cap Lc Lf t + 1)) :=
-        Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
-      exact hle.trans (Finset.single_le_sum (f := fun s : Fin L.qTab =>
-        2 ^ (B.cap Lc Lf s + 1) * 2 ^ (L.cMax * (B.cap Lc Lf s + 1))) (fun _ _ => Nat.zero_le _)
-        (Finset.mem_univ t))
-  have hext : B.extraWords Lc Lf ≤ 2 * Ssum := by
-    dsimp only [BankSpec.extraWords]
-    omega
-  have h1le : (1 : ℝ) ≤ (2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf) := by
-    have ha : (1 : ℝ) ≤ (2 : ℝ) ^ ((L.cMax + 1) * Lc) := one_le_pow₀ (by norm_num)
-    have hb : (0 : ℝ) ≤ (2 : ℝ) ^ (ε * Lf) := by positivity
-    linarith
-  have hS : (Ssum : ℝ) ≤ (C : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) := by
-    have hcap_eq : (fun t => B.cap Lc Lf t) = L.subCap Lc Lf :=
-      funext fun t => (L.subCap_eq Lc Lf t).symm
-    simpa only [Ssum, hcap_eq] using hsum Lc Lf
-  exact ⟨hext, h1le, hS⟩
-
 /-- Bound both `extraWords` and `buildTime + extraBuild` by a uniform constant times
 `2 ^ ((L.cMax + 1) * Lc) + 2 ^ (ε * Lf)`. -/
 theorem sum_pow_bound_extra_build {F : MixedOpFamily} {ε : ℝ}
@@ -109,41 +75,36 @@ theorem sum_pow_bound_extra_build {F : MixedOpFamily} {ε : ℝ}
         (Ctot : ℝ) * ((2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)) := by
   intro B Ctot Lc Lf
   let X : ℝ := (2 : ℝ) ^ ((L.cMax + 1) * Lc) + (2 : ℝ) ^ (ε * Lf)
-  obtain ⟨hext, h1le, hS⟩ := sum_pow_sum_le L hsum Lc Lf
   let Ssum := ∑ t : Fin L.qTab, 2 ^ (B.cap Lc Lf t + 1) * 2 ^ (L.cMax * (B.cap Lc Lf t + 1))
-  constructor
-  · calc ((B.extraWords Lc Lf : ℕ) : ℝ) ≤ 2 * (Ssum : ℝ) := by exact_mod_cast hext
-      _ ≤ 2 * ((C : ℝ) * X) := mul_le_mul_of_nonneg_left hS (by norm_num)
-      _ ≤ (Ctot : ℝ) * X := by
-          rw [← mul_assoc]
-          refine mul_le_mul_of_nonneg_right ?_ (by linarith [h1le])
-          exact_mod_cast (show 2 * C ≤ Ctot by
-            dsimp only [Ctot]
-            omega)
-  · have hbt : B.buildTime Lc Lf + extraBuild =
-        B.buildCostConst * Ssum + (B.buildCostConst + extraBuild) := by
-      dsimp only [BankSpec.buildTime, B, mixedBankSpec]
-      exact Nat.add_assoc _ _ _
-    calc ((B.buildTime Lc Lf + extraBuild : ℕ) : ℝ) =
-          (B.buildCostConst : ℝ) * (Ssum : ℝ) + ((B.buildCostConst + extraBuild : ℕ) : ℝ) := by
-          rw [hbt]
-          push_cast
-          ring
+  have h1le : (1 : ℝ) ≤ X :=
+    le_add_of_le_of_nonneg (one_le_pow₀ (by norm_num)) (by positivity)
+  have hS : (Ssum : ℝ) ≤ (C : ℝ) * X := by
+    have hcap_eq : (fun t => B.cap Lc Lf t) = L.subCap Lc Lf :=
+      funext fun t => (L.subCap_eq Lc Lf t).symm
+    simpa only [Ssum, hcap_eq] using hsum Lc Lf
+  have hbt : B.buildTime Lc Lf + extraBuild =
+      B.buildCostConst * Ssum + (B.buildCostConst + extraBuild) :=
+    Nat.add_assoc _ _ _
+  have hbt_le : ((B.buildTime Lc Lf + extraBuild : ℕ) : ℝ) ≤ (Ctot : ℝ) * X :=
+    calc ((B.buildTime Lc Lf + extraBuild : ℕ) : ℝ)
+        = (B.buildCostConst : ℝ) * (Ssum : ℝ) + ((B.buildCostConst + extraBuild : ℕ) : ℝ) := by
+            rw [hbt]
+            push_cast
+            ring
       _ ≤ (B.buildCostConst : ℝ) * ((C : ℝ) * X) +
             ((B.buildCostConst + extraBuild : ℕ) : ℝ) * X := by
-          gcongr
-          simpa only [Nat.cast_add, mul_one] using mul_le_mul_of_nonneg_left h1le
-            (by positivity : (0 : ℝ) ≤ B.buildCostConst + extraBuild)
+            gcongr
+            exact le_mul_of_one_le_right (by positivity) h1le
       _ = ((B.buildCostConst * C + (B.buildCostConst + extraBuild) : ℕ) : ℝ) * X := by
-          push_cast
-          ring
-      _ ≤ (Ctot : ℝ) * X := by
-          refine mul_le_mul_of_nonneg_right ?_ (by positivity)
-          have hdist : B.buildCostConst * (C + 1) = B.buildCostConst * C + B.buildCostConst := by
+            push_cast
             ring
-          exact_mod_cast (show B.buildCostConst * C + (B.buildCostConst + extraBuild) ≤ Ctot by
-            dsimp only [Ctot]
-            omega)
+      _ ≤ (Ctot : ℝ) * X := by
+            refine mul_le_mul_of_nonneg_right ?_ (by positivity)
+            exact_mod_cast (show B.buildCostConst * C + (B.buildCostConst + extraBuild) ≤ Ctot by
+              dsimp only [Ctot]
+              nlinarith)
+  exact ⟨(Nat.cast_le.mpr ((B.extraWords_le_buildTime Lc Lf).trans (Nat.le_add_right _ _))).trans
+    hbt_le, hbt_le⟩
 
 /-- Minimum word width `wMin` sufficient for `w₀`, `cMax + 1`, and sub-operation programs. -/
 @[expose] noncomputable def mixedWMin {F : MixedOpFamily} {S : StorageBackend} {ε : ℝ}

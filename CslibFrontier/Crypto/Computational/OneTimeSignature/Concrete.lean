@@ -12,7 +12,8 @@ public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
@@ -26,10 +27,13 @@ Concrete finite-resource bounds and structural attacks for Lamport's one-time si
   secret-key bit-length `2 * n * (2 * n + 1)` and verification-key upper bound
   `2 * n * (2 * B + 1)` whenever `n`-bit words map to at most `B` bits under `f`.
 * **Zero-query attacks and `n = 0` degeneracy (`lamportConstForger`,
+  `lamportRightInverseForger`, `eval_eufOneTimeGame_lamportRightInverseForger_eq_pure_true`,
   `succProbability_eufOneTimeGame_lamport_eq_one_of_const`,
-  `succProbability_eufOneTimeGame_lamport_zero`)**: when `f` collapses all `n`-bit inputs to a
-  single digest, a `0`-query forger breaks `lamportScheme` with probability `1` at parameter `n`;
-  at `n = 0` this holds for every `f`, so concrete bounds below `1` need `n ≥ 1`.
+  `succProbability_eufOneTimeGame_lamport_zero`)**: whenever `inv n` computes an `n`-bit
+  `f`-preimage on every `n`-bit word's `f`-image, `lamportRightInverseForger inv` breaks
+  `lamportScheme` with exact distribution `PMF.pure true` (probability `1`) using `0` queries;
+  specializing to a constant map when `f` collapses `{0,1}ⁿ` yields `lamportConstForger` and
+  the `n = 0` degeneracy for every `f`, so concrete bounds below `1` need `n ≥ 1`.
 
 For asymptotic one-time EUF-CMA security from `IsPPT` one-way functions, see
 `CslibFrontier.Crypto.Computational.OneWayToSignature`.
@@ -38,11 +42,21 @@ For asymptotic one-time EUF-CMA security from `IsPPT` one-way functions, see
 
 * `Cslib.Crypto.lamportConstForger`: `0`-query constant-block forger when `f` is constant on
   `n`-bit words.
+* `Cslib.Crypto.lamportRightInverseForger`: `0`-query forger applying a preimage map `inv n` to
+  each even public-key slot.
 
 ## Main results
 
 * `Cslib.Crypto.length_pk_lamportKeyGen_le`, `Cslib.Crypto.length_sk_lamportKeyGen`: verification
   and secret key lengths in `lamportKeyGen`.
+* `Cslib.Crypto.withinAllQueries_lamportConstForger`,
+  `Cslib.Crypto.isOraclePPT_lamportConstForger`: `0`-query and strict oracle-PPT certificates for
+  `lamportConstForger`.
+* `Cslib.Crypto.withinAllQueries_lamportRightInverseForger`,
+  `Cslib.Crypto.isOraclePPT_lamportRightInverseForger`,
+  `Cslib.Crypto.eval_eufOneTimeGame_lamportRightInverseForger_eq_pure_true`: `0`-query and
+  strict oracle-PPT certificates and probability-`1` break whenever `inv n` computes `n`-bit
+  `f`-preimages on `f` of `{0,1}ⁿ`.
 * `Cslib.Crypto.succProbability_eufOneTimeGame_lamport_zero`,
   `Cslib.Crypto.not_succWithin_eufOneTimeGame_lamport_zero`: unconditional `n = 0` forgery break.
 * `Cslib.Crypto.succProbability_eufOneTimeGame_lamport_eq_one_of_const`,
@@ -113,6 +127,67 @@ theorem withinAllQueries_lamportConstForger (n : ℕ) :
     Game.WithinAllQueries n 0 lamportConstForger :=
   fun _ => .pure _ 0
 
+/-- `lamportConstForger` is uniformly strict oracle PPT. -/
+theorem isOraclePPT_lamportConstForger :
+    IsOraclePPT (encProd encBits encBits) lamportConstForger := by
+  realize_ppt [lamportConstForger]
+
+/-- Zero-query forger attacking `lamportScheme f` from a deterministic preimage map `inv n`:
+applies `inv n` to each even public-key slot `pkWords[2 * i]` to forge a signature on `0^n`. -/
+@[expose] def lamportRightInverseForger (inv : ℕ → List Bool → List Bool) : Forger :=
+  fun n pk =>
+    let pkWords := frames pk
+    pure (List.replicate n false,
+      encList encBits ((List.range n).map fun i => inv n (pkWords.getD (2 * i) [])))
+
+/-- `lamportRightInverseForger inv` issues `0` external queries at every `(n, pk)`. -/
+theorem withinAllQueries_lamportRightInverseForger (inv : ℕ → List Bool → List Bool) (n : ℕ) :
+    Game.WithinAllQueries n 0 (lamportRightInverseForger inv) :=
+  fun _ => .pure _ 0
+
+/-- `lamportRightInverseForger inv` is uniformly strict oracle PPT whenever `inv` is polynomial
+time. -/
+theorem isOraclePPT_lamportRightInverseForger {inv : ℕ → List Bool → List Bool}
+    (hinv : ComputableInPolyTime (fun p : ℕ × List Bool => inv p.1 p.2)
+      (encProd encUnary encBits) encBits) :
+    IsOraclePPT (encProd encBits encBits) (lamportRightInverseForger inv) := by
+  have _ := hinv
+  have _ := computableInPolyTime_frames
+  realize_ppt [lamportRightInverseForger]
+
+/-- Whenever `inv n` outputs an `n`-bit `f`-preimage on every `n`-bit word's `f`-image,
+`lamportRightInverseForger inv` wins `(lamportScheme f hf).eufOneTimeGame` at `n` with exact
+distribution `PMF.pure true` (probability `1`). -/
+theorem eval_eufOneTimeGame_lamportRightInverseForger_eq_pure_true {f : List Bool → List Bool}
+    (hf : ComputableInPolyTime f encBits encBits) (inv : ℕ → List Bool → List Bool) (n : ℕ)
+    (hinv : ∀ x : List Bool, x.length = n →
+      (inv n (f x)).length = n ∧ f (inv n (f x)) = f x) :
+    ProbComp.eval ((lamportScheme f hf).eufOneTimeGame (lamportRightInverseForger inv) n) =
+      PMF.pure true := by
+  simp only [SignatureScheme.eufOneTimeGame, lamportScheme, ProbComp.eval_bind,
+    ProbComp.eval_pure]
+  refine PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
+  obtain ⟨skWords, hskLen, hskElem, heq⟩ := mem_support_lamportKeyGen_iff.mp hkeys
+  have hpkEq : keys.1 = encList encBits (skWords.map f) := congrArg Prod.fst heq
+  simp only [lamportRightInverseForger, interp_norm, ProbComp.eval_pure, PMF.pure_bind,
+    lamportVerify, hpkEq, frames_encList, coe_encBits, List.map_id, List.length_map, hskLen]
+  refine congrArg PMF.pure ?_
+  simp only [List.length_replicate, beq_self_eq_true, List.contains_nil, Bool.not_false,
+    Bool.true_and, List.length_range, Bool.and_eq_true, List.all_eq_true, List.mem_range,
+    beq_iff_eq]
+  intro i hi
+  have h2i : 2 * i < skWords.length := by omega
+  have h2i' : 2 * i < (skWords.map f).length := by simpa using h2i
+  have hx : (skWords.getD (2 * i) []).length = n := by
+    rw [List.getD_eq_getElem _ _ h2i]
+    exact hskElem _ (List.getElem_mem h2i)
+  have hrep : (List.replicate n false).getD i false = false := by
+    rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_replicate]
+  simp only [hrep, Bool.toNat_false, Nat.add_zero]
+  rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_map, List.getElem_range,
+    List.getD_eq_getElem _ _ h2i', List.getElem_map, ← List.getD_eq_getElem _ _ h2i]
+  exact hinv _ hx
+
 /-- If every `n`-bit word maps under `f` to `f (List.replicate n false)`, then `lamportConstForger`
 succeeds against `lamportScheme f hf` with probability `1` at `n` using zero queries. -/
 theorem succProbability_eufOneTimeGame_lamport_eq_one_of_const {f : List Bool → List Bool}
@@ -120,34 +195,13 @@ theorem succProbability_eufOneTimeGame_lamport_eq_one_of_const {f : List Bool �
     (hconst : ∀ w : List Bool, w.length = n → f w = f (List.replicate n false)) :
     Game.succProbability
       (ProbComp.eval ((lamportScheme f hf).eufOneTimeGame lamportConstForger n)) = 1 := by
-  have hone : ProbComp.eval ((lamportScheme f hf).eufOneTimeGame lamportConstForger n) =
-      PMF.pure true := by
-    simp only [SignatureScheme.eufOneTimeGame, lamportScheme, lamportConstForger,
-      ProbComp.eval_bind, ProbComp.eval_pure, interp_norm]
-    refine (Probability.PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_).trans
-      (PMF.bind_const _ (PMF.pure true))
-    obtain ⟨skWords, hskLen, hw, heq⟩ := mem_support_lamportKeyGen_iff.mp hkeys
-    have hpkEq : keys.1 = encList encBits (skWords.map f) := congrArg Prod.fst heq
-    rw [PMF.pure_bind]
-    have hver : lamportVerify f keys.1 (List.replicate n false)
-        (encList encBits (List.replicate n (List.replicate n false))) = true := by
-      have hfb (l : List (List Bool)) : frames (encList encBits l) = l := by
-        rw [frames_encList]; exact List.map_id l
-      simp only [lamportVerify, hpkEq, hfb, List.length_map, hskLen, List.length_replicate,
-        beq_self_eq_true, Bool.true_and, List.all_eq_true, List.mem_range, Bool.and_eq_true,
-        beq_iff_eq]
-      intro i hi
-      have hj : 2 * i + ((List.replicate n false).getD i false).toNat < skWords.length := by
-        have := Bool.toNat_le ((List.replicate n false).getD i false)
-        omega
-      have hjmap : 2 * i + ((List.replicate n false).getD i false).toNat <
-          (skWords.map f).length := by
-        simpa using hj
-      have hirep : i < (List.replicate n (List.replicate n false)).length := by simpa using hi
-      rw [List.getD_eq_getElem _ _ hirep, List.getElem_replicate,
-        List.getD_eq_getElem _ _ hjmap, List.getElem_map]
-      exact ⟨List.length_replicate, (hconst _ (hw _ (List.getElem_mem hj))).symm⟩
-    simp [hver]
+  have heq : lamportConstForger = lamportRightInverseForger fun n _ => List.replicate n false := by
+    funext n pk
+    simp [lamportConstForger, lamportRightInverseForger, List.map_const']
+  rw [heq]
+  have hone := eval_eufOneTimeGame_lamportRightInverseForger_eq_pure_true hf
+    (fun n _ => List.replicate n false) n fun x hx =>
+      ⟨List.length_replicate, (hconst x hx).symm⟩
   simp [Game.succProbability, hone]
 
 /-- Whenever `f` maps every `n`-bit word to `f (List.replicate n false)` and `Within n r` admits

@@ -13,7 +13,7 @@ import CslibFrontier.Crypto.Protocols.MPC.Beaver
 import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.DaBit.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.Malicious.Concrete
-import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.ActiveSeparation
+import CslibFrontier.Crypto.Protocols.MPC.MaliciousGMW.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.OTCombiner.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.Concrete
@@ -1782,10 +1782,13 @@ section MaliciousGMWSection
 
 namespace CslibFrontierTests.Crypto.MaliciousGMW
 
-open Cslib.Crypto
+open Cslib Cslib.Crypto
 open Cslib.Crypto.Protocols.MPC
 open Cslib.Crypto.Protocols.MPC.Malicious
 open Cslib.Crypto.Protocols.MPC.MaliciousGMW
+open Cslib.Circuits
+open Cslib.Probability
+open scoped ENNReal NNReal
 
 /-- Cheating adversary against `twoPartyMulProtocol` at `C = {0}` that submits the constant
 all-`true` OT sender table while claiming dummy witness `(false, false)` to `F_ZK^Ω`. -/
@@ -1919,6 +1922,226 @@ private theorem witness_maliciousGMW_phase12_abort :
     rw [PMF.mem_support_map_iff] at ho
     rcases ho with ⟨_, _, rfl⟩
     exact fun _ _ => rfl
+
+/-- Witness 3 checks the two-party identity circuit for `Game.IndistinguishableWithin`,
+`Negligible` decay and error below one at `k = 67` for channel probabilities `1 / 2` and
+`4999 / 10000`. For randomized GMW on a circuit that ignores its coin, it checks threshold two
+in `rabinOTWorld` and instantiates full corruption with `honestAdversary`. -/
+private theorem witness_maliciousGMW_gmwRabinOT_concrete :
+    let C := Circuit.id Boolean.signature (2 * 1)
+    let Cr : Circuit Boolean.signature (2 * 1 + 1) (2 * 1) := Circuit.wiring Boolean.signature
+      (fun i => Fin.castSucc i)
+    (gmwRabinOTError 2 1 1 67 C : ℝ) < 1 ∧
+      Cslib.Crypto.Negligible (fun k => gmwRabinOTError 2 1 1 k C) ∧
+      StatisticallyMaliciousSecure .withAbort 2
+        ((gmwRabinOTError 2 1 1 67 C : ℝ≥0) : ℝ≥0∞)
+        (idealHybridRealModel (gmwRabinOTProtocol 2 1 1 67 C) (biasedRationalRabinOTWorld 1 2))
+        (OptFunctionality.ofTotalFunctionality (fun _ => 0)
+          (Functionality.ofDeterministic (circuitFunctionality 2 1 1 C))) ∧
+      (((gmwRabinOTError 2 1 1 67 C : ℝ≥0∞) +
+          ((3 * 67 * 6 : ℕ) : ℝ≥0∞) * ENNReal.ofReal (1 / 10000 : ℝ) < 1) ∧
+        StatisticallyMaliciousSecure .withAbort 2
+          ((gmwRabinOTError 2 1 1 67 C : ℝ≥0∞) +
+            ((3 * 67 * 6 : ℕ) : ℝ≥0∞) * ENNReal.ofReal (1 / 10000 : ℝ))
+          (idealHybridRealModel (gmwRabinOTProtocol 2 1 1 67 C)
+            (biasedRationalRabinOTWorld 4999 10000))
+          (OptFunctionality.ofTotalFunctionality (fun _ => 0)
+            (Functionality.ofDeterministic (circuitFunctionality 2 1 1 C)))) ∧
+      StatisticallyMaliciousSecure .withAbort 2
+        ((gmwRabinOTError 2 (1 + 1) 1 67 (Cr.comp (xorPreludeCircuit 2 1 1)) : ℝ≥0) : ℝ≥0∞)
+        (idealHybridRealModel (gmwRabinOTRandomizedProtocol 2 1 1 1 67 Cr) rabinOTWorld)
+        (OptFunctionality.ofTotalFunctionality (fun _ => 0)
+          (randomizedCircuitFunctionality 2 1 1 1 Cr)) ∧
+      (∃ S, ∀ x : Fin 2 → BitString 1,
+        CloseTo
+          (realHybridExec (gmwRabinOTRandomizedProtocol 2 1 1 1 67 Cr) rabinOTWorld Finset.univ
+            (honestAdversary _ Finset.univ) x)
+          (idealWithAbort
+            (OptFunctionality.ofTotalFunctionality (fun _ => 0)
+              (randomizedCircuitFunctionality 2 1 1 1 Cr))
+            Finset.univ S x)
+          ((gmwRabinOTError 2 (1 + 1) 1 67
+            (Cr.comp (xorPreludeCircuit 2 1 1)) : ℝ≥0) : ℝ≥0∞)) ∧
+      ∃ S, ∀ (x : Fin 2 → BitString 1)
+        (Within : ℕ → ℕ → ((k : ℕ) → ExecutionOutcome (Fin 2) (fun _ => BitString 1)
+          ({0} : Finset (Fin 2)) ((idealHybridRealModel (gmwRabinOTProtocol 2 1 1 k C)
+            rabinOTWorld).AdvOut ⟨Unit, honestAdversary _ ({0} : Finset (Fin 2))⟩) →
+            Game) →
+          Prop),
+        Game.IndistinguishableWithin
+          (maliciousRealGame (fun k => idealHybridRealModel (gmwRabinOTProtocol 2 1 1 k C)
+            rabinOTWorld) ({0} : Finset (Fin 2))
+            (fun _ => ⟨Unit, honestAdversary _ ({0} : Finset (Fin 2))⟩) x)
+          (maliciousIdealGame .withAbort (OptFunctionality.ofTotalFunctionality (fun _ => 0)
+            (Functionality.ofDeterministic (circuitFunctionality 2 1 1 C)))
+            ({0} : Finset (Fin 2)) _ S x)
+          Within (fun k _ => gmwRabinOTError 2 1 1 k C) := by
+  intro C Cr
+  have hrounds : (gmwOT12Schedule 2 1 1 C).oracleRounds = 6 := by decide
+  have hlog : 6 * Real.log (2 * ((gmwOT12Schedule 2 1 1 C).oracleRounds : ℝ)) < (67 : ℝ) := by
+    rw [hrounds]
+    have h12 : Real.log (2 * (6 : ℝ)) ≤ 2 * (6 : ℝ) - 1 :=
+      Real.log_le_sub_one_of_pos (by norm_num)
+    norm_num at h12 ⊢
+    linarith
+  have hlt : (gmwRabinOTError 2 1 1 67 C : ℝ) < 1 :=
+    gmwRabinOT_error_lt_one_of_gt_log 2 1 1 67 C (by
+      rw [hrounds]
+      norm_num) hlog
+  refine ⟨hlt, gmwRabinOT_malicious_negligible 2 1 1 C, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_⟩
+  · simpa using idealHybrid_gmwRabinOT_biased_maliciousSecure 2 1 1 67 1 2 C (fun _ => 0)
+  · have h2 : (2 : ℝ) < Real.exp 1 := by
+      linarith [Real.add_one_lt_exp (by norm_num : (1 : ℝ) ≠ 0)]
+    have hexp11 : (2048 : ℝ) < Real.exp ((67 : ℝ) / 6) := by
+      have hp : (2 : ℝ) ^ 11 < (Real.exp 1) ^ 11 := by gcongr
+      rw [← Real.exp_natCast_mul, mul_one] at hp
+      norm_num at hp
+      have hle : Real.exp 11 ≤ Real.exp ((67 : ℝ) / 6) := Real.exp_le_exp.mpr (by norm_num)
+      linarith
+    have hinv : Real.exp (-(67 : ℝ) / 6) < (2048 : ℝ)⁻¹ := by
+      rw [show -(67 : ℝ) / 6 = -((67 : ℝ) / 6) by ring, Real.exp_neg]
+      exact inv_strictAnti₀ (by positivity) hexp11
+    have herr : (gmwRabinOTError 2 1 1 67 C : ℝ) < 12 / 2048 := by
+      have hmul : (6 : ℝ) * (2 * Real.exp (-(67 : ℝ) / 6)) < 6 * (2 * (2048 : ℝ)⁻¹) := by
+        gcongr
+      simpa [gmwRabinOTError, hrounds, Real.coe_toNNReal _
+        (by positivity : 0 ≤ 2 * Real.exp (-(67 : ℝ) / 6))] using
+        hmul.trans_eq (by norm_num)
+    have hr_lt : (gmwRabinOTError 2 1 1 67 C : ℝ) +
+        ((3 * 67 * 6 : ℕ) : ℝ) * (1 / 10000 : ℝ) < 1 := by linarith
+    have hcoe : (gmwRabinOTError 2 1 1 67 C : ℝ≥0∞) +
+        ((3 * 67 * 6 : ℕ) : ℝ≥0∞) * ENNReal.ofReal (1 / 10000 : ℝ) =
+        ENNReal.ofReal ((gmwRabinOTError 2 1 1 67 C : ℝ) +
+          ((3 * 67 * 6 : ℕ) : ℝ) * (1 / 10000 : ℝ)) := by
+      rw [ENNReal.ofReal_add (NNReal.coe_nonneg _) (by positivity), ENNReal.ofReal_coe_nnreal,
+        ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_natCast]
+    rw [hcoe, ← ENNReal.ofReal_one]
+    exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr hr_lt
+  · have h4 := idealHybrid_gmwRabinOT_biased_maliciousSecure 2 1 1 67 4999 10000 C (fun _ => 0)
+    have hbias : |((min 4999 10000 : ℕ) : ℝ) / (10000 : ℕ) - 1 / 2| = 1 / 10000 := by norm_num
+    rw [hbias] at h4
+    simpa [hrounds] using h4
+  · exact idealHybrid_gmwRabinOTRandomized_maliciousSecure 2 1 1 1 67 Cr (fun _ => 0)
+  · exact idealHybrid_gmwRabinOTRandomized_maliciousSecure 2 1 1 1 67 Cr (fun _ => 0)
+      Finset.univ (by decide) ⟨Unit, honestAdversary _ Finset.univ⟩
+  · obtain ⟨S, hS⟩ := gmwRabinOT_malicious_indistinguishableWithin 2 1 1 C (fun _ => 0)
+      ({0} : Finset (Fin 2)) (fun _ => ⟨Unit, honestAdversary _ ({0} : Finset (Fin 2))⟩)
+    exact ⟨S, fun x Within => hS x Within⟩
+
+/-- Witness 4: concrete hybrid `(F_CT, W)` perturbation (`ActiveAdversary.withSampleCoins`) and
+`semiHonestAdvantage → CloseTo` variational lift on `twoPartyAndProtocol`. -/
+private theorem witness_maliciousGMW_perturbed_and_closeTo :
+    (∀ (A : ActiveAdversary twoPartyAndProtocol ({0} : Finset (Fin 2)) Unit)
+        (x : Fin 2 → Bool),
+      Cslib.Probability.CloseTo
+        (realHybridExec { twoPartyAndProtocol with sampleCoins := twoPartyAndProtocol.sampleCoins }
+          ot14World ({0} : Finset (Fin 2))
+          (A.withSampleCoins twoPartyAndProtocol.sampleCoins) x)
+        (realHybridExec twoPartyAndProtocol ot14World ({0} : Finset (Fin 2)) A x) 0) ∧
+      (StatisticallyMaliciousSecure .withAbort 2 0
+        (idealHybridRealModel { twoPartyAndProtocol with
+          sampleCoins := twoPartyAndProtocol.sampleCoins } ot14World)
+        twoPartyAndOptFunctionality) ∧
+      (∀ (I : Finset (Fin 2)) (x : Fin 2 → Bool),
+        CloseTo
+          (Cslib.ProbComp.eval (idealJoint twoPartyAndFunctionality I (twoPartyAndSim I) x))
+          (twoPartyAndProtocol.realJoint ot14World I x) 0) ∧
+      (andToMulPair 0 true = (true, false) ∧
+        twoPartyAndQuery 1 (true, ()) = boolPairToFin4 (false, true) ∧
+        twoPartyAndSend0 ((true, true), Round.deliverOracle (spec := ot14Spec) (op := ())
+          (Function.Embedding.refl (Fin 2))
+          (ot14Answer (Fin.cases (fun _ => true)
+            (fun _ => boolPairToFin4 (false, false)))) 0) = true ∧
+        twoPartyAndSend1 (((false, ()), Round.deliverOracle (spec := ot14Spec) (op := ())
+          (Function.Embedding.refl (Fin 2))
+          (ot14Answer (Fin.cases (fun _ => true)
+            (fun _ => boolPairToFin4 (false, false)))) 1),
+          fun _ => false) = true ∧
+        twoPartyAndOutput 1 ((((false, ()), Round.deliverOracle (spec := ot14Spec) (op := ())
+          (Function.Embedding.refl (Fin 2))
+          (ot14Answer (Fin.cases (fun _ => true)
+            (fun _ => boolPairToFin4 (false, false)))) 1),
+          fun _ => false), fun h => absurd h (by decide)) = true) := by
+  refine ⟨fun A x => ?_, ?_, fun I x => ?_, by rfl, by rfl, by rfl, by rfl, by rfl⟩
+  · simpa using closeTo_realHybridExec_of_sampleCoins_and_oracle twoPartyAndProtocol
+      twoPartyAndProtocol.sampleCoins ot14World ot14World (fun _ => 0) 0
+      (fun _ => Cslib.Probability.CloseTo.refl _) (fun _ _ => Cslib.Probability.CloseTo.refl _)
+      ({0} : Finset (Fin 2)) A x
+  · have hsec := idealHybrid_perturbed_statisticallyMaliciousSecure (k := 2)
+      twoPartyAndProtocol twoPartyAndProtocol.sampleCoins ot14World ot14World
+      twoPartyAndFunctionality twoPartyAndOptFunctionality
+      (optAgreesOnSome_ofTotalFunctionality _ _) twoPartyAndSim
+      (fun I _ x => by
+        rw [perfectSemiHonestPrivate_twoPartyAnd I x]
+        exact Cslib.Probability.CloseTo.refl _)
+      (fun _ => Cslib.Probability.CloseTo.refl _)
+      (fun _ _ => Cslib.Probability.CloseTo.refl _)
+    simpa using hsec
+  · refine closeTo_idealJoint_of_forall_semiHonestAdvantage_le _ _ _ _ _ _ fun D => ?_
+    rw [perfectSemiHonestPrivate_twoPartyAnd.semiHonestAdvantage_eq_zero]
+
+/-- Witness 5: instantiating `idealHybrid_twoPartyAnd_maliciousSecure`, `noZK_breaks_twoPartyAnd`,
+and `noComBeforeCT_breaks_twoPartyMul` on concrete refusing `AbortSimulator`s. -/
+private theorem witness_maliciousGMW_noZK_and_noCom_separations :
+    (∀ o ∈ (realHybridExecNoZK twoPartyAndProtocol ot14World ({0} : Finset (Fin 2))
+        otFlipNoZKAdversary andAttackInput).support,
+      o.honestOut 1 (by decide) = some true) ∧
+      (∃ o ∈ (realHybridExecNoCom twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
+        coinAdaptiveMulAdversary mulNoComInput).support,
+        o.honestOut 1 (by decide) = some true) ∧
+      (Game.advantage
+        ((realHybridExecNoZK twoPartyAndProtocol ot14World ({0} : Finset (Fin 2))
+          otFlipNoZKAdversary andAttackInput).bind andAttackDistinguisher)
+        ((idealWithAbort twoPartyAndOptFunctionality ({0} : Finset (Fin 2))
+          ⟨Unit, fun _ => PMF.pure (fun _ => none, ()),
+            fun _ _ => PMF.pure (fun _ _ => false, ())⟩
+          andAttackInput).bind andAttackDistinguisher) = 1) ∧
+      ((1 / 2 : ℝ≥0) ≤ Game.advantage
+        ((realHybridExecNoCom twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
+          coinAdaptiveMulAdversary mulNoComInput).bind mulNoComDistinguisher)
+        ((idealWithAbort twoPartyMulOptFunctionality ({0} : Finset (Fin 2))
+          ⟨Unit, fun _ => PMF.pure (fun _ => none, ()),
+            fun _ _ => PMF.pure (fun _ _ => false, ())⟩
+          mulNoComInput).bind mulNoComDistinguisher)) ∧
+      (∃ S, realHybridExec twoPartyAndProtocol ot14World ({0} : Finset (Fin 2))
+        otFlipNoZKAdversary andAttackInput =
+        idealWithAbort twoPartyAndOptFunctionality ({0} : Finset (Fin 2)) S andAttackInput) := by
+  have hzk := noZK_breaks_twoPartyAnd
+    ⟨Unit, fun _ => PMF.pure (fun _ => none, ()), fun _ _ => PMF.pure (fun _ _ => false, ())⟩
+  have hnc := noComBeforeCT_breaks_twoPartyMul
+    ⟨Unit, fun _ => PMF.pure (fun _ => none, ()), fun _ _ => PMF.pure (fun _ _ => false, ())⟩
+  obtain ⟨S, hS⟩ := idealHybrid_twoPartyAnd_maliciousSecure ({0} : Finset (Fin 2)) (by decide)
+    ⟨Unit, otFlipNoZKAdversary⟩
+  refine ⟨fun o ho => ?_, ?_, hzk, hnc, S, hS andAttackInput⟩
+  · have h1 : Game.succProbability ((realHybridExecNoZK twoPartyAndProtocol ot14World
+        ({0} : Finset (Fin 2)) otFlipNoZKAdversary andAttackInput).bind andAttackDistinguisher) =
+        1 := by
+      simpa [idealWithAbort, andAttackDistinguisher, Game.advantage_pure_false] using hzk
+    have hfail : ((realHybridExecNoZK twoPartyAndProtocol ot14World ({0} : Finset (Fin 2))
+        otFlipNoZKAdversary andAttackInput).bind andAttackDistinguisher) false = 0 := by
+      have h0 : Game.failProbability ((realHybridExecNoZK twoPartyAndProtocol ot14World
+          ({0} : Finset (Fin 2)) otFlipNoZKAdversary andAttackInput).bind
+          andAttackDistinguisher) = 0 := by
+        rw [Game.failProbability_eq, h1, tsub_self]
+      by_contra hne0
+      have hpos := ENNReal.toNNReal_pos hne0 (PMF.apply_ne_top _ _)
+      change (0 : ℝ≥0) < Game.failProbability _ at hpos
+      rw [h0] at hpos
+      exact lt_irrefl _ hpos
+    rw [PMF.bind_apply, tsum_eq_zero_iff] at hfail
+    have hmul := hfail o
+    by_contra hne
+    simp only [andAttackDistinguisher, hne, decide_false, PMF.pure_apply, ↓reduceIte,
+      mul_one] at hmul
+    exact ho hmul
+  · by_contra hno
+    push Not at hno
+    have hfalse : (realHybridExecNoCom twoPartyMulProtocol ot14World ({0} : Finset (Fin 2))
+        coinAdaptiveMulAdversary mulNoComInput).bind mulNoComDistinguisher = PMF.pure false := by
+      refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun o ho => ?_).trans
+        (PMF.bind_const _ _)
+      simp [mulNoComDistinguisher, hno o ho]
+    simp [idealWithAbort, mulNoComDistinguisher, hfalse] at hnc
 
 end CslibFrontierTests.Crypto.MaliciousGMW
 

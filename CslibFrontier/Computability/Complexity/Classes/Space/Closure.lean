@@ -25,12 +25,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpac
 
 A problem is in `PSPACE` exactly when a Boolean function deciding it is computable within
 some time and space polynomial in the length of the encoded instance, in the quantitative calculus
-of `Turing.MultiTapeTM.ComputableInO` (`Cslib.Complexity.mem_PSPACE_iff_computableInO`). `PSPACE`
+of `Turing.MultiTapeTM.ComputableInOWithOutput` (`Cslib.Complexity.mem_PSPACE_iff_computableInO`).
+`PSPACE`
 is closed under
 complement, under polynomial-time reductions, and under polynomially bounded existential
 quantification [Arora and Barak, Chapter 4][AroraBarak09]. The existential quantifier over words
 `w` of length `ℓ` streams one candidate at a time and
-reuses the space of the decider for each (`Turing.MultiTapeTM.ComputableInO.exists_bits`).
+reuses the space of the decider for each (`Turing.MultiTapeTM.ComputableInOWithOutput.exists_bits`).
 
 ## Main results
 
@@ -61,7 +62,7 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
 function deciding it is computable within some time and within space polynomial in the length of
 the encoded instance. -/
 theorem mem_PSPACE_iff_computableInO : A ∈ PSPACE enc ↔ ∃ (f : α → Bool) (T S : α → ℕ),
-    ComputableInO f enc encBool T S ∧ PolyBounded (fun a => (enc a).length) S ∧
+    ComputableInOWithOutput f enc encBool T S ∧ PolyBounded (fun a => (enc a).length) S ∧
       ∀ a, a ∈ A ↔ f a = true :=
   ⟨fun ⟨f, ⟨t, _, hs, hf, _⟩, hA⟩ =>
     ⟨f, t, _, ⟨1, hf.mono (fun _ => by omega) fun _ => by omega, fun _ => by simp⟩,
@@ -124,7 +125,8 @@ theorem PolyTimeReducible.mem_PSPACE {β : Type} {encB : β ↪ List Bool} {B : 
   exact ⟨_, hf.comp (.of_polyTime hg), fun a => (hAB a).trans (hB (g a))⟩
 
 /-- **`PSPACE` is closed under polynomially bounded existential quantification.** The candidates
-are streamed in place by `ComputableInO.exists_bits`, reusing the decider's workspace without a
+are streamed in place by `ComputableInOWithOutput.exists_bits`, reusing the decider's workspace
+without a
 polynomial-time assumption on that decider. -/
 theorem setOf_exists_mem_PSPACE {β : Type} {encB : β ↪ List Bool} {B : Set (β × List Bool)}
     {ℓ : β → ℕ} (hB : B ∈ PSPACE (encProd encB encBits))

@@ -43,7 +43,8 @@ retain the unbundled terms directly, without compatibility wrappers or extra hyp
 public section
 noncomputable section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.RowCompression
 open scoped BigOperators
@@ -134,4 +135,4 @@ abbrev increment (ctx : ReserveOutputContext HP P J) (children : ReserveOutputCh
 
 end ReserveOutputContext
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

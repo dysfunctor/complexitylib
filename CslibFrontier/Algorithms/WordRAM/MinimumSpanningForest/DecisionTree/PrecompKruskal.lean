@@ -531,10 +531,10 @@ theorem dtFillAllPairsProg_spec {w : ℕ} {d : DTPairsArgs} {s : Memory.State}
               · have hkeq : k = b.choose 2 + i := by omega
                 have hget := getElem_allPairs_pairIdx (r := numV)
                   (a := ⟨i, by omega⟩) (b := ⟨b, hb⟩) hi
-                have hpidx : pairIdx i b = b.choose 2 + i := by
-                  rw [pairIdx, Nat.choose_two_right, Nat.mul_comm]
+                have hpidx : Nat.pairIdx i b = b.choose 2 + i := by
+                  rw [Nat.pairIdx, Nat.choose_two_right, Nat.mul_comm]
                 update_simp
-                have hk_eq : k = pairIdx i b := hkeq.trans hpidx.symm
+                have hk_eq : k = Nat.pairIdx i b := hkeq.trans hpidx.symm
                 have hc1 := congrArg (fun p : Fin numV × Fin numV => p.1.val) hget
                 have hc2 := congrArg (fun p : Fin numV × Fin numV => p.2.val) hget
                 dsimp only at hc1 hc2
@@ -738,7 +738,8 @@ theorem dtDecodeMaskProg_spec {w r0 : ℕ} {d : DTDecodeMaskArgs} {s : Memory.St
           s'.mem (d.edgeU + j) = ((maskEdgePairs r0 d.mask)[j]).1.val ∧
           s'.mem (d.edgeV + j) = ((maskEdgePairs r0 d.mask)[j]).2.val ∧
           s'.mem (d.edgePair + j) =
-            pairIdx ((maskEdgePairs r0 d.mask)[j]).1.val ((maskEdgePairs r0 d.mask)[j]).2.val := by
+            Nat.pairIdx ((maskEdgePairs r0 d.mask)[j]).1.val
+              ((maskEdgePairs r0 d.mask)[j]).2.val := by
   rcases d with ⟨r0PairA, r0PairB, edgeU, edgeV, edgePair, mask, maxE⟩
   dsimp only [dtDecodeMaskProgSafe] at hsafe
   dsimp only at hmaxE hpairs hduv hdup hdvp hdua hdub hdva hdvb hdpa hdpb ⊢
@@ -753,7 +754,7 @@ theorem dtDecodeMaskProg_spec {w r0 : ℕ} {d : DTDecodeMaskArgs} {s : Memory.St
       t.mem (edgeU + j) = ((maskPrefixPairs r0 mask k)[j]).1.val ∧
       t.mem (edgeV + j) = ((maskPrefixPairs r0 mask k)[j]).2.val ∧
       t.mem (edgePair + j) =
-        pairIdx ((maskPrefixPairs r0 mask k)[j]).1.val ((maskPrefixPairs r0 mask k)[j]).2.val
+        Nat.pairIdx ((maskPrefixPairs r0 mask k)[j]).1.val ((maskPrefixPairs r0 mask k)[j]).2.val
   have hfull : maskPrefixPairs r0 mask (r0.choose 2) = maskEdgePairs r0 mask := by
     dsimp only [maskPrefixPairs, maskEdgePairs]
     rw [List.take_of_length_le (length_allPairs r0).le]
@@ -784,7 +785,7 @@ theorem dtDecodeMaskProg_spec {w r0 : ℕ} {d : DTDecodeMaskArgs} {s : Memory.St
               t'.mem (edgeU + j) = ((maskPrefixPairs r0 mask (k + 1))[j]).1.val ∧
               t'.mem (edgeV + j) = ((maskPrefixPairs r0 mask (k + 1))[j]).2.val ∧
               t'.mem (edgePair + j) =
-                pairIdx ((maskPrefixPairs r0 mask (k + 1))[j]).1.val
+                Nat.pairIdx ((maskPrefixPairs r0 mask (k + 1))[j]).1.val
                   ((maskPrefixPairs r0 mask (k + 1))[j]).2.val).wellFormed hwt).mono le_rfl
         fun _ _ ⟨⟨h1, hfr, hvals⟩, hwf'⟩ => ⟨h1, hfr, hwf', hvals⟩
       dsimp only [dtDecodeMaskBody, env]

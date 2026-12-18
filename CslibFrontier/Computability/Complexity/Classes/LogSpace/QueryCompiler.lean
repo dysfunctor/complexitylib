@@ -34,14 +34,14 @@ when its transition routines use linear space in the encoded state and its reach
 have logarithmic encoded length. Each input has a common abstract clock for all branches. -/
 theorem mem_UL_of_firstHalting {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     (M : NondeterministicQueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput M.next
       (encProd encS (encProd (encSilentOption encBool) encBool)) encS
       fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
     (start : α → σ)
-    (hstart : ComputableInSpace start enc encS (fun a => Nat.log2 (enc a).length + 1))
+    (hstart : ComputableInSpaceWithOutput start enc encS (fun a => Nat.log2 (enc a).length + 1))
     (hsize : ∃ c, ∀ a choices,
       (encS (M.replay (enc a) choices (start a))).length ≤ c * (Nat.log2 (enc a).length + 1))
     (hhalt : ∀ a, ∃ time, (M.withInit (start a)).HaltsWithin (enc a) time)

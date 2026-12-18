@@ -40,6 +40,8 @@ convention does not matter.
   embeds the classes.
 * `Cslib.Circuits.Boolean.DepthClass.subset_of_simulation`: so does a simulation of every operation
   in bounded size and depth.
+* `Cslib.Circuits.Boolean.DepthClass.eq_add_one`: shifting a depth envelope by `1` does not change
+  the class.
 * `Cslib.Circuits.Boolean.iUnion_constDepthAt`: `⋃ d, ConstDepthAt I d = ConstDepth I`.
 
 ## References
@@ -55,10 +57,12 @@ namespace Cslib.Circuits.Boolean
 variable {σ τ : Signature}
 
 /-- The languages over `Bool` decided, at every input length `n`, by circuits over the basis `I` of
-polynomially bounded size and depth at most `c * D n` for a constant `c`. -/
+polynomially bounded size and depth at most `c * D n + c` for a constant `c`. The additive `+ c`
+term ensures that depth envelopes vanishing at small input lengths (such as `Nat.log 2` at
+`n = 0, 1`) permit constant-depth circuits instead of forcing depth `0`. -/
 def DepthClass (I : Interpretation σ Bool) (D : ℕ → ℕ) : Set (Language Bool) :=
   {L | ∃ (c : ℕ) (s : ℕ → ℕ), PolynomiallyBounded s ∧ ∀ n,
-    ∃ C : Circuit σ n 1, C.Computes I (single (L.slice n)) ∧ C.depth ≤ c * D n ∧ C.size ≤ s n}
+    ∃ C : Circuit σ n 1, C.Computes I (single (L.slice n)) ∧ C.depth ≤ c * D n + c ∧ C.size ≤ s n}
 
 namespace DepthClass
 
@@ -86,15 +90,60 @@ theorem subset_of_simulation {J : Interpretation τ Bool} {b c : ℕ}
   obtain ⟨C', he, hsize, hdepth⟩ := C.exists_simulation_depth_le (fun _ => b) (fun _ => c) h
   refine ⟨C', fun x => (congrFun he x).trans (hCc x), ?_, ?_⟩
   · calc C'.depth ≤ c * C.depth := hdepth.trans (C.depthWith_le_mul_depth fun _ => le_rfl)
-      _ ≤ c * k * D n := by rw [mul_assoc]; exact Nat.mul_le_mul_left c hCd
+      _ ≤ c * (k * D n + k) := Nat.mul_le_mul_left c hCd
+      _ = c * k * D n + c * k := by rw [Nat.mul_add, mul_assoc]
   · exact hsize.trans ((C.program.cost_const b).trans_le (Nat.mul_le_mul_left b hCs))
+
+/-- A depth envelope bounded by an affine function `a * D' n + b` gives a subclass. -/
+theorem mono_of_le_mul_add {a b : ℕ} (h : ∀ n, D n ≤ a * D' n + b) :
+    DepthClass I D ⊆ DepthClass I D' := by
+  rintro L ⟨c, s, hs, hC⟩
+  refine ⟨c * (a + b + 1), s, hs, fun n => ?_⟩
+  obtain ⟨C, hCc, hCd, hCs⟩ := hC n
+  refine ⟨C, hCc, ?_, hCs⟩
+  have h1 : c * a * D' n ≤ c * (a + b + 1) * D' n :=
+    Nat.mul_le_mul_right _ (Nat.mul_le_mul_left c (by omega))
+  have h2 : c * b + c ≤ c * (a + b + 1) := by
+    rw [Nat.mul_add, Nat.mul_add, Nat.mul_one]
+    omega
+  calc C.depth ≤ c * D n + c := hCd
+    _ ≤ c * (a * D' n + b) + c := Nat.add_le_add_right (Nat.mul_le_mul_left c (h n)) c
+    _ = c * a * D' n + (c * b + c) := by rw [Nat.mul_add, ← mul_assoc, Nat.add_assoc]
+    _ ≤ c * (a + b + 1) * D' n + c * (a + b + 1) := Nat.add_le_add h1 h2
 
 /-- A larger depth envelope gives a larger class. -/
 theorem mono_depth (h : ∀ n, D n ≤ D' n) : DepthClass I D ⊆ DepthClass I D' := by
   rintro L ⟨c, s, hs, hC⟩
   refine ⟨c, s, hs, fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
-  exact ⟨C, hCc, hCd.trans (Nat.mul_le_mul_left _ (h n)), hCs⟩
+  exact ⟨C, hCc, hCd.trans (Nat.add_le_add_right (Nat.mul_le_mul_left _ (h n)) c), hCs⟩
+
+/-- Shifting a depth envelope by `1` does not change `DepthClass`; in particular, `Nat.log 2` and
+`fun n => Nat.log 2 n + 1` define the same class. -/
+theorem eq_add_one (I : Interpretation σ Bool) (D : ℕ → ℕ) :
+    DepthClass I (fun n => D n + 1) = DepthClass I D :=
+  Set.Subset.antisymm
+    (mono_of_le_mul_add (a := 1) (b := 1) fun n => by rw [one_mul])
+    (mono_depth fun n => Nat.le_succ (D n))
+
+/-- When the depth envelope is everywhere positive (`1 ≤ D n`), the additive `+ c` term is absorbed
+into the multiplicative constant (`c * D n + c ≤ (2 * c) * D n`). -/
+theorem mem_iff_mul {L : Language Bool} (hD : ∀ n, 1 ≤ D n) :
+    L ∈ DepthClass I D ↔ ∃ (c : ℕ) (s : ℕ → ℕ), PolynomiallyBounded s ∧ ∀ n,
+      ∃ C : Circuit σ n 1, C.Computes I (single (L.slice n)) ∧ C.depth ≤ c * D n ∧
+        C.size ≤ s n := by
+  constructor
+  · rintro ⟨c, s, hs, hC⟩
+    refine ⟨2 * c, s, hs, fun n => ?_⟩
+    obtain ⟨C, hCc, hCd, hCs⟩ := hC n
+    refine ⟨C, hCc, hCd.trans ?_, hCs⟩
+    have h1 : c ≤ c * D n := Nat.le_mul_of_pos_right c (hD n)
+    rw [Nat.two_mul, Nat.add_mul]
+    omega
+  · rintro ⟨c, s, hs, hC⟩
+    refine ⟨c, s, hs, fun n => ?_⟩
+    obtain ⟨C, hCc, hCd, hCs⟩ := hC n
+    exact ⟨C, hCc, hCd.trans (Nat.le_add_right _ _), hCs⟩
 
 end DepthClass
 
@@ -111,7 +160,8 @@ variable {I : Interpretation σ Bool} {L : Language Bool}
 slice within them. -/
 theorem mem_iff : L ∈ ConstDepth I ↔ ∃ (d : ℕ) (s : ℕ → ℕ), PolynomiallyBounded s ∧ ∀ n,
     ∃ C : Circuit σ n 1, C.Computes I (single (L.slice n)) ∧ C.depth ≤ d ∧ C.size ≤ s n := by
-  simp only [ConstDepth, DepthClass, Set.mem_ofPred_eq, mul_one]
+  simpa only [ConstDepth, mul_one] using
+    DepthClass.mem_iff_mul (I := I) (D := fun _ => 1) fun _ => le_rfl
 
 /-- **A map of bases keeping the meaning of every operation embeds the classes.** -/
 theorem mono (φ : σ.Hom τ) {J : Interpretation τ Bool} [φ.Preserves I J] :

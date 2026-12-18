@@ -132,21 +132,21 @@ theorem non_fifo_deletion_order_and_support :
 
 /-! ### 2. Concrete direct-mapped `Scheme` for `Dynamic.spec 4 2 2` and `decodeDict` -/
 
-/-- Encode `Option ℕ` (for values `< 2`) into `Fin (2 ^ 2)`: `none ↦ 0`, `some v ↦ (v % 2) + 1`. -/
-@[expose] def encodeSlot : Option ℕ → Fin (2 ^ 2)
-  | none => ⟨0, by decide⟩
-  | some v => ⟨(v % 2) + 1, by omega⟩
+/-- Encode `Option ℕ` (for values `< 2`) into `BitVec 2`: `none ↦ 0#2`, `some v ↦ (v % 2) + 1`. -/
+@[expose] def encodeSlot : Option ℕ → BitVec 2
+  | none => 0#2
+  | some v => BitVec.ofNat 2 ((v % 2) + 1)
 
-/-- Decode `Fin (2 ^ 2)` back to `Option ℕ`: `0 ↦ none`, `c + 1 ↦ some c`. -/
-@[expose] def decodeSlot (w : Fin (2 ^ 2)) : Option ℕ :=
-  if w.val = 0 then none else some (w.val - 1)
+/-- Decode `BitVec 2` back to `Option ℕ`: `0#2 ↦ none`, `c + 1 ↦ some c`. -/
+@[expose] def decodeSlot (w : BitVec 2) : Option ℕ :=
+  if w.toNat = 0 then none else some (w.toNat - 1)
 
 /-- Direct-mapped 4-cell, 2-bit deterministic cell-probe dictionary for `U = 4, V = 2`. -/
 @[expose] def directDictScheme : Scheme (Dynamic.Op 4) Dynamic.Op.Result 4 2 where
   init := zeroMem 4 2
   step
-    | .insert u v => ProbeTree.write u ⟨(v % 2) + 1, by omega⟩
-    | .delete u => ProbeTree.write u ⟨0, by decide⟩
+    | .insert u v => ProbeTree.write u (BitVec.ofNat 2 ((v % 2) + 1))
+    | .delete u => ProbeTree.write u 0#2
     | .query u => do
         let w ← ProbeTree.read u
         return decodeSlot w
@@ -170,14 +170,15 @@ private theorem directDictScheme_step_correct {s : Dictionary.State 4} {m : Mem 
   cases o with
   | insert u v =>
     refine ⟨rfl, ⟨hbnd', fun x => ?_⟩⟩
-    change Function.update m u ⟨(v % 2) + 1, _⟩ x = encodeSlot (Function.update s u (some v) x)
+    change Function.update m u (BitVec.ofNat 2 ((v % 2) + 1)) x =
+      encodeSlot (Function.update s u (some v) x)
     by_cases hxu : x = u
     · subst hxu
       simp [encodeSlot]
     · simp [Function.update_of_ne hxu, hcells x]
   | delete u =>
     refine ⟨rfl, ⟨hbnd', fun x => ?_⟩⟩
-    change Function.update m u ⟨0, _⟩ x = encodeSlot (Function.update s u none x)
+    change Function.update m u 0#2 x = encodeSlot (Function.update s u none x)
     by_cases hxu : x = u
     · subst hxu
       simp [encodeSlot]
@@ -191,7 +192,8 @@ private theorem directDictScheme_step_correct {s : Dictionary.State 4} {m : Mem 
     | some val =>
       have hval_lt : val < 2 := hbnd u val hsu
       have hmod : val % 2 = val := Nat.mod_eq_of_lt hval_lt
-      simp [encodeSlot, decodeSlot, hsu, hmod]
+      have hlt4 : val + 1 < 4 := by omega
+      simp [encodeSlot, decodeSlot, hsu, hmod, Nat.mod_eq_of_lt hlt4]
 
 private theorem directDictScheme_runInterval_correct :
     ∀ (ops : List (Dynamic.Op 4)) (t₀ : ℕ) (s : Dictionary.State 4) (m : Mem 4 2),
@@ -525,7 +527,7 @@ steps `0, 1, 2` and makes `0` probes at step `3`, hitting cell `0` in `s = 3` of
 @[expose] def threeHitScheme : IndexedScheme Unit (fun _ => PUnit) 2 2 where
   init := zeroMem 2 2
   step t _ :=
-    if t < 3 then ProbeTree.write 0 ⟨(t + 1) % 4, by omega⟩ else .pure PUnit.unit
+    if t < 3 then ProbeTree.write 0 (BitVec.ofNat 2 ((t + 1) % 4)) else .pure PUnit.unit
 
 def fourSegTree : MetaTree where
   horizon := 4

@@ -15,7 +15,6 @@ public import Mathlib.Order.Monotone.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Single-parameter mechanism design

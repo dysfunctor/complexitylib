@@ -33,7 +33,8 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {V Γ Ζ : Type*} [Fintype V] [Fintype Γ] [Fintype Ζ]
   (Q : ℝ → ℝ) (G : Matrix V V ℝ) (g : V → ℝ)
@@ -264,4 +265,4 @@ theorem card_filter_normalized_col_ne_zero_lt (y : V) (hKc : 0 < Kc)
 end Support
 
 end CorrectionRowRecipe
-end Matrix
+end Cslib.LogSpaceDerandomization

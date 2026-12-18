@@ -26,7 +26,8 @@ open Finset Cslib Cslib.Probability
 open scoped BigOperators
 noncomputable section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime] {V : Type} [Fintype V]
   (D : ZMod P) (ident : V → ZMod P)
@@ -169,4 +170,4 @@ theorem denseChild_mean_on_terminal_event
   exact dense_terminal_mean D ident r hr hD hid H hk ht hu cutoff h ρ K C q x y
     hsub hkh hρ0 hρ1 hη hρη hC0 hCM (by simpa only [mul_one] using hK)
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -16,6 +16,9 @@ theorem numbers and locators not yet verified at the primary source are left `un
 bibliography remains [references.bib](../references.bib); it is not copied into another authored
 manifest.
 
+The [OpenAI and Anthropic source map](complexity-source-map.md) connects matrix multiplication,
+tensor restriction, VP versus VNP and logspace results to their Lean statements and open proofs.
+
 The [Handbook of Formal Languages audit](rozenberg-salomaa-1997.md) maps 29 selected results
 across all three volumes to Frontier and its pinned dependencies. Chapters audited item by item,
 currently Chapter I.2 (Yu, *Regular Languages*), are in

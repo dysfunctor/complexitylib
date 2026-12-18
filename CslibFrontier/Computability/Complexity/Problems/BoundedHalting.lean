@@ -155,12 +155,12 @@ theorem polyTimeReducible {α : Type} {enc : α ↪ List Bool} {A : Set α} {p :
 
 /-- **Bounded halting is hard for `E`** under polynomial-time many-one reductions. -/
 theorem polyTimeHard_E : PolyTimeHard @E encBits BoundedHalting := fun _ _ _ hA =>
-  let ⟨k, _, _, _, hdec⟩ := mem_E_iff.mp hA
+  let ⟨k, _, _, hdec⟩ := mem_E_iff.mp hA
   polyTimeReducible (p := fun n => k * n) (by fun_prop) hdec
 
 /-- **Bounded halting is hard for `EXP`** under polynomial-time many-one reductions. -/
 theorem polyTimeHard_EXP : PolyTimeHard @EXP encBits BoundedHalting := fun _ _ _ hA =>
-  let ⟨k, _, _, _, hdec⟩ := mem_EXP_iff.mp hA
+  let ⟨k, _, _, hdec⟩ := mem_EXP_iff.mp hA
   polyTimeReducible (p := fun n => n ^ k) (by fun_prop) hdec
 
 /-- **Bounded halting with a binary time bound is `E`-complete** under polynomial-time many-one

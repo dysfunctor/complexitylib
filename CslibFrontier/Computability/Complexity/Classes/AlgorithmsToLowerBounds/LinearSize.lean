@@ -70,7 +70,7 @@ open Cslib Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Boolean Cslib.Comple
 `CircuitSAT` on every circuit, within time `c * (2 ^ (δ * size) * (|enc| + 1) ^ e) + c`. -/
 private theorem exists_totalDecider {δ : ℝ} (hδ : 0 < δ) :
     ∃ (sat : (Σ n, Circuit signature n 1) → Bool) (TS SS : (Σ n, Circuit signature n 1) → ℕ)
-      (c e : ℕ), ComputableInO sat (Boolean.encCircuit 1) encBool TS SS ∧
+      (c e : ℕ), ComputableInOWithOutput sat (Boolean.encCircuit 1) encBool TS SS ∧
       (∀ x, sat x = true ↔ x ∈ CircuitSAT) ∧
       ∀ x, (TS x : ℝ) ≤
         c * (2 ^ (δ * (x.2.size : ℝ)) * (((Boolean.encCircuit 1 x).length : ℝ) + 1) ^ e) + c := by

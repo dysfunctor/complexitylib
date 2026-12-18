@@ -32,7 +32,8 @@ import CslibFrontier.Tactic.EncLen
 /-!
 # Shared Streaming List Passes, LSB Radix Sort, Mask Enumeration, and Even/Odd Deinterleaving
 
-This module packages reusable native `MultiTapeTM` (`ComputableInO`) list-processing primitives
+This module packages reusable native `MultiTapeTM` (`ComputableInOWithOutput`) list-processing
+primitives
 shared by exponential-savings circuit evaluation and batched list algorithms (including
 `BigO.StreamBatch` and `SymAnd.Evaluate`):
 
@@ -43,7 +44,7 @@ shared by exponential-savings circuit evaluation and batched list algorithms (in
   `O(b · N · poly(M))` time and `O(N · M + poly(M))` space, together with its even/odd
   interleaving and `zipIdx`-reassembly laws.
 * **Streaming flatMap combinators** (`computableInO_streamFlatMapWith`,
-  `computableInO_pair_const_id`): clean `ComputableInO` wrappers over `StreamPasses`.
+  `computableInO_pair_const_id`): clean `ComputableInOWithOutput` wrappers over `StreamPasses`.
 * **Polynomial-box envelope calculus** (`linearPolyBox`, `computableInO_prod_box`,
   `computableInO_append_box`, `computableInO_comp_polyBox`, `computableInO_streamMap_box`,
   `computableInO_radixSortLSB_box`): composable `base + (len + 1) * (width + 1) ^ d` bounds for
@@ -891,19 +892,20 @@ theorem evens_streamEmit (b : Bool) (L : List ℕ) :
         encList_nil, List.nil_append, encList_cons, List.append_nil, streamEvens] at h1 ⊢
       rw [h1]
 
-/-! ### 5. Streaming `ComputableInO` combinators and LSB radix-sort complexity -/
+/-! ### 5. Streaming `ComputableInOWithOutput` combinators and LSB radix-sort complexity -/
 
 /-- Framed state-and-stream encoding `encProd encS (encList encA)` for streaming list passes. -/
 abbrev encStateStream {σ α : Type} (encS : σ ↪ List Bool) (encA : α ↪ List Bool) :
     (σ × List α) ↪ List Bool :=
   encProd encS (encList encA)
 
-/-- Pairing a constant state with a list runs in linear `ComputableInO` time and space. -/
+/-- Pairing a constant state with a list runs in linear `ComputableInOWithOutput` time and space. -/
 theorem computableInO_pair_const_id {α σ : Type} {encA : α ↪ List Bool}
     {encS : σ ↪ List Bool} (s : σ) :
-    ComputableInO (fun L : List α => (s, L)) (encList encA) (encStateStream encS encA)
+    ComputableInOWithOutput (fun L : List α => (s, L)) (encList encA) (encStateStream encS encA)
       (fun L => (encList encA L).length) (fun L => (encList encA L).length) :=
-  ((ComputableInO.constZero s).prod (ComputableInO.id')).weaken (by bigO) (by bigO)
+  ((ComputableInOWithOutput.constZero s).prod (ComputableInOWithOutput.id')).weaken (by bigO)
+    (by bigO)
 
 /-- A constant transition `fun p => p.1` leaves `streamState` unchanged. -/
 theorem streamState_const {α σ : Type*} (s : σ) (xs : List α) (j : ℕ) :
@@ -924,7 +926,7 @@ polynomial in the parameter and max element length. -/
 theorem computableInO_streamFlatMapWith {π α β : Type}
     {encP : π ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     (f : π × α → List β) (hf : ComputableInPolyTime f (encProd encP encA) (encList encB)) :
-    ∃ d, ComputableInO (fun q : π × List α => q.2.flatMap fun a => f (q.1, a))
+    ∃ d, ComputableInOWithOutput (fun q : π × List α => q.2.flatMap fun a => f (q.1, a))
       (encStateStream encP encA) (encList encB)
       (fun q => (encStateStream encP encA q).length +
         (q.2.length + 1) *
@@ -958,7 +960,7 @@ theorem computableInO_streamFlatMapWith {π α β : Type}
       rw [List.flatMap_cons, encList_append, List.length_append, List.length_cons]
       nlinarith
   let W (q : π × List α) := (encP q.1).length + listMax (fun a => (encA a).length) q.2
-  obtain ⟨d, hsf⟩ := ComputableInO.streamFold (encA := encA) (encS := encP) (encB := encB)
+  obtain ⟨d, hsf⟩ := ComputableInOWithOutput.streamFold (encA := encA) (encS := encP) (encB := encB)
     Prod.fst Prod.snd (fun _ => rfl) hnext hf
     (g := fun q : π × List α => q.2.flatMap fun a => f (q.1, a))
     (fun q => streamFlatMapWith_streamEmit encB f q.1 q.2)
@@ -993,7 +995,7 @@ abbrev encRadixList {α : Type} (encα : α ↪ List Bool) : List (List Bool × 
 
 /-- Native `MultiTapeTM` complexity of a single LSB `radixPass`. -/
 theorem computableInO_radixPass {α : Type} (encα : α ↪ List Bool) :
-    ∃ d, ComputableInO (fun q : ℕ × List (List Bool × α) => radixPass q.1 q.2)
+    ∃ d, ComputableInOWithOutput (fun q : ℕ × List (List Bool × α) => radixPass q.1 q.2)
       (encProd encNat (encRadixList encα)) (encRadixList encα)
       (fun q => (encRadixList encα q.2).length +
         (q.2.length + 1) * ((encNat q.1).length +
@@ -1002,7 +1004,7 @@ theorem computableInO_radixPass {α : Type} (encα : α ↪ List Bool) :
         ((encNat q.1).length +
           listMax (fun p => (encProd encBits encα p).length) q.2 + 1) ^ d) := by
   let encElem := encProd encBits encα
-  have hbranch (bTarget : Bool) : ∃ d, ComputableInO
+  have hbranch (bTarget : Bool) : ∃ d, ComputableInOWithOutput
       (fun q : ℕ × List (List Bool × α) => q.2.filter fun p => p.1.getD q.1 false == bTarget)
       (encProd encNat (encList encElem)) (encList encElem)
       (fun q => (encList encElem q.2).length + (q.2.length + 1) * ((encNat q.1).length +
@@ -1026,7 +1028,7 @@ theorem computableInO_radixPass {α : Type} (encα : α ↪ List Bool) :
       · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega : bs.length ≤ i),
           Nat.min_eq_left (by omega : bs.length ≤ i)]
     rw [← htest_eq] at htest
-    exact ComputableInO.streamFilterWith htest
+    exact ComputableInOWithOutput.streamFilterWith htest
   obtain ⟨d0, h0⟩ := hbranch false
   obtain ⟨d1, h1⟩ := hbranch true
   refine ⟨max d0 d1, (h0.append h1 fun q => by
@@ -1048,11 +1050,11 @@ theorem computableInO_radixPass {α : Type} (encα : α ↪ List Bool) :
 theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List Bool}
     {encIn : γ ↪ List Bool}
     {b : γ → ℕ} {L : γ → List (List Bool × α)} {Tb Sb TL SL : γ → ℕ}
-    (hb : ComputableInO b encIn encNat Tb Sb)
-    (hL : ComputableInO L encIn (encRadixList encα) TL SL)
+    (hb : ComputableInOWithOutput b encIn encNat Tb Sb)
+    (hL : ComputableInOWithOutput L encIn (encRadixList encα) TL SL)
     {M : γ → ℕ}
     (hM : ∀ x, ∀ p ∈ L x, (encProd encBits encα p).length ≤ M x) :
-    ∃ d, ComputableInO (fun x => radixSortLSB (b x) (L x))
+    ∃ d, ComputableInOWithOutput (fun x => radixSortLSB (b x) (L x))
       encIn (encRadixList encα)
       (fun x => (encIn x).length + Tb x + TL x + (b x + 1) *
         (((L x).length + 1) * ((encNat (b x)).length + M x + 1) ^ d + 1))
@@ -1062,13 +1064,15 @@ theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List Bool}
   let encState := encProd encNat (encList encElem)
   obtain ⟨dp, hp⟩ := computableInO_radixPass encα
   let d := max dp 2
-  have hstep : ComputableInO (radixStep (α := α)) encState encState
+  have hstep : ComputableInOWithOutput (radixStep (α := α)) encState encState
       (fun q => (encList encElem q.2).length +
         (q.2.length + 1) *
           ((encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1) ^ d)
       (fun q => (encList encElem q.2).length +
         ((encNat q.1).length + listMax (fun p => (encElem p).length) q.2 + 1) ^ d) := by
-    have hcomp := (ComputableInO.natSucc.comp (ComputableInO.fst encNat (encList encElem))).prod hp
+    have hcomp :=
+      (ComputableInOWithOutput.natSucc.comp
+      (ComputableInOWithOutput.fst encNat (encList encElem))).prod hp
     refine hcomp.weaken ⟨4, ?_⟩ ⟨4, ?_⟩ <;> intro q
     all_goals
       dsimp only [encElem, encState, encRadixList]
@@ -1084,9 +1088,9 @@ theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List Bool}
       have hmul : W ^ d ≤ (q.2.length + 1) * W ^ d := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
       omega
     · omega
-  have hinit : ComputableInO (fun x => ((0 : ℕ), L x)) encIn encState
+  have hinit : ComputableInOWithOutput (fun x => ((0 : ℕ), L x)) encIn encState
       (fun x => (encIn x).length + TL x) (fun x => SL x) :=
-    ((ComputableInO.constZero (encIn := encIn) (encMid := encNat) (0 : ℕ)).prod hL).weaken
+    ((ComputableInOWithOutput.constZero (encIn := encIn) (encMid := encNat) (0 : ℕ)).prod hL).weaken
       ⟨2, fun _ => by dsimp only; omega⟩ ⟨1, fun _ => by dsimp only; omega⟩
   have hiter_parts (x : γ) (k : ℕ) (hk : k ≤ b x) :
       (encNat (radixStep^[k] (0, L x)).1).length ≤ (encNat (b x)).length ∧
@@ -1101,7 +1105,7 @@ theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List Bool}
       fun p hp => hM x p (hperm.subset hp)
     exact ⟨hk1, (length_encList_le encElem _ hmem).trans (by rw [hperm.length_eq]),
       Nat.pow_le_pow_left (by have := listMax_le hmem; omega) d⟩
-  have hit := ComputableInO.iterate hb hinit hstep
+  have hit := ComputableInOWithOutput.iterate hb hinit hstep
     (R := fun x => (L x).length * (2 * M x + 1) +
       ((L x).length + 1) * ((encNat (b x)).length + M x + 1) ^ d)
     (Q := fun x => (L x).length * (2 * M x + 1) + ((encNat (b x)).length + M x + 1) ^ d)
@@ -1113,7 +1117,7 @@ theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List Bool}
       omega)
     (fun x k hk => by obtain ⟨_, hlen2, hpow⟩ := hiter_parts x k hk; omega)
     (fun x k hk => by obtain ⟨h1, h2, _⟩ := hiter_parts x k hk; enc_len [encState, encRadixList])
-  refine ⟨d, (ComputableInO.snd' hit).weaken ⟨9, fun x => ?_⟩ ⟨4, fun x => ?_⟩⟩
+  refine ⟨d, (ComputableInOWithOutput.snd' hit).weaken ⟨9, fun x => ?_⟩ ⟨4, fun x => ?_⟩⟩
   · set q := (encNat (b x)).length + M x + 1
     have hd2 : 2 ≤ d := le_max_right dp 2
     have hq1 : q ≤ q ^ d := Nat.le_self_pow (by omega) q
@@ -1145,17 +1149,17 @@ theorem computableInO_radixSortLSB {α γ : Type} {encα : α ↪ List Bool}
 /-- Enumerating `allMasks n` from binary `n : ℕ` runs in `O(2 ^ n * (n + 1) ^ d)` time and
 space on native `MultiTapeTM`. -/
 theorem computableInO_allMasks :
-    ∃ d, ComputableInO allMasks encNat (encList encBits)
+    ∃ d, ComputableInOWithOutput allMasks encNat (encList encBits)
       (fun n => 2 ^ n * (n + 1) ^ d) (fun n => 2 ^ n * (n + 1) ^ d) := by
   have hsnoc (b : Bool) : ComputableInPolyTime (fun bs : List Bool => bs ++ [b]) encBits encBits :=
     bitsAppend (id' (encIn := encBits)) (const [b])
-  obtain ⟨d0, hm0⟩ := ComputableInO.streamMap (hsnoc false)
-  obtain ⟨d1, hm1⟩ := ComputableInO.streamMap (hsnoc true)
+  obtain ⟨d0, hm0⟩ := ComputableInOWithOutput.streamMap (hsnoc false)
+  obtain ⟨d1, hm1⟩ := ComputableInOWithOutput.streamMap (hsnoc true)
   let d := max d0 d1
-  have hstep : ComputableInO maskStep (encList encBits) (encList encBits)
+  have hstep : ComputableInOWithOutput maskStep (encList encBits) (encList encBits)
       (fun M => (encList encBits M).length + (M.length + 1) * (listMax List.length M + 1) ^ d)
       (fun M => (encList encBits M).length + (M.length + 1) * (listMax List.length M + 1) ^ d) := by
-    refine ((ComputableInO.of_linear (ComputableInDegree.listAppend encBits)).comp_linear
+    refine ((ComputableInOWithOutput.of_linear (ComputableInDegree.listAppend encBits)).comp_linear
       (hm0.prod hm1)).weaken ⟨2, fun M => ?_⟩ ⟨2, fun M => ?_⟩ <;>
     · dsimp only [d]
       have hlm : listMax (fun a : List Bool => (encBits a).length) M = listMax List.length M := rfl
@@ -1188,8 +1192,10 @@ theorem computableInO_allMasks :
       (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) d)
     rw [length_allMasks]
     omega
-  have hit := ComputableInO.iterate (ComputableInO.id' : ComputableInO id encNat encNat _ _)
-    (ComputableInO.const ([[]] : List (List Bool))) hstep
+  have hit :=
+    ComputableInOWithOutput.iterate
+    (ComputableInOWithOutput.id' : ComputableInOWithOutput id encNat encNat _ _)
+    (ComputableInOWithOutput.const ([[]] : List (List Bool))) hstep
     (R := fun n => 2 ^ n * (2 * n + 1) + (2 ^ n + 1) * (n + 1) ^ d)
     (Q := fun n => 2 ^ n * (2 * n + 1) + (2 ^ n + 1) * (n + 1) ^ d)
     (B := fun n => 2 ^ n * (2 * n + 1))
@@ -1348,13 +1354,13 @@ private theorem encList_length_le_mul_succ {β : Type} (enc : β ↪ List Bool) 
 theorem computableInO_prod_box {ι α β : Type}
     {encIn : ι ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {ET ES N W : ι → ℕ} {d₁ d₂ : ℕ} {f : ι → α} {g : ι → β}
-    (hf : ComputableInO f encIn encA
+    (hf : ComputableInOWithOutput f encIn encA
       (fun q => linearPolyBox (ET q) (N q) (W q) d₁)
       (fun q => linearPolyBox (ES q) (N q) (W q) d₁))
-    (hg : ComputableInO g encIn encB
+    (hg : ComputableInOWithOutput g encIn encB
       (fun q => linearPolyBox (ET q) (N q) (W q) d₂)
       (fun q => linearPolyBox (ES q) (N q) (W q) d₂)) :
-    ComputableInO (fun q => (f q, g q)) encIn (encProd encA encB)
+    ComputableInOWithOutput (fun q => (f q, g q)) encIn (encProd encA encB)
       (fun q => linearPolyBox (ET q) (N q) (W q) (max d₁ d₂))
       (fun q => linearPolyBox (ES q) (N q) (W q) (max d₁ d₂)) :=
   (hf.prod hg).weaken
@@ -1366,13 +1372,13 @@ theorem computableInO_prod_box {ι α β : Type}
 theorem computableInO_append_box {ι α : Type}
     {encIn : ι ↪ List Bool} {encA : α ↪ List Bool}
     {ET ES N W : ι → ℕ} {d₁ d₂ : ℕ} {f g : ι → List α}
-    (hf : ComputableInO f encIn (encList encA)
+    (hf : ComputableInOWithOutput f encIn (encList encA)
       (fun q => linearPolyBox (ET q) (N q) (W q) d₁)
       (fun q => linearPolyBox (ES q) (N q) (W q) d₁))
-    (hg : ComputableInO g encIn (encList encA)
+    (hg : ComputableInOWithOutput g encIn (encList encA)
       (fun q => linearPolyBox (ET q) (N q) (W q) d₂)
       (fun q => linearPolyBox (ES q) (N q) (W q) d₂)) :
-    ComputableInO (fun q => f q ++ g q) encIn (encList encA)
+    ComputableInOWithOutput (fun q => f q ++ g q) encIn (encList encA)
       (fun q => linearPolyBox (ET q) (N q) (W q) (max d₁ d₂))
       (fun q => linearPolyBox (ES q) (N q) (W q) (max d₁ d₂)) :=
   (hf.append hg fun q => by rw [encList_append]).weaken
@@ -1384,14 +1390,14 @@ width-bounded intermediate output stays inside `linearPolyBox`. -/
 theorem computableInO_comp_polyBox {ι α γ : Type}
     {encIn : ι ↪ List Bool} {encA : α ↪ List Bool} {encOut : γ ↪ List Bool}
     {ET ES N W : ι → ℕ} {d₁ d₂ : ℕ} {g : ι → α} {h : α → γ}
-    (hg : ComputableInO g encIn encA
+    (hg : ComputableInOWithOutput g encIn encA
       (fun q => linearPolyBox (ET q) (N q) (W q) d₁)
       (fun q => linearPolyBox (ES q) (N q) (W q) d₁))
-    (hh : ComputableInO h encA encOut
+    (hh : ComputableInOWithOutput h encA encOut
       (fun a => ((encA a).length + 1) ^ d₂)
       (fun a => ((encA a).length + 1) ^ d₂))
     (hbound : (fun q => (encA (g q)).length + 1) ≼ W) :
-    ComputableInO (fun q => h (g q)) encIn encOut
+    ComputableInOWithOutput (fun q => h (g q)) encIn encOut
       (fun q => linearPolyBox (ET q) (N q) (W q) (max (max d₁ d₂) 1))
       (fun q => linearPolyBox (ES q) (N q) (W q) (max (max d₁ d₂) 1)) := by
   let D := max (max d₁ d₂) 1
@@ -1406,16 +1412,16 @@ theorem computableInO_comp_polyBox {ι α γ : Type}
 theorem computableInO_streamMap_box {ι α β : Type}
     {encIn : ι ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {ET ES N W : ι → ℕ} {dL : ℕ} {LFn : ι → List α} {f : α → β}
-    (hL : ComputableInO LFn encIn (encList encA)
+    (hL : ComputableInOWithOutput LFn encIn (encList encA)
       (fun q => linearPolyBox (ET q) (N q) (W q) dL)
       (fun q => linearPolyBox (ES q) (N q) (W q) dL))
     (hf : ComputableInPolyTime f encA encB)
     (hL_len : (fun q => (LFn q).length) ≼ N)
     (hL_mem : ∃ c, ∀ q, ∀ a ∈ LFn q, (encA a).length ≤ c * (W q + 1)) :
-    ∃ d, ComputableInO (fun q => (LFn q).map f) encIn (encList encB)
+    ∃ d, ComputableInOWithOutput (fun q => (LFn q).map f) encIn (encList encB)
       (fun q => linearPolyBox (ET q) (N q) (W q) d)
       (fun q => linearPolyBox (ES q) (N q) (W q) d) := by
-  obtain ⟨dm, hm_raw⟩ := ComputableInO.streamMap hf
+  obtain ⟨dm, hm_raw⟩ := ComputableInOWithOutput.streamMap hf
   obtain ⟨c, hc⟩ := hL_mem
   let D := max (max dL dm) 1
   have hstep (E : ι → ℕ) : (fun q => linearPolyBox (E q) (N q) (W q) dL +
@@ -1453,13 +1459,13 @@ private theorem BigOLe.to_scaledPolyBox {ι : Type*} {u E K N W : ι → ℕ} {d
     u ≼ fun q => scaledPolyBox (E q) (K q) (N q) (W q) d :=
   hu.trans (BigOLe.of_le fun q => linearPolyBox_le_scaledPolyBox _ (K q) _ _ _)
 
-private theorem ComputableInO.to_scaledPolyBox {ι β : Type}
+private theorem ComputableInOWithOutput.to_scaledPolyBox {ι β : Type}
     {encIn : ι ↪ List Bool} {encOut : β ↪ List Bool}
     {ET ES K N W : ι → ℕ} {d : ℕ} {f : ι → β}
-    (hf : ComputableInO f encIn encOut
+    (hf : ComputableInOWithOutput f encIn encOut
       (fun q => linearPolyBox (ET q) (N q) (W q) d)
       (fun q => linearPolyBox (ES q) (N q) (W q) d)) :
-    ComputableInO f encIn encOut
+    ComputableInOWithOutput f encIn encOut
       (fun q => scaledPolyBox (ET q) (K q) (N q) (W q) d)
       (fun q => linearPolyBox (ES q) (N q) (W q) d) :=
   hf.weaken (BigOLe.of_le fun q => linearPolyBox_le_scaledPolyBox _ (K q) _ _ _) (BigOLe.refl _)
@@ -1516,10 +1522,10 @@ private theorem computableInO_radixSortLSB_scaledBox {ι α : Type}
     {encIn : ι ↪ List Bool} {encItem : α ↪ List Bool}
     {ET ES K N W : ι → ℕ} {db dL : ℕ}
     {bFn : ι → ℕ} {LFn : ι → List (List Bool × α)}
-    (hb : ComputableInO bFn encIn encNat
+    (hb : ComputableInOWithOutput bFn encIn encNat
       (fun q => scaledPolyBox (ET q) (K q) (N q) (W q) db)
       (fun q => linearPolyBox (ES q) (N q) (W q) db))
-    (hL : ComputableInO LFn encIn (encRadixList encItem)
+    (hL : ComputableInOWithOutput LFn encIn (encRadixList encItem)
       (fun q => scaledPolyBox (ET q) (K q) (N q) (W q) dL)
       (fun q => linearPolyBox (ES q) (N q) (W q) dL))
     (hEnc : (fun q => (encIn q).length) ≼ ET)
@@ -1527,7 +1533,7 @@ private theorem computableInO_radixSortLSB_scaledBox {ι α : Type}
     (hb_enc : (fun q => (encNat (bFn q)).length) ≼ W)
     (hL_len : (fun q => (LFn q).length) ≼ N)
     (hL_mem : ∃ c, ∀ q, ∀ r ∈ LFn q, (encProd encBits encItem r).length ≤ c * (W q + 1)) :
-    ∃ d, 1 ≤ d ∧ ComputableInO (fun q => radixSortLSB (bFn q) (LFn q))
+    ∃ d, 1 ≤ d ∧ ComputableInOWithOutput (fun q => radixSortLSB (bFn q) (LFn q))
       encIn (encRadixList encItem)
       (fun q => scaledPolyBox (ET q) (K q) (N q) (W q) d)
       (fun q => linearPolyBox (ES q) (N q) (W q) d) := by
@@ -1581,17 +1587,17 @@ theorem computableInO_radixSortLSB_box {ι α : Type}
     {encIn : ι ↪ List Bool} {encItem : α ↪ List Bool}
     {ET ES N W : ι → ℕ} {db dL : ℕ}
     {bFn : ι → ℕ} {LFn : ι → List (List Bool × α)}
-    (hb : ComputableInO bFn encIn encNat
+    (hb : ComputableInOWithOutput bFn encIn encNat
       (fun q => linearPolyBox (ET q) (N q) (W q) db)
       (fun q => linearPolyBox (ES q) (N q) (W q) db))
-    (hL : ComputableInO LFn encIn (encRadixList encItem)
+    (hL : ComputableInOWithOutput LFn encIn (encRadixList encItem)
       (fun q => linearPolyBox (ET q) (N q) (W q) dL)
       (fun q => linearPolyBox (ES q) (N q) (W q) dL))
     (hEnc : (fun q => (encIn q).length) ≼ ET)
     (hb_le : bFn ≼ W)
     (hL_len : (fun q => (LFn q).length) ≼ N)
     (hL_mem : ∃ c, ∀ q, ∀ r ∈ LFn q, (encProd encBits encItem r).length ≤ c * (W q + 1)) :
-    ∃ d, 1 ≤ d ∧ ComputableInO (fun q => radixSortLSB (bFn q) (LFn q))
+    ∃ d, 1 ≤ d ∧ ComputableInOWithOutput (fun q => radixSortLSB (bFn q) (LFn q))
       encIn (encRadixList encItem)
       (fun q => linearPolyBox (ET q) (N q) (W q) d)
       (fun q => linearPolyBox (ES q) (N q) (W q) d) := by
@@ -2043,7 +2049,7 @@ private theorem computableInO_streamIdx_fromZero {α β : Type} (encα : α ↪ 
       streamEmit (fun r : ℕ × α => r.1 + 1) (fun r => encList encβ (g (r.1, [r.2]))) q.1 q.2)
     (hout : (fun L : List α => (encList encβ (g (0, L))).length) ≼
       fun L => (L.length + 1) * (L.length.size + listMax (fun v => (encα v).length) L + 1)) :
-    ∃ d, ComputableInO (fun L : List α => g (0, L)) (encList encα) (encList encβ)
+    ∃ d, ComputableInOWithOutput (fun L : List α => g (0, L)) (encList encα) (encList encβ)
       (fun L => (encList encα L).length +
         (L.length + 1) * (L.length.size + listMax (fun v => (encα v).length) L + 1) ^ d)
       (fun L => (encList encα L).length +
@@ -2051,7 +2057,7 @@ private theorem computableInO_streamIdx_fromZero {α β : Type} (encα : α ↪ 
         (L.length + 1) * (L.length.size + listMax (fun v => (encα v).length) L + 1)) := by
   have hnext : ComputableInPolyTime (fun q : ℕ × α => q.1 + 1) (encProd encNat encα) encNat :=
     binary_add' (fst encNat encα) (const 1)
-  exact ComputableInO.streamFold_const (encA := encα) (encS := encNat) (encB := encβ)
+  exact ComputableInOWithOutput.streamFold_const (encA := encα) (encS := encNat) (encB := encβ)
     (0 : ℕ) hnext hemit (g := fun L => g (0, L)) (fun L => hstream (0, L))
     (lMax := fun L => L.length.size + listMax (fun v => (encα v).length) L)
     (B := fun L => (L.length + 1) * (L.length.size + listMax (fun v => (encα v).length) L + 1)) 1
@@ -2064,7 +2070,7 @@ private theorem computableInO_streamIdx_fromZero {α β : Type} (encα : α ↪ 
     hout
 
 private theorem computableInO_tagQueriesFrom {α : Type} (encα : α ↪ List Bool) (default : α) :
-    ∃ d, ComputableInO (fun queries : List ℕ => tagQueriesFrom default 0 queries)
+    ∃ d, ComputableInOWithOutput (fun queries : List ℕ => tagQueriesFrom default 0 queries)
       (encList encNat) (encList (encProd encBits (encGatherPayload α encα)))
       (fun Q => (encList encNat Q).length +
         (Q.length + 1) * (Q.length.size + listMax (fun q => (encNat q).length) Q + 1) ^ d)
@@ -2114,7 +2120,7 @@ private theorem indexEntriesFrom_streamEmit {α : Type} (encα : α ↪ List Boo
     simp only [indexEntriesFrom, streamEmit, encList_cons, encList_nil, List.append_nil, ih]
 
 private theorem computableInO_indexEntriesFrom {α : Type} (encα : α ↪ List Bool) :
-    ∃ d, ComputableInO (fun table : List α => indexEntriesFrom 0 table)
+    ∃ d, ComputableInOWithOutput (fun table : List α => indexEntriesFrom 0 table)
       (encList encα) (encList (encProd encNat encα))
       (fun T => (encList encα T).length +
         (T.length + 1) * (T.length.size + listMax (fun v => (encα v).length) T + 1) ^ d)
@@ -2153,7 +2159,7 @@ private theorem gatherScan_streamEmit {α : Type} (encα : α ↪ List Bool) (de
     simp only [gatherScan, encList_append, streamEmit, ih]
 
 private theorem computableInO_gatherScan {α : Type} (encα : α ↪ List Bool) (default : α) :
-    ∃ d, ComputableInO
+    ∃ d, ComputableInOWithOutput
       (fun L : List (List Bool × GatherPayload α) => gatherScan default ⟨false, 0, default⟩ L)
       (encList (encProd encBits (encGatherPayload α encα))) (encList (encProd encBits encα))
       (fun L => (encList (encProd encBits (encGatherPayload α encα)) L).length +
@@ -2222,7 +2228,7 @@ private theorem computableInO_gatherScan {α : Type} (encα : α ↪ List Bool) 
     have h0 : (encNat 0).length = 0 := by simp [encNat_apply]
     dsimp only [encS] at h ⊢
     omega
-  exact ComputableInO.streamFold_const (encA := encItem) (encS := encS)
+  exact ComputableInOWithOutput.streamFold_const (encA := encItem) (encS := encS)
     (encB := encProd encBits encα) ⟨false, 0, default⟩ hnext hemit
     (g := fun L => gatherScan default ⟨false, 0, default⟩ L)
     (gatherScan_streamEmit encα default ⟨false, 0, default⟩)
@@ -2293,13 +2299,13 @@ private theorem computableInO_gatherByKey_answered {α γ : Type} {encα : α �
     {encIn : γ ↪ List Bool} (default : α)
     {b : γ → ℕ} {data : γ → List (ℕ × α)} {queries : γ → List ℕ}
     {Tb Sb TD SD TQ SQ : γ → ℕ}
-    (hb : ComputableInO b encIn encNat Tb Sb)
-    (hdata : ComputableInO data encIn (encList (encProd encNat encα)) TD SD)
-    (hqueries : ComputableInO queries encIn (encList encNat) TQ SQ)
+    (hb : ComputableInOWithOutput b encIn encNat Tb Sb)
+    (hdata : ComputableInOWithOutput data encIn (encList (encProd encNat encα)) TD SD)
+    (hqueries : ComputableInOWithOutput queries encIn (encList encNat) TQ SQ)
     {M : γ → ℕ}
     (hMD : ∀ x, ∀ p ∈ data x, (encNat p.1).length ≤ M x ∧ (encα p.2).length ≤ M x)
     (hMQ : ∀ x, ∀ q ∈ queries x, (encNat q).length ≤ M x) :
-    ∃ d, ComputableInO (fun x => gatherAnswered (b x) default (data x) (queries x))
+    ∃ d, ComputableInOWithOutput (fun x => gatherAnswered (b x) default (data x) (queries x))
       encIn (encRadixList encα)
       (fun x => scaledPolyBox ((encIn x).length + Tb x + TD x + TQ x)
         (b x + (queries x).length.size) ((data x).length + (queries x).length)
@@ -2321,7 +2327,7 @@ private theorem computableInO_gatherByKey_answered {α γ : Type} {encα : α �
       (fun p : ℕ × α => (false :: Nat.bits p.1, (⟨false, p.1, p.2, 0⟩ : GatherPayload α)))
       (encProd encNat encα) encItem :=
     (bitsAppend (const [false]) ((fst encNat encα).of_enc_eq fun _ => rfl)).prod (by fun_prop)
-  have hdata_box : ComputableInO data encIn (encList (encProd encNat encα))
+  have hdata_box : ComputableInOWithOutput data encIn (encList (encProd encNat encα))
       (fun x => linearPolyBox (BT x) (N x) (W x) 1)
       (fun x => linearPolyBox (BS x) (N x) (W x) 1) :=
     hdata.weaken (BigOLe.le_linearPolyBox_base fun _ => le_add_of_le_left (Nat.le_add_left _ _))
@@ -2332,7 +2338,8 @@ private theorem computableInO_gatherByKey_answered {α γ : Type} {encα : α �
       obtain ⟨h1, h2⟩ := hMD x p hp
       enc_len [W]⟩
   obtain ⟨d_tq, htq_raw⟩ := computableInO_tagQueriesFrom encα default
-  have htq : ComputableInO (fun x => tagQueriesFrom default 0 (queries x)) encIn (encList encItem)
+  have htq :
+    ComputableInOWithOutput (fun x => tagQueriesFrom default 0 (queries x)) encIn (encList encItem)
       (fun x => linearPolyBox (BT x) (N x) (W x) (max d_tq 1))
       (fun x => linearPolyBox (BS x) (N x) (W x) (max d_tq 1)) := by
     have hq_box (E : γ → ℕ) := BigOLe.streamIdx_bounds_box (E := E) (N := N) (W := W) encNat
@@ -2351,12 +2358,12 @@ private theorem computableInO_gatherByKey_answered {α γ : Type} {encα : α �
     nlinarith
   have hlen_comb (x : γ) : (combFn x).length = N x := by
     simp [combFn, length_tagQueriesFrom, N]
-  have hb1 : ComputableInO (fun x => b x + 1) encIn encNat
+  have hb1 : ComputableInOWithOutput (fun x => b x + 1) encIn encNat
       (fun x => scaledPolyBox (BT x) (K x) (N x) (W x) 2)
       (fun x => linearPolyBox (BS x) (N x) (W x) 2) := by
     have hWb : (fun x => (encNat (b x)).length + 1) ≼ W :=
       (BigOLe.of_le fun _ => le_add_of_le_left (Nat.le_add_right _ _)).add (BigOLe.const 1 W)
-    exact ((ComputableInO.natSucc.comp hb).weaken
+    exact ((ComputableInOWithOutput.natSucc.comp hb).weaken
       ((BigOLe.le_linearPolyBox_base fun _ =>
         le_add_of_le_left (le_add_of_le_left (Nat.le_add_left _ _))).add
         (BigOLe.pow_linearPolyBox hWb le_rfl))
@@ -2394,13 +2401,13 @@ theorem computableInO_gatherByKey {α γ : Type} {encα : α ↪ List Bool}
     {encIn : γ ↪ List Bool} (default : α)
     {b : γ → ℕ} {data : γ → List (ℕ × α)} {queries : γ → List ℕ}
     {Tb Sb TD SD TQ SQ : γ → ℕ}
-    (hb : ComputableInO b encIn encNat Tb Sb)
-    (hdata : ComputableInO data encIn (encList (encProd encNat encα)) TD SD)
-    (hqueries : ComputableInO queries encIn (encList encNat) TQ SQ)
+    (hb : ComputableInOWithOutput b encIn encNat Tb Sb)
+    (hdata : ComputableInOWithOutput data encIn (encList (encProd encNat encα)) TD SD)
+    (hqueries : ComputableInOWithOutput queries encIn (encList encNat) TQ SQ)
     {M : γ → ℕ}
     (hMD : ∀ x, ∀ p ∈ data x, (encNat p.1).length ≤ M x ∧ (encα p.2).length ≤ M x)
     (hMQ : ∀ x, ∀ q ∈ queries x, (encNat q).length ≤ M x) :
-    ∃ d, ComputableInO (fun x => gatherByKey (b x) default (data x) (queries x))
+    ∃ d, ComputableInOWithOutput (fun x => gatherByKey (b x) default (data x) (queries x))
       encIn (encList encα)
       (fun x => (encIn x).length + Tb x + TD x + TQ x +
         (b x + (queries x).length.size + 1) *
@@ -2421,7 +2428,7 @@ theorem computableInO_gatherByKey {α γ : Type} {encα : α ↪ List Bool}
   let ansFn (x : γ) := gatherAnswered (b x) default (data x) (queries x)
   obtain ⟨_, hans⟩ := computableInO_gatherByKey_answered default hb hdata hqueries hMD hMQ
   obtain ⟨_, _, hszDeg⟩ := (unary_to_binary.comp binary_size).exists_degree
-  have hqLen : ComputableInO (fun x => (queries x).length) encIn encNat
+  have hqLen : ComputableInOWithOutput (fun x => (queries x).length) encIn encNat
       (fun x => linearPolyBox (BT x) (N x) (W x) 1)
       (fun x => linearPolyBox (BS x) (N x) (W x) 1) := by
     have henc (E : γ → ℕ) := BigOLe.encList_linearPolyBox (e := E) (N := N) (W := W) encNat
@@ -2429,7 +2436,7 @@ theorem computableInO_gatherByKey {α γ : Type} {encα : α ↪ List Bool}
       ⟨1, fun x q hq =>
         ((hMQ x q hq).trans (Nat.le_add_left _ _)).trans
           (by simpa only [one_mul] using Nat.le_succ (W x))⟩ le_rfl
-    exact ((ComputableInO.listLengthBin encNat).comp hqueries).weaken
+    exact ((ComputableInOWithOutput.listLengthBin encNat).comp hqueries).weaken
       ((BigOLe.le_linearPolyBox_base fun _ => Nat.le_add_left _ _).add (henc BT))
       ((BigOLe.le_linearPolyBox_base fun _ => Nat.le_add_left _ _).add (henc BS))
   have hqSize := (computableInO_comp_polyBox hqLen hszDeg.inO
@@ -2463,7 +2470,7 @@ theorem computableInO_gatherByKey {α γ : Type} {encα : α ↪ List Bool}
     (BigOLe.of_le fun x =>
       (length_encNat_le_self _).trans (le_add_of_le_left (Nat.le_add_left _ _)))
     (BigOLe.of_le hlen_ans) ⟨cDef + 6, hM2⟩
-  obtain ⟨d_snd, hsnd⟩ := ComputableInO.streamMap (f := Prod.snd) (snd encBits encα)
+  obtain ⟨d_snd, hsnd⟩ := ComputableInOWithOutput.streamMap (f := Prod.snd) (snd encBits encα)
   let D := max (max d_rs2 d_snd) 1
   have hD1 : 1 ≤ D := le_max_right _ _
   have hR_step (E : γ → ℕ) := (BigOLe.radixSortLSB_streamPost_box (E := E) (N := N) (W := W)
@@ -2481,13 +2488,13 @@ theorem computableInO_gatherByIndex {α γ : Type} {encα : α ↪ List Bool}
     {encIn : γ ↪ List Bool} (default : α)
     {b : γ → ℕ} {table : γ → List α} {queries : γ → List ℕ}
     {Tb Sb TT ST TQ SQ : γ → ℕ}
-    (hb : ComputableInO b encIn encNat Tb Sb)
-    (htable : ComputableInO table encIn (encList encα) TT ST)
-    (hqueries : ComputableInO queries encIn (encList encNat) TQ SQ)
+    (hb : ComputableInOWithOutput b encIn encNat Tb Sb)
+    (htable : ComputableInOWithOutput table encIn (encList encα) TT ST)
+    (hqueries : ComputableInOWithOutput queries encIn (encList encNat) TQ SQ)
     {M : γ → ℕ}
     (hMT : ∀ x, ∀ v ∈ table x, (encα v).length ≤ M x)
     (hMQ : ∀ x, ∀ q ∈ queries x, (encNat q).length ≤ M x) :
-    ∃ d, ComputableInO (fun x => gatherByIndex (b x) default (table x) (queries x))
+    ∃ d, ComputableInOWithOutput (fun x => gatherByIndex (b x) default (table x) (queries x))
       encIn (encList encα)
       (fun x => (encIn x).length + Tb x + TT x + TQ x +
         (b x + ((table x).length + (queries x).length).size + 1) *

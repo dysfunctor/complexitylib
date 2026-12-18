@@ -721,6 +721,10 @@ noncomputable def binEntropyBits (p : ℝ) : ℝ :=
 theorem continuous_binEntropyBits : Continuous binEntropyBits :=
   Real.binEntropy_continuous.div_const _
 
+/-! The degree polynomials measure normalized expected log degree for `n > 0` and strictly
+positive degrees on the relevant side. In the totalized formulas, degree zero contributes
+the same logarithm as degree one, and the reciprocal normalization is zero at `n = 0`. -/
+
 /-- Bernoulli-weighted logarithmic left degree polynomial of a depth-2 linear circuit on
 `Fin n → Bool`. -/
 @[expose] noncomputable def leftDegreePoly {n : ℕ}
@@ -811,7 +815,7 @@ theorem leftDegreePoly_tensorDisj {n₁ n₂ : ℕ} (hn₁ : 0 < n₁) (hn₂ : 
     refine Finset.sum_congr rfl fun x₂ _ ↦ ?_
     rw [← Finset.sum_mul, sum_bernoulli_weight n₁ p, one_mul]
 
-/-- The asymptotic size exponent
+/-- For positive dimension and positive degrees on both sides, the asymptotic size exponent
 `max_{p ∈ [0, 1]} (max {leftDegreePoly C p, rightDegreePoly C p} + binEntropyBits p)`
 associated with a finite depth-2 linear circuit `C`. -/
 noncomputable def sizeExponent {n : ℕ}

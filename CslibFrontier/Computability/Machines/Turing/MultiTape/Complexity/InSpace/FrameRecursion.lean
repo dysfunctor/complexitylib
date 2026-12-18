@@ -32,9 +32,11 @@ for all calls, and so is charged once.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.recWithRuns`: the value and the final state of a recursion
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWithRuns`: the value and the final state of a
+  recursion
   with readable waiting frames, within the space of its runs.
-* `Turing.MultiTapeTM.ComputableInSpace.recWithRuns_proj`: the same for a body that reads only a
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWithRuns_proj`: the same for a body that reads
+  only a
   part of the registers, with the budget on that part.
 -/
 
@@ -68,7 +70,7 @@ theorem length_encList_le (l : List φ) : (encList encF l).length ≤ 2 * cost e
 
 end CallStack
 
-open ComputableInSpace CallStack
+open ComputableInSpaceWithOutput CallStack
 
 variable {α φ β σ : Type}
 
@@ -161,12 +163,12 @@ variable {encA : α ↪ List Bool} {encF : φ ↪ List Bool} {encB : β ↪ List
   {encS : σ ↪ List Bool}
 
 private theorem advance_inSpace (d : φ) :
-    ComputableInSpace (fun p : (((φ × φ) ⊕ β) × σ) × List φ => advance d p.2 p.1)
+    ComputableInSpaceWithOutput (fun p : (((φ × φ) ⊕ β) × σ) × List φ => advance d p.2 p.1)
       (encProd (encProd (encSum (encProd encF encF) encB) encS) (encList encF))
       (encRegisters φ β σ encF encB encS)
       fun p =>
         (encProd (encProd (encSum (encProd encF encF) encB) encS) (encList encF) p).length := by
-  have hcall : ComputableInSpace
+  have hcall : ComputableInSpaceWithOutput
       (fun p : (φ × φ) × σ × List φ =>
         (⟨(((p.1.2, none), p.1.1 :: p.2.2), p.2.1), false⟩ : Registers φ β σ))
       (encProd (encProd encF encF) (encProd encS (encList encF)))
@@ -177,7 +179,7 @@ private theorem advance_inSpace (d : φ) :
     exact encRegisters_mk_budget φ β σ encF encB encS
       (budget_prod (budget_prod (budget_prod hc.snd' (budget_const none))
         (budget_cons hc.fst' hs.snd')) hs.fst') (budget_const false)
-  have hret : ComputableInSpace (fun p : β × σ × List φ => deliver d p.2.2 (p.1, p.2.1))
+  have hret : ComputableInSpaceWithOutput (fun p : β × σ × List φ => deliver d p.2.2 (p.1, p.2.1))
       (encProd encB (encProd encS (encList encF))) (encRegisters φ β σ encF encB encS)
       fun p => (encProd encB (encProd encS (encList encF)) p).length := by
     have hv := fst encB (encProd encS (encList encF))
@@ -196,14 +198,15 @@ private theorem step_inSpace {χ : Type} {encX : χ ↪ List Bool} (d : φ)
     {T : χ × α → ℕ}
     (hproj : ComputableInLogSpace proj
       (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS) encX)
-    (hbody : ComputableInSpace body (encProd encX encA)
+    (hbody : ComputableInSpaceWithOutput body (encProd encX encA)
       (encProd (encSum (encProd encF encF) encB) encS) T) :
-    ComputableInSpace (step d proj body) (encProd (encRegisters φ β σ encF encB encS) encA)
+    ComputableInSpaceWithOutput (step d proj body)
+      (encProd (encRegisters φ β σ encF encB encS) encA)
       (encSilentOption (encRegisters φ β σ encF encB encS)) fun p =>
         (encRegisters φ β σ encF encB encS p.1).length + Nat.log2 (encA p.2).length +
           if p.1.done then 0 else T (proj p.1.control, p.2) +
             (encRegisters φ β σ encF encB encS p.1).length + Nat.log2 (encA p.2).length := by
-  have hreg : ComputableInSpace (fun p : Registers φ β σ × α => p.1)
+  have hreg : ComputableInSpaceWithOutput (fun p : Registers φ β σ × α => p.1)
       (encProd (encRegisters φ β σ encF encB encS) encA) (encRegisters φ β σ encF encB encS)
       fun p => (encRegisters φ β σ encF encB encS p.1).length + Nat.log2 (encA p.2).length :=
     (ComputableInLogSpace.fst _ encA).inSpace_context (.of_le fun _ => Nat.le_add_right _ _)
@@ -211,7 +214,7 @@ private theorem step_inSpace {χ : Type} {encX : χ ↪ List Bool} (d : φ)
       (encProd (encRegisters φ β σ encF encB encS) encA)
       (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS) := by
     fun_prop
-  have hbody' : ComputableInSpace
+  have hbody' : ComputableInSpaceWithOutput
       (fun p : Registers φ β σ × α => body (proj p.1.control, p.2))
       (encProd (encRegisters φ β σ encF encB encS) encA)
       (encProd (encSum (encProd encF encF) encB) encS)
@@ -288,7 +291,7 @@ end Invariant
 
 end FrameRecursion
 
-namespace ComputableInSpace
+namespace ComputableInSpaceWithOutput
 
 open FrameRecursion
 
@@ -303,12 +306,12 @@ theorem recWithRuns_proj {χ : Type} {encX : χ ↪ List Bool}
     {init : α → φ × σ} {f : α → β × σ} {S B : α → ℕ} {T : χ × α → ℕ}
     (hproj : ComputableInLogSpace proj
       (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS) encX)
-    (hinit : ComputableInSpace init encA (encProd encF encS) S)
-    (hbody : ComputableInSpace body (encProd encX encA)
+    (hinit : ComputableInSpaceWithOutput init encA (encProd encF encS) S)
+    (hbody : ComputableInSpaceWithOutput body (encProd encX encA)
       (encProd (encSum (encProd encF encF) encB) encS) T)
     (h : ∀ a, Runs (fun p => body (proj p.1, p.2)) (fun p => T (proj p.1, p.2)) encF a []
       (((init a).1, none), (init a).2) (B a) (f a)) :
-    ComputableInSpace f encA (encProd encB encS)
+    ComputableInSpaceWithOutput f encA (encProd encB encS)
       fun a => S a + B a + Nat.log2 (encA a).length := by
   rcases isEmpty_or_nonempty α with hα | ⟨⟨a₀⟩⟩
   · exact (hinit.of_enc_eq (encC := encProd encB encS) fun a => isEmptyElim a).mono_le
@@ -319,7 +322,7 @@ theorem recWithRuns_proj {χ : Type} {encX : χ ↪ List Bool}
   let M (a : α) : ℕ := c₀ * (S a + 1) + k * (B a + 1)
   let W (a : α) : ℕ := 100 * M a + 100 * B a + 100 * (encF d).length + 100 +
     2 * Nat.log2 (encA a).length
-  have hstart : ComputableInSpace
+  have hstart : ComputableInSpaceWithOutput
       (fun a => (⟨(((((init a).1, none), []), (init a).2)), false⟩ : Registers φ β σ)) encA
       (encRegisters φ β σ encF encB encS) S :=
     encRegisters_mk_budget φ β σ encF encB encS (by space) (budget_const false)
@@ -385,15 +388,15 @@ of length `n`. The constant does not depend on the depth of the recursion. -/
 theorem recWithRuns {body : (((φ × Option β) × List φ) × σ) × α → ((φ × φ) ⊕ β) × σ}
     {init : α → φ × σ} {f : α → β × σ} {S B : α → ℕ}
     {T : (((φ × Option β) × List φ) × σ) × α → ℕ}
-    (hinit : ComputableInSpace init encA (encProd encF encS) S)
-    (hbody : ComputableInSpace body
+    (hinit : ComputableInSpaceWithOutput init encA (encProd encF encS) S)
+    (hbody : ComputableInSpaceWithOutput body
       (encProd (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS) encA)
       (encProd (encSum (encProd encF encF) encB) encS) T)
     (h : ∀ a, Runs body T encF a [] (((init a).1, none), (init a).2) (B a) (f a)) :
-    ComputableInSpace f encA (encProd encB encS)
+    ComputableInSpaceWithOutput f encA (encProd encB encS)
       fun a => S a + B a + Nat.log2 (encA a).length :=
   recWithRuns_proj (proj := id) (.of_eq fun _ => rfl) hinit hbody h
 
-end ComputableInSpace
+end ComputableInSpaceWithOutput
 
 end Turing.MultiTapeTM

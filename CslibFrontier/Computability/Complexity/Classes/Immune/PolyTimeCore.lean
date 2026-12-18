@@ -33,8 +33,9 @@ For decidable `A` these are the complexity cores of `A` for `P`
 (`Cslib.Complexity.isPolyTimeCore_iff_isComplexityCore`):
 
 * Let `X` be a core for `P`, let a machine decide `A`, and let `p` be polynomially bounded. The
-  instances on which the machine halts within `p` steps with a given answer form a problem in `P`:
-  the universal machine simulates it for `c (n + 1) ^ d ≥ p n` steps in polynomial time. That
+  instances on which the machine halts within `p` steps with a given answer are contained in a
+  problem in `P` obtained by simulating for `c (n + 1) ^ d ≥ p n` steps. The cut-off `p` itself
+  can be noncomputable. The polynomial-clock
   problem lies inside `A` or inside its complement, so it meets `X` in a finite set
   (`Cslib.Complexity.IsComplexityCore.isPolyTimeCore`).
 * Conversely, let `X` be a machine core and let `B ∈ P` lie inside `A`. Decide `B` first, answer
@@ -111,7 +112,8 @@ theorem isPolyTimeCore_iff : IsPolyTimeCore enc A X ↔
   Iff.rfl
 
 /-- **Complexity cores for `P` are polynomial complexity cores**: the instances on which a decider
-halts in time with a given answer form a problem in `P`, by universal simulation. -/
+halts within the given bound with a fixed answer lie in a same-answer problem in `P`, by
+universal simulation with a computable polynomial majorant. -/
 theorem IsComplexityCore.isPolyTimeCore (h : IsComplexityCore (P enc) A X) :
     IsPolyTimeCore enc A X := by
   classical
@@ -158,11 +160,11 @@ private theorem IsPolyTimeCore.finite_inter_of_indicator_eq {B : Set β}
   obtain ⟨c, hc, hcB⟩ := mem_P.mp hB
   obtain ⟨Tc, Sc, hTc, -, hcO⟩ := hc.exists_computableInO
   obtain ⟨tA, sA, hAc⟩ := hA
-  have hAO : ComputableInO (indicator A) enc encBool tA (fun a => tA a + sA a) :=
+  have hAO : ComputableInOWithOutput (indicator A) enc encBool tA (fun a => tA a + sA a) :=
     .of_bounds hAc 1 (fun _ => by omega) (fun _ => by omega) fun a =>
       le_trans (hAc.length_le a) (by omega)
   -- decide `B`, answer `b` on `B`, and run the decider of `A` elsewhere
-  have hite := hcO.ite (ComputableInO.const (encMid := encBool) b) hAO
+  have hite := hcO.ite (ComputableInOWithOutput.const (encMid := encBool) b) hAO
   have heq : (fun x => if c x then b else indicator A x) = indicator A := funext fun x => by
     split_ifs with hx
     · exact (hBA x ((hcB x).mpr hx)).symm

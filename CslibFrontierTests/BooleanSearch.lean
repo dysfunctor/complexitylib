@@ -67,14 +67,14 @@ private noncomputable def measurementCertificate :
     NativeCertificate measurementTest (encProd encBool (encList encBool)) encBool :=
   NativeCertificate.ofPolyTime measurementTest_polyTime
 
--- Step-certificate polynomiality, `ComputableInO` search bound, native computability, and
+-- Step-certificate polynomiality, `ComputableInOWithOutput` search bound, native computability, and
 -- concrete `run_some` witness.
 example :
     (stepCertificate measurementCertificate).IsPolynomial ∧
     (∃ overhead workspace : Bool × ℕ → ℕ,
       PolyBounded (fun p => (encProd encBool encUnary p).length) overhead ∧
       PolyBounded (fun p => (encProd encBool encUnary p).length) workspace ∧
-      ComputableInO (run measurementTest) (encProd encBool encUnary)
+      ComputableInOWithOutput (run measurementTest) (encProd encBool encUnary)
         (encSilentOption (encList encBool)) (fun p => (2 ^ p.2 + 1) * overhead p) workspace) ∧
     IsComputable (run measurementTest) (encProd encBool encUnary)
       (encSilentOption (encList encBool)) ∧
@@ -159,7 +159,8 @@ private noncomputable def nativeRepresentative :
     NativeCertificate representative (encProd contextEncoding encUnary) (encSilentOption encBits) :=
   searchCertificate matrixProjection targetProjection
 
--- Native certificate computability, polynomial space/time bounds, `ComputableInO`, and raw-bit
+-- Native certificate computability, polynomial space/time bounds, `ComputableInOWithOutput`, and
+-- raw-bit
 -- result encoding length.
 example :
     IsComputable representative (encProd contextEncoding encUnary) (encSilentOption encBits) ∧
@@ -171,7 +172,8 @@ example :
     (∃ overhead workspace : Context × ℕ → ℕ,
       PolyBounded (fun p => (encProd contextEncoding encUnary p).length) overhead ∧
       PolyBounded (fun p => (encProd contextEncoding encUnary p).length) workspace ∧
-      ComputableInO representative (encProd contextEncoding encUnary) (encSilentOption encBits)
+      ComputableInOWithOutput representative (encProd contextEncoding encUnary)
+        (encSilentOption encBits)
         (fun p => (2 ^ p.2 + 1) * overhead p) workspace) ∧
     ((encSilentOption encBits (representative (([[1, 1]], [1]), 2))).length = 3 ∧
       (encSilentOption (encList encBool) (representative (([[1, 1]], [1]), 2))).length = 7) :=
@@ -214,10 +216,10 @@ example : [false, false, false] ∉ shortInputs := by simp [shortInputs]
 -- The shared search theorem can retain a test's arbitrary time bound. Its space bound is
 -- still the width plus its constant workspace allowance; polynomial-time membership is unused.
 example {test : Unit × List Bool → Bool} {time : Unit × List Bool → ℕ}
-    (htest : ComputableInO test (encProd encUnit encBits) encBool time (fun _ => 1)) :
+    (htest : ComputableInOWithOutput test (encProd encUnit encBits) encBool time (fun _ => 1)) :
     ∃ overhead : Unit × ℕ → ℕ,
       PolyBounded (fun p => (encProd encUnit encUnary p).length) overhead ∧
-      ComputableInO (fun p => (BitString.enumList p.2).any fun w => test (p.1, w))
+      ComputableInOWithOutput (fun p => (BitString.enumList p.2).any fun w => test (p.1, w))
         (encProd encUnit encUnary) encBool
         (fun p => (2 ^ p.2 + 1) * (overhead p +
           listMax (fun w => time (p.1, w)) (BitString.enumList p.2)))

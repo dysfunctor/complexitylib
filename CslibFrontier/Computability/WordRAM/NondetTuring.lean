@@ -21,7 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Str
 # Quasilinear Nondeterministic `MultiTapeTM` Simulation of Additive `WordRAM`
 
 Unconditional quasilinear nondeterministic simulation of fixed deterministic `Cslib.WordRAM`
-programs over `Basis.additive` on bare `Turing.MultiTapeTM` (`ComputableInO` and
+programs over `Basis.additive` on bare `Turing.MultiTapeTM` (`ComputableInOWithOutput` and
 `Cslib.Complexity.NTIME`), via the chronological-trace and memory-sort method
 ([GurevichShelah1989]).
 
@@ -49,7 +49,7 @@ open Turing.MultiTapeTM (encBits encNat encUnary encProd length_encProd length_e
   listMax_le encBits_apply encNat_apply pow_scale_le_of_pos)
 
 private abbrev TMCompO {α β : Type*} (f : α → β) (encA : α ↪ List Bool) (encB : β ↪ List Bool)
-    (T S : α → ℕ) : Prop := MultiTapeTM.ComputableInO f encA encB T S
+    (T S : α → ℕ) : Prop := MultiTapeTM.ComputableInOWithOutput f encA encB T S
 
 private theorem ramtime_additive_param_bounds {r : ℕ} (p : Program .additive r)
     (c k ds dw dcl D : ℕ) (hD : max (max ds dw) (max dcl 2) ≤ D) (n Tn : ℕ) :
@@ -198,7 +198,7 @@ public theorem mem_NTIME_inter_coNTIME_of_mem_RAMTIME_additive {α : Type} {enc 
   let widthB : α → ℕ := fun a => (k + 1) * (Nat.size (enc a).length + 1) + 2
   have hencBits : TMCompO (fun a : α => enc a) enc encBits
       (fun a => (enc a).length) (fun a => (enc a).length) :=
-    MultiTapeTM.ComputableInO.of_eq fun _ => rfl
+    MultiTapeTM.ComputableInOWithOutput.of_eq fun _ => rfl
   obtain ⟨ds, _, hsDeg⟩ := (open MultiTapeTM.ComputableInPolyTime in
     binary_add' (binary_mul' (const (c + 1)) (binary_add' id' (const 1))) (const 1)).exists_degree
   have hstepB : TMCompO stepB enc encNat
@@ -212,7 +212,7 @@ public theorem mem_NTIME_inter_coNTIME_of_mem_RAMTIME_additive {α : Type} {enc 
   have hwidthB : TMCompO widthB enc encNat
       (fun a => (enc a).length + ((encNat (enc a).length).length + 1) ^ dw)
       (fun a => (enc a).length + ((encNat (enc a).length).length + 1) ^ dw) :=
-    (hwDeg.inO.comp (MultiTapeTM.ComputableInO.lengthNat.comp hencBits)).weaken_same
+    (hwDeg.inO.comp (MultiTapeTM.ComputableInOWithOutput.lengthNat.comp hencBits)).weaken_same
       2 fun _ => by dsimp only [Function.comp_apply]; omega
   obtain ⟨dcl, _, hclDeg⟩ := (additiveCertLen_polyTime p.length r).exists_degree
   obtain ⟨dv, hV⟩ := computableInO_verifyAdditiveExec p
@@ -222,7 +222,7 @@ public theorem mem_NTIME_inter_coNTIME_of_mem_RAMTIME_additive {α : Type} {enc 
   let bnd : ℕ → ℕ := fun n => (n + T n + 1) * (Nat.size (n + T n + 1) + 1) ^ D
   have hcertL_un : TMCompO (fun a => additiveCertLen p.length r (widthB a) (stepB a))
       enc encUnary (fun a => bnd (enc a).length) (fun a => bnd (enc a).length) := by
-    refine (MultiTapeTM.ComputableInO.natToUnary.comp
+    refine (MultiTapeTM.ComputableInOWithOutput.natToUnary.comp
       (hclDeg.inO.comp (hwidthB.prod hstepB))).weaken_same (C_cert + C_pair ^ D + 8) fun a => ?_
     obtain ⟨_, _, hcert_le, hdw, hds, hdcl_le⟩ := ramtime_additive_param_bounds p c k ds dw dcl D
       (by dsimp only [D]; omega) (enc a).length (T (enc a).length)
@@ -247,11 +247,11 @@ public theorem mem_NTIME_inter_coNTIME_of_mem_RAMTIME_additive {α : Type} {enc 
         Executes (widthB a) p (.init ((enc a).map Bool.toNat)) target m) →
       S ∈ NTIME enc bnd := by
     intro target S hS
-    have ha := MultiTapeTM.ComputableInO.fst enc encBits
+    have ha := MultiTapeTM.ComputableInOWithOutput.fst enc encBits
     have hmkQ := ((encAdditiveExecQuery_mk_inO (hwidthB.comp ha)
-        ((MultiTapeTM.ComputableInO.bitsToNats.comp hencBits).comp ha)
-        (MultiTapeTM.ComputableInO.const target)
-        (hstepB.comp ha)).prod (MultiTapeTM.ComputableInO.snd enc encBits)).weaken_same
+        ((MultiTapeTM.ComputableInOWithOutput.bitsToNats.comp hencBits).comp ha)
+        (MultiTapeTM.ComputableInOWithOutput.const target)
+        (hstepB.comp ha)).prod (MultiTapeTM.ComputableInOWithOutput.snd enc encBits)).weaken_same
       (T' := fun ac : α × List Bool => ac.2.length + bnd (enc ac.1).length) 32 fun ac => by
       obtain ⟨_, _, _, hdw, hds, _⟩ := ramtime_additive_param_bounds p c k ds dw dcl D
         (by dsimp only [D]; omega) (enc ac.1).length (T (enc ac.1).length)

@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Program
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Halting
+public import CslibFrontier.Languages.Probabilistic.Basic
 
 /-!
 # Fair-coin multi-tape machines

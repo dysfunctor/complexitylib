@@ -42,7 +42,7 @@ theorem PPWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encB
   rintro L ⟨p, V, hV, hL⟩
   obtain ⟨T, S, hS, hV⟩ := hV.exists_computableInO hA
   have hcount := computableInPolySpace_acceptCount (r := fun a => p.eval (enc a).length)
-    (ComputableInPolySpace.of_inSpace hS (ComputableInSpace.of_inO hV)) (by polytime)
+    (ComputableInPolySpace.of_inSpace hS (ComputableInSpaceWithOutput.of_inO hV)) (by polytime)
   have htest := (ComputableInPolySpace.of_polyTime ComputableInPolyTime.binary_lt).comp
     ((ComputableInPolySpace.of_polyTime
       (f := fun a => 2 ^ p.eval (enc a).length) (by polytime)).prod

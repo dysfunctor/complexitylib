@@ -79,7 +79,7 @@ example :
           emptyBudget emptyBudget emptyBudget world a.n a.tape
       let bound := fun time n => allocatedCost F time (primitive n) 0 0 1 1 (stateLimit n)
         ((2*n+2)^dk) ((8*(n+2))^de) ((8*(n+stateLimit n+2))^dc) ((8*(n+stateLimit n+2))^dg)
-      ComputableInO run (encModLeveledAllocatedTape emptyBudget id emptyBudget emptyBudget
+      ComputableInOWithOutput run (encModLeveledAllocatedTape emptyBudget id emptyBudget emptyBudget
         emptyBudget emptyBudget emptyBudget) encBool (fun a => bound true a.n)
         (fun a => bound false a.n) ∧
       ∃ (k : ℕ) (S : Type) (_ : Finite S) (machine : Turing.MultiTapePTM k Bool S),
@@ -266,7 +266,7 @@ example (extra : List Bool) :
     ∃ (F : ℕ → ℕ) (dk de dc dg : ℕ), PolynomiallyBounded F ∧ ∀ world,
       let budget := fun time n => allocatedCost F time ⟨n, 0, 0, 0, 0, 0⟩ 0 0 1 1 0
         (cap dk n) (cap de n) (cap dc n) (cap dg n)
-      ComputableInO (fun a : ModLeveledAllocatedTape emptyBudget emptyBudget emptyBudget
+      ComputableInOWithOutput (fun a : ModLeveledAllocatedTape emptyBudget emptyBudget emptyBudget
           emptyBudget emptyBudget emptyBudget emptyBudget =>
         modLeveledGameCoins key (alternateEncrypt extra) (alternateChoose extra) guess
           emptyBudget emptyBudget emptyBudget emptyBudget emptyBudget emptyBudget emptyBudget
@@ -285,7 +285,8 @@ example (extra : List Bool) :
   obtain ⟨de, _, he⟩ := (alternateEncP extra).exists_degree
   obtain ⟨dc, _, hc⟩ := (alternateChP extra).exists_degree
   obtain ⟨dg, _, hg⟩ := guP.exists_degree
-  have hg' : ComputableInO (fun a => guess a.1 a.2) (encProd Encryption.encGuessInput encBits)
+  have hg' :
+    ComputableInOWithOutput (fun a => guess a.1 a.2) (encProd Encryption.encGuessInput encBits)
       encBool (guessClock dg) (guessClock dg) :=
     hg.inO.mono_le (fun _ => Nat.le_add_right _ _) (fun _ => Nat.le_add_right _ _)
   have outputs (world : Bool) (a : ModLeveledAllocatedTape emptyBudget emptyBudget emptyBudget
@@ -363,7 +364,7 @@ private def width := modLeveledGameCoinBudget 1 1 1 1 1 1 1
 -- Both real link worlds occur in this 11-bit allocation. The scalar saved-state and resource
 -- ceilings are the actual finite peaks, so the user supplies no bounds on other artifacts.
 example (world : Bool) :
-    ∃ T S : FullTape → ℕ, ComputableInO (fun a : FullTape =>
+    ∃ T S : FullTape → ℕ, ComputableInOWithOutput (fun a : FullTape =>
       modLeveledGameCoins positiveKey encrypt choose guess one one one one one one one world
         a.n a.tape) (encModLeveledAllocatedTape one one one one one one one) encBool T S := by
   have positiveKeyP : ComputableInPolyTime (fun x => positiveKey x.1 x.2)

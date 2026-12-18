@@ -51,7 +51,7 @@ theorem exists_encryptBitsCoins_time_bound_of_length
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧
       ∀ (evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool)
         (T S : (ℕ × List Bool × Bool) × List Bool → ℕ),
-      ComputableInO (fun p => evaluate p.1 p.2)
+      ComputableInOWithOutput (fun p => evaluate p.1 p.2)
         (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits T S →
       ∀ R Q L : α → ℕ,
       (∀ a, ∀ row ∈ (bits a).zip (BitString.listRows (bits a).length (encCoins a) (tape a)),
@@ -60,7 +60,7 @@ theorem exists_encryptBitsCoins_time_bound_of_length
         S ((n a, pk a, row.1), row.2) ≤ Q a) →
       (∀ a, ∀ row ∈ (bits a).zip (BitString.listRows (bits a).length (encCoins a) (tape a)),
         (evaluate (n a, pk a, row.1) row.2).length ≤ L a) →
-      ComputableInO (fun a => encryptBitsCoins evaluate (n a) (encCoins a)
+      ComputableInOWithOutput (fun a => encryptBitsCoins evaluate (n a) (encCoins a)
         (pk a) (bits a) (tape a)) input (encList encBits)
         (fun a => P (input a).length + ((bits a).length + 1) *
           (R a + (bits a).length * (L a + 1)))
@@ -69,7 +69,7 @@ theorem exists_encryptBitsCoins_time_bound_of_length
     (BitString.listRows (bits a).length (encCoins a) (tape a))
   let arg := fun p : (ℕ × List Bool) × (Bool × List Bool) => ((p.1.1, p.1.2, p.2.1), p.2.2)
   have _ := ComputableInPolyTime.bitsToList.comp hbits
-  obtain ⟨P, hP, hmap⟩ := ComputableInO.exists_map_queries_bound (eo := encBits)
+  obtain ⟨P, hP, hmap⟩ := ComputableInOWithOutput.exists_map_queries_bound (eo := encBits)
     (ComputableInPolyTime.mapWith (encP := encProd encUnary encBits)
       (encA := encProd encBool encBits) (f := arg) (by polytime [arg]) (hn.prod hpk)
       (by polytime [rows] : ComputableInPolyTime rows input (encList (encProd encBool encBits))))
@@ -99,7 +99,7 @@ theorem exists_encryptBitsCoins_time_bound
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧
       ∀ (E : Scheme) (evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool)
         (T S : (ℕ × List Bool × Bool) × List Bool → ℕ),
-      ComputableInO (fun p => evaluate p.1 p.2)
+      ComputableInOWithOutput (fun p => evaluate p.1 p.2)
         (encProd (encProd encUnary (encProd encBits encBool)) encBits) encBits T S →
       (∀ a, ∀ bit ∈ bits a, ProbComp.eval (E.encrypt (n a) (pk a) bit) =
         (BitString.uniformList (encCoins a)).map (evaluate (n a, pk a, bit))) →
@@ -110,7 +110,7 @@ theorem exists_encryptBitsCoins_time_bound
         S ((n a, pk a, row.1), row.2) ≤ Q a) →
       (∀ a, ∀ bit ∈ bits a, ∀ ciphertext ∈
         (ProbComp.eval (E.encrypt (n a) (pk a) bit)).support, ciphertext.length ≤ L a) →
-      ComputableInO (fun a => encryptBitsCoins evaluate (n a) (encCoins a)
+      ComputableInOWithOutput (fun a => encryptBitsCoins evaluate (n a) (encCoins a)
         (pk a) (bits a) (tape a)) input (encList encBits)
         (fun a => P (input a).length + ((bits a).length + 1) *
           (R a + (bits a).length * (L a + 1)))

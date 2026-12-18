@@ -47,6 +47,7 @@ only a fixed plaintext-independent forgery `[true]` (`0^n`).
 ## Main results
 
 * `Cslib.Crypto.SymmetricCipher.eval_ciGame_constForgeExtension_eq_pure_true`,
+  `Cslib.Crypto.SymmetricCipher.eval_ciOneTimeGame_constForgeExtension_eq_pure_true`,
   `Cslib.Crypto.SymmetricCipher.not_oneTimeCiphertextIntegrity_constForgeExtension`: the zero-query
   constant forger `fun _ _ => pure [true]` wins against `constForgeExtension E` with probability
   `1` for every cipher `E`.
@@ -172,6 +173,15 @@ theorem eval_ciGame_constForgeExtension_eq_pure_true (E : SymmetricCipher) (n : 
     runWith_norm, pmf_norm]
   exact PMF.bind_const _ _
 
+/-- The zero-query constant forger `fun _ _ => pure [true]` wins
+`(constForgeExtension E).ciOneTimeGame` with probability `1` at every security parameter `n`. -/
+theorem eval_ciOneTimeGame_constForgeExtension_eq_pure_true (E : SymmetricCipher) (n : ℕ) :
+    ProbComp.eval ((constForgeExtension E).ciOneTimeGame (fun _ _ => pure [true]) n) =
+      PMF.pure true := by
+  simp only [ciOneTimeGame, constForgeExtension_keyGen, constForgeExtension_decrypt_singleton_true,
+    runWith_norm, pmf_norm]
+  exact PMF.bind_const _ _
+
 /-- `constForgeExtension E` fails `OneTimeCiphertextIntegrity` for every symmetric cipher `E`. -/
 theorem not_oneTimeCiphertextIntegrity_constForgeExtension (E : SymmetricCipher) :
     ¬ (constForgeExtension E).OneTimeCiphertextIntegrity := by
@@ -181,10 +191,7 @@ theorem not_oneTimeCiphertextIntegrity_constForgeExtension (E : SymmetricCipher)
       Game.succProbability
         (ProbComp.eval ((constForgeExtension E).ciOneTimeGame (fun _ _ => pure [true]) n)) =
         1 := by
-    rw [Game.succProbability_eq_one_iff]
-    simp only [ciOneTimeGame, constForgeExtension_keyGen,
-      constForgeExtension_decrypt_singleton_true, runWith_norm, pmf_norm]
-    exact PMF.bind_const _ _
+    rw [Game.succProbability_eq_one_iff, eval_ciOneTimeGame_constForgeExtension_eq_pure_true]
   exact not_negligible_const one_ne_zero (by simpa [heq] using hneg)
 
 private noncomputable def simConstForgeHandler (oneTime : Bool) (n ctBound : ℕ)

@@ -21,7 +21,7 @@ Verifies:
    beats the linear horizon `H`.
 2. Concrete sublinear-time (`t = 1`) transducer `fun w : List Bool => w.headD false`, exercising
    `ComputableInTimeAndSpace.exists_space_div_log` where `|w| ≤ t w` fails for `|w| ≥ 2`.
-3. Concrete short-output `ComputableInSpace` witness (`List.getLast?`).
+3. Concrete short-output `ComputableInSpaceWithOutput` witness (`List.getLast?`).
 -/
 
 namespace Turing.MultiTapeTM.BlockPebblingTimeSpaceUBTests
@@ -115,10 +115,10 @@ example :
       runsInSpace_of_halted hhalt' (by simp [MultiTapeNTM.RunPath.space])⟩
   exact hhead.exists_space_div_log
 
-/-! ### 3. Short-output `ComputableInSpace` witnesses (`List.getLast?` and `eqWords`) -/
+/-! ### 3. Short-output `ComputableInSpaceWithOutput` witnesses (`List.getLast?` and `eqWords`) -/
 
 example :
-    ComputableInSpace (List.getLast? (α := Bool)) encBits (encOption encBool)
+    ComputableInSpaceWithOutput (List.getLast? (α := Bool)) encBits (encOption encBool)
       fun w => max w.length (4 * w.length + 8) /
         (Nat.log2 (max w.length (4 * w.length + 8)) + 1) := by
   refine ComputableInTimeAndSpace.computableInSpace_div_log_of_length_le

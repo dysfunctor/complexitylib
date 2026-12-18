@@ -19,7 +19,8 @@ import CslibFrontier.Foundations.Data.List.Fold
 Packages the unified query type `CoreQuery` covering both scalar-output (`Sum.inl`) and
 list-output (`Sum.inr`) additive Word-RAM verification, its quasilinear budget `coreT`, generic
 `CoreComp` combinators (`core_streamMap_inO`, `core_streamFold`, `core_foldl_finish` via
-`ComputableInO.streamFold_pair_final`, `core_listLength`, `core_memBlock_inO`), and the prefilter,
+`ComputableInOWithOutput.streamFold_pair_final`, `core_listLength`, `core_memBlock_inO`), and the
+prefilter,
 snapshot-decoding, and trace-checking bounds (`core_pre_snaps_halt`).
 
 ## Main definitions
@@ -27,7 +28,7 @@ snapshot-decoding, and trace-checking bounds (`core_pre_snaps_halt`).
 * `Cslib.WordRAM.CoreQuery`, `Cslib.WordRAM.encCoreQuery`, `Cslib.WordRAM.CoreIn`: unified
   verification query and paired certificate input.
 * `Cslib.WordRAM.coreN`, `Cslib.WordRAM.coreW`, `Cslib.WordRAM.coreT`, `Cslib.WordRAM.CoreComp`:
-  unified quasilinear budget and `ComputableInO` predicate.
+  unified quasilinear budget and `ComputableInOWithOutput` predicate.
 * `Cslib.WordRAM.corePrePred`, `Cslib.WordRAM.coreSafeSnaps`, `Cslib.WordRAM.coreHaltFn`:
   guarded prefilter, decoded snapshots, and trace-checking stages.
 
@@ -49,7 +50,7 @@ open Turing.MultiTapeTM (encBits encBool encNat encProd encList encOption encSum
   le_listMax listMax_le encList_append encBits_apply encOption_some pow_scale_le_of_pos)
 
 private abbrev TMCompO {α β : Type*} (f : α → β) (encA : α ↪ List Bool) (encB : β ↪ List Bool)
-    (T S : α → ℕ) : Prop := MultiTapeTM.ComputableInO f encA encB T S
+    (T S : α → ℕ) : Prop := MultiTapeTM.ComputableInOWithOutput f encA encB T S
 
 private abbrev TMPoly {α β : Type*} (f : α → β) (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
     Prop := MultiTapeTM.ComputableInPolyTime f encA encB
@@ -236,9 +237,9 @@ public abbrev encCoreIn : CoreIn ↪ List Bool := encProd encCoreQuery encBits
 @[expose] public def coreT (d : ℕ) (qc : CoreQuery × List Bool) : ℕ :=
   qc.2.length * (Nat.size (qc.1.w + qc.1.stepBound + 1) + 1) ^ d + coreN qc * (coreW qc) ^ d
 
-/-- Quasilinear `ComputableInO` predicate on `CoreIn` at polylog/width exponent `D`. -/
+/-- Quasilinear `ComputableInOWithOutput` predicate on `CoreIn` at polylog/width exponent `D`. -/
 public abbrev CoreComp {α : Type} (f : CoreIn → α) (encA : α ↪ List Bool) (D : ℕ) : Prop :=
-  MultiTapeTM.ComputableInO f encCoreIn encA (coreT D) (coreT D)
+  MultiTapeTM.ComputableInOWithOutput f encCoreIn encA (coreT D) (coreT D)
 
 public theorem length_encCoreIn_le (qc : CoreIn) :
     (encProd encCoreQuery encBits qc).length ≤ 64 * coreT 2 qc := by
@@ -338,13 +339,13 @@ public theorem core_lift {α : Type} {encA : α ↪ List Bool} {f : CoreIn → �
   hf.weaken_same 1 fun qc => (coreT_mono_exp hd qc).trans (by omega)
 
 public theorem core_of_linear {α : Type} {encA : α ↪ List Bool} {f : CoreIn → α}
-    (hf : MultiTapeTM.ComputableInO f encCoreIn encA (fun qc => (encCoreIn qc).length)
+    (hf : MultiTapeTM.ComputableInOWithOutput f encCoreIn encA (fun qc => (encCoreIn qc).length)
       (fun qc => (encCoreIn qc).length)) {D : ℕ} (hD : 2 ≤ D) : CoreComp f encA D :=
   hf.weaken_same 64 fun qc => (core_in_le hD qc).trans (by omega)
 
 public theorem core_const {α : Type} {encA : α ↪ List Bool} (v : α) {D : ℕ} (hD : 2 ≤ D) :
     CoreComp (fun _ : CoreIn => v) encA D :=
-  core_of_linear ((MultiTapeTM.ComputableInO.const v).weaken_same 1 fun _ => by omega) hD
+  core_of_linear ((MultiTapeTM.ComputableInOWithOutput.const v).weaken_same 1 fun _ => by omega) hD
 
 public theorem core_ite {α : Type} {encA : α ↪ List Bool} {b : CoreIn → Bool}
     {f g : CoreIn → α} {D : ℕ} (hD : 2 ≤ D) (hb : CoreComp b encBool D) (hf : CoreComp f encA D)
@@ -428,7 +429,7 @@ public theorem core_streamMap_inO {α β : Type} {encA : α ↪ List Bool} {encB
     (hlen : ∀ qc, (elems qc).length + 1 ≤ cN * coreN qc)
     (hel : ∀ qc a, a ∈ elems qc → (encA a).length ≤ K * coreW qc) :
     ∃ dm, CoreComp (fun qc => (elems qc).map f) (encList encB) (max D dm) := by
-  obtain ⟨dm, hm⟩ := MultiTapeTM.ComputableInO.streamMap hf
+  obtain ⟨dm, hm⟩ := MultiTapeTM.ComputableInOWithOutput.streamMap hf
   let D1 := max D dm
   refine ⟨dm, (hm.comp hA).weaken_same (cN * (K + 1) ^ D1 + 3 * cN * (K + 1) + 4) fun qc => ?_⟩
   have hT : coreT D qc ≤ coreT D1 qc := coreT_mono_exp (le_max_left D dm) qc
@@ -472,7 +473,7 @@ public theorem core_streamFold {α σ β : Type} {encA : α ↪ List Bool} {encS
     rcases Nat.eq_zero_or_pos cN with rfl | h
     · simp at h0
     · exact h
-  obtain ⟨df, hsf⟩ := MultiTapeTM.ComputableInO.streamFold (encA := encA) (encS := encS)
+  obtain ⟨df, hsf⟩ := MultiTapeTM.ComputableInOWithOutput.streamFold (encA := encA) (encS := encS)
     (encB := encB) (encIn := encProd encS (encList encA)) Prod.fst Prod.snd (fun _ => rfl)
     hnext hemit
     (g := fun r : σ × List α => streamRun next emit r.1 r.2)
@@ -535,7 +536,7 @@ public theorem core_streamFold {α σ β : Type} {encA : α ↪ List Bool} {encS
   exact ⟨by omega, by omega⟩
 
 /-- Single-pass `foldl` + `finish` in `CoreComp`, derived directly from
-`ComputableInO.streamFold_pair_final` without sentinel wrapping. -/
+`ComputableInOWithOutput.streamFold_pair_final` without sentinel wrapping. -/
 public theorem core_foldl_finish {α σ β : Type} {encA : α ↪ List Bool} {encS : σ ↪ List Bool}
     {encB : β ↪ List Bool} {init : CoreIn → σ} {elems : CoreIn → List α} {D cN K : ℕ}
     (hD : 2 ≤ D)
@@ -553,7 +554,7 @@ public theorem core_foldl_finish {α σ β : Type} {encA : α ↪ List Bool} {en
     rcases Nat.eq_zero_or_pos cN with rfl | h
     · simp at h0
     · exact h
-  obtain ⟨df, hsf⟩ := MultiTapeTM.ComputableInO.streamFold_pair_final
+  obtain ⟨df, hsf⟩ := MultiTapeTM.ComputableInOWithOutput.streamFold_pair_final
     (lMax := fun p : σ × List α =>
       listMax (fun j => (encS (streamState p.1 step p.2 j)).length) (List.range (p.2.length + 1)) +
         listMax (fun a => (encA a).length) p.2)
@@ -705,11 +706,11 @@ public theorem core_memBlock_inO {base time : CoreIn → ℕ} {isW : Bool} {xs :
 
 private theorem core_prePred_inO {r : ℕ} (p : Program .additive r) :
     ∃ Dpf : ℕ, 2 ≤ Dpf ∧ CoreComp (corePrePred p) encBool Dpf := by
-  have hq := MultiTapeTM.ComputableInO.fst encCoreQuery encBits
+  have hq := MultiTapeTM.ComputableInOWithOutput.fst encCoreQuery encBits
   have hw0 := encCoreQuery_w_inO.comp_linear hq
   have hsb0 := encCoreQuery_stepBound_inO.comp_linear hq
   have hraw := (ComputableInDegree.of_undelimit (encIn := encBits) (encMid := encBits)
-    fun _ => rfl).inO_one.comp_linear (MultiTapeTM.ComputableInO.snd encCoreQuery encBits)
+    fun _ => rfl).inO_one.comp_linear (MultiTapeTM.ComputableInOWithOutput.snd encCoreQuery encBits)
   have hmsbP : TMPoly (additiveTraceSnapBound p.length r) encNat encNat := by
     open MultiTapeTM.ComputableInPolyTime in
     unfold additiveTraceSnapBound
@@ -828,7 +829,7 @@ private theorem core_safeSnaps_inO {r : ℕ} (p : Program .additive r) :
       (∀ qc, ∀ s ∈ coreSafeSnaps p qc,
         (encTraceSnap r s).length ≤ coreKsnap p.length r * coreW qc) := by
   have hraw := (ComputableInDegree.of_undelimit (encIn := encBits) (encMid := encBits)
-    fun _ => rfl).inO_one.comp_linear (MultiTapeTM.ComputableInO.snd encCoreQuery encBits)
+    fun _ => rfl).inO_one.comp_linear (MultiTapeTM.ComputableInOWithOutput.snd encCoreQuery encBits)
   obtain ⟨Dpf, _, hpfW⟩ := core_prePred_inO p
   let Cmsb := 2 * Nat.size p.length + 2 * r + 8
   have hsafeSnaps_len : ∀ qc, (coreSafeSnaps p qc).length ≤ qc.1.stepBound := fun qc => by
@@ -854,12 +855,14 @@ private theorem core_safeSnaps_inO {r : ℕ} (p : Program .additive r) :
       dsimp only [coreKsnap, Cmsb] at *
       nlinarith
     · simp at hs
-  obtain ⟨ddec, hdecMap⟩ := MultiTapeTM.ComputableInO.streamMap (decodeTraceSnap_polyTime r)
+  obtain ⟨ddec, hdecMap⟩ :=
+    MultiTapeTM.ComputableInOWithOutput.streamMap (decodeTraceSnap_polyTime r)
   let Dsn := max Dpf (max ddec 2)
   have hDsn2 : 2 ≤ Dsn := le_trans (le_max_right ddec 2) (le_max_right _ _)
   have hsafeSnapsW : CoreComp (coreSafeSnaps p) (encList (encTraceSnap r)) Dsn := by
     refine (hpfW.ite (hdecMap.comp (computableInDegree_frames.inO_one.comp_linear hraw))
-      (MultiTapeTM.ComputableInO.const [])).weaken_same (128 * (Cmsb + 2) ^ Dsn + 128) fun qc => ?_
+      (MultiTapeTM.ComputableInOWithOutput.const [])).weaken_same (128 * (Cmsb + 2) ^ Dsn + 128)
+        fun qc => ?_
     have hin_le := core_in_le hDsn2 qc
     dsimp only [encCoreIn] at hin_le ⊢
     have hpf_le : coreT Dpf qc ≤ coreT Dsn qc := coreT_mono_exp (le_max_left Dpf (max ddec 2)) qc
@@ -906,7 +909,7 @@ public theorem core_pre_snaps_halt {r : ℕ} (p : Program .additive r) : ∃ Dct
         (encTraceSnap r s).length ≤ coreKsnap p.length r * coreW qc) ∧
       (∀ qc, (encNat ((coreHaltFn p qc).getD 0)).length ≤
         (coreKsnap p.length r + 1) * coreW qc) := by
-  have hq := MultiTapeTM.ComputableInO.fst encCoreQuery encBits
+  have hq := MultiTapeTM.ComputableInOWithOutput.fst encCoreQuery encBits
   have hw0 := encCoreQuery_w_inO.comp_linear hq
   have hsb0 := encCoreQuery_stepBound_inO.comp_linear hq
   obtain ⟨Dsn, hDsn2, hpfW, hsafeSnapsW, hsafeSnaps_len, hsafeSnaps_elem⟩ := core_safeSnaps_inO p

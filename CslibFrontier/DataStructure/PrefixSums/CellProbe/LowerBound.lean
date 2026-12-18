@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.CellProbe.Chronogram
 public import Mathlib.Data.ZMod.Defs
+public import Mathlib.Order.Interval.Finset.Fin
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Data.ZMod.Basic
 
 /-!

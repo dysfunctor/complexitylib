@@ -12,8 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.InputLayout
 public import CslibFrontier.Algorithms.WordRAM.XORSATDense
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Tactic.WramOmega
@@ -237,8 +235,13 @@ theorem exec_substPass {w n a v u : ℕ} (W : List ℕ) (x : Data 32)
       ∀ c, (c < a ∨ a + W.length ≤ c) → y.mem c = x.mem c := by
   have hpw : 2 ^ v < 2 ^ (n + 1) := Nat.pow_lt_pow_right (by decide) (by omega)
   obtain ⟨y₀, he₀, hm₀, hr₀, h1, h2, h3, h5, h10⟩ := exec_substPrep x hv hu hvn hun hn
-  obtain ⟨z, hz, -, hzm, hzf⟩ := exec_elimPass (n := n) W (y₀.comap calleeBank)
-    (h1.trans hm) (h2.trans ha) h3 hmfit hn
+  have hvfit : Fits w ((y₀.comap calleeBank).regs 5) := by
+    change Fits w (y₀.regs cC)
+    rw [h5]
+    have := Nat.lt_two_pow_self (n := v)
+    fits
+  obtain ⟨z, hz, -, -, hzm, hzf⟩ := exec_elimPass (n := n) W (y₀.comap calleeBank)
+    (h1.trans hm) (h2.trans ha) h3 hmfit hn hvfit
     (fun j hj => by rw [Data.comap_mem, hm₀]; exact hmem j hj)
     hWlt (by change y₀.regs cPiv < 2 ^ (n + 1); rw [h10]; exact Nat.xor_lt_two_pow hpw hun)
   obtain ⟨y, hy, ⟨hym, hyf⟩, hfr⟩ := ExecWithin.rename_post calleeBank_injective

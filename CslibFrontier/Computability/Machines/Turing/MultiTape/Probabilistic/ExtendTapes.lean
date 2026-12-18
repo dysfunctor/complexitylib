@@ -35,7 +35,35 @@ MultiTape/Oracle/ExtendTapes.lean at `5ff69ca93402e7c947208dc56396d6d86203ccd8`.
 
 @[expose] public section
 
-namespace Turing.MultiTapePTM
+namespace Turing
+
+namespace MultiTapeMachine
+
+open Cslib
+
+universe u v
+
+/-- Tape extension preserves a halting bound against every stateful interpreter. -/
+theorem HaltsWithin.extendTapes {k k' : ℕ} {Symbol State Oracle : Type} {Query : Type u}
+    {Choose : Type → Type v} {spec : OracleSpec.{u, 0} Query} [Functor Choose] [DecidableEq Oracle]
+    (machine : MultiTapeMachine k Symbol State Oracle Choose) (e : Fin k ↪ Fin k')
+    (choose : {α : Type} → Choose α → OracleComp spec α)
+    (hchoose : ∀ {α β : Type} (f : α → β) (choices : Choose α),
+      choose (f <$> choices) = f <$> choose choices)
+    (query : Oracle → List Symbol → OracleComp spec (List Symbol))
+    {fuel : ℕ} {input : List Symbol}
+    (h : machine.HaltsWithin choose query fuel input) :
+    (machine.extendTapes e).HaltsWithin choose query fuel input := by
+  intro OracleState oracle s final s' hfinal
+  rw [initialConfig_extendTapes, runConfigFrom_embed machine e choose hchoose query,
+    OracleComp.interpret_map, StateT.run_map, PMF.monad_map_eq_map] at hfinal
+  obtain ⟨⟨cfg, state⟩, hcfg, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
+  exact (congrArg (fun result => result.1.tapes.state) heq).symm.trans
+    (h OracleState oracle s cfg state hcfg)
+
+end MultiTapeMachine
+
+namespace MultiTapePTM
 
 open Cslib MultiTapeMachine
 
@@ -86,4 +114,6 @@ theorem runClosedConfigFrom_extendTapes_halted (machine : MultiTapePTM k Symbol 
   obtain ⟨orig, horig, rfl⟩ := hfinal
   exact hhalt orig horig
 
-end Turing.MultiTapePTM
+end MultiTapePTM
+
+end Turing

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Concrete
 import CslibFrontier.Tactic.GameHop
 
 /-!
@@ -18,17 +19,13 @@ Query-bounded concrete counterparts of the equivalence between real-or-ideal aut
 encryption (`aeRealGame` vs `aeIdealGame`) and chosen-ciphertext security (`ccaGame`) plus
 ciphertext integrity (`ciGame`) in `CslibFrontier.Crypto.Computational.Encryption.RealIdealAE`.
 
-Every transfer is stated over explicit encryption/decryption query budgets (`AEWithinQueries`,
-`Game.WithinQueries`). The per-channel query counts of the reductions live next to the reductions
-in `CslibFrontier.Crypto.Computational.Encryption.RealIdealAE`; they are bundled here into
+Every transfer is stated over explicit encryption/decryption query budgets
+(`Cslib.Crypto.AEWithinQueries` from `Authenticated.Reductions` and `Game.WithinQueries`). The
+per-channel query counts of the reductions live next to the reductions in
+`CslibFrontier.Crypto.Computational.Encryption.RealIdealAE`; they are bundled here into
 `AEWithinQueries` budgets, so no statement takes a hypothesis about a constructed reduction.
 The bounds are information-theoretic transfers: they are meaningful whenever the source bounds
 are, e.g. for one-time or query-bounded constructions.
-
-## Main definitions
-
-* `Cslib.Crypto.AEWithinQueries`: separate encryption (`r.1`) and decryption (`r.2`) query
-  budgets for `CCAAdversary`.
 
 ## Main results
 
@@ -55,12 +52,6 @@ namespace Cslib.Crypto
 
 open Probability
 open scoped NNReal
-
-/-- Separate encryption-query (`r.1`) and decryption-query (`r.2`) budgets for a `CCAAdversary` on
-empty auxiliary input at security parameter `n`. -/
-@[expose] def AEWithinQueries (n : ℕ) (r : ℕ × ℕ) (adversary : CCAAdversary) : Prop :=
-  SymmetricCipher.IsEncryptionQueryBounded (adversary n []) r.1 ∧
-    SymmetricCipher.IsDecryptionQueryBounded (adversary n []) r.2
 
 /-! ### Query budgets of the reductions -/
 
@@ -178,25 +169,8 @@ theorem cca_indistinguishableWithin_queries
       (fun adversary n => ProbComp.eval (E.ccaGame adversary false n))
       (fun adversary n => ProbComp.eval (E.ccaGame adversary true n))
       AEWithinQueries
-      (fun n r => 2 * εAE n (r.1, 0) + 2 * (r.2 : ℝ≥0) * εAE n (r.1, 1)) := by
-  obtain ⟨ctBound, _, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
-  intro n r adversary hadv
-  have hbit (bit : Bool) : (Game.advantage (ProbComp.eval (E.ccaGame adversary bit n))
-      (ProbComp.eval (E.ccaRejectGame adversary bit n)) : ℝ) ≤ (r.2 : ℝ) * εAE n (r.1, 1) := by
-    refine (E.advantage_ccaGame_ccaRejectGame_le_sum ctBound (fun _ => r.2) adversary bit n
-      hadv.2 (hctBound n)).trans ((Finset.sum_le_sum fun j _ => NNReal.coe_le_coe.mpr
-        (ci_succWithin_queries E hAE n r.1 _
-          (SymmetricCipher.isQueryBounded_ccaToCIAtIndexAdversary_of_isEncryptionQueryBounded
-            ctBound j bit adversary n [] hadv.1))).trans_eq ?_)
-    simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-  have hcpa : (Game.advantage (ProbComp.eval (E.ccaRejectGame adversary false n))
-      (ProbComp.eval (E.ccaRejectGame adversary true n)) : ℝ) ≤ 2 * (εAE n (r.1, 0) : ℝ) := by
-    rw [← E.eval_cpaGame_ccaToCPAAdversary ctBound adversary false n (hctBound n),
-      ← E.eval_cpaGame_ccaToCPAAdversary ctBound adversary true n (hctBound n)]
-    exact_mod_cast cpa_indistinguishableWithin_queries E hAE n r.1 _
-      (SymmetricCipher.isQueryBounded_ccaToCPAAdversary_of_isEncryptionQueryBounded ctBound
-        adversary n [] hadv.1)
-  rw [← NNReal.coe_le_coe]
-  game_trans using [hbit false, hcpa, hbit true]
+      (fun n r => 2 * εAE n (r.1, 0) + 2 * (r.2 : ℝ≥0) * εAE n (r.1, 1)) :=
+  (cca_indistinguishableWithin_queries_of_ae E (cpa_indistinguishableWithin_queries E hAE)
+    (ci_succWithin_queries E hAE)).mono fun _ _ => le_rfl
 
 end Cslib.Crypto

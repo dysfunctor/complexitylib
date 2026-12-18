@@ -45,7 +45,8 @@ to polynomial-size De Morgan formula `SAT` and `CAPP` on the canonical prefix-to
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.HasSuperpolySavingsFormulaSAT`,
-  `Cslib.Circuits.Boolean.HasForallSubexpFormulaCAPP`: transparent `ComputableInO` algorithmic
+  `Cslib.Circuits.Boolean.HasForallSubexpFormulaCAPP`: transparent `ComputableInOWithOutput`
+  algorithmic
   predicates for superpolynomial-savings deterministic `Formula-SAT` and subexponential white-box
   `Formula-CAPP` on polynomial-size De Morgan formulas.
 
@@ -74,9 +75,9 @@ namespace Cslib.Circuits.Boolean
 open Cslib.Complexity Cslib.Complexity.AlgorithmsToLowerBounds _root_.Turing
 open _root_.Turing.MultiTapeTM Cslib.Circuits Cslib.Circuits.Formula Filter
 
-attribute [local irreducible] ComputableInO
+attribute [local irreducible] ComputableInOWithOutput
 
-/-- **Transparent `ComputableInO` predicate for superpolynomial-savings deterministic
+/-- **Transparent `ComputableInOWithOutput` predicate for superpolynomial-savings deterministic
 `Formula-SAT`** on polynomial-size De Morgan formulas (`Formula Boolean.signature`, encoded via
 `encDeMorganFormula`): for every polynomial size envelope `c_size * (n + 1) ^ c_size`, there is a
 single deterministic multi-tape Turing machine deciding satisfiability in time
@@ -84,7 +85,7 @@ single deterministic multi-tape Turing machine deciding satisfiability in time
 @[expose] def HasSuperpolySavingsFormulaSAT : Prop :=
   ∀ c_size : ℕ, ∃ (decideSat : (Σ n, Formula signature n) → Bool)
     (T S : (Σ n, Formula signature n) → ℕ),
-    ComputableInO decideSat encDeMorganFormula encBool T S ∧
+    ComputableInOWithOutput decideSat encDeMorganFormula encBool T S ∧
     (∀ x : Σ n, Formula signature n,
       x.2.size ≤ c_size * (x.1 + 1) ^ c_size →
       (decideSat x = true ↔ ∃ a : BitString x.1, x.2.eval interpretation a = true)) ∧
@@ -92,14 +93,15 @@ single deterministic multi-tape Turing machine deciding satisfiability in time
       M ≤ x.1 → x.2.size ≤ c_size * (x.1 + 1) ^ c_size →
       T x ≤ 2 ^ x.1 / (x.1 + 1) ^ d
 
-/-- **Transparent `ComputableInO` predicate for subexponential white-box `Formula-CAPP`** on
+/-- **Transparent `ComputableInOWithOutput` predicate for subexponential white-box `Formula-CAPP`**
+on
 polynomial-size De Morgan formulas (`±1/6` additive approximation in
 `2 ^ Nat.nthRoot r n * poly(|enc|)` time for every `r ≥ 1`). -/
 @[expose] def HasForallSubexpFormulaCAPP : Prop :=
   ∀ c_size r : ℕ, 1 ≤ r → ∃ (approx : (Σ n, Formula signature n) → ℚ)
     (T S : (Σ n, Formula signature n) → ℕ) (p : ℕ → ℕ),
     PolynomiallyBounded p ∧
-    ComputableInO approx encDeMorganFormula encRat T S ∧
+    ComputableInOWithOutput approx encDeMorganFormula encRat T S ∧
     ∀ x : Σ n, Formula signature n,
       x.2.size ≤ c_size * (x.1 + 1) ^ c_size →
       |(approx x : ℝ) -

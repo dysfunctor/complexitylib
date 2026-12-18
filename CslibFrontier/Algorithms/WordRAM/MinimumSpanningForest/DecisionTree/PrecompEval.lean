@@ -736,7 +736,7 @@ theorem dtWriteFoundEntry_spec {w baseFront mask e d permAns powE numSkels skelC
     (hpairs_e : HoldsAllPairs e env.bufB.allPairA env.bufB.allPairB s.mem)
     (hmask_ep : ∀ j (hj : j < (maskEdgePairs env.r0 mask).length),
       s.mem (env.bufA.edgePair + j) =
-        pairIdx (maskEdgePairs env.r0 mask)[j].1.val (maskEdgePairs env.r0 mask)[j].2.val)
+        Nat.pairIdx (maskEdgePairs env.r0 mask)[j].1.val (maskEdgePairs env.r0 mask)[j].2.val)
     (hleaf_lt : ∀ l < 2 ^ d, s.mem (env.bufB.leafAns + l) < 2 ^ e)
     (hleaf_good : ∀ p : Equiv.Perm (Fin e),
       let σ : Fin e ≃ Fin (maskEdgePairs env.r0 mask).length := (Fin.castOrderIso he_eq).toEquiv
@@ -907,7 +907,7 @@ theorem dtWriteTrivialEntry_spec {w r0 tableBase mask e edgePair : ℕ}
     (hfit : Fits w (s.frontier + 4))
     (hpairs : ∀ j (hj : j < (maskEdgePairs r0 mask).length),
       s.mem (edgePair + j) =
-        pairIdx (maskEdgePairs r0 mask)[j].1.val (maskEdgePairs r0 mask)[j].2.val) :
+        Nat.pairIdx (maskEdgePairs r0 mask)[j].1.val (maskEdgePairs r0 mask)[j].2.val) :
     let prog := dtWriteTrivialEntry (tableBase, mask, e, edgePair)
     let sz := 2 + e + 1
     let S : Set ℕ := {tableBase + mask} ∪ Set.Ico s.frontier (s.frontier + sz)

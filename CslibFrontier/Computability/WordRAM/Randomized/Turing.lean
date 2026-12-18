@@ -120,13 +120,13 @@ private theorem prep_inO_arith (r lenE Tw Te Ts Tp Lc Ls : ℕ) :
   omega
 
 private theorem prep_inO {words : α → List ℕ} {width steps prec Tw Sw Te Se Ts Ss Tp Sp : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
-    (hprec : Turing.MultiTapeTM.ComputableInO prec encIn encUnary Tp Sp) :
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
+    (hprec : Turing.MultiTapeTM.ComputableInOWithOutput prec encIn encUnary Tp Sp) :
     let prep : α → LoopState B r :=
       fun a => ⟨steps a, width a, prec a, .running (initState B r (words a))⟩
-    Turing.MultiTapeTM.ComputableInO prep encIn (loopStateEnc B r)
+    Turing.MultiTapeTM.ComputableInOWithOutput prep encIn (loopStateEnc B r)
       (fun a => (encIn a).length + Tw a + Te a + Ts a + Tp a +
         (encList encNat (words a)).length ^ 3 +
         (FiniteState.encoding (r := r) B.encoding (initState B r (words a))).length + 1)
@@ -138,7 +138,7 @@ private theorem prep_inO {words : α → List ℕ} {width steps prec Tw Sw Te Se
     (⟨Te, Se, hwords⟩ : NativeCertificate words encIn (encList encNat))
   let initCert := FiniteState.initConstCertificate (r := r) B.encoding
     (NativeCertificate.const 0) (NativeCertificate.const 0) memCert
-  have hcfg0 : Turing.MultiTapeTM.ComputableInO
+  have hcfg0 : Turing.MultiTapeTM.ComputableInOWithOutput
       (fun a => (FiniteRandCfg.running (initState B r (words a)) : FiniteRandCfg B r))
       encIn (FiniteRandCfg.encoding B r)
       (fun a => (FiniteState.encoding (r := r) B.encoding (initState B r (words a))).length +
@@ -152,7 +152,7 @@ private theorem prep_inO {words : α → List ℕ} {width steps prec Tw Sw Te Se
       (fun _ => by
         dsimp only [initState, Function.comp_apply]
         omega)
-  have hall : Turing.MultiTapeTM.ComputableInO prep encIn (loopStateEnc B r) _ _ :=
+  have hall : Turing.MultiTapeTM.ComputableInOWithOutput prep encIn (loopStateEnc B r) _ _ :=
     loopStateEnc_mk_inO B r hsteps hwidth hprec hcfg0
   refine hall.mono (r + 16) (fun a => ?_) (fun a => ?_)
   · simp only [initCert, memCert, FiniteState.initConstCertificate, Basis.encoding,
@@ -233,7 +233,7 @@ private theorem poly_prep_and_sim_bound (p : Program B r) {words : List ℕ} {w 
       _ = (4 * (encNat (labelBound p.toGeneric)).length + 8 * r + 47) ^ D * X ^ D := mul_pow _ _ D
 
 private theorem polyBounded_width_of_computableInO {width Tw Sw : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
     (hTw : PolyBounded (fun a => (encIn a).length) Tw) :
     PolyBounded (fun a => (encIn a).length) width := by
   obtain ⟨c, hc⟩ := hwidth.length_le_time
@@ -241,7 +241,7 @@ private theorem polyBounded_width_of_computableInO {width Tw Sw : α → ℕ}
   simpa only [encUnary_apply, List.length_replicate] using hc a
 
 private theorem polyBounded_words_of_computableInO {words : α → List ℕ} {Te Se : α → ℕ}
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
     (hTe : PolyBounded (fun a => (encIn a).length) Te) :
     PolyBounded (fun a => (encIn a).length) (fun a => (words a).length) := by
   obtain ⟨c, hc⟩ := hwords.length_le_time
@@ -317,10 +317,10 @@ private theorem runRandSim_phase_compose
       (fun q : ℕ × FiniteState B.genericModel r => detStepFinite q.1 p q.2)
       (encProd encUnary (FiniteState.encoding B.encoding)) (FiniteRandCfg.encoding B r) D e)
     {words : α → List ℕ} {width steps prec Tw Sw Te Se Ts Ss Tp Sp : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
-    (hprec : Turing.MultiTapeTM.ComputableInO prec encIn encUnary Tp Sp)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
+    (hprec : Turing.MultiTapeTM.ComputableInOWithOutput prec encIn encUnary Tp Sp)
     (hfits : ∀ a, InputFits (width a) (words a))
     {ext : FiniteRandCfg B r → γ}
     (hext : ComputableInDegree ext (FiniteRandCfg.encoding B r) encOut 1 1) :
@@ -366,10 +366,10 @@ private theorem runRandSim_computesInTimeOn_of_degree_aux
       (fun q : ℕ × FiniteState B.genericModel r => detStepFinite q.1 p q.2)
       (encProd encUnary (FiniteState.encoding B.encoding)) (FiniteRandCfg.encoding B r) D e)
     {words : α → List ℕ} {width steps prec Tw Sw Te Se Ts Ss Tp Sp : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
-    (hprec : Turing.MultiTapeTM.ComputableInO prec encIn encUnary Tp Sp)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
+    (hprec : Turing.MultiTapeTM.ComputableInOWithOutput prec encIn encUnary Tp Sp)
     (hfits : ∀ a, InputFits (width a) (words a))
     {ext : FiniteRandCfg B r → γ}
     (hext : ComputableInDegree ext (FiniteRandCfg.encoding B r) encOut 1 1) :
@@ -412,10 +412,10 @@ Computes `ext <$> runRandSim ...` on a fair-coin multi-tape Turing machine withi
 theorem runRandSim_computesInTimeOn_of_hasDegree
     {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)
     {p : Program B r} {words : α → List ℕ} {width steps prec Tw Sw Te Se Ts Ss Tp Sp : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
-    (hprec : Turing.MultiTapeTM.ComputableInO prec encIn encUnary Tp Sp)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
+    (hprec : Turing.MultiTapeTM.ComputableInOWithOutput prec encIn encUnary Tp Sp)
     (hfits : ∀ a, InputFits (width a) (words a))
     {ext : FiniteRandCfg B r → γ}
     (hext : ComputableInDegree ext (FiniteRandCfg.encoding B r) encOut 1 1) :
@@ -433,10 +433,10 @@ theorem runRandSim_computesInTimeOn_of_polyTime
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
       encWidthOperands (encSilentOption encNat))
     {p : Program B r} {words : α → List ℕ} {width steps prec Tw Sw Te Se Ts Ss Tp Sp : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
-    (hprec : Turing.MultiTapeTM.ComputableInO prec encIn encUnary Tp Sp)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
+    (hprec : Turing.MultiTapeTM.ComputableInOWithOutput prec encIn encUnary Tp Sp)
     (hfits : ∀ a, InputFits (width a) (words a))
     {ext : FiniteRandCfg B r → γ}
     (hext : ComputableInDegree ext (FiniteRandCfg.encoding B r) encOut 1 1) :
@@ -484,9 +484,9 @@ private theorem computesInTimeOn_of_dyadic_of_degree_aux
       (fun q : ℕ × FiniteState B.genericModel r => detStepFinite q.1 p q.2)
       (encProd encUnary (FiniteState.encoding B.encoding)) (FiniteRandCfg.encoding B r) D e)
     {words : α → List ℕ} {width steps Tw Sw Te Se Ts Ss : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
     (hfits : ∀ a, InputFits (width a) (words a))
     (hdyadic : ∀ a, RandDyadicBounds (width a) p (State.init (words a)) (steps a))
     {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
@@ -496,7 +496,7 @@ private theorem computesInTimeOn_of_dyadic_of_degree_aux
       (fun a => C * ((encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
         (((words a).length + steps a + 1) * (width a + 1) + 1) ^ D))
       (fun a => f <$> runRand (width a) p (steps a) (.running (State.init (words a)))) := by
-  have hprec : Turing.MultiTapeTM.ComputableInO (fun _ : α => (0 : ℕ)) encIn encUnary
+  have hprec : Turing.MultiTapeTM.ComputableInOWithOutput (fun _ : α => (0 : ℕ)) encIn encUnary
       (fun a => (encIn a).length) (fun a => (encIn a).length) :=
     (ComputableInDegree.const (encIn := encIn) (encMid := encUnary) 0).inO_one
   obtain ⟨C, hcomp⟩ := runRandSim_computesInTimeOn_of_degree_aux hD he heD hdet
@@ -516,9 +516,9 @@ realizes `f <$> runRand ...` identically on a fair-coin Turing machine. -/
 theorem computesInTimeOn_of_dyadic_of_hasDegree
     {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)
     {p : Program B r} {words : α → List ℕ} {width steps Tw Sw Te Se Ts Ss : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
     (hfits : ∀ a, InputFits (width a) (words a))
     (hdyadic : ∀ a, RandDyadicBounds (width a) p (State.init (words a)) (steps a))
     {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
@@ -534,9 +534,9 @@ theorem computesInTimeOn_of_dyadic_of_hasDegree
 /-- **Additive randomized word RAM, with exponent `3`.** -/
 theorem computesInTimeOn_of_dyadic_additive
     {p : Program .additive r} {words : α → List ℕ} {width steps Tw Sw Te Se Ts Ss : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
     (hfits : ∀ a, InputFits (width a) (words a))
     (hdyadic : ∀ a, RandDyadicBounds (width a) p (State.init (words a)) (steps a))
     {f : RandCfg r → γ} {ext : FiniteRandCfg .additive r → γ}
@@ -557,7 +557,7 @@ where `d' = max 3 d`. -/
 theorem computesInTimeOn_of_dyadic_bits
     {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)
     {p : Program B r} {k : ℕ} (hk : 1 ≤ k) {steps Ts Ss : List Bool → ℕ}
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encBits encNat Ts Ss)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encBits encNat Ts Ss)
     (hdyadic : ∀ l : List Bool, RandDyadicBounds (k * (Nat.size l.length + 1)) p
       (State.init (l.map Bool.toNat)) (steps l))
     {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
@@ -580,9 +580,9 @@ theorem computesInTimeOn_of_dyadic_of_polyTime
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
       encWidthOperands (encSilentOption encNat))
     {p : Program B r} {words : α → List ℕ} {width steps Tw Sw Te Se Ts Ss : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
     (hfits : ∀ a, InputFits (width a) (words a))
     (hdyadic : ∀ a, RandDyadicBounds (width a) p (State.init (words a)) (steps a))
     {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
@@ -598,14 +598,14 @@ theorem computesInTimeOn_of_dyadic_of_polyTime
 
 /-- Uniform strict `IsPPTOn` for exact dyadic randomized word-RAM programs when `steps` and
 schedule bounds `Tw`, `Te`, `Ts` are polynomially bounded in `|encIn a|` (unary `width` and framed
-`words` lengths follow automatically via `ComputableInO.length_le_time`). -/
+`words` lengths follow automatically via `ComputableInOWithOutput.length_le_time`). -/
 theorem isPPTOn_of_dyadic_of_polyTime
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
       encWidthOperands (encSilentOption encNat))
     {p : Program B r} {words : α → List ℕ} {width steps Tw Sw Te Se Ts Ss : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
     (hTw : PolyBounded (fun a => (encIn a).length) Tw)
     (hTe : PolyBounded (fun a => (encIn a).length) Te)
     (hTs : PolyBounded (fun a => (encIn a).length) Ts)
@@ -628,10 +628,12 @@ theorem withinTime_of_dyadic
     {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)
     {p : Program B r} {words : ℕ × List Bool → List ℕ}
     {width steps Tw Sw Te Se Ts Ss : ℕ × List Bool → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width (encProd encUnary encBits) encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words (encProd encUnary encBits)
+    (hwidth :
+      Turing.MultiTapeTM.ComputableInOWithOutput width (encProd encUnary encBits) encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words (encProd encUnary encBits)
       (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps (encProd encUnary encBits) encNat Ts Ss)
+    (hsteps :
+      Turing.MultiTapeTM.ComputableInOWithOutput steps (encProd encUnary encBits) encNat Ts Ss)
     (hfits : ∀ a, InputFits (width a) (words a))
     (hdyadic : ∀ a, RandDyadicBounds (width a) p (State.init (words a)) (steps a))
     {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
@@ -683,10 +685,10 @@ theorem exists_sim_computesInTimeOn_and_closeTo_of_hasDegree
     {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)
     {p : Program B r} {words : α → List ℕ}
     {width steps prec R Tw Sw Te Se Ts Ss Tp Sp : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
-    (hprec : Turing.MultiTapeTM.ComputableInO prec encIn encUnary Tp Sp)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
+    (hprec : Turing.MultiTapeTM.ComputableInOWithOutput prec encIn encUnary Tp Sp)
     (hfits : ∀ a, InputFits (width a) (words a))
     (hcalls : ∀ a, RandCallsBounded (width a) p (State.init (words a)) (steps a) (R a))
     {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
@@ -721,8 +723,8 @@ private theorem advantage_bind_le_of_closeTo_div_two_pow {β : Type}
 theorem exists_sim_computesInTimeOn_and_closeTo_bits
     {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)
     {p : Program B r} {k : ℕ} (hk : 1 ≤ k) {steps prec R Ts Ss Tp Sp : List Bool → ℕ}
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encBits encNat Ts Ss)
-    (hprec : Turing.MultiTapeTM.ComputableInO prec encBits encUnary Tp Sp)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encBits encNat Ts Ss)
+    (hprec : Turing.MultiTapeTM.ComputableInOWithOutput prec encBits encUnary Tp Sp)
     (hcalls : ∀ l : List Bool, RandCallsBounded (k * (Nat.size l.length + 1)) p
       (State.init (l.map Bool.toNat)) (steps l) (R l))
     {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
@@ -746,16 +748,16 @@ theorem exists_sim_computesInTimeOn_and_closeTo_bits
 
 /-- General polynomial-time basis instantiation yielding an `IsPPTOn` approximate sampler
 within `R a / 2 ^ prec a` statistical distance (unary `width`/`prec` and framed `words`
-bounds follow automatically via `ComputableInO.length_le_time`). -/
+bounds follow automatically via `ComputableInOWithOutput.length_le_time`). -/
 theorem exists_sim_isPPTOn_and_closeTo_of_polyTime
     (hop : ∀ op : B.Op, Turing.MultiTapeTM.ComputableInPolyTime (B.genericModel.checkedOp op)
       encWidthOperands (encSilentOption encNat))
     {p : Program B r} {words : α → List ℕ}
     {width steps prec R Tw Sw Te Se Ts Ss Tp Sp : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words encIn (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
-    (hprec : Turing.MultiTapeTM.ComputableInO prec encIn encUnary Tp Sp)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words encIn (encList encNat) Te Se)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
+    (hprec : Turing.MultiTapeTM.ComputableInOWithOutput prec encIn encUnary Tp Sp)
     (hTw : PolyBounded (fun a => (encIn a).length) Tw)
     (hTe : PolyBounded (fun a => (encIn a).length) Te)
     (hTs : PolyBounded (fun a => (encIn a).length) Ts)
@@ -786,11 +788,14 @@ theorem exists_sim_withinTimeUpTo_and_advantage_le
     {N : B.genericModel.NativePrimitives B.encoding} {d : ℕ} (hN : N.HasDegree d)
     {p : Program B r} {words : ℕ × List Bool → List ℕ}
     {width steps prec R Tw Sw Te Se Ts Ss Tp Sp : ℕ × List Bool → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width (encProd encUnary encBits) encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words (encProd encUnary encBits)
+    (hwidth :
+      Turing.MultiTapeTM.ComputableInOWithOutput width (encProd encUnary encBits) encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words (encProd encUnary encBits)
       (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps (encProd encUnary encBits) encNat Ts Ss)
-    (hprec : Turing.MultiTapeTM.ComputableInO prec (encProd encUnary encBits) encUnary Tp Sp)
+    (hsteps :
+      Turing.MultiTapeTM.ComputableInOWithOutput steps (encProd encUnary encBits) encNat Ts Ss)
+    (hprec :
+      Turing.MultiTapeTM.ComputableInOWithOutput prec (encProd encUnary encBits) encUnary Tp Sp)
     (hfits : ∀ a, InputFits (width a) (words a))
     (hcalls : ∀ a, RandCallsBounded (width a) p (State.init (words a)) (steps a) (R a))
     {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
@@ -834,10 +839,12 @@ theorem negligible_game_advantage_of_withinTime_approx
     (hg2 : ∀ adv n, game2 adv n = (ProbComp.eval (adv n [])).bind (ctx2 n))
     {p : Program B r} {words : ℕ × List Bool → List ℕ}
     {width steps Tw Sw Te Se Ts Ss : ℕ × List Bool → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width (encProd encUnary encBits) encUnary Tw Sw)
-    (hwords : Turing.MultiTapeTM.ComputableInO words (encProd encUnary encBits)
+    (hwidth :
+      Turing.MultiTapeTM.ComputableInOWithOutput width (encProd encUnary encBits) encUnary Tw Sw)
+    (hwords : Turing.MultiTapeTM.ComputableInOWithOutput words (encProd encUnary encBits)
       (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps (encProd encUnary encBits) encNat Ts Ss)
+    (hsteps :
+      Turing.MultiTapeTM.ComputableInOWithOutput steps (encProd encUnary encBits) encNat Ts Ss)
     (hfits : ∀ a, InputFits (width a) (words a))
     {f : RandCfg r → γ} {ext : FiniteRandCfg B r → γ}
     (hden : ∀ cfg : FiniteRandCfg B r, f cfg.denote = ext cfg)
@@ -853,7 +860,7 @@ theorem negligible_game_advantage_of_withinTime_approx
       f <$> runRand (width (n, aux)) p (steps (n, aux)) (.running (State.init (words (n, aux))))
     Crypto.Negligible (fun n => Crypto.Game.advantage (game1 raw n) (game2 raw n)) := by
   intro raw
-  have hprec : Turing.MultiTapeTM.ComputableInO (fun a : ℕ × List Bool => a.1)
+  have hprec : Turing.MultiTapeTM.ComputableInOWithOutput (fun a : ℕ × List Bool => a.1)
       (encProd encUnary encBits) encUnary
       (fun a => (encProd encUnary encBits a).length)
       (fun a => (encProd encUnary encBits a).length) :=

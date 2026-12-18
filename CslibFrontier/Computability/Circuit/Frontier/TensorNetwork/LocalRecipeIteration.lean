@@ -84,7 +84,7 @@ def addrOrder (O : ∀ v, step.ShrinkOrders v)
 
 variable {K : Type} [Field K] (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
   (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
   (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) (O : step.ShrinkOrders v)
   {k : ℕ} {scalar : Fin k → K}

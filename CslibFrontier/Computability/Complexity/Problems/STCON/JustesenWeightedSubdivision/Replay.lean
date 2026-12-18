@@ -133,7 +133,7 @@ theorem configurationJustesenSubdivisionEdge_choice_bounds
     have hbound := hstate _ (List.length_take .. ▸ Nat.min_le_left 3 bits.length)
     exact (Nat.add_le_add_right hbound 1).trans (by omega)
 
-open MultiTapeTM.ComputableInSpace
+open MultiTapeTM.ComputableInSpaceWithOutput
 open NondeterministicQueryMachine (encReadChoice)
 
 /-- The binary-choice edge callback and its optional reply decoder use linear workspace.
@@ -142,10 +142,10 @@ theorem justesenWeightedSubdivisionChoice_parts_inSpace (ntm : MultiTapeNTM k Bo
     let M := (justesenWeightedSubdivisionCallback ntm).withRejectingChoice
     let enc := encSilentOption encJustesenSubdivisionState
     let encNext := encProd enc encReadChoice
-    ComputableInSpace M.query enc encNat (fun s => (enc s).length) ∧
-    ComputableInSpace M.next encNext enc (fun p => (encNext p).length) ∧
-    ComputableInSpace M.halted enc encBool (fun s => (enc s).length) ∧
-    ComputableInSpace (fun s => s.map callbackVerdict) enc (encSilentOption encBool)
+    ComputableInSpaceWithOutput M.query enc encNat (fun s => (enc s).length) ∧
+    ComputableInSpaceWithOutput M.next encNext enc (fun p => (encNext p).length) ∧
+    ComputableInSpaceWithOutput M.halted enc encBool (fun s => (enc s).length) ∧
+    ComputableInSpaceWithOutput (fun s => s.map callbackVerdict) enc (encSilentOption encBool)
       (fun s => (enc s).length) := by
   obtain ⟨hq, hn, hh, _, _⟩ := justesenWeightedSubdivisionCallback_parts_inSpace ntm
   obtain ⟨hq, hn, hh⟩ := QueryMachine.withRejectingChoice_parts_inSpace _ _ hq hn hh

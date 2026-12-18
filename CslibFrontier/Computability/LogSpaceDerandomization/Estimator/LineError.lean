@@ -41,7 +41,8 @@ for a retention environment. Both cases of the scale, coarse and fine, are combi
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation NormalizedMoments
 open scoped BigOperators
@@ -73,6 +74,33 @@ theorem lineScale_nonneg (a k : ℕ) : 0 ≤ lineScale P a k := by
   have := rate_pos k
   unfold lineScale
   positivity
+
+/-- The scale of a line is bounded by its offset, for all exponents. -/
+theorem lineScale_le_pow (a k : ℕ) :
+    lineScale P a k ≤ (2 : ℝ) ^ (lineOffset a k).natAbs := by
+  rcases le_total k a with h | h
+  · have hd := (gridMass_pos (P := P) a).ne'
+    have hoff : (lineOffset a k).natAbs = 4 * (a - k) := by unfold lineOffset; omega
+    rw [lineScale, max_eq_left h, div_self hd, mul_one, hoff, pow_mul]
+    have hr : rate k / rate a = ((2 : ℝ) ^ 4) ^ (a - k) := by
+      rw [rate_div_eq, show (lineOffset a k : ℤ) = ((4 * (a - k) : ℕ) : ℤ) by
+        unfold lineOffset; omega]
+      rw [show ((((4 * (a - k) : ℕ) : ℤ)) : ℝ) = ((4 * (a - k) : ℕ) : ℝ) by norm_cast,
+        Real.rpow_natCast, pow_mul]
+    rw [hr]
+  · have hr : rate k / rate a * ((2 : ℝ) ^ (k - a)) ^ 4 = 1 := by
+      rw [rate_div_eq, show (lineOffset a k : ℤ) = -((4 * (k - a) : ℕ) : ℤ) by
+        unfold lineOffset; omega]
+      rw [show ((-(((4 * (k - a) : ℕ) : ℤ)) : ℤ) : ℝ) = -((4 * (k - a) : ℕ) : ℝ) by norm_cast,
+        Real.rpow_neg (by norm_num), Real.rpow_natCast, ← pow_mul, mul_comm (k - a) 4]
+      exact inv_mul_cancel₀ (by positivity)
+    rw [lineScale, max_eq_right h]
+    have h0 : 0 ≤ rate k / rate a := (div_pos (rate_pos k) (rate_pos a)).le
+    calc rate k / rate a * (gridMass P a / gridMass P k)
+        ≤ rate k / rate a * ((2 : ℝ) ^ (k - a)) ^ 4 :=
+          mul_le_mul_of_nonneg_left (gridMass_div_le h) h0
+      _ = 1 := hr
+      _ ≤ _ := one_le_pow₀ (by norm_num)
 
 theorem gridMass_le (H : Horizon P) {k : ℕ} (hk : k ≤ H.maxExponent) :
     gridMass P k ≤ 16 * rate k := side_div_pow_four_le H hk
@@ -419,4 +447,4 @@ theorem Pays.sub_le_zero {M : ℕ} {δ : ℝ} {E : ℕ → ℝ} (hE : Pays M 0 �
     E m + E (m + 1) ≤ 4 * δ * 2 ^ (M - (m + 1)) := by
   simpa using hE.sub_le hδ hm
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

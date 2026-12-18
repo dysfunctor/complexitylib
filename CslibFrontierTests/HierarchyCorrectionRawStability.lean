@@ -9,8 +9,8 @@ import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionRa
 
 /-! Nonzero RAW/PREP perturbations of the actual correction, on one shared environment. -/
 set_option linter.privateModule false
-open Finset Cslib Matrix Matrix.HierarchyParams
-open Matrix.HierarchyParams.H4RankEnvironment
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.LogSpaceDerandomization.HierarchyParams
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 open scoped BigOperators
 noncomputable section
 attribute [local instance] Classical.propDecidable

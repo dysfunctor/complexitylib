@@ -33,7 +33,7 @@ amount of state, so it applies to streaming and multi-pass folds alike.
 ## Main results
 
 * `Turing.MultiTapeTM.Translator.foldl_lift`: the lifted fold folds over the events.
-* `Turing.MultiTapeTM.ComputableInO.lift`: the lifted step is computable.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.lift`: the lifted step is computable.
 -/
 
 namespace Turing.MultiTapeTM
@@ -139,7 +139,7 @@ public lemma length_run_take_le (q : Q) (w : List Bool) (k : ℕ) :
 
 end Translator
 
-namespace ComputableInO
+namespace ComputableInOWithOutput
 
 variable {Q E σ : Type} [Finite Q] [Inhabited E] {encQ : Q ↪ List Bool}
   {encE : E ↪ List Bool} {encS : σ ↪ List Bool} {next : σ × E → σ} {T S : σ × E → ℕ}
@@ -147,8 +147,8 @@ variable {Q E σ : Type} [Finite Q] [Inhabited E] {encQ : Q ↪ List Bool}
 /-- **The lifted step is computable**, within the bounds of the inner step on the emitted
 event, if any, plus the length of its input. -/
 public theorem lift (tr : Translator Q E)
-    (h : ComputableInO next (encProd encS encE) encS T S) :
-    ComputableInO (tr.lift next) (encProd (encProd encQ encS) encBool) (encProd encQ encS)
+    (h : ComputableInOWithOutput next (encProd encS encE) encS T S) :
+    ComputableInOWithOutput (tr.lift next) (encProd (encProd encQ encS) encBool) (encProd encQ encS)
       (fun p => (encProd (encProd encQ encS) encBool p).length +
         (tr.step p.1.1 p.2).2.elim 0 fun e => T (p.1.2, e))
       (fun p => (encProd (encProd encQ encS) encBool p).length +
@@ -173,7 +173,7 @@ public theorem lift (tr : Translator Q E)
     have := hl p
     cases h : (tr.step p.1.1 p.2).2 <;> simp only [Function.comp_apply, h] <;> simp <;> omega
 
-end ComputableInO
+end ComputableInOWithOutput
 
 /-! ### Bounds -/
 
@@ -240,12 +240,12 @@ public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' �
     {init : γ → σ} {next : σ × E → σ} {passEmit : σ → ε'} {passEnd : σ → σ} {cont : σ → Bool}
     {finish : σ → φ} {g : γ → ω} {passes : γ → ℕ} {TI SI : γ → ℕ} {T S : σ × E → ℕ}
     {TPE SPE TPN SPN TC SC TF SF : σ → ℕ}
-    (hinit : ComputableInO init encIn encS TI SI)
-    (hnext : ComputableInO next (encProd encS encE) encS T S)
-    (hpassEmit : ComputableInO passEmit encS encE' TPE SPE)
-    (hpassEnd : ComputableInO passEnd encS encS TPN SPN)
-    (hcont : ComputableInO cont encS encBool TC SC)
-    (hfinish : ComputableInO finish encS encF TF SF)
+    (hinit : ComputableInOWithOutput init encIn encS TI SI)
+    (hnext : ComputableInOWithOutput next (encProd encS encE) encS T S)
+    (hpassEmit : ComputableInOWithOutput passEmit encS encE' TPE SPE)
+    (hpassEnd : ComputableInOWithOutput passEnd encS encS TPN SPN)
+    (hcont : ComputableInOWithOutput cont encS encBool TC SC)
+    (hfinish : ComputableInOWithOutput finish encS encF TF SF)
     (hpasses : ∀ x, ∀ i ≤ passes x,
       cont (passState (init x) next passEnd (tr.events (encIn x)) (i + 1)) = decide (i < passes x))
     (hg : ∀ x, encOut (g x) = ((List.range (passes x + 1)).map fun i =>
@@ -286,18 +286,18 @@ public theorem ComputableInTimeAndSpace.multiPassFold_translate {Q E σ γ ε' �
     (isEmpty_or_nonempty Q).elim (fun _ => ⟨0, isEmptyElim⟩) fun _ =>
       (Finite.exists_max fun q => (encQ q).length).elim fun _ hq => ⟨_, hq⟩
   -- the parts on the states with the translator
-  have hpre : ComputableInO (fun s : σ => (tr.q₀, s)) encS (encProd encQ encS)
+  have hpre : ComputableInOWithOutput (fun s : σ => (tr.q₀, s)) encS (encProd encQ encS)
       (fun s => (encS s).length + (encS s).length)
       (fun s => (encS s).length + (encS s).length) :=
-    ComputableInO.append (enc₂ := encS) (f₂ := id) (g := fun s => (tr.q₀, s))
+    ComputableInOWithOutput.append (enc₂ := encS) (f₂ := id) (g := fun s => (tr.q₀, s))
       (encOut := encProd encQ encS)
       (.of_linear (.const (encMid := encDelimited encQ) tr.q₀)) (.of_linear (.of_eq fun _ => rfl))
       fun s => by simp
-  have hsnd := ComputableInO.snd encQ encS
+  have hsnd := ComputableInOWithOutput.snd encQ encS
   obtain ⟨cI, hI : ComputableInTimeAndSpace (fun x => (tr.q₀, init x)) encIn
     (encProd encQ encS) _ _, -⟩ := hpre.comp hinit
-  obtain ⟨cN, hN, -⟩ := ComputableInO.lift (encQ := encQ) tr hnext
-  obtain ⟨cE, hE, -⟩ := ComputableInO.const (α := (Q × σ) × Bool)
+  obtain ⟨cN, hN, -⟩ := ComputableInOWithOutput.lift (encQ := encQ) tr hnext
+  obtain ⟨cE, hE, -⟩ := ComputableInOWithOutput.const (α := (Q × σ) × Bool)
     (encIn := encProd (encProd encQ encS) encBool) (encMid := encBits) ([] : List Bool)
   obtain ⟨cPE, hPE : ComputableInTimeAndSpace (fun p : Q × σ => passEmit p.2)
     (encProd encQ encS) encE' _ _, -⟩ := hpassEmit.comp hsnd

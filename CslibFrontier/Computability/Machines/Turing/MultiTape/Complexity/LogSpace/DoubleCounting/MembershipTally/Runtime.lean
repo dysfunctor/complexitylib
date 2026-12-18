@@ -53,7 +53,7 @@ public section
 
 namespace Turing.DoubleCounting.MembershipTally
 
-open Cslib.DoubleCounting MultiTapeTM ComputableInSpace
+open Cslib.DoubleCounting MultiTapeTM ComputableInSpaceWithOutput
 open Turing.DoubleCounting.BoundedWalk
 
 variable {κ τ : Type} (edge : QueryMachine τ) (start : κ → ℕ → ℕ → τ)
@@ -318,17 +318,19 @@ local notation "T" => encState (Runtime.encState encK encCallee)
 /-- Initialize a retained tally within the common budget for the context and query producers. -/
 theorem retainedInitial_budget {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ}
     {walkContext : α → κ} {params : α → Context}
-    (hcontext : ComputableInSpace walkContext encIn encK budget)
-    (hparams : ComputableInSpace params encIn encContext budget) :
-    ComputableInSpace (fun a => retainedInitial (τ := τ) (walkContext a) (params a))
+    (hcontext : ComputableInSpaceWithOutput walkContext encIn encK budget)
+    (hparams : ComputableInSpaceWithOutput params encIn encContext budget) :
+    ComputableInSpaceWithOutput (fun a => retainedInitial (τ := τ) (walkContext a) (params a))
       encIn E budget := by
   have := initial_inSpace (Runtime.encState encK encCallee)
   space [retainedInitial]
 
 /-- Read the active walk's original-input query position in linear workspace. -/
 theorem retainedMachine_query_inSpace (ctx : Context)
-    (hquery : ComputableInSpace edge.query encCallee encNat (fun s => (encCallee s).length)) :
-    ComputableInSpace (retainedMachine edge start verdict clock initialWalk context ctx).query
+    (hquery :
+      ComputableInSpaceWithOutput edge.query encCallee encNat (fun s => (encCallee s).length)) :
+    ComputableInSpaceWithOutput
+      (retainedMachine edge start verdict clock initialWalk context ctx).query
       E encNat (fun s => (E s).length) := by
   have ht := query_inSpace _ ctx (Runtime.machine edge start verdict clock initialWalk)
     (enterRuntimeWalk edge start verdict clock context) Runtime.remainingFuel
@@ -337,7 +339,8 @@ theorem retainedMachine_query_inSpace (ctx : Context)
 
 /-- Detect the terminal phase of the retained tally in linear workspace. -/
 theorem retainedMachine_halted_inSpace (ctx : Context) :
-    ComputableInSpace (retainedMachine edge start verdict clock initialWalk context ctx).halted
+    ComputableInSpaceWithOutput
+      (retainedMachine edge start verdict clock initialWalk context ctx).halted
       E encBool (fun s => (E s).length) := by
   have ht := halted_inSpace (Runtime.encState encK encCallee) ctx
     (Runtime.machine edge start verdict clock initialWalk)
@@ -346,13 +349,15 @@ theorem retainedMachine_halted_inSpace (ctx : Context) :
 
 /-- Decode the optional membership reply without changing the passing negative value. -/
 theorem retainedReply_inSpace :
-    ComputableInSpace retainedReply E (encSilentOption encBool) (fun s => (E s).length) := by
+    ComputableInSpaceWithOutput retainedReply E (encSilentOption encBool) (fun s => (E s).length) :=
+      by
   have := reply_inSpace (Runtime.encState encK encCallee)
   space [retainedReply]
 
 private theorem enterRuntimeWalk_inSpace :
     let encIn := encProd encK encRegisters
-    ComputableInSpace (fun p : κ × Registers => enterRuntimeWalk edge start verdict clock p.1 p.2)
+    ComputableInSpaceWithOutput
+      (fun p : κ × Registers => enterRuntimeWalk edge start verdict clock p.1 p.2)
       encIn (Runtime.encState encK encCallee) (fun p => (encIn p).length) := by
   let encIn := encProd encK encRegisters
   let dimension (p : κ × Registers) :=
@@ -360,17 +365,17 @@ private theorem enterRuntimeWalk_inSpace :
   have hdpos (p : κ × Registers) : 0 < dimension p := by
     unfold dimension
     split <;> omega
-  have hvalid : ComputableInSpace
+  have hvalid : ComputableInSpaceWithOutput
       (fun p : κ × Registers => decide (p.2.context.source < p.2.context.size) &&
         decide (p.2.cursor < p.2.context.size)) encIn encBool (fun p => (encIn p).length) := by
     space
-  have hentry : ComputableInSpace
+  have hentry : ComputableInSpaceWithOutput
       (fun p : κ × Registers => Runtime.entryRanks edge start verdict clock p.1 (hdpos p)
         p.2.context.source p.2.cursor p.2.context.radius)
       encIn (Runtime.encState encK encCallee) (fun p => (encIn p).length) :=
     Runtime.entryRanks_budget edge start verdict clock encK encCallee hdpos
       (by space) (by space [dimension]) (by space) (by space) (by space)
-  have hreject : ComputableInSpace
+  have hreject : ComputableInSpaceWithOutput
       (fun p : κ × Registers => (⟨p.1, 1, Nat.zero_lt_one, .done none⟩ : Runtime.State κ τ))
       encIn (Runtime.encState encK encCallee) (fun p => (encIn p).length) :=
     Runtime.state_budget encK encCallee (by space) (by space) (by space)
@@ -387,15 +392,18 @@ private theorem enterRuntimeWalk_inSpace :
 open NondeterministicQueryMachine (encReadChoice) in
 /-- Step the retained tally in linear workspace from the adjacency callback certificates. -/
 theorem retainedMachine_next_inSpace (ctx : Context)
-    (hstart : ComputableInSpace (fun (k, u, v) => start k u v)
+    (hstart : ComputableInSpaceWithOutput (fun (k, u, v) => start k u v)
       (BoundedWalk.encStartRequest encK) encCallee
       (fun p => (BoundedWalk.encStartRequest encK p).length))
-    (hnext : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
+    (hnext : ComputableInSpaceWithOutput edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
-    (hhalted : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
-    (hverdict : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length)) :
+    (hhalted :
+      ComputableInSpaceWithOutput edge.halted encCallee encBool (fun s => (encCallee s).length))
+    (hverdict :
+      ComputableInSpaceWithOutput verdict encCallee encBool (fun s => (encCallee s).length)) :
     let encStep := encProd E encReadChoice
-    ComputableInSpace (retainedMachine edge start verdict clock initialWalk context ctx).next
+    ComputableInSpaceWithOutput
+      (retainedMachine edge start verdict clock initialWalk context ctx).next
       encStep E (fun p => (encStep p).length) := by
   have hstep := next_withParameter_inSpace encK (Runtime.encState encK encCallee)
     ctx (Runtime.machine edge start verdict clock initialWalk)
@@ -405,7 +413,7 @@ theorem retainedMachine_next_inSpace (ctx : Context)
       hhalted hverdict)
     (Runtime.halted_inSpace edge start verdict clock initialWalk encK encCallee)
     (Runtime.remainingFuel_inSpace encK encCallee)
-  have hp : ComputableInSpace
+  have hp : ComputableInSpaceWithOutput
       (fun p : RetainedState κ τ × Option Bool × Bool => (p.1.tally, p.1.walkContext, p.2))
       (encProd E encReadChoice) (encProd T (encProd encK encReadChoice))
       (fun p => (encProd E encReadChoice p).length) := by space
@@ -415,7 +423,8 @@ theorem retainedMachine_next_inSpace (ctx : Context)
 
 /-- The tally accepts exactly when its terminal state carries a membership reply. -/
 theorem retainedMachine_accept_inSpace (ctx : Context) :
-    ComputableInSpace (retainedMachine edge start verdict clock initialWalk context ctx).accept
+    ComputableInSpaceWithOutput
+      (retainedMachine edge start verdict clock initialWalk context ctx).accept
       E encBool (fun s => (E s).length) :=
   (budget_optionIsSome (retainedReply_inSpace encK encCallee)).of_enc_eq fun _ => rfl
 
@@ -423,17 +432,17 @@ open NondeterministicQueryMachine in
 /-- Compile the retained tally using the state bound for every selector branch. -/
 theorem retainedMachine_exists_routines {α : Type} (enc : α ↪ List Bool) (S : α → ℕ)
     (ctx : Context) (walkContext : α → κ) (params : α → Context)
-    (hcontext : ComputableInSpace walkContext enc encK S)
-    (hparams : ComputableInSpace params enc encContext S)
+    (hcontext : ComputableInSpaceWithOutput walkContext enc encK S)
+    (hparams : ComputableInSpaceWithOutput params enc encContext S)
     (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hstart : ComputableInSpace (fun (k, u, v) => start k u v)
+    (hstart : ComputableInSpaceWithOutput (fun (k, u, v) => start k u v)
       (BoundedWalk.encStartRequest encK) encCallee
       (fun p => (BoundedWalk.encStartRequest encK p).length))
-    (hq : ComputableInSpace edge.query encCallee encNat (fun s => (encCallee s).length))
-    (hn : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
+    (hq : ComputableInSpaceWithOutput edge.query encCallee encNat (fun s => (encCallee s).length))
+    (hn : ComputableInSpaceWithOutput edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
-    (hh : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
-    (hv : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length))
+    (hh : ComputableInSpaceWithOutput edge.halted encCallee encBool (fun s => (encCallee s).length))
+    (hv : ComputableInSpaceWithOutput verdict encCallee encBool (fun s => (encCallee s).length))
     (hsource : ∀ a, (params a).source < (params a).size)
     (calleeBound : α → ℕ)
     (hcallee : ∀ a, ∀ u v : Fin (params a).size, ∀ t ≤ clock,

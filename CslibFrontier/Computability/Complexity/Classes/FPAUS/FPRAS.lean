@@ -69,69 +69,26 @@ private structure EstInput (α : Type) where
   /-- Unary failure parameter `t`. -/
   trials : ℕ
 
+variable {α : Type}
+
 /-- Encoding of `EstInput α` matching `encProd enc (encProd encUnary encUnary)`. -/
-private enc_structure encInput (α : Type) (enc : α ↪ List Bool) : EstInput α where
+private enc_structure encInput (enc : α ↪ List Bool) : EstInput α where
   inst : enc, prec : encUnary, trials : encUnary
 
-/-- The estimator state `(inst, num, den)`, with numerator and denominator in binary. -/
-private structure EstState (α : Type) where
-  /-- Current reduced instance `y`. -/
-  inst : α
-  /-- Binary numerator `num`. -/
-  num : ℕ
-  /-- Binary denominator `den`. -/
-  den : ℕ
-
-/-- Encoding of `EstState α` matching `encProd enc (encProd encNat encNat)`. -/
-private enc_structure encState (α : Type) (enc : α ↪ List Bool) : EstState α where
-  inst : enc, num : encNat, den : encNat
-
-variable {α : Type} {enc : α ↪ List Bool} {W : α → Finset (List Bool)}
+variable {enc : α ↪ List Bool} {W : α → Finset (List Bool)}
   (R : SelfReducible enc W)
-
-private def EstState.toTuple (s : EstState α) : State α := (s.inst, s.num, s.den)
-
-private def EstState.ofTuple (s : State α) : EstState α := ⟨s.1, s.2.1, s.2.2⟩
-
-private def estNext (N : ℕ) (s : EstState α) (c₀ c₁ : ℕ) : EstState α :=
-  ⟨R.child s.inst (decide (c₀ < c₁)), s.num * N, s.den * max (max c₀ c₁) 1⟩
-
-private noncomputable def estStep (S : α → ℕ → ProbComp (Option (List Bool)))
-    (ℓ p t : ℕ) (s : EstState α) : ProbComp (EstState α) := do
-  let c₀ ← OracleComp.countTrue (sampleCount ℓ p t)
-    (startsWith false <$> S s.inst (tolerance ℓ p))
-  (R.estNext (sampleCount ℓ p t) s c₀) <$> OracleComp.countTrue (sampleCount ℓ p t)
-    (startsWith true <$> S s.inst (tolerance ℓ p))
-
-private theorem estStep_eq (S : α → ℕ → ProbComp (Option (List Bool))) (ℓ p t : ℕ)
-    (s : EstState α) :
-    R.estStep S ℓ p t s = EstState.ofTuple <$> R.step S ℓ p t s.toTuple := by
-  simp only [estStep, step, next, EstState.ofTuple, EstState.toTuple, map_bind, Functor.map_map]
-  rfl
-
-private theorem iterate_estStep_eq (S : α → ℕ → ProbComp (Option (List Bool))) (ℓ p t : ℕ) :
-    ∀ (k : ℕ) (s : EstState α),
-      OracleComp.iterate k (R.estStep S ℓ p t) s =
-        EstState.ofTuple <$> OracleComp.iterate k (R.step S ℓ p t) s.toTuple
-  | 0, _ => by simp [OracleComp.iterate, EstState.ofTuple, EstState.toTuple]
-  | k + 1, s => by
-    rw [OracleComp.iterate, OracleComp.iterate, iterate_estStep_eq S ℓ p t k s,
-      map_bind, bind_map_left]
-    congr 1
-    funext s'
-    exact R.estStep_eq S ℓ p t (EstState.ofTuple s')
 
 /-! ### Deterministic parts -/
 
 private theorem computableInPolyTime_tolerance :
     ComputableInPolyTime (fun a : EstInput α => tolerance (R.len a.inst) a.prec)
-      (encInput α enc) encUnary := by
+      (encInput enc) encUnary := by
   have _ := R.len_polytime
   polytime [tolerance]
 
 private theorem computableInPolyTime_sampleCount :
     ComputableInPolyTime (fun a : EstInput α => sampleCount (R.len a.inst) a.prec a.trials)
-      (encInput α enc) encUnary := by
+      (encInput enc) encUnary := by
   have _ := R.len_polytime
   polytime [sampleCount, tolerance]
 
@@ -151,79 +108,68 @@ variable {S : α → ℕ → ProbComp (Option (List Bool))}
 private theorem isPPTOn_sample
     (hS : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S))
     (b : Bool) :
-    IsPPTOn (encProd (encInput α enc) (encState α enc)) encBool
-      (fun r : EstInput α × EstState α =>
+    IsPPTOn (encProd (encInput enc) (encState enc)) encBool
+      (fun r : EstInput α × State α =>
         startsWith b <$> S r.2.inst (tolerance (R.len r.1.inst) r.1.prec)) := by
   have _ := R.computableInPolyTime_tolerance
   exact (hS.preprocess (by polytime : ComputableInPolyTime
-      (fun r : EstInput α × EstState α => (r.2.inst, tolerance (R.len r.1.inst) r.1.prec))
-      (encProd (encInput α enc) (encState α enc)) (encProd enc encUnary))).map
+      (fun r : EstInput α × State α => (r.2.inst, tolerance (R.len r.1.inst) r.1.prec))
+      (encProd (encInput enc) (encState enc)) (encProd enc encUnary))).map
     (computableInPolyTime_startsWith b)
 
 /-- One level of the estimator is strict PPT on the captured input and the current state. -/
 private theorem isPPTOn_step
     (hS : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S)) :
-    IsPPTOn (encProd (encInput α enc) (encState α enc)) (encState α enc)
-      (fun r : EstInput α × EstState α =>
-        R.estStep S (R.len r.1.inst) r.1.prec r.1.trials r.2) := by
+    IsPPTOn (encProd (encInput enc) (encState enc)) (encState enc)
+      (fun r : EstInput α × State α =>
+        R.step S (R.len r.1.inst) r.1.prec r.1.trials r.2) := by
   have hsc := R.computableInPolyTime_sampleCount
   have hN : ComputableInPolyTime
-      (fun r : EstInput α × EstState α => sampleCount (R.len r.1.inst) r.1.prec r.1.trials)
-      (encProd (encInput α enc) (encState α enc)) encUnary := by realize_ppt
+      (fun r : EstInput α × State α => sampleCount (R.len r.1.inst) r.1.prec r.1.trials)
+      (encProd (encInput enc) (encState enc)) encUnary := by realize_ppt
   exact IsPPTOn.bind_with (IsPPTOn.countTrue (R.isPPTOn_sample hS false) hN)
     (IsPPTOn.map_with ((IsPPTOn.countTrue (R.isPPTOn_sample hS true) hN).preprocess (.fst _ _))
-      (by realize_ppt [estNext]))
+      (by realize_ppt [next]))
 
 private theorem isPPTOn_estimate_struct
     (hS : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S)) :
-    IsPPTOn (encInput α enc) (encProd encNat encNat)
+    IsPPTOn (encInput enc) (encProd encNat encNat)
       (fun a : EstInput α => R.estimate S a.inst a.prec a.trials) := by
   set N : EstInput α → ℕ := fun a => sampleCount (R.len a.inst) a.prec a.trials with hN_def
   have _ := R.len_polytime
   have _ := R.computableInPolyTime_sampleCount
-  have hpowc : ComputableInPolyTime (fun a : EstInput α => N a ^ R.len a.inst) (encInput α enc)
+  have hpowc : ComputableInPolyTime (fun a : EstInput α => N a ^ R.len a.inst) (encInput enc)
       encNat := by polytime [N]
-  have hloop := IsPPTOn.iterateWith_spec (input := encInput α enc)
-    (stateEncoding := encState α enc)
-    (step := fun a => R.estStep S (R.len a.inst) a.prec a.trials)
+  have hloop := IsPPTOn.iterateWith_spec (input := encInput enc)
+    (stateEncoding := encState enc)
+    (step := fun a => R.step S (R.len a.inst) a.prec a.trials)
     (by polytime : ComputableInPolyTime (fun a : EstInput α => R.len a.inst)
-      (encInput α enc) encUnary)
-    (by polytime : ComputableInPolyTime (fun a : EstInput α => (⟨a.inst, 1, 1⟩ : EstState α))
-      (encInput α enc) (encState α enc))
+      (encInput enc) encUnary)
+    (by polytime : ComputableInPolyTime (fun a : EstInput α => (⟨a.inst, 1, 1⟩ : State α))
+      (encInput enc) (encState enc))
     (R.isPPTOn_step hS)
     (fun a i s => R.len s.inst + i = R.len a.inst ∧ (enc s.inst).length ≤ (enc a.inst).length ∧
       s.num ≤ N a ^ i ∧ s.den ≤ N a ^ i)
     (fun _ => ⟨by simp, le_rfl, by simp, by simp⟩)
     (fun a i s _ ⟨hlen, henc, hnum, hden⟩ _ hs' => by
-      rw [R.estStep_eq, ProbComp.eval_map, PMF.mem_support_map_iff] at hs'
-      obtain ⟨s₀, hs₀, rfl⟩ := hs'
-      obtain ⟨c₀, c₁, hc₀, hc₁, rfl⟩ := R.mem_support_step hs₀
+      obtain ⟨c₀, c₁, hc₀, hc₁, rfl⟩ := R.mem_support_step hs'
       have hpos : 0 < R.len s.inst := by omega
-      simp only [EstState.ofTuple, EstState.toTuple, next, pow_succ, R.len_child s.inst hpos]
+      simp only [next, pow_succ, R.len_child s.inst hpos]
       exact ⟨by omega, (R.length_child_le s.inst hpos _).trans henc, Nat.mul_le_mul hnum le_rfl,
         Nat.mul_le_mul hden (max_le (max_le hc₀ hc₁) (sampleCount_pos _ _ _))⟩)
-    (by growth_poly : PolyBounded (fun a => (encInput α enc a).length)
-      (fun a => 3 * (encInput α enc a).length + 4 * (encNat (N a ^ R.len a.inst)).length + 2))
+    (by growth_poly : PolyBounded (fun a => (encInput enc a).length)
+      (fun a => 3 * (encInput enc a).length + 4 * (encNat (N a ^ R.len a.inst)).length + 2))
     (fun a i s hi ⟨_, henc, hnum, hden⟩ => by
       have hmono : N a ^ i ≤ N a ^ R.len a.inst :=
         Nat.pow_le_pow_right (sampleCount_pos _ _ _) hi
       have h1 := length_encNat_mono (hnum.trans hmono)
       have h2 := length_encNat_mono (hden.trans hmono)
       enc_len [encInput_apply, encState_apply])
-  have hmap : IsPPTOn (encInput α enc) (encProd encNat encNat)
-      (fun a : EstInput α =>
-        (fun s : EstState α => (if [] ∈ W s.inst then s.num else 0, s.den)) <$>
-          OracleComp.iterate (R.len a.inst) (R.estStep S (R.len a.inst) a.prec a.trials)
-            ⟨a.inst, 1, 1⟩) := by
-    refine hloop.1.map ?_
-    have _ := R.nil_mem_polytime
-    rw [show (fun s : EstState α => (if [] ∈ W s.inst then s.num else 0, s.den)) =
-      fun s => (if decide ([] ∈ W s.inst) = true then s.num else 0, s.den) by simp]
-    polytime
-  convert hmap using 1
-  funext a
-  simp only [estimate, R.iterate_estStep_eq, Functor.map_map, EstState.ofTuple, EstState.toTuple]
-  rfl
+  refine hloop.1.map ?_
+  have _ := R.nil_mem_polytime
+  rw [show (fun s : State α => (if [] ∈ W s.inst then s.num else 0, s.den)) =
+    fun s => (if decide ([] ∈ W s.inst) = true then s.num else 0, s.den) by simp]
+  polytime
 
 /-- **The sampling-to-counting estimator is strict PPT** on the instance and the unary parameters
 `p` and `t`, with the estimate written in binary. The state invariant: after `i` levels the
@@ -235,7 +181,7 @@ theorem isPPTOn_estimate
   (R.isPPTOn_estimate_struct hS).preprocess
     (by polytime : ComputableInPolyTime
       (fun a : α × ℕ × ℕ => (⟨a.1, a.2.1, a.2.2⟩ : EstInput α))
-      (encProd enc (encProd encUnary encUnary)) (encInput α enc))
+      (encProd enc (encProd encUnary encUnary)) (encInput enc))
 
 /-- **An almost uniform sampler gives an approximate counter**: for a one-bit self-reducible
 witness family, a fully polynomial almost uniform sampler `S` yields a fully polynomial randomized

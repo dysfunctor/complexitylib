@@ -155,11 +155,11 @@ private theorem length_encNat_clock_le (d y : ℕ) :
 
 /-- The simulation runs within time polynomial in the description, the input and the
 certificate. -/
-private theorem exists_computableInO_accepts (d : ℕ) : ∃ D, ComputableInO
+private theorem exists_computableInO_accepts (d : ℕ) : ∃ D, ComputableInOWithOutput
     (fun q : List Bool × List Bool × List Bool => accepts d q.1 q.2.1 q.2.2)
     (encProd encBits (encProd encBits encBits)) encBool (accBound d D) (accBound d D) := by
   have hclock := (timeConstructible_succ_pow (d + 3)).computableInO.comp
-    ((ComputableInO.snd encBits (encProd encBits encBits)).fst')
+    ((ComputableInOWithOutput.snd encBits (encProd encBits encBits)).fst')
   obtain ⟨D, h⟩ := Diagonal.exists_computableInO_lazyAccepts
     (fun y _ => (y.length + 1) ^ (d + 3)) d hclock
     (fun y v => (length_encNat_clock_le d y.length).trans
@@ -175,7 +175,7 @@ private theorem exists_computableInO_accepts (d : ℕ) : ∃ D, ComputableInO
 
 /-- The brute force at the end of an interval runs within time exponential in the description,
 the input and the certificate length. -/
-private theorem exists_computableInO_brute (d : ℕ) : ∃ K, ComputableInO
+private theorem exists_computableInO_brute (d : ℕ) : ∃ K, ComputableInOWithOutput
     (fun q : List Bool × List Bool =>
       (Cslib.BitString.enumList (certLen d q.2.length)).any (accepts d q.1 q.2))
     (encProd encBits encBits) encBool
@@ -198,7 +198,7 @@ private def cheap (d : ℕ) (p : List Bool × List Bool) : ℕ :=
 cost of the branch taken: the simulation, or the brute force at the end of an interval. -/
 private theorem exists_computableInO_verifier (d : ℕ) :
     ∃ (D K : ℕ) (S : List Bool × List Bool → ℕ),
-    ComputableInO (verifier d) (encProd encBits encBits) encBool
+    ComputableInOWithOutput (verifier d) (encProd encBits encBits) encBool
       (fun p => cheap d p + if Diagonal.shortDesc (undelimit p.1) then
         (cheap d p + if Nat.size (p.1.length + 1) ≤ clock d (2 * (undelimit p.1).length + 1) then
           cheap d p + accBound d D (undelimit (undelimit p.1), p.1 ++ [false], p.2)
@@ -209,9 +209,10 @@ private theorem exists_computableInO_verifier (d : ℕ) :
         else cheap d p) S := by
   obtain ⟨D, hacc⟩ := exists_computableInO_accepts d
   obtain ⟨K, hbrute⟩ := exists_computableInO_brute d
-  have hE := (ComputableInO.natToUnary.mono_time 1 (T' := fun n => (n + 1) ^ 2)
+  have hE := (ComputableInOWithOutput.natToUnary.mono_time 1 (T' := fun n => (n + 1) ^ 2)
     fun n => by nlinarith).comp ((timeConstructible_succ_pow (d + 3)).computableInO.comp
-      (by fun_prop : ComputableInO (fun p : List Bool × List Bool => delimit (undelimit p.1))
+      (by fun_prop :
+        ComputableInOWithOutput (fun p : List Bool × List Bool => delimit (undelimit p.1))
         (encProd encBits encBits) encBits _ _))
   -- the numeric facts about the tests
   set G := 2 ^ (d + 3)
@@ -251,9 +252,10 @@ input, since `n + 1 = 2 ^ ((P + 1) ^ (d + 3))` there. -/
 theorem lazyDiagonal_mem_NTIME (d : ℕ) :
     lazyDiagonal d ∈ NTIME encBits fun n => (n + 1) ^ (6 * d + 14) := by
   obtain ⟨D, K, S, hV⟩ := exists_computableInO_verifier d
-  have hℓ := ((ComputableInO.natToUnary.mono_time 1 (T' := fun n => (n + 1) ^ 2)
+  have hℓ := ((ComputableInOWithOutput.natToUnary.mono_time 1 (T' := fun n => (n + 1) ^ 2)
     fun n => by nlinarith).comp ((timeConstructible_succ_pow (d + 2)).computableInO.comp
-      (by fun_prop : ComputableInO (fun x : List Bool => x ++ [false]) encBits encBits _ _))
+      (by fun_prop :
+        ComputableInOWithOutput (fun x : List Bool => x ++ [false]) encBits encBits _ _))
     ).of_enc_eq (encC := encUnary) (g := fun x : List Bool => certLen d (x.length + 1))
       fun x => by simp [certLen]
   obtain ⟨CD, hCD⟩ := PolynomiallyBounded.exists_le_mul_two_pow (p := fun m => (m + 1) ^ D)

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Set.Card
-import Mathlib.Tactic.Linarith
 
 /-!
 # Counting terms of a natural-number arithmetic progression up to a deadline

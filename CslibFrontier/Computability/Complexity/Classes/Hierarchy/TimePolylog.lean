@@ -81,17 +81,17 @@ on inputs of length `n`. It is the diagonal below the cutoff `Nat.size`
 so the bound is that of `Cslib.Complexity.exists_computableInO_cutDiagonal`, with
 `Nat.size n + 1 ≤ 2 * (log (n + 1) + 1)`. -/
 theorem exists_computableInO_timeDiagonal_polylog : ∃ k, ∀ {J : ℕ → ℕ}, TimeConstructible J →
-    ComputableInO (timeDiagonal J) encBits encBool
+    ComputableInOWithOutput (timeDiagonal J) encBits encBool
       (fun x => x.length + (Nat.log 2 (x.length + 1) + 1) ^ k *
         ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1)))
       fun x => x.length + (Nat.log 2 (x.length + 1) + 1) ^ k *
         ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1)) := by
   obtain ⟨k, hk⟩ := exists_computableInO_cutDiagonal
   refine ⟨k, fun {J} hJ => ?_⟩
-  have hℓ : ComputableInO (fun x : List Bool => Nat.size x.length) encBits encNat
+  have hℓ : ComputableInOWithOutput (fun x : List Bool => Nat.size x.length) encBits encNat
       (fun x => x.length + J x.length) fun x => x.length + J x.length :=
     (((ComputableInPolyTime.nat_inO (ComputableInPolyTime.unary_to_binary.comp
-      ComputableInPolyTime.binary_size)).comp ComputableInO.lengthNat).mono 2
+      ComputableInPolyTime.binary_size)).comp ComputableInOWithOutput.lengthNat).mono 2
       (fun x => by omega) fun x => by omega)
   have hJ' := hJ.computableInO.mono_le (T' := fun x => x.length + J x.length)
     (S' := fun x => x.length + J x.length) (fun x => Nat.le_add_left _ _)

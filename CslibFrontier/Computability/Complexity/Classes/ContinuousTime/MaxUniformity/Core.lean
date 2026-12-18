@@ -573,19 +573,19 @@ structure LayeredTCSpec (D : ℕ) where
   wire_layer_lt : ∀ n (g : Fin (numG n)) (j : Fin (op n g.val).arity),
     n ≤ wireAt n g.val j.val → layer n (wireAt n g.val j.val - n) < layer n g.val
   /-- Space-bounded computability of `numG`. -/
-  hnumG : ComputableInSpace numG encNat encNat fun n => (encNat n).length
+  hnumG : ComputableInSpaceWithOutput numG encNat encNat fun n => (encNat n).length
   /-- Space-bounded computability of `maxSlot`. -/
-  hmaxSlot : ComputableInSpace maxSlot encNat encNat fun n => (encNat n).length
+  hmaxSlot : ComputableInSpaceWithOutput maxSlot encNat encNat fun n => (encNat n).length
   /-- Space-bounded computability of `outW`. -/
-  houtW : ComputableInSpace outW encNat encNat fun n => (encNat n).length
+  houtW : ComputableInSpaceWithOutput outW encNat encNat fun n => (encNat n).length
   /-- Space-bounded computability of `(op p.1 p.2).toNat`. -/
-  hopNum : ComputableInSpace (fun p : ℕ × ℕ => (op p.1 p.2).toNat)
+  hopNum : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => (op p.1 p.2).toNat)
     (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length
   /-- Space-bounded computability of `(op p.1 p.2).arity`. -/
-  harity : ComputableInSpace (fun p : ℕ × ℕ => (op p.1 p.2).arity)
+  harity : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => (op p.1 p.2).arity)
     (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length
   /-- Space-bounded computability of `wireAt`. -/
-  hwireAt : ComputableInSpace (fun p : (ℕ × ℕ) × ℕ => wireAt p.1.1 p.1.2 p.2)
+  hwireAt : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ) × ℕ => wireAt p.1.1 p.1.2 p.2)
     (encProd (encProd encNat encNat) encNat) encNat
     fun p => (encProd (encProd encNat encNat) encNat p).length
 

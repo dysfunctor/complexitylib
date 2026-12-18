@@ -39,8 +39,9 @@ structure Parameters where
   /-- The selected blocks cover every step of the guess. -/
   coverage : ∀ T, T ≤ horizon T * blockWidth T
   /-- Native block width from the binary guess. -/
-  blockWidth_inSpace : ComputableInSpace blockWidth encNat encNat (fun T => (encNat T).length)
+  blockWidth_inSpace :
+    ComputableInSpaceWithOutput blockWidth encNat encNat (fun T => (encNat T).length)
   /-- Native horizon from the binary guess. -/
-  horizon_inSpace : ComputableInSpace horizon encNat encNat (fun T => (encNat T).length)
+  horizon_inSpace : ComputableInSpaceWithOutput horizon encNat encNat (fun T => (encNat T).length)
 
 end Turing.MultiTapePTM.BlockComputation.OuterSearch

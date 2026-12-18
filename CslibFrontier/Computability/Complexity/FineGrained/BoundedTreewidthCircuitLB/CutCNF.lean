@@ -31,9 +31,10 @@ Internal module for `CslibFrontier.Computability.Complexity.FineGrained.BoundedT
 Provides:
 * `encFullOp2`, `partialDecoderFullOp2`, and `length_encCode_fullOp2_le`: 5-bit encoding and
   polynomial-time partial decoder for `fullSignature 2 Bool` gates.
-* `hardwirePrefixB2`, `eval_hardwirePrefixB2`, and `treewidth_gateGraph_hardwirePrefixB2_le`:
-  direct prefix hardwiring in `fullSignature 2 Bool` adding `2` constant gates and increasing
-  gate-graph treewidth by at most `2`.
+* `hardwirePrefixB2`, `eval_hardwirePrefixB2`, `treewidth_gateGraph_hardwirePrefixB2_le`, and
+  `exists_cut_hardwirePrefixB2`: direct prefix hardwiring in `fullSignature 2 Bool` adding `2`
+  constant gates, increasing gate-graph treewidth by at most `2`, and preserving gate-cut
+  cardinality and dependency bounds.
 * `buildDepTable`, `circuitCutCNF`, `circuitCutCNF_width_and_vars`,
   `eval_eq_iff_exists_eval_circuitCutCNF`, and polynomial-time certificates
   `computableInPolyTime_buildDepTable` / `computableInPolyTime_circuitCutCNF`: compiling a
@@ -430,6 +431,95 @@ theorem treewidth_gateGraph_hardwirePrefixB2_le (pref : List Bool) {r : ℕ}
     change (insert b0 (insert b1 ((D.bag t).image shift))).card ≤ D.width + 2 + 1
     finset_card
   exact (treewidth_le_width D').trans (hwidth.trans (by omega))
+
+/-- Transporting a gate cut `Cut` of `C` to `hardwirePrefixB2 pref C` by shifting every gate
+index by `+2` (leaving the two constant gates `0` and `1` uncut): the shifted cut preserves
+cardinality and does not increase `residualWireDep` or `gateCheckWireDep` bounds. -/
+theorem exists_cut_hardwirePrefixB2 (pref : List Bool) {r : ℕ}
+    (C : Circuit (fullSignature 2 Bool) (pref.length + r) 1)
+    (Cut : Finset (Fin C.size)) {K_dep K_chk : ℕ}
+    (hres : ∀ w : Wire (pref.length + r) C.size, (residualWireDep C Cut w).card ≤ K_dep)
+    (hchk : ∀ j ∈ Cut, (gateCheckWireDep C Cut j).card ≤ K_chk) :
+    ∃ Cut' : Finset (Fin (hardwirePrefixB2 pref C).size),
+      Cut'.card = Cut.card ∧
+      (∀ w : Wire r (hardwirePrefixB2 pref C).size,
+        (residualWireDep (hardwirePrefixB2 pref C) Cut' w).card ≤ K_dep) ∧
+      (∀ j ∈ Cut', (gateCheckWireDep (hardwirePrefixB2 pref C) Cut' j).card ≤ K_chk) := by
+  let W := hardwirePrefixB2 pref C
+  let shift : Fin C.size → Fin W.size := fun j => ⟨2 + j.val, Nat.add_lt_add_left j.isLt 2⟩
+  have hshift_inj : Function.Injective shift := fun _ _ h =>
+    Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))
+  let Cut' : Finset (Fin W.size) := Cut.image shift
+  have hlt2_res (j : Fin W.size) (hj : j.val < 2) : residualWireDep W Cut' (.gate j) = ∅ := by
+    have harity : ∀ {g : ℕ} (p : Program (fullSignature 2 Bool) (pref.length + r) g)
+        (k : Fin (2 + g)), k.val < 2 →
+        (fullSignature 2 Bool).Arity ((hardwireProgram pref p).lines k).op = 0 := by
+      intro g p
+      induction p with
+      | empty => rintro ⟨_ | _ | _, _⟩ hk <;> first | rfl | omega
+      | @gate g p _ ih =>
+        intro k hk
+        change (fullSignature 2 Bool).Arity
+          (((hardwireProgram pref p).gate _).lines (Fin.castSucc ⟨k.val, by omega⟩)).op = 0
+        rw [Program.lines_gate_castSucc]
+        exact ih ⟨k.val, by omega⟩ hk
+    rw [residualWireDep_gate_of_notMem W Cut' fun hm => by
+      obtain ⟨k, -, hk⟩ := Finset.mem_image.mp hm
+      exact Nat.ne_of_gt (by omega : j.val < 2 + k.val) (congrArg Fin.val hk)]
+    have : IsEmpty (Fin ((fullSignature 2 Bool).Arity (W.program.lines j).op)) :=
+      (harity C.program j hj) ▸ Fin.isEmpty
+    simp
+  let mapDep : Fin (pref.length + r) ⊕ Fin C.size → Finset (Fin r ⊕ Fin W.size)
+    | .inl k => if hk : k.val < pref.length then ∅ else {.inl ⟨k.val - pref.length, by omega⟩}
+    | .inr j => {.inr (shift j)}
+  have hgate_sub (j : Fin C.size)
+      (ih : ∀ a, residualWireDep W Cut' (hardwireWire pref ((C.program.lines j).wires a)) ⊆
+        (residualWireDep C Cut ((C.program.lines j).wires a)).biUnion mapDep) :
+      gateCheckWireDep W Cut' (shift j) ⊆ (gateCheckWireDep C Cut j).biUnion mapDep := by
+    unfold gateCheckWireDep
+    rw [show W.program.lines (shift j) = (C.program.lines j).mapWires (hardwireWire pref)
+      from lines_hardwireProgram_ge_two pref C.program j, Finset.biUnion_biUnion]
+    exact Finset.biUnion_subset.mpr fun a _ => (ih a).trans (Finset.subset_biUnion_of_mem
+      (fun a => (residualWireDep C Cut ((C.program.lines j).wires a)).biUnion mapDep)
+      (Finset.mem_univ a))
+  have hmap : ∀ w : Wire (pref.length + r) C.size,
+      residualWireDep W Cut' (hardwireWire pref w) ⊆ (residualWireDep C Cut w).biUnion mapDep :=
+    C.program.wire_induction (fun k => by
+      rw [residualWireDep_input, Finset.singleton_biUnion]
+      dsimp only [hardwireWire, mapDep]
+      split_ifs with hk hbit
+      · exact (hlt2_res ⟨1, Nat.lt_add_right C.size Nat.one_lt_two⟩ Nat.one_lt_two).subset
+      · exact (hlt2_res ⟨0, Nat.lt_add_right C.size Nat.zero_lt_two⟩ Nat.zero_lt_two).subset
+      · exact (residualWireDep_input W Cut' _).subset)
+      (fun j ih => by
+        change residualWireDep W Cut' (.gate (shift j)) ⊆ _
+        by_cases hj : j ∈ Cut
+        · rw [residualWireDep_gate_of_mem C Cut hj, Finset.singleton_biUnion,
+            residualWireDep_gate_of_mem W Cut' (Finset.mem_image_of_mem shift hj)]
+        · rw [residualWireDep_gate_of_notMem W Cut' fun hm => by
+                obtain ⟨k, hk, heq⟩ := Finset.mem_image.mp hm
+                exact hj (hshift_inj heq ▸ hk),
+            residualWireDep_gate_of_notMem C Cut hj]
+          exact hgate_sub j ih)
+  have hcard (S : Finset (Fin (pref.length + r) ⊕ Fin C.size)) :
+      (S.biUnion mapDep).card ≤ S.card :=
+    Finset.card_biUnion_le.trans <| (Finset.sum_le_sum (g := fun _ => 1) fun d _ => by
+      rcases d with k | _
+      · by_cases hk : k.val < pref.length <;> simp [mapDep, hk]
+      · simp [mapDep]).trans (by simp)
+  refine ⟨Cut', Finset.card_image_of_injective Cut hshift_inj, fun w => ?_, fun j' hj' => ?_⟩
+  · rcases w with i | j'
+    · simpa only [residualWireDep_input, Finset.card_singleton] using
+        hres (.input ⟨pref.length + i.val, by omega⟩)
+    · by_cases hj' : j'.val < 2
+      · rw [hlt2_res j' hj', Finset.card_empty]
+        exact Nat.zero_le _
+      · let j : Fin C.size := ⟨j'.val - 2, Nat.sub_lt_left_of_lt_add (Nat.le_of_not_lt hj') j'.isLt⟩
+        have heq : hardwireWire pref (.gate j) = (.gate j' : Wire r (2 + C.size)) :=
+          congrArg Wire.gate (Fin.ext (Nat.add_sub_of_le (Nat.le_of_not_lt hj')))
+        exact ((Finset.card_le_card (heq ▸ hmap _)).trans (hcard _)).trans (hres _)
+  · obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hj'
+    exact ((Finset.card_le_card (hgate_sub j fun _ => hmap _)).trans (hcard _)).trans (hchk j hj)
 
 /-! ### Cut-bounded circuit CNF compiler -/
 

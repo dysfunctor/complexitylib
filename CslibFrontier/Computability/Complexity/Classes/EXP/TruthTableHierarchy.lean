@@ -3145,9 +3145,7 @@ private theorem boundedHalting_polyTimeTuringReducible_turingLang :
           fun w => decide (w ∈ turingLang)
         decide (leafWord u x ∈ turingLang))
       encBits encBool := by
-    refine ⟨fun x => do let u ← prog1 x; prog2 (x, u), ?_, fun x => ?_⟩
-    · simp only [OracleComp.interpret_bind]
-      exact hprog1.bind_with hprog2
+    refine ⟨fun x => do let u ← prog1 x; prog2 (x, u), hprog1.bind_with hprog2, fun x => ?_⟩
     · simp only [OracleComp.interpret_bind, hprog1_eq, hprog2_eq]
       rfl
   refine ⟨_, hcomp, fun x => ?_⟩

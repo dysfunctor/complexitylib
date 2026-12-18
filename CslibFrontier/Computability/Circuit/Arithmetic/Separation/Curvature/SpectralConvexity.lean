@@ -7,27 +7,53 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ConeHomogenization
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.OfWirePrice
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Basic
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierCone
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Curvature
 import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ConeHomogenization
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.OfWirePrice
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
 
 /-!
-# Joint geodesic convexity of native tensor prices
+# Homogeneous and jointly convex spectral prices on a CAT(0) cone
 
-Adjoin a party for every moving leg and extend the spectral point by a common random choice
-of endpoints. The extension retains the tensor at its old placement and the old wire metric.
-Each new party lies at the prescribed fraction of its interval. The CAT(0) realization of
-the extended wire metric identifies it with the corresponding old interval point, allowing
-transport between the two placements with zero wire cost.
+A spectral space prices tensors whose parties sit at sites of a metric space. Its prices are
+*jointly convex* along an interpolation of the sites when moving every leg of a nonzero tensor to
+the point at fraction `r` of its own interval costs at most the weighted mean `(1 - r)` and `r` of
+the prices at the two endpoint placements. This module shows that this holds whenever the
+interpolation points are the points at fraction `r` in the CAT(0) sense, and combines it with
+`SpectralSpace.exists_homogeneous_of_geodesicConvexPrice` to obtain homogeneous and jointly
+convex prices on a metric cone whose metric is a wire price.
+
+For joint convexity, adjoin one new party for every moving leg and extend the spectral point by
+a common random choice of endpoints: both endpoints of every leg come from the same coin, which
+is `a` with probability `1 - r` and `b` with probability `r`
+(`SpectralPoint.exists_extend_keep`). The extension keeps the tensor at its old placement and the
+old wire metric, and puts each new party within `r d(a, b)` of `a` and `(1 - r) d(a, b)` of `b`,
+so by the triangle inequality exactly at those distances. The extended wire metric is realized
+in a CAT(0) space (`exists_completeCAT0Space_of_isPrice`, Proposition C.3 of
+[AnthropicVPVNP2026]), where the point with these two distances is unique. So each new party
+sits at the old interval point, and the tensor moves from the old placement to the new parties
+with zero wire cost.
+
+## Main results
+
+* `Cslib.PartyTensor.SpectralSpace.exists_homogeneous_convex_of_isPrice`: on a metric cone whose
+  dilations scale distances and whose interpolation gives the points at fraction `r`, a wire
+  price metric admits spectral prices that are positively homogeneous and jointly convex.
 
 ## References
 
-* [Anthropic, *VP ≠ VNP over every field*, Propositions A.7 and C.3][AnthropicVPVNP2026]
-* [OpenAI, *Euclidean Geometry in the Asymptotic Spectrum of Tensors*, Joint convexity of
-  placement][OpenAI2026EuclideanSpectrum]
+* [OpenAI, *Euclidean Geometry in the Asymptotic Spectrum of Tensors*, Proposition 3.3
+  (“Joint convexity of placement”), p. 14, and the last sentence of the proof of Corollary 3.4
+  (“Geodesic extension”), p. 16][OpenAI2026EuclideanSpectrum]
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
+  Section 2.3, paragraph before Lemma 2.2, p. 8][OpenAI2026HamiltonianPermanent]
+* [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
+  Proposition C.3 (the price-space realization, used through
+  `exists_completeCAT0Space_of_isPrice`)
 -/
 
 public section
@@ -38,15 +64,19 @@ open Finset
 
 variable {K : Type} [Field K]
 
-/-- Move every leg to the same fraction of its wire interval. A common random endpoint
-choice bounds the tensor price by the corresponding weighted sum of the endpoint prices. -/
-theorem SpectralPoint.log_push_le_of_interval {J I : Type} [Fintype J] [DecidableEq J] [Nonempty J]
+/-- Move every leg to the same fraction `r` of its wire interval. A common random endpoint
+choice bounds the logarithmic tensor price by the weighted mean of the endpoint prices. -/
+private theorem SpectralPoint.log_push_le_of_interval {J I : Type} [Fintype J] [DecidableEq J]
     [Fintype I] [DecidableEq I] (F : SpectralPoint K J) (a b m : I → J) (T : PartyTensor K I)
     {y : ∀ i, T.Index i} (hy : T.entry y ≠ 0) {r : ℝ} (hr : 0 ≤ r) (hr' : r ≤ 1)
     (ha : ∀ i, F.wireExponent (a i) (m i) = r * F.wireExponent (a i) (b i))
     (hb : ∀ i, F.wireExponent (m i) (b i) = (1 - r) * F.wireExponent (a i) (b i)) :
     Real.log (F (push m T)) ≤
       (1 - r) * Real.log (F (push a T)) + r * Real.log (F (push b T)) := by
+  rcases isEmpty_or_nonempty I with hI | ⟨⟨i⟩⟩
+  · rw [Subsingleton.elim a m, Subsingleton.elim b m]
+    linarith
+  have : Nonempty J := ⟨a i⟩
   let R : Fin 2 → ℝ := ![1 - r, r]
   let σ : Fin 2 → I → J := ![a, b]
   have hR (l : Fin 2) : 0 ≤ R l := by fin_cases l <;> simp [R, hr, hr']
@@ -87,20 +117,16 @@ theorem SpectralPoint.log_push_le_of_interval {J I : Type} [Fintype J] [Decidabl
 
 namespace SpectralSpace
 
-variable {X : Type} [MetricSpace X] [DecidableEq X] (S : SpectralSpace K X)
-  (P : SubspaceExpr.SiteCone X)
+variable {X : Type*} [MetricSpace X] [DecidableEq X] (P : SubspaceExpr.SiteCone X)
 
-/-- Tensor prices on a native spectral space are jointly convex along simultaneous CAT(0)
-geodesics. The existing interval points are characterized by their distances to the endpoints. -/
-theorem hasConvexPrice_of_isPointAt
+/-- Tensor prices on a spectral space are jointly convex along an interpolation that gives the
+points at fraction `r` in the CAT(0) sense. Only the distances of each interpolation point to the
+two endpoints are used. -/
+private theorem hasConvexPrice_of_isPointAt (S : SpectralSpace K X)
     (hg : ∀ x y : X, ∀ r ∈ Set.Icc (0 : ℝ) 1, CAT0.IsPointAt x y r (P.geo x y r)) :
     S.HasConvexPrice P := by
   intro I _ _ x y T v hv r hr hr'
   let m (i : I) := P.geo (x i) (y i) r
-  rcases isEmpty_or_nonempty I with hI | hI
-  · have h (z : I → X) : S.toPricedSpace.price z T = 0 := by
-      exact S.price_isEmpty z T
-    rw [h, h, h]; simp
   let z (p : Fin 3 × I) := ![x, y, m] p.1 p.2
   let F := S.point z
   let c := S.delta (univ.image z)
@@ -128,27 +154,20 @@ theorem hasConvexPrice_of_isPointAt
     rw [hw, mul_left_comm c (1 - r), hw]
     exact (hg _ _ r ⟨hr, hr'⟩).dist_right hr hr'
 
-include S in
-/-- Every native spectral system on a metric cone selects a homogeneous and jointly
-geodesically convex system with the same wire metric. -/
-theorem exists_homogeneous_convex
-    (hd : ∀ h : ℝ, 0 < h → ∀ x y : X, dist (P.dil h x) (P.dil h y) = h * dist x y)
-    (hg : ∀ x y : X, ∀ r ∈ Set.Icc (0 : ℝ) 1, CAT0.IsPointAt x y r (P.geo x y r)) :
-    ∃ Q : SpectralSpace K X, Q.HasHomogeneousPrice P ∧ Q.HasConvexPrice P := by
-  refine S.exists_homogeneous_of_geodesicConvexPrice P (S.hasConvexPrice_of_isPointAt P hg) hd
-    fun h hh x y r hr => ?_
-  apply (hg _ _ r hr).eq_of_dist
-  · rw [hd h hh, hd h hh, (hg x y r hr).dist_left hr.1 hr.2]; ring
-  · rw [hd h hh, hd h hh, (hg x y r hr).dist_right hr.1 hr.2]; ring
-
-/-- A tensor wire-price metric on a CAT(0) cone admits homogeneous and jointly convex
-spectral prices over the same field. -/
+/-- On a metric cone whose dilations by `c > 0` scale distances by `c` and whose interpolation
+gives the points at fraction `t` in the CAT(0) sense, a metric that is a tensor wire price over
+`K` admits spectral prices over `K` that are positively homogeneous under dilation and jointly
+convex along the interpolation. -/
 theorem exists_homogeneous_convex_of_isPrice (h : IsPrice K (dist : X → X → ℝ))
-    (hd : ∀ t : ℝ, 0 < t → ∀ x y : X, dist (P.dil t x) (P.dil t y) = t * dist x y)
+    (hd : ∀ c : ℝ, 0 < c → ∀ x y : X, dist (P.dil c x) (P.dil c y) = c * dist x y)
     (hg : ∀ x y : X, ∀ t ∈ Set.Icc (0 : ℝ) 1, CAT0.IsPointAt x y t (P.geo x y t)) :
     ∃ Q : SpectralSpace K X, Q.HasHomogeneousPrice P ∧ Q.HasConvexPrice P := by
   obtain ⟨S⟩ := nonempty_iff_isPrice.mpr h
-  exact S.exists_homogeneous_convex P hd hg
+  refine S.exists_homogeneous_of_geodesicConvexPrice P (hasConvexPrice_of_isPointAt P S hg) hd
+    fun c hc x y r hr => ?_
+  apply (hg _ _ r hr).eq_of_dist
+  · rw [hd c hc, hd c hc, (hg x y r hr).dist_left hr.1 hr.2]; ring
+  · rw [hd c hc, hd c hc, (hg x y r hr).dist_right hr.1 hr.2]; ring
 
 end SpectralSpace
 

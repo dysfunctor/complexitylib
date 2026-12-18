@@ -26,7 +26,7 @@ steps, but at each step emits a flag `φ` of the state it enters instead of the 
 the last symbol of its replay is the flag of the state that the table reaches
 (`Turing.MultiTapePTM.getLastD_runClosedCoins_flag`), for instance whether the table has halted.
 Over the binary alphabet this flag is computable within space linear in the coins and the input
-(`Turing.MultiTapeTM.ComputableInSpace.lastFlag`).
+(`Turing.MultiTapeTM.ComputableInSpaceWithOutput.lastFlag`).
 
 ## Main definitions
 
@@ -36,7 +36,8 @@ Over the binary alphabet this flag is computable within space linear in the coin
 
 * `Turing.MultiTapePTM.getLastD_runClosedCoins_flag`: the last symbol of the replay of the flag
   table is the flag of the state reached.
-* `Turing.MultiTapeTM.ComputableInSpace.lastFlag`: this flag is computable within linear space.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.lastFlag`: this flag is computable within linear
+  space.
 -/
 
 public section
@@ -111,23 +112,23 @@ theorem getLastD_runClosedCoins_flag (machine : MultiTapePTM k Bool State)
 
 end Turing.MultiTapePTM
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k : ℕ} {State : Type} [Finite State]
 
 /-- **The flag of the state reached is computable within linear space**: replaying the flag table
 and reading its last bit. -/
 theorem lastFlag (machine : MultiTapePTM k Bool State) (φ : Option State → Bool) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : List Bool × List Bool =>
         φ (machine.stepCoins p.1 (Cfg.init machine.initial p.2)).state)
       (encProd encBits encBits) encBool fun p => (encProd encBits encBits p).length := by
   have := of_inO (MultiTapePTM.computableInDegree_runClosedCoins (machine.flag φ)).inO_one
-  refine (by space : ComputableInSpace (fun p : List Bool × List Bool =>
+  refine (by space : ComputableInSpaceWithOutput (fun p : List Bool × List Bool =>
       ((machine.flag φ).runClosedCoins p.1 p.2).reverse.getD 0 (φ (some machine.initial)))
       (encProd encBits encBits) encBool fun p => (encProd encBits encBits p).length).of_enc_eq
     fun p => congrArg encBool <| by
       rw [← MultiTapePTM.getLastD_runClosedCoins_flag machine φ]
       simp [List.getD_eq_getElem?_getD, ← List.head?_eq_getElem?]
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

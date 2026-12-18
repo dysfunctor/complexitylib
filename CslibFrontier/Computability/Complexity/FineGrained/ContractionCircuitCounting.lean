@@ -81,10 +81,10 @@ private theorem shiftedCount_inO {α : Type} {encA : α ↪ List Bool}
     {φ : α → CNF ℕ} (hφ : ComputableInPolyTime φ encA encCNF)
     {shift : α → ℕ} (hshift : ComputableInPolyTime shift encA encUnary)
     {countCNF F : CNF ℕ → ℕ} {e₀ b₀ : ℕ}
-    (hcount : ComputableInO countCNF encCNF encNat
+    (hcount : ComputableInOWithOutput countCNF encCNF encNat
       (fun ψ => F ψ * ((encCNF ψ).length + 1) ^ e₀) (fun ψ => ((encCNF ψ).length + 1) ^ b₀))
     (G : α → ℕ) (hG : ∀ x, F (φ x) ≤ G x) (hG1 : ∀ x, 1 ≤ G x) :
-    ∃ e b, ComputableInO (fun x => 2 ^ shift x * countCNF (φ x)) encA encNat
+    ∃ e b, ComputableInOWithOutput (fun x => 2 ^ shift x * countCNF (φ x)) encA encNat
       (fun x => G x * ((encA x).length + 1) ^ e) (fun x => ((encA x).length + 1) ^ b) := by
   open ComputableInPolyTime in
   have hpow : ComputableInPolyTime (fun x => 2 ^ shift x) encA encNat :=
@@ -177,7 +177,7 @@ theorem exists_shiftedCounter_of_polyTime_toCNF {α : Type} {encA : α ↪ List 
     (hvars : ∀ x, (φ x).numVars ≤ C * μ x + C) :
     ∃ (count : α → ℕ) (A e b : ℕ),
       (∀ x, count x = 2 ^ shift x * (φ x).modelCount) ∧
-      ComputableInO count encA encNat
+      ComputableInOWithOutput count encA encNat
         (fun x => 2 ^ (A * (μ x + 1) / Nat.sqrt (Nat.log 2 (μ x + 2))) *
           ((encA x).length + 1) ^ e)
         (fun x => ((encA x).length + 1) ^ b) := by
@@ -208,7 +208,7 @@ theorem exists_circuitAcceptCounter {σ : Signature} [Finite σ.Op]
     (acc : Fin m → Bool → Bool) :
     ∃ (count : (Σ n, Circuit σ n m) → ℕ) (A e b : ℕ),
       (∀ c, count c = c.2.acceptCount I acc) ∧
-      ComputableInO count (Circuit.encCircuit encOp m) encNat
+      ComputableInOWithOutput count (Circuit.encCircuit encOp m) encNat
         (fun c => 2 ^ (A * (c.2.size + 1) / Nat.sqrt (Nat.log 2 (c.2.size + 2))) *
           ((Circuit.encCircuit encOp m c).length + 1) ^ e)
         (fun c => ((Circuit.encCircuit encOp m c).length + 1) ^ b) := by
@@ -238,7 +238,7 @@ theorem exists_circuitSatCounter {σ : Signature} [Finite σ.Op]
     (encOp : σ.Op ↪ List Bool) (I : Interpretation σ Bool) :
     ∃ (count : (Σ n, Circuit σ n 1) → ℕ) (A e b : ℕ),
       (∀ c, count c = c.2.satCount I) ∧
-      ComputableInO count (Circuit.encCircuit encOp 1) encNat
+      ComputableInOWithOutput count (Circuit.encCircuit encOp 1) encNat
         (fun c => 2 ^ (A * (c.2.size + 1) / Nat.sqrt (Nat.log 2 (c.2.size + 2))) *
           ((Circuit.encCircuit encOp 1 c).length + 1) ^ e)
         (fun c => ((Circuit.encCircuit encOp 1 c).length + 1) ^ b) := by
@@ -253,7 +253,7 @@ space. -/
 theorem exists_booleanCircuitSatCounter :
     ∃ (count : (Σ n, Circuit Boolean.signature n 1) → ℕ) (A e b : ℕ),
       (∀ c, count c = c.2.satCount Boolean.interpretation) ∧
-      ComputableInO count (Boolean.encCircuit 1) encNat
+      ComputableInOWithOutput count (Boolean.encCircuit 1) encNat
         (fun c => 2 ^ (A * (c.2.size + 1) / Nat.sqrt (Nat.log 2 (c.2.size + 2))) *
           ((Boolean.encCircuit 1 c).length + 1) ^ e)
         (fun c => ((Boolean.encCircuit 1 c).length + 1) ^ b) :=
@@ -269,7 +269,7 @@ theorem exists_linearSizeCircuitSatCounter {σ : Signature} [Finite σ.Op]
     (encOp : σ.Op ↪ List Bool) (I : Interpretation σ Bool) :
     ∃ (count T S : (Σ n, Circuit σ n 1) → ℕ) (e b : ℕ),
       (∀ c, count c = c.2.satCount I) ∧
-      ComputableInO count (Circuit.encCircuit encOp 1) encNat T S ∧
+      ComputableInOWithOutput count (Circuit.encCircuit encOp 1) encNat T S ∧
       (∀ c, S c = ((Circuit.encCircuit encOp 1 c).length + 1) ^ b) ∧
       ∀ C : ℕ, ∃ A : ℕ, ∀ c : Σ n, Circuit σ n 1, c.2.size ≤ C * c.1 + C →
         T c ≤ 2 ^ (A * (c.1 + 1) / Nat.sqrt (Nat.log 2 (c.1 + 2))) *
@@ -287,7 +287,7 @@ time and space functions and the degree `e` are fixed before `C`; only `A` depen
 theorem exists_linearSizeBooleanCircuitSatCounter :
     ∃ (count T S : (Σ n, Circuit Boolean.signature n 1) → ℕ) (e b : ℕ),
       (∀ c, count c = c.2.satCount Boolean.interpretation) ∧
-      ComputableInO count (Boolean.encCircuit 1) encNat T S ∧
+      ComputableInOWithOutput count (Boolean.encCircuit 1) encNat T S ∧
       (∀ c, S c = ((Boolean.encCircuit 1 c).length + 1) ^ b) ∧
       ∀ C : ℕ, ∃ A : ℕ, ∀ c : Σ n, Circuit Boolean.signature n 1, c.2.size ≤ C * c.1 + C →
         T c ≤ 2 ^ (A * (c.1 + 1) / Nat.sqrt (Nat.log 2 (c.1 + 2))) *

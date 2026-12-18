@@ -1146,7 +1146,7 @@ theorem exists_reduction_wordScheme_eufCmaGame_le (S : SignatureScheme) (H : Key
             Game.succProbability
               (ProbComp.eval
                 (targetCollisionGame H.keyLen H.eval (fun _ _ => true) tcrAdv n)) := by
-  obtain ⟨_, k, Control, hfinite, machine, c, d, hmachine⟩ := hadversary.on
+  obtain ⟨k, Control, hfinite, machine, c, d, hmachine⟩ := hadversary.on.exists_halting_polyClock
   obtain ⟨ckg, dkg, sigBound, hsigBoundPoly, hpkBoundLe, hsigBoundLe⟩ := exists_ots_bounds S H
   exact ⟨manyTimeForger H sigBound adversary,
     tcrMultiAdversary S H machine ckg dkg c d,
@@ -1159,7 +1159,8 @@ theorem exists_reduction_wordScheme_eufCmaGame_le (S : SignatureScheme) (H : Key
       (fun n pk sk h => hpkBoundLe n (pk, sk) h) sigBound
       (fun n pk sk h => hsigBoundLe n (pk, sk) h) adversary machine c d
       fun input State oracle s => by
-        simpa only [← ProbOracleComp.runWith_eq_run_interpret] using hmachine input State oracle s⟩
+        simpa only [← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_map] using
+          (hmachine input State oracle s).1⟩
 
 end TCRSignature
 

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.QuadraticResiduosity
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Computational.Factoring.Concrete
+public import CslibFrontier.Crypto.Computational.Factoring.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 
 /-!
@@ -31,6 +31,11 @@ Shared finite-control concrete predicate `WithinQRControl`, asymptotic recovery
 * `Cslib.Crypto.quadraticResiduosityHard_of_controlWithin`: asymptotic recovery of uniform
   strict-PPT `QuadraticResiduosityHard` from finite-control `WithinQRControl` bounds that are
   negligible for every polynomially bounded step profile.
+* `Cslib.Crypto.exists_withinQRControl_factorToQR`: adversary-independent finite-control
+  lifting of `factorToQR` from `WithinModulusFactoringControl` to `WithinQRControl`.
+* `Cslib.Crypto.modulusFactoring_succWithin_of_qrControlWithin`: concrete finite-control
+  `modulusFactoringGame` security transfer from `WithinQRControl` bounds over
+  `(setup n).map ModulusDesc.modulus` (`1`-to-`1`).
 * `Cslib.Crypto.not_quadraticResiduosityHard_of_factoringOracle`: any polynomial-time factoring
   oracle yielding nontrivial factorizations across `(setup n).support` refutes
   `QuadraticResiduosityHard setup` (via `QuadraticResiduosityHard.modulusFactoringHard` and
@@ -84,5 +89,43 @@ theorem not_quadraticResiduosityHard_of_factoringOracle {setup : ℕ → PMF Mod
   rw [PMF.mem_support_map_iff] at hN
   obtain ⟨d, hd, rfl⟩ := hN
   exact hfac n d hd
+
+/-- Adversary-independent finite-control overheads `(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` lifting
+every `WithinModulusFactoringControl` solver `F` to `WithinQRControl` on `factorToQR F`. -/
+theorem exists_withinQRControl_factorToQR :
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∀ (n : ℕ) (B : ControlProfile) (F : ℕ → ℕ → ProbComp (ℕ × ℕ)),
+        WithinModulusFactoringControl n B F →
+        WithinQRControl n (wrapControlProfile k₂ s₂ c₂ d₂ (prepareControlProfile k₁ s₁ c₁ d₁ B))
+          (factorToQR F) := by
+  have hprep : ComputableInPolyTime (fun x : ℕ × ℕ × ℕ => (x.1, x.2.1))
+      encQRInput (encProd encUnary encNat) := by fun_prop
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, h1⟩ := exists_withinControlProfile_prepare hprep
+  have hpost : ComputableInPolyTime
+      (fun z : (ℕ × ℕ × ℕ) × ℕ × ℕ => qrEulerTest z.1.2.1 z.1.2.2 z.2.1 z.2.2)
+      (encProd encQRInput (encProd encNat encNat)) encBool :=
+    computableInPolyTime_qrEulerTest (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, h2⟩ :=
+    exists_withinControlProfile_wrap (ComputableInPolyTime.id' (encIn := encQRInput)) hpost
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B F hF => ?_⟩
+  exact (h2 n _ _ (h1 n B (fun p => F p.1 p.2) hF)).congr fun x => by
+    simp only [factorToQR, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
+    rfl
+
+/-- Concrete finite-control `modulusFactoringGame` security from concrete `WithinQRControl` bounds
+over `(setup n).map ModulusDesc.modulus` (`1`-to-`1`; universal overhead constants hoisted ahead
+of `setup` and `ε`). -/
+theorem modulusFactoring_succWithin_of_qrControlWithin :
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∀ (setup : ℕ → PMF ModulusDesc) {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.IndistinguishableWithin (qrRealGame setup) (qrIdealGame setup) WithinQRControl ε →
+        Game.SuccWithin (modulusFactoringGame fun k => (setup k).map ModulusDesc.modulus)
+          WithinModulusFactoringControl fun n B =>
+            ε n (wrapControlProfile k₂ s₂ c₂ d₂ (prepareControlProfile k₁ s₁ c₁ d₁ B)) := by
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hwrap⟩ :=
+    exists_withinQRControl_factorToQR
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun setup ε hQR n B F hF => ?_⟩
+  rw [← advantage_qrGame_factorToQR setup F n]
+  exact hQR n _ (factorToQR F) (hwrap n B F hF)
 
 end Cslib.Crypto

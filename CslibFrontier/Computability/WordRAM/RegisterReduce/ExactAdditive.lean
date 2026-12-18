@@ -17,8 +17,8 @@ public import CslibFrontier.Computability.WordRAM.MapOp
 Defines `Cslib.WordRAM.RegisterReduce.exactAdditive`, the sub-basis of `Basis.exact` containing
 addition and non-underflowing subtraction, together with `Basis.Simulates` witnesses into the four
 standard word-RAM bases, arity bounds `B.Arity f ≤ 2` for each, and the shared branch-operand
-projection `Cslib.WordRAM.RegisterReduce.condRegs`. These definitions are shared by flat,
-resizable, and address-space register reducers and stay independent of `FourRussians.Expand`.
+projection `Cslib.WordRAM.RegisterReduce.condRegs`. These definitions are shared by flat and
+address-space register reducers and stay independent of `FourRussians.Expand`.
 
 ## Main definitions
 
@@ -38,6 +38,8 @@ resizable, and address-space register reducers and stay independent of `FourRuss
   `Cslib.WordRAM.RegisterReduce.arity_le_two_standard`,
   `Cslib.WordRAM.RegisterReduce.arity_le_two_exact`: every operation of the four standard bases has
   arity at most `2`.
+* `Cslib.WordRAM.RegisterReduce.not_readsWidth_exactAdditive`: no operation mapped from
+  `exactAdditive` along a `Basis.Simulates` witness reads the CPU register width `w`.
 -/
 
 public section
@@ -76,6 +78,15 @@ def exactAdditiveSimAdditive : exactAdditive.Simulates .additive where
 /-- `exactAdditive` is simulated by `Basis.arithmetic`. -/
 def exactAdditiveSimArithmetic : exactAdditive.Simulates .arithmetic :=
   (Basis.Simulates.ofHom Basis.additiveHomArithmetic).comp exactAdditiveSimAdditive
+
+/-- No operation mapped from `exactAdditive` along a basis simulation reads the CPU register width
+`w`. -/
+theorem not_readsWidth_exactAdditive {B : Basis} (φ : exactAdditive.Simulates B)
+    (sym : exactAdditive.Op) : ¬B.ReadsWidth (φ.map sym) := fun h => by
+  have hr := φ.readsWidth_of_map sym h
+  rcases sym with ⟨f, hf⟩
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+  rcases hf with rfl | rfl <;> cases hr
 
 /-- Every additive-basis operation has arity at most `2`. -/
 theorem arity_le_two_additive (f : Basis.additive.Op) : Basis.additive.Arity f ≤ 2 := by

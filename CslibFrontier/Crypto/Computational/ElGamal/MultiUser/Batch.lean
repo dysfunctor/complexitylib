@@ -208,7 +208,7 @@ enc_structure encRawMultiDDHInput (F : PrimeOrderGroupFamily) :
 
 /-- Structured post-choice input for `batchPostChooseDet` carrying a `RawMultiDDHInput` and the
 adversary's `MultiUserChoiceOut`. -/
-private structure RawBatchPostIn (F : PrimeOrderGroupFamily) where
+structure RawBatchPostIn (F : PrimeOrderGroupFamily) where
   /-- Raw Multi-DDH input `(secParam, groupParameters, rawBlocks)`. -/
   raw : RawMultiDDHInput F
   /-- Adversary's choice-stage output `(queries, advState)`. -/
@@ -217,7 +217,7 @@ private structure RawBatchPostIn (F : PrimeOrderGroupFamily) where
 /-- Bit-for-bit encoding of `RawBatchPostIn F` matching
 `encProd (encRawMultiDDHInput F) encMultiUserChoiceOut`: framed `encRawMultiDDHInput F` `raw`,
 then `encMultiUserChoiceOut` `choice`. -/
-private enc_structure encRawBatchPostIn (F : PrimeOrderGroupFamily) : RawBatchPostIn F where
+enc_structure encRawBatchPostIn (F : PrimeOrderGroupFamily) : RawBatchPostIn F where
   raw : (encRawMultiDDHInput F),
   choice : encMultiUserChoiceOut
 
@@ -378,7 +378,8 @@ keys and `F.elGamalEncryptProb` for every challenge query. -/
   else
     return false
 
-private def batchPostChooseDet (users challenges : ℕ → ℕ) (bit : Bool)
+/-- Deterministic post-choice validation and ciphertext computation for `batchToMultiDDH`. -/
+def batchPostChooseDet (users challenges : ℕ → ℕ) (bit : Bool)
     (p : RawBatchPostIn F.toPrimeOrderGroupFamily) : Bool × MultiUserGuessInput :=
   let n := p.raw.secParam
   let d := p.raw.groupParameters
@@ -397,7 +398,7 @@ private def batchPostChooseDet (users challenges : ℕ → ℕ) (bit : Bool)
 
 /-- Multi-DDH distinguisher realizing the tight factor-`1` batch multi-user reduction (after
 [BonehShoup2023], Exercises 10.11 and 11.11, and [BellareBoldyrevaMicali2000]). -/
-noncomputable def batchToMultiDDH (users challenges : ℕ → ℕ)
+@[expose] noncomputable def batchToMultiDDH (users challenges : ℕ → ℕ)
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (bit : Bool) :
     F.toPrimeOrderGroupFamily.MultiDDHDistinguisher :=
   fun n d blocks => do
@@ -419,7 +420,9 @@ attribute [local fun_prop]
   encBatchQueryStepIn_post_polyTime encBatchQueryStepIn_query_polyTime
   encBatchQueryStepIn_queryIdx_polyTime
 
-private theorem computableInPolyTime_batchPostChooseDet (F : DecodablePrimeOrderGroupFamily)
+/-- `F.batchPostChooseDet` runs in deterministic polynomial time when `users` and `challenges`
+are polynomial-time computable in unary. -/
+theorem computableInPolyTime_batchPostChooseDet (F : DecodablePrimeOrderGroupFamily)
     {users challenges : ℕ → ℕ}
     (husers : ComputableInPolyTime users encUnary encUnary)
     (hchallenges : ComputableInPolyTime challenges encUnary encUnary) (bit : Bool) :
@@ -947,6 +950,29 @@ theorem advantage_multiUserBatchProbGame_le_ddh (d : ℕ → F.Desc) (users chal
     tsum_ite_eq, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] at hid
   exact (F.advantage_multiUserBatchProbGame_le_ideal d users challenges A n).trans
     (add_le_add hid le_rfl)
+
+/-- Unconditional tight concrete reduction from executable `ProbComp` batch multi-user ElGamal
+(`multiUserBatchProbGame`) to `MultiDDH`, incurring the sum of the `false` and `true` `MultiDDH`
+advantages and additive fair-coin sampling error `2 * ((users n + challenges n : ℝ≥0) / 2 ^ n)`. -/
+theorem advantage_multiUserBatchProbGame_le_multiDDH (d : ℕ → F.Desc) (users challenges : ℕ → ℕ)
+    (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (n : ℕ) :
+    Game.advantage
+        (ProbComp.eval (F.multiUserBatchProbGame d users challenges A false n))
+        (ProbComp.eval (F.multiUserBatchProbGame d users challenges A true n)) ≤
+      Game.advantage
+        (F.multiDDHRealGame (PMF.pure ∘ d) users challenges
+          (F.batchToMultiDDH users challenges A false) n)
+        (F.multiDDHRandomGame (PMF.pure ∘ d) users challenges
+          (F.batchToMultiDDH users challenges A false) n) +
+      Game.advantage
+        (F.multiDDHRealGame (PMF.pure ∘ d) users challenges
+          (F.batchToMultiDDH users challenges A true) n)
+        (F.multiDDHRandomGame (PMF.pure ∘ d) users challenges
+          (F.batchToMultiDDH users challenges A true) n) +
+      2 * ((users n + challenges n : ℝ≥0) / 2 ^ n) :=
+  (F.advantage_multiUserBatchProbGame_le_ideal d users challenges A n).trans
+    (add_le_add (F.advantage_multiUserBatchGame_le_multiDDH (PMF.pure ∘ d) users challenges A n)
+      le_rfl)
 
 /-- Ideal-sampling step toward `DDH.multiUserBatchProb_indcpa`, **not** an executable-scheme
 endpoint: `multiUserBatchGame` draws user keys and encryption exponents exactly uniformly from

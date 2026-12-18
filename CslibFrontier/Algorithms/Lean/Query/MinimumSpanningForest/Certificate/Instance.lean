@@ -16,8 +16,9 @@ public import Mathlib.Data.PNat.Basic
 
 This file sets up the vocabulary of Algorithm 1 of
 [Khanna, Putterman and Song][KhannaPuttermanSong2026] (§3.1, pp. 12–14) and of its analysis
-(§3.3, pp. 16–18), as a step toward Theorem 4.1 (§4, p. 25), tracked in #8325. The program itself
-is `Cslib.Query.Certificate.certificate`.
+(§3.3, pp. 16–18), as a step toward Theorem 4.1 (§4, p. 25), proved as
+`Cslib.Query.exists_msf_program_countQueries_le`. The program itself is
+`Cslib.Query.Certificate.certificate`.
 
 **Instances.** Every instance of the recursion shares the root's edge type `E` and vertex type `V`.
 A call receives an `Instance`: its recursion level

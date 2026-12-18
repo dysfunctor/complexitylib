@@ -8,7 +8,6 @@ import CslibFrontier.Foundations.Data.BranchingVector
 import CslibFrontier.Logics.Propositional.CNF.Branching
 import CslibFrontier.Computability.Complexity.FineGrained.SchoeningMachine
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Linarith
 
 /-!
 # Tests for branching-vector recurrences, SAT branching rules, and multitape Schöning

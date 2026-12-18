@@ -17,7 +17,7 @@ The binary length of the number of ones of a word, by doubling a power of two un
 number. Every round calls the whole counting routine of `CslibFrontierTests.SpaceQueryLoop` on the
 input and compares its value with the stored registers: the body is an ordinary function of the
 registers and the input, assembled from the budget rules, and
-`Turing.MultiTapeTM.ComputableInSpace.loopWith` runs it. No query machine is declared.
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.loopWith` runs it. No query machine is declared.
 -/
 
 open Turing Turing.MultiTapeTM
@@ -48,10 +48,10 @@ example : step (⟨2, 4⟩, [true, false, true]) = none := rfl
 /-- The body within its budget: the leaves are the registers and the counting routine on the
 input, and `space` composes the rest. -/
 theorem step_inSpace :
-    ComputableInSpace step (encProd encPow encBits) (encSilentOption encPow) budget := by
-  have hreg := ComputableInSpace.budget_registers (encR := encPow) (encA := encBits)
+    ComputableInSpaceWithOutput step (encProd encPow encBits) (encSilentOption encPow) budget := by
+  have hreg := ComputableInSpaceWithOutput.budget_registers (encR := encPow) (encA := encBits)
     (Bs := budget) (.refl _)
-  have hcount := ComputableInSpace.budget_ofInput (encR := encPow) (Bs := budget)
+  have hcount := ComputableInSpaceWithOutput.budget_ofInput (encR := encPow) (Bs := budget)
     SpaceQueryLoopTest.count_inSpace (.refl _) (.of_le fun p => by simp [budget])
   space [step]
 
@@ -67,13 +67,14 @@ theorem length_encPow_le {j ℓ : ℕ} (hj : j ≤ ℓ + 1) :
 /-- **The binary length of the number of ones of a word** is computable within logarithmic
 space. -/
 theorem size_count_inSpace :
-    ComputableInSpace (fun w : List Bool => Nat.size (w.count true)) encBits encNat
+    ComputableInSpaceWithOutput (fun w : List Bool => Nat.size (w.count true)) encBits encNat
       fun w => Nat.log2 w.length := by
-  have hloop := ComputableInSpace.loopWith (encA := encBits) (encR := encPow) (step := step)
+  have hloop :=
+    ComputableInSpaceWithOutput.loopWith (encA := encBits) (encR := encPow) (step := step)
     (init := fun _ => ⟨0, 1⟩) (S := fun w => Nat.log2 (encBits w).length)
     (B := fun w => 4 * Nat.log2 w.length + 7)
     (fun _ j => ⟨j, 2 ^ j⟩) (fun w => Nat.size (w.count true))
-    (ComputableInSpace.budget_const _) step_inSpace
+    (ComputableInSpaceWithOutput.budget_const _) step_inSpace
     (fun _ => rfl)
     (fun w j hj => by
       have h : ¬w.count true < 2 ^ j := Nat.not_lt.mpr (Nat.lt_size.mp hj)

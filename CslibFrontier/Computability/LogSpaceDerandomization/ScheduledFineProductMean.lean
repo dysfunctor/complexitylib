@@ -26,7 +26,8 @@ offsets to integers. This does not assemble the full estimator or establish nati
 ## Main results
 
 * `Cslib.LogSpaceEstimation.scheduled_fineProductMean_le`: the coupled product comparison.
-* `Matrix.scheduled_fine_correctionAtom_denseAtom_mean_le`: the actual gated atom application.
+* `Cslib.LogSpaceDerandomization.scheduled_fine_correctionAtom_denseAtom_mean_le`: the actual gated
+  atom application.
 -/
 
 public section
@@ -160,7 +161,8 @@ theorem scheduled_fineProductMean_le {Γ Υ : Type*} [Fintype Γ] [Fintype Υ]
 
 end Cslib.LogSpaceEstimation
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 open Cslib Cslib.LogSpaceEstimation
 
@@ -270,4 +272,4 @@ theorem scheduled_fine_correctionAtom_denseAtom_mean_le
     (fun _ _ _ hy => by simp [denseAtom, hy]) (fun _ _ _ hy => by simp [denseAtom, hy])
     hA hC hc₁ hbf huf M d c i iF iB hc offset hoffset hiF hiB hscale hleftError hrightError
 
-end Matrix
+end Cslib.LogSpaceDerandomization

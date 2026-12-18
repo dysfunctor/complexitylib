@@ -35,9 +35,11 @@ space and polynomial-time forms are weakenings of it.
   `3 * (encProd encNat encNat p).length + 1` steps and `(encNat p.1).length + 2` work-tape cells.
 * `Turing.MultiTapeTM.computableInTimeAndSpace_natOr`: bitwise disjunction within the same bounds.
 * `Turing.MultiTapeTM.ComputableInDegree.natAdd`, `.natOr`: their linear forms.
-* `Turing.MultiTapeTM.ComputableInO.natAdd`: binary addition in quadratic time and linear charged
+* `Turing.MultiTapeTM.ComputableInOWithOutput.natAdd`: binary addition in quadratic time and linear
+  charged
   workspace.
-* `Turing.MultiTapeTM.ComputableInO.natMul`: binary multiplication in cubic time and linear
+* `Turing.MultiTapeTM.ComputableInOWithOutput.natMul`: binary multiplication in cubic time and
+  linear
   charged workspace.
 -/
 
@@ -124,12 +126,12 @@ public theorem ComputableInDegree.natOr :
 
 end Turing.MultiTapeTM
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 /-- **Binary addition** within the quadratic clock and linear charged workspace used by its
 clients, from the linear zip-transducer certificate `computableInTimeAndSpace_natAdd`. -/
 theorem natAdd :
-    ComputableInO (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat
+    ComputableInOWithOutput (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat
       (fun p => ((encProd encNat encNat p).length + 1) ^ 2)
       (fun p => (encProd encNat encNat p).length + 1) :=
   (of_linear ComputableInDegree.natAdd).mono 1
@@ -139,7 +141,8 @@ theorem natAdd :
 private abbrev encMul := encProd encNat encNat
 
 private theorem mulStep_inO :
-    ComputableInO (fun p : (ℕ × ℕ) × Bool => NatMul.mulStep p.1 p.2) (encProd encMul encBool)
+    ComputableInOWithOutput (fun p : (ℕ × ℕ) × Bool => NatMul.mulStep p.1 p.2)
+      (encProd encMul encBool)
       encMul (fun p => ((encProd encMul encBool p).length + 1) ^ 2)
       (fun p => (encProd encMul encBool p).length + 1) := by
   have hs := fst encMul encBool
@@ -157,10 +160,10 @@ private theorem mulStep_inO :
 first factor. Each of the linearly many rounds adds numbers of linear length, so time is cubic and
 charged workspace linear in the framed input length, independently of the numeric operands. -/
 theorem natMul :
-    ComputableInO (fun p : ℕ × ℕ => p.1 * p.2) (encProd encNat encNat) encNat
+    ComputableInOWithOutput (fun p : ℕ × ℕ => p.1 * p.2) (encProd encNat encNat) encNat
       (fun p => ((encProd encNat encNat p).length + 1) ^ 3)
       (fun p => (encProd encNat encNat p).length + 1) := by
-  have hbits : ComputableInO Nat.bits encNat encBits (fun n => (encNat n).length)
+  have hbits : ComputableInOWithOutput Nat.bits encNat encBits (fun n => (encNat n).length)
       (fun n => (encNat n).length) := of_eq fun _ => rfl
   have hstate (p : ℕ × ℕ) (i : ℕ) :
       (encMul ((p.1.bits.take i).foldl NatMul.mulStep (0, p.2))).length ≤
@@ -195,4 +198,4 @@ theorem natMul :
   · enc_len [Function.comp_apply, encNat_apply]
   · simp only [Function.comp_apply, NatMul.foldl_mulStep, zero_add]
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

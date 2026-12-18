@@ -13,7 +13,8 @@ import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 import Mathlib.RingTheory.MvPolynomial.Basic
 import Mathlib.RingTheory.Ideal.Quotient.Operations
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.GroupTheory.Perm.Cycle.Basic
+import CslibFrontier.Foundations.GroupTheory.Perm.FiberCycles
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.RectPermanent
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -326,46 +327,23 @@ section Fibres
 
 variable {N V : Type*} [Fintype N] [DecidableEq N]
 
-omit [Fintype N] [DecidableEq N] in
-/-- A permutation whose cycles are the fibres of a map. -/
-private theorem exists_perm_fibres [Finite N] (v : N → V) :
-    ∃ σ : Equiv.Perm N, (∀ n, v (σ n) = v n) ∧
-      ∀ s : N → Bool, (∀ n, s (σ n) = s n) → ∀ n m, v n = v m → s n = s m := by
-  classical
-  have := Fintype.ofFinite N
-  choose f hf using fun y : V =>
-    (Finset.exists_cycleOn (univ : Finset {n // v n = y})).imp fun f hf => hf.1
-  let e := Equiv.sigmaFiberEquiv v
-  let σ : Equiv.Perm N := (e.symm.trans (Equiv.sigmaCongrRight f)).trans e
-  have hσ (n : N) : σ n = (f (v n) ⟨n, rfl⟩).val := rfl
-  refine ⟨σ, fun n => (f (v n) ⟨n, rfl⟩).property, fun s hs n m hnm => ?_⟩
-  have h1 (y : V) (x : {n // v n = y}) : s (f y x).val = s x.val := by
-    rcases x with ⟨x, rfl⟩; exact hs x
-  obtain ⟨i, -, hi⟩ := (hf (v m)).exists_pow_eq (mem_univ ⟨n, hnm⟩) (mem_univ ⟨m, rfl⟩)
-  have h2 (i : ℕ) : s ((f (v m) ^ i) ⟨n, hnm⟩).val = s n := by
-    induction i with
-    | zero => rfl
-    | succ i ih => rw [pow_succ', Equiv.Perm.mul_apply, h1, ih]
-  rw [← h2 i, hi]
-
 variable {R : Type*} [CommRing R]
 
 open scoped Classical in
 /-- A sum over the functions that are constant on the fibres. -/
 private theorem sum_invariant [Fintype V] [DecidableEq V] {v : N → V} (hv : Function.Surjective v)
-    {σ : Equiv.Perm N}
-    (h1 : ∀ n, v (σ n) = v n)
-    (h2 : ∀ s : N → Bool, (∀ n, s (σ n) = s n) → ∀ n m, v n = v m → s n = s m)
+    {σ : Equiv.Perm N} (hσ : ∀ n m, σ.SameCycle n m ↔ v n = v m)
     (Φ : (N → Bool) → R) :
     ∑ s : N → Bool, (if ∀ n, s (σ n) = s n then Φ s else 0) =
       ∑ x : V → Bool, Φ fun n => x (v n) := by
+  have h1 (n : N) : v (σ n) = v n := ((hσ _ _).1 (Equiv.Perm.sameCycle_apply_right.2 .rfl)).symm
   rw [← Finset.sum_filter]
   symm
   refine Finset.sum_nbij (fun x n => x (v n)) (fun _ _ => by simp [h1])
     (fun _ _ _ _ e => hv.injective_comp_right e) (fun s hs => ?_) fun _ _ => rfl
   simp only [mem_coe, mem_filter, mem_univ, true_and] at hs
   exact ⟨fun y => s (Function.surjInv hv y), mem_coe.mpr (mem_univ _),
-    funext fun n => h2 s hs _ _ (Function.surjInv_eq hv _)⟩
+    funext fun n => Equiv.Perm.apply_eq_of_sameCycle hs ((hσ _ _).2 (Function.surjInv_eq hv _))⟩
 
 /-- A sum over two families of bits is a permanent. -/
 private theorem exists_grid {K : Type*} [Fintype V] [DecidableEq V] [Fintype K] [DecidableEq K]
@@ -376,12 +354,13 @@ private theorem exists_grid {K : Type*} [Fintype V] [DecidableEq V] [Fintype K] 
       (gridMatrix h σ ρ W).permanent =
         ∑ x : V → Bool, ∑ r : K → Bool, ∏ n, W n (x (v n)) (r (w n)) := by
   classical
-  obtain ⟨σ, s1, s2⟩ := exists_perm_fibres v
-  obtain ⟨ρ, r1, r2⟩ := exists_perm_fibres w
-  refine ⟨σ, ρ, r1, fun h hh W => ?_⟩
+  obtain ⟨σ, hσ⟩ := Equiv.Perm.exists_perm_fibers v
+  obtain ⟨ρ, hρ⟩ := Equiv.Perm.exists_perm_fibers w
+  refine ⟨σ, ρ, fun n => ((hρ _ _).1 (Equiv.Perm.sameCycle_apply_right.2 .rfl)).symm,
+    fun h hh W => ?_⟩
   rw [gridMatrix_permanent h hh]
-  simp_rw [ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero, sum_invariant hw r1 r2]
-  exact sum_invariant hv s1 s2 _
+  simp_rw [ite_and, Finset.sum_ite_irrel, Finset.sum_const_zero, sum_invariant hw hρ]
+  exact sum_invariant hv hσ _
 
 end Fibres
 

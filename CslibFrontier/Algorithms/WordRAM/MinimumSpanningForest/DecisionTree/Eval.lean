@@ -81,8 +81,8 @@ private theorem edgePairIdx_lt_choose_two {n : ℕ} (e : IndexedEdge n) (hne : e
   dsimp only [edgePairIdx]
   have hne' : e.u.val ≠ e.v.val := fun h => hne (Fin.ext h)
   split_ifs with huv
-  · exact pairIdx_lt_choose_two huv e.v.isLt
-  · exact pairIdx_lt_choose_two (by omega) e.u.isLt
+  · exact Nat.pairIdx_lt_choose_two huv e.v.isLt
+  · exact Nat.pairIdx_lt_choose_two (by omega) e.u.isLt
 
 private theorem edgePairIdx_sym2_eq {n : ℕ} (e₁ e₂ : IndexedEdge n)
     (hn1 : e₁.u ≠ e₁.v) (hn2 : e₂.u ≠ e₂.v)
@@ -90,7 +90,7 @@ private theorem edgePairIdx_sym2_eq {n : ℕ} (e₁ e₂ : IndexedEdge n)
     s(e₁.u, e₁.v) = s(e₂.u, e₂.v) := by
   have hord : ∀ e : IndexedEdge n, e.u ≠ e.v →
       ∃ p : Fin n × Fin n, p.1.val < p.2.val ∧
-        pairIdx p.1.val p.2.val = edgePairIdx e.u.val e.v.val ∧ s(p.1, p.2) = s(e.u, e.v) := by
+        Nat.pairIdx p.1.val p.2.val = edgePairIdx e.u.val e.v.val ∧ s(p.1, p.2) = s(e.u, e.v) := by
     intro e hne; have := Fin.val_ne_of_ne hne; dsimp only [edgePairIdx]
     split_ifs with h
     · exact ⟨(e.u, e.v), h, rfl, rfl⟩
@@ -111,7 +111,7 @@ private theorem endsOfMask_reindex_indexedEdges {v : ℕ} (C : List (IndexedEdge
     optDepth (edgeEnds (C.map IndexedEdge.toWeighted)) = optDepth (endsOfMask v mask) ∧
     ∃ σ : Fin C.length ≃ Fin (maskEdgePairs v mask).length,
       (∀ k : Fin C.length,
-        pairIdx ((maskEdgePairs v mask)[(σ k).val]).1.val
+        Nat.pairIdx ((maskEdgePairs v mask)[(σ k).val]).1.val
           ((maskEdgePairs v mask)[(σ k).val]).2.val =
           edgePairIdx C[k.val].u.val C[k.val].v.val) ∧
       (∀ k : Fin C.length,
@@ -454,7 +454,7 @@ private theorem realizes_dtScanEdgeLoop : Realizes .exact
         obtain ⟨h16, hhi, hmul, hor⟩ := h
         rcases hv with ⟨h1, h2, hv⟩
         simp only [StateTransitionSpec.stepFn, Memory.step_read, Memory.valid, edgePairIdx,
-          pairIdx, PFunctor.FreeM.bind_eq_bind, pure_bind] at h1 h2 hhi hmul hor hv
+          Nat.pairIdx, PFunctor.FreeM.bind_eq_bind, pure_bind] at h1 h2 hhi hmul hor hv
         try simp only [hc, ite_true, ite_false] at hhi hmul hor hv
         simp only [StateTransitionSpec.runClient_lift_bind',
           StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn, Memory.write,
@@ -867,9 +867,9 @@ private theorem evalDTSetupWithSlotMap_spec {w r0 tableFrontier : ℕ} {d : DTSe
       rw [hu, hv]
       refine Memory.FramedTriple.ite
         (fun huv => by
-          rwa [show vv * (vv - 1) / 2 + u = p by simp [p, u, vv, edgePairIdx, pairIdx, huv]])
+          rwa [show vv * (vv - 1) / 2 + u = p by simp [p, u, vv, edgePairIdx, huv]])
         (fun huv => by
-          rwa [show u * (u - 1) / 2 + vv = p by simp [p, u, vv, edgePairIdx, pairIdx, huv]]))
+          rwa [show u * (u - 1) / 2 + vv = p by simp [p, u, vv, edgePairIdx, huv]]))
     fun _ _ h _ => h
   obtain ⟨scanMask, s1, hscan_eq, hs1_eq, hft_scan_eq, hmod_scan,
       ⟨hscan_mask, hs1_fr, hslots_s1⟩, hwf1⟩ := hft_scan.exists_eq
@@ -1152,7 +1152,7 @@ private theorem evalDTRunTree_spec {w r0 v tableBase tableFrontier : ℕ} {d : D
   have hp_lt_v : ∀ j < e, s.mem (d.setup.entryPtr + 2 + j) < v.choose 2 := fun j hj => by
     have hpj := hpairs_mem j hj; rw [← hsetup_ep] at hpj
     rw [hpj]
-    exact pairIdx_lt_choose_two (mem_maskEdgePairs_iff.mp (List.getElem_mem hj)).1
+    exact Nat.pairIdx_lt_choose_two (mem_maskEdgePairs_iff.mp (List.getElem_mem hj)).1
       ((maskEdgePairs v mask)[j]'hj).2.isLt
   have horig_val : ∀ j (hj : j < e),
       s.mem (d.setup.slotMap + s.mem (d.setup.entryPtr + 2 + j)) = (σ.symm ⟨j, hj⟩).val := by

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.KarpGraphSH
 import CslibFrontier.Computability.Complexity.Problems.SAT
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Directed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB
 import CslibFrontier.Computability.Complexity.FineGrained.Sparsification
 
 /-!
@@ -126,12 +127,12 @@ example : 0 ≤ satExponent 4 ∧ satExponent 3 ≤ 1 :=
 
 /-- A trivial problem is decidable within linear time, in either form. -/
 example : DecidableInTimeO (∅ : Set (CNF ℕ)) encCNF fun φ => (encCNF φ).length :=
-  DecidableInTimeO.of_computableInO (ComputableInO.const false) (by simp) fun _ =>
+  DecidableInTimeO.of_computableInO (ComputableInOWithOutput.const false) (by simp) fun _ =>
     le_rfl
 
 example : (∅ : Set (CNF ℕ)) ∈ DTIME encCNF id :=
   mem_DTIME_iff_decidableInTimeO.mpr
-    (DecidableInTimeO.of_computableInO (ComputableInO.const false) (by simp)
+    (DecidableInTimeO.of_computableInO (ComputableInOWithOutput.const false) (by simp)
       fun _ => le_rfl)
 
 /-- The hypotheses in terms of the exponents. -/
@@ -419,7 +420,7 @@ example : (SAT.toThreeColoring φ₁).vertices.length + (SAT.toThreeColoring φ�
 /-- The subexponential time predicate holds for a trivial problem. -/
 example : DecidableInSubexpTime (∅ : Set Graph) encGraph fun G =>
     G.vertices.length + G.edges.length :=
-  fun δ hδ => DecidableInExpTime.of_computableInO (ComputableInO.const false)
+  fun δ hδ => DecidableInExpTime.of_computableInO (ComputableInOWithOutput.const false)
     (by simp) 1 1 fun G => by
     have h₁ : (1 : ℝ) ≤ 2 ^ (δ * ((G.vertices.length + G.edges.length : ℕ) : ℝ)) :=
       Real.one_le_rpow (by norm_num) (by positivity)
@@ -461,7 +462,7 @@ open Cslib.Complexity Cslib.Logic.PL Turing.MultiTapeTM
 def markedFirstHalf (φ : CNF ℕ) : List Bool :=
   ((OV.halfVectors φ (OV.firstVars φ)).map (fun word => word ++ [false])).flatten ++ [true]
 
-example : ∃ e, ComputableInO markedFirstHalf encCNF encBits
+example : ∃ e, ComputableInOWithOutput markedFirstHalf encCNF encBits
     (fun φ => 2 ^ (OV.firstVars φ).length * ((encCNF φ).length + 1) ^ e)
     (fun φ => 2 ^ (OV.firstVars φ).length * ((encCNF φ).length + 1) ^ e) := by
   have hwrap : ComputableInPolyTime (fun word : List Bool => word ++ [false]) encBits encBits :=
@@ -576,7 +577,9 @@ open Cslib.Complexity Cslib.Complexity.PromiseProblem Turing.MultiTapeTM
 /-- The empty `TSP` language is decidable in power-exponential time at `p = 1 / 2`. -/
 private theorem empty_TSP_decidableInPowerExpTime :
     DecidableInPowerExpTime (∅ : Set TSPInstance) encTSP (fun x => x.dist.length) (1 / 2) := by
-  refine ⟨1, 1, DecidableInTimeO.of_computableInO (ComputableInO.const false) (by simp) fun x => ?_⟩
+  refine
+    ⟨1, 1,
+    DecidableInTimeO.of_computableInO (ComputableInOWithOutput.const false) (by simp) fun x => ?_⟩
   have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ ((1 : ℕ) * (x.dist.length + 1 : ℝ) ^ (1 / 2 : ℝ)) :=
     Real.one_le_rpow (by norm_num) (by positivity)
   have h2 : ((encTSP x).length : ℝ) ≤ ((encTSP x).length + 1 : ℝ) ^ (1 : ℕ) := by
@@ -592,3 +595,121 @@ example :
 
 end CslibFrontierTests.FineGrained.KarpGraphSH
 end Section_KarpGraphSH
+
+/-! ## Tests: Valiant series-parallel circuits and `¬NSETH` lower bound -/
+namespace Section_ValiantSPCircuitLB
+namespace CslibFrontierTests.FineGrained.ValiantSPCircuitLB
+
+open Cslib.Circuits Cslib.Complexity Turing.MultiTapeTM
+
+/-- Concrete 10-gate synchronous `1`-subdivision of `K_4` (4 layer-1 gates and 6 layer-2 binary
+gates, one per edge of `K_4`): across the opaque module boundary, it satisfies `IsValiantSPCircuit`
+via a non-injective 3-level labeling and admits a strictly sub-size separator cut `Cut.card ≤ 6`
+at `k = 3`. -/
+example :
+    ∃ C : Circuit (fullSignature 2 Bool) 2 1,
+      C.size = 10 ∧ IsValiantSPCircuit C ∧
+      ∃ Cut : Finset (Fin C.size),
+        Cut.card ≤ 6 ∧
+        (∀ w : Wire 2 C.size, (residualWireDep C Cut w).card ≤ 64) ∧
+        (∀ j : Fin C.size, (gateCheckWireDep C Cut j).card ≤ 128) := by
+  let inL (f : (Fin 2 → Bool) → Bool) (g : ℕ) : Line (fullSignature 2 Bool) 2 g :=
+    ⟨.fn f, fun i => if i.val = 0 then .input 0 else .input 1⟩
+  let edL (u v g : ℕ) (hu : u < g) (hv : v < g) : Line (fullSignature 2 Bool) 2 g :=
+    ⟨.fn fun t => t 0 && t 1, fun i => if i.val = 0 then .gate ⟨u, hu⟩ else .gate ⟨v, hv⟩⟩
+  let p4 := (((Program.empty.gate (inL (fun t => t 0 && t 1) 0)).gate
+    (inL (fun t => t 0 || t 1) 1)).gate (inL (fun t => t 0 ^^ t 1) 2)).gate
+    (inL (fun t => !t 0 && t 1) 3)
+  let p10 := (((((p4.gate (edL 0 1 4 (by decide) (by decide))).gate
+    (edL 0 2 5 (by decide) (by decide))).gate (edL 0 3 6 (by decide) (by decide))).gate
+    (edL 1 2 7 (by decide) (by decide))).gate (edL 1 3 8 (by decide) (by decide))).gate
+    (edL 2 3 9 (by decide) (by decide))
+  let C : Circuit (fullSignature 2 Bool) 2 1 := ⟨p10, fun _ => .gate 9⟩
+  let lv {g : ℕ} : Wire 2 g → ℕ
+    | .input _ => 0
+    | .gate j => if j.val < 4 then 1 else 2
+  have hgate : ∀ {g : ℕ} (p : Program (fullSignature 2 Bool) 2 g)
+      (line : Line (fullSignature 2 Bool) 2 g),
+      (∀ (j : Fin g) a, lv ((p.lines j).wires a) + 1 = lv (.gate j)) →
+      (∀ a, lv (line.wires a) + 1 = lv (.gate (Fin.last g))) →
+      ∀ (j : Fin (g + 1)) a, lv (((p.gate line).lines j).wires a) + 1 = lv (.gate j) := by
+    intro g p line hp hline j
+    refine Fin.lastCases ?_ (fun k => ?_) j
+    · rw [Program.lines_gate_last]
+      intro a
+      have ha := hline a
+      change lv (Wire.Renaming.castSucc.apply (line.wires a)) + 1 = _
+      cases hw : line.wires a <;>
+        simpa [hw, lv, Wire.Renaming.castSucc, Wire.Renaming.apply] using ha
+    · rw [Program.lines_gate_castSucc]
+      intro a
+      have ha := hp k a
+      change lv (Wire.Renaming.castSucc.apply ((p.lines k).wires a)) + 1 = _
+      cases hw : (p.lines k).wires a <;>
+        simpa [hw, lv, Wire.Renaming.castSucc, Wire.Renaming.apply] using ha
+  have hlines : ∀ (j : Fin C.size) (a : Fin ((fullSignature 2 Bool).Arity (C.program.lines j).op)),
+      lv ((C.program.lines j).wires a) + 1 = lv (.gate j) := by
+    iterate 10
+      refine hgate _ _ ?_ (fun a => by fin_cases a <;> rfl)
+    exact fun j => Fin.elim0 j
+  have hstep : ∀ e ∈ wireEdges C, lv e.1 + 1 = lv e.2 := by
+    intro e he
+    simp only [wireEdges, Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_image] at he
+    obtain ⟨j, a, -, rfl⟩ := he
+    exact hlines j a
+  have hvsp : IsValiantSPCircuit C :=
+    ⟨lv, fun e he => Nat.lt_of_succ_le (hstep e he).le,
+      fun e₁ he₁ e₂ he₂ ⟨h1, h2, _⟩ => by
+        have := hstep e₁ he₁
+        omega⟩
+  have hfan : C.FanInAtMost 2 := by
+    simp [Circuit.FanInAtMost, Program.FanInAtMost, C, p10, p4, inL, edL, fullSignature]
+  obtain ⟨Cut, hCut, hres, hchk⟩ :=
+    exists_circuit_valiantSP_separator C (r := 2) (by decide) hfan hvsp (k := 3) (by decide)
+  exact ⟨C, rfl, hvsp, Cut, by simpa [C] using hCut, hres, hchk⟩
+
+/-- Boundary `k = 1` check on `exists_circuit_valiantSP_separator`: every wire has at most
+`2 ^ (2 ^ 1 - 2) = 1` boundary dependency and every gate has at most `2 ^ (2 ^ 1 - 1) = 2` check
+dependencies. -/
+example :
+    ∃ C : Circuit (fullSignature 2 Bool) 2 1,
+      C.size = 2 ∧
+      ∃ Cut : Finset (Fin C.size),
+        Cut.card ≤ 4 ∧
+        (∀ w : Wire 2 C.size, (residualWireDep C Cut w).card ≤ 1) ∧
+        (∀ j : Fin C.size, (gateCheckWireDep C Cut j).card ≤ 2) := by
+  let g0 : Line (fullSignature 2 Bool) 2 0 :=
+    ⟨.fn fun t => t 0 && t 1, fun i => if i.val = 0 then .input 0 else .input 1⟩
+  let g1 : Line (fullSignature 2 Bool) 2 1 :=
+    ⟨.fn fun t => !t 0, fun _ => .gate 0⟩
+  let C : Circuit (fullSignature 2 Bool) 2 1 := ⟨.gate (.gate .empty g0) g1, fun _ => .gate 1⟩
+  let ℓ : Wire 2 C.size → ℕ
+    | .input _ => 0
+    | .gate j => j.val + 1
+  have hstep : ∀ e ∈ wireEdges C, ℓ e.1 + 1 = ℓ e.2 := by
+    intro e he
+    simp only [wireEdges, Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_image] at he
+    obtain ⟨j, a, -, rfl⟩ := he
+    fin_cases j <;> fin_cases a <;> rfl
+  have hvsp : IsValiantSPCircuit C :=
+    ⟨ℓ, fun e he => by
+      have := hstep e he
+      omega,
+      fun e₁ he₁ e₂ he₂ => by
+        have := hstep e₁ he₁
+        have := hstep e₂ he₂
+        omega⟩
+  have hfan : C.FanInAtMost 2 := by
+    simp [Circuit.FanInAtMost, Program.FanInAtMost, C, g0, g1, fullSignature]
+  obtain ⟨Cut, hCut, hres, hchk⟩ :=
+    exists_circuit_valiantSP_separator C (r := 2) (by decide) hfan hvsp (k := 1) (by decide)
+  exact ⟨C, rfl, Cut, by simpa [C] using hCut, hres, hchk⟩
+
+/-- Opaque-module integration check connecting `CountingNativeEndpoint.not_SETH`, `SETH_of_NSETH`,
+and `exists_mem_ENP_notMem_valiantSPLinearSize_of_not_NSETH`. -/
+example : ∃ L ∈ ENP encBits, L ∉ ValiantSPLinearSize (fullInterpretation (k := 2)) :=
+  exists_mem_ENP_notMem_valiantSPLinearSize_of_not_NSETH fun h =>
+    CountingNativeEndpoint.not_SETH (SETH_of_NSETH h)
+
+end CslibFrontierTests.FineGrained.ValiantSPCircuitLB
+end Section_ValiantSPCircuitLB

@@ -104,7 +104,8 @@ theorem DecidesWithBoundedError.decidesByMajority {p : Polynomial ℕ} {V : α �
       (PromiseProblem.SolvesWithBoundedError.solvedBy_majority h) a)
 
 /-- **`BPP ⊆ PP`.** -/
-theorem BPP_subset_PP : BPP enc ⊆ PP enc :=
-  fun _ ⟨p, V, hV, h⟩ => ⟨p, V, hV, h.decidesByMajority⟩
+theorem BPP_subset_PP : BPP enc ⊆ PP enc := fun _ hA =>
+  let ⟨p, V, hV, h⟩ := mem_BPP.1 hA
+  ⟨p, V, hV, h.decidesByMajority⟩
 
 end Cslib.Complexity

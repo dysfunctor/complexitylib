@@ -43,7 +43,7 @@ public section
 
 namespace Turing.MultiTapeNTM.ConfigurationGraph
 
-open CounterProgram Expr MultiTapeTM ComputableInSpace
+open CounterProgram Expr MultiTapeTM ComputableInSpaceWithOutput
 
 variable {k : ℕ}
 
@@ -70,22 +70,24 @@ variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {B n T u : α →
 
 /-- Computing the polynomial clock preserves any common native space budget for the input
 length. The exponent is fixed with the source machine. -/
-theorem polyClock_budget (d : ℕ) (hn : ComputableInSpace n enc encNat S) :
-    ComputableInSpace (fun a => polyClock d (n a)) enc encNat S := by
+theorem polyClock_budget (d : ℕ) (hn : ComputableInSpaceWithOutput n enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => polyClock d (n a)) enc encNat S := by
   space [polyClock]
 
 /-- Computing the clocked dimension preserves any common native space budget for the input
 length. The exponents are fixed with the source machine. -/
-theorem clockedVertexBound_budget (D d : ℕ) (hn : ComputableInSpace n enc encNat S) :
-    ComputableInSpace (fun a => clockedVertexBound (k := k) D d (n a)) enc encNat S :=
+theorem clockedVertexBound_budget (D d : ℕ) (hn : ComputableInSpaceWithOutput n enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => clockedVertexBound (k := k) D d (n a)) enc encNat S :=
   budget_natMul (budget_natSucc (polyClock_budget d hn))
     (vertexBound_budget (k := k) (radix_budget D hn))
 
 /-- The terminal reward test preserves the native space budget of its binary arguments. -/
 theorem clockedAccept_budget {State : Type} [Fintype State]
-    (hB : ComputableInSpace B enc encNat S) (hn : ComputableInSpace n enc encNat S)
-    (hT : ComputableInSpace T enc encNat S) (hu : ComputableInSpace u enc encNat S) :
-    ComputableInSpace (fun a => clockedAccept (k := k) (State := State)
+    (hB : ComputableInSpaceWithOutput B enc encNat S)
+      (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hT : ComputableInSpaceWithOutput T enc encNat S)
+      (hu : ComputableInSpaceWithOutput u enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => clockedAccept (k := k) (State := State)
       (B a) (n a) (T a) (u a)) enc encBool S := by
   have hN := vertexBound_budget (k := k) hB
   have := bad_budget (k := k) (State := State) hB hn (budget_natMod hu hN)
@@ -95,7 +97,7 @@ end Turing.MultiTapeNTM.ConfigurationGraph
 
 namespace Turing.MultiTapePTM.ConfigurationGraph
 
-open MultiTapeNTM.ConfigurationGraph CounterProgram Expr MultiTapeTM ComputableInSpace
+open MultiTapeNTM.ConfigurationGraph CounterProgram Expr MultiTapeTM ComputableInSpaceWithOutput
 
 variable {k : ℕ} {State : Type} [Fintype State]
 
@@ -149,10 +151,12 @@ variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 
 /-- The local clocked count has the same native space-budget contract as its base count. -/
 theorem clockedCoinCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
-    (hB : ComputableInSpace B enc encNat S) (hn : ComputableInSpace n enc encNat S)
-    (hu : ComputableInSpace u enc encNat S) (hv : ComputableInSpace v enc encNat S)
-    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
-    ComputableInSpace (fun a => clockedCoinCountWithSymbol machine
+    (hB : ComputableInSpaceWithOutput B enc encNat S)
+      (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S)
+      (hv : ComputableInSpaceWithOutput v enc encNat S)
+    (hs : ComputableInSpaceWithOutput symbol enc (encSilentOption encBool) S) :
+    ComputableInSpaceWithOutput (fun a => clockedCoinCountWithSymbol machine
       (B a) (n a) (u a) (v a) (symbol a)) enc encNat S := by
   have hN := vertexBound_budget (k := k) hB
   have := coinCountWithSymbol_budget machine hB hn (budget_natMod hu hN) (budget_natMod hv hN) hs

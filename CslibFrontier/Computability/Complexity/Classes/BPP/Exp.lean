@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Two
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Bounded-error probabilistic exponential and quasipolynomial time (`BPE`, `BPEXP`, `BPQP`)
@@ -100,7 +101,7 @@ theorem mem_BPQP_iff : A ∈ BPQP enc ↔ ∃ k, A ∈ BPTIME enc (quasipolyBoun
 /-- Every deterministic time class lies inside the corresponding bounded-error probabilistic time
 class via `MultiTapePTM.ofDeterministic`. -/
 theorem DTIME_subset_BPTIME {t : ℕ → ℕ} : DTIME enc t ⊆ BPTIME enc t := by
-  rintro A ⟨c₁, c₂, s, hA⟩
+  rintro A ⟨c₁, c₂, hA⟩
   obtain ⟨f, ⟨k, State, hfinite, tm, htm⟩, hf⟩ := decidableInTimeAndSpace_iff.mp hA
   refine ⟨c₁, c₂, k, State, hfinite, MultiTapePTM.ofDeterministic tm, fun a => ?_⟩
   obtain ⟨⟨u, hhalt, hout⟩, htime, -⟩ := htm a

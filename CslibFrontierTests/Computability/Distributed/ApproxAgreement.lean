@@ -79,7 +79,7 @@ private def syncAdv (_r : ℕ) (_src : Fin 4) (dest : Fin 4) : ℚ :=
   if dest = 2 then 100 else -100
 
 -- Kernel check across rounds `0, 1, 2, 3`: honest outputs stay in `[0, 1]` and contract by `1 / 2`
--- every round (`1 → 1/4 → 1/8 → 1/16`).
+-- every round (`1 → 1/2 → 1/4 → 1/8`).
 example :
     let π := syncApproxProtocol (Fin 4) ℚ 1
     let d := π.decision {3} syncAdv syncInp
@@ -160,23 +160,23 @@ private lemma mTr_of_validAsyncTraceBool {P S M V : Type*} [DecidableEq P] [Deci
 -- arrives!
 example :
     let st₀ := asyncApproxInit (Fin 6) (1 : ℚ)
-    -- Pre-deliver five round-1 messages `(1, 1/2)` from senders `0, 1, 2, 3, 4` while still at
-    -- `round = 0`, plus equivocating round-0 messages `(0, 100)` then `(0, -100)` from `5`.
+    -- The trace below exhibits these five round-1 messages before process 4 broadcasts.
+    -- Sender 5 also equivocates in round 0.
     let preEvents : List (Fin 6 × RoundMsg ℚ) :=
-      [(0, ⟨1, 1 / 2⟩), (1, ⟨1, 1 / 2⟩), (2, ⟨1, 1 / 2⟩), (3, ⟨1, 1 / 2⟩), (4, ⟨1, 1 / 2⟩),
-       (5, ⟨0, 100⟩), (5, ⟨0, -100⟩),
+      [(0, ⟨1, 1 / 4⟩), (1, ⟨1, 1 / 4⟩), (2, ⟨1, 3 / 4⟩), (3, ⟨1, 3 / 4⟩), (5, ⟨1, 50⟩),
+       (5, ⟨0, 50⟩), (5, ⟨0, -50⟩),
        (1, ⟨0, 0⟩), (2, ⟨0, 1 / 2⟩), (3, ⟨0, 1⟩)]
     let stPre := preEvents.foldl
       (fun s ev => (asyncApproxStep 1 2 s ev.1 ev.2).nextState) st₀
     -- `stPre` has 4 round-0 senders `{1, 2, 3, 5}` (`< 6 - 1 = 5`), so it is still at round 0,
-    -- and sender `5`'s second equivocated value `-100` was rejected in favor of `100`.
+    -- and sender `5`'s second equivocated value `-50` was rejected in favor of `50`.
     let finalRes := asyncApproxStep 1 2 stPre 4 ⟨0, 1⟩
     stPre.round = 0 ∧
-    stPre.heard 0 5 = some 100 ∧
+    stPre.heard 0 5 = some 50 ∧
     -- Delivering the 5th round-0 sender `4` advances round `0 → 1` (`est = (1/2 + 1)/2 = 3/4`)
     -- AND immediately cascades `1 → 2` using the 5 pre-buffered round-1 values (`est = 1/2`)!
     -- Any stale round-0 message arriving afterwards (`msg.round < st.round`) is ignored.
-    let staleRes := asyncApproxStep 1 3 finalRes.nextState 0 ⟨0, 42⟩
+    let staleRes := asyncApproxStep 1 2 finalRes.nextState 0 ⟨0, 0⟩
     finalRes.nextState.round = 2 ∧
     finalRes.delivered = some (1 / 2) ∧
     finalRes.outgoing = broadcastAll (Fin 6) ⟨1, 3 / 4⟩ ∧
@@ -186,10 +186,9 @@ example :
   decide +kernel
 
 -- Full reachable 2-round asynchronous trace on `Fin 6, t = 1` (`5 * 1 < 6`):
--- Correct processes `0..4` have inputs `0, 0, 1/2, 1, 1`; faulty process `5` equivocates (`-50` to
--- `0, 1` and `+50` to `2, 3, 4` in both rounds, plus duplicate replay flooding). Processes `0, 1`
--- hear from `{0, 1, 2, 3, 5}` (omitting slow `4`) while `2, 3, 4` hear from `{1, 2, 3, 4, 5}`
--- (omitting slow `0`), and `4` buffers round-1 messages before finishing round 0.
+-- Correct processes `0..4` have inputs `0, 0, 1/2, 1, 1`. Faulty process `5` equivocates.
+-- In both rounds `0, 1` omit `4` and `2, 3` omit `0`. Process `4` omits `0` in round 0 but
+-- receives the entire round-1 quorum from `{0, 1, 2, 3, 5}` before it completes round 0.
 private def asyncInp6 : Fin 6 → ℚ
   | 0 => 0
   | 1 => 0
@@ -215,16 +214,13 @@ private def asyncTrace6 : List (Action (Fin 6) (RoundMsg ℚ)) :=
    .byzRecv 5 3 ⟨0, 50⟩,
    .deliver ⟨1, 3, ⟨0, 0⟩⟩, .deliver ⟨2, 3, ⟨0, 1 / 2⟩⟩,
    .deliver ⟨3, 3, ⟨0, 1⟩⟩, .deliver ⟨4, 3, ⟨0, 1⟩⟩,
-   -- Out-of-order: `4` receives round-1 messages from `1, 2, 3` and `5` BEFORE finishing round 0!
-   .deliver ⟨1, 4, ⟨1, 1 / 4⟩⟩, .deliver ⟨2, 4, ⟨1, 3 / 4⟩⟩,
-   .deliver ⟨3, 4, ⟨1, 3 / 4⟩⟩, .byzRecv 5 4 ⟨1, 50⟩,
-   -- Now `4` receives round-0 from `{1, 2, 3, 4, 5}` → advances to round 1 (`3/4`) and broadcasts!
-   .byzRecv 5 4 ⟨0, 50⟩,
+   -- Process 4 buffers a round-1 quorum entirely from other senders.
+   .deliver ⟨0, 4, ⟨1, 1 / 4⟩⟩, .deliver ⟨1, 4, ⟨1, 1 / 4⟩⟩,
+   .deliver ⟨2, 4, ⟨1, 3 / 4⟩⟩, .deliver ⟨3, 4, ⟨1, 3 / 4⟩⟩, .byzRecv 5 4 ⟨1, 50⟩,
+   -- The fifth round-0 sender advances 4 twice, proposing 3/4 and deciding 1/2.
+   .byzRecv 5 4 ⟨0, 50⟩, .byzRecv 5 4 ⟨0, -50⟩,
    .deliver ⟨1, 4, ⟨0, 0⟩⟩, .deliver ⟨2, 4, ⟨0, 1 / 2⟩⟩,
    .deliver ⟨3, 4, ⟨0, 1⟩⟩, .deliver ⟨4, 4, ⟨0, 1⟩⟩,
-   -- Deliver `4`'s own `<1, 3/4>` self-message so `4` finishes round 1 (`[1/4, 3/4, 3/4, 3/4, 50]`
-   -- → `3/4`):
-   .deliver ⟨4, 4, ⟨1, 3 / 4⟩⟩,
    -- Round 1 for `0, 1` (senders `{0, 1, 2, 3, 5}` with faulty `-50`):
    -- `[-50, 1/4, 1/4, 3/4, 3/4]` → `trimmed 1 = [1/4, 1/4, 3/4]` → `(1/4 + 3/4)/2 = 1/2`.
    .byzRecv 5 0 ⟨1, -50⟩,
@@ -250,7 +246,7 @@ theorem asyncApprox_fin6_round2_reachable :
     sFinal.ProcDecided 1 (1 / 2) ∧
     sFinal.ProcDecided 2 (3 / 4) ∧
     sFinal.ProcDecided 3 (3 / 4) ∧
-    sFinal.ProcDecided 4 (3 / 4) ∧
+    sFinal.ProcDecided 4 (1 / 2) ∧
     |(1 / 2 : ℚ) - 3 / 4| ≤ 1 / 4 := by
   intro π sFinal
   have hv : validAsyncTraceBool π {5} (π.start {5} asyncInp6) asyncTrace6 = true := by

@@ -23,7 +23,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.ScheduleCounter
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- The unread suffix after consuming exactly the supplied number of schedule rows. -/
 @[expose] def remaining (k : ℕ) (a : ℕ × ℕ) : ℕ :=
@@ -72,7 +72,7 @@ theorem exists_valid_schedule {k q : ℕ} (schedule : Schedule k q) :
 
 /-- Discarding runtime-many fixed-radix rows uses space linear in the actual input storage. -/
 theorem remaining_inSpace (k : ℕ) :
-    ComputableInSpace (remaining k) encArgs encNat (fun a => (encArgs a).length) := by
+    ComputableInSpaceWithOutput (remaining k) encArgs encNat (fun a => (encArgs a).length) := by
   have hinit := ScheduleRead.encState_mk_budget (fst encNat encNat)
     (budget_const (encB := encNat) 0)
   have hstates (a : ℕ × ℕ) (j : ℕ) (hj : j ≤ a.2) :
@@ -87,7 +87,7 @@ theorem remaining_inSpace (k : ℕ) :
 
 /-- The complete range guard is native and stores neither the exponential bound nor a list. -/
 theorem valid_inSpace (k : ℕ) :
-    ComputableInSpace (valid k) encArgs encBool (fun a => (encArgs a).length) :=
+    ComputableInSpaceWithOutput (valid k) encArgs encBool (fun a => (encArgs a).length) :=
   (budget_natEq (remaining_inSpace k)
     (budget_const (encB := encNat) 0)).of_enc_eq fun _ => rfl
 

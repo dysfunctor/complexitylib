@@ -42,9 +42,10 @@ Compressions differ from kernelizations (`Cslib.Complexity.IsKernelization`) in 
   problem with another encoding gives one into the encoded problem
   (`Cslib.Complexity.IsCompression.hasPolyCompression`).
 
-As for `Cslib.Complexity.HasPolyKernel`, the size bound `h` is arbitrary, where the cited
-definition requires it to be computable; the definitions here are therefore weaker, and the lower
-bounds proved with them stronger.
+The bound `h` in the general definition may be noncomputable. For `HasPolyCompression` and
+`Cslib.Complexity.HasPolyKernel` this gives the same existence statement as requiring a
+computable bound. Any polynomially bounded witness can be replaced by a computable majorant
+`c * (n + 1) ^ d`, with the very same compression or kernel.
 
 A compression of `(Q, κ)` composes with a polynomial-time map into `Q` whose parameter is
 polynomially bounded in the length of its input
@@ -133,7 +134,7 @@ theorem IsCompression.computableInPolyTime_comp {encC : γ ↪ List Bool} {κ : 
     ComputableInPolyTime (fun a => K (g a)) enc encC := by
   obtain ⟨T, hT, hK'⟩ := hK.polyTime
   -- `T` bounds the output of `K`, hence also its space up to a constant factor
-  have hKO : ComputableInO K encB encC (fun b => T ((encB b).length + κ b))
+  have hKO : ComputableInOWithOutput K encB encC (fun b => T ((encB b).length + κ b))
       (fun b => T ((encB b).length + κ b)) := by
     obtain ⟨c, hc⟩ := hK'.exists_space_linear
     exact .of_bounds hc (c + 1) (fun b => by nlinarith) (fun b => by nlinarith)

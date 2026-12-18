@@ -1,0 +1,243 @@
+/-
+Copyright (c) 2026 OpenAI, Abdulrahman Diaa. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: OpenAI, Abdulrahman Diaa
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Traversals
+
+/-!
+# Piecewise-linear broken paths and polygonal link chains
+
+Converts between discrete polygonal chains (`Cslib.Polyhedra.Hirsch.Segments`), inductively typed
+link chains (`Cslib.Polyhedra.Hirsch.Links`), and continuous paths with finite breakpoint sets
+(`Cslib.Polyhedra.Hirsch.Broken`):
+
+* `Cslib.Polyhedra.Hirsch.Broken`, `Broken.restrict`, `Broken.segment_subset`: continuous paths in
+  `region` whose break-free subintervals contain the line segment between their endpoints.
+* `Cslib.Polyhedra.Hirsch.Segments.broken`: every non-trivial polygonal chain of `len` segments
+  lifts to a `Broken` path with strictly fewer than `len` breakpoints.
+* `Cslib.Polyhedra.Hirsch.Links`, `Links.append`, `Links.segments`, `links_of_breaks`: assembling
+  polygonal chains of length at most `factor * (breaks cuts a b + 1)` from break-free subinterval
+  link bounds.
+
+## Main definitions
+
+* `Cslib.Polyhedra.Hirsch.Broken`: continuous path in `region` with chord closure on break-free
+  subintervals.
+* `Cslib.Polyhedra.Hirsch.Links`: inductive polygonal chain of segments inside `region`.
+
+## Main results
+
+* `Cslib.Polyhedra.Hirsch.Broken.restrict`, `Cslib.Polyhedra.Hirsch.Broken.segment_subset`:
+  restriction and break-free segment containment for `Broken` paths.
+* `Cslib.Polyhedra.Hirsch.Segments.broken`: continuous parameterization of a polygonal chain with
+  at most `len - 1` cuts.
+* `Cslib.Polyhedra.Hirsch.Links.append`, `Cslib.Polyhedra.Hirsch.Links.segments`,
+  `Cslib.Polyhedra.Hirsch.links_of_breaks`: concatenation, conversion to `Segments`, and
+  break-counted link assembly.
+
+## Implementation notes
+
+Ported from `OAI.Geometry.Hirsch.Paths` of [OpenAI2026Hirsch] (source revision `3344da5`),
+generalized to any real topological vector space (`[ContinuousAdd Space] [ContinuousSMul ℝ Space]`)
+without requiring a norm. Internal single-segment helpers (`line`, `line_start`, `line_stop`,
+`broken_line`, `prepend`) are `private`.
+
+## References
+
+* [OpenAI2026Hirsch]
+-/
+
+@[expose] public section
+
+noncomputable section
+
+open Set
+
+namespace Cslib.Polyhedra.Hirsch
+
+variable {Space : Type*} [AddCommGroup Space] [Module ℝ Space]
+  {region : Set Space} {a b : ℝ} {cuts : Finset ℝ} {path : ℝ → Space}
+
+private def line (first last : Space) (stop t : ℝ) : Space := (stop - t) • (first - last) + last
+
+private theorem line_start (first last : Space) (stop : ℝ) :
+    line first last stop (stop - 1) = first := by
+  simp [line]
+
+private theorem line_stop (first last : Space) (stop : ℝ) :
+    line first last stop stop = last := by
+  simp [line]
+
+section Broken
+
+variable [TopologicalSpace Space]
+
+/-- A continuous path mapping `[a, b]` into `region` such that every break-free subinterval
+`[s, t]` contains the closed segment `[path s, path t]` inside `path '' [s, t]`. -/
+structure Broken (region : Set Space) (path : ℝ → Space) (cuts : Finset ℝ) (a b : ℝ) : Prop where
+  /-- Continuity of the path. -/
+  continuous : Continuous path
+  /-- The image of `[a, b]` lies inside `region`. -/
+  inside : MapsTo path (Icc a b) region
+  /-- Break-free subintervals contain the line segment between their endpoints. -/
+  chord : ∀ s t, a ≤ s → s ≤ t → t ≤ b → breaks cuts s t = 0 →
+    segment ℝ (path s) (path t) ⊆ path '' Icc s t
+
+/-- Restricting a `Broken` path to a subinterval `[s, t] ⊆ [a, b]` preserves `Broken`. -/
+theorem Broken.restrict (hp : Broken region path cuts a b) {s t : ℝ} (hs : a ≤ s) (ht : t ≤ b) :
+    Broken region path cuts s t :=
+  ⟨hp.continuous, fun _ hh => hp.inside ⟨hs.trans hh.1, hh.2.trans ht⟩,
+    fun u v hu huv hv => hp.chord u v (hs.trans hu) huv (hv.trans ht)⟩
+
+/-- If `[a, b]` contains no interior breakpoints of a `Broken` path, the closed segment
+`[path a, path b]` lies in `region`. -/
+theorem Broken.segment_subset (hp : Broken region path cuts a b) (hab : a ≤ b)
+    (hz : breaks cuts a b = 0) : segment ℝ (path a) (path b) ⊆ region :=
+  (hp.chord a b le_rfl hab le_rfl hz).trans hp.inside.image_subset
+
+private theorem broken_line [ContinuousAdd Space] [ContinuousSMul ℝ Space]
+    {first last : Space} (hs : segment ℝ first last ⊆ region) (stop : ℝ) :
+    Broken region (line first last stop) ∅ (stop - 1) stop := by
+  constructor
+  · unfold line
+    fun_prop
+  · rintro t ⟨hl, hu⟩
+    apply hs
+    refine ⟨stop - t, 1 - (stop - t), by linarith, by linarith, by ring, ?_⟩
+    unfold line
+    module
+  · rintro s t _ hst _ _ _ ⟨u, v, hu, hv, he, rfl⟩
+    have hh : u • s + v • t ∈ Icc s t :=
+      convex_Icc _ _ (left_mem_Icc.mpr hst) (right_mem_Icc.mpr hst) hu hv he
+    refine ⟨_, hh, ?_⟩
+    rw [show u = 1 - v by linarith]
+    unfold line
+    simp only [smul_eq_mul]
+    module
+
+private theorem prepend [ContinuousAdd Space] [ContinuousSMul ℝ Space]
+    (hp : Broken region path cuts a b) (hab : a ≤ b)
+    {first : Space} (hs : segment ℝ first (path a) ⊆ region) :
+    ∃ next, Broken region next (insert a cuts) (a - 1) b ∧
+      next (a - 1) = first ∧ next b = path b := by
+  let head := line first (path a) a
+  have hh := broken_line hs a
+  let next := fun t => if t ≤ a then head t else path t
+  have hl : ∀ t ≤ a, next t = head t := fun t ht => by simp [next, ht]
+  have hr : ∀ t, a ≤ t → next t = path t := by
+    intro t ht
+    rcases ht.eq_or_lt with rfl | hlt
+    · simp [next, head, line_stop]
+    · simp [next, hlt.not_ge]
+  refine ⟨next, ?_, (hl _ (by linarith)).trans (line_start _ _ _), hr _ hab⟩
+  constructor
+  · exact hh.continuous.if_le hp.continuous continuous_id continuous_const fun t ht => by
+      subst t
+      exact line_stop _ _ _
+  · rintro t ⟨ht, ht'⟩
+    rcases le_total t a with he | he
+    · rw [hl _ he]
+      exact hh.inside ⟨ht, he⟩
+    · rw [hr _ he]
+      exact hp.inside ⟨he, ht'⟩
+  · intro s t hstart hst hend hz
+    have hempty : ∀ u ∈ insert a cuts, u ∉ Ioo s t := by
+      simpa [breaks, Finset.filter_eq_empty_iff] using hz
+    by_cases ht : t ≤ a
+    · rw [hl _ (hst.trans ht), hl _ ht]
+      rintro pt hpt
+      obtain ⟨u, hu, he⟩ := hh.chord s t hstart hst ht (by simp [breaks]) hpt
+      exact ⟨u, hu, (hl _ (hu.2.trans ht)).trans he⟩
+    · have hs' : a ≤ s := by
+        have := hempty a (Finset.mem_insert_self ..)
+        grind
+      have hz' : breaks cuts s t = 0 := by
+        simp only [breaks, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+        exact fun u hu => hempty u (Finset.mem_insert_of_mem hu)
+      rw [hr _ hs', hr _ (hs'.trans hst)]
+      rintro pt hpt
+      obtain ⟨u, hu, he⟩ := hp.chord s t hs' hst hend hz' hpt
+      exact ⟨u, hu, (hr _ (hs'.trans hu.1)).trans he⟩
+
+/-- Every polygonal chain of `len > 0` segments in `region` lifts to a `Broken` path with the same
+endpoints and strictly fewer than `len` breakpoints. -/
+theorem Segments.broken [ContinuousAdd Space] [ContinuousSMul ℝ Space]
+    {len : ℕ} {pts : Fin (len + 1) → Space}
+    (hs : Segments region pts) (hp : 0 < len) :
+    ∃ path cuts a b, a ≤ b ∧ Broken region path cuts a b ∧
+      path a = pts 0 ∧ path b = pts (Fin.last len) ∧ cuts.card < len := by
+  induction len with
+  | zero => omega
+  | succ len ih =>
+    have hf : segment ℝ (pts 0) (pts (Fin.succ 0)) ⊆ region := hs 0
+    by_cases hz : len = 0
+    · subst len
+      exact ⟨_, ∅, 0 - 1, 0, by norm_num, broken_line hf 0,
+        line_start _ _ _, line_stop _ _ _, by simp⟩
+    have hh : Segments region (Fin.tail pts) := fun idx => hs idx.succ
+    obtain ⟨path, cuts, a, b, hab, hb, hl, hr, hc⟩ := ih hh (by omega)
+    obtain ⟨next, hn, hl', hr'⟩ := prepend hb hab (first := pts 0) (by
+      rw [hl]
+      exact hf)
+    exact ⟨_, _, _, _, by linarith, hn, hl', hr'.trans hr,
+      lt_of_le_of_lt (Finset.card_insert_le _ _) (Nat.succ_lt_succ hc)⟩
+
+end Broken
+
+/-- Inductive polygonal chain of `len` closed segments inside `region` connecting `first` to
+`last`. -/
+inductive Links (region : Set Space) : ℕ → Space → Space → Prop
+  | nil (pt) : Links region 0 pt pt
+  | cons {len first next last} (hs : segment ℝ first next ⊆ region)
+      (tail : Links region len next last) : Links region (len + 1) first last
+
+/-- Concatenation of polygonal link chains adds their lengths. -/
+theorem Links.append {m n : ℕ} {first mid last : Space}
+    (hf : Links region m first mid) (hl : Links region n mid last) :
+    Links region (m + n) first last := by
+  induction hf with
+  | nil => simpa
+  | cons hs _ ih => simpa [Nat.succ_add] using Links.cons hs (ih hl)
+
+/-- Converting a `Links` chain of length `len` into an indexed `Segments` chain. -/
+theorem Links.segments {len : ℕ} {first last : Space} (hh : Links region len first last) :
+    ∃ pts : Fin (len + 1) → Space,
+      Segments region pts ∧ pts 0 = first ∧ pts (Fin.last len) = last := by
+  induction hh with
+  | nil pt => exact ⟨fun _ => pt, fun idx => idx.elim0, rfl, rfl⟩
+  | @cons len first next last hs _ ih =>
+    obtain ⟨pts, hp, hl, hr⟩ := ih
+    refine ⟨Fin.cons first pts, ?_, Fin.cons_zero .., by simpa using hr⟩
+    refine Fin.cases ?_ (fun idx => ?_)
+    · simpa [hl] using hs
+    · simpa only [Fin.castSucc_succ, Fin.cons_succ] using hp idx
+
+/-- If every break-free subinterval `[s, t] ⊆ [a, b]` admits a link chain of length at most
+`factor` from `path s` to `path t`, then `[a, b]` admits a link chain of length at most
+`factor * (breaks cuts a b + 1)`. -/
+theorem links_of_breaks (factor : ℕ) (hab : a ≤ b)
+    (hh : ∀ s t, a ≤ s → s ≤ t → t ≤ b → breaks cuts s t = 0 →
+      ∃ len ≤ factor, Links region len (path s) (path t)) :
+    ∃ len ≤ factor * (breaks cuts a b + 1), Links region len (path a) (path b) := by
+  generalize he : breaks cuts a b = count
+  induction count using Nat.strong_induction_on generalizing a b with
+  | ind count ih =>
+    by_cases hz : count = 0
+    · simpa [hz] using hh a b le_rfl hab le_rfl (he.trans hz)
+    obtain ⟨mid, hm⟩ := Finset.card_pos.mp (show 0 < breaks cuts a b by omega)
+    obtain ⟨hm, hu⟩ := Finset.mem_filter.mp hm
+    have hl := breaks_split_lt cuts hu hm
+    obtain ⟨m, hm', hf⟩ := ih (breaks cuts a mid) (by omega) hu.1.le
+      (fun s t hs hst ht => hh s t hs hst (ht.trans hu.2.le)) rfl
+    obtain ⟨n, hn, hg⟩ := ih (breaks cuts mid b) (by omega) hu.2.le
+      (fun s t hs => hh s t (hu.1.le.trans hs)) rfl
+    refine ⟨m + n, (Nat.add_le_add hm' hn).trans ?_, hf.append hg⟩
+    rw [← Nat.mul_add]
+    exact Nat.mul_le_mul_left _ (by omega)
+
+end Cslib.Polyhedra.Hirsch

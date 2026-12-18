@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CubicMatching
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
 import CslibFrontier.Foundations.Data.Nat.Card
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -253,15 +252,16 @@ def activeCleanPairs (G : Multigraph V E) (M M_clean : Set E) (score : E → ℝ
 
 /-- Weighted matching cost at threshold `t`: unpaired straddling vertices pay `1`, matched edges
 satisfying `PairStraddlesAny` pay `1`, dirty matched edges (`M \ M_clean`) satisfying
-`PairStraddlesBoth` pay `1`, and clean matched edges (`M_clean`) satisfying `PairStraddlesBoth` pay
+`PairStraddlesBoth` pay `1`, and clean edges in `M_clean ∩ M` satisfying `PairStraddlesBoth` pay
 `lam`. -/
-@[expose]
-noncomputable def weightedMatchingCost (G : Multigraph V E) (M M_clean : Set E) (lam : ℝ)
+@[expose, nolint unusedArguments]
+noncomputable def weightedMatchingCost [Finite V] [Finite E] (G : Multigraph V E)
+    (M M_clean : Set E) (lam : ℝ)
     (score : E → ℝ) (t : ℝ) : ℝ :=
   ({v | v ∉ G.matchedVertices M ∧ G.EdgeStraddles score t v}.ncard : ℝ) +
     ({e | e ∈ M ∧ G.PairStraddlesAny score t e}.ncard : ℝ) +
     ({e | e ∈ M \ M_clean ∧ G.PairStraddlesBoth score t e}.ncard : ℝ) +
-    lam * ({e | e ∈ M_clean ∧ G.PairStraddlesBoth score t e}.ncard : ℝ)
+    lam * ({e | e ∈ M_clean ∩ M ∧ G.PairStraddlesBoth score t e}.ncard : ℝ)
 
 /-- The two non-`e` incident edges at a degree-`3` vertex `v` are `{outerLow, outerHigh}` in
 nondecreasing `score` order. -/
@@ -570,7 +570,7 @@ theorem ncard_edgeCut_sub_active_le_weightedMatchingCost [Finite V] [Finite E]
   have hcost_eq : (G.matchingCost M score t : ℝ) - (1 - lam) * (S_both.ncard : ℝ) =
       G.weightedMatchingCost M M_clean lam score t := by
     unfold matchingCost weightedMatchingCost
-    rw [hM_part]
+    rw [Set.inter_eq_left.mpr hclean, hM_part]
     push_cast
     ring
   have h1lam : 0 ≤ 1 - lam := by linarith

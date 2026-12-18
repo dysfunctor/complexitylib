@@ -39,17 +39,17 @@ example :
 
 example :
     let emptySum (p : ℕ × ℕ) := decide (p.1 + p.2 = 0);
-    ComputableInO emptySum (encProd encNat encNat) encBool
+    ComputableInOWithOutput emptySum (encProd encNat encNat) encBool
       (fun p => ((encProd encNat encNat p).length + 1) ^ 2)
       (fun p => (encProd encNat encNat p).length + 1) ∧
     emptySum (0, 0) = true ∧ emptySum (0, 9) = false ∧ emptySum (9, 0) = false := by
-  exact ⟨ComputableInO.natIsZero.comp_linear ComputableInO.natAdd,
+  exact ⟨ComputableInOWithOutput.natIsZero.comp_linear ComputableInOWithOutput.natAdd,
     by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 example :
     let total (p : ℕ × ℕ) := (p.1 + p.2) + (p.1 + p.2);
     ComputableInDegree total (encProd encNat encNat) encNat 2 1 ∧
-    ComputableInSpace total (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput total (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length) ∧
     total (0, 0) = 0 ∧ total (3, 10) = 26 ∧ total (10, 3) = 26 ∧
     total (65535, 1) = 131072 := by
@@ -61,9 +61,10 @@ example :
       fun_prop (disch := first | apply le_refl | omega)
     have hsum := computableInDegree_add.comp hinputs
     exact (computableInDegree_add.comp (hsum.prod hsum)).mono
-  · have hsum := ComputableInSpace.budget_natAdd
-      (ComputableInSpace.fst encNat encNat) (ComputableInSpace.snd encNat encNat)
-    exact ComputableInSpace.budget_natAdd hsum hsum
+  · have hsum := ComputableInSpaceWithOutput.budget_natAdd
+      (ComputableInSpaceWithOutput.fst encNat encNat)
+        (ComputableInSpaceWithOutput.snd encNat encNat)
+    exact ComputableInSpaceWithOutput.budget_natAdd hsum hsum
 
 end Addition
 
@@ -107,20 +108,22 @@ example :
 example :
     let L (p : ℕ × ℕ) := (encProd encNat encNat p).length;
     let remaining (p : ℕ × ℕ) := p.1 - p.2 - 1;
-    ComputableInO remaining (encProd encNat encNat) encNat
+    ComputableInOWithOutput remaining (encProd encNat encNat) encNat
       (fun p => (L p + 1) ^ 2) (fun p => L p + 1) ∧
-    ComputableInSpace remaining (encProd encNat encNat) encNat (fun p => L p + 1) ∧
+    ComputableInSpaceWithOutput remaining (encProd encNat encNat) encNat (fun p => L p + 1) ∧
     ComputableInPolyTime remaining (encProd encNat encNat) encNat ∧
     remaining (10, 3) = 6 ∧ remaining (3, 10) = 0 ∧ remaining (65537, 65536) = 0 := by
   dsimp only
-  have h := ComputableInO.natPred.comp (ComputableInO.of_linear ComputableInDegree.natSub)
+  have h :=
+    ComputableInOWithOutput.natPred.comp
+    (ComputableInOWithOutput.of_linear ComputableInDegree.natSub)
   have hlen (p : ℕ × ℕ) :
       (encNat (p.1 - p.2)).length ≤ (encProd encNat encNat p).length := by
     have hsize : (encNat (p.1 - p.2)).length ≤ (encNat p.1).length := by
       simpa only [encNat_apply, Nat.size_eq_bits_len] using
         Nat.size_le_size (Nat.sub_le p.1 p.2)
     exact hsize.trans (length_le_encProd_left encNat encNat p)
-  have hremaining : ComputableInO (fun p : ℕ × ℕ => p.1 - p.2 - 1)
+  have hremaining : ComputableInOWithOutput (fun p : ℕ × ℕ => p.1 - p.2 - 1)
       (encProd encNat encNat) encNat
       (fun p => ((encProd encNat encNat p).length + 1) ^ 2)
       (fun p => (encProd encNat encNat p).length + 1) := by
@@ -129,19 +132,19 @@ example :
       nlinarith
     · have := hlen p
       omega
-  refine ⟨hremaining, ComputableInSpace.of_inO hremaining, ?_,
+  refine ⟨hremaining, ComputableInSpaceWithOutput.of_inO hremaining, ?_,
     by decide +kernel, by decide +kernel, by decide +kernel⟩
   exact ComputableInPolyTime.binary_sub'
     (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.fst encNat encNat)
       (ComputableInPolyTime.snd encNat encNat)) (ComputableInPolyTime.const 1)
 
-example : ComputableInO (fun w : List Bool => ofBits w - 1) encBits encNat
+example : ComputableInOWithOutput (fun w : List Bool => ofBits w - 1) encBits encNat
       (fun w => (w.length + 1) ^ 2) (fun w => w.length + 1) ∧
     ofBits ([] : List Bool) - 1 = 0 ∧
     ofBits (List.replicate 17 false) - 1 = 0 ∧
     ofBits [false, false, true, false, false] - 1 = 3 := by
   refine ⟨?_, by decide +kernel, by decide +kernel, by decide +kernel⟩
-  have h := ComputableInO.natPred.comp ComputableInO.bitsToNat
+  have h := ComputableInOWithOutput.natPred.comp ComputableInOWithOutput.bitsToNat
   refine h.mono 2 (fun w => ?_) (fun w => ?_)
   · have hlen : (encNat (ofBits w)).length ≤ w.length := by
       rw [encNat_apply, bits_ofBits]

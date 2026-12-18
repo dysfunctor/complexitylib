@@ -37,7 +37,7 @@ public section
 namespace Cslib.Complexity.STCON
 
 open Cslib.Code.JustesenFamily Cslib.Reachability.Hoza Cslib.LayeredDigraph.Subdivision
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open _root_.Turing.QueryMachine.Subdivision
 open _root_.Turing.MultiTapeNTM.ConfigurationGraph
 
@@ -58,23 +58,24 @@ theorem weightedSubdivisionCallback_parts_inSpace [Inhabited Context]
     (ntm : MultiTapeNTM k Bool State) (encContext : Context ↪ List Bool)
     (params : Context → LayeredParameters) (rank seedWidth : Context → ℕ)
     (code : Context × ℕ → ℕ → Bool)
-    (hp : ComputableInSpace params encContext encLayeredParameters
+    (hp : ComputableInSpaceWithOutput params encContext encLayeredParameters
       (fun ctx => (encContext ctx).length))
-    (hr : ComputableInSpace rank encContext encNat (fun ctx => (encContext ctx).length))
-    (hs : ComputableInSpace seedWidth encContext encNat (fun ctx => (encContext ctx).length))
+    (hr : ComputableInSpaceWithOutput rank encContext encNat (fun ctx => (encContext ctx).length))
+    (hs :
+      ComputableInSpaceWithOutput seedWidth encContext encNat (fun ctx => (encContext ctx).length))
     (hsize : seedWidth ≼ fun ctx => (encContext ctx).length)
     (hc : let enc := encProd (encProd encContext encNat) encNat
-      ComputableInSpace (fun p : (Context × ℕ) × ℕ => code p.1 p.2)
+      ComputableInSpaceWithOutput (fun p : (Context × ℕ) × ℕ => code p.1 p.2)
         enc encBool (fun p => (enc p).length)) :
     let M := weightedSubdivisionCallback ntm params rank seedWidth code
     let enc := encCallback encContext encLayeredCallback
-    ComputableInSpace M.query enc encNat (fun s => (enc s).length) ∧
-    ComputableInSpace M.next (QueryMachine.encStateRead enc) enc
+    ComputableInSpaceWithOutput M.query enc encNat (fun s => (enc s).length) ∧
+    ComputableInSpaceWithOutput M.next (QueryMachine.encStateRead enc) enc
       (fun p => (QueryMachine.encStateRead enc p).length) ∧
-    ComputableInSpace M.halted enc encBool (fun s => (enc s).length) ∧
-    ComputableInSpace M.emit (QueryMachine.encStateRead enc) encBits
+    ComputableInSpaceWithOutput M.halted enc encBool (fun s => (enc s).length) ∧
+    ComputableInSpaceWithOutput M.emit (QueryMachine.encStateRead enc) encBits
       (fun p => (QueryMachine.encStateRead enc p).length) ∧
-    ComputableInSpace M.finish enc encBits (fun s => (enc s).length) := by
+    ComputableInSpaceWithOutput M.finish enc encBits (fun s => (enc s).length) := by
   obtain ⟨hq, hn, hh, _, _⟩ := layeredCallback_parts_inSpace ntm
   have ha := sumElim (budget_const (encIn := encLayeredQuery) (encB := encBool) false)
     (budget_id (enc := encBool) (.refl _))

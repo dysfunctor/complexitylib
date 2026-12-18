@@ -66,12 +66,13 @@ example : ¬IsChordal ((cycleGraph 4).induce {v | v ∈ [0, 1, 2, 3]}) := by
 not to `2`, and no vertex comes before `0`. -/
 example : ¬IsLexBFSOrder (SimpleGraph.pathGraph 3) [0, 2, 1] := by
   intro h
-  obtain ⟨l, hl, -⟩ := h 0 1 2 (by simp) (by omega) (by omega) (by decide) (by decide)
+  obtain ⟨l, hl, -⟩ := h.2.2 0 1 2 (by simp) (by omega) (by omega) (by decide) (by decide)
   omega
 
 /-- LexBFS orders have the four-point property; here, the order of the fan from its hub. -/
 example : IsLexBFSOrder fan [0, 1, 2, 3, 4] := by
-  have := isLexBFSOrder_lexBFS (G := fan) [0, 1, 2, 3, 4] (fun _ _ _ _ => decide_eq_true_iff)
+  have := isLexBFSOrder_lexBFS (G := fan) (adj := adjOf fan) [0, 1, 2, 3, 4]
+    (fun _ _ _ _ => decide_eq_true_iff) (by decide) (by decide)
   rwa [show lexBFS (adjOf fan) [0, 1, 2, 3, 4] = [0, 1, 2, 3, 4] by decide] at this
 
 /-- The empty graph has an empty search order and elimination order. -/
@@ -96,13 +97,22 @@ example : IsChordal (fan.induce {v | v ∈ [1, 2, 3]}) := by
     (isPerfectEliminationOrder_iff_fin.mpr (by decide))
 
 /-- The four-point predicate alone imposes neither coverage nor distinctness. -/
-example : IsLexBFSOrder fan [] ∧ IsLexBFSOrder (⊥ : SimpleGraph (Fin 1)) [0, 0] := by
+example : HasLexBFSFourPointProperty fan [] ∧
+    HasLexBFSFourPointProperty (⊥ : SimpleGraph (Fin 1)) [0, 0] := by
   constructor
   · intro i j k hk
     simp at hk
   · intro i j k hk hij hjk
     simp only [List.length_cons, List.length_nil] at hk
     omega
+
+/-- The full order predicate excludes the same incomplete and repeated inputs. -/
+example : ¬IsLexBFSOrder fan [] ∧ ¬IsLexBFSOrder (⊥ : SimpleGraph (Fin 1)) [0, 0] := by
+  constructor
+  · intro h
+    exact (by decide : (0 : Fin 5) ∉ ([] : List (Fin 5))) (h.2.1 0)
+  · intro h
+    exact (by decide : ¬ ([0, 0] : List (Fin 1)).Nodup) h.1
 
 /-- Repeated vertices cannot form a perfect elimination order, even when the graph has no edges. -/
 example : ¬IsPerfectEliminationOrder (⊥ : SimpleGraph (Fin 1)) [0, 0] := by

@@ -128,7 +128,7 @@ theorem exists_width_le_cycleRank_add [Finite V] [Finite E] {d : ℕ}
   have hcompl : Fᶜ.ncard = G.cycleRank := by
     have := ncard_add_ncard_compl F
     rw [← Nat.card_coe_set_eq F] at this
-    rw [cycleRank]
+    rw [G.cycleRank_eq_card_add_one_sub hG]
     omega
   have := (G.edgeRestrict F).ncard_frontier_le_width π t
   have := (ncard_le_ncard hsub).trans (ncard_union_le _ _)

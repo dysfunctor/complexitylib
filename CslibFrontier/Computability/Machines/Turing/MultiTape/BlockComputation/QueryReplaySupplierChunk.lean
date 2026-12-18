@@ -25,7 +25,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.SupplierChunk
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k s : ℕ} {Q : Type}
 
@@ -81,38 +81,43 @@ end
 
 /-- Queries are delegated to the checked original-input replay. -/
 theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).query encState encNat (fun a => (encState a).length) := by
+    ComputableInSpaceWithOutput (machine M e).query encState encNat
+      (fun a => (encState a).length) := by
   have := CheckedGate.machine_query_inSpace M e
   space [machine]
 
 /-- Transitions retain chunk metadata and charge the complete active state. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+    ComputableInSpaceWithOutput (machine M e).next
+      (encProd encState (encSilentOption encBool)) encState
       (fun a => (encProd encState (encSilentOption encBool) a).length) := by
   have := CheckedGate.machine_next_inSpace M e
   space [machine]
 
 /-- Intermediate output is empty; numeric answers are read from returned states. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+    ComputableInSpaceWithOutput (machine M e).emit
+      (encProd encState (encSilentOption encBool)) encBits
       (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   budget_const []
 
 /-- Stopping is exactly that of the checked replay. -/
 theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).halted encState encBool (fun a => (encState a).length) := by
+    ComputableInSpaceWithOutput (machine M e).halted encState encBool
+      (fun a => (encState a).length) := by
   have := CheckedGate.machine_halted_inSpace M e
   space [machine]
 
 /-- The query-machine finish stream is empty, because the caller consumes `answer` instead. -/
 theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) :=
+    ComputableInSpaceWithOutput (machine M e).finish encState encBits
+      (fun a => (encState a).length) :=
   budget_const []
 
 /-- Packed-answer extraction uses native space linear in the actual returned-state storage.
 Neither the chunk width nor its offset causes allocation of its numeric magnitude. -/
 theorem answer_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (answer M e) encState encNat (fun a => (encState a).length) := by
+    ComputableInSpaceWithOutput (answer M e) encState encNat (fun a => (encState a).length) := by
   have := CheckedGate.machine_finish_inSpace M e
   have := Encoding.NativeDecode.readNat_inSpace
   space [answer]

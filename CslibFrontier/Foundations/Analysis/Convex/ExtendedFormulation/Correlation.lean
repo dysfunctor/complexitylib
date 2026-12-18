@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Nondeterministic.ExtensionComplexity
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointness
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Reduction
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

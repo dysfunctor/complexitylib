@@ -13,11 +13,12 @@ public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
+import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Realization.ArrayScan
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 
@@ -105,7 +106,9 @@ private theorem ekFullMain_realizes :
       fun i hi => (Memory.mem_step_of_lt_frontier s (.alloc (ekScratch d.1))
         (hfr.symm ▸ by omega) (by simp)).trans_le (hB i hi)
     have hM := (arrayMaxProg_spec hal).1
-    refine ⟨le_rfl, by wram_omega, hwB.of_le (by unfold ekBound; gcongr <;> exact hM)⟩
+    refine ⟨le_rfl, by wram_omega, hwB.of_le ?_⟩
+    dsimp only [ekBound]
+    gcongr <;> exact hM
 
 private theorem ekFullProg_realizes :
     Realizes .exact ekFullProg (WordEncoding.encode (α := Unit)) (WordEncoding.encode (α := ℕ))
@@ -118,40 +121,16 @@ private theorem ekFullProg_realizes :
     obtain ⟨hfr, hw, B, hB, hwB⟩ := h
     first | exact hfr | exact ⟨B, hB, hwB⟩ | wram_omega
 
-private theorem memoryCost_ekFullProg_le (s : Memory.State) :
-    memoryCost (ekFullProg ()) s ≤ 25 * (s.mem 1 + 1) ^ 5 := by
-  prog_cost [ekFullProg, clientResult_read, StateTransitionSpec.clientState, runClient_read]
-  unfold ekFullMain
-  dsimp only
-  set n := s.mem 1
-  have hmain : memoryCost (do
-      let _ ← Memory.alloc (ekScratch n)
-      if s.mem 2 < n ∧ s.mem 3 < n then
-        let m ← arrayMaxProg 4 (n * n)
-        ekProg (⟨n, 4, 4 + n * n, m⟩, (s.mem 2, s.mem 3))
-      else pure 0) s ≤ (ekScratch n + 1) + (n * n + ekCost n) := by
-    refine memoryCost_bind_le (memoryCost_alloc _ _).le fun _ t => ?_
-    refine memoryCost_ite_le ?_ (by simp)
-    exact memoryCost_bind_le (memoryCost_arrayMaxProg_le 4 (n * n) t)
-      fun m t' => memoryCost_ekProg_le ⟨n, 4, 4 + n * n, m⟩ (s.mem 2) (s.mem 3) t'
-  have h1 : (n + 1) ^ 2 ≤ (n + 1) ^ 5 := Nat.pow_le_pow_right (Nat.succ_pos n) (by decide)
-  have h2 : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (Nat.succ_pos n)
-  dsimp only [ekScratch, ekCost] at hmain
-  nlinarith
-
 private theorem flowInit_mem_matrix {n : ℕ} (N : Network (Fin n)) {i : ℕ} (hi : i < n * n) :
     (Memory.State.init (encodeFlowInput N)).mem (4 + i) =
-      (flattenMatrix N.cap)[i]'((length_flattenMatrix N.cap).symm ▸ hi) := by
-  change (if 4 + i = 0 then (encodeFlowInput N).length
-    else (encodeFlowInput N).getD (4 + i - 1) 0) = _
-  rw [ite_eq_right (by omega), show 4 + i - 1 = i + 3 by omega]
-  change (flattenMatrix N.cap).getD i 0 = _
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem, Option.getD_some]
+      (flattenMatrix N.cap)[i]'((length_flattenMatrix N.cap).symm ▸ hi) :=
+  Data.init_mem_slice (r := 0) (encodeFlowInput N) [n, N.s.val, N.t.val] (flattenMatrix N.cap) []
+    (by simp [encodeFlowInput]) ((length_flattenMatrix N.cap).symm ▸ hi)
 
 private theorem flowInit_mat_eq {n : ℕ} (N : Network (Fin n)) (u v : Fin n) :
     (Memory.State.init (encodeFlowInput N)).mem (4 + u.val * n + v.val) = N.cap u v := by
-  have hlt := List.mul_add_lt_sq u.isLt v.isLt
-  rw [Nat.add_assoc, flowInit_mem_matrix N hlt, getElem_flattenMatrix]
+  rw [Nat.add_assoc, flowInit_mem_matrix N (List.mul_add_lt_sq u.isLt v.isLt),
+    getElem_flattenMatrix]
 
 private theorem flowInit_le {n B : ℕ} {N : Network (Fin n)} (hB : ∀ u v, N.cap u v ≤ B)
     {i : ℕ} (hi : i < n * n) : (Memory.State.init (encodeFlowInput N)).mem (4 + i) ≤ B := by
@@ -175,10 +154,15 @@ private theorem inputFits_encodeFlowInput {n B w : ℕ} (N : Network (Fin n))
   · obtain ⟨u, v, rfl⟩ := mem_flattenMatrix_iff.mp hx
     exact hBw.of_le (hB u v)
 
-private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
+private theorem ekFullProg_framed {n B w : ℕ} (N : Network (Fin n)) (hst : N.s ≠ N.t)
     (hB : ∀ u v, N.cap u v ≤ B) (hw : Fits w (ekWorkspace n)) (hwB : Fits w (ekBound n B)) :
-    (Memory.spec w).ValidHistory (Memory.State.init (encodeFlowInput N))
-      ((Memory.spec w).clientHistory (Memory.State.init (encodeFlowInput N)) (ekFullProg ())) := by
+    let st := Memory.State.init (encodeFlowInput N)
+    Memory.FramedTriple w st (ekFullProg ()) (25 * (n + 1) ^ 5) Set.univ fun res st' =>
+      let C_cut : Finset (Fin n) := Finset.univ.filter fun x => st'.mem (ekCutAddr n x.val) < n
+      ∃ f : N.Flow,
+        (∀ u v : Fin n, st'.mem (ekFlowAddr n u.val v.val) = f u v) ∧
+        f.IsMaxFlow ∧ N.IsMinCut C_cut ∧ C_cut = f.reachableCut ∧
+        f.value = (N.cutCapacity C_cut : ℤ) ∧ res = N.cutCapacity C_cut := by
   set st := Memory.State.init (encodeFlowInput N)
   have hfr : st.frontier = 4 + n * n := by
     simp only [st, Memory.State.init, encodeFlowInput, List.length_cons, length_flattenMatrix]
@@ -191,40 +175,53 @@ private theorem validHistory_ekFullProg {n B w : ℕ} (N : Network (Fin n))
   have h1 : st.mem 1 = n := by simp [st, Memory.State.init, encodeFlowInput]
   have h2 : st.mem 2 = N.s.val := by simp [st, Memory.State.init, encodeFlowInput]
   have h3 : st.mem 3 = N.t.val := by simp [st, Memory.State.init, encodeFlowInput]
-  unfold ekFullProg
-  iterate 3 refine validHistory_read_bind (by omega) ?_
-  rw [h1, h2, h3]
-  unfold ekFullMain
-  dsimp only
-  have halloc : (Memory.spec w).ValidHistory st
-      ((Memory.spec w).clientHistory st (Memory.alloc (ekScratch n))) :=
-    validHistory_alloc (by wram_omega)
-  refine validHistory_bind_step halloc ?_
-  set st1 := (Memory.spec 0).clientState st (Memory.alloc (ekScratch n))
-  have hwf1 : Memory.WellFormed w st1 := wellFormed_clientState hwf halloc
-  have hfr1 : ekWorkspace n ≤ st1.frontier := by
-    change ekWorkspace n ≤ st.frontier + ekScratch n
-    wram_omega
-  refine validHistory_ite (fun _ => ?_) (fun _ => validHistory_pure _ _ _)
-  have hmx : (Memory.spec w).ValidHistory st1
-      ((Memory.spec w).clientHistory st1 (arrayMaxProg 4 (n * n))) :=
-    (arrayMaxProg_framed (base := 4) (len := n * n) (s := st1) (by wram_omega)).validHistory
-  refine validHistory_bind_step hmx ?_
-  rw [arrayMaxProg_state]
-  have hal : ∀ i < n * n, st1.mem (4 + i) ≤ B := fun i hi =>
-    (Memory.mem_step_of_lt_frontier st (.alloc (ekScratch n)) (hfr.symm ▸ by omega)
-      (by simp)).trans_le (flowInit_le hB hi)
-  have hM := (arrayMaxProg_spec hal).1
-  exact validHistory_ekProg
-    (c := ⟨n, 4, 4 + n * n, (Memory.spec 0).clientResult st1 (arrayMaxProg 4 (n * n))⟩)
-    ⟨by
-        dsimp only
-        omega,
-      by wram_omega,
-      hwB.of_le (by
-        dsimp only [ekBound]
-        gcongr)⟩
-    N.s.isLt N.t.isLt hwf1 (by wram_omega)
+  have hmain : Memory.FramedTriple w st (ekFullMain (n, N.s.val, N.t.val))
+      ((n * n + ekCost n) + (ekScratch n + 1)) Set.univ fun res st' =>
+      let C_cut : Finset (Fin n) := Finset.univ.filter fun x => st'.mem (ekCutAddr n x.val) < n
+      ∃ f : N.Flow,
+        (∀ u v : Fin n, st'.mem (ekFlowAddr n u.val v.val) = f u v) ∧
+        f.IsMaxFlow ∧ N.IsMinCut C_cut ∧ C_cut = f.reachableCut ∧
+        f.value = (N.cutCapacity C_cut : ℤ) ∧ res = N.cutCapacity C_cut := by
+    rw [ekFullMain]
+    dsimp only
+    refine Memory.FramedTriple.alloc_bind (by wram_omega) ?_
+    set st1 : Memory.State := ⟨clear st.mem st.frontier (ekScratch n), st.frontier + ekScratch n⟩
+    have hwf1 : Memory.WellFormed w st1 :=
+      hwf.step (o := .alloc (ekScratch n)) (show Fits w (st.frontier + ekScratch n) by wram_omega)
+    have hlo1 : ∀ a < 4 + n * n, st1.mem a = st.mem a := fun a ha =>
+      clear_of_not_owns fun h => by
+        have : st.frontier ≤ a := h.1
+        omega
+    have hmat1 : ∀ u v : Fin n, st1.mem (4 + u.val * n + v.val) = N.cap u v := fun u v =>
+      (hlo1 _ (by
+        have := List.mul_add_lt_sq u.isLt v.isLt
+        omega)).trans (flowInit_mat_eq N u v)
+    have hal : ∀ i < n * n, st1.mem (4 + i) ≤ B := fun i hi =>
+      (hlo1 _ (by omega)).trans_le (flowInit_le hB hi)
+    rw [ite_eq_left ⟨N.s.isLt, N.t.isLt⟩]
+    have harr := arrayMaxProg_framed (w := w) (base := 4) (len := n * n) (s := st1) (by wram_omega)
+    obtain ⟨M, t1, hM_res, -, hmax_eq, -, -, ht1⟩ := harr.exists_eq
+    subst ht1
+    have hM_spec : M ≤ B ∧ ∀ i < n * n, st1.mem (4 + i) ≤ M := hM_res ▸ arrayMaxProg_spec hal
+    have hM_ge : ∀ u v : Fin n, N.cap u v ≤ M := fun u v => by
+      have h := hM_spec.2 (u.val * n + v.val) (List.mul_add_lt_sq u.isLt v.isLt)
+      rwa [← Nat.add_assoc, hmat1 u v] at h
+    refine hmax_eq.call_eq (Set.empty_subset _) ?_
+    refine ((ekProg_framedTriple N hst hM_ge
+        ⟨le_rfl, by wram_omega, hwB.of_le (by
+          dsimp only [ekBound]
+          gcongr <;> exact hM_spec.1)⟩
+        hwf1 (by wram_omega) hmat1).frame_mono (Set.subset_univ _)).mono le_rfl ?_
+    rintro res st' ⟨f, hflow, _, hmax, hmin, hC_eq, hval, hres⟩
+    exact ⟨f, fun u v => hflow u v, hmax, hmin, hC_eq, hval, hres⟩
+  obtain ⟨_, _, -, -, hmain_eq, -, hpost⟩ := hmain.exists_eq
+  have hcost : ((n * n + ekCost n) + (ekScratch n + 1)) + 3 ≤ 25 * (n + 1) ^ 5 := by
+    have hpow : (n + 1) ^ 2 ≤ (n + 1) ^ 5 := Nat.pow_le_pow_right (Nat.succ_pos n) (by decide)
+    have h1pow : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (Nat.succ_pos n)
+    dsimp only [ekScratch, ekCost]
+    nlinarith
+  rw [ekFullProg]
+  framed_triple [h1, h2, h3]
 
 /-- **Dense Edmonds–Karp on the Word-RAM** ([EdmondsKarp1972], Theorem 1; [CLRS2009],
 Theorem 26.8): one uniform flat program over `Basis.exact` that, on `encodeFlowInput N` for any
@@ -255,65 +252,25 @@ theorem exists_edmondsKarp_program :
     simp only [st, Memory.State.init, encodeFlowInput, List.length_cons, length_flattenMatrix]
     omega
   have h1 : st.mem 1 = n := by simp [st, Memory.State.init, encodeFlowInput]
-  have h2 : st.mem 2 = N.s.val := by simp [st, Memory.State.init, encodeFlowInput]
-  have h3 : st.mem 3 = N.t.val := by simp [st, Memory.State.init, encodeFlowInput]
   have hlen : Fits w ((encodeFlowInput N).length + 1) := by
     simp only [encodeFlowInput, List.length_cons, length_flattenMatrix]
     wram_omega
+  obtain ⟨hvh, hmc, -, f, hflow, hmax, hmin, hC_eq, hval, hres⟩ :=
+    framedTriple_iff_realization.mp (ekFullProg_framed N hst hB hw hwB)
   obtain ⟨y, steps, hruns, hhalt, hmem, _, hbound⟩ :=
     hprog w () (encodeFlowInput N) (fun j => Fin.elim0 j) (Nat.zero_le _) hlen
       (inputFits_encodeFlowInput N hB hw hwB)
       ⟨h1.symm ▸ hfr, h1.symm ▸ hw, B,
-        h1.symm ▸ fun i hi => flowInit_le hB hi, h1.symm ▸ hwB⟩
-      (validHistory_ekFullProg N hB hw hwB)
+        h1.symm ▸ fun i hi => flowInit_le hB hi, h1.symm ▸ hwB⟩ hvh
   rw [clientState_width w (ekFullProg ())] at hmem
   rw [clientResult_width w (ekFullProg ())] at hhalt
-  set st1 := (Memory.spec 0).clientState st (Memory.alloc (ekScratch n))
-  have hmat1 : ∀ u v : Fin n, st1.mem (4 + u.val * n + v.val) = N.cap u v := fun u v => by
-    have hidx := List.mul_add_lt_sq u.isLt v.isLt
-    exact (Memory.mem_step_of_lt_frontier st (.alloc (ekScratch n)) (hfr.symm ▸ by omega)
-      (by simp)).trans (flowInit_mat_eq N u v)
-  have hal : ∀ i < n * n, st1.mem (4 + i) ≤ B := fun i hi =>
-    (Memory.mem_step_of_lt_frontier st (.alloc (ekScratch n)) (hfr.symm ▸ by omega)
-      (by simp)).trans_le (flowInit_le hB hi)
-  set M := (Memory.spec 0).clientResult st1 (arrayMaxProg 4 (n * n))
-  have hM_ge : ∀ u v : Fin n, N.cap u v ≤ M := fun u v => by
-    have h := (arrayMaxProg_spec hal).2 (u.val * n + v.val) (List.mul_add_lt_sq u.isLt v.isLt)
-    rw [show 4 + (u.val * n + v.val) = 4 + u.val * n + v.val by omega, hmat1 u v] at h
-    exact h
-  have heval_ek : Internal.clientEval st (ekFullProg ()) =
-      Internal.clientEval st1 (ekProg (⟨n, 4, 4 + n * n, M⟩, (N.s.val, N.t.val))) := by
-    unfold ekFullProg ekFullMain
-    rw [Internal.clientEval_bind_read, Internal.clientEval_bind_read,
-      Internal.clientEval_bind_read, h1, h2, h3]
-    dsimp only
-    rw [Internal.clientEval_bind, ite_eq_left ⟨N.s.isLt, N.t.isLt⟩, Internal.clientEval_bind,
-      arrayMaxProg_state]
-  have hst_ek := congrArg Prod.fst heval_ek
-  have hres_ek := congrArg Prod.snd heval_ek
-  dsimp only [Internal.clientEval] at hst_ek hres_ek
-  obtain ⟨_, f, hflow, _, hmax, hmin, hC_eq, hval, hres⟩ :=
-    ekProg_flow_spec N hst hM_ge (le_refl (4 + n * n)) hmat1
-  have hymem : y.mem =
-      ((Memory.spec 0).clientState st1
-          (ekProg (⟨n, 4, 4 + n * n, M⟩, (N.s.val, N.t.val)))).mem := by
-    rw [← hst_ek]
-    exact congrArg Memory.State.mem hmem
-  have hmc : memoryCost (ekFullProg ()) st ≤ 25 * (n + 1) ^ 5 := by
-    have := memoryCost_ekFullProg_le st
-    rwa [h1] at this
-  have hp : 1 ≤ (n + 1) ^ 5 := Nat.one_le_pow _ _ (Nat.succ_pos n)
-  refine ⟨y, steps, (Memory.spec 0).clientResult st (ekFullProg ()), f, hruns, hhalt,
-    Internal.step_bound_of_cost_le hp (by simpa only [Nat.add_zero] using hbound) hmc (by omega),
-    ?_, hmax, ?_, ?_, ?_, ?_⟩
-  · intro u v
-    rw [hymem]
-    exact hflow u v
-  · simpa only [hymem, ekCutAddr, distAddr] using hmin
-  · simpa only [hymem, ekCutAddr, distAddr] using hC_eq
-  · simpa only [hymem, ekCutAddr, distAddr] using hval
-  · rw [hres_ek]
-    simpa only [hymem, ekCutAddr, distAddr] using hres
+  have hymem : y.mem = ((Memory.spec 0).clientState st (ekFullProg ())).mem :=
+    congrArg Memory.State.mem hmem
+  exact ⟨y, steps, (Memory.spec 0).clientResult st (ekFullProg ()), f, hruns, hhalt,
+    Internal.step_bound_of_cost_le (Nat.one_le_pow _ _ (Nat.succ_pos n))
+      (by simpa only [Nat.add_zero] using hbound) hmc (by omega),
+    fun u v => hymem.symm ▸ hflow u v, hmax, hymem.symm ▸ hmin, hymem.symm ▸ hC_eq,
+    hymem.symm ▸ hval, hymem.symm ▸ hres⟩
 
 end UniformEK
 

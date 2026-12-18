@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.PartialProduct
-import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 
 /-!

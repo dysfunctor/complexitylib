@@ -23,7 +23,7 @@ edge, and asymmetric reverse non-reachability), and `computableInLogSpace_encCir
 namespace CslibFrontierTests.MatrixSquaring
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.MatrixSquaring
-open Cslib.Complexity.CircuitValue Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Cslib.Complexity.CircuitValue Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Directed 3-vertex path `0 → 1 → 2` whose two edges are gated by input bits `0` and `1`. -/
 private def pathBaseGate (u v : ℕ) : Op × List ℕ :=
@@ -164,19 +164,19 @@ example : ComputableInLogSpace
       simp only [WriterSpec.encStepIn, length_encProd, encBool_apply, List.length_cons,
         List.length_nil, wBudget]
       omega
-  have hp1 : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1)
+  have hp1 : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => p.1)
       WriterSpec.encStepIn encNat3 fun p => wBudget p.1 :=
-    (ComputableInSpace.fst encNat3 encBool).weaken hin
-  have hp12 : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2)
+    (ComputableInSpaceWithOutput.fst encNat3 encBool).weaken hin
+  have hp12 : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2)
       WriterSpec.encStepIn (encProd encNat encNat) fun p => wBudget p.1 :=
-    budget_comp_linear (ComputableInSpace.snd encNat (encProd encNat encNat)) hp1
-  have hn : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.1)
+    budget_comp_linear (ComputableInSpaceWithOutput.snd encNat (encProd encNat encNat)) hp1
+  have hn : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.1)
       WriterSpec.encStepIn encNat fun p => wBudget p.1 :=
-    budget_comp_linear (ComputableInSpace.fst encNat encNat) hp12
-  have hi : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.2)
+    budget_comp_linear (ComputableInSpaceWithOutput.fst encNat encNat) hp12
+  have hi : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.2)
       WriterSpec.encStepIn encNat fun p => wBudget p.1 :=
-    budget_comp_linear (ComputableInSpace.snd encNat encNat) hp12
-  have hV : ComputableInSpace (fun _ : (ℕ × ℕ × ℕ) × Bool => (2 : ℕ))
+    budget_comp_linear (ComputableInSpaceWithOutput.snd encNat encNat) hp12
+  have hV : ComputableInSpaceWithOutput (fun _ : (ℕ × ℕ × ℕ) × Bool => (2 : ℕ))
       WriterSpec.encStepIn encNat fun p => wBudget p.1 := budget_const 2
   have hpoly : PolynomiallyBounded fun _ => numGates 2 := by fun_prop
   exact computableInLogSpace_encCircuit emptyReachFamily

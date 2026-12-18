@@ -42,7 +42,7 @@ theorem polyEvalModP_five_isTwoSurjective :
 def directBitScheme : NonAdaptiveStaticScheme (BitString 3) (Fin 3) Bool 3 1 1 where
   encode d := boolToMem d
   cells q _ := q
-  decode _ vals := (vals 0).val == 1
+  decode _ vals := vals 0 == 1#1
 
 theorem directBitScheme_solves :
     directBitScheme.Solves id ∧ directBitScheme.toStaticScheme.DepthBounded 1 ∧

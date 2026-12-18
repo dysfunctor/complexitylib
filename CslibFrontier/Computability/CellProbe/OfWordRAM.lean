@@ -12,16 +12,12 @@ public import CslibFrontier.Computability.CellProbe.Randomized
 public import CslibFrontier.Computability.WordRAM.Subroutine
 public import CslibFrontier.Computability.WordRAM.Word
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.Finset.Sort
 
 /-!
 # Simulating Word-RAM Programs in the Adaptive Cell-Probe Model
@@ -34,7 +30,7 @@ randomized cell-probe trees (`RandProbeTree`; coin-fixing reduction after [Yao19
 On a `w`-bit Word RAM with `r` registers and contiguous memory footprint `[base, base + S)`, two
 model differences require explicit accounting in a formal simulation:
 1. **Persistent registers across operations:** A cell-probe scheme keeps state between operations
-   solely in `Mem cells wCell` (`Fin cells → Fin (2 ^ wCell)`), with no registers surviving across
+   solely in `Mem cells wCell` (`Fin cells → BitVec wCell`), with no registers surviving across
    operation boundaries. Given an input-register mask `input : Fin r → Bool` (such as `P.input` on
    `WordRAM.SubroutineCode B r k_init`), only the `persCount input` persistent registers with
    `input i = false` survive between calls:
@@ -223,9 +219,9 @@ theorem zeroOutside_bounded {r w : ℕ} (base S : ℕ) {x : Data r} (hx : x.Boun
 @[expose] def packMem {r : ℕ} (input : Fin r → Bool) (base S w : ℕ) (x : Data r) :
     Mem (S + persCount input) w := fun c =>
   if hc : c.val < S then
-    wordOfNat w (x.mem (base + c.val))
+    BitVec.ofFin (wordOfNat w (x.mem (base + c.val)))
   else
-    wordOfNat w (x.regs (persReg input ⟨c.val - S, by omega⟩))
+    BitVec.ofFin (wordOfNat w (x.regs (persReg input ⟨c.val - S, by omega⟩)))
 
 /-- Unpack `m : Mem (S + persCount input) w` with caller-supplied input registers `argRegs` into
 `Data r` (with `0` outside `[base, base + S)`). -/
@@ -233,10 +229,10 @@ theorem zeroOutside_bounded {r w : ℕ} (base S : ℕ) {x : Data r} (hx : x.Boun
     (m : Mem (S + persCount input) w) : Data r where
   regs i :=
     if hi : input i = true then argRegs i
-    else (m (Fin.natAdd S (persIdx input i (Bool.eq_false_iff.mpr hi)))).val
+    else (m (Fin.natAdd S (persIdx input i (Bool.eq_false_iff.mpr hi)))).toNat
   mem a :=
     if ha : base ≤ a ∧ a < base + S then
-      (m (Fin.castAdd (persCount input) ⟨a - base, by omega⟩)).val
+      (m (Fin.castAdd (persCount input) ⟨a - base, by omega⟩)).toNat
     else 0
 
 theorem unpackData_bounded {r : ℕ} {input : Fin r → Bool} {argRegs : Fin r → ℕ}
@@ -285,67 +281,62 @@ theorem persCount_mul_le_wideWidth {r : ℕ} (input : Fin r → Bool) (w : ℕ) 
   Nat.mul_le_mul_right w (le_max_left _ _)
 
 /-- Encode `k` `w`-bit words as a single natural number `< 2 ^ (k * w)` in base `2 ^ w`. -/
-def packDigits : (k w : ℕ) → (Fin k → Fin (2 ^ w)) → ℕ
+def packDigits : (k w : ℕ) → (Fin k → BitVec w) → ℕ
   | 0, _, _ => 0
-  | k + 1, w, f => (f 0).val + 2 ^ w * packDigits k w (fun j => f j.succ)
+  | k + 1, w, f => (f 0).toNat + 2 ^ w * packDigits k w (fun j => f j.succ)
 
-theorem packDigits_lt : ∀ (k w : ℕ) (f : Fin k → Fin (2 ^ w)), packDigits k w f < 2 ^ (k * w)
+theorem packDigits_lt : ∀ (k w : ℕ) (f : Fin k → BitVec w), packDigits k w f < 2 ^ (k * w)
   | 0, w, _ => by simp [packDigits]
   | k + 1, w, f => by
-    have hlo : (f 0).val < 2 ^ w := (f 0).isLt
+    have hlo : (f 0).toNat < 2 ^ w := (f 0).isLt
     have hhi := Nat.mul_le_mul_left (2 ^ w)
       (Nat.succ_le_of_lt (packDigits_lt k w fun j => f j.succ))
     rw [packDigits, show (k + 1) * w = w + k * w by ring, Nat.pow_add]
     linarith
 
 /-- Decode `k` `w`-bit words in base `2 ^ w` from a natural number `val`. -/
-def unpackDigits : (k w val : ℕ) → Fin k → Fin (2 ^ w)
+def unpackDigits : (k w val : ℕ) → Fin k → BitVec w
   | 0, _, _ => Fin.elim0
   | k + 1, w, val =>
-    Fin.cons ⟨val % 2 ^ w, Nat.mod_lt _ (Nat.two_pow_pos w)⟩ (unpackDigits k w (val / 2 ^ w))
+    Fin.cons (BitVec.ofNat w val) (unpackDigits k w (val / 2 ^ w))
 
 @[simp]
 theorem unpackDigits_packDigits :
-    ∀ (k w : ℕ) (f : Fin k → Fin (2 ^ w)), unpackDigits k w (packDigits k w f) = f
+    ∀ (k w : ℕ) (f : Fin k → BitVec w), unpackDigits k w (packDigits k w f) = f
   | 0, _, f => funext fun j => j.elim0
   | k + 1, w, f => by
     have hlo := (f 0).isLt
     funext j
-    refine j.cases (Fin.ext ?_) (fun i => ?_)
+    refine j.cases (BitVec.eq_of_toNat_eq ?_) (fun i => ?_)
     · simp [packDigits, unpackDigits, Nat.mod_eq_of_lt hlo]
     · simp [packDigits, unpackDigits, Nat.add_mul_div_left _ _ (Nat.two_pow_pos w),
         Nat.div_eq_of_lt hlo, unpackDigits_packDigits k w]
 
-theorem packDigits_eq_zero_of_zero {k w : ℕ} (hk : k = 0) (f : Fin k → Fin (2 ^ w)) :
+theorem packDigits_eq_zero_of_zero {k w : ℕ} (hk : k = 0) (f : Fin k → BitVec w) :
     packDigits k w f = 0 := by
   subst hk
   rfl
 
 /-- Invariant asserting that data cells `0 .. S - 1` of a wide-cell memory hold `w`-bit values. -/
 @[expose] def DataCellsBounded (S w wCell : ℕ) (m : Mem (S + 1) wCell) : Prop :=
-  ∀ j : Fin S, (m (Fin.castAdd 1 j)).val < 2 ^ w
+  ∀ j : Fin S, (m (Fin.castAdd 1 j)).toNat < 2 ^ w
 
 /-- Pack `x : Data r` into `Mem (S + 1) (wideWidth input w)`: cells `0 .. S - 1` hold
 `x.mem (base + j)`, and cell `S` holds all `persCount input` persistent registers in base `2 ^ w`.
 -/
 @[expose] def packMemWide {r : ℕ} (input : Fin r → Bool) (base S w : ℕ) (x : Data r) :
     Mem (S + 1) (wideWidth input w) := fun c =>
-  if hc : c.val < S then
-    ⟨(wordOfNat w (x.mem (base + c.val))).val,
-      lt_of_lt_of_le (wordOfNat w _).isLt
-        (Nat.pow_le_pow_right (by omega) (le_wideWidth input w))⟩
+  if c.val < S then
+    BitVec.setWidth (wideWidth input w) (BitVec.ofFin (wordOfNat w (x.mem (base + c.val))))
   else
-    have hlt_pers :
-        packDigits (persCount input) w (fun k => wordOfNat w (x.regs (persReg input k))) <
-          2 ^ wideWidth input w :=
-      lt_of_lt_of_le (packDigits_lt _ _ _)
-        (Nat.pow_le_pow_right (by omega) (persCount_mul_le_wideWidth input w))
-    ⟨packDigits (persCount input) w (fun k => wordOfNat w (x.regs (persReg input k))), hlt_pers⟩
+    BitVec.ofNat (wideWidth input w)
+      (packDigits (persCount input) w
+        (fun k => BitVec.ofFin (wordOfNat w (x.regs (persReg input k)))))
 
 theorem dataCellsBounded_packMemWide {r : ℕ} (input : Fin r → Bool) (base S w : ℕ) (x : Data r) :
     DataCellsBounded S w (wideWidth input w) (packMemWide input base S w x) := by
   intro j
-  simp [packMemWide, j.isLt]
+  simp [packMemWide, j.isLt, BitVec.toNat_setWidth_of_le (le_wideWidth input w)]
 
 /-- Unpack `m : Mem (S + 1) (wideWidth input w)` with `argRegs` into `Data r`. -/
 @[expose] def unpackDataWide {r : ℕ} (input : Fin r → Bool) (argRegs : Fin r → ℕ) (base S w : ℕ)
@@ -353,11 +344,11 @@ theorem dataCellsBounded_packMemWide {r : ℕ} (input : Fin r → Bool) (base S 
   regs i :=
     if hi : input i = true then argRegs i
     else
-      (unpackDigits (persCount input) w (m (Fin.last S)).val
-        (persIdx input i (Bool.eq_false_iff.mpr hi))).val
+      (unpackDigits (persCount input) w (m (Fin.last S)).toNat
+        (persIdx input i (Bool.eq_false_iff.mpr hi))).toNat
   mem a :=
     if ha : base ≤ a ∧ a < base + S then
-      (m (Fin.castAdd 1 ⟨a - base, by omega⟩)).val % 2 ^ w
+      (m (Fin.castAdd 1 ⟨a - base, by omega⟩)).toNat % 2 ^ w
     else 0
 
 theorem unpackDataWide_bounded {r : ℕ} {input : Fin r → Bool} {argRegs : Fin r → ℕ}
@@ -374,7 +365,12 @@ theorem unpackDataWide_packMemWide_regs {r : ℕ} {input : Fin r → Bool} {argR
   dsimp only [unpackDataWide]
   split_ifs with hi
   · rfl
-  · simp [packMemWide, wordOfNat_val_of_lt (hx.1 i)]
+  · have hlt : packDigits (persCount input) w
+        (fun k => BitVec.ofFin (wordOfNat w (x.regs (persReg input k)))) <
+        2 ^ wideWidth input w :=
+      lt_of_lt_of_le (packDigits_lt _ _ _)
+        (Nat.pow_le_pow_right (by omega) (persCount_mul_le_wideWidth input w))
+    simp [packMemWide, Nat.mod_eq_of_lt hlt, wordOfNat_val_of_lt (hx.1 i)]
 
 theorem unpackDataWide_packMemWide_mem {r : ℕ} {input : Fin r → Bool} {argRegs : Fin r → ℕ}
     {base S w : ℕ} {x : Data r} (hx : x.Bounded w) (a : ℕ) :
@@ -383,14 +379,15 @@ theorem unpackDataWide_packMemWide_mem {r : ℕ} {input : Fin r → Bool} {argRe
   dsimp only [unpackDataWide, zeroOutside]
   split_ifs with ha
   · simp [packMemWide, show a - base < S by omega, show base + (a - base) = a by omega,
-      Nat.mod_eq_of_lt (hx.2 a), wordOfNat_val_of_lt (hx.2 a)]
+      BitVec.toNat_setWidth_of_le (le_wideWidth input w), wordOfNat_val_of_lt (hx.2 a),
+      Nat.mod_eq_of_lt (hx.2 a)]
   · rfl
 
 /-! #### Finite multi-cell read/write helpers and unified `RegLayout` -/
 
 /-- Read `n` cells `idx 0, …, idx (n - 1)` sequentially in `n` probes without mutating memory. -/
 def readFin {cells wCell : ℕ} :
-    ∀ {n : ℕ}, (Fin n → Fin cells) → ProbeTree cells wCell (Fin n → Fin (2 ^ wCell))
+    ∀ {n : ℕ}, (Fin n → Fin cells) → ProbeTree cells wCell (Fin n → BitVec wCell)
   | 0, _ => pure Fin.elim0
   | _ + 1, idx => do
       let v₀ ← ProbeTree.read (idx 0)
@@ -418,7 +415,7 @@ theorem probes_readFin {cells wCell : ℕ} :
 
 /-- Write `vals 0, …, vals (n - 1)` to `idx 0, …, idx (n - 1)` sequentially in `n` probes. -/
 def writeFin {cells wCell : ℕ} :
-    ∀ {n : ℕ}, (Fin n → Fin cells) → (Fin n → Fin (2 ^ wCell)) → ProbeTree cells wCell PUnit
+    ∀ {n : ℕ}, (Fin n → Fin cells) → (Fin n → BitVec wCell) → ProbeTree cells wCell PUnit
   | 0, _, _ => pure PUnit.unit
   | _ + 1, idx, vals => do
       let _ ← ProbeTree.write (idx 0) (vals 0)
@@ -426,7 +423,7 @@ def writeFin {cells wCell : ℕ} :
 
 @[simp]
 theorem probes_writeFin {cells wCell : ℕ} :
-    ∀ {n : ℕ} (idx : Fin n → Fin cells) (vals : Fin n → Fin (2 ^ wCell)) (m : Mem cells wCell),
+    ∀ {n : ℕ} (idx : Fin n → Fin cells) (vals : Fin n → BitVec wCell) (m : Mem cells wCell),
       (writeFin idx vals).probes m = n
   | 0, _, _, _ => rfl
   | n + 1, idx, vals, m => by
@@ -435,7 +432,7 @@ theorem probes_writeFin {cells wCell : ℕ} :
     omega
 
 theorem nextMem_writeFin_of_forall_ne {cells wCell : ℕ} :
-    ∀ {n : ℕ} (idx : Fin n → Fin cells) (vals : Fin n → Fin (2 ^ wCell))
+    ∀ {n : ℕ} (idx : Fin n → Fin cells) (vals : Fin n → BitVec wCell)
       (m : Mem cells wCell) (c : Fin cells),
       (∀ j, c ≠ idx j) → ((writeFin idx vals).run m).2 c = m c
   | 0, _, _, _, _, _ => rfl
@@ -446,7 +443,7 @@ theorem nextMem_writeFin_of_forall_ne {cells wCell : ℕ} :
 
 theorem nextMem_writeFin_apply {cells wCell : ℕ} :
     ∀ {n : ℕ} {idx : Fin n → Fin cells}, Function.Injective idx →
-      ∀ (vals : Fin n → Fin (2 ^ wCell)) (m : Mem cells wCell) (j : Fin n),
+      ∀ (vals : Fin n → BitVec wCell) (m : Mem cells wCell) (j : Fin n),
         ((writeFin idx vals).run m).2 (idx j) = vals j
   | 0, _, _, _, _, j => j.elim0
   | n + 1, idx, hinj, vals, m, j => by
@@ -480,7 +477,7 @@ structure RegLayout (r : ℕ) (input : Fin r → Bool) (base S w regCells wCell 
   ValidMem : Mem (S + regCells) wCell → Prop
   validMem_pack : ∀ (y : Data r), ValidMem (pack y)
   validMem_data : ∀ {m : Mem (S + regCells) wCell}, ValidMem m →
-    ∀ idx : Fin S, (m (Fin.castAdd regCells idx)).val < 2 ^ w
+    ∀ idx : Fin S, (m (Fin.castAdd regCells idx)).toNat < 2 ^ w
   unpack_pers_fits : ∀ (argRegs : Fin r → ℕ) (m : Mem (S + regCells) wCell) (i : Fin r),
     input i = false → Fits w ((unpack argRegs m).regs i)
   run_reload : ∀ (argRegs : Fin r → ℕ) (m : Mem (S + regCells) wCell),
@@ -498,12 +495,11 @@ structure RegLayout (r : ℕ) (input : Fin r → Bool) (base S w regCells wCell 
     persCount input = 0 → ∀ (y : Data r) (d : Fin (S + regCells)), S ≤ d.val → m d = pack y d
   pack_data : ∀ (y : Data r) (idx : Fin S),
     pack y (Fin.castAdd regCells idx) =
-      ⟨(wordOfNat w (y.mem (base + idx.val))).val,
-        lt_of_lt_of_le (wordOfNat w _).isLt (Nat.pow_le_pow_right (by omega) hw)⟩
+      BitVec.setWidth wCell (BitVec.ofFin (wordOfNat w (y.mem (base + idx.val))))
   unpack_mem : ∀ (argRegs : Fin r → ℕ) (m : Mem (S + regCells) wCell) (a : ℕ),
     (unpack argRegs m).mem a =
       if ha : base ≤ a ∧ a < base + S then
-        (m (Fin.castAdd regCells ⟨a - base, by omega⟩)).val % 2 ^ w
+        (m (Fin.castAdd regCells ⟨a - base, by omega⟩)).toNat % 2 ^ w
       else 0
   unpack_regs_input : ∀ (argRegs : Fin r → ℕ) (m : Mem (S + regCells) wCell) (i : Fin r),
     input i = true → (unpack argRegs m).regs i = argRegs i
@@ -539,8 +535,8 @@ theorem unpack_pack_mem (L : RegLayout r input base S w regCells wCell)
   dsimp only [zeroOutside]
   split_ifs with ha
   · rw [L.pack_data x ⟨a - base, by omega⟩]
-    simp [show base + (a - base) = a by omega, Nat.mod_eq_of_lt (hx.2 a),
-      wordOfNat_val_of_lt (hx.2 a)]
+    simp [show base + (a - base) = a by omega, BitVec.toNat_setWidth_of_le L.hw,
+      wordOfNat_val_of_lt (hx.2 a), Nat.mod_eq_of_lt (hx.2 a)]
   · rfl
 
 end RegLayout
@@ -556,10 +552,10 @@ def standardLayout {r : ℕ} (input : Fin r → Bool) (base S w : ℕ) :
     let vals ← readFin (fun k : Fin (persCount input) => Fin.natAdd S k)
     pure fun i =>
       if hi : input i = true then argRegs i
-      else (vals (persIdx input i (Bool.eq_false_iff.mpr hi))).val
+      else (vals (persIdx input i (Bool.eq_false_iff.mpr hi))).toNat
   spill regs :=
     writeFin (fun k : Fin (persCount input) => Fin.natAdd S k)
-      (fun k => wordOfNat w (regs (persReg input k)))
+      (fun k => BitVec.ofFin (wordOfNat w (regs (persReg input k))))
   pack := packMem input base S w
   unpack argRegs m := unpackData input argRegs base S w m
   ValidMem _ := True
@@ -643,21 +639,18 @@ private abbrev wideReload {r : ℕ} (input : Fin r → Bool) (S w : ℕ) (argReg
     pure fun i =>
       if hi : input i = true then argRegs i
       else
-        (unpackDigits (persCount input) w cellVal.val
-          (persIdx input i (Bool.eq_false_iff.mpr hi))).val
+        (unpackDigits (persCount input) w cellVal.toNat
+          (persIdx input i (Bool.eq_false_iff.mpr hi))).toNat
 
 private abbrev wideSpill {r : ℕ} (input : Fin r → Bool) (S w : ℕ) (regs : Fin r → ℕ) :
     ProbeTree (S + 1) (wideWidth input w) PUnit :=
-  if h0 : persCount input = 0 then
+  if persCount input = 0 then
     pure PUnit.unit
   else
-    have hlt_pers :
-        packDigits (persCount input) w (fun k => wordOfNat w (regs (persReg input k))) <
-          2 ^ wideWidth input w :=
-      lt_of_lt_of_le (packDigits_lt _ _ _)
-        (Nat.pow_le_pow_right (by omega) (persCount_mul_le_wideWidth input w))
     ProbeTree.write (Fin.last S)
-      ⟨packDigits (persCount input) w (fun k => wordOfNat w (regs (persReg input k))), hlt_pers⟩
+      (BitVec.ofNat (wideWidth input w)
+        (packDigits (persCount input) w
+          (fun k => BitVec.ofFin (wordOfNat w (regs (persReg input k))))))
 
 private theorem wideLayout_unpack_pers_fits {r : ℕ} (input : Fin r → Bool) (base S w : ℕ)
     (argRegs : Fin r → ℕ) (m : Mem (S + 1) (wideWidth input w)) (i : Fin r) (hi : input i = false) :
@@ -689,7 +682,7 @@ private theorem wideLayout_nextMem_spill_data {r : ℕ} (input : Fin r → Bool)
     ((wideSpill input S w regs).run m).2 (Fin.castAdd 1 idx) = m (Fin.castAdd 1 idx) := by
   by_cases h0 : persCount input = 0
   · simp [wideSpill, h0]
-  · simp only [wideSpill, h0, ↓reduceDIte, ProbeTree.run_write]
+  · simp only [wideSpill, h0, ↓reduceIte, ProbeTree.run_write]
     have hne : Fin.castAdd 1 idx ≠ Fin.last S := by fin_index
     exact Function.update_of_ne hne _ m
 
@@ -702,19 +695,19 @@ private theorem wideLayout_nextMem_spill_reg {r : ℕ} (input : Fin r → Bool) 
   have hc_eq : c = Fin.last S := by fin_index
   subst hc_eq
   by_cases h0 : persCount input = 0
-  · simp only [wideSpill, h0, ↓reduceDIte, ProbeTree.run_pure]
+  · simp only [wideSpill, h0, ↓reduceIte, ProbeTree.run_pure]
     exact hzero h0 (Fin.last S) hc
   · simp [wideSpill, h0, packMemWide]
 
 private theorem wideLayout_validMem_reg_zero {r : ℕ} (input : Fin r → Bool) (base S w : ℕ)
     {m : Mem (S + 1) (wideWidth input w)}
     (hm : DataCellsBounded S w (wideWidth input w) m ∧
-      (persCount input = 0 → (m (Fin.last S)).val = 0))
+      (persCount input = 0 → (m (Fin.last S)).toNat = 0))
     (h0 : persCount input = 0) (y : Data r) (d : Fin (S + 1)) (hd : S ≤ d.val) :
     m d = packMemWide input base S w y d := by
   have hd_eq : d = Fin.last S := by fin_index
   subst hd_eq
-  refine Fin.ext ?_
+  refine BitVec.eq_of_toNat_eq ?_
   simp [hm.2 h0, packMemWide, packDigits_eq_zero_of_zero h0]
 
 /-- Wide-cell single-spill layout over `S + 1` cells of width `wideWidth input w` (`0` probes for
@@ -729,7 +722,7 @@ def wideLayout {r : ℕ} (input : Fin r → Bool) (base S w : ℕ) :
   pack := packMemWide input base S w
   unpack argRegs m := unpackDataWide input argRegs base S w m
   ValidMem m := DataCellsBounded S w (wideWidth input w) m ∧
-    (persCount input = 0 → (m (Fin.last S)).val = 0)
+    (persCount input = 0 → (m (Fin.last S)).toNat = 0)
   validMem_pack y := ⟨dataCellsBounded_packMemWide input base S w y, fun h0 => by
     simp [packMemWide, packDigits_eq_zero_of_zero h0]⟩
   validMem_data hm := hm.1
@@ -774,7 +767,7 @@ theorem wideLayout_validMem_iff {r : ℕ} (input : Fin r → Bool) (base S w : �
     (m : Mem (S + 1) (wideWidth input w)) :
     (wideLayout input base S w).ValidMem m ↔
       DataCellsBounded S w (wideWidth input w) m ∧
-        (persCount input = 0 → (m (Fin.last S)).val = 0) := by
+        (persCount input = 0 → (m (Fin.last S)).toNat = 0) := by
   simp [wideLayout]
 
 
@@ -783,20 +776,20 @@ theorem wideLayout_validMem_iff {r : ℕ} (input : Fin r → Bool) (base S w : �
 /-- Intra-operation simulator configuration over `[base, base + S)` with pure-Lean write buffer
 `writeBuf` and outside-footprint memory `extMem`. -/
 inductive SimOutcome (S w r : ℕ) : Type where
-  | running (pc : ℕ) (regs : Fin r → ℕ) (writeBuf : Fin S → Option (Fin (2 ^ w))) (extMem : ℕ → ℕ)
-  | halted (out : ℕ) (regs : Fin r → ℕ) (writeBuf : Fin S → Option (Fin (2 ^ w))) (extMem : ℕ → ℕ)
+  | running (pc : ℕ) (regs : Fin r → ℕ) (writeBuf : Fin S → Option (BitVec w)) (extMem : ℕ → ℕ)
+  | halted (out : ℕ) (regs : Fin r → ℕ) (writeBuf : Fin S → Option (BitVec w)) (extMem : ℕ → ℕ)
   | faulted
 
 /-- Number of modified cells buffered in `writeBuf`. -/
-def dirtyCount {S w : ℕ} (writeBuf : Fin S → Option (Fin (2 ^ w))) : ℕ :=
+def dirtyCount {S w : ℕ} (writeBuf : Fin S → Option (BitVec w)) : ℕ :=
   (Finset.univ.filter fun idx : Fin S => (writeBuf idx).isSome).card
 
 private theorem dirtyCount_empty (S w : ℕ) :
-    dirtyCount (fun _ : Fin S => (none : Option (Fin (2 ^ w)))) = 0 := by
+    dirtyCount (fun _ : Fin S => (none : Option (BitVec w))) = 0 := by
   simp [dirtyCount]
 
-private theorem dirtyCount_update_le {S w : ℕ} (writeBuf : Fin S → Option (Fin (2 ^ w)))
-    (idx : Fin S) (v : Fin (2 ^ w)) :
+private theorem dirtyCount_update_le {S w : ℕ} (writeBuf : Fin S → Option (BitVec w))
+    (idx : Fin S) (v : BitVec w) :
     dirtyCount (Function.update writeBuf idx (some v)) ≤ dirtyCount writeBuf + 1 := by
   refine (Finset.card_le_card (t := insert idx (Finset.univ.filter fun j => (writeBuf j).isSome))
     fun j hj => ?_).trans (Finset.card_insert_le _ _)
@@ -805,13 +798,13 @@ private theorem dirtyCount_update_le {S w : ℕ} (writeBuf : Fin S → Option (F
 /-- Reconstruct the full Word-RAM `Data r` represented by `(regs, writeBuf, extMem)` over base
 memory `m`. -/
 def reconstructData {r S regCells w wCell : ℕ} (base : ℕ) (m : Mem (S + regCells) wCell)
-    (regs : Fin r → ℕ) (writeBuf : Fin S → Option (Fin (2 ^ w))) (extMem : ℕ → ℕ) : Data r where
+    (regs : Fin r → ℕ) (writeBuf : Fin S → Option (BitVec w)) (extMem : ℕ → ℕ) : Data r where
   regs := regs
   mem a :=
     if ha : base ≤ a ∧ a < base + S then
       match writeBuf ⟨a - base, by omega⟩ with
-      | some v => v.val
-      | none => (m (Fin.castAdd regCells ⟨a - base, by omega⟩)).val % 2 ^ w
+      | some v => v.toNat
+      | none => (m (Fin.castAdd regCells ⟨a - base, by omega⟩)).toNat % 2 ^ w
     else extMem a
 
 private theorem reconstructData_init {r : ℕ} {input : Fin r → Bool}
@@ -823,10 +816,11 @@ private theorem reconstructData_init {r : ℕ} {input : Fin r → Bool}
 
 /-- Buffering a store inside `[base, base + S)` is a memory write on the reconstructed data. -/
 private theorem reconstructData_update_buf {r S regCells w wCell : ℕ} (base : ℕ)
-    (m : Mem (S + regCells) wCell) (regs : Fin r → ℕ) (writeBuf : Fin S → Option (Fin (2 ^ w)))
+    (m : Mem (S + regCells) wCell) (regs : Fin r → ℕ) (writeBuf : Fin S → Option (BitVec w))
     (extMem : ℕ → ℕ) {a v : ℕ} (ha : base ≤ a ∧ a < base + S) (hv : Fits w v) :
     reconstructData base m regs
-        (Function.update writeBuf ⟨a - base, by omega⟩ (some (wordOfNat w v))) extMem =
+        (Function.update writeBuf ⟨a - base, by omega⟩ (some (BitVec.ofFin (wordOfNat w v))))
+        extMem =
       (reconstructData base m regs writeBuf extMem).write a v := by
   refine Data.ext rfl (funext fun b => ?_)
   rcases eq_or_ne b a with rfl | hb
@@ -839,7 +833,7 @@ private theorem reconstructData_update_buf {r S regCells w wCell : ℕ} (base : 
 
 /-- A store outside `[base, base + S)` is a memory write on the reconstructed data. -/
 private theorem reconstructData_update_ext {r S regCells w wCell : ℕ} (base : ℕ)
-    (m : Mem (S + regCells) wCell) (regs : Fin r → ℕ) (writeBuf : Fin S → Option (Fin (2 ^ w)))
+    (m : Mem (S + regCells) wCell) (regs : Fin r → ℕ) (writeBuf : Fin S → Option (BitVec w))
     (extMem : ℕ → ℕ) {a : ℕ} (v : ℕ) (ha : ¬(base ≤ a ∧ a < base + S)) :
     reconstructData base m regs writeBuf (Function.update extMem a v) =
       (reconstructData base m regs writeBuf extMem).write a v := by
@@ -847,44 +841,40 @@ private theorem reconstructData_update_ext {r S regCells w wCell : ℕ} (base : 
   simp only [reconstructData, Data.write, Function.update_apply]
   split_ifs with h hb <;> first | rfl | exact absurd (hb ▸ h) ha
 
-/-- Embed a `w`-bit word into `Fin (2 ^ wCell)` when `w ≤ wCell`. -/
-def liftCellWord {w wCell : ℕ} (hw : w ≤ wCell) (v : Fin (2 ^ w)) : Fin (2 ^ wCell) :=
-  ⟨v.val, lt_of_lt_of_le v.isLt (Nat.pow_le_pow_right (by omega) hw)⟩
-
 /-- Flush modified cells from `writeBuf` (`0 .. j - 1`) to data cells `0 .. S - 1`. -/
-def flushAux {S regCells w wCell : ℕ} (hw : w ≤ wCell)
-    (writeBuf : Fin S → Option (Fin (2 ^ w))) :
+def flushAux {S regCells w wCell : ℕ}
+    (writeBuf : Fin S → Option (BitVec w)) :
     (j : ℕ) → j ≤ S → ProbeTree (S + regCells) wCell PUnit
   | 0, _ => pure PUnit.unit
   | k + 1, hk => do
-      let _ ← flushAux hw writeBuf k (by omega)
+      let _ ← flushAux writeBuf k (by omega)
       let idx : Fin S := ⟨k, hk⟩
       match writeBuf idx with
       | none => pure PUnit.unit
-      | some v => ProbeTree.write (Fin.castAdd regCells idx) (liftCellWord hw v)
+      | some v => ProbeTree.write (Fin.castAdd regCells idx) (BitVec.setWidth wCell v)
 
 /-- Flush all modified cells of `writeBuf` to `Mem (S + regCells) wCell` in `dirtyCount writeBuf`
 write probes. -/
-def flushWriteBuf {S regCells w wCell : ℕ} (hw : w ≤ wCell)
-    (writeBuf : Fin S → Option (Fin (2 ^ w))) : ProbeTree (S + regCells) wCell PUnit :=
-  flushAux hw writeBuf S le_rfl
+def flushWriteBuf {S regCells w wCell : ℕ}
+    (writeBuf : Fin S → Option (BitVec w)) : ProbeTree (S + regCells) wCell PUnit :=
+  flushAux writeBuf S le_rfl
 
-private theorem flushAux_spec {S regCells w wCell : ℕ} (hw : w ≤ wCell)
-    (writeBuf : Fin S → Option (Fin (2 ^ w))) :
+private theorem flushAux_spec {S regCells w wCell : ℕ}
+    (writeBuf : Fin S → Option (BitVec w)) :
     ∀ (j : ℕ) (hj : j ≤ S) (m : Mem (S + regCells) wCell),
-      (flushAux hw writeBuf j hj).probes m =
+      (flushAux writeBuf j hj).probes m =
         (∑ i ∈ Finset.range j, if h : i < S then (if (writeBuf ⟨i, h⟩).isSome then 1 else 0)
           else 0) ∧
       (∀ idx : Fin S, idx.val < j →
-        ((flushAux hw writeBuf j hj).run m).2 (Fin.castAdd regCells idx) =
+        ((flushAux writeBuf j hj).run m).2 (Fin.castAdd regCells idx) =
           match writeBuf idx with
-          | some v => liftCellWord hw v
+          | some v => BitVec.setWidth wCell v
           | none => m (Fin.castAdd regCells idx)) ∧
       (∀ c : Fin (S + regCells), j ≤ c.val →
-        ((flushAux hw writeBuf j hj).run m).2 c = m c)
+        ((flushAux writeBuf j hj).run m).2 c = m c)
   | 0, _, m => ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ => rfl⟩
   | k + 1, hk, m => by
-    obtain ⟨hpr, hlt, hge⟩ := flushAux_spec hw writeBuf k (by omega) m
+    obtain ⟨hpr, hlt, hge⟩ := flushAux_spec writeBuf k (by omega) m
     have hsplit : ∀ idx : Fin S, idx.val < k + 1 → idx.val < k ∨ idx = ⟨k, hk⟩ := fun idx h =>
       (Nat.lt_succ_iff_lt_or_eq.mp h).imp_right Fin.ext
     simp only [Finset.sum_range_succ, ← hpr, show k < S from hk, ↓reduceDIte, flushAux]
@@ -905,10 +895,10 @@ private theorem flushAux_spec {S regCells w wCell : ℕ} (hw : w ≤ wCell)
         · rw [hwb, Function.update_self]
       · rw [Function.update_of_ne (by fin_index), hge c (by omega)]
 
-theorem probes_flushWriteBuf {S regCells w wCell : ℕ} (hw : w ≤ wCell)
-    (writeBuf : Fin S → Option (Fin (2 ^ w))) (m : Mem (S + regCells) wCell) :
-    (flushWriteBuf hw writeBuf).probes m = dirtyCount writeBuf := by
-  rw [flushWriteBuf, (flushAux_spec hw writeBuf S le_rfl m).1, dirtyCount, Finset.card_filter,
+theorem probes_flushWriteBuf {S regCells w wCell : ℕ}
+    (writeBuf : Fin S → Option (BitVec w)) (m : Mem (S + regCells) wCell) :
+    (flushWriteBuf writeBuf).probes m = dirtyCount writeBuf := by
+  rw [flushWriteBuf, (flushAux_spec writeBuf S le_rfl m).1, dirtyCount, Finset.card_filter,
     ← Fin.sum_univ_eq_sum_range]
   exact Finset.sum_congr rfl fun i _ => dite_eq_left i.isLt
 
@@ -916,31 +906,36 @@ theorem probes_flushWriteBuf {S regCells w wCell : ℕ} (hw : w ≤ wCell)
 `y = reconstructData base m regs writeBuf extMem` and `y.Bounded w` and `L.ValidMem m`. -/
 def commitHalted {r : ℕ} {input : Fin r → Bool} {base S w regCells wCell : ℕ}
     (L : RegLayout r input base S w regCells wCell)
-    (regs : Fin r → ℕ) (writeBuf : Fin S → Option (Fin (2 ^ w))) :
+    (regs : Fin r → ℕ) (writeBuf : Fin S → Option (BitVec w)) :
     ProbeTree (S + regCells) wCell PUnit := do
-  let _ ← flushWriteBuf L.hw writeBuf
+  let _ ← flushWriteBuf writeBuf
   L.spill regs
 
 theorem commitHalted_spec {r : ℕ} {input : Fin r → Bool} {base S w regCells wCell : ℕ}
     (L : RegLayout r input base S w regCells wCell)
     {m : Mem (S + regCells) wCell} (hm : L.ValidMem m)
-    (regs : Fin r → ℕ) (writeBuf : Fin S → Option (Fin (2 ^ w))) (extMem : ℕ → ℕ) :
+    (regs : Fin r → ℕ) (writeBuf : Fin S → Option (BitVec w)) (extMem : ℕ → ℕ) :
     ((commitHalted L regs writeBuf).run m).2 =
         L.pack (reconstructData base m regs writeBuf extMem) ∧
       (commitHalted L regs writeBuf).probes m = dirtyCount writeBuf + L.spillProbes := by
   set y := reconstructData base m regs writeBuf extMem
-  obtain ⟨-, hlt_f, hge_f⟩ := flushAux_spec L.hw writeBuf S le_rfl m
+  obtain ⟨-, hlt_f, hge_f⟩ :=
+    flushAux_spec (regCells := regCells) (wCell := wCell) writeBuf S le_rfl m
   refine ⟨funext fun c => ?_, by
     simp only [commitHalted, ProbeTree.probes_bind, probes_flushWriteBuf, L.probes_spill]⟩
   simp only [commitHalted, ProbeTree.run_bind, flushWriteBuf]
   by_cases hc : c.val < S
   · obtain ⟨idx, rfl⟩ : ∃ idx : Fin S, c = Fin.castAdd regCells idx := ⟨⟨c.val, hc⟩, rfl⟩
     have hlt_m := L.validMem_data hm idx
-    cases hwb : writeBuf idx <;>
-      · rw [L.nextMem_spill_data, L.pack_data y idx, hlt_f idx hc]
-        simp only [y, reconstructData, Nat.le_add_right, Nat.add_lt_add_iff_left, idx.isLt,
-          and_self, ↓reduceDIte, Nat.add_sub_cancel_left, Fin.eta, hwb]
-        simp [liftCellWord, Nat.mod_eq_of_lt hlt_m, wordOfNat_val_of_lt hlt_m]
+    rw [L.nextMem_spill_data, L.pack_data y idx, hlt_f idx hc]
+    simp only [y, reconstructData, Nat.le_add_right, Nat.add_lt_add_iff_left, idx.isLt,
+      and_self, ↓reduceDIte, Nat.add_sub_cancel_left, Fin.eta]
+    apply BitVec.eq_of_toNat_eq
+    cases hwb : writeBuf idx with
+    | none =>
+      simp [BitVec.toNat_setWidth_of_le L.hw, Nat.mod_eq_of_lt hlt_m, wordOfNat_val_of_lt hlt_m]
+    | some v =>
+      simp [BitVec.toNat_setWidth_of_le L.hw, wordOfNat_val_of_lt v.isLt]
   · exact L.nextMem_spill_reg y _ c
       (fun h0 d hd => (hge_f d hd).trans (L.validMem_reg_zero hm h0 y d hd)) (Nat.le_of_not_lt hc)
 
@@ -981,10 +976,10 @@ def simStepDet {B : Basis} {r S regCells w wCell : ℕ} (base : ℕ) (p : Progra
         let idx : Fin S := ⟨addr - base, by omega⟩
         match writeBuf idx with
         | some v =>
-          pure (.running (pc + 1) (Function.update regs d v.val) writeBuf extMem)
+          pure (.running (pc + 1) (Function.update regs d v.toNat) writeBuf extMem)
         | none => do
           let raw ← ProbeTree.read (Fin.castAdd regCells idx)
-          pure (.running (pc + 1) (Function.update regs d (raw.val % 2 ^ w)) writeBuf extMem)
+          pure (.running (pc + 1) (Function.update regs d (raw.toNat % 2 ^ w)) writeBuf extMem)
       else
         pure (.running (pc + 1) (Function.update regs d (extMem addr)) writeBuf extMem)
     | some (.op (.store a src)) =>
@@ -992,7 +987,8 @@ def simStepDet {B : Basis} {r S regCells w wCell : ℕ} (base : ℕ) (p : Progra
       let val := regs src
       if ha : base ≤ addr ∧ addr < base + S then
         pure (.running (pc + 1) regs
-          (Function.update writeBuf ⟨addr - base, by omega⟩ (some (wordOfNat w val))) extMem)
+          (Function.update writeBuf ⟨addr - base, by omega⟩
+            (some (BitVec.ofFin (wordOfNat w val)))) extMem)
       else
         pure (.running (pc + 1) regs writeBuf (Function.update extMem addr val))
 
@@ -1019,7 +1015,7 @@ theorem simStepDet_nextMem {B : Basis} {r S regCells w wCell : ℕ} (base : ℕ)
 
 /-- Exact single-step correspondence between `simStepDet` and `WordRAM.step`. -/
 theorem simStepDet_spec {B : Basis} {r S regCells w wCell : ℕ} (base : ℕ) (p : Program B r)
-    (pc : ℕ) {regs : Fin r → ℕ} {writeBuf : Fin S → Option (Fin (2 ^ w))} {extMem : ℕ → ℕ}
+    (pc : ℕ) {regs : Fin r → ℕ} {writeBuf : Fin S → Option (BitVec w)} {extMem : ℕ → ℕ}
     (m : Mem (S + regCells) wCell)
     (hx : (reconstructData base m regs writeBuf extMem).Bounded w) :
     let x := reconstructData base m regs writeBuf extMem
@@ -1086,7 +1082,7 @@ def simLoopDet {B : Basis} {r S regCells w wCell : ℕ} (base : ℕ) (p : Progra
 
 private theorem simLoopDet_halted {B : Basis} {r S regCells w wCell : ℕ} (base : ℕ)
     (p : Program B r) (K : ℕ) (out : ℕ) (regs : Fin r → ℕ)
-    (wb : Fin S → Option (Fin (2 ^ w))) (ext : ℕ → ℕ) (m : Mem (S + regCells) wCell) :
+    (wb : Fin S → Option (BitVec w)) (ext : ℕ → ℕ) (m : Mem (S + regCells) wCell) :
     (simLoopDet (regCells := regCells) (wCell := wCell) base p K (.halted out regs wb ext)).run m =
       (.halted out regs wb ext, m) ∧
     (simLoopDet (regCells := regCells) (wCell := wCell) base p K (.halted out regs wb ext)).probes m
@@ -1100,7 +1096,7 @@ by induction on the fuel: each `simStepDet` either takes the next step of the ru
 private theorem simLoopDet_of_runs_halt {B : Basis} {r S regCells w wCell : ℕ} (base : ℕ)
     (p : Program B r) {s t : State r} {n v K : ℕ}
     (hruns : Runs w p s t n) (hhalt : step w p t = .halt v) (hK : n + 1 ≤ K)
-    {wb : Fin S → Option (Fin (2 ^ w))} {ext : ℕ → ℕ}
+    {wb : Fin S → Option (BitVec w)} {ext : ℕ → ℕ}
     (m : Mem (S + regCells) wCell)
     (hrec : reconstructData base m s.data.regs wb ext = s.data)
     (hs_bdd : s.data.Bounded w) :
@@ -1727,7 +1723,7 @@ noncomputable def simProgRand {B : Basis} {r S regCells w wCell : ℕ} {input : 
       { regs := regs₀
         mem := fun a =>
           if ha : base ≤ a ∧ a < base + S then
-            (dataVals ⟨a - base, by omega⟩).val % 2 ^ w
+            (dataVals ⟨a - base, by omega⟩).toNat % 2 ^ w
           else 0 }
     let vy := fallbackOutcome w p x₀
     let _ ← RandProbeTree.ofProbeTree (writeFin (fun c => c) (L.pack vy.2))
@@ -1750,7 +1746,7 @@ private noncomputable def finishSimProgRand {B : Basis} {r S regCells w wCell : 
         { regs := regs₀
           mem := fun a =>
             if ha : base ≤ a ∧ a < base + S then
-              (dataVals ⟨a - base, by omega⟩).val % 2 ^ w
+              (dataVals ⟨a - base, by omega⟩).toNat % 2 ^ w
             else 0 }
       let vy := fallbackOutcome w p x₀
       let _ ← RandProbeTree.ofProbeTree (writeFin (fun c => c) (L.pack vy.2))
@@ -1787,7 +1783,7 @@ private theorem finishSimProgRand_fallback_run {B : Basis} {r S regCells w wCell
       ({ regs := (L.unpack argRegs m).regs
          mem := fun a =>
            if ha : base ≤ a ∧ a < base + S then
-             (m (Fin.castAdd regCells ⟨a - base, by omega⟩)).val % 2 ^ w
+             (m (Fin.castAdd regCells ⟨a - base, by omega⟩)).toNat % 2 ^ w
            else 0 } : Data r) = L.unpack argRegs m :=
     Data.ext rfl (funext fun a => (L.unpack_mem argRegs m a).symm)
   cases out with

@@ -65,6 +65,26 @@ example : ∃ y, ExecWithin 16 NatNthRoot.program (rootInput 63 3) y 193 ∧
     (by decide)
   exact ⟨y, hy.mono (by decide), hlo⟩
 
+/-- `n = 0` boundary witness for `NatNthRoot.CapPow.exec` and `exec_rename`: `0 * m = 0` fits
+trivially at `w = 4`, so `hmfit` is what constrains `m` (`3` fits, while `16` does not). -/
+example :
+    let x : Data 6 :=
+      ((Data.init []).set NatNthRoot.CapPow.m 3).set NatNthRoot.CapPow.k 2
+    (∃ y, ExecWithin 4 NatNthRoot.CapPow.program x y 17 ∧ 0 < y.regs NatNthRoot.CapPow.p ∧
+      y.regs NatNthRoot.CapPow.m = 3) ∧
+    (∃ y, ExecWithin 4 (NatNthRoot.CapPow.program.rename id) x y 17 ∧
+      0 < y.regs NatNthRoot.CapPow.p) ∧
+    Fits 4 (0 * 16) ∧ ¬Fits 4 16 := by
+  intro x
+  obtain ⟨y, hy, hle, -, hm, -, -, -, -⟩ :=
+    NatNthRoot.CapPow.exec (w := 4) x (by decide) (by decide) (by decide) (by decide)
+  obtain ⟨y', hy', hle', -, -, -, -, -, -⟩ :=
+    NatNthRoot.CapPow.exec_rename (w := 4) id Function.injective_id x
+      (by decide) (by decide) (by decide) (by decide)
+  exact ⟨⟨y, hy, Nat.lt_of_not_ge fun h => (by decide : ¬3 ^ 2 ≤ 0) (hle.mp h), hm⟩,
+    ⟨y', hy', Nat.lt_of_not_ge fun h => (by decide : ¬3 ^ 2 ≤ 0) (hle'.mp h)⟩,
+    by decide, by decide⟩
+
 /-! ## Perfect powers -/
 
 private def ppInput (n : ℕ) : Data 14 := (Data.init []).set AKS.PerfectPower.n n

@@ -241,7 +241,7 @@ theorem expectedCostDist_append (μ : PMF B.Mem) (reqs₁ reqs₂ : List P.Req) 
 
 /-- `B` is `(c, b)`-competitive from `s₀` against an oblivious adversary when its expected cost on
 every request sequence is at most `c` times any valid offline schedule's cost from `s₀`, plus
-`b`. -/
+`b`. This inequality accepts any start and extended coefficients. -/
 @[expose]
 def IsCompetitiveFrom (s₀ : P.State) (c b : ℝ≥0∞) : Prop :=
   ∀ reqs offStates, P.ValidSchedule s₀ reqs offStates →

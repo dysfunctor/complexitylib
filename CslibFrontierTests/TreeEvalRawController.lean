@@ -126,14 +126,14 @@ example : evaluator.runFrom [true] (.inl root) 5 =
     .inl ⟨(), ⟨5, 1, 1⟩, ⟨[6, 5], [], none⟩⟩ := rfl
 example : (Query.machine root bitReader start answer).output [true] 3 = [] := rfl
 
-example : ComputableInSpace evaluator.next
+example : ComputableInSpaceWithOutput evaluator.next
     (encProd (Query.encMachineState encUnit encReader) (encSilentOption encBool))
     (Query.encMachineState encUnit encReader)
     (fun q =>
       (encProd (Query.encMachineState encUnit encReader) (encSilentOption encBool) q).length) :=
   Query.machine_next_inSpace encUnit encReader template bitReader start answer
-    (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-    (ComputableInSpace.budget_const _) (ComputableInSpace.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
+    (ComputableInSpaceWithOutput.budget_const _) (ComputableInSpaceWithOutput.of_finite _)
 
 def tree (w : List Bool) : Ary.Tree 1 1 0 := .leaf (fun _ => w[0]?.getD false)
 def encodeBit (v : Fin 1 → Bool) : Fin 1 → ZMod 5 := fun _ => if v 0 then 1 else 0

@@ -7,25 +7,21 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.BPP
 import CslibFrontier.Computability.Complexity.Classes.BPP.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Crypto.Computational.OneWay.Amplification
+import CslibFrontier.Crypto.Computational.OneWay.Amplification.Concrete
+import CslibFrontier.Crypto.Computational.OneWay.Concrete
 import CslibFrontier.Crypto.Computational.OneWay.BPP
 import CslibFrontier.Crypto.Computational.OneWay.IterateCounterexample
 import CslibFrontier.Crypto.Computational.OneWay.MCSP
-import CslibFrontier.Crypto.Computational.OneWay.NP
-import CslibFrontier.Crypto.Computational.OneWay.Normalize
 import CslibFrontier.Tactic.PPT
 
 /-!
 # Tests for one-way functions: amplification, normalization, metacomplexity, and iterates
 
 Concrete evaluations, boundary witnesses, tactic checks (`fun_prop`, `polytime`, `ppt`), and
-ordinary-module client instantiations for `OneWay.Amplification`, `OneWay.Normalize`, the
-`OneWay.{NP, BPP, MCSP}` metacomplexity reductions, and `OneWay.IterateCounterexample`
-(Arora–Barak Chapter 10, Exercise 4).
+ordinary-module client instantiations for `OneWay.Amplification`,
+`OneWay.Amplification.Concrete`, `OneWay.Normalize`, the `OneWay.{NP, BPP, MCSP}` metacomplexity
+reductions, and `OneWay.IterateCounterexample` (Arora–Barak Chapter 10, Exercise 4).
 -/
 
 set_option linter.privateModule false
@@ -239,5 +235,116 @@ example {g : List Bool → List Bool} {length : ℕ → ℕ}
   ⟨by rw [length_collapse, length_collapse, hlen, hlen]; rfl, iterate_collapse_eq hlen 0 rfl⟩
 
 end IterateCounterexample
+
+section AmplificationConcrete
+
+open Cslib.Crypto.OneWayEasyHalf
+open Cslib.Crypto.OneWayAmplification
+open Cslib.Probability.ControlTime
+open scoped NNReal
+
+-- Concrete `smallWidthBlockSolver` and `unboundedBlockPreimageInverter` evaluations (`decide`),
+-- plus explicit `wrapControlProfile` tail-inverter lifting with `PolynomiallyBounded` closure.
+example :
+    smallWidthBlockSolver List.reverse 2 2 1 [false, true, false, false] =
+        pure [true, false, false, false] ∧
+      OneWayReindex.unboundedBlockPreimageInverter (fun _ => 2) (fun _ => List.reverse) 0
+        [false, true] = pure [true, false] ∧
+      ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        ∃ B : ControlProfile, PolynomiallyBounded (wrapControlProfile kGlue sGlue c d B).profile ∧
+          (∀ n, WithinInversionControl n (wrapControlProfile kGlue sGlue c d B)
+            (OneWayEasyHalf.tailInverter (fun _ y => pure y))) := by
+  have hid : IsPPT encBits (fun (_ : ℕ) (y : List Bool) => pure y) := by ppt
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hid.on
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hmap⟩ :=
+    OneWayEasyHalf.exists_withinControlProfile_tailInverter
+  refine ⟨congrArg pure (by decide), congrArg pure (by decide),
+    kGlue, sGlue, c, d, hc, hd, B, polynomiallyBounded_wrapSteps hB,
+    fun n => hmap n B (fun _ y => pure y) (hw (n + 1))⟩
+
+-- Non-vacuous `∀ n ≥ 1` `1 / (n + 1) < 1` amplification bound derived from
+-- `exists_controlProfile_familyInversion_parallelCore_le` (`q = 2`, `p n = n + 1`).
+example {f : List Bool → List Bool} {outLen : ℕ → ℕ}
+    (hf : ComputableInPolyTime f encBits encBits)
+    (hlen : ∀ x, (f x).length = outLen x.length)
+    (A : Inverter) (hA : IsPPT encBits A) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ {εWeak : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (fun inv N => ProbComp.eval (inversionGame f inv N))
+          WithinInversionControl εWeak →
+        ∀ n : ℕ, 1 ≤ n → (εWeak (n + 1) B : ℝ) ≤ 1 - 1 / 2 →
+          (Game.succProbability (ProbComp.eval
+            (OneWayReindex.familyInversionGame
+              (fun k => (2 * 2 * (k + 1)) * (k + 1))
+              (parallelCore (fun k => 2 * 2 * (k + 1)) (fun k => k + 1) f) A n)) : ℝ) ≤
+            1 / ((n + 1 : ℕ) : ℝ) ∧ 1 / ((n + 1 : ℕ) : ℝ) < 1 := by
+  have hq_pt : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary := by fun_prop
+  have hp_pt : ComputableInPolyTime (fun n : ℕ => n + 1) encUnary encUnary := by fun_prop
+  obtain ⟨B, hB, hbound⟩ := exists_controlProfile_familyInversion_parallelCore_le
+    hf hlen hq_pt (fun _ => by decide) hp_pt (fun n => Nat.succ_pos n) A hA
+  refine ⟨B, hB, fun {εWeak} hweak n hn1 hn => ⟨?_, ?_⟩⟩
+  · have hadd := hbound hweak n (by simpa using hn)
+    have hpow_le : (1 / 2 : ℝ) ^ (n + 1) ≤ 1 / (2 * ((n + 1 : ℕ) : ℝ)) := by
+      have hpos : (0 : ℝ) < 2 * ((n + 1 : ℕ) : ℝ) := by positivity
+      have hleR : (2 * ((n + 1 : ℕ) : ℝ)) ≤ 2 ^ (n + 1) := by
+        have hNat : 2 * (n + 1) ≤ 2 ^ (n + 1) := by
+          simpa [pow_succ'] using Nat.mul_le_mul_left 2 (Nat.lt_two_pow_self (n := n))
+        exact_mod_cast hNat
+      simpa [one_div, inv_pow] using one_div_le_one_div_of_le hpos hleR
+    calc
+      (Game.succProbability (ProbComp.eval
+          (OneWayReindex.familyInversionGame (fun k => (2 * 2 * (k + 1)) * (k + 1))
+            (parallelCore (fun k => 2 * 2 * (k + 1)) (fun k => k + 1) f) A n)) : ℝ)
+        ≤ (1 / 2 : ℝ) ^ (n + 1) + 1 / (2 * ((n + 1 : ℕ) : ℝ)) := hadd
+      _ ≤ 1 / (2 * ((n + 1 : ℕ) : ℝ)) + 1 / (2 * ((n + 1 : ℕ) : ℝ)) := add_le_add hpow_le le_rfl
+      _ = 1 / ((n + 1 : ℕ) : ℝ) := by ring
+  · have hgt : (1 : ℝ) < ((n + 1 : ℕ) : ℝ) := by exact_mod_cast Nat.lt_succ_of_le hn1
+    exact (div_lt_one (by positivity)).mpr hgt
+
+-- Concrete `WithinInversionControl` (retaining `PolynomiallyBounded B.profile`) refutations via
+-- `Game.SuccWithin.not_of_lt` alongside exhaustive `BitString.enumList` break.
+example :
+    (∀ ε : ℕ → ControlProfile → ℝ≥0,
+      (∀ B, PolynomiallyBounded B.profile → ε 1 B < 1) →
+      ¬ Game.SuccWithin
+          (fun adv idx => ProbComp.eval
+            (OneWayReindex.familyInversionGame (fun idx => (idx + 1) * 2)
+              (parallelCore (fun idx => idx + 1) (fun _ => 2) List.reverse) adv idx))
+          (fun n B adv => PolynomiallyBounded B.profile ∧ WithinInversionControl n B adv) ε) ∧
+      (∀ ε : ℕ → ControlProfile → ℝ≥0,
+        (∀ B, PolynomiallyBounded B.profile → ε 2 B < ((2 : ℝ≥0)⁻¹) ^ 2) →
+        ¬ Game.SuccWithin
+            (fun adv idx => ProbComp.eval
+              (OneWayReindex.familyInversionGame (fun idx => 2 * (idx + 1))
+                (parallelCore (fun _ => 2) (fun idx => idx + 1)
+                  (OneWayEasyHalf.easyHalf List.reverse)) adv idx))
+            (fun n B adv => PolynomiallyBounded B.profile ∧ WithinInversionControl n B adv) ε) ∧
+      ¬ Game.SuccWithin
+          (fun adv idx => ProbComp.eval
+            (OneWayReindex.familyInversionGame (fun idx => idx + 1)
+              (parallelCore (fun _ => 1) (fun idx => idx + 1) List.reverse) adv idx))
+          (fun (_ : ℕ) (_ : Unit) (_ : Inverter) => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have hsw_ppt := isPPT_smallWidthBlockSolver List.reverse 2 2
+  obtain ⟨Bsw, hBswP, hBsw⟩ := exists_withinControlProfile_of_isPPTOn hsw_ppt.on
+  have hid_ppt : IsPPT encBits (fun (_ : ℕ) (y : List Bool) => pure y) := by ppt
+  obtain ⟨Bid, hBidP, hBid⟩ := exists_withinControlProfile_of_isPPTOn hid_ppt.on
+  have hlen_rev : ∀ x : List Bool, x.length = 2 → (List.reverse x).length = 2 :=
+    fun _ hx => (List.length_reverse).trans hx
+  refine ⟨fun ε hε => ?_, fun ε hε => ?_, ?_⟩
+  · refine Game.SuccWithin.not_of_lt 1 Bsw
+      (smallWidthBlockSolver List.reverse 2 2) ⟨hBswP, hBsw 1⟩ ?_
+    rw [succProbability_familyInversion_parallelCore_constWidth_eq_one 2 2 1 hlen_rev]
+    exact hε Bsw hBswP
+  · refine Game.SuccWithin.not_of_lt 2 Bid (fun _ y => pure y) ⟨hBidP, hBid 2⟩ ?_
+    exact lt_of_lt_of_le (hε Bid hBidP)
+      (inv_two_pow_le_succProbability_familyInversion_parallelCore_easyHalf
+        (fun _ => 2) (fun idx => idx + 1) List.reverse 2)
+  · refine Game.SuccWithin.not_of_lt 0 ()
+      (OneWayReindex.unboundedBlockPreimageInverter (fun idx => idx + 1)
+        (parallelCore (fun _ => 1) (fun idx => idx + 1) List.reverse)) trivial ?_
+    rw [OneWayReindex.succProbability_familyInversion_unbounded_eq_one]
+    exact NNReal.coe_lt_coe.mp (by norm_num)
+
+end AmplificationConcrete
 
 end CslibFrontierTests.OneWay

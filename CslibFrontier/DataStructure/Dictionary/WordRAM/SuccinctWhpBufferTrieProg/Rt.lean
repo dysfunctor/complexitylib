@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.Computability.WordRAM.Realization.RWConfined
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.WramOmega
 
 /-!

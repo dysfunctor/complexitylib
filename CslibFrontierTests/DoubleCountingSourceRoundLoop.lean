@@ -17,7 +17,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.DoubleCountingSourceRoundLoop
 
 open Cslib.DoubleCounting Turing Turing.DoubleCounting.SourceRoundLoop
-open MultiTapeTM ComputableInSpace NondeterministicQueryMachine
+open MultiTapeTM ComputableInSpaceWithOutput NondeterministicQueryMachine
 
 private def done : NondeterministicQueryMachine Unit where
   init := ()
@@ -267,7 +267,7 @@ private theorem nativeRoutines : Nonempty
       encBits nativeBudget) := by
   refine exists_routines encUnit encUnit encUnit initialRegisters done callbackInit stableReply
     done callbackInit negativeReply encBits nativeBudget (fun _ => initialRegisters)
-    (ComputableInSpace.budget_const initialRegisters) ?_
+    (ComputableInSpaceWithOutput.budget_const initialRegisters) ?_
     (budget_const ()) (budget_const ())
     (budget_const (stableReply ())) (budget_const (some false))
     (budget_const 0) (budget_const 0)

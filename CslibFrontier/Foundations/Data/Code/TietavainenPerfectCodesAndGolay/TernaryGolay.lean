@@ -7,25 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Basic
-public import Mathlib.Algebra.Module.Submodule.Defs
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.ZMod.Basic
-public import Mathlib.LinearAlgebra.Dimension.Finrank
-public import Mathlib.LinearAlgebra.Matrix.DotProduct
 
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dimension.LinearMap
-import Mathlib.LinearAlgebra.FiniteDimensional.Defs
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Tactic.FinCases
+import Mathlib.Algebra.Order.Field.Basic
+import Mathlib.Data.Nat.Totient
+import Mathlib.FieldTheory.Finiteness
+import Mathlib.LinearAlgebra.Dimension.Localization
 
 /-!
 # Extended Ternary Golay `[12, 6, 6]_3` Code, `G_{11}`, and Witt `S(5, 6, 12)`
@@ -300,13 +290,10 @@ private lemma extTernaryGolay12_core : ExtTernaryGolayCore := by
   have hfr : Module.finrank (ZMod 3) extTernaryGolay12 = 6 := by
     rw [← range_golay12Map, LinearMap.finrank_range_of_inj golay12Map_injective,
       Module.finrank_fin_fun]
-  have horth : ∀ u v : Fin 6 → ZMod 3, dotProduct (golay12Map u) (golay12Map v) = 0 := by
-    intro u v
-    change dotProduct (∑ r : Fin 6, u r • paleyGen r) (∑ c : Fin 6, v c • paleyGen c) = 0
-    rw [sum_dotProduct]
-    refine Finset.sum_eq_zero fun r _ => ?_
-    rw [smul_dotProduct, dotProduct_sum]
-    rw [Finset.sum_eq_zero fun c _ => by rw [dotProduct_smul, paleyGen_orth, smul_zero], smul_zero]
+  have horth : ∀ u v : Fin 6 → ZMod 3, dotProduct (golay12Map u) (golay12Map v) = 0 :=
+    fun u v => ForMathlib.dotProduct_eq_zero_of_mem_span
+      (Set.forall_mem_range.2 fun r => Set.forall_mem_range.2 (paleyGen_orth r))
+      (range_golay12Map.le ⟨u, rfl⟩) (range_golay12Map.le ⟨v, rfl⟩)
   have hdual : ∀ y : Fin 12 → ZMod 3,
       (∀ c ∈ extTernaryGolay12, dotProduct c y = 0) ↔ y ∈ extTernaryGolay12 := by
     rw [← range_golay12Map]

@@ -118,14 +118,14 @@ theorem Saturated.ncard_incidenceSet_quotient [Finite E] (hc : c.Saturated)
 
 /-- **The size of the quotient.** A saturated compression with budget three of a connected
 multigraph into at least two blocks has at most `2 β₁` blocks. -/
-theorem Saturated.card_blocks_le [Finite E] (hc : c.Saturated)
+theorem Saturated.card_blocks_le [Finite V] [Finite E] (hc : c.Saturated)
     (hG : G.toSimpleGraph.Connected) (two : 1 < Nat.card c.blocks) :
     Nat.card c.blocks ≤ 2 * G.cycleRank := by
   have hsum := c.sum_ncard_edgeCut
   simp only [hc.ncard_edgeCut_eq_three hG two, Finset.sum_const, Finset.card_univ, smul_eq_mul,
     ← Nat.card_eq_fintype_card] at hsum
   have := c.card_add_card_external_le
-  rw [cycleRank]
+  rw [G.cycleRank_eq_card_add_one_sub hG]
   omega
 
 end Multigraph.Compression

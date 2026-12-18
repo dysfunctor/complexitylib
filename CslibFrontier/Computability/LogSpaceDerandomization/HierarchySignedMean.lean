@@ -45,7 +45,8 @@ open scoped BigOperators
 noncomputable section
 
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime] {V : Type} [Fintype V]
   (HP : FourthRootHierarchyParams 16 1 16 32 8) (D : ZMod P) (ident : V → ZMod P)
@@ -346,4 +347,4 @@ theorem canonical_residual_bins_mean
     Matrix.add_apply, Matrix.sub_apply, Matrix.mul_apply]
   ring
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

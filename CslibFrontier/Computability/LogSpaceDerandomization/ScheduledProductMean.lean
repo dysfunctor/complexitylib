@@ -26,8 +26,9 @@ The application below takes the actual correction and dense atoms, derives their
 from their gates, averages their concrete product on the retained source/endpoint slice, and
 bounds the resulting root error from the two child bounds. The children can share the entire
 environment; no independence of estimated values is used. The conditional mean using true atoms
-is identified by `Matrix.expect_correctionAtom_mul_denseAtom` on the separate product-seed model
-of that theorem. Here arbitrary seed maps also allow coupled induction comparisons.
+is identified by `Cslib.LogSpaceDerandomization.expect_correctionAtom_mul_denseAtom` on the separate
+product-seed model of that theorem. Here arbitrary seed maps also allow coupled induction
+comparisons.
 
 This is the coarse-product part of [OpenAI2026LogSpace, Lemmas 7.3 and 7.6], using (7.9)--(7.12),
 revision `7ef5c0cc`, printed pp. 34--41. The source has eighth moments; here the exponent is four,
@@ -40,7 +41,8 @@ compression or the recursive estimator. Those remain obligations of issue #1721.
 * `Cslib.LogSpaceEstimation.coarse_cost_pow_four`: fourth power of the coarse norm cost.
 * `Cslib.LogSpaceEstimation.scheduled_coarse_error_le`: payment of a child moment hypothesis.
 * `Cslib.LogSpaceEstimation.special_correction_available`: the sparse correction term is available.
-* `Matrix.scheduled_correctionAtom_denseAtom_mean_le`: actual conditional product application.
+* `Cslib.LogSpaceDerandomization.scheduled_correctionAtom_denseAtom_mean_le`: actual conditional
+  product application.
 
 ## References
 
@@ -107,7 +109,8 @@ theorem special_correction_available {A a f u : ℝ} (M c i L : ℕ) (h : ℤ)
 
 end Cslib.LogSpaceEstimation
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 open Cslib Cslib.LogSpaceEstimation
 
@@ -121,7 +124,8 @@ variable {Ω V ι κ υ : Type*} [Fintype Ω] [Fintype V] [Fintype ι] [Fintype 
 The only error hypotheses are the two earlier child root bounds. Atom gates discharge both
 support caps. The correction rate need only satisfy `c₁ * b ≤ f`; the right child restarts at
 rate `f ≥ u`. This does not identify arbitrary coupled seed maps with the independent true-mean
-model: use `Matrix.expect_correctionAtom_mul_denseAtom` for that separate identity. -/
+model: use `Cslib.LogSpaceDerandomization.expect_correctionAtom_mul_denseAtom` for that separate
+identity. -/
 theorem scheduled_correctionAtom_denseAtom_mean_le
     (drawF : Ω → ι × κ) (drawB : Ω → υ)
     (G G' H H' : Ω → Matrix V V ℝ) (g g' : Ω → V → ℝ)
@@ -207,4 +211,4 @@ theorem scheduled_correctionAtom_denseAtom_mean_le
       (add_le_add (mul_le_mul_of_nonneg_left hpayF (by positivity))
         (mul_le_mul_of_nonneg_left hpayB (by positivity))) (by positivity)
 
-end Matrix
+end Cslib.LogSpaceDerandomization

@@ -14,6 +14,7 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Finset
+import Mathlib.Algebra.BigOperators.Field
 
 /-!
 # Håstad's folded Long Code reduction from Label Cover to MAX-E3LIN-2

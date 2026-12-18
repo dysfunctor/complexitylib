@@ -74,5 +74,6 @@ register_result "extensive-sequence-form-kuhn-theorem" where
     statement on p. 72), and represent two-player payoffs bilinearly via seqPayoffMat. \
     Realization-equivalence characterization \
     realizationEquivMixed_iff_mixedToRealizationPlan_eq (Proposition 3.11) additionally assumes \
-    HasPositiveChance T and NoRepeatedInfoSet T j for opponent players j ≠ i. Zero-sum \
-    sequence-form LP and Lemke's LCP algorithm remain open in #7789."
+    HasPositiveChance T and NoRepeatedInfoSet T j for opponent players j ≠ i. The \
+    zero-sum sequence-form LP is registered separately as extensive-sequence-form-lp-minimax; \
+    Lemke's LCP algorithm remains open in #7789."

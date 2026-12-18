@@ -35,14 +35,14 @@ theorem accepted_width {K I : Type} [Field K] {S : ShrinkGrid K} {m n j r out : 
     (words : (idx.rows child i).val = row)
     (demand : term.order.demandAt (step.inputNetwork N).width a = idx.demand i)
     (payload : ∀ e, ((grid.choice a).val e).val =
-      (idx.rows child i).val (NativeAdmission.supplyOrder.symm e)) :
+      (idx.rows child i).val (supplyOrder.symm e)) :
     let u := gridCopies (idx.demand i) S.resolution S.power
     (u * S.power + if row c ≤ u * (S.shape (idx.direction i)).bound then row c else 0) =
-      term.width a (NativeAdmission.supplyOrder c) := by
+      term.width a (supplyOrder c) := by
   intro u
   have cap := (idx.rows child i).property.1 c
   rw [words] at cap
-  have val := payload (NativeAdmission.supplyOrder c)
+  have val := payload (supplyOrder c)
   rw [words, Equiv.symm_apply_apply] at val
   rw [ite_eq_left cap, grid.width_eq]
   exact congrArg₂ Nat.add
@@ -64,7 +64,7 @@ theorem selected_output_le {K : Type} [Field K] {S : ShrinkGrid K}
     {n j r out R : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
     {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (grid : S.SelectedGridTerm (step.inputNetwork N) term) (bounded : ∀ e, N.width e ≤ R) :
     ∀ a, (step.outputNumbering.network term.network).width a ≤ (R + 1) * S.fieldFactor := by
   intro a
@@ -87,7 +87,7 @@ theorem selected_layout_exec {K I : Type} [Field K] {S : ShrinkGrid K}
     (∀ i, let a := step.motifAt i
       term.order.demandAt (step.inputNetwork N).width a = idx.demand i ∧
       grid.direction a = idx.direction i ∧ ∀ e, ((grid.choice a).val e).val =
-        (idx.rows child i).val (NativeAdmission.supplyOrder.symm e)) →
+        (idx.rows child i).val (supplyOrder.symm e)) →
     ∀ {p : Code .exact k} {x y : Data k}, ExecWithin w p x y ticks →
     (∀ (i : Fin m) (c : Fin 8), let u := gridCopies (idx.demand i) S.resolution S.power
       y.mem (base + i.val * 8 + c.val) = u * S.power +
@@ -102,7 +102,7 @@ theorem selected_layout_exec {K I : Type} [Field K] {S : ShrinkGrid K}
   let input : Data 10 := ⟨regs, y.mem⟩
   have rows (i : Fin m) (c : Fin 8) :
       input.mem (base + 8 * i.val + c.val) =
-        term.width (step.motifAt i) (NativeAdmission.supplyOrder c) := by
+        term.width (step.motifAt i) (supplyOrder c) := by
     obtain ⟨demand, _, payload⟩ := physical i
     change y.mem _ = _
     rw [Nat.mul_comm 8, tape]

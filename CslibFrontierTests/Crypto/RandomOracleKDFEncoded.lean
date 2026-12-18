@@ -110,10 +110,9 @@ theorem isPPTOn_encZModVal_sampleZModModNat {width q : ℕ → ℕ} [∀ n, NeZe
     (hwidth : ComputableInPolyTime width encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat) :
     IsPPTOn encUnary encBits fun n => encZModVal (q n) <$> sampleZModModNat (width n) (q n) := by
-  obtain ⟨k, State, hfin, machine, c, d, hrun⟩ := isPPTOn_sampleModNat hwidth hq
-  refine ⟨k, State, hfin, machine, c, d, fun n => ?_⟩
-  rw [← hrun n]
-  simp only [sampleZModModNat, ProbComp.eval_map, PMF.map_comp, Function.comp_def, encBits_apply]
+  refine (isPPTOn_sampleModNat hwidth hq).congr_enc id (fun _ => rfl) fun n => ?_
+  simp only [id_eq, sampleZModModNat, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
+    encBits_apply]
   rw [PMF.map, PMF.map]
   refine PMF.bind_congr_on_support _ _ _ fun m hm => ?_
   rw [ProbComp.eval_sampleModNat, PMF.mem_support_map_iff] at hm

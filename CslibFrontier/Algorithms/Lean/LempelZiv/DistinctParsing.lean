@@ -26,9 +26,9 @@ words is at most `∑_{i < m} (m - i) k ^ i ≤ 2 k ^ m`. Choosing `m` gives the
 
 * `c * log_k c ≤ n + 2 c` with `m = ⌊log_k c⌋` (`length_mul_log_le_of_nodup`);
 * `c * (log_k n - log_k log_k n - 4) ≤ n` (`length_mul_logb_sub_le_of_nodup`). For `k = 2` this
-  is the bound `c ≤ n / ((1 - ε_n) log₂ n)` with `ε_n = min(1, (log₂ log₂ n + 4) / log₂ n)` of
-  [CoverThomas2006], §13.5 (`length_le_div_of_nodup`, `tendsto_epsilon`). Here it is
-  proved for every alphabet size `k ≥ 2` with logarithms to base `k`.
+  is the bound `c ≤ n / ((1 - ε_n) log₂ n)` with `ε_n = min(1, (log₂ log₂ n + 4) / log₂ n)` for
+  `n ≥ 2` (and `ε_n = 1` for `n < 2`) of [CoverThomas2006], §13.5 (`length_le_div_of_nodup`,
+  `tendsto_epsilon`). Here it is proved for every alphabet size `k ≥ 2` with logarithms to base `k`.
 
 The arithmetic steps from the first inequality to the other two are stated separately
 (`mul_log_le_of_forall_mul_le`, `mul_logb_sub_le_of_forall_mul_le`), because LZ78's parse is
@@ -210,14 +210,20 @@ theorem mul_logb_sub_le_of_forall_mul_le {k c n : ℕ} (hk : 2 ≤ k) (hn : 2 �
   nlinarith
 
 /-- The slack `ε_n = min(1, (log_k log_k n + 4) / log_k n)` of [CoverThomas2006], §13.5
-(there with `k = 2`). It tends to `0` (`tendsto_epsilon`). -/
+(there with `k = 2`) for `k ≥ 2` and `n ≥ 2`, and `1` on the degenerate inputs `k < 2` or `n < 2`.
+It tends to `0` (`tendsto_epsilon`). -/
 noncomputable def epsilon (k n : ℕ) : ℝ :=
-  min 1 ((Real.logb k (Real.logb k n) + 4) / Real.logb k n)
+  if 2 ≤ k ∧ 2 ≤ n then min 1 ((Real.logb k (Real.logb k n) + 4) / Real.logb k n) else 1
 
 /-- The formula of `epsilon`, for use outside this module. -/
 theorem epsilon_def (k n : ℕ) :
-    epsilon k n = min 1 ((Real.logb k (Real.logb k n) + 4) / Real.logb k n) := by
+    epsilon k n =
+      if 2 ≤ k ∧ 2 ≤ n then min 1 ((Real.logb k (Real.logb k n) + 4) / Real.logb k n) else 1 := by
   rfl
+
+private example : epsilon 2 0 = 1 := by simp [epsilon_def]
+private example : epsilon 2 1 = 1 := by simp [epsilon_def]
+private example : epsilon 1 256 = 1 := by simp [epsilon_def]
 
 /-- **Cover–Thomas distinct-parsing bound, arithmetic form.** If `m * c ≤ n + 2 * k ^ m` for
 every `m`, with `k ≥ 2`, `n ≥ 2`, and `ε_n < 1`, then `c ≤ n / ((1 - ε_n) log_k n)`. -/
@@ -227,7 +233,7 @@ theorem le_div_of_forall_mul_le {k c n : ℕ} (hk : 2 ≤ k)
   have hk1 : (1 : ℝ) < k := by exact_mod_cast hk
   have hLpos : 0 < Real.logb k n := Real.logb_pos hk1 (by exact_mod_cast hn)
   rw [le_div_iff₀ (mul_pos (by linarith) hLpos)]
-  rw [epsilon_def] at hε ⊢
+  rw [epsilon_def, ite_eq_left ⟨hk, hn⟩] at hε ⊢
   rw [min_eq_right ((min_lt_iff.mp hε).resolve_left (lt_irrefl 1)).le, sub_mul, one_mul,
     div_mul_cancel₀ _ hLpos.ne', sub_add_eq_sub_sub]
   exact mul_logb_sub_le_of_forall_mul_le hk hn hc
@@ -240,9 +246,14 @@ theorem tendsto_epsilon {k : ℕ} (hk : 2 ≤ k) :
       (Real.log k)).add ((tendsto_const_nhds (x := (4 : ℝ))).div_atTop Filter.tendsto_id)
     simp only [zero_div, add_zero] at h3
     exact h3.congr (fun y => by simp only [Real.logb, id]; ring)
-  unfold epsilon
-  simpa [Function.comp_def] using (tendsto_const_nhds (x := (1 : ℝ))).min
-    (hg.comp ((Real.tendsto_logb_atTop (mod_cast hk)).comp tendsto_natCast_atTop_atTop))
+  have hmin : Filter.Tendsto
+      (fun n : ℕ => min 1 ((Real.logb k (Real.logb k n) + 4) / Real.logb k n))
+      Filter.atTop (nhds 0) := by
+    simpa [Function.comp_def] using (tendsto_const_nhds (x := (1 : ℝ))).min
+      (hg.comp ((Real.tendsto_logb_atTop (mod_cast hk)).comp tendsto_natCast_atTop_atTop))
+  refine hmin.congr' ?_
+  filter_upwards [Filter.eventually_ge_atTop 2] with n hn
+  simp only [epsilon, hk, hn, and_self, ↓reduceIte]
 
 /-! ## The distinct-parsing bound -/
 

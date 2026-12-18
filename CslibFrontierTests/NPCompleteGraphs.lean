@@ -9,7 +9,6 @@ import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Directed
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
 import CslibFrontier.Computability.Complexity.Problems.TSP
 import CslibFrontier.Computability.Complexity.Problems.VertexCover
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
 

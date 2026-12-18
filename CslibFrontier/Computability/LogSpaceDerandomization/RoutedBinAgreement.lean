@@ -15,7 +15,8 @@ and otherwise preserve the canonical expression, even above the top cap in atom 
 The adjacent-scale range bound remains the separate `boundedRoutedBinCutoff_mem_Icc` API.
 -/
 public section
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 /-- Nonnegative matrix-unit inputs below the top cap preserve every canonical routed bin.
 No cap at a fine bin's normalized input is required. -/
@@ -29,4 +30,4 @@ theorem boundedRoutedBinCutoff_div_eq {χ route : ℝ → ℝ} {b : ℕ → ℝ}
         ((div_le_iff₀ (hb 0)).mpr hcap) 0 route
   | succ i => simp [boundedRoutedBinCutoff, not_lt.mpr (div_nonneg hw (hb _).le)]
 
-end Matrix
+end Cslib.LogSpaceDerandomization

@@ -110,12 +110,12 @@ theorem DecidableInSubexpTime.of_interpolationScale {α : Type} {enc : α ↪ Li
   exact ⟨d, h.mono _ (fun a => two_rpow_mul_pow_le_natCeil_mul_add_of_le (hK (μ a)))
     fun _ => by positivity⟩
 
-/-- If `f : α → Bool` decides `A` in `ComputableInO` time bounded by
+/-- If `f : α → Bool` decides `A` in `ComputableInOWithOutput` time bounded by
 `c * (2 ^ (A₀ * interpolationScale (μ a)) * (|enc a| + 1) ^ e) + c`, then `A` is decidable in
 subexponential time in `μ`. -/
 theorem DecidableInSubexpTime.of_computableInO_interpolationScale {α : Type} {enc : α ↪ List Bool}
     {A : Set α} {μ : α → ℕ} {f : α → Bool} {t : α → ℕ}
-    (hf : ComputableInO f enc encBool t t) (hfA : ∀ a, a ∈ A ↔ f a = true)
+    (hf : ComputableInOWithOutput f enc encBool t t) (hfA : ∀ a, a ∈ A ↔ f a = true)
     {A₀ : ℝ} {c e : ℕ}
     (ht : ∀ a, (t a : ℝ) ≤
       c * ((2 : ℝ) ^ (A₀ * interpolationScale (μ a)) * (((enc a).length : ℝ) + 1) ^ e) + c) :
@@ -133,7 +133,7 @@ formula `ψ` whose occurring variables are `Finset.range ψ.numVars`. Then `KSAT
 subexponential time in the number of occurring variables (`CNF.numVars`). -/
 theorem DecidableInSubexpTime.KSAT_of_dense_modelCount_interpolationScale {k : ℕ}
     {count : CNF ℕ → ℕ} {t : CNF ℕ → ℕ}
-    (hcount : ComputableInO count encCNF encNat t t)
+    (hcount : ComputableInOWithOutput count encCNF encNat t t)
     (hspec : ∀ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ k) →
       ψ.vars.toFinset = Finset.range ψ.numVars →
       count ψ = ψ.modelCountOn (Finset.range ψ.numVars))
@@ -144,7 +144,7 @@ theorem DecidableInSubexpTime.KSAT_of_dense_modelCount_interpolationScale {k : �
   obtain ⟨dpos, _, hpos⟩ := ComputableInPolyTime.binary_pos.exists_degree
   have hposO := hpos.inO
   obtain ⟨l, hl⟩ := hcount.length_le_time
-  have hcomp : ComputableInO (fun ψ : CNF ℕ => decide (0 < count ψ)) encCNF encBool _ _ :=
+  have hcomp : ComputableInOWithOutput (fun ψ : CNF ℕ => decide (0 < count ψ)) encCNF encBool _ _ :=
     hposO.comp hcount
   let B : Set (CNF ℕ) := {ψ | decide (0 < count ψ) = true}
   have hB_subexp : DecidableInSubexpTime B encCNF CNF.numVars := by

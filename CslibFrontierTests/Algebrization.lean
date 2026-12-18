@@ -7,6 +7,7 @@ Authors: Olivia Daniels
 import CslibFrontier.Computability.Communication.AlgebraicQuery
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrization
 import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationBPP
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.QueryComplexity.AlgebraicOr
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
@@ -164,9 +165,9 @@ example (A : Set (List Bool)) :
   ext L
   constructor
   · rintro ⟨program, h, hL⟩
-    exact ⟨_, ⟨program, h, fun _ => rfl⟩, hL⟩
+    exact ⟨_, ⟨program, h.isOraclePolyTimeOn, fun _ => rfl⟩, hL⟩
   · rintro ⟨f, ⟨program, h, hf⟩, hL⟩
-    exact ⟨program, h, fun a => (hL a).trans (by rw [← hf a])⟩
+    exact ⟨program, h.isOraclePPTOn, fun a => (hL a).trans (by rw [← hf a])⟩
 
 /-- The same for nondeterministic polynomial time. -/
 example (A : Set (List Bool)) :
@@ -175,9 +176,9 @@ example (A : Set (List Bool)) :
   ext L
   constructor
   · rintro ⟨W, hW, ⟨program, h, hWP⟩, hL⟩
-    exact ⟨W, hW, ⟨_, ⟨program, h, fun _ => rfl⟩, hWP⟩, hL⟩
+    exact ⟨W, hW, ⟨_, ⟨program, h.isOraclePolyTimeOn, fun _ => rfl⟩, hWP⟩, hL⟩
   · rintro ⟨W, hW, ⟨f, ⟨program, h, hf⟩, hWP⟩, hL⟩
-    exact ⟨W, hW, ⟨program, h, fun a => (hWP a).trans (by rw [← hf a])⟩, hL⟩
+    exact ⟨W, hW, ⟨program, h.isOraclePPTOn, fun a => (hWP a).trans (by rw [← hf a])⟩, hL⟩
 
 /-! ### Words that code no query -/
 

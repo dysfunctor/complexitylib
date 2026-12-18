@@ -31,7 +31,7 @@ public section
 
 namespace Cslib.Complexity.STCON
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open Reachability.Hoza Cslib.Code.JustesenFamily
 
 /-- Compact parameters for the original graph and its seed search. -/
@@ -51,7 +51,7 @@ enc_structure encSeedSearchParameters : SeedSearchParameters where
 
 /-- The arithmetic stage needs only space linear in the compact graph parameters. -/
 theorem seedSearchParameters_inSpace :
-    ComputableInSpace seedSearchParameters encLayeredParameters encSeedSearchParameters
+    ComputableInSpaceWithOutput seedSearchParameters encLayeredParameters encSeedSearchParameters
       (fun p => (encLayeredParameters p).length) := by
   have := seedSearchSize_inSpace
   space [seedSearchParameters]
@@ -90,7 +90,7 @@ theorem length_configurationSeedSearchParameters_le_log (ntm : MultiTapeNTM k Bo
   fieldContext width (width - 1)
 
 private theorem layeredFieldContext_inSpace :
-    ComputableInSpace (fun p : LayeredParameters => fieldContext p.width (p.width - 1))
+    ComputableInSpaceWithOutput (fun p : LayeredParameters => fieldContext p.width (p.width - 1))
       encLayeredParameters encFieldContext (fun p => (encLayeredParameters p).length) :=
   budget_comp_linear (encIn := encLayeredParameters) fieldContext_inSpace
     (f := fun p : LayeredParameters => (p.width, p.width - 1)) (by space)

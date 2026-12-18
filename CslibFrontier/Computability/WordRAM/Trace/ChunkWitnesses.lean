@@ -11,31 +11,43 @@ public import CslibFrontier.Computability.WordRAM.Trace.ChunkReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Tactic.Degree
-import all CslibFrontier.Computability.WordRAM.Trace.ChunkReplay
 
 /-!
-# Attaching prospective private words to parsed jobs
+# One rectangular witness for the private jobs of a chunk
 
-The native scan consumes one full indexed word per parsed job and rejects any missing
-bits or nonzero suffix. The encoding charges each copied record and bounds the total
-intermediate size linearly in the framed jobs and raw witness. Summing over a fixed
-rectangular witness gives each successful private completion one extension.
+A private processor guesses the witness words of all jobs in its chunk as a single raw word.
+`attachRawWitnesses` cuts that word into consecutive words of the per-job clock length, pairs
+them with the parsed jobs in order, and rejects a word that is too short or whose unused suffix
+is not all zero. A fixed multitape machine does this in cubic time with linear encoded output.
+Because the unused suffix must be zero, summing over raw words of a fixed length counts each
+family of job words exactly once, so the chunk count of `ChunkReplay` becomes a sum over raw
+witness words of one Boolean acceptance check `acceptRawReplay`.
 
 ## Main definitions
 
-* `attachRawWitnesses`: attach job words from a raw chronological stream.
-* `acceptRawReplay`: decode a public chunk and check its rectangular witness.
+* `WitnessArgs`, `eWitnessArgs`: the clock, the parsed jobs and the raw witness word.
+* `attachRawWitnesses`: pair each parsed job with its word cut from the raw witness.
+* `eAttachedWitnesses`: the encoding of the optional paired batch.
+* `acceptRawReplay`: parse a raw chunk, attach the raw witness and check every job.
 
 ## Main results
 
-* `attachRawWitnesses_degree`: a native cubic-time attachment machine.
-* `sum_attachRawWitnesses`: the exact unpadding identity.
-* `chunkCount_eq_sum_acceptRawReplay`: a single raw witness sum for every private chunk.
+* `exists_of_attachRawWitnesses_eq_some`: a successful attachment is
+  the replay pairing `attachReplayWords` of some family of job words.
+* `attachRawWitnesses_degree`: a fixed multitape machine computes `attachRawWitnesses` in cubic
+  time with linear encoded output.
+* `chunkCount_eq_sum_acceptRawReplay`: the count of a raw chunk is the number of raw words of
+  `n ^ 21` bits that `acceptRawReplay` accepts.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, §14.2,
+  proof of Theorem 14.1(1), “Wire each chunk’s J outputs” (p. 61)][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -44,16 +56,17 @@ namespace Cslib.WordRAM.RegisterTrace.Jobs
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Turing.MultiTapeTM.Universal.Signed
 
-/-- The per-job clock, parsed jobs, and raw word supplied by the binary witness scanner. -/
+/-- The input of `attachRawWitnesses`: the length of each job's witness word, the parsed
+jobs and the raw witness word. -/
 structure WitnessArgs where
-  /-- Number of indexed bits to consume per issued job. -/
+  /-- Number of witness bits consumed per job. -/
   clock : ℕ
-  /-- Parsed job input tape for each occurrence. -/
+  /-- The parsed jobs in order, repetitions included. -/
   jobs : List (List Bool)
-  /-- Raw chronological witness bits including unused slots. -/
+  /-- The raw witness word, including its unused suffix. -/
   bits : List Bool
 
-/-- Unary witness width, framed list of jobs, then the raw witness word. -/
+/-- The clock in unary, the framed list of jobs, then the raw witness word. -/
 enc_structure eWitnessArgs : WitnessArgs where
   clock : encUnary, jobs : (encList encBits), bits : encBits
 
@@ -73,63 +86,85 @@ private def pairNext (t : ℕ) (z : Option PairCursor) (job : List Bool) : Optio
 private def pairFinish (z : Option PairCursor) : Option (List (List ℕ × List Bool)) :=
   z.bind fun o => if o.bits.all (!·) then some o.paired else none
 
-/-- Pair each parsed job with its own indexed word and require zero unused witness bits. -/
+/-- Cut consecutive words of `p.clock` bits from the raw witness, pair them in order with the
+parsed jobs (as `eBit` symbols), and accept only if the raw witness is long enough and its
+unused suffix is all zero. -/
 def attachRawWitnesses (p : WitnessArgs) : Option (List (List ℕ × List Bool)) :=
   pairFinish (p.jobs.foldl (pairNext p.clock) (some ⟨p.bits, []⟩))
 
-/-- A rectangular array of witnesses, written by job and then by chronological bit index. -/
-def witnessBits {t j : ℕ} (w : Fin j → Fin t → Bool) : List Bool :=
-  (List.ofFn (fun i => List.ofFn (w i))).flatten
-
-private theorem pairFinish_witnessBits (js : List (List Bool)) {t : ℕ}
+private theorem pairFinish_flatten (js : List (List Bool)) {t : ℕ}
     (words : Fin js.length → Fin t → Bool) (suffix : List Bool)
     (init : List (List ℕ × List Bool)) :
-    pairFinish (js.foldl (pairNext t) (some ⟨witnessBits words ++ suffix, init⟩)) =
+    pairFinish (js.foldl (pairNext t)
+        (some ⟨(List.ofFn fun i => List.ofFn (words i)).flatten ++ suffix, init⟩)) =
       if suffix.all (!·) then some (init ++ attachReplayWords js words) else none := by
   induction js generalizing init with
-  | nil => simp [witnessBits, attachReplayWords, pairFinish]
+  | nil => simp [attachReplayWords, pairFinish]
   | cons job jobs ih =>
-    have hbits : witnessBits words =
-        List.ofFn (words 0) ++ witnessBits (Fin.tail words) := by
-      simp only [witnessBits, List.ofFn_succ, List.flatten_cons, Fin.tail]
     have hpair : attachReplayWords (job :: jobs) words =
         (job.map eBit, List.ofFn (words 0)) :: attachReplayWords jobs (Fin.tail words) := by
       simp only [attachReplayWords, List.ofFn_succ, List.get_cons_zero, Fin.tail]
       rfl
-    rw [List.foldl_cons, hbits, List.append_assoc, pairNext, Option.bind_some]
-    have hw : t ≤ (List.ofFn (words 0) ++ (witnessBits (Fin.tail words) ++ suffix)).length := by
+    rw [List.foldl_cons, List.ofFn_succ, List.flatten_cons, List.append_assoc, pairNext,
+      Option.bind_some]
+    have hw : t ≤ (List.ofFn (words 0) ++
+        ((List.ofFn fun i => List.ofFn (words i.succ)).flatten ++ suffix)).length := by
       simp only [List.length_append, List.length_ofFn]
       omega
     simp only [ite_eq_left hw, List.take_left' List.length_ofFn, List.drop_left' List.length_ofFn]
-    rw [ih, hpair]
+    rw [show (fun i : Fin jobs.length => List.ofFn (words i.succ)) =
+      fun i => List.ofFn (Fin.tail words i) from rfl, ih, hpair]
     simp only [List.append_assoc, List.singleton_append]
 
-/-- Concatenating the job words followed by zero padding gives exactly the shaped witness.
-A nonzero bit in the unused suffix rejects the entire input. -/
-theorem attachRawWitnesses_witnessBits (js : List (List Bool)) {t : ℕ}
+/-- Writing the job words row by row and then an unused suffix gives exactly the replay
+pairing when the suffix is zero, and rejects otherwise. -/
+private theorem attachRawWitnesses_ofFn_append (js : List (List Bool)) {t : ℕ}
     (words : Fin js.length → Fin t → Bool) (suffix : List Bool) :
-    attachRawWitnesses ⟨t, js, witnessBits words ++ suffix⟩ =
+    attachRawWitnesses ⟨t, js, List.ofFn (BitString.blocksEquiv.symm words) ++ suffix⟩ =
       if suffix.all (!·) then some (attachReplayWords js words) else none := by
-  simpa only [attachRawWitnesses, List.nil_append] using pairFinish_witnessBits js words suffix []
+  simpa only [attachRawWitnesses, BitString.ofFn_blocksEquiv_symm, List.nil_append] using
+    pairFinish_flatten js words suffix []
 
-private theorem mapEBit_degree :
-    ComputableInDegree (List.map eBit) encBits (encList encUnary) 2 1 := by
-  have h := ComputableInDegree.mapWith
-    (ComputableInDegree.of_finite (encIn := encProd encUnit encBool) (encMid := encUnary)
-      (fun p : Unit × Bool => eBit p.2))
-    ((ComputableInDegree.const (encIn := encBits) (encMid := encUnit) ()).mono
-      (d' := 1) (e' := 1)) ComputableInDegree.bitsToList
-  exact h
+private theorem exists_of_pairFinish_eq_some {t : ℕ} {js : List (List Bool)} {bits : List Bool}
+    {init ps : List (List ℕ × List Bool)}
+    (h : pairFinish (js.foldl (pairNext t) (some ⟨bits, init⟩)) = some ps) :
+    ∃ words : Fin js.length → Fin t → Bool, init ++ attachReplayWords js words = ps := by
+  induction js generalizing bits init with
+  | nil =>
+    refine ⟨finZeroElim, ?_⟩
+    simp only [List.foldl_nil, pairFinish, Option.bind_some] at h
+    split_ifs at h
+    simpa [attachReplayWords] using h
+  | cons job jobs ih =>
+    rw [List.foldl_cons, pairNext, Option.bind_some] at h
+    split_ifs at h with ht
+    · change t ≤ bits.length at ht
+      obtain ⟨words, hw⟩ := ih h
+      refine ⟨Fin.cons (fun i : Fin t => bits[i.val]) words, ?_⟩
+      have hword : List.ofFn (fun i : Fin t => bits[i.val]) = bits.take t :=
+        List.ext_getElem (by simp only [List.length_ofFn, List.length_take]; omega)
+          fun _ _ _ => by simp
+      rw [← hw]
+      simp [attachReplayWords, List.ofFn_succ, hword]
+    · rw [List.foldl_fixed' (f := pairNext t) (a := none) fun _ => rfl] at h
+      exact absurd h nofun
+
+/-- A successful attachment pairs each parsed job, in order, with a word of exactly
+`p.clock` bits: its output is the replay pairing of some family of job words. -/
+theorem exists_of_attachRawWitnesses_eq_some {p : WitnessArgs}
+    {ps : List (List ℕ × List Bool)} (h : attachRawWitnesses p = some ps) :
+    ∃ words : Fin p.jobs.length → Fin p.clock → Bool, attachReplayWords p.jobs words = ps := by
+  simpa only [List.nil_append] using exists_of_pairFinish_eq_some h
 
 private abbrev PairStep := (ℕ × Option PairCursor) × List Bool
 private abbrev ePairStep : PairStep ↪ List Bool :=
-  encProd (encProd encUnary (encOption ePairCursor)) encBits
+  encProd (encProd encUnary (encSilentOption ePairCursor)) encBits
 
 private theorem pairNext_degree :
     ComputableInDegree (fun q : PairStep => pairNext q.1.1 q.1.2 q.2)
-      ePairStep (encOption ePairCursor) 2 1 := by
+      ePairStep (encSilentOption ePairCursor) 2 1 := by
   have hclock : ComputableInDegree (fun q : PairStep => q.1.1) ePairStep encUnary 1 1 := by degree
-  have harg : ComputableInDegree (fun q : PairStep => q.1.2) ePairStep (encOption ePairCursor)
+  have harg : ComputableInDegree (fun q : PairStep => q.1.2) ePairStep (encSilentOption ePairCursor)
       1 1 := by degree
   have hjob : ComputableInDegree (fun q : PairStep => q.2) ePairStep encBits 1 1 := by degree
   have hcur := (ComputableInDegree.optionGetD ePairCursor ⟨[], []⟩).comp harg
@@ -139,22 +174,22 @@ private theorem pairNext_degree :
   have htail := ComputableInDegree.bitsDrop.comp (hw.prod hclock)
   have hcut := ComputableInDegree.bitsTake.comp (hw.prod hclock)
   have hadd := (ComputableInDegree.snoc eReplayArgs).comp
-    ((hp.comp hcur).prod ((mapEBit_degree.comp hjob).prod
+    ((hp.comp hcur).prod ((computableInDegree_map_eBit.comp hjob).prod
       (ComputableInDegree.bitsToList.comp hcut)))
-  have hsome : ComputableInDegree some ePairCursor (encOption ePairCursor) 1 1 :=
+  have hsome : ComputableInDegree some ePairCursor (encSilentOption ePairCursor) 1 1 :=
     ComputableInDegree.optionSome
   have hnext : ComputableInDegree (fun q : PairStep =>
       let z := q.1.2.getD ⟨[], []⟩
       some (PairCursor.mk (z.bits.drop q.1.1) (z.paired ++ [(q.2.map eBit, z.bits.take q.1.1)])))
-      ePairStep (encOption ePairCursor) 2 1 :=
+      ePairStep (encSilentOption ePairCursor) 2 1 :=
     (hsome.comp ((htail.prod hadd).of_enc_eq fun _ => rfl)).mono (by decide) (by decide)
-  have hlen := ComputableInO.lengthUnary.computableInDegree DegreeBounded.self
+  have hlen := ComputableInOWithOutput.lengthUnary.computableInDegree DegreeBounded.self
     DegreeBounded.self (show 1 ≤ 1 from le_rfl)
-  have hle := ComputableInO.unaryLe.computableInDegree
+  have hle := ComputableInOWithOutput.unaryLe.computableInDegree
     (⟨1, fun _ => by simp⟩) (DegreeBounded.self.add_const 1) (show 1 ≤ 2 by decide)
   have hfit := hle.comp (hclock.prod (hlen.comp hw))
   have hbad := ComputableInDegree.const (encIn := ePairStep)
-    (encMid := encOption ePairCursor) none
+    (encMid := encSilentOption ePairCursor) none
   have h := ComputableInDegree.ite_le hfit hnext hbad (d := 2) (e := 1)
     (by decide) (by decide)
   refine (ComputableInDegree.ite_le ((ComputableInDegree.isSome ePairCursor).comp harg)
@@ -171,12 +206,12 @@ private def pairingSize : Option PairCursor → ℕ
   | some c => 6 * c.bits.length + (eReplayJobs c.paired).length
 
 private theorem encode_pairCursor_le (z : Option PairCursor) :
-    ((encOption ePairCursor) z).length ≤ pairingSize z + 2 := by
+    ((encSilentOption ePairCursor) z).length ≤ pairingSize z + 2 := by
   cases z with
   | none => decide
   | some z =>
-    simp only [pairingSize, encOption_some, ePairCursor_apply, encBits_apply, List.length_cons,
-      length_encProd]
+    simp only [pairingSize, encSilentOption_some, ePairCursor_apply, encBits_apply,
+      List.length_cons, length_encProd]
     omega
 
 private theorem pairNext_size_le (t : ℕ) (z : Option PairCursor) (job : List Bool) :
@@ -210,22 +245,21 @@ private theorem fold_pairNext_size_le (t : ℕ) (z : Option PairCursor) (js : Li
 private def beginPairing (p : WitnessArgs) : Option PairCursor := some ⟨p.bits, []⟩
 
 private theorem beginPairing_degree :
-    ComputableInDegree beginPairing eWitnessArgs (encOption ePairCursor) 1 1 := by
+    ComputableInDegree beginPairing eWitnessArgs (encSilentOption ePairCursor) 1 1 := by
   have hb : ComputableInDegree WitnessArgs.bits eWitnessArgs encBits 1 1 := by degree
   have hj := ComputableInDegree.const (encIn := eWitnessArgs) (encMid := eReplayJobs) []
   have hc : ComputableInDegree (fun q : WitnessArgs => PairCursor.mk q.bits [])
       eWitnessArgs ePairCursor 1 1 := (hb.prod hj).of_enc_eq fun _ => rfl
   exact (ComputableInDegree.optionSome (enc₁ := ePairCursor)
-    (enc := encOption ePairCursor)).comp hc
+    (enc := encSilentOption ePairCursor)).comp hc
 
 private def collectPairs (a : WitnessArgs) : Option PairCursor :=
   a.jobs.foldl (pairNext a.clock) (beginPairing a)
 
 private theorem collectPairs_degree :
-    ComputableInDegree collectPairs eWitnessArgs (encOption ePairCursor) 3 1 := by
+    ComputableInDegree collectPairs eWitnessArgs (encSilentOption ePairCursor) 3 1 := by
   let size (a : WitnessArgs) := (eWitnessArgs a).length
   let B (a : WitnessArgs) := 6 * (size a + 1)
-  let R (a : WitnessArgs) := (32 * (size a + 1)) ^ 2
   have hw : ComputableInDegree WitnessArgs.clock eWitnessArgs encUnary 1 1 := by degree
   have hj : ComputableInDegree WitnessArgs.jobs eWitnessArgs (encList encBits) 1 1 := by degree
   have hspan (a : WitnessArgs) :
@@ -234,7 +268,7 @@ private theorem collectPairs_degree :
       List.length_replicate]
     omega
   have hstate (a : WitnessArgs) (i : ℕ) :
-      ((encOption ePairCursor) ((a.jobs.take i).foldl (pairNext a.clock)
+      ((encSilentOption ePairCursor) ((a.jobs.take i).foldl (pairNext a.clock)
         (beginPairing a))).length ≤ B a := by
     have h := fold_pairNext_size_le a.clock (beginPairing a) (a.jobs.take i)
     have he := encode_pairCursor_le ((a.jobs.take i).foldl (pairNext a.clock) (beginPairing a))
@@ -245,40 +279,9 @@ private theorem collectPairs_degree :
     rw [hi] at h
     dsimp only [B]
     omega
-  have hround (a : WitnessArgs) (i : ℕ) (hi : i < a.jobs.length) :
-      ((ePairStep ((a.clock, (a.jobs.take i).foldl (pairNext a.clock) (beginPairing a)),
-        a.jobs[i])).length + 1) ^ 2 ≤ R a := by
-    apply Nat.pow_le_pow_left _ 2
-    have hs := hstate a i
-    have hl := length_le_encList_of_mem encBits (List.getElem_mem hi)
-    have h := hspan a
-    simp only [ePairStep, length_encProd, encUnary_apply, encBits_apply, List.length_replicate,
-      B] at *
-    omega
-  have h := ComputableInO.foldlWith hw.inO_one hj.inO_one beginPairing_degree.inO_one
-    pairNext_degree.inO (R := R) (Q := R) (B := B) hround hround (fun a i _ => hstate a i)
-  have hClock : DegreeBounded size (fun a => (encUnary a.clock).length) 1 := by
-    apply DegreeBounded.self.mono
-    intro a
-    have := hspan a
-    simp only [encUnary_apply, List.length_replicate]
-    omega
-  have hList : DegreeBounded size (fun a => ((encList encBits) a.jobs).length) 1 :=
-    DegreeBounded.self.mono fun a => by have := hspan a; omega
-  have hCount : DegreeBounded size (fun a => a.jobs.length) 1 :=
-    hList.mono fun a => length_le_length_encList encBits a.jobs
   have hB : DegreeBounded size B 1 := ⟨6, fun a => by simp [B]⟩
-  have hR : DegreeBounded size R 2 := ⟨32 ^ 2, fun a => by simp [R, Nat.mul_pow]⟩
-  have hin := ((DegreeBounded.self.add DegreeBounded.self).add
-    (DegreeBounded.self : DegreeBounded size size 1))
-  have hloop := ((hR.add (hB.mono_deg (by decide))).add (hClock.mono_deg (by decide))).add
-    (hList.mono_deg (by decide))
-  have ht := (hin.mono_deg (show 1 ≤ 3 by decide)).add ((hCount.add_const 1).mul hloop)
-  have hs := (hin.mono_deg (show 1 ≤ 2 by decide)).add hloop
-  have hcert := h.computableInDegree (by simpa only [size] using ht)
-    (by simpa only [size, Nat.add_assoc] using hs) (show 2 ≤ 3 by decide)
-  refine ⟨hcert.1, 6, fun a => ?_⟩
-  simpa only [B, pow_one, collectPairs, List.take_length] using hstate a a.jobs.length
+  exact ComputableInDegree.foldlWith hw hj beginPairing_degree pairNext_degree hB
+    fun a i _ => hstate a i
 
 private theorem allZero_degree :
     ComputableInDegree (fun bits : List Bool => bits.all (!·)) encBits encBool 1 0 := by
@@ -287,17 +290,18 @@ private theorem allZero_degree :
     induction bits generalizing b with
     | nil => simp
     | cons u us ih => simp [ih, Bool.and_assoc]
-  have h := (ComputableInO.foldl_bits_finite encBool (fun b u => b && !u) true).computableInDegree
-    (DegreeBounded.self : DegreeBounded List.length List.length 1)
+  have h := (ComputableInOWithOutput.foldl_bits_finite encBool (fun b u => b && !u)
+    true).computableInDegree (DegreeBounded.self : DegreeBounded List.length List.length 1)
     (DegreeBounded.const (d := 0) 0) (by decide)
   exact h.of_enc_eq fun bits => by rw [hfold, Bool.true_and]
 
-/-- A framed optional batch with one job and witness word per occurrence. -/
+/-- The optional result of `attachRawWitnesses`: `encSilentOption` of the framed batch encoding
+`eReplayJobs`. -/
 abbrev eAttachedWitnesses : Option (List (List ℕ × List Bool)) ↪ List Bool :=
-  encOption eReplayJobs
+  encSilentOption eReplayJobs
 
 private theorem pairFinish_degree :
-    ComputableInDegree pairFinish (encOption ePairCursor) eAttachedWitnesses 1 1 := by
+    ComputableInDegree pairFinish (encSilentOption ePairCursor) eAttachedWitnesses 1 1 := by
   have hraw : ComputableInDegree PairCursor.bits ePairCursor encBits 1 1 := by degree
   have hlist : ComputableInDegree PairCursor.paired ePairCursor eReplayJobs 1 1 := by degree
   have hdata := ComputableInDegree.optionGetD ePairCursor ⟨[], []⟩
@@ -305,32 +309,22 @@ private theorem pairFinish_degree :
   have hsome : ComputableInDegree some eReplayJobs eAttachedWitnesses 1 1 :=
     ComputableInDegree.optionSome
   have hres := hsome.comp (hlist.comp hdata)
-  have hnone := ComputableInDegree.const (encIn := encOption ePairCursor)
+  have hnone := ComputableInDegree.const (encIn := encSilentOption ePairCursor)
     (encMid := eAttachedWitnesses) none
   have h := ComputableInDegree.ite_le hzero hres hnone (d := 1) (e := 1) (by decide) (by decide)
   refine (ComputableInDegree.ite_le (ComputableInDegree.isSome ePairCursor)
     h hnone (by decide) (by decide)).of_enc_eq fun p => ?_
   cases p <;> rfl
 
-/-- A fixed native multitape machine attaches the indexed words in cubic time with linear
-encoded output size. It also checks the capacity and canonical zero suffix. -/
+/-- A fixed multitape machine computes `attachRawWitnesses` in cubic time and space, with an
+encoded output of linear size. -/
 theorem attachRawWitnesses_degree :
     ComputableInDegree attachRawWitnesses eWitnessArgs eAttachedWitnesses 3 1 :=
   (pairFinish_degree.comp collectPairs_degree).mono (by decide) (by decide)
 
-private theorem allZeroWitness_iff {n : ℕ} (v : BitString n) :
-    (List.ofFn v).all (!·) = true ↔ v = fun _ => false := by
-  constructor
-  · intro h
-    funext i
-    have hi := List.all_eq_true.mp h _ (List.mem_ofFn.mpr ⟨i, rfl⟩)
-    simpa using hi
-  · rintro rfl
-    simp
-
-/-- On a fixed reservation, the unused bits of the rectangular witness contribute one
-extension to each successful set of replay words. -/
-theorem sum_attachRawWitnesses (d : Desc) (js : List (List Bool)) (m t : ℕ)
+/-- For at most `m` jobs, summing over raw witness words of `m * t` bits counts each family
+of job words once, because the unused suffix must be zero. -/
+private theorem sum_attachRawWitnesses (d : Desc) (js : List (List Bool)) (m t : ℕ)
     (hm : js.length ≤ m) :
     (∑ v : BitString (m * t),
         if (attachRawWitnesses ⟨t, js, List.ofFn v⟩).any (checkReplayJobs d) then (1 : ℤ) else 0) =
@@ -345,52 +339,23 @@ theorem sum_attachRawWitnesses (d : Desc) (js : List (List Bool)) (m t : ℕ)
   change (∑ v : BitString (m * t), score (List.ofFn v)) = _
   conv_lhs => rw [he]
   rw [BitString.sum_ofFn_append (js.length * t) k score, ← BitString.blocksEquiv.symm.sum_comp]
-  apply Finset.sum_congr rfl
-  intro words _
-  have hsum : (∑ v : BitString k, if v = fun _ => false then (1 : ℤ) else 0) = 1 := by simp
-  rw [← mul_one (if checkReplayJobs d (attachReplayWords js words) then (1 : ℤ) else 0), ← hsum,
-    Finset.mul_sum]
-  apply Finset.sum_congr rfl
-  intro v _
-  have hwords : List.ofFn (BitString.blocksEquiv.symm words) = witnessBits words :=
-    BitString.ofFn_blocksEquiv_symm words
-  dsimp only [score]
-  rw [hwords, attachRawWitnesses_witnessBits]
-  by_cases h : v = fun _ => false
-  · rw [ite_eq_left ((allZeroWitness_iff v).mpr h), ite_eq_left h]
-    simp
-  · rw [ite_eq_right (fun hn => h ((allZeroWitness_iff v).mp hn)), ite_eq_right h]
-    simp
-
-/-- Split a sufficiently long word into its indexed job words and its unused suffix. -/
-theorem exists_witnessBits_append (js : List (List Bool)) (t : ℕ) (bits : List Bool)
-    (hb : js.length * t ≤ bits.length) :
-    ∃ (words : Fin js.length → Fin t → Bool) (suffix : List Bool),
-      bits = witnessBits words ++ suffix := by
-  let k := bits.length - js.length * t
-  have he : js.length * t + k = bits.length := Nat.add_sub_of_le hb
-  let v (i : Fin (js.length * t + k)) : Bool := bits.get (Fin.cast he i)
-  have hv : List.ofFn v = bits := by
-    apply List.ext_getElem
-    · simpa only [List.length_ofFn] using he
-    · intro i hi h'i
-      simp [v]
-  let z := (Fin.appendEquiv (js.length * t) k).symm v
-  have hz : Fin.append z.1 z.2 = v := (Fin.appendEquiv (js.length * t) k).apply_symm_apply v
-  let words := BitString.blocksEquiv z.1
-  have hw : BitString.blocksEquiv.symm words = z.1 := BitString.blocksEquiv.symm_apply_apply _
-  refine ⟨words, List.ofFn z.2, ?_⟩
-  rw [← hv, ← hz, List.ofFn_fin_append, ← hw, BitString.ofFn_blocksEquiv_symm]
-  rfl
+  refine Finset.sum_congr rfl fun words _ => ?_
+  rw [Fintype.sum_eq_single (fun _ => false) fun v hv => ?_]
+  · simp [score, attachRawWitnesses_ofFn_append]
+  · have hz : (List.ofFn v).all (!·) = false := by
+      simpa [List.all_eq_true, funext_iff] using hv
+    simp [score, attachRawWitnesses_ofFn_append, hz]
 
 /-- Read a raw chunk and its raw witness word, and accept exactly when the resulting batch
 is well formed and every private job accepts. -/
-def acceptRawReplay (d : Desc) (width cap fuel clock : ℕ) (bits word : List Bool) : Bool :=
+@[expose] def acceptRawReplay (d : Desc) (width cap fuel clock : ℕ) (bits word : List Bool) :
+    Bool :=
   (readChunk width cap fuel bits).any fun js =>
     (attachRawWitnesses ⟨clock, js, word⟩).any (checkReplayJobs d)
 
-/-- A single rectangular witness of `n ^ 21` bits gives the exact completion count of a raw chunk.
-Unused words and padding never multiply the count. -/
+/-- The count of a raw chunk is the number of raw witness words of `n ^ 21` bits that
+`acceptRawReplay` accepts with `n ^ 20` bits per job. A chunk has at most `n` jobs, and the
+unused suffix must be zero, so each family of job words is counted once. -/
 theorem chunkCount_eq_sum_acceptRawReplay (d : Desc) (n : ℕ) (bits : List Bool) :
     chunkCount n d bits =
       ∑ v : BitString (n ^ 21),

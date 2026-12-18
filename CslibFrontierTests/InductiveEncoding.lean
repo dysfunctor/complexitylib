@@ -35,7 +35,8 @@ example {x y : Label} (h : eLabel x = eLabel y) : x = y := eLabel.injective h
 
 /-! Constructor rules compose with `fun_prop`. -/
 
-example : ComputableInO (fun p : ℕ × List Bool => Label.eval p.1 p.2) (encProd encUnary encBits)
+example :
+    ComputableInOWithOutput (fun p : ℕ × List Bool => Label.eval p.1 p.2) (encProd encUnary encBits)
     eLabel (fun p => 2 * ((encProd encUnary encBits p).length + 1))
     fun p => 2 * ((encProd encUnary encBits p).length + 1) := by
   refine .mono (by fun_prop) 4 (fun p => ?_) fun p => ?_ <;>
@@ -50,9 +51,10 @@ example {α : Type} {enc : α ↪ List Bool} {u : α → ℕ} {v : α → List B
   eLabel_eval_polyTime hu hv
 
 example {α : Type} {enc : α ↪ List Bool} {u : α → ℕ} {v : α → List Bool}
-    {S₁ S₂ : α → ℕ} (hu : ComputableInSpace u enc encUnary S₁)
-    (hv : ComputableInSpace v enc encBits S₂) :
-    ComputableInSpace (fun a => Label.eval (u a) (v a)) enc eLabel (fun a => S₁ a + S₂ a) :=
+    {S₁ S₂ : α → ℕ} (hu : ComputableInSpaceWithOutput u enc encUnary S₁)
+    (hv : ComputableInSpaceWithOutput v enc encBits S₂) :
+    ComputableInSpaceWithOutput (fun a => Label.eval (u a) (v a)) enc eLabel
+      (fun a => S₁ a + S₂ a) :=
   eLabel_eval_inSpace hu hv
 
 example {α : Type} {enc : α ↪ List Bool} :
@@ -69,7 +71,7 @@ def weight (l : Label) : ℕ := eLabel_elim l (fun _ => 0) (fun n => n) (fun p =
 
 example : weight (.eval 3 []) = 3 := rfl
 
-example : ComputableInO (fun p : Unit × Label => eLabel_elim p.2 (fun _ => 0) (fun n => n)
+example : ComputableInOWithOutput (fun p : Unit × Label => eLabel_elim p.2 (fun _ => 0) (fun n => n)
       (fun q => q.1))
     (encProd encUnit eLabel) encUnary
     (fun p => 3 * (encProd encUnit eLabel p).length +
@@ -80,7 +82,8 @@ example : ComputableInO (fun p : Unit × Label => eLabel_elim p.2 (fun _ => 0) (
       eLabel_elim p.2 (fun _ => (encProd encUnit encUnit (p.1, ())).length)
         (fun n => (encProd encUnit encUnary (p.1, n)).length)
         (fun q => (encProd encUnit (encProd encUnary encBits) (p.1, q)).length) :=
-  eLabel_elim_inO (ComputableInO.const 0) (ComputableInDegree.snd encUnit encUnary).inO_one
+  eLabel_elim_inO (ComputableInOWithOutput.const 0)
+    (ComputableInDegree.snd encUnit encUnary).inO_one
     ((ComputableInDegree.snd encUnit (encProd encUnary encBits)).fst').inO_one
 
 /-! An enumeration. -/
@@ -106,14 +109,15 @@ enc_inductive eWrap : Wrap where
 example (n : ℕ) (b : Bool) : eWrap (.wrap n b) = encProd encUnary encBool (n, b) := by
   simp [eWrap_apply, eWrap_toSum]
 
-example : ComputableInO (fun p : ℕ × Bool => Wrap.wrap p.1 p.2) (encProd encUnary encBool) eWrap
+example :
+    ComputableInOWithOutput (fun p : ℕ × Bool => Wrap.wrap p.1 p.2) (encProd encUnary encBool) eWrap
     (fun p => 2 * ((encProd encUnary encBool p).length + 1))
     fun p => 2 * ((encProd encUnary encBool p).length + 1) := by
   refine .mono (by fun_prop) 4 (fun p => ?_) fun p => ?_ <;>
   · simp only [length_encProd]
     omega
 
-example : ComputableInO (fun p : Unit × Wrap => eWrap_elim p.2 fun q => q.1)
+example : ComputableInOWithOutput (fun p : Unit × Wrap => eWrap_elim p.2 fun q => q.1)
     (encProd encUnit eWrap) encUnary
     (fun p => 1 * (encProd encUnit eWrap p).length +
       eWrap_elim p.2 fun q => (encProd encUnit (encProd encUnary encBool) (p.1, q)).length)
@@ -130,8 +134,8 @@ example {α : Type} {enc : α ↪ List Bool} {u : α → ℕ} {v : α → Bool}
 
 example {ε π : Type} {encP : π ↪ List Bool} {encE : ε ↪ List Bool}
     {g : π × (ℕ × Bool) → ε} {S : π × (ℕ × Bool) → ℕ}
-    (h : ComputableInSpace g (encProd encP (encProd encUnary encBool)) encE S) :
-    ComputableInSpace (fun p : π × Wrap => eWrap_elim p.2 fun a => g (p.1, a))
+    (h : ComputableInSpaceWithOutput g (encProd encP (encProd encUnary encBool)) encE S) :
+    ComputableInSpaceWithOutput (fun p : π × Wrap => eWrap_elim p.2 fun a => g (p.1, a))
       (encProd encP eWrap) encE
       (fun p => 1 * (encProd encP eWrap p).length + eWrap_elim p.2 fun a => S (p.1, a)) :=
   eWrap_elim_inSpace h
@@ -166,7 +170,7 @@ example : eWrap_wrap_field1? (.wrap 0 false) = some false := rfl
 
 example : ComputableInDegree eLabel_count_matches eLabel encBool 1 0 := by fun_prop
 example : ComputableInDegree eLabel_eval_field1? eLabel (encSilentOption encBits) 1 1 := by fun_prop
-example : ComputableInSpace eLabel_eval_payload? eLabel
+example : ComputableInSpaceWithOutput eLabel_eval_payload? eLabel
     (encSilentOption (encProd encUnary encBits)) (fun v => (eLabel v).length) := by fun_prop
 example : ComputableInPolyTime (fun p : Unit × Label => eLabel_eval_field1? p.2)
     (encProd encUnit eLabel) (encSilentOption encBits) :=

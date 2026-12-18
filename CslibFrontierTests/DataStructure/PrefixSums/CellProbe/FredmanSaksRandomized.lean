@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Tests for Amortized and Las Vegas Randomized Fredman–Saks Cell-Probe Lower Bounds
@@ -29,10 +28,10 @@ private def sumFirstCellsZ2 (n : ℕ) : (k : ℕ) → k ≤ n → ProbeTree n 1 
   | 0, _ => pure 0
   | k + 1, hk =>
     sumFirstCellsZ2 n k (Nat.le_of_succ_le hk) >>= fun acc =>
-      (fun v : Fin (2 ^ 1) => acc + (v.val : ZMod 2)) <$> ProbeTree.read ⟨k, hk⟩
+      (fun v : BitVec 1 => acc + (v.toNat : ZMod 2)) <$> ProbeTree.read ⟨k, hk⟩
 
 private theorem run_sumFirstCellsZ2 {n : ℕ} (m : Mem n 1) {s : List (ZMod 2)}
-    (hlen : s.length = n) (hrep : ∀ i : Fin n, s.getD i.val 0 = ((m i).val : ZMod 2)) :
+    (hlen : s.length = n) (hrep : ∀ i : Fin n, s.getD i.val 0 = ((m i).toNat : ZMod 2)) :
     ∀ (k : ℕ) (hk : k ≤ n),
       (sumFirstCellsZ2 n k hk).run m = ((s.take k).sum, m) ∧
       (sumFirstCellsZ2 n k hk).probes m = k
@@ -64,9 +63,9 @@ private def directArrayZ2Scheme (n : ℕ) :
     | .add pos δ =>
       if h : pos < n then
         ProbeTree.read ⟨pos, h⟩ >>= fun cur =>
-          let nextVal : ZMod 2 := (cur.val : ZMod 2) + δ
+          let nextVal : ZMod 2 := (cur.toNat : ZMod 2) + δ
           (fun _ => ()) <$>
-            ProbeTree.write ⟨pos, h⟩ ⟨nextVal.val, by simpa using ZMod.val_lt nextVal⟩
+            ProbeTree.write ⟨pos, h⟩ (BitVec.ofNat 1 nextVal.val)
       else
         pure ()
     | .sum len => sumFirstCellsZ2 n (min len n) (Nat.min_le_right len n)
@@ -77,7 +76,7 @@ private def directArrayZ2Impl (n : ℕ) :
     Cslib.DataStructure.CellProbe.StateTransitionImpl
       (PrefixSums.spec (ZMod 2)) (directArrayZ2Scheme n) (List.replicate n 0) :=
   Cslib.DataStructure.CellProbe.StateTransitionImpl.ofFn
-    (fun s m => s.length = n ∧ ∀ i : Fin n, s.getD i.val 0 = ((m i).val : ZMod 2))
+    (fun s m => s.length = n ∧ ∀ i : Fin n, s.getD i.val 0 = ((m i).toNat : ZMod 2))
     (fun _ o => match o with | .add _ _ => 2 | .sum _ => n)
     ⟨List.length_replicate, fun i => by
       simp [directArrayZ2Scheme, zeroMem, List.getD_eq_getElem?_getD, i.isLt]⟩
@@ -96,7 +95,8 @@ private def directArrayZ2Impl (n : ℕ) :
           by_cases hi : i.val = pos
           · have hfin : i = ⟨pos, hpos⟩ := Fin.ext hi
             subst hfin
-            simp only [↓reduceIte, Function.update_self, ZMod.natCast_zmod_val, hrep ⟨pos, hpos⟩]
+            simp only [↓reduceIte, Function.update_self, BitVec.toNat_ofNat, pow_one,
+              Nat.mod_eq_of_lt (ZMod.val_lt _), ZMod.natCast_zmod_val, hrep ⟨pos, hpos⟩]
           · have hfin : i ≠ ⟨pos, hpos⟩ := fun h => hi (congrArg Fin.val h)
             simp only [hi, ↓reduceIte, Function.update_of_ne hfin, hrep i]
         · simp only [ProbeTree.run_pure, ProbeTree.probes_pure]
@@ -121,9 +121,9 @@ private def bitOf (v r : ℕ) : ZMod 2 :=
   if v.testBit r then 1 else 0
 
 /-- Update bit `r < w` of a `w`-bit word `v` to `b : ZMod 2`. -/
-private def setBitWord {w : ℕ} (v : Fin (2 ^ w)) (r : ℕ) (hr : r < w) (b : ZMod 2) :
-    Fin (2 ^ w) :=
-  ⟨if bitOf v.val r = b then v.val else v.val ^^^ 2 ^ r, by
+private def setBitWord {w : ℕ} (v : BitVec w) (r : ℕ) (hr : r < w) (b : ZMod 2) :
+    BitVec w :=
+  BitVec.ofFin ⟨if bitOf v.toNat r = b then v.toNat else v.toNat ^^^ 2 ^ r, by
     split_ifs
     · exact v.isLt
     · exact Nat.xor_lt_two_pow v.isLt (Nat.pow_lt_pow_right (by norm_num) hr)⟩
@@ -131,11 +131,11 @@ private def setBitWord {w : ℕ} (v : Fin (2 ^ w)) (r : ℕ) (hr : r < w) (b : Z
 private theorem div_lt_of_fin_mul {S w : ℕ} (i : Fin (S * w)) : i.val / w < S :=
   Nat.div_lt_of_lt_mul (mul_comm S w ▸ i.isLt)
 
-private theorem bitOf_setBitWord {w : ℕ} (v : Fin (2 ^ w)) {r : ℕ} (hr : r < w)
+private theorem bitOf_setBitWord {w : ℕ} (v : BitVec w) {r : ℕ} (hr : r < w)
     (b : ZMod 2) (r' : ℕ) :
-    bitOf (setBitWord v r hr b).val r' = if r' = r then b else bitOf v.val r' := by
-  dsimp only [setBitWord]
-  by_cases heq : bitOf v.val r = b
+    bitOf (setBitWord v r hr b).toNat r' = if r' = r then b else bitOf v.toNat r' := by
+  simp only [setBitWord, BitVec.toNat_ofFin]
+  by_cases heq : bitOf v.toNat r = b
   · rw [ite_eq_left heq]
     by_cases hrr' : r' = r
     · subst hrr'
@@ -153,13 +153,13 @@ private theorem bitOf_setBitWord {w : ℕ} (v : Fin (2 ^ w)) {r : ℕ} (hr : r <
         | 0 => exact Or.inl (Fin.ext h)
         | 1 => exact Or.inr (Fin.ext h)
         | _ + 2 => omega
-      rcases hb with rfl | rfl <;> cases h : v.val.testBit r' <;>
+      rcases hb with rfl | rfl <;> cases h : v.toNat.testBit r' <;>
         simp [bitOf, h] at heq ⊢
     · simp [hrr', Ne.symm hrr']
 
 /-- Parity of all bits in cell `cell` whose flat index `cell * w + r` is at most `limit`. -/
-private def wordPrefixParity (w cell : ℕ) (v : Fin (2 ^ w)) (limit : ℕ) : ZMod 2 :=
-  ∑ r ∈ Finset.range w, if cell * w + r ≤ limit then bitOf v.val r else 0
+private def wordPrefixParity (w cell : ℕ) (v : BitVec w) (limit : ℕ) : ZMod 2 :=
+  ∑ r ∈ Finset.range w, if cell * w + r ≤ limit then bitOf v.toNat r else 0
 
 /-- Read the first `k ≤ cells` packed `w`-bit words and XOR the bits at flat indices `≤ limit`. -/
 private def sumPackedCellsZ2 (cells w limit : ℕ) :
@@ -167,13 +167,13 @@ private def sumPackedCellsZ2 (cells w limit : ℕ) :
   | 0, _ => pure 0
   | k + 1, hk =>
     sumPackedCellsZ2 cells w limit k (Nat.le_of_succ_le hk) >>= fun acc =>
-      (fun v : Fin (2 ^ w) => acc + wordPrefixParity w k v limit) <$> ProbeTree.read ⟨k, hk⟩
+      (fun v : BitVec w => acc + wordPrefixParity w k v limit) <$> ProbeTree.read ⟨k, hk⟩
 
 /-- Packed-word representation invariant: the first `S ≤ cells` words of `m` store `A`. -/
 private def PackedRep {cells : ℕ} (S w : ℕ) (hS : S ≤ cells)
     (A : Fin (S * w) → ZMod 2) (m : Mem cells w) : Prop :=
   ∀ i : Fin (S * w),
-    bitOf (m ⟨i.val / w, (div_lt_of_fin_mul i).trans_le hS⟩).val (i.val % w) = A i
+    bitOf (m ⟨i.val / w, (div_lt_of_fin_mul i).trans_le hS⟩).toNat (i.val % w) = A i
 
 private theorem run_sumPackedCellsZ2 {cells S w : ℕ} (hS : S ≤ cells) (hw : 0 < w)
     (m : Mem cells w) (A : Fin (S * w) → ZMod 2) (hrep : PackedRep S w hS A m)
@@ -269,7 +269,7 @@ private theorem run_updatePackedCell {cells S w : ℕ} (hS : S ≤ cells) (hw : 
     let cellj : Fin cells := ⟨j.val / w, (div_lt_of_fin_mul j).trans_le hS⟩
     by_cases hdiv : j.val / w = i.val / w
     · have hceq : cellj = cell := Fin.ext hdiv
-      change bitOf (Function.update m cell _ cellj).val (j.val % w) = Function.update A i b j
+      change bitOf (Function.update m cell _ cellj).toNat (j.val % w) = Function.update A i b j
       rw [hceq, Function.update_self, bitOf_setBitWord]
       by_cases hmod : j.val % w = i.val % w
       · have hji : j = i := by
@@ -285,7 +285,7 @@ private theorem run_updatePackedCell {cells S w : ℕ} (hS : S ≤ cells) (hw : 
         exact hrep j
     · have hcne : cellj ≠ cell := fun h => hdiv (congrArg Fin.val h)
       have hne : j ≠ i := fun h => hdiv (by rw [h])
-      change bitOf (Function.update m cell _ cellj).val (j.val % w) = Function.update A i b j
+      change bitOf (Function.update m cell _ cellj).toNat (j.val % w) = Function.update A i b j
       rw [Function.update_of_ne hcne, Function.update_of_ne hne]
       exact hrep j
   · intro c hc
@@ -361,10 +361,10 @@ private theorem seqProbes_directPackedZ2Scheme_updates (S w : ℕ) (hw : 0 < w)
 cells start at `0` and cell `Fin.last S` stores the coin `b` (`0` for `false`, `1` for `true`). -/
 private def coinInitMem (S w : ℕ) (hw : 0 < w) (b : Bool) : Mem (S + 1) w :=
   Function.update (zeroMem (S + 1) w) (Fin.last S)
-    ⟨if b then 1 else 0, by
+    (BitVec.ofFin ⟨if b then 1 else 0, by
       have h2 : 2 ≤ 2 ^ w := by
         simpa only [pow_one] using Nat.pow_le_pow_right (show 0 < 2 by norm_num) hw
-      split_ifs <;> omega⟩
+      split_ifs <;> omega⟩)
 
 /-- Deterministic step trees for the `IsCoinFree` randomized packed-word scheme (`S + 1` cells of
 `w` bits). Queries read the random seed cell `Fin.last S` and perform `S + 1` probes on seed `0`
@@ -374,7 +374,7 @@ private def coinFreePackedStep (S w : ℕ) (hw : 0 < w) :
   | .update i b => updatePackedCell S w (Nat.le_succ S) hw i b
   | .query i =>
     ProbeTree.read (Fin.last S) >>= fun coin =>
-      if coin.val = 0 then
+      if coin.toNat = 0 then
         sumPackedCellsZ2 (S + 1) w i.val S (Nat.le_succ S)
       else
         ProbeTree.read (Fin.last S) >>= fun _ =>
@@ -404,7 +404,7 @@ private theorem run_coinFreePackedQuery (S w : ℕ) (hw : 0 < w) (m : Mem (S + 1
     (i : Fin (S * w)) :
     (coinFreePackedStep S w hw (.query i)).run m = (prefixParity A i, m) ∧
     (coinFreePackedStep S w hw (.query i)).probes m =
-      if (m (Fin.last S)).val = 0 then S + 1 else S + 3 := by
+      if (m (Fin.last S)).toNat = 0 then S + 1 else S + 3 := by
   obtain ⟨hrun, hpr⟩ := sumPackedCellsZ2_prefixParity (Nat.le_succ S) hw m A hrep i
   dsimp only [coinFreePackedStep]
   rw [ProbeTree.run_bind, ProbeTree.probes_bind, ProbeTree.run_read, ProbeTree.probes_read]
@@ -419,11 +419,11 @@ private theorem run_coinFreePackedQuery (S w : ℕ) (hw : 0 < w) (m : Mem (S + 1
 private theorem runFrom_coinFreePackedZ2Scheme_aux (S w : ℕ) (hw : 0 < w) (b : Bool)
     (m : Mem (S + 1) w) (A : Fin (S * w) → ZMod 2) (ops : List (Op (S * w)))
     (hrep : PackedRep S w (Nat.le_succ S) A m)
-    (hcoin : (m (Fin.last S)).val = (if b then 1 else 0)) :
+    (hcoin : (m (Fin.last S)).toNat = (if b then 1 else 0)) :
     ∃ (tr : List (Sigma (Result (n := S * w)))) (m' : Mem (S + 1) w) (p : ℕ),
       (coinFreePackedZ2Scheme S w hw).runFrom m ops = PMF.pure ((tr, m'), p) ∧
       PackedRep S w (Nat.le_succ S) (ops.foldl applyOp A) m' ∧
-      (m' (Fin.last S)).val = (if b then 1 else 0) ∧
+      (m' (Fin.last S)).toNat = (if b then 1 else 0) ∧
       ((∀ o ∈ ops, ∃ i v, o = .update i v) → p ≤ ops.length * 2) := by
   induction ops generalizing m A with
   | nil => exact ⟨[], m, 0, rfl, hrep, hcoin, fun _ => Nat.zero_le _⟩
@@ -431,7 +431,7 @@ private theorem runFrom_coinFreePackedZ2Scheme_aux (S w : ℕ) (hw : 0 < w) (b :
     cases o with
     | update i v =>
       obtain ⟨hrep1, hpr1, hlast1⟩ := run_updatePackedCell (Nat.le_succ S) hw m A hrep i v
-      have hcoin1 : (((updatePackedCell S w (Nat.le_succ S) hw i v).run m).2 (Fin.last S)).val =
+      have hcoin1 : (((updatePackedCell S w (Nat.le_succ S) hw i v).run m).2 (Fin.last S)).toNat =
           (if b then 1 else 0) := by rw [hlast1 (Fin.last S) le_rfl, hcoin]
       obtain ⟨tr, m', p, hrf, hrep', hcoin', hp'⟩ := ih _ _ hrep1 hcoin1
       refine ⟨⟨.update i v, ()⟩ :: tr, m', 2 + p, ?_, hrep', hcoin', ?_⟩
@@ -451,11 +451,11 @@ private theorem runFrom_coinFreePackedZ2Scheme_aux (S w : ℕ) (hw : 0 < w) (b :
       obtain ⟨hrun1, hpr1⟩ := run_coinFreePackedQuery S w hw m A hrep i
       obtain ⟨tr, m', p, hrf, hrep', hcoin', _⟩ := ih m A hrep hcoin
       refine ⟨⟨.query i, prefixParity A i⟩ :: tr, m',
-        (if (m (Fin.last S)).val = 0 then S + 1 else S + 3) + p, ?_, hrep', hcoin', ?_⟩
+        (if (m (Fin.last S)).toNat = 0 then S + 1 else S + 3) + p, ?_, hrep', hcoin', ?_⟩
       · rw [Randomized.Scheme.runFrom_cons]
         have hstep : ((coinFreePackedZ2Scheme S w hw).step (.query i)).run m =
             PMF.pure ((prefixParity A i, m),
-              if (m (Fin.last S)).val = 0 then S + 1 else S + 3) := by
+              if (m (Fin.last S)).toNat = 0 then S + 1 else S + 3) := by
           dsimp only [coinFreePackedZ2Scheme]
           rw [RandProbeTree.run_ofProbeTree, hrun1, hpr1]
         rw [hstep, PMF.pure_bind]
@@ -471,7 +471,7 @@ private theorem runFrom_coinFreePackedZ2Scheme (S w : ℕ) (hw : 0 < w) (b : Boo
       (coinFreePackedZ2Scheme S w hw).runFrom (coinInitMem S w hw b) ops =
         PMF.pure ((tr, m'), p) ∧
       PackedRep S w (Nat.le_succ S) (arrayOf ops) m' ∧
-      (m' (Fin.last S)).val = (if b then 1 else 0) ∧
+      (m' (Fin.last S)).toNat = (if b then 1 else 0) ∧
       ((∀ o ∈ ops, ∃ i v, o = .update i v) → p ≤ ops.length * 2) :=
   runFrom_coinFreePackedZ2Scheme_aux S w hw b (coinInitMem S w hw b) 0 ops
     (packedRep_coinInitMem S w hw b) (by simp [coinInitMem])

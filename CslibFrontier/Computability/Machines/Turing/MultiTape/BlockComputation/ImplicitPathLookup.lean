@@ -25,7 +25,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.ImplicitPath
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 open Cslib.TreeEval.Ary
 
 /-- Valid depth and in-range child numbers for a raw stored path. -/
@@ -45,12 +45,12 @@ private theorem fold_check (k : ℕ) (path : List ℕ) (ok : Bool) :
     simp only [List.foldl_cons, ih, List.all_cons, Bool.and_assoc]
 
 private theorem all_inSpace (k : ℕ) :
-    ComputableInSpace (fun a : WalkArgs => a.path.all (fun j => decide (j < k * 3 + 1)))
+    ComputableInSpaceWithOutput (fun a : WalkArgs => a.path.all (fun j => decide (j < k * 3 + 1)))
       encWalkArgs encBool (fun a => (encWalkArgs a).length) := by
   have hpath := encWalkArgs_path_budget (budget_id (.refl _))
-  have hinit : ComputableInSpace (fun _ : WalkArgs => true) encWalkArgs encBool
+  have hinit : ComputableInSpaceWithOutput (fun _ : WalkArgs => true) encWalkArgs encBool
       (fun a => (encWalkArgs a).length) := budget_const true
-  have hstep : ComputableInSpace (fun p : Bool × ℕ => p.1 && decide (p.2 < k * 3 + 1))
+  have hstep : ComputableInSpaceWithOutput (fun p : Bool × ℕ => p.1 && decide (p.2 < k * 3 + 1))
       (encProd encBool encNat) encBool (fun p => (encProd encBool encNat p).length) := by
     space
   have hspace (a : WalkArgs) (i : ℕ) (hi : i < a.path.length) :
@@ -64,7 +64,7 @@ private theorem all_inSpace (k : ℕ) :
         (fun good j => good && decide (j < k * 3 + 1)) true)).length ≤
           4 * ((encWalkArgs a).length + 1) := by
     enc_len [List.length_singleton]
-  have hfold := ComputableInSpace.foldl
+  have hfold := ComputableInSpaceWithOutput.foldl
     (encIn := encWalkArgs) (encA := encNat) (encL := encList encNat) (encB := encBool)
     (list := fun a : WalkArgs => a.path) (init := fun _ : WalkArgs => true)
     (step := fun good j => good && decide (j < k * 3 + 1))
@@ -78,13 +78,14 @@ private theorem all_inSpace (k : ℕ) :
 
 /-- Raw-address validation is native and charges only stored path and metadata. -/
 theorem valid_inSpace (k : ℕ) :
-    ComputableInSpace (valid k) encWalkArgs encBool (fun a => (encWalkArgs a).length) := by
+    ComputableInSpaceWithOutput (valid k) encWalkArgs encBool (fun a => (encWalkArgs a).length) :=
+      by
   have := all_inSpace k
   space [valid]
 
 /-- Native lookup preserves malformed-address rejection, including excess path depth. -/
 theorem lookupIndex_inSpace (k : ℕ) :
-    ComputableInSpace (lookupIndex k) encWalkArgs (encSilentOption encNat)
+    ComputableInSpaceWithOutput (lookupIndex k) encWalkArgs (encSilentOption encNat)
       (fun a => (encWalkArgs a).length) := by
   have := valid_inSpace k
   have := walk_inSpace k

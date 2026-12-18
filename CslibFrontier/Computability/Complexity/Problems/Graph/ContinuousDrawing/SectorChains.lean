@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.S
 import CslibFrontier.Foundations.Topology.Path
 import CslibFrontier.Foundations.Topology.RelativeComponents
 import Mathlib.Algebra.Order.Field.Pi
+import Mathlib.Analysis.LocallyConvex.WithSeminorms
 import Mathlib.Analysis.SpecificLimits.Basic
 
 /-!

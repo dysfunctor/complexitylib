@@ -219,8 +219,8 @@ example :
   dsimp only [d3] at hres h0 h1
   simp only [maskEdgePairs_3_5] at h0 h1
   exact ⟨hres.trans hlen, hfr, h0.1, h0.2.1,
-    h0.2.2.trans (show pairIdx 0 1 = 0 from rfl),
-    h1.1, h1.2.1, h1.2.2.trans (show pairIdx 1 2 = 2 from rfl)⟩
+    h0.2.2.trans (show Nat.pairIdx 0 1 = 0 from rfl),
+    h1.1, h1.2.1, h1.2.2.trans (show Nat.pairIdx 1 2 = 2 from rfl)⟩
 
 private def kruskalMultiMem : ℕ → ℕ
   | 3 | 5 | 6 | 11 => 1

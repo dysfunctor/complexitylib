@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.DFS.CSR
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.LoopPrefix
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -170,7 +169,8 @@ vertices `new` finished during it. -/
 private def dfsFrameTime {N : ℕ} (adj : Fin N → List (Fin N)) (es new : List (Fin N)) : ℕ :=
   20 + 36 * es.length + 60 * new.length + 36 * outDegreeSum adj new
 
-private theorem visAt_insert {N : ℕ} {vis : Finset (Fin N)} {visAddr : ℕ} {mem : ℕ → ℕ}
+/-- Setting the flag for vertex `v` to one adds it to the represented visited set. -/
+theorem visAt_insert {N : ℕ} {vis : Finset (Fin N)} {visAddr : ℕ} {mem : ℕ → ℕ}
     (h : VisAt vis visAddr mem) (v : Fin N) :
     VisAt (insert v vis) visAddr (Function.update mem (visAddr + v.val) 1) := by
   intro w

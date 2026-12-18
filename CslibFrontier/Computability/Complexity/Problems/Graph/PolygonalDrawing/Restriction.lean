@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitRestriction
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Neighborhood
 import CslibFrontier.Tactic.FinIndex
+import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Data.Finset.DenselyOrdered
 
 /-!

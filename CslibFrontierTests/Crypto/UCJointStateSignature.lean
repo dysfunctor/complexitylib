@@ -731,11 +731,12 @@ example :
         IsOraclePPTOn
           (Operation := (WordInterface.exec (jucPartyPort 2) (jucRealNetPort 2)).Channel)
           encEnvParam ((WordInterface.exec (jucPartyPort 2) (jucRealNetPort 2)).reply q)
-          (get q) := by
-      exact (WordInterface.exec (jucPartyPort 2)
-        (jucRealNetPort 2)).isOraclePPTOn_lowerWith_query
-        (query := fun _ : EnvParam => q) (limit := EnvParam.replyBound) (.const _) (.const _)
-        (by fun_prop)
+          (get q) :=
+      IsOraclePPTOn.iff_encoded.mpr <|
+        (WordInterface.exec (jucPartyPort 2)
+          (jucRealNetPort 2)).isOraclePPTOn_lowerWith_query
+          (query := fun _ : EnvParam => q) (limit := EnvParam.replyBound) (.const _) (.const _)
+          (by fun_prop)
     have hthen (q : (Fin 2 × SubSessionInput (Fin 2) SigInput) ⊕ JucRoutedQ 2)
         {rest : EnvParam → FunctionOracleComp
           (WordInterface.exec (jucPartyPort 2) (jucRealNetPort 2)).Channel Bool}

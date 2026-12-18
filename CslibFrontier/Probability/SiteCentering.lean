@@ -272,7 +272,7 @@ the barycentric centering (10.2), and midpoint rounding gives (10.3) at all the 
 thresholds in the Vandermonde estimate [OpenAI2026HamiltonianPermanent, Sections 10.2–10.3]. -/
 theorem exists_vandermonde_deficit_le_of_site_prices [Infinite K] (W : AdditiveSupplierValue K cone)
     {ι : Type} [Fintype ι] [Nonempty ι] {N b q L : ℕ} (slots : Fin N ≃ ι × Fin q)
-    (hNb : N = 2 * b) (hb : 0 < b) (hq : 0 < q) (hL : 1 ≤ L) (hNL : (N : ℝ) ≤ 2 ^ L)
+    (hNb : N = 2 * b) (hb : 0 < b) (hq : 0 < q) (hNL : (N : ℝ) ≤ 2 ^ L)
     (y : ι → Z) (hbar : IsBarycenter (fun _ => 1) y cone.tip) (θ : Fin N → ℝ) {M : ℝ}
     (hM : 0 < M) (hθ : ∀ i, θ i = M - (((slots i).2 : ℝ) + 1 / 2) * (2 * M / q))
     (hunit : ∀ i, dist (y i) cone.tip = 1) (hprice : W.HasPairPrices) :
@@ -290,7 +290,7 @@ theorem exists_vandermonde_deficit_le_of_site_prices [Infinite K] (W : AdditiveS
     rw [hatom, Measure.real, Logistic.measure_Ioi, ENNReal.toReal_ofReal
       (Real.sigmoid_nonneg _)]
   apply W.exists_vandermonde_deficit_le (fun i => y (slots i).1) θ hNb hb hM
-    hL hNL _ _ _ (fun t ht => ⟨hprice.tendsto_rootVal_sub W _ _,
+    hNL _ _ _ (fun t ht => ⟨hprice.tendsto_rootVal_sub W _ _,
       hprice.tendsto_rootVal W _ _ (iSup_colSub_vandMat t ht (by omega))⟩)
   · intro i
     rw [hθ, abs_le]

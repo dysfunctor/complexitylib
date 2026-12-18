@@ -82,15 +82,19 @@ example (M : AuxPDA 1 Bool Bool Bool) (w : List Bool) :
   ⟨rfl, rfl⟩
 
 example (M : AuxPDA 1 Bool Bool Bool) (cSpace At Dt : ℕ) (targetAccept : Bool) :
-    ComputableInSpace (scanStart encBits M cSpace At Dt) encBits encScanState
+    ComputableInSpaceWithOutput (scanStart encBits M cSpace At Dt) encBits encScanState
       (fun w => Nat.log2 (encBits w).length + 1) ∧
-    ComputableInSpace (scanQuery (k := 1) (StackSym := Bool) (State := Bool) cSpace)
+    ComputableInSpaceWithOutput (scanQuery (k := 1) (StackSym := Bool) (State := Bool) cSpace)
       encScanState encNat (fun st => (encScanState st).length) ∧
-    ComputableInSpace scanHalted encScanState encBool (fun st => (encScanState st).length) ∧
-    ComputableInSpace scanAccept encScanState encBool (fun st => (encScanState st).length) ∧
-    ComputableInSpace scanBranches encScanState encBool (fun st => (encScanState st).length) ∧
-    ComputableInSpace scanStackOp encScanState encStackOp (fun st => (encScanState st).length) ∧
-    ComputableInSpace (scanMachine M cSpace targetAccept).next
+    ComputableInSpaceWithOutput scanHalted encScanState encBool
+      (fun st => (encScanState st).length) ∧
+    ComputableInSpaceWithOutput scanAccept encScanState encBool
+      (fun st => (encScanState st).length) ∧
+    ComputableInSpaceWithOutput scanBranches encScanState encBool
+      (fun st => (encScanState st).length) ∧
+    ComputableInSpaceWithOutput scanStackOp encScanState encStackOp
+      (fun st => (encScanState st).length) ∧
+    ComputableInSpaceWithOutput (scanMachine M cSpace targetAccept).next
       (encProd encScanState encStepEnv) encScanState
       (fun p => (encProd encScanState encStepEnv p).length) :=
   ⟨scanStart_inSpace encBits M cSpace At Dt, scanQuery_inSpace cSpace, scanHalted_inSpace,

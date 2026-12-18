@@ -7,10 +7,12 @@ Authors: Peter Rindal
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Output
 public import CslibFrontier.Crypto.Computational.Quantum.Advice
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Prefix
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Quantum indistinguishability on classical words
@@ -25,6 +27,8 @@ polynomial-length classical advice. The advice is fixed before the challenge is 
 `exists_word_test` extends a controller on encoded inputs to a strict QPT test on every word.
 The polynomial wire prefix works even on words outside the encoding's image.
 `not_nonuniformQPTIndistinguishable_pure` separates two distinct constant challenges.
+`NonuniformQPTIndistinguishable.toComputationallyIndistinguishable` recovers security
+against uniform classical strict-PPT distinguishers.
 -/
 
 public noncomputable section
@@ -96,7 +100,8 @@ private theorem exists_word_program {X Op : Type} [DecidableEq Op] {code : X ↪
       ∀ k x (S : Type) (oracle : Op × List Bool → StateT S PMF (List Bool)) s,
         ProbOracleComp.runWith oracle (p k (code x)) s =
           ProbOracleComp.runWith oracle (test (k, x)) s := by
-  obtain ⟨hOp, tapes, control, hf, machine, c, d, hmachine⟩ := h
+  have hOp := h.finite_operations
+  obtain ⟨tapes, control, hf, machine, c, d, hmachine⟩ := h.exists_halting_polyClock
   let run (w : List Bool) := machine.runOracle (c * (w.length + 1) ^ d) w
   let decode := Decoder.bool.decode
   refine ⟨fun k w => decode <$> run (encProd encUnary encBits (k, w)),
@@ -104,10 +109,10 @@ private theorem exists_word_program {X Op : Type} [DecidableEq Op] {code : X ↪
       Decoder.bool.computableInPolyTime, ?_⟩
   intro k x S oracle s
   change ProbOracleComp.runWith oracle (decode <$> run (encProd encUnary code (k, x))) s = _
-  have heq : ProbOracleComp.runWith oracle (encBool <$> test (k, x)) s =
+  have heq : (ProbOracleComp.runWith oracle (test (k, x)) s).map (Prod.map encBool id) =
       ProbOracleComp.runWith oracle (run (encProd encUnary code (k, x))) s :=
-    hmachine (k, x) S oracle s
-  rw [ProbOracleComp.runWith_map, ← heq, ProbOracleComp.runWith_map, PMF.map_comp]
+    (hmachine (k, x) S oracle s).1
+  rw [ProbOracleComp.runWith_map, ← heq, PMF.map_comp]
   have hid : Prod.map decode (id : S → S) ∘ Prod.map encBool id = id := by
     funext ⟨v, st⟩
     exact Prod.ext (Decoder.bool.decode_enc v) rfl
@@ -136,5 +141,24 @@ theorem exists_word_test {X : Type} {code : X ↪ List Bool}
   refine ⟨law, ⟨p, size, hp, eq⟩, fun k x => ⟨size k (code x), fun m hm => ?_⟩⟩
   rw [← heq k x _ (deviceOracle m Unit)]
   exact eq k (code x) m hm
+
+/-- Uniform strict-PPT word distinguishers form a subclass. The closed controller
+uses empty advice and runs the classical program without touching its device. -/
+theorem NonuniformQPTIndistinguishable.toComputationallyIndistinguishable
+    {p q : ℕ → PMF (List Bool)} (h : NonuniformQPTIndistinguishable p q) :
+    ComputationallyIndistinguishable p q := by
+  intro D hD
+  have prep : ComputableInPolyTime (fun x : ℕ × List Bool × List Bool => (x.1, x.2.2))
+      (encProd encUnary (encProd encBits encBits)) (encProd encUnary encBits) := by
+    polytime
+  obtain ⟨T, hT, agree⟩ := exists_word_test
+    ((hD.on.isOraclePPTOn (Operation := DeviceOperation ⊕ Empty)).preprocess prep)
+  have eq (k : ℕ) (w : List Bool) : T k (encProd encBits encBits ([], w)) = (D k w).eval := by
+    obtain ⟨m, hm⟩ := agree k ([], w)
+    rw [← hm m le_rfl, ProbOracleComp.runWith_sample, PMF.map_comp]
+    exact PMF.map_id _
+  have hn := h T hT (fun _ => []) (PolynomiallyBounded.const 0)
+  simp only [eq] at hn
+  exact hn
 
 end Cslib.Crypto

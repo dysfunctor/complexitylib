@@ -29,7 +29,8 @@ normalization and bounded-range arguments retain Samuel Schlesinger's credit.
 -/
 public section
 noncomputable section
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 open Finset Cslib Cslib.Probability
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime] {V : Type*} [Fintype V]
@@ -145,4 +146,4 @@ theorem correctionRequest_maximum_root_moment
   simpa only [Nat.cast_ofNat, mul_pow] using pow_le_pow_left₀ (abs_nonneg _)
     (hdist P J V k D ident r Kc raw prep maximum maximum' σ x y) 4
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

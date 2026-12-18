@@ -202,8 +202,10 @@ private theorem eventually_batch_volume_of_hard_workload_of_compiler
           _ = n ^ 4 := (pow_succ _ 3).symm
     exact @hc ℓ j t hℓ hjpos ht htN minBudget maxBudget V E iV iE de M hM htag
 
-/-- The signed table of a verifier, replicated across all its allowed batches, has strictly
-superlinear volume per copy. The bound permits internal wires between the copies. -/
+/-- Parameterized lower bound on volume per copy of the signed verifier table, allowing
+internal wires between copies. Strictly superlinear growth requires `δ > 0`, and the batch
+window grows for `ξ > 0`. At `δ = 0` the exterior ports alone essentially meet the bound,
+and at `ξ = 0` only batches of size one or two are tested. -/
 @[expose] public def HasHardVerifierBatches (R : Type) [CommRing R] {g : ℕ → ℕ}
     (ver : (ℓ : ℕ) → Circuit (fullSignature 2 Bool) (ℓ + g ℓ) 2) (δ ξ : ℝ) : Prop :=
   ∀ᶠ ℓ : ℕ in atTop, ∀ j : ℕ, 0 < j → (j : ℝ) ≤ (2 : ℝ) ^ ((ℓ : ℝ) ^ ξ) →

@@ -466,8 +466,8 @@ theorem amplifyFinite_from_unreplicable :
     intro D hD
     rw [marginal_sampleFirstAlg]
     exact hD
-  exact exists_amplifyFinite sampleFirstAlg hbase (by norm_num)
-    (by simp [Fintype.card_bool]; norm_num) (by norm_num) (by norm_num)
+  exact exists_amplifyFinite sampleFirstAlg hbase (by simp [Fintype.card_bool]; norm_num)
+    (by norm_num) (by norm_num)
 
 /-- General-domain amplification on infinite `[DecidableEq ℤ]` amplifies `1 / 10`-replicability
 to `1 / 100`-replicability. -/

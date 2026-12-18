@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.CoNP
+public import Cslib.Probability.PMF
 public import Mathlib.Probability.ProductMeasure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.ClockedMachine
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -220,7 +222,8 @@ theorem bennettGillLanguage_mem_NPWithOracle (A : Set (List Bool)) :
   let V (zw : List Bool × List Bool) : Bool :=
     OracleComp.interpret (m := Id) (languageOracle A) (bennettGillVerifierProg zw)
   have hV_comp : ComputableInPolyTimeWithOracle A V inEnc encBool :=
-    ⟨bennettGillVerifierProg, isOraclePPTOn_bennettGillVerifierProg, fun _ => rfl⟩
+    ⟨bennettGillVerifierProg, isOraclePPTOn_bennettGillVerifierProg.isOraclePolyTimeOn,
+      fun _ => rfl⟩
   have hV_eq (zw : List Bool × List Bool) :
       V zw = (decide (zw.1.length = 3 * (zw.1.length / 3)) &&
         decide (zw.1 = List.ofFn fun i : Fin zw.1.length =>

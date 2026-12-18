@@ -13,10 +13,10 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 150 | 14 | 9.3% | 136 | 81 | 0 | 32 | 0 | 23 | **59.6%** | 54.0% |
-| Theorem | 309 | 9 | 2.9% | 300 | 125 | 4 | 76 | 0 | 95 | **43.0%** | 41.7% |
+| Theorem | 309 | 9 | 2.9% | 300 | 127 | 4 | 75 | 0 | 94 | **43.7%** | 42.4% |
 | Lemma | 142 | 76 | 53.5% | 66 | 31 | 0 | 16 | 0 | 19 | **47.0%** | 21.8% |
 | Exercise | 440 | 115 | 26.1% | 325 | 45 | 0 | 49 | 0 | 231 | **13.8%** | 10.2% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **282** | **4** | **173** | **0** | **368** | **34.6%** | **27.5%** |
+| **All** | **1041** | **214** | **20.6%** | **827** | **284** | **4** | **172** | **0** | **367** | **34.8%** | **27.7%** |
 
 ### Rationale for non-reusable items
 
@@ -37,7 +37,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
-| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 17 | 1 | 16 | 30 | **28.1%** |
+| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 19 | 1 | 15 | 29 | **31.2%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 32 | **44.0%** |
 | Chapter 10 | Advanced hypercontractivity | 102 | 34 (33.3%) | 68 | 3 | 1 | 15 | 49 | **5.9%** |
@@ -595,7 +595,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **22 covered** (28.6% of fo
 
 ## Chapter 7: Property testing, PCPPs, and CSPs
 
-Audited 84 items (64 formalizable, 20 not reusable): **18 covered** (28.1% of formalizable; 17 direct, 1 source corrected), 16 partial, 30 not located.
+Audited 84 items (64 formalizable, 20 not reusable): **20 covered** (31.2% of formalizable; 19 direct, 1 source corrected), 15 partial, 29 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -636,9 +636,9 @@ Audited 84 items (64 formalizable, 20 not reusable): **18 covered** (28.1% of fo
 | 7.32, Example 7.32 (Trivial 1/2-approximation for Max-E3-Lin and Gaussian elimination for (1,1)) | Lemma | 188 | **Not reusable.** Illustrative baseline example showing constant assignments achieve 1/2 on Max-E3-Lin. |
 | 7.33, Theorem 7.33 ((1, 1)-approximating Max-E3-Sat and Max-3-Coloring is NP-hard) | Theorem | 189 | **Covered.** `Cslib.Complexity.EUThreeSAT_npHard` in [Problems/EUThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/EUThreeSAT.lean) (exact-3-SAT with distinct variables per clause `IsExactThreeDistinct`, matching Definition 7.24; repeated-literal variant in `Cslib.Complexity.ExactThreeSAT_npHard` in [Problems/ExactThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/ExactThreeSAT.lean)) and `Cslib.Complexity.ThreeColoring_npHard` in [Problems/Coloring.lean](../CslibFrontier/Computability/Complexity/Problems/Coloring.lean). |
 | 7.34, Theorem 7.34 ((β, β)-approximating Max-E3-Lin and Max-Cut is NP-hard for β in (1/2, 1)) | Theorem | 189 | **Not located.** Fixed-ratio `(β, β)` decision NP-hardness for every `β ∈ (1/2, 1)` is not located (Theorem 7.30 gives variable-threshold NP-hardness for Max-Cut). |
-| 7.35, Theorem 7.35 (PCP Theorem: (1 - δ_0, 1)-approximating Max-E3-Sat is NP-hard) | Theorem | 189 | **Partial.** `Cslib.Complexity.GapExactThreeSAT_npHard` in [PCP/Approximation/MaxExactThreeSAT.lean](../CslibFrontier/Computability/PCP/Approximation/MaxExactThreeSAT.lean) proves NP-hardness of `(1 - δ_0, 1)`-approximating exact-3-SAT (with `δ_0 = 1 / (3 · 2^77)`), but permits repeated literals within a clause rather than enforcing distinct variables per scope as required by Definition 7.24. |
+| 7.35, Theorem 7.35 (PCP Theorem: (1 - δ_0, 1)-approximating Max-E3-Sat is NP-hard) | Theorem | 189 | **Covered.** `Cslib.Complexity.GapMaxExactThreeSAT_one_npHard` in [PCP/Approximation/Hastad/PerfectSatHardness.lean](../CslibFrontier/Computability/PCP/Approximation/Hastad/PerfectSatHardness.lean) proves NP-hardness of `(7/8 + ε, 1)`-approximating distinct-variable `Max-E3-Sat` (`CNF.IsExactThreeDistinct`, matching Definition 7.24) for every `0 < ε < 1/8` (giving Theorem 7.35 for every `δ_0 < 1/8`), and `Cslib.Complexity.GapExactThreeSAT_npHard` in [PCP/Approximation/MaxExactThreeSAT.lean](../CslibFrontier/Computability/PCP/Approximation/MaxExactThreeSAT.lean) gives the direct Dinur PCP constant `δ_0 = 1 / (3 · 2^77)` with repeated literals allowed. |
 | 7.36, Proposition 7.36 (Random assignment is a (7/8, β)-approximation for Max-E3-Sat) | Theorem | 190 | **Covered.** `Cslib.Logic.PL.CNF.IsExactThreeDistinct.expect_countUnsat`, `Cslib.Logic.PL.CNF.IsExactThreeDistinct.unsatVal_le_one_eighth`, and `Cslib.Logic.PL.CNF.IsExactThreeDistinct.exists_countUnsat_le_div_eight` in [CNF/UnsatVal.lean](../CslibFrontier/Logics/Propositional/CNF/UnsatVal.lean). |
-| 7 §7.4 (Håstad 3-Sat), Håstad's 3-Sat Hardness Theorem | Theorem | 190 | **Not located.** Unconditional NP-hardness of `(7/8 + δ, 1)`-approximating Max-E3-Sat is not located. |
+| 7 §7.4 (Håstad 3-Sat), Håstad's 3-Sat Hardness Theorem | Theorem | 190 | **Covered.** `Cslib.Complexity.GapMaxExactThreeSAT_one_npHard`, `Cslib.Complexity.GapExactThreeSAT_seven_div_eight_add_npHard`, and `Cslib.Complexity.P_eq_NP_of_satisfiable_maxExactThreeSAT_approx` in [PCP/Approximation/Hastad/PerfectSatHardness.lean](../CslibFrontier/Computability/PCP/Approximation/Hastad/PerfectSatHardness.lean) prove unconditional NP-hardness of `(7/8 + ε, 1)`-approximating distinct-variable `Max-E3-Sat` (`CNF.IsExactThreeDistinct`) for every `0 < ε < 1/8` (registered `hastad-max-e3sat-perfect-completeness-inapproximability`). |
 | 7 §7.4 (Håstad 3-Lin), Håstad's 3-Lin Hardness Theorem | Theorem | 190 | **Partial.** `Cslib.PCP.Hastad.gapLabelCover_dichotomy`, `Cslib.PCP.Hastad.graphLinearCorr_sq_le` in [PCP/Approximation/Hastad.lean](../CslibFrontier/Computability/PCP/Approximation/Hastad.lean) and [Hastad/LinearTest.lean](../CslibFrontier/Computability/PCP/Approximation/Hastad/LinearTest.lean) formalize the analytic Long-Code/Label-Cover soundness core; the full NP-hardness reduction from Parallel-Repetition Label Cover is not connected. |
 | 7.37, Definition 7.37 ((α, β)-Dictator-vs.-No-Notables test) | Definition | 191 | **Covered.** `Cslib.Logic.PL.CSP.IsDictatorVsNoNotables` in [CSP/DictatorVsNoNotables.lean](../CslibFrontier/Logics/Propositional/CSP/DictatorVsNoNotables.lean) (incorporating both amendments of Remark 7.38). |
 | 7.38, Remark 7.38 (Technical amendments to Definition 7.37: [-1,1] range and repeated queries) | Lemma | 191 | **Covered.** Both amendments are built directly into `Cslib.Logic.PL.CSP.IsDictatorVsNoNotables` in [CSP/DictatorVsNoNotables.lean](../CslibFrontier/Logics/Propositional/CSP/DictatorVsNoNotables.lean). |

@@ -9,7 +9,8 @@ module
 
 import CslibFrontier.Crypto.Computational.RSAAttacks
 import CslibFrontier.Crypto.Computational.RSACRT
-import CslibFrontier.Crypto.Computational.RSAHash
+import CslibFrontier.Crypto.Computational.RSAHash.Concrete
+import CslibFrontier.Crypto.Negligible.Basic
 import Mathlib.Tactic.NormNum.Prime
 
 set_option linter.privateModule false
@@ -27,13 +28,16 @@ Consolidates concrete witnesses for `RSATrapdoor`, `RSAAttacks`, `RSACRT`, `RSAC
    and `p = 2` oddness counterexample (`rsa10`).
 4. `RSACommonRoot`: Shamir's trick instances, `f = 1` / `f = 0` branches, and non-coprime /
    non-unit counterexamples.
-5. `RSAHash`: collision extraction via `rsaHashRoot`, non-canonical word rejection, and composite
-   exponent `e = 9` coprime vs non-coprime distance boundary.
+5. `RSAHash`: collision extraction via `rsaHashRoot`, non-canonical word rejection, composite
+   exponent `e = 9` coprime vs non-coprime distance boundary, and concrete finite-control bounds,
+   constant-pair guessing floors, bounded-modulus root search, and exponent sharpness witnesses
+   (`RSAHash.Concrete`).
 -/
 
 namespace CslibFrontierTests.Crypto.RSAAttacks
 
-open Cslib Cslib.Crypto Turing.MultiTapeTM
+open Cslib Cslib.Crypto Probability Probability.ControlTime Turing.MultiTapeTM
+open scoped NNReal
 
 private def rsa33 : RSADesc :=
   { p := 3, q := 11, e := 3, d := 7, hp := by norm_num, hq := by norm_num, hpq := by decide,
@@ -203,5 +207,73 @@ example (gen : RSAGen) (T : ℕ → ℕ → ProbComp ℕ) (F : ℕ → ℕ → P
         ((fun d' => ⟨rsaInvert pk.N d' y, Nat.mod_lt _ y.pos⟩) <$> K n pk)) ∧
       (factorToRSA F = keyRecoveryToRSA (totientToKeyRecovery (factorToTotient F))) :=
   ⟨rfl, Iff.rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl⟩
+
+example :
+    collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
+      (rsaHashSetup (fun _ => PMF.pure desc15)) rsaHash validRSAHashInput
+      rsaHashConstOnePairFinder 0 =
+      rsaUnitInversionGame (fun _ => PMF.pure desc15) rsaUnitTrivialOneInverter 0 ∧
+    (8 : ℝ≥0)⁻¹ ≤
+      Game.succProbability
+        (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
+          (rsaHashSetup (fun _ => PMF.pure desc15)) rsaHash validRSAHashInput
+          rsaHashConstOnePairFinder 0) ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.SuccWithin
+          (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
+            (rsaHashSetup (fun _ => PMF.pure desc15)) rsaHash validRSAHashInput)
+          (WithinCollisionControl encRSAHashKey) (fun _ _ => (9 : ℝ≥0)⁻¹)) ∧
+    ¬ CollisionResistantForOn (Param := RSAHashKey) (Digest := fun _ => ℕ)
+        encRSAHashKey (rsaHashSetup (fun _ => PMF.pure desc15)) rsaHash validRSAHashInput := by
+  have h15 : ∀ desc ∈ (PMF.pure desc15).support, 2 ≤ desc.e ∧ desc.totient ≤ 8 := fun desc hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    decide
+  obtain ⟨B, hB, _, hnot⟩ := not_rsaHashControlWithin_of_totient_le
+  refine ⟨collisionGameFor_rsaHash_constOnePair_eq_rsaUnitInversionGame (fun _ => PMF.pure desc15) 0
+      (fun d hd => (h15 d hd).1),
+    succProbability_collisionGameFor_rsaHash_constOnePair_ge (fun _ => PMF.pure desc15) 0 8 h15,
+    ⟨B, hB, hnot (fun _ => PMF.pure desc15) (ε := fun _ _ => (9 : ℝ≥0)⁻¹) 0 8 h15 ?_⟩,
+    not_collisionResistantForOn_rsaHash_of_nonnegl_totient_inv (M := fun _ => 8)
+      (Filter.Eventually.of_forall fun _ => h15)
+      (not_negligible_const (inv_ne_zero (by norm_num : (8 : ℝ≥0) ≠ 0)))⟩
+  rw [← NNReal.coe_lt_coe]
+  push_cast
+  norm_num
+
+example :
+    rsaHashSmallModRoot 16 15 3 2 = 8 ∧
+    rsaHashSmallModRoot 8 15 3 2 = 0 ∧
+    Game.succProbability
+      (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
+        (rsaHashSetup (fun _ => PMF.pure desc15)) rsaHash validRSAHashInput
+        (rsaHashSmallModFinder 15) 0) = 1 ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.SuccWithin
+          (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
+            (rsaHashSetup (fun _ => PMF.pure desc15)) rsaHash validRSAHashInput)
+          (WithinCollisionControl encRSAHashKey) (fun _ _ => (1 / 2 : ℝ≥0))) := by
+  have h15 : ∀ desc ∈ (PMF.pure desc15).support, desc.modulus ≤ 15 ∧ 2 ≤ desc.e :=
+    fun desc hd => by
+      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+      subst hd
+      decide
+  obtain ⟨B, hB, _, hnot⟩ := not_rsaHashControlWithin_of_modulus_le 15
+  exact ⟨by decide, by decide,
+    succProbability_collisionGameFor_rsaHash_smallMod_eq_one (fun _ => PMF.pure desc15) 15 0 h15,
+    ⟨B, hB, hnot (fun _ => PMF.pure desc15) (ε := fun _ _ => (1 / 2 : ℝ≥0)) 0 h15
+      (by norm_num)⟩⟩
+
+example (A : CollisionFinderFor RSAHashKey) :
+    (let desc15_e1 : RSADesc :=
+        { p := 3, q := 5, e := 1, d := 1, hp := by norm_num, hq := by norm_num,
+          hpq := by decide, he := by decide, hed := by decide };
+      Game.succProbability
+        (collisionGameFor (Param := RSAHashKey) (Digest := fun _ => ℕ)
+          (rsaHashSetup (fun _ => PMF.pure desc15_e1)) rsaHash validRSAHashInput A 0) = 0) :=
+  succProbability_collisionGameFor_rsaHash_e_eq_one _ A 0 fun _ hd => by
+    simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    rfl
 
 end CslibFrontierTests.Crypto.RSAAttacks

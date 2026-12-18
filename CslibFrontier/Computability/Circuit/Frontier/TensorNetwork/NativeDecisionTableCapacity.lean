@@ -28,7 +28,7 @@ open WordRAM Geometry ShrinkVertexStep NativeBlock RefreshNumbering PortRefresh 
 
 variable {K D : Type} [Fintype D] (T : BlockTables K D)
 
-def scanBounds (f : FrameLayout) : Fin 11 → ℕ :=
+def scanBounds (f : FrameLayout) : Fin 8 → ℕ :=
   let W := middleBound T f
   let u := W + 1
   let ports := 2 ^ T.port
@@ -40,7 +40,7 @@ def scanBounds (f : FrameLayout) : Fin 11 → ℕ :=
   let old := oldCount * W ^ 2
   let raw := stride * bound ^ 2
   ![u, refreshDemands (f.arena T) (f.nodes T) f.suffix + regions * oldCount + oldCount,
-    f.raw + regions * stride + stride, W, T.resolution + 1, shape, bound, old, raw,
+    f.raw + regions * stride + stride, T.resolution + 1, bound, old,
     (T.degree * T.portRate.den) * raw + ports * (-T.portRate.num).toNat * old,
     ports * T.portRate.num.toNat * old + ports * T.portRate.den * T.portCharge]
 
@@ -49,9 +49,8 @@ private theorem scan_fits (f : FrameLayout) {w : ℕ}
     RefreshRoom w (f.nodes T) T.port f.suffix (Fintype.card D) T.degree T.resolution T.power
       T.portCharge (middleBound T f) f.raw (Finset.univ.sup fun z => (T.table z).bound)
       T.portRate (f.arena T) :=
-  ⟨Capacity.entry h 0, Capacity.entry h 1, Capacity.entry h 2, Capacity.entry h 3,
-    Capacity.entry h 4, Capacity.entry h 5, Capacity.entry h 6, Capacity.entry h 7,
-    Capacity.entry h 8, Capacity.entry h 9, Capacity.entry h 10⟩
+  ⟨Capacity.entry h 0, Capacity.entry h 1, Capacity.entry h 2, (Capacity.entry h 3).le,
+    Capacity.entry h 4, Capacity.entry h 5, Capacity.entry h 6, Capacity.entry h 7⟩
 
 def frameBounds (i t : Params) (f : FrameLayout) : Fin 5 → ℕ :=
   ![Capacity.largest (Capacity.stage T i t f), Capacity.largest (scanBounds T f),

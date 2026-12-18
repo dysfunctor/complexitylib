@@ -27,11 +27,7 @@ address spaces) at subprogram fall-through label `pc + c.size`, and `CodeExecDis
 compiles a top-level judgment via `Code.program` (adding `1` step for the trailing argument-free
 `Instr.halt`) to `Cslib.WordRAM.AddressSpace.ExecProgramDist` on `μ.map Data.addressSpaces`.
 
-This module is the staged universe-polymorphic, multi-address-space replacement tracked in issue
-`#13293`, independent of `CslibFrontier.DataStructure` and
-`CslibFrontier.Computability.WordRAM.Resizable` (whose fixed single-array `Type` judgment weights
-expected time by active `runningSet` mass rather than `(Outcome.haltedSet ι r)ᶜ` and keeps CPU
-registers inside halted payloads).
+This module is original infrastructure and stays independent of `CslibFrontier.DataStructure`.
 
 ## Main definitions
 

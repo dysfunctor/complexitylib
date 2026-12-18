@@ -158,9 +158,39 @@ theorem liveGraphWeight_eq_zero_of_not_le {V : Type*} [Fintype V] {G : Digraph V
     exact hne (Finset.prod_eq_zero (Finset.mem_univ (u, v))
       (by simp [huv, IC.edgeProb_eq_zero_of_not_adj u v hno]))
 
+/-- A seed set closed under outgoing live edges is already the final active set. -/
+theorem liveReachable_eq_self_of_closed {V : Type*} [DecidableEq V] [Fintype V]
+    {H : Digraph V} {S : Finset V} (h : ∀ u ∈ S, ∀ v, H.Adj u v → v ∈ S) :
+    liveReachable H S = S := by
+  refine Finset.Subset.antisymm (fun z hz => ?_) (subset_liveReachable H S)
+  rcases mem_liveReachable.mp hz with ⟨s, hs, hp⟩
+  clear hz
+  induction hp with
+  | refl => exact hs
+  | tail _ huv ih => exact h _ ih _ huv
+
+/-- Seeding a direct successor of a seed does not change reachability. -/
+theorem liveReachable_insert_of_adj {V : Type*} [DecidableEq V] [Fintype V]
+    {H : Digraph V} {u v : V} {S : Finset V} (hu : u ∈ S) (h : H.Adj u v) :
+    liveReachable H S = liveReachable H (insert v S) :=
+  Finset.Subset.antisymm (monotone_liveReachable H (Finset.subset_insert v S))
+    fun z hz => by
+      rcases mem_liveReachable.mp hz with ⟨s, hs, hp⟩
+      rcases Finset.mem_insert.mp hs with rfl | hs'
+      exacts [mem_liveReachable.mpr ⟨u, hu, (Relation.ReflTransGen.single h).trans hp⟩,
+        mem_liveReachable.mpr ⟨s, hs', hp⟩]
+
+/-- Nonnegative weighted sums of live-graph reachability counts are submodular. -/
+theorem isSubmodular_sum_liveReachable {V : Type*} [DecidableEq V] [Fintype V]
+    (p : Digraph V → ℝ) (hp : ∀ H, 0 ≤ p H) :
+    IsSubmodular (fun S => ∑ H, p H * ((liveReachable H S).card : ℝ)) := by
+  simpa only [weightedCoverage, Finset.sum_const, nsmul_eq_mul, mul_comm, liveReachable]
+    using isSubmodular_sum Finset.univ fun H _ =>
+      isSubmodular_weightedCoverage (liveReachableFrom H) fun _ => hp H
+
 /-- Modifying incoming edges into a vertex `v ∈ B` already in the seed set `B` leaves
 `liveReachable · B` unchanged. -/
-private theorem liveReachable_congr_inEdges {V : Type*} [DecidableEq V] [Fintype V]
+theorem liveReachable_congr_inEdges {V : Type*} [DecidableEq V] [Fintype V]
     {H₁ H₂ : Digraph V} {v : V} {B : Finset V} (hv : v ∈ B)
     (hother : ∀ x y, y ≠ v → (H₁.Adj x y ↔ H₂.Adj x y)) :
     liveReachable H₁ B = liveReachable H₂ B := by
@@ -300,16 +330,11 @@ theorem activeSetProb_eq_sum_liveGraphWeight
           (∀ w ∉ active, ∀ u ∈ tried w, ¬ H.Adj u w) →
           liveReachable H active = active := by
         intro H hHG hno
-        refine Finset.Subset.antisymm (fun z hz => ?_) (subset_liveReachable H active)
-        rcases mem_liveReachable.mp hz with ⟨s, hs, hp⟩
-        clear hz
-        induction hp with
-        | refl => exact hs
-        | @tail x y _ hxy ih_p =>
-          by_contra hy_act
-          exact hno y hy_act x
-            (htr_eq y hy_act ▸
-              Finset.mem_inter.mpr ⟨ih_p, Digraph.mem_inNeighbors.mpr (hHG hxy)⟩) hxy
+        refine liveReachable_eq_self_of_closed fun x hx y hxy => ?_
+        by_contra hy
+        exact hno y hy x (by
+          rw [htr_eq y hy]
+          exact Finset.mem_inter.mpr ⟨hx, Digraph.mem_inNeighbors.mpr (hHG hxy)⟩) hxy
       by_cases hA : active = A
       · subst hA
         simp only [↓reduceIte]
@@ -383,15 +408,6 @@ theorem activeSetProb_eq_sum_liveGraphWeight
             forall₂_congr fun x _ => not_congr
               (heq' x w fun h => hw (Finset.mem_insert.mpr (Or.inl h))))
             (by rw [hr])
-        have hreach_ins (H : Digraph V) (huvH : H.Adj u v) :
-            liveReachable H active = liveReachable H (insert v active) :=
-          Finset.Subset.antisymm (monotone_liveReachable H (Finset.subset_insert v active))
-            fun z hz => by
-              rcases mem_liveReachable.mp hz with ⟨s, hs, hp⟩
-              rcases Finset.mem_insert.mp hs with rfl | hs_act
-              exacts [mem_liveReachable.mpr
-                  ⟨u, hu_act, (Relation.ReflTransGen.single huvH).trans hp⟩,
-                mem_liveReachable.mpr ⟨s, hs_act, hp⟩]
         have hlhs_eq : (∑ H ∈ S_all with H.Adj u v, liveGraphWeight IC H) =
             ∑ H : Digraph V with P H ∧ (∀ e ∈ ({(u, v)} : Finset (V × V)), H.Adj e.1 e.2) ∧
               (∀ e ∈ outV, ¬ H.Adj e.1 e.2), liveGraphWeight IC H := by
@@ -400,13 +416,14 @@ theorem activeSetProb_eq_sum_liveGraphWeight
             Finset.mem_singleton, forall_eq, Finset.mem_map]
           constructor
           · rintro ⟨⟨hno, hr⟩, huvH⟩
-            refine ⟨⟨fun w hw x hx => ?_, (hreach_ins H huvH).symm.trans hr⟩, huvH, ?_⟩
+            refine ⟨⟨fun w hw x hx => ?_,
+              (liveReachable_insert_of_adj hu_act huvH).symm.trans hr⟩, huvH, ?_⟩
             · rcases not_or.mp (mt Finset.mem_insert.mpr hw) with ⟨hwv, hwa⟩
               exact hno w hwa x (by simpa only [tried', Function.update_of_ne hwv] using hx)
             · rintro ⟨x, y⟩ ⟨_, hx', ⟨⟩⟩
               exact hno v hv_inact x hx'
           · rintro ⟨⟨hno, hr⟩, huvH, hout⟩
-            refine ⟨⟨fun w hw x hx => ?_, (hreach_ins H huvH).trans hr⟩, huvH⟩
+            refine ⟨⟨fun w hw x hx => ?_, (liveReachable_insert_of_adj hu_act huvH).trans hr⟩, huvH⟩
             rcases eq_or_ne w v with rfl | hwv
             · exact hout (x, w) ⟨x, hx, rfl⟩
             · exact hno w (fun h => (Finset.mem_insert.mp h).elim hwv hw) x
@@ -457,15 +474,12 @@ theorem monotone_influence : Monotone IC.influence :=
   IC.toCascadeModel.monotone_influence
 
 /-- **Kempe–Kleinberg–Tardos Independent Cascade Submodularity Theorem**
-([KempeKleinbergTardos2003]; [Kleinberg2007], Theorem 24.5, pp. 625–626): for every instance of
+([KempeKleinbergTardos2003], [KempeKleinbergTardos2015], Theorem 4.5, p. 121,
+and [Kleinberg2007], Theorem 24.5, pp. 625–626): for every instance of
 the Independent Cascade Model, the expected influence function `IC.influence` is submodular. -/
 theorem isSubmodular_influence : IsSubmodular IC.influence := by
-  have heq : IC.influence = fun S => ∑ H : Digraph V,
-      weightedCoverage (liveReachableFrom H) (fun _ => liveGraphWeight IC H) S :=
-    funext fun S => (IC.influence_eq_sum_liveGraphWeight S).trans
-      (Finset.sum_congr rfl fun H _ => by simp [weightedCoverage, liveReachable, mul_comm])
-  exact heq ▸ isSubmodular_sum Finset.univ fun H _ =>
-    isSubmodular_weightedCoverage (liveReachableFrom H) fun _ => liveGraphWeight_nonneg IC H
+  rw [funext IC.influence_eq_sum_liveGraphWeight]
+  exact isSubmodular_sum_liveReachable _ (liveGraphWeight_nonneg IC)
 
 end IndependentCascadeModel
 
@@ -772,7 +786,8 @@ theorem isSubmodular_toGeneralThresholdModel_thresholdFn (v : V) :
   exact heq ▸ isSubmodular_modularSum _
 
 /-- Expected influence in any `LinearThresholdModel` is submodular
-([KempeKleinbergTardos2003]; [Kleinberg2007], Section 24.4, p. 626). -/
+([KempeKleinbergTardos2003], [KempeKleinbergTardos2015], Theorem 4.6, pp. 122–123,
+and [Kleinberg2007], Section 24.4, p. 626). -/
 theorem isSubmodular_influence : IsSubmodular L.toGeneralThresholdModel.influence :=
   L.toGeneralThresholdModel.isSubmodular_influence
     L.isSubmodular_toGeneralThresholdModel_thresholdFn

@@ -201,10 +201,11 @@ noncomputable def fglssGraphIso (a : α) : V.fglssGraph a ≃g (V.fglssEdgeList 
 private theorem nativePostprocess {β γ : Type} {encIn : α ↪ List Bool}
     {encMid : β ↪ List Bool} {encOut : γ ↪ List Bool} {size T S : α → ℕ}
     {f : α → β} {g : β → γ}
-    (hf : ComputableInO f encIn encMid T S) (hT : PolyBounded size T) (hS : PolyBounded size S)
+    (hf : ComputableInOWithOutput f encIn encMid T S) (hT : PolyBounded size T)
+      (hS : PolyBounded size S)
     (hg : ComputableInPolyTime g encMid encOut) :
     ∃ T' S', PolyBounded size T' ∧ PolyBounded size S' ∧
-      ComputableInO (fun a => g (f a)) encIn encOut T' S' := by
+      ComputableInOWithOutput (fun a => g (f a)) encIn encOut T' S' := by
   obtain ⟨c, hc⟩ := hf.length_le
   have hl : PolyBounded size (fun a => (encMid (f a)).length) :=
     ((PolyBounded.const c).mul (hS.add (.const 1))).mono hc
@@ -212,11 +213,11 @@ private theorem nativePostprocess {β γ : Type} {encIn : α ↪ List Bool}
   exact ⟨_, _, hT.add (hTg.comp hl), hS.add (hSg.comp hl), hg.comp hf⟩
 
 private theorem nativeTwoPow {encIn : α ↪ List Bool} {size T S width : α → ℕ}
-    (h : ComputableInO width encIn encUnary T S) (hT : PolyBounded size T)
+    (h : ComputableInOWithOutput width encIn encUnary T S) (hT : PolyBounded size T)
     (hS : PolyBounded size S) (hw : PolyBounded size (fun a => 2 ^ width a)) :
     ∃ T' S', PolyBounded size T' ∧ PolyBounded size S' ∧
-      ComputableInO (fun a => 2 ^ width a) encIn encUnary T' S' := by
-  refine ⟨_, _, hT.add ?_, hS.add hw, ComputableInO.unary_two_pow.comp h⟩
+      ComputableInOWithOutput (fun a => 2 ^ width a) encIn encUnary T' S' := by
+  refine ⟨_, _, hT.add ?_, hS.add hw, ComputableInOWithOutput.unary_two_pow.comp h⟩
   exact (hw.mul hw).mono fun a =>
     Nat.mul_le_mul_right _ (Nat.lt_two_pow_self (n := width a))
 
@@ -274,7 +275,7 @@ theorem computableInO_fglssEdgeList (hV : V.PolyTime enc) (q : ℕ → ℕ)
     (hq : ∀ a ρ, ρ.length = V.coins a → (V.queries (a, ρ)).length ≤ q (enc a).length) :
     let size := fun a => 2 ^ (V.coins a + q (enc a).length) * ((enc a).length + 1)
     ∃ T S, PolyBounded size T ∧ PolyBounded size S ∧
-      ComputableInO (V.fglssEdgeList) enc encGraph T S := by
+      ComputableInOWithOutput (V.fglssEdgeList) enc encGraph T S := by
   let size := fun a => 2 ^ (V.coins a + q (enc a).length) * ((enc a).length + 1)
   have hi : PolyBounded size (fun a => (enc a).length) := PolyBounded.self.mono fun a => by
     exact (Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (by positivity))
@@ -286,7 +287,7 @@ theorem computableInO_fglssEdgeList (hV : V.PolyTime enc) (q : ℕ → ℕ)
   obtain ⟨Tr, Sr, hTr, hSr, hrand⟩ := nativePostprocess hp hTp hSp polyEnumFromBudget
   have hrand' := hrand.of_enc_eq (encC := encWords) (g := fun a => BitString.enumList (V.coins a))
     fun a => by simp [Nat.log_pow (by decide : 1 < 2)]
-  have hx := ComputableInO.id' (encMid := enc)
+  have hx := ComputableInOWithOutput.id' (encMid := enc)
   obtain ⟨Tw, Sw, hTw, hSw, hw⟩ := nativePostprocess (hx.prod hrand')
     (hi.add hTr) (hi.add hSr) (V.polyQueryWidth hV)
   have hwidth : PolyBounded size

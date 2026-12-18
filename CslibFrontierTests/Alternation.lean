@@ -429,14 +429,14 @@ private theorem le_of_pair (a z : List Bool) (hz : z.length = 2) :
 /-- A game of two moves that the existential player always wins is in `ATIME (n + 1)`. -/
 example : (Set.univ : Set (List Bool)) ∈ ATIME encBits fun n => n + 1 :=
   mem_ATIME_of_alternation (L := fun _ => 2) (V := fun _ => true) (C := 3)
-    (ComputableInO.const 2) (ComputableInO.const true)
+    (ComputableInOWithOutput.const 2) (ComputableInOWithOutput.const true)
     (fun _ => iff_of_true (Set.mem_univ _) (alternation_const.mpr rfl))
     le_of_const fun a z hz => le_of_pair a z hz
 
 /-- A game of two moves that the existential player always loses is in `ATIME (n + 1)`. -/
 example : (∅ : Set (List Bool)) ∈ ATIME encBits fun n => n + 1 :=
   mem_ATIME_of_alternation (L := fun _ => 2) (V := fun _ => false) (C := 3)
-    (ComputableInO.const 2) (ComputableInO.const false)
+    (ComputableInOWithOutput.const 2) (ComputableInOWithOutput.const false)
     (fun a => iff_of_false (Set.notMem_empty a) fun h => Bool.false_ne_true
       (alternation_const.mp h))
     le_of_const fun a z hz => le_of_pair a z hz

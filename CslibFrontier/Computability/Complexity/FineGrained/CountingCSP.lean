@@ -138,7 +138,7 @@ theorem exists_counter_of_polyTime_toDeclaredCSP {α : Type} {encA : α ↪ List
     {valid : α → Bool} (hvalid : ComputableInPolyTime valid encA encBool)
     (hvalid_imp : ∀ x, valid x = true → validDeclaredCSP k (f x).numVars (f x).formula = true) :
     ∃ (count : α → ℕ) (T S : α → ℕ) (A c e a b : ℕ),
-      ComputableInO count encA encNat T S ∧
+      ComputableInOWithOutput count encA encNat T S ∧
       (∀ x, count x = if valid x then
         (f x).formula.modelCountOn sem (Finset.range (f x).numVars) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale (f x).numVars) *
@@ -171,7 +171,7 @@ theorem exists_declaredCounter_of_forall (encRel : Rel ↪ List Bool) (k : ℕ)
     (hsem : ∀ w : List Bool, w.length ≤ k →
       ComputableInPolyTime (fun R : Rel => sem R w) encRel encBool) :
     ∃ (count : DeclaredCSP Rel → ℕ) (T S : DeclaredCSP Rel → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encDeclaredCSP encRel) encNat T S ∧
+      ComputableInOWithOutput count (encDeclaredCSP encRel) encNat T S ∧
       (∀ x, count x = if validDeclaredCSP k x.numVars x.formula then
         x.formula.modelCountOn sem (Finset.range x.numVars) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.numVars) *
@@ -191,7 +191,7 @@ theorem exists_declaredCounter (encRel : Rel ↪ List Bool) (k : ℕ)
     (hsem : ComputableInPolyTime (fun p : Rel × List Bool => sem p.1 p.2)
       (encProd encRel encBits) encBool) :
     ∃ (count : DeclaredCSP Rel → ℕ) (T S : DeclaredCSP Rel → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encDeclaredCSP encRel) encNat T S ∧
+      ComputableInOWithOutput count (encDeclaredCSP encRel) encNat T S ∧
       (∀ x, count x = if validDeclaredCSP k x.numVars x.formula then
         x.formula.modelCountOn sem (Finset.range x.numVars) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.numVars) *
@@ -205,7 +205,7 @@ alphabet.** -/
 theorem exists_declaredCounter_of_finite [Finite Rel] (encRel : Rel ↪ List Bool) (k : ℕ)
     (sem : Rel → List Bool → Bool) :
     ∃ (count : DeclaredCSP Rel → ℕ) (T S : DeclaredCSP Rel → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encDeclaredCSP encRel) encNat T S ∧
+      ComputableInOWithOutput count (encDeclaredCSP encRel) encNat T S ∧
       (∀ x, count x = if validDeclaredCSP k x.numVars x.formula then
         x.formula.modelCountOn sem (Finset.range x.numVars) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.numVars) *
@@ -220,7 +220,7 @@ theorem exists_modelCounter_of_forall [DecidableEq V] (encRel : Rel ↪ List Boo
     (hsem : ∀ w : List Bool, w.length ≤ k →
       ComputableInPolyTime (fun R : Rel => sem R w) encRel encBool) :
     ∃ (count : CSP Rel V → ℕ) (T S : CSP Rel V → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encCSP encRel encV) encNat T S ∧
+      ComputableInOWithOutput count (encCSP encRel encV) encNat T S ∧
       (∀ F : CSP Rel V, (∀ c ∈ F, c.scope.length ≤ k) → count F = F.modelCount sem) ∧
       (∀ F : CSP Rel V, (T F : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale F.numVars) *
         (((encCSP encRel encV F).length : ℝ) + 1) ^ e) + c) ∧
@@ -248,7 +248,7 @@ theorem exists_modelCounter [DecidableEq V] (encRel : Rel ↪ List Bool)
     (hsem : ComputableInPolyTime (fun p : Rel × List Bool => sem p.1 p.2)
       (encProd encRel encBits) encBool) :
     ∃ (count : CSP Rel V → ℕ) (T S : CSP Rel V → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encCSP encRel encV) encNat T S ∧
+      ComputableInOWithOutput count (encCSP encRel encV) encNat T S ∧
       (∀ F : CSP Rel V, (∀ c ∈ F, c.scope.length ≤ k) → count F = F.modelCount sem) ∧
       (∀ F : CSP Rel V, (T F : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale F.numVars) *
         (((encCSP encRel encV F).length : ℝ) + 1) ^ e) + c) ∧
@@ -261,7 +261,7 @@ alphabet.** -/
 theorem exists_modelCounter_of_finite [Finite Rel] [DecidableEq V] (encRel : Rel ↪ List Bool)
     (encV : V ↪ List Bool) (k : ℕ) (sem : Rel → List Bool → Bool) :
     ∃ (count : CSP Rel V → ℕ) (T S : CSP Rel V → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encCSP encRel encV) encNat T S ∧
+      ComputableInOWithOutput count (encCSP encRel encV) encNat T S ∧
       (∀ F : CSP Rel V, (∀ c ∈ F, c.scope.length ≤ k) → count F = F.modelCount sem) ∧
       (∀ F : CSP Rel V, (T F : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale F.numVars) *
         (((encCSP encRel encV F).length : ℝ) + 1) ^ e) + c) ∧

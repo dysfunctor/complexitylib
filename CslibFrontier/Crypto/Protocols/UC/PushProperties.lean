@@ -655,8 +655,8 @@ end BridgeProof
 /-- Pull-to-push bridge for `pushRun`: when `Z κ z` makes at most `bZ` external queries,
 each activation of `A κ C` makes at most `tA` calls, and `fuel ≥ 2 * bZ * (tA + 1) + 1`, the
 3-node push execution `ucPushSystem` has the exact same output distribution as `UC.exec`
-(wrapped in `some`). Call-bounded, fixed 3-node set, non-PPT scheduler step (`#6043` remains
-open). -/
+(wrapped in `some`). Call-bounded, fixed 3-node set, non-PPT scheduler step (computational
+polynomial time remains open, `#11047`). -/
 theorem eval_pushRun_ucPushSystem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
     (π : Protocol n In Out NetQ NetR) (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR)
     (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR)

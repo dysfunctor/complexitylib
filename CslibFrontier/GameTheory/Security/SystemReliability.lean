@@ -29,7 +29,15 @@ faces system reliability `prob (agg x)`. Equivalently, in `Cslib.GameTheory.Cost
 `i` minimizes expected failure loss plus effort expenditure
 `val i * (1 - prob (agg x)) + unitCost i * x i`, which differs from negated net payoff
 `-(val i * prob (agg x) - unitCost i * x i)` by the profile-independent constant `val i` and stays
-nonnegative whenever `prob (agg x) ≤ 1`.
+nonnegative whenever `0 ≤ val i`, `0 ≤ unitCost i` and `prob (agg x) ≤ 1`.
+
+`SystemReliabilitySpec` places no condition on `prob`, `val` or `unitCost`; the conditions needed
+are hypotheses of each theorem. The results about pure Nash equilibria of the total-effort and
+weakest-link games (Facts 1, 2, 3, 5 and 7) and of the total-effort liability game (Fact 8) assume
+that `prob` is strictly concave on `[0, ∞)` and that valuations are positive; Fact 5 also assumes
+that `prob` is nondecreasing. The single-contributor theorem for best shot assumes strict concavity
+and positive unit costs. The Price-of-Anarchy upper bounds assume no concavity, but nonnegative
+valuations, positive unit costs, and `prob` nondecreasing with `prob ≤ 1`.
 
 ## Main definitions
 
@@ -75,8 +83,9 @@ nonnegative whenever `prob (agg x) ≤ 1`.
   `Cslib.GameTheory.SystemReliabilitySpec.identicalAgents_weakestLink_socialOpt_isPureNash`
   ([Varian2004], §4.3–§6, Facts 4, 5, and 7): socially optimal weakest-link effort never exceeds
   socially optimal total effort, adding agents (`S ⊆ T`) weakly raises equilibrium total-effort
-  reliability while weakly lowering equilibrium weakest-link reliability, and identical weakest-link
-  agents achieve social optimality in Nash equilibrium (Price of Stability `1`).
+  reliability while weakly lowering equilibrium weakest-link reliability (for strictly concave
+  nondecreasing `prob`), and identical weakest-link agents achieve social optimality in Nash
+  equilibrium (Price of Stability `1`).
 * `Cslib.GameTheory.SystemReliabilitySpec.isPureNash_totalEffortLiabilityGame_single`,
   `Cslib.GameTheory.SystemReliabilitySpec.isPureNash_weakestLinkNegligenceGame_const`
   ([Varian2004], §7.1–§7.2, Facts 8 and 9): internalizing failure externalities via a Pigouvian
@@ -374,26 +383,26 @@ private theorem cost_totalEffortGame_update (x : ι → ℝ≥0) (i : ι) (a : �
     NNReal.coe_add]
   ring
 
-/-- In the total-effort game, player `i`'s unique best response to opponents' aggregate effort
-`X_{-i} = ∑ j ≠ i, x j` is truncated subtraction `xBar i - X_{-i}` (`max(xBar i - X_{-i}, 0)`),
-as in [Varian2004], §3.1, p. 3. -/
-theorem cost_totalEffortGame_bestResponse_le {xBar : ι → ℝ≥0}
+/-- In the total-effort game with strictly concave reliability and positive valuations, player `i`'s
+unique best response to opponents' aggregate effort `X_{-i} = ∑ j ≠ i, x j` is truncated subtraction
+`xBar i - X_{-i}` (`max(xBar i - X_{-i}, 0)`), as in [Varian2004], §3.1, p. 3: every other effort
+`a` costs strictly more. -/
+theorem cost_totalEffortGame_bestResponse_lt {xBar : ι → ℝ≥0}
     (hConc : StrictConcaveOn ℝ (Set.Ici 0) R.prob) (hVal : ∀ i, 0 < R.val i)
     (hOpt : ∀ i, IsStandaloneOpt R.prob (R.val i) (R.unitCost i) (xBar i))
-    (x : ι → ℝ≥0) (i : ι) (a : ℝ≥0) :
-    R.totalEffortGame.cost i (Function.update x i (xBar i - ∑ j ∈ univ.erase i, x j)) ≤
+    (x : ι → ℝ≥0) (i : ι) {a : ℝ≥0} (ha : a ≠ xBar i - ∑ j ∈ univ.erase i, x j) :
+    R.totalEffortGame.cost i (Function.update x i (xBar i - ∑ j ∈ univ.erase i, x j)) <
       R.totalEffortGame.cost i (Function.update x i a) := by
   set Xminus : ℝ≥0 := ∑ j ∈ univ.erase i, x j
   rw [cost_totalEffortGame_update, cost_totalEffortGame_update]
-  by_cases hle : Xminus ≤ xBar i
+  rcases le_or_gt Xminus (xBar i) with hle | hgt
   · rw [add_tsub_cancel_of_le hle]
-    linarith [hOpt i (Xminus + a)]
-  · have hgt : xBar i < Xminus := lt_of_not_ge hle
-    rw [tsub_eq_zero_of_le hgt.le, add_zero]
-    rcases eq_or_ne a 0 with rfl | ha
-    · rw [add_zero]
-    · have hlt : Xminus < Xminus + a := lt_add_of_pos_right _ (pos_iff_ne_zero.mpr ha)
-      linarith [(hOpt i).lt_of_le_of_lt hConc (hVal i) hgt.le hlt]
+    have hne : Xminus + a ≠ xBar i := fun h => ha (by rw [← h, add_tsub_cancel_left])
+    linarith [(hOpt i).strict_lt_of_ne hConc (hVal i) hne]
+  · rw [tsub_eq_zero_of_le hgt.le] at ha ⊢
+    rw [add_zero]
+    linarith [(hOpt i).lt_of_le_of_lt hConc (hVal i) hgt.le
+      (lt_add_of_pos_right Xminus (pos_iff_ne_zero.mpr ha))]
 
 private theorem bestResponse_eq_iff_of_strictConcave {xBar : ι → ℝ≥0}
     (hConc : StrictConcaveOn ℝ (Set.Ici 0) R.prob) (hVal : ∀ i, 0 < R.val i)
@@ -402,29 +411,16 @@ private theorem bestResponse_eq_iff_of_strictConcave {xBar : ι → ℝ≥0}
     (∀ a : ℝ≥0, R.totalEffortGame.cost i x ≤
       R.totalEffortGame.cost i (Function.update x i a)) ↔
       x i = xBar i - ∑ j ∈ univ.erase i, x j := by
-  set Xminus : ℝ≥0 := ∑ j ∈ univ.erase i, x j
-  set br : ℝ≥0 := xBar i - Xminus
+  have hlt := fun a => R.cost_totalEffortGame_bestResponse_lt hConc hVal hOpt x i (a := a)
   refine ⟨fun h => ?_, fun hx a => ?_⟩
   · by_contra hne
-    have hle := h br
-    conv_lhs at hle => rw [← Function.update_eq_self i x]
-    rw [cost_totalEffortGame_update, cost_totalEffortGame_update] at hle
-    by_cases hX : Xminus ≤ xBar i
-    · have hbr : Xminus + br = xBar i := add_tsub_cancel_of_le hX
-      have hne' : Xminus + x i ≠ xBar i := by
-        intro heq
-        apply hne
-        calc x i = Xminus + x i - Xminus := (add_tsub_cancel_left _ _).symm
-          _ = br := by rw [heq]
-      rw [hbr] at hle
-      linarith [(hOpt i).strict_lt_of_ne hConc (hVal i) hne']
-    · have hgt : xBar i < Xminus := lt_of_not_ge hX
-      have hbr0 : br = 0 := tsub_eq_zero_of_le hgt.le
-      have hxi_pos : 0 < x i := pos_iff_ne_zero.mpr (by rwa [hbr0] at hne)
-      rw [hbr0, add_zero] at hle
-      linarith [(hOpt i).lt_of_le_of_lt hConc (hVal i) hgt.le (lt_add_of_pos_right _ hxi_pos)]
-  · conv_lhs => rw [← Function.update_eq_self i x, hx]
-    exact R.cost_totalEffortGame_bestResponse_le hConc hVal hOpt x i a
+    have := hlt (x i) hne
+    rw [Function.update_eq_self] at this
+    exact this.not_ge (h _)
+  · rw [← hx, Function.update_eq_self] at hlt
+    rcases eq_or_ne a (x i) with rfl | ha
+    · rw [Function.update_eq_self]
+    · exact (hlt a ha).le
 
 /-- **Varian's Fact 1, complete characterization** ([Varian2004], §3.1, p. 3): in the `ι`-agent
 total-effort game with strictly concave reliability, a profile `x` is a pure Nash equilibrium if and
@@ -779,20 +775,25 @@ theorem isPureNash_weakestLinkGame_iff [Nontrivial ι] {xBar : ι → ℝ≥0}
         (mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr ha.le) (hCost i).le) _
 
 /-- **Pareto dominance of the maximal weakest-link equilibrium** ([Varian2004], §3.2, p. 4): the
-profile `fun _ => inf_j xBar j` gives every player weakly lower cost than any other pure Nash
-equilibrium of `R.weakestLinkGame` (and strictly lower cost for every player whenever the two
-profiles differ). -/
+profile `fun _ => inf_j xBar j` gives every player weakly lower cost than any pure Nash equilibrium
+`x` of `R.weakestLinkGame`, and strictly lower cost for every player whenever the two profiles
+differ. -/
 theorem cost_weakestLinkGame_const_inf_le_of_isPureNash [Nontrivial ι] {xBar : ι → ℝ≥0}
     (hConc : StrictConcaveOn ℝ (Set.Ici 0) R.prob)
     (hVal : ∀ i, 0 < R.val i) (hCost : ∀ i, 0 < R.unitCost i)
     (hOpt : ∀ i, IsStandaloneOpt R.prob (R.val i) (R.unitCost i) (xBar i))
     {x : ι → ℝ≥0} (hx : R.weakestLinkGame.IsPureNash x) (i : ι) :
     R.weakestLinkGame.cost i (fun _ => univ.inf' univ_nonempty xBar) ≤
-      R.weakestLinkGame.cost i x := by
+        R.weakestLinkGame.cost i x ∧
+      (x ≠ (fun _ => univ.inf' univ_nonempty xBar) →
+        R.weakestLinkGame.cost i (fun _ => univ.inf' univ_nonempty xBar) <
+          R.weakestLinkGame.cost i x) := by
   obtain ⟨z, hz, rfl⟩ := (R.isPureNash_weakestLinkGame_iff hConc hVal hCost hOpt x).mp hx
-  simp only [weakestLinkGame, toCostGame, weakestLink_const]
   rcases eq_or_lt_of_le hz with rfl | hlt
-  exacts [le_rfl, ((hOpt i).lt_of_lt_of_le hConc (hVal i) hlt (inf'_le xBar (mem_univ i))).le]
+  · exact ⟨le_rfl, fun hne => (hne rfl).elim⟩
+  · simp only [weakestLinkGame, toCostGame, weakestLink_const]
+    have := (hOpt i).lt_of_lt_of_le hConc (hVal i) hlt (inf'_le xBar (mem_univ i))
+    exact ⟨this.le, fun _ => this⟩
 
 /-- **Varian's Fact 7, identical-agent efficiency** ([Varian2004], §6, p. 8): when all agents share
 the same valuation `v > 0` and unit cost `c > 0`, any standalone optimum `xStar` for `(v, c)` makes
@@ -869,10 +870,13 @@ abbrev restrict (S : Finset ι) : SystemReliabilitySpec S where
   unitCost i := R.unitCost i
   prob := R.prob
 
-/-- **Varian's Fact 5, total-effort direction** ([Varian2004], §5, p. 7): for finite agent pools
-`S ⊆ T`, the system reliability `R.prob (totalEffort xS)` at any pure Nash equilibrium `xS` of the
-total-effort game on `S` is at most `R.prob (totalEffort xT)` at any pure Nash equilibrium `xT` on
-`T`. -/
+/-- **Varian's Fact 5, total-effort direction** ([Varian2004], §5, p. 7): suppose `R.prob` is
+strictly concave and nondecreasing on `[0, ∞)`, every valuation is positive, and every agent `i` has
+a standalone optimum `xBar i`. Then for finite agent pools `S ⊆ T`, the system reliability
+`R.prob (totalEffort xS)` at any pure Nash equilibrium `xS` of the total-effort game on `S` is at
+most `R.prob (totalEffort xT)` at any pure Nash equilibrium `xT` on `T`. Concavity alone is not
+enough: where `R.prob` is linear an agent can be indifferent between contributing and not, and then
+equilibria with different reliabilities coexist. -/
 theorem prob_totalEffort_le_of_subset_of_isPureNash [DecidableEq ι]
     {S T : Finset ι} (hST : S ⊆ T) {xBar : ι → ℝ≥0}
     (hConc : StrictConcaveOn ℝ (Set.Ici 0) R.prob)
@@ -911,11 +915,13 @@ private theorem weakestLink_le_inf_of_isPureNash [Fintype ι] [DecidableEq ι] [
   have hstrict := (hOpt i).strict_lt_of_ne hConc (hVal i) hxi_gt.ne'
   cast_nlinarith [inf'_le x (mem_univ i), hCost i]
 
-/-- **Varian's Fact 5, weakest-link direction** ([Varian2004], §5, p. 7): for nonempty finite agent
-pools `S ⊆ T`, the Pareto-dominant focal profile
-`fun _ : S => univ.inf' univ_nonempty (fun i : S => xBar i)` is a pure Nash equilibrium of the
-weakest-link game on `S`, and its system reliability `R.prob (weakestLink ...)` upper-bounds
-`R.prob (weakestLink xT)` at every pure Nash equilibrium `xT` on the larger pool `T`. -/
+/-- **Varian's Fact 5, weakest-link direction** ([Varian2004], §5, p. 7): suppose `R.prob` is
+strictly concave and nondecreasing on `[0, ∞)`, valuations are positive, unit costs are nonnegative,
+and every agent `i` has a standalone optimum `xBar i`. Then for nonempty finite agent pools `S ⊆ T`,
+the Pareto-dominant focal profile `fun _ : S => univ.inf' univ_nonempty (fun i : S => xBar i)` is a
+pure Nash equilibrium of the weakest-link game on `S`, and its system reliability
+`R.prob (weakestLink ...)` upper-bounds `R.prob (weakestLink xT)` at every pure Nash equilibrium
+`xT` on the larger pool `T`. -/
 theorem prob_weakestLink_le_of_subset_of_isPureNash [DecidableEq ι]
     {S T : Finset ι} [Nonempty S] [Nonempty T] (hST : S ⊆ T) {xBar : ι → ℝ≥0}
     (hConc : StrictConcaveOn ℝ (Set.Ici 0) R.prob)
@@ -1089,11 +1095,13 @@ section PriceOfAnarchy
 
 variable [Fintype ι] [DecidableEq ι]
 
-/-- **Robust coarse-correlated Price of Anarchy** (original) for monotone reliability games whose
-aggregator dominates individual efforts (`x i ≤ agg x`) and has least-cost bound
+/-- **Robust coarse-correlated Price of Anarchy** (original): suppose valuations are nonnegative,
+`prob` is nondecreasing with `prob ≤ 1`, unit costs are at least `cMin > 0`, and the aggregator
+dominates individual efforts (`x i ≤ agg x`) and has least-cost bound
 `cMin * agg x ≤ ∑ j, unitCost j * x j` (which holds simultaneously for `totalEffort` and
-`bestShot`): every coarse correlated equilibrium `σ` has expected social cost at most
-`((∑ i, unitCost i) / cMin) * socialCost x'` for every profile `x'`. -/
+`bestShot`). Then every coarse correlated equilibrium `σ` has expected social cost at most
+`((∑ i, unitCost i) / cMin) * socialCost x'` for every profile `x'`. The bound `prob ≤ 1` keeps
+social costs nonnegative; without it they can be negative and the ratio bound can fail. -/
 theorem expected_socialCost_le_of_isCoarseCorrelatedEquilibrium [Nonempty ι]
     {agg : (ι → ℝ≥0) → ℝ≥0} {cMin : ℝ}
     (hVal : ∀ i, 0 ≤ R.val i) (hMono : MonotoneOn R.prob (Set.Ici 0))

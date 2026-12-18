@@ -23,6 +23,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
+open BitString (zmodEquivFin)
 open WordRAM
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
@@ -47,17 +48,15 @@ theorem baseOffsetVisit_exec {m d k w base len : ℕ} (perm : Equiv.Perm (Fin m 
     (shift : Fin m × Fin d → Fin k → ZMod 2)
     (cap : 2 * d * ((d + 1) + (d + 1) ^ 2) < 2 ^ k) (v : Fin m) (x : Data 7)
     (address : x.regs 0 = base) (room : Fits w (base + len)) (size : Fits w (2 ^ k)) :
-    letI : DecidableEq (Fin k → ZMod 2) := (tagWordOrder k).toDecidableEq
     let before := fun u => if u < v then baseOffset perm shift cap u else 0
     let bad := tagForbidden (incidences perm) (incidenceShift perm shift) (localShift shift)
       v before
-    (∀ t, t ∈ bad ↔ ∃ i < len, x.mem (base + i) = (tagNumbers k t).val) →
+    (∀ t, t ∈ bad ↔ ∃ i < len, x.mem (base + i) = (zmodEquivFin k t).val) →
     ∃ y, ExecWithin w (NativeFreeLabel.code (2 ^ k) len) x y ((6 * len + 4) * 2 ^ k + 3) ∧
       y.mem = x.mem ∧
-        y.regs NativeFreeLabel.result = (tagNumbers k (baseOffset perm shift cap v)).val := by
+        y.regs NativeFreeLabel.result = (zmodEquivFin k (baseOffset perm shift cap v)).val := by
   let := tagWordOrder k
-  let : DecidableEq (Fin k → ZMod 2) := (tagWordOrder k).toDecidableEq
-  exact NativeFreeLabel.visit_exec (orderedTags k) (fun _ => 0)
+  exact NativeFreeLabel.visit_exec (tagWordOrderIso k) (fun _ => 0)
       (tagForbidden (incidences perm) (incidenceShift perm shift) (localShift shift))
       (tagForbidden_card _ _ _ (baseOffset_capacity cap)) v x address room size
 
@@ -67,14 +66,13 @@ theorem nativeOffsetVisit_exec {w base len : ℕ} (v : Fin n) (x : Data 7)
     (address : x.regs 0 = base) (room : Fits w (base + len))
     (size : Fits w (2 ^ tagBits (2 ^ j))) :
     let k := tagBits (2 ^ j)
-    letI : DecidableEq (Fin k → ZMod 2) := (tagWordOrder k).toDecidableEq
     let before := fun u => if u < v then step.geometry.offset u else 0
     let bad := tagForbidden (incidences A.base) (incidenceShift A.base A.tagShift)
       (localShift A.tagShift) v before
-    (∀ t, t ∈ bad ↔ ∃ i < len, x.mem (base + i) = (tagNumbers k t).val) →
+    (∀ t, t ∈ bad ↔ ∃ i < len, x.mem (base + i) = (zmodEquivFin k t).val) →
     ∃ y, ExecWithin w (NativeFreeLabel.code (2 ^ k) len) x y ((6 * len + 4) * 2 ^ k + 3) ∧
       y.mem = x.mem ∧
-        y.regs NativeFreeLabel.result = (tagNumbers k (step.geometry.offset v)).val := by
+        y.regs NativeFreeLabel.result = (zmodEquivFin k (step.geometry.offset v)).val := by
   have labels : step.geometry.offset = baseOffset A.base A.tagShift (tagBits_capacity _) := by
     rw [step.canonical]
     rfl

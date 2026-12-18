@@ -27,7 +27,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.OuterSearch
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable (E : ScheduleSearch.Evaluator)
 
@@ -91,32 +91,32 @@ variable {E} in
   encSum encCaller (encProd encCaller (ScheduleSearch.encState E))
 
 /-- Native positive starting guess from the measured input length. -/
-theorem initial_inSpace : ComputableInSpace (initial E) encNat (encState E)
+theorem initial_inSpace : ComputableInSpaceWithOutput (initial E) encNat (encState E)
     (fun N => (encNat N).length) := by
   space [initial, encState]
 
 attribute [local fun_prop] ScheduleSearch.encArgs_mk_budget in
 /-- Native block arguments are computed from the actual binary guess. -/
-theorem parameters_inSpace (P : Parameters) : ComputableInSpace (parameters P) encCaller
+theorem parameters_inSpace (P : Parameters) : ComputableInSpaceWithOutput (parameters P) encCaller
     ScheduleSearch.encArgs (fun a => (encCaller a).length) := by
   have := P.blockWidth_inSpace
   have := P.horizon_inSpace
   space [parameters]
 
 /-- Native stopping guard depends only on the returned Boolean option. -/
-theorem pending_inSpace : ComputableInSpace pending encCaller encBool
+theorem pending_inSpace : ComputableInSpaceWithOutput pending encCaller encBool
     (fun a => (encCaller a).length) := by
   space [pending]
 
 /-- One schedule-search request stores its actual runtime arguments. -/
-theorem request_inSpace (P : Parameters) : ComputableInSpace (request E P) encCaller
+theorem request_inSpace (P : Parameters) : ComputableInSpaceWithOutput (request E P) encCaller
     (encSilentOption (ScheduleSearch.encState E)) (fun a => (encCaller a).length) := by
   have := pending_inSpace
   have := budget_comp_linear (ScheduleSearch.initial_inSpace E) (parameters_inSpace P)
   space [request]
 
 /-- Native return handling charges the saved caller and the actual returned search state. -/
-theorem resume_inSpace : ComputableInSpace
+theorem resume_inSpace : ComputableInSpaceWithOutput
     (fun a : CallerState × ScheduleSearch.State E => resume E a.1 a.2)
     (encProd encCaller (ScheduleSearch.encState E)) encCaller
     (fun a => (encProd encCaller (ScheduleSearch.encState E) a).length) := by

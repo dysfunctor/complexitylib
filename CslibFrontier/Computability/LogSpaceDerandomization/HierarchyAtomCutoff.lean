@@ -21,18 +21,22 @@ root regularity, a recursive error bound or the global estimator.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.atomCap`: fixed input cap.
-* `Matrix.HierarchyParams.atomCutoff`: bounded scalar cutoff for estimated rows.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.atomCap`: fixed input cap.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.atomCutoff`: bounded scalar cutoff for estimated
+  rows.
 
 ## Main results
 
-* `Matrix.HierarchyParams.atomCutoff_eq`: agreement on the true nonnegative input range.
-* `Matrix.HierarchyParams.atomCutoff_le`: uniform bound for arbitrary real inputs.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.atomCutoff_eq`: agreement on the true nonnegative
+  input range.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.atomCutoff_le`: uniform bound for arbitrary real
+  inputs.
 -/
 
 public section
 
-namespace Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams
+open Matrix
 
 /-- Fixed source atom cap, strictly above the hierarchy input bound `k + 1` and `θ₂`.
 This is `B_Q` of [OpenAI2026LogSpace, Section 5.3], not a cap on raw matrices. -/
@@ -90,4 +94,4 @@ theorem atomCutoff_eq_zero_of_Q_eq_zero {d : ℝ} (hd : P.Q d = 0) :
         exact (min_le_right _ _).trans (by rw [max_eq_right (not_le.mp hd0).le]))
       _ = 0 := hd
 
-end Matrix.HierarchyParams
+end Cslib.LogSpaceDerandomization.HierarchyParams

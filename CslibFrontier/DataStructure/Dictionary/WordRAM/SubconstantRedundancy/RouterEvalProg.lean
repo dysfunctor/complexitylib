@@ -68,6 +68,8 @@ double-tabulation evaluator (`DoubleTabEvalProg`), and the trinomial polynomial 
 * `extractRouterSeed_eq_equiv`, `extractIdSeed_eq_equiv`, `extractNodeSeed_eq_equiv`,
   `extractRouterSeed_congr`, `extractIdSeed_congr`, `extractNodeSeed_congr`: exact equivalence
   and word-range framing laws for bitstream seed extraction.
+* `nodeHashSeedBits_succ_lt_eq`: non-leaf positive node-seed bit decomposition into
+  ID-compressor and child-router seed bits.
 * `RouterRoundValid.w_pos`, `RouterRoundValid.deg_eq`, `RouterRoundValid.of_modifies`,
   `RouterRoundValid.eval_eq_of_modifies`, `RouterRoundValid.scratch_disjoint_stream`,
   `RouterRoundValid.scratch_disjoint_clmul`: validity transport, seed/evaluator invariance, and
@@ -255,7 +257,9 @@ theorem extractIdSeed_eq_equiv (P : TreeSchedule) {ℓ streamBase seedBitOff n_c
   rw [arrowCongr_finCongr_extractBits, extractTrinomialSeed_eq_trinomialBitsEquiv hcl]
   dsimp only [trinomialDeg]
 
-private theorem nodeHashSeedBits_succ_lt_eq (P : TreeSchedule) {j : ℕ} (hlt : j + 1 < P.depth) :
+/-- At non-leaf positive levels `j + 1 < P.depth`, `P.nodeHashSeedBits (j + 1)` splits into ID
+compressor seed bits plus child router seed bits. -/
+theorem nodeHashSeedBits_succ_lt_eq (P : TreeSchedule) {j : ℕ} (hlt : j + 1 < P.depth) :
     P.nodeHashSeedBits (j + 1) =
       FeistelPerm.idCompressorSeedBits (P.idBits (j + 1)) (P.idCompRightUniv (j + 1)) +
         P.routerSeedBits (j + 1) := by

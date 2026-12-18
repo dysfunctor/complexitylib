@@ -42,7 +42,7 @@ example : (Compiler.toSatCNF sample Boolean.interpretation).length ≤
 -- The counter, on `sample`.
 example : ∃ (count : (Σ n, Circuit Boolean.signature n 1) → ℕ) (A e b : ℕ),
     count ⟨4, sample⟩ = 10 ∧
-    ComputableInO count (Boolean.encCircuit 1) encNat
+    ComputableInOWithOutput count (Boolean.encCircuit 1) encNat
       (fun c => 2 ^ (A * (c.2.size + 1) / Nat.sqrt (Nat.log 2 (c.2.size + 2))) *
         ((Boolean.encCircuit 1 c).length + 1) ^ e)
       (fun c => ((Boolean.encCircuit 1 c).length + 1) ^ b) := by

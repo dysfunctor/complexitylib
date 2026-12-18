@@ -26,7 +26,8 @@ import Mathlib.Tactic.Lemma
 # Lengths, comparisons and unary conversion within given bounds
 
 Routines that compute resource bounds from an input, with computability up to constants
-(`Turing.MultiTapeTM.ComputableInO`): the length of a bit word in binary, the comparison of two
+(`Turing.MultiTapeTM.ComputableInOWithOutput`): the length of a bit word in binary, the comparison
+of two
 unary numbers, and conversions between unary and binary. They are the building blocks of
 constructible resource bounds, of padding arguments and of the diagonal machines of the hierarchy
 theorems.
@@ -43,18 +44,22 @@ linear in the counted value.
 * `Turing.MultiTapeTM.two_pow_length_encNat_le`: the binary digits of `m` are logarithmic.
 * `Turing.MultiTapeTM.exists_pow_length_encNat_le`: every power of the number of binary digits of
   `m` is `O(m + 1)`.
-* `Turing.MultiTapeTM.ComputableInO.unary_halvings`: halving a unary number once per round and
+* `Turing.MultiTapeTM.ComputableInOWithOutput.unary_halvings`: halving a unary number once per round
+  and
   emitting a function of each value, within time and space linear in the number and the rounds.
-* `Turing.MultiTapeTM.ComputableInO.unaryToNat`: from unary to binary, within linear time and space.
-* `Turing.MultiTapeTM.ComputableInO.lengthNat`: the length of a bit word in binary, within linear
+* `Turing.MultiTapeTM.ComputableInOWithOutput.unaryToNat`: from unary to binary, within linear time
+  and space.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.lengthNat`: the length of a bit word in binary, within
+  linear
   time and space.
-* `Turing.MultiTapeTM.ComputableInO.unaryLe`: the comparison of unary numbers, within
+* `Turing.MultiTapeTM.ComputableInOWithOutput.unaryLe`: the comparison of unary numbers, within
   quadratic time and linear space.
-* `Turing.MultiTapeTM.ComputableInO.natToUnary`: from binary to unary, within time and space
+* `Turing.MultiTapeTM.ComputableInOWithOutput.natToUnary`: from binary to unary, within time and
+  space
   linear in the number converted, not in the length of its binary encoding.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM
 
@@ -145,16 +150,16 @@ private theorem computableTidilyInTimeAndSpace_halfBit :
       rcases Nat.mod_two_eq_zero_or_one k with h | h <;>
         simp [Nat.halfBit, Nat.succ_mod_two_eq_one_iff, h]
 
-namespace ComputableInO
+namespace ComputableInOWithOutput
 
 /-- **Repeated halving with emission.** From `(n, m)` in unary, round `i < m` emits
 `emit (n / 2 ^ i)` and the last value `n / 2 ^ m` is finished by `finish`, within time and space
 `O(n + m)` when `emit` and `finish` are linear in the value: the rounds cost
 `n + n / 2 + ⋯ ≤ 2 n` (`Nat.sum_div_two_pow_le`). -/
 theorem unary_halvings {emit finish : ℕ → List Bool}
-    (hemit : ComputableInO emit encUnary encBits (fun v => v) fun v => v)
-    (hfinish : ComputableInO finish encUnary encBits (fun v => v) fun v => v) :
-    ComputableInO
+    (hemit : ComputableInOWithOutput emit encUnary encBits (fun v => v) fun v => v)
+    (hfinish : ComputableInOWithOutput finish encUnary encBits (fun v => v) fun v => v) :
+    ComputableInOWithOutput
       (fun x : ℕ × ℕ => ((List.range x.2).map fun i => emit (x.1 / 2 ^ i)).flatten ++
         finish (x.1 / 2 ^ x.2))
       (encProd encUnary encUnary) encBits (fun x => x.1 + x.2) fun x => x.1 + x.2 := by
@@ -204,18 +209,19 @@ theorem unary_halvings {emit finish : ℕ → List Bool}
 /-- **From unary to binary**, by repeated halving, within linear time and space. Round `i` halves
 the counter `n / 2 ^ i` and emits its parity while it is positive (`Nat.flatten_map_range_halfBit`),
 so the rounds cost `O(n)` in total. -/
-theorem unaryToNat : ComputableInO (fun n : ℕ => n) encUnary encNat (fun n => n) fun n => n := by
+theorem unaryToNat : ComputableInOWithOutput (fun n : ℕ => n) encUnary encNat (fun n => n) fun n =>
+    n := by
   have hlen (n : ℕ) : (encUnary n).length = n := by simp [encUnary_apply]
-  have hbit : ComputableInO Nat.halfBit encUnary encBits (fun v => v) fun v => v :=
+  have hbit : ComputableInOWithOutput Nat.halfBit encUnary encBits (fun v => v) fun v => v :=
     of_bounds (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace
       computableTidilyInTimeAndSpace_halfBit) 12
       (fun n => by rw [hlen]; omega) (fun _ => Nat.zero_le _) fun n => by
         unfold Nat.halfBit
         split_ifs <;> enc_len
-  have hnil : ComputableInO (fun _ : ℕ => ([] : List Bool)) encUnary encBits (fun v => v)
+  have hnil : ComputableInOWithOutput (fun _ : ℕ => ([] : List Bool)) encUnary encBits (fun v => v)
       fun v => v :=
     (constZero _).mono 1 (fun n => by rw [hlen]; omega) fun _ => Nat.zero_le _
-  have hid : ComputableInO (fun n : ℕ => n) encUnary encUnary (fun n => n) fun n => n :=
+  have hid : ComputableInOWithOutput (fun n : ℕ => n) encUnary encUnary (fun n => n) fun n => n :=
     (of_eq fun _ => rfl).mono 1 (fun n => by rw [hlen]; omega) fun n => by rw [hlen]; omega
   refine (((unary_halvings hbit hnil).comp (hid.prod hid)).of_enc_eq (g := fun n : ℕ => n)
     (encC := encNat) fun n => ?_).mono 4 (fun n => ?_) (fun n => ?_)
@@ -226,13 +232,13 @@ theorem unaryToNat : ComputableInO (fun n : ℕ => n) encUnary encNat (fun n => 
   all_goals dsimp only; omega
 
 /-- The length of a bit word in binary, within linear time and space: the word is measured in
-unary and converted by `Turing.MultiTapeTM.ComputableInO.unaryToNat`. -/
-theorem lengthNat : ComputableInO (fun l : List Bool => l.length) encBits encNat
+unary and converted by `Turing.MultiTapeTM.ComputableInOWithOutput.unaryToNat`. -/
+theorem lengthNat : ComputableInOWithOutput (fun l : List Bool => l.length) encBits encNat
     (fun l => l.length) fun l => l.length :=
   (unaryToNat.comp lengthUnary).mono 2 (fun l => by omega) fun l => by omega
 
 /-- The comparison of unary numbers, by counting down, within quadratic time and linear space. -/
-theorem unaryLe : ComputableInO (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
+theorem unaryLe : ComputableInOWithOutput (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
     (encProd encUnary encUnary) encBool (fun p => ((encProd encUnary encUnary p).length + 1) ^ 2)
     fun p => (encProd encUnary encUnary p).length + 1 := by
   have hstep :=
@@ -262,7 +268,7 @@ theorem unaryLe : ComputableInO (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
     rw [List.take_replicate, hrep]
     enc_len
 
-end ComputableInO
+end ComputableInOWithOutput
 
 /-- Doubling a unary place value on every digit and emitting it at every digit one writes the
 number with those little-endian digits, scaled by the initial place value. -/
@@ -280,7 +286,8 @@ private theorem streamEmit_double (s : ℕ) (l : List Bool) :
 /-- **From binary to unary**, within linear time and space. The digits are read least
 significant first while a unary place value `2 ^ i` doubles, and the place value is emitted at
 every digit one. Round `i` costs `O(2 ^ i)`, so the rounds cost `O(n + 1)` in total. -/
-theorem ComputableInO.natToUnary : ComputableInO (fun n : ℕ => n) encNat encUnary
+theorem ComputableInOWithOutput.natToUnary :
+    ComputableInOWithOutput (fun n : ℕ => n) encNat encUnary
     (fun n => n) fun n => n := by
   obtain ⟨ci, hi⟩ := computableInTimeAndSpace_of_const (encIn := encNat) (encOut := encUnary) 1
   obtain ⟨ce, he⟩ := computableInTimeAndSpace_of_const
@@ -288,11 +295,12 @@ theorem ComputableInO.natToUnary : ComputableInO (fun n : ℕ => n) encNat encUn
   obtain ⟨c₀, hstep, -⟩ :=
     (ComputableInDegree.unaryAdd (ComputableInDegree.fst encUnary encBool)
       (ComputableInDegree.fst encUnary encBool) le_rfl le_rfl).inO_one
-  have hemit : ComputableInO (fun p : ℕ × Bool => if p.2 then p.1 else 0)
+  have hemit : ComputableInOWithOutput (fun p : ℕ × Bool => if p.2 then p.1 else 0)
       (encProd encUnary encBool) encUnary (fun p => (encProd encUnary encBool p).length)
       fun p => (encProd encUnary encBool p).length :=
-    ((ComputableInO.snd encUnary encBool).ite (ComputableInO.fst encUnary encBool)
-      (ComputableInO.const 0)).mono 2 (fun p => by split_ifs <;> omega)
+    ((ComputableInOWithOutput.snd encUnary encBool).ite
+      (ComputableInOWithOutput.fst encUnary encBool)
+      (ComputableInOWithOutput.const 0)).mono 2 (fun p => by split_ifs <;> omega)
       fun p => by split_ifs <;> omega
   obtain ⟨c₁, hemit, -⟩ := hemit
   have hstate (n j : ℕ) (hj : j ≤ (encNat n).length) :
@@ -342,7 +350,7 @@ theorem ComputableInO.natToUnary : ComputableInO (fun n : ℕ => n) encNat encUn
     have h₂ := length_encNat_le_self n
     have h₃ := hgeom (encNat n).length
     nlinarith
-  refine (ComputableInO.of_bounds hK
+  refine (ComputableInOWithOutput.of_bounds hK
     (K * (2 * ci + 2 * ce + 5 * D + 20) + 1)
     (fun n => ?_) (fun n => ?_) fun n => ?_)
   · exact (Nat.mul_le_mul_left K (hbound n)).trans (by nlinarith)

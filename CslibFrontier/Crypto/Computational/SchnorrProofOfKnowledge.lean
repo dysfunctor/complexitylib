@@ -130,7 +130,7 @@ theorem isPPTOn_schnorrKnowledgeExtractor {A : MaliciousProver (ℕ × F.Desc)}
     (hA : A.IsPPT (encProd encUnary F.encDesc)) :
     IsPPTOn (encProd (encProd encUnary F.encDesc) encBits) encBits
       (F.schnorrKnowledgeExtractor A) :=
-  isPPTOn_knowledgeExtractor F.isPPTOn_schnorrSampleChallenge
+  isPPTOn_knowledgeExtractor (enc := F.schnorrEncoding) F.isPPTOn_schnorrSampleChallenge
     F.computableInPolyTime_schnorrExtractWord hA
 
 /-- **Schnorr's protocol is a proof of knowledge of discrete logarithms.** At the security

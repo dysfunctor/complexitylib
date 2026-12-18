@@ -18,7 +18,6 @@ import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

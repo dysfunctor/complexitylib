@@ -32,6 +32,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.WordRAM.CodeSize
 import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
@@ -66,8 +67,9 @@ static-addressing 1-bit Boolean `CREW`-to-`LogspaceUniformNC` circuit compilatio
   states `crewRunMemPrefix sched initMem.mem t` along the run, so overflowing-in-general binary
   operations (`.add`, `.mul`, `.shiftLeft`) are genuinely inhabitable whenever reachable operands
   stay within `w` bits. `execWithin_compileCREWToWordRAM` unrolls any `T`-stage schedule of active
-  work `W` (statically eliding inactive processors) into a straight-line `rand`-free
-  `Code Basis.standard 12` AST of length `Θ(W + T)` running in at most `14 * W + 2 * T + 1`
+  work `W` into loop-free, `rand`-free code with data-dependent branches for indirect loads
+  and conditional selects. The assembled size is at most `16 * W + 2 * T + 1`. Execution takes
+  at most `14 * W + 2 * T + 1`
   instructions (`ExecWithin`), using `[M, M + P)` as a Pass 1 scratch buffer while preserving
   `[0, M)` — an original per-schedule non-uniform lowering rather than an `O(1)`-code-size uniform
   `WordRAM` interpreter.
@@ -148,8 +150,9 @@ static-addressing 1-bit Boolean `CREW`-to-`LogspaceUniformNC` circuit compilatio
 * `Cslib.Circuits.Boolean.ParallelMSF.greedy_makespan_le_of_crewSchedule`,
   `Cslib.Circuits.Boolean.ParallelMSF.exists_brentSchedule_of_crewSchedule`: Brent work-span
   scheduling bounds on `CREW` active-task DAGs ([Brent1974], Lemma 2).
-* `Cslib.Circuits.Boolean.ParallelMSF.execWithin_compileCREWToWordRAM`: per-schedule work-time
-  `WordRAM` unrolling (`14 * W + 2 * T + 1` instructions, `rand`-free, `Θ(W + T)` code size) of
+* `Cslib.Circuits.Boolean.ParallelMSF.size_compileCREWToWordRAM`,
+  `Cslib.Circuits.Boolean.ParallelMSF.execWithin_compileCREWToWordRAM`: per-schedule work-time
+  `WordRAM` unrolling (`14 * W + 2 * T + 1` instructions, `rand`-free, `Θ(W + T + 1)` code size) of
   any static-write synchronous `CREW` schedule under reachable-state non-overflow
   (`CREWScheduleFits`).
 * `Cslib.Circuits.Boolean.ParallelMSF.crewRunMem_pointerJump_eq_iterate`,
@@ -985,7 +988,7 @@ theorem canonicalMSFMask_map_weightedEdges {n : ℕ} (es : List (WeightedEdge n 
 
 section LogSpaceMSF
 
-open _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 private theorem bits_getElem?_getD_eq_testBit (n k : ℕ) :
     n.bits[k]?.getD false = n.testBit k := by
@@ -1012,7 +1015,7 @@ private theorem length_encOption_encBool_le (o : Option Bool) :
   rcases o with _ | b <;> simp
 
 private theorem natLtStep_inSpace :
-    ComputableInSpace natLtStep
+    ComputableInSpaceWithOutput natLtStep
       (encProd (encProd encNat encBool) (encProd encNat encNat))
       (encOption (encProd encNat encBool))
       (fun p => (encProd encNat encBool p.fst).length +
@@ -1022,7 +1025,7 @@ private theorem natLtStep_inSpace :
         Nat.log2 (encProd encNat encNat p.snd).length) := .refl _
   have hbit {f : ℕ × ℕ → ℕ}
       (hf : ComputableInLogSpace f (encProd encNat encNat) encNat) :
-      ComputableInSpace (fun p : (ℕ × Bool) × (ℕ × ℕ) => (encNat (f p.snd))[p.fst.fst]?)
+      ComputableInSpaceWithOutput (fun p : (ℕ × Bool) × (ℕ × ℕ) => (encNat (f p.snd))[p.fst.fst]?)
         (encProd (encProd encNat encBool) (encProd encNat encNat)) (encOption encBool)
         (fun p => (encProd encNat encBool p.fst).length +
           Nat.log2 (encProd encNat encNat p.snd).length) := by
@@ -1042,7 +1045,7 @@ private theorem computableInLogSpace_natLt :
       (encProd encNat encNat) encBool := by
   let traj (p : ℕ × ℕ) (j : ℕ) : ℕ × Bool := (j, decide (p.fst % 2 ^ j < p.snd % 2 ^ j))
   let steps (p : ℕ × ℕ) : ℕ := max p.fst.bits.length p.snd.bits.length
-  have hloop := ComputableInSpace.loopWith (encA := encProd encNat encNat)
+  have hloop := ComputableInSpaceWithOutput.loopWith (encA := encProd encNat encNat)
     (encR := encProd encNat encBool) (step := natLtStep) (init := fun _ => (0, false))
     (S := fun _ => 0) (B := fun p => 3 * (Nat.log2 (encProd encNat encNat p).length + 2))
     traj steps (budget_const (0, false)) natLtStep_inSpace
@@ -1082,7 +1085,7 @@ private theorem computableInLogSpace_natLt :
       have hj_le : j ≤ (encProd encNat encNat p).length := by enc_len [steps, encNat_apply] at hj ⊢
       have hnat := length_encNat_le_log2 hj_le
       enc_len [traj] at hnat ⊢)
-  have hres : ComputableInSpace (fun p : ℕ × ℕ => (traj p (steps p)).snd)
+  have hres : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => (traj p (steps p)).snd)
       (encProd encNat encNat) encBool (fun p => Nat.log2 (encProd encNat encNat p).length) :=
     (snd' hloop).weaken ⟨10, fun p => by dsimp only; omega⟩
   refine hres.computableInLogSpace.congr_fun fun p => ?_
@@ -1148,9 +1151,9 @@ private theorem computableInLogSpace_natDivMod_bounded {α : Type} {encA : α �
         else (0, 0))
       (encProd encNat encA) (encProd encNat encNat) := by
   obtain ⟨AN, DN, hAN⟩ := hN_poly.exists_le
-  have hN2_sp : ComputableInSpace (fun a => N a * N a) encA encNat
+  have hN2_sp : ComputableInSpaceWithOutput (fun a => N a * N a) encA encNat
       (fun a => Nat.log2 (encA a).length + 1) := by
-    have hNs : ComputableInSpace N encA encNat (fun a => Nat.log2 (encA a).length + 1) :=
+    have hNs : ComputableInSpaceWithOutput N encA encNat (fun a => Nat.log2 (encA a).length + 1) :=
       (hN.inSpace_of_length_log ⟨Nat.size AN + 2 * DN + 2, fun a => by
         have := length_encNat_le_of_le_mul_pow (hAN a)
         have h1 : 1 ≤ Nat.log2 (encA a).length + 1 := Nat.le_add_left _ _
@@ -1184,7 +1187,7 @@ private theorem computableInLogSpace_natDivMod_bounded {α : Type} {encA : α �
       (ComputableInLogSpace.fst encNat encA).restrict _
     have hN_log : ComputableInLogSpace (fun x => N x.val.snd) encSub encNat :=
       (hN.comp (ComputableInLogSpace.snd encNat encA)).restrict _
-    have hk_sp : ComputableInSpace (fun x => x.val.fst) encSub encNat
+    have hk_sp : ComputableInSpaceWithOutput (fun x => x.val.fst) encSub encNat
         (fun x => Nat.log2 (encSub x).length) :=
       hk_log.inSpace_of_length_log ⟨Nat.size A2 + 2 * D2 + 2, fun x => by
         have hlt : x.val.fst < N x.val.snd * N x.val.snd := of_decide_eq_true x.property
@@ -1194,7 +1197,7 @@ private theorem computableInLogSpace_natDivMod_bounded {α : Type} {encA : α �
         have h3 := hlog_le x
         have h4 : 1 ≤ Nat.log2 (encSub x).length + 1 := Nat.le_add_left _ _
         nlinarith⟩
-    have hN_sp : ComputableInSpace (fun x => N x.val.snd) encSub encNat
+    have hN_sp : ComputableInSpaceWithOutput (fun x => N x.val.snd) encSub encNat
         (fun x => Nat.log2 (encSub x).length) :=
       hN_log.inSpace_of_length_log ⟨Nat.size AN + 2 * DN + 2, fun x => by
         have h1 := length_encNat_le_of_le_mul_pow (hAN x.val.snd)
@@ -1382,11 +1385,11 @@ private theorem computableInLogSpace_thresholdUSTCON :
       encWeightedGraphEdgeQuery encUnary :=
     (ComputableInLogSpace.unaryMulConst 2 hclamp_U).congr_fun fun q => by omega
   have ht_U := ComputableInLogSpace.unaryAdd hs_U (ComputableInLogSpace.const 1)
-  have hN2_sp : ComputableInSpace
+  have hN2_sp : ComputableInSpaceWithOutput
       (fun q : WeightedGraphEdgeQuery => (2 * q.edges.length) * (2 * q.edges.length))
       encWeightedGraphEdgeQuery encNat
       (fun q => Nat.log2 (encWeightedGraphEdgeQuery q).length + 1) := by
-    have hNs : ComputableInSpace (fun q : WeightedGraphEdgeQuery => 2 * q.edges.length)
+    have hNs : ComputableInSpaceWithOutput (fun q : WeightedGraphEdgeQuery => 2 * q.edges.length)
         encWeightedGraphEdgeQuery encNat
         (fun q => Nat.log2 (encWeightedGraphEdgeQuery q).length + 1) :=
       (hN_N.inSpace_of_length_log ⟨4, fun q => by
@@ -1622,7 +1625,7 @@ private abbrev encMSFReg : ((ℕ × ℕ) × Bool) ↪ List Bool :=
   encProd (encProd encNat encNat) encBool
 
 private theorem msfWeightLeStep_inSpace :
-    ComputableInSpace msfWeightLeStep
+    ComputableInSpaceWithOutput msfWeightLeStep
       (encProd encMSFReg encWeightedGraphWeightBound) (encOption encMSFReg)
       (fun p => (encMSFReg p.fst).length +
         Nat.log2 (encWeightedGraphWeightBound p.snd).length) := by
@@ -1639,7 +1642,7 @@ private theorem msfWeightLeStep_inSpace :
         (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
           encWeightedGraphWeightBound p.snd)
         (encProd encMSFReg encWeightedGraphWeightBound) encBits)).congr_fun fun _ => rfl
-  have hL : ComputableInSpace
+  have hL : ComputableInSpaceWithOutput
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         (encWeightedGraphWeightBound p.snd).length)
       (encProd encMSFReg encWeightedGraphWeightBound) encNat
@@ -1656,7 +1659,7 @@ private theorem msfWeightLeStep_inSpace :
       (by logspace : ComputableInLogSpace (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         (p.fst.fst.fst, p.snd)) (encProd encMSFReg encWeightedGraphWeightBound)
         (encProd encNat encWeightedGraphWeightBound))).congr_fun fun _ => rfl
-  have hcol : ComputableInSpace
+  have hcol : ComputableInSpaceWithOutput
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         msfColSum p.snd.numVerts p.snd.edges p.fst.fst.fst)
       (encProd encMSFReg encWeightedGraphWeightBound) encNat
@@ -1673,7 +1676,7 @@ private theorem msfWeightLeStep_inSpace :
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         (encNat p.snd.weightBound, p.fst.fst.fst))
       (encProd encMSFReg encWeightedGraphWeightBound) (encProd encBits encNat) := by logspace
-  have hbOpt : ComputableInSpace
+  have hbOpt : ComputableInSpaceWithOutput
       (fun p : ((ℕ × ℕ) × Bool) × WeightedGraphWeightBound =>
         (encNat p.snd.weightBound)[p.fst.fst.fst]?)
       (encProd encMSFReg encWeightedGraphWeightBound) (encOption encBool)
@@ -1771,7 +1774,7 @@ private theorem computableInLogSpace_msfWeightLe :
     refine List.map_congr_left fun i _ => ?_
     simp only [Function.comp_apply]
     cases canonicalMSFEdgeSelected inst.numVerts inst.edges i <;> simp
-  have hloop := ComputableInSpace.loopWith (encA := encWeightedGraphWeightBound)
+  have hloop := ComputableInSpaceWithOutput.loopWith (encA := encWeightedGraphWeightBound)
     (encR := encMSFReg)
     (step := msfWeightLeStep) (init := fun _ => ((0, 0), true))
     (S := fun _ => 0)
@@ -1824,7 +1827,7 @@ private theorem computableInLogSpace_msfWeightLe :
         omega
       have hsz_c := length_encNat_le_log2 hc_le
       enc_len [traj, encMSFReg])
-  have hres : ComputableInSpace (fun inst => (traj inst (steps inst)).snd)
+  have hres : ComputableInSpaceWithOutput (fun inst => (traj inst (steps inst)).snd)
       encWeightedGraphWeightBound encBool
       (fun inst => Nat.log2 (encWeightedGraphWeightBound inst).length) :=
     (snd' hloop).weaken ⟨40, fun inst => by dsimp only; omega⟩
@@ -2931,20 +2934,57 @@ private theorem execWithin_compileStageList {P M T w : ℕ} (sched : Fin T → C
     omega
 
 /-- Per-schedule two-pass write-buffered unrolling of a static-write synchronous `CREW` schedule
-into a straight-line deterministic `rand`-free `Cslib.WordRAM.Code Basis.standard 12` of code
-length `Θ(W + T)` (statically filtering inactive processors; Pass 1 buffers outputs in `[M, M + P)`
-while preserving `[0, M)`). -/
+into loop-free deterministic `rand`-free code. Inactive processors are filtered statically.
+Indirect loads and conditional selects emit data-dependent branches. Pass 1 buffers outputs
+in `[M, M + P)` while preserving `[0, M)`. -/
 def compileCREWToWordRAM {P M T : ℕ}
     (sched : Fin T → CREWStage P M) : Code Basis.standard 12 :=
   compileStageList sched (List.finRange T)
+
+private theorem size_compileStage {P M : ℕ} (stage : CREWStage P M) :
+    7 * crewStageWork stage + 2 ≤ (compileStage stage).size ∧
+      (compileStage stage).size ≤ 16 * crewStageWork stage + 2 := by
+  have hpasses (ps : List (Fin P × ℕ)) :
+      7 * ps.length + 2 ≤ (compilePass1 stage ps).size + (compilePass2 stage ps).size ∧
+        (compilePass1 stage ps).size + (compilePass2 stage ps).size ≤ 16 * ps.length + 2 := by
+    induction ps with
+    | nil => simp [compilePass1, compilePass2]
+    | cons pk ps ih =>
+      obtain ⟨p, k⟩ := pk
+      simp only [compilePass1, compilePass2, Code.size_seq, Code.size_op, List.length_cons]
+      have hop : 1 ≤ (compileCREWOp (stage.op p)).size ∧
+          (compileCREWOp (stage.op p)).size ≤ 10 := by
+        cases stage.op p <;>
+          simp only [compileCREWOp, Code.size_seq, Code.size_op, Code.size_branch] <;> decide
+      omega
+  simpa only [compileStage, Code.size_seq, List.length_zipIdx, crewStageWork] using
+    hpasses ((List.finRange P).filter fun p => stage.active p).zipIdx
+
+/-- Assembled size counts both arms of each branch. Each active task costs 7 to 16
+instructions, each stage has two pass terminators, and the schedule has a final no-op. -/
+theorem size_compileCREWToWordRAM {P M T : ℕ} (sched : Fin T → CREWStage P M) :
+    7 * crewActiveWork sched + 2 * T + 1 ≤ (compileCREWToWordRAM sched).size ∧
+      (compileCREWToWordRAM sched).size ≤ 16 * crewActiveWork sched + 2 * T + 1 := by
+  have h (ts : List (Fin T)) :
+      7 * (ts.map fun t => crewStageWork (sched t)).sum + 2 * ts.length + 1 ≤
+        (compileStageList sched ts).size ∧
+      (compileStageList sched ts).size ≤
+        16 * (ts.map fun t => crewStageWork (sched t)).sum + 2 * ts.length + 1 := by
+    induction ts with
+    | nil => simp [compileStageList]
+    | cons t ts ih =>
+      simp only [compileStageList, Code.size_seq, List.map_cons, List.sum_cons, List.length_cons]
+      have := size_compileStage (sched t)
+      omega
+  simpa only [compileCREWToWordRAM, crewActiveWork, List.length_finRange] using h (List.finRange T)
 
 /-- **Per-schedule work-time `WordRAM` lowering of static-write synchronous `CREW` schedules**
 (original two-pass unroller implementing the work-time principle of [Brent1974], Lemma 2): for any
 `T`-stage static-write `CREW` schedule of active work `W` (`active`, `writeAddr`, and `op` are
 data-independent; no indirect or runtime-conditional writes), `compileCREWToWordRAM sched` unrolls
-all `T` stages and `W` active operations into a straight-line `rand`-free
-`Cslib.WordRAM.Code Basis.standard 12` AST of length `Θ(W + T)` (not an `O(1)`-code-size uniform
-`WordRAM` interpreter). On every initial memory `initMem` satisfying `MemRepresents M w initMem`
+all `T` stages and `W` active operations into loop-free `rand`-free code with conditional
+branches. See `size_compileCREWToWordRAM` for the separate code-size bound. On every initial
+memory `initMem` satisfying `MemRepresents M w initMem`
 and reachable-state non-overflow `CREWScheduleFits sched w initMem.mem`, it executes within
 `14 * W + 2 * T + 1` instructions (`ExecWithin`), using `[M, M + P)` as a Pass 1 scratch buffer
 while preserving `[0, M)` and computing the exact final memory state `crewRunMem`. -/
@@ -3096,6 +3136,9 @@ under pairwise `DisjointWrites`. -/
 structure UniformBoolCREWFamily (k : ℕ) where
   /-- Number of shared 1-bit memory cells for input length `n` (at least `max n 1`). -/
   memCells : ℕ → ℕ
+  /-- Initial value of each non-input cell. With `true`, an unwritten scratch cell
+  supplies a permanent guard for unconditional writes, even on the all-zero input. -/
+  scratchInit : Bool := false
   /-- Number of processors for input length `n` (at least `1`). -/
   numProcs : ℕ → ℕ
   /-- Number of synchronous stages for input length `n`. -/
@@ -3131,26 +3174,27 @@ structure UniformBoolCREWFamily (k : ℕ) where
   poly_memCells : PolynomiallyBounded memCells
   poly_numProcs : PolynomiallyBounded numProcs
   /-- Linear-workspace (`L`-uniform) description of all geometry and per-processor schedules. -/
-  inSpace_memCells : ComputableInSpace memCells encNat encNat (fun n => (encNat n).length)
-  inSpace_numProcs : ComputableInSpace numProcs encNat encNat (fun n => (encNat n).length)
-  inSpace_numStages : ComputableInSpace numStages encNat encNat (fun n => (encNat n).length)
-  inSpace_outCell : ComputableInSpace outCell encNat encNat (fun n => (encNat n).length)
-  inSpace_active : ComputableInSpace
+  inSpace_memCells : ComputableInSpaceWithOutput memCells encNat encNat (fun n => (encNat n).length)
+  inSpace_numProcs : ComputableInSpaceWithOutput numProcs encNat encNat (fun n => (encNat n).length)
+  inSpace_numStages :
+    ComputableInSpaceWithOutput numStages encNat encNat (fun n => (encNat n).length)
+  inSpace_outCell : ComputableInSpaceWithOutput outCell encNat encNat (fun n => (encNat n).length)
+  inSpace_active : ComputableInSpaceWithOutput
     (fun s : CREWIndex => active s.inputLen s.stage s.proc)
     encCREWIndex encBool (fun s => (encCREWIndex s).length)
-  inSpace_condCell : ComputableInSpace
+  inSpace_condCell : ComputableInSpaceWithOutput
     (fun s : CREWIndex => condCell s.inputLen s.stage s.proc)
     encCREWIndex encNat (fun s => (encCREWIndex s).length)
-  inSpace_writeCell : ComputableInSpace
+  inSpace_writeCell : ComputableInSpaceWithOutput
     (fun s : CREWIndex => writeCell s.inputLen s.stage s.proc)
     encCREWIndex encNat (fun s => (encCREWIndex s).length)
-  inSpace_valOp : ComputableInSpace
+  inSpace_valOp : ComputableInSpaceWithOutput
     (fun s : CREWIndex => valOp s.inputLen s.stage s.proc)
     encCREWIndex encOp (fun s => (encCREWIndex s).length)
-  inSpace_arg1 : ComputableInSpace
+  inSpace_arg1 : ComputableInSpaceWithOutput
     (fun s : CREWIndex => arg1 s.inputLen s.stage s.proc)
     encCREWIndex encNat (fun s => (encCREWIndex s).length)
-  inSpace_arg2 : ComputableInSpace
+  inSpace_arg2 : ComputableInSpaceWithOutput
     (fun s : CREWIndex => arg2 s.inputLen s.stage s.proc)
     encCREWIndex encNat (fun s => (encCREWIndex s).length)
 
@@ -3165,7 +3209,7 @@ structure UniformBoolCREWFamily (k : ℕ) where
 /-- Synchronous Boolean `CREW` memory state after `t` stages on input `x : BitString n`. -/
 @[expose] def UniformBoolCREWFamily.evalMem {k : ℕ} (F : UniformBoolCREWFamily k)
     {n : ℕ} (x : BitString n) : ℕ → ℕ → Bool
-  | 0, a => if h : a < n then x ⟨a, h⟩ else false
+  | 0, a => if h : a < n then x ⟨a, h⟩ else F.scratchInit
   | t + 1, a =>
     let prev := F.evalMem x t
     let writer? := (List.range (F.numProcs n)).find? fun p =>
@@ -3191,7 +3235,7 @@ structure UniformBoolCREWFamily (k : ℕ) where
 
 section StockmeyerVishkin
 
-open Cslib.Circuits.Circuit _root_.Turing.MultiTapeTM.ComputableInSpace
+open Cslib.Circuits.Circuit _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 private def svCell (M : ℕ) (hM : 0 < M) (c : ℕ) : Fin M :=
   if h : c < M then ⟨c, h⟩ else ⟨0, hM⟩
@@ -3433,7 +3477,7 @@ private def svInitCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
     Circuit signature n (F.memCells n) :=
   (Circuit.wiring signature fun a : Fin (F.memCells n) =>
       if h : a.val < n then Fin.castAdd 1 ⟨a.val, h⟩ else Fin.natAdd n 0).comp
-    ((Circuit.id signature n).append (Formula.const false).toCircuit)
+    ((Circuit.id signature n).append (Formula.const F.scratchInit).toCircuit)
 
 private theorem size_svInitCircuit {k : ℕ} (F : UniformBoolCREWFamily k) (n : ℕ) :
     (svInitCircuit F n).size = 1 := by
@@ -3516,11 +3560,11 @@ private theorem depth_svCircuit_le {k : ℕ} (F : UniformBoolCREWFamily k) :
 
 private theorem linearSpaceCodeOn_svOpFormula {α : Type} {enc : α ↪ List Bool}
     {P : α → Prop} {n : α → ℕ}
-    (hn : ComputableInSpace n enc encNat fun a => (enc a).length)
-    {op : α → Op} (hop : ComputableInSpace op enc encOp fun a => (enc a).length)
+    (hn : ComputableInSpaceWithOutput n enc encNat fun a => (enc a).length)
+    {op : α → Op} (hop : ComputableInSpaceWithOutput op enc encOp fun a => (enc a).length)
     {w₁ w₂ : (a : α) → P a → Fin (n a)} {f₁ f₂ : α → ℕ}
-    (hf₁ : ComputableInSpace f₁ enc encNat fun a => (enc a).length)
-    (hf₂ : ComputableInSpace f₂ enc encNat fun a => (enc a).length)
+    (hf₁ : ComputableInSpaceWithOutput f₁ enc encNat fun a => (enc a).length)
+    (hf₂ : ComputableInSpaceWithOutput f₂ enc encNat fun a => (enc a).length)
     (heq₁ : ∀ a (h : P a), f₁ a = (w₁ a h).val)
     (heq₂ : ∀ a (h : P a), f₂ a = (w₂ a h).val) :
     LinearSpaceCodeOn P (fun a h => (svOpFormula (op a) (w₁ a h) (w₂ a h)).toCircuit)
@@ -3535,16 +3579,16 @@ private theorem linearSpaceCodeOn_svOpFormula {α : Type} {enc : α ↪ List Boo
         enc encOp := fun hQ =>
     LinearSpaceCodeOn.formula_input (fun a h => w₂ a (hQ a h)) hn f₂ hf₂
       (fun a h => heq₂ a (hQ a h))
-  refine (LinearSpaceCodeOn.dite (by space : ComputableInSpace
+  refine (LinearSpaceCodeOn.dite (by space : ComputableInSpaceWithOutput
       (fun a => decide (op a = .const false)) enc encBool fun a => (enc a).length)
     (LinearSpaceCodeOn.formula_const false hn)
-    (LinearSpaceCodeOn.dite (by space : ComputableInSpace
+    (LinearSpaceCodeOn.dite (by space : ComputableInSpaceWithOutput
         (fun a => decide (op a = .const true)) enc encBool fun a => (enc a).length)
       (LinearSpaceCodeOn.formula_const true hn)
-      (LinearSpaceCodeOn.dite (by space : ComputableInSpace
+      (LinearSpaceCodeOn.dite (by space : ComputableInSpaceWithOutput
           (fun a => decide (op a = .not)) enc encBool fun a => (enc a).length)
         ((h1 fun _ h => h.1.1.1).formula_not)
-        (LinearSpaceCodeOn.dite (by space : ComputableInSpace
+        (LinearSpaceCodeOn.dite (by space : ComputableInSpaceWithOutput
             (fun a => decide (op a = .and)) enc encBool fun a => (enc a).length)
           ((h1 fun _ h => h.1.1.1.1).formula_and (h2 fun _ h => h.1.1.1.1))
           ((h1 fun _ h => h.1.1.1.1).formula_or (h2 fun _ h => h.1.1.1.1)))))).of_code_eq
@@ -3568,10 +3612,10 @@ private theorem linearSpaceCodeOn_svProcLeaf {k : ℕ} (F : UniformBoolCREWFamil
       q.2 < F.numProcs q.1.1.1
   let svC (q : ((ℕ × ℕ) × ℕ) × ℕ) (c : ℕ) : Fin (F.memCells q.1.1.1) :=
     svCell (F.memCells q.1.1.1) (memCells_pos F q.1.1.1) c
-  have hM : ComputableInSpace (fun q : ((ℕ × ℕ) × ℕ) × ℕ => F.memCells q.1.1.1)
+  have hM : ComputableInSpaceWithOutput (fun q : ((ℕ × ℕ) × ℕ) × ℕ => F.memCells q.1.1.1)
       encQ encNat fun q => (encQ q).length :=
     budget_comp_linear F.inSpace_memCells (by space)
-  have hidx : ComputableInSpace
+  have hidx : ComputableInSpaceWithOutput
       (fun q : ((ℕ × ℕ) × ℕ) × ℕ => CREWIndex.mk q.1.1.1 q.1.1.2 q.2)
       encQ encCREWIndex fun q => (encQ q).length :=
     encCREWIndex_mk_budget (by space) (by space) (by space)
@@ -3579,7 +3623,7 @@ private theorem linearSpaceCodeOn_svProcLeaf {k : ℕ} (F : UniformBoolCREWFamil
   have hwc := budget_comp_linear F.inSpace_writeCell hidx
   let cond : ((ℕ × ℕ) × ℕ) × ℕ → Bool :=
     fun q => F.active q.1.1.1 q.1.1.2 q.2 && decide (F.writeCell q.1.1.1 q.1.1.2 q.2 = q.1.2)
-  have hcond_in : ComputableInSpace cond encQ encBool fun q => (encQ q).length := by
+  have hcond_in : ComputableInSpaceWithOutput cond encQ encBool fun q => (encQ q).length := by
     space [cond]
   have hcin : LinearSpaceCodeOn (fun q => Pq q ∧ cond q = true)
       (fun q _ => (Formula.input (σ := signature)
@@ -3616,10 +3660,10 @@ private theorem linearSpaceCodeOn_svCellCircuit {k : ℕ} (F : UniformBoolCREWFa
   let encP := encProd (encProd encNat encNat) encNat
   let Pp : (ℕ × ℕ) × ℕ → Prop := fun p =>
     (True ∧ p.1.2 < F.numStages p.1.1) ∧ p.2 < F.memCells p.1.1
-  have hM : ComputableInSpace (fun p : (ℕ × ℕ) × ℕ => F.memCells p.1.1)
+  have hM : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ) × ℕ => F.memCells p.1.1)
       encP encNat fun p => (encP p).length :=
     budget_comp_linear F.inSpace_memCells (by space)
-  have hP : ComputableInSpace (fun p : (ℕ × ℕ) × ℕ => F.numProcs p.1.1)
+  have hP : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ) × ℕ => F.numProcs p.1.1)
       encP encNat fun p => (encP p).length :=
     budget_comp_linear F.inSpace_numProcs (by space)
   have hIn (m : ℕ) (i : Fin m) : LinearSpaceCodeOn Pp
@@ -3653,7 +3697,7 @@ private theorem linearSpaceCode_svInitCircuit {k : ℕ} (F : UniformBoolCREWFami
       (fun _ _ a => by split_ifs <;> rfl))
     (LinearSpaceCodeOn.append arity_le_two
       (LinearSpaceCodeOn.id (by space))
-      (LinearSpaceCodeOn.formula_const false (by space)))
+      (LinearSpaceCodeOn.formula_const F.scratchInit (by space)))
 
 private theorem computableInLogSpace_svCircuit {k : ℕ} (F : UniformBoolCREWFamily k) :
     ComputableInLogSpace (fun n => (⟨n, svCircuit F n⟩ : Σ n, Circuit signature n 1))

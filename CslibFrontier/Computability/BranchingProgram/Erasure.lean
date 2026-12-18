@@ -85,7 +85,9 @@ variable [Fintype S] [DecidableEq S] [Fintype A]
   | 0 => fun x => if x = start then 1 else 0
   | t + 1 => fun y => incoming (δ t) (copies t) y ⌈/⌉ d t
 
-/-- Total number of simulator states at layer `t` in the optimal construction. -/
+/-- Sum of the layer multiplicities. This is the optimal simulator width for positive
+capacities. For a zero capacity it is only a totalized recurrence. Ceiling division by
+zero returns zero even when the required embedding is impossible. -/
 @[expose] def width (t : ℕ) : ℕ := ∑ y, copies δ start d t y
 
 omit [Fintype S] in

@@ -22,7 +22,8 @@ single multi-tape Turing machine running simultaneously in polynomial time and
 ## Module layout
 
 * `CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.SimultaneousBridges`:
-  configuration counting upgrade (`ComputableInSpace` to simultaneous `ComputableInO`) and
+  configuration counting upgrade (`ComputableInSpaceWithOutput` to simultaneous
+  `ComputableInOWithOutput`) and
   multi-pass `QueryMachine` simultaneous time-space simulation.
 * `CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Combinatorics`:
   packed Toeplitz-seed generator, Cauchy–Schwarz per-level seed existence, row-`ℓ¹` telescoping,
@@ -33,7 +34,8 @@ single multi-tape Turing machine running simultaneously in polynomial time and
 * `CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Trajectory`:
   exact step-by-step execution, candidate search, and halting acceptance-tally analysis.
 * `CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Certificates`:
-  simultaneous `ComputableInO` and `ComputableInSpace` resource certificates for `nisanQM`.
+  simultaneous `ComputableInOWithOutput` and `ComputableInSpaceWithOutput` resource certificates for
+  `nisanQM`.
 * `CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Main`:
   acceptance-probability approximation, polynomial total-time bound, and headline `SC²` / `SC`
   inclusions.

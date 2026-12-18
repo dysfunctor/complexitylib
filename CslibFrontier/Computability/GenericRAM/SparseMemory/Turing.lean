@@ -21,7 +21,7 @@ The association list is encoded as a list of encoded address/value pairs. Equali
 search and filtering are implemented by the existing native multitape-machine calculus. No
 memory operation is an oracle. Bounds depend on encoded address lengths, rather than allocating
 space up to the numeric address. The cost functions are asymptotic bound expressions for
-`ComputableInO`, not exact native step counts: one finite machine and a constant factor
+`ComputableInOWithOutput`, not exact native step counts: one finite machine and a constant factor
 work for all inputs, for each fixed choice of address and value encodings.
 
 ## Main definitions
@@ -44,7 +44,7 @@ work for all inputs, for each fixed choice of address and value encodings.
 ## References
 
 Uses Mathlib's association lists and Christian Reitwiessner's encoded native multitape-machine
-calculus (`ComputableInO.eq`, `findWith`, and `filterWith`).
+calculus (`ComputableInOWithOutput.eq`, `findWith`, and `filterWith`).
 -/
 
 @[expose] public section
@@ -52,7 +52,7 @@ calculus (`ComputableInO.eq`, `findWith`, and `filterWith`).
 namespace Cslib.GenericRAM.SparseMemory
 
 open Turing.MultiTapeTM
-open ComputableInO
+open ComputableInOWithOutput
 
 variable {Address Value : Type}
 variable (encA : Address ↪ List Bool) (encV : Value ↪ List Bool)
@@ -205,7 +205,7 @@ theorem scanSpace_le_linear (q : Address × SparseMemory Address Value) :
   enc_len [queryEncoding] at h ⊢
 
 private theorem entries_inO :
-    ComputableInO (fun q : Address × SparseMemory Address Value => entries q.2)
+    ComputableInOWithOutput (fun q : Address × SparseMemory Address Value => entries q.2)
       (queryEncoding encA encV) (encList (encProd encA encV))
       (fun q => (queryEncoding encA encV q).length) fun q => (queryEncoding encA encV q).length :=
   (snd encA (encoding encA encV)).of_enc_eq fun _ => rfl
@@ -213,7 +213,7 @@ private theorem entries_inO :
 variable [DecidableEq Address]
 
 private theorem compare_inO :
-    ComputableInO (fun q : Address × (Address × Value) => decide (q.1 = q.2.1))
+    ComputableInOWithOutput (fun q : Address × (Address × Value) => decide (q.1 = q.2.1))
       (encProd encA (encProd encA encV)) encBool (compareTime encA encV)
       (compareSpace encA encV) := by
   convert eq' (fst encA (encProd encA encV)) (snd encA (encProd encA encV)).fst' using 1 <;>
@@ -221,7 +221,7 @@ private theorem compare_inO :
 
 /-- A native multitape machine searches the finite store, with parameterized time and space. -/
 theorem find_inO :
-    ComputableInO
+    ComputableInOWithOutput
       (fun q : Address × SparseMemory Address Value =>
         (entries q.2).find? (fun e => decide (q.1 = e.1)))
       (queryEncoding encA encV) (encSilentOption (encProd encA encV))
@@ -233,7 +233,7 @@ theorem find_inO :
 
 /-- Filtering implements erasure using the same parameterized scan bounds. -/
 theorem erase_entries_inO :
-    ComputableInO
+    ComputableInOWithOutput
       (fun q : Address × SparseMemory Address Value =>
         (entries q.2).filter (fun e => decide (q.1 ≠ e.1)))
       (queryEncoding encA encV) (encList (encProd encA encV))
@@ -261,7 +261,7 @@ def writeSpace (q : (Address × Value) × SparseMemory Address Value) : ℕ :=
 
 /-- Native TM implementation of insertion/replacement, including all argument preparation. -/
 theorem insert_inO :
-    ComputableInO
+    ComputableInOWithOutput
       (fun q : (Address × Value) × SparseMemory Address Value => q.2.insert q.1.1 q.1.2)
       (writeEncoding encA encV) (encoding encA encV)
       (writeTime encA encV) (writeSpace encA encV) := by
@@ -278,7 +278,7 @@ theorem insert_inO :
 
 omit [DecidableEq Address] in
 private theorem readResult_inO :
-    ComputableInO
+    ComputableInOWithOutput
       (fun q : Option (Address × Value) × Value => (q.1.map Prod.snd).getD q.2)
       (encProd (encSilentOption (encProd encA encV)) encV) encV
       (fun q => (encProd (encSilentOption (encProd encA encV)) encV q).length)
@@ -305,7 +305,7 @@ def readSpace (q : (Address × SparseMemory Address Value) × Value) : ℕ :=
 
 /-- Native TM implementation of total memory reads, uniform also in the default value. -/
 theorem read_inO :
-    ComputableInO
+    ComputableInOWithOutput
       (fun q : (Address × SparseMemory Address Value) × Value => read q.2 q.1.1 q.1.2)
       (readEncoding encA encV) encV (readTime encA encV) (readSpace encA encV) := by
   have hf := (find_inO encA encV).comp (fst (queryEncoding encA encV) encV)
@@ -358,7 +358,7 @@ theorem readSpace_le_linear (q : (Address × SparseMemory Address Value) × Valu
 
 /-- A cubic-time, linear-space specialization of the parameterized write certificate. -/
 theorem insert_inO_cube :
-    ComputableInO
+    ComputableInOWithOutput
       (fun q : (Address × Value) × SparseMemory Address Value => q.2.insert q.1.1 q.1.2)
       (writeEncoding encA encV) (encoding encA encV)
       (fun q => ((writeEncoding encA encV q).length + 1) ^ 3)
@@ -368,7 +368,7 @@ theorem insert_inO_cube :
 
 /-- A cubic-time, linear-space specialization of the parameterized read certificate. -/
 theorem read_inO_cube :
-    ComputableInO
+    ComputableInOWithOutput
       (fun q : (Address × SparseMemory Address Value) × Value => read q.2 q.1.1 q.1.2)
       (readEncoding encA encV) encV
       (fun q => ((readEncoding encA encV q).length + 1) ^ 3)

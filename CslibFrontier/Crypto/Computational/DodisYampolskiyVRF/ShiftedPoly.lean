@@ -221,7 +221,6 @@ private lemma computableInPolyTime_shiftedRoots {γ : Type} {encIn : γ ↪ List
 polynomial time. -/
 theorem computableInPolyTime_shiftedLinearPoly {γ : Type} {encIn : γ ↪ List Bool}
     {q bound xGuess : γ → ℕ} {skipSecond : γ → Option ℕ}
-    (_hq_pos : ∀ a, 0 < q a)
     (hq : ComputableInPolyTime q encIn encNat)
     (hbound : ComputableInPolyTime bound encIn encUnary)
     (hxGuess : ComputableInPolyTime xGuess encIn encUnary)

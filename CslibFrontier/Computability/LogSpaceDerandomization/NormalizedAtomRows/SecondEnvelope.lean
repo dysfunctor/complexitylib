@@ -31,7 +31,8 @@ workspace and native RL=L remain open.
 -/
 public section
 noncomputable section
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
 open Finset Cslib Cslib.Probability Cslib.RowCompression
 open scoped BigOperators
 attribute [local instance] Classical.propDecidable
@@ -321,4 +322,4 @@ theorem actualCompletedSecondSignal_mean_le_envelope {q : ℕ} {E : Type*} [Fint
   exact actualCompletedSecondSignal_mean_bias_le HP hK D R ks k kt _husage ss st
     l bin km kb sm Kc binCutoff raw prep maximum rawSteps graphs times hLρ hh hρ ζ G i x y
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

@@ -35,12 +35,18 @@ Both online paging strategies (`Online.DetStrategy (problem α k)`) and offline 
 (`(problem α k).ValidSchedule`) share this exact transition and fault-counting specification,
 including initial cache configurations.
 
+Demand paging never loads a page before it is requested. `prefetchProblem α k` drops that
+restriction: any change of cache is allowed, at a charge of one per page loaded.
+`exists_validSchedule_scheduleCost_le` shows that this does not help an offline schedule, so a
+bound against every valid schedule of `problem α k` also holds against schedules that prefetch.
+
 ## Main definitions
 
 * `Cslib.DataStructure.Paging.ValidCache`: capacity bound `s.card ≤ k`.
 * `Cslib.DataStructure.Paging.ValidStep`: valid demand-paging transition `s ↦ s'` on request `p`.
 * `Cslib.DataStructure.Paging.stepCost`: unit fault cost (`0` on hit, `1` on miss).
 * `Cslib.DataStructure.Paging.problem`: the `Online.Problem` instance for demand paging.
+* `Cslib.DataStructure.Paging.prefetchProblem`: paging with prefetching, charged per page loaded.
 
 ## Main results
 
@@ -50,6 +56,8 @@ including initial cache configurations.
   requests.
 * `validSchedule_replicate_of_forall_mem`, `scheduleCost_replicate_of_forall_mem`: serving a
   sequence of resident pages keeps the cache constant at zero fault cost.
+* `exists_validSchedule_scheduleCost_le`: every schedule with prefetching is matched by a
+  demand-paging schedule of at most the same cost.
 
 ## References
 
@@ -185,6 +193,63 @@ theorem scheduleCost_replicate_of_forall_mem {k : Nat} {s : Finset α} {reqs : L
     change stepCost s p s + (problem α k).scheduleCost s rs (List.replicate rs.length s) = 0
     rw [stepCost_of_mem (hmem p List.mem_cons_self), Nat.zero_add]
     exact ih (fun q hq => hmem q (List.mem_cons_of_mem p hq))
+
+/-! ### Reduction from schedules that prefetch -/
+
+/-- Paging with prefetching over page type `α` and cache capacity `k`. A step serving `p` may move
+to any cache of at most `k` pages that contains `p`, whether or not `p` was resident, and costs the
+number of pages loaded, `(s' \ s).card`. -/
+abbrev prefetchProblem (α : Type) [DecidableEq α] (k : Nat) : Problem where
+  State := Finset α
+  Req := α
+  ValidInit := ValidCache k
+  ValidStep _ p s' := s'.card ≤ k ∧ p ∈ s'
+  stepCost s _ s' := (s' \ s).card
+
+/-- Simulation behind `exists_validSchedule_scheduleCost_le`, from different initial caches: the
+demand-paging schedule also pays for the pages that only the prefetching cache `t` holds. -/
+private theorem exists_validSchedule_scheduleCost_le_add {k : Nat} {s t : Finset α}
+    {reqs : List α} {states : List (Finset α)} (hs : ValidCache k s)
+    (hv : (prefetchProblem α k).ValidSchedule t reqs states) :
+    ∃ states', (problem α k).ValidSchedule s reqs states' ∧
+      (problem α k).scheduleCost s reqs states' ≤
+        (prefetchProblem α k).scheduleCost t reqs states + (t \ s).card := by
+  induction hv using Problem.ValidSchedule.induction (P := prefetchProblem α k)
+    generalizing s with
+  | nil => exact ⟨[], trivial, Nat.zero_le _⟩
+  | cons t p rs t' ts hstep _ ih =>
+    obtain ⟨hcard, hp⟩ := hstep
+    have hloads : (t' \ s).card ≤ (t' \ t).card + (t \ s).card :=
+      (Finset.card_le_card (by grind)).trans (Finset.card_union_le (t' \ t) (t \ s))
+    by_cases hps : p ∈ s
+    · obtain ⟨ss, hss, hcost⟩ := ih hs
+      refine ⟨s :: ss, ⟨validStep_hit hs hps, hss⟩, ?_⟩
+      change stepCost s p s + _ ≤ (t' \ t).card + _ + _
+      rw [stepCost_of_mem hps]
+      omega
+    · -- On a miss, load `p` and keep exactly the resident pages that `t'` also holds.
+      have hs' : (t' ∩ insert p s).card ≤ k :=
+        (Finset.card_le_card Finset.inter_subset_left).trans hcard
+      obtain ⟨ss, hss, hcost⟩ := ih hs'
+      refine ⟨(t' ∩ insert p s) :: ss, ⟨⟨hs, hs', by grind, ?_⟩, hss⟩, ?_⟩
+      · simp only [hps, ↓reduceIte, Finset.inter_subset_right]
+      · have herase : t' \ (t' ∩ insert p s) = (t' \ s).erase p := by grind
+        have hpos := Finset.card_erase_add_one (Finset.mem_sdiff.mpr ⟨hp, hps⟩)
+        rw [herase] at hcost
+        change stepCost s p (t' ∩ insert p s) + _ ≤ (t' \ t).card + _ + _
+        rw [stepCost_of_notMem hps]
+        omega
+
+/-- **Reduction to demand paging.** For every valid schedule that may prefetch, some valid
+demand-paging schedule serves the same requests from the same initial cache with at most as many
+faults as the given schedule loads pages. -/
+theorem exists_validSchedule_scheduleCost_le {k : Nat} {s₀ : Finset α} {reqs : List α}
+    {states : List (Finset α)} (hs₀ : ValidCache k s₀)
+    (hv : (prefetchProblem α k).ValidSchedule s₀ reqs states) :
+    ∃ states', (problem α k).ValidSchedule s₀ reqs states' ∧
+      (problem α k).scheduleCost s₀ reqs states' ≤
+        (prefetchProblem α k).scheduleCost s₀ reqs states := by
+  simpa using exists_validSchedule_scheduleCost_le_add hs₀ hv
 
 end Decidable
 

@@ -32,7 +32,7 @@ example : threshold dense.numVars < dense.length := by decide
 `sharpCountingExponent` time bound at `numVars = 0`. -/
 example :
     ∃ (count T S : CNF ℕ → ℕ) (e : ℕ),
-      ComputableInO count encCNF encNat T S ∧
+      ComputableInOWithOutput count encCNF encNat T S ∧
       count [] = 1 ∧ count sparse = 2 ∧ count dense = 1 ∧
       T [] ≤ ((encCNF ([] : CNF ℕ)).length + 1) ^ e := by
   obtain ⟨count, T, S, A, e, _, hcount, hcomp, _, hsharp, _, _⟩ := exists_modelCounter 2

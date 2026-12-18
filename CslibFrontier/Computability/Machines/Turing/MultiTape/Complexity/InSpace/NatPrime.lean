@@ -26,7 +26,7 @@ counters, inputs and outputs are charged in the native work-space certificates.
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 namespace PrimeSearch
 
@@ -98,9 +98,9 @@ theorem isPrime_eq (n : ℕ) : isPrime n = decide n.Prime := by
     (by simpa only [Nat.add_sub_cancel' hm] using Nat.mod_eq_zero_of_dvd hdvd)
 
 private theorem trialStep_inSpace :
-    ComputableInSpace trialStep encTrialState encTrialState
+    ComputableInSpaceWithOutput trialStep encTrialState encTrialState
       (fun q => (encTrialState q).length) := by
-  refine (show ComputableInSpace (fun q : TrialState =>
+  refine (show ComputableInSpaceWithOutput (fun q : TrialState =>
       ⟨q.candidate, q.divisor + 1,
         q.ok && if q.divisor < q.candidate then decide (q.candidate % q.divisor ≠ 0) else true⟩)
       encTrialState encTrialState fun q => (encTrialState q).length by space).of_enc_eq fun q => ?_
@@ -108,7 +108,7 @@ private theorem trialStep_inSpace :
 
 /-- Native trial division uses space linear in the candidate's binary encoding. -/
 theorem isPrime_inSpace :
-    ComputableInSpace isPrime encNat encBool (fun n => (encNat n).length) := by
+    ComputableInSpaceWithOutput isPrime encNat encBool (fun n => (encNat n).length) := by
   have hstates (n k : ℕ) (hk : k ≤ n) :
       (encTrialState (trialStep^[k] ⟨n, 2, true⟩)).length ≤ 16 * ((encNat n).length + 1) := by
     change (encTrialState (trialRun n k)).length ≤ _
@@ -117,7 +117,7 @@ theorem isPrime_inSpace :
     have htwo : (encNat 2).length = 2 := rfl
     have hb : (encBool (trialRun n k).ok).length = 1 := by simp
     enc_len [encTrialState_apply, encTrialStateFields, trialRun_candidate, trialRun_divisor] at *
-  have hid : ComputableInSpace (fun n : ℕ => n) encNat encNat
+  have hid : ComputableInSpaceWithOutput (fun n : ℕ => n) encNat encNat
       (fun n => (encNat n).length) := budget_id (.refl _)
   have hrun := budget_iterate hid (encTrialState_mk_budget hid (budget_const 2) (budget_const true))
     trialStep_inSpace hstates (.of_le_linear 16 16 fun _ => le_rfl)
@@ -159,12 +159,12 @@ theorem boundedFirstPrime_eq_find (lower bound : ℕ)
 
 /-- Both search counters are binary and the primality test is uniform in the candidate. -/
 theorem boundedFirstPrime_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => boundedFirstPrime q.1 q.2)
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => boundedFirstPrime q.1 q.2)
       (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
   have htest := budget_comp_linear isPrime_inSpace (snd encUnit encNat)
   have hargs := budget_prod (budget_const (encB := encUnit) ())
     (budget_prod (fst encNat encNat) (budget_natSucc (snd encNat encNat)))
-  have hrun := budget_comp_linear (ComputableInSpace.findCode htest) hargs
+  have hrun := budget_comp_linear (ComputableInSpaceWithOutput.findCode htest) hargs
   exact (budget_optionGetD 0 hrun).of_enc_eq fun _ => rfl
 
 /-- The least prime above `2 ^ m`. -/
@@ -186,8 +186,8 @@ theorem firstPrimeAboveTwoPow_spec (m : ℕ) :
 end PrimeSearch
 
 /-- Primality with a runtime binary candidate, certified by actual trial division. -/
-theorem natPrime : ComputableInSpace (fun n : ℕ => decide n.Prime) encNat encBool
+theorem natPrime : ComputableInSpaceWithOutput (fun n : ℕ => decide n.Prime) encNat encBool
     (fun n => (encNat n).length) :=
   PrimeSearch.isPrime_inSpace.of_enc_eq fun n => by rw [PrimeSearch.isPrime_eq]
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

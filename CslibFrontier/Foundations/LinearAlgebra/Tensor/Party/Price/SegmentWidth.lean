@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.TriangleDiagonal
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ConvexHull
 import CslibFrontier.Foundations.Probability.Gaussian.Moments
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 

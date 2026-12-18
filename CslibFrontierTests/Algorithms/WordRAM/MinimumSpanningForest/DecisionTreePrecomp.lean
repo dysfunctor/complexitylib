@@ -88,7 +88,7 @@ example :
       let entryPtr := s'.mem (res + 1)
       let e := (maskEdgePairs 2 1).length
       e = 1 ∧ s'.mem entryPtr = 1 ∧ s'.mem (entryPtr + 1) = optDepth (endsOfMask 2 1) ∧
-      s'.mem (entryPtr + 2) = pairIdx 0 1 ∧
+      s'.mem (entryPtr + 2) = Nat.pairIdx 0 1 ∧
       (∃ T : MSFDT 1, T.IsComplete (s'.mem (entryPtr + 1)) ∧ T.Correct (endsOfMask 2 1)) := by
   intro w s0
   have h128_w : 2 ^ 7 < 2 ^ w :=

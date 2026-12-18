@@ -46,9 +46,9 @@ shortening rules over exceptions.
 
 Full text: [policy/statements.md](policy/statements.md). Cited results require exact source
 version/locator and Lean mapping (quantifiers, hypotheses, models, encodings, resources); verify
-locators/quotes at the source. Label original math original. Search existing notions before
-defining public ones; explain parallels. Test subtle boundaries and supply holding/failing instances
-on request.
+locators/quotes at the source. Label original math original. Search existing notions
+([spines](manual/canonical-spines.md)) before defining public ones; explain parallels. Test subtle
+boundaries and supply holding/failing instances on request.
 
 ### Faithful headlines
 
@@ -162,8 +162,9 @@ holds and 12h unreviewed heads.
 Merge `main` into a PR only for conflicts, main-needed CI fixes, or landed lower stacked PRs.
 Dequeue before pushing. Approval carries if `python3 scripts/check_restack.py <approved> <new>`
 passes from `origin/main` and CI passes (re-run by queueing non-author).
-`scripts/restack_mechanical.py` handles aggregate/`references.bib`/`manual/sources.md` conflicts;
-never trust `merge=union` on aggregates (`lake exe mk_all`).
+`scripts/restack_mechanical.py` handles aggregate, `references.bib`, `manual/sources.md`,
+`assumptions.md` and `reduction_witnesses_baseline.json` conflicts; never trust `merge=union` on
+aggregates (`lake exe mk_all`).
 
 ## Proof hygiene
 

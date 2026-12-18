@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Guessing an independent uniform secret
@@ -22,6 +23,9 @@ separated from the adversary's view.
 
 * `Cslib.Crypto.Game.succProbability_bind_uniformOfFintype_decide_eq`: exact success probability
   `(Fintype.card α)⁻¹` of guessing a uniform secret from an independent view.
+* `Cslib.Crypto.Game.advantage_uniformOfFintype_single_vs_pair_eq_nnDist`,
+  `Cslib.Crypto.Game.advantage_uniformOfFintype_single_vs_pair_eq`: exact distinguishing advantage
+  between a single-draw equality test and an independent two-draw equality test on `α`.
 -/
 
 public section
@@ -52,5 +56,48 @@ theorem succProbability_bind_uniformOfFintype_decide_eq {α β : Type} [Fintype 
         ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
     simp_rw [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   rw [succProbability, htrue, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+
+/-- Distinguishing advantage between testing one draw from `PMF.uniformOfFintype α` for equality
+with `a₀` and testing two independent uniform draws for `(a₁, b₁)` equals
+`nnDist (|α|⁻¹) (|α|⁻¹ * |α|⁻¹)`. -/
+theorem advantage_uniformOfFintype_single_vs_pair_eq_nnDist {α : Type*} [Fintype α] [Nonempty α]
+    [DecidableEq α] (a₀ a₁ b₁ : α) :
+    advantage ((PMF.uniformOfFintype α).map fun a => decide (a = a₀))
+      ((PMF.uniformOfFintype α).bind fun a =>
+        (PMF.uniformOfFintype α).map fun b => decide (a = a₁) && decide (b = b₁)) =
+      nnDist (Fintype.card α : ℝ≥0)⁻¹
+        ((Fintype.card α : ℝ≥0)⁻¹ * (Fintype.card α : ℝ≥0)⁻¹) := by
+  have h1 : succProbability ((PMF.uniformOfFintype α).map fun a => decide (a = a₀)) =
+      (Fintype.card α : ℝ≥0)⁻¹ := by
+    rw [succProbability, Probability.PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply,
+      ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+  have h2 : succProbability ((PMF.uniformOfFintype α).bind fun a =>
+      (PMF.uniformOfFintype α).map fun b => decide (a = a₁) && decide (b = b₁)) =
+      (Fintype.card α : ℝ≥0)⁻¹ * (Fintype.card α : ℝ≥0)⁻¹ := by
+    have h := Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true
+      (PMF.uniformOfFintype α) (PMF.uniformOfFintype α) a₁ b₁
+    simp only [PMF.uniformOfFintype_apply] at h
+    ennreal_to_nnreal [succProbability] using h
+  rw [advantage, h1, h2]
+
+/-- Distinguishing advantage between testing one draw from `PMF.uniformOfFintype α` for equality
+with `a₀` and testing two independent uniform draws for `(a₁, b₁)` equals
+`(|α| - 1) / |α| ^ 2`. -/
+theorem advantage_uniformOfFintype_single_vs_pair_eq {α : Type*} [Fintype α] [Nonempty α]
+    [DecidableEq α] (a₀ a₁ b₁ : α) :
+    advantage ((PMF.uniformOfFintype α).map fun a => decide (a = a₀))
+      ((PMF.uniformOfFintype α).bind fun a =>
+        (PMF.uniformOfFintype α).map fun b => decide (a = a₁) && decide (b = b₁)) =
+      ((Fintype.card α - 1 : ℕ) : ℝ≥0) / (Fintype.card α : ℝ≥0) ^ 2 := by
+  rw [advantage_uniformOfFintype_single_vs_pair_eq_nnDist]
+  apply NNReal.coe_injective
+  have hc : 1 ≤ Fintype.card α := Fintype.card_pos
+  have hc0 : (Fintype.card α : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hle : (Fintype.card α : ℝ)⁻¹ * (Fintype.card α : ℝ)⁻¹ ≤ (Fintype.card α : ℝ)⁻¹ :=
+    mul_le_of_le_one_right (by positivity) (inv_le_one_of_one_le₀ (by exact_mod_cast hc))
+  rw [coe_nnDist, NNReal.dist_eq, NNReal.coe_mul, NNReal.coe_inv, NNReal.coe_natCast,
+    abs_of_nonneg (sub_nonneg.mpr hle)]
+  simp only [NNReal.coe_div, NNReal.coe_pow, NNReal.coe_natCast, Nat.cast_sub hc, Nat.cast_one]
+  field_simp [hc0]
 
 end Cslib.Crypto.Game

@@ -25,11 +25,13 @@ issue #474, `φ y t = f Q (t / f) g y` for a smooth ramp `Q` and a column multip
 [OpenAI2026LogSpace, Section 4.1].
 
 The equation is a recursion along the order of the columns, so it has exactly one solution
-`Matrix.cutoffCorrectionFix φ C`, reached by iterating `Matrix.cutoffCorrection φ C` from zero
-`card V` times (`Matrix.cutoffCorrection_fix`, `Matrix.eq_cutoffCorrectionFix`). The point of
-the estimate is that far fewer iterations suffice, independently of the size of `V`: after `k`
-iterations every entry is within `f e^(1 / θ) (L / θ)^k / k!` of the fixed point
-(`Matrix.cutoffCorrectionFix_sub_iter_le`).
+`Cslib.LogSpaceDerandomization.cutoffCorrectionFix φ C`, reached by iterating
+`Cslib.LogSpaceDerandomization.cutoffCorrection φ C` from zero `card V` times
+(`Cslib.LogSpaceDerandomization.cutoffCorrection_fix`,
+`Cslib.LogSpaceDerandomization.eq_cutoffCorrectionFix`). The point of the estimate is that far fewer
+iterations suffice, independently of the size of `V`: after `k` iterations every entry is within
+`f e^(1 / θ) (L / θ)^k / k!` of the fixed point
+(`Cslib.LogSpaceDerandomization.cutoffCorrectionFix_sub_iter_le`).
 
 The proof counts chains. In a fixed row, every positive entry of the fixed point leaves a residual
 at least `θ f`, and the residuals of a row sum to at most one, so the number `m` of positive
@@ -38,27 +40,33 @@ expresses the error as a sum over increasing chains of `k` of these entries, eac
 most `(L f)^k`; there are at most `m.choose k ≤ m^k / k! ≤ (θ f)^(-k) / k!` of them.
 
 For the finite correction `E = E k`, the corrected matrix `C - E + E C` is nonnegative
-(`Matrix.cutoffCorrection_residual_nonneg`), and in a column whose cutoff leaves at most `θ₂ f`
-behind its entries are at most `θ₂ f` plus the truncation error
-(`Matrix.cutoffCorrection_residual_le`). Since `x ^ k / k!` tends to zero, a number of iterations
-depending only on `θ`, `L` and the target accuracy suffices (`Matrix.exists_factorial_bound_le`).
+(`Cslib.LogSpaceDerandomization.cutoffCorrection_residual_nonneg`), and in a column whose cutoff
+leaves at most `θ₂ f` behind its entries are at most `θ₂ f` plus the truncation error
+(`Cslib.LogSpaceDerandomization.cutoffCorrection_residual_le`). Since `x ^ k / k!` tends to zero, a
+number of iterations depending only on `θ`, `L` and the target accuracy suffices
+(`Cslib.LogSpaceDerandomization.exists_factorial_bound_le`).
 
 ## Main definitions
 
-* `Matrix.cutoffCorrection`: one step `F ↦ φ y ((C + F C) x y)` of the recursion.
-* `Matrix.cutoffCorrectionIter`: its `k`-th iterate from zero.
-* `Matrix.cutoffCorrectionFix`: its unique fixed point.
+* `Cslib.LogSpaceDerandomization.cutoffCorrection`: one step `F ↦ φ y ((C + F C) x y)` of the
+  recursion.
+* `Cslib.LogSpaceDerandomization.cutoffCorrectionIter`: its `k`-th iterate from zero.
+* `Cslib.LogSpaceDerandomization.cutoffCorrectionFix`: its unique fixed point.
 
 ## Main results
 
-* `Matrix.cutoffCorrection_fix`, `Matrix.eq_cutoffCorrectionFix`: existence and uniqueness of the
-  fixed point, for strictly upper triangular `C`.
-* `Matrix.cutoffCorrectionIter_le_fix`: the iterates increase towards the fixed point.
-* `Matrix.cutoffCorrectionFix_sub_iter_le`: **factorial truncation**, the bound
-  `E* - E k ≤ f e^(1 / θ) (L / θ)^k / k!`.
-* `Matrix.cutoffCorrection_residual_nonneg`, `Matrix.cutoffCorrection_residual_le`: the corrected
-  matrix of a finite iterate is nonnegative, with small entries in fully corrected columns.
-* `Matrix.exists_factorial_bound_le`: a uniform number of iterations reaches any accuracy.
+* `Cslib.LogSpaceDerandomization.cutoffCorrection_fix`,
+  `Cslib.LogSpaceDerandomization.eq_cutoffCorrectionFix`: existence and uniqueness of the fixed
+  point, for strictly upper triangular `C`.
+* `Cslib.LogSpaceDerandomization.cutoffCorrectionIter_le_fix`: the iterates increase towards the
+  fixed point.
+* `Cslib.LogSpaceDerandomization.cutoffCorrectionFix_sub_iter_le`: **factorial truncation**, the
+  bound `E* - E k ≤ f e^(1 / θ) (L / θ)^k / k!`.
+* `Cslib.LogSpaceDerandomization.cutoffCorrection_residual_nonneg`,
+  `Cslib.LogSpaceDerandomization.cutoffCorrection_residual_le`: the corrected matrix of a finite
+  iterate is nonnegative, with small entries in fully corrected columns.
+* `Cslib.LogSpaceDerandomization.exists_factorial_bound_le`: a uniform number of iterations reaches
+  any accuracy.
 
 ## References
 
@@ -71,7 +79,8 @@ public section
 
 open Finset
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {V R : Type*} [Fintype V]
 
@@ -84,12 +93,14 @@ variable [NonUnitalNonAssocSemiring R]
 @[expose] def cutoffCorrection (φ : V → R → R) (C F : Matrix V V R) : Matrix V V R :=
   of fun x y => φ y ((C + F * C) x y)
 
-/-- The `k`-th iterate of `Matrix.cutoffCorrection φ C` from the zero matrix. -/
+/-- The `k`-th iterate of `Cslib.LogSpaceDerandomization.cutoffCorrection φ C` from the zero matrix.
+-/
 @[expose] def cutoffCorrectionIter (φ : V → R → R) (C : Matrix V V R) (k : ℕ) : Matrix V V R :=
   (cutoffCorrection φ C)^[k] 0
 
 /-- The *cutoff correction* of `C`: the iterate after `card V` steps, which is the unique fixed
-point of `Matrix.cutoffCorrection φ C` when `C` is strictly upper triangular. -/
+point of `Cslib.LogSpaceDerandomization.cutoffCorrection φ C` when `C` is strictly upper triangular.
+-/
 @[expose] def cutoffCorrectionFix (φ : V → R → R) (C : Matrix V V R) : Matrix V V R :=
   cutoffCorrectionIter φ C (Fintype.card V)
 
@@ -131,7 +142,8 @@ private theorem cutoffCorrectionIter_succ_apply (hC : C.IsStrictUpperTriangular)
     exact cutoffCorrection_congr hC fun z hz =>
       ih x z ((card_filter_lt_lt hz).trans_le (Nat.lt_succ_iff.mp h))
 
-/-- **Existence of the cutoff correction**: `Matrix.cutoffCorrectionFix φ C` is a fixed point of
+/-- **Existence of the cutoff correction**: `Cslib.LogSpaceDerandomization.cutoffCorrectionFix φ C`
+is a fixed point of
 the recursion when `C` is strictly upper triangular [OpenAI2026LogSpace, Lemma 4.1]. -/
 theorem cutoffCorrection_fix (hC : C.IsStrictUpperTriangular) :
     cutoffCorrection φ C (cutoffCorrectionFix φ C) = cutoffCorrectionFix φ C := by
@@ -141,7 +153,7 @@ theorem cutoffCorrection_fix (hC : C.IsStrictUpperTriangular) :
   exact Finset.ssubset_iff_of_subset (Finset.subset_univ _) |>.mpr ⟨y, mem_univ _, by simp⟩
 
 /-- **Uniqueness of the cutoff correction**: every fixed point of the recursion is
-`Matrix.cutoffCorrectionFix φ C` when `C` is strictly upper triangular
+`Cslib.LogSpaceDerandomization.cutoffCorrectionFix φ C` when `C` is strictly upper triangular
 [OpenAI2026LogSpace, Lemma 4.1]. -/
 theorem eq_cutoffCorrectionFix (hC : C.IsStrictUpperTriangular) {F : Matrix V V R}
     (hF : cutoffCorrection φ C F = F) : F = cutoffCorrectionFix φ C := by
@@ -469,4 +481,4 @@ theorem exists_factorial_bound_le (θ L : ℝ) {δ : ℝ} (hδ : 0 < δ) :
 
 end Bounds
 
-end Matrix
+end Cslib.LogSpaceDerandomization

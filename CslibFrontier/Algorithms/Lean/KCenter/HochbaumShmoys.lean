@@ -51,8 +51,9 @@ triangle inequality.
 ## Limitations
 
 The algorithm is a pure Lean function over a list of points; no machine-level Word-RAM running
-time is certified (tracked in `#9248`). As noted above, the threshold subroutine uses a greedy
-`2r`-packing rather than constructing the explicit graph square `(thresholdGraph d r)²`.
+time is certified (an open item in `roadmap/algorithms.md`). As noted above, the threshold
+subroutine uses a greedy `2r`-packing rather than constructing the explicit graph square
+`(thresholdGraph d r)²`.
 
 ## Main definitions
 

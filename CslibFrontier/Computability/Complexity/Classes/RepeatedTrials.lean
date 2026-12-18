@@ -96,12 +96,12 @@ list. Only the verifier times on rows of the prescribed width must be bounded. -
 theorem computableInO_repeatOutputs {β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
     {V : α × List Bool → β} {trials width : α × List Bool → ℕ}
     {Tv Sv Ttr Str Tw Sw R : α × List Bool → ℕ}
-    (hV : ComputableInO V (encProd enc encBits) encOut Tv Sv)
-    (htr : ComputableInO trials (encProd enc encBits) encUnary Ttr Str)
-    (hw : ComputableInO width (encProd enc encBits) encUnary Tw Sw)
+    (hV : ComputableInOWithOutput V (encProd enc encBits) encOut Tv Sv)
+    (htr : ComputableInOWithOutput trials (encProd enc encBits) encUnary Ttr Str)
+    (hw : ComputableInOWithOutput width (encProd enc encBits) encUnary Tw Sw)
     (hR : ∀ p row, row.length = width p → Tv (p.1, row) ≤ R p) :
     let outputs (p : α × List Bool) := repeatVotes (trials p) (width p) V p
-    ∃ d S, ComputableInO outputs (encProd enc encBits) (encList encOut)
+    ∃ d S, ComputableInOWithOutput outputs (encProd enc encBits) (encList encOut)
       (fun p => (trials p + 1) *
         (((encProd enc encBits p).length + Ttr p + Tw p + 1) ^ d +
           (encList encOut (outputs p)).length + R p)) S := by
@@ -111,10 +111,10 @@ theorem computableInO_repeatOutputs {β : Type} {enc : α ↪ List Bool} {encOut
   let prep (p : α × List Bool) := ((trials p, width p), p.2)
   let rows (p : α × List Bool) := BitString.listRows (trials p) (width p) p.2
   let base (p : α × List Bool) := (input p).length + Ttr p + Tw p + 1
-  have hprep : ComputableInO prep input prepared
+  have hprep : ComputableInOWithOutput prep input prepared
       (fun p => Ttr p + Tw p + (input p).length)
       (fun p => Str p + Sw p + (input p).length) :=
-    (htr.prod hw).prod (ComputableInO.snd enc encBits)
+    (htr.prod hw).prod (ComputableInOWithOutput.snd enc encBits)
   have hsplit : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List Bool => BitString.listRows (Prod.fst p.1) (Prod.snd p.1) p.2)
       prepared (encList encBits) := by
@@ -129,7 +129,7 @@ theorem computableInO_repeatOutputs {β : Type} {enc : α ↪ List Bool} {encOut
   have hpow (p : α × List Bool) : base p ^ d ≤ budget p :=
     Nat.pow_le_pow_right (by have := hbase p; omega) (le_max_left d 1)
   have hrows₀ := hsplit.inO.comp hprep
-  have hrows : ∃ S, ComputableInO rows input (encList encBits) budget S := by
+  have hrows : ∃ S, ComputableInOWithOutput rows input (encList encBits) budget S := by
     refine ⟨_, (hrows₀.mono_time (1 + (l + 1) ^ d) (fun p => ?_)).of_enc_eq
       (fun _ => rfl)⟩
     · have hp := hlen p
@@ -156,7 +156,7 @@ theorem computableInO_repeatOutputs {β : Type} {enc : α ↪ List Bool} {encOut
           exact Nat.add_le_add (by omega) (Nat.mul_le_mul_left _ (by omega))
   obtain ⟨Srows, hrows⟩ := hrows
   obtain ⟨m, hm⟩ := hrows.length_le_time
-  have hmap := ComputableInO.mapWith hV (ComputableInO.fst enc encBits) hrows
+  have hmap := ComputableInOWithOutput.mapWith hV (ComputableInOWithOutput.fst enc encBits) hrows
   refine ⟨max d 1, _, (hmap.mono_time (4 + 2 * m) (fun p => ?_)).of_enc_eq
     (fun _ => rfl)⟩
   let out := (encList encOut (repeatVotes (trials p) (width p) V p)).length
@@ -207,11 +207,11 @@ at most one verifier call per row. Votes are returned using the raw bit-list enc
 theorem computableInO_repeatVotes {enc : α ↪ List Bool}
     {V : α × List Bool → Bool} {trials width : α × List Bool → ℕ}
     {Tv Sv Ttr Str Tw Sw R : α × List Bool → ℕ}
-    (hV : ComputableInO V (encProd enc encBits) encBool Tv Sv)
-    (htr : ComputableInO trials (encProd enc encBits) encUnary Ttr Str)
-    (hw : ComputableInO width (encProd enc encBits) encUnary Tw Sw)
+    (hV : ComputableInOWithOutput V (encProd enc encBits) encBool Tv Sv)
+    (htr : ComputableInOWithOutput trials (encProd enc encBits) encUnary Ttr Str)
+    (hw : ComputableInOWithOutput width (encProd enc encBits) encUnary Tw Sw)
     (hR : ∀ p row, row.length = width p → Tv (p.1, row) ≤ R p) :
-    ∃ d S, ComputableInO (fun p => repeatVotes (trials p) (width p) V p)
+    ∃ d S, ComputableInOWithOutput (fun p => repeatVotes (trials p) (width p) V p)
       (encProd enc encBits) encBits
       (fun p => (trials p + 1) * (((encProd enc encBits p).length + Ttr p + Tw p + 1) ^ d + R p))
       S := by

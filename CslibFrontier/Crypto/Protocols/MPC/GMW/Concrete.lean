@@ -32,6 +32,8 @@ reduction premises, asymptotic recovery theorems, and sharp parameter/assumption
      exact `0`-error concrete `Game.IndistinguishableWithin` privacy against arbitrary resources and
      distinguisher classes (for `g ≠ 0` in the group-OT protocols, and `I ≠ Finset.univ` in the
      randomized protocols).
+   * `evalWith_bitOTOfGroupOT_zero`: evaluation of `bitOTOfGroupOT (0 : G)` on arbitrary input,
+     shared between the `g = 0` break and the OT1N composed-break.
    * `advantage_bitOTOfGroupOT_zero_eq_one`, `not_bitOTOfGroupOT_zero_indistinguishableWithin`:
      exact `1`-advantage break when the group element degenerates to `g = 0`, showing sharpness of
      the `g ≠ 0` hypothesis in `bitOTOfGroupOT` / `gmwGroupOTProtocol`.
@@ -188,6 +190,36 @@ theorem gmwGroupOTRandomized_indistinguishableWithin {Resource : Type*}
       ((i : Fin 2) → OTOut Bool i) → ProbComp Bool :=
   fun res => pure (res.2 1)
 
+/-- Evaluation of `bitOTOfGroupOT (0 : G)` on arbitrary input `q` in `otWorld G`: the views carry
+the zero group element at every receiver slot and the boolean output is always `true`. -/
+theorem evalWith_bitOTOfGroupOT_zero {G : Type} [Zero G] [DecidableEq G]
+    (q : (i : Fin 2) → OTIn Bool i) :
+    (bitOTOfGroupOT (0 : G)).evalWith (otWorld G) q =
+      PMF.pure (fun i => ⟨q i, (), seqOTReceived 1 i (fun _ =>
+        Fin.cases (motive := OTOut G) () (fun _ => (0 : G)) i)⟩,
+        Fin.cases (motive := OTOut Bool) () (fun _ => true)) := by
+  have hb : ∀ b : Bool, bitToGroup (0 : G) b = 0 := fun b => by cases b <;> rfl
+  rw [Protocol.evalWith_eq, bitOTOfGroupOT, mappedOT, ProbComp.eval_pi_pure, PMF.pure_bind,
+    evalWith_seqOTSteps, PMF.pure_map]
+  refine congrArg PMF.pure (Prod.ext (funext fun i => ?_) (funext fun i => ?_))
+  · simp only [PartyView.mk.injEq, true_and]
+    congr 1
+    funext j
+    fin_cases j
+    fin_cases i
+    · rfl
+    · let b : Bool := q 1
+      change (if b then bitToGroup (0 : G) (q 0).2 else bitToGroup (0 : G) (q 0).1) = 0
+      cases b <;> simp [hb]
+  · dsimp only [Protocol.outputOfView]
+    rw [outputAt_seqOTSteps]
+    fin_cases i
+    · rfl
+    · let b : Bool := q 1
+      change groupToBit (0 : G)
+        (if b then bitToGroup (0 : G) (q 0).2 else bitToGroup (0 : G) (q 0).1) = true
+      cases b <;> simp [hb, groupToBit]
+
 /-- **Exact `1`-advantage `g = 0` break on `bitOTOfGroupOT`:** when the generator is `0 : G`,
 `bitOTOfGroupOT 0` always outputs `true` for party `1`, giving advantage `1` on
 `bitOTZeroGenInput` against every simulator `S`. -/
@@ -196,22 +228,7 @@ theorem advantage_bitOTOfGroupOT_zero_eq_one {G : Type} [Zero G] [DecidableEq G]
     (S : CoalitionSimulator (seqBatchOTSchedule 1 G) (OTIn Bool) (fun _ => Unit) (OTOut Bool) I) :
     semiHonestAdvantage (bitOTOfGroupOT (0 : G)) (otWorld G) (otWorld Bool ()) I S
       bitOTZeroGenInput (bitOTZeroGenDist G I) = 1 := by
-  have hev : (bitOTOfGroupOT (0 : G)).evalWith (otWorld G) bitOTZeroGenInput =
-      PMF.pure (fun i => ⟨bitOTZeroGenInput i, (), seqOTReceived 1 i (fun _ =>
-        Fin.cases (motive := fun i => OTOut G i) () (fun _ => (0 : G)) i)⟩,
-        fun i => Fin.cases (motive := fun i => OTOut Bool i) () (fun _ => true) i) := by
-    rw [Protocol.evalWith_eq, bitOTOfGroupOT, mappedOT, ProbComp.eval_pi_pure, PMF.pure_bind,
-      evalWith_seqOTSteps, PMF.pure_map]
-    congr 1
-    refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-    · simp only [PartyView.mk.injEq, true_and]
-      rfl
-    · dsimp only [Protocol.outputOfView]
-      rw [outputAt_seqOTSteps]
-      fin_cases i
-      · rfl
-      · change groupToBit (0 : G) (0 : G) = true
-        simp [groupToBit]
+  have hev := evalWith_bitOTOfGroupOT_zero (G := G) bitOTZeroGenInput
   have hid : ((idealJoint (otWorld Bool ()) I S bitOTZeroGenInput) >>=
       bitOTZeroGenDist G I).eval = PMF.pure false := by
     rw [ProbComp.eval_bind]
@@ -446,7 +463,7 @@ abbrev WithinGMWControl (F : PrimeOrderGroupFamily) {m : ℕ}
     (I : Finset (Fin m)) (n : ℕ) (B : ControlTime.ControlProfile)
     (D : (nSec : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView In
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀)
           (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
@@ -508,7 +525,7 @@ theorem exists_withinControlProfile_roundEnvToDDHDistinguisher
       ∀ (n : ℕ) (B : ControlTime.ControlProfile)
         (D : (nSec : ℕ) → (d : F.Desc) →
           ((i : I) → PartyView In
-            (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+            (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
               (Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀)
               (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀))
             (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
@@ -718,7 +735,7 @@ theorem gmwDDHOTProb_negligible_of_controlWithin
       (encProd encUnary F.encDesc) (encDPi fun _ : Fin m => encBitString n))
     {D : (nSec : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView (fun _ => BitString n)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit)
             (GMWOT12CoinsWith m n k C (GMWOT14Coins m n k C)) (gmwOT12Schedule m n k C))
           (gmwGroupOTSchedule (F.Carrier d) m n k C))
@@ -772,7 +789,7 @@ theorem gmwDDHOTProbRandomized_negligible_of_controlWithin
       (encProd encUnary F.encDesc) (encDPi fun _ : Fin m => encBitString n))
     {D : (nSec : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView (fun _ => BitString n)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit)
             (GMWOT12CoinsWith m (n + coins) k (C.comp (xorPreludeCircuit m n coins))
               (fun j => BitString coins ×
@@ -832,7 +849,7 @@ theorem gmwDDHOTProb_sender_indistinguishableWithin {Resource : Type*}
     (Within : ℕ → Resource →
       ((nSec : ℕ) → (d : F.Desc) →
         ((i : I) → PartyView (fun _ => BitString n)
-          (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
             (Schedule.ComposedCoins (fun _ _ => Unit)
               (GMWOT12CoinsWith m n k C (GMWOT14Coins m n k C)) (gmwOT12Schedule m n k C))
             (gmwGroupOTSchedule (F.Carrier d) m n k C))
@@ -863,7 +880,7 @@ theorem gmwDDHOTProb_empty_indistinguishableWithin {Resource : Type*}
     (Within : ℕ → Resource →
       ((nSec : ℕ) → (d : F.Desc) →
         ((i : (∅ : Finset (Fin m))) → PartyView (fun _ => BitString n)
-          (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
             (Schedule.ComposedCoins (fun _ _ => Unit)
               (GMWOT12CoinsWith m n k C (GMWOT14Coins m n k C)) (gmwOT12Schedule m n k C))
             (gmwGroupOTSchedule (F.Carrier d) m n k C))

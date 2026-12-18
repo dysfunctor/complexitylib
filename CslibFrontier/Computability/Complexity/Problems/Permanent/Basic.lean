@@ -98,4 +98,15 @@ theorem zeroOnePermanent_eq_card (A : List (List Bool)) :
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, boolTableMatrix_apply,
     Bool.toNat_eq_one]
 
+/-- The 0/1 permanent of a table with `m` rows is strictly less than `2 ^ (m * m + 1)`. -/
+theorem zeroOnePermanent_lt_two_pow (A : List (List Bool)) :
+    ZeroOnePermanent A < 2 ^ (A.length * A.length + 1) := by
+  calc ZeroOnePermanent A ≤ A.length.factorial := by
+        rw [zeroOnePermanent_eq_card]
+        exact (Finset.card_filter_le _ _).trans (by simp [Fintype.card_perm])
+    _ ≤ A.length ^ A.length := Nat.factorial_le_pow _
+    _ ≤ (2 ^ A.length) ^ A.length := Nat.pow_le_pow_left Nat.lt_two_pow_self.le _
+    _ = 2 ^ (A.length * A.length) := (pow_mul _ _ _).symm
+    _ < 2 ^ (A.length * A.length + 1) := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self _)
+
 end Cslib.Complexity

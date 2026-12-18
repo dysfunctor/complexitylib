@@ -28,7 +28,7 @@ example :
     (countedId.time 0 = 1 ∧ countedId.space 0 = 0) ∧
     (countedId.time 1 = 14 ∧ countedId.space 1 = 5) ∧
     (countedId.time 2 = 43 ∧ countedId.space 2 = 10) ∧
-    ComputableInO (fun n : ℕ => n) encNat encNat countedId.time countedId.space := by
+    ComputableInOWithOutput (fun n : ℕ => n) encNat encNat countedId.time countedId.space := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
   refine countedId.computes.of_enc_eq (g := fun n : ℕ => n) fun n => ?_
   change encNat n = encNat ((id : ℕ → ℕ)^[n] n)
@@ -59,9 +59,9 @@ private theorem stoppedResource : stopped.toStepMachine.ResourceCertificate
     (ReadMachine.stateT unitWord (fun _ => 0) (fun _ => 0))
     (ReadMachine.stateS unitWord (fun _ => 0)) := by
   refine stopped.toStepMachine_resourceCertificate ?_ ?_ ?_
-  · exact ComputableInO.constZero true
-  · exact ComputableInO.constZero none
-  · have h : ComputableInO (fun _ : Unit × Bool => ((), ([] : List Bool)))
+  · exact ComputableInOWithOutput.constZero true
+  · exact ComputableInOWithOutput.constZero none
+  · have h : ComputableInOWithOutput (fun _ : Unit × Bool => ((), ([] : List Bool)))
         (encProd unitWord encBool) (encProd unitWord encBits)
         (fun p => (encProd unitWord encBool p).length) (fun _ => 0) :=
       .constZero ((), [])

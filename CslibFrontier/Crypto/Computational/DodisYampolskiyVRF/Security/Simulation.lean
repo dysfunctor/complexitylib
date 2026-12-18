@@ -288,7 +288,6 @@ private lemma computableInPolyTime_simShiftedPoly (P : PairingGroupFamily) {B : 
         shiftedLinearPoly (P.G₀.order c.input.groupParameters) (B c.input.secParam) c.xGuess none)
       (simCallerEnc P) (encList encNat) :=
   computableInPolyTime_shiftedLinearPoly
-    (fun c : SimCaller P => (P.G₀.prime_order c.input.groupParameters).pos)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
 private lemma computableInPolyTime_simEvalPowers (P : PairingGroupFamily) :
@@ -316,7 +315,6 @@ private lemma computableInPolyTime_dyVrfSimReply (P : PairingGroupFamily) {B : �
           p.1.xGuess (some (min (B p.1.input.secParam) (ofBits p.2))))
       (encProd (simCallerEnc P) encBits) (encList encNat) :=
     computableInPolyTime_shiftedLinearPoly
-      (fun p => (P.G₀.prime_order p.1.input.groupParameters).pos)
       (by realize_ppt) (by realize_ppt) (by realize_ppt)
       ((ComputableInPolyTime.optionSome encUnary).comp
         (.binary_min_unary' (by realize_ppt) (by realize_ppt)))

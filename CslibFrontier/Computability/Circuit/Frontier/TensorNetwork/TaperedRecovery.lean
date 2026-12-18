@@ -287,13 +287,6 @@ private theorem InTwoPow.add {B : Subring K} {n : ℕ} {x y : K} (hx : InTwoPow 
   exact ⟨b + c, B.add_mem hb hc, by ring⟩
 
 omit [Algebra ℚ K] in
-private theorem InTwoPow.sub {B : Subring K} {n : ℕ} {x y : K} (hx : InTwoPow B n x)
-    (hy : InTwoPow B n y) : InTwoPow B n (x - y) := by
-  obtain ⟨b, hb, rfl⟩ := hx
-  obtain ⟨c, hc, rfl⟩ := hy
-  exact ⟨b - c, B.sub_mem hb hc, by ring⟩
-
-omit [Algebra ℚ K] in
 private theorem inTwoPow_sum {B : Subring K} {n : ℕ} {ι : Type*} (s : Finset ι) {f : ι → K}
     (hf : ∀ i ∈ s, InTwoPow B n (f i)) : InTwoPow B n (∑ i ∈ s, f i) := by
   classical

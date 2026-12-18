@@ -14,6 +14,7 @@ module
 -- vendored: `computableInTimeAndSpace_compose` returns plain `ComputableInTimeAndSpace` (#862)
 -- vendored: `ComposePair`, `Ctl`, and `CSt` migrated from nested pairs to `structure`s reusing
 -- `Universal.SimState` with `enc_structure`, encoded words unchanged (#4385)
+-- vendored: `stepCount_inO` generalized over the state type and encoding and exported for reuse
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
@@ -398,12 +399,12 @@ public theorem passState_cInit (dg df : Desc) (w : List Bool) (i : ℕ) :
 
 /-! ### The parts of the fold, within bounds in the length of the state -/
 
-open ComputableInO
+open ComputableInOWithOutput
 
 /-- Whether a configuration computed within bounds has halted. -/
 lemma halted_inO {α : Type} {enc : α ↪ List Bool} {c : α → SCfg} {T S : α → ℕ}
-    (h : ComputableInO c enc eCfg T S) :
-    ComputableInO (fun a => (c a).state.isNone) enc encBool T S :=
+    (h : ComputableInOWithOutput c enc eCfg T S) :
+    ComputableInOWithOutput (fun a => (c a).state.isNone) enc encBool T S :=
   ((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
     fun b : Bool => !b).inO_one.comp_linear
       ((ComputableInDegree.isSome encUnary).inO_one.comp_linear
@@ -414,14 +415,14 @@ lemma halted_inO {α : Type} {enc : α ↪ List Bool} {c : α → SCfg} {T S : �
 
 /-- The symbol under a countdown, from the input position and the countdown. -/
 lemma countSym_inO {α : Type} {enc : α ↪ List Bool} {p k cur : α → ℕ} {T S : α → ℕ}
-    (hp : ComputableInO p enc encNat T S) (hk : ComputableInO k enc encNat T S)
-    (hcur : ComputableInO cur enc encUnary T S) :
-    ComputableInO (fun a => if p a = 0 ∨ k a ≠ 0 then none else some (cur a)) enc eSym
+    (hp : ComputableInOWithOutput p enc encNat T S) (hk : ComputableInOWithOutput k enc encNat T S)
+    (hcur : ComputableInOWithOutput cur enc encUnary T S) :
+    ComputableInOWithOutput (fun a => if p a = 0 ∨ k a ≠ 0 then none else some (cur a)) enc eSym
       (fun a => T a + (enc a).length) fun a => S a + (enc a).length := by
   have hor := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun b : Bool × Bool => b.1 || !b.2).inO_one.comp_linear
-      ((ComputableInO.natIsZero.comp_linear hp).prod
-        (ComputableInO.natIsZero.comp_linear hk))
+      ((ComputableInOWithOutput.natIsZero.comp_linear hp).prod
+        (ComputableInOWithOutput.natIsZero.comp_linear hk))
   refine (((hor.ite (const none) ((ComputableInDegree.optionSome (enc₁ := encUnary)
     (enc := eSym)).inO_one.comp_linear hcur)).of_enc_eq fun a => ?_)).mono 4 (fun a => ?_)
     fun a => ?_
@@ -454,45 +455,45 @@ public lemma wTime_le' (c : WCtx) : wTime c ≤ 2 * ((eWCtx c).length + 1) ^ 3 :
 /-- A step of a machine whose description and configuration are read off the state of the fold,
 with the symbol found by a countdown `(k, cur)` that is also read off the state. The bounds hold
 when the description, configuration and current symbol together fit in the state. -/
-private lemma stepCount_inO {sim : CSt → SimState} {k cur : CSt → ℕ}
-    (hsim : ComputableInO sim eCSt eSimState (fun s => (eCSt s).length)
-      fun s => (eCSt s).length)
-    (hk : ComputableInO k eCSt encNat (fun s => (eCSt s).length) fun s => (eCSt s).length)
-    (hcur : ComputableInO cur eCSt encUnary (fun s => (eCSt s).length)
-      fun s => (eCSt s).length)
-    (hlen : ∀ s, 2 * (eSimState (sim s)).length + cur s + 1 ≤ (eCSt s).length) :
-    ComputableInO
+public lemma stepCount_inO {σ : Type} {enc : σ ↪ List Bool} {sim : σ → SimState} {k cur : σ → ℕ}
+    (hsim : ComputableInOWithOutput sim enc eSimState (fun s => (enc s).length)
+      fun s => (enc s).length)
+    (hk : ComputableInOWithOutput k enc encNat (fun s => (enc s).length) fun s => (enc s).length)
+    (hcur : ComputableInOWithOutput cur enc encUnary (fun s => (enc s).length)
+      fun s => (enc s).length)
+    (hlen : ∀ s, 2 * (eSimState (sim s)).length + cur s + 1 ≤ (enc s).length) :
+    ComputableInOWithOutput
       (fun s => stepWith (sim s).desc (sim s).cfg
         (if (sim s).cfg.inputPos = 0 ∨ k s ≠ 0 then none else some (cur s)))
-      eCSt (encProd eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3)
-      fun s => (eCSt s).length + 1 := by
+      enc (encProd eCfg eSym) (fun s => ((enc s).length + 1) ^ 3)
+      fun s => (enc s).length + 1 := by
   have hsym := countSym_inO
     (eCfg_inputPos_inO.comp_linear (eSimState_cfg_inO.comp_linear hsim)) hk hcur
   -- bridge for #862: tidy client of the plain `stepWith_inO`
-  have hctx : ComputableInO (fun s : CSt => (((sim s).desc, (sim s).cfg),
-      if (sim s).cfg.inputPos = 0 ∨ k s ≠ 0 then none else some (cur s))) eCSt eWCtx _ _ :=
+  have hctx : ComputableInOWithOutput (fun s : σ => (((sim s).desc, (sim s).cfg),
+      if (sim s).cfg.inputPos = 0 ∨ k s ≠ 0 then none else some (cur s))) enc eWCtx _ _ :=
     (hsim.prod hsym).of_enc_eq fun _ => rfl
   refine (stepWith_inO.comp hctx).mono 100 (fun s => ?_) fun s => ?_
   all_goals
     set sym := if (sim s).cfg.inputPos = 0 ∨ k s ≠ 0 then none else some (cur s)
     have hw := wTime_le' (((sim s).desc, (sim s).cfg), sym)
-    have hctx : (eWCtx (((sim s).desc, (sim s).cfg), sym)).length ≤ (eCSt s).length + 1 := by
+    have hctx : (eWCtx (((sim s).desc, (sim s).cfg), sym)).length ≤ (enc s).length + 1 := by
       have hsym : (eSym sym).length ≤ cur s + 1 := by
         dsimp only [sym]
         split_ifs <;> simp
       have := hlen s
       enc_len [eSimState_apply] at hsym this ⊢
     have hcube : ((eWCtx (((sim s).desc, (sim s).cfg), sym)).length + 1) ^ 3 ≤
-        8 * ((eCSt s).length + 1) ^ 3 := by
+        8 * ((enc s).length + 1) ^ 3 := by
       have := Nat.pow_le_pow_left
         (show (eWCtx (((sim s).desc, (sim s).cfg), sym)).length + 1 ≤
-          2 * ((eCSt s).length + 1) by omega) 3
+          2 * ((enc s).length + 1) by omega) 3
       rwa [Nat.mul_pow] at this
-    linarith [Nat.le_self_pow (by norm_num : 3 ≠ 0) ((eCSt s).length + 1)]
+    linarith [Nat.le_self_pow (by norm_num : 3 ≠ 0) ((enc s).length + 1)]
 
 /-- A step of `g`, with the symbol found by the countdown. -/
 public lemma stepG_inO :
-    ComputableInO (fun s : CSt => stepWith s.ctl.outer.desc s.ctl.outer.cfg (gSym s.ctl))
+    ComputableInOWithOutput (fun s : CSt => stepWith s.ctl.outer.desc s.ctl.outer.cfg (gSym s.ctl))
     eCSt (encProd eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 :=
   stepCount_inO
     (eComposePair_outer_inO.comp_linear (eCtl_toComposePair_inO.comp_linear eCSt_ctl_inO))
@@ -501,7 +502,7 @@ public lemma stepG_inO :
 
 /-- A step of `f`, with the symbol found by the countdown over the input. -/
 public lemma stepF_inO :
-    ComputableInO (fun s : CSt => stepWith s.ctl.inner.desc s.ctl.inner.cfg (xSym s))
+    ComputableInOWithOutput (fun s : CSt => stepWith s.ctl.inner.desc s.ctl.inner.cfg (xSym s))
     eCSt (encProd eCfg eSym) (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 :=
   stepCount_inO
     (eComposePair_inner_inO.comp_linear (eCtl_toComposePair_inO.comp_linear eCSt_ctl_inO))
@@ -509,7 +510,7 @@ public lemma stepF_inO :
       enc_len [eCSt_apply, eCtl_apply, eComposePair_apply]
 
 /-- The `g` branch of a step of the composition: a step of `g`, restarting `f`. -/
-lemma gBranch_inO : ComputableInO (fun s : CSt =>
+lemma gBranch_inO : ComputableInOWithOutput (fun s : CSt =>
     ({ outer := ⟨s.ctl.outer.desc, (stepWith s.ctl.outer.desc s.ctl.outer.cfg (gSym s.ctl)).1⟩
        inner := ⟨s.ctl.inner.desc, init s.ctl.inner.desc⟩
        countdown := (stepWith s.ctl.outer.desc s.ctl.outer.cfg (gSym s.ctl)).1.inputPos
@@ -540,7 +541,7 @@ lemma emitScan_eq (p : ℕ × ℕ) (o : Option ℕ) : emitScan p o =
 
 /-- The `f` branch of a step of the composition: a step of `f`, counting down its emitted
 symbol. -/
-lemma fBranch_inO : ComputableInO (fun s : CSt =>
+lemma fBranch_inO : ComputableInOWithOutput (fun s : CSt =>
     let (cf', emitted) := stepWith s.ctl.inner.desc s.ctl.inner.cfg (xSym s)
     let count' := emitScan (s.ctl.countdown, s.ctl.cur) emitted
     ({ outer := s.ctl.outer
@@ -556,13 +557,13 @@ lemma fBranch_inO : ComputableInO (fun s : CSt =>
   have hcur := eCtl_cur_inO.comp_linear eCSt_ctl_inO
   have hsome := (ComputableInDegree.isSome encUnary).inO_one.comp_linear ho
   have hn := (ComputableInDegree.getD (enc₁ := encUnary) (enc := eSym) 0).inO_one.comp_linear ho
-  have hk1 := (ComputableInO.eq encNat).comp (hk.prod (const (encMid := encNat) 1))
-  have hsum := ComputableInO.append (g := fun s : CSt => s.ctl.cur +
+  have hk1 := (ComputableInOWithOutput.eq encNat).comp (hk.prod (const (encMid := encNat) 1))
+  have hsum := ComputableInOWithOutput.append (g := fun s : CSt => s.ctl.cur +
     (stepWith s.ctl.inner.desc s.ctl.inner.cfg (xSym s)).2.getD 0) (encOut := encUnary) hcur hn
     fun _ => by simp
   have hpair := eComposePair_mk_inO hout (eSimState_mk_inO hdf stepF_inO.fst')
   refine ((hsome.ite
-    (eCtl_mk_inO hpair (ComputableInO.natPred.comp hk) (hk1.ite hsum hcur))
+    (eCtl_mk_inO hpair (ComputableInOWithOutput.natPred.comp hk) (hk1.ite hsum hcur))
     (eCtl_mk_inO hpair hk hcur)).of_enc_eq fun s => ?_).mono 100 (fun s => ?_) fun s => ?_
   · clear hp hout hdf ho hk hcur hsome hn hk1 hsum hpair
     simp only [Function.comp_apply, emitScan_eq]
@@ -581,7 +582,7 @@ lemma fBranch_inO : ComputableInO (fun s : CSt =>
     split_ifs <;> nlinarith
 
 /-- A step of the composition at the end of a pass. -/
-lemma cstep_inO : ComputableInO (fun s : CSt => cstep s.ctl (xSym s)) eCSt eCtl
+lemma cstep_inO : ComputableInOWithOutput (fun s : CSt => cstep s.ctl (xSym s)) eCSt eCtl
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
   have hcf := eSimState_cfg_inO.comp_linear
     (eComposePair_inner_inO.comp_linear (eCtl_toComposePair_inO.comp_linear eCSt_ctl_inO))
@@ -591,7 +592,7 @@ lemma cstep_inO : ComputableInO (fun s : CSt => cstep s.ctl (xSym s)) eCSt eCtl
     split_ifs <;> linarith [Nat.le_self_pow (by norm_num : 3 ≠ 0) ((eCSt s).length + 1)]
 
 /-- **The end of a pass.** -/
-public lemma cEnd_inO : ComputableInO cEnd eCSt eCSt
+public lemma cEnd_inO : ComputableInOWithOutput cEnd eCSt eCSt
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 :=
   (eCSt_mk_inO cstep_inO
     (eCfg_inputPos_inO.comp_linear (eSimState_cfg_inO.comp_linear
@@ -601,14 +602,14 @@ public lemma cEnd_inO : ComputableInO cEnd eCSt eCSt
     fun _ => by omega
 
 /-- **What a pass emits.** -/
-public lemma cEmit_inO : ComputableInO (fun s : CSt => gEmit s.ctl) eCSt encBits
+public lemma cEmit_inO : ComputableInOWithOutput (fun s : CSt => gEmit s.ctl) eCSt encBits
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 := by
   have hcf := eSimState_cfg_inO.comp_linear
     (eComposePair_inner_inO.comp_linear (eCtl_toComposePair_inO.comp_linear eCSt_ctl_inO))
   have ho := stepG_inO.snd'
   have hsome := (ComputableInDegree.isSome encUnary).inO_one.comp_linear ho
   have hn := (ComputableInDegree.getD (enc₁ := encUnary) (enc := eSym) 0).inO_one.comp_linear ho
-  have hz : ComputableInO (fun n => decide (n ≠ 0)) encUnary encBool
+  have hz : ComputableInOWithOutput (fun n => decide (n ≠ 0)) encUnary encBool
       (fun n => (encUnary n).length) fun n => (encUnary n).length :=
     ((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
       fun b : Bool => !b).inO_one.comp_linear
@@ -631,7 +632,8 @@ public lemma cEmit_inO : ComputableInO (fun s : CSt => gEmit s.ctl) eCSt encBits
     split_ifs <;> linarith [Nat.le_self_pow (by norm_num : 3 ≠ 0) ((eCSt s).length + 1)]
 
 /-- Whether another pass follows: `g` has not halted. -/
-public lemma cCont_inO : ComputableInO (fun s : CSt => s.ctl.outer.cfg.state.isSome) eCSt encBool
+public lemma cCont_inO :
+    ComputableInOWithOutput (fun s : CSt => s.ctl.outer.cfg.state.isSome) eCSt encBool
     (fun s => ((eCSt s).length + 1) ^ 3) fun s => (eCSt s).length + 1 :=
   ((ComputableInDegree.isSome encUnary).inO_one.comp_linear
     -- bridge for #862: tidy client of the plain `state_inO`
@@ -641,16 +643,16 @@ public lemma cCont_inO : ComputableInO (fun s : CSt => s.ctl.outer.cfg.state.isS
     fun _ => by omega
 
 /-- **A round**: one bit of the countdown over the input. -/
-public lemma cNext_inO : ComputableInO cNext (encProd eCSt encBool) eCSt
+public lemma cNext_inO : ComputableInOWithOutput cNext (encProd eCSt encBool) eCSt
     (fun p => ((encProd eCSt encBool p).length + 1) ^ 2)
     fun p => (encProd eCSt encBool p).length + 1 := by
   have hs := fst eCSt encBool
   have hk := eCSt_countdown_inO.comp_linear hs
   have hcur := eCSt_cur_inO.comp_linear hs
-  have hk1 := (ComputableInO.eq encNat).comp (hk.prod (const (encMid := encNat) 1))
+  have hk1 := (ComputableInOWithOutput.eq encNat).comp (hk.prod (const (encMid := encNat) 1))
   have hbit := (ComputableInDegree.of_finite (encIn := encBool) (encMid := encUnary)
     eBit).inO_one.comp_linear (snd eCSt encBool)
-  refine ((eCSt_mk_inO (eCSt_ctl_inO.comp_linear hs) (ComputableInO.natPred.comp hk)
+  refine ((eCSt_mk_inO (eCSt_ctl_inO.comp_linear hs) (ComputableInOWithOutput.natPred.comp hk)
     (hk1.ite hbit hcur)).of_enc_eq (g := cNext) fun p => ?_).mono 100 (fun p => ?_) fun p => ?_
   · obtain ⟨⟨_, k, _⟩, _⟩ := p
     simp only [cNext, bitScan, Function.comp_apply]
@@ -745,7 +747,7 @@ public theorem computableInTimeAndSpace_compose {α γ : Type} {encIn : α ↪ L
       (eCSt (passState (cInit dg df) cNext cEnd (bitTr.events (encIn a))
         (ug a * (uf a + 1) - 1 + 1))).length ≤ L a :=
     hL a (Nat.sub_add_cancel (hpos a)).le 0
-  have hinit : ComputableInO (fun _ : α => cInit dg df) encIn eCSt
+  have hinit : ComputableInOWithOutput (fun _ : α => cInit dg df) encIn eCSt
       (fun a => (encIn a).length) fun _ => 0 := by
     obtain ⟨c₀, hc₀⟩ := computableInTimeAndSpace_of_const (encIn := encIn) (encOut := eCSt)
       (cInit dg df)
@@ -753,7 +755,7 @@ public theorem computableInTimeAndSpace_compose {α γ : Type} {encIn : α ↪ L
       (fun a => by nlinarith) (fun _ => Nat.zero_le _) (fun a => by simp)
   refine Exists.elim (ComputableInTimeAndSpace.multiPassFold_translate bitTr
     (encQ := encUnit) hinit cNext_inO cEmit_inO cEnd_inO cCont_inO
-    (ComputableInO.const (encMid := encUnit) ())
+    (ComputableInOWithOutput.const (encMid := encUnit) ())
     (passes := fun a => ug a * (uf a + 1) - 1) (g := h) (encOut := encOut) ?_ ?_
     (tMax := fun a => 9 * (L a + 1) ^ 3) (sMax := fun a => 9 * (L a + 1)) (lMax := L)
     ?_ ?_ ?_ ?_ ?_ ?_) fun c hc => ?_

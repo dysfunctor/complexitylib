@@ -18,7 +18,7 @@ At each fixed side `n ≥ 2`, the asymptotic rank of the matrix multiplication t
 rank bound at any larger exponent bounds the limit because taking roots removes its leading
 constant. [OpenAI][OpenAI2026MatrixExponentNineFourths], Corollary 1.2 and §2.4, evaluates
 this limit at `n ^ (9 / 4 : ℝ)` over every field. The identity here expresses it in terms
-of the native division-free circuit exponent of any nontrivial commutative ring.
+of the native division-free circuit exponent of any nontrivial commutative semiring.
 -/
 
 public section
@@ -36,8 +36,8 @@ private theorem root_rpow_side_pow (n j : ℕ) (hj : 0 < j) (s : ℝ) :
   field_simp
 
 /-- At every side `n ≥ 2`, the asymptotic rank of square matrix multiplication equals
-`n ^ omega K` over any nontrivial commutative ring. -/
-theorem asymptoticRank_mm (K : Type*) [CommRing K] [Nontrivial K] (n : ℕ) (hn : 2 ≤ n) :
+`n ^ omega K` over any nontrivial commutative semiring. -/
+theorem asymptoticRank_mm (K : Type*) [CommSemiring K] [Nontrivial K] (n : ℕ) (hn : 2 ≤ n) :
     asymptoticRank (mm n n n : Tensor K _ _ _) = (n : ℝ) ^ omega K := by
   let T := (mm n n n : Tensor K _ _ _)
   have hside (j : ℕ) :

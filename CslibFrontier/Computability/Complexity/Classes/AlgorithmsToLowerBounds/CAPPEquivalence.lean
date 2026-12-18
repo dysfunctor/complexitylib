@@ -64,12 +64,15 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Exact Two-Way `NEXP ⊄ 𝒞 ↔ i.o.-NSUBEXP-sv CAPP_𝒞` Equivalences
+# `NEXP` lower bounds and infinitely-often nondeterministic additive CAPP
 
 This module proves the exact two-way derandomization-versus-circuit-lower-bound equivalences
 characterizing `NEXP` lower bounds across the canonical nonuniform circuit classes
 `P/poly`, `TC⁰`, `NCᵏ` (`k ≥ 1`), and `NC/poly = ⋃ k, NC k`
-([ImpagliazzoKabanetsWigderson2002]; [Williams2016]).
+following [ImpagliazzoKabanetsWigderson2002] and [Williams2016]. Here the algorithmic
+side uses nondeterministic additive approximation with advice. Successful branches can
+return distinct rationals. For a constant-false circuit both `0` and `-1 / 24` qualify.
+None of the four equivalences asserts single-valuedness.
 
 ## Architecture
 
@@ -117,7 +120,7 @@ characterizing `NEXP` lower bounds across the canonical nonuniform circuit class
   white-box `CAPP` verifiers.
 * `Cslib.Complexity.HasIOSubexpNondetCAPPAt`, `Cslib.Complexity.HasIOSubexpNondetCAPPForPPoly`,
   `Cslib.Complexity.HasIOSubexpNondetCAPPForTC0`, `Cslib.Complexity.HasIOSubexpNondetCAPPForNC`:
-  infinitely-often subexponential single-valued nondeterministic `±1/12`-`CAPP` predicates with
+  infinitely-often subexponential nondeterministic `±1/12`-`CAPP` predicates with
   `≤ Nat.nthRoot r m` bits of advice.
 
 ## Main results
@@ -176,22 +179,23 @@ enc_structure encNondetCAPPInput (σ : Signature) (encOp : σ.Op ↪ List Bool) 
   circuit : (Circuit.encCircuit encOp 1),
   witness : encBits
 
-/-- **Infinitely-often subexponential single-valued nondeterministic `±1/12`-`CAPP` with sublinear
+/-- **Infinitely-often subexponential nondeterministic `±1/12`-`CAPP` with sublinear
 advice** ([ImpagliazzoKabanetsWigderson2002]; [Williams2016]): for a family of admitted
 single-output circuits `P_adm` over `(σ, I, encOp)`, for every root `r ≥ 1` there exist a
-deterministic verifier `V` computing `Option ℚ` in time `O(2 ^ Nat.nthRoot r m)` on valid inputs,
+deterministic verifier `V` computing `Option ℚ` with explicit time and space bounds,
 and advice `α : ℕ → List Bool` with `|α m| ≤ Nat.nthRoot r m`, such that at infinitely many input
 arities `m`, every admitted `m`-input circuit `c` has some witness `π` of length
 `≤ 2 ^ Nat.nthRoot r m` with `(V ⟨m, α m, ⟨m, c⟩, π⟩).isSome`, and every witness `π` of length
-`≤ 2 ^ Nat.nthRoot r m` runs within `C₀ * 2 ^ Nat.nthRoot r m + C₀` steps and (whenever returning
-`some μ`) satisfies `|μ - c.satCount I / 2 ^ m| ≤ 1 / 12`. -/
+`≤ 2 ^ Nat.nthRoot r m` has time budget at most `C₀ * 2 ^ Nat.nthRoot r m + C₀` and (when returning
+`some μ`) satisfies `|μ - c.satCount I / 2 ^ m| ≤ 1 / 12`. The estimates need only be
+accurate, so they may depend on the successful witness and need not lie in `[0, 1]`. -/
 @[expose] def HasIOSubexpNondetCAPPAt {σ : Signature} (I : Interpretation σ Bool)
     (encOp : σ.Op ↪ List Bool) (P_adm : ∀ m : ℕ, Circuit σ m 1 → Prop) : Prop :=
   ∀ r : ℕ, 1 ≤ r →
     ∃ (V : NondetCAPPInput σ → Option ℚ)
       (T S : NondetCAPPInput σ → ℕ)
       (α : ℕ → List Bool) (C₀ : ℕ),
-      ComputableInO V (encNondetCAPPInput σ encOp) (encOption encRat) T S ∧
+      ComputableInOWithOutput V (encNondetCAPPInput σ encOp) (encOption encRat) T S ∧
       (∀ m, (α m).length ≤ Nat.nthRoot r m) ∧
       ∃ᶠ m : ℕ in atTop, ∀ c : Circuit σ m 1, P_adm m c →
         (∃ π : List Bool, π.length ≤ 2 ^ Nat.nthRoot r m ∧
@@ -230,10 +234,10 @@ private theorem HasIOSubexpDetCAPPAt.toNondet {σ : Signature} {I : Interpretati
   obtain ⟨est, T, S, C₀, hO, hfreq⟩ := hdet r hr
   obtain ⟨E, hE_pb, hE⟩ := hpoly
   let hproj := encNondetCAPPInput_circuit_inO σ encOp
-  let hsome : ComputableInO (Option.some : ℚ → Option ℚ) encRat (encOption encRat)
+  let hsome : ComputableInOWithOutput (Option.some : ℚ → Option ℚ) encRat (encOption encRat)
       (fun q => (encRat q).length) (fun q => (encRat q).length) :=
     (ComputableInDegree.optionSome (enc₁ := encRat) (enc := encOption encRat)).inO_one
-  have hV : ComputableInO (fun inp : NondetCAPPInput σ => some (est inp.circuit))
+  have hV : ComputableInOWithOutput (fun inp : NondetCAPPInput σ => some (est inp.circuit))
       (encNondetCAPPInput σ encOp) (encOption encRat)
       (fun inp => (encNondetCAPPInput σ encOp inp).length + T inp.circuit)
       (fun inp => (encNondetCAPPInput σ encOp inp).length + S inp.circuit) :=
@@ -423,7 +427,8 @@ private theorem setOf_adviceDiagonal_mem_EXP (a₀ : ℕ) :
 
 /-- **Shared `NEXPBoundedAcceptance` contradiction engine**: given `NEXP ⊆ P/poly` (so
 `NEXPBoundedAcceptance ∈ DTIME(2 ^ L ^ a₀)`), if there exists a deterministic verifier `check`
-(`ComputableInO`) and an advice family `β` (`|β n| ≤ n / 4` eventually) such that at infinitely many
+(`ComputableInOWithOutput`) and an advice family `β` (`|β n| ≤ n / 4` eventually) such that at
+infinitely many
 lengths `n`, every `x` of length `n` with `adviceDiagonal a₀ x = true` has a witness `cert` of
 length and verification time `≤ 2 ^ (n + C_step)` accepted by `check`, while **no** `cert` makes
 `check` accept when `adviceDiagonal a₀ x = false`, then we derive `False`. -/
@@ -432,7 +437,8 @@ private theorem false_of_io_nondet_advice_decider_adviceDiagonal
     (hNBA : NEXPBoundedAcceptance ∈ DTIME encNEXPBoundedAcceptanceInstance fun L => 2 ^ L ^ a₀)
     {check : (List Bool × List Bool) × List Bool → Bool}
     {T_chk S_chk : (List Bool × List Bool) × List Bool → ℕ}
-    (hchkO : ComputableInO check (encProd (encProd encBits encBits) encBits) encBool T_chk S_chk)
+    (hchkO :
+      ComputableInOWithOutput check (encProd (encProd encBits encBits) encBits) encBool T_chk S_chk)
     (β : ℕ → List Bool) (hβ : ∀ᶠ n in atTop, (β n).length ≤ n / 4)
     (C_step : ℕ)
     (hfreq : ∃ᶠ n in atTop, ∀ x : List Bool, x.length = n →
@@ -446,12 +452,12 @@ private theorem false_of_io_nondet_advice_decider_adviceDiagonal
   let eSc : State_c ↪ ℕ := (Fintype.equivFin State_c).toEmbedding.trans Fin.valEmbedding
   let d_c : Universal.Desc := Universal.desc eSc Universal.eBit tm_c
   let C_tm : ℕ := C_step + (c_chk + 2).size + 2
-  obtain ⟨c₁_nb, c₂_nb, s_nb, hdec_nb⟩ := hNBA
+  obtain ⟨c₁_nb, c₂_nb, hdec_nb⟩ := hNBA
   obtain ⟨g_nb, ⟨k_nb, State_nb, hfin_nb, tm_nb, htm_nb⟩, hg_nb⟩ :=
     decidableInTimeAndSpace_iff.mp hdec_nb
-  have hnb_O : ComputableInO g_nb encNEXPBoundedAcceptanceInstance encBool
+  have hnb_O : ComputableInOWithOutput g_nb encNEXPBoundedAcceptanceInstance encBool
       (fun a => 2 ^ (encNEXPBoundedAcceptanceInstance a).length ^ a₀)
-      (fun a => s_nb (encNEXPBoundedAcceptanceInstance a).length) :=
+      (fun a => c₁_nb * 2 ^ (encNEXPBoundedAcceptanceInstance a).length ^ a₀ + c₂_nb) :=
     ⟨max c₁_nb c₂_nb + 1, ⟨k_nb, State_nb, hfin_nb, tm_nb, fun a =>
       ⟨(htm_nb a).1,
         (htm_nb a).2.1.mono (by
@@ -628,11 +634,12 @@ end AdviceDiagonalization
 
 section TC0ToDeMorganCompiler
 
-/-- Build `mapInp` in `ComputableInO` running in linear time in `arity, advice, witness` and
+/-- Build `mapInp` in `ComputableInOWithOutput` running in linear time in `arity, advice, witness`
+and
 polynomial time in `circuit` only, avoiding any superlinear blowup in witness length `|π|`. -/
 private theorem computableInO_mapNondetCAPP_majorityToDeMorgan :
     ∃ (C_c d_c : ℕ),
-      ComputableInO
+      ComputableInOWithOutput
         (fun inp : NondetCAPPInput Unbounded.extSignature =>
           (⟨inp.arity, inp.advice, compileMajorityToDeMorgan inp.circuit, inp.witness⟩ :
             NondetCAPPInput Boolean.signature))
@@ -648,7 +655,7 @@ private theorem computableInO_mapNondetCAPP_majorityToDeMorgan :
   obtain ⟨C2, d2, hC2⟩ := hSc.exists_le
   let Cc := max C1 C2 + 1
   let dc := max d1 d2
-  have hcO' : ComputableInO compileMajorityToDeMorgan
+  have hcO' : ComputableInOWithOutput compileMajorityToDeMorgan
       (Unbounded.encExtCircuit 1) (Boolean.encCircuit 1)
       (fun c => Cc * ((Unbounded.encExtCircuit 1 c).length + 1) ^ dc)
       (fun c => Cc * ((Unbounded.encExtCircuit 1 c).length + 1) ^ dc) := by
@@ -1332,8 +1339,9 @@ private theorem false_of_twoQuery_ioSubexpNondetCAPP
   obtain ⟨C_mkL, d_mkL, hCmkL⟩ := hmkPair_pt.polyBounded_length.exists_le
   obtain ⟨C_Vlen, hCVlen⟩ := hVO.length_le_time
   have hchkO := hpreO.ite (hcmpO.comp
-    (((hVO.comp (ComputableInO.fst _ _)).prod (hVO.comp (ComputableInO.snd _ _))).comp hmkO))
-    (ComputableInO.const false)
+    (((hVO.comp (ComputableInOWithOutput.fst _ _)).prod
+      (hVO.comp (ComputableInOWithOutput.snd _ _))).comp hmkO))
+    (ComputableInOWithOutput.const false)
   let Pgood (m : ℕ) : Prop := ∀ c : Circuit σ m 1, P_adm m c →
     (∃ π : List Bool, π.length ≤ 2 ^ Nat.nthRoot r m ∧ (V ⟨m, α m, ⟨m, c⟩, π⟩).isSome) ∧
     ∀ π : List Bool, π.length ≤ 2 ^ Nat.nthRoot r m →
@@ -1571,7 +1579,8 @@ private theorem exists_mem_NEXP_notMem_NC_of_ioSubexpNondetCAPP {k : ℕ} (hk : 
     exists_ma_bucket_setup_of_NEXP_subset_PPoly fun L hL =>
       mem_PPolyOn_encBits_iff.mpr (NC_subset_PPoly k (hAll L hL))
   obtain ⟨cE, sE_raw, hsE_poly, hU_NC⟩ :=
-    hAll circuitEvalLanguage (EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P)))
+    PolylogDepth.mem_iff.1 (hAll circuitEvalLanguage
+      (EXP_subset_NEXP (E_subset_EXP (P_subset_E circuitEvalLanguage_mem_P))))
   obtain ⟨CE, dE, hsE_le⟩ := polynomiallyBounded_iff_le.mp hsE_poly
   let sE_fn (N : ℕ) : ℕ := CE * (N + 1) ^ dE
   let dE_fn (N : ℕ) : ℕ := cE * (Nat.log 2 N + 1) ^ k
@@ -2644,11 +2653,11 @@ private theorem hasIOSubexpNondetCAPP_PPoly_of_EXP_subset_PPoly_of_not_NEXP_subs
   obtain ⟨C_cap, d_cap, hCcap⟩ := hTcap_pb.exists_le
   let encIn := encNondetCAPPInput Boolean.signature Boolean.encOp
   have hAr := encNondetCAPPInput_arity_inO Boolean.signature Boolean.encOp
-  have hPuO := ComputableInO.unary_two_pow.comp (hcapO.comp hAr)
+  have hPuO := ComputableInOWithOutput.unary_two_pow.comp (hcapO.comp hAr)
   have hVO := hpadO.comp ((encNondetCAPPInput_mk_inO Boolean.signature Boolean.encOp hAr
     (encNondetCAPPInput_advice_inO Boolean.signature Boolean.encOp)
     (encNondetCAPPInput_circuit_inO Boolean.signature Boolean.encOp)
-    (ComputableInDegree.listToBits.inO_one.comp_linear (ComputableInO.take'
+    (ComputableInDegree.listToBits.inO_one.comp_linear (ComputableInOWithOutput.take'
       (ComputableInDegree.bitsToList.inO_one.comp_linear
         (encNondetCAPPInput_witness_inO Boolean.signature Boolean.encOp)) hPuO))).prod hPuO)
   let E : ℕ := r * (2 * d_r + 2) + 1
@@ -2782,13 +2791,13 @@ private theorem hasIOSubexpNondetCAPP_PPoly_of_EXP_subset_PPoly_of_not_NEXP_subs
 
 end IKWNondetCAPP
 
-/-! ### 5. Headline Group B: Exact Two-Way `NEXP ⊄ 𝒞 ↔ i.o.-NSUBEXP-sv CAPP_𝒞` Equivalences -/
+/-! ### 5. `NEXP` lower bounds and infinitely-often nondeterministic additive CAPP -/
 
 section ExactEquivalences
 
 /-- **Exact two-way `NEXP ⊄ P/poly` equivalence** ([ImpagliazzoKabanetsWigderson2002];
 [Williams2016]): `NEXP` fails to have polynomial-size Boolean circuits if and only if `P/poly`
-admits infinitely-often subexponential single-valued nondeterministic `±1/12`-`CAPP` with
+admits infinitely-often subexponential nondeterministic `±1/12`-`CAPP` with
 `≤ m^{1/r}` bits of advice. -/
 theorem not_NEXP_subset_PPoly_iff_ioSubexpNondetCAPP :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ PPoly) ↔
@@ -2805,7 +2814,7 @@ theorem not_NEXP_subset_PPoly_iff_ioSubexpNondetCAPP :
   · exact exists_mem_NEXP_notMem_PPoly_of_ioSubexpNondetCAPP
 
 /-- **Exact two-way `NEXP ⊄ TC⁰` equivalence** ([Williams2016]): `NEXP` fails to lie in `TC⁰` if
-and only if Muroga-normalized `TC⁰` circuits admit infinitely-often subexponential single-valued
+and only if Muroga-normalized `TC⁰` circuits admit infinitely-often subexponential
 nondeterministic `±1/12`-`CAPP` with `≤ m^{1/r}` bits of advice. -/
 theorem not_NEXP_subset_TC0_iff_ioSubexpNondetCAPP :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ TC0) ↔
@@ -2822,7 +2831,7 @@ theorem not_NEXP_subset_TC0_iff_ioSubexpNondetCAPP :
   · exact exists_mem_NEXP_notMem_TC0_of_ioSubexpNondetCAPP
 
 /-- **Exact two-way `NEXP ⊄ NCᵏ` equivalence** (`k ≥ 1`, [Williams2016]): `NEXP` fails to lie in
-`NCᵏ` if and only if `NCᵏ` circuits admit infinitely-often subexponential single-valued
+`NCᵏ` if and only if `NCᵏ` circuits admit infinitely-often subexponential
 nondeterministic `±1/12`-`CAPP` with `≤ m^{1/r}` bits of advice. -/
 theorem not_NEXP_subset_NC_iff_ioSubexpNondetCAPP {k : ℕ} (hk : 1 ≤ k) :
     (∃ L : Language Bool, (L : Set (List Bool)) ∈ NEXP encBits ∧ L ∉ NC k) ↔

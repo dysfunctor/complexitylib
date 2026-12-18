@@ -62,8 +62,8 @@ within time `Tℓ a`, and `(enc a).length + Tℓ a + T (a, w) ≤ B a` for every
 within time `c * B a + c` and outputs `[V (a, w)]` for a uniformly random `w` of length `ℓ a`. -/
 theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ : α → ℕ}
     {Tℓ Sℓ : α → ℕ} {T S : α × List Bool → ℕ} {B : α → ℕ}
-    (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encProd enc encBits) encBool T S)
+    (hℓ : ComputableInOWithOutput ℓ enc encUnary Tℓ Sℓ)
+    (hV : ComputableInOWithOutput V (encProd enc encBits) encBool T S)
     (hB : ∀ a w, w.length = ℓ a → (enc a).length + Tℓ a + T (a, w) ≤ B a) :
     ∃ (c k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State),
       ∀ a, (∀ final ∈ (ProbComp.eval (machine.runClosedConfigFrom (c * B a + c)
@@ -72,7 +72,8 @@ theorem exists_machine_sampleVerify_of_bound {V : α × List Bool → Bool} {ℓ
           (BitString.uniformList (ℓ a)).map fun w => [V (a, w)] := by
   -- the deterministic preparation and the verifier, as machines
   obtain ⟨c₁, ⟨k₁, Q₁, _, tm₁, h₁⟩, -⟩ :=
-    (ComputableInO.of_eq (f := fun a : α => a) (encIn := enc) (encMid := enc) fun _ => rfl).prod hℓ
+    (ComputableInOWithOutput.of_eq (f := fun a : α => a) (encIn := enc) (encMid := enc) fun _ =>
+      rfl).prod hℓ
   obtain ⟨c₃, ⟨k₃, Q₃, _, tm₃, h₃⟩, -⟩ := hV
   let u (a : α) : List Bool := delimit (enc a) ++ List.replicate (ℓ a) true
   let t₁ (a : α) : ℕ := c₁ * ((enc a).length + Tℓ a + 1)
@@ -151,8 +152,8 @@ states halts on every run within time `c₁ * t (enc a).length + c₂` and outpu
 uniformly random `w` of length `ℓ a`. -/
 theorem exists_machine_sampleVerify {V : α × List Bool → Bool} {ℓ : α → ℕ} {t : ℕ → ℕ}
     {Tℓ Sℓ : α → ℕ} {T S : α × List Bool → ℕ} {C : ℕ}
-    (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encProd enc encBits) encBool T S)
+    (hℓ : ComputableInOWithOutput ℓ enc encUnary Tℓ Sℓ)
+    (hV : ComputableInOWithOutput V (encProd enc encBits) encBool T S)
     (ht : ∀ a w, w.length = ℓ a → (enc a).length + Tℓ a + T (a, w) ≤ C * t (enc a).length + C) :
     ∃ (c₁ c₂ k : ℕ) (State : Type) (_ : Finite State) (machine : MultiTapePTM k Bool State),
       ∀ a, (∀ final ∈ (ProbComp.eval (machine.runClosedConfigFrom (c₁ * t (enc a).length + c₂)

@@ -27,7 +27,7 @@ public section
 
 namespace Turing.QueryMachine.InputLength
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Current input index and whether the first missing bit has been encountered. -/
 structure State where
@@ -94,26 +94,28 @@ theorem length_run_le (w : List Bool) (t : ℕ) :
   enc_len [encState_apply]
 
 /-- The original-input query is the stored binary counter. -/
-theorem query_inSpace : ComputableInSpace machine.query encState encNat
+theorem query_inSpace : ComputableInSpaceWithOutput machine.query encState encNat
     (fun s => (encState s).length) := by
   space [machine]
 
 /-- The halt test is the stored flag. -/
-theorem halted_inSpace : ComputableInSpace machine.halted encState encBool
+theorem halted_inSpace : ComputableInSpaceWithOutput machine.halted encState encBool
     (fun s => (encState s).length) := by
   space [machine]
 
 /-- Silent emission has constant native space. -/
-theorem emit_inSpace : ComputableInSpace machine.emit (encProd encState (encSilentOption encBool))
+theorem emit_inSpace :
+    ComputableInSpaceWithOutput machine.emit (encProd encState (encSilentOption encBool))
     encBits (fun p => (encProd encState (encSilentOption encBool) p).length) :=
   budget_const []
 
 /-- Silent final output has constant native space; callers read the returned counter. -/
-theorem finish_inSpace : ComputableInSpace machine.finish encState encBits
+theorem finish_inSpace : ComputableInSpaceWithOutput machine.finish encState encBits
     (fun s => (encState s).length) := budget_const []
 
 /-- The native update only increments the binary index or sets the stopping flag. -/
-theorem next_inSpace : ComputableInSpace machine.next (encProd encState (encSilentOption encBool))
+theorem next_inSpace :
+    ComputableInSpaceWithOutput machine.next (encProd encState (encSilentOption encBool))
     encState (fun p => (encProd encState (encSilentOption encBool) p).length) := by
   space [machine]
 

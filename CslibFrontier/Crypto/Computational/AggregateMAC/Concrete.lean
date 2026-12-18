@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Security
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
@@ -382,87 +382,6 @@ theorem computableInPolyTime_aggXorFamily :
       (encProd encBits encBits) encBits := by
   realize_ppt [aggXorFamily]
 
-private theorem map_prfOracle_aggXorFamily_eq_randomFunctionOracle {n : ℕ} (query : List Bool) :
-    (BitString.uniformList n).map (fun key => prfOracle aggXorFamily n key query) =
-      (PMF.uniformOfFintype (BitString n → BitString n)).map
-        (fun table => randomFunctionOracle n table query) := by
-  by_cases hq : query.length = n
-  · have hreal : (BitString.uniformList n).map (fun key => prfOracle aggXorFamily n key query) =
-        BitString.uniformList n := by
-      simp only [prfOracle, hq, ↓reduceIte, aggXorFamily]
-      simpa only [hq] using BitString.uniformList_map_zipWith_xor query
-    have hideal : (PMF.uniformOfFintype (BitString n → BitString n)).map
-          (fun table => randomFunctionOracle n table query) =
-        BitString.uniformList n := by
-      simp only [randomFunctionOracle, hq, ↓reduceIte]
-      have hcomp :
-          (fun table : BitString n → BitString n =>
-            List.ofFn (table (BitString.ofList n query))) =
-          List.ofFn ∘ (fun table => table (BitString.ofList n query)) := rfl
-      rw [hcomp, ← PMF.map_comp, ← PMF.pi_uniformOfFintype, PMF.pi_map_eval]
-      rfl
-    exact hreal.trans hideal.symm
-  · have hreal : (BitString.uniformList n).map (fun key => prfOracle aggXorFamily n key query) =
-        PMF.pure [] := by
-      simp only [prfOracle, hq, ↓reduceIte]
-      exact PMF.map_const _ []
-    have hideal : (PMF.uniformOfFintype (BitString n → BitString n)).map
-          (fun table => randomFunctionOracle n table query) =
-        PMF.pure [] := by
-      simp only [randomFunctionOracle, hq, ↓reduceIte]
-      exact PMF.map_const _ []
-    exact hreal.trans hideal.symm
-
-private theorem eval_bind_unifFin_run {Ω α : Type} (μ : PMF Ω)
-    (h : Ω → (Unit × List Bool) → ProbComp (List Bool)) (k : ℕ)
-    (cont : probOracleSpec (fun _ : Unit × List Bool => List Bool) (Sum.inl k) →
-      FunctionOracleComp Unit α) :
-    μ.bind (fun ω => ProbComp.eval
-        (ProbOracleComp.run (PFunctor.FreeM.bind (OracleComp.query (Sum.inl k)) cont) (h ω))) =
-      (ProbComp.eval (ProbComp.unifFin k)).bind fun x =>
-        μ.bind fun ω => ProbComp.eval (ProbOracleComp.run (cont x) (h ω)) := by
-  rw [PMF.bind_comm]
-  congr 1 with ω : 1
-  rw [PFunctor.FreeM.bind_eq_bind]
-  simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler,
-    ProbOracleComp.run, ProbComp.eval_bind]
-
-private theorem eval_bind_query_zero_run {Ω α : Type} (μ : PMF Ω)
-    (f : Ω → List Bool → List Bool) (req : Unit × List Bool)
-    (cont : List Bool → FunctionOracleComp Unit α)
-    (hzero : ∀ r, (cont r).IsQueryBounded 0) :
-    μ.bind (fun ω => ProbComp.eval (ProbOracleComp.run
-        (PFunctor.FreeM.bind (OracleComp.query (Sum.inr req)) cont)
-        fun q => pure (f ω q.2))) =
-      (μ.map fun ω => f ω req.2).bind fun r =>
-        ProbComp.eval (ProbOracleComp.run (cont r) fun _ => pure []) := by
-  rw [PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun ω => ?_)
-  rw [PFunctor.FreeM.bind_eq_bind]
-  simp only [OracleComp.interpret_bind, OracleComp.interpret_query, OracleComp.sumHandler,
-    ProbOracleComp.run, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-  exact ProbOracleComp.IsQueryBounded.eval_run_eq_of_zero (hzero _) _ (fun _ => pure [])
-
-private theorem eval_prfRealGame_aggXorFamily_eq_ideal {α : Type} (n : ℕ)
-    (prog : FunctionOracleComp Unit α) (hq : prog.IsQueryBounded 1) :
-    (BitString.uniformList n).bind (fun key =>
-        ProbComp.eval (prog.run fun req => pure (prfOracle aggXorFamily n key req.2))) =
-      (PMF.uniformOfFintype (BitString n → BitString n)).bind fun table =>
-        ProbComp.eval (prog.run fun req => pure (randomFunctionOracle n table req.2)) := by
-  induction prog using OracleComp.induction with
-  | pure a => simp [ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.bind_const]
-  | query_bind q cont ih =>
-    rw [PFunctor.FreeM.bind_eq_bind] at hq
-    obtain ⟨_, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hq
-    rcases q with k | req
-    · simp only [Sum.elim_inl] at hcont
-      rw [eval_bind_unifFin_run _ _ k cont, eval_bind_unifFin_run _ _ k cont]
-      exact congrArg (PMF.bind _) (funext fun x => ih x (hcont x))
-    · simp only [Sum.elim_inr] at hcont
-      rw [eval_bind_query_zero_run _ _ req cont hcont,
-        eval_bind_query_zero_run _ _ req cont hcont,
-        map_prfOracle_aggXorFamily_eq_randomFunctionOracle]
-
 /-- **Exact `0`-advantage `1`-query PRF theorem for `aggXorFamily`:** every distinguisher making
 at most `1` external query has exact `0` distinguishing advantage between `aggXorFamily` and a
 uniform random function. -/
@@ -471,10 +390,8 @@ theorem prf_aggXorFamily_indistinguishableWithin_oneQuery :
       (fun D n => ProbComp.eval (prfRealGame id aggXorFamily D n))
       (fun D n => ProbComp.eval (prfIdealGame id id D n))
       (fun n q D => q ≤ 1 ∧ Game.WithinQueries n q D) (fun _ _ => 0) := by
-  intro n q D ⟨hq1, hq⟩
-  simp only [prfRealGame, prfIdealGame, id_eq, ProbComp.eval_bind, BitString.eval_sampleList,
-    ProbComp.eval_uniform]
-  rw [eval_prfRealGame_aggXorFamily_eq_ideal n (D n []) (hq.mono hq1), Game.advantage_self]
+  rw [show aggXorFamily = List.zipWith xor from rfl]
+  exact PRF.prf_zipWithXor_indistinguishableWithin_oneQuery id (fun _ => le_rfl)
 
 /-- **Exact `1 / 2 ^ n` ideal guessing tightness:** against an ideal random function (and
 equally against `aggXorFamily`), the `0`-query forger `zeroGuessForger` succeeds with probability
@@ -491,7 +408,9 @@ theorem succProbability_prfIdealGame_zeroGuessForger_eq (n : ℕ) :
     simp only [prfRealGame, prfIdealGame, id_eq, ProbComp.eval_bind, BitString.eval_sampleList,
       ProbComp.eval_uniform]
     symm
-    exact eval_prfRealGame_aggXorFamily_eq_ideal n (prfToAggMacDistinguisher zeroGuessForger n [])
+    rw [show aggXorFamily = List.zipWith xor from rfl]
+    exact PRF.eval_prfRealGame_zipWithXor_eq_ideal id le_rfl
+      (prfToAggMacDistinguisher zeroGuessForger n [])
       (isQueryBounded_prfToAggMacDistinguisher_of_within (withinAggMacQueries_zeroGuessForger n))
   have heval_game : ProbComp.eval (aggMacEufCmaGame aggXorFamily zeroGuessForger n) =
       (PMF.uniformOfFintype (BitString n)).map (fun v => decide (v = 0)) := by

@@ -15,7 +15,6 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Fintype.Lattice
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Topology.MetricSpace.Pseudo.Pi
 import Mathlib.Topology.Order.Real
 

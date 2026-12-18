@@ -13,12 +13,12 @@ import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeVerdict
 import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriter
-import all CslibFrontier.Computability.WordRAM.Trace.StreamRecord
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
 import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeBounds
 import all CslibFrontier.Computability.WordRAM.Trace.StreamTape
 import all CslibFrontier.Computability.WordRAM.Trace.JobIssuance
-import all CslibFrontier.Computability.WordRAM.Trace.StreamReadback
+public import CslibFrontier.Computability.WordRAM.Trace.StreamReadback
+import Mathlib.Tactic.FinCases
 
 /-!
 # The fixed native writer produces every reserved public stream bit
@@ -101,12 +101,6 @@ private theorem feedKeep (x : Data 23) :
   · fin_cases i <;> wram_simp [keepCore, Data.comap_regs, readPairData]
   · rfl
 
-private theorem payload_snoc (bits : List Bool) (b : Bool) (x : Data 12) :
-    payloadData (bits ++ [b]) x = appendData ((payloadData bits x).set Reg.payload b.toNat) := by
-  induction bits generalizing x with
-  | nil => rfl
-  | cons c bits ih => exact ih (appendData (x.set Reg.payload c.toNat))
-
 private theorem stream_append (js ks : List (List Bool)) (x : Data 12) :
     streamData (js ++ ks) x = streamData ks (streamData js x) := by
   induction js generalizing x with
@@ -117,7 +111,8 @@ private def parserCore (init : Data 12) (s : Parser) : Data 12 :=
   let complete := streamData s.doneRev.reverse init
   match s.current with
   | none => complete
-  | some bits => payloadData bits.reverse (beginData complete)
+  | some bits =>
+    bits.reverse.foldl (fun y b => appendData (y.set Reg.payload b.toNat)) (beginData complete)
 
 private def CoreMatches (init : Data 12) (x : Data 19) : Option Parser → Prop
   | none => True
@@ -163,7 +158,7 @@ private theorem dispatch_core_matches (init : Data 12) (x : Data 19) (limit : �
           by_cases hb : bits.length < limit
           · simp only [slotAccept, accept, Option.bind_eq_bind, Option.bind_some, hb, ite_true,
               hc, hl, hm.2.1, true_and, CoreMatches, bitData_core, parserCore, List.reverse_cons,
-              payload_snoc]
+              List.foldl_concat]
             have heq : (x.comap bank).set Reg.payload b.toNat = x.comap bank := by
               rw [← show (x.comap bank).regs Reg.payload = b.toNat from hbit b rfl]
               exact Data.set_eq_self _ _

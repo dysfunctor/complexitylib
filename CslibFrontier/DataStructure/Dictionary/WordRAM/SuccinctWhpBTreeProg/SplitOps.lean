@@ -45,37 +45,7 @@ theorem splitFullNode_bits_lt_gen {r : BTreeSliceRef} {B : BTreePoolBounds} {w :
     res.right.keysWord < 2 ^ r.wKeys ∧
     res.right.valsWord < 2 ^ r.wVals := by
   simp only [hv.hwKeys, hv.hwVals] at hk hvW ⊢
-  have := hv.htMin
-  exact splitFullNode_bits_lt (by omega) hv.hmetaCap hk hvW
-
-private theorem writeSliceAllocLayout_memRep {r : BTreeSliceRef} {B : BTreePoolBounds} {w newA : ℕ}
-    {sl : BTreeSlice} {s : Memory.State} (hv : r.Valid B w) (hnewA : newA ≤ B.nSlice)
-    (hroot : r.rdHdr s.mem (r.hdrIdx + 1) = sl.root)
-    (hnodes : ∀ u < newA, r.rdNode s.mem (r.nodeBase + u) = sl.nodes u) :
-    let prog := writeSliceAllocLayoutProg (r, newA)
-    let s' := (Memory.spec 0).clientState s prog
-    s'.frontier = s.frontier ∧
-    r.MemRep B.nSlice ⟨newA, sl.root, sl.nodes⟩ s'.mem ∧
-    r.HdrEntryFrame B false s.mem s'.mem ∧
-    ∀ a, a ∉ r.hdrOwnedSet B → s'.mem a = s.mem a := by
-  have hw := hv.w_pos
-  have hA_lt : newA < 2 ^ r.hdrBits := hnewA.trans_lt hv.hnSliceHdr
-  have hrw := rwConfined_writeSliceAllocLayout (newA := newA) (s := s) hw
-    (Nat.lt_of_succ_lt hv.hhdrIdx)
-  have hout : ∀ a, a ∉ r.hdrOwnedSet B →
-      ((Memory.spec 0).clientState s (writeSliceAllocLayoutProg (r, newA))).mem a = s.mem a :=
-    fun _ ha => hrw.mem_eq_of_not_mem ha
-  have hdisj0 := hv.hdisj0
-  have hdisj1 := hv.hdisj1
-  have hdisj2 := hv.hdisj2
-  have hnr := hv.hnodeRange
-  refine ⟨hrw.frontier_eq, ⟨hnewA, ?_, ?_, fun u hu => ?_⟩, ?_, hout⟩
-  · exact readPacked_writePacked_self _ _ _ s.mem r.hdrIdx hA_lt
-  · exact (readPacked_writePacked_of_ne hw s.mem (by omega) newA).trans hroot
-  · dsimp only at hu
-    rw [hv.rdNode_congr_of_hdrOut (by omega) hout]
-    exact hnodes u hu
-  · exact fun i _ hne _ => readPacked_writePacked_of_ne hw s.mem hne newA
+  exact splitFullNode_bits_lt (Nat.le_of_succ_le hv.two_le_tMin) hv.hmetaCap hk hvW
 
 private theorem threeNodeWrites_rwConfined {r : BTreeSliceRef} {B : BTreePoolBounds}
     {w newA idx1 idx2 idx3 : ℕ} {nd1 nd2 nd3 : BTreeNode} {s : Memory.State}
@@ -87,18 +57,15 @@ private theorem threeNodeWrites_rwConfined {r : BTreeSliceRef} {B : BTreePoolBou
       writeBTreeNodeLayoutProg ((r, idx3), nd3) >>= fun _ =>
       writeSliceAllocLayoutProg (r, newA)
     Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s prog := by
-  have hw := hv.w_pos
-  have hnr := hv.hnodeRange
-  have hhdr := Nat.lt_of_succ_lt hv.hhdrIdx
   have subN : r.nodeOwnedSet B ⊆ r.ownedSet B := Set.subset_union_right
   have subH : r.hdrOwnedSet B ⊆ r.ownedSet B := Set.subset_union_left
   refine Memory.RWConfined.bind_same
-    ((rwConfined_writeBTreeNodeLayout hw hu1 hnr).mono subN subN) ?_
+    ((rwConfined_writeBTreeNodeLayout hv.w_pos hu1 hv.hnodeRange).mono subN subN) ?_
   refine Memory.RWConfined.bind_same
-    ((rwConfined_writeBTreeNodeLayout hw hu2 hnr).mono subN subN) ?_
+    ((rwConfined_writeBTreeNodeLayout hv.w_pos hu2 hv.hnodeRange).mono subN subN) ?_
   refine Memory.RWConfined.bind_same
-    ((rwConfined_writeBTreeNodeLayout hw hu3 hnr).mono subN subN) ?_
-  exact (rwConfined_writeSliceAllocLayout hw hhdr).mono subH subH
+    ((rwConfined_writeBTreeNodeLayout hv.w_pos hu3 hv.hnodeRange).mono subN subN) ?_
+  exact (rwConfined_writeSliceAllocLayout hv.w_pos (Nat.lt_of_succ_lt hv.hhdrIdx)).mono subH subH
 
 private theorem threeNodeWrites_aux_step {r : BTreeSliceRef} {B : BTreePoolBounds}
     {w newA u : ℕ} {nd : BTreeNode} {st : Memory.State} {f : ℕ → BTreeNode}
@@ -111,7 +78,6 @@ private theorem threeNodeWrites_aux_step {r : BTreeSliceRef} {B : BTreePoolBound
     (∀ i < B.totalNodes, (i < r.nodeBase ∨ r.nodeBase + newA ≤ i) →
       r.rdNode st'.mem i = r.rdNode st.mem i) ∧
     (∀ a, a ∉ r.nodeOwnedSet B → st'.mem a = st.mem a) := by
-  have hnr := hv.hnodeRange
   obtain ⟨_, hself, hoth, hout⟩ :=
     writeBTreeNodeLayout_memRep hv (hu.trans_le hnewA_hi) hm hk hvl (s := st)
   refine ⟨fun v hv_lt => ?_, fun i hi hor => hoth i hi (by omega), hout⟩
@@ -119,7 +85,7 @@ private theorem threeNodeWrites_aux_step {r : BTreeSliceRef} {B : BTreePoolBound
   · subst hvu
     simpa [Function.update_self] using hself
   · rw [Function.update_of_ne hvu]
-    exact (hoth _ (by omega) (by omega)).trans (hf v hv_lt)
+    exact (hoth _ (by grind) (by omega)).trans (hf v hv_lt)
 
 private theorem threeNodeWrites_aux_seq {r : BTreeSliceRef} {B : BTreePoolBounds}
     {w newA idx1 idx2 idx3 : ℕ} {sl : BTreeSlice} {nd1 nd2 nd3 : BTreeNode} {s : Memory.State}
@@ -154,36 +120,10 @@ private theorem threeNodeWrites_aux_seq {r : BTreeSliceRef} {B : BTreePoolBounds
   obtain ⟨hnd1, hnf1, hout1⟩ := threeNodeWrites_aux_step hv hnewA_hi hu1 hm1 hk1 hv1 haux0
   obtain ⟨hnd2, hnf2, hout2⟩ := threeNodeWrites_aux_step hv hnewA_hi hu2 hm2 hk2 hv2 hnd1
   obtain ⟨hnd3, hnf3, hout3⟩ := threeNodeWrites_aux_step hv hnewA_hi hu3 hm3 hk3 hv3 hnd2
-  refine ⟨fun u hu => ?_, fun i hi hor => (hnf3 i hi hor).trans ((hnf2 i hi hor).trans
-    (hnf1 i hi hor)), fun a ha => (hout3 a ha).trans ((hout2 a ha).trans (hout1 a ha))⟩
-  have heq : Function.update (Function.update (Function.update aux0 idx1 nd1) idx2 nd2)
-      idx3 nd3 u =
-      Function.update (Function.update (Function.update sl.nodes idx1 nd1) idx2 nd2)
-        idx3 nd3 u := by
-    rcases hcov u hu with hlt | rfl | rfl | rfl <;> simp [aux0, Function.update_apply, *]
-  exact (hnd3 u hu).trans heq
-
-private theorem threeNodeWrites_and_alloc_state_cost
-    {r : BTreeSliceRef} {B : BTreePoolBounds} {w newA idx1 idx2 idx3 : ℕ}
-    {nd1 nd2 nd3 : BTreeNode} {s : Memory.State}
-    (hv : r.Valid B w) (hnewA_hi : newA ≤ B.nSlice)
-    (hu1 : idx1 < newA) (hu2 : idx2 < newA) (hu3 : idx3 < newA) :
-    let w1 := writeBTreeNodeLayoutProg ((r, idx1), nd1)
-    let w2 := writeBTreeNodeLayoutProg ((r, idx2), nd2)
-    let w3 := writeBTreeNodeLayoutProg ((r, idx3), nd3)
-    let w4 := writeSliceAllocLayoutProg (r, newA)
-    let prog := w1 >>= fun _ => w2 >>= fun _ => w3 >>= fun _ => w4
-    let s3 := (Memory.spec 0).clientState
-      ((Memory.spec 0).clientState ((Memory.spec 0).clientState s w1) w2) w3
-    (Memory.spec 0).clientState s prog = (Memory.spec 0).clientState s3 w4 ∧
-    memoryCost prog s = 40 ∧
-    Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s prog := by
-  refine ⟨?_, ?_, threeNodeWrites_rwConfined (nd1 := nd1) (nd2 := nd2) (nd3 := nd3)
-    hv (hu1.trans_le hnewA_hi) (hu2.trans_le hnewA_hi) (hu3.trans_le hnewA_hi)⟩
-  · rw [clientState_bind, clientState_bind, clientState_bind]
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [memoryCost_writeBTreeNodeLayout, memoryCost_writeBTreeNodeLayout,
-      memoryCost_writeBTreeNodeLayout, memoryCost_writeSliceAllocLayout]
+  refine ⟨fun u hu => (hnd3 u hu).trans ?_,
+    fun i hi hor => (hnf3 i hi hor).trans ((hnf2 i hi hor).trans (hnf1 i hi hor)),
+    fun a ha => (hout3 a ha).trans ((hout2 a ha).trans (hout1 a ha))⟩
+  rcases hcov u hu with hlt | rfl | rfl | rfl <;> simp [aux0, Function.update_apply, *]
 
 /-- Shared 4-write frame lemma for proactive root/child splits: writing 3 nodes `(idx1, nd1)`,
 `(idx2, nd2)`, `(idx3, nd3)` below `newA` followed by `writeSliceAllocLayoutProg` establishes
@@ -225,25 +165,17 @@ theorem threeNodeWrites_and_alloc_layout
     hm1 hk1 hv1 hm2 hk2 hv2 hm3 hk3 hv3
   have hhdr_s3 : ∀ i < B.hdrCap, r.rdHdr s3.mem i = r.rdHdr s.mem i := fun i hi =>
     hv.rdHdr_congr_of_nodeOut hi hout123
-  have hroot_s3 : r.rdHdr s3.mem (r.hdrIdx + 1) = sl.root :=
-    (hhdr_s3 _ hv.hhdrIdx).trans hrep.2.2.1
-  obtain ⟨_, hrep4, hhef4, hout4⟩ :=
-    writeSliceAllocLayout_memRep hv hnewA_hi hroot_s3 hnodes3 (sl := ⟨newA, sl.root,
-      Function.update (Function.update (Function.update sl.nodes idx1 nd1) idx2 nd2) idx3 nd3⟩)
-      (s := s3)
-  obtain ⟨hs'_eq, hmc_eq, hrw⟩ := threeNodeWrites_and_alloc_state_cost (nd1 := nd1) (nd2 := nd2)
-    (nd3 := nd3) (s := s) hv hnewA_hi hu1 hu2 hu3
-  dsimp only
-  rw [hs'_eq]
-  refine ⟨?_, hmc_eq, hrw, hrep4,
-    BTreeSliceRef.NodeEntryFrame.of_hdrOut hv hnf3 hout4,
-    fun i hi hne _ => (hhef4 i hi hne (fun h => by cases h)).trans (hhdr_s3 i hi),
-    ?_⟩
-  · rw [← hs'_eq]
-    exact hrw.frontier_eq
-  · intro _ ha
-    rw [← hs'_eq]
-    exact hrw.mem_eq_of_not_mem ha
+  obtain ⟨_, hrep4, hhef4, hout4⟩ := writeSliceAllocLayout_memRep hv hnewA_hi
+    ((hhdr_s3 _ hv.hhdrIdx).trans hrep.2.2.1) hnodes3 (s := s3)
+  have hrw := threeNodeWrites_rwConfined (newA := newA) (nd1 := nd1) (nd2 := nd2) (nd3 := nd3)
+    (s := s) hv (hu1.trans_le hnewA_hi) (hu2.trans_le hnewA_hi) (hu3.trans_le hnewA_hi)
+  have hs'_eq : (Memory.spec 0).clientState s
+      (w1 >>= fun _ => w2 >>= fun _ => w3 >>= fun _ => w4) = (Memory.spec 0).clientState s3 w4 := by
+    rw [clientState_bind, clientState_bind, clientState_bind]
+  refine ⟨hrw.frontier_eq, by simp [w1, w2, w3, w4, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind],
+    hrw, hs'_eq ▸ hrep4, hs'_eq ▸ BTreeSliceRef.NodeEntryFrame.of_hdrOut hv hnf3 hout4,
+    fun i hi hne _ => hs'_eq ▸ (hhef4 i hi hne (by simp)).trans (hhdr_s3 i hi),
+    fun _ ha => hrw.mem_eq_of_not_mem ha⟩
 
 theorem threeNodeWrites_and_alloc_layout_validHistory
     {r : BTreeSliceRef} {B : BTreePoolBounds} {w newA idx1 idx2 idx3 : ℕ}
@@ -325,11 +257,13 @@ theorem realizesBounded_splitNodeLayoutOp :
   unfold splitNodeLayoutOpProg
   exact realizesBounded_splitFullNodeScalar
 
+@[scoped grind =]
 theorem clientState_splitNodeLayoutOpProg (d : ((ℕ × ℕ) × ℕ) × BTreeNode) (s : Memory.State) :
     (Memory.spec 0).clientState s (splitNodeLayoutOpProg d) = s := by
   unfold splitNodeLayoutOpProg
   exact clientState_splitFullNodeScalarProg d s
 
+@[simp]
 theorem clientResult_splitNodeLayoutOpProg (fp wV t : ℕ) (nd : BTreeNode) (s : Memory.State) :
     let out := splitFullNode fp wV t nd
     (Memory.spec 0).clientResult s (splitNodeLayoutOpProg (((fp + 2, wV), t), nd)) =
@@ -337,6 +271,7 @@ theorem clientResult_splitNodeLayoutOpProg (fp wV t : ℕ) (nd : BTreeNode) (s :
   unfold splitNodeLayoutOpProg
   exact clientResult_splitFullNodeScalarProg fp wV t nd s
 
+@[simp, scoped grind =]
 theorem memoryCost_splitNodeLayoutOpProg (d : ((ℕ × ℕ) × ℕ) × BTreeNode) (s : Memory.State) :
     memoryCost (splitNodeLayoutOpProg d) s = 0 := by
   unfold splitNodeLayoutOpProg
@@ -361,17 +296,20 @@ theorem realizesBounded_wordInsertOp :
   unfold wordInsertOpProg
   exact realizesBounded_wordInsertAtGen
 
+@[scoped grind =]
 theorem clientState_wordInsertOpProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (wordInsertOpProg d) = s := by
   unfold wordInsertOpProg
   exact clientState_wordInsertAtGenProg d s
 
+@[simp, scoped grind =]
 theorem clientResult_wordInsertOpProg (wL r v wW : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (wordInsertOpProg (((wL, r), v), wW)) =
       wordInsertAt wL r v wW := by
   unfold wordInsertOpProg
   exact clientResult_wordInsertAtGenProg wL r v wW s
 
+@[simp, scoped grind =]
 theorem memoryCost_wordInsertOpProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (wordInsertOpProg d) s = 0 := by
   unfold wordInsertOpProg
@@ -406,29 +344,16 @@ theorem realizesBounded_writeSplitFourLayout :
       (fun _ _ => 0) := by
   unfold writeSplitFourLayoutProg
   realize [realizesBounded_writePackedGen]
+    cases ⟨r, ⟨⟨⟨idx1, nd1⟩, ⟨idx2, nd2⟩⟩, ⟨⟨idx3, nd3⟩, newA⟩⟩⟩
   all_goals
-    rcases d with ⟨r, ⟨⟨⟨idx1, nd1⟩, ⟨idx2, nd2⟩⟩, ⟨⟨idx3, nd3⟩, newA⟩⟩⟩
     obtain ⟨B, hv, hu1, hu2, hu3⟩ := h
     rcases hv.hwEq with rfl
-    dsimp only
-    proj_nf at *
-    have hnr := hv.hnodeRange
-    have hhdr := hv.hhdrIdx
-    have hi1 : r.nodeBase + idx1 < B.totalNodes := by omega
-    have hi2 : r.nodeBase + idx2 < B.totalNodes := by omega
-    have hi3 : r.nodeBase + idx3 < B.totalNodes := by omega
     first
-    | fits [hv.htot]
-    | exact hv.meta_safe hi1
-    | exact hv.keys_safe hi1
-    | exact hv.vals_safe hi1
-    | exact hv.meta_safe hi2
-    | exact hv.keys_safe hi2
-    | exact hv.vals_safe hi2
-    | exact hv.meta_safe hi3
-    | exact hv.keys_safe hi3
-    | exact hv.vals_safe hi3
-    | exact hv.hdr_safe (by omega)
+    | exact hv.htot.of_le (by grind)
+    | exact hv.meta_safe (by grind)
+    | exact hv.keys_safe (by grind)
+    | exact hv.vals_safe (by grind)
+    | exact hv.hdr_safe (by grind)
 
 theorem writeSplitFourLayoutProg_eq
     (r : BTreeSliceRef) (idx1 : ℕ) (nd1 : BTreeNode)

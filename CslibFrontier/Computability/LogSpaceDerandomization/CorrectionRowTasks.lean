@@ -57,18 +57,27 @@ eighth versus our fourth moments; no new real-valued rate schedule is asserted.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.CorrectionRowTask`: unified expanded pilot/actual/copy/reward order.
-* `Matrix.HierarchyParams.CorrectionRowTask.rewardRequests`: actual role/rate/suffix calls.
-* `Matrix.HierarchyParams.CorrectionSampling.preparationRecipe`: local incoming-gate assembly.
-* `Matrix.HierarchyParams.CorrectionSampling.normalizedRecipe`: actual child-function recipe.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionRowTask`: unified expanded
+  pilot/actual/copy/reward order.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionRowTask.rewardRequests`: actual
+  role/rate/suffix calls.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling.preparationRecipe`: local
+  incoming-gate assembly.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling.normalizedRecipe`: actual
+  child-function recipe.
 
 ## Main results
 
-* `Matrix.HierarchyParams.CorrectionRowTask.rank_lt_of_mem_children`: computed rank decrease.
-* `Matrix.HierarchyParams.CorrectionSampling.normalizedRecipe_mem_Icc`: arbitrary-child range.
-* `Matrix.HierarchyParams.CorrectionSampling.normalizedRecipe_eq_atom`: true-input agreement.
-* `Matrix.HierarchyParams.CorrectionSampling.expect_normalizedRecipe`: channel-derived true mean.
-* `Matrix.expect_hierarchyTaskReward`: local task recipe realizes the actual hierarchy reward.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionRowTask.rank_lt_of_mem_children`:
+  computed rank decrease.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling.normalizedRecipe_mem_Icc`:
+  arbitrary-child range.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling.normalizedRecipe_eq_atom`:
+  true-input agreement.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling.expect_normalizedRecipe`:
+  channel-derived true mean.
+* `Cslib.LogSpaceDerandomization.expect_hierarchyTaskReward`: local task recipe realizes the actual
+  hierarchy reward.
 -/
 
 public section
@@ -78,7 +87,8 @@ universe u
 open Finset
 open scoped BigOperators
 
-namespace Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams
+open Matrix
 
 /-- Fixed-stage constructors, including stochastic pilot preparation and normalization. -/
 inductive CorrectionRowTask where
@@ -597,9 +607,10 @@ theorem expect_rewardRequests
       rewardRequest_source_rate_le hr hbroad hmid huf⟩⟩
 
 end CorrectionRowTask
-end Matrix.HierarchyParams
+end Cslib.LogSpaceDerandomization.HierarchyParams
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
   {V : ℕ → Type u} [∀ l, Fintype (V l)] [∀ l, LinearOrder (V l)]
@@ -637,4 +648,4 @@ theorem expect_hierarchyTaskReward {Γ Ζ : Type u} [Fintype Γ] [Fintype Ζ]
   exact expect_hierarchyRewardSample P e X Y S l i Xs Z Zt A hi he hq hCπ hS hS0 hS1
     hch e₀ a hx
 
-end Matrix
+end Cslib.LogSpaceDerandomization

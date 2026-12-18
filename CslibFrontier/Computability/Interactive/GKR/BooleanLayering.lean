@@ -649,25 +649,27 @@ theorem polynomiallyBounded_two_pow_paddedWidth (cS dS : ℕ) :
 /-! ### Compact binary-index width and depth computability -/
 
 private theorem computableInSpace_unaryMulConst (k : ℕ) :
-    ComputableInSpace (fun n : ℕ => k * n) encUnary encUnary (fun n => (encUnary n).length) := by
+    ComputableInSpaceWithOutput (fun n : ℕ => k * n) encUnary encUnary
+      (fun n => (encUnary n).length) := by
   induction k with
   | zero =>
     simpa only [zero_mul] using
-      (ComputableInSpace.budget_const (encIn := encUnary) (encB := encUnary)
+      (ComputableInSpaceWithOutput.budget_const (encIn := encUnary) (encB := encUnary)
         (Bs := fun n => (encUnary n).length) 0)
   | succ k ih =>
-    have hadd : ComputableInSpace (fun n : ℕ => k * n + n) encUnary encUnary
+    have hadd : ComputableInSpaceWithOutput (fun n : ℕ => k * n + n) encUnary encUnary
         (fun n => (encUnary n).length) := by
-      refine (ih.append (ComputableInSpace.budget_id (.refl _)) (g := fun n => k * n + n)
+      refine (ih.append (ComputableInSpaceWithOutput.budget_id (.refl _)) (g := fun n => k * n + n)
         (encD := encUnary) fun n => by
           rw [encUnary_apply, encUnary_apply, encUnary_apply, List.replicate_add]).weaken
         (.of_le_linear 2 0 fun _ => by omega)
     exact hadd.of_enc_eq fun n => by rw [Nat.succ_mul]
 
 private theorem computableInSpace_unaryAddConst (c : ℕ) :
-    ComputableInSpace (fun n : ℕ => n + c) encUnary encUnary (fun n => (encUnary n).length) := by
-  refine ((ComputableInSpace.budget_id (.refl _)).append
-    (ComputableInSpace.budget_const (encIn := encUnary) (encB := encUnary)
+    ComputableInSpaceWithOutput (fun n : ℕ => n + c) encUnary encUnary
+      (fun n => (encUnary n).length) := by
+  refine ((ComputableInSpaceWithOutput.budget_id (.refl _)).append
+    (ComputableInSpaceWithOutput.budget_const (encIn := encUnary) (encB := encUnary)
       (Bs := fun n => (encUnary n).length) c)
     (g := fun n => n + c) (encD := encUnary) fun n => by
       rw [encUnary_apply, encUnary_apply, encUnary_apply, List.replicate_add]).weaken
@@ -676,11 +678,13 @@ private theorem computableInSpace_unaryAddConst (c : ℕ) :
 /-- `paddedWidth cS dS` is computable from binary `n` (`encNat`) to unary (`encUnary`) in
 `O(n.size)` work space. -/
 theorem computableInSpace_paddedWidth (cS dS : ℕ) :
-    ComputableInSpace (paddedWidth cS dS) encNat encUnary (fun n => (encNat n).length) := by
+    ComputableInSpaceWithOutput (paddedWidth cS dS) encNat encUnary (fun n => (encNat n).length) :=
+      by
   unfold paddedWidth
-  have h1 := ComputableInSpace.budget_comp_linear (computableInSpace_unaryMulConst (max dS 1))
-    ComputableInSpace.natSizeUnary
-  exact ComputableInSpace.budget_comp_linear
+  have h1 :=
+    ComputableInSpaceWithOutput.budget_comp_linear (computableInSpace_unaryMulConst (max dS 1))
+    ComputableInSpaceWithOutput.natSizeUnary
+  exact ComputableInSpaceWithOutput.budget_comp_linear
     (computableInSpace_unaryAddConst (4 + 2 * cS).size) h1
 
 /-- `paddedWidth cS dS` is computable in polynomial time from binary `n` (`encNat`) to unary
@@ -694,7 +698,7 @@ theorem computableInPolyTime_paddedWidth (cS dS : ℕ) :
 /-- A unary-to-binary function computable in `O(n.size)` work space on binary `encNat` is
 computable in logarithmic space from unary `encUnary` to binary `encNat`. -/
 private theorem computableInLogSpace_unary_of_binaryInSpace {D : ℕ → ℕ}
-    (hD : ComputableInSpace D encNat encNat (fun n => (encNat n).length)) :
+    (hD : ComputableInSpaceWithOutput D encNat encNat (fun n => (encNat n).length)) :
     ComputableInLogSpace D encUnary encNat :=
   comp_logSpace_of_length_log (ComputableInLogSpace.unaryToBinary .id)
     ⟨1, fun n => by simpa [encUnary_apply] using length_encNat_le_log2 (j := n) le_rfl⟩ hD
@@ -702,26 +706,28 @@ private theorem computableInLogSpace_unary_of_binaryInSpace {D : ℕ → ℕ}
 /-- The `NCⁱ` depth bound `c * (Nat.log 2 n + 1) ^ i` is computable on binary `n` (`encNat`) in
 `O(n.size)` work space. -/
 theorem computableInSpace_ncDepth (c i : ℕ) :
-    ComputableInSpace (fun n : ℕ => c * (Nat.log 2 n + 1) ^ i) encNat encNat
+    ComputableInSpaceWithOutput (fun n : ℕ => c * (Nat.log 2 n + 1) ^ i) encNat encNat
       (fun n => (encNat n).length) := by
-  have hlog : ComputableInSpace (fun n : ℕ => Nat.log 2 n + 1) encNat encNat
+  have hlog : ComputableInSpaceWithOutput (fun n : ℕ => Nat.log 2 n + 1) encNat encNat
       (fun n => (encNat n).length) := by
-    have hsub : ComputableInSpace (fun n : ℕ => n.size - 1 + 1) encNat encNat
+    have hsub : ComputableInSpaceWithOutput (fun n : ℕ => n.size - 1 + 1) encNat encNat
         (fun n => (encNat n).length) := by
-      have _ := ComputableInSpace.natSize
+      have _ := ComputableInSpaceWithOutput.natSize
       space
     exact hsub.of_enc_eq fun n => by rw [← Nat.log2_eq_size_sub_one, Nat.log2_eq_log_two]
-  have hpow : ∀ j : ℕ, ComputableInSpace (fun n : ℕ => (Nat.log 2 n + 1) ^ j) encNat encNat
+  have hpow : ∀ j : ℕ,
+    ComputableInSpaceWithOutput (fun n : ℕ => (Nat.log 2 n + 1) ^ j) encNat encNat
       (fun n => (encNat n).length) := by
     intro j
     induction j with
     | zero =>
       simpa only [pow_zero] using
-        ComputableInSpace.budget_const (encIn := encNat) (encB := encNat)
+        ComputableInSpaceWithOutput.budget_const (encIn := encNat) (encB := encNat)
           (Bs := fun n => (encNat n).length) 1
     | succ j ih =>
-      exact (ComputableInSpace.budget_natMul ih hlog).of_enc_eq fun n => by rw [pow_succ]
-  exact ComputableInSpace.budget_natMul (ComputableInSpace.budget_const c) (hpow i)
+      exact (ComputableInSpaceWithOutput.budget_natMul ih hlog).of_enc_eq fun n => by rw [pow_succ]
+  exact ComputableInSpaceWithOutput.budget_natMul (ComputableInSpaceWithOutput.budget_const c)
+    (hpow i)
 
 /-- The `NCⁱ` depth bound `c * (Nat.log 2 n + 1) ^ i` is computable in polynomial time on binary `n`
 (`encNat`). -/
@@ -995,7 +1001,7 @@ private theorem computableInLogSpace_clampedGateVal
   have hBin : ComputableInLogSpace
       (fun q => binaryValue ((sel q).drop ((sel q).length - (M q).size))) enc encNat :=
     comp_logSpace_of_length_log hLow hLowLen
-      (ComputableInSpace.of_inO ComputableInDegree.binaryValue.inO_one)
+      (ComputableInSpaceWithOutput.of_inO ComputableInDegree.binaryValue.inO_one)
   have hLowUnary : ComputableInLogSpace
       (fun q => binaryValue ((sel q).drop ((sel q).length - (M q).size))) enc encUnary := by
     refine hBin.toUnary_of_polyBounded (.of_forall_le (2 * A + 1) d fun q => ?_)
@@ -1292,7 +1298,7 @@ theorem exists_paddedLayeredCircuit_of_isLogspaceUniform
     (D : ℕ → ℕ)
     (hdepth : ∀ n, (C n).depth ≤ D n)
     (hD_pt : ComputableInPolyTime D encNat encNat)
-    (hD_space : ComputableInSpace D encNat encNat (fun n => (encNat n).length)) :
+    (hD_space : ComputableInSpaceWithOutput D encNat encNat (fun n => (encNat n).length)) :
     ∃ (L : ℕ → LayeredCircuit) (S : ℕ → ℕ) (wiring : WiringQuery ℕ → Bool),
       Cslib.PolynomiallyBounded S ∧
       (∀ n, n ≤ S n) ∧
@@ -1300,9 +1306,11 @@ theorem exists_paddedLayeredCircuit_of_isLogspaceUniform
       (∀ n, (L n).depth = 3 * D n + 1) ∧
       (∀ n i, (L n).width i = (L n).width 0) ∧
       ComputableInPolyTime (fun n => (L n).depth) encNat encNat ∧
-      ComputableInSpace (fun n => (L n).depth) encNat encNat (fun n => (encNat n).length) ∧
+      ComputableInSpaceWithOutput (fun n => (L n).depth) encNat encNat
+        (fun n => (encNat n).length) ∧
       ComputableInPolyTime (fun q : ℕ × ℕ => (L q.1).width q.2) (encProd encNat encNat) encUnary ∧
-      ComputableInSpace (fun q : ℕ × ℕ => (L q.1).width q.2) (encProd encNat encNat) encUnary
+      ComputableInSpaceWithOutput (fun q : ℕ × ℕ => (L q.1).width q.2)
+        (encProd encNat encNat) encUnary
         (fun q => (encNat q.1).length) ∧
       ComputableInLogSpace wiring (encWiringQuery ℕ encUnary encNat) encBool ∧
       (∀ n g i, i < (L n).depth →
@@ -1319,15 +1327,15 @@ theorem exists_paddedLayeredCircuit_of_isLogspaceUniform
     (computableInLogSpace_unary_of_binaryInSpace hD_space) hfit
   have hD_depth_pt : ComputableInPolyTime (fun n => 3 * D n + 1) encNat encNat := by
     polytime
-  have hD_depth_sp : ComputableInSpace (fun n => 3 * D n + 1) encNat encNat
+  have hD_depth_sp : ComputableInSpaceWithOutput (fun n => 3 * D n + 1) encNat encNat
       (fun n => (encNat n).length) := by
     space
   have hW_pt : ComputableInPolyTime (fun q : ℕ × ℕ => k q.1) (encProd encNat encNat) encUnary :=
     (computableInPolyTime_paddedWidth cS dS).comp (ComputableInPolyTime.fst encNat encNat)
-  have hW_sp : ComputableInSpace (fun q : ℕ × ℕ => k q.1) (encProd encNat encNat) encUnary
+  have hW_sp : ComputableInSpaceWithOutput (fun q : ℕ × ℕ => k q.1) (encProd encNat encNat) encUnary
       (fun q => (encNat q.1).length) :=
-    ComputableInSpace.budget_comp_linear (computableInSpace_paddedWidth cS dS)
-      (ComputableInSpace.framedPrefix Prod.fst (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput.budget_comp_linear (computableInSpace_paddedWidth cS dS)
+      (ComputableInSpaceWithOutput.framedPrefix Prod.fst (encProd encNat encNat) encNat
         (fun q => encNat q.2) fun _ => rfl)
   refine ⟨L, fun n => 2 ^ k n, wiring, polynomiallyBounded_two_pow_paddedWidth cS dS,
     fun n => (Nat.le_add_left n 3).trans ((Nat.le_add_right _ _).trans (hfit n)),
@@ -1349,9 +1357,11 @@ theorem exists_paddedLayeredCircuit_of_mem_LogspaceUniformNC {i : ℕ} {lang : L
       (∀ n, (L n).depth = 3 * (c * (Nat.log 2 n + 1) ^ i) + 1) ∧
       (∀ n l, (L n).width l = (L n).width 0) ∧
       ComputableInPolyTime (fun n => (L n).depth) encNat encNat ∧
-      ComputableInSpace (fun n => (L n).depth) encNat encNat (fun n => (encNat n).length) ∧
+      ComputableInSpaceWithOutput (fun n => (L n).depth) encNat encNat
+        (fun n => (encNat n).length) ∧
       ComputableInPolyTime (fun q : ℕ × ℕ => (L q.1).width q.2) (encProd encNat encNat) encUnary ∧
-      ComputableInSpace (fun q : ℕ × ℕ => (L q.1).width q.2) (encProd encNat encNat) encUnary
+      ComputableInSpaceWithOutput (fun q : ℕ × ℕ => (L q.1).width q.2)
+        (encProd encNat encNat) encUnary
         (fun q => (encNat q.1).length) ∧
       ComputableInLogSpace wiring (encWiringQuery ℕ encUnary encNat) encBool ∧
       (∀ n g l, l < (L n).depth →
@@ -1393,9 +1403,11 @@ theorem exists_paddedLayeredCircuit_of_mem_LogspaceUniformNCAll {lang : Language
       (∀ n, (L n).depth = 3 * (c * (Nat.log 2 n + 1) ^ i) + 1) ∧
       (∀ n l, (L n).width l = (L n).width 0) ∧
       ComputableInPolyTime (fun n => (L n).depth) encNat encNat ∧
-      ComputableInSpace (fun n => (L n).depth) encNat encNat (fun n => (encNat n).length) ∧
+      ComputableInSpaceWithOutput (fun n => (L n).depth) encNat encNat
+        (fun n => (encNat n).length) ∧
       ComputableInPolyTime (fun q : ℕ × ℕ => (L q.1).width q.2) (encProd encNat encNat) encUnary ∧
-      ComputableInSpace (fun q : ℕ × ℕ => (L q.1).width q.2) (encProd encNat encNat) encUnary
+      ComputableInSpaceWithOutput (fun q : ℕ × ℕ => (L q.1).width q.2)
+        (encProd encNat encNat) encUnary
         (fun q => (encNat q.1).length) ∧
       ComputableInLogSpace wiring (encWiringQuery ℕ encUnary encNat) encBool ∧
       (∀ n g l, l < (L n).depth →

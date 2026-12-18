@@ -52,17 +52,6 @@ private theorem state_eq_of_edge_empty {b : Bool} {st s : ℕ}
   split_ifs at h
   exacts [absurd h.2 (Finset.notMem_empty _), h]
 
-private theorem GenPrefixTree.all_state_eq_of_valid_empty :
-    ∀ (t : GenPrefixTree), t.Valid ∅ →
-      ∀ s, s ≠ t.state → t.outAt s = 0
-  | .node st hasOut r isMul child, ⟨hedges, hch_val⟩, s, hne => by
-    have hch_zero (i : Fin r) : (child i).outAt s = 0 :=
-      (child i).all_state_eq_of_valid_empty (hch_val i) s
-        ((state_eq_of_edge_empty (hedges i)).symm ▸ hne)
-    simp only [GenPrefixTree.outAt, GenPrefixTree.state] at hne ⊢
-    have h0 : ¬ (hasOut = true ∧ st = s) := fun h => hne h.2.symm
-    simp only [h0, ↓reduceIte, hch_zero, Finset.sum_const_zero, Nat.add_zero]
-
 private theorem GenPrefixTree.outCount_eq_outAt_of_valid_empty :
     ∀ (t : GenPrefixTree), t.Valid ∅ → t.outCount = t.outAt t.state
   | .node st hasOut r isMul child, ⟨hedges, hch_val⟩ => by

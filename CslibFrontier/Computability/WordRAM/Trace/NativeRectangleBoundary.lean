@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.NativeRectangleLinker
-import all CslibFrontier.Computability.WordRAM.Trace.GraphPinTags
 import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords
 import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords.PackedGraph
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleLinker
@@ -18,8 +17,6 @@ import all CslibFrontier.Computability.WordRAM.Trace.PackedVertex
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweep
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepCircuit
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepMatching
-import all CslibFrontier.Computability.WordRAM.Trace.PreparedGraphCheckers
-import all CslibFrontier.Computability.WordRAM.Trace.PreparedNativeGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PreparedPublicRectangle
 import Mathlib.Tactic.FinCases
 

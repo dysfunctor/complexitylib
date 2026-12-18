@@ -13,7 +13,6 @@ import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeFreeD
 import CslibFrontier.Algorithms.Lean.Query.BinarySearch.FlatMap
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 import all CslibFrontier.Computability.WordRAM.Trace.CheckerPins
-import all CslibFrontier.Computability.WordRAM.Trace.ChunkParser
 import all CslibFrontier.Computability.WordRAM.Trace.ChunkProcessor
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagExprPolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.JobChunks
@@ -28,6 +27,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
 import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagram
 import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramRows
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.GetD
 
 /-!

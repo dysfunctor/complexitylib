@@ -70,9 +70,11 @@ example : ({false} : Set Bool) ∈ UL encBool := by
     | cons c cs =>
       exact Bool.noConfusion ((haltedInput.firstHalting_cons_iff (encBool b) c cs b).mp h).1
   refine haltedInput.mem_UL_of_firstHalting (encS := encBool)
-    (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-    (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _) id ?_ ?_ ?_ ?_ ?_
-  · exact (ComputableInSpace.of_finite id).weaken (.of_le fun b => by simp [encBool_apply])
+    (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _)
+      (ComputableInSpaceWithOutput.of_finite _) id ?_ ?_ ?_ ?_ ?_
+  · exact (ComputableInSpaceWithOutput.of_finite id).weaken
+      (.of_le fun b => by simp [encBool_apply])
   · exact ⟨1, fun b bits => by simp [encBool_apply]⟩
   · exact fun _ => ⟨0, fun _ _ => rfl⟩
   · intro b bits hbits other hother

@@ -59,16 +59,17 @@ example :
   decide
 
 example :
-    ComputableInO.frameCountT.q₀ = false ∧
-      ComputableInO.frameCountT.step false true = (true, []) ∧
-      ComputableInO.frameCountT.step false false = (false, [true]) ∧
-      ComputableInO.frameCountT.step true false = (false, []) ∧
-      ComputableInO.frameCountT.final false = [] := by
+    ComputableInOWithOutput.frameCountT.q₀ = false ∧
+      ComputableInOWithOutput.frameCountT.step false true = (true, []) ∧
+      ComputableInOWithOutput.frameCountT.step false false = (false, [true]) ∧
+      ComputableInOWithOutput.frameCountT.step true false = (false, []) ∧
+      ComputableInOWithOutput.frameCountT.final false = [] := by
   decide
 
 example :
-    ComputableInO.frameCountT.run false (delimit [true, false] ++ [false]) = [true, true] := by
-  rw [ComputableInO.frameCountT_run_frame]
+    ComputableInOWithOutput.frameCountT.run false
+      (delimit [true, false] ++ [false]) = [true, true] := by
+  rw [ComputableInOWithOutput.frameCountT_run_frame]
   decide
 
 end CslibFrontierTests.RadixSort

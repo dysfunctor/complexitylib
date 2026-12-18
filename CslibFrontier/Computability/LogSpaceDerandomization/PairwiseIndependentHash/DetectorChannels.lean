@@ -18,9 +18,10 @@ interface `Cslib.Probability.RetentionChannels` of the column detectors, with th
 `c_π = 1`, `C_π = C_pair = 2 ^ H` and `C_var = 4`. Vertices are identified with field elements
 through an injective identifier map `ident : V → ZMod P`, and both channels use the affine seed
 space; their independence comes from the product of the two seed spaces. So the detector lemma
-(`Matrix.le_columnDetector`, `Matrix.lt_card_of_lt_columnDetector`) and the detected stage
-(`Matrix.detectedStage_rates`) hold for these channels at rate `f = a ^ H`, where
-`1 ≤ P a` and `a ≤ 1` [OpenAI2026LogSpace, (4.8), (4.9)].
+(`Cslib.LogSpaceDerandomization.le_columnDetector`,
+`Cslib.LogSpaceDerandomization.lt_card_of_lt_columnDetector`) and the detected stage
+(`Cslib.LogSpaceDerandomization.detectedStage_rates`) hold for these channels at rate `f = a ^ H`,
+where `1 ≤ P a` and `a ≤ 1` [OpenAI2026LogSpace, (4.8), (4.9)].
 
 ## Main results
 

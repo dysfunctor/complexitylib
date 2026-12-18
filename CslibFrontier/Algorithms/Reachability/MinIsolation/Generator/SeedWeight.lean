@@ -37,7 +37,7 @@ public section
 namespace Cslib.Reachability.Hoza.SeedWeight
 
 open Cslib.Code.JustesenFamily
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- The field data and vertex coordinates retained during a single weight query. -/
 structure Context where
@@ -63,7 +63,7 @@ def machine (ctx : Context) : QueryMachine (SeedDigits.State Context) :=
   { SeedDigits.machine codeBit ctx with finish := fun s => encNat (finishWeight s) }
 
 private theorem codeBit_inSpace :
-    ComputableInSpace (fun p : Context × ℕ => codeBit p.1 p.2) (encProd encContext encNat)
+    ComputableInSpaceWithOutput (fun p : Context × ℕ => codeBit p.1 p.2) (encProd encContext encNat)
       encBool (fun p => (encProd encContext encNat p).length) :=
   budget_comp_linear fieldContext_indexedBit_inSpace
     (f := fun p : Context × ℕ => ((p.1.field, p.1.column), p.2)) (by space)
@@ -71,7 +71,7 @@ private theorem codeBit_inSpace :
 open scoped SeedDigits in
 private theorem finishWeight_inSpace :
     let e := SeedDigits.encState Context encContext
-    ComputableInSpace finishWeight e encNat (fun s => (e s).length) := by
+    ComputableInSpaceWithOutput finishWeight e encNat (fun s => (e s).length) := by
   intro e
   have := scaleAccumulatedWeight_inSpace
   space [finishWeight]
@@ -81,11 +81,11 @@ theorem parts_inSpace (ctx : Context) :
     let M := machine ctx
     let e := SeedDigits.encState Context encContext
     let eR := QueryMachine.encStateRead e
-    ComputableInSpace M.query e encNat (fun s => (e s).length) ∧
-    ComputableInSpace M.next eR e (fun p => (eR p).length) ∧
-    ComputableInSpace M.emit eR encBits (fun p => (eR p).length) ∧
-    ComputableInSpace M.halted e encBool (fun s => (e s).length) ∧
-    ComputableInSpace M.finish e encBits (fun s => (e s).length) := by
+    ComputableInSpaceWithOutput M.query e encNat (fun s => (e s).length) ∧
+    ComputableInSpaceWithOutput M.next eR e (fun p => (eR p).length) ∧
+    ComputableInSpaceWithOutput M.emit eR encBits (fun p => (eR p).length) ∧
+    ComputableInSpaceWithOutput M.halted e encBool (fun s => (e s).length) ∧
+    ComputableInSpaceWithOutput M.finish e encBits (fun s => (e s).length) := by
   obtain ⟨hq, hn, he, hh, _⟩ := SeedDigits.parts_inSpace encContext codeBit ctx codeBit_inSpace
   exact ⟨hq, hn, he, hh, finishWeight_inSpace.of_enc_eq fun _ => (encBits_apply _).symm⟩
 
@@ -96,7 +96,7 @@ def weight (ctx : Context) (seed : List Bool) : ℕ :=
 /-- With a fixed prepared field and vertex context, the entire raw-seed pass uses native
 workspace linear in the seed length, including its binary output. -/
 theorem weight_inSpace (ctx : Context) :
-    ComputableInSpace (weight ctx) encBits encNat List.length :=
+    ComputableInSpaceWithOutput (weight ctx) encBits encNat List.length :=
   SeedDigits.scanWithFinish_inSpace encContext codeBit ctx finishWeight
     codeBit_inSpace finishWeight_inSpace
 
@@ -223,21 +223,22 @@ def load (x : Input) : Located (SeedDigits.State Context) :=
 private abbrev headerBudget (x : Input) : ℕ := (encContext x.context).length
 
 private theorem locate_inSpace :
-    ComputableInSpace locate encInput (encLocated Context encContext) headerBudget := by
-  have hctx := ComputableInSpace.framedPrefix Input.context encInput encContext Input.seed
+    ComputableInSpaceWithOutput locate encInput (encLocated Context encContext) headerBudget := by
+  have hctx := ComputableInSpaceWithOutput.framedPrefix Input.context encInput encContext Input.seed
     (fun x => by simp [encInput_apply, encInputFields])
   exact encLocated_mk_budget Context encContext hctx.frameLength hctx
 
 open scoped SeedDigits QueryMachine in
 private theorem enter_budget {α : Type} {enc : α ↪ List Bool}
     {loc : α → Located Context} {budget : α → ℕ}
-    (h : ComputableInSpace loc enc (encLocated Context encContext) budget) :
-    ComputableInSpace (fun x => enter (loc x)) enc encRuntimeState budget := by
+    (h : ComputableInSpaceWithOutput loc enc (encLocated Context encContext) budget) :
+    ComputableInSpaceWithOutput (fun x => enter (loc x)) enc encRuntimeState budget := by
   space [enter]
 
 /-- Native initialization charges the prepared header's length, independently of seed length. -/
 theorem load_inSpace :
-    ComputableInSpace load encInput encRuntimeState (fun x => (encContext x.context).length) :=
+    ComputableInSpaceWithOutput load encInput encRuntimeState
+      (fun x => (encContext x.context).length) :=
   enter_budget locate_inSpace
 
 private theorem drop_locate (x : Input) : (encInput x).drop (locate x).offset = x.seed := by
@@ -273,11 +274,11 @@ theorem executor_runFrom (x : Input) (t : ℕ) :
 theorem executor_parts_inSpace :
     let e := encRuntimeState
     let eR := QueryMachine.encStateRead e
-    ComputableInSpace executor.query e encNat (fun s => (e s).length) ∧
-    ComputableInSpace executor.next eR e (fun p => (eR p).length) ∧
-    ComputableInSpace executor.emit eR encBits (fun p => (eR p).length) ∧
-    ComputableInSpace executor.halted e encBool (fun s => (e s).length) ∧
-    ComputableInSpace executor.finish e encBits (fun s => (e s).length) := by
+    ComputableInSpaceWithOutput executor.query e encNat (fun s => (e s).length) ∧
+    ComputableInSpaceWithOutput executor.next eR e (fun p => (eR p).length) ∧
+    ComputableInSpaceWithOutput executor.emit eR encBits (fun p => (eR p).length) ∧
+    ComputableInSpaceWithOutput executor.halted e encBool (fun s => (e s).length) ∧
+    ComputableInSpaceWithOutput executor.finish e encBits (fun s => (e s).length) := by
   obtain ⟨hq, hn, he, hh, hf⟩ := parts_inSpace dummy
   exact ⟨QueryMachine.withOffset_query_inSpace _ _ hq,
     QueryMachine.withOffset_next_inSpace _ _ hn, QueryMachine.withOffset_emit_inSpace _ _ he,
@@ -304,14 +305,15 @@ read from the original input. Workspace and binary output length are linear in t
 encoding when the initializer fits that budget. -/
 theorem weight_inSpace_of_locate {α : Type} {enc : α ↪ List Bool}
     {loc : α → Located Context} {seed : α → List Bool}
-    (hload : ComputableInSpace loc enc (encLocated Context encContext) (fun x => (enc x).length))
+    (hload :
+      ComputableInSpaceWithOutput loc enc (encLocated Context encContext) (fun x => (enc x).length))
     (hseed : ∀ x, (enc x).drop (loc x).offset = seed x) :
-    ComputableInSpace (fun x => SeedWeight.weight (loc x).inner (seed x))
+    ComputableInSpaceWithOutput (fun x => SeedWeight.weight (loc x).inner (seed x))
       enc encNat (fun x => (enc x).length + 1) := by
   let budget (x : α) := (enc x).length + 1
   let time (x : α) := (seed x).length + 1
   let state (x : α) (t : ℕ) := executor.runFrom (enc x) (enter (loc x)) t
-  have hentry : ComputableInSpace (fun x => enter (loc x)) enc encRuntimeState budget :=
+  have hentry : ComputableInSpaceWithOutput (fun x => enter (loc x)) enc encRuntimeState budget :=
     enter_budget (hload.mono_le fun _ => Nat.le_succ _)
   have hlog (x : α) : Nat.log2 (enc x).length + 1 ≤ budget x :=
     Nat.add_le_add_right (Nat.log2_le_self _) _
@@ -369,7 +371,7 @@ theorem weight_inSpace_of_locate {α : Type} {enc : α ↪ List Bool}
 /-- One native machine loads the framed context and runs the weight pass on the original word.
 The binary result and workspace are both linear in the encoded prepared request. -/
 theorem weight_inSpace :
-    ComputableInSpace (fun x : Input => SeedWeight.weight x.context x.seed)
+    ComputableInSpaceWithOutput (fun x : Input => SeedWeight.weight x.context x.seed)
       encInput encNat (fun x => (encInput x).length + 1) :=
   weight_inSpace_of_locate (loc := locate) (seed := Input.seed)
     (locate_inSpace.mono_le fun x => by rw [headerBudget, length_encInput]; omega)

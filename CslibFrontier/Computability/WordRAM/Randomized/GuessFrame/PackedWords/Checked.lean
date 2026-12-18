@@ -45,7 +45,8 @@ theorem checkedInput_bounded {r w base n : ℕ} (x : Data r) (hx : x.Bounded w)
   · intro j
     simpa only [checkedInput, Fin.addCases_left] using hx.1 j
   · intro j
-    simpa only [checkedInput, Fin.addCases_right] using initial_fits w base n x.mem hfit h₁ j
+    simpa only [checkedInput, Fin.addCases_right] using
+      initial_fits w w base n x.mem le_rfl hfit h₁ j
 
 /-- Every guessed array is followed by a completing deterministic run. The terminal result
 is the acceptance predicate evaluated on precisely that array. -/
@@ -63,7 +64,7 @@ theorem checked_exec {r : ℕ} (verify : Code .exact r) (out : Fin r) (w base n 
   let frame := install (w := w) (n := n) x.mem base
   let recover := Function.invFun frame
   let verifyBank : Fin r → Fin (r + 8) := Fin.castAdd 8
-  obtain ⟨hguess, hd⟩ := exec w base n x.mem hfit
+  obtain ⟨hguess, hd⟩ := exec w w base n x.mem le_rfl hfit
   obtain ⟨hdraw, hGuessDepth⟩ :=
     hguess.rename_high_mem hd (install_injective x.mem base) x.regs
   let Q (y : Data (r + 8)) :=

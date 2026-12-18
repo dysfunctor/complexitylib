@@ -719,7 +719,7 @@ theorem exists_occHistogram_algorithm (k d : ℕ) :
         (∀ c ∈ φ.hard, c.length ≤ k) → (∀ cw ∈ φ.soft, cw.1.length ≤ k) →
         (∀ cw ∈ φ.soft, cw.1 ≠ [] → cw.2 ≤ (φ.vars.length + 1) ^ d) →
         alg φ = occHistogram φ) ∧
-      ComputableInO alg encWeightedMaxSAT (encList encNat)
+      ComputableInOWithOutput alg encWeightedMaxSAT (encList encNat)
         (fun φ => 2 ^ (A * (φ.vars.length + 1) / Nat.sqrt (Nat.log 2 (φ.vars.length + 2))) *
           ((encWeightedMaxSAT φ).length + 1) ^ e)
         (fun φ => ((encWeightedMaxSAT φ).length + 1) ^ e) := by
@@ -736,7 +736,7 @@ theorem exists_occHistogram_algorithm_boundedDegree (k d : ℕ) :
         (∀ c ∈ φ.hard, c.length ≤ k) → (∀ cw ∈ φ.soft, cw.1.length ≤ k) →
         (∀ cw ∈ φ.soft, cw.1 ≠ [] → cw.2 ≤ (φ.vars.length + 1) ^ d) →
         alg φ = occHistogram φ) ∧
-      ComputableInO alg encWeightedMaxSAT (encList encNat) T S ∧
+      ComputableInOWithOutput alg encWeightedMaxSAT (encList encNat) T S ∧
       (∀ φ, S φ = ((encWeightedMaxSAT φ).length + 1) ^ e) ∧
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ φ : Cslib.Logic.PL.MaxSAT ℕ, (∀ v, φ.vars.count v ≤ Δ) →
         T φ ≤ 2 ^ (A * (φ.vars.toFinset.card + 1) /
@@ -769,7 +769,7 @@ theorem exists_declaredHistogram_algorithm (k d : ℕ) :
         (∀ c ∈ F.formula.hard, c.length ≤ k) → (∀ cw ∈ F.formula.soft, cw.1.length ≤ k) →
         (∀ cw ∈ F.formula.soft, cw.1 ≠ [] → cw.2 ≤ (F.formula.vars.length + 1) ^ d) →
         alg F = declaredHistogram F) ∧
-      ComputableInO alg encDeclaredInstance (encList encNat)
+      ComputableInOWithOutput alg encDeclaredInstance (encList encNat)
         (fun F => 2 ^ (A * (F.formula.vars.length + 1) /
           Nat.sqrt (Nat.log 2 (F.formula.vars.length + 2))) *
           ((encDeclaredInstance F).length + 1) ^ e)
@@ -806,7 +806,7 @@ theorem exists_maxSatisfiedWeight_algorithm (k d : ℕ) :
         (∀ c ∈ φ.hard, c.length ≤ k) → (∀ cw ∈ φ.soft, cw.1.length ≤ k) →
         (∀ cw ∈ φ.soft, cw.1 ≠ [] → cw.2 ≤ (φ.vars.length + 1) ^ d) →
         (alg φ).elim ⊥ (fun m => (m : WithBot ℕ)) = φ.maxSatisfiedWeight) ∧
-      ComputableInO alg encWeightedMaxSAT (encSilentOption encNat)
+      ComputableInOWithOutput alg encWeightedMaxSAT (encSilentOption encNat)
         (fun φ => 2 ^ (A * (φ.vars.length + 1) / Nat.sqrt (Nat.log 2 (φ.vars.length + 2))) *
           ((encWeightedMaxSAT φ).length + 1) ^ e)
         (fun φ => ((encWeightedMaxSAT φ).length + 1) ^ e) := by
@@ -828,7 +828,7 @@ theorem exists_optimum_algorithm (k d : ℕ) :
         (∀ c ∈ φ.hard, c.length ≤ k) → (∀ cw ∈ φ.soft, cw.1.length ≤ k) →
         (∀ cw ∈ φ.soft, cw.1 ≠ [] → cw.2 ≤ (φ.vars.length + 1) ^ d) →
         (alg φ).elim ⊤ (fun c => (c : WithTop ℕ)) = φ.optimum) ∧
-      ComputableInO alg encWeightedMaxSAT (encSilentOption encNat)
+      ComputableInOWithOutput alg encWeightedMaxSAT (encSilentOption encNat)
         (fun φ => 2 ^ (A * (φ.vars.length + 1) / Nat.sqrt (Nat.log 2 (φ.vars.length + 2))) *
           ((encWeightedMaxSAT φ).length + 1) ^ e)
         (fun φ => ((encWeightedMaxSAT φ).length + 1) ^ e) := by

@@ -38,7 +38,6 @@ import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!

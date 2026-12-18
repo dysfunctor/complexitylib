@@ -79,7 +79,7 @@ compression), Lovász's perfection product bound (`lovasz_isPerfect_iff_card_le`
   theorem.
 * `SimpleGraph.clusterIntervalRamsey_le`, `SimpleGraph.intervalRamsey_two_le`,
   `SimpleGraph.clusterIntervalRamsey_three_le`, `SimpleGraph.intervalRamsey_two_three_le`:
-  sharp `t = 2` bounds (the `M = 3` bounds `18` and `24` strictly beat the linear-in-`N`
+  upper bounds for `t = 2` (the `M = 3` bounds `18` and `24` strictly beat the linear-in-`N`
   simplifications `20` and `26` by keeping the positive constant term in the quadratic).
 -/
 
@@ -835,7 +835,7 @@ theorem clusterRamsey_le_factorial {t M : ℕ} (hM : 1 ≤ M) :
     simp only [Nat.factorial_succ, pow_succ]
     ring
 
-/-! ### 6. Exact `t = 2` cluster Ramsey via Kőnig's theorem and sharp `t = 2` bounds -/
+/-! ### 6. Exact `t = 2` cluster Ramsey via Kőnig's theorem and `t = 2` upper bounds -/
 
 /-- Exact value `clusterRamsey 2 M = (M - 1) ^ 3` (`1 ≤ M`), via Kőnig's theorem. -/
 theorem clusterRamsey_two {M : ℕ} (hM : 1 ≤ M) : clusterRamsey 2 M = (M - 1) ^ 3 := by
@@ -978,13 +978,15 @@ private lemma le_of_quad_bound {N m c : ℕ} (hc : 2 ≤ c)
     nlinarith [mul_nonneg (mul_nonneg (show (0 : ℤ) ≤ m by positivity)
       (show (0 : ℤ) ≤ m - 1 by omega)) (show (0 : ℤ) ≤ c * m + c - 1 by nlinarith)]
 
-/-- Sharp upper bound `clusterIntervalRamsey M ≤ 3 (M - 1)³ - 2 (M - 1)` for `1 ≤ M`. -/
+/-- Upper bound `clusterIntervalRamsey M ≤ 3 (M - 1)³ - 2 (M - 1)` for `1 ≤ M`. It is not attained
+at `M = 3`, where `clusterIntervalRamsey_three_le` improves `20` to `18`. -/
 theorem clusterIntervalRamsey_le {M : ℕ} (hM : 1 ≤ M) :
     clusterIntervalRamsey M ≤ 3 * (M - 1) ^ 3 - 2 * (M - 1) :=
   le_of_quad_bound (c := 3) (by omega) fun hRN =>
     Nat.le_trans (Nat.le_add_right _ _) (clusterInterval_quad_bound hM hRN)
 
-/-- Sharp upper bound `intervalRamsey 2 M ≤ 4 (M - 1)³ - 3 (M - 1)` for `1 ≤ M`. -/
+/-- Upper bound `intervalRamsey 2 M ≤ 4 (M - 1)³ - 3 (M - 1)` for `1 ≤ M`. It is not attained at
+`M = 3`, where `intervalRamsey_two_three_le` improves `26` to `24`. -/
 theorem intervalRamsey_two_le {M : ℕ} (hM : 1 ≤ M) :
     intervalRamsey 2 M ≤ 4 * (M - 1) ^ 3 - 3 * (M - 1) :=
   le_of_quad_bound (c := 4) (by omega) fun hRN =>

@@ -112,9 +112,8 @@ theorem le_exteriorValue (P : PricedSpace K X) (C : Matrix (Fin k) (Fin n) K)
     (y : Fin n → X) (θ : Fin n → ℝ) {h : ℕ} (hh : 1 ≤ h) {p : Fin n → ℕ}
     (hx : ∃ x, (exteriorSector C h p).entry x ≠ 0) :
     (((P.price y (exteriorSector C h p) + ∑ l, θ l * p l) / h : ℝ) : EReal) ≤
-      exteriorValue P C y θ := by
-  unfold exteriorValue
-  exact le_iSup_of_le h <| le_iSup_of_le hh <| le_iSup_of_le p <| le_iSup_of_le hx le_rfl
+      exteriorValue P C y θ :=
+  le_iSup_of_le h <| le_iSup_of_le hh <| le_iSup_of_le p <| le_iSup_of_le hx le_rfl
 
 /-- The *parity sign tensor* `Σ`: a leg of the words of `h` letters at each of `d` sites, with
 the entry `σ(π) = (-1) ^ #(parity inversions of π)`. -/

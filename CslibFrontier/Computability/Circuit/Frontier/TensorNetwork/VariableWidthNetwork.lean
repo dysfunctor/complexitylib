@@ -16,6 +16,12 @@ Reindexing vertices and darts preserves both the contraction and all squared
 wire widths. On the incoming shrinking geometry a local tensor can read its
 two independent lists of old half-wires. Contracting the old ties gives back the
 original network, even when widths vary between lanes.
+
+## Main results
+
+* `WidthNetwork.value_reindex` and `WidthNetwork.energy_reindex` transport the two invariants
+  along equivalences respecting both endpoints.
+* `Geometry.oldNetwork_inputTensor` identifies the half-wire sum with the original contraction.
 -/
 
 @[expose] public section
@@ -24,7 +30,7 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking
 
 /-- Each edge carries its own bit string. A vertex can only distinguish assignments
 on its incident edges. -/
-structure WidthNetwork {V E : Type} (src dst : E → V) (K : Type) where
+structure WidthNetwork {V E : Type*} (src dst : E → V) (K : Type*) where
   /-- Number of bits in the physical edge string. -/
   width : E → ℕ
   /-- Vertex value on a global assignment. -/
@@ -34,7 +40,7 @@ structure WidthNetwork {V E : Type} (src dst : E → V) (K : Type) where
 
 namespace WidthNetwork
 
-variable {V E V' E' K : Type} {src dst : E → V} (N : WidthNetwork src dst K)
+variable {V E V' E' K : Type*} {src dst : E → V} (N : WidthNetwork src dst K)
 
 /-- Install a vertex table whose arguments are already restricted to the incident strings. -/
 def ofLocal (width : E → ℕ) (table : (v : V) →
@@ -106,14 +112,27 @@ theorem energy_reindex [Fintype E] [Fintype E'] :
   rw [← Fintype.card_congr edges]
   exact congrArg (_ * ·) (edges.symm.sum_comp (fun e => (N.width e : ℝ) ^ 2))
 
+-- The two loops have widths zero and one. The empty field has a unique assignment,
+-- while the bit on the other loop contributes either 2 or 3. Swap the two darts.
+private example :
+    let endpoint : Bool → Unit := fun _ => ()
+    let net : WidthNetwork endpoint endpoint ℕ := ofLocal (fun e => if e then 1 else 0)
+      (fun _ x => if x ⟨true, Or.inl rfl⟩ ⟨0, Nat.zero_lt_one⟩ then 3 else 2)
+    let swapped := net.reindex (src' := endpoint) (dst' := endpoint)
+      (Equiv.refl Unit) (Equiv.swap false true) (fun _ => rfl) (fun _ => rfl)
+    net.value = 5 ∧ swapped.width false = 1 ∧ swapped.width true = 0 ∧ swapped.value = 5 := by
+  dsimp only
+  rw [value_eq_evaluate, value_eq_evaluate]
+  decide
+
 end WidthNetwork
 
 namespace Geometry
 
-variable {X T L K : Type} {d : ℕ} (G : Geometry X T L d)
+variable {X T L K : Type*} {d : ℕ} (G : Geometry X T L d)
 
 /-- Network on the two ends of the old physical darts of a shrinking geometry. -/
-abbrev InputNetwork (K : Type) := WidthNetwork oldPosition (oldPosition ∘ G.move) K
+abbrev InputNetwork (K : Type*) := WidthNetwork oldPosition (oldPosition ∘ G.move) K
 
 /-- Incident label in the old vertex's own slot numbering. -/
 def incidentSlot : Dart X T L d → Fin d
@@ -123,7 +142,9 @@ def incidentSlot : Dart X T L d → Fin d
 theorem incident_eq (e : Dart X T L d) (u : OldPosition X T L d)
     (h : oldPosition e = u) : incidentDart u (incidentSlot e) = e := h ▸ rfl
 
-/-- Reconstruct the old dart assignment from the vertex's two lists of incident fields. -/
+/-- Reconstruct the old dart assignment from the vertex's two lists of incident fields.
+On a loop, use the outgoing field even when the two arguments differ.
+The old network's equality indicator forces the fields to agree in contributing terms. -/
 def oldAssignment [DecidableEq X] [DecidableEq T] [DecidableEq L] (w : Dart X T L d → ℕ)
     (u : OldPosition X T L d) (a : G.OldArgs w u) : (e : Dart X T L d) → BitString (w e) :=
   fun e =>
@@ -138,7 +159,7 @@ def inputTensor [DecidableEq X] [DecidableEq T] [DecidableEq L] (N : G.InputNetw
     (u : OldPosition X T L d) (a : G.OldArgs N.width u) : K :=
   N.tensor u (G.oldAssignment N.width u a)
 
-private theorem cast_field {I : Type} {P : I → Type} (b : (i : I) → P i) {i j : I} (h : i = j) :
+private theorem cast_field {I : Type*} {P : I → Type} (b : (i : I) → P i) {i j : I} (h : i = j) :
     (h ▸ b i : P j) = b j := by cases h; rfl
 
 /-- The independent old half-wire sum recovers the value of the incoming network. -/
@@ -146,7 +167,7 @@ theorem oldNetwork_inputTensor [Fintype X] [Fintype T] [Fintype L]
     [DecidableEq X] [DecidableEq T] [DecidableEq L] [CommSemiring K] (N : G.InputNetwork K) :
     oldNetwork N.width (G.inputTensor N) = N.value := by
   classical
-  rw [oldNetwork_eq_edges, WidthNetwork.value_eq_evaluate, WidthNetwork.evaluate]
+  rw [oldNetwork_eq_sum_edgeArgs, WidthNetwork.value_eq_evaluate, WidthNetwork.evaluate]
   apply Finset.sum_congr rfl
   intro b _
   apply Finset.prod_congr rfl

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.Cooperative.MoulinCostSharing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Cross-monotonic cost sharing for metric facility location (`FLCostShare`)

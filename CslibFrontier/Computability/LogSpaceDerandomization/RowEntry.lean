@@ -17,26 +17,31 @@ import Mathlib.Tactic.Ring
 # Entry functions of compressed rows
 
 The compression of a normalized row applies a scalar function to the entries, a gate to their
-rank and a clipped denominator. `Matrix.RowEntry` lists what the compression argument uses of the
-scalar function. The bins of the routed hierarchy matrices satisfy it with constants that do not
-depend on the bin or the scale (`Matrix.exists_copyBin_rowEntry`).
+rank and a clipped denominator. `Cslib.LogSpaceDerandomization.RowEntry` lists what the compression
+argument uses of the scalar function. The bins of the routed hierarchy matrices satisfy it with
+constants that do not depend on the bin or the scale
+(`Cslib.LogSpaceDerandomization.exists_copyBin_rowEntry`).
 
 ## Main definitions
 
-* `Matrix.RowEntry`: the requirements on an entry function.
+* `Cslib.LogSpaceDerandomization.RowEntry`: the requirements on an entry function.
 
 ## Main results
 
-* `Matrix.exists_copyFraction_root_dist`: the copy shares have Lipschitz fourth roots.
-* `Matrix.boundedRoutedBinCutoff_rowEntry`: the routed bins are entry functions.
-* `Matrix.exists_copyBin_rowEntry`: the bins of the copies are entry functions with one constant.
+* `Cslib.LogSpaceDerandomization.exists_copyFraction_root_dist`: the copy shares have Lipschitz
+  fourth roots.
+* `Cslib.LogSpaceDerandomization.boundedRoutedBinCutoff_rowEntry`: the routed bins are entry
+  functions.
+* `Cslib.LogSpaceDerandomization.exists_copyBin_rowEntry`: the bins of the copies are entry
+  functions with one constant.
 -/
 
 public section
 
 open Cslib
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 /-- The requirements on the entry function of a compressed row: it vanishes below a positive
 threshold `e`, is constant above `T`, and has a Lipschitz fourth root bounded by `R`. -/
@@ -313,4 +318,4 @@ theorem exists_copyBin_rowEntry {χ χc : ℝ → ℝ} {cap q K Λ : ℝ} (m : �
   rw [← sub_div, ← mul_sub, abs_div, abs_mul, abs_of_pos hf, abs_of_pos (hb i), div_le_iff₀ hf]
   nlinarith [mul_le_mul_of_nonneg_right hbf (abs_nonneg (s - t))]
 
-end Matrix
+end Cslib.LogSpaceDerandomization

@@ -54,8 +54,9 @@ twice the `DecisionLWE` distinguishing advantage (`DualRegev.advantage_game_le`,
   `DualRegev.decodeCiphertext_serializeCiphertext`: exact roundtrips for all dimensions and widths.
 * `DualRegev.eval_keyGenSerialized`, `DualRegev.eval_keyGenSerialized_fst`,
   `DualRegev.eval_encryptSerialized`, `DualRegev.eval_encryptSerialized_serializePublicKey`,
-  `DualRegev.decryptSerialized_eq`, `DualRegev.keyGenSerialized_encryptSerialized_correct`:
-  exact distributional and decryption bridges and zero-error decryption correctness.
+  `DualRegev.lweExtractChallenge_toBinary`, `DualRegev.decryptSerialized_eq`,
+  `DualRegev.keyGenSerialized_encryptSerialized_correct`: exact distributional and decryption
+  bridges and zero-error decryption correctness.
 * `DualRegev.isPPTOn_keyGenSerialized`, `DualRegev.isPPTOn_encryptSerialized`,
   `DualRegev.computableInPolyTime_decryptSerialized`, `DualRegev.isPPT_lweDistinguisher`:
   uniform strict PPT / polynomial-time certificates.
@@ -610,7 +611,7 @@ private theorem lweExtractPublicKey_toBinary {n m w : ℕ}
     lowBits_eq_ofFn]
   refine Fin.cases rfl (fun _ => rfl) i
 
-private theorem lweExtractChallenge_toBinary {n m w : ℕ}
+theorem lweExtractChallenge_toBinary {n m w : ℕ}
     (M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) (message : Bool) :
     lweExtractChallenge m n w (Cslib.Matrix.toBinary M) message =
       serializeCiphertext ⟨fun i => M i.succ 0, M 0 0 + LWE.encodeBit w message⟩ := by

@@ -28,6 +28,8 @@ assembler places all six fields in the native bucket packet.
 
 public section
 
+open Cslib.BitString.TapeField
+
 namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.NativeWeightedBucket
 
 open Layers Clock Turing.MultiTapeTM
@@ -60,7 +62,7 @@ noncomputable def arcTape {h low width : ℕ} (arcs : List (Arc h))
 
 private def arcRef {h exterior d : ℕ} (arcs : List (Arc h)) (a : Arc h) (ha : a ∈ arcs) :
     FieldRef exterior (arcs.length * d) d :=
-  .internal ⟨arcs.idxOf a * d, by
+  .hidden ⟨arcs.idxOf a * d, by
     rw [← Nat.succ_mul]
     exact Nat.mul_le_mul_right _ (List.idxOf_lt_length_of_mem ha)⟩
 
@@ -75,7 +77,9 @@ private theorem read_arcRef {h low width exterior : ℕ} (arcs : List (Arc h)) (
     (fun i j => bits arcs[i] (portIndex.symm j))) i
   have hRead := congrFun block (portIndex s)
   rw [portIndex.symm_apply_apply, hArc] at hRead
-  change arcTape arcs bits ⟨arcs.idxOf a * portSize h low width + (portIndex s).val, _⟩ = _
+  simp only [arcRef, FieldRef.read]
+  rw [BitString.sliceBits_apply_of_lt _ _ ((Nat.add_lt_add_left (portIndex s).isLt _).trans_le
+    (by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ i.isLt))]
   rw [show (⟨arcs.idxOf a * portSize h low width + (portIndex s).val, _⟩ :
       Fin (arcs.length * portSize h low width)) = finProdFinEquiv (i, portIndex s) from
     Fin.ext (by simp only [finProdFinEquiv_apply_val, i]; ac_rfl)]
@@ -123,7 +127,8 @@ theorem packetRef_fixed {h ports r k w : ℕ} (v : Position h) (arcs : List (Arc
     FieldRef.read (publicTape start slice) guess (packetRefs v arcs covers).fixed =
       BucketLiterals.fixedWord w start := by
   funext j
-  change publicTape start slice ⟨0 + j.val, _⟩ = _
+  simp only [packetRefs, FieldRef.read]
+  rw [BitString.sliceBits_apply_of_lt _ _ (by omega)]
   rw [show (⟨0 + j.val, _⟩ : Fin (((r + 2) * k + (w + 1)) + slice.length * w)) =
     Fin.castAdd (slice.length * w) j from Fin.ext (Nat.zero_add _)]
   exact Fin.append_left ..
@@ -135,6 +140,8 @@ theorem packetRef_clipped {h ports r k w : ℕ} (v : Position h) (arcs : List (A
     (i : Fin slice.length) (j : Fin w) :
     FieldRef.read (publicTape start slice) guess (packetRefs v arcs covers).clipped
       (finProdFinEquiv (i, j)) = BitString.highBits w (slice[i]).2.val j := by
+  simp only [packetRefs, FieldRef.read]
+  rw [BitString.sliceBits_apply_of_lt _ _ (Nat.add_lt_add_left (finProdFinEquiv (i, j)).isLt _)]
   change publicTape start slice (Fin.natAdd ((r + 2) * k + (w + 1)) (finProdFinEquiv (i, j))) = _
   rw [publicTape, Fin.append_right, BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply]
 
@@ -170,19 +177,19 @@ private theorem cut_words {ports f c ext hid : ℕ} (head : List ℕ) (D : Packe
   have h3 : cut D 3 = (D.port 3).rawCut 0 := rfl
   have h4 : cut D 4 = D.fixed.rawCut 0 := rfl
   have h5 : cut D 5 = D.clipped.rawCut 0 := rfl
-  have h6 : (readCut (cut D 6, (List.ofFn pub, List.ofFn guess))).map Bool.toNat = [] := rfl
-  have h7 : (readCut (cut D 7, (List.ofFn pub, List.ofFn guess))).map Bool.toNat = [] := rfl
-  have h8 : (readCut (cut D 8, (List.ofFn pub, List.ofFn guess))).map Bool.toNat = [] := rfl
-  change (readCut (RawFrame.cutInput a 0)).map Bool.toNat ++
-    ((readCut (RawFrame.cutInput a 1)).map Bool.toNat ++
-    ((readCut (RawFrame.cutInput a 2)).map Bool.toNat ++
-    ((readCut (RawFrame.cutInput a 3)).map Bool.toNat ++
-    ((readCut (RawFrame.cutInput a 4)).map Bool.toNat ++
-    ((readCut (RawFrame.cutInput a 5)).map Bool.toNat ++
-    ((readCut (RawFrame.cutInput a 6)).map Bool.toNat ++
-    ((readCut (RawFrame.cutInput a 7)).map Bool.toNat ++
-    ((readCut (RawFrame.cutInput a 8)).map Bool.toNat ++ [])))))))) = _
-  simp only [raw, h0, h1, h2, h3, h4, h5, h6, h7, h8, readCut_rawCut,
+  have h6 : (readCut (cut D 6) (List.ofFn pub) (List.ofFn guess)).map Bool.toNat = [] := rfl
+  have h7 : (readCut (cut D 7) (List.ofFn pub) (List.ofFn guess)).map Bool.toNat = [] := rfl
+  have h8 : (readCut (cut D 8) (List.ofFn pub) (List.ofFn guess)).map Bool.toNat = [] := rfl
+  change (readCutInput (RawFrame.cutInput a 0)).map Bool.toNat ++
+    ((readCutInput (RawFrame.cutInput a 1)).map Bool.toNat ++
+    ((readCutInput (RawFrame.cutInput a 2)).map Bool.toNat ++
+    ((readCutInput (RawFrame.cutInput a 3)).map Bool.toNat ++
+    ((readCutInput (RawFrame.cutInput a 4)).map Bool.toNat ++
+    ((readCutInput (RawFrame.cutInput a 5)).map Bool.toNat ++
+    ((readCutInput (RawFrame.cutInput a 6)).map Bool.toNat ++
+    ((readCutInput (RawFrame.cutInput a 7)).map Bool.toNat ++
+    ((readCutInput (RawFrame.cutInput a 8)).map Bool.toNat ++ [])))))))) = _
+  simp only [raw, readCutInput, h0, h1, h2, h3, h4, h5, h6, h7, h8, readCut_rawCut,
     List.replicate_zero, List.append_nil, List.map_ofFn, List.append_assoc,
     packetWords, Function.comp_def]
 
@@ -211,7 +218,7 @@ private theorem fieldRef_endpoint {ext hid size : ℕ} (ref : FieldRef ext hid s
     have hs := s.endpoint
     change s.start + size + 0 ≤ ext + hid
     omega
-  | internal s =>
+  | hidden s =>
     have hs := s.endpoint
     change s.start + size + 0 ≤ ext + hid
     omega

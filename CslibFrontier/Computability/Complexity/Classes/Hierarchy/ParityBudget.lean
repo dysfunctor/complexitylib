@@ -35,7 +35,7 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 The encoding places the framed certificate length before the simulation fuel. -/
 public theorem computableInO_parityBudgets {g overhead : ℕ → ℕ} (hg : TimeConstructible g)
     (ho : ComputableInPolyTime overhead encNat encNat) :
-    ComputableInO (fun x : List Bool =>
+    ComputableInOWithOutput (fun x : List Bool =>
       let envelope := (undelimit x).length
       let budget := g x.length / (overhead envelope + 1)
       (budget / (envelope + 1), budget)) encBits (encProd encUnary encUnary)
@@ -44,15 +44,16 @@ public theorem computableInO_parityBudgets {g overhead : ℕ → ℕ} (hg : Time
   have heBound (x : List Bool) : x.length + (undelimit x).length ≤ 2 * (x.length + 1) := by
     have := length_undelimit_le x
     omega
-  have he : ComputableInO (fun x : List Bool => (undelimit x).length)
+  have he : ComputableInOWithOutput (fun x : List Bool => (undelimit x).length)
       encBits encNat List.length List.length :=
-    (ComputableInO.lengthNat.comp ComputableInO.undelimit).mono 2 heBound heBound
+    (ComputableInOWithOutput.lengthNat.comp ComputableInOWithOutput.undelimit).mono 2 heBound
+      heBound
   have hscale : ComputableInPolyTime scale (encProd encNat encNat) encNat := by polytime [scale]
   have hcert : ComputableInPolyTime (fun p : ℕ × ℕ => scale p / (p.1 + 1))
       (encProd encNat encNat) encNat := by fun_prop
   let source := he.prod hg.computableInO
-  have hsc := ComputableInO.natToUnary.comp (hscale.natPair_inO.comp source)
-  have hce := ComputableInO.natToUnary.comp (hcert.natPair_inO.comp source)
+  have hsc := ComputableInOWithOutput.natToUnary.comp (hscale.natPair_inO.comp source)
+  have hce := ComputableInOWithOutput.natToUnary.comp (hcert.natPair_inO.comp source)
   apply (hce.prod hsc).mono 6 <;> intro x
   all_goals
     dsimp only [scale, Function.comp_apply]
@@ -95,16 +96,16 @@ costs linear time and space in the original input. For an envelope failing the
 shortness test, the computation receives the empty description. -/
 public theorem computableInO_shortEnvelope {β : Type} {enc : β ↪ List Bool}
     {f : List Bool → β} (hf : ComputableInPolyTime f encBits enc) :
-    ComputableInO (fun x : List Bool =>
+    ComputableInOWithOutput (fun x : List Bool =>
       let envelope := undelimit x
       f (if shortDesc envelope then undelimit envelope else []))
       encBits enc List.length List.length := by
   let code (x : List Bool) :=
     if shortDesc (undelimit x) then undelimit (undelimit x) else []
-  have hcut := computableInO_shortDesc.ite ComputableInO.undelimit
-    (ComputableInO.constZero ([] : List Bool))
-  have hcode : ComputableInO code encBits encBits List.length List.length := by
-    refine (hcut.comp ComputableInO.undelimit).mono 3 ?_ ?_ <;> intro x
+  have hcut := computableInO_shortDesc.ite ComputableInOWithOutput.undelimit
+    (ComputableInOWithOutput.constZero ([] : List Bool))
+  have hcode : ComputableInOWithOutput code encBits encBits List.length List.length := by
+    refine (hcut.comp ComputableInOWithOutput.undelimit).mono 3 ?_ ?_ <;> intro x
     all_goals
       have hl := length_undelimit_le x
       have he : (encBits (undelimit x)).length ≤ x.length := hl

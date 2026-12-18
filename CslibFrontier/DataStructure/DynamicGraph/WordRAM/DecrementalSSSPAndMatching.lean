@@ -32,17 +32,18 @@ This umbrella module re-exports two deterministic dynamic graph data structures 
    * Space: `evenShiloachSpace n mCap = 13 * n + 6 * mCap + 1` words (independent of `capD`).
 
 2. **Fully Dynamic `(3/2)`-Approximate Matching (`neimanSolomonImpl`):**
-   Following Neiman and Solomon [NeimanSolomon2016] and the Hopcroft–Karp short-augmenting-path
-   approximation bound [HopcroftKarp1973], maintains a valid matching `M` with no length-1 or
-   length-3 augmenting paths (`2 * |M*| ≤ 3 * |M|` for every matching `M*` in `G`) under online
-   handle-addressed `insertEdge` and `deleteEdge` updates. Uses bounded free-vertex degree
-   (`deg(f) ≤ 2 * Δ`) via pigeonhole surrogate swaps, reciprocal `freeNbrs` doubly-linked lists,
-   and `[M_epoch / 2, 2 * M_epoch]` epoch rebuilding scanning the compact `activeEdges` array
-   `nsActBase[0 .. nsMCur)` (`nsMCur = |E|`) in `nsShrinkRebuildCode` so rebuild work is bounded by
-   `O(|E| + 1)` strictly independent of `n`.
+   An amortized variant after Neiman and Solomon [NeimanSolomon2016], whose Theorem 3.2 bounds each
+   update by `O(√(n + m))` in the worst case; that theorem is not proved here. Using the
+   Hopcroft–Karp short-augmenting-path approximation bound [HopcroftKarp1973], it maintains a valid
+   matching `M` with no length-1 or length-3 augmenting paths (`2 * |M*| ≤ 3 * |M|` for every
+   matching `M*` in `G`) under online handle-addressed `insertEdge` and `deleteEdge` updates. Uses
+   bounded free-vertex degree (`deg(f) ≤ 2 * Δ`) via pigeonhole surrogate swaps, reciprocal
+   `freeNbrs` doubly-linked lists, and `[M_epoch / 2, 2 * M_epoch]` epoch rebuilding scanning the
+   compact `activeEdges` array `nsActBase[0 .. nsMCur)` (`nsMCur = |E|`) in `nsShrinkRebuildCode` so
+   rebuild work is bounded by `O(|E| + 1)` strictly independent of `n`.
    * `matchedMate u`, `matchingSize`: **worst-case `≤ 10` WordRAM instructions**, `Modifies ∅`.
-   * `insertEdge`, `deleteEdge`: **`O(Nat.sqrt |E| + 1)` amortized WordRAM instructions** across
-     arbitrary adaptive update histories.
+   * `insertEdge`, `deleteEdge`: **`O(Nat.sqrt |E| + 1)` amortized WordRAM instructions**
+     (`neimanSolomon_runsOps_amortized` for operation sequences from the empty graph).
 
 ## Main definitions
 
@@ -65,6 +66,8 @@ This umbrella module re-exports two deterministic dynamic graph data structures 
   (`≤ 12` instructions), memory-preserving, zero-potential-change query certificate.
 * `Cslib.DataStructure.DynamicGraph.two_mul_opt_le_three_mul_card_of_no_len3_aug`:
   short-augmenting-path `(3/2)`-approximation theorem ([NeimanSolomon2016] §2, [HopcroftKarp1973]).
+* `Cslib.DataStructure.DynamicGraph.neimanSolomon_runsOps_amortized`: amortized
+  `O(√(|E| + 1))` update bound, summed over any valid operation sequence from the empty graph.
 * `Cslib.DataStructure.DynamicGraph.neimanSolomon_matchedMate_worstCase`,
   `Cslib.DataStructure.DynamicGraph.neimanSolomon_matchingSize_worstCase`: worst-case `O(1)`
   read-only query certificates for dynamic matching.
@@ -84,7 +87,7 @@ The implementation is factored into submodules under `DecrementalSSSPAndMatching
   Word-RAM program, DLL primitives, free-list toggling, epoch thresholds, low-degree settling,
   surrogate swaps, shrink-rebuild, `insertEdge`, `deleteEdge`, short-augmenting-path
   `(3/2)`-approximation theorem, and assembled `neimanSolomonImpl` / native result recoding /
-  worst-case query certificates.
+  amortized operation-sequence bound / worst-case query certificates.
 
 ## References
 

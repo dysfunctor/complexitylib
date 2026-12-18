@@ -19,7 +19,8 @@ native resource theorem is asserted. Incoming counts are derived by the existing
 public section
 open Finset Cslib
 open scoped BigOperators
-namespace Matrix.FourthRootHierarchyParams
+namespace Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+open Matrix
 
 variable (P : FourthRootHierarchyParams 16 1 16 32 8)
 
@@ -325,4 +326,4 @@ theorem incomingCutoff_complement_root :
     ∃ K, LipschitzWith K fun r => (1 - P.incomingCutoff r) ^ (4⁻¹ : ℝ) := by
   simpa only [incomingCutoff, sub_sub_cancel] using
     exists_lipschitzWith_polynomialSwitch4_root P.τ₀ P.τ₁
-end Matrix.FourthRootHierarchyParams
+end Cslib.LogSpaceDerandomization.FourthRootHierarchyParams

@@ -98,7 +98,7 @@ private def coeff (p : Program (affineSignature K) n g) (w : Wire n g) (j : Fin 
   p.trace (affineInterpretation K) (Pi.single j 1) w - p.trace (affineInterpretation K) 0 w
 
 private theorem coeff_gate (p : Program (affineSignature K) n g) (k : Fin g) (j : Fin n) :
-    p.coeff (.gate k) j = ∑ a, (p.lines k).op.2.1 a * p.coeff ((p.lines k).wires a) j := by
+    p.coeff (.gate k) j = ∑ a, (p.lines k).op.coeffs a * p.coeff ((p.lines k).wires a) j := by
   simp only [coeff, Program.trace_gate, affineInterpretation]
   rw [add_sub_add_right_eq_sub, ← Finset.sum_sub_distrib]
   exact Finset.sum_congr rfl fun a _ => (mul_sub _ _ _).symm
@@ -130,7 +130,7 @@ private theorem exists_coeff_decomp (p : Program (affineSignature K) n g)
         exact ⟨β, S, hS.trans ((Nat.le_div_iff_mul_le two_pos).2
           (pow_succ 2 _ ▸ Nat.pow_le_pow_right two_pos (hψ k a ha))), h⟩
     choose β S hS h using harg
-    refine ⟨fun u => ∑ a, (p.lines k).op.2.1 a * β a u, Finset.univ.biUnion S, ?_,
+    refine ⟨fun u => ∑ a, (p.lines k).op.coeffs a * β a u, Finset.univ.biUnion S, ?_,
       fun j hj => ?_⟩
     · calc (Finset.univ.biUnion S).card ≤ ∑ a, (S a).card := Finset.card_biUnion_le
         _ ≤ ∑ _a : Fin ((affineSignature K).Arity (p.lines k).op), 2 ^ ψ (.gate k) / 2 :=

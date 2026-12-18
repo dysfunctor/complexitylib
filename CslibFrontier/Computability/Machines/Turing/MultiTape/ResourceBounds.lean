@@ -20,34 +20,42 @@ binary alphabet and finitely many states that computes `f` within time `t a` and
 on every input `a`. This file names the bounds that hold up to constant factors. Time and space
 are independent bounds: a space bound is never derived from a time bound.
 
-* `Turing.MultiTapeTM.ComputableInO f encIn encOut T S`: time `O(T a)` and space `O(S a)`.
-* `Turing.MultiTapeTM.ComputableInSpace f encIn encOut S`: space `O(S a)`, in some time.
-* `Turing.MultiTapeTM.ComputableInPolySpace f encIn encOut`: space polynomial in the length of the
-  encoded input, in some time.
+## Textbook (uncharged) transducer bounds
+
+In the standard multi-tape model, the read-only input tape and the write-only, append-only output
+tape are not charged to workspace, so a transducer may emit an output much longer than its
+workspace [Arora and Barak, Chapter 4][AroraBarak09] [Papadimitriou, Section 2.5][Papadimitriou94]:
+
+* `Turing.MultiTapeTM.ComputableInO f encIn encOut T S`: time `O(T a)` and work space `O(S a)`,
+  with output uncharged.
+* `Turing.MultiTapeTM.ComputableInSpace f encIn encOut S`: work space `O(S a)`, in some time, with
+  output uncharged. `Turing.MultiTapeTM.ComputableInLogSpace` is the specialization
+  `S a = Nat.log2 (encIn a).length`.
+
+## Output-charged bounds
+
+For materializing machine combinators that store intermediate values on work tapes, the following
+variants also bound `(encOut (f a)).length` by the space bound:
+
+* `Turing.MultiTapeTM.ComputableInOWithOutput f encIn encOut T S`: time `O(T a)`, work space
+  `O(S a)`, and encoded output length `O(S a)`.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput f encIn encOut S`: work space `O(S a)` and
+  encoded output length `O(S a)`, in some time.
+* `Turing.MultiTapeTM.ComputableInPolySpace f encIn encOut`: polynomial work space and polynomial
+  encoded output length, in some time (the standard convention for polynomial-space functions).
+
+At sublinear bounds, `ComputableInOWithOutput` and `ComputableInSpaceWithOutput` are strictly
+stronger than `ComputableInO` and `ComputableInSpace`. For instance, the identity on words is in
+`ComputableInLogSpace` (hence in `ComputableInSpace` for `Nat.log2`), but not in
+`ComputableInSpaceWithOutput` for `Nat.log2`, since its output is as long as its input. The
+output-charge condition costs nothing for decision problems, whose outputs are single bits.
 
 The bounds `T` and `S` are any functions of the input, not only of the length of its encoding, so
 that they can be stated in several measures of the input.
 
-The three space-charged notions above also bound the length of the encoded value `encOut (f a)`
-by its space bound, so the
-value is charged to the space bound although the machine writes it on its output tape. For
-`ComputableInO` and `ComputableInSpace` this departs from the usual convention, in which a space
-bound counts only the work tapes and the output of a transducer may be much longer than the bound
-[Arora and Barak, Chapter 4][AroraBarak09] [Papadimitriou, Section 2.5][Papadimitriou94]. It also
-departs from the library's `Turing.MultiTapeTM.ComputableInLogSpace`, which charges neither the
-input nor the output. At sublinear bounds these notions are therefore strictly stronger than
-transducer space. For instance, the identity on words is computable in logarithmic space, but not
-within space `O(log n)` in the sense of `ComputableInSpace`, since its value is as long as its
-input. Transducer space, as in log-space reductions, is `Turing.MultiTapeTM.ComputableInLogSpace`,
-or upstream `ComputableInTimeAndSpace` with an explicit space bound.
-
 `ComputableInDegree` separately bounds time and workspace in degree `d` and encoded output in
 degree `e`; both degrees may be zero, with one realizing machine for all inputs. It does not
 charge output length to workspace.
-
-The space-charge condition accounts for values kept on work tapes by the machine combinators.
-It costs nothing for decision problems, whose values are single bits. For polynomial space it is
-the usual requirement that the value have polynomial length.
 
 The public resource calculus uses plain machine certificates. Internal construction proofs can
 normalize a realizing machine to clear its work tapes and rewind its heads, preserving independent
@@ -56,13 +64,16 @@ asymptotic time and workspace bounds. Polynomial space uses the plain predicate
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.ComputableInO`: computability within time and space bounds up to constants.
+* `Turing.MultiTapeTM.ComputableInO`: uncharged time and work-space bounds up to constants.
+* `Turing.MultiTapeTM.ComputableInSpace`: uncharged work-space bound up to constants, in some time.
+* `Turing.MultiTapeTM.ComputableInOWithOutput`: time and work-space bounds up to constants with
+  encoded output charged to the space bound.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput`: work-space bound up to constants with encoded
+  output charged to the space bound, in some time.
+* `Turing.MultiTapeTM.ComputableInPolySpace`: computability within polynomial space and polynomial
+  output length.
 * `Turing.MultiTapeTM.ComputableInDegree`: independent time/workspace and encoded-output degrees
   with a single realizing machine; degrees `1 1` give linear time and workspace.
-* `Turing.MultiTapeTM.ComputableInBigO`: independent uncharged time/workspace bounds up to
-  constants; unlike `ComputableInO`, the workspace bound does not charge encoded output.
-* `Turing.MultiTapeTM.ComputableInSpace`: computability within a space bound up to constants.
-* `Turing.MultiTapeTM.ComputableInPolySpace`: computability within polynomial space.
 
 ## References
 
@@ -76,30 +87,49 @@ namespace Turing.MultiTapeTM
 
 variable {α β : Type*}
 
-/-- `f` is computable within time `O(T a)` and space `O(S a)` on the input `a`, and its encoded
-value has length `O(S a)`: for a constant `c`, some machine computes `f` within time `c (T a + 1)`
-and space `c (S a + 1)`, and `encOut (f a)` has length at most `c (S a + 1)`.
-
-Unlike the textbook convention and `Turing.MultiTapeTM.ComputableInLogSpace`, the value is charged
-to the space bound; see the module documentation.
+/-- `f` is computable within time `O(T a)` and work space `O(S a)` on the input `a`: for a
+constant `c`, some machine computes `f` within time `c * (T a + 1)` and work space
+`c * (S a + 1)`. The read-only input tape and the write-only, append-only output tape are not
+charged [Arora and Barak, Chapter 4][AroraBarak09] [Papadimitriou, Section 2.5][Papadimitriou94].
 -/
 def ComputableInO (f : α → β) (encIn : α ↪ List Bool) (encOut : β ↪ List Bool) (T S : α → ℕ) :
     Prop :=
+  ∃ c, ComputableInTimeAndSpace f encIn encOut (fun a => c * (T a + 1)) fun a => c * (S a + 1)
+
+/-- `f` is computable within work space `O(S a)` on the input `a`, in some time: for a constant
+`c`, some machine computes `f` within some time and work space `c * (S a + 1)`. The read-only
+input tape and the write-only, append-only output tape are not charged
+[Arora and Barak, Chapter 4][AroraBarak09] [Papadimitriou, Section 2.5][Papadimitriou94].
+
+`Turing.MultiTapeTM.ComputableInLogSpace` is the specialization `S a = Nat.log2 (encIn a).length`
+of this predicate. -/
+def ComputableInSpace (f : α → β) (encIn : α ↪ List Bool) (encOut : β ↪ List Bool) (S : α → ℕ) :
+    Prop :=
+  ∃ (t : α → ℕ) (c : ℕ), ComputableInTimeAndSpace f encIn encOut t (fun a => c * (S a + 1))
+
+/-- `f` is computable within time `O(T a)` and space `O(S a)` on the input `a`, and its encoded
+value has length `O(S a)`: for a constant `c`, some machine computes `f` within time
+`c * (T a + 1)` and work space `c * (S a + 1)`, and `encOut (f a)` has length at most
+`c * (S a + 1)`.
+
+Unlike `ComputableInO`, the encoded output is charged to the space bound; see the module
+documentation. -/
+def ComputableInOWithOutput (f : α → β) (encIn : α ↪ List Bool) (encOut : β ↪ List Bool)
+    (T S : α → ℕ) : Prop :=
   ∃ c, ComputableInTimeAndSpace f encIn encOut (fun a => c * (T a + 1)) (fun a => c * (S a + 1)) ∧
     ∀ a, (encOut (f a)).length ≤ c * (S a + 1)
 
 /-- `f` is computable within space `O(S a)` on the input `a`, in some time, and its encoded value
-has length `O(S a)`: for a constant `c`, some machine computes `f` within some time and space
-`c (S a + 1)`, and `encOut (f a)` has length at most `c (S a + 1)`.
+has length `O(S a)`: for a constant `c`, some machine computes `f` within some time and work space
+`c * (S a + 1)`, and `encOut (f a)` has length at most `c * (S a + 1)`.
 
-Unlike the textbook convention and `Turing.MultiTapeTM.ComputableInLogSpace`, the value is charged
-to the space bound. At sublinear bounds this
-notion is strictly stronger than transducer space: with the bound
-`fun a => Nat.log2 (encIn a).length` it implies `Turing.MultiTapeTM.ComputableInLogSpace`, but
-not conversely. See the module documentation.
--/
-def ComputableInSpace (f : α → β) (encIn : α ↪ List Bool) (encOut : β ↪ List Bool) (S : α → ℕ) :
-    Prop :=
+Unlike textbook transducer space (`ComputableInSpace`, including
+`Turing.MultiTapeTM.ComputableInLogSpace`), the encoded output is charged to the space bound. At
+sublinear bounds this notion is strictly stronger than `ComputableInSpace`: with
+`S a = Nat.log2 (encIn a).length` it implies `Turing.MultiTapeTM.ComputableInLogSpace`, but not
+conversely. See the module documentation. -/
+def ComputableInSpaceWithOutput (f : α → β) (encIn : α ↪ List Bool) (encOut : β ↪ List Bool)
+    (S : α → ℕ) : Prop :=
   ∃ (t : α → ℕ) (c : ℕ), ComputableInTimeAndSpace f encIn encOut t (fun a => c * (S a + 1)) ∧
     ∀ a, (encOut (f a)).length ≤ c * (S a + 1)
 
@@ -111,11 +141,6 @@ def ComputableInPolySpace (f : α → β) (encIn : α ↪ List Bool) (encOut : �
     ComputableInTimeAndSpace f encIn encOut t (fun a => s (encIn a).length) ∧
     ∀ a, (encOut (f a)).length ≤ s (encIn a).length
 
-/-- `f` is computable within time `O(T a)` and space `O(S a)` on the input `a`. -/
-def ComputableInBigO {α β : Type*} (f : α → β) (encIn : α ↪ List Bool)
-    (encOut : β ↪ List Bool) (T S : α → ℕ) : Prop :=
-  ∃ c, ComputableInTimeAndSpace f encIn encOut (fun a => c * (T a + 1)) fun a => c * (S a + 1)
-
 /-- Polynomial time and work space of degree `d`, and encoded output growth of degree `e`.
 The realization is one machine for all inputs. Both degrees may be zero. -/
 def ComputableInDegree (f : α → β) (encIn : α ↪ List Bool) (encOut : β ↪ List Bool)
@@ -124,6 +149,5 @@ def ComputableInDegree (f : α → β) (encIn : α ↪ List Bool) (encOut : β �
     DegreeBounded (fun a => (encIn a).length) s d ∧
     ComputableInTimeAndSpace f encIn encOut t s) ∧
   DegreeBounded (fun a => (encIn a).length) (fun a => (encOut (f a)).length) e
-
 
 end Turing.MultiTapeTM

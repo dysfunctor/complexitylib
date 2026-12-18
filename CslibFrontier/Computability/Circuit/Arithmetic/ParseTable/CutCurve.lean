@@ -97,7 +97,8 @@ private theorem exists_compressed_cut_curve [Algebra.FiniteType k R] (z : Fin h 
 omit [IsDomain R] [Fintype (DegreeIndex m n)] in
 /-- If the outputs and chart coordinates generate the coordinate ring, fixing their values
 at one point isolates it after every field extension. -/
-theorem chartPointForms_fiber_subsingleton (P : R →ₐ[k] k) (y : DegreeIndex m n → R) (z : Fin h → R)
+private theorem chartPointForms_fiber_subsingleton (P : R →ₐ[k] k)
+    (y : DegreeIndex m n → R) (z : Fin h → R)
     (hgen : Algebra.adjoin k (Set.range (Sum.elim y z)) = ⊤) (L : Type*) [Field L] [Algebra k L] :
     {x : R →ₐ[k] L | ∀ i, x (chartPointForms P y z i) = 0}.Subsingleton := by
   intro x hx x' hx'

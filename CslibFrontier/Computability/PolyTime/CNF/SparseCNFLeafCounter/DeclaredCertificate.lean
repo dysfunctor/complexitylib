@@ -40,7 +40,7 @@ counter `cPoly` satisfying `ValidPolyTimeBound`.
 * `Cslib.Complexity.SparseCNFLeafCounter.exists_sparseCNFDeclaredCertificate_bounds`:
   explicit certificate-level workspace and split-time bounds.
 * `Cslib.Complexity.SparseCNFLeafCounter.computableInO_sparseCNFDeclaredCounter`:
-  split `ComputableInO` time and polynomial-workspace theorem.
+  split `ComputableInOWithOutput` time and polynomial-workspace theorem.
 
 ## References
 
@@ -359,7 +359,7 @@ private theorem polyBounded_initRowsCertificate_space
 
 private noncomputable def cIdPair (encP : P ↪ List Bool) :
     NativeCertificate (fun x : P × CNF ℕ => x) (encProd encP encCNF) (encProd encP encCNF) :=
-  NativeCertificate.linear (ComputableInO.of_linear (.of_eq fun _ => rfl))
+  NativeCertificate.linear (ComputableInOWithOutput.of_linear (.of_eq fun _ => rfl))
 
 private noncomputable def withInputPost {β γ : Type} {em : β ↪ List Bool} {eo : γ ↪ List Bool}
     {f : P × CNF ℕ → β} {g : (P × CNF ℕ) × β → γ}
@@ -670,7 +670,8 @@ theorem exists_sparseCNFDeclaredCertificate_bounds (k N₀ : ℕ)
     rw [hinit_eq] at hA
     omega
 
-/-- **Split `ComputableInO` time and polynomial-workspace bound for `sparseCNFDeclaredCounter`.** -/
+/-- **Split `ComputableInOWithOutput` time and polynomial-workspace bound for
+`sparseCNFDeclaredCounter`.** -/
 theorem computableInO_sparseCNFDeclaredCounter (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
     {polyCounter : ℕ × List (List (List ℕ)) → ℕ}
@@ -679,7 +680,7 @@ theorem computableInO_sparseCNFDeclaredCounter (k N₀ : ℕ)
     ∃ poly qInit polySys : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
       Cslib.PolynomiallyBounded qInit ∧ Cslib.PolynomiallyBounded polySys ∧
       ∀ R, ValidPolyTimeBound encP NOf BOf k N₀ cPoly polySys R →
-        ComputableInO (sparseCNFDeclaredCounter NOf BOf k N₀ polyCounter)
+        ComputableInOWithOutput (sparseCNFDeclaredCounter NOf BOf k N₀ polyCounter)
           (encProd encP encCNF) encNat (sparseCNFTimeBound encP NOf BOf k N₀ poly qInit R)
           (fun x => poly (encProd encP encCNF x).length) := by
   obtain ⟨poly, qInit, polySys, hpoly, hqInit, hpolySys, hS, hT⟩ :=

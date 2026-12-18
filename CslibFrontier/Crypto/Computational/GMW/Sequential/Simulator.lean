@@ -732,12 +732,13 @@ noncomputable def gmwSeqSimulator {α : Type} (enc : α ↪ List Bool)
   classical
   let encIn := encProd encUnary (encProd enc encBits)
   by_cases hV : IsOraclePPTOn encIn encBits (fun (n, a, z) => Vstar n a z)
-  · let tapes := hV.2.choose
-    let Control := hV.2.choose_spec.choose
-    letI : Finite Control := hV.2.choose_spec.choose_spec.choose
-    let machine := hV.2.choose_spec.choose_spec.choose_spec.choose
-    let c := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose
-    let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  · have hW := hV.exists_halting_polyClock
+    let tapes := hW.choose
+    let Control := hW.choose_spec.choose
+    letI : Finite Control := hW.choose_spec.choose_spec.choose
+    let machine := hW.choose_spec.choose_spec.choose_spec.choose
+    let c := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose
+    let d := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
     let word := encIn (n, a, z)
     let T := c * (word.length + 1) ^ d
     exact do
@@ -760,12 +761,13 @@ theorem isPPTOn_gmwSeqSimulator {α : Type} {enc : α ↪ List Bool}
     IsPPTOn (encInstanceAuxInput enc) encBits
       (fun (n, a, z) => gmwSeqSimulator enc generator length f k Vstar n a z) := by
   let encIn := encProd encUnary (encProd enc encBits)
-  let tapes := hV.2.choose
-  let Control := hV.2.choose_spec.choose
-  have : Finite Control := hV.2.choose_spec.choose_spec.choose
-  let machine := hV.2.choose_spec.choose_spec.choose_spec.choose
-  let c := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose
-  let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  have hW := hV.exists_halting_polyClock
+  let tapes := hW.choose
+  let Control := hW.choose_spec.choose
+  have : Finite Control := hW.choose_spec.choose_spec.choose
+  let machine := hW.choose_spec.choose_spec.choose_spec.choose
+  let c := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  let d := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
   have hword : ComputableInPolyTime encIn encIn encBits :=
     ComputableInPolyTime.of_eq fun _ => rfl
   have hmain := isPPTOn_iterate_simSessionStep_finishSessionRun machine hg hlen hf
@@ -788,12 +790,13 @@ noncomputable def gmwSeqViewReduction {α : Type} (enc : α ↪ List Bool)
   classical
   let encIn := encProd encUnary (encProd enc encBits)
   by_cases hV : IsOraclePPTOn encIn encBits (fun (n, a, z) => Vstar n a z)
-  · let tapes := hV.2.choose
-    let Control := hV.2.choose_spec.choose
-    letI : Finite Control := hV.2.choose_spec.choose_spec.choose
-    let machine := hV.2.choose_spec.choose_spec.choose_spec.choose
-    let c := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose
-    let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  · have hW := hV.exists_halting_polyClock
+    let tapes := hW.choose
+    let Control := hW.choose_spec.choose
+    letI : Finite Control := hW.choose_spec.choose_spec.choose
+    let machine := hW.choose_spec.choose_spec.choose_spec.choose
+    let c := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose
+    let d := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
     let word := encIn (n, a, z)
     let T := c * (word.length + 1) ^ d
     exact sequenceTest
@@ -859,13 +862,17 @@ theorem gmwSeqView_advantage_le {α : Type} {enc : α ↪ List Bool}
             (ProbComp.eval (BitString.sampleList (length (n + 7)) >>=
               gmwSeqViewReduction enc generator length f k Vstar adversary n a w z)) := by
   let encIn := encProd encUnary (encProd enc encBits)
-  let tapes := hV.2.choose
-  let Control := hV.2.choose_spec.choose
-  have : Finite Control := hV.2.choose_spec.choose_spec.choose
-  let machine := hV.2.choose_spec.choose_spec.choose_spec.choose
-  let c := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose
-  let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
-  have hspec := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec
+  have hW := hV.exists_halting_polyClock
+  let tapes := hW.choose
+  let Control := hW.choose_spec.choose
+  have : Finite Control := hW.choose_spec.choose_spec.choose
+  let machine := hW.choose_spec.choose_spec.choose_spec.choose
+  let c := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  let d := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  have hspec := fun p State oracle st =>
+    (ProbOracleComp.runWith_map oracle encBits (Vstar p.1 p.2.1 p.2.2) st).trans
+      (hW.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec p State oracle
+        st).1
   let word := encIn (n, a, z)
   let T := c * (word.length + 1) ^ d
   let s := n + 7
@@ -962,12 +969,13 @@ private theorem isPPTOn_gmwSeqViewReduction_aux {α Aux : Type}
           (fun n a _ view => adversary n a (zA aux) view) n a w (zV aux) challenge) := by
   let encIn := encProd encUnary (encProd enc encBits)
   let input := encProd encUnary (encProd enc (encProd encBits encAux))
-  let tapes := hV.2.choose
-  let Control := hV.2.choose_spec.choose
-  have : Finite Control := hV.2.choose_spec.choose_spec.choose
-  let machine := hV.2.choose_spec.choose_spec.choose_spec.choose
-  let c := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose
-  let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  have hW := hV.exists_halting_polyClock
+  let tapes := hW.choose
+  let Control := hW.choose_spec.choose
+  have : Finite Control := hW.choose_spec.choose_spec.choose
+  let machine := hW.choose_spec.choose_spec.choose_spec.choose
+  let c := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose
+  let d := hW.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
   have htotal := computableInPolyTime_totalLen hf
   have hlength := PRG.polyTime_length hg hlen
   let wordFn (p : ℕ × (α × (List Bool × Aux))) : List Bool :=

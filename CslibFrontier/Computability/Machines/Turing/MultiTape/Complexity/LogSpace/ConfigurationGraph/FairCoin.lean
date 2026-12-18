@@ -45,7 +45,7 @@ public section
 namespace Turing.MultiTapePTM.ConfigurationGraph
 
 open MultiTapeNTM.ConfigurationGraph
-open Cslib.Turing MultiTapeTM ComputableInSpace
+open Cslib.Turing MultiTapeTM ComputableInSpaceWithOutput
 
 variable {k : ℕ} {State : Type} [Fintype State]
 
@@ -97,12 +97,13 @@ variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 
 /-- Count the two coin branches within any common native space budget for the short arguments. -/
 theorem coinCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
-    (hB : ComputableInSpace B enc encNat S)
-    (hn : ComputableInSpace n enc encNat S)
-    (hu : ComputableInSpace u enc encNat S)
-    (hv : ComputableInSpace v enc encNat S)
-    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
-    ComputableInSpace (fun a => coinCountWithSymbol machine (B a) (n a) (u a) (v a) (symbol a))
+    (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S)
+    (hv : ComputableInSpaceWithOutput v enc encNat S)
+    (hs : ComputableInSpaceWithOutput symbol enc (encSilentOption encBool) S) :
+    ComputableInSpaceWithOutput
+      (fun a => coinCountWithSymbol machine (B a) (n a) (u a) (v a) (symbol a))
       enc encNat S := by
   have := edgeWithSymbol_budget (machine.withCoin false).toTM.toMultiTapeNTM hB hn hu hv hs
   have := edgeWithSymbol_budget (machine.withCoin true).toTM.toMultiTapeNTM hB hn hu hv hs
@@ -110,12 +111,12 @@ theorem coinCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
 
 /-- Zeroing the halted rows preserves the same native space budget. -/
 theorem liveCoinCountWithSymbol_budget (machine : MultiTapePTM k Bool State)
-    (hB : ComputableInSpace B enc encNat S)
-    (hn : ComputableInSpace n enc encNat S)
-    (hu : ComputableInSpace u enc encNat S)
-    (hv : ComputableInSpace v enc encNat S)
-    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
-    ComputableInSpace
+    (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S)
+    (hv : ComputableInSpaceWithOutput v enc encNat S)
+    (hs : ComputableInSpaceWithOutput symbol enc (encSilentOption encBool) S) :
+    ComputableInSpaceWithOutput
       (fun a => liveCoinCountWithSymbol machine (B a) (n a) (u a) (v a) (symbol a))
       enc encNat S := by
   have := readRegisters_budget (k := k) hB hu .control

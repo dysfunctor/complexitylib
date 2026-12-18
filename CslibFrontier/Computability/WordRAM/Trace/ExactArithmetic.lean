@@ -363,7 +363,7 @@ theorem Family.step_row (family : Family) {r w : ℕ} (p : Program .exact r) (pc
   | copy dst a =>
     have h : f = ⟨2,dst.val,a.val,0⟩ := by simp [f,fields,Uniform.record]
     rw [h]
-    have hv : Fits w (regWords x a) := (BitString.equivFin w (BitString.block x a)).isLt
+    have hv : Fits w (regWords x a) := fits_regWords x a
     simp [written_outcome, step, hp, result, readReg_eq, checked, hv, after, Data.set]
   | width dst =>
     have h : f = ⟨3,dst.val,0,0⟩ := by simp [f,fields,Uniform.record,Op.exactWidth]

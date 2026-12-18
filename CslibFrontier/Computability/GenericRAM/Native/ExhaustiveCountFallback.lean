@@ -208,7 +208,7 @@ noncomputable def countPredicateCertificate {pred : P → List Bool → Bool}
       (fun x : ℕ × P => (BooleanFold.run (countStep pred) x.1 ⟨x, 0⟩).2.acc.count)
       (encProd encUnary encP) encNat :=
   (((BooleanFold.certificate
-      (NativeCertificate.linear (ComputableInO.fst encUnary encP))
+      (NativeCertificate.linear (ComputableInOWithOutput.fst encUnary encP))
       (((NativeCertificate.linear (.of_eq fun _ => rfl)).prod
           (NativeCertificate.const 0)).post (encCountState_mk_deg encP).inO_one)
       (NativeCertificate.ofPolyTime (computableInPolyTime_countStep hpred))).snd).post
@@ -234,7 +234,7 @@ private theorem countPredicateCertificate_bounds {pred : P → List Bool → Boo
       PolyBounded (fun x : ℕ × P => (encProd encUnary encP x).length) Q_ex ∧
       ∀ x : ℕ × P, (countPredicateCertificate hpred).time x ≤ (2 ^ x.1 + 1) * P_ex x + Q_ex x := by
   obtain ⟨hspace, T, hT, htime⟩ := BooleanFold.certificate_bounds
-    (NativeCertificate.linear_isPolynomial (ComputableInO.fst encUnary encP))
+    (NativeCertificate.linear_isPolynomial (ComputableInOWithOutput.fst encUnary encP))
     (NativeCertificate.post_isPolynomial
       ((NativeCertificate.linear (.of_eq fun _ => rfl)).prod (NativeCertificate.const 0))
       (encCountState_mk_deg encP).inO_one
@@ -436,7 +436,7 @@ workspace. -/
 theorem computableInO_countSystemExhaustive :
     ∃ d : ℕ, ∃ S : ℕ × List (List (List ℕ)) → ℕ,
       PolyBounded (fun x => (encProd encUnary encSparseSystem x).length) S ∧
-      ComputableInO countSystemExhaustive (encProd encUnary encSparseSystem) encNat
+      ComputableInOWithOutput countSystemExhaustive (encProd encUnary encSparseSystem) encNat
         (fun x => 2 ^ x.1 * ((encProd encUnary encSparseSystem x).length + 1) ^ d) S := by
   obtain ⟨P_ex, Q_ex, hP, hQ, hT⟩ := exists_countSystemExhaustive_time_le
   obtain ⟨c, d, hcd⟩ := exists_le_mul_two_pow_of_polyBounded hP hQ hT
@@ -587,7 +587,7 @@ theorem exists_countCNFExhaustive_time_le :
 theorem computableInO_countCNFExhaustive :
     ∃ d : ℕ, ∃ S : ℕ × CNF ℕ → ℕ,
       PolyBounded (fun x => (encProd encUnary encCNF x).length) S ∧
-      ComputableInO countCNFExhaustive (encProd encUnary encCNF) encNat
+      ComputableInOWithOutput countCNFExhaustive (encProd encUnary encCNF) encNat
         (fun x => 2 ^ x.1 * ((encProd encUnary encCNF x).length + 1) ^ d) S := by
   obtain ⟨P_ex, Q_ex, hP, hQ, hT⟩ := exists_countCNFExhaustive_time_le
   obtain ⟨c, d, hcd⟩ := exists_le_mul_two_pow_of_polyBounded hP hQ hT
@@ -721,7 +721,8 @@ theorem exists_branch_time_le_of_finite_threshold {ok : α → Bool} {f_fast f_e
       (Nat.le_add_right (c_ok.time x) _).trans (hCd x)
     omega
 
-/-- **Combined `ComputableInO` theorem under a `ComputableInPolyTime` guard**: when `ok x = false →
+/-- **Combined `ComputableInOWithOutput` theorem under a `ComputableInPolyTime` guard**: when
+`ok x = false →
 μ x < N₀`, the guarded machine computes `f` in polynomial workspace and time
 `T_fast x + C * (|ei x| + 1) ^ d`. -/
 theorem computableInO_of_guarded_fallback {ok : α → Bool} {f_fast f_exhaust f : α → β}
@@ -740,7 +741,7 @@ theorem computableInO_of_guarded_fallback {ok : α → Bool} {f_fast f_exhaust f
     (ht_ex : ∀ x, ok x = false → c_exhaust.time x ≤ (2 ^ μ x + 1) * P_ex x + Q_ex x) :
     ∃ C d : ℕ, ∃ S : α → ℕ,
       PolyBounded (fun x => (ei x).length) S ∧
-      ComputableInO f ei eo (fun x => T_fast x + C * ((ei x).length + 1) ^ d) S := by
+      ComputableInOWithOutput f ei eo (fun x => T_fast x + C * ((ei x).length + 1) ^ d) S := by
   let cert := guardedTargetOfPolyTime hok c_fast c_exhaust hfast_eq hex_eq
   obtain ⟨hS, C, d, hT⟩ := exists_branch_time_le_of_finite_threshold
     (NativeCertificate.ofPolyTime hok) c_fast c_exhaust
@@ -776,7 +777,7 @@ theorem exists_nat_exp_bound_of_guarded_fallback {ok : α → Bool} {f_fast f_ex
       PolyBounded (fun x => (ei x).length) S ∧
       (∀ x, (guardedTargetOfPolyTime hok c_fast c_exhaust hfast_eq hex_eq).time x ≤
         C' * ((ei x).length + 1) ^ e * 2 ^ E x) ∧
-      ComputableInO f ei eo (fun x => ((ei x).length + 1) ^ e * 2 ^ E x) S := by
+      ComputableInOWithOutput f ei eo (fun x => ((ei x).length + 1) ^ e * 2 ^ E x) S := by
   let cert := guardedTargetOfPolyTime hok c_fast c_exhaust hfast_eq hex_eq
   obtain ⟨hS, C, d, hT⟩ := exists_branch_time_le_of_finite_threshold
     (NativeCertificate.ofPolyTime hok) c_fast c_exhaust
@@ -819,7 +820,7 @@ nonnegative real exponent `E : α → ℝ` (`∀ x, 0 ≤ E x`, including subexp
 `A * ρ (μ x)`), if `ok x = true → (c_fast.time x : ℝ) ≤ C_f * (|ei x| + 1) ^ d_f * 2 ^ E x` and
 `ok x = false → μ x < N₀`, then the combined guarded certificate has polynomial workspace, satisfies
 `(cert.time x : ℝ) ≤ C' * (|ei x| + 1) ^ e * (2 : ℝ) ^ E x` for all `x`, and runs in
-`ComputableInO` time `(|ei x| + 1) ^ e * ⌈(2 : ℝ) ^ E x⌉₊`. -/
+`ComputableInOWithOutput` time `(|ei x| + 1) ^ e * ⌈(2 : ℝ) ^ E x⌉₊`. -/
 theorem exists_real_exp_bound_of_guarded_fallback {ok : α → Bool} {f_fast f_exhaust f : α → β}
     {μ P_ex Q_ex : α → ℕ} {E : α → ℝ} {N₀ C_f d_f : ℕ}
     (hok : ComputableInPolyTime ok ei encBool)
@@ -840,7 +841,7 @@ theorem exists_real_exp_bound_of_guarded_fallback {ok : α → Bool} {f_fast f_e
       PolyBounded (fun x => (ei x).length) S ∧
       (∀ x, ((guardedTargetOfPolyTime hok c_fast c_exhaust hfast_eq hex_eq).time x : ℝ) ≤
         (C' : ℝ) * ((ei x).length + 1 : ℝ) ^ e * (2 : ℝ) ^ E x) ∧
-      ComputableInO f ei eo (fun x => ((ei x).length + 1) ^ e * ⌈(2 : ℝ) ^ E x⌉₊) S := by
+      ComputableInOWithOutput f ei eo (fun x => ((ei x).length + 1) ^ e * ⌈(2 : ℝ) ^ E x⌉₊) S := by
   let cert := guardedTargetOfPolyTime hok c_fast c_exhaust hfast_eq hex_eq
   obtain ⟨hS, C, d, hT⟩ := exists_branch_time_le_of_finite_threshold
     (NativeCertificate.ofPolyTime hok) c_fast c_exhaust

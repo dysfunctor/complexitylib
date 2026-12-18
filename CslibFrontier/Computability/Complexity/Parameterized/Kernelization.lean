@@ -142,7 +142,7 @@ theorem IsKernelization.mem_FPT {K : α → α} {g : ℕ → ℕ} (hK : IsKernel
     rw [Nat.add_mul, Nat.one_mul]
     omega
   exact mem_FPT_iff_computableInFPTTime.mpr ⟨dec ∘ K,
-    ComputableInO.computableInFPTTime
+    ComputableInOWithOutput.computableInFPTTime
       (F := fun k => 1 + (c * (∑ j ∈ Finset.range (g k + 1), t j) + c)) (c := d)
       ((hdec.comp hKd.inO).mono_le key key),
     fun a => (hK.mem_iff a).symm.trans (hdecA (K a))⟩

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.GameTheory.Strategic.Potential
 import Mathlib.Data.Fintype.Lattice
-import Mathlib.Tactic.Linarith
 
 /-!
 # The potential function method and the price of stability

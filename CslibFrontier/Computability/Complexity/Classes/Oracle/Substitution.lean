@@ -150,7 +150,7 @@ theorem computableInPolyTimeWithOracle_run_of_fuel {O : Set (List Bool)}
       (fun a => cf * ((inputFn a).length + fuelFn a + 1 + 1)) := by
     growth_poly
   have hit := (Probability.IsOraclePPTOn.iterate_spec hfuel hinit
-    (isOraclePPTOn_oracleAnswerStep machine hprog)
+    (isOraclePPTOn_oracleAnswerStep machine hprog.isOraclePPTOn)
     (fun a i cfg => Turing.MultiTapeMachine.FiniteConfig.SpaceBound (inputFn a).length i 1 cfg)
     (fun _ => Turing.MultiTapeMachine.FiniteConfig.spaceBound_init _ _ _)
     (fun _ _ _ _ hinv _ hnext =>
@@ -160,7 +160,8 @@ theorem computableInPolyTimeWithOracle_run_of_fuel {O : Set (List Bool)}
   refine ⟨fun a => (fun cfg => cfg.tapes.output.headD false) <$>
     OracleComp.iterate (fuelFn a) (oracleAnswerStep machine prog)
       (Turing.MultiTapeMachine.FiniteConfig.init machine.initial (inputFn a)), ?_, fun a => ?_⟩
-  · simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
+  · refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
+    simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
     exact hit.map (by fun_prop)
   · rw [OracleComp.interpret_map, OracleComp.interpret_id_iterate]
     simp only [interpret_id_oracleAnswerStep machine hg]

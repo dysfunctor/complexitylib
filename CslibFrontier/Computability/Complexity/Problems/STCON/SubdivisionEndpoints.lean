@@ -23,7 +23,7 @@ public section
 
 namespace Cslib.Complexity.STCON
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open _root_.Turing.QueryMachine.Subdivision
 open Cslib.LayeredDigraph.Subdivision
 
@@ -80,7 +80,7 @@ theorem subdivisionEndpointIDs_eq {k : ℕ} {State : Type} [Fintype State]
 /-- Preparing both IDs takes native workspace linear in the encoded graph parameters
 and chain bound. -/
 theorem subdivisionEndpointIDs_inSpace :
-    ComputableInSpace subdivisionEndpointIDs (encProd encLayeredParameters encNat)
+    ComputableInSpaceWithOutput subdivisionEndpointIDs (encProd encLayeredParameters encNat)
       (encProd encNat encNat) (fun p => (encProd encLayeredParameters encNat p).length) := by
   have := rootID_inSpace
   space [subdivisionEndpointIDs]

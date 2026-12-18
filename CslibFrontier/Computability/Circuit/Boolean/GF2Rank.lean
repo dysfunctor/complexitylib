@@ -54,7 +54,7 @@ certified here. The gate counts are this library's, not a source's.
 * `Cslib.Circuits.Boolean.synthesis_entryBits_stage`: one stage, within `14 (r + 1) (r + c + 1)`
   gates on top of the current entries.
 * `Cslib.Circuits.Boolean.synthesis_entryBits_reduce`: all `c` stages.
-* `Cslib.Circuits.Boolean.synthesis_le_rank`: the test `t ≤ (A x).rank`, for `t ≤ r + 1`, within
+* `Cslib.Circuits.Boolean.synthesis_le_rank`: the test `t ≤ (A x).rank` within
   `14 (c + 1) (r + 1) (r + c + 1)` gates on top of the entries.
 * `Cslib.Circuits.Boolean.synthesis_le_rank_of_synthesis`: the same test when the entries are
   themselves synthesised.
@@ -338,15 +338,14 @@ theorem synthesis_entryBits_reduce (A : BitString n → Matrix (Fin r) (Fin c) (
       (c * (14 * (r + 1) * (r + c + 1))) :=
   synthesis_entryBits_reduceUpTo A hA c
 
-/-- **The rank threshold over `ZMod 2`**: the test `t ≤ (A x).rank`, for `t ≤ r + 1`, costs at
-most `14 (c + 1) (r + 1) (r + c + 1)` gates on top of the bits of `A x`. It reduces `A x` and
+/-- **The rank threshold over `ZMod 2`**: the test `t ≤ (A x).rank` costs at most
+`14 (c + 1) (r + 1) (r + c + 1)` gates on top of the bits of `A x`. It reduces `A x` and
 counts the nonzero rows (`Matrix.GaussJordan.rank_eq_card_reduce_ne_zero`). Only the number of
 gates is bounded; depth is not certified. -/
 theorem synthesis_le_rank (A : BitString n → Matrix (Fin r) (Fin c) (ZMod 2))
-    {s : Set (BooleanFunction n)} (hA : entryBits A ⊆ s) {t : ℕ} (ht : t ≤ r + 1) :
+    {s : Set (BooleanFunction n)} (hA : entryBits A ⊆ s) (t : ℕ) :
     Synthesis interpretation s {fun x => decide (t ≤ (A x).rank)}
       (14 * (c + 1) * (r + 1) * (r + c + 1)) := by
-  have _ := ht -- kept to preserve the pre-existing signature
   have hred := synthesis_entryBits_reduce A hA
   have hrank := synthesis_le_rank_of_reduce_nonzero A
     (s := s ∪ entryBits fun x => reduce (A x)) (ecost := 0)
@@ -361,9 +360,9 @@ theorem synthesis_le_rank (A : BitString n → Matrix (Fin r) (Fin c) (ZMod 2))
 the circuit inputs. -/
 theorem synthesis_le_rank_of_synthesis (A : BitString n → Matrix (Fin r) (Fin c) (ZMod 2))
     {s : Set (BooleanFunction n)} {cost : ℕ} (hA : Synthesis interpretation s (entryBits A) cost)
-    {t : ℕ} (ht : t ≤ r + 1) :
+    (t : ℕ) :
     Synthesis interpretation s {fun x => decide (t ≤ (A x).rank)}
       (cost + 14 * (c + 1) * (r + 1) * (r + c + 1)) :=
-  hA.trans (synthesis_le_rank A Set.subset_union_right ht)
+  hA.trans (synthesis_le_rank A Set.subset_union_right t)
 
 end Cslib.Circuits.Boolean

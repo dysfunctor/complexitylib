@@ -29,7 +29,7 @@ public section
 
 namespace Turing.DoubleCounting
 
-open Cslib.DoubleCounting MultiTapeTM ComputableInSpace
+open Cslib.DoubleCounting MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Binary count (framed), followed by binary length sum. -/
 enc_structure encTally : Tally where count : encNat, lengthSum : encNat
@@ -54,9 +54,9 @@ abbrev encTallies := encProd encTally encTally
 
 /-- The terminal test uses linear work space in the size of the two binary tallies. -/
 theorem matches_inSpace :
-    ComputableInSpace (fun p : Tally × Tally => p.1.matches p.2)
+    ComputableInSpaceWithOutput (fun p : Tally × Tally => p.1.matches p.2)
       encTallies encBool (fun p => (encTallies p).length) :=
-  (by space : ComputableInSpace
+  (by space : ComputableInSpaceWithOutput
       (fun p : Tally × Tally =>
         decide (p.1.count = p.2.count) && decide (p.1.lengthSum = p.2.lengthSum))
       encTallies encBool (fun p => (encTallies p).length)).of_enc_eq fun _ =>
@@ -67,11 +67,12 @@ enc_structure encRoundUpdate : RoundUpdate where tally : encTally, bad : encBool
 
 /-- The outer scan's vertex update uses linear space in its encoded scalar arguments. -/
 theorem addVertex_inSpace :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun (⟨a, k, predecessors⟩ : RoundUpdate × (ℕ × ℕ)) => a.addVertex k predecessors)
       (encProd encRoundUpdate (encProd encNat encNat)) encRoundUpdate
       (fun p => (encProd encRoundUpdate (encProd encNat encNat) p).length) := by
-  change ComputableInSpace (fun p : RoundUpdate × (ℕ × ℕ) => p.1.addVertex p.2.1 p.2.2) _ _ _
+  change ComputableInSpaceWithOutput
+    (fun p : RoundUpdate × (ℕ × ℕ) => p.1.addVertex p.2.1 p.2.2) _ _ _
   space [RoundUpdate.addVertex]
 
 /-- Space occupied by the outer tally and flag when their numeric registers are bounded. -/

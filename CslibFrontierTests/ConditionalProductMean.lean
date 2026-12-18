@@ -23,7 +23,7 @@ Further examples identify the true mean of concrete correction and dense atoms t
 
 namespace CslibFrontierTests.ConditionalProductMean
 
-open Finset Matrix Cslib
+open Finset Matrix Cslib.LogSpaceDerandomization Cslib
 open scoped BigOperators
 
 private abbrev kept (σ : Fin 3) (_ : Fin 3) : Prop := σ ≠ 2

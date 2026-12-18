@@ -14,7 +14,6 @@ public import Mathlib.Data.Finset.Basic
 import Mathlib.Combinatorics.SimpleGraph.Finite
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.Card
-import Mathlib.Tactic.Linarith
 
 /-!
 # Linear Cut-Matching Width and Path Decompositions

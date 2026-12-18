@@ -25,35 +25,35 @@ in the lengths of their encoded arguments.
   `(j + 1) ^ (p - 2)` modulo `p` by repeated multiplication.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.TreeEval
 
 namespace Reader
 
-open Turing MultiTapeTM ComputableInSpace
+open Turing MultiTapeTM ComputableInSpaceWithOutput
 
 /-- The sum modulo `p`, from `(p, a, b)`. -/
 theorem addMod_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ × ℕ => addMod q.1 q.2.1 q.2.2) encNat3 encNat
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ × ℕ => addMod q.1 q.2.1 q.2.2) encNat3 encNat
       fun q => (encNat3 q).length := by
   space [addMod]
 
 /-- The product modulo `p`, from `(p, a, b)`. -/
 theorem mulMod_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ × ℕ => mulMod q.1 q.2.1 q.2.2) encNat3 encNat
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ × ℕ => mulMod q.1 q.2.1 q.2.2) encNat3 encNat
       fun q => (encNat3 q).length := by
   space [mulMod]
 
 /-- The negation modulo `p`, from `(p, a)`. -/
 theorem negMod_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => negMod q.1 q.2) (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => negMod q.1 q.2) (encProd encNat encNat) encNat
       fun q => (encProd encNat encNat q).length := by
   space [negMod]
 
 /-- The residue of `x` or of `1 - x` modulo `p`, from `((p, x), b)`. -/
 theorem chi_inSpace :
-    ComputableInSpace (fun q : (ℕ × ℕ) × Bool => chi q.1.1 q.2 q.1.2)
+    ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × Bool => chi q.1.1 q.2 q.1.2)
       (encProd (encProd encNat encNat) encBool) encNat
       fun q => (encProd (encProd encNat encNat) encBool q).length := by
   space [chi, addMod, negMod]
@@ -76,10 +76,10 @@ theorem powMod_le {p a : ℕ} {k : ℕ} (hk : k ≤ p - 2) : powMod p a k ≤ p 
 
 /-- **The inverse of the unit of round `j`**, `unitInv p j` from `(p, j)`. -/
 theorem unitInv_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ => unitInv q.1 q.2) (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => unitInv q.1 q.2) (encProd encNat encNat) encNat
       fun q => (encProd encNat encNat q).length := by
   have hp := fst encNat encNat
-  have hstep : ComputableInSpace powStep encNat3 encNat3 fun q => (encNat3 q).length := by
+  have hstep : ComputableInSpaceWithOutput powStep encNat3 encNat3 fun q => (encNat3 q).length := by
     space [powStep, mulMod]
   have hinit := budget_prod hp (budget_prod (budget_comp_lin natSucc linear_succ (snd _ _))
     (budget_comp_lin natMod (linear_mul _) (budget_prod (budget_const 1) hp)))

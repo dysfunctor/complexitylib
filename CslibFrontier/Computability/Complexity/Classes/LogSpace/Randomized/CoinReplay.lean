@@ -30,7 +30,8 @@ A fair-coin machine (`Turing.MultiTapePTM`) remembers between coins only its vie
 logarithmic space bound the compact configuration graph (`Turing.MultiTapeNTM.ConfigurationGraph`)
 packs every reachable view into an ID of `O(log n)` bits. This module replays such a machine
 deterministically on coins that are themselves computed on demand. A stored loop
-(`Turing.MultiTapeTM.ComputableInSpace.loopWith`) holds the number of coins read, the ID of the
+(`Turing.MultiTapeTM.ComputableInSpaceWithOutput.loopWith`) holds the number of coins read, the ID
+of the
 current view and the input position it reads; a round computes the next coin, reads the one input
 bit at that position, and moves to the ID of the coin successor. The coin successor is found by
 searching the IDs below the size of the compact graph for the target of the edge of the machine
@@ -42,7 +43,7 @@ So whether the machine accepts a computed coin string of computed length is comp
 space of the coins and of their number, plus `O(log n)` for the IDs
 (`Turing.MultiTapePTM.replayCoins_inSpace`). When the input of the machine is the second component
 of a pair whose first component is stored, as with a seed of a pseudorandom generator, the
-predicate is in the context form of `Turing.MultiTapeTM.ComputableInSpace.countWith`
+predicate is in the context form of `Turing.MultiTapeTM.ComputableInSpaceWithOutput.countWith`
 (`Turing.MultiTapePTM.replayCoins_inSpace_context`). This is the replay step of Nisan's
 deterministic simulation of randomized logarithmic space in space `O(log² n)` [Nisan1992]. It
 makes no claim about which coins are replayed and does not derandomize anything by itself.
@@ -67,7 +68,7 @@ public section
 namespace Turing.MultiTapePTM.ConfigurationGraph
 
 open MultiTapeNTM.ConfigurationGraph
-open Cslib.Turing MultiTapeTM ComputableInSpace
+open Cslib.Turing MultiTapeTM ComputableInSpaceWithOutput
 
 variable {k : ℕ} {State : Type} [Fintype State]
 
@@ -134,7 +135,7 @@ private enc_structure encSuccQuery : SuccQuery where
 
 /-- The edge test of the coin successor, within space linear in its arguments. -/
 private theorem coinEdge_inSpace (machine : MultiTapePTM k Bool State) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : SuccQuery × ℕ => edgeWithSymbol (machine.withCoin p.1.bit).toTM.toMultiTapeNTM
         p.1.radix p.1.len p.1.id p.2 p.1.symbol)
       (encProd encSuccQuery encNat) encBool fun p => (encProd encSuccQuery encNat p).length := by
@@ -153,12 +154,12 @@ variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 /-- The coin successor preserves any common space budget of its arguments: a search over the
 IDs below `vertexBound B`, testing each with `edgeWithSymbol_budget`. -/
 theorem coinSuccID_budget (machine : MultiTapePTM k Bool State)
-    (hB : ComputableInSpace B enc encNat S)
-    (hn : ComputableInSpace n enc encNat S)
-    (hu : ComputableInSpace u enc encNat S)
-    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S)
-    (hbit : ComputableInSpace bit enc encBool S) :
-    ComputableInSpace (fun a => coinSuccID machine (B a) (n a) (u a) (symbol a) (bit a))
+    (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S)
+    (hs : ComputableInSpaceWithOutput symbol enc (encSilentOption encBool) S)
+    (hbit : ComputableInSpaceWithOutput bit enc encBool S) :
+    ComputableInSpaceWithOutput (fun a => coinSuccID machine (B a) (n a) (u a) (symbol a) (bit a))
       enc encNat S :=
   (budget_optionGetD 0 (budget_comp_linear (findCode (coinEdge_inSpace machine))
     (budget_prod (encSuccQuery_mk_budget hB hn hu hs hbit)
@@ -169,7 +170,7 @@ end Turing.MultiTapePTM.ConfigurationGraph
 namespace Turing.MultiTapePTM
 
 open MultiTapeNTM.ConfigurationGraph ConfigurationGraph
-open Cslib.Turing MultiTapeTM ComputableInSpace
+open Cslib.Turing MultiTapeTM ComputableInSpaceWithOutput
 
 /-- The registers of the replay loop. -/
 private structure ReplayRegs where
@@ -206,24 +207,25 @@ private noncomputable def replayStep [Fintype State] (machine : MultiTapePTM k B
 /-- The body of the replay loop in context form. -/
 private theorem replayStep_inSpace [Fintype State] (machine : MultiTapePTM k Bool State)
     {encB : β ↪ List Bool} {w : β → List Bool} {coin : ℕ × β → Bool} {S : β → ℕ}
-    (hbit : ComputableInSpace (fun q : ℕ × β => (w q.2)[q.1]?) (encProd encNat encB)
+    (hbit : ComputableInSpaceWithOutput (fun q : ℕ × β => (w q.2)[q.1]?) (encProd encNat encB)
       (encSilentOption encBool) fun q => (encNat q.1).length + S q.2)
-    (hcoin : ComputableInSpace coin (encProd encNat encB) encBool
+    (hcoin : ComputableInSpaceWithOutput coin (encProd encNat encB) encBool
       fun q => (encNat q.1).length + S q.2)
     (hlog : ∀ b, Nat.log2 (encB b).length ≤ S b) :
-    ComputableInSpace (replayStep machine w coin) (encProd encReplayRegs encB)
+    ComputableInSpaceWithOutput (replayStep machine w coin) (encProd encReplayRegs encB)
       (encSilentOption encReplayRegs) fun q => (encReplayRegs q.1).length + S q.2 := by
-  have hreg : ComputableInSpace (fun q : ReplayRegs × β => q.1) (encProd encReplayRegs encB)
+  have hreg :
+    ComputableInSpaceWithOutput (fun q : ReplayRegs × β => q.1) (encProd encReplayRegs encB)
       encReplayRegs fun q => (encReplayRegs q.1).length + S q.2 :=
     ((ComputableInLogSpace.fst encReplayRegs encB).inSpace_context
       (.of_le fun _ => Nat.le_add_right _ _)).mono_le fun q => by linarith [hlog q.2]
-  have hsym : ComputableInSpace (fun q : ReplayRegs × β => (w q.2)[q.1.query]?)
+  have hsym : ComputableInSpaceWithOutput (fun q : ReplayRegs × β => (w q.2)[q.1.query]?)
       (encProd encReplayRegs encB) (encSilentOption encBool)
       fun q => (encReplayRegs q.1).length + S q.2 :=
     hbit.comp_logSpace_context (f := fun q : ReplayRegs × β => (q.1.query, q.2)) (by fun_prop)
       (.of_le fun q => by enc_len [encReplayRegs_apply, encReplayRegsFields])
       hlog
-  have hc : ComputableInSpace (fun q : ReplayRegs × β => coin (q.1.idx, q.2))
+  have hc : ComputableInSpaceWithOutput (fun q : ReplayRegs × β => coin (q.1.idx, q.2))
       (encProd encReplayRegs encB) encBool fun q => (encReplayRegs q.1).length + S q.2 :=
     hcoin.comp_logSpace_context (f := fun q : ReplayRegs × β => (q.1.idx, q.2)) (by fun_prop)
       (.of_le fun q => by enc_len [encReplayRegs_apply, encReplayRegsFields])
@@ -263,15 +265,15 @@ initial configuration on `w b` ends halted with output `[true]` is computable wi
 theorem replayCoins_inSpace [Finite State] (machine : MultiTapePTM k Bool State) (c : ℕ)
     {encB : β ↪ List Bool} {w : β → List Bool} {L : β → ℕ} {coin : ℕ × β → Bool} {S : β → ℕ}
     (hs : ∀ b, machine.toNTM.RunsInSpace (w b) (c * (Nat.log2 (w b).length + 1)))
-    (hlen : ComputableInSpace (fun b => (w b).length) encB encNat S)
-    (hbit : ComputableInSpace (fun q : ℕ × β => (w q.2)[q.1]?) (encProd encNat encB)
+    (hlen : ComputableInSpaceWithOutput (fun b => (w b).length) encB encNat S)
+    (hbit : ComputableInSpaceWithOutput (fun q : ℕ × β => (w q.2)[q.1]?) (encProd encNat encB)
       (encSilentOption encBool) fun q => (encNat q.1).length + S q.2)
-    (hL : ComputableInSpace L encB encNat S)
-    (hcoin : ComputableInSpace coin (encProd encNat encB) encBool
+    (hL : ComputableInSpaceWithOutput L encB encNat S)
+    (hcoin : ComputableInSpaceWithOutput coin (encProd encNat encB) encBool
       fun q => (encNat q.1).length + S q.2)
     (hlog : ∀ b, Nat.log2 (encB b).length ≤ S b)
     (hlogw : ∀ b, Nat.log2 (w b).length ≤ S b) :
-    ComputableInSpace (fun b => decide
+    ComputableInSpaceWithOutput (fun b => decide
       ((machine.stepCoins (List.ofFn fun j : Fin (L b) => coin (j, b))
           (machine.toNTM.initCfg (w b))).Halted ∧
         (machine.stepCoins (List.ofFn fun j : Fin (L b) => coin (j, b))
@@ -327,7 +329,7 @@ theorem replayCoins_inSpace [Finite State] (machine : MultiTapePTM k Bool State)
     have h₆ : _ ≤ K * (S b + 2) := (length_encNat_le_of_le_pow_add_two hq).trans
       (Nat.mul_le_mul (by omega) (Nat.add_le_add_right hℓ 2))
     enc_len [replayRegsAt, encReplayRegs_apply, encReplayRegsFields]
-  have hloop := ComputableInSpace.loopWith (step := replayStep machine w coin)
+  have hloop := ComputableInSpaceWithOutput.loopWith (step := replayStep machine w coin)
     (T := fun q => (encReplayRegs q.1).length + S q.2)
     (B := fun b => 11 * (K * (S b + 2)) + 5 + S b)
     (replayRegsAt machine c w L coin) L hinit (replayStep_inSpace machine hbit hcoin hlog)
@@ -365,11 +367,12 @@ too, with the budget `S`. -/
 theorem replayCoins_inSpace_context [Finite State] (machine : MultiTapePTM k Bool State) (c : ℕ)
     {α : Type} {enc : α ↪ List Bool} {L : ℕ × α → ℕ} {coin : ℕ × (ℕ × α) → Bool} {S : α → ℕ}
     (hs : ∀ a, machine.toNTM.RunsInSpace (enc a) (c * (Nat.log2 (enc a).length + 1)))
-    (hL : ComputableInSpace L (encProd encNat enc) encNat fun q => (encNat q.1).length + S q.2)
-    (hcoin : ComputableInSpace coin (encProd encNat (encProd encNat enc)) encBool
+    (hL : ComputableInSpaceWithOutput L (encProd encNat enc) encNat fun q =>
+      (encNat q.1).length + S q.2)
+    (hcoin : ComputableInSpaceWithOutput coin (encProd encNat (encProd encNat enc)) encBool
       fun q => (encNat q.1).length + ((encNat q.2.1).length + S q.2.2))
     (hlogS : ∀ a, Nat.log2 (enc a).length ≤ S a) :
-    ComputableInSpace (fun q : ℕ × α => decide
+    ComputableInSpaceWithOutput (fun q : ℕ × α => decide
       ((machine.stepCoins (List.ofFn fun j : Fin (L q) => coin (j, q))
           (machine.toNTM.initCfg (enc q.2))).Halted ∧
         (machine.stepCoins (List.ofFn fun j : Fin (L q) => coin (j, q))
@@ -379,16 +382,17 @@ theorem replayCoins_inSpace_context [Finite State] (machine : MultiTapePTM k Boo
   have hsnd : ComputableInLogSpace (fun q : ℕ × α => enc q.2) (encProd encNat enc) encBits :=
     (ComputableInLogSpace.of_eq (encMid := encBits) fun _ => rfl).comp'
       (ComputableInLogSpace.snd encNat enc)
-  have hlen : ComputableInSpace (fun q : ℕ × α => (enc q.2).length) (encProd encNat enc) encNat
+  have hlen :
+    ComputableInSpaceWithOutput (fun q : ℕ × α => (enc q.2).length) (encProd encNat enc) encNat
       fun q => 2 * (encNat q.1).length + S q.2 + 2 :=
     ((computableInLogSpace_bitsLength.comp' hsnd).inSpace_context
       ⟨2, fun q => (length_encNat_le_of_le_pow (N := (enc q.2).length) (d := 1)
         (by simp)).trans (by dsimp only; omega)⟩).mono_le fun q => by
           linarith [hlogS q.2]
-  have hbit : ComputableInSpace (fun q : ℕ × (ℕ × α) => (enc q.2.2)[q.1]?)
+  have hbit : ComputableInSpaceWithOutput (fun q : ℕ × (ℕ × α) => (enc q.2.2)[q.1]?)
       (encProd encNat (encProd encNat enc)) (encSilentOption encBool)
       fun q => (encNat q.1).length + (2 * (encNat q.2.1).length + S q.2.2 + 2) :=
-    ((ComputableInSpace.inputBit enc).comp_logSpace_context
+    ((ComputableInSpaceWithOutput.inputBit enc).comp_logSpace_context
       (f := fun q : ℕ × (ℕ × α) => (q.1, q.2.2))
       (S := fun q : ℕ × α => 2 * (encNat q.1).length + S q.2 + 2) (by fun_prop)
       (.of_le fun q => by dsimp only; linarith [hlogS q.2.2])

@@ -15,6 +15,7 @@ public import CslibFrontier.Logics.Propositional.CNF.UnsatVal
 import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum

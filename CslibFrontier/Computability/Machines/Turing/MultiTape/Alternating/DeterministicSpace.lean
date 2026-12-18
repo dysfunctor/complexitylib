@@ -32,7 +32,8 @@ when the output is `[true]`. With `n` moves of fuel this single-bit game
 Each of the three tests replays the moves on the table: `Turing.MultiTapePTM.flag` reads off the
 state reached, and `Turing.MultiTapePTM.computableInO_decide_runClosedCoins` tests the output.
 Both take space linear in the input and the moves, so the depth-first evaluator of single-bit games
-(`Turing.MultiTapeTM.ComputableInSpace.bitGame_value`) decides acceptance within `t` moves in space
+(`Turing.MultiTapeTM.ComputableInSpaceWithOutput.bitGame_value`) decides acceptance within `t` moves
+in space
 `O(n + t)` on inputs of length `n`, without computing `t`
 (`Turing.MultiTapeATM.computableInSpace_gameValue`).
 
@@ -142,18 +143,19 @@ theorem DecidesInTime.mem_iff_gameValue {α : Type} {enc : α ↪ List Bool} {A 
 
 variable [Finite State] {α : Type} {enc : α ↪ List Bool}
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 /-- The input and the moves in the order of their replay, within the length of the pair. -/
 private theorem replayArgs :
-    ComputableInSpace (fun p : α × List Bool => (p.2.reverse, enc p.1)) (encProd enc encBits)
+    ComputableInSpaceWithOutput (fun p : α × List Bool => (p.2.reverse, enc p.1))
+      (encProd enc encBits)
       (encProd encBits encBits) fun p => (encProd enc encBits p).length := by
   exact budget_prod (budget_comp_linear bitsReverse (snd enc encBits))
     ((fst enc encBits).of_enc_eq fun _ => rfl)
 
 /-- A flag of the state reached by the moves, within the length of the pair. -/
 private theorem stateFlag (φ : Option State → Bool) :
-    ComputableInSpace (fun p : α × List Bool => φ (atm.cfgAfter (enc p.1) p.2).state)
+    ComputableInSpaceWithOutput (fun p : α × List Bool => φ (atm.cfgAfter (enc p.1) p.2).state)
       (encProd enc encBits) encBool fun p => (encProd enc encBits p).length :=
   (budget_comp_linear (f := fun p : α × List Bool => (p.2.reverse, enc p.1))
     (g := fun p : List Bool × List Bool =>
@@ -162,20 +164,20 @@ private theorem stateFlag (φ : Option State → Bool) :
 
 /-- The leaf test is computable within the length of the instance and the moves. -/
 private theorem computableInSpace_haltedAfter :
-    ComputableInSpace (fun p : α × List Bool => atm.haltedAfter (enc p.1, p.2))
+    ComputableInSpaceWithOutput (fun p : α × List Bool => atm.haltedAfter (enc p.1, p.2))
       (encProd enc encBits) encBool fun p => (encProd enc encBits p).length :=
   atm.stateFlag Option.isNone
 
 /-- The player to move is computable within the length of the instance and the moves. -/
 private theorem computableInSpace_existentialAfter :
-    ComputableInSpace (fun p : α × List Bool => atm.existentialAfter (enc p.1, p.2))
+    ComputableInSpaceWithOutput (fun p : α × List Bool => atm.existentialAfter (enc p.1, p.2))
       (encProd enc encBits) encBool fun p => (encProd enc encBits p).length :=
   atm.stateFlag fun s => s.elim false fun q => !atm.universal q
 
 /-- The value of a leaf is computable within the length of the instance and the moves: the halting
 flag and a test of the replayed output. -/
 private theorem computableInSpace_acceptedAfter :
-    ComputableInSpace (fun p : α × List Bool => atm.acceptedAfter (enc p.1, p.2))
+    ComputableInSpaceWithOutput (fun p : α × List Bool => atm.acceptedAfter (enc p.1, p.2))
       (encProd enc encBits) encBool fun p => (encProd enc encBits p).length := by
   have hout := budget_comp_linear (of_inO (MultiTapePTM.computableInO_decide_runClosedCoins
     (enc := enc) atm.toPTM))
@@ -189,7 +191,7 @@ private theorem computableInSpace_acceptedAfter :
 `m a`, whether or not `m` is computable. -/
 theorem computableInSpace_gameValue {m : α → ℕ}
     (hm : ∀ a, atm.toPTM.toNTM.RunsInTime (enc a) (m a)) :
-    ComputableInSpace (fun a => atm.gameValue (enc a) (m a) []) enc encBool
+    ComputableInSpaceWithOutput (fun a => atm.gameValue (enc a) (m a) []) enc encBool
       fun a => (enc a).length + m a := by
   refine (bitGame_value (Q := fun a => 3 * (2 * (enc a).length + 1 + m a))
     atm.computableInSpace_haltedAfter atm.computableInSpace_acceptedAfter

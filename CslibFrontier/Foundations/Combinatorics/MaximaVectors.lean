@@ -23,7 +23,8 @@ Let `S₁, …, S_m` be subsets of a ground set `U` of size at most `n`. Every i
 `x` with `x i ∈ S i` and `w y ≤ w (x i)` for every `y ∈ S i`. As the order varies over all linear
 orders of the ground set, at most `C(n + m - 1, m)` distinct vectors of maxima arise.
 
-This is a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026], tracked in #8325: the
+This is a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026]
+(`Cslib.Query.exists_msf_program_countQueries_le`): the
 paper's Lemma 3.9 (§3.4, p. 19), which it attributes to Fredman, in [GrahamYaoYao1980].
 `Cslib.exists_maxima_vectors_card_le_choose` exhibits a single finset of `C(n + m - 1, m)` vectors
 that contains every vector of maxima, for weights into every linear order `W` in a given universe at

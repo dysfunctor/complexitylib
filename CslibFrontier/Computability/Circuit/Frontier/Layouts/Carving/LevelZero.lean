@@ -88,11 +88,12 @@ section SingleThreshold
 variable {V E : Type*}
 
 /-- Vertices with at least two incident edges scoring strictly below `t`. -/
-def lowSide (G : Multigraph V E) (score : E → ℝ) (t : ℝ) : Set V :=
+@[nolint unusedArguments]
+def lowSide [Finite E] (G : Multigraph V E) (score : E → ℝ) (t : ℝ) : Set V :=
   {v : V | 2 ≤ {e ∈ G.incidenceSet v | score e < t}.ncard}
 
 /-- Characterization of membership in `lowSide`. -/
-@[simp] theorem mem_lowSide {G : Multigraph V E} {score : E → ℝ} {t : ℝ} {v : V} :
+@[simp] theorem mem_lowSide [Finite E] {G : Multigraph V E} {score : E → ℝ} {t : ℝ} {v : V} :
     v ∈ lowSide G score t ↔ 2 ≤ {e ∈ G.incidenceSet v | score e < t}.ncard := by
   rfl
 
@@ -358,8 +359,9 @@ variable {V E : Type*}
 
 /-- A partition `X = left ⊔ right` whose parts satisfy uniform upper bounds on vertex cardinality
 and cut size in `G`. -/
-structure BoundedBisection (G : Multigraph V E) (X : Set V) (sizeCap cutCap : ℝ)
-    (left right : Set V) : Prop where
+@[nolint unusedArguments]
+structure BoundedBisection [Finite V] [Finite E] (G : Multigraph V E) (X : Set V)
+    (sizeCap cutCap : ℝ) (left right : Set V) : Prop where
   /-- The two parts are disjoint. -/
   disjoint : Disjoint left right
   /-- The two parts cover `X`. -/
@@ -556,7 +558,8 @@ theorem measurableSet_lowSide [Fintype V] [Finite E]
       (measurableSet_lt (measurable_edgeScore q R p.2) measurable_const)
 
 /-- Locality of `lowSide`: depends only on `closedBall G.toSimpleGraph v (R + 1)`. -/
-theorem dependsOn_lowSide [Fintype V] (G : Multigraph V E) (q : ℝ) (R : ℕ) (t : ℝ) (v : V) :
+theorem dependsOn_lowSide [Fintype V] [Finite E] (G : Multigraph V E) (q : ℝ) (R : ℕ)
+    (t : ℝ) (v : V) :
     DependsOn (fun ω : V → ℝ => v ∈ lowSide G (edgeScore G q R ω) t)
       (closedBall G.toSimpleGraph v (R + 1)) := by
   intro ω₁ ω₂ hω
@@ -753,7 +756,9 @@ variable {V E : Type*}
 /-- A level-zero partition `V = left ⊔ right` of a cubic multigraph whose parts have bounded size,
 cut, Lyapunov potential `lyap gaussianCoefficient G`, and at most one cut edge incident to every
 vertex on either side. -/
-structure LevelZeroPartition (G : Multigraph V E) (t₀ δ : ℝ) (left right : Set V) : Prop where
+@[nolint unusedArguments]
+structure LevelZeroPartition [Finite V] [Finite E] (G : Multigraph V E) (t₀ δ : ℝ)
+    (left right : Set V) : Prop where
   /-- The two parts are disjoint. -/
   disjoint : Disjoint left right
   /-- The two parts cover all vertices. -/
@@ -774,7 +779,7 @@ structure LevelZeroPartition (G : Multigraph V E) (t₀ δ : ℝ) (left right : 
   right_cut_deg_le_one : ∀ v ∈ right, (G.incidenceSet v ∩ G.edgeCut right).ncard ≤ 1
 
 /-- The right part of a `LevelZeroPartition` has the same cut bound as the left part. -/
-theorem LevelZeroPartition.edgeCut_right_le {G : Multigraph V E} {t₀ δ : ℝ}
+theorem LevelZeroPartition.edgeCut_right_le [Finite V] [Finite E] {G : Multigraph V E} {t₀ δ : ℝ}
     {left right : Set V} (h : LevelZeroPartition G t₀ δ left right) :
     ((G.edgeCut right).ncard : ℝ) ≤ (carvingAt t₀ + δ) * Nat.card V := by
   have hr : right = leftᶜ := (IsCompl.of_eq h.disjoint.eq_bot h.union_eq_univ).compl_eq.symm

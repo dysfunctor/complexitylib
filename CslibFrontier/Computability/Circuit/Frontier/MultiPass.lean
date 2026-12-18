@@ -257,7 +257,7 @@ theorem RectangleFree.restrictSlice {S : Set (ι → U)} {K : ℕ} (hS : Rectang
 
 /-- **Exact restriction invariance of `RectangleBias`.** Fixing any coordinate subset `O` to any
 assignment `a : O → U` preserves `(K, b)`-rectangle-bias on `restrictSlice S O a`. -/
-theorem RectangleBias.restrictSlice {S : Set (ι → U)} {K : ℕ} {b : ℝ}
+theorem RectangleBias.restrictSlice [Finite ι] [Finite U] {S : Set (ι → U)} {K : ℕ} {b : ℝ}
     (hS : RectangleBias S K b) (O : Set ι) (a : O → U) :
     RectangleBias (Frontier.restrictSlice S O a) K b := by
   intro Y A B hA hB
@@ -520,7 +520,8 @@ structure IsAcceptingPath (x : ι → U) (γ : ℕ → ℕ → M) : Prop where
 /-- Per-label state-transition capacity bound `C` at every pass and step. -/
 @[expose] def HasFiberBound (C : ℕ) : Prop :=
   ∀ p < P.passes, ∀ s < P.length, ∀ a : P.stepCoords p s → U,
-    {q : M × M | P.Edge p s q.1 a q.2}.ncard ≤ C
+    {q : M × M | P.Edge p s q.1 a q.2}.Finite ∧
+      {q : M × M | P.Edge p s q.1 a q.2}.ncard ≤ C
 
 /-- `P` is deterministic when every `(p, s, m, a)` has at most one successor state `m'`. -/
 @[expose] def Deterministic : Prop :=
@@ -531,7 +532,8 @@ structure IsAcceptingPath (x : ι → U) (γ : ℕ → ℕ → M) : Prop where
 `Nat.card M`. -/
 theorem Deterministic.hasFiberBound [Finite M] {P : AlternatingPassNBP ι U M}
     (hdet : P.Deterministic) : P.HasFiberBound (Nat.card M) :=
-  fun p hp s hs a => ncard_fiber_le_card_of_deterministic fun m => hdet p hp s hs m a
+  fun p hp s hs a =>
+    ⟨toFinite _, ncard_fiber_le_card_of_deterministic fun m => hdet p hp s hs m a⟩
 
 private theorem newly_subset_revealed {s t : ℕ} (h : s < t) : P.newly s ⊆ P.revealed t :=
   fun _ hi => P.revealed_mono (Nat.succ_le_of_lt h) hi.1
@@ -676,7 +678,8 @@ theorem ncard_transition_sweep_le [Finite ι] [Finite U] [Finite M] {C : ℕ}
   calc (P.sweep.transition t '' P.accepted).ncard
       ≤ (code '' P.accepted).ncard := hfactors
     _ ≤ validCodes.ncard := ncard_le_ncard hsub (toFinite _)
-    _ ≤ _ := ncard_fiberCodes_le fiber fun p a => hC p.val p.isLt _ (hstep p) (castLabel p a)
+    _ ≤ _ := ncard_fiberCodes_le fiber fun p a =>
+      (hC p.val p.isLt _ (hstep p) (castLabel p a)).2
     _ = Nat.card U ^ (P.newly t).ncard * C ^ P.passes := by rw [hcardU]
 
 /-- **Alternating `k`-pass rectangle bound.** If `P.accepted` is `K`-rectangle-free and `P` has
@@ -774,7 +777,8 @@ structure IsAcceptingPath (x : ι → U) (γ : ℕ → ℕ → M) : Prop where
 /-- Per-label state-transition capacity bound `C` at every pass and step. -/
 @[expose] def HasFiberBound (C : ℕ) : Prop :=
   ∀ p < P.passes, ∀ s < P.length, ∀ a : P.newly s → U,
-    {q : M × M | P.Edge p s q.1 a q.2}.ncard ≤ C
+    {q : M × M | P.Edge p s q.1 a q.2}.Finite ∧
+      {q : M × M | P.Edge p s q.1 a q.2}.ncard ≤ C
 
 /-- `P` is deterministic when every `(p, s, m, a)` has at most one successor state `m'`. -/
 @[expose] def Deterministic : Prop :=
@@ -785,7 +789,8 @@ structure IsAcceptingPath (x : ι → U) (γ : ℕ → ℕ → M) : Prop where
 `Nat.card M`. -/
 theorem Deterministic.hasFiberBound [Finite M] {P : SameOrderPassNBP ι U M}
     (hdet : P.Deterministic) : P.HasFiberBound (Nat.card M) :=
-  fun p hp s hs a => ncard_fiber_le_card_of_deterministic fun m => hdet p hp s hs m a
+  fun p hp s hs a =>
+    ⟨toFinite _, ncard_fiber_le_card_of_deterministic fun m => hdet p hp s hs m a⟩
 
 private theorem newly_subset_revealed {s t : ℕ} (h : s < t) : P.newly s ⊆ P.revealed t :=
   fun _ hi => P.revealed_mono (Nat.succ_le_of_lt h) hi.1
@@ -911,7 +916,7 @@ theorem ncard_transition_sweep_le [Finite ι] [Finite U] [Finite M] {C : ℕ}
   calc (P.sweep.transition t '' P.accepted).ncard
       ≤ (code '' P.accepted).ncard := hfactors
     _ ≤ validCodes.ncard := ncard_le_ncard hsub (toFinite _)
-    _ ≤ _ := ncard_fiberCodes_le fiber fun p a => hC p.val p.isLt t ht a.1
+    _ ≤ _ := ncard_fiberCodes_le fiber fun p a => (hC p.val p.isLt t ht a.1).2
     _ = Nat.card U ^ (P.newly t).ncard * Nat.card M ^ (P.passes - 1) * C ^ P.passes := by
         rw [hcardHead]
 

@@ -33,7 +33,7 @@ satisfy the formula. So the formula is satisfiable exactly when the instance `to
 The reduction writes its output of about `2 ^ ⌈n / 2⌉ m` bits within time `2 ^ ⌈n / 2⌉` times a
 polynomial in the length of the encoded formula
 (`Cslib.Complexity.exists_computableInO_toOV`). The vectors are streamed to the output one
-at a time (`Turing.MultiTapeTM.ComputableInBigO.tabulate`, which wraps
+at a time (`Turing.MultiTapeTM.ComputableInO.tabulate`, which wraps
 `Turing.MultiTapeTM.ComputableInTimeAndSpace.iterate_unary_stream_sum`);
 accumulating them in a list would cost time quadratic in the number of vectors. Then a decider
 for `OV` within time `N ^ (2 - ε)` times a polynomial in the dimension, on `N` vectors, decides
@@ -248,11 +248,12 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
     (hlen : ∀ φ, (half φ).length ≤ (encCNF φ).length)
     {wrap : List Bool → List Bool} (hwrap : ComputableInPolyTime wrap encBits encBits)
     (fin : List Bool) :
-    ∃ e, ComputableInO (fun φ => ((halfVectors φ (half φ)).map wrap).flatten ++ fin) encCNF
+    ∃ e,
+      ComputableInOWithOutput (fun φ => ((halfVectors φ (half φ)).map wrap).flatten ++ fin) encCNF
       encBits (fun φ => 2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e)
       fun φ => 2 ^ (half φ).length * ((encCNF φ).length + 1) ^ e := by
-  -- the stream, by `ComputableInBigO.tabulate`, within `O((k + 1) (B x + 1) ^ D)` for `k` rounds
-  obtain ⟨D, c, hc⟩ := ComputableInBigO.tabulate (encP := encProd encCNF (encList encNat))
+  -- the stream, by `ComputableInO.tabulate`, within `O((k + 1) (B x + 1) ^ D)` for `k` rounds
+  obtain ⟨D, c, hc⟩ := ComputableInO.tabulate (encP := encProd encCNF (encList encNat))
     (hwrap.comp computableInPolyTime_clauseVector) fin
   set B : StreamState × ℕ → ℕ := fun x =>
     2 * (encProd encCNF (encList encNat) x.1.1).length + 1 + (encNat (x.1.2 + x.2)).length
@@ -263,12 +264,12 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
     have : (encNat (x.1.2 + x.2)).length = Nat.size (x.1.2 + x.2) := Nat.size_eq_bits_len _
     simp only [B]
     omega
-  have hstream : ComputableInO (fun x : StreamState × ℕ =>
+  have hstream : ComputableInOWithOutput (fun x : StreamState × ℕ =>
       ((List.range x.2).map fun i => wrap (clauseVector x.1.1.1 x.1.1.2 (x.1.2 + i))).flatten ++
         fin)
       (encProd encStreamState encUnary) encBits (fun x => (x.2 + 1) * (B x + 1) ^ D)
       fun x => (x.2 + 1) * (B x + 1) ^ D := by
-    refine (ComputableInBigO.with_output_bound ⟨c, hc.mono (fun x => ?_) (fun x => ?_)⟩
+    refine (ComputableInO.with_output_bound ⟨c, hc.mono (fun x => ?_) (fun x => ?_)⟩
       ⟨c, fun x => (hc.length_le x).trans ?_⟩).of_enc_eq fun x => ?_
     · exact Nat.mul_le_mul_left c (Nat.add_le_add_right (hT x) 1)
     · refine Nat.mul_le_mul_left c (Nat.add_le_add_right ((Nat.le_mul_of_pos_left _
@@ -281,7 +282,7 @@ theorem exists_computableInO_stream {half : CNF ℕ → List ℕ}
   obtain ⟨d₁, _, hp₁⟩ :=
     (show ComputableInPolyTime (fun φ => (half φ).length) encCNF encUnary from
       (ComputableInPolyTime.length_list encNat).comp hhalf).exists_degree
-  have h := hstream.comp (hp₀.inO.prod (ComputableInO.unary_two_pow.comp hp₁.inO))
+  have h := hstream.comp (hp₀.inO.prod (ComputableInOWithOutput.unary_two_pow.comp hp₁.inO))
   -- the bounds
   obtain ⟨cv, dv, hV⟩ := hhalf.polyBounded_length.exists_le
   set Bb : CNF ℕ → ℕ := fun φ => (2 * cv + 8) * ((encCNF φ).length + 1) ^ (dv + 1)
@@ -354,7 +355,7 @@ end OV
 open ComputableInPolyTime in
 /-- **The split-and-list reduction is fast**: it writes its output within time `2 ^ ⌈n / 2⌉` times
 a polynomial in the length of the encoded formula, on formulas with `n` variables. -/
-theorem exists_computableInO_toOV : ∃ e, ComputableInO toOV encCNF encOV
+theorem exists_computableInO_toOV : ∃ e, ComputableInOWithOutput toOV encCNF encOV
     (fun φ => 2 ^ (φ.numVars - φ.numVars / 2) * ((encCNF φ).length + 1) ^ e)
     fun φ => 2 ^ (φ.numVars - φ.numVars / 2) * ((encCNF φ).length + 1) ^ e := by
   obtain ⟨e₁, h₁⟩ := OV.exists_computableInO_stream OV.computableInPolyTime_firstVars

@@ -16,11 +16,13 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import gzip
 import hashlib
 import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 from collections import Counter
@@ -28,7 +30,7 @@ from pathlib import Path
 from typing import Iterator
 
 HERE = Path(__file__).resolve().parent
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 # Old spelling → current spelling, longest first.
 RENAMES = [
@@ -118,11 +120,11 @@ class BlobInfo:
     decls: dict[str, int]
 
     def to_json(self) -> list:
-        return [self.lines, self.code, list(self.imports), self.decls]
+        return [self.lines, self.code, self.imports, self.decls]
 
     @staticmethod
     def from_json(row: list) -> "BlobInfo":
-        return BlobInfo(row[0], row[1], tuple(row[2]), row[3])
+        return BlobInfo(row[0], row[1], tuple(map(sys.intern, row[2])), row[3])
 
 
 def scan_blob(data: bytes) -> BlobInfo:
@@ -191,7 +193,7 @@ def scan_blob(data: bytes) -> BlobInfo:
     # Scan comment-stripped source across the entire file so comments cannot inject fake imports
     # and large files (such as `CslibFrontier.lean`) do not lose imports past 20 KB.
     imports = tuple(
-        normalize_module(m.decode())
+        sys.intern(normalize_module(m.decode()))
         for m in _IMPORT_RE.findall(b"\n".join(uncommented_lines))
     )
     # Headers are matched on lines that start outside a comment, so prose is never counted.
@@ -264,7 +266,7 @@ def read_commits(repo: Path, ref: str = "HEAD") -> list[Commit]:
 
 
 class BlobCache:
-    """`BlobInfo` by blob SHA, persisted as JSON under a fingerprint of the scanner source."""
+    """`BlobInfo` by blob SHA, stored as compressed JSON lines with a scanner fingerprint."""
 
     def __init__(self, path: Path):
         self.path = path
@@ -272,9 +274,11 @@ class BlobCache:
         self.fingerprint = f"{CACHE_VERSION}-{fp}"
         self.data: dict[str, BlobInfo] = {}
         if path.exists():
-            raw = json.loads(path.read_text())
-            if raw.get("fingerprint") == self.fingerprint:
-                self.data = {k: BlobInfo.from_json(v) for k, v in raw["blobs"].items()}
+            with gzip.open(path, "rt", encoding="utf-8") as fh:
+                if json.loads(fh.readline()) == self.fingerprint:
+                    for line in fh:
+                        sha, row = json.loads(line)
+                        self.data[sha] = BlobInfo.from_json(row)
 
     def fill(self, repo: Path, shas: set[str]) -> None:
         missing = sorted(s for s in shas if s not in self.data)
@@ -335,20 +339,21 @@ class BlobCache:
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = json.dumps({"fingerprint": self.fingerprint,
-                              "blobs": {k: v.to_json() for k, v in self.data.items()}})
         tmp_path: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
                 dir=self.path.parent,
                 prefix=f".{self.path.name}.",
                 suffix=".tmp",
                 delete=False,
             ) as fh:
                 tmp_path = Path(fh.name)
-                fh.write(payload)
+                # Historical aggregate files repeat millions of imports. Never materialize
+                # the multi-gigabyte JSON payload in memory, even on a cold build.
+                with gzip.open(fh, "wt", encoding="utf-8", compresslevel=1) as out:
+                    print(json.dumps(self.fingerprint), file=out)
+                    for sha, info in self.data.items():
+                        print(json.dumps((sha, info.to_json())), file=out)
             os.replace(tmp_path, self.path)
             tmp_path = None
         finally:
@@ -366,7 +371,7 @@ class History:
         self.repo = Path(_git(Path(repo).resolve(), "rev-parse", "--show-toplevel").strip())
         self.ref = ref
         self.commits = read_commits(self.repo, ref)
-        self.blobs = BlobCache(cache or HERE / ".cache" / "blobs.json")
+        self.blobs = BlobCache(cache or HERE / ".cache" / "blobs.jsonl.gz")
         self.blobs.fill(self.repo, {b for c in self.commits for _, b in c.changes if b})
 
     def replay(self) -> Iterator[tuple[Commit, dict[str, str]]]:

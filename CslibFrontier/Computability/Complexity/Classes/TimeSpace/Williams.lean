@@ -84,7 +84,7 @@ theorem DTIME_subset_DSPACE_sqrt {α : Type*} (enc : α ↪ List Bool) (t : ℕ 
     (ht : ∀ n, n ≤ t n) :
     DTIME enc t ⊆ DSPACE enc (fun n => Nat.sqrt (t n * (Nat.log2 (t n) + 1))) := by
   classical
-  rintro A ⟨c₁, c₂, sourceSpace, k, Q, hfinite, M, hM⟩
+  rintro A ⟨c₁, c₂, k, Q, hfinite, M, hM⟩
   let : Finite Q := hfinite
   let : Fintype Q := Fintype.ofFinite Q
   let e : Q ≃ Fin (Fintype.card Q) := Fintype.equivFin Q

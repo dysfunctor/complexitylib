@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Computability.Circuit.Simulation
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.GCongr
 
@@ -24,9 +24,14 @@ size, without making a claim about the complexity of the functions those circuit
 
 ## Main results
 
+* `Cslib.Circuits.Program.cost_length_le_length_encList`: the gate-list encoding bounds the sum of
+  operation encoding lengths over an arbitrary signature.
 * `Cslib.Circuits.Boolean.length_encList_encNat_wires_le`: a list of `k` wires, each of whose
   encoded references has length at most `L`, encodes in length at most `k * (2 * L + 1)`; shared by
   every basis whose code lists wires.
+* `Cslib.Circuits.Circuit.length_encCode_le_of_arity_le`,
+  `Cslib.Circuits.Circuit.length_encCircuit_le_of_arity_le`: serialized code and circuit length
+  bounds for any signature with bounded gate arity and operation encoding length.
 * `Cslib.Circuits.Boolean.length_encList_encGate_le`: a gate-list length bound parameterized by a
   uniform bound on encoded wire references.
 * `Cslib.Circuits.Boolean.length_encCode_le`: a bound in the input, output and gate counts.
@@ -34,9 +39,23 @@ size, without making a claim about the complexity of the functions those circuit
 
 public section
 
-namespace Cslib.Circuits.Boolean
+namespace Cslib.Circuits
 
 open Turing.MultiTapeTM
+
+/-- The encoded gate list is at least as long as its encoded operations together. -/
+theorem Program.cost_length_le_length_encList {σ : Signature} (encOp : σ.Op ↪ List Bool)
+    {n g : ℕ} (p : Program σ n g) :
+    p.cost (fun op => (encOp op).length) ≤ (encList (Circuit.encGate encOp) p.code).length := by
+  induction p with
+  | empty => simp
+  | gate p line ih =>
+    rw [Program.cost_gate, Program.code_gate, encList_append, List.length_append]
+    have h : (encOp line.op).length ≤ (encList (Circuit.encGate encOp) [line.code]).length := by
+      enc_len [Circuit.encGate, Line.code_fst]
+    omega
+
+namespace Boolean
 
 /-- **A list of wires encodes in length linear in its count.** If every wire reference of `w` has
 encoded length at most `L`, the encoded list `List.ofFn fun i => (w i).toNat` (the arguments of a
@@ -96,4 +115,49 @@ theorem exists_polynomiallyBounded_length_encCircuit (m : ℕ) {q g : ℕ → �
   simp only [encUnary_apply, List.length_replicate]
   exact (Nat.add_le_add_left (length_encCode_le c.2) _).trans (by gcongr)
 
-end Cslib.Circuits.Boolean
+end Boolean
+
+/-- **Serialized code length under bounded arity and operation encoding**: if every gate of `c`
+has arity at most `K`, every operation encodes in at most `P` bits, and every wire reference encodes
+in at most `L` bits, then `Circuit.encCode encOp c.code` has length at most
+`2 * (c.size * (2 * (2 * P + 1 + K * (2 * L + 1)) + 1)) + 1 + m * (2 * L + 1)`. -/
+theorem Circuit.length_encCode_le_of_arity_le {σ : Signature} {n m : ℕ} (c : Circuit σ n m)
+    (encOp : σ.Op ↪ List Bool) {K P L : ℕ}
+    (harity : ∀ k : Fin c.size, σ.Arity (c.program.lines k).op ≤ K)
+    (hop : ∀ g ∈ c.code.1, (encOp g.1).length ≤ P)
+    (hwire : ∀ w : Wire n c.size, (encNat w.toNat).length ≤ L) :
+    (Circuit.encCode encOp c.code).length ≤
+      2 * (c.size * (2 * (2 * P + 1 + K * (2 * L + 1)) + 1)) + 1 + m * (2 * L + 1) := by
+  have hline (gate : σ.Op × List ℕ) (hgate : gate ∈ c.code.1) :
+      (Circuit.encGate encOp gate).length ≤ 2 * P + 1 + K * (2 * L + 1) := by
+    have hr := hop gate hgate
+    change gate ∈ c.program.code at hgate
+    rw [Program.code_eq_ofFn_lines] at hgate
+    obtain ⟨line, rfl⟩ := List.mem_ofFn.mp hgate
+    set ln := c.program.lines line
+    have hlen : (encList encNat ln.code.2).length ≤ K * (2 * L + 1) :=
+      (Boolean.length_encList_encNat_wires_le (L := L) ln.wires
+        fun j => hwire (ln.wires j)).trans (Nat.mul_le_mul_right _ (harity line))
+    enc_len [Circuit.encGate]
+  have hg := (length_encList_le (Circuit.encGate encOp) c.code.1
+    (b := 2 * P + 1 + K * (2 * L + 1)) hline).trans_eq
+    (congrArg (· * _) (Circuit.length_code_fst c))
+  have ho : (encList encNat c.code.2).length ≤ m * (2 * L + 1) :=
+    Boolean.length_encList_encNat_wires_le c.outputs fun j => hwire (c.outputs j)
+  enc_len [Circuit.encCode]
+
+/-- **Circuit encoding length under bounded arity and operation encoding**: wraps
+`Circuit.length_encCode_le_of_arity_le` at the automatic wire bit-length bound `n + c.size`. -/
+theorem Circuit.length_encCircuit_le_of_arity_le {σ : Signature} {n m : ℕ} (c : Circuit σ n m)
+    (encOp : σ.Op ↪ List Bool) {K P : ℕ}
+    (harity : ∀ k : Fin c.size, σ.Arity (c.program.lines k).op ≤ K)
+    (hop : ∀ g ∈ c.code.1, (encOp g.1).length ≤ P) :
+    (Circuit.encCircuit encOp m ⟨n, c⟩).length ≤
+      2 * n + 1 + (2 * (c.size * (2 * (2 * P + 1 + K * (2 * (n + c.size) + 1)) + 1)) + 1 +
+        m * (2 * (n + c.size) + 1)) := by
+  have hcode := Circuit.length_encCode_le_of_arity_le c encOp harity hop
+    fun w => (length_encNat_le_self _).trans (Wire.toNat_lt w).le
+  rw [Circuit.encCircuit_apply, length_encProd, encUnary_apply, List.length_replicate]
+  exact Nat.add_le_add_left hcode _
+
+end Cslib.Circuits

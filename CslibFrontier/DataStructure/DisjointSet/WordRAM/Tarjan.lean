@@ -14,7 +14,7 @@ import Mathlib.Tactic.FinCases
 /-!
 # Native Word-RAM inverse-Ackermann amortized bounds for Union–Find
 
-This module is Milestone 1 / an unregistered Word-RAM step toward `#10382`, `#3558`, and `#5441`
+This module is Milestone 1 / an unregistered Word-RAM step toward `#5441`
 (not yet a registered cited endpoint of [Tarjan1975] or [CLRS2009] §21.4 Theorem 21.14): it
 transfers the abstract step-count bounds of `Cslib.DataStructure.DisjointSet.UnionFind` and
 `Cslib.DataStructure.DisjointSet.Tarjan` directly to executed machine instructions of the fixed
@@ -71,7 +71,7 @@ is recorded as not directly inspected in `manual/sources.md`):
   instruction certificates on `certificate`.
 * `tarjan_client_two_param`, `tarjan_initFresh_client_two_param`,
   `tarjan_initClear_client_two_param`: Word-RAM adaptive-client `O(m α(m, n))` step bounds toward
-  `#10382`, `#3558`, `#5441`, with charged `O(n)` fresh and dirty-memory initialization.
+  `#5441`, with charged `O(n)` fresh and dirty-memory initialization.
 * `tarjan_client_linear_of_dense`: `128 * m` linear instruction bound when `n * Nat.log 2 n ≤ m`.
 * `tarjan_run_ops_fresh`, `tarjan_run_ops_reusable`: flat-program `RunsOps` two-parameter step
   bounds over `Basis.exact` with charged `initFreshProg` / `initClearProg`.
@@ -231,7 +231,7 @@ theorem worstCase_bound {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) :
   omega
 
 /-- Single-parameter `O(α(n))` amortized Word-RAM instruction certificate on `certificate`
-(unregistered Word-RAM step toward `#10382`, `#3558`, `#5441`). -/
+(unregistered Word-RAM step toward `#5441`). -/
 theorem tarjan_amortized {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) :
     DataStructure.Amortized (certificate hfit).impl
       DynamicProgram.OperationTrace.instructions
@@ -240,7 +240,7 @@ theorem tarjan_amortized {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) :
   (implStandard hfit).toAmortized (recodingOf (b := b) (n := n)) (fun _ _ _ _ => trivial)
 
 /-- Rank-shifted `O(α_d(n))` amortized Word-RAM instruction certificate on `certificate`
-(unregistered Word-RAM step toward `#10382`, `#3558`, `#5441`). -/
+(unregistered Word-RAM step toward `#5441`). -/
 theorem tarjan_amortizedAt (d : ℕ) {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1)) :
     DataStructure.Amortized (certificate hfit).impl
       DynamicProgram.OperationTrace.instructions
@@ -310,8 +310,8 @@ theorem tarjan_two_param_combine (m n c : ℕ) (hge : n ≤ m) :
         ≤ m * (45 * α + (51 + c)) + m * (30 * α) := Nat.add_le_add_left hinit _
     _ = m * (75 * α + (51 + c)) := by ring
 
-/-- Unregistered Word-RAM two-parameter `O(m α(m, n))` adaptive-client step toward `#10382`,
-`#3558`, and `#5441` (not yet a registered cited endpoint of [Tarjan1975] or [CLRS2009] §21.4):
+/-- Unregistered Word-RAM two-parameter `O(m α(m, n))` adaptive-client step toward `#5441`
+(not yet a registered cited endpoint of [Tarjan1975] or [CLRS2009] §21.4):
 from any machine state `x₀` satisfying `Rep b n w (Partition.discrete n) x₀`, the fixed
 `dynamicProgram n` executes every adaptive client `client : (spec n).Client β` returning
 `(spec n).clientResult (Partition.discrete n) client` within
@@ -360,7 +360,7 @@ theorem tarjan_client_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     have hstep := (Nat.le_add_right _ _).trans (htot.trans (Nat.add_le_add_right hcost _))
     exact hstep.trans (tarjan_two_param_combine m n 2 hge)
 
-/-- Unregistered Word-RAM end-to-end adaptive-client step toward `#10382`, `#3558`, and `#5441`
+/-- Unregistered Word-RAM end-to-end adaptive-client step toward `#5441`
 with charged `O(n)` fresh initialization on zeroed `[b, b + 2 * n + 1)`: `initFresh` runs in
 `≤ 5 * n + 11` instructions and `dynamicProgram n` runs `client` in `≤ m * (75 * α(m, n) + 53)`
 instructions. -/
@@ -386,7 +386,7 @@ theorem tarjan_initFresh_client_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * 
   refine ⟨x₀, y, traces, ((he₁.seq he₂).mono (by omega)).mapSimulates .exactStandard,
     hmem₁ ▸ hmod₀, he_cl, hr_y, htot⟩
 
-/-- Unregistered Word-RAM end-to-end adaptive-client step toward `#10382`, `#3558`, and `#5441`
+/-- Unregistered Word-RAM end-to-end adaptive-client step toward `#5441`
 with charged `O(n)` dirty-memory initialization on arbitrary `w`-bounded memory: `initClear` runs
 in `≤ 13 * n + 21` instructions and `dynamicProgram n` runs `client` in
 `≤ m * (75 * α(m, n) + 53)` instructions. -/
@@ -417,7 +417,7 @@ theorem tarjan_initClear_client_two_param {w b n : ℕ} (hfit : Fits w (b + 2 * 
     hmod, he_cl, hr_y, htot⟩
 
 /-- Dense linear `O(m)` Word-RAM instruction corollary of `tarjan_client_two_param` (step toward
-`#10382`, `#3558`, `#5441`): whenever `n * Nat.log 2 n ≤ m`, total operation instructions of
+`#5441`): whenever `n * Nat.log 2 n ≤ m`, total operation instructions of
 `dynamicProgram n` are at most `128 * m`. -/
 theorem tarjan_client_linear_of_dense {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
     {β : Type*} (client : (spec n).Client β) {x₀ : Data 17}
@@ -471,8 +471,8 @@ private theorem run_ops_time_ge {n t_ops pot : ℕ} {ops : List (Op n)}
   exact ((Nat.le_add_right _ _).trans (ht.trans (Nat.add_le_add_right hcost _))).trans
     (tarjan_two_param_combine ops.length n 1 hge)
 
-/-- Unregistered flat-program sequence execution step over `Basis.exact` toward `#10382`, `#3558`,
-and `#5441` with fresh zeroed-memory initialization: `subroutineCode.initFreshProg` runs in
+/-- Unregistered flat-program sequence execution step over `Basis.exact` toward `#5441`
+with fresh zeroed-memory initialization: `subroutineCode.initFreshProg` runs in
 `t_init ≤ 5 * n + 11` steps and `subroutineCode.opProg` serves `ops` in
 `t_ops ≤ ops.length * (75 * Nat.inverseAckermannTwo ops.length n + 52)` total instructions
 (including every operation's trailing `halt`). -/
@@ -505,8 +505,8 @@ theorem tarjan_run_ops_fresh {w b n : ℕ} (hfit : Fits w (b + 2 * n + 1))
       dsimp only [SubroutineBase.initTime, implAt, implOfAmortized] at ht_init; omega,
       run_ops_time_ge hge hv ht_ops⟩
 
-/-- Unregistered flat-program sequence execution step over `Basis.exact` toward `#10382`, `#3558`,
-and `#5441` with dirty-memory reusable initialization: `subroutineCode.initClearProg` runs in
+/-- Unregistered flat-program sequence execution step over `Basis.exact` toward `#5441`
+with dirty-memory reusable initialization: `subroutineCode.initClearProg` runs in
 `t_init ≤ 13 * n + 21` steps on arbitrary `w`-bounded memory and `subroutineCode.opProg` serves
 `ops` in `t_ops ≤ ops.length * (75 * Nat.inverseAckermannTwo ops.length n + 52)` total
 instructions. -/

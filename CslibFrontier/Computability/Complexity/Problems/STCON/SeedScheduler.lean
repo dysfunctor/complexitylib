@@ -58,7 +58,7 @@ public section
 namespace Cslib.Complexity.STCON
 
 open DoubleCounting Reachability.Hoza
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open _root_.Turing.QueryMachine.Subdivision
 
 /-- The data needed by a same-input source scanner. -/
@@ -114,12 +114,12 @@ theorem seedSchedulerFrame_indexed_request (s : SeedSearchSetup) (seed position 
 
 /-- Preparing a request uses linear native workspace in its encoded arguments. -/
 theorem seedScanRequest_inSpace :
-    ComputableInSpace seedScanRequest
+    ComputableInSpaceWithOutput seedScanRequest
       (encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat))) encSeedScanRequest
       (fun p =>
         (encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat)) p).length) := by
   have := originalSourceID_inSpace
-  have : ComputableInSpace (fun p : SeedSearchSetup × ℕ × Option ℕ =>
+  have : ComputableInSpaceWithOutput (fun p : SeedSearchSetup × ℕ × Option ℕ =>
       p.2.2.elim p.1.sourceID p.1.originalSourceID)
       (encProd encSeedSearchSetup (encProd encNat (encSilentOption encNat))) encNat
       (fun p =>
@@ -147,18 +147,18 @@ def SeedSchedulerFrame.needsScan (f : SeedSchedulerFrame) : Bool :=
 candidate seed producers. -/
 theorem seedSchedulerCandidate_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {setup : α → SeedSearchSetup} {seed : α → ℕ}
-    (hsetup : ComputableInSpace setup enc encSeedSearchSetup S)
-    (hseed : ComputableInSpace seed enc encNat S) :
-    ComputableInSpace (fun a => seedSchedulerCandidate (setup a) (seed a))
+    (hsetup : ComputableInSpaceWithOutput setup enc encSeedSearchSetup S)
+    (hseed : ComputableInSpaceWithOutput seed enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => seedSchedulerCandidate (setup a) (seed a))
       enc (encSilentOption encSeedSchedulerFrame) S := by
   space [seedSchedulerCandidate, seedSchedulerFrame]
 
 /-- Testing whether a frame needs a scan uses the budget of the frame producer. -/
 theorem SeedSchedulerFrame.needsScan_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {frame : α → SeedSchedulerFrame}
-    (hframe : ComputableInSpace frame enc encSeedSchedulerFrame S) :
-    ComputableInSpace (fun a => (frame a).needsScan) enc encBool S := by
-  refine (by space : ComputableInSpace (fun a =>
+    (hframe : ComputableInSpaceWithOutput frame enc encSeedSchedulerFrame S) :
+    ComputableInSpaceWithOutput (fun a => (frame a).needsScan) enc encBool S := by
+  refine (by space : ComputableInSpaceWithOutput (fun a =>
       (frame a).answer.isNone || !decide ((frame a).request.sourceID =
         (frame a).request.setup.sourceID)) enc encBool S).of_enc_eq fun a => by
     simp [SeedSchedulerFrame.needsScan, bne, beq_eq_decide]
@@ -174,13 +174,13 @@ private def seedSchedulerRoot (f : SeedSchedulerFrame) (position : ℕ) (answer 
 @[local fun_prop]
 private theorem seedSchedulerRoot_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {frame : α → SeedSchedulerFrame} {position : α → ℕ} {answer : α → Bool}
-    (hframe : ComputableInSpace frame enc encSeedSchedulerFrame S)
-    (hposition : ComputableInSpace position enc encNat S)
-    (hanswer : ComputableInSpace answer enc encBool S) :
-    ComputableInSpace (fun a => seedSchedulerRoot (frame a) (position a) (answer a))
+    (hframe : ComputableInSpaceWithOutput frame enc encSeedSchedulerFrame S)
+    (hposition : ComputableInSpaceWithOutput position enc encNat S)
+    (hanswer : ComputableInSpaceWithOutput answer enc encBool S) :
+    ComputableInSpaceWithOutput (fun a => seedSchedulerRoot (frame a) (position a) (answer a))
       enc (encSum encSeedSchedulerFrame (encSilentOption encBool)) S := by
   have := budget_comp_linear originalSourceID_inSpace
-    (by space : ComputableInSpace (fun a => ((frame a).request.setup, position a)) enc
+    (by space : ComputableInSpaceWithOutput (fun a => ((frame a).request.setup, position a)) enc
       (encProd encSeedSearchSetup encNat) S)
   dsimp only [seedSchedulerRoot, seedSchedulerFrame, Option.map_some, Option.getD_some]
   space
@@ -218,16 +218,16 @@ attribute [local fun_prop] seedSchedulerCandidate_budget SeedSchedulerFrame.need
 /-- With no verdict, skip an indexed designated root or reject a requested scan.
 This step uses space linear in the encoded input frame. -/
 theorem seedSchedulerStep_noReply_inSpace :
-    ComputableInSpace (fun frame => seedSchedulerStep frame none)
+    ComputableInSpaceWithOutput (fun frame => seedSchedulerStep frame none)
       encSeedSchedulerFrame encSeedSchedulerStepResult
       (fun f => (encSeedSchedulerFrame f).length) := by
   space [seedSchedulerStep]
 
 private theorem seedSchedulerStep_bad_inSpace :
     let E := encProd encSeedSchedulerFrame encNat
-    ComputableInSpace (fun p => seedSchedulerStep p.1 (some (.bad p.2)))
+    ComputableInSpaceWithOutput (fun p => seedSchedulerStep p.1 (some (.bad p.2)))
       E encSeedSchedulerStepResult (fun p => (E p).length) := by
-  have : ComputableInSpace seedSchedulerStep.nextSeed encSeedSchedulerFrame
+  have : ComputableInSpaceWithOutput seedSchedulerStep.nextSeed encSeedSchedulerFrame
       (encSum encSeedSchedulerFrame (encSilentOption encBool))
       (fun f => (encSeedSchedulerFrame f).length) := by
     space [seedSchedulerStep.nextSeed]
@@ -235,7 +235,7 @@ private theorem seedSchedulerStep_bad_inSpace :
 
 private theorem seedSchedulerStep_decided_inSpace :
     let E := encProd encSeedSchedulerFrame encBool
-    ComputableInSpace (fun p => seedSchedulerStep p.1 (some (.decided p.2)))
+    ComputableInSpaceWithOutput (fun p => seedSchedulerStep p.1 (some (.decided p.2)))
       E encSeedSchedulerStepResult (fun p => (E p).length) := by
   space [seedSchedulerStep]
 
@@ -243,7 +243,7 @@ private theorem seedSchedulerStep_decided_inSpace :
 theorem seedSchedulerStep_inSpace :
     let E := encProd encSeedSchedulerFrame
       (encSilentOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict)
-    ComputableInSpace (fun p => seedSchedulerStep p.1 p.2)
+    ComputableInSpaceWithOutput (fun p => seedSchedulerStep p.1 p.2)
       E encSeedSchedulerStepResult (fun p => (E p).length) :=
   (_root_.Turing.DoubleCounting.SourceRoundLoop.verdictElimSnd_inSpace
     seedSchedulerStep_noReply_inSpace seedSchedulerStep_bad_inSpace

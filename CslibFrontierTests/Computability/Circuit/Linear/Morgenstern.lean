@@ -48,7 +48,7 @@ example :
       (∀ c : Circuit (affineSignature ℝ) 4 4,
         c.Computes (affineInterpretation ℝ) ((Matrix.sylvesterHadamard ℝ 2) *ᵥ ·) →
         c.FanInAtMost 2 →
-        (∀ gIdx a, ‖affineWeights (c.program.lines gIdx).op a‖ ≤ 1) →
+        (∀ gIdx a, ‖(c.program.lines gIdx).op.coeffs a‖ ≤ 1) →
         4 ≤ c.multiarySize) := by
   refine ⟨by simp, by simp, depth_sylvesterHadamardCircuit_le ℝ 2, by simp,
     computes_sylvesterHadamardCircuit ℝ 2, computes_sylvesterHadamardCircuit (ZMod 2) 2, ?_⟩
@@ -70,12 +70,12 @@ example :
       (∀ c : Circuit (affineSignature ℂ) 4 4,
         c.Computes (affineInterpretation ℂ) (Cslib.dft Complex.I) →
         c.FanInAtMost 2 →
-        (∀ gIdx a, ‖affineWeights (c.program.lines gIdx).op a‖ ≤ 1) →
+        (∀ gIdx a, ‖(c.program.lines gIdx).op.coeffs a‖ ≤ 1) →
         4 ≤ c.multiarySize) ∧
       (∀ c : Circuit (affineSignature ℂ) 4 4,
         c.Computes (affineInterpretation ℂ) (Cslib.dft Complex.I) →
         c.FanInAtMost 2 →
-        (∀ gIdx a, ‖affineWeights (c.program.lines gIdx).op a‖ ≤ 2) →
+        (∀ gIdx a, ‖(c.program.lines gIdx).op.coeffs a‖ ≤ 2) →
         2 ≤ c.innerSize) := by
   have hI4 : Complex.I ^ 4 = 1 := by
     rw [show (4 : ℕ) = 2 * 2 from rfl, pow_mul, Complex.I_sq]
@@ -120,7 +120,7 @@ weights `‖a_i‖ ≤ 1 / 2` can compute the 2-point real DFT `Cslib.dft (-1 : 
 example (c : Circuit (affineSignature ℝ) 2 2)
     (hc : c.Computes (affineInterpretation ℝ) (Cslib.dft (-1 : ℝ)))
     (hfan : c.FanInAtMost 2)
-    (hw : ∀ gIdx a, ‖affineWeights (c.program.lines gIdx).op a‖ ≤ (1 / 2 : ℝ)) : False := by
+    (hw : ∀ gIdx a, ‖(c.program.lines gIdx).op.coeffs a‖ ≤ (1 / 2 : ℝ)) : False := by
   have hneg1 : IsPrimitiveRoot (-1 : ℝ) 2 := by
     rw [IsPrimitiveRoot.iff_def]
     refine ⟨by norm_num, fun l hl => ?_⟩
@@ -139,7 +139,7 @@ it satisfies `2 ≤ 2 ^ c.multiarySize`. -/
 example (c : Circuit (affineSignature ℤ) 2 2)
     (hc : c.Computes (affineInterpretation ℤ) ((Matrix.sylvesterHadamard ℤ 1) *ᵥ ·))
     (hfan : c.FanInAtMost 2)
-    (hw : ∀ gIdx a, ‖affineWeights (c.program.lines gIdx).op a‖ ≤ 1) :
+    (hw : ∀ gIdx a, ‖(c.program.lines gIdx).op.coeffs a‖ ≤ 1) :
     (2 : ℝ) ≤ (2 : ℝ) ^ c.multiarySize := by
   have hdet := hc.norm_det_le_two_pow_multiarySize_of_norm_le_one hfan hw
   rw [Matrix.sylvesterHadamard_one ℤ, Matrix.det_fin_two_of] at hdet
@@ -154,7 +154,7 @@ example :
       ∀ c : Circuit (affineSignature ℝ) (2 ^ k) (2 ^ k),
         c.Computes (affineInterpretation ℝ) ((Matrix.sylvesterHadamard ℝ k) *ᵥ ·) →
         c.FanInAtMost 2 →
-        (∀ gIdx a, ‖affineWeights (c.program.lines gIdx).op a‖ ≤ 1) →
+        (∀ gIdx a, ‖(c.program.lines gIdx).op.coeffs a‖ ≤ 1) →
         k * 2 ^ k ≤ 2 * c.multiarySize := by
   obtain ⟨hmorg, -, hvalF2⟩ :=
     sylvesterHadamard_morgenstern_vs_valiant_rigidity ℝ (ZMod 2) (k₀ := 2) (e₀ := 2)

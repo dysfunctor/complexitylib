@@ -9,7 +9,6 @@ import CslibFrontier.Crypto.Protocols.PIR.Cube
 import CslibFrontier.Crypto.Protocols.PIR.Shamir
 import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 import CslibFrontier.Probability.PMF.Map
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests: coalition-private (`t`-private) PIR and polynomial Shamir schemes

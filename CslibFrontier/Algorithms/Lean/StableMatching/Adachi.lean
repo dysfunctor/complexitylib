@@ -13,7 +13,6 @@ public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Order.FixedPoints
-import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
 # Adachi's Tarski fixed-point characterization of stable matchings
@@ -96,29 +95,8 @@ rank `(I.propRank p r).castSucc < n`, and remaining single (`none`) has worst ra
 
 /-- Rank of a tentative outcome `Option (Fin n)` for receiver `r` in `Fin (n + 1)`: `some p` has
 rank `(I.recvRank r p).castSucc < n`, and remaining single (`none`) has worst rank `Fin.last n`. -/
-@[expose] def recvOptRank (r : Fin n) : Option (Fin n) ≃ Fin (n + 1) where
-  toFun
-    | some p => (I.recvRank r p).castSucc
-    | none => Fin.last n
-  invFun k :=
-    if h : k.val < n then some (I.recvPref r ⟨k.val, h⟩) else none
-  left_inv
-    | some p => by
-      have hpr : I.recvPref r (I.recvRank r p) = p := (I.recvPref r).apply_symm_apply p
-      simp [Fin.is_lt, hpr]
-    | none => by simp
-  right_inv k := by
-    by_cases h : k.val < n
-    · have hrp : I.recvRank r (I.recvPref r ⟨k.val, h⟩) = ⟨k.val, h⟩ :=
-        (I.recvPref r).symm_apply_apply _
-      simp only [h, ↓reduceDIte, hrp]
-      ext
-      simp
-    · simp only [h, ↓reduceDIte]
-      ext
-      simp only [Fin.val_last]
-      have hle : k.val ≤ n := Nat.lt_succ_iff.1 k.isLt
-      omega
+@[expose] def recvOptRank (r : Fin n) : Option (Fin n) ≃ Fin (n + 1) :=
+  I.swap.propOptRank r
 
 @[simp] theorem propOptRank_some (p r : Fin n) :
     I.propOptRank p (some r) = (I.propRank p r).castSucc := rfl
@@ -206,6 +184,9 @@ theorem le_iff {ν ν' : I.PreMatching} :
       (∀ r, I.recvOptRank r (ν.recvPartner r) ≤ I.recvOptRank r (ν'.recvPartner r)) :=
   Iff.rfl
 
+private def swap (ν : I.PreMatching) : I.swap.PreMatching :=
+  ⟨ν.recvPartner, ν.propPartner⟩
+
 end PreMatching
 
 /-! ### Adachi's monotone operator -/
@@ -218,7 +199,7 @@ well as `ν.recvPartner r`. -/
 /-- Proposers willing to accept receiver `r` at pre-matching `ν`: those ranking `some r` at least as
 well as `ν.propPartner p`. -/
 @[expose] def willingProposers (ν : I.PreMatching) (r : Fin n) : Finset (Fin n) :=
-  Finset.univ.filter fun p => I.propOptRank p (some r) ≤ I.propOptRank p (ν.propPartner p)
+  I.swap.willingReceivers ⟨ν.recvPartner, ν.propPartner⟩ r
 
 /-- Proposer `p`'s best choice among `willingReceivers ν p`, or `none` if none are willing. -/
 @[expose] def bestWillingReceiver (ν : I.PreMatching) (p : Fin n) : Option (Fin n) :=
@@ -228,9 +209,7 @@ well as `ν.propPartner p`. -/
 
 /-- Receiver `r`'s best choice among `willingProposers ν r`, or `none` if none are willing. -/
 @[expose] def bestWillingProposer (ν : I.PreMatching) (r : Fin n) : Option (Fin n) :=
-  if h : (I.willingProposers ν r).Nonempty then
-    some (I.recvPref r (((I.willingProposers ν r).image (I.recvRank r)).min' (h.image _)))
-  else none
+  I.swap.bestWillingReceiver ⟨ν.recvPartner, ν.propPartner⟩ r
 
 private theorem bestWillingReceiver_mem {ν : I.PreMatching} {p r : Fin n}
     (h : I.bestWillingReceiver ν p = some r) : r ∈ I.willingReceivers ν p := by
@@ -250,24 +229,20 @@ private theorem propOptRank_bestWillingReceiver_le {ν : I.PreMatching} {p r : F
     Fin.castSucc_le_castSucc_iff]
   exact Finset.min'_le _ _ (Finset.mem_image_of_mem _ hr)
 
-private theorem bestWillingProposer_mem {ν : I.PreMatching} {r p : Fin n}
-    (h : I.bestWillingProposer ν r = some p) : p ∈ I.willingProposers ν r := by
-  unfold bestWillingProposer at h
-  split_ifs at h with hne
-  · injection h with hp
-    obtain ⟨p', hp', hmin⟩ :=
-      Finset.mem_image.1 (((I.willingProposers ν r).image (I.recvRank r)).min'_mem (hne.image _))
-    have hpr : I.recvPref r (I.recvRank r p') = p' := (I.recvPref r).apply_symm_apply p'
-    rwa [← hp, ← hmin, hpr]
-
-private theorem recvOptRank_bestWillingProposer_le {ν : I.PreMatching} {r p : Fin n}
-    (hp : p ∈ I.willingProposers ν r) :
-    I.recvOptRank r (I.bestWillingProposer ν r) ≤ I.recvOptRank r (some p) := by
-  have hne : (I.willingProposers ν r).Nonempty := ⟨p, hp⟩
-  have hrp : ∀ k, I.recvRank r (I.recvPref r k) = k := (I.recvPref r).symm_apply_apply
-  simp only [bestWillingProposer, hne, ↓reduceDIte, recvOptRank_some, hrp,
-    Fin.castSucc_le_castSucc_iff]
-  exact Finset.min'_le _ _ (Finset.mem_image_of_mem _ hp)
+private theorem propOptRank_bestWillingReceiver_anti {ν ν' : I.PreMatching}
+    (hle : ∀ r, I.recvOptRank r (ν.recvPartner r) ≤ I.recvOptRank r (ν'.recvPartner r))
+    (p : Fin n) :
+    I.propOptRank p (I.bestWillingReceiver ν' p) ≤ I.propOptRank p (I.bestWillingReceiver ν p) := by
+  cases h : I.bestWillingReceiver ν p with
+  | none =>
+    rw [propOptRank_none]
+    exact Fin.le_last _
+  | some r =>
+    have hr_mem : r ∈ I.willingReceivers ν p := I.bestWillingReceiver_mem h
+    have hr_mem' : r ∈ I.willingReceivers ν' p := by
+      simp only [willingReceivers, Finset.mem_filter, Finset.mem_univ, true_and] at hr_mem ⊢
+      exact hr_mem.trans (hle r)
+    exact I.propOptRank_bestWillingReceiver_le hr_mem'
 
 /-- **Adachi's monotone pre-matching operator** ([Adachi2000]; [SchummerVohra2007], Section 10.4.1,
 p. 260). -/
@@ -275,30 +250,9 @@ p. 260). -/
   toFun ν :=
     { propPartner := I.bestWillingReceiver ν
       recvPartner := I.bestWillingProposer ν }
-  monotone' ν ν' hle := by
-    rw [PreMatching.le_iff] at hle ⊢
-    dsimp only
-    refine ⟨fun p => ?_, fun r => ?_⟩
-    · cases h : I.bestWillingReceiver ν p with
-      | none =>
-        rw [propOptRank_none]
-        exact Fin.le_last _
-      | some r =>
-        have hr_mem : r ∈ I.willingReceivers ν p := I.bestWillingReceiver_mem h
-        have hr_mem' : r ∈ I.willingReceivers ν' p := by
-          simp only [willingReceivers, Finset.mem_filter, Finset.mem_univ, true_and] at hr_mem ⊢
-          exact hr_mem.trans (hle.2 r)
-        exact I.propOptRank_bestWillingReceiver_le hr_mem'
-    · cases h : I.bestWillingProposer ν' r with
-      | none =>
-        rw [recvOptRank_none]
-        exact Fin.le_last _
-      | some p =>
-        have hp_mem' : p ∈ I.willingProposers ν' r := I.bestWillingProposer_mem h
-        have hp_mem : p ∈ I.willingProposers ν r := by
-          simp only [willingProposers, Finset.mem_filter, Finset.mem_univ, true_and] at hp_mem' ⊢
-          exact hp_mem'.trans (hle.1 p)
-        exact I.recvOptRank_bestWillingProposer_le hp_mem
+  monotone' _ _ hle := by
+    exact ⟨I.propOptRank_bestWillingReceiver_anti hle.2,
+      I.swap.propOptRank_bestWillingReceiver_anti hle.1⟩
 
 @[simp] theorem adachiMap_propPartner (ν : I.PreMatching) (p : Fin n) :
     (I.adachiMap ν).propPartner p = I.bestWillingReceiver ν p := rfl
@@ -307,6 +261,23 @@ p. 260). -/
     (I.adachiMap ν).recvPartner r = I.bestWillingProposer ν r := rfl
 
 /-! ### Fixed-point characterization of stable matchings (Theorem 10.14) -/
+
+private theorem bestWillingReceiver_ofMatching {μ : Matching n} (hstab : I.IsStable μ) (p : Fin n) :
+    I.bestWillingReceiver (PreMatching.ofMatching I μ) p = some (μ p) := by
+  have hle1 := I.propOptRank_bestWillingReceiver_le (ν := PreMatching.ofMatching I μ) (p := p)
+    (r := μ p) (by simp [willingReceivers, PreMatching.ofMatching])
+  cases hbest : I.bestWillingReceiver (PreMatching.ofMatching I μ) p with
+  | none => exact ((Fin.castSucc_lt_last _).not_ge (hbest ▸ hle1)).elim
+  | some r =>
+    have hr_will := I.bestWillingReceiver_mem hbest
+    simp only [willingReceivers, PreMatching.ofMatching, Finset.mem_filter, Finset.mem_univ,
+      true_and, recvOptRank_some, Fin.castSucc_le_castSucc_iff] at hr_will
+    by_cases hμr : μ p = r
+    · exact congrArg some hμr.symm
+    · rw [hbest, propOptRank_some, propOptRank_some, Fin.castSucc_le_castSucc_iff] at hle1
+      exact absurd ⟨lt_of_le_of_ne hle1 fun h => hμr (I.propRank_injective p h).symm,
+        lt_of_le_of_ne hr_will fun h => hμr
+          ((congrArg μ (I.recvRank_injective r h)).trans (μ.apply_symm_apply r))⟩ (hstab p r)
 
 /-- For any one-to-one matching `μ`, its pre-matching `PreMatching.ofMatching I μ` is a fixed point
 of `I.adachiMap` if and only if `μ` is stable ([Adachi2000]; [SchummerVohra2007], Section 10.4.1,
@@ -322,57 +293,25 @@ theorem isFixedPt_ofMatching_iff (μ : Matching n) :
       at hle
     exact not_lt_of_ge hle hp
   · intro hstab
-    refine PreMatching.ext (funext fun p => ?_) (funext fun r => ?_)
-    · -- propPartner fixed
-      rw [adachiMap_propPartner]
-      have hle1 := I.propOptRank_bestWillingReceiver_le (ν := PreMatching.ofMatching I μ) (p := p)
-        (r := μ p) (by simp [willingReceivers, PreMatching.ofMatching])
-      cases hbest : I.bestWillingReceiver (PreMatching.ofMatching I μ) p with
-      | none => exact ((Fin.castSucc_lt_last _).not_ge (hbest ▸ hle1)).elim
-      | some r =>
-        have hr_will := I.bestWillingReceiver_mem hbest
-        simp only [willingReceivers, PreMatching.ofMatching, Finset.mem_filter, Finset.mem_univ,
-          true_and, recvOptRank_some, Fin.castSucc_le_castSucc_iff] at hr_will
-        by_cases hμr : μ p = r
-        · simp [PreMatching.ofMatching, hμr]
-        · rw [hbest, propOptRank_some, propOptRank_some, Fin.castSucc_le_castSucc_iff] at hle1
-          exact absurd ⟨lt_of_le_of_ne hle1 fun h => hμr (I.propRank_injective p h).symm,
-            lt_of_le_of_ne hr_will fun h => hμr
-              ((congrArg μ (I.recvRank_injective r h)).trans (μ.apply_symm_apply r))⟩ (hstab p r)
-    · -- recvPartner fixed
-      rw [adachiMap_recvPartner]
-      have hle1 := I.recvOptRank_bestWillingProposer_le (ν := PreMatching.ofMatching I μ) (r := r)
-        (p := μ.symm r) (by simp [willingProposers, PreMatching.ofMatching])
-      cases hbest : I.bestWillingProposer (PreMatching.ofMatching I μ) r with
-      | none => exact ((Fin.castSucc_lt_last _).not_ge (hbest ▸ hle1)).elim
-      | some p =>
-        have hp_will := I.bestWillingProposer_mem hbest
-        simp only [willingProposers, PreMatching.ofMatching, Finset.mem_filter, Finset.mem_univ,
-          true_and, propOptRank_some, Fin.castSucc_le_castSucc_iff] at hp_will
-        by_cases hμp : μ.symm r = p
-        · simp [PreMatching.ofMatching, hμp]
-        · rw [hbest, recvOptRank_some, recvOptRank_some, Fin.castSucc_le_castSucc_iff] at hle1
-          exact absurd ⟨lt_of_le_of_ne hp_will fun h => hμp
-              ((congrArg μ.symm (I.propRank_injective p h)).trans (μ.symm_apply_apply p)),
-            lt_of_le_of_ne hle1 fun h => hμp (I.recvRank_injective r h).symm⟩ (hstab p r)
+    exact PreMatching.ext (funext (I.bestWillingReceiver_ofMatching hstab))
+      (funext (I.swap.bestWillingReceiver_ofMatching ((I.isStable_swap_iff μ).2 hstab)))
 
-private theorem fixedPt_mutual {ν : I.PreMatching} (hfix : Function.IsFixedPt I.adachiMap ν)
-    (p r : Fin n) : ν.propPartner p = some r ↔ ν.recvPartner r = some p := by
+private theorem fixedPt_prop_imp_recv {ν : I.PreMatching} (hfix : Function.IsFixedPt I.adachiMap ν)
+    {p r : Fin n} (hp : ν.propPartner p = some r) : ν.recvPartner r = some p := by
   have hprop := congrFun (congrArg PreMatching.propPartner hfix) p
   have hrecv := congrFun (congrArg PreMatching.recvPartner hfix) r
-  refine ⟨fun hp => ?_, fun hr => ?_⟩
-  · have hr_will := I.bestWillingReceiver_mem (adachiMap_propPartner I ν p ▸ hprop.trans hp)
-    simp only [willingReceivers, Finset.mem_filter, Finset.mem_univ, true_and] at hr_will
-    have hle := I.recvOptRank_bestWillingProposer_le (ν := ν) (r := r) (p := p)
-      (Finset.mem_filter.2 ⟨Finset.mem_univ _, hp.symm ▸ le_rfl⟩)
-    rw [← adachiMap_recvPartner, hrecv] at hle
-    exact (I.recvOptRank r).injective (le_antisymm hle hr_will)
-  · have hp_will := I.bestWillingProposer_mem (adachiMap_recvPartner I ν r ▸ hrecv.trans hr)
-    simp only [willingProposers, Finset.mem_filter, Finset.mem_univ, true_and] at hp_will
-    have hle := I.propOptRank_bestWillingReceiver_le (ν := ν) (p := p) (r := r)
-      (Finset.mem_filter.2 ⟨Finset.mem_univ _, hr.symm ▸ le_rfl⟩)
-    rw [← adachiMap_propPartner, hprop] at hle
-    exact (I.propOptRank p).injective (le_antisymm hle hp_will)
+  have hr_will := I.bestWillingReceiver_mem (adachiMap_propPartner I ν p ▸ hprop.trans hp)
+  simp only [willingReceivers, Finset.mem_filter, Finset.mem_univ, true_and] at hr_will
+  have hle := I.swap.propOptRank_bestWillingReceiver_le (ν := ν.swap) (p := r) (r := p)
+    (Finset.mem_filter.2 ⟨Finset.mem_univ _, hp.symm ▸ le_rfl⟩)
+  rw [show I.swap.bestWillingReceiver ν.swap r = (I.adachiMap ν).recvPartner r from rfl, hrecv]
+    at hle
+  exact (I.recvOptRank r).injective (le_antisymm hle hr_will)
+
+private theorem fixedPt_mutual {ν : I.PreMatching} (hfix : Function.IsFixedPt I.adachiMap ν)
+    (p r : Fin n) : ν.propPartner p = some r ↔ ν.recvPartner r = some p :=
+  ⟨I.fixedPt_prop_imp_recv hfix,
+    I.swap.fixedPt_prop_imp_recv (congrArg PreMatching.swap hfix)⟩
 
 /-- **Theorem 10.14** ([SchummerVohra2007], Section 10.4.1, p. 260; [Adachi2000]): a pre-matching
 `ν` is a fixed point of `I.adachiMap` if and only if `ν = PreMatching.ofMatching I μ` for a stable

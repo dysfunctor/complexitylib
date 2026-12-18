@@ -580,8 +580,6 @@ theorem toOuterMeasure_genModulus_diag_le (n : ℕ) :
 
 /-! ### Efficiency -/
 
-attribute [local irreducible] Probability.IsPPTOn
-
 /-- Candidates are a strict PPT program in `n`, given in unary. -/
 @[local fun_prop]
 theorem isPPTOn_primeCandidate : Probability.IsPPTOn encUnary encNat primeCandidate := by

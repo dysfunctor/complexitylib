@@ -58,9 +58,9 @@ theorem exec {K : Type} [CommSemiring K] {n j r out w wb tb : ℕ}
     {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
     (step : ShrinkVertexStep A B) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (i : Fin (bundleCount n j r * (3 * quarter (2 ^ j)))) (c : Fin 8) :
-    let e := NativeAdmission.supplyOrder c
+    let e := supplyOrder c
     let count := keptCount (2 ^ j) out step.layout e
     ∀ (s : Fin count) (x : Data 15),
     x.regs 0 = wb → x.regs 1 = i.val → x.regs 2 = c.val → x.regs 3 = tb →

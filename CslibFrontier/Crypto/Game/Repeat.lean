@@ -39,8 +39,9 @@ Two general composition bounds for running a `ProbComp` program repeatedly insid
   `OracleComp.replicate` against `PMF.iid`.
 * `Cslib.Crypto.Game.advantage_replicate_uniform_le`: specialization to uniform finite tuples
   `PMF.uniformOfFintype (Fin count → α)`.
-* `Cslib.Crypto.Game.succProbability_seqMultiRun_le`: exponential decay `p ^ k` of acceptance
-  probability under `k` sequential stateful steps.
+* `Cslib.Crypto.Game.succProbability_seqMultiRun_le`,
+  `Cslib.Crypto.Game.succProbability_seqMultiRun_ge`: exponential decay `p ^ k` and lower bound
+  `p ^ k` for acceptance probability under `k` sequential stateful steps.
 -/
 
 public section
@@ -123,5 +124,39 @@ theorem succProbability_seqMultiRun_le {σ : Type}
       · rw [ENNReal.coe_pow, pow_succ']
         exact mul_le_mul_of_nonneg_right
           (Game.succProbability_le_iff_apply_true_le.mp (hstep st)) zero_le
+
+/-- If every state passes one call to `step` with probability at least `p`, then `k` sequential
+stateful repetitions accept with probability at least `p ^ k`. -/
+theorem succProbability_seqMultiRun_ge {σ : Type}
+    (step : σ → ProbComp (Bool × σ)) {p : ℝ≥0}
+    (hstep : ∀ st, p ≤ succProbability (ProbComp.eval (Prod.fst <$> step st)))
+    (k : ℕ) (st : σ) :
+    p ^ k ≤ succProbability (ProbComp.eval (seqMultiRun step k st)) := by
+  refine le_succProbability_iff_le_apply_true.mpr ?_
+  induction k generalizing st with
+  | zero => simp [seqMultiRun, ProbComp.eval_pure]
+  | succ k ih =>
+      have hpst : (p : ℝ≥0∞) ≤ (ProbComp.eval (Prod.fst <$> step st)) true :=
+        le_succProbability_iff_le_apply_true.mp (hstep st)
+      rw [ENNReal.coe_pow, pow_succ']
+      calc (p : ℝ≥0∞) * (p : ℝ≥0∞) ^ k
+          ≤ (ProbComp.eval (Prod.fst <$> step st)) true * (p : ℝ≥0∞) ^ k :=
+            mul_le_mul_of_nonneg_right hpst zero_le
+        _ = ∑' r : Bool × σ, (ProbComp.eval (step st)) r *
+              (if r.1 = true then (p : ℝ≥0∞) ^ k else 0) := by
+            simp only [ProbComp.eval_map, ← PMF.bind_pure_comp, PMF.bind_apply,
+              ← ENNReal.tsum_mul_right]
+            refine tsum_congr fun r => ?_
+            rcases r with ⟨_ | _, _⟩ <;> simp [PMF.pure_apply]
+        _ ≤ ∑' r : Bool × σ, (ProbComp.eval (step st)) r *
+              (if r.1 = true then (ProbComp.eval (seqMultiRun step k r.2)) true else 0) :=
+            tsum_le_tsum fun r => mul_le_mul_of_nonneg_left (by
+              rcases r with ⟨_ | _, st'⟩
+              · simp
+              · simpa only [↓reduceIte, ENNReal.coe_pow] using ih st') zero_le
+        _ = (ProbComp.eval (seqMultiRun step (k + 1) st)) true := by
+            simp only [seqMultiRun, ProbComp.eval_bind, PMF.bind_apply]
+            refine tsum_congr fun r => ?_
+            rcases r with ⟨_ | _, _⟩ <;> simp [ProbComp.eval_pure, PMF.pure_apply]
 
 end Cslib.Crypto.Game

@@ -29,7 +29,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC.Quantum
 
 open Cslib.Quantum Cslib.Probability
-open Turing.MultiTapeTM
 
 variable {ι V α : Type} {LI I : ι → Type}
 
@@ -87,6 +86,19 @@ theorem isQueryBounded_after_measureBits {Ch : Type} (k : ℕ) (p : Fin k → �
       funext (Fin.cases rfl (fun _ => rfl)), show n - 1 - k = n - (k + 1) by omega] at ha
     exact ha
 
+/-- A lowered port call spends one word query. The continuation gets the decoded
+prefix of the reply, even when the reply does not fit in the activation's input cap. -/
+theorem isQueryBounded_after_qLowerPort (iI : WordInterface I) {card : ι → ℕ}
+    (lend : ∀ i, LI i ≃ Fin (card i)) (pos : WirePos V) (limit : ℕ) (i : ι) (e : LI i ↪ V)
+    (f : I i → FunctionOracleComp (DeviceOperation ⊕ iI.Channel) α) {n : ℕ}
+    (h : ProbOracleComp.IsQueryBounded (qLowerQuery iI lend pos limit (.inr ⟨i, e⟩) >>= f) n) :
+    1 ≤ n ∧ ∀ r,
+      ProbOracleComp.IsQueryBounded (f (normalizeImportedReply iI limit i r)) (n - 1) := by
+  change ProbOracleComp.IsQueryBounded (PFunctor.FreeM.liftBind (Sum.inr _)
+    (fun w => f (iI.decodeReply i (w.take limit)))) n at h
+  obtain ⟨hle, hnext⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
+  exact ⟨hle, fun r => hnext (iI.reply i r)⟩
+
 /-- Every path of the reply-normalized program has at most as many imported port calls as the
 word-program budget. Device calls are free for the typed port count. -/
 theorem isCostBounded_normalizeImports (iI : WordInterface I) {card : ι → ℕ}
@@ -117,13 +129,9 @@ theorem isCostBounded_normalizeImports (iI : WordInterface I) {card : ι → ℕ
         · exact h
       · rw [qLowerQuery, lowerOp] at h
         exact ((isQueryBounded_after_measureBits _ _ _ h).2 a).mono (Nat.sub_le _ _)
-    · let req : (DeviceOperation ⊕ iI.Channel) × List Bool := (.inr (iI.channel i),
-        encProd encBits (encList encUnary) (iI.request i, lentPositions pos (lend i) e))
-      change OracleComp.IsCostBounded _ (PFunctor.FreeM.liftBind (Sum.inr req)
-        (fun w => qLowerWith iI lend pos limit (next (iI.decodeReply i (w.take limit))))) n at h
-      obtain ⟨hle, hnext⟩ := OracleComp.IsCostBounded.liftBind_iff.mp h
-      refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨hle, fun r => ?_⟩
-      exact ih _ (hnext (iI.reply i r))
+    · obtain ⟨hle, hnext⟩ := isQueryBounded_after_qLowerPort iI lend pos limit i e
+        (fun r => qLowerWith iI lend pos limit (next r)) h
+      exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨hle, fun r => ih _ (hnext r)⟩
 
 /-- If all replies fit the cap, a word query bound also bounds the original typed
 program's port cost. Private samples and device operations have zero port cost. -/

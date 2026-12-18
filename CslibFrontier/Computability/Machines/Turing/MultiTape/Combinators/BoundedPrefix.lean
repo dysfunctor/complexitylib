@@ -38,8 +38,8 @@ cryptographic verifiers that reject oversized prover strings before parsing them
 sequential prefix locality for input-length-clocked advice deciders.
 
 The forward machine is the composition of `f` with the projections of
-`Turing.MultiTapeTM.ComputableInO.fstAfterFrame` and
-`Turing.MultiTapeTM.ComputableInO.takeAfterFrame`.
+`Turing.MultiTapeTM.ComputableInOWithOutput.fstAfterFrame` and
+`Turing.MultiTapeTM.ComputableInOWithOutput.takeAfterFrame`.
 
 ## Main results
 
@@ -76,7 +76,9 @@ theorem computableInTimeAndSpace_boundedPrefix
   obtain ⟨Tc, Sc, hTc, hSc, hc⟩ := hcap'.exists_computableInO
   obtain ⟨Tf, Sf, hTf, hSf, hv⟩ := hf.exists_computableInO
   obtain ⟨c, ⟨k, State, hfin, tm, htm⟩, -⟩ :=
-    hv.comp ((ComputableInO.fstAfterFrame encA encBits).prod (ComputableInO.takeAfterFrame hc))
+    hv.comp
+      ((ComputableInOWithOutput.fstAfterFrame encA encBits).prod
+      (ComputableInOWithOutput.takeAfterFrame hc))
   let size (p : α × List Bool) := (encA p.1).length
   obtain ⟨t, ht, htle⟩ : PolyBounded size fun p =>
       c * (size p + (size p + Tc p.1) + Tf (p.1, p.2.take (cap p.1 + 1)) + 1) := by

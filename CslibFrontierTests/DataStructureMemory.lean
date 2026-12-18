@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.DataStructure.Memory.Field
+import CslibFrontier.DataStructure.Memory.Resizable
 import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Memory
 import CslibFrontier.DataStructure.Queue.Memory
 
@@ -19,6 +19,8 @@ Consolidated concrete execution and boundary tests over the memory oracle:
   reads, oversized writes, and oversized allocations.
 * Indexed binary heap over memory with tie-breaking, exact cost, and word-size boundary.
 * Two-stack queue over memory with FIFO answers, exact cost, glue bound, and room boundary.
+* Word-granular resizable memory specification (`Memory.Resizable`) refinement, canonical
+  preservation, disjoint `Block.Realizes` framing, zeroed `.grow`, and demonic `.growDirty`.
 -/
 
 set_option linter.privateModule false
@@ -218,5 +220,55 @@ example :
 example : ¬Fits 4 (empty.frontier + 2 * (7 + 1)) := by decide
 
 end QueueMemory
+
+/-! ### Word-granular resizable memory specification -/
+
+section ResizableMemory
+
+/-- `Memory.Resizable.spec w` refines `Memory.Resizable.demonicSpec w` and preserves `Canonical w`
+and disjoint `Block.Realizes` across resizes. -/
+example (w : ℕ) (b : Block) {s : Memory.State} {vs : Fin b.length → ℕ}
+    (hcan : Memory.Resizable.Canonical w s) (hfit : Fits w (s.frontier + 8))
+    (hb : b.Realizes s.mem vs) (hb_fit : b.base + b.length ≤ s.frontier) :
+    let ref := Memory.Resizable.specRefinesDemonicSpec w
+    ref.inv s ∧ ref.abs s = s ∧
+      (∀ o, ref.methods o = .liftBind o fun a => .pure a) ∧
+      Memory.Resizable.demonicStep w s (.growDirty 8)
+        (Memory.Resizable.step s (.growDirty 8)).1 s.frontier ∧
+      Memory.Resizable.Canonical w (Memory.Resizable.step s (.grow 8)).1 ∧
+      b.Realizes (Memory.Resizable.step s (.grow 8)).1.mem vs := by
+  let ref := Memory.Resizable.specRefinesDemonicSpec w
+  let s' := (Memory.Resizable.step s (.growDirty 8)).1
+  have hi : ref.inv s := trivial
+  have hrun : (Memory.Resizable.spec w).ClientRun s (ref.methods (.growDirty 8))
+      s.frontier s' [⟨.growDirty 8, s.frontier, s'⟩] :=
+    .liftBind (D := Memory.Resizable.spec w) (s₁ := s') (.growDirty 8) (fun a => .pure a)
+      s.frontier hfit rfl (.pure (D := Memory.Resizable.spec w) s' s.frontier)
+  refine ⟨hi, rfl, fun _ => rfl, (ref.correct (.growDirty 8) hi hfit hrun).1,
+    Memory.Resizable.canonical_step hcan hfit, ?_⟩
+  refine Memory.Resizable.Block.realizes_of_unchangedOutside b hb ?_
+    (Memory.Resizable.UnchangedOutside.step_grow s 8) (fun _ _ hmem => hmem)
+  simp only [Memory.Resizable.step_grow]
+  omega
+
+/-- Under `demonicSpec w`, `.grow k` guarantees zeroed words on `[s.frontier, s.frontier + k)`,
+whereas `.growDirty k` accepts arbitrary `w`-bit words in `[s.frontier, s.frontier + k)` when
+earlier cells are preserved and cells at or above `s.frontier + k` are zero, charging `max k 1`. -/
+example {w k : ℕ} {s s_zero s_dirty : Memory.State} {r₀ : ℕ}
+    (hs : Memory.Resizable.ZeroAbove s)
+    (hz : Memory.Resizable.demonicStep w s (.grow k) s_zero r₀)
+    (hfront : s_dirty.frontier = s.frontier + k)
+    (hlt : ∀ a < s.frontier, s_dirty.mem a = s.mem a)
+    (hfit : ∀ a, s.frontier ≤ a → a < s.frontier + k → Fits w (s_dirty.mem a))
+    (hge : ∀ a, s.frontier + k ≤ a → s_dirty.mem a = 0) :
+    (∀ a, s.frontier ≤ a → a < s.frontier + k → s_zero.mem a = 0) ∧
+      Memory.Resizable.demonicStep w s (.growDirty k) s_dirty s.frontier ∧
+      Memory.Resizable.charge s (.growDirty k) = max k 1 := by
+  refine ⟨?_, Memory.Resizable.demonicStep_growDirty_of_mem hs hfront hlt hfit hge, rfl⟩
+  rcases hz with ⟨rfl, -⟩
+  intro a hlo hhi
+  exact clear_of_owns ⟨hlo, hhi⟩
+
+end ResizableMemory
 
 end CslibFrontierTests.DataStructureMemory

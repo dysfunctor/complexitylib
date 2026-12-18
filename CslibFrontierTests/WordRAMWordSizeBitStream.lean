@@ -8,25 +8,24 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
-import CslibFrontier.Computability.WordRAM.WordSize.BitStreamResizable
+import CslibFrontier.Computability.WordRAM.WordSize.BitStream
 import Mathlib.Tactic.FinCases
 
 /-!
-# Boundary and non-vacuity witnesses for `WordSize.BitStream` and `WordSize.BitStreamResizable`
+# Boundary and non-vacuity witnesses for `WordSize.BitStream`
 
-Concrete plain-import witnesses covering every exported routine without unfolding opaque programs
-(`packedEndCode` and `maskTailCode` are exercised transitively by `growWordCode` and
-`shrinkWordCode`). Exercises zero-slack ceiling counts, exact end-of-word and end-of-address-space
-slice loads and stores (`bOff + k = w₂` with `base + wOff + 1 = 2 ^ w₂`), empty slices (`k = 0`,
-including `w₂ = 0`), zero-width logical words (`w₁ = 0`), non-aligned single-word crossings,
-odd-width multi-limb load and store using `width_le_three_mul_half`, resizable `growWordCode` and
-`shrinkWordCode` transitions with physical word-count deltas `0`, `1`, and `2`, and transport along
+Concrete plain-import witnesses covering the exported slice, single-word, and multi-limb routines
+without unfolding opaque programs (`packedEndCode` and `maskTailCode` are exercised transitively by
+`WordSize.AddressSpace.ResizeWord`). Exercises zero-slack ceiling counts, exact end-of-word and
+end-of-address-space slice loads and stores (`bOff + k = w₂` with `base + wOff + 1 = 2 ^ w₂`), empty
+slices (`k = 0`, including `w₂ = 0`), zero-width logical words (`w₁ = 0`), non-aligned single-word
+crossings, odd-width multi-limb load and store using `width_le_three_mul_half`, and transport along
 `Basis.Simulates.exactStandard`.
 -/
 
 namespace CslibFrontierTests.WordRAMWordSizeBitStream
 
-open Cslib.WordRAM Cslib.WordRAM.WordSize Cslib.WordRAM.Multiword Cslib.WordRAM.Resizable
+open Cslib.WordRAM Cslib.WordRAM.WordSize Cslib.WordRAM.Multiword
 open Cslib.DataStructure.Dictionary.WordRAM
 
 example :
@@ -179,104 +178,5 @@ example :
     rfl rfl rfl
   exact ⟨y, hy, hym ▸ readWord_writeWord_self (by decide) _ 1 hval,
     hym ▸ writeWord_outside (S := 2) (by decide) _ (by decide) _ (Or.inr (by decide))⟩
-
--- Resizable `growWordCode` with single-word delta `1` (`w₁ = 3`, `w₂ = 4`, frontier `1 → 2`).
-example :
-    let x : RData 12 := ⟨![0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 0], fun _ => 0, 1⟩
-    RDemonicExec 4 2 (growWordCode.mapSimulates Basis.Simulates.exactStandard) x 59 fun y =>
-      y.frontier = 2 ∧ ∃ v < 8, PackedMem 0 2 3 4 (Function.update (fun _ => 0) 1 v) y.mem := by
-  intro x
-  have hgrow := growWordCode_exec (base := 0) (S := 1) (w₁ := 3) (w₂ := 4)
-    (src := fun _ => 0) (x := x)
-    ⟨⟨fun i => by fin_cases i <;> decide, fun _ => Nat.two_pow_pos 4⟩,
-      by decide, fun _ _ => rfl⟩
-    rfl rfl rfl rfl (packedMem_zero (by decide) fun _ _ _ => rfl) (by decide) (by decide)
-  exact (hgrow.mapSimulates Basis.Simulates.exactStandard).mono (by decide) fun y hy =>
-    ⟨hy.2.1, hy.2.2.2.2.2.1⟩
-
--- Resizable `shrinkWordCode` with single-word delta `1` (`w₁ = 3`, `w₂ = 4`, frontier `2 → 1`).
-example :
-    let src := Function.update (fun _ : ℕ => 0) 1 5
-    let mem := writeWord 0 3 4 (fun _ => 0) 1 5
-    let x : RData 12 := ⟨![0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 2, 0], mem, 2⟩
-    RDemonicExec 4 2 shrinkWordCode x 59 fun y =>
-      y.frontier = 1 ∧ PackedMem 0 1 3 4 src y.mem ∧ readBit 0 4 y.mem 3 = false := by
-  intro src mem x
-  have hpack : PackedMem 0 2 3 4 src mem :=
-    (packedMem_zero (by decide) fun _ _ _ => rfl).write (by decide) (by decide) (by decide)
-  have hsh := shrinkWordCode_exec (base := 0) (S := 1) (w₁ := 3) (w₂ := 4) (src := src) (x := x)
-    ⟨⟨fun i => by fin_cases i <;> decide,
-      fun _ => writeWord_lt_two_pow (by decide) _ _ (by decide)⟩,
-      by decide,
-      fun _ ha => writeWord_outside (S := 2) (by decide) _ (by decide) 5 (Or.inr ha)⟩
-    rfl rfl rfl rfl hpack
-  exact hsh.mono (by decide) fun y hy =>
-    ⟨hy.2.1, hy.2.2.2.2.2.1, hy.2.2.2.2.2.1.trailing 3 (by decide) (by decide)⟩
-
--- Resizable `growWordCode` and `shrinkWordCode` with zero word-count delta (`w₁ = 2`, `w₂ = 4`).
-example :
-    let src := Function.update (fun _ : ℕ => 0) 0 3
-    let mem := writeWord 0 2 4 (fun _ => 0) 0 3
-    let x : RData 12 := ⟨![0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0], mem, 1⟩
-    RDemonicExec 4 1 growWordCode x 55 fun y =>
-      y.frontier = 1 ∧ ∃ v < 4, PackedMem 0 2 2 4 (Function.update src 1 v) y.mem := by
-  intro src mem x
-  have hpack : PackedMem 0 1 2 4 src mem :=
-    (packedMem_zero (by decide) fun _ _ _ => rfl).write (by decide) (by decide) (by decide)
-  have hgrow := growWordCode_exec (base := 0) (S := 1) (w₁ := 2) (w₂ := 4) (src := src) (x := x)
-    ⟨⟨fun i => by fin_cases i <;> decide,
-      fun _ => writeWord_lt_two_pow (by decide) _ _ (by decide)⟩,
-      by decide,
-      fun _ ha => writeWord_outside (S := 1) (by decide) _ (by decide) 3 (Or.inr ha)⟩
-    rfl rfl rfl rfl hpack (by decide) (by decide)
-  exact hgrow.mono (by decide) fun y hy => ⟨hy.2.1, hy.2.2.2.2.2.1⟩
-
-example :
-    let src := Function.update (fun _ : ℕ => 0) 1 3
-    let mem := writeWord 0 2 4 (fun _ => 0) 1 3
-    let x : RData 12 := ⟨![0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0], mem, 1⟩
-    RDemonicExec 4 1 shrinkWordCode x 55 fun y =>
-      y.frontier = 1 ∧ PackedMem 0 1 2 4 src y.mem ∧ readBit 0 4 y.mem 2 = false := by
-  intro src mem x
-  have hpack : PackedMem 0 2 2 4 src mem :=
-    (packedMem_zero (by decide) fun _ _ _ => rfl).write (by decide) (by decide) (by decide)
-  have hsh := shrinkWordCode_exec (base := 0) (S := 1) (w₁ := 2) (w₂ := 4) (src := src) (x := x)
-    ⟨⟨fun i => by fin_cases i <;> decide,
-      fun _ => writeWord_lt_two_pow (by decide) _ _ (by decide)⟩,
-      by decide,
-      fun _ ha => writeWord_outside (S := 2) (by decide) _ (by decide) 3 (Or.inr ha)⟩
-    rfl rfl rfl rfl hpack
-  exact hsh.mono (by decide) fun y hy =>
-    ⟨hy.2.1, hy.2.2.2.2.2.1, hy.2.2.2.2.2.1.trailing 2 (by decide) (by decide)⟩
-
--- Resizable `growWordCode` and `shrinkWordCode` with multi-word delta `2` (`w₁ = 5`, `w₂ = 3`).
-example :
-    let x : RData 12 := ⟨![0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0], fun _ => 0, 0⟩
-    RDemonicExec 3 2 growWordCode x 63 fun y =>
-      y.frontier = 2 ∧ ∃ v < 32, PackedMem 0 1 5 3 (Function.update (fun _ => 0) 0 v) y.mem := by
-  intro x
-  have hgrow := growWordCode_exec (base := 0) (S := 0) (w₁ := 5) (w₂ := 3)
-    (src := fun _ => 0) (x := x)
-    ⟨⟨fun i => by fin_cases i <;> decide, fun _ => Nat.two_pow_pos 3⟩,
-      by decide, fun _ _ => rfl⟩
-    rfl rfl rfl rfl (packedMem_zero (by decide) fun _ _ _ => rfl) (by decide) (by decide)
-  exact hgrow.mono (by decide) fun y hy => ⟨hy.2.1, hy.2.2.2.2.2.1⟩
-
-example :
-    let src := Function.update (fun _ : ℕ => 0) 0 21
-    let mem := writeWord 0 5 3 (fun _ => 0) 0 21
-    let x : RData 12 := ⟨![0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 1, 0], mem, 2⟩
-    RDemonicExec 3 2 shrinkWordCode x 63 fun y =>
-      y.frontier = 0 ∧ PackedMem 0 0 5 3 src y.mem := by
-  intro src mem x
-  have hpack : PackedMem 0 1 5 3 src mem :=
-    (packedMem_zero (by decide) fun _ _ _ => rfl).write (by decide) (by decide) (by decide)
-  have hsh := shrinkWordCode_exec (base := 0) (S := 0) (w₁ := 5) (w₂ := 3) (src := src) (x := x)
-    ⟨⟨fun i => by fin_cases i <;> decide,
-      fun _ => writeWord_lt_two_pow (by decide) _ _ (by decide)⟩,
-      by decide,
-      fun _ ha => writeWord_outside (S := 1) (by decide) _ (by decide) 21 (Or.inr ha)⟩
-    rfl rfl rfl rfl hpack
-  exact hsh.mono (by decide) fun y hy => ⟨hy.2.1, hy.2.2.2.2.2.1⟩
 
 end CslibFrontierTests.WordRAMWordSizeBitStream

@@ -116,8 +116,8 @@ Non-vacuity concrete instance helpers `FastEpochLayout.exists_valid_witness` and
 `FastEpochLayout.exists_ready_wellFormed_witness` are kept public for downstream witness examples
 across the realization stack. Supporting layout facts `FastEpochLayout.Valid.two_pow_ge_2048`,
 `FastEpochLayout.Valid.fits_of_lt_2048`, `FastEpochLayout.Valid.trie_valid_w`,
-`FastEpochLayout.trie_owns`, and `trie_inFrontier` are factored here for downstream large-epoch
-operation modules.
+`FastEpochLayout.Valid.mp_footprint_bounds`, `FastEpochLayout.trie_owns`, and
+`trie_inFrontier` are factored here for downstream large-epoch operation modules.
 
 ## References
 
@@ -535,7 +535,9 @@ private theorem tailOwner_packed_le (w N : ℕ) :
     exact Nat.mul_le_mul_left 16 (Nat.le_add_right _ 4)
   exact packedWords_mono hcap le_rfl
 
-private theorem mp_footprint_bounds {fl : FastEpochLayout} {w fr addr : ℕ}
+/-- Any address in `fl.mp.footprint` lies in either `[metaBase + 10, metaBase + 18)` or
+`[metaBase + offBktMeta, metaBase + offBTreeMeta)`. -/
+theorem mp_footprint_bounds {fl : FastEpochLayout} {w fr addr : ℕ}
     (hv : fl.Valid w fr) (ha : addr ∈ fl.mp.footprint) :
     (fl.metaBase + 10 ≤ addr ∧ addr < fl.metaBase + 18) ∨
       (fl.metaBase + offBktMeta fl.c fl.w fl.N ≤ addr ∧

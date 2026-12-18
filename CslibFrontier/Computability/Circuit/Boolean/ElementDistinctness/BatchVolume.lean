@@ -41,6 +41,20 @@ public theorem tendsto_listBits : Tendsto listBits atTop atTop :=
   minTrivalentVolume (fun z : Fin t × Fin (listBits w) → Bool =>
     ∏ i : Fin t, if elementDistinctness (2 ^ w) (2 * w) (fun q => z (i, q)) then (1 : K) else 0)
 
+/-- A one-list network gives a candidate for the minimum over singleton batches.
+The extra list index changes neither the vertex set nor the number of wires. -/
+public theorem batchVolume_one_le {K V E : Type} [CommSemiring K] [Fintype V] [Fintype E]
+    [DecidableEq E] {w : ℕ} {N : OpenBitNetwork K (Fin (listBits w)) V E} (hN : N.Trivalent)
+    (hD : ∀ x, N.contraction x = if elementDistinctness (2 ^ w) (2 * w) x then 1 else 0) :
+    batchVolume K w 1 ≤ N.volume := by
+  let e : Fin 1 × Fin (listBits w) ≃ Fin (listBits w) := Equiv.uniqueProd _ _
+  obtain ⟨M, ht, hv, hc⟩ := N.exists_reindex hN e
+  rw [← hv]
+  apply minTrivalentVolume_le _ M ht
+  intro x
+  rw [hc, hD, Fin.prod_univ_one]
+  rfl
+
 private theorem exists_sorting_network (K : Type) [CommSemiring K] (w t : ℕ) :
     ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
       (M : OpenBitNetwork K (Fin t × Fin (arity w * (2 * w))) V E), M.Trivalent ∧

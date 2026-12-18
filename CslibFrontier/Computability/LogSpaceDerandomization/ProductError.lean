@@ -37,8 +37,8 @@ No final-estimator or machine-space contract is assumed.
 
 * `Cslib.abs_sum_mul_sub_mul_le`: absolute error with separate estimated/true ranges.
 * `Cslib.rootDistPow_mul_le`: a coupled product-table estimate with row and incoming caps.
-* `Matrix.correctionAtom_denseAtom_rootDistPow_le`: the actual atom specialization, deriving
-  both support caps from the incoming and row gates.
+* `Cslib.LogSpaceDerandomization.correctionAtom_denseAtom_rootDistPow_le`: the actual atom
+  specialization, deriving both support caps from the incoming and row gates.
 
 ## References
 
@@ -216,7 +216,8 @@ theorem rootDistPow_mul_le (hs : s ≠ 0) (hN : 0 < N) (hu : 0 < u) (hf : 0 < f)
 
 end Cslib
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {Ω V ι κ υ : Type*} [Fintype Ω] [Fintype V] [Fintype ι] [Fintype κ] [Fintype υ]
   {s KF Kc KB : ℕ} {N u f b : ℝ} {I : ℝ → ℝ → ℝ} {τ Q hF ρF k hB ρB : ℝ → ℝ}
@@ -289,4 +290,4 @@ theorem correctionAtom_denseAtom_rootDistPow_le
       _ = 2 * k (H σ z y / b) := by rw [abs_of_nonneg (hk0 _)]
       _ ≤ _ := mul_le_mul_of_nonneg_left (hkbound σ z y) (by norm_num)
 
-end Matrix
+end Cslib.LogSpaceDerandomization

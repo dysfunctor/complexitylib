@@ -364,7 +364,7 @@ private theorem size_memberCode_len_le (fam : AugFamily) (t : ℕ) :
     simp only [AugFamily.memberCode]
     split_ifs
     · simp
-    · simp only [AugFamily.length_equalityTail_gates, List.length_singleton]; omega
+    · simp only [EqualBitsCode.length_gates, List.length_singleton]; omega
   | adjacentRow n' a w =>
     have hawl : a + w ≤ (eAugFamily (.adjacentRow n' a w)).length := by
       enc_len [eAugFamily_apply, eAugFamily_toSum]
@@ -405,7 +405,7 @@ private theorem dagArity_memberCode_le (fam : AugFamily) (t : ℕ) :
     simp only [AugFamily.memberCode]
     split_ifs
     · simp [dagArity]
-    · simp only [AugFamily.dagArity_equalityTail_gates]; omega
+    · simp only [AugFamily.dagArity_equalBitsCode_gates]; omega
   | adjacentRow n' a' w' =>
     have hawl : a' + w' ≤ (eAugFamily (.adjacentRow n' a' w')).length := by
       enc_len [eAugFamily_apply, eAugFamily_toSum]

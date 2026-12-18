@@ -74,6 +74,8 @@ STEPS = (
     Step("Forbid TimeM", ("python3 -B scripts/check_timem.py --report",)),
     Step("Encoding readability ratchet (changed modules)",
          ('python3 -B scripts/check_encoding_readability.py --base "$BASE"',)),
+    Step("Root namespace ratchet (changed modules)",
+         ('python3 -B scripts/check_root_namespaces.py --base "$BASE"',)),
     Step("Hardness assumptions locator ratchet",
          ('python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"',)),
     Step("Reduction witness gap ratchet",
@@ -163,10 +165,11 @@ PREFLIGHT = {
 
 CI_ONLY = {
     "Restore build outputs published by bump/next":
-        "the first main push on new pins only; CI cache. check.sh runs scripts/cache/ensure.sh",
+        "pin-changing main PRs/merge groups and the first main push on new pins only; CI cache. "
+        "check.sh runs scripts/cache/ensure.sh",
     "Stop after an unconfirmed bump-cache shutdown":
-        "the first main push on new pins only; fails the job when the bump-cache download may "
-        "still be running",
+        "pin-changing main PRs/merge groups and the first main push on new pins only; fails the "
+        "job when the bump-cache download may still be running",
     "Stage bump/next cache publication":
         "manual runs on `bump/next` only; stages outputs for the bump bucket",
     "Hand off staged bump/next files to the bump publisher":
@@ -181,6 +184,8 @@ CI_ONLY = {
         "bump/next dispatches and repair PRs only; emits a warning when docbuild/guide lag on "
         "pending release-day tags while `Documentation pins` stays strict everywhere else",
     "Encoding readability report":
+        "merge groups and main pushes only; reports and always succeeds",
+    "Root namespace report":
         "merge groups and main pushes only; reports and always succeeds",
     "Projection chain report":
         "merge groups and main pushes only; reports and always succeeds",

@@ -52,7 +52,8 @@ guarantee zero underflow) at the end of every pass.
 ## Main results
 
 * `Turing.CountingStackMachine.exists_countingAuxPDA_logSpace`: end-to-end compilation from
-  `ComputableInSpace` callbacks + `O(log n)` state length + `PolyBounded` abstract clock into a
+  `ComputableInSpaceWithOutput` callbacks + `O(log n)` state length + `PolyBounded` abstract clock
+  into a
   native `CountingAuxPDA` witnessing `CountsInTimeAndSpace` in `O(log n)` work space and `poly(n)`
   all-branches time.
 -/
@@ -1363,15 +1364,15 @@ private theorem reachable_step_of_live {σ : Type*} {M : CountingStackMachine σ
 public theorem CountingStackMachine.exists_countingAuxPDA_logSpace {α σ : Type}
     {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     (M : CountingStackMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
-    (hbranches : ComputableInSpace M.branches encS encBool fun s => (encS s).length)
-    (hstackOp : ComputableInSpace M.stackOp encS encStackOp fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next (encProd encS encStepEnv) encS
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
+    (hbranches : ComputableInSpaceWithOutput M.branches encS encBool fun s => (encS s).length)
+    (hstackOp : ComputableInSpaceWithOutput M.stackOp encS encStackOp fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput M.next (encProd encS encStepEnv) encS
       fun p => (encProd encS encStepEnv p).length)
     (start : α → σ)
-    (hstart : ComputableInSpace start enc encS fun a => Nat.log2 (enc a).length + 1)
+    (hstart : ComputableInSpaceWithOutput start enc encS fun a => Nat.log2 (enc a).length + 1)
     (hsize : ∃ c, ∀ a s stk, M.Reachable (enc a) (start a) s stk →
       (encS s).length ≤ c * (Nat.log2 (enc a).length + 1))
     (time : α → ℕ)
@@ -1404,9 +1405,9 @@ public theorem CountingStackMachine.exists_countingAuxPDA_logSpace {α σ : Type
     hpassEnd := fun p =>
       QueryMachine.Simulation.passEnd_inSpace (M' := toQueryMachine M p.1 p.2)
         (by space [toQueryMachine]) hhalted
-    hflag := ComputableInSpace.budget_finite (encC := encBits)
+    hflag := ComputableInSpaceWithOutput.budget_finite (encC := encBits)
       (fun ⟨h, b, op⟩ => StackNative.stackFlagWord h b op)
-      (show ComputableInSpace
+      (show ComputableInSpaceWithOutput
         (fun p : PassState σ => (M.halted p.state, M.branches p.state, M.stackOp p.state))
         (encPass encS) (encProd encBool (encProd encBool encStackOp))
         fun p => (encPass encS p).length by space)

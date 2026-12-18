@@ -91,40 +91,66 @@ example : OVFitsWidth sampleOVPair 16 ∧ InputFits 16 (encodeOVFlat sampleOVPai
 /-- Concrete non-vacuous execution witness instantiating
 `exists_sharpPartialMatch_splitZeta_program` on `sampleRaggedYes` at word width `w = 16`,
 producing a halting `ExecutesList` run returning `[1, 2, 0, 1]`. -/
-example : ∃ (r : ℕ) (prog : Program .standard r) (steps : ℕ),
-    ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
-      ExecutesList 16 prog (.init (sampleRaggedYes.encodeFlat 2)) [1, 2, 0, 1] steps := by
+example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
+      prog.ComputesListInTime (fun _ (p : PartialMatchInstance × ℕ) => p.1.encodeFlat p.2)
+        (fun p _ =>
+          C * (p.1.db.length * (pmEffectiveDim p.1 + 1) +
+            (min p.2 (pmEffectiveDim p.1) + 1) * 3 ^ min p.2 (pmEffectiveDim p.1) *
+              2 ^ (pmEffectiveDim p.1 - min p.2 (pmEffectiveDim p.1)) +
+            p.1.queries.length *
+              (pmEffectiveDim p.1 + 2 ^ (pmEffectiveDim p.1 - min p.2 (pmEffectiveDim p.1)) + 1) +
+            1))
+        (fun p w => p.1.FitsWidth p.2 w)
+        (fun p => sharpPartialMatch p.1) ∧
+      ∃ steps, ExecutesList 16 prog (.init (sampleRaggedYes.encodeFlat 2)) [1, 2, 0, 1] steps ∧
+        steps ≤ C * 160 := by
   obtain ⟨r, C, prog, hnw, hrf, hcomp⟩ := exists_sharpPartialMatch_splitZeta_program
   have hfit : sampleRaggedYes.FitsWidth 2 16 := by decide
-  obtain ⟨steps, hexec, _⟩ := hcomp (sampleRaggedYes, 2) 16 hfit (sampleRaggedYes.inputFits 2 hfit)
+  obtain ⟨steps, hexec, htime⟩ :=
+    hcomp (sampleRaggedYes, 2) 16 hfit (sampleRaggedYes.inputFits 2 hfit)
   dsimp only at hexec
   have hout : sharpPartialMatch sampleRaggedYes = [1, 2, 0, 1] := by decide
   rw [hout] at hexec
-  exact ⟨r, prog, steps, hnw, hrf, hexec⟩
+  exact ⟨r, C, prog, hnw, hrf, hcomp, steps, hexec, htime⟩
 
 /-- Concrete non-vacuous execution witness instantiating `exists_sharpPartialMatch_subquad_program`
 on `sampleRaggedYes` at word width `w = 16`. -/
-example : ∃ (r : ℕ) (prog : Program .standard r) (steps : ℕ),
-    ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
-      ExecutesList 16 prog (.init sampleRaggedYes.encodeAutoFlat) [1, 2, 0, 1] steps := by
+example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
+      prog.ComputesListInTime (fun _ I => I.encodeAutoFlat)
+        (fun I _ =>
+          C * (I.db.length * (pmEffectiveDim I + 1) +
+            (I.optimalSplitDim + 1) * 3 ^ I.optimalSplitDim *
+              2 ^ (pmEffectiveDim I - I.optimalSplitDim) +
+            I.queries.length *
+              (pmEffectiveDim I + 2 ^ (pmEffectiveDim I - I.optimalSplitDim) + 1) + 1))
+        PartialMatchInstance.AutoFitsWidth
+        sharpPartialMatch ∧
+      ∃ steps, ExecutesList 16 prog (.init sampleRaggedYes.encodeAutoFlat) [1, 2, 0, 1] steps ∧
+        steps ≤ C * 116 := by
   obtain ⟨r, C, prog, hnw, hrf, hcomp⟩ := exists_sharpPartialMatch_subquad_program
   have hfit : sampleRaggedYes.AutoFitsWidth 16 := by decide
-  obtain ⟨steps, hexec, _⟩ := hcomp sampleRaggedYes 16 hfit (sampleRaggedYes.autoInputFits hfit)
+  obtain ⟨steps, hexec, htime⟩ := hcomp sampleRaggedYes 16 hfit (sampleRaggedYes.autoInputFits hfit)
   have hout : sharpPartialMatch sampleRaggedYes = [1, 2, 0, 1] := by decide
   rw [hout] at hexec
-  exact ⟨r, prog, steps, hnw, hrf, hexec⟩
+  exact ⟨r, C, prog, hnw, hrf, hcomp, steps, hexec, htime⟩
 
 /-- Concrete non-vacuous execution witness instantiating `exists_sharpOV_zeta_program` on
 `sampleOVPair` at word width `w = 16`, returning `[2, 3, 1]`. -/
-example : ∃ (r : ℕ) (prog : Program .standard r) (steps : ℕ),
-    ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
-      ExecutesList 16 prog (.init (encodeOVFlat sampleOVPair)) [2, 3, 1] steps := by
+example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
+      prog.ComputesListInTime (fun _ p => encodeOVFlat p)
+        (fun p _ =>
+          C * (p.left.length * (OV.dim p + 1) + (OV.dim p + 1) * 2 ^ OV.dim p +
+            p.right.length * (OV.dim p + 1) + 1))
+        OVFitsWidth
+        sharpOV ∧
+      ∃ steps, ExecutesList 16 prog (.init (encodeOVFlat sampleOVPair)) [2, 3, 1] steps ∧
+        steps ≤ C * 57 := by
   obtain ⟨r, C, prog, hnw, hrf, hcomp⟩ := exists_sharpOV_zeta_program
   have hfit : OVFitsWidth sampleOVPair 16 := by decide
-  obtain ⟨steps, hexec, _⟩ := hcomp sampleOVPair 16 hfit (ovInputFits sampleOVPair hfit)
+  obtain ⟨steps, hexec, htime⟩ := hcomp sampleOVPair 16 hfit (ovInputFits sampleOVPair hfit)
   have hout : sharpOV sampleOVPair = [2, 3, 1] := by decide
   rw [hout] at hexec
-  exact ⟨r, prog, steps, hnw, hrf, hexec⟩
+  exact ⟨r, C, prog, hnw, hrf, hcomp, steps, hexec, htime⟩
 
 /-! ## 3. Concrete subquadratic moderate-dimension witnesses (`c = 3 / 2 > log_3 4`, `< log_3 6`) -/
 

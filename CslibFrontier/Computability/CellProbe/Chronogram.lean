@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.CellProbe.Defs
+public import CslibFrontier.Computability.CellProbe.Scheme
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.Code.HammingBound
 

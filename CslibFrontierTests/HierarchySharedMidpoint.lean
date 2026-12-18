@@ -13,8 +13,9 @@ midpoint, terminal with narrower usage, and a free spectator. All suffixes are n
 The correction and dense children are the actual evaluators with genuine preparation. -/
 set_option linter.privateModule false
 namespace SharedMidpointRegression
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
-  Matrix.HierarchyParams.H4RankEnvironment
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 open scoped BigOperators
 noncomputable section
 local instance (p : Prop) : Decidable p := Classical.propDecidable p

@@ -30,7 +30,8 @@ implies that every circuit it writes has polynomial size.
 ## Main results
 
 * `Circuit.IsLogspaceUniform.polynomiallyBounded_length` bounds the full circuit encoding.
-* `LogspaceUniformDepthClass.subset_depthClass` forgets the generator and preserves the depth.
+* `LogspaceUniformDepthClass.subset_depthClass` embeds each logspace-uniform depth class in the
+  corresponding nonuniform `DepthClass`.
 * `LogspaceUniformDepthClass.mono_depth` enlarges a class along pointwise larger depth bounds.
 -/
 
@@ -71,11 +72,13 @@ most a constant multiple of `D n`. The transducer bound supplies polynomial size
   {L | ∃ (C : (n : ℕ) → Circuit σ n 1), Circuit.IsLogspaceUniform encOp C ∧ ∃ c, ∀ n,
     (C n).Computes I (single (L.slice n)) ∧ (C n).depth ≤ c * D n}
 
-/-- Forgetting the generator gives a family with the same depth bound and polynomial size. -/
+/-- Forgetting the generator gives a nonuniform family in `DepthClass I D`: polynomial size comes
+from the logspace transducer, and `C.depth ≤ c * D n` implies `C.depth ≤ c * D n + c`. -/
 theorem LogspaceUniformDepthClass.subset_depthClass {I : Interpretation σ Bool} {D : ℕ → ℕ} :
     LogspaceUniformDepthClass I encOp D ⊆ DepthClass I D := by
   rintro L ⟨C, hC, c, h⟩
-  exact ⟨c, _, hC.polynomiallyBounded_size, fun n => ⟨C n, (h n).1, (h n).2, le_rfl⟩⟩
+  exact ⟨c, _, hC.polynomiallyBounded_size,
+    fun n => ⟨C n, (h n).1, (h n).2.trans (Nat.le_add_right _ _), le_rfl⟩⟩
 
 /-- Pointwise larger depth bounds enlarge `LogspaceUniformDepthClass`. -/
 theorem LogspaceUniformDepthClass.mono_depth {I : Interpretation σ Bool} {D₁ D₂ : ℕ → ℕ}

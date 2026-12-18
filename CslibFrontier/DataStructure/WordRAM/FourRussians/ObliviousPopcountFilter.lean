@@ -606,37 +606,16 @@ private example :
           ∀ o regs, C'.decode o regs = some (regs P'.output) := by
   obtain ⟨rAux, wMin, K, C_bd, K_span, extra, build, P', hpin, hpout, hbd_log, helim⟩ :=
     randPopcountFilterFixed 1 (by norm_num : (0 : ℝ) < 1 / 2)
-  let k := max wMin (C_bd + 3)
-  let w := 2 * k
-  have hwm : wMin ≤ w := by omega
+  obtain ⟨w, hwm, hfit⟩ := exists_fits_sqrt wMin 1 (fun h => (hbd_log h).1)
   have hw_log : w ≤ logWidth 1 (2 ^ w) := by
-    simp only [logWidth, Nat.log_pow one_lt_two, one_mul]
-    omega
+    simp [logWidth, Nat.log_pow one_lt_two]
   obtain ⟨hex_bd, hb_bd⟩ := hbd_log hw_log
-  have h2k : 1 ≤ 2 ^ k := Nat.one_le_pow k 2 two_pos
-  have hsq : ((2 ^ w : ℕ) : ℝ) ^ (1 / 2 : ℝ) = ((2 ^ k : ℕ) : ℝ) := by
-    have hcast : ((2 ^ w : ℕ) : ℝ) = ((2 ^ k : ℕ) : ℝ) ^ (2 : ℕ) := by
-      push_cast
-      rw [← pow_mul, show k * 2 = w from by omega]
-    rw [hcast, ← Real.rpow_natCast, ← Real.rpow_mul (by positivity),
-      show ((2 : ℕ) : ℝ) * (1 / 2) = 1 from by norm_num, Real.rpow_one]
-  have h1w : (1 : ℝ) ≤ ((2 ^ w : ℕ) : ℝ) := by exact_mod_cast Nat.one_le_pow w 2 two_pos
+  have h1w : (1 : ℝ) ≤ ((2 ^ w : ℕ) : ℝ) := by exact_mod_cast Nat.one_le_two_pow
   have hex_r : ((extra w : ℕ) : ℝ) ≤ (C_bd : ℝ) * ((2 ^ w : ℕ) : ℝ) ^ (1 / 2 : ℝ) :=
     (max_eq_left h1w) ▸ hex_bd
   have hb_r : ((build w : ℕ) : ℝ) ≤ (C_bd : ℝ) * ((2 ^ w : ℕ) : ℝ) ^ (1 / 2 : ℝ) :=
     (max_eq_left h1w) ▸ hb_bd
-  have hex_nat : extra w ≤ C_bd * 2 ^ k := by
-    refine (Nat.cast_le (α := ℝ)).mp ?_
-    rw [Nat.cast_mul]
-    exact hsq ▸ hex_r
-  have hfit : Fits w (0 + 1 + extra w) := by
-    change 0 + 1 + extra w < 2 ^ w
-    have hk_pow : C_bd + 2 < 2 ^ k := lt_of_le_of_lt (by omega) Nat.lt_two_pow_self
-    have hmul : (C_bd + 1) * 2 ^ k < 2 ^ k * 2 ^ k :=
-      Nat.mul_lt_mul_of_pos_right (by omega) h2k
-    rw [add_mul, one_mul, ← pow_add, show k + k = w from by omega] at hmul
-    omega
-  obtain ⟨C', hsp, hsn, hsu, hip, hch, hce, hcd⟩ := helim hwm hfit
+  obtain ⟨C', hsp, hsn, hsu, hip, hch, hce, hcd⟩ := helim (base := 0) hwm (by fits)
   let ν4 : PMF (List (Sigma (popcountFilterSpec 4).Result)) :=
     (PMF.uniformOfFintype (Fin (2 ^ (4 - 1)))).map fun m =>
       [PopcountFilterOp.query 3, .query (3 ^^^ (2 ^ (4 - 1) - 1))].map fun

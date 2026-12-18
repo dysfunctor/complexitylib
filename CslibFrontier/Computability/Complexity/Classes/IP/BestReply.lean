@@ -19,7 +19,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Append
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # A best reply that is computable
@@ -365,7 +364,7 @@ theorem exists_bestReply_of_isInteractiveProof {A : Set α}
   · exact ⟨fun _ => [], 0, 0, ComputableInPolySpace.of_polyTime (ComputableInPolyTime.const []),
       fun p => isEmptyElim p.1, fun a => isEmptyElim a⟩
   let _ : Inhabited α := Classical.inhabited_of_nonempty hα
-  obtain ⟨_, k, Control, _, M, c, d, hreal⟩ := hppt
+  obtain ⟨k, Control, _, M, c, d, hreal⟩ := hppt.exists_halting_polyClock
   set fuel : α → ℕ := fun a => c * ((enc a).length + 1) ^ d
   have hfuel : ComputableInPolyTime fuel enc encUnary := by
     have hlen : ComputableInPolyTime (fun a => (enc a).length) enc encUnary := by fun_prop
@@ -374,6 +373,8 @@ theorem exists_bestReply_of_isInteractiveProof {A : Set α}
   refine ⟨_, c, d, computableInPolySpace_firstBestReply M hfuel, fun p => ?_, fun a ha => ?_⟩
   · exact BitString.mem_shortWords.mp (Interaction.firstBestReply_mem _ _ _ _ _)
   · obtain ⟨P, hP⟩ := hA.complete a ha
-    exact hP.trans (acceptProb_le_firstBestReply (fun a S oracle s => hreal a S oracle s) a P)
+    exact hP.trans (acceptProb_le_firstBestReply
+      (fun a S oracle s => by simpa only [ProbOracleComp.runWith_map] using (hreal a S oracle s).1)
+      a P)
 
 end Cslib.Complexity

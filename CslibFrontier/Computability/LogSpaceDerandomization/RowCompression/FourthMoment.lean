@@ -25,7 +25,7 @@ These elementary bounds are shared by the actual normalized-atom moment client.
 
 public section
 namespace Cslib.RowCompression
-open Finset Cslib Cslib.Probability Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
 open scoped BigOperators
 
 /-- Clipping is retained on the deterministic mean; no absolute mean-error budget is inferred. -/

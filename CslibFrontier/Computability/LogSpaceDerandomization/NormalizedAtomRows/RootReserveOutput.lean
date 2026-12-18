@@ -29,7 +29,8 @@ The underlying row/normalization assembly is adapted from Samuel Schlesinger.
 -/
 public section
 noncomputable section
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
 open Finset Cslib Cslib.Probability Cslib.RowCompression
 open scoped BigOperators
 attribute [local instance] Classical.propDecidable
@@ -159,4 +160,4 @@ theorem actualEstimatedResidual_output_from_root_budgets
       actual_conditionalChildCost_le_of_root_budgets ctx.toResidualStage children j
         (by dsimp only [ReserveOutputContext.amplification]; positivity) (hroot j hj)⟩
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

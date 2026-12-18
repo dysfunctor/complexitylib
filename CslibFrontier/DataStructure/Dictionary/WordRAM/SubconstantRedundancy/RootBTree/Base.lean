@@ -1326,8 +1326,9 @@ def btreeDeleteGenProg : BTreeSliceEnv × ℕ → Memory.Prog Unit
       let v' ← wordDeleteAtGenProg ((e.valLaneBits, loc.rank), loc.node.valsWord)
       writeBTreeNodeGenProg ((e, loc.leafIdx), ⟨m', k', v'⟩)
 
-/-- `Memory.FramedTriple` specification of `btreeDeleteGenProg`, updating `mapFn` to
-`Function.update mapFn q none` while preserving `BTreeSliceRep` and disjoint bitstream bits. -/
+/-- `Memory.FramedTriple` specification of `btreeDeleteGenProg`, exposing the abstract `btreeDelete`
+`extractBTreeSlice` equality, updating `mapFn` to `Function.update mapFn q none`, and
+preserving `BTreeSliceRep` and disjoint bitstream bits. -/
 theorem btreeDeleteGenProg_framedTriple {w totalBits nSlice q : ℕ} {e : BTreeSliceEnv}
     {s : Memory.State} {mapFn : ℕ → Option ℕ}
     (hv : BTreeEnvValid w totalBits nSlice e s) (hwf : Memory.WellFormed w s)
@@ -1336,6 +1337,8 @@ theorem btreeDeleteGenProg_framedTriple {w totalBits nSlice q : ℕ} {e : BTreeS
     Memory.FramedTriple w s (btreeDeleteGenProg (e, q)) 274 (e.writeRegion totalBits) fun _ t =>
       Memory.WellFormed w t ∧
       t.frontier = s.frontier ∧
+      extractBTreeSlice e nSlice t.mem =
+        btreeDelete e.fpBits e.valLaneBits e.tMin (extractBTreeSlice e nSlice s.mem) q ∧
       BTreeSliceRep e nSlice (extractBTreeSlice e nSlice t.mem) (Function.update mapFn q none) ∧
       (∀ off width,
         (off + width ≤ e.sliceBitOff ∨ e.sliceBitOff + btreeSliceBits e nSlice ≤ off) →
@@ -1350,7 +1353,7 @@ theorem btreeDeleteGenProg_framedTriple {w totalBits nSlice q : ℕ} {e : BTreeS
     (btreeLocateHit_ft hv hrep hq_lt).exists_eq
   unfold btreeDeleteGenProg
   rcases hloc_post with ⟨rfl, hmiss | hhit⟩
-  · obtain ⟨h0, hmap0, _, _⟩ := hmiss
+  · obtain ⟨h0, hmap0, hdel0, _⟩ := hmiss
     refine (hloc_eq.seq (c₂ := 0) (Set.empty_subset _) ?_).mono (by omega) fun _ _ h => h
     rw [hloc_res, hloc_st, ite_eq_left h0]
     framed_triple
@@ -1359,7 +1362,7 @@ theorem btreeDeleteGenProg_framedTriple {w totalBits nSlice q : ℕ} {e : BTreeS
         subst hx
         rw [Function.update_self, hmap0]) fun hx => Function.update_of_ne hx none mapFn
     rw [hupd0]
-    exact ⟨hwf, rfl, hrep, fun _ _ _ => rfl, fun _ _ => rfl⟩
+    exact ⟨hwf, rfl, hdel0.symm, hrep, fun _ _ _ => rfl, fun _ _ => rfl⟩
   · obtain ⟨h1, hl_alloc, hl_ns, _, hrc, hcnt_le, _, hkw_cnt, hvw_cnt, _, hdel, _⟩ := hhit
     set cnt := metaCount loc.node.metaWord
     have hm'_lt : 1 + 2 * (cnt - 1) < 2 ^ e.nodeMetaBits := by omega
@@ -1387,10 +1390,13 @@ theorem btreeDeleteGenProg_framedTriple {w totalBits nSlice q : ℕ} {e : BTreeS
     · omega
     · obtain ⟨ha_eq, T', hrt', hht', _, hT'⟩ :=
         btreeDelete_subtree_spec (by omega) h2t_fp ha_pos hrt hT hht.le hq_lt
-      rw [hslice, show 1 + 2 * (cnt - 1) = mkNodeMeta true (cnt - 1) by
-        simp only [mkNodeMeta, ↓reduceIte], ← hdel]
-      exact ⟨hwf', hfr', ⟨ha_eq ▸ halloc_le, Or.inr ⟨ha_eq ▸ ha_pos, T', hrt', hht' ▸ hht, hT'⟩⟩,
-        fun _ _ hd => hdisj_nd _ _ (disjoint_slice_imp_disjoint_node hl_ns hd), hmem'⟩
+      have hdel_eq : extractBTreeSlice e nSlice t.mem =
+          btreeDelete e.fpBits e.valLaneBits e.tMin (extractBTreeSlice e nSlice t₀.mem) q := by
+        rw [hslice, show 1 + 2 * (cnt - 1) = mkNodeMeta true (cnt - 1) by
+          simp only [mkNodeMeta, ↓reduceIte], ← hdel]
+      rw [hdel_eq]
+      exact ⟨hwf', hfr', rfl, ⟨ha_eq ▸ halloc_le, Or.inr ⟨ha_eq ▸ ha_pos, T', hrt', hht' ▸ hht,
+        hT'⟩⟩, fun _ _ hd => hdisj_nd _ _ (disjoint_slice_imp_disjoint_node hl_ns hd), hmem'⟩
 
 /-- Uniform `Realizes .exact` certificate for `btreeDeleteGenProg`. -/
 theorem realizes_btreeDeleteGen :
@@ -1455,8 +1461,9 @@ def btreeUpdateGenProg : BTreeSliceEnv × (ℕ × ℕ) → Memory.Prog Unit
       let v' ← wordUpdateAtGenProg (((e.valLaneBits, loc.rank), newVal), loc.node.valsWord)
       writeBTreeNodeGenProg ((e, loc.leafIdx), ⟨loc.node.metaWord, loc.node.keysWord, v'⟩)
 
-/-- `Memory.FramedTriple` specification of `btreeUpdateGenProg`, preserving `BTreeSliceRep` and
-disjoint bitstream bits under in-place conditional update of `mapFn q` to `some newVal`. -/
+/-- `Memory.FramedTriple` specification of `btreeUpdateGenProg`, exposing the abstract `btreeUpdate`
+`extractBTreeSlice` equality and preserving `BTreeSliceRep` and disjoint bitstream bits under
+in-place conditional update of `mapFn q` to `some newVal`. -/
 theorem btreeUpdateGenProg_framedTriple {w totalBits nSlice q newVal : ℕ} {e : BTreeSliceEnv}
     {s : Memory.State} {mapFn : ℕ → Option ℕ}
     (hv : BTreeEnvValid w totalBits nSlice e s) (hwf : Memory.WellFormed w s)
@@ -1467,6 +1474,8 @@ theorem btreeUpdateGenProg_framedTriple {w totalBits nSlice q newVal : ℕ} {e :
       fun _ t =>
         Memory.WellFormed w t ∧
         t.frontier = s.frontier ∧
+        extractBTreeSlice e nSlice t.mem =
+          btreeUpdate e.fpBits e.valLaneBits e.tMin (extractBTreeSlice e nSlice s.mem) q newVal ∧
         BTreeSliceRep e nSlice (extractBTreeSlice e nSlice t.mem) mapFn' ∧
         (∀ off width,
           (off + width ≤ e.sliceBitOff ∨ e.sliceBitOff + btreeSliceBits e nSlice ≤ off) →
@@ -1478,12 +1487,12 @@ theorem btreeUpdateGenProg_framedTriple {w totalBits nSlice q newVal : ℕ} {e :
     (btreeLocateHit_ft hv hrep hq_lt).exists_eq
   unfold btreeUpdateGenProg
   rcases hloc_post with ⟨rfl, hmiss | hhit⟩
-  · obtain ⟨h0, hmap0, _, _⟩ := hmiss
+  · obtain ⟨h0, hmap0, _, hupd0⟩ := hmiss
     refine (hloc_eq.seq (c₂ := 0) (Set.empty_subset _) ?_).mono (by omega) fun _ _ h => h
     rw [hloc_res, hloc_st, ite_eq_left h0]
     framed_triple
     rw [hmap0]
-    exact ⟨hwf, rfl, hrep, fun _ _ _ => rfl, fun _ _ => rfl⟩
+    exact ⟨hwf, rfl, (hupd0 newVal).symm, hrep, fun _ _ _ => rfl, fun _ _ => rfl⟩
   · obtain ⟨h1, hl_alloc, hl_ns, hnd_eq, hrc, hcnt_le, hm_nd, hkw_cnt, hvw_cnt, hmap1, _, hupd⟩ :=
       hhit
     obtain ⟨halloc_le, ⟨ha0, _⟩ | ⟨ha_pos, T, hrt, hht, hT⟩⟩ := hrep
@@ -1507,9 +1516,13 @@ theorem btreeUpdateGenProg_framedTriple {w totalBits nSlice q newVal : ℕ} {e :
       refine hwr.mono le_rfl fun _ t ⟨hwf', hfr', hslice, hdisj_nd, hmem'⟩ => ?_
       obtain ⟨ha_eq, T', hrt', hht', _, hT'⟩ :=
         btreeUpdate_subtree_spec (by omega) h2t_fp ha_pos hrt hT hht.le hq_lt hval
-      rw [hslice, ← hupd newVal]
-      exact ⟨hwf', hfr', ⟨ha_eq ▸ halloc_le, Or.inr ⟨ha_eq ▸ ha_pos, T', hrt', hht' ▸ hht, hT'⟩⟩,
-        fun _ _ hd => hdisj_nd _ _ (disjoint_slice_imp_disjoint_node hl_ns hd), hmem'⟩
+      have hupd_eq : extractBTreeSlice e nSlice t.mem =
+          btreeUpdate e.fpBits e.valLaneBits e.tMin
+            (extractBTreeSlice e nSlice t₀.mem) q newVal :=
+        hslice.trans (hupd newVal).symm
+      rw [hupd_eq]
+      exact ⟨hwf', hfr', rfl, ⟨ha_eq ▸ halloc_le, Or.inr ⟨ha_eq ▸ ha_pos, T', hrt', hht' ▸ hht,
+        hT'⟩⟩, fun _ _ hd => hdisj_nd _ _ (disjoint_slice_imp_disjoint_node hl_ns hd), hmem'⟩
 
 /-- Uniform `Realizes .exact` certificate for `btreeUpdateGenProg`. -/
 theorem realizes_btreeUpdateGen :
@@ -1641,11 +1654,11 @@ private example :
         readBitsAt e.streamBase off width 128 s3.mem =
           readBitsAt e.streamBase off width 128 s1.mem) := by
   obtain ⟨s1, hv1, hwf1, hrep1⟩ := btree_nonempty_witness
-  obtain ⟨_, s2, _, _, hupd, _, hwf2, hfr2, hrep2, hdisj1, _⟩ :=
+  obtain ⟨_, s2, _, _, hupd, _, hwf2, hfr2, -, hrep2, hdisj1, _⟩ :=
     (btreeUpdateGenProg_framedTriple (q := 3) (newVal := 9)
       hv1 hwf1 hrep1 (by decide) (by decide : 9 < 2 ^ 6)).exists_eq
   have hv2 := hv1.of_frontier hfr2.symm.le
-  obtain ⟨_, s3, _, _, hdel, _, _, hfr3, hrep3, hdisj2, _⟩ :=
+  obtain ⟨_, s3, _, _, hdel, _, _, hfr3, -, hrep3, hdisj2, _⟩ :=
     (btreeDeleteGenProg_framedTriple (q := 3) hv2 hwf2 hrep2 (by decide)).exists_eq
   have hv3 := hv2.of_frontier hfr3.symm.le
   have hne : s2.mem ≠ s1.mem := by

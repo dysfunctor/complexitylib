@@ -54,7 +54,8 @@ pipeline (`TC0NWReconstruction`) with `FP` multi-output hardness sources (`ttSli
 1. **Universal per-instance black-box NW `TC⁰`-PRG
    (`exists_quasipolyTargetedTC0PRG_of_instanceWise_tc0_hard`):**
    Given any `F ∈ FP` (`ComputableInPolyTime F encBits encBits`) and blowup constant `C_ell`,
-   constructs a single deterministic `ComputableInO` generator (taking `M` in unary via `encUnary`)
+   constructs a single deterministic `ComputableInOWithOutput` generator (taking `M` in unary via
+   `encUnary`)
    enumerating `NisanWigderson.generator` outputs on `multilinearXorFun (ttSlice F y) M`
    (`y = padSentinel x (2 ^ ℓ₀)` when `x.length + 1 ≤ 2 ^ ℓ₀`, `ℓ₀ = C_ell * (⌊log₂ M⌋ + 1)`) in
    time and space `O(2 ^ (c * (⌊log₂ M⌋ + 1) ^ 8) * (|x| + 1) ^ c)` with seed length
@@ -101,7 +102,7 @@ open Cslib Cslib.BinaryField Cslib.BitString Cslib.Circuits Cslib.Circuits.Boole
 open Cslib.Complexity Cslib.Crypto.PRG Cslib.Crypto.PRG.NisanWigderson Cslib.HardnessEncoding
 open Turing.MultiTapeTM Filter Finset
 
-attribute [local irreducible] ComputableInO
+attribute [local irreducible] ComputableInOWithOutput
 
 /-! ### Sentinel padding to exact power-of-two truth-table lengths -/
 
@@ -787,7 +788,8 @@ private theorem fpNW_quasipoly_bound (C_ell C₁ D₁ : ℕ) (p : List Bool × �
 
 /-- **Per-instance black-box NW `TC⁰`-PRG from an `FP` multi-output source**:
 for any `F ∈ FP` (`ComputableInPolyTime F encBits encBits`) and blowup constant `C_ell`, builds a
-single deterministic `ComputableInO` generator (taking `M` in unary via `encUnary`) enumerating
+single deterministic `ComputableInOWithOutput` generator (taking `M` in unary via `encUnary`)
+enumerating
 `NisanWigderson.generator` outputs on `multilinearXorFun (ttSlice F y) M`
 (`y = padSentinel x (2 ^ ℓ₀)` when `x.length + 1 ≤ 2 ^ ℓ₀`, `ℓ₀ = C_ell * (⌊log₂ M⌋ + 1)`) in time
 and space `O(2 ^ (c * (⌊log₂ M⌋ + 1) ^ 8) * (|x| + 1) ^ c)` with seed length
@@ -831,7 +833,7 @@ theorem exists_quasipolyTargetedTC0PRG_of_instanceWise_tc0_hard
                 (multilinearXorFun (fun i => ttSlice F y fun j =>
                   i (Fin.cast (by rw [length_padSentinel hx, Nat.log_pow Nat.one_lt_two]) j)) M)
                 (BitString.ofList ℓ_seed z)))) ∧
-      ComputableInO G_out (encProd encBits encUnary) (encList encBits)
+      ComputableInOWithOutput G_out (encProd encBits encUnary) (encList encBits)
         (fun p => K * 2 ^ (c * (Nat.log 2 p.2 + 1) ^ 8) * (p.1.length + 1) ^ c + K)
         (fun p => K * 2 ^ (c * (Nat.log 2 p.2 + 1) ^ 8) * (p.1.length + 1) ^ c + K) := by
   let ν : List Bool × ℕ → ℕ := fun p => fpSeedNu C_ell p.2
@@ -990,7 +992,8 @@ private theorem exists_quasipoly_seedDecider_of_FP_tc0_hard
     (hV : ComputableInPolyTime V (encProd enc encBits) encBool) :
     ∃ (f : α → Bool) (T : ℕ → ℕ),
       QuasipolynomiallyBounded T ∧
-      ComputableInO f enc encBool (fun x => T (enc x).length) (fun x => T (enc x).length) ∧
+      ComputableInOWithOutput f enc encBool (fun x => T (enc x).length)
+        (fun x => T (enc x).length) ∧
       ∀ x ans, BoundedErrorAt enc p V x ans → f x = ans := by
   let F' : List Bool → List Bool := fun w => F (List.replicate w.length false)
   have hF' : ComputableInPolyTime F' encBits encBits := hF.comp (by polytime)

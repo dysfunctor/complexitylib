@@ -20,21 +20,21 @@ nor result type requires an inhabitant.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.finite_cases`: dispatch within a budget.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.finite_cases`: dispatch within a budget.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- A fixed finite tag selects a branch within the common budget, with the original input captured.
 This also handles an empty tag type (and hence an empty input type). -/
 theorem finite_cases {α β Tag : Type} [Finite Tag]
     {input : α ↪ List Bool} {output : β ↪ List Bool} {tagEncoding : Tag ↪ List Bool}
     {tag : α → Tag} {branch : Tag → α → β} {S : α → ℕ}
-    (htag : ComputableInSpace tag input tagEncoding S)
-    (hbranch : ∀ choice, ComputableInSpace (branch choice) input output S) :
-    ComputableInSpace (fun a => branch (tag a) a) input output S := by
+    (htag : ComputableInSpaceWithOutput tag input tagEncoding S)
+    (hbranch : ∀ choice, ComputableInSpaceWithOutput (branch choice) input output S) :
+    ComputableInSpaceWithOutput (fun a => branch (tag a) a) input output S := by
   classical
   let _ := Fintype.ofFinite Tag
   cases isEmpty_or_nonempty Tag with
@@ -43,7 +43,7 @@ theorem finite_cases {α β Tag : Type} [Finite Tag]
     exact (of_finite fun a => branch (tag a) a).weaken (.of_le fun a => isEmptyElim a)
   | inr hnonempty =>
     let fallback := Classical.choice hnonempty
-    have hselect (tags : List Tag) : ComputableInSpace (fun a =>
+    have hselect (tags : List Tag) : ComputableInSpaceWithOutput (fun a =>
         tags.foldr (fun choice rest => if tag a = choice then branch choice a else rest)
           (branch fallback a)) input output S := by
       induction tags with
@@ -58,8 +58,8 @@ theorem finite_cases {α β Tag : Type} [Finite Tag]
 /-- Check all predicates indexed by a fixed list within their common workspace budget. -/
 theorem budget_listAll {α ι : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     (l : List ι) {f : ι → α → Bool}
-    (hf : ∀ i, ComputableInSpace (f i) enc encBool S) :
-    ComputableInSpace (fun a => (l.map fun i => f i a).all id) enc encBool S := by
+    (hf : ∀ i, ComputableInSpaceWithOutput (f i) enc encBool S) :
+    ComputableInSpaceWithOutput (fun a => (l.map fun i => f i a).all id) enc encBool S := by
   induction l with
   | nil => exact budget_const true
   | cons i l ih => exact budget_boolAnd (hf i) ih
@@ -67,10 +67,10 @@ theorem budget_listAll {α ι : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 /-- Check whether any predicate indexed by a fixed list holds within their common budget. -/
 theorem budget_listAny {α ι : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     (l : List ι) {f : ι → α → Bool}
-    (hf : ∀ i, ComputableInSpace (f i) enc encBool S) :
-    ComputableInSpace (fun a => l.any fun i => f i a) enc encBool S := by
+    (hf : ∀ i, ComputableInSpaceWithOutput (f i) enc encBool S) :
+    ComputableInSpaceWithOutput (fun a => l.any fun i => f i a) enc encBool S := by
   induction l with
   | nil => exact budget_const false
   | cons i l ih => exact budget_boolOr (hf i) ih
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

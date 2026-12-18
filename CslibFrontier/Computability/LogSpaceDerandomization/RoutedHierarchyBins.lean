@@ -42,7 +42,8 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {V Ω : Type*} [Fintype V] [Fintype Ω]
   (Y Ya Yt : Ω → V → Prop)
@@ -414,4 +415,4 @@ theorem sum_expect_hierarchy_routed_bins {Ω : Type*} [Fintype Ω]
   ring
 
 end Hierarchy
-end Matrix
+end Cslib.LogSpaceDerandomization

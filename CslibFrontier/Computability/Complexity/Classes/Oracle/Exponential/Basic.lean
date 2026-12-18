@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
+public import CslibFrontier.Computability.Probabilistic.Oracle
 
 /-!
 # Exponential oracle-clock contract

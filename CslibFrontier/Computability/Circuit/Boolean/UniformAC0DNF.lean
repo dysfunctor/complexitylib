@@ -134,7 +134,7 @@ private theorem code_clauseGate {N : ℕ} (act : Bool) (l : List (Fin N × Bool)
 /-- Depth-3 unbounded-fan-in DNF circuit with `M` clauses on `N` Boolean inputs. -/
 def dnfCircuit (M : ℕ) (active : Fin M → ℕ → Bool)
     (lits : Fin M → (N : ℕ) → List (Fin N × Bool)) (N : ℕ) : Circuit signature N 1 :=
-  ((Circuit.oneGate (Op.or M) id).comp
+  ((Circuit.oneGate (Op.or M) (id : Fin M → Fin M)).comp
     (Circuit.pi fun j : Fin M => clauseGate (active j N) (lits j N))).comp (negLayer N)
 
 /-- `dnfCircuit` evaluates to `true` iff some active clause has all its literals satisfied. -/

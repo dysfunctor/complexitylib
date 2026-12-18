@@ -25,7 +25,7 @@ set_option linter.privateModule false
 
 namespace SpaceContextTest
 
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 abbrev encReg : List Bool × List Bool ↪ List Bool := encProd encBits encBits
 
@@ -42,35 +42,35 @@ example : step (([false, false], [true, true]), [false, true]) =
     step (([true, true], [false, false]), []) = none := by decide
 
 theorem step_inSpace :
-    ComputableInSpace step (encProd encReg encBits) (encSilentOption encReg) budget := by
+    ComputableInSpaceWithOutput step (encProd encReg encBits) (encSilentOption encReg) budget := by
   have hreg := budget_registers (encR := encReg) (encA := encBits) (Bs := budget) (.refl _)
-  have hbit : ComputableInSpace
+  have hbit : ComputableInSpaceWithOutput
       (fun p : (List Bool × List Bool) × List Bool => p.2[ofBits p.1.1]?)
       (encProd encReg encBits) (encSilentOption encBool) budget :=
     budget_inputBit (budget_ofBits hreg.fst') (.refl _)
   space [step]
 
 example {α : Type} (encA : α ↪ List Bool) (test : α → List Bool → Bool)
-    (htest : ComputableInSpace (fun p : List Bool × α => test p.2 p.1)
+    (htest : ComputableInSpaceWithOutput (fun p : List Bool × α => test p.2 p.1)
       (encProd encBits encA) encBool
       fun p => (encBits p.1).length + Nat.log2 (encA p.2).length) :
-    ComputableInSpace (fun p : List Bool × α => !(test p.2 p.1))
+    ComputableInSpaceWithOutput (fun p : List Bool × α => !(test p.2 p.1))
       (encProd encBits encA) encBool
       fun p => (encBits p.1).length + Nat.log2 (encA p.2).length := by
   have hlen := budget_inputLength (encR := encBits) (encA := encA)
     (Bs := fun p => (encBits p.1).length + Nat.log2 (encA p.2).length) (.refl _)
   space
 
-example {S : List Bool → ℕ} : ComputableInSpace
+example {S : List Bool → ℕ} : ComputableInSpaceWithOutput
     (fun p : (List Bool × List Bool) × List Bool => (Cslib.BitString.increment p.1.1, p.1.2))
     (encProd encReg encBits) encReg
     fun p => (encReg p.1).length + S p.2 + Nat.log2 (encBits p.2).length := by
   space
 
 example {g : List Bool × List Bool → ℕ}
-    (hg : ComputableInSpace g (encProd encBits encBits) encUnary
+    (hg : ComputableInSpaceWithOutput g (encProd encBits encBits) encUnary
       fun q => (encBits q.1).length + Nat.log2 (encBits q.2).length) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : (List Bool × List Bool) × List Bool => (p.1.2 ++ p.1.1, g (p.1.1, p.2)))
       (encProd encReg encBits) (encProd encBits encNat) budget := by
   have hsub := budget_subst (encR := encReg) (Bs := budget) hg
@@ -78,11 +78,12 @@ example {g : List Bool × List Bool → ℕ}
     (.of_le fun p => by simp only [budget, length_encProd]; omega)
   space
 
-example : ComputableInSpace
+example : ComputableInSpaceWithOutput
     (fun p : ℕ × List Bool => (List.replicate p.1 false, p.2.length, 7))
     (encProd encUnary encBits) (encProd encBits (encProd encNat encNat))
     fun p => (encUnary p.1).length + Nat.log2 (encBits p.2).length := by
-  have hlen : ComputableInSpace (fun p : ℕ × List Bool => p.2.length) (encProd encUnary encBits)
+  have hlen :
+    ComputableInSpaceWithOutput (fun p : ℕ × List Bool => p.2.length) (encProd encUnary encBits)
       encNat fun p => (encUnary p.1).length + Nat.log2 (encBits p.2).length :=
     budget_inputLength (.refl _)
   space
@@ -90,7 +91,8 @@ example : ComputableInSpace
 -- The registers are not available under a budget that does not cover them.
 example (_S : ℕ × List Bool → ℕ) : True := by
   fail_if_success
-    have : ComputableInSpace (fun p : ℕ × List Bool => p.1 + 1) (encProd encNat encBits) encNat
+    have :
+      ComputableInSpaceWithOutput (fun p : ℕ × List Bool => p.1 + 1) (encProd encNat encBits) encNat
         _S := by space
   trivial
 
@@ -98,28 +100,29 @@ end SpaceContextTest
 
 namespace SpaceIndexedLists
 
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {α : Type} {encIn : α ↪ List Bool} {S : α → ℕ}
   {l : α → List ℕ} {i j v : α → ℕ}
 
-example (hl : ComputableInSpace l encIn (encList encNat) S)
-    (hi : ComputableInSpace i encIn encNat S)
-    (hj : ComputableInSpace j encIn encNat S)
-    (hv : ComputableInSpace v encIn encNat S) :
-    ComputableInSpace (fun x => (l x).getD (i x) 0) encIn encNat S ∧
-    ComputableInSpace (fun x => (l x).set (i x) (v x)) encIn (encList encNat) S ∧
-    ComputableInSpace (fun x => (l x).set (i x) ((l x).getD (j x) 0))
+example (hl : ComputableInSpaceWithOutput l encIn (encList encNat) S)
+    (hi : ComputableInSpaceWithOutput i encIn encNat S)
+    (hj : ComputableInSpaceWithOutput j encIn encNat S)
+    (hv : ComputableInSpaceWithOutput v encIn encNat S) :
+    ComputableInSpaceWithOutput (fun x => (l x).getD (i x) 0) encIn encNat S ∧
+    ComputableInSpaceWithOutput (fun x => (l x).set (i x) (v x)) encIn (encList encNat) S ∧
+    ComputableInSpaceWithOutput (fun x => (l x).set (i x) ((l x).getD (j x) 0))
       encIn (encList encNat) S :=
   ⟨by space, by space, by space⟩
 
 /--
-No theorems found for `i` in order to prove `ComputableInSpace (fun a => i a) encIn encNat S`
+No theorems found for `i` in order to prove
+`ComputableInSpaceWithOutput (fun a => i a) encIn encNat S`
 -/
 #guard_msgs (whitespace := lax, substring := true) in
-example (hl : ComputableInSpace l encIn (encList encNat) S)
-    (hv : ComputableInSpace v encIn encNat S) :
-    ComputableInSpace (fun x => (l x).set (i x) (v x)) encIn (encList encNat) S := by
+example (hl : ComputableInSpaceWithOutput l encIn (encList encNat) S)
+    (hv : ComputableInSpaceWithOutput v encIn encNat S) :
+    ComputableInSpaceWithOutput (fun x => (l x).set (i x) (v x)) encIn (encList encNat) S := by
   space
 
 end SpaceIndexedLists

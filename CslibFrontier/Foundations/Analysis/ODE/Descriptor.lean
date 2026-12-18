@@ -315,10 +315,6 @@ private theorem P₂_E_mulVec (z : ι → ℝ) : D.P₂ *ᵥ (S.E *ᵥ z) = 0 :=
   rw [mulVec_mulVec, P₂_mul_E, zero_mulVec]
 
 omit [Fintype m] in
-private theorem P₁_F_mulVec (z : ι → ℝ) : D.P₁ *ᵥ (S.F *ᵥ z) = D.A *ᵥ (D.Q₁' *ᵥ z) := by
-  rw [mulVec_mulVec, mulVec_mulVec, P₁_mul_F]
-
-omit [Fintype m] in
 private theorem P₂_F_mulVec (z : ι → ℝ) : D.P₂ *ᵥ (S.F *ᵥ z) = D.Q₂' *ᵥ z := by
   rw [mulVec_mulVec, P₂_mul_F]
 

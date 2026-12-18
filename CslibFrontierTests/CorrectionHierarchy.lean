@@ -11,7 +11,7 @@ import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionHierarchy
 
 namespace CslibFrontierTests.CorrectionHierarchy
 
-open Matrix
+open Matrix Cslib.LogSpaceDerandomization
 
 /-- A walk on three time layers: from `0` to `1` and from `1` to `2`, each with probability
 `1 / 2`; it stops otherwise. -/

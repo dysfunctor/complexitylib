@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.FeistelPerm
 public import CslibFrontier.DataStructure.Dictionary.Minimap
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 public import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
-import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -378,35 +377,32 @@ theorem branchFactor_pos (ℓ : ℕ) : 0 < P.branchFactor ℓ :=
   Nat.two_pow_pos _
 
 /-- Lower load threshold `nLow ℓ` (`cap - 1` at `0`, `nFloor ℓ - delta ℓ` for `ℓ ≥ 1`). -/
-@[expose]
+@[expose, scoped grind =]
 def nLow (ℓ : ℕ) : ℕ :=
   if ℓ = 0 then P.cap - 1 else P.nFloor ℓ - P.delta ℓ
 
 /-- Upper load threshold `nHigh ℓ` (`cap` at `0`, `nFloor ℓ + delta ℓ` for `ℓ ≥ 1`). -/
-@[expose]
+@[expose, scoped grind =]
 def nHigh (ℓ : ℕ) : ℕ :=
   if ℓ = 0 then P.cap else P.nFloor ℓ + P.delta ℓ
 
 /-- Waiting-list capacity `2 * delta ℓ` at level `ℓ ≥ 2` (`nHigh ℓ - nLow ℓ = 2 * delta ℓ`). -/
-@[expose]
+@[expose, scoped grind =]
 def waitCap (ℓ : ℕ) : ℕ :=
   2 * P.delta ℓ
 
 theorem nLow_pos {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) : 1 ≤ P.nLow ℓ := by
-  unfold nLow
-  split_ifs with h0
-  · exact Nat.le_sub_one_of_lt P.two_le_cap
-  · exact Nat.sub_pos_of_lt (P.delta_lt_nFloor ℓ (Nat.pos_of_ne_zero h0) hℓ)
+  have := P.two_le_cap
+  have := P.delta_lt_nFloor ℓ
+  grind
 
 theorem nLow_le_nHigh (ℓ : ℕ) : P.nLow ℓ ≤ P.nHigh ℓ := by
-  dsimp only [nLow, nHigh]
-  split_ifs <;> omega
+  grind
 
 theorem nHigh_sub_nLow {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
     P.nHigh ℓ - P.nLow ℓ = P.waitCap ℓ := by
-  have hd := P.delta_lt_nFloor ℓ h1 hℓ
-  simp only [nHigh, nLow, waitCap, Nat.ne_of_gt h1, ↓reduceIte]
-  omega
+  have := P.delta_lt_nFloor ℓ h1 hℓ
+  grind
 
 /-- Quotient remainder bit-shift `I_ℓ - s_ℓ - I_{ℓ + 1}` on edge `ℓ → ℓ + 1`. -/
 @[expose, wram_arith]
@@ -480,7 +476,7 @@ def idCompRightUniv (ℓ : ℕ) : ℕ :=
 
 /-- Node storage capacity `m_ℓ` (`nHigh 1 - B_1 * nLow 2` at `ℓ = 1`,
 `nLow ℓ - B_ℓ * nLow (ℓ + 1)` for `2 ≤ ℓ < depth`, and `nLow depth` at `ℓ = depth`). -/
-@[expose]
+@[expose, scoped grind =]
 def tableCap (ℓ : ℕ) : ℕ :=
   if ℓ = 1 then P.nHigh 1 - P.branchFactor 1 * P.nLow 2
   else if ℓ < P.depth then P.nLow ℓ - P.branchFactor ℓ * P.nLow (ℓ + 1)
@@ -506,17 +502,18 @@ theorem numNodes_two_mul_nLow_two_le_cap : P.numNodes 2 * P.nLow 2 ≤ P.cap := 
 `B_ℓ * nLow (ℓ + 1) ≤ nLow ℓ` for `2 ≤ ℓ < depth`. -/
 theorem branchFactor_mul_nLow_succ_le_nLow {ℓ : ℕ} (h1 : 2 ≤ ℓ) (hlt : ℓ < P.depth) :
     P.branchFactor ℓ * P.nLow (ℓ + 1) ≤ P.nLow ℓ := by
-  dsimp only [nLow, branchFactor]
-  rw [ite_eq_right (by omega), ite_eq_right (by omega)]
-  exact P.inner_cap_le ℓ h1 hlt
+  have := P.inner_cap_le ℓ h1 hlt
+  grind [branchFactor]
 
 /-- Inner table capacity identity:
 `tableCap ℓ + B_ℓ * nLow (ℓ + 1) = nLow ℓ` for `2 ≤ ℓ < depth`. -/
 theorem tableCap_add_branchFactor_mul_nLow_succ {ℓ : ℕ} (h1 : 2 ≤ ℓ) (hlt : ℓ < P.depth) :
     P.tableCap ℓ + P.branchFactor ℓ * P.nLow (ℓ + 1) = P.nLow ℓ := by
-  dsimp only [tableCap]
-  rw [ite_eq_right (by omega), ite_eq_left hlt,
-    Nat.sub_add_cancel (P.branchFactor_mul_nLow_succ_le_nLow h1 hlt)]
+  have := P.branchFactor_mul_nLow_succ_le_nLow h1 hlt
+  grind
+
+scoped grind_pattern two_le_cap => self.cap
+scoped grind_pattern two_le_depth => self.depth
 
 /-- Telescoping slot identity across inner levels `2 .. depth - 1` and leaf level `depth`:
 `N_depth * nLow depth + ∑_{ℓ ∈ Ico 2 depth} N_ℓ * tableCap ℓ = N_2 * nLow 2`. -/

@@ -23,25 +23,31 @@ import Mathlib.Tactic.Ring
 /-!
 # Single-pass streaming fold, list fold, and stream-run utilities
 
-Wraps `ComputableTidilyInTimeAndSpace.streamFold_pair_sum` into a `ComputableInO` certificate for
+Wraps `ComputableTidilyInTimeAndSpace.streamFold_pair_sum` into a `ComputableInOWithOutput`
+certificate for
 folding a polynomial-time transition `next : σ × α → σ` over a framed pair `(init, elems)` and
 applying a polynomial-time finalizer `finish : σ → ω` to the final state without copying `elems`,
 in time `O((|elems| + 1) * (lMax + 1) ^ D)` and space `O((lMax + 1) ^ D)`. Also provides
 streaming summation `streamSum` over framed binary naturals, `streamRun`, `streamRun_streamEmit`,
-`streamState_inv_exact`, the generic `ComputableInO.listFoldl` specialization, symmetric weakening
-`ComputableInO.weaken_same`, linear-time bit-to-nat list conversion `ComputableInO.bitsToNats`, and
+`streamState_inv_exact`, the generic `ComputableInOWithOutput.listFoldl` specialization, symmetric
+weakening
+`ComputableInOWithOutput.weaken_same`, linear-time bit-to-nat list conversion
+`ComputableInOWithOutput.bitsToNats`, and
 polynomial scaling helper `pow_scale_le_of_pos`.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.streamFold_pair_final`: single-pass `ComputableInO` streaming
+* `Turing.MultiTapeTM.ComputableInOWithOutput.streamFold_pair_final`: single-pass
+  `ComputableInOWithOutput` streaming
   `foldl` returning `finish (p.2.foldl (fun s a => next (s, a)) p.1)`.
-* `Turing.MultiTapeTM.ComputableInO.streamSum`: single-pass `ComputableInO` streaming `List.sum`
+* `Turing.MultiTapeTM.ComputableInOWithOutput.streamSum`: single-pass `ComputableInOWithOutput`
+  streaming `List.sum`
   over framed binary naturals.
-* `Turing.MultiTapeTM.ComputableInO.listFoldl`: single-pass `ComputableInO` `List.foldl` with
+* `Turing.MultiTapeTM.ComputableInOWithOutput.listFoldl`: single-pass `ComputableInOWithOutput`
+  `List.foldl` with
   prefix state-size and element-size accounting.
-* `Turing.MultiTapeTM.ComputableInO.weaken_same`: symmetric time/space weakening.
-* `Turing.MultiTapeTM.ComputableInO.bitsToNats`: linear-time `List.map Bool.toNat`.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.weaken_same`: symmetric time/space weakening.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.bitsToNats`: linear-time `List.map Bool.toNat`.
 * `Turing.MultiTapeTM.streamRun`, `.streamRun_streamEmit`, `.streamState_inv_exact`: functional
   list-emitting stream runner and exact-step invariant induction over `streamState`.
 * `Turing.MultiTapeTM.pow_scale_le_of_pos`: polynomial-power scaling helper.
@@ -49,11 +55,12 @@ polynomial scaling helper `pow_scale_le_of_pos`.
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 open Encodings Internal.NativeCompiler
 
-/-- Single-pass linear-in-length `ComputableInO` streaming `foldl` returning `finish` of the final
+/-- Single-pass linear-in-length `ComputableInOWithOutput` streaming `foldl` returning `finish` of
+the final
 state, with polynomial-time `next` and `finish` and uniform element/state size bound `lMax`. -/
 theorem streamFold_pair_final {α σ ω : Type}
     {encA : α ↪ List Bool} {encS : σ ↪ List Bool} {encOut : ω ↪ List Bool}
@@ -63,7 +70,9 @@ theorem streamFold_pair_final {α σ ω : Type}
     {lMax : σ × List α → ℕ}
     (hS : ∀ p j, j ≤ p.2.length → (encS (streamState p.1 next p.2 j)).length ≤ lMax p)
     (hA : ∀ p j (hj : j < p.2.length), (encA p.2[j]).length ≤ lMax p) :
-    ∃ D : ℕ, ComputableInO (fun p : σ × List α => finish (p.2.foldl (fun s a => next (s, a)) p.1))
+    ∃ D : ℕ,
+      ComputableInOWithOutput
+      (fun p : σ × List α => finish (p.2.foldl (fun s a => next (s, a)) p.1))
       (encProd encS (encList encA)) encOut
       (fun p => (p.2.length + 1) * (lMax p + 1) ^ D)
       (fun p => (lMax p + 1) ^ D) := by
@@ -149,7 +158,7 @@ theorem streamFold_pair_final {α σ ω : Type}
     exact (hcfo _).trans (Nat.mul_le_mul_left cfo
       ((Nat.pow_le_pow_left (Nat.add_le_add_right hs 1) dfo).trans
         (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))))
-  refine ⟨D, ComputableInO.of_bounds hc
+  refine ⟨D, ComputableInOWithOutput.of_bounds hc
     (c * (cf + K + 6) + cfo + 1) (fun p => ?_) (fun p => ?_) (fun p => ?_)⟩
   · simp only [Finset.sum_const, Finset.card_range, smul_eq_mul]
     have h1 : lMax p + 1 ≤ (lMax p + 1) ^ D := Nat.le_self_pow (by omega) _
@@ -206,7 +215,7 @@ private theorem foldl_add_eq (xs : List ℕ) (a : ℕ) : xs.foldl (· + ·) a = 
 `O(|encList encNat L| + (|L| + 1) * (|L|.size + maxElemLen + 1) ^ D)` and space
 `O(|encList encNat L| + (|L|.size + maxElemLen + 1) ^ D)`. -/
 theorem streamSum :
-    ∃ D : ℕ, ComputableInO List.sum (encList encNat) encNat
+    ∃ D : ℕ, ComputableInOWithOutput List.sum (encList encNat) encNat
       (fun L => (encList encNat L).length +
         (L.length + 1) * (L.length.size + listMax (fun x => (encNat x).length) L + 1) ^ D)
       (fun L => (encList encNat L).length +
@@ -236,7 +245,8 @@ theorem streamSum :
     fun p j hj => by
       have := le_listMax (f := fun x => (encNat x).length) (List.getElem_mem hj)
       dsimp only [lMax]; omega
-  have hcomp := (hfold.comp ((ComputableInO.constZero (0 : ℕ)).prod ComputableInO.id'))
+  have hcomp :=
+    (hfold.comp ((ComputableInOWithOutput.constZero (0 : ℕ)).prod ComputableInOWithOutput.id'))
     |>.of_enc_eq fun L => congrArg encNat (by simpa using (foldl_add_eq L 0).symm)
   have hpow (L : List ℕ) : (lMax (0, L) + 1 + 1) ^ D ≤
       2 ^ D * (L.length.size + listMax (fun x => (encNat x).length) L + 1) ^ D := by
@@ -254,17 +264,18 @@ theorem streamSum :
       ⟨2 ^ D, fun L => (hpow L).trans
         (Nat.mul_le_mul_left _ ((Nat.le_add_left _ _).trans (Nat.le_succ _)))⟩
 
-/-- Symmetric time/space weakening for `ComputableInO`. -/
+/-- Symmetric time/space weakening for `ComputableInOWithOutput`. -/
 theorem weaken_same {α β : Type*} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {f : α → β} {T T' : α → ℕ} (h : ComputableInO f encA encB T T) (c : ℕ)
-    (hb : ∀ a, T a ≤ c * (T' a + 1)) : ComputableInO f encA encB T' T' :=
+    {f : α → β} {T T' : α → ℕ} (h : ComputableInOWithOutput f encA encB T T) (c : ℕ)
+    (hb : ∀ a, T a ≤ c * (T' a + 1)) : ComputableInOWithOutput f encA encB T' T' :=
   h.weaken ⟨c, hb⟩ ⟨c, hb⟩
 
-/-- Generic single-pass `List.foldl` in `ComputableInO` with prefix state-size and element-size
+/-- Generic single-pass `List.foldl` in `ComputableInOWithOutput` with prefix state-size and
+element-size
 accounting, derived directly from `streamFold_pair_final`. -/
 theorem listFoldl {α σ : Type} {encA : α ↪ List Bool} {encS : σ ↪ List Bool}
     (step : σ × α → σ) (hstep : ComputableInPolyTime step (encProd encS encA) encS) :
-    ∃ d : ℕ, ComputableInO
+    ∃ d : ℕ, ComputableInOWithOutput
       (fun q : σ × List α => q.2.foldl (fun s a => step (s, a)) q.1)
       (encProd encS (encList encA)) encS
       (fun q => (encProd encS (encList encA) q).length +
@@ -317,7 +328,7 @@ private theorem closeTruePairsT_bitsDoubleTrueT (bs : List Bool) :
 /-- Converting `bs : List Bool` to `bs.map Bool.toNat` runs in linear `MultiTapeTM` time and
 space (avoiding the quadratic cost of a naive fold). -/
 theorem bitsToNats :
-    ComputableInO (fun bs : List Bool => bs.map Bool.toNat) encBits (encList encNat)
+    ComputableInOWithOutput (fun bs : List Bool => bs.map Bool.toNat) encBits (encList encNat)
       (fun bs => bs.length) (fun bs => bs.length) :=
   (((ComputableInDegree.of_transducer closeTruePairsT (encIn := encBits) (encMid := encBits)
     fun _ => rfl).comp (ComputableInDegree.of_transducer bitsDoubleTrueT (encIn := encBits)
@@ -325,7 +336,7 @@ theorem bitsToNats :
     (g := fun bs : List Bool => bs.map Bool.toNat)
     fun bs => (closeTruePairsT_bitsDoubleTrueT bs).symm).inO_one
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput
 
 namespace Turing.MultiTapeTM
 

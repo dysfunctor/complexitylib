@@ -38,7 +38,7 @@ public section
 
 namespace Cslib.TreeEval.Ary.Packed
 
-open Reader Turing MultiTapeTM ComputableInSpace
+open Reader Turing MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Encode the modulus, alphabet size, coordinate count, assignment index and point in binary. -/
 abbrev encGridWeightArgs : (ℕ × ℕ × ℕ × ℕ) × List ℕ ↪ List Bool :=
@@ -76,7 +76,7 @@ private def gridWeightStateStep (q : GridWeightLoopState) : GridWeightLoopState 
 attribute [local fun_prop] basisWeight_inSpace mulMod_inSpace
 
 private theorem gridWeightStateStep_inSpace :
-    ComputableInSpace gridWeightStateStep encGridWeightLoopState encGridWeightLoopState
+    ComputableInSpaceWithOutput gridWeightStateStep encGridWeightLoopState encGridWeightLoopState
       fun q => (encGridWeightLoopState q).length := by
   space [gridWeightStateStep, gridWeightStep]
 
@@ -107,7 +107,7 @@ private enc_structure encGridBasisArgs : GridBasisArgs where
 `encGridWeightArgs ((p,s,n,k),x)`. No correctness or primality assumptions are needed for this
 total resource bound. -/
 theorem gridWeight_inSpace :
-    ComputableInSpace (fun q : (ℕ × ℕ × ℕ × ℕ) × List ℕ =>
+    ComputableInSpaceWithOutput (fun q : (ℕ × ℕ × ℕ × ℕ) × List ℕ =>
       gridWeight q.1.1 q.1.2.1 q.1.2.2.1 q.1.2.2.2 q.2)
       encGridWeightArgs encNat fun q => (encGridWeightArgs q).length := by
   let encArgs := encProd encGridBasisArgs (encList encNat)
@@ -131,13 +131,13 @@ theorem gridWeight_inSpace :
     enc_len [encGridWeightLoopState_apply, encGridWeightLoopStateFields,
       encGridWeightState_apply, encGridWeightStateFields, encArgs,
       encGridBasisArgs_apply, encGridBasisArgsFields] at hquot hcounter hacc hsucc ⊢
-  have hrun : ComputableInSpace
+  have hrun : ComputableInSpaceWithOutput
       (fun q : GridBasisArgs × List ℕ => gridWeightStateStep^[q.1.coordCount]
         ⟨q.1.modulus, q.1.alphabet, q.2, ⟨0, q.1.assignIdx, 1 % q.1.modulus⟩⟩)
       encArgs encGridWeightLoopState (fun q => (encArgs q).length) :=
     budget_iterate (by space) (by space) gridWeightStateStep_inSpace hstates
       (.of_le_linear 32 32 fun _ => le_rfl)
-  have hstruct : ComputableInSpace
+  have hstruct : ComputableInSpaceWithOutput
       (fun q : GridBasisArgs × List ℕ =>
         gridWeight q.1.modulus q.1.alphabet q.1.coordCount q.1.assignIdx q.2)
       encArgs encNat (fun q => (encArgs q).length) :=

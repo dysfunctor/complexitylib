@@ -18,7 +18,6 @@ import Mathlib.Tactic.FieldSimp
 import CslibFrontier.Foundations.Data.Finset.Update
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 

@@ -36,9 +36,9 @@ theorem advantage_id (k : ℕ) (test : BitString k → Bool) :
 
 /-- The identity map is computable within time and space `O(T |z|)` for every `T k ≥ k`. -/
 theorem computableInO_id (T : ℕ → ℕ) (hT : ∀ k, k ≤ T k) :
-    ComputableInO (fun z : List Bool => z) encBits encBits (fun z => T z.length)
+    ComputableInOWithOutput (fun z : List Bool => z) encBits encBits (fun z => T z.length)
       fun z => T z.length :=
-  ComputableInO.id'.mono_le (fun z => by simpa using hT z.length) fun z => by
+  ComputableInOWithOutput.id'.mono_le (fun z => by simpa using hT z.length) fun z => by
     simpa using hT z.length
 
 /-- The identity map is a canonical derandomizer of stretch `ℓ(k) = k`. -/

@@ -14,6 +14,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -364,6 +365,7 @@ class GraphQLAndHttpHardeningTests(unittest.TestCase):
         with mock.patch.object(github_prs.urllib.request, "urlopen", side_effect=err404) as opener, \
              mock.patch.object(github_prs.time, "sleep") as sleeper:
             self.assertEqual(github_prs.load_previous("https://example.invalid/prs.json"), [])
+        self.assertTrue(err404.closed)
         self.assertEqual(opener.call_count, 1)
         sleeper.assert_not_called()
 
@@ -382,6 +384,7 @@ class GraphQLAndHttpHardeningTests(unittest.TestCase):
              contextlib.redirect_stderr(io.StringIO()):
             out = github_prs.load_previous("https://example.invalid/prs.json")
         self.assertEqual(out, [{"number": 7}])
+        self.assertTrue(err503.closed)
         self.assertEqual(opener.call_count, 3)
         self.assertEqual(sleeper.call_count, 2)
 
@@ -396,10 +399,12 @@ class GraphQLAndHttpHardeningTests(unittest.TestCase):
         self.assertEqual(sleeper.call_count, 5)
 
         err401 = urllib.error.HTTPError("https://example.invalid/prs.json", 401, "Unauthorized", {}, None)
+        self.addCleanup(err401.close)
         with mock.patch.object(github_prs.urllib.request, "urlopen", side_effect=err401) as opener, \
              mock.patch.object(github_prs.time, "sleep") as sleeper:
             with self.assertRaises(urllib.error.HTTPError):
                 github_prs.load_previous("https://example.invalid/prs.json")
+        self.assertFalse(err401.closed)
         self.assertEqual(opener.call_count, 1)
         sleeper.assert_not_called()
 
@@ -499,7 +504,7 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
                 ["git", "-C", str(repo), "rev-parse", "HEAD:A.lean"], text=True
             ).strip()
 
-            cache_path = root / "cache" / "blobs.json"
+            cache_path = root / "cache" / "blobs.jsonl.gz"
             cache = viz_history.BlobCache(cache_path)
             # Missing SHA raises RuntimeError instead of IndexError and does not corrupt cache.
             with self.assertRaises(RuntimeError):
@@ -510,7 +515,7 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
             cache.fill(repo, {real_sha})
             self.assertIn(real_sha, cache.data)
             self.assertTrue(cache_path.exists())
-            self.assertEqual([p.name for p in cache_path.parent.iterdir()], ["blobs.json"])
+            self.assertEqual([p.name for p in cache_path.parent.iterdir()], ["blobs.jsonl.gz"])
 
             # Non-zero git cat-file exit status raises RuntimeError.
             class FakeProc:
@@ -528,17 +533,17 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
                 def kill(self):
                     pass
 
-            cache2 = viz_history.BlobCache(root / "cache" / "blobs2.json")
+            cache2 = viz_history.BlobCache(root / "cache" / "blobs2.jsonl.gz")
             with mock.patch.object(viz_history.subprocess, "Popen", return_value=FakeProc()):
                 with self.assertRaisesRegex(RuntimeError, "exited with status 128"):
                     cache2.fill(repo, {"a" * 40})
-            self.assertFalse((root / "cache" / "blobs2.json").exists())
+            self.assertFalse((root / "cache" / "blobs2.jsonl.gz").exists())
 
             # Failed atomic replace cleans up temporary file.
             with mock.patch.object(viz_history.os, "replace", side_effect=OSError("disk full")):
                 with self.assertRaises(OSError):
                     cache.save()
-            self.assertEqual([p.name for p in cache_path.parent.iterdir()], ["blobs.json"])
+            self.assertEqual([p.name for p in cache_path.parent.iterdir()], ["blobs.jsonl.gz"])
 
     def test_lean_census_atomic_compile_empty_stdout_and_retries(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -607,11 +612,13 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
             side_effect=[err502, FakeResp(b'{"entries": [{"sha": "abc"}]}')],
         ), mock.patch.object(github_prs.time, "sleep"), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(lean_census.load_previous("https://example.invalid/h.json"), [{"sha": "abc"}])
+        self.assertTrue(err502.closed)
 
         err404 = urllib.error.HTTPError("https://example.invalid/h.json", 404, "Not Found", {}, None)
         with mock.patch.object(lean_census.urllib.request, "urlopen", side_effect=err404), \
              mock.patch.object(github_prs.time, "sleep") as sleeper:
             self.assertEqual(lean_census.load_previous("https://example.invalid/h.json"), [])
+        self.assertTrue(err404.closed)
         sleeper.assert_not_called()
 
     def test_stats_build_empty_commits_option_injection_and_atomic_write(self):
@@ -692,7 +699,7 @@ class HistoryCensusAndStatsHardeningTests(unittest.TestCase):
             # viz_history.read_commits passes --end-of-options and rejects option-like refs.
             with self.assertRaises(subprocess.CalledProcessError):
                 viz_history.read_commits(repo, "--all")
-            hist = viz_history.History(repo, ref="HEAD", cache=root / "viz_blobs.json")
+            hist = viz_history.History(repo, ref="HEAD", cache=root / "viz_blobs.jsonl.gz")
             self.assertEqual(hist.ref, "HEAD")
 
             # stats_build.daily_snapshots clamps epoch-0 timestamps and scales linearly.
@@ -722,7 +729,7 @@ class InstallLeanHardeningTests(unittest.TestCase):
         self.assertNotIn("raw.githubusercontent.com/leanprover/elan/master", script_text)
         self.assertNotIn("/releases/latest/", script_text)
         self.assertIn('elan_version="v4.5.0"', script_text)
-        self.assertIn("sha256sum --check", script_text)
+        self.assertIn("sha256sum -c -", script_text)
 
         # Run unmodified install.sh against a mocked curl serving a tampered archive:
         # checksum verification must reject it and NEVER execute elan-init.
@@ -730,6 +737,16 @@ class InstallLeanHardeningTests(unittest.TestCase):
             root = Path(tmpdir)
             mock_bin = root / "bin"
             mock_bin.mkdir()
+            # macOS lacks GNU timeout. Keep the fixture's deadline while testing real checksums.
+            if shutil.which("timeout") is None:
+                timeout = mock_bin / "timeout"
+                timeout.write_text(
+                    "#!/usr/bin/env python3\n"
+                    "import subprocess, sys\n"
+                    "assert sys.argv[1] == '--kill-after=10'\n"
+                    "sys.exit(subprocess.call(sys.argv[3:], timeout=int(sys.argv[2])))\n"
+                )
+                timeout.chmod(0o755)
             marker = root / "ran_installer"
             tampered_tar = root / "tampered.tar.gz"
             init_script = root / "elan-init"
@@ -759,6 +776,7 @@ class InstallLeanHardeningTests(unittest.TestCase):
                 "LEAN_INSTALL_ATTEMPTS": "2",
                 "LEAN_INSTALL_DELAY": "0",
                 "LEAN_INSTALL_TIMEOUT": "30",
+                "LC_ALL": "C",
             }
             res = subprocess.run(
                 ["bash", str(INSTALL_LEAN_DIR / "install.sh"), str(tc_file)],
@@ -767,6 +785,7 @@ class InstallLeanHardeningTests(unittest.TestCase):
                 text=True,
             )
             self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("elan.tar.gz: FAILED", res.stdout + res.stderr)
             self.assertFalse(marker.exists(), "tampered elan-init must never execute")
 
             # Now verify happy-path extraction and invocation when checksum matches, using a

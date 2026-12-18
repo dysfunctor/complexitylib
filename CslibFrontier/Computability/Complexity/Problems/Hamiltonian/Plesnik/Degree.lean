@@ -523,6 +523,15 @@ private theorem count_arcs_source (g : SlotGraph (Fin k)) (v : Fin k) :
   rw [List.flatMap_cons, List.filter_append, hr, List.append_nil]
   simp [predicate, block, List.filter_map, Function.comp_def]
 
+/-- The outgoing edge occurrences of a numbered vertex count its enabled slots. -/
+theorem directedGraph_count_outgoing (F : Formula n) (v : Fin (Layout.numbering F).size) :
+    (Layout.directedGraph F).edges.countP (fun e => e.1 == v.val) =
+      ([false, true].filter ((Layout.numberedGraph F).enabled v)).length := by
+  change _ = (slots (Layout.numberedGraph F) v).length
+  rw [Layout.directedGraph, Layout.listed, List.countP_map, List.countP_eq_length_filter,
+    ← count_arcs_source (Layout.numberedGraph F) v]
+  congr 2
+
 /-- Each declared vertex of the emitted graph has occurrence degrees (one in, two out)
 or (two in, one out), counting parallel arcs separately. -/
 theorem directedGraph_degree_pair (F : Formula n) (v : ℕ)
@@ -535,10 +544,8 @@ theorem directedGraph_degree_pair (F : Formula n) (v : ℕ)
   have hlt : v < sz := Layout.mem_listed_vertex.mp hv
   let w : Fin sz := ⟨v, hlt⟩
   let g := Layout.numberedGraph F
-  have hs : (Layout.directedGraph F).edges.countP (fun e => e.1 == v) = (slots g w).length := by
-    rw [Layout.directedGraph, Layout.listed, List.countP_map, List.countP_eq_length_filter,
-      ← count_arcs_source g w]
-    congr 2
+  have hs : (Layout.directedGraph F).edges.countP (fun e => e.1 == v) = (slots g w).length :=
+    directedGraph_count_outgoing F w
   have ht : (Layout.directedGraph F).edges.countP (fun e => e.2 == v) =
       ((Layout.arcs g).filter (fun e => decide (e.2 = w))).length := by
     rw [Layout.directedGraph, Layout.listed, List.countP_map, List.countP_eq_length_filter]

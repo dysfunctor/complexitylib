@@ -48,11 +48,12 @@ Myerson's revenue-maximizing slot auction, following [LahaiePennockSaberiVohra20
 4. **Quality-weighted GSP (`wⱼ = βⱼ`) & Exercise 28.4(a,b,c) (p. 715):** exact inequality
    characterization of tie-robust full-information Nash equilibria
    (`isWeightedGSPEquilibrium_iff`, reducing to the unit-weight `isGSPEquilibrium_iff` of
-   `CslibFrontier.GameTheory.Mechanism.SponsoredSearch.GSP`), strengthening to locally envy-free
-   equilibria (`isWeightedGSPEquilibrium_of_isLocallyEnvyFree`), `βⱼ vⱼ` ordering and welfare
-   optimality (`isSepOptimal_of_isLocallyEnvyFree`), and the minimum-revenue locally envy-free
-   equilibrium `weightedMinEnvyFreeBid` (`weightedGspRevenue_minEnvyFreeBid_le`), whose slot
-   payments match VCG.
+   `CslibFrontier.GameTheory.Mechanism.SponsoredSearch.GSP`), and, for strictly decreasing
+   positive `μ`, strengthening to locally envy-free equilibria
+   (`isWeightedGSPEquilibrium_of_isLocallyEnvyFree`), `βⱼ vⱼ` ordering and welfare optimality
+   (`isSepOptimal_of_isLocallyEnvyFree`), and the minimum-revenue locally envy-free equilibrium
+   `weightedMinEnvyFreeBid` (`weightedGspRevenue_minEnvyFreeBid_le`), whose slot payments match
+   VCG.
 5. **Myerson's revenue-maximizing slot auction (§28.3.1, p. 703):** instantiates
    `SingleParameter.integral_sum_payment_le_myerson` to the feasible slot CTR set
    `slotFeasible μ β` (`integral_sum_payment_le_myersonSlot`), proves DSIC and IR for independent
@@ -736,9 +737,10 @@ theorem isWeightedGSPEquilibrium_iff {μ : Fin k → ℝ} (hμ_nonneg : ∀ i, 0
     fun h => mul_nonneg (hβ j).le h⟩
 
 /-- **Exercise 28.4(a) (strengthening to locally envy-free)** ([LahaiePennockSaberiVohra2007],
-p. 715): any nonnegative quality-weighted GSP bid profile whose actual slot prices
-`weightedGspSlotPrice μ β b σ` are locally envy-free for `(μ, fun j => β j * v j)` is a tie-robust
-full-information quality-weighted GSP Nash equilibrium. -/
+p. 715): under separable CTRs `αᵢⱼ = μᵢ βⱼ` with strictly decreasing positive `μ` and `β j > 0`, any
+nonnegative bid profile whose scores `β j * b j` are assortative along `σ` and whose actual slot
+prices `weightedGspSlotPrice μ β b σ` are locally envy-free for `(μ, fun j => β j * v j)` is a
+tie-robust full-information quality-weighted GSP Nash equilibrium. -/
 theorem isWeightedGSPEquilibrium_of_isLocallyEnvyFree {μ : Fin k → ℝ} (hμ : StrictAnti μ)
     (hμ_pos : ∀ i, 0 < μ i) {β v b : ι → ℝ} (hβ : ∀ j, 0 < β j) (hb : ∀ j, 0 ≤ b j)
     {σ : Fin k ↪ ι} (hσ : IsAssortative (fun j => β j * b j) σ)

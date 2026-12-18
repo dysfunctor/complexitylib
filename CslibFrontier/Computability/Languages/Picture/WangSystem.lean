@@ -103,6 +103,8 @@ structure WangSystem (α : Type u) where
 
 namespace WangSystem
 
+open scoped Picture
+
 variable {α : Type u}
 
 /-- The unlabelled `WangTile` palette underlying a `WangSystem`. -/
@@ -200,8 +202,7 @@ theorem isRecognizable_language (W : WangSystem α) : Picture.IsRecognizable W.l
   let Θ : Set (Picture.Tile Γ) :=
     {t | horizMatch W t.topLeft t.topRight ∧ horizMatch W t.bottomLeft t.bottomRight ∧
       vertMatch W t.topLeft t.bottomLeft ∧ vertMatch W t.topRight t.bottomRight}
-  let T : Picture.TilingSystem α Γ := { tiles := Θ, proj := fun i => W.tiles[i].label }
-  refine T.isRecognizable.of_eq_on_isNonempty fun p hp => ?_
+  refine Picture.IsRecognizable.of_tilingOnNonempty Θ (fun i => W.tiles[i].label) fun p hp => ?_
   constructor
   · rintro ⟨q, hqw, rfl⟩
     obtain ⟨hqr, hqc⟩ : q.IsNonempty := hp
@@ -210,52 +211,23 @@ theorem isRecognizable_language (W : WangSystem α) : Picture.IsRecognizable W.l
       (fun _ _ => List.getElem_mem _)
       (fun i j hi => by
         have hw := (hqw ⟨j.rev.val, by omega⟩ ⟨i.val + 1, by omega⟩).2.1
-        rw [Picture.window, q.bordered_interior j.rev i,
-          q.bordered_interior j.rev ⟨i.val + 1, hi⟩] at hw
-        exact hw)
+        grind [horizMatch])
       (fun i j hj => by
-        let r : Fin q.rows := ⟨q.rows - 1 - (j.val + 1), by omega⟩
-        have hr1 : r.val + 1 < q.rows := by dsimp only [r]; omega
-        have hrev_j : j.rev = ⟨r.val + 1, hr1⟩ :=
-          Fin.ext (by simp only [r, Fin.val_rev]; omega)
-        have hrev_j1 : (⟨j.val + 1, hj⟩ : Fin q.rows).rev = r :=
-          Fin.ext (by simp only [r, Fin.val_rev]; omega)
-        have hw := (hqw ⟨r.val + 1, by omega⟩ ⟨i.val, by omega⟩).2.2.2
-        rw [Picture.window, q.bordered_interior r i,
-          q.bordered_interior ⟨r.val + 1, hr1⟩ i] at hw
-        simp only [hrev_j, hrev_j1]
-        exact hw.symm)
+        have hw := (hqw ⟨q.rows - 1 - j.val, by omega⟩ ⟨i.val, by omega⟩).2.2.2
+        grind [vertMatch])
       (fun i hr => by
         have hw := (hqw ⟨0, by omega⟩ ⟨i.val, by omega⟩).2.2.2
-        have htop : q.bordered ⟨0, by omega⟩ ⟨i.val + 1, by omega⟩ = none := q.bordered_top _
-        rw [Picture.window, htop, q.bordered_interior ⟨0, hr⟩ i] at hw
-        have hrev : (⟨q.rows - 1, by omega⟩ : Fin q.rows).rev = ⟨0, hr⟩ :=
-          Fin.ext (by simp only [Fin.val_rev]; omega)
-        simp only [hrev]
-        exact hw)
+        grind [vertMatch])
       (fun i hr => by
         have hw := (hqw ⟨q.rows, by omega⟩ ⟨i.val, by omega⟩).2.2.2
-        have htr : q.bordered ⟨q.rows, by omega⟩ ⟨i.val + 1, by omega⟩ =
-            some (q.entry ⟨q.rows - 1, by omega⟩ i) :=
-          Picture.bordered_at (by dsimp; omega) rfl
-        rw [Picture.window, htr, q.bordered_bottom ⟨i.val + 1, by omega⟩] at hw
-        have hrev : (⟨0, hr⟩ : Fin q.rows).rev = ⟨q.rows - 1, by omega⟩ :=
-          Fin.ext (by simp only [Fin.val_rev])
-        simp only [hrev]
-        exact hw)
+        grind [vertMatch])
       (fun j hc => by
         have hw := (hqw ⟨j.rev.val, by omega⟩ ⟨0, by omega⟩).2.1
-        have hleft : q.bordered ⟨j.rev.val + 1, by omega⟩ ⟨0, by omega⟩ = none := q.bordered_left _
-        rw [Picture.window, hleft, q.bordered_interior j.rev ⟨0, hc⟩] at hw
-        exact hw)
+        grind [horizMatch])
       (fun j hc => by
         have hw := (hqw ⟨j.rev.val, by omega⟩ ⟨q.cols, by omega⟩).2.1
-        have hbl : q.bordered ⟨j.rev.val + 1, by omega⟩ ⟨q.cols, by omega⟩ =
-            some (q.entry j.rev ⟨q.cols - 1, by omega⟩) :=
-          Picture.bordered_at rfl (by dsimp; omega)
-        rw [Picture.window, hbl, q.bordered_right ⟨j.rev.val + 1, by omega⟩] at hw
-        exact hw)
-      (fun r c => by simp only [Fin.rev_rev, T])⟩⟩
+        grind [horizMatch])
+      (fun r c => by simp only [Fin.rev_rev])⟩⟩
   · rintro ⟨⟨hpr, hpc⟩, ⟨t⟩⟩
     have hex (r : Fin p.rows) (c : Fin p.cols) : ∃ i : Γ, W.tiles[i] = t.grid c r.rev := by
       obtain ⟨i, hi, heq⟩ := List.mem_iff_getElem.mp (t.mem c r.rev)
@@ -264,69 +236,36 @@ theorem isRecognizable_language (W : WangSystem α) : Picture.IsRecognizable W.l
     let q : Picture Γ := ⟨p.rows, p.cols, p.empty_iff, f⟩
     have hqr : q.rows = p.rows := rfl
     have hqc : q.cols = p.cols := rfl
+    have hqe (r : Fin q.rows) (c : Fin q.cols) : W.tiles[q.entry r c] = t.grid c r.rev := hf r c
     have hhm (r : Fin (p.rows + 2)) (c : Fin (p.cols + 1)) :
         horizMatch W (q.bordered r ⟨c.val, Nat.lt_succ_of_lt c.isLt⟩)
           (q.bordered r ⟨c.val + 1, Nat.succ_lt_succ c.isLt⟩) := by
       cases h1 : q.bordered r ⟨c.val, Nat.lt_succ_of_lt c.isLt⟩ <;>
         cases h2 : q.bordered r ⟨c.val + 1, Nat.succ_lt_succ c.isLt⟩
       · trivial
-      · rw [Picture.bordered_eq_none_iff] at h1
-        obtain ⟨hr, hc, rfl⟩ := Picture.bordered_eq_some_iff.1 h2
-        dsimp only [horizMatch, q] at h1 hr hc ⊢
-        rw [hf]
-        have hidx : (⟨c.val + 1 - 1, by omega⟩ : Fin p.cols) = ⟨0, hpc⟩ :=
-          Fin.ext (by dsimp only; omega)
-        rw [hidx]
-        exact t.left_border _ hpc
-      · rw [Picture.bordered_eq_none_iff] at h2
-        obtain ⟨hr, hc, rfl⟩ := Picture.bordered_eq_some_iff.1 h1
-        dsimp only [horizMatch, q] at h2 hr hc ⊢
-        rw [hf]
-        have hidx : (⟨c.val - 1, by omega⟩ : Fin p.cols) = ⟨p.cols - 1, by omega⟩ :=
-          Fin.ext (by dsimp only; omega)
-        rw [hidx]
-        exact t.right_border _ hpc
-      · obtain ⟨hr, hc1, hc2, rfl, rfl⟩ := Picture.bordered_pair_horiz h1 h2
-        dsimp only [horizMatch, q] at hr hc1 hc2 ⊢
-        rw [hf, hf]
-        have hidx : (⟨c.val - 1 + 1, by omega⟩ : Fin p.cols) = ⟨c.val, hc2⟩ :=
-          Fin.ext (by dsimp only; omega)
-        simpa [hidx] using t.horizontal ⟨c.val - 1, by omega⟩ _ (by dsimp only; omega)
+      · have := t.left_border (⟨r.val - 1, by grind⟩ : Fin p.rows).rev hpc
+        grind [horizMatch]
+      · have := t.right_border (⟨r.val - 1, by grind⟩ : Fin p.rows).rev hpc
+        grind [horizMatch]
+      · have := t.horizontal ⟨c.val - 1, by grind⟩ (⟨r.val - 1, by grind⟩ : Fin p.rows).rev
+          (by grind)
+        grind [horizMatch]
     have hvm (r : Fin (p.rows + 1)) (c : Fin (p.cols + 2)) :
         vertMatch W (q.bordered ⟨r.val, Nat.lt_succ_of_lt r.isLt⟩ c)
           (q.bordered ⟨r.val + 1, Nat.succ_lt_succ r.isLt⟩ c) := by
       cases h1 : q.bordered ⟨r.val, Nat.lt_succ_of_lt r.isLt⟩ c <;>
         cases h2 : q.bordered ⟨r.val + 1, Nat.succ_lt_succ r.isLt⟩ c
       · trivial
-      · rw [Picture.bordered_eq_none_iff] at h1
-        obtain ⟨hr, hc, rfl⟩ := Picture.bordered_eq_some_iff.1 h2
-        dsimp only [vertMatch, q] at h1 hr hc ⊢
-        rw [hf]
-        have hrev : (⟨r.val + 1 - 1, by omega⟩ : Fin p.rows).rev = ⟨p.rows - 1, by omega⟩ :=
-          Fin.ext (by simp only [Fin.val_rev]; omega)
-        rw [hrev]
-        exact t.top_border _ hpr
-      · rw [Picture.bordered_eq_none_iff] at h2
-        obtain ⟨hr, hc, rfl⟩ := Picture.bordered_eq_some_iff.1 h1
-        dsimp only [vertMatch, q] at h2 hr hc ⊢
-        rw [hf]
-        have hrev : (⟨r.val - 1, by omega⟩ : Fin p.rows).rev = ⟨0, hpr⟩ :=
-          Fin.ext (by simp only [Fin.val_rev]; omega)
-        rw [hrev]
-        exact t.bottom_border _ hpr
-      · obtain ⟨hr1, hr2, hc, rfl, rfl⟩ := Picture.bordered_pair_vert h1 h2
-        dsimp only [vertMatch, q] at hr1 hr2 hc ⊢
-        rw [hf, hf]
-        let j : Fin p.rows := (⟨r.val, hr2⟩ : Fin p.rows).rev
-        have hj : j.val + 1 < p.rows := by simp only [j, Fin.val_rev]; omega
-        have hrev : (⟨r.val - 1, by omega⟩ : Fin p.rows).rev = ⟨j.val + 1, hj⟩ :=
-          Fin.ext (by simp only [j, Fin.val_rev]; omega)
-        rw [hrev]
-        exact (t.vertical ⟨c.val - 1, by omega⟩ j hj).symm
+      · have := t.top_border ⟨c.val - 1, by grind⟩ hpr
+        grind [vertMatch]
+      · have := t.bottom_border ⟨c.val - 1, by grind⟩ hpr
+        grind [vertMatch]
+      · have := t.vertical ⟨c.val - 1, by grind⟩ (⟨r.val, by grind⟩ : Fin p.rows).rev (by grind)
+        grind [vertMatch]
     refine ⟨q, fun r c => ⟨hhm ⟨r.val, by omega⟩ c, hhm ⟨r.val + 1, by omega⟩ c,
         hvm r ⟨c.val, by omega⟩, hvm r ⟨c.val + 1, by omega⟩⟩,
       Picture.ext_nat rfl rfl fun r c hr hc => by
-        simp only [Picture.map, T, q, hf]
+        simp only [Picture.map, q, hf]
         exact t.label_eq _ _⟩
 
 /-! ### Direction 2: every tiling system (`REC`) is equivalent to a bordered Wang system -/
@@ -436,14 +375,13 @@ theorem _root_.Cslib.Picture.IsRecognizable.exists_wangSystem
       exact (eq_of_ite_encode_eq hH_inj (by decide) (by decide) (by decide) h).2.2
     have htop0 (c : Fin p.cols) : N ⟨0, hpr⟩ c 0 1 = none := by
       have h := t.top_border c hpr
-      have hrev : (⟨0, hpr⟩ : Fin p.rows).rev = ⟨p.rows - 1, by omega⟩ := Fin.ext (by simp)
-      rw [← hrev, htile ⟨0, hpr⟩ c] at h
+      rw [show (⟨p.rows - 1, by omega⟩ : Fin p.rows) = (⟨0, hpr⟩ : Fin p.rows).rev from
+        Fin.ext (by simp only [Fin.val_rev]), htile ⟨0, hpr⟩ c] at h
       exact (ite_eq_small_iff (by decide)).1 h
     have hbot0 (c : Fin p.cols) : N ⟨p.rows - 1, by omega⟩ c 2 1 = none := by
       have h := t.bottom_border c hpr
-      have hrev : (⟨p.rows - 1, by omega⟩ : Fin p.rows).rev = ⟨0, hpr⟩ :=
-        Fin.ext (by simp only [Fin.val_rev]; omega)
-      rw [← hrev, htile ⟨p.rows - 1, by omega⟩ c] at h
+      rw [show (⟨0, hpr⟩ : Fin p.rows) = (⟨p.rows - 1, by omega⟩ : Fin p.rows).rev from
+        Fin.ext (by simp only [Fin.val_rev]; omega), htile ⟨p.rows - 1, by omega⟩ c] at h
       exact (ite_eq_small_iff (by decide)).1 h
     have hleft0 (r : Fin p.rows) : N r ⟨0, hpc⟩ 1 0 = none :=
       (ite_eq_small_iff (by decide)).1 (htile r ⟨0, hpc⟩ ▸ t.left_border r.rev hpc)
@@ -455,36 +393,32 @@ theorem _root_.Cslib.Picture.IsRecognizable.exists_wangSystem
       fin_cases dj <;> dsimp only
       · change N r c 1 0 = _
         by_cases hc0 : c.val = 0
-        · have hc_eq : c = ⟨0, hpc⟩ := Fin.ext hc0
-          rw [hc_eq, hleft0 r]
-          exact (Picture.bordered_eq_none_iff.2 (by dsimp [q]; omega)).symm
+        · rw [show c = ⟨0, hpc⟩ from Fin.ext hc0]
+          exact (hleft0 r).trans (Picture.bordered_eq_none_iff.2 (by dsimp [q]; omega)).symm
         · have hs := congrFun (congrFun (hhoriz_strip r (c.val - 1) (by omega)) 1) 0
           change N r ⟨c.val - 1, by omega⟩ 1 1 = N r ⟨c.val - 1 + 1, by omega⟩ 1 0 at hs
           have hidx : (⟨c.val - 1 + 1, by omega⟩ : Fin p.cols) = c := Fin.ext (by dsimp; omega)
           rw [hidx] at hs
           rw [← hs, hcenter r ⟨c.val - 1, by omega⟩]
           exact (Picture.bordered_at rfl (by dsimp; omega)).symm
-      · change N r c 1 1 = _
-        rw [hcenter r c]
-        exact (q.bordered_interior r c).symm
+      · exact (hcenter r c).trans (q.bordered_interior r c).symm
       · change N r c 1 2 = _
         by_cases hcl : c.val + 1 < p.cols
         · have hs := congrFun (congrFun (hhoriz_strip r c.val hcl) 1) 1
           change N r c 1 2 = N r ⟨c.val + 1, hcl⟩ 1 1 at hs
           rw [hs, hcenter r ⟨c.val + 1, hcl⟩]
           exact (Picture.bordered_at rfl rfl).symm
-        · have hc_eq : c = ⟨p.cols - 1, by omega⟩ := Fin.ext (by dsimp; omega)
-          rw [hc_eq, hright0 r]
-          exact (Picture.bordered_eq_none_iff.2 (by dsimp [q]; omega)).symm
+        · rw [show c = ⟨p.cols - 1, by omega⟩ from Fin.ext (by dsimp; omega)]
+          exact (hright0 r).trans (Picture.bordered_eq_none_iff.2 (by dsimp [q]; omega)).symm
     have hpatch (r : Fin p.rows) (c : Fin p.cols) (di dj : Fin 3) :
         N r c di dj = q.bordered ⟨r.val + di.val, by dsimp [q]; omega⟩
           ⟨c.val + dj.val, by dsimp [q]; omega⟩ := by
       fin_cases di <;> dsimp only
       · change N r c 0 dj = _
         by_cases hr0 : r.val = 0
-        · have hr_eq : r = ⟨0, hpr⟩ := Fin.ext hr0
-          rw [hr_eq, ((hN ⟨0, hpr⟩ c).2.2 0 dj).mpr (Or.inl (htop0 c))]
-          exact (Picture.bordered_eq_none_iff.2 (by dsimp [q]; omega)).symm
+        · rw [show r = ⟨0, hpr⟩ from Fin.ext hr0]
+          exact (((hN ⟨0, hpr⟩ c).2.2 0 dj).mpr (Or.inl (htop0 c))).trans
+            (Picture.bordered_eq_none_iff.2 (by dsimp [q]; omega)).symm
         · have hs := congrFun (congrFun (hvert_strip (r.val - 1) (by omega) c) 0) dj
           change N ⟨r.val - 1 + 1, by omega⟩ c 0 dj = N ⟨r.val - 1, by omega⟩ c 1 dj at hs
           have hidx : (⟨r.val - 1 + 1, by omega⟩ : Fin p.rows) = r := Fin.ext (by dsimp; omega)
@@ -497,9 +431,9 @@ theorem _root_.Cslib.Picture.IsRecognizable.exists_wangSystem
         · have hs := congrFun (congrFun (hvert_strip r.val hrl c) 1) dj
           change N ⟨r.val + 1, hrl⟩ c 1 dj = N r c 2 dj at hs
           rw [← hs, hmid ⟨r.val + 1, hrl⟩ c dj]
-        · have hr_eq : r = ⟨p.rows - 1, by omega⟩ := Fin.ext (by dsimp; omega)
-          rw [hr_eq, ((hN ⟨p.rows - 1, by omega⟩ c).2.2 2 dj).mpr (Or.inl (hbot0 c))]
-          exact (Picture.bordered_eq_none_iff.2 (by dsimp [q]; omega)).symm
+        · rw [show r = ⟨p.rows - 1, by omega⟩ from Fin.ext (by dsimp; omega)]
+          exact (((hN ⟨p.rows - 1, by omega⟩ c).2.2 2 dj).mpr (Or.inl (hbot0 c))).trans
+            (Picture.bordered_eq_none_iff.2 (by dsimp [q]; omega)).symm
     refine ⟨q, fun r c => ?_, Picture.ext_nat rfl rfl fun r c hr' hc' => ?_⟩
     · have hr' : r.val ≤ p.rows := Nat.le_of_lt_succ r.isLt
       have hc' : c.val ≤ p.cols := Nat.le_of_lt_succ c.isLt
@@ -508,17 +442,13 @@ theorem _root_.Cslib.Picture.IsRecognizable.exists_wangSystem
       let di : Fin 2 := if r.val < p.rows then 0 else 1
       let dj : Fin 2 := if c.val < p.cols then 0 else 1
       have hri : rp.val + di.val = r.val := by
-        dsimp only [rp, di]
-        split_ifs <;> (dsimp only; omega)
+        dsimp only [rp, di]; split_ifs <;> (dsimp only; omega)
       have hcj : cp.val + dj.val = c.val := by
-        dsimp only [cp, dj]
-        split_ifs <;> (dsimp only; omega)
-      have hweq : q.window r c = patchWindow (N rp cp) di dj := by
-        refine Picture.Tile.ext ?_ ?_ ?_ ?_ <;>
-          simp only [Picture.window, patchWindow, hpatch, Fin.val_castSucc, Fin.val_succ] <;>
-          exact congrArg₂ q.bordered (Fin.ext (by dsimp; omega)) (Fin.ext (by dsimp; omega))
-      rw [hweq]
-      exact (hN rp cp).2.1 di dj
+        dsimp only [cp, dj]; split_ifs <;> (dsimp only; omega)
+      suffices q.window r c = patchWindow (N rp cp) di dj from this ▸ (hN rp cp).2.1 di dj
+      refine Picture.Tile.ext ?_ ?_ ?_ ?_ <;>
+        simp only [Picture.window, patchWindow, hpatch, Fin.val_castSucc, Fin.val_succ] <;>
+        exact congrArg₂ q.bordered (Fin.ext (by dsimp; omega)) (Fin.ext (by dsimp; omega))
     · have hl := t.label_eq ⟨r, hr'⟩ ⟨c, hc'⟩
       rw [htile ⟨r, hr'⟩ ⟨c, hc'⟩] at hl
       exact hl
@@ -527,16 +457,15 @@ theorem _root_.Cslib.Picture.IsRecognizable.exists_wangSystem
     let patchAt (r : Fin q.rows) (c : Fin q.cols) : Patch Γ :=
       fun di dj => q.bordered ⟨r.val + di.val, by omega⟩ ⟨c.val + dj.val, by omega⟩
     have hvalid (r : Fin q.rows) (c : Fin q.cols) : validPatch T (patchAt r c) := by
-      refine ⟨by simp [patchAt, q.bordered_interior r c], fun di dj => ?_, fun di dj => by
-        simp only [patchAt, Picture.bordered_eq_none_iff]
-        omega⟩
-      have hweq : patchWindow (patchAt r c) di dj =
-          q.window ⟨r.val + di.val, by omega⟩ ⟨c.val + dj.val, by omega⟩ := by
-        refine Picture.Tile.ext ?_ ?_ ?_ ?_ <;>
-          simp only [patchWindow, patchAt, Picture.window, Fin.val_castSucc, Fin.val_succ] <;>
-          congr 1
-      rw [hweq]
-      exact hqw _ _
+      refine ⟨Option.isSome_iff_exists.2 ⟨q.entry r c, q.bordered_interior r c⟩, fun di dj => ?_,
+        fun di dj => by
+          simp only [patchAt, Picture.bordered_eq_none_iff]
+          omega⟩
+      suffices patchWindow (patchAt r c) di dj =
+          q.window ⟨r.val + di.val, by omega⟩ ⟨c.val + dj.val, by omega⟩ from this ▸ hqw _ _
+      refine Picture.Tile.ext ?_ ?_ ?_ ?_ <;>
+        simp only [patchWindow, patchAt, Picture.window, Fin.val_castSucc, Fin.val_succ] <;>
+        congr 1
     have hlabel (r : Fin q.rows) (c : Fin q.cols) :
         labelOf (patchAt r c) (hvalid r c) = q.entry r c :=
       Option.some.inj ((Option.some_get (hvalid r c).1).trans (q.bordered_interior r c))
@@ -545,11 +474,9 @@ theorem _root_.Cslib.Picture.IsRecognizable.exists_wangSystem
       (fun c j => (hmem_W _).mpr ⟨patchAt j.rev c, hvalid j.rev c, rfl⟩)
       (fun c j hc => by
         have h1 : patchAt j.rev c 1 2 ≠ none := by
-          simp only [patchAt, ne_eq, Picture.bordered_eq_none_iff]
-          omega
+          simp only [patchAt, ne_eq, Picture.bordered_eq_none_iff]; omega
         have h2 : patchAt j.rev ⟨c.val + 1, hc⟩ 1 0 ≠ none := by
-          simp only [patchAt, ne_eq, Picture.bordered_eq_none_iff]
-          omega
+          simp only [patchAt, ne_eq, Picture.bordered_eq_none_iff]; omega
         simp only [mkTile, patchBorderedTile, h1, h2, ↓reduceIte]
         congr 2
         funext di dj
@@ -557,28 +484,22 @@ theorem _root_.Cslib.Picture.IsRecognizable.exists_wangSystem
         exact congrArg (q.bordered _) (Fin.ext (by dsimp; omega)))
       (fun c j hj => by
         have h1 : patchAt j.rev c 0 1 ≠ none := by
-          simp only [patchAt, ne_eq, Picture.bordered_eq_none_iff, Fin.val_rev]
-          omega
+          simp only [patchAt, ne_eq, Picture.bordered_eq_none_iff, Fin.val_rev]; omega
         have h2 : patchAt (⟨j.val + 1, hj⟩ : Fin q.rows).rev c 2 1 ≠ none := by
-          simp only [patchAt, ne_eq, Picture.bordered_eq_none_iff, Fin.val_rev]
-          omega
+          simp only [patchAt, ne_eq, Picture.bordered_eq_none_iff, Fin.val_rev]; omega
         simp only [mkTile, patchBorderedTile, h1, h2, ↓reduceIte]
         congr 2
         funext di dj
         simp only [hStrip, patchAt]
         exact congrArg (fun x => q.bordered x _) (Fin.ext (by simp only [Fin.val_rev]; omega)))
-      (fun c hr => (ite_eq_small_iff (by decide)).2 (by
-        simp only [patchAt, Picture.bordered_eq_none_iff, Fin.val_rev]
-        omega))
-      (fun c hr => (ite_eq_small_iff (by decide)).2 (by
-        simp only [patchAt, Picture.bordered_eq_none_iff, Fin.val_rev]
-        omega))
-      (fun j hc => (ite_eq_small_iff (by decide)).2 (by
-        simp only [patchAt, Picture.bordered_eq_none_iff]
-        omega))
-      (fun j hc => (ite_eq_small_iff (by decide)).2 (by
-        simp only [patchAt, Picture.bordered_eq_none_iff]
-        omega))
+      (fun c hr => (ite_eq_small_iff (by decide)).2
+        (Picture.bordered_eq_none_iff.2 (by simp only [Fin.val_rev]; omega)))
+      (fun c hr => (ite_eq_small_iff (by decide)).2
+        (Picture.bordered_eq_none_iff.2 (by simp only [Fin.val_rev]; omega)))
+      (fun j hc => (ite_eq_small_iff (by decide)).2
+        (Picture.bordered_eq_none_iff.2 (by dsimp; omega)))
+      (fun j hc => (ite_eq_small_iff (by decide)).2
+        (Picture.bordered_eq_none_iff.2 (by dsimp; omega)))
       (fun r c => by simp only [mkTile, Fin.rev_rev, hlabel])⟩⟩
 
 /-- A picture language is recognizable (`REC`) if and only if some finite bordered Wang system
@@ -615,51 +536,27 @@ private def transpose (W : WangSystem α) : WangSystem α where
 private theorem transpose_mem_language {W : WangSystem α} {p : Picture α}
     (hp : p ∈ W.language) : p.transpose ∈ W.transpose.language := by
   rcases hp with ⟨⟨hpr, hpc⟩, ⟨t⟩⟩
-  have htr : p.transpose.rows = p.cols := rfl
-  have htc : p.transpose.cols = p.rows := rfl
   refine ⟨⟨hpc, hpr⟩, ⟨{
     grid := fun i j => transposeTile (t.grid j.rev i.rev)
     mem := fun i j => List.mem_map_of_mem (t.mem j.rev i.rev)
     horizontal := fun i j hi => by
-      have hlt : (⟨i.val + 1, hi⟩ : Fin p.rows).rev.val + 1 < p.rows := by
-        simp only [Fin.val_rev]
-        omega
-      have hidx : (⟨(⟨i.val + 1, hi⟩ : Fin p.rows).rev.val + 1, hlt⟩ : Fin p.rows) = i.rev :=
-        Fin.ext (by simp only [Fin.val_rev]; omega)
-      exact (hidx ▸ t.vertical j.rev (⟨i.val + 1, hi⟩ : Fin p.rows).rev hlt).symm
+      have := t.vertical j.rev (⟨i.val + 1, hi⟩ : Fin p.rows).rev (by grind)
+      grind [transposeTile]
     vertical := fun i j hj => by
-      have hlt : (⟨j.val + 1, hj⟩ : Fin p.cols).rev.val + 1 < p.cols := by
-        simp only [Fin.val_rev]
-        omega
-      have hidx : (⟨(⟨j.val + 1, hj⟩ : Fin p.cols).rev.val + 1, hlt⟩ : Fin p.cols) = j.rev :=
-        Fin.ext (by simp only [Fin.val_rev]; omega)
-      exact (hidx ▸ t.horizontal (⟨j.val + 1, hj⟩ : Fin p.cols).rev i.rev hlt).symm
+      have := t.horizontal (⟨j.val + 1, hj⟩ : Fin p.cols).rev i.rev (by grind)
+      grind [transposeTile]
     top_border := fun i hr => by
-      have hrev : (⟨p.transpose.rows - 1, by omega⟩ : Fin p.cols).rev = ⟨0, hpc⟩ :=
-        Fin.ext (by simp only [Fin.val_rev, htr]; omega)
-      change (t.grid (⟨p.transpose.rows - 1, by omega⟩ : Fin p.cols).rev i.rev).tile.left =
-        W.borderLeft
-      rw [hrev]
-      exact t.left_border i.rev hpc
+      have := t.left_border i.rev hpc
+      grind [transposeTile, transpose]
     bottom_border := fun i hr => by
-      have hrev : (⟨0, hr⟩ : Fin p.cols).rev = ⟨p.cols - 1, by omega⟩ :=
-        Fin.ext (by simp only [Fin.val_rev])
-      change (t.grid (⟨0, hr⟩ : Fin p.cols).rev i.rev).tile.right = W.borderRight
-      rw [hrev]
-      exact t.right_border i.rev hpc
+      have := t.right_border i.rev hpc
+      grind [transposeTile, transpose]
     left_border := fun j hc => by
-      have hrev : (⟨0, hc⟩ : Fin p.rows).rev = ⟨p.rows - 1, by omega⟩ :=
-        Fin.ext (by simp only [Fin.val_rev])
-      change (t.grid j.rev (⟨0, hc⟩ : Fin p.rows).rev).tile.top = W.borderTop
-      rw [hrev]
-      exact t.top_border j.rev hpr
+      have := t.top_border j.rev hpr
+      grind [transposeTile, transpose]
     right_border := fun j hc => by
-      have hrev : (⟨p.transpose.cols - 1, by omega⟩ : Fin p.rows).rev = ⟨0, hpr⟩ :=
-        Fin.ext (by simp only [Fin.val_rev, htc]; omega)
-      change (t.grid j.rev (⟨p.transpose.cols - 1, by omega⟩ : Fin p.rows).rev).tile.bottom =
-        W.borderBottom
-      rw [hrev]
-      exact t.bottom_border j.rev hpr
+      have := t.bottom_border j.rev hpr
+      grind [transposeTile, transpose]
     label_eq := fun r c => by
       change (t.grid (r : Fin p.cols).rev.rev c.rev).label = p.entry c r
       rw [Fin.rev_rev]
@@ -679,49 +576,31 @@ theorem colConcat_self_mem_of_borderLeft_eq_borderRight {W : WangSystem α}
   refine ⟨(Picture.isNonempty_colConcat_iff rfl).2 ⟨hpr, hpc⟩, ⟨{
     grid := fun i j =>
       if hi : i.val < p.cols then t.grid ⟨i.val, hi⟩ j
-      else t.grid ⟨i.val - p.cols, by
-        have hi' := i.isLt
-        simp only [Picture.colConcat_cols] at hi'
-        omega⟩ j
+      else t.grid ⟨i.val - p.cols, by grind⟩ j
     mem := fun i j => by split_ifs <;> exact t.mem _ _
     horizontal := fun i j hi => by
       by_cases h1 : i.val < p.cols
       · by_cases h2 : i.val + 1 < p.cols
-        · simpa [h1, h2] using t.horizontal ⟨i.val, h1⟩ j h2
-        · have hr : (t.grid ⟨i.val, h1⟩ j).tile.right = W.borderRight := by
-            have := t.right_border j hpc
-            have hidx : (⟨i.val, h1⟩ : Fin p.cols) = ⟨p.cols - 1, by omega⟩ :=
-              Fin.ext (by dsimp only; omega)
-            rwa [hidx]
-          have hl : (t.grid ⟨i.val + 1 - p.cols, by omega⟩ j).tile.left = W.borderLeft := by
-            have := t.left_border j hpc
-            have hidx : (⟨i.val + 1 - p.cols, by omega⟩ : Fin p.cols) = ⟨0, hpc⟩ :=
-              Fin.ext (by dsimp only; omega)
-            rwa [hidx]
-          simpa [h1, h2] using hr.trans (hLR.symm.trans hl.symm)
-      · have h2 : ¬ (i.val + 1 < p.cols) := by omega
-        have hlt : i.val - p.cols + 1 < p.cols := by
-          simp only [Picture.colConcat_cols] at hi
-          omega
-        have hidx : (⟨i.val - p.cols + 1, hlt⟩ : Fin p.cols) =
-            ⟨i.val + 1 - p.cols, by omega⟩ := Fin.ext (by dsimp only; omega)
-        simpa [h1, h2, hidx] using t.horizontal ⟨i.val - p.cols, by omega⟩ j hlt
+        · have := t.horizontal ⟨i.val, h1⟩ j h2
+          grind
+        · have := t.right_border j hpc
+          have := t.left_border j hpc
+          grind
+      · have := t.horizontal ⟨i.val - p.cols, by grind⟩ j (by grind)
+        grind
     vertical := fun i j hj => by split_ifs <;> exact t.vertical _ j hj
     top_border := fun i hr => by split_ifs <;> exact t.top_border _ hr
     bottom_border := fun i hr => by split_ifs <;> exact t.bottom_border _ hr
     left_border := fun j hc => by simpa [hpc] using t.left_border j hpc
     right_border := fun j hc => by
-      have h1 : ¬ (p.cols + p.cols - 1 < p.cols) := by omega
-      have hidx : (⟨p.cols + p.cols - 1 - p.cols, by omega⟩ : Fin p.cols) =
-          ⟨p.cols - 1, by omega⟩ := Fin.ext (by dsimp only; omega)
-      simpa [Picture.colConcat, h1, hidx] using t.right_border j hpc
+      have := t.right_border j hpc
+      grind
     label_eq := fun r c => by
       by_cases hc : c.val < p.cols
-      · simpa [Picture.colConcat, hc] using t.label_eq r ⟨c.val, hc⟩
-      · simpa [Picture.colConcat, hc] using t.label_eq r ⟨c.val - p.cols, by
-          have hc' := c.isLt
-          simp only [Picture.colConcat_cols] at hc'
-          omega⟩ }⟩⟩
+      · have := t.label_eq r ⟨c.val, hc⟩
+        grind
+      · have := t.label_eq r ⟨c.val - p.cols, by grind⟩
+        grind [Fin.val_cast] }⟩⟩
 
 /-- If a Wang system uses the same border colour on the top and bottom edges, then its recognized
 language is closed under vertical self-concatenation `p ⊖ p`. -/

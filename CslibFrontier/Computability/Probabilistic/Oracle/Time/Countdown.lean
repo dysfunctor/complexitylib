@@ -25,7 +25,7 @@ Library infrastructure (no cited result): a program prepares a state from its in
 framed word for later. It then repeats one round until a counter in the state is `0`: send a request
 computed from the state on one channel, keep a prefix of the reply of a length computed from the
 state, and update the state from the old state and the kept reply. Last, it computes its output from
-the kept word and the final state. Every deterministic part is given by a `ComputableInO`
+the kept word and the final state. Every deterministic part is given by a `ComputableInOWithOutput`
 certificate. An invariant on the states reachable from a first state `s₀` bounds the cost of a round
 by `round s₀` and the length of a state by `L s₀`, and on the final state reached from the prepared
 state it bounds the cost of the output by `finish a`. One machine then runs the program within a
@@ -63,14 +63,15 @@ private theorem countdownStep_tidy {σ Operation : Type} [DecidableEq Operation]
     [Finite Operation] {state : σ ↪ List Bool} (op : Operation) {request : σ → List Bool}
     {limit : σ → ℕ} {update : σ × List Bool → σ} {Tq Sq : σ → ℕ}
     {Tu Su : σ × List Bool → ℕ}
-    (hrequest : ComputableInO (fun s => (request s, limit s)) state (encProd encBits encUnary)
+    (hrequest :
+      ComputableInOWithOutput (fun s => (request s, limit s)) state (encProd encBits encUnary)
       Tq Sq)
-    (hupdate : ComputableInO update (encProd state encBits) state Tu Su) :
+    (hupdate : ComputableInOWithOutput update (encProd state encBits) state Tu Su) :
     ∃ c, Internal.Oracle.ComputesTidilyInTimeOn state state
       (fun s => c * (Tq s + (List.wordsLe Bool (limit s)).sup (fun r => Tu (s, r)) +
         (state s).length + 1))
       (countdownStep op request limit update) := by
-  have hF := ComputableInO.delimit' (ComputableInO.of_eq (encIn := state)
+  have hF := ComputableInOWithOutput.delimit' (ComputableInOWithOutput.of_eq (encIn := state)
     (encMid := encBits) (f := fun s : σ => state s) fun _ => rfl)
   obtain ⟨cq, hcq⟩ := hrequest.length_le_time
   have hq : Internal.Oracle.ComputesTidilyInTimeOn (Operation := Operation)
@@ -105,13 +106,15 @@ private theorem countdownStep_tidy {σ Operation : Type} [DecidableEq Operation]
 /-- The counter's zero test as a clean phase: the word `[]` at `0`, `[true]` otherwise. -/
 private theorem countdownZero_tidy {σ Operation : Type} [DecidableEq Operation]
     [Finite Operation] {state : σ ↪ List Bool} {remaining : σ → ℕ} {Tz Sz : σ → ℕ}
-    (hzero : ComputableInO (fun s => decide (remaining s = 0)) state encBool Tz Sz) :
+    (hzero : ComputableInOWithOutput (fun s => decide (remaining s = 0)) state encBool Tz Sz) :
     ∃ c, Internal.Oracle.ComputesTidilyInTimeOn state encBits
       (fun s => c * (Tz s + (state s).length + 1))
       (fun s => (pure (if remaining s = 0 then [] else [true]) :
         FunctionOracleComp Operation (List Bool))) := by
-  have h := ComputableInO.ite (encMid := encBits) hzero (ComputableInO.const ([] : List Bool))
-    (ComputableInO.const [true])
+  have h :=
+    ComputableInOWithOutput.ite (encMid := encBits) hzero
+    (ComputableInOWithOutput.const ([] : List Bool))
+    (ComputableInOWithOutput.const [true])
   obtain ⟨c, _, k, Q, hQ, M, hM⟩ :=
     Internal.Oracle.ComputesTidilyInTimeOn.of_inO (Operation := Operation) h
   refine ⟨2 * c, inferInstance, k, Q, hQ, M, fun x => ?_⟩
@@ -149,13 +152,14 @@ theorem exists_computesOracleInTimeAndQueriesOn_countdown
     {update : σ × List Bool → σ} {remaining : σ → ℕ} {post : κ × σ → δ}
     {read finish Sprepare Skeep : α → ℕ} {round L : σ → ℕ}
     {Tq Sq Tz Sz : σ → ℕ} {Tu Su : σ × List Bool → ℕ} {Tp Sp : κ × σ → ℕ}
-    (hprepare : ComputableInO prepare input state read Sprepare)
-    (hkeep : ComputableInO (fun a => delimit (frame (keep a))) input encBits read Skeep)
-    (hrequest : ComputableInO (fun s => (request s, limit s)) state (encProd encBits encUnary)
+    (hprepare : ComputableInOWithOutput prepare input state read Sprepare)
+    (hkeep : ComputableInOWithOutput (fun a => delimit (frame (keep a))) input encBits read Skeep)
+    (hrequest :
+      ComputableInOWithOutput (fun s => (request s, limit s)) state (encProd encBits encUnary)
       Tq Sq)
-    (hupdate : ComputableInO update (encProd state encBits) state Tu Su)
-    (hzero : ComputableInO (fun s => decide (remaining s = 0)) state encBool Tz Sz)
-    (hpost : ComputableInO post (encProd frame state) output Tp Sp)
+    (hupdate : ComputableInOWithOutput update (encProd state encBits) state Tu Su)
+    (hzero : ComputableInOWithOutput (fun s => decide (remaining s = 0)) state encBool Tz Sz)
+    (hpost : ComputableInOWithOutput post (encProd frame state) output Tp Sp)
     (hne : ∀ s, state s ≠ [])
     (hdec : ∀ s reply, 0 < remaining s → reply.length ≤ limit s →
       remaining (update (s, reply)) + 1 = remaining s)

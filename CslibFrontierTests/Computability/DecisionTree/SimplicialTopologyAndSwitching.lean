@@ -197,13 +197,17 @@ theorem wedgeJoinSkeleton_persistence_witness :
 `wedgeJoinSkeleton m (m / 2)` at `s = 256, m = 4297064698`: a depth-`≤ 2` unbounded-fan-in circuit
 computing the indicator exists (via monotone DNF) and satisfies `2000000000 ≤ C.size`. -/
 theorem wedgeJoinSkeleton_ac0_depth2_half_nonvacuous :
-    ∃ C : Circuit Unbounded.signature (6 + 4297064698) 1,
+    (∃ C : Circuit Unbounded.signature (6 + 4297064698) 1,
       C.Computes Unbounded.interpretation
         (single (wedgeJoinSkeleton 4297064698 (4297064698 / 2)).outsideIndicator) ∧
-      C.depth ≤ 2 ∧ 2000000000 ≤ C.size := by
-  obtain ⟨C, hC, hd⟩ :=
+      C.depth ≤ 2) ∧
+    ∀ C : Circuit Unbounded.signature (6 + 4297064698) 1,
+      C.Computes Unbounded.interpretation
+        (single (wedgeJoinSkeleton 4297064698 (4297064698 / 2)).outsideIndicator) →
+      C.depth ≤ 2 → 2000000000 ≤ C.size := by
+  obtain ⟨D, hD, hdD⟩ :=
     exists_depth_le_two_circuit_outsideIndicator (wedgeJoinSkeleton 4297064698 (4297064698 / 2))
-  refine ⟨C, hC, hd, ?_⟩
+  refine ⟨⟨D, hD, hdD⟩, fun C hC hd => ?_⟩
   have hlb := ac0_size_lower_bound_wedgeJoinSkeleton_half (m := 4297064698) (s := 256) (d := 2)
     (by norm_num) (by norm_num) (by norm_num) hC hd
   have hnum : 2000000000 * (2 * (6 + 4297064698 + 1) ^ 7) ≤ 2 ^ 256 := by norm_num
@@ -220,15 +224,20 @@ theorem wedgeJoinSkeleton_ac0_depth2_half_nonvacuous :
 `ac0_size_lower_bound_wedgeJoinSkeleton` at `d = 2, s = 256, m = 4297064698`: a depth-`≤ 2`
 unbounded-fan-in circuit exists and satisfies `4000000000 ≤ C.size`. -/
 theorem wedgeJoinSkeleton_ac0_depth2_tuned_nonvacuous :
-    ∃ C : Circuit Unbounded.signature (6 + 4297064698) 1,
+    (∃ C : Circuit Unbounded.signature (6 + 4297064698) 1,
       C.Computes Unbounded.interpretation
         (single (wedgeJoinSkeleton 4297064698
           ((6 + 4297064698 - (6 + 4297064698) / (16 * 256 + 1) ^ 2) / 2)).outsideIndicator) ∧
-      C.depth ≤ 2 ∧ 4000000000 ≤ C.size := by
-  obtain ⟨C, hC, hd⟩ := exists_depth_le_two_circuit_outsideIndicator
+      C.depth ≤ 2) ∧
+    ∀ C : Circuit Unbounded.signature (6 + 4297064698) 1,
+      C.Computes Unbounded.interpretation
+        (single (wedgeJoinSkeleton 4297064698
+          ((6 + 4297064698 - (6 + 4297064698) / (16 * 256 + 1) ^ 2) / 2)).outsideIndicator) →
+      C.depth ≤ 2 → 4000000000 ≤ C.size := by
+  obtain ⟨D, hD, hdD⟩ := exists_depth_le_two_circuit_outsideIndicator
     (wedgeJoinSkeleton 4297064698
       ((6 + 4297064698 - (6 + 4297064698) / (16 * 256 + 1) ^ 2) / 2))
-  refine ⟨C, hC, hd, ?_⟩
+  refine ⟨⟨D, hD, hdD⟩, fun C hC hd => ?_⟩
   have hlb := ac0_size_lower_bound_wedgeJoinSkeleton (m := 4297064698) (s := 256) (d := 2)
     (by norm_num) (by norm_num) hC hd
   have hnum : 4000000000 * (6 + 4297064698 + 1) ^ 7 ≤ 2 ^ 256 := by norm_num

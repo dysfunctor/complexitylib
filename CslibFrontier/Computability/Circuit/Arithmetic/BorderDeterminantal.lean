@@ -12,8 +12,11 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.Formula
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianPermanent
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.LinearForms
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
-import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
+import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
+import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Data.ENat.Lattice
@@ -166,6 +169,36 @@ theorem hasBorderDeterminantalRepresentation_iff_exists_matrix {f : MvPolynomial
     exact ⟨A, hA, hQ⟩
   · rintro ⟨A, hA, hQ⟩
     exact ⟨A.det, hQ, A, hA, rfl⟩
+
+/-- A size-`r` border determinantal representation in finitely many variables gives an approximating
+circuit, even when each matrix entry involves all variables. The count includes inputs. -/
+theorem HasBorderDeterminantalRepresentation.approximatedWithin [Fintype σ]
+    {r : ℕ} {P : MvPolynomial σ K} (h : HasBorderDeterminantalRepresentation P r) :
+    ApproximatedWithin P
+      (5 * (3 * r ^ 4 + 3 * r ^ 2 * (Fintype.card σ + 1) + (Fintype.card σ + 1) + 5)) := by
+  classical
+  obtain ⟨A, hA, ha⟩ := hasBorderDeterminantalRepresentation_iff_exists_matrix.mp h
+  let a (i j : Fin r) : Option σ → K⸨X⸩
+    | none => (A i j).coeff 0
+    | some k => (A i j).coeff (Finsupp.single k 1)
+  have hdet := computedWithin_det_linearForms a
+  rw [Fintype.card_option] at hdet
+  refine ⟨_, ha, hdet.of_isAffineProjection ?_⟩
+  let ρ : Option σ → MvPolynomial σ K⸨X⸩ := (Option.elim · 1 X)
+  refine ⟨ρ, ?_, ?_⟩
+  · rintro (_ | k)
+    · exact .inl ⟨1, (map_one C).symm⟩
+    · exact .inr ⟨k, 1, 0, by simp [ρ]⟩
+  rw [AlgHom.map_det]
+  congr 1
+  ext i j : 1
+  have e := eval_eq_affine_of_totalDegree_le_one
+    ((totalDegree_map_le (C : K⸨X⸩ →+* MvPolynomial σ K⸨X⸩) _).trans (hA i j)) X
+  rw [eval_map] at e
+  change aeval X (A i j) = _ at e
+  rw [aeval_X_left_apply] at e
+  simpa [AlgHom.mapMatrix_apply, Matrix.map_apply, Fintype.sum_option, a, ρ, coeff_map]
+    using e.symm
 
 /-- Monotonicity of border determinantal representations in matrix dimension. -/
 theorem HasBorderDeterminantalRepresentation.mono {f : MvPolynomial σ K} {m k : ℕ}

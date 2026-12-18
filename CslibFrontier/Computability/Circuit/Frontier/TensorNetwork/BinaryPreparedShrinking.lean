@@ -24,13 +24,14 @@ selector and payload words at the actual addresses of the selected grid.
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
+open BitString (zmodEquivFin)
 open Finset Geometry SixPartyLayout Compressor
 
 variable {K : Type} [Field K] {n j r out : ℕ}
   {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
   (step : ShrinkVertexStep A B) (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))))
   (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
 
 /-- The exact pair of hidden choices summed at this selected packed tensor. -/
@@ -45,7 +46,7 @@ def preparedMapSupply (h : step.PreparedHidden N term v)
       BitString ((step.outputNumbering.network term.network).width e))
     (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v)) :
     SourceFields (term.width m.motif) m.party :=
-  step.geometry.localMapInput term.width term.kept_pos (cyclicTag (tagNumbers (tagBits (2 ^ j))))
+  step.geometry.localMapInput term.width term.kept_pos (cyclicTag (zmodEquivFin (tagBits (2 ^ j))))
     _ (step.packedArguments term v bits) h.2 m
 
 variable (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
@@ -139,7 +140,7 @@ def preparedMapLabels (h : step.PreparedHidden N term v)
     Option (Fin (step.preparedMapParameters N term v S grid m).copies →
       (step.preparedMapParameters N term v S grid m).Parameter) :=
   S.partyEntryLabels (term.order.demandAt (step.inputNetwork N).width m.motif)
-    (grid.direction m.motif) (grid.fits m.motif) (grid.choice m.motif).val m.party
+    (grid.direction m.motif) (grid.choice m.motif).val m.party
     (step.demandWord v N term (ContractionReads.actual _ _) h.1 m)
     (cast (congrArg (fun w => SourceFields w m.party) (grid.width_eq m.motif))
       (step.preparedMapSupply N term v h bits m))

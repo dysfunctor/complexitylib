@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBoun
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingParameters
 import Mathlib.Tactic.IntervalCases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Numerical depth bounds for the counting parameter schedule

@@ -96,15 +96,16 @@ theorem pow2CeilClock_pow_le (E D n : ℕ) :
 
 /-- `pow2CeilClock E D |z|` is computable in binary (`encNat`) in linear time `O(|z|)`. -/
 theorem pow2CeilClock_inO (E D : ℕ) :
-    ComputableInO (fun z : List Bool => pow2CeilClock E D z.length) encBits encNat
+    ComputableInOWithOutput (fun z : List Bool => pow2CeilClock E D z.length) encBits encNat
       (fun z => z.length) (fun z => z.length) := by
-  have hn : ComputableInO (fun z : List Bool => z.length) encBits encNat
-      (fun z => z.length) (fun z => z.length) := ComputableInO.lengthNat
-  have hsz : ComputableInO (fun z : List Bool => (z.length + 1).size) encBits encNat
+  have hn : ComputableInOWithOutput (fun z : List Bool => z.length) encBits encNat
+      (fun z => z.length) (fun z => z.length) := ComputableInOWithOutput.lengthNat
+  have hsz : ComputableInOWithOutput (fun z : List Bool => (z.length + 1).size) encBits encNat
       (fun z => z.length) (fun z => z.length) := by
-    have hsucc := (ComputableInO.of_linear ComputableInDegree.natSucc).comp_linear hn
-    have hlen := ComputableInO.lengthNat.comp_linear
-      ((ComputableInO.of_eq (encIn := encNat) (encMid := encBits) fun _ => rfl).comp_linear hsucc)
+    have hsucc := (ComputableInOWithOutput.of_linear ComputableInDegree.natSucc).comp_linear hn
+    have hlen := ComputableInOWithOutput.lengthNat.comp_linear
+      ((ComputableInOWithOutput.of_eq (encIn := encNat) (encMid := encBits) fun _ =>
+        rfl).comp_linear hsucc)
     refine (hlen.of_enc_eq (g := fun z : List Bool => (z.length + 1).size) fun z =>
       congrArg encNat (Nat.size_eq_bits_len (z.length + 1)).symm).mono 8
       (fun z => ?_) (fun z => ?_) <;>
@@ -117,7 +118,8 @@ theorem pow2CeilClock_inO (E D : ℕ) :
         omega
   have hm_pt : ComputableInPolyTime (fun s : ℕ => (E * s + D - 1) / D + 1) encNat encNat := by
     fun_prop
-  have hm_nat : ComputableInO (fun z : List Bool => (E * (z.length + 1).size + D - 1) / D + 1)
+  have hm_nat :
+    ComputableInOWithOutput (fun z : List Bool => (E * (z.length + 1).size + D - 1) / D + 1)
       encBits encNat (fun z => z.length) (fun z => z.length) := by
     refine (hm_pt.nat_inO.comp hsz).mono 4 (fun z => ?_) (fun z => ?_) <;>
       · have h1 : (z.length + 1).size ≤ z.length + 1 := Nat.size_le_self _
@@ -128,20 +130,22 @@ theorem pow2CeilClock_inO (E D : ℕ) :
     have h2 : (E * (z.length + 1).size + D - 1) / D ≤ E * (z.length + 1).size + D :=
       (Nat.div_le_self _ D).trans (Nat.sub_le _ _)
     nlinarith
-  have hm_u : ComputableInO (fun z : List Bool => (E * (z.length + 1).size + D - 1) / D + 1)
+  have hm_u :
+    ComputableInOWithOutput (fun z : List Bool => (E * (z.length + 1).size + D - 1) / D + 1)
       encBits encUnary (fun z => z.length) (fun z => z.length) :=
-    (ComputableInO.natToUnary.comp hm_nat).mono (E + D + 8) hm_le hm_le
-  have hpow2 : ComputableInO (fun m : ℕ => 2 ^ m) encUnary encNat (fun m => m) (fun m => m) := by
+    (ComputableInOWithOutput.natToUnary.comp hm_nat).mono (E + D + 8) hm_le hm_le
+  have hpow2 :
+    ComputableInOWithOutput (fun m : ℕ => 2 ^ m) encUnary encNat (fun m => m) (fun m => m) := by
     simpa only [encUnary_apply, List.length_replicate] using
       (ComputableInDegree.two_pow_length encUnary).inO_one
   exact (hpow2.comp hm_u).mono (E + D + 8) hm_le hm_le
 
 /-- `pow2CeilClock E D |z|` in unary, running in time `O(|z| + pow2CeilClock E D |z|)`. -/
 theorem pow2CeilClock_unary_inO (E D : ℕ) :
-    ComputableInO (fun z : List Bool => pow2CeilClock E D z.length) encBits encUnary
+    ComputableInOWithOutput (fun z : List Bool => pow2CeilClock E D z.length) encBits encUnary
       (fun z => z.length + pow2CeilClock E D z.length)
       (fun z => z.length + pow2CeilClock E D z.length) := by
-  have h := ComputableInO.natToUnary.comp (pow2CeilClock_inO E D)
+  have h := ComputableInOWithOutput.natToUnary.comp (pow2CeilClock_inO E D)
   refine h.mono 4 (fun z => ?_) (fun z => ?_) <;> omega
 
 /-- `pow2CeilClock E D` is time-constructible whenever `0 < D ≤ E`. -/

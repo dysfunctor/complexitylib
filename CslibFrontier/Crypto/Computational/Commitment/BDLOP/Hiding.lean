@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Basic
 public import CslibFrontier.Crypto.Computational.LWE.Module
+public import CslibFrontier.Crypto.Computational.SIS.Native
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Binding
 import CslibFrontier.Crypto.Computational.LWE.Module.Native
@@ -409,6 +411,8 @@ end ConcreteHiding
     (PMF.uniformOfFintype (BDLOPCommitment (d κ) (q κ) (n_b κ) (l κ))).map fun com =>
       encProd encBits encBits (encodeBDLOPKey key, encodeBDLOPCom com)
 
+namespace BDLOP
+
 private def bdlopHidingA12Residues (nb ks dd qq : ℕ)
     (A_top A_bot A₁₁_res : List (List (List ℕ))) : List (List (List ℕ)) :=
   (List.range nb).map fun i => (List.range ks).map fun c =>
@@ -446,12 +450,12 @@ private theorem computableInPolyTime_bdlopHidingA12Residues {α : Type} {encIn :
     (hks : ComputableInPolyTime ks encIn encUnary)
     (hdd : ComputableInPolyTime dd encIn encUnary)
     (hqq : ComputableInPolyTime qq encIn encNat)
-    (h1 : ComputableInPolyTime A_top encIn (encList (encList (encList encNat))))
-    (h2 : ComputableInPolyTime A_bot encIn (encList (encList (encList encNat))))
-    (h3 : ComputableInPolyTime A₁₁_res encIn (encList (encList (encList encNat)))) :
+    (h1 : ComputableInPolyTime A_top encIn (encList encPolyVecResidues))
+    (h2 : ComputableInPolyTime A_bot encIn (encList encPolyVecResidues))
+    (h3 : ComputableInPolyTime A₁₁_res encIn (encList encPolyVecResidues)) :
     ComputableInPolyTime
       (fun x => bdlopHidingA12Residues (nb x) (ks x) (dd x) (qq x) (A_top x) (A_bot x)
-        (A₁₁_res x)) encIn (encList (encList (encList encNat))) := by
+        (A₁₁_res x)) encIn (encList encPolyVecResidues) := by
   realize_ppt [bdlopHidingA12Residues]
 
 @[fun_prop]
@@ -474,20 +478,23 @@ private theorem computableInPolyTime_bdlopHidingBuildWord {α : Type} {encIn : �
   have _ := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
   realize_ppt [bdlopHidingBuildWord]
 
-private noncomputable def bdlopHidingWordProc
+/-- Randomized PPT word processor embedding an encoded Module-LWE sample `sw` into an encoded
+systematic BDLOP `(key, com)` sample by sampling `A₁₁` via `sampleModNat`. -/
+noncomputable def bdlopHidingWordProc
     (n_b l k_s d q : ℕ → ℕ) (mRes : ℕ → List (List ℕ))
     (κ : ℕ) (sw : List Bool) : ProbComp (List Bool) := do
   let A₁₁_res ← OracleComp.replicate (n_b κ) (OracleComp.replicate (l κ)
     (OracleComp.replicate (d κ) (ProbComp.sampleModNat ((q κ).size + κ) (q κ))))
   return bdlopHidingBuildWord (n_b κ) (l κ) (k_s κ) (d κ) (q κ) (mRes κ) A₁₁_res sw
 
-private theorem isPPT_bdlopHidingWordProc (n_b l k_s d q : ℕ → ℕ) (mRes : ℕ → List (List ℕ))
+/-- Uniform strict-PPT witness for `bdlopHidingWordProc`. -/
+theorem isPPT_bdlopHidingWordProc (n_b l k_s d q : ℕ → ℕ) (mRes : ℕ → List (List ℕ))
     (hn_b : ComputableInPolyTime n_b encUnary encUnary)
     (hl : ComputableInPolyTime l encUnary encUnary)
     (hks : ComputableInPolyTime k_s encUnary encUnary)
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
-    (hm : ComputableInPolyTime mRes encUnary (encList (encList encNat))) :
+    (hm : ComputableInPolyTime mRes encUnary encPolyVecResidues) :
     IsPPT encBits (bdlopHidingWordProc n_b l k_s d q mRes) := by
   have hfst : ComputableInPolyTime (fun x : ℕ × List Bool => x.1)
       (encProd encUnary encBits) encUnary := ComputableInPolyTime.fst encUnary encBits
@@ -501,20 +508,22 @@ private theorem isPPT_bdlopHidingWordProc (n_b l k_s d q : ℕ → ℕ) (mRes : 
     isPPTOn_sampleModNat hsize hq'
   realize_ppt [bdlopHidingWordProc]
 
+end BDLOP
+
 private theorem bdlopHidingBuildWord_eq_A12 {n_b l k_s d q : ℕ} [NeZero q]
     (A₁₁ : Matrix (Fin n_b) (Fin l) (Fin d → ZMod q))
     (A_lwe : Matrix (Fin (n_b + l)) (Fin k_s) (Fin d → ZMod q)) :
-    bdlopHidingA12Residues n_b k_s d q
+    BDLOP.bdlopHidingA12Residues n_b k_s d q
       (List.ofFn fun i : Fin n_b => polyVecResidues (A_lwe (Fin.castAdd l i)))
       (List.ofFn fun i : Fin l => polyVecResidues (A_lwe (Fin.natAdd n_b i)))
       (List.ofFn fun i => List.ofFn fun j => List.ofFn fun t => (A₁₁ i j t).val) =
       List.ofFn fun i : Fin n_b => polyVecResidues
         (A_lwe (Fin.castAdd l i) + polyMatMul A₁₁ (fun j => A_lwe (Fin.natAdd n_b j)) i) := by
-  apply List.ext_getElem (by simp [bdlopHidingA12Residues]) fun i hi _ => ?_
-  have hi' : i < n_b := by simpa [bdlopHidingA12Residues] using hi
-  apply List.ext_getElem (by simp [bdlopHidingA12Residues, polyVecResidues]) fun c hc _ => ?_
-  have hc' : c < k_s := by simpa [bdlopHidingA12Residues] using hc
-  simp only [bdlopHidingA12Residues, List.getElem_map, List.getElem_range, List.getElem_ofFn,
+  apply List.ext_getElem (by simp [BDLOP.bdlopHidingA12Residues]) fun i hi _ => ?_
+  have hi' : i < n_b := by simpa [BDLOP.bdlopHidingA12Residues] using hi
+  apply List.ext_getElem (by simp [BDLOP.bdlopHidingA12Residues, polyVecResidues]) fun c hc _ => ?_
+  have hc' : c < k_s := by simpa [BDLOP.bdlopHidingA12Residues] using hc
+  simp only [BDLOP.bdlopHidingA12Residues, List.getElem_map, List.getElem_range, List.getElem_ofFn,
     List.getD_ofFn_of_lt _ hi', polyVecResidues, List.getD_ofFn_of_lt _ hc']
   have hcol : (List.ofFn fun i => polyVecResidues (A_lwe (Fin.natAdd n_b i))).map
       (fun row => row.getD c []) =
@@ -615,11 +624,11 @@ private theorem bdlopHidingBuildWord_eq {n_b l k_s d q : ℕ} [NeZero q]
     (A₁₁ : Matrix (Fin n_b) (Fin l) (Fin d → ZMod q))
     (A_lwe : Matrix (Fin (n_b + l)) (Fin k_s) (Fin d → ZMod q))
     (b_lwe : Fin (n_b + l) → Fin d → ZMod q) :
-    bdlopHidingBuildWord n_b l k_s d q (polyVecResidues m)
+    BDLOP.bdlopHidingBuildWord n_b l k_s d q (polyVecResidues m)
       (List.ofFn fun i => List.ofFn fun j => List.ofFn fun t => (A₁₁ i j t).val)
       (ModuleLWE.encodeSample (A_lwe, b_lwe)) =
       bdlopMkView n_b l k_s d q m A₁₁ A_lwe b_lwe := by
-  unfold bdlopHidingBuildWord bdlopMkView
+  unfold BDLOP.bdlopHidingBuildWord bdlopMkView
   -- Step 1: decode the Module-LWE sample `(A_lwe, b_lwe)` into its residue blocks.
   have hdec1 : ModuleLWE.sampleDecoder.decode (ModuleLWE.encodeSample (A_lwe, b_lwe)) =
       (ModuleSIS.encodeMatrix A_lwe,
@@ -661,14 +670,14 @@ private theorem eval_bdlopHidingWordProc {n_b l k_s d q : ℕ} [NeZero q] (κ : 
     (m : Fin l → Fin d → ZMod q)
     (A_lwe : Matrix (Fin (n_b + l)) (Fin k_s) (Fin d → ZMod q))
     (b_lwe : Fin (n_b + l) → Fin d → ZMod q) :
-    ProbComp.eval (bdlopHidingWordProc (fun _ => n_b) (fun _ => l) (fun _ => k_s)
+    ProbComp.eval (BDLOP.bdlopHidingWordProc (fun _ => n_b) (fun _ => l) (fun _ => k_s)
       (fun _ => d) (fun _ => q) (fun _ => polyVecResidues m) κ
       (ModuleLWE.encodeSample (A_lwe, b_lwe))) =
       (PMF.pi fun _ : Fin n_b => PMF.pi fun _ : Fin l => PMF.pi fun _ : Fin d =>
         (ProbComp.eval (ProbComp.sampleModNat (q.size + κ) q)).map (Nat.cast : ℕ → ZMod q)).map
           fun A₁₁ : Fin n_b → Fin l → Fin d → ZMod q =>
             bdlopMkView n_b l k_s d q m A₁₁ A_lwe b_lwe := by
-  unfold bdlopHidingWordProc
+  unfold BDLOP.bdlopHidingWordProc
   rw [ProbComp.eval_bind, eval_sampleModNat_coefficients, PMF.bind_map]
   simp only [ProbComp.eval_pure]
   rw [← PMF.bind_pure_comp]
@@ -708,7 +717,7 @@ private theorem eval_bdlopHidingWordProc_bind_map
     (ν : PMF (Matrix (Fin (n_b κ + l κ)) (Fin (k_s κ)) (Fin (d κ) → ZMod (q κ)) ×
       (Fin (n_b κ + l κ) → Fin (d κ) → ZMod (q κ)))) :
     (ν.map ModuleLWE.encodeSample).bind (fun sw =>
-      ProbComp.eval (bdlopHidingWordProc n_b l k_s d q
+      ProbComp.eval (BDLOP.bdlopHidingWordProc n_b l k_s d q
         (fun κ => polyVecResidues (m κ)) κ sw)) =
     (PMF.pi fun _ : Fin (n_b κ) => PMF.pi fun _ : Fin (l κ) => PMF.pi fun _ : Fin (d κ) =>
       (ProbComp.eval (ProbComp.sampleModNat ((q κ).size + κ) (q κ))).map
@@ -717,14 +726,49 @@ private theorem eval_bdlopHidingWordProc_bind_map
   simp only [PMF.bind_map, Function.comp_def]
   have hev (p : Matrix (Fin (n_b κ + l κ)) (Fin (k_s κ)) (Fin (d κ) → ZMod (q κ)) ×
       (Fin (n_b κ + l κ) → Fin (d κ) → ZMod (q κ))) :
-      ProbComp.eval (bdlopHidingWordProc n_b l k_s d q
+      ProbComp.eval (BDLOP.bdlopHidingWordProc n_b l k_s d q
         (fun κ => polyVecResidues (m κ)) κ (ModuleLWE.encodeSample p)) =
-      ProbComp.eval (bdlopHidingWordProc (fun _ => n_b κ) (fun _ => l κ) (fun _ => k_s κ)
+      ProbComp.eval (BDLOP.bdlopHidingWordProc (fun _ => n_b κ) (fun _ => l κ) (fun _ => k_s κ)
         (fun _ => d κ) (fun _ => q κ) (fun _ => polyVecResidues (m κ)) κ
         (ModuleLWE.encodeSample (p.1, p.2))) := rfl
   simp_rw [hev, eval_bdlopHidingWordProc]
   simp only [← PMF.bind_pure_comp, Function.comp_def]
   pmf_swap
+
+/-- Pointwise `CloseTo` bridge between `bdlopHidingEnsemble` and `BDLOP.bdlopHidingWordProc`
+applied to `ModuleLWE.realEnsemble` at security parameter `κ`. -/
+theorem bdlop_hiding_closeTo_real_at
+    (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
+    (r₂Law : (κ : ℕ) → PMF (Fin (l κ) → Fin (d κ) → ZMod (q κ)))
+    (r₃Law : (κ : ℕ) → PMF (Fin (k_s κ) → Fin (d κ) → ZMod (q κ)))
+    (m : (κ : ℕ) → Fin (l κ) → Fin (d κ) → ZMod (q κ)) (κ : ℕ) :
+    CloseTo
+      (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m κ)
+      ((ModuleLWE.realEnsemble (fun κ => n_b κ + l κ) k_s d q r₃Law
+        (fun κ => bdlopCombineError (r₁Law κ) (r₂Law κ)) κ).bind fun sw =>
+          ProbComp.eval (BDLOP.bdlopHidingWordProc n_b l k_s d q
+            (fun κ => List.ofFn fun j => List.ofFn fun i => (m κ j i).val) κ sw))
+      ((((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+  let cont (A₁₁ : Fin (n_b κ) → Fin (l κ) → Fin (d κ) → ZMod (q κ)) : PMF (List Bool) :=
+    (ModuleLWE.sampleLaw (r₃Law κ) (bdlopCombineError (r₁Law κ) (r₂Law κ))).map fun pair =>
+      bdlopMkView (n_b κ) (l κ) (k_s κ) (d κ) (q κ) (m κ) A₁₁ pair.1 pair.2
+  have h1 : bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m κ =
+      (PMF.uniformOfFintype _).bind cont := bdlopHidingEnsemble_eq_cont _ _ _ _ _ _ _ _ _ _
+  have h2 :
+      (ModuleLWE.realEnsemble (fun κ => n_b κ + l κ) k_s d q r₃Law
+        (fun κ => bdlopCombineError (r₁Law κ) (r₂Law κ)) κ).bind (fun sw =>
+          ProbComp.eval (BDLOP.bdlopHidingWordProc n_b l k_s d q
+            (fun κ => List.ofFn fun j => List.ofFn fun i => (m κ j i).val) κ sw)) =
+      (PMF.pi fun _ : Fin (n_b κ) => PMF.pi fun _ : Fin (l κ) => PMF.pi fun _ : Fin (d κ) =>
+        (ProbComp.eval (ProbComp.sampleModNat ((q κ).size + κ) (q κ))).map
+          (Nat.cast : ℕ → ZMod (q κ))).bind cont := by
+    unfold ModuleLWE.realEnsemble
+    exact eval_bdlopHidingWordProc_bind_map n_b l k_s d q m κ _
+  rw [h1, h2]
+  refine ((closeTo_uniform_pi_sampleModNat_precision (n_b κ) (l κ) (d κ) κ (q κ)).bind_left
+    cont).mono (le_of_eq ?_)
+  push_cast [ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
+  ring
 
 private theorem bdlop_hiding_closeTo_real
     (r₁Law : (κ : ℕ) → PMF (Fin (n_b κ) → Fin (d κ) → ZMod (q κ)))
@@ -738,31 +782,11 @@ private theorem bdlop_hiding_closeTo_real
       (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m)
       (fun κ => (ModuleLWE.realEnsemble (fun κ => n_b κ + l κ) k_s d q r₃Law
         (fun κ => bdlopCombineError (r₁Law κ) (r₂Law κ)) κ).bind fun sw =>
-          ProbComp.eval (bdlopHidingWordProc n_b l k_s d q
-            (fun κ => polyVecResidues (m κ)) κ sw)) := by
+          ProbComp.eval (BDLOP.bdlopHidingWordProc n_b l k_s d q
+            (fun κ => List.ofFn fun j => List.ofFn fun i => (m κ j i).val) κ sw)) := by
   refine ⟨_, (by negligible : Negligible fun κ => ((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ),
     fun κ => ?_⟩
-  let cont (A₁₁ : Fin (n_b κ) → Fin (l κ) → Fin (d κ) → ZMod (q κ)) : PMF (List Bool) :=
-    (ModuleLWE.sampleLaw (r₃Law κ) (bdlopCombineError (r₁Law κ) (r₂Law κ))).map fun pair =>
-      bdlopMkView (n_b κ) (l κ) (k_s κ) (d κ) (q κ) (m κ) A₁₁ pair.1 pair.2
-  have h1 : bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m κ =
-      (PMF.uniformOfFintype _).bind cont := bdlopHidingEnsemble_eq_cont _ _ _ _ _ _ _ _ _ _
-  have h2 :
-      (ModuleLWE.realEnsemble (fun κ => n_b κ + l κ) k_s d q r₃Law
-        (fun κ => bdlopCombineError (r₁Law κ) (r₂Law κ)) κ).bind (fun sw =>
-          ProbComp.eval (bdlopHidingWordProc n_b l k_s d q
-            (fun κ => polyVecResidues (m κ)) κ sw)) =
-      (PMF.pi fun _ : Fin (n_b κ) => PMF.pi fun _ : Fin (l κ) => PMF.pi fun _ : Fin (d κ) =>
-        (ProbComp.eval (ProbComp.sampleModNat ((q κ).size + κ) (q κ))).map
-          (Nat.cast : ℕ → ZMod (q κ))).bind cont := by
-    unfold ModuleLWE.realEnsemble
-    exact eval_bdlopHidingWordProc_bind_map n_b l k_s d q m κ _
-  dsimp only
-  rw [h1, h2]
-  refine ((closeTo_uniform_pi_sampleModNat_precision (n_b κ) (l κ) (d κ) κ (q κ)).bind_left
-    cont).mono (le_of_eq ?_)
-  push_cast [ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
-  ring
+  simpa using bdlop_hiding_closeTo_real_at n_b l k_s d q r₁Law r₂Law r₃Law m κ
 
 private theorem bdlopUniformEnsemble_eq_cont (κ : ℕ)
     (m : Fin (l κ) → Fin (d κ) → ZMod (q κ)) :
@@ -791,26 +815,24 @@ private theorem bdlopUniformEnsemble_eq_cont (κ : ℕ)
     ← PMF.uniformOfFintype_prod]
   pmf_swap
 
-private theorem bdlop_hiding_closeTo_uniform
-    (m : (κ : ℕ) → Fin (l κ) → Fin (d κ) → ZMod (q κ))
-    (hn_b : ComputableInPolyTime n_b encUnary encUnary)
-    (hl : ComputableInPolyTime l encUnary encUnary)
-    (hd : ComputableInPolyTime d encUnary encUnary) :
-    StatisticallyIndistinguishable
-      (fun κ => (ModuleLWE.uniformEnsemble (fun κ => n_b κ + l κ) k_s d q κ).bind fun sw =>
-        ProbComp.eval (bdlopHidingWordProc n_b l k_s d q
-          (fun κ => polyVecResidues (m κ)) κ sw))
-      (bdlopUniformEnsemble n_b l k_s d q) := by
-  refine ⟨_, (by negligible : Negligible fun κ => ((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ),
-    fun κ => ?_⟩
+/-- Pointwise `CloseTo` bridge between `BDLOP.bdlopHidingWordProc` applied to
+`ModuleLWE.uniformEnsemble` and `bdlopUniformEnsemble` at security parameter `κ`. -/
+theorem bdlop_hiding_closeTo_uniform_at
+    (m : (κ : ℕ) → Fin (l κ) → Fin (d κ) → ZMod (q κ)) (κ : ℕ) :
+    CloseTo
+      ((ModuleLWE.uniformEnsemble (fun κ => n_b κ + l κ) k_s d q κ).bind fun sw =>
+        ProbComp.eval (BDLOP.bdlopHidingWordProc n_b l k_s d q
+          (fun κ => List.ofFn fun j => List.ofFn fun i => (m κ j i).val) κ sw))
+      (bdlopUniformEnsemble n_b l k_s d q κ)
+      ((((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
   let cont (A₁₁ : Fin (n_b κ) → Fin (l κ) → Fin (d κ) → ZMod (q κ)) : PMF (List Bool) :=
     (PMF.uniformOfFintype (Matrix (Fin (n_b κ + l κ)) (Fin (k_s κ)) (Fin (d κ) → ZMod (q κ)) ×
       (Fin (n_b κ + l κ) → Fin (d κ) → ZMod (q κ)))).map fun pair =>
       bdlopMkView (n_b κ) (l κ) (k_s κ) (d κ) (q κ) (m κ) A₁₁ pair.1 pair.2
   have h1 :
       (ModuleLWE.uniformEnsemble (fun κ => n_b κ + l κ) k_s d q κ).bind (fun sw =>
-        ProbComp.eval (bdlopHidingWordProc n_b l k_s d q
-          (fun κ => polyVecResidues (m κ)) κ sw)) =
+        ProbComp.eval (BDLOP.bdlopHidingWordProc n_b l k_s d q
+          (fun κ => List.ofFn fun j => List.ofFn fun i => (m κ j i).val) κ sw)) =
       (PMF.pi fun _ : Fin (n_b κ) => PMF.pi fun _ : Fin (l κ) => PMF.pi fun _ : Fin (d κ) =>
         (ProbComp.eval (ProbComp.sampleModNat ((q κ).size + κ) (q κ))).map
           (Nat.cast : ℕ → ZMod (q κ))).bind cont := by
@@ -818,12 +840,25 @@ private theorem bdlop_hiding_closeTo_uniform
     exact eval_bdlopHidingWordProc_bind_map n_b l k_s d q m κ _
   have h2 : bdlopUniformEnsemble n_b l k_s d q κ = (PMF.uniformOfFintype _).bind cont :=
     bdlopUniformEnsemble_eq_cont n_b l k_s d q κ (m κ)
-  dsimp only
   rw [h1, h2]
   refine ((closeTo_uniform_pi_sampleModNat_precision (n_b κ) (l κ) (d κ) κ
     (q κ)).symm.bind_left cont).mono (le_of_eq ?_)
   push_cast [ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
   ring
+
+private theorem bdlop_hiding_closeTo_uniform
+    (m : (κ : ℕ) → Fin (l κ) → Fin (d κ) → ZMod (q κ))
+    (hn_b : ComputableInPolyTime n_b encUnary encUnary)
+    (hl : ComputableInPolyTime l encUnary encUnary)
+    (hd : ComputableInPolyTime d encUnary encUnary) :
+    StatisticallyIndistinguishable
+      (fun κ => (ModuleLWE.uniformEnsemble (fun κ => n_b κ + l κ) k_s d q κ).bind fun sw =>
+        ProbComp.eval (BDLOP.bdlopHidingWordProc n_b l k_s d q
+          (fun κ => List.ofFn fun j => List.ofFn fun i => (m κ j i).val) κ sw))
+      (bdlopUniformEnsemble n_b l k_s d q) := by
+  refine ⟨_, (by negligible : Negligible fun κ => ((n_b κ * l κ * d κ : ℕ) : ℝ≥0) / 2 ^ κ),
+    fun κ => ?_⟩
+  simpa using bdlop_hiding_closeTo_uniform_at n_b l k_s d q m κ
 
 /-- **Asymptotic BDLOP Computational Hiding (Uniform Indistinguishability)**: under
 `DecisionModuleLWEWith` on `(n_b + l) × k_s` over `R_q` with secret law `r₃Law` and joint error law
@@ -841,12 +876,12 @@ theorem bdlop_hiding_indistinguishable_uniform
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hm : ComputableInPolyTime (fun κ => List.ofFn fun j => List.ofFn fun i => (m κ j i).val)
-      encUnary (encList (encList encNat)))
+      encUnary encPolyVecResidues)
     (hMLWE : DecisionModuleLWEWith (fun κ => n_b κ + l κ) k_s d q r₃Law
       (fun κ => bdlopCombineError (r₁Law κ) (r₂Law κ))) :
     ComputationallyIndistinguishable (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m)
       (bdlopUniformEnsemble n_b l k_s d q) := by
-  have hproc := isPPT_bdlopHidingWordProc n_b l k_s d q (fun κ => polyVecResidues (m κ))
+  have hproc := BDLOP.isPPT_bdlopHidingWordProc n_b l k_s d q (fun κ => polyVecResidues (m κ))
     hn_b hl hks hd hq hm
   exact ((bdlop_hiding_closeTo_real n_b l k_s d q r₁Law r₂Law r₃Law m hn_b hl
     hd).computationallyIndistinguishable.trans (hMLWE.encoded.bind hproc)).trans
@@ -866,9 +901,9 @@ theorem bdlop_hiding_indistinguishable
     (hd : ComputableInPolyTime d encUnary encUnary)
     (hq : ComputableInPolyTime q encUnary encNat)
     (hm₀ : ComputableInPolyTime (fun κ => List.ofFn fun j => List.ofFn fun i => (m₀ κ j i).val)
-      encUnary (encList (encList encNat)))
+      encUnary encPolyVecResidues)
     (hm₁ : ComputableInPolyTime (fun κ => List.ofFn fun j => List.ofFn fun i => (m₁ κ j i).val)
-      encUnary (encList (encList encNat)))
+      encUnary encPolyVecResidues)
     (hMLWE : DecisionModuleLWEWith (fun κ => n_b κ + l κ) k_s d q r₃Law
       (fun κ => bdlopCombineError (r₁Law κ) (r₂Law κ))) :
     ComputationallyIndistinguishable (bdlopHidingEnsemble n_b l k_s d q r₁Law r₂Law r₃Law m₀)

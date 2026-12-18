@@ -18,10 +18,7 @@ import Mathlib.Algebra.Polynomial.Degree.Defs
 import Mathlib.Algebra.Polynomial.Eval.Defs
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Binary Sidon Sets and Binary Hamming-Weight Polynomial Degree Bounds

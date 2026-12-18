@@ -148,7 +148,7 @@ width, density, cutoff, and declared unused variables. -/
 theorem exists_thresholdCounter :
     ∃ (count : Query → ℕ) (A e b : ℕ),
       (∀ q, count q = thresholdCount q.inst q.cutoff) ∧
-      ComputableInO count encQuery encNat
+      ComputableInOWithOutput count encQuery encNat
         (fun q => 2 ^ (A * (workSize q.inst + 1) / Nat.sqrt (Nat.log 2 (workSize q.inst + 2))) *
           ((encQuery q).length + 1) ^ e)
         (fun q => ((encQuery q).length + 1) ^ b) := by

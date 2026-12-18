@@ -406,8 +406,8 @@ theorem exists_triangleDag_of_isSemanticRefutation_ineq {n b k : ℕ} {φ : CNF 
     · exact .inl ⟨c₀, fun x y hlt => False.elim (hne ⟨x, y, hlt⟩)⟩
   · exact .inr ⟨i₁, i₂, fun x y hlt => hi (aliceAssign x) (bobAssign y) hlt⟩
 
-/-- Exponential size lower bound for arbitrary-weight semantic Cutting Planes refutations of
-`liftedCNF φ (1000 * ⌈log₂ n⌉)`. -/
+/-- Exponential size lower bound, from Duplicator strategy width, for arbitrary-weight semantic
+Cutting Planes refutations of `liftedCNF φ (1000 * ⌈log₂ n⌉)`. -/
 theorem two_pow_lt_of_isSemanticRefutation_liftedCNF {n w₀ d cWidth k : ℕ}
     {φ : CNF (Fin n)} (S : CNF.DuplicatorStrategy φ (w₀ + 1))
     (hn2 : 2 ≤ n) (hd1 : 1 ≤ d) (hd : d ≤ n) (hdc : d + cWidth ≤ w₀ + 1)
@@ -421,8 +421,8 @@ theorem two_pow_lt_of_isSemanticRefutation_liftedCNF {n w₀ d cWidth k : ℕ}
   obtain ⟨TD⟩ := exists_triangleDag_of_isSemanticRefutation_ineq hD hI
   exact two_pow_lt_triangleDag_of_duplicatorStrategy S hn2 hd1 hd hdc hcw TD
 
-/-- Exponential size lower bound for syntactic Cutting Planes refutations
-(`CuttingPlanes.RefutableInSize`) of `liftedCNF φ (1000 * ⌈log₂ n⌉)`. -/
+/-- Exponential size lower bound, from Duplicator strategy width, for syntactic Cutting Planes
+refutations (`CuttingPlanes.RefutableInSize`) of `liftedCNF φ (1000 * ⌈log₂ n⌉)`. -/
 theorem two_pow_lt_of_cuttingPlanes_refutableInSize_liftedCNF {n w₀ d cWidth s : ℕ}
     {φ : CNF (Fin n)} (S : CNF.DuplicatorStrategy φ (w₀ + 1))
     (hn2 : 2 ≤ n) (hd1 : 1 ≤ d) (hd : d ≤ n) (hdc : d + cWidth ≤ w₀ + 1)

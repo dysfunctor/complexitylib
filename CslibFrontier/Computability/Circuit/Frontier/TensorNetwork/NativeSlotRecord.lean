@@ -62,14 +62,14 @@ local notation "Slot" => step.geometry.PaddedSlot step.layout out
 
 /-- Contents of an arc's record, with a zero-width interval for padding. -/
 @[expose] def fields (width : step.geometry.Motif → Supply → ℕ) : Slot → Fin 6 → ℕ
-  | .inl ⟨e, m, s⟩ => ![0, (step.motifAt.symm m).val, (NativeAdmission.supplyOrder.symm e).val,
+  | .inl ⟨e, m, s⟩ => ![0, (step.motifAt.symm m).val, (supplyOrder.symm e).val,
       s.val, pieceStart (width m e) (keptCount (2 ^ j) out step.layout e) s.val,
       Fin.balancedBlockSize (width m e) _ s]
   | .inr (v, s) => ![1, (step.slotPositionNumber v).val, 0, s.val, 0, 0]
 
 variable {K : Type} [CommSemiring K] (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
 
 /-- The final column counts the bits on this exact edge in the selected numbered network. -/
 theorem fields_width (a : Slot) : fields step term.width a 5 =
@@ -97,7 +97,7 @@ theorem exec {w wb tb : ℕ} (a : Slot) (x : Data 28) :
     x.regs 0 = key → x.regs 1 = M * per → x.regs 2 = per → x.regs 3 = gap →
     x.regs 4 = base → x.regs 13 = wb → x.regs 16 = tb → x.regs 17 = step.layout.toNat →
     (∀ (i : Fin M) (c : Fin 8), x.mem (wb + (i.val * 8 + c.val)) =
-      term.width (step.motifAt i) (NativeAdmission.supplyOrder c)) →
+      term.width (step.motifAt i) (supplyOrder c)) →
     (∀ c : Fin 8, x.mem (base + c.val) = cols c) →
     Fits w key → Fits w per → Fits w (base + 8) → Fits w (wb + M * 8) →
     (∀ m e, Fits w (term.width m e)) →
@@ -112,7 +112,7 @@ theorem exec {w wb tb : ℕ} (a : Slot) (x : Data 28) :
       z.regs NativeSlotDecode.padding = f 0 ∧ z.regs NativeSlotDecode.owner = f 1 ∧
       z.regs NativeSlotDecode.column = f 2 ∧ z.regs NativeSlotDecode.part = f 3 := by
     rcases a with ⟨e, m, s⟩ | ⟨v, s⟩
-    · obtain ⟨c, rfl⟩ := NativeAdmission.supplyOrder.surjective e
+    · obtain ⟨c, rfl⟩ := supplyOrder.surjective e
       obtain ⟨i, rfl⟩ := step.motifAt.surjective m
       have pos := step.slotRow_retained i c s
       change key = i.val * per + bitOffset cols c.val + s.val at pos
@@ -142,7 +142,7 @@ theorem exec {w wb tb : ℕ} (a : Slot) (x : Data 28) :
   have back (k : Fin 28) (h : k.val < 13) : ∀ t : Fin 15, hi t ≠ k := by
     intro t eq; have ht := congrArg Fin.val eq; change 13 + t.val = k.val at ht; omega
   rcases a with ⟨e, m, s⟩ | ⟨v, s⟩
-  · obtain ⟨c, rfl⟩ := NativeAdmission.supplyOrder.surjective e
+  · obtain ⟨c, rfl⟩ := supplyOrder.surjective e
     obtain ⟨i, rfl⟩ := step.motifAt.surjective m
     have I : z.regs owner = i.val := by simpa [f, fields] using own
     have C : z.regs col = c.val := by simpa [f, fields] using cl

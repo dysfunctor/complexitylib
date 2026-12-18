@@ -67,9 +67,9 @@ private def clock (f g : ℕ → ℕ) (n : ℕ) : ℕ := (f n + 1) * (cutoff f g
 and `g n` in binary by polynomial-time arithmetic. -/
 private theorem computableInO_cutoff_clock {f g : ℕ → ℕ} (hf : TimeConstructible f)
     (hg : TimeConstructible g) (hfg : ∀ᶠ n in atTop, f n ≤ g n) :
-    ComputableInO (fun x : List Bool => cutoff f g x.length) encBits encNat
+    ComputableInOWithOutput (fun x : List Bool => cutoff f g x.length) encBits encNat
       (fun x => g x.length) (fun x => g x.length) ∧
-    ComputableInO (fun x : List Bool => clock f g x.length) encBits encNat
+    ComputableInOWithOutput (fun x : List Bool => clock f g x.length) encBits encNat
       (fun x => g x.length) (fun x => g x.length) := by
   have hpair := hf.computableInO.prod hg.computableInO
   have hsize : ComputableInPolyTime Nat.size encNat encNat :=

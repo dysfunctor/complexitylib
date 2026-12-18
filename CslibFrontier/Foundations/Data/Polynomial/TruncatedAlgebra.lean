@@ -17,7 +17,6 @@ public import Mathlib.RingTheory.PowerSeries.Trunc
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Data.Finset.NatAntidiagonal
-import Mathlib.Tactic.Ring
 
 /-!
 # General truncated polynomial algebra `R[T] / (T ^ r)`

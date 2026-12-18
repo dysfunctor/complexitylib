@@ -119,9 +119,8 @@ theorem PricedSpace.price_zeroFace_le (P : PricedSpace K Y)
     (P.point z).toUpperFunctional.one_le (y := x) (by simpa [s, hx0] using hx)
   exact mul_le_mul_of_nonneg_left (Real.log_le_log hpos hF) (P.scale_nonneg z)
 
-omit [DecidableEq J] in
 /-- A zero face also allows repeated marked legs at one party: their local weights add. -/
-theorem PricedSpace.price_zeroFace_le_of_legs (P : PricedSpace K Y)
+theorem PricedSpace.price_zeroFace_le_of_legs {J : Type*} [Fintype J] (P : PricedSpace K Y)
     (z : I → Y) (t : PartyTensor K I) (π : J → I) (w : ∀ j, t.Index (π j) → ℤ)
     (hw : ∀ x, t.entry x ≠ 0 → 0 ≤ ∑ j, w j (x (π j)))
     (hne : ∃ x, t.entry x ≠ 0 ∧ ∑ j, w j (x (π j)) = 0) :

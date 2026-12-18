@@ -295,21 +295,21 @@ theorem SmallSides.one_lt {P : DecomposableDAG ι U N} (h : P.SmallSides K)
 
 /-- A node accepting at least `K` assignments has fewer than `K` contexts under `SmallSides K`. -/
 private theorem ncard_contexts_le (hS : P.SmallSides K) {v : N}
-    (hv : K ≤ (P.values v).ncard) : (P.contexts v).ncard ≤ K - 1 :=
-  (hS v).elim (fun h => absurd (encard_lt_coe_iff_finite_ncard_lt.mp h).2 (not_lt.mpr hv))
+    (hv : ↑K ≤ (P.values v).encard) : (P.contexts v).ncard ≤ K - 1 :=
+  (hS v).elim (fun h => absurd h (not_lt.mpr hv))
     fun h => Nat.le_sub_one_of_lt (encard_lt_coe_iff_finite_ncard_lt.mp h).2
 
 /-! ### Threshold counting -/
 
-/-- The inputs for which the descent to the threshold `K` stops at the node `v`: the node occurs
-for the input and accepts at least `K` assignments, while the children of `v` through which the
-input is accepted accept fewer. -/
+/-- An accepting descent can stop at `v` when `v` occurs for this input and has at least
+`K` assignments. At a union some accepting child must be small, even if another is large.
+At a product both children must be small. Infinite value sets are always large. -/
 def stops (K : ℕ) (v : N) : Set (ι → U) :=
-  {x | P.Occurs x v ∧ K ≤ (P.values v).ncard ∧
+  {x | P.Occurs x v ∧ ↑K ≤ (P.values v).encard ∧
     match P.gate v with
     | .leaf => False
-    | .union c => ∃ u ∈ c, x ∈ P.accepts u ∧ (P.values u).ncard < K
-    | .product l r => (P.values l).ncard < K ∧ (P.values r).ncard < K}
+    | .union c => ∃ u ∈ c, x ∈ P.accepts u ∧ (P.values u).encard < K
+    | .product l r => (P.values l).encard < K ∧ (P.values r).encard < K}
 
 /-- The threshold budget of a node: `(K - 1) ^ 2` for each child of a union and `(K - 1) ^ 3` for
 a product. -/
@@ -340,26 +340,6 @@ private theorem finite_contexts_of_nonempty_values (hfin : P.accepted.Finite) {v
     {y₀ : ↥(P.scope v) → U} (hy₀ : y₀ ∈ P.values v) : (P.contexts v).Finite :=
   (P.finite_values_prod_contexts hfin v).of_prod_right ⟨y₀, hy₀⟩
 
-private theorem finite_values_of_disjoint_occurs (hfin : P.accepted.Finite) {v c w : N}
-    {x₀ : ι → U} (hx₀ : P.Occurs x₀ v) (hx₀_w : (P.scope w).domRestrict x₀ ∈ P.values w)
-    (hsub : P.scope c ⊆ P.scope v) (hdisj : Disjoint (P.scope c) (P.scope w))
-    (hacc : ∀ y : ι → U, (P.scope c).domRestrict y ∈ P.values c →
-      (P.scope w).domRestrict y ∈ P.values w → y ∈ P.accepts v) : (P.values c).Finite := by
-  classical
-  let e := Equiv.piEquivPiSubtypeProd (· ∈ P.scope c) fun _ => U
-  let c₀ := (P.scope c)ᶜ.domRestrict x₀
-  have hinj : Function.Injective fun a => e.symm (a, c₀) :=
-    e.symm.injective.comp (Prod.mk_left_injective c₀)
-  refine (hfin.subset ?_).of_finite_image hinj.injOn
-  rintro _ ⟨a, ha, rfl⟩
-  have h1 : (P.scope c).domRestrict (e.symm (a, c₀)) = a :=
-    congrArg Prod.fst (e.apply_symm_apply (a, c₀))
-  have hcompl : EqOn (e.symm (a, c₀)) x₀ (P.scope c)ᶜ := fun i hi =>
-    congrFun (congrArg Prod.snd (e.apply_symm_apply (a, c₀))) ⟨i, hi⟩
-  have hw : (P.scope w).domRestrict (e.symm (a, c₀)) ∈ P.values w := by
-    rwa [domRestrict_eq_domRestrict_iff.mpr fun i hi => hcompl (hdisj.notMem_of_mem_right hi)]
-  exact hx₀.mem_accepted (hacc _ (by rwa [h1]) hw) fun i hi => hcompl fun hic => hi (hsub hic)
-
 /-- **The descent stops.** If the accepted set of a smooth DAG has at least `K > 1` elements, the
 descent from the root along a certificate of an accepted input stops at some node. The rank makes
 the descent finite, even with shared nodes. -/
@@ -377,9 +357,12 @@ theorem exists_mem_stops (hsmooth : P.IsSmooth) (hK : 1 < K) (hS : K ≤ P.accep
     ⟨_, P.root, rfl, .root hx, hroot⟩
   obtain ⟨v, hv, hxv, hlarge⟩ := Nat.find_spec hex
   have hsmall {u : N} (hu : P.rank u < P.rank v) (hxu : P.Occurs x u) :
-      (P.values u).ncard < K :=
-    not_le.mp fun h => Nat.find_min hex (hv ▸ hu) ⟨u, rfl, hxu, h⟩
-  refine ⟨v, hxv, hlarge, ?_⟩
+      (P.values u).encard < K :=
+    encard_lt_coe_iff_finite_ncard_lt.mpr
+      ⟨P.finite_values_of_nonempty_contexts hfin ⟨x, hxu, rfl⟩,
+        not_le.mp fun h => Nat.find_min hex (hv ▸ hu) ⟨u, rfl, hxu, h⟩⟩
+  refine ⟨v, hxv, le_of_not_gt fun h =>
+    (not_lt.mpr hlarge) (encard_lt_coe_iff_finite_ncard_lt.mp h).2, ?_⟩
   cases hg : P.gate v with
   | leaf =>
     have := (P.finite_values_of_nonempty_contexts hfin ⟨x, hxv, rfl⟩).to_subtype
@@ -398,18 +381,14 @@ both children and its context. -/
 private theorem ncard_stops_product_le (hfin : P.accepted.Finite) {v l r : N}
     (hg : P.gate v = .product l r) :
     (P.stops K v).ncard ≤ (K - 1) ^ 2 * (P.contexts v).ncard := by
-  by_cases hsmall : (P.values l).ncard < K ∧ (P.values r).ncard < K
-  swap
-  · simp [stops, hg, hsmall]
   rcases (P.stops K v).eq_empty_or_nonempty with hemp | ⟨x₀, hx₀⟩
   · simp [hemp]
-  have hprod₀ := (P.values_product v l r hg x₀).mp hx₀.1.accepts
-  have hvl : (P.values l).Finite := P.finite_values_of_disjoint_occurs hfin hx₀.1 hprod₀.2
-    (P.scope_product v l r hg ▸ subset_union_left) (P.disjoint_product v l r hg)
-    fun y hl hr => (P.values_product v l r hg y).mpr ⟨hl, hr⟩
-  have hvr : (P.values r).Finite := P.finite_values_of_disjoint_occurs hfin hx₀.1 hprod₀.1
-    (P.scope_product v l r hg ▸ subset_union_right) (P.disjoint_product v l r hg).symm
-    fun y hr hl => (P.values_product v l r hg y).mpr ⟨hl, hr⟩
+  have hsmall : (P.values l).encard < K ∧ (P.values r).encard < K := by
+    have hs := hx₀.2.2
+    rw [hg] at hs
+    exact hs
+  obtain ⟨hvl, hl⟩ := encard_lt_coe_iff_finite_ncard_lt.mp hsmall.1
+  obtain ⟨hvr, hr⟩ := encard_lt_coe_iff_finite_ncard_lt.mp hsmall.2
   have hcv := P.finite_contexts_of_nonempty_values hfin hx₀.1.accepts
   calc (P.stops K v).ncard
       ≤ (P.values l ×ˢ P.values r ×ˢ P.contexts v).ncard := by
@@ -433,7 +412,7 @@ for at most the budget of `v` inputs. -/
 private theorem ncard_stops_le (hsmooth : P.IsSmooth) (hfin : P.accepted.Finite)
     (hS : P.SmallSides K) (v : N) :
     (P.stops K v).ncard ≤ P.budget K v := by
-  by_cases hlarge : K ≤ (P.values v).ncard
+  by_cases hlarge : ↑K ≤ (P.values v).encard
   swap
   · simp [stops, hlarge]
   have hout := P.ncard_contexts_le hS hlarge
@@ -445,7 +424,7 @@ private theorem ncard_stops_le (hsmooth : P.IsSmooth) (hfin : P.accepted.Finite)
     let T (u : N) := {x | P.Occurs x v ∧ x ∈ P.accepts u ∧ (P.values u).ncard < K}
     have hcover : P.stops K v ⊆ ⋃ u ∈ c, T u := fun x ⟨hx, _, hs⟩ => by
       obtain ⟨u, hu, hxu, hsmall⟩ := hg ▸ hs
-      exact mem_iUnion₂.mpr ⟨u, hu, hx, hxu, hsmall⟩
+      exact mem_iUnion₂.mpr ⟨u, hu, hx, hxu, (encard_lt_coe_iff_finite_ncard_lt.mp hsmall).2⟩
     have hT (u : N) (hu : u ∈ c) : (T u).ncard ≤ (K - 1) ^ 2 := by
       by_cases hsmall : (P.values u).ncard < K
       swap

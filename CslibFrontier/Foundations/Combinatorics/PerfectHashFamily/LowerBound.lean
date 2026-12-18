@@ -12,12 +12,12 @@ public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.StirlingUpper
 import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.GraphCovering
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Algebra.Order.Ring.Pow
-import Mathlib.Analysis.SpecialFunctions.Stirling
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -444,27 +444,15 @@ theorem fredman_komlos_minimal_perfectHashFamily
   rw [hlog2, div_one, hdesc_k, hβ] at h
   exact h
 
-/-- Stirling upper bound `k! ≤ e · k · (k / e) ^ k` for all `1 ≤ k`, from antitonicity of
-`Stirling.stirlingSeq`. -/
+/-- Stirling upper bound `k! ≤ e · k · (k / e) ^ k` for all `1 ≤ k`, from
+`Stirling.factorial_le_stirling`. -/
 private theorem factorial_le_exp_mul_pow {k : ℕ} (hk : 1 ≤ k) :
     (k.factorial : ℝ) ≤ Real.exp 1 * (k : ℝ) * ((k : ℝ) / Real.exp 1) ^ k := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : k ≠ 0)
-  have hst : Stirling.stirlingSeq (m + 1) ≤ Stirling.stirlingSeq 1 :=
-    Stirling.stirlingSeq'_antitone (Nat.zero_le m)
-  rw [Stirling.stirlingSeq, Stirling.stirlingSeq_one,
-    div_le_iff₀ (by positivity)] at hst
-  have hsqrt_le : Real.sqrt (m + 1 : ℝ) ≤ (m + 1 : ℝ) := by
-    rw [Real.sqrt_le_left (by positivity)]
+  have hsqrt_le : Real.sqrt (k : ℝ) ≤ (k : ℝ) := by
+    rw [Real.sqrt_le_left (Nat.cast_nonneg k)]
+    have hk1 : (1 : ℝ) ≤ (k : ℝ) := Nat.one_le_cast.mpr hk
     nlinarith
-  have hmul : Real.exp 1 / Real.sqrt 2 * (Real.sqrt (2 * ((m + 1 : ℕ) : ℝ)) *
-      (((m + 1 : ℕ) : ℝ) / Real.exp 1) ^ (m + 1)) =
-      Real.exp 1 * Real.sqrt (m + 1 : ℝ) * (((m + 1 : ℕ) : ℝ) / Real.exp 1) ^ (m + 1) := by
-    push_cast
-    real_log
-  rw [hmul] at hst
-  refine hst.trans ?_
-  push_cast
-  gcongr
+  exact (Stirling.factorial_le_stirling hk).trans (by gcongr)
 
 /-- Consequent exponential lower bound `exp (k - 1) / k² ≤ k ^ (k - 1) / k!` for `1 ≤ k`. -/
 private theorem exp_sub_one_div_sq_le_pow_div_factorial {k : ℕ} (hk : 1 ≤ k) :

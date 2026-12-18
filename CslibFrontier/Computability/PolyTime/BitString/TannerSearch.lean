@@ -29,7 +29,7 @@ Unconditional specifications and resource bounds layered on
    threshold `⌈4 (r + 1) q² / p²⌉`. Combining `Cslib.BitString.exists_isSmallBias_map_of_ceil_le`
    with `InitialTestsSearch.findSmallBiasShifts` yields an unconditional `IsSmallBias (p / q)`
    certificate (`isSmallBias_findSmallBiasShifts_of_le`, `isSmallBias_findSmallBiasShiftsCeil`) and
-   an explicit `ComputableInO` search bound (`findSmallBiasShiftsCeil_computableInO`).
+   an explicit `ComputableInOWithOutput` search bound (`findSmallBiasShiftsCeil_computableInO`).
 2. **Local check matrix search under Gilbert–Varshamov bounds**: `findLocalCheckMatrix` succeeds
    unconditionally whenever the Hamming ball of nonzero strings of weight at most `h` has size less
    than `2 ^ c` (`weight_le_of_findLocalCheckMatrix_of_ball_lt`), in particular whenever
@@ -91,16 +91,16 @@ private theorem search_computableInO_preprocess {α β γ : Type} {encI : α ↪
     {encH : β ↪ List Bool} {encOut : γ ↪ List Bool}
     {f : β → γ} {g : α → β} {a b : β → ℕ} {pT pS : ℕ → ℕ}
     (hpT : Cslib.PolynomiallyBounded pT) (hpS : Cslib.PolynomiallyBounded pS)
-    (hcomp : ComputableInO f encH encOut
+    (hcomp : ComputableInOWithOutput f encH encOut
       (fun q => (2 ^ a q + 1) * (2 ^ b q + 1) * pT (encH q).length)
       (fun q => pS (encH q).length))
     (hg : ComputableInPolyTime g encI encH) :
-    ∃ eT eS : ℕ, ComputableInO (fun x => f (g x)) encI encOut
+    ∃ eT eS : ℕ, ComputableInOWithOutput (fun x => f (g x)) encI encOut
       (fun x => 2 ^ (a (g x) + b (g x)) * ((encI x).length + 1) ^ eT)
       (fun x => ((encI x).length + 1) ^ eS) := by
   obtain ⟨cT, dT, hT_le⟩ := (PolyBounded.of_polynomiallyBounded id hpT).exists_le
   obtain ⟨cS, dS, hS_le⟩ := (PolyBounded.of_polynomiallyBounded id hpS).exists_le
-  have hmono : ComputableInO f encH encOut
+  have hmono : ComputableInOWithOutput f encH encOut
       (fun q => 2 ^ (a q + b q) * ((encH q).length + 1) ^ dT)
       (fun q => ((encH q).length + 1) ^ dS) := by
     refine hcomp.mono (4 * cT + cS + 1) (fun q => ?_) (fun q => ?_)
@@ -117,13 +117,13 @@ private theorem search_computableInO_preprocess {α β γ : Type} {encI : α ↪
             Nat.mul_le_mul_right _ (by omega)
         _ ≤ (4 * cT + cS + 1) * (((encH q).length + 1) ^ dS + 1) :=
             Nat.mul_le_mul_left _ (Nat.le_succ _)
-  exact ComputableInO.comp_polyTime hmono hg (fun _ => le_rfl) (fun _ => le_rfl)
+  exact ComputableInOWithOutput.comp_polyTime hmono hg (fun _ => le_rfl) (fun _ => le_rfl)
 
 private theorem search_expTimePolySpace {α β γ : Type} {encI : α ↪ List Bool}
     {encH : β ↪ List Bool} {encOut : γ ↪ List Bool}
     {f : β → γ} {g : α → β} {a b : β → ℕ} {pT pS : ℕ → ℕ}
     (hpT : Cslib.PolynomiallyBounded pT) (hpS : Cslib.PolynomiallyBounded pS)
-    (hcomp : ComputableInO f encH encOut
+    (hcomp : ComputableInOWithOutput f encH encOut
       (fun q => (2 ^ a q + 1) * (2 ^ b q + 1) * pT (encH q).length)
       (fun q => pS (encH q).length))
     (hg : ComputableInPolyTime g encI encH) :
@@ -233,12 +233,12 @@ structure SmallBiasCeilParams where
 enc_structure encSmallBiasCeilParams : SmallBiasCeilParams where
   r : encUnary, p : encUnary, q : encUnary
 
-/-- Native `ComputableInO` certificate for `findSmallBiasShiftsCeil` on unary
+/-- Native `ComputableInOWithOutput` certificate for `findSmallBiasShiftsCeil` on unary
 `SmallBiasCeilParams`, running in time `2 ^ (smallBiasCeil q.r q.p q.q * q.r + q.r)` times a
 polynomial and polynomial space. -/
 theorem findSmallBiasShiftsCeil_computableInO :
     ∃ eT eS : ℕ,
-      ComputableInO
+      ComputableInOWithOutput
         (fun q : SmallBiasCeilParams => findSmallBiasShiftsCeil q.r q.p q.q)
         encSmallBiasCeilParams (encList encBits)
         (fun q =>
@@ -394,12 +394,13 @@ enc_structure encTannerParityParams : TannerParityParams where
   maxVerts : encUnary, m : encUnary, r : encUnary, d : encUnary,
   c : encUnary, h : encUnary, p : encNat, q : encNat
 
-/-- End-to-end `ComputableInO` certificate for `tannerParityTestsWithBound` on `TannerParityParams`:
+/-- End-to-end `ComputableInOWithOutput` certificate for `tannerParityTestsWithBound` on
+`TannerParityParams`:
 runs in time `2 ^ (d * r + r + c * d + d)` times a polynomial and polynomial space (including the
 `O(maxVerts · c · m)` output). -/
 theorem tannerParityTests_computableInO :
     ∃ e : ℕ,
-      ComputableInO
+      ComputableInOWithOutput
         (fun q : TannerParityParams =>
           tannerParityTestsWithBound q.maxVerts q.m q.r q.d q.c q.h q.p q.q)
         encTannerParityParams (encList encBits)

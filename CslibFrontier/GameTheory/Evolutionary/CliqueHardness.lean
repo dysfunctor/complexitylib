@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MotzkinStraus
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases

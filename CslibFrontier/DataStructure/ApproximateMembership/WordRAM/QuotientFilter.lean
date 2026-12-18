@@ -225,10 +225,10 @@ theorem noFalseNegatives_simTranscript (U w₀ n k : ℕ) (p : FilterSeed w₀ n
     NoFalseNegatives ops (simTranscript U w₀ n k p ∅ ops) :=
   fun _ _ u hq hu => (simTranscript_query_eq_true_iff p hq).mpr ⟨u, hu, rfl, rfl⟩
 
-theorem falsePositiveAt_simTranscript_iff (U w₀ n k : ℕ) (p : FilterSeed w₀ n)
+theorem positiveAt_simTranscript_iff (U w₀ n k : ℕ) (p : FilterSeed w₀ n)
     (ops : List (Op U)) {idx : ℕ} {u : Fin U}
     (hq : ops[idx]? = some (.query u)) :
-    FalsePositiveAt (simTranscript U w₀ n k p ∅ ops) idx u ↔
+    PositiveAt (simTranscript U w₀ n k p ∅ ops) idx u ↔
       ∃ x ∈ activeSetBefore ops idx,
         quotHash U w₀ n p.1 x = quotHash U w₀ n p.1 u ∧
         remHash U w₀ k p.2 x = remHash U w₀ k p.2 u :=
@@ -247,7 +247,7 @@ theorem contract_map_simTranscript {U w₀ n k : ℕ} (hw₀ : 0 < w₀) (hU : U
   · rw [PMF.toOuterMeasure_map_apply]
     convert toOuterMeasure_falsePositive_le hw₀ hU (card_activeSetBefore_le hv idx) hnotMem using 2
     ext p
-    exact falsePositiveAt_simTranscript_iff U w₀ n k p ops hq
+    exact positiveAt_simTranscript_iff U w₀ n k p ops hq
 
 /-! ## Section 3: Initialization (`allocSpan`, `initSetup`, `initSetup_exec`) -/
 

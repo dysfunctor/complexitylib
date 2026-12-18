@@ -309,7 +309,7 @@ example (k : ℕ) (P : GapKSATSpec) :
 -- a uniform family deciding `Set.univ : Set ℕ` (unary input `n`, parameter `μ n = n`) converts to
 -- `DecidableInSingleSubexpTime` via the identity precision schedule `sched = id`.
 example : DecidableInSingleSubexpTime (Set.univ : Set ℕ) encUnary id := by
-  have hdec : ComputableInO (fun _ : PrecisionInput ℕ => true)
+  have hdec : ComputableInOWithOutput (fun _ : PrecisionInput ℕ => true)
       (PrecisionInput.encoding encUnary) encBool
       (fun x => (PrecisionInput.encoding encUnary x).length)
       (fun x => (PrecisionInput.encoding encUnary x).length) := .const true

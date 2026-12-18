@@ -22,6 +22,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.UniformNat.Residue
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Generic LWE key generation, sampling, and serialization
@@ -65,8 +66,10 @@ distributional bridges to `DecisionLWE`, and uniform strict polynomial-time cert
 * `Cslib.Crypto.LWE.eval_keyGen_publicMatrix`, `Cslib.Crypto.LWE.eval_keyGen_publicWord`,
   `Cslib.Crypto.LWE.eval_keyGenSerialized_publicWord`: exact match with `LWE.publicMatrixLaw`
   and `LWE.realEnsemble`.
-* `Cslib.Crypto.LWE.map_toBinary_rowVec_uniform`, `Cslib.Crypto.LWE.map_ofRowWord_uniformList`:
-  bit-word bijection between uniform `ZMod (2 ^ w)` row vectors and `BitString.uniformList`.
+* `Cslib.Crypto.LWE.map_toBinary_matrix_uniform`,
+  `Cslib.Crypto.LWE.map_toBinary_rowVec_uniform`, `Cslib.Crypto.LWE.map_ofRowWord_uniformList`:
+  bit-word pushforward equalities between uniform `ZMod (2 ^ w)` matrices/vectors and
+  `BitString.uniformList`.
 * `Cslib.Crypto.LWE.isPPTOn_sampleKeyInputsSerialized`,
   `Cslib.Crypto.LWE.computableInPolyTime_publicMatrixSerialized`,
   `Cslib.Crypto.LWE.computableInPolyTime_secretSerialized`,
@@ -375,38 +378,43 @@ theorem secretProductResidue_eq_dotProduct {r : ℕ} (n w : ℕ) (row : Fin r)
   simpa only [serializeSecret, Nat.one_mul] using
     Cslib.Matrix.length_toBinary (fun _ : Fin 1 => secret)
 
-private def rowVecBitsEquiv (m w : ℕ) : (Fin m → ZMod (2 ^ w)) ≃ (Fin (m * w) → Bool) where
-  toFun v k := (serializeSecret v)[k.val]'(by simp)
-  invFun b := decodeSecret m w (List.ofFn b)
-  left_inv v := by
-    have h : List.ofFn (fun k : Fin (m * w) => (serializeSecret v)[k.val]'(by simp)) =
-        serializeSecret v :=
+private def matrixBitsEquiv (rows cols w : ℕ) :
+    _root_.Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w)) ≃ (Fin (rows * cols * w) → Bool) where
+  toFun M k := (Cslib.Matrix.toBinary M)[k.val]'(by simp)
+  invFun b := Cslib.Matrix.ofBinary rows cols w (List.ofFn b)
+  left_inv M := by
+    have h : List.ofFn (fun k : Fin (rows * cols * w) =>
+        (Cslib.Matrix.toBinary M)[k.val]'(by simp)) = Cslib.Matrix.toBinary M :=
       List.ext_getElem (by simp) fun i _ _ => by simp
     dsimp only
-    rw [h, decode_serializeSecret]
+    rw [h, Cslib.Matrix.ofBinary_toBinary]
   right_inv b := by
-    have hlen : (List.ofFn b).length = 1 * m * w := by simp
-    have hmat : (fun _ : Fin 1 => decodeSecret m w (List.ofFn b)) =
-        Cslib.Matrix.ofBinary 1 m w (List.ofFn b) := by
-      ext i j
-      rw [Fin.eq_zero i]
-      rfl
-    have h : serializeSecret (decodeSecret m w (List.ofFn b)) = List.ofFn b := by
-      rw [serializeSecret, hmat, Cslib.Matrix.toBinary_ofBinary hlen]
+    have hlen : (List.ofFn b).length = rows * cols * w := by simp
+    have h : Cslib.Matrix.toBinary (Cslib.Matrix.ofBinary rows cols w (List.ofFn b)) =
+        List.ofFn b :=
+      Cslib.Matrix.toBinary_ofBinary hlen
     funext k
     simp [h]
+
+/-- Serializing a uniform `rows × cols` matrix over `ZMod (2 ^ w)` via `Cslib.Matrix.toBinary`
+yields `BitString.uniformList (rows * cols * w)`. -/
+theorem map_toBinary_matrix_uniform (rows cols w : ℕ) :
+    (PMF.uniformOfFintype (_root_.Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w)))).map
+        Cslib.Matrix.toBinary =
+      BitString.uniformList (rows * cols * w) := by
+  unfold BitString.uniformList
+  relabel_uniform (matrixBitsEquiv rows cols w) with M
+  exact (List.ext_getElem (by simp) fun i _ _ => by simp [matrixBitsEquiv]).symm
 
 /-- Serializing a uniform `m`-dimensional vector over `ZMod (2 ^ w)` produces
 `BitString.uniformList (m * w)`. -/
 theorem map_toBinary_rowVec_uniform (m w : ℕ) :
     (PMF.uniformOfFintype (Fin m → ZMod (2 ^ w))).map serializeSecret =
       BitString.uniformList (m * w) := by
-  have hfun : (serializeSecret : (Fin m → ZMod (2 ^ w)) → List Bool) =
-      List.ofFn ∘ rowVecBitsEquiv m w := by
-    funext v
-    exact (List.ext_getElem (by simp) fun i _ _ => by simp [rowVecBitsEquiv]).symm
-  rw [hfun, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv (rowVecBitsEquiv m w)]
-  rfl
+  have h := map_toBinary_matrix_uniform 1 m w
+  rw [Nat.one_mul] at h
+  rw [← h]
+  relabel_uniform (Equiv.funUnique (Fin 1) (Fin m → ZMod (2 ^ w))).symm
 
 /-- Decoding a uniform bit word of length `m * w` produces the uniform `m`-dimensional vector over
 `ZMod (2 ^ w)`. -/

@@ -121,13 +121,6 @@ private theorem uniformList_pair_eq_apply_true (k : ℕ) :
   rw [Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true a]
   simp [BitString]
 
-private theorem eval_hashThenPRFWordIdealRun_map_fst_eq_prfIdealGameOn
-    (outLen : ℕ → ℕ) (valid : ℕ → List Bool → Bool) (A : OracleDistinguisher) (n : ℕ) :
-    (ProbComp.eval (hashThenPRFWordIdealRun outLen valid A (n, []))).map Prod.fst =
-      ProbComp.eval (prfIdealGameOn valid outLen A n) := by
-  rw [hashThenPRFWordIdealRun, prfIdealGameOn, ProbComp.eval_map,
-    ProbOracleComp.eval_runState, ProbOracleComp.eval_run_interpret_eq_runWith]
-
 private theorem advantage_pureTrue_prfIdealGameOn_twoQuery_eq
     (real : Game) (outLen : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
     {m₀ m₁ : List Bool} (hne : m₀ ≠ m₁) (n : ℕ) (hreal : real = PMF.pure true)
@@ -186,7 +179,7 @@ theorem advantage_hashThenPRFWord_twoQueryEquality_eq (keyLen outLen : ℕ → �
       (fun _ => PMF.pure true) fun key hkey => ?_).trans (PMF.bind_const _ _)
     have hklen : key.length = keyLen n := BitString.length_of_mem_support_uniformList hkey
     simp only [hcoll key hklen, decide_true, PMF.bind_const]
-  rw [eval_hashThenPRFWordIdealRun_map_fst_eq_prfIdealGameOn]
+  rw [PRF.eval_hashThenPRFWordIdealRun_map_fst_eq_prfIdealGameOn]
   exact advantage_pureTrue_prfIdealGameOn_twoQuery_eq _ outLen valid hne n hreal hv₀ hv₁
 
 /-- **Two-query domain-restricted PRF break on arbitrary colliding pairs** in `prfRealGameOn` vs

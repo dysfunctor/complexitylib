@@ -38,7 +38,7 @@ the same `countList` (`ThrEval.Complexity`).
 ## Main results
 
 * `Cslib.Circuits.Boolean.SymAnd.computableInO_symAndThrCountList`: unconditional native
-  `MultiTapeTM` `ComputableInO` certificate for `SymAndThrInstance.countList`.
+  `MultiTapeTM` `ComputableInOWithOutput` certificate for `SymAndThrInstance.countList`.
 
 ## References
 
@@ -63,7 +63,7 @@ machine via split-half threshold bucketing and `BigO/RectMatMul` in time and spa
 `O((2 ^ n + 1) * (n + K + W + 1) ^ (c + 1))` whenever
 `(4 * M * (max 1 (M * K)) ^ K) ^ 9 ≤ 2 ^ ((n + 1) / 2)` and every LTF has at most `n` weights). -/
 theorem computableInO_symAndThrCountList :
-    ∃ c, ComputableInO SymAndThrInstance.countList encSymAndThrInstance (encList encNat)
+    ∃ c, ComputableInOWithOutput SymAndThrInstance.countList encSymAndThrInstance (encList encNat)
       (symAndThrEvalTime c) (symAndThrEvalTime c) := by
   obtain ⟨dr, hreg⟩ := ThrEval.computableInO_inFastRegime
   obtain ⟨df, c_rm, hfast⟩ := ThrEval.computableInO_fastEval

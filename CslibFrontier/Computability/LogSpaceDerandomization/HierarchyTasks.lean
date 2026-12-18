@@ -32,14 +32,18 @@ estimator, root regularity or native complexity claim for these noncomputable fu
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.BoundedRowTask`: finite local iteration indices.
-* `Matrix.HierarchyParams.HierarchyTask`: stage plus bounded row or next-matrix constructor.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.BoundedRowTask`: finite local iteration indices.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.HierarchyTask`: stage plus bounded row or
+  next-matrix constructor.
 
 ## Main results
 
-* `Matrix.HierarchyParams.HierarchyTask.rank_lt_of_dependency`: global computed decrease.
-* `Matrix.hierarchyTask_base_succ`: the base matrix calls the preceding matrix output.
-* `Matrix.hierarchyTask_previousReward_succ`: the reward leaf calls the preceding reward output.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.HierarchyTask.rank_lt_of_dependency`: global
+  computed decrease.
+* `Cslib.LogSpaceDerandomization.hierarchyTask_base_succ`: the base matrix calls the preceding
+  matrix output.
+* `Cslib.LogSpaceDerandomization.hierarchyTask_previousReward_succ`: the reward leaf calls the
+  preceding reward output.
 -/
 
 public section
@@ -47,7 +51,8 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams
+open Matrix
 
 /-- Local constructors with only the iterations needed by a `k`-step hierarchy stage. -/
 inductive BoundedRowTask (k : ℕ) where
@@ -290,9 +295,10 @@ theorem induction {k : ℕ} {motive : HierarchyTask k → Prop}
     step _ fun c hc => ih c (rank_lt_of_mem_children hc)
 
 end HierarchyTask
-end Matrix.HierarchyParams
+end Cslib.LogSpaceDerandomization.HierarchyParams
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 universe u
 
@@ -582,4 +588,4 @@ theorem expect_hierarchyTaskReward_crossStage
     (Xs (l + 1)) (Z (l + 1)) (Zt (l + 1)) (A (l + 1)) hn
     he hq hCπ hS hS0 hS1 hch e₀ a hx
 
-end Matrix
+end Cslib.LogSpaceDerandomization

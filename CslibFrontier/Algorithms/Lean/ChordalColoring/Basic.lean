@@ -86,8 +86,8 @@ private theorem idxOf_strictMono_dedup_reverse :
           List.idxOf_append_of_notMem (show a ∉ t.reverse by simpa using ha), List.idxOf_cons_self]
         exact Nat.lt_of_lt_of_le (List.idxOf_lt_length_of_mem (hmem i hij)) (Nat.le_add_right _ _)
 
-private theorem isLexBFSOrder_dedup_reverse {σ : List V} (hσ : IsLexBFSOrder G σ) :
-    IsLexBFSOrder G σ.reverse.dedup.reverse := by
+private theorem fourPoint_dedup_reverse {σ : List V} (hσ : HasLexBFSFourPointProperty G σ) :
+    HasLexBFSFourPointProperty G σ.reverse.dedup.reverse := by
   set τ := σ.reverse.dedup.reverse
   have hmem (x : V) : x ∈ τ ↔ x ∈ σ := by simp [τ]
   have hmono {a b} (hab : a < b) (hb : b < τ.length) :
@@ -134,7 +134,7 @@ theorem lt_of_coloring {vs : List V}
   set order := (lexBFS adj vs).reverse.dedup
   have hmem (x : V) : x ∈ order ↔ x ∈ vs := by simp [order, mem_lexBFS]
   have hpeo : IsPerfectEliminationOrder G order := by
-    have hlex := isLexBFSOrder_dedup_reverse (isLexBFSOrder_lexBFS vs hadj)
+    have hlex := fourPoint_dedup_reverse (hasLexBFSFourPointProperty_lexBFS vs hadj)
     have hset : {x | x ∈ order.reverse} = {x | x ∈ vs} := Set.ext fun x => by simp [hmem]
     simpa [order] using hlex.isPerfectEliminationOrder_reverse
       (List.nodup_reverse.mpr (List.nodup_dedup _)) (hset ▸ hG)

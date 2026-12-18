@@ -9,16 +9,31 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridExpansion
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyLayoutScore
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PayloadWidthCheck
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyEnergy
 
 /-!
-# Legal physical payload words for shrinking
+# Legal eight-word payload rows for shrinking
 
-A motif guess consists of eight payload lengths in supply order. Its legality uses a bounded
-rectangle and one integer inequality. The signed slope is represented by a difference of two
-natural numerators over a positive denominator. Every admitted summand has exactly one such row.
+A machine that guesses a motif payload writes it as eight words, one payload length per supply
+wire in the column order `supplyOrder`. The row is legal when every word lies in the public
+rectangle and the announced widths pass the energy test. The test is stated over the natural
+numbers: the rational slope is a difference of two natural numerators over a positive
+denominator, and both sides of the rational inequality are cleared of denominators. Legal rows
+are then exactly the admitted payloads of the shrinking grid.
+
+## Main definitions
+
+* `demandScore`: the demand energy `3 * old .ab ^ 2 + old .cd ^ 2` as a natural number.
+* `energyCheck`: the energy test for the slope `(pos - neg) / den`, cross-multiplied to natural
+  numbers.
+* `announcedWidth`: the supply widths that an eight-word row announces, including the selector
+  header.
+* `LegalPayload`: the words lie in the public rectangle and their widths pass `energyCheck`.
+* `payloadWordsEquiv`: admitted payloads are in bijection with legal rows.
+
+## Main results
+
+* `energyCheck_eq_admitsWidths`: for a positive denominator, `energyCheck` equals the rational test
+  `admitsWidths`.
 -/
 
 @[expose] public section
@@ -27,10 +42,11 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking
 
 open SixPartyLayout
 
-/-- Integer form of the demand energy. -/
+/-- The demand energy `3 * old .ab ^ 2 + old .cd ^ 2` as a natural number. -/
 def demandScore (old : Demand → ℕ) : ℕ := 3 * (old .ab) ^ 2 + (old .cd) ^ 2
 
-/-- Cross-multiplied energy test with a signed rational slope and a natural allowance. -/
+/-- The energy test for the slope `(pos - neg) / den` and allowance `A`, cross-multiplied by
+`80 * den` so that both sides are natural numbers. -/
 def energyCheck (pos neg den A : ℕ) (old : Demand → ℕ) (w : Supply → ℕ) : Bool :=
   decide (31 * den * (layoutScore true w + layoutScore false w) + 80 * neg * demandScore old ≤
     80 * pos * demandScore old + 80 * den * A)
@@ -42,65 +58,49 @@ private theorem supplyScore_eq (w : Supply → ℕ) :
   norm_num [layoutScore, groupScore, supplyMass]
   ring
 
-/-- The integer comparison is exactly the original admission predicate, for every slope
-represented by the supplied signed numerator and positive denominator. -/
-theorem energyCheck_eq (pos neg den A : ℕ) (hd : 0 < den) (old : Demand → ℕ) (w : Supply → ℕ) :
+/-- For a positive denominator, the integer test agrees with the rational admission test at the
+slope `(pos - neg) / den`. -/
+theorem energyCheck_eq_admitsWidths {pos neg den A : ℕ} (hd : 0 < den) (old : Demand → ℕ)
+    (w : Supply → ℕ) :
     energyCheck pos neg den A old w = admitsWidths (((pos : ℚ) - neg) / den) A old w := by
-  unfold energyCheck admitsWidths
-  rw [supplyScore_eq]
-  congr 1
-  apply propext
-  let s := layoutScore true w + layoutScore false w
-  let d := demandScore old
   have hd' : (0 : ℚ) < den := by exact_mod_cast hd
-  change (31 * den * s + 80 * neg * d ≤ 80 * pos * d + 80 * den * A) ↔ _
-  have castD : (d : ℚ) = 3 * (old .ab : ℚ) ^ 2 + (old .cd : ℚ) ^ 2 := by simp [d, demandScore]
-  rw [← castD]
-  change _ ↔ (31 / 80 : ℚ) * s ≤ ((pos : ℚ) - neg) / den * d + A
-  calc
-    _ ↔ (31 * (den : ℚ) * s + 80 * neg * d ≤ 80 * pos * d + 80 * den * A) := by
-      exact_mod_cast Iff.rfl
-    _ ↔ _ := by
-      have normalize : ((pos : ℚ) - neg) / den * d + A =
-          (((pos : ℚ) - neg) * d + A * den) / den := by field_simp
-      rw [normalize, le_div_iff₀ hd']
-      constructor <;> intro h <;> linarith only [h]
+  have normalize (D : ℚ) :
+      ((pos : ℚ) - neg) / den * D + A = (((pos : ℚ) - neg) * D + A * den) / den := by
+    field_simp
+  unfold energyCheck admitsWidths
+  rw [supplyScore_eq, decide_eq_decide, ← Nat.cast_le (α := ℚ), normalize, le_div_iff₀ hd']
+  push_cast [demandScore]
+  constructor <;> intro h <;> linarith only [h]
 
-/-- The supply width represented by an eight-word payload row, including its selector header. -/
+/-- The supply widths announced by an eight-word payload row: each word is preceded by a
+selector header of width `u * power`. -/
 def announcedWidth (u power : ℕ) (words : Fin 8 → ℕ) (e : Supply) : ℕ :=
-  u * power + words (NativeAdmission.supplyOrder.symm e)
+  u * power + words (supplyOrder.symm e)
 
-/-- Legality of the physical eight-word representation of a guessed payload. -/
+/-- An eight-word payload row is legal when every word is at most `u * bound` and the announced
+widths pass the energy test. -/
 def LegalPayload (pos neg den A u power bound : ℕ) (old : Demand → ℕ) (words : Fin 8 → ℕ) : Prop :=
   (∀ j, words j ≤ u * bound) ∧ energyCheck pos neg den A old (announcedWidth u power words) = true
 
-/-- Physical row guesses and the actual admitted payloads are in bijection. This includes
-the all-zero guess whenever it passes admission, with no nonvanishing assumption on its entry. -/
+/-- Admitted payloads and legal eight-word rows are in bijection by reading the payload in the
+column order `supplyOrder`. -/
 def payloadWordsEquiv (pos neg den A u power bound : ℕ) (hd : 0 < den) (old : Demand → ℕ) :
     AdmittedPayload old (((pos : ℚ) - neg) / den) A u power bound ≃
       {words : Fin 8 → ℕ // LegalPayload pos neg den A u power bound old words} where
-  toFun p := ⟨fun j => (p.val (NativeAdmission.supplyOrder j)).val, fun j =>
-    Nat.le_of_lt_succ (p.val (NativeAdmission.supplyOrder j)).isLt, by
-      rw [energyCheck_eq _ _ _ _ hd]
-      have eq : announcedWidth u power (fun j => (p.val (NativeAdmission.supplyOrder j)).val) =
-          fun e => u * power + (p.val e).val := by
-        funext e
-        simp [announcedWidth]
-      rw [eq]
-      exact p.property⟩
-  invFun s := ⟨fun e => ⟨s.val (NativeAdmission.supplyOrder.symm e),
+  toFun p := ⟨fun j => (p.val (supplyOrder j)).val, fun j =>
+    Nat.le_of_lt_succ (p.val (supplyOrder j)).isLt, by
+      rw [energyCheck_eq_admitsWidths hd]
+      unfold announcedWidth
+      simpa only [Equiv.apply_symm_apply] using p.property⟩
+  invFun s := ⟨fun e => ⟨s.val (supplyOrder.symm e),
     Nat.lt_succ_of_le (s.property.1 _)⟩, by
-    rw [← energyCheck_eq _ _ _ _ hd]; exact s.property.2⟩
+    rw [← energyCheck_eq_admitsWidths hd]
+    exact s.property.2⟩
   left_inv p := by
     apply Subtype.ext
     funext e
     apply Fin.ext
     simp only [Equiv.apply_symm_apply]
-  right_inv s := by
-    apply Subtype.ext
-    change (fun j => s.val
-      (NativeAdmission.supplyOrder.symm (NativeAdmission.supplyOrder j))) = s.val
-    funext j
-    rw [Equiv.symm_apply_apply]
+  right_inv s := Subtype.ext <| funext fun j => congrArg s.val (Equiv.symm_apply_apply _ j)
 
 end Cslib.Circuits.Frontier.ShrinkPacking

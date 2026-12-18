@@ -16,6 +16,7 @@ public import CslibFrontier.GameTheory.Congestion.PLS
 public import CslibFrontier.GameTheory.Graphical.Basic
 public import CslibFrontier.GameTheory.Strategic.Correlated
 public import CslibFrontier.GameTheory.Strategic.Symmetric
+public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Sym.Card
 import CslibFrontier.Computability.Complexity.Problems.IndependentSet.Sparse
 import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Syntax
@@ -27,8 +28,8 @@ import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Data.List.GetD
+import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Optimal correlated equilibria in succinct games: compact symmetric LP and `NP`-hardness

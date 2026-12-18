@@ -23,13 +23,13 @@ private theorem finite_query_native {σ : Type} [Finite σ]
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (ntm : MultiTapeNTM k Bool State) (c : ℕ),
       ntm.DecidesInSpace encBits A fun input => c * (Nat.log2 input.length + 1) := by
   apply M.exists_decidesInSpace (enc := encBits) (encS := encFinite σ)
-    (ComputableInSpace.of_finite _)
-    (ComputableInSpace.of_finite _)
-    (ComputableInSpace.of_finite _)
-    (ComputableInSpace.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _)
+    (ComputableInSpaceWithOutput.of_finite _)
     (fun _ => M.init) (fun _ => time) hhalt hcorrect
     (fun input : List Bool => Nat.log2 input.length + 1) (fun _ => le_rfl)
-    (ComputableInSpace.budget_const _)
+    (ComputableInSpaceWithOutput.budget_const _)
   refine ⟨Nat.card σ, fun input choices => ?_⟩
   exact (length_encFinite_lt (M.run input choices)).le.trans
     (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))

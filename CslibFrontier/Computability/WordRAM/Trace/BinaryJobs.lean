@@ -8,15 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryChoice
-public import CslibFrontier.Computability.WordRAM.Trace.StreamReadback
+public import CslibFrontier.Computability.WordRAM.Trace.JobIssuance
 
 /-!
-# Counting private jobs along binary public RAM traces
+# Checking jobs along binary public RAM traces
 
 The public trace generates its register transitions, job commands and chronological
 memory records without reading mutable memory. A single address-sorted verifier at
-the public clock checks the entire memory record. Each accepted binary public path
-carries the number of private completions of its own job list.
+the public clock checks the entire memory record. The resulting sum identity works
+for any additive weight assigned to the accepted job lists.
 
 ## References
 
@@ -281,7 +281,7 @@ theorem generateWith_eq (w : ℕ) (p : List (Instruction B r))
 
 private theorem generate_bounds (w : ℕ) (p : List (Instruction B r)) (t : ℕ) (xs : Fin t → Slot w)
     (s : Result r) (hs : Bounded w s) (z : Generated r) (hz : generate w p t xs s = some z) :
-    z.log.length ≤ t ∧ z.commands.length ≤ t ∧ ∀ a ∈ z.log, Fits w a.address ∧ Fits w a.value := by
+    z.log.length ≤ t ∧ ∀ a ∈ z.log, Fits w a.address ∧ Fits w a.value := by
   induction t generalizing s z with
   | zero =>
     simp only [generate, Option.some.injEq] at hz
@@ -291,14 +291,13 @@ private theorem generate_bounds (w : ℕ) (p : List (Instruction B r)) (t : ℕ)
     | halt v | fault =>
       simp only [generate] at hz
       split at hz
-      · obtain ⟨hl, he, hp⟩ := ih _ _ hs _ hz
-        exact ⟨hl.trans (Nat.le_succ _), he.trans (Nat.le_succ _), hp⟩
+      · obtain ⟨hl, hp⟩ := ih _ _ hs _ hz
+        exact ⟨hl.trans (Nat.le_succ _), hp⟩
       · contradiction
     | next s =>
       cases he : emit p s with
       | none => simp [generate, he] at hz
       | some es =>
-        have hlen := emit_length _ _ he
         simp only [generate, he, Option.bind_some] at hz
         split at hz
         · rename_i hg
@@ -314,16 +313,14 @@ private theorem generate_bounds (w : ℕ) (p : List (Instruction B r)) (t : ℕ)
             | some y =>
               simp only [hu, ht, Option.bind_some, Option.map_some, Option.some.injEq] at hz
               subst z
-              obtain ⟨hl, hc, hp⟩ := ih _ _ hb _ ht
+              obtain ⟨hl, hp⟩ := ih _ _ hb _ ht
               have hplen := probes_length (erase p) s (xs 0).2.val
               have hread := readWord_const (erase p) s (xs 0).2.val hg
               have hsize := probes_bounded w (erase p) s (fun _ => (xs 0).2.val)
                 ⟨hs, fun _ => (xs 0).2.isLt⟩
               rw [hread] at hsize
-              refine ⟨?_, ?_, fun a ha => (List.mem_append.mp ha).elim (hsize a) (hp a)⟩
+              refine ⟨?_, fun a ha => (List.mem_append.mp ha).elim (hsize a) (hp a)⟩
               · change (probes (erase p) s (xs 0).2.val ++ y.log).length ≤ _
-                rw [List.length_append]; omega
-              · change (es ++ y.commands).length ≤ _
                 rw [List.length_append]; omega
         · contradiction
 
@@ -332,7 +329,7 @@ theorem generate_log_bound (w : ℕ) (p : List (Instruction B r)) (t : ℕ) (xs 
     (s : Registers r) (hs : ∀ i, Fits w (s.regs i)) {z : Generated r}
     (hz : generate w p t xs (.next s) = some z) :
     z.log.length ≤ t ∧ ∀ a ∈ z.log, Fits w a.address ∧ Fits w a.value := by
-  obtain ⟨hl, _, hb⟩ := generate_bounds w p t xs (.next s) hs z hz
+  obtain ⟨hl, hb⟩ := generate_bounds w p t xs (.next s) hs z hz
   exact ⟨hl, hb⟩
 
 open Circuits.Boolean Probe
@@ -388,16 +385,9 @@ theorem sortGenerated_eq_replay (w t : ℕ) (m : ℕ → ℕ) (o : Option (Gener
 
 /-- Verify every generated memory access with one Boolean sorting and adjacency
 circuit. Its depth parameter depends only on the clock, even across differing branches. -/
-def verifyJobs (w : ℕ) (p : List (Instruction B r)) (t : ℕ) (xs : Fin t → Slot w)
+@[expose] def verifyJobs (w : ℕ) (p : List (Instruction B r)) (t : ℕ) (xs : Fin t → Slot w)
     (s : Registers r) (m : ℕ → ℕ) : Option (JobPath r) :=
   sortGenerated w t m (generate w p t xs (.next s))
-
-/-- Sorting native generated records is the binary job verifier. -/
-theorem sortGenerated_generate (w : ℕ) (p : List (Instruction B r)) (t : ℕ)
-    (xs : Fin t → Slot w) (s : Registers r) (m : ℕ → ℕ) :
-    sortGenerated w t m (generate w p t xs (.next s)) = verifyJobs w p t xs s m := by
-  unfold verifyJobs
-  rfl
 
 private theorem verifyJobs_eq (w : ℕ) (p : List (Instruction B r)) (t : ℕ) (xs : Fin t → Slot w)
     (s : Registers r) (m : ℕ → ℕ) (hs : (s.attach m).data.Bounded w) :
@@ -406,13 +396,7 @@ private theorem verifyJobs_eq (w : ℕ) (p : List (Instruction B r)) (t : ℕ) (
     (by simp [Compatible, Registers.attach])
   change reviewed m (generate w p t xs (.next s)) = _ at hh
   rw [← hh]
-  cases hg : generate w p t xs (.next s) with
-  | none => simp [verifyJobs, sortGenerated, reviewed, hg]
-  | some z =>
-    obtain ⟨hlen, _, hfit⟩ := generate_bounds w p t xs (.next s) hs.1 z hg
-    have hc := eval_clockRows w t z.log m hs.2 hlen hfit
-    simp only [verifyJobs, sortGenerated, reviewed, hg, Option.bind_eq_bind, Option.bind_some]
-    exact if_congr hc rfl rfl
+  exact sortGenerated_eq_replay w t m _ hs.2 (fun _ hz => generate_log_bound w p t xs s hs.1 hz)
 
 /-- One common public memory sorter preserves the native binary path sum for any
 weight depending jointly on the terminal state and the commands that path issued. -/
@@ -439,43 +423,5 @@ theorem JobPath.accepted_cost (cap : ℕ) (z : JobPath r) (js : List (List Bool)
   · obtain ⟨he, hj⟩ := decode_spec cap z.commands js h
     exact ⟨(length_encode js).symm.trans (congrArg List.length he), hj⟩
   · contradiction
-
-open Circuits.Frontier Turing Turing.SignedReplay Turing.SignedReplay.PrivateBatch
-
-/-- The number of private completions for the jobs of one public branch. Each job
-occurrence chooses its own path of the native multitape transition system. -/
-def privateWeight (n : ℕ) (d : MultiTapeTM.Universal.Desc) (js : List (List Bool)) : ℤ :=
-  (js.map fun j => count (accepting (MultiTapeTM.Universal.Signed.move d
-    (j.map MultiTapeTM.Universal.eBit))) (n ^ 20) (MultiTapeTM.Universal.Signed.initial d)).prod
-
-/-- With no jobs there is exactly one private completion. -/
-theorem privateWeight_nil (n : ℕ) (d : MultiTapeTM.Universal.Desc) : privateWeight n d [] = 1 := by
-  simp [privateWeight]
-
-/-- A single job contributes its signed accepting count at the private clock. -/
-theorem privateWeight_singleton (n : ℕ) (d : MultiTapeTM.Universal.Desc) (j : List Bool) :
-    privateWeight n d [j] = count (accepting (MultiTapeTM.Universal.Signed.move d
-      (j.map MultiTapeTM.Universal.eBit))) (n ^ 20) (MultiTapeTM.Universal.Signed.initial d) := by
-  simp [privateWeight]
-
-/-- Private choices for different occurrences are independent, even for repeated jobs. -/
-theorem privateWeight_eq_prod_singleton (n : ℕ) (d : MultiTapeTM.Universal.Desc)
-    (jobs : List (List Bool)) :
-    privateWeight n d jobs = (jobs.map fun j => privateWeight n d [j]).prod := by
-  simp [privateWeight]
-
-/-- One private job per vertex contributes the product of the singleton counts. -/
-theorem privateWeight_univ {V : Type*} [Fintype V] (n : ℕ) (d : MultiTapeTM.Universal.Desc)
-    (job : V → List Bool) :
-    privateWeight n d (Finset.univ.toList.map job) = ∏ v, privateWeight n d [job v] := by
-  rw [privateWeight_eq_prod_singleton, List.map_map, Finset.prod_map_toList]
-  rfl
-
-/-- In address order the product is indexed by the addresses themselves. -/
-theorem privateWeight_ofFn {k : ℕ} (n : ℕ) (d : MultiTapeTM.Universal.Desc)
-    (job : Fin k → List Bool) :
-    privateWeight n d (List.ofFn job) = ∏ i, privateWeight n d [job i] := by
-  rw [privateWeight_eq_prod_singleton, List.map_ofFn, List.prod_ofFn]
-  rfl
 
 end Cslib.WordRAM.RegisterTrace.BinaryChoice

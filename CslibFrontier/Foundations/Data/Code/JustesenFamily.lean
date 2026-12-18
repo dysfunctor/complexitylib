@@ -30,7 +30,8 @@ that bit count in differing coordinates for each pair of distinct labels.
 The executable coordinate evaluators use Horner's rule over lists of field coefficient bits.
 `indexedCodewordMod` computes the same indexed bits using modular shifts, without building a
 multiplication table.
-A native logspace implementation is tracked in cslib-frontier #6747.
+A native logspace weight evaluator built on this family is certified in
+`Cslib.Reachability.Hoza.generatedWeight_certified`.
 
 ## Main definitions
 

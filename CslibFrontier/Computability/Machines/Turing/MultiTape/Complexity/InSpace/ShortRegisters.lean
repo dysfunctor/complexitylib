@@ -24,13 +24,14 @@ pass a test, at an argument that is computed from the registers and contains the
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.restrict_short`: logarithmic space on short registers.
-* `Turing.MultiTapeTM.ComputableInSpace.guard_short`: a guarded call.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.restrict_short`: logarithmic space on short
+  registers.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.guard_short`: a guarded call.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {α ρ σ β Q : Type} {encA : α ↪ List Bool} {encR : ρ ↪ List Bool}
   {encS : σ ↪ List Bool} {encB : β ↪ List Bool} {encQ : Q ↪ List Bool}
@@ -46,7 +47,7 @@ private theorem log2_le_pair' (p : ρ × α) :
 /-- A function within space linear in the registers and logarithmic in the input is computable in
 logarithmic space on the short registers. -/
 theorem restrict_short {f : ρ × α → β} {m : α → ℕ}
-    (hf : ComputableInSpace f (encProd encR encA) encB
+    (hf : ComputableInSpaceWithOutput f (encProd encR encA) encB
       fun p => (encR p.1).length + Nat.log2 (encA p.2).length)
     (hm : m ≼ fun a => Nat.log2 (encA a).length) (q : ρ × α → Prop)
     (hq : ∀ p, q p → (encR p.1).length ≤ m p.2) :
@@ -70,7 +71,7 @@ theorem restrict_short {f : ρ × α → β} {m : α → ℕ}
 
 /-- Whether the registers are short is decided in logarithmic space. -/
 private theorem short_inLogSpace {m : α → ℕ}
-    (hm : ComputableInSpace m encA encNat fun a => Nat.log2 (encA a).length) :
+    (hm : ComputableInSpaceWithOutput m encA encNat fun a => Nat.log2 (encA a).length) :
     ComputableInLogSpace (fun p : ρ × α => decide ((encR p.1).length ≤ m p.2))
       (encProd encR encA) encBool := by
   have hlen : ComputableInLogSpace (fun p : ρ × α => (encR p.1).length) (encProd encR encA)
@@ -80,7 +81,8 @@ private theorem short_inLogSpace {m : α → ℕ}
   obtain ⟨t, c, hmt, hmlen⟩ := hm
   have hm' : ComputableInLogSpace (fun p : ρ × α => m p.2) (encProd encR encA) encNat :=
     ComputableInLogSpace.comp' ⟨t, c, hmt⟩ (.snd encR encA)
-  have hle : ComputableInSpace (fun q : ℕ × ℕ => decide (q.1 ≤ q.2)) (encProd encNat encNat)
+  have hle :
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => decide (q.1 ≤ q.2)) (encProd encNat encNat)
       encBool fun q => (encProd encNat encNat q).length :=
     (budget_natLt (fst _ _) (budget_natSucc (snd _ _))).of_enc_eq fun q => by
       simp
@@ -98,15 +100,15 @@ private theorem short_inLogSpace {m : α → ℕ}
 which is encoded as a value `f (r, a)` and the input `a`, if the registers `r` are short and pass a
 test `v`. -/
 theorem guard_short {f : ρ × α → σ} {φ : ρ × α → Q} {g : Q → Bool} {v : ρ × α → Bool} {m : α → ℕ}
-    (hf : ComputableInSpace f (encProd encR encA) encS
+    (hf : ComputableInSpaceWithOutput f (encProd encR encA) encS
       fun p => (encR p.1).length + Nat.log2 (encA p.2).length)
-    (hv : ComputableInSpace v (encProd encR encA) encBool
+    (hv : ComputableInSpaceWithOutput v (encProd encR encA) encBool
       fun p => (encR p.1).length + Nat.log2 (encA p.2).length)
     (hφ : ∀ p, v p = true → encQ (φ p) = encProd encS encA (f p, p.2))
     (hg : ComputableInLogSpace g encQ encBool)
-    (hm : ComputableInSpace m encA encNat fun a => Nat.log2 (encA a).length)
+    (hm : ComputableInSpaceWithOutput m encA encNat fun a => Nat.log2 (encA a).length)
     (hmS : m ≼ fun a => Nat.log2 (encA a).length) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p => if (if decide ((encR p.1).length ≤ m p.2) then v p else false) then g (φ p)
         else false) (encProd encR encA) encBool
       fun p => (encR p.1).length + Nat.log2 (encA p.2).length := by
@@ -131,4 +133,4 @@ theorem guard_short {f : ρ × α → σ} {φ : ρ × α → Q} {g : Q → Bool}
       ((ComputableInLogSpace.const false).restrict _)
   exact hcall.inSpace_context (.of_le_linear 0 1 fun p => by simp)
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

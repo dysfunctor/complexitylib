@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Circuit.Frontier.BranchingProgram
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.DualCert
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.CertChecker
-import CslibFrontier.Computability.Circuit.Frontier.Layouts.Matching
+import CslibFrontier.Computability.Circuit.Frontier.Layouts.WeightedMatching
 import CslibFrontier.Computability.Circuit.Frontier.MultiPass
 import CslibFrontier.Computability.Circuit.Frontier.ThresholdTop
 
@@ -129,6 +129,25 @@ private theorem oneStep_unambiguous (U M : Type) (s : M) (edge : M → M → Pro
   rcases h with rfl | rfl
   · exact hγ.start.trans hδ.start.symm
   · exact hγ.accept.trans hδ.accept.symm
+
+-- An infinite relation at a used step violates every finite capacity.
+private def completePass : SameOrderPassNBP Unit Bool ℕ where
+  passes := 1
+  passes_pos := Nat.zero_lt_one
+  length := 1
+  revealed := (oneStep Bool ℕ 0 fun _ _ => True).revealed
+  revealed_zero := by simp [oneStep]
+  revealed_length := by simp [oneStep]
+  revealed_mono := (oneStep Bool ℕ 0 fun _ _ => True).revealed_mono
+  start := 0
+  accept := 0
+  Edge _ _ _ _ _ := True
+
+example (C : ℕ) : ¬completePass.HasFiberBound C := by
+  intro h
+  have hfin : (univ : Set (ℕ × ℕ)).Finite :=
+    (h 0 Nat.zero_lt_one 0 Nat.zero_lt_one (fun _ => false)).1
+  exact infinite_univ hfin
 
 private def allEdges : ReadOnceNBP Unit Bool ℕ :=
   oneStep Bool ℕ 0 fun _ _ => True
@@ -407,6 +426,33 @@ example : thetaGraph.IsMatching ({0} : Set (Fin 3)) ∧
     rw [this, Set.ncard_univ, Nat.card_fin]
   have hM : thetaGraph.IsMatching ({0} : Set (Fin 3)) := Set.pairwise_singleton _ _
   exact ⟨hM, thetaGraph.ncard_edgeCut_threshold_le_matchingCost hloop h3 hM thetaScore 0⟩
+
+-- Both edges 0 and 2 straddle on both ends. Only edge 0 is selected, so marking
+-- edge 2 clean must leave the full dirty cost unchanged.
+example : thetaGraph.PairStraddlesBoth thetaScore 0 2 ∧
+    thetaGraph.weightedMatchingCost {0} {0} (1 / 2) thetaScore 0 = 3 / 2 ∧
+    thetaGraph.weightedMatchingCost {0} ∅ (1 / 2) thetaScore 0 = 2 ∧
+    thetaGraph.weightedMatchingCost {0} {2} (1 / 2) thetaScore 0 = 2 := by
+  have hinc (e : Fin 3) (v : Bool) : e ∈ thetaGraph.incidenceSet v := by
+    cases v <;> simp [Multigraph.incidenceSet, thetaGraph]
+  have hmat : thetaGraph.matchedVertices {0} = univ :=
+    Set.eq_univ_iff_forall.mpr fun v => ⟨0, rfl, hinc 0 v⟩
+  have hany : thetaGraph.PairStraddlesAny thetaScore 0 0 :=
+    ⟨⟨1, Or.inl ⟨hinc _ _, by decide⟩, by norm_num [thetaScore]⟩,
+      ⟨2, Or.inl ⟨hinc _ _, by decide⟩, by norm_num [thetaScore]⟩⟩
+  have hboth : thetaGraph.PairStraddlesBoth thetaScore 0 0 := by
+    constructor <;> exact ⟨⟨1, ⟨hinc _ _, by decide⟩, by norm_num [thetaScore]⟩,
+      ⟨2, ⟨hinc _ _, by decide⟩, by norm_num [thetaScore]⟩⟩
+  constructor
+  · constructor <;> exact ⟨⟨1, ⟨hinc _ _, by decide⟩, by norm_num [thetaScore]⟩,
+      ⟨0, ⟨hinc _ _, by decide⟩, by norm_num [thetaScore]⟩⟩
+  have hsingle (P : Fin 3 → Prop) (h : P 0) : {e | e ∈ ({0} : Set (Fin 3)) ∧ P e} = {0} :=
+    Set.Subset.antisymm (fun _ he => he.1) (Set.singleton_subset_iff.mpr ⟨rfl, h⟩)
+  have hd : ({0} : Set (Fin 3)) \ {2} = {0} := by ext e; simp
+  have hi : ({2} : Set (Fin 3)) ∩ {0} = ∅ := by simp
+  simp only [Multigraph.weightedMatchingCost, hd, hi, inter_self, empty_inter, Set.sdiff_self,
+    Set.sdiff_empty, hsingle _ hany, hsingle _ hboth, hmat]
+  norm_num
 
 end Matching
 

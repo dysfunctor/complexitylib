@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Topology.FirstContact
 import CslibFrontier.Foundations.Topology.Path
 import Mathlib.Algebra.Order.Field.Pi
 import Mathlib.Analysis.Normed.Affine.AddTorsor
+import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Topology.Subpath
 
 /-!

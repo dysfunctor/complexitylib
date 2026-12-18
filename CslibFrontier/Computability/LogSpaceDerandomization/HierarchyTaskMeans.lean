@@ -39,9 +39,11 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams
+open Matrix
 
-variable {q cπ Cπ Cpair Cvar : ℝ} (P : Matrix.HierarchyParams q cπ Cπ Cpair Cvar)
+variable {q cπ Cπ Cpair Cvar : ℝ} (P : Cslib.LogSpaceDerandomization.HierarchyParams q cπ Cπ Cpair
+  Cvar)
   {V ι κ Γ Ζ : Type*} [Fintype V] [Fintype ι] [Fintype κ] [Fintype Γ] [Fintype Ζ]
   (X : ι → V → Prop) (Y : κ → V → Prop)
   [∀ s v, Decidable (X s v)] [∀ t v, Decidable (Y t v)]
@@ -173,9 +175,10 @@ theorem expect_projected_rewardSample [DecidableEq V]
 
 end CorrectionSampling
 
-end Matrix.HierarchyParams
+end Cslib.LogSpaceDerandomization.HierarchyParams
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
   {V : ℕ → Type*} [∀ l, Fintype (V l)] [∀ l, LinearOrder (V l)]
@@ -214,4 +217,4 @@ theorem expect_hierarchyRewardSample {Γ Ζ : Type*} [Fintype Γ] [Fintype Ζ]
     rewardTransport_succ_mulVec, hierarchyProj_mulVec, hierarchyCorrection_eq]
   rfl
 
-end Matrix
+end Cslib.LogSpaceDerandomization

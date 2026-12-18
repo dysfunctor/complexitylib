@@ -40,6 +40,7 @@ MARKER = re.compile(r"^<!-- mathlib-canary: ([A-Za-z0-9:._ -]+) -->$", re.M)
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 TOOLCHAIN_RE = re.compile(r"^[\w./-]+:[\w.+-]+$")
 MAX_REPORTED_MODULES = 20
+MAX_SUMMARY_MODULES = 500
 DEFAULT_BUILD_TIMEOUT = 15000  # 250 minutes; leaves margin inside workflow timeout-minutes: 300.
 
 
@@ -367,12 +368,26 @@ def execute_canary(repo: str, tree: Path, *, root: Path = ROOT,
     )
 
 
-def write_summary(outcome: CanaryOutcome, run_url: str = "") -> None:
+def write_summary(outcome: CanaryOutcome, run_url: str = "",
+                  limit: int = MAX_SUMMARY_MODULES) -> None:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not summary_path:
         return
     with Path(summary_path).open("a", encoding="utf-8") as handle:
-        handle.write(f"## {ISSUE_TITLE}\n\n{outcome.format_markdown(run_url=run_url)}\n")
+        handle.write(f"## {ISSUE_TITLE}\n\n{outcome.format_markdown(run_url=run_url, limit=limit)}\n")
+
+
+def print_failures(outcome: CanaryOutcome, *, limit: int = MAX_SUMMARY_MODULES) -> None:
+    """Print redacted failing modules to stdout so job logs expose the full breakdown."""
+    if not outcome.failures:
+        return
+    print(f"Failing modules ({outcome.count}):")
+    for mod, err in outcome.failures[:limit]:
+        safe_mod = bump_next.sanitize_error_excerpt(mod, limit=120)
+        safe_err = bump_next.sanitize_error_excerpt(err) if err else ""
+        print(f"  - {safe_mod}: {safe_err}" if safe_err else f"  - {safe_mod}")
+    if outcome.count > limit:
+        print(f"  - ... and {outcome.count - limit} more failing modules.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -394,6 +409,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         outcome = execute_canary(args.repo, tree, root=ROOT, build_timeout=args.build_timeout)
         write_summary(outcome, run_url=args.run_url)
+        print_failures(outcome)
         action = report(args.repo, outcome, run_url=args.run_url, cwd=ROOT, dry_run=args.dry_run)
         print(f"mathlib_canary: {outcome.status} ({outcome.count} failing modules, "
               f"marker={outcome.marker}); {action}")

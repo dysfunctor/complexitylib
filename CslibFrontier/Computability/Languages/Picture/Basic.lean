@@ -119,21 +119,32 @@ theorem ext {p q : Picture α} (hrows : p.rows = q.rows) (hcols : p.cols = q.col
   empty_iff := Iff.rfl
   entry r := Fin.elim0 r
 
+/-- The empty picture has `0` rows. -/
+@[scoped grind =] theorem empty_rows : (empty α).rows = 0 := rfl
+
+/-- The empty picture has `0` columns. -/
+@[scoped grind =] theorem empty_cols : (empty α).cols = 0 := rfl
+
+scoped grind_pattern empty_iff => self.rows
+scoped grind_pattern empty_iff => self.cols
+
 /-- A picture is **nonempty** when both dimensions are positive (the class `Σ^{++}` of
 [GiammarresiRestivo1997, §2]). -/
 @[expose] def IsNonempty (p : Picture α) : Prop :=
   0 < p.rows ∧ 0 < p.cols
 
+/-- Unfolding lemma for `Picture.IsNonempty` scoped to `grind`. -/
+@[scoped grind =] theorem isNonempty_iff (p : Picture α) :
+    p.IsNonempty ↔ 0 < p.rows ∧ 0 < p.cols := Iff.rfl
+
 @[simp] theorem not_isNonempty_empty : ¬ (empty α).IsNonempty := by
-  simp [empty, IsNonempty]
+  grind
 
 /-- A picture fails to be nonempty if and only if it is the unique `0 × 0` empty picture `Λ`. -/
 theorem not_isNonempty_iff_eq_empty {p : Picture α} : ¬ p.IsNonempty ↔ p = empty α := by
   constructor
   · intro hp
-    have hr : p.rows = 0 := by have := p.empty_iff; rw [IsNonempty] at hp; omega
-    have hc : p.cols = 0 := p.empty_iff.1 hr
-    exact Picture.ext hr hc fun r => Fin.elim0 (Fin.cast hr r)
+    exact Picture.ext (by grind) (by grind) fun r => Fin.elim0 (Fin.cast (by grind) r)
   · rintro rfl
     exact not_isNonempty_empty
 
@@ -144,22 +155,24 @@ theorem not_isNonempty_iff_eq_empty {p : Picture α} : ¬ p.IsNonempty ↔ p = e
   empty_iff := p.empty_iff
   entry r c := f (p.entry r c)
 
-@[simp] theorem map_rows (f : α → Γ) (p : Picture α) : (p.map f).rows = p.rows := rfl
+@[simp, scoped grind =] theorem map_rows (f : α → Γ) (p : Picture α) : (p.map f).rows = p.rows :=
+  rfl
 
-@[simp] theorem map_cols (f : α → Γ) (p : Picture α) : (p.map f).cols = p.cols := rfl
+@[simp, scoped grind =] theorem map_cols (f : α → Γ) (p : Picture α) : (p.map f).cols = p.cols :=
+  rfl
 
-@[simp] theorem map_entry (f : α → Γ) (p : Picture α) (r : Fin p.rows) (c : Fin p.cols) :
-    (p.map f).entry r c = f (p.entry r c) := rfl
+@[simp, scoped grind =] theorem map_entry (f : α → Γ) (p : Picture α) (r : Fin p.rows)
+    (c : Fin p.cols) : (p.map f).entry r c = f (p.entry r c) := rfl
 
-@[simp] theorem map_id (p : Picture α) : p.map id = p := rfl
+@[simp, scoped grind =] theorem map_id (p : Picture α) : p.map id = p := rfl
 
 theorem map_comp (g : Γ → Δ) (f : α → Γ) (p : Picture α) :
     (p.map f).map g = p.map (g ∘ f) := rfl
 
-@[simp] theorem map_empty (f : α → Γ) : (empty α).map f = empty Γ :=
+@[simp, scoped grind =] theorem map_empty (f : α → Γ) : (empty α).map f = empty Γ :=
   Picture.ext rfl rfl fun r => Fin.elim0 r
 
-@[simp] theorem isNonempty_map_iff (f : α → Γ) (p : Picture α) :
+@[simp, scoped grind =] theorem isNonempty_map_iff (f : α → Γ) (p : Picture α) :
     (p.map f).IsNonempty ↔ p.IsNonempty := Iff.rfl
 
 /-! ### Bordered `2 × 2` tiles -/
@@ -179,6 +192,13 @@ structure Tile (Γ : Type v) where
 
 namespace Tile
 
+/-- Two tiles with equal entries at all four corners are equal. -/
+@[ext] theorem ext {t₁ t₂ : Tile Γ}
+    (htl : t₁.topLeft = t₂.topLeft) (htr : t₁.topRight = t₂.topRight)
+    (hbl : t₁.bottomLeft = t₂.bottomLeft) (hbr : t₁.bottomRight = t₂.bottomRight) :
+    t₁ = t₂ := by
+  cases t₁; cases t₂; simp only [mk.injEq]; exact ⟨htl, htr, hbl, hbr⟩
+
 /-- The all-border `2 × 2` tile whose four entries are all `# = none`. -/
 @[expose] def allBorder : Tile Γ := ⟨none, none, none, none⟩
 
@@ -189,16 +209,47 @@ namespace Tile
   bottomLeft := t.bottomLeft.map f
   bottomRight := t.bottomRight.map f
 
-@[simp] theorem map_allBorder (f : Γ → α) : (allBorder : Tile Γ).map f = allBorder := rfl
+/-- Top-left entry of `Tile.allBorder`. -/
+@[simp] theorem allBorder_topLeft :
+    (allBorder : Tile Γ).topLeft = none := rfl
+
+/-- Top-right entry of `Tile.allBorder`. -/
+@[simp] theorem allBorder_topRight :
+    (allBorder : Tile Γ).topRight = none := rfl
+
+/-- Bottom-left entry of `Tile.allBorder`. -/
+@[simp] theorem allBorder_bottomLeft :
+    (allBorder : Tile Γ).bottomLeft = none := rfl
+
+/-- Bottom-right entry of `Tile.allBorder`. -/
+@[simp] theorem allBorder_bottomRight :
+    (allBorder : Tile Γ).bottomRight = none := rfl
+
+/-- Top-left entry of `t.map f`. -/
+@[simp] theorem map_topLeft (f : Γ → α) (t : Tile Γ) :
+    (t.map f).topLeft = t.topLeft.map f := rfl
+
+/-- Top-right entry of `t.map f`. -/
+@[simp] theorem map_topRight (f : Γ → α) (t : Tile Γ) :
+    (t.map f).topRight = t.topRight.map f := rfl
+
+/-- Bottom-left entry of `t.map f`. -/
+@[simp] theorem map_bottomLeft (f : Γ → α) (t : Tile Γ) :
+    (t.map f).bottomLeft = t.bottomLeft.map f := rfl
+
+/-- Bottom-right entry of `t.map f`. -/
+@[simp] theorem map_bottomRight (f : Γ → α) (t : Tile Γ) :
+    (t.map f).bottomRight = t.bottomRight.map f := rfl
+
+@[simp] theorem map_allBorder (f : Γ → α) :
+    (allBorder : Tile Γ).map f = allBorder := rfl
 
 @[simp] theorem map_id (t : Tile Γ) : t.map id = t := by
-  cases t
-  simp [map]
+  ext1 <;> simp
 
 theorem map_comp (g : α → Δ) (f : Γ → α) (t : Tile Γ) :
     (t.map f).map g = t.map (g ∘ f) := by
-  cases t
-  simp [map, Option.map_map]
+  ext1 <;> simp [Option.map_map]
 
 /-- Equivalence coding a tile as its four entries `(topLeft, topRight, bottomLeft, bottomRight)`. -/
 private def equivProd : Tile Γ ≃ Option Γ × Option Γ × Option Γ × Option Γ where
@@ -212,6 +263,11 @@ instance [Finite Γ] : Finite (Tile Γ) :=
   Finite.of_equiv _ equivProd.symm
 
 end Tile
+
+attribute [scoped grind =]
+  Tile.allBorder_topLeft Tile.allBorder_topRight Tile.allBorder_bottomLeft
+  Tile.allBorder_bottomRight Tile.map_topLeft Tile.map_topRight Tile.map_bottomLeft
+  Tile.map_bottomRight Tile.map_allBorder Tile.map_id
 
 /-! ### Bordered pictures and `2 × 2` windows -/
 
@@ -229,46 +285,57 @@ end Tile
     else none
   else none
 
-@[simp] theorem bordered_top (p : Picture α) (c : Fin (p.cols + 2)) :
+@[simp, scoped grind =] theorem bordered_top (p : Picture α) (c : Fin (p.cols + 2)) :
     p.bordered 0 c = none := by
   simp [bordered]
 
-@[simp] theorem bordered_bottom (p : Picture α) (c : Fin (p.cols + 2)) :
+@[simp, scoped grind =] theorem bordered_bottom (p : Picture α) (c : Fin (p.cols + 2)) :
     p.bordered ⟨p.rows + 1, by omega⟩ c = none := by
   simp [bordered]
 
-@[simp] theorem bordered_left (p : Picture α) (r : Fin (p.rows + 2)) :
+@[simp, scoped grind =] theorem bordered_left (p : Picture α) (r : Fin (p.rows + 2)) :
     p.bordered r 0 = none := by
   simp [bordered]
 
-@[simp] theorem bordered_right (p : Picture α) (r : Fin (p.rows + 2)) :
+@[simp, scoped grind =] theorem bordered_right (p : Picture α) (r : Fin (p.rows + 2)) :
     p.bordered r ⟨p.cols + 1, by omega⟩ = none := by
   simp [bordered]
 
-@[simp] theorem bordered_interior (p : Picture α) (r : Fin p.rows) (c : Fin p.cols) :
+/-- Interior value of `p.bordered` given bounds `0 < r ≤ p.rows` and `0 < c ≤ p.cols`. -/
+@[scoped grind =] theorem bordered_of_mem (p : Picture α) {r : Fin (p.rows + 2)}
+    {c : Fin (p.cols + 2)} (hr1 : 0 < r.val) (hr2 : r.val ≤ p.rows) (hc1 : 0 < c.val)
+    (hc2 : c.val ≤ p.cols) :
+    p.bordered r c = some (p.entry ⟨r.val - 1, by omega⟩ ⟨c.val - 1, by omega⟩) := by
+  simp [bordered, hr1, hr2, hc1, hc2]
+
+@[simp, scoped grind =] theorem bordered_interior (p : Picture α) (r : Fin p.rows)
+    (c : Fin p.cols) :
     p.bordered ⟨r.val + 1, by omega⟩ ⟨c.val + 1, by omega⟩ = some (p.entry r c) := by
-  have hr := r.isLt
-  have hc := c.isLt
-  simp [bordered, show 0 < r.val + 1 by omega, show r.val + 1 ≤ p.rows by omega,
-    show 0 < c.val + 1 by omega, show c.val + 1 ≤ p.cols by omega]
+  grind
 
 theorem bordered_at {p : Picture α} {r' : Fin (p.rows + 2)} {c' : Fin (p.cols + 2)}
     {r : Fin p.rows} {c : Fin p.cols} (hr : r'.val = r.val + 1) (hc : c'.val = c.val + 1) :
     p.bordered r' c' = some (p.entry r c) := by
-  rw [show r' = ⟨r.val + 1, by omega⟩ from Fin.ext hr,
-    show c' = ⟨c.val + 1, by omega⟩ from Fin.ext hc, bordered_interior]
+  grind
 
-@[simp] theorem bordered_empty (r : Fin ((empty α).rows + 2)) (c : Fin ((empty α).cols + 2)) :
-    (empty α).bordered r c = none := by
+/-- Characterization of border entries of `p.bordered`. -/
+theorem bordered_eq_none_iff {p : Picture α} {r : Fin (p.rows + 2)}
+    {c : Fin (p.cols + 2)} :
+    p.bordered r c = none ↔ ¬ (0 < r.val ∧ r.val ≤ p.rows ∧ 0 < c.val ∧ c.val ≤ p.cols) := by
   unfold bordered
-  split_ifs <;> first | rfl | exact absurd ‹_› (by simp [empty]; omega)
+  split_ifs <;> simp_all
 
-theorem bordered_map (f : α → Γ) (p : Picture α) (r : Fin (p.rows + 2)) (c : Fin (p.cols + 2)) :
+scoped grind_pattern bordered_eq_none_iff => p.bordered r c
+
+@[simp, scoped grind =] theorem bordered_empty (r : Fin ((empty α).rows + 2))
+    (c : Fin ((empty α).cols + 2)) :
+    (empty α).bordered r c = none := by
+  grind
+
+@[simp, scoped grind =] theorem bordered_map (f : α → Γ) (p : Picture α) (r : Fin (p.rows + 2))
+    (c : Fin (p.cols + 2)) :
     (p.map f).bordered r c = (p.bordered r c).map f := by
-  simp only [bordered, map_rows, map_cols, map_entry]
-  by_cases h1 : 0 < r.val <;> by_cases h2 : r.val ≤ p.rows <;>
-    by_cases h3 : 0 < c.val <;> by_cases h4 : c.val ≤ p.cols <;>
-    simp [h1, h2, h3, h4]
+  by_cases h : 0 < r.val ∧ r.val ≤ p.rows ∧ 0 < c.val ∧ c.val ≤ p.cols <;> grind
 
 /-- Characterization of non-border entries of `p.bordered`. -/
 theorem bordered_eq_some_iff {p : Picture α} {r : Fin (p.rows + 2)} {c : Fin (p.cols + 2)} {a : α} :
@@ -278,12 +345,6 @@ theorem bordered_eq_some_iff {p : Picture α} {r : Fin (p.rows + 2)} {c : Fin (p
   unfold bordered
   split_ifs with h1 h2 h3 h4 <;> simp_all
 
-/-- Characterization of border entries of `p.bordered`. -/
-theorem bordered_eq_none_iff {p : Picture α} {r : Fin (p.rows + 2)} {c : Fin (p.cols + 2)} :
-    p.bordered r c = none ↔ ¬ (0 < r.val ∧ r.val ≤ p.rows ∧ 0 < c.val ∧ c.val ≤ p.cols) := by
-  unfold bordered
-  split_ifs <;> simp_all
-
 /-- Horizontally adjacent non-border cells in `p.bordered` come from consecutive columns of `p`. -/
 theorem bordered_pair_horiz {p : Picture α} {r : Fin (p.rows + 2)} {c : Fin (p.cols + 1)}
     {a b : α} (h1 : p.bordered r ⟨c.val, by omega⟩ = some a)
@@ -291,10 +352,7 @@ theorem bordered_pair_horiz {p : Picture α} {r : Fin (p.rows + 2)} {c : Fin (p.
     ∃ (hr : 0 < r.val ∧ r.val ≤ p.rows) (hc1 : 0 < c.val) (hc2 : c.val < p.cols),
       p.entry ⟨r.val - 1, by omega⟩ ⟨c.val - 1, by omega⟩ = a ∧
       p.entry ⟨r.val - 1, by omega⟩ ⟨c.val, hc2⟩ = b := by
-  obtain ⟨hr, hc1, rfl⟩ := bordered_eq_some_iff.1 h1
-  obtain ⟨_, hc2, rfl⟩ := bordered_eq_some_iff.1 h2
-  dsimp only at hc1 hc2 ⊢
-  exact ⟨hr, hc1.1, by omega, rfl, rfl⟩
+  exact ⟨by grind, by grind, by grind, by grind, by grind⟩
 
 /-- Vertically adjacent non-border cells in `p.bordered` come from consecutive rows of `p`. -/
 theorem bordered_pair_vert {p : Picture α} {r : Fin (p.rows + 1)} {c : Fin (p.cols + 2)}
@@ -303,10 +361,7 @@ theorem bordered_pair_vert {p : Picture α} {r : Fin (p.rows + 1)} {c : Fin (p.c
     ∃ (hr1 : 0 < r.val) (hr2 : r.val < p.rows) (hc : 0 < c.val ∧ c.val ≤ p.cols),
       p.entry ⟨r.val - 1, by omega⟩ ⟨c.val - 1, by omega⟩ = a ∧
       p.entry ⟨r.val, hr2⟩ ⟨c.val - 1, by omega⟩ = b := by
-  obtain ⟨hr1, hc, rfl⟩ := bordered_eq_some_iff.1 h1
-  obtain ⟨hr2, _, rfl⟩ := bordered_eq_some_iff.1 h2
-  dsimp only at hr1 hr2 ⊢
-  exact ⟨hr1.1, by omega, hc, rfl, rfl⟩
+  exact ⟨by grind, by grind, by grind, by grind, by grind⟩
 
 /-- The `2 × 2` window of the bordered picture `p̂` whose top-left corner sits at `(r, c)`. -/
 @[expose] def window (p : Picture α) (r : Fin (p.rows + 1)) (c : Fin (p.cols + 1)) : Tile α where
@@ -315,6 +370,26 @@ theorem bordered_pair_vert {p : Picture α} {r : Fin (p.rows + 1)} {c : Fin (p.c
   bottomLeft := p.bordered ⟨r.val + 1, by omega⟩ ⟨c.val, by omega⟩
   bottomRight := p.bordered ⟨r.val + 1, by omega⟩ ⟨c.val + 1, by omega⟩
 
+/-- Top-left entry of `p.window r c`. -/
+@[simp, scoped grind =] theorem window_topLeft (p : Picture α) (r : Fin (p.rows + 1))
+    (c : Fin (p.cols + 1)) :
+    (p.window r c).topLeft = p.bordered ⟨r.val, by omega⟩ ⟨c.val, by omega⟩ := rfl
+
+/-- Top-right entry of `p.window r c`. -/
+@[simp, scoped grind =] theorem window_topRight (p : Picture α) (r : Fin (p.rows + 1))
+    (c : Fin (p.cols + 1)) :
+    (p.window r c).topRight = p.bordered ⟨r.val, by omega⟩ ⟨c.val + 1, by omega⟩ := rfl
+
+/-- Bottom-left entry of `p.window r c`. -/
+@[simp, scoped grind =] theorem window_bottomLeft (p : Picture α) (r : Fin (p.rows + 1))
+    (c : Fin (p.cols + 1)) :
+    (p.window r c).bottomLeft = p.bordered ⟨r.val + 1, by omega⟩ ⟨c.val, by omega⟩ := rfl
+
+/-- Bottom-right entry of `p.window r c`. -/
+@[simp, scoped grind =] theorem window_bottomRight (p : Picture α) (r : Fin (p.rows + 1))
+    (c : Fin (p.cols + 1)) :
+    (p.window r c).bottomRight = p.bordered ⟨r.val + 1, by omega⟩ ⟨c.val + 1, by omega⟩ := rfl
+
 theorem window_eq {p : Picture α} {r : Fin (p.rows + 1)} {c : Fin (p.cols + 1)}
     {tl tr bl br : Option α}
     (htl : p.bordered ⟨r.val, by omega⟩ ⟨c.val, by omega⟩ = tl)
@@ -322,43 +397,56 @@ theorem window_eq {p : Picture α} {r : Fin (p.rows + 1)} {c : Fin (p.cols + 1)}
     (hbl : p.bordered ⟨r.val + 1, by omega⟩ ⟨c.val, by omega⟩ = bl)
     (hbr : p.bordered ⟨r.val + 1, by omega⟩ ⟨c.val + 1, by omega⟩ = br) :
     p.window r c = ⟨tl, tr, bl, br⟩ := by
-  unfold window
-  rw [htl, htr, hbl, hbr]
+  ext1 <;> simp [htl, htr, hbl, hbr]
 
-theorem window_map (f : α → Γ) (p : Picture α) (r : Fin (p.rows + 1)) (c : Fin (p.cols + 1)) :
+@[simp, scoped grind =] theorem window_map (f : α → Γ) (p : Picture α) (r : Fin (p.rows + 1))
+    (c : Fin (p.cols + 1)) :
     (p.map f).window r c = (p.window r c).map f := by
-  simp [window, Tile.map, bordered_map]
+  simp [window, Tile.map]
 
-@[simp] theorem window_empty (r : Fin ((empty α).rows + 1)) (c : Fin ((empty α).cols + 1)) :
+@[simp, scoped grind =] theorem window_empty (r : Fin ((empty α).rows + 1))
+    (c : Fin ((empty α).cols + 1)) :
     (empty α).window r c = Tile.allBorder := by
-  simp [window, Tile.allBorder]
+  ext1 <;> simp
 
 theorem window_ne_allBorder_of_isNonempty {p : Picture α} (hp : p.IsNonempty)
     (r : Fin (p.rows + 1)) (c : Fin (p.cols + 1)) : p.window r c ≠ Tile.allBorder := by
-  obtain ⟨hr, hc⟩ := hp
-  have hrlt := r.isLt
-  have hclt := c.isLt
   intro h
-  rcases Nat.eq_zero_or_pos r.val with hr0 | hrp <;> rcases Nat.eq_zero_or_pos c.val with hc0 | hcp
-  · have hbr := congrArg Tile.bottomRight h
-    have h1 : p.bordered ⟨r.val + 1, by omega⟩ ⟨c.val + 1, by omega⟩ =
-        some (p.entry ⟨0, hr⟩ ⟨0, hc⟩) := bordered_at (by dsimp; omega) (by dsimp; omega)
-    simp [window, Tile.allBorder, h1] at hbr
-  · have hbl := congrArg Tile.bottomLeft h
-    have h1 : p.bordered ⟨r.val + 1, by omega⟩ ⟨c.val, by omega⟩ =
-        some (p.entry ⟨0, hr⟩ ⟨c.val - 1, by omega⟩) :=
-      bordered_at (by dsimp; omega) (by dsimp; omega)
-    simp [window, Tile.allBorder, h1] at hbl
-  · have htr := congrArg Tile.topRight h
-    have h1 : p.bordered ⟨r.val, by omega⟩ ⟨c.val + 1, by omega⟩ =
-        some (p.entry ⟨r.val - 1, by omega⟩ ⟨0, hc⟩) :=
-      bordered_at (by dsimp; omega) (by dsimp; omega)
-    simp [window, Tile.allBorder, h1] at htr
-  · have htl := congrArg Tile.topLeft h
-    have h1 : p.bordered ⟨r.val, by omega⟩ ⟨c.val, by omega⟩ =
-        some (p.entry ⟨r.val - 1, by omega⟩ ⟨c.val - 1, by omega⟩) :=
-      bordered_at (by dsimp; omega) (by dsimp; omega)
-    simp [window, Tile.allBorder, h1] at htl
+  have htl : (p.window r c).topLeft = none := congrArg Tile.topLeft h
+  have htr : (p.window r c).topRight = none := congrArg Tile.topRight h
+  have hbl : (p.window r c).bottomLeft = none := congrArg Tile.bottomLeft h
+  have hbr : (p.window r c).bottomRight = none := congrArg Tile.bottomRight h
+  grind
+
+/-- A nonempty picture has height `1` if and only if no `2 × 2` window has two vertically adjacent
+non-border entries in its right column. -/
+theorem rows_eq_one_iff_not_vert_isSome {p : Picture α} (hp : p.IsNonempty) :
+    p.rows = 1 ↔ ∀ (r : Fin (p.rows + 1)) (c : Fin (p.cols + 1)),
+      ¬ ((p.window r c).topRight.isSome ∧ (p.window r c).bottomRight.isSome) := by
+  constructor
+  · intro h1 r c ⟨ht, hb⟩
+    obtain ⟨_, htr⟩ := Option.isSome_iff_exists.1 ht
+    obtain ⟨_, hbr⟩ := Option.isSome_iff_exists.1 hb
+    grind
+  · intro hno
+    by_contra h
+    have := hno ⟨1, by grind⟩ ⟨0, by grind⟩
+    grind
+
+/-- A nonempty picture has width `1` if and only if no `2 × 2` window has two horizontally adjacent
+non-border entries in its bottom row. -/
+theorem cols_eq_one_iff_not_horiz_isSome {p : Picture α} (hp : p.IsNonempty) :
+    p.cols = 1 ↔ ∀ (r : Fin (p.rows + 1)) (c : Fin (p.cols + 1)),
+      ¬ ((p.window r c).bottomLeft.isSome ∧ (p.window r c).bottomRight.isSome) := by
+  constructor
+  · intro h1 r c ⟨hl, hr⟩
+    obtain ⟨_, hbl⟩ := Option.isSome_iff_exists.1 hl
+    obtain ⟨_, hbr⟩ := Option.isSome_iff_exists.1 hr
+    grind
+  · intro hno
+    by_contra h
+    have := hno ⟨0, by grind⟩ ⟨1, by grind⟩
+    grind
 
 /-- The set `B_{2,2}(p̂)` of all `2 × 2` windows occurring in the bordered picture `p̂`
 [GiammarresiRestivo1997, §7.1]. -/
@@ -391,7 +479,7 @@ theorem isLocal_iff_tileSet_subset {Θ : Set (Tile α)} {p : Picture α} :
   · intro h r c
     exact h ⟨r, c, rfl⟩
 
-@[simp] theorem isLocal_empty_iff {Θ : Set (Tile α)} :
+@[simp, scoped grind =] theorem isLocal_empty_iff {Θ : Set (Tile α)} :
     (empty α).IsLocal Θ ↔ Tile.allBorder ∈ Θ := by
   constructor
   · intro h; simpa using h ⟨0, by omega⟩ ⟨0, by omega⟩
@@ -471,20 +559,13 @@ theorem language_reindex {Γ' : Type w} (e : Γ' ≃ Γ) (T : TilingSystem α Γ
   simp only [mem_language, reindex]
   constructor
   · rintro ⟨q, hloc, rfl⟩
-    refine ⟨q.map e, fun r c => ?_, by rw [Picture.map_comp]⟩
-    have h := window_map e q r c
-    rw [h]
-    exact hloc r c
+    exact ⟨q.map e, fun r c => (window_map e q r c).symm ▸ hloc r c, rfl⟩
   · rintro ⟨q, hloc, rfl⟩
-    refine ⟨q.map e.symm, fun r c => ?_, ?_⟩
-    · change ((q.map e.symm).window r c).map e ∈ T.tiles
-      have h := window_map e.symm q r c
-      rw [h, Tile.map_comp, show e ∘ e.symm = id from funext e.apply_symm_apply, Tile.map_id]
-      exact hloc r c
-    · rw [Picture.map_comp]
-      congr 1
-      funext a
-      simp
+    refine ⟨q.map e.symm, fun r c => ?_, by rw [Picture.map_comp]; congr 1; funext a; simp⟩
+    change ((q.map e.symm).window r c).map e ∈ T.tiles
+    rw [window_map e.symm q r c, Tile.map_comp,
+      show e ∘ e.symm = id from funext e.apply_symm_apply, Tile.map_id]
+    exact hloc r c
 
 /-- Acceptance of the empty picture `Λ` depends solely on whether `Tile.allBorder ∈ T.tiles`. -/
 theorem mem_language_empty (T : TilingSystem α Γ) :
@@ -543,25 +624,23 @@ theorem IsRecognizable.of_eq_on_isNonempty {L₁ L₂ : Set (Picture α)} (h₁ 
   · rw [← hpos p hp, ← hT]
     simp only [TilingSystem.mem_language, T']
     refine exists_congr fun q => and_congr_left fun hq => ?_
-    have hqne : q.IsNonempty := by rw [← isNonempty_map_iff T.proj, hq]; exact hp
-    constructor <;> intro hloc r c
-    · have hmem := hloc r c
-      have hne := window_ne_allBorder_of_isNonempty hqne r c
-      by_cases hE : Picture.empty α ∈ L₂
-      · simp only [Θ', hE, ↓reduceIte, Set.mem_insert_iff, hne, false_or] at hmem
-        exact hmem
-      · simp only [Θ', hE, ↓reduceIte, Set.mem_sdiff, Set.mem_singleton_iff] at hmem
-        exact hmem.1
-    · have hmem := hloc r c
-      have hne := window_ne_allBorder_of_isNonempty hqne r c
-      by_cases hE : Picture.empty α ∈ L₂
-      · simp only [Θ', hE, ↓reduceIte, Set.mem_insert_iff]
-        exact Or.inr hmem
-      · simp only [Θ', hE, ↓reduceIte, Set.mem_sdiff, Set.mem_singleton_iff]
-        exact ⟨hmem, hne⟩
+    have hqne : q.IsNonempty := by grind
+    refine forall₂_congr fun r c => ?_
+    have hne := window_ne_allBorder_of_isNonempty hqne r c
+    by_cases hE : Picture.empty α ∈ L₂ <;> simp [Θ', hE, hne]
   · obtain rfl := not_isNonempty_iff_eq_empty.1 hp
     rw [T'.mem_language_empty]
     by_cases hE : Picture.empty α ∈ L₂ <;> simp [T', Θ', hE]
+
+/-- Construct recognizability of a language `L` by exhibiting a finite-alphabet tiling system
+whose language agrees with `L` on all nonempty pictures. -/
+theorem IsRecognizable.of_tilingOnNonempty {Γ : Type v} [Finite Γ]
+    (Θ : Set (Tile Γ)) (proj : Γ → α) {L : Set (Picture α)}
+    (hpos : ∀ p : Picture α, p.IsNonempty →
+      ((∃ q : Picture Γ, q.IsLocal Θ ∧ q.map proj = p) ↔ p ∈ L)) :
+    IsRecognizable L :=
+  ({ tiles := Θ, proj := proj } : TilingSystem α Γ).isRecognizable.of_eq_on_isNonempty
+    fun p hp => hpos p hp
 
 end Picture
 
@@ -606,34 +685,44 @@ matrix row coordinates. -/
   empty_iff := hdim.symm
   entry r c := R.tile c ⟨h - 1 - r.val, by omega⟩
 
+/-- Number of rows of `R.toPicture hdim`. -/
+@[simp] theorem Rectangle.toPicture_rows {τ : List WangTile} {w h : ℕ}
+    (R : Rectangle τ w h) (hdim : w = 0 ↔ h = 0) : (R.toPicture hdim).rows = h := rfl
+
+/-- Number of columns of `R.toPicture hdim`. -/
+@[simp] theorem Rectangle.toPicture_cols {τ : List WangTile} {w h : ℕ}
+    (R : Rectangle τ w h) (hdim : w = 0 ↔ h = 0) : (R.toPicture hdim).cols = w := rfl
+
+/-- Entry of `R.toPicture hdim` at matrix coordinates `(r, c)`. -/
+@[simp] theorem Rectangle.toPicture_entry {τ : List WangTile} {w h : ℕ}
+    (R : Rectangle τ w h) (hdim : w = 0 ↔ h = 0) (r : Fin h) (c : Fin w) :
+    (R.toPicture hdim).entry r c = R.tile c ⟨h - 1 - r.val, by omega⟩ := rfl
+
+attribute [scoped grind =]
+  Rectangle.toPicture_rows Rectangle.toPicture_cols Rectangle.toPicture_entry
+
+open scoped Picture in
 theorem Rectangle.isLocal_toPicture {τ : List WangTile} {w h : ℕ} (R : Rectangle τ w h)
     (hdim : w = 0 ↔ h = 0) : (R.toPicture hdim).IsLocal (localTiles τ) := by
   intro r c
   have hRrows : (R.toPicture hdim).rows = h := rfl
   have hRcols : (R.toPicture hdim).cols = w := rfl
-  have hmem : ∀ (r' : Fin ((R.toPicture hdim).rows + 2)) (c' : Fin ((R.toPicture hdim).cols + 2))
-      (a : WangTile), (R.toPicture hdim).bordered r' c' = some a → a ∈ τ := fun r' c' a ha => by
+  have hmem (r' : Fin (h + 2)) (c' : Fin (w + 2)) (a : WangTile)
+      (ha : (R.toPicture hdim).bordered r' c' = some a) : a ∈ τ := by
     obtain ⟨_, _, rfl⟩ := Picture.bordered_eq_some_iff.1 ha
     exact R.mem _ _
-  have hhoriz : ∀ (r' : Fin ((R.toPicture hdim).rows + 2)) (c' : Fin ((R.toPicture hdim).cols + 1))
-      (a b : WangTile),
-      (R.toPicture hdim).bordered r' ⟨c'.val, by omega⟩ = some a →
-      (R.toPicture hdim).bordered r' ⟨c'.val + 1, by omega⟩ = some b → a.right = b.left := by
-    intro r' c' a b ha hb
-    obtain ⟨hr, hc1, hc2, rfl, rfl⟩ := Picture.bordered_pair_horiz ha hb
-    have hEq : (⟨c'.val - 1 + 1, by omega⟩ : Fin w) = ⟨c'.val, hc2⟩ := Fin.ext (by dsimp; omega)
-    simpa only [Rectangle.toPicture, hEq] using
-      R.horizontal ⟨c'.val - 1, by omega⟩ ⟨h - 1 - (r'.val - 1), by omega⟩ (by dsimp; omega)
-  have hvert : ∀ (r' : Fin ((R.toPicture hdim).rows + 1)) (c' : Fin ((R.toPicture hdim).cols + 2))
-      (a b : WangTile),
-      (R.toPicture hdim).bordered ⟨r'.val, by omega⟩ c' = some a →
-      (R.toPicture hdim).bordered ⟨r'.val + 1, by omega⟩ c' = some b → b.top = a.bottom := by
-    intro r' c' a b ha hb
-    obtain ⟨hr1, hr2, hc, rfl, rfl⟩ := Picture.bordered_pair_vert ha hb
-    have hEq : (⟨h - 1 - r'.val + 1, by omega⟩ : Fin h) = ⟨h - 1 - (r'.val - 1), by omega⟩ :=
-      Fin.ext (by dsimp; omega)
-    simpa only [Rectangle.toPicture, hEq] using
-      R.vertical ⟨c'.val - 1, by omega⟩ ⟨h - 1 - r'.val, by omega⟩ (by dsimp; omega)
+  have hhoriz (r' : Fin (h + 2)) (c' : Fin (w + 1)) (a b : WangTile)
+      (ha : (R.toPicture hdim).bordered r' ⟨c'.val, by omega⟩ = some a)
+      (hb : (R.toPicture hdim).bordered r' ⟨c'.val + 1, by omega⟩ = some b) :
+      a.right = b.left := by
+    have := R.horizontal ⟨c'.val - 1, by grind⟩ ⟨h - 1 - (r'.val - 1), by grind⟩ (by grind)
+    grind
+  have hvert (r' : Fin (h + 1)) (c' : Fin (w + 2)) (a b : WangTile)
+      (ha : (R.toPicture hdim).bordered ⟨r'.val, by omega⟩ c' = some a)
+      (hb : (R.toPicture hdim).bordered ⟨r'.val + 1, by omega⟩ c' = some b) :
+      b.top = a.bottom := by
+    have := R.vertical ⟨c'.val - 1, by grind⟩ ⟨h - 1 - r'.val, by grind⟩ (by grind)
+    grind
   exact ⟨hmem ⟨r.val, by omega⟩ ⟨c.val, by omega⟩,
     hmem ⟨r.val, by omega⟩ ⟨c.val + 1, by omega⟩,
     hmem ⟨r.val + 1, by omega⟩ ⟨c.val, by omega⟩,
@@ -641,6 +730,7 @@ theorem Rectangle.isLocal_toPicture {τ : List WangTile} {w h : ℕ} (R : Rectan
     hhoriz ⟨r.val, by omega⟩ c, hhoriz ⟨r.val + 1, by omega⟩ c,
     hvert r ⟨c.val, by omega⟩, hvert r ⟨c.val + 1, by omega⟩⟩
 
+open scoped Picture in
 /-- Every finite `WangTile.Rectangle τ w h` with valid picture dimensions (`w = 0 ↔ h = 0`)
 corresponds bijectively to an `h × w` `Picture WangTile` satisfying the local `2 × 2` bordered
 tile constraint `WangTile.localTiles τ`. -/
@@ -650,35 +740,25 @@ def rectangleEquivLocalPicture (τ : List WangTile) (w h : ℕ) (hdim : w = 0 �
   toFun R := ⟨R.toPicture hdim, rfl, rfl, R.isLocal_toPicture hdim⟩
   invFun := fun ⟨p, hr, hc, hloc⟩ =>
     { tile := fun i j => p.entry ⟨h - 1 - j.val, by omega⟩ ⟨i.val, by omega⟩
-      mem := fun i j => by
-        have hw := hloc ⟨h - 1 - j.val, by omega⟩ ⟨i.val, by omega⟩
-        have hb := p.bordered_interior ⟨h - 1 - j.val, by omega⟩ ⟨i.val, by omega⟩
-        exact hw.mem_bottomRight _ hb
-      horizontal := fun i j hi => by
-        have hw := hloc ⟨h - 1 - j.val, by omega⟩ ⟨i.val + 1, by omega⟩
-        have h1 := p.bordered_interior ⟨h - 1 - j.val, by omega⟩ ⟨i.val, by omega⟩
-        have h2 := p.bordered_interior ⟨h - 1 - j.val, by omega⟩ ⟨i.val + 1, by omega⟩
-        exact hw.horiz_bottom _ _ h1 h2
-      vertical := fun i j hj => by
-        have hw := hloc ⟨h - 1 - (j.val + 1) + 1, by omega⟩ ⟨i.val, by omega⟩
-        have htop := p.bordered_interior ⟨h - 1 - (j.val + 1), by omega⟩ ⟨i.val, by omega⟩
-        have hbot := p.bordered_interior ⟨h - 1 - j.val, by omega⟩ ⟨i.val, by omega⟩
-        have hidx : h - 1 - (j.val + 1) + 1 + 1 = h - 1 - j.val + 1 := by omega
-        exact hw.vert_right _ _ htop (by simpa [Picture.window, hidx] using hbot) }
+      mem := fun i j =>
+        (hloc ⟨h - 1 - j.val, by omega⟩ ⟨i.val, by omega⟩).mem_bottomRight _ (by grind)
+      horizontal := fun i j hi =>
+        (hloc ⟨h - 1 - j.val, by omega⟩ ⟨i.val + 1, by omega⟩).horiz_bottom _ _ (by grind)
+          (by grind)
+      vertical := fun i j hj =>
+        (hloc ⟨h - 1 - (j.val + 1) + 1, by omega⟩ ⟨i.val, by omega⟩).vert_right _ _ (by grind)
+          (by grind) }
   left_inv R := by
     cases R
     simp only [Rectangle.toPicture, Rectangle.mk.injEq]
     funext i j
-    have hj := j.isLt
-    congr 1
-    exact Fin.ext (by dsimp only; omega)
-  right_inv := fun ⟨p, hr, hc, hloc⟩ => by
-    apply Subtype.ext
-    refine Picture.ext hr.symm hc.symm fun r c => ?_
-    have hrlt : r.val < h := r.isLt
-    dsimp only [Rectangle.toPicture]
-    congr 1
-    exact Fin.ext (by change h - 1 - (h - 1 - r.val) = r.val; omega)
+    grind
+  right_inv := fun ⟨p, hr, hc, hloc⟩ => Subtype.ext <|
+    Picture.ext hr.symm hc.symm fun r c =>
+      congrArg₂ p.entry (Fin.ext (by
+        have : r.val < h := r.isLt
+        change h - 1 - (h - 1 - r.val) = r.val
+        omega)) rfl
 
 @[simp] theorem rectangleEquivLocalPicture_apply {τ : List WangTile} {w h : ℕ}
     (hdim : w = 0 ↔ h = 0) (R : Rectangle τ w h) :

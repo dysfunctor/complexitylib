@@ -22,12 +22,13 @@ is imported or used. The state invariant applies only to actual reachable prefix
 
 ## Main results
 
-* `ComputableInO.foldl`: independent callback time/workspace bounds and a full prefix invariant.
-* `ComputableInO.foldlWith`: the same with an encoded runtime parameter retained in state.
+* `ComputableInOWithOutput.foldl`: independent callback time/workspace bounds and a full prefix
+  invariant.
+* `ComputableInOWithOutput.foldlWith`: the same with an encoded runtime parameter retained in state.
 -/
 
 public section
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 variable {γ α β π : Type} {encIn : γ ↪ List Bool} {encA : α ↪ List Bool}
   {encB : β ↪ List Bool} {encL : List α ↪ List Bool} {encP : π ↪ List Bool}
@@ -52,16 +53,16 @@ of the list and of the initial state, plus `Q x`, `B x` and the length of the en
 theorem foldl [ListEncoding encA encL] [hS : SizedListEncoding encA encL]
     {list : γ → List α} {init : γ → β} {step : β → α → β} {Tl Ti Sl Si R Q B : γ → ℕ}
     {Ts Ss : β × α → ℕ}
-    (hlist : ComputableInO list encIn encL Tl Sl)
-    (hinit : ComputableInO init encIn encB Ti Si)
-    (hstep : ComputableInO (fun p : β × α => step p.1 p.2) (encProd encB encA) encB Ts Ss)
+    (hlist : ComputableInOWithOutput list encIn encL Tl Sl)
+    (hinit : ComputableInOWithOutput init encIn encB Ti Si)
+    (hstep : ComputableInOWithOutput (fun p : β × α => step p.1 p.2) (encProd encB encA) encB Ts Ss)
     (hround : ∀ x i (hi : i < (list x).length),
       Ts (((list x).take i).foldl step (init x), (list x)[i]) ≤ R x)
     (hspace : ∀ x i (hi : i < (list x).length),
       Ss (((list x).take i).foldl step (init x), (list x)[i]) ≤ Q x)
     (hstate : ∀ x, ∀ i ≤ (list x).length,
       (encB (((list x).take i).foldl step (init x))).length ≤ B x) :
-    ComputableInO (fun x => (list x).foldl step (init x)) encIn encB
+    ComputableInOWithOutput (fun x => (list x).foldl step (init x)) encIn encB
       (fun x => Tl x + Ti x + ((list x).length + 1) * (R x + B x + (encL (list x)).length))
       fun x => Sl x + Si x + Q x + B x + (encL (list x)).length := by
   obtain ⟨cl, ⟨kl, Ql, _, tml, hl⟩, -⟩ := Internal.NormalForm.inO hlist
@@ -113,10 +114,10 @@ theorem foldl [ListEncoding encA encL] [hS : SizedListEncoding encA encL]
 theorem foldlWith [ListEncoding encA encL] [hS : SizedListEncoding encA encL]
     {par : γ → π} {list : γ → List α} {init : γ → β} {step : π → β → α → β}
     {Tp Tl Ti Sp Sl Si R Q B : γ → ℕ} {Ts Ss : (π × β) × α → ℕ}
-    (hpar : ComputableInO par encIn encP Tp Sp)
-    (hlist : ComputableInO list encIn encL Tl Sl)
-    (hinit : ComputableInO init encIn encB Ti Si)
-    (hstep : ComputableInO (fun p : (π × β) × α => step p.1.1 p.1.2 p.2)
+    (hpar : ComputableInOWithOutput par encIn encP Tp Sp)
+    (hlist : ComputableInOWithOutput list encIn encL Tl Sl)
+    (hinit : ComputableInOWithOutput init encIn encB Ti Si)
+    (hstep : ComputableInOWithOutput (fun p : (π × β) × α => step p.1.1 p.1.2 p.2)
       (encProd (encProd encP encB) encA) encB Ts Ss)
     (hround : ∀ x i (hi : i < (list x).length),
       Ts ((par x, ((list x).take i).foldl (step (par x)) (init x)), (list x)[i]) ≤ R x)
@@ -124,7 +125,7 @@ theorem foldlWith [ListEncoding encA encL] [hS : SizedListEncoding encA encL]
       Ss ((par x, ((list x).take i).foldl (step (par x)) (init x)), (list x)[i]) ≤ Q x)
     (hstate : ∀ x, ∀ i ≤ (list x).length,
       (encB (((list x).take i).foldl (step (par x)) (init x))).length ≤ B x) :
-    ComputableInO (fun x => (list x).foldl (step (par x)) (init x)) encIn encB
+    ComputableInOWithOutput (fun x => (list x).foldl (step (par x)) (init x)) encIn encB
       (fun x => Tp x + Tl x + Ti x +
         ((list x).length + 1) * (R x + B x + (encP (par x)).length + (encL (list x)).length))
       fun x => Sp x + Sl x + Si x + Q x + B x + (encP (par x)).length + (encL (list x)).length := by
@@ -170,4 +171,4 @@ theorem foldlWith [ListEncoding encA encL] [hS : SizedListEncoding encA encL]
   · rw [Function.comp_apply, heq]
 
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

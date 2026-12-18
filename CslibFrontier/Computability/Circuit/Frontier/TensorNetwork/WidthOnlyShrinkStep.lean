@@ -24,6 +24,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 
+open BitString (zmodEquivFin)
 open Geometry SixPartyLayout RotationMap PortRefresh Finset Compressor
 
 /-- A numbered network reads each width at the original edge. -/
@@ -62,7 +63,7 @@ theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
         N.value = ∑ i, (M i).value ∧
         (∀ i, Nonempty (KernelWidthHistory N.width (M i).width (S.kernelFactor (2 ^ j)))) ∧
         (∀ i, ∃ term : (placement i).geometry.PackedTerm ((placement i).inputNetwork N)
-            (placement i).layout (2 ^ js.headD port) (cyclicTag (tagNumbers (tagBits (2 ^ j)))),
+            (placement i).layout (2 ^ js.headD port) (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))),
           M i = (placement i).outputNumbering.network term.network ∧
             term.order = ShrinkVertexStep.relativeBundleOrder (placement i).geometry ∧
             (placement i).layout = cheaperLayout term.width ∧
@@ -71,7 +72,7 @@ theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
               term.order.demandAt ((placement i).inputNetwork N).width m = idx.demand t ∧
                 data.direction m = idx.direction t ∧
                 ∀ e, ((data.choice m).val e).val =
-                  ((idx.rows i) t).val (NativeAdmission.supplyOrder.symm e)) ∧
+                  ((idx.rows i) t).val (supplyOrder.symm e)) ∧
         (∀ i, (M i).energy ≤ ρ * N.energy + C * (oldP : ℝ) ^ 2) ∧
         (∀ W, (∀ e, N.width e ≤ W) → ∀ i e, (M i).width e ≤ (W + 1) * S.fieldFactor) := by
   classical
@@ -86,7 +87,7 @@ theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
   let input := inputNumbering A G read old
   let wP : Dart (Fin n) (Fin k → ZMod 2) (BitString r) d → ℕ := fun e => w (input.edges.symm e)
   let O := ShrinkVertexStep.relativeBundleOrder G
-  let tag := cyclicTag (tagNumbers k)
+  let tag := cyclicTag (zmodEquivFin k)
   have hP : Fintype.card (OldPosition (Fin n) (Fin k → ZMod 2) (BitString r) d) =
       n * 2 ^ laneBits port suffix (j :: js) := by
     rw [← Fintype.card_congr input.nodes]

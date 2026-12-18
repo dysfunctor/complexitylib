@@ -688,7 +688,7 @@ theorem IP_subset_PSPACE (enc : α ↪ List Bool) : IP enc ⊆ PSPACE enc := by
   · exact P_subset_PSPACE ⟨fun _ => false, ComputableInPolyTime.const false,
       fun a => isEmptyElim a⟩
   let _ : Inhabited α := Classical.inhabited_of_nonempty hα
-  obtain ⟨_, k, Control, _, M, c, d, hreal⟩ := hV
+  obtain ⟨k, Control, _, M, c, d, hreal⟩ := hV.exists_halting_polyClock
   set fuel : α → ℕ := fun a => c * ((enc a).length + 1) ^ d
   have hfuel : ComputableInPolyTime fuel enc encUnary :=
     ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
@@ -698,7 +698,8 @@ theorem IP_subset_PSPACE (enc : α ↪ List Bool) : IP enc ⊆ PSPACE enc := by
       (f := fun p : ℕ × ℕ => decide (p.1 < 2 * p.2)) (by fun_prop)).comp
       ((ComputableInPolySpace.of_polyTime (ComputableInPolyTime.binary_two_pow.comp hfuel)).prod
         (computableInPolySpace_evaluate M hfuel)), fun a => ?_⟩
-  simp only [mem_iff_two_pow_lt_value (fun a => hreal a) hA a, evaluate_eq, decide_eq_true_iff,
-    fuel]
+  simp only [mem_iff_two_pow_lt_value
+    (fun a S oracle s => by simpa only [ProbOracleComp.runWith_map] using (hreal a S oracle s).1)
+    hA a, evaluate_eq, decide_eq_true_iff, fuel]
 
 end Cslib.Complexity

@@ -24,7 +24,8 @@ constant that depends on neither the depth nor the number of calls.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.recWithCalls`: the value and the final state of a recursion
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWithCalls`: the value and the final state of a
+  recursion
   with linear scratch space.
 -/
 
@@ -32,7 +33,7 @@ public section
 
 namespace Turing.MultiTapeTM
 
-open ComputableInSpace CallStack
+open ComputableInSpaceWithOutput CallStack
 
 variable {α φ β σ : Type}
 
@@ -95,7 +96,7 @@ private theorem runs {A : ℕ} {T : (((φ × Option β) × List φ) × σ) × α
 
 end Calls
 
-namespace ComputableInSpace
+namespace ComputableInSpaceWithOutput
 
 variable {encA : α ↪ List Bool} {encF : φ ↪ List Bool} {encB : β ↪ List Bool}
   {encS : σ ↪ List Bool}
@@ -107,8 +108,8 @@ the run uses control frames and states of length at most `W a` and waiting frame
 `B a`. Only the answers admitted by the run predicate need an encoding bound `b a`. -/
 theorem recWithCalls {body : (((φ × Option β) × List φ) × σ) × α → ((φ × φ) ⊕ β) × σ}
     {init : α → φ × σ} {f : α → β × σ} {S W B b : α → ℕ} {AnswerOk : α → β → Prop}
-    (hinit : ComputableInSpace init encA (encProd encF encS) S)
-    (hbody : ComputableInSpace body
+    (hinit : ComputableInSpaceWithOutput init encA (encProd encF encS) S)
+    (hbody : ComputableInSpaceWithOutput body
       (encProd (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS) encA)
       (encProd (encSum (encProd encF encF) encB) encS) fun p =>
         (encProd (encProd (encProd encF (encSilentOption encB)) (encList encF)) encS p.1).length +
@@ -116,13 +117,13 @@ theorem recWithCalls {body : (((φ × Option β) × List φ) × σ) × α → ((
     (hb : ∀ a v, AnswerOk a v → (encB v).length ≤ b a)
     (h : ∀ a, Calls body encF encS a (W a) [] (((init a).1, none), (init a).2) (B a) (f a)
       (AnswerOk a)) :
-    ComputableInSpace f encA (encProd encB encS)
+    ComputableInSpaceWithOutput f encA (encProd encB encS)
       fun a => S a + W a + B a + b a + Nat.log2 (encA a).length := by
   refine (recWithRuns hinit hbody fun a => (h a).runs (A := Nat.log2 (encA a).length)
     (fun _ => rfl) (hb a) (by simp) (N := B a) (by simp)).weaken ⟨100, fun a => ?_⟩
   dsimp only
   omega
 
-end ComputableInSpace
+end ComputableInSpaceWithOutput
 
 end Turing.MultiTapeTM

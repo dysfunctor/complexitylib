@@ -23,7 +23,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.InitialChunk
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k s : ℕ} {Q : Type}
 
@@ -51,7 +51,7 @@ enc_structure encArgs : Args where
 /-- The fixed control prefix is part of the machine; runtime chunk metadata pays only its
 actual binary digits. A large binary chunk width does not allocate its numeric magnitude. -/
 theorem chunk_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (chunk M e) encArgs encNat (fun a => (encArgs a).length) :=
+    ComputableInSpaceWithOutput (chunk M e) encArgs encNat (fun a => (encArgs a).length) :=
   budget_comp_linear Encoding.NativeDecode.readNat_inSpace
     (f := fun a : Args => (headerWord M e, a.chunk * a.chunkWidth, a.chunkWidth)) (by space)
 

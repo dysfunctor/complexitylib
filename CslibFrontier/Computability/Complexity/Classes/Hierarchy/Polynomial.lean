@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Time.Polynomial
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimePolylog
 import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary

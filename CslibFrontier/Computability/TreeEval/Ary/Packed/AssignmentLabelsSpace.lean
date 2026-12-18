@@ -25,7 +25,7 @@ public section
 
 namespace Cslib.TreeEval.Ary.Packed.AssignmentLabels
 
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open Turing.MultiTapePTM.BlockComputation.Encoding
 
 /-- Binary assignment limit, counter, stride, requested width and child index, in that order;
@@ -35,13 +35,13 @@ enc_structure encArgs : Args where
 
 /-- Extract a child label in native space linear in its actual encoded arguments. The binary
 limit pays the source word; binary widths alone cannot allocate a list of their numeric size. -/
-theorem label_inSpace : ComputableInSpace label encArgs (encList encBool)
+theorem label_inSpace : ComputableInSpaceWithOutput label encArgs (encList encBool)
     (fun a => (encArgs a).length) := by
   have := NativeEncode.word_inSpace
   space [label]
 
 /-- The extracted label is available as raw bits for canonical block-label checking. -/
-theorem label_bits_inSpace : ComputableInSpace label encArgs encBits
+theorem label_bits_inSpace : ComputableInSpaceWithOutput label encArgs encBits
     (fun a => (encArgs a).length) :=
   (budget_comp_linear (f := label) (g := fun l : List Bool => l)
     listToBits label_inSpace).of_enc_eq fun _ => rfl

@@ -480,7 +480,7 @@ private theorem computableInPolyTime_relaxRow :
   polytime [encRow]
 
 private theorem computableInO_passOdds :
-    ∃ d, ComputableInO
+    ∃ d, ComputableInOWithOutput
       (fun p : OddParams × List Row =>
         passOddsList (fun r₀ r₁ => relaxRow p.1.row (r₀.getD (p.1.vertex + 1) none) r₁) p.2)
       (encProd encOddParams (encList encRow)) (encList encRow)
@@ -496,7 +496,7 @@ private theorem computableInO_passOdds :
       (encProd (encProd encOddParams encRow) encRow) encRow := by
     have _ := computableInPolyTime_relaxRow
     polytime
-  exact ComputableInO.streamPairAdjacentWith
+  exact ComputableInOWithOutput.streamPairAdjacentWith
     (f := fun (p : OddParams) r₀ r₁ => relaxRow p.row (r₀.getD (p.vertex + 1) none) r₁) hstep
 
 private theorem length_encRow_foldl_last_le (L : List Row) (acc : Row) :
@@ -510,7 +510,8 @@ private theorem length_encRow_foldl_last_le (L : List Row) (acc : Row) :
       (le_max_right _ _)
 
 private theorem computableInO_lastRowHead :
-    ∃ d, ComputableInO (fun L : List Row => ((L.foldl (fun _ r => r) []).headD none).getD 0)
+    ∃ d,
+      ComputableInOWithOutput (fun L : List Row => ((L.foldl (fun _ r => r) []).headD none).getD 0)
       (encList encRow) encNat
       (fun L => (encList encRow L).length +
         (L.length + 1) * (listMax (fun r => (encRow r).length) L + 1) ^ d)
@@ -520,7 +521,7 @@ private theorem computableInO_lastRowHead :
     fun p => max (encRow p.1).length (listMax (fun r => (encRow r).length) p.2)
   have hfin : ComputableInPolyTime (fun r : Row => (r.headD none).getD 0) encRow encNat := by
     polytime [encRow]
-  obtain ⟨d, hsf⟩ := ComputableInO.streamFold_pair_final (encA := encRow) (encS := encRow)
+  obtain ⟨d, hsf⟩ := ComputableInOWithOutput.streamFold_pair_final (encA := encRow) (encS := encRow)
     (encOut := encNat) (next := Prod.snd) (finish := fun r : Row => (r.headD none).getD 0)
     (by fun_prop) hfin (lMax := lMax)
     (fun p j _ => (length_encRow_foldl_last_le (p.2.take j) p.1).trans
@@ -528,10 +529,11 @@ private theorem computableInO_lastRowHead :
         le_listMax (f := fun r => (encRow r).length) (List.take_subset j p.2 hr))))
     (fun p j hj => (le_listMax (f := fun r => (encRow r).length) (List.getElem_mem hj)).trans
       (le_max_right _ _))
-  have hwrap : ComputableInO (fun L : List Row => (([] : Row), L))
+  have hwrap : ComputableInOWithOutput (fun L : List Row => (([] : Row), L))
       (encList encRow) (encProd encRow (encList encRow))
       (fun L => (encList encRow L).length) (fun L => (encList encRow L).length) :=
-    ((ComputableInO.constZero ([] : Row)).prod ComputableInO.id').weaken (by bigO) (by bigO)
+    ((ComputableInOWithOutput.constZero ([] : Row)).prod ComputableInOWithOutput.id').weaken
+      (by bigO) (by bigO)
   refine ⟨d, (hsf.comp hwrap).mono_le (fun L => ?_) (fun L => ?_)⟩
   all_goals simp [lMax, encRow]
 
@@ -1010,8 +1012,8 @@ private theorem length_dist_le (x : TSPInstance) : x.dist.length ≤ (encTSP x).
 
 private theorem computableInO_weaken_symm {α β : Type*} {f : α → β} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} {T T' : α → ℕ}
-    (h : ComputableInO f encIn encOut T T) (hT : T ≼ T') :
-    ComputableInO f encIn encOut T' T' :=
+    (h : ComputableInOWithOutput f encIn encOut T T) (hT : T ≼ T') :
+    ComputableInOWithOutput f encIn encOut T' T' :=
   h.weaken hT hT
 
 /-- Exponential-polynomial resource bound `2 ^ (n - 1) * (|encTSP x| + 1) ^ e`. -/
@@ -1179,7 +1181,7 @@ private theorem computableInPolyTime_citiesSubOne :
   polytime
 
 private theorem computableInO_hkInit :
-    ∃ d, ComputableInO hkInit encTSP encHKState (expPoly d) (expPoly d) := by
+    ∃ d, ComputableInOWithOutput hkInit encTSP encHKState (expPoly d) (expPoly d) := by
   have hdist : ComputableInPolyTime TSPInstance.dist encTSP (encList (encList encNat)) := by
     fun_prop
   have hrow0 : ComputableInPolyTime (fun x : TSPInstance => [row0 x.dist])
@@ -1191,7 +1193,7 @@ private theorem computableInO_hkInit :
   obtain ⟨di, hi⟩ := (hrow0.prod hnone).exists_computableInO_pow
   obtain ⟨dn, hn⟩ := computableInPolyTime_citiesSubOne.exists_computableInO_pow
   obtain ⟨dd, hd_inO⟩ := hdist.exists_computableInO_pow
-  have hstep : ComputableInO doubleStep
+  have hstep : ComputableInOWithOutput doubleStep
       (encProd (encList encRow) (encList encRow)) (encProd (encList encRow) (encList encRow))
       (fun p => (encProd (encList encRow) (encList encRow) p).length)
       (fun p => (encProd (encList encRow) (encList encRow) p).length) :=
@@ -1232,10 +1234,10 @@ private theorem computableInO_hkInit :
     nlinarith only [hrow0_len, Nat.mul_le_mul ((Nat.sub_le _ 1).trans hpow) hnr,
       Nat.mul_le_mul hpow hnr, @Nat.one_le_two_pow (x.dist.length - 1),
       Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _)]
-  have hit := ComputableInO.iterate hn hi hstep (R := B) (Q := B) (B := B) hB hB hB
-  have hinit_all : ComputableInO hkInit encTSP encHKState _ _ :=
-    encHKState_mk_inO (encHKParam_mk_inO hd_inO (ComputableInO.const 0))
-      ((ComputableInO.fst _ _).comp_linear hit)
+  have hit := ComputableInOWithOutput.iterate hn hi hstep (R := B) (Q := B) (B := B) hB hB hB
+  have hinit_all : ComputableInOWithOutput hkInit encTSP encHKState _ _ :=
+    encHKState_mk_inO (encHKParam_mk_inO hd_inO (ComputableInOWithOutput.const 0))
+      ((ComputableInOWithOutput.fst _ _).comp_linear hit)
   let e := max (max dd di) (max dn 2)
   have hdd := bigO_pow_expPoly (a := dd) (b := e + 1) (by omega)
   have hdi := bigO_pow_expPoly (a := di) (b := e + 1) (by omega)
@@ -1262,7 +1264,7 @@ private theorem computableInO_hkInit :
   exact ⟨e + 1, hinit_all.weaken (by bigO) (by bigO)⟩
 
 private theorem computableInO_hkStep :
-    ∃ d, ComputableInO hkStep encHKState encHKState
+    ∃ d, ComputableInOWithOutput hkStep encHKState encHKState
       (fun st => (encHKState st).length +
         (st.table.length + 1) * ((encList (encList encNat) st.param.dist).length +
           (encUnary st.param.vertex).length +
@@ -1271,7 +1273,7 @@ private theorem computableInO_hkStep :
         (st.table.length + 1) * ((encList (encList encNat) st.param.dist).length +
           (encUnary st.param.vertex).length +
           listMax (fun r => (encRow r).length) st.table + 1) ^ d) := by
-  obtain ⟨de, hev₀⟩ := ComputableInO.streamEvens encRow
+  obtain ⟨de, hev₀⟩ := ComputableInOWithOutput.streamEvens encRow
   have hev := hev₀.mono_le (fun _ => le_rfl)
     (fun L => Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (Nat.succ_pos L.length)) _)
   obtain ⟨do_, hodds⟩ := computableInO_passOdds
@@ -1289,7 +1291,7 @@ private theorem computableInO_hkStep :
   obtain ⟨d₁, hP₁⟩ := hnextParam.exists_computableInO_pow
   obtain ⟨d₂, hP₂⟩ := hrowParam.exists_computableInO_pow
   have hfull := encHKState_mk_inO (hP₁.comp encHKState_param_inO)
-    (ComputableInO.listAppend' (hev.comp encHKState_table_inO)
+    (ComputableInOWithOutput.listAppend' (hev.comp encHKState_table_inO)
       (hodds.comp ((hP₂.comp encHKState_param_inO).prod encHKState_table_inO)))
   let d := max (max d₁ d₂) (max de do_) + 1
   let M : HKState → ℕ := fun st =>
@@ -1349,7 +1351,7 @@ private theorem computableInO_hkStep :
   exact ⟨d, computableInO_weaken_symm hfull (by dsimp only [Function.comp_def]; bigO)⟩
 
 private theorem computableInO_tmOptCost :
-    ∃ e, ComputableInO tmOptCost encTSP encNat (expPoly e) (expPoly e) := by
+    ∃ e, ComputableInOWithOutput tmOptCost encTSP encNat (expPoly e) (expPoly e) := by
   obtain ⟨dc, hcnt⟩ :=
     (binary_mul' computableInPolyTime_citiesSubOne
       computableInPolyTime_citiesSubOne).exists_computableInO_pow
@@ -1375,7 +1377,7 @@ private theorem computableInO_tmOptCost :
         (Nat.pow_le_pow_left (by omega : _ ≤ 8 * ((encTSP x).length + 1) ^ 2) ds)).trans_eq ?_)
     simp only [expPoly, Nat.mul_pow, ← pow_mul]
     ring
-  have hit := ComputableInO.iterate hcnt hinit hstep (R := R) (Q := R) (B := B)
+  have hit := ComputableInOWithOutput.iterate hcnt hinit hstep (R := R) (Q := R) (B := B)
     hstep_cost hstep_cost fun x k hk => (hkIterBound x hk).stateLen
   have hval := hlastHead.comp (encHKState_table_inO.comp hit)
   let e := max (max dc d₀) (max (2 * ds) (max (2 * dl) 4))
@@ -1448,7 +1450,7 @@ private theorem length_encNat_tmOptCost_le (x : TSPInstance) :
     enc_len [encRow, List.headD_cons, Option.getD_some] at hlast_max ⊢
 
 private theorem computableInO_tmDecide :
-    ∃ e, ComputableInO tmDecide encTSP encBool (expPoly e) (expPoly e) := by
+    ∃ e, ComputableInOWithOutput tmDecide encTSP encBool (expPoly e) (expPoly e) := by
   have hzero_poly : ComputableInPolyTime (fun x : TSPInstance => decide (x.dist.length = 0))
       encTSP encBool :=
     ComputableInDegree.unary_isZero.computableInPolyTime.comp
@@ -1459,7 +1461,8 @@ private theorem computableInO_tmDecide :
   obtain ⟨db, hbound⟩ :=
     (by fun_prop : ComputableInPolyTime TSPInstance.bound encTSP encNat).exists_computableInO_pow
   obtain ⟨dle, hle⟩ := ComputableInPolyTime.binary_le.exists_computableInO_pow
-  have hif := (hzero.ite (ComputableInO.const true) (hle.comp (hopt.prod hbound))).of_enc_eq
+  have hif :=
+    (hzero.ite (ComputableInOWithOutput.const true) (hle.comp (hopt.prod hbound))).of_enc_eq
     (g := tmDecide) (encC := encBool) fun x => by cases hx : x.dist.length <;> simp [tmDecide, hx]
   let e := max (max dz db) (max e₀ (2 * dle)) + 1
   have hz := bigO_pow_expPoly (a := dz) (b := e) (by omega)
@@ -1483,7 +1486,8 @@ end TuringRealization
 `heldKarpDecide` is computable within time and space
 `O(2 ^ (x.dist.length - 1) · (|encTSP x| + 1) ^ e)` for some polynomial exponent `e`. -/
 theorem exists_computableInO_heldKarpDecide :
-    ∃ e : ℕ, Turing.MultiTapeTM.ComputableInO heldKarpDecide encTSP Turing.MultiTapeTM.encBool
+    ∃ e : ℕ,
+      Turing.MultiTapeTM.ComputableInOWithOutput heldKarpDecide encTSP Turing.MultiTapeTM.encBool
       (fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ e)
       (fun x => 2 ^ (x.dist.length - 1) * ((encTSP x).length + 1) ^ e) := by
   obtain ⟨e, h⟩ := computableInO_tmDecide
@@ -1514,7 +1518,7 @@ theorem heldKarpDecide_toTSP_eq_true_iff (G : Graph) :
 /-- **`HamCycle` in exponential time `2 ^ (n - 1) · poly(|encGraph G|)` on multi-tape Turing
 machines**, where `n = G.distinctVertices.length`. -/
 theorem exists_computableInO_heldKarpDecide_toTSP :
-    ∃ e : ℕ, ComputableInO (fun G => TSP.heldKarpDecide (toTSP G)) encGraph encBool
+    ∃ e : ℕ, ComputableInOWithOutput (fun G => TSP.heldKarpDecide (toTSP G)) encGraph encBool
       (fun G => 2 ^ (G.distinctVertices.length - 1) * ((encGraph G).length + 1) ^ e)
       (fun G => 2 ^ (G.distinctVertices.length - 1) * ((encGraph G).length + 1) ^ e) := by
   obtain ⟨e₀, hHK⟩ := TSP.exists_computableInO_heldKarpDecide

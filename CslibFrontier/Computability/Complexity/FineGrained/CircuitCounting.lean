@@ -266,7 +266,7 @@ private theorem exists_guardedCircuitAcceptCounter {σ : Signature} [Finite σ.O
       c.2.FanInAtMost k ∧ (Compiler.toCNF c.2 I acc).numVars ≤ C * μ c + D) :
     ∃ (count : (Σ n, Circuit σ n m) → ℕ) (A e b : ℕ),
       (∀ c : Σ n, Circuit σ n m, guard c = true → count c = c.2.acceptCount I acc) ∧
-      ComputableInO count (Circuit.encCircuit encOp m) encNat
+      ComputableInOWithOutput count (Circuit.encCircuit encOp m) encNat
         (fun c => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale (μ c))⌉₊ *
           ((Circuit.encCircuit encOp m c).length + 1) ^ e)
         (fun c => ((Circuit.encCircuit encOp m c).length + 1) ^ b) := by
@@ -291,7 +291,7 @@ public theorem exists_circuitAcceptCounter {σ : Signature} [Finite σ.Op]
     (acc : Fin m → Bool → Bool) (k : ℕ) :
     ∃ (count : (Σ n, Circuit σ n m) → ℕ) (A e b : ℕ),
       (∀ c : Σ n, Circuit σ n m, c.2.FanInAtMost k → count c = c.2.acceptCount I acc) ∧
-      ComputableInO count (Circuit.encCircuit encOp m) encNat
+      ComputableInOWithOutput count (Circuit.encCircuit encOp m) encNat
         (fun c => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale c.2.size)⌉₊ *
           ((Circuit.encCircuit encOp m c).length + 1) ^ e)
         (fun c => ((Circuit.encCircuit encOp m c).length + 1) ^ b) := by
@@ -311,7 +311,7 @@ public theorem exists_circuitSatCounter {σ : Signature} [Finite σ.Op]
     (encOp : σ.Op ↪ List Bool) (I : Interpretation σ Bool) (k : ℕ) :
     ∃ (count : (Σ n, Circuit σ n 1) → ℕ) (A e b : ℕ),
       (∀ c : Σ n, Circuit σ n 1, c.2.FanInAtMost k → count c = c.2.satCount I) ∧
-      ComputableInO count (Circuit.encCircuit encOp 1) encNat
+      ComputableInOWithOutput count (Circuit.encCircuit encOp 1) encNat
         (fun c => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale c.2.size)⌉₊ *
           ((Circuit.encCircuit encOp 1 c).length + 1) ^ e)
         (fun c => ((Circuit.encCircuit encOp 1 c).length + 1) ^ b) := by
@@ -329,7 +329,7 @@ public theorem exists_booleanCircuitSatCounter :
     ∃ (count : (Σ n, Circuit Boolean.signature n 1) → ℕ) (A e b : ℕ),
       (∀ c : Σ n, Circuit Boolean.signature n 1,
         count c = c.2.satCount Boolean.interpretation) ∧
-      ComputableInO count (Boolean.encCircuit 1) encNat
+      ComputableInOWithOutput count (Boolean.encCircuit 1) encNat
         (fun c => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale c.2.size)⌉₊ *
           ((Boolean.encCircuit 1 c).length + 1) ^ e)
         (fun c => ((Boolean.encCircuit 1 c).length + 1) ^ b) := by
@@ -349,7 +349,7 @@ public theorem exists_linearSizeCircuitSatCounter {σ : Signature} [Finite σ.Op
     ∃ (count : (Σ n, Circuit σ n 1) → ℕ) (A e b : ℕ),
       (∀ c : Σ n, Circuit σ n 1, c.2.FanInAtMost k → c.2.size ≤ C * c.1 + C →
         count c = c.2.satCount I) ∧
-      ComputableInO count (Circuit.encCircuit encOp 1) encNat
+      ComputableInOWithOutput count (Circuit.encCircuit encOp 1) encNat
         (fun c => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale c.1)⌉₊ *
           ((Circuit.encCircuit encOp 1 c).length + 1) ^ e)
         (fun c => ((Circuit.encCircuit encOp 1 c).length + 1) ^ b) := by
@@ -378,7 +378,7 @@ public theorem exists_linearSizeBooleanCircuitSatCounter (C : ℕ) :
     ∃ (count : (Σ n, Circuit Boolean.signature n 1) → ℕ) (A e b : ℕ),
       (∀ c : Σ n, Circuit Boolean.signature n 1, c.2.size ≤ C * c.1 + C →
         count c = c.2.satCount Boolean.interpretation) ∧
-      ComputableInO count (Boolean.encCircuit 1) encNat
+      ComputableInOWithOutput count (Boolean.encCircuit 1) encNat
         (fun c => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale c.1)⌉₊ *
           ((Boolean.encCircuit 1 c).length + 1) ^ e)
         (fun c => ((Boolean.encCircuit 1 c).length + 1) ^ b) := by

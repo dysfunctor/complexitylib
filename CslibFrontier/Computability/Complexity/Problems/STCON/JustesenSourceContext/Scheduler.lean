@@ -42,7 +42,7 @@ namespace Cslib.Complexity.STCON
 
 open Cslib.Code.JustesenFamily
 open _root_.Turing _root_.Turing.DoubleCounting
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Use the requested source, the designated target, and the supplied field context. -/
 @[expose] def justesenSourceContextOfRequest (r : SeedScanRequest) (field : FieldContext) :
@@ -52,9 +52,9 @@ open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
 /-- The source context uses the common workspace budget of the request and field producers. -/
 theorem justesenSourceContextOfRequest_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {request : α → SeedScanRequest} {field : α → FieldContext}
-    (hrequest : ComputableInSpace request enc encSeedScanRequest S)
-    (hfield : ComputableInSpace field enc encFieldContext S) :
-    ComputableInSpace (fun a => justesenSourceContextOfRequest (request a) (field a))
+    (hrequest : ComputableInSpaceWithOutput request enc encSeedScanRequest S)
+    (hfield : ComputableInSpaceWithOutput field enc encFieldContext S) :
+    ComputableInSpaceWithOutput (fun a => justesenSourceContextOfRequest (request a) (field a))
       enc encJustesenSourceContext S := by
   space [justesenSourceContextOfRequest]
 
@@ -77,9 +77,9 @@ theorem justesenSourceContextOfRequest_adjacency_eq {k : ℕ} {State : Type} [Fi
 /-- Form full-fuel registers within the shared budget of the request and field producers. -/
 theorem justesenSourceRegistersOfRequest_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {request : α → SeedScanRequest} {field : α → FieldContext}
-    (hrequest : ComputableInSpace request enc encSeedScanRequest S)
-    (hfield : ComputableInSpace field enc encFieldContext S) :
-    ComputableInSpace (fun a => justesenSourceRegistersOfRequest (request a) (field a))
+    (hrequest : ComputableInSpaceWithOutput request enc encSeedScanRequest S)
+    (hfield : ComputableInSpaceWithOutput field enc encFieldContext S) :
+    ComputableInSpaceWithOutput (fun a => justesenSourceRegistersOfRequest (request a) (field a))
       enc (SourceRoundLoop.encRegisters encJustesenSourceContext) S := by
   have hcontext := justesenSourceContextOfRequest_budget hrequest hfield
   exact SourceRoundLoop.start_budget encJustesenSourceContext hcontext

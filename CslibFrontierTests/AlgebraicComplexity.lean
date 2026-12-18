@@ -90,9 +90,10 @@ example : productFamily ∈ VP ℚ :=
 
 -- Four squaring gates compute `X₀ ^ 16`, evaluating to `2 ^ 16 = 65536` on `2`.
 example : ∃ c : Circuit (arithSignature ℚ) 1 1,
-    c.size ≤ 4 ∧ c.eval (arithInterpretation ℚ) ![2] 0 = 65536 := by
+    c.size ≤ 4 ∧ c.polynomial 0 = (powTwoPowFamily ℚ).poly 4 ∧
+    c.eval (arithInterpretation ℚ) ![2] 0 = 65536 := by
   obtain ⟨c, hpoly, hsize⟩ := exists_circuit_pow_two_pow (K := ℚ) 4
-  refine ⟨c, hsize, ?_⟩
+  refine ⟨c, hsize, hpoly, ?_⟩
   have heval := (c.aeval_polynomial (![2] : Fin 1 → ℚ) 0).symm
   rw [hpoly] at heval
   simp only [powTwoPowFamily, map_pow, aeval_X, Matrix.cons_val_zero] at heval
@@ -112,6 +113,9 @@ example : ¬ (powTwoPowFamily (ZMod 2)).IsPProjection (detFamily (ZMod 2)) := fu
 
 -- The determinant circuits evaluate determinants over the coefficient ring itself.
 example : ∃ c : Circuit (arithSignature ℚ) (2 * 2) 1, c.size ≤ 52 ∧
+    (∀ A : Matrix (Fin 2) (Fin 2) ℚ,
+      c.eval (arithInterpretationWith ℚ (algebraMap ℚ ℚ))
+        (fun k => A (finProdFinEquiv.symm k).1 (finProdFinEquiv.symm k).2) 0 = A.det) ∧
     c.eval (arithInterpretation ℚ) ![2, 3, 5, 7] 0 = -1 := by
   obtain ⟨c, hsize, hc⟩ := exists_circuit_det_eval (K := ℚ) 2
   have h := hc (R := ℚ) !![2, 3; 5, 7]
@@ -120,10 +124,13 @@ example : ∃ c : Circuit (arithSignature ℚ) (2 * 2) 1, c.size ≤ 52 ∧
     funext k
     fin_cases k <;> rfl
   rw [hx, Matrix.det_fin_two_of, Algebra.algebraMap_self, RingHom.coe_id] at h
-  exact ⟨c, hsize.trans (by norm_num), h.trans (by norm_num)⟩
+  exact ⟨c, hsize.trans (by norm_num), fun A => hc (R := ℚ) A, h.trans (by norm_num)⟩
 
 -- In characteristic two, `!![1, 1; 1, -1]` (determinant `-2` over `ℤ`) has determinant `0`.
 example : ∃ c : Circuit (arithSignature (ZMod 2)) (2 * 2) 1, c.size ≤ 52 ∧
+    (∀ A : Matrix (Fin 2) (Fin 2) (ZMod 2),
+      c.eval (arithInterpretationWith (ZMod 2) (algebraMap (ZMod 2) (ZMod 2)))
+        (fun k => A (finProdFinEquiv.symm k).1 (finProdFinEquiv.symm k).2) 0 = A.det) ∧
     c.eval (arithInterpretation (ZMod 2)) ![1, 1, 1, -1] 0 = 0 := by
   obtain ⟨c, hsize, hc⟩ := exists_circuit_det_eval (K := ZMod 2) 2
   have h := hc (R := ZMod 2) !![1, 1; 1, -1]
@@ -132,7 +139,7 @@ example : ∃ c : Circuit (arithSignature (ZMod 2)) (2 * 2) 1, c.size ≤ 52 ∧
     funext k
     fin_cases k <;> rfl
   rw [hx, Matrix.det_fin_two_of, Algebra.algebraMap_self, RingHom.coe_id] at h
-  exact ⟨c, hsize.trans (by norm_num), h.trans (by decide)⟩
+  exact ⟨c, hsize.trans (by norm_num), fun A => hc (R := (ZMod 2)) A, h.trans (by decide)⟩
 
 /-! ### The permanent -/
 

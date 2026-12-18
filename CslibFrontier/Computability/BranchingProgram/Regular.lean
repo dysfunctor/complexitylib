@@ -20,7 +20,6 @@ import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

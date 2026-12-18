@@ -64,14 +64,15 @@ variable {α β : Type} {enc : α ↪ List Bool}
 length of the encoded instance. -/
 theorem exists_computableInO_of_mem_PSPACE {L : Set α} (hL : L ∈ PSPACE enc) :
     ∃ T S, PolyBounded (fun a => (enc a).length) S ∧
-      ∃ f : α → Bool, Turing.MultiTapeTM.ComputableInO f enc encBool T S ∧ ∀ a, a ∈ L ↔ f a =
+      ∃ f : α → Bool, Turing.MultiTapeTM.ComputableInOWithOutput f enc encBool T S ∧ ∀ a, a ∈ L ↔
+        f a =
         true :=
   let ⟨f, T, S, hf, hS, hL⟩ := mem_PSPACE_iff_computableInO.mp hL
   ⟨T, S, hS, f, hf, hL⟩
 
 /-- A decider within polynomial space puts a problem in `PSPACE`. -/
 theorem mem_PSPACE_of_computableInO {L : Set α} {f : α → Bool} {T S : α → ℕ}
-    (hf : Turing.MultiTapeTM.ComputableInO f enc encBool T S)
+    (hf : Turing.MultiTapeTM.ComputableInOWithOutput f enc encBool T S)
       (hS : PolyBounded (fun a => (enc a).length) S)
     (hL : ∀ a, a ∈ L ↔ f a = true) : L ∈ PSPACE enc :=
   mem_PSPACE_iff_computableInO.mpr ⟨f, T, S, hf, hS, hL⟩
@@ -83,7 +84,7 @@ polynomial space and certificates of polynomial length is in `PSPACE`, by closur
 polynomially bounded existential quantification (`Cslib.Complexity.setOf_exists_mem_PSPACE`). -/
 theorem mem_PSPACE_of_isVerifier {p : Polynomial ℕ} {V : α × List Bool → Bool} {L : Set α}
     {T S : α × List Bool → ℕ}
-      (hV : Turing.MultiTapeTM.ComputableInO V (encProd enc encBits) encBool T S)
+      (hV : Turing.MultiTapeTM.ComputableInOWithOutput V (encProd enc encBits) encBool T S)
     (hS : PolyBounded (fun x => (encProd enc encBits x).length) S) (hL : ∀ a, a ∈ L ↔
       ∃ w : List Bool, w.length = p.eval (enc a).length ∧ V (a, w) = true) :
     L ∈ PSPACE enc := by
@@ -106,7 +107,7 @@ polynomial in the length of the encoded input. -/
 theorem ComputableInPolyTimeWithOracle.exists_computableInO {A : Set (List Bool)}
     {f : α → β} {output : β ↪ List Bool} (hA : A ∈ PSPACE encBits)
     (hf : ComputableInPolyTimeWithOracle A f enc output) :
-    ∃ T S, PolyBounded (fun a => (enc a).length) S ∧ ComputableInO f enc output T S := by
+    ∃ T S, PolyBounded (fun a => (enc a).length) S ∧ ComputableInOWithOutput f enc output T S := by
   obtain ⟨TA, SA, hSA, g, hg, hgA⟩ := exists_computableInO_of_mem_PSPACE hA
   have hg' : g = fun w => decide (w ∈ A) := funext fun w =>
     Bool.eq_iff_iff.mpr ⟨fun h => decide_eq_true ((hgA w).mpr h),

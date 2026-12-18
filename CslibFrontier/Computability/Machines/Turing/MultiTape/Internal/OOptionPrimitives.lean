@@ -24,7 +24,7 @@ registers the rule for `fun_prop`; `option_match_to_elim` brings an option `matc
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.optionElimWithInput`: selected-branch time and space
+* `Turing.MultiTapeTM.ComputableInOWithOutput.optionElimWithInput`: selected-branch time and space
   bounds for option elimination retaining the original input.
 
 ## References
@@ -35,7 +35,7 @@ lifts this resource certificate, preserving independent time and space bounds.
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 /-- Eliminate an option while retaining the input. The conservative bound charges two option
 computations even on the `none` branch; it charges only the selected handler. -/
@@ -43,11 +43,11 @@ theorem optionElimWithInput {α β γ : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     {value : α → Option β} {fallback : α → γ} {body : α → β → γ}
     {Tv Sv Tnone Snone : α → ℕ} {Tbody Sbody : α × β → ℕ}
-    (hvalue : ComputableInO value encA (encSilentOption encB) Tv Sv)
-    (hfallback : ComputableInO fallback encA encC Tnone Snone)
-    (hbody : ComputableInO (fun p : α × β => body p.1 p.2)
+    (hvalue : ComputableInOWithOutput value encA (encSilentOption encB) Tv Sv)
+    (hfallback : ComputableInOWithOutput fallback encA encC Tnone Snone)
+    (hbody : ComputableInOWithOutput (fun p : α × β => body p.1 p.2)
       (encProd encA encB) encC Tbody Sbody) :
-    ComputableInO (fun a => (value a).elim (fallback a) (body a)) encA encC
+    ComputableInOWithOutput (fun a => (value a).elim (fallback a) (body a)) encA encC
       (fun a => 2 * Tv a + (encA a).length +
         (value a).elim (Tnone a) (fun b => Tbody (a, b)))
       (fun a => 2 * Sv a + (encA a).length +
@@ -65,7 +65,7 @@ theorem optionElimWithInput {α β γ : Type}
   · obtain ⟨b⟩ := h
     have hget := (ComputableInDegree.getD (enc₁ := encB) b).inO_one.comp_linear hvalue
     have htag := (ComputableInDegree.isSome (enc := encB)).inO_one.comp_linear hvalue
-    have hid : ComputableInO (fun a : α => a) encA encA
+    have hid : ComputableInOWithOutput (fun a : α => a) encA encA
         (fun a => (encA a).length) (fun a => (encA a).length) :=
       (ComputableInDegree.of_eq (fun _ => rfl)).inO_one
     have h := htag.ite (hbody.comp (hid.prod hget)) hfallback
@@ -90,4 +90,4 @@ theorem optionElimWithInput {α β γ : Type}
       if (value a).isSome then body a ((value a).getD b) else fallback a
     cases value a <;> rfl
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

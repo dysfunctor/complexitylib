@@ -88,9 +88,6 @@ theorem lawGe_eq_Phi {s α : ℝ} (hs : 0 < s) :
 
 open Cslib.Circuits.Frontier.Switched.Ideal
 
-private theorem inner_e_apply (i : Fin 3) (y : E3) : ⟪e i, y⟫ = y i := by
-  simp [e, EuclideanSpace.inner_single_left]
-
 theorem fubini3 {S : Set (ℝ × ℝ × ℝ)} (hS : MeasurableSet S) :
     (stdGaussian E3).real {y | (⟪e 0, y⟫, ⟪e 1, y⟫, ⟪e 2, y⟫) ∈ S} =
       ∫ x₀, ∫ x₁, (gaussianReal 0 1).real {x₂ | (x₀, x₁, x₂) ∈ S} ∂gaussianReal 0 1

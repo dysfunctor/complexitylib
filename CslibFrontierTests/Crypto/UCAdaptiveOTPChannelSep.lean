@@ -585,7 +585,7 @@ example (g : Polynomial ℕ) :
         ((fsmtGroupAdaptive schnorrDecodableGroups constD23).withWriteOnce .nonErasing)
         g (fun _ _ _ => 9 / 10) :=
   not_adaptiveEmulatesWithin_bhOTP_withWriteOnce_of_bound schnorrDecodableGroups constD23 g
-    (fun _ _ _ => 9 / 10) (M := 11) 0 (by decide) (by simp [constD23, order_d23])
+    (fun _ _ _ => 9 / 10) (M := 11) 0 (by simp [constD23, order_d23])
     (lt_tsub_iff_right.mpr (by
       rw [PNat.val_ofNat, Nat.cast_ofNat, ← NNReal.coe_lt_coe]
       push_cast

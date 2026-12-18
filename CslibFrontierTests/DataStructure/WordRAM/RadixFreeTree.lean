@@ -83,7 +83,7 @@ private theorem testState0_wf : Memory.WellFormed 64 testState0 := by
   split_ifs <;> decide
 
 private theorem testFRP_valid : testFRP.Valid 60 := by
-  refine ⟨by decide, by decide, by decide, rfl, rfl, by decide, by decide, by decide,
+  refine ⟨by decide, by decide, rfl, rfl, by decide, by decide, by decide,
     Or.inl (by decide), Or.inl (by decide), Or.inl (by decide)⟩
 
 private theorem testFTP_valid : testFTP.Valid 60 := by

@@ -137,15 +137,18 @@ theorem countP_range_nisanShiftSeedOfNat (b k r d : ℕ) (p : NisanShiftSeed b k
   exact card_equiv (Equiv.ofBijective _ (bijective_nisanShiftSeedOfNat b k r d)) fun _ => by
     simp [Equiv.ofBijective_apply]
 
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Extract a full rounding shift within the work-space budget for computing the seed and the
 binary layout parameters. -/
 theorem budget_nisanRoundingShift {α : Type} {enc : α ↪ List Bool} {B b k d z i : α → ℕ}
-    (hb : ComputableInSpace b enc encNat B) (hk : ComputableInSpace k enc encNat B)
-    (hd : ComputableInSpace d enc encNat B) (hz : ComputableInSpace z enc encNat B)
-    (hi : ComputableInSpace i enc encNat B) :
-    ComputableInSpace (fun x => nisanRoundingShift (b x) (k x) (d x) (z x) (i x)) enc encNat B :=
+    (hb : ComputableInSpaceWithOutput b enc encNat B)
+      (hk : ComputableInSpaceWithOutput k enc encNat B)
+    (hd : ComputableInSpaceWithOutput d enc encNat B)
+      (hz : ComputableInSpaceWithOutput z enc encNat B)
+    (hi : ComputableInSpaceWithOutput i enc encNat B) :
+    ComputableInSpaceWithOutput
+      (fun x => nisanRoundingShift (b x) (k x) (d x) (z x) (i x)) enc encNat B :=
   budget_natModTwoPow (budget_comp_linear natShiftRight (budget_prod hz (budget_natAdd
     (budget_natMul hk (budget_natSub (budget_natMul (budget_const 3) hb) (budget_const 1)))
     (budget_natMul hi hd)))) hd
@@ -153,10 +156,13 @@ theorem budget_nisanRoundingShift {α : Type} {enc : α ↪ List Bool} {B b k d 
 /-- Computing a numeric walk letter uses the budget of the binary arguments and enough room
 for one `b`-bit initial block when adjoining it to the shared seed. -/
 theorem budget_nisanBlockValue {α : Type} {enc : α ↪ List Bool} {B b k z x t : α → ℕ}
-    (hb : ComputableInSpace b enc encNat B) (hk : ComputableInSpace k enc encNat B)
-    (hz : ComputableInSpace z enc encNat B) (hx : ComputableInSpace x enc encNat B)
-    (ht : ComputableInSpace t enc encNat B) (hwidth : b ≼ B) :
-    ComputableInSpace (fun a => nisanBlockValue (b a) (k a) (z a) (x a) (t a)) enc encNat B := by
+    (hb : ComputableInSpaceWithOutput b enc encNat B)
+      (hk : ComputableInSpaceWithOutput k enc encNat B)
+    (hz : ComputableInSpaceWithOutput z enc encNat B)
+      (hx : ComputableInSpaceWithOutput x enc encNat B)
+    (ht : ComputableInSpaceWithOutput t enc encNat B) (hwidth : b ≼ B) :
+    ComputableInSpaceWithOutput
+      (fun a => nisanBlockValue (b a) (k a) (z a) (x a) (t a)) enc encNat B := by
   have hp := budget_twoPow hb hwidth
   exact budget_natModTwoPow (budget_blockNat hb hk (budget_natAdd (budget_natMul hz hp) hx) ht) hb
 

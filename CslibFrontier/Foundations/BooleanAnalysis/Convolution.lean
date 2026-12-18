@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Tactic.Ring
 
 /-!
 # Convolution on the Boolean cube

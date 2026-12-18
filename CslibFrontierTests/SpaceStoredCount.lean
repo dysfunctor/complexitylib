@@ -16,9 +16,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 # Majority of the bits of a word by enumeration
 
 The predicate at index `i` is the bit of the word at the stored position `i`, read by
-`Turing.MultiTapeTM.ComputableInSpace.inputBit`; the range is the length of the word, computed by
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.inputBit`; the range is the length of the word,
+computed by
 the logspace routine `Turing.MultiTapeTM.computableInLogSpace_bitsLength`.
-`Turing.MultiTapeTM.ComputableInSpace.majorityWith` enumerates the positions with a stored
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.majorityWith` enumerates the positions with a stored
 counter. No loop state or invariant is written.
 -/
 
@@ -38,17 +39,18 @@ def majority (w : List Bool) : Bool :=
 example : majority [true, false, true] = true := by decide
 example : majority [true, false, false, true] = false := by decide
 
-theorem bit_inSpace : ComputableInSpace bit (encProd encNat encBits) encBool
+theorem bit_inSpace : ComputableInSpaceWithOutput bit (encProd encNat encBits) encBool
     fun p => (encNat p.1).length + Nat.log2 (encBits p.2).length :=
-  (ComputableInSpace.budget_optionGetD false (ComputableInSpace.inputBit encBits)).of_enc_eq
+  (ComputableInSpaceWithOutput.budget_optionGetD false
+    (ComputableInSpaceWithOutput.inputBit encBits)).of_enc_eq
     fun _ => rfl
 
-theorem length_inSpace : ComputableInSpace (fun w : List Bool => w.length) encBits encNat
+theorem length_inSpace : ComputableInSpaceWithOutput (fun w : List Bool => w.length) encBits encNat
     fun w => Nat.log2 (encBits w).length :=
   computableInLogSpace_bitsLength.inSpace_of_length_log length_bitsLength_log
 
 /-- **Majority of the bits of a word** within logarithmic space, by counting over positions. -/
-theorem majority_inSpace : ComputableInSpace majority encBits encBool
+theorem majority_inSpace : ComputableInSpaceWithOutput majority encBits encBool
     fun w => Nat.log2 w.length :=
   (length_inSpace.majorityWith bit_inSpace).weaken
     ⟨2, fun w => by simp only [encBits_apply]; omega⟩

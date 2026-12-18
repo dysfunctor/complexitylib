@@ -149,7 +149,9 @@ register_result "symmetric-group-small-index-alt-support" where
   topic := "circuit complexity"
   sources := [
     { paper := DixonMortimer1996, theorem := unverified, locator := unverified },
-    { paper := AndersonDawar2017, theorem := unverified, locator := unverified }
+    { paper := AndersonDawar2017,
+      theorem := "Theorem 4 (rigid-circuit support, for comparison)",
+      locator := "Theory of Computing Systems 60 (2017), §3.2" }
   ]
   theorems := [
     Cslib.Circuits.Boolean.SymmetricCircuit.exists_altSupport_of_index_lt_choose
@@ -158,16 +160,18 @@ register_result "symmetric-group-small-index-alt-support" where
   scope := "Named group-theoretic support step for \
     anderson-dawar-symmetric-threshold-counting-invariance. For 13 * r ≤ n and any subgroup \
     H ≤ Equiv.Perm (Fin n) with H.index < Nat.choose n r, there exists a subset Δ : Finset \
-    (Fin n) with Δ.card < r such that altFixingSubgroup Δ ≤ H. Proved elementarily from Jordan's \
-    theorem, Bochert's bound, imprimitive wreath bounds, and simplicity of alternating groups \
-    (explicit constant 13)."
+    (Fin n) with Δ.card < r such that H contains every even permutation fixing Δ pointwise. \
+    Anderson and Dawar bound support for rigid symmetric circuits using the maximum gate orbit \
+    size. Their support condition includes odd permutations too."
 
 register_result "anderson-dawar-symmetric-threshold-counting-invariance" where
-  title := "Anderson–Dawar: small symmetric relational threshold circuits are invariant under \
-    infinite bijective pebble games"
+  title := "Bijective pebble-game invariance for symmetric threshold circuits with small \
+    Alt-supports"
   topic := "circuit complexity"
   sources := [
-    { paper := AndersonDawar2017, theorem := unverified, locator := unverified },
+    { paper := AndersonDawar2017,
+      theorem := "Theorems 4 and 6 (support and counting logic, for comparison)",
+      locator := "Theory of Computing Systems 60 (2017), §3.2 and §5, pp. 547–548" },
     { paper := Hella1996, theorem := unverified, locator := unverified }
   ]
   theorems := [
@@ -175,12 +179,14 @@ register_result "anderson-dawar-symmetric-threshold-counting-invariance" where
     Cslib.Circuits.Boolean.SymmetricCircuit.eval_eq_of_size_lt_choose
   ]
   review := .recorded
-  scope := "Unconditional, for arbitrary-depth symmetric relational threshold circuits \
-    (RelCircuit.IsSymmetric) on Fin n. If every gate has an Alt-support of size ≤ k with \
-    2 * k + 3 ≤ n, or if C.size < Nat.choose n (k + 1) with 13 * (k + 1) ≤ n, then C evaluates \
-    identically on any two L-structures A and B on Fin n between which Duplicator wins the \
-    infinite w-pebble bijective game (BijPebbleWinsForever) with 2 * k ≤ w. Works directly with \
-    RelCircuit.IsSymmetric without rigidification."
+  scope := "For one symmetric relational threshold circuit C of arbitrary depth on Fin n, \
+    assume Duplicator wins the infinite w-pebble bijective game from the empty position on \
+    L-structures A and B on Fin n, with 2 * k ≤ w. Then C.eval A = C.eval B if every gate has \
+    an Alt-support of size ≤ k and 2 * k + 3 ≤ n, or if C.size < Nat.choose n (k + 1) and \
+    13 * (k + 1) ≤ n. Every even permutation fixing a gate's Alt-support pointwise must lift \
+    to some automorphism fixing the gate. Uniqueness is unnecessary. The equivalence in \
+    Anderson and Dawar between orbit-polynomial families of symmetric majority circuits and \
+    bounded-variable infinitary counting logic is outside this result."
 
 register_result "hastad-ac0-exponential-parity-correlation" where
   title := "Håstad: exponential parity correlation bounds for AC⁰ circuits, formulas, and \

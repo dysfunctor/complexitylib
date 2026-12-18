@@ -22,7 +22,6 @@ import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Probability.IID.FunctionCollision
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Collision-resistance, brute-force, and birthday-attack tests

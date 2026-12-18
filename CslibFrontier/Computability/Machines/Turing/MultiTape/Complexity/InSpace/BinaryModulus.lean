@@ -36,11 +36,12 @@ public section
 
 namespace Turing.BinaryField
 
-open Cslib Cslib.BinaryField MultiTapeTM MultiTapeTM.ComputableInSpace
+open Cslib Cslib.BinaryField MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 private theorem modulusTest_inSpace
-    (ht : ComputableInSpace isIrreducibleCode encNat encBool (fun m => (encNat m).length)) :
-    ComputableInSpace (fun p : ℕ × ℕ => Nat.log 2 p.2 == p.1 && isIrreducibleCode p.2)
+    (ht : ComputableInSpaceWithOutput isIrreducibleCode encNat encBool (fun m => (encNat m).length))
+      :
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => Nat.log 2 p.2 == p.1 && isIrreducibleCode p.2)
       (encProd encNat encNat) encBool (fun p => (encProd encNat encNat p).length) := by
   have hm := snd encNat encNat
   have hlog := budget_natPred (budget_comp_linear natSize hm)
@@ -53,8 +54,9 @@ private theorem modulusTest_inSpace
 in the numeric degree. The input is the binary degree and the output is its raw
 little-endian coefficient word. -/
 theorem modulusBitsScan_inSpace_of_irreducible
-    (ht : ComputableInSpace isIrreducibleCode encNat encBool (fun m => (encNat m).length)) :
-    ComputableInSpace modulusBitsScan encNat encBits (fun w => w + 1) := by
+    (ht : ComputableInSpaceWithOutput isIrreducibleCode encNat encBool (fun m => (encNat m).length))
+      :
+    ComputableInSpaceWithOutput modulusBitsScan encNat encBits (fun w => w + 1) := by
   have hin : (fun w => (encNat w).length) ≼ fun w => w + 1 :=
     .of_le fun w => (length_encNat_le_self w).trans (Nat.le_succ w)
   have hw := budget_id hin
@@ -65,14 +67,15 @@ theorem modulusBitsScan_inSpace_of_irreducible
       rw [htwo]
       omega)
   have harg := budget_prod hw (budget_prod (budget_const (encB := encNat) 0) hcount)
-  have hscan := budget_comp_linear (ComputableInSpace.findCode (modulusTest_inSpace ht)) harg
+  have hscan :=
+    budget_comp_linear (ComputableInSpaceWithOutput.findCode (modulusTest_inSpace ht)) harg
   exact (budget_optionGetD 0 hscan).of_enc_eq fun w => by
     rw [modulusBitsScan_eq_findCode]
     rfl
 
 /-- The native binary irreducibility test gives modulus search in space linear in the degree. -/
 theorem modulusBitsScan_inSpace :
-    ComputableInSpace modulusBitsScan encNat encBits (fun w => w + 1) :=
+    ComputableInSpaceWithOutput modulusBitsScan encNat encBits (fun w => w + 1) :=
   modulusBitsScan_inSpace_of_irreducible isIrreducibleCode_inSpace
 
 end Turing.BinaryField

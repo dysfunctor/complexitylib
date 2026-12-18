@@ -31,9 +31,9 @@ import CslibFrontier.Tactic.PolyTime
 
 Assembles the top-level results for all four restricted MCSP problems in one defining module:
 
-1. Assembled Word-RAM program bounds (`permOBDDWidthCode_answers`,
-   `permOBDDReducedNodeCode_answers`, `affineSubspaceCosetCode_answers`,
-   `affineSubspaceMCSP_uniformLinearTime`, `linearJuntaFWHTCode_answers`).
+1. Assembled Word-RAM program bounds (`permOBDDWidthCode_decidesInTime`,
+   `permOBDDReducedNodeCode_decidesInTime`, `affineSubspaceCosetCode_decidesInTime`,
+   `affineSubspaceMCSP_uniformLinearTime`, `linearJuntaFWHTCode_decidesInTime`).
 2. Cook–Reckhow simulation (`WordRAM.Turing`) transferring all four checked Word-RAM deciders into
    `Complexity.P MCSP.encInstance` (`permOBDDWidthMCSP_mem_P`, `permOBDDReducedNodeMCSP_mem_P`,
    `affineSubspaceMCSP_mem_P`, `linearJuntaDimMCSP_mem_P`).
@@ -44,9 +44,10 @@ Assembles the top-level results for all four restricted MCSP problems in one def
 
 ## Main results
 
-* `Cslib.MCSP.permOBDDWidthCode_answers`, `Cslib.MCSP.permOBDDReducedNodeCode_answers`,
-  `Cslib.MCSP.affineSubspaceCosetCode_answers`, `Cslib.MCSP.affineSubspaceMCSP_uniformLinearTime`,
-  `Cslib.MCSP.linearJuntaFWHTCode_answers`.
+* `Cslib.MCSP.permOBDDWidthCode_decidesInTime`, `Cslib.MCSP.permOBDDReducedNodeCode_decidesInTime`,
+  `Cslib.MCSP.affineSubspaceCosetCode_decidesInTime`,
+  `Cslib.MCSP.affineSubspaceMCSP_uniformLinearTime`,
+  `Cslib.MCSP.linearJuntaFWHTCode_decidesInTime`.
 * `Cslib.MCSP.permOBDDWidthMCSP_mem_P`, `Cslib.MCSP.permOBDDReducedNodeMCSP_mem_P`,
   `Cslib.MCSP.affineSubspaceMCSP_mem_P`, `Cslib.MCSP.linearJuntaDimMCSP_mem_P`.
 * `Cslib.MCSP.exists_const_levinKt_le_of_mem_permOBDDWidthMCSP`,
@@ -69,29 +70,34 @@ open Cslib.Circuits.Boolean Cslib.BranchingPrograms Cslib.BitString Cslib.Kolmog
 open Cslib.WordRAM Turing.MultiTapeTM Cslib.Complexity
 open Cslib.MCSP.PermOBDDAndAffineSubspace
 
-/-! ### Assembled Word-RAM decider bounds and `UniformLinearTime` membership -/
+/-! ### Assembled Word-RAM decider bounds and `UniformLinearTime` membership
+
+`Program.DecidesInTime` requires all input words, including the threshold, to fit the
+chosen width. The arity bounds alone suffice for the underlying execution lemmas because
+raw initial memory may contain arbitrary naturals. They do not ensure a valid word encoding.
+-/
 
 /-- **Checked `WordRAM` subquadratic `O((n + 1) * 3 ^ n)` decider for `PermOBDDWidthMCSP`**. -/
-theorem permOBDDWidthCode_answers (x : MCSP.Instance) (w : ℕ)
-    (hw : 2 * x.arity + 4 ≤ w) :
-    (permOBDDWidthCode.program outReg).Answers w (encodeMCSPWords x)
-      (x ∈ PermOBDDWidthMCSP) (64 * (x.arity + 1) * 3 ^ x.arity + 256) :=
-  (permOBDDWidthCode_exec x hw).program
+theorem permOBDDWidthCode_decidesInTime :
+    (permOBDDWidthCode.program outReg).DecidesInTime (fun _ => encodeMCSPWords)
+      PermOBDDWidthMCSP (fun x _ => 64 * (x.arity + 1) * 3 ^ x.arity + 256)
+      (fun x w => 2 * x.arity + 4 ≤ w) :=
+  fun x _ hw _ => (permOBDDWidthCode_exec x hw).program
 
 /-- **Checked `WordRAM` subquadratic `O((n + 1) * 3 ^ n)` decider for `PermOBDDReducedNodeMCSP`**.
 -/
-theorem permOBDDReducedNodeCode_answers (x : MCSP.Instance) (w : ℕ)
-    (hw : 2 * x.arity + 4 ≤ w) :
-    (permOBDDReducedNodeCode.program outReg).Answers w (encodeMCSPWords x)
-      (x ∈ PermOBDDReducedNodeMCSP) (80 * (x.arity + 1) * 3 ^ x.arity + 256) :=
-  (permOBDDReducedNodeCode_exec x hw).program
+theorem permOBDDReducedNodeCode_decidesInTime :
+    (permOBDDReducedNodeCode.program outReg).DecidesInTime (fun _ => encodeMCSPWords)
+      PermOBDDReducedNodeMCSP (fun x _ => 80 * (x.arity + 1) * 3 ^ x.arity + 256)
+      (fun x w => 2 * x.arity + 4 ≤ w) :=
+  fun x _ hw _ => (permOBDDReducedNodeCode_exec x hw).program
 
 /-- **Checked `WordRAM` `O(2 ^ n)` coset-doubling decider for `AffineSubspaceMCSP`**. -/
-theorem affineSubspaceCosetCode_answers (x : MCSP.Instance) (w : ℕ)
-    (hw : x.arity + 4 ≤ w) :
-    (affineSubspaceCosetCode.program outReg).Answers w (encodeMCSPWords x)
-      (x ∈ AffineSubspaceMCSP) (36 * 2 ^ x.arity + 64) :=
-  (affineSubspaceCosetCode_exec x hw).program
+theorem affineSubspaceCosetCode_decidesInTime :
+    (affineSubspaceCosetCode.program outReg).DecidesInTime (fun _ => encodeMCSPWords)
+      AffineSubspaceMCSP (fun x _ => 36 * 2 ^ x.arity + 64)
+      (fun x w => x.arity + 4 ≤ w) :=
+  fun x _ hw _ => (affineSubspaceCosetCode_exec x hw).program
 
 /-- **`AffineSubspaceMCSP` lies in `UniformLinearTime` on the standard Word-RAM**. -/
 theorem affineSubspaceMCSP_uniformLinearTime :
@@ -99,22 +105,22 @@ theorem affineSubspaceMCSP_uniformLinearTime :
       (fun x => 2 ^ x.arity) := by
   refine ⟨100, 4, by omega, 20, affineSubspaceCosetCode.program outReg, ?_,
     inputAdmissible_of_widthIndependent encodeMCSPWords (fun x => logWidth 4 (2 ^ x.arity))⟩
-  intro x w hw _hfit
+  intro x w hw hfit
   have hlog : Nat.log 2 (2 ^ x.arity) = x.arity := Nat.log_pow Nat.one_lt_two x.arity
   have hw4 : x.arity + 4 ≤ w := by
     simp only [logWidth, hlog] at hw
     omega
-  exact (affineSubspaceCosetCode_answers x w hw4).mono (by
+  exact (affineSubspaceCosetCode_decidesInTime x w hw4 hfit).mono (by
     dsimp only
     omega)
 
 /-- **Checked `WordRAM` `O((n + 1) * 2 ^ n)` FWHT + `𝔽₂` pivot decider for
 `LinearJuntaDimMCSP`**. -/
-theorem linearJuntaFWHTCode_answers (x : MCSP.Instance) (w : ℕ)
-    (hw : x.arity + 6 ≤ w) :
-    (linearJuntaFWHTCode.program outReg).Answers w (encodeMCSPWords x)
-      (x ∈ LinearJuntaDimMCSP) (44 * (x.arity + 1) * 2 ^ x.arity + 128) :=
-  (linearJuntaFWHTCode_exec x hw).program
+theorem linearJuntaFWHTCode_decidesInTime :
+    (linearJuntaFWHTCode.program outReg).DecidesInTime (fun _ => encodeMCSPWords)
+      LinearJuntaDimMCSP (fun x _ => 44 * (x.arity + 1) * 2 ^ x.arity + 128)
+      (fun x w => x.arity + 6 ≤ w) :=
+  fun x _ hw _ => (linearJuntaFWHTCode_exec x hw).program
 
 /-! ### `Complexity.P` transfers via Cook–Reckhow simulation -/
 
@@ -124,8 +130,7 @@ private theorem length_encNat_threshold_le (x : MCSP.Instance) :
 
 private theorem inputFits_encodeMCSPWords_width (x : MCSP.Instance) :
     InputFits (4 * (MCSP.encInstance x).length + 8) (encodeMCSPWords x) := by
-  have h2n : 2 ^ x.arity ≤ (MCSP.encInstance x).length := by
-    enc_len [MCSP.encInstance_apply, List.length_ofFn]
+  have h2n := MCSP.two_pow_le_length_encInstance x
   have hn_lt : x.arity < 2 ^ x.arity := Nat.lt_two_pow_self
   have hthr_len : (encNat x.threshold).length ≤ (MCSP.encInstance x).length :=
     length_encNat_threshold_le x
@@ -184,14 +189,11 @@ private theorem mem_P_of_mcsp_wordRAM {r : ℕ} (p : WordRAM.Program .standard r
     {A : Set MCSP.Instance}
     {T : MCSP.Instance → ℕ}
     (hT : PolyBounded (fun x => (MCSP.encInstance x).length) T)
-    (hans : ∀ x w, 2 * x.arity + 6 ≤ w →
-      p.Answers w (encodeMCSPWords x) (x ∈ A) (T x)) :
+    (hdec : p.DecidesInTime (fun _ => encodeMCSPWords) A (fun x _ => T x)
+      (fun x w => 2 * x.arity + 6 ≤ w)) :
     A ∈ Complexity.P MCSP.encInstance := by
   classical
   let width : MCSP.Instance → ℕ := fun x => 4 * (MCSP.encInstance x).length + 8
-  have hdec : p.DecidesInTime (fun _ => encodeMCSPWords) A (fun x _ => T x)
-      (fun x w => 2 * x.arity + 6 ≤ w) := fun x w hw _hfit =>
-    hans x w hw
   have hcomp := hdec.computesInTime
   have hwidth : ComputableInPolyTime width MCSP.encInstance encUnary := by
     polytime [width]
@@ -200,8 +202,7 @@ private theorem mem_P_of_mcsp_wordRAM {r : ℕ} (p : WordRAM.Program .standard r
     hcomp.turingComputableInPolyTime_of_width (encIn := MCSP.encInstance)
       WordRAM.checkedOp_polyTime hwidth
       (fun x => by
-        have h1 : 2 ^ x.arity ≤ (MCSP.encInstance x).length := by
-          enc_len [MCSP.encInstance_apply, List.length_ofFn]
+        have h1 := MCSP.two_pow_le_length_encInstance x
         have h2 : x.arity < 2 ^ x.arity := Nat.lt_two_pow_self
         dsimp only [width]
         omega)
@@ -218,7 +219,7 @@ private theorem polyBounded_obdd_three_pow (c : ℕ) :
       (fun x => c * (x.arity + 1) * 3 ^ x.arity + 256) := by
   refine PolyBounded.of_forall_le (c + 256) 3 fun x => ?_
   set L := (MCSP.encInstance x).length
-  have h2n : 2 ^ x.arity ≤ L := by enc_len [L, MCSP.encInstance_apply, List.length_ofFn]
+  have h2n := MCSP.two_pow_le_length_encInstance x
   have hn : x.arity + 1 ≤ L + 1 := by linarith [Nat.lt_two_pow_self (n := x.arity)]
   have h3n : 3 ^ x.arity ≤ (L + 1) ^ 2 := by
     have h34 : 3 ^ x.arity ≤ 4 ^ x.arity := Nat.pow_le_pow_left (by omega) x.arity
@@ -241,7 +242,7 @@ theorem permOBDDWidthMCSP_mem_P : PermOBDDWidthMCSP ∈ Complexity.P MCSP.encIns
   classical
   exact mem_P_of_mcsp_wordRAM (permOBDDWidthCode.program outReg)
     (polyBounded_obdd_three_pow 64)
-    (fun x w hw => permOBDDWidthCode_answers x w (by omega))
+    (fun x w hw => permOBDDWidthCode_decidesInTime x w (by omega))
 
 /-- **1-pass unknown-order reduced OBDD node-count MCSP lies in `P`**. -/
 theorem permOBDDReducedNodeMCSP_mem_P :
@@ -249,17 +250,16 @@ theorem permOBDDReducedNodeMCSP_mem_P :
   classical
   exact mem_P_of_mcsp_wordRAM (permOBDDReducedNodeCode.program outReg)
     (polyBounded_obdd_three_pow 80)
-    (fun x w hw => permOBDDReducedNodeCode_answers x w (by omega))
+    (fun x w hw => permOBDDReducedNodeCode_decidesInTime x w (by omega))
 
 /-- **`AffineSubspaceMCSP` lies in `P`**. -/
 theorem affineSubspaceMCSP_mem_P : AffineSubspaceMCSP ∈ Complexity.P MCSP.encInstance := by
   classical
   refine mem_P_of_mcsp_wordRAM (affineSubspaceCosetCode.program outReg)
     (T := fun x => 36 * 2 ^ x.arity + 64) ?_
-    (fun x w hw => affineSubspaceCosetCode_answers x w (by omega))
+    (fun x w hw => affineSubspaceCosetCode_decidesInTime x w (by omega))
   refine PolyBounded.of_forall_le 100 1 fun x => ?_
-  have h2n : 2 ^ x.arity ≤ (MCSP.encInstance x).length := by
-    enc_len [MCSP.encInstance_apply, List.length_ofFn]
+  have h2n := MCSP.two_pow_le_length_encInstance x
   linarith [pow_one ((MCSP.encInstance x).length + 1)]
 
 /-- **`LinearJuntaDimMCSP` lies in `P`**. -/
@@ -267,10 +267,10 @@ theorem linearJuntaDimMCSP_mem_P : LinearJuntaDimMCSP ∈ Complexity.P MCSP.encI
   classical
   refine mem_P_of_mcsp_wordRAM (linearJuntaFWHTCode.program outReg)
     (T := fun x => 44 * (x.arity + 1) * 2 ^ x.arity + 128) ?_
-    (fun x w hw => linearJuntaFWHTCode_answers x w (by omega))
+    (fun x w hw => linearJuntaFWHTCode_decidesInTime x w (by omega))
   refine PolyBounded.of_forall_le 172 2 fun x => ?_
   set L := (MCSP.encInstance x).length
-  have h2n : 2 ^ x.arity ≤ L := by enc_len [L, MCSP.encInstance_apply, List.length_ofFn]
+  have h2n := MCSP.two_pow_le_length_encInstance x
   have hn : x.arity + 1 ≤ L + 1 := by linarith [Nat.lt_two_pow_self (n := x.arity)]
   have h1 : (x.arity + 1) * 2 ^ x.arity ≤ (L + 1) ^ 2 := by
     calc (x.arity + 1) * 2 ^ x.arity
@@ -284,7 +284,7 @@ theorem linearJuntaDimMCSP_mem_P : LinearJuntaDimMCSP ∈ Complexity.P MCSP.encI
 
 private theorem levinKt_le_of_computableInO {α : Type} {enc : α ↪ List Bool}
     {G : α → List Bool} {T S : α → ℕ}
-    (hG : ComputableInO G enc encBits T S) :
+    (hG : ComputableInOWithOutput G enc encBits T S) :
     ∃ C c : ℕ, ∀ a : α,
       levinKt (G a) ≤ ((enc a).length + c + Nat.clog 2 (C * (T a + 1)) : ℕ) := by
   obtain ⟨C, ⟨k, State, hfin, tm, htm⟩, _⟩ := hG

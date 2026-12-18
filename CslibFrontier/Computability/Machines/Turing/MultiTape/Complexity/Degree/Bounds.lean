@@ -18,7 +18,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFa
 The original three plain rules are moved unchanged from the degree-calculus module to keep
 ordinary clients independent of its legacy construction calculus.
 
-Charged `ComputableInO` bounds also give degree certificates: a lower workspace degree bounds
+Charged `ComputableInOWithOutput` bounds also give degree certificates: a lower workspace degree
+bounds
 encoded output at that lower degree, even when the time bound has a higher degree.
 -/
 
@@ -73,7 +74,7 @@ public theorem computableInPolyTime (h : ComputableInDegree f encIn encOut d e) 
 /-- The realizing machine's own clock bounds its output, independently of the supplied output
  degree. Both asymptotic resource exponents remain `d`, including zero. -/
 theorem inO (h : ComputableInDegree f encIn encOut d e) :
-    ComputableInO f encIn encOut (fun a => ((encIn a).length + 1) ^ d)
+    ComputableInOWithOutput f encIn encOut (fun a => ((encIn a).length + 1) ^ d)
       (fun a => ((encIn a).length + 1) ^ d) := by
   obtain ⟨⟨_, _, ⟨ct, ht⟩, ⟨cs, hs⟩, hf⟩, _⟩ := h
   exact .of_bounds hf (ct + cs)
@@ -84,7 +85,8 @@ theorem inO (h : ComputableInDegree f encIn encOut d e) :
 
 /-- Cost degree one gives linear charged resource bounds, without restricting the output degree. -/
 theorem inO_one (h : ComputableInDegree f encIn encOut 1 e) :
-    ComputableInO f encIn encOut (fun a => (encIn a).length) (fun a => (encIn a).length) :=
+    ComputableInOWithOutput f encIn encOut (fun a => (encIn a).length)
+      (fun a => (encIn a).length) :=
   h.inO.mono 1 (fun _ => by simp) (fun _ => by simp)
 
 end ComputableInDegree
@@ -92,9 +94,9 @@ end ComputableInDegree
 /-- Charged workspace of degree `e` bounds the encoded output at that same degree. When
 `e ≤ d`, independent degree bounds on time and workspace give cost degree `d` and output
 degree `e`, retaining the realizing machine and its original resource bounds. -/
-theorem ComputableInO.computableInDegree
+theorem ComputableInOWithOutput.computableInDegree
     {α β : Type*} {f : α → β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {T S : α → ℕ} {d e : ℕ} (h : ComputableInO f encIn encOut T S)
+    {T S : α → ℕ} {d e : ℕ} (h : ComputableInOWithOutput f encIn encOut T S)
     (hT : DegreeBounded (fun a => (encIn a).length) T d)
     (hS : DegreeBounded (fun a => (encIn a).length) S e) (hed : e ≤ d) :
     ComputableInDegree f encIn encOut d e := by

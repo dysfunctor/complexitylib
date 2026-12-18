@@ -16,6 +16,7 @@ import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.NatLog
+import Mathlib.Algebra.Order.Ring.GeomSum
 
 /-!
 # Word-RAM code for one candidate of the packed `4n - 9d` refuter

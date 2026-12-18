@@ -283,20 +283,25 @@ theorem allocSpanCode_exec {base d w₀ M w : ℕ} (hd_pos : 0 < d)
   exact ⟨rfl, by wram_simp, by wram_simp [sketchSpace, Nat.add_comm (2 ^ M) 1],
     by wram_simp [hd], by wram_simp [hw0], by wram_simp [hM_reg]⟩
 
-/-- `initSetupCode` stores `[d, w₀, M]` at `base + 0..2` in `6` instructions, preserving registers
-`rBase, rFrontier, rKey, rVal, rAns` and all memory outside `[base, base + 3)`. -/
-theorem initSetupCode_exec {base d w₀ M w : ℕ} (hfit : Fits w (base + sketchSpace d M))
-    {x : Data rCM} (hb : x.regs rBase = base) (hfr : x.regs rFrontier = base + sketchSpace d M)
+/-- `initSetupCode` stores `[d, w₀, M]` at `base + 0..2` in `6` instructions from any `w`-bounded
+state `x`, preserving `y.Bounded w`, registers `rBase, rFrontier, rKey, rVal, rAns`, and all memory
+outside `[base, base + 3)`. -/
+theorem initSetupCode_exec {base d w₀ M w : ℕ}
+    {x : Data rCM} (hbdd : x.Bounded w) (hb : x.regs rBase = base)
+    (hfr : x.regs rFrontier = base + sketchSpace d M)
     (hd : x.regs rKey = d) (hw0 : x.regs rVal = w₀) (hM_reg : x.regs rAns = M) :
-    ∃ y, Exec w initSetupCode x y 6 ∧
+    ∃ y, Exec w initSetupCode x y 6 ∧ y.Bounded w ∧
       y.regs rBase = base ∧ y.regs rFrontier = base + sketchSpace d M ∧
       y.regs rKey = d ∧ y.regs rVal = w₀ ∧ y.regs rAns = M ∧
       y.mem base = d ∧ y.mem (base + 1) = w₀ ∧ y.mem (base + 2) = M ∧
       (∀ a, base + 3 ≤ a → y.mem a = x.mem a) ∧
       Modifies (Block.mk base (sketchSpace d M)).footprint x.mem y.mem := by
-  have hsp : Fits w (base + (3 + d * (1 + 2 ^ M))) := hfit
+  have hsp : Fits w (base + (3 + d * (1 + 2 ^ M))) := hfr ▸ hbdd.1 rFrontier
+  apply WP.Exact.exists_exec
+  refine WP.Exact.bounded hbdd ?_
   wram_exec * [initSetupCode]
-  refine ⟨by wram_simp [hb], by wram_simp [hfr], by wram_simp [hd], by wram_simp [hw0],
+  intro hybdd
+  refine ⟨rfl, hybdd, by wram_simp [hb], by wram_simp [hfr], by wram_simp [hd], by wram_simp [hw0],
     by wram_simp [hM_reg], by wram_simp, by wram_simp, by wram_simp,
     fun a ha => by wram_simp, fun a ha => ?_⟩
   simp only [Block.mem_footprint, Block.Owns, sketchSpace] at ha

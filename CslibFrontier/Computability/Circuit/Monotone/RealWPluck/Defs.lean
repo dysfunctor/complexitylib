@@ -105,6 +105,47 @@ structure WeightedFamily (U : Type*) [DecidableEq U] where
   (F.dom.filter (fun T => T ⊆ x)).sup'
     ⟨∅, Finset.mem_filter.mpr ⟨F.empty_mem, Finset.empty_subset x⟩⟩ F.weight
 
+/-- Every set `T ∈ F.dom` contained in `x` lower-bounds `F.eval x` by `F.weight T`. -/
+theorem WeightedFamily.le_eval {U : Type*} [DecidableEq U] {F : WeightedFamily U}
+    {T x : Finset U} (hT : T ∈ F.dom) (hTx : T ⊆ x) : F.weight T ≤ F.eval x :=
+  Finset.le_sup' F.weight (Finset.mem_filter.mpr ⟨hT, hTx⟩)
+
+/-- `F.eval x ≤ c` iff every `T ∈ F.dom` contained in `x` satisfies `F.weight T ≤ c`. -/
+theorem WeightedFamily.eval_le_iff {U : Type*} [DecidableEq U] {F : WeightedFamily U}
+    {x : Finset U} {c : ℝ} :
+    F.eval x ≤ c ↔ ∀ T ∈ F.dom, T ⊆ x → F.weight T ≤ c :=
+  ⟨fun h _ hT hTx => (F.le_eval hT hTx).trans h,
+   fun h => Finset.sup'_le _ _ fun T hT =>
+     let ⟨hTdom, hTx⟩ := Finset.mem_filter.mp hT; h T hTdom hTx⟩
+
+/-- The maximum defining `F.eval x` is attained by some `T ∈ F.dom` contained in `x`. -/
+theorem WeightedFamily.exists_eq_eval {U : Type*} [DecidableEq U]
+    (F : WeightedFamily U) (x : Finset U) :
+    ∃ T ∈ F.dom, T ⊆ x ∧ F.eval x = F.weight T := by
+  obtain ⟨T, hT, hEq⟩ := Finset.exists_mem_eq_sup' (s := F.dom.filter (fun T => T ⊆ x))
+    ⟨∅, Finset.mem_filter.mpr ⟨F.empty_mem, Finset.empty_subset x⟩⟩ F.weight
+  obtain ⟨hTdom, hTx⟩ := Finset.mem_filter.mp hT
+  exact ⟨T, hTdom, hTx, hEq⟩
+
+/-- `c ≤ F.eval x` iff some `T ∈ F.dom` contained in `x` satisfies `c ≤ F.weight T`. -/
+theorem WeightedFamily.le_eval_iff {U : Type*} [DecidableEq U] {F : WeightedFamily U}
+    {x : Finset U} {c : ℝ} :
+    c ≤ F.eval x ↔ ∃ T ∈ F.dom, T ⊆ x ∧ c ≤ F.weight T := by
+  constructor
+  · intro hc
+    obtain ⟨T, hT, hTx, hEq⟩ := F.exists_eq_eval x
+    exact ⟨T, hT, hTx, hEq ▸ hc⟩
+  · rintro ⟨T, hT, hTx, hc⟩
+    exact hc.trans (F.le_eval hT hTx)
+
+/-- Pointwise evaluation monotonicity when `F₁.dom ⊆ F₂.dom` and `F₁.weight ≤ F₂.weight` on
+`F₁.dom`. -/
+theorem WeightedFamily.eval_le_of_dom_subset {U : Type*} [DecidableEq U]
+    {F₁ F₂ : WeightedFamily U} (hdom : F₁.dom ⊆ F₂.dom)
+    (hw : ∀ T ∈ F₁.dom, F₁.weight T ≤ F₂.weight T) (x : Finset U) :
+    F₁.eval x ≤ F₂.eval x :=
+  F₁.eval_le_iff.mpr fun T hT hTx => (hw T hT).trans (F₂.le_eval (hdom hT) hTx)
+
 /-- A weighted family `F` is pruned if no proper subset `K ⊂ T` in `dom(F)` has `α_K ≥ α_T`. -/
 @[expose] def WeightedFamily.IsPruned {U : Type*} [DecidableEq U]
     (F : WeightedFamily U) : Prop :=
@@ -195,14 +236,36 @@ structure WPluckTrace {U : Type*} [DecidableEq U]
     (D₁ D₂ : Finset (Finset U)) : Finset (Finset U) :=
   (D₁ ×ˢ D₂).image (fun p => p.1 ∪ p.2)
 
+/-- Membership characterization for `pairUnionFamily`. -/
+@[simp]
+theorem mem_pairUnionFamily {U : Type*} [DecidableEq U]
+    {D₁ D₂ : Finset (Finset U)} {T : Finset U} :
+    T ∈ pairUnionFamily D₁ D₂ ↔ ∃ T₁ ∈ D₁, ∃ T₂ ∈ D₂, T₁ ∪ T₂ = T := by
+  simp only [pairUnionFamily, Finset.mem_image, Finset.mem_product, Prod.exists]
+  grind
+
 /-- `k`-ary union family `U_k = {T₁ ∪ ... ∪ T_k : T_i ∈ D_i}`. -/
 @[expose] def kUnionFamily {U : Type*} [DecidableEq U]
     (k : ℕ) (D : Fin k → Finset (Finset U)) : Finset (Finset U) :=
   (Fintype.piFinset D).image (fun ts => Finset.biUnion Finset.univ ts)
 
+/-- Membership characterization for `kUnionFamily`. -/
+@[simp]
+theorem mem_kUnionFamily {U : Type*} [DecidableEq U] {k : ℕ}
+    {D : Fin k → Finset (Finset U)} {T : Finset U} :
+    T ∈ kUnionFamily k D ↔
+      ∃ ts : Fin k → Finset U, (∀ i, ts i ∈ D i) ∧ Finset.biUnion Finset.univ ts = T := by
+  simp only [kUnionFamily, Finset.mem_image, Fintype.mem_piFinset]
+
 /-- Layer of sets of exact cardinality `t`: `D^{(t)} = {T ∈ D : |T| = t}`. -/
 @[expose] def sizeLayer {U : Type*} (D : Finset (Finset U)) (t : ℕ) : Finset (Finset U) :=
   D.filter (fun T => T.card = t)
+
+/-- Membership characterization for `sizeLayer`. -/
+@[simp]
+theorem mem_sizeLayer {U : Type*} {D : Finset (Finset U)} {t : ℕ} {T : Finset U} :
+    T ∈ sizeLayer D t ↔ T ∈ D ∧ T.card = t :=
+  Finset.mem_filter
 
 /-- Recursive intersection-counting coefficient `A_j(ℓ, t)` for `j ≥ 1`:
 `A_1(ℓ, t) = 1[t ≤ ℓ]` and `A_{j+1}(ℓ, t) = ∑_{u = max(0, t-ℓ)}^{min(t, jℓ)} A_j(ℓ, u) 2^u`. -/
@@ -211,6 +274,10 @@ structure WPluckTrace {U : Type*} [DecidableEq U]
   | 1, t => if t ≤ ℓ then 1 else 0
   | j + 2, t =>
     ∑ u ∈ Finset.Icc (t - ℓ) (min t ((j + 1) * ℓ)), interBoundA ℓ (j + 1) u * 2 ^ u
+
+/-- Base value `interBoundA ℓ 1 t = if t ≤ ℓ then 1 else 0`. -/
+@[simp]
+theorem interBoundA_one (ℓ t : ℕ) : interBoundA ℓ 1 t = if t ≤ ℓ then 1 else 0 := rfl
 
 /-! ### Fan-in-`k` monotone real circuits and Triangle-DAGs -/
 
@@ -251,6 +318,13 @@ structure MonotoneRealCircuit (k N S : ℕ) where
         | Wire.input idx => if idx ∈ x then 1 else 0
         | Wire.gate prev => C.evalPrefix x m (Nat.le_of_succ_le hm) prev)
 
+/-- Evaluating `evalPrefix` at `m + 1` on an earlier index `i < m` agrees with prefix `m`. -/
+@[simp]
+theorem MonotoneRealCircuit.evalPrefix_succ_lt {k N S : ℕ} (C : MonotoneRealCircuit k N S)
+    (x : Finset (Fin N)) {m : ℕ} (hm : m + 1 ≤ S) (i : Fin (m + 1)) (hi : i.val < m) :
+    C.evalPrefix x (m + 1) hm i = C.evalPrefix x m (Nat.le_of_succ_le hm) ⟨i.val, hi⟩ := by
+  simp only [MonotoneRealCircuit.evalPrefix, hi, ↓reduceDIte]
+
 /-- Evaluate a wire `w : Wire N g` (`g ≤ S`) on input `x ⊆ Fin N`. -/
 @[expose] def MonotoneRealCircuit.evalWire {k N S : ℕ} (C : MonotoneRealCircuit k N S)
     (x : Finset (Fin N)) {g : ℕ} (hg : g ≤ S) : Wire N g → ℝ
@@ -258,10 +332,30 @@ structure MonotoneRealCircuit (k N S : ℕ) where
   | Wire.input idx => if idx ∈ x then 1 else 0
   | Wire.gate prev => C.evalPrefix x S le_rfl ⟨prev.val, lt_of_lt_of_le prev.isLt hg⟩
 
+/-- Evaluating a constant wire `Wire.const c` returns `c`. -/
+@[simp]
+theorem MonotoneRealCircuit.evalWire_const {k N S : ℕ} (C : MonotoneRealCircuit k N S)
+    (x : Finset (Fin N)) {g : ℕ} (hg : g ≤ S) (c : ℝ) :
+    C.evalWire x hg (Wire.const c) = c := rfl
+
+/-- Evaluating an input wire `Wire.input idx` returns the `{0, 1}` indicator of `idx ∈ x`. -/
+@[simp]
+theorem MonotoneRealCircuit.evalWire_input {k N S : ℕ} (C : MonotoneRealCircuit k N S)
+    (x : Finset (Fin N)) {g : ℕ} (hg : g ≤ S) (idx : Fin N) :
+    C.evalWire x hg (Wire.input idx) = if idx ∈ x then 1 else 0 := rfl
+
 /-- Evaluate a fan-in-`k` monotone real circuit on input `x ⊆ Fin N`. -/
 @[expose] def MonotoneRealCircuit.eval {k N S : ℕ} (C : MonotoneRealCircuit k N S)
     (x : Finset (Fin N)) : ℝ :=
   C.evalWire x le_rfl C.out
+
+private theorem indicator_le_of_subset {N : ℕ} {x y : Finset (Fin N)} (hxy : x ⊆ y) (idx : Fin N) :
+    (if idx ∈ x then (1 : ℝ) else 0) ≤ if idx ∈ y then 1 else 0 := by
+  split_ifs with hx hy
+  · exact le_rfl
+  · exact absurd (hxy hx) hy
+  · exact zero_le_one
+  · exact le_rfl
 
 private theorem MonotoneRealCircuit.evalPrefix_mono {k N S : ℕ}
     (C : MonotoneRealCircuit k N S) {x y : Finset (Fin N)} (hxy : x ⊆ y) :
@@ -269,35 +363,23 @@ private theorem MonotoneRealCircuit.evalPrefix_mono {k N S : ℕ}
       C.evalPrefix x m hm i ≤ C.evalPrefix y m hm i
   | 0, _, i => Fin.elim0 i
   | m + 1, hm, i => by
-    unfold MonotoneRealCircuit.evalPrefix
-    split_ifs with hi
-    · exact C.evalPrefix_mono hxy m (Nat.le_of_succ_le hm) ⟨i.val, hi⟩
-    · apply C.gateMono ⟨m, hm⟩
-      intro j
+    by_cases hi : i.val < m
+    · rw [C.evalPrefix_succ_lt x hm i hi, C.evalPrefix_succ_lt y hm i hi]
+      exact C.evalPrefix_mono hxy m (Nat.le_of_succ_le hm) ⟨i.val, hi⟩
+    · simp only [MonotoneRealCircuit.evalPrefix, hi, ↓reduceDIte]
+      refine C.gateMono ⟨m, hm⟩ _ _ fun j => ?_
       cases C.gateIn ⟨m, hm⟩ j with
-      | const c => exact le_rfl
-      | input idx =>
-        dsimp only
-        split_ifs with hx hy
-        · exact le_rfl
-        · exact absurd (hxy hx) hy
-        · exact zero_le_one
-        · exact le_rfl
+      | const _ => exact le_rfl
+      | input idx => exact indicator_le_of_subset hxy idx
       | gate prev => exact C.evalPrefix_mono hxy m (Nat.le_of_succ_le hm) prev
 
 /-- Every monotone real circuit is monotone with respect to subset inclusion. -/
 theorem MonotoneRealCircuit.eval_mono {k N S : ℕ} (C : MonotoneRealCircuit k N S)
     {x y : Finset (Fin N)} (hxy : x ⊆ y) : C.eval x ≤ C.eval y := by
-  unfold MonotoneRealCircuit.eval MonotoneRealCircuit.evalWire
+  rw [MonotoneRealCircuit.eval, MonotoneRealCircuit.eval]
   cases C.out with
-  | const c => exact le_rfl
-  | input idx =>
-    dsimp only
-    split_ifs with hx hy
-    · exact le_rfl
-    · exact absurd (hxy hx) hy
-    · exact zero_le_one
-    · exact le_rfl
+  | const _ => exact le_rfl
+  | input idx => exact indicator_le_of_subset hxy idx
   | gate prev => exact C.evalPrefix_mono hxy S le_rfl prev
 
 /-- A monotone real circuit `C` separates `U × V` if `C(x) > C(y)` for all `(x, y) ∈ U × V`. -/

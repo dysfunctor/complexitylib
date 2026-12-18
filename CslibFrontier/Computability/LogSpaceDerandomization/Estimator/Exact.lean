@@ -40,9 +40,11 @@ use one frame of the environment, without roles or suffixes.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Finset Cslib Cslib.Probability Matrix.FourthRootHierarchyParams.NormalizedRow
+open Finset Cslib Cslib.Probability
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
 /-- The mask of exponent `k` of one frame. -/
@@ -233,6 +235,11 @@ variable (HP) in
 @[expose] def symbol (x : ZMod P) : Fin (HP.m + 1) :=
   ⟨x.val % (HP.m + 1), Nat.mod_lt _ (Nat.succ_pos _)⟩
 
+variable (HP) in
+/-- The vertex of the next stage with the parent `y` and the symbol `j`, if it is below `P`. -/
+@[expose] def child (j : Fin (HP.m + 1)) (y : ZMod P) : Option (ZMod P) :=
+  if y.val * (HP.m + 1) + j.val < P then some ((y.val * (HP.m + 1) + j.val : ℕ) : ZMod P) else none
+
 /-- The parent of a vertex of the next stage, in the field. -/
 theorem parent_embed {l : ℕ} (h : B.size (l + 1) ≤ P) (h' : B.size l ≤ P)
     (c : Fin (B.size (l + 1))) : parent HP (B.embed P (l + 1) h c) =
@@ -301,4 +308,4 @@ theorem stage_succ {l : ℕ} (hsize : B.size (l + 1) ≤ P) {x y : ZMod P}
 
 end HierarchyBase
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

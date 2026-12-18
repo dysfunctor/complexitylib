@@ -121,14 +121,13 @@ register_result "rkhs-rademacher-margin-generalization-bounds" where
     157a952b, §4.3 Lemma 22 p. 477 / PDF p. 15), and all 10 Lean declarations."
   scope := "Establishes representation independence of the radius-B RKHS hypothesis ball across \
     all real Hilbert-space feature maps realizing the same kernel \
-    (linearPredictors_eq_rkhsBall_of_inner_eq), trace and diagonal-bounded empirical and \
-    expected Rademacher complexity bounds R̂_S(rkhsBall H B) ≤ B √(∑ K(S i, S i)) / m ≤ B r / √m \
-    for positive sample sizes m > 0 \
-    (using the factor-1 Rademacher convention of Mohri Theorem 6.12 rather than the factor-2 \
-    convention of Bartlett–Mendelson Lemma 22), and fixed-margin, data-dependent trace, and \
-    uniform-in-margin generalization bounds on finite PMF sample domains X (with \
-    rkhsBall_uniform_margin_bound proving Mohri Theorem 5.9 eq. (5.41) verbatim, \
-    √(log (log₂ (2 r₀ / ρ)) / m) + √(log (2 / δ) / (2 m))). Also establishes unconditional \
-    global existence of Kernel Soft-SVM and Kernel Ridge Regression minimizers in any real RKHS \
-    (kernel RLM framing per Shalev-Shwartz–Ben-David 2014 §16.2). Infinite measurable domains \
-    are not covered for the PMF margin bounds."
+    (linearPredictors_eq_rkhsBall_of_inner_eq). For B ≥ 0 and sample size m > 0, the empirical \
+    Rademacher complexity is at most B √(∑ K(S i, S i)) / m. If K(S i, S i) ≤ r² for each i \
+    and r ≥ 0, this is at most B r / √m. The same diagonal bound on all of a finite domain X \
+    yields the latter bound in expectation. Lean uses the factor-1 convention of Mohri Theorem \
+    6.12. Bartlett–Mendelson Lemma 22 uses a factor of 2. The fixed-margin, empirical trace and \
+    uniform margin bounds use PMFs on finite domains. For 0 < ρ ≤ r₀, \
+    rkhsBall_uniform_margin_bound specializes Mohri Theorem 5.9, eq. (5.41), by bounding the \
+    expected complexity term by 4 B r / (ρ √m). For every positive regularization weight and \
+    every sample size, Kernel Soft-SVM and Kernel Ridge Regression have global minimizers in \
+    any real RKHS (Shalev-Shwartz–Ben-David 2014 §16.2)."

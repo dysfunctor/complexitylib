@@ -7,6 +7,7 @@ Authors: OpenAI, Andrew Barnes
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Admissibility
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Crossing
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Excess
+import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Iteration
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Product
 import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Readings
 import Mathlib.Combinatorics.SimpleGraph.Diam
@@ -19,7 +20,8 @@ The unit square `[0, 1]^2`, given by the four inequalities `0 ≤ x i` and `-1 �
 dimension `2` and four facets, that its vertices are the four corners, that its graph is connected
 with diameter `2` (opposite corners are not adjacent), and that `x 0 + x 1` is an objective whose
 extreme vertices are opposite corners, giving an `Example`. They also test products, excess
-padding, blocking systems, admissibility, implicit clocks, and episode grids.
+padding, blocking systems, admissibility, implicit clocks, episode grids, convex-hinge tracers,
+package joins, and recursive nesting.
 -/
 
 namespace CslibFrontierTests.PolyhedraHirsch
@@ -291,6 +293,17 @@ noncomputable def unitBlocking : Hirsch.Blocking Unit Unit where
   positive _ := by norm_num
   individual _ := ⟨(), 1, by norm_num, by simp⟩
 
+/-- At the interior point `x = 1` no row is tight, and the tangent dimension is nonzero. -/
+example : unitBlocking.system.active (0, 1) = ∅ ∧ (0, 1) ∉ unitBlocking.thin 0 := by
+  have hact : unitBlocking.system.active (0, 1) = ∅ := by
+    ext i
+    simp [unitBlocking, Hirsch.Blocking.system, InequalitySystem.active]
+  refine ⟨hact, fun hthin => ?_⟩
+  have hadm := unitBlocking.thin_admissible (viable := fun s => s = univ) rfl hthin
+  have htight := unitBlocking.exists_tight (fun s hs => by simp [hs]) hadm
+  rw [hact] at htight
+  exact Set.not_nonempty_empty htight
+
 /-- At `(0, 0)`, the single row of `unitBlocking` is active, so `(0, 0)` is `0`-thin, admissible
 for `Set.univ`, and has a tight row; the capped system is compact and admits strict witnesses. -/
 example :
@@ -309,7 +322,8 @@ example :
     intro v hv
     ext u
     exact (InequalitySystem.mem_directions _).mp hv () hact
-  have hthin : (0, 0) ∈ unitBlocking.thin 0 := ⟨hmem, by simp [hdirs]⟩
+  have hthin : (0, 0) ∈ unitBlocking.thin 0 :=
+    ⟨hmem, inferInstance, by simp [hdirs]⟩
   have hadm : (0, 0) ∈ unitBlocking.admissible (fun s => s = univ) 0 :=
     unitBlocking.thin_admissible (viable := fun s => s = univ) rfl hthin
   have htight : (unitBlocking.system.active (0, 0)).Nonempty :=
@@ -328,5 +342,47 @@ example :
   refine ⟨((Hirsch.Readings.fixed_point early late 1).mpr ?_).symm,
     Hirsch.grid_spanned (scale := 8) (by decide) (by norm_num) (by norm_num) (by norm_num)⟩
   simp [early, late, Hirsch.Readings.Upper.bound, Hirsch.Readings.Upper.line]
+
+/-! ### Convex-hinge tracers, package joins, and recursive nesting -/
+
+/-- Two marks `1/4` and `3/4` inside `(0, 1)` force a crossing bound of `3` on the admissible
+region of `Tracer.block`. -/
+example :
+    let marks : Finset ℝ := {1 / 4, 3 / 4}
+    Hirsch.CrossingBound
+      ((Hirsch.Tracer.block marks Unit).admissible (fun s => s = univ) 0) 0 1 3 := by
+  intro marks
+  have hcard : (marks.filter (· ∈ Ioo (0 : ℝ) 1)).card = 2 := by
+    have heq : marks.filter (· ∈ Ioo (0 : ℝ) 1) = marks := by
+      refine Finset.filter_true_of_mem fun x hx => ?_
+      simp only [marks, Finset.mem_insert, Finset.mem_singleton] at hx
+      rcases hx with rfl | rfl <;> constructor <;> norm_num
+    rw [heq]
+    exact Finset.card_pair (by norm_num)
+  have hcross := Hirsch.Tracer.crossing (Coord := Unit) (limit := 0) (viable := fun s => s = univ)
+    marks (fun s hs => by simp [hs]) zero_lt_one
+  rwa [hcard] at hcross
+
+/-- A one-coordinate program in the universal bank produces a fitting terminal tracer package over
+`grid 4`, its two-way join doubles size and rows, and `nestCost_lower` matches the concrete
+recurrence bound. -/
+example :
+    let bank : Hirsch.Bank := ⟨fun _ => True, fun _ _ => trivial⟩
+    (∃ pkg : Hirsch.Package,
+      pkg.Fits bank 1 17 1 ∧ pkg.Hard 0 (Hirsch.grid 4) 2 ∧
+      (Hirsch.Package.join (fun _ : Bool => pkg)).size = 2 * pkg.size ∧
+      (Hirsch.Package.join (fun _ : Bool => pkg)).rows = 2 * pkg.rows) ∧
+    12 ≤ Hirsch.nestCost 4 3 2 2 := by
+  intro bank
+  let prog : Hirsch.Program := ⟨Unit, fun s => s = univ, rfl, fun _ => univ, fun _ => trivial⟩
+  have htr : bank.Tracer 0 1 1 :=
+    ⟨prog, trivial, fun s hs => by
+      change s = univ at hs
+      simp [hs], by simp [prog], fun _ => by simp [prog]⟩
+  obtain ⟨pkg, hfit, hhard⟩ := htr.terminal (Hirsch.grid 4) 2
+  refine ⟨⟨pkg, hfit, hhard, ?_, ?_⟩, ?_⟩
+  · simp [Hirsch.Package.join_size, two_mul]
+  · simp [Hirsch.Package.join_rows, two_mul]
+  · simpa using Hirsch.nestCost_lower 4 3 2 2 (by decide)
 
 end CslibFrontierTests.PolyhedraHirsch

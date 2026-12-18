@@ -88,8 +88,9 @@ private theorem probeEnv_isPPT : probeEnv.IsPPT pkePartyPort pkeRealNetPort := b
       (ProbOracleComp.query (spec := execSpec 2 PKEInput PKEOutput _ _) q)
   have hStep (q) : IsOraclePPTOn (Operation := pkeExecWire.Channel) encEnvParam
       (pkeExecWire.reply q) (step q) :=
-    pkeExecWire.isOraclePPTOn_lowerWith_query (query := fun _ : EnvParam => q)
-      (limit := EnvParam.replyBound) (.const _) (.const _) hb
+    IsOraclePPTOn.iff_encoded.mpr <|
+      pkeExecWire.isOraclePPTOn_lowerWith_query (query := fun _ : EnvParam => q)
+        (limit := EnvParam.replyBound) (.const _) (.const _) hb
   have seq {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
       {f : EnvParam → FunctionOracleComp pkeExecWire.Channel α}
       {g : EnvParam → FunctionOracleComp pkeExecWire.Channel β}
@@ -275,8 +276,9 @@ private theorem isOraclePPTOn_qStep (lim : ℕ)
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) :
     IsOraclePPTOn (Operation := pkeExecWire.Channel)
       (encProd encUnary encBits) (pkeExecWire.reply q) (fun _ => qStep lim q) :=
-  pkeExecWire.isOraclePPTOn_lowerWith_query (query := fun _ : ℕ × List Bool => q)
-    (limit := fun _ => lim) (.const _) (.const _) (.const lim)
+  IsOraclePPTOn.iff_encoded.mpr <|
+    pkeExecWire.isOraclePPTOn_lowerWith_query (query := fun _ : ℕ × List Bool => q)
+      (limit := fun _ => lim) (.const _) (.const _) (.const lim)
 
 private theorem isOraclePPTOn_seq {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
     {f : ℕ × List Bool → FunctionOracleComp pkeExecWire.Channel α}

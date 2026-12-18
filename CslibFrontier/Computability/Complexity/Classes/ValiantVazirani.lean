@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Reduction
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
@@ -163,7 +164,7 @@ open Classical in
 theorem computableInPolyTimeWithOracle_any_mem (A : Set (List Bool)) :
     ComputableInPolyTimeWithOracle A (fun words : List (List Bool) =>
       words.any fun word => decide (word ∈ A)) (encList encBits) encBool :=
-  ⟨queryAny, isOraclePPTOn_queryAny, interpret_queryAny A⟩
+  ⟨queryAny, isOraclePPTOn_queryAny.isOraclePolyTimeOn, interpret_queryAny A⟩
 
 /-! ### NP is in RP relative to PromiseUSAT -/
 
@@ -189,7 +190,9 @@ theorem NP_subset_RPWithPromiseOracle_PromiseUSAT (enc : α ↪ List Bool) :
   refine ⟨Polynomial.C 11 * (Polynomial.C c * (Polynomial.X + 1) ^ d + 3) *
       (Polynomial.C c * (Polynomial.X + 1) ^ d + 2) ^ 2,
     fun x => queryAny (queries x),
-    isOraclePPTOn_queryAny.preprocess (show ComputableInPolyTime queries _ _ by fun_prop),
+    (isOraclePPTOn_queryAny.preprocess
+      (show ComputableInPolyTime queries (encProd enc encBits) (encList encBits)
+        by fun_prop)).isOraclePolyTimeOn,
     fun A hA a => ⟨fun ha => ?_, fun ha r => ?_⟩⟩
   · set N := c * ((enc a).length + 1) ^ d with hN
     have heval : ((Polynomial.C 11 * (Polynomial.C c * (Polynomial.X + 1) ^ d + 3) *

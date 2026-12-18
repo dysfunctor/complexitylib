@@ -73,7 +73,7 @@ and Wigderson from `EXP ⊄ P/poly` [BabaiFortnowNisanWigderson1993] are not for
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Chapter 20
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -92,7 +92,7 @@ private abbrev nwGen {α : Type} (g : List Bool → Bool) (seed block overlap ou
 private theorem computableInPolyTime_seedDecider_nwGen {α : Type} (enc : α ↪ List Bool)
     {V : α × List Bool → Bool} (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
     {g : List Bool → Bool} {k : ℕ}
-    (hg : ComputableInO g encBits encBool (fun y => 2 ^ (k * y.length))
+    (hg : ComputableInOWithOutput g encBits encBool (fun y => 2 ^ (k * y.length))
       fun y => 2 ^ (k * y.length))
     (n₀ e c : ℕ) (p : Polynomial ℕ) :
     let t := fun N => n₀ + 3 + e * (Nat.log 2 N + 1)

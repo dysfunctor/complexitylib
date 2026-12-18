@@ -239,15 +239,17 @@ theorem uniform_evalMod2_zero_prob (d q : ℕ) [NeZero q] (hd : 1 ≤ d) (h2 : 2
     ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr hcard_ne) (ENNReal.natCast_ne_top _),
     mul_one, one_div]
 
+/-- Folded bit-parity of a residue list `xs : List ℕ`. -/
+@[expose] def natListParity (xs : List ℕ) : Bool :=
+  xs.foldl (fun acc x => xor acc ((Nat.bits x).headD false)) false
+
 /-- Parity-at-`1` word recognizer for encoded rank-1 `ModuleLWE` samples `(A, b)`:
 evaluates `!(sum of A's col-0 bits) && !(sum of b's bits)`, testing
 `a(1) ≡ 0 ∧ b(1) ≡ 0 (mod 2)`. -/
 @[expose] def parityAtOneWord (w : List Bool) : Bool :=
   let (aBits, bResidues) := sampleDecoder.decode w
   let rows := Decoder.nat.list.list.decode aBits
-  let aParity := rows.foldl (fun acc r => xor acc ((Nat.bits (r.headD 0)).headD false)) false
-  let bParity := bResidues.foldl (fun acc x => xor acc ((Nat.bits x).headD false)) false
-  !aParity && !bParity
+  !(natListParity (rows.map fun r => r.headD 0)) && !(natListParity bResidues)
 
 /-- Input-reading word-level distinguisher running `parityAtOneWord`. -/
 @[expose] def parityAtOneDistinguisher : Cslib.Crypto.Distinguisher :=
@@ -280,22 +282,38 @@ private lemma foldl_parity_eq_sum_zmod2 (xs : List ℕ) (init : Bool) :
   | cons x xs ih =>
     rw [List.foldl_cons, ih, bool_xor_eq_add_zmod2, List.map_cons, List.sum_cons, add_assoc]
 
-private lemma foldl_parity_ofFn_zmod (d q : ℕ) [NeZero q] (h2 : 2 ∣ q)
+/-- Folded bit-parity of the `.val` residue list of `v : Fin d → ZMod q` equals
+`(evalMod2 q d h2 (Negacyclic.ofCoeffs v)).val`. -/
+theorem foldl_parity_ofFn_zmod (d q : ℕ) [NeZero q] (h2 : 2 ∣ q)
     (v : Fin d → ZMod q) :
-    ((List.ofFn fun i : Fin d => (v i).val).foldl
-        (fun acc x => xor acc ((Nat.bits x).headD false)) false).toNat =
+    (natListParity (List.ofFn fun i : Fin d => (v i).val)).toNat =
       (evalMod2 q d h2 (Negacyclic.ofCoeffs v)).val := by
-  have hmod : (((List.ofFn fun i : Fin d => (v i).val).foldl
-      (fun acc x => xor acc ((Nat.bits x).headD false)) false).toNat : ZMod 2) =
+  have hmod : ((natListParity (List.ofFn fun i : Fin d => (v i).val)).toNat : ZMod 2) =
       evalMod2 q d h2 (Negacyclic.ofCoeffs v) := by
-    rw [foldl_parity_eq_sum_zmod2, List.map_ofFn, List.sum_ofFn]
+    rw [natListParity, foldl_parity_eq_sum_zmod2, List.map_ofFn, List.sum_ofFn]
     simp only [Bool.toNat_false, Nat.cast_zero, zero_add]
     refine Finset.sum_congr rfl fun i _ => ?_
     change ((v i).val : ZMod 2) = ZMod.castHom h2 (ZMod 2) (Negacyclic.ofCoeffs v |>.coeffs i)
     rw [← map_natCast (ZMod.castHom h2 (ZMod 2)) (v i).val, ZMod.natCast_zmod_val]
-  cases hfl : (List.ofFn fun i : Fin d => (v i).val).foldl
-      (fun acc x => xor acc ((Nat.bits x).headD false)) false <;>
+  cases hfl : natListParity (List.ofFn fun i : Fin d => (v i).val) <;>
     · rw [hfl] at hmod; rw [← hmod]; decide
+
+/-- Negated bit-parity of `List.ofFn (fun i => (v i).val)` equals
+`decide (evalMod2 q d h2 (ofCoeffs v) = 0)`. -/
+theorem not_natListParity_ofFn_eq_decide_evalMod2 (d q : ℕ) [NeZero q] (h2 : 2 ∣ q)
+    (v : Fin d → ZMod q) :
+    (!natListParity (List.ofFn fun i : Fin d => (v i).val)) =
+      decide (evalMod2 q d h2 (Negacyclic.ofCoeffs v) = 0) := by
+  have hfl := foldl_parity_ofFn_zmod d q h2 v
+  cases hb : natListParity (List.ofFn fun i : Fin d => (v i).val) <;> rw [hb] at hfl
+  · simp only [Bool.not_false, Bool.toNat_false] at hfl ⊢
+    exact (decide_eq_true ((ZMod.val_eq_zero _).mp hfl.symm)).symm
+  · simp only [Bool.not_true, Bool.toNat_true] at hfl ⊢
+    have hne : evalMod2 q d h2 (Negacyclic.ofCoeffs v) ≠ 0 := by
+      intro h0
+      rw [h0, ZMod.val_zero] at hfl
+      exact Nat.one_ne_zero hfl
+    exact (decide_eq_false hne).symm
 
 private lemma headD_ofFn_nat {m : ℕ} (hm : 0 < m) (f : Fin m → ℕ) :
     (List.ofFn f).headD 0 = f ⟨0, hm⟩ := by
@@ -338,66 +356,76 @@ theorem parityAtOneWord_encodeSample (d q : ℕ) [NeZero q] (hd : 1 ≤ d) (h2 :
     parityAtOneWord (encodeSample (A, b)) =
       (decide (evalMod2 q d h2 (Negacyclic.ofCoeffs (A 0 0)) = 0) &&
         decide (evalMod2 q d h2 (Negacyclic.ofCoeffs (b 0)) = 0)) := by
-  have ha := foldl_parity_ofFn_zmod d q h2 (A 0 0)
-  rw [← encodeMatrix_col0 d q hd A, List.foldl_map] at ha
-  have hb := foldl_parity_ofFn_zmod d q h2 (b 0)
+  have hb := not_natListParity_ofFn_eq_decide_evalMod2 d q h2 (b 0)
   rw [← flattenPolyVec_list d q b] at hb
-  have hbool (flag : Bool) (z : ZMod 2) (h : flag.toNat = z.val) :
-      (!flag) = decide (z = 0) := by
-    fin_cases z <;> cases flag <;> first | exact absurd h (by decide) | rfl
+  have ha' := not_natListParity_ofFn_eq_decide_evalMod2 d q h2 (A 0 0)
+  rw [← encodeMatrix_col0 d q hd A] at ha'
   have hdec : sampleDecoder.decode (encodeSample (A, b)) =
       (ModuleSIS.encodeMatrix A, List.ofFn fun c => (flattenPolyVec b c).val) :=
     sampleDecoder.decode_enc _
   unfold parityAtOneWord
   rw [hdec]
-  exact congrArg₂ (· && ·) (hbool _ _ ha) (hbool _ _ hb)
+  exact congrArg₂ (· && ·) ha' hb
+
+/-- Polynomial-time computability of `natListParity`. -/
+@[fun_prop]
+theorem computableInPolyTime_natListParity :
+    ComputableInPolyTime natListParity (encList encNat) encBool := by
+  let step : Unit → Bool → ℕ → Bool := fun _ acc x => xor acc ((Nat.bits x).headD false)
+  have hstep : ComputableInPolyTime (fun p : (Unit × Bool) × ℕ => step p.1.1 p.1.2 p.2)
+      (encProd (encProd encUnit encBool) encNat) encBool := by
+    have hbit : ComputableInPolyTime (fun n : ℕ => (Nat.bits n).headD false) encNat encBool :=
+      (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
+        (ComputableInPolyTime.of_eq fun _ => rfl)
+    dsimp only [step]; polytime
+  exact ComputableInPolyTime.foldlWith (encIn := encList encNat) (encA := encNat)
+    (encB := encBool) (encL := encList encNat) (encP := encUnit)
+    (ComputableInPolyTime.const ()) ComputableInPolyTime.id' (ComputableInPolyTime.const false)
+    hstep (B := fun _ => 1) (by growth_poly) fun _ _ _ => by simp
 
 /-- Polynomial-time computability of `parityAtOneWord`. -/
 theorem computableInPolyTime_parityAtOneWord :
     ComputableInPolyTime parityAtOneWord encBits encBool := by
   have hdec : ComputableInPolyTime (fun w => sampleDecoder.decode w)
-      encBits (encProd encBits (encList encNat)) :=
-    sampleDecoder.computableInPolyTime
+      encBits (encProd encBits (encList encNat)) := sampleDecoder.computableInPolyTime
   have hrows : ComputableInPolyTime
       (fun w => Decoder.nat.list.list.decode (sampleDecoder.decode w).1)
       encBits (encList (encList encNat)) :=
     Decoder.nat.list.list.computableInPolyTime.comp
       ((ComputableInPolyTime.fst encBits (encList encNat)).comp hdec)
-  have hbit : ComputableInPolyTime (fun n : ℕ => (Nat.bits n).headD false) encNat encBool :=
-    (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-      (ComputableInPolyTime.of_eq fun _ => rfl)
-  have hhead : ComputableInPolyTime (fun r : List ℕ => r.headD 0) (encList encNat) encNat :=
-    ComputableInPolyTime.headD 0
-  let stepA : Unit → Bool → List ℕ → Bool :=
-    fun _ acc r => xor acc ((Nat.bits (r.headD 0)).headD false)
-  let stepB : Unit → Bool → ℕ → Bool :=
-    fun _ acc x => xor acc ((Nat.bits x).headD false)
-  have hstepA : ComputableInPolyTime (fun p : (Unit × Bool) × List ℕ => stepA p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnit encBool) (encList encNat)) encBool := by
-    dsimp only [stepA]; polytime
-  have hstepB : ComputableInPolyTime (fun p : (Unit × Bool) × ℕ => stepB p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnit encBool) encNat) encBool := by
-    dsimp only [stepB]; polytime
-  have hfoldA : ComputableInPolyTime
-      (fun w => (Decoder.nat.list.list.decode (sampleDecoder.decode w).1).foldl
-        (stepA ()) false) encBits encBool :=
-    ComputableInPolyTime.foldlWith (encIn := encBits) (encA := encList encNat)
-      (encB := encBool) (encL := encList (encList encNat)) (encP := encUnit)
-      (ComputableInPolyTime.const ()) hrows (ComputableInPolyTime.const false) hstepA
-      (B := fun _ => 1) (by growth_poly) fun _ _ _ => by simp
-  have hfoldB : ComputableInPolyTime
-      (fun w => (sampleDecoder.decode w).2.foldl (stepB ()) false)
-      encBits encBool :=
-    ComputableInPolyTime.foldlWith (encIn := encBits) (encA := encNat) (encB := encBool)
-      (encL := encList encNat) (encP := encUnit)
-      (ComputableInPolyTime.const ())
-      ((ComputableInPolyTime.snd encBits (encList encNat)).comp hdec)
-      (ComputableInPolyTime.const false) hstepB
-      (B := fun _ => 1) (by growth_poly) fun _ _ _ => by simp
+  have hheads : ComputableInPolyTime
+      (fun w => (Decoder.nat.list.list.decode (sampleDecoder.decode w).1).map fun r => r.headD 0)
+      encBits (encList encNat) :=
+    (ComputableInPolyTime.map (ComputableInPolyTime.headD (encA := encNat) 0)).comp hrows
+  have hA := computableInPolyTime_natListParity.comp hheads
+  have hB := computableInPolyTime_natListParity.comp
+    ((ComputableInPolyTime.snd encBits (encList encNat)).comp hdec)
   have hcomb : ComputableInPolyTime (fun p : Bool × Bool => !p.1 && !p.2)
       (encProd encBool encBool) encBool := by
     polytime
-  exact hcomb.comp (hfoldA.prod hfoldB)
+  exact hcomb.comp (hA.prod hB)
+
+/-- Independent uniform pair `(a, b)` over `Negacyclic (ZMod q) d` satisfies `evalMod2 a = 0`
+and `evalMod2 b = 0` simultaneously with probability `1 / 4` when `1 ≤ d` and `2 ∣ q`. -/
+theorem uniform_evalMod2_pair_prob (d q : ℕ) [NeZero q] (hd : 1 ≤ d) (h2 : 2 ∣ q) :
+    ((PMF.uniformOfFintype (Negacyclic (ZMod q) d)).bind fun a =>
+      (PMF.uniformOfFintype (Negacyclic (ZMod q) d)).bind fun b =>
+        PMF.pure (decide (evalMod2 q d h2 a = 0) && decide (evalMod2 q d h2 b = 0))) true =
+      (1 / 4 : ENNReal) := by
+  rw [PMF.bind_apply]
+  have hstep (a : Negacyclic (ZMod q) d) :
+      ((PMF.uniformOfFintype (Negacyclic (ZMod q) d)).bind fun b =>
+          PMF.pure (decide (evalMod2 q d h2 a = 0) &&
+            decide (evalMod2 q d h2 b = 0))) true =
+        PMF.pure (decide (evalMod2 q d h2 a = 0)) true * (1 / 2 : ENNReal) := by
+    by_cases ha : evalMod2 q d h2 a = 0
+    · simp only [ha, decide_true, Bool.true_and, PMF.pure_apply, ↓reduceIte, one_mul]
+      exact uniform_evalMod2_zero_prob d q hd h2
+    · simp [ha]
+  simp_rw [hstep, ← mul_assoc, ENNReal.tsum_mul_right, ← PMF.bind_apply,
+    uniform_evalMod2_zero_prob d q hd h2, one_div]
+  rw [← ENNReal.mul_inv (Or.inr ENNReal.ofNat_ne_top) (Or.inl ENNReal.ofNat_ne_top)]
+  norm_num
 
 /-- Explicit `WithinDistinguisherControl` witness for `parityAtOneDistinguisher`. -/
 theorem exists_withinControlProfile_parityAtOne :
@@ -510,20 +538,7 @@ private lemma moduleLWE_randomGame_parityAtOne_prob (d q : ℕ → ℕ) [∀ κ,
   rw [bind_uniform_mat (fun a' => (PMF.uniformOfFintype _).bind fun b' =>
     PMF.pure (decide (ModuleLWE.evalMod2 (q κ) (d κ) h2 a' = 0) &&
       decide (ModuleLWE.evalMod2 (q κ) (d κ) h2 b' = 0)))]
-  rw [PMF.bind_apply]
-  have hstep (a : Negacyclic (ZMod (q κ)) (d κ)) :
-      ((PMF.uniformOfFintype (Negacyclic (ZMod (q κ)) (d κ))).bind fun b =>
-          PMF.pure (decide (ModuleLWE.evalMod2 (q κ) (d κ) h2 a = 0) &&
-            decide (ModuleLWE.evalMod2 (q κ) (d κ) h2 b = 0))) true =
-        PMF.pure (decide (ModuleLWE.evalMod2 (q κ) (d κ) h2 a = 0)) true * (1 / 2 : ENNReal) := by
-    by_cases ha : ModuleLWE.evalMod2 (q κ) (d κ) h2 a = 0
-    · simp only [ha, decide_true, Bool.true_and, PMF.pure_apply, ↓reduceIte, one_mul]
-      exact ModuleLWE.uniform_evalMod2_zero_prob (d κ) (q κ) hd h2
-    · simp [ha]
-  simp_rw [hstep, ← mul_assoc, ENNReal.tsum_mul_right, ← PMF.bind_apply,
-    ModuleLWE.uniform_evalMod2_zero_prob (d κ) (q κ) hd h2, one_div]
-  rw [← ENNReal.mul_inv (Or.inr ENNReal.ofNat_ne_top) (Or.inl ENNReal.ofNat_ne_top)]
-  norm_num
+  exact ModuleLWE.uniform_evalMod2_pair_prob (d κ) (q κ) hd h2
 
 /-- Exact `1 / 4` advantage of `parityAtOneModuleLWEDistinguisher` against rank-1 `ModuleLWE`
 with even modulus `2 ∣ q κ`, `1 ≤ d κ`, arbitrary secret law, and zero noise. -/

@@ -95,7 +95,7 @@ theorem idxOf [DecidableEq α] (enc : α ↪ List Bool) :
     ComputableInPolyTime (fun p : List α × α => p.1.idxOf p.2)
       (encProd (encList enc) enc) encUnary := by
   have heq : ComputableInPolyTime (fun p : α × α => decide (p.1 = p.2))
-      (encProd enc enc) encBool := (ComputableInO.eq enc).computableInPolyTime
+      (encProd enc enc) encBool := (ComputableInOWithOutput.eq enc).computableInPolyTime
     (.of_forall_le 1 2 fun p => by simp only [length_encProd]; nlinarith) .self
   have hor : ComputableInPolyTime (fun p : Bool × Bool => p.1 || p.2)
       (encProd encBool encBool) encBool := of_finite _

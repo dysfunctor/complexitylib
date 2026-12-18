@@ -34,27 +34,27 @@ namespace Turing.MultiTapeNTM.ConfigurationGraph
 
 variable {ι : Type} [Fintype ι]
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Reading a fixed digit uses linear space in the binary radix and packed value. -/
 theorem digit_inSpace (i : ℕ) :
-    ComputableInSpace (fun p : ℕ × ℕ => Cslib.Radix.digit p.1 p.2 i)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => Cslib.Radix.digit p.1 p.2 i)
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length := by
   induction i <;> space [Cslib.Radix.digit]
 
 /-- Reading any one fixed component is a native deterministic linear-space routine. -/
 theorem component_inSpace (i : ι) :
-    ComputableInSpace (fun p : ℕ × ℕ => Cslib.Radix.component p.1 p.2 i)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => Cslib.Radix.component p.1 p.2 i)
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length :=
   digit_inSpace (Fintype.equivFin ι i).val
 
 /-- Packing a fixed tuple of computed components preserves a common space budget. -/
 theorem pack_inSpace {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {B : α → ℕ}
-    {f : α → ι → ℕ} (hB : ComputableInSpace B enc encNat S)
-    (hf : ∀ i, ComputableInSpace (fun a => f a i) enc encNat S) :
-    ComputableInSpace (fun a => Cslib.Radix.pack (B a) (f a)) enc encNat S := by
+    {f : α → ι → ℕ} (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hf : ∀ i, ComputableInSpaceWithOutput (fun a => f a i) enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => Cslib.Radix.pack (B a) (f a)) enc encNat S := by
   refine ((List.rec (motive := fun l : List ι =>
-      ComputableInSpace (fun a => Nat.ofDigits (B a) (l.map (f a))) enc encNat S)
+      ComputableInSpaceWithOutput (fun a => Nat.ofDigits (B a) (l.map (f a))) enc encNat S)
     (by space [List.map, Nat.ofDigits]) (fun i l ih => by
       have := hf i
       simp only [List.map_cons, Nat.ofDigits_cons]

@@ -78,7 +78,8 @@ private theorem prod_fs_fields_degree {α : Type} (eα : α ↪ List Bool) :
         (q.2.pc, q.2.regs, q.2.default, q.2.memory))
       (encProd eα (FiniteState.encoding B.encoding))
       (GenericRAM.FiniteState.Native.tupleEncoding B.encoding) 1 1 :=
-  let c := NativeCertificate.linear (ComputableInO.snd eα (FiniteState.encoding B.encoding))
+  let c :=
+    NativeCertificate.linear (ComputableInOWithOutput.snd eα (FiniteState.encoding B.encoding))
   computableInDegree_of_hasDegree (GenericRAM.FiniteState.Native.fields_hasDegree B.encoding c
     (GenericRAM.NativeCertificate.linear_hasDegree _ le_rfl))
 
@@ -103,7 +104,8 @@ private theorem prod_fs_dm_degree {α : Type} (eα : α ↪ List Bool) :
 private theorem prod_fs_reg_degree {α : Type} (eα : α ↪ List Bool) (src : Fin r) :
     ComputableInDegree (fun q : α × FiniteState B.genericModel r => q.2.regs src)
       (encProd eα (FiniteState.encoding B.encoding)) encNat 1 1 :=
-  let c := NativeCertificate.linear (ComputableInO.snd eα (FiniteState.encoding B.encoding))
+  let c :=
+    NativeCertificate.linear (ComputableInOWithOutput.snd eα (FiniteState.encoding B.encoding))
   computableInDegree_of_hasDegree (GenericRAM.FiniteState.Native.register_hasDegree B.encoding c src
     (GenericRAM.NativeCertificate.linear_hasDegree _ le_rfl))
 
@@ -331,7 +333,7 @@ private theorem randStepBranch_degree {D e : ℕ} (hD : 3 ≤ D) (he : 1 ≤ e) 
       (fun q : LoopCoins B r × FiniteState B.genericModel r =>
         Function.update q.2.regs dst (BitString.binaryValue q.1.coins % (q.2.regs src + 1)))
       encIn (encPi encNat) 2 1 :=
-    ((((ComputableInO.pi_update encNat dst).computableInDegree
+    ((((ComputableInOWithOutput.pi_update encNat dst).computableInDegree
       ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ le_rfl :
         ComputableInDegree _ _ _ 1 1)).comp (hregs.prod hval)).mono
   have hfs' : ComputableInDegree

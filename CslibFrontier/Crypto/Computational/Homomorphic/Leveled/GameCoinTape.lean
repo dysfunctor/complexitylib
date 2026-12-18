@@ -845,13 +845,13 @@ theorem ModLeveledGameParameters.computableInO_replay
     {TK SK : ℕ × List Bool → ℕ} {TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ}
     {TC SC : ModLeveledGameParameters.ChoiceInput → ℕ}
     {TG SG : ModLeveledGuessInput → ℕ}
-    (hk : ComputableInO (fun p => evalK p.1 p.2) (encProd encUnary encBits)
+    (hk : ComputableInOWithOutput (fun p => evalK p.1 p.2) (encProd encUnary encBits)
       (encProd encBits encBits) TK SK)
-    (he : ComputableInO (fun p => evalE p.1 p.2) encBitEncryptionSeed encBits TE SE)
-    (hc : ComputableInO (fun x : ModLeveledGameParameters.ChoiceInput =>
+    (he : ComputableInOWithOutput (fun p => evalE p.1 p.2) encBitEncryptionSeed encBits TE SE)
+    (hc : ComputableInOWithOutput (fun x : ModLeveledGameParameters.ChoiceInput =>
         x.parameters.choose evalK evalE evalCh x.targetKey x.tape)
       encModLeveledChoiceReplay (Encryption.encChoiceOut encBool) TC SC)
-    (hg : ComputableInO (fun x : ModLeveledGuessInput =>
+    (hg : ComputableInOWithOutput (fun x : ModLeveledGuessInput =>
         x.parameters.guess evalCh evalE evalGu x.state x.challenge x.tape)
       encModLeveledGuessReplay encBool TG SG) (world : Bool) :
     let keyArg := fun p : ModLeveledGameParameters × List Bool =>
@@ -869,30 +869,31 @@ theorem ModLeveledGameParameters.computableInO_replay
     let challenge := fun p => evalE (encArg p).1 (encArg p).2
     let guessArg : ModLeveledGameParameters × List Bool → ModLeveledGuessInput :=
       fun p => ⟨p.1, (chosen p).state, challenge p, (rest p).drop p.1.primitive.encCoins⟩
-    ComputableInO (fun p => p.1.replay evalK evalE evalCh evalGu world p.2) encModLeveledReplay
+    ComputableInOWithOutput
+      (fun p => p.1.replay evalK evalE evalCh evalGu world p.2) encModLeveledReplay
       encBool (fun p => (encModLeveledReplay p).length +
         TK (keyArg p) + TC (choiceArg p) + TE (encArg p) + TG (guessArg p))
       (fun p => (encModLeveledReplay p).length +
         SK (keyArg p) + SC (choiceArg p) + SE (encArg p) + SG (guessArg p)) := by
-  have hm := ComputableInO.fst encModLeveledGameParameters encBits
-  have ht := ComputableInO.snd encModLeveledGameParameters encBits
+  have hm := ComputableInOWithOutput.fst encModLeveledGameParameters encBits
+  have ht := ComputableInOWithOutput.snd encModLeveledGameParameters encBits
   have hp := encModLeveledGameParameters_primitive_inO.comp_linear hm
   have hn := encModLeveledPrimitiveParameters_n_inO.comp_linear hp
   have hqk := encModLeveledPrimitiveParameters_keyCoins_inO.comp_linear hp
   have hqe := encModLeveledPrimitiveParameters_encCoins_inO.comp_linear hp
   have hqc := encModLeveledGameParameters_choiceBudget_inO.comp_linear hm
-  have htake := ComputableInO.of_linear ComputableInDegree.bitsTake
-  have hdrop := ComputableInO.of_linear ComputableInDegree.bitsDrop
+  have htake := ComputableInOWithOutput.of_linear ComputableInDegree.bitsTake
+  have hdrop := ComputableInOWithOutput.of_linear ComputableInDegree.bitsDrop
   have hkey := hk.comp (hn.prod (htake.comp_linear (ht.prod hqk)))
   have hrem := hdrop.comp_linear (ht.prod hqk)
   have hchoice := hc.comp (encModLeveledChoiceReplay_mk_inO hm hkey.fst'
     (htake.comp_linear (hrem.prod hqc)))
   have hrest := hdrop.comp_linear (hrem.prod hqc)
-  have hselect : ComputableInO (fun choice : Encryption.ChoiceOut Bool =>
+  have hselect : ComputableInOWithOutput (fun choice : Encryption.ChoiceOut Bool =>
       if world then choice.msg₁ else choice.msg₀) (Encryption.encChoiceOut encBool) encBool
       (fun choice => (Encryption.encChoiceOut encBool choice).length)
       (fun choice => (Encryption.encChoiceOut encBool choice).length) :=
-    let hu := ComputableInO.of_eq (encIn := Encryption.encChoiceOut encBool)
+    let hu := ComputableInOWithOutput.of_eq (encIn := Encryption.encChoiceOut encBool)
       (encMid := encProd (encProd encBool encBool) encBits)
       (f := fun x : Encryption.ChoiceOut Bool => ((x.msg₀, x.msg₁), x.state)) fun _ => rfl
     match world with | false => hu.fst'.fst' | true => hu.fst'.snd'
@@ -1028,7 +1029,7 @@ handoffs and the replay time and workspace at that parameter. The component laws
 output distribution with the original encryption game in the chosen world. -/
 theorem exists_modLeveledGameMachine_of_allocated {kp : ℕ} {P : Type}
     (preparer : MultiTapeTM kp Bool P) (world : Bool) {T S : ℕ → ℕ}
-    (hr : ComputableInO (fun a : ModLeveledAllocatedTape i D C qK qE qCh qGu =>
+    (hr : ComputableInOWithOutput (fun a : ModLeveledAllocatedTape i D C qK qE qCh qGu =>
         modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world a.n a.tape)
       (encModLeveledAllocatedTape i D C qK qE qCh qGu) encBool (fun a => T a.n) (fun a => S a.n)) :
     ∃ (c kr : ℕ) (R : Type) (_ : Finite R) (replay : MultiTapeTM kr Bool R),

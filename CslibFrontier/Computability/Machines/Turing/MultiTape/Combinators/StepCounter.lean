@@ -40,7 +40,8 @@ namespace Turing.MultiTapeTM
 in time `O(n+1)`, including its preparation phase. -/
 theorem exists_stepCounter : Nonempty StepCounter := by
   classical
-  obtain ⟨c, ⟨k, Q, hfinite, conv, hconv⟩, _⟩ := Internal.NormalForm.inO ComputableInO.natToUnary
+  obtain ⟨c, ⟨k, Q, hfinite, conv, hconv⟩, _⟩ :=
+    Internal.NormalForm.inO ComputableInOWithOutput.natToUnary
   let := hfinite
   let prep := conv.outputToWord
   let tail := StepCounter.countdown.extendTapes (tapeEmb (Fin.last k))

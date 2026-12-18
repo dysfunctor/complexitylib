@@ -150,7 +150,7 @@ namespace Cslib.Circuits.Boolean.Berkowitz
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Circuit
 open Cslib.Complexity
 open Polynomial Matrix
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ### Part 1: Algebraic Berkowitz / Samuelson Toeplitz Theorem -/
 
@@ -2133,7 +2133,7 @@ private theorem linearSpaceCode_berkCore :
           ring))
       hprod
   refine (LinearSpaceCodeOn.dite (P := fun _ : ℕ × ℕ => True)
-    (by space : ComputableInSpace (fun p : ℕ × ℕ => decide (p.1 % 2 = 1))
+    (by space : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => decide (p.1 % 2 = 1))
       (encProd encNat encNat) encBool fun p => (encProd encNat encNat p).length)
     (LinearSpaceCodeOn.comp arity_le_two
       (Modular.linearSpaceCode_negWord.comp_param (snd encNat encNat) (fun _ _ => trivial))
@@ -2279,15 +2279,15 @@ private theorem decodeZModMat_boolExtend {L n W : ℕ} (hL : n * n ≤ L) (hW : 
 /-- `intMatDim L` is computable in linear space `O((encNat L).length)` via `StoredCount.countWith`,
 matching `InSpace.natSqrt`. -/
 private theorem intMatDim_inSpace :
-    ComputableInSpace intMatDim encNat encNat (fun L => (encNat L).length) := by
+    ComputableInSpaceWithOutput intMatDim encNat encNat (fun L => (encNat L).length) := by
   let test : ℕ × ℕ → Bool := fun p => decide ((p.1 + 1) * (p.1 + 1) * (p.1 + 2) ≤ p.2)
-  have hid : ComputableInSpace _root_.id encNat encNat (fun L => (encNat L).length) :=
-    of_inO (ComputableInO.of_eq (f := _root_.id) fun _ => rfl)
-  have htest : ComputableInSpace test (encProd encNat encNat) encBool
+  have hid : ComputableInSpaceWithOutput _root_.id encNat encNat (fun L => (encNat L).length) :=
+    of_inO (ComputableInOWithOutput.of_eq (f := _root_.id) fun _ => rfl)
+  have htest : ComputableInSpaceWithOutput test (encProd encNat encNat) encBool
       (fun p => (encNat p.1).length + (encNat p.2).length) :=
-    (by space : ComputableInSpace test (encProd encNat encNat) encBool
+    (by space : ComputableInSpaceWithOutput test (encProd encNat encNat) encBool
       fun p => (encProd encNat encNat p).length).weaken (.of_le_linear 2 2 fun p => by enc_len)
-  have hcount : ComputableInSpace (fun L => (List.range L).countP fun i => test (i, L))
+  have hcount : ComputableInSpaceWithOutput (fun L => (List.range L).countP fun i => test (i, L))
       encNat encNat (fun L => (encNat L).length) :=
     (countWith hid htest).weaken (.of_le_linear 2 0 fun L => by
       have := Nat.log2_le_self (encNat L).length; omega)
@@ -2381,15 +2381,15 @@ private def berkSliceCircuit (dim bitW : ℕ → ℕ) (isBool : Bool) (mode : �
 
 private theorem linearSpaceCode_berkSliceCircuit (dim bitW : ℕ → ℕ) (isBool : Bool) (mode : ℕ)
     (emptyVal : Bool)
-    (hdim_sp : ComputableInSpace dim encNat encNat fun L => (encNat L).length)
-    (hbitW_sp : ComputableInSpace bitW encNat encNat fun L => (encNat L).length) :
+    (hdim_sp : ComputableInSpaceWithOutput dim encNat encNat fun L => (encNat L).length)
+    (hbitW_sp : ComputableInSpaceWithOutput bitW encNat encNat fun L => (encNat L).length) :
     LinearSpaceCode (berkSliceCircuit dim bitW isBool mode emptyVal) encNat encOp := by
   let stride (L : ℕ) : ℕ := if isBool then 1 else bitW L + 1
   let width (L : ℕ) : ℕ := detWordWidth (dim L) (bitW L)
   let valid (L : ℕ) : Bool := decide (0 < L ∧ dim L * dim L * stride L = L)
-  have hW_sp : ComputableInSpace width encNat encNat fun L => (encNat L).length := by
+  have hW_sp : ComputableInSpaceWithOutput width encNat encNat fun L => (encNat L).length := by
     space [width, detWordWidth]
-  have hval_sp : ComputableInSpace valid encNat encBool fun L => (encNat L).length := by
+  have hval_sp : ComputableInSpaceWithOutput valid encNat encBool fun L => (encNat L).length := by
     cases isBool <;> space [valid, stride]
   have hinp : LinearSpaceCodeOn (fun L => True ∧ valid L = true)
       (fun L h => berkSliceInput isBool L (dim L) (bitW L) (width L) (of_decide_eq_true h.2).2)
@@ -2453,7 +2453,7 @@ private theorem linearSpaceCode_berkSliceCircuit (dim bitW : ℕ → ℕ) (isBoo
       (fun L => True ∧ valid L = false)
       (fun L _ => Circuit.oneGate (Op.const (if L = 0 then emptyVal else false)) Fin.elim0)
       encNat encOp := by
-    have hz : ComputableInSpace (fun L : ℕ => decide (L = 0)) encNat encBool
+    have hz : ComputableInSpaceWithOutput (fun L : ℕ => decide (L = 0)) encNat encBool
         fun L => (encNat L).length := by space
     refine (LinearSpaceCodeOn.dite (P := fun L => True ∧ valid L = false) hz
       (LinearSpaceCodeOn.oneGate (σ := signature) (Op.const emptyVal) (fun _ _ => Fin.elim0)
@@ -2533,8 +2533,8 @@ private theorem berkLang_mem_LogspaceUniformNC_two
     (hdim0 : dim 0 = 0)
     (hdim_le : ∀ L, dim L ≤ L + 1)
     (hbitW_le : ∃ B : ℕ, ∀ L, bitW L ≤ L + B)
-    (hdim_sp : ComputableInSpace dim encNat encNat fun L => (encNat L).length)
-    (hbitW_sp : ComputableInSpace bitW encNat encNat fun L => (encNat L).length)
+    (hdim_sp : ComputableInSpaceWithOutput dim encNat encNat fun L => (encNat L).length)
+    (hbitW_sp : ComputableInSpaceWithOutput bitW encNat encNat fun L => (encNat L).length)
     (hbool_b : isBool = true → ∀ L, bitW L = 1) :
     Lang ∈ LogspaceUniformNC 2 := by
   obtain ⟨Bw, hBw⟩ := hbitW_le

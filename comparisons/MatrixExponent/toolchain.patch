@@ -1,0 +1,706 @@
+--- a/OAI/LinearAlgebra/MatrixExponent/Assembly/FreezeInput/Retain.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Assembly/FreezeInput/Retain.lean
+@@ -189,6 +189,10 @@
+         (fun z => .inr (down z.1, j, .inl z.2)) (fun _ _ => rfl)
+     have records := (table.pair block).comp (Cheap.lookup F n k U hn hu)
+-    exact (near.pair records).zip.comp
+-      (Cheap.map (fun _ => _) (fun _ => Match.read_one F (.addr l) (by omega) (by simpa) hd))
++    have read := Match.read_one F (.addr l) (Nat.lt_two_pow_self.le.trans hd)
++      ((Format.width_addr l).le.trans hl) hd
++    have gather := Cheap.map (h := n) (A := .pair (.addr d) U) (D := .addr l)
++      (fun _ x => x.2 x.1) (fun _ => read)
++    have out := (near.pair records).zip.comp gather
++    exact out
+   let Z := Format.vec p (.vec n (.addr l))
+   let W := Format.vec a (.vec p (.addr l))
+--- a/OAI/LinearAlgebra/MatrixExponent/Assembly/Group/ChildPaths.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Assembly/Group/ChildPaths.lean
+@@ -29,5 +29,5 @@
+     have net := (Install.BNet.any F (B d)).pull (fun i => (i, ()))
+     unfold Circuit
+-    convert net using 1 <;> try rfl
++    convert net using 1
+     · funext a i
+       change decide (∃ j, a (j, ()) = true) = _
+--- a/OAI/LinearAlgebra/MatrixExponent/Assembly/Reset/Raw/Local.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Assembly/Reset/Raw/Local.lean
+@@ -227,5 +227,6 @@
+
+ private def port (q : U.End v x) :=
+-  dropSlot a U.Z.lo (v, x) (portOf _ _ _ _ _ _ Y U.delivery.agree U.delivery.slot q)
++  dropSlot a U.Z.lo (v, x) (portOf U.Z.leaf (demands U.G).point U.Z.good U.Z.link U.Z.outlet
++    (fun z => U.Z.capacity z.1) Y U.delivery.agree U.delivery.slot q)
+
+ private theorem port_key (q : U.End v x) :
+--- a/OAI/LinearAlgebra/MatrixExponent/Assembly/Restore/Answer.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Assembly/Restore/Answer.lean
+@@ -597,5 +597,9 @@
+   have hb := h.kind true
+   rcases e with e|i|j <;> rcases g with e'|i'|j' <;>
+-    first | exact .inl ⟨_, _, rfl, rfl⟩ | exact .inr ⟨_, _, rfl, rfl, rfl⟩ | cases ha <;> cases hb
++    first
++    | exact .inl ⟨_, _, rfl, rfl⟩
++    | exact .inr ⟨_, _, rfl, rfl, rfl⟩
++    | exact Bool.noConfusion ha
++    | exact Bool.noConfusion hb
+
+ theorem Link.turns (h : X.Link Y e g) : X.route.turns e = Y.route.turns g := by
+--- a/OAI/LinearAlgebra/MatrixExponent/Assembly/Restore/Travel.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Assembly/Restore/Travel.lean
+@@ -336,6 +336,6 @@
+     (C).turns e = (C).turns e' ∧ (C).node e = (C).node e' := by
+   rcases e with e|i|j <;> rcases e' with e'|i'|j' <;>
+-    first | exact (Sum.inl_ne_inr hv).elim | exact (Sum.inr_ne_inl hv).elim |
+-      exact (Sum.inl_ne_inr hw).elim | exact (Sum.inr_ne_inl hw).elim | skip
++    try first | exact (Sum.inl_ne_inr hv).elim | exact (Sum.inr_ne_inl hv).elim |
++      exact (Sum.inl_ne_inr hw).elim | exact (Sum.inr_ne_inl hw).elim
+   · have es : G.diagram.source e = G.diagram.source e' := Sum.inl.inj hv
+     have et : G.diagram.target e = G.diagram.target e' := Sum.inl.inj hw
+--- a/OAI/LinearAlgebra/MatrixExponent/Assembly/Template/Sweep.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Assembly/Template/Sweep.lean
+@@ -144,5 +144,5 @@
+   constructor
+   · intro h
+-    by_contra! hc
++    by_contra hc
+     have hz : D.load (D.counter r i j) = 0 := by
+       rw [s.amount]
+--- a/OAI/LinearAlgebra/MatrixExponent/BatchDescent/Encoded.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/BatchDescent/Encoded.lean
+@@ -38,5 +38,5 @@
+   have hs : (Nat.clog 2 w : ℝ) ≤ C * Real.log w := by
+     have hn : (2 : ℝ) ^ (Nat.clog 2 w).pred ≤ w := by
+-      exact_mod_cast (Nat.pow_pred_clog_lt_self (b := 2) (by decide) hw).le
++      exact_mod_cast (Nat.pow_pred_clog_lt_self 2 hw).le
+     have hl := Real.log_le_log (by positivity) hn
+     rw [Real.log_pow] at hl
+--- a/OAI/LinearAlgebra/MatrixExponent/BatchDescent/Transform.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/BatchDescent/Transform.lean
+@@ -381,5 +381,5 @@
+       if sortTree j y = sortTree j (Tagged.mapRows (reverse H z) j y) then 1 else 0
+     simp only [sorted_iff, Tagged.flatten_mapRows, hy, paired]
+-    first | rfl | split <;> simp_all
++    split <;> simp_all
+
+ theorem packet (hj : w ≤ j) (hj' : j ≤ 2 * w) (hu : 3 ≤ u)
+--- a/OAI/LinearAlgebra/MatrixExponent/Coloring/Run.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Coloring/Run.lean
+@@ -514,4 +514,6 @@
+   exact Nat.pow_le_pow_left (by ring_nf; omega) n
+
++-- The compiler evaluates the nested chart expressions during kernel conversion.
++set_option maxHeartbeats 600000 in
+ theorem run_cheap (inv : (B h → B h) → (B h → B h))
+     (hi : Cheap F h h (Perm h) (Perm h) inv 100)
+--- a/OAI/LinearAlgebra/MatrixExponent/Coloring/VectorSort.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Coloring/VectorSort.lean
+@@ -2,5 +2,5 @@
+ import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+ import Mathlib.Data.Fin.Tuple.Sort
+-import Mathlib.Data.Prod.Lex
++import Mathlib.Order.Prod.Lex.Basic
+ import Mathlib.Algebra.Ring.Parity
+ import OAI.LinearAlgebra.MatrixExponent.Coloring.Vector
+--- a/OAI/LinearAlgebra/MatrixExponent/CompareExchange.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/CompareExchange.lean
+@@ -1,4 +1,4 @@
+ import OAI.LinearAlgebra.MatrixExponent.FunctionNetwork
+-import Mathlib.Data.Prod.Lex
++import Mathlib.Order.Prod.Lex.Basic
+
+ /-!
+--- a/OAI/LinearAlgebra/MatrixExponent/Control/Named.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Control/Named.lean
+@@ -45,5 +45,5 @@
+   · simp only [flip, he, lt_self_iff_false, true_and, false_or, true_implies]
+     cases x : i.2 <;> cases y : j.2 <;> simp [x, y] at *
+-    all_goals exact (by decide : ¬(true ≤ false)) hb
++    exact (by decide : ¬(true ≤ false)) hb
+
+ private theorem agree_iff {h : ℕ} (xs : List (Val (entry h))) (hs : xs.Pairwise (· ≤ ·)) :
+--- a/OAI/LinearAlgebra/MatrixExponent/Diagonal/AlphabetCode.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Diagonal/AlphabetCode.lean
+@@ -1,5 +1,5 @@
+ import OAI.LinearAlgebra.MatrixExponent.Diagonal.Cuts
+ import OAI.LinearAlgebra.MatrixExponent.Spectral.Packets
+-import Mathlib.Data.Sigma.Order
++import Mathlib.Order.Sigma
+
+ section
+--- a/OAI/LinearAlgebra/MatrixExponent/Install/Weight.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Install/Weight.lean
+@@ -237,5 +237,5 @@
+   | zero =>
+     have k := (h 0).rename (Equiv.uniqueProd I (Fin 1)).symm (Equiv.uniqueProd J (Fin 1)).symm
+-    convert k using 1 <;> try rfl
++    convert k using 1
+     · funext x ⟨i, j⟩
+       rw [Fin.eq_zero i]
+@@ -270,5 +270,5 @@
+   | succ n ih =>
+     have gate := DNet.table F (.pair .bit .bit) .bit (fun x => x.1 || x.2) (by decide)
+-    convert ((DNet.id F .bit).par ih).comp gate using 1 <;> try rfl
++    convert ((DNet.id F .bit).par ih).comp gate using 1
+     · funext x
+       apply Bool.eq_iff_iff.mpr
+--- a/OAI/LinearAlgebra/MatrixExponent/Lookup/Scan.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Lookup/Scan.lean
+@@ -112,7 +112,5 @@
+     have both := DNet.table F (.pair .bit .bit) .bit (fun x => x.1 && x.2) (by decide)
+     have h := ((head.par ih).pre (.middle .bit (word n) .bit (word n))).comp both
+-    convert h.mono (n := 2 * (n + 1) + 1) (by omega) using 1
+-    funext ⟨x, y⟩
+-    simp [Prod.ext_iff]
++    exact h.mono (n := 2 * (n + 1) + 1) (by omega)
+
+ private theorem step_net (a : Wire) :
+--- a/OAI/LinearAlgebra/MatrixExponent/Packing/Suffix.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Packing/Suffix.lean
+@@ -557,5 +557,5 @@
+   let s := 64 * n
+   have hn : 1 ≤ n := Nat.clog_pos (by decide) (by omega)
+-  have hpred : 2 ^ (n - 1) < 2 * D := Nat.pow_pred_clog_lt_self (by decide) (by omega)
++  have hpred : 2 ^ (n - 1) < 2 * D := Nat.pow_pred_clog_lt_self 2 (by omega)
+   have hpow : 2 ^ n ≤ 4 * D := by
+     rw [← Nat.sub_add_cancel hn, pow_succ]
+--- a/OAI/LinearAlgebra/MatrixExponent/Packing/TetherHost.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Packing/TetherHost.lean
+@@ -42,5 +42,5 @@
+   by_cases he : w = 1
+   · subst w; decide
+-  have h := Nat.pow_pred_clog_lt_self (by decide : 1 < 2) (by omega : 1 < w)
++  have h := Nat.pow_pred_clog_lt_self 2 (by omega : 1 < w)
+   rw [Nat.pred_eq_sub_one] at h
+   have hp := Nat.clog_pos (by decide : 1 < 2) (by omega : 1 < w)
+--- a/OAI/LinearAlgebra/MatrixExponent/Processor/Skip.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Processor/Skip.lean
+@@ -80,5 +80,5 @@
+     ((c.serial u v).symm x).val =
+       start (c.widthAt u v) (c.label x).1 + (c.label x).2.val :=
+-  serial_rank _ _ (c.blockEquiv u v x)
++  serial_rank _ (Fintype.card_congr (c.blockEquiv u v).symm) (c.blockEquiv u v x)
+
+ end Channels
+--- a/OAI/LinearAlgebra/MatrixExponent/Radix/Short.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Radix/Short.lean
+@@ -537,5 +537,5 @@
+   intro h
+   induction h using Nat.strong_induction_on with
+-  | h h ih =>
++  | ind h ih =>
+     intro v hh hv
+     have hh' : 1 ≤ (h : ℝ) := by exact_mod_cast hh
+--- a/OAI/LinearAlgebra/MatrixExponent/Rectangle/Dual.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Rectangle/Dual.lean
+@@ -48,5 +48,5 @@
+   classical
+   let M := products a b
+-  rw [Matrix.rank_eq_finrank_span_cols]
++  rw [← Matrix.finrank_span_range_col]
+   obtain ⟨v, hv, heq, _⟩ := Submodule.exists_fun_fin_finrank_span_eq F (Set.range M.col)
+   choose e he using hv
+--- a/OAI/LinearAlgebra/MatrixExponent/Rectangle/Face/Contact.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Rectangle/Face/Contact.lean
+@@ -457,5 +457,6 @@
+   have he := h.anti (positive zero_lt_one (inv_pos.mpr hy) (inv_pos.mpr hz)) 0
+     (show 0 < b⁻¹ from inv_pos.mpr hb) (show 0 < a⁻¹ from inv_pos.mpr ha) (inv_anti₀ ha hab)
+-  change D _ - _ ≤ D _ - _ at he
++  change D (Function.update ![1, y⁻¹, z⁻¹] 0 a⁻¹) - a⁻¹ ≤
++    D (Function.update ![1, y⁻¹, z⁻¹] 0 b⁻¹) - b⁻¹ at he
+   simp only [defect, Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
+     Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, update_inv]
+--- a/OAI/LinearAlgebra/MatrixExponent/Rectangle/Minimum/FaceZero.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Rectangle/Minimum/FaceZero.lean
+@@ -139,5 +139,5 @@
+     IntervalIntegrable (fun t => g t / t) volume u T := by
+   apply ContinuousOn.intervalIntegrable_of_Icc hT
+-  exact (hc.mono (fun _ ht => hu.le.trans ht.1)).div continuousOn_id
++  exact (hc.mono (fun t (ht : t ∈ Icc u T) => hu.le.trans ht.1)).div continuousOn_id
+     (fun _ ht => (hu.trans_le ht.1).ne')
+
+@@ -178,5 +178,5 @@
+     apply ContinuousOn.intervalIntegrable_of_Icc hv
+     have hu₀ : 0 < u := by linarith
+-    exact (hc.mono (fun _ ht => hu₀.le.trans ht.1)).div
++    exact (hc.mono (fun t (ht : t ∈ Icc u v) => hu₀.le.trans ht.1)).div
+       (continuousOn_id.sub continuousOn_const) (fun t ht => by change t - a ≠ 0; linarith [ht.1])
+   have hshift : price (fun t => g (t + a)) r T = ∫ t in r + a..T + a, f t := by
+@@ -271,5 +271,5 @@
+   have hC : 0 < C := by
+     apply intervalIntegral.integral_pos (by linarith)
+-    · exact (hc.mono (fun _ hs => ht.le.trans hs.1)).div continuousOn_id
++    · exact (hc.mono (fun s (hs : s ∈ Icc t (2 * t)) => ht.le.trans hs.1)).div continuousOn_id
+         (fun _ hs => (ht.trans_le hs.1).ne')
+     · exact fun s hs => div_nonneg (hn s (ht.trans hs.1).le) (ht.trans hs.1).le
+@@ -347,5 +347,5 @@
+   · apply ContinuousOn.intervalIntegrable_of_Icc hr
+     exact (continuousOn_const.mul (continuousOn_id.inv₀
+-      (fun _ ht => (hu.trans_le ht.1).ne'))).sub continuousOn_const
++      (fun t (ht : t ∈ Icc u r) => (hu.trans_le ht.1).ne'))).sub continuousOn_const
+   · exact (price_integrable (continuous_shift hc ha.le) hu hr).sub (price_integrable hc hu hr)
+   intro t ht
+@@ -495,5 +495,5 @@
+   have hi : IntervalIntegrable (fun t : ℝ => 1 / t ^ 2) volume B T := by
+     apply ContinuousOn.intervalIntegrable_of_Icc hT
+-    exact continuousOn_const.div (continuousOn_id.pow 2) (fun _ ht => pow_ne_zero _ (hB.trans_le ht.1).ne')
++    exact continuousOn_const.div (continuousOn_id.pow 2) (fun _ ht => pow_ne_zero 2 (hB.trans_le ht.1).ne')
+   have hd (t : ℝ) (ht : t ∈ uIcc B T) : HasDerivAt (fun t : ℝ => -1 / t) (1 / t ^ 2) t := by
+     rw [uIcc_of_le hT] at ht
+--- a/OAI/LinearAlgebra/MatrixExponent/Rectangle/Multi/Radial.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Rectangle/Multi/Radial.lean
+@@ -121,5 +121,6 @@
+     have he := congrFun h t
+     have h' : ∑ u ∈ Iio t, x u = ∑ u ∈ Iio t, y u := sum_congr rfl fun u hu => ih u (mem_Iio.mp hu)
+-    simpa [cum, ← Iio_insert, h'] using he
++    simp only [cum, ← Iio_insert, sum_insert (show t ∉ Iio t by simp), h'] at he
++    exact Nat.add_right_cancel he
+
+ private theorem cum_sum (x : ι → Fin m → ℕ) (t : Fin m) :
+--- a/OAI/LinearAlgebra/MatrixExponent/Rectangle/Verification/Geometry/Cuts.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Rectangle/Verification/Geometry/Cuts.lean
+@@ -226,5 +226,5 @@
+     ∃ a, ∀ P ∈ I.minimalPrimes, P < m → comb y a ∉ P := by
+   let t := {P | P ∈ I.minimalPrimes ∧ P < m}
+-  have : Finite ↥t := (I.finite_minimalPrimes_of_isNoetherianRing.subset (fun _ h => h.1)).to_subtype
++  have : Finite ↥t := (I.finite_minimalPrimes_of_isNoetherianRing.subset (fun P (hp : P ∈ t) => hp.1)).to_subtype
+   have hb (P : t) : bad y P.val ≠ ⊤ := by
+     intro e
+--- a/OAI/LinearAlgebra/MatrixExponent/Routing/Control/Keys.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Routing/Control/Keys.lean
+@@ -363,5 +363,5 @@
+     constructor
+     · rintro ⟨hx, _⟩
+-      refine ⟨(), funext fun i => ULift.ext _ _ (funext fun j => Fin.ext ?_)⟩
++      refine ⟨(), funext fun i => ULift.ext (funext fun j => Fin.ext ?_)⟩
+       exact congrFun (congrFun ((init _ z hz ()).trans hx.symm) i) j
+     · rintro ⟨u, rfl⟩
+--- a/OAI/LinearAlgebra/MatrixExponent/Routing/Round.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Routing/Round.lean
+@@ -271,5 +271,6 @@
+   simp only [U, ofPred_and, ofPred_forall]
+   exact (isOpen_iInter_of_finite fun i => isOpen_lt continuous_const (by fun_prop)).inter
+-    (isOpen_biInter_finset fun i _ => isOpen_lt (by fun_prop) continuous_const)
++    (isOpen_biInter_finset fun i _ =>
++      isOpen_lt (((continuous_apply i).sub continuous_const).abs) continuous_const)
+
+ theorem menu_dichotomy [Nonempty I] (T : I → Tensor K S) (hT : ∀ i, T i ≠ 0)
+@@ -838,5 +839,5 @@
+       intro v
+       induction v using Nat.strong_induction_on with
+-      | h v prev =>
++      | ind v prev =>
+         intro z u ht hu
+         by_cases hv : v = 0
+--- a/OAI/LinearAlgebra/MatrixExponent/Shaving/FieldStage.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Shaving/FieldStage.lean
+@@ -45,5 +45,5 @@
+     _ ≤ _ := by
+       apply Real.rpow_le_rpow (by positivity) _ hε.le
+-      exact_mod_cast (Nat.pow_pred_clog_lt_self (b := 2) (by decide) hn).le
++      exact_mod_cast (Nat.pow_pred_clog_lt_self 2 hn).le
+
+ theorem cost_le (C : ℝ) {ε : ℝ} (hε : 0 < ε) :
+@@ -102,5 +102,5 @@
+   have hhi : Q ^ n ≤ h ^ (B + 1) := by
+     rw [show n = n.pred + 1 from (Nat.succ_pred_eq_of_pos hn).symm, pow_succ, pow_succ]
+-    exact Nat.mul_le_mul (Nat.pow_pred_clog_lt_self hQ hl).le hq
++    exact Nat.mul_le_mul (Nat.pow_pred_clog_lt_self Q hl).le hq
+   refine ⟨K, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+     Module.Finite.of_finite, ?_, by rwa [hc], ?_⟩
+--- a/OAI/LinearAlgebra/MatrixExponent/Spectrum/Constrained.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Spectrum/Constrained.lean
+@@ -53,5 +53,6 @@
+       exact ⟨f, ⟨⟨f.map_zero, h1, f.map_add, hf, by simp⟩,
+         mem_iInter₂.mpr fun i hi => hj i (.inl hi)⟩, mem_iInter₂.mpr fun i hi => hj i (.inr hi)⟩
+-    exact hh.mono fun _ h => ⟨h.1.1, h.2⟩
++    obtain ⟨f, hf, hC⟩ := hh
++    exact ⟨f, hf.1, hC⟩
+   have convex : Convex ℝ K := by
+     apply (stateSet_convex (0 : S) 0).inter
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Control/Depth.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Control/Depth.lean
+@@ -854,5 +854,5 @@
+     have fresh : ¬ available n (Sum.inr s.hidden.length : V ⊕ ℕ) := Nat.not_lt.mpr hn
+     have region : x ∈ B := by
+-      by_contra! hh
++      by_contra hh
+       exact fresh (safe x hh _ (by simp [advance]))
+     simp only [advance] at hj
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Control/Reorder.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Control/Reorder.lean
+@@ -34,5 +34,5 @@
+   funext i
+   induction hn : i.val using Nat.strong_induction_on generalizing i with
+-  | h n ih =>
++  | ind n ih =>
+     by_cases named : ∃ s v, a s = some (i, v)
+     · obtain ⟨s, v, hv⟩ := named
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Control/View.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Control/View.lean
+@@ -514,5 +514,5 @@
+       m.Solves P ν := by
+     induction h : m.fuel P using Nat.strong_induction_on generalizing m with
+-    | h n ih =>
++    | ind n ih =>
+       by_cases he : m.n = U
+       · exact Job.expire he
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Coupled.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Coupled.lean
+@@ -734,5 +734,5 @@
+   rw [denominatorPoly, poles_split d c.property, coeff_laurent _ _ _ _ hq,
+     jet_of_dvd _ _ _ _ hq N i hi (local_dvd c a x ys hy N)]
+-  simp [series, Polynomial.finsetSum_coeff, eq_comm]
++  simp [series, eq_comm]
+
+ omit [Field F] in
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Crossing/Form.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Crossing/Form.lean
+@@ -73,5 +73,5 @@
+         simpa only [List.map_cons, List.sum_cons, add_assoc] using hp (y :: zs) (by simp [hz])
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => simpa using BinaryForm.const (1 : R)
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Debit/Legs.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Debit/Legs.lean
+@@ -106,5 +106,4 @@
+ namespace Geo.Raw
+ open SphereScale (Scales size budget q)
+-open private site_load seam_load from OAI.LinearAlgebra.MatrixExponent.Sphere.Layout.Angular
+
+ variable {G} {e : E → ℕ} {thin : Place C → Prop} {selector : K → Prop} {ℓ L B m : ℕ}
+@@ -169,5 +168,4 @@
+ open Packing Finset
+ open scoped Classical
+-open private hits from OAI.LinearAlgebra.MatrixExponent.Sphere.Layout.Load
+
+ variable {F V I : Type} [Field F] {a b : Wire} {d : ℕ}
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/General/Ballot.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/General/Ballot.lean
+@@ -762,5 +762,5 @@
+     obtain ⟨empty, unit⟩ := ih (Nat.le_of_succ_le hi) (Fin.init c) (fun j => hc j.castSucc)
+     obtain ⟨hm, ht⟩ := a.vacant_step _ hF _ ⟨i, hi⟩ _ v empty (hc (Fin.last i))
+-    exact ⟨hm, by rw [localCharge, unit, ht, one_mul]⟩
++    exact ⟨hm, by simp only [localCharge, unit, ht, one_mul]⟩
+
+ theorem total_occupied {V : Type} [Fintype V] (loc : V ↪ B a.m × B a.h)
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/General/Pruned.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/General/Pruned.lean
+@@ -88,5 +88,5 @@
+   rw [wd_word, bitOrder_val, Nat.add_assoc]
+   congr 1
+-  exact Processor.serial_rank _ _ (toLex i)
++  exact Processor.serial_rank P.width (by simp [size]) (toLex i)
+
+ theorem monotone (i j : P.Port) (h : P.number i ≤ P.number j) : P.block i ≤ P.block j := by
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Layout/Angular.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Layout/Angular.lean
+@@ -22,5 +22,5 @@
+
+ include hr s ha hM in
+-private theorem seam_load (v : V) :
++theorem seam_load (v : V) :
+     push S.src (seamWidth C e) v + push S.dst (seamWidth C e) v ≤ 5 * (budget g : ℝ) ^ 2 * D * T := by
+   let c := 5 * (budget g : ℝ) * D * T
+@@ -40,5 +40,5 @@
+ include hr s ha hb hM
+
+-private theorem site_load (v : V) (f : Place C → ℝ) (hf : ∀ i, f i ≤ legWidth C i)
++theorem site_load (v : V) (f : Place C → ℝ) (hf : ∀ i, f i ≤ legWidth C i)
+     (A : ℝ) (hA : 0 ≤ A) (h : ∀ i, ¬thin i → f i ≤ A) :
+     ∑ j, f ⟨v, j⟩ ≤ (budget g : ℝ) ^ 2 * D * T + (D : ℝ) ^ 5 * A := by
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Layout/Load.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Layout/Load.lean
+@@ -32,5 +32,5 @@
+   exact ite_eq_right (fun h => hj (congrArg (fun x => x.2.1) h))
+
+-private theorem hits (s : Relay G.V d) :
++theorem hits (s : Relay G.V d) :
+     H.route.hits (.inr s) =
+       (∑ e, if H.side (G.src e) (G.dst e) s.2.1 = s then G.width e else 0) +
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Layout/Trie.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Layout/Trie.lean
+@@ -59,5 +59,5 @@
+   exact T.inject v h.choose_spec.1 hw h.choose_spec.2
+
+-private def mask (c : Address d) (j : ℕ) : Address d :=
++def mask (c : Address d) (j : ℕ) : Address d :=
+   fun i => if i.val < j then c i else false
+
+@@ -71,8 +71,8 @@
+   simp [address, h]
+
+-private def up (v : V) (j : Fin (d + 1)) (c : Address d) : Node V d :=
++def up (v : V) (j : Fin (d + 1)) (c : Address d) : Node V d :=
+   Fin.cases (.inl v) (fun i => .inr (v, i.castSucc, if T.frozen v then c else mask c i)) j
+
+-private def down (v : V) (j : Fin (d + 1)) (c : Address d) (b : Bool) : Node V d :=
++def down (v : V) (j : Fin (d + 1)) (c : Address d) (b : Bool) : Node V d :=
+   Fin.lastCases (.inr (T.branch (T.peer v c) v (Fin.last d)))
+     (fun i => .inr (v, i.succ, if T.frozen v then c else Function.update c i b)) j
+@@ -103,5 +103,5 @@
+       split_ifs <;> first | rfl | omega
+
+-private def possible : Node V d → Finset (Node V d)
++def possible : Node V d → Finset (Node V d)
+   | .inl v => if T.frozen v then univ.image (fun c : Address d => .inr (v, 0, c))
+     else {.inr (v, 0, fun _ => false)}
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Plant/Decoded.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Plant/Decoded.lean
+@@ -39,5 +39,5 @@
+     wick k (xs ++ ys) = wick k xs * wick k ys := by
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => simp
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Print/Children/Traces.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Print/Children/Traces.lean
+@@ -9,5 +9,4 @@
+ namespace OAI.LinearAlgebra.MatrixExponent.Sphere.Print.Children
+ open Classical OAI.LinearAlgebra.MatrixExponent.Sphere.Layout
+-open private Trie.possible Trie.up Trie.down Trie.mask from OAI.LinearAlgebra.MatrixExponent.Sphere.Layout.Trie
+
+ variable {V : Type} {d : ℕ}
+@@ -808,5 +807,5 @@
+     forall₂_congr fun e he => by rw [h e (s.incident _ _ he)]
+   have hv : (s.reads v).filterMap f = (s.reads v).filterMap g :=
+-    List.filterMap_congr fun e he => h e (s.incident _ _ he)
++    List.filterMap_congr rfl fun e he => h e (s.incident _ _ he)
+   simp only [Order.Script.localValue, hc, hr, hv]
+
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Print/Pins.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Print/Pins.lean
+@@ -112,5 +112,5 @@
+   have he : ((p.reads v).map q).filterMap (fun c => c.read x y) = (p.reads v).filterMap f := by
+     rw [List.filterMap_map]
+-    exact List.filterMap_congr fun i hi => h i (p.incident _ _ hi)
++    exact List.filterMap_congr rfl fun i hi => h i (p.incident _ _ hi)
+   change render _ _ _ x y = _
+   unfold render localValue
+@@ -467,5 +467,5 @@
+   have ht : (∀ i ∈ xs, f i ≠ none) ↔ ∀ i ∈ xs, g i ≠ none :=
+     forall₂_congr fun i hi => by rw [h i hi]
+-  simp only [operation, ht, List.filterMap_congr h]
++  simp only [operation, ht, List.filterMap_congr rfl h]
+
+ private theorem test_cons (a b : α) (l : List α) (x y : List Bool) :
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Private/Preparation.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Private/Preparation.lean
+@@ -4,5 +4,5 @@
+ import Mathlib.Algebra.Polynomial.Reverse
+ import Mathlib.Data.List.Sort
+-import Mathlib.Data.Prod.Lex
++import Mathlib.Order.Prod.Lex.Basic
+ import Mathlib.LinearAlgebra.Finsupp.LinearCombination
+ import OAI.LinearAlgebra.MatrixExponent.Spectral.Placements
+@@ -54,5 +54,5 @@
+     wickAux k n xs = wick k xs := by
+   induction n using Nat.strong_induction_on generalizing xs with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => simp [wickAux, wick]
+@@ -123,5 +123,5 @@
+ theorem wick_odd {xs : List α} (h : xs.length % 2 = 1) : wick k xs = 0 := by
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => simp at h
+@@ -155,5 +155,5 @@
+     wick k (p ++ y :: x :: s) = -wick k (p ++ x :: y :: s) := by
+   induction hn : p.length using Nat.strong_induction_on generalizing p s with
+-  | h n ih =>
++  | ind n ih =>
+     cases p with
+     | nil =>
+@@ -181,5 +181,5 @@
+     wick k (p ++ x :: x :: s) = 0 := by
+   induction hn : p.length using Nat.strong_induction_on generalizing p s with
+-  | h n ih =>
++  | ind n ih =>
+     cases p with
+     | nil => simp only [List.nil_append, wick_two, diag, zero_mul, contract_square, sub_self]
+@@ -246,5 +246,5 @@
+     wick (fun x y => c * k x y) xs = c ^ (xs.length / 2) * wick k xs := by
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs with
+-  | h n ih =>
++  | ind n ih =>
+     match xs with
+     | [] => subst n; simp
+@@ -296,5 +296,5 @@
+     partialAux k n P xs = partialWick k P xs := by
+   induction n using Nat.strong_induction_on generalizing xs P with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => cases n <;> rfl
+@@ -342,5 +342,5 @@
+       c * partialWick k P xs - partialWick k Q xs := by
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs P Q with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => rfl
+@@ -359,5 +359,5 @@
+     partialWick k (contract f P) xs = contract f (partialWick k P) xs := by
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs P with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => rfl
+@@ -376,5 +376,5 @@
+     wick (fun x y => k x y + l x y) xs = partialWick k (wick l) xs := by
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => rfl
+@@ -422,5 +422,5 @@
+       partialWick k (fun s => partialWick k (fun t => P (s ++ t)) ys) xs := by
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs P with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => rfl
+@@ -455,5 +455,5 @@
+     partialWick k P xs = partialWick k Q xs := by
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs P Q with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => exact h [] (by simp) rfl
+@@ -491,5 +491,5 @@
+     wick k (xs.map f) = wick (fun x y => k (f x) (f y)) xs := by
+   induction h : xs.length using Nat.strong_induction_on generalizing xs with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => rfl
+@@ -561,5 +561,5 @@
+         simpa only [weight_cons, add_assoc] using hp (y :: zs) (by simp [hz])
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => simpa [weight, energy] using h₁
+@@ -727,5 +727,5 @@
+     (fun i => partialWick k (P i) xs) ∈ M := by
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs P with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => exact h [] (by simp)
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Seam.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Seam.lean
+@@ -28,5 +28,5 @@
+     wick (fun x y => f x * f y * k x y) xs = (xs.map f).prod * wick k xs := by
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => simp
+@@ -49,5 +49,5 @@
+     (h : ∀ x ∈ xs, ∀ y ∈ xs, k x y = l x y) : wick k xs = wick l xs := by
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => rfl
+@@ -71,5 +71,5 @@
+     f (wick k xs) = wick (fun x y => f (k x y)) xs := by
+   induction hn : xs.length using Nat.strong_induction_on generalizing xs with
+-  | h n ih =>
++  | ind n ih =>
+     cases xs with
+     | nil => simp
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/Surface/Cardinality.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/Surface/Cardinality.lean
+@@ -450,5 +450,5 @@
+       (hdecr : y.potential U ≤ n) : Terms P good (k ^ n) (y.value P) := by
+     induction n using Nat.strong_induction_on generalizing y with
+-    | h n ih =>
++    | ind n ih =>
+       by_cases stop : y.Stopped
+       · exact (Terms.one (good := good) ⟨hy, valid, stop⟩).mono (pow_pos hk _)
+--- a/OAI/LinearAlgebra/MatrixExponent/Sphere/TableMotion.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Sphere/TableMotion.lean
+@@ -369,5 +369,5 @@
+     (weight xs / 2) 0 hq hB j
+   have hA : (X - Polynomial.C (z ^ (p ^ l))) ^ (weight xs / 2) * q = denominatorPoly A xs :=
+-    (poles_split _ ha).symm
++    (poles_split (fun _ => weight xs / 2) ha).symm
+   simpa only [hA, pow_zero, one_mul, pairedCoeff, sphereCoeff] using h
+
+@@ -612,6 +612,6 @@
+   have h₂ : q₂.eval z ≠ 0 := poles_eval _ (notMem_erase _ _)
+   have h := coupled_coeff p l z (numerator A u) (numerator B v) q₁ q₂ d e h₁ h₂ j
+-  have ha : (X - C (z ^ (p ^ l))) ^ d * q₁ = denominatorPoly A u := (poles_split _ hA).symm
+-  have hb : (X - C z) ^ e * q₂ = denominatorPoly B v := (poles_split _ hB).symm
++  have ha : (X - C (z ^ (p ^ l))) ^ d * q₁ = denominatorPoly A u := (poles_split (fun _ => d) hA).symm
++  have hb : (X - C z) ^ e * q₂ = denominatorPoly B v := (poles_split (fun _ => e) hB).symm
+   dsimp only at h
+   rw [ha, hb] at h
+--- a/OAI/LinearAlgebra/MatrixExponent/Tagged/Array.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Tagged/Array.lean
+@@ -1,4 +1,4 @@
+ import OAI.LinearAlgebra.MatrixExponent.AdjacentDuplicates
+-import Mathlib.Data.Prod.Lex
++import Mathlib.Order.Prod.Lex.Basic
+ import OAI.LinearAlgebra.MatrixExponent.BitonicMerge
+ import OAI.LinearAlgebra.MatrixExponent.Diagram.Permute
+--- a/OAI/LinearAlgebra/MatrixExponent/Transcript/RAM/Calls.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Transcript/RAM/Calls.lean
+@@ -501,5 +501,5 @@
+       then (1 : F) else 0) ≠ 0 at h'
+     rw [tape_layout] at h'
+-    by_contra! hn
++    by_contra hn
+     exact h' (ite_eq_right hn)
+   · intro i
+--- a/OAI/LinearAlgebra/MatrixExponent/Transcript/Seats.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Transcript/Seats.lean
+@@ -49,5 +49,5 @@
+ theorem pow_clog_le_twice {x : ℕ} (hx : 0 < x) : 2 ^ Nat.clog 2 x ≤ 2 * x := by
+   by_cases h : 1 < x
+-  · have hlt := Nat.pow_pred_clog_lt_self (b := 2) (by decide) h
++  · have hlt := Nat.pow_pred_clog_lt_self 2 h
+     have hpos : 0 < Nat.clog 2 x := Nat.clog_pos (by decide) h
+     rw [show Nat.clog 2 x = (Nat.clog 2 x).pred + 1 from (Nat.succ_pred_eq_of_pos hpos).symm, pow_succ']
+--- a/OAI/LinearAlgebra/MatrixExponent/Upper/Tensor/Flattening.lean
++++ b/OAI/LinearAlgebra/MatrixExponent/Upper/Tensor/Flattening.lean
+@@ -200,9 +200,9 @@
+         Module.finrank Coeff
+           ((LinearMap.range A.mulVecLin).prod (LinearMap.range B.mulVecLin)) :=
+-      (e.ofSubmodules _ _ hmap).finrank_eq
++      (Matrix.finrank_range_mulVecLin _).symm.trans (e.ofSubmodules _ _ hmap).finrank_eq
+     _ = Module.finrank Coeff
+         ((LinearMap.range A.mulVecLin) × (LinearMap.range B.mulVecLin)) :=
+       ep.finrank_eq
+-    _ = A.rank + B.rank := Module.finrank_prod
++    _ = A.rank + B.rank := by rw [Module.finrank_prod, Matrix.finrank_range_mulVecLin, Matrix.finrank_range_mulVecLin]
+
+ /-- The cross rows of a full tensor direct sum are all zero; removing exactly
+--- a/OAI/LinearAlgebra/MatrixMultiplication/Tensor/ComplexTensor.lean
++++ b/OAI/LinearAlgebra/MatrixMultiplication/Tensor/ComplexTensor.lean
+@@ -295,5 +295,5 @@
+       BorderRankAtMost (Tensor.product T' S) (r * s)} :=
+     isClosed_closure.preimage (continuous_product_left S)
+-  exact closure_minimal hexact hclosed hT
++  exact closure_minimal (s := {T' : Tensor ℂ X Y Z | RankAtMost T' r}) (fun {T'} h => hexact T' h) hclosed hT
+
+ theorem BorderRankAtMost.of_degeneration [Fintype X] [Fintype Y] [Fintype Z]
+--- a/OAI/LinearAlgebra/TensorSpectrum/TagEntropy.lean
++++ b/OAI/LinearAlgebra/TensorSpectrum/TagEntropy.lean
+@@ -189,6 +189,7 @@
+   have hcprod : 0 < ∏ i, (c i) ^ (q i) :=
+     Finset.prod_pos (fun i _ => Real.rpow_pos_of_pos (hc i) (q i))
+-  apply Real.log_injOn_pos (Finset.prod_pos (fun i _ => hfactor_pos i))
+-    (mul_pos (Real.exp_pos _) hcprod)
++  refine Real.log_injOn_pos ?_ ?_ ?_
++  · exact Finset.prod_pos (s := Finset.univ) (fun i _ => hfactor_pos i)
++  · exact mul_pos (Real.exp_pos _) hcprod
+   calc
+     Real.log (∏ i, (c i / (q i) ^ p) ^ (q i)) =

@@ -51,8 +51,8 @@ generating-function bound, motivated by the geometric thresholds in Appendix A.3
   `Cslib.logb_choose_sub_logb_sub_three_mul_choose_sub_le`: power and base-2 logarithm bounds for
   individual binomial coefficients and binomial differences.
 * `Cslib.log_add_choose_le_two_mul_sqrt`: `log C(m + n, n) ≤ 2 √(m n)` in natural logarithms, a
-  step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026], tracked in #8325 (the paper's
-  Fact 2.1, §2, p. 11).
+  step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026], proved as
+  `Cslib.Query.exists_msf_program_countQueries_le` (the paper's Fact 2.1, §2, p. 11).
 * `Real.exists_one_le_and_mul_pow_le_pow`: a polynomial is eventually below an exponential with base
   `r > 1`.
 

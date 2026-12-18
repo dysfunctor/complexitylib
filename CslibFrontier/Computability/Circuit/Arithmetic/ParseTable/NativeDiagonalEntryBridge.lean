@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeModularColumn
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BinaryColumn
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeBorderDiagonalInput
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalGuardJobColumn
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryWords
@@ -25,6 +25,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
+open Turing.SignedReplay.PrivateBatch
 open FiniteField.Laurent
 
 open Turing.MultiTapeTM.Universal

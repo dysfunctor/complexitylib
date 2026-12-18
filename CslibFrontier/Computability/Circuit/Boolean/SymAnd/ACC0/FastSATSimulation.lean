@@ -79,7 +79,7 @@ machine decider `decideSAT` deciding `SAT` on valid circuits of encoding length 
     (Valid : α → Prop) (SAT : Set α) : Prop :=
   ∃ (ε δ c₀ : ℝ), 0 < ε ∧ ε < δ ∧ δ < 1 ∧ 0 < c₀ ∧
     ∃ (decideSAT : α → Bool) (T S : α → ℕ),
-      ComputableInO decideSAT encC encBool T S ∧
+      ComputableInOWithOutput decideSAT encC encBool T S ∧
       (∀ c, Valid c → ((encC c).length : ℝ) ≤ (2 : ℝ) ^ ((vars c : ℝ) ^ ε) →
         (decideSAT c = true ↔ c ∈ SAT)) ∧
       ∃ M : ℕ, ∀ c, Valid c → ((encC c).length : ℝ) ≤ (2 : ℝ) ^ ((vars c : ℝ) ^ ε) →
@@ -114,7 +114,7 @@ private theorem eventually_poly_mul_two_pow_nthRoot_le {r_w : ℕ} (hr : 0 < r_w
 most `C * (|x| + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w |x|)`. -/
 theorem exists_computableInO_two_pow_nthRoot (r_w k b : ℕ) :
     ∃ (T S : List Bool → ℕ) (C d : ℕ),
-      ComputableInO (fun x : List Bool => k * 2 ^ Nat.nthRoot r_w x.length + b)
+      ComputableInOWithOutput (fun x : List Bool => k * 2 ^ Nat.nthRoot r_w x.length + b)
         encBits encUnary T S ∧
       ∀ x : List Bool, T x ≤ C * (x.length + 1) ^ d * 2 ^ (d * Nat.nthRoot r_w x.length) := by
   have hnr (m : ℕ) : Nat.nthRoot r_w m ≤ m + 1 := by
@@ -131,7 +131,7 @@ theorem exists_computableInO_two_pow_nthRoot (r_w k b : ℕ) :
     (fun t : ℕ => k * t + b) encUnary encUnary).exists_computableInO
   obtain ⟨Cm, dm, hTm_le⟩ := hTm.exists_le
   refine ⟨_, _, Cr + 2 + Cm * 2 ^ dm, dr + dm + 1,
-    hmO.comp (ComputableInO.unary_two_pow.comp hrootO), fun x => ?_⟩
+    hmO.comp (ComputableInOWithOutput.unary_two_pow.comp hrootO), fun x => ?_⟩
   set n := x.length with hn
   set P := 2 ^ Nat.nthRoot r_w n with hP
   set E := (n + 1) ^ (dr + dm + 1) * 2 ^ ((dr + dm + 1) * Nat.nthRoot r_w n)
@@ -177,7 +177,7 @@ theorem exists_ntime_of_padded_unsat_of_fastSAT {α : Type*} {encC : α ↪ List
     ∃ (r_w : ℕ) (δ c₀ : ℝ), 0 < r_w ∧ 0 < δ ∧ δ < 1 ∧ 0 < c₀ ∧
       ∀ {ℓ Sℓ : List Bool → ℕ} (g : List Bool × List Bool → α)
         (L : Set (List Bool)) (a c : ℕ),
-        ComputableInO ℓ encBits encUnary
+        ComputableInOWithOutput ℓ encBits encUnary
           (fun x => a * ((x.length + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w x.length))) Sℓ →
         ComputableInPolyTime g (encProd encBits encBits) encC →
         (∀ x w, w.length = ℓ x → (encProd encBits encBits (x, w)).length + 1 ≤
@@ -240,7 +240,7 @@ theorem exists_ntime_of_padded_unsat_of_fastSAT {α : Type*} {encC : α ↪ List
     Tg p + if p.1.length < M₀ then Tf p else Tc p + T_sat (g p)
   have hVO := hguardO.iteDecide hfinO (hSAT_O.comp hpadO).not'
   simp only [decide_eq_true_eq] at hVO
-  change ComputableInO V _ _ verifyTime _ at hVO
+  change ComputableInOWithOutput V _ _ verifyTime _ at hVO
   have hlang : {x | ∃ w : List Bool, w.length = ℓ x ∧ V (x, w) = true} = L := by
     ext x
     by_cases hx : x.length < M₀

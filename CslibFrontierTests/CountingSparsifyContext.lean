@@ -53,8 +53,8 @@ example (N : ℕ) : ((stepWith (fun _ : ℕ => countingThreshold 2) 2 (fun x => 
 
 /-- One step for a runtime base `M` given in binary, with any leaf counter certificate. -/
 example {g : ℕ × CNF ℕ → ℕ} {t s : ℕ × CNF ℕ → ℕ}
-    (hg : ComputableInO g (encProd encNat encCNF) encNat t s) (K : ℕ) :
-    ∃ d, ComputableInO (stepWith (fun c => countingThreshold c) K g)
+    (hg : ComputableInOWithOutput g (encProd encNat encCNF) encNat t s) (K : ℕ) :
+    ∃ d, ComputableInOWithOutput (stepWith (fun c => countingThreshold c) K g)
       (encProd encNat encState)
       (encProd encNat encState)
       (fun x => ((encProd encNat encState x).length + 1) ^ d +

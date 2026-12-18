@@ -31,6 +31,7 @@ This module connects the local directory-tape coefficient identity (`B2`) to the
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
+open Turing.SignedReplay.PrivateBatch
 open Turing Turing.MultiTapeTM Universal
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.BinaryChoice
 open Cslib.WordRAM.RegisterTrace.Compiler

@@ -44,9 +44,9 @@ Formalization after [Rossman2008] (background references [Immerman1999], [Libkin
 * **Circuit model, depth, & graph encoding**: `exists_circuit_graphExpansion_computes`
   (`CslibFrontier/Computability/Circuit/Boolean/FirstOrder/FiniteVariable.lean`) compiles any
   `v`-variable formula on graphs encoded via `graph` / `toBitString_edgeEquiv` (`edgeCount n`
-  inputs) into a canonical `Circuit Unbounded.signature (edgeCount n) 1` of size
-  `≤ 2 * formulaSize φ * n ^ v` and `n`-independent `andOrCost` depth `≤ andOrDepth φ`.
-* **Explicit constants**: pairing the `2 * formulaSize φ * n ^ v` upper bound with
+  inputs) into a canonical `Circuit Unbounded.signature (edgeCount n) 1` of AND/OR gate count
+  `≤ formulaSize φ * n ^ v` and `n`-independent `andOrCost` depth `≤ andOrDepth φ`.
+* **Explicit constants**: pairing the `formulaSize φ * n ^ v` AND/OR gate-count upper bound with
   `clique_size_lower_bound` at slack `η = ((k + 1) / 4 - v) / 2 > 0` rules out `FO^v[arb]`
   definability of `HasClique k` whenever `3 ≤ k` and `4 * v < k + 1`, separating `FO^v[arb]` from
   `FO^{max 3 (4 * v)}[arb]` (`FO^{4 * v}[arb]` for `v ≥ 1`).
@@ -229,16 +229,16 @@ theorem not_realize_hasClique_of_four_mul_lt {k v : ℕ} (hk : 3 ≤ k) (hv : 4 
   have hη : 0 < η := by dsimp only [η]; cast_linarith
   have hexp_eq : ((k : ℝ) + 1) / 4 - η = (v : ℝ) + η := by dsimp only [η]; ring
   have hlb := clique_size_lower_bound (k := k) (d := andOrDepth φ) (η := η) hk hη
-  have hgrow : ∀ᶠ n : ℕ in atTop, (2 * formulaSize φ : ℝ) ≤ (n : ℝ) ^ η := by
+  have hgrow : ∀ᶠ n : ℕ in atTop, (formulaSize φ : ℝ) ≤ (n : ℝ) ^ η := by
     have ht : Tendsto (fun n : ℕ => (n : ℝ) ^ η) atTop atTop :=
       (tendsto_rpow_atTop hη).comp tendsto_natCast_atTop_atTop
-    exact ht.eventually_ge_atTop (2 * formulaSize φ : ℝ)
+    exact ht.eventually_ge_atTop (formulaSize φ : ℝ)
   have hcomb : ∀ᶠ n : ℕ in atTop,
-      1 ≤ n ∧ (2 * formulaSize φ : ℝ) ≤ (n : ℝ) ^ η ∧
+      1 ≤ n ∧ (formulaSize φ : ℝ) ≤ (n : ℝ) ^ η ∧
         ∀ C : Circuit Unbounded.signature (edgeCount n) 1,
           C.Computes Unbounded.interpretation (single (clique n k)) →
           C.depthWith Unbounded.andOrCost ≤ andOrDepth φ →
-          (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) < (C.size : ℝ) :=
+          (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) < (C.program.cost Unbounded.andOrCost : ℝ) :=
     (eventually_ge_atTop 1).and (hgrow.and hlb)
   obtain ⟨n, hn1, hdom, hlower⟩ := hcomb.exists
   have hn_pos : 0 < n := by omega
@@ -247,16 +247,16 @@ theorem not_realize_hasClique_of_four_mul_lt {k v : ℕ} (hk : 3 ≤ k) (hv : 4 
       φ.Realize (M := GraphExpansion E (numStruct n) (graph x)) (a n hn_pos) ↔
         clique n k x = true := fun x =>
     (hreal n hn_pos (graph x)).trans clique_eq_true_iff.symm
-  obtain ⟨C, hComp, -, hDepth, hSize, -⟩ :=
+  obtain ⟨C, hComp, -, hDepth, -, hCost⟩ :=
     exists_circuit_graphExpansion_computes E (numStruct n) φ (a n hn_pos) hf
   have hlt := hlower C hComp hDepth
-  have hSizeR : (C.size : ℝ) ≤ (2 * formulaSize φ : ℝ) * (n : ℝ) ^ v := by
-    exact_mod_cast hSize
+  have hCostR : (C.program.cost Unbounded.andOrCost : ℝ) ≤ (formulaSize φ : ℝ) * (n : ℝ) ^ v := by
+    exact_mod_cast hCost
   have hpow : (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) = (n : ℝ) ^ η * (n : ℝ) ^ v := by
     rw [hexp_eq, Real.rpow_add hn_rpos, Real.rpow_natCast, mul_comm]
-  have hupper : (C.size : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) := by
+  have hupper : (C.program.cost Unbounded.andOrCost : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4 - η) := by
     rw [hpow]
-    exact hSizeR.trans (mul_le_mul_of_nonneg_right hdom (by positivity))
+    exact hCostR.trans (mul_le_mul_of_nonneg_right hdom (by positivity))
   linarith
 
 /-- `HasClique k` is not definable in `FO^v[arb]` whenever `3 ≤ k` and `4 * v < k + 1`

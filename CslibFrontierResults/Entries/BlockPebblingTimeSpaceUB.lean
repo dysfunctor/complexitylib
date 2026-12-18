@@ -23,7 +23,7 @@ register_result "block-pebbling-transducer-time-space-ub" where
   theorems := [
     Turing.MultiTapeTM.ComputableInTimeAndSpace.exists_space_div_log,
     Turing.MultiTapeTM.ComputableInTimeAndSpaceOfLength.exists_space_div_log,
-    Turing.MultiTapeTM.ComputableInBigO.exists_space_div_log,
+    Turing.MultiTapeTM.ComputableInO.exists_space_div_log,
     Turing.MultiTapeTM.ComputableInTimeAndSpace.exists_space_blockPebbling,
     Turing.MultiTapeTM.ComputableInTimeAndSpace.exists_space_of_evaluator,
     Turing.MultiTapeTM.ComputableInTimeAndSpace.computableInSpace_div_log_of_length_le

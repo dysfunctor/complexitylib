@@ -542,11 +542,10 @@ theorem isPPTOn_wordSigForkToDlog (F : PrimeOrderGroupFamily)
     IsPPTOn F.encDiscreteLogInput encBits
       (fun x => wordSigForkToDlog F delGen A x.1 x.2) := by
   have hDelGenWord : IsPPTOn F.encDiscreteLogInput encWordSuppliedDelegation
-      (fun (n, d, pkP) => encodeSuppliedDelegation F d <$> delGen n d pkP) := by
-    rcases hDelGen with ⟨k, State, hFin, machine, c, deg, hrun⟩
-    refine ⟨k, State, hFin, machine, c, deg, fun ⟨n, d, pkP⟩ => ?_⟩
-    simpa only [ProbComp.eval_map, PMF.map_comp, Function.comp_def, encBits_apply, id_eq,
-      encWordSuppliedDelegation_encodeSuppliedDelegation] using hrun (n, d, pkP)
+      (fun (n, d, pkP) => encodeSuppliedDelegation F d <$> delGen n d pkP) :=
+    hDelGen.congr_enc id (fun _ => rfl) fun ⟨n, d, pkP⟩ => by
+      simp only [id_eq, ProbComp.eval_map, PMF.map_comp, Function.comp_def, encBits_apply,
+        encWordSuppliedDelegation_encodeSuppliedDelegation]
   have hArg : ComputableInPolyTime
       (fun ((n, d, pkP), wsup) =>
         (n, (⟨d, wsup.pkO, pkP, wsup.del⟩ : WordProxySigForkInput F)) :

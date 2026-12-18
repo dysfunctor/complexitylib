@@ -67,10 +67,12 @@ The proof combines both characteristic regimes:
 * `Cslib.BitString.two_mul_card_agree_xorMajority_le_allField`: combinatorial half-plus-band
   agreement bound for arbitrary `P ∈ lowDegree F (Fin (k * (2 * m + 1))) d` over any field `F`.
 * `Cslib.BitString.real_agree_xorMajority_le_allField`: analytic agreement ceiling
-  `1 / 2 + (1 / 2) * (4 * d / √ℓ) ^ k` over any field `F` (without assuming `P` is Boolean-valued).
+  `1 / 2 + (1 / 2) * (4 * d / √ℓ) ^ k` for odd `ℓ` over any field `F` (without assuming `P` is
+  Boolean-valued).
 * `Cslib.BitString.abs_expect_signVal_xorMajority_mul_signVal_le_allField`: `(4 * d / √ℓ) ^ k`
-  correlation bound for Boolean functions of degree `≤ d` over any field `F`.
-* `Cslib.BitString.abs_expect_signVal_xorMajority_mul_mvPolynomial_le`: `MvPolynomial` formulation.
+  correlation bound for odd `ℓ` and Boolean functions of degree `≤ d` over any field `F`.
+* `Cslib.BitString.abs_expect_signVal_xorMajority_mul_mvPolynomial_le`: `MvPolynomial` formulation,
+  also for odd `ℓ`.
 * `Cslib.BitString.card_filter_xorMajority_eq`: exact balancedness of `xorMajority k (2 * m + 1)`
   for `k ≥ 1`.
 
@@ -634,9 +636,11 @@ theorem abs_expect_signVal_xorMajority_mul_signVal_le_allField {F : Type*} [Fiel
   rwa [mul_div_cancel_right₀ _ h2pos.ne'] at hres
 
 /-- **`MvPolynomial` all-field correlation bound (`[CHLLTV2026]`):**
-every multivariate polynomial `P : MvPolynomial (Fin (k * ℓ)) F` of total degree at most `d`
-computing a Boolean function `p` on `{0, 1}^{k * ℓ}` over any field `F` has `±1` correlation at
-most `(4 * d / √ℓ) ^ k` with `xorMajority k ℓ`. -/
+for odd `ℓ`, every multivariate polynomial `P : MvPolynomial (Fin (k * ℓ)) F` of total degree at
+most `d` computing a Boolean function `p` on `{0, 1}^{k * ℓ}` over any field `F` has `±1`
+correlation at most `(4 * d / √ℓ) ^ k` with `xorMajority k ℓ`. The bound can fail for even `ℓ`,
+where ties unbalance `majority`: at `k = 1`, `ℓ = 2`, `d = 0` it is `0`, but a constant has
+correlation `1 / 2` in absolute value. -/
 theorem abs_expect_signVal_xorMajority_mul_mvPolynomial_le {F : Type*} [Field F]
     {k ℓ d : ℕ} (hℓ : Odd ℓ) (P : MvPolynomial (Fin (k * ℓ)) F)
     (hdeg : P.totalDegree ≤ d) {p : BooleanFunction (k * ℓ)}

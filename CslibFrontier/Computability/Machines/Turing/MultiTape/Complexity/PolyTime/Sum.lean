@@ -19,7 +19,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeOp
 # Polynomial-time sum constructors and elimination
 
 The two injections retain the supplied payload encoding and add its tag bit, reusing the linear time
-and space certificates of `ComputableInO.inl` and `.inr`. Elimination branches via `Sum.getLeft?`,
+and space certificates of `ComputableInOWithOutput.inl` and `.inr`. Elimination branches via
+`Sum.getLeft?`,
 `Sum.getRight?`, and `ComputableInPolyTime.optionElimWithInput`, retaining any captured input
 without requiring `Inhabited`, `Finite`, or `Decoder` on either summand or on the result type.
 
@@ -43,13 +44,13 @@ variable {α β : Type}
 @[fun_prop]
 theorem sumInl (left : α ↪ List Bool) (right : β ↪ List Bool) :
     ComputableInPolyTime (Sum.inl (α := α) (β := β)) left (encSum left right) :=
-  (ComputableInO.inl left right).computableInPolyTime .self .self
+  (ComputableInOWithOutput.inl left right).computableInPolyTime .self .self
 
 /-- Tag an encoded value as belonging to the right summand. -/
 @[fun_prop]
 theorem sumInr (left : α ↪ List Bool) (right : β ↪ List Bool) :
     ComputableInPolyTime (Sum.inr (α := α) (β := β)) right (encSum left right) :=
-  (ComputableInO.inr left right).computableInPolyTime .self .self
+  (ComputableInOWithOutput.inr left right).computableInPolyTime .self .self
 
 /-- Extract the optional left payload of a computed sum. -/
 @[fun_prop]
@@ -57,7 +58,7 @@ theorem sumGetLeft? {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {eg : γ ↪ List Bool} {value : γ → α ⊕ β}
     (hv : ComputableInPolyTime value eg (encSum ea eb)) :
     ComputableInPolyTime (fun p => (value p).getLeft?) eg (encSilentOption ea) :=
-  (ComputableInO.getLeft?_deg ea eb).computableInPolyTime.comp hv
+  (ComputableInOWithOutput.getLeft?_deg ea eb).computableInPolyTime.comp hv
 
 /-- Extract the optional right payload of a computed sum. -/
 @[fun_prop]
@@ -65,7 +66,7 @@ theorem sumGetRight? {γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {eg : γ ↪ List Bool} {value : γ → α ⊕ β}
     (hv : ComputableInPolyTime value eg (encSum ea eb)) :
     ComputableInPolyTime (fun p => (value p).getRight?) eg (encSilentOption eb) :=
-  (ComputableInO.getRight?_deg ea eb).computableInPolyTime.comp hv
+  (ComputableInOWithOutput.getRight?_deg ea eb).computableInPolyTime.comp hv
 
 /-- Eliminate the right component of a pair `γ × (α ⊕ β)` while retaining the captured input `γ`,
 without requiring `Inhabited`, `Finite`, or `Decoder` on any type. -/

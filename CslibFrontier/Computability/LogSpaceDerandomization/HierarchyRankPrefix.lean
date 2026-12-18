@@ -33,8 +33,10 @@ independent-role channels of `HierarchyRankGrid` yields concrete finite-horizon 
 -/
 
 public section
-namespace Matrix.HierarchyParams.H4RankEnvironment
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
 open scoped BigOperators
 
 variable {P J : ℕ} [Fact P.Prime]
@@ -192,4 +194,4 @@ theorem hierarchy_radix_prefix (HP : HierarchyParams 16 1 16 32 8)
     (fun i hi => bounded_identifier_injective H (hcard i hi) hD (ss i))
     (fun i hi => bounded_identifier_injective H (hcard i hi) hD (st i)) S hS hS0 hS1
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

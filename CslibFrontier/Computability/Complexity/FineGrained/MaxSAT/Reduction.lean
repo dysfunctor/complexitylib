@@ -522,7 +522,7 @@ structure FixedWidthSATSolver (k : ℕ) where
   /-- Monotonicity of `timeRate` in `CNF.numVars`. -/
   mono_timeRate : Monotone timeRate
   /-- Native machine certificate for `solve`. -/
-  computable : ComputableInO solve encCNF encBool
+  computable : ComputableInOWithOutput solve encCNF encBool
     (fun φ => timeRate φ.numVars * ((encCNF φ).length + 1) ^ timeExp)
     (fun φ => ((encCNF φ).length + 1) ^ spaceExp)
 
@@ -568,7 +568,7 @@ theorem FixedWidthSATSolver.exists_bruteForce (k : ℕ) :
     dsimp only [encBf, B]
     rw [length_encProd, length_encProd, encBool_apply, List.length_singleton]
     dsimp only; omega
-  have hloop := ComputableInO.iterate hdn.inO hdi.inO hds.inO
+  have hloop := ComputableInOWithOutput.iterate hdn.inO hdi.inO hds.inO
     (R := fun φ => (B φ + 1) ^ ds) (Q := fun φ => (B φ + 1) ^ ds) (B := B)
     (fun φ m hm => Nat.pow_le_pow_left (Nat.add_le_add_right (hstate φ m hm) 1) ds)
     (fun φ m hm => Nat.pow_le_pow_left (Nat.add_le_add_right (hstate φ m hm) 1) ds)
@@ -585,7 +585,7 @@ theorem FixedWidthSATSolver.exists_bruteForce (k : ℕ) :
         (B φ + 1) ^ ds + B φ + (φ.numVars + 1)) := by growth_poly
   obtain ⟨cU, dU, hU⟩ := hU_poly.exists_le
   obtain ⟨cV, dV, hV⟩ := hV_poly.exists_le
-  have hloop_std : ComputableInO (fun φ => bfStep^[bfRounds φ] (bfInit φ)) encCNF encBf
+  have hloop_std : ComputableInOWithOutput (fun φ => bfStep^[bfRounds φ] (bfInit φ)) encCNF encBf
       (fun φ => 2 ^ φ.numVars * ((encCNF φ).length + 1) ^ dU)
       (fun φ => ((encCNF φ).length + 1) ^ dV) := by
     refine hloop.mono (cU + cV + 1) (fun φ => ?_) (fun φ => ?_)
@@ -664,7 +664,7 @@ private theorem map_thresholdToCNF_eq {f : CNF ℕ → Bool} (F : Instance)
 /-- **Native MAX-SAT optimization from a supplied fixed-width SAT solver (`3 ≤ k`).** -/
 theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
     (solver : FixedWidthSATSolver k) :
-    ∃ d : ℕ, ComputableInO optimum encInstance encNat
+    ∃ d : ℕ, ComputableInOWithOutput optimum encInstance encNat
       (fun F => solver.timeRate (thresholdVarBudget (workSize F)) *
         ((encInstance F).length + 1) ^ d)
       (fun F => ((encInstance F).length + 1) ^ d) := by
@@ -676,7 +676,7 @@ theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
   obtain ⟨dg, _, hguard_deg⟩ := hguard.exists_degree
   have hsolve_snd :=
     solver.computable.comp (ComputableInDegree.snd encInstance encCNF).inO_one
-  have hite := hguard_deg.inO.ite hsolve_snd (ComputableInO.const false)
+  have hite := hguard_deg.inO.ite hsolve_snd (ComputableInOWithOutput.const false)
   let eMax := max dg (max solver.timeExp 1)
   let bMax := max dg (max solver.spaceExp 1)
   have henc_pow (p : Instance × CNF ℕ) (exp : ℕ) (hexp : exp ≤ max exp 1) :
@@ -693,7 +693,7 @@ theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
       (Nat.le_mul_of_pos_left _ hR)
     rw [pow_one] at h2
     omega
-  have hanswer : ComputableInO
+  have hanswer : ComputableInOWithOutput
       (fun p : Instance × CNF ℕ => if guard p then solver.solve p.2 else false)
       encP encBool
       (fun p => solver.timeRate (thresholdVarBudget (workSize p.1)) * ((encP p).length + 1) ^ eMax)
@@ -716,7 +716,7 @@ theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
         dsimp only [encP, bMax] at hpow
         omega
       · omega
-  obtain ⟨d₁, hlist⟩ := ComputableInO.polynomial_queries
+  obtain ⟨d₁, hlist⟩ := ComputableInOWithOutput.polynomial_queries
     (T := fun F : Instance => solver.timeRate (thresholdVarBudget (workSize F)))
     hanswer computableInPolyTime_thresholdQueries (fun _ => solver.one_le_timeRate _)
   obtain ⟨d₂, hpost⟩ := hlist.polynomial_postprocessing

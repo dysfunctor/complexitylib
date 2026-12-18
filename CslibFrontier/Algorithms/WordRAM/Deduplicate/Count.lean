@@ -73,7 +73,9 @@ def code : Code .standard 16 := .loop (.eq active one) body
 
 /-- Count a maximal adjacent run in `8c+10` instructions, including the terminating test.
 `stop` is a proof parameter: execution learns the boundary solely through charged comparisons
-and loads. The source memory is unchanged. Empty runs are also admitted by this kernel. -/
+and loads. Every read word (`k` and, when `stop < n`, the terminating word `x.mem (s + stop)`),
+the one-past-end address `s + n`, and the flag constant `1` must fit in `w` bits. The source
+memory is unchanged. Empty runs are also admitted by this kernel. -/
 theorem exec {w s n start stop k : ℕ} (x : Data 16)
     (hn : x.regs len = n) (hs : x.regs src = s) (hi : x.regs idx = start)
     (hk : x.regs key = k) (hc : x.regs count = 0)
@@ -81,7 +83,8 @@ theorem exec {w s n start stop k : ℕ} (x : Data 16)
     (hle : start ≤ stop) (hstop : stop ≤ n)
     (hmem : ∀ j, start ≤ j → j < stop → x.mem (s + j) = k)
     (hnext : stop < n → x.mem (s + stop) ≠ k)
-    (hfit : Fits w (s + n)) :
+    (hfit : Fits w (s + n)) (_hkfit : Fits w k)
+    (_hnext_fit : stop < n → Fits w (x.mem (s + stop))) (_h1 : Fits w 1) :
     ∃ y, ExecWithin w code x y (8 * (stop - start) + 10) ∧
       y.regs idx = stop ∧ y.regs count = stop - start ∧ y.mem = x.mem := by
   unfold code

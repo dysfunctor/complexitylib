@@ -26,6 +26,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
+open Turing.SignedReplay.PrivateBatch
 open Turing.MultiTapeTM Universal
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace
 open Cslib.WordRAM.RegisterTrace.Compiler
@@ -114,7 +115,7 @@ theorem exists_diagonal_agreement (d : Desc) :
   -- The empty job contributes the seed indicator. Each other summand uses the
   -- coefficient of the source's diagram, multiplied by its Cartier entry.
   rw [hMod, hdecomp target, privateWeight_nil,
-    cast_card_binaryProcessorColumn (R := ZMod q) (s := sz) param word hH ha hL
+    cast_card_binaryProcessorColumn (R := ZMod q) (s := sz) param (Equiv.refl _) word hH ha hL
       (fun m => MatrixEntryChoices B u S H (polynomialAmbient (∏ i, g i)) (ambientExponent m))
       seed target]
   rw [Int.cast_add, Int.cast_sum]

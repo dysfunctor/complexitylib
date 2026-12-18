@@ -40,8 +40,10 @@ denominator algebra, together with the single-environment `normalizedRequest` an
 -/
 
 public section
-namespace Matrix.HierarchyParams.H4RankEnvironment
-open Finset Cslib Cslib.Probability RotationMap Matrix Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
+open Finset Cslib Cslib.Probability RotationMap Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
 open scoped BigOperators
 
 /-- Congruence of `Cslib.rowNormPow` under logically equivalent source and terminal masks,
@@ -209,4 +211,4 @@ theorem normalizedRequest_formula [Fintype V] {k : ℕ} (D : ZMod P) (ident : V 
     channels, hr.2.1]
   congr 6
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -13,7 +13,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.UnaryMachines
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.Id
 
-/-! # Boundary witnesses for `ComputableInBigO`, `ComputableInO`, binary carries, and loops -/
+/-! # Boundary witnesses for `ComputableInO`, `ComputableInOWithOutput`, binary carries, and loops
+-/
 
 set_option linter.privateModule false
 
@@ -26,11 +27,11 @@ private def word : List Bool ↪ List Bool := Function.Embedding.refl _
 private def unitWord : Unit ↪ List Bool :=
   ⟨fun _ => [], by intro a b _; cases a; cases b; rfl⟩
 
-/-! ## Uncharged streaming identity vs charged `ComputableInO` -/
+/-! ## Uncharged streaming identity vs charged `ComputableInOWithOutput` -/
 
 -- Copying arbitrary words writes unbounded output with zero workspace.
 private theorem streamingIdentity :
-    ComputableInBigO (fun w : List Bool => w) word word List.length (fun _ => 0) := by
+    ComputableInO (fun w : List Bool => w) word word List.length (fun _ => 0) := by
   refine ⟨1, ?_⟩
   obtain ⟨k, State, hfinite, tm, htm⟩ := computableInTimeAndSpace_id (enc := word)
   refine ⟨k, State, hfinite, tm, fun w => ?_⟩
@@ -38,9 +39,10 @@ private theorem streamingIdentity :
     show tm.ComputesInTimeAndSpace w w (w.length + 1) 1 from
       ⟨(htm w).1, (htm w).2.1, (htm w).2.2.mono (Nat.zero_le 1)⟩
 
--- Charged `ComputableInO` rejects zero workspace on unbounded outputs, and degree 0 is refuted.
+-- Charged `ComputableInOWithOutput` rejects zero workspace on unbounded outputs, and degree 0 is
+-- refuted.
 example :
-    (¬ ComputableInO (fun w : List Bool => w) word word List.length (fun _ => 0)) ∧
+    (¬ ComputableInOWithOutput (fun w : List Bool => w) word word List.length (fun _ => 0)) ∧
     ¬ DegreeBounded (List.length (α := Bool)) List.length 0 := by
   refine ⟨?_, ?_⟩
   · rintro ⟨c, _, hl⟩
@@ -78,18 +80,19 @@ private theorem prefix_iterate (k : ℕ) :
   | zero => rfl
   | succ k ih => simp only [Function.iterate_succ_apply', ih, List.replicate_succ]
 
-private theorem growingOutput : ComputableInO (fun n : ℕ => List.replicate n true) encNat encBits
+private theorem growingOutput :
+    ComputableInOWithOutput (fun n : ℕ => List.replicate n true) encNat encBits
     (fun n => (encNat n).length + (encNat n).length +
       (n + 1) * (n + n + ((encNat n).length + 1) ^ 2))
     (fun n => (encNat n).length + 0 + n + n + (encNat n).length) := by
-  have hn : ComputableInO (fun n : ℕ => n) encNat encNat
+  have hn : ComputableInOWithOutput (fun n : ℕ => n) encNat encNat
       (fun n => (encNat n).length) (fun n => (encNat n).length) := .of_eq fun _ => rfl
-  have hi : ComputableInO (fun _ : ℕ => ([] : List Bool)) encNat encBits
+  have hi : ComputableInOWithOutput (fun _ : ℕ => ([] : List Bool)) encNat encBits
       (fun n => (encNat n).length) (fun _ => 0) := .constZero []
-  have hs : ComputableInO (fun w : List Bool => true :: w) encBits encBits
+  have hs : ComputableInOWithOutput (fun w : List Bool => true :: w) encBits encBits
       List.length List.length := .of_linear (.of_transducer
         Internal.Unary.unarySuccTransducer fun w => (Internal.Unary.unarySuccRun w).1.symm)
-  have h := ComputableInO.iterate hn hi hs (R := id) (Q := id) (B := id)
+  have h := ComputableInOWithOutput.iterate hn hi hs (R := id) (Q := id) (B := id)
     (fun n j hj => by simpa only [prefix_iterate, List.length_replicate, id_eq] using hj)
     (fun n j hj => by simpa only [prefix_iterate, List.length_replicate, id_eq] using hj)
     (fun n j hj => by
@@ -101,19 +104,20 @@ example (T : ℕ → ℕ) :
     Internal.BinaryCounter.countStep Nat.succ (some (1, 7)) = some (0, 8) ∧
     Internal.BinaryCounter.countStep Nat.succ none = none ∧
     (Internal.BinaryCounter.countStep Nat.succ)^[5] (some (5, 3)) = some (0, 8) ∧
-    ComputableInO (fun _ : ℕ => ()) encNat unitWord
+    ComputableInOWithOutput (fun _ : ℕ => ()) encNat unitWord
       (fun n => (encNat n).length + (encNat n).length +
         (n + 1) * (0 + 0 + ((encNat n).length + 1) ^ 2))
       (fun n => (encNat n).length + 0 + 0 + 0 + (encNat n).length) ∧
-    ¬ ComputableInO (fun n : ℕ => List.replicate n true) encNat encBits T (fun _ => 0) := by
+    ¬ ComputableInOWithOutput (fun n : ℕ => List.replicate n true) encNat encBits T (fun _ => 0) :=
+      by
   refine ⟨rfl, rfl, rfl, by decide, ?_, ?_⟩
-  · have hn₀ : ComputableInO (fun n : ℕ => n) encNat encNat
+  · have hn₀ : ComputableInOWithOutput (fun n : ℕ => n) encNat encNat
         (fun n => (encNat n).length) (fun n => (encNat n).length) := .of_eq fun _ => rfl
-    have hi₀ : ComputableInO (fun _ : ℕ => ()) encNat unitWord
+    have hi₀ : ComputableInOWithOutput (fun _ : ℕ => ()) encNat unitWord
         (fun n => (encNat n).length) (fun _ => 0) := .constZero ()
-    have hs₀ : ComputableInO (fun u : Unit => u) unitWord unitWord
+    have hs₀ : ComputableInOWithOutput (fun u : Unit => u) unitWord unitWord
         (fun _ => 0) (fun _ => 0) := .of_eq fun _ => rfl
-    have h := ComputableInO.iterate hn₀ hi₀ hs₀ (R := fun _ => 0) (Q := fun _ => 0)
+    have h := ComputableInOWithOutput.iterate hn₀ hi₀ hs₀ (R := fun _ => 0) (Q := fun _ => 0)
       (B := fun _ => 0) (fun _ _ _ => le_rfl) (fun _ _ _ => le_rfl)
       (fun _ _ _ => by change 0 ≤ 0; exact le_rfl)
     exact h.of_enc_eq (g := fun _ : ℕ => ()) fun _ => rfl
@@ -124,18 +128,19 @@ example (T : ℕ → ℕ) :
 
 /-! ## Runtime-word fold and captured-parameter fold witnesses -/
 
-private theorem parity : ComputableInO (fun w : List Bool => w.foldl Bool.xor false) encBits encBool
+private theorem parity :
+    ComputableInOWithOutput (fun w : List Bool => w.foldl Bool.xor false) encBits encBool
     (fun w => w.length + w.length + (w.length + 1) * (4 + 1 + w.length))
     (fun w => w.length + 0 + 4 + 1 + w.length) := by
-  have hlist : ComputableInO (fun w : List Bool => w) encBits encBits
+  have hlist : ComputableInOWithOutput (fun w : List Bool => w) encBits encBits
       List.length List.length := .of_eq fun _ => rfl
-  have hinit : ComputableInO (fun _ : List Bool => false) encBits encBool
+  have hinit : ComputableInOWithOutput (fun _ : List Bool => false) encBits encBool
       List.length (fun _ => 0) := .constZero false
-  have hstep : ComputableInO (fun p : Bool × Bool => Bool.xor p.1 p.2)
+  have hstep : ComputableInOWithOutput (fun p : Bool × Bool => Bool.xor p.1 p.2)
       (encProd encBool encBool) encBool
       (fun p => (encProd encBool encBool p).length)
       (fun p => (encProd encBool encBool p).length) := .of_linear (.of_finite _)
-  apply ComputableInO.foldl hlist hinit hstep (R := fun _ => 4) (Q := fun _ => 4)
+  apply ComputableInOWithOutput.foldl hlist hinit hstep (R := fun _ => 4) (Q := fun _ => 4)
     (B := fun _ => 1)
   · intro w i _; simp
   · intro w i _; simp
@@ -146,23 +151,24 @@ private def context : Bool × List Bool ↪ List Bool := encProd encBool encBits
 private def capturedStep (flag state bit : Bool) : Bool := state && if flag then bit else !bit
 
 private theorem captured :
-    ComputableInO (fun p : Bool × List Bool => p.2.foldl (capturedStep p.1) true)
+    ComputableInOWithOutput (fun p : Bool × List Bool => p.2.foldl (capturedStep p.1) true)
       context encBool
       (fun p => (context p).length + (context p).length + (context p).length +
         (p.2.length + 1) * (10 + 1 + (encBool p.1).length + (encBits p.2).length))
       (fun p => (context p).length + (context p).length + 0 + 10 + 1 +
         (encBool p.1).length + (encBits p.2).length) := by
-  have hpar : ComputableInO Prod.fst context encBool
+  have hpar : ComputableInOWithOutput Prod.fst context encBool
       (fun p => (context p).length) (fun p => (context p).length) := .fst _ _
-  have hlist : ComputableInO Prod.snd context encBits
+  have hlist : ComputableInOWithOutput Prod.snd context encBits
       (fun p => (context p).length) (fun p => (context p).length) := .snd _ _
-  have hinit : ComputableInO (fun _ : Bool × List Bool => true) context encBool
+  have hinit : ComputableInOWithOutput (fun _ : Bool × List Bool => true) context encBool
       (fun p => (context p).length) (fun _ => 0) := .constZero true
-  have hstep : ComputableInO (fun p : (Bool × Bool) × Bool => capturedStep p.1.1 p.1.2 p.2)
+  have hstep :
+    ComputableInOWithOutput (fun p : (Bool × Bool) × Bool => capturedStep p.1.1 p.1.2 p.2)
       (encProd (encProd encBool encBool) encBool) encBool
       (fun p => (encProd (encProd encBool encBool) encBool p).length)
       (fun p => (encProd (encProd encBool encBool) encBool p).length) := .of_linear (.of_finite _)
-  apply ComputableInO.foldlWith hpar hlist hinit hstep
+  apply ComputableInOWithOutput.foldlWith hpar hlist hinit hstep
     (R := fun _ => 10) (Q := fun _ => 10) (B := fun _ => 1)
   · intro p i _; simp
   · intro p i _; simp

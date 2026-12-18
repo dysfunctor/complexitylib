@@ -13,7 +13,6 @@ public import CslibFrontier.GameTheory.Market.Leontief
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Fin.VecNotation
 import Mathlib.Analysis.Calculus.FDeriv.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

@@ -31,7 +31,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 open MultiTapeNTM.ConfigurationGraph
 
 variable {k : ℕ} {Q : Type}
@@ -59,23 +59,27 @@ variable [Finite Q]
 
 /-- Native original-input query component. -/
 theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) :
-    ComputableInSpace (machine M).query encConfig encNat (fun s => (encConfig s).length) := by
+    ComputableInSpaceWithOutput (machine M).query encConfig encNat
+      (fun s => (encConfig s).length) := by
   space [machine]
 
 /-- Native duration-zero stopping test. -/
 theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) :
-    ComputableInSpace (machine M).halted encConfig encBool (fun s => (encConfig s).length) := by
+    ComputableInSpaceWithOutput (machine M).halted encConfig encBool
+      (fun s => (encConfig s).length) := by
   space [machine]
 
 /-- Native silent emission component; accumulated output is never copied into storage. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) :
-    ComputableInSpace (machine M).emit (encProd encConfig (encSilentOption encBool)) encBits
+    ComputableInSpaceWithOutput (machine M).emit
+      (encProd encConfig (encSilentOption encBool)) encBits
       (fun p => (encProd encConfig (encSilentOption encBool) p).length) :=
   budget_const []
 
 /-- Native silent final-output component. The caller reads the returned state separately. -/
 theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) :
-    ComputableInSpace (machine M).finish encConfig encBits (fun s => (encConfig s).length) :=
+    ComputableInSpaceWithOutput (machine M).finish encConfig encBits
+      (fun s => (encConfig s).length) :=
   budget_const []
 
 /-- Explicit replay cell families include every cell and both layers of list framing. -/
@@ -113,17 +117,17 @@ theorem length_encConfig_le (s : Config k Q)
   nlinarith
 
 @[local fun_prop]
-private theorem cellOfCode_inSpace : ComputableInSpace cellOfCode encNat
+private theorem cellOfCode_inSpace : ComputableInSpaceWithOutput cellOfCode encNat
     (encFinite (Option Bool)) (fun n => (encNat n).length) := by
   space [cellOfCode]
 
 /-- Reading the symbols uses finite tuples only for the fixed number of tapes. -/
-theorem symbols_inSpace : ComputableInSpace (symbols (k := k) (Q := Q)) encConfig
+theorem symbols_inSpace : ComputableInSpaceWithOutput (symbols (k := k) (Q := Q)) encConfig
     (encPi (encFinite (Option Bool))) (fun s => (encConfig s).length) :=
   pi_linear fun _ => by space [symbols]
 
 private theorem fixedActionTick_inSpace (a : Option (Action k Bool Q)) :
-    ComputableInSpace (fun s : Config k Q =>
+    ComputableInSpaceWithOutput (fun s : Config k Q =>
       { a.elim s (applyAction s) with remaining := s.remaining - 1 })
       encConfig encConfig (fun s => (encConfig s).length) := by
   cases a with
@@ -131,16 +135,16 @@ private theorem fixedActionTick_inSpace (a : Option (Action k Bool Q)) :
     dsimp only [Option.elim]
     space
   | some a =>
-    have : ComputableInSpace (fun s : Config k Q =>
+    have : ComputableInSpaceWithOutput (fun s : Config k Q =>
         MultiTapeNTM.ConfigurationGraph.inputMove s.inputLength s.inputPos a.inputTape)
         encConfig encNat (fun s => (encConfig s).length) := by
       cases a.inputTape <;> (dsimp only [MultiTapeNTM.ConfigurationGraph.inputMove]; space)
-    have : ComputableInSpace (fun s : Config k Q =>
+    have : ComputableInSpaceWithOutput (fun s : Config k Q =>
         fun h => move (s.heads h) (a.workTapes h).2) encConfig (encPi encNat)
         (fun s => (encConfig s).length) :=
       pi_linear fun h => by
         cases (a.workTapes h).2 <;> (dsimp only [move]; space)
-    have : ComputableInSpace (fun s : Config k Q => (applyAction s a).cells)
+    have : ComputableInSpaceWithOutput (fun s : Config k Q => (applyAction s a).cells)
         encConfig (encPi (encList encNat)) (fun s => (encConfig s).length) :=
       pi_linear fun h => by
         dsimp only [applyAction]
@@ -154,14 +158,15 @@ private theorem fixedActionTick_inSpace (a : Option (Action k Bool Q)) :
 /-- Native step component. Transition lookup ranges only over fixed finite control, input
 symbols and the fixed tuple of work symbols; the windows themselves remain explicit lists. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) :
-    ComputableInSpace (machine M).next (encProd encConfig (encSilentOption encBool)) encConfig
+    ComputableInSpaceWithOutput (machine M).next
+      (encProd encConfig (encSilentOption encBool)) encConfig
       (fun p => (encProd encConfig (encSilentOption encBool) p).length) := by
   classical
   have := symbols_inSpace (k := k) (Q := Q)
   have ha := budget_finite (encC := encFinite (Option (Action k Bool Q)))
     (fun q : Option Q × Option Bool × (Fin k → Option Bool) =>
       q.1.map fun c => M.tr c q.2.1 q.2.2)
-    (by space [MultiTapeNTM.ConfigurationGraph.inputSymbol] : ComputableInSpace
+    (by space [MultiTapeNTM.ConfigurationGraph.inputSymbol] : ComputableInSpaceWithOutput
       (fun p : Config k Q × Option Bool =>
         (p.1.control, MultiTapeNTM.ConfigurationGraph.inputSymbol p.1.inputLength p.1.inputPos p.2,
           symbols p.1))

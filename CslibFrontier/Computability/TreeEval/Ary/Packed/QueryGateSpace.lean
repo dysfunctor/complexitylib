@@ -28,7 +28,7 @@ public section
 
 namespace Cslib.TreeEval.Ary.Packed.QueryGate
 
-open Turing MultiTapeTM ComputableInSpace Reader
+open Turing MultiTapeTM ComputableInSpaceWithOutput Reader
 
 variable {γ τ : Type}
 
@@ -120,9 +120,9 @@ theorem exists_runFrom_sumState_encoding_le (encG : γ ↪ List Bool)
 /-- Supplier initialization is charged before making each request. -/
 theorem request_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (start : State γ → τ)
-    (hstart : ComputableInSpace start (encState encG) encT
+    (hstart : ComputableInSpaceWithOutput start (encState encG) encT
       fun q => (encState encG q).length) :
-    ComputableInSpace (request start) (encState encG) (encSilentOption encT)
+    ComputableInSpaceWithOutput (request start) (encState encG) (encSilentOption encT)
       (fun q => (encState encG q).length) := by
   space [request]
 
@@ -132,11 +132,11 @@ attribute [local fun_prop] mulMod_inSpace addMod_inSpace
 The cost of extracting the returned table value is explicitly required. -/
 theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (answer : τ → ℕ)
-    (hanswer : ComputableInSpace answer encT encNat fun t => (encT t).length) :
-    ComputableInSpace (fun q : State γ × τ => resume answer q.1 q.2)
+    (hanswer : ComputableInSpaceWithOutput answer encT encNat fun t => (encT t).length) :
+    ComputableInSpaceWithOutput (fun q : State γ × τ => resume answer q.1 q.2)
       (encProd (encState encG) encT) (encState encG)
       (fun q => (encProd (encState encG) encT q).length) := by
-  have : ComputableInSpace
+  have : ComputableInSpaceWithOutput
       (fun q : State γ × τ => gridWeight q.1.params.grid.modulus q.1.params.grid.alphabet
         q.1.params.grid.coords q.1.counter q.1.params.point)
       (encProd (encState encG) encT) encNat (fun q => (encProd (encState encG) encT q).length) :=
@@ -148,17 +148,17 @@ theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
 
 /-- Testing the limit uses only binary comparison of the counter and the supplied limit. -/
 theorem controller_halted_inSpace (encG : γ ↪ List Bool) (q : Params γ) :
-    ComputableInSpace (controller q).halted (encState encG) encBool
+    ComputableInSpaceWithOutput (controller q).halted (encState encG) encBool
       (fun st => (encState encG st).length) := by
   space [controller]
 
 /-- The assignment caller's query component, including supplier initialization. -/
 theorem machine_query_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (q : Params γ) (N : QueryMachine τ) (start : State γ → τ) (answer : τ → ℕ)
-    (hquery : ComputableInSpace N.query encT encNat fun t => (encT t).length)
-    (hstart : ComputableInSpace start (encState encG) encT
+    (hquery : ComputableInSpaceWithOutput N.query encT encNat fun t => (encT t).length)
+    (hstart : ComputableInSpaceWithOutput start (encState encG) encT
       fun st => (encState encG st).length) :
-    ComputableInSpace (machine q N start answer).query (encMachineState encG encT) encNat
+    ComputableInSpaceWithOutput (machine q N start answer).query (encMachineState encG encT) encNat
       (fun st => (encMachineState encG encT st).length) :=
   QueryMachine.withCalls_query_inSpace _ _ _ _ _ _
     (budget_const 0) hquery (request_inSpace encG encT start hstart)
@@ -166,13 +166,13 @@ theorem machine_query_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool
 /-- The complete returned-table update has a native linear local-space certificate. -/
 theorem machine_next_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (q : Params γ) (N : QueryMachine τ) (start : State γ → τ) (answer : τ → ℕ)
-    (hnext : ComputableInSpace N.next (encProd encT (encSilentOption encBool)) encT
+    (hnext : ComputableInSpaceWithOutput N.next (encProd encT (encSilentOption encBool)) encT
       fun p => (encProd encT (encSilentOption encBool) p).length)
-    (hhalted : ComputableInSpace N.halted encT encBool fun t => (encT t).length)
-    (hstart : ComputableInSpace start (encState encG) encT
+    (hhalted : ComputableInSpaceWithOutput N.halted encT encBool fun t => (encT t).length)
+    (hstart : ComputableInSpaceWithOutput start (encState encG) encT
       fun st => (encState encG st).length)
-    (hanswer : ComputableInSpace answer encT encNat fun t => (encT t).length) :
-    ComputableInSpace (machine q N start answer).next
+    (hanswer : ComputableInSpaceWithOutput answer encT encNat fun t => (encT t).length) :
+    ComputableInSpaceWithOutput (machine q N start answer).next
       (encProd (encMachineState encG encT) (encSilentOption encBool))
       (encMachineState encG encT)
       (fun st => (encProd (encMachineState encG encT) (encSilentOption encBool) st).length) :=
@@ -183,9 +183,9 @@ theorem machine_next_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
 /-- Both the table subroutine's output and the assignment caller's output are silent. -/
 theorem machine_emit_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (q : Params γ) (N : QueryMachine τ) (start : State γ → τ) (answer : τ → ℕ)
-    (hstart : ComputableInSpace start (encState encG) encT
+    (hstart : ComputableInSpaceWithOutput start (encState encG) encT
       fun st => (encState encG st).length) :
-    ComputableInSpace (machine q N start answer).emit
+    ComputableInSpaceWithOutput (machine q N start answer).emit
       (encProd (encMachineState encG encT) (encSilentOption encBool)) encBits
       (fun st => (encProd (encMachineState encG encT) (encSilentOption encBool) st).length) :=
   QueryMachine.withCalls_emit_inSpace _ _ _ _ _ _
@@ -194,14 +194,16 @@ theorem machine_emit_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
 /-- The composite halts exactly when the assignment caller reaches its supplied limit. -/
 theorem machine_halted_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (q : Params γ) (N : QueryMachine τ) (start : State γ → τ) (answer : τ → ℕ) :
-    ComputableInSpace (machine q N start answer).halted (encMachineState encG encT) encBool
+    ComputableInSpaceWithOutput (machine q N start answer).halted
+      (encMachineState encG encT) encBool
       (fun st => (encMachineState encG encT st).length) :=
   QueryMachine.withCalls_halted_inSpace _ _ _ _ _ _ (controller_halted_inSpace encG q)
 
 /-- The result is retained in the state rather than emitted as an uncharged return word. -/
 theorem machine_finish_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (q : Params γ) (N : QueryMachine τ) (start : State γ → τ) (answer : τ → ℕ) :
-    ComputableInSpace (machine q N start answer).finish (encMachineState encG encT) encBits
+    ComputableInSpaceWithOutput (machine q N start answer).finish
+      (encMachineState encG encT) encBits
       (fun st => (encMachineState encG encT st).length) :=
   QueryMachine.withCalls_finish_inSpace _ _ _ _ _ _ (budget_const [])
 

@@ -72,7 +72,7 @@ private theorem preimage_mem_NEXP {α : Type} {enc : α ↪ List Bool}
     have := encNEXPBoundedAcceptanceInstance_steps_polyTime hg
     fun_prop
   obtain ⟨dC, _, hcert_deg⟩ := hcert.exists_degree
-  have hℓ := ComputableInO.comp ComputableInO.natToUnary hcert_deg.inO
+  have hℓ := ComputableInOWithOutput.comp ComputableInOWithOutput.natToUnary hcert_deg.inO
   have hVp : ComputableInPolyTime
       (fun q : α × List Bool => NEXPBoundedAcceptance.verifier (g q.1, q.2))
       (encProd enc encBits) encBool :=

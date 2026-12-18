@@ -46,11 +46,11 @@ has length `n`, as soon as `T a + t₁ |encB (f a)|` is within `O(t₂ |enc a|)`
 decide whether it is in `B`. -/
 theorem preimage_mem_BPTIME {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
     {B : Set β} {t₁ t₂ : ℕ → ℕ} {f : α → β} {T S : α → ℕ} {C : ℕ}
-    (hB : B ∈ BPTIME encB t₁) (hf : ComputableInO f enc encB T S)
+    (hB : B ∈ BPTIME encB t₁) (hf : ComputableInOWithOutput f enc encB T S)
     (hbound : ∀ a : α, T a + t₁ (encB (f a)).length ≤ C * t₂ (enc a).length + C) :
     f ⁻¹' B ∈ BPTIME enc t₂ := by
   obtain ⟨c₁, c₂, k₂, State₂, hfin₂, m₂, hm₂⟩ := hB
-  obtain ⟨c_f, k₁, State₁, hfin₁, tm₁, htm₁⟩ := hf.computableInBigO
+  obtain ⟨c_f, k₁, State₁, hfin₁, tm₁, htm₁⟩ := hf.computableInO
   let m₁ : MultiTapePTM k₁ Bool State₁ := MultiTapePTM.ofDeterministic tm₁
   let m := m₂.comp m₁ true
   have h1 (a : α) :
@@ -116,11 +116,13 @@ theorem BPTIME_comp_subset_of_subset {G f₁ f₂ : ℕ → ℕ} (hf₁ : Monoto
   intro A hA
   let guard (y : List Bool) : Bool := decide (G (Translation.unpad y).length ≤ y.length)
   let prep (y : List Bool) : List Bool := if guard y then Translation.unpad y else []
-  have hguard : ComputableInO guard encBits encBool (fun y => y.length) fun y => y.length :=
+  have hguard : ComputableInOWithOutput guard encBits encBool (fun y => y.length) fun y =>
+    y.length :=
     Translation.computableInO_guard hG
-  have hprep : ComputableInO prep encBits encBits (fun y => y.length) (fun y => y.length) := by
+  have hprep :
+    ComputableInOWithOutput prep encBits encBits (fun y => y.length) (fun y => y.length) := by
     have hite := hguard.ite Translation.computableInO_unpad
-      (ComputableInO.const (encMid := encBits) [])
+      (ComputableInOWithOutput.const (encMid := encBits) [])
     refine hite.mono 4 (fun y => ?_) fun y => ?_
     all_goals
       simp only [encBits_apply]

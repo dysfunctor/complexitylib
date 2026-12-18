@@ -290,10 +290,11 @@ end Unbounded
 polynomial-size circuits of depth `O((log n) ^ i)` and unbounded fan-in are simulated by
 polynomial-size circuits of depth `O((log n) ^ (i + 1))` and fan-in two. -/
 theorem AC_subset_NC_succ (i : ℕ) : AC i ⊆ NC (i + 1) := by
-  rintro L ⟨c, s, hs, hC⟩
+  intro L hL
+  obtain ⟨c, s, hs, hC⟩ := PolylogDepth.mem_iff.1 hL
   obtain ⟨e, he⟩ := PolynomiallyBounded.exists_clog_le_mul_log (s := fun n => n + s n)
     (by fun_prop)
-  refine ⟨c * (e + 1), fun n => s n * (n + s n), by fun_prop, fun n => ?_⟩
+  refine PolylogDepth.mem_iff.2 ⟨c * (e + 1), fun n => s n * (n + s n), by fun_prop, fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
   obtain ⟨D, hDe, hDs, hDd⟩ := Unbounded.exists_deMorgan_simulation C
   refine ⟨D, fun x => (congrFun hDe x).trans (hCc x), ?_, ?_⟩

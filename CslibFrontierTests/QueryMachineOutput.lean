@@ -57,7 +57,7 @@ example (k : ℕ) : echoOnce.output [true] (1 + k) = [true, false] := by
   rw [echoOnce.output_add_of_halted [true] (t := 1) (by decide)]
   decide
 
-open MultiTapeTM ComputableInSpace in
+open MultiTapeTM ComputableInSpaceWithOutput in
 -- The first bit controls whether the machine runs. If it runs, it reads the second bit
 -- at its original input position, with the same default for a missing bit.
 example : ComputableInLogSpace
@@ -68,7 +68,7 @@ example : ComputableInLogSpace
   let time := fun w => if start w then 0 else 1
   let space := fun w : List Bool => Nat.log2 (encBits w).length + 1
   obtain ⟨t, c, hc⟩ := ComputableInLogSpace.bitsHeadD false
-  have hstart : ComputableInSpace start encBits encBool space := by
+  have hstart : ComputableInSpaceWithOutput start encBits encBool space := by
     refine ⟨t, max c 1, hc.mono (fun _ => le_rfl) ?_, ?_⟩
     · intro w
       change c * space w ≤ _

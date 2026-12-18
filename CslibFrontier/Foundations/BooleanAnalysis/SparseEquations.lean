@@ -19,7 +19,6 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Data.Fintype.Card
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

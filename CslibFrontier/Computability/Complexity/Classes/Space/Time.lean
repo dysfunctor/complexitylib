@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
-public import CslibFrontier.Computability.Complexity.Classes.Time
+public import CslibFrontier.Computability.Complexity.Classes.Time.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.SpaceInTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
 
 /-!
 # Comparing deterministic time and space classes
@@ -22,6 +22,8 @@ to cslib pull request #767; no hierarchy theorem is needed.
 
 ## Main results
 
+* `Cslib.Complexity.mem_DSPACE_iff_computableInSpace`: `DSPACE` in terms of textbook uncharged
+  `Turing.MultiTapeTM.ComputableInSpace`.
 * `Cslib.Complexity.DTIME_subset_DSPACE`: `DTIME t ⊆ DSPACE t`.
 * `Cslib.Complexity.exists_mem_DTIME_of_mem_DSPACE`: a problem in `DSPACE s` lies in
   `DTIME ((n + 2) * 2 ^ (c * s n))` for some machine-dependent constant `c`.
@@ -40,14 +42,28 @@ open Turing Turing.MultiTapeTM
 
 variable {α : Type*} {enc : α ↪ List Bool} {A : Set α}
 
+/-- **Membership in `DSPACE` via `ComputableInSpace`**: a problem lies in `DSPACE enc s`
+exactly when some Boolean decider is computable within work space `O(s |enc a|)`. -/
+theorem mem_DSPACE_iff_computableInSpace {s : ℕ → ℕ} :
+    A ∈ DSPACE enc s ↔
+      ∃ f : α → Bool, ComputableInSpace f enc encBool (fun a => s (enc a).length) ∧
+        ∀ a, a ∈ A ↔ f a = true := by
+  rw [mem_DSPACE_iff]
+  constructor
+  · rintro ⟨c₁, c₂, t, h⟩
+    obtain ⟨f, hf, hA⟩ := decidableInTimeAndSpace_iff.mp h
+    exact ⟨f, ⟨t, c₁ + c₂, hf.mono (fun _ => le_rfl) fun a => by
+      dsimp only
+      rw [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.mul_add, Nat.mul_one]
+      omega⟩, hA⟩
+  · rintro ⟨f, ⟨t, c, hf⟩, hA⟩
+    exact ⟨c, c, t, decidableInTimeAndSpace_iff.mpr
+      ⟨f, hf.mono (fun _ => le_rfl) fun _ => by rw [Nat.mul_add, Nat.mul_one], hA⟩⟩
+
 /-- **Time bounds space**: a machine visits at most one new cell per work tape and step, so
 `DTIME t ⊆ DSPACE t`. -/
-theorem DTIME_subset_DSPACE {t : ℕ → ℕ} : DTIME enc t ⊆ DSPACE enc t := by
-  rintro A ⟨c₁, c₂, s, hA⟩
-  obtain ⟨c, h⟩ := ComputableInTimeAndSpace.exists_space_linear hA
-  refine mem_DSPACE_iff.mpr ⟨c * c₁, c * c₂ + c, _, ComputableInTimeAndSpace.mono h
-    (fun _ => le_rfl) fun a => ?_⟩
-  rw [Nat.mul_add, Nat.mul_assoc, Nat.add_assoc]
+theorem DTIME_subset_DSPACE {t : ℕ → ℕ} : DTIME enc t ⊆ DSPACE enc t :=
+  fun _ ⟨c₁, c₂, hA⟩ => ⟨c₁, c₂, fun n => c₁ * t n + c₂, hA⟩
 
 /-- **Space bounds time exponentially** (`DSPACE s ⊆ DTIME ((n + 2) * 2 ^ O(s))`, for encoded
 instances, corresponding to the space-to-time inclusion of cslib pull request #767): a decider
@@ -57,8 +73,9 @@ theorem exists_mem_DTIME_of_mem_DSPACE {s : ℕ → ℕ} (h : A ∈ DSPACE enc s
     ∃ c, A ∈ DTIME enc fun n => (n + 2) * 2 ^ (c * s n) := by
   obtain ⟨c₁, c₂, t, hA⟩ := h
   obtain ⟨c, h⟩ := ComputableInTimeAndSpace.exists_time_two_pow (s := fun n => c₁ * s n + c₂) hA
-  refine ⟨c * c₁, c * 2 ^ (c * c₂), 0, fun n => c₁ * s n + c₂, ComputableInTimeAndSpace.mono h
-    (fun a => ?_) fun _ => le_rfl⟩
+  refine ⟨c * c₁, mem_DTIME_iff_exists_space.mpr
+    ⟨c * 2 ^ (c * c₂), 0, fun n => c₁ * s n + c₂, ComputableInTimeAndSpace.mono h
+      (fun a => ?_) fun _ => le_rfl⟩⟩
   dsimp only
   rw [Nat.mul_add, pow_add, ← Nat.mul_assoc c c₁]
   apply le_of_eq

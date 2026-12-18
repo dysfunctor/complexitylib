@@ -64,7 +64,7 @@ local notation "M" => bundleCount n j r * (3 * quarter (2 ^ j))
 local notation "V" => (n * 2 ^ tagBits (2 ^ j) * 2 ^ r)
 local notation "S" => (M * (∑ c, cutCounts (2 ^ j) out step.layout c) +
   V * (out - physicalDegree (2 ^ j) out step.layout))
-local notation "pad" => cyclicTag (tagNumbers (tagBits (2 ^ j)))
+local notation "pad" => cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))
 
 /-- Key of a child arc in the actual orientation-specific grouping. -/
 @[expose] def key (outgoing : Bool) (i : Fin S) : Fin V :=

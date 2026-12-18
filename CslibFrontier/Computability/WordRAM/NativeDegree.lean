@@ -58,14 +58,17 @@ open Cslib.GenericRAM Turing.MultiTapeTM ComputableInDegree
 
 /-- A linear-time, linear-space computation has cost and output degree one. -/
 private theorem degree_of_linear {α β : Type} {ei : α ↪ List Bool} {eo : β ↪ List Bool}
-    {f : α → β} (h : ComputableInO f ei eo (fun a => (ei a).length) (fun a => (ei a).length)) :
+    {f : α → β}
+      (h : ComputableInOWithOutput f ei eo (fun a => (ei a).length) (fun a => (ei a).length)) :
     ComputableInDegree f ei eo 1 1 :=
   h.computableInDegree ⟨1, fun a => by simp⟩ ⟨1, fun a => by simp⟩ le_rfl
 
 /-- A computation in quadratic time and linear space has cost degree two and output degree one. -/
 private theorem degree_of_quadratic {α β : Type} {ei : α ↪ List Bool} {eo : β ↪ List Bool}
     {f : α → β}
-    (h : ComputableInO f ei eo (fun a => ((ei a).length + 1) ^ 2) (fun a => (ei a).length + 1)) :
+    (h :
+      ComputableInOWithOutput f ei eo (fun a => ((ei a).length + 1) ^ 2)
+      (fun a => (ei a).length + 1)) :
     ComputableInDegree f ei eo 2 1 :=
   h.computableInDegree ⟨1, fun a => by simp⟩ ⟨1, fun a => by simp⟩ (by omega)
 
@@ -74,7 +77,7 @@ bit length of `v` with `w`. -/
 theorem fits_degree :
     ComputableInDegree (fun p : ℕ × ℕ => decide (Fits p.1 p.2)) (encProd encUnary encNat)
       encBool 2 1 := by
-  have hsize := ((degree_of_linear (ComputableInO.lengthUnary.comp_enc encNat)).comp
+  have hsize := ((degree_of_linear (ComputableInOWithOutput.lengthUnary.comp_enc encNat)).comp
     (snd encUnary encNat)).mono (d' := 1) (e' := 1)
   have hsub := (unary_sub.comp (hsize.prod (fst encUnary encNat))).mono (d' := 2) (e' := 1)
   convert ((eq encUnary).comp (hsub.prod (const 0))).mono (d' := 2) (e' := 1) using 1
@@ -100,7 +103,7 @@ theorem checkFits_degree {k d : ℕ} {val : ℕ × (Fin k → ℕ) → ℕ}
 theorem operand_degree (i : Fin 2) :
     ComputableInDegree (fun p : ℕ × (Fin 2 → ℕ) => p.2 i) encWidthOperands
       encNat 1 1 :=
-  ((degree_of_linear (ComputableInO.pi_apply encNat i)).comp
+  ((degree_of_linear (ComputableInOWithOutput.pi_apply encNat i)).comp
     (snd encUnary (encPi encNat))).mono
 
 /-- **Checked addition is quadratic** on a unary width and binary operands. -/
@@ -136,7 +139,7 @@ theorem evalTest_degree (B : Basis) (t : Option Bool) :
     · exact ((optionSome (enc₁ := encBool) (enc := encSilentOption encBool)).comp
         (ComputableInDegree.natEq.comp hxy)).mono
     · exact ((optionSome (enc₁ := encBool) (enc := encSilentOption encBool)).comp
-        ((degree_of_quadratic ComputableInO.natLt).comp hxy)).mono
+        ((degree_of_quadratic ComputableInOWithOutput.natLt).comp hxy)).mono
 
 /-- Word-RAM address extraction is linear. -/
 theorem address_degree (B : Basis) :
@@ -201,7 +204,7 @@ theorem checkedMul_degree :
 theorem checkedExactSub_degree :
     ComputableInDegree (Basis.exact.genericModel.checkedOp (.bin .sub))
       encWidthOperands (encSilentOption encNat) 2 1 := by
-  have hlt := ((degree_of_quadratic ComputableInO.natLt).comp
+  have hlt := ((degree_of_quadratic ComputableInOWithOutput.natLt).comp
     ((operand_degree 0).prod (operand_degree 1))).mono (d' := 2) (e' := 1)
   have h : ComputableInDegree (fun p : ℕ × (Fin 2 → ℕ) =>
       if decide (p.2 0 < p.2 1) then none else Basis.standard.genericModel.checkedOp (.bin .sub) p)

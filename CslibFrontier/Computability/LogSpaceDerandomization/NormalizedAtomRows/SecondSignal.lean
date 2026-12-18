@@ -46,7 +46,8 @@ recursive estimation and native RL remain open.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.RowCompression
 open scoped BigOperators
@@ -418,4 +419,4 @@ theorem actualSelectedSecondSignal_noise_le_dyadic
   ring
 
 end
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

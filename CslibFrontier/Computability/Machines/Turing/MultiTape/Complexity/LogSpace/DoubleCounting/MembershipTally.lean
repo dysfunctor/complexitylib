@@ -45,7 +45,7 @@ public section
 
 namespace Turing.DoubleCounting.MembershipTally
 
-open Cslib.DoubleCounting MultiTapeTM ComputableInSpace
+open Cslib.DoubleCounting MultiTapeTM ComputableInSpaceWithOutput
 open NondeterministicQueryMachine (encReadChoice HaltsFrom.mono haltsFrom_call)
 
 /-- Runtime parameters for a membership query. -/
@@ -163,35 +163,35 @@ callback occurrence and carries the terminal value `some false`. -/
 
 /-- Initialize the empty tally in workspace linear in the encoded query parameters. -/
 theorem initial_inSpace {τ : Type} (encT : τ ↪ List Bool) :
-    ComputableInSpace (initial (τ := τ)) encContext (encState encT)
+    ComputableInSpaceWithOutput (initial (τ := τ)) encContext (encState encT)
       (fun ctx => (encContext ctx).length) := by
   space [initial, encState]
 
 /-- The query is the active walk's read position, or zero between calls. -/
 theorem query_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
     (walk : NondeterministicQueryMachine τ) (enter : Registers → τ) (result : τ → Option ℕ)
-    (hq : ComputableInSpace walk.query encT encNat (fun t => (encT t).length)) :
-    ComputableInSpace (machine ctx walk enter result).query (encState encT) encNat
+    (hq : ComputableInSpaceWithOutput walk.query encT encNat (fun t => (encT t).length)) :
+    ComputableInSpaceWithOutput (machine ctx walk enter result).query (encState encT) encNat
       (fun s => (encState encT s).length) := by
   space [machine, encState]
 
 /-- The halt test reads only the phase tag. -/
 theorem halted_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
     (walk : NondeterministicQueryMachine τ) (enter : Registers → τ) (result : τ → Option ℕ) :
-    ComputableInSpace (machine ctx walk enter result).halted (encState encT) encBool
+    ComputableInSpaceWithOutput (machine ctx walk enter result).halted (encState encT) encBool
       (fun s => (encState encT s).length) := by
   space [machine, encState]
 
 /-- Decode the optional terminal membership bit in linear workspace. -/
 theorem reply_inSpace {τ : Type} (encT : τ ↪ List Bool) :
-    ComputableInSpace reply (encState encT) (encSilentOption encBool)
+    ComputableInSpaceWithOutput reply (encState encT) (encSilentOption encBool)
       (fun s => (encState encT s).length) := by
   space [reply, encState]
 
 /-- Acceptance is the presence of a membership bit at the terminal boundary. -/
 theorem accept_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
     (walk : NondeterministicQueryMachine τ) (enter : Registers → τ) (result : τ → Option ℕ) :
-    ComputableInSpace (machine ctx walk enter result).accept (encState encT) encBool
+    ComputableInSpaceWithOutput (machine ctx walk enter result).accept (encState encT) encBool
       (fun s => (encState encT s).length) :=
   budget_optionIsSome (reply_inSpace encT)
 
@@ -200,14 +200,15 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
     (encT : τ ↪ List Bool) (ctx : Context)
     (walk : NondeterministicQueryMachine τ) (enter : π → Registers → τ)
     (result : τ → Option ℕ)
-    (he : ComputableInSpace (fun p : π × Registers => enter p.1 p.2)
+    (he : ComputableInSpaceWithOutput (fun p : π × Registers => enter p.1 p.2)
       (encProd encParam encRegisters) encT (fun p => (encProd encParam encRegisters p).length))
-    (hn : ComputableInSpace walk.next (encProd encT encReadChoice) encT
+    (hn : ComputableInSpaceWithOutput walk.next (encProd encT encReadChoice) encT
       (fun p => (encProd encT encReadChoice p).length))
-    (hh : ComputableInSpace walk.halted encT encBool (fun t => (encT t).length))
-    (hr : ComputableInSpace result encT (encSilentOption encNat) (fun t => (encT t).length)) :
+    (hh : ComputableInSpaceWithOutput walk.halted encT encBool (fun t => (encT t).length))
+    (hr :
+      ComputableInSpaceWithOutput result encT (encSilentOption encNat) (fun t => (encT t).length)) :
     let encStep := encProd (encState encT) (encProd encParam encReadChoice)
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : State τ × π × Option Bool × Bool =>
         (machine ctx walk (enter p.2.1) result).next (p.1, p.2.2))
       encStep (encState encT) (fun p => (encStep p).length) := by
@@ -220,17 +221,18 @@ theorem next_withParameter_inSpace {π τ : Type} (encParam : π ↪ List Bool)
 choice, given linear-space walk entry, step, halt, and result operations. -/
 theorem next_inSpace {τ : Type} (encT : τ ↪ List Bool) (ctx : Context)
     (walk : NondeterministicQueryMachine τ) (enter : Registers → τ) (result : τ → Option ℕ)
-    (he : ComputableInSpace enter encRegisters encT (fun r => (encRegisters r).length))
-    (hn : ComputableInSpace walk.next (encProd encT encReadChoice) encT
+    (he : ComputableInSpaceWithOutput enter encRegisters encT (fun r => (encRegisters r).length))
+    (hn : ComputableInSpaceWithOutput walk.next (encProd encT encReadChoice) encT
       (fun p => (encProd encT encReadChoice p).length))
-    (hh : ComputableInSpace walk.halted encT encBool (fun t => (encT t).length))
-    (hr : ComputableInSpace result encT (encSilentOption encNat) (fun t => (encT t).length)) :
-    ComputableInSpace (machine ctx walk enter result).next
+    (hh : ComputableInSpaceWithOutput walk.halted encT encBool (fun t => (encT t).length))
+    (hr :
+      ComputableInSpaceWithOutput result encT (encSilentOption encNat) (fun t => (encT t).length)) :
+    ComputableInSpaceWithOutput (machine ctx walk enter result).next
       (encProd (encState encT) encReadChoice) (encState encT)
       (fun p => (encProd (encState encT) encReadChoice p).length) := by
   have hnext := next_withParameter_inSpace encUnit encT ctx walk (fun _ => enter) result
     (by space) hn hh hr
-  have hpair : ComputableInSpace (fun p : State τ × Option Bool × Bool => (p.1, (), p.2))
+  have hpair : ComputableInSpaceWithOutput (fun p : State τ × Option Bool × Bool => (p.1, (), p.2))
       (encProd (encState encT) encReadChoice)
       (encProd (encState encT) (encProd encUnit encReadChoice))
       (fun p => (encProd (encState encT) encReadChoice p).length) := by space
@@ -854,15 +856,15 @@ theorem withBoundedWalk_length_run_le (encCallee : τ ↪ List Bool)
       input encCallee calleeBound hcallee choices
 
 private theorem rankOr_budget {α : Type} {enc : α ↪ List Bool} {budget : α → ℕ}
-    (fallback : Fin N) {rank : α → ℕ} (hr : ComputableInSpace rank enc encNat budget) :
-    ComputableInSpace (fun a => rankOr fallback (rank a)) enc
+    (fallback : Fin N) {rank : α → ℕ} (hr : ComputableInSpaceWithOutput rank enc encNat budget) :
+    ComputableInSpaceWithOutput (fun a => rankOr fallback (rank a)) enc
       (Fin.valEmbedding.trans encNat) budget := by
   refine (budget_ite (budget_natLt hr (budget_const N)) hr
     (budget_const fallback.val)).of_enc_eq fun a => ?_
   by_cases h : rank a < N <;> simp [rankOr, h]
 
 private theorem enterWalk_inSpace (encCallee : τ ↪ List Bool) :
-    ComputableInSpace enterWalk encRegisters (BoundedWalk.encState encCallee)
+    ComputableInSpaceWithOutput enterWalk encRegisters (BoundedWalk.encState encCallee)
       (fun r => (encRegisters r).length) :=
   BoundedWalk.init_budget edge start verdict clock <|
     BoundedWalk.encRegisters_mk_budget N
@@ -872,8 +874,8 @@ private theorem enterWalk_inSpace (encCallee : τ ↪ List Bool) :
 
 /-- Query the original input at the active bounded-walk position. -/
 theorem withBoundedWalk_query_inSpace (ctx : Context) (encCallee : τ ↪ List Bool)
-    (hq : ComputableInSpace edge.query encCallee encNat (fun s => (encCallee s).length)) :
-    ComputableInSpace (withBoundedWalk edge start verdict clock fallback ctx).query
+    (hq : ComputableInSpaceWithOutput edge.query encCallee encNat (fun s => (encCallee s).length)) :
+    ComputableInSpaceWithOutput (withBoundedWalk edge start verdict clock fallback ctx).query
       (encState (BoundedWalk.encState encCallee)) encNat
       (fun s => (encState (BoundedWalk.encState encCallee) s).length) :=
   query_inSpace _ ctx W enterWalk _ (BoundedWalk.query_inSpace edge start verdict clock
@@ -881,23 +883,24 @@ theorem withBoundedWalk_query_inSpace (ctx : Context) (encCallee : τ ↪ List B
 
 /-- Detect a terminal tally, including a rejected one, in linear workspace. -/
 theorem withBoundedWalk_halted_inSpace (ctx : Context) (encCallee : τ ↪ List Bool) :
-    ComputableInSpace (withBoundedWalk edge start verdict clock fallback ctx).halted
+    ComputableInSpaceWithOutput (withBoundedWalk edge start verdict clock fallback ctx).halted
       (encState (BoundedWalk.encState encCallee)) encBool
       (fun s => (encState (BoundedWalk.encState encCallee) s).length) :=
   halted_inSpace _ ctx W enterWalk _
 
 /-- Step the composed tally in linear workspace, using the supplied adjacency certificates. -/
 theorem withBoundedWalk_next_inSpace (ctx : Context) (encCallee : τ ↪ List Bool)
-    (hstart : ComputableInSpace (fun p : Fin N × Fin N => start p.1 p.2)
+    (hstart : ComputableInSpaceWithOutput (fun p : Fin N × Fin N => start p.1 p.2)
       (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat)) encCallee
       (fun p => (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length))
-    (hn : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
+    (hn : ComputableInSpaceWithOutput edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
-    (hh : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
-    (hv : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length)) :
+    (hh : ComputableInSpaceWithOutput edge.halted encCallee encBool (fun s => (encCallee s).length))
+    (hv : ComputableInSpaceWithOutput verdict encCallee encBool (fun s => (encCallee s).length)) :
     let E := encState (BoundedWalk.encState (N := N) encCallee)
     let encStep := encProd E encReadChoice
-    ComputableInSpace (withBoundedWalk edge start verdict clock fallback ctx).next encStep E
+    ComputableInSpaceWithOutput
+      (withBoundedWalk edge start verdict clock fallback ctx).next encStep E
       (fun p => (encStep p).length) :=
   next_inSpace _ ctx W enterWalk _
     (enterWalk_inSpace edge start verdict clock fallback encCallee)
@@ -911,16 +914,16 @@ open NondeterministicQueryMachine in
 from the original input. The space budget covers all tally, walk and adjacency branches. -/
 theorem withBoundedWalk_exists_routines {α : Type} (enc : α ↪ List Bool) (S : α → ℕ)
     (ctx : Context) (context : α → Context) (encCallee : τ ↪ List Bool)
-    (hcontext : ComputableInSpace context enc encContext S)
+    (hcontext : ComputableInSpaceWithOutput context enc encContext S)
     (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hstart : ComputableInSpace (fun p : Fin N × Fin N => start p.1 p.2)
+    (hstart : ComputableInSpaceWithOutput (fun p : Fin N × Fin N => start p.1 p.2)
       (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat)) encCallee
       (fun p => (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length))
-    (hq : ComputableInSpace edge.query encCallee encNat (fun s => (encCallee s).length))
-    (hn : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
+    (hq : ComputableInSpaceWithOutput edge.query encCallee encNat (fun s => (encCallee s).length))
+    (hn : ComputableInSpaceWithOutput edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
-    (hh : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
-    (hv : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length))
+    (hh : ComputableInSpaceWithOutput edge.halted encCallee encBool (fun s => (encCallee s).length))
+    (hv : ComputableInSpaceWithOutput verdict encCallee encBool (fun s => (encCallee s).length))
     (calleeBound : α → ℕ)
     (hcallee : ∀ a (u v : Fin N) t, t ≤ clock →
       (encCallee (edge.runFrom (enc a) (start u v) t)).length ≤ calleeBound a)

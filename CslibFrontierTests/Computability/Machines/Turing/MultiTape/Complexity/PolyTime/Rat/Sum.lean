@@ -66,9 +66,9 @@ example : ComputableInPolyTime
   fun_prop
 
 -- Boundary check: binary-to-unary conversion on `ℚ` is exponential and must fail `fun_prop`.
-example : True := by
+example : ComputableInPolyTime (fun q : ℚ => q) encRat encRat := by
   fail_if_success
-    exact (by fun_prop : ComputableInPolyTime (fun q : ℚ => q) encRat encRatUnary)
-  trivial
+    have : ComputableInPolyTime (fun q : ℚ => q) encRat encRatUnary := by fun_prop
+  fun_prop
 
 end CslibFrontierTests.PolyTimeRatSum

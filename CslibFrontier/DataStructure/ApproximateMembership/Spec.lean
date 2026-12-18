@@ -54,9 +54,9 @@ zero false negatives for `y`.
   `Cslib.DataStructure.ApproximateMembership.ValidOpSeq`: operation-sequence admissibility under
   capacity `n`.
 * `Cslib.DataStructure.ApproximateMembership.NoFalseNegatives`,
-  `Cslib.DataStructure.ApproximateMembership.FalsePositiveAt`,
+  `Cslib.DataStructure.ApproximateMembership.PositiveAt`,
   `Cslib.DataStructure.ApproximateMembership.spec`: pathwise zero-false-negative invariant,
-  per-query false-positive event, and `ObliviousSequenceSpec`.
+  per-query positive-answer event, and `ObliviousSequenceSpec`.
 
 ## Main results
 
@@ -225,7 +225,7 @@ is `.query u`, the transcript entry at `idx` is `⟨.query u, true⟩`. -/
     tr[idx]? = some ⟨.query u, true⟩
 
 /-- Event that transcript `tr` outputs `true` at step `idx` for query `u`. -/
-@[expose] def FalsePositiveAt {U : ℕ} (tr : List (Label U)) (idx : ℕ) (u : Fin U) : Prop :=
+@[expose] def PositiveAt {U : ℕ} (tr : List (Label U)) (idx : ℕ) (u : Fin U) : Prop :=
   tr[idx]? = some ⟨.query u, true⟩
 
 /-- Oblivious-sequence specification of a dynamic approximate-membership filter over universe
@@ -245,7 +245,7 @@ abbrev spec (U n : ℕ) (ε : ℝ≥0∞) : ObliviousSequenceSpec where
     (∀ idx < ops.length, ∀ u : Fin U,
       ops[idx]? = some (.query u) →
       u ∉ activeSetBefore ops idx →
-      μ.toOuterMeasure {tr | FalsePositiveAt tr idx u} ≤ ε)
+      μ.toOuterMeasure {tr | PositiveAt tr idx u} ≤ ε)
 
 /-- Monotonicity of `spec` in the false-positive bound `ε₁ ≤ ε₂`. -/
 theorem spec_weaken {U n : ℕ} {ε₁ ε₂ : ℝ≥0∞} (hε : ε₁ ≤ ε₂)

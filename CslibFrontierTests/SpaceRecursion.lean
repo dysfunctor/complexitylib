@@ -27,7 +27,8 @@ The value of the complete binary NAND tree whose leaves are the bits of a word, 
 that evaluates the left subtree, then the right one unless the left one is false. A frame holds
 the height and the index of a node and whether its second subtree is being evaluated. The body is
 an ordinary function of a frame, the value just returned to it and the word; it reads the word at
-a leaf. `Turing.MultiTapeTM.ComputableInSpace.recWith` runs it: the caller states what a frame
+a leaf. `Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWith` runs it: the caller states what a
+frame
 returns, a rank and the potential `(height + 1) * F` for frames of `F` bits. No stack, machine or
 run is declared, and the space is `O(log² n)` for depth and frames of `O(log n)`.
 -/
@@ -86,14 +87,15 @@ the word. -/
 abbrev budget (p : (Frame × Option Bool) × List Bool) : ℕ :=
   (encConfig p.1).length + Nat.log2 (encBits p.2).length
 
-theorem body_inSpace : ComputableInSpace body (encProd encConfig encBits)
+theorem body_inSpace : ComputableInSpaceWithOutput body (encProd encConfig encBits)
     (encSum (encProd encFrame encFrame) encBool) budget := by
-  have hreg := ComputableInSpace.budget_registers (encR := encConfig) (encA := encBits)
+  have hreg := ComputableInSpaceWithOutput.budget_registers (encR := encConfig) (encA := encBits)
     (Bs := budget) (.refl _)
   -- the bit of the word at the index of the frame
-  have hbit : ComputableInSpace (fun p : (Frame × Option Bool) × List Bool => p.2[p.1.1.index]?)
+  have hbit :
+    ComputableInSpaceWithOutput (fun p : (Frame × Option Bool) × List Bool => p.2[p.1.1.index]?)
       (encProd encConfig encBits) (encSilentOption encBool) budget :=
-    ComputableInSpace.budget_inputBit (encFrame_index_budget hreg.fst') (.refl _)
+    ComputableInSpaceWithOutput.budget_inputBit (encFrame_index_budget hreg.fst') (.refl _)
   space [body]
 
 /-- What a frame returns: a fresh frame the value of its node, and a frame that has received the
@@ -182,29 +184,31 @@ theorem body_ret {d : ℕ} {w : List Bool} {c : Frame × Option Bool} {v : Bool}
 /-- **The NAND tree over a word** of the height of the binary logarithm of its length is
 computable within space `O(log² n)`, by recursion on the tree. -/
 theorem tree_inSpace :
-    ComputableInSpace (fun w : List Bool => tree w (Nat.log2 w.length) 0) encBits encBool
+    ComputableInSpaceWithOutput (fun w : List Bool => tree w (Nat.log2 w.length) 0) encBits encBool
       fun w => (Nat.log2 w.length + 1) ^ 2 := by
   -- the height of the tree: one less than the number of binary digits of the length
-  have hsize : ComputableInSpace (fun w : List Bool => (encNat w.length).length) encBits encNat
+  have hsize :
+    ComputableInSpaceWithOutput (fun w : List Bool => (encNat w.length).length) encBits encNat
       fun w => Nat.log2 (encBits w).length :=
     (computableInLogSpace_natBitLength.comp' computableInLogSpace_bitsLength).inSpace_of_length_log
       ⟨1, fun w => by
         simpa only [one_mul, encBits_apply] using
           length_encNat_le_log2 (length_encNat_le_self w.length)⟩
-  have hheight : ComputableInSpace (fun w : List Bool => Nat.log2 w.length) encBits encNat
+  have hheight : ComputableInSpaceWithOutput (fun w : List Bool => Nat.log2 w.length) encBits encNat
       fun w => Nat.log2 w.length :=
-    ((ComputableInSpace.budget_natPred hsize).of_enc_eq fun w => by
+    ((ComputableInSpaceWithOutput.budget_natPred hsize).of_enc_eq fun w => by
       rw [Nat.log2_eq_size_sub_one, length_encNat_eq_size]).mono_le fun w => by
         rw [encBits_apply]
-  have hrec := ComputableInSpace.recWith (encA := encBits) (encF := encFrame) (encB := encBool)
+  have hrec :=
+    ComputableInSpaceWithOutput.recWith (encA := encBits) (encF := encFrame) (encB := encBool)
     (body := body) (init := fun w => ⟨Nat.log2 w.length, 0, false⟩)
     (S := fun w => Nat.log2 w.length)
     (B := fun w => (Nat.log2 w.length + 1) * (10 * Nat.log2 w.length + 20))
     val (fun _ => rank) (fun w c => (c.1.height + 1) * (10 * Nat.log2 w.length + 20))
     (fun w => Reach (Nat.log2 w.length))
     (encFrame_mk_budget hheight
-      (ComputableInSpace.budget_const 0)
-      (ComputableInSpace.budget_const false))
+      (ComputableInSpaceWithOutput.budget_const 0)
+      (ComputableInSpaceWithOutput.budget_const false))
     body_inSpace
     (fun w => ⟨by simp, fun _ => rfl, le_rfl, by simp⟩)
     (fun w c saved child hc hb => by

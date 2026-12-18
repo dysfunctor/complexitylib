@@ -30,7 +30,7 @@ initialization, halting and physical callee resource contracts. Time is not boun
 
 public section
 namespace Turing.QueryMachine
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 /-- A runtime input offset and the complete active or suspended machine state. -/
 structure Located (σ : Type) where
@@ -73,38 +73,38 @@ theorem withOffset_runFrom {σ : Type} (M : QueryMachine σ) (word : List Bool)
 
 /-- Native query dispatch charges addition of the retained binary offset. -/
 theorem withOffset_query_inSpace {σ : Type} (M : QueryMachine σ) (encS : σ ↪ List Bool)
-    (hq : ComputableInSpace M.query encS encNat (fun s => (encS s).length)) :
-    ComputableInSpace M.withOffset.query (encLocated σ encS) encNat
+    (hq : ComputableInSpaceWithOutput M.query encS encNat (fun s => (encS s).length)) :
+    ComputableInSpaceWithOutput M.withOffset.query (encLocated σ encS) encNat
       (fun q => (encLocated σ encS q).length) := by
   space [withOffset]
 
 /-- Native transition dispatch retains the offset and applies the supplied transition once. -/
 theorem withOffset_next_inSpace {σ : Type} (M : QueryMachine σ) (encS : σ ↪ List Bool)
-    (hn : ComputableInSpace M.next (encStateRead encS) encS
+    (hn : ComputableInSpaceWithOutput M.next (encStateRead encS) encS
       (fun p => (encStateRead encS p).length)) :
-    ComputableInSpace M.withOffset.next (encStateRead (encLocated σ encS))
+    ComputableInSpaceWithOutput M.withOffset.next (encStateRead (encLocated σ encS))
       (encLocated σ encS) (fun p => (encStateRead (encLocated σ encS) p).length) := by
   space [withOffset]
 
 /-- Native emissions use the supplied component on the unchanged inner state and reply. -/
 theorem withOffset_emit_inSpace {σ : Type} (M : QueryMachine σ) (encS : σ ↪ List Bool)
-    (he : ComputableInSpace M.emit (encStateRead encS) encBits
+    (he : ComputableInSpaceWithOutput M.emit (encStateRead encS) encBits
       (fun p => (encStateRead encS p).length)) :
-    ComputableInSpace M.withOffset.emit (encStateRead (encLocated σ encS)) encBits
+    ComputableInSpaceWithOutput M.withOffset.emit (encStateRead (encLocated σ encS)) encBits
       (fun p => (encStateRead (encLocated σ encS) p).length) := by
   space [withOffset]
 
 /-- Native halting dispatch tests the unchanged inner state. -/
 theorem withOffset_halted_inSpace {σ : Type} (M : QueryMachine σ) (encS : σ ↪ List Bool)
-    (hh : ComputableInSpace M.halted encS encBool (fun s => (encS s).length)) :
-    ComputableInSpace M.withOffset.halted (encLocated σ encS) encBool
+    (hh : ComputableInSpaceWithOutput M.halted encS encBool (fun s => (encS s).length)) :
+    ComputableInSpaceWithOutput M.withOffset.halted (encLocated σ encS) encBool
       (fun q => (encLocated σ encS q).length) := by
   space [withOffset]
 
 /-- Native final-output dispatch uses the unchanged supplied final-output component. -/
 theorem withOffset_finish_inSpace {σ : Type} (M : QueryMachine σ) (encS : σ ↪ List Bool)
-    (hf : ComputableInSpace M.finish encS encBits (fun s => (encS s).length)) :
-    ComputableInSpace M.withOffset.finish (encLocated σ encS) encBits
+    (hf : ComputableInSpaceWithOutput M.finish encS encBits (fun s => (encS s).length)) :
+    ComputableInSpaceWithOutput M.withOffset.finish (encLocated σ encS) encBits
       (fun q => (encLocated σ encS q).length) := by
   space [withOffset]
 

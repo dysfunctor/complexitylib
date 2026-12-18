@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
 public import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
 public import Mathlib.LinearAlgebra.Matrix.Rank
-import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
+import CslibFrontier.Computability.Circuit.Arithmetic.Determinant.LinearForms
 import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 import CslibFrontier.Computability.Circuit.Arithmetic.SeparatingModule
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
@@ -1032,41 +1032,6 @@ theorem totalDegree_minorPoly_le
     (minorPoly (d := d) L I J).totalDegree ≤ r := by
   total_degree [minorPoly, Matrix.det_apply, Matrix.of_apply, totalDegree_linearMatrixEntryPoly_le]
 
-/-- Synthesizing `m` linear forms in `N` variables uses at most `1 + m * (3 * N)` gates. -/
-private theorem synthesis_linearForms {N m : ℕ} (c : Fin m → Fin N → K) :
-    Synthesis (arithInterpretationWith K (MvPolynomial.C : K → MvPolynomial (Fin N) K))
-      (inputs N)
-      (Set.range fun k (z : Fin N → MvPolynomial (Fin N) K) =>
-        ∑ j : Fin N, MvPolynomial.C (c k j) * z j)
-      (1 + m * (3 * N)) := by
-  let interp := arithInterpretationWith K (MvPolynomial.C : K → MvPolynomial (Fin N) K)
-  let g : Fin m → (Fin N → MvPolynomial (Fin N) K) → MvPolynomial (Fin N) K :=
-    fun k z => ∑ j : Fin N, MvPolynomial.C (c k j) * z j
-  have hzero : Synthesis interp (inputs N) {fun _ => (0 : MvPolynomial (Fin N) K)} 1 := by
-    simpa only [map_zero] using Synthesis.arith_const (R := MvPolynomial (Fin N) K)
-      (constant := MvPolynomial.C) (s := inputs N) (0 : K)
-  have hg_one (k : Fin m) :
-      Synthesis interp (inputs N ∪ {fun _ => (0 : MvPolynomial (Fin N) K)}) {g k} (3 * N) := by
-    have hsum := Synthesis.arith_sum (constant := MvPolynomial.C)
-      (s := inputs N ∪ {fun _ => (0 : MvPolynomial (Fin N) K)})
-      (Finset.univ : Finset (Fin N))
-      (fun j z => MvPolynomial.C (c k j) * z j)
-      (fun _ => 2)
-      (Or.inr rfl)
-      fun j _ =>
-        Synthesis.combine
-          (Synthesis.arith_const (c k j))
-          (Synthesis.of_mem (I := interp) (Or.inl ⟨j, rfl⟩))
-          (Synthesis.arith_mul (Set.mem_insert _ _) (Set.mem_insert_of_mem _ rfl))
-    refine hsum.mono Set.Subset.rfl Set.Subset.rfl ?_
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-    omega
-  have hfam := Synthesis.family g (fun _ => 3 * N) hg_one
-  have hcost : ∑ _k : Fin m, 3 * N = m * (3 * N) := by
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-  rw [hcost] at hfam
-  exact hzero.trans hfam
-
 /-- **Polynomial-size arithmetic circuits for rank-method minors** ([Bird2011];
 [GrochowKumarSaksSaraf2017]; [ForbesShpilkaVolk2018]): over every commutative ring `K`, every
 `r × r` minor polynomial of any linear matrix map `L` is computed within
@@ -1076,41 +1041,9 @@ theorem computedWithin_minorPoly
     (I : Fin r → Fin a) (J : Fin r → Fin b) :
     ComputedWithin (minorPoly (d := d) L I J)
       (3 * r ^ 4 + 3 * r ^ 2 * Fintype.card (MonomialIndex n d) +
-        Fintype.card (MonomialIndex n d) + 5) := by
-  set N := Fintype.card (MonomialIndex n d)
-  set e : MonomialIndex n d ≃ Fin N := Fintype.equivFin (MonomialIndex n d)
-  let cEntry : Fin (r * r) → Fin N → K := fun k j =>
-    (L (MvPolynomial.monomial (e.symm j).val 1))
-      (I (finProdFinEquiv.symm k).1) (J (finProdFinEquiv.symm k).2)
-  obtain ⟨cEntries, hcEntries_eval, hcEntries_size⟩ :=
-    (synthesis_linearForms cEntry).exists_circuit_outputs
-  obtain ⟨cDet, hcDet_poly, hcDet_size⟩ := exists_circuit_det (K := K) r
-  refine ⟨N, e.symm, cDet.comp cEntries, ?_, ?_⟩
-  · rw [Circuit.size_comp]
-    have hmul : r * r * (3 * N) = 3 * r ^ 2 * N := by ring
-    nlinarith
-  · have hpoly : (cDet.comp cEntries).polynomial 0 =
-        MvPolynomial.aeval
-          (fun k => ∑ j : Fin N, MvPolynomial.C (cEntry k j) * MvPolynomial.X j)
-          (genericMatrix K r).det := by
-      rw [Circuit.polynomial, Circuit.eval_comp, ← hcDet_poly,
-        ← Circuit.aeval_polynomial_mvPolynomial]
-      exact congrArg (fun x => MvPolynomial.aeval x (cDet.polynomial 0))
-        (hcEntries_eval MvPolynomial.X)
-    rw [hpoly, AlgHom.map_det, AlgHom.map_det, minorPoly]
-    congr 1
-    refine Matrix.ext fun u v => ?_
-    simp only [genericMatrix, AlgHom.mapMatrix_apply, Matrix.map_apply, Matrix.of_apply, aeval_X,
-      linearMatrixEntryPoly]
-    dsimp only [cEntry]
-    simp only [map_sum, map_mul, rename_C, rename_X, Equiv.symm_apply_apply]
-    exact Fintype.sum_equiv e.symm
-      (fun j : Fin N =>
-        MvPolynomial.C ((L (MvPolynomial.monomial (e.symm j).val 1)) (I u) (J v)) *
-          MvPolynomial.X (e.symm j))
-      (fun α : MonomialIndex n d =>
-        MvPolynomial.C ((L (MvPolynomial.monomial α.val 1)) (I u) (J v)) * MvPolynomial.X α)
-      fun _ => rfl
+        Fintype.card (MonomialIndex n d) + 5) :=
+  computedWithin_det_linearForms fun u v (α : MonomialIndex n d) =>
+    (L (MvPolynomial.monomial α.val 1)) (I u) (J v)
 
 /-- Over any field `F`, a finite matrix `A` has rank at least `r` if and only if some `r × r`
 submatrix has nonzero determinant. Reuses `rank_map_evalTest_le_iff_forall_minor_eq_zero` from

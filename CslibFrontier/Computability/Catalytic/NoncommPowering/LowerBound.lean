@@ -24,6 +24,9 @@ commutative ring `K`:
 3. `cor_34_4_upper_tri_matrix_obstruction` and `cor_34_4_matrix_obstruction`: for every `k ≥ 2`
    and `C ≤ k`, no `C`-call register program computes `x^k` cleanly on `(k + 1) × (k + 1)`
    upper-triangular (nor full) matrices over `K`.
+
+In all of these the update polynomials have coefficients in `K` (`RegProg K m`). On matrices this
+excludes updates with matrix coefficients, which can read single entries of a register.
 -/
 
 public section
@@ -186,7 +189,8 @@ private lemma upperTri_zero_implies_inAugPow {k : ℕ} {Δ : FreeAlg K m}
     Over any nontrivial commutative ring `K` (`in particular, every field F, including F_2`),
     for every `k ≥ 2` and `C ≤ k`, no `C`-call register program (active or passive, arbitrary
     `m ≥ 0`, arbitrary degree, with or without scalar constants) computes `x^k` cleanly on
-    upper-triangular matrices in `Matrix (Fin (k + 1)) (Fin (k + 1)) K`. -/
+    upper-triangular matrices in `Matrix (Fin (k + 1)) (Fin (k + 1)) K`. The update polynomials
+    have coefficients in `K`; matrix coefficients are not covered. -/
 theorem cor_34_4_upper_tri_matrix_obstruction {K : Type*} [CommRing K] [Nontrivial K]
     {m : ℕ} {P : RegProg K m} {k : ℕ} (hk : 2 ≤ k) (hCk : P.numCalls ≤ k) :
     ¬ CleanlyComputesPowUpperTri P (k + 1) k := by
@@ -200,7 +204,8 @@ theorem cor_34_4_upper_tri_matrix_obstruction {K : Type*} [CommRing K] [Nontrivi
   · rw [(hUT x tau hx htau).2 i, outAut_hom_genTau_of_ne k (Fin.succ_ne_zero i)]
     simp
 
-/-- **`Corollary 34.4` (Full `Matrix (Fin (k + 1)) (Fin (k + 1)) K` Obstruction):** -/
+/-- **`Corollary 34.4` (Full `Matrix (Fin (k + 1)) (Fin (k + 1)) K` Obstruction):** the same bound,
+    again for update polynomials with coefficients in `K`, on all matrices. -/
 theorem cor_34_4_matrix_obstruction {K : Type*} [CommRing K] [Nontrivial K]
     {m : ℕ} {P : RegProg K m} {k : ℕ} (hk : 2 ≤ k) (hCk : P.numCalls ≤ k) :
     ¬ CleanlyComputesPowInAlg (Matrix (Fin (k + 1)) (Fin (k + 1)) K) P k := by

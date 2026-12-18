@@ -21,9 +21,9 @@ the accumulator and the largest cost of the test or function on an element.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.findWith`: the first element passing a test.
-* `Turing.MultiTapeTM.ComputableInO.filterWith`: the elements passing a test.
-* `Turing.MultiTapeTM.ComputableInO.mapWith`: the images of the elements.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.findWith`: the first element passing a test.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.filterWith`: the elements passing a test.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.mapWith`: the images of the elements.
 
 ## References
 
@@ -33,7 +33,7 @@ fold rules and independent time and workspace bounds.
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 open ComputableInDegree (findStep foldl_findStep filterStep foldl_filterStep mapStep
   foldl_mapStep length_encList_filter_le)
@@ -48,15 +48,15 @@ at most `M x + 1` longer than the encoded list. A round is charged for the param
 `M x` and the largest cost of the step on an element. -/
 private theorem foldlWith_listMax {σ : Type} {encS : σ ↪ List Bool} {step : π → σ → α → σ}
     {init : σ} {Ts Ss : π × α → ℕ} {M : γ → ℕ}
-    (hstep : ComputableInO (fun q : (π × σ) × α => step q.1.1 q.1.2 q.2)
+    (hstep : ComputableInOWithOutput (fun q : (π × σ) × α => step q.1.1 q.1.2 q.2)
       (encProd (encProd encP encS) enc) encS
       (fun q => (encProd (encProd encP encS) enc q).length + Ts (q.1.1, q.2))
       fun q => (encProd (encProd encP encS) enc q).length + Ss (q.1.1, q.2))
-    (hpar : ComputableInO par encIn encP Tp Sp)
-    (hlist : ComputableInO list encIn (encList enc) Tl Sl)
+    (hpar : ComputableInOWithOutput par encIn encP Tp Sp)
+    (hlist : ComputableInOWithOutput list encIn (encList enc) Tl Sl)
     (hst : ∀ x i, (encS (((list x).take i).foldl (step (par x)) init)).length ≤
       (encList enc (list x)).length + M x + 1) :
-    ComputableInO (fun x => (list x).foldl (step (par x)) init) encIn encS
+    ComputableInOWithOutput (fun x => (list x).foldl (step (par x)) init) encIn encS
       (fun x => (encIn x).length + Tp x + Tl x + ((list x).length + 1) *
         ((encP (par x)).length + (encList enc (list x)).length + M x +
           listMax (fun a => Ts (par x, a)) (list x)))
@@ -93,10 +93,11 @@ private theorem foldlWith_listMax {σ : Type} {encS : σ ↪ List Bool} {step : 
 
 /-- The first element of `list x` passing the test `t` with the parameter `par x`. -/
 theorem findWith {t : π × α → Bool} {Tt St : π × α → ℕ}
-    (ht : ComputableInO t (encProd encP enc) encBool Tt St)
-    (hpar : ComputableInO par encIn encP Tp Sp)
-    (hlist : ComputableInO list encIn (encList enc) Tl Sl) :
-    ComputableInO (fun x => (list x).find? fun a => t (par x, a)) encIn (encSilentOption enc)
+    (ht : ComputableInOWithOutput t (encProd encP enc) encBool Tt St)
+    (hpar : ComputableInOWithOutput par encIn encP Tp Sp)
+    (hlist : ComputableInOWithOutput list encIn (encList enc) Tl Sl) :
+    ComputableInOWithOutput (fun x => (list x).find? fun a => t (par x, a)) encIn
+      (encSilentOption enc)
       (fun x => (encIn x).length + Tp x + Tl x + ((list x).length + 1) *
         ((encP (par x)).length + (encList enc (list x)).length +
           listMax (fun a => Tt (par x, a)) (list x)))
@@ -107,7 +108,7 @@ theorem findWith {t : π × α → Bool} {Tt St : π × α → ℕ}
   have hisSome := (ComputableInDegree.isSome enc).inO_one.comp_linear hq.snd'
   have h := hisSome.ite hq.snd' ((ht.comp (hq.fst'.prod hel)).ite
     ((ComputableInDegree.optionSome (enc₁ := enc)).inO_one.comp_linear hel) (const none))
-  have hstep : ComputableInO (fun q : (π × Option α) × α => findStep t q.1.1 q.1.2 q.2)
+  have hstep : ComputableInOWithOutput (fun q : (π × Option α) × α => findStep t q.1.1 q.1.2 q.2)
       (encProd (encProd encP (encSilentOption enc)) enc) (encSilentOption enc)
       (fun q => (encProd (encProd encP (encSilentOption enc)) enc q).length + Tt (q.1.1, q.2))
       fun q => (encProd (encProd encP (encSilentOption enc)) enc q).length + St (q.1.1, q.2) := by
@@ -126,10 +127,10 @@ theorem findWith {t : π × α → Bool} {Tt St : π × α → ℕ}
 
 /-- The elements of `list x` passing the test `t` with the parameter `par x`. -/
 theorem filterWith {t : π × α → Bool} {Tt St : π × α → ℕ}
-    (ht : ComputableInO t (encProd encP enc) encBool Tt St)
-    (hpar : ComputableInO par encIn encP Tp Sp)
-    (hlist : ComputableInO list encIn (encList enc) Tl Sl) :
-    ComputableInO (fun x => (list x).filter fun a => t (par x, a)) encIn (encList enc)
+    (ht : ComputableInOWithOutput t (encProd encP enc) encBool Tt St)
+    (hpar : ComputableInOWithOutput par encIn encP Tp Sp)
+    (hlist : ComputableInOWithOutput list encIn (encList enc) Tl Sl) :
+    ComputableInOWithOutput (fun x => (list x).filter fun a => t (par x, a)) encIn (encList enc)
       (fun x => (encIn x).length + Tp x + Tl x + ((list x).length + 1) *
         ((encP (par x)).length + (encList enc (list x)).length +
           listMax (fun a => Tt (par x, a)) (list x)))
@@ -139,7 +140,7 @@ theorem filterWith {t : π × α → Bool} {Tt St : π × α → ℕ}
   have hel := snd (encProd encP (encList enc)) enc
   have h := (ht.comp (hq.fst'.prod hel)).ite
     ((ComputableInDegree.snoc enc).inO_one.comp_linear (hq.snd'.prod hel)) hq.snd'
-  have hstep : ComputableInO
+  have hstep : ComputableInOWithOutput
       (fun q : (π × List α) × α => filterStep t q.1.1 q.1.2 q.2)
       (encProd (encProd encP (encList enc)) enc) (encList enc)
       (fun q => (encProd (encProd encP (encList enc)) enc q).length + Tt (q.1.1, q.2))
@@ -160,10 +161,10 @@ theorem filterWith {t : π × α → Bool} {Tt St : π × α → ℕ}
 
 /-- Mapping `f` with the parameter `par x` over `list x`. -/
 theorem mapWith {f : π × α → β} {Tf Sf : π × α → ℕ}
-    (hf : ComputableInO f (encProd encP enc) encB Tf Sf)
-    (hpar : ComputableInO par encIn encP Tp Sp)
-    (hlist : ComputableInO list encIn (encList enc) Tl Sl) :
-    ComputableInO (fun x => (list x).map fun a => f (par x, a)) encIn (encList encB)
+    (hf : ComputableInOWithOutput f (encProd encP enc) encB Tf Sf)
+    (hpar : ComputableInOWithOutput par encIn encP Tp Sp)
+    (hlist : ComputableInOWithOutput list encIn (encList enc) Tl Sl) :
+    ComputableInOWithOutput (fun x => (list x).map fun a => f (par x, a)) encIn (encList encB)
       (fun x => (encIn x).length + Tp x + Tl x + ((list x).length + 1) *
         ((encP (par x)).length + (encList enc (list x)).length +
           (encList encB ((list x).map fun a => f (par x, a))).length +
@@ -177,7 +178,7 @@ theorem mapWith {f : π × α → β} {Tf Sf : π × α → ℕ}
   have h := (ComputableInDegree.snoc encB).inO_one.comp (hq.snd'.prod (hf.comp (hq.fst'.prod hel)))
   obtain ⟨c, hc⟩ := hf.length_le
   obtain ⟨d, hd⟩ := hf.length_le_time
-  have hstep : ComputableInO (fun q : (π × List β) × α => mapStep f q.1.1 q.1.2 q.2)
+  have hstep : ComputableInOWithOutput (fun q : (π × List β) × α => mapStep f q.1.1 q.1.2 q.2)
       (encProd (encProd encP (encList encB)) enc) (encList encB)
       (fun q => (encProd (encProd encP (encList encB)) enc q).length + Tf (q.1.1, q.2))
       fun q => (encProd (encProd encP (encList encB)) enc q).length + Sf (q.1.1, q.2) :=
@@ -197,4 +198,4 @@ theorem mapWith {f : π × α → β} {Tf Sf : π × α → ℕ}
     fun x i => by have := hst x i; omega).of_enc_eq
     fun x => by rw [foldl_mapStep, List.nil_append]
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

@@ -21,7 +21,6 @@ import CslibFrontier.Foundations.Data.Matrix.Permanent.Blocks
 import Mathlib.LinearAlgebra.Matrix.Block
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 

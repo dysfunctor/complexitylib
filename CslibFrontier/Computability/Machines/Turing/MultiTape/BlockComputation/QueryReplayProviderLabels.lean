@@ -31,7 +31,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Providers.Labels
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Actual provider label words, indexed by fixed work tape and neighboring block. -/
 abbrev ProviderWords (k : ℕ) := Fin k → Fin 3 → List Bool
@@ -82,15 +82,15 @@ variable [Finite Q]
 /-- Complete canonical validation and window assembly use native space linear in the actual
 encoded arguments. Only the fixed tape and three-port families are enumerated. -/
 theorem combine_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (combine (k := k) e) encArgs
+    ComputableInSpaceWithOutput (combine (k := k) e) encArgs
       (encSilentOption (encRawResult (k := k) (Q := Q))) (fun a => (encArgs a).length) := by
   classical
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
   have := Encoding.NativeChecked.parse_inSpace (k := k) e
-  have hprevious : ComputableInSpace (fun a : Args k =>
+  have hprevious : ComputableInSpaceWithOutput (fun a : Args k =>
       Encoding.NativeChecked.parse e (a.width, a.previousWord)) encArgs
       (encSilentOption (encRawResult (k := k) (Q := Q))) fun a => (encArgs a).length := by space
-  have hprovider (h : Fin k) (d : Fin 3) : ComputableInSpace (fun a : Args k =>
+  have hprovider (h : Fin k) (d : Fin 3) : ComputableInSpaceWithOutput (fun a : Args k =>
       Encoding.NativeChecked.parse e (a.width, a.providerWords h d)) encArgs
       (encSilentOption (encRawResult (k := k) (Q := Q))) fun a => (encArgs a).length := by space
   have hproviderRaw := pi_linear (Index := Fin k) fun h =>

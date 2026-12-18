@@ -13,7 +13,7 @@ import Mathlib.Data.Fin.VecNotation
 # Witness and boundary checks for `SubcubicEquivalences`
 
 Concrete non-vacuity and subtle boundary witnesses (`n = 3`, including `⊤` entries, `C i j = ⊤`
-with negative `(A * B) i j`, `M = 0` degenerate zero weights, both sides of `IsMetricMatrix`,
+with negative `(A * B) i j`, `M = 0` degenerate zero weights, both sides of `IsPseudoEMetricMatrix`,
 and a negative-edge digraph for log-free Kleene `apspViaMinPlus` and bounded-entry
 `apspViaVerify` / `apspViaMetricity`).
 -/
@@ -41,7 +41,7 @@ private lemma eval_verify (m : ℕ)
 private lemma eval_metricity (m : ℕ)
     (D : Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ))) :
     (metricityViaMinPlusVerify (minPlusVerifyViaMinPlus (schoolbookMatMul m m m)) D).eval
-        arithOracle = true ↔ IsMetricMatrix D := by
+        arithOracle = true ↔ IsPseudoEMetricMatrix D := by
   rw [eval_metricityViaMinPlusVerify arithOracle (eval_verify m) D, decide_eq_true_eq]
 
 private def w (x : ℤ) : MinTropical (WithTop ℤ) := trop (x : WithTop ℤ)
@@ -72,7 +72,7 @@ private lemma isShortestDistances_W₃_D₃ : IsShortestDistances W₃ D₃ := b
   have hEq : (1 + W₃) ^ 2 = D₃ := by decide +kernel
   rwa [hEq] at h
 
-/-- Both sides of `IsMetricMatrix` (`⊤` entries allowed in valid metrics). -/
+/-- Both sides of `IsPseudoEMetricMatrix` (`⊤` entries allowed in valid metrics). -/
 example :
     let mat3 (f : Fin 3 → Fin 3 → WithTop ℤ) :
         Matrix (Fin 3) (Fin 3) (MinTropical (WithTop ℤ)) :=
@@ -85,7 +85,7 @@ example :
       if i = j then (0 : ℤ)
       else if (i = 0 ∧ j = 2) ∨ (i = 2 ∧ j = 0) then (5 : ℤ)
       else (1 : ℤ)
-    IsMetricMatrix metricMat3 ∧ ¬ IsMetricMatrix nonMetricMat3 := by
+    IsPseudoEMetricMatrix metricMat3 ∧ ¬ IsPseudoEMetricMatrix nonMetricMat3 := by
   dsimp only
   refine ⟨⟨fun i j => ?_, fun i => ?_, fun i j k => ?_⟩, ?_⟩
   · fin_cases i <;> fin_cases j <;> rfl

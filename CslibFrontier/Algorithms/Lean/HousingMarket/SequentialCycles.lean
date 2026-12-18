@@ -19,21 +19,15 @@ removes all simultaneous top-trading cycles `I.cycleAgents R` at once, following
 ([ShapleyScarf1974]; [Roughgarden2013CS364A], Lecture 9, §3) instead pick *one* directed cycle in
 each step, assign its members their pointed houses, remove them, and repeat.
 
-This module proves that any cycle-selection rule (`Instance.CycleSelector`)—removing any nonempty
-`topChoice`-closed subset of `I.cycleAgents R` per step—computes an allocation in the strict core
-(`CycleSelector.inStrictCore_ttc`) and therefore produces the **exact same allocation** `I.ttc`
-(`CycleSelector.ttc_eq_ttc`). In particular, sequential single-cycle elimination
-(`Instance.ttcSingleCycle`, removing only the directed cycle of the smallest-indexed cycle agent at
-each step) equals `I.ttc` (`Instance.ttcSingleCycle_eq_ttc`).
+This module builds single-cycle `Instance.CycleSelector` rules on top of the general
+`CycleSelector` infrastructure in `TopTradingCycles.lean` (where `CycleSelector.inStrictCore_ttc`
+and `CycleSelector.ttc_eq_ttc` establish that any cycle-selection rule computes `I.ttc`). In
+particular, sequential single-cycle elimination (`Instance.ttcSingleCycle`, removing only the
+directed cycle of the smallest-indexed cycle agent at each step) equals `I.ttc`
+(`Instance.ttcSingleCycle_eq_ttc`).
 
 ## Main definitions
 
-* `Instance.cyclePerm`: the allocation trading along any `topChoice`-closed subset of
-  `I.cycleAgents R` and leaving all other agents with their endowments.
-* `Cslib.Algorithms.Lean.HousingMarket.Instance.CycleSelector`: a rule choosing a nonempty
-  `topChoice`-closed subset of `I.cycleAgents R` in every nonempty submarket `R`.
-* `Instance.CycleSelector.ttcRounds`, `Instance.CycleSelector.ttc`: rounds and full allocation of
-  TTC driven by a `CycleSelector`.
 * `Instance.cycleOf`, `Instance.CycleSelector.ofSeed`: directed top-trading cycle of a seed agent
   and single-cycle selector constructor from any seed rule on `I.cycleAgents R`.
 * `Instance.singleCycle`, `Instance.singleCycleSelector`, `Instance.ttcSingleCycle`: canonical
@@ -41,8 +35,6 @@ each step) equals `I.ttc` (`Instance.ttcSingleCycle_eq_ttc`).
 
 ## Main results
 
-* `Instance.CycleSelector.inStrictCore_ttc`: any `CycleSelector` execution lies in the strict core.
-* `Instance.CycleSelector.ttc_eq_ttc`: any `CycleSelector` execution equals `I.ttc`.
 * `Instance.ttcSingleCycle_eq_ttc`: sequential single-cycle TTC equals `I.ttc`.
 
 ## References
@@ -62,155 +54,6 @@ open Function
 namespace Instance
 
 variable {n : ℕ} (I : Instance n)
-
-/-- Reallocation that trades along a `topChoice`-closed subset `C ⊆ I.cycleAgents R` and fixes all
-agents outside `C`. -/
-@[expose] def cyclePerm {R C : Finset (Fin n)} (hC : C ⊆ I.cycleAgents R)
-    (hclosed : ∀ a ∈ C, I.topChoice R a ∈ C) : Allocation n :=
-  StableMatching.permOfInjective (fun a => if a ∈ C then I.topChoice R a else a) <| by
-    intro a b hab
-    dsimp only at hab
-    by_cases ha : a ∈ C <;> by_cases hb : b ∈ C
-    · rw [ite_eq_left ha, ite_eq_left hb] at hab
-      exact I.topChoice_injOn_cycleAgents R (hC ha) (hC hb) hab
-    · rw [ite_eq_left ha, ite_eq_right hb] at hab
-      exact absurd (hab ▸ hclosed a ha) hb
-    · rw [ite_eq_right ha, ite_eq_left hb] at hab
-      exact absurd (hab ▸ hclosed b hb) ha
-    · rwa [ite_eq_right ha, ite_eq_right hb] at hab
-
-theorem cyclePerm_apply_of_mem {R C : Finset (Fin n)} (hC : C ⊆ I.cycleAgents R)
-    (hclosed : ∀ a ∈ C, I.topChoice R a ∈ C) {a : Fin n} (ha : a ∈ C) :
-    I.cyclePerm hC hclosed a = I.topChoice R a :=
-  ite_eq_left ha
-
-theorem cyclePerm_apply_of_notMem {R C : Finset (Fin n)} (hC : C ⊆ I.cycleAgents R)
-    (hclosed : ∀ a ∈ C, I.topChoice R a ∈ C) {a : Fin n} (ha : a ∉ C) :
-    I.cyclePerm hC hclosed a = a :=
-  ite_eq_right ha
-
-/-- A rule selecting, in every nonempty remaining submarket `R`, a nonempty subset of
-`I.cycleAgents R` closed under `I.topChoice R` (for example, a single directed cycle or all
-simultaneous cycles). -/
-structure CycleSelector where
-  /-- Agents on cycles selected to trade and exit from submarket `R`. -/
-  select : Finset (Fin n) → Finset (Fin n)
-  select_subset_cycleAgents : ∀ {R : Finset (Fin n)}, R.Nonempty → select R ⊆ I.cycleAgents R
-  select_nonempty : ∀ {R : Finset (Fin n)}, R.Nonempty → (select R).Nonempty
-  topChoice_mem_select :
-    ∀ {R : Finset (Fin n)} {i : Fin n}, R.Nonempty → i ∈ select R →
-      I.topChoice R i ∈ select R
-
-namespace CycleSelector
-
-variable {I} (sel : I.CycleSelector)
-
-theorem select_subset {R : Finset (Fin n)} (hR : R.Nonempty) : sel.select R ⊆ R :=
-  (sel.select_subset_cycleAgents hR).trans (I.cycleAgents_subset R)
-
-theorem topChoice_injOn_select {R : Finset (Fin n)} (hR : R.Nonempty) :
-    Set.InjOn (I.topChoice R) (sel.select R) :=
-  (I.topChoice_injOn_cycleAgents R).mono (sel.select_subset_cycleAgents hR)
-
-theorem card_sdiff_select_lt {R : Finset (Fin n)} (hR : R.Nonempty) :
-    (R \ sel.select R).card < R.card :=
-  Finset.card_lt_card (Finset.sdiff_ssubset (sel.select_subset hR) (sel.select_nonempty hR))
-
-private theorem card_sdiff_select_le {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k + 1)
-    (hR : R.Nonempty) : (R \ sel.select R).card ≤ k := by
-  have := sel.card_sdiff_select_lt hR
-  omega
-
-/-- At most `k` steps of TTC driven by `sel` on remaining submarket `R`. -/
-@[expose] def ttcRounds : ℕ → Finset (Fin n) → Fin n → Fin n
-  | 0, _, i => i
-  | k + 1, R, i =>
-    if R.Nonempty then
-      if i ∈ sel.select R then I.topChoice R i else ttcRounds k (R \ sel.select R) i
-    else i
-
-theorem ttcRounds_succ_of_mem {k : ℕ} {R : Finset (Fin n)} (hR : R.Nonempty) {i : Fin n}
-    (hi : i ∈ sel.select R) : sel.ttcRounds (k + 1) R i = I.topChoice R i := by
-  rw [ttcRounds, ite_eq_left hR, ite_eq_left hi]
-
-theorem ttcRounds_succ_of_notMem {k : ℕ} {R : Finset (Fin n)} (hR : R.Nonempty) {i : Fin n}
-    (hi : i ∉ sel.select R) :
-    sel.ttcRounds (k + 1) R i = sel.ttcRounds k (R \ sel.select R) i := by
-  rw [ttcRounds, ite_eq_left hR, ite_eq_right hi]
-
-theorem ttcRounds_of_notMem {k : ℕ} {R : Finset (Fin n)} {i : Fin n} (hi : i ∉ R) :
-    sel.ttcRounds k R i = i := by
-  induction k generalizing R with
-  | zero => rfl
-  | succ k ih =>
-    by_cases hR : R.Nonempty
-    · rw [sel.ttcRounds_succ_of_notMem hR fun h => hi (sel.select_subset hR h)]
-      exact ih fun h => hi (Finset.sdiff_subset h)
-    · rw [ttcRounds, ite_eq_right hR]
-
-theorem ttcRounds_mem {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k) {i : Fin n} (hi : i ∈ R) :
-    sel.ttcRounds k R i ∈ R := by
-  induction k generalizing R with
-  | zero => simp_all
-  | succ k ih =>
-    have hR : R.Nonempty := ⟨i, hi⟩
-    by_cases hiS : i ∈ sel.select R
-    · simpa only [sel.ttcRounds_succ_of_mem hR hiS] using I.topChoice_mem hR i
-    · simpa only [sel.ttcRounds_succ_of_notMem hR hiS] using Finset.sdiff_subset
-        (ih (sel.card_sdiff_select_le hk hR) (Finset.mem_sdiff.2 ⟨hi, hiS⟩))
-
-theorem ttcRounds_injOn {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k) :
-    Set.InjOn (sel.ttcRounds k R) R := by
-  induction k generalizing R with
-  | zero => simp_all
-  | succ k ih =>
-    intro a ha b hb hab
-    have hR : R.Nonempty := ⟨a, ha⟩
-    have hk' := sel.card_sdiff_select_le hk hR
-    by_cases hCa : a ∈ sel.select R <;> by_cases hCb : b ∈ sel.select R
-    · rw [sel.ttcRounds_succ_of_mem hR hCa, sel.ttcRounds_succ_of_mem hR hCb] at hab
-      exact sel.topChoice_injOn_select hR hCa hCb hab
-    · rw [sel.ttcRounds_succ_of_mem hR hCa, sel.ttcRounds_succ_of_notMem hR hCb] at hab
-      exact absurd (hab ▸ sel.topChoice_mem_select hR hCa)
-        (Finset.mem_sdiff.1 (sel.ttcRounds_mem hk' (Finset.mem_sdiff.2 ⟨hb, hCb⟩))).2
-    · rw [sel.ttcRounds_succ_of_notMem hR hCa, sel.ttcRounds_succ_of_mem hR hCb] at hab
-      exact absurd (hab ▸ sel.topChoice_mem_select hR hCb)
-        (Finset.mem_sdiff.1 (sel.ttcRounds_mem hk' (Finset.mem_sdiff.2 ⟨ha, hCa⟩))).2
-    · rw [sel.ttcRounds_succ_of_notMem hR hCa, sel.ttcRounds_succ_of_notMem hR hCb] at hab
-      exact ih hk' (Finset.mem_sdiff.2 ⟨ha, hCa⟩) (Finset.mem_sdiff.2 ⟨hb, hCb⟩) hab
-
-theorem ttcRounds_injective {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k) :
-    Injective (sel.ttcRounds k R) := by
-  intro a b hab
-  by_cases ha : a ∈ R <;> by_cases hb : b ∈ R
-  · exact sel.ttcRounds_injOn hk ha hb hab
-  · exact absurd ((sel.ttcRounds_of_notMem hb ▸ hab) ▸ sel.ttcRounds_mem hk ha) hb
-  · exact absurd ((sel.ttcRounds_of_notMem ha ▸ hab.symm) ▸ sel.ttcRounds_mem hk hb) ha
-  · rwa [sel.ttcRounds_of_notMem ha, sel.ttcRounds_of_notMem hb] at hab
-
-/-- The full allocation computed by `n` steps of `sel` starting from `Finset.univ`. -/
-@[expose] def ttc : Allocation n :=
-  StableMatching.permOfInjective (sel.ttcRounds n Finset.univ)
-    (sel.ttcRounds_injective (by rw [Finset.card_univ, Fintype.card_fin]))
-
-@[simp] theorem ttc_apply (i : Fin n) : sel.ttc i = sel.ttcRounds n Finset.univ i := rfl
-
-/-- Any `CycleSelector` execution produces an allocation in the strict core. -/
-theorem inStrictCore_ttc : I.InStrictCore sel.ttc := by
-  rintro S ⟨ν, hS, hle, i, hi, hlt⟩
-  have heq := eq_ttcRounds_of_le (select := sel.select) (rounds := sel.ttcRounds)
-    (fun hR => sel.card_sdiff_select_lt hR) (fun hR ha => sel.topChoice_mem_select hR ha)
-    (fun hR ha => sel.ttcRounds_succ_of_mem hR ha)
-    (fun hR ha => sel.ttcRounds_succ_of_notMem hR ha)
-    (by simp) ν S (Finset.subset_univ S) hS hle i hi
-  exact (heq ▸ hlt).false
-
-/-- **Cycle-selection order independence of TTC**: any `CycleSelector` execution yields the unique
-strict-core allocation `I.ttc`. -/
-theorem ttc_eq_ttc : sel.ttc = I.ttc :=
-  sel.inStrictCore_ttc.eq_ttc
-
-end CycleSelector
 
 /-! ### Directed single-cycle orbits and canonical single-cycle TTC -/
 

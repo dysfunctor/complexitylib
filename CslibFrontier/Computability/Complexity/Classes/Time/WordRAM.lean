@@ -140,7 +140,7 @@ every word size above a logarithmic threshold: the simulator of a machine decidi
 (`Cslib.WordRAM.OfTuring.simProgram`), run on the bits of the instance. -/
 theorem DTIME_subset_RAMTIME_additive {g : ℕ → ℕ} (hg : PolynomiallyBounded g) :
     DTIME enc g ⊆ RAMTIME .additive enc g := by
-  rintro A ⟨c₁, c₂, s, hA⟩
+  rintro A ⟨c₁, c₂, hA⟩
   obtain ⟨f, ⟨K, Q, hfin, tm, htm⟩, hfA⟩ := decidableInTimeAndSpace_iff.mp hA
   have := Fintype.ofFinite Q
   obtain ⟨c, hc, hsim⟩ := exists_logWidth_simProgram (t := fun n => c₁ * g n + c₂) (by fun_prop)

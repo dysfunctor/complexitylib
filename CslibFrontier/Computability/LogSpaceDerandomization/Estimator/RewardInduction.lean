@@ -27,7 +27,8 @@ the midpoints, with the weight of the copy.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation NormalizedMoments
 open scoped BigOperators
@@ -617,4 +618,4 @@ theorem reward_step {pad : ℕ} {ζ η : ℝ} (hyp : StepHyp pad ζ η p B e₀ 
 
 end Step
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

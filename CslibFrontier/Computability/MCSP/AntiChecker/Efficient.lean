@@ -47,7 +47,9 @@ OPS select samples by approximate counting instead.
 `⌊2 ^ (β n)⌋₊ < complexity f`, which is equivalent because complexity is a natural number, and the
 size bound `2 ^ (β n) / 10 n` is rounded down. The `t` strings are the `t` blocks of `n` outputs of
 one circuit, read with `Cslib.BitString.block`. The statement holds for every `β > 0` and all large
-`n`, which is stronger than "every sufficiently small `β`".
+`n`. The list is shorter than the domain precisely for `0 < β < 1/10` at positive lengths.
+For `β ≥ 1/10`, two constant gates and repeated output wires can enumerate the entire domain
+and pad with duplicates. Hardness already guarantees a disagreement on that list.
 
 ## Main results
 
@@ -165,9 +167,9 @@ at most `2 ^ (n + k β n)` gates maps the truth table of `f : {0,1}^n → {0,1}`
 `t = ⌊2 ^ (10 β n)⌋₊` strings of `n` bits such that if `f` has no circuit with `⌊2 ^ (β n)⌋₊`
 gates, every circuit with at most `⌊2 ^ (β n) / 10 n⌋₊` gates fails to compute `f` on one of them.
 
-OPS state this for every sufficiently small `β`; it holds here for every `β > 0`, which is a
-genuine strengthening. The proof is the library's hash-threshold greedy (see the module
-docstring), not OPS's approximate counting. -/
+OPS state this for every sufficiently small `β`. The informative range is `0 < β < 1/10`,
+where enumeration would exceed the block budget. The proof uses the library's hash-threshold
+greedy algorithm (see the module docstring). -/
 theorem exists_antiChecker_circuit_of_NP_subset_PPoly (hNP : NP encBits ⊆ PPolyOn encBits) :
     ∃ k : ℕ, ∀ β : ℝ, 0 < β → ∀ᶠ n : ℕ in atTop,
       ∃ C : Circuit signature (2 ^ n) (⌊(2 : ℝ) ^ (10 * β * n)⌋₊ * n),

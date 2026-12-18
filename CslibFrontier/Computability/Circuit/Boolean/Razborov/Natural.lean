@@ -118,7 +118,7 @@ theorem synthesis_truthTableTest_rankTest (n a : ℕ) :
     Synthesis interpretation (inputs (2 ^ n)) {truthTableTest (rankTest n a)} (173 * 8 ^ n) := by
   set N := n.choose a
   have h := synthesis_le_rank_of_synthesis (truthTableMatrix n a)
-    (synthesis_entryBits_truthTableMatrix n a) (t := (N + 1) / 2) (by omega)
+    (synthesis_entryBits_truthTableMatrix n a) ((N + 1) / 2)
   refine (Synthesis.congr_iff h fun T => ?_).mono Set.Subset.rfl Set.Subset.rfl ?_
   · rw [truthTableTest_eq_true_iff, mem_rankTest, decide_eq_true_iff, rank_truthTableMatrix]
     omega

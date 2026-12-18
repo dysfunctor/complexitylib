@@ -12,8 +12,6 @@ public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.MatrixCSR
 public import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.BFS
 import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.DFS
-import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Internal
-import CslibFrontier.Computability.WordRAM.Allocation
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
@@ -677,9 +675,9 @@ private theorem exec_denseCode {w : ℕ} (inst : DenseInstance) (hw : Fits w ins
     simpa only [DenseInstance.wordBound, Nat.mul_assoc] using hw
   have hfit_all : Fits w ((3 + inst.m * inst.r) + 7 * inst.m + 6 * inst.r +
       inst.m * inst.r + 8) := by fits
-  obtain ⟨y₁, he_setup, hb₁, hcsr₁⟩ :=
+  obtain ⟨y₁, he_setup, _, hb₁, hcsr₁⟩ :=
     exec_matrixSetupCode (w := w) (m := inst.m) (r := inst.r) false (fun h => by cases h)
-      inst.graph inst.encode rfl (fun _ => rfl)
+      inst.graph inst.encode (inst.inputFits_encode hw) rfl (fun _ => rfl)
       (fun u v => dense_init_mem_entry inst u v)
       (by simp only [Bool.false_eq_true, ↓reduceIte]; fits)
   have hE_le : inst.toSparse.numEdges ≤ inst.m * inst.r := inst.numEdges_toSparse_le

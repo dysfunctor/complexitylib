@@ -365,24 +365,25 @@ theorem iInf_condSpaceBounded (x y : List Bool) :
   obtain ⟨s, hs⟩ := exists_condSpaceBounded_eq_condPlain x y
   exact le_antisymm (hs ▸ iInf_le _ s) (le_iInf (condPlain_le_condSpaceBounded · x y))
 
-/-- **Space-bounded invariance for `ComputableInSpace`:** if `f : List Bool → List Bool` is
+/-- **Space-bounded invariance for `ComputableInSpaceWithOutput`:** if `f : List Bool → List Bool`
+is
 computable in space `O(S)`, then there exist constants `c_s` and `c_p` such that for every `w`,
 `C^{c_s (S w + 1)}(f w) ≤ |w| + c_p`. -/
 theorem exists_spaceBounded_le_of_computableInSpace {f : List Bool → List Bool}
-    {S : List Bool → ℕ} (hf : ComputableInSpace f encBits encBits S) :
+    {S : List Bool → ℕ} (hf : ComputableInSpaceWithOutput f encBits encBits S) :
     ∃ (c_s c_p : ℕ), ∀ w : List Bool,
       spaceBounded (c_s * (S w + 1)) (f w) ≤ (w.length + c_p : ℕ) := by
   obtain ⟨tf, c_s, ⟨k, State, hfin, tm, htm⟩, _⟩ := hf
   obtain ⟨c_p, hsim⟩ := exists_ecomplexity_spaceUniversalTM_le_ofMultiTapeTM tm
   exact ⟨c_s, c_p, fun w => hsim (tf w) (c_s * (S w + 1)) w (f w) (htm w)⟩
 
-/-- **Space-bounded conditional invariance for `ComputableInSpace`:** if
+/-- **Space-bounded conditional invariance for `ComputableInSpaceWithOutput`:** if
 `F : List Bool × List Bool → List Bool` is computable in space `O(S)`, then there exist constants
 `c_s` and `c_p` such that for all `w` and `y`,
 `C^{c_s (S (w, y) + 1)}(F (w, y) | y) ≤ |w| + c_p`. -/
 theorem exists_condSpaceBounded_le_of_computableInSpace
     {F : List Bool × List Bool → List Bool} {S : List Bool × List Bool → ℕ}
-    (hF : ComputableInSpace F (encProd encBits encBits) encBits S) :
+    (hF : ComputableInSpaceWithOutput F (encProd encBits encBits) encBits S) :
     ∃ (c_s c_p : ℕ), ∀ (w y : List Bool),
       condSpaceBounded (c_s * (S (w, y) + 1)) (F (w, y)) y ≤ (w.length + c_p : ℕ) := by
   obtain ⟨tF, c_s, ⟨k, State, hfin, tm, htm⟩, _⟩ := hF
@@ -410,7 +411,8 @@ theorem exists_condSpaceBounded_self_le :
     ∃ (c_s c_p : ℕ), ∀ y : List Bool,
       condSpaceBounded (c_s * (y.length + 2)) y y ≤ c_p := by
   obtain ⟨c_s, c_p, hbound⟩ :=
-    exists_condSpaceBounded_le_of_computableInSpace (ComputableInSpace.snd encBits encBits)
+    exists_condSpaceBounded_le_of_computableInSpace
+      (ComputableInSpaceWithOutput.snd encBits encBits)
   refine ⟨c_s, c_p, fun y => ?_⟩
   have hlen : (encProd encBits encBits ([], y)).length = y.length + 1 := by simp
   simpa [hlen, add_assoc] using hbound [] y
@@ -421,7 +423,8 @@ theorem exists_condSpaceBounded_le_length_add :
     ∃ (c_s c_p : ℕ), ∀ x y : List Bool,
       condSpaceBounded (c_s * (2 * x.length + y.length + 2)) x y ≤ (x.length + c_p : ℕ) := by
   obtain ⟨c_s, c_p, hbound⟩ :=
-    exists_condSpaceBounded_le_of_computableInSpace (ComputableInSpace.fst encBits encBits)
+    exists_condSpaceBounded_le_of_computableInSpace
+      (ComputableInSpaceWithOutput.fst encBits encBits)
   refine ⟨c_s, c_p, fun x y => ?_⟩
   have hlen : (encProd encBits encBits (x, y)).length + 1 = 2 * x.length + y.length + 2 := by
     simp

@@ -47,6 +47,7 @@ a site at `v` up to translation; the output widths of the half-wires of `v` foll
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking
 
+open BitString (zmodEquivFin)
 open SixPartyLayout
 
 /-! ### Grid data at two motifs -/
@@ -189,9 +190,9 @@ end ShrinkOrders
 
 variable {K : Type} [Field K] (S : ShrinkGrid K) {N N' : A.Network K}
   {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+    (cyclicTag (zmodEquivFin (tagBits (2 ^ j))))}
   {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+    (cyclicTag (zmodEquivFin (tagBits (2 ^ j))))}
   (grid : S.SelectedGridTerm (step.inputNetwork N) term)
   (grid' : S.SelectedGridTerm (step.inputNetwork N') term')
 
@@ -397,9 +398,9 @@ theorem supplyPieces_shift (e : Incident m.party) :
   · simp only [absorbed, ↓reduceDIte]
     have hk (i : Fin (keptCount (2 ^ j) out step.layout e.val)) :
         step.incidentSlotKey (shiftNum t v) (step.geometry.mapPiece
-          (cyclicTag (tagNumbers (tagBits (2 ^ j)))) _ (step.localMapShift t v m) e i) =
+          (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))) _ (step.localMapShift t v m) e i) =
         step.recordsShift t v (step.incidentSlotKey v (step.geometry.mapPiece
-          (cyclicTag (tagNumbers (tagBits (2 ^ j)))) _ m e i)) :=
+          (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))) _ m e i)) :=
       step.incidentSlotKey_shiftNum t v _ _ rfl
     simp only [hk, ShrinkOrders.shift_order]
     rw [h.width_map m]
@@ -511,9 +512,9 @@ theorem paddedWidth_shiftSlot_of_halo (horder : term.order = relativeBundleOrder
       ∀ p, ((grid'.choice (step.geometry.shiftMotif t mo)).val p).val =
         ((grid.choice mo).val p).val)
     (a : step.geometry.PaddedSlot step.layout out)
-    (ha : step.geometry.paddedEnd (cyclicTag (tagNumbers (tagBits (2 ^ j)))) step.layout true a =
+    (ha : step.geometry.paddedEnd (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))) step.layout true a =
         step.outputNumbering.nodes.symm v ∨
-      step.geometry.paddedEnd (cyclicTag (tagNumbers (tagBits (2 ^ j)))) step.layout false a =
+      step.geometry.paddedEnd (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))) step.layout false a =
         step.outputNumbering.nodes.symm v) :
     step.geometry.paddedWidth term'.width (step.geometry.shiftSlot t a) =
       step.geometry.paddedWidth term.width a := by

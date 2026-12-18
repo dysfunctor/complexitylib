@@ -518,7 +518,7 @@ private def permOfFinPerm (n : ℕ) (π : Equiv.Perm (Fin (2 ^ n))) : Equiv.Perm
 query depth `p.oracleCount`. -/
 private def OracleProgram.toQueryTree {n : ℕ} {α : Type} :
     {w₀ w : ℕ} → (p : OracleProgram n w₀ w) → (Fin w₀ → Bool) → ((Fin w → Bool) → α) →
-      QueryTree (2 ^ n) α p.oracleCount
+      QueryTree (Fin (2 ^ n)) (Fin (2 ^ n)) α p.oracleCount
   | _, _, .nil, vals, finish => .ret (finish vals)
   | _, _, .cons (.gate op args) rest, vals, finish =>
       rest.toQueryTree
@@ -544,7 +544,7 @@ private theorem OracleProgram.eval_toQueryTree {n : ℕ} {α : Type} {w₀ w : �
 `B : Fin k ↪ Fin (2 ^ n)` into a depth-`Q` `QueryTree` returning `Fin k → Fin (2 ^ n)`. -/
 private def PermOracleCircuit.toQueryTree {n k Q : ℕ} (c : PermOracleCircuit n k)
     (hcQ : c.program.oracleCount ≤ Q) (B : Fin k ↪ Fin (2 ^ n)) :
-    QueryTree (2 ^ n) (Fin k → Fin (2 ^ n)) Q :=
+    QueryTree (Fin (2 ^ n)) (Fin (2 ^ n)) (Fin k → Fin (2 ^ n)) Q :=
   let init : BitString (k * n) :=
     BitString.blocksEquiv.symm fun j => (BitString.equivFin n).symm (B j)
   let finish : (Fin c.totalWires → Bool) → (Fin k → Fin (2 ^ n)) :=
@@ -653,7 +653,8 @@ theorem permOracleCircuit_batch_inversion_lower_bound {n k s G : ℕ} {ε : ℝ}
         fun π => length_encodeCircuitRaw_le hn_pos_nat hk_pos hs hknG hG_le (circ π) (hcirc_cost π)
       let advice : Equiv.Perm (Fin (2 ^ n)) → BitString S :=
         fun π => encodeCircuitBits (G := G) (circ π) (hcirc_wires π)
-      let alg : BitString S → (Fin k ↪ Fin (2 ^ n)) → QueryTree (2 ^ n) (Fin k → Fin (2 ^ n)) Q :=
+      let alg : BitString S → (Fin k ↪ Fin (2 ^ n)) →
+          QueryTree (Fin (2 ^ n)) (Fin (2 ^ n)) (Fin k → Fin (2 ^ n)) Q :=
         fun a B =>
           if h : ∃ c : PermOracleCircuit n k, ∃ hc : c.cost s ≤ G,
               encodeCircuitBits (G := G) c

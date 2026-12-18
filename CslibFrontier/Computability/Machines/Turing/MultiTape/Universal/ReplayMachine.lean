@@ -204,7 +204,7 @@ private theorem pad_degree :
       (encProd eStatus encBool) eStatus 1 1 := by
   have hidx := ComputableInDegree.snd eStatus encBool
   have hstat := ComputableInDegree.fst eStatus encBool
-  have hleft := (ComputableInO.isLeft_deg encSign eState).comp hstat
+  have hleft := (ComputableInOWithOutput.isLeft_deg encSign eState).comp hstat
   have hzero := ComputableInDegree.const (encIn := encProd eStatus encBool)
     (encMid := eStatus) (Sum.inl SignType.zero)
   have hif := ComputableInDegree.ite_le hleft hzero hstat (d := 1) (e := 1)
@@ -217,7 +217,7 @@ private theorem scanIndex_degree (d : Desc) :
   have hin : ComputableInDegree (packedTick d) eStepArgs eTickInput 1 1 := by degree [packedTick]
   have hstatus : ComputableInDegree (fun p : StepArgs => p.1.2) eStepArgs eStatus 1 1 := by degree
   have hbit : ComputableInDegree (fun p : StepArgs => p.2) eStepArgs encBool 1 1 := by degree
-  have hright := (ComputableInO.isRight_deg encSign eState).comp hstatus
+  have hright := (ComputableInOWithOutput.isRight_deg encSign eState).comp hstatus
   have hmove := (indexedTick_degree d).comp hin
   have hrun := ComputableInDegree.ite_le hright hmove hstatus (d := 3) (e := 1)
     (by decide) (by decide)
@@ -233,10 +233,10 @@ private theorem finishScan_degree (d : Desc) :
   have hin : ComputableInDegree (lastTick d) (encProd (encList encUnary) eStatus) eTickInput 1 1 :=
     by degree [lastTick]
   have hstatus := ComputableInDegree.snd (encList encUnary) eStatus
-  have hright := (ComputableInO.isRight_deg encSign eState).comp hstatus
+  have hright := (ComputableInOWithOutput.isRight_deg encSign eState).comp hstatus
   have hmove := (indexedTick_degree d).comp hin
   have hd := (ComputableInDegree.optionGetD encSign SignType.zero).comp
-    (ComputableInO.getLeft?_deg encSign eState)
+    (ComputableInOWithOutput.getLeft?_deg encSign eState)
   have hr := hd.comp hmove
   have hl := hd.comp hstatus
   refine (ComputableInDegree.ite_le hright hr hl (by decide) (by decide)).of_enc_eq fun p => ?_

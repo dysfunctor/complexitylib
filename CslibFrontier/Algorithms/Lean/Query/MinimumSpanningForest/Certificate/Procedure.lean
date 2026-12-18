@@ -19,7 +19,8 @@ Algorithm 1 of [Khanna, Putterman and Song][KhannaPuttermanSong2026] (§3.1, p. 
 the preference estimator and the exact minimum spanning forest subroutine bundled in
 `cfg : Cslib.Query.Certificate.Config V E`, and over the constant `γ` of the parameters
 `t = γ d³`, `r = 8 t³` (p. 13). This module provides only the program and its structural facts, as
-a step toward Theorem 4.1 (§4, p. 25); correctness and query-cost analysis are tracked in #8325.
+a step toward Theorem 4.1 (§4, p. 25); correctness and query-cost analysis are in the other
+`Certificate` modules, and the theorem is `Cslib.Query.exists_msf_program_countQueries_le`.
 
 A call on an instance with edges runs `t²` rounds (`Cslib.Query.Certificate.runRounds`), threading
 a `Cslib.Query.Certificate.Snapshot`: the state (`Cslib.Query.Certificate.State`: portals,

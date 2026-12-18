@@ -56,19 +56,18 @@ abbrev PartyParameters (z : Demand → Fin (S.resolution + 1)) :=
   EntryIndex (S.shape z).width (fun e => S.power * (z e).val)
 
 variable {u : ℕ} (old : Demand → ℕ) (z : Demand → Fin (S.resolution + 1))
-  (fits : ∀ p, targetWidth old p ≤ ∑ _ : Fin u, targetWidth (fun e => S.power * (z e).val) p)
   (payload : PayloadVector u (S.shape z).bound) (p : Party) (x : BitString (targetWidth old p))
   (bits : SourceFields (fun e => u * S.power + (payload e).val) p)
 
 /-- The literal parameter expression of the actual shrinking map at fixed arguments. -/
 noncomputable def partyEntryPolynomial : MvPolynomial (S.PartyParameters z) ℤ :=
-  evalEntry X (S.partyEntryLabels old z fits payload p x bits)
+  evalEntry X (S.partyEntryLabels old z payload p x bits)
 
 /-- A successful shrinking map entry has degree equal to the number of grid copies. -/
 theorem partyEntryPolynomial_monomial :
-    IsCopyMonomial u (S.partyEntryPolynomial old z fits payload p x bits) := by
+    IsCopyMonomial u (S.partyEntryPolynomial old z payload p x bits) := by
   unfold partyEntryPolynomial evalEntry
-  cases S.partyEntryLabels old z fits payload p x bits with
+  cases S.partyEntryLabels old z payload p x bits with
   | none => exact Or.inl rfl
   | some labels => exact isCopyMonomial_prod labels
 

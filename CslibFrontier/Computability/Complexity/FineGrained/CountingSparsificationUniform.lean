@@ -96,7 +96,7 @@ private theorem length_context_iterate_le {MOf : P → ℕ} {K k B D : ℕ} {p :
 
 private theorem polyTime_inO {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : α → β} (hf : ComputableInPolyTime f encA encB) :
-    ∃ d, ComputableInO f encA encB
+    ∃ d, ComputableInOWithOutput f encA encB
       (fun x => ((encA x).length + 1) ^ d) (fun x => ((encA x).length + 1) ^ d) := by
   obtain ⟨d, _, h⟩ := hf.exists_degree
   exact ⟨d, h.inO⟩
@@ -116,8 +116,8 @@ counting promises of `Cslib.Logic.PL.CNF.normalizeDeclaredLeaf_eq_modelCount`. -
 theorem exists_computableInO_normalizeDeclaredLeaf {NOf : P → ℕ}
     (hN : ComputableInPolyTime NOf encP encUnary)
     {h : P × CNF ℕ → ℕ} {t s : P × CNF ℕ → ℕ}
-    (hh : ComputableInO h (encProd encP encCNF) encNat t s) :
-    ∃ d, ComputableInO (normalizeDeclaredLeaf NOf h) (encProd encP encCNF) encNat
+    (hh : ComputableInOWithOutput h (encProd encP encCNF) encNat t s) :
+    ∃ d, ComputableInOWithOutput (normalizeDeclaredLeaf NOf h) (encProd encP encCNF) encNat
       (fun x => t x + ((encProd encP encCNF x).length + (encNat (h x)).length + 1) ^ d)
       (fun x => s x + ((encProd encP encCNF x).length + (encNat (h x)).length + 1) ^ d) := by
   have hpost : ComputableInPolyTime
@@ -125,7 +125,7 @@ theorem exists_computableInO_normalizeDeclaredLeaf {NOf : P → ℕ}
       (encProd (encProd encP encCNF) encNat) encNat := by
     polytime
   obtain ⟨d, hd⟩ := polyTime_inO hpost
-  have hc := hd.comp ((ComputableInO.of_eq (f := id) (encIn := encProd encP encCNF)
+  have hc := hd.comp ((ComputableInOWithOutput.of_eq (f := id) (encIn := encProd encP encCNF)
     fun _ => rfl).prod hh)
   have hbound (v : P × CNF ℕ → ℕ) (x : P × CNF ℕ) :
       (encProd encP encCNF x).length + v x +
@@ -158,7 +158,7 @@ private theorem declared_resources_of_step
     (hTB : ∀ p, CountingTreeBound (MOf p) K (BOf p) (D p) (hM p) hK)
     (hD : PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length) (fun x => D x.1))
     {g t s : P × CNF ℕ → ℕ} {R Q : P × CNF ℕ → ℕ}
-    (hstep : ComputableInO (stepWith (fun p => countingThreshold (MOf p)) K g)
+    (hstep : ComputableInOWithOutput (stepWith (fun p => countingThreshold (MOf p)) K g)
       (encProd encP encState) (encProd encP encState)
       (searchStepCost (encProd encP encState) encNat (fun x => x.2.stack.isEmpty)
         (fun x => isSparse (countingThreshold (MOf x.1)) K (x.2.stack.headD []))
@@ -184,7 +184,7 @@ private theorem declared_resources_of_step
       st.stack.isEmpty = false ∧
         isSparse (countingThreshold (MOf x.1)) K (st.stack.headD []) = true →
       s (x.1, st.stack.headD []) ≤ Q x) :
-    ∃ c e, ComputableInO
+    ∃ c e, ComputableInOWithOutput
       (fun x : P × CNF ℕ => searchDeclaredWith NOf MOf BOf K k g x.1 x.2)
       (encProd encP encCNF) encNat
       (fun x => c * ((encProd encP encCNF x).length + 1) ^ e +
@@ -232,7 +232,7 @@ private theorem declared_resources_of_step
     (fun x => Nat.add_le_add_left (hfinish x) (Tloop x))
     (fun x => Nat.add_le_add_left (hfinish x) (Sloop x))
   obtain ⟨dc, hc⟩ := polyTime_inO (computableInPolyTime_validDeclaredInput k hN)
-  have hwhole := hc.ite hscaled (ComputableInO.const (encIn := encProd encP encCNF) 0)
+  have hwhole := hc.ite hscaled (ComputableInOWithOutput.const (encIn := encProd encP encCNF) 0)
   let W (x : P × CNF ℕ) := (L x + 1) ^ dc + I x + A x + B x +
     (clock x + 1) ^ 2 + clock x + F x + L x + 1
   have hW : PolyBounded L W := by
@@ -318,7 +318,7 @@ theorem length_encNat_searchDeclaredWith_le {NOf MOf BOf : P → ℕ} {K k D : �
 private theorem declared_resources_input {C : Type} {encC : C ↪ List Bool}
     {MOf BOf : C × ℕ → ℕ} {K k c e : ℕ}
     {g R Q : (C × ℕ) × CNF ℕ → ℕ}
-    (hcore : ComputableInO
+    (hcore : ComputableInOWithOutput
       (fun x : (C × ℕ) × CNF ℕ => searchDeclaredWith Prod.snd MOf BOf K k g x.1 x.2)
       (encProd (encProd encC encUnary) encCNF) encNat
       (fun x => c * ((encProd (encProd encC encUnary) encCNF x).length + 1) ^ e +
@@ -327,7 +327,7 @@ private theorem declared_resources_input {C : Type} {encC : C ↪ List Bool}
             (c * ((encProd (encProd encC encUnary) encCNF x).length + 1) ^ e + R x)
         else 0)
       (fun x => c * ((encProd (encProd encC encUnary) encCNF x).length + 1) ^ e + Q x)) :
-    ∃ a d, ComputableInO
+    ∃ a d, ComputableInOWithOutput
       (fun x : C × ℕ × CNF ℕ =>
         searchDeclaredWith Prod.snd MOf BOf K k g (x.1, x.2.1) x.2.2)
       (encProd encC (encProd encUnary encCNF)) encNat
@@ -406,7 +406,7 @@ theorem exists_computableInO_searchDeclaredWith {C : Type} {encC : C ↪ List Bo
       (fun x : C × ℕ × CNF ℕ => (encProd encC (encProd encUnary encCNF) x).length)
       (fun (context, declared, _) => D (context, declared)))
     {g t s : (C × ℕ) × CNF ℕ → ℕ} {R Q : C × ℕ × CNF ℕ → ℕ}
-    (hcounter : ComputableInO g (encProd (encProd encC encUnary) encCNF) encNat t s)
+    (hcounter : ComputableInOWithOutput g (encProd (encProd encC encUnary) encCNF) encNat t s)
     (hg : ∀ x : C × ℕ × CNF ℕ,
       let (context, declared, formula) := x
       validDeclaredInput k declared formula = true →
@@ -434,7 +434,7 @@ theorem exists_computableInO_searchDeclaredWith {C : Type} {encC : C ↪ List Bo
       st.stack.isEmpty = false ∧
         isSparse (countingThreshold (MOf p)) K (st.stack.headD []) = true →
       s (p, st.stack.headD []) ≤ Q x) :
-    ∃ c e, ComputableInO
+    ∃ c e, ComputableInOWithOutput
       (fun (context, declared, formula) =>
         searchDeclaredWith Prod.snd MOf BOf K k g (context, declared) formula)
       (encProd encC (encProd encUnary encCNF)) encNat
@@ -686,7 +686,7 @@ theorem exists_declaredCounterOfSchedule (k : ℕ) (BOf MOf D : ℕ → ℕ) (K 
       ((encProd encUnary encCNF) x).length) (fun x => D x.1))
     (hscale : ∀ n, 0 ≤ scale n)
     {g t s : (ℕ × CNF ℕ) → ℕ}
-    (hcounter : ComputableInO g (encProd encUnary encCNF) encNat t s)
+    (hcounter : ComputableInOWithOutput g (encProd encUnary encCNF) encNat t s)
     (hcorrect : ∀ n ψ, (∀ cl ∈ ψ, cl.length ≤ k) →
       ψ.vars.toFinset ⊆ Finset.range n →
       ψ.length ≤ occBound K (MOf n) * n + 1 → g (n, ψ) = ψ.modelCount)
@@ -700,7 +700,7 @@ theorem exists_declaredCounterOfSchedule (k : ℕ) (BOf MOf D : ℕ → ℕ) (K 
       ((rounds (BOf x.1) x.2 + 1 : ℕ) : ℝ) ≤
         (Cq : ℝ) * (2 : ℝ) ^ ((Aq : ℝ) * scale x.1)) :
     ∃ (count : (ℕ × CNF ℕ) → ℕ) (T S : (ℕ × CNF ℕ) → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encProd encUnary encCNF) encNat T S ∧
+      ComputableInOWithOutput count (encProd encUnary encCNF) encNat T S ∧
       (∀ x, count x = if validDeclaredInput k x.1 x.2 then
         x.2.modelCountOn (Finset.range x.1) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * scale x.1) *

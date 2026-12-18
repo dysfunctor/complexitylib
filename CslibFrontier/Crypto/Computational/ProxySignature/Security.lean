@@ -60,6 +60,8 @@ The reduction partitions winning executions by query order:
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPTOn_proxyForkingAdversary`: strict-PPT
   certificate for `proxyForkingAdversary`.
+* `DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_of_closeTo`:
+  conditional saved-coin helper at fixed `(n, d)` and replay parameters.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.succProbability_wordProxyWarrantEufCmaGame_le`:
   concrete quantitative EUF-CMA advantage bound in terms of `discreteLogGame` and `2 ^ (-m)`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.warrantEufCma_proxyNativeROMScheme`:
@@ -2562,6 +2564,57 @@ private theorem succProbability_typedProxy_ideal_le {k : ℕ} {Control : Type}
   have htsum := F.tsum_wonProb_proxySample_le n d width hm machine c e keyC keyD
   linarith [hbase, htsum]
 
+/-- Conditional saved-coin word-ROM EUF-CMA helper at a single security parameter `n`: transports
+statistical closeness between `adv` and `savedCoinForger machine` to the two-order forking bound. -/
+theorem succProbability_wordProxyWarrantEufCmaGame_of_closeTo
+    (description : ℕ → F.Desc) (width : ℕ → ℕ)
+    {k : ℕ} {Control : Type} (machine : Turing.MultiTapePTM k Bool Control Bool)
+    (c e keyC keyD n : ℕ) (hn : 2 ^ width n ≤ F.order (description n))
+    (adv : List Bool → FunctionOracleComp Bool (List Bool × List Bool))
+    (hclose : CloseTo
+      (wordProxyWarrantEufCmaGame (encBitString (width n))
+        (F.proxyWarrantNativeROMScheme n (description n) (width n)) adv)
+      (typedProxyWarrantEufCmaGame (F.proxyWarrantWordROMScheme (description n) (width n))
+        (F.proxyWarrantDecodedForger (description n)
+          (savedCoinForger machine (encBitString (width n)) c e keyC keyD n)))
+      ((savedCoinBudget c e keyC keyD n + 2 : ℕ) * (1 / 2 ^ n : ℝ≥0))) :
+    let d := description n
+    let m := width n
+    let B := savedCoinBudget c e keyC keyD n
+    let Q := B + 2
+    let wDL := (Game.succProbability (F.discreteLogGame
+      (fun j => PMF.pure (description j))
+      (F.proxyForkingAdversary machine c e keyC keyD width) n) : ℝ)
+    (Game.succProbability (wordProxyWarrantEufCmaGame (encBitString m)
+      (F.proxyWarrantNativeROMScheme n d m) adv) : ℝ) ≤
+      (B * (2 * B) : ℝ) / F.order d + (3 * B + 2 : ℝ) / 2 ^ n +
+        (Q : ℝ) / 2 ^ m + 2 * (Q : ℝ) ^ 2 / 2 ^ m +
+        (Q : ℝ) * √(6 * (wDL + 1 / 2 ^ n)) +
+        √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √(6 * (Q : ℝ) ^ 2 * (wDL + 1 / 2 ^ n))) := by
+  intro d m B Q wDL
+  have hworld := Game.coe_succProbability_le_add_of_advantage_le
+    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
+  have hideal := F.succProbability_typedProxy_ideal_le n d width hn machine c e keyC keyD
+  have hdl := F.ideal_proxyForkKeyGame_le_discreteLogGame machine c e keyC keyD width n d
+  have hδ : ((((B + 2 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ) = ((B : ℝ) + 2) / 2 ^ n := by
+    push_cast; ring
+  have hsq1 : √(6 * (Game.succProbability (F.proxyForkKeyGame machine c e keyC keyD width n d
+      (F.toPrimeOrderGroupFamily.schnorrIdealKeyGen d)) : ℝ)) ≤ √(6 * (wDL + 1 / 2 ^ n)) :=
+    Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hdl (by norm_num))
+  have hsq2 : √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √(6 * (Q : ℝ) ^ 2 *
+        (Game.succProbability (F.proxyForkKeyGame machine c e keyC keyD width n d
+          (F.toPrimeOrderGroupFamily.schnorrIdealKeyGen d)) : ℝ))) ≤
+      √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √(6 * (Q : ℝ) ^ 2 * (wDL + 1 / 2 ^ n))) :=
+    Real.sqrt_le_sqrt (add_le_add le_rfl (mul_le_mul_of_nonneg_left
+      (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hdl (by positivity))) (by positivity)))
+  have hmul1 : (Q : ℝ) * √(6 * (Game.succProbability (F.proxyForkKeyGame machine c e keyC keyD
+      width n d (F.toPrimeOrderGroupFamily.schnorrIdealKeyGen d)) : ℝ)) ≤
+      (Q : ℝ) * √(6 * (wDL + 1 / 2 ^ n)) :=
+    mul_le_mul_of_nonneg_left hsq1 (Nat.cast_nonneg Q)
+  rw [hδ] at hworld
+  have hpow : (2 * B : ℝ) / 2 ^ n + ((B : ℝ) + 2) / 2 ^ n = (3 * B + 2 : ℝ) / 2 ^ n := by ring
+  linarith [hworld, hideal, hmul1, hsq2, hpow]
+
 /-- **Concrete word-ROM EUF-CMA reduction bound** for `proxyWarrantNativeROMScheme`:
 every uniform oracle-PPT word forger `program` has a concrete Turing-machine discrete-log
 extractor `proxyForkingAdversary machine c e keyC keyD width` whose `discreteLogGame`
@@ -2591,31 +2644,9 @@ theorem succProbability_wordProxyWarrantEufCmaGame_le
             √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √(6 * (Q : ℝ) ^ 2 * (wDL + 1 / 2 ^ n))) := by
   obtain ⟨k, Control, hfinite, machine, c, e, keyC, keyD, -, hgame⟩ :=
     F.exists_closeTo_wordProxyWarrantEufCmaGame description hdescription width hprogram
-  refine ⟨k, Control, hfinite, machine, c, e, keyC, keyD, fun n hn => ?_⟩
-  intro d m B Q wDL
-  obtain ⟨_, hclose⟩ := hgame n
-  have hworld := Game.coe_succProbability_le_add_of_advantage_le
-    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
-  have hideal := F.succProbability_typedProxy_ideal_le n d width hn machine c e keyC keyD
-  have hdl := F.ideal_proxyForkKeyGame_le_discreteLogGame machine c e keyC keyD width n d
-  have hδ : ((((B + 2 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ) = ((B : ℝ) + 2) / 2 ^ n := by
-    push_cast; ring
-  have hsq1 : √(6 * (Game.succProbability (F.proxyForkKeyGame machine c e keyC keyD width n d
-      (F.toPrimeOrderGroupFamily.schnorrIdealKeyGen d)) : ℝ)) ≤ √(6 * (wDL + 1 / 2 ^ n)) :=
-    Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hdl (by norm_num))
-  have hsq2 : √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √(6 * (Q : ℝ) ^ 2 *
-        (Game.succProbability (F.proxyForkKeyGame machine c e keyC keyD width n d
-          (F.toPrimeOrderGroupFamily.schnorrIdealKeyGen d)) : ℝ))) ≤
-      √((Q : ℝ) ^ 3 / 2 ^ m + (Q : ℝ) ^ 2 * √(6 * (Q : ℝ) ^ 2 * (wDL + 1 / 2 ^ n))) :=
-    Real.sqrt_le_sqrt (add_le_add le_rfl (mul_le_mul_of_nonneg_left
-      (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hdl (by positivity))) (by positivity)))
-  have hmul1 : (Q : ℝ) * √(6 * (Game.succProbability (F.proxyForkKeyGame machine c e keyC keyD
-      width n d (F.toPrimeOrderGroupFamily.schnorrIdealKeyGen d)) : ℝ)) ≤
-      (Q : ℝ) * √(6 * (wDL + 1 / 2 ^ n)) :=
-    mul_le_mul_of_nonneg_left hsq1 (Nat.cast_nonneg Q)
-  rw [hδ] at hworld
-  have hpow : (2 * B : ℝ) / 2 ^ n + ((B : ℝ) + 2) / 2 ^ n = (3 * B + 2 : ℝ) / 2 ^ n := by ring
-  linarith [hworld, hideal, hmul1, hsq2, hpow]
+  exact ⟨k, Control, hfinite, machine, c, e, keyC, keyD, fun n hn =>
+    F.succProbability_wordProxyWarrantEufCmaGame_of_closeTo description width machine c e keyC keyD
+      n hn (program n) (hgame n).2⟩
 
 end DecodablePrimeOrderGroupFamily
 

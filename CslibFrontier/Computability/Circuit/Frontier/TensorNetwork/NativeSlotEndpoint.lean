@@ -24,6 +24,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeSlotEndpoint
 
+open BitString (zmodEquivFin)
 open WordRAM ShrinkVertexStep Geometry SixPartyLayout
 
 private abbrev tags : Fin 33 := 9
@@ -138,7 +139,7 @@ theorem exec {w limit descriptors rowBase : ℕ} (outgoing : Bool)
     (srcSpace : Fits w (arcCount n j r)) (oldSpace : Fits w (n * 2 ^ shrinkBits j r))
     (childSpace : Fits w (n * 2 ^ tagBits (2 ^ j) * 2 ^ r)) :
     ∃ y, ExecWithin w (code outgoing) x y 84 ∧ y.mem = x.mem ∧ y.regs 17 =
-      (step.slotPositionNumber (step.geometry.paddedEnd (cyclicTag (tagNumbers (tagBits (2 ^ j))))
+      (step.slotPositionNumber (step.geometry.paddedEnd (cyclicTag (zmodEquivFin (tagBits (2 ^ j))))
         step.layout outgoing a)).val := by
   let f := NativeSlotRecord.fields step width a
   have flagRead : x.mem rowBase = f 0 := by simpa only [Fin.val_zero, Nat.add_zero] using stored 0
@@ -157,7 +158,7 @@ theorem exec {w limit descriptors rowBase : ℕ} (outgoing : Bool)
       (by decide) k hk)
   have r2 : x.regs two = 2 := ready 11 (by decide)
   rcases a with ⟨e, m, s⟩ | ⟨v, s⟩
-  · obtain ⟨c, rfl⟩ := NativeAdmission.supplyOrder.surjective e
+  · obtain ⟨c, rfl⟩ := supplyOrder.surjective e
     let i := step.motifAt.symm m
     let p := descriptors + i.val * 4
     have atCol : z.mem (rowBase + 2) = c.val := (congrFun zm _).trans (by

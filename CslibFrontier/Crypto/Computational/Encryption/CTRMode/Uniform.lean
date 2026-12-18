@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Reduction
 public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.Encryption.CTRMode
 import CslibFrontier.Foundations.Data.BitString.Binary
@@ -355,7 +356,8 @@ private theorem eval_run_ctrToPrfDistinguisher (adversary : OracleDistinguisher)
     (keystreamBlocks := fun iv blocks => ctrMaskBlocks f ctrModCounter iv blocks)
     (fun iv blocks => length_ctrMaskBlocks f ctrModCounter iv blocks)
     (fun iv blocks => run_ctrMaskQueriesFrom_zero f ctrModCounter iv blocks)
-    (run_ctrKeystreamQueries_randomFunction f) adversary bit hℓ
+    (run_ctrKeystreamQueries_randomFunction f) adversary bit
+    (hℓ.mono fun _ h => (Nat.div_le_self _ _).trans ((length_undelimit_le _).trans h))
 
 /-- Against a uniform random function, the reduction for an adversary whose requests have at most
 `ℓ` bits is the typed CTR reduction for the block-mode adversary. -/

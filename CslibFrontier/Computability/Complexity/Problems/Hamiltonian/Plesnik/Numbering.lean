@@ -473,7 +473,7 @@ theorem encode_baseClauseExit_dest (i : Fin m) :
     omega
 
 /-- The basic exit slot of a clause is enabled and leads to the next clause's entry or, for the
-last clause, to the entry of the remainder of the host. -/
+last clause, to the entry of the remainder of the host. The alternate exit slot is disabled. -/
 theorem baseClauseBridge_basic (i : Fin m) :
     let num := baseNumbering m r n
     let src : Fin num.size := ⟨24 * i.val + 17, by
@@ -482,7 +482,8 @@ theorem baseClauseBridge_basic (i : Fin m) :
       omega⟩
     let g := Base.base m r n
     g.enabled (num.decode src) false = true ∧
-      (num.encode (g.dest (num.decode src) false)).val = 24 * (i.val + 1) := by
+      (num.encode (g.dest (num.decode src) false)).val = 24 * (i.val + 1) ∧
+      g.enabled (num.decode src) true = false := by
   let num := baseNumbering m r n
   let g := Base.base m r n
   let u : Base.Vertex m r n := Station.atCell m i ThreeOr.clauseStation.exit
@@ -490,12 +491,11 @@ theorem baseClauseBridge_basic (i : Fin m) :
   have index : num.encode u = (⟨24 * i.val + 17, label ▸ (num.encode u).isLt⟩ : Fin num.size) :=
     Fin.ext label
   change g.enabled (num.decode ⟨24 * i.val + 17, _⟩) false = true ∧
-    (num.encode (g.dest (num.decode ⟨24 * i.val + 17, _⟩) false)).val = _
+    (num.encode (g.dest (num.decode ⟨24 * i.val + 17, _⟩) false)).val = _ ∧
+    g.enabled (num.decode ⟨24 * i.val + 17, _⟩) true = false
   rw [← index, num.left]
-  refine ⟨?_, encode_baseClauseExit_dest i⟩
-  dsimp only [g, u, Base.base, Station.close]
-  rw [Station.enabled_atCell]
-  rfl
+  refine ⟨?_, encode_baseClauseExit_dest i, ?_⟩ <;>
+    dsimp only [g, u, Base.base, Station.close] <;> rw [Station.enabled_atCell] <;> rfl
 
 private theorem encode_base_root (m r n : ℕ) :
     ((baseNumbering m r n).encode (Base.base m r n).root).val = 0 := by

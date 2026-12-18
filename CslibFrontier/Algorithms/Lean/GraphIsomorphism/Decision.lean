@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.GraphIsomorphism
 public import CslibFrontier.Foundations.Data.BitString.Block
-import Mathlib.Data.Fintype.Perm
+public import Mathlib.Data.Fintype.Perm
 
 /-!
 # Exhaustive graph isomorphism on dense inputs

@@ -42,7 +42,7 @@ The specialization to no channels and `Id` is [step-exactly equivalent to the de
 ## Search a bounded witness space
 
 Import `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BoundedSearch` for
-`ComputableInO.exists_bits` ([source](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/BoundedSearch.lean)).
+`ComputableInOWithOutput.exists_bits` ([source](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/BoundedSearch.lean)).
 Supply a Boolean test on `(context, word)` and independent uniform time and space bounds `T` and
 `S` over words of the runtime unary width `n`. The result supplies polynomial bookkeeping `P`:
 time is `O((2^n + 1) * (P + T))`, and charged space is `O(P + S)`. No polynomial-time assumption
@@ -90,14 +90,15 @@ cslib-frontier deliberately has both output-uncharged and output-charged APIs:
 | Predicate | Time | Workspace | Extra output charge |
 |---|---|---|---|
 | `ComputableInTimeAndSpace f … t s` | Exact supplied upper bound | Exact supplied upper bound | None |
-| `ComputableInBigO f … T S` | `c (T+1)` | `c (S+1)` | None |
-| `ComputableInO f … T S` | `c (T+1)` | `c (S+1)` | Encoded value also at most `c (S+1)` |
-| `ComputableInSpace f … S` | Some input-dependent bound | `c (S+1)` | Same output bound |
+| `ComputableInO f … T S` | `c (T+1)` | `c (S+1)` | None |
+| `ComputableInOWithOutput f … T S` | `c (T+1)` | `c (S+1)` | Encoded value also at most `c (S+1)` |
+| `ComputableInSpace f … S` | Some input-dependent bound | `c (S+1)` | None |
+| `ComputableInSpaceWithOutput f … S` | Some input-dependent bound | `c (S+1)` | Same output bound |
 | `ComputableInPolySpace` | Some input-dependent bound | Polynomial in input length | Polynomial encoded output |
 | `ComputableInDegree … d e` | Degree `d` | Degree `d` | Independent output degree `e` |
 | `ComputableInLogSpace` | No externally prescribed clock | `O(log n + 1)` | None |
 
-The definitions and the documented reason for the output charge are in [ResourceBounds.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/Machines/Turing/MultiTape/ResourceBounds.lean#L88). The charge supports composition when returned values must subsequently occupy work tapes. It matters below linear space: copying an arbitrary input is a logarithmic-workspace transduction but cannot satisfy `ComputableInSpace` with a logarithmic output charge. For decision problems, one output bit makes the distinction asymptotically immaterial. The intended public direction uses plain computability; tidy cleanup and head rewinding remain in machine-level construction proofs and some transitional interfaces at this snapshot.
+The definitions and the documented reason for the output charge are in [ResourceBounds.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/Machines/Turing/MultiTape/ResourceBounds.lean#L88). The charge supports composition when returned values must subsequently occupy work tapes. It matters below linear space: copying an arbitrary input is a logarithmic-workspace transduction but cannot satisfy `ComputableInSpaceWithOutput` with a logarithmic output charge. For decision problems, one output bit makes the distinction asymptotically immaterial. The intended public direction uses plain computability; tidy cleanup and head rewinding remain in machine-level construction proofs and some transitional interfaces at this snapshot.
 
 The public [word-codec entry point](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/Basic.lean)
 uses `ComputableInDegree … 1 1` for linear time, linear workspace and linear output length.
@@ -117,7 +118,7 @@ The [quantitative rules](../../CslibFrontier/Computability/Machines/Turing/Multi
 provide plain `ComputableInDegree.bitsReverse` and `bitsDropLast` at cost/output degrees
 `1/1`, and `bitsGetLast?ToList` and `bitsGetLast?` at `1/0`. These replace the four tidy
 degree rules and their automation leaves; use plain callback certificates when composing them.
-`ComputableInO.lengthUnary` retains linear time and output-charged linear space.
+`ComputableInOWithOutput.lengthUnary` retains linear time and output-charged linear space.
 The [composition regression](../../CslibFrontierTests/Quantitative.lean) checks the independent
 output degrees, including a high-degree consumer of a constant-size last-bit result.
 
@@ -128,7 +129,7 @@ costs: normalization is absorbed into the input-independent existential constant
 round costs still charge both adjacent encoded states and control; workspace depends on peak
 callback workspace and retained state, independently of time and emitted output. Prefix-state
 bounds include the initial and final state. The unary variant charges the final callback
-separately. `ComputableInO.unary_halvings` uses this interface and retains the geometric sum bound.
+separately. `ComputableInOWithOutput.unary_halvings` uses this interface and retains the geometric sum bound.
 
 The [plain word-transducer facade](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/WordTransducers.lean)
 registers `ComputableInTimeAndSpace` for `fun_prop` directly, without a mixed streaming import.
@@ -151,7 +152,7 @@ composes these rules directly to select a block of clauses, without local slicin
 
 ## Fair-coin efficiency
 
-[IsPPTOn](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/Probabilistic/PPT.lean#L71) says that one fixed finite PTM, under one polynomial clock, has exactly the encoded output distribution of a program on every input. This is strict bounded time, rather than expected time or a nonuniform machine family. The initial clocked semantics can truncate at its budget, but [exists_halting_machine](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/Probabilistic/PPT/Clock.lean#L77) realizes the same semantics by an actually halting machine. Closed interpretation supplies fair Boolean draws; an open PTM's coin operation has no prescribed distribution until interpreted.
+[IsPPTOn](../../CslibFrontier/Computability/Probabilistic/PPT.lean) is the `Operation = Empty` specialization of [`IsOraclePPTOn`](../../CslibFrontier/Computability/Probabilistic/Oracle.lean): it says that one fixed finite PTM, under one `PolynomiallyBounded` clock `t`, has exactly the encoded output distribution of a program on every input and halts (`final.tapes.state = none`) on every supported execution within `t |input a|` steps. This is strict bounded time, rather than expected time or a nonuniform machine family. Explicit halting on encoded inputs is required by definition; `IsPPTOn.of_polyClock` compiles any raw polynomial-clocked finite machine without needing a halting premise, `IsPPTOn.exists_halting_polyClock` extracts an explicit halting polynomial-clock witness on encoded inputs, and [`exists_halting_machine`](../../CslibFrontier/Computability/Probabilistic/PPT/Clock.lean) yields a machine that halts on every raw input word (including words outside the declared input encoding). Closed interpretation supplies fair Boolean draws; an open PTM's coin operation has no prescribed distribution until interpreted.
 
 Coin-tape theorems compile a strict PPT computation into a deterministic native evaluator of a polynomial-length seed, and conversely realize the usual fixed-seed verifier models. This supports the [PromiseBPP characterization](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/Complexity/Classes/Promise/Probabilistic.lean#L149) and the time-bounded BPP union theorem. It does not make arbitrary Lean PMFs, exact uniform sampling from every finite cardinality, or hidden unbounded preprocessing free.
 

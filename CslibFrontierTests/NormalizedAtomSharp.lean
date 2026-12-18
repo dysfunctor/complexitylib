@@ -10,8 +10,8 @@ import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Re
 /-! A zero-start actual increment consumes the sharp no-overflow comparison at a positive
 floor. This tests the weighted preloss/final-error conclusion with exact raw prefixes. -/
 
-open Finset Cslib Matrix Cslib.RowCompression
-open Matrix.FourthRootHierarchyParams.NormalizedRow
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
 namespace NormalizedAtomSharpTests

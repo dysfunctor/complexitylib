@@ -29,16 +29,15 @@ This file proves the graph-theoretic and counting properties of `Compiler.graph 
   output depending on an input is joined to the vertex of that input
   (`exists_reachable_of_eval_ne`).
 * **Counting.** With `C` consumers, `W` signals and `m` outputs, the graph has `2 C` edges and
-  `W + C + m` vertices, so its cycle rank is `C - W - m + 1`: the number of argument slots minus
-  the number of signals, plus one. A gate of arity `k` has `k` slots, so it contributes `k - 1` to
-  the cycle rank, and a reachable input contributes `-1`. Gates of arity zero only lower the cycle
-  rank and gates of arity one contribute `0`, so when the graph is connected its cycle rank is at
-  most `(r - 1) s + 1 - |read|` for `s` multiary gates (`Circuit.multiarySize`, hence also for
-  `Circuit.innerSize`) and fan-in at most `r` (`cycleRank_add_ncard_read_le_multiarySize`,
-  `cycleRank_add_ncard_read_le`). The count holds inside every closed set of vertices, for instance
-  a connected component (`cycleRankOn_add_ncard_readIn_le_multiarySize`,
-  `cycleRankOn_add_ncard_readIn_le`), and the count of the whole graph is its case for the set of
-  all vertices.
+  `W + C + m` vertices. When connected, its cycle rank is therefore `C + 1 - (W + m)`. Each
+  reachable gate of arity `k` contributes `k - 1` to the edge count minus the vertex count, and
+  each reachable input contributes `-1`. For fan-in at most `r`, the cycle rank plus the number
+  of inputs read is at most `(r - 1) s + 1` for `s` multiary gates (`Circuit.multiarySize`, hence
+  also for `Circuit.innerSize`).
+* **Closed sets.** The same bound holds for a closed vertex set `W` with `|W| ≤ |E(W)| + 1`,
+  using `connectedRankOn W = |E(W)| + 1 - |W|` and counting only inputs read in `W`. The
+  inequality prevents truncation. Such a set may contain several components, in which case
+  its cycle rank counts each component separately.
 
 ## Main definitions
 
@@ -55,13 +54,13 @@ This file proves the graph-theoretic and counting properties of `Compiler.graph 
 * `Cslib.Circuits.Frontier.Compiler.maxDegreeLE`: for fan-in at most `r ≥ 2`, the degrees are at
   most `r + 1`; for fan-in two the graph is subcubic.
 * `Cslib.Circuits.Frontier.Compiler.ncard_touching_add_ncard_readIn_le_multiarySize`,
-  `Cslib.Circuits.Frontier.Compiler.cycleRankOn_add_ncard_readIn_le_multiarySize`,
+  `Cslib.Circuits.Frontier.Compiler.connectedRankOn_add_ncard_readIn_le_multiarySize`,
   `Cslib.Circuits.Frontier.Compiler.ncard_touching_add_ncard_readIn_le`,
-  `Cslib.Circuits.Frontier.Compiler.cycleRankOn_add_ncard_readIn_le`: the edge and cycle-rank counts
-  inside a closed set of vertices.
+  `Cslib.Circuits.Frontier.Compiler.connectedRankOn_add_ncard_readIn_le`: bounds on the edge count
+  and the connected rank expression inside a closed set of vertices.
 * `Cslib.Circuits.Frontier.Compiler.cycleRank_add_ncard_read_le_multiarySize`,
-  `Cslib.Circuits.Frontier.Compiler.cycleRank_add_ncard_read_le`: the cycle rank and the number
-  of inputs read add up to at most `(r - 1) s + 1`, where `s` counts the multiary (or inner) gates.
+  `Cslib.Circuits.Frontier.Compiler.cycleRank_add_ncard_read_le`: for a connected graph the cycle
+  rank and number of inputs read sum to at most `(r - 1) s + 1` for `s` multiary (or inner) gates.
 * `Cslib.Circuits.Frontier.Compiler.card_signal_le_innerSize`,
   `Cslib.Circuits.Frontier.Compiler.card_signal_le`: there are at most `r s + m` (hence at most
   `r * c.size + m`) reachable signals.
@@ -547,26 +546,27 @@ theorem ncard_touching_add_ncard_readIn_le {r : ℕ} (hfan : c.FanInAtMost r)
   (ncard_touching_add_ncard_readIn_le_multiarySize I Acc hfan hW).trans
     (Nat.add_le_add_left (Nat.mul_le_mul_left _ c.multiarySize_le_innerSize) _)
 
-/-- **The cycle rank of a closed set, charging only multiary gates.** For fan-in at most `r`, the
-cycle rank of a closed set of vertices `W` with at least `|W| - 1` edges and the number of inputs
-read in `W` add up to at most `(r - 1) s + 1`, where `s` counts the multiary gates. -/
-theorem cycleRankOn_add_ncard_readIn_le_multiarySize {r : ℕ} (hfan : c.FanInAtMost r)
+/-- For fan-in at most `r` and a closed set `W` with `|W| ≤ |E(W)| + 1`, the sum of
+`|E(W)| + 1 - |W|` and the number of inputs read in `W` is at most `(r - 1) s + 1`, where
+`s` counts the multiary gates. -/
+theorem connectedRankOn_add_ncard_readIn_le_multiarySize {r : ℕ} (hfan : c.FanInAtMost r)
     {W : Set (Vertex c)} (hW : (graph c).edgeCut W = ∅)
-    (hconn : W.ncard ≤ ((graph c).touching W).ncard + 1) :
-    (graph c).cycleRankOn W + ((network c I Acc).readIn W).ncard ≤
+    (hcard : W.ncard ≤ ((graph c).touching W).ncard + 1) :
+    (graph c).connectedRankOn W + ((network c I Acc).readIn W).ncard ≤
       (r - 1) * c.multiarySize + 1 := by
   have := ncard_touching_add_ncard_readIn_le_multiarySize I Acc hfan hW
-  unfold Multigraph.cycleRankOn
+  unfold Multigraph.connectedRankOn
   omega
 
-/-- **The cycle rank of a closed set.** For fan-in at most `r`, the cycle rank of a closed set of
-vertices `W` with at least `|W| - 1` edges, for instance a connected component, and the number of
-inputs read in `W` add up to at most `(r - 1) s + 1`, where `s` counts the inner gates. -/
-theorem cycleRankOn_add_ncard_readIn_le {r : ℕ} (hfan : c.FanInAtMost r)
+/-- For fan-in at most `r` and a closed set `W` with `|W| ≤ |E(W)| + 1`, the sum of
+`connectedRankOn W` and the number of inputs read in `W` is at most `(r - 1) s + 1`, where
+`s` counts the inner gates. In particular this bounds the cycle rank plus inputs read for
+any single component. -/
+theorem connectedRankOn_add_ncard_readIn_le {r : ℕ} (hfan : c.FanInAtMost r)
     {W : Set (Vertex c)} (hW : (graph c).edgeCut W = ∅)
-    (hconn : W.ncard ≤ ((graph c).touching W).ncard + 1) :
-    (graph c).cycleRankOn W + ((network c I Acc).readIn W).ncard ≤ (r - 1) * c.innerSize + 1 :=
-  (cycleRankOn_add_ncard_readIn_le_multiarySize I Acc hfan hW hconn).trans
+    (hcard : W.ncard ≤ ((graph c).touching W).ncard + 1) :
+    (graph c).connectedRankOn W + ((network c I Acc).readIn W).ncard ≤ (r - 1) * c.innerSize + 1 :=
+  (connectedRankOn_add_ncard_readIn_le_multiarySize I Acc hfan hW hcard).trans
     (Nat.add_le_add_right (Nat.mul_le_mul_left _ c.multiarySize_le_innerSize) 1)
 
 /-! ### Counting in the whole graph -/
@@ -589,7 +589,7 @@ theorem cycleRank_add_ncard_read_le_multiarySize {r : ℕ} (hfan : c.FanInAtMost
     (graph c).cycleRank + (network c I Acc).read.ncard ≤ (r - 1) * c.multiarySize + 1 := by
   have h := card_edge_add_ncard_read_le_multiarySize I Acc hfan
   have hV := (graph c).card_le_card_add_one_of_connected hconn
-  unfold Multigraph.cycleRank
+  rw [(graph c).cycleRank_eq_card_add_one_sub hconn]
   omega
 
 /-- **The cycle rank.** For fan-in at most `r`, if the graph is connected (as it is for one

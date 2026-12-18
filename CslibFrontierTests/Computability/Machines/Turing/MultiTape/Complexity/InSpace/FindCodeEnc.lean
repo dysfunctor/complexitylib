@@ -21,7 +21,7 @@ Checks the `enc_structure` wire layout of the private encoding helper in
 
 namespace CslibFrontierTests.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FindCodeEnc
 
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 example {C : Type} (encC : C ↪ List Bool) (ctx : C) (start count : ℕ) :
     encFindCodeIn C encC ⟨ctx, start, count⟩ =

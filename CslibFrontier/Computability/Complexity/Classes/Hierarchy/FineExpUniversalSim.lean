@@ -151,13 +151,14 @@ theorem computableInPolyTime_budgetOfY (e : ℕ) :
 /-- For `1 ≤ e`, `certLen e (x.length + shift)` is constructible in unary in `O(2 ^ x.length)`
 time and space. -/
 theorem exists_computableInO_certLen {e : ℕ} (he : 1 ≤ e) (shift : ℕ) :
-    ∃ CT CS : ℕ, ComputableInO (fun x : List Bool => certLen e (x.length + shift))
+    ∃ CT CS : ℕ, ComputableInOWithOutput (fun x : List Bool => certLen e (x.length + shift))
       encBits encUnary (fun x => CT * 2 ^ x.length) (fun x => CS * 2 ^ x.length) := by
   obtain ⟨Te, Se, hTe, hSe, hExpO⟩ := (computableInPolyTime_certExp e shift).exists_computableInO
   obtain ⟨CTe, hCTe⟩ := PolyBounded.exists_le_mul_two_pow hTe
   obtain ⟨CSe, hCSe⟩ := PolyBounded.exists_le_mul_two_pow hSe
   refine ⟨CTe + 2 ^ shift, CSe + 2 ^ shift,
-    ((ComputableInO.unary_two_pow.comp hExpO).mono_le (fun x => ?_) (fun x => ?_)).of_enc_eq
+    ((ComputableInOWithOutput.unary_two_pow.comp hExpO).mono_le (fun x => ?_)
+      (fun x => ?_)).of_enc_eq
       fun _ => rfl⟩
   · have h1 := hCTe x
     have h2 := certExp_mul_certLen_le he (x.length + shift)
@@ -220,7 +221,7 @@ private theorem windowedAccepts_arith (ce cO N A B D dlen Mlen Nl Bl Y E : ℕ)
   omega
 
 -- Compose through the named decoder and windowed simulator without unfolding them during `omega`.
-attribute [local irreducible] ComputableInO Universal.decodeDesc Universal.eDesc in
+attribute [local irreducible] ComputableInOWithOutput Universal.decodeDesc Universal.eDesc in
 /-- **Fast `lazyAccepts` simulation** via the `O(t log t)` windowed universal machine: on input
 `((code, clockSrc), (word, cert))`, the simulation runs in time and space
 `O(|enc| + (|code| + 1) ^ dd + (|clockSrc| + 1) ^ db +
@@ -228,7 +229,7 @@ attribute [local irreducible] ComputableInO Universal.decodeDesc Universal.eDesc
 with no quadratic dependence on `|cert|`. -/
 theorem exists_computableInO_windowedLazyAccepts :
     ∃ dd ed : ℕ, ∀ e : ℕ, ∃ db : ℕ,
-      ComputableInO
+      ComputableInOWithOutput
         (fun q : (List Bool × List Bool) × (List Bool × List Bool) =>
           Diagonal.lazyAccepts (fun _ _ => budget e q.1.2 []) q.1.1 q.2.1 q.2.2)
         encWindowedInput encBool
@@ -243,15 +244,15 @@ theorem exists_computableInO_windowedLazyAccepts :
   refine ⟨dd, ed, fun e => ?_⟩
   obtain ⟨db, _, hbud⟩ := (computableInPolyTime_budgetOfY e).exists_degree
   refine ⟨db, ?_⟩
-  have hfst := ComputableInO.fst (encProd encBits encBits) (encProd encBits encBits)
-  have hsnd := ComputableInO.snd (encProd encBits encBits) (encProd encBits encBits)
-  have hdesc := hdec.inO.comp ((ComputableInO.fst encBits encBits).comp_linear hfst)
-  have hword : ComputableInO (fun q : (List Bool × List Bool) × (List Bool × List Bool) =>
+  have hfst := ComputableInOWithOutput.fst (encProd encBits encBits) (encProd encBits encBits)
+  have hsnd := ComputableInOWithOutput.snd (encProd encBits encBits) (encProd encBits encBits)
+  have hdesc := hdec.inO.comp ((ComputableInOWithOutput.fst encBits encBits).comp_linear hfst)
+  have hword : ComputableInOWithOutput (fun q : (List Bool × List Bool) × (List Bool × List Bool) =>
       delimit q.2.1 ++ q.2.2) encWindowedInput encBits
       (fun q => (encWindowedInput q).length) (fun q => (encWindowedInput q).length) :=
     hsnd.of_enc_eq fun _ => rfl
   have hsym := Universal.computableInO_map_eBit.comp_linear hword
-  have hclock := hbud.inO.comp ((ComputableInO.snd encBits encBits).comp_linear hfst)
+  have hclock := hbud.inO.comp ((ComputableInOWithOutput.snd encBits encBits).comp_linear hfst)
   have hU := computableInO_universal_nlogn.comp (hdesc.prod (hsym.prod hclock))
   have hv := Diagonal.computableInO_verdict_linear.comp hU
   have hnot := (ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
@@ -376,10 +377,10 @@ private theorem mul_log_le_add_two {A n : ℕ} (hn : 2 ^ max A 4 ≤ n + 2) :
     exact Nat.mul_le_mul_right m (by omega)
   exact (h1.trans (Nat.sq_le_two_pow (by omega))).trans (Nat.pow_log_le_self 2 (by omega))
 
-attribute [local irreducible] ComputableInO in
+attribute [local irreducible] ComputableInOWithOutput in
 private theorem exists_computableInO_univSim :
     ∃ dd ed : ℕ, ∀ e : ℕ, ∃ db : ℕ,
-      ComputableInO (univSim e) (encProd encBits encBits) encBool
+      ComputableInOWithOutput (univSim e) (encProd encBits encBits) encBool
         (fun p => (encProd encBits encBits p).length + ((undelimit p.1).length + 1) ^ dd +
           (p.1.length + 1) ^ db +
           (((undelimit p.1).length + 1) ^ ed + 1) ^ 6 *
@@ -391,13 +392,14 @@ private theorem exists_computableInO_univSim :
   obtain ⟨dd, ed, hwin⟩ := exists_computableInO_windowedLazyAccepts
   refine ⟨dd, ed, fun e => ?_⟩
   obtain ⟨db, hacc⟩ := hwin e
-  have hfst := ComputableInO.fst encBits encBits
-  have hsnd := ComputableInO.snd encBits encBits
-  have hund : ComputableInO undelimit encBits encBits (fun y => y.length) (fun y => y.length) :=
-    ComputableInO.of_linear (.of_undelimit fun _ => rfl)
-  have hdrop : ComputableInO dropDelimited encBits encBits
+  have hfst := ComputableInOWithOutput.fst encBits encBits
+  have hsnd := ComputableInOWithOutput.snd encBits encBits
+  have hund :
+    ComputableInOWithOutput undelimit encBits encBits (fun y => y.length) (fun y => y.length) :=
+    ComputableInOWithOutput.of_linear (.of_undelimit fun _ => rfl)
+  have hdrop : ComputableInOWithOutput dropDelimited encBits encBits
       (fun y => y.length) (fun y => y.length) :=
-    ComputableInO.of_linear (.of_dropDelimited fun _ => rfl)
+    ComputableInOWithOutput.of_linear (.of_dropDelimited fun _ => rfl)
   have hmap := ((hund.comp_linear hfst).prod hfst).prod
     ((hdrop.comp_linear (hdrop.comp_linear hfst)).prod hsnd)
   refine ⟨db, ((hacc.comp hmap).mono 10 (fun p => ?_) (fun p => ?_)).of_enc_eq fun _ => rfl⟩
@@ -419,8 +421,9 @@ theorem exists_univLang_mem_NTIME :
   set e := 6 * ed + 3
   obtain ⟨db, hsim⟩ := hsim_all e
   obtain ⟨CT, CS, hℓ⟩ := exists_computableInO_certLen (e := e) (by omega) 0
-  have hc₀ := Diagonal.computableInO_shortDesc.comp_linear (ComputableInO.fst encBits encBits)
-  have hV := hc₀.ite hsim (ComputableInO.const (encIn := encProd encBits encBits)
+  have hc₀ :=
+    Diagonal.computableInO_shortDesc.comp_linear (ComputableInOWithOutput.fst encBits encBits)
+  have hV := hc₀.ite hsim (ComputableInOWithOutput.const (encIn := encProd encBits encBits)
     (encMid := encBool) false)
   obtain ⟨Cdd, hCdd⟩ := PolynomiallyBounded.exists_le_mul_two_pow
     (p := fun m => (m + 1) ^ dd) (by fun_prop)

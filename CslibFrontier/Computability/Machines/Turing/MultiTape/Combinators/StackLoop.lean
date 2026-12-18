@@ -40,7 +40,7 @@ encoding of the round input.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.stackLoop`: if the initial value, the halting test and
+* `Turing.MultiTapeTM.ComputableInOWithOutput.stackLoop`: if the initial value, the halting test and
   the round are computable, so is the value at which the loop halts with an empty stack,
   within the sum over the rounds of their costs and the lengths of the words they touch.
 -/
@@ -185,17 +185,17 @@ private theorem total_space_arith {K cI cH d0 kk kI kH Ti Si H R E A0 An Sh0 S0 
   omega
 
 /-- Execute a stack loop within independent time and charged workspace bounds. -/
-theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
+theorem ComputableInOWithOutput.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
     {encA : α ↪ List Bool} {encG : γ ↪ List Bool} (L : StackLoop α γ)
     {init : δ → α} {Ti Si : δ → ℕ} {Th Sh : α → ℕ} {Tr Sr : Option γ × α → ℕ} (n : δ → ℕ)
-    (hinit : ComputableInO init encIn encA Ti Si)
-    (hhalt : ComputableInO L.halt encA encBool Th Sh)
-    (hround : ComputableInO L.round (encProd (encSilentOption encG) encA)
+    (hinit : ComputableInOWithOutput init encIn encA Ti Si)
+    (hhalt : ComputableInOWithOutput L.halt encA encBool Th Sh)
+    (hround : ComputableInOWithOutput L.round (encProd (encSilentOption encG) encA)
       (encProd (encList encG) encA) Tr Sr)
     (hrun : ∀ x, ∀ i < n x, L.halt (L.step^[i] (init x, [])).1 = false)
     (hstop : ∀ x, L.halt (L.step^[n x] (init x, [])).1 = true)
     (hempty : ∀ x, (L.step^[n x] (init x, [])).2 = []) :
-    ComputableInO (fun x => (L.step^[n x] (init x, [])).1) encIn encA
+    ComputableInOWithOutput (fun x => (L.step^[n x] (init x, [])).1) encIn encA
       (fun x => (encIn x).length + Ti x + Si x +
         ∑ i ∈ Finset.range (n x + 1),
           (Th (L.step^[i] (init x, [])).1 + Sh (L.step^[i] (init x, [])).1 +
@@ -248,7 +248,7 @@ theorem ComputableInO.stackLoop {δ α γ : Type} {encIn : δ ↪ List Bool}
     Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (Nat.succ_pos _))
   have hHn (x : δ) : wCost x (n x) ≤ ∑ i ∈ Finset.range (n x + 1), wCost x i :=
     Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (Nat.lt_succ_self _))
-  refine ComputableInO.of_bounds ⟨kk + 6, _, by infer_instance, _,
+  refine ComputableInOWithOutput.of_bounds ⟨kk + 6, _, by infer_instance, _,
     fun x => (computesTidily_of_runsBetween (key x)).computesInTimeAndSpace⟩
     (4 * (cI + cH + c0 + 50) + 8 * (cI + cH + d0 + 20 * kk + 200) + 1) ?_ ?_ ?_
   · intro x

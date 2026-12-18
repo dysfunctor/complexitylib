@@ -107,138 +107,47 @@ private theorem LocalMap.eval_sum_type {α β : I ⊕ U → Type} [∀ q, Fintyp
   rw [Prod.mk.eta, Equiv.symm_apply_apply, Fintype.prod_sum_type, mul_assoc]
   rfl
 
-/-- The tensor `t` with one-dimensional legs at the new parties `U`. -/
-private def pad (U : Type) (t : PartyTensor K I) : PartyTensor K (I ⊕ U) where
-  Index := Sum.elim t.Index fun _ => Unit
-  fintype q := match q with
-    | .inl i => inferInstanceAs (Fintype (t.Index i))
-    | .inr _ => inferInstanceAs (Fintype Unit)
-  decEq q := match q with
-    | .inl i => inferInstanceAs (DecidableEq (t.Index i))
-    | .inr _ => inferInstanceAs (DecidableEq Unit)
-  entry x := t.entry fun i => x (.inl i)
-
-/-- An index tuple of `pad U t` from one of `t`. -/
-private def padIndex {t : PartyTensor K I} (x : ∀ i, t.Index i) : ∀ q, (pad U t).Index q
-  | .inl i => x i
-  | .inr _ => ()
-
-omit [CommSemiring K] [Fintype I] [DecidableEq I] [Fintype U] [DecidableEq U] in
-private theorem padIndex_eq {t : PartyTensor K I} (x : ∀ q, (pad U t).Index q) :
-    padIndex (U := U) (fun i => x (.inl i)) = x :=
-  funext fun q => by cases q <;> rfl
-
-/-- The padded tensor is the push-forward along `Sum.inl`. -/
-private theorem antisymmRel_pad (t : PartyTensor K I) :
-    AntisymmRel (· ≤ ·) (pad U t) (push Sum.inl t) := by
-  constructor
-  · refine le_of_entry_eq (fun q => match q with
-      | .inl _ => fun a j => (Sum.inl_injective j.property).symm ▸ a
-      | .inr _ => fun _ j => (Sum.inl_ne_inr j.property).elim) fun x => ?_
-    rfl
-  · refine le_of_entry_eq (fun q => match q with
-      | .inl i => fun b => b ⟨i, rfl⟩
-      | .inr _ => fun _ => ()) fun x => ?_
-    rfl
-
-/-- Restrictions to a padded tensor close the new legs with covectors. -/
-private theorem pad_le_iff {s : PartyTensor K I} {A : PartyTensor K (I ⊕ U)} :
-    pad U s ≤ A ↔ ∃ v, s ≤ A.close v := by
-  constructor
-  · rintro ⟨L, hL⟩
-    refine ⟨fun u => L.matrix (.inr u) (), ⟨fun i => L.matrix (.inl i)⟩, funext fun x => ?_⟩
-    exact (LocalMap.eval_sum_type L A.entry (padIndex x)).symm.trans (congrFun hL _)
-  · rintro ⟨v, L, hL⟩
-    refine ⟨⟨fun q => match q with
-      | .inl i => L.matrix i
-      | .inr u => Matrix.of fun _ => v u⟩, funext fun x => ?_⟩
-    rw [LocalMap.eval_sum_type]
-    exact congrFun hL (fun i => x (.inl i))
-
 /-- Restrictions to `push Sum.inl s` close the new legs with covectors: `push Sum.inl s ≤ A`
 exactly when `s` is a restriction of a closure of `A`. -/
 theorem push_inl_le_iff {s : PartyTensor K I} {A : PartyTensor K (I ⊕ U)} :
     push Sum.inl s ≤ A ↔ ∃ v, s ≤ A.close v := by
-  rw [← pad_le_iff]
-  exact ⟨(antisymmRel_pad s).1.trans, (antisymmRel_pad s).2.trans⟩
-
-omit [Fintype I] [DecidableEq I] in
-private theorem close_pad_entry (t : PartyTensor K I) (v : ∀ u, (pad U t).Index (.inr u) → K)
-    (x : ∀ i, ((pad U t).close v).Index i) :
-    ((pad U t).close v).entry x = (∏ u, v u ()) * t.entry x :=
-  haveI : Unique (∀ u, (pad U t).Index (.inr u)) := inferInstanceAs (Unique (U → Unit))
-  Fintype.sum_unique _
-
-variable [Nonempty I]
-
-private theorem pad_le_pad_iff {s t : PartyTensor K I} : pad U s ≤ pad U t ↔ s ≤ t := by
-  rw [pad_le_iff]
   constructor
-  · rintro ⟨v, hv⟩
-    refine hv.trans (le_of_map (fun i _ => if i = Classical.arbitrary I then ∏ u, v u () else 1)
-      (fun _ a => a) fun x => (close_pad_entry t v x).trans ?_)
-    rw [Finset.prod_ite_eq']
-    simp
-  · intro h
-    refine ⟨fun _ _ => 1, h.trans (le_of_entry_eq (fun _ a => a) fun x => ?_)⟩
-    exact ((close_pad_entry t _ x).trans (by simp)).symm
+  · rintro ⟨L, hL⟩
+    let old (i : I) (a : s.Index i) : (push Sum.inl s).Index (.inl (β := U) i) :=
+      fun j => (Sum.inl_injective j.property).symm ▸ a
+    let new (u : U) : (push Sum.inl s).Index (.inr u) :=
+      fun j => (Sum.inl_ne_inr j.property).elim
+    refine ⟨fun u => L.matrix (.inr u) (new u),
+      ⟨fun i => (L.matrix (.inl i)).submatrix (old i) id⟩, funext fun x => ?_⟩
+    let y := (Equiv.sumPiEquivProdPi (push Sum.inl s).Index).symm (fun i => old i (x i), new)
+    exact (LocalMap.eval_sum_type L A.entry y).symm.trans (congrFun hL y)
+  · rintro ⟨v, L, hL⟩
+    refine ⟨⟨fun q => match q with
+      | .inl i => (L.matrix i).submatrix (fun b => b ⟨i, rfl⟩) id
+      | .inr u => Matrix.of fun _ => v u⟩, funext fun x => ?_⟩
+    rw [LocalMap.eval_sum_type]
+    exact congrFun hL (fun i => x (.inl i) ⟨i, rfl⟩)
 
-omit [Nonempty I] in
-private theorem antisymmRel_pad_mul (s t : PartyTensor K I) :
-    AntisymmRel (· ≤ ·) (pad U (s * t)) (pad U s * pad U t) := by
-  constructor
-  · refine le_of_entry_eq (fun q => match q with
-      | .inl _ => fun a => a
-      | .inr _ => fun _ => ((), ())) fun x => ?_
-    rfl
-  · refine le_of_entry_eq (fun q => match q with
-      | .inl _ => fun a => a
-      | .inr _ => fun _ => ()) fun x => ?_
-    rfl
-
-omit [Nonempty I] in
-private theorem antisymmRel_pad_one :
-    AntisymmRel (· ≤ ·) (pad U (1 : PartyTensor K I)) 1 := by
-  constructor
-  · exact le_of_entry_eq (fun _ _ => ()) fun _ => rfl
-  · refine le_of_entry_eq (fun q => match q with
-      | .inl _ => fun _ => ()
-      | .inr _ => fun _ => ()) fun x => ?_
-    rfl
-
-private theorem pad_directSum_le (s t : PartyTensor K I) :
-    pad U (s.directSum t) ≤ (pad U s).directSum (pad U t) := by
-  obtain ⟨v, w, h, hv, hw⟩ := le_directSum_iff_exists_add.1 (le_refl (s.directSum t))
-  exact le_directSum_iff_exists_add.2 ⟨fun x => v fun i => x (.inl i),
-    fun x => w fun i => x (.inl i), fun x => h _, pad_le_pad_iff.2 hv, pad_le_pad_iff.2 hw⟩
-
-omit [Nonempty I] in
-private theorem exists_of_pad_le_directSum {s : PartyTensor K I} {x y : PartyTensor K (I ⊕ U)}
-    (h : pad U s ≤ x.directSum y) :
-    ∃ a b, pad U a ≤ x ∧ pad U b ≤ y ∧ s ≤ a.directSum b := by
-  obtain ⟨v, w, hvw, hv, hw⟩ := le_directSum_iff_exists_add.1 h
-  have key (v : (∀ q, (pad U s).Index q) → K) :
-      pad U (s.withEntry fun z => v (padIndex z)) ≤ (pad U s).withEntry v :=
-    le_of_entry_eq (s := pad U (s.withEntry fun z => v (padIndex z)))
-      (t := (pad U s).withEntry v) (fun _ c => c) fun z => congrArg v (padIndex_eq z)
-  exact ⟨_, _, (key v).trans hv, (key w).trans hw,
-    le_directSum_iff_exists_add.2 ⟨_, _, fun z => hvw (padIndex z), le_rfl, le_rfl⟩⟩
-
-omit [Nonempty I] in
-private theorem close_pad_mul_le (a : PartyTensor K I) (x : PartyTensor K (I ⊕ U))
-    (v : ∀ u, (pad U a * x).Index (.inr u) → K) :
-    (pad U a * x).close v ≤ a * x.close fun u y => v u ((), y) := by
-  refine le_of_entry_eq (fun _ c => c) fun y => ?_
-  change ∑ z, _ = a.entry (fun i => (y i).1) * ∑ z, _
+/-- Closing a product with a padded factor only needs covectors on the other factor. -/
+private theorem close_push_inl_mul_le (a : PartyTensor K I) (x : PartyTensor K (I ⊕ U))
+    (v : ∀ u, (push Sum.inl a * x).Index (.inr u) → K) :
+    ∃ w, (push Sum.inl a * x).close v ≤ a * x.close w := by
+  let _ (u : U) : Unique ((push Sum.inl a).Index (.inr u)) :=
+    @Pi.uniqueOfIsEmpty {i : I // Sum.inl i = Sum.inr u} ⟨fun j => Sum.inl_ne_inr j.property⟩ _
+  refine ⟨fun u y => v u (default, y), le_of_entry_eq (fun i c => (c.1 ⟨i, rfl⟩, c.2))
+    fun y => ?_⟩
+  change ∑ z, _ = a.entry (fun i => (y i).1 ⟨i, rfl⟩) * ∑ z, _
   rw [Finset.mul_sum]
-  refine Fintype.sum_equiv (Equiv.piCongrRight fun _ => Equiv.punitProd _) _ _ fun z => ?_
-  have hx : (fun q => ((Equiv.sumPiEquivProdPi (pad U a * x).Index).symm (y, z) q).2) =
-      (Equiv.sumPiEquivProdPi x.Index).symm (fun i => (y i).2, fun u => (z u).2) :=
+  symm
+  refine Fintype.sum_equiv (Equiv.piCongrRight fun _ => (Equiv.uniqueProd _ _).symm) _ _
+    fun z => ?_
+  let t : ∀ u, (push Sum.inl a * x).Index (.inr u) := fun u => (default, z u)
+  have hx : (fun q => ((Equiv.sumPiEquivProdPi (push Sum.inl a * x).Index).symm (y, t) q).2) =
+      (Equiv.sumPiEquivProdPi x.Index).symm (fun i => (y i).2, z) :=
     funext fun q => by cases q <;> rfl
-  change (∏ u, v u (z u)) * (a.entry (fun i => (y i).1) *
-    x.entry (fun q => ((Equiv.sumPiEquivProdPi (pad U a * x).Index).symm (y, z) q).2)) = _
+  change _ = (∏ u, v u (t u)) * (a.entry (fun i => (y i).1 ⟨i, rfl⟩) *
+    x.entry (fun q => ((Equiv.sumPiEquivProdPi (push Sum.inl a * x).Index).symm (y, t) q).2))
   rw [hx, mul_left_comm]
-  rfl
 
 /-! ### The padding on classes -/
 
@@ -249,72 +158,57 @@ private theorem close_pad_mul_le (a : PartyTensor K I) (x : PartyTensor K (I ⊕
       Antisymmetrization (PartyTensor K (I ⊕ U)) (· ≤ ·) :=
   Quotient.map (push Sum.inl) fun _ _ h => ⟨push_le_push _ h.1, push_le_push _ h.2⟩
 
-omit [Nonempty I] in
 theorem pushInl_toAntisymmetrization (t : PartyTensor K I) :
     pushInl U (toAntisymmetrization (· ≤ ·) t) = toAntisymmetrization (· ≤ ·) (push Sum.inl t) :=
   rfl
 
-omit [Nonempty I] in
-private theorem pushInl_eq (t : PartyTensor K I) :
-    pushInl U (toAntisymmetrization (· ≤ ·) t) = toAntisymmetrization (· ≤ ·) (pad U t) :=
-  ((toAntisymmetrization_eq _ _ _).2 (antisymmRel_pad t)).symm
+variable [Nonempty I]
 
 /-- `push Sum.inl` is a padding of the restriction semirings: on classes it preserves `0`, `1`,
-products and the order in both directions, it is subadditive, and restrictions of padded classes
-to sums and to products with a padded factor split. -/
+products and the order in both directions, and it is subadditive. If a padded class is a
+restriction of a sum or of a product with a padded factor, the restriction splits. -/
 theorem padding_pushInl : SemiringSpectrum.Padding (pushInl (K := K) (I := I) U) where
   apply_zero := by
-    change pushInl U (toAntisymmetrization (· ≤ ·) (0 : PartyTensor K I)) =
-      toAntisymmetrization (· ≤ ·) (0 : PartyTensor K (I ⊕ U))
-    rw [pushInl_eq]
-    exact (toAntisymmetrization_eq _ _ _).2 (antisymmRel_zero_of_entry_eq_zero fun _ => rfl)
+    rw [← toAntisymmetrization_zero, pushInl_toAntisymmetrization]
+    exact toAntisymmetrization_eq_zero.2 fun _ => rfl
   apply_one := by
-    rw [← toAntisymmetrization_one, pushInl_eq]
-    exact (toAntisymmetrization_eq _ _ _).2 antisymmRel_pad_one
+    rw [← toAntisymmetrization_one, pushInl_toAntisymmetrization]
+    exact (toAntisymmetrization_eq _ _ _).2 (antisymmRel_push_one Sum.inl)
   le_iff s t := by
     induction s using Antisymmetrization.ind
     induction t using Antisymmetrization.ind
-    rw [pushInl_eq, pushInl_eq, toAntisymmetrization_le_toAntisymmetrization_iff,
-      toAntisymmetrization_le_toAntisymmetrization_iff]
-    exact pad_le_pad_iff
+    let π : I ⊕ U → I := Sum.elim id fun _ => Classical.arbitrary I
+    have retract (a : PartyTensor K I) : AntisymmRel (· ≤ ·) (push π (push Sum.inl a)) a :=
+      (antisymmRel_push_push π Sum.inl a).trans (antisymmRel_push_id a)
+    exact ⟨fun h => (retract _).ge.trans ((push_le_push π h).trans (retract _).le),
+      push_le_push Sum.inl⟩
   apply_mul s t := by
     induction s using Antisymmetrization.ind
     induction t using Antisymmetrization.ind
-    rw [← toAntisymmetrization_mul, pushInl_eq, pushInl_eq, pushInl_eq,
-      ← toAntisymmetrization_mul]
-    exact (toAntisymmetrization_eq _ _ _).2 (antisymmRel_pad_mul _ _)
+    exact (toAntisymmetrization_eq _ _ _).2 (antisymmRel_push_mul Sum.inl _ _)
   apply_add_le s t := by
     induction s using Antisymmetrization.ind
     induction t using Antisymmetrization.ind
-    rw [← toAntisymmetrization_directSum, pushInl_eq, pushInl_eq, pushInl_eq,
-      ← toAntisymmetrization_directSum]
-    exact toAntisymmetrization_le_toAntisymmetrization_iff.2 (pad_directSum_le _ _)
+    exact toAntisymmetrization_le_toAntisymmetrization_iff.2 (push_directSum_le Sum.inl _ _)
   exists_of_le_add {s x y} h := by
     induction s using Antisymmetrization.ind
     induction x using Antisymmetrization.ind
     induction y using Antisymmetrization.ind
-    rw [pushInl_eq, ← toAntisymmetrization_directSum,
-      toAntisymmetrization_le_toAntisymmetrization_iff] at h
-    obtain ⟨a, b, ha, hb, hab⟩ := exists_of_pad_le_directSum h
-    refine ⟨toAntisymmetrization (· ≤ ·) a, toAntisymmetrization (· ≤ ·) b, ?_, ?_, ?_⟩
-    · rw [pushInl_eq]
-      exact toAntisymmetrization_le_toAntisymmetrization_iff.2 ha
-    · rw [pushInl_eq]
-      exact toAntisymmetrization_le_toAntisymmetrization_iff.2 hb
-    · rw [← toAntisymmetrization_directSum]
-      exact toAntisymmetrization_le_toAntisymmetrization_iff.2 hab
+    rw [pushInl_toAntisymmetrization, ← toAntisymmetrization_directSum,
+      toAntisymmetrization_le_toAntisymmetrization_iff, le_directSum_iff, push_coveredBy_iff] at h
+    obtain ⟨c, hc, hr⟩ := h
+    refine ⟨toAntisymmetrization (· ≤ ·) (c 0), toAntisymmetrization (· ≤ ·) (c 1),
+      hr 0, hr 1, ?_⟩
+    simpa only [Fin.sum_univ_two] using toAntisymmetrization_le_sum_iff.mpr hc
   exists_of_le_mul {s a x} h := by
     induction s using Antisymmetrization.ind
-    induction a using Antisymmetrization.ind with | _ a
+    induction a using Antisymmetrization.ind
     induction x using Antisymmetrization.ind with | _ x
-    rw [pushInl_eq, pushInl_eq, ← toAntisymmetrization_mul,
-      toAntisymmetrization_le_toAntisymmetrization_iff, pad_le_iff] at h
+    rw [pushInl_toAntisymmetrization, pushInl_toAntisymmetrization, ← toAntisymmetrization_mul,
+      toAntisymmetrization_le_toAntisymmetrization_iff, push_inl_le_iff] at h
     obtain ⟨v, hv⟩ := h
-    refine ⟨toAntisymmetrization (· ≤ ·) (x.close fun u y => v u ((), y)), ?_, ?_⟩
-    · rw [pushInl_eq]
-      exact toAntisymmetrization_le_toAntisymmetrization_iff.2 (pad_le_iff.2 ⟨_, le_rfl⟩)
-    · rw [← toAntisymmetrization_mul]
-      exact toAntisymmetrization_le_toAntisymmetrization_iff.2 (hv.trans (close_pad_mul_le _ _ _))
+    obtain ⟨w, hw⟩ := close_push_inl_mul_le _ _ v
+    exact ⟨toAntisymmetrization (· ≤ ·) (x.close w), push_inl_le_iff.2 ⟨w, le_rfl⟩, hv.trans hw⟩
 
 end Closure
 

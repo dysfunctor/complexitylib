@@ -211,9 +211,9 @@ abbrev DDHOTViewWords : Fin 2 → Type :=
 /-- Per-slot coin encodings for `ddhOTProbProtocol`: `encDDHOTSenderBitCoins` for slot `0`
 (sender) and `encBits` for slot `1` (receiver). -/
 @[expose] def ddhOTSlotCoinsEnc :
-    (s : Fin 2) → DDHOTCoinsWith DDHOTSenderBitCoins (List Bool) s ↪ List Bool :=
+    (s : Fin 2) → TwoPartyFamily DDHOTSenderBitCoins (List Bool) s ↪ List Bool :=
   Fin.cases
-    (motive := fun s => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool) s ↪ List Bool)
+    (motive := fun s => TwoPartyFamily DDHOTSenderBitCoins (List Bool) s ↪ List Bool)
     encDDHOTSenderBitCoins (fun _ => encBits)
 
 end Cslib.Crypto.Protocols.MPC
@@ -336,7 +336,7 @@ security parameter `n`, with raw fair-coin bit strings (`DDHOTSenderBitCoins` an
 stored unreduced in `PartyView.coins` ([BonehShoup2023], Section 23.5.7.2, Remark 23.5, p. 1059). -/
 @[expose] noncomputable def ddhOTProbProtocol (n : ℕ) (d : F.Desc) :
     Protocol 2 noOracleSpec (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) :=
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) :=
   ddhOTProtocolWith (F.generator d) (F.order d)
     (F.sampleDDHOTSenderBitCoins n d) (F.sampleExpBits n d)
     (DDHOTSenderBitCoins.toSenderCoins (F.order d))
@@ -350,14 +350,14 @@ noncomputable abbrev ddhOTProbFamily : ProtocolFamily 2 where
   spec _ _ := noOracleSpec
   sc _ d := ddhOTSchedule (F.Carrier d)
   In _ d := OTIn (F.Carrier d)
-  Coins _ _ := DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)
+  Coins _ _ := TwoPartyFamily DDHOTSenderBitCoins (List Bool)
   Out _ d := OTOut (F.Carrier d)
   protocol := F.ddhOTProbProtocol
 
 /-- The words of a sender's view in `ddhOTProbProtocol` over `F.Carrier d`: the messages and branch
 keys as `F.encode d` words, and the five raw coin bit strings verbatim. -/
 @[expose] def ddhOTSenderViewWords (d : F.Desc)
-    (view : PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    (view : PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (ddhOTSchedule (F.Carrier d)) 0) : DDHOTSenderViewWords :=
   let (m₀, m₁) := view.input
   let c := view.coins
@@ -369,7 +369,7 @@ keys as `F.encode d` words, and the five raw coin bit strings verbatim. -/
 /-- The words of a receiver's view in `ddhOTProbProtocol` over `F.Carrier d`: the choice bit, the
 raw coin bit string verbatim, and the received group elements as `F.encode d` words. -/
 @[expose] def ddhOTReceiverViewWords (d : F.Desc)
-    (view : PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    (view : PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (ddhOTSchedule (F.Carrier d)) 1) : DDHOTReceiverViewWords :=
   let (u, _, reply, _) := view.received
   let ((e₀, c₀), (e₁, c₁)) := reply rfl
@@ -428,11 +428,11 @@ output `()` is the empty word (`encUnit`) and the receiver's output `m_σ` is th
       enc := fun i => Fin.cases (motive := fun i => DDHOTViewWords i ↪ List Bool)
         encDDHOTSenderViewWords (fun _ => encDDHOTReceiverViewWords) i
       rep := fun _ d i => Fin.cases (motive := fun i =>
-          PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
             (ddhOTSchedule (F.Carrier d)) i ↪ DDHOTViewWords i)
         ⟨F.ddhOTSenderViewWords d, F.ddhOTSenderViewWords_injective d⟩
         (Fin.cases (motive := fun j =>
-            PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+            PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
               (ddhOTSchedule (F.Carrier d)) j.succ ↪ DDHOTViewWords j.succ)
           ⟨F.ddhOTReceiverViewWords d, F.ddhOTReceiverViewWords_injective d⟩
           fun k => k.elim0) i }

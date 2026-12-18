@@ -18,8 +18,9 @@ import CslibFrontier.Tactic.UpdateSimp
 # Universal State Reconstruction and Step Drivers for `hComMulProtocol`
 
 This module defines the corruption-set-parametric real-state reconstruction `mkRealState` (backed
-by `MulEff`, `splitHCom`, and `splitOT`), concise `simEval` and `realOuterEval` reduction lemmas,
-exact kernel step drivers, and the universal intertwining theorems for:
+by `MulEff`, `splitHCom`, and `splitOT`) and its congruence lemma `mkRealState_congr`, concise
+`simEval` and `realOuterEval` reduction lemmas, exact kernel step drivers, and the universal
+intertwining theorems for:
 
 * initialization (`mkKernel_init`),
 * subroutine `0` (`fHComAnd`: `closeEval_sim_sub0`, `mkKernel_step_sub0`),
@@ -150,6 +151,70 @@ theorem MulEff.vList_getD (e : MulEff) (κ mId j : ℕ) {t : ℕ} (ht : t < mulO
     (c κ : ℕ) (C : Finset (Fin 2)) (eff : HComMulSimState → HComMulState → Ω → MulEff)
     (s : HComMulSimState × HComMulState) : PMF HComMulRealState :=
   (PMF.uniformOfFintype Ω).map fun ω => mkRealState c κ C s.1 s.2 (eff s.1 s.2 ω)
+
+/-- Fieldwise congruence of `mkRealState` on active honest-party, auxiliary, and OT entries. -/
+theorem mkRealState_congr {c κ : ℕ} {C : Finset (Fin 2)}
+    {sS : HComMulSimState} {sF : HComMulState} {e₁ e₂ : MulEff}
+    (hr0 : (0 : Fin 2) ∉ C → ∀ m, (sS.hyb.p0.rBit m).isSome = true → e₁.r m = e₂.r m)
+    (hmR0 : (0 : Fin 2) ∉ C → ∀ m j t, (sS.hyb.p0.otData m j).isSome = true →
+      t < 2 * mulCheckReps κ → e₁.mR m j t = e₂.mR m j t)
+    (hmU0 : (0 : Fin 2) ∉ C → ∀ m j t, (sS.hyb.p0.otData m j).isSome = true →
+      t < mulOTLen κ → e₁.mU m j t = e₂.mU m j t)
+    (hc1 : (1 : Fin 2) ∉ C → ∀ m j, (sS.hyb.p1.choice m j).isSome = true →
+      e₁.c m j = e₂.c m j)
+    (hv1 : (1 : Fin 2) ∉ C → ∀ m j t, (sS.hyb.p1.recvV m j).isSome = true →
+      t < mulOTLen κ → e₁.rV m j t = e₂.rV m j t)
+    (haux : ∀ i, i ∉ C → ∀ id, c ≤ id → ((sS.hcom.hcom.bank i).bits id).isSome = true →
+      e₁.aux c κ i id = e₂.aux c κ i id)
+    (hot0 : (0 : Fin 2) ∉ C → ∀ sid, (sS.ot sid).ot.senderMsgs.isSome = true →
+      e₁.r sid.mId = e₂.r sid.mId ∧
+        (∀ t < 2 * mulCheckReps κ, e₁.mR sid.mId sid.rep t = e₂.mR sid.mId sid.rep t) ∧
+        (∀ t < mulOTLen κ, e₁.mU sid.mId sid.rep t = e₂.mU sid.mId sid.rep t))
+    (hot1 : (1 : Fin 2) ∉ C → ∀ sid, (sS.ot sid).ot.receiverChoice.isSome = true →
+      e₁.c sid.mId sid.rep = e₂.c sid.mId sid.rep) :
+    mkRealState c κ C sS sF e₁ = mkRealState c κ C sS sF e₂ := by
+  dsimp only [mkRealState]
+  refine Prod.ext (congrArg₂ HComMulHybridState.mk ?_ ?_)
+    (Prod.ext (splitHCom_congr_aux haux) (funext fun ⟨sp, m, j⟩ => ?_))
+  · by_cases h0 : (0 : Fin 2) ∈ C
+    · simp [h0]
+    · simp only [h0, ↓reduceIte, mkP0, MulP0State.mk.injEq, true_and, and_true]
+      refine ⟨funext fun m => ?_, funext fun m => funext fun j => ?_⟩
+      · cases hx : sS.hyb.p0.rBit m <;>
+          first | rfl | exact congrArg some (hr0 h0 m (by simp [hx]))
+      · cases hx : sS.hyb.p0.otData m j with
+        | none => rfl
+        | some _ =>
+          exact congrArg some (Prod.ext
+            (congrArg List.ofFn (funext fun t => hmR0 h0 m j t.val (by simp [hx]) t.isLt))
+            (congrArg List.ofFn (funext fun t => hmU0 h0 m j t.val (by simp [hx]) t.isLt)))
+  · by_cases h1 : (1 : Fin 2) ∈ C
+    · simp [h1]
+    · simp only [h1, ↓reduceIte, mkP1, MulP1State.mk.injEq, true_and, and_true]
+      refine ⟨funext fun m => funext fun j => ?_, funext fun m => funext fun j => ?_⟩
+      · cases hx : sS.hyb.p1.choice m j <;>
+          first | rfl | exact congrArg some (hc1 h1 m j (by simp [hx]))
+      · cases hx : sS.hyb.p1.recvV m j <;>
+          first | rfl | exact congrArg some (congrArg List.ofFn
+            (funext fun t => hv1 h1 m j t.val (by simp [hx]) t.isLt))
+  · simp only [splitOT, FixedLenOTState.mk.injEq, OTState.mk.injEq, true_and, and_true]
+    refine ⟨?_, ?_⟩
+    · by_cases h0 : (0 : Fin 2) ∈ C
+      · simp [h0]
+      · simp only [h0, ↓reduceIte]
+        cases hx : (sS.ot ⟨sp, m, j⟩).ot.senderMsgs
+        · rfl
+        · obtain ⟨hr, hmR, hmU⟩ := hot0 h0 ⟨sp, m, j⟩ (by simp [hx])
+          have hrL : e₁.rList κ m j = e₂.rList κ m j :=
+            congrArg List.ofFn (funext fun t => hmR t.val t.isLt)
+          have huL : e₁.uList κ m j = e₂.uList κ m j :=
+            congrArg List.ofFn (funext fun t => hmU t.val t.isLt)
+          simp [MulEff.m1List, hr, hrL, huL]
+    · by_cases h1 : (1 : Fin 2) ∈ C
+      · simp [h1]
+      · simp only [h1, ↓reduceIte]
+        cases hx : (sS.ot ⟨sp, m, j⟩).ot.receiverChoice <;>
+          first | rfl | exact congrArg some (hot1 h1 ⟨sp, m, j⟩ (by simp [hx]))
 
 private theorem mkRealState_init (c κ : ℕ) (C : Finset (Fin 2)) (e : MulEff) :
     mkRealState c κ C (HComMulSimState.init c κ) (HComMulState.init c C) e =
@@ -592,12 +657,8 @@ theorem inl_step_inv {c extCap : ℕ} {C : Finset (Fin 2)} {hS : HComAndState} {
     split_ifs with hc
     · have ⟨hid, hn⟩ : id < c ∧ (sF.hcomAnd.hcom.bank i).bits id = none := by
         simpa [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] using hc
-      refine ⟨hInv.setBitF_honest hi hid b, InlFrame.of_hcom fun q => ?_, fun _ _ _ => rfl⟩
-      by_cases hq : q = i
-      · subst hq
-        rw [setBit_bank_self]
-        exact OptExt.update_of_none hn b
-      · simpa [HComAndState.setBit, hq] using OptExt.refl _
+      refine ⟨hInv.setBitF_honest hi hid b, InlFrame.of_hcom fun q => setBit_optExt b hn q,
+        fun _ _ _ => rfl⟩
     · exact ⟨hInv, InlFrame.refl sF, fun _ _ _ => rfl⟩
   | openLin ids =>
     dsimp only [HComMulState.stepInput, HComMulState.stepHComAnd]
@@ -718,11 +779,7 @@ private theorem mkReal_inl_honest {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fi
       simp only [hc, ↓reduceIte]
       erw [real_inl_qHComAnd hi]
       rw [splitHCom_openLin_user_honest _ hi hall, stepInput_openLin_eq]
-      have hb : ∀ q, ((sF.hcomAnd.setOpened i ids
-          (xorBits (sF.hcomAnd.hcom.bank i).bits ids)).hcom.bank q).bits =
-          (sF.hcomAnd.hcom.bank q).bits := fun q => by
-        by_cases hq : q = i <;> simp [HComAndState.setOpened, hq]
-      simp only [hc, ↓reduceIte, mkP0, mkP1, hb]
+      simp only [hc, ↓reduceIte, mkP0, mkP1, setOpened_bits]
       rfl
     · simp only [hc, Bool.false_eq_true, ↓reduceIte, stepInput_openLin_eq]
       exact real_inl_pure _ _ _
@@ -972,10 +1029,35 @@ theorem multiOTStepIn_query_snd (ot : MulOTSID → FixedLenOTState) (sid : MulOT
   funext s; by_cases hs : s = sid <;>
     simp [multiOTStepIn, fotFixedLenInput, hs]
 
+/-- Receiver `query` reply on `splitOT` when neither party at `sid` sets `aborted`/`delivered`. -/
+theorem splitOT_query_none (κ : ℕ) (C : Finset (Fin 2)) (ot : MulOTSID → FixedLenOTState)
+    (e : MulEff) (sid : MulOTSID) (hab : (ot sid).ot.aborted = false)
+    (hdel : (ot sid).ot.delivered = false) :
+    (multiOTStepIn 1 ⟨sid, .query⟩ (splitOT κ C ot e)).1 = none := by
+  simp [multiOTStepIn, fotFixedLenInput, OTState.receiverOutput, splitOT, hab, hdel]
+
+/-- Reply of receiver `query` on `splitOT` when `sid` is aborted. -/
+theorem splitOT_query_aborted (κ : ℕ) (C : Finset (Fin 2)) (ot : MulOTSID → FixedLenOTState)
+    (e : MulEff) (sid : MulOTSID) (hab : (ot sid).ot.aborted = true) :
+    (multiOTStepIn 1 ⟨sid, .query⟩ (splitOT κ C ot e)).1 = some .aborted := by
+  simp [multiOTStepIn, fotFixedLenInput, OTState.receiverOutput, splitOT, hab]
+
+/-- Reply of receiver `query` on `splitOT` when `0 ∉ C`, `1 ∉ C`, and `sid` is delivered. -/
+theorem splitOT_query_delivered {κ mId j : ℕ} {sp : MulSpec} {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C) (ot : MulOTSID → FixedLenOTState) (e : MulEff)
+    {ms : OTMessages (List Bool)} {rc : Bool}
+    (hab : (ot ⟨sp, mId, j⟩).ot.aborted = false) (hdel : (ot ⟨sp, mId, j⟩).ot.delivered = true)
+    (hms : (ot ⟨sp, mId, j⟩).ot.senderMsgs = some ms)
+    (hrc : (ot ⟨sp, mId, j⟩).ot.receiverChoice = some rc) :
+    (multiOTStepIn 1 ⟨⟨sp, mId, j⟩, .query⟩ (splitOT κ C ot e)).1 =
+      some (.delivered (if e.c mId j then e.m1List κ mId j else e.uList κ mId j)) := by
+  simp [multiOTStepIn, fotFixedLenInput, OTState.receiverOutput, splitOT, h0, h1, hab, hdel,
+    hms, hrc, OTMessages.select]
+
 /-! ### Common `HComMulState` abort, frame, and `Option`-update helpers
 
-Covers `markAbort`, `stepBackdoor_abortMul_eq`, `commitListPure_frame`, `setBitsList_frame`,
-`update_option_map`, and `update2_option_map`. -/
+Covers `markAbort`, `stepBackdoor_abortMul_eq`, `commitListPure_frame`, `commitOT1_bank0`,
+`commitOT1_bank1`, `setBitsList_frame`, `update_option_map`, and `update2_option_map`. -/
 
 /-- Pure `abortMul mId i` state update when `mId < sF.cap` and `!(sF.mulSlots mId).delivered i`. -/
 @[expose] def HComMulState.markAbort (sF : HComMulState) (mId : ℕ) (i : Fin 2) : HComMulState :=
@@ -1017,6 +1099,39 @@ theorem commitListPure_frame (i : Fin 2) (slotFn : ℕ → ℕ) (bs : List Bool)
         cases hb : ((commitListPure i slotFn bs n h).hcom.bank i).bits (slotFn n) <;>
           simp [hlt, setBit_bank_self, hb]
 
+/-- Party-`1` `commitOT1` commitment batch leaves bank `0` unchanged. -/
+theorem commitOT1_bank0 (c κ mId j : ℕ) (hS : HComAndState) :
+    let zs := List.replicate (mulOTLen κ) false
+    let hc1 := (hS.stepInput 1 (.commit (slotChoiceC c κ mId j) false)).2
+    let hc2 := commitListPure 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1
+    hc2.hcom.bank 0 = hS.hcom.bank 0 := by
+  intro zs hc1 hc2
+  exact ((commitListPure_frame 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1).2.2.1 0
+    (by decide)).trans
+      ((commitListPure_frame 1 (fun _ => slotChoiceC c κ mId j) [false] 1 hS).2.2.1 0 (by decide))
+
+/-- Party-`1` `commitOT1` commitment batch commits `slotChoiceC`/`slotRecvV` on bank `1` and frames
+all other slots. -/
+theorem commitOT1_bank1 {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
+    (hS : HComAndState) (hcap : (hS.hcom.bank 1).cap = c + c * mulSlotStride κ) :
+    let zs := List.replicate (mulOTLen κ) false
+    let hc1 := (hS.stepInput 1 (.commit (slotChoiceC c κ mId j) false)).2
+    let hc2 := commitListPure 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1
+    ((hc2.hcom.bank 1).bits (slotChoiceC c κ mId j)).isSome = true ∧
+    (∀ t < mulOTLen κ, ((hc2.hcom.bank 1).bits (slotRecvV c κ mId j t)).isSome = true) ∧
+    (∀ k, k ≠ slotChoiceC c κ mId j → (∀ t < mulOTLen κ, k ≠ slotRecvV c κ mId j t) →
+      (hc2.hcom.bank 1).bits k = (hS.hcom.bank 1).bits k) := by
+  intro zs hc1 hc2
+  obtain ⟨h1Cap, _, _, h1Ne, h1Some⟩ :=
+    commitListPure_frame 1 (fun _ => slotChoiceC c κ mId j) [false] 1 hS
+  obtain ⟨_, _, _, h2Ne, h2Some⟩ :=
+    commitListPure_frame 1 (slotRecvV c κ mId j) zs (mulOTLen κ) hc1
+  exact ⟨(congrArg Option.isSome
+      (h2Ne _ (fun t ht => slotChoiceC_ne_slotRecvV hj hj ht))).trans
+        (h1Some 0 Nat.one_pos ((slotChoiceC_lt hm hj).trans_eq hcap.symm)),
+    fun t ht => h2Some t ht ((slotRecvV_lt hm hj ht).trans_eq ((h1Cap 1).trans hcap).symm),
+    fun k hkC hkV => (h2Ne k hkV).trans (h1Ne k fun _ _ => hkC)⟩
+
 theorem setBitsList_frame (i : Fin 2) (slotFn : ℕ → ℕ) (bs : List Bool) :
     ∀ (n : ℕ) (h : HComAndState),
       (∀ q, q ≠ i → (setBitsList h i slotFn bs n).hcom.bank q = h.hcom.bank q) ∧
@@ -1057,5 +1172,277 @@ theorem update2_option_map {α β γ δ : Type*} [DecidableEq α] [DecidableEq �
   funext x y; by_cases hx : x = a
   · subst hx; by_cases hy : y = b <;> simp [hy]
   · simp [hx]
+
+theorem isSome_update2 {α : Type*} (f : ℕ → ℕ → Option α) (m j m' j' : ℕ) (v : α)
+    (h : (f m' j').isSome = true) :
+    (Function.update f m (Function.update (f m) j (some v)) m' j').isSome = true := by
+  by_cases hmm : m' = m
+  · subst hmm
+    by_cases hjj : j' = j
+    · simp [hjj]
+    · simp [hjj, h]
+  · simp [Function.update_of_ne hmm, h]
+
+/-- Pure ideal state after `abortMul mId i` when `mId < sF.cap`. -/
+def HComMulState.abortMulF (sF : HComMulState) (mId : ℕ) (i : Fin 2) : HComMulState :=
+  if !(sF.mulSlots mId).delivered i then sF.markAbort mId i else sF
+
+theorem stepBackdoor_abortMul_total {sF : HComMulState} {mId : ℕ} (hm : mId < sF.cap) (i : Fin 2) :
+    sF.stepBackdoor (.abortMul mId i) = pure (.ack, sF.abortMulF mId i) := by
+  dsimp only [HComMulState.stepBackdoor, HComMulState.abortMulF, HComMulState.markAbort]
+  simp only [hm, ↓reduceIte]
+  split_ifs <;> rfl
+
+theorem abortMulF_fields (sF : HComMulState) (mId : ℕ) (i : Fin 2) :
+    (sF.abortMulF mId i).corrupt = sF.corrupt ∧ (sF.abortMulF mId i).hcomAnd = sF.hcomAnd ∧
+    (∀ m, ((sF.abortMulF mId i).mulSlots m).req = (sF.mulSlots m).req) ∧
+    (∀ m, ((sF.abortMulF mId i).mulSlots m).shares = (sF.mulSlots m).shares) ∧
+    (∀ m, ((sF.abortMulF mId i).mulSlots m).outCommitted = (sF.mulSlots m).outCommitted) ∧
+    (∀ m, ((sF.abortMulF mId i).mulSlots m).delivered = (sF.mulSlots m).delivered) := by
+  dsimp only [HComMulState.abortMulF, HComMulState.markAbort, HComMulState.setMul]
+  split_ifs
+  · refine ⟨rfl, rfl, fun m => ?_, fun m => ?_, fun m => ?_, fun m => ?_⟩ <;>
+      (by_cases h : m = mId <;> simp [h])
+  · exact ⟨rfl, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
+
+theorem abortMulF_aborted_eq {sF : HComMulState} {mId m : ℕ} {i j : Fin 2}
+    (hdel : j = i → m = mId → (sF.mulSlots m).delivered i = false) :
+    ((sF.abortMulF mId i).mulSlots m).aborted j =
+      if j = i ∧ m = mId then true else (sF.mulSlots m).aborted j := by
+  dsimp only [HComMulState.abortMulF, HComMulState.markAbort, HComMulState.setMul]
+  by_cases hji : j = i
+  · subst hji
+    by_cases hme : m = mId
+    · subst hme
+      simp [hdel rfl rfl]
+    · by_cases hd : (sF.mulSlots mId).delivered j <;> simp [hd, hme]
+  · by_cases hd : (sF.mulSlots mId).delivered i
+    · simp [hd, hji]
+    · by_cases hme : m = mId <;> simp [hd, hme, hji]
+
+/-- When `delivered i = true`, `abortMulF` leaves all `aborted` flags unchanged. -/
+theorem abortMulF_aborted_of_delivered {sF : HComMulState} {mId m : ℕ} {i j : Fin 2}
+    (hdel : (sF.mulSlots mId).delivered i = true) :
+    ((sF.abortMulF mId i).mulSlots m).aborted j = (sF.mulSlots m).aborted j := by
+  simp [HComMulState.abortMulF, hdel]
+
+/-- `abortMulF` preserves `cap`. -/
+theorem abortMulF_cap (sF : HComMulState) (mId : ℕ) (i : Fin 2) :
+    (sF.abortMulF mId i).cap = sF.cap := by
+  dsimp only [HComMulState.cap, HComMulState.abortMulF, HComMulState.markAbort, HComMulState.setMul]
+  split_ifs <;> rfl
+
+/-- Evaluated ideal-world transition for `qIdealBack (.abortMul mId i)` followed by `pure`. -/
+theorem simEval_abortMul {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {sF : HComMulState}
+    {mId : ℕ} (hm : mId < sF.cap) (i : Fin 2) (sS' : HComMulSimState) :
+    simEval cap κ C simOutTag (qIdealBack (.abortMul mId i) >>= fun _ => pure (.ack, sS')) sF =
+      PMF.pure (.inr (.inl .ack), (sS', sF.abortMulF mId i)) := by
+  rw [simEval_qIdealBack_bind, stepBackdoor_abortMul_total hm i, ProbComp.eval_pure, PMF.pure_bind,
+    simEval_pure]
+
+/-- Evaluated ideal-world transition for a pure `qIdealHComBack (.hcom ⟨i, .queryCommit id⟩)`. -/
+theorem simEval_queryCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (i : Fin 2) (id : ℕ)
+    (sF : HComMulState)
+    (k : Option HComAndOutput → ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimState)) :
+    simEval cap κ C simOutTag (qIdealHComBack (.hcom ⟨i, .queryCommit id⟩) >>= k) sF =
+      simEval cap κ C simOutTag
+        (k (sF.hcomAnd.stepBackdoor (.hcom ⟨i, .queryCommit id⟩)).1) sF := by
+  rw [simEval_qIdealHComBack_bind, (hcomAnd_stepBackdoor_snd_query sF.hcomAnd).1 i id]
+
+/-- Eager outer `qHComAnd i (.queryOpen ids)` evaluation over `splitHCom` for non-user `ids`. -/
+theorem realOuterEval_queryOpen_aux {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
+    {hS hF : HComAndState} {i : Fin 2} (hi : i ∉ C)
+    (hInvH : SplitHComInv (cap κ) (cap κ + cap κ * mulSlotStride κ) C hS hF)
+    {ids : List ℕ} (hnu : ids.all (· < cap κ) = false) (aux : Fin 2 → ℕ → Bool)
+    (ot : MulOTSID → FixedLenOTState)
+    (k : Option HComAndOutput → ProbOracleComp MulPartySpec (MulNetR × HComMulHybridState)) :
+    realOuterEval cap κ C (qHComAnd i (.queryOpen ids) >>= k)
+        (splitHCom (cap κ) (cap κ + cap κ * mulSlotStride κ) C hS hF aux, ot) =
+      realOuterEval cap κ C (k (hS.stepInput i (.queryOpen ids)).1)
+        (splitHCom (cap κ) (cap κ + cap κ * mulSlotStride κ) C hS hF aux, ot) := by
+  rw [realOuterEval_bind_of_pure (runFrom_eager_qHComAnd hi _ _)]
+  dsimp only
+  rw [(hcomAnd_stepInput_snd_query i _).2.1, splitHCom_queryOpen_aux hInvH aux i hnu]
+
+/-- Pure ideal state after a successful `commitMulOut mId i` writing `b` to `idOut`. -/
+def HComMulState.commitOutF (sF : HComMulState) (mId : ℕ) (i : Fin 2) (idOut : ℕ) (b : Bool) :
+    HComMulState :=
+  (sF.setMul mId { sF.mulSlots mId with
+    outCommitted := Function.update (sF.mulSlots mId).outCommitted i true }).setBankBit i idOut b
+
+theorem commitOutF_corrupt (sF : HComMulState) (mId : ℕ) (i : Fin 2) (idOut : ℕ) (b : Bool) :
+    (sF.commitOutF mId i idOut b).corrupt = sF.corrupt := by
+  simp [HComMulState.commitOutF, HComMulState.setBankBit, HComMulState.setMul]
+
+theorem commitOutF_shares (sF : HComMulState) (mId : ℕ) (i : Fin 2) (idOut : ℕ) (b : Bool)
+    (m : ℕ) : ((sF.commitOutF mId i idOut b).mulSlots m).shares = (sF.mulSlots m).shares := by
+  by_cases h : m = mId <;> simp [HComMulState.commitOutF, HComMulState.setBankBit,
+    HComMulState.setMul, h]
+
+theorem commitOutF_req (sF : HComMulState) (mId : ℕ) (i : Fin 2) (idOut : ℕ) (b : Bool)
+    (m : ℕ) : ((sF.commitOutF mId i idOut b).mulSlots m).req = (sF.mulSlots m).req := by
+  by_cases h : m = mId <;> simp [HComMulState.commitOutF, HComMulState.setBankBit,
+    HComMulState.setMul, h]
+
+theorem commitOutF_hcom (sF : HComMulState) (mId : ℕ) (i : Fin 2) (idOut : ℕ) (b : Bool) :
+    (sF.commitOutF mId i idOut b).hcomAnd = sF.hcomAnd.setBit i idOut b := by
+  simp [HComMulState.commitOutF, HComMulState.setBankBit, HComMulState.setMul, HComAndState.setBit]
+
+/-- `commitOutF` preserves `cap`. -/
+theorem commitOutF_cap (sF : HComMulState) (mId : ℕ) (i : Fin 2) (idOut : ℕ) (b : Bool) :
+    (sF.commitOutF mId i idOut b).cap = sF.cap := by
+  by_cases hi : (0 : Fin 2) = i <;>
+    simp [HComMulState.cap, HComMulState.commitOutF, HComMulState.setBankBit, HComMulState.setMul,
+      hi]
+
+theorem commitOutF_outCommitted (sF : HComMulState) (mId : ℕ) (i : Fin 2) (idOut : ℕ) (b : Bool)
+    (q : Fin 2) :
+    ((sF.commitOutF mId i idOut b).mulSlots mId).outCommitted q =
+      if q = i then true else (sF.mulSlots mId).outCommitted q := by
+  by_cases hq : q = i <;>
+    simp [HComMulState.commitOutF, HComMulState.setBankBit, HComMulState.setMul, hq]
+
+theorem commitOutF_slot_ne {sF : HComMulState} {mId m : ℕ} (i : Fin 2) (idOut : ℕ) (b : Bool)
+    (hne : m ≠ mId) : (sF.commitOutF mId i idOut b).mulSlots m = sF.mulSlots m := by
+  simp [HComMulState.commitOutF, HComMulState.setBankBit, HComMulState.setMul, hne]
+
+theorem commitOutF_delivered_aborted (sF : HComMulState) (mId : ℕ) (i : Fin 2) (idOut : ℕ)
+    (b : Bool) (m : ℕ) :
+    ((sF.commitOutF mId i idOut b).mulSlots m).delivered = (sF.mulSlots m).delivered ∧
+    ((sF.commitOutF mId i idOut b).mulSlots m).aborted = (sF.mulSlots m).aborted := by
+  by_cases h : m = mId <;>
+    simp [HComMulState.commitOutF, HComMulState.setBankBit, HComMulState.setMul, h]
+
+theorem stepBackdoor_commitMulOut_eq {sF : HComMulState} {mId : ℕ} {i : Fin 2} {sp : MulSpec}
+    {u v : Bool} (hm : mId < sF.cap) (hq0 : (sF.mulSlots mId).req 0 = some sp)
+    (hsh : (sF.mulSlots mId).shares = some (u, v))
+    (hnone : (sF.hcomAnd.hcom.bank i).bits (if i = 0 then sp.idU else sp.idV) = none) :
+    sF.stepBackdoor (.commitMulOut mId i) = pure (.ack,
+      sF.commitOutF mId i (if i = 0 then sp.idU else sp.idV) (if i = 0 then u else v)) := by
+  simp [HComMulState.stepBackdoor, HComMulState.commitOutF, hm, hq0, hsh, hnone]
+
+/-- Pure ideal state after `deliverMul mId i` succeeds. -/
+def HComMulState.deliverF (sF : HComMulState) (mId : ℕ) (i : Fin 2) : HComMulState :=
+  sF.setMul mId { sF.mulSlots mId with
+    delivered := Function.update (sF.mulSlots mId).delivered i true }
+
+theorem deliverF_fields (sF : HComMulState) (mId : ℕ) (i : Fin 2) :
+    (sF.deliverF mId i).corrupt = sF.corrupt ∧ (sF.deliverF mId i).hcomAnd = sF.hcomAnd ∧
+    (∀ m, ((sF.deliverF mId i).mulSlots m).req = (sF.mulSlots m).req) ∧
+    (∀ m, ((sF.deliverF mId i).mulSlots m).shares = (sF.mulSlots m).shares) ∧
+    (∀ m, ((sF.deliverF mId i).mulSlots m).outCommitted = (sF.mulSlots m).outCommitted) ∧
+    (∀ m, ((sF.deliverF mId i).mulSlots m).aborted = (sF.mulSlots m).aborted) := by
+  dsimp only [HComMulState.deliverF, HComMulState.setMul]
+  refine ⟨rfl, rfl, fun m => ?_, fun m => ?_, fun m => ?_, fun m => ?_⟩ <;>
+    (by_cases h : m = mId <;> simp [h])
+
+theorem deliverF_delivered (sF : HComMulState) (mId m : ℕ) (i j : Fin 2) :
+    ((sF.deliverF mId i).mulSlots m).delivered j =
+      if m = mId ∧ j = i then true else (sF.mulSlots m).delivered j := by
+  by_cases hme : m = mId <;> by_cases hji : j = i <;>
+    simp [HComMulState.deliverF, HComMulState.setMul, hme, hji]
+
+/-- `deliverF` preserves `cap`. -/
+theorem deliverF_cap (sF : HComMulState) (mId : ℕ) (i : Fin 2) :
+    (sF.deliverF mId i).cap = sF.cap := by
+  simp [HComMulState.cap, HComMulState.deliverF, HComMulState.setMul]
+
+theorem stepBackdoor_deliverMul_eq {sF : HComMulState} {mId : ℕ} {i : Fin 2} {sp : MulSpec}
+    {u v : Bool} (hm : mId < sF.cap) (hab : (sF.mulSlots mId).aborted i = false)
+    (hq0 : (sF.mulSlots mId).req 0 = some sp) (hsh : (sF.mulSlots mId).shares = some (u, v))
+    (hoc0 : (0 : Fin 2) ∈ sF.corrupt ∨ (sF.mulSlots mId).outCommitted 0 = true)
+    (hoc1 : (1 : Fin 2) ∈ sF.corrupt ∨ (sF.mulSlots mId).outCommitted 1 = true)
+    (hb0 : (sF.hcomAnd.hcom.bank 0).bits sp.idU = some u)
+    (hb1 : (sF.hcomAnd.hcom.bank 1).bits sp.idV = some v) :
+    sF.stepBackdoor (.deliverMul mId i) = pure (.ack, sF.deliverF mId i) := by
+  cases hdel : (sF.mulSlots mId).delivered i
+  · simp [HComMulState.stepBackdoor, HComMulState.deliverF, hm, hab, hdel, hq0, hsh, hoc0, hoc1,
+      hb0, hb1]
+  · have hupd : Function.update (sF.mulSlots mId).delivered i true = (sF.mulSlots mId).delivered :=
+      Function.update_eq_self_iff.mpr hdel.symm
+    simp [HComMulState.stepBackdoor, HComMulState.deliverF, HComMulState.setMul, hm, hdel, hupd]
+
+private theorem c1_linPair_allCommitted {b : HComState} {s1 s2 : ℕ} (e : Bool)
+    (h1 : (b.bits s1).isSome = true) (h2 : (b.bits s2).isSome = true) :
+    b.allCommitted (s1 :: (if e then [s2] else [])) = true := by
+  rw [allCommitted_eq_true_iff]
+  intro id hid
+  cases e <;> simp only [↓reduceIte, Bool.false_eq_true, List.mem_cons,
+    List.not_mem_nil, or_false] at hid
+  · exact hid ▸ h1
+  · rcases hid with rfl | rfl
+    · exact h1
+    · exact h2
+
+/-- Commute `openCheckPairPure` past `splitHCom` for `respondChal1` and `sendChal2`. -/
+theorem c1_openCheckPair_splitHCom {c κ mId j : ℕ} {C : Finset (Fin 2)}
+    (h0 : (0 : Fin 2) ∉ C) (hj : j < mulCheckReps κ)
+    (hS hF : HComAndState) (ef : MulEff)
+    (idx : ℕ → ℕ) (hidx : ∀ t < mulCheckReps κ, idx t < 2 * mulCheckReps κ)
+    (linY linA : ℕ → Bool → List ℕ) (es ys as : List Bool)
+    (hRS : ((hS.hcom.bank 0).bits (slotR c κ mId)).isSome = true)
+    (hmRS : ∀ t < 2 * mulCheckReps κ,
+      ((hS.hcom.bank 0).bits (slotMaskR c κ mId j t)).isSome = true)
+    (hmUS : ∀ t < mulOTLen κ,
+      ((hS.hcom.bank 0).bits (slotMaskU c κ mId j t)).isSome = true)
+    (hY : ∀ t e, linY t e = slotMaskR c κ mId j (idx t) :: (if e then [slotR c κ mId] else []))
+    (hA : ∀ t e, linA t e =
+      slotMaskU c κ mId j (idx t + 1) :: (if e then [slotMaskU c κ mId j 0] else []))
+    (hys : ∀ t < mulCheckReps κ,
+      ys.getD t false = (ef.mR mId j (idx t) ^^ (es.getD t false && ef.r mId)))
+    (has : ∀ t < mulCheckReps κ,
+      as.getD t false = (ef.mU mId j (idx t + 1) ^^ (es.getD t false && ef.mU mId j 0))) :
+    openCheckPairPure linY linA es (mulCheckReps κ)
+        (splitHCom c (c + c * mulSlotStride κ) C hS hF (ef.aux c κ)) =
+      splitHCom c (c + c * mulSlotStride κ) C
+        (setOpenedPairLoop linY linA es ys as (mulCheckReps κ) hS) hF (ef.aux c κ) := by
+  have hidxU : ∀ t < mulCheckReps κ, idx t + 1 < mulOTLen κ := fun t ht => by
+    have := hidx t ht
+    dsimp [mulOTLen]
+    omega
+  rw [openCheckPairPure_eq_setOpenedPairLoop (ys := ys) (as := as)
+    (fun t ht => by
+      rw [hY]
+      exact c1_linPair_allCommitted (es.getD t false)
+        (by
+          rw [splitHCom_bits_aux_some h0 (c_le_slotMaskR _ _ _ _ _) (hmRS _ (hidx t ht))]
+          rfl)
+        (by
+          rw [splitHCom_bits_aux_some h0 (c_le_slotR _ _ _) hRS]
+          rfl))
+    (fun t ht => by
+      rw [hA]
+      exact c1_linPair_allCommitted (es.getD t false)
+        (by
+          rw [splitHCom_bits_aux_some h0 (c_le_slotMaskU _ _ _ _ _) (hmUS _ (hidxU t ht))]
+          rfl)
+        (by
+          rw [splitHCom_bits_aux_some h0 (c_le_slotMaskU _ _ _ _ _)
+            (hmUS 0 (by simp [mulOTLen]))]
+          rfl))
+    (fun t ht => by
+      have hxor : ∀ bits, xorBits bits (linY t (es.getD t false)) =
+          ((bits (slotMaskR c κ mId j (idx t))).getD false ^^
+            (es.getD t false && (bits (slotR c κ mId)).getD false)) := fun bits => by
+        rw [hY]
+        cases es.getD t false <;> simp [xorBits_cons, xorBits_nil]
+      rw [hxor, splitHCom_bits_aux_some h0 (c_le_slotMaskR _ _ _ _ _) (hmRS _ (hidx t ht)),
+        splitHCom_bits_aux_some h0 (c_le_slotR _ _ _) hRS, Option.getD_some, Option.getD_some,
+        hys t ht]
+      simp only [MulEff.aux, decodeAuxBit0_slotMaskR _ _ _ hj (hidx t ht), decodeAuxBit0_slotR])
+    (fun t ht => by
+      have hxor : ∀ bits, xorBits bits (linA t (es.getD t false)) =
+          ((bits (slotMaskU c κ mId j (idx t + 1))).getD false ^^
+            (es.getD t false && (bits (slotMaskU c κ mId j 0)).getD false)) := fun bits => by
+        rw [hA]
+        cases es.getD t false <;> simp [xorBits_cons, xorBits_nil]
+      rw [hxor, splitHCom_bits_aux_some h0 (c_le_slotMaskU _ _ _ _ _) (hmUS _ (hidxU t ht)),
+        splitHCom_bits_aux_some h0 (c_le_slotMaskU _ _ _ _ _) (hmUS 0 (by simp [mulOTLen])),
+        Option.getD_some, Option.getD_some, has t ht]
+      simp only [MulEff.aux, decodeAuxBit0_slotMaskU _ _ _ hj (hidxU t ht),
+        decodeAuxBit0_slotMaskU _ _ _ hj (show 0 < mulOTLen κ by simp [mulOTLen])])]
+  exact splitHCom_setOpenedPairLoop_aux hF _ _ _ _ _ _ _ _
+    (fun t _ => by simp [hY, List.all_cons, Nat.not_lt.mpr (c_le_slotMaskR _ _ _ _ _)])
+    (fun t _ => by simp [hA, List.all_cons, Nat.not_lt.mpr (c_le_slotMaskU _ _ _ _ _)])
 
 end Cslib.Crypto.Protocols.UC

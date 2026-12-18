@@ -40,7 +40,7 @@ module proves the converse `EMSO ⊆ REC` in three modular steps:
    propagation and border checks are local `2 × 2` tile constraints, and the bottom-right corner
    tile checks whether the resulting total profile belongs to the accepting profiles of `ψ`.
    The unique empty picture `Picture.empty Σ` is handled cleanly via
-   `Picture.IsRecognizable.of_eq_on_isNonempty`.
+   `Picture.IsRecognizable.of_tilingOnNonempty`.
 
 Both translations are exercised at the end of the file on the concrete language of nonempty Boolean
 chessboard pictures with top-left `true` (with `0 × 0`, `1 × 1`, positive `2 × 2`, and negative
@@ -252,59 +252,56 @@ private def view (p : Picture α) (R : ℕ) (x : p.Pos) : Window α R :=
     else
       none
 
+@[local grind =]
+private theorem view_of_mem (p : Picture α) (R : ℕ) (x : p.Pos) (dr dc : Fin (2 * R + 1))
+    (hr1 : R ≤ x.row.val + dr.val) (hr2 : x.row.val + dr.val < p.rows + R)
+    (hc1 : R ≤ x.col.val + dc.val) (hc2 : x.col.val + dc.val < p.cols + R) :
+    view p R x dr dc =
+      some (p.entry ⟨x.row.val + dr.val - R, by omega⟩ ⟨x.col.val + dc.val - R, by omega⟩) := by
+  simp [view, hr1, hr2, hc1, hc2]
+
+private theorem view_eq_none_iff (p : Picture α) (R : ℕ) (x : p.Pos) (dr dc : Fin (2 * R + 1)) :
+    view p R x dr dc = none ↔
+      ¬ (R ≤ x.row.val + dr.val ∧ x.row.val + dr.val < p.rows + R ∧
+         R ≤ x.col.val + dc.val ∧ x.col.val + dc.val < p.cols + R) := by
+  unfold view
+  split_ifs <;> simp_all
+
+local grind_pattern view_eq_none_iff => view p R x dr dc
+
 private theorem view_center (p : Picture α) (R : ℕ) (x : p.Pos) :
     view p R x ⟨R, by omega⟩ ⟨R, by omega⟩ = some (p.entry x.row x.col) := by
-  have hr := x.row.isLt; have hc := x.col.isLt
-  unfold view
-  split_ifs with h
-  · congr 1; congr 1 <;> exact Fin.ext (by dsimp only; omega)
-  · exfalso; apply h; dsimp only; omega
+  grind
 
 private theorem view_top_none (p : Picture α) (R : ℕ) (x : p.Pos) (hx : x.row.val = 0)
     (dr dc : Fin (2 * R + 1)) (hdr : dr.val < R) : view p R x dr dc = none := by
-  unfold view; split_ifs; · omega
-  · rfl
+  grind
 
 private theorem view_bottom_none (p : Picture α) (R : ℕ) (x : p.Pos) (hx : x.row.val + 1 = p.rows)
     (dr dc : Fin (2 * R + 1)) (hdr : R < dr.val) : view p R x dr dc = none := by
-  unfold view; split_ifs; · omega
-  · rfl
+  grind
 
 private theorem view_left_none (p : Picture α) (R : ℕ) (x : p.Pos) (hx : x.col.val = 0)
     (dr dc : Fin (2 * R + 1)) (hdc : dc.val < R) : view p R x dr dc = none := by
-  unfold view; split_ifs; · omega
-  · rfl
+  grind
 
 private theorem view_right_none (p : Picture α) (R : ℕ) (x : p.Pos) (hx : x.col.val + 1 = p.cols)
     (dr dc : Fin (2 * R + 1)) (hdc : R < dc.val) : view p R x dr dc = none := by
-  unfold view; split_ifs; · omega
-  · rfl
+  grind
 
 private theorem view_shift_row (p : Picture α) (R : ℕ) {x₁ x₂ : p.Pos}
     (hr : x₁.row.val + 1 = x₂.row.val) (hc : x₁.col = x₂.col)
     (dr : Fin (2 * R)) (dc : Fin (2 * R + 1)) :
     view p R x₁ ⟨dr.val + 1, by omega⟩ dc = view p R x₂ ⟨dr.val, by omega⟩ dc := by
-  unfold view
-  split_ifs with h1 h2 h2
-  · congr 1; congr 1
-    · exact Fin.ext (by dsimp only; omega)
-    · exact Fin.ext (by have := congrArg Fin.val hc; dsimp only; omega)
-  · exfalso; apply h2; rw [← hc]; dsimp only at h1 ⊢; omega
-  · exfalso; apply h1; rw [hc]; dsimp only at h2 ⊢; omega
-  · rfl
+  by_cases h : R ≤ x₁.row.val + (dr.val + 1) ∧ x₁.row.val + (dr.val + 1) < p.rows + R ∧
+      R ≤ x₁.col.val + dc.val ∧ x₁.col.val + dc.val < p.cols + R <;> grind
 
 private theorem view_shift_col (p : Picture α) (R : ℕ) {x₁ x₂ : p.Pos}
     (hr : x₁.row = x₂.row) (hc : x₁.col.val + 1 = x₂.col.val)
     (dr : Fin (2 * R + 1)) (dc : Fin (2 * R)) :
     view p R x₁ dr ⟨dc.val + 1, by omega⟩ = view p R x₂ dr ⟨dc.val, by omega⟩ := by
-  unfold view
-  split_ifs with h1 h2 h2
-  · congr 1; congr 1
-    · exact Fin.ext (by have := congrArg Fin.val hr; dsimp only; omega)
-    · exact Fin.ext (by dsimp only; omega)
-  · exfalso; apply h2; rw [← hr]; dsimp only at h1 ⊢; omega
-  · exfalso; apply h1; rw [hr]; dsimp only at h2 ⊢; omega
-  · rfl
+  by_cases h : R ≤ x₁.row.val + dr.val ∧ x₁.row.val + dr.val < p.rows + R ∧
+      R ≤ x₁.col.val + (dc.val + 1) ∧ x₁.col.val + (dc.val + 1) < p.cols + R <;> grind
 
 /-- Translating a position `u` within Manhattan distance `R` of `x₁` across equal radius-`R` views
 gives a corresponding position `w` in `p₂` with matching relative offset and label. -/
@@ -314,24 +311,16 @@ private theorem exists_shiftPos {p₁ p₂ : Picture α} {R : ℕ} {x₁ : p₁.
       w.row.val + x₁.row.val = x₂.row.val + u.row.val ∧
       w.col.val + x₁.col.val = x₂.col.val + u.col.val ∧
       p₁.entry u.row u.col = p₂.entry w.row w.col := by
-  have hdr : u.row.val + R - x₁.row.val < 2 * R + 1 := by simp [manhattan] at hman; omega
-  have hdc : u.col.val + R - x₁.col.val < 2 * R + 1 := by simp [manhattan] at hman; omega
+  simp only [manhattan] at hman
+  have hdr : u.row.val + R - x₁.row.val < 2 * R + 1 := by omega
+  have hdc : u.col.val + R - x₁.col.val < 2 * R + 1 := by omega
   have heq := congrFun (congrFun hv ⟨u.row.val + R - x₁.row.val, hdr⟩)
     ⟨u.col.val + R - x₁.col.val, hdc⟩
   have hv1 : view p₁ R x₁ ⟨u.row.val + R - x₁.row.val, hdr⟩
-      ⟨u.col.val + R - x₁.col.val, hdc⟩ = some (p₁.entry u.row u.col) := by
-    unfold view
-    split_ifs with h1
-    · congr 1; congr 1 <;> exact Fin.ext (by dsimp only; simp [manhattan] at hman; omega)
-    · exfalso; apply h1
-      have := u.row.isLt; have := u.col.isLt; simp [manhattan] at hman; dsimp only; omega
-  rw [hv1] at heq
-  unfold view at heq
-  split_ifs at heq with h2
-  exact ⟨⟨⟨x₂.row.val + (u.row.val + R - x₁.row.val) - R, by dsimp only at h2; omega⟩,
-    ⟨x₂.col.val + (u.col.val + R - x₁.col.val) - R, by dsimp only at h2; omega⟩⟩,
-    by dsimp only at h2 ⊢; simp [manhattan] at hman; omega,
-    by dsimp only at h2 ⊢; simp [manhattan] at hman; omega, Option.some.inj heq⟩
+      ⟨u.col.val + R - x₁.col.val, hdc⟩ = some (p₁.entry u.row u.col) := by grind
+  exact ⟨⟨⟨x₂.row.val + (u.row.val + R - x₁.row.val) - R, by grind⟩,
+    ⟨x₂.col.val + (u.col.val + R - x₁.col.val) - R, by grind⟩⟩,
+    by grind, by grind, by grind⟩
 
 /-- Equal radius-`R` square views imply isomorphic radius-`R` Gaifman neighborhoods. -/
 private theorem nbhdIso_of_view_eq {p₁ p₂ : Picture α} {R : ℕ} {x₁ : p₁.Pos} {x₂ : p₂.Pos}
@@ -346,9 +335,8 @@ private theorem nbhdIso_of_view_eq {p₁ p₂ : Picture α} {R : ℕ} {x₁ : p�
       p₁.entry u.row u.col = p₂.entry (h u).row (h u).col := by
     simp only [h, hu, ↓reduceDIte]
     exact (exists_shiftPos hv u hu).choose_spec
-  have hmem : ∀ {p : Picture α} (x u : p.Pos),
+  have hmem {p : Picture α} (x u : p.Pos) :
       u ∈ FO.Locality.ball (Picture.language α) (fun _ : Fin 1 => x) R ↔ manhattan x u ≤ R := by
-    intro p x u
     rw [FO.Locality.mem_ball_const, edist_eq_manhattan]
     exact_mod_cast Iff.rfl
   refine FO.Locality.nbhdIso_iff.2 ⟨h, ⟨⟨?_, ?_, ?_⟩, ?_, ?_⟩⟩
@@ -359,8 +347,7 @@ private theorem nbhdIso_of_view_eq {p₁ p₂ : Picture α} {R : ℕ} {x₁ : p�
   · intro u₁ hu₁ u₂ hu₂ heq
     obtain ⟨hr₁, hc₁, _⟩ := hspec u₁ ((hmem x₁ u₁).1 hu₁)
     obtain ⟨hr₂, hc₂, _⟩ := hspec u₂ ((hmem x₁ u₂).1 hu₂)
-    rw [heq] at hr₁ hc₁
-    exact Pos.ext (Fin.ext (by omega)) (Fin.ext (by omega))
+    exact Pos.ext (Fin.ext (by grind)) (Fin.ext (by grind))
   · intro w hw
     have hm := (hmem x₂ w).1 hw
     obtain ⟨u, hr, hc, _⟩ := exists_shiftPos hv.symm w hm
@@ -376,13 +363,13 @@ private theorem nbhdIso_of_view_eq {p₁ p₂ : Picture α} {R : ℕ} {x₁ : p�
       obtain ⟨_, _, he⟩ := hspec (t 0) ((hmem x₁ (t 0)).1 (ht 0))
       simp only [relMap_label, Function.comp_apply, ← he]
     | succRow =>
-      obtain ⟨hr₀, hc₀, _⟩ := hspec (t 0) ((hmem x₁ (t 0)).1 (ht 0))
-      obtain ⟨hr₁, hc₁, _⟩ := hspec (t 1) ((hmem x₁ (t 1)).1 (ht 1))
-      simp only [relMap_succRow, Function.comp_apply, Fin.ext_iff]; omega
+      obtain ⟨_, _, _⟩ := hspec (t 0) ((hmem x₁ (t 0)).1 (ht 0))
+      obtain ⟨_, _, _⟩ := hspec (t 1) ((hmem x₁ (t 1)).1 (ht 1))
+      grind
     | succCol =>
-      obtain ⟨hr₀, hc₀, _⟩ := hspec (t 0) ((hmem x₁ (t 0)).1 (ht 0))
-      obtain ⟨hr₁, hc₁, _⟩ := hspec (t 1) ((hmem x₁ (t 1)).1 (ht 1))
-      simp only [relMap_succCol, Function.comp_apply, Fin.ext_iff]; omega
+      obtain ⟨_, _, _⟩ := hspec (t 0) ((hmem x₁ (t 0)).1 (ht 0))
+      obtain ⟨_, _, _⟩ := hspec (t 1) ((hmem x₁ (t 1)).1 (ht 1))
+      grind
 
 /-- Threshold-`t` count profile of radius-`R` square views over alphabet `α`. -/
 private abbrev Profile (α : Type u) (R t : ℕ) : Type u :=
@@ -459,85 +446,73 @@ private noncomputable def rectPrefixProfile (p : Picture α) (R t : ℕ)
   fun w =>
     ⟨min ({x : p.Pos | x.row.val ≤ r.val ∧ x.col.val ≤ c.val ∧ view p R x = w}.ncard) t, by omega⟩
 
+private theorem ncard_fin_eq {n k : ℕ} (hk : k < n) (P : Fin n → Prop) [Decidable (P ⟨k, hk⟩)] :
+    {j : Fin n | j.val = k ∧ P j}.ncard = if P ⟨k, hk⟩ then 1 else 0 := by
+  by_cases hP : P ⟨k, hk⟩
+  · simp only [hP, ↓reduceIte]
+    have hset : {j : Fin n | j.val = k ∧ P j} = {⟨k, hk⟩} :=
+      Set.ext fun j => ⟨fun ⟨hj, _⟩ => Fin.ext hj, fun hj => hj ▸ ⟨rfl, hP⟩⟩
+    rw [hset, Set.ncard_singleton]
+  · simp only [hP, ↓reduceIte]
+    have hset : {j : Fin n | j.val = k ∧ P j} = ∅ :=
+      Set.ext fun j => ⟨fun ⟨hj, hjP⟩ => hP ((Fin.ext hj : j = ⟨k, hk⟩) ▸ hjP), False.elim⟩
+    rw [hset, Set.ncard_empty]
+
+private theorem ncard_pos_row_eq {p : Picture α} (r : ℕ) (hr : r < p.rows)
+    (Q : p.Pos → Prop) :
+    {x : p.Pos | x.row.val = r ∧ Q x}.ncard = {j : Fin p.cols | Q ⟨⟨r, hr⟩, j⟩}.ncard := by
+  rw [← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq]
+  refine Nat.card_congr
+    { toFun := fun ⟨x, hx1, hx2⟩ => ⟨x.col, by
+        have hx' : x = ⟨⟨r, hr⟩, x.col⟩ := Pos.ext (Fin.ext hx1) rfl
+        exact hx' ▸ hx2⟩
+      invFun := fun ⟨j, hj⟩ => ⟨⟨⟨r, hr⟩, j⟩, rfl, hj⟩
+      left_inv := fun ⟨x, hx1, _⟩ => Subtype.ext (Pos.ext (Fin.ext hx1.symm) rfl)
+      right_inv := fun ⟨_, _⟩ => rfl }
+
+private theorem ncard_split_le {β : Type*} [Finite β] (f : β → ℕ) (P : β → Prop) (k : ℕ) :
+    {x : β | f x ≤ k + 1 ∧ P x}.ncard =
+      {x : β | f x ≤ k ∧ P x}.ncard + {x : β | f x = k + 1 ∧ P x}.ncard := by
+  have hunion : {x : β | f x ≤ k + 1 ∧ P x} =
+      {x : β | f x ≤ k ∧ P x} ∪ {x : β | f x = k + 1 ∧ P x} :=
+    Set.ext fun x => by simp only [Set.mem_ofPred_eq, Set.mem_union]; grind
+  have hdisj : Disjoint {x : β | f x ≤ k ∧ P x} {x : β | f x = k + 1 ∧ P x} :=
+    Set.disjoint_left.2 fun x h1 h2 => by simp only [Set.mem_ofPred_eq] at h1 h2; omega
+  rw [hunion, Set.ncard_union_eq hdisj (Set.toFinite _) (Set.toFinite _)]
+
 private theorem rowPrefixProfile_zero (p : Picture α) (R t : ℕ)
     (r : Fin p.rows) (hc : 0 < p.cols) :
     rowPrefixProfile p R t r ⟨0, hc⟩ = unitProfile R t (view p R ⟨r, ⟨0, hc⟩⟩) := by
+  classical
   funext w
   apply Fin.ext
-  dsimp only [rowPrefixProfile, unitProfile]
-  congr 1
-  by_cases hw : view p R ⟨r, ⟨0, hc⟩⟩ = w
-  · simp only [hw, ↓reduceIte]
-    have hset : {j : Fin p.cols | j.val ≤ 0 ∧ view p R ⟨r, j⟩ = w} = {⟨0, hc⟩} := by
-      ext j
-      simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff]
-      exact ⟨fun ⟨hj0, _⟩ => Fin.ext (by dsimp only; omega), fun hj => hj ▸ ⟨le_rfl, hw⟩⟩
-    rw [hset, Set.ncard_singleton]
-  · simp only [hw, ↓reduceIte]
-    have hset : {j : Fin p.cols | j.val ≤ 0 ∧ view p R ⟨r, j⟩ = w} = ∅ := by
-      ext j
-      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
-      rintro ⟨hj0, hjw⟩
-      exact hw ((Fin.ext (by dsimp only; omega) : j = ⟨0, hc⟩) ▸ hjw)
-    rw [hset, Set.ncard_empty]
+  have hset : {j : Fin p.cols | j.val ≤ 0 ∧ view p R ⟨r, j⟩ = w} =
+      {j : Fin p.cols | j.val = 0 ∧ view p R ⟨r, j⟩ = w} := by
+    ext j; simp only [Set.mem_ofPred_eq]; grind
+  simp only [rowPrefixProfile, unitProfile, hset, ncard_fin_eq hc]
 
 private theorem rowPrefixProfile_succ (p : Picture α) (R t : ℕ)
     (r : Fin p.rows) (c : ℕ) (hc : c + 1 < p.cols) :
     rowPrefixProfile p R t r ⟨c + 1, hc⟩ =
       capAdd t (rowPrefixProfile p R t r ⟨c, by omega⟩)
         (unitProfile R t (view p R ⟨r, ⟨c + 1, hc⟩⟩)) := by
+  classical
   funext w
   apply Fin.ext
   dsimp only [rowPrefixProfile, capAdd, unitProfile]
-  set S₁ : Set (Fin p.cols) := {j | j.val ≤ c ∧ view p R ⟨r, j⟩ = w}
-  set S₂ : Set (Fin p.cols) := {j | j.val = c + 1 ∧ view p R ⟨r, j⟩ = w}
-  have hunion : {j : Fin p.cols | j.val ≤ c + 1 ∧ view p R ⟨r, j⟩ = w} = S₁ ∪ S₂ := by
-    ext j
-    simp only [Set.mem_ofPred_eq, Set.mem_union, S₁, S₂]
-    constructor
-    · rintro ⟨h1, h2⟩
-      rcases Nat.lt_or_eq_of_le h1 with hlt | heq
-      · exact Or.inl ⟨by omega, h2⟩
-      · exact Or.inr ⟨heq, h2⟩
-    · rintro (⟨h1, h2⟩ | ⟨h1, h2⟩) <;> exact ⟨by omega, h2⟩
-  have hdisj : Disjoint S₁ S₂ := Set.disjoint_left.2 fun j h1 h2 => by
-    simp only [Set.mem_ofPred_eq, S₁, S₂] at h1 h2; omega
-  classical
-  have hcard2 : S₂.ncard = if view p R ⟨r, ⟨c + 1, hc⟩⟩ = w then 1 else 0 := by
-    by_cases hw : view p R ⟨r, ⟨c + 1, hc⟩⟩ = w
-    · simp only [hw, ↓reduceIte]
-      have : S₂ = {⟨c + 1, hc⟩} := by
-        ext j
-        simp only [Set.mem_ofPred_eq, Set.mem_singleton_iff, S₂]
-        exact ⟨fun ⟨hj, _⟩ => Fin.ext hj, fun hj => ⟨congrArg Fin.val hj, hj ▸ hw⟩⟩
-      rw [this, Set.ncard_singleton]
-    · simp only [hw, ↓reduceIte]
-      have : S₂ = ∅ := by
-        ext j
-        simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, S₂]
-        rintro ⟨hj, hjw⟩
-        exact hw ((Fin.ext hj : j = ⟨c + 1, hc⟩) ▸ hjw)
-      rw [this, Set.ncard_empty]
-  rw [hunion, Set.ncard_union_eq hdisj (Set.toFinite _) (Set.toFinite _), hcard2]
-  simp only [Nat.min_def]
-  split_ifs <;> omega
+  rw [ncard_split_le Fin.val (fun j => view p R ⟨r, j⟩ = w) c, ncard_fin_eq hc]
+  grind
 
 private theorem rectPrefixProfile_zero (p : Picture α) (R t : ℕ)
     (hr : 0 < p.rows) (c : Fin p.cols) :
     rectPrefixProfile p R t ⟨0, hr⟩ c = rowPrefixProfile p R t ⟨0, hr⟩ c := by
   funext w
   apply Fin.ext
-  dsimp only [rectPrefixProfile, rowPrefixProfile]
-  congr 1
-  rw [← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq]
-  refine Nat.card_congr
-    { toFun := fun ⟨x, hx1, hx2, hx3⟩ => ⟨x.col, hx2, by
-        have hx' : x = ⟨⟨0, hr⟩, x.col⟩ := Pos.ext (Fin.ext (by dsimp only at hx1 ⊢; omega)) rfl
-        simpa [← hx'] using hx3⟩
-      invFun := fun ⟨j, hj⟩ => ⟨⟨⟨0, hr⟩, j⟩, le_rfl, hj⟩
-      left_inv := fun ⟨x, hx1, _, _⟩ =>
-        Subtype.ext (Pos.ext (Fin.ext (by dsimp at hx1 ⊢; omega)) rfl)
-      right_inv := fun ⟨_, _⟩ => rfl }
+  have hset : {x : p.Pos | x.row.val ≤ 0 ∧ x.col.val ≤ c.val ∧ view p R x = w} =
+      {x : p.Pos | x.row.val = 0 ∧ x.col.val ≤ c.val ∧ view p R x = w} := by
+    ext x; simp only [Set.mem_ofPred_eq]; grind
+  simp only [rectPrefixProfile, rowPrefixProfile, hset]
+  rw [ncard_pos_row_eq 0 hr]
 
 private theorem rectPrefixProfile_succ (p : Picture α) (R t : ℕ)
     (r : ℕ) (hr : r + 1 < p.rows) (c : Fin p.cols) :
@@ -547,45 +522,20 @@ private theorem rectPrefixProfile_succ (p : Picture α) (R t : ℕ)
   funext w
   apply Fin.ext
   dsimp only [rectPrefixProfile, capAdd, rowPrefixProfile]
-  set S₁ : Set p.Pos := {x | x.row.val ≤ r ∧ x.col.val ≤ c.val ∧ view p R x = w}
-  set S₂ : Set p.Pos := {x | x.row.val = r + 1 ∧ x.col.val ≤ c.val ∧ view p R x = w}
-  have hunion : {x : p.Pos | x.row.val ≤ r + 1 ∧ x.col.val ≤ c.val ∧ view p R x = w} = S₁ ∪ S₂ := by
-    ext x
-    simp only [Set.mem_ofPred_eq, Set.mem_union, S₁, S₂]
-    constructor
-    · rintro ⟨h1, h2, h3⟩
-      rcases Nat.lt_or_eq_of_le h1 with hlt | heq
-      · exact Or.inl ⟨by omega, h2, h3⟩
-      · exact Or.inr ⟨heq, h2, h3⟩
-    · rintro (⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩) <;> exact ⟨by omega, h2, h3⟩
-  have hdisj : Disjoint S₁ S₂ := Set.disjoint_left.2 fun x h1 h2 => by
-    simp only [Set.mem_ofPred_eq, S₁, S₂] at h1 h2; omega
-  have hcard2 : S₂.ncard =
-      ({j : Fin p.cols | j.val ≤ c.val ∧ view p R ⟨⟨r + 1, hr⟩, j⟩ = w}).ncard := by
-    rw [← Nat.card_coe_set_eq, ← Nat.card_coe_set_eq]
-    refine Nat.card_congr
-      { toFun := fun ⟨x, hx1, hx2, hx3⟩ => ⟨x.col, hx2, by
-          have hx' : x = ⟨⟨r + 1, hr⟩, x.col⟩ := Pos.ext (Fin.ext hx1) rfl
-          simpa [← hx'] using hx3⟩
-        invFun := fun ⟨j, hj⟩ => ⟨⟨⟨r + 1, hr⟩, j⟩, rfl, hj⟩
-        left_inv := fun ⟨x, hx1, _, _⟩ => Subtype.ext (Pos.ext (Fin.ext hx1.symm) rfl)
-        right_inv := fun ⟨_, _⟩ => rfl }
-  rw [hunion, Set.ncard_union_eq hdisj (Set.toFinite _) (Set.toFinite _), hcard2]
-  simp only [Nat.min_def]
-  split_ifs <;> omega
+  rw [ncard_split_le (fun x : p.Pos => x.row.val) (fun x => x.col.val ≤ c.val ∧ view p R x = w) r,
+    ncard_pos_row_eq (r + 1) hr]
+  grind
 
 private theorem rectPrefixProfile_last (p : Picture α) (R t : ℕ) (hp : p.IsNonempty) :
     rectPrefixProfile p R t ⟨p.rows - 1, Nat.sub_lt hp.1 Nat.zero_lt_one⟩
       ⟨p.cols - 1, Nat.sub_lt hp.2 Nat.zero_lt_one⟩ = profile p R t := by
-  obtain ⟨hrpos, hcpos⟩ := hp
   funext w
   apply Fin.ext
   dsimp only [rectPrefixProfile, profile]
   congr 2
   ext x
-  have hr := x.row.isLt; have hc := x.col.isLt
-  simp only [Set.mem_ofPred_eq, show x.row.val ≤ p.rows - 1 by omega,
-    show x.col.val ≤ p.cols - 1 by omega, true_and]
+  simp only [Set.mem_ofPred_eq]
+  grind
 
 /-- Single-cell consistency: the center of `cellView` matches `letter`. -/
 private def CellOk (R t : ℕ) (a : Annot α R t) : Prop :=
@@ -652,44 +602,34 @@ private def foTiles (R t : ℕ) (Accept : Set (Profile α R t)) : Set (Tile (Ann
 private theorem foTiles_topOk {R t : ℕ} {Accept : Set (Profile α R t)}
     {q : Picture (Annot α R t)} (hloc : q.IsLocal (foTiles R t Accept))
     (r : Fin q.rows) (c : Fin q.cols) (hr : r.val = 0) : TopOk R t (q.entry r c) :=
-  (hloc ⟨0, by omega⟩ ⟨c.val, by omega⟩).top_r _ (q.bordered_top ⟨c.val + 1, by omega⟩)
-    (by dsimp only [window]; exact bordered_at (by dsimp only; omega) rfl)
+  (hloc ⟨0, by omega⟩ ⟨c.val, by omega⟩).top_r _ (by grind) (by grind)
 
 private theorem foTiles_botOk {R t : ℕ} {Accept : Set (Profile α R t)}
     {q : Picture (Annot α R t)} (hloc : q.IsLocal (foTiles R t Accept))
     (r : Fin q.rows) (c : Fin q.cols) (hr : r.val + 1 = q.rows) : BotOk R t (q.entry r c) :=
-  (hloc ⟨q.rows, by omega⟩ ⟨c.val, by omega⟩).bot_r _
-    (by dsimp only [window]; exact bordered_at (by dsimp only; omega) rfl) (q.bordered_bottom _)
+  (hloc ⟨q.rows, by omega⟩ ⟨c.val, by omega⟩).bot_r _ (by grind) (by grind)
 
 private theorem foTiles_leftOk {R t : ℕ} {Accept : Set (Profile α R t)}
     {q : Picture (Annot α R t)} (hloc : q.IsLocal (foTiles R t Accept))
     (r : Fin q.rows) (c : Fin q.cols) (hc : c.val = 0) : LeftOk R t (q.entry r c) :=
-  (hloc ⟨r.val, by omega⟩ ⟨0, by omega⟩).left_b _
-    (by dsimp only [window]; exact q.bordered_left _)
-    (by dsimp only [window]; exact bordered_at rfl (by dsimp only; omega))
+  (hloc ⟨r.val, by omega⟩ ⟨0, by omega⟩).left_b _ (by grind) (by grind)
 
 private theorem foTiles_rightOk {R t : ℕ} {Accept : Set (Profile α R t)}
     {q : Picture (Annot α R t)} (hloc : q.IsLocal (foTiles R t Accept))
     (r : Fin q.rows) (c : Fin q.cols) (hc : c.val + 1 = q.cols) : RightOk R t (q.entry r c) :=
-  (hloc ⟨r.val, by omega⟩ ⟨q.cols, by omega⟩).right_b _
-    (by dsimp only [window]; exact bordered_at rfl (by dsimp only; omega))
-    (by dsimp only [window]; exact q.bordered_right _)
+  (hloc ⟨r.val, by omega⟩ ⟨q.cols, by omega⟩).right_b _ (by grind) (by grind)
 
 private theorem foTiles_vertOk {R t : ℕ} {Accept : Set (Profile α R t)}
     {q : Picture (Annot α R t)} (hloc : q.IsLocal (foTiles R t Accept))
     {r₁ r₂ : Fin q.rows} (c : Fin q.cols) (hr : r₁.val + 1 = r₂.val) :
     VertOk R t (q.entry r₁ c) (q.entry r₂ c) :=
-  (hloc ⟨r₂.val, by omega⟩ ⟨c.val, by omega⟩).vert_r _ _
-    (by dsimp only [window]; exact bordered_at (by dsimp only; omega) rfl)
-    (q.bordered_interior r₂ c)
+  (hloc ⟨r₂.val, by omega⟩ ⟨c.val, by omega⟩).vert_r _ _ (by grind) (by grind)
 
 private theorem foTiles_horizOk {R t : ℕ} {Accept : Set (Profile α R t)}
     {q : Picture (Annot α R t)} (hloc : q.IsLocal (foTiles R t Accept))
     (r : Fin q.rows) {c₁ c₂ : Fin q.cols} (hc : c₁.val + 1 = c₂.val) :
     HorizOk R t (q.entry r c₁) (q.entry r c₂) :=
-  (hloc ⟨r.val, by omega⟩ ⟨c₂.val, by omega⟩).horiz_b _ _
-    (by dsimp only [window]; exact bordered_at rfl (by dsimp only; omega))
-    (q.bordered_interior r c₂)
+  (hloc ⟨r.val, by omega⟩ ⟨c₂.val, by omega⟩).horiz_b _ _ (by grind) (by grind)
 
 private theorem cellView_eq_of_step {R t : ℕ} {q : Picture (Annot α R t)}
     {r r' : Fin q.rows} {c c' : Fin q.cols} {dr₀ dr dc₀ dc dr' dc' : Fin (2 * R + 1)}
@@ -810,80 +750,83 @@ private noncomputable def canonicalAnnot (p : Picture α) (R t : ℕ) : Picture 
   ⟨p.rows, p.cols, p.empty_iff, fun r c =>
     ⟨p.entry r c, view p R ⟨r, c⟩, rowPrefixProfile p R t r c, rectPrefixProfile p R t r c⟩⟩
 
+@[local grind =]
+private theorem canonicalAnnot_rows (p : Picture α) (R t : ℕ) :
+    (canonicalAnnot p R t).rows = p.rows := rfl
+
+@[local grind =]
+private theorem canonicalAnnot_cols (p : Picture α) (R t : ℕ) :
+    (canonicalAnnot p R t).cols = p.cols := rfl
+
+@[local grind =]
+private theorem canonicalAnnot_entry (p : Picture α) (R t : ℕ)
+    (r : Fin (canonicalAnnot p R t).rows) (c : Fin (canonicalAnnot p R t).cols) :
+    (canonicalAnnot p R t).entry r c =
+      ⟨p.entry ⟨r.val, r.isLt⟩ ⟨c.val, c.isLt⟩,
+       view p R ⟨⟨r.val, r.isLt⟩, ⟨c.val, c.isLt⟩⟩,
+       rowPrefixProfile p R t ⟨r.val, r.isLt⟩ ⟨c.val, c.isLt⟩,
+       rectPrefixProfile p R t ⟨r.val, r.isLt⟩ ⟨c.val, c.isLt⟩⟩ := rfl
+
+@[local grind =]
+private theorem canonicalAnnot_cellView (p : Picture α) (R t : ℕ)
+    (r : Fin (canonicalAnnot p R t).rows) (c : Fin (canonicalAnnot p R t).cols)
+    (dr dc : Fin (2 * R + 1)) :
+    ((canonicalAnnot p R t).entry r c).cellView dr dc =
+      view p R ⟨⟨r.val, r.isLt⟩, ⟨c.val, c.isLt⟩⟩ dr dc := rfl
+
+attribute [local grind =] view_of_mem
+local grind_pattern view_eq_none_iff => view p R x dr dc
+
 /-- Every nonempty picture `p` whose profile lies in `Accept` has a canonical local lift under
 `foTiles R t Accept`. -/
 private theorem isLocal_canonicalAnnot {R t : ℕ} {Accept : Set (Profile α R t)}
     {p : Picture α} (hp : p.IsNonempty) (hacc : profile p R t ∈ Accept) :
     (canonicalAnnot p R t).IsLocal (foTiles R t Accept) := by
-  set q := canonicalAnnot p R t
-  have hqr : q.rows = p.rows := rfl
-  have hqc : q.cols = p.cols := rfl
   intro r c
-  have hcell r' c' a (ha : q.bordered r' c' = some a) : CellOk R t a := by
-    obtain ⟨_, _, rfl⟩ := bordered_eq_some_iff.1 ha
-    exact view_center p R _
-  have htop c' a (h1 : q.bordered ⟨r.val, by omega⟩ c' = none)
-      (h2 : q.bordered ⟨r.val + 1, by omega⟩ c' = some a) : TopOk R t a := by
-    obtain ⟨(hr2 : 0 < r.val + 1 ∧ r.val + 1 ≤ q.rows), hc2, rfl⟩ := bordered_eq_some_iff.1 h2
-    have h1' : ¬(0 < r.val ∧ r.val ≤ q.rows ∧ 0 < c'.val ∧ c'.val ≤ q.cols) :=
-      bordered_eq_none_iff.1 h1
-    refine ⟨fun dr dc => view_top_none p R _ (show r.val + 1 - 1 = 0 by omega) dr dc, ?_⟩
-    simpa [q, canonicalAnnot, show (⟨r.val, by omega⟩ : Fin p.rows) = ⟨0, by omega⟩ from
-      Fin.ext (show r.val = 0 by omega)] using
-        rectPrefixProfile_zero p R t (by omega) ⟨c'.val - 1, by omega⟩
-  have hbot c' a (h1 : q.bordered ⟨r.val, by omega⟩ c' = some a)
-      (h2 : q.bordered ⟨r.val + 1, by omega⟩ c' = none) : BotOk R t a := by
-    obtain ⟨(hr1 : 0 < r.val ∧ r.val ≤ q.rows), hc1, rfl⟩ := bordered_eq_some_iff.1 h1
-    have h2' : ¬(0 < r.val + 1 ∧ r.val + 1 ≤ q.rows ∧ 0 < c'.val ∧ c'.val ≤ q.cols) :=
-      bordered_eq_none_iff.1 h2
-    exact fun dr dc => view_bottom_none p R _ (show r.val - 1 + 1 = p.rows by omega) dr dc
-  have hleft r' a (h1 : q.bordered r' ⟨c.val, by omega⟩ = none)
-      (h2 : q.bordered r' ⟨c.val + 1, by omega⟩ = some a) : LeftOk R t a := by
-    obtain ⟨hr2, (hc2 : 0 < c.val + 1 ∧ c.val + 1 ≤ q.cols), rfl⟩ := bordered_eq_some_iff.1 h2
-    have h1' : ¬(0 < r'.val ∧ r'.val ≤ q.rows ∧ 0 < c.val ∧ c.val ≤ q.cols) :=
-      bordered_eq_none_iff.1 h1
-    refine ⟨fun dr dc => view_left_none p R _ (show c.val + 1 - 1 = 0 by omega) dr dc, ?_⟩
-    simpa [q, canonicalAnnot, show (⟨c.val, by omega⟩ : Fin p.cols) = ⟨0, by omega⟩ from
-      Fin.ext (show c.val = 0 by omega)] using
-        rowPrefixProfile_zero p R t ⟨r'.val - 1, by omega⟩ (by omega)
-  have hright r' a (h1 : q.bordered r' ⟨c.val, by omega⟩ = some a)
-      (h2 : q.bordered r' ⟨c.val + 1, by omega⟩ = none) : RightOk R t a := by
-    obtain ⟨hr1, (hc1 : 0 < c.val ∧ c.val ≤ q.cols), rfl⟩ := bordered_eq_some_iff.1 h1
-    have h2' : ¬(0 < r'.val ∧ r'.val ≤ q.rows ∧ 0 < c.val + 1 ∧ c.val + 1 ≤ q.cols) :=
-      bordered_eq_none_iff.1 h2
-    exact fun dr dc => view_right_none p R _ (show c.val - 1 + 1 = p.cols by omega) dr dc
-  have hvert c' a b (h1 : q.bordered ⟨r.val, by omega⟩ c' = some a)
-      (h2 : q.bordered ⟨r.val + 1, by omega⟩ c' = some b) : VertOk R t a b := by
-    obtain ⟨hr1, hr2, hc, rfl, rfl⟩ := bordered_pair_vert h1 h2
-    refine ⟨fun dr dc => view_shift_row p R (x₁ := ⟨⟨r.val - 1, by omega⟩, ⟨c'.val - 1, by omega⟩⟩)
-      (x₂ := ⟨⟨r.val, hr2⟩, ⟨c'.val - 1, by omega⟩⟩) (show r.val - 1 + 1 = r.val by omega)
-      rfl dr dc, ?_⟩
-    simpa [q, canonicalAnnot, show r.val - 1 + 1 = r.val by omega] using
-      rectPrefixProfile_succ p R t (r.val - 1) (by omega) ⟨c'.val - 1, by omega⟩
-  have hhoriz r' a b (h1 : q.bordered r' ⟨c.val, by omega⟩ = some a)
-      (h2 : q.bordered r' ⟨c.val + 1, by omega⟩ = some b) : HorizOk R t a b := by
-    obtain ⟨hr, hc1, hc2, rfl, rfl⟩ := bordered_pair_horiz h1 h2
-    refine ⟨fun dr dc => view_shift_col p R (x₁ := ⟨⟨r'.val - 1, by omega⟩, ⟨c.val - 1, by omega⟩⟩)
-      (x₂ := ⟨⟨r'.val - 1, by omega⟩, ⟨c.val, hc2⟩⟩) rfl (show c.val - 1 + 1 = c.val by omega)
-      dr dc, ?_⟩
-    simpa [q, canonicalAnnot, show c.val - 1 + 1 = c.val by omega] using
-      rowPrefixProfile_succ p R t ⟨r'.val - 1, by omega⟩ (c.val - 1) (by omega)
-  have hbr a (hwin : q.window r c = ⟨some a, none, none, none⟩) : a.totSum ∈ Accept := by
-    dsimp only [window] at hwin
-    obtain ⟨h1, h2, h3, _⟩ := Tile.mk.inj hwin
-    obtain ⟨(hr1 : 0 < r.val ∧ r.val ≤ q.rows), (hc1 : 0 < c.val ∧ c.val ≤ q.cols), rfl⟩ :=
-      bordered_eq_some_iff.1 h1
-    have htr : ¬(0 < r.val ∧ r.val ≤ q.rows ∧ 0 < c.val + 1 ∧ c.val + 1 ≤ q.cols) :=
-      bordered_eq_none_iff.1 h2
-    have hbl : ¬(0 < r.val + 1 ∧ r.val + 1 ≤ q.rows ∧ 0 < c.val ∧ c.val ≤ q.cols) :=
-      bordered_eq_none_iff.1 h3
-    simpa [q, canonicalAnnot, show (⟨r.val - 1, by omega⟩ : Fin p.rows) = ⟨p.rows - 1, by omega⟩
-        from Fin.ext (show r.val - 1 = p.rows - 1 by omega),
-      show (⟨c.val - 1, by omega⟩ : Fin p.cols) = ⟨p.cols - 1, by omega⟩ from
-        Fin.ext (show c.val - 1 = p.cols - 1 by omega),
-      rectPrefixProfile_last p R t hp] using hacc
-  refine ⟨window_ne_allBorder_of_isNonempty (p := q) hp r c, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hbr⟩ <;>
+  have hcell r' c' a (ha : (canonicalAnnot p R t).bordered r' c' = some a) : CellOk R t a := by
+    unfold CellOk; grind
+  have htop c' a (h1 : (canonicalAnnot p R t).bordered ⟨r.val, by omega⟩ c' = none)
+      (h2 : (canonicalAnnot p R t).bordered ⟨r.val + 1, by omega⟩ c' = some a) : TopOk R t a := by
+    have h0 := rectPrefixProfile_zero p R t (by grind) ⟨c'.val - 1, by grind⟩
+    exact ⟨fun dr dc hdr => by grind, by grind⟩
+  have hbot c' a (h1 : (canonicalAnnot p R t).bordered ⟨r.val, by omega⟩ c' = some a)
+      (h2 : (canonicalAnnot p R t).bordered ⟨r.val + 1, by omega⟩ c' = none) : BotOk R t a :=
+    fun dr dc hdr => by grind
+  have hleft r' a (h1 : (canonicalAnnot p R t).bordered r' ⟨c.val, by omega⟩ = none)
+      (h2 : (canonicalAnnot p R t).bordered r' ⟨c.val + 1, by omega⟩ = some a) : LeftOk R t a := by
+    have h0 := rowPrefixProfile_zero p R t ⟨r'.val - 1, by grind⟩ (by grind)
+    exact ⟨fun dr dc hdc => by grind, by grind⟩
+  have hright r' a (h1 : (canonicalAnnot p R t).bordered r' ⟨c.val, by omega⟩ = some a)
+      (h2 : (canonicalAnnot p R t).bordered r' ⟨c.val + 1, by omega⟩ = none) : RightOk R t a :=
+    fun dr dc hdc => by grind
+  have hvert c' a b (h1 : (canonicalAnnot p R t).bordered ⟨r.val, by omega⟩ c' = some a)
+      (h2 : (canonicalAnnot p R t).bordered ⟨r.val + 1, by omega⟩ c' = some b) :
+      VertOk R t a b := by
+    have hs := rectPrefixProfile_succ p R t (r.val - 1) (by grind) ⟨c'.val - 1, by grind⟩
+    refine ⟨fun dr dc => ?_, by grind⟩
+    have hv := view_shift_row p R
+      (x₁ := ⟨⟨r.val - 1, by grind⟩, ⟨c'.val - 1, by grind⟩⟩)
+      (x₂ := ⟨⟨r.val, by grind⟩, ⟨c'.val - 1, by grind⟩⟩) (by grind) rfl dr dc
+    grind
+  have hhoriz r' a b (h1 : (canonicalAnnot p R t).bordered r' ⟨c.val, by omega⟩ = some a)
+      (h2 : (canonicalAnnot p R t).bordered r' ⟨c.val + 1, by omega⟩ = some b) :
+      HorizOk R t a b := by
+    have hs := rowPrefixProfile_succ p R t ⟨r'.val - 1, by grind⟩ (c.val - 1) (by grind)
+    refine ⟨fun dr dc => ?_, by grind⟩
+    have hv := view_shift_col p R
+      (x₁ := ⟨⟨r'.val - 1, by grind⟩, ⟨c.val - 1, by grind⟩⟩)
+      (x₂ := ⟨⟨r'.val - 1, by grind⟩, ⟨c.val, by grind⟩⟩) rfl (by grind) dr dc
+    grind
+  have hbr a (hwin : (canonicalAnnot p R t).window r c = ⟨some a, none, none, none⟩) :
+      a.totSum ∈ Accept := by
+    have h1 : ((canonicalAnnot p R t).window r c).topLeft = some a := congrArg Tile.topLeft hwin
+    have h2 : ((canonicalAnnot p R t).window r c).topRight = none := congrArg Tile.topRight hwin
+    have h3 : ((canonicalAnnot p R t).window r c).bottomLeft = none := congrArg Tile.bottomLeft hwin
+    have hlast := rectPrefixProfile_last p R t hp
+    have : a.totSum = profile p R t := by grind
+    rwa [this]
+  refine ⟨window_ne_allBorder_of_isNonempty (p := canonicalAnnot p R t) hp r c, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hbr⟩ <;>
     dsimp only [window]
   all_goals first | exact hcell _ _ | exact htop _ | exact hbot _ | exact hleft _ | exact hright _ |
     exact hvert _ | exact hhoriz _
@@ -898,19 +841,15 @@ theorem FODefinable.isRecognizable [Finite α] {L : Set (Picture α)} (hL : FODe
   set t := n * (2 * R + 1) ^ 2 + 1
   let Accept : Set (Profile α R t) :=
     {μ | ∃ p' : Picture α, p'.IsNonempty ∧ profile p' R t = μ ∧ p'.Pos ⊨ ψ}
-  let T : TilingSystem α (Annot α R t) := { tiles := foTiles R t Accept, proj := Annot.letter }
-  refine T.isRecognizable.of_eq_on_isNonempty fun p hp => ?_
-  rw [hψ p, TilingSystem.mem_language]
+  refine IsRecognizable.of_tilingOnNonempty (foTiles R t Accept) Annot.letter fun p hp => ?_
+  rw [hψ p]
   constructor
   · rintro ⟨q, hloc, rfl⟩
     have hqne : q.IsNonempty := hp
     let rLast : Fin q.rows := ⟨q.rows - 1, Nat.sub_lt hqne.1 Nat.zero_lt_one⟩
     let cLast : Fin q.cols := ⟨q.cols - 1, Nat.sub_lt hqne.2 Nat.zero_lt_one⟩
     have hmem : (q.entry rLast cLast).totSum ∈ Accept :=
-      (hloc ⟨q.rows, by omega⟩ ⟨q.cols, by omega⟩).accept_br _ <|
-        window_eq (bordered_at (by dsimp [rLast]; have := hqne.1; omega)
-            (by dsimp [cLast]; have := hqne.2; omega))
-          (q.bordered_right _) (q.bordered_bottom _) (q.bordered_bottom _)
+      (hloc ⟨q.rows, by omega⟩ ⟨q.cols, by omega⟩).accept_br _ (by ext1 <;> grind)
     have htot : (q.entry rLast cLast).totSum = profile (q.map Annot.letter) R t :=
       (totSum_eq_rectPrefixProfile hloc cLast rLast.val rLast.isLt).trans
         (rectPrefixProfile_last (q.map Annot.letter) R t hqne)
@@ -1007,57 +946,19 @@ private theorem chessTiling_language : chessTiling.language = chessLang := by
     exists_eq_right]
   constructor
   · intro hloc
-    have hne : p.IsNonempty := by
-      by_contra hnot
+    have hne : p.IsNonempty := by_contra fun hnot => by
       obtain rfl := not_isNonempty_iff_eq_empty.1 hnot
       exact (isLocal_empty_iff.1 hloc).1 rfl
-    refine ⟨hne, chess_entry_eq hne ?_ ?_ ?_⟩
-    · have h0 := (hloc ⟨0, by omega⟩ ⟨0, by omega⟩).2.1 (p.bordered_top ⟨0, by omega⟩)
-        (p.bordered_top ⟨1, by omega⟩) (by dsimp only [window]; exact p.bordered_left _)
-      dsimp only [window] at h0
-      rw [bordered_at (r := ⟨0, hne.1⟩) (c := ⟨0, hne.2⟩) rfl rfl] at h0
-      exact Option.some.inj h0
-    · intro r hr c
-      exact (hloc ⟨r + 1, by omega⟩ ⟨c.val, by omega⟩).2.2.2 _ _
-        (p.bordered_interior ⟨r, by omega⟩ c) (p.bordered_interior ⟨r + 1, hr⟩ c)
-    · intro r c hc
-      exact (hloc ⟨r.val, by omega⟩ ⟨c + 1, by omega⟩).2.2.1 _ _
-        (p.bordered_interior r ⟨c, by omega⟩) (p.bordered_interior r ⟨c + 1, hc⟩)
+    refine ⟨hne, chess_entry_eq hne ?_
+      (fun r hr c => (hloc ⟨r + 1, by omega⟩ ⟨c.val, by omega⟩).2.2.2 _ _ (by grind) (by grind))
+      (fun r c hc => (hloc ⟨r.val, by omega⟩ ⟨c + 1, by omega⟩).2.2.1 _ _ (by grind) (by grind))⟩
+    have h0 := (hloc ⟨0, by omega⟩ ⟨0, by omega⟩).2.1 (by grind) (by grind) (by grind)
+    grind
   · rintro ⟨hp, hentry⟩ r c
-    refine ⟨window_ne_allBorder_of_isNonempty hp r c, ?_, ?_, ?_⟩
-    · intro htl htr hbl
-      dsimp only [window] at htl htr hbl
-      have h1 := bordered_eq_none_iff.1 htl
-      have h2 := bordered_eq_none_iff.1 htr
-      have h3 := bordered_eq_none_iff.1 hbl
-      dsimp only at h1 h2 h3
-      have hr0 : r.val = 0 := by
-        have := r.isLt
-        have := hp.1
-        have := hp.2
-        omega
-      have hc0 : c.val = 0 := by
-        have := c.isLt
-        have := hp.1
-        have := hp.2
-        omega
-      have hbr : p.bordered ⟨r.val + 1, by omega⟩ ⟨c.val + 1, by omega⟩ =
-          some (p.entry ⟨0, hp.1⟩ ⟨0, hp.2⟩) := bordered_at (by dsimp; omega) (by dsimp; omega)
-      simp [window, hbr, hentry]
-    · intro a b ha hb
-      dsimp only [window] at ha hb
-      obtain ⟨_, hc1, hc2, rfl, rfl⟩ := bordered_pair_horiz ha hb
-      intro h
-      have h' := iff_of_eq (congrArg (· = true) h)
-      simp only [hentry, decide_eq_true_eq] at h'
-      omega
-    · intro a b ha hb
-      dsimp only [window] at ha hb
-      obtain ⟨hr1, hr2, _, rfl, rfl⟩ := bordered_pair_vert ha hb
-      intro h
-      have h' := iff_of_eq (congrArg (· = true) h)
-      simp only [hentry, decide_eq_true_eq] at h'
-      omega
+    refine ⟨window_ne_allBorder_of_isNonempty hp r c,
+      fun htl htr hbl => by grind,
+      fun a b ha hb h => by grind,
+      fun a b ha hb h => by grind⟩
 
 /-- Exercise `REC → EMSO` on `chessLang`: accepts `singleTrue` and `checker2x2`, rejects
 `Picture.empty Bool` and `allTrue2x2`. -/
@@ -1118,19 +1019,12 @@ private theorem realize_chessFOSentence (p : Picture Bool) :
         ⟨fun h => hEq.symm.trans h, fun h => hEq.trans h⟩
   · rintro ⟨hp, hentry⟩
     refine ⟨⟨⟨fun _ => ⟨⟨0, hp.1⟩, ⟨0, hp.2⟩⟩, trivial⟩, fun v ⟨hR, hC⟩ => ?_⟩, fun v hv hiff => ?_⟩
-    · have hr0 : (v 0).row.val = 0 := by
-        by_contra hne
-        exact hR ⟨⟨(v 0).row.val - 1, by have := (v 0).row.isLt; omega⟩, (v 0).col⟩
-          ⟨by dsimp; omega, rfl⟩
-      have hc0 : (v 0).col.val = 0 := by
-        by_contra hne
-        exact hC ⟨(v 0).row, ⟨(v 0).col.val - 1, by have := (v 0).col.isLt; omega⟩⟩
-          ⟨rfl, by dsimp; omega⟩
+    · have hr0 : (v 0).row.val = 0 := by_contra fun hne =>
+        hR ⟨⟨(v 0).row.val - 1, by grind⟩, (v 0).col⟩ ⟨by grind, rfl⟩
+      have hc0 : (v 0).col.val = 0 := by_contra fun hne =>
+        hC ⟨(v 0).row, ⟨(v 0).col.val - 1, by grind⟩⟩ ⟨rfl, by grind⟩
       simp [hentry, hr0, hc0]
-    · simp only [hentry, decide_eq_true_eq] at hiff
-      rcases hv with ⟨hr, hc⟩ | ⟨hr, hc⟩
-      · have := congrArg Fin.val hc; omega
-      · have := congrArg Fin.val hr; omega
+    · grind
 
 /-- Exercise `EMSO → REC` on `chessLang` and verify `{Picture.empty Bool}` is local, recognizable,
 and EMSO-definable. -/

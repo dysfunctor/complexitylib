@@ -286,7 +286,7 @@ theorem image_TQBF_mem_PSPACE : encQBF '' TQBF ∈ PSPACE encBits := by
   obtain ⟨e, he⟩ := exists_computableInO_evaluate
   obtain ⟨dc, _, hc⟩ := isCode_pt.exists_degree
   obtain ⟨dd, _, hd⟩ := decodeQBF_pt.exists_degree
-  have h := hc.inO.ite (he.comp hd.inO) (ComputableInO.const false)
+  have h := hc.inO.ite (he.comp hd.inO) (ComputableInOWithOutput.const false)
   refine mem_PSPACE_of_computableInO (h.mono_le (T' := _) (S' := fun w =>
       (w.length + 1) ^ dc + ((w.length + 1) ^ dd +
         (w.length + (encQBF .bot).length + 1) ^ e + w.length)) (fun _ => le_rfl) fun w => ?_) ?_

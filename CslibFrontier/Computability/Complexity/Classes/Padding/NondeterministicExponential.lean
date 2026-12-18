@@ -68,12 +68,13 @@ theorem polynomialPadded_mem_NTIME_two_pow_nthRoot {A : Set (List Bool)} {t k : 
     (by fun_prop : ComputableInPolyTime e encBits encUnary).exists_computableInO
   obtain ⟨Ce, de, hTe_le⟩ := hTe.exists_le
   have hguard := computableInO_polynomialPaddingGuard (p + 1)
-  have hℓ := hguard.ite (ComputableInO.unary_two_pow.comp heO)
-    (ComputableInO.const (encIn := encBits) (encMid := encUnary) 0)
-  have hV' := (hguard.comp (ComputableInO.fst encBits encBits)).ite
-    (hV.comp ((ComputableInO.undelimit.comp (ComputableInO.fst encBits encBits)).prod
-      (ComputableInO.snd encBits encBits)))
-    (ComputableInO.const (encIn := encProd encBits encBits) (encMid := encBool) false)
+  have hℓ := hguard.ite (ComputableInOWithOutput.unary_two_pow.comp heO)
+    (ComputableInOWithOutput.const (encIn := encBits) (encMid := encUnary) 0)
+  have hV' := (hguard.comp (ComputableInOWithOutput.fst encBits encBits)).ite
+    (hV.comp
+      ((ComputableInOWithOutput.undelimit.comp (ComputableInOWithOutput.fst encBits encBits)).prod
+      (ComputableInOWithOutput.snd encBits encBits)))
+    (ComputableInOWithOutput.const (encIn := encProd encBits encBits) (encMid := encBool) false)
   let Dq : ℕ := de + 2
   obtain ⟨N₀, hN₀⟩ :=
     eventually_atTop.mp (Nat.eventually_mul_pow_le_two_pow_nthRoot ht (14 + Ce) Dq)

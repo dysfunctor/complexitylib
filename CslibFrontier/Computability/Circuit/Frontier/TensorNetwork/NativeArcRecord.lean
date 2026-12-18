@@ -210,8 +210,8 @@ private theorem fetch_exec {w limit : ℕ} (a : Fin n × Fin (2 ^ j)) (b : BitSt
     let y := (A.base a).1
     ∃ z, ExecWithin w fetch x z 16 ∧ z.mem = x.mem ∧ Values a.1.val a.2.val (equivFin _ b).val
       y.val (equivFin _ (A.shift a)).val (step.geometry.color a.1).val (step.geometry.color y).val
-      (tagNumbers _ (step.geometry.offset a.1)).val
-      (tagNumbers _ (step.geometry.offset y)).val z := by
+      (BitString.zmodEquivFin _ (step.geometry.offset a.1)).val
+      (BitString.zmodEquivFin _ (step.geometry.offset y)).val z := by
   intro y
   let q := a.1.val * 2 ^ j + a.2.val
   let g := (equivFin _ b).val

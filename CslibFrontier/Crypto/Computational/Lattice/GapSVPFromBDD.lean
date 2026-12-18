@@ -17,6 +17,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.RationalElimination
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Computational.Lattice.BDD
+public import CslibFrontier.Crypto.Computational.Lattice.GapSVPHard
 public import CslibFrontier.Crypto.Computational.Lattice.ShortestVector
 public import CslibFrontier.Crypto.Computational.SIS.MR07Core.Grid
 public import CslibFrontier.Foundations.Data.Matrix.RowTable
@@ -38,8 +39,9 @@ import Mathlib.Data.List.GetD
 /-!
 # Strict-PPT `GapSVP` to `BDD` Reduction (Finite-Parameter Step toward `#1213`)
 
-This module defines the irrational-free structured multi-tape Turing-machine inputs (`BDDInput`,
-`GapSVPInput`) and provides a finite-parameter strict probabilistic polynomial-time (`IsPPTOn`)
+This module defines the irrational-free structured multi-tape Turing-machine input `BDDInput` (the
+`GapSVP` input `GapSVPInput` is in `CslibFrontier.Crypto.Computational.Lattice.GapSVPHard`) and
+provides a finite-parameter strict probabilistic polynomial-time (`IsPPTOn`)
 intermediate step toward `#1213` (not a registered asymptotic cited endpoint; cf.
 `CslibFrontier/Crypto/Computational/SIS/MR07Reduction.lean`). It defines a `k`-trial fine-grid
 Gaussian distance test (`Cslib.Crypto.gapSVPOfBDD`) mapping finite `GapSVP_γ` inputs to `BDD`
@@ -90,8 +92,6 @@ Given a `BDD` algorithm `A : BDDInput → ProbComp (List ℤ)`, a trial count `k
 ## Main definitions
 
 * `Cslib.Crypto.BDDInput`, `Cslib.Crypto.BDDInput.enc`: structured input and encoding for `BDD`.
-* `Cslib.Crypto.GapSVPInput`, `Cslib.Crypto.GapSVPInput.enc`: structured input and encoding for
-  `GapSVP`.
 * `Cslib.Crypto.gapSVPOfBDD`: finite-parameter `k`-trial fine-grid Gaussian distance test from
   `GapSVP_γ` inputs to `BDD` (step toward `#1213`).
 
@@ -159,29 +159,6 @@ enc_structure enc : BDDInput where
   distSq : encRat
 
 end BDDInput
-
-/-- Irrational-free structured input for the gap shortest vector problem (`GapSVP`): unary security
-parameter, row-major integer basis matrix (`IntTable`), and exact rational squared threshold
-`distSq`. -/
-structure GapSVPInput where
-  /-- Security parameter (encoded in unary). -/
-  secParam : ℕ
-  /-- Row-major integer basis matrix whose columns generate the lattice `L(B)`. -/
-  basisB : IntTable
-  /-- Exact rational squared threshold `d²`. -/
-  distSq : ℚ
-  deriving DecidableEq, Repr
-
-namespace GapSVPInput
-
-/-- Length-framed `enc_structure` bit-string layout for `GapSVPInput`: encodes the tuple
-`(secParam, basisB, distSq)` using `encUnary`, `IntTable.enc`, and `encRat` in order. -/
-enc_structure enc : GapSVPInput where
-  secParam : encUnary,
-  basisB : IntTable.enc,
-  distSq : encRat
-
-end GapSVPInput
 
 open scoped BDDInput GapSVPInput
 

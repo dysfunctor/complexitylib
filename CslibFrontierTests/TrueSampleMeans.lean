@@ -20,7 +20,7 @@ the prescribed positive product `1/6`.
 
 namespace CslibFrontierTests.TrueSampleMeans
 
-open Finset Matrix
+open Finset Matrix Cslib.LogSpaceDerandomization
 open scoped BigOperators
 
 private abbrev X (s : Bool) (_ : Fin 2) : Prop := s = true

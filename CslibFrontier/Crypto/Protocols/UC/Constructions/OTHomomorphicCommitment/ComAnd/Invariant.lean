@@ -2281,23 +2281,13 @@ private theorem stepBackdoor_deliver_unchanged (sF : HComAndState) (sender : Fin
     (∀ s, ((sF.stepBackdoor (.hcom ⟨sender, bq⟩)).2.hcom.bank s).aborted =
       (sF.hcom.bank s).aborted) ∧
     (sF.stepBackdoor (.hcom ⟨sender, bq⟩)).2.andSlots = sF.andSlots := by
-  cases bq with
-  | abort => exact (hnoab rfl).elim
-  | queryCommit _ | queryOpen _ =>
-    refine ⟨fun s => ?_, fun s => ?_, fun s => ?_, rfl⟩ <;>
-    · dsimp only [HComAndState.stepBackdoor, HCom2State.stepBackdoor]
-      by_cases e : s = sender
-      · subst e
-        simp [HComState.stepBackdoor]
-      · simp [e]
-  | deliverCommit _ | deliverOpen _ =>
-    refine ⟨fun s => ?_, fun s => ?_, fun s => ?_, rfl⟩ <;>
-    · dsimp only [HComAndState.stepBackdoor, HCom2State.stepBackdoor]
-      by_cases e : s = sender
-      · subst e
-        simp only [Function.update_self, HComState.stepBackdoor]
-        split_ifs <;> rfl
-      · simp [e]
+  refine ⟨fun s => HComAndState.stepBackdoor_bits _ _ s,
+    fun s => HComAndState.stepBackdoor_opened _ _ s, fun s => ?_, rfl⟩
+  dsimp only [HComAndState.stepBackdoor, HCom2State.stepBackdoor]
+  by_cases e : s = sender
+  · subst e
+    simpa using (sF.hcom.bank s).stepBackdoor_aborted_of_ne hnoab
+  · simp [e]
 
 private theorem stepBackdoor_deliver_unchanged_ite (sF : HComAndState) (sender : Fin 2)
     (bq : HComBackdoor) (hnoab : bq ≠ .abort) (p : Prop) [Decidable p] :

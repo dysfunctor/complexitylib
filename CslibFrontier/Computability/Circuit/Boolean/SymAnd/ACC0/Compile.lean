@@ -58,7 +58,7 @@ To certify the `2 ^ polylog(n + s)` multi-tape Turing machine cleanly without ha
 nested streaming loops, the compiler separates:
 
 1. **Unary budget materialization (`computableInO_pow2_unary`)**: `k ↦ 2 ^ k` from binary `encNat`
-   to unary `encUnary` by `k` doubling steps using `ComputableInO.iterate`.
+   to unary `encUnary` by `k` doubling steps using `ComputableInOWithOutput.iterate`.
 2. **Budget-capped polynomial-time compilation**: given `(c, U)` with unary budget `U`, build the
    binary-field power table over `𝔽_{2^(2ℓ+2)}`, represent each collapsed layer as a weighted list
    of strictly increasing slot-index subsets `(S, mult)` capped at length `U`, evaluate
@@ -261,23 +261,24 @@ private theorem iterate_double (k : ℕ) : (fun u : ℕ => u + u)^[k] 1 = 2 ^ k 
 /-- Materializing `2 ^ k` in unary (`encUnary`) from `k` in binary (`encNat`) runs in time
 `O((k + 1) * (2 ^ k + (k + 1) ^ 2))` and space `O(2 ^ k + k)` via `k` doubling passes. -/
 theorem computableInO_pow2_unary :
-    ComputableInO (fun k : ℕ => 2 ^ k) encNat encUnary
+    ComputableInOWithOutput (fun k : ℕ => 2 ^ k) encNat encUnary
       (fun k => (k + 1) * (2 ^ k + (k + 1) ^ 2))
       (fun k => 2 ^ k + k) := by
-  have hstep : ComputableInO (fun u : ℕ => u + u) encUnary encUnary
+  have hstep : ComputableInOWithOutput (fun u : ℕ => u + u) encUnary encUnary
       (fun u => u + u) (fun u => u + u) := by
-    have h0 : ComputableInO (fun u : ℕ => u + u) encUnary encUnary
+    have h0 : ComputableInOWithOutput (fun u : ℕ => u + u) encUnary encUnary
         (fun u => (encUnary u).length + (encUnary u).length)
         (fun u => (encUnary u).length + (encUnary u).length) :=
-      (ComputableInO.id' (encMid := encUnary)).append (g := fun u => u + u) (enc₂ := encUnary)
-        (ComputableInO.id' (encMid := encUnary))
+      (ComputableInOWithOutput.id' (encMid := encUnary)).append (g := fun u => u + u)
+        (enc₂ := encUnary)
+        (ComputableInOWithOutput.id' (encMid := encUnary))
         fun u => by simp only [encUnary_apply, List.replicate_append_replicate]
     simpa only [encUnary_apply, List.length_replicate] using h0
   have hpow_le : ∀ k j, j ≤ k → 2 ^ j + 2 ^ j ≤ 2 * 2 ^ k := fun k j hj => by
     have := Nat.pow_le_pow_right (by decide : 0 < 2) hj; omega
-  have hit := ComputableInO.iterate
-    (hn := ComputableInO.id' (encMid := encNat))
-    (hinit := ComputableInO.const (encIn := encNat) (encMid := encUnary) 1)
+  have hit := ComputableInOWithOutput.iterate
+    (hn := ComputableInOWithOutput.id' (encMid := encNat))
+    (hinit := ComputableInOWithOutput.const (encIn := encNat) (encMid := encUnary) 1)
     (hstep := hstep)
     (R := fun k => 2 * 2 ^ k) (Q := fun k => 2 * 2 ^ k) (B := fun k => 2 ^ k)
     (fun k j hj => by rw [iterate_double]; exact hpow_le k j hj)
@@ -2573,7 +2574,7 @@ theorem compileSymAndFixed_bounds (d : ℕ) {m : ℕ} (hm : 0 < m)
   have h := compileSymAndFixed_spec d hm c
   exact ⟨h.arity_eq, h.gate_length, h.gates_length_le, h.thresh_eq, h.mods_length_le, h.mods_le⟩
 
-/-- Shared `ComputableInO` envelope for budget-padded Beigel–Tarui compilers
+/-- Shared `ComputableInOWithOutput` envelope for budget-padded Beigel–Tarui compilers
 (`compileSymAndFixed` and `compileMultiSumFixed`). -/
 private theorem computableInO_compileFixed_core {α β : Type}
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
@@ -2582,13 +2583,14 @@ private theorem computableInO_compileFixed_core {α β : Type}
     (hcomp : ComputableInPolyTime compileWithBudgetFn (encProd encIn encUnary) encOut)
     (hbud_ge : ∀ c, 4 ≤ budgetFn c)
     (hbud_le : ∀ c, budgetFn c ≤ A * (Lfn c) ^ (K + 1)) :
-    ∃ C, ComputableInO (fun c => compileWithBudgetFn (c, 2 ^ budgetFn c)) encIn encOut
+    ∃ C, ComputableInOWithOutput (fun c => compileWithBudgetFn (c, 2 ^ budgetFn c)) encIn encOut
       (fun c => ((encIn c).length + 1) ^ C * 2 ^ (C * (Lfn c) ^ (K + 1)))
       (fun c => ((encIn c).length + 1) ^ C * 2 ^ (C * (Lfn c) ^ (K + 1))) := by
   obtain ⟨db, _, hbudDeg⟩ := hbud.exists_degree
   obtain ⟨dc, _, hcompDeg⟩ := hcomp.exists_degree
-  have hfull : ComputableInO (fun c => compileWithBudgetFn (c, 2 ^ budgetFn c)) encIn encOut _ _ :=
-    (hcompDeg.inO.comp ((ComputableInO.id' (encMid := encIn)).prod
+  have hfull :
+    ComputableInOWithOutput (fun c => compileWithBudgetFn (c, 2 ^ budgetFn c)) encIn encOut _ _ :=
+    (hcompDeg.inO.comp ((ComputableInOWithOutput.id' (encMid := encIn)).prod
       (computableInO_pow2_unary.comp hbudDeg.inO))).of_enc_eq fun _ => rfl
   let C := max db 1 + (dc + 4) * A + dc
   have hdom : ∀ (c : α) (pad : ℕ),
@@ -2649,7 +2651,7 @@ modulus `m`, `compileSymAndFixed d m` computes an encoding of the equivalent `SY
 circuit and its symmetric output gate parameters in time and space
 `O((|enc c| + 1) ^ C * 2 ^ (C * (⌊log₂ (c.1 + c.2.size)⌋ + 2) ^ (5 ^ (d * (m + 2)) + 1)))`. -/
 theorem computableInO_compileSymAndFixed (d m : ℕ) :
-    ∃ C, ComputableInO (compileSymAndFixed d m) (Unbounded.encExtCircuit 1)
+    ∃ C, ComputableInOWithOutput (compileSymAndFixed d m) (Unbounded.encExtCircuit 1)
       (encProd encSymAndInstance encSymOutParam)
       (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
         2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (5 ^ (d * (m + 2)) + 1)))
@@ -2706,7 +2708,7 @@ Lemma 4.1): for every fixed depth bound `d` and modulus `m`, `compileToSymAnd d 
 encoding of `c.2.toSymAnd m` (for all `c` with `c.2.depth ≤ d`) in time and space
 `O((|enc c| + 1) ^ C * 2 ^ (C * (⌊log₂ (c.1 + c.2.size)⌋ + 2) ^ (5 ^ (d * (m + 2)) + 1)))`. -/
 theorem computableInO_compileToSymAnd (d m : ℕ) :
-    ∃ C, ComputableInO (compileToSymAnd d m) (Unbounded.encExtCircuit 1)
+    ∃ C, ComputableInOWithOutput (compileToSymAnd d m) (Unbounded.encExtCircuit 1)
       (encProd encSymAndInstance encSymOutParam)
       (fun c => ((Unbounded.encExtCircuit 1 c).length + 1) ^ C *
         2 ^ (C * (Nat.log 2 (c.1 + c.2.size) + 2) ^ (5 ^ (d * (m + 2)) + 1)))
@@ -3223,7 +3225,7 @@ theorem decodeCount_compileMultiSumFixed (d : ℕ) {m : ℕ} (hm : 0 < m) (c : M
 `d` and modulus `m`, `compileMultiSumFixed d m` runs in time and space
 `O((|enc c| + 1) ^ C₀ * 2 ^ (C₀ * (⌊log₂(n + M + g + 2)⌋ + 2) ^ (5 ^ (d * (m + 2)) + 1)))`. -/
 theorem computableInO_compileMultiSumFixed (d m : ℕ) :
-    ∃ C₀ : ℕ, ComputableInO (compileMultiSumFixed d m) encMultiOutACC0
+    ∃ C₀ : ℕ, ComputableInOWithOutput (compileMultiSumFixed d m) encMultiOutACC0
       (encProd encSymAndInstance encSymCountParam)
       (fun c => ((encMultiOutACC0 c).length + 1) ^ C₀ *
         2 ^ (C₀ * (Nat.log 2 (c.numInputs + c.numOutputs + c.circuit.size + 2) + 2) ^

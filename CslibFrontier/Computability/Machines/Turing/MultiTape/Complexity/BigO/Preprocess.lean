@@ -20,12 +20,14 @@ A computation within time `2 ^ E` times a polynomial in the length of its input 
 polynomial space keeps bounds of this form when its input is first computed by a polynomial-time
 map: the map takes polynomial time, and the length of its value is polynomial in the length of the
 original input, so the polynomial factors compose
-(`Turing.MultiTapeTM.ComputableInO.comp_polyTime`). Subexponential counters on encoded instances
+(`Turing.MultiTapeTM.ComputableInOWithOutput.comp_polyTime`). Subexponential counters on encoded
+instances
 thereby transfer along polynomial-time reductions from other encodings.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.comp_polyTime`: polynomial-time preprocessing keeps a time
+* `Turing.MultiTapeTM.ComputableInOWithOutput.comp_polyTime`: polynomial-time preprocessing keeps a
+  time
   bound `2 ^ E` times a polynomial and a polynomial space bound.
 -/
 
@@ -40,11 +42,12 @@ variable {α β γ : Type} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool
 on the values of a polynomial-time map `g`, within time `2 ^ E a` times a polynomial in the length
 of `g a` and within space polynomial in that length, then `f ∘ g` runs within time `2 ^ E a` times
 a polynomial in the length of `a`, and within polynomial space. -/
-theorem ComputableInO.comp_polyTime {f : β → γ} {g : α → β} {T S : β → ℕ} {E : α → ℕ}
-    {e b : ℕ} (hf : ComputableInO f encMid encOut T S) (hg : ComputableInPolyTime g encIn encMid)
+theorem ComputableInOWithOutput.comp_polyTime {f : β → γ} {g : α → β} {T S : β → ℕ} {E : α → ℕ}
+    {e b : ℕ} (hf : ComputableInOWithOutput f encMid encOut T S)
+      (hg : ComputableInPolyTime g encIn encMid)
     (hT : ∀ a, T (g a) ≤ 2 ^ E a * ((encMid (g a)).length + 1) ^ e)
     (hS : ∀ a, S (g a) ≤ ((encMid (g a)).length + 1) ^ b) :
-    ∃ e' b' : ℕ, ComputableInO (fun a => f (g a)) encIn encOut
+    ∃ e' b' : ℕ, ComputableInOWithOutput (fun a => f (g a)) encIn encOut
       (fun a => 2 ^ E a * ((encIn a).length + 1) ^ e')
       (fun a => ((encIn a).length + 1) ^ b') := by
   obtain ⟨d, e₀, hdeg⟩ := hg.exists_degree

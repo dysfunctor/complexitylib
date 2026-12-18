@@ -58,30 +58,9 @@ example : Rank 3 (full 2 2 : Cslib.Tensor ℚ _ _ _) :=
 example : Rank 3 (mid 2 2 : Cslib.Tensor ℚ _ _ _) :=
   rank_mid 2 2
 
-/-- The left factors of Strassen's seven products `M₁, …, M₇`, on the entries `a i j`. -/
-private def strassenLeft : Fin 7 → Fin 2 → Fin 2 → ℚ :=
-  ![![![1, 0], ![0, 1]], ![![0, 0], ![1, 1]], ![![1, 0], ![0, 0]], ![![0, 0], ![0, 1]],
-    ![![1, 1], ![0, 0]], ![![-1, 0], ![1, 0]], ![![0, 1], ![0, -1]]]
-
-/-- The right factors of Strassen's seven products, on the entries `b j k`. -/
-private def strassenRight : Fin 7 → Fin 2 → Fin 2 → ℚ :=
-  ![![![1, 0], ![0, 1]], ![![1, 0], ![0, 0]], ![![0, 1], ![0, -1]], ![![-1, 0], ![1, 0]],
-    ![![0, 0], ![0, 1]], ![![1, 1], ![0, 0]], ![![0, 0], ![1, 1]]]
-
-/-- The coefficients of `M₁, …, M₇` in the four entries of the product. -/
-private def strassenOut : Fin 2 → Fin 2 → Fin 7 → ℚ :=
-  ![![![1, 0, 0, 1, -1, 0, 1], ![0, 0, 1, 0, 1, 0, 0]],
-    ![![0, 1, 0, 1, 0, 0, 0], ![1, -1, 1, 0, 0, 1, 0]]]
-
-/-- **Strassen's algorithm** ([Strassen][Strassen1969]): `2 × 2` matrices multiply with `7`
-multiplications, one below the trivial `8`. -/
-example : Rank 7 (mm 2 2 2 : Cslib.Tensor ℚ _ _ _) := by
-  refine ⟨Matrix.of fun t p => strassenLeft t p.1 p.2, Matrix.of fun t p => strassenRight t p.1 p.2,
-    Matrix.of fun p t => strassenOut p.1 p.2 t, ?_⟩
-  ext ⟨a₁, a₂⟩ ⟨b₁, b₂⟩ ⟨c₁, c₂⟩
-  rw [restrict_unit]
-  fin_cases a₁ <;> fin_cases a₂ <;> fin_cases b₁ <;> fin_cases b₂ <;> fin_cases c₁ <;>
-    fin_cases c₂ <;> simp [Fin.sum_univ_succ, strassenLeft, strassenRight, strassenOut]
+/-- The seven products already suffice over the rationals. -/
+example : Rank 7 (mm 2 2 2 : Cslib.Tensor ℚ _ _ _) :=
+  rank_seven_mm_two_iff.mpr (AddGroup.isAddUnit _)
 
 /-- The primal packing at `a = b = 1`, `c = 2`, `t = 1` (`c t = 2 ≥ a + 2 b - 1 = 2`): three
 full products and one middle product of length-one polynomials from two full products

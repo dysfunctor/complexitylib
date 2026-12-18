@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BinaryColumn
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeBoundaryDescription
 public import CslibFrontier.Computability.WordRAM.BoundedWordScan
 public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords.Checked

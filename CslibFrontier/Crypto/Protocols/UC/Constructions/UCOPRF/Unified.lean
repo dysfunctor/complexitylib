@@ -46,7 +46,7 @@ The real-side coupling (`eval_realFn_eq_unified`), exact corrupted-server equali
 (`advantage_oprf_le_bad`) are proved in
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCOPRF/RealUnified.lean`, while downstream
 honest-server Gap-CDH / one-more Gap-DH reductions (`C = ∅`, `C = {1}`) and strict
-machine PPT remain tracked in `#8377`, `#5293`, and `#6043`.
+machine PPT remain tracked in `#8377`, `#5293`, and `#11047`.
 
 ## Main definitions
 

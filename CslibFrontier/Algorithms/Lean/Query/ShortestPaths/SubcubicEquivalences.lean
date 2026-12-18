@@ -28,9 +28,9 @@ realization with charged data movement and bit-length-aware costs remains open i
   `HasNegTriangle A B C` for arbitrary unbounded `MinTropical (WithTop ℤ)` matrices using **1 call**
   to a `2n × 2n` `(min, +)` verification subroutine. Missing edges `C i j = ⊤` are handled cleanly
   without `-∞` via the dynamic finite threshold `K = minFinite A + minFinite B - 1 < (A * B) i j`.
-* **Symmetric Metricity (`IsMetricMatrix`) & Reductions** (intermediate `FreeM Q` call-count steps
+* **Symmetric Metricity (`IsPseudoEMetricMatrix`) & Reductions** (intermediate `FreeM Q` steps
   after [VassilevskaWilliamsWilliams2018]):
-  - `Cslib.Query.metricityViaMinPlusVerify`: decides `IsMetricMatrix D` with **1 call** to
+  - `Cslib.Query.metricityViaMinPlusVerify`: decides `IsPseudoEMetricMatrix D` with **1 call** to
     `verify D D D` (plus uncharged symmetry / zero-diagonal checks).
   - `Cslib.Query.negTriViaMetricity`: decides `HasNegTriangle A B C` for arbitrary unbounded
     `MinTropical (WithTop ℤ)` matrices with **1 call** to a `3n × 3n` metricity subroutine,
@@ -62,8 +62,8 @@ comparisons of `D + CAB` and `As + ABA` explicitly.
 
 ## Main definitions
 
-* `Cslib.Algorithms.ShortestPaths.IsMetricMatrix`: symmetric, zero-diagonal matrix satisfying the
-  triangle inequality over `MinTropical (WithTop ℤ)`.
+* `Cslib.Algorithms.ShortestPaths.IsPseudoEMetricMatrix`: symmetric, zero-diagonal matrix
+  satisfying the triangle inequality over `MinTropical (WithTop ℤ)`.
 * `Cslib.Query.minPlusVerifyViaMinPlus`: `(min, +)` verification from one `(min, +)` product.
 * `Cslib.Query.negTriViaMinPlusVerify`: `FreeM Q` reduction `NegTri ≤_3 MinPlusVerify`.
 * `Cslib.Query.metricityViaMinPlusVerify`: `FreeM Q` reduction `SymMetricity ≤_3 MinPlusVerify`.
@@ -100,17 +100,18 @@ namespace Cslib.Algorithms.ShortestPaths
 
 /-! ### Metric matrices (`SymMetricity`) -/
 
-/-- A weight matrix `D` over `MinTropical (WithTop ℤ)` is a *metric matrix* if it is symmetric,
-has zero diagonal (`D i i = 1`, i.e., `untrop (D i i) = 0`), and satisfies the triangle
+/-- A weight matrix `D` over `MinTropical (WithTop ℤ)` defines an extended pseudometric if it is
+symmetric, has zero diagonal (`D i i = 1`, i.e., `untrop (D i i) = 0`), and satisfies the triangle
 inequality `untrop (D i j) ≤ untrop (D i k) + untrop (D k j)` for all `i, j, k`
-[VassilevskaWilliamsWilliams2018, §5]. -/
-@[expose] def IsMetricMatrix {I : Type*} (D : Matrix I I (MinTropical (WithTop ℤ))) : Prop :=
+[VassilevskaWilliamsWilliams2018, §5]. Distinct indices may have distance zero or infinity.
+This is the convention used throughout the `SymMetricity` reductions. -/
+@[expose] def IsPseudoEMetricMatrix {I : Type*} (D : Matrix I I (MinTropical (WithTop ℤ))) : Prop :=
   (∀ i j, D i j = D j i) ∧
   (∀ i, D i i = 1) ∧
   (∀ i j k, untrop (D i j) ≤ untrop (D i k) + untrop (D k j))
 
 instance {I : Type*} [Fintype I] (D : Matrix I I (MinTropical (WithTop ℤ))) :
-    Decidable (IsMetricMatrix D) :=
+    Decidable (IsPseudoEMetricMatrix D) :=
   decidable_of_iff
     ((∀ i j, untrop (D i j) = untrop (D j i)) ∧
       (∀ i, untrop (D i i) = 0) ∧
@@ -123,9 +124,9 @@ instance {I : Type*} [Fintype I] (D : Matrix I I (MinTropical (WithTop ℤ))) :
         fun i => (congrArg untrop (h2 i)).trans untrop_one, h3⟩⟩
 
 /-- A zero-diagonal matrix satisfies the triangle inequality iff `D * D = D` in `MinTropical`. -/
-theorem isMetricMatrix_iff_mul_self {I : Type*} [Fintype I]
+theorem isPseudoEMetricMatrix_iff_mul_self {I : Type*} [Fintype I]
     (D : Matrix I I (MinTropical (WithTop ℤ))) :
-    IsMetricMatrix D ↔ (∀ i j, D i j = D j i) ∧ (∀ i, D i i = 1) ∧ D * D = D := by
+    IsPseudoEMetricMatrix D ↔ (∀ i j, D i j = D j i) ∧ (∀ i, D i i = 1) ∧ D * D = D := by
   constructor
   · rintro ⟨hsym, hdiag, htri⟩
     refine ⟨hsym, hdiag, Matrix.ext fun i j => le_antisymm ?_ ?_⟩
@@ -363,9 +364,9 @@ theorem eval_metricityViaMinPlusVerify {I : Type} [Fintype I] (oracle : {ι : Ty
       Matrix I I (MinTropical (WithTop ℤ)) → FreeM Q Bool}
     (hver : ∀ X Y Z, (verify X Y Z).eval oracle = true ↔ X * Y = Z)
     (D : Matrix I I (MinTropical (WithTop ℤ))) :
-    (metricityViaMinPlusVerify verify D).eval oracle = decide (IsMetricMatrix D) := by
+    (metricityViaMinPlusVerify verify D).eval oracle = decide (IsPseudoEMetricMatrix D) := by
   rw [metricityViaMinPlusVerify, FreeM.eval_bind, FreeM.eval_pure, Bool.eq_iff_iff]
-  simp only [Bool.and_eq_true, decide_eq_true_eq, hver, isMetricMatrix_iff_mul_self]
+  simp only [Bool.and_eq_true, decide_eq_true_eq, hver, isPseudoEMetricMatrix_iff_mul_self]
   constructor
   · rintro ⟨hmul, hsym, hdiag⟩
     exact ⟨fun i j => untrop_injective (hsym i j),
@@ -538,12 +539,12 @@ private lemma metricShiftVal_02 {n : ℕ} (M' : ℤ)
       match untrop (C i j) with | ⊤ => 17 * M' | (c : ℤ) => 20 * M' - c := by
   simp [metricShiftVal]
 
-private lemma isMetricMatrix_metricShiftMatrix_iff {n : ℕ} {M : ℕ} {M' : ℤ}
+private lemma isPseudoEMetricMatrix_metricShiftMatrix_iff {n : ℕ} {M : ℕ} {M' : ℤ}
     (hM1 : 1 ≤ M') (hMM' : (M : ℤ) ≤ M')
     {A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))}
     (hA : FiniteEntriesBounded A M) (hB : FiniteEntriesBounded B M)
     (hC : FiniteEntriesBounded C M) :
-    IsMetricMatrix (metricShiftMatrix M' A B C) ↔ ¬ HasNegTriangle A B C := by
+    IsPseudoEMetricMatrix (metricShiftMatrix M' A B C) ↔ ¬ HasNegTriangle A B C := by
   have hsym : ∀ p q, metricShiftMatrix M' A B C p q = metricShiftMatrix M' A B C q p := by
     intro p q
     simp only [metricShiftMatrix, Matrix.of_apply, metricShiftVal_symm]
@@ -567,7 +568,7 @@ private lemma isMetricMatrix_metricShiftMatrix_iff {n : ℕ} {M : ℕ} {M' : ℤ
       simp only [metricShiftMatrix, Matrix.of_apply, untrop_trop, ← WithTop.coe_add,
         WithTop.coe_le_coe]
       exact h _ _ _
-  rw [IsMetricMatrix, htri_iff]
+  rw [IsPseudoEMetricMatrix, htri_iff]
   simp only [hsym, hdiag, implies_true, true_and]
   constructor
   · intro htri ⟨i, j, k, hneg⟩
@@ -695,7 +696,7 @@ def negTriViaMetricity {n : ℕ}
 [VassilevskaWilliamsWilliams2018] (not a Word-RAM running-time theorem; `#3076`). -/
 theorem eval_negTriViaMetricity {n : ℕ} (oracle : {ι : Type} → Q ι → ι)
     {metricity : Matrix (Fin (3 * n)) (Fin (3 * n)) (MinTropical (WithTop ℤ)) → FreeM Q Bool}
-    (hmet : ∀ D, (metricity D).eval oracle = true ↔ IsMetricMatrix D)
+    (hmet : ∀ D, (metricity D).eval oracle = true ↔ IsPseudoEMetricMatrix D)
     (A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :
     (negTriViaMetricity metricity A B C).eval oracle = decide (HasNegTriangle A B C) := by
   rw [negTriViaMetricity, FreeM.eval_bind, FreeM.eval_pure]
@@ -707,8 +708,8 @@ theorem eval_negTriViaMetricity {n : ℕ} (oracle : {ι : Type} → Q ι → ι)
     (finiteEntriesBounded_maxAbsFinite B).mono ((le_max_left _ _).trans (le_max_right _ _))
   have hC : FiniteEntriesBounded C M :=
     (finiteEntriesBounded_maxAbsFinite C).mono ((le_max_right _ _).trans (le_max_right _ _))
-  have hiff : IsMetricMatrix (metricShiftMatrix M' A B C) ↔ ¬ HasNegTriangle A B C :=
-    isMetricMatrix_metricShiftMatrix_iff (le_max_right (M : ℤ) 1)
+  have hiff : IsPseudoEMetricMatrix (metricShiftMatrix M' A B C) ↔ ¬ HasNegTriangle A B C :=
+    isPseudoEMetricMatrix_metricShiftMatrix_iff (le_max_right (M : ℤ) 1)
       (le_max_left (M : ℤ) 1) hA hB hC
   rw [Bool.eq_iff_iff]
   simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, decide_eq_true_eq, hmet, hiff, not_not]
@@ -1564,7 +1565,7 @@ Word-RAM running-time theorem; `#3076`): correctness of `(min, +)` product via s
 computing `A * B` whenever the finite entries of `A * B` lie in `[-W, W]`. -/
 theorem eval_minPlusViaMetricity (oracle : {ι : Type} → Q ι → ι)
     {metricity : (m : ℕ) → Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ)) → FreeM Q Bool}
-    (hmet : ∀ m D, (metricity m D).eval oracle = true ↔ IsMetricMatrix D)
+    (hmet : ∀ m D, (metricity m D).eval oracle = true ↔ IsPseudoEMetricMatrix D)
     {W n : ℕ} {A B : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))}
     (hAB : FiniteEntriesBounded (A * B) W) :
     (minPlusViaNegTri (fun m => negTriViaMetricity (metricity (3 * m))) W A B).eval oracle =
@@ -1641,7 +1642,7 @@ metricity, computing shortest distances of every graph `G` satisfying
 `NoNegCycle G ∧ FiniteEntriesBounded G M` with binary-search bound `W = (n - 1) * M`. -/
 theorem isShortestDistances_apspViaMetricity (oracle : {ι : Type} → Q ι → ι)
     {metricity : (m : ℕ) → Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ)) → FreeM Q Bool}
-    (hmet : ∀ m D, (metricity m D).eval oracle = true ↔ IsMetricMatrix D)
+    (hmet : ∀ m D, (metricity m D).eval oracle = true ↔ IsPseudoEMetricMatrix D)
     {M n : ℕ} {G : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))}
     (hG : NoNegCycle G) (hM : FiniteEntriesBounded G M) :
     IsShortestDistances G

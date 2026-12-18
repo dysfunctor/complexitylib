@@ -24,7 +24,7 @@ the space of the machine.
 
 The local edge routine uses one supplied input symbol, forces blank at the native boundary cells,
 and otherwise performs deterministic arithmetic in linear workspace in the binary radix, length
-and vertex IDs. Its `ComputableInSpace` certificate is for an actual native multi-tape
+and vertex IDs. Its `ComputableInSpaceWithOutput` certificate is for an actual native multi-tape
 machine. The graph-to-source correctness theorem applies without a source halting assumption.
 
 ## Main definitions

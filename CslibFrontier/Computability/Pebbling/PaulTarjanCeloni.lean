@@ -1187,36 +1187,6 @@ private lemma choose_pred_le_choose {n k : ℕ} (hk : 1 ≤ k) (h2k : 2 * k ≤ 
       _ = k * Nat.choose n k := Nat.mul_comm _ _
   exact Nat.le_of_mul_le_mul_left hle (by omega)
 
-private lemma exists_bipartite_expander (L R deg s t : ℕ) (hs : s ≤ L) (ht : 1 ≤ t) (htR : t ≤ R)
-    (hineq : Nat.choose L s * Nat.choose R (t - 1) * (t - 1) ^ (deg * s) < R ^ (deg * s)) :
-    ∃ f : Fin L → Fin deg → Fin R,
-      ∀ S : Finset (Fin L), s ≤ S.card →
-        t ≤ (S.biUnion fun x => Finset.univ.image (f x)).card := by
-  classical
-  let Ω := Fin L → Fin deg → Fin R
-  have hRpos : 0 < R := by omega
-  have hallBad_card :
-      (Cslib.Bipartite.badMaps L R deg s (t - 1)).card < (Finset.univ : Finset Ω).card := by
-    have h1 := Cslib.Bipartite.card_badMaps_le L R deg s (t - 1)
-    have h2 : L.choose s * R.choose (t - 1) * ((t - 1) ^ (deg * s) * R ^ (deg * (L - s))) <
-        R ^ (deg * s) * R ^ (deg * (L - s)) := by
-      rw [← mul_assoc]
-      exact Nat.mul_lt_mul_of_pos_right hineq (pow_pos hRpos _)
-    have h3 : R ^ (deg * s) * R ^ (deg * (L - s)) = (Finset.univ : Finset Ω).card := by
-      have hcardΩ : (Finset.univ : Finset Ω).card = R ^ (deg * L) := by simp [Ω, ← pow_mul]
-      rw [hcardΩ, ← pow_add, ← mul_add, show s + (L - s) = L by omega]
-    omega
-  obtain ⟨f, _, hf_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hallBad_card
-  refine ⟨f, fun S hSc => ?_⟩
-  by_contra hlt
-  obtain ⟨S', hS'sub, hS'card⟩ := Finset.exists_subset_card_eq hSc
-  have hle_S' : (S'.biUnion fun x => Finset.univ.image (f x)).card ≤ t - 1 :=
-    (Finset.card_le_card (Finset.biUnion_subset_biUnion_of_subset_left _ hS'sub)).trans (by omega)
-  obtain ⟨T, hTsub, hTcard⟩ :=
-    Finset.exists_superset_card_eq hle_S' (by simp [Fintype.card_fin]; omega)
-  exact hf_not (Cslib.Bipartite.mem_badMaps.2 ⟨S', hS'card, T, hTcard, fun x hx b =>
-    hTsub (Finset.mem_biUnion.2 ⟨x, hx, Finset.mem_image.2 ⟨b, Finset.mem_univ _, rfl⟩⟩)⟩)
-
 private lemma bipartite_expander_ineq {L0 R0 deg s0 t0 p : ℕ}
     (hp : 1 ≤ p) (hs0 : 1 ≤ s0) (ht0 : 1 ≤ t0) (htR : 2 * t0 ≤ R0)
     (hbase : (3 * L0) ^ s0 * (3 * R0) ^ t0 * t0 ^ (deg * s0) <
@@ -1313,7 +1283,11 @@ private lemma exists_in_expander (d : ℕ) :
       show (96 : ℕ) = 3 * 2 ^ 5 by decide, show (20 : ℕ) = 5 * 2 ^ 2 by decide] using
       exists_in_expander_base 2 3 5 rfl rfl rfl
   have hineq := bipartite_expander_ineq hp (by decide) (by decide) (by decide) hbase
-  exact exists_bipartite_expander _ _ 16 _ _ (by omega) (by omega) (by omega) hineq
+  obtain ⟨f, hf⟩ := Cslib.Bipartite.exists_bipartite_expander (256 * 2 ^ d)
+    (512 * 2 ^ d) 16 (20 * 2 ^ d) (96 * 2 ^ d - 1) (by omega) hineq
+  refine ⟨f, fun S hS => ?_⟩
+  have := hf S hS
+  omega
 
 private lemma exists_out_expander_base (b2 b3 b13 : ℕ)
     (hb2 : b2 = 2) (hb13 : b13 = 13)
@@ -1353,7 +1327,11 @@ private lemma exists_out_expander (d : ℕ) :
       show (26 : ℕ) = 13 * 2 by decide, show (8 : ℕ) = 2 ^ 3 by decide] using
       exists_out_expander_base 2 3 13 rfl rfl hmul
   have hineq := bipartite_expander_ineq hp (by decide) (by decide) (by decide) hbase
-  exact exists_bipartite_expander _ _ 8 _ _ (by omega) (by omega) (by omega) hineq
+  obtain ⟨f, hf⟩ := Cslib.Bipartite.exists_bipartite_expander (512 * 2 ^ d)
+    (256 * 2 ^ d) 8 (8 * 2 ^ d) (26 * 2 ^ d - 1) (by omega) hineq
+  refine ⟨f, fun S hS => ?_⟩
+  have := hf S hS
+  omega
 
 private structure PebblingTrace {V : Type*} [DecidableEq V] (G : Digraph V) where
   len : ℕ

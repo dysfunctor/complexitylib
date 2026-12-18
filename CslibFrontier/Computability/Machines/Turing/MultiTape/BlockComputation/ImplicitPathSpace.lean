@@ -27,12 +27,12 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.ImplicitPath
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 private theorem fixedList {α β ι : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool)
     (items : List ι) (f : ι → α → β)
-    (hf : ∀ i, ComputableInSpace (f i) encA encB (fun a => (encA a).length)) :
-    ComputableInSpace (fun a => items.map (fun i => f i a)) encA (encList encB)
+    (hf : ∀ i, ComputableInSpaceWithOutput (f i) encA encB (fun a => (encA a).length)) :
+    ComputableInSpaceWithOutput (fun a => items.map (fun i => f i a)) encA (encList encB)
       (fun a => (encA a).length) := by
   induction items with
   | nil => exact budget_const []
@@ -53,13 +53,13 @@ enc_structure encWalkArgs : WalkArgs where
 
 /-- One fixed work-head provider is computed in native linear space. -/
 theorem provider_inSpace (k : ℕ) (p : Fin (k * 3)) :
-    ComputableInSpace (fun a => provider k a p) encProviderArgs encNat
+    ComputableInSpaceWithOutput (fun a => provider k a p) encProviderArgs encNat
       (fun a => (encProviderArgs a).length) := by
   let hd := finProdFinEquiv.symm p
   have := ScheduleRead.search_inSpace k (hd.1.val + 1)
   have := ScheduleRead.encSearchArgs_mk_budget
     (fst encNat encNat) (snd encNat encNat) (budget_const (encB := encNat) hd.2.val)
-  refine (by space : ComputableInSpace (fun a : ℕ × ℕ =>
+  refine (by space : ComputableInSpaceWithOutput (fun a : ℕ × ℕ =>
       if (ScheduleRead.search k (hd.1.val + 1) ⟨a.1, a.2, hd.2.val⟩).isSome then
         (ScheduleRead.search k (hd.1.val + 1) ⟨a.1, a.2, hd.2.val⟩).getD 0 + 1
       else 0) encProviderArgs encNat (fun a => (encProviderArgs a).length)).of_enc_eq ?_
@@ -72,7 +72,7 @@ theorem provider_inSpace (k : ℕ) (p : Fin (k * 3)) :
 
 /-- The provider family is fixed by the simulated machine, not by the runtime horizon. -/
 theorem providers_inSpace (k : ℕ) :
-    ComputableInSpace (providers k) encProviderArgs (encList encNat)
+    ComputableInSpaceWithOutput (providers k) encProviderArgs (encList encNat)
       (fun a => (encProviderArgs a).length) := by
   have h := fixedList encProviderArgs encNat (List.finRange (k * 3))
     (fun p a => provider k a p) (provider_inSpace k)
@@ -80,9 +80,10 @@ theorem providers_inSpace (k : ℕ) :
 
 /-- Child navigation uses only binary comparisons and the fixed provider family. -/
 theorem child_inSpace (k : ℕ) :
-    ComputableInSpace (child k) encChildArgs encNat (fun a => (encChildArgs a).length) := by
+    ComputableInSpaceWithOutput (child k) encChildArgs encNat (fun a => (encChildArgs a).length) :=
+      by
   have := providers_inSpace k
-  refine (by space : ComputableInSpace (fun a : Args =>
+  refine (by space : ComputableInSpaceWithOutput (fun a : Args =>
       if a.index = 0 then 0
       else if decide (a.index - 1 < a.horizon) && decide (a.child < k * 3 + 1) then
         if a.child = 0 then a.index - 1
@@ -96,7 +97,7 @@ theorem child_inSpace (k : ℕ) :
       simp [child, hn, hj]
 
 private theorem pathStep_inSpace (k : ℕ) :
-    ComputableInSpace (fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
+    ComputableInSpaceWithOutput (fun p : ((ℕ × ℕ) × ℕ) × ℕ =>
       child k ⟨p.1.1.1, p.1.1.2, p.1.2, p.2⟩)
       (encProd (encProd encProviderArgs encNat) encNat) encNat
       (fun p => (encProd (encProd encProviderArgs encNat) encNat p).length) := by
@@ -105,7 +106,7 @@ private theorem pathStep_inSpace (k : ℕ) :
 
 /-- Walking a stored path keeps only its decreasing binary interval cursor and fixed metadata. -/
 theorem walk_inSpace (k : ℕ) :
-    ComputableInSpace (walk k) encWalkArgs encNat (fun a => (encWalkArgs a).length) := by
+    ComputableInSpaceWithOutput (walk k) encWalkArgs encNat (fun a => (encWalkArgs a).length) := by
   have hstates (a : WalkArgs) (i : ℕ) (_hi : i ≤ a.path.length) :
       (encNat ((a.path.take i).foldl (fun n j => child k ⟨a.schedule, a.horizon, n, j⟩)
         a.horizon)).length ≤ (encNat a.horizon).length :=
@@ -118,7 +119,7 @@ theorem walk_inSpace (k : ℕ) :
     have hc := hstates a i hi.le
     have hm := length_le_encList_of_mem encNat (List.getElem_mem hi)
     enc_len [encWalkArgs_apply, encWalkArgsFields, encProviderArgs] at *
-  have hfold := ComputableInSpace.foldlWith
+  have hfold := ComputableInSpaceWithOutput.foldlWith
     (encIn := encWalkArgs) (encP := encProviderArgs) (encB := encNat)
     (encA := encNat) (encL := encList encNat)
     (par := fun a : WalkArgs => (a.schedule, a.horizon))

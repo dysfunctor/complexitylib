@@ -37,7 +37,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.InitializedEvaluator
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k s : ℕ} {Q : Type}
 
@@ -72,14 +72,14 @@ variable [Finite Q]
   encSum Initializer.encState (ConcreteEvaluator.encState (k := k) (Q := Q))
 
 /-- The handoff charges the actual selected header and constructed bank. -/
-theorem resume_inSpace : ComputableInSpace (resume (k := k) (Q := Q)) Initializer.encState
+theorem resume_inSpace : ComputableInSpaceWithOutput (resume (k := k) (Q := Q)) Initializer.encState
     ConcreteEvaluator.encState (fun a => (Initializer.encState a).length) := by
   have := Initializer.result_inSpace k
   unfold ConcreteEvaluator.encState
   space [resume]
 
 /-- Native entry computes selected metadata from actual binary arguments. -/
-theorem start_inSpace : ComputableInSpace (start (Q := Q) k s)
+theorem start_inSpace : ComputableInSpaceWithOutput (start (Q := Q) k s)
     ScheduleSearch.encStartArgs encState (fun a => (ScheduleSearch.encStartArgs a).length) := by
   have := Initializer.prepare_inSpace k s
   unfold encState
@@ -107,7 +107,7 @@ open Cslib.TreeEval.Ary.Packed in
 open scoped ScheduleSearch ConcreteSupplier RootDecision RawController RawController.Query
   RawController.Output in
 /-- Returned-bank extraction and header-only root classification are native. -/
-theorem outcome_inSpace (e : Q ≃ Fin s) : ComputableInSpace (outcome (k := k) e)
+theorem outcome_inSpace (e : Q ≃ Fin s) : ComputableInSpaceWithOutput (outcome (k := k) e)
     (encProd ScheduleSearch.encArgs encState) (encSilentOption encBool)
     (fun a => (encProd ScheduleSearch.encArgs encState a).length) := by
   have := Encoding.width_inSpace k s

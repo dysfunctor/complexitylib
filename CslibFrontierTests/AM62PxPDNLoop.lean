@@ -382,16 +382,28 @@ theorem loopImpedance_nominal {ℓ : ℕ → ℝ} (hℓ : ∀ g < 4, ℓ g = 3 /
   unfold impedance loopImpedance
   change -((pdnLTI.toSystem : LTISystem (Fin 49) (Fin 1) (Fin 1)).transferFunction
     (((2 * π * f : ℝ) : ℂ) * Complex.I) 0 0)⁻¹ = _
-  rw [pdnLTI.transferFunction_eq_sum_groups pdn_groupCheck
-      (isUnit_of_isExponentiallyStable pdnLTI_isExponentiallyStable _)]
+  have hunit := isUnit_of_isExponentiallyStable pdnLTI_isExponentiallyStable (2 * π * f)
+  have hg (i : Fin pdnGroups.length) (hne : pdnGroups[i].parts ≠ []) :=
+    pdnLTI.isUnit_model_of_groupCheck pdn_groupCheck hunit (List.getElem_mem i.isLt) hne
+  have hp0 := (isUnit_sub_seriesRLC_A_iff _ _ _ (by norm_num) (by norm_num) _).1
+    (hg ⟨0, by decide⟩ (by decide))
+  have hp1 := (isUnit_sub_seriesRL_A_iff _ _ (by norm_num) _).1
+    (hg ⟨1, by decide⟩ (by decide))
+  have hp2 := (isUnit_sub_seriesRLC_A_iff _ _ _ (by norm_num) (by norm_num) _).1
+    (hg ⟨2, by decide⟩ (by decide))
+  have hp3 := (isUnit_sub_seriesRLC_A_iff _ _ _ (by norm_num) (by norm_num) _).1
+    (hg ⟨3, by decide⟩ (by decide))
+  have hp4 := (isUnit_sub_seriesRLC_A_iff _ _ _ (by norm_num) (by norm_num) _).1
+    (hg ⟨4, by decide⟩ (by decide))
+  rw [pdnLTI.transferFunction_eq_sum_groups pdn_groupCheck hunit]
   simp only [pdnGroups, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
     List.length_cons, List.length_nil, Matrix.add_apply, Matrix.smul_apply, hD0,
     Matrix.map_apply, Matrix.zero_apply, map_zero, zero_add]
-  rw [seriesRLC_transferFunction _ _ _ (by norm_num) (by norm_num),
-    seriesRLC_transferFunction _ _ _ (by norm_num) (by norm_num),
-    seriesRLC_transferFunction _ _ _ (by norm_num) (by norm_num),
-    seriesRLC_transferFunction _ _ _ (by norm_num) (by norm_num),
-    seriesRL_transferFunction _ _ (by norm_num)]
+  rw [seriesRLC_transferFunction _ _ _ (by norm_num) (by norm_num) hp0,
+    seriesRLC_transferFunction _ _ _ (by norm_num) (by norm_num) hp2,
+    seriesRLC_transferFunction _ _ _ (by norm_num) (by norm_num) hp3,
+    seriesRLC_transferFunction _ _ _ (by norm_num) (by norm_num) hp4,
+    seriesRL_transferFunction _ _ (by norm_num) hp1]
   simp only [nsmul_eq_mul, admittance, capGroups, List.map_cons, List.map_nil, List.sum_cons,
     List.sum_nil,
     hℓ 0 (by norm_num), hℓ 1 (by norm_num), hℓ 2 (by norm_num), hℓ 3 (by norm_num)]

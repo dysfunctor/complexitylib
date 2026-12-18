@@ -520,13 +520,13 @@ private def checkFlattenedParents (env : Environment) (s : Name)
     let (linear, space, poly) ← liftMacroM <| Internal.linearDegreeViews degTerm
     let inO := app name s!"_{projection}_inO"
     elabCommand (← `($vis:visibility theorem $inO:ident $params* :
-      ComputableInO $fn $encRef $e $linE $linE := $linear))
+      ComputableInOWithOutput $fn $encRef $e $linE $linE := $linear))
     let budgetRule := app name s!"_{projection}_budget"
     elabCommand (← `($vis:visibility theorem $budgetRule:ident $params*
       {γ : Type} {encIn : γ ↪ List Bool} {S : γ → ℕ} {$g : γ → $S}
-      (h : ComputableInSpace $g encIn $encRef S) :
-      ComputableInSpace $compFn encIn $e S :=
-        ComputableInSpace.budget_comp_linear (f := $g) (g := $fn)
+      (h : ComputableInSpaceWithOutput $g encIn $encRef S) :
+      ComputableInSpaceWithOutput $compFn encIn $e S :=
+        ComputableInSpaceWithOutput.budget_comp_linear (f := $g) (g := $fn)
           $space h))
     let polyRule := app name s!"_{projection}_polyTime"
     elabCommand (← `($vis:visibility theorem $polyRule:ident $params*
@@ -627,7 +627,7 @@ private def checkFlattenedParents (env : Environment) (s : Name)
   for i in (List.range last).reverse do
     sumT ← `($(TN i) $x:ident + $sumT)
     sumS ← `($(SN i) $x:ident + $sumS)
-    prod ← `(ComputableInO.prod $(hN i) $prod)
+    prod ← `(ComputableInOWithOutput.prod $(hN i) $prod)
     prodPoly ← `(ComputableInPolyTime.prod $(hN i) $prodPoly)
   let args ← (Array.range n).mapM fun i => (`($(xN i) $x:ident) : CommandElabM Term)
   let appl ← liftMacroM <| nestCtor env s #[] paths fun q => args[paths.idxOf q]!
@@ -649,13 +649,13 @@ private def checkFlattenedParents (env : Environment) (s : Name)
     binders := binders.push (← `(bracketedBinder| {$(TN i) $(SN i) : $γ → ℕ}))
   for e in slots, i in Array.range n do
     binders := binders.push (← `(bracketedBinder|
-      ($(hN i) : ComputableInO $(← argFun i) $encIn $e $(TN i) $(SN i))))
+      ($(hN i) : ComputableInOWithOutput $(← argFun i) $encIn $e $(TN i) $(SN i))))
   let mkInO := app name "_mk_inO"
   elabCommand (← `($vis:visibility theorem $mkInO:ident
     $params* {$γ : Type}
     {$encIn : $γ ↪ List Bool} $binders* :
-    ComputableInO (fun $x => $appl) $encIn $encRef (fun $x => $sumT) fun $x => $sumS :=
-      ComputableInO.of_enc_eq $prod fun _ => rfl))
+    ComputableInOWithOutput (fun $x => $appl) $encIn $encRef (fun $x => $sumT) fun $x => $sumS :=
+      ComputableInOWithOutput.of_enc_eq $prod fun _ => rfl))
   funPropDecls := funPropDecls.push mkInO
   let mut polyBinders : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
   for j in [0:n] do
@@ -676,16 +676,16 @@ private def checkFlattenedParents (env : Environment) (s : Name)
     budgetBinders := budgetBinders.push (← xBinder j)
   for e in slots, j in Array.range n do
     budgetBinders := budgetBinders.push (← `(bracketedBinder|
-      ($(hN j) : ComputableInSpace $(← argFun j) $encIn $e $budget)))
+      ($(hN j) : ComputableInSpaceWithOutput $(← argFun j) $encIn $e $budget)))
   let mut budgetProd : Term := hN last
   for j in (List.range last).reverse do
-    budgetProd ← `(ComputableInSpace.budget_prod $(hN j) $budgetProd)
+    budgetProd ← `(ComputableInSpaceWithOutput.budget_prod $(hN j) $budgetProd)
   let mkBudget := app name "_mk_budget"
   elabCommand (← `($vis:visibility theorem $mkBudget:ident
     $params* {$γ : Type}
     {$encIn : $γ ↪ List Bool} {$budget : $γ → ℕ} $budgetBinders* :
-    ComputableInSpace (fun $x => $appl) $encIn $encRef $budget :=
-      ComputableInSpace.of_enc_eq $budgetProd fun _ => rfl))
+    ComputableInSpaceWithOutput (fun $x => $appl) $encIn $encRef $budget :=
+      ComputableInSpaceWithOutput.of_enc_eq $budgetProd fun _ => rfl))
   funPropDecls := funPropDecls.push mkBudget
   -- Register all `fun_prop` rules in one batched `attribute` command so dotted encoding names
   -- (e.g. `State.encoding`) scope to the enclosing namespace rather than the prefix namespace.

@@ -58,11 +58,11 @@ example : ComputableInPolyTime
 
 /-! ### Boundary check: binary exponents are not accepted by `rat_pow` -/
 
--- A binary exponent `k` on `encNat` can double output length `k` times and must fail `fun_prop`.
-example : True := by
+-- The numerator of 2^k has k + 1 bits, exponential in the binary input length of k.
+example : ComputableInPolyTime (fun p : ℚ × ℕ => p.1 ^ p.2) (encProd encRat encUnary) encRat := by
   fail_if_success
-    exact (by fun_prop :
-      ComputableInPolyTime (fun p : ℚ × ℕ => p.1 ^ p.2) (encProd encRat encNat) encRat)
-  trivial
+    have : ComputableInPolyTime (fun p : ℚ × ℕ => p.1 ^ p.2) (encProd encRat encNat) encRat := by
+      fun_prop
+  fun_prop
 
 end CslibFrontierTests.PolyTimeRat

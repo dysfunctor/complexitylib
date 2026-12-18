@@ -47,7 +47,7 @@ theorem SpaceConstructible.add {s₁ s₂ : ℕ → ℕ} (h₁ : SpaceConstructi
     (h₂ : SpaceConstructible s₂) : SpaceConstructible fun n => s₁ n + s₂ n := by
   obtain ⟨T₁, h₁⟩ := h₁.computableInO
   obtain ⟨T₂, h₂⟩ := h₂.computableInO
-  refine SpaceConstructible.of_computableInO 4 (ComputableInO.natAdd.comp (h₁.prod h₂))
+  refine SpaceConstructible.of_computableInO 4 (ComputableInOWithOutput.natAdd.comp (h₁.prod h₂))
     fun x => ?_
   have e₁ := length_encNat_le_self (s₁ x.length)
   have e₂ := length_encNat_le_self (s₂ x.length)

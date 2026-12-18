@@ -47,7 +47,7 @@ variable {α : Type} {enc : α ↪ List Bool} {encOp : Op ↪ List Bool} {P : α
 /-- Constant De Morgan formula `(Formula.const b).toCircuit` has a linear-space code
 specification. -/
 theorem formula_const (b : Bool)
-    (hn : ComputableInSpace n enc encNat fun a => (enc a).length) :
+    (hn : ComputableInSpaceWithOutput n enc encNat fun a => (enc a).length) :
     LinearSpaceCodeOn P (fun a _ => (Formula.const (n := n a) b).toCircuit) enc encOp :=
   formula_gate (σ := signature) arity_le_two (.const b) (fun _ _ => Fin.elim0) hn fun j => j.elim0
 
@@ -87,15 +87,15 @@ variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 /-- Computing a one-argument gate `(op, [a])` in `encGate` preserves a space budget. -/
 theorem unaryGate_inSpace (op : Op) {a : α → ℕ}
-    (ha : ComputableInSpace a encIn encNat Bs) :
-    ComputableInSpace (fun x => (op, [a x])) encIn encGate Bs := by
+    (ha : ComputableInSpaceWithOutput a encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => (op, [a x])) encIn encGate Bs := by
   space
 
 /-- Computing a two-argument gate `(op, [a, b])` in `encGate` preserves a space budget. -/
 theorem binaryGate_inSpace (op : Op) {a b : α → ℕ}
-    (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => (op, [a x, b x])) encIn encGate Bs := by
+    (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => (op, [a x, b x])) encIn encGate Bs := by
   space
 
 end Cslib.Circuits.Boolean

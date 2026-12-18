@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 public import CslibFrontier.Crypto.Protocols.MPC.RandomOT
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -48,12 +47,16 @@ differing from computational security in [Goldreich2004], Definitions 7.2.1 and 
 
 * `Cslib.Crypto.Protocols.MPC.otPrecompSchedule`, `Cslib.Crypto.Protocols.MPC.otPrecompMaskChoice`,
   `Cslib.Crypto.Protocols.MPC.otPrecompMaskPayload`, `Cslib.Crypto.Protocols.MPC.otPrecompRecover`,
-  `Cslib.Crypto.Protocols.MPC.otPrecompProtocol`, `Cslib.Crypto.Protocols.MPC.otPrecompSim`:
-  static semi-honest batched OT construction from ideal Random-OT and 4-coalition simulator.
+  `Cslib.Crypto.Protocols.MPC.otPrecompProtocol`, `Cslib.Crypto.Protocols.MPC.otPrecompView0`,
+  `Cslib.Crypto.Protocols.MPC.otPrecompView1`, `Cslib.Crypto.Protocols.MPC.otPrecompViews`,
+  `Cslib.Crypto.Protocols.MPC.otPrecompSim`: static semi-honest batched OT construction from
+  ideal Random-OT, party views, and 4-coalition simulator.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.otPrecompRecover_eq`: algebraic correctness of online un-masking.
+* `Cslib.Crypto.Protocols.MPC.evalWith_otPrecompProtocol_of_world`: evaluation formula of
+  `otPrecompProtocol k R` in an arbitrary `MultiOracleWorld (randomOTSpec k R)`.
 * `Cslib.Crypto.Protocols.MPC.output_otPrecompProtocol_of_mem_support`,
   `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_otPrecomp`: output correctness and full
   4-coalition static perfect semi-honest privacy of `otPrecompProtocol k R`.
@@ -137,7 +140,13 @@ def otPrecompProtocol (k : ℕ) (R : Type) [AddGroup R] :
   sampleCoins _ := pure ()
   steps := otPrecompSteps k R
 
-private def otPrecompView0 {k : ℕ} {R : Type}
+/-- `otPrecompProtocol k R` draws no private coins (`sampleCoins i = pure ()`). -/
+@[simp] theorem otPrecompProtocol_sampleCoins (k : ℕ) (R : Type) [AddGroup R] (i : Fin 2) :
+    (otPrecompProtocol k R).sampleCoins i = pure () := by
+  dsimp only [otPrecompProtocol]
+
+/-- Sender (`0`) online transcript view in `otPrecompProtocol`. -/
+@[expose] def otPrecompView0 {k : ℕ} {R : Type}
     (m r : Fin k → Bool → R) (d : Fin k → Bool) :
     PartyView ((batchOTSpec k R).Query ()) (fun _ => Unit) (otPrecompSchedule k R) 0 where
   input := m
@@ -147,7 +156,8 @@ private def otPrecompView0 {k : ℕ} {R : Type}
      (Round.deliverMessage (spec := randomOTSpec k R) (sender := 1) (receiver := 0) d 0,
       (fun h => by simp at h, ())))
 
-private def otPrecompView1 {k : ℕ} {R : Type}
+/-- Receiver (`1`) online transcript view in `otPrecompProtocol`. -/
+@[expose] def otPrecompView1 {k : ℕ} {R : Type}
     (c b : Fin k → Bool) (rb : Fin k → R) (u : Fin k → Bool → R) :
     PartyView ((batchOTSpec k R).Query ()) (fun _ => Unit) (otPrecompSchedule k R) 1 where
   input := c
@@ -157,12 +167,45 @@ private def otPrecompView1 {k : ℕ} {R : Type}
      (fun h => by simp at h,
       (Round.deliverMessage (spec := randomOTSpec k R) (sender := 0) (receiver := 1) u 1, ())))
 
-private def otPrecompViews {k : ℕ} {R : Type} [AddGroup R]
+/-- Combined online party views for `otPrecompProtocol k R`. -/
+@[expose] def otPrecompViews {k : ℕ} {R : Type} [AddGroup R]
     (m : Fin k → Bool → R) (c : Fin k → Bool) (r : Fin k → Bool → R) (b : Fin k → Bool) :
     (i : Fin 2) → PartyView ((batchOTSpec k R).Query ()) (fun _ => Unit) (otPrecompSchedule k R) i
   | ⟨0, _⟩ => otPrecompView0 m r (otPrecompMaskChoice c b)
   | ⟨1, _⟩ => otPrecompView1 c b (fun j => r j (b j))
       (otPrecompMaskPayload m r (otPrecompMaskChoice c b))
+
+/-- Exact execution law of `otPrecompProtocol k R` in an arbitrary `MultiOracleWorld
+(randomOTSpec k R)` (including biased or compromised Random-OT worlds). -/
+theorem evalWith_otPrecompProtocol_of_world (k : ℕ) (R : Type) [AddGroup R]
+    (W : MultiOracleWorld (randomOTSpec k R))
+    (x : (i : Fin 2) → (batchOTSpec k R).Query () i) :
+    (otPrecompProtocol k R).evalWith W x =
+      (ProbComp.eval (W () fun _ => ())).map fun ans =>
+        (fun i => match i with
+          | ⟨0, _⟩ => otPrecompView0 (x 0) (ans 0) (otPrecompMaskChoice (x 1) (ans 1).1)
+          | ⟨1, _⟩ => otPrecompView1 (x 1) (ans 1).1 (ans 1).2
+              (otPrecompMaskPayload (x 0) (ans 0) (otPrecompMaskChoice (x 1) (ans 1).1)),
+         fun i => match i with
+          | ⟨0, _⟩ => ()
+          | ⟨1, _⟩ => otPrecompRecover
+              (otPrecompMaskPayload (x 0) (ans 0) (otPrecompMaskChoice (x 1) (ans 1).1))
+              (x 1) (ans 1).2) := by
+  rw [Protocol.evalWith_eq]
+  change (ProbComp.eval (OracleComp.pi (fun _ : Fin 2 => (pure () : ProbComp Unit)))).bind _ = _
+  rw [ProbComp.eval_pi_pure, PMF.pure_bind]
+  dsimp only [otPrecompProtocol, otPrecompSteps]
+  rw [Steps.evalWith_oracle]
+  simp only [Steps.evalWith_message, Steps.evalWith_done, PMF.map_bind, PMF.pure_map]
+  refine congrArg (PMF.bind _) (funext fun ans => congrArg PMF.pure (Prod.ext ?_ ?_))
+  · refine funext fun i => ?_
+    fin_cases i <;> refine PartyView.ext rfl rfl ?_
+    · refine Prod.ext (Round.deliverOracle_refl_eq (spec := randomOTSpec k R) (op := ()) ans 0) ?_
+      refine Prod.ext rfl (Prod.ext (Round.received_message_eq_of_ne (by decide) _ _) rfl)
+    · refine Prod.ext (Round.deliverOracle_refl_eq (spec := randomOTSpec k R) (op := ()) ans 1) ?_
+      refine Prod.ext (Round.received_message_eq_of_ne (by decide) _ _) (Prod.ext rfl rfl)
+  · refine funext fun i => ?_
+    fin_cases i <;> rfl
 
 private theorem evalWith_otPrecompProtocol (k : ℕ) (R : Type)
     [AddGroup R] [Fintype R]
@@ -170,24 +213,11 @@ private theorem evalWith_otPrecompProtocol (k : ℕ) (R : Type)
     (otPrecompProtocol k R).evalWith (randomOTWorld k R) x =
       (PMF.uniformOfFintype ((Fin k → Bool → R) × (Fin k → Bool))).map fun (r, b) =>
         (otPrecompViews (x 0) (x 1) r b, batchOTAnswer x) := by
-  rw [Protocol.evalWith_eq]
-  change (ProbComp.eval (OracleComp.pi (fun _ : Fin 2 => (pure () : ProbComp Unit)))).bind _ = _
-  rw [ProbComp.eval_pi_pure, PMF.pure_bind]
-  simp only [otPrecompProtocol, otPrecompSteps, otPrecompSchedule,
-    Steps.evalWith_oracle, Steps.evalWith_message, Steps.evalWith_done, pmf_norm]
-  rw [eval_randomOTWorld, randomOTDist, PMF.bind_map, PMF.map]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨r, b⟩ _ => congrArg PMF.pure ?_
-  refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
-  · fin_cases i
-    · exact PartyView.ext rfl rfl
-        (Prod.ext (Round.deliverOracle_refl_eq (spec := randomOTSpec k R) (op := ())
-            (randomOTAnswer r b) 0)
-          (Prod.ext rfl (Prod.ext (Round.received_message_eq_of_ne (by decide) _ _) rfl)))
-    · exact PartyView.ext rfl rfl
-        (Prod.ext (Round.deliverOracle_refl_eq (spec := randomOTSpec k R) (op := ())
-            (randomOTAnswer r b) 1)
-          (Prod.ext (Round.received_message_eq_of_ne (by decide) _ _) (Prod.ext rfl rfl)))
-  · fin_cases i
+  rw [evalWith_otPrecompProtocol_of_world, eval_randomOTWorld, randomOTDist, PMF.map_comp]
+  refine PMF.map_congr_on_support _ _ _ fun ⟨r, b⟩ _ => Prod.ext (funext fun i => ?_) ?_
+  · fin_cases i <;> rfl
+  · refine funext fun i => ?_
+    fin_cases i
     · rfl
     · exact otPrecompRecover_eq (x 0) r (x 1) b
 
@@ -211,7 +241,7 @@ theorem output_otPrecompProtocol_of_mem_support (k : ℕ) (R : Type)
 - `{1}`: draws fresh uniform `(b, rb, rnot)` and simulates `u` matching output `z` on `c` and
   `rnot` on `!c`.
 - `{0, 1}`: draws fresh uniform `(r, b)` and runs the deterministic interaction on both inputs. -/
-noncomputable def otPrecompSim (k : ℕ) (R : Type) [AddGroup R] [Fintype R]
+@[expose] noncomputable def otPrecompSim (k : ℕ) (R : Type) [AddGroup R] [Fintype R]
     (I : Finset (Fin 2)) :
     CoalitionSimulator (otPrecompSchedule k R)
       ((batchOTSpec k R).Query ()) (fun _ => Unit) ((batchOTSpec k R).Answer ()) I :=

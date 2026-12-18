@@ -22,7 +22,8 @@ field of an input. `ComputableInTimeAndSpace.framedPrefix` realizes that field p
 the existing zero-work-tape frame transducer. Its time bound is twice the complete input length
 plus three, and its workspace is zero. The suffix can be arbitrarily long.
 
-`ComputableInSpace.framedPrefix` supplies the corresponding compositional space certificate,
+`ComputableInSpaceWithOutput.framedPrefix` supplies the corresponding compositional space
+certificate,
 charging only the extracted header's encoding. This additional charge accounts for retaining the
 output in a later computation; it is not a charge for the suffix. These certificates concern
 inputs in the supplied encoding's image, not arbitrary malformed framed words.
@@ -33,7 +34,7 @@ it does not initialize or execute a complete query machine.
 
 public section
 namespace Turing.MultiTapeTM
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 /-- Extract the first framed encoded field with the existing native frame reader, without
 work tapes. The layout premise leaves the remainder of the input unrestricted. -/
@@ -51,22 +52,24 @@ theorem ComputableInTimeAndSpace.framedPrefix {α β : Type*} (f : α → β)
 
 /-- Extract a framed encoded field with a native space budget that charges its output alone,
 independently of the length of the untouched suffix. -/
-theorem ComputableInSpace.framedPrefix {α β : Type*} (f : α → β)
+theorem ComputableInSpaceWithOutput.framedPrefix {α β : Type*} (f : α → β)
     (encIn : α ↪ List Bool) (encOut : β ↪ List Bool) (suffix : α → List Bool)
     (layout : ∀ x, encIn x = delimit (encOut (f x)) ++ suffix x) :
-    ComputableInSpace f encIn encOut (fun x => (encOut (f x)).length) := by
-  exact ComputableInSpace.of_inO (ComputableInO.of_bounds (T := fun x => (encIn x).length)
+    ComputableInSpaceWithOutput f encIn encOut (fun x => (encOut (f x)).length) := by
+  exact ComputableInSpaceWithOutput.of_inO
+    (ComputableInOWithOutput.of_bounds (T := fun x => (encIn x).length)
     (ComputableInTimeAndSpace.framedPrefix f encIn encOut suffix layout) 3
     (fun _ => by omega) (fun _ => by omega) (fun _ => by omega))
 
 /-- Compute the length of the framed header in the same space budget as its extraction.
 For a framed prefix, this gives the binary offset of the original payload. -/
-theorem ComputableInSpace.frameLength {α β : Type*} {f : α → β} {encIn : α ↪ List Bool}
+theorem ComputableInSpaceWithOutput.frameLength {α β : Type*} {f : α → β} {encIn : α ↪ List Bool}
     {encHeader : β ↪ List Bool} {budget : α → ℕ}
-    (h : ComputableInSpace f encIn encHeader budget) :
-    ComputableInSpace (fun x => (delimit (encHeader (f x))).length) encIn encNat budget := by
+    (h : ComputableInSpaceWithOutput f encIn encHeader budget) :
+    ComputableInSpaceWithOutput (fun x => (delimit (encHeader (f x))).length) encIn encNat budget :=
+      by
   have hlen := budget_bitsLength (h.of_enc_eq (encC := encBits) fun _ => (encBits_apply _).symm)
-  exact (budget_comp_linear (by space : ComputableInSpace (fun n : ℕ => n + n + 1)
+  exact (budget_comp_linear (by space : ComputableInSpaceWithOutput (fun n : ℕ => n + n + 1)
       encNat encNat fun n => (encNat n).length) hlen).of_enc_eq fun _ => by
     simp [length_delimit, two_mul]
 

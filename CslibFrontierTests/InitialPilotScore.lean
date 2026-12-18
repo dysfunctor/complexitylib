@@ -11,8 +11,9 @@ import CslibFrontier.Foundations.Combinatorics.Expander.LowerBound
 /-! Actual source-correlated RAW/score calls, including positive allocated walks. -/
 set_option linter.privateModule false
 noncomputable section
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
-open Matrix.HierarchyParams.H4RankEnvironment
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 open scoped BigOperators
 attribute [local instance] Classical.propDecidable
 local instance : Fact (Nat.Prime 5) := ⟨by decide⟩

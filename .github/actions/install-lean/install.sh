@@ -66,7 +66,7 @@ scratch="$(mktemp -d)"
 trap '\''rm -rf "$scratch"'\'' EXIT
 curl --proto =https --tlsv1.2 -sSfL "$url" -o "$scratch/elan.tar.gz"
 if command -v sha256sum >/dev/null 2>&1; then
-  (cd "$scratch" && printf "%s  elan.tar.gz\n" "$expected_sha256" | sha256sum --check)
+  (cd "$scratch" && printf "%s  elan.tar.gz\n" "$expected_sha256" | sha256sum -c -)
 else
   (cd "$scratch" && printf "%s  elan.tar.gz\n" "$expected_sha256" | shasum -a 256 -c)
 fi

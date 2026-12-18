@@ -10,7 +10,6 @@ module
 import CslibFrontier.Crypto.Computational.Encryption.HalfBlockPRP.CCA
 import CslibFrontier.Crypto.Computational.LubyRackoff
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 

@@ -35,6 +35,7 @@ has been established.
 
 ## Main results
 
+* `TermGraph.step_iff_mem_zip` reads a step as a pair of children at a common slot.
 * `TermGraph.isLeast_aligned` and `TermGraph.isLeast_correspondenceClosure` give the
   two minimality properties.
 * `TermGraph.WellFormed.aligned_iff` represents correspondence by bounded reachability.
@@ -61,6 +62,22 @@ variable {S : Type*} [Inhabited S] (G : TermGraph S)
 @[expose] def Step (p q : ℕ × ℕ) : Prop :=
   p.1 < G.rows.length ∧ p.2 < G.rows.length ∧
     ∃ i < G.arity p.1, i < G.arity p.2 ∧ q = (G.child p.1 i, G.child p.2 i)
+
+/-- A step from two vertices picks a pair in their zipped argument lists.
+Only positions present on both sides contribute. -/
+theorem step_iff_mem_zip (x y : ℕ) (z : ℕ × ℕ) :
+    G.Step (x, y) z ↔ x < G.rows.length ∧ y < G.rows.length ∧
+      z ∈ (G.row x).args.zip (G.row y).args := by
+  unfold Step
+  refine and_congr_right fun _ => and_congr_right fun _ => Iff.symm ?_
+  rw [List.mem_iff_getElem]
+  constructor
+  · rintro ⟨i, hi, rfl⟩
+    obtain ⟨a, b⟩ := lt_min_iff.mp (List.length_zip ▸ hi)
+    exact ⟨i, a, b, by simp [List.getElem_zip, TermGraph.child, a, b]⟩
+  · rintro ⟨i, a, b, rfl⟩
+    unfold TermGraph.arity at a b
+    exact ⟨i, by simp [a, b], by simp [List.getElem_zip, TermGraph.child, a, b]⟩
 
 /-- A correspondence relates the children at every slot present on both sides
 ([DworkKanellakisMitchell1984], p. 39). -/
@@ -211,13 +228,6 @@ theorem subst_func_eq_iff (hx : x < G.rows.length) (hy : y < G.rows.length)
   simp only [SameHead, fx, fy, Bool.false_eq_true, ↓reduceIte, Language.Term.subst, true_and]
   exact (app_eq_iff _ _ _ _ (fun i => (h.term (G.child x i)).subst σ)
     (fun i => (h.term (G.child y i)).subst τ)).trans and_assoc.symm
-
-private theorem func_of_slot (h : G.Valid) (hx : x < G.rows.length) {i : ℕ} (hi : i < G.arity x) :
-    (G.row x).isVar = false := by
-  apply Bool.eq_false_iff.mpr
-  intro hv
-  rw [h.leaf x hx hv] at hi
-  exact Nat.not_lt_zero _ hi
 
 /-- Equality after substitution is a correspondence. Use the same substitution
 on both sides for unification and the identity on the right for matching. -/

@@ -63,7 +63,7 @@ public section
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.AuxPDA _root_.Turing.AuxPDA.SurfaceRadix
-  _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+  _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open Cslib.Circuits Cslib.Circuits.Boolean
 
 /-! ### 1. Finite fixed-point closure for `RealTree` -/
@@ -998,7 +998,7 @@ private theorem acceptsFrom_cookMachine_iff {w : List Bool}
 /-! ### 5. Logspace computability of `cookMachine` components -/
 
 private theorem cookQuery_inSpace :
-    ComputableInSpace (cookMachine M c).query encCookGameState encNat
+    ComputableInSpaceWithOutput (cookMachine M c).query encCookGameState encNat
       fun st => (encCookGameState st).length := by
   have hid := budget_id (enc := encCookGameState) (.refl _)
   have hn := encCookGameState_n_budget hid
@@ -1007,39 +1007,40 @@ private theorem cookQuery_inSpace :
   have := surfQueryIdx_inSpace (k := k) (StackSym := StackSym) (State' := Option State) c hn
     (encCookGameState_acc2_budget hid)
   clear hid hn
-  refine (ComputableInSpace.finite_cases (input := encCookGameState)
+  refine (ComputableInSpaceWithOutput.finite_cases (input := encCookGameState)
     (tag := fun st : CookGameState => st.phase) (by space)
     (branch := fun ph st => cookQuery M c { st with phase := ph }) fun ph => ?_).of_enc_eq
       fun _ => rfl
   cases ph <;> dsimp only [cookQuery, cookQueryIdx] <;> space
 
 private theorem cookHalted_inSpace :
-    ComputableInSpace (cookMachine M c).halted encCookGameState encBool
+    ComputableInSpaceWithOutput (cookMachine M c).halted encCookGameState encBool
       fun st => (encCookGameState st).length := by
   have hph := encCookGameState_phase_budget (budget_id (enc := encCookGameState) (.refl _))
   exact (budget_finite (encC := encBool) (fun p : CookGamePhase => match p with
     | .done _ => true | _ => false) hph).of_enc_eq fun _ => rfl
 
 private theorem cookAccept_inSpace :
-    ComputableInSpace (cookMachine M c).accept encCookGameState encBool
+    ComputableInSpaceWithOutput (cookMachine M c).accept encCookGameState encBool
       fun st => (encCookGameState st).length := by
   have hph := encCookGameState_phase_budget (budget_id (enc := encCookGameState) (.refl _))
   exact (budget_finite (encC := encBool) (fun p : CookGamePhase => match p with
     | .done true => true | _ => false) hph).of_enc_eq fun _ => rfl
 
 private theorem cookUniversal_inSpace :
-    ComputableInSpace (cookMachine M c).universal encCookGameState encBool
+    ComputableInSpaceWithOutput (cookMachine M c).universal encCookGameState encBool
       fun st => (encCookGameState st).length := by
   have hph := encCookGameState_phase_budget (budget_id (enc := encCookGameState) (.refl _))
   exact (budget_finite (encC := encBool) (fun p : CookGamePhase => match p with
     | .splitTrans => true | _ => false) hph).of_enc_eq fun _ => rfl
 
 private theorem cookNext_inSpace :
-    ComputableInSpace (cookMachine M c).next
+    ComputableInSpaceWithOutput (cookMachine M c).next
       (encProd encCookGameState NondeterministicQueryMachine.encReadChoice) encCookGameState
       fun p => (encProd encCookGameState NondeterministicQueryMachine.encReadChoice p).length := by
   let E := encProd encCookGameState NondeterministicQueryMachine.encReadChoice
-  have hst := ComputableInSpace.fst encCookGameState NondeterministicQueryMachine.encReadChoice
+  have hst :=
+    ComputableInSpaceWithOutput.fst encCookGameState NondeterministicQueryMachine.encReadChoice
   have hn := encCookGameState_n_budget hst
   have hu := encCookGameState_u_budget hst
   have hv := encCookGameState_v_budget hst
@@ -1048,9 +1049,9 @@ private theorem cookNext_inSpace :
   have := surfBound_inSpace k (Fintype.card (Option State)) (Fintype.card StackSym) c hn
   have := startSurfID_inSpace M.withEmptyStackHalt c hn
   have := acceptSurfBool_inSpace (k := k) (StackSym := StackSym) (State' := Option State) c hn ha1
-  have hbIn : ComputableInSpace (fun ⟨_, r, _⟩ => r.getD false)
+  have hbIn : ComputableInSpaceWithOutput (fun ⟨_, r, _⟩ => r.getD false)
       E encBool fun p => (E p).length := by space
-  have hstay : ComputableInSpace (fun ⟨st, r, _⟩ =>
+  have hstay : ComputableInSpaceWithOutput (fun ⟨st, r, _⟩ =>
       staySurfBool M.withEmptyStackHalt st.n (c * (Nat.log2 st.n + 1))
         st.u st.v (r.getD false)) E encBool fun p => (E p).length :=
     (budget_ite hbIn (staySurfBool_inSpace M.withEmptyStackHalt c true hn hu hv)
@@ -1058,11 +1059,12 @@ private theorem cookNext_inSpace :
         cases r with
         | none => rfl
         | some b => cases b <;> rfl
-  have hpp : ComputableInSpace (fun ⟨st, r, _⟩ =>
+  have hpp : ComputableInSpaceWithOutput (fun ⟨st, r, _⟩ =>
       pushPopSurfBool M.withEmptyStackHalt st.n (c * (Nat.log2 st.n + 1))
         st.u st.acc1 st.acc2 st.v st.savedBit (r.getD false))
       E encBool fun p => (E p).length :=
-    (budget_ite (by space : ComputableInSpace (fun p : CookGameState × Option Bool × Bool =>
+    (budget_ite
+      (by space : ComputableInSpaceWithOutput (fun p : CookGameState × Option Bool × Bool =>
         p.1.savedBit) E encBool fun p => (E p).length)
       (budget_ite hbIn (pushPopSurfBool_inSpace M.withEmptyStackHalt c true true hn hu ha1 ha2 hv)
         (pushPopSurfBool_inSpace M.withEmptyStackHalt c true false hn hu ha1 ha2 hv))
@@ -1074,14 +1076,14 @@ private theorem cookNext_inSpace :
         | none => rfl
         | some b => cases b <;> rfl
   clear hst hn hu hv ha1 ha2 hbIn
-  refine (ComputableInSpace.finite_cases (input := E)
+  refine (ComputableInSpaceWithOutput.finite_cases (input := E)
     (tag := fun p : CookGameState × Option Bool × Bool => p.1.phase) (by space)
     (branch := fun ph p => cookNext M c ({ p.1 with phase := ph }, p.2))
     fun ph => ?_).of_enc_eq fun _ => rfl
   cases ph <;> dsimp only [cookNext, cookS, cookAcceptSurf] <;> space
 
 private theorem cookStart_inSpace {α : Type} (enc : α ↪ List Bool) :
-    ComputableInSpace (fun a => cookStart M c (enc a).length)
+    ComputableInSpaceWithOutput (fun a => cookStart M c (enc a).length)
       enc encCookGameState (fun a => Nat.log2 (enc a).length + 1) := by
   have hn := inputLength_inSpace enc
   have := surfBound_inSpace k (Fintype.card (Option State)) (Fintype.card StackSym) c hn

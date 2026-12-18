@@ -17,7 +17,8 @@ public section
 noncomputable section
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 variable {P J : ℕ} [Fact P.Prime]
 
 namespace NormalizedMoments
@@ -62,4 +63,4 @@ lemma grid_row_moment_le (D : ZMod P) (s : Fin J) (ks : ℕ) (ss : List (ZMod P)
   nlinarith only [hb,
     mul_le_mul_of_nonneg_left hv (mul_nonneg (Nat.cast_nonneg P) (pow_nonneg hB 4))]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

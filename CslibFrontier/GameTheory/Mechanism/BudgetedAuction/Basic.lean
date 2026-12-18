@@ -17,7 +17,6 @@ import Mathlib.Data.Finset.Max
 import CslibFrontier.Foundations.Data.Finset.Update
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

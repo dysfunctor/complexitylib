@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Topology.MetricSpace.Lipschitz
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 
 /-!
 # Smooth switches with Lipschitz roots

@@ -33,7 +33,7 @@ time in the encoded configuration plus one evaluation of `g` on the pending requ
 amount per instruction and every request is no longer than the clock
 (`Turing.MultiTapePTM.spaceBound_answerStep`, `Turing.MultiTapePTM.length_pendingRequest_le`).
 Iterating the instruction with a binary counter
-(`Turing.MultiTapeTM.ComputableInO.iterate`) therefore simulates a run of polynomial clock
+(`Turing.MultiTapeTM.ComputableInOWithOutput.iterate`) therefore simulates a run of polynomial clock
 within polynomial space whenever `g` is computable within polynomial space
 (`Turing.MultiTapePTM.exists_computableInO_run`). The time is not bounded by a polynomial:
 it charges, for every instruction, the largest time of `g` on a word no longer than the clock
@@ -253,8 +253,8 @@ theorem receiveBit_pt : ComputableInPolyTime machine.receiveBit
 instruction takes polynomial time and space in the encoded configuration, plus the time and space
 of `g` on the pending request. -/
 theorem answerStep_inO {g : List Bool → Bool} {Tg Sg : List Bool → ℕ}
-    (hg : ComputableInO g encBits encBool Tg Sg) :
-    ∃ e, ComputableInO (machine.answerStep fun q => [g q.2]) encFiniteConfig
+    (hg : ComputableInOWithOutput g encBits encBool Tg Sg) :
+    ∃ e, ComputableInOWithOutput (machine.answerStep fun q => [g q.2]) encFiniteConfig
       encFiniteConfig
       (fun cfg => ((encFiniteConfig cfg).length + 1) ^ e + Tg (machine.pendingRequest cfg))
       (fun cfg => ((encFiniteConfig cfg).length + 1) ^ e + Sg (machine.pendingRequest cfg)) := by
@@ -327,10 +327,10 @@ under the clock `c * (n + 1) ^ d` is computable from its input, within space pol
 the length of the encoded input. -/
 theorem exists_computableInO_run [Finite Operation] {α : Type}
     {input : α ↪ List Bool} {g : List Bool → Bool} {Tg Sg : List Bool → ℕ}
-    (hg : ComputableInO g encBits encBool Tg Sg) (hSg : PolyBounded List.length Sg)
+    (hg : ComputableInOWithOutput g encBits encBool Tg Sg) (hSg : PolyBounded List.length Sg)
     (c d : ℕ) :
     ∃ T S, PolyBounded (fun a => (input a).length) S ∧
-      ComputableInO (fun a => OracleComp.interpret (m := Id) (fun q => [g q.2])
+      ComputableInOWithOutput (fun a => OracleComp.interpret (m := Id) (fun q => [g q.2])
         (machine.run (pure false) (fun op word => OracleComp.query (op, word))
           (c * ((input a).length + 1) ^ d) (input a))) input encBits T S := by
   classical
@@ -367,7 +367,7 @@ theorem exists_computableInO_run [Finite Operation] {α : Type}
     (machine.length_pendingRequest_le (machine.spaceBound_iterate_answerStep g (input a) i)).trans
       hi
   -- the iteration, with every request answered within the space of `g` on a short word
-  have hit := ComputableInO.iterate hn.inO hinit.inO hstep
+  have hit := ComputableInOWithOutput.iterate hn.inO hinit.inO hstep
     (R := fun a => (B a + 1) ^ e + wordMax Tg (n a))
     (Q := fun a => (B a + 1) ^ e + cg * (n a + 1) ^ dg) (B := B)
     (fun a i hi => Nat.add_le_add (Nat.pow_le_pow_left (Nat.add_le_add_right (hlen a hi) 1) e)

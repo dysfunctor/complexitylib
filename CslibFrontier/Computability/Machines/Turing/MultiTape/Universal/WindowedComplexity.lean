@@ -30,7 +30,8 @@ The universal function (`Turing.MultiTapeTM.Universal.universal`), on a descript
 `x` and a number `t` of steps in binary, is computed by the windowed simulation
 (`Turing.MultiTapeTM.Universal.Windowed.sim`, see
 `Turing.MultiTapeTM.Universal.Windowed.universal_eq_sim`) run as a divide-and-conquer recursion
-(`Turing.MultiTapeTM.ComputableInO.divConq`). A problem is the description, a number of steps in
+(`Turing.MultiTapeTM.ComputableInOWithOutput.divConq`). A problem is the description, a number of
+steps in
 unary and the windows. A problem of at most one step is solved by a windowed step; a larger one by
 its first half on the cut windows, pasted back, and then its second half likewise.
 
@@ -83,7 +84,7 @@ public section
 
 namespace Turing.MultiTapeTM.Universal.Windowed
 
-open ComputableInO
+open ComputableInOWithOutput
 
 /-! ### The divide-and-conquer form of the windowed simulation -/
 
@@ -112,7 +113,7 @@ lemma length_eProb (a : Prob) : (eProb a).length =
   simp only [eProb_apply, eProbFields, length_encProd, encUnary_apply, List.length_replicate]
 
 /-- The test for base problems, in linear time. -/
-lemma isBase_inO : ComputableInO simDC.isBase eProb encBool (fun a => (eProb a).length)
+lemma isBase_inO : ComputableInOWithOutput simDC.isBase eProb encBool (fun a => (eProb a).length)
     (fun a => (eProb a).length) :=
   ((by degree : ComputableInDegree (fun n : ℕ => decide (n - 1 = 0))
     encUnary encBool 1 0).inO_one.comp_linear eProb_steps_inO).of_enc_eq fun a =>
@@ -129,7 +130,7 @@ private lemma length_dw_le (a : Prob) :
 @[expose] def Tb (a : Prob) : ℕ := ((eProb a).length + 1) ^ 3
 
 /-- Base problems: no step, or one windowed step. -/
-lemma base_inO : ComputableInO simDC.base eProb eSol Tb Tb := by
+lemma base_inO : ComputableInOWithOutput simDC.base eProb eSol Tb Tb := by
   have hstep := wstep_inO.comp (eProb_desc_inO.prod eProb_win_inO)
   have hlive := eSol_mk_inO hstep.fst' hstep.snd'.optionToList'
   have hidle := eSol_mk_inO eProb_win_inO (const (encMid := encList encUnary) [])
@@ -149,7 +150,7 @@ lemma base_inO : ComputableInO simDC.base eProb eSol Tb Tb := by
 @[expose] def Tl (a : Prob) : ℕ := (a.win.tapes.length + 1) * ((eProb a).length + 1)
 
 /-- The first subproblem: the first half of the steps on the cut windows. -/
-lemma left_inO : ComputableInO simDC.left eProb eProb Tl Tl := by
+lemma left_inO : ComputableInOWithOutput simDC.left eProb eProb Tl Tl := by
   have hfh := firstHalf_inO.comp_linear eProb_steps_inO
   have hex := extract_inO.comp (hfh.prod eProb_win_inO)
   refine ((eProb_mk_inO eProb_desc_inO hfh hex).mono 8 (fun a => ?_) (fun a => ?_)).of_enc_eq
@@ -176,7 +177,7 @@ private lemma length_restore_tapes_le (r : ℕ) (o i : Win) :
 /-- The second subproblem and the saved data: the windows after the first half are pasted
 back and cut again for the second half. -/
 lemma mid_inO :
-    ComputableInO simDC.mid (encProd eProb eSol) (encProd eProb eSaved) Tm Tm := by
+    ComputableInOWithOutput simDC.mid (encProd eProb eSol) (encProd eProb eSaved) Tm Tm := by
   have hd := eProb_desc_inO.comp_linear (fst eProb eSol)
   have hn := eProb_steps_inO.comp_linear (fst eProb eSol)
   have hw := eProb_win_inO.comp_linear (fst eProb eSol)
@@ -218,7 +219,7 @@ lemma mid_inO :
 
 /-- The combination: the windows after the second half are pasted back and the emitted symbols
 concatenated. -/
-lemma join_inO : ComputableInO simDC.join (encProd eSaved eSol) eSol Tj Tj := by
+lemma join_inO : ComputableInOWithOutput simDC.join (encProd eSaved eSol) eSol Tj Tj := by
   have hs := fst eSaved eSol
   have hr := eSaved_steps_inO.comp_linear hs
   have hw1 := eSaved_win_inO.comp_linear hs
@@ -245,12 +246,12 @@ end Parts
 
 section Cost
 
-/-- The cost of a base problem charged by `Turing.MultiTapeTM.ComputableInO.divConq`. -/
+/-- The cost of a base problem charged by `Turing.MultiTapeTM.ComputableInOWithOutput.divConq`. -/
 @[expose] def baseCost (a : Prob) : ℕ :=
   (eProb a).length + (eProb a).length + Tb a + Tb a + (eProb a).length +
     (eSol (simDC.base a)).length + 1
 
-/-- The cost of a node charged by `Turing.MultiTapeTM.ComputableInO.divConq`. -/
+/-- The cost of a node charged by `Turing.MultiTapeTM.ComputableInOWithOutput.divConq`. -/
 @[expose] def nodeCost (a : Prob) (b₁ b₂ : Sol) : ℕ :=
   (eProb a).length + (eProb a).length + Tl a + Tl a + Tm (a, b₁) + Tm (a, b₁) +
     Tj ((simDC.mid (a, b₁)).2, b₂) + Tj ((simDC.mid (a, b₁)).2, b₂) +
@@ -431,10 +432,11 @@ end Turing.MultiTapeTM.Universal.Windowed
 
 namespace Turing.MultiTapeTM.Universal
 
-open Windowed ComputableInO
+open Windowed ComputableInOWithOutput
 
 /-- The output of the universal function from the result of the windowed simulation. -/
-private lemma post_inO : ComputableInO (fun s : Sol => (s.out, s.win.state.isNone)) eSol eOut
+private lemma post_inO :
+    ComputableInOWithOutput (fun s : Sol => (s.out, s.win.state.isNone)) eSol eOut
     (fun s => (eSol s).length) (fun s => (eSol s).length) := by
   have hst := eWin_state_inO.comp_linear eSol_win_inO
   have hnone := (ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
@@ -455,9 +457,9 @@ radius-`n` problem with cell bound `B g`, then `g ↦ sim d n w` is computable i
 `O(Tinit g + Sinit g + |eγ g| + (D + B g + 2)^6 * (n + 1) * (log₂ (n + 1) + 1))`. -/
 public theorem computableInO_sim_of_init {γ : Type} {eγ : γ ↪ List Bool}
     {init : γ → Prob} {Tinit Sinit B : γ → ℕ}
-    (hinit : ComputableInO init eγ eProb Tinit Sinit)
+    (hinit : ComputableInOWithOutput init eγ eProb Tinit Sinit)
     (hW : ∀ g, WInv (descLen (init g).desc) (B g) 0 (2 * (init g).steps + 1) (init g).win) :
-    ComputableInO (fun g => sim (init g).desc (init g).steps (init g).win) eγ eSol
+    ComputableInOWithOutput (fun g => sim (init g).desc (init g).steps (init g).win) eγ eSol
       (fun g =>
         Tinit g + Sinit g + (eγ g).length +
         (descLen (init g).desc + B g + 2) ^ 6 *
@@ -474,7 +476,7 @@ public theorem computableInO_sim_of_init {γ : Type} {eγ : γ ↪ List Bool}
       (init g).win (Nat.lt_pow_succ_log_self (by norm_num) _).le
       ((hW g).mono_val (le_max_right _ _))
   choose C hC using hev
-  have hdc := ComputableInO.divConq simDC hinit isBase_inO
+  have hdc := ComputableInOWithOutput.divConq simDC hinit isBase_inO
     base_inO left_inO mid_inO join_inO
     (cb := baseCost) (cn := nodeCost) (fun _ _ => le_rfl) (fun _ _ _ _ => le_rfl)
     (fun g => (hC g).1)
@@ -507,7 +509,7 @@ an input `x` with largest symbol `M` and `t` steps given in binary, the universa
 computable in time and space `O(N + (D + M + 2) ^ 6 * (t + 1) * (log₂ (t + 1) + 1))`, where `N` is
 the length of the encoded input `(d, x, t)`. -/
 public theorem computableInO_universal_nlogn :
-    ComputableInO universal eIn eOut
+    ComputableInOWithOutput universal eIn eOut
       (fun i => (eIn i).length +
         (descLen i.1 + listMax id i.2.1 + 2) ^ 6 * ((i.2.2 + 1) * (Nat.log 2 (i.2.2 + 1) + 1)))
       (fun i => (eIn i).length +

@@ -19,12 +19,9 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Data.List.GetD
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -70,6 +67,9 @@ trees: every uniform `OneWay` function yields a stateless many-time `SignatureSc
 
 ## Main definitions
 
+* `Cslib.Crypto.sigKeyFunction`: reindexed public-key function along a schedule `schedule`.
+* `Cslib.Crypto.sigToOwfForgerBody`, `Cslib.Crypto.sigToOwfForger`: zero-query forger
+  constructed from an OWF inverter against `sigKeyFunction`.
 * `Cslib.Crypto.lamportKeyGen`, `lamportSign`, `lamportVerify`, `lamportScheme`: Lamport's one-time
   digital signature scheme built from any polynomial-time function `f`.
 * `Cslib.Crypto.lamportInverter`: reduction inverting `f` from a one-time forger against
@@ -77,6 +77,10 @@ trees: every uniform `OneWay` function yields a stateless many-time `SignatureSc
 
 ## Main results
 
+* `Cslib.Crypto.computableInPolyTime_sigKeyFunction`,
+  `Cslib.Crypto.isOraclePPT_sigToOwfForger`,
+  `Cslib.Crypto.succProbability_inversionGame_sigKeyFunction_le`: efficiency, strict oracle-PPT
+  certificate, and concrete loss bound for the `SignatureScheme → OneWay` reduction.
 * `Cslib.Crypto.SignatureScheme.OneTimeEUFCMA.exists_oneWay`: any one-time EUF-CMA secure signature
   scheme implies the existence of a one-way function.
 * `Cslib.Crypto.SignatureScheme.EUFCMA.exists_oneWay`: any full EUF-CMA secure signature scheme
@@ -123,6 +127,26 @@ private theorem computableInPolyTime_frames {γ : Type} {encIn : γ ↪ List Boo
 
 /-! ### Secure digital signatures imply one-way functions -/
 
+/-- Reindexed public-key function induced by a seeded key-generation evaluator `evaluate` along
+parameter schedule `schedule`, pairing `n := GeneratorReindex.parameter schedule seed.length`
+in unary with `(evaluate n seed).1`. -/
+@[expose] def sigKeyFunction (evaluate : ℕ → List Bool → List Bool × List Bool)
+    (schedule : ℕ → ℕ) (seed : List Bool) : List Bool :=
+  let n := GeneratorReindex.parameter schedule seed.length
+  encProd encUnary encBits (n, (evaluate n seed).1)
+
+/-- `sigKeyFunction` is deterministic polynomial time whenever the public-key projection
+`(evaluate · ·).1` and `schedule` are. -/
+@[program_certificate]
+theorem computableInPolyTime_sigKeyFunction
+    {evaluate : ℕ → List Bool → List Bool × List Bool} {schedule : ℕ → ℕ}
+    (heval : ComputableInPolyTime (fun p : ℕ × List Bool => (evaluate p.1 p.2).1)
+      (encProd encUnary encBits) encBits)
+    (hsched : ComputableInPolyTime schedule encUnary encUnary) :
+    ComputableInPolyTime (sigKeyFunction evaluate schedule) encBits encBits := by
+  have _ := GeneratorReindex.isPolyTime_parameter hsched ComputableInPolyTime.length_bits
+  realize_ppt [sigKeyFunction]
+
 private theorem succProbability_le_dyadicSize_mul (trial : ℕ → Game) {bound size : ℕ}
     (hlt : size < dyadicSize bound) :
     Game.succProbability (trial size) ≤
@@ -135,7 +159,20 @@ private theorem succProbability_le_dyadicSize_mul (trial : ℕ → Game) {bound 
     (f := fun i : Fin (dyadicSize bound) => Game.succProbability (trial i.val))
     (fun _ _ => zero_le) (Finset.mem_univ (⟨size, hlt⟩ : Fin (dyadicSize bound)))
 
-private noncomputable def sigToOwfForgerBody (S : SignatureScheme)
+private theorem lt_length_succ_parameter_of_le {length : ℕ → ℕ} (hge : ∀ n, n ≤ length n)
+    (size : ℕ) : size < length (GeneratorReindex.parameter length size + 1) := by
+  have hle := GeneratorReindex.parameter_le length size
+  by_cases hlt : GeneratorReindex.parameter length size < size
+  · exact Nat.lt_of_not_ge (Nat.findGreatest_is_greatest (P := fun n => length n ≤ size)
+      (Nat.lt_succ_self _) (by lia : GeneratorReindex.parameter length size + 1 ≤ size))
+  · have := hge (GeneratorReindex.parameter length size + 1)
+    lia
+
+/-- Closed zero-query forger body mapping an OWF `Inverter` against `sigKeyFunction` to a
+signature candidate for `S`: samples `size ← sampleDyadicIndex (schedule (n + 1))`, invokes
+`adversary size (encProd encUnary encBits (n, pk))` to obtain a candidate seed `cand`, and signs
+`0^n` using `(evaluate n cand).2`. -/
+@[expose] noncomputable def sigToOwfForgerBody (S : SignatureScheme)
     (evaluate : ℕ → List Bool → List Bool × List Bool) (schedule : ℕ → ℕ)
     (adversary : Inverter) (n : ℕ) (pk : List Bool) : ProbComp (List Bool × List Bool) := do
   let size ← sampleDyadicIndex (schedule (n + 1))
@@ -143,6 +180,12 @@ private noncomputable def sigToOwfForgerBody (S : SignatureScheme)
   let msg := List.replicate n false
   let sig ← S.sign (evaluate n cand).2 msg
   return (msg, sig)
+
+/-- Oracle-level zero-query `Forger` obtained from `sigToOwfForgerBody`. -/
+@[expose] noncomputable def sigToOwfForger (S : SignatureScheme)
+    (evaluate : ℕ → List Bool → List Bool × List Bool) (schedule : ℕ → ℕ)
+    (adversary : Inverter) : Forger :=
+  fun n pk => ProbOracleComp.sample (sigToOwfForgerBody S evaluate schedule adversary n pk)
 
 private theorem isPPTOn_sigToOwfForgerBody (S : SignatureScheme)
     {evaluate : ℕ → List Bool → List Bool × List Bool}
@@ -154,32 +197,107 @@ private theorem isPPTOn_sigToOwfForgerBody (S : SignatureScheme)
       (fun p : ℕ × List Bool => sigToOwfForgerBody S evaluate schedule adversary p.1 p.2) := by
   realize_ppt [sigToOwfForgerBody]
 
+/-- `sigToOwfForger` is uniformly strict oracle PPT whenever `evaluate`, `schedule`, and
+`adversary` are polynomial time. -/
+theorem isOraclePPT_sigToOwfForger (S : SignatureScheme)
+    {evaluate : ℕ → List Bool → List Bool × List Bool}
+    (heval : ComputableInPolyTime (fun p : ℕ × List Bool => evaluate p.1 p.2)
+      (encProd encUnary encBits) (encProd encBits encBits))
+    {schedule : ℕ → ℕ} (hsched : ComputableInPolyTime schedule encUnary encUnary)
+    {adversary : Inverter} (hadversary : IsPPT encBits adversary) :
+    IsOraclePPT (encProd encBits encBits) (sigToOwfForger S evaluate schedule adversary) :=
+  (isPPTOn_sigToOwfForgerBody S heval hsched hadversary).isOraclePPTOn.isOraclePPT
+
+/-- **Pointwise concrete loss bound for `sigKeyFunction`**: whenever `k ≤ schedule k`, `evaluate n`
+maps seeds of parameter `n := GeneratorReindex.parameter schedule size` into supported key pairs
+of `S.keyGen n`, and `S.keyGen n` agrees with `(BitString.uniformList size).map (evaluate n)`,
+`adversary`'s `size`-bit inversion probability is at most `dyadicSize (schedule (n + 1))` times
+`sigToOwfForger`'s success probability in `S.eufOneTimeGame` at parameter `n`. -/
+theorem succProbability_inversionGame_sigKeyFunction_le (S : SignatureScheme)
+    (evaluate : ℕ → List Bool → List Bool × List Bool) (schedule : ℕ → ℕ)
+    (hge : ∀ k, k ≤ schedule k) {size : ℕ}
+    (hsupp : ∀ cand : List Bool,
+      GeneratorReindex.parameter schedule cand.length =
+        GeneratorReindex.parameter schedule size →
+      evaluate (GeneratorReindex.parameter schedule size) cand ∈
+        (ProbComp.eval (S.keyGen (GeneratorReindex.parameter schedule size))).support)
+    (hlaw : ProbComp.eval (S.keyGen (GeneratorReindex.parameter schedule size)) =
+      (BitString.uniformList size).map
+        (evaluate (GeneratorReindex.parameter schedule size)))
+    (adversary : Inverter) :
+    Game.succProbability
+        (ProbComp.eval (inversionGame (sigKeyFunction evaluate schedule) adversary size)) ≤
+      (dyadicSize (schedule (GeneratorReindex.parameter schedule size + 1)) : ℝ≥0) *
+        Game.succProbability (ProbComp.eval
+          (S.eufOneTimeGame (sigToOwfForger S evaluate schedule adversary)
+            (GeneratorReindex.parameter schedule size))) := by
+  set n := GeneratorReindex.parameter schedule size
+  have hlt_dyadic : size < dyadicSize (schedule (n + 1)) :=
+    (lt_length_succ_parameter_of_le hge size).trans (lt_dyadicSize (schedule (n + 1)))
+  let trial (idx : ℕ) : PMF Bool := do
+    let keys ← ProbComp.eval (S.keyGen n)
+    let cand ← ProbComp.eval (adversary idx (encProd encUnary encBits (n, keys.1)))
+    (ProbComp.eval (S.sign (evaluate n cand).2 (List.replicate n false))).map fun sig =>
+      S.verify keys.1 (List.replicate n false) sig
+  have hgame_eq : ProbComp.eval
+      (S.eufOneTimeGame (sigToOwfForger S evaluate schedule adversary) n) =
+      (PMF.uniformOfFintype (Fin (dyadicSize (schedule (n + 1))))).bind
+        (fun idx => trial idx.val) := by
+    simp only [pmf_norm, SignatureScheme.eufOneTimeGame, sigToOwfForger, sigToOwfForgerBody,
+      ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_sample,
+      eval_sampleDyadicIndex, List.length_replicate, beq_self_eq_true, Bool.true_and]
+    rw [PMF.bind_comm]
+    rfl
+  have hstep1 : Game.succProbability
+      (ProbComp.eval (inversionGame (sigKeyFunction evaluate schedule) adversary size)) ≤
+      Game.succProbability (trial size) := by
+    apply ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
+    dsimp only [trial, inversionGame, inversionExperiment]
+    rw [hlaw, PMF.monad_bind_eq_bind, PMF.bind_map]
+    simp only [pmf_norm, BitString.eval_sampleList]
+    refine PMF.bind_apply_mono_on_support _ true fun seed hseed => ?_
+    have hseed_len : seed.length = size := BitString.length_of_mem_support_uniformList hseed
+    have hf_seed : sigKeyFunction evaluate schedule seed =
+        encProd encUnary encBits (n, (evaluate n seed).1) := by
+      simp [sigKeyFunction, hseed_len, n]
+    rw [hf_seed]
+    refine PMF.bind_apply_mono_on_support _ true fun cand _ => ?_
+    by_cases hwin :
+        (sigKeyFunction evaluate schedule cand ==
+          encProd encUnary encBits (n, (evaluate n seed).1)) = true
+    · rw [hwin]
+      have hinj := (encProd encUnary encBits).injective (beq_iff_eq.mp hwin)
+      have hparam_cand : GeneratorReindex.parameter schedule cand.length = n :=
+        congrArg Prod.fst hinj
+      have hpk_cand : (evaluate n cand).1 = (evaluate n seed).1 :=
+        hparam_cand ▸ congrArg Prod.snd hinj
+      rw [PMF.map]
+      refine PMF.le_bind_apply_on_support _ fun sig hsig => ?_
+      have hver := S.verify_sign n (evaluate n cand) (hsupp cand hparam_cand)
+        (List.replicate n false) (by simp) sig hsig
+      simp [hpk_cand ▸ hver]
+    · rw [Bool.eq_false_iff.mpr hwin]
+      simp
+  exact hstep1.trans (hgame_eq ▸ succProbability_le_dyadicSize_mul trial hlt_dyadic)
+
 /-- Any digital signature scheme that is existentially unforgeable under one-time chosen-message
 attack (`OneTimeEUFCMA`) implies the existence of a one-way function. -/
 theorem SignatureScheme.OneTimeEUFCMA.exists_oneWay {S : SignatureScheme}
     (hS : S.OneTimeEUFCMA) : ∃ f, OneWay f := by
   obtain ⟨c, d, evaluate, heval, hsupp, hlaw⟩ := S.keyGen_ppt.exists_total_seeded_evaluator
   let schedule (n : ℕ) : ℕ := c * (n + 1) ^ d + n + 1
-  let param (size : ℕ) : ℕ := GeneratorReindex.parameter schedule size
-  let f (seed : List Bool) : List Bool :=
-    encProd encUnary encBits (param seed.length, (evaluate (param seed.length) seed).1)
   have hsched : ComputableInPolyTime schedule encUnary encUnary := by
     realize_ppt [schedule]
-  have hparam_unary : ComputableInPolyTime param encUnary encUnary :=
-    GeneratorReindex.isPolyTime_parameter hsched .id'
-  have hf : ComputableInPolyTime f encBits encBits := by
-    realize_ppt [f]
-  refine ⟨f, OneWay.of_inversion_negligible hf ?_⟩
+  have hf : ComputableInPolyTime (sigKeyFunction evaluate schedule) encBits encBits :=
+    computableInPolyTime_sigKeyFunction (by fun_prop) hsched
+  refine ⟨sigKeyFunction evaluate schedule, OneWay.of_inversion_negligible hf ?_⟩
   intro adversary hadversary
-  let forger : Forger := fun n pk =>
-    ProbOracleComp.sample (sigToOwfForgerBody S evaluate schedule adversary n pk)
-  have hforger : IsOraclePPT (encProd encBits encBits) forger :=
-    (isPPTOn_sigToOwfForgerBody S heval hsched hadversary).isOraclePPTOn.isOraclePPT
-  have hforger_neg := hS.negligible forger hforger
+  have hforger := isOraclePPT_sigToOwfForger S heval hsched hadversary
   have hscaled : Negligible (fun n =>
       (dyadicSize (schedule (n + 1)) : ℝ≥0) *
-        Game.succProbability (ProbComp.eval (S.eufOneTimeGame forger n))) :=
-    hforger_neg.polynomiallyBounded_mul
+        Game.succProbability (ProbComp.eval
+          (S.eufOneTimeGame (sigToOwfForger S evaluate schedule adversary) n))) :=
+    (hS.negligible _ hforger).polynomiallyBounded_mul
       (dyadicSize_polynomiallyBounded.comp
         (hsched.polynomiallyBounded.comp (PolynomiallyBounded.id.add (.const 1))))
   have hge : ∀ n, n + 1 ≤ schedule n := fun n => by dsimp [schedule]; lia
@@ -188,53 +306,15 @@ theorem SignatureScheme.OneTimeEUFCMA.exists_oneWay {S : SignatureScheme}
     (Eventually.of_forall fun size => (GeneratorReindex.lt_length_succ_parameter hge size).le)
   apply negligible_of_eventually_le hdecay
   filter_upwards [eventually_ge_atTop (schedule 0)] with size hsize
-  set n := param size
-  have hfits : schedule n ≤ size := GeneratorReindex.parameter_fits hsize
-  have hbudget : c * ((encUnary n).length + 1) ^ d ≤ size := by
+  have hfits := GeneratorReindex.parameter_fits hsize
+  have hbudget : c * ((encUnary (GeneratorReindex.parameter schedule size)).length + 1) ^ d ≤
+      size := by
     simp only [encUnary_apply, List.length_replicate]
     dsimp [schedule] at hfits
     lia
-  have hlt_dyadic : size < dyadicSize (schedule (n + 1)) :=
-    (GeneratorReindex.lt_length_succ_parameter hge size).trans (lt_dyadicSize (schedule (n + 1)))
-  let trial (idx : ℕ) : PMF Bool := do
-    let keys ← ProbComp.eval (S.keyGen n)
-    let cand ← ProbComp.eval (adversary idx (encProd encUnary encBits (n, keys.1)))
-    (ProbComp.eval (S.sign (evaluate n cand).2 (List.replicate n false))).map fun sig =>
-      S.verify keys.1 (List.replicate n false) sig
-  have hgame_eq : ProbComp.eval (S.eufOneTimeGame forger n) =
-      (PMF.uniformOfFintype (Fin (dyadicSize (schedule (n + 1))))).bind
-        (fun idx => trial idx.val) := by
-    simp only [pmf_norm, SignatureScheme.eufOneTimeGame, forger, sigToOwfForgerBody,
-      ProbOracleComp.eval_run_interpret_eq_runWith, ProbOracleComp.runWith_sample,
-      eval_sampleDyadicIndex, List.length_replicate, beq_self_eq_true, Bool.true_and]
-    rw [PMF.bind_comm]
-    rfl
-  have hstep1 : Game.succProbability (ProbComp.eval (inversionGame f adversary size)) ≤
-      Game.succProbability (trial size) := by
-    apply ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
-    dsimp only [trial, inversionGame, inversionExperiment]
-    rw [hlaw n size hbudget, PMF.monad_bind_eq_bind, PMF.bind_map]
-    simp only [pmf_norm, BitString.eval_sampleList]
-    refine PMF.bind_apply_mono_on_support _ true fun seed hseed => ?_
-    have hseed_len : seed.length = size := BitString.length_of_mem_support_uniformList hseed
-    have hf_seed : f seed = encProd encUnary encBits (n, (evaluate n seed).1) := by
-      simp [f, hseed_len, n]
-    rw [hf_seed]
-    refine PMF.bind_apply_mono_on_support _ true fun cand _ => ?_
-    by_cases hwin : (f cand == encProd encUnary encBits (n, (evaluate n seed).1)) = true
-    · rw [hwin]
-      have hinj := (encProd encUnary encBits).injective (beq_iff_eq.mp hwin)
-      have hparam_cand : param cand.length = n := congrArg Prod.fst hinj
-      have hpk_cand : (evaluate n cand).1 = (evaluate n seed).1 :=
-        hparam_cand ▸ congrArg Prod.snd hinj
-      rw [PMF.map]
-      refine PMF.le_bind_apply_on_support _ fun sig hsig => ?_
-      have hver := S.verify_sign n (evaluate n cand) (hsupp n cand)
-        (List.replicate n false) (by simp) sig hsig
-      simp [hpk_cand ▸ hver]
-    · rw [Bool.eq_false_iff.mpr hwin]
-      simp
-  exact hstep1.trans (hgame_eq ▸ succProbability_le_dyadicSize_mul trial hlt_dyadic)
+  exact succProbability_inversionGame_sigKeyFunction_le S evaluate schedule
+    (fun k => (hge k).trans' (Nat.le_succ k)) (fun _ _ => hsupp _ _) (hlaw _ size hbudget)
+    adversary
 
 /-- Any digital signature scheme that is existentially unforgeable under adaptive chosen-message
 attack (`EUFCMA`) implies the existence of a one-way function. -/

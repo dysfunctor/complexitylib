@@ -24,9 +24,12 @@ compression and norm proof patterns are adapted from Samuel Schlesinger.
 -/
 
 public section
-open Matrix.FourthRootHierarchyParams Matrix.HierarchyParams.H4RankEnvironment
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompression
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 open Classical in
@@ -104,9 +107,11 @@ lemma genuineMean_zero (s t : Fin J) (Ls Lt : ℕ) (D : ZMod P)
   simp only [genuinePrep, DenseRowRecipe.preparation, atomPrep,
     polynomialPrepCutoff4_eq_zero HP.θ_pos hd, zero_mul]
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompression
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 open Classical in
@@ -163,10 +168,12 @@ theorem actual_conditional_rarity (s t : Fin J) (hst : t ≠ s) (Ls Lt : ℕ)
       _ ≤ #T * (2 * (floor + 4 * 32 * M)) := hh
       _ = _ := by field_simp; ring
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
 
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompression
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -232,4 +239,4 @@ theorem actual_mean_event_moment (s t : Fin J) (hst : t ≠ s) (Ls Lt : ℕ)
       ((2 + 256 * M / floor) / (n : ℝ)) * rowNormPow 4 N u X Yt (fun _ x y => b x y) := by
   exact vertexNormPow_event_le_rowNormPow (by norm_num) hNu
     (actual_rarity_card s t hst Ls Lt D hD sourceSuffix suffix H hk hLt G hG hmass hf hn) b v hv
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

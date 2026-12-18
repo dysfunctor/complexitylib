@@ -292,7 +292,7 @@ def HoldsDTTable (r0 tableBase : ℕ) (mem : ℕ → ℕ) : Prop :=
     mem entryPtr = e ∧
     d = optDepth (endsOfMask r0 mask) ∧
     (∀ j (hj : j < e),
-      mem (entryPtr + 2 + j) = pairIdx (pairs[j]).1.val (pairs[j]).2.val) ∧
+      mem (entryPtr + 2 + j) = Nat.pairIdx (pairs[j]).1.val (pairs[j]).2.val) ∧
     ∃ T : MSFDT e,
       T.IsComplete d ∧
       T.Correct (endsOfMask r0 mask) ∧
@@ -311,7 +311,7 @@ theorem holdsDTTable_iff (r0 tableBase : ℕ) (mem : ℕ → ℕ) :
         mem entryPtr = e ∧
         d = optDepth (endsOfMask r0 mask) ∧
         (∀ j (hj : j < e),
-          mem (entryPtr + 2 + j) = pairIdx (pairs[j]).1.val (pairs[j]).2.val) ∧
+          mem (entryPtr + 2 + j) = Nat.pairIdx (pairs[j]).1.val (pairs[j]).2.val) ∧
         ∃ T : MSFDT e,
           T.IsComplete d ∧
           T.Correct (endsOfMask r0 mask) ∧
@@ -414,7 +414,7 @@ theorem holdsDTTable_for_le {r0 v tableBase mask : ℕ} {mem : ℕ → ℕ}
     d = optDepth (endsOfMask v mask) ∧
     d ≤ optDepthMN e v ∧
     (∀ j (hj : j < e),
-      mem (entryPtr + 2 + j) = pairIdx (pairs[j]).1.val (pairs[j]).2.val) ∧
+      mem (entryPtr + 2 + j) = Nat.pairIdx (pairs[j]).1.val (pairs[j]).2.val) ∧
     ∃ T : MSFDT e,
       T.IsComplete d ∧
       T.Correct (endsOfMask v mask) ∧
@@ -480,9 +480,9 @@ theorem holdsDTTable_for_le {r0 v tableBase mask : ℕ} {mem : ℕ → ℕ}
     · intro hx
       exact ⟨x, hx, σ.left_inv x⟩
 
-/-- Canonical pair index `pairIdx (min u v) (max u v)` of an undirected endpoint pair `(u, v)`. -/
+/-- Canonical pair index `Nat.pairIdx (min u v) (max u v)` of an undirected pair `(u, v)`. -/
 @[expose] def edgePairIdx (u v : ℕ) : ℕ :=
-  if u < v then pairIdx u v else pairIdx v u
+  if u < v then Nat.pairIdx u v else Nat.pairIdx v u
 
 /-- Bitmask encoding the unordered edge set of `es : List (Fin v × Fin v)` over `allPairs v`. -/
 @[expose] def dtGraphMask {v : ℕ} (es : List (Fin v × Fin v)) : ℕ :=
@@ -528,8 +528,8 @@ theorem dtGraphMask_lt {v : ℕ} (es : List (Fin v × Fin v))
   dsimp only [edgePairIdx]
   have hne : e.1.val ≠ e.2.val := fun h => hno e he (Fin.ext h)
   split_ifs with huv
-  · exact pairIdx_lt_choose_two huv e.2.isLt
-  · exact pairIdx_lt_choose_two (by omega) e.1.isLt
+  · exact Nat.pairIdx_lt_choose_two huv e.2.isLt
+  · exact Nat.pairIdx_lt_choose_two (by omega) e.1.isLt
 
 private def canonPair {v : ℕ} (p : Fin v × Fin v) : Fin v × Fin v :=
   if p.1.val < p.2.val then p else (p.2, p.1)
@@ -546,7 +546,7 @@ theorem endsOfMask_reindex_dtGraphMask {v : ℕ} (es : List (Fin v × Fin v))
       optDepth (endsOfMask v mask) ∧
     ∃ σ : Fin es.length ≃ Fin (maskEdgePairs v mask).length,
       (∀ k : Fin es.length,
-        pairIdx ((maskEdgePairs v mask)[(σ k).val]).1.val
+        Nat.pairIdx ((maskEdgePairs v mask)[(σ k).val]).1.val
           ((maskEdgePairs v mask)[(σ k).val]).2.val =
           edgePairIdx es[k.val].1.val es[k.val].2.val) ∧
       (∀ k : Fin es.length,
@@ -564,7 +564,7 @@ theorem endsOfMask_reindex_dtGraphMask {v : ℕ} (es : List (Fin v × Fin v))
     · dsimp only
       omega
   have hcp_pidx (i : Fin es.length) :
-      pairIdx (canonPair es[i.val]).1.val (canonPair es[i.val]).2.val =
+      Nat.pairIdx (canonPair es[i.val]).1.val (canonPair es[i.val]).2.val =
         edgePairIdx es[i.val].1.val es[i.val].2.val := by
     dsimp only [canonPair, edgePairIdx]
     split_ifs <;> rfl
@@ -944,7 +944,7 @@ complete depth-`d` tree `T` lands at the leaf reached by evaluating `T` under `p
 private theorem walkSkelNode_eval_leaf {e d : ℕ} (he : 2 ≤ e) (T : MSFDT e) (hcomp : T.IsComplete d)
     {f : ℕ → ℕ} (hf_lt : ∀ k < 2 ^ d - 1, f k < e.choose 2)
     (hf_node : ∀ k < 2 ^ d - 1, ∀ i j l r,
-      subtreeAtPath T (pathFromRoot (k + 1)) = .node i j l r → f k = pairIdx i.val j.val)
+      subtreeAtPath T (pathFromRoot (k + 1)) = .node i j l r → f k = Nat.pairIdx i.val j.val)
     (rem node : ℕ) (p : Equiv.Perm (Fin e)) (h1 : 1 ≤ node)
     (hsum : (pathFromRoot node).length + rem = d) :
     let skelCode := BitString.packRadix (e.choose 2) (2 ^ d - 1) f
@@ -978,7 +978,7 @@ private theorem walkSkelNode_eval_leaf {e d : ℕ} (he : 2 ≤ e) (T : MSFDT e) 
       obtain ⟨hij, _, _⟩ := MSFTree.isComplete_node.mp hsub
       have hdec : (skelCode / e.choose 2 ^ (node - 1)) % e.choose 2 = f (node - 1) :=
         BitString.packRadix_field f hf_lt (by omega)
-      have hf_eq : f (node - 1) = pairIdx i.val j.val :=
+      have hf_eq : f (node - 1) = Nat.pairIdx i.val j.val :=
         hf_node (node - 1) (by omega) i j l r (by rwa [Nat.sub_add_cancel h1])
       have hpk_lt : (skelCode / e.choose 2 ^ (node - 1)) % e.choose 2 < (allPairs e).length := by
         rw [length_allPairs]
@@ -1018,7 +1018,7 @@ theorem exists_skelCode_of_complete_correct {e n d : ℕ} (he : 2 ≤ e)
     if _ : k < 2 ^ d - 1 then
       match subtreeAtPath T (pathFromRoot (k + 1)) with
       | .leaf _ => 0
-      | .node i j _ _ => pairIdx i.val j.val
+      | .node i j _ _ => Nat.pairIdx i.val j.val
     else 0
   have hf_lt : ∀ k < 2 ^ d - 1, f k < e.choose 2 := by
     intro k hk
@@ -1035,9 +1035,10 @@ theorem exists_skelCode_of_complete_correct {e n d : ℕ} (he : 2 ≤ e)
       rcases hdp : d - (pathFromRoot (k + 1)).length with _ | d'
       · omega
       · rw [hdp] at hsub
-        exact pairIdx_lt_choose_two (MSFTree.isComplete_node.mp hsub).1 j.isLt
+        exact Nat.pairIdx_lt_choose_two (MSFTree.isComplete_node.mp hsub).1 j.isLt
   have hf_node : ∀ k < 2 ^ d - 1, ∀ i j l r,
-      subtreeAtPath T (pathFromRoot (k + 1)) = .node i j l r → f k = pairIdx i.val j.val :=
+      subtreeAtPath T (pathFromRoot (k + 1)) = .node i j l r →
+        f k = Nat.pairIdx i.val j.val :=
     fun k hk _ _ _ _ heq => by simp only [f, hk, ↓reduceDIte, heq]
   refine ⟨BitString.packRadix (e.choose 2) (2 ^ d - 1) f, BitString.packRadix_lt f hf_lt,
     fun p q heq => ?_⟩

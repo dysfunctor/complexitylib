@@ -85,12 +85,13 @@ example :
     acceptCount (fun p : ℕ × List Bool =>
       Cslib.BitString.listStrictMajority (repeatVotes (2 * p.1) 0 (fun _ => true) p) != true)
       1 0 = 0 := by
-  have hr : ComputableInO (fun n : ℕ => n) encUnary encUnary
+  have hr : ComputableInOWithOutput (fun n : ℕ => n) encUnary encUnary
       (fun n => (encUnary n).length) (fun n => (encUnary n).length) :=
-    ComputableInO.of_eq fun _ => rfl
-  have hV := ComputableInO.const (encIn := encProd encUnary encBits) (encMid := encBool) true
+    ComputableInOWithOutput.of_eq fun _ => rfl
+  have hV :=
+    ComputableInOWithOutput.const (encIn := encProd encUnary encBits) (encMid := encBool) true
   obtain ⟨_, _, _, _, _, _, _, herr⟩ := computableInO_amplifySeededMajority
-    (ComputableInO.const (encMid := encUnary) 0) hr hV
+    (ComputableInOWithOutput.const (encMid := encUnary) 0) hr hV
     (R := fun a => (encProd encUnary encBits (a, [])).length)
     (fun a w hw => by
       obtain rfl := List.length_eq_zero_iff.mp hw

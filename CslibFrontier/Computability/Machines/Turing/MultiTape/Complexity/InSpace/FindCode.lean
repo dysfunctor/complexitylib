@@ -23,12 +23,12 @@ Space is linear in the encoded context, lower bound and count, including the tes
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.findCode`: native linear space for bounded search.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.findCode`: native linear space for bounded search.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 private structure SearchState (C : Type) where
   context : C
@@ -44,7 +44,7 @@ private enc_structure encSearchState (encC : C ↪ List Bool) : SearchState C wh
 private def searchDone (s : SearchState C) : Bool := s.answer.isSome || decide (s.remaining = 0)
 
 private theorem searchDone_inSpace (encC : C ↪ List Bool) :
-    ComputableInSpace searchDone (encSearchState encC) encBool
+    ComputableInSpaceWithOutput searchDone (encSearchState encC) encBool
       (fun s => (encSearchState encC s).length) := by
   have hid := budget_id (BigOLe.refl fun s => (encSearchState encC s).length)
   have ha := budget_optionIsSome (encSearchState_answer_budget encC hid)
@@ -62,9 +62,9 @@ private theorem searchStep_of_done (test : C × ℕ → Bool) {s : SearchState C
   simp only [searchStep, h, ↓reduceIte]
 
 private theorem searchStep_inSpace {encC : C ↪ List Bool} {test : C × ℕ → Bool}
-    (ht : ComputableInSpace test (encProd encC encNat) encBool
+    (ht : ComputableInSpaceWithOutput test (encProd encC encNat) encBool
       (fun p => (encProd encC encNat p).length)) :
-    ComputableInSpace (searchStep test) (encSearchState encC) (encSearchState encC)
+    ComputableInSpaceWithOutput (searchStep test) (encSearchState encC) (encSearchState encC)
       (fun s => (encSearchState encC s).length) := by
   have hid := budget_id (BigOLe.refl fun s => (encSearchState encC s).length)
   have hc := encSearchState_context_budget encC hid
@@ -138,9 +138,9 @@ private enc_structure encFindCodeIn (C : Type) (encC : C ↪ List Bool) : FindCo
 The cursor and answer are bounded by the end of the range, and the remaining count only
 decreases. -/
 theorem findCode {encC : C ↪ List Bool} {test : C × ℕ → Bool}
-    (ht : ComputableInSpace test (encProd encC encNat) encBool
+    (ht : ComputableInSpaceWithOutput test (encProd encC encNat) encBool
       (fun p => (encProd encC encNat p).length)) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : C × (ℕ × ℕ) => Cslib.findCode (fun m => test (p.1, m)) p.2.1 p.2.2)
       (encProd encC (encProd encNat encNat)) (encSilentOption encNat)
       (fun p => (encProd encC (encProd encNat encNat) p).length) := by
@@ -195,7 +195,7 @@ theorem findCode {encC : C ↪ List Bool} {test : C × ℕ → Bool}
       exact Nat.add_le_add (hstate p k hk) (hstate p k hk)) hstate
   have hl : (fun p => (encIn p).length + 2 * B p + B p) ≼ fun p => (encIn p).length :=
     .of_le_linear 25 24 fun p => by dsimp only [B]; omega
-  have hstruct : ComputableInSpace
+  have hstruct : ComputableInSpaceWithOutput
       (fun p : FindCodeIn C => Cslib.findCode (fun m => test (p.context, m)) p.start p.count)
       encIn (encSilentOption encNat) (fun p => (encIn p).length) := by
     refine (encSearchState_answer_budget encC (hrun.weaken hl)).of_enc_eq fun p => ?_
@@ -210,4 +210,4 @@ theorem findCode {encC : C ↪ List Bool} {test : C × ℕ → Bool}
     (fun p : C × (ℕ × ℕ) => (⟨p.1, p.2.1, p.2.2⟩ : FindCodeIn C))
     fun _ => rfl
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

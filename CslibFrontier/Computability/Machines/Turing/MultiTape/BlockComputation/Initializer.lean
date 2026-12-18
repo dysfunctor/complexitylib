@@ -26,7 +26,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.Initializer
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace Cslib.TreeEval.Ary.Packed
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput Cslib.TreeEval.Ary.Packed
 open scoped ConcreteSupplier RawController RawController.Query
 
 /-- Actual runtime arguments and selected chunk width/count, alphabet and field modulus. -/
@@ -98,22 +98,22 @@ attribute [local fun_prop] ScheduleSearch.encStartArgs_inputLength_budget
 
 /-- Preparing selected runtime metadata is linear in actual binary argument storage. -/
 theorem prepare_inSpace (k s : ℕ) :
-    ComputableInSpace (prepare k s) ScheduleSearch.encStartArgs encState
+    ComputableInSpaceWithOutput (prepare k s) ScheduleSearch.encStartArgs encState
       (fun a => (ScheduleSearch.encStartArgs a).length) := by
   have := Encoding.width_inSpace k s
-  have := budget_comp_linear parameters_inSpace (by space : ComputableInSpace
+  have := budget_comp_linear parameters_inSpace (by space : ComputableInSpaceWithOutput
     (fun a : ScheduleSearch.StartArgs => (k * 3 + 1, Encoding.width k s a.blockWidth))
     ScheduleSearch.encStartArgs (encProd encNat encNat)
     fun a => (ScheduleSearch.encStartArgs a).length)
   space [prepare]
 
 /-- Each streamed update uses space linear in its actual accumulated state. -/
-theorem step_inSpace (k : ℕ) : ComputableInSpace (step k) encState encState
+theorem step_inSpace (k : ℕ) : ComputableInSpaceWithOutput (step k) encState encState
     (fun a => (encState a).length) := by
   space [step]
 
 /-- Extract the actual evaluator header, padded bank and initial call mode natively. -/
-theorem result_inSpace (k : ℕ) : ComputableInSpace (result k) encState
+theorem result_inSpace (k : ℕ) : ComputableInSpaceWithOutput (result k) encState
     (RawController.Query.encContext ConcreteSupplier.encContext)
     (fun a => (encState a).length) := by
   space [result]

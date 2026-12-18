@@ -58,10 +58,11 @@ variable {L : Language} {α : Type*}
 
 /-- A correspondence that is also an equivalence (c-e relation,
 [DworkKanellakisMitchell1984], p. 39). On a list closed under `children`,
-all four conditions concern only pairs of nodes. -/
-structure CorrespondenceEquivalence (nodes : List (L.Term α))
-    (same : L.Term α → L.Term α → Prop) : Prop where
-  /-- Identical subterms coincide. -/
+all four conditions concern only pairs of nodes. The vertices can be
+subterms or indices into a table of shared terms. -/
+structure CorrespondenceEquivalence {V : Type*} (nodes : List V) (children : V → List V)
+    (same : V → V → Prop) : Prop where
+  /-- Every node is related to itself. -/
   refl : ∀ x ∈ nodes, same x x
   /-- Equality is symmetric. -/
   symm : ∀ x ∈ nodes, ∀ y ∈ nodes, same x y → same y x
@@ -85,7 +86,7 @@ and makes a topological numbering visit children before parents. -/
 /-- A valid equivalence in the sense of [DworkKanellakisMitchell1984], p. 39.
 Acyclicity excludes a nonempty path from any class to itself. -/
 structure ValidEquivalence (nodes : List (L.Term α)) (same : L.Term α → L.Term α → Prop)
-    : Prop extends CorrespondenceEquivalence nodes same where
+    : Prop extends CorrespondenceEquivalence nodes children same where
   /-- A class contains at most one function symbol. -/
   homogeneous : Homogeneous nodes same
   /-- Identifying nodes creates no cycle. -/
@@ -256,7 +257,7 @@ theorem mem_unifiable_iff_of_isLeast (p : UnificationInstance L α)
     (nodes : List (L.Term α)) (hl : p.lhs ∈ nodes) (hr : p.rhs ∈ nodes)
     (closed : ∀ x ∈ nodes, ∀ y ∈ children x, y ∈ nodes)
     {same : L.Term α → L.Term α → Prop}
-    (least : IsLeast {r | CorrespondenceEquivalence nodes r ∧ r p.lhs p.rhs} same) :
+    (least : IsLeast {r | CorrespondenceEquivalence nodes children r ∧ r p.lhs p.rhs} same) :
     p ∈ Unifiable L α ↔ Homogeneous nodes same ∧ Relation.Acyclic (QuotientChild nodes same) := by
   rw [mem_unifiable_iff_validEquivalence p nodes hl hr closed]
   constructor

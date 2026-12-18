@@ -142,7 +142,7 @@ simulation on an input `x` with clock `t` runs within time
 contraction workspace and an accumulator. -/
 theorem exists_computableInO_simulate (F : NetworkFamily encN value Admissible count)
     (A : ContractionAlgorithm encN value Admissible) :
-    ∃ k : ℕ, ComputableInO (simulate F) (encProd encBits encUnary) encNat
+    ∃ k : ℕ, ComputableInOWithOutput (simulate F) (encProd encBits encUnary) encNat
       (fun p => k * (p.1.length + p.2 + 1) ^ k * scheduleCount F.heads p.2 *
         2 ^ (k * p.2 / Nat.sqrt (Nat.log 2 p.2)))
       (fun p => k * (p.1.length + p.2 + 1) ^ k) := by
@@ -270,7 +270,7 @@ No decision rule or postprocessing function is part of this theorem. -/
 theorem exists_computableInO_countPair (F : NetworkFamily encN value Admissible count)
     (A : ContractionAlgorithm encN value Admissible) (hcount : ∀ x τ, count x τ ≤ 2 ^ τ)
     {T : ℕ → ℕ} (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n) {c : ℕ} (hc : 1 ≤ c) :
-    ∃ C d : ℕ, ComputableInO
+    ∃ C d : ℕ, ComputableInOWithOutput
       (fun x : List Bool =>
         (paddedTime (c * T x.length), count x (paddedTime (c * T x.length))))
       encBits (encProd encUnary encNat)
@@ -284,9 +284,10 @@ theorem exists_computableInO_countPair (F : NetworkFamily encN value Admissible 
   let cT : NativeCertificate (fun x : List Bool => T x.length) encBits encNat :=
     ⟨_, _, hT.computableInO⟩
   let cU : NativeCertificate (fun n : ℕ => n) encNat encUnary :=
-    ⟨_, _, ComputableInO.natToUnary.mono_time 1 (T' := fun n => (n + 1) ^ 2) fun n => by nlinarith⟩
+    ⟨_, _, ComputableInOWithOutput.natToUnary.mono_time 1 (T' := fun n => (n + 1) ^ 2) fun n =>
+      by nlinarith⟩
   let cX : NativeCertificate (fun x : List Bool => x) encBits encBits :=
-    NativeCertificate.linear (ComputableInO.of_eq fun _ => rfl)
+    NativeCertificate.linear (ComputableInOWithOutput.of_eq fun _ => rfl)
   let cpre : NativeCertificate (fun x : List Bool => (x, c * T x.length)) encBits
       (encProd encBits encUnary) :=
     cX.prod ((NativeCertificate.ofPolyTime hmul).comp (cU.comp cT))
@@ -370,7 +371,7 @@ theorem exists_computableInO_countWith (F : NetworkFamily encN value Admissible 
     {T : ℕ → ℕ} (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n) {c : ℕ} (hc : 1 ≤ c)
     {β : Type} {encβ : β ↪ List Bool} {rule : ℕ × ℕ → β}
     (hrule : ComputableInPolyTime rule (encProd encUnary encNat) encβ) :
-    ∃ C d : ℕ, ComputableInO
+    ∃ C d : ℕ, ComputableInOWithOutput
       (fun x : List Bool =>
         rule (paddedTime (c * T x.length), count x (paddedTime (c * T x.length))))
       encBits encβ
@@ -416,7 +417,7 @@ subexponential time and polynomial workspace. -/
 theorem exists_computableInO_count (F : NetworkFamily encN value Admissible count)
     (A : ContractionAlgorithm encN value Admissible) (hcount : ∀ x τ, count x τ ≤ 2 ^ τ)
     {T : ℕ → ℕ} (hT : TimeConstructible T) (hTn : ∀ n, max n 2 ≤ T n) {c : ℕ} (hc : 1 ≤ c) :
-    ∃ C d : ℕ, ComputableInO
+    ∃ C d : ℕ, ComputableInOWithOutput
       (fun x : List Bool => count x (paddedTime (c * T x.length))) encBits encNat
       (fun x => 2 ^ (C * T x.length / Nat.sqrt (Nat.log 2 (T x.length))))
       (fun x => T x.length ^ d) :=

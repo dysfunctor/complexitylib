@@ -6,18 +6,14 @@ Authors: Samuel Schlesinger
 
 module
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridChallenge
-import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridProg
-import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.DDHProb
-import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDF
+import CslibFrontier.Crypto.Protocols.MPC.BatchOT.SequentialSecurityPPT
+import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.WordMachinery
 import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Mixture
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainChallenge
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Games
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Tests for the reductions from a sampled environment of a challenged round
@@ -63,6 +59,25 @@ A client of `Composition.ForallChallenge`, `composeRoundEnvProg`, `Protocol.real
   `maskedOTToDDHProbDistinguisher`, and `roundEnvToDDHDistinguisher` (discharging `F.DDH setup`),
   plus a boundary witness confirming `maskedOTDDHProbReceiverViewWords` preserves unreduced raw
   coin bit strings (`[]` vs `[false]`).
+* External `module` non-vacuity witnesses for `CompositionSystem`
+  (`CompositionSystem.isPPT_composeRoundEnvToSubEnv`,
+  `CompositionSystem.eval_composeRoundEnvToSubEnv_eq`,
+  `ProtocolFamily.SemiHonestSecure.compose_fixedSchedule`): both a generic 1-oracle-round
+  pass-through witness over an arbitrary 2-party subprotocol family `Sub` (supplying `hSub` only
+  for the single occurring sub-coalition `I`) and a 0-hypothesis concrete `Bool`-valued pass-through
+  instance over `noOracleWorld` with a non-constant input-reading PPT environment `Z`.
+* External `module` non-vacuity witnesses for
+  `CslibFrontier.Crypto.Protocols.MPC.BatchOT.SequentialSecurityPPT`
+  exercising `SeqBatchOTSubRealPPT`, `seqBatchOTSubEnv`, `isPPT_seqBatchOTSubEnv`,
+  `eval_seqBatchOTSubEnv_eq`, `advantage_seqBatchOT_le_mul`,
+  `ProtocolFamily.SemiHonestSecure.seqBatchOT`, `SeqBatchOTSystem` (and its family/encoding
+  projections), `SeqBatchOTSystem.composeSeqBatchOTRoundEnvToSubEnv`,
+  `SeqBatchOTSystem.isPPT_composeSeqBatchOTRoundEnvToSubEnv`,
+  `SeqBatchOTSystem.eval_composeSeqBatchOTRoundEnvToSubEnv_eq`,
+  `SeqBatchOTSystem.advantage_compose_seqBatchOT_le_add_sum_subEnv`, and
+  `ProtocolFamily.SemiHonestSecure.compose_seqBatchOT_fixedSchedule` on a zero-hypothesis
+  concrete 1-round `SeqBatchOTSystem` over `noOracleWorld` with a non-constant choice-bit-reading
+  PPT environment `Z`.
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -128,10 +143,10 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (n : ℕ) {M : 
     (mask unmask : (d : F.Desc) → F.Carrier d → M → M)
     (samplePads : (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d))
     (S₂ : (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
-      (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+      (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : ∀ d, S₂ d {1} = F.ddhOTReceiverSimProb n d) (x : (i : Fin 2) → OTIn M i)
     (D : (d : F.Desc) → ((i : ({1} : Finset (Fin 2))) → PartyView (OTIn M)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) M))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
           (maskedOTSchedule (F.Carrier d) M)) i) ×
@@ -215,7 +230,7 @@ example (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) (b :
 example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (u v w : F.Carrier d)
     (x : (d : F.Desc) → (i : Fin 2) → OTIn (F.Carrier d) i)
     (g : (d : F.Desc) → ((s : ({0} : Finset (Fin 2))) → PartyView (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) s) ×
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) s) ×
       ((s : Fin 2) → OTOut (F.Carrier d) s) → ProbComp Bool) :
     F.roundEnvToDDHDistinguisher (fun _ d => pure (.inr ⟨(), {0}, x d, g d⟩)) n d u v w =
       pure false := by
@@ -232,7 +247,7 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
       (Cslib.BitString.sampleList (msgLen n)))
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hH : ∀ d (r : F.Carrier d), (H (d, F.encode d r)).length = msgLen n) (b : Bool) :=
   F.advantage_bind_padHiding_le_kdf setup H msgLen n Sm hSm S₂ (fun d _ => hH d)
     (fun _ _ => pure (.inl b)) fun d _ c hc => by
@@ -244,7 +259,7 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (H : F.Desc × List Bool → List Bool) (n : ℕ)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : ∀ d, S₂ n d {1} = F.ddhOTReceiverSimProb n d) (b : Bool) :=
   F.advantage_bind_padTransfer_le_ddh setup H F.kdfPadsProb n S₂ hS₂ (fun _ _ => pure (.inl b))
     fun d c hc => by
@@ -256,12 +271,12 @@ example (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) {m k : ℕ}
     {sc₁ : Schedule m (batchOTSpec k (F.Carrier d))} {In Coins₁ Out : Fin m → Type}
     (P : Protocol m (batchOTSpec k (F.Carrier d)) sc₁ In Coins₁ Out)
     (S₂ : (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
-      (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+      (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (I : Finset (Fin m)) (x : (i : Fin m) → In i)
     (D : ((i : I) → PartyView In
         (Schedule.ComposedCoins
           (fun _ => Schedule.ComposedCoins
-            (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (fun _ => Unit)
+            (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (fun _ => Unit)
             (seqBatchOTSchedule k (F.Carrier d))) Coins₁ sc₁)
         (Schedule.compose
           (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
@@ -292,13 +307,13 @@ example {Fn : Type} {Gs : Scheme Fn} (F : PrimeOrderGroupFamily) (setup : ℕ �
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (x : (n : ℕ) → F.Desc → (i : Fin 2) → Input (c n) i)
     (D : (n : ℕ) → (d : F.Desc) → ((i : ({1} : Finset (Fin 2))) → PartyView (Input (c n))
         (Schedule.ComposedCoins
           (fun _ => Schedule.ComposedCoins
             (fun _ => Schedule.ComposedCoins
-              (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+              (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
               (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
             (fun _ => Unit) (seqBatchOTSchedule (c n).evaluatorLen (List Bool)))
           Coins (schedule (c n)))
@@ -344,7 +359,7 @@ example {Fn : Type} {Gs : Scheme Fn}
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (Z : Environment (kdfDDHProbFamily Gs F H c) {0})
     {n : ℕ} (hn : 0 < n)
     (hT₁ : T₁ n {0} = garblerSim Gs n (c n))
@@ -372,7 +387,7 @@ example (F : PrimeOrderGroupFamily) (d : F.Desc) (u : F.Carrier d)
     (msg : List Bool × List Bool) :
     let mkView (bs : List Bool) :
         PartyView (OTIn (List Bool))
-          (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+          (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
             (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
           (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
             (maskedOTSchedule (F.Carrier d) (List Bool))) 1 :=
@@ -425,7 +440,7 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH s
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J) :
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J) :
     let inputs : (i : Fin 2) → OTIn (List Bool) i :=
       Fin.cases (motive := fun i => OTIn (List Bool) i) ([true, true], [false, false]) fun _ => true
     let coins (d : F.Desc) : (i : Fin 2) → MaskedOTCoins (F.Carrier d) i :=
@@ -490,7 +505,7 @@ noncomputable def coinFlipDDHOTRoundEnv (F : PrimeOrderGroupFamily) : F.DDHOTRec
 example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH setup)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d) :
     (F.roundEnvToDDHDistinguisher (coinFlipDDHOTRoundEnv F).toRoundEnv).IsPPT ∧
     Negligible fun n => Game.advantage
@@ -538,5 +553,801 @@ example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (hDDH : F.DDH s
     DDH.negligible_bind_roundGame_ddhOTProb hDDH S₂ hS₂ hE⟩
 
 end DDHProbPPT
+
+section CompositionPPT
+
+open Turing.MultiTapeTM
+
+private theorem passThroughStepsPPT_query {Desc : Type}
+    {Query : ℕ → Desc → Fin 2 → Type}
+    (encDesc : Desc ↪ List Bool) (qEnc : PartyEncoding Desc 2 Query) (s : Fin 2) :
+    ComputableInPolyTime
+      (fun p : ParamValue Desc (fun n d => Query n d s × Unit) =>
+        qEnc.enc s (qEnc.rep p.secParam p.desc s p.val.1))
+      (encParamValue encDesc (fun n d =>
+        encProd ((qEnc.rep n d s).trans (qEnc.enc s))
+          ((Function.Embedding.refl Unit).trans encUnit)))
+      encBits := by
+  let encSt (n : ℕ) (d : Desc) := encProd ((qEnc.rep n d s).trans (qEnc.enc s))
+    ((Function.Embedding.refl Unit).trans encUnit)
+  have _ := encParamValue_val_polyTime encDesc encSt .id'
+  have _ := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
+  have hcomp : ComputableInPolyTime
+      (fun p : ParamValue Desc (fun n d => Query n d s × Unit) =>
+        ((Decoder.pair Decoder.bits Decoder.bits).decode (encSt p.secParam p.desc p.val)).1)
+      (encParamValue encDesc encSt) encBits := by polytime
+  refine hcomp.of_enc_eq fun p => ?_
+  have hdec := (Decoder.pair Decoder.bits Decoder.bits).decode_enc
+    (qEnc.enc s (qEnc.rep p.secParam p.desc s p.val.1), encUnit p.val.2)
+  simpa only [encSt, encProd_apply, encBits_apply, Function.Embedding.trans_apply] using
+    (congrArg Prod.fst hdec).symm
+
+private theorem passThroughStepsPPT_output {Desc : Type}
+    {Query Answer : ℕ → Desc → Fin 2 → Type}
+    (encDesc : Desc ↪ List Bool) (qEnc : PartyEncoding Desc 2 Query)
+    (aEnc : PartyEncoding Desc 2 Answer) (i : Fin 2) :
+    ComputableInPolyTime
+      (fun p : ParamValue Desc (fun n d => (Query n d i × Unit) ×
+          (Round.oracle (spec := indexedOracleSpec Unit (fun _ => 2)
+            (fun n d _ => Query n d) (fun n d _ => Answer n d) n d) ()
+            (Function.Embedding.refl (Fin 2))).Received i) =>
+        aEnc.enc i (aEnc.rep p.secParam p.desc i (p.val.2 i rfl)))
+      (encParamValue encDesc (fun n d => encProd
+        (encProd ((qEnc.rep n d i).trans (qEnc.enc i))
+          ((Function.Embedding.refl Unit).trans encUnit))
+        (encSlotTuple (Function.Embedding.refl (Fin 2))
+          (fun s => (aEnc.rep n d s).trans (aEnc.enc s)) i)))
+      encBits := by
+  let encSt (n : ℕ) (d : Desc) := encProd
+    (encProd ((qEnc.rep n d i).trans (qEnc.enc i))
+      ((Function.Embedding.refl Unit).trans encUnit))
+    (encSlotTuple (Function.Embedding.refl (Fin 2))
+      (fun s => (aEnc.rep n d s).trans (aEnc.enc s)) i)
+  have _ := encParamValue_val_polyTime encDesc encSt .id'
+  have _ := (Decoder.pair Decoder.bits Decoder.bits).computableInPolyTime
+  have hcomp : ComputableInPolyTime
+      (fun p : ParamValue Desc (fun n d => (Query n d i × Unit) ×
+          (Round.oracle (spec := indexedOracleSpec Unit (fun _ => 2)
+            (fun n d _ => Query n d) (fun n d _ => Answer n d) n d) ()
+            (Function.Embedding.refl (Fin 2))).Received i) =>
+        ((Decoder.pair Decoder.bits Decoder.bits).decode (encSt p.secParam p.desc p.val)).2)
+      (encParamValue encDesc encSt) encBits := by polytime
+  refine hcomp.of_enc_eq fun p => ?_
+  have h1 := congrArg Prod.snd ((Decoder.pair Decoder.bits Decoder.bits).decode_enc
+    (encProd ((qEnc.rep p.secParam p.desc i).trans (qEnc.enc i))
+      ((Function.Embedding.refl Unit).trans encUnit) p.val.1,
+     encSlotTuple (Function.Embedding.refl (Fin 2))
+      (fun s => (aEnc.rep p.secParam p.desc s).trans (aEnc.enc s)) i p.val.2))
+  simp only [encSt, encProd_apply, encBits_apply] at h1 ⊢
+  rw [h1]
+  have hslot : slotOf (Function.Embedding.refl (Fin 2)) i = some ⟨i, rfl⟩ :=
+    slotOf_eq_some (Function.Embedding.refl (Fin 2)) rfl
+  simp only [encSlotTuple, Function.Embedding.coeFn_mk, hslot, Function.Embedding.trans_apply]
+
+/-- One-oracle-round pass-through `OuterStepsPPT` for a 2-party protocol that forwards its inputs
+to a single 2-party oracle call `()` and outputs the oracle answer. -/
+private noncomputable def passThroughStepsPPT {Desc : Type}
+    {Query Answer : ℕ → Desc → Fin 2 → Type}
+    (encDesc : Desc ↪ List Bool) (qEnc : PartyEncoding Desc 2 Query)
+    (aEnc : PartyEncoding Desc 2 Answer) :
+    OuterStepsPPT encDesc (fun _ : Unit => qEnc) (fun _ : Unit => aEnc) aEnc
+      (.oracle () (Function.Embedding.refl (Fin 2)) .nil)
+      (fun n d i => Query n d i × Unit)
+      (fun n d i => encProd ((qEnc.rep n d i).trans (qEnc.enc i))
+        ((Function.Embedding.refl Unit).trans encUnit))
+      (fun _ _ => .oracle (fun _ st => st.1) (.done fun i st => st.2 i rfl)) :=
+  OuterStepsPPT.oracle (encDesc := encDesc) (qEnc := fun _ : Unit => qEnc)
+    (aEnc := fun _ : Unit => aEnc) (outEnc := aEnc) (op := ())
+    (parties := Function.Embedding.refl (Fin 2)) (rest := .nil)
+    (State := fun n d i => Query n d i × Unit)
+    (encState := fun n d i => encProd ((qEnc.rep n d i).trans (qEnc.enc i))
+      ((Function.Embedding.refl Unit).trans encUnit))
+    (fun _ _ _ st => st.1) (passThroughStepsPPT_query encDesc qEnc)
+    (OuterStepsPPT.done (encDesc := encDesc) (qEnc := fun _ : Unit => qEnc)
+      (aEnc := fun _ : Unit => aEnc) (outEnc := aEnc)
+      (State := fun n d i => (Query n d i × Unit) ×
+        (Round.oracle (spec := indexedOracleSpec Unit (fun _ => 2)
+          (fun n d _ => Query n d) (fun n d _ => Answer n d) n d) ()
+          (Function.Embedding.refl (Fin 2))).Received i)
+      (encState := fun n d i => encProd
+        (encProd ((qEnc.rep n d i).trans (qEnc.enc i))
+          ((Function.Embedding.refl Unit).trans encUnit))
+        (encSlotTuple (Function.Embedding.refl (Fin 2))
+          (fun s => (aEnc.rep n d s).trans (aEnc.enc s)) i))
+      (fun _ _ i st => st.2 i rfl) (passThroughStepsPPT_output encDesc qEnc aEnc))
+
+/-- External `module` non-vacuity witness for `CompositionSystem`: a concrete 1-oracle-round
+pass-through outer protocol over an arbitrary 2-party subprotocol family `Sub` instantiating
+`isPPT_composeRoundEnvToSubEnv` and `ProtocolFamily.SemiHonestSecure.compose_fixedSchedule`
+using only subprotocol security for the single occurring sub-coalition `I`. -/
+example (Sub : ProtocolFamily 2) (E_Sub : SubProtocolEncoding Sub)
+    (W₂ : (n : ℕ) → (d : Sub.Desc) → MultiOracleWorld (Sub.spec n d))
+    (f₂ : FunctionalityFamily Sub) (setup : ℕ → PMF Sub.Desc) (I : Finset (Fin 2))
+    (hSubReal : IsPPTOn (encParamValue E_Sub.desc (fun n d => E_Sub.input.encAll n d))
+      (encProd encBits encBits) fun p =>
+        (fun r => (E_Sub.toEncoding.view.encCoalition p.secParam p.desc Finset.univ r.1,
+          E_Sub.output.encAll p.secParam p.desc r.2)) <$>
+          (Sub.protocol p.secParam p.desc).realJointProg (W₂ p.secParam p.desc) Finset.univ p.val)
+    (hFunc : IsPPTOn (encParamValue E_Sub.desc (fun n d => E_Sub.input.encAll n d)) encBits fun p =>
+      (fun ans => E_Sub.output.encAll p.secParam p.desc ans) <$> f₂ p.secParam p.desc p.val)
+    (S₂ : SimulatorFamily Sub I)
+    (hSub : Sub.SemiHonestSecure W₂ f₂ setup I E_Sub.toEncoding) :
+    let S : CompositionSystem 2 :=
+      { Desc := Sub.Desc, Op := Unit, arity := fun _ => 2
+        Query := fun n d _ => Sub.In n d, Answer := fun n d _ => Sub.Out n d
+        sc₁ := .oracle () (Function.Embedding.refl (Fin 2)) .nil
+        In := Sub.In, Coins₁ := fun _ _ _ => Unit, Out := Sub.Out
+        outer := fun _ _ =>
+          { sampleCoins := fun _ => pure ()
+            steps := .oracle (fun _ st => st.1) (.done fun i st => st.2 i rfl) }
+        spec₂ := Sub.spec, sc₂ := fun _ => Sub.sc, Coins₂ := fun _ => Sub.Coins
+        sub := fun _ => Sub.protocol }
+    let E : S.Encoding :=
+      { desc := E_Sub.desc, input := E_Sub.input
+        coins₁ := { Rep := fun _ => Unit, enc := fun _ => encUnit, rep := fun _ _ _ => .refl Unit }
+        output := E_Sub.output, query := fun _ => E_Sub.input, answer := fun _ => E_Sub.output
+        coins₂ := fun _ => E_Sub.coins, received₂ := fun _ => E_Sub.received
+        stepsPPT := passThroughStepsPPT E_Sub.desc E_Sub.input E_Sub.output }
+    (∀ (Z : Environment S.composedFamily I) (hZ : Z.IsPPT E.composedEncoding),
+      (S.composeRoundEnvToSubEnv E W₂ (fun _ => f₂)
+        (fun _ J => if h : J = I then some (h ▸ S₂) else none) I
+        ⟨fun _ => (ComputableInPolyTime.const (encUnit ())).isPPTOn.congr fun _ => by
+            dsimp only [S, E]
+            simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map],
+          fun _ => hSubReal, fun _ => hFunc⟩ Z hZ 0 Nat.zero_lt_one).IsPPT (E.subEncoding ())) ∧
+    (S.outerFamily.SemiHonestSecure (S.idealWorld fun _ => f₂) f₂ setup I E.outerEncoding →
+      S.composedFamily.SemiHonestSecure W₂ f₂ setup I E.composedEncoding) := by
+  intro S E
+  have hComp : S.ComponentsPPT E W₂ (fun _ => f₂) :=
+    ⟨fun _ => (ComputableInPolyTime.const (encUnit ())).isPPTOn.congr fun _ => by
+        dsimp only [S, E]
+        simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map],
+      fun _ => hSubReal, fun _ => hFunc⟩
+  refine ⟨fun Z hZ => S.isPPT_composeRoundEnvToSubEnv E W₂ (fun _ => f₂)
+      (fun _ J => if h : J = I then some (h ▸ S₂) else none) I hComp Z hZ 0 Nat.zero_lt_one,
+    fun hOuter => ProtocolFamily.SemiHonestSecure.compose_fixedSchedule S E W₂ f₂ (fun _ => f₂)
+      setup I hComp hOuter fun j hj => by
+        obtain rfl : j = 0 := Nat.lt_one_iff.mp hj
+        have hJ : S.sc₁.nthSubCoalition I 0 hj = I := by
+          ext x
+          simp only [S, ScheduleFamily.nthSubCoalition, ScheduleFamily.nthParties,
+            mem_subCoalition, Function.Embedding.refl_apply]
+        simpa only [hJ] using hSub⟩
+
+private abbrev unitPartyEnc : PartyEncoding Unit 2 (fun _ _ _ => Unit) where
+  Rep _ := Unit
+  enc _ := encUnit
+  rep _ _ _ := .refl Unit
+
+private abbrev boolPartyEnc : PartyEncoding Unit 2 (fun _ _ _ => Bool) where
+  Rep _ := Bool
+  enc _ := encBool
+  rep _ _ _ := .refl Bool
+
+private abbrev boolTrivialSub : ProtocolFamily 2 where
+  Desc := Unit
+  spec _ _ := noOracleSpec
+  sc _ _ := []
+  In _ _ _ := Bool
+  Coins _ _ _ := Unit
+  Out _ _ _ := Bool
+  protocol _ _ := { sampleCoins := fun _ => pure (), steps := .done fun _ st => st.1 }
+
+private noncomputable abbrev boolPassThroughSystem : CompositionSystem 2 where
+  Desc := Unit
+  Op := Unit
+  arity _ := 2
+  Query _ _ _ _ := Bool
+  Answer _ _ _ _ := Bool
+  sc₁ := .oracle () (Function.Embedding.refl (Fin 2)) .nil
+  In _ _ _ := Bool
+  Coins₁ _ _ _ := Unit
+  Out _ _ _ := Bool
+  outer _ _ :=
+    { sampleCoins := fun _ => pure ()
+      steps := .oracle (fun _ st => st.1) (.done fun i st => st.2 i rfl) }
+  spec₂ _ _ := noOracleSpec
+  sc₂ _ _ _ := []
+  Coins₂ _ _ _ _ := Unit
+  sub _ := boolTrivialSub.protocol
+
+private noncomputable abbrev boolPassThroughEnc : boolPassThroughSystem.Encoding where
+  desc := encUnit
+  input := boolPartyEnc
+  coins₁ := unitPartyEnc
+  output := boolPartyEnc
+  query _ := boolPartyEnc
+  answer _ := boolPartyEnc
+  coins₂ _ := unitPartyEnc
+  received₂ _ := unitPartyEnc
+  stepsPPT := passThroughStepsPPT encUnit boolPartyEnc boolPartyEnc
+
+private theorem boolPassThroughCompPPT :
+    boolPassThroughSystem.ComponentsPPT boolPassThroughEnc (fun _ _ => noOracleWorld)
+      (fun _ _ _ => Functionality.ofDeterministic fun x i => x i) := by
+  have hval := encParamValue_val_polyTime encUnit (fun n d => boolPartyEnc.encAll n d) .id'
+  have hsub : ComputableInPolyTime
+      (fun p : ParamValue Unit (fun _ _ => Fin 2 → Bool) =>
+        ((boolPassThroughEnc.subEncoding ()).view.encCoalition p.secParam p.desc Finset.univ
+          (fun s => ⟨p.val s, (), ()⟩), boolPartyEnc.encAll p.secParam p.desc p.val))
+      (encParamValue encUnit (fun n d => boolPartyEnc.encAll n d)) (encProd encBits encBits) := by
+    have hviews : ComputableInPolyTime
+        (fun p : ParamValue Unit (fun _ _ => Fin 2 → Bool) =>
+          fun s : (Finset.univ : Finset (Fin 2)) =>
+            SubViewWords.mk (encBool (p.val s.val)) (encUnit ()) (encUnit ()))
+        (encParamValue encUnit (fun n d => boolPartyEnc.encAll n d))
+        (encDPi fun _ : (Finset.univ : Finset (Fin 2)) => encSubViewWords) :=
+      ComputableInPolyTime.dpi fun s => by
+        have _ := (boolPartyEnc.encAll_apply_polyTime hval s.val).encoding_comp
+        polytime
+    exact (hviews.encoding_comp.of_enc_eq fun _ => rfl).pair hval
+  refine ⟨fun _ => (by realize_ppt : IsPPTOn _ _ (fun _ => pure (encUnit ()))).congr fun _ => by
+      simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map],
+    fun _ => hsub.isPPTOn.congr fun p => by
+      rw [ProbComp.eval_map, Protocol.eval_realJointProg]
+      simp only [Protocol.realJoint, Protocol.evalWith_eq, Steps.evalWith_done,
+        ProbComp.eval_pi_pure, PMF.pure_bind, PMF.pure_map]
+      rfl,
+    fun _ => hval.isPPTOn.congr fun _ => by
+      simp only [Functionality.ofDeterministic, ProbComp.eval_map, ProbComp.eval_pure,
+        PMF.pure_map]⟩
+
+private noncomputable def boolPassThroughSubSim : boolPassThroughSystem.SubSimulators :=
+  fun _ _ _ _ xJ _ => pure fun s => ⟨xJ s, (), ()⟩
+
+private theorem boolPassThroughSubSimPPT :
+    (boolPassThroughSubSim () {1}).IsPPT (boolPassThroughEnc.subEncoding ()) := by
+  have hdet : ComputableInPolyTime
+      (fun y : SimInput (boolPassThroughSystem.subFamily ()) {1} =>
+        fun s : ({1} : Finset (Fin 2)) =>
+          SubViewWords.mk (encBool (y.inputs s)) (encUnit ()) (encUnit ()))
+      (encSimInput (boolPassThroughEnc.subEncoding ()))
+      (encDPi fun _ : ({1} : Finset (Fin 2)) => encSubViewWords) :=
+    ComputableInPolyTime.dpi fun s => by
+      have _ := (boolPartyEnc.encCoalition_apply_polyTime
+        (encSimInput_inputs_polyTime (boolPassThroughEnc.subEncoding ()) .id') s).encoding_comp
+      polytime
+  exact hdet.isPPTOn.congr fun _ => by
+    simp only [boolPassThroughSubSim, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+    rfl
+
+private theorem boolPassThroughOuterSecure :
+    boolPassThroughSystem.outerFamily.SemiHonestSecure
+      (boolPassThroughSystem.idealWorld fun _ _ _ => Functionality.ofDeterministic fun x i => x i)
+      (fun _ _ => Functionality.ofDeterministic fun x i => x i) (fun _ => PMF.pure ()) {1}
+      boolPassThroughEnc.outerEncoding := by
+  let S₁ : SimulatorFamily boolPassThroughSystem.outerFamily {1} :=
+    fun _ _ xI yI => pure fun i =>
+      ⟨xI i, (), (fun s hs => yI ⟨s, by subst hs; exact i.property⟩, ())⟩
+  have hS₁PPT : S₁.IsPPT boolPassThroughEnc.outerEncoding := by
+    have hdet : ComputableInPolyTime
+        (fun y : SimInput boolPassThroughSystem.outerFamily {1} =>
+          fun i : ({1} : Finset (Fin 2)) =>
+            SubViewWords.mk (encBool (y.inputs i)) (encUnit ())
+              (encProd encBits encBits (encBool (y.outputs i), encUnit ())))
+        (encSimInput boolPassThroughEnc.outerEncoding)
+        (encDPi fun _ : ({1} : Finset (Fin 2)) => encSubViewWords) :=
+      ComputableInPolyTime.dpi fun i => by
+        have hin := (boolPartyEnc.encCoalition_apply_polyTime
+          (encSimInput_inputs_polyTime boolPassThroughEnc.outerEncoding .id') i).encoding_comp
+        have hout := (boolPartyEnc.encCoalition_apply_polyTime
+          (encSimInput_outputs_polyTime boolPassThroughEnc.outerEncoding .id') i).encoding_comp
+        have hrec : ComputableInPolyTime
+            (fun y : SimInput boolPassThroughSystem.outerFamily {1} =>
+              encProd encBits encBits (encBool (y.outputs i), encUnit ()))
+            (encSimInput boolPassThroughEnc.outerEncoding) encBits :=
+          (hout.pair (ComputableInPolyTime.const (encOut := encBits) (encUnit ()))).encoding_comp
+        exact encSubViewWords_mk_polyTime hin
+          (ComputableInPolyTime.const (encOut := encBits) (encUnit ())) hrec
+    exact hdet.isPPTOn.congr fun y => by
+      simp only [S₁, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+      congr 1
+      funext i
+      have hslot : slotOf (Function.Embedding.refl (Fin 2)) i.val = some ⟨i.val, rfl⟩ :=
+        slotOf_eq_some (Function.Embedding.refl (Fin 2)) rfl
+      change SubViewWords.mk (encBool (y.inputs i)) (encUnit ())
+          (encProd encBits encBits (encBool (y.outputs i), encUnit ())) =
+        SubViewWords.mk (encBool (y.inputs i)) (encUnit ())
+          (encProd (encSlotTuple (Function.Embedding.refl (Fin 2))
+            (fun _ => (Function.Embedding.refl Bool).trans encBool) i.val) encUnit
+            (fun s hs => y.outputs ⟨s, by subst hs; exact i.property⟩, ()))
+      simp only [encProd_apply, encBits_apply, encSlotTuple, Function.Embedding.coeFn_mk, hslot,
+        Function.Embedding.trans_apply, Function.Embedding.refl_apply]
+  exact ProtocolFamily.SemiHonestSecure.of_perfect hS₁PPT fun _ _ x => by
+    simp only [idealJoint, Functionality.ofDeterministic, S₁, Protocol.realJoint,
+      CompositionSystem.idealWorld, Protocol.evalWith_eq, Steps.evalWith_oracle,
+      Steps.evalWith_done, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_pi_pure, PMF.pure_bind, PMF.pure_map]
+    rfl
+
+/-- Zero-hypothesis concrete external-`module` non-vacuity witness for `CompositionSystem`:
+instantiates `isPPT_composeRoundEnvToSubEnv`, `eval_composeRoundEnvToSubEnv_eq`, and
+`ProtocolFamily.SemiHonestSecure.compose_fixedSchedule` (supplying `hSub` only for the occurring
+sub-coalition `{1}`) on the non-degenerate 2-party `Bool`-valued pass-through protocol over
+`noOracleWorld` with a non-constant input-reading PPT environment `Z`. -/
+example :
+    let W₂ : (n : ℕ) → (d : Unit) → MultiOracleWorld noOracleSpec := fun _ _ => noOracleWorld
+    let f₂ : FunctionalityFamily (boolPassThroughSystem.subFamily ()) :=
+      fun _ _ => Functionality.ofDeterministic fun x i => x i
+    let setup : ℕ → PMF Unit := fun _ => PMF.pure ()
+    let Z : Environment boolPassThroughSystem.composedFamily {1} :=
+      { choose := fun _ _ => pure ⟨fun i => decide (i = 1), []⟩
+        guess := fun _ _ _ r => pure (r.2 1) }
+    boolPassThroughSystem.SubSimulatorsIsPPT boolPassThroughEnc {1} boolPassThroughSubSim ∧
+    ∃ (hComp : boolPassThroughSystem.ComponentsPPT boolPassThroughEnc W₂ (fun _ => f₂))
+      (hZ : Z.IsPPT boolPassThroughEnc.composedEncoding),
+      (boolPassThroughSystem.composeRoundEnvToSubEnv boolPassThroughEnc W₂ (fun _ => f₂)
+        (fun op J => some (boolPassThroughSubSim op J)) {1} hComp Z hZ 0 Nat.zero_lt_one).IsPPT
+        (boolPassThroughEnc.subEncoding ()) ∧
+      ((setup 0).bind fun d =>
+          (ProbComp.eval ((boolPassThroughSystem.composeRoundEnvToSubEnv boolPassThroughEnc W₂
+            (fun _ => f₂) (fun op J => some (boolPassThroughSubSim op J)) {1} hComp Z hZ 0
+            Nat.zero_lt_one).choose 0 d)).bind fun ch =>
+            ((boolPassThroughSystem.sub () 0 d).realJoint (W₂ 0 d)
+              (boolPassThroughSystem.sc₁.nthSubCoalition {1} 0 Nat.zero_lt_one) ch.inputs).bind
+              fun r => ProbComp.eval ((boolPassThroughSystem.composeRoundEnvToSubEnv
+                boolPassThroughEnc W₂ (fun _ => f₂)
+                (fun op J => some (boolPassThroughSubSim op J)) {1} hComp Z hZ 0
+                Nat.zero_lt_one).guess 0 d ch.state r)) =
+        ((setup 0).bind fun d =>
+          (ProbComp.eval (Z.choose 0 d)).bind fun ch =>
+            (composeRoundEnv (boolPassThroughSystem.outer 0 d)
+              (boolPassThroughSystem.idealWorld (fun _ => f₂) 0 d) (W₂ 0 d)
+              (fun op => boolPassThroughSystem.sub op 0 d)
+              (fun op J => boolPassThroughSubSim op J 0 d) {1} ch.inputs
+              (Z.guess 0 d ch.state) 0).bind
+              (roundGame fun op J q => (boolPassThroughSystem.sub op 0 d).realJoint (W₂ 0 d) J q)) ∧
+      boolPassThroughSystem.composedFamily.SemiHonestSecure W₂ f₂ setup {1}
+        boolPassThroughEnc.composedEncoding := by
+  intro W₂ f₂ setup Z
+  have hCoal (hj : 0 < boolPassThroughSystem.sc₁.oracleRounds) :
+      boolPassThroughSystem.sc₁.nthSubCoalition {1} 0 hj = {1} := by
+    ext x
+    simp only [boolPassThroughSystem, ScheduleFamily.nthSubCoalition, ScheduleFamily.nthParties,
+      mem_subCoalition, Function.Embedding.refl_apply]
+  have hS₂ : boolPassThroughSystem.SubSimulatorsIsPPT boolPassThroughEnc {1}
+      boolPassThroughSubSim := fun j hj => by
+    obtain rfl : j = 0 := Nat.lt_one_iff.mp hj
+    change (boolPassThroughSubSim () (boolPassThroughSystem.sc₁.nthSubCoalition {1} 0 hj)).IsPPT
+      (boolPassThroughEnc.subEncoding ())
+    rw [hCoal hj]
+    exact boolPassThroughSubSimPPT
+  have hZ : Z.IsPPT boolPassThroughEnc.composedEncoding :=
+    { choose := (ComputableInPolyTime.const
+          (encOut := encProd (encDPi boolPassThroughEnc.composedEncoding.input.enc) encBits)
+          (fun i : Fin 2 => decide (i = 1), [])).isPPTOn.congr fun _ => by
+        simp only [Z, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map,
+          Function.Embedding.refl_apply]
+      guess := (boolPartyEnc.encAll_apply_polyTime
+        (encGuessInput_outputs_polyTime boolPassThroughEnc.composedEncoding .id') 1).isPPTOn }
+  have hSubOne : (boolPassThroughSystem.subFamily ()).SemiHonestSecure W₂ f₂ setup {1}
+      (boolPassThroughEnc.subEncoding ()) :=
+    ProtocolFamily.SemiHonestSecure.of_perfect boolPassThroughSubSimPPT fun _ _ _ => by
+      simp only [idealJoint, f₂, Functionality.ofDeterministic, boolPassThroughSubSim,
+        Protocol.realJoint, Protocol.evalWith_eq, Steps.evalWith_done, ProbComp.eval_bind,
+        ProbComp.eval_pure, ProbComp.eval_pi_pure, PMF.pure_bind, PMF.pure_map]
+      rfl
+  exact ⟨hS₂, boolPassThroughCompPPT, hZ,
+    boolPassThroughSystem.isPPT_composeRoundEnvToSubEnv boolPassThroughEnc W₂ (fun _ => f₂)
+      (fun op J => some (boolPassThroughSubSim op J)) {1} boolPassThroughCompPPT Z hZ 0
+      Nat.zero_lt_one,
+    boolPassThroughSystem.eval_composeRoundEnvToSubEnv_eq boolPassThroughEnc W₂ (fun _ => f₂)
+      boolPassThroughSubSim {1} hS₂ boolPassThroughCompPPT Z hZ 0 Nat.zero_lt_one setup 0
+      (fun d op J q => (boolPassThroughSystem.sub op 0 d).realJoint (W₂ 0 d) J q),
+    ProtocolFamily.SemiHonestSecure.compose_fixedSchedule boolPassThroughSystem
+      boolPassThroughEnc W₂ f₂ (fun _ => f₂) setup {1} boolPassThroughCompPPT
+      boolPassThroughOuterSecure fun j hj => by
+        obtain rfl : j = 0 := Nat.lt_one_iff.mp hj
+        change (boolPassThroughSystem.subFamily ()).SemiHonestSecure W₂ f₂ setup
+          (boolPassThroughSystem.sc₁.nthSubCoalition {1} 0 hj) (boolPassThroughEnc.subEncoding ())
+        rw [hCoal hj]
+        exact hSubOne⟩
+
+end CompositionPPT
+
+section SeqBatchOTPPT
+
+open Turing.MultiTapeTM
+
+private def unitOTMsgEnc : SeqBatchOTMsgEncoding Unit encUnit (fun _ _ => Unit) where
+  Rep := Unit
+  enc := encUnit
+  rep _ _ := .refl Unit
+  default _ _ := ()
+  default_polyTime := by
+    change ComputableInPolyTime (fun _ : ℕ × Unit => ([] : List Bool))
+      (encProd encUnary encUnit) encBits
+    polytime
+
+private noncomputable def unitOTProto :
+    Protocol 2 noOracleSpec [] (OTIn Unit) (fun _ => Unit) (OTOut Unit) where
+  sampleCoins _ := pure ()
+  steps := .done fun s _ => Fin.cases () (fun _ => ()) s
+
+private theorem unitOTSubRealPPT : SeqBatchOTSubRealPPT encUnit unitOTMsgEnc
+    (fun _ _ => unitOTProto) (fun _ _ => noOracleWorld) unitPartyEnc unitPartyEnc := by
+  have hval := encParamValue_val_polyTime encUnit
+    (fun n d => (otInEncoding unitOTMsgEnc).encAll n d) .id'
+  have hviews : ComputableInPolyTime
+      (fun p : ParamValue Unit (fun _ _ => (i : Fin 2) → OTIn Unit i) =>
+        fun s : (Finset.univ : Finset (Fin 2)) =>
+          SubViewWords.mk ((otInEncoding unitOTMsgEnc).enc s.val
+            ((otInEncoding unitOTMsgEnc).rep p.secParam p.desc s.val (p.val s.val)))
+            (encUnit ()) (encUnit ()))
+      (encParamValue encUnit (fun n d => (otInEncoding unitOTMsgEnc).encAll n d))
+      (encDPi fun _ : (Finset.univ : Finset (Fin 2)) => encSubViewWords) :=
+    ComputableInPolyTime.dpi fun s =>
+      encSubViewWords_mk_polyTime
+        ((otInEncoding unitOTMsgEnc).encAll_apply_polyTime hval s.val).encoding_comp
+        (ComputableInPolyTime.const (encOut := encBits) (encUnit ()))
+        (ComputableInPolyTime.const (encOut := encBits) (encUnit ()))
+  have hout := ComputableInPolyTime.const
+    (encIn := encParamValue encUnit (fun n d => (otInEncoding unitOTMsgEnc).encAll n d))
+    (encOut := encBits) ((encPi encBits) (fun _ : Fin 2 => ([] : List Bool)))
+  exact ((hviews.encoding_comp.of_enc_eq fun _ => rfl).pair hout).isPPTOn.congr fun p => by
+    rw [ProbComp.eval_map, Protocol.eval_realJointProg]
+    simp only [Protocol.realJoint, Protocol.evalWith_eq, Steps.evalWith_done,
+      Protocol.outputOfView, Prod.map, id, unitOTProto,
+      ProbComp.eval_pi_pure, PMF.pure_bind, PMF.pure_map]
+    refine congrArg PMF.pure (Prod.ext rfl ?_)
+    rw [Detail.encAll_eq_encPi]
+    refine congrArg (encPi encBits) (funext fun s => ?_)
+    fin_cases s <;> rfl
+
+private noncomputable def unitOTSubSim (J : Finset (Fin 2)) :
+    SimulatorFamily (seqBatchOTSingleFamily (Desc := Unit) (fun _ _ => Unit)
+      (fun _ _ => noOracleSpec) (fun _ _ => []) (fun _ _ _ => Unit)
+      (fun _ _ => unitOTProto)) J :=
+  fun _ _ xJ _ => pure fun s => ⟨xJ s, (), ()⟩
+
+private theorem unitOTSubSimPPT (J : Finset (Fin 2)) :
+    (unitOTSubSim J).IsPPT (otSubEncoding (sub := fun _ _ => unitOTProto) unitOTMsgEnc
+      unitPartyEnc unitPartyEnc).toEncoding := by
+  have hdet : ComputableInPolyTime
+      (fun y : SimInput (seqBatchOTSingleFamily (Desc := Unit) (fun _ _ => Unit)
+          (fun _ _ => noOracleSpec) (fun _ _ => []) (fun _ _ _ => Unit)
+          (fun _ _ => unitOTProto)) J =>
+        fun s : J => SubViewWords.mk ((otInEncoding unitOTMsgEnc).enc s.val
+          ((otInEncoding unitOTMsgEnc).rep y.secParam y.desc s.val (y.inputs s)))
+          (encUnit ()) (encUnit ()))
+      (encSimInput (otSubEncoding (sub := fun _ _ => unitOTProto) unitOTMsgEnc
+        unitPartyEnc unitPartyEnc).toEncoding)
+      (encDPi fun _ : J => encSubViewWords) :=
+    ComputableInPolyTime.dpi fun s =>
+      encSubViewWords_mk_polyTime
+        ((otSubEncoding (sub := fun _ _ => unitOTProto) unitOTMsgEnc unitPartyEnc
+          unitPartyEnc).toEncoding.input.encCoalition_apply_polyTime
+          (encSimInput_inputs_polyTime _ .id') s).encoding_comp
+        (ComputableInPolyTime.const (encOut := encBits) (encUnit ()))
+        (ComputableInPolyTime.const (encOut := encBits) (encUnit ()))
+  exact hdet.isPPTOn.congr fun _ => by
+    simp only [unitOTSubSim, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+    rfl
+
+private theorem unitOTSubSecure (J : Finset (Fin 2)) :
+    (seqBatchOTSingleFamily (Desc := Unit) (fun _ _ => Unit) (fun _ _ => noOracleSpec)
+      (fun _ _ => []) (fun _ _ _ => Unit) (fun _ _ => unitOTProto)).SemiHonestSecure
+        (fun _ _ => noOracleWorld) (fun _ _ => otFunctionality Unit) (fun _ => PMF.pure ()) J
+        (otSubEncoding (sub := fun _ _ => unitOTProto) unitOTMsgEnc
+          unitPartyEnc unitPartyEnc).toEncoding :=
+  ProtocolFamily.SemiHonestSecure.of_perfect (unitOTSubSimPPT J) fun _ _ x => by
+    simp only [idealJoint, otFunctionality, Functionality.ofDeterministic, unitOTSubSim,
+      Protocol.realJoint, Protocol.evalWith_eq, Steps.evalWith_done, Protocol.outputOfView,
+      Prod.map, id, unitOTProto, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_pi_pure, PMF.pure_bind, PMF.pure_map]
+    refine congrArg PMF.pure (Prod.ext rfl (funext fun s => ?_))
+    fin_cases s
+    · rfl
+    · exact Subsingleton.elim _ ()
+
+private noncomputable def unitSeqBatchOTSystem : SeqBatchOTSystem 2 where
+  Desc := Unit
+  k _ := 1
+  M _ _ := Unit
+  sc₁ := .oracle () (Function.Embedding.refl (Fin 2)) .nil
+  In _ _ := (batchOTSpec 1 Unit).Query ()
+  Coins₁ _ _ _ := Unit
+  Out _ _ := (batchOTSpec 1 Unit).Answer ()
+  outer _ _ :=
+    { sampleCoins := fun _ => pure ()
+      steps := .oracle (fun _ st => st.1) (.done fun i st => st.2 i rfl) }
+  spec₂ _ _ := noOracleSpec
+  sc₂ _ _ := []
+  Coins₂ _ _ _ := Unit
+  sub _ _ := unitOTProto
+
+private noncomputable def unitSeqBatchOTEnc : unitSeqBatchOTSystem.Encoding where
+  desc := encUnit
+  msg := unitOTMsgEnc
+  input := batchQueryEncoding (fun _ => 1) unitOTMsgEnc
+  coins₁ := unitPartyEnc
+  output := batchAnswerEncoding (fun _ => 1) unitOTMsgEnc
+  coins₂ := unitPartyEnc
+  received₂ := unitPartyEnc
+  k_polyBounded := polynomiallyBounded_iff_le.mpr ⟨1, 0, fun _ => by
+    dsimp only [unitSeqBatchOTSystem]
+    simp⟩
+  stepsPPT := passThroughStepsPPT encUnit (batchQueryEncoding (fun _ => 1) unitOTMsgEnc)
+    (batchAnswerEncoding (fun _ => 1) unitOTMsgEnc)
+
+private theorem unitSeqBatchOTOuterCoins : ∀ i : Fin 2, IsPPTOn
+    (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary unitSeqBatchOTEnc.desc)
+    Turing.MultiTapeTM.encBits fun p =>
+      (fun c => (unitSeqBatchOTEnc.coins₁.enc i)
+        ((unitSeqBatchOTEnc.coins₁.rep p.1 p.2 i) c)) <$>
+      (unitSeqBatchOTSystem.outer p.1 p.2).sampleCoins i :=
+  fun _ => (ComputableInPolyTime.const (Turing.MultiTapeTM.encUnit ())).isPPTOn.congr fun _ => by
+    dsimp only [unitSeqBatchOTSystem, unitSeqBatchOTEnc]
+    simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+    rfl
+
+private noncomputable def unitSeqBatchOTOuterSim :
+    SimulatorFamily unitSeqBatchOTSystem.outerFamily {1} :=
+  fun _ _ xI yI => pure fun i =>
+    ⟨xI i, (), (fun s hs => yI ⟨s, Finset.mem_singleton.mpr
+      (hs.trans (Finset.mem_singleton.mp i.property))⟩, ())⟩
+
+private theorem unitSeqBatchOTOuterSimPPT :
+    unitSeqBatchOTOuterSim.IsPPT unitSeqBatchOTEnc.outerEncoding := by
+  have hdet : ComputableInPolyTime
+      (fun y : SimInput unitSeqBatchOTSystem.outerFamily {1} => fun i : ({1} : Finset (Fin 2)) =>
+        SubViewWords.mk ((unitSeqBatchOTEnc.outerEncoding.input.enc i.val)
+          ((unitSeqBatchOTEnc.outerEncoding.input.rep y.secParam y.desc i.val) (y.inputs i)))
+          (encUnit ())
+          ((encProd encBits encBits)
+            ((unitSeqBatchOTEnc.outerEncoding.output.enc i.val)
+              ((unitSeqBatchOTEnc.outerEncoding.output.rep y.secParam y.desc i.val) (y.outputs i)),
+              encUnit ())))
+      (encSimInput unitSeqBatchOTEnc.outerEncoding)
+      (encDPi fun _ : ({1} : Finset (Fin 2)) => encSubViewWords) :=
+    ComputableInPolyTime.dpi fun i =>
+      let hin := (unitSeqBatchOTEnc.outerEncoding.input.encCoalition_apply_polyTime
+        (encSimInput_inputs_polyTime unitSeqBatchOTEnc.outerEncoding .id') i).encoding_comp
+      let hout := (unitSeqBatchOTEnc.outerEncoding.output.encCoalition_apply_polyTime
+        (encSimInput_outputs_polyTime unitSeqBatchOTEnc.outerEncoding .id') i).encoding_comp
+      let hrec := (hout.pair (ComputableInPolyTime.const (encOut := encBits)
+        (encUnit ()))).encoding_comp
+      encSubViewWords_mk_polyTime hin
+        (ComputableInPolyTime.const (encOut := encBits) (encUnit ())) hrec
+  exact hdet.isPPTOn.congr fun y => by
+    simp only [unitSeqBatchOTOuterSim, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+    congr 1
+    funext i
+    have hslot : slotOf (Function.Embedding.refl (Fin 2)) i.val = some ⟨i.val, rfl⟩ :=
+      slotOf_eq_some (Function.Embedding.refl (Fin 2)) rfl
+    change SubViewWords.mk _ _ ((encProd encBits encBits)
+        ((unitSeqBatchOTEnc.output.enc i.val)
+          ((unitSeqBatchOTEnc.output.rep y.secParam y.desc i.val) (y.outputs i)), encUnit ())) =
+      SubViewWords.mk _ _ (encProd (encSlotTuple (Function.Embedding.refl (Fin 2))
+        (fun s => (unitSeqBatchOTEnc.output.rep y.secParam y.desc s).trans
+          (unitSeqBatchOTEnc.output.enc s)) i.val) encUnit
+        (fun s hs => y.outputs ⟨s, Finset.mem_singleton.mpr
+          (hs.trans (Finset.mem_singleton.mp i.property))⟩, ()))
+    simp only [Turing.MultiTapeTM.encProd_apply, Turing.MultiTapeTM.encBits_apply,
+      encSlotTuple, Function.Embedding.coeFn_mk, hslot, Function.Embedding.trans_apply]
+    rfl
+
+private theorem evalWith_oracle_done {m : ℕ} {spec : MultiOracleSpec}
+    {op : spec.Op} {parties : Fin (spec.arity op) ↪ Fin m} {State Out : Fin m → Type}
+    (query : (s : Fin (spec.arity op)) → State (parties s) → spec.Query op s)
+    (out : (i : Fin m) → State i × (Round.oracle op parties).Received i → Out i)
+    (W : MultiOracleWorld spec) (st : (i : Fin m) → State i) :
+    (Steps.oracle query (.done out)).evalWith W st =
+      (ProbComp.eval (W op fun s => query s (st (parties s)))).bind fun ans =>
+        PMF.pure fun i => (Round.deliverOracle parties ans i, ()) := by
+  simp only [Steps.evalWith_oracle, Steps.evalWith_done, PMF.pure_map]
+
+private theorem unitSeqBatchOTOuterSecure :
+    unitSeqBatchOTSystem.outerFamily.SemiHonestSecure
+      (unitSeqBatchOTSystem.toCompositionSystem.idealWorld fun _ =>
+        unitSeqBatchOTSystem.idealBatchFunc)
+      (fun _ _ => batchOTFunctionality 1 Unit) (fun _ => PMF.pure ()) {1}
+      unitSeqBatchOTEnc.outerEncoding :=
+  ProtocolFamily.SemiHonestSecure.of_perfect unitSeqBatchOTOuterSimPPT fun n d x => by
+    simp only [idealJoint, unitSeqBatchOTOuterSim, Protocol.realJoint, Protocol.evalWith_eq]
+    have hsteps :
+        ((unitSeqBatchOTSystem.outer n d).steps.evalWith
+          (unitSeqBatchOTSystem.toCompositionSystem.idealWorld
+            (fun _ => unitSeqBatchOTSystem.idealBatchFunc) n d)
+          fun i => (x i, ())) =
+        (ProbComp.eval (batchOTFunctionality 1 Unit x)).bind fun ans =>
+          PMF.pure fun i =>
+            (Round.deliverOracle (spec := unitSeqBatchOTSystem.outerFamily.spec n d) (op := ())
+              (Function.Embedding.refl (Fin 2)) ans i, ()) :=
+      evalWith_oracle_done (spec := unitSeqBatchOTSystem.outerFamily.spec n d) (op := ())
+        (parties := Function.Embedding.refl (Fin 2))
+        (State := fun i => (batchOTSpec 1 Unit).Query () i × Unit)
+        (Out := unitSeqBatchOTSystem.outerFamily.Out n d)
+        (fun _ st => st.1) (fun i st => st.2 i rfl)
+        (unitSeqBatchOTSystem.toCompositionSystem.idealWorld
+          (fun _ => unitSeqBatchOTSystem.idealBatchFunc) n d)
+        (fun i => (x i, ()))
+    dsimp only [unitSeqBatchOTSystem] at hsteps
+    simp only [unitSeqBatchOTSystem, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_pi_pure, PMF.pure_bind, hsteps, PMF.map_bind, PMF.pure_map]
+    rfl
+
+private noncomputable def unitSeqBatchOTEnv :
+    Environment unitSeqBatchOTSystem.composedFamily {1} where
+  choose _ _ := pure ⟨Fin.cases (fun _ _ => ()) (fun _ _ => true), []⟩
+  guess _ _ _ r := pure ((r.1 ⟨1, Finset.mem_singleton.mpr rfl⟩).input 0)
+
+private theorem unitSeqBatchOTEnv_isPPT :
+    unitSeqBatchOTEnv.IsPPT unitSeqBatchOTEnc.composedEncoding := by
+  have hChoose : IsPPTOn (encProd encUnary encUnit)
+      (encProd (encDPi unitSeqBatchOTEnc.composedEncoding.input.enc) encBits)
+      (fun x => (fun c => (fun i => unitSeqBatchOTEnc.composedEncoding.input.rep x.1 x.2 i
+        (c.inputs i), c.state)) <$> unitSeqBatchOTEnv.choose x.1 x.2) :=
+    (ComputableInPolyTime.const
+      (encOut := encProd (encDPi unitSeqBatchOTEnc.composedEncoding.input.enc) encBits)
+      (fun i : Fin 2 => unitSeqBatchOTEnc.composedEncoding.input.rep 0 () i
+        (Fin.cases (fun _ _ => ()) (fun _ _ => true) i), [])).isPPTOn.congr fun x => by
+      simp only [unitSeqBatchOTEnv, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+      rfl
+  have hV1 := (unitSeqBatchOTEnc.composedEncoding.view.encCoalition_apply_polyTime
+    (encGuessInput_views_polyTime unitSeqBatchOTEnc.composedEncoding .id')
+    ⟨1, Finset.mem_singleton.mpr rfl⟩).encoding_comp
+  have hIn1 := (ComputableInPolyTime.fst encBits (encProd encBits encBits)).comp
+    ((Detail.decSubViewWords.computableInPolyTime.comp hV1).of_enc_eq fun _ => rfl)
+  exact ⟨hChoose, (ComputableInPolyTime.bitsGetDWithInput hIn1 (ComputableInPolyTime.const 0)
+    false).isPPTOn.congr fun y => by
+      dsimp only [unitSeqBatchOTEnv, Function.comp_apply]
+      rw [Detail.decSubViewWords.decode_enc]
+      rfl⟩
+
+/-- Concrete zero-hypothesis external-`module` non-vacuity witness for `SeqBatchOTSystem`:
+instantiates `isPPT_composeSeqBatchOTRoundEnvToSubEnv`, `eval_composeSeqBatchOTRoundEnvToSubEnv_eq`,
+`advantage_compose_seqBatchOT_le_add_sum_subEnv`, and
+`ProtocolFamily.SemiHonestSecure.compose_seqBatchOT_fixedSchedule` on a 1-round `SeqBatchOTSystem`
+over `noOracleWorld` with a choice-bit-reading PPT environment. -/
+example :
+    let S := unitSeqBatchOTSystem
+    let E := unitSeqBatchOTEnc
+    let W₂ : (n : ℕ) → (d : S.Desc) → MultiOracleWorld (S.spec₂ n d) := fun _ _ => noOracleWorld
+    let setup : ℕ → PMF S.Desc := fun _ => PMF.pure ()
+    let f₂ := fun _ _ => batchOTFunctionality 1 Unit
+    let sim := S.toCompositionSystem.composeSimFamily {1} unitSeqBatchOTOuterSim
+      (fun _ J => seqBatchOTComposedSimFamily S.k E.msg S.sub W₂ (unitOTSubSim J))
+    let Z₁ := S.toCompositionSystem.composeEnvToOuterEnv E.toCompositionEncoding {1}
+      (fun _ J => some (seqBatchOTComposedSimFamily S.k E.msg S.sub W₂ (unitOTSubSim J)))
+      unitSeqBatchOTEnv unitSeqBatchOTEnv_isPPT
+    let Zj := S.composeSeqBatchOTRoundEnvToSubEnv E W₂ (fun J => some (unitOTSubSim J)) {1}
+      unitSeqBatchOTOuterCoins unitOTSubRealPPT unitSeqBatchOTEnv unitSeqBatchOTEnv_isPPT 0
+      Nat.zero_lt_one
+    Zj.IsPPT E.singleOTEncoding ∧
+    ((setup 0).bind fun d => (ProbComp.eval (Zj.choose 0 d)).bind fun ch =>
+      ((S.sub 0 d).realJoint (W₂ 0 d) (S.sc₁.nthSubCoalition {1} 0 Nat.zero_lt_one)
+        ch.inputs).bind fun r => ProbComp.eval (Zj.guess 0 d ch.state r)) =
+      ((PMF.uniformOfFintype (Fin (dyadicSize (S.k 0)))).bind fun idx =>
+        if idx.val < S.k 0 then
+          (setup 0).bind fun d => (ProbComp.eval (unitSeqBatchOTEnv.choose 0 d)).bind fun ch =>
+            (composeSeqBatchOTRoundEnv (S.k 0) (S.M 0 d) (S.outer 0 d) (W₂ 0 d) (S.sub 0 d)
+              (fun J => unitOTSubSim J 0 d) {1} ch.inputs (unitSeqBatchOTEnv.guess 0 d ch.state) 0
+              idx.val).bind (roundGame fun _ J q => (S.sub 0 d).realJoint (W₂ 0 d) J q)
+        else PMF.pure false) ∧
+    Game.advantage (S.composedFamily.realGame W₂ setup {1} unitSeqBatchOTEnv 0)
+        (S.composedFamily.idealGame f₂ setup {1} sim unitSeqBatchOTEnv 0) ≤
+      Game.advantage (S.outerFamily.realGame (S.toCompositionSystem.idealWorld fun _ =>
+          S.idealBatchFunc) setup {1} Z₁ 0)
+          (S.outerFamily.idealGame f₂ setup {1} unitSeqBatchOTOuterSim Z₁ 0) +
+        ∑ j : Fin S.sc₁.oracleRounds, (dyadicSize (S.k 0) : NNReal) * Game.advantage
+          (S.singleOTFamily.realGame W₂ setup (S.sc₁.nthSubCoalition {1} j.val j.isLt)
+            (S.composeSeqBatchOTRoundEnvToSubEnv E W₂ (fun J => some (unitOTSubSim J)) {1}
+              unitSeqBatchOTOuterCoins unitOTSubRealPPT unitSeqBatchOTEnv unitSeqBatchOTEnv_isPPT
+              j.val j.isLt) 0)
+          (S.singleOTFamily.idealGame (fun n d => otFunctionality (S.M n d)) setup
+            (S.sc₁.nthSubCoalition {1} j.val j.isLt)
+            (unitOTSubSim (S.sc₁.nthSubCoalition {1} j.val j.isLt))
+            (S.composeSeqBatchOTRoundEnvToSubEnv E W₂ (fun J => some (unitOTSubSim J)) {1}
+              unitSeqBatchOTOuterCoins unitOTSubRealPPT unitSeqBatchOTEnv unitSeqBatchOTEnv_isPPT
+              j.val j.isLt) 0) ∧
+    S.composedFamily.SemiHonestSecure W₂ f₂ setup {1} E.composedEncoding := by
+  dsimp only
+  exact ⟨unitSeqBatchOTSystem.isPPT_composeSeqBatchOTRoundEnvToSubEnv unitSeqBatchOTEnc
+      (fun _ _ => noOracleWorld) (fun J => some (unitOTSubSim J)) {1} unitSeqBatchOTOuterCoins
+      unitOTSubRealPPT unitSeqBatchOTEnv unitSeqBatchOTEnv_isPPT 0 Nat.zero_lt_one,
+    unitSeqBatchOTSystem.eval_composeSeqBatchOTRoundEnvToSubEnv_eq unitSeqBatchOTEnc
+      (fun _ _ => noOracleWorld) unitOTSubSim {1} (fun _ _ => unitOTSubSimPPT _)
+      unitSeqBatchOTOuterCoins unitOTSubRealPPT unitSeqBatchOTEnv unitSeqBatchOTEnv_isPPT 0
+      Nat.zero_lt_one (fun _ => PMF.pure ()) 0
+      (fun d _ q => unitOTProto.realJoint noOracleWorld _ q),
+    unitSeqBatchOTSystem.advantage_compose_seqBatchOT_le_add_sum_subEnv unitSeqBatchOTEnc
+      (fun _ _ => noOracleWorld) (fun _ _ => batchOTFunctionality 1 Unit)
+      (fun _ => PMF.pure ()) {1} unitSeqBatchOTOuterCoins unitOTSubRealPPT unitSeqBatchOTOuterSim
+      unitOTSubSim (fun _ _ => unitOTSubSimPPT _) unitSeqBatchOTEnv unitSeqBatchOTEnv_isPPT 0,
+    ProtocolFamily.SemiHonestSecure.compose_seqBatchOT_fixedSchedule unitSeqBatchOTSystem
+      unitSeqBatchOTEnc (fun _ _ => noOracleWorld) (fun _ _ => batchOTFunctionality 1 Unit)
+      (fun _ => PMF.pure ()) {1} unitSeqBatchOTOuterCoins unitOTSubRealPPT
+      unitSeqBatchOTOuterSecure fun _ _ => unitOTSubSecure _⟩
+
+private noncomputable def unitBatchOTEnv :
+    Environment (seqBatchOTComposedFamily (Desc := Unit) (fun _ => 1) (fun _ _ => Unit)
+      (fun _ _ => noOracleSpec) (fun _ _ => []) (fun _ _ _ => Unit)
+      (fun _ _ => unitOTProto)) {1} where
+  choose _ _ := pure ⟨Fin.cases (fun _ _ => ()) (fun _ _ => true), []⟩
+  guess _ _ _ r := pure ((r.1 ⟨1, Finset.mem_singleton.mpr rfl⟩).input 0)
+
+private theorem unitBatchOTEnv_isPPT :
+    unitBatchOTEnv.IsPPT (batchSubEncoding (sub := fun _ _ => unitOTProto) (fun _ => 1)
+      unitOTMsgEnc unitPartyEnc unitPartyEnc).toEncoding := by
+  let E := (batchSubEncoding (sub := fun _ _ => unitOTProto) (fun _ => 1) unitOTMsgEnc
+    unitPartyEnc unitPartyEnc).toEncoding
+  have hChoose : IsPPTOn (encProd encUnary encUnit)
+      (encProd (encDPi E.input.enc) encBits)
+      (fun x => (fun c => (fun i => E.input.rep x.1 x.2 i (c.inputs i), c.state)) <$>
+        unitBatchOTEnv.choose x.1 x.2) :=
+    (ComputableInPolyTime.const (encOut := encProd (encDPi E.input.enc) encBits)
+      (fun i : Fin 2 => E.input.rep 0 () i
+        (Fin.cases (fun _ _ => ()) (fun _ _ => true) i), [])).isPPTOn.congr fun x => by
+      simp only [unitBatchOTEnv, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+      rfl
+  have hV1 := (E.view.encCoalition_apply_polyTime
+    (encGuessInput_views_polyTime E .id') ⟨1, Finset.mem_singleton.mpr rfl⟩).encoding_comp
+  have hIn1 := (ComputableInPolyTime.fst encBits (encProd encBits encBits)).comp
+    ((Detail.decSubViewWords.computableInPolyTime.comp hV1).of_enc_eq fun _ => rfl)
+  exact ⟨hChoose, (ComputableInPolyTime.bitsGetDWithInput hIn1 (ComputableInPolyTime.const 0)
+    false).isPPTOn.congr fun y => by
+      dsimp only [unitBatchOTEnv, Function.comp_apply]
+      rw [Detail.decSubViewWords.decode_enc]
+      rfl⟩
+
+/-- External `module` non-vacuity witness for standalone `seqBatchOTSubEnv`,
+`isPPT_seqBatchOTSubEnv`, `eval_seqBatchOTSubEnv_eq`, `advantage_seqBatchOT_le_mul`, and
+`ProtocolFamily.SemiHonestSecure.seqBatchOT`. -/
+example :
+    let k : ℕ → ℕ := fun _ => 1
+    let W₂ : (n : ℕ) → (d : Unit) → MultiOracleWorld noOracleSpec := fun _ _ => noOracleWorld
+    let setup : ℕ → PMF Unit := fun _ => PMF.pure ()
+    let fam := seqBatchOTComposedFamily (Desc := Unit) k (fun _ _ => Unit)
+      (fun _ _ => noOracleSpec) (fun _ _ => []) (fun _ _ _ => Unit) (fun _ _ => unitOTProto)
+    let subFam := seqBatchOTSingleFamily (Desc := Unit) (fun _ _ => Unit)
+      (fun _ _ => noOracleSpec) (fun _ _ => []) (fun _ _ _ => Unit) (fun _ _ => unitOTProto)
+    let E := (batchSubEncoding (sub := fun _ _ => unitOTProto) k unitOTMsgEnc unitPartyEnc
+      unitPartyEnc).toEncoding
+    let subEnv := seqBatchOTSubEnv k unitOTMsgEnc (fun _ _ => unitOTProto) W₂
+      unitPartyEnc unitPartyEnc {1} (some (unitOTSubSim {1})) unitOTSubRealPPT unitBatchOTEnv
+      unitBatchOTEnv_isPPT
+    subEnv.IsPPT (otSubEncoding (sub := fun _ _ => unitOTProto) unitOTMsgEnc unitPartyEnc
+      unitPartyEnc).toEncoding ∧
+    ((setup 0).bind fun d => (ProbComp.eval (subEnv.choose 0 d)).bind fun ch =>
+      (unitOTProto.realJoint (W₂ 0 d) {1} ch.inputs).bind fun r =>
+        ProbComp.eval (subEnv.guess 0 d ch.state r)) =
+      ((PMF.uniformOfFintype (Fin (dyadicSize (k 0)))).bind fun idx =>
+        if idx.val < k 0 then
+          (setup 0).bind fun d => (ProbComp.eval (unitBatchOTEnv.choose 0 d)).bind fun ch =>
+            (composeRoundEnv (seqBatchOT (k 0) Unit) (otWorld Unit) (W₂ 0 d)
+                (fun _ => unitOTProto) (fun _ J => liftSingleOTSim unitOTMsgEnc
+                  (fun _ _ => unitOTProto) W₂ (unitOTSubSim {1}) J 0 d)
+                {1} ch.inputs (unitBatchOTEnv.guess 0 d ch.state) idx.val).bind
+              (roundGame fun _ J q => unitOTProto.realJoint (W₂ 0 d) J q)
+        else PMF.pure false) ∧
+    Game.advantage (fam.realGame W₂ setup {1} unitBatchOTEnv 0)
+        (fam.idealGame (fun n _ => batchOTFunctionality (k n) Unit) setup {1}
+          (seqBatchOTComposedSimFamily k unitOTMsgEnc (fun _ _ => unitOTProto) W₂
+            (unitOTSubSim {1}))
+          unitBatchOTEnv 0) ≤
+      (dyadicSize (k 0) : NNReal) * Game.advantage
+        (subFam.realGame W₂ setup {1} subEnv 0)
+        (subFam.idealGame (fun _ _ => otFunctionality Unit) setup {1} (unitOTSubSim {1})
+          subEnv 0) ∧
+    fam.SemiHonestSecure W₂ (fun n _ => batchOTFunctionality (k n) Unit) setup {1} E := by
+  dsimp only
+  exact ⟨isPPT_seqBatchOTSubEnv (fun _ => 1) unitOTMsgEnc
+      (fun _ _ => unitOTProto) (fun _ _ => noOracleWorld) unitPartyEnc unitPartyEnc {1}
+      (some (unitOTSubSim {1})) unitOTSubRealPPT unitBatchOTEnv unitBatchOTEnv_isPPT,
+    eval_seqBatchOTSubEnv_eq (fun _ => 1) unitOTMsgEnc (fun _ _ => unitOTProto)
+      (fun _ _ => noOracleWorld) unitPartyEnc unitPartyEnc {1} (unitOTSubSim {1})
+      (unitOTSubSimPPT {1}) unitOTSubRealPPT unitBatchOTEnv unitBatchOTEnv_isPPT
+      (fun _ => PMF.pure ()) 0 (fun _ J q => unitOTProto.realJoint noOracleWorld J q),
+    advantage_seqBatchOT_le_mul (fun _ => 1) unitOTMsgEnc (fun _ _ => unitOTProto)
+      (fun _ _ => noOracleWorld) unitPartyEnc unitPartyEnc (fun _ => PMF.pure ()) {1}
+      (unitOTSubSim {1}) (unitOTSubSimPPT {1}) unitOTSubRealPPT unitBatchOTEnv
+      unitBatchOTEnv_isPPT 0,
+    ProtocolFamily.SemiHonestSecure.seqBatchOT (fun _ => 1)
+      (polynomiallyBounded_iff_le.mpr ⟨1, 0, fun _ => by simp⟩)
+      unitOTMsgEnc (fun _ _ => unitOTProto) (fun _ _ => noOracleWorld) unitPartyEnc unitPartyEnc
+      (fun _ => PMF.pure ()) {1} unitOTSubRealPPT (unitOTSubSecure {1})⟩
+
+end SeqBatchOTPPT
 
 end CslibFrontierTests.Crypto.RoundEnvReductions

@@ -29,7 +29,7 @@ public section
 
 namespace Cslib.Circuits.Boolean.ElementDistinctness
 
-open Filter Frontier Frontier.OpenBitNetwork
+open Filter Frontier
 
 private theorem eventually_lt_mul_rpow {a v : ℝ} (ha : 0 < a) (hv : 0 < v) :
     ∀ᶠ w : ℕ in atTop, (w : ℝ) ^ (a / 2) < v * (w : ℝ) ^ a := by
@@ -94,13 +94,9 @@ theorem exists_bounds_of_exact_compiler_of_hard_verifier (K : Type) [Field K]
   have gates := eventual_complexity_of_single_copy_volume K (a := 1) he zero_lt_one (by
     filter_upwards [hvol] with w h
     intro V E _ _ _ N hN hD
-    let I := Fin (2 ^ w * (2 * w))
-    let e : Fin 1 × I ≃ I := Equiv.uniqueProd _ _
-    obtain ⟨M, ht, hv, hc⟩ := N.exists_reindex hN e
-    have hM : batchVolume K w 1 ≤ M.volume :=
-      minTrivalentVolume_le _ M ht (fun x => by rw [hc, hD, Fin.prod_univ_one]; rfl)
+    have hM := batchVolume_one_le (w := w) hN hD
     have h' := (h 1 (by decide) Nat.one_le_two_pow).le.trans (Nat.cast_le.mpr hM)
-    simpa only [one_mul, hv] using h')
+    simpa only [one_mul] using h')
   refine ⟨ε, _, he, by positivity, hvol, gates, ?_⟩
   exact eventually_gt_mul_of_log_power he (by positivity) gates
 

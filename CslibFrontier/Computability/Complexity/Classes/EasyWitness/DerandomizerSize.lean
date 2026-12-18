@@ -215,7 +215,8 @@ private theorem two_pow_mul_pow_le {X M m s k D E : ℕ} (hs : s ≤ k * m) (hX 
 /-- **The verifier runs in time `2 ^ O(|w|)` on certificates of the right length.** -/
 private theorem exists_time_le (hU : ComputableInPolyTime U encWordCert encBool) :
     ∃ (T S' : List Bool × List Bool → ℕ),
-      ComputableInO (fun a : List Bool × List Bool => (derandomizer V q p S U).accepts a.1 a.2)
+      ComputableInOWithOutput
+        (fun a : List Bool × List Bool => (derandomizer V q p S U).accepts a.1 a.2)
         encWordCert encBool T S' ∧
       ∃ C k : ℕ, ∀ w c : List Bool, c.length = (derandomizer V q p S U).certLength w →
         T (w, c) ≤ C * 2 ^ (k * w.length) := by

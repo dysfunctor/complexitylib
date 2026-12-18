@@ -28,7 +28,7 @@ public section
 namespace Cslib.Reachability.Hoza.SeedWeight.Dimensions
 
 open Cslib.Code.JustesenFamily
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Graph dimensions and the coordinates of the vertex whose weight is requested. -/
 structure Header where
@@ -68,9 +68,10 @@ theorem drop_seed (x : Input) : (encInput x).drop (load x).offset = x.seed := by
 /-- Native initialization uses workspace linear in the encoded binary header length,
 independently of the seed suffix. -/
 theorem load_inSpace :
-    ComputableInSpace load encInput (QueryMachine.encLocated Context encContext)
+    ComputableInSpaceWithOutput load encInput (QueryMachine.encLocated Context encContext)
       (fun x => (encHeader x.header).length) := by
-  have hheader := ComputableInSpace.framedPrefix Input.header encInput encHeader Input.seed
+  have hheader :=
+    ComputableInSpaceWithOutput.framedPrefix Input.header encInput encHeader Input.seed
     (fun x => by simp [encInput_apply, encInputFields])
   have hdim := budget_prod (encHeader_width_budget hheader) (encHeader_horizon_budget hheader)
   have hfield := budget_comp_linear fieldContext_inSpace hdim
@@ -81,7 +82,7 @@ theorem load_inSpace :
 /-- One native machine initializes the field and evaluates the weight from the original seed
 suffix. The workspace and binary output length are linear in the complete encoded request. -/
 theorem weight_inSpace :
-    ComputableInSpace (fun x : Input => SeedWeight.weight (load x).inner x.seed)
+    ComputableInSpaceWithOutput (fun x : Input => SeedWeight.weight (load x).inner x.seed)
       encInput encNat (fun x => (encInput x).length + 1) :=
   Runtime.weight_inSpace_of_locate
     (load_inSpace.mono_le fun x => by enc_len [encInput_apply, encInputFields]) drop_seed

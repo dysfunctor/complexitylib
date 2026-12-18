@@ -1694,7 +1694,7 @@ theorem groupWordLanguage_mem_NC_one {G : Type*} [Group G] {k : ℕ}
   choose eq1C heq1C_comp _ using
     exists_computes_size_eq_complexity (I := interpretation)
       (f := single fun y : BitString k => decide (y = enc 1))
-  refine ⟨3 * dMul + eq1C.depth + 2, fun n =>
+  refine PolylogDepth.mem_iff.2 ⟨3 * dMul + eq1C.depth + 2, fun n =>
       6 * (n + 1) * (sMul + k + 1) + eq1C.size + 1, by fun_prop, fun n => ?_⟩
   let m := n / k
   rcases m.eq_zero_or_pos with hm0 | hm_pos

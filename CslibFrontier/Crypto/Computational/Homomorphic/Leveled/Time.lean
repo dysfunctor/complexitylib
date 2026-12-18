@@ -52,20 +52,20 @@ private theorem keyRows_time_bound
     (hrows : ComputableInPolyTime rows input (encList encBits)) :
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧
       ∀ (evaluate : ℕ → List Bool → List Bool × List Bool) (T S : ℕ × List Bool → ℕ),
-      ComputableInO (fun p => evaluate p.1 p.2)
+      ComputableInOWithOutput (fun p => evaluate p.1 p.2)
         (encProd encUnary encBits) (encProd encBits encBits) T S →
       ∀ R Q L : α → ℕ,
       (∀ a, ∀ row ∈ rows a, T (n a, row) ≤ R a) →
       (∀ a, ∀ row ∈ rows a, S (n a, row) ≤ Q a) →
       (∀ a, ∀ row ∈ rows a,
         (encProd encBits encBits (evaluate (n a) row)).length ≤ L a) →
-      ComputableInO (fun a =>
+      ComputableInOWithOutput (fun a =>
         (rows a).map (evaluate (n a)))
         input encGeneratedKeyRows
         (fun a => P (input a).length + ((rows a).length + 1) * (R a + (rows a).length * (L a + 1)))
         (fun a => P (input a).length + Q a + (rows a).length * (L a + 1)) := by
   have hjobs := ComputableInPolyTime.mapWith ComputableInPolyTime.id' hn hrows
-  obtain ⟨P, hP, hmap⟩ := ComputableInO.exists_map_queries_bound
+  obtain ⟨P, hP, hmap⟩ := ComputableInOWithOutput.exists_map_queries_bound
     (eo := encProd encBits encBits) hjobs
   refine ⟨P, hP, ?_⟩
   intro evaluate T S hevaluate R Q L htime hspace hlength
@@ -94,7 +94,7 @@ public theorem linkChoice_time_bound
     (hpk : ComputableInPolyTime pk input encBits) (ht : ComputableInPolyTime tape input encBits) :
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧ ∃ d : ℕ,
       ∀ (evalK : ℕ → List Bool → List Bool × List Bool) (T S : ℕ × List Bool → ℕ),
-      ComputableInO (fun p => evalK p.1 p.2) (encProd encUnary encBits)
+      ComputableInOWithOutput (fun p => evalK p.1 p.2) (encProd encUnary encBits)
         (encProd encBits encBits) T S →
       let seeds := fun a => linkKeySeeds (before a) (after a) (width a) (tape a)
       let keys := fun a => (seeds a).map (evalK (n a))
@@ -103,7 +103,7 @@ public theorem linkChoice_time_bound
       let post := fun a => ((encProd input encGeneratedKeyRows (a, keys a)).length +
         1) ^ d
       let N := fun a => (seeds a).length
-      ComputableInO (fun a => Scheme.chooseLinkAtCoins evalK (n a) (width a)
+      ComputableInOWithOutput (fun a => Scheme.chooseLinkAtCoins evalK (n a) (width a)
         (before a) (after a) (cut a) (pk a) (tape a)) input (Encryption.encChoiceOut encBool)
         (fun a => (input a).length + (P (input a).length + (N a + 1) *
           (listMax (fun w => T (n a, w)) (seeds a) + N a * (L a + 1))) + post a)
@@ -135,7 +135,7 @@ public theorem linkChoice_time_bound
     (fun a _ h => le_listMax (f := fun w => T (n a, w)) h)
     (fun a _ h => le_listMax (f := fun w => S (n a, w)) h)
     (fun a _ h => le_listMax (f := fun w => (encK (evalK (n a) w)).length) h)
-  have hpair := (ComputableInO.of_eq (f := id) (encIn := input) (fun _ => rfl)).prod hkeys
+  have hpair := (ComputableInOWithOutput.of_eq (f := id) (encIn := input) (fun _ => rfl)).prod hkeys
   refine (hsave.inO.comp hpair).of_enc_eq fun a => ?_
   let first := (BitString.listRows (before a) (width a)
     ((tape a).take (before a * width a))).map (evalK (n a))
@@ -181,7 +181,7 @@ private theorem encryptKeyLinkRow_time_bound (zero : Bool) :
     ∃ P₀ : ℕ → ℕ, PolynomiallyBounded P₀ ∧ Monotone P₀ ∧
       ∀ (evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool)
         (T S : (ℕ × List Bool × Bool) × List Bool → ℕ),
-      ComputableInO (fun p => evaluate p.1 p.2) encBitEncryptionSeed encBits T S →
+      ComputableInOWithOutput (fun p => evaluate p.1 p.2) encBitEncryptionSeed encBits T S →
       let bitRows := fun p : KeyLinkJob => (keyLinkRowBits zero p).zip
         (BitString.listRows (keyLinkRowBits zero p).length p.1.2 (keyLinkRowSeed zero p))
       let maxT := fun p : KeyLinkJob =>
@@ -190,7 +190,7 @@ private theorem encryptKeyLinkRow_time_bound (zero : Bool) :
         listMax (fun row => S ((p.1.1, p.2.1.2.1, row.1), row.2)) (bitRows p)
       let maxL := fun p : KeyLinkJob =>
         listMax (fun row => (evaluate (p.1.1, p.2.1.2.1, row.1) row.2).length) (bitRows p)
-      ComputableInO
+      ComputableInOWithOutput
         (fun p : KeyLinkJob => Scheme.encryptBitsCoins evaluate p.1.1 p.1.2 p.2.1.2.1
           (keyLinkRowBits zero p) (keyLinkRowSeed zero p))
         encKeyLinkJob (encList encBits)
@@ -289,7 +289,7 @@ private theorem keyLinks_time_bound
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧
       ∀ (evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool)
         (T S : (ℕ × List Bool × Bool) × List Bool → ℕ),
-      ComputableInO (fun p => evaluate p.1 p.2)
+      ComputableInOWithOutput (fun p => evaluate p.1 p.2)
         encBitEncryptionSeed encBits T S →
       ∀ R Q L W : α → ℕ,
       (∀ a, ∀ adjacent ∈ (keys a).zip (keys a).tail, adjacent.1.2.length ≤ W a) →
@@ -299,7 +299,7 @@ private theorem keyLinks_time_bound
         S call ≤ Q a) →
       (∀ a, ∀ call ∈ keyLinkEncryptionCalls (n a) (width a) (capacity a) zero (keys a) (tape a),
         (evaluate call.1 call.2).length ≤ L a) →
-      ComputableInO (fun a => Scheme.encryptKeyLinksCoins evaluate (n a) (width a)
+      ComputableInOWithOutput (fun a => Scheme.encryptKeyLinksCoins evaluate (n a) (width a)
         (capacity a) zero (keys a) (tape a)) input (encList (encList encBits))
         (fun a => P (input a).length * (L a + 1) +
           (((keys a).zip (keys a).tail).length + 1) * (W a + 1) * R a)
@@ -310,7 +310,8 @@ private theorem keyLinks_time_bound
   let jobs (a : α) := (rows a).map (Prod.mk (n a, width a))
   have hjobs : ComputableInPolyTime jobs input (encList encKeyLinkJob) := by
     polytime [jobs, rows, encKeyLinkJob, encKeyLinkRow]
-  obtain ⟨P₁, hP₁, hmap⟩ := ComputableInO.exists_map_queries_bound (eo := encList encBits) hjobs
+  obtain ⟨P₁, hP₁, hmap⟩ :=
+    ComputableInOWithOutput.exists_map_queries_bound (eo := encList encBits) hjobs
   obtain ⟨c₁, d₁, hsize⟩ := hjobs.polyBounded_length.exists_le
   let X (size : ℕ) := c₁ * (size + 1) ^ d₁
   let F (size : ℕ) := P₀ (X size) + (X size + 1) ^ 2 + X size * (2 * X size + 2)
@@ -354,7 +355,8 @@ private theorem keyLinks_time_bound
       (Nat.zero_lt_succ (X (input a).length))]
 
 /-- The actual adaptive game uses a fixed number of linear cuts and projections. Time retains
-the clocks at the actual correlated callback arguments. Workspace uses `ComputableInO`'s charged
+the clocks at the actual correlated callback arguments. Workspace uses `ComputableInOWithOutput`'s
+charged
 convention, including encoded callback outputs. The certificate is total on raw tapes; supported
 component budgets additionally need the allocated lengths and original component laws. -/
 public theorem computableInO_publicKeyGameCoins
@@ -364,12 +366,12 @@ public theorem computableInO_publicKeyGameCoins
     (TC SC : (ℕ × List Bool) × List Bool → ℕ)
     (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
     (TG SG : (ℕ × List Bool × List Bool) × List Bool → ℕ)
-    (hchoose : ComputableInO (fun p => evaluateChoose p.1 p.2)
+    (hchoose : ComputableInOWithOutput (fun p => evaluateChoose p.1 p.2)
       encChooseCoinsInput
       (Encryption.encChoiceOut encBool) TC SC)
-    (hencrypt : ComputableInO (fun p => evaluateEncrypt p.1 p.2)
+    (hencrypt : ComputableInOWithOutput (fun p => evaluateEncrypt p.1 p.2)
       encBitEncryptionSeed encBits TE SE)
-    (hguess : ComputableInO (fun p => evaluateGuess p.1 p.2)
+    (hguess : ComputableInOWithOutput (fun p => evaluateGuess p.1 p.2)
       encGuessCoinsInput encBool TG SG)
     (bit : Bool) :
     let input := encProd (encProd encUnary encPublicKey)
@@ -385,7 +387,7 @@ public theorem computableInO_publicKeyGameCoins
     let guessArg := fun p =>
       let ((n, _), qCh, qE, tape) := p
       ((n, (choice p).state, false :: ciphertext p), (tape.drop qCh).drop qE)
-    ComputableInO (fun (instanceArg, qCh, qE, tape) =>
+    ComputableInOWithOutput (fun (instanceArg, qCh, qE, tape) =>
       publicKeyGameCoins evaluateChoose evaluateEncrypt evaluateGuess bit qCh qE instanceArg tape)
       input encBool
       (fun p => (input p).length + TC (chooseArg p) + TE (encryptArg p) + TG (guessArg p))
@@ -394,31 +396,31 @@ public theorem computableInO_publicKeyGameCoins
   let encB := encProd encUnary (encProd encUnary encBits)
   let input := encProd encA encB
   let encC := Encryption.encChoiceOut encBool
-  have hleft := ComputableInO.fst encA encB
-  have hright := ComputableInO.snd encA encB
-  have hid := ComputableInO.of_eq (encIn := input) (f := id) (fun _ => rfl)
-  have htake := ComputableInO.of_linear ComputableInDegree.bitsTake
-  have hdrop := ComputableInO.of_linear ComputableInDegree.bitsDrop
-  have hpub : ComputableInO encPublicKey encPublicKey encBits
+  have hleft := ComputableInOWithOutput.fst encA encB
+  have hright := ComputableInOWithOutput.snd encA encB
+  have hid := ComputableInOWithOutput.of_eq (encIn := input) (f := id) (fun _ => rfl)
+  have htake := ComputableInOWithOutput.of_linear ComputableInDegree.bitsTake
+  have hdrop := ComputableInOWithOutput.of_linear ComputableInDegree.bitsDrop
+  have hpub : ComputableInOWithOutput encPublicKey encPublicKey encBits
       (fun a => (encPublicKey a).length) (fun a => (encPublicKey a).length) :=
     .of_eq (fun _ => rfl)
   have hchooseArg := (hleft.fst'.prod (hpub.comp_linear hleft.snd')).prod
     (htake.comp_linear (hright.snd'.snd'.prod hright.fst'))
-  have hchooseArg' : ComputableInO
+  have hchooseArg' : ComputableInOWithOutput
       (fun p => ((p.1.1, encPublicKey p.1.2), p.2.2.2.take p.2.1)) input
       encChooseCoinsInput
       (fun p => (input p).length) (fun p => (input p).length) := by
     apply hchooseArg.mono 4 <;> intro p <;> dsimp only [input] <;> omega
   have hchosen := hchoose.comp hchooseArg'
   have hretained := hid.prod hchosen
-  have hbase := ComputableInO.fst input encC
-  have hc := ComputableInO.snd input encC
+  have hbase := ComputableInOWithOutput.fst input encC
+  have hc := ComputableInOWithOutput.snd input encC
   have hc' := hc.of_enc_eq (encC := encProd (encProd encBool encBool) encBits)
     (g := fun p => ((p.2.msg₀, p.2.msg₁), p.2.state)) fun _ => rfl
-  have hpk := (ComputableInO.of_linear
+  have hpk := (ComputableInOWithOutput.of_linear
     (ListEncoding.headD (enc₁ := encBits) (enc := encList encBits) [])).comp_linear
       hbase.fst'.snd'.fst'
-  have hmessage : ComputableInO
+  have hmessage : ComputableInOWithOutput
       (fun p => if bit then p.2.msg₁ else p.2.msg₀) (encProd input encC) encBool
       (fun p => (encProd input encC p).length)
       (fun p => (encProd input encC p).length) := by
@@ -428,7 +430,7 @@ public theorem computableInO_publicKeyGameCoins
   have herest := hdrop.comp_linear (hbase.snd'.snd'.snd'.prod hbase.snd'.fst')
   have heseed := htake.comp_linear (herest.prod hbase.snd'.snd'.fst')
   have hearg := (hbase.fst'.fst'.prod (hpk.prod hmessage)).prod heseed
-  have hearg' : ComputableInO
+  have hearg' : ComputableInOWithOutput
       (fun p => ((p.1.1.1, p.1.1.2.1.getD 0 [], if bit then p.2.msg₁ else p.2.msg₀),
         (p.1.2.2.2.drop p.1.2.1).take p.1.2.2.1))
       (encProd input encC) encBitEncryptionSeed
@@ -439,20 +441,22 @@ public theorem computableInO_publicKeyGameCoins
       intro p <;> omega
   have hencrypted := hencrypt.comp (hearg'.comp_linear hretained)
   have hjoint := hretained.prod hencrypted
-  have hsaved := ComputableInO.fst (encProd input encC) encBits
-  have hct := ComputableInO.snd (encProd input encC) encBits
-  have htag : ComputableInO (fun p => false :: p.2)
+  have hsaved := ComputableInOWithOutput.fst (encProd input encC) encBits
+  have hct := ComputableInOWithOutput.snd (encProd input encC) encBits
+  have htag : ComputableInOWithOutput (fun p => false :: p.2)
       (encProd (encProd input encC) encBits) encBits
       (fun p => (encProd (encProd input encC) encBits p).length)
       (fun p => (encProd (encProd input encC) encBits p).length) := by
-    exact ((ComputableInO.constZero (encMid := encBits) [false]).append hct (fun _ => rfl)).mono 2
+    exact
+      ((ComputableInOWithOutput.constZero (encMid := encBits) [false]).append hct
+      (fun _ => rfl)).mono 2
       (fun _ => by omega) (fun _ => by omega)
   have hgrest := hdrop.comp_linear
     (hsaved.fst'.snd'.snd'.snd'.prod hsaved.fst'.snd'.fst')
   have hgseed := hdrop.comp_linear (hgrest.prod hsaved.fst'.snd'.snd'.fst')
   have hstate := (Encryption.encChoiceOut_state_inO encBool).comp_linear hsaved.snd'
   have hgarg := (hsaved.fst'.fst'.fst'.prod (hstate.prod htag)).prod hgseed
-  have hgarg' : ComputableInO
+  have hgarg' : ComputableInOWithOutput
       (fun p => ((p.1.1.1.1, p.1.2.state, false :: p.2),
         (p.1.1.2.2.2.drop p.1.1.2.1).drop p.1.1.2.2.1))
       (encProd (encProd input encC) encBits)
@@ -477,7 +481,7 @@ private theorem spliceBits_time_bound
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧
       ∀ (evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool)
         (T S : (ℕ × List Bool × Bool) × List Bool → ℕ),
-      ComputableInO (fun p => evaluate p.1 p.2)
+      ComputableInOWithOutput (fun p => evaluate p.1 p.2)
         encBitEncryptionSeed encBits T S →
       ∀ R Q L : α → ℕ,
       (∀ a, ∀ call ∈ spliceBitEncryptionCalls (n a) (width a) (pk a) (before a) (after a) (tape a),
@@ -486,7 +490,7 @@ private theorem spliceBits_time_bound
         S call ≤ Q a) →
       (∀ a, ∀ call ∈ spliceBitEncryptionCalls (n a) (width a) (pk a) (before a) (after a) (tape a),
         (evaluate call.1 call.2).length ≤ L a) →
-      ComputableInO (fun a => Scheme.spliceEncryptedBitCoins evaluate (n a) (width a)
+      ComputableInOWithOutput (fun a => Scheme.spliceEncryptedBitCoins evaluate (n a) (width a)
         (pk a) (before a) (after a) (challenge a) (tape a)) input (encList encBits)
         (fun a => P (input a).length + (before a + (after a).length + 2) *
           (R a + (before a + (after a).length) * (L a + 1)))
@@ -564,7 +568,7 @@ public theorem exists_spliceEncryptedKeyLinkCoins_time_bound
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧
       ∀ (evaluate : (ℕ × List Bool × Bool) → List Bool → List Bool)
         (T S : (ℕ × List Bool × Bool) × List Bool → ℕ),
-      ComputableInO (fun p => evaluate p.1 p.2)
+      ComputableInOWithOutput (fun p => evaluate p.1 p.2)
         encBitEncryptionSeed encBits T S →
       ∀ R Q L W : α → ℕ,
       (∀ a, ∀ key ∈ before a ++ predecessor a :: next a :: after a, key.2.length ≤ W a) →
@@ -575,7 +579,7 @@ public theorem exists_spliceEncryptedKeyLinkCoins_time_bound
       (∀ a, ∀ call ∈ spliceEncryptionCalls (n a) (width a) (capacity a) (before a)
         (predecessor a) (next a) (after a) (cut a) (tape a),
         (evaluate call.1 call.2).length ≤ L a) →
-      ComputableInO (fun a => Scheme.spliceEncryptedKeyLinkCoins evaluate (n a) (width a)
+      ComputableInOWithOutput (fun a => Scheme.spliceEncryptedKeyLinkCoins evaluate (n a) (width a)
         (capacity a) (before a) (predecessor a) (next a) (after a) (cut a) (challenge a) (tape a))
         input (encList (encList encBits))
         (fun a => P (input a).length * (L a + 1) +
@@ -621,7 +625,7 @@ public theorem exists_spliceEncryptedKeyLinkCoins_time_bound
     (fun a call hc => htime a call (List.mem_append_right _ (List.mem_append_left _ hc)))
     (fun a call hc => hspace a call (List.mem_append_right _ (List.mem_append_left _ hc)))
     (fun a call hc => hlength a call (List.mem_append_right _ (List.mem_append_left _ hc)))
-  have hmiddleList := (ComputableInO.of_linear (encIn := encList encBits)
+  have hmiddleList := (ComputableInOWithOutput.of_linear (encIn := encList encBits)
     (encMid := encList (encList encBits)) (f := fun v => [v])
     (.of_delimit (fun _ => by simp))).comp_linear hmiddle'
   have hlast := hmiddleList.append hback' (encOut := encList (encList encBits))
@@ -669,9 +673,9 @@ public theorem exists_zeroLinkArtifact_time_bound
       ∀ (evaluateKey : ℕ → List Bool → List Bool × List Bool)
         (evaluateEncrypt : (ℕ × List Bool × Bool) → List Bool → List Bool)
         (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ),
-      ComputableInO (fun p => evaluateKey p.1 p.2)
+      ComputableInOWithOutput (fun p => evaluateKey p.1 p.2)
         (encProd encUnary encBits) (encProd encBits encBits) TK SK →
-      ComputableInO (fun p => evaluateEncrypt p.1 p.2)
+      ComputableInOWithOutput (fun p => evaluateEncrypt p.1 p.2)
         encBitEncryptionSeed encBits TE SE →
       ∀ (RK QK K : α → ℕ) (RE QE L W : α → List (List Bool × List Bool) → ℕ),
       (∀ a, ∀ row ∈ BitString.listRows (depth a) (keyCoins a)
@@ -699,7 +703,7 @@ public theorem exists_zeroLinkArtifact_time_bound
       let rest := fun a => (BitString.listRows (depth a) (keyCoins a)
         ((tape a).take (depth a * keyCoins a))).map (evaluateKey (n a))
       let size := fun a => (encProd input encGeneratedKeyRows (a, rest a)).length
-      ComputableInO (fun a => (n a, challengePk a :: (rest a).map Prod.fst,
+      ComputableInOWithOutput (fun a => (n a, challengePk a :: (rest a).map Prod.fst,
         Scheme.encryptKeyLinksCoins evaluateEncrypt (n a) (encCoins a) (capacity a) true
           ((challengePk a, ((rest a).headD ([], [])).2) :: rest a)
           (((tape a).drop (depth a * keyCoins a)).take (depth a * capacity a * encCoins a))))
@@ -736,7 +740,8 @@ public theorem exists_zeroLinkArtifact_time_bound
     RK QK K RE QE L W hktime hkspace hklength hwidth hetime hespace helength
   have hkeys' := hkeys evaluateKey TK SK hevaluateKey RK QK K hktime hkspace hklength
   simp only [BitString.length_listRows] at hkeys'
-  have hfirst := (ComputableInO.of_eq (encIn := input) (f := id) (fun _ => rfl)).prod hkeys'
+  have hfirst :=
+    (ComputableInOWithOutput.of_eq (encIn := input) (f := id) (fun _ => rfl)).prod hkeys'
   have hlinks' := hlinks evaluateEncrypt TE SE hevaluateEncrypt
     (fun p => RE p.1 p.2) (fun p => QE p.1 p.2) (fun p => L p.1 p.2) (fun p => W p.1 p.2)
     (fun p adjacent hadj => hwidth p.1 p.2 adjacent.1.1 adjacent.1.2 adjacent.2 hadj)

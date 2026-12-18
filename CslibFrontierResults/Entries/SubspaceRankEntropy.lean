@@ -71,6 +71,7 @@ register_result "subspace-rank-group-entropy" where
     GroupCharacterizableRegion n ⊆ EntropicRegion n and SubspaceRankCone n ⊆ AlmostEntropicCone n, \
     the explicit S₅ four-subgroup witness giving □(C, D; A, B) = log₂(15/16) < 0, and strict \
     separations LinearEntropicRegion n ⊂ GroupCharacterizableRegion n and SubspaceRankCone n ⊂ \
-    AlmostEntropicCone n for all n ≥ 4. The reverse density closure(cone Υ_n) = closure(Γ*_n), \
-    Ingleton_4 = L_4, and Kinser's five-subspace inequality K₅ are deferred to follow-up PRs \
-    under #11814."
+    AlmostEntropicCone n for all n ≥ 4. The reverse density closure(cone Υ_n) = closure(Γ*_n) \
+    (closure_cone_groupCharacterizable_eq_almostEntropic), Ingleton_4 = L_4 \
+    (subspaceRankCone_four_eq_ingletonCone), and Kinser's inequalities \
+    (kinser_ineq_subspaceRankCone) are proved in separate modules."

@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.ModEq
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Tactic.LinearCombination
 
 /-!
 # Polynomial-time greatest common divisor and modular inverse on binary naturals

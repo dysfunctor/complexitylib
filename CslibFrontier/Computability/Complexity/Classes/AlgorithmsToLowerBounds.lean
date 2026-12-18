@@ -46,7 +46,7 @@ This is a modular version of the violated-clause verification in [Williams2010],
 Theorem 3.2, printed p. 10 in the author's May 4, 2010 version. The decoder is a De Morgan
 circuit with `q` inputs and three blocks of `r` address bits followed by a sign bit. The
 witness is a De Morgan circuit on `r` bits. Circuit size counts gates, including constants.
-The uniform computations use binary multitape machines, `ComputableInO`, and the explicit
+The uniform computations use binary multitape machines, `ComputableInOWithOutput`, and the explicit
 encodings in the theorem statements; time is preserved up to constant factors.
 
 The certificate format uses unary wire fields and has quadratic length in `r + s`, rather
@@ -143,9 +143,10 @@ theorem smallWitnessLanguage_mem_NTIME
     {Tℓ Sℓ : α → ℕ} {TB SB : α × List Bool → ℕ}
     {sat : (Σ n, Circuit signature n 1) → Bool}
     {TS SS : (Σ n, Circuit signature n 1) → ℕ} {C : ℕ}
-    (hℓ : ComputableInO (fun x => certLength (r x) (s x)) enc encUnary Tℓ Sℓ)
-    (hbuild : ComputableInO (certificateQuery D s) (encProd enc encBits) (encCircuit 1) TB SB)
-    (hsat : ComputableInO sat (encCircuit 1) encBool TS SS)
+    (hℓ : ComputableInOWithOutput (fun x => certLength (r x) (s x)) enc encUnary Tℓ Sℓ)
+    (hbuild :
+      ComputableInOWithOutput (certificateQuery D s) (encProd enc encBits) (encCircuit 1) TB SB)
+    (hsat : ComputableInOWithOutput sat (encCircuit 1) encBool TS SS)
     (hspec : ∀ c, sat c = true ↔ c ∈ CircuitSAT)
     (ht : ∀ x w, w.length = certLength (r x) (s x) →
       (enc x).length + Tℓ x + (TB (x, w) + TS (certificateQuery D s (x, w))) ≤
@@ -177,7 +178,7 @@ theorem smallWitnessLanguage_mem_NTIME_of_polyTime
     (hr : ComputableInPolyTime r enc encUnary)
     (hs : ComputableInPolyTime s enc encUnary)
     (hD : ComputableInPolyTime (fun x => (D x).code) enc encCode)
-    (hsat : ComputableInO sat (encCircuit 1) encBool TS SS)
+    (hsat : ComputableInOWithOutput sat (encCircuit 1) encBool TS SS)
     (hspec : ∀ c, sat c = true ↔ c ∈ CircuitSAT)
     (ht : ∀ x (c : Σ n, Circuit signature n 1), c.1 = q x →
       c.2.size ≤ (D x).size + 3 * s x + 17 → TS c ≤ t (enc x).length) :
@@ -216,9 +217,10 @@ theorem exists_hard_satisfyingAssignment_of_notMem_NTIME
     {sat : (Σ n, Circuit signature n 1) → Bool}
     {TS SS : (Σ n, Circuit signature n 1) → ℕ} {C : ℕ}
     (hhard : {x | (toCNF (D x)).Satisfiable} ∉ NTIME enc t)
-    (hℓ : ComputableInO (fun x => certLength (r x) (s x)) enc encUnary Tℓ Sℓ)
-    (hbuild : ComputableInO (certificateQuery D s) (encProd enc encBits) (encCircuit 1) TB SB)
-    (hsat : ComputableInO sat (encCircuit 1) encBool TS SS)
+    (hℓ : ComputableInOWithOutput (fun x => certLength (r x) (s x)) enc encUnary Tℓ Sℓ)
+    (hbuild :
+      ComputableInOWithOutput (certificateQuery D s) (encProd enc encBits) (encCircuit 1) TB SB)
+    (hsat : ComputableInOWithOutput sat (encCircuit 1) encBool TS SS)
     (hspec : ∀ c, sat c = true ↔ c ∈ CircuitSAT)
     (ht : ∀ x w, w.length = certLength (r x) (s x) →
       (enc x).length + Tℓ x + (TB (x, w) + TS (certificateQuery D s (x, w))) ≤
@@ -247,9 +249,10 @@ theorem exists_hard_satisfyingAssignment_of_expLazyDiagonal
     {sat : (Σ n, Circuit signature n 1) → Bool}
     {TS SS : (Σ n, Circuit signature n 1) → ℕ} {C : ℕ}
     (hred : ∀ x, (toCNF (D x)).Satisfiable ↔ x ∈ expLazyDiagonal k)
-    (hℓ : ComputableInO (fun x => certLength (r x) (s x)) encBits encUnary Tℓ Sℓ)
-    (hbuild : ComputableInO (certificateQuery D s) (encProd encBits encBits) (encCircuit 1) TB SB)
-    (hsat : ComputableInO sat (encCircuit 1) encBool TS SS)
+    (hℓ : ComputableInOWithOutput (fun x => certLength (r x) (s x)) encBits encUnary Tℓ Sℓ)
+    (hbuild :
+      ComputableInOWithOutput (certificateQuery D s) (encProd encBits encBits) (encCircuit 1) TB SB)
+    (hsat : ComputableInOWithOutput sat (encCircuit 1) encBool TS SS)
     (hspec : ∀ c, sat c = true ↔ c ∈ CircuitSAT)
     (ht : ∀ x w, w.length = certLength (r x) (s x) →
       x.length + Tℓ x + (TB (x, w) + TS (certificateQuery D s (x, w))) ≤

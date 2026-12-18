@@ -67,12 +67,12 @@ theorem IsOraclePPTOn.singleOracle [DecidableEq ι] [Finite ι] (i₀ : ι)
     {input : α ↪ List Bool} {output : β ↪ List Bool} {program : α → FunctionOracleComp Unit β}
     (h : IsOraclePPTOn input output program) :
     IsOraclePPTOn input output (fun a => FunctionOracleComp.singleOracle i₀ (program a)) := by
-  obtain ⟨_, k, Control, hfinite, machine, c, d, h⟩ := h
-  refine ⟨inferInstance, k, Control, hfinite, machine.singleOracle i₀, c, d,
-    fun a State oracle s => ?_⟩
-  rw [← FunctionOracleComp.singleOracle_map, FunctionOracleComp.run_interpret_singleOracle,
-    MultiTapePTM.runOracle_singleOracle, ← FunctionOracleComp.singleOracle,
-    FunctionOracleComp.run_interpret_singleOracle]
-  exact h a State (fun q => oracle (i₀, q.2)) s
+  obtain ⟨k, Control, hfinite, machine, c, d, h⟩ := h.exists_halting_polyClock
+  refine IsOraclePPTOn.of_polyClock (machine.singleOracle i₀) c d fun a State oracle s => ?_
+  rw [← ProbOracleComp.runWith_map, ← FunctionOracleComp.singleOracle_map,
+    FunctionOracleComp.run_interpret_singleOracle, MultiTapePTM.runOracle_singleOracle,
+    ← FunctionOracleComp.singleOracle, FunctionOracleComp.run_interpret_singleOracle,
+    ProbOracleComp.runWith_map]
+  exact (h a State (fun q => oracle (i₀, q.2)) s).1
 
 end Cslib.Probability

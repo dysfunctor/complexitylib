@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Registers
+import Mathlib.Tactic.LinearCombination
 
 /-!
 # A bit-local window machine for a deterministic space-bounded machine

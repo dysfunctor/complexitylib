@@ -229,6 +229,27 @@ example :
     unfold Cslib.DataStructure.FusionTree.upperRank
     decide
 
+-- Boundary witnesses: `parallelCompare_exec` at `n = 1` (`(b + 1) * n = w = 3`) and
+-- `NeighborProgram.exec` at `n = 1` (where `(n - 1) * d = 0`, exercising `hd : Fits w d`).
+example :
+    let x : Data 5 :=
+      ⟨![2, packedNode 2 1 (fun _ => 1), queryMultiplier 2 1, 0, 0], fun _ => 0⟩
+    Exec 3 parallelCompareCode x (parallelCompareResult x 2 1 (fun _ => 1) 2) 2 ∧
+      ∀ i, Fits 3 ((parallelCompareResult x 2 1 (fun _ => 1) 2).regs i) :=
+  parallelCompare_exec (w := 3) (b := 2) (n := 1) (q := 2) (fun _ => 1) _
+    (by decide) (fun _ _ => by decide) (by decide) (by decide) rfl rfl rfl
+
+example :
+    let x : Data 17 :=
+      ⟨![5, 0, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], fun a => if a = 4 then 9 else 0⟩
+    ExecWithin 4 NeighborProgram.code x (NeighborProgram.result x 5 1 0 4 2) 18 ∧
+      (NeighborProgram.result x 5 1 0 4 2).mem = x.mem ∧
+      ∀ i, Fits 4 ((NeighborProgram.result x 5 1 0 4 2).regs i) :=
+  NeighborProgram.exec (w := 4) (q := 5) (n := 1) (t := 0) (a := 4) (d := 2) _
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (fun _ hi => by rw [Nat.lt_one_iff.mp hi]; decide)
+    rfl rfl rfl rfl rfl
+
 end RAM
 
 /-! ### 4. Complete static query executions -/

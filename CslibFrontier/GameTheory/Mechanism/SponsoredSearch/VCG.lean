@@ -12,7 +12,6 @@ public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.EnvyFree
 public import Mathlib.Data.Fintype.CardEmbedding
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import Mathlib.Data.Finset.Max
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

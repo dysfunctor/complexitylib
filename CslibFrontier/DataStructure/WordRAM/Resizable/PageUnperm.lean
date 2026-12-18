@@ -21,7 +21,7 @@ dictionary endpoint); all definitions and theorems in this module are **original
 and its Lyapunov-rank and slack-recovery theorems (`beginUnperm_spec`, `unpermStep_spec`,
 `runUnpermSteps_restores_valid`, `appendSlot_spec`, `popBackSlot_spec`,
 `unpermRank_lt_of_unpermStep`, `runUnpermSteps_rank_le`) for the dual-epoch resizing layer on the
-word-granular **Resizable Word RAM** (`Cslib.WordRAM.Resizable`, [KuszmaulLiangZhou2026],
+word-granular resizable word RAM (`Cslib.WordRAM.AddressSpace`, [KuszmaulLiangZhou2026],
 Section 5.1; motivated by resizable succinct dynamic dictionaries as in
 [BenderFarachColtonKuszmaulKuszmaul2024] and [BenderFarachColtonKuszmaulKuszmaulLiu2022]).
 

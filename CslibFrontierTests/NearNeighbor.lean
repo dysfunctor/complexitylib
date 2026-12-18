@@ -100,7 +100,7 @@ def word₁ : Fin 8 → Bool := fun i => i = 0
 example : hammingDist word₁ word₀ = 1 := by decide
 
 /-- The hypotheses of `toOuterMeasure_query_bitSampling_eq_none_le` hold with `r = 1`, `c = 2`,
-`d = 8`, for the set `{word₁, ¬word₀, word₀ ∘ succ}`. -/
+`d = 8`, for `word₁`, the all-ones word and the singleton at bit 7. -/
 example :
     ((PMF.iid (PMF.iid (PMF.uniformOfFintype (Fin 8))
         (numHashes 3 (1 - 2 * 1 / Fintype.card (Fin 8))))

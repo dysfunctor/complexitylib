@@ -301,6 +301,10 @@ def toStandard (H : Impl .exact r_core k_init w base U m params) :
     Impl .standard r_core k_init w base U m params :=
   H.mapSimulates .exactStandard
 
+/-- Lifting to the standard basis preserves the certified number of evaluation steps. -/
+theorem toStandard_evalSteps (H : Impl .exact r_core k_init w base U m params) :
+    H.toStandard.evalSteps = H.evalSteps := by rfl
+
 /-- Canonical `SubroutineCode` on `Data (r_core + 5)` wrapping `H : Impl`:
 * `allocSpan` copies `frontierReg` into `coreReg H.baseReg` and advances `frontierReg` by
   `H.space`;

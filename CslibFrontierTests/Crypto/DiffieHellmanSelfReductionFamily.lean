@@ -10,7 +10,6 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Fam
 import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 
 /-!

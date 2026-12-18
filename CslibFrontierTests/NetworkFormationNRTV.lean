@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.GameTheory.NetworkFormation.Witnesses
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 

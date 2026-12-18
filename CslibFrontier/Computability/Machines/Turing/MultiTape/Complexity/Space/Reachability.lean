@@ -18,7 +18,8 @@ import CslibFrontier.Tactic.EncLen
 
 The midpoint recursion `Cslib.Reachability.reach edge w d u v` runs in space
 `O((d + 1) * (w + log₂ d + 1))` plus the space of one edge test
-(`Turing.MultiTapeTM.ComputableInSpace.reach`). When the width and the depth are polynomial, which
+(`Turing.MultiTapeTM.ComputableInSpaceWithOutput.reach`). When the width and the depth are
+polynomial, which
 holds when they are computed in unary within polynomial space, and the edge test runs in
 polynomial space on two words of that width and the input, the recursion runs in polynomial space.
 
@@ -64,7 +65,7 @@ theorem reach {edge : α → List Bool → List Bool → Bool} {w d : α → ℕ
   have hTE (a : α) (x y : List Bool) (hx : x.length = w a) (hy : y.length = w a) :
       T ((x, y), a) ≤ E a :=
     (hcT _).trans (Nat.mul_le_mul_left cT (Nat.pow_le_pow_left (by enc_len [hx, hy]) dT))
-  have h := ComputableInSpace.reach (S := S) (E := E)
+  have h := ComputableInSpaceWithOutput.reach (S := S) (E := E)
     (hw'.mono_le fun a => by dsimp only [S]; omega) (hd'.mono_le fun a => by dsimp only [S]; omega)
     (hu'.mono_le fun a => by dsimp only [S]; omega) (hv'.mono_le fun a => by dsimp only [S]; omega)
     hedge' hTE hlen

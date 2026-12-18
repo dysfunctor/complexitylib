@@ -28,8 +28,8 @@ For deterministic specifications (`[D.HasStepFn f]`), `StateTransitionImpl.ofFn`
 
 * `Execution`: one native operation with typed answer and execution evidence.
 * `Executes`: sequential adaptive execution, retaining native evidence in order.
-* `StateTransitionImpl`: angelic representation simulation and existence without resource
-  assumptions.
+* `StateTransitionImpl`: angelic simulation relative to a representation relation, which may
+  be empty. Existence of this record alone gives no initial execution.
 * `StateTransitionImpl.ofFn`: constructor for deterministic specifications (`[D.HasStepFn f]`).
 
 ## Main results
@@ -64,7 +64,9 @@ inductive Executes (exec : Execution S C τ) : S.FreeM α → C → α → C →
       exec c o a c' trace → Executes exec (k a) c' b c'' traces →
       Executes exec (.liftBind o k) c b c'' (trace :: traces)
 
-/-- Angelic semantic implementation of a relational specification `D : StateTransitionSpec`:
+/-- Angelic simulation of a relational specification `D : StateTransitionSpec`. Both obligations
+are conditional on `rep`.
+
 * `total`: every represented state and admissible operation admits a native execution;
 * `correct`: every native execution from a represented state on an admissible operation realizes
   *some* permitted abstract post-state `s'` with `D.step s o s' a ∧ rep s' c'`. -/

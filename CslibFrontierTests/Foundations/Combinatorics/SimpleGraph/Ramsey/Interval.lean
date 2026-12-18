@@ -102,7 +102,7 @@ example (t : ℕ) :
   obtain ⟨v, _⟩ := Finset.card_pos.mp (by omega : 0 < U.card)
   exact v.elim0
 
-/-- Sharp `t = 2, M = 3` lower/upper sandwiches. -/
+/-- Lower and upper bounds at `t = 2, M = 3`; they do not meet. -/
 example : 8 ≤ clusterIntervalRamsey 3 ∧ clusterIntervalRamsey 3 ≤ 18 := by
   refine ⟨?_, clusterIntervalRamsey_three_le⟩
   obtain ⟨G, hG, hH⟩ := exists_clusterRamsey_witness (t := 2) (M := 3) (by decide)

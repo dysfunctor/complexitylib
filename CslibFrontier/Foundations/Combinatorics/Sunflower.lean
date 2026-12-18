@@ -13,7 +13,6 @@ public import Mathlib.Combinatorics.Pigeonhole
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Order.Preorder.Finite
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

@@ -27,7 +27,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Binary encoding of `(suffix, count)`: framed unread schedule suffix (`encNat`) followed by
 the binary digit counter (`encNat`). -/
@@ -36,13 +36,13 @@ enc_structure encState : State where
 
 /-- One fixed-head digit-count step uses native space linear in its stored state. -/
 theorem step_inSpace (k c δ : ℕ) :
-    ComputableInSpace (step k c δ) encState encState (fun a => (encState a).length) := by
+    ComputableInSpaceWithOutput (step k c δ) encState encState (fun a => (encState a).length) := by
   space [step]
 
 /-- Counting a fixed schedule digit uses space linear in the binary schedule and interval
 count, including when the schedule is zero and the interval count is very large. -/
 theorem read_inSpace (k c δ : ℕ) :
-    ComputableInSpace (read k c δ) (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput (read k c δ) (encProd encNat encNat) encNat
       (fun a => (encProd encNat encNat a).length) := by
   have hinit := encState_mk_budget (fst encNat encNat) (budget_const (encB := encNat) 0)
   have hstates (a : ℕ × ℕ) (j : ℕ) (hj : j ≤ a.2) :
@@ -61,7 +61,7 @@ an integer whose magnitude is charged separately. -/
 
 /-- Native signed-origin preparation keeps both binary counts within the input budget. -/
 theorem origin_inSpace (k c : ℕ) :
-    ComputableInSpace (origin k c) (encProd encNat encNat) (encProd encNat encNat)
+    ComputableInSpaceWithOutput (origin k c) (encProd encNat encNat) (encProd encNat encNat)
       (fun a => (encProd encNat encNat a).length) :=
   budget_prod (read_inSpace k c 2) (read_inSpace k c 0)
 

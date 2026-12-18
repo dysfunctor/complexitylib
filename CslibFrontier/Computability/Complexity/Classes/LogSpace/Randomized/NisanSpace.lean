@@ -34,7 +34,8 @@ length of `Cslib.Complexity.exists_acceptNisanSeeds_of_mem_BPL` for inputs of le
 seed it replays the fair-coin machine on the generated coins
 (`Turing.MultiTapePTM.replayCoins_inSpace_context`), recomputing every coin from the seed in space
 linear in the seed (`Cslib.Crypto.PRG.Nisan.computableInSpace_bitGeneratorNat`), and it counts the
-accepting seeds (`Turing.MultiTapeTM.ComputableInSpace.majorityWith`). The packed seeds enumerate
+accepting seeds (`Turing.MultiTapeTM.ComputableInSpaceWithOutput.majorityWith`). The packed seeds
+enumerate
 the seeds of the generator (`Cslib.Complexity.countP_range_bitGeneratorNat_accepts`), so the count
 is `Turing.MultiTapePTM.acceptNisanSeeds`, which exceeds half of the seeds exactly on members.
 
@@ -91,8 +92,9 @@ private theorem log2_le_logSqBudget (w : List Bool) : Nat.log2 w.length ≤ logS
   (Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _)
 
 private theorem log2_budget :
-    ComputableInSpace (fun w : List Bool => Nat.log2 w.length) encBits encNat logSqBudget :=
-  ComputableInSpace.log2BitsLength.mono_le fun w => by
+    ComputableInSpaceWithOutput
+      (fun w : List Bool => Nat.log2 w.length) encBits encNat logSqBudget :=
+  ComputableInSpaceWithOutput.log2BitsLength.mono_le fun w => by
     rw [encBits_apply]
     exact log2_le_logSqBudget w
 
@@ -107,27 +109,27 @@ private abbrev nisanSeedLen (d : ℕ) (w : List Bool) : ℕ :=
   nisanBlockLen d w + nisanHashSeeds d w * (3 * nisanBlockLen d w - 1)
 
 private theorem hashSeeds_budget (d : ℕ) :
-    ComputableInSpace (nisanHashSeeds d) encBits encNat logSqBudget := by
+    ComputableInSpaceWithOutput (nisanHashSeeds d) encBits encNat logSqBudget := by
   have := log2_budget
   space
 
 private theorem blockLen_budget (d : ℕ) :
-    ComputableInSpace (nisanBlockLen d) encBits encNat logSqBudget := by
+    ComputableInSpaceWithOutput (nisanBlockLen d) encBits encNat logSqBudget := by
   have := hashSeeds_budget d
   space
 
 private theorem seedLen_budget (d : ℕ) :
-    ComputableInSpace (nisanSeedLen d) encBits encNat logSqBudget := by
+    ComputableInSpaceWithOutput (nisanSeedLen d) encBits encNat logSqBudget := by
   have := hashSeeds_budget d
   have := blockLen_budget d
   space
 
 /-- The number of coins `2 ^ r n`. -/
 private theorem coinCount_budget (d : ℕ) :
-    ComputableInSpace (fun w => 2 ^ nisanHashSeeds d w * nisanBlockLen d w) encBits encNat
+    ComputableInSpaceWithOutput (fun w => 2 ^ nisanHashSeeds d w * nisanBlockLen d w) encBits encNat
       logSqBudget :=
-  ComputableInSpace.budget_natMul
-    (ComputableInSpace.budget_twoPow (hashSeeds_budget d)
+  ComputableInSpaceWithOutput.budget_natMul
+    (ComputableInSpaceWithOutput.budget_twoPow (hashSeeds_budget d)
       (.of_le_linear (2 * d + 1) (2 * d + 1) fun w => by
         have hsq := Nat.le_self_pow two_ne_zero (Nat.log2 w.length + 1)
         simp only [logSqBudget, nisanHashSeeds]
@@ -137,9 +139,9 @@ private theorem coinCount_budget (d : ℕ) :
 /-- The number of seeds `2 ^ s`, given the bound on the seed length `s`. -/
 private theorem two_pow_seedLen_budget {α : Type} {enc : α ↪ List Bool} (d : ℕ)
     (hs : ∀ a, nisanSeedLen d (enc a) ≤ 39 * (2 * d + 1) ^ 2 * (Nat.log2 (enc a).length + 1) ^ 2) :
-    ComputableInSpace (fun a => 2 ^ nisanSeedLen d (enc a)) enc encNat
+    ComputableInSpaceWithOutput (fun a => 2 ^ nisanSeedLen d (enc a)) enc encNat
       fun a => logSqBudget (enc a) :=
-  ComputableInSpace.budget_twoPow
+  ComputableInSpaceWithOutput.budget_twoPow
     ((seedLen_budget d).of_encIn_eq enc fun a => (encBits_apply (enc a)).symm)
     (.of_le_linear (39 * (2 * d + 1) ^ 2) 0 fun a => by simpa using hs a)
 
@@ -157,8 +159,8 @@ private theorem log2_le_replayBudget {α : Type} (enc : α ↪ List Bool) (b : �
 
 /-- A function of the input computed within `(log₂ m + 1)²`, with a packed seed stored first. -/
 private theorem ofInput_seedBudget {α β : Type} {enc : α ↪ List Bool} {encC : β ↪ List Bool}
-    {g : List Bool → β} (hg : ComputableInSpace g encBits encC logSqBudget) :
-    ComputableInSpace (fun b : ℕ × α => g (enc b.2)) (encProd encNat enc) encC
+    {g : List Bool → β} (hg : ComputableInSpaceWithOutput g encBits encC logSqBudget) :
+    ComputableInSpaceWithOutput (fun b : ℕ × α => g (enc b.2)) (encProd encNat enc) encC
       fun b => (encNat b.1).length + logSqBudget (enc b.2) :=
   (hg.of_encIn_eq enc fun a => (encBits_apply (enc a)).symm).comp_logSpace_context
     (ComputableInLogSpace.snd encNat enc) (.of_le fun _ => Nat.le_add_left _ _)
@@ -166,8 +168,8 @@ private theorem ofInput_seedBudget {α β : Type} {enc : α ↪ List Bool} {encC
 
 /-- A function of the input computed within `(log₂ m + 1)²`, with a coin index stored first. -/
 private theorem ofInput_coinBudget {α β : Type} {enc : α ↪ List Bool} {encC : β ↪ List Bool}
-    {g : List Bool → β} (hg : ComputableInSpace g encBits encC logSqBudget) :
-    ComputableInSpace (fun q : ℕ × (ℕ × α) => g (enc q.2.2))
+    {g : List Bool → β} (hg : ComputableInSpaceWithOutput g encBits encC logSqBudget) :
+    ComputableInSpaceWithOutput (fun q : ℕ × (ℕ × α) => g (enc q.2.2))
       (encProd encNat (encProd encNat enc)) encC
       fun q => (encNat q.1).length + replayBudget enc q.2 :=
   (hg.of_encIn_eq enc fun a => (encBits_apply (enc a)).symm).comp_logSpace_context
@@ -178,14 +180,14 @@ private theorem ofInput_coinBudget {α β : Type} {enc : α ↪ List Bool} {encC
 /-- **A coin of Nisan's generator, on a packed seed and the input**: bit `j` of the generator with
 the parameters of the input `a` on the packed seed `z`, with `j` stored. -/
 private theorem coin_inSpace {α : Type} {enc : α ↪ List Bool} (d : ℕ) :
-    ComputableInSpace (fun q : ℕ × (ℕ × α) => Crypto.PRG.Nisan.bitGeneratorNat
+    ComputableInSpaceWithOutput (fun q : ℕ × (ℕ × α) => Crypto.PRG.Nisan.bitGeneratorNat
         (nisanBlockLen d (enc q.2.2)) (nisanHashSeeds d (enc q.2.2)) q.2.1 q.1)
       (encProd encNat (encProd encNat enc)) encBool
       fun q => (encNat q.1).length + ((encNat q.2.1).length + logSqBudget (enc q.2.2)) :=
-  (ComputableInSpace.budget_comp_linear Crypto.PRG.Nisan.computableInSpace_bitGeneratorNat
+  (ComputableInSpaceWithOutput.budget_comp_linear Crypto.PRG.Nisan.computableInSpace_bitGeneratorNat
     (Crypto.PRG.Nisan.encNisanBitArgs_mk_budget (ofInput_coinBudget (blockLen_budget d))
       (ofInput_coinBudget (hashSeeds_budget d))
-      ((ComputableInSpace.budget_id (enc := encNat) (.refl _)).comp_logSpace_context
+      ((ComputableInSpaceWithOutput.budget_id (enc := encNat) (.refl _)).comp_logSpace_context
         ((ComputableInLogSpace.fst encNat enc).comp'
           (ComputableInLogSpace.snd encNat (encProd encNat enc)))
         (.of_le fun q => by simp only [replayBudget]; omega) (log2_le_replayBudget enc))

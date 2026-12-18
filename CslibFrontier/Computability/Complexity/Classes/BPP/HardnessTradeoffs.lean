@@ -36,6 +36,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Hardness-versus-randomness tradeoffs (`QP`, `SUBEXP`, and `i.o.-P` / `i.o.-NP`)
@@ -344,7 +345,7 @@ private theorem computableInPolyTime_encodedProgramAt
     (hb : ComputableInPolyTime b (encProd encBits encUnary) encUnary)
     (h4b_le : ∀ x, 4 * b x ≤ padLength x)
     (hmb_le : ∀ x, m x * b x ≤ padLength x)
-    (hgL : ComputableInO gL encBits encBool (fun y => 2 ^ (k * y.length))
+    (hgL : ComputableInOWithOutput gL encBits encBool (fun y => 2 ^ (k * y.length))
       fun y => 2 ^ (k * y.length)) :
     ComputableInPolyTime (fun x : List Bool × ℕ => encodedProgramAt (m x) gL x.1 (b x))
       (encProd encBits encUnary) encBool := by
@@ -361,7 +362,7 @@ private theorem computableInPolyTime_encodedProgramAt
   have hEn : ComputableInPolyTime (fun x => BitString.enumList (m x * b x))
       (encProd encBits encUnary) (encList encBits) :=
     ComputableInPolyTime.bitsEnumList_of_polyBounded hMb (by growth_poly [hmb_le])
-  have htest := ComputableInO.computableInPolyTime_take
+  have htest := ComputableInOWithOutput.computableInPolyTime_take
     (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left k h)) hgL hMb
     (by growth_poly [hmb_le])
   have hpts : ComputableInPolyTime
@@ -392,7 +393,7 @@ private theorem computableInPolyTime_encodedProgramAt
 private theorem computableInPolyTime_genPaddedProgram {b : ℕ → ℕ}
     (hb_pt : ComputableInPolyTime b encUnary encUnary)
     {gL : List Bool → Bool} {k : ℕ}
-    (hgL : ComputableInO gL encBits encBool (fun y => 2 ^ (k * y.length))
+    (hgL : ComputableInOWithOutput gL encBits encBool (fun y => 2 ^ (k * y.length))
       fun y => 2 ^ (k * y.length)) :
     ComputableInPolyTime
       (fun x : List Bool × ℕ =>
@@ -512,7 +513,7 @@ private theorem two_mul_add_four_le_two_pow {k : ℕ} (hk : 4 ≤ k) : 2 * k + 4
 
 private theorem computableInO_scheduled_nwGenerator
     {gH : List Bool → Bool} {kH ℓ₀ : ℕ} {σ nwB : ℕ → ℕ}
-    (hgHO : ComputableInO gH encBits encBool (fun y => 2 ^ (kH * y.length))
+    (hgHO : ComputableInOWithOutput gH encBits encBool (fun y => 2 ^ (kH * y.length))
       fun y => 2 ^ (kH * y.length))
     (hσ_pt : ComputableInPolyTime σ encUnary encUnary)
     (hσ_le : ∀ n, σ n ≤ n)
@@ -523,7 +524,7 @@ private theorem computableInO_scheduled_nwGenerator
       if z.length < ℓ₀ then []
       else listGenerator gH (nwB z.length)
         ((greedyMasks z.length (nwB z.length) (nwA z.length)).take (2 ^ nwA z.length)) z
-    ∃ c : ℕ, ComputableInO G encBits encBits
+    ∃ c : ℕ, ComputableInOWithOutput G encBits encBits
       (fun z => 2 ^ (c * z.length)) (fun z => 2 ^ (c * z.length)) := by
   intro nwA G
   let Gpad (p : List Bool × ℕ) : List Bool :=
@@ -588,7 +589,7 @@ private theorem computableInO_scheduled_nwGenerator
         ≤ K * ((C + 1) * 2 ^ ((2 * D + 1) * z.length) + (C + 1)) :=
           Nat.mul_le_mul_left K (by omega)
       _ = K * (C + 1) * (2 ^ ((2 * D + 1) * z.length) + 1) := by ring
-  exact ⟨2 * D + 1, ComputableInO.of_bounds hK (K * (C + 1)) hstep hstep fun z =>
+  exact ⟨2 * D + 1, ComputableInOWithOutput.of_bounds hK (K * (C + 1)) hstep hstep fun z =>
     (hKpos z).trans (hstep z)⟩
 
 private theorem scheduled_nwGenerator_advantage_lt
@@ -1204,7 +1205,7 @@ private theorem shiftLanguage_mem_E {L : Language Bool}
   have hdrop : ComputableInPolyTime (fun x : List Bool × ℕ => x.1.drop s)
       (encProd encBits encUnary) encBits :=
     ComputableInPolyTime.bitsDropWithInput (.fst _ _) (.const s)
-  have htake := ComputableInO.computableInPolyTime_take
+  have htake := ComputableInOWithOutput.computableInPolyTime_take
     (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left k h)) hgLO hlog
     (by growth_poly)
   have hpad : ComputableInPolyTime
@@ -1350,7 +1351,7 @@ private theorem computableInPolyTime_io_nw_gen
     {β : Type} {encB : β ↪ List Bool} {lenFn : β → ℕ}
     (hlen_pt : ComputableInPolyTime lenFn encB encUnary)
     {gEnc : List Bool → Bool} {k_enc M e K bDes : ℕ} (hK1 : 1 ≤ K)
-    (hgEncO : ComputableInO gEnc encBits encBool
+    (hgEncO : ComputableInOWithOutput gEnc encBits encBool
       (fun y => 2 ^ (k_enc * y.length)) (fun y => 2 ^ (k_enc * y.length)))
     (p : Polynomial ℕ) :
     let τ (N : ℕ) : ℕ := 3 + e * (Nat.log 2 N + 1)

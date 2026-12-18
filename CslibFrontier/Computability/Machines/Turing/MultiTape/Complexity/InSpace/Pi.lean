@@ -23,33 +23,35 @@ Neither the entries nor their encodings need to be finite or uniformly bounded.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.pi_linear`: assemble a fixed finite family in linear
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.pi_linear`: assemble a fixed finite family in
+  linear
   encoded-input space.
-* `Turing.MultiTapeTM.ComputableInSpace.pi_apply`: project one coordinate of a fixed finite
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.pi_apply`: project one coordinate of a fixed
+  finite
   family in linear encoded-input space.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Assemble a fixed finite family from native linear-space component certificates.
 The hidden constant may depend on the fixed index type, never on runtime values. -/
 theorem pi_linear {α Index Value : Type} [Fintype Index]
     {input : α ↪ List Bool} {enc : Value ↪ List Bool} {values : α → Index → Value}
-    (hvalues : ∀ i, ComputableInSpace (fun a => values a i) input enc
+    (hvalues : ∀ i, ComputableInSpaceWithOutput (fun a => values a i) input enc
       (fun a => (input a).length)) :
-    ComputableInSpace values input (encPi enc) (fun a => (input a).length) := by
+    ComputableInSpaceWithOutput values input (encPi enc) (fun a => (input a).length) := by
   classical
   choose T hT using fun i => (hvalues i).exists_inO
-  refine (of_inO (ComputableInO.pi hT)).weaken ?_
+  refine (of_inO (ComputableInOWithOutput.pi hT)).weaken ?_
   exact ⟨Fintype.card Index + 1, fun a => by simp; nlinarith⟩
 
 /-- Project one coordinate of a fixed finite family in linear encoded-input space. -/
 @[fun_prop]
 theorem pi_apply {Index Value : Type} [Fintype Index] (enc : Value ↪ List Bool) (i : Index) :
-    ComputableInSpace (fun f : Index → Value => f i) (encPi enc) enc
+    ComputableInSpaceWithOutput (fun f : Index → Value => f i) (encPi enc) enc
       (fun f => (encPi enc f).length) :=
-  of_inO (ComputableInO.pi_apply enc i)
+  of_inO (ComputableInOWithOutput.pi_apply enc i)
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

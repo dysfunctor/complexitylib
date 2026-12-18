@@ -18,7 +18,8 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 # Path maxima in a forest with linearly many comparisons
 
 Path maxima in a forest are a step in the proof of Theorem 4.1 of
-[Khanna, Putterman and Song][KhannaPuttermanSong2026], tracked in #8325. The paper states them as
+[Khanna, Putterman and Song][KhannaPuttermanSong2026], proved as
+`Cslib.Query.exists_msf_program_countQueries_le`. The paper states them as
 its Lemma 2.9 (§2, p. 12), which it cites from [Komlos1985] (see also [King1997]): given a forest
 `F` on `n` vertices and `q` query paths specified by their endpoints, the maximum edge weight on
 each query path can be determined with `O(n + q)` comparisons. The paper uses it in §3.5 (p. 22), to

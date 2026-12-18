@@ -121,7 +121,8 @@ theorem selected_point_cost_le {d B : ℕ} (hd : 0 < d) (hB : 0 < B) :
 theorem prepared_metadata_le (k s : ℕ) : ∃ C, ∀ N b σ q : ℕ,
     (Initializer.encMetadata (Initializer.prepare k s ⟨N, b, σ, q⟩).metadata).length ≤
       C * (N.size + b.size + σ.size + q.size + 1) := by
-  obtain ⟨c, hc⟩ := MultiTapeTM.ComputableInSpace.length_le (Initializer.prepare_inSpace k s)
+  obtain ⟨c, hc⟩ :=
+    MultiTapeTM.ComputableInSpaceWithOutput.length_le (Initializer.prepare_inSpace k s)
   refine ⟨4 * c, fun N b σ q => ?_⟩
   have h := hc ⟨N, b, σ, q⟩
   simp only [Initializer.encState_apply, Initializer.encStateFields,

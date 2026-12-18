@@ -33,7 +33,8 @@ item (`Cslib.Query.IsGroupRepresentative`). Quota selection finds the `k` lighte
 or all of them if there are fewer than `k`, learning weights only by comparisons and admissibility
 only by tests. This is the selection step of the batch procedure in the deterministic
 linear-comparison minimum spanning forest algorithm of [KhannaPuttermanSong2026], stated there as
-Lemma 3.3 (§3.2, p. 16), and a step in the proof of their Theorem 4.1, tracked in #8325.
+Lemma 3.3 (§3.2, p. 16), and a step in the proof of their Theorem 4.1, proved as
+`Cslib.Query.exists_msf_program_countQueries_le`.
 
 Programs are `FreeM (CmpTestQuery α)` values, where `CmpTestQuery α` is the sum
 (`Cslib.Query.SumQuery`) of comparison queries `LEQuery α` and test queries `TestQuery α`. The

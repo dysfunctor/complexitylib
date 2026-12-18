@@ -4,25 +4,30 @@
 Usage: python3 scripts/restack_mechanical.py PR --approved-head SHA [--approved-base REF]
                                              [--dry-run | --push] [--allow-clean]
 
-GitHub ignores the local `leanagg`, `bibkeys` and `sourcesmd` merge drivers (`.gitattributes`),
-so the merge queue ejects a PR when `main` adds lines next to the PR's in the `mk_all` aggregates
-(`CslibFrontier.lean`, `CslibFrontierResults.lean`), in `references.bib` or in
-`manual/sources.md`. This script makes that restack one command. It runs no code from the PR: only Git, this script and `origin/main`'s
-scripts. After fetching `origin/main` and the PR head, it
+GitHub ignores the local `leanagg`, `bibkeys`, `sourcesmd`, `assumptionsmd` and `witnessesjson`
+merge drivers (`.gitattributes`), so the merge queue ejects a PR when `main` adds lines next to
+the PR's in the `mk_all` aggregates (`CslibFrontier.lean`, `CslibFrontierResults.lean`), in
+`references.bib`, in `manual/sources.md`, in
+`manual/programs-crypto-and-probability/assumptions.md`, or in
+`scripts/reduction_witnesses_baseline.json`. This script makes that restack one command. It runs
+no code from the PR: only Git, this script and `origin/main`'s scripts. After fetching
+`origin/main` and the PR head, it
 
 1. accepts an exact match with the approved commit, or runs `origin/main`'s
    `scripts/check_restack.py APPROVED HEAD` (with `--approved-base`) from a temporary checkout of
    `origin/main` to check an earlier restack; labels this as the approval pre-check and refuses
    any other change;
 2. lists the paths on which the head conflicts with `origin/main` under a plain text merge, as on
-   GitHub, and refuses unless every one is an aggregate, `references.bib` or `manual/sources.md`
-   (`--allow-clean` also restacks a PR with no conflict, for a lower PR that landed or a fix on
-   `main` it needs);
+   GitHub, and refuses unless every one is an aggregate, `references.bib`, `manual/sources.md`,
+   `manual/programs-crypto-and-probability/assumptions.md` or
+   `scripts/reduction_witnesses_baseline.json` (`--allow-clean` also restacks a PR with no
+   conflict, for a lower PR that landed or a fix on `main` it needs);
 3. merges `origin/main` into the head with `git merge-tree` from the temporary checkout, using
-   three drivers for that merge only: `origin/main`'s `scripts/resolve_aggregate_conflict.py`,
-   `scripts/resolve_bib_conflict.py` and `scripts/resolve_sources_conflict.py`, assigned by
-   `origin/main`'s `.gitattributes`. A `references.bib` or `manual/sources.md` conflict that its
-   driver refuses (both sides changed one entry, or one line of an entry) is refused;
+   the drivers for that merge only: `origin/main`'s `scripts/resolve_aggregate_conflict.py`,
+   `scripts/resolve_bib_conflict.py`, `scripts/resolve_sources_conflict.py`,
+   `scripts/resolve_assumptions_conflict.py` and `scripts/resolve_witnesses_conflict.py`, assigned
+   by `origin/main`'s `.gitattributes`. Any conflict that its driver refuses (conflicting edits,
+   delete-vs-edit conflicts, structural mismatches or malformed schema) is refused;
 4. writes each aggregate exactly as `lake exe mk_all` would for the merged tree, as
    `check_restack.py` derives it (from `lakefile.toml` and the module files, without running
    Lake), and commits the merge with `git commit-tree`, so no hook runs and no ref changes. CI's
@@ -59,13 +64,17 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assumptions_format as af  # noqa: E402
 import check_restack as cr  # noqa: E402
+import reduction_witnesses_format as rwf  # noqa: E402
 
 REPOSITORY = "cslib-community/cslib-frontier"
 BIB = "references.bib"
 SOURCES = "manual/sources.md"
+ASSUMPTIONS = af.INVENTORY_REL
+WITNESSES = rwf.BASELINE_REL
 # The only paths whose conflicts this script resolves.
-GENERATED = frozenset((*cr.AGGREGATES, BIB, SOURCES))
+GENERATED = frozenset((*cr.AGGREGATES, BIB, SOURCES, ASSUMPTIONS, WITNESSES))
 PR_FIELDS = ("number", "state", "baseRefName", "headRefName", "headRefOid", "isCrossRepository",
              "headRepositoryOwner", "headRepository", "maintainerCanModify")
 
@@ -144,8 +153,7 @@ def driver_merge(root: Path, head: str, main: str, scripts: Path) -> str:
     if conflicts - set(cr.AGGREGATES):
         raise Refused("the merge drivers left conflicts in "
                       + ", ".join(sorted(conflicts - set(cr.AGGREGATES)))
-                      + " (an entry of `references.bib`, or a line of `manual/sources.md`, that "
-                      "both sides changed needs a person)")
+                      + " (a conflicting entry or structural change needs a person)")
     return tree
 
 
@@ -186,7 +194,7 @@ def merge(root: Path, head: str, main: str, scripts: Path, branch: str) -> str:
     """Merge `main` into `head`, write the aggregates and commit; returns the merge commit."""
     tree = driver_merge(root, head, main, scripts)
     tree = write_aggregates(root, tree, (cr.merge_base(root, main, head), main, head))
-    for path in (*cr.AGGREGATES, BIB, SOURCES):
+    for path in (*cr.AGGREGATES, BIB, SOURCES, ASSUMPTIONS, WITNESSES):
         content = cr.blob(root, tree, path) or b""
         if any(cr.CONFLICT_MARKER.match(line) for line in content.splitlines()):
             raise Refused(f"{path} still has conflict markers")

@@ -483,9 +483,10 @@ theorem test_ppt (b : Bool) : (test b).IsPPT party net := by
   let get (q : (Fin 1 × Unit) ⊕ OQ) (e : EnvParam) :=
     ProbOracleComp.lowerWith wire e.replyBound (ProbOracleComp.query (spec := Ports) q)
   have hppt (q : (Fin 1 × Unit) ⊕ OQ) :
-      IsOraclePPTOn (Operation := wire.Channel) encEnvParam (wire.reply q) (get q) := by
-    exact wire.isOraclePPTOn_lowerWith_query (query := fun _ : EnvParam => q)
-      (limit := EnvParam.replyBound) (.const _) (.const _) hb
+      IsOraclePPTOn (Operation := wire.Channel) encEnvParam (wire.reply q) (get q) :=
+    IsOraclePPTOn.iff_encoded.mpr <|
+      wire.isOraclePPTOn_lowerWith_query (query := fun _ : EnvParam => q)
+        (limit := EnvParam.replyBound) (.const _) (.const _) hb
   have set := (hppt (.inr setCmd)).map
     (ComputableInPolyTime.const (encOut := encBool) false)
   have read := (hppt (.inl (0,()))).map

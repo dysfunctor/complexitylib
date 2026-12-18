@@ -154,8 +154,7 @@ theorem SharpPWithOracle.exists_clock_weightedReplay
               φ (H (a, w)) = open Classical in if w ∈ A then φ (D a) else 0) →
             φ (g a) = φ (D a) ^ τ (enc a).length * (c a : R) := by
   obtain ⟨p, V, ⟨program, hprogram, hV⟩, hc_eq⟩ := hc
-  obtain ⟨k, m, machine, c₀, d₀, hrun⟩ :=
-    Probability.IsOraclePPTOn.exists_fin_run_pure_false hprogram
+  obtain ⟨k, m, machine, c₀, d₀, hrun⟩ := hprogram.exists_fin_run_pure_false
   let r : α → ℕ := fun a => p.eval (enc a).length
   let τ : ℕ → ℕ := fun n => c₀ * (2 * n + 1 + p.eval n + 1) ^ d₀
   have hr : ComputableInPolyTime r enc encUnary := by polytime [r]

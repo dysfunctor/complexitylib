@@ -17,21 +17,24 @@ import Mathlib.Algebra.BigOperators.Fin
 
 One stage of the hierarchy of the OpenAI preprint (2026-09-23), Section 4, ideas 3 and 4 in issue
 #474 [OpenAI2026LogSpace], takes a transition matrix `C` with entries at most `f`, corrects it to
-`D = C - E + E C` with a finite cutoff correction `E` (`Matrix.cutoffCorrectionIter`), and splits
-the remaining large entries of `D` among copies of their targets (`Matrix.copyStage`). This file
-proves the deterministic bounds of such a stage. The result `C⁺` has entries at most `f / q`, and
-its support lies in a set at most twice as large as the support of `C`
-(`Matrix.copyStage_rates`). These are exactly the per-stage hypotheses of the stage bound
-`Matrix.sub_rewardTransport_mulVec_le_pow`; `Matrix.sub_rewardTransport_mulVec_le_of_rates`
-iterates them.
+`D = C - E + E C` with a finite cutoff correction `E`
+(`Cslib.LogSpaceDerandomization.cutoffCorrectionIter`), and splits the remaining large entries of
+`D` among copies of their targets (`Cslib.LogSpaceDerandomization.copyStage`). This file proves the
+deterministic bounds of such a stage. The result `C⁺` has entries at most `f / q`, and its support
+lies in a set at most twice as large as the support of `C`
+(`Cslib.LogSpaceDerandomization.copyStage_rates`). These are exactly the per-stage hypotheses of the
+stage bound `Cslib.LogSpaceDerandomization.sub_rewardTransport_mulVec_le_pow`;
+`Cslib.LogSpaceDerandomization.sub_rewardTransport_mulVec_le_of_rates` iterates them.
 
 Stages can be chained. If `C` is strictly upper triangular, so is the residual `D`
-(`Matrix.cutoffCorrection_residual_isStrictUpperTriangular`), and the copy step is strictly upper
-triangular for the lexicographic order on the copies `Lex (V × Fin (m + 1))`, which is linearly
-ordered (`Matrix.copyStage_isStrictUpperTriangular`). Its rows sum to at most one
-(`Matrix.copyStage_mulVec_one_le` with `Matrix.correction_mulVec_one_le`) and its entries are
-nonnegative under the cutoff assumptions `0 ≤ χ ≤ 1` (`Matrix.copyStage_nonneg` with
-`Matrix.cutoffCorrection_residual_nonneg`), so it satisfies the input hypotheses of the next stage.
+(`Cslib.LogSpaceDerandomization.cutoffCorrection_residual_isStrictUpperTriangular`), and the copy
+step is strictly upper triangular for the lexicographic order on the copies `Lex (V × Fin (m + 1))`,
+which is linearly ordered (`Cslib.LogSpaceDerandomization.copyStage_isStrictUpperTriangular`). Its
+rows sum to at most one (`Cslib.LogSpaceDerandomization.copyStage_mulVec_one_le` with
+`Matrix.correction_mulVec_one_le`) and its entries are nonnegative under the cutoff assumptions
+`0 ≤ χ ≤ 1` (`Cslib.LogSpaceDerandomization.copyStage_nonneg` with
+`Cslib.LogSpaceDerandomization.cutoffCorrection_residual_nonneg`), so it satisfies the input
+hypotheses of the next stage.
 
 The choice of which columns are corrected and which vertices get active copies comes from the
 preprint's *detectors*, which are probabilistic. Here it is an interface: copy weights `r` with
@@ -42,39 +45,50 @@ preprint's *detectors*, which are probabilistic. Here it is an interface: copy w
   its copies active;
 * `m |O| ≤ |A|`, where `m + 1` is the number of copies and `A` covers the support of `C`.
 
-The last condition follows from incidence counting (`Matrix.card_mul_le_of_incidences`): if every
-overloaded column has many large entries in one of a few matrices with the stated row-sum bounds,
-as the detectors guarantee for the pilot inputs, then there are few overloaded columns. The pilot
-inputs have bounded row sums, not necessarily at most one [OpenAI2026LogSpace, Lemma 4.2].
+The last condition follows from incidence counting
+(`Cslib.LogSpaceDerandomization.card_mul_le_of_incidences`): if every overloaded column has many
+large entries in one of a few matrices with the stated row-sum bounds, as the detectors guarantee
+for the pilot inputs, then there are few overloaded columns. The pilot inputs have bounded row sums,
+not necessarily at most one [OpenAI2026LogSpace, Lemma 4.2].
 
 The corrected matrix also satisfies the remaining bounds of Lemma 4.4 of the preprint. Its entries
-are at most `(k + 1) f` (`Matrix.cutoffCorrection_residual_le_mul`). It dominates its unsigned
-constituents, `θ / (2 (k + 1)) (C + E + E C) ≤ D` (`Matrix.cutoffCorrection_residual_dominates`),
-which lets the three terms of `D` be estimated separately. Its support stays within that of `C`
-(`Matrix.cutoffCorrection_residual_mem`).
+are at most `(k + 1) f` (`Cslib.LogSpaceDerandomization.cutoffCorrection_residual_le_mul`). It
+dominates its unsigned constituents, `θ / (2 (k + 1)) (C + E + E C) ≤ D`
+(`Cslib.LogSpaceDerandomization.cutoffCorrection_residual_dominates`), which lets the three terms of
+`D` be estimated separately. Its support stays within that of `C`
+(`Cslib.LogSpaceDerandomization.cutoffCorrection_residual_mem`).
 
 ## Main definitions
 
-* `Matrix.copyFraction`: the proportions in which an entry is split among `m + 1` copies.
-* `Matrix.copyStage`: the copy step `Matrix.copySplit` with these proportions.
-* `Matrix.copyCover`: the copies that can be active, given a cover of the parents.
+* `Cslib.LogSpaceDerandomization.copyFraction`: the proportions in which an entry is split among
+  `m + 1` copies.
+* `Cslib.LogSpaceDerandomization.copyStage`: the copy step `Cslib.LogSpaceDerandomization.copySplit`
+  with these proportions.
+* `Cslib.LogSpaceDerandomization.copyCover`: the copies that can be active, given a cover of the
+  parents.
 
 ## Main results
 
-* `Matrix.cutoffCorrectionIter_sum_le`, `Matrix.cutoffCorrectionIter_le_mul`: row sums and
-  entries of the iterates.
-* `Matrix.cutoffCorrection_residual_le_mul`, `Matrix.cutoffCorrection_residual_dominates`,
-  `Matrix.cutoffCorrection_residual_mem`: entry bound, domination and support of the residual.
-* `Matrix.copyStage_mul_copyWeight`, `Matrix.copyStage_nonneg`, `Matrix.copyStage_mulVec_one_le`,
-  `Matrix.copyStage_le`, `Matrix.copyStage_mem_copyCover`, `Matrix.card_copyCover_le`: the copy
-  step intertwines with its projection, is substochastic, has small entries and few active
-  copies.
-* `Matrix.cutoffCorrection_residual_isStrictUpperTriangular`,
-  `Matrix.copyStage_isStrictUpperTriangular`: a stage maps strictly upper triangular matrices to
-  strictly upper triangular ones, for the lexicographic order on the copies.
-* `Matrix.card_mul_le_of_incidences`: incidence counting.
-* `Matrix.copyStage_rates`: the one-stage density and active-count bounds.
-* `Matrix.sub_rewardTransport_mulVec_le_of_rates`: the stage bound from per-stage rates.
+* `Cslib.LogSpaceDerandomization.cutoffCorrectionIter_sum_le`,
+  `Cslib.LogSpaceDerandomization.cutoffCorrectionIter_le_mul`: row sums and entries of the iterates.
+* `Cslib.LogSpaceDerandomization.cutoffCorrection_residual_le_mul`,
+  `Cslib.LogSpaceDerandomization.cutoffCorrection_residual_dominates`,
+  `Cslib.LogSpaceDerandomization.cutoffCorrection_residual_mem`: entry bound, domination and support
+  of the residual.
+* `Cslib.LogSpaceDerandomization.copyStage_mul_copyWeight`,
+  `Cslib.LogSpaceDerandomization.copyStage_nonneg`,
+  `Cslib.LogSpaceDerandomization.copyStage_mulVec_one_le`,
+  `Cslib.LogSpaceDerandomization.copyStage_le`,
+  `Cslib.LogSpaceDerandomization.copyStage_mem_copyCover`,
+  `Cslib.LogSpaceDerandomization.card_copyCover_le`: the copy step intertwines with its projection,
+  is substochastic, has small entries and few active copies.
+* `Cslib.LogSpaceDerandomization.cutoffCorrection_residual_isStrictUpperTriangular`,
+  `Cslib.LogSpaceDerandomization.copyStage_isStrictUpperTriangular`: a stage maps strictly upper
+  triangular matrices to strictly upper triangular ones, for the lexicographic order on the copies.
+* `Cslib.LogSpaceDerandomization.card_mul_le_of_incidences`: incidence counting.
+* `Cslib.LogSpaceDerandomization.copyStage_rates`: the one-stage density and active-count bounds.
+* `Cslib.LogSpaceDerandomization.sub_rewardTransport_mulVec_le_of_rates`: the stage bound from
+  per-stage rates.
 
 ## References
 
@@ -86,7 +100,8 @@ public section
 
 open Finset
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 /-! ### Residual bounds for cutoff corrections -/
 
@@ -277,8 +292,9 @@ section Stage
 variable {V : Type*} {m : ℕ} {χ : ℝ → ℝ} {τ₀ τ₁ : ℝ} {r : Fin (m + 1) → V → ℝ}
   {D : Matrix V V ℝ}
 
-/-- **The copy step** of the hierarchy: `Matrix.copySplit` with the proportions
-`Matrix.copyFraction χ m (D x y)` [OpenAI2026LogSpace, (4.23)]. -/
+/-- **The copy step** of the hierarchy: `Cslib.LogSpaceDerandomization.copySplit` with the
+proportions
+`Cslib.LogSpaceDerandomization.copyFraction χ m (D x y)` [OpenAI2026LogSpace, (4.23)]. -/
 @[expose] noncomputable def copyStage (χ : ℝ → ℝ) (m : ℕ) (r : Fin (m + 1) → V → ℝ)
     (D : Matrix V V ℝ) : Matrix (V × Fin (m + 1)) (V × Fin (m + 1)) ℝ :=
   copySplit r (fun x y => copyFraction χ m (D x y)) D
@@ -291,7 +307,7 @@ extra copies `j ≠ 0` of the overloaded vertices `O`. -/
 /-- **The copy step stays strictly upper triangular** for the lexicographic order on the copies:
 `(x, i)` comes before `(y, j)` when `x < y`, or `x = y` and `i < j`. Indexed by
 `Lex (V × Fin (m + 1))`, which is linearly ordered when `V` is, the copy step can be the input of
-the next stage (`Matrix.copySplit_isStrictUpperTriangular`). -/
+the next stage (`Cslib.LogSpaceDerandomization.copySplit_isStrictUpperTriangular`). -/
 theorem copyStage_isStrictUpperTriangular [LT V] (hD : D.IsStrictUpperTriangular) :
     ((copyStage χ m r D).submatrix ofLex ofLex).IsStrictUpperTriangular :=
   copySplit_isStrictUpperTriangular hD
@@ -322,7 +338,8 @@ theorem copyStage_nonneg (hr : ∀ j x, 0 ≤ r j x) (hD : ∀ x y, 0 ≤ D x y)
 
 /-- **The copy step preserves the row-sum upper bound**: its rows sum to at most one when `D` is
 nonnegative with rows summing to at most one and the weights lie in `[0, 1]`. Substochasticity
-also needs nonnegative entries, which `Matrix.copyStage_nonneg` gives under the additional
+also needs nonnegative entries, which `Cslib.LogSpaceDerandomization.copyStage_nonneg` gives under
+the additional
 cutoff assumptions `0 ≤ χ ≤ 1`. -/
 theorem copyStage_mulVec_one_le [Fintype V] (hr0 : ∀ j x, 0 ≤ r j x) (hr1 : ∀ j x, r j x ≤ 1)
     (hD0 : ∀ x y, 0 ≤ D x y) (hD1 : D *ᵥ 1 ≤ 1) : copyStage χ m r D *ᵥ 1 ≤ 1 :=
@@ -351,7 +368,7 @@ theorem copyStage_le (hr0 : ∀ j x, 0 ≤ r j x) (hr1 : ∀ j x, r j x ≤ 1)
 
 /-- **Active copies**: if `A` covers the support of `D`, extra copies of `x` are active only for
 overloaded `x`, and large entries have overloaded targets, then the copy step is supported in
-`Matrix.copyCover A O` [OpenAI2026LogSpace, Proposition 4.5]. -/
+`Cslib.LogSpaceDerandomization.copyCover A O` [OpenAI2026LogSpace, Proposition 4.5]. -/
 theorem copyStage_mem_copyCover [DecidableEq V] {A O : Finset V}
     (hA : ∀ x y, D x y ≠ 0 → x ∈ A ∧ y ∈ A)
     (hrO : ∀ j x, j ≠ 0 → r j x ≠ 0 → x ∈ O) (hχ₀ : ∀ t, t ≤ τ₀ → χ t = 0)
@@ -421,11 +438,12 @@ variable {V : Type*} [Fintype V] [DecidableEq V] [LinearOrder V] {φ : V → ℝ
   {C : Matrix V V ℝ} {f θ L : ℝ} {m : ℕ} {χ : ℝ → ℝ} {τ₀ τ₁ : ℝ} {r : Fin (m + 1) → V → ℝ}
 
 /-- **One stage of the hierarchy.** Correct `C` by the `k`-th cutoff iterate and split the residual
-`D` by `Matrix.copyStage`. Suppose every column is either fully corrected (its cutoff leaves at most
-`θ₂ f`) or overloaded with all copies active, the truncation error keeps fully corrected entries
-at most `τ₀`, the cutoff `χ` is `0` up to `τ₀` and `1` from `τ₁ ≤ f / q`, there are enough copies
-(`(k + 1) f / (m + 1) ≤ f / q`), and `m |O| ≤ |A|` for a cover `A` of the support of `C`. Then
-the copy step has entries at most `f / q`, intertwines with its projection, and is supported in a
+`D` by `Cslib.LogSpaceDerandomization.copyStage`. Suppose every column is either fully corrected
+(its cutoff leaves at most `θ₂ f`) or overloaded with all copies active, the truncation error keeps
+fully corrected entries at most `τ₀`, the cutoff `χ` is `0` up to `τ₀` and `1` from `τ₁ ≤ f / q`,
+there are enough copies (`(k + 1) f / (m + 1) ≤ f / q`), and `m |O| ≤ |A|` for a cover `A` of the
+support of `C`. Then the copy step has entries at most `f / q`, intertwines with its projection, and
+is supported in a
 set of at most `2 |A|` copies [OpenAI2026LogSpace, Proposition 4.5]. -/
 theorem copyStage_rates (hC : C.IsStrictUpperTriangular) (hC0 : ∀ x y, 0 ≤ C x y)
     (hCf : ∀ x y, C x y ≤ f) (hC1 : C *ᵥ 1 ≤ 1) (hφ0 : ∀ y t, 0 ≤ φ y t)
@@ -471,7 +489,8 @@ variable {V : ℕ → Type*} [∀ l, Fintype (V l)] [∀ l, DecidableEq (V l)]
 before `l` divides the entry bound by `q = 2 ^ (c + 1)` and at most doubles a cover, and the cover
 of stage `l` contains the nonzero columns, then along primary copies
 `0 ≤ p (z 0) - W l (z l) ≤ n * (2 ^ c)⁻¹ ^ l`, where `n` bounds the initial cover.
-`Matrix.copyStage_rates` provides the per-stage rates [OpenAI2026LogSpace, Proposition 4.7]. -/
+`Cslib.LogSpaceDerandomization.copyStage_rates` provides the per-stage rates [OpenAI2026LogSpace,
+Proposition 4.7]. -/
 theorem sub_rewardTransport_mulVec_le_of_rates (hP : ∀ l i j, 0 ≤ P l i j)
     (hP1 : ∀ l, P l *ᵥ 1 ≤ 1) {l : ℕ} (hC : ∀ i j, 0 ≤ C l i j)
     (hstep : ∀ l' < l, C (l' + 1) * P l' = P l' * (C l' - E l' + E l' * C l')) {p e : V 0 → ℝ}
@@ -495,4 +514,4 @@ theorem sub_rewardTransport_mulVec_le_of_rates (hP : ∀ l i j, 0 ≤ P l i j)
 
 end Hierarchy
 
-end Matrix
+end Cslib.LogSpaceDerandomization

@@ -316,7 +316,7 @@ private theorem run_fields {r w : ℕ} (pc : ℕ) (regs : BitString (r * w)) (f 
       (List.ofFn bits ++ [bit]).getD w false = bit := by
     simp [List.getD_eq_getElem?_getD]
   have hreg := fits_register (w := w) ⟨pc,regWords regs⟩
-    (fun i => (BitString.equivFin w (BitString.block regs i)).isLt)
+    (fits_regWords regs)
   have hone : List.ofFn (fun _ : Fin 1 => bit) = [bit] := by simp [List.ofFn_succ]
   simp (disch := simp) only [runTape, encodeInputs, List.ofFn_fin_append,
     ExactArithmetic.withDecoded_append ho hd hi hc, hone, List.take_left', List.drop_left', hend,
@@ -374,7 +374,7 @@ theorem Family.event_row (family : Family) (alu : ExactArithmetic.Family) {r w :
   intro f s hd hi hc
   dsimp only
   rw [family.correct, run_fields pc regs f (fields_opcode_lt _) bit q hd hi hc]
-  apply event_packet w p s (bit,q) (fun i => (BitString.equivFin w (BitString.block regs i)).isLt)
+  apply event_packet w p s (bit,q) (fits_regWords regs)
   intro o ho hp
   have hpc : p[pc]? = some (.native (.op o)) := hp
   have he : (erase p)[pc]? = some (.op o) := by rw [getElem?_erase,hpc]; rfl
@@ -475,11 +475,14 @@ theorem block_stateBus (w : ℕ) (s : Registers r) (i : Fin r) :
     BitString.block (stateBus w s) i = word w (s.regs i) :=
   congrFun (BitString.blocksEquiv.apply_symm_apply (fun j => word w (s.regs j))) i
 
+/-- The physical register bus retains exactly the low simulated word bits. -/
+theorem stateBus_value (w : ℕ) (s : Registers r) :
+    regWords (stateBus w s) = fun i => s.regs i % 2 ^ w :=
+  regWords_blocksEquiv_symm_word s.regs
+
 private theorem stateBus_regs (w : ℕ) (s : Registers r) (hs : ∀ i, Fits w (s.regs i)) :
-    regWords (stateBus w s) = s.regs := by
-  funext i
-  simp only [regWords, block_stateBus, word, Equiv.apply_symm_apply, Fin.val_ofNat,
-    Nat.mod_eq_of_lt (hs i)]
+    regWords (stateBus w s) = s.regs :=
+  (stateBus_value w s).trans (funext fun i => Nat.mod_eq_of_lt (hs i))
 
 /-- Read one tick's actual control and arithmetic circuit outputs on a native register state. -/
 @[expose] def compiledEvent (family : Family) (alu : ExactArithmetic.Family) (w : ℕ)
@@ -514,9 +517,9 @@ theorem verifyCompiled_eq (family : Family) (alu : ExactArithmetic.Family) (w : 
     (t : ℕ) (xs : Fin t → Slot w) (s : Registers r) (m : ℕ → ℕ)
     (hs : ∀ i, Fits w (s.regs i)) :
     verifyCompiled family alu w p t xs s m = verifyJobs w p t xs s m := by
-  unfold verifyCompiled
+  unfold verifyCompiled verifyJobs
   rw [generateWith_eq w p _ (fun st x hb => compiledEvent_eq family alu w p st x hb
-    (hp st.pc).1 (hp st.pc).2.1 (hp st.pc).2.2) t xs s hs, sortGenerated_generate]
+    (hp st.pc).1 (hp st.pc).2.1 (hp st.pc).2.2) t xs s hs]
 
 /-- Compiled public events and the common sorter preserve the native binary path sum
 with any weight on the actual commands and terminal state, including private completion counts. -/

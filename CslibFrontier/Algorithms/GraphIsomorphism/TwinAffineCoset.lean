@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.WordRAM.XORSATDense
 public import CslibFrontier.Computability.Complexity.Classes.P.WordRAM
 public import CslibFrontier.Computability.Complexity.Problems.GraphIsomorphism
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
@@ -31,6 +30,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Foundations.Data.Fintype.FiberEquiv
 import CslibFrontier.Foundations.Data.List.LookupBEq
+import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
@@ -97,12 +97,9 @@ multipede baseline).
   is obtained directly from `mem_P_twinAffineGIDecide` via
   `Cslib.WordRAM.mem_P_iff_uniformPolynomialTime_standard` (`OfTuring.simProgram` multi-tape TM
   simulation lifted to `Basis.standard`, not a hand-written native `WordRAM` refinement program).
-* **Packed `WordRAM` coset-elimination kernel (`decidesInTime_twinAffineXORSAT`):** executes the
-  native word-parallel `XORSATDense.program` in `30 * (m + 1) * (2 * n + 1)` standard-basis
-  instructions at fitting word width `w ≥ 2 * n + 1` on the **pre-extracted** `𝔽₂` coset system
-  `twinAffineXORSATInstance x` (`1`-WL refinement and row extraction occur inside `encode`, outside
-  that instruction count, and `XORSATDense.program` decides `Satisfiable` of `twinAffineSystem x`
-  rather than full `twinAffineGIDecide`).
+
+Both bounds cover the whole computation on the encoded graph pair, including color refinement and
+the extraction of `twinAffineSystem`. Neither gives an explicit exponent.
 
 ## Main definitions
 
@@ -118,8 +115,9 @@ multipede baseline).
 * `IsTwinAffineResolved`, `TwinAffineResolvedGI`: structural characterization of graphs whose
   stable `1`-WL color classes decompose into singletons, `K₂` twin pairs, and independent
   `𝔽₂`-affine-flat parity gadgets.
-* `twinAffineSystem`, `twinAffineXORSATInstance`, `twinAffineGIDecide`: dense `𝔽₂` coset system
-  extractor and deterministic polynomial-time twin-affine Graph Isomorphism solver.
+* `twinAffineSystem`, `twinAffineGIDecide`: dense `𝔽₂` coset system extractor and deterministic
+  polynomial-time twin-affine Graph Isomorphism solver (sound on all pairs, complete on
+  `TwinAffineResolvedGI`).
 * `encodeSimpleGraph`, `encodeSimpleGraphInducedIso`: canonical `Graph` serialization of a finite
   `SimpleGraph` along `Fin n ≃ V` and its induced-graph isomorphism.
 
@@ -148,8 +146,8 @@ multipede baseline).
   `twinAffineGIDecide_multipedeInstance_eq_true_iff`: unconditional soundness on all graphs and
   exact completeness on `TwinAffineResolvedGI` and all encoded multipede pairs.
 * `computableInPolyTime_twinAffineGIDecide`, `mem_P_twinAffineGIDecide`,
-  `uniformPolynomialTime_twinAffineGIDecide`, `decidesInTime_twinAffineXORSAT`: polynomial-time
-  `MultiTapeTM` and `WordRAM` (`Basis.standard`) decision certificates (`0 TimeM`).
+  `uniformPolynomialTime_twinAffineGIDecide`: polynomial-time `MultiTapeTM` and `WordRAM`
+  (`Basis.standard`) decision certificates (`0 TimeM`).
 
 ## References
 
@@ -628,9 +626,8 @@ private theorem mulVec_eq_sum_support {m s : ℕ} (A : Matrix (Fin m) (Fin s) (Z
       ∑ i ∈ Finset.univ.filter (fun i : Fin s => A j i ≠ 0), γ i := by
     rw [Finset.sum_subtype (Finset.univ.filter (fun i : Fin s => A j i ≠ 0))
       (p := fun i : Fin s => A j i ≠ 0) (fun i => by simp)]
-  rw [hsub, Finset.sum_filter]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rcases zmod2_eq_zero_or_one (A j i) with h | h <;> simp [h]
+  rw [hsub]
+  exact ForMathlib.sum_zmodTwo_smul_eq_sum_filter Finset.univ (A j) γ
 
 /-- Any solution `γ` of `A.mulVec γ = b₁ - b₂` induces an explicit graph isomorphism
 `multipedeGraph A b₁ ≃g multipedeGraph A b₂` fixing the spine and flipping each foot pair `i`
@@ -3093,11 +3090,6 @@ theorem width_twinAffineSystem (x : GraphIsomorphismInstance) :
   obtain ⟨tk, _, rfl⟩ := he'
   simp [twinAffineEqRow]
 
-/-- Well-formed Word-RAM dense `𝔽₂` system instance extracted from `x`. -/
-@[expose] def twinAffineXORSATInstance (x : GraphIsomorphismInstance) :
-    Cslib.Algorithms.WordRAM.XORSATDense.Instance :=
-  ⟨twinAffineSystem x, width_twinAffineSystem x⟩
-
 /-- Candidate vertex-position bijection reconstructed from a solution `a` of `twinAffineSystem`. -/
 @[expose] def twinAffineCandidatePerm (x : GraphIsomorphismInstance) (a : List Bool) : List ℕ :=
   let G := x.first
@@ -3136,7 +3128,8 @@ theorem width_twinAffineSystem (x : GraphIsomorphismInstance) :
       (List.range n).all (fun j =>
         H.adjIndex (perm.getD i 0) (perm.getD j 0) == G.adjIndex i j))
 
-/-- Deterministic polynomial-time Twin-Affine Coset Graph Isomorphism decider: runs joint 1-WL,
+/-- Deterministic polynomial-time twin-affine coset test for Graph Isomorphism: acceptance is sound
+on all graph pairs, and rejection is conclusive only on `TwinAffineResolvedGI`. Runs joint 1-WL,
 solves the `𝔽₂` twin-flip affine coset system via `XORSAT.Dense.decide`, reconstructs a
 candidate bijection across singletons, flipped twins, and affine gadgets, and verifies exact
 `n × n` adjacency preservation. -/
@@ -3669,34 +3662,6 @@ theorem mem_P_twinAffineGIDecide :
     {x : Cslib.Complexity.GraphIsomorphismInstance | twinAffineGIDecide x = true} ∈
       Cslib.Complexity.P Cslib.Complexity.encGraphIsomorphism :=
   ⟨twinAffineGIDecide, computableInPolyTime_twinAffineGIDecide, fun _ => Iff.rfl⟩
-
-/-- **Packed Word-RAM (`Basis.standard`) elimination of the pre-extracted `𝔽₂` coset system:**
-`XORSATDense.program` decides `Satisfiable (twinAffineSystem x).width (twinAffineSystem x).rows`
-in at most
-`30 * ((twinAffineSystem x).rows.length + 1) * (2 * x.first.distinctVertices.length + 1)`
-standard-basis instructions at every fitting word width `w ≥ 2 * n + 1` when
-`twinAffineXORSATInstance x` is placed in memory via `encode` (`1`-WL refinement and row
-extraction occur inside `encode`, outside this instruction count, and `XORSATDense.program`
-decides coset satisfiability rather than full `twinAffineGIDecide`). -/
-theorem decidesInTime_twinAffineXORSAT :
-    Cslib.Algorithms.WordRAM.XORSATDense.program.DecidesInTime
-      (fun _ x => Cslib.Algorithms.WordRAM.XORSATDense.encode (twinAffineXORSATInstance x))
-      {x : Cslib.Complexity.GraphIsomorphismInstance |
-        Cslib.Complexity.XORSAT.Dense.Satisfiable
-          (twinAffineSystem x).width (twinAffineSystem x).rows}
-      (fun x _ => 30 * ((twinAffineSystem x).rows.length + 1) *
-        (2 * x.first.distinctVertices.length + 1))
-      (fun x w => Cslib.Algorithms.WordRAM.XORSATDense.FitsWidth
-        (twinAffineXORSATInstance x) w) := by
-  refine Cslib.WordRAM.WordSizeDependentProgram.DecidesInTime.recode
-    twinAffineXORSATInstance (fun _ _ => rfl) (fun _ => Iff.rfl)
-    (fun x _ => ?_) (fun _ _ h => h) Cslib.Algorithms.WordRAM.XORSATDense.decidesInTime_decide
-  dsimp only [twinAffineXORSATInstance]
-  have hw : (twinAffineSystem x).width = 2 * x.first.distinctVertices.length := by
-    change x.first.distinctVertices.length + x.first.distinctVertices.length =
-      2 * x.first.distinctVertices.length
-    omega
-  rw [hw]
 
 /-- **Uniform polynomial-time `WordRAM` (`Basis.standard`) decision of `twinAffineGIDecide`**
 on bit-per-word input `(encGraphIsomorphism x).map Bool.toNat`, obtained from

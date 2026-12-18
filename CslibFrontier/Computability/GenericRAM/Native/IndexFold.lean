@@ -110,7 +110,9 @@ def roundCertificate {body : ℕ × β → β}
     NativeCertificate (step body) (encProd encNat encB) (encProd encNat encB) where
   time p := (encProd encNat encB p).length + ((encNat p.1).length + 1) ^ 2 + cb.time p
   space p := (encProd encNat encB p).length + ((encNat p.1).length + 1) + cb.space p
-  computes := (ComputableInO.natSucc.comp (ComputableInO.fst encNat encB)).prod cb.computes
+  computes :=
+    (ComputableInOWithOutput.natSucc.comp (ComputableInOWithOutput.fst encNat encB)).prod
+    cb.computes
 
 /-- A polynomial callback gives a polynomial round: advancing the binary index costs a polynomial
 in its length. -/
@@ -144,7 +146,7 @@ theorem computableInO {encIn : α ↪ List Bool} {count : α → ℕ} {initial :
     (hR : ∀ a j, j ≤ count a → cb.time (run body j (initial a)) ≤ R a)
     (hQ : ∀ a j, j ≤ count a → cb.space (run body j (initial a)) ≤ Q a)
     (hB : ∀ a j, j ≤ count a → (encB (run body j (initial a)).2).length ≤ B a) :
-    ComputableInO (fun a => run body (count a) (initial a)) encIn (encProd encNat encB)
+    ComputableInOWithOutput (fun a => run body (count a) (initial a)) encIn (encProd encNat encB)
       (fun a => cn.time a + ((encIn a).length + ci.time a) +
         (count a + 1) *
           ((2 * (encNat (count a)).length + 1 + B a +
@@ -162,7 +164,7 @@ theorem computableInO {encIn : α ↪ List Bool} {count : α → ℕ} {initial :
       (fun _ => by simp only [NativeCertificate.prod_space, NativeCertificate.const_space]; omega)
       ).of_enc_eq fun a => isEmptyElim (initial a)
   let : Inhabited β := ⟨b⟩
-  apply ComputableInO.iterate cn.computes
+  apply ComputableInOWithOutput.iterate cn.computes
     ((NativeCertificate.const (em := encNat) 0).prod ci).computes (roundCertificate cb).computes
   · intro a j hj
     change (encProd encNat encB (run body j (initial a))).length +
@@ -292,7 +294,8 @@ theorem hasPolySpace_prod {α β γ : Type} {ei : α ↪ List Bool} {em : β ↪
     {d : NativeCertificate g ei eo} (hc : HasPolySpace c) (hd : HasPolySpace d) :
     HasPolySpace (c.prod d) := hc.add hd
 
-/-- Extract an explicit `ComputableInO` time `O((count + 1) * (R + P))` and polynomial-space `O(P)`
+/-- Extract an explicit `ComputableInOWithOutput` time `O((count + 1) * (R + P))` and
+polynomial-space `O(P)`
 bound for the accumulator component `(IndexFold.run body (count x) (initial x)).2`, given
 polynomial `count` and `initial`, a polynomial-space callback `cb`, a polynomial prefix-length
 bound `B`, and a per-step time bound `R + P_cb`. -/
@@ -309,7 +312,7 @@ theorem computableInO_snd_indexFold {ι β : Type} {encIn : ι ↪ List Bool}
         2 * (encNat (count x)).length + 1 + B x →
       cb.time (IndexFold.run body j (initial x)) ≤ R x + P_cb x) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
-      ComputableInO (fun x => (IndexFold.run body (count x) (initial x)).2) encIn encB
+      ComputableInOWithOutput (fun x => (IndexFold.run body (count x) (initial x)).2) encIn encB
         (fun x => (count x + 1) * (R x + P x)) P := by
   let S_st : ι → ℕ := fun x => 2 * (encNat (count x)).length + 1 + B x
   obtain ⟨cs, ds, hcs⟩ := hcb.exists_le
@@ -343,7 +346,7 @@ theorem computableInO_snd_indexFold_polyOverhead {ι β : Type} {encIn : ι ↪ 
       cb.time (IndexFold.run body j (initial x)) ≤
         R x + c * ((encProd encNat encB (IndexFold.run body j (initial x))).length + 1) ^ d) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
-      ComputableInO (fun x => (IndexFold.run body (count x) (initial x)).2) encIn encB
+      ComputableInOWithOutput (fun x => (IndexFold.run body (count x) (initial x)).2) encIn encB
         (fun x => (count x + 1) * (R x + P x)) P := by
   let S_st : ι → ℕ := fun x => 2 * (encNat (count x)).length + 1 + B x
   exact computableInO_snd_indexFold cn ci cb hcn hci hcb hB_pb hB R

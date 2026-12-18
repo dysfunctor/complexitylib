@@ -74,7 +74,7 @@ def Retained {K : Type} [Field K] (S : ShrinkGrid K) {port suffix : ℕ} :
     let out := 2 ^ js.headD port
     let a := arena n j r out c.base
     ∃ term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-        (cyclicTag (tagNumbers (tagBits (2 ^ j)))),
+        (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))),
       term.order = relativeBundleOrder step.geometry ∧ step.layout = cheaperLayout term.width ∧
       StoredGrid S step N term c mem ∧
       (∀ m e, term.width m e ≤ (c.widthBound + 1) * S.fieldFactor) ∧

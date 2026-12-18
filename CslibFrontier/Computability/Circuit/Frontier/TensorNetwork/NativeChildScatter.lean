@@ -94,7 +94,7 @@ local notation "U" => n * 2 ^ tagBits (2 ^ j)
 local notation "S" => (bundleCount n j r * (3 * quarter (2 ^ j)) *
   (∑ c, cutCounts (2 ^ j) out step.layout c) +
   (U * 2 ^ r) * (out - physicalDegree (2 ^ j) out step.layout))
-local notation "pad" => cyclicTag (tagNumbers (tagBits (2 ^ j)))
+local notation "pad" => cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))
 
 private def destination : Fin S ≃ Fin S :=
   ((step.sourceDart.trans (arcNumber _ _ _)).trans (finCongr step.slotRow_count.symm))

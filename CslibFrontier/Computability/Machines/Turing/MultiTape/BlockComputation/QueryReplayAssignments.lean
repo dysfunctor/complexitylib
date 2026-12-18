@@ -32,7 +32,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Assignments
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 open Cslib.TreeEval.Ary.Packed
 open scoped AssignmentLabels
 
@@ -79,7 +79,7 @@ then by the three neighboring blocks. -/
 /-- Label acquisition is native and linear in the actual binary assignment storage. The
 constant depends only on the fixed number of simulated work tapes. -/
 theorem labels_inSpace (k : ℕ) :
-    ComputableInSpace (labels k) encArgs encWords (fun a => (encArgs a).length) := by
+    ComputableInSpaceWithOutput (labels k) encArgs encWords (fun a => (encArgs a).length) := by
   have hlabel (child : ℕ) := budget_comp_linear AssignmentLabels.label_bits_inSpace
     (f := fun a : Args => ⟨a.limit, a.counter, a.stride, a.width, child⟩) (by space)
   have hproviders := pi_linear fun h : Fin k => pi_linear fun δ : Fin 3 =>

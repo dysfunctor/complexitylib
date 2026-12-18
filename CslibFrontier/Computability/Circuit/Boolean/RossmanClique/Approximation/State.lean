@@ -492,6 +492,9 @@ structure StateValid (P : ApproxParams) (U : Finset (Fin n)) (G_ext : Finset (Ed
   disjoint_ext : Disjoint G_ext (cliqueEdges U)
   /-- Input-wire approximators never have negative clauses. -/
   input_hasNeg_false : ∀ i : Fin (edgeCount n), (st.wireApprox (.input i)).body.hasNeg = false
+  /-- Negation gates preserve the underlying `PairDNF` body of their input wire. -/
+  not_body_eq : ∀ (k : Fin g) (hop : (prog.lines k).op = .not),
+    (st.wireApprox (.gate k)).body = (st.wireApprox ((prog.lines k).wires ⟨0, by simp [hop]⟩)).body
   /-- When `allGood` holds, `U` meets the layer vertex-size threshold. -/
   size_ge : st.allGood = true → sizeThresh n P.βStep st.level ≤ (U.card : ℝ)
   /-- When `allGood` holds, `U` still contains at least `P.k` vertices. -/
@@ -689,6 +692,9 @@ theorem baseApproxState_valid {P : ApproxParams} (hP : ParamsStepOK n P) :
   level_le := Nat.zero_le _
   disjoint_ext := disjoint_empty_left _
   input_hasNeg_false := fun _ => PairDNF.hasNeg_eq_false_iff.mpr fun _ _ => rfl
+  not_body_eq := fun k hop => by
+    rw [baseApproxState_wireApprox_gate_not prog k hop]
+    rfl
   size_ge := fun _ => by simp [sizeThresh, baseApproxState]
   k_le_card := fun _ => by simpa using hP.hn
   wellFormed := fun _ w hw =>
@@ -774,6 +780,9 @@ theorem stepApproxState_valid {P : ApproxParams} (hP : ParamsStepOK n P)
       disjoint_of_subset_left hGstep disjoint_sdiff_self_left⟩
   refine ⟨(stepApproxState_level prog P U U' G_ext G_step st).trans_le (Nat.succ_le_of_lt hlt),
     hdisj, fun i => ?_,
+    fun k hop => by
+      rw [stepApproxState_wireApprox_gate_not prog P U U' G_ext G_step st k hop]
+      rfl,
     fun hgood' =>
       ((stepApproxState_allGood_eq_true_iff prog P U U' G_ext G_step st).mp hgood').2.size_ge,
     fun hgood' =>
@@ -817,6 +826,7 @@ theorem stepApproxState_valid {P : ApproxParams} (hP : ParamsStepOK n P)
 @[expose] def RawBadEval (P : ApproxParams) (U : Finset (Fin n)) (st : ApproxState n g)
     (G E_X : Finset (Edge n)) : Prop :=
   (∃ j : Fin g, prog.depthsWith Unbounded.andOrCost j ≤ st.level ∧
+      (prog.lines j).op ≠ .not ∧
       (st.wireApprox (.gate j)).body.hasNeg = true ∧
       (diffExpand P.s (st.wireApprox (.gate j)).body.dom
         (st.wireApprox (.gate j)).body ∅).trunc.eval (G ∪ E_X)) ∨
@@ -852,6 +862,7 @@ theorem stepApproxState_valid {P : ApproxParams} (hP : ParamsStepOK n P)
 @[expose] def RawBadSmall (P : ApproxParams) (U : Finset (Fin n)) (st : ApproxState n g)
     (G E_X : Finset (Edge n)) : Prop :=
   (∃ j : Fin g, prog.depthsWith Unbounded.andOrCost j ≤ st.level ∧
+      (prog.lines j).op ≠ .not ∧
       (st.wireApprox (.gate j)).body.hasNeg = true ∧
       ∃ y ∈ (diffExpand P.s (st.wireApprox (.gate j)).body.dom
         (st.wireApprox (.gate j)).body ∅).nodes,
@@ -880,8 +891,8 @@ theorem stepApproxState_valid {P : ApproxParams} (hP : ParamsStepOK n P)
           (restrictPosPair U' G_step P.s (rawGateAt prog P U st k).body) ∅).nodes,
           y ⊆ G_in ∪ E_X ∧ ((P.k : ℝ) + 1) / 4 ≤ potential P.k (y ∩ E_X)))
 
-/-- Any child of a depth-`(ℓ + 1)` non-`.not` gate with `hasNeg = true` comes from a gate wire
-at depth `≤ ℓ`. -/
+/-- Any child of a depth-`(ℓ + 1)` non-`.not` gate with `hasNeg = true` inherits its body from a
+non-`.not` gate wire at depth `≤ ℓ`. -/
 private theorem exists_gate_of_mem_gateChildren_hasNeg
     {P : ApproxParams} {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) {k : Fin g}
@@ -889,19 +900,29 @@ private theorem exists_gate_of_mem_gateChildren_hasNeg
     (hne : (prog.lines k).op ≠ .not) {S : SignedPairDNF n}
     (hS : S ∈ gateChildren prog st.wireApprox k) (hneg : S.body.hasNeg = true) :
     ∃ j : Fin g, prog.depthsWith Unbounded.andOrCost j ≤ st.level ∧
+      (prog.lines j).op ≠ .not ∧
       S.body = (st.wireApprox (.gate j)).body := by
   obtain ⟨a, hSa⟩ := mem_gateChildren_exists prog st.wireApprox k hS
   have hbody_eq : S.body = (st.wireApprox ((prog.lines k).wires a)).body := by
     rcases hSa with rfl | rfl <;> rfl
   have hdep := gate_child_depth_le prog heq hne a
-  cases hw' : (prog.lines k).wires a with
-  | input i =>
-    rw [hw'] at hbody_eq
-    rw [hbody_eq, hval.input_hasNeg_false i] at hneg
-    cases hneg
-  | gate j =>
-    rw [hw'] at hbody_eq hdep
-    exact ⟨j, hdep, hbody_eq⟩
+  rw [hbody_eq] at hneg ⊢
+  refine prog.wire_induction
+    (P := fun w => prog.wireDepthsWith Unbounded.andOrCost w ≤ st.level →
+      (st.wireApprox w).body.hasNeg = true →
+      ∃ j : Fin g, prog.depthsWith Unbounded.andOrCost j ≤ st.level ∧
+        (prog.lines j).op ≠ .not ∧
+        (st.wireApprox w).body = (st.wireApprox (.gate j)).body)
+    ?_ ?_ ((prog.lines k).wires a) hdep hneg
+  · intro i _ hni
+    rw [hval.input_hasNeg_false i] at hni
+    cases hni
+  · intro j ih hjd hnj
+    by_cases hop : (prog.lines j).op = .not
+    · have hbe := hval.not_body_eq j hop
+      rw [hbe] at hnj ⊢
+      exact ih ⟨0, by simp [hop]⟩ ((not_gate_depth_eq prog j hop).symm.le.trans hjd) hnj
+    · exact ⟨j, hjd, hop, rfl⟩
 
 /-- Input-wire case of `step_allAgree_of_not_bad`. -/
 private theorem step_allAgree_input {U' : Finset (Fin n)} {G_ext G_step G_in E_X : Finset (Edge n)}
@@ -1001,8 +1022,9 @@ theorem step_allAgree_of_not_bad {P : ApproxParams} (hP : ParamsStepOK n P)
           (fun t _ => P.thresh_one_le hP.hL1 t) (P.thresh_nonneg hP.hL1)
           (gateChildren_wellFormed prog hval hgood heq hne)
           (fun S hS _ hneg htr => by
-            obtain ⟨j, hjd, hbe⟩ := exists_gate_of_mem_gateChildren_hasNeg prog hval heq hne hS hneg
-            exact hnRaw (Or.inl ⟨j, hjd, hbe ▸ hneg, hbe ▸ htr⟩))
+            obtain ⟨j, hjd, hjne, hbe⟩ :=
+              exists_gate_of_mem_gateChildren_hasNeg prog hval heq hne hS hneg
+            exact hnRaw (Or.inl ⟨j, hjd, hjne, hbe ▸ hneg, hbe ▸ htr⟩))
           (fun hne' htr => hnRaw (Or.inr ⟨k, heq, hne, Or.inl ⟨hne', htr⟩⟩))
           (fun htr => hnRaw (Or.inr ⟨k, heq, hne, Or.inr (Or.inl htr)⟩))
           (fun x hx b hb => not_not.mp fun hnb =>
@@ -1098,9 +1120,9 @@ theorem step_allSmall_of_not_bad {P : ApproxParams} (hP : ParamsStepOK n P)
                 (fun x hx b hb => not_not.mp fun hnb =>
                   hnRaw (Or.inr ⟨k, heq, hne, Or.inr (Or.inr ⟨x, hx, b, hb, hnb⟩)⟩))
                 (fun S hS _ hneg y hy hyG => lt_of_not_ge fun hge => by
-                  obtain ⟨j, hjd, hbe⟩ :=
+                  obtain ⟨j, hjd, hjne, hbe⟩ :=
                     exists_gate_of_mem_gateChildren_hasNeg prog hval heq hne hS hneg
-                  exact hnRawSm (Or.inl ⟨j, hjd, hbe ▸ hneg, y, hbe ▸ hy, hyG, hge⟩))
+                  exact hnRawSm (Or.inl ⟨j, hjd, hjne, hbe ▸ hneg, y, hbe ▸ hy, hyG, hge⟩))
                 (fun hne' y hy hyG => lt_of_not_ge fun hge =>
                   hnRawSm (Or.inr ⟨k, heq, hne, Or.inl ⟨hne', y, hy, hyG, hge⟩⟩))
                 (fun y hy hyG => lt_of_not_ge fun hge =>

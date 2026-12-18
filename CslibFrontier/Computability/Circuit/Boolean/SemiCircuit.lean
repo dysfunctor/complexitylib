@@ -13,7 +13,6 @@ public import Mathlib.Algebra.BigOperators.Pi
 public import Mathlib.Data.Finset.Lattice.Fold
 import CslibFrontier.Foundations.Data.BitString.Affine
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Tactic.Ring
 
 /-!
 # Fair semi-circuits over the full binary basis

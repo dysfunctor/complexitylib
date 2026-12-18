@@ -193,7 +193,7 @@ open scoped Classical in
 /-- Adaptive hint stream and updated known-input set produced by simulating a single query tree
 on batch `i`. -/
 private noncomputable def encodeTree {α : Type} (π : Equiv.Perm (Fin N)) (i : Fin r) :
-    {q : ℕ} → QueryTree N α q → Finset (Fin N) → SimState N
+    {q : ℕ} → QueryTree (Fin N) (Fin N) α q → Finset (Fin N) → SimState N
   | _, .ret _, K => ⟨[], K⟩
   | _, .query x next, K =>
       if x ∈ K then
@@ -203,7 +203,7 @@ private noncomputable def encodeTree {α : Type} (π : Equiv.Perm (Fin N)) (i : 
         ⟨encodeHint Y i (π x) ++ res.bits, res.known⟩
 
 private theorem subset_encodeTree_known {α : Type} (π : Equiv.Perm (Fin N)) (i : Fin r)
-    {q : ℕ} (t : QueryTree N α q) (K : Finset (Fin N)) :
+    {q : ℕ} (t : QueryTree (Fin N) (Fin N) α q) (K : Finset (Fin N)) :
     K ⊆ (encodeTree Y π i t K).known := by
   induction t generalizing K with
   | ret _ => exact Finset.Subset.rfl
@@ -217,7 +217,8 @@ private theorem subset_encodeTree_known {α : Type} (π : Equiv.Perm (Fin N)) (i
 /-- Mutual agreement established when two permutations emit compatible hint prefixes while
 simulating a single query tree `t` from the same known set `K`. -/
 private structure TreePrefixSpec {α : Type} (π₁ π₂ : Equiv.Perm (Fin N)) (i : Fin r)
-    {q : ℕ} (t : QueryTree N α q) (K : Finset (Fin N)) (tail₁ tail₂ : List Bool) : Prop where
+    {q : ℕ} (t : QueryTree (Fin N) (Fin N) α q) (K : Finset (Fin N))
+    (tail₁ tail₂ : List Bool) : Prop where
   /-- Emitted hint bitstreams coincide. -/
   bits_eq : (encodeTree Y π₁ i t K).bits = (encodeTree Y π₂ i t K).bits
   /-- Resulting known-input sets coincide. -/
@@ -230,7 +231,7 @@ private structure TreePrefixSpec {α : Type} (π₁ π₂ : Equiv.Perm (Fin N)) 
   tail_prefix : tail₁ <+: tail₂
 
 private theorem encodeTree_prefix_spec {α : Type} (π₁ π₂ : Equiv.Perm (Fin N)) (i : Fin r)
-    {q : ℕ} (t : QueryTree N α q) (K : Finset (Fin N))
+    {q : ℕ} (t : QueryTree (Fin N) (Fin N) α q) (K : Finset (Fin N))
     (hK₁ : ∀ x ∉ K, π₁ x ∈ Set.range Y)
     (hK₂ : ∀ x ∉ K, π₂ x ∈ Set.range Y)
     (hAgree : ∀ x ∈ K, π₁ x = π₂ x)
@@ -304,7 +305,7 @@ private theorem mem_otherPreimage_iff (π : Equiv.Perm (Fin N)) (i : Fin r) (x :
   simp [otherPreimage]
 
 private theorem encodeTree_length_le {α : Type} (π : Equiv.Perm (Fin N)) (i : Fin r)
-    {q : ℕ} (t : QueryTree N α q) (K : Finset (Fin N)) :
+    {q : ℕ} (t : QueryTree (Fin N) (Fin N) α q) (K : Finset (Fin N)) :
     (encodeTree Y π i t K).bits.length ≤
       (batchPreimage Y π i \ K).card * (1 + Nat.clog 2 k) +
       ((t.queries π ∩ otherPreimage Y π i) \ K).card * (1 + Nat.clog 2 (r * k)) := by
@@ -383,7 +384,7 @@ section BatchSimulation
 
 variable {N k r S Q : ℕ}
 variable (advice : Equiv.Perm (Fin N) → BitString S)
-variable (alg : BitString S → (Fin k ↪ Fin N) → QueryTree N (Fin k → Fin N) Q)
+variable (alg : BitString S → (Fin k ↪ Fin N) → QueryTree (Fin N) (Fin N) (Fin k → Fin N) Q)
 
 /-- Sequentially simulate batches `0, …, t - 1`, emitting adaptive hints and updating `known`. -/
 private noncomputable def encodeBatches (Y : Fin (r * k) ↪ Fin N) (π : Equiv.Perm (Fin N)) :
@@ -740,7 +741,7 @@ private theorem card_otherVal {N k : ℕ} (B : Fin k ↪ Fin N) :
 
 private theorem sum_otherPreimage_mul_le {N k r S Q : ℕ}
     (advice : Equiv.Perm (Fin N) → BitString S)
-    (alg : BitString S → (Fin k ↪ Fin N) → QueryTree N (Fin k → Fin N) Q)
+    (alg : BitString S → (Fin k ↪ Fin N) → QueryTree (Fin N) (Fin N) (Fin k → Fin N) Q)
     (π : Equiv.Perm (Fin N)) (i : Fin r) :
     (N - k) * ∑ Y : Fin (r * k) ↪ Fin N,
         ((alg (advice π) (batchEmbed Y i)).queries π ∩ otherPreimage Y π i).card ≤
@@ -834,7 +835,7 @@ end CompressionCodec
 all permutations `π : Equiv.Perm (Fin N)`. -/
 private theorem sum_encodePerm_length_ge_kraft {N k S Q r : ℕ}
     (advice : Equiv.Perm (Fin N) → BitString S)
-    (alg : BitString S → (Fin k ↪ Fin N) → QueryTree N (Fin k → Fin N) Q)
+    (alg : BitString S → (Fin k ↪ Fin N) → QueryTree (Fin N) (Fin N) (Fin k → Fin N) Q)
     (halg : ∀ π B j, (alg (advice π) B).eval π j = π.symm (B j))
     (Y : Fin (r * k) ↪ Fin N) :
     (N.factorial : ℝ) * Real.logb 2 (N.factorial : ℝ) ≤
@@ -869,7 +870,7 @@ algorithm using `S` bits of advice on `π ∈ Equiv.Perm (Fin N)` and at most `Q
 theorem oracle_batch_inversion_finite_lower_bound {N k r S Q : ℕ}
     (hk : 1 ≤ k) (hkN : k < N) (hr : 1 ≤ r) (hm : r * k ≤ N)
     (advice : Equiv.Perm (Fin N) → BitString S)
-    (alg : BitString S → (Fin k ↪ Fin N) → QueryTree N (Fin k → Fin N) Q)
+    (alg : BitString S → (Fin k ↪ Fin N) → QueryTree (Fin N) (Fin N) (Fin k → Fin N) Q)
     (halg : ∀ π B j, (alg (advice π) B).eval π j = π.symm (B j)) :
     Real.logb 2 ((r * k).factorial : ℝ) - ((r * k : ℕ) : ℝ) * (1 + (Nat.clog 2 k : ℝ)) -
       ((Q * (r * k) * (r * k - k) : ℕ) : ℝ) / ((k * (N - k) : ℕ) : ℝ) *

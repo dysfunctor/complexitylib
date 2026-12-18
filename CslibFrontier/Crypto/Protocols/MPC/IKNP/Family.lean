@@ -12,8 +12,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.Asymptotic
 public import CslibFrontier.Crypto.Protocols.MPC.IKNP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
@@ -85,7 +83,10 @@ formalized statement differs from the two Claims as follows.
   `Cslib.Crypto.Protocols.MPC.iknpReceiverViewWords`: a party's view as words.
 * `Cslib.Crypto.Protocols.MPC.iknpFamily`: IKNP bit-transfer extension as a protocol family.
 * `Cslib.Crypto.Protocols.MPC.iknpEncoding`: its encoding for machines.
-* `Cslib.Crypto.Protocols.MPC.iknpReceiverToCR`: the reduction to correlation robustness.
+* `Cslib.Crypto.Protocols.MPC.iknpReceiverToCR`: the reduction to correlation robustness, with
+  word-level helpers `Cslib.Crypto.Protocols.MPC.bitsZipWith4`,
+  `Cslib.Crypto.Protocols.MPC.redMask`, `Cslib.Crypto.Protocols.MPC.chosenBit`, and
+  `Cslib.Crypto.Protocols.MPC.reductionGuessWords`.
 
 ## Main results
 
@@ -94,7 +95,10 @@ formalized statement differs from the two Claims as follows.
 * `Cslib.Crypto.Protocols.MPC.realGame_iknp_receiver_eq`,
   `Cslib.Crypto.Protocols.MPC.idealGame_iknp_receiver_eq`: against a corrupted receiver, the games
   are the correlation-robustness games of the reduction.
-* `Cslib.Crypto.Protocols.MPC.isPPT_iknpReceiverToCR`: the reduction is PPT.
+* `Cslib.Crypto.Protocols.MPC.bitsZipWith4_ofFn`,
+  `Cslib.Crypto.Protocols.MPC.bitsZipWith4_polyTime`,
+  `Cslib.Crypto.Protocols.MPC.reductionGuessWords_polyTime`,
+  `Cslib.Crypto.Protocols.MPC.isPPT_iknpReceiverToCR`: the reduction is PPT.
 * `Cslib.Crypto.CorrelationRobust.iknpSemiHonestSecure`: semi-honest security against either
   party under correlation robustness.
 
@@ -315,12 +319,12 @@ theorem isPPT_iknpSenderSim :
   simp only [singletonWord, List.map_ofFn, Function.comp_def]; rfl
 
 /-- Combine four bit words entrywise with `g`, up to the shortest of them. -/
-private def bitsZipWith4 (g : Bool → Bool → Bool → Bool → Bool) (a b c e : List Bool) :
+@[expose] def bitsZipWith4 (g : Bool → Bool → Bool → Bool → Bool) (a b c e : List Bool) :
     List Bool :=
   ((a.zip b).zip (c.zip e)).map fun ((x, y), (z, w)) => g x y z w
 
 /-- On the words of four bit strings of one length, `bitsZipWith4` is entrywise. -/
-private theorem bitsZipWith4_ofFn {count : ℕ} (g : Bool → Bool → Bool → Bool → Bool)
+theorem bitsZipWith4_ofFn {count : ℕ} (g : Bool → Bool → Bool → Bool → Bool)
     (a b c e : Fin count → Bool) :
     bitsZipWith4 g (List.ofFn a) (List.ofFn b) (List.ofFn c) (List.ofFn e) =
       List.ofFn fun j => g (a j) (b j) (c j) (e j) := by
@@ -328,8 +332,8 @@ private theorem bitsZipWith4_ofFn {count : ℕ} (g : Bool → Bool → Bool → 
   simp [bitsZipWith4]
 
 /-- `bitsZipWith4` of computed bit words is computed in polynomial time. -/
-@[local fun_prop]
-private theorem bitsZipWith4_polyTime (g : Bool → Bool → Bool → Bool → Bool) {γ : Type}
+@[fun_prop]
+theorem bitsZipWith4_polyTime (g : Bool → Bool → Bool → Bool → Bool) {γ : Type}
     {enc : γ ↪ List Bool} {a b c e : γ → List Bool}
     (ha : ComputableInPolyTime a enc encBits) (hb : ComputableInPolyTime b enc encBits)
     (hc : ComputableInPolyTime c enc encBits) (he : ComputableInPolyTime e enc encBits) :
@@ -391,7 +395,7 @@ theorem isPPT_iknpReceiverSim (hh : ComputableInPolyTime hash encBits encBool) :
 receiver: at level `k`, given the inputs `t` and the bits `w`, run `Z.choose`, then
 `iknpReduction` with `Z.guess`, which writes `t` as the receiver's matrix and masks the chosen
 entries with `hash tⱼ` and the unchosen ones with `wⱼ`. -/
-noncomputable def iknpReceiverToCR (Z : Environment (iknpFamily hash m) {1}) :
+@[expose] noncomputable def iknpReceiverToCR (Z : Environment (iknpFamily hash m) {1}) :
     CorrelationRobust.Distinguisher m := fun k p => do
   let c ← Z.choose k ()
   iknpReduction (CorrelationRobust.atLevel hash k (m k)) c.inputs (Z.guess k () c.state) p
@@ -424,29 +428,56 @@ theorem idealGame_iknp_receiver_eq (Z : Environment (iknpFamily hash m) {1}) (n 
 
 /-- The masked bit `b` that the reduction writes for a pair with choice bit `rj`, sender's bit
 `xj`, challenge bit `wj` and hash `hj` of the input: `xj + hj` when `b = rj`, else `xj + wj`. -/
-private def redMask (b rj xj wj hj : Bool) : Bool :=
+@[expose] def redMask (b rj xj wj hj : Bool) : Bool :=
   xj ^^ (if b = rj then hj else wj)
 
 /-- The receiver's output bit for a pair with choice bit `rj` and entries `x0j`, `x1j`. -/
-private def chosenBit (rj x0j x1j _ : Bool) : Bool :=
+@[expose] def chosenBit (rj x0j x1j _ : Bool) : Bool :=
   if rj then x1j else x0j
 
 /-- The words of the guessing-stage input that `iknpReceiverToCR` gives the environment, laid out
 as `encGuessInputFields`, from the level `k`, the input words `t`, the challenge bits `w`, the
 sender's pair words `p`, the choice bits `r` and the state: the table of the receiver's view
 words, and the table of the empty word and the receiver's output bits. -/
-private noncomputable def reductionGuessWords (k : ℕ) (t : List (List Bool)) (w : List Bool)
+@[expose] noncomputable def reductionGuessWords (k : ℕ) (t : List (List Bool)) (w : List Bool)
     (p : List Bool × List Bool) (r state : List Bool) :
     ℕ × Unit × List Bool × List Bool × List Bool :=
   (k, (), state,
-    singletonWord 1 encIKNPReceiverViewWords
+    encPi encBits fun _ : ({1} : Finset (Fin 2)) => encIKNPReceiverViewWords
       ⟨r, t, bitsZipWith4 (redMask false) r p.1 w (t.map hash),
         bitsZipWith4 (redMask true) r p.2 w (t.map hash)⟩,
     encPi encBits fun i : Fin 2 =>
       Fin.cases (motive := fun _ => List Bool) [] (fun _ => bitsZipWith4 chosenBit r p.1 p.2 r) i)
 
+/-- Encoding a corrupted-receiver guessing input built from `(k, state, t, w, X, r)` agrees
+with `encGuessInputFields` of `reductionGuessWords`. -/
+theorem encGuessInput_reductionGuessWords {k : ℕ} (t : Fin (m k) → BitString k)
+    (w : BitString (m k)) (X : Fin (m k) → Bool → Bool) (r : BitString (m k))
+    (state : List Bool) :
+    let Y : Fin (m k) → Bool → Bool :=
+      fun j b => X j b ^^ if b = r j then hash (List.ofFn (t j)) else w j
+    encGuessInput (iknpEncoding hash m)
+        ⟨k, (), state, singletonView (iknpReceiverView r t Y),
+          batchOTAnswer (Fin.cases (motive := fun i => (batchOTSpec (m k) Bool).Query () i)
+            X (fun _ => r))⟩ =
+      encGuessInputFields (iknpEncoding hash m)
+        (reductionGuessWords hash k (List.ofFn fun j => List.ofFn (t j)) (List.ofFn w)
+          (List.ofFn fun j => X j false, List.ofFn fun j => X j true) (List.ofFn r) state) := by
+  let E := iknpEncoding hash m
+  refine Eq.trans (encGuessInput_apply E _) (congrArg (encGuessInputFields E) ?_)
+  simp only [reductionGuessWords, List.map_ofFn, Function.comp_def, bitsZipWith4_ofFn]
+  refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_)))
+  · refine Eq.trans (E.view.encCoalition_singleton k () 1 _) ?_
+    rfl
+  · simp only [E, PartyEncoding.encAll, Function.Embedding.coeFn_mk, encDPi_apply]
+    refine congrArg _ (funext fun i => Fin.cases rfl (fun j => ?_) i)
+    obtain rfl := Fin.fin_one_eq_zero j
+    refine congrArg List.ofFn (funext fun l => ?_)
+    change X l (r l) = chosenBit (r l) (X l false) (X l true) (r l)
+    cases r l <;> rfl
+
 /-- `reductionGuessWords` of computed parts is computed in polynomial time. -/
-private theorem reductionGuessWords_polyTime (hh : ComputableInPolyTime hash encBits encBool)
+theorem reductionGuessWords_polyTime (hh : ComputableInPolyTime hash encBits encBool)
     {γ : Type} {enc : γ ↪ List Bool} {k : γ → ℕ} {t : γ → List (List Bool)}
     {w r state : γ → List Bool} {p : γ → List Bool × List Bool}
     (hk : ComputableInPolyTime k enc encUnary) (ht : ComputableInPolyTime t enc (encList encBits))
@@ -457,7 +488,7 @@ private theorem reductionGuessWords_polyTime (hh : ComputableInPolyTime hash enc
       (fun c => reductionGuessWords hash (k c) (t c) (w c) (p c) (r c) (state c)) enc
       (encGuessInputFields (iknpEncoding hash m)) :=
   hk.prod ((ComputableInPolyTime.const ()).prod (hs.prod ((by realize_ppt : ComputableInPolyTime
-    (fun c => singletonWord 1 encIKNPReceiverViewWords
+    (fun c => encPi encBits fun _ : ({1} : Finset (Fin 2)) => encIKNPReceiverViewWords
       ⟨r c, t c, bitsZipWith4 (redMask false) (r c) (p c).1 (w c) ((t c).map hash),
         bitsZipWith4 (redMask true) (r c) (p c).2 (w c) ((t c).map hash)⟩) enc encBits).prod
     (ComputableInPolyTime.pi fun i => Fin.cases (ComputableInPolyTime.const [])
@@ -490,24 +521,10 @@ theorem isPPT_iknpReceiverToCR (hh : ComputableInPolyTime hash encBits encBool)
       xs = fun i => Fin.cases (motive := fun i => (batchOTSpec (m x.level) Bool).Query () i) X
         (fun _ => r) i :=
     ⟨xs 0, xs 1, funext fun i => Fin.cases rfl (fun j => Fin.cases rfl (fun k => k.elim0) j) i⟩
-  refine congrArg ProbComp.eval (Eq.trans (congrArg W ?_) (hWeq ⟨x.level, (), state, _, _⟩).symm)
-  have hp : E.input.rep x.level () 0
-      (Fin.cases (motive := fun i => (batchOTSpec (m x.level) Bool).Query () i) X (fun _ => r) 0) =
-        (List.ofFn fun j => X j false, List.ofFn fun j => X j true) := rfl
-  have hr : E.input.rep x.level () 1
-      (Fin.cases (motive := fun i => (batchOTSpec (m x.level) Bool).Query () i) X (fun _ => r) 1) =
-        List.ofFn r := rfl
-  simp only [reductionGuessWords, singletonWord, hp, hr, List.map_ofFn, Function.comp_def,
-    bitsZipWith4_ofFn]
-  refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_)))
-  · refine Eq.trans ?_ (E.view.encCoalition_singleton x.level () 1 _).symm
-    rfl
-  · simp only [PartyEncoding.encAll, Function.Embedding.coeFn_mk, encDPi_apply]
-    refine congrArg _ (funext fun i => Fin.cases rfl (fun j => ?_) i)
-    obtain rfl := Fin.fin_one_eq_zero j
-    refine congrArg List.ofFn (funext fun j => ?_)
-    change (if r j then X j true else X j false) = X j (r j)
-    cases r j <;> rfl
+  refine congrArg ProbComp.eval (Eq.trans (congrArg W ((encGuessInputFields E).injective ?_))
+    (hWeq ⟨x.level, (), state, _, _⟩).symm)
+  exact (encGuessInput_reductionGuessWords hash m x.inputs x.outputs X r state).symm.trans
+    (encGuessInput_apply E _)
 
 end Cslib.Crypto.Protocols.MPC
 

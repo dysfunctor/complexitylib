@@ -33,7 +33,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.SecondPreimageResistantRelations
 
-open Cslib Cslib.Crypto Cslib.ProbComp Cslib.Probability
+open Cslib Cslib.Crypto Cslib.ProbComp Cslib.Probability Cslib.Probability.ControlTime
 open Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
@@ -406,10 +406,10 @@ example {f : List Bool → List Bool} {valid : ℕ → List Bool → Bool}
       PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       Game.SuccWithin (fun A n => ProbComp.eval (inversionGameOn (ignoreHeadBit f) valid A (n + 1)))
-        WithinInversionControl fun n B => ε n (preparePostControlProfile kGlue sGlue c d B) := by
+        WithinInversionControl fun n B => ε n (keepPrepPostControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hred⟩ := oneWayOn_ignoreHeadBit_controlWithin hvalid hOWF
   have _ := fun B (hB : PolynomiallyBounded B.profile) =>
-    hneg (preparePostControlProfile kGlue sGlue c d B) (polynomiallyBounded_preparePostSteps hB)
+    hneg (keepPrepPostControlProfile kGlue sGlue c d B) (polynomiallyBounded_keepPrepPostSteps hB)
   exact ⟨kGlue, sGlue, c, d, hc, hd, hred⟩
 
 -- Non-vacuity of `WithinSecondPreimageControl`, `WithinInversionControl`, and

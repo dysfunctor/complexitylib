@@ -114,11 +114,11 @@ theorem universal_bounds_le {D N J B L : ℕ} (hD : D ≤ B) (hN : N ≤ B) (hL 
     _ ≤ 100000 * (M ^ 4 * J ^ 2) := by omega
     _ = 100000 * M ^ 4 * J ^ 2 := by ring
 
-attribute [local irreducible] ComputableInO eDesc in
+attribute [local irreducible] ComputableInOWithOutput eDesc in
 /-- The universal function with separate polynomial dependence on encoded input size and clock:
 time `O((I + 1) ^ 4 * (t + 1) ^ 2)` and space `O((I + 1) ^ 2 * (t + 1))`.
 This absorbs the detailed machine resource expressions before composing simulator certificates. -/
-theorem computableInO_universal_polynomialBound : ComputableInO universal eIn eOut
+theorem computableInO_universal_polynomialBound : ComputableInOWithOutput universal eIn eOut
     (fun i => ((eIn i).length + 1) ^ 4 * (i.2.2 + 1) ^ 2)
     (fun i => ((eIn i).length + 1) ^ 2 * (i.2.2 + 1)) := by
   have hresources (i : Desc × List ℕ × ℕ) := by

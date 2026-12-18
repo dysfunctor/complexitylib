@@ -29,7 +29,8 @@ rule of `fun_prop` for `ComputableInLogSpace`.
 ## Main results
 
 * `Turing.MultiTapeTM.ComputableInLogSpace.comp`: logspace functions compose.
-* `Turing.MultiTapeTM.ComputableInSpace.comp_logSpace`: a function within a workspace budget
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.comp_logSpace`: a function within a workspace
+  budget
   composes after a logspace function, within its budget plus the logarithm of the input length.
 * `Turing.MultiTapeTM.comp_logSpace_of_length_log`: a logspace producer of short values
   composes with a linear-space consumer.
@@ -114,9 +115,10 @@ it is recomputed symbol by symbol and never stored
 have logarithmic length because it is polynomially long. With `f` a rearrangement of a pair of
 stored registers and a read-only context, this substitutes the registers or the context of a
 function in that form. -/
-theorem ComputableInSpace.comp_logSpace {g : β → γ} {f : α → β} {Sg : β → ℕ}
-    (hg : ComputableInSpace g encMid encOut Sg) (hf : ComputableInLogSpace f encIn encMid) :
-    ComputableInSpace (fun a => g (f a)) encIn encOut
+theorem ComputableInSpaceWithOutput.comp_logSpace {g : β → γ} {f : α → β} {Sg : β → ℕ}
+    (hg : ComputableInSpaceWithOutput g encMid encOut Sg)
+      (hf : ComputableInLogSpace f encIn encMid) :
+    ComputableInSpaceWithOutput (fun a => g (f a)) encIn encOut
       fun a => Sg (f a) + Nat.log2 (encIn a).length := by
   obtain ⟨C, d, hlen⟩ := hf.polyBounded_length.exists_le
   obtain ⟨tf, cf, hf⟩ := hf
@@ -159,21 +161,17 @@ to the same logarithmic budget. -/
 theorem ComputableInLogSpace.inSpace_of_length_log {f : α → β}
     (h : ComputableInLogSpace f encIn encMid)
     (hlen : ∃ L, ∀ a, (encMid (f a)).length ≤ L * (Nat.log2 (encIn a).length + 1)) :
-    ComputableInSpace f encIn encMid (fun a => Nat.log2 (encIn a).length) := by
-  obtain ⟨time, C, hwork⟩ := h
-  obtain ⟨L, hlen⟩ := hlen
-  refine ⟨time, max C L, hwork.mono (fun _ => le_rfl) (fun _ => ?_), fun a => ?_⟩
-  · exact Nat.mul_le_mul_right _ (le_max_left C L)
-  · exact (hlen a).trans (Nat.mul_le_mul_right _ (le_max_right C L))
+    ComputableInSpaceWithOutput f encIn encMid (fun a => Nat.log2 (encIn a).length) :=
+  ComputableInSpace.with_output_bound h hlen
 
 /-- Compose a `ComputableInLogSpace` producer whose encoded output has logarithmic length with a
-`ComputableInSpace` consumer running in space linear in its input length. -/
+`ComputableInSpaceWithOutput` consumer running in space linear in its input length. -/
 theorem comp_logSpace_of_length_log {α β γ : Type}
     {encIn : α ↪ List Bool} {encMid : β ↪ List Bool} {encOut : γ ↪ List Bool}
     {f : α → β} {g : β → γ}
     (hf : ComputableInLogSpace f encIn encMid)
     (hlen : ∃ C, ∀ a, (encMid (f a)).length ≤ C * (Nat.log2 (encIn a).length + 1))
-    (hg : ComputableInSpace g encMid encOut fun b => (encMid b).length) :
+    (hg : ComputableInSpaceWithOutput g encMid encOut fun b => (encMid b).length) :
     ComputableInLogSpace (fun a => g (f a)) encIn encOut := by
   obtain ⟨C, hC⟩ := hlen
   obtain ⟨t, c, hg, _⟩ := hg
@@ -185,12 +183,13 @@ theorem comp_logSpace_of_length_log {α β γ : Type}
   rw [Nat.add_mul, Nat.one_mul]
   omega
 
-/-- A linear-space `ComputableInSpace` function preserves logarithmic encoded-output length. -/
+/-- A linear-space `ComputableInSpaceWithOutput` function preserves logarithmic encoded-output
+length. -/
 theorem length_log_of_inSpace {α β γ : Type}
     {encIn : α ↪ List Bool} {encMid : β ↪ List Bool} {encOut : γ ↪ List Bool}
     {f : α → β} {g : β → γ}
     (hlen : ∃ C, ∀ a, (encMid (f a)).length ≤ C * (Nat.log2 (encIn a).length + 1))
-    (hg : ComputableInSpace g encMid encOut fun b => (encMid b).length) :
+    (hg : ComputableInSpaceWithOutput g encMid encOut fun b => (encMid b).length) :
     ∃ C', ∀ a, (encOut (g (f a))).length ≤ C' * (Nat.log2 (encIn a).length + 1) := by
   obtain ⟨C, hC⟩ := hlen
   obtain ⟨_, cg, -, hglen⟩ := hg

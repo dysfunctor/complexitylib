@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner, Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Probabilistic.Basic
+public import CslibFrontier.Languages.Probabilistic.OracleComp
 public import Mathlib.Computability.Partrec
 import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 
@@ -169,7 +169,7 @@ theorem Stable.bind {P : ClockedComp spec α} {f : α → ClockedComp spec β} (
 
 theorem Stable.map {P : ClockedComp spec α} (hP : Stable o P) (f : α → β) :
     Stable o (f <$> P) := by
-  rw [map_eq_bind_pure_comp]
+  rw [← bind_pure_comp]
   exact hP.bind fun a => .pure (f a)
 
 theorem Stable.query (q : ι) : Stable o (query q : ClockedComp spec (spec q)) := by
@@ -265,8 +265,8 @@ theorem eval_bind {P : ClockedComp spec α} {f : α → ClockedComp spec β} (hP
 
 theorem eval_map {P : ClockedComp spec α} (hP : Stable o P) (f : α → β) :
     eval o (f <$> P) = (eval o P).map f := by
-  simp [map_eq_bind_pure_comp, eval_bind o (f := pure ∘ f) hP fun a => .pure (f a),
-    Part.bind_some_eq_map]
+  rw [← bind_pure_comp, eval_bind o (f := fun a => pure (f a)) hP fun a => .pure (f a)]
+  simp [Part.bind_some_eq_map]
 
 @[simp] theorem eval_query (q : ι) : eval o (query q : ClockedComp spec (spec q)) = o q := by
   ext a

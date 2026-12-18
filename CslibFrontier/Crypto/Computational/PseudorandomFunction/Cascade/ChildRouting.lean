@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Split
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Independent
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -146,17 +145,6 @@ noncomputable def cascadeChildTableGame (valid : ℕ → List Bool → Bool)
         (fun request => PMF.pure (if valid n request.2 then
           prefixHybridSplitAnswer (cascadeFamily inLen family) short child request.2 else [])))
         (adversary n [])
-
-private theorem cascadeFamily_oneBlock {inLen : ℕ → ℕ}
-    {family : List Bool → List Bool → List Bool} {key block : List Bool}
-    (hwidth : 0 < inLen key.length) (hblock : block.length = inLen key.length) :
-    cascadeFamily inLen family key block = family key block := by
-  have hrows : BitString.listRows 1 (inLen key.length) block = [block] := by
-    simpa [BitString.listRows] using BitString.listRows_succ_append 0 _ hblock []
-  rw [cascadeFamily]
-  dsimp only
-  rw [hblock, Nat.div_self hwidth, hrows]
-  rfl
 
 /-- A multiple of `width` strictly larger than `depth * width` contains at least one more full
 block of length `width`. -/

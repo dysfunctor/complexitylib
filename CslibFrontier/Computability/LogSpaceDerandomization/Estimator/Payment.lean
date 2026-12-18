@@ -37,7 +37,8 @@ of smaller rank, read at a smaller budget, pays for the change of the scale and 
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Cslib.LogSpaceEstimation
 
@@ -157,4 +158,4 @@ theorem allowance_le {A M r r' a a' u u' pad : ℕ} (hr : r' + 1 ≤ r) (hu : u'
   rw [allowance_eq, allowance_eq]
   real_log
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

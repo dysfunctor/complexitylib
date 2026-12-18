@@ -206,8 +206,8 @@ theorem append {f₁ : α → β₁} {f₂ : α → β₂} {g : α → β}
     ComputableInLogSpace g encIn encOut := by
   obtain ⟨t₁, c₁, h₁⟩ := h₁
   obtain ⟨t₂, c₂, h₂⟩ := h₂
-  have hc₁ := ComputableInBigO.of_bounds h₁ (.refl t₁) (BigOLe.refl _)
-  have hc₂ := ComputableInBigO.of_bounds h₂ (.refl t₂) (BigOLe.refl _)
+  have hc₁ := ComputableInO.of_bounds h₁ (.refl t₁) (BigOLe.refl _)
+  have hc₂ := ComputableInO.of_bounds h₂ (.refl t₂) (BigOLe.refl _)
   obtain ⟨c, h⟩ := hc₁.append hc₂ hg
   refine ⟨_, c * (c₁ + c₂ + 1), h.mono (fun _ => le_rfl) fun a => ?_⟩
   dsimp only

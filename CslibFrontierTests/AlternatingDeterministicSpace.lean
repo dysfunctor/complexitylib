@@ -35,7 +35,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.AlternatingDeterministicSpace
 
 open Cslib Cslib.Complexity Turing
-open Turing.MultiTapeTM (ComputableInSpace encBits encBool)
+open Turing.MultiTapeTM (ComputableInSpaceWithOutput encBits encBool)
 open Cslib.Encoding (encProd)
 
 /-- Control states for testing whether the first two input bits are equal:
@@ -222,14 +222,14 @@ example (w : List Bool) :
     rw [step_guess, step_all_true]
     rfl
 
-/-- `ComputableInSpace.lastFlag` certifies state-flag replay in linear space. -/
+/-- `ComputableInSpaceWithOutput.lastFlag` certifies state-flag replay in linear space. -/
 example :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : List Bool × List Bool =>
         (twoPrefixEqATM.toPTM.stepCoins p.1
           (Cfg.init twoPrefixEqATM.toPTM.initial p.2)).state.isNone)
       (encProd encBits encBits) encBool fun p => (encProd encBits encBits p).length :=
-  ComputableInSpace.lastFlag twoPrefixEqATM.toPTM Option.isNone
+  ComputableInSpaceWithOutput.lastFlag twoPrefixEqATM.toPTM Option.isNone
 
 /-- Machine-level `gameValue` evaluates `[true, true]` to `true` and `[true, false]` and `[]` to
 `false`, and `computableInSpace_gameValue` certifies linear-space evaluation. -/
@@ -237,7 +237,7 @@ example :
     twoPrefixEqATM.gameValue [true, true] 3 [] = true ∧
       twoPrefixEqATM.gameValue [true, false] 3 [] = false ∧
       twoPrefixEqATM.gameValue [] 3 [] = false ∧
-      ComputableInSpace (fun w => twoPrefixEqATM.gameValue w 3 []) encBits encBool
+      ComputableInSpaceWithOutput (fun w => twoPrefixEqATM.gameValue w 3 []) encBits encBool
         (fun w => w.length + 3) :=
   ⟨(decidesInTime_twoPrefixEq.mem_iff_gameValue [true, true]).mp mem_twoPrefixEq_tt,
     Bool.eq_false_iff.mpr

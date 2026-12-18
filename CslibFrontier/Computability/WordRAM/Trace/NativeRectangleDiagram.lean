@@ -18,8 +18,6 @@ import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleLinker
 import all CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
 import all CslibFrontier.Computability.WordRAM.Trace.PackedPublicCount
 import all CslibFrontier.Computability.WordRAM.Trace.PublicStreamPipeline
-import all CslibFrontier.Computability.WordRAM.Trace.PreparedGraphCheckers
-import all CslibFrontier.Computability.WordRAM.Trace.PreparedNativeGraph
 import Mathlib.Data.Fin.Embedding
 import Mathlib.Tactic.FinCases
 
@@ -66,10 +64,10 @@ private theorem appendEndpoints_right {a b : ℕ} {β : Type*} (left : (Fin a ×
   rw [finSumFinEquiv_symm_apply_natAdd]
   rfl
 
-private def rectangleLiteral {p n : ℕ} (checker processor : Desc) (k ops tags : ℕ)
+private def rectangleLiteral {p n : ℕ} (checker processor : Desc) (k : ℕ)
     {a o : ℕ} (C : Circuit signature a o) (s : LinkerWords.Slot p n) : Bool :=
   if s.1.val < k then
-    checkerLiteral C checker n ops tags (s.1.val, s.2.val)
+    checkerLiteral C checker n (s.1.val, s.2.val)
   else (((processorSlots processor n).map
     (Sum.elim id (fun _ => false)))[s.2.val]?).getD false
 
@@ -146,7 +144,7 @@ def rectangleDiagram {a o : ℕ} (C : Circuit signature a o)
   let right := streamEndpoints C checker processor n N.consumers count R
     hn hh hp pins hpin hcap
   refine ⟨appendEndpoints left right ?_, rectangleLiteral checker processor J.checkerCount
-    N.opcodes N.tags C⟩
+    C⟩
   intro x y he
   have hrow := (D.endpoint x).1.isLt
   obtain ⟨i, j⟩ := y

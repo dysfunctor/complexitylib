@@ -17,12 +17,12 @@ import Mathlib.Algebra.Order.BigOperators.Group.Finset
 /-!
 # Depth reduction for Valiant series-parallel DAGs
 
-This module is an unregistered combinatorial step toward `#15901` (lifting the `¬NSETH` linear-size
-circuit lower bound to Valiant series-parallel circuits, after
-[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] Theorem 1(2)) under `policy/statements.md`
-rule 2; it is not a registered formalization of the cited circuit lower bound or of [Valiant1977]
-(whose proceedings paper is paywalled and uninspected locally, so no internal theorem locator in
-[Valiant1977] is claimed).
+This module proves the combinatorial depth-reduction step for Valiant series-parallel DAGs, lifted
+to Valiant series-parallel circuits in `CslibFrontier.Computability.Circuit.ValiantSeriesParallel`
+and to the conditional `¬NSETH` lower bound in
+`CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB` (after
+[CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] Theorem 1(2); [Valiant1977] is paywalled and
+uninspected locally, so no internal theorem locator in [Valiant1977] is claimed).
 
 A directed edge set `E` admits a *Valiant series-parallel labeling* (`IsValiantSPLabeling`) when
 there is a (not necessarily injective) vertex labeling `ℓ : V → ℕ` that strictly increases along
@@ -55,10 +55,10 @@ The proof here is self-contained and works purely over `ℕ` via modulo-`(2 ^ k 
 
 ## Main results
 
-* `Cslib.IsValiantSPLabeling.exists_sdiff_grading`: unregistered depth-reduction step toward
-  `#15901`; removing at most `1 / k` of the edges of a Valiant series-parallel DAG leaves a
-  `(2 ^ k - 1)`-level grading (`Cslib.IsGrading`), bounding every remaining directed path to at
-  most `2 ^ k - 1` vertices (`2 ^ k - 2` edges).
+* `Cslib.IsValiantSPLabeling.exists_sdiff_grading`: combinatorial depth-reduction lemma for
+  Valiant series-parallel DAGs; removing at most `1 / k` of the edges leaves a `(2 ^ k - 1)`-level
+  grading (`Cslib.IsGrading`), bounding every remaining directed path to at most `2 ^ k - 1`
+  vertices (`2 ^ k - 2` edges).
 
 ## References
 
@@ -66,8 +66,7 @@ The proof here is self-contained and works purely over `ℕ` via modulo-`(2 ^ k 
   uninspected locally, historical credit only)
 * [M. L. Carmosino, J. Gao, R. Impagliazzo, I. Mihajlin, R. Paturi, and S. Schneider,
   *Nondeterministic Extensions of the Strong Exponential Time Hypothesis and Consequences for
-  Non-reducibility*][CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (downstream target in
-  `#15901`)
+  Non-reducibility*][CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016]
 -/
 
 public section
@@ -365,9 +364,9 @@ private theorem exists_interval_grading_family {w : ℕ → ℕ → ℕ} (hw : N
 
 /-! ### Depth-reduction step -/
 
-/-- Unregistered combinatorial depth-reduction step toward `#15901` (after [Valiant1977],
-uninspected locally, and the downstream [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016]
-Theorem 1(2) target tracked in `#15901`; not a registered formalization of either cited endpoint):
+/-- Combinatorial depth-reduction lemma for Valiant series-parallel DAGs (after [Valiant1977],
+uninspected locally, used for the [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] Theorem 1(2)
+circuit lower bound in `BoundedTreewidthCircuitLB`):
 if `E` admits a Valiant series-parallel labeling, then for every `k ≥ 1`, removing a subset
 `F ⊆ E` with `k * #F ≤ #E` (at most `1 / k` of the edges) leaves a `(2 ^ k - 1)`-level grading
 `Cslib.IsGrading (E \ F) (2 ^ k - 1) g`. Since `g` takes values `< 2 ^ k - 1` and strictly

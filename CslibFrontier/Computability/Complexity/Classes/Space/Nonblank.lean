@@ -57,7 +57,7 @@ theorem exists_notMem_E_fixed_support_decider :
         (∀ x, tm.Computes (encBits x) [indicator A x]) ∧
         ∀ input t i z, (tm.runFrom (tm.initCfg input) t).workTapes i z ≠ none → z = 0 := by
   obtain ⟨A, hA, hAE⟩ := Set.exists_of_ssubset E_ssubset_EXP
-  obtain ⟨d, c₁, c₂, s, k, State, hfin, tm, htm⟩ := mem_EXP_iff.mp hA
+  obtain ⟨d, c₁, c₂, k, State, hfin, tm, htm⟩ := mem_EXP_iff.mp hA
   obtain ⟨State', hfin', tm', hcomp, hsupp⟩ := HeadCounter.exists_fixed_support_computes tm
   exact ⟨A, hAE, _, State', hfin', tm', fun x => hcomp _ _ (htm x).1, hsupp⟩
 

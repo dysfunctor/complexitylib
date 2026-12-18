@@ -24,9 +24,9 @@ single-qubit `U(2)` gates (`g.arity ≤ 1`), as well as idle or one-qubit-only a
    two-qubit `U(4)` gate forms one degree-`4` vertex (`d = 4`).
 2. **Active-qubit decoupling and degree-capped tensor networks** (`exists_compiledQuantumNet`).
    Decoupling qubits touched only by `≤ 1`-qubit gates leaves an active wire network on `Aset` of
-   size `|V| ≤ 2 n + 6 · twoQubitCount C + 2` whose closed components `Comp` satisfy
-   `cycleRankOn Comp + |leafIn ∩ Comp| ≤ twoQubitCount C + 1` (and analogously for `leafOut` and
-   the joint `2 n` input/output leaves `leaf2n`).
+   size `|V| ≤ 2 n + 6 · twoQubitCount C + 2`. Each closed set `W` with `|W| ≤ |E(W)| + 1` satisfies
+   `connectedRankOn W + |leafIn ∩ W| ≤ twoQubitCount C + 1`. The same holds for output leaves.
+   Counting both input and output leaves doubles the rank term and the right-hand side.
 3. **Single-cut rank, correlation, fidelity, and output-support bounds** (`CompiledQuantumNet`).
    Cutting `P ⊆ V` factors transition amplitudes into `2 ^ |G.edgeCut P|` rank-`1` complex terms
    and single-qubit acceptance probabilities into `2 · 4 ^ |G.edgeCut P|` real bilinear terms,
@@ -46,7 +46,7 @@ single-qubit `U(2)` gates (`g.arity ≤ 1`), as well as idle or one-qubit-only a
   `Cslib.Quantum.glue`), correlation, quadratic phase states (via `Cslib.Quantum.embedState`), and
   bipartite linear polar block matrices.
 * `Cslib.Circuits.Frontier.CompiledQuantumNet`: packaged finite degree-`d` wire network compiled
-  from `C : Quantum.Circuit N` together with its component cycle-rank and single-cut bounds.
+  from `C : Quantum.Circuit N` together with its closed-set and single-cut bounds.
 
 ## Main results
 

@@ -222,8 +222,10 @@ end Unbounded
 gates of depth `O((log n) ^ i)` are simulated by polynomial-size circuits with majority gates of
 depth `O((log n) ^ i)`. -/
 theorem ACMod_subset_TC (q i : ℕ) : ACMod q i ⊆ TC i := by
-  rintro L ⟨c, s, hs, hC⟩
-  refine ⟨5 * c, fun n => s n * (9 + 8 * max q 1 * (n + s n)), by fun_prop, fun n => ?_⟩
+  intro L hL
+  obtain ⟨c, s, hs, hC⟩ := PolylogDepth.mem_iff.1 hL
+  refine PolylogDepth.mem_iff.2 ⟨5 * c, fun n => s n * (9 + 8 * max q 1 * (n + s n)), by fun_prop,
+    fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
   obtain ⟨D, hDe, hDs, hDd⟩ := exists_majority_simulation_modGate q C
   refine ⟨D, fun x => (congrFun hDe x).trans (hCc x), ?_, ?_⟩

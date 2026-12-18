@@ -22,6 +22,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeNumberedChild
 
+open BitString (zmodEquivFin)
 open WordRAM ShrinkVertexStep Geometry
 
 /-- Consecutive width, routing and base extraction passes, all on one memory. -/
@@ -46,7 +47,7 @@ theorem scatter_exec {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
     {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
     {K : Type} [CommSemiring K] (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))) {w keyBase targetBase slotBase wb rb : ℕ}
+      (cyclicTag (zmodEquivFin (tagBits (2 ^ j))))) {w keyBase targetBase slotBase wb rb : ℕ}
     (mem : ℕ → ℕ) :
     let arcs := n * 2 ^ tagBits (2 ^ j) * out * 2 ^ r
     let widthArgs := NativeChildScatter.initial arcs keyBase (slotBase + 5) 6 wb mem
@@ -93,7 +94,7 @@ theorem exec {n j next tail : ℕ} {A : Level n (2 ^ j) (shrinkBits j (shrinkBit
     {B : Level (n * 2 ^ tagBits (2 ^ j)) (2 ^ next) (shrinkBits next tail)}
     (step : ShrinkVertexStep A B) {K : Type} [CommSemiring K] (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ next)
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))) {w keyBase targetBase slotBase wb rb : ℕ}
+      (cyclicTag (zmodEquivFin (tagBits (2 ^ j))))) {w keyBase targetBase slotBase wb rb : ℕ}
     (T : ForbiddenRows.Arrays) (mem : ℕ → ℕ) :
     let nodes := n * 2 ^ tagBits (2 ^ j)
     let baseDarts := nodes * 2 ^ next

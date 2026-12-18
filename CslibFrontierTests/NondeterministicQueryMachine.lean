@@ -55,11 +55,11 @@ example (t : ℕ) :
     fun h =>
       firstBit_run_ne_one _ (beq_iff_eq.mp (h (List.replicate t false) List.length_replicate)),
     firstBit.exists_recognizesInSpace (enc := encBits) (encS := encFinite (Fin 3))
-      (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-      (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
+      (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
+      (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
       (fun _ => firstBit.init) (A := {input | firstBit.Accepts input}) (fun _ => Iff.rfl)
       (fun input : List Bool => Nat.log2 input.length + 1) (fun _ => le_rfl)
-      (ComputableInSpace.budget_const _)
+      (ComputableInSpaceWithOutput.budget_const _)
       ⟨Nat.card (Fin 3), fun input choices =>
         (length_encFinite_lt (firstBit.run input choices)).le.trans
           (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))⟩⟩
@@ -105,10 +105,10 @@ example :
     rw [NondeterministicQueryMachine.run_withInit, ownBit_replay_false] at hhalt
     exact Bool.false_ne_true hhalt
   · refine ownBit.exists_recognizesInSpace (enc := encBool) (encS := encBool)
-      (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-      (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
+      (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
+      (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
       id (A := {true}) (fun b => ?_) (fun _ => 1) (fun _ => by simp)
-      ((ComputableInSpace.of_finite id).mono_le fun _ => by simp)
+      ((ComputableInSpaceWithOutput.of_finite id).mono_le fun _ => by simp)
       ⟨1, fun _ _ => by simp⟩
     cases b
     · refine ⟨fun h => absurd h (by decide), fun ⟨choices, hhalt, _⟩ => ?_⟩
@@ -116,10 +116,10 @@ example :
       rw [ownBit_replay_false] at hhalt; exact absurd hhalt Bool.false_ne_true
     · exact ⟨fun _ => ⟨[], rfl, rfl⟩, fun _ => rfl⟩
   · obtain ⟨R⟩ := ownBit.exists_routines (enc := encBool) (encS := encBool)
-      (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
-      (ComputableInSpace.of_finite _) (ComputableInSpace.of_finite _)
+      (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
+      (ComputableInSpaceWithOutput.of_finite _) (ComputableInSpaceWithOutput.of_finite _)
       id (fun _ => 1) (fun _ => by simp)
-      ((ComputableInSpace.of_finite id).mono_le fun _ => by simp)
+      ((ComputableInSpaceWithOutput.of_finite id).mono_le fun _ => by simp)
       ⟨1, fun _ _ => by simp⟩
     obtain ⟨n, hprefix, hfactor⟩ := R.init_replay true
     exact ⟨R, n, hprefix, fun indices bits final hhalt hr =>

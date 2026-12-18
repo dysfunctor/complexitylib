@@ -45,7 +45,7 @@ atomic separation counterexamples, and network-design paradoxes from Roughgarden
   anarchy grows as `Θ(d / ln d)`.
 * **Capacity augmentation and link speedup** (`scaleRate`, `speedup`,
   `IsWardrop.cost_le_inv_mul_of_scaleRate`, `IsWardrop.cost_le_of_scaleRate_two`,
-  `IsWardrop.speedup_two_cost_le`, `exists_pigouNetwork_pow_scaleRate_cost_lt`,
+  `IsWardrop.speedup_two_cost_le`, `exists_pigouNetwork_pow_isWardrop_scaleRate_cost_lt`,
   `exists_atomic_pureNash_socialCost_gt_doubled`, `HasAffineLatencies.cost_le_of_scaleRate`,
   `affine_scaleRate_bound_iff`,
   [Roughgarden2007Routing], Example 18.28, Theorem 18.29, Corollary 18.30, and Exercise 18.8(a–e)):
@@ -95,7 +95,7 @@ atomic separation counterexamples, and network-design paradoxes from Roughgarden
 * `Cslib.GameTheory.NonatomicCongestionGame.IsWardrop.speedup_cost_le` and
   `Cslib.GameTheory.NonatomicCongestionGame.IsWardrop.speedup_two_cost_le`
   ([Roughgarden2007Routing], Corollary 18.30 and Exercise 18.8(a)): link-speedup corollaries.
-* `Cslib.GameTheory.NonatomicCongestionGame.exists_pigouNetwork_pow_scaleRate_cost_lt`
+* `Cslib.GameTheory.NonatomicCongestionGame.exists_pigouNetwork_pow_isWardrop_scaleRate_cost_lt`
   ([Roughgarden2007Routing], Example 18.28 and Exercise 18.8(d)): tightness on nonlinear Pigou
   networks.
 * `Cslib.GameTheory.CongestionGame.exists_atomic_pureNash_socialCost_gt_doubled`
@@ -536,13 +536,16 @@ theorem IsWardrop.speedup_two_cost_le [DecidableEq K] [Finite E]
   exact h
 
 /-- **Tightness of the `(1 + δ)r` capacity-augmentation bound `1 / δ`** ([Roughgarden2007Routing],
-Example 18.28 and Exercise 18.8(d)): for every `δ > 0` and `ε > 0`, there exist a degree `d : ℕ`
-and a flow `g` feasible for `(pigouNetwork (· ^ d) 1).scaleRate (1 + δ)` with `cost g < δ + ε`
-(while the Wardrop equilibrium `![1, 0]` at rate `1` has cost `1`). Consequently, no factor
-`β < 1 / δ` can replace `1 / δ` in `IsWardrop.cost_le_inv_mul_of_scaleRate`. -/
-theorem exists_pigouNetwork_pow_scaleRate_cost_lt {δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε) :
-    ∃ (d : ℕ) (g : Fin 2 → ℝ),
-      ((pigouNetwork (fun x : ℝ => x ^ d) 1).scaleRate (1 + δ)).IsFeasible g ∧
+Example 18.28 and Exercise 18.8(d)): for every `δ > 0` and `ε > 0`, there is a degree `d : ℕ` for
+which the Pigou network with latencies `x ^ d` and `1` has a Wardrop equilibrium `f` at rate `1` of
+cost `1` and a flow `g` feasible at rate `1 + δ` of cost less than `δ + ε`. The ratio
+`cost f / cost g` thus exceeds `1 / (δ + ε)`, so no factor `β < 1 / δ` can replace `1 / δ` in
+`IsWardrop.cost_le_inv_mul_of_scaleRate`. -/
+theorem exists_pigouNetwork_pow_isWardrop_scaleRate_cost_lt {δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε) :
+    ∃ (d : ℕ) (f g : Fin 2 → ℝ),
+      (pigouNetwork (fun x : ℝ => x ^ d) 1).IsWardrop f ∧
+        (pigouNetwork (fun x : ℝ => x ^ d) 1).cost f = 1 ∧
+        ((pigouNetwork (fun x : ℝ => x ^ d) 1).scaleRate (1 + δ)).IsFeasible g ∧
         (pigouNetwork (fun x : ℝ => x ^ d) 1).cost g < δ + ε := by
   set η := min (1 / 2) (ε / 2)
   have hη_pos : 0 < η := lt_min (by norm_num) (half_pos hε)
@@ -552,7 +555,8 @@ theorem exists_pigouNetwork_pow_scaleRate_cost_lt {δ ε : ℝ} (hδ : 0 < δ) (
   have ht_pos : 0 < t := by linarith
   have ht_lt_one : t < 1 := by linarith
   obtain ⟨d, hd⟩ := exists_pow_lt_of_lt_one hη_pos ht_lt_one
-  refine ⟨d, ![t, 1 + δ - t], ?_, ?_⟩
+  refine ⟨d, ![1, 0], ![t, 1 + δ - t], pigouNetwork_isWardrop _ zero_le_one,
+    by simp [pigouNetwork_cost], ?_, ?_⟩
   · refine ⟨fun p => ?_, fun _ => ?_⟩
     · fin_cases p
       · exact ht_pos.le

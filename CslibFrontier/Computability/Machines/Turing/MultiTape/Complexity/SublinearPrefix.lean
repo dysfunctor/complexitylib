@@ -20,21 +20,23 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTa
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
 # Reading a prefix of a pair
 
 Projections of `encProd encA encBits (a, v) = delimit (encA a) ++ v` whose bounds do not depend on
-the second component. `Turing.MultiTapeTM.ComputableInO.fst` and the linear list operations charge
+the second component. `Turing.MultiTapeTM.ComputableInOWithOutput.fst` and the linear list
+operations charge
 the whole input instead.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.fstAfterFrame`: the first component, in time and charged space
+* `Turing.MultiTapeTM.ComputableInOWithOutput.fstAfterFrame`: the first component, in time and
+  charged space
   `O(|encA a|)`.
-* `Turing.MultiTapeTM.ComputableInO.takeAfterFrame`: `v.take (L a)`, in time `O(|encA a| + T_L a)`
+* `Turing.MultiTapeTM.ComputableInOWithOutput.takeAfterFrame`: `v.take (L a)`, in time
+  `O(|encA a| + T_L a)`
   and charged space `O(|encA a| + S_L a)`, where `L` is computed in unary within `T_L` and `S_L`.
 -/
 
@@ -45,8 +47,9 @@ namespace Turing.MultiTapeTM
 /-- The first component of a pair, in time and charged space linear in its own encoding: the
 machine appends what `frameValueReader` reads to a work tape and emits that tape, so the second
 component is not scanned. -/
-theorem ComputableInO.fstAfterFrame {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
-    ComputableInO (fun p : α × β => p.1) (encProd encA encB) encA
+theorem ComputableInOWithOutput.fstAfterFrame {α β : Type} (encA : α ↪ List Bool)
+    (encB : β ↪ List Bool) :
+    ComputableInOWithOutput (fun p : α × β => p.1) (encProd encA encB) encA
       (fun p => (encA p.1).length) (fun p => (encA p.1).length) := by
   refine ⟨30, ⟨2, _, inferInstance, (appendRead frameValueReader 0).seq
     (emitWord (Function.Embedding.refl (Fin (0 + 2))) true).freezeInput, fun ⟨a, b⟩ => ?_⟩,
@@ -262,15 +265,15 @@ private theorem exists_runPath_copyLenAfterFrame (u v : List Bool) (L : ℕ) :
 /-- Extracting `v.take (L a)` from `encProd encA encBits (a, v)`, for a length `L` computed in unary
 in time `T_L` and charged space `S_L`. The bounds do not depend on `v`; they cover `L a` itself, as
 computing `L a` in unary takes at least that long. -/
-theorem ComputableInO.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
-    {L T_L S_L : α → ℕ} (hL : ComputableInO L encA encUnary T_L S_L) :
-    ComputableInO (fun p : α × List Bool => p.2.take (L p.1))
+theorem ComputableInOWithOutput.takeAfterFrame {α : Type} {encA : α ↪ List Bool}
+    {L T_L S_L : α → ℕ} (hL : ComputableInOWithOutput L encA encUnary T_L S_L) :
+    ComputableInOWithOutput (fun p : α × List Bool => p.2.take (L p.1))
       (encProd encA encBits) encBits
       (fun p => (encA p.1).length + T_L p.1) (fun p => (encA p.1).length + S_L p.1) := by
-  have hcompL : ComputableInO (fun p : α × List Bool => L p.1)
+  have hcompL : ComputableInOWithOutput (fun p : α × List Bool => L p.1)
       (encProd encA encBits) encUnary
       (fun p => (encA p.1).length + T_L p.1) (fun p => (encA p.1).length + S_L p.1) :=
-    hL.comp (ComputableInO.fstAfterFrame encA encBits)
+    hL.comp (ComputableInOWithOutput.fstAfterFrame encA encBits)
   obtain ⟨c, ⟨k, Q, hfin, tmL, htmL⟩, hlen⟩ := Internal.NormalForm.inO hcompL
   let tm := tmL.outputToWord.seq (copyLenAfterFrameTM.extendTapes (tapeEmb (Fin.last k)))
   let C : ℕ := 6 * c + 2 * k + 20

@@ -79,7 +79,7 @@ def select (w : ℕ) (p : Program B r) (cfg : RandCfg r) (b : Bool) : Option (Ra
 private theorem single_outcomes {α : Type*} (a : α) :
     (single false a).toList ++ (single true a).toList = [a] := rfl
 
-private theorem sample_outcomes {α : Type} (w k : ℕ) (next : ℕ → α) (fault : α) :
+private theorem sample_outcomes {α : Type*} (w k : ℕ) (next : ℕ → α) (fault : α) :
     (sample w k false next fault).toList ++ (sample w k true next fault).toList =
       if Fits w k then (answers k).map (fun i => next i.val) else [fault] := by
   by_cases hf : Fits w k
@@ -347,16 +347,6 @@ theorem sum_replay {M : Type*} [AddCommMonoid M] (w : ℕ) (p : Program B r) (t 
     rw [Finset.sum_congr rfl (fun x _ => hr x), sum_slots w p c hc]
     simp [paths, runRand_succ, List.bind_eq_flatMap, List.flatMap_def, List.sum_flatten,
       Function.comp_def]
-
-/-- The fixed trace accounts exactly for paths that halt with word one by the public
-clock. Output zero, faults, and active timeouts contribute zero. -/
-theorem count_accepting (w : ℕ) (p : Program B r) (t : ℕ) (s : State r) (hs : s.data.Bounded w) :
-    let accept : RandCfg r → ℕ := fun c => match c with
-      | .halted v _ => if v = 1 then 1 else 0
-      | _ => 0
-    (∑ xs : Fin t → Slot w, (replay w p t xs (.running s)).elim 0 accept) =
-      ((paths w p t (.running s)).map accept).sum :=
-  sum_replay w p t (.running s) hs _
 
 private theorem paths_succ (w : ℕ) (p : Program B r) (t : ℕ) (c : RandCfg r) :
     paths w p (t + 1) c = ((select w p c false).toList ++ (select w p c true).toList).flatMap

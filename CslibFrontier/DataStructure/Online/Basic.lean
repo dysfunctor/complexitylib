@@ -463,7 +463,8 @@ theorem states_take (s₀ : P.State) (reqs : List P.Req) (k : Nat) :
 /-! ### Competitive ratio predicates -/
 
 /-- `A` is `(c, b)`-competitive from a fixed initial state `s₀` when its cost on every request
-sequence is at most `c` times any valid offline schedule's cost from `s₀`, plus `b`. -/
+sequence is at most `c` times any valid offline schedule's cost from `s₀`, plus `b`.
+This inequality accepts any start. -/
 @[expose]
 def IsCompetitiveFrom (s₀ : P.State) (c b : Nat) : Prop :=
   ∀ reqs offStates, P.ValidSchedule s₀ reqs offStates →

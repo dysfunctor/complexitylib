@@ -260,7 +260,7 @@ theorem demandDart_motifCdArc (m : step.geometry.Motif) :
 
 theorem term_width_eq_grid {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (horder : term.order = relativeBundleOrder step.geometry)
     (grid : S.SelectedGridTerm (step.inputNetwork N) term)
     (m : step.geometry.Motif) (e : Supply) :
@@ -303,7 +303,7 @@ variable {step} in
 theorem MotifBounds.width {K : Type} [Field K] {S : ShrinkGrid K} {N : A.Network K}
     {m : step.geometry.Motif} {W WordMax : ℕ} (h : step.MotifBounds S N m W)
     {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     (horder : term.order = relativeBundleOrder step.geometry)
     (grid : S.SelectedGridTerm (step.inputNetwork N) term) {e : Supply}
     (hword : ((grid.choice m).val e).val ≤ WordMax) :
@@ -460,7 +460,7 @@ theorem emitArcWidth_length_le (res power : ℕ) (arc : Arc (n * 2 ^ tagBits (2 
 
 theorem emitArcWidth_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (horder : term.order = relativeBundleOrder step.geometry)
     (grid : S.SelectedGridTerm (step.inputNetwork N) term)
     (arc : Arc (n * 2 ^ tagBits (2 ^ j)) out r)
@@ -775,7 +775,7 @@ noncomputable def emitShrinkHistoryWidth {port suffix : ℕ} :
       step.emitArcWidth res power arc
         (fun a' => wReg 0 (ShrinkVertexStep.arcNumber _ _ _ a'))
         (fun m sup => rowReg (Fin.castAdd (guessRows port suffix js _) (step.motifAt.symm m))
-          (NativeAdmission.supplyOrder.symm sup))
+          (supplyOrder.symm sup))
         prog
   | j :: js, n, _, _, .cons _ rest, res, power, s + 1, a, wReg, rowReg, prog =>
     emitShrinkHistoryWidth rest res power s a
@@ -864,7 +864,7 @@ theorem emitShrinkHistoryWidth_sound {S : ShrinkGrid K} {port suffix : ℕ} :
               | some arc => step.emitArcWidth S.resolution S.power arc
                   (fun a' => wReg 0 (ShrinkVertexStep.arcNumber _ _ _ a'))
                   (fun m sup => rowReg (Fin.castAdd (guessRows port suffix js _)
-                    (step.motifAt.symm m)) (NativeAdmission.supplyOrder.symm sup)) prog
+                    (step.motifAt.symm m)) (supplyOrder.symm sup)) prog
             (runCompactRegs bound input r.2).getD r.1 0) = later.widthAt 0 a
     rw [later.widthAt_zero]
     change _ =
@@ -897,7 +897,7 @@ theorem emitShrinkHistoryWidth_sound {S : ShrinkGrid K} {port suffix : ℕ} :
         exact ⟨before, read.trans val, val.ge.trans small⟩
       · intro sup m idx hs
         have h := rows (step.motifAt.symm m) ⟨sup, idx, by rwa [Equiv.apply_symm_apply]⟩
-          (NativeAdmission.supplyOrder.symm sup)
+          (supplyOrder.symm sup)
         have hst := stored (step.motifAt.symm m) sup
         rw [Equiv.apply_symm_apply] at hst
         simpa [hst] using h

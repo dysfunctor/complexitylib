@@ -45,8 +45,8 @@ The comparison bounds and the halving hold for every oracle; only the identity w
 spanning forest needs the oracle of weights, and distinct weights.
 
 These programs and their properties are steps in the proof of Theorem 4.1 of
-[KhannaPuttermanSong2026] (§4, p. 25), tracked in #8325, whose final algorithm begins with Borůvka
-steps (Algorithm 2, lines 1–3, p. 25).
+[KhannaPuttermanSong2026] (§4, p. 25), proved as `Cslib.Query.exists_msf_program_countQueries_le`.
+Its final algorithm begins with Borůvka steps (Algorithm 2, lines 1–3, p. 25).
 
 ## Main definitions
 

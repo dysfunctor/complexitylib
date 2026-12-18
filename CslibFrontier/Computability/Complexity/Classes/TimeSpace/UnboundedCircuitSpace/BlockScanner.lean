@@ -41,10 +41,10 @@ This module builds two streaming random-access `QueryMachine` engines following
    computing the `b`-bit block transition `evalBlockStep` for any `(j, i)` (`0 ≤ i ≤ j`) and packed
    child assignment `k : ℕ`, accumulating the output bits directly into a `b`-bit binary mask
    `outMask < 2 ^ b`. Every intermediate state uses `O(|enc params| + b + log |w|)` bits, with its
-   `query`, `next`, and `halted` components certified in linear `ComputableInSpace`.
+   `query`, `next`, and `halted` components certified in linear `ComputableInSpaceWithOutput`.
 3. **Mask-to-chunk extractor (`gridDigit_eq_packBits`, `gridDigit_inSpace`)**: extracts any
    base-`2 ^ m` digit `Cslib.TreeEval.Ary.Packed.gridDigit` from `outMask` in linear
-   `ComputableInSpace` and agrees verbatim with `Packed.packBits`.
+   `ComputableInSpaceWithOutput` and agrees verbatim with `Packed.packBits`.
 
 ## Source → Lean mapping
 
@@ -77,7 +77,7 @@ This module builds two streaming random-access `QueryMachine` engines following
 * `Cslib.Complexity.UnboundedCircuitSpace.gridDigit_eq_packBits`,
   `Cslib.Complexity.UnboundedCircuitSpace.gridDigit_inSpace`: agreement of
   `Cslib.TreeEval.Ary.Packed.gridDigit` with `Cslib.TreeEval.Ary.Packed.packBits` and its linear
-  `ComputableInSpace` certificate.
+  `ComputableInSpaceWithOutput` certificate.
 
 ## References
 
@@ -93,7 +93,7 @@ namespace Cslib.Complexity.UnboundedCircuitSpace
 
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.BitString
 open Cslib.TreeEval.Ary.Packed
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ### 1. Compositional `QueryMachine` run helper and binary decoding laws -/
 
@@ -556,27 +556,28 @@ private def headerQM : QueryMachine HeaderState where
   finish s := encHeaderInfo ⟨s.n, s.g, s.outWire, s.circLen⟩
 
 private theorem headerQM_query_inSpace :
-    ComputableInSpace headerQM.query encHeaderState encNat
+    ComputableInSpaceWithOutput headerQM.query encHeaderState encNat
       fun s => (encHeaderState s).length := by
   space [headerQM]
 
 private theorem headerQM_next_inSpace :
-    ComputableInSpace headerQM.next (QueryMachine.encStateRead encHeaderState) encHeaderState
+    ComputableInSpaceWithOutput headerQM.next
+      (QueryMachine.encStateRead encHeaderState) encHeaderState
       fun p => (QueryMachine.encStateRead encHeaderState p).length := by
   space [headerQM]
 
 private theorem headerQM_emit_inSpace :
-    ComputableInSpace headerQM.emit (QueryMachine.encStateRead encHeaderState) encBits
+    ComputableInSpaceWithOutput headerQM.emit (QueryMachine.encStateRead encHeaderState) encBits
       fun p => (QueryMachine.encStateRead encHeaderState p).length :=
   budget_const []
 
 private theorem headerQM_halted_inSpace :
-    ComputableInSpace headerQM.halted encHeaderState encBool
+    ComputableInSpaceWithOutput headerQM.halted encHeaderState encBool
       fun s => (encHeaderState s).length := by
   space [headerQM]
 
 private theorem headerQM_finish_inSpace :
-    ComputableInSpace headerQM.finish encHeaderState encBits
+    ComputableInSpaceWithOutput headerQM.finish encHeaderState encBits
       fun s => (encHeaderState s).length := by
   have hid := budget_id (BigOLe.refl fun s => (encHeaderState s).length)
   have hinfo := encHeaderInfo_mk_budget (encHeaderState_n_budget hid)
@@ -881,7 +882,7 @@ theorem length_encHeaderInfo_le (x : UnboundedXorCircuitValueInstance) :
 
 /-- Charged logarithmic-space certificate for `headerInfoOf`. -/
 theorem computableInSpace_headerInfo :
-    ComputableInSpace headerInfoOf encUnboundedXorCircuitValue encHeaderInfo
+    ComputableInSpaceWithOutput headerInfoOf encUnboundedXorCircuitValue encHeaderInfo
       fun x => Nat.log2 (encUnboundedXorCircuitValue x).length :=
   computableInLogSpace_headerInfo.inSpace_of_length_log ⟨40, fun x => by
     have h := length_encHeaderInfo_le x
@@ -1038,30 +1039,30 @@ def blockEvalQM : QueryMachine BlockEvalState where
 
 /-- Native linear-space certificate for `blockEvalInit`. -/
 theorem blockEvalInit_inSpace :
-    ComputableInSpace blockEvalInit encBlockEvalParams encBlockEvalState
+    ComputableInSpaceWithOutput blockEvalInit encBlockEvalParams encBlockEvalState
       fun p => (encBlockEvalParams p).length := by
   space [blockEvalInit]
 
 theorem blockEvalQM_query_inSpace :
-    ComputableInSpace blockEvalQM.query encBlockEvalState encNat
+    ComputableInSpaceWithOutput blockEvalQM.query encBlockEvalState encNat
       fun s => (encBlockEvalState s).length := by
   space [blockEvalQM]
 
 private theorem applyDecodedWire_inSpace :
-    ComputableInSpace applyDecodedWire encBlockEvalState encBlockEvalState
+    ComputableInSpaceWithOutput applyDecodedWire encBlockEvalState encBlockEvalState
       fun s => (encBlockEvalState s).length := by
   space [applyDecodedWire, opKindOfNat, opStep]
 
 attribute [local fun_prop] applyDecodedWire_inSpace
 
 theorem blockEvalQM_next_inSpace :
-    ComputableInSpace blockEvalQM.next (QueryMachine.encStateRead encBlockEvalState)
+    ComputableInSpaceWithOutput blockEvalQM.next (QueryMachine.encStateRead encBlockEvalState)
       encBlockEvalState
       fun p => (QueryMachine.encStateRead encBlockEvalState p).length := by
   space [blockEvalQM, opKindOfNat, opInit, opStep]
 
 theorem blockEvalQM_halted_inSpace :
-    ComputableInSpace blockEvalQM.halted encBlockEvalState encBool
+    ComputableInSpaceWithOutput blockEvalQM.halted encBlockEvalState encBool
       fun s => (encBlockEvalState s).length := by
   space [blockEvalQM]
 
@@ -1823,11 +1824,11 @@ theorem gridDigit_eq_packBits {b r m : ℕ} (hb : b ≤ r * m)
 
 /-- Native linear-space certificate for `Cslib.TreeEval.Ary.Packed.gridDigit`. -/
 theorem gridDigit_inSpace :
-    ComputableInSpace (fun q : (ℕ × ℕ) × ℕ => gridDigit q.1.1 q.1.2 q.2)
+    ComputableInSpaceWithOutput (fun q : (ℕ × ℕ) × ℕ => gridDigit q.1.1 q.1.2 q.2)
       (encProd (encProd encNat encNat) encNat) encNat
       fun q => (encProd (encProd encNat encNat) encNat q).length := by
   let encIn := encProd (encProd encNat encNat) encNat
-  have hstep : ComputableInSpace (fun q : ℕ × ℕ => (q.1, q.2 / q.1))
+  have hstep : ComputableInSpaceWithOutput (fun q : ℕ × ℕ => (q.1, q.2 / q.1))
       (encProd encNat encNat) (encProd encNat encNat)
       fun q => (encProd encNat encNat q).length := by
     space

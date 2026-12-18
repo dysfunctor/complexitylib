@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.Refu
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Tactic.WramOmega
+import Mathlib.Algebra.Order.Ring.GeomSum
 import Mathlib.Data.List.GetD
 
 /-!

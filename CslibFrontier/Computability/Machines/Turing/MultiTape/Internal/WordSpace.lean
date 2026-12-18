@@ -23,14 +23,14 @@ callbacks. The running times are existential and each routine returns its heads 
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {α β : Type} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
 
 /-- Compute a word from a designated work tape, leaving the source intact and writing the
 result to a second tape. The physical input can be frozen at the caller's cursor. -/
 theorem exists_writeWork {f : α → β}
-    (hf : ComputableInSpace f encIn encOut fun a => (encIn a).length) :
+    (hf : ComputableInSpaceWithOutput f encIn encOut fun a => (encIn a).length) :
     ∃ minTapes, ∀ K ≥ minTapes, ∀ V O : Fin K, V ≠ O →
       ∃ (State : Type) (_ : Finite State) (tm : MultiTapeTM K Bool State) (time : α → ℕ) (c : ℕ),
         ∀ a, TransformsTapes tm
@@ -51,7 +51,7 @@ theorem exists_writeWork {f : α → β}
 /-- Read a linear-space function's argument from a designated tape and stream its result,
 leaving the work words intact. -/
 theorem exists_emitWork {f : α → List Bool}
-    (hf : ComputableInSpace f encIn encBits fun a => (encIn a).length) :
+    (hf : ComputableInSpaceWithOutput f encIn encBits fun a => (encIn a).length) :
     ∃ minTapes, ∀ K ≥ minTapes, ∀ V : Fin K,
       ∃ (State : Type) (_ : Finite State) (tm : MultiTapeTM K Bool State) (time : α → ℕ) (c : ℕ),
         ∀ a, TransformsTapes tm
@@ -70,8 +70,8 @@ theorem exists_emitWork {f : α → List Bool}
 /-- Stream a linear-space result, then replace the designated word with a linear-space update.
 Both callbacks read the same old word. The other work tapes are left blank. -/
 theorem exists_replaceWork {f : α → β} {g : α → List Bool}
-    (hf : ComputableInSpace f encIn encOut fun a => (encIn a).length)
-    (hg : ComputableInSpace g encIn encBits fun a => (encIn a).length) :
+    (hf : ComputableInSpaceWithOutput f encIn encOut fun a => (encIn a).length)
+    (hg : ComputableInSpaceWithOutput g encIn encBits fun a => (encIn a).length) :
     ∃ minTapes, ∀ K ≥ minTapes, ∀ V N F : Fin K, V ≠ N → V ≠ F → N ≠ F →
       ∃ (State : Type) (_ : Finite State) (tm : MultiTapeTM K Bool State) (time : α → ℕ) (c : ℕ),
         ∀ a, TransformsWords tm (Function.update (fun _ => []) V (encIn a))
@@ -92,4 +92,4 @@ theorem exists_replaceWork {f : α → β} {g : α → List Bool}
   exact ((h.imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) le_rfl
     (by have := hlen a; nlinarith)).words (fun _ => rfl) (fun _ _ _ h => h))
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

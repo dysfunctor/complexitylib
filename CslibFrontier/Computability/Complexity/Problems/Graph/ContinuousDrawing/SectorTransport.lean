@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.R
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColors
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalFaces
 import CslibFrontier.Foundations.Topology.RelativeComponents
+import Mathlib.Analysis.LocallyConvex.WithSeminorms
 
 /-!
 # Transport of corner samples to polygonal embeddings

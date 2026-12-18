@@ -39,13 +39,14 @@ example :
     let x : BitString (3 * 2) := ![false, true, true, true, true, true]
     iteratedMulVal 3 2 x = 18 ∧
     ∃ C : Circuit Threshold.signature (3 * 2) 5,
+      (∀ y j, C.eval interpretation y j = (iteratedMulVal 3 2 y).testBit j.val) ∧
       C.eval interpretation x ⟨4, by decide⟩ = true ∧
       C.eval interpretation x ⟨0, by decide⟩ = false ∧
       C.depth ≤ 48 := by
   intro x
   refine ⟨by decide, ?_⟩
   obtain ⟨C, heval, hdepth, -, -⟩ := exists_iteratedMul_circuit 3 2 5
-  refine ⟨C, ?_, ?_, hdepth⟩
+  refine ⟨C, heval, ?_, ?_, hdepth⟩
   · rw [heval]; decide
   · rw [heval]; decide
 
@@ -66,13 +67,14 @@ example :
     let x : BitString 3 := ![true, false, true]
     modSubsetProdVal 7 2 α x = 3 ∧
     ∃ C : Circuit Threshold.signature 3 (Nat.size 7),
+      (∀ y j, C.eval interpretation y j = (modSubsetProdVal 7 2 α y).testBit j.val) ∧
       C.eval interpretation x ⟨0, by decide⟩ = true ∧
       C.eval interpretation x ⟨2, by decide⟩ = false ∧
       C.depth ≤ 97 := by
   intro α x
   refine ⟨by decide, ?_⟩
   obtain ⟨C, heval, hdepth, -, -⟩ := exists_modSubsetProd_circuit (n := 3) (M := 7) 2 α
-  refine ⟨C, ?_, ?_, hdepth⟩
+  refine ⟨C, heval, ?_, ?_, hdepth⟩
   · rw [heval]; decide
   · rw [heval]; decide
 

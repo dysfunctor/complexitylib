@@ -75,7 +75,7 @@ namespace Cslib.Circuits.Boolean
 
 open Cslib.Circuits Cslib.Circuits.Boolean.MatrixSquaring Cslib.Complexity
   Cslib.Complexity.CircuitValue Cslib.Complexity.STCON
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
   _root_.Turing.MultiTapeNTM.ConfigurationGraph
 
 /-! ### Configuration-graph matrix-squaring circuit family -/
@@ -217,10 +217,10 @@ private theorem polynomiallyBounded_configNumGates :
 
 private theorem configBaseGate_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {n u v : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) :
-    ComputableInSpace (fun x => configBaseGate ntm c (n x) (u x) (v x))
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hu : ComputableInSpaceWithOutput u encIn encNat Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => configBaseGate ntm c (n x) (u x) (v x))
       encIn encGate Bs := by
   have hB := radix_budget (radixExponent State c) hn
   have := vertexBound_budget (k := k) hB

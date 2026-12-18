@@ -8,15 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPhysicalSlots
-public import Mathlib.Data.Finset.Sort
 
 /-!
-# Regularizing and numbering physical shrinking slots
+# Regularizing physical shrinking slots
 
 Padding follows a permutation of the tags and keeps the base and remaining lane.
-At either end the padded fiber has exactly the requested degree. Sorting a fiber by
-its identifier assigns its slot numbers. Matching the two numbers of the same arc
-then gives the routing permutation.
+At either end the padded fiber has exactly the requested degree.
 -/
 
 @[expose] public section
@@ -69,33 +66,3 @@ theorem card_paddedEnd (next : Equiv.Perm T) (first outgoing : Bool)
   exact Nat.add_sub_of_le (slotDegree_le (d := d) first out)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Geometry
-
-namespace Cslib.Circuits.Frontier.ShrinkPacking
-
-variable {A P : Type} [Fintype A] [LinearOrder A] [DecidableEq P] {d : ℕ}
-
-/-- Sort actual arc identifiers at each endpoint and attach the resulting slot number. -/
-def sortedSlots (endpoint : A → P) (hc : ∀ v, Fintype.card {a // endpoint a = v} = d) :
-    A ≃ P × Fin d :=
-  (Equiv.sigmaFiberEquiv endpoint).symm.trans
-    ((Equiv.sigmaCongrRight fun v =>
-      (Fintype.orderIsoFinOfCardEq {a // endpoint a = v} (hc v)).symm.toEquiv).trans
-      (Equiv.sigmaEquivProd P (Fin d)))
-
-/-- Sorting preserves the position attached to every physical identifier. -/
-theorem sortedSlots_fst (endpoint : A → P) (hc : ∀ v, Fintype.card {a // endpoint a = v} = d)
-    (a : A) : (sortedSlots endpoint hc a).1 = endpoint a := rfl
-
-/-- Independent source and destination sort orders route each individual occurrence
-to its own destination number. Parallel occurrences remain distinguishable. -/
-def sortedRoute (src tgt : A → P) (hs : ∀ v, Fintype.card {a // src a = v} = d)
-    (ht : ∀ v, Fintype.card {a // tgt a = v} = d) : Equiv.Perm (P × Fin d) :=
-  (sortedSlots src hs).symm.trans (sortedSlots tgt ht)
-
-/-- Looking up a numbered source recovers the destination of the same arc. -/
-theorem sortedRoute_apply (src tgt : A → P) (hs : ∀ v, Fintype.card {a // src a = v} = d)
-    (ht : ∀ v, Fintype.card {a // tgt a = v} = d) (a : A) :
-    sortedRoute src tgt hs ht (sortedSlots src hs a) = sortedSlots tgt ht a := by
-  simp [sortedRoute]
-
-end Cslib.Circuits.Frontier.ShrinkPacking

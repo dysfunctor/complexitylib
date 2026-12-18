@@ -13,8 +13,6 @@ import CslibFrontier.Foundations.Data.Nat.BigOperators
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Nat.GCD.BigOperators
 import Mathlib.RingTheory.Coprime.Lemmas
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # CRT reconstruction inside a prime-power ring

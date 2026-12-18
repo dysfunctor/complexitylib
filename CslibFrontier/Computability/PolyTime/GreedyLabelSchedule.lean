@@ -35,7 +35,7 @@ bit-length bounds, and uniform native machine certificates:
    `greedySchedulePassCertificate`, and `constructBalancedSchedulesCertificate` certify
    `O((r ^ Q + 1) * poly(|input|))` native time and polynomial workspace (`ComputableInPolySpace`).
 
-Public encoded `ComputableInPolyTime`, `NativeCertificate`, `ComputableInO`, and
+Public encoded `ComputableInPolyTime`, `NativeCertificate`, `ComputableInOWithOutput`, and
 `ComputableInPolySpace` theorems govern `slotOfIndex`, `greedySchedulePass`,
 `constructBalancedSchedules`, and their certificates (built on the concrete list/integer step and
 postprocessing subroutines `pendingSlotOfState`, `greedySlotStepBody`, and
@@ -332,10 +332,10 @@ private noncomputable def greedySlotStepBodyCertificate :
         encOuterSlot :=
     NativeCertificate.ofPolyTime (.of_eq fun (_, _) => rfl)
   let cId : NativeCertificate id encOuterSlot encOuterSlot :=
-    NativeCertificate.linear (ComputableInO.of_linear (.of_eq fun _ => rfl))
+    NativeCertificate.linear (ComputableInOWithOutput.of_linear (.of_eq fun _ => rfl))
   NativeCertificate.option
     (NativeCertificate.ofPolyTime computableInPolyTime_pendingSlotOfState)
-    (NativeCertificate.linear (ComputableInO.snd encNat encOuterAcc))
+    (NativeCertificate.linear (ComputableInOWithOutput.snd encNat encOuterAcc))
     ((((NativeCertificate.ofPolyTime computableInPolyTime_finishGreedySlotStep).comp
       (cId.prod (streamBestSlotCertificate.comp
         (NativeCertificate.ofPolyTime computableInPolyTime_streamSlotInOfOuter)))).comp
@@ -406,8 +406,8 @@ private theorem greedySlotStepBodyCertificate_factorTimePolySpace :
     computableInPolyTime_streamSlotInOfOuter fun _ => Nat.succ_pos _
   have hId := (NativeCertificate.FactorTimePolySpace.ofIsPolynomial
     (NativeCertificate.linear_isPolynomial
-      (ComputableInO.of_linear (.of_eq fun _ => rfl) :
-        ComputableInO id encOuterSlot encOuterSlot _ _))).mono
+      (ComputableInOWithOutput.of_linear (.of_eq fun _ => rfl) :
+        ComputableInOWithOutput id encOuterSlot encOuterSlot _ _))).mono
     fun q : OuterSlot =>
       Nat.succ_pos (q.state.2.params.alphabetSize ^ q.state.2.params.wordLen)
   have hYesSlot := (hId.prod_same hIn).comp_ofPolyTime (fun _ => Nat.succ_pos _)
@@ -421,7 +421,7 @@ private theorem greedySlotStepBodyCertificate_factorTimePolySpace :
     ((NativeCertificate.FactorTimePolySpace.ofPolyTime
       computableInPolyTime_pendingSlotOfState).mono fun _ => Nat.succ_pos _)
     ((NativeCertificate.FactorTimePolySpace.ofIsPolynomial
-      (NativeCertificate.linear_isPolynomial (ComputableInO.snd encNat encOuterAcc))).mono
+      (NativeCertificate.linear_isPolynomial (ComputableInOWithOutput.snd encNat encOuterAcc))).mono
       fun _ => Nat.succ_pos _)
     hYes fun _ _ _ => le_rfl
 
@@ -476,7 +476,7 @@ theorem greedySchedulePassCertificate_bounds :
 workspace. -/
 theorem computableInO_greedySchedulePass :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun p : ScheduleParams =>
           greedySchedulePass p.numVars p.numFactors p.wordLen p.alphabetSize p.degreeCap p.edges)
         encScheduleParams encPartialSchedules
@@ -507,7 +507,7 @@ and polynomial workspace. For valid incidence endpoints, this gives
 `poly(n, m, |E|, D, Q, r, C)` bit operations, where `D = r ^ (2 * Q)`. -/
 theorem computableInO_constructBalancedSchedules :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun p : ScheduleParams =>
           constructBalancedSchedules p.numVars p.numFactors p.wordLen p.alphabetSize p.degreeCap
             p.edges)

@@ -148,7 +148,7 @@ theorem abs_sub_le_of_uniform_polytopeSupport (e : E → Y) (he : Isometry e)
     have hcomp (g : E) : polytopeSupport hU g ≤ polytopeSupport (hV.add hQ) g := by
       rw [polytopeSupport_add hV hQ]
       exact (polytopeSupport_le_of_unit hU hV hv g).trans (add_le_add_right (hs g) _)
-    have hp := S.delta_image_le_of_subset_convexHull e he (hV.add hQ)
+    have hp := S.delta_image_le_of_subset_convexHull e he
       (subset_convexHull_of_polytopeSupport_le hU (hV.add hQ) hcomp)
     have hm := meanWidth_le_of_polytopeSupport_le hU (hV.add hQ) hcomp
     rw [S.delta_image_add_sum_triangles e he hadd univ (fun i => -w i) w w hV, hw] at hp

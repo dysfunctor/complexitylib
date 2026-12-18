@@ -21,9 +21,11 @@ compression and norm proof patterns are adapted from Samuel Schlesinger.
 -/
 
 public section
-open Matrix.FourthRootHierarchyParams Matrix.HierarchyParams.H4RankEnvironment
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Cslib.RowCompression
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -98,9 +100,11 @@ lemma actual_tail_le_envelope
       | exact le_rfl
       | exact sum_nonneg fun i _ => mul_nonneg (by positivity) kthLargest_nonneg
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompression
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 open Classical in
@@ -146,4 +150,4 @@ theorem integrated_actual_clipped_tail_capacity
   · intro σ x
     exact actual_tail_le_envelope s t Ls Lt D sourceSuffix suffix k m η G q hG ζ _ K Δ raw hz σ x
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

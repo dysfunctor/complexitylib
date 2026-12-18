@@ -37,7 +37,7 @@ public section
 
 namespace Cslib.TreeEval.Ary.Packed
 
-open Reader Turing MultiTapeTM ComputableInSpace
+open Reader Turing MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Binary encoding of four natural parameters, in the order `(p,s,a,x)` for `basisWeight`. -/
 abbrev encBasisArgs : ℕ × ℕ × ℕ × ℕ ↪ List Bool :=
@@ -47,7 +47,7 @@ attribute [local fun_prop] addMod_inSpace mulMod_inSpace negMod_inSpace unitInv_
 
 /-- A single factor uses only linear space in its four binary arguments `(p,a,j,x)`. -/
 theorem basisFactor_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ × ℕ × ℕ => basisFactor q.1 q.2.1 q.2.2.1 q.2.2.2)
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ × ℕ × ℕ => basisFactor q.1 q.2.1 q.2.2.1 q.2.2.2)
       encBasisArgs encNat fun q => (encBasisArgs q).length := by
   space [basisFactor]
 
@@ -57,7 +57,8 @@ private enc_structure encBasisState : BasisState where
   modulus : encNat, symbol : encNat, point : encNat, counter : encNat, acc : encNat
 
 private theorem basisStep_inSpace :
-    ComputableInSpace basisStep encBasisState encBasisState fun q => (encBasisState q).length := by
+    ComputableInSpaceWithOutput basisStep encBasisState encBasisState fun q =>
+      (encBasisState q).length := by
   space [basisStep]
 
 /-- Input bundle `(modulus, alphabet, symbol, point)` for univariate basis-weight evaluation. -/
@@ -80,7 +81,7 @@ private enc_structure encBasisArgsStruct : BasisArgs where
 linear in the binary encodings of `(p,s,a,x)`. The statement is total: no prime or positivity
 hypothesis is needed for the resource certificate. -/
 theorem basisWeight_inSpace :
-    ComputableInSpace (fun q : ℕ × ℕ × ℕ × ℕ => basisWeight q.1 q.2.1 q.2.2.1 q.2.2.2)
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ × ℕ × ℕ => basisWeight q.1 q.2.1 q.2.2.1 q.2.2.2)
       encBasisArgs encNat fun q => (encBasisArgs q).length := by
   have hstates (q : BasisArgs) (j : ℕ) (hj : j ≤ q.alphabet) :
       (encBasisState (basisStep^[j] ⟨q.modulus, q.symbol, q.point, 0, 1 % q.modulus⟩)).length ≤
@@ -96,7 +97,7 @@ theorem basisWeight_inSpace :
     rw [heq]
     enc_len [encBasisState_apply, encBasisStateFields, encBasisArgsStruct_apply,
       encBasisArgsStructFields] at hacc hs hsucc ⊢
-  have hrun : ComputableInSpace
+  have hrun : ComputableInSpaceWithOutput
       (fun q : BasisArgs =>
         basisStep^[q.alphabet] ⟨q.modulus, q.symbol, q.point, 0, 1 % q.modulus⟩)
       encBasisArgsStruct encBasisState (fun q => (encBasisArgsStruct q).length) :=

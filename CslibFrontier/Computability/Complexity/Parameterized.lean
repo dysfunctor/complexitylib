@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.FineGrained.BruteForce
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Reduction.ManyOne
-import CslibFrontier.Computability.Complexity.Classes.Time
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -126,8 +126,9 @@ def FPT (enc : α ↪ List Bool) (κ : α → ℕ) : Set (Set α) :=
 
 /-- **Slicewise polynomial time.** `A ∈ XP enc κ` when a single machine decides `A` within time
 `f (κ a) * (|enc a| + 1) ^ g (κ a)` up to a constant factor, for some functions `f` and `g`
-[DowneyFellows1999] [FlumGrohe2006]: in particular each slice `{a | κ a = k}` is decidable in
-polynomial time, with a degree depending on `k`. The functions `f` and `g` are arbitrary, where
+[DowneyFellows1999] [FlumGrohe2006]. Under the promise `κ a = k` the machine decides `A` in
+polynomial time with degree depending on `k`. The promise itself can be undecidable for an
+arbitrary parameter. The functions `f` and `g` are arbitrary, where
 [FlumGrohe2006] and [CyganEtAl2015] require them to be computable. -/
 def XP (enc : α ↪ List Bool) (κ : α → ℕ) : Set (Set α) :=
   {A | ∃ f g : ℕ → ℕ,
@@ -245,15 +246,15 @@ variable {α β : Type*} {f : α → β} {encA : α ↪ List Bool} {encB : β �
 the output is within the time bound, which is also the space bound. -/
 private theorem ComputableInFPTTime.exists_computableInO
     (h : ComputableInFPTTime f encA encB κ) :
-    ∃ (F : ℕ → ℕ) (c : ℕ), ComputableInO f encA encB
+    ∃ (F : ℕ → ℕ) (c : ℕ), ComputableInOWithOutput f encA encB
       (fun a => F (κ a) * ((encA a).length + 1) ^ c) fun a => F (κ a) * ((encA a).length + 1) ^ c :=
   let ⟨F, c, hc⟩ := h
   ⟨F, c, .of_bounds hc 1 (fun _ => by omega) (fun _ => by omega)
     fun a => (hc.length_le a).trans (by omega)⟩
 
 /-- A computation within an fpt bound, up to a constant factor, is a computation in fpt time. -/
-theorem _root_.Turing.MultiTapeTM.ComputableInO.computableInFPTTime {F : ℕ → ℕ} {c : ℕ}
-    (h : ComputableInO f encA encB (fun a => F (κ a) * ((encA a).length + 1) ^ c)
+theorem _root_.Turing.MultiTapeTM.ComputableInOWithOutput.computableInFPTTime {F : ℕ → ℕ} {c : ℕ}
+    (h : ComputableInOWithOutput f encA encB (fun a => F (κ a) * ((encA a).length + 1) ^ c)
       fun a => F (κ a) * ((encA a).length + 1) ^ c) :
     ComputableInFPTTime f encA encB κ := by
   obtain ⟨d, hd, -⟩ := h
@@ -291,7 +292,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.computableInFPTTime {f : 
     (hf : ComputableInPolyTime f encA encB) (κ : α → ℕ) :
     ComputableInFPTTime f encA encB κ :=
   let ⟨d, _, hf⟩ := hf.exists_degree
-  ComputableInO.computableInFPTTime (F := fun _ => 1) (c := d)
+  ComputableInOWithOutput.computableInFPTTime (F := fun _ => 1) (c := d)
     (hf.inO.mono_le (fun _ => (one_mul _).ge) fun _ => (one_mul _).ge)
 
 /-- **Case distinction in fpt time.** -/
@@ -314,7 +315,7 @@ theorem ComputableInFPTTime.ite {p : α → Bool} {f g : α → β}
     have h₃ := hle c₃ (by omega) (F₃ (κ a))
     rw [Nat.add_mul, Nat.add_mul]
     split_ifs <;> omega
-  exact ComputableInO.computableInFPTTime (F := fun k => F₁ k + F₂ k + F₃ k)
+  exact ComputableInOWithOutput.computableInFPTTime (F := fun k => F₁ k + F₂ k + F₃ k)
     (c := c₁ + c₂ + c₃) ((hp.ite hf hg).mono_le key key)
 
 /-- The arithmetic of composition: a bound `F₂ (n + 1) ^ e` on an output of length `n` within
@@ -342,12 +343,13 @@ private theorem comp_time_le {L F₁ c₁ l n F₂ F₂' e E : ℕ}
 `F₂ (κB b) (|b| + 1) ^ e₂ (κB b)`, given bounds on `F₂` and `e₂` along the function. -/
 private theorem computableInO_comp {f : α → β} {g : β → γ} {F₁ : ℕ → ℕ} {c₁ : ℕ}
     {F₂ e₂ F₂' E : ℕ → ℕ}
-    (hg : ComputableInO g encB encC (fun b => F₂ (κB b) * ((encB b).length + 1) ^ e₂ (κB b))
+    (hg :
+      ComputableInOWithOutput g encB encC (fun b => F₂ (κB b) * ((encB b).length + 1) ^ e₂ (κB b))
       fun b => F₂ (κB b) * ((encB b).length + 1) ^ e₂ (κB b))
-    (hf : ComputableInO f encA encB (fun a => F₁ (κA a) * ((encA a).length + 1) ^ c₁)
+    (hf : ComputableInOWithOutput f encA encB (fun a => F₁ (κA a) * ((encA a).length + 1) ^ c₁)
       fun a => F₁ (κA a) * ((encA a).length + 1) ^ c₁)
     (hF : ∀ a, F₂ (κB (f a)) ≤ F₂' (κA a)) (he : ∀ a, e₂ (κB (f a)) ≤ E (κA a)) :
-    ∃ l, ComputableInO (g ∘ f) encA encC
+    ∃ l, ComputableInOWithOutput (g ∘ f) encA encC
       (fun a => (F₁ (κA a) + F₂' (κA a) * ((l + 1) * (F₁ (κA a) + 1)) ^ E (κA a)) *
         ((encA a).length + 1) ^ (c₁ + c₁ * E (κA a)))
       fun a => (F₁ (κA a) + F₂' (κA a) * ((l + 1) * (F₁ (κA a) + 1)) ^ E (κA a)) *
@@ -366,14 +368,14 @@ theorem ComputableInFPTTime.comp {f : α → β} {g : β → γ}
   obtain ⟨l, hgf⟩ := computableInO_comp (e₂ := fun _ => c₂)
     (F₂' := fun k => ∑ j ∈ Finset.range (h k + 1), F₂ j) (E := fun _ => c₂) hg hf
     (fun a => le_sum_range_succ (hκ a)) fun _ => le_rfl
-  exact ComputableInO.computableInFPTTime
+  exact ComputableInOWithOutput.computableInFPTTime
     (F := fun k => F₁ k + (∑ j ∈ Finset.range (h k + 1), F₂ j) * ((l + 1) * (F₁ k + 1)) ^ c₂)
     (c := c₁ + c₁ * c₂) hgf
 
-/-- Bounds of the shape `T a`, cast to the reals, are `ComputableInO` bounds. -/
+/-- Bounds of the shape `T a`, cast to the reals, are `ComputableInOWithOutput` bounds. -/
 private theorem decidableInTimeO_natCast_iff {A : Set α} {T : α → ℕ} :
     DecidableInTimeO A encA (fun a => (T a : ℝ)) ↔
-      ∃ g : α → Bool, ComputableInO g encA encBool T T ∧ ∀ a, a ∈ A ↔ g a = true := by
+      ∃ g : α → Bool, ComputableInOWithOutput g encA encBool T T ∧ ∀ a, a ∈ A ↔ g a = true := by
   refine ⟨fun h => ?_, fun ⟨g, hg, hA⟩ => .of_computableInO hg hA fun _ => le_rfl⟩
   obtain ⟨g, t, k, hg, hA, ht⟩ := h.exists_computableInO
   have ht' (a : α) : t a ≤ k * (T a + 1) :=
@@ -395,7 +397,7 @@ theorem mem_FPT_iff_computableInFPTTime {A : Set α} :
 
 /-- **`XP` in terms of computability within explicit bounds.** -/
 theorem mem_XP_iff_exists_computableInO {A : Set α} :
-    A ∈ XP encA κ ↔ ∃ (g : α → Bool) (f e : ℕ → ℕ), ComputableInO g encA encBool
+    A ∈ XP encA κ ↔ ∃ (g : α → Bool) (f e : ℕ → ℕ), ComputableInOWithOutput g encA encBool
       (fun a => f (κ a) * ((encA a).length + 1) ^ e (κ a))
       (fun a => f (κ a) * ((encA a).length + 1) ^ e (κ a)) ∧ ∀ a, a ∈ A ↔ g a = true := by
   have h (f e : ℕ → ℕ) : (fun a => (f (κ a) : ℝ) * ((encA a).length + 1) ^ e (κ a)) =
@@ -456,8 +458,8 @@ theorem union_mem_FPT {A B : Set α} (hA : A ∈ FPT encA κ) (hB : B ∈ FPT en
 /-- **`XP` is closed under complement.** -/
 theorem compl_mem_XP {A : Set α} (hA : A ∈ XP encA κ) : Aᶜ ∈ XP encA κ := by
   obtain ⟨g, f, e, hg, hA⟩ := mem_XP_iff_exists_computableInO.mp hA
-  have h := hg.ite (ComputableInO.const false : ComputableInO _ _ encBool _ _)
-    (ComputableInO.const true : ComputableInO _ _ encBool _ _)
+  have h := hg.ite (ComputableInOWithOutput.const false : ComputableInOWithOutput _ _ encBool _ _)
+    (ComputableInOWithOutput.const true : ComputableInOWithOutput _ _ encBool _ _)
   refine mem_XP_iff_exists_computableInO.mpr ⟨_, fun k => f k + 1, fun k => e k + 1,
     h.mono_le (fun a => ?_) (fun a => ?_), fun a => by cases hg' : g a <;> simp [*]⟩
   all_goals

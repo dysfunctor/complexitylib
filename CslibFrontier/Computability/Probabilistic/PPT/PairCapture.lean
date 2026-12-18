@@ -82,7 +82,7 @@ theorem IsOraclePPTOn.map_pair'
     IsOraclePPTOn input output (fun a => do
       let b ← first a
       pure (second (a, b))) := by
-  have := hfirst.1
+  have := hfirst.finite_operations
   exact hfirst.bind_pair hsecond.isOraclePPTOn
 
 end Cslib.Probability

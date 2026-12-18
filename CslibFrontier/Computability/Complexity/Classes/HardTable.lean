@@ -250,7 +250,7 @@ theorem exists_decidableInTimeAndSpace_of_mem_PSPACE_pad
   obtain ⟨C, D, hpadO⟩ :=
     ComputableInPolyTime.exists_computableInO_pad (f := id)
       (ComputableInPolyTime.id' (encIn := qPadInEnc)) hν
-  obtain ⟨t, c, hc, -⟩ := hfS.comp (ComputableInSpace.of_inO hpadO)
+  obtain ⟨t, c, hc, -⟩ := hfS.comp (ComputableInSpaceWithOutput.of_inO hpadO)
   set E := max D df
   set K := c * (C + cf * 4 ^ df + 1)
   have hfx : (fun x : List Bool => f (x, 2 ^ ν x)) =

@@ -7,7 +7,6 @@ module
 -- upstream: candidate
 -- vendored: machine assembly from crei/tidy-universal @7f7c0696.
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIte
-import Mathlib.Tactic.Linarith
 
 /-! # A conditional assembled from supplied machine witnesses
 

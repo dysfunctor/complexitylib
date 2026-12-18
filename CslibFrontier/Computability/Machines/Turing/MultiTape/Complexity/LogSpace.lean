@@ -165,12 +165,13 @@ end Halting
 variable {α β γ : Type} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool}
   {encOut : γ ↪ List Bool}
 
-/-- `f` is computable in logarithmic space: some machine with a binary alphabet and finitely many
-states computes `f` with respect to `encIn` and `encOut`, halting, within space
+/-- `f` is computable in logarithmic space: the logarithmic specialization of textbook uncharged
+`Turing.MultiTapeTM.ComputableInSpace`, asking for some machine with a binary alphabet and finitely
+many states that computes `f` with respect to `encIn` and `encOut`, halting, within work space
 `c * (Nat.log2 n + 1)` on encoded inputs of length `n`, for a constant `c`. The input and the
 output are not charged. -/
 def ComputableInLogSpace (f : α → β) (encIn : α ↪ List Bool) (encOut : β ↪ List Bool) : Prop :=
-  ∃ t c, ComputableInTimeAndSpace f encIn encOut t fun a => c * (Nat.log2 (encIn a).length + 1)
+  ComputableInSpace f encIn encOut fun a => Nat.log2 (encIn a).length
 
 /-- The logarithmic bounds `c * (log₂ n + 1)` are polynomially bounded
 (`Cslib.polynomiallyBounded_mul_log2_add_one`). -/

@@ -311,17 +311,17 @@ private theorem mul_inner_add_absorb {A B p q ov r : ℕ}
 private theorem exists_computableInO_pairPost {α β γ : Type}
     {eα : α ↪ List Bool} {eβ : β ↪ List Bool} {eγ : γ ↪ List Bool}
     {f : α → β} {g : α × β → γ} {A B p q sp : α → ℕ}
-    (hf : ComputableInO f eα eβ (fun a => A a * (B a * p a + q a)) sp)
+    (hf : ComputableInOWithOutput f eα eβ (fun a => A a * (B a * p a + q a)) sp)
     (hsp : PolyBounded (fun a => (eα a).length) sp)
     (hp : PolyBounded (fun a => (eα a).length) p)
     (hq : PolyBounded (fun a => (eα a).length) q)
     (hA : ∀ a, 1 ≤ A a) (hB : ∀ a, 1 ≤ B a)
     (hg : PolyT g (encProd eα eβ) eγ) :
     ∃ P : α → ℕ, PolyBounded (fun a => (eα a).length) P ∧
-      ComputableInO (fun a => g (a, f a)) eα eγ (fun a => A a * B a * P a) P := by
+      ComputableInOWithOutput (fun a => g (a, f a)) eα eγ (fun a => A a * B a * P a) P := by
   let cF : Cert f eα eβ := ⟨_, sp, hf⟩
   obtain ⟨cG, hcG⟩ := NativeCertificate.exists_polynomial hg
-  let cId := NativeCertificate.linear (ei := eα) (ComputableInO.of_eq fun _ => rfl)
+  let cId := NativeCertificate.linear (ei := eα) (ComputableInOWithOutput.of_eq fun _ => rfl)
   let cOut := cG.comp (cId.prod cF)
   have hspP : HasPolySpace (cId.prod cF) := hasPolySpace_prod .self hsp
   let P (a : α) : ℕ := p a + q a + ((eα a).length + cG.time (a, f a)) + cOut.space a
@@ -339,10 +339,11 @@ private theorem exists_computableInO_pairPost {α β γ : Type}
 private theorem exists_computableInO_guardZero {α : Type} {eα : α ↪ List Bool}
     {p : α → Bool} {f : α → ℕ} {K Pf : α → ℕ}
     (hp : PolyT p eα encBool) (hK : ∀ a, 1 ≤ K a)
-    (hf : ComputableInO f eα encNat (fun a => K a * Pf a) Pf)
+    (hf : ComputableInOWithOutput f eα encNat (fun a => K a * Pf a) Pf)
     (hPf : PolyBounded (fun a => (eα a).length) Pf) :
     ∃ P : α → ℕ, PolyBounded (fun a => (eα a).length) P ∧
-      ComputableInO (fun a => if p a then f a else 0) eα encNat (fun a => K a * P a) P := by
+      ComputableInOWithOutput (fun a => if p a then f a else 0) eα encNat (fun a => K a * P a) P :=
+        by
   obtain ⟨cP, hcP⟩ := NativeCertificate.exists_polynomial hp
   let cB := NativeCertificate.branch cP (⟨_, Pf, hf⟩ : Cert f eα encNat)
     (NativeCertificate.const (ei := eα) (em := encNat) 0)
@@ -538,7 +539,7 @@ private theorem measFold_encJet_bound
 private theorem exists_computableInO_signedMeasJet :
     ∃ P : SubsetPairFold.DecodedPair × SubsetStepCtx → ℕ,
       PolyBounded (fun dc => (encProd SubsetPairFold.encDecodedPair encSubsetStepCtx dc).length) P ∧
-      ComputableInO evalSignedMeasJet
+      ComputableInOWithOutput evalSignedMeasJet
         (encProd SubsetPairFold.encDecodedPair encSubsetStepCtx) encIntTable
         (fun dc => ((2 * dc.2.entryCap + 1) ^ dc.2.measCount + 1) *
           (dc.2.numGroups * (2 ^ maxGroupDim dc.2.numVars dc.2.numGroups dc.2.varGroups + 1) + 1) *
@@ -662,7 +663,7 @@ private theorem exists_subsetPairStep_cert
       (ℓ := fun c : SubsetStepCtx => c.precision) (by fun_prop) (by fun_prop)
   obtain ⟨cProjDC, hcProjDC⟩ := NativeCertificate.exists_polynomial hprojDC
   obtain ⟨cAddSub, hcAddSub⟩ := NativeCertificate.exists_polynomial haddSub
-  let cIdSub := NativeCertificate.linear (ei := eSubIn) (ComputableInO.of_eq fun _ => rfl)
+  let cIdSub := NativeCertificate.linear (ei := eSubIn) (ComputableInOWithOutput.of_eq fun _ => rfl)
   let cbSub₀ := cAddSub.comp (cIdSub.prod (cSignM.comp cProjDC))
   have hspSubP : HasPolySpace (cIdSub.prod (cSignM.comp cProjDC)) :=
     hasPolySpace_prod .self (hasPolySpace_comp hcSignM_sp hcProjDC.2)
@@ -703,7 +704,7 @@ private theorem subsetPairFold_encJet_bound (qs : ℕ × SubsetStepCtx) {M j : �
 private theorem exists_computableInO_nodeJet :
     ∃ P : ℕ × SubsetStepCtx → ℕ,
       PolyBounded (fun qs => (encProd encUnary encSubsetStepCtx qs).length) P ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun qs : ℕ × SubsetStepCtx =>
           (SubsetPairFold.run subsetPairStepBody qs.2.numVars qs.1
             (qs.2, zeroJet qs.2.jetOrder qs.2.precision)).2)
@@ -888,7 +889,7 @@ private def mkDesignPair (inp : BranchEvalInput) : DesignStageIn :=
 
 private theorem exists_computableInO_mkDesignPair :
     ∃ P : BranchEvalInput → ℕ, PolyBounded (fun inp => (encBranchEvalInput inp).length) P ∧
-      ComputableInO mkDesignPair encBranchEvalInput encDesignStageIn
+      ComputableInOWithOutput mkDesignPair encBranchEvalInput encDesignStageIn
         (fun inp => (branchr_u inp ^ branchQ_u inp + 1) * P inp) P := by
   obtain ⟨hn', _, _, hQu, hRu, hru, hA₀u, hDcap, _, haug⟩ := computableInPolyTime_branchClamped
   have hprep : PolyT prepScheduleParams encBranchEvalInput BalancedSchedules.encScheduleParams :=
@@ -914,7 +915,7 @@ private theorem exists_computableInO_mkDesignPair :
       (fun inp => poly (BalancedSchedules.encScheduleParams (prepScheduleParams inp)).length) :=
     (PolyBounded.of_polynomiallyBounded _ hpoly).comp hprep.polyBounded_length
   let cMid := cSched.comp cPrep
-  have hmid : ComputableInO (fun inp => let p := prepScheduleParams inp
+  have hmid : ComputableInOWithOutput (fun inp => let p := prepScheduleParams inp
       BalancedSchedules.constructBalancedSchedules p.numVars p.numFactors p.wordLen
         p.alphabetSize p.degreeCap p.edges)
       encBranchEvalInput eSchOut (fun inp => (branchr_u inp ^ branchQ_u inp + 1) *
@@ -1007,7 +1008,7 @@ private theorem computableInPolyTime_finalizeDesignStage :
 private theorem exists_computableInO_evalDesignStage :
     ∃ P : DesignStageIn → ℕ,
       PolyBounded (fun idPair => (encDesignStageIn idPair).length) P ∧
-      ComputableInO evalDesignStage encDesignStageIn encNat
+      ComputableInOWithOutput evalDesignStage encDesignStageIn encNat
         (fun idPair => (branchQ_u idPair.inp + 1) * designNodeFactor idPair * P idPair) P := by
   obtain ⟨hn', _, heqs, hQu, _, hru, _, _, _, _⟩ := computableInPolyTime_branchClamped
   have hid_inp := encDesignStageIn_inp_polyTime (id' (encIn := encDesignStageIn))
@@ -1028,7 +1029,8 @@ private theorem exists_computableInO_evalDesignStage :
       ⟨p.inp, p.data, buildEqRowTables p.inp.numVars p.inp.equations p.data⟩).length +
       2 * branchQ_u p.inp + 1 + 1) ^ dn1
   have hPn_pb : PolyBounded (fun p => (encDesignStageIn p).length) Pn_iter := by growth_poly
-  obtain ⟨Pm_nodes, hPmn_pb, hcomp_nodes⟩ := ComputableInO.exists_mapRange (hQu.comp hid_inp)
+  obtain ⟨Pm_nodes, hPmn_pb, hcomp_nodes⟩ :=
+    ComputableInOWithOutput.exists_mapRange (hQu.comp hid_inp)
     hctx_build hcNodeOne_sp (cNJ.comp cMkNode).computes
     (fun p => designNodeFactor p * Pn_iter p) fun p t ht => by
       have ht' : t < branchQ_u p.inp := ht
@@ -1086,7 +1088,8 @@ private theorem exists_boundedIncidenceBranch_cert :
       hasPolySpace_comp (hPstg2_pb : HasPolySpace cStg2) (hPstg1_pb : HasPolySpace cStg1)
     growth_poly
       [hPstg2_pb.comp (NativeCertificate.polyBounded_length_of_space (c := cStg1) hPstg1_pb), h2sp]
-  have hcomp12 : ComputableInO (fun inp => evalDesignStage (mkDesignPair inp)) encBranchEvalInput
+  have hcomp12 :
+    ComputableInOWithOutput (fun inp => evalDesignStage (mkDesignPair inp)) encBranchEvalInput
       encNat (fun inp => K inp * P12 inp) P12 :=
     c12.computes.mono_le (fun inp => by
       change (branchr_u inp ^ branchQ_u inp + 1) * P_stg1 inp +

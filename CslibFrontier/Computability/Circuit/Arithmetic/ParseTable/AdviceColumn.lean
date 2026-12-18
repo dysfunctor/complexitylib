@@ -101,8 +101,9 @@ theorem exists_binary_column_of_marked_graph_cut_budget
     change Module.Finite L (R ⧸ span (Set.range ((fun i =>
       weightedCut (adviceForms ιF z o c w) cutExponent (ιF (a i))) ∘ eParam)))
     rwa [eParam.surjective.range_comp _]
-  obtain ⟨v, hv⟩ := exists_binary_column_of_advice_rows (Q := Q)
-    ιF B eParam basisIndex hn j P (fun i => (ho i).trans (hc i)) r hcard hvanish hfin'
+  obtain ⟨v, hv⟩ := exists_binary_column_of_advice_rows (Q := Q) ιF B eParam basisIndex hn j P
+    (fun v => ((ho _).trans (hc _)).trans (congrArg Int.cast (coeff_rename_signedPolynomial v)))
+    r hcard.le hvanish hfin'
   exact ⟨r, v, hv⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable

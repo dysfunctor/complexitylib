@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Data.Rat.Basic
 public import Mathlib.Data.ZMod.QuotientRing
 import Mathlib.Data.Int.ModEq
 import Mathlib.Data.Nat.GCD.BigOperators
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring

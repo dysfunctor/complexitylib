@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import Mathlib.Data.Nat.Size
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

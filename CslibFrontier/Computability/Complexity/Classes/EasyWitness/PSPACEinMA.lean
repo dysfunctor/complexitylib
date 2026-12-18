@@ -169,7 +169,7 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
   obtain ⟨ℓ₀, hℓ₀⟩ := hGev _ hf
   -- the coin clock of the verifier
   have hppt' := hppt
-  obtain ⟨_, k, Control, hfin, M, c₁, d₁, hreal⟩ := hppt'
+  obtain ⟨k, Control, hfin, M, c₁, d₁, hreal⟩ := hppt'.exists_halting_polyClock
   have := hfin
   -- the polynomials: bound on the inputs of the best reply, advice and reply lengths
   obtain ⟨Np, hNp⟩ : ∃ Np : Polynomial ℕ, ∀ n, Np.eval n =
@@ -225,7 +225,8 @@ theorem PSPACE_subset_MA_of_PSPACE_subset_PPoly
   refine ⟨delimit a ++ w₀, ?_, fun h q => (hρw h q).trans_eq (hρ _).symm, ?_⟩
   · rw [hℓ]
     enc_len at hw₀ ⊢
-  · rw [acceptProb_ofHistoryFun_congr M (fun S oracle s => hreal a S oracle s)
+  · rw [acceptProb_ofHistoryFun_congr M
+      (fun S oracle s => by simpa only [ProbOracleComp.runWith_map] using (hreal a S oracle s).1)
       (c * ((encBits a).length + 1) ^ d) (fun h q => G' (delimit a ++ w₀, (h, q)))
       (fun h q => bestR (a, (h, q))) (fun h q => hρw h q) hgg]
     exact hbestacc a ha

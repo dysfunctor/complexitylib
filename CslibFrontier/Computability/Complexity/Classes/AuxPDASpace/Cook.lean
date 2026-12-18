@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Cook's lower bound (`P ⊆ DetAuxPDASpace(log₂ n)`) and characterization equalities
@@ -67,7 +68,7 @@ public section
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.AuxPDA _root_.Turing.MultiTapeTM
-  _root_.Turing.MultiTapeTM.ComputableInSpace
+  _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.Tableau
   Cslib.Circuits.Boolean.Tableau.ValueGame
 
@@ -769,57 +770,58 @@ private theorem dfs_eval_correct {x : List Bool} {T : ℕ} :
 /-! ### 4. Logspace computability of `dfsMachine` components -/
 
 private theorem dfsQuery_inSpace :
-    ComputableInSpace (dfsMachine tm).query encDfsState encNat
+    ComputableInSpaceWithOutput (dfsMachine tm).query encDfsState encNat
       fun st => (encDfsState st).length := by
-  refine (ComputableInSpace.finite_cases (input := encDfsState)
+  refine (ComputableInSpaceWithOutput.finite_cases (input := encDfsState)
     (tag := fun st : DfsState => st.mode) (by space)
     (branch := fun m st => dfsQuery { st with mode := m }) fun m => ?_).of_enc_eq fun _ => rfl
   cases m <;> dsimp only [dfsQuery] <;> space
 
 private theorem dfsOp_inSpace :
-    ComputableInSpace (dfsMachine tm).pdaOp encDfsState (encFinite DetPdaOp)
+    ComputableInSpaceWithOutput (dfsMachine tm).pdaOp encDfsState (encFinite DetPdaOp)
       fun st => (encDfsState st).length :=
   (encDfsState_op_budget (budget_id (enc := encDfsState) (.refl _))).of_enc_eq fun _ => rfl
 
 private theorem dfsAccept_inSpace :
-    ComputableInSpace (dfsMachine tm).accept encDfsState encBool
+    ComputableInSpaceWithOutput (dfsMachine tm).accept encDfsState encBool
       fun st => (encDfsState st).length :=
   encDfsState_ret_budget (budget_id (enc := encDfsState) (.refl _))
 
 omit [DecidableEq State] in
 private theorem dfsStart_inSpace {α : Type} (enc : α ↪ List Bool) (D : ℕ) :
-    ComputableInSpace (fun a => dfsStart (k := k) (State := State) D (enc a).length)
+    ComputableInSpaceWithOutput (fun a => dfsStart (k := k) (State := State) D (enc a).length)
       enc encDfsState (fun a => Nat.log2 (enc a).length + 1) := by
   have hn := inputLength_inSpace enc
-  have hT : ComputableInSpace (fun a => dfsHorizon D (enc a).length) enc encNat
+  have hT : ComputableInSpaceWithOutput (fun a => dfsHorizon D (enc a).length) enc encNat
       (fun a => Nat.log2 (enc a).length + 1) := by space [dfsHorizon]
   have := outWire_inSpace (k := k) (State := State) hT hn
   space [dfsStart, dfsHorizon]
 
 private theorem dfsNext_inSpace (top : Option (Option Bool)) :
-    ComputableInSpace (fun p : DfsState × Option Bool => (dfsMachine tm).next (p.1, p.2, top))
+    ComputableInSpaceWithOutput
+      (fun p : DfsState × Option Bool => (dfsMachine tm).next (p.1, p.2, top))
       (encProd encDfsState (encSilentOption encBool)) encDfsState
       fun p => (encProd encDfsState (encSilentOption encBool) p).length := by
   let E := encProd encDfsState (encSilentOption encBool)
   have := budget_comp_linear (localNext_inSpace (tm := tm) (lc₀ := ⟨0, 0, 0, false⟩))
-    (by space : ComputableInSpace (fun p : DfsState × Option Bool =>
+    (by space : ComputableInSpaceWithOutput (fun p : DfsState × Option Bool =>
       ((⟨p.1.n, p.1.T, p.1.w, p.1.v⟩, none), p.2, false))
       E (encProd encLocalState (encProd (encSilentOption encBool) encBool)) fun p => (E p).length)
   have := budget_comp_linear (localNext_inSpace (tm := tm) (lc₀ := ⟨0, 0, 0, false⟩))
-    (by space : ComputableInSpace (fun p : DfsState × Option Bool =>
+    (by space : ComputableInSpaceWithOutput (fun p : DfsState × Option Bool =>
       ((⟨p.1.n, p.1.T, p.1.w, p.1.v⟩, none), p.2, true))
       E (encProd encLocalState (encProd (encSilentOption encBool) encBool)) fun p => (E p).length)
   have := budget_comp_linear (localUniversal_inSpace (tm := tm) (lc₀ := ⟨0, 0, 0, false⟩))
-    (by space : ComputableInSpace (fun p : DfsState × Option Bool =>
+    (by space : ComputableInSpaceWithOutput (fun p : DfsState × Option Bool =>
       (⟨p.1.n, p.1.T, p.1.w, p.1.v⟩, none)) E encLocalState fun p => (E p).length)
-  refine (ComputableInSpace.finite_cases (input := E)
+  refine (ComputableInSpaceWithOutput.finite_cases (input := E)
     (tag := fun p : DfsState × Option Bool => p.1.mode) (by space)
     (branch := fun m p => dfsNext tm ({ p.1 with mode := m }, p.2, top))
     fun m => ?_).of_enc_eq fun _ => rfl
   cases m with
   | descend =>
     dsimp only [dfsNext]
-    refine (by space : ComputableInSpace (fun p : DfsState × Option Bool =>
+    refine (by space : ComputableInSpaceWithOutput (fun p : DfsState × Option Bool =>
       if p.1.o.isSome then { p.1 with ret := p.1.o.getD false, mode := .retMode, op := .stay }
       else
         let nxt := (localMachine tm ⟨0, 0, 0, false⟩).next
@@ -967,7 +969,7 @@ private theorem AuxPDASpace_log_subset_P : AuxPDASpace enc Nat.log2 ⊆ P enc :=
 halting deterministic auxiliary pushdown automaton in `O(log n)` work space. -/
 private theorem P_subset_DetAuxPDASpace_log : P enc ⊆ DetAuxPDASpace enc Nat.log2 := by
   intro A hA
-  obtain ⟨e, c₁, c₂, s, k, State, hfin, tm, htm⟩ := mem_P_iff_exists_mem_DTIME.mp hA
+  obtain ⟨e, c₁, c₂, k, State, hfin, tm, htm⟩ := mem_P_iff_exists_mem_DTIME.mp hA
   classical
   let := Fintype.ofFinite State
   set D := e + (c₁ + c₂) + 1

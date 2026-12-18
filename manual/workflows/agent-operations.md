@@ -150,7 +150,10 @@ verdict was posted before 2026-12-14; `python3 -B scripts/proof_lengths.py --bas
 them. When a restack keeps
 an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
 
-A dependency upgrade lands under a queue freeze, through the queue with `--jump`; while it waits,
+A dependency upgrade PR into `main` (from a same-repo branch such as `bump/next`) stays on the
+ordinary PR runner while restoring `bump/next`'s published cache (as does its merge-queue build),
+and lands under a queue freeze started before the final catch-up merge, through the queue with
+`--jump`; while it waits,
 `python3 scripts/validate_bump.py <PR> <head>` checks its head on current `main` locally and
 reports the commit, head and tree it checked, changing nothing on GitHub
 ([Landing a pin bump](../../policy/build-and-files.md#landing-a-pin-bump)).
@@ -178,9 +181,9 @@ moved and closed PRs. A non-author rechecks discussion and remaining holds befor
 `queue_pr.py`. Omit `--wait` for one probe. Exit 0 means the mapping was readable and the held
 heads were reported, 1 means it was unavailable and 2 means the check could not complete.
 
-Merge `main` into an approved PR only when it conflicts, needs a change on `main` to pass CI, or a lower stacked PR has landed; the merge queue already tests each PR on top of the current `main`. GitHub declines any push to the branch of a PR still in the merge queue, even when its entry is unmergeable, so whoever restacks a queued PR first removes it with **Remove from queue** on the PR page or the `dequeuePullRequest` command in [Restacks](../../AGENTS.md#restacks). Dequeueing merges nothing; a non-author queues the new head again under the rules below. After such a restack, `python3 scripts/check_restack.py <approved head> <new head>`, run from a checkout of current `origin/main` after `git fetch origin`, replays the approved change onto the new head's `main` and compares the result with the new head. For a PR approved while stacked on another branch, add `--approved-base <lower head at approval>`, even when the approved head had also merged a newer `main` than that head: the script then replays from the merge of the two, so `main`'s changes are not counted as the PR's own. When the replay and the new head match and CI passes, the approval carries over: post the result line, and the non-author who queues the new head reruns the command it names. Otherwise review the paths and diffs it prints. When the only conflicts are in the `mk_all` aggregates, `references.bib` or `manual/sources.md`, `python3 scripts/restack_mechanical.py <PR> --approved-head <approved head>` checks that the head is the approved change, merges with the drivers, writes the aggregates as `lake exe mk_all` would and runs this check, without running the PR's code, then prints the final check result and the `queue_pr.py` command for after CI. Report the unprefixed final result line. Output marked `approval pre-check` only verifies the existing head. It refuses any other conflict, pushes only with `--push` (and only if the check passes and the branch has not moved), and never queues or comments. When a hand restack shifts `#L` declaration anchors in maintained `manual/` pages, `python3 scripts/check_operator_manual.py --fix-anchors` repoints unambiguous `[Ns.name](File.lean#Ln)` headers before re-checking. See [Restacks](../../AGENTS.md#restacks).
+Merge `main` into an approved PR only when it conflicts, needs a change on `main` to pass CI, or a lower stacked PR has landed; the merge queue already tests each PR on top of the current `main`. GitHub declines any push to the branch of a PR still in the merge queue, even when its entry is unmergeable, so whoever restacks a queued PR first removes it with **Remove from queue** on the PR page or the `dequeuePullRequest` command in [Restacks](../../AGENTS.md#restacks). Dequeueing merges nothing; a non-author queues the new head again under the rules below. After such a restack, `python3 scripts/check_restack.py <approved head> <new head>`, run from a checkout of current `origin/main` after `git fetch origin`, replays the approved change onto the new head's `main` and compares the result with the new head. For a PR approved while stacked on another branch, add `--approved-base <lower head at approval>`, even when the approved head had also merged a newer `main` than that head: the script then replays from the merge of the two, so `main`'s changes are not counted as the PR's own. When the replay and the new head match and CI passes, the approval carries over: post the result line, and the non-author who queues the new head reruns the command it names. Otherwise review the paths and diffs it prints. When the only conflicts are in the `mk_all` aggregates, `references.bib`, `manual/sources.md`, `manual/programs-crypto-and-probability/assumptions.md` or `scripts/reduction_witnesses_baseline.json`, `python3 scripts/restack_mechanical.py <PR> --approved-head <approved head>` checks that the head is the approved change, merges with the drivers, writes the aggregates as `lake exe mk_all` would and runs this check, without running the PR's code, then prints the final check result and the `queue_pr.py` command for after CI. Report the unprefixed final result line. Output marked `approval pre-check` only verifies the existing head. It refuses any other conflict, pushes only with `--push` (and only if the check passes and the branch has not moved), and never queues or comments. When a hand restack shifts `#L` declaration anchors in maintained `manual/` pages, `python3 scripts/check_operator_manual.py --fix-anchors` repoints unambiguous `[Ns.name](File.lean#Ln)` headers before re-checking. See [Restacks](../../AGENTS.md#restacks).
 
-A restack that only merges entries of `references.bib` or `manual/sources.md` needs no fresh review once `check_restack.py` reports it identical.
+A restack that only merges entries of `references.bib`, `manual/sources.md`, `manual/programs-crypto-and-probability/assumptions.md` or `scripts/reduction_witnesses_baseline.json` needs no fresh review once `check_restack.py` reports it identical.
 
 ## Record evidence at the level of the claim
 
@@ -241,7 +244,12 @@ root when its number is also included. Recheck the live head and discussion and 
 
 The report also lists PRs approved at their exact current head (an approving review of that commit
 or a verdict line naming it) whose required checks passed, that GitHub reports mergeable, that are
-based on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued. It
+based on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued.
+**Primary-source checks needed** surfaces open, non-draft, unqueued PRs carrying an active `HOLD`
+for a separate non-author or outside-fleet primary-source check—showing PR, author login, head
+SHA, hold owner/expiry, status (`only blocker` vs. other blockers), and reason—so outside fleets
+can filter `author != <login>` without digging through generic holds; `python3 scripts/tender_report.py --source-checks`
+prints only that queue (or its JSON with `--json`) and skips unrelated checks to save REST calls. It
 separates those that need a person to read the thread: free-text hold wording or a request for
 human review, any mention of queueing, sequencing or waiting after the approval (such as another
 coordinator's note that it will verify a restack before queueing), an expired unswept `HOLD`, a

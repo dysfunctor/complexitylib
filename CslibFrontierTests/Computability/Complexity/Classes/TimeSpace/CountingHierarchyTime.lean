@@ -144,11 +144,11 @@ example : [false] ∉ nonemptyStartsTrue := by simp [nonemptyStartsTrue]
 /-- `nonemptyStartsTrue` belongs to `MajKTIME (k + 1) encBits ((n + 1) ^ d)` for all `k, d`. -/
 theorem nonemptyStartsTrue_mem_MajKTIME_succ (k d : ℕ) :
     nonemptyStartsTrue ∈ MajKTIME (k + 1) encBits (fun n => (n + 1) ^ d) := by
-  have hhead : ComputableInO (fun p : List Bool × List Bool => p.1.headD false)
+  have hhead : ComputableInOWithOutput (fun p : List Bool × List Bool => p.1.headD false)
       (encProd encBits encBits) encBool
       (fun p => (encProd encBits encBits p).length)
       (fun p => (encProd encBits encBits p).length) := by
-    have h1 : ComputableInO (fun x : List Bool => x.headD false) encBits encBool
+    have h1 : ComputableInOWithOutput (fun x : List Bool => x.headD false) encBits encBool
         (fun x => x.length) (fun x => x.length) := by
       let tr : Transducer Bool (Option Bool) :=
         ⟨Option.none,
@@ -173,8 +173,8 @@ theorem nonemptyStartsTrue_mem_MajKTIME_succ (k d : ℕ) :
                 | cons _ _ ih => simp [tr, Transducer.run_cons, ih]
               simp only [encBool_apply, encBits_apply, List.headD_cons, Transducer.run_cons,
                 tr, hrun b xs, List.append_nil]
-      exact (ComputableInO.of_linear hdeg).mono 1 (fun _ => by simp) fun _ => by simp
-    have hc := h1.comp (ComputableInO.fst encBits encBits)
+      exact (ComputableInOWithOutput.of_linear hdeg).mono 1 (fun _ => by simp) fun _ => by simp
+    have hc := h1.comp (ComputableInOWithOutput.fst encBits encBits)
     refine hc.mono 4 (fun p => ?_) (fun p => ?_) <;>
       · have hlen : (encProd encBits encBits p).length = 2 * p.1.length + 1 + p.2.length := by
           rw [length_encProd, encBits_apply, encBits_apply]

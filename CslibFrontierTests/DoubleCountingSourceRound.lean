@@ -53,14 +53,16 @@ private def mixedFinish : Option Bool ⊕ Bool → Option Bool := Sum.elim id so
 
 private def tieRound := machine context mixedReply mixedStart mixedFinish
 
-open ComputableInSpace NondeterministicQueryMachine in
+open ComputableInSpaceWithOutput NondeterministicQueryMachine in
 /-- The round's native transition combines the two steps using the same read and selector. -/
 example
-    (hentry : ComputableInSpace (fun q : State => mixedStart q.context (request q)) encState
+    (hentry :
+      ComputableInSpaceWithOutput (fun q : State => mixedStart q.context (request q)) encState
       (encSum (encSilentOption encBool) encBool) fun q => (encState q).length) :
     let encCallback := encSum (encSilentOption encBool) encBool
     let encStep := encProd (encMachineState (Option Bool ⊕ Bool) encCallback) encReadChoice
-    ComputableInSpace tieRound.next encStep (encMachineState (Option Bool ⊕ Bool) encCallback)
+    ComputableInSpaceWithOutput tieRound.next encStep
+      (encMachineState (Option Bool ⊕ Bool) encCallback)
       fun p => (encStep p).length := by
   have hfinish := sumElim (of_inO (ComputableInDegree.id' (enc := encSilentOption encBool)).inO_one)
     (budget_optionSome (of_inO (ComputableInDegree.id' (enc := encBool)).inO_one))
@@ -213,13 +215,13 @@ example : scalarRound.HaltsWithin [] (roundClock context.size 0) :=
   Turing.DoubleCounting.SourceRound.haltsWithin context reply start id [] 0 (fun _ _ _ _ => rfl)
 
 example :
-    ComputableInSpace (entry (τ := Option Bool)) encContext
+    ComputableInSpaceWithOutput (entry (τ := Option Bool)) encContext
       (encMachineState (Option Bool) (encSilentOption encBool))
         (fun ctx => (encContext ctx).length) :=
   entry_inSpace _
 
 example :
-    ComputableInSpace (answer (τ := Option Bool))
+    ComputableInSpaceWithOutput (answer (τ := Option Bool))
       (encMachineState (Option Bool) (encSilentOption encBool))
       (encSilentOption Turing.DoubleCounting.encRoundUpdate)
       (fun q => (encMachineState (Option Bool) (encSilentOption encBool) q).length) :=
@@ -240,7 +242,7 @@ private def allMembers (_ : Context) (_ : Request) : Option Bool := some true
 private theorem nativeRoutines :
     Nonempty (NondeterministicQueryMachine.Routines (machine context reply allMembers id)
       (fun _ : Bool => entry context) encBool (fun _ => 1)) := by
-  open ComputableInSpace in
+  open ComputableInSpaceWithOutput in
   refine exists_routines encBool (encSilentOption encBool) context reply allMembers id
     (fun _ => context) (fun _ => 1) ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · exact constZero context |>.mono_le (fun _ => by decide)

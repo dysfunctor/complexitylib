@@ -61,7 +61,7 @@ example : thresholdCount ⟨1, [[(7, false)]]⟩ 1 = 2 ∧
 
 -- The whole native counter, specialized to the checked nontrivial count.
 example : ∃ (count : Query → ℕ) (A e b : ℕ), count ⟨sample, 3⟩ = 6 ∧
-    ComputableInO count encQuery encNat
+    ComputableInOWithOutput count encQuery encNat
       (fun q => 2 ^ (A * (workSize q.inst + 1) / Nat.sqrt (Nat.log 2 (workSize q.inst + 2))) *
         ((encQuery q).length + 1) ^ e)
       (fun q => ((encQuery q).length + 1) ^ b) := by

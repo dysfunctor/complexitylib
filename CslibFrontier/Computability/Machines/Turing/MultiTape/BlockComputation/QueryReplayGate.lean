@@ -31,7 +31,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Gate
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Positive and negative input-origin parts and the expected direction of every head. -/
 structure Context (k : ℕ) where
@@ -91,26 +91,30 @@ end
 
 /-- The original-input query is delegated to the active replay configuration. -/
 theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).query encState encNat (fun a => (encState a).length) := by
+    ComputableInSpaceWithOutput (machine M e).query encState encNat
+      (fun a => (encState a).length) := by
   have := QueryReplay.machine_query_inSpace M
   space [machine]
 
 /-- One replay step retains its context and charges the full current runtime storage. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+    ComputableInSpaceWithOutput (machine M e).next
+      (encProd encState (encSilentOption encBool)) encState
       (fun a => (encProd encState (encSilentOption encBool) a).length) := by
   have := QueryReplay.machine_next_inSpace M
   space [machine]
 
 /-- The gate remains silent until its final serialized result. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+    ComputableInSpaceWithOutput (machine M e).emit
+      (encProd encState (encSilentOption encBool)) encBits
       (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   budget_const []
 
 /-- Stopping depends on the actual replay duration counter. -/
 theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).halted encState encBool (fun a => (encState a).length) := by
+    ComputableInSpaceWithOutput (machine M e).halted encState encBool
+      (fun a => (encState a).length) := by
   have := QueryReplay.machine_halted_inSpace M
   space [machine]
 
@@ -118,7 +122,8 @@ open scoped Motion Encoding.NativeEncode in
 /-- Final output charges motion verification, result extraction and both serialization tags.
 The retained windows pay for FAIL as well as success; no callee output stream is stored. -/
 theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) := by
+    ComputableInSpaceWithOutput (machine M e).finish encState encBits
+      (fun a => (encState a).length) := by
   have := Motion.valid_inSpace (k := k) (Q := Q)
   have := rawResult_inSpace (k := k) (Q := Q)
   have := Encoding.NativeEncode.serialize_bits_inSpace (k := k) e

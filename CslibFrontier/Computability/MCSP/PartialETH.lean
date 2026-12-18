@@ -1581,9 +1581,9 @@ private theorem computableInPolyTime_ilangoRawFromFuel :
   fun_prop
 
 private theorem computableInO_twoPow :
-    ComputableInO (fun m : ℕ => 2 ^ m) encUnary encUnary
+    ComputableInOWithOutput (fun m : ℕ => 2 ^ m) encUnary encUnary
       (fun m => 2 ^ (2 * m)) (fun m => 2 ^ (2 * m)) := by
-  refine ComputableInO.unary_two_pow.mono 2 (fun m => ?_) (fun m => by nat_log)
+  refine ComputableInOWithOutput.unary_two_pow.mono 2 (fun m => ?_) (fun m => by nat_log)
   have : (m + 1) * 2 ^ m ≤ 2 * 2 ^ (2 * m) := by nat_log
   omega
 
@@ -1634,19 +1634,19 @@ private theorem ilangoReduction_time_bound (d₁ d₂ : ℕ) (G : BipartitePermu
 (`PartialMCSP.enc`) [Ilango2020FOCS, Section III.B, p. 428; ECCC TR20-183, Section 3, Theorem 11,
 pp. 20–21]. -/
 theorem exists_computableInO_ilangoReduction :
-    ∃ C D : ℕ, ComputableInO ilangoReduction
+    ∃ C D : ℕ, ComputableInOWithOutput ilangoReduction
       encBipartitePermutationGraph PartialMCSP.enc
       (fun G => 2 ^ (C * G.n) * ((encBipartitePermutationGraph G).length + 1) ^ D)
       (fun G => 2 ^ (C * G.n) * ((encBipartitePermutationGraph G).length + 1) ^ D) := by
   obtain ⟨d₁, _, hd₁⟩ := computableInPolyTime_sixMulFst.exists_degree
   obtain ⟨d₂, _, hd₂⟩ := computableInPolyTime_ilangoRawFromFuel.exists_degree
-  have hId : ComputableInO (fun G : BipartitePermutationGraph => G)
+  have hId : ComputableInOWithOutput (fun G : BipartitePermutationGraph => G)
       encBipartitePermutationGraph encBipartitePermutationGraph
       (fun G => (encBipartitePermutationGraph G).length)
       (fun G => (encBipartitePermutationGraph G).length) :=
-    ComputableInO.of_eq (encIn := encBipartitePermutationGraph)
+    ComputableInOWithOutput.of_eq (encIn := encBipartitePermutationGraph)
       (encMid := encBipartitePermutationGraph) fun _ => rfl
-  have hFuel : ComputableInO (fun G : BipartitePermutationGraph => 2 ^ (6 * G.n))
+  have hFuel : ComputableInOWithOutput (fun G : BipartitePermutationGraph => 2 ^ (6 * G.n))
       encBipartitePermutationGraph encUnary
       (fun G => ((encBipartitePermutationGraph G).length + 1) ^ d₁ + 2 ^ (2 * (6 * G.n)))
       (fun G => ((encBipartitePermutationGraph G).length + 1) ^ d₁ + 2 ^ (2 * (6 * G.n))) :=

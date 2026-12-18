@@ -314,7 +314,8 @@ private theorem exists_time_le (hg : ComputableInPolyTime g encUnary encUnary)
     (hΛm : ∀ n, M.coinLen n ≤ 2 ^ Λ n) {cΛ eΛ : ℕ}
     (hΛle : ∀ n, Λ n ≤ cΛ * (Nat.log 2 n + 1) ^ eΛ) :
     ∃ (T' S' : List Bool × List Bool → ℕ),
-      ComputableInO (fun a : List Bool × List Bool => (derandomizer M V g Λ).accepts a.1 a.2)
+      ComputableInOWithOutput
+        (fun a : List Bool × List Bool => (derandomizer M V g Λ).accepts a.1 a.2)
         encWordCert encBool T' S' ∧
       ∃ C k : ℕ, ∀ w c : List Bool, c.length = (derandomizer M V g Λ).certLength w →
         T' (w, c) ≤ C * 2 ^ (Nat.log 2 w.length + 1) ^ k := by

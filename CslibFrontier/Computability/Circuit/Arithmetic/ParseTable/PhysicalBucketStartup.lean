@@ -132,17 +132,16 @@ theorem serializedInputCode_exec {h low t r k w m : ℕ} (v : Position h) (hv : 
     let payload := inputWords head v arcs covers start slice bits
     let words := payload ++ ProgramTape.words p
     Fits m (fixedAt + 2 * (h + low)) → Fits m (words.length + 1) →
-    (∀ i, Fits m (head i)) → Fits m (2 ^ (h + low)) → Fits m (r + 2) → k ≤ m → w + 1 ≤ m →
+    Fits m (2 ^ (h + low)) → Fits m (r + 2) → k ≤ m → w + 1 ≤ m →
     Fits m (Chronological.Arithmetic.budget w) → Fits m (2 ^ k) → Fits m 13 →
-    (∀ ins ∈ p, FitsFields m (fields (some ins))) →
     ∃ y, ExecWithin m serializedInputCode (Data.init words) y
         (3877 + serializedTicks v low t r k w advice.length) ∧
       y.mem = (Data.init words : Data 1938).mem ∧ y.regs inputVerdict ≤ 1 ∧
       y.regs inputVerdict = (Clock.physicalNetwork (Clock.literals h low t advice)
         (Clock.length_literals advice cover) cmp control alu p start BucketTerminal.haltOne).tensor
           v bits := by
-  intro slice fixedAt tape L dispatch head payload words room packet hHead timeFit rFit kFit
-    wFit budget twoFit smallFit hFields
+  intro slice fixedAt tape L dispatch head payload words room packet timeFit rFit kFit
+    wFit budget twoFit smallFit
   let mem := (Data.init words : Data 1936).mem
   let x := initialWith dispatch v low t r k inputBase fixedAt tape advice mem
     offsetScratch columnScratch eventScratch memoryScratch
@@ -153,7 +152,6 @@ theorem serializedInputCode_exec {h low t r k w m : ℕ} (v : Position h) (hv : 
   have hLength : 1936 ≤ words.length := by
     rw [List.length_append]
     exact hLengthPayload.trans (Nat.le_add_right ..)
-  have hInputs := inputWords_program_fits head v arcs covers start slice bits p packet hHead hFields
   have regs (i : Fin 1936) : x.regs i = words.getD i.val 0 := by
     rw [List.getD_append _ _ _ _ (i.isLt.trans_le hLengthPayload), inputWords_header]
     exact congrFun (initial_regs_with dispatch v low t r k inputBase fixedAt tape advice
@@ -163,7 +161,7 @@ theorem serializedInputCode_exec {h low t r k w m : ℕ} (v : Position h) (hv : 
   obtain ⟨y, hy, hym, hyb, hyv⟩ := serialized_exec v hv cmp control alu p advice cover dense
     start arcs covers offsetScratch columnScratch eventScratch memoryScratch bits room packet
       timeFit rFit kFit wFit budget twoFit smallFit
-  obtain ⟨out, run, view⟩ := hy.with_inputPrefix words hInputs hLength packet regs memory
+  obtain ⟨out, run, view⟩ := hy.inputPrefix_seq_rename words hLength packet regs memory
   have hOut : out.regs inputVerdict = y.regs verdict := congrFun (congrArg Data.regs view) verdict
   exact ⟨out, run, (congrArg Data.mem view).trans hym, hOut.symm ▸ hyb, hOut.trans hyv⟩
 

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Foundations.Data.List.FlatMapPositions
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 
@@ -150,6 +151,21 @@ theorem csrOffset_mono {N : ℕ} (adj : Fin N → List (Fin N)) {a b : ℕ} (hab
   unfold csrOffset
   rw [← h, List.map_append, List.sum_append]
   exact Nat.le_add_right _ _
+
+/-- Look up a row-dependent payload stored in CSR order. The same slot can index
+both the endpoint array and a parallel array of edge labels. -/
+theorem getElem?_csrOffset {N : ℕ} {α : Type*} (adj : Fin N → List (Fin N))
+    (label : Fin N → Fin N → α) (u : Fin N) (k : ℕ) (hk : k < (adj u).length) :
+    ((List.finRange N).flatMap fun v => (adj v).map (label v))[csrOffset adj u.val + k]? =
+      some (label u (adj u)[k]) := by
+  let row (v : Fin N) := (adj v).map (label v)
+  have hi : u.val < (List.finRange N).length := by simp
+  have hj : k < (row (List.finRange N)[u.val]).length := by simpa [row] using hk
+  have hlen : (((List.finRange N).take u.val).flatMap row).length = csrOffset adj u.val := by
+    simp [row, csrOffset, List.length_flatMap]
+  rw [← hlen, List.getElem?_eq_getElem (List.flatMap_prefix_add_lt _ row hi hj),
+    List.getElem_flatMap_prefix_add _ row hi hj]
+  simp [row]
 
 /-- Every edge slot `csrOffset adj u + k` (`k < (adj u).length`) lies below the total arc count
 `csrOffset adj N`. -/

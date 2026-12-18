@@ -153,7 +153,7 @@ theorem buildTraceCheck_spec {s : DagState} (hV : s.Valid) (d a w : ℕ) :
     (Formula.const (n := 2 ^ d * r) true).toCircuit.code)).2
   obtain ⟨e6, v6, hadj⟩ := push_with_extension <|
     push_balanced v5 (.adjacentRow (2 ^ d) a w)
-      (fun t : Fin (2 ^ d) => (Probe.AdjacentCode.rowFormula a w t).toCircuit)
+      (fun t : Fin (2 ^ d) => (Probe.rowCheck a w t).toCircuit)
       (e5.has v4.1 hop) hunit (AugFamily.member_adjacentRow_eq (2 ^ d) a w)
   set s6 := (s5.push (.balanced (2 ^ d * r) op unit (2 ^ d) (.adjacentRow (2 ^ d) a w))).1
   set adj := (s5.push (.balanced (2 ^ d * r) op unit (2 ^ d) (.adjacentRow (2 ^ d) a w))).2

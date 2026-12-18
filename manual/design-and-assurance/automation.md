@@ -24,9 +24,9 @@ obligations they cannot prove as goals; their references say which.
 | `ppt`, `ppt [f, g]` | `Tactic.PPT` | `IsPPTOn`, `IsPPT`, `IsOraclePPTOn`, `IsOraclePPT` | [Named certificates](#named-certificates-and-polynomial-time), [other resource predicates](#other-resource-predicates) |
 | `@[program_certificate h*]` (attribute) | `Tactic.PolyTime.Init` | registers a certificate for `polytime`, `logspace` and `ppt` | [Named certificates](#named-certificates-and-polynomial-time) |
 | `logspace` | `Tactic.LogSpace` | `ComputableInLogSpace f encIn encOut` | [Other resource predicates](#other-resource-predicates), [checked clients](../../CslibFrontierTests/LogSpaceTactic.lean) |
-| `space`, `space [f]` | `Tactic.Space` | `ComputableInSpace f encIn encOut S`, with an explicit budget `S`, including finite values, decidable conditions and Boolean connectives | [Choose a model](../workflows/choosing-models.md#write-the-contract-before-the-proof) |
+| `space`, `space [f]` | `Tactic.Space` | `ComputableInSpaceWithOutput f encIn encOut S`, with an explicit budget `S`, including finite values, decidable conditions and Boolean connectives | [Choose a model](../workflows/choosing-models.md#write-the-contract-before-the-proof) |
 | `degree` | `Tactic.Degree` | `ComputableInDegree f encIn encOut d e` | [Preserve explicit polynomial degrees](#preserve-explicit-polynomial-degrees) |
-| `fun_prop` (Mathlib) | `Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists` | `ComputableInO f encIn encOut T S` | [Assemble joint time and space bounds](#assemble-joint-time-and-space-bounds) |
+| `fun_prop` (Mathlib) | `Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists` | `ComputableInOWithOutput f encIn encOut T S` | [Assemble joint time and space bounds](#assemble-joint-time-and-space-bounds) |
 | `option_match_to_elim` | `Tactic.OptionMatch` | any goal with an option match, before resource automation | [Rewrite option matches](#rewrite-option-matches-before-resource-automation) |
 | `growth_poly`, `growth_poly [h]` | `Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation` | `PolyBounded size cost`, `Cslib.PolynomiallyBounded p` | [Composing polynomial resource envelopes](../machines-and-classes/native-and-resources.md#composing-polynomial-resource-envelopes) |
 | `bigO` (scoped, `Turing.MultiTapeTM`) | `Computability.Machines.Turing.MultiTape.Complexity.BigOLe` | `u ≼ v` (`BigOLe`) | [Source docstring](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/BigOLe.lean#L123) |
@@ -87,8 +87,8 @@ simp sets `wram_simps` (used by `wram_exec` and `wram_simp`), `cp_simps` (used b
 ## Assemble joint time and space bounds
 
 Import `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists`
-and work in `Turing.MultiTapeTM`. Build one `ComputableInO` certificate for the whole
-function with `fun_prop`, then use `ComputableInO.mono` to compare its assembled time and
+and work in `Turing.MultiTapeTM`. Build one `ComputableInOWithOutput` certificate for the whole
+function with `fun_prop`, then use `ComputableInOWithOutput.mono` to compare its assembled time and
 space bounds with the desired bounds. Keep the input and output encodings explicit. The
 complete [FunPropLists clients](../../CslibFrontierTests/Machines/Turing/MultiTape/FunPropLists.lean)
 show this pattern for a list operation, finite tests, a binary-number branch and options,
@@ -104,7 +104,7 @@ intermediate values; it is not an uncharged-output or scratch-only convention.
 Tests against a fixed finite value (`decideEq'`) and binary zero (`natIsZero'`) retain the
 tested computation's premise bounds. Testing a computed list with `isEmpty'` instead adds
 that list's encoded length to both time and space. For equality of two computed values,
-enable `ComputableInO.eq'` locally as a `fun_prop` rule when needed. It adds the explicit
+enable `ComputableInOWithOutput.eq'` locally as a `fun_prop` rule when needed. It adds the explicit
 time term `(La + 1) * (La + Lb + 1)`, where `La` and `Lb` are their encoded lengths, and
 the encoded-pair space charge to the premise bounds. It is deliberately not a global rule,
 so cheaper constant-test rules remain available.
@@ -143,7 +143,7 @@ The new option-elimination and list-head rules apply at `1 1` and require an inh
 the tactic may solve other degrees only when the imported rules and arithmetic permit it.
 Finite-enumeration matches, dependent matches and missing callback or loop-growth certificates
 still need explicit reasoning. Use `polytime` when the contract needs only an unspecified
-polynomial; use `fun_prop` with explicit bounds for `ComputableInO`.
+polynomial; use `fun_prop` with explicit bounds for `ComputableInOWithOutput`.
 
 ## Named certificates and polynomial time
 
@@ -183,16 +183,16 @@ Import [`CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTi
 ## Rewrite option matches before resource automation
 
 Import `CslibFrontier.Tactic.OptionMatch` to use `option_match_to_elim`. For a
-`ComputableInO` goal, also import
+`ComputableInOWithOutput` goal, also import
 `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option`; that module
-registers `ComputableInO.optionElimWithInput` with `fun_prop`. The
+registers `ComputableInOWithOutput.optionElimWithInput` with `fun_prop`. The
 [complete checked client](../../CslibFrontierTests/OptionMatch.lean) gives both imports, local
 context and an example with explicit time and space bounds.
 
 Unfold a local wrapper to expose its option match, run `option_match_to_elim`, then use
 `fun_prop` to assemble the available certificates. The tactic rewrites the goal to
 `Option.elim` using a checked equality proof; it does not prove the branch computations
-efficient. In the quantitative client, `ComputableInO.mono` leaves separate time and space
+efficient. In the quantitative client, `ComputableInOWithOutput.mono` leaves separate time and space
 comparisons, discharged from the encodings. Supply missing callback certificates and prove
 those remaining inequalities. The migrated
 [checker proof](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Counting/Checker.lean),

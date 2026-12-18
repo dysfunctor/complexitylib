@@ -79,7 +79,8 @@ register_result "vyas-williams-io-advice-time-hierarchy" where
     (DTIME and DTIMEWithAdvice using input-first encWithAdvice = encProd encBits encBits) \
     against slice-inhabited InfinitelyOften encBits. Quantifies over {t T J α β : ℕ → ℕ} (with \
     no n ≤ t n hypothesis), assuming TimeConstructible J with ∀ c₁ c₂, ∀ᶠ n, c₁ * t n + c₂ ≤ \
-    J n, ComputableInO unary computability of α and β within O(n + α n + β n), Tendsto β atTop \
+    J n, ComputableInOWithOutput unary computability of α and β within O(n + α n + β n), \
+      Tendsto β atTop \
     atTop, ∀ᶠ n, dyadicBlockExp (α n) (β n) ≤ n, and T n eventually dominating (α n + β n + 2) \
     * 2 ^ (α n + β n) * (n + (α n + β n + 2) ^ k + (β n + 1) ^ k * ((J n + 1) * (Nat.log 2 \
     (J n + 1) + 1))). Oracle-relativized TIME^A separations of Theorem 1 are not formalized \

@@ -22,10 +22,10 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.Encoding
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Compute the complete block-value width in space linear in the actual binary block width. -/
-theorem width_inSpace (k s : ℕ) : ComputableInSpace (width k s) encNat encNat
+theorem width_inSpace (k s : ℕ) : ComputableInSpaceWithOutput (width k s) encNat encNat
     (fun b => (encNat b).length) := by
   have := natSize
   space [width, payloadBits, windowBits]

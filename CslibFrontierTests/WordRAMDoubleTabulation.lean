@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
+import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for Word-RAM Double Tabulation (`DoubleTabulation.lean`)
@@ -39,18 +40,20 @@ open scoped ENNReal
 
 /-- Concrete top-level table `T₁ : DoubleTabTopSeed 2 2 2` for symbolic execution test. -/
 def testTopSeed : DoubleTabTopSeed 2 2 2 :=
-  fun i j ch => ⟨(i.val + 2 * j.val + ch.val) % 4, Nat.mod_lt _ (by decide)⟩
+  fun i j ch =>
+    ⟨((if i = j then ch.val else 2 * ch.val) + i.val + 2 * j.val) % 4,
+      Nat.mod_lt _ (by decide)⟩
 
 /-- Concrete bottom-level table `T₂ : DoubleTabBotSeed 2 2 3` for symbolic execution test. -/
 def testBotSeed : DoubleTabBotSeed 2 2 3 :=
-  fun j y => ⟨(3 * j.val + y.val + 1) % 8, Nat.mod_lt _ (by decide)⟩
+  fun j y => ⟨((1 + 2 * j.val) * y.val) % 8, Nat.mod_lt _ (by decide)⟩
 
 /-- Initial machine state on `Data 12` storing `testTopSeed` at `[0, 16)` and `testBotSeed` at
-`[16, 24)`, with `reg 0 = 0` (`base`) and `reg 1 = 9` (`u : Fin 16`). -/
-def testEvalInitData : Data 12 where
+`[16, 24)`, with `reg 0 = 0` (`base`) and `reg 1 = u`. -/
+def testEvalInitData (u : Fin 16) : Data 12 where
   regs
     | 0 => 0
-    | 1 => 9
+    | 1 => u.val
     | _ => 0
   mem a :=
     if h1 : a < 16 then
@@ -66,47 +69,65 @@ def testEvalInitData : Data 12 where
       (testBotSeed j y).val
     else 0
 
-/-- Symbolic execution of `evalCode 2 2 2` on `testEvalInitData` produces the exact output of
-`doubleTabHash 2 2 2 16 3 testTopSeed testBotSeed ⟨9, _⟩`. -/
+/-- The reversed base-4 digit pairs of keys 9 and 6 give different nonzero answers.
+The top tuples are `(0, 1)` and `(1, 2)`, and the second bottom row triples its input. -/
 theorem evalCode_concrete_matches_doubleTabHash :
-    ((evalCode 2 2 2).eval 64 100 testEvalInitData).map (fun y => y.1.regs 2) =
-      some (doubleTabHash 2 2 2 16 3 testTopSeed testBotSeed ⟨9, by decide⟩).val := by
-  decide
+    let run := fun u => ((evalCode 2 2 2).eval 64 100 (testEvalInitData u)).map
+      (fun y => y.1.regs 2)
+    let hash := doubleTabHash 2 2 2 16 3 testTopSeed testBotSeed
+    run 9 = some (hash 9).val ∧ (hash 9).val = 3 ∧
+    run 6 = some (hash 6).val ∧ (hash 6).val = 7 := by
+  dsimp only
+  exact ⟨by decide, by decide, by decide, by decide⟩
 
-/-- Concrete non-vacuity check for `obliviousSequenceImpl` at `w = 64`, `base = 0`,
-`c = 2`, `d = 2`, `b = 2`, `U = 16`, `M = 3`, `k = 2`. -/
+/-- Two epochs, with up to two keys each. The eight-character failure bound at `b = 8` gives
+a total disagreement budget strictly less than one. Both basis lifts preserve their costs. -/
 theorem obliviousSequenceImpl_nonvacuous :
     let ops : List (HashFamily.Op 16) := [.eval 1, .eval 2, .resample, .eval 3]
     let x₀ : Data 17 := Data.init []
-    ∃ (hU : 16 ≤ 2 ^ (2 * 2))
-      (hfit_space : Fits 64 (0 + space 2 2 2))
-      (hfit_pow_b : Fits 64 (2 ^ 2))
+    ∃ (hU : 16 ≤ 2 ^ (1 * 8))
+      (hfit_space : Fits 64 (0 + space 1 8 8))
+      (hfit_pow_b : Fits 64 (2 ^ 8))
       (hfit_pow_M : Fits 64 (2 ^ 3))
       (hfit_keys : ∀ u : Fin 16, Fits 64 u.val),
       let H := impl (M := 3) hfit_space hfit_pow_b hfit_pow_M hfit_keys
       let O := obliviousSequenceImpl (k := 2) hU hfit_space hfit_pow_b hfit_pow_M hfit_keys
+      let Hstd := implStandard (M := 3) hfit_space hfit_pow_b hfit_pow_M hfit_keys
+      let Ostd := obliviousSequenceImplStandard (k := 2) hU hfit_space hfit_pow_b hfit_pow_M
+        hfit_keys
+      Hstd.evalSteps = evalSteps 1 8 ∧ Ostd.initTime = O.initTime ∧
+      (HashFamily.epochCount ops : ℝ≥0∞) * doubleTabFailureProb 1 8 8 2 < 1 ∧
       ∃ (ν₀ : PMF (LatentState O.Latent (Data 17)))
         (ν_final : PMF (SeqOutcome O.Latent (@HashFamily.Result 16 (2 ^ 3)) (Data 17)))
         (T_ops : ℝ≥0∞),
         ExecCodeDist 64 H.subroutineCode.initFresh x₀ (ν₀.map LatentState.data) O.initTime ∧
         O.Steps ops (ν₀.map SeqOutcome.ofLatentState) ν_final T_ops ∧
         (∀ t ∈ ν_final.support, t.data.Bounded 64) ∧
-        (HashFamily.whpKWiseSpec 2 16 (2 ^ 3) (doubleTabFailureProb 2 2 2 2)).Contract ops
+        (HashFamily.whpKWiseSpec 2 16 (2 ^ 3) (doubleTabFailureProb 1 8 8 2)).Contract ops
           (ν_final.map SeqOutcome.transcript) ∧
         O.initTime + T_ops ≤ O.initTime + (O.totalCharge ops : ℝ≥0∞) := by
   intro ops x₀
-  have hU : 16 ≤ 2 ^ (2 * 2) := by decide
-  have hfit_space : Fits 64 (0 + space 2 2 2) := by decide
-  have hfit_pow_b : Fits 64 (2 ^ 2) := by decide
+  have hU : 16 ≤ 2 ^ (1 * 8) := by decide
+  have hfit_space : Fits 64 (0 + space 1 8 8) := by decide
+  have hfit_pow_b : Fits 64 (2 ^ 8) := by decide
   have hfit_pow_M : Fits 64 (2 ^ 3) := by decide
   have hfit_keys : ∀ u : Fin 16, Fits 64 u.val := fun u =>
     (by decide : Fits 64 16).of_le (le_of_lt u.isLt)
-  refine ⟨hU, hfit_space, hfit_pow_b, hfit_pow_M, hfit_keys, ?_⟩
   let O := obliviousSequenceImpl (M := 3) (k := 2) hU hfit_space hfit_pow_b hfit_pow_M
     hfit_keys
+  refine ⟨hU, hfit_space, hfit_pow_b, hfit_pow_M, hfit_keys, ?_,
+    ObliviousSequenceImpl.toStandard_initTime O, ?_, ?_⟩
+  · exact Impl.toStandard_evalSteps (impl (M := 3) hfit_space hfit_pow_b hfit_pow_M hfit_keys)
+  · have hp := doubleTabFailureProb_eight_mul_le (c := 1) (b := 8) (k := 2)
+      (by decide) (by decide)
+    rw [show HashFamily.epochCount ops = 2 by rfl]
+    refine lt_of_le_of_lt (mul_le_mul_of_nonneg_left hp bot_le) ?_
+    rw [div_eq_mul_inv, ← mul_assoc, ← div_eq_mul_inv,
+      ENNReal.div_lt_iff (Or.inl (by norm_num)) (Or.inl (by norm_num)), one_mul]
+    norm_num [doubleTabCodeBound]
   have hx₀ : x₀.Bounded 64 := Data.Bounded.init (by simp [InputFits])
   have hfr : x₀.regs (frontierReg 12) = 0 := by decide
-  have hz : ∀ a ∈ (Block.mk 0 (space 2 2 2)).footprint, x₀.mem a = 0 := by
+  have hz : ∀ a ∈ (Block.mk 0 (space 1 8 8)).footprint, x₀.mem a = 0 := by
     intro a _
     simp [x₀, Data.init]
   have hv : HashFamily.BoundedEpochKeys 2 ops := by
@@ -122,7 +143,7 @@ theorem obliviousSequenceImpl_nonvacuous :
   rw [hpot] at hcost
   exact ⟨ν₀, ν_final, T_ops, hinit, hsteps, hbdd, hcontract, by simpa using hcost⟩
 
-/-- Concrete non-vacuity check for `provableObliviousSequenceImpl` at `c_exp = 2`, `k = 3`,
+/-- Small-capacity `kWiseImpl` fallback of `provableObliviousSequenceImpl` at `c_exp = 2`, `k = 3`,
 `n_max = 8`, `U = 16`, `M = 4`, `w = 64`, `base = 0`. -/
 theorem provableObliviousSequenceImpl_nonvacuous :
     let ops : List (HashFamily.Op 16) := [.eval 1, .eval 2, .resample, .eval 3]
@@ -187,5 +208,26 @@ theorem provableObliviousSequenceImpl_nonvacuous :
     obtain ⟨ν₀, ν_final, T_ops, hinit, hsteps, hbdd, hcontract, hcost⟩ :=
       O.seq_expected ops hx₀ hfr hpar hz hv
     exact ⟨ν₀, ν_final, T_ops, hinit, hsteps, hbdd, hcontract, hcost⟩
+
+/-- At the threshold itself, the standard-basis implementation charges precisely the double
+tabulation cost and uses its failure probability. Keep the threshold symbolic. -/
+theorem provableImplStandard_at_threshold (e k U M w base : ℕ)
+    (hU : U ≤ max (doubleTabThreshold e) 4 ^ e)
+    (hw : 2 * trinomialDeg U M ≤ w)
+    (hspace : Fits w (base + provableSpace e k (doubleTabThreshold e)))
+    (hn : Fits w (max (doubleTabThreshold e) 2)) (hu : Fits w (max U 2 + 1)) :
+    let n := doubleTabThreshold e
+    let H := provableImplStandard e k n U M hw hspace hn hu
+    let O := provableObliviousSequenceImpl e k n U M hU hw hspace hn hu
+    let Ostd := provableObliviousSequenceImplStandard e k n U M hU hw hspace hn hu
+    H.evalSteps = evalSteps (provableC e) (provableD e) ∧
+    Ostd.initTime = O.initTime ∧
+    provableFailureProb e k n = doubleTabFailureProb (provableC e) (provableD e) (provableB n) k :=
+  ⟨(Impl.toStandard_evalSteps
+      (provableImpl e k (doubleTabThreshold e) U M hw hspace hn hu)).trans
+      (provableImpl_evalSteps_of_le le_rfl hw hspace hn hu),
+    ObliviousSequenceImpl.toStandard_initTime
+      (provableObliviousSequenceImpl e k (doubleTabThreshold e) U M hU hw hspace hn hu),
+    provableFailureProb_eq_of_ge le_rfl⟩
 
 end CslibFrontierTests.WordRAMDoubleTabulation

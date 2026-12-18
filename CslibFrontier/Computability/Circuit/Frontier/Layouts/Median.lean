@@ -85,10 +85,11 @@ scores below `t` and another scores at least `t`. -/
 def EdgeStraddles (score : E → α) (t : α) (v : V) : Prop :=
   StraddlesOn score t (G.incidenceSet v)
 
-/-- `m` is a *median* of the scores of the edges at `v`: at least two edges at `v` score at most
+/-- `m` is a *median* of the three incident edge scores at `v`: at least two edges score at most
 `m`, and at least two score at least `m`. -/
 def IsMedian (score : E → α) (v : V) (m : α) : Prop :=
-  2 ≤ {e ∈ G.incidenceSet v | score e ≤ m}.ncard ∧
+  (G.incidenceSet v).ncard = 3 ∧
+    2 ≤ {e ∈ G.incidenceSet v | score e ≤ m}.ncard ∧
     2 ≤ {e ∈ G.incidenceSet v | m ≤ score e}.ncard
 
 variable {G}
@@ -112,8 +113,8 @@ theorem exists_isMedian {v : V} (hv : (G.incidenceSet v).ncard = 3) (score : E �
       Set.ext fun e => by simp [hs]
     rw [this, ncard_coe_finset, Finset.card_filter, Finset.sum_insert (by simp [h01, h02]),
       Finset.sum_insert (by simp [h12]), Finset.sum_singleton, add_assoc]
-  refine ⟨median3 (score e₀) (score e₁) (score e₂), ?_⟩
-  simpa only [IsMedian, hcount] using two_le_median3 (score e₀) (score e₁) (score e₂)
+  refine ⟨median3 (score e₀) (score e₁) (score e₂), hv, ?_⟩
+  simpa only [hcount] using two_le_median3 (score e₀) (score e₁) (score e₂)
 
 namespace IsMedian
 
@@ -122,17 +123,17 @@ variable {score : E → α} {v : V} {m : α}
 /-- Some edge at `v` scores at most a median. -/
 theorem exists_score_le (h : G.IsMedian score v m) :
     ∃ e ∈ G.incidenceSet v, score e ≤ m :=
-  nonempty_of_ncard_ne_zero (s := {e ∈ G.incidenceSet v | score e ≤ m}) (by have := h.1; omega)
+  nonempty_of_ncard_ne_zero (s := {e ∈ G.incidenceSet v | score e ≤ m}) (by have := h.2.1; omega)
 
 /-- Some edge at `v` scores at least a median. -/
 theorem exists_le_score (h : G.IsMedian score v m) :
     ∃ e ∈ G.incidenceSet v, m ≤ score e :=
-  exists_score_le (α := αᵒᵈ) (score := OrderDual.toDual ∘ score) ⟨h.2, h.1⟩
+  exists_score_le (α := αᵒᵈ) (score := OrderDual.toDual ∘ score) ⟨h.1, h.2.2, h.2.1⟩
 
 variable [Finite E]
 
 /-- At a vertex with three edges, at most one edge scores below a median. -/
-private theorem eq_of_score_lt (h : G.IsMedian score v m) (hv : (G.incidenceSet v).ncard = 3)
+private theorem eq_of_score_lt (h : G.IsMedian score v m)
     {e e' : E} (he : e ∈ G.incidenceSet v) (he' : e' ∈ G.incidenceSet v) (hlt : score e < m)
     (hlt' : score e' < m) : e = e' := by
   by_contra hne
@@ -140,14 +141,15 @@ private theorem eq_of_score_lt (h : G.IsMedian score v m) (hv : (G.incidenceSet 
     fun f ⟨hf, hmf⟩ => ⟨hf, fun h => (Set.mem_insert_iff.mp h).elim
       (fun heq => (hmf.trans_eq (congrArg score heq)).not_gt hlt)
       (fun heq => (hmf.trans_eq (congrArg score (Set.mem_singleton_iff.mp heq))).not_gt hlt')⟩
-  have := h.2.trans (ncard_le_ncard hsub)
-  rw [ncard_sdiff (by simp [insert_subset_iff, he, he']), ncard_pair hne, hv] at this; omega
+  have := h.2.2.trans (ncard_le_ncard hsub)
+  rw [ncard_sdiff (by simp [insert_subset_iff, he, he']), ncard_pair hne, h.1] at this; omega
 
 /-- At a vertex with three edges, at most one edge scores above a median. -/
-private theorem eq_of_lt_score (h : G.IsMedian score v m) (hv : (G.incidenceSet v).ncard = 3)
+private theorem eq_of_lt_score (h : G.IsMedian score v m)
     {e e' : E} (he : e ∈ G.incidenceSet v) (he' : e' ∈ G.incidenceSet v) (hlt : m < score e)
     (hlt' : m < score e') : e = e' :=
-  eq_of_score_lt (α := αᵒᵈ) (score := OrderDual.toDual ∘ score) ⟨h.2, h.1⟩ hv he he' hlt hlt'
+  eq_of_score_lt (α := αᵒᵈ) (score := OrderDual.toDual ∘ score) ⟨h.1, h.2.2, h.2.1⟩
+    he he' hlt hlt'
 
 end IsMedian
 
@@ -193,7 +195,7 @@ private theorem ncard_le_add_add (F : Set E) (score : E → α) (t t' : α) :
 /-- **Charging low edges.** If the medians outside `P` are at least `m`, the edges leaving `P`
 that score below a threshold `t ≤ m` are no more than the vertices outside `P` that straddle
 `t`. -/
-private theorem ncard_edgeCut_score_lt_le [Finite V] (h3 : ∀ v, (G.incidenceSet v).ncard = 3)
+private theorem ncard_edgeCut_score_lt_le [Finite V]
     (hmed : ∀ v, G.IsMedian score v (med v)) (hPc : ∀ v ∉ P, m ≤ med v) {t : α}
     (ht : t ≤ m) :
     {e ∈ G.edgeCut P | score e < t}.ncard ≤ {v | v ∉ P ∧ G.EdgeStraddles score t v}.ncard := by
@@ -206,13 +208,13 @@ private theorem ncard_edgeCut_score_lt_le [Finite V] (h3 : ∀ v, (G.incidenceSe
   · rintro e ⟨he, hlt⟩ e' ⟨he', hlt'⟩ heq
     obtain ⟨hv, hev⟩ := exists_notMem_of_mem_edgeCut he
     dsimp only at heq
-    exact (hmed _).eq_of_score_lt (h3 _) hev (heq ▸ (exists_notMem_of_mem_edgeCut he').2)
+    exact (hmed _).eq_of_score_lt hev (heq ▸ (exists_notMem_of_mem_edgeCut he').2)
       (hlt.trans_le (ht.trans (hPc _ hv))) (hlt'.trans_le (ht.trans (hPc _ hv)))
 
 /-- **Charging high edges.** If the medians inside `P` are at most `m`, the edges leaving `P`
 that score at least a threshold `t > m` are no more than the vertices inside `P` with an edge
 scoring at least `t`. -/
-private theorem ncard_edgeCut_le_score_le [Finite V] (h3 : ∀ v, (G.incidenceSet v).ncard = 3)
+private theorem ncard_edgeCut_le_score_le [Finite V]
     (hmed : ∀ v, G.IsMedian score v (med v)) (hP : ∀ u ∈ P, med u ≤ m) {t : α}
     (ht : m < t) :
     {e ∈ G.edgeCut P | t ≤ score e}.ncard ≤
@@ -225,7 +227,7 @@ private theorem ncard_edgeCut_le_score_le [Finite V] (h3 : ∀ v, (G.incidenceSe
   · rintro e ⟨he, hle⟩ e' ⟨he', hle'⟩ heq
     obtain ⟨hu, heu⟩ := exists_mem_of_mem_edgeCut he
     dsimp only at heq
-    exact (hmed _).eq_of_lt_score (h3 _) heu (heq ▸ (exists_mem_of_mem_edgeCut he').2)
+    exact (hmed _).eq_of_lt_score heu (heq ▸ (exists_mem_of_mem_edgeCut he').2)
       (((hP _ hu).trans_lt ht).trans_le hle) (((hP _ hu).trans_lt ht).trans_le hle')
 
 /-- The endpoints of a set of edges number at most twice the edges. -/
@@ -243,7 +245,7 @@ theorem ncard_endpoints_le (F : Set E) :
 medians at least `m`. If three times the edges scoring in each tail, and the vertices straddling
 each grid threshold plus three times the edges scoring in the following window, are at most
 `B`, then at most `B` edges leave `P`. -/
-theorem ncard_edgeCut_le_of_isMedian [Finite V] (h3 : ∀ v, (G.incidenceSet v).ncard = 3)
+theorem ncard_edgeCut_le_of_isMedian [Finite V]
     {score : E → ℝ} {med : V → ℝ} (hmed : ∀ v, G.IsMedian score v (med v)) {P : Set V}
     {m : ℝ} (hP : ∀ u ∈ P, med u ≤ m) (hPc : ∀ v ∉ P, m ≤ med v) {a δ : ℝ} (hδ : 0 < δ)
     {M : ℕ} {B : ℝ} (low : 3 * ({e | score e < a}.ncard : ℝ) ≤ B)
@@ -265,7 +267,7 @@ theorem ncard_edgeCut_le_of_isMedian [Finite V] (h3 : ∀ v, (G.incidenceSet v).
       obtain ⟨e, he, hle⟩ := (hmed u).exists_score_le
       exact ⟨e, (hle.trans (hP u hu)).trans_lt hlow, he⟩
     have := ncard_le_add_add (G.edgeCut P) score a a
-    have := G.ncard_edgeCut_le_score_le h3 hmed hP hlow
+    have := G.ncard_edgeCut_le_score_le hmed hP hlow
     have := (ncard_le_ncard hU).trans (G.ncard_endpoints_le {e | score e < a})
     have := hsub (· < a)
     have := hempty a
@@ -280,7 +282,7 @@ theorem ncard_edgeCut_le_of_isMedian [Finite V] (h3 : ∀ v, (G.incidenceSet v).
       obtain ⟨e, he, hle⟩ := (hmed v).exists_le_score
       exact ⟨e, htop.trans ((hPc v hv).trans hle), he⟩
     have := ncard_le_add_add (G.edgeCut P) score top top
-    have := G.ncard_edgeCut_score_lt_le h3 hmed hPc htop
+    have := G.ncard_edgeCut_score_lt_le hmed hPc htop
     have := (ncard_le_ncard hV).trans (G.ncard_endpoints_le {e | top ≤ score e})
     have := hsub (top ≤ ·)
     have := hempty top
@@ -309,8 +311,8 @@ theorem ncard_edgeCut_le_of_isMedian [Finite V] (h3 : ∀ v, (G.incidenceSet v).
       (disjoint_left.mpr fun v hv hv' => hv.1 hv'.1)]
     exact ncard_le_ncard fun v hv => hv.elim (·.2) (·.2)
   have := ncard_le_add_add (G.edgeCut P) score t t'
-  have := G.ncard_edgeCut_score_lt_le h3 hmed hPc ht
-  have := G.ncard_edgeCut_le_score_le h3 hmed hP ht'
+  have := G.ncard_edgeCut_score_lt_le hmed hPc ht
+  have := G.ncard_edgeCut_le_score_le hmed hP ht'
   have := (ncard_le_ncard hU).trans (ncard_union_le _ _)
   have := G.ncard_endpoints_le W
   have : _ ≤ W.ncard := hsub (fun x => t ≤ x ∧ x < t')
@@ -338,7 +340,7 @@ theorem exists_width_le_of_edgeScore [Finite V] [Finite E] (h3 : ∀ v, (G.incid
   obtain ⟨π, hπ⟩ := Layout.exists_threshold med
   refine ⟨π, G.width_le_of_ncard_frontier_le π (le_trans (by positivity) low) fun t ht => ?_⟩
   obtain ⟨m, hP, hPc⟩ := hπ t ht
-  exact ncard_edgeCut_le_of_isMedian h3 hmed hP hPc hδ low high mid
+  exact ncard_edgeCut_le_of_isMedian hmed hP hPc hδ low high mid
 
 end Multigraph
 

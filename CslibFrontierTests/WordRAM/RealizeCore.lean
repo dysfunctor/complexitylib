@@ -11,7 +11,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.Client.MemoryStack
 import CslibFrontier.Computability.WordRAM.Realization.Program
 import CslibFrontier.DataStructure.Queue.Memory
-import CslibFrontier.Tactic.Realize
+import Mathlib.Tactic.FinCases
 
 set_option linter.hashCommand false
 set_option linter.privateModule false
@@ -884,3 +884,123 @@ example (P : ℕ → Prop) [DecidablePred P] : True := by
 end CslibFrontierTests.WordRAMRealizeValues
 
 end WordRAMRealizeValuesSection
+
+/-! ## WordRAMBoundedRealize -/
+
+section WordRAMBoundedRealizeSection
+
+/-! Frontier-bounded execution boundaries and `by realize` checks for `RealizesBounded`. -/
+
+namespace CslibFrontierTests.WordRAMBoundedRealize
+
+open Cslib Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
+
+/-- The generic interpreter rejects loads and stores whose address equals the frontier. -/
+example (w L : ℕ) (x : WordRAM.Data 2) (ha : x.regs 0 = L) :
+    Cslib.Program.Code.eval (boundedInstructionSet w L .standard 2) 0 (Code.op (.load 1 0)) x =
+        none ∧
+      Cslib.Program.Code.eval (boundedInstructionSet w L .standard 2) 0 (Code.op (.store 0 1)) x =
+        none := by
+  simp [Cslib.Program.Code.eval, boundedInstructionSet, WordRAM.Op.BoundedAccess, ha]
+
+/-- A register-only until-loop can execute at frontier zero. Copying the second register into the
+first makes the loop exit on its next test, after four flat instructions. -/
+example (w : ℕ) (x : WordRAM.Data 2) (hne : x.regs 0 ≠ x.regs 1) :
+    ExecBoundedExact w 0 (.loopUntil (.eq 0 1) (.op (.copy 0 1)) : Code .standard 2)
+      x (x.set 0 (x.regs 1)) 4 := by
+  refine ExecBoundedExact.loopUntil_iter (y := x.set 0 (x.regs 1)) (m := 1) (n := 1) ?_ ?_ ?_
+  · exact hne
+  · exact .op trivial rfl
+  · apply ExecBoundedExact.loopUntil_exit
+    simp [Cond.holds_eq, WordRAM.Data.set_regs]
+
+private abbrev singleWord : ℕ ↪ (Fin 1 → ℕ) :=
+  (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding
+
+private abbrev pairWords : ℕ × ℕ ↪ (Fin 2 → ℕ) :=
+  appendWords singleWord singleWord
+
+private def addToNext (d : ℕ × ℕ) : Memory.Prog ℕ := do
+  let v ← Memory.read d.1
+  Memory.write (d.1 + 1) (v + d.2)
+  Memory.read (d.1 + 1)
+
+/-- `by realize` certifies the read, write, and readback under the two arithmetic fit bounds. -/
+example :
+    RealizesBounded .exact addToNext pairWords singleWord
+      (fun w d s => Fits w (d.1 + 1) ∧ Fits w (s.mem d.1 + d.2))
+      (fun _ _ => 0) := by
+  realize
+  all_goals first | exact h.1 | exact h.2
+
+/-- `by realize` synthesizes `RealizesBounded` for `iterate` loops. -/
+example :
+    RealizesBounded .exact WordRAMRealize.chase pairWords singleWord
+      (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize
+
+/-- `by realize` certifies an `iterate` step that reads from a captured address. -/
+example :
+    RealizesBounded .exact
+      (fun d : Fin 3 → ℕ => iterate (fun _ : Unit × ℕ => Memory.read (d 0)) () (d 1) (d 2))
+      (.refl _) singleWord (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize
+
+/-- `by realize` synthesizes `RealizesBounded` when a captured-word `iterate` step also invokes a
+local `RealizesBounded` subroutine with nontrivial domain `P`. -/
+example (m : ℕ × ℕ → Memory.Prog ℕ)
+    (P : ℕ → ℕ × ℕ → Memory.State → Prop)
+    (hm : RealizesBounded .exact m pairWords singleWord P (fun _ _ => 0)) :
+    RealizesBounded .exact
+      (fun d : Fin 3 → ℕ => iterate (fun _ : Unit × ℕ => do
+        let v ← Memory.read (d 0)
+        m (d 0, v)) () (d 1) (d 2))
+      (.refl _) singleWord
+      (fun w d s => iterationSafe
+        (fun _ : Unit × ℕ => do
+          let v ← Memory.read (d 0)
+          m (d 0, v))
+        (fun w _ s => P w (d 0, s.mem (d 0)) s) w () (d 1) (d 2) s)
+      (fun _ _ => 0) := by
+  realize
+  exact h
+
+private def readHelper (a : ℕ) : Memory.Prog ℕ := Memory.read a
+
+private def branchAllocCallProg (d : ℕ × ℕ) : Memory.Prog ℕ := do
+  let base ← if d.1 < d.2 then Memory.alloc d.1 else Memory.allocDirty d.2
+  readHelper base
+
+/-- `by realize` synthesizes `RealizesBounded` across `branch₀`, `alloc`, `allocDirty`, and a local
+`RealizesBounded` method (`reindex`), while ignoring raw `Realizes` hypotheses in context. -/
+example
+    (hsub : RealizesBounded .exact readHelper singleWord singleWord
+      (fun _ _ _ => True) (fun _ _ => 0))
+    (_hraw : Realizes .exact readHelper singleWord singleWord
+      (fun _ _ _ => False) (fun _ _ => 0)) :
+    RealizesBounded .exact branchAllocCallProg pairWords singleWord
+      (fun _ _ _ => True) (fun _ _ => 0) := by
+  realize
+
+private def countdownWhileProg (b : ℕ) : Memory.Prog ℕ := do
+  let n ← Memory.read b
+  boundedWhile (fun _ r => 0 < r) (fun (c, r) => do
+    let _ ← Memory.read c
+    pure (r - 1)) (b + 1) n n
+
+/-- `by realize` synthesizes `RealizesBounded` for `boundedWhile`
+(`while₀` + `consequence_valid`). -/
+example :
+    RealizesBounded .exact countdownWhileProg singleWord singleWord
+      (fun w b _ => Fits w (b + 1)) (fun _ _ => 0) := by
+  set_option realize.stageLoopEnv true in realize
+  · exact h
+  intro hv
+  refine whileSafe_of_measure _ _ _ w _ (fun _ _ => True) (fun r _ => r)
+    (fun r _ _ hr hg => by omega) (fun r t _ hg _ => ⟨hg, trivial, ?_⟩) trivial le_rfl hv
+  change r - 1 < r
+  omega
+
+end CslibFrontierTests.WordRAMBoundedRealize
+
+end WordRAMBoundedRealizeSection

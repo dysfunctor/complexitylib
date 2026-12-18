@@ -85,7 +85,7 @@ that for every certificate length `L ≥ c * t |enc a| + c`, members admit an ir
 witness `y` of length `L` and non-members admit an irrefutable NO witness `z` of length `L`. -/
 @[expose] def S2TIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ (V : α × (List Bool × List Bool) → Bool) (c : ℕ),
-    ComputableInO V (encCertTriple enc) encBool
+    ComputableInOWithOutput V (encCertTriple enc) encBool
       (fun x => (encCertTriple enc x).length)
       (fun x => (encCertTriple enc x).length) ∧
     ∀ a L, c * t (enc a).length + c ≤ L →
@@ -100,7 +100,7 @@ verifier `V` and constant `c` such that for every input length `n` and every cer
 `L` that decide every instance `a` with `|enc a| = n` [GajulapalliLiVolkovich2024]. -/
 @[expose] def O2TIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ (V : α × (List Bool × List Bool) → Bool) (c : ℕ),
-    ComputableInO V (encCertTriple enc) encBool
+    ComputableInOWithOutput V (encCertTriple enc) encBool
       (fun x => (encCertTriple enc x).length)
       (fun x => (encCertTriple enc x).length) ∧
     ∀ n L, c * t n + c ≤ L → ∃ y z : List Bool, y.length = L ∧ z.length = L ∧
@@ -123,7 +123,7 @@ verifier `V` and constant `c` such that for every input length `n` and every cer
 /-- Membership in `S₂TIME` from a verifier that is linear once the certificates are long enough. -/
 theorem mem_S2TIME_of_time_le {A : Set α} {t : ℕ → ℕ}
     {V : α × (List Bool × List Bool) → Bool} {T S : α × (List Bool × List Bool) → ℕ} {c K : ℕ}
-    (hV : ComputableInO V (encCertTriple enc) encBool T S)
+    (hV : ComputableInOWithOutput V (encCertTriple enc) encBool T S)
     (hT : ∀ a L, c * t (enc a).length + c ≤ L → ∀ y z : List Bool, y.length = L →
       z.length = L →
         T (a, (y, z)) ≤ K * (encCertTriple enc (a, (y, z))).length + K)
@@ -143,7 +143,7 @@ theorem mem_S2TIME_of_time_le {A : Set α} {t : ℕ → ℕ}
 /-- Membership in `O₂TIME` from a verifier that is linear once the certificates are long enough. -/
 theorem mem_O2TIME_of_time_le {A : Set α} {t : ℕ → ℕ}
     {V : α × (List Bool × List Bool) → Bool} {T S : α × (List Bool × List Bool) → ℕ} {c K : ℕ}
-    (hV : ComputableInO V (encCertTriple enc) encBool T S)
+    (hV : ComputableInOWithOutput V (encCertTriple enc) encBool T S)
     (hT : ∀ a L, c * t (enc a).length + c ≤ L → ∀ y z : List Bool, y.length = L →
       z.length = L →
         T (a, (y, z)) ≤ K * (encCertTriple enc (a, (y, z))).length + K)
@@ -205,13 +205,13 @@ theorem S2TIME_subset_SigmaTwoTIME {t : ℕ → ℕ} : S2TIME enc t ⊆ SigmaTwo
   exact Bool.false_ne_true ((hVz y hy).symm.trans (hVy z hz))
 
 private theorem computableInO_swapBlocks :
-    ComputableInO (fun x : α × (List Bool × List Bool) => (x.1, (x.2.2, x.2.1)))
+    ComputableInOWithOutput (fun x : α × (List Bool × List Bool) => (x.1, (x.2.2, x.2.1)))
       (encCertTriple enc) (encCertTriple enc)
       (fun x => (encCertTriple enc x).length) (fun x => (encCertTriple enc x).length) := by
-  have hpair := ComputableInO.snd enc (encProd encBits encBits)
-  have hy := (ComputableInO.fst encBits encBits).comp_linear hpair
-  have hz := (ComputableInO.snd encBits encBits).comp_linear hpair
-  exact ((ComputableInO.fst enc (encProd encBits encBits)).prod (hz.prod hy)).mono 4
+  have hpair := ComputableInOWithOutput.snd enc (encProd encBits encBits)
+  have hy := (ComputableInOWithOutput.fst encBits encBits).comp_linear hpair
+  have hz := (ComputableInOWithOutput.snd encBits encBits).comp_linear hpair
+  exact ((ComputableInOWithOutput.fst enc (encProd encBits encBits)).prod (hz.prod hy)).mono 4
     (fun _ => by dsimp only [encCertTriple]; omega)
     (fun _ => by dsimp only [encCertTriple]; omega)
 
@@ -248,7 +248,7 @@ theorem compl_mem_O2TIME_iff {A : Set α} {t : ℕ → ℕ} : Aᶜ ∈ O2TIME en
 /-! ### Polynomial-time unions: `S₂P = ⋃ₖ S₂TIME(n ^ k)` and `O₂P = ⋃ₖ O₂TIME(n ^ k)` -/
 
 private theorem computableInPolyTime_splitCert {V : α × (List Bool × List Bool) → Bool}
-    (hV : ComputableInO V (encCertTriple enc) encBool
+    (hV : ComputableInOWithOutput V (encCertTriple enc) encBool
       (fun x => (encCertTriple enc x).length) (fun x => (encCertTriple enc x).length))
     (p : Polynomial ℕ) :
     ComputableInPolyTime (fun x : α × List Bool =>
@@ -398,17 +398,17 @@ theorem O2E_eq_S2E : O2E encBits = S2E encBits := by
   obtain ⟨C, D, hpos⟩ := hf.exists_computableInO_pad
     (by polytime : ComputableInPolyTime (fun x : List Bool => (k + 1) * x.length) encBits encUnary)
   let encT := encCertTriple encBits
-  have hx : ComputableInO (fun p : List Bool × (List Bool × List Bool) => p.1)
+  have hx : ComputableInOWithOutput (fun p : List Bool × (List Bool × List Bool) => p.1)
       encT encBits (fun p => (encT p).length) (fun p => (encT p).length) :=
-    ComputableInO.fst encBits (encProd encBits encBits)
-  have hyz := ComputableInO.snd encBits (encProd encBits encBits)
-  have hy := (ComputableInO.fst encBits encBits).comp_linear hyz
-  have hz := (ComputableInO.snd encBits encBits).comp_linear hyz
+    ComputableInOWithOutput.fst encBits (encProd encBits encBits)
+  have hyz := ComputableInOWithOutput.snd encBits (encProd encBits encBits)
+  have hy := (ComputableInOWithOutput.fst encBits encBits).comp_linear hyz
+  have hz := (ComputableInOWithOutput.snd encBits encBits).comp_linear hyz
   have hpair := hpos.comp hx
-  have hL₀ := (ComputableInO.fst encUnary encUnary).comp_linear hpair
-  have hoff := (ComputableInO.snd encUnary encUnary).comp_linear hpair
-  have hdrop := ComputableInO.of_linear ComputableInDegree.bitsDrop
-  have htake := ComputableInO.of_linear ComputableInDegree.bitsTake
+  have hL₀ := (ComputableInOWithOutput.fst encUnary encUnary).comp_linear hpair
+  have hoff := (ComputableInOWithOutput.snd encUnary encUnary).comp_linear hpair
+  have hdrop := ComputableInOWithOutput.of_linear ComputableInDegree.bitsDrop
+  have htake := ComputableInOWithOutput.of_linear ComputableInDegree.bitsTake
   have hy_row := htake.comp_linear ((hdrop.comp_linear (hy.prod hoff)).prod hL₀)
   have hz_row := htake.comp_linear ((hdrop.comp_linear (hz.prod hoff)).prod hL₀)
   have hrun := hV.comp_linear (hx.prod (hy_row.prod hz_row))

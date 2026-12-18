@@ -155,28 +155,30 @@ public theorem exists_loadParityWorkWords (timed : TimedRoundTapes layout)
             (fun _ => []) ∧ out = []) (C * B) (C * B) := by
   let B (x : List Bool) := x.length + bound x.length
   have hbudgets := computableInO_parityBudgets hbound hover
-  have hread : ComputableInO encUnary encUnary encBits (fun n => (encUnary n).length)
-      (fun n => (encUnary n).length) := ComputableInO.of_eq fun _ => rfl
-  have hshort : ComputableInO (fun x : List Bool => shortDesc (undelimit x)) encBits encBool
+  have hread : ComputableInOWithOutput encUnary encUnary encBits (fun n => (encUnary n).length)
+      (fun n => (encUnary n).length) := ComputableInOWithOutput.of_eq fun _ => rfl
+  have hshort :
+    ComputableInOWithOutput (fun x : List Bool => shortDesc (undelimit x)) encBits encBool
       List.length List.length := by
-    refine (computableInO_shortDesc.comp ComputableInO.undelimit).mono 2 ?_ ?_ <;> intro x
+    refine (computableInO_shortDesc.comp ComputableInOWithOutput.undelimit).mono 2 ?_ ?_ <;> intro x
     all_goals
       have hl := length_undelimit_le x
       change x.length + (undelimit x).length ≤ 2 * (x.length + 1)
       omega
   have charge {w : List Bool → List Bool}
-      (h : ComputableInO w encBits encBits List.length List.length) :
-      ComputableInO w encBits encBits B B :=
+      (h : ComputableInOWithOutput w encBits encBits List.length List.length) :
+      ComputableInOWithOutput w encBits encBits B B :=
     h.mono 1 (fun x => by dsimp [B]; omega) (fun x => by dsimp [B]; omega)
-  have hblank : ComputableInO (fun _ : List Bool => []) encBits encBits B B :=
-    charge ((ComputableInO.constZero []).mono 1 (fun x => by simp) (fun _ => Nat.zero_le _))
-  have hone : ComputableInO (fun n => (encUnary n).take 1) encUnary encBits
+  have hblank : ComputableInOWithOutput (fun _ : List Bool => []) encBits encBits B B :=
+    charge
+      ((ComputableInOWithOutput.constZero []).mono 1 (fun x => by simp) (fun _ => Nat.zero_le _))
+  have hone : ComputableInOWithOutput (fun n => (encUnary n).take 1) encUnary encBits
       (fun n => (encUnary n).length) (fun n => (encUnary n).length) :=
-    ComputableInO.of_linear (ComputableInDegree.of_take_one fun _ => rfl)
+    ComputableInOWithOutput.of_linear (ComputableInDegree.of_take_one fun _ => rfl)
   have hlive := hshort.ite (hone.comp_linear hbudgets.snd')
-    (ComputableInO.constZero ([] : List Bool))
+    (ComputableInOWithOutput.constZero ([] : List Bool))
   have hw (i : Fin (K + 5)) :
-      ComputableInO (fun x => parityWorkWords timed reserve bound overhead x i)
+      ComputableInOWithOutput (fun x => parityWorkWords timed reserve bound overhead x i)
         encBits encBits B B := by
     induction i using Fin.addCases with
     | left i =>
@@ -196,9 +198,9 @@ public theorem exists_loadParityWorkWords (timed : TimedRoundTapes layout)
       · exact hread.comp_linear hbudgets.fst'
       · exact hblank
       · exact hblank
-      · exact charge (ComputableInO.id' (encMid := encBits)).delimit'
+      · exact charge (ComputableInOWithOutput.id' (encMid := encBits)).delimit'
       · exact hblank
-  exact ComputableInO.exists_loadWorkWords hw
+  exact ComputableInOWithOutput.exists_loadWorkWords hw
 
 /-- The verifier sees the loaded controller words, with a left marker on the guess
 scanner's marker tape. The physical simulated input has its own cursor. -/

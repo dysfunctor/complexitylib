@@ -159,15 +159,15 @@ class ProgressTests(unittest.TestCase):
         self.assertIn(b"Cache-restore audit: partial", log.getvalue())
         self.assertIn("Cache-restore audit: partial", out.getvalue())
 
-        # 3. Child closes stdout then sleeps: child.wait(timeout=remaining) enforces timeout.
+        # 3. Close both ends used for output so the parent sees EOF before the child exits.
         log = io.BytesIO()
         out = io.StringIO()
         t0 = time.monotonic()
         with self.assertRaises(subprocess.TimeoutExpired) as ctx:
             progress.run_logged(
                 [sys.executable, "-u", "-c",
-                 "import os, sys, time; print('Cache-restore audit: done', flush=True); "
-                 "sys.stdout.close(); os.close(1); time.sleep(10)"],
+                 "import os, time; print('Cache-restore audit: done', flush=True); "
+                 "os.close(1); os.close(2); time.sleep(10)"],
                 log=log,
                 progress=out,
                 timeout=0.2,
@@ -198,7 +198,11 @@ class ProgressTests(unittest.TestCase):
             child.wait.return_value = 0
             log = io.BytesIO()
             out = io.StringIO()
-            with patch.object(progress.subprocess, "Popen", return_value=child):
+            with (
+                patch.object(progress.subprocess, "Popen", return_value=child),
+                patch.object(progress.selectors, "DefaultSelector",
+                             side_effect=AssertionError("regular files must bypass the selector")),
+            ):
                 res = progress.run_logged(["unused"], log=log, progress=out, timeout=1.0)
         self.assertEqual(res.returncode, 0)
         self.assertIn(b"retained\n", log.getvalue())

@@ -309,7 +309,7 @@ noncomputable def compileShrinksLeafAt {K D : Type} [Field K] [ScalarIndex K] [F
           ((laneOrders canonicalOrders).shrink step u)
           (fun a => wMap 0 (ShrinkVertexStep.arcNumber _ _ _ a))
           (fun mo sup => rMap (Fin.castAdd _ (step.motifAt.symm mo))
-            (NativeAdmission.supplyOrder.symm sup))
+            (supplyOrder.symm sup))
           prog
       else
         (.identity 0 0, prog)
@@ -326,14 +326,14 @@ variable {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
   {N : A.Network K} {M : C.Network K}
   {words : PayloadTape (guessRows port suffix (j :: js) n)}
   {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ js.headD port)
-    (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
   {order : term.order = ShrinkVertexStep.relativeBundleOrder step.geometry}
   {layout : step.layout = cheaperLayout term.width}
   {grid : T.grid.SelectedGridTerm (step.inputNetwork N) term}
   {stored : ∀ (i : Fin (ShrinkVertexStep.bundleCount n j (laneBits port suffix js) *
       (3 * quarter (2 ^ j)))) e,
     ((grid.choice (step.motifAt i)).val e).val =
-      words (Fin.castAdd (guessRows port suffix js _) i) (NativeAdmission.supplyOrder.symm e)}
+      words (Fin.castAdd (guessRows port suffix js _) i) (supplyOrder.symm e)}
   (later : SelectedShrinks T.grid port suffix rest (step.outputNumbering.network term.network) M
     (words ∘ Fin.natAdd _))
   (old : RecordFamily (NumberedPosition n (laneBits port suffix (j :: js))))
@@ -369,7 +369,7 @@ theorem compileShrinksLeafAt_cons_succ
           ((laneOrders canonicalOrders).shrink step u)
           (fun a => wMap 0 (ShrinkVertexStep.arcNumber _ _ _ a))
           (fun mo sup => rMap (Fin.castAdd _ (step.motifAt.symm mo))
-            (NativeAdmission.supplyOrder.symm sup))
+            (supplyOrder.symm sup))
           prog
       else
         (.identity 0 0, prog) :=
@@ -391,7 +391,7 @@ theorem compileShrinksLeafAt_cons_succ_of_lt
         ((laneOrders canonicalOrders).shrink step u)
         (fun a => wMap 0 (ShrinkVertexStep.arcNumber _ _ _ a))
         (fun mo sup => rMap (Fin.castAdd _ (step.motifAt.symm mo))
-          (NativeAdmission.supplyOrder.symm sup))
+          (supplyOrder.symm sup))
         prog := by
   rw [compileShrinksLeafAt_cons_succ, dite_eq_left hi, hu]
 
@@ -572,13 +572,13 @@ private theorem compileShrinkLowerLeaf_sound {K D : Type} [Field K] [ScalarIndex
     (step : ShrinkVertexStep A B) (N' : A.Network K)
     {words' : PayloadTape (guessRows port suffix (j :: js) n)}
     {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout (2 ^ js.headD port)
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     (order' : term'.order = ShrinkVertexStep.relativeBundleOrder step.geometry)
     (grid' : T.grid.SelectedGridTerm (step.inputNetwork N') term')
     (stored' : ∀ (i : Fin (ShrinkVertexStep.bundleCount n j (laneBits port suffix js) *
         (3 * quarter (2 ^ j)))) e,
       ((grid'.choice (step.motifAt i)).val e).val =
-        words' (Fin.castAdd (guessRows port suffix js _) i) (NativeAdmission.supplyOrder.symm e))
+        words' (Fin.castAdd (guessRows port suffix js _) i) (supplyOrder.symm e))
     (u' : NumberedPosition (n * 2 ^ tagBits (2 ^ j)) (laneBits port suffix js))
     (bank : (step.preparedTerm N' term' T.grid grid').ScalarBank u'
       (ScalarIndex.scalar (K := K)))
@@ -592,7 +592,7 @@ private theorem compileShrinkLowerLeaf_sound {K D : Type} [Field K] [ScalarIndex
       ((laneOrders canonicalOrders).shrink step u')
       (fun a => wMap 0 (ShrinkVertexStep.arcNumber _ _ _ a))
       (fun mo sup => rMap (Fin.castAdd _ (step.motifAt.symm mo))
-        (NativeAdmission.supplyOrder.symm sup)) q).2 <+: prog')
+        (supplyOrder.symm sup)) q).2 <+: prog')
     (hw : ∀ a : Arc n (2 ^ j) (shrinkBits j (laneBits port suffix js)),
       step.HaloDart (ShrinkVertexStep.relativeBundleOrder step.geometry) u'
         (step.inputNumbering.edges a) →
@@ -604,7 +604,7 @@ private theorem compileShrinkLowerLeaf_sound {K D : Type} [Field K] [ScalarIndex
       step.geometry.roleSite step.layout mo s = step.outputNumbering.nodes.symm u' →
       ∀ sup : SixPartyLayout.Supply,
       let row := Fin.castAdd (guessRows port suffix js _) (step.motifAt.symm mo)
-      let c := NativeAdmission.supplyOrder.symm sup
+      let c := supplyOrder.symm sup
       rMap row c < prog.length ∧
       (runCompactRegs bound halo prog).getD (rMap row c) 0 = words' row c ∧
       words' row c ≤ WordMax)
@@ -615,7 +615,7 @@ private theorem compileShrinkLowerLeaf_sound {K D : Type} [Field K] [ScalarIndex
         ((laneOrders canonicalOrders).shrink step u')
         (fun a => wMap 0 (ShrinkVertexStep.arcNumber _ _ _ a))
         (fun mo sup => rMap (Fin.castAdd _ (step.motifAt.symm mo))
-          (NativeAdmission.supplyOrder.symm sup)) q).1.materialize
+          (supplyOrder.symm sup)) q).1.materialize
         (compactCatalog T) bound (runCompactRegs bound halo prog')).Yields
       (runCompactRegs bound halo prog') ℓ.recipe := by
   subst hℓ
@@ -623,7 +623,7 @@ private theorem compileShrinkLowerLeaf_sound {K D : Type} [Field K] [ScalarIndex
     ScalarIndex.label_scalar T N' term' order' grid' u' bank
     (fun a => wMap 0 (ShrinkVertexStep.arcNumber _ _ _ a))
     (fun mo sup => rMap (Fin.castAdd _ (step.motifAt.symm mo))
-      (NativeAdmission.supplyOrder.symm sup))
+      (supplyOrder.symm sup))
     (Wmax := Wmax) (WordMax := WordMax) hpref_u (fun a ha => ?_) (fun mo s hs sup => ?_) ?_
   · exact bounded_register_of_prefix hq (hw a ha)
   · have hst := stored' (step.motifAt.symm mo) sup
@@ -650,25 +650,25 @@ private theorem compileShrinksLeafAt_cons_succ_sound {K D : Type} [Field K] [Sca
     {N N' : A.Network K} {M M' : C.Network K}
     {words words' : PayloadTape (guessRows port suffix (j :: js) n)}
     {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ js.headD port)
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     {order : term.order = ShrinkVertexStep.relativeBundleOrder step.geometry}
     {layout : step.layout = cheaperLayout term.width}
     {grid : T.grid.SelectedGridTerm (step.inputNetwork N) term}
     {stored : ∀ (i : Fin (ShrinkVertexStep.bundleCount n j (laneBits port suffix js) *
         (3 * quarter (2 ^ j)))) e,
       ((grid.choice (step.motifAt i)).val e).val =
-        words (Fin.castAdd (guessRows port suffix js _) i) (NativeAdmission.supplyOrder.symm e)}
+        words (Fin.castAdd (guessRows port suffix js _) i) (supplyOrder.symm e)}
     (later : SelectedShrinks T.grid port suffix rest (step.outputNumbering.network term.network) M
       (words ∘ Fin.natAdd _))
     {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout (2 ^ js.headD port)
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     (order' : term'.order = ShrinkVertexStep.relativeBundleOrder step.geometry)
     {layout' : step.layout = cheaperLayout term'.width}
     (grid' : T.grid.SelectedGridTerm (step.inputNetwork N') term')
     (stored' : ∀ (i : Fin (ShrinkVertexStep.bundleCount n j (laneBits port suffix js) *
         (3 * quarter (2 ^ j)))) e,
       ((grid'.choice (step.motifAt i)).val e).val =
-        words' (Fin.castAdd (guessRows port suffix js _) i) (NativeAdmission.supplyOrder.symm e))
+        words' (Fin.castAdd (guessRows port suffix js _) i) (supplyOrder.symm e))
     (later' : SelectedShrinks T.grid port suffix rest
       (step.outputNumbering.network term'.network) M' (words' ∘ Fin.natAdd _))
     (old : RecordFamily (NumberedPosition n (laneBits port suffix (j :: js))))
@@ -740,7 +740,7 @@ private theorem compileShrinksLeafAt_cons_succ_sound {K D : Type} [Field K] [Sca
     exact ⟨before, read.trans val, val.ge.trans small⟩
   · intro mo s hs sup
     exact hr _ _ (rows (step.motifAt.symm mo) ⟨s, by rwa [Equiv.apply_symm_apply]⟩
-      (NativeAdmission.supplyOrder.symm sup))
+      (supplyOrder.symm sup))
 
 /-- **Exact soundness of `compileShrinksLeafAt`** across any two selections `sel` and `sel'` of
 the same `ShrinkVertexHistory`: compiling leaves using `sel` yields the exact leaf recipe of

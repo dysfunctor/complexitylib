@@ -99,7 +99,7 @@ def singularList : Output 1 := ⟨2, two_pos, [![e01]]⟩
 -- Positive dimension is not enough: the hitting list for `commutator` must have dimension ≥ 2.
 example : 2 ≤ (hittingList 2 9).dimension := by
   obtain ⟨X, -, v, hv, hu⟩ := hittingList_hits 2 9 commutator (by simp [commutator])
-    nonzero_commutator.admissible nonzero_commutator
+    nonzero_commutator
   by_contra h
   have hd : (hittingList 2 9).dimension = 1 := by
     have := (hittingList 2 9).dimension_pos

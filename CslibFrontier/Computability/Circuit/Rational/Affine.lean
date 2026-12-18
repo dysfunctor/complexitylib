@@ -153,8 +153,9 @@ theorem card_index (f : Formula n) : Fintype.card f.Index = f.nodeCount + 1 := b
   | gate op args ih =>
     cases op <;>
       simp only [Index, ratSignature, Fintype.card_sum, Fintype.card_unique, ih,
-        Circuits.Formula.size, Circuits.Formula.leafSize, Fin.sum_univ_two, Finset.univ_eq_empty,
-        Finset.sum_empty, Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] <;>
+        Circuits.Formula.size_gate, Circuits.Formula.leafSize_gate, Fin.sum_univ_two,
+        Finset.univ_eq_empty, Finset.sum_empty, Finset.univ_unique, Fin.default_eq_zero,
+        Finset.sum_singleton] <;>
       omega
 
 /-- The left row of the formula's linear realization. -/

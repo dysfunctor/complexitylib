@@ -28,7 +28,8 @@ The telescoping proof pattern is adapted from Samuel Schlesinger's compression A
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.RowCompression
 open scoped BigOperators
@@ -194,4 +195,4 @@ theorem actualFirstSignal_noise_le_lower {q : ℕ} (hq : 0 < q)
     k G hG second initial hz i (mul_pos hN hu).le).trans
       (mul_le_mul_of_nonneg_left hb (by positivity))
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

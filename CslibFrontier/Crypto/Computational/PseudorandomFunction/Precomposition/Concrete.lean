@@ -44,6 +44,7 @@ arbitrary `{Within}`.
   transfers via `BitString.pad10star` toward [BonehShoup2023], Section 6.8, Theorem 6.10.
 * `Cslib.Crypto.isQueryBounded_twoQueryRelationDistinguisher`,
   `Cslib.Crypto.isOraclePPT_twoQueryRelationDistinguisher`,
+  `Cslib.Crypto.eval_ideal_twoQueryRelation_apply_true`,
   `Cslib.Crypto.eval_ideal_twoQueryRelation_true_le`,
   `Cslib.Crypto.eval_ideal_twoQueryCollision_true_eq`,
   `Cslib.Crypto.twoQueryRelation_advantage_ge_of_eval_ge`,
@@ -220,7 +221,10 @@ theorem isOraclePPT_twoQueryRelationDistinguisher {outLen : ℕ → ℕ}
       return (y₁ == ext p.1 y₀))
   ppt
 
-private theorem eval_ideal_twoQueryRelation_apply_true
+/-- On any two distinct valid queries `(x₀ n, x₁ n)`, `twoQueryRelationDistinguisher` in the
+ideal PRF game reduces to sampling `y₀, y₁` independently and uniformly from `outLen n` bits and
+testing `y₁ == ext n y₀`. -/
+theorem eval_ideal_twoQueryRelation_apply_true
     {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ} {x₀ x₁ : ℕ → List Bool}
     {ext : ℕ → List Bool → List Bool} {n : ℕ}
     (hv₀ : valid n (x₀ n) = true) (hv₁ : valid n (x₁ n) = true) (hne : x₀ n ≠ x₁ n) :
@@ -280,6 +284,28 @@ theorem eval_ideal_twoQueryRelation_true_le
     simpa only [beq_self_eq_true, ↓reduceIte, one_div] using
       BitString.uniformList_apply_le (outLen n) (ext n [])
 
+/-- In the ideal PRF game, `twoQueryRelationDistinguisher` with any length-preserving relation
+`ext` accepts with probability exactly `2 ^ (-(outLen n))` on any two distinct valid queries. -/
+theorem eval_ideal_twoQueryRelation_true_eq
+    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ} {x₀ x₁ : ℕ → List Bool}
+    {ext : ℕ → List Bool → List Bool} {n : ℕ}
+    (hv₀ : valid n (x₀ n) = true) (hv₁ : valid n (x₁ n) = true) (hne : x₀ n ≠ x₁ n)
+    (hext : ∀ y, y.length = outLen n → (ext n y).length = outLen n) :
+    ProbComp.eval (prfIdealGameOn valid outLen
+        (twoQueryRelationDistinguisher outLen x₀ x₁ ext) n) true =
+      ((2 : ℝ≥0∞) ^ outLen n)⁻¹ := by
+  rw [eval_ideal_twoQueryRelation_apply_true hv₀ hv₁ hne, PMF.bind_apply]
+  have hterm (y₀ : List Bool) :
+      BitString.uniformList (outLen n) y₀ *
+          ((BitString.uniformList (outLen n)).map fun y₁ => y₁ == ext n y₀) true =
+        BitString.uniformList (outLen n) y₀ * ((2 : ℝ≥0∞) ^ outLen n)⁻¹ := by
+    by_cases hy₀ : y₀ ∈ (BitString.uniformList (outLen n)).support
+    · have hl := hext y₀ (BitString.length_of_mem_support_uniformList hy₀)
+      rw [PMF.map_apply, tsum_eq_single (ext n y₀) fun y hy => by simp [hy]]
+      simp [hl, BitString.uniformList_apply]
+    · rw [(PMF.apply_eq_zero_iff _ _).mpr hy₀, zero_mul, zero_mul]
+  simp_rw [hterm, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+
 /-- In the ideal PRF game, `twoQueryRelationDistinguisher` with equality relation
 `ext := fun _ y => y` accepts with probability exactly `2 ^ (-(outLen n))` on any two distinct
 valid queries. -/
@@ -288,17 +314,8 @@ theorem eval_ideal_twoQueryCollision_true_eq
     (hv₀ : valid n (x₀ n) = true) (hv₁ : valid n (x₁ n) = true) (hne : x₀ n ≠ x₁ n) :
     ProbComp.eval (prfIdealGameOn valid outLen
         (twoQueryRelationDistinguisher outLen x₀ x₁ (fun _ y => y)) n) true =
-      ((2 : ℝ≥0∞) ^ outLen n)⁻¹ := by
-  rw [eval_ideal_twoQueryRelation_apply_true hv₀ hv₁ hne, PMF.bind_apply]
-  have hterm (y₀ : List Bool) :
-      BitString.uniformList (outLen n) y₀ *
-          ((BitString.uniformList (outLen n)).map fun y₁ => y₁ == y₀) true =
-        BitString.uniformList (outLen n) y₀ * ((2 : ℝ≥0∞) ^ outLen n)⁻¹ := by
-    rw [PMF.map_apply, tsum_eq_single y₀ fun y hy => by simp [hy]]
-    simp only [beq_self_eq_true, ↓reduceIte]
-    rw [BitString.uniformList_apply]
-    split_ifs <;> simp
-  simp_rw [hterm, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      ((2 : ℝ≥0∞) ^ outLen n)⁻¹ :=
+  eval_ideal_twoQueryRelation_true_eq hv₀ hv₁ hne fun _ h => h
 
 private theorem eval_real_twoQueryRelation_true_eq
     {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ} {G : List Bool → List Bool → List Bool}

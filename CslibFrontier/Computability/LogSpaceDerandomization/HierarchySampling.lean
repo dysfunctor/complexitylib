@@ -27,11 +27,13 @@ are not proved here. This is not full task assembly or a scheduled mean-prefix t
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.CorrectionSampling.ofChannels`: channel-derived sampling data.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling.ofChannels`: channel-derived
+  sampling data.
 
 ## Main results
 
-* `Matrix.HierarchyParams.correctionInput_count_le`: the hierarchy detector bounds incoming counts.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.correctionInput_count_le`: the hierarchy detector
+  bounds incoming counts.
 -/
 
 public section
@@ -39,7 +41,8 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams
+open Matrix
 
 variable {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
   {V ι κ : Type*} [Fintype V] [Fintype ι] [Fintype κ]
@@ -97,12 +100,13 @@ theorem pilotInput_count_le
     hC hC1 (P.cutoff_nonneg hf) hct P.γ_nonneg P.γ_le_one P.γ_zero
     P.gate P.J_pos P.R_rank P.R_var hi (lt_of_le_of_ne (P.γ_nonneg _) hg.symm)
 
-end Matrix.HierarchyParams
+end Cslib.LogSpaceDerandomization.HierarchyParams
 
-namespace Matrix.CorrectionSamplingLaws
+namespace Cslib.LogSpaceDerandomization.CorrectionSamplingLaws
+open Matrix
 
 variable {q cπ Cπ Cpair Cvar : ℝ}
-  (P : Matrix.FourthRootHierarchyParams q cπ Cπ Cpair Cvar)
+  (P : Cslib.LogSpaceDerandomization.FourthRootHierarchyParams q cπ Cπ Cpair Cvar)
   {V ι κ : Type*} [Fintype V] [Fintype ι] [Fintype κ]
   (X : ι → V → Prop) (Y : κ → V → Prop)
   [∀ s v, Decidable (X s v)] [∀ t v, Decidable (Y t v)]
@@ -223,9 +227,10 @@ theorem ofHierarchyChannels_K :
     (ofHierarchyChannels P X Y hXY hYX hf hπ hpair hi hcount
       I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := rfl
 
-end Matrix.CorrectionSamplingLaws
+end Cslib.LogSpaceDerandomization.CorrectionSamplingLaws
 
-namespace Matrix.HierarchyParams.CorrectionSampling
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling
+open Matrix
 
 variable {q cπ Cπ Cpair Cvar : ℝ} (P : FourthRootHierarchyParams q cπ Cπ Cpair Cvar)
   {V ι κ : Type*} [Fintype V] [Fintype ι] [Fintype κ]
@@ -306,4 +311,4 @@ theorem ofChannels_π :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
       I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).π = π := rfl
 
-end Matrix.HierarchyParams.CorrectionSampling
+end Cslib.LogSpaceDerandomization.HierarchyParams.CorrectionSampling

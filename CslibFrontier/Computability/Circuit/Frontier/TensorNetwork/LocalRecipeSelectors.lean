@@ -236,18 +236,17 @@ open ShrinkGrid
 
 variable {K : Type} (S : ShrinkGrid K) {u : ℕ} (old : Demand → ℕ)
   (z : Demand → Fin (S.resolution + 1))
-  (fits : ∀ p, targetWidth old p ≤ ∑ _ : Fin u, targetWidth (fun e => S.power * (z e).val) p)
   (v : PayloadVector u (S.shape z).bound) (p : Party) (x : BitString (targetWidth old p))
   (input : SourceFields (fun e => u * S.power + (v e).val) p)
 
 private theorem partyEntryLabels_eq_decodeFields :
-    S.partyEntryLabels old z fits v p x input =
+    S.partyEntryLabels old z v p x input =
       decodeFields (S.shape z).width (fun e => (v e).val) (SixPartyLayout.anchor p)
         (fun e => (SelectorField.equivBits u S.power (v e.val).val).symm (input e))
         (sliceFields (fun _ : Fin u => targetWidth (fun e => S.power * (z e).val) p)
           (BitString.zeroExtend x))
         (fun sel src o => (⟨sel, p, src, o⟩ : S.PartyParameters z)) := by
-  unfold partyEntryLabels localEntry decodeFields
+  unfold partyEntryLabels packedLocalEntry targetSlicesAt localEntry decodeFields
   symm
   refine ite_congr rfl (fun _ => ?_) (fun _ => rfl)
   refine congrArg (Option.bind _) (funext fun seq => ?_)
@@ -280,7 +279,7 @@ theorem encodes_partyEntryLabels (d : SelectorMap) (env : Env)
       (d.table.getD sel []).getD (BitString.lsbValue
         ((List.ofFn fun k => List.ofFn (src (inc k))).flatten ++ List.ofFn o)) 0 =
           number ⟨sel, p, src, o⟩) :
-    d.Encodes (S.partyEntryLabels old z fits v p x input) number env := by
+    d.Encodes (S.partyEntryLabels old z v p x input) number env := by
   rw [partyEntryLabels_eq_decodeFields]
   refine encodes_decodeFields d env inc (SixPartyLayout.anchor p) _ _ _ List.ofFn _ _ number
     hcopies hheader hselectors ?_ hanchor hwidths hchecks hdemand htable

@@ -52,7 +52,7 @@ on both outputs and balanced on `{0,1} ^ S(1)`. Its advantage is `1 / 2`
 
 The corrected endpoint is proved for its **length and indistinguishability properties**
 (`exists_generator_advantage_lt`); polynomial-time computability of the length function, the one
-remaining condition of Definition 16.2, is not proved here and stays open. The correction keeps
+remaining condition of Definition 16.2, stays open (#13029). The correction keeps
 the hint's `ε = 1 / 10` and the draft's rounding, `S(ℓ) = ⌈2 ^ (ℓ / 10)⌉`, for every `ℓ ≥ 2`, and
 sets `S(ℓ) = ℓ` for `ℓ ≤ 1`.
 Where `S(ℓ) ≤ ℓ`, which holds for `2 ≤ ℓ ≤ 58`, the generator truncates its seed, and the output is
@@ -381,7 +381,7 @@ These are the fields `monotone`, `length_eq` and `pseudorandom` of
 `Cslib.Complexity.ExponentialTimePRG`; its `time` field (the running time of `G`) is dropped, as
 the exercise allows. **Not proved here:** Definition 16.2 also requires the length function `S` to
 be polynomial-time computable, a condition the exercise keeps; `ExponentialTimePRG` omits it, and
-this theorem does not certify it, so that condition of the corrected exercise remains open.
+this theorem leaves that condition of the corrected exercise open (#13029).
 Circuit size counts gates, not inputs; the draft's Definition 6.1 counts all nodes, so the tests
 admitted here include the source's and the bound implies the source's. The printed exercise asks
 for `S(ℓ) = ⌈2 ^ (ε ℓ)⌉` at every `ℓ`, which fails at `ℓ = 1` for every `ε > 0`

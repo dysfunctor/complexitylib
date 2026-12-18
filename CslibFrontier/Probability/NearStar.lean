@@ -8,23 +8,30 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.ColumnRank
-public import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
+public import CslibFrontier.Foundations.Algebra.GeometricTail
+public import CslibFrontier.Probability.FlagInsertion
+public import Mathlib.Analysis.SpecialFunctions.Exp
+public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.ColumnRank
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.InsertionCount
+import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
+import Mathlib.LinearAlgebra.Vandermonde
 
 /-!
 # One Vandermonde matrix with small integrated rank loss
 
 This is the random-insertion step of the proof of [OpenAI2026HamiltonianPermanent, Theorem 8.1]
-(Section 10.3), for any dimension calculus with `dim_* X = 1`. Take `N = 2b` events `H_i(s)` and
+(Section 10.3), for any dimension calculus with `dim_* X = 1`. Work over an infinite field with
+`b > 0` and `M ≥ 0`. Take `N = 2b` events `H_i(s)` and
 compare the column rank `r_s(C) = dim_*(Σ_i v(t_i) H_i(s))` of
 the Vandermonde columns `v(t) = (1, t, …, t^{b-1})` with the *rank loss* above zero,
 `Σ_i dim_* H_i(s) - r_s(C)`, and the *missing dimension* below zero, `b - r_s(C)`.
 
 Suppose that for every choice of parameters the rank loss and the missing dimension are antitone
 in `|s|`, as they are for events decreasing in `s`, and that the centered indicators
-`1_{H_i(s)} - c_s`, `c_s = 1/2 - s/(2M)`, are centered against every point of the flag
-completion up to `ε` at the dyadic thresholds `s = ± M / 2^j`,
+`1_{H_i(s)} - c_s`, `c_s = 1/2 - σ/2^(j+1)`, are centered against every point of the flag
+completion up to `ε` at the dyadic thresholds `s = σ M / 2^j` for `σ = ±1`,
 `1 ≤ j ≤ L`, with `2b ≤ 2^L`. Then one Vandermonde matrix with pairwise distinct parameters has
 integrated rank loss on `[0, 2M]` and integrated missing dimension on `[-2M, 0]` at most
 `2 M (3 + (L + 2) (√(5N) + ε N)² / (2N))` (`Cslib.SubspaceExpr.exists_vandermonde_rankLoss_le`).
@@ -36,7 +43,7 @@ For each insertion order `π`, Lemma 9.4 along the Vandermonde curve gives param
 at all the dyadic thresholds is at least `𝔼 min(b, S_π(s)) - 1`, where `S_π(s)` is the insertion
 sum. The rank loss is then at most `1 + 𝔼 (S_π(s) - b)₊`, and the missing dimension at most
 `1 + 𝔼 (b - S_π(s))₊`; the shift `S_π(s) - N c_s` is the insertion sum of the centered indicators,
-so both are at most `1 + ‖Z_π(s)‖² / (4 b |s| / M)` by `(x - v)₊ ≤ x² / (4v)`. Random insertion
+so both are at most `1 + ‖Z_π(s)‖² / (4 b / 2^j)` by `(x - v)₊ ≤ x² / (4v)`. Random insertion
 bounds the average of `‖Z_π(s)‖²` over `π` by `(√(5N) + ε N)²`, dyadic integration bounds the
 average integrated losses, and some order is no worse than the average.
 
@@ -46,7 +53,8 @@ average integrated losses, and some order is no worse than the average.
 
 ## Main results
 
-* `Cslib.SubspaceExpr.exists_vandermonde_rankLoss_le`.
+* `Cslib.SubspaceExpr.exists_vandermonde_rankLoss_le` bounds both losses on the central window.
+* `Cslib.SubspaceExpr.exists_vandermonde_rankLoss_le_of_tails` extends the bound to larger windows.
 
 ## References
 
@@ -57,22 +65,18 @@ average integrated losses, and some order is no worse than the average.
 public section
 
 open Finset MeasureTheory Set
+open Cslib.ForMathlib.Real (max_sub_zero_le_sq_div)
+open Cslib.ForMathlib.AntitoneOn (intervalIntegrable_of_ici)
 open scoped BigOperators
 
 namespace Cslib.SubspaceExpr
-
-theorem antitoneOn_intervalIntegrable {K' : ℝ → ℝ} (hK : AntitoneOn K' (Ici 0)) {a T : ℝ}
-    (ha : 0 ≤ a) (haT : a ≤ T) : IntervalIntegrable K' volume a T :=
-  AntitoneOn.intervalIntegrable (by
-    rw [Set.uIcc_of_le haT]
-    exact hK.mono fun _ ht => le_trans ha ht.1)
 
 /-- An exponential tail `K t ≤ D e^{M - t}` beyond `2M` integrates to at most `D e^{-M}`. -/
 private theorem intervalIntegral_le_of_exp_tail {K : ℝ → ℝ} {M D T : ℝ}
     (hM : 0 ≤ M) (hD : 0 ≤ D) (hT : 2 * M ≤ T)
     (hK : AntitoneOn K (Ici 0)) (htail : ∀ t, 2 * M ≤ t → K t ≤ D * Real.exp (M - t)) :
     ∫ t in 2 * M..T, K t ≤ D * Real.exp (-M) := by
-  have hint := antitoneOn_intervalIntegrable hK (by positivity : 0 ≤ 2 * M) hT
+  have hint := intervalIntegrable_of_ici hK (by positivity : 0 ≤ 2 * M) hT
   calc ∫ t in 2 * M..T, K t ≤ ∫ t in 2 * M..T, D * Real.exp (M - t) :=
         intervalIntegral.integral_mono_on hT hint
           (Continuous.intervalIntegrable (by fun_prop) _ _)
@@ -91,7 +95,7 @@ variable {K J : Type} [Field K] (D : DimCalculus K J)
   D.dim (PPExpr.addImg (PPExpr.zero (Fin b)) (fun i => H i s) fun i => powVec b (t i))
 
 /-- The first `b` thresholds of `N + 1`: the same sum as the `b` thresholds of `b`. -/
-theorem sum_dim_thresholds_lt {N b : ℕ} (hb : b ≤ N + 1) (H : Fin N → PPExpr K J Unit) :
+private theorem sum_dim_thresholds_lt {N b : ℕ} (hb : b ≤ N + 1) (H : Fin N → PPExpr K J Unit) :
     ∑ j : Fin b, D.dim (thresholds (m := b) H j) =
       ∑ j : Fin (N + 1), if (j : ℕ) < b then D.dim (thresholds (m := N + 1) H j) else 0 := by
   rw [← sum_filter]
@@ -112,7 +116,8 @@ private theorem expect_le_second_moment (F : Flag K J) {g : ℝ → ℝ} {v : �
 variable {N b : ℕ}
 
 /-- **The rank loss of one order is at most one plus the excess of its insertion sum.** -/
-theorem rankLoss_le_excess (hb : b ≤ N + 1) (π : Equiv.Perm (Fin N)) (H' : Fin N → PPExpr K J Unit)
+private theorem rankLoss_le_excess (hb : b ≤ N + 1) (π : Equiv.Perm (Fin N))
+    (H' : Fin N → PPExpr K J Unit)
     (c r : ℝ) (hr : ∑ j : Fin b, D.dim (thresholds (m := b) (fun k => H' (π k)) j) - 1 ≤ r) :
     ∑ i, D.dim (H' i) - r ≤
       1 + (Flag.prefixFlag H' π c N le_rfl).expect D (fun x => max (x + N * c - b) 0) := by
@@ -134,8 +139,10 @@ theorem rankLoss_le_excess (hb : b ≤ N + 1) (π : Equiv.Perm (Fin N)) (H' : Fi
 
 /-- **The missing dimension of one order is at most one plus the shortfall of its insertion
 sum.** -/
-theorem deficit_le_shortfall (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 1) (hb : b ≤ N + 1)
-    (π : Equiv.Perm (Fin N)) (H' : Fin N → PPExpr K J Unit) (c r : ℝ)
+private theorem deficit_le_shortfall (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 1)
+    (hb : b ≤ N + 1)
+    (π : Equiv.Perm (Fin N))
+    (H' : Fin N → PPExpr K J Unit) (c r : ℝ)
     (hr : ∑ j : Fin b, D.dim (thresholds (m := b) (fun k => H' (π k)) j) - 1 ≤ r) :
     b - r ≤ 1 + (Flag.prefixFlag H' π c N le_rfl).expect D (fun x => max (b - (x + N * c)) 0) := by
   have h2 := sum_dim_thresholds_lt D hb fun k => H' (π k)
@@ -147,24 +154,9 @@ theorem deficit_le_shortfall (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 1) (hb
     D.dim (thresholds (m := N + 1) (fun k => H' (π k)) j) else 0)
   linarith
 
-/-- Dyadic integration of an average of antitone losses over `[0, 2M]`. -/
-theorem expect_integral_two_mul_le {Ω : Type*} [Fintype Ω] {K' : Ω → ℝ → ℝ}
-    {M a β c : ℝ} {L : ℕ} (hM : 0 ≤ M) (ha : 0 ≤ a) (hL : 1 ≤ L)
-    (hK : ∀ ω, AntitoneOn (K' ω) (Ici 0)) (h0 : 𝔼 ω, K' ω 0 ≤ c * 2 ^ L)
-    (htest : ∀ j, 1 ≤ j → j ≤ L → 𝔼 ω, K' ω (M / 2 ^ j) ≤ a + β * 2 ^ j) :
-    𝔼 ω, ∫ t in (0 : ℝ)..2 * M, K' ω t ≤ M * (c + 2 * a + (L + 2) * β) := by
-  have hint (ω : Ω) : IntervalIntegrable (K' ω) volume 0 (2 * M) :=
-    antitoneOn_intervalIntegrable (hK ω) le_rfl (by positivity)
-  have hcomm : 𝔼 ω, ∫ t in (0 : ℝ)..2 * M, K' ω t = ∫ t in (0 : ℝ)..2 * M, 𝔼 ω, K' ω t := by
-    simp only [Finset.expect_eq_sum_div_card, intervalIntegral.integral_div]
-    rw [intervalIntegral.integral_finsetSum fun ω _ => hint ω]
-  rw [hcomm]
-  exact AntitoneOn.intervalIntegral_zero_two_mul_le hM ha hL
-    (fun x hx y hy hxy => Finset.expect_le_expect fun ω _ => hK ω hx hy hxy) h0 htest
-
 /-- The second moment of the centered insertion sums, averaged over orders, at a threshold where
 the indicators are centered. -/
-theorem expect_pos_part_avg_le (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 1)
+private theorem expect_pos_part_avg_le (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 1)
     (H' : Fin N → PPExpr K J Unit) {c ε v : ℝ} (hc0 : 0 ≤ c) (hc1 : c ≤ 1)
     (hv : 0 < v)
     (hcenter : ∀ Q : FlagCompletion D, 𝔼 i, (FlagCompletion.insertionSpace D).pair Q
@@ -219,7 +211,7 @@ private theorem dyadic_rank_gap_le (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 
     have shift : σ * (x + N * c - b) = σ * x - v := by
       rw [offset]
       linear_combination -v * hsq
-    simpa only [g, shift, mul_pow, hsq, one_mul] using Real.max_sub_zero_le_sq_div (σ * x) hv
+    simpa only [g, shift, mul_pow, hsq, one_mul] using max_sub_zero_le_sq_div (σ * x) hv
   have per (π : Equiv.Perm (Fin N)) :
       (if positive then ∑ i, D.dim (H i) else (b : ℝ)) - rank π ≤
         1 + (Flag.prefixFlag H π c N le_rfl).expect D g := by
@@ -244,8 +236,8 @@ dyadic thresholds `± M / 2^j`, `1 ≤ j ≤ L`, some pairwise distinct paramete
 loss on `[0, 2M]` and integrated missing dimension on `[-2M, 0]` at most
 `2 M (3 + (L + 2) (√(5N) + ε N)² / (2N))`, `N = 2b`. -/
 theorem exists_vandermonde_rankLoss_le [Infinite K] (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 1)
-    {N b : ℕ} (hNb : N = 2 * b) (hb : 0 < b) {M ε : ℝ} (hM : 0 < M) {L : ℕ}
-    (hL : 1 ≤ L) (hNL : (N : ℝ) ≤ 2 ^ L) (H : Fin N → ℝ → PPExpr K J Unit)
+    {N b : ℕ} (hNb : N = 2 * b) (hb : 0 < b) {M ε : ℝ} (hM : 0 ≤ M) {L : ℕ}
+    (hNL : (N : ℝ) ≤ 2 ^ L) (H : Fin N → ℝ → PPExpr K J Unit)
     (hanti : ∀ t : Fin N → K,
       AntitoneOn (fun s => ∑ i, D.dim (H i s) - vandRank D b H t s) (Ici 0) ∧
         AntitoneOn (fun u => (b : ℝ) - vandRank D b H t (-u)) (Ici 0))
@@ -257,6 +249,11 @@ theorem exists_vandermonde_rankLoss_le [Infinite K] (hD : D.dim (PPExpr.top : PP
       (∫ s in (0 : ℝ)..2 * M, (∑ i, D.dim (H i s) - vandRank D b H t s)) +
         (∫ s in (0 : ℝ)..2 * M, ((b : ℝ) - vandRank D b H t (-s))) ≤
           2 * (M * (1 + 2 * 1 + (L + 2) * ((√(5 * (N : ℝ)) + ε * N) ^ 2 / (2 * (N : ℝ))))) := by
+  have hL : 1 ≤ L := by
+    by_contra! h
+    rw [show L = 0 by omega, pow_zero] at hNL
+    have : N ≤ 1 := by exact_mod_cast hNL
+    omega
   -- the dyadic tests, and parameters for every order
   let sel : Bool × Fin L → ℝ := fun p => (if p.1 then 1 else -1) * (M / 2 ^ ((p.2 : ℕ) + 1))
   have hpar : ∀ π : Equiv.Perm (Fin N), ∃ t : Fin N → K, Function.Injective t ∧ ∀ p,
@@ -291,7 +288,7 @@ theorem exists_vandermonde_rankLoss_le [Infinite K] (hD : D.dim (PPExpr.top : PP
     have hrank (π : Equiv.Perm (Fin N)) :
         ∑ k : Fin b, D.dim (thresholds (m := b) (fun i => H (π i) u) k) - 1 ≤
           vandRank D b H (t π) u := by
-      rw [vandRank, ← dim_addImg_perm D _ _ _ π]
+      rw [vandRank, ← dim_addImg_comp_equiv D _ _ _ π]
       have hu : sel (sign, ⟨j - 1, by omega⟩) = u := by
         simp only [sel, Nat.sub_add_cancel hj, σ, u]
       have h := hdimπ π (sign, ⟨j - 1, by omega⟩)
@@ -302,9 +299,9 @@ theorem exists_vandermonde_rankLoss_le [Infinite K] (hD : D.dim (PPExpr.top : PP
     cases sign <;> simpa only [Kp, Km, u, σ, Bool.false_eq_true, ↓reduceIte, neg_one_mul,
       one_mul] using h
   -- dyadic integration and the choice of an order
-  have hIp := expect_integral_two_mul_le (K' := Kp) hM.le zero_le_one hL
+  have hIp := Fintype.expect_intervalIntegral_zero_two_mul_le (K := Kp) hM zero_le_one hL
     (fun π => (hanti (t π)).1) hKp0 (fun j hj hjL => test j hj hjL true)
-  have hIm := expect_integral_two_mul_le (K' := Km) hM.le zero_le_one hL
+  have hIm := Fintype.expect_intervalIntegral_zero_two_mul_le (K := Km) hM zero_le_one hL
     (fun π => (hanti (t π)).2) hKm0 (fun j hj hjL => test j hj hjL false)
   obtain ⟨π, -, hπ⟩ := Finset.exists_le_of_expect_le (s := Finset.univ)
     (f := fun π => (∫ s in (0 : ℝ)..2 * M, Kp π s) + ∫ s in (0 : ℝ)..2 * M, Km π s)
@@ -321,8 +318,8 @@ over `[-T, 0]` are at most `2 M (3 + (L + 2) (√(5N) + ε N)² / (2N)) + (N + b
 `T ≥ 2M`. -/
 theorem exists_vandermonde_rankLoss_le_of_tails [Infinite K]
     (hD : D.dim (PPExpr.top : PPExpr K J Unit) = 1)
-    {N b : ℕ} (hNb : N = 2 * b) (hb : 0 < b) {M ε : ℝ} (hM : 0 < M) {L : ℕ}
-    (hL : 1 ≤ L) (hNL : (N : ℝ) ≤ 2 ^ L) (H : Fin N → ℝ → PPExpr K J Unit)
+    {N b : ℕ} (hNb : N = 2 * b) (hb : 0 < b) {M ε : ℝ} (hM : 0 ≤ M) {L : ℕ}
+    (hNL : (N : ℝ) ≤ 2 ^ L) (H : Fin N → ℝ → PPExpr K J Unit)
     (hanti : ∀ t : Fin N → K,
       AntitoneOn (fun s => ∑ i, D.dim (H i s) - vandRank D b H t s) (Ici 0) ∧
         AntitoneOn (fun u => (b : ℝ) - vandRank D b H t (-u)) (Ici 0))
@@ -337,7 +334,7 @@ theorem exists_vandermonde_rankLoss_le_of_tails [Infinite K]
         (∫ s in (0 : ℝ)..T, ((b : ℝ) - vandRank D b H t (-s))) ≤
           2 * (M * (1 + 2 * 1 + (L + 2) * ((√(5 * (N : ℝ)) + ε * N) ^ 2 / (2 * (N : ℝ))))) +
             (N + b) * Real.exp (-M) := by
-  obtain ⟨t, ht, hbound⟩ := exists_vandermonde_rankLoss_le D hD hNb hb hM hL hNL H hanti
+  obtain ⟨t, ht, hbound⟩ := exists_vandermonde_rankLoss_le D hD hNb hb hM hNL H hanti
     hcenter
   refine ⟨t, ht, fun T hT => ?_⟩
   set Kp : ℝ → ℝ := fun s => ∑ i, D.dim (H i s) - vandRank D b H t s
@@ -348,12 +345,13 @@ theorem exists_vandermonde_rankLoss_le_of_tails [Infinite K]
   have hsplit : ∀ {K' : ℝ → ℝ}, AntitoneOn K' (Ici 0) →
       ∫ s in (0 : ℝ)..T, K' s = (∫ s in (0 : ℝ)..2 * M, K' s) + ∫ s in 2 * M..T, K' s :=
     fun hK => (intervalIntegral.integral_add_adjacent_intervals
-      (antitoneOn_intervalIntegrable hK le_rfl h2M) (antitoneOn_intervalIntegrable hK h2M hT)).symm
+      (intervalIntegrable_of_ici hK le_rfl h2M)
+      (intervalIntegrable_of_ici hK h2M hT)).symm
   have hNnn : (0 : ℝ) ≤ N := Nat.cast_nonneg N
   have hbnn : (0 : ℝ) ≤ b := Nat.cast_nonneg b
   have hrk0 : ∀ s, 0 ≤ vandRank D b H t s := fun s => D.dim_nonneg _
   have hTp : ∫ s in 2 * M..T, Kp s ≤ N * Real.exp (-M) :=
-    intervalIntegral_le_of_exp_tail hM.le hNnn hT hKp fun s hs => by
+    intervalIntegral_le_of_exp_tail hM hNnn hT hKp fun s hs => by
       have h1 : ∑ i, D.dim (H i s) ≤ ∑ _i : Fin N, Real.exp (M - s) :=
         Finset.sum_le_sum fun i _ => htailHi i s hs
       simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at h1
@@ -361,11 +359,13 @@ theorem exists_vandermonde_rankLoss_le_of_tails [Infinite K]
       linarith [hrk0 s]
   have hbN : b ≤ N := by omega
   have hTm : ∫ s in 2 * M..T, Km s ≤ b * Real.exp (-M) :=
-    intervalIntegral_le_of_exp_tail hM.le hbnn hT hKm fun u hu => by
-      have h1 := dim_addImg_comp_le D (e := Fin b) (fun i => H i (-u)) (fun i => powVec b (t i))
-        (f := Fin.castLE hbN) (Fin.castLE_injective hbN)
-      have h2 := dim_addImg_vand D (fun k : Fin b => H (Fin.castLE hbN k) (-u))
-        (ht.comp (Fin.castLE_injective hbN))
+    intervalIntegral_le_of_exp_tail hM hbnn hT hKm fun u hu => by
+      have h1 := dim_addImg_comp_le D (PPExpr.zero (Fin b)) (fun i => H i (-u))
+        (fun i => powVec b (t i)) (Fin.castLE hbN)
+      have h2 := dim_addImg_zero_eq_sum_of_linearIndependent D
+        (fun k : Fin b => H (Fin.castLE hbN k) (-u)) (c := fun k => powVec b (t (Fin.castLE hbN k)))
+        (Matrix.linearIndependent_rows_of_det_ne_zero
+          (Matrix.det_vandermonde_ne_zero_iff.mpr (ht.comp (Fin.castLE_injective hbN))))
       have h3 : ∑ k : Fin b, (1 - Real.exp (M - u)) ≤
           ∑ k : Fin b, D.dim (H (Fin.castLE hbN k) (-u)) :=
         Finset.sum_le_sum fun k _ => by

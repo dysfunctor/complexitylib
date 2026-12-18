@@ -31,16 +31,17 @@ recursive estimator of that lemma. No independence hypothesis is imposed: the su
 channels, and error may all depend on the same environment `σ`.
 
 The correction-atom corollaries discharge the incoming-degree hypothesis using
-`Matrix.card_filter_correctionAtom_col_ne_zero_lt`. An arbitrary map from the full environment
-to the atom's two seeds allows additional shared coordinates in the right error.
+`Cslib.LogSpaceDerandomization.card_filter_correctionAtom_col_ne_zero_lt`. An arbitrary map from the
+full environment to the atom's two seeds allows additional shared coordinates in the right error.
 
 ## Main results
 
 * `Finset.sum_sum_filter_le_mul_sum_of_card_le`: the finite double-counting inequality.
 * `Cslib.sourceRelease_le_rowNormPow`, `Cslib.sourceRelease_le_vertexNormPow`: the exact
   `K * (f / u)` cost for a common right table or vector.
-* `Matrix.correctionAtom_sourceRelease_le_rowNormPow`,
-  `Matrix.correctionAtom_sourceRelease_le_vertexNormPow`: source release for correction atoms.
+* `Cslib.LogSpaceDerandomization.correctionAtom_sourceRelease_le_rowNormPow`,
+  `Cslib.LogSpaceDerandomization.correctionAtom_sourceRelease_le_vertexNormPow`: source release for
+  correction atoms.
 
 ## References
 
@@ -124,7 +125,8 @@ theorem sourceRelease_le_vertexNormPow (hN : 0 < N) (hu : 0 < u) (hf : 0 < f)
 
 end Cslib
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {Ω V ι κ : Type*} [Fintype Ω] [Fintype V] [Fintype ι] [Fintype κ]
   {s K Kc : ℕ} {N u f : ℝ} {I : ℝ → ℝ → ℝ} {τ Q h ρ : ℝ → ℝ}
@@ -160,4 +162,4 @@ theorem correctionAtom_sourceRelease_le_vertexNormPow (draw : Ω → ι × κ)
   refine Cslib.sourceRelease_le_vertexNormPow hN hu hf _ (fun σ z _ => ?_) v
   exact (card_filter_correctionAtom_col_ne_zero_lt hKc hIQ hg hτ (draw σ) z).le
 
-end Matrix
+end Cslib.LogSpaceDerandomization

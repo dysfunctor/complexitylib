@@ -11,7 +11,7 @@ import CslibFrontier.Computability.LogSpaceDerandomization.DetectedStage
 
 namespace CslibFrontierTests.Detectors
 
-open Matrix Cslib.Probability
+open Matrix Cslib.LogSpaceDerandomization Cslib.Probability
 
 private noncomputable def down (a t : ℝ) : ℝ := if t ≤ a then 1 else 0
 

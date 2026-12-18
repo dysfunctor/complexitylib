@@ -18,10 +18,12 @@ import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -51,10 +53,12 @@ and circuits (`SPCircuit ℚ n`):
    `computableInPolyTime_evalSPFormula`) with no depth restriction, because every formula constant
    and input leaf enters the tree once.
 3. **Circuit encoding (`encRatSPCircuit`):** reuses
-   `Circuit.encCircuit (SigmaPiOp.encoding encRat) 1`. Computing `C.productDepth` in unary and
-   deciding `C.IsSimple` run in polynomial time (`computableInPolyTime_spCircuit_productDepth`,
-   `computableInPolyTime_spCircuit_isSimple`). For every fixed product-depth bound `Δ`,
-   `evalSPCircuitBounded Δ` precomputes the per-wire product-depth table via
+   `Circuit.encCircuit (SigmaPiOp.encoding encRat) 1`. Computing `C.productDepth`, `C.wireCount`,
+   and `C.wireSize` in unary and deciding `C.IsSimple` run in polynomial time
+   (`computableInPolyTime_spCircuit_productDepth`, `computableInPolyTime_spCircuit_isSimple`,
+   `computableInPolyTime_spCircuit_wireCount`, `computableInPolyTime_spCircuit_wireSize`), with
+   linear encoding bound `wireSize_add_one_le_length_encRatSPCircuit`. For every fixed product-depth
+   bound `Δ`, `evalSPCircuitBounded Δ` precomputes the per-wire product-depth table via
    `Circuit.rawDepthWithTable SigmaPiOp.mulCost` and zeroes any gate with product-depth `> Δ`
    (including unreachable dead gates), guaranteeing polynomial bit-length unconditionally across
    all inputs (`computableInPolyTime_evalSPCircuitBounded`) while agreeing exactly with
@@ -87,9 +91,12 @@ and circuits (`SPCircuit ℚ n`):
   `Cslib.Circuits.Arithmetic.computableInPolyTime_spFormula_productDepth`,
   `Cslib.Circuits.Arithmetic.computableInPolyTime_evalSPFormula`: polynomial-time formula
   metadata and exact rational evaluation.
-* `Cslib.Circuits.Arithmetic.computableInPolyTime_spCircuit_productDepth`,
-  `Cslib.Circuits.Arithmetic.computableInPolyTime_spCircuit_isSimple`: polynomial-time circuit
-  product-depth and simplicity tests.
+* `Cslib.Circuits.Arithmetic.wireSize_add_one_le_length_encRatSPCircuit`,
+  `Cslib.Circuits.Arithmetic.computableInPolyTime_spCircuit_productDepth`,
+  `Cslib.Circuits.Arithmetic.computableInPolyTime_spCircuit_isSimple`,
+  `Cslib.Circuits.Arithmetic.computableInPolyTime_spCircuit_wireCount`,
+  `Cslib.Circuits.Arithmetic.computableInPolyTime_spCircuit_wireSize`: circuit encoding length
+  bound and polynomial-time product-depth, simplicity, wire-count, and wire-size certificates.
 * `Cslib.Circuits.Arithmetic.evalSPCircuitBounded_eq_eval`,
   `Cslib.Circuits.Arithmetic.computableInPolyTime_evalSPCircuitBounded`: exactness on circuits of
   product-depth `≤ Δ` and unconditional polynomial-time certification.
@@ -101,7 +108,9 @@ namespace Cslib.Circuits.Arithmetic
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
-private theorem sum3ElimWithInput {γ α β δ ε : Type}
+/-- Dispatch a three-way sum decomposition into `ComputableInPolyTime` branches with input
+context. -/
+theorem sum3ElimWithInput {γ α β δ ε : Type}
     {eg : γ ↪ List Bool} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {ed : δ ↪ List Bool} {ee : ε ↪ List Bool}
     {value : γ → α ⊕ (β ⊕ δ)} {fA : γ × α → ε} {fB : γ × β → ε} {fD : γ × δ → ε}
@@ -235,7 +244,8 @@ private def parseRPNStep {K : Type*} (n : ℕ) (st : Option (List (SPFormula K n
       some (.gate op (fun j => children[j.val]'(hlen ▸ j.isLt)) :: s.drop op.arity)
     else none
 
-private theorem foldl_flatMap_push {ι α β : Type*} (step : List β → α → List β)
+/-- Evaluating `foldl step` over a `flatMap` pushes each mapped sub-result in reverse onto `s`. -/
+theorem foldl_flatMap_push {ι α β : Type*} (step : List β → α → List β)
     (l : ι → List α) (v : ι → β) (hl : ∀ j s, (l j).foldl step s = v j :: s)
     (xs : List ι) (s : List β) :
     (xs.flatMap l).foldl step s = (xs.map v).reverse ++ s := by
@@ -317,8 +327,9 @@ theorem nodeCount_le_length_encRatSPFormula (F : Σ n, SPFormula ℚ n) :
 
 /-! ### Polynomial-time metadata and evaluation for `SPFormula` -/
 
-@[local fun_prop]
-private theorem computableInPolyTime_spFormula_arity_rpn :
+/-- Computing `(F.1, SPFormula.toRPN F.2)` from `encRatSPFormula F` runs in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_spFormula_arity_rpn :
     ComputableInPolyTime (fun F : Σ n, SPFormula ℚ n => (F.1, SPFormula.toRPN F.2))
       encRatSPFormula (encProd encUnary (encList encRatSPToken)) := by
   unfold encRatSPFormula
@@ -705,8 +716,9 @@ theorem computableInPolyTime_evalSPFormula :
 
 /-! ### Polynomial-time metadata and bounded-depth evaluation for `SPCircuit` -/
 
-@[local fun_prop]
-private theorem computableInPolyTime_spCircuit_arity {α : Type} {enc : α ↪ List Bool}
+/-- Projecting the arity `C.1` of a polynomial-time encoded `SPCircuit` runs in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_spCircuit_arity {α : Type} {enc : α ↪ List Bool}
     {C : α → Σ n, SPCircuit ℚ n} (hC : ComputableInPolyTime C enc encRatSPCircuit) :
     ComputableInPolyTime (fun a => (C a).1) enc encUnary :=
   (Circuit.computableInPolyTime_arity_code (σ := sigmaPiSignature ℚ)
@@ -814,6 +826,65 @@ theorem computableInPolyTime_spCircuit_isSimple :
       (hgate.comp (snd encRatSPCircuit encG))
   exact hall.of_enc_eq fun C => congrArg encBool (Bool.eq_iff_iff.2 (by
     rw [isSimpleCode_iff, decide_eq_true_iff]))
+
+private theorem wireCount_eq_sum_code_length {n : ℕ} (C : SPCircuit ℚ n) :
+    C.wireCount = (C.code.1.map fun g => g.2.length).sum := by
+  rw [SPCircuit.wireCount, ← List.sum_ofFn]
+  change _ = (C.program.code.map fun g => g.2.length).sum
+  rw [Program.code_eq_ofFn_lines, List.map_ofFn]
+  congr 1
+  exact congrArg List.ofFn (funext fun k => (Line.length_code_snd (C.program.lines k)).symm)
+
+/-- The encoding length of `encRatSPCircuit C` bounds `C.2.wireSize + 1` linearly from above. -/
+theorem wireSize_add_one_le_length_encRatSPCircuit (C : Σ n, SPCircuit ℚ n) :
+    C.2.wireSize + 1 ≤ (encRatSPCircuit C).length := by
+  let encG := Circuit.encGate (SigmaPiOp.encoding encRat)
+  have hwire : C.2.wireCount ≤ (encList encG C.2.code.1).length := by
+    rw [wireCount_eq_sum_code_length]
+    refine (List.sum_le_sum fun g _ => ?_).trans (sum_length_le_length_encList encG C.2.code.1)
+    exact (SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) g.2).trans
+      (length_le_encProd_right (SigmaPiOp.encoding encRat) (encList encNat) g)
+  have hsize : C.2.size ≤ (encList encG C.2.code.1).length := by
+    rw [← Circuit.length_code_fst C.2]
+    exact SizedListEncoding.length_le (encA := encG) (encL := encList encG) C.2.code.1
+  have hlen : (encRatSPCircuit C).length =
+      2 * C.1 + 1 +
+        (2 * (encList encG C.2.code.1).length + 1 + (encList encNat C.2.code.2).length) := by
+    simp only [encRatSPCircuit, Circuit.encCircuit_apply, length_encProd, Circuit.encCode,
+      encUnary_apply, List.length_replicate, encG]
+  unfold SPCircuit.wireSize
+  omega
+
+/-- Computing `C.2.wireCount` in unary from `encRatSPCircuit C` runs in polynomial time. -/
+theorem computableInPolyTime_spCircuit_wireCount :
+    ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.wireCount)
+      encRatSPCircuit encUnary := by
+  let encG := Circuit.encGate (SigmaPiOp.encoding encRat)
+  have hmap : ComputableInPolyTime
+      (fun C : Σ n, SPCircuit ℚ n => C.2.code.1.map fun g => g.2.length)
+      encRatSPCircuit (encList encUnary) := by
+    refine mapWithInput (by polytime) ?_
+    have hws : ComputableInPolyTime
+        (fun q : (Σ n, SPCircuit ℚ n) × (SigmaPiOp ℚ × List ℕ) => q.2.2)
+        (encProd encRatSPCircuit encG) (encList encNat) := by polytime
+    polytime
+  exact (unary_sum.comp hmap).of_enc_eq fun C =>
+    congrArg encUnary (wireCount_eq_sum_code_length C.2)
+
+/-- Computing `C.2.wireSize` in unary from `encRatSPCircuit C` runs in polynomial time. -/
+theorem computableInPolyTime_spCircuit_wireSize :
+    ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.wireSize)
+      encRatSPCircuit encUnary := by
+  have hsize : ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.size)
+      encRatSPCircuit encUnary :=
+    (show ComputableInPolyTime (fun C : Σ n, SPCircuit ℚ n => C.2.code.1.length)
+        encRatSPCircuit encUnary by polytime).of_enc_eq
+      fun C => congrArg encUnary (Circuit.length_code_fst C.2).symm
+  have hwc := computableInPolyTime_spCircuit_wireCount
+  exact (show ComputableInPolyTime
+      (fun C : Σ n, SPCircuit ℚ n => C.2.size + C.2.wireCount + C.1)
+      encRatSPCircuit encUnary by polytime).of_enc_eq
+    fun _ => rfl
 
 /-! ### Depth-guarded rational evaluation of `SPCircuit ℚ` -/
 

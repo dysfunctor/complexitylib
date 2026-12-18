@@ -21,6 +21,8 @@ public import CslibFrontier.Foundations.Probability.Gaussian.SmoothingParameter
   the two-sided shifted-mass interval.
 * `ZLattice.gaussianMass_le_gaussianMass_zero`: shifted lattice Gaussian mass is maximized at
   the origin for every discrete `ℤ`-submodule.
+* `ZLattice.gaussianMass_le_mul_starProjection`: orthogonal-projection fiber bound
+  `ρ_t(W) ≤ ρ_t(π_K W) · ρ_t(W ∩ Kᗮ)`.
 * `ZLattice.gaussianMass_mem_Icc_of_smoothingParameter_le`: smoothing-parameter conversion of
   `gaussianMass_mem_Icc_of_dual_mass_le` via `smoothingParameter_le_iff`.
 
@@ -166,6 +168,75 @@ theorem gaussianMass_le_gaussianMass_zero {E : Type*} [NormedAddCommGroup E]
       @gaussianMass_le_gaussianMass_zero_of_isZLattice V _ _ _ (borel V) hborel
         (restrictToSpan L) hLV_disc hLV_lat s hs cPar
     _ = gaussianMass L s 0 := hmass_eq 0
+
+/-- Orthogonal-projection fiber bound for lattice Gaussian mass:
+`ρ_t(W) ≤ ρ_t(π_K W) · ρ_t(W ∩ Kᗮ)`. -/
+theorem gaussianMass_le_mul_starProjection {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] {W : Submodule ℤ E} [DiscreteTopology W]
+    {t : ℝ} (ht : 0 < t) (K : Submodule ℝ E)
+    [hQ : DiscreteTopology (W.map ((K.starProjection : E →ₗ[ℝ] E).restrictScalars ℤ))] :
+    gaussianMass W t 0 ≤
+      gaussianMass (W.map ((K.starProjection : E →ₗ[ℝ] E).restrictScalars ℤ)) t 0 *
+        gaussianMass (W ⊓ Kᗮ.restrictScalars ℤ) t 0 := by
+  have hker (x : E) : (K.starProjection : E →ₗ[ℝ] E) x = 0 ↔ x ∈ Kᗮ :=
+    Submodule.starProjection_apply_eq_zero_iff K
+  have hsub (y : E) : y - (K.starProjection : E →ₗ[ℝ] E) y ∈ Kᗮ :=
+    K.sub_starProjection_mem_orthogonal y
+  have horth_K (x y : E) (hy : y ∈ Kᗮ) : ⟪(K.starProjection : E →ₗ[ℝ] E) x, y⟫ = 0 :=
+    (Submodule.mem_orthogonal K _).1 hy _ (Submodule.starProjection_apply_mem K x)
+  generalize (K.starProjection : E →ₗ[ℝ] E) = π at hQ hker hsub horth_K ⊢
+  let Q : Submodule ℤ E := W.map (π.restrictScalars ℤ)
+  let W₀ : Submodule ℤ E := W ⊓ Kᗮ.restrictScalars ℤ
+  have : DiscreteTopology W₀ := DiscreteTopology.of_subset inferInstance inf_le_left
+  choose σ hσW hσproj using fun q : Q ↦ q.property
+  let e : Q × W₀ ≃ W := {
+    toFun := fun ⟨q, w₀⟩ ↦ ⟨σ q + w₀.val, W.add_mem (hσW q) w₀.property.1⟩
+    invFun := fun w ↦
+      let q : Q := ⟨π w.val, ⟨w.val, w.property, rfl⟩⟩
+      ⟨q, ⟨w.val - σ q, W.sub_mem w.property (hσW q),
+        (hker _).1 (by rw [map_sub, show π (σ q) = (q : E) from hσproj q, sub_self])⟩⟩
+    left_inv := fun ⟨q, w₀⟩ ↦ by
+      have hq : (⟨π (σ q + w₀.val), ⟨σ q + w₀.val, W.add_mem (hσW q) w₀.property.1, rfl⟩⟩ : Q) =
+          q := Subtype.ext <| by
+        change π (σ q + w₀.val) = (q : E)
+        rw [map_add, show π (σ q) = (q : E) from hσproj q, (hker _).2 w₀.property.2, add_zero]
+      refine Prod.ext hq (Subtype.ext ?_)
+      change σ q + w₀.val - σ _ = w₀.val
+      rw [hq, add_sub_cancel_left]
+    right_inv := fun w ↦ Subtype.ext (add_sub_cancel _ _)
+  }
+  have hsplit (p : Q × W₀) : gaussianWeight t ((e p : E) - 0) =
+      gaussianWeight t (p.1 : E) * gaussianWeight t ((p.2 : E) - ((p.1 : E) - σ p.1)) := by
+    have horth : ⟪(p.1 : E), (p.2 : E) - ((p.1 : E) - σ p.1)⟫ = 0 := by
+      rw [← show π (σ p.1) = (p.1 : E) from hσproj p.1,
+        show (p.2 : E) - (π (σ p.1) - σ p.1) = (p.2 : E) + (σ p.1 - π (σ p.1)) by abel]
+      exact horth_K _ _ (Kᗮ.add_mem p.2.property.2 (hsub (σ p.1)))
+    have hnorm : ‖(e p : E)‖ ^ 2 = ‖(p.1 : E)‖ ^ 2 + ‖(p.2 : E) - ((p.1 : E) - σ p.1)‖ ^ 2 := by
+      rw [show (e p : E) = (p.1 : E) + ((p.2 : E) - ((p.1 : E) - σ p.1)) from
+        show σ p.1 + (p.2 : E) = _ by abel, norm_add_sq_real, horth]
+      ring
+    simp only [sub_zero, gaussianWeight, hnorm, ← Real.exp_add]
+    exact congrArg Real.exp (by ring)
+  let F : Q → W₀ → ℝ := fun q w₀ ↦
+    gaussianWeight t (q : E) * gaussianWeight t ((w₀ : E) - ((q : E) - σ q))
+  have hsum_prod : Summable (Function.uncurry F) :=
+    (e.summable_iff.2 (summable_gaussianWeight W t ht 0)).congr hsplit
+  have hsumQ : Summable fun q : Q ↦ gaussianWeight t (q : E) := by
+    simpa only [sub_zero] using summable_gaussianWeight Q t ht 0
+  have hle_pt (q : Q) := mul_le_mul_of_nonneg_left
+    (gaussianMass_le_gaussianMass_zero W₀ t ht ((q : E) - σ q)) (gaussianWeight_pos t (q : E)).le
+  calc gaussianMass W t 0
+      = ∑' p : Q × W₀, Function.uncurry F p :=
+        ((e.tsum_eq (fun w : W ↦ gaussianWeight t ((w : E) - 0))).symm).trans (tsum_congr hsplit)
+    _ = ∑' q : Q, gaussianWeight t (q : E) * gaussianMass W₀ t ((q : E) - σ q) :=
+        hsum_prod.tsum_prod.trans (tsum_congr fun q ↦ tsum_mul_left (a := gaussianWeight t (q : E)))
+    _ ≤ ∑' q : Q, gaussianWeight t (q : E) * gaussianMass W₀ t 0 :=
+        Summable.tsum_le_tsum hle_pt (Summable.of_nonneg_of_le (fun _ ↦
+          mul_nonneg (gaussianWeight_pos _ _).le (tsum_nonneg fun _ ↦ (gaussianWeight_pos _ _).le))
+          hle_pt (hsumQ.mul_right _)) (hsumQ.mul_right _)
+    _ = gaussianMass Q t 0 * gaussianMass W₀ t 0 := by
+        rw [tsum_mul_right, show (∑' q : Q, gaussianWeight t (q : E)) = gaussianMass Q t 0 from
+          tsum_congr fun _ ↦ by rw [sub_zero]]
 
 end ShiftedMassMax
 

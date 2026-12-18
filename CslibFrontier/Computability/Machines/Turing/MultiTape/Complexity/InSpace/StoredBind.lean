@@ -14,11 +14,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 /-!
 # Storing an intermediate value
 
-`Turing.MultiTapeTM.ComputableInSpace.bindWith` computes `fun a => g (h a, a)` by storing the value
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.bindWith` computes `fun a => g (h a, a)` by storing
+the value
 `h a` and running `g` on it and the input, where `g` is in the context form of
-`Turing.MultiTapeTM.ComputableInSpace.loopWith`. The budgets add: the space of `h`, the space of
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.loopWith`. The budgets add: the space of `h`, the
+space of
 `g` beyond its stored argument, and the logarithm of the length of the input. Composition by
-recomputation (`Turing.MultiTapeTM.ComputableInSpace.comp_space`) instead multiplies the bound by
+recomputation (`Turing.MultiTapeTM.ComputableInSpaceWithOutput.comp_space`) instead multiplies the
+bound by
 a constant of both machines, and needs a budget of `g` on the value of `h` alone.
 
 The rule is a loop of two rounds: the registers are the stored value and the optional result,
@@ -26,7 +29,7 @@ the first round fills in the result and the second stops.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.bindWith`: a function of the input and a stored
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.bindWith`: a function of the input and a stored
   intermediate value, within the sum of the budgets.
 -/
 
@@ -34,7 +37,7 @@ public section
 
 namespace Turing.MultiTapeTM
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 /-- The body of the two-round loop: compute the result unless it is already there. -/
 private def bindStep {α β γ : Type} (g : β × α → γ) (p : (β × Option γ) × α) :
@@ -45,22 +48,24 @@ private def bindStep {α β γ : Type} (g : β × α → γ) (p : (β × Option 
 value of `h` and the input within the length of that value plus `Sg`, then `fun a => g (h a, a)`
 is computable within `Sh + Sg + log₂ n` on inputs of length `n`. The value `h a` is stored, not
 recomputed, so the constant does not depend on how `g` reads it. -/
-theorem ComputableInSpace.bindWith {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+theorem ComputableInSpaceWithOutput.bindWith {α β γ : Type} {encA : α ↪ List Bool}
+    {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {h : α → β} {g : β × α → γ} {Sh Sg : α → ℕ}
-    (hh : ComputableInSpace h encA encB Sh)
-    (hg : ComputableInSpace g (encProd encB encA) encC fun p => (encB p.1).length + Sg p.2) :
-    ComputableInSpace (fun a => g (h a, a)) encA encC
+    (hh : ComputableInSpaceWithOutput h encA encB Sh)
+    (hg : ComputableInSpaceWithOutput g (encProd encB encA) encC fun p =>
+      (encB p.1).length + Sg p.2) :
+    ComputableInSpaceWithOutput (fun a => g (h a, a)) encA encC
       fun a => Sh a + Sg a + Nat.log2 (encA a).length := by
   obtain ⟨-, ch, -, hhout⟩ := id hh
   obtain ⟨-, cg, -, hgout⟩ := id hg
   -- the registers in context form, and the parts of the body
-  have hreg : ComputableInSpace (fun p : (β × Option γ) × α => p.1)
+  have hreg : ComputableInSpaceWithOutput (fun p : (β × Option γ) × α => p.1)
       (encProd (encProd encB (encSilentOption encC)) encA) (encProd encB (encSilentOption encC))
       fun p => (encProd encB (encSilentOption encC) p.1).length +
         (Sh p.2 + Sg p.2 + Nat.log2 (encA p.2).length) :=
     ((ComputableInLogSpace.fst _ encA).inSpace_context
       (.of_le fun _ => Nat.le_add_right _ _)).mono_le fun _ => by omega
-  have hgp : ComputableInSpace (fun p : (β × Option γ) × α => g (p.1.1, p.2))
+  have hgp : ComputableInSpaceWithOutput (fun p : (β × Option γ) × α => g (p.1.1, p.2))
       (encProd (encProd encB (encSilentOption encC)) encA) encC
       fun p => (encProd encB (encSilentOption encC) p.1).length +
         (Sh p.2 + Sg p.2 + Nat.log2 (encA p.2).length) :=
@@ -71,20 +76,21 @@ theorem ComputableInSpace.bindWith {α β γ : Type} {encA : α ↪ List Bool} {
           (ComputableInLogSpace.fst _ encA))
         (ComputableInLogSpace.snd _ encA))
       (.of_le fun p => by simp only [length_encProd]; omega) fun _ => by omega
-  have hstep : ComputableInSpace (bindStep g) (encProd (encProd encB (encSilentOption encC)) encA)
+  have hstep :
+    ComputableInSpaceWithOutput (bindStep g) (encProd (encProd encB (encSilentOption encC)) encA)
       (encSilentOption (encProd encB (encSilentOption encC)))
       fun p => (encProd encB (encSilentOption encC) p.1).length +
         (Sh p.2 + Sg p.2 + Nat.log2 (encA p.2).length) :=
     (budget_ite (budget_optionIsSome hreg.snd')
-      (ComputableInSpace.budget_const none)
+      (ComputableInSpaceWithOutput.budget_const none)
       (budget_optionSome (budget_prod hreg.fst' (budget_optionSome hgp)))).of_enc_eq
       fun _ => rfl
-  have hinit : ComputableInSpace (fun a => (h a, (none : Option γ))) encA
+  have hinit : ComputableInSpaceWithOutput (fun a => (h a, (none : Option γ))) encA
       (encProd encB (encSilentOption encC)) fun a => Sh a + Sg a + Nat.log2 (encA a).length :=
     budget_prod (hh.mono_le fun _ => by omega)
-      (ComputableInSpace.budget_const _)
+      (ComputableInSpaceWithOutput.budget_const _)
   -- the loop of two rounds
-  have hloop := ComputableInSpace.loopWith (step := bindStep g)
+  have hloop := ComputableInSpaceWithOutput.loopWith (step := bindStep g)
     (B := fun a => (encProd encB (encSilentOption encC) (h a, some (g (h a, a)))).length +
       (Sh a + Sg a + Nat.log2 (encA a).length))
     (fun a j => if j = 0 then (h a, none) else (h a, some (g (h a, a)))) (fun _ => 1)
@@ -99,7 +105,7 @@ theorem ComputableInSpace.bindWith {α β γ : Type} {encA : α ↪ List Bool} {
       · simp)
   refine (budget_comp_linear
     (of_inO (.of_linear (ListEncoding.tail encBool)) :
-      ComputableInSpace List.tail encBits encBits fun w => (encBits w).length)
+      ComputableInSpaceWithOutput List.tail encBits encBits fun w => (encBits w).length)
     (hloop.snd'.of_enc_eq (encC := encBits) (g := fun a => encSilentOption encC (some (g (h a, a))))
       fun a => by simp)).of_enc_eq (encC := encC) (fun a => by simp) |>.weaken
     ⟨4 + 2 * ch + cg * (ch + 1), fun a => ?_⟩

@@ -10,7 +10,6 @@ module
 
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.Common
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
-import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
 import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Probability.PMF.Expect
@@ -1074,31 +1073,13 @@ theorem exists_mixed_lower_ctx (F : MixedOpFamily) {r_ds k_init : ℕ}
       ∀ {w Lf : ℕ}, max (aMax * Lf) wMin ≤ w →
         max (aMax * Lf) w₀ ≤ w ∧ L.B.w₀ ≤ w ∧
           (∀ t, (L.B.prog t).length ≤ 2 ^ w) ∧ Fits w Lf := by
-  obtain ⟨L₀⟩ := F.exists_lowering StorageBackend.wordAligned hε
-  obtain ⟨C_sum, hsum⟩ := L₀.size_bound
-  let B := mixedBankSpec L₀
-  let mScr := max B.buildScr L₀.nScr
-  let hmB : B.buildScr ≤ mScr := le_max_left _ _
-  let hmS : L₀.nScr ≤ mScr := le_max_right _ _
-  let L : MixedSubLower F L₀.qTab L₀.nScr L₀.K L₀.aMax L₀.w₀ := ⟨B, L₀.emitOp,
-    L₀.not_readsWidth, fun bank env i rk rx dst scr d v ho hc hok hrep haw =>
-      L₀.execBounded bank env i rk rx dst scr d v ho (by
-        rw [hc]
-        funext t
-        exact (L₀.subCap_eq _ _ t).symm) hok hrep haw⟩
-  obtain ⟨hnw1, hnw2, hnw3⟩ := wrap_not_readsWidth B hmB hmS L₀.not_readsWidth P
-  let extraBuild := bankSpanTime L₀.qTab + mScr + 4
-  refine ⟨L₀.qTab, L₀.nScr, L₀.K, L₀.aMax, L₀.cMax, L₀.w₀, L, mScr,
-    2 * C_sum + B.buildCostConst * (C_sum + 1) + extraBuild, mixedWMin L₀,
-    hmB, hmS, hnw1, hnw2, hnw3,
-    fun Lc Lf => ⟨Nat.le_add_right _ _, by
-      simpa only [L, B, extraBuild, Nat.add_assoc] using
-        sum_pow_bound_extra_build L₀ hsum extraBuild Lc Lf⟩,
-    fun {w Lf} haw => ?_⟩
-  obtain ⟨hw0, hw0B, _, hprog⟩ := mixedWMin_bounds L₀ ((le_max_right _ _).trans haw)
-  exact ⟨max_le ((le_max_left _ _).trans haw) hw0, hw0B, hprog,
-    ((Nat.le_mul_of_pos_left Lf L₀.one_le_aMax).trans
-      ((le_max_left _ _).trans haw)).trans_lt Nat.lt_two_pow_self⟩
+  obtain ⟨qTab, nScr, K₀, aMax, cMax, w₀, L, mScr, C_bd, wMin, hmB, hmS, hbd, hpar⟩ :=
+    exists_mixed_lower F hε 4
+  obtain ⟨hnw1, hnw2, hnw3⟩ := wrap_not_readsWidth L.B hmB hmS L.hnw P
+  refine ⟨qTab, nScr, K₀, aMax, cMax, w₀, L, mScr, C_bd, wMin, hmB, hmS,
+    hnw1, hnw2, hnw3, hbd, fun haw => ?_⟩
+  obtain ⟨haw', hw0B, hprog, hLf⟩ := hpar haw
+  exact ⟨haw', hw0B, hprog, hLf.trans_lt Nat.lt_two_pow_self⟩
 
 /-- Prefix initialization certificate for `wrapSubroutine`. -/
 theorem mixed_wrap_initPrefix {F : MixedOpFamily} {qTab nScr K₀ aMax w₀

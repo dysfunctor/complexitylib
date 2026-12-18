@@ -930,6 +930,35 @@ and `2`). -/
 example : missingSym (fun _ => 0) 1 ∧ missingSym (fun _ => 0) 2 := by
   decide
 
+/-- If every pair of distinct valid inputs shares an output, every disjoint-output adversary
+vanishes. The support condition already rules out diagonal entries, so a lone valid input
+need not have any valid output. -/
+private theorem eq_zero_of_pairwise_overlap {ι α β : Type*}
+    {P : (ι → α) → Prop} {R : (ι → α) → β → Prop}
+    {Γ : Matrix (ι → α) (ι → α) ℝ} (hΓ : IsRelAdversaryMatrix P R Γ)
+    (h : ∀ x y, P x → P y → x ≠ y → ∃ b, R x b ∧ R y b) : Γ = 0 := by
+  ext x y
+  by_contra hne
+  obtain ⟨hx, hy, hxy, hdisj⟩ := hΓ x y hne
+  obtain ⟨b, hb⟩ := h x y hx hy hxy
+  exact hdisj b hb
+
+/-- The sole valid input has no output. A diagonal overlap requirement would fail here. -/
+example {Γ : Matrix (Fin 2 → ZMod 3) (Fin 2 → ZMod 3) ℝ}
+    (hΓ : IsRelAdversaryMatrix (fun x => x = (fun _ => 0)) (fun _ (_ : ZMod 3) => False) Γ) :
+    Γ = 0 :=
+  eq_zero_of_pairwise_overlap hΓ fun _ _ hx hy hxy => (hxy (hx.trans hy.symm)).elim
+
+/-- The three constant inputs share missing symbols pairwise, though no symbol is missing
+from all three. -/
+example {Γ : Matrix (Fin 2 → ZMod 3) (Fin 2 → ZMod 3) ℝ}
+    (hΓ : IsRelAdversaryMatrix (fun x => x 0 = x 1) missingSym Γ) : Γ = 0 := by
+  apply eq_zero_of_pairwise_overlap hΓ
+  intro x y hx hy _
+  have hmiss : ∀ a b : ZMod 3, ∃ c : ZMod 3, a ≠ c ∧ b ≠ c := by decide
+  obtain ⟨c, hac, hbc⟩ := hmiss (x 0) (y 0)
+  exact ⟨c, ⟨hac, hx ▸ hac⟩, ⟨hbc, hy ▸ hbc⟩⟩
+
 /-- Negative boundary witness for `IsRelAdversaryMatrix`: a nonzero diagonal entry on a dead
 input (`∀ b, ¬ R x b`, where every clause of `IsRelAdversaryMatrix` except `x ≠ y` holds) is
 rejected solely by the `x ≠ y` guard. -/

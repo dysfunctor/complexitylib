@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Spectrum
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

@@ -86,7 +86,7 @@ private theorem testState0_wf : Memory.WellFormed 64 testState0 :=
     · decide⟩
 
 private theorem testFRP_valid : testFRP.Valid 60 := by
-  refine ⟨by decide, by decide, by decide, rfl, rfl, by decide, by decide, by decide, ?_, ?_, ?_⟩
+  refine ⟨by decide, by decide, rfl, rfl, by decide, by decide, by decide, ?_, ?_, ?_⟩
   · left
     decide
   · left

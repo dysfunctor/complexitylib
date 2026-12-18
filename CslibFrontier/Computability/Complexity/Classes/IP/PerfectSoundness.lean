@@ -244,7 +244,12 @@ theorem mem_NP_of_exists_pos_acceptProb {V : α → FunctionOracleComp Unit Bool
     (hV : IsOraclePPTOn enc encBool V)
     (complete : ∀ a ∈ A, ∃ P : Prover Unit, 0 < acceptProb (V a) P)
     (sound : ∀ a ∉ A, ∀ P : Prover Unit, acceptProb (V a) P = 0) : A ∈ NP enc := by
-  obtain ⟨_, k, Control, _, M, c, d, hreal⟩ := hV
+  obtain ⟨k, Control, _, M, c, d, hreal⟩ := hV.exists_halting_polyClock
+  have hreal' (a : α) (State : Type)
+      (oracle : Unit × List Bool → StateT State PMF (List Bool)) (s : State) :
+      ProbOracleComp.runWith oracle (encBool <$> V a) s =
+        ProbOracleComp.runWith oracle (M.runOracle (c * ((enc a).length + 1) ^ d) (enc a)) s := by
+    simpa only [ProbOracleComp.runWith_map] using (hreal a State oracle s).1
   set fuel : α → ℕ := fun a => c * ((enc a).length + 1) ^ d
   have hfuel : ComputableInPolyTime fuel enc encUnary :=
     ((ComputableInPolyTime.unary_eval (Polynomial.C c * (Polynomial.X + 1) ^ d)).comp
@@ -268,8 +273,9 @@ theorem mem_NP_of_exists_pos_acceptProb {V : α → FunctionOracleComp Unit Bool
     (fun a ⟨r, e⟩ hre => ?_) fun a ha => ?_
   · by_contra ha
     obtain ⟨hr, hout⟩ := (hiff a r e).1 hre
-    exact (pos_acceptProb_historyProver M (hreal a) hr hout).ne' (sound a ha _)
-  · obtain ⟨r, e, hr, he, hshort, hout⟩ := (exists_pos_acceptProb_iff M (hreal a)).1 (complete a ha)
+    exact (pos_acceptProb_historyProver M (hreal' a) hr hout).ne' (sound a ha _)
+  · obtain ⟨r, e, hr, he, hshort, hout⟩ :=
+      (exists_pos_acceptProb_iff M (hreal' a)).1 (complete a ha)
     refine ⟨(r, e), (hiff a r e).2 ⟨hr, hout⟩, ?_⟩
     simpa [fuel, T] using length_encTranscript_le hr he hshort
 

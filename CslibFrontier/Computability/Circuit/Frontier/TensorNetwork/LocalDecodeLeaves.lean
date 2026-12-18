@@ -91,9 +91,9 @@ the common scalar list, when their input widths agree on the halo of the positio
 payloads agree at the motifs with a site there. -/
 theorem shrinkData_congr_of_rows [ScalarIndex K] {N N' : A.Network K}
     {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     {grid : S.SelectedGridTerm (step.inputNetwork N) term}
     {grid' : S.SelectedGridTerm (step.inputNetwork N') term'}
     (horder : term.order = relativeBundleOrder step.geometry)
@@ -120,9 +120,9 @@ theorem shrinkData_congr_of_rows [ScalarIndex K] {N N' : A.Network K}
 /-- Two bundles of one shrinking stage at a position, in the same orders, match. -/
 theorem leafBundle_match {N N' : A.Network K}
     {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     (grid : S.SelectedGridTerm (step.inputNetwork N) term)
     (grid' : S.SelectedGridTerm (step.inputNetwork N') term')
     (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) (O : step.ShrinkOrders v) {k : ℕ}
@@ -209,9 +209,9 @@ variable {n j : ℕ} {js : List ℕ}
   {N N' : A.Network K} {M M' : C.Network K}
   {words words' : PayloadTape (guessRows port suffix (j :: js) n)}
   {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ js.headD port)
-    (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
   {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout (2 ^ js.headD port)
-    (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
   {order : term.order = relativeBundleOrder step.geometry}
   {order' : term'.order = relativeBundleOrder step.geometry}
   {layout : step.layout = cheaperLayout term.width}
@@ -220,10 +220,10 @@ variable {n j : ℕ} {js : List ℕ}
   {grid' : S.SelectedGridTerm (step.inputNetwork N') term'}
   {stored : ∀ (i : Fin (bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j)))) e,
     ((grid.choice (step.motifAt i)).val e).val =
-      words (Fin.castAdd (guessRows port suffix js _) i) (NativeAdmission.supplyOrder.symm e)}
+      words (Fin.castAdd (guessRows port suffix js _) i) (supplyOrder.symm e)}
   {stored' : ∀ (i : Fin (bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j)))) e,
     ((grid'.choice (step.motifAt i)).val e).val =
-      words' (Fin.castAdd (guessRows port suffix js _) i) (NativeAdmission.supplyOrder.symm e)}
+      words' (Fin.castAdd (guessRows port suffix js _) i) (supplyOrder.symm e)}
   {later : SelectedShrinks S port suffix rest (step.outputNumbering.network term.network) M
     (words ∘ Fin.natAdd (bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j))))}
   {later' : SelectedShrinks S port suffix rest (step.outputNumbering.network term'.network) M'

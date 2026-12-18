@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 from collections import deque
+import gzip
 import html
 import json
 import re
@@ -51,9 +52,7 @@ UNIFORM: dict[str, str] = {
     "RL": "RL",
     "BPL": "BPL",
     "NL": "NL",
-    # The native catalytic Turing-machine model; the dotted token keeps the name scan from picking up
-    # theorems about the separate `Cslib.Complexity.CL` model. Its theorems enter through `EXTRA`.
-    "CL": "CatalyticStep.CL",
+    "CL": "CL",
     "LogCFL": "LogCFL",
     "SC": "SC",
     "PolyL": "PolyL",
@@ -197,7 +196,7 @@ CLASS_META: dict[str, tuple[str, str, str]] = {
     "RL": ("space", "Cslib.Complexity.RL", "One-sided-error randomized logarithmic space"),
     "BPL": ("space", "Cslib.Complexity.BPL", "Bounded-error randomized logarithmic space"),
     "NL": ("space", "Cslib.Complexity.NL", "Nondeterministic logarithmic workspace"),
-    "CL": ("space", "Cslib.Complexity.CatalyticStep.CL",
+    "CL": ("space", "Cslib.Complexity.CL",
            "Catalytic logarithmic space: logspace plus a polynomial full tape that must be restored"),
     "LogCFL": ("space", "Cslib.Complexity.LogCFL", "Languages logspace-reducible to context-free languages (= SAC¹, Venkateswaran 1991)"),
     "SC": ("space", "Cslib.Complexity.SC", "Steve's class: simultaneous polynomial time and polylogarithmic space"),
@@ -417,18 +416,8 @@ EXTRA: list[tuple] = [
     ("BH", "subset", "Π₂ᵖ", "BooleanHierarchy_subset_SigmaP_two_inter_PiP_two", True),
     ("P^NP[log]", "subset", "Σ₂ᵖ", "PNPLog_subset_SigmaP_two_inter_PiP_two", True),
     ("P^NP[log]", "subset", "Π₂ᵖ", "PNPLog_subset_SigmaP_two_inter_PiP_two", True),
-    # Native catalytic logspace (`CatalyticStep.CL`), referenced by full name.
-    ("L", "subset", "CL", "Cslib.Complexity.CatalyticStep.L_subset_CL", True),
-    ("RL", "subset", "CL", "Cslib.Complexity.CatalyticStep.RL_subset_CL", True),
-    ("NL", "subset", "CL", "Cslib.Complexity.CatalyticStep.NL_subset_CL", True),
-    ("BPL", "subset", "CL", "Cslib.Complexity.CatalyticStep.BPL_subset_CL", True),
-    ("CL", "subset", "ZPP", "Cslib.Complexity.CatalyticStep.CL_subset_ZPP", True),
-    ("CL", "subset", "RP", "Cslib.Complexity.CatalyticStep.CL_subset_RP", True),
-    ("CL", "subset", "coRP", "Cslib.Complexity.CatalyticStep.CL_subset_coRP", True),
-    ("CL", "subset", "BPP", "Cslib.Complexity.CatalyticStep.CL_subset_BPP", True),
-    ("CL", "subset", "NP", "Cslib.Complexity.CatalyticStep.CL_subset_NP_inter_coNP", True),
-    ("CL", "subset", "coNP", "Cslib.Complexity.CatalyticStep.CL_subset_NP_inter_coNP", True),
-    ("CL", "subset", "PSPACE", "Cslib.Complexity.CatalyticStep.CL_subset_PSPACE", True),
+    ("CL", "subset", "NP", "CL_subset_NP_inter_coNP", True),
+    ("CL", "subset", "coNP", "CL_subset_NP_inter_coNP", True),
     # Descriptive complexity on ordered finite structures. Theorems taking `(v : Vocabulary L)` hold
     # for finite relational vocabularies `[L.IsRelational]`.
     ("FO", "subset", "FO(DTC)", "Cslib.Logic.FO.Ordered.Definable.dtcDefinable", True),
@@ -1829,7 +1818,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="fail unless every full-name reference is a local theorem in the index "
                              "(for the real doc-gen4 index; synthetic test indexes omit them)")
     args = parser.parse_args(argv)
-    index = json.loads(args.index.read_text(encoding="utf-8"))
+    with args.index.open("rb") as source:
+        if source.peek(2).startswith(b"\x1f\x8b"):
+            with gzip.GzipFile(fileobj=source) as expanded:
+                index = json.load(expanded)
+        else:
+            index = json.load(source)
     if args.strict_references:
         # The same lookup the renderer uses: a local theorem with a doc-gen4 link.
         usable = load_theorems(index)

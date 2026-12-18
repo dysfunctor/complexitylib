@@ -33,6 +33,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Linarith
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Exact learning (`MQ + EQ`) yields almost-everywhere deterministic lower bounds
@@ -845,7 +846,7 @@ exact-learnable in time `T`, then for some `D : ℕ` there exists a language
 (Multi-tape simulation incurs polynomial overhead `(n + T n + 1) ^ D` over `T`.) -/
 theorem exists_mem_DTIME_poly_ae_notMem_of_exactLearnable
     {C_slice : ∀ n, Set (BooleanFunction n)} {T tT sT : ℕ → ℕ}
-    (hT_comp : ComputableInO (fun x : List Bool => T x.length) encBits encUnary
+    (hT_comp : ComputableInOWithOutput (fun x : List Bool => T x.length) encBits encUnary
       (fun x => tT x.length) (fun x => sT x.length))
     (hT_lt : ∀ᶠ n : ℕ in atTop, T n + 1 ≤ 2 ^ n)
     (hlearn : ExactLearnableInDTIME C_slice T) :
@@ -858,7 +859,8 @@ theorem exists_mem_DTIME_poly_ae_notMem_of_exactLearnable
     (computableInPolyTime_advEval machine).exists_computableInO
   obtain ⟨c₁, d₁, hc₁⟩ := hTadv.exists_le
   have hcomp := hadvO.comp
-    ((ComputableInO.of_eq (f := fun x : List Bool => x) (encMid := encBits) fun _ => rfl).prod
+    ((ComputableInOWithOutput.of_eq (f := fun x : List Bool => x) (encMid := encBits) fun _ =>
+      rfl).prod
       hT_comp)
   refine ⟨max d₁ 1, L, DTIME_mono_of_le_mul_add (C := c₁ * 2 ^ d₁ + 3)
     (fun _ => Nat.le_add_right _ _) (setOf_mem_DTIME_of_computableInO
@@ -951,9 +953,10 @@ theorem exists_mem_DTIME_subexp_ae_notMem_of_exactLearnable
   let tT : ℕ → ℕ :=
     fun n => cν * (n + 1) ^ dν + (Nat.nthRoot r n + 1) * 2 ^ Nat.nthRoot r n
   let sT : ℕ → ℕ := fun n => cS * (n + 1) ^ dS + 2 ^ Nat.nthRoot r n
-  have hT_comp : ComputableInO (fun x : List Bool => 2 ^ Nat.nthRoot r x.length) encBits encUnary
+  have hT_comp :
+    ComputableInOWithOutput (fun x : List Bool => 2 ^ Nat.nthRoot r x.length) encBits encUnary
       (fun x => tT x.length) (fun x => sT x.length) :=
-    (ComputableInO.unary_two_pow.comp hνO).mono_le
+    (ComputableInOWithOutput.unary_two_pow.comp hνO).mono_le
       (fun x => Nat.add_le_add_right (hcν x) _) (fun x => Nat.add_le_add_right (hcS x) _)
   have hroot_le (k : ℕ) (hk : k ≠ 0) (n : ℕ) : Nat.nthRoot k n ≤ n :=
     (Nat.le_self_pow hk _).trans (Nat.pow_nthRoot_le_iff.mpr (Or.inl hk))

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Concrete
 public import CslibFrontier.Crypto.Protocols.PIR.Cube
 public import CslibFrontier.Crypto.Protocols.PIR.Shamir
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Probability.StatisticalDistance.Zero
 
 /-!
 # Concrete Coalition Privacy, Scheme Bounds, and CGKS Refutations for Non-Interactive PIR
@@ -73,11 +74,6 @@ open Cslib.Probability
 open scoped ENNReal NNReal
 
 section Helpers
-
-private theorem eq_of_closeTo_zero {α : Type} {μ ν : PMF α} (h : CloseTo μ ν 0) : μ = ν :=
-  PMF.ext fun a => le_antisymm
-    (by simpa only [PMF.toOuterMeasure_apply_singleton, add_zero] using h {a})
-    (by simpa only [PMF.toOuterMeasure_apply_singleton, add_zero] using h.symm {a})
 
 private theorem advantage_pmf_map_eq_one_of_pure {α β : Type} [DecidableEq β]
     {μ₀ μ₁ : PMF α} (f : α → β) (v₀ v₁ : β) (hne : v₀ ≠ v₁)
@@ -154,7 +150,7 @@ theorem isTPrivate_of_indistinguishableWithin {Resource : Type*}
   intro T hT i i'
   have hclose := closeTo_coalitionQuery_of_indistinguishableWithin (hadm T) (hsec T hT i i')
   rw [hδ, ENNReal.coe_zero] at hclose
-  exact eq_of_closeTo_zero hclose
+  exact Probability.eq_of_closeTo_zero hclose
 
 /-- **Parametric characterization of `t`-collusion privacy:** whenever `(Within T)` admits every
 deterministic Boolean coalition-query predicate at `(n, r)`, `P.IsTPrivate t` is equivalent to
@@ -362,7 +358,7 @@ theorem not_indistinguishableWithin_coalition_of_communication_lt
     intro i i'
     have hclose := closeTo_coalitionQuery_of_indistinguishableWithin hadm (hsec i i')
     rw [hε, ENNReal.coe_zero] at hclose
-    exact eq_of_closeTo_zero hclose
+    exact Probability.eq_of_closeTo_zero hclose
   have hT_eq (T : Finset S) (i : ι) :
       ProbComp.eval (P.coalitionQuery T i) =
         (ProbComp.eval (P.coalitionQuery Finset.univ i)).map

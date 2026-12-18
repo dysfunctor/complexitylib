@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.UC.Linking
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import Cslib.Foundations.Data.Polynomial.Monotone
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Call-bounded UC execution with static corruptions
@@ -19,7 +20,7 @@ This module defines an execution experiment for the universal-composability (UC)
 [Canetti2020], in this library's novel call-bounded port model: its budgets
 (`Protocol.PolyBounded`, `Adversary.PolyBounded`, `Environment.PolyBounded`) bound oracle call
 counts only, with unbounded local computation, and computational polynomial-time machine execution
-is open in #6043. For `n`-party protocols with a fixed set of statically corrupted parties, in the
+is open (#11047). For `n`-party protocols with a fixed set of statically corrupted parties, in the
 package style of `CslibFrontier.Crypto.Protocols.UC.Machine`:
 
 * A *protocol* `π : UC.Protocol n In Out NetQ NetR` is, for every security parameter `κ` and set
@@ -54,7 +55,8 @@ evaluated at `κ` plus the adversary's budget.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.partySpec`, `Cslib.Crypto.Protocols.UC.netSpec`,
-  `Cslib.Crypto.Protocols.UC.protocolSpec`, `Cslib.Crypto.Protocols.UC.execSpec`: the ports.
+  `Cslib.Crypto.Protocols.UC.protocolSpec`, `Cslib.Crypto.Protocols.UC.execSpec`: the ports
+  (`execSpec` is an environment-side alias of `protocolSpec`).
 * `Cslib.Crypto.Protocols.UC.queryParty`, `Cslib.Crypto.Protocols.UC.queryAdv`,
   `Cslib.Crypto.Protocols.UC.queryNet`: named query helpers on the party, adversary, and network
   ports.
@@ -145,9 +147,11 @@ abbrev netSpec (Q R : Type) : Q → Type := fun _ => R
 abbrev protocolSpec (n : ℕ) (In Out NetQ NetR : Type) : (Fin n × In) ⊕ NetQ → Type :=
   partySpec n In Out ⊕ₒ netSpec NetQ NetR
 
-/-- The ports of an execution seen by the environment: the party port and the adversary port. -/
+/-- The ports of an execution seen by the environment: the party port and the adversary port.
+Defined directly as `protocolSpec` so protocol-side (`NetQ`/`NetR`) and environment-side
+(`AdvQ`/`AdvR`) signatures share one port specification. -/
 abbrev execSpec (n : ℕ) (In Out AdvQ AdvR : Type) : (Fin n × In) ⊕ AdvQ → Type :=
-  partySpec n In Out ⊕ₒ netSpec AdvQ AdvR
+  protocolSpec n In Out AdvQ AdvR
 
 /-- Library infrastructure (no cited result): query party `i` with input `x` on the party port of an
 execution or protocol interface (`execSpec` / `protocolSpec`). -/
@@ -239,7 +243,8 @@ network query `.inr q` is forwarded to `onBack q`. -/
 
 /-- Library infrastructure (no cited result): `routeNet` on an adversary-routed party input runs
 `onIn` for corrupted parties and refuses honest parties. -/
-@[simp] theorem routeNet_inl {m : Type → Type} [Monad m] {n : ℕ} {In Out NetQ NetR : Type}
+@[simp, scoped grind =] theorem routeNet_inl {m : Type → Type} [Monad m] {n : ℕ}
+    {In Out NetQ NetR : Type}
     (C : Finset (Fin n)) (onIn : Fin n → In → m (Option Out)) (onBack : NetQ → m NetR)
     (i : Fin n) (x : In) :
     routeNet C onIn onBack (.inl (i, x)) =
@@ -247,7 +252,8 @@ network query `.inr q` is forwarded to `onBack q`. -/
 
 /-- Library infrastructure (no cited result): `routeNet` on a network query forwards to `onBack`
 and wraps the reply in `Sum.inr`. -/
-@[simp] theorem routeNet_inr {m : Type → Type} [Monad m] {n : ℕ} {In Out NetQ NetR : Type}
+@[simp, scoped grind =] theorem routeNet_inr {m : Type → Type} [Monad m] {n : ℕ}
+    {In Out NetQ NetR : Type}
     (C : Finset (Fin n)) (onIn : Fin n → In → m (Option Out)) (onBack : NetQ → m NetR)
     (q : NetQ) :
     routeNet C onIn onBack (.inr q) = Sum.inr <$> onBack q := rfl
@@ -264,7 +270,7 @@ step. -/
 
 /-- Library infrastructure (no cited result): `routedPure` on a party input `(i, x)` runs `onIn`
 when `i ∈ C` and returns `(.inl none, s)` when `i ∉ C`. -/
-theorem routedPure_inl {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
+@[scoped grind =] theorem routedPure_inl {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
     (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
     (i : Fin n) (x : In) (s : S) :
     routedPure C onIn onBack (.inl (i, x)) s =
@@ -277,7 +283,7 @@ theorem routedPure_inl_of_mem {n : ℕ} {In Out BackQ BackR S : Type} {C : Finse
     (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S) {i : Fin n}
     (hi : i ∈ C) (x : In) (s : S) :
     routedPure C onIn onBack (.inl (i, x)) s = (.inl (onIn i x s).1, (onIn i x s).2) := by
-  simp only [routedPure_inl, hi, ↓reduceIte]
+  grind
 
 /-- Library infrastructure (no cited result): `routedPure` on an adversary-routed party input
 when `i ∉ C` returns `(.inl none, s)`. -/
@@ -285,11 +291,11 @@ theorem routedPure_inl_of_notMem {n : ℕ} {In Out BackQ BackR S : Type}
     {C : Finset (Fin n)} (onIn : Fin n → In → S → Option Out × S)
     (onBack : BackQ → S → BackR × S) {i : Fin n} (hi : i ∉ C) (x : In) (s : S) :
     routedPure C onIn onBack (.inl (i, x)) s = (.inl none, s) := by
-  simp only [routedPure_inl, hi, ↓reduceIte]
+  grind
 
 /-- Library infrastructure (no cited result): `routedPure` on a backdoor query `b` forwards to
 `onBack` and wraps the reply in `Sum.inr`. -/
-theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
+@[scoped grind =] theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
     (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
     (b : BackQ) (s : S) :
     routedPure C onIn onBack (.inr b) s = (.inr (onBack b s).1, (onBack b s).2) := rfl
@@ -309,7 +315,7 @@ network query of the adversary is forwarded to the protocol. -/
 
 /-- Library infrastructure (no cited result): on an honest party query (`i ∉ C`), `corruptRouter`
 forwards the activation to `P`. -/
-@[simp] theorem corruptRouter_handle_inl_of_notMem (C : Finset (Fin n))
+@[simp, scoped grind =] theorem corruptRouter_handle_inl_of_notMem (C : Finset (Fin n))
     (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∉ C) (x : In) :
     (corruptRouter C P).handle (.inl (i, x)) = P.handle (.inl (i, x)) := by
@@ -317,7 +323,7 @@ forwards the activation to `P`. -/
 
 /-- Library infrastructure (no cited result): on a corrupted party query (`i ∈ C`),
 `corruptRouter` returns `none` without changing `P`'s state. -/
-@[simp] theorem corruptRouter_handle_inl_of_mem (C : Finset (Fin n))
+@[simp, scoped grind =] theorem corruptRouter_handle_inl_of_mem (C : Finset (Fin n))
     (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∈ C) (x : In) :
     (corruptRouter C P).handle (.inl (i, x)) = pure none := by
@@ -326,7 +332,7 @@ forwards the activation to `P`. -/
 
 /-- Library infrastructure (no cited result): on an adversary-routed query to a corrupted party
 (`i ∈ C`), `corruptRouter` forwards to `P`'s party port and wraps the reply in `Sum.inl`. -/
-@[simp] theorem corruptRouter_handle_inr_inl_of_mem (C : Finset (Fin n))
+@[simp, scoped grind =] theorem corruptRouter_handle_inr_inl_of_mem (C : Finset (Fin n))
     (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∈ C) (x : In) :
     (corruptRouter C P).handle (.inr (.inl (i, x))) = Sum.inl <$> P.handle (.inl (i, x)) := by
@@ -334,7 +340,7 @@ forwards the activation to `P`. -/
 
 /-- Library infrastructure (no cited result): on an adversary-routed query to an honest party
 (`i ∉ C`), `corruptRouter` returns `.inl none` without changing `P`'s state. -/
-@[simp] theorem corruptRouter_handle_inr_inl_of_notMem (C : Finset (Fin n))
+@[simp, scoped grind =] theorem corruptRouter_handle_inr_inl_of_notMem (C : Finset (Fin n))
     (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     {i : Fin n} (hi : i ∉ C) (x : In) :
     (corruptRouter C P).handle (.inr (.inl (i, x))) = pure (.inl none) := by
@@ -343,7 +349,7 @@ forwards the activation to `P`. -/
 
 /-- Library infrastructure (no cited result): on a network query `.inr q`, `corruptRouter` forwards
 to `P`'s network port and wraps the reply in `Sum.inr`. -/
-@[simp] theorem corruptRouter_handle_inr_inr (C : Finset (Fin n))
+@[simp, scoped grind =] theorem corruptRouter_handle_inr_inr (C : Finset (Fin n))
     (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
     (q : NetQ) :
     (corruptRouter C P).handle (.inr (.inr q)) = Sum.inr <$> P.handle (.inr q) := rfl
@@ -390,20 +396,16 @@ theorem handle_corruptRouter_map_state (C : Finset (Fin n))
       Prod.map _root_.id f <$> ((corruptRouter C P₂).handle q).run s := by
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | q⟩
   · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inl_of_mem C _ hi]
-      erw [StateT.run_pure, StateT.run_pure]
-      exact (map_pure (Prod.map _root_.id f) (none, s)).symm
-    · simp only [corruptRouter_handle_inl_of_notMem C _ hi]
-      exact h (Sum.inl (i, x)) s
-  · by_cases hi : i ∈ C
-    · simp only [corruptRouter_handle_inr_inl_of_mem C _ hi]
-      erw [StateT.run_map, StateT.run_map, h (Sum.inl (i, x)) s, Functor.map_map, Functor.map_map]
+    · simp only [corruptRouter, hi, ↓reduceIte, StateT.run_pure, map_pure]
       rfl
-    · simp only [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-      erw [StateT.run_pure, StateT.run_pure]
-      exact (map_pure (Prod.map _root_.id f) (Sum.inl none, s)).symm
-  · simp only [corruptRouter_handle_inr_inr]
-    erw [StateT.run_map, StateT.run_map, h (Sum.inr q) s, Functor.map_map, Functor.map_map]
+    · simp only [corruptRouter_handle_inl_of_notMem C _ hi]
+      exact h (.inl (i, x)) s
+  · by_cases hi : i ∈ C
+    · simp only [corruptRouter, routeNet_inl, hi, ↓reduceIte, StateT.run_map, h, Functor.map_map]
+      rfl
+    · simp only [corruptRouter, routeNet_inl, hi, ↓reduceIte, StateT.run_pure, map_pure]
+      rfl
+  · simp only [corruptRouter, routeNet_inr, StateT.run_map, h, Functor.map_map]
     rfl
 
 /-- Lifts a reflexive, transitive per-activation relation `R` from single steps of `P` through
@@ -425,21 +427,18 @@ theorem corruptRouter_invariant_of_mem_support_runFrom {α : Type} (C : Finset (
   intro q s' y _ hy
   rcases q with ⟨i, inp⟩ | ⟨⟨i, inp⟩ | bq⟩
   · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inl_of_mem C P hi] at hy
-      rw [StateT.run_pure, Machine.mem_support_closeEval_pure] at hy
+    · rw [corruptRouter_handle_inl_of_mem C P hi, StateT.run_pure,
+        Machine.mem_support_closeEval_pure] at hy
       subst hy; exact hrefl s'
     · rw [corruptRouter_handle_inl_of_notMem C P hi] at hy
       exact hsingle (.inl (i, inp)) s' y hy
   · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem C P hi] at hy
-      erw [StateT.run_map, Machine.mem_support_closeEval_map] at hy
+    · erw [closeEval_corruptRouter_inr_inl_mem C P hi, PMF.mem_support_map_iff] at hy
       rcases hy with ⟨r, hr, rfl⟩
       exact hsingle (.inl (i, inp)) s' r hr
-    · rw [corruptRouter_handle_inr_inl_of_notMem C P hi] at hy
-      erw [StateT.run_pure, Machine.mem_support_closeEval_pure] at hy
+    · erw [closeEval_corruptRouter_inr_inl_notMem C P hi, PMF.mem_support_pure_iff] at hy
       subst hy; exact hrefl s'
-  · rw [corruptRouter_handle_inr_inr] at hy
-    erw [StateT.run_map, Machine.mem_support_closeEval_map] at hy
+  · erw [closeEval_corruptRouter_inr_inr, PMF.mem_support_map_iff] at hy
     rcases hy with ⟨r, hr, rfl⟩
     exact hsingle (.inr bq) s' r hr
 
@@ -555,12 +554,10 @@ theorem closeEval_ideal_queryNet_inl {BackQ BackR : Type}
   erw [Machine.runFrom_query]
   by_cases hi : i ∈ C
   · simp only [hi, ↓reduceIte]
-    rw [corruptRouter_handle_inr_inl_of_mem _ _ hi]
-    erw [StateT.run_map, Machine.closeEval_map]
-    exact congrArg (PMF.map _) (Machine.closeEval_sample ((F.onInput i x).run sF))
+    exact (closeEval_corruptRouter_inr_inl_mem C (F.toProtocol κ C) hi x sF).trans
+      (congrArg (PMF.map _) (Machine.closeEval_sample ((F.onInput i x).run sF)))
   · simp only [hi, ↓reduceIte]
-    rw [corruptRouter_handle_inr_inl_of_notMem _ _ hi]
-    rfl
+    exact closeEval_corruptRouter_inr_inl_notMem C (F.toProtocol κ C) hi x sF
 
 /-- Library infrastructure (no cited result): evaluating an adversary-routed backdoor query
 `queryNet (.inr q)` against `corruptRouter C (F.toProtocol κ C)` runs `F.onBackdoor q` and wraps
@@ -575,8 +572,7 @@ theorem closeEval_ideal_queryNet_inr {BackQ BackR : Type}
       (((F.onBackdoor q).run sF).eval).map fun (r, sF') => ((.inr r), sF') := by
   change Machine.closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom
     (ProbOracleComp.query (.inr (.inr q))) sF) = _
-  erw [Machine.runFrom_query, corruptRouter_handle_inr_inr]
-  erw [StateT.run_map, Machine.closeEval_map]
+  erw [Machine.runFrom_query, closeEval_corruptRouter_inr_inr]
   exact congrArg (PMF.map _) (Machine.closeEval_sample ((F.onBackdoor q).run sF))
 
 /-- The adversary in front of the network port: party queries pass through unchanged, and the
@@ -651,7 +647,7 @@ theorem execMachine_handle_inl_of_notMem (π : Protocol n In Out NetQ NetR)
 
 /-- Library infrastructure (no cited result): a corrupted party query (`i ∈ C`) to `execMachine`
 returns `none` without invoking the adversary or changing either state. -/
-@[simp] theorem execMachine_handle_inl_of_mem (π : Protocol n In Out NetQ NetR)
+@[simp, scoped grind =] theorem execMachine_handle_inl_of_mem (π : Protocol n In Out NetQ NetR)
     (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR) (κ : ℕ) (C : Finset (Fin n))
     {i : Fin n} (hi : i ∈ C) (x : In) :
     (execMachine π A κ C).handle (.inl (i, x)) = pure none := by
@@ -680,14 +676,11 @@ theorem mem_support_execMachine_init {π : Protocol n In Out NetQ NetR}
     {st₀ : (execMachine π A κ C).State}
     (hst₀ : st₀ ∈ (execMachine π A κ C).init.eval.support) :
     st₀.1 ∈ (A κ C).init.eval.support ∧ st₀.2 ∈ (π κ C).init.eval.support := by
-  dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter] at hst₀
-  erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hst₀
-  rcases hst₀ with ⟨sP, hsP, hst₀⟩
-  erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hst₀
-  rcases hst₀ with ⟨sA, hsA, hst₀⟩
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hst₀
-  cases hst₀
-  exact ⟨hsA, hsP⟩
+  let x : (A κ C).State × (π κ C).State := (st₀.1, st₀.2)
+  have hst : x ∈
+      ((π κ C).init >>= fun sP => (A κ C).init >>= fun sA => pure (sA, sP)).eval.support := hst₀
+  supp_cases hst with ⟨sP, hsP, sA, hsA, h⟩
+  exact ⟨(congrArg Prod.fst h).symm ▸ hsA, (congrArg Prod.snd h).symm ▸ hsP⟩
 
 /-- Any reflexive, transitive protocol-state invariant preserved by every activation of `π κ C`
 lifts through `execMachine π A κ C` and multi-step `runFrom` runs. -/
@@ -743,7 +736,7 @@ protocol `φ` with adversary `S`. -/
   Game.advantage (exec π A C Z κ z).eval (exec φ S C Z κ z).eval
 
 /-- An execution cannot be distinguished from itself. -/
-@[simp] theorem advantage_self (π : Protocol n In Out NetQ NetR)
+@[simp, scoped grind =] theorem advantage_self (π : Protocol n In Out NetQ NetR)
     (A : ExecAdversary n In Out NetQ NetR AdvQ AdvR) (C : Finset (Fin n))
     (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) :
     advantage π π A A C Z κ z = 0 :=
@@ -970,22 +963,22 @@ variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
 
 /-- Polynomial oracle-call-count bound on protocol activations (bounding oracle call counts only
 and leaving local computation unbounded, in this library's novel call-bounded port model;
-computational polynomial-time machine execution is open in #6043): every activation of the protocol
+computational polynomial-time machine execution is open in #11047): every activation of the protocol
 at security parameter `κ` makes at most `p.eval κ` calls. -/
 @[expose] def Protocol.PolyBounded (π : Protocol n In Out NetQ NetR) (p : Polynomial ℕ) : Prop :=
   ∀ κ C, (π κ C).IsBounded (p.eval κ)
 
 /-- Polynomial oracle-call-count bound on adversary activations (bounding oracle call counts only
 and leaving local computation unbounded, in this library's novel call-bounded port model;
-computational polynomial-time machine execution is open in #6043): every activation of the adversary
-at security parameter `κ` makes at most `p.eval κ` calls. -/
+computational polynomial-time machine execution is open in #11047): every activation of the
+adversary at security parameter `κ` makes at most `p.eval κ` calls. -/
 @[expose] def Adversary.PolyBounded (A : Adversary n AdvQ AdvR NetQ NetR) (p : Polynomial ℕ) :
     Prop :=
   ∀ κ C, (A κ C).IsBounded (p.eval κ)
 
 /-- Polynomial oracle-call-count bound on an environment (bounding oracle call counts only and
 leaving local computation unbounded, in this library's novel call-bounded port model; computational
-polynomial-time machine execution is open in #6043): at security parameter `κ`, the environment
+polynomial-time machine execution is open in #11047): at security parameter `κ`, the environment
 makes at most `p.eval κ` calls in total, counting its private samples, whatever its auxiliary
 input. -/
 @[expose] def Environment.PolyBounded (Z : Environment n In Out AdvQ AdvR) (p : Polynomial ℕ) :
@@ -998,22 +991,24 @@ security parameter and the adversary's budget. -/
 @[expose] def SimPolyBound (g pA pS : Polynomial ℕ) : Prop :=
   ∀ κ : ℕ, pS.eval κ ≤ g.eval (κ + pA.eval κ)
 
+/-- Monotonicity of `Protocol.PolyBounded` in the polynomial call bound. -/
 theorem Protocol.PolyBounded.mono {π : Protocol n In Out NetQ NetR} {p q : Polynomial ℕ}
     (h : π.PolyBounded p) (hpq : ∀ κ, p.eval κ ≤ q.eval κ) : π.PolyBounded q :=
   fun κ C => (h κ C).mono (hpq κ)
 
+/-- Monotonicity of `Adversary.PolyBounded` in the polynomial call bound. -/
 theorem Adversary.PolyBounded.mono {A : Adversary n AdvQ AdvR NetQ NetR} {p q : Polynomial ℕ}
     (h : A.PolyBounded p) (hpq : ∀ κ, p.eval κ ≤ q.eval κ) : A.PolyBounded q :=
   fun κ C => (h κ C).mono (hpq κ)
 
+/-- Monotonicity of `Environment.PolyBounded` in the polynomial call bound. -/
 theorem Environment.PolyBounded.mono {Z : Environment n In Out AdvQ AdvR} {p q : Polynomial ℕ}
     (h : Z.PolyBounded p) (hpq : ∀ κ, p.eval κ ≤ q.eval κ) : Z.PolyBounded q :=
   fun κ z => (h κ z).mono (hpq _)
 
 /-- An adversary's own budget is a simulator budget for it. -/
 theorem SimPolyBound.refl (pA : Polynomial ℕ) : SimPolyBound Polynomial.X pA pA := fun κ => by
-  simp only [Polynomial.eval_X]
-  exact Nat.le_add_left _ _
+  simp
 
 /-- Simulator budgets compose: a simulator for a simulator. -/
 theorem SimPolyBound.trans {g₁₂ g₂₃ pA pS₂ pS₃ : Polynomial ℕ} (h₁₂ : SimPolyBound g₁₂ pA pS₂)

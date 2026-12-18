@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.Time
+public import CslibFrontier.Computability.Complexity.Classes.Time.Basic
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 
 /-!

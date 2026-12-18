@@ -33,7 +33,8 @@ preprint’s smallest bin.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation NormalizedMoments
 open scoped BigOperators
@@ -152,4 +153,4 @@ theorem pays_tailLine {A M r a u n : ℕ} (hr : 1 ≤ r) (hn : 8 * a + M ≤ 8 *
   · rw [abs_of_neg (not_le.1 h0)]
     real_log
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

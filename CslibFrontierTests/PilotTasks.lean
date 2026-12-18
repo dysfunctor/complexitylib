@@ -20,7 +20,8 @@ detector bound; no incoming-count certificate or mean identity is supplied.
 
 namespace CslibFrontierTests.PilotTasks
 
-open Finset Matrix Matrix.HierarchyParams Cslib.Probability Cslib.LogSpaceEstimation
+open Finset Matrix Cslib.LogSpaceDerandomization Cslib.LogSpaceDerandomization.HierarchyParams
+  Cslib.Probability Cslib.LogSpaceEstimation
 open scoped BigOperators
 
 instance : Fact (Nat.Prime 3) := ⟨by norm_num⟩

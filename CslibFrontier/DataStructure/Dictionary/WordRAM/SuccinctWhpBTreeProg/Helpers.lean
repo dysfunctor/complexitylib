@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -45,10 +44,8 @@ private theorem realizesBounded_checkLeafHitBody :
       (encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (encode (α := ℕ))
       (fun w (((wKey, _), (rk, cnt)), _) _ => rk < cnt → wKey < w ∧ Fits w (rk * wKey))
       (fun _ _ => 0) := by
-  have hlg := realizesBounded_laneGetGen
-  realize
+  realize [realizesBounded_laneGetGen] cases ⟨⟨⟨wKey, kw⟩, rk, cnt⟩, q⟩
   all_goals
-    rcases d with ⟨⟨⟨wKey, kw⟩, rk, cnt⟩, q⟩
     first
     | exact Nat.one_lt_two_pow (by omega)
     | exact (h ‹_›).1
@@ -66,6 +63,27 @@ theorem checkLeafHitGenProg_eq_pure (W kw r cnt q : ℕ) :
       pure (if r < cnt ∧ laneGet W kw r = q then 1 else 0) := by
   by_cases hrc : r < cnt <;> by_cases hk : laneGet W kw r = q <;>
     simp [checkLeafHitGenProg, checkLeafHitBody, hrc, hk, laneGetGenProg_eq_pure]
+
+/-- `checkLeafHitGenProg` leaves memory state unchanged. -/
+@[scoped grind =]
+theorem clientState_checkLeafHitGenProg (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (checkLeafHitGenProg d) = s := by
+  rcases d with ⟨⟨⟨W, kw⟩, r, cnt⟩, q⟩
+  rw [checkLeafHitGenProg_eq_pure, StateTransitionSpec.clientState_pure]
+
+/-- Result of `checkLeafHitGenProg`: `1` on exact key hit and `0` on miss. -/
+@[simp, scoped grind =]
+theorem clientResult_checkLeafHitGenProg (W kw r cnt q : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientResult s (checkLeafHitGenProg (((W, kw), (r, cnt)), q)) =
+      if r < cnt ∧ laneGet W kw r = q then 1 else 0 := by
+  rw [checkLeafHitGenProg_eq_pure, StateTransitionSpec.clientResult_pure]
+
+/-- `checkLeafHitGenProg` incurs zero memory cost. -/
+@[simp, scoped grind =]
+theorem memoryCost_checkLeafHitGenProg (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
+    memoryCost (checkLeafHitGenProg d) s = 0 := by
+  rcases d with ⟨⟨⟨W, kw⟩, r, cnt⟩, q⟩
+  rw [checkLeafHitGenProg_eq_pure, memoryCost_pure]
 
 /-- `checkLeafHitGenProg` is confined to any read/write sets `R W` on any state. -/
 theorem rwConfined_checkLeafHitGenProg (R W : Set ℕ) (s : Memory.State)
@@ -112,8 +130,6 @@ private theorem descendSplitToLeaf_nodes_ge_branch {isRoot : Bool}
   have hv_orig := hv
   obtain ⟨hr_le, hclo_q, hq_chi, _⟩ := branch_child_routing ht2 hcap hv hhi hlo hqhi
   obtain ⟨_, hmeta, _, _, _, _, _, hhi_last, hmono, _, _, _, hcs⟩ := hv
-  have hm_f := hmeta ▸ metaIsLeaf_mkNodeMeta false c0
-  have hc_eq : metaCount (sl.nodes idx).metaWord = c0 := by rw [hmeta, metaCount_mkNodeMeta]
   let r_fin : Fin (c0 + 1) := ⟨swarRank fp (2 * t) c0 q (sl.nodes idx).keysWord,
     Nat.lt_succ_of_le hr_le⟩
   have hchi_le := childHi_le (r := r_fin.val) hhi_last.le hmono
@@ -132,25 +148,21 @@ private theorem descendSplitToLeaf_nodes_ge_branch {isRoot : Bool}
     rw [show descendSplitToLeaf fp wV t (f + 1) sl idx q =
         descendSplitToLeaf fp wV t f ⟨sl.alloc + 1, sl.root, nodes3⟩
           (if sp.sep < q then sl.alloc else (cs r_fin).rootIdx) q by
-      simp [descendSplitToLeaf, hm_f, hc_eq, (hcs r_fin).1, hfull_c, sp, nodes3, r_fin]]
+      simp [descendSplitToLeaf, hmeta, (hcs r_fin).1, hfull_c, sp, nodes3, r_fin]]
     split_ifs with hsq
-    · have hcntR' : metaCount (nodes3 rightT.rootIdx).metaWord < 2 * t - 1 := hrtR.symm ▸ hcntR
-      obtain ⟨ha', hrt', hge'⟩ := ih (sl' := ⟨sl.alloc + 1, sl.root, nodes3⟩)
-        (by omega) hq_chi (hchi_le.trans_lt hhi) hvR hcntR' (hhtR.trans_le hchild_ht)
+    · obtain ⟨ha', hrt', hge'⟩ := ih (sl' := ⟨sl.alloc + 1, sl.root, nodes3⟩)
+        (by omega) hq_chi (hchi_le.trans_lt hhi) hvR (hrtR.symm ▸ hcntR) (hhtR.trans_le hchild_ht)
       rw [hrtR] at ha' hrt' hge'
-      dsimp only at ha'
-      exact ⟨by omega, hrt', fun u hu => (hge' u hu).trans (hmid_eq u (by omega))⟩
-    · have hcntL' : metaCount (nodes3 leftT.rootIdx).metaWord < 2 * t - 1 := hrtL.symm ▸ hcntL
-      obtain ⟨ha', hrt', hge'⟩ := ih (sl' := ⟨sl.alloc + 1, sl.root, nodes3⟩)
-        hclo_q (by omega) (Nat.lt_trans hsep_chi (hchi_le.trans_lt hhi)) hvL hcntL'
+      exact ⟨Nat.le_of_succ_le ha', hrt', fun u hu => (hge' u hu).trans (hmid_eq u (ha'.trans hu))⟩
+    · obtain ⟨ha', hrt', hge'⟩ := ih (sl' := ⟨sl.alloc + 1, sl.root, nodes3⟩)
+        hclo_q (by omega) (Nat.lt_trans hsep_chi (hchi_le.trans_lt hhi)) hvL (hrtL.symm ▸ hcntL)
         (hhtL.trans_le hchild_ht)
       rw [hrtL] at ha' hrt' hge'
-      dsimp only at ha'
-      exact ⟨by omega, hrt', fun u hu => (hge' u hu).trans (hmid_eq u (by omega))⟩
+      exact ⟨Nat.le_of_succ_le ha', hrt', fun u hu => (hge' u hu).trans (hmid_eq u (ha'.trans hu))⟩
   · have hcnt_c := lt_of_le_of_ne (hcs r_fin).2.root_metaCount_le hfull_c
     rw [show descendSplitToLeaf fp wV t (f + 1) sl idx q =
         descendSplitToLeaf fp wV t f sl (cs r_fin).rootIdx q by
-      simp [descendSplitToLeaf, hm_f, hc_eq, (hcs r_fin).1, hfull_c, r_fin]]
+      simp [descendSplitToLeaf, hmeta, (hcs r_fin).1, hfull_c, r_fin]]
     exact ih hclo_q hq_chi (hchi_le.trans_lt hhi) (hcs r_fin).2 hcnt_c hchild_ht
 
 private theorem descendSplitToLeaf_nodes_ge {isRoot : Bool}
@@ -185,15 +197,11 @@ private theorem btreeInsert_nodes_eq_nonempty {fp wV t : ℕ} {sl : BTreeSlice} 
     (hT : ValidSubtree true fp wV t sl.alloc sl.nodes 0 (2 ^ fp - 1) mf T)
     (hu : (btreeInsert fp wV t sl q val).alloc ≤ u) :
     (btreeInsert fp wV t sl q val).nodes u = sl.nodes u := by
-  have hne : sl.alloc ≠ 0 := by omega
-  have hens : ensureRootSlice sl = sl := by
-    unfold ensureRootSlice
-    simp [hne]
+  have hens : ensureRootSlice sl = sl := by simp [ensureRootSlice, ha.ne']
   obtain ⟨_, _, _, T1, hT1_rt, hT1_nf, hT1_ht, _, hv1⟩ :=
     splitRootIfFull_spec ht ha halloc_val hrt hT
   set sl1 := splitRootIfFull fp wV t sl
-  have hroot_lt : sl.root < sl.alloc :=
-    hrt ▸ hT.leafCount_le_card_nodeSet.1 T.rootIdx T.rootIdx_mem_nodeSet
+  have hroot_lt : sl.root < sl.alloc := hrt ▸ hT.rootIdx_lt_alloc
   have hsl1_ge : ∀ v, sl1.alloc ≤ v → sl1.nodes v = sl.nodes v := fun v hv_ge => by
     dsimp only [sl1, splitRootIfFull]
     split_ifs with hfull_rt
@@ -201,24 +209,15 @@ private theorem btreeInsert_nodes_eq_nonempty {fp wV t : ℕ} {sl : BTreeSlice} 
       dsimp only
       update_simp
     · rfl
-  have hhi : 2 ^ fp - 1 < 2 ^ fp := Nat.sub_lt (Nat.two_pow_pos _) one_pos
   obtain ⟨ha_desc, hleaf_lt, hdesc_ge⟩ := descendSplitToLeaf_nodes_ge (fuel := hMaxBTree)
-    (by omega) hcap (Nat.zero_le q) (by omega) hhi hv1 (by rwa [hT1_rt]) (by omega)
+    (by omega) hcap (Nat.zero_le q) (by omega) (Nat.sub_lt (Nat.two_pow_pos _) one_pos)
+    hv1 (by rwa [hT1_rt]) (by omega)
   rw [hT1_rt] at ha_desc hleaf_lt hdesc_ge
   set p := descendSplitToLeaf fp wV t hMaxBTree sl1 sl1.root q
-  have hfin_alloc : (finishLeafInsert fp wV t p.1 p.2 q val).alloc = p.1.alloc := by
-    simp only [finishLeafInsert]
-    split_ifs <;> rfl
   have hpu : p.1.alloc ≤ u := by
-    dsimp only [btreeInsert] at hu
-    rw [hens] at hu
-    change (finishLeafInsert fp wV t p.1 p.2 q val).alloc ≤ u at hu
-    rwa [hfin_alloc] at hu
-  dsimp only [btreeInsert]
-  rw [hens]
-  change (finishLeafInsert fp wV t p.1 p.2 q val).nodes u = sl.nodes u
-  unfold finishLeafInsert
-  dsimp only
+    simp only [btreeInsert, hens, finishLeafInsert] at hu
+    split_ifs at hu <;> exact hu
+  simp only [btreeInsert, hens, finishLeafInsert]
   split_ifs
   all_goals
     exact (Function.update_of_ne (by omega : u ≠ p.2) _ p.1.nodes).trans

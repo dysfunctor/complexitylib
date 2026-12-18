@@ -14,7 +14,6 @@ public import CslibFrontier.Probability.PlantedClique.Recovery
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Data.Finset.Density
 import Mathlib.Data.NNRat.BigOperators
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!

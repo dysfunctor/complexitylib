@@ -15,6 +15,8 @@ import CslibFrontier.Computability.Circuit.Boolean.TC0
 import CslibFrontier.Computability.Circuit.Boolean.TopDown
 import CslibFrontier.Computability.Circuit.Monotone.Clique.Asymptotic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyZeroSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardTester
 import CslibFrontier.Probability.ApproximateCounting.Relative
@@ -60,6 +62,20 @@ against definitions that are accidentally unsatisfiable.
 namespace CslibFrontierTests.NonVacuity
 
 open Turing Turing.MultiTapeTM Cslib.Complexity Cslib.Circuits.Boolean Finset Cslib
+
+/-- A copy transducer uses no work space, but its output cannot fit a constant bound. -/
+example :
+    ComputableInO id encBits encBits List.length (fun _ => 0) ∧
+    ¬ ComputableInOWithOutput id encBits encBits List.length (fun _ => 0) := by
+  constructor
+  · have h := (computableTidilyInTimeAndSpace_id (enc := encBits)).computableInTimeAndSpace
+    refine ⟨4, h.mono (fun w => ?_) (fun _ => Nat.zero_le _)⟩
+    change 2 * w.length + 4 ≤ 4 * (w.length + 1)
+    omega
+  · rintro ⟨k, _, h⟩
+    have bad : (List.replicate (k + 1) false).length ≤ k * (0 + 1) :=
+      h (List.replicate (k + 1) false)
+    simp at bad
 
 /-- The machine that writes `b` and halts. -/
 def constTM (b : Bool) : MultiTapeTM 0 Bool Unit :=
@@ -350,7 +366,8 @@ example : ∃ (D : Type) (_ : Fintype D) (H : Cslib.RotationMap (Fin 2 → D × 
 open Cslib.RAM in
 /-- Repeated squaring on a RAM: on input `2` the program halts after `4 * 2 + 5 = 13` steps with
 `2 ^ 2 ^ 2 = 16` in the output register, and the run costs `31` units of logarithmic time. -/
-example : (run repeatedSquaring 13 (State.init [2])).isHalted repeatedSquaring ∧
+example : ¬ (run repeatedSquaring 12 (State.init [2])).isHalted repeatedSquaring ∧
+    (run repeatedSquaring 13 (State.init [2])).isHalted repeatedSquaring ∧
     (run repeatedSquaring 13 (State.init [2])).regs.output = 16 ∧
     time logCost repeatedSquaring 13 (State.init [2]) = 31 := by
   decide
@@ -560,7 +577,16 @@ example : ∃ π : Layout (Fin 2),
   have hdeg : G.MaxDegreeLE 1 := fun v => (Set.ncard_le_card _).trans (by simp)
   obtain ⟨π, hπ⟩ := Multigraph.exists_width_le_cycleRank_add hconn hdeg
   refine ⟨π, hπ.trans ?_⟩
-  simp [Multigraph.cycleRank, Nat.log_eq_one_iff'.mpr (by decide : 2 ≤ 2 ∧ 2 < 2 * 2)]
+  have hrank : G.cycleRank = 0 := by
+    rw [G.cycleRank_eq_card_add_one_sub hconn]
+    simp
+  simp [hrank, Nat.log_eq_one_iff'.mpr (by decide : 2 ≤ 2 ∧ 2 < 2 * 2)]
+
+-- The one-component formula would give one on the empty graph.
+example (G : Multigraph Empty Empty) : G.cycleRank = 0 := by
+  let _ : IsEmpty G.toSimpleGraph.ConnectedComponent :=
+    ⟨fun c => by obtain ⟨v, _⟩ := c.exists_rep; exact isEmptyElim v⟩
+  simp [Multigraph.cycleRank]
 
 end FrontierReduction
 

@@ -36,36 +36,36 @@ public section
 
 namespace Turing.QueryMachine
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Native linear-space certificates for all five components of a query machine `M`
 with respect to a state encoding `encS`. -/
 structure LinearSpace {σ : Type} (M : QueryMachine σ) (encS : σ ↪ List Bool) : Prop where
   /-- Queries use space linear in the encoded state. -/
-  query : ComputableInSpace M.query encS encNat (fun s => (encS s).length)
+  query : ComputableInSpaceWithOutput M.query encS encNat (fun s => (encS s).length)
   /-- Transitions use space linear in the encoded state and read bit. -/
-  next : ComputableInSpace M.next (encStateRead encS) encS
+  next : ComputableInSpaceWithOutput M.next (encStateRead encS) encS
     (fun p => (encStateRead encS p).length)
   /-- Step emissions use space linear in the encoded state and read bit. -/
-  emit : ComputableInSpace M.emit (encStateRead encS) encBits
+  emit : ComputableInSpaceWithOutput M.emit (encStateRead encS) encBits
     (fun p => (encStateRead encS p).length)
   /-- The halting test uses space linear in the encoded state. -/
-  halted : ComputableInSpace M.halted encS encBool (fun s => (encS s).length)
+  halted : ComputableInSpaceWithOutput M.halted encS encBool (fun s => (encS s).length)
   /-- Final output emission uses space linear in the encoded state. -/
-  finish : ComputableInSpace M.finish encS encBits (fun s => (encS s).length)
+  finish : ComputableInSpaceWithOutput M.finish encS encBits (fun s => (encS s).length)
 
 /-- Same-input subroutine calls preserve linear-space component certificates. -/
 theorem LinearSpace.withCalls {σ τ : Type} {M : QueryMachine σ} {N : QueryMachine τ}
     {request : σ → Option τ} {resume : σ → τ → σ}
     {encS : σ ↪ List Bool} {encT : τ ↪ List Bool}
     (hM : M.LinearSpace encS)
-    (hqueryN : ComputableInSpace N.query encT encNat (fun t => (encT t).length))
-    (hnextN : ComputableInSpace N.next (encStateRead encT) encT
+    (hqueryN : ComputableInSpaceWithOutput N.query encT encNat (fun t => (encT t).length))
+    (hnextN : ComputableInSpaceWithOutput N.next (encStateRead encT) encT
       (fun p => (encStateRead encT p).length))
-    (hhaltedN : ComputableInSpace N.halted encT encBool (fun t => (encT t).length))
-    (hrequest : ComputableInSpace request encS (encSilentOption encT)
+    (hhaltedN : ComputableInSpaceWithOutput N.halted encT encBool (fun t => (encT t).length))
+    (hrequest : ComputableInSpaceWithOutput request encS (encSilentOption encT)
       (fun s => (encS s).length))
-    (hresume : ComputableInSpace (fun p : σ × τ => resume p.1 p.2)
+    (hresume : ComputableInSpaceWithOutput (fun p : σ × τ => resume p.1 p.2)
       (encProd encS encT) encS (fun p => (encProd encS encT p).length)) :
     (M.withCalls N request resume).LinearSpace (encWithCalls encS encT) where
   query := withCalls_query_inSpace M N request resume encS encT hM.query hqueryN hrequest
@@ -80,16 +80,16 @@ hands off via `resume`, and continues in `M₂` with silent intermediate steps. 
 theorem LinearSpace.sumHandoff {σ τ : Type} (init : σ ⊕ τ)
     {M₁ : QueryMachine σ} {M₂ : QueryMachine τ} {resume : σ → τ}
     {finish : σ ⊕ τ → List Bool} {encS : σ ↪ List Bool} {encT : τ ↪ List Bool}
-    (hquery₁ : ComputableInSpace M₁.query encS encNat (fun s => (encS s).length))
-    (hnext₁ : ComputableInSpace M₁.next (encStateRead encS) encS
+    (hquery₁ : ComputableInSpaceWithOutput M₁.query encS encNat (fun s => (encS s).length))
+    (hnext₁ : ComputableInSpaceWithOutput M₁.next (encStateRead encS) encS
       (fun p => (encStateRead encS p).length))
-    (hhalted₁ : ComputableInSpace M₁.halted encS encBool (fun s => (encS s).length))
-    (hquery₂ : ComputableInSpace M₂.query encT encNat (fun t => (encT t).length))
-    (hnext₂ : ComputableInSpace M₂.next (encStateRead encT) encT
+    (hhalted₁ : ComputableInSpaceWithOutput M₁.halted encS encBool (fun s => (encS s).length))
+    (hquery₂ : ComputableInSpaceWithOutput M₂.query encT encNat (fun t => (encT t).length))
+    (hnext₂ : ComputableInSpaceWithOutput M₂.next (encStateRead encT) encT
       (fun p => (encStateRead encT p).length))
-    (hhalted₂ : ComputableInSpace M₂.halted encT encBool (fun t => (encT t).length))
-    (hresume : ComputableInSpace resume encS encT (fun s => (encS s).length))
-    (hfinish : ComputableInSpace finish (encSum encS encT) encBits
+    (hhalted₂ : ComputableInSpaceWithOutput M₂.halted encT encBool (fun t => (encT t).length))
+    (hresume : ComputableInSpaceWithOutput resume encS encT (fun s => (encS s).length))
+    (hfinish : ComputableInSpaceWithOutput finish (encSum encS encT) encBits
       (fun s => (encSum encS encT s).length)) :
     ({ init := init
        query := Sum.elim M₁.query M₂.query

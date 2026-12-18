@@ -29,7 +29,8 @@ scale and its budget.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation NormalizedMoments
 open scoped BigOperators
@@ -348,4 +349,4 @@ theorem exists_linePaid (pad : ℕ) (hd : 2 * entryCap HP ≤ 16 ^ pad) : ∃ c 
   · exact (linePaid_direct hyp hready hb hk).mono hCb0 (by linarith)
   · exact (linePaid_product hyp hready hb hκ' hk).mono hCb0 (by linarith)
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

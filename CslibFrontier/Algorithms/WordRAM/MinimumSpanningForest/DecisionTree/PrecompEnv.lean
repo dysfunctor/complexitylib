@@ -409,7 +409,8 @@ theorem DTEnvLayout.work_bounds {env : DTPrecompEnv} {wsEnd : ℕ}
   let intBase := entryPtr + 2 + e
   let leafBase := intBase + 2 * (2 ^ d - 1)
   s.mem entryPtr = e ∧ s.mem (entryPtr + 1) = d ∧
-  (∀ j (hj : j < e), s.mem (entryPtr + 2 + j) = pairIdx (pairs[j]).1.val (pairs[j]).2.val) ∧
+  (∀ j (hj : j < e),
+    s.mem (entryPtr + 2 + j) = Nat.pairIdx (pairs[j]).1.val (pairs[j]).2.val) ∧
   (∃ T : MSFDT e, T.IsComplete d ∧ T.Correct (endsOfMask r0 mask) ∧
     HoldsCompleteTree d intBase leafBase d 1 s.mem T) ∧
   entryPtr + 2 + e + 2 * (2 ^ d - 1) + 2 ^ d ≤ s.frontier
@@ -454,7 +455,7 @@ the `e ^ e` permutation MSF table in `permAns`. -/
   HoldsAllPairs e env.bufB.allPairA env.bufB.allPairB s.mem ∧
   (∀ j (hj : j < (maskEdgePairs env.r0 mask).length),
     s.mem (env.bufA.edgePair + j) =
-      pairIdx (maskEdgePairs env.r0 mask)[j].1.val (maskEdgePairs env.r0 mask)[j].2.val) ∧
+      Nat.pairIdx (maskEdgePairs env.r0 mask)[j].1.val (maskEdgePairs env.r0 mask)[j].2.val) ∧
   (∀ code < e ^ e,
     (s.mem (permAns + code) = 0 ↔ ¬CodeIsPerm e code) ∧
     ∀ hcp : CodeIsPerm e code,

@@ -12,8 +12,6 @@ import CslibFrontier.Probability.MarkovChain.RandomWalk
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Tests for Reversible Markov Conductance and Lawler–Sokal Cheeger

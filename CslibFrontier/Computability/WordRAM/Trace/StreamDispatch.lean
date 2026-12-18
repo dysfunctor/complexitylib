@@ -30,7 +30,9 @@ space are duties of the caller in #8623.
 ## Main definitions
 
 * `bank`: the writer's twelve registers inside the dispatcher's nineteen.
-* `DispatchReg`: the dispatcher's opcode, status, cap and literal registers.
+* `DispatchReg.mode`, `DispatchReg.active`, `DispatchReg.cap`, `DispatchReg.failed`: the
+  dispatcher's opcode, open-record, cap and failure registers.
+* `DispatchReg.zero`, `DispatchReg.two`, `DispatchReg.three`: its literal registers.
 * `commandTag`: the opcode word of an optional public command.
 * `dispatchCode`: the fixed checked dispatcher.
 * `dispatchData`: its exact state change, built from `openData`, `bitData` and `endData`.

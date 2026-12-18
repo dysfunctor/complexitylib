@@ -8,22 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Data.Fintype.Prod
 import Mathlib.Algebra.BigOperators.Pi
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
-# Repairing two incompatible flows on a split toroidal grid
+# Routing two flows with movable defects
 
-Every undamaged row meets every undamaged column. Their union supports arbitrary
-charge transfers while keeping all edges incident to a deleted vertex fixed.
-This works over additive groups, including composite cyclic groups.
-
-## Main results
-
-* `impossible` rules out a simultaneous solution by summing the two layers.
-* `two_repairs` preserves the observed stars while balancing either layer.
+A board provides nested large connected regions after small vertex deletions.
+The two layers agree on the exposed switches. The lemma `two_repairs` balances
+either layer exactly while preserving all inspected stars of both layers.
+The theorem `impossible` shows they cannot be balanced simultaneously,
+even without a restriction on the support of the flows.
 -/
 
 namespace Cslib.Logic.PL.CoupledFlow
@@ -60,126 +56,49 @@ private theorem completions {k q : ℕ} (hk : 0 < k) (hq : k < q)
     (by split <;> omega) (by split <;> omega)
   exact ⟨T, hT, hT', by split at hsize <;> omega⟩
 
-/-- A switch outside the giant must have its row hit by a pin. -/
-private theorem exposure {I V R : Type*} (row : V → R) (pos : I → V)
-    (hpos : Function.Injective (row ∘ pos)) (S : Finset V) (E : Finset I)
-    (hit : ∀ i ∈ E, ∃ v ∈ S, row v = row (pos i)) : #E ≤ #S := by
-  classical
-  refine (card_le_card_of_injOn (row ∘ pos) ?_ hpos.injOn).trans
-    (card_image_le (s := S) (f := row))
-  exact fun i hi => mem_image.mpr (hit i hi)
+/-- A graph with nested connected regions after deletions.
+The Prop-valued condition is the edge-invariant formulation of connectivity. -/
+public structure Board where
+  /-- Number of vertices. -/
+  size : ℕ
+  /-- Strict deletion budget. -/
+  cap : ℕ
+  /-- The original graph is covered by the budget. -/
+  pos : 0 < cap
+  /-- Directed edges. -/
+  edge : Fin size → Fin size → Prop
+  /-- Intact region after a set of deletions. -/
+  core : Finset (Fin size) → Finset (Fin size)
+  /-- Before any deletion all vertices are intact. -/
+  full : core ∅ = univ
+  /-- Deleted vertices are excluded. -/
+  away : ∀ S i, i ∈ core S → i ∉ S
+  /-- More deletions can only shrink the region. -/
+  mono : ∀ S T, S ⊆ T → core T ⊆ core S
+  /-- Three intact regions have a common vertex. -/
+  big : ∀ S, #S < cap → 2 * size < 3 * #(core S)
+  /-- Any property propagated along edges in both directions is constant on the region. -/
+  conn : ∀ S, #S < cap → ∀ P : Fin size → Prop,
+    (∀ i j, i ∈ core S → j ∈ core S → edge i j → P i → P j) →
+    (∀ i j, i ∈ core S → j ∈ core S → edge i j → P j → P i) →
+    ∀ x y, x ∈ core S → y ∈ core S → P x → P y
 
-end Cslib.Logic.PL.CoupledFlow
+/-- Vertices of the board. -/
+public abbrev V (L : Board) := Fin L.size
+variable {L : Board}
 
-namespace Cslib.Logic.PL.CoupledFlow
-
-open Finset
-
-/-- Two vertices per cell, one horizontal and one vertical. -/
-public abbrev V (L : ℕ) := Fin L × Fin L × Bool
-
-variable {L : ℕ}
-
-/-- Row coordinate of a grid vertex. -/
-@[expose] public def row (x : V L) := x.1
-/-- Column coordinate of a grid vertex. -/
-public def col : V L → Fin L := fun (_, j, _) => j
-
-/-- The horizontal sheet is false and the vertical sheet is true. -/
-@[expose] public def sheet : V L → Bool := fun (_, _, b) => b
-
-/-- Successor in a cyclic coordinate of length L. -/
-@[expose] public def nextTo (i j : Fin L) : Prop :=
-  i.val + 1 = j.val ∨ (i.val + 1 = L ∧ j.val = 0)
-
-/-- Each rung points from the horizontal sheet to the vertical sheet. -/
-public inductive Arc : V L → V L → Prop
-  | rung (i j) : Arc (i, j, false) (i, j, true)
-  | horiz (i j t) : nextTo j t → Arc (i, j, false) (i, t, false)
-  | vert (i j t) : nextTo i t → Arc (i, j, true) (t, j, true)
-
-/-- Vertices with an undamaged row or an undamaged column. -/
-@[expose] public def cross (S : Finset (V L)) :=
-  univ \ (S.image row ×ˢ (S.image col ×ˢ (univ : Finset Bool)))
-
-private theorem mem_cross {S : Finset (V L)} {x : V L} :
-    x ∈ cross S ↔ row x ∉ S.image row ∨ col x ∉ S.image col := by
-  simp [cross, row, col, or_iff_not_imp_left]
-
-public theorem outside {S : Finset (V L)} {x : V L} (h : x ∈ cross S) : x ∉ S := by
-  intro hx
-  exact (mem_cross.mp h).elim (· (mem_image_of_mem row hx)) (· (mem_image_of_mem col hx))
-
-public theorem shrink {S T : Finset (V L)} (h : S ⊆ T) : cross T ⊆ cross S := by
-  intro x hx
-  exact mem_cross.mpr ((mem_cross.mp hx).imp
-    (mt (image_subset_image h ·)) (mt (image_subset_image h ·)))
-
-public theorem large (S : Finset (V L)) (h : 3 * (#S * #S) < L * L) :
-    2 * Fintype.card (V L) < 3 * #(cross S) := by
-  unfold cross
-  rw [card_sdiff_of_subset (subset_univ _), card_product, card_product]
-  have hb := Nat.mul_le_mul (card_image_le (s := S) (f := row))
-    (card_image_le (s := S) (f := col))
-  simp only [V, card_univ, Fintype.card_prod, Fintype.card_fin, Fintype.card_bool,
-    ← Nat.mul_assoc]
-  rw [Nat.mul_assoc 2 L L]
-  omega
-
-private theorem line {A : Type*} (f : Fin L → A)
-    (step : ∀ i j, nextTo i j → f i = f j) (i j : Fin L) : f i = f j := by
-  cases L with
-  | zero => exact Fin.elim0 i
-  | succ n =>
-    have h (t) : f 0 = f t := by
-      induction t using Fin.induction with
-      | zero => rfl
-      | succ t ih => exact ih.trans (step _ _ (.inl rfl))
-    exact (h i).symm.trans (h j)
-
-/-- Connectivity stated as propagation of any edge-invariant function. -/
-public theorem constant {A : Type*} {S : Finset (V L)} (hs : #S < L) (f : V L → A)
-    (edge : ∀ x y, x ∈ cross S → y ∈ cross S → Arc x y → f x = f y)
-    {x y : V L} (hx : x ∈ cross S) (hy : y ∈ cross S) : f x = f y := by
-  obtain ⟨i, _, hi⟩ := exists_mem_notMem_of_card_lt_card
-    (show #(S.image row) < #(univ : Finset (Fin L)) by
-      simpa using lt_of_le_of_lt (card_image_le (s := S) (f := row)) hs)
-  obtain ⟨j, _, hj⟩ := exists_mem_notMem_of_card_lt_card
-    (show #(S.image col) < #(univ : Finset (Fin L)) by
-      simpa using lt_of_le_of_lt (card_image_le (s := S) (f := col)) hs)
-  have rung (a b) (h : a ∉ S.image row ∨ b ∉ S.image col) :
-      f (a, b, false) = f (a, b, true) :=
-    edge _ _ (mem_cross.mpr h) (mem_cross.mpr h) (.rung a b)
-  have hor (a b c) (h : a ∉ S.image row) : f (a, b, false) = f (a, c, false) :=
-    line (fun t => f (a, t, false)) (fun s t hn =>
-      edge _ _ (mem_cross.mpr (.inl h)) (mem_cross.mpr (.inl h)) (.horiz a s t hn)) b c
-  have ver (a b c) (h : b ∉ S.image col) : f (a, b, false) = f (c, b, false) := by
-    rw [rung a b (.inr h), rung c b (.inr h)]
-    exact line (fun t => f (t, b, true)) (fun s t hn =>
-      edge _ _ (mem_cross.mpr (.inr h)) (mem_cross.mpr (.inr h)) (.vert s b t hn)) a c
-  have reach (v : V L) (hv : v ∈ cross S) : f v = f (i, j, false) := by
-    obtain ⟨a, b, d⟩ := v
-    have hc : a ∉ S.image row ∨ b ∉ S.image col := mem_cross.mp hv
-    have hh : f (a, b, d) = f (a, b, false) := by
-      cases d
-      · rfl
-      · exact (rung a b hc).symm
-    refine hh.trans ?_
-    rcases hc with h | h
-    · exact (hor a b j h).trans (ver a j i hj)
-    · exact (ver a b i h).trans (hor i b j hi)
-  exact (reach x hx).trans (reach y hy).symm
-
-end Cslib.Logic.PL.CoupledFlow
-
-namespace Cslib.Logic.PL.CoupledFlow
-
-open Finset
+/-- A function preserved along the edges of an intact region is constant on it. -/
+public theorem constant {A : Type*} {S : Finset (V L)} (hs : #S < L.cap) (f : V L → A)
+    (edge : ∀ x y, x ∈ L.core S → y ∈ L.core S → L.edge x y → f x = f y)
+    {x y : V L} (hx : x ∈ L.core S) (hy : y ∈ L.core S) : f x = f y :=
+  L.conn S hs (fun i => f x = f i)
+    (fun i j hi hj e h => h.trans (edge i j hi hj e))
+    (fun i j hi hj e h => h.trans (edge i j hi hj e).symm) x y hx hy rfl
 
 /-- Matrix representation of directed labels, with nonedges zero on valid flows. -/
-public abbrev Flow (L : ℕ) (A : Type*) := V L → V L → A
+public abbrev Flow (L : Board) (A : Type*) := V L → V L → A
 
-variable {L : ℕ} {A : Type*} [AddCommGroup A]
+variable {L : Board} {A : Type*} [AddCommGroup A]
 
 /-- Charge supported on one vertex. -/
 public abbrev pt (i : V L) (z : A) : V L → A := Pi.single i z
@@ -192,11 +111,11 @@ public theorem sum_div (f : Flow L A) : ∑ v, div f v = 0 := by
   exact sub_eq_zero.mpr sum_comm
 
 /-- Nonedges carry zero labels. -/
-@[expose] public def Valid (f : Flow L A) := ∀ i j, ¬ Arc i j → f i j = 0
+@[expose] public def Valid (f : Flow L A) := ∀ i j, ¬ L.edge i j → f i j = 0
 
 /-- The imbalance is realizable using only edges internal to the intact region. -/
 @[expose] public def Routed (S : Finset (V L)) (b : V L → A) : Prop :=
-  ∃ f : Flow L A, (∀ i j, ¬ (i ∈ cross S ∧ j ∈ cross S ∧ Arc i j) → f i j = 0) ∧ div f = b
+  ∃ f : Flow L A, (∀ i j, ¬ (i ∈ L.core S ∧ j ∈ L.core S ∧ L.edge i j) → f i j = 0) ∧ div f = b
 
 variable {S : Finset (V L)} {b c : V L → A}
 
@@ -212,8 +131,8 @@ private theorem Routed.add (hb : Routed S b) (hc : Routed S c) : Routed S (b + c
   obtain ⟨g, hg, rfl⟩ := hc
   exact ⟨f + g, fun i j h => by simp [hf i j h, hg i j h], div_add _ _⟩
 
-private theorem Routed.edge {i j : V L} (hi : i ∈ cross S) (hj : j ∈ cross S)
-    (e : Arc i j) (z : A) : Routed S (pt i z - pt j z) := by
+private theorem Routed.edge {i j : V L} (hi : i ∈ L.core S) (hj : j ∈ L.core S)
+    (e : L.edge i j) (z : A) : Routed S (pt i z - pt j z) := by
   refine ⟨Pi.single i (pt j z), ?_, ?_⟩
   · intro a b h
     by_cases h₁ : a = i
@@ -224,10 +143,10 @@ private theorem Routed.edge {i j : V L} (hi : i ∈ cross S) (hj : j ∈ cross S
   · funext v
     simp [div, sum_sub_distrib, pt, Pi.single_apply, ite_apply, sum_ite_irrel]
 
-public theorem transfer (hs : #S < L) {i j : V L} (hi : i ∈ cross S) (hj : j ∈ cross S)
+public theorem transfer (hs : #S < L.cap) {i j : V L} (hi : i ∈ L.core S) (hj : j ∈ L.core S)
     (z : A) : Routed S (pt i z - pt j z) := by
   let P (u : V L) := Routed S (pt u z - pt j z)
-  have he (u v) (hu : u ∈ cross S) (hv : v ∈ cross S) (e : Arc u v) : P u = P v := by
+  have he (u v) (hu : u ∈ L.core S) (hv : v ∈ L.core S) (e : L.edge u v) : P u = P v := by
     have forward := Routed.edge hu hv e z
     have back := Routed.edge hu hv e (-z)
     unfold pt at back
@@ -245,15 +164,15 @@ public theorem transfer (hs : #S < L) {i j : V L} (hi : i ∈ cross S) (hj : j �
 @[expose] public def defect (b : V L → A) (g : V L) := b - pt g (∑ v, b v)
 
 /-- All residual charge can be routed to any one intact vertex. -/
-public theorem route (hs : #S < L) (hb : ∀ i, i ∉ cross S → b i = 0)
-    {g : V L} (hg : g ∈ cross S) : Routed S (defect b g) := by
+public theorem route (hs : #S < L.cap) (hb : ∀ i, i ∉ L.core S → b i = 0)
+    {g : V L} (hg : g ∈ L.core S) : Routed S (defect b g) := by
   have aux (T : Finset (V L)) : Routed S (∑ i ∈ T, (pt i (b i) - pt g (b i))) := by
     induction T using Finset.induction_on with
     | empty => rw [sum_empty]; exact Routed.zero
     | @insert i T hi ih =>
       rw [sum_insert hi]
       refine Routed.add ?_ ih
-      by_cases h : i ∈ cross S
+      by_cases h : i ∈ L.core S
       · exact transfer hs h hg (b i)
       · unfold pt
         rw [hb i h, Pi.single_zero, Pi.single_zero, sub_zero]
@@ -265,17 +184,17 @@ public theorem route (hs : #S < L) (hb : ∀ i, i ∉ cross S → b i = 0)
 
 /-- Preserve all edges except those strictly inside the connected region. -/
 @[expose] public def Fixed (S : Finset (V L)) (f g : Flow L A) : Prop :=
-  ∀ i j, (i ∉ cross S ∨ j ∉ cross S) → g i j = f i j
+  ∀ i j, (i ∉ L.core S ∨ j ∉ L.core S) → g i j = f i j
 
 /-- A valid flow satisfying all demands except possibly at one intact vertex. -/
 @[expose] public def Near (S : Finset (V L)) (b : V L → A) (f : Flow L A) : Prop :=
-  Valid f ∧ ∃ g ∈ cross S, div f = defect b g
+  Valid f ∧ ∃ g ∈ L.core S, div f = defect b g
 
-public theorem repair (hs : #S < L) {f : Flow L A} (hf : Near S b f)
-    (hc : ∀ i, i ∉ cross S → c i = b i) {g : V L} (hg : g ∈ cross S) :
+public theorem repair (hs : #S < L.cap) {f : Flow L A} (hf : Near S b f)
+    (hc : ∀ i, i ∉ L.core S → c i = b i) {g : V L} (hg : g ∈ L.core S) :
     ∃ h, Valid h ∧ Fixed S f h ∧ div h = defect c g := by
   obtain ⟨hv, r, hr, he⟩ := hf
-  have hd (i) (hi : i ∉ cross S) : (c - div f) i = 0 := by
+  have hd (i) (hi : i ∉ L.core S) : (c - div f) i = 0 := by
     have hne : i ≠ r := fun e => hi (e.symm ▸ hr)
     simp [hc i hi, he, defect, pt, hne]
   obtain ⟨d, hz, hdiv⟩ := route hs hd hg
@@ -289,10 +208,13 @@ public theorem repair (hs : #S < L) {f : Flow L A} (hf : Near S b f)
     simp only [defect, Pi.sub_apply, sum_sub_distrib, sum_div, sub_zero, ← add_sub_assoc,
       add_sub_cancel_left]
 
-public theorem start (b : V L → A) (g : V L) : ∃ f, Near ∅ b f := by
-  have hg : g ∈ cross (∅ : Finset (V L)) := by simp [cross]
-  obtain ⟨f, hf, he⟩ := route (by simpa using Nat.zero_lt_of_lt g.1.isLt)
-    (b := b) (by simp [cross]) hg
+public theorem start (b : V L → A) : ∃ f, Near ∅ b f := by
+  have hs := L.big ∅ (by simpa using L.pos)
+  rw [L.full, card_univ, Fintype.card_fin] at hs
+  let g : V L := ⟨0, by omega⟩
+  have hg : g ∈ L.core ∅ := by simp [L.full]
+  obtain ⟨f, hf, he⟩ := route (by simpa using L.pos)
+    (b := b) (by simp [L.full]) hg
   exact ⟨f, fun i j h => hf i j (fun a => h a.2.2), g, hg, he⟩
 
 end Cslib.Logic.PL.CoupledFlow
@@ -306,7 +228,7 @@ public abbrev Switch (k : ℕ) := Fin (2 * k)
 /-- Indices of the switches set to one. -/
 public abbrev Setting (k : ℕ) := Finset (Switch k)
 
-variable {L k : ℕ} (p : Switch k → V L) (sink : V L)
+variable {L : Board} {k : ℕ} (p : Switch k → V L) (sink : V L)
 
 /-- Unit charges from active switches, with the target subtracted at the sink. -/
 @[expose] public def charge (r t : ℕ) (s : Setting k) (v : V L) : ZMod r :=
@@ -334,21 +256,13 @@ public theorem impossible {q : ℕ} (hq : k < q) (s : Setting k)
     ((balance_iff p sink).mp (by rw [← hx, sum_div]))
 
 /-- Switches whose positions lie outside the intact region. -/
-@[expose] public def exposed (S : Finset (V L)) := univ.filter fun i => p i ∉ cross S
-
-private theorem few (hp : Function.Injective (row ∘ p)) (S : Finset (V L)) :
-    #(exposed p S) ≤ #S := by
-  apply exposure row p hp
-  intro i hi
-  apply mem_image.mp
-  by_contra hn
-  exact (mem_filter.mp hi).2 (mem_cross.mpr (.inl hn))
+@[expose] public def exposed (S : Finset (V L)) := univ.filter fun i => p i ∉ L.core S
 
 /-- The two settings coincide on the listed switches. -/
 @[expose] public def Agree (E s t : Setting k) := ∀ i ∈ E, i ∈ s ↔ i ∈ t
 
 private theorem preserve {E s t : Setting k} {S : Finset (V L)} (he : exposed p S ⊆ E)
-    (h : Agree E s t) (r a : ℕ) (v : V L) (hv : v ∉ cross S) :
+    (h : Agree E s t) (r a : ℕ) (v : V L) (hv : v ∉ L.core S) :
     charge p sink r a t v = charge p sink r a s v := by
   simp only [charge]
   congr 1
@@ -377,7 +291,7 @@ private theorem two_settings {q : ℕ} (hk : k > 0) (hq : k < q)
 /-- The order of quantifiers permits moving the defect after the new owners are chosen. -/
 @[expose] public def Flexible (S : Finset (V L)) {r : ℕ} (a : ℕ) (f : Flow L (ZMod r))
     (t : Setting k) :=
-  ∀ g ∈ cross S, ∃ h, Valid h ∧ Fixed S f h ∧ div h = defect (charge p sink r a t) g
+  ∀ g ∈ L.core S, ∃ h, Valid h ∧ Fixed S f h ∧ div h = defect (charge p sink r a t) g
 
 /-- A solution with prescribed boundary values and no remaining defect. -/
 @[expose] public def Exact (S : Finset (V L)) {r : ℕ} (a : ℕ) (f : Flow L (ZMod r))
@@ -385,22 +299,20 @@ private theorem two_settings {q : ℕ} (hk : k > 0) (hq : k < q)
   ∃ h, Valid h ∧ Fixed S f h ∧ div h = charge p sink r a t
 
 private theorem exact_of_flexible {S : Finset (V L)} {r a : ℕ} {f : Flow L (ZMod r)} {t : Setting k}
-    (h : Flexible p sink S a f t) (hne : (cross S).Nonempty) (ht : #t % r = a % r) :
+    (h : Flexible p sink S a f t) (hne : (L.core S).Nonempty) (ht : #t % r = a % r) :
     Exact p sink S a f t := by
   obtain ⟨g, hg⟩ := hne
   obtain ⟨x, hx, hf, he⟩ := h g hg
   exact ⟨x, hx, hf, by simpa [defect, (balance_iff p sink).mpr ht, pt] using he⟩
 
-public theorem two_repairs {q : ℕ} (hk : k > 0) (hq : k < q) (hl : k < L)
-    (hp : Function.Injective (row ∘ p)) (S T : Finset (V L)) (hc : #S + #T ≤ k)
+public theorem two_repairs {q : ℕ} (hk : k > 0) (hq : k < q) (S T : Finset (V L))
+    (hc : #S < L.cap ∧ #T < L.cap) (hb : #(exposed p S ∪ exposed p T) ≤ k)
     {s : Setting k} {x : Flow L (ZMod 2)} {y : Flow L (ZMod q)}
     (hx : Near S (charge p sink 2 (k + 1) s) x) (hy : Near T (charge p sink q k s) y) :
     (∃ t, Agree (exposed p S ∪ exposed p T) s t ∧
         Flexible p sink S (k + 1) x t ∧ Exact p sink T k y t) ∧
     (∃ t, Agree (exposed p S ∪ exposed p T) s t ∧
         Exact p sink S (k + 1) x t ∧ Flexible p sink T k y t) := by
-  have hb : #(exposed p S ∪ exposed p T) ≤ k :=
-    (card_union_le _ _).trans ((Nat.add_le_add (few p hp S) (few p hp T)).trans hc)
   obtain ⟨⟨t, ht, hq'⟩, ⟨u, hu, h₂⟩⟩ := two_settings hk hq s _ hb
   have fx (a) (ha : Agree (exposed p S ∪ exposed p T) s a) :
       Flexible p sink S (k + 1) x a := fun _ hg =>
@@ -408,8 +320,8 @@ public theorem two_repairs {q : ℕ} (hk : k > 0) (hq : k < q) (hl : k < L)
   have fy (a) (ha : Agree (exposed p S ∪ exposed p T) s a) :
       Flexible p sink T k y a := fun _ hg =>
     repair (by omega) hy (preserve p sink subset_union_right ha _ _) hg
-  have nx : (cross S).Nonempty := hx.2.imp fun _ h => h.1
-  have ny : (cross T).Nonempty := hy.2.imp fun _ h => h.1
+  have nx : (L.core S).Nonempty := hx.2.imp fun _ h => h.1
+  have ny : (L.core T).Nonempty := hy.2.imp fun _ h => h.1
   exact ⟨⟨t, ht, fx t ht, exact_of_flexible p sink (fy t ht) ny
     (hq'.trans (Nat.mod_eq_of_lt hq).symm)⟩,
     u, hu, exact_of_flexible p sink (fx u hu) nx h₂, fy u hu⟩
@@ -420,11 +332,11 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset
 
-variable {L D : ℕ} {S : Finset (V L)} {A : Type*} [AddCommGroup A]
+variable {L : Board} {D : ℕ} {S : Finset (V L)} {A : Type*} [AddCommGroup A]
 
 /-- The board fits the pins and two extra sets of D owners with strict triple overlap. -/
 @[expose] public def Room (S : Finset (V L)) (D : ℕ) :=
-  #S + 2 * D < L ∧ 3 * ((#S + 2 * D) * (#S + 2 * D)) < L * L
+  #S + 2 * D < L.cap
 
 end Cslib.Logic.PL.CoupledFlow
 
@@ -432,18 +344,18 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset
 
-variable {L D k q : ℕ}
+variable {L : Board} {D k q : ℕ}
 
 /-- Spending the extra star budget on a union leaves an intact region. -/
 public theorem Room.union {S U : Finset (V L)} (h : Room S D) (hu : #U ≤ 2 * D) :
     Room (S ∪ U) 0 := by
   have le := (card_union_le S U).trans (Nat.add_le_add_left hu #S)
   simp only [Room, mul_zero, add_zero]
-  exact ⟨le.trans_lt h.1, (Nat.mul_le_mul_left 3 (Nat.mul_le_mul le le)).trans_lt h.2⟩
+  exact le.trans_lt h
 
-public theorem intact_nonempty {S : Finset (V L)} (h : Room S D) : (cross S).Nonempty := by
+public theorem intact_nonempty {S : Finset (V L)} (h : Room S D) : (L.core S).Nonempty := by
   have he := Nat.le_add_right #S (2 * D)
-  have := large _ ((Nat.mul_le_mul_left 3 (Nat.mul_le_mul he he)).trans_lt h.2)
+  have := L.big _ (he.trans_lt h)
   rw [← card_pos]
   omega
 
@@ -451,7 +363,7 @@ variable {A : Type*} [AddCommGroup A] {f : Flow L A} {b : V L → A}
 
 public theorem Near.weaken {S T : Finset (V L)} (h : Near T b f) (hs : S ⊆ T) : Near S b f := by
   obtain ⟨hv, g, hg, hd⟩ := h
-  exact ⟨hv, g, shrink hs hg, hd⟩
+  exact ⟨hv, g, L.mono _ _ hs hg, hd⟩
 
 public theorem near_exact {S : Finset (V L)} (h : Room S D) (hv : Valid f) (hd : div f = b) :
     Near S b f := by

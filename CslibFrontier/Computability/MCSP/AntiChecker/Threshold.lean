@@ -15,7 +15,6 @@ public import CslibFrontier.Probability.PairwiseIndependentHash.Covering
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

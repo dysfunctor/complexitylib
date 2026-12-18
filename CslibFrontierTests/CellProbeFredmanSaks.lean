@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.PrefixSums.CellProbe.LowerBound
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Fredman–Saks lower bound tests
@@ -61,13 +62,13 @@ example :
 /-! ### 2. A correct scheme: one cell per bit -/
 
 /-- The `w`-bit word storing bit `b`. -/
-def enc (w : ℕ) (b : ZMod 2) : Fin (2 ^ w) :=
-  ⟨b.val % 2 ^ w, Nat.mod_lt _ (Nat.two_pow_pos w)⟩
+def enc (w : ℕ) (b : ZMod 2) : BitVec w :=
+  BitVec.ofNat w b.val
 
-theorem enc_val {w : ℕ} (hw : 0 < w) (b : ZMod 2) : (((enc w b).val : ℕ) : ZMod 2) = b := by
+theorem enc_val {w : ℕ} (hw : 0 < w) (b : ZMod 2) : (((enc w b).toNat : ℕ) : ZMod 2) = b := by
   have hb : b.val < 2 ^ w :=
     lt_of_lt_of_le (ZMod.val_lt b) ((pow_one 2).symm.le.trans (Nat.pow_le_pow_right two_pos hw))
-  simp only [enc, Nat.mod_eq_of_lt hb, ZMod.natCast_zmod_val]
+  simp only [enc, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hb, ZMod.natCast_zmod_val]
 
 /-- Read the cells of `l` and return the sum of the bits they store. -/
 def readSum {n w : ℕ} : List (Fin n) → ProbeTree n w (ZMod 2)
@@ -75,10 +76,10 @@ def readSum {n w : ℕ} : List (Fin n) → ProbeTree n w (ZMod 2)
   | c :: l => do
       let v ← ProbeTree.read c
       let s ← readSum l
-      pure ((v.val : ZMod 2) + s)
+      pure ((v.toNat : ZMod 2) + s)
 
 theorem run_readSum {n w : ℕ} (l : List (Fin n)) (m : Mem n w) :
-    (readSum l).run m = ((l.map fun c => ((m c).val : ZMod 2)).sum, m) := by
+    (readSum l).run m = ((l.map fun c => ((m c).toNat : ZMod 2)).sum, m) := by
   induction l with
   | nil => rfl
   | cons c l ih => simp [readSum, ih]
@@ -89,7 +90,7 @@ theorem depth_readSum_le {n w : ℕ} (l : List (Fin n)) :
   | nil => simp [readSum]
   | cons c l ih =>
     change (ProbeTree.read c >>= fun v => readSum l >>= fun s =>
-      pure ((v.val : ZMod 2) + s)).depth ≤ _
+      pure ((v.toNat : ZMod 2) + s)).depth ≤ _
     refine (ProbeTree.depth_bind_le (d := l.length) _ _ fun v =>
       (ProbeTree.depth_bind_le (d := 0) _ _ fun s => (ProbeTree.depth_pure _).le).trans
         (by simpa using ih)).trans ?_
@@ -106,7 +107,7 @@ def naive (n w : ℕ) : IndexedScheme (Op n) Result n w where
 
 theorem naive_init {n w : ℕ} : (naive n w).init = enc w ∘ (0 : Fin n → ZMod 2) := by
   funext c
-  apply Fin.ext
+  apply BitVec.eq_of_toNat_eq
   simp [naive, zeroMem, enc]
 
 theorem runInterval_naive {n w : ℕ} (ops : List (Op n)) (t : ℕ) (A : Fin n → ZMod 2) :

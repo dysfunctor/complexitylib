@@ -415,10 +415,6 @@ private theorem padPush_honest (h0 : (0 : Fin 2) ∉ C) (s : PadSimState) (f : S
       simp [padPush, PadSimState.flush, PadSimState.due, smtRouted, routedPure,
         SmtState.backdoor, h0, h1]
 
-private theorem padPush_corrupt (h0 : (0 : Fin 2) ∈ C) (h1 : (1 : Fin 2) ∈ C)
-    (s : PadSimState) (f : SmtState) : padPush P κ C s f = f := by
-  simp [padPush, PadSimState.flush, h0, h1]
-
 private theorem padPush_forge_idle (h0 : (0 : Fin 2) ∈ C) (s : PadSimState) (f : SmtState)
     (hd : s.due = false) : padPush P κ C s f = f := by
   simp [padPush, PadSimState.flush, h0, hd]

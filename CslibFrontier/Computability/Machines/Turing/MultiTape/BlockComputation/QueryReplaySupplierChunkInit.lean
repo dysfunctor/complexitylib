@@ -25,7 +25,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.SupplierChunk
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k s : ℕ} {Q : Type}
 
@@ -53,7 +53,7 @@ variable [Finite Q]
 
 /-- Packed-answer preparation uses space linear in the actual binary argument storage. -/
 theorem prepare_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (prepare (k := k) e) encArgs encState
+    ComputableInSpaceWithOutput (prepare (k := k) e) encArgs encState
       (fun a => (encArgs a).length) := by
   have := Supplier.prepare_inSpace (k := k) e
   space [prepare]

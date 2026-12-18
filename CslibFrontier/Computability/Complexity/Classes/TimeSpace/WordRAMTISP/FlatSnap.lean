@@ -58,10 +58,10 @@ public section
 namespace Cslib.WordRAM
 
 open _root_.Turing _root_.Turing.MultiTapeTM
-open _root_.Turing.MultiTapeTM.ComputableInO (weaken_same)
+open _root_.Turing.MultiTapeTM.ComputableInOWithOutput (weaken_same)
 
 private abbrev TMCompO {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) (encB : β ↪ List Bool)
-    (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInO f encA encB T S
+    (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInOWithOutput f encA encB T S
 
 private abbrev TMPoly {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) (encB : β ↪ List Bool) :
     Prop := MultiTapeTM.ComputableInPolyTime f encA encB
@@ -353,7 +353,8 @@ theorem listSet_polyTime :
   · simp [hji, Ne.symm hji]
 
 /-- Unified composition-scaling lemma for quasilinear budgets `T D a`: composes
-`hf : ComputableInO f encA encB T_f T_f` with `hg : ComputableInO g encG encA (T D) (T D)` when
+`hf : ComputableInOWithOutput f encA encB T_f T_f` with
+`hg : ComputableInOWithOutput g encG encA (T D) (T D)` when
 `T_f (g a)` is bounded by `e_f a + c_n * (len a + 1) * (w_f a) ^ d`, with
 `e_f a ≤ K_l * T D' a + c_l` and `w_f a ≤ C * W a`. -/
 theorem comp_of_pow_budget {γ α β : Type}
@@ -363,12 +364,12 @@ theorem comp_of_pow_budget {γ α β : Type}
     (hC : 1 ≤ C) (hW : ∀ a, 1 ≤ W a) (hdD' : d ≤ D')
     (hT_mono : ∀ a, T D a ≤ T D' a)
     (hpow_T : ∀ a, (len a + 1) * (W a) ^ D' ≤ T D' a)
-    (hf : MultiTapeTM.ComputableInO f encA encB T_f T_f)
-    (hg : MultiTapeTM.ComputableInO g encG encA (T D) (T D))
+    (hf : MultiTapeTM.ComputableInOWithOutput f encA encB T_f T_f)
+    (hg : MultiTapeTM.ComputableInOWithOutput g encG encA (T D) (T D))
     (hTf : ∀ a, T_f (g a) ≤ e_f a + c_n * (len a + 1) * (w_f a) ^ d)
     (he_f : ∀ a, e_f a ≤ K_l * T D' a + c_l)
     (hw_f : ∀ a, w_f a ≤ C * W a) :
-    MultiTapeTM.ComputableInO (fun a => f (g a)) encG encB (T D') (T D') := by
+    MultiTapeTM.ComputableInOWithOutput (fun a => f (g a)) encG encB (T D') (T D') := by
   refine weaken_same (T' := T D') (hf.comp hg)
     (K_l + c_n * C ^ D' + c_l + 4) fun a => ?_
   have h1 := hT_mono a
@@ -410,9 +411,9 @@ bound `W q` and linear state-encoding factor `C_st`. -/
 theorem listFoldl_inO_of_width {γ α σ : Type}
     {encG : γ ↪ List Bool} {encA : α ↪ List Bool} {encS : σ ↪ List Bool}
     (init : γ → σ) (xs : γ → List α) (step : σ × α → σ) (W : γ → ℕ)
-    (hinit : MultiTapeTM.ComputableInO init encG encS
+    (hinit : MultiTapeTM.ComputableInOWithOutput init encG encS
       (fun q => (encG q).length + (W q) ^ 2) (fun q => (encG q).length + (W q) ^ 2))
-    (hxs : MultiTapeTM.ComputableInO xs encG (encList encA)
+    (hxs : MultiTapeTM.ComputableInOWithOutput xs encG (encList encA)
       (fun q => (encG q).length) (fun q => (encG q).length))
     (hstep : MultiTapeTM.ComputableInPolyTime step (encProd encS encA) encS)
     (C_st : ℕ) (hW_pos : ∀ q, 1 ≤ W q)
@@ -422,10 +423,12 @@ theorem listFoldl_inO_of_width {γ α σ : Type}
       (∀ a ∈ l, (encA a).length ≤ listMax (fun a => (encA a).length) (xs q)) →
       (encS (l.foldl (fun s a => step (s, a)) (init q))).length ≤ C_st * W q) :
     ∃ d : ℕ, 2 ≤ d ∧
-      MultiTapeTM.ComputableInO (fun q => (xs q).foldl (fun s a => step (s, a)) (init q)) encG encS
+      MultiTapeTM.ComputableInOWithOutput
+        (fun q => (xs q).foldl (fun s a => step (s, a)) (init q)) encG encS
         (fun q => (encG q).length + ((xs q).length + 1) * (W q) ^ d)
         (fun q => (encG q).length + ((xs q).length + 1) * (W q) ^ d) := by
-  obtain ⟨df, hf⟩ := MultiTapeTM.ComputableInO.listFoldl (encA := encA) (encS := encS) step hstep
+  obtain ⟨df, hf⟩ :=
+    MultiTapeTM.ComputableInOWithOutput.listFoldl (encA := encA) (encS := encS) step hstep
   let D := df + 2
   let T (k : ℕ) (q : γ) : ℕ := (encG q).length + ((xs q).length + 1) * (W q) ^ k
   have hprod : TMCompO (fun q => (init q, xs q)) encG (encProd encS (encList encA)) (T 2) (T 2) :=
@@ -483,7 +486,7 @@ theorem prefilterFrames_encList_iff {α : Type} (encA : α ↪ List Bool)
 
 /-- Linear-time `List.all id` on `List Bool`. -/
 theorem computableInO_listAllTrue :
-    MultiTapeTM.ComputableInO (fun l : List Bool => l.all id) (encList encBool) encBool
+    MultiTapeTM.ComputableInOWithOutput (fun l : List Bool => l.all id) (encList encBool) encBool
       (fun l => (encList encBool l).length) (fun l => (encList encBool l).length) := by
   have hfold_eq : ∀ (b : Bool) (l : List Bool),
       l.foldl (fun s a => s && a) b = (b && l.all id) := by
@@ -495,8 +498,9 @@ theorem computableInO_listAllTrue :
       cases b <;> cases a <;> simp
   obtain ⟨d, _, hfold⟩ := listFoldl_inO_of_width (encG := encList encBool) (encA := encBool)
     (encS := encBool) (fun _ => true) id (fun p : Bool × Bool => p.1 && p.2) (fun _ => 2)
-    (weaken_same (MultiTapeTM.ComputableInO.const true) 1 fun _ => by omega)
-    (MultiTapeTM.ComputableInO.of_eq fun _ => rfl) (MultiTapeTM.ComputableInPolyTime.of_finite _)
+    (weaken_same (MultiTapeTM.ComputableInOWithOutput.const true) 1 fun _ => by omega)
+    (MultiTapeTM.ComputableInOWithOutput.of_eq fun _ => rfl)
+      (MultiTapeTM.ComputableInPolyTime.of_finite _)
     1 (fun _ => by decide) (fun l => listMax_le fun _ _ => encBool_length_le_two _)
     (fun _ => le_rfl) fun _ _ _ _ => (encBool_length_le_two _).trans (by decide)
   exact weaken_same
@@ -630,7 +634,8 @@ private theorem writesWFStep_foldl_bound (w M : ℕ) :
 
 /-- Linear-times-polylog `checkWritesWF` on `(w, ws)`. -/
 theorem computableInO_checkWritesWF :
-    ∃ d : ℕ, MultiTapeTM.ComputableInO (fun q : ℕ × List RAMWriteEntry => checkWritesWF q.1 q.2)
+    ∃ d : ℕ,
+      MultiTapeTM.ComputableInOWithOutput (fun q : ℕ × List RAMWriteEntry => checkWritesWF q.1 q.2)
       (encProd encNat (encList encRAMWriteEntry)) encBool
       (fun q => (encProd encNat (encList encRAMWriteEntry) q).length +
         (q.2.length + 1) * (q.1.size + listMax (fun e => (encRAMWriteEntry e).length) q.2 + 1) ^ d)
@@ -643,16 +648,17 @@ theorem computableInO_checkWritesWF :
   have hinit0 : TMCompO (fun q : ℕ × List RAMWriteEntry => (⟨true, false, 0, q.1⟩ : WritesWFState))
       encIn encWritesWFState (fun q => (encIn q).length) (fun q => (encIn q).length) :=
     weaken_same (T' := fun q => (encIn q).length)
-      (encWritesWFState_mk_inO (MultiTapeTM.ComputableInO.const true)
-        (MultiTapeTM.ComputableInO.const false) (MultiTapeTM.ComputableInO.const 0)
-        (MultiTapeTM.ComputableInO.fst encNat _))
+      (encWritesWFState_mk_inO (MultiTapeTM.ComputableInOWithOutput.const true)
+        (MultiTapeTM.ComputableInOWithOutput.const false)
+          (MultiTapeTM.ComputableInOWithOutput.const 0)
+        (MultiTapeTM.ComputableInOWithOutput.fst encNat _))
       16 fun _ => by
         dsimp only [encIn]
         omega
   obtain ⟨d, _, hfold⟩ := listFoldl_inO_of_width (encG := encIn) (encA := encRAMWriteEntry)
     (encS := encWritesWFState) (fun q => ⟨true, false, 0, q.1⟩) Prod.snd
     (fun p => writesWFStep p.1 p.2) W
-    (weaken_same hinit0 1 fun _ => by omega) (MultiTapeTM.ComputableInO.snd encNat _)
+    (weaken_same hinit0 1 fun _ => by omega) (MultiTapeTM.ComputableInOWithOutput.snd encNat _)
     writesWFStep_polyTime 24
     (fun q => by
       dsimp only [W]

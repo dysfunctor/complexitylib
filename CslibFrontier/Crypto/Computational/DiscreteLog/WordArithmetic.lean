@@ -103,6 +103,14 @@ theorem subModNat_cast {q : ℕ} [NeZero q] (a b : ZMod q) :
   exact (ZMod.val_natCast_of_lt
     (show subModNat q a.val b.val < q from Nat.mod_lt _ (NeZero.pos q))).symm.trans hv
 
+/-- On an arbitrary natural `a` and canonical `b : ZMod q`, `subModNat q a b.val` computes
+`((a : ZMod q) - b).val`. -/
+theorem subModNat_natCast {q : ℕ} [NeZero q] (a : ℕ) (b : ZMod q) :
+    subModNat q a b.val = ((a : ZMod q) - b).val := by
+  have heq : subModNat q a b.val = subModNat q (a : ZMod q).val b.val := by
+    simp [subModNat, ZMod.val_natCast]
+  rw [heq, subModNat_cast]
+
 /-- Entrywise modular subtraction of natural-number lists. -/
 @[expose] def vecSubMod (q : ℕ) (u v : List ℕ) : List ℕ :=
   (u.zip v).map fun p => subModNat q p.1 p.2

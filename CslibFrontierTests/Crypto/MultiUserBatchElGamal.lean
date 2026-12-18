@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.ElGamal.MultiUser
+import CslibFrontier.Crypto.Computational.ElGamal.MultiUser.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import Mathlib.Tactic.NormNum.Prime
 
@@ -26,7 +27,9 @@ Covers:
   vs query-capped (`IsQueryBounded`) equivalence, and non-vacuity witnesses (`toyBatchAdversary`
   for `MultiUserBatchAdversary.IsPPT` and `toyAdaptiveAdversary` for `IsOraclePPT encBool`)
   whose queries/outputs vary across inputs.
--/
+* Finite-control `MultiDDH` and batch multi-user ElGamal concrete regime checks on `d23`
+  (`multiUserBatchConcreteErr_lt_one`) and unconditional zero-block / zero-exponent refutation
+  witnesses. -/
 
 set_option linter.privateModule false
 
@@ -165,9 +168,9 @@ example (A : MultiUserBatchAdversary schnorrDecodableGroups.toPrimeOrderGroupFam
   intro err
   refine ⟨?_, (schnorrDecodableGroups.advantage_multiUserBatchProbGame_le_ddh
     (fun _ => d23) (fun _ => 2) (fun _ => 3) A 10).trans_eq (by dsimp [err]; ring)⟩
-  change 2 * ((11 : ℝ≥0)⁻¹ + (2 * 2 * (1 + 2 * 3) : ℝ≥0) / 2 ^ 10) +
-    2 * ((2 + 3 : ℝ≥0) / 2 ^ 10) < 1
-  norm_num
+  simpa [err, DecodablePrimeOrderGroupFamily.multiUserBatchConcreteErr] using
+    schnorrDecodableGroups.multiUserBatchConcreteErr_lt_one (desc := d23) (u := 2) (q := 3)
+      (n := 10) (by decide) (by decide)
 
 /-! ### Instantiation on `schnorrDecodableGroups` and input-reading witnesses -/
 
@@ -374,5 +377,161 @@ example (d : ℕ → schnorrDecodableGroups.Desc) (users : ℕ → ℕ) (bit : B
         using ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), toyAdaptiveQuery (encMultiUserPKInput schnorrDecodableGroups.toPrimeOrderGroupFamily
             ⟨n, d n, pks⟩))
+
+/-! ### Unconditional `MultiDDH` and batch ElGamal zero-exponent refutation witnesses -/
+
+example :
+    ((11 : ℝ≥0)⁻¹ - ((11 : ℝ≥0) ^ 2)⁻¹ = (10 : ℝ≥0) / 121 ∧ 0 < (10 : ℝ≥0) / 121) ∧
+    (schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHZeroBlockDistinguisher
+        0 d23 [(0, [(0, 0)])] ≠
+      schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHZeroBlockDistinguisher
+        0 d23 [(schnorrDecodableGroups.generator d23, [(0, 0)])]) ∧
+    (schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHZeroBlockDistinguisher
+        10 d23 [(0, [(0, 0)])] ≠
+      schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHZeroBlockDistinguisher
+        10 d23 [(0, [(0, schnorrDecodableGroups.generator d23)])]) ∧
+    (Game.advantage
+      (schnorrDecodableGroups.multiDDHRealGame (PMF.pure ∘ fun _ => d23) (fun _ => 2) (fun _ => 3)
+        schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHZeroBlockDistinguisher 10)
+      (schnorrDecodableGroups.multiDDHRandomGame (PMF.pure ∘ fun _ => d23) (fun _ => 2) (fun _ => 3)
+        schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHZeroBlockDistinguisher 10) =
+      (11 : ℝ≥0)⁻¹ - ((11 : ℝ≥0) ^ 2)⁻¹) ∧
+    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      PrimeOrderGroupFamily.WithinMultiDDHControl
+        schnorrDecodableGroups.toPrimeOrderGroupFamily 0 B
+        schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHZeroBlockDistinguisher ∧
+      PrimeOrderGroupFamily.WithinMultiDDHControl
+        schnorrDecodableGroups.toPrimeOrderGroupFamily 10 B
+        schnorrDecodableGroups.toPrimeOrderGroupFamily.multiDDHZeroBlockDistinguisher ∧
+      ¬ Game.IndistinguishableWithin
+        (schnorrDecodableGroups.multiDDHRealGame (PMF.pure ∘ fun _ => d23)
+          (fun _ => 2) (fun _ => 3))
+        (schnorrDecodableGroups.multiDDHRandomGame (PMF.pure ∘ fun _ => d23)
+          (fun _ => 2) (fun _ => 3))
+        (PrimeOrderGroupFamily.WithinMultiDDHControl schnorrDecodableGroups.toPrimeOrderGroupFamily)
+        fun _ _ => (0 : ℝ≥0)) ∧
+    (¬ schnorrDecodableGroups.toPrimeOrderGroupFamily.MultiDDH
+      (PMF.pure ∘ fun _ => d23) (fun n => n) (fun n => n)) := by
+  have hgap :
+      (11 : ℝ≥0)⁻¹ - ((11 : ℝ≥0) ^ 2)⁻¹ = (10 : ℝ≥0) / 121 ∧ 0 < (10 : ℝ≥0) / 121 := by
+    refine ⟨?_, by norm_num⟩
+    rw [← NNReal.coe_inj, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+    norm_num
+  have hord23 : schnorrDecodableGroups.order d23 = 11 := by decide
+  have hne0 : schnorrDecodableGroups.generator d23 ≠ 0 :=
+    schnorrDecodableGroups.generator_ne_zero d23
+  obtain ⟨B, hBp, hBw, href⟩ :=
+    PrimeOrderGroupFamily.not_multiDDHControlWithin_zeroBlock
+      schnorrDecodableGroups.toPrimeOrderGroupFamily
+  have hfreq : ∃ᶠ n in Filter.atTop,
+      schnorrDecodableGroups.order d23 ≤ 11 ∧ 1 ≤ n ∧ 1 ≤ n :=
+    Filter.Eventually.frequently
+      (Filter.eventually_atTop.mpr ⟨1, fun _ hn => ⟨hord23.le, hn, hn⟩⟩)
+  refine ⟨hgap, ?_, ?_, ?_, ⟨B, hBp, hBw 0, hBw 10, ?_⟩, ?_⟩
+  · intro h
+    have h' := congrArg (fun p => (ProbComp.eval p) true) h
+    simp [PrimeOrderGroupFamily.multiDDHZeroBlockDistinguisher, hne0] at h'
+  · intro h
+    have h' := congrArg (fun p => (ProbComp.eval p) true) h
+    simp [PrimeOrderGroupFamily.multiDDHZeroBlockDistinguisher, hne0] at h'
+  · have h := schnorrDecodableGroups.toPrimeOrderGroupFamily.advantage_multiDDHGame_zeroBlock
+        (fun _ => d23) (secretCount := fun _ => 2) (pairCount := fun _ => 3) (n := 10)
+        (by decide) (by decide)
+    rw [hord23] at h
+    exact h
+  · exact href (fun _ => d23) 10 (by decide) (by decide) (by rw [hord23]; exact hgap.1 ▸ hgap.2)
+  · exact PrimeOrderGroupFamily.not_multiDDH_of_order_le
+      schnorrDecodableGroups.toPrimeOrderGroupFamily hfreq
+
+example :
+    ((11 : ℝ≥0)⁻¹ - 2 / 2 ^ 10 = (501 : ℝ≥0) / 5632 ∧ 0 < (501 : ℝ≥0) / 5632) ∧
+    ((DecodablePrimeOrderGroupFamily.batchZeroExpAdversary
+        schnorrDecodableGroups.toPrimeOrderGroupFamily).choose 0 d23 [0] ≠
+      (DecodablePrimeOrderGroupFamily.batchZeroExpAdversary
+        schnorrDecodableGroups.toPrimeOrderGroupFamily).choose 0 d23
+          [schnorrDecodableGroups.generator d23]) ∧
+    (let st := encProd encBool (encProd encBits encBits)
+        (false, (schnorrDecodableGroups.encode d23 0,
+          schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23)));
+      (DecodablePrimeOrderGroupFamily.batchZeroExpAdversary
+          schnorrDecodableGroups.toPrimeOrderGroupFamily).guess 10 st
+        [encProd encBits encBits
+          (schnorrDecodableGroups.encode d23 0,
+            schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23))] ≠
+      (DecodablePrimeOrderGroupFamily.batchZeroExpAdversary
+          schnorrDecodableGroups.toPrimeOrderGroupFamily).guess 10 st
+        [encProd encBits encBits
+          (schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23),
+            schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23))]) ∧
+    ((11 : ℝ≥0)⁻¹ - 2 / 2 ^ 10 ≤
+      Game.advantage
+        (ProbComp.eval (schnorrDecodableGroups.multiUserBatchProbGame (fun _ => d23)
+          (fun _ => 2) (fun _ => 3)
+          (DecodablePrimeOrderGroupFamily.batchZeroExpAdversary
+            schnorrDecodableGroups.toPrimeOrderGroupFamily) false 10))
+        (ProbComp.eval (schnorrDecodableGroups.multiUserBatchProbGame (fun _ => d23)
+          (fun _ => 2) (fun _ => 3)
+          (DecodablePrimeOrderGroupFamily.batchZeroExpAdversary
+            schnorrDecodableGroups.toPrimeOrderGroupFamily) true 10))) ∧
+    (∃ B : Encryption.StageControlProfile,
+      PolynomiallyBounded B.choose.profile ∧ PolynomiallyBounded B.guess.profile ∧
+      DecodablePrimeOrderGroupFamily.WithinMultiUserBatchControl
+        schnorrDecodableGroups.toPrimeOrderGroupFamily 0 B
+        (DecodablePrimeOrderGroupFamily.batchZeroExpAdversary
+          schnorrDecodableGroups.toPrimeOrderGroupFamily) ∧
+      DecodablePrimeOrderGroupFamily.WithinMultiUserBatchControl
+        schnorrDecodableGroups.toPrimeOrderGroupFamily 10 B
+        (DecodablePrimeOrderGroupFamily.batchZeroExpAdversary
+          schnorrDecodableGroups.toPrimeOrderGroupFamily) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun A k => ProbComp.eval (schnorrDecodableGroups.multiUserBatchProbGame
+          (fun _ => d23) (fun _ => 2) (fun _ => 3) A false k))
+        (fun A k => ProbComp.eval (schnorrDecodableGroups.multiUserBatchProbGame
+          (fun _ => d23) (fun _ => 2) (fun _ => 3) A true k))
+        (DecodablePrimeOrderGroupFamily.WithinMultiUserBatchControl
+          schnorrDecodableGroups.toPrimeOrderGroupFamily)
+        fun _ _ => (0 : ℝ≥0)) ∧
+    (¬ ∀ A : MultiUserBatchAdversary schnorrDecodableGroups.toPrimeOrderGroupFamily, A.IsPPT →
+      Negligible fun n =>
+        Game.advantage
+          (ProbComp.eval (schnorrDecodableGroups.multiUserBatchProbGame
+            (fun _ => d23) (fun n => n) (fun n => n) A false n))
+          (ProbComp.eval (schnorrDecodableGroups.multiUserBatchProbGame
+            (fun _ => d23) (fun n => n) (fun n => n) A true n))) := by
+  have hgap : (11 : ℝ≥0)⁻¹ - 2 / 2 ^ 10 = (501 : ℝ≥0) / 5632 ∧ 0 < (501 : ℝ≥0) / 5632 := by
+    refine ⟨?_, by norm_num⟩
+    rw [← NNReal.coe_inj, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+    norm_num
+  have hord23 : schnorrDecodableGroups.order d23 = 11 := by decide
+  have hne0 : schnorrDecodableGroups.generator d23 ≠ 0 :=
+    schnorrDecodableGroups.generator_ne_zero d23
+  obtain ⟨B, hBp1, hBp2, hBw, href⟩ :=
+    schnorrDecodableGroups.not_multiUserBatchProbControlWithin_zeroExp
+  have hfreq : ∃ᶠ n in Filter.atTop,
+      schnorrDecodableGroups.order d23 ≤ 11 ∧ 1 ≤ n ∧ 1 ≤ n :=
+    Filter.Eventually.frequently
+      (Filter.eventually_atTop.mpr ⟨1, fun _ hn => ⟨hord23.le, hn, hn⟩⟩)
+  refine ⟨hgap, ?_, ?_, ?_, ⟨B, hBp1, hBp2, hBw 0, hBw 10, ?_⟩, ?_⟩
+  · intro h
+    have h' := congrArg (fun p => (ProbComp.eval p)
+      ⟨[⟨0, schnorrDecodableGroups.encode d23 0,
+        schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23)⟩],
+        encProd encBool (encProd encBits encBits)
+          (true, (schnorrDecodableGroups.encode d23 0,
+            schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23)))⟩) h
+    simp [DecodablePrimeOrderGroupFamily.batchZeroExpAdversary, hne0] at h'
+  · intro st h
+    have h' := congrArg (fun p => (ProbComp.eval p) true) h
+    have h'' : schnorrDecodableGroups.encode d23 (schnorrDecodableGroups.generator d23) =
+        schnorrDecodableGroups.encode d23 0 := by
+      simpa [st, DecodablePrimeOrderGroupFamily.batchZeroExpAdversary] using h'
+    exact hne0 (schnorrDecodableGroups.encode_injective d23 h'')
+  · have h := schnorrDecodableGroups.inv_order_sub_le_advantage_multiUserBatchProbGame_zeroExp
+        (fun _ => d23) (users := fun _ => 2) (challenges := fun _ => 3) (n := 10)
+        (by decide) (by decide)
+    rw [hord23] at h
+    exact h
+  · exact href (fun _ => d23) 10 (by decide) (by decide) (by rw [hord23]; exact hgap.1 ▸ hgap.2)
+  · exact schnorrDecodableGroups.not_indcpa_multiUserBatchProb_of_order_le hfreq
 
 end CslibFrontierTests.Crypto.MultiUserBatchElGamal

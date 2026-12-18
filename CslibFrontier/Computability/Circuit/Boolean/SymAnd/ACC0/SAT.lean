@@ -57,7 +57,8 @@ Following [Williams2014], Section 4.2:
 3. **Multi-tape Yates evaluation (`symAndSAT`)**: evaluate the satisfied-AND counts across all
    `2 ^ (n - k)` inputs in time `O((2 ^ (n - k) + |enc x| ^ c) * (n + 1) ^ c)` via
    `SymAnd.computableInO_countList` ([Williams2014], Lemma 4.2), then stream-evaluate the symmetric
-   output gate `p.eval` over the count list via `ComputableInO.streamAnyWith` with per-element cost
+   output gate `p.eval` over the count list via `ComputableInOWithOutput.streamAnyWith` with
+   per-element cost
    polynomial in `|enc p| + x.gates.length.size` (which is polynomial in `n`, avoiding any
    quasipolynomial blowup multiplying `2 ^ (n - k)`).
 
@@ -520,7 +521,8 @@ private theorem computableInPolyTime_orExpandCode :
 
 end OrExpandPolyTime
 
-/-- Shared `ComputableInO` wrapper for partial-assignment expansion builders (`orExpand` and
+/-- Shared `ComputableInOWithOutput` wrapper for partial-assignment expansion builders (`orExpand`
+and
 `copyExpand`) that run a polynomial-time code builder on `(c, (min ℓ c.1, 2 ^ min ℓ c.1))`. -/
 private theorem computableInO_expand_core {β γ : Type}
     {encOut : β ↪ List Bool} {encRaw : γ ↪ List Bool}
@@ -529,7 +531,7 @@ private theorem computableInO_expand_core {β γ : Type}
     (hbuild : ComputableInPolyTime buildRaw
       (encProd (Unbounded.encExtCircuit 1) (encProd encUnary encUnary)) encRaw)
     (heq : ∀ p, encRaw (buildRaw (p.1, (min p.2 p.1.1, 2 ^ min p.2 p.1.1))) = encOut (f p)) :
-    ∃ C, ComputableInO f
+    ∃ C, ComputableInOWithOutput f
       (encProd (Unbounded.encExtCircuit 1) encUnary) encOut
       (fun p => ((Unbounded.encExtCircuit 1 p.1).length + 2 ^ min p.2 p.1.1 + p.2 + 1) ^ C)
       (fun p => ((Unbounded.encExtCircuit 1 p.1).length + 2 ^ min p.2 p.1.1 + p.2 + 1) ^ C) := by
@@ -546,16 +548,16 @@ private theorem computableInO_expand_core {β γ : Type}
   obtain ⟨dk, _, hkDeg⟩ := hkP.exists_degree
   obtain ⟨dkb, _, hkbDeg⟩ := hkBinP.exists_degree
   obtain ⟨dr, _, hrDeg⟩ := hbuild.exists_degree
-  have hpow : ComputableInO
+  have hpow : ComputableInOWithOutput
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => 2 ^ min p.2 p.1.1)
       encIn encUnary _ _ :=
     computableInO_pow2_unary.comp hkbDeg.inO
-  have hargs : ComputableInO
+  have hargs : ComputableInOWithOutput
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ =>
         (p.1, (min p.2 p.1.1, 2 ^ min p.2 p.1.1)))
       encIn (encProd encC (encProd encUnary encUnary)) _ _ :=
-    (ComputableInO.fst encC encUnary).prod (hkDeg.inO.prod hpow)
-  have hcomp : ComputableInO f encIn encOut _ _ :=
+    (ComputableInOWithOutput.fst encC encUnary).prod (hkDeg.inO.prod hpow)
+  have hcomp : ComputableInOWithOutput f encIn encOut _ _ :=
     (hrDeg.inO.comp hargs).of_enc_eq fun p => (heq p).symm
   let D := max (max dk dkb) 3 + 1
   let C := D * (dr + 1) + 4
@@ -615,7 +617,7 @@ private theorem computableInO_expand_core {β γ : Type}
 /-- **Multi-tape TM complexity of `orExpand`**: expanding the last `min ℓ c.1` inputs of `c` runs
 in time and space `O((|enc c| + 2 ^ min ℓ c.1 + ℓ + 1) ^ C)` for a universal constant `C`. -/
 theorem computableInO_orExpand :
-    ∃ C, ComputableInO
+    ∃ C, ComputableInOWithOutput
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => orExpand p.2 p.1)
       (encProd (Unbounded.encExtCircuit 1) encUnary) (Unbounded.encExtCircuit 1)
       (fun p => ((Unbounded.encExtCircuit 1 p.1).length + 2 ^ min p.2 p.1.1 + p.2 + 1) ^ C)
@@ -690,19 +692,20 @@ space `O((2 ^ x.n + (|enc x| + 1) ^ c) * (x.n + |enc p| + x.gates.length.size + 
 Crucially, the factor multiplying `2 ^ x.n` depends only on `x.n`, `|enc p|`, and the bit-length
 `x.gates.length.size`, never on the full size `|enc x|`. -/
 theorem computableInO_symAndSAT :
-    ∃ c, ComputableInO symAndSAT (encProd encSymAndInstance encSymOutParam) encBool
+    ∃ c, ComputableInOWithOutput symAndSAT (encProd encSymAndInstance encSymOutParam) encBool
       (fun q => (2 ^ q.1.n + ((encSymAndInstance q.1).length + 1) ^ c) *
         (q.1.n + (encSymOutParam q.2).length + q.1.gates.length.size + 1) ^ c)
       (fun q => (2 ^ q.1.n + ((encSymAndInstance q.1).length + 1) ^ c) *
         (q.1.n + (encSymOutParam q.2).length + q.1.gates.length.size + 1) ^ c) := by
   obtain ⟨c₁, hcnt⟩ := computableInO_countList
-  obtain ⟨d₂, hany⟩ := ComputableInO.streamAnyWith SymOutParam.computableInPolyTime_eval
-  have hstage1 : ComputableInO
+  obtain ⟨d₂, hany⟩ := ComputableInOWithOutput.streamAnyWith SymOutParam.computableInPolyTime_eval
+  have hstage1 : ComputableInOWithOutput
       (fun q : SymAndInstance × SymOutParam => (q.2, q.1.countList))
       (encProd encSymAndInstance encSymOutParam) (encProd encSymOutParam (encList encNat)) _ _ :=
-    (ComputableInO.snd encSymAndInstance encSymOutParam).prod
-      (hcnt.comp (ComputableInO.fst encSymAndInstance encSymOutParam))
-  have hcomp : ComputableInO symAndSAT (encProd encSymAndInstance encSymOutParam) encBool _ _ :=
+    (ComputableInOWithOutput.snd encSymAndInstance encSymOutParam).prod
+      (hcnt.comp (ComputableInOWithOutput.fst encSymAndInstance encSymOutParam))
+  have hcomp :
+    ComputableInOWithOutput symAndSAT (encProd encSymAndInstance encSymOutParam) encBool _ _ :=
     (hany.comp hstage1).of_enc_eq fun q => congrArg encBool rfl
   let c := max c₁ (d₂ + 2) + 1
   refine ⟨c, hcomp.mono 16 (fun q => ?_) (fun q => ?_)⟩
@@ -1394,15 +1397,16 @@ private theorem computableInO_acc0_guarded_pipeline {α π γ : Type}
     (compile : α → SymAndInstance × π)
     (evalSym : SymAndInstance × π → γ)
     (defaultOut : γ) (P_const : ℕ)
-    (hexp : ∃ C_exp, ComputableInO expand (encProd (Unbounded.encExtCircuit 1) encUnary) encA
+    (hexp : ∃ C_exp,
+      ComputableInOWithOutput expand (encProd (Unbounded.encExtCircuit 1) encUnary) encA
       (fun p => ((Unbounded.encExtCircuit 1 p.1).length + 2 ^ min p.2 p.1.1 + p.2 + 1) ^ C_exp)
       (fun p => ((Unbounded.encExtCircuit 1 p.1).length + 2 ^ min p.2 p.1.1 + p.2 + 1) ^ C_exp))
-    (hcomp : ∃ C_comp, ComputableInO compile encA (encProd encSymAndInstance encP)
+    (hcomp : ∃ C_comp, ComputableInOWithOutput compile encA (encProd encSymAndInstance encP)
       (fun a => ((encA a).length + 1) ^ C_comp *
         2 ^ (C_comp * (Nat.log 2 (expandN a + expandS a) + 2) ^ (5 ^ ((d + 2) * (m + 2)) + 1)))
       (fun a => ((encA a).length + 1) ^ C_comp *
         2 ^ (C_comp * (Nat.log 2 (expandN a + expandS a) + 2) ^ (5 ^ ((d + 2) * (m + 2)) + 1))))
-    (hsat : ∃ C_sat, ComputableInO evalSym (encProd encSymAndInstance encP) encOut
+    (hsat : ∃ C_sat, ComputableInOWithOutput evalSym (encProd encSymAndInstance encP) encOut
       (fun q => (2 ^ q.1.n + ((encSymAndInstance q.1).length + 1) ^ C_sat) *
         (q.1.n + (encP q.2).length + q.1.gates.length.size + 1) ^ C_sat)
       (fun q => (2 ^ q.1.n + ((encSymAndInstance q.1).length + 1) ^ C_sat) *
@@ -1418,7 +1422,7 @@ private theorem computableInO_acc0_guarded_pipeline {α π γ : Type}
     let p_root := acc0RootP d m
     let q_root := acc0RootQ d m
     ∃ (T : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ) (e M : ℕ),
-      ComputableInO
+      ComputableInOWithOutput
         (fun c => if acc0Guard d q_root c then
             evalSym (compile (expand (c, Nat.nthRoot p_root c.1)))
           else defaultOut)
@@ -1431,14 +1435,14 @@ private theorem computableInO_acc0_guarded_pipeline {α π γ : Type}
   obtain ⟨dr, _, hrootDeg⟩ := (computableInPolyTime_nthRoot_unary (acc0RootP d m)).exists_degree
   obtain ⟨C_exp, hexp⟩ := hexp
   have hstage1 := hexp.comp
-    ((ComputableInO.id' (encMid := Unbounded.encExtCircuit 1)).prod hrootDeg.inO)
+    ((ComputableInOWithOutput.id' (encMid := Unbounded.encExtCircuit 1)).prod hrootDeg.inO)
   obtain ⟨c_expLen, hexpLen⟩ := hstage1.length_le
   obtain ⟨C_comp, hcomp⟩ := hcomp
   have hstage2 := hcomp.comp hstage1
   obtain ⟨c_compLen, hcompLen⟩ := hstage2.length_le
   obtain ⟨C_sat, hsat⟩ := hsat
   have hite := hguardDeg.inO.ite ((hsat.comp hstage2).of_enc_eq fun _ => rfl)
-    (ComputableInO.const defaultOut)
+    (ComputableInOWithOutput.const defaultOut)
   let T (c : Σ n, Circuit Unbounded.extSignature n 1) : ℕ :=
     let L := (Unbounded.encExtCircuit 1 c).length
     let ℓ := Nat.nthRoot (acc0RootP d m) c.1
@@ -1451,7 +1455,7 @@ private theorem computableInO_acc0_guarded_pipeline {α π γ : Type}
         (2 ^ q.1.n + ((encSymAndInstance q.1).length + 1) ^ C_sat) *
           (q.1.n + (encP q.2).length + q.1.gates.length.size + 1) ^ C_sat
     else L
-  have hT_machine : ComputableInO
+  have hT_machine : ComputableInOWithOutput
       (fun c => if acc0Guard d (acc0RootQ d m) c then
           evalSym (compile (expand (c, Nat.nthRoot (acc0RootP d m) c.1)))
         else defaultOut)
@@ -1499,7 +1503,8 @@ private theorem computableInO_acc0Decider (d : ℕ) {m : ℕ} (hm : 0 < m) :
     let p_root := acc0RootP d m
     let q_root := acc0RootQ d m
     ∃ (T : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ) (e M : ℕ),
-      ComputableInO (acc0Decider d m p_root q_root) (Unbounded.encExtCircuit 1) encBool T T ∧
+      ComputableInOWithOutput (acc0Decider d m p_root q_root)
+        (Unbounded.encExtCircuit 1) encBool T T ∧
       (∀ c, acc0Guard d q_root c = true →
         (T c : ℝ) ≤ M * (2 : ℝ) ^ ((c.1 : ℝ) - (1 / 2 : ℝ) * (c.1 : ℝ) ^ ((p_root : ℝ)⁻¹)) + M) ∧
       (∀ c, acc0Guard d q_root c = false →
@@ -1524,7 +1529,7 @@ theorem exists_acc0SAT_decider (d : ℕ) {m : ℕ} (hm : 0 < m) :
     ∃ (ε δ c₀ : ℝ), 0 < ε ∧ ε < δ ∧ δ < 1 ∧ 0 < c₀ ∧
       ∃ (decideSAT : (Σ n, Circuit Unbounded.extSignature n 1) → Bool)
         (T : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ),
-        ComputableInO decideSAT (Unbounded.encExtCircuit 1) encBool T T ∧
+        ComputableInOWithOutput decideSAT (Unbounded.encExtCircuit 1) encBool T T ∧
         (∀ c, c.2.depth ≤ d →
           ((Unbounded.encExtCircuit 1 c).length : ℝ) ≤ (2 : ℝ) ^ ((c.1 : ℝ) ^ ε) →
           (decideSAT c = true ↔
@@ -1666,7 +1671,7 @@ private theorem computableInPolyTime_copyExpandCode :
   realize_ppt
 
 private theorem computableInO_copyExpand :
-    ∃ C, ComputableInO
+    ∃ C, ComputableInOWithOutput
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => copyExpand p.2 p.1)
       (encProd (Unbounded.encExtCircuit 1) encUnary) encMultiOutACC0
       (fun p => ((Unbounded.encExtCircuit 1 p.1).length + 2 ^ min p.2 p.1.1 + p.2 + 1) ^ C)
@@ -1704,7 +1709,7 @@ private theorem decodeCount_le (p : SymCountParam) (z : ℕ) : p.decodeCount z �
   nlinarith
 
 private theorem computableInO_symAndSharpSAT :
-    ∃ c, ComputableInO symAndSharpSAT (encProd encSymAndInstance encSymCountParam) encNat
+    ∃ c, ComputableInOWithOutput symAndSharpSAT (encProd encSymAndInstance encSymCountParam) encNat
       (fun q => (2 ^ q.1.n + ((encSymAndInstance q.1).length + 1) ^ c) *
         (q.1.n + (encSymCountParam q.2).length + q.1.gates.length.size + 1) ^ c)
       (fun q => (2 ^ q.1.n + ((encSymAndInstance q.1).length + 1) ^ c) *
@@ -1745,16 +1750,17 @@ private theorem computableInO_symAndSharpSAT :
       omega
     dsimp only [lMax]
     enc_len
-  obtain ⟨D, hfold⟩ := ComputableInO.streamFold_pair_final (lMax := lMax) hnext
+  obtain ⟨D, hfold⟩ := ComputableInOWithOutput.streamFold_pair_final (lMax := lMax) hnext
     (ComputableInPolyTime.snd encSymCountParam encNat) hS fun p j hj =>
       le_trans (le_listMax (f := fun z => (encNat z).length) (List.getElem_mem hj))
         (by dsimp only [lMax]; omega)
   obtain ⟨c₁, hcnt⟩ := computableInO_countList
-  have hcomp : ComputableInO symAndSharpSAT
+  have hcomp : ComputableInOWithOutput symAndSharpSAT
       (encProd encSymAndInstance encSymCountParam) encNat _ _ :=
-    (hfold.comp (((ComputableInO.snd encSymAndInstance encSymCountParam).prod
-      (ComputableInO.const 0)).prod
-      (hcnt.comp (ComputableInO.fst encSymAndInstance encSymCountParam)))).of_enc_eq fun q =>
+    (hfold.comp (((ComputableInOWithOutput.snd encSymAndInstance encSymCountParam).prod
+      (ComputableInOWithOutput.const 0)).prod
+      (hcnt.comp (ComputableInOWithOutput.fst encSymAndInstance encSymCountParam)))).of_enc_eq
+        fun q =>
         congrArg encNat <| by
           simpa only [Function.comp_apply, next, symAndSharpSAT] using
             (congrArg Prod.snd (List.foldl_keep_fst
@@ -1852,7 +1858,7 @@ theorem exists_acc0_sharpSatCounter (d : ℕ) {m : ℕ} (hm : 0 < m) :
     ∃ (ε δ c₀ : ℝ), 0 < ε ∧ ε < δ ∧ δ < 1 ∧ 0 < c₀ ∧
       ∃ (countSAT : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ)
         (T : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ),
-        ComputableInO countSAT (Unbounded.encExtCircuit 1) encNat T T ∧
+        ComputableInOWithOutput countSAT (Unbounded.encExtCircuit 1) encNat T T ∧
         (∀ c, c.2.depth ≤ d →
           ((Unbounded.encExtCircuit 1 c).length : ℝ) ≤ (2 : ℝ) ^ ((c.1 : ℝ) ^ ε) →
           countSAT c =

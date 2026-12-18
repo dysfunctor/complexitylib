@@ -59,9 +59,15 @@ function (`OneWay`).
   width $w(n)$ and concatenate the outputs.
 * `Cslib.Crypto.OneWayAmplification.plantedImage`: form the $k(n)$-block parallel output with a
   challenge $y$ planted in slot $j$.
+* `Cslib.Crypto.OneWayAmplification.pickPreimage`: select the first preimage of $y$ under $f$ in a
+  candidate list.
+* `Cslib.Crypto.OneWayAmplification.amplificationTrialInverter`: uniform multi-trial planted-slot
+  reduction inverter built from a seeded evaluator.
 
 ## Main results
 
+* `Cslib.Crypto.OneWayAmplification.familyInversion_parallelCore_of_reduction_le`: conditional
+  single-parameter reduction step for `amplificationTrialInverter`.
 * `Cslib.Crypto.OneWayAmplification.familyInversionGame_parallelCore_negligible`: any uniform strict
   PPT adversary has negligible inversion probability against `parallelCore` on schedule
   $m(n) = 2 q(n+1) (n+1)^2$.
@@ -116,16 +122,20 @@ private theorem pow_one_sub_le_inv_two_mul {q m : ℕ} (hq : 0 < q) (hm : 0 < m)
   rw [hmul] at h
   exact h.trans (one_div_le_one_div_of_le (by cast_linarith) (le_add_of_nonneg_left zero_le_one))
 
-private theorem amplification_real_bound {n q p : ℕ} (hq : 0 < q) (hp : 0 < p)
-    {famProb invProb gProb : ENNReal} (hinv_top : invProb ≠ ⊤) (hg_top : gProb ≠ ⊤)
+/-- Non-asymptotic amplification step bound: whenever `invProb ≤ 1 - 1 / q`, the multi-trial
+parallel reduction bounds `famProb` by `(1 / 2) ^ (n + 1) + 1 / (2 * p)`. -/
+private theorem amplification_real_bound_add {n q p : ℕ} (hq : 0 < q) (hp : 0 < p)
+    {famProb invProb gProb : ENNReal} (hinv_top : invProb ≠ ⊤)
     (hpar : famProb ≤ gProb ^ (2 * q * (n + 1)) +
       (2 * q * (n + 1) : ℕ) * ENNReal.ofReal (1 / (2 * ((2 * q * (n + 1) * p : ℕ) : ℝ))))
     (hgood : gProb ≤ invProb +
       (1 - ENNReal.ofReal (1 / (2 * ((2 * q * (n + 1) * p : ℕ) : ℝ)))) ^
         (4 * q * (2 * q * (n + 1) * p)))
-    (hweak : invProb.toReal < 1 - 1 / (q : ℝ))
-    (hgeom : ((1 / 2 : ℝ≥0) ^ n : ℝ) ≤ 1 / (p : ℝ)) :
-    famProb.toReal ≤ 1 / (p : ℝ) := by
+    (hweak : invProb.toReal ≤ 1 - 1 / (q : ℝ)) :
+    famProb.toReal ≤ (1 / 2 : ℝ) ^ (n + 1) + 1 / (2 * (p : ℝ)) := by
+  have hg_top : gProb ≠ ⊤ :=
+    ((hgood.trans (add_le_add_right (pow_le_one tsub_le_self _) _)).trans_lt
+      (ENNReal.add_lt_top.mpr ⟨hinv_top.lt_top, ENNReal.one_lt_top⟩)).ne
   let k : ℕ := 2 * q * (n + 1)
   let m_np : ℕ := k * p
   have hk_pos : 0 < k := Nat.mul_pos (Nat.mul_pos (by decide) hq) (Nat.succ_pos n)
@@ -138,7 +148,7 @@ private theorem amplification_real_bound {n q p : ℕ} (hq : 0 < q) (hp : 0 < p)
   have ht_pow : (1 - θ) ^ (4 * q * m_np) ≤ 1 / (2 * (q : ℝ)) :=
     pow_one_sub_le_inv_two_mul hq hm_pos
   have hgood_lt : gProb.toReal ≤ 1 - 1 / (2 * (q : ℝ)) :=
-    hgood_real.trans ((add_le_add hweak.le ht_pow).trans_eq (by ring))
+    hgood_real.trans ((add_le_add hweak ht_pow).trans_eq (by ring))
   have hgood_pow_le : gProb.toReal ^ k ≤ (1 / 2 : ℝ) ^ (n + 1) :=
     (pow_le_pow_left₀ ENNReal.toReal_nonneg hgood_lt k).trans
       (pow_one_sub_inv_two_mul_le hq (n + 1))
@@ -147,10 +157,7 @@ private theorem amplification_real_bound {n q p : ℕ} (hq : 0 < q) (hp : 0 < p)
   have hk_θ : (k : ℝ) * θ = 1 / (2 * (p : ℝ)) := by
     have hkR : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hk_pos.ne'
     dsimp [θ, m_np]; push_cast; field_simp
-  have hgeom_w : (1 / 2 : ℝ) ^ (n + 1) ≤ 1 / (2 * (p : ℝ)) := by
-    rw [pow_succ']
-    exact (mul_le_mul_of_nonneg_left (by exact_mod_cast hgeom) (by norm_num)).trans_eq (by ring)
-  exact hpar_real.trans ((add_le_add (hgood_pow_le.trans hgeom_w) hk_θ.le).trans_eq (by ring))
+  exact hpar_real.trans (add_le_add hgood_pow_le hk_θ.le)
 
 /-! ### Parallel evaluation and planted challenges -/
 
@@ -239,21 +246,34 @@ theorem parallelCore_replaceRow {k w : ℕ → ℕ} (f : List Bool → List Bool
 
 /-! ### Candidate selection, mega-trials, and repeated trials -/
 
-private def pickPreimage (f : List Bool → List Bool) (y : List Bool)
+/-- Select the first candidate in `cands` mapped to `y` by `f`, or `[]` if none exists. -/
+@[expose] def pickPreimage (f : List Bool → List Bool) (y : List Bool)
     (cands : List (List Bool)) : List Bool :=
   (cands.filter (fun z => f z == y)).headD []
 
-private theorem eval_pickPreimage {f : List Bool → List Bool} {y : List Bool}
+private theorem pickPreimage_mem_filter {f : List Bool → List Bool} {y : List Bool}
     {cands : List (List Bool)} {x' : List Bool} (hx' : x' ∈ cands) (heq : f x' = y) :
-    f (pickPreimage f y cands) = y := by
+    pickPreimage f y cands ∈ cands.filter (fun z => f z == y) := by
   have hmem : x' ∈ cands.filter (fun z => f z == y) :=
     List.mem_filter.mpr ⟨hx', beq_iff_eq.mpr heq⟩
   unfold pickPreimage
   cases h : cands.filter (fun z => f z == y) with
   | nil => simp [h] at hmem
   | cons a l =>
-    have ha : a ∈ cands.filter (fun z => f z == y) := h ▸ List.mem_cons_self ..
-    simpa [List.headD] using beq_iff_eq.mp (List.mem_filter.mp ha).2
+    simp [List.headD]
+
+/-- Whenever `cands` contains a preimage of `y` under `f`, `pickPreimage f y cands` inverts `y`. -/
+theorem eval_pickPreimage {f : List Bool → List Bool} {y : List Bool}
+    {cands : List (List Bool)} {x' : List Bool} (hx' : x' ∈ cands) (heq : f x' = y) :
+    f (pickPreimage f y cands) = y :=
+  beq_iff_eq.mp (List.mem_filter.mp (pickPreimage_mem_filter hx' heq)).2
+
+/-- Whenever `cands` contains a preimage of `y` under `f`, `pickPreimage f y cands` belongs to
+`cands`. -/
+theorem mem_pickPreimage_of_exists {f : List Bool → List Bool} {y : List Bool}
+    {cands : List (List Bool)} {x' : List Bool} (hx' : x' ∈ cands) (heq : f x' = y) :
+    pickPreimage f y cands ∈ cands :=
+  (List.mem_filter.mp (pickPreimage_mem_filter hx' heq)).1
 
 private def slotCand (k w : ℕ → ℕ) (f : List Bool → List Bool)
     (evalA : (ℕ × List Bool) → List Bool → List Bool)
@@ -475,44 +495,67 @@ private theorem negligible_of_eventually_le_inv_pow {ε : ℕ → ℝ≥0}
   have : ((n : ℝ) + 1) ≠ 0 := by positivity
   push_cast; rw [pow_succ]; field_simp
 
-/-- Any uniform strict PPT adversary has negligible inversion probability against `parallelCore`
-on schedule `m n = (2 * q.eval (n + 1) * (n + 1)) * (n + 1)` when `f` has fixed output length
-`outLen` and is `(1 / q(·))`-weak one-way. -/
-theorem familyInversionGame_parallelCore_negligible {f : List Bool → List Bool}
-    {outLen : ℕ → ℕ} (houtLen : ComputableInPolyTime outLen encUnary encUnary)
-    (hlen : ∀ x, (f x).length = outLen x.length)
-    {q : Polynomial ℕ} (hq_pos : ∀ N, 0 < q.eval N)
-    (hweak : WeakOneWayAt f (fun N => 1 / ((q.eval N : ℕ) : ℝ)))
-    (A : Inverter) (hA : IsPPT encBits A) :
-    Negligible (fun n =>
-      Game.succProbability (ProbComp.eval
-        (OneWayReindex.familyInversionGame
-          (fun n => (2 * q.eval (n + 1) * (n + 1)) * (n + 1))
-          (parallelCore (fun n => 2 * q.eval (n + 1) * (n + 1)) (fun n => n + 1) f) A n))) := by
+private def ampBlocks (q : ℕ → ℕ) (n : ℕ) : ℕ := 2 * q (n + 1) * (n + 1)
+
+private def ampCoinBudget (q outLen : ℕ → ℕ) (cA dA n : ℕ) : ℕ :=
+  cA * (2 * n + ampBlocks q n * outLen (n + 1) + 2) ^ dA
+
+private def ampSeedLen (q outLen : ℕ → ℕ) (cA dA n : ℕ) : ℕ :=
+  ampBlocks q n * (n + 1) + ampCoinBudget q outLen cA dA n
+
+private def ampTrials (q p : ℕ → ℕ) (n : ℕ) : ℕ :=
+  4 * q (n + 1) * (ampBlocks q n * p n)
+
+/-- Uniform multi-trial planted-slot reduction inverter for `parallelCore`, constructed from a
+seeded deterministic evaluator `evalA` with coin budget
+`cA * (2 * n + (2 * q (n + 1) * (n + 1)) * outLen (n + 1) + 2) ^ dA` (using parameter index
+`n = N - 1`, clamping `N = 0` to `0`). -/
+noncomputable def amplificationTrialInverter (q p outLen : ℕ → ℕ) (f : List Bool → List Bool)
+    (cA dA : ℕ) (evalA : (ℕ × List Bool) → List Bool → List Bool) : Inverter :=
+  fun N y =>
+    runTrials (ampBlocks q) (fun n => n + 1) (ampTrials q p) (ampSeedLen q outLen cA dA)
+      f evalA (N - 1) y <$>
+      BitString.sampleList (ampTrials q p (N - 1) * ampSeedLen q outLen cA dA (N - 1))
+
+/-- The multi-trial planted-slot inverter `amplificationTrialInverter` is uniformly strict PPT. -/
+theorem isPPT_amplificationTrialInverter {q p outLen : ℕ → ℕ} {f : List Bool → List Bool}
+    {cA dA : ℕ} {evalA : (ℕ × List Bool) → List Bool → List Bool}
+    (hf : ComputableInPolyTime f encBits encBits)
+    (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    (hq : ComputableInPolyTime q encUnary encUnary)
+    (hp : ComputableInPolyTime p encUnary encUnary)
+    (hevalA : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => evalA p.1 p.2)
+      (encProd (encProd encUnary encBits) encBits) encBits) :
+    IsPPT encBits (amplificationTrialInverter q p outLen f cA dA evalA) := by
+  unfold amplificationTrialInverter
+  realize_ppt [runTrials, megaTrial, slotCand, plantedImage, pickPreimage,
+    ampTrials, ampSeedLen, ampCoinBudget, ampBlocks]
+
+/-- Conditional helper step for `amplificationTrialInverter` (not a standalone security bound):
+assuming a seeded evaluator `evalA` for `A` and the caller-supplied hypothesis `hn_weak` that
+`amplificationTrialInverter` inverts `f` at length `n + 1` with probability at most
+`1 - 1 / q (n + 1)`, the underlying adversary `A` inverts `parallelCore` at parameter `n` with
+probability at most `(1 / 2) ^ (n + 1) + 1 / (2 * p n)`. -/
+theorem familyInversion_parallelCore_of_reduction_le {f : List Bool → List Bool}
+    {outLen q p : ℕ → ℕ} (hlen : ∀ x, (f x).length = outLen x.length)
+    (n : ℕ) (hq_pos : 0 < q (n + 1)) (hp_pos : 0 < p n)
+    {A : Inverter} {cA dA : ℕ} {evalA : (ℕ × List Bool) → List Bool → List Bool}
+    (hlawA : ∀ a coinsLen, cA * ((encProd encUnary encBits a).length + 1) ^ dA ≤ coinsLen →
+      ProbComp.eval (A a.1 a.2) = (BitString.uniformList coinsLen).map (evalA a))
+    (hn_weak : (Game.succProbability (ProbComp.eval
+      (inversionGame f (amplificationTrialInverter q p outLen f cA dA evalA) (n + 1))) : ℝ) ≤
+      1 - 1 / ((q (n + 1) : ℕ) : ℝ)) :
+    (Game.succProbability (ProbComp.eval
+      (OneWayReindex.familyInversionGame
+        (fun n => (2 * q (n + 1) * (n + 1)) * (n + 1))
+        (parallelCore (fun n => 2 * q (n + 1) * (n + 1)) (fun n => n + 1) f) A n)) : ℝ) ≤
+      (1 / 2 : ℝ) ^ (n + 1) + 1 / (2 * (p n : ℝ)) := by
   classical
   let w : ℕ → ℕ := fun n => n + 1
-  let k : ℕ → ℕ := fun n => 2 * q.eval (w n) * w n
-  refine negligible_of_eventually_le_inv_pow fun deg => ?_
-  let p : ℕ → ℕ := fun n => (n + 1) ^ (deg + 1)
-  have hp_pos : ∀ n, 0 < p n := fun n => by dsimp [p]; positivity
-  obtain ⟨cA, dA, evalA, hevalA, _, hlawA⟩ := hA.on.exists_total_seeded_evaluator
-  let B : ℕ → ℕ := fun n => cA * (2 * n + k n * outLen (w n) + 2) ^ dA
-  let seedLen : ℕ → ℕ := fun n => k n * w n + B n
-  let t : ℕ → ℕ := fun n => 4 * q.eval (w n) * (k n * p n)
-  let B_inv (N : ℕ) (y : List Bool) : ProbComp (List Bool) :=
-    runTrials k w t seedLen f evalA (N - 1) y <$>
-      BitString.sampleList (t (N - 1) * seedLen (N - 1))
-  have hB_ppt : IsPPT encBits B_inv := by
-    realize_ppt [B_inv, runTrials, megaTrial, slotCand, plantedImage, pickPreimage,
-      t, p, seedLen, B, k, w]
-  have hweak_w : ∀ᶠ n in atTop,
-      (Game.succProbability (ProbComp.eval (inversionGame f B_inv (w n))) : ℝ) <
-        1 - 1 / ((q.eval (w n) : ℕ) : ℝ) :=
-    (Filter.tendsto_add_atTop_nat 1).eventually (hweak.weak B_inv hB_ppt)
-  have hgeom : ∀ᶠ n in atTop, ((1 / 2 : ℝ≥0) ^ n : ℝ) ≤ 1 / (p n : ℝ) :=
-    (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).eventually_le_inv_polynomial
-      ((PolynomiallyBounded.id.add (.const 1)).pow (deg + 1)) hp_pos
-  filter_upwards [hweak_w, hgeom] with n hn_weak hn_geom
+  let k : ℕ → ℕ := ampBlocks q
+  let B : ℕ → ℕ := ampCoinBudget q outLen cA dA
+  let seedLen : ℕ → ℕ := ampSeedLen q outLen cA dA
+  let t : ℕ → ℕ := ampTrials q p
   let c : ENNReal := ENNReal.ofReal (1 / (2 * ((k n * p n : ℕ) : ℝ)))
   have hfam_eq :
       (ProbComp.eval (OneWayReindex.familyInversionGame (fun n => k n * w n)
@@ -529,26 +572,72 @@ theorem familyInversionGame_parallelCore_negligible {f : List Bool → List Bool
     have hbudget :
         cA * ((encProd encUnary encBits (n, parallelCore k w f n X)).length + 1) ^ dA ≤ B n := by
       rw [length_encProd]
-      simp only [encUnary_apply, List.length_replicate, encBits_apply, length_parallelCore hlen, B]
+      simp only [encUnary_apply, List.length_replicate, encBits_apply, length_parallelCore hlen,
+        B, ampCoinBudget]
       have heq : 2 * n + 1 + k n * outLen (w n) + 1 = 2 * n + k n * outLen (w n) + 2 := by omega
       rw [heq]
     rw [hlawA (n, parallelCore k w f n X) (B n) hbudget, PMF.bind_map]
     simp only [PMF.map, Function.comp_def, parallelCore_take]
   have hinv_eq :
-      (ProbComp.eval (inversionGame f B_inv (w n))) true =
+      (ProbComp.eval (inversionGame f
+        (amplificationTrialInverter q p outLen f cA dA evalA) (w n))) true =
         (((BitString.uniformList (w n)).bind (fun x =>
           (BitString.uniformList (t n * seedLen n)).map (fun allSeeds =>
             f (runTrials k w t seedLen f evalA n (f x) allSeeds) == f x))) true) := by
-    simp [inversionGame, inversionExperiment, B_inv, w, PMF.map]
+    unfold amplificationTrialInverter
+    simp only [inversionGame, inversionExperiment, ProbComp.eval_bind, BitString.eval_sampleList,
+      ProbComp.eval_map, ProbComp.eval_pure, PMF.map, Function.comp_def, PMF.bind_bind,
+      PMF.pure_bind, w, k, seedLen, t, Nat.add_sub_cancel]
   have hpar_le := parallelCore_inversion_le (k := k) (w := w) (evalA := evalA) hlen n (B n) c
   have hgood_le := good_prob_le_runTrials (k := k) (w := w) (t := t) (seedLen := seedLen)
     (f := f) (evalA := evalA) n c
   rw [← hfam_eq] at hpar_le
   rw [← hinv_eq] at hgood_le
-  exact amplification_real_bound (hq_pos (w n)) (hp_pos n)
-    ((PMF.coe_le_one _ _).trans_lt ENNReal.one_lt_top).ne
-    ((PMF.coe_le_one _ _).trans_lt ENNReal.one_lt_top).ne
-    hpar_le hgood_le hn_weak hn_geom
+  exact amplification_real_bound_add hq_pos hp_pos (PMF.apply_ne_top _ _)
+    hpar_le hgood_le (by simpa only [Game.coe_succProbability] using hn_weak)
+
+/-- Any uniform strict PPT adversary has negligible inversion probability against `parallelCore`
+on schedule `m n = (2 * q.eval (n + 1) * (n + 1)) * (n + 1)` when `f` has fixed output length
+`outLen` and is `(1 / q(·))`-weak one-way. -/
+theorem familyInversionGame_parallelCore_negligible {f : List Bool → List Bool}
+    {outLen : ℕ → ℕ} (houtLen : ComputableInPolyTime outLen encUnary encUnary)
+    (hlen : ∀ x, (f x).length = outLen x.length)
+    {q : Polynomial ℕ} (hq_pos : ∀ N, 0 < q.eval N)
+    (hweak : WeakOneWayAt f (fun N => 1 / ((q.eval N : ℕ) : ℝ)))
+    (A : Inverter) (hA : IsPPT encBits A) :
+    Negligible (fun n =>
+      Game.succProbability (ProbComp.eval
+        (OneWayReindex.familyInversionGame
+          (fun n => (2 * q.eval (n + 1) * (n + 1)) * (n + 1))
+          (parallelCore (fun n => 2 * q.eval (n + 1) * (n + 1)) (fun n => n + 1) f) A n))) := by
+  refine negligible_of_eventually_le_inv_pow fun deg => ?_
+  let p : ℕ → ℕ := fun n => (n + 1) ^ (deg + 1)
+  have hp_pos : ∀ n, 0 < p n := fun n => by dsimp [p]; positivity
+  obtain ⟨cA, dA, evalA, hevalA, _, hlawA⟩ := hA.on.exists_total_seeded_evaluator
+  let B_inv := amplificationTrialInverter (fun N => q.eval N) p outLen f cA dA evalA
+  have hB_ppt : IsPPT encBits B_inv :=
+    isPPT_amplificationTrialInverter hweak.polyTime houtLen (by fun_prop) (by fun_prop) hevalA
+  have hweak_w : ∀ᶠ n in atTop,
+      (Game.succProbability (ProbComp.eval (inversionGame f B_inv (n + 1))) : ℝ) <
+        1 - 1 / ((q.eval (n + 1) : ℕ) : ℝ) :=
+    (Filter.tendsto_add_atTop_nat 1).eventually (hweak.weak B_inv hB_ppt)
+  have hgeom : ∀ᶠ n in atTop, ((1 / 2 : ℝ≥0) ^ n : ℝ) ≤ 1 / (p n : ℝ) :=
+    (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).eventually_le_inv_polynomial
+      ((PolynomiallyBounded.id.add (.const 1)).pow (deg + 1)) hp_pos
+  filter_upwards [hweak_w, hgeom] with n hn_weak hn_geom
+  have hadd := familyInversion_parallelCore_of_reduction_le hlen n (hq_pos (n + 1)) (hp_pos n)
+    (fun a coinsLen hb => hlawA a coinsLen hb) hn_weak.le
+  have hgeom_w : (1 / 2 : ℝ) ^ (n + 1) ≤ 1 / (2 * (p n : ℝ)) := by
+    rw [pow_succ']
+    exact (mul_le_mul_of_nonneg_left (by exact_mod_cast hn_geom) (by norm_num)).trans_eq (by ring)
+  calc
+    (Game.succProbability (ProbComp.eval
+        (OneWayReindex.familyInversionGame
+          (fun n => (2 * q.eval (n + 1) * (n + 1)) * (n + 1))
+          (parallelCore (fun n => 2 * q.eval (n + 1) * (n + 1)) (fun n => n + 1) f) A n)) : ℝ)
+      ≤ (1 / 2 : ℝ) ^ (n + 1) + 1 / (2 * (p n : ℝ)) := hadd
+    _ ≤ 1 / (2 * (p n : ℝ)) + 1 / (2 * (p n : ℝ)) := add_le_add hgeom_w le_rfl
+    _ = 1 / ((p n : ℕ) : ℝ) := by ring
 
 end OneWayAmplification
 

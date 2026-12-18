@@ -47,7 +47,7 @@ logarithmic space.
 
 namespace Cslib.Complexity.CircuitValue
 
-open Turing MultiTapeTM ComputableInSpace
+open Turing MultiTapeTM ComputableInSpaceWithOutput
 
 /-- The read address of the writer: the markers `true` of the framed input while counting, the
 input bits while copying. -/
@@ -59,7 +59,7 @@ def writerAddr : ℕ × ℕ × ℕ → Option ℕ
 def wBudget (s : ℕ × ℕ × ℕ) : ℕ := (encNat3 s).length + 1
 
 private theorem writerAddr_inSpace :
-    ComputableInSpace writerAddr encNat3 (encSilentOption encNat) wBudget := by
+    ComputableInSpaceWithOutput writerAddr encNat3 (encSilentOption encNat) wBudget := by
   have hin : (fun s => (encNat3 s).length) ≼ wBudget := .of_le fun _ => by
     simp only [wBudget]; omega
   space [writerAddr]
@@ -245,7 +245,7 @@ abbrev encStepIn : (ℕ × ℕ × ℕ) × Bool ↪ List Bool := encProd encNat3 
 
 /-- The halting test of the writer, within the budget of its states. -/
 private theorem halt_inSpace :
-    ComputableInSpace S.machine.halt encNat3 encBool wBudget := by
+    ComputableInSpaceWithOutput S.machine.halt encNat3 encBool wBudget := by
   have hin : (fun s => (encNat3 s).length) ≼ wBudget := .of_le fun _ => by
     simp only [wBudget]; omega
   space [machine]
@@ -255,13 +255,13 @@ variable {S}
 /-- **The step of the writer**, within the budget of its states, when the number of chunks, the
 chunks and the trailer are. -/
 private theorem step_inSpace
-    (hN : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S.numChunks p.1.2.1) encStepIn
+    (hN : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => S.numChunks p.1.2.1) encStepIn
       encNat fun p => wBudget p.1)
-    (hC : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S.chunk p.1.2.1 p.1.2.2)
+    (hC : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => S.chunk p.1.2.1 p.1.2.2)
       encStepIn encBits fun p => wBudget p.1)
-    (hT : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S.trailer p.1.2.1) encStepIn
+    (hT : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => S.trailer p.1.2.1) encStepIn
       encBits fun p => wBudget p.1) :
-    ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S.step p.1 p.2) encStepIn
+    ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => S.step p.1 p.2) encStepIn
       (encProd encNat3 encBits) fun p => wBudget p.1 := by
   have hin : (fun p => (encStepIn p).length) ≼ fun p => wBudget p.1 :=
     .of_le_linear 2 0 fun p => by
@@ -289,11 +289,11 @@ private theorem stateS_le (w : List Bool) {q : (ℕ × ℕ × ℕ) × ℕ}
 and trailer are computed within the budget of its states. -/
 theorem computableInLogSpace {β : Type} {encOut : β ↪ List Bool} {g : List Bool → β}
     (hg : ∀ w, encOut (g w) = S.output w)
-    (hN : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S.numChunks p.1.2.1) encStepIn
+    (hN : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => S.numChunks p.1.2.1) encStepIn
       encNat fun p => wBudget p.1)
-    (hC : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S.chunk p.1.2.1 p.1.2.2)
+    (hC : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => S.chunk p.1.2.1 p.1.2.2)
       encStepIn encBits fun p => wBudget p.1)
-    (hT : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => S.trailer p.1.2.1) encStepIn
+    (hT : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => S.trailer p.1.2.1) encStepIn
       encBits fun p => wBudget p.1)
     (hpoly : PolynomiallyBounded S.numChunks) :
     ComputableInLogSpace g (encDelimited encBits) encOut := by
@@ -311,7 +311,7 @@ theorem computableInLogSpace {β : Type} {encOut : β ↪ List Bool} {g : List B
   let tS := ReadMachine.stateT encNat3 T wBudget
   let tMax (w : List Bool) : ℕ := ∑ i ∈ Finset.range (rounds w + 1),
     tS (S.machine.toStepMachine.run (encDelimited encBits w) i).state
-  have hbig := hT'.computableInBigO g rounds hr (fun w => (ho w).symm)
+  have hbig := hT'.computableInO g rounds hr (fun w => (ho w).symm)
     (tMax := tMax)
     (sMax := fun w => 30 * ((encNat (S.numChunks w.length + 3 * w.length + 5)).length + 1))
     fun w i hi => ⟨Finset.single_le_sum (f := fun i => tS (S.machine.toStepMachine.run

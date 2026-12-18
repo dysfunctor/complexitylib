@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing
 public import CslibFrontier.Foundations.Geometry.Polygonal.Germs
+public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs
 import CslibFrontier.Foundations.Geometry.FiniteLineAvoidance
 import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import Mathlib.Data.Fin.Tuple.Basic

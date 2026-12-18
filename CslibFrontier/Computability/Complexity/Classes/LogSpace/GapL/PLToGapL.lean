@@ -50,7 +50,8 @@ public section
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeCTM _root_.Turing.MultiTapeTM
-  _root_.Turing.MultiTapeTM.ComputableInSpace _root_.Turing.MultiTapeNTM.ConfigurationGraph
+  _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
+    _root_.Turing.MultiTapeNTM.ConfigurationGraph
   _root_.Turing.MultiTapePTM.ConfigurationGraph _root_.Turing.NondeterministicQueryMachine
 
 /-- Polynomial-clock upper bound `polyClock d n ≤ (n + 2) ^ (2 * d + 1)` used to bound the
@@ -191,17 +192,18 @@ private theorem plClockNQM_exists_routines (M : MultiTapePTM k Bool State) (enc 
   let start : α → PLClockState := fun a => plClockStart M c d (enc a)
   -- Certify each query-machine component (`query`, `next`, `halted`, `accept`, `start`).
   have hidS := budget_id (enc := encPLClockState) (.refl _)
-  have hquery : ComputableInSpace Q.query encPLClockState encNat
+  have hquery : ComputableInSpaceWithOutput Q.query encPLClockState encNat
       fun s => (encPLClockState s).length :=
     queryIndex_budget (k := k) (encPLClockState_radix_budget hidS) (encPLClockState_id_budget hidS)
-  have hnext : ComputableInSpace Q.next (encProd encPLClockState encReadChoice) encPLClockState
+  have hnext :
+    ComputableInSpaceWithOutput Q.next (encProd encPLClockState encReadChoice) encPLClockState
       fun p => (encProd encPLClockState encReadChoice p).length := by
     have hstep {β : Type} {encB : β ↪ List Bool} {SB : β → ℕ}
         {s : β → PLClockState} {sym : β → Option Bool} {bit : β → Bool}
-        (hs : ComputableInSpace s encB encPLClockState SB)
-        (hsym : ComputableInSpace sym encB (encSilentOption encBool) SB)
-        (hbit : ComputableInSpace bit encB encBool SB) :
-        ComputableInSpace
+        (hs : ComputableInSpaceWithOutput s encB encPLClockState SB)
+        (hsym : ComputableInSpaceWithOutput sym encB (encSilentOption encBool) SB)
+        (hbit : ComputableInSpaceWithOutput bit encB encBool SB) :
+        ComputableInSpaceWithOutput
           (fun x => (⟨(s x).radix, (s x).len,
             coinSuccID M (s x).radix (s x).len (s x).id (sym x) (bit x),
             (s x).rem - 1⟩ : PLClockState))
@@ -212,16 +214,16 @@ private theorem plClockNQM_exists_routines (M : MultiTapePTM k Bool State) (enc 
     have hrc := snd encPLClockState encReadChoice
     exact (hstep (fst encPLClockState encReadChoice) (fst' hrc) (snd' hrc)).of_enc_eq
       fun ⟨_, _, _⟩ => rfl
-  have hhalted : ComputableInSpace Q.halted encPLClockState encBool
+  have hhalted : ComputableInSpaceWithOutput Q.halted encPLClockState encBool
       fun s => (encPLClockState s).length := by
     space [Q, plClockNQM]
-  have haccept : ComputableInSpace Q.accept encPLClockState encBool
+  have haccept : ComputableInSpaceWithOutput Q.accept encPLClockState encBool
       fun s => (encPLClockState s).length := by
     cases acceptAll
     · exact bad_budget (k := k) (State := State) (encPLClockState_radix_budget hidS)
         (encPLClockState_len_budget hidS) (encPLClockState_id_budget hidS)
     · exact budget_const true
-  have hstart : ComputableInSpace start enc encPLClockState
+  have hstart : ComputableInSpaceWithOutput start enc encPLClockState
       fun a => Nat.log2 (enc a).length + 1 := by
     have hlen := inputLength_inSpace enc
     have hB := radix_budget (radixExponent State c) hlen

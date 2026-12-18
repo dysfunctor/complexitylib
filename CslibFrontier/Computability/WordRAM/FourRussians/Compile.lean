@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.FourRussians.Defs
 public import CslibFrontier.Computability.WordRAM.FourRussians.Table
 public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
+public import CslibFrontier.Computability.WordRAM.StoreFree
 import Cslib.Foundations.Data.Fin.Tuple
 import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
@@ -395,6 +396,12 @@ def LookupEmitter.wordAligned : LookupEmitter StorageBackend.wordAligned where
 @[simp] theorem LookupEmitter.wordAligned_cost : LookupEmitter.wordAligned.cost = 5 := by
   unfold LookupEmitter.wordAligned
   rfl
+
+/-- Code emitted by `LookupEmitter.wordAligned` contains no `Op.store`. -/
+theorem LookupEmitter.wordAligned_storeFree {r : ℕ} (lay : Fin 4 → Fin r)
+    (fr rk rx dst : Fin r) (scr : Fin LookupEmitter.wordAligned.nScr → Fin r) :
+    (LookupEmitter.wordAligned.emit lay fr rk rx dst scr).StoreFree :=
+  ⟨⟨trivial, trivial, trivial⟩, trivial, trivial⟩
 
 private theorem emitter_cases_inj {n r : ℕ} {fr : Fin r} {scr : Fin n → Fin r}
     (hscr : Function.Injective scr) (hfr : ∀ j, scr j ≠ fr) :

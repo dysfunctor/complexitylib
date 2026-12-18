@@ -23,7 +23,8 @@ public section
 noncomputable section
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime]
 /-- Arbitrary bin cutoffs need an explicit bound. The clipped denominator doubles it. -/
@@ -338,4 +339,4 @@ theorem estimatedResidualInput_scaled_noise_le_dyadic
       cutoff CB hCB hcut raw prep maximum precision steps) ha
   linarith only [hn, hp]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

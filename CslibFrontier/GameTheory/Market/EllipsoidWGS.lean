@@ -54,6 +54,8 @@ module formalizes two remaining algorithmic and dynamical results from [Codenott
    (`exists_ellipsoid_isWeakApproxEquilibrium_phantom`,
    `exists_ellipsoid_weakApproxEquilibrium_of_wgs_oracle`, and the direct Cobb–Douglas
    instantiation `CobbDouglasExchangeMarket.exists_ellipsoid_weakApproxEquilibrium`).
+   Both general theorems assume nonnegative ray-concave utilities (`IsRayConcave`), as Lemma 6.7
+   does.
    As in `CslibFrontier.Algorithms.Ellipsoid.Basic`, ellipsoid arithmetic is exact over `ℝ`;
    finite-precision rounding and bit complexity are outside this module.
 
@@ -78,8 +80,8 @@ module formalizes two remaining algorithmic and dynamical results from [Codenott
   `Cslib.GameTheory.Market.exists_ellipsoid_weakApproxEquilibrium_of_wgs_oracle`,
   `Cslib.GameTheory.Market.CobbDouglasExchangeMarket.exists_ellipsoid_weakApproxEquilibrium`:
   `O(|G|^2 log(|G| / ε))`-iteration exact-arithmetic ellipsoid computation of weak
-  `(1 + ε)`-approximate equilibria for WGS exchange economies ([CodenottiVaradarajan2007],
-  Section 6.7, p. 156).
+  `(1 + ε)`-approximate equilibria for WGS exchange economies with nonnegative ray-concave
+  utilities ([CodenottiVaradarajan2007], Section 6.7, p. 156).
 
 ## References
 
@@ -309,12 +311,13 @@ private theorem excess_cut_lt {δ r L : ℝ} {pStar z x v : G → ℝ}
   linarith [(abs_le.1 habs).1]
 
 /-- **Ellipsoid method on the regularized WGS market `M̂`** ([CodenottiVaradarajan2007],
-Section 6.7, p. 156): for a unit-supply WGS exchange economy `E` with continuous Marshallian
-demands, `0 < η ≤ 1`, `0 < ε ≤ 1`, initial center `c₀ = fun _ => 1 / 2`, initial radius
-`R = √|G|`, and inner radius `r = wgsEllipsoidRadius |G| ε η`, for any
-`N > 2 |G| (|G| + 1) log (R / r)` some exact-arithmetic ellipsoid iterate `k ≤ N` under the pure
-excess-demand oracle `wgsEllipsoidOracle Z' η` lies in `Δ⁺` and is a weak `(1 + ε)`-approximate
-equilibrium of `E.withPhantomTrader η hη0.le`. -/
+Section 6.7, p. 156): for a unit-supply WGS exchange economy `E` with nonnegative ray-concave
+utilities (`IsRayConcave`), whose excess demand `Z'`, induced by Marshallian demands, is
+continuous, homogeneous of degree `0` and satisfies Walras's law, `0 < η ≤ 1`, `0 < ε ≤ 1`, initial
+center `c₀ = fun _ => 1 / 2`, initial radius `R = √|G|`, and inner radius
+`r = wgsEllipsoidRadius |G| ε η`, for any `N > 2 |G| (|G| + 1) log (R / r)` some exact-arithmetic
+ellipsoid iterate `k ≤ N` under the pure excess-demand oracle `wgsEllipsoidOracle Z' η` lies in `Δ⁺`
+and is a weak `(1 + ε)`-approximate equilibrium of `E.withPhantomTrader η hη0.le`. -/
 theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
     {E : ExchangeMarket I G} (hray : ∀ i, IsRayConcave (E.utility i))
     (hu_nn : ∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.utility i b)
@@ -422,12 +425,13 @@ theorem exists_ellipsoid_isWeakApproxEquilibrium_phantom [Nonempty G]
 
 /-- **End-to-end `O(|G|^2 log(|G| / ε))` ellipsoid computation of weak `(1 + ε)`-approximate
 equilibria for WGS exchange markets** ([CodenottiVaradarajan2007], Section 6.7, p. 156):
-for any positively supplied WGS exchange economy `E` with continuous Marshallian demands and
-`0 < ε ≤ 1`, rescaling by total supplies (`Lemma 6.5`) and regularizing with `η = ε / 3`
-(`Lemma 6.6`), for any `N > 2 |G| (|G| + 1) log (√|G| / r)`
-(`r = wgsEllipsoidRadius |G| (ε / 3) (ε / 3)`), some iterate `k ≤ N` of `Ellipsoid.run` with the
-pure excess-demand oracle `wgsEllipsoidOracle Z' η` un-rescales to a weak `(1 + ε)`-approximate
-equilibrium of `E`. -/
+for any positively supplied WGS exchange economy `E` with nonnegative ray-concave utilities
+(`IsRayConcave`), whose excess demand `Z`, induced by Marshallian demands, is continuous,
+homogeneous of degree `0` and satisfies Walras's law, and `0 < ε ≤ 1`, rescaling by total supplies
+(`Lemma 6.5`) and regularizing with `η = ε / 3` (`Lemma 6.6`), for any
+`N > 2 |G| (|G| + 1) log (√|G| / r)` (`r = wgsEllipsoidRadius |G| (ε / 3) (ε / 3)`), some iterate
+`k ≤ N` of `Ellipsoid.run` with the pure excess-demand oracle `wgsEllipsoidOracle Z' η` un-rescales
+to a weak `(1 + ε)`-approximate equilibrium of `E`. -/
 theorem exists_ellipsoid_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
     {E : ExchangeMarket I G} (hW : ∀ g, 0 < E.totalSupply g)
     (hray : ∀ i, IsRayConcave (E.utility i))

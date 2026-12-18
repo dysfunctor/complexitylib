@@ -58,7 +58,7 @@ register_result "gajulapalli-li-volkovich-o2e-eq-s2e" where
     Cslib.Complexity.mem_O2P_iff_exists_mem_O2TIME
   ]
   scope := "Unconditional on bit strings (encBits). S2TIME and O2TIME are defined via linear-time \
-    and linear-space multi-tape TM verifiers (ComputableInO on encCertTriple) for every \
+    and linear-space multi-tape TM verifiers (ComputableInOWithOutput on encCertTriple) for every \
     certificate length L ≥ c * t n + c, and S2E / O2E are the unions over c : ℕ of time bounds \
     2 ^ (c * n), matching Definitions 8 and 10 (p. 23:9). Proves O2E encBits = S2E encBits by \
     packing all 2 ^ n witnesses at input length n into a single oblivious witness."

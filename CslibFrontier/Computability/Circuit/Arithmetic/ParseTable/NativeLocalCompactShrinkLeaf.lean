@@ -83,7 +83,7 @@ def canonicalAbHalfKey (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
 
 theorem canonicalAbHalfKey_eq {K : Type} [Field K] (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (horder : term.order = relativeBundleOrder step.geometry)
     (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
     (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v))
@@ -508,7 +508,7 @@ theorem emitShrinkPrivRegs_bounded (res power : ℕ)
 
 theorem emitShrinkPrivRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (horder : term.order = relativeBundleOrder step.geometry)
     (grid : S.SelectedGridTerm (step.inputNetwork N) term)
     (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
@@ -748,7 +748,7 @@ theorem emitShrinkOutRegs_bounded (res power : ℕ)
 
 theorem emitShrinkOutRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (horder : term.order = relativeBundleOrder step.geometry)
     (grid : S.SelectedGridTerm (step.inputNetwork N) term)
     (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
@@ -938,7 +938,7 @@ theorem emitShrinkAbOffRegs_bounded (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitStr
 
 theorem emitShrinkAbOffRegs_sound {K : Type} [Field K] (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (horder : term.order = relativeBundleOrder step.geometry)
     (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
     (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
@@ -1076,7 +1076,7 @@ theorem emitShrinkMapDirRegs_bounded (res power : ℕ)
 
 theorem emitShrinkMapDirRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (horder : term.order = relativeBundleOrder step.geometry)
     (grid : S.SelectedGridTerm (step.inputNetwork N) term)
     (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
@@ -1257,7 +1257,7 @@ theorem emitShrinkMapPadRegs_bounded (power : ℕ)
 
 theorem emitShrinkMapPadRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (horder : term.order = relativeBundleOrder step.geometry)
     (grid : S.SelectedGridTerm (step.inputNetwork N) term)
     (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
@@ -1431,7 +1431,7 @@ def shrinkRecPieces (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
       let idx := O.privOrder ⟨lm.fst, step.absorbedArgument v lm e absorbed⟩
       [.hid (priv.privOff idx) (priv.privW idx)]
     else
-      let next := cyclicTag (tagNumbers (tagBits (2 ^ j)))
+      let next := cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))
       let k := O.mapOrder lm
       [.slice (List.ofFn fun i : Fin (keptCount (2 ^ j) out step.layout e.val) =>
           (O.order (step.incidentSlotKey v
@@ -1636,7 +1636,7 @@ theorem compileShrinkLeaf_sound {K D : Type} [Field K] [Fintype D]
     (label : K → ℕ) (hlabel : ∀ i, label (scalar i) = i.val)
     (T : BlockTables K D) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (horder : term.order = relativeBundleOrder step.geometry)
     (grid : T.grid.SelectedGridTerm (step.inputNetwork N) term)
     (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)

@@ -75,19 +75,21 @@ structure PassMachineSpec {α σ : Type} (ι : Type) (enc : α ↪ List Bool) (e
     passEnd (qm t) (streamState (⟨s, 0, none⟩ : PassState σ) (passNext qm₀) (enc a)
       (enc a).length) = ⟨nextState a s t, 0, none⟩
   /-- `passNext qm₀` is computable in linear space. -/
-  hpassNext : ComputableInSpace (passNext qm₀) (encProd (encPass encS) encBool) (encPass encS)
+  hpassNext :
+    ComputableInSpaceWithOutput (passNext qm₀) (encProd (encPass encS) encBool) (encPass encS)
     fun p => (encProd (encPass encS) encBool p).length
   /-- Each `passEnd (qm t)` is computable in linear space. -/
-  hpassEnd : ∀ t, ComputableInSpace (passEnd (qm t)) (encPass encS) (encPass encS)
+  hpassEnd : ∀ t, ComputableInSpaceWithOutput (passEnd (qm t)) (encPass encS) (encPass encS)
     fun p => (encPass encS p).length
   /-- The flag-word map is computable in linear space in the encoded `PassState`. -/
-  hflag : ComputableInSpace (fun p : PassState σ => flagWord p.state) (encPass encS) encBits
+  hflag :
+    ComputableInSpaceWithOutput (fun p : PassState σ => flagWord p.state) (encPass encS) encBits
     fun p => (encPass encS p).length
   /-- `passFinish qm₀` is computable in linear space. -/
-  hpassFinish : ComputableInSpace (passFinish qm₀) (encPass encS) encBits
+  hpassFinish : ComputableInSpaceWithOutput (passFinish qm₀) (encPass encS) encBits
     fun p => (encPass encS p).length
   /-- The start state is computable from `enc a` in space `S a`. -/
-  hstart : ComputableInSpace start enc encS S
+  hstart : ComputableInSpaceWithOutput start enc encS S
 
 /-- Compiled finite-control `MultiTapeTM` initializer, mode-indexed `passTM` step machines, and
 finalizer on a shared `k`-tape bank with explicit boundary/space certificates. -/
@@ -400,7 +402,7 @@ private structure RawTMs {α σ ι : Type} {enc : α ↪ List Bool} {encS : σ �
 private theorem compile_raw {α σ ι : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     {start : α → σ} {S : α → ℕ} (spec : PassMachineSpec ι enc encS start S) :
     Nonempty (RawTMs spec) := by
-  have hstart' : ComputableInSpace (fun a => (⟨start a, 0, none⟩ : PassState σ)) enc
+  have hstart' : ComputableInSpaceWithOutput (fun a => (⟨start a, 0, none⟩ : PassState σ)) enc
       (encPass encS) S :=
     encPass_mk_budget encS spec.hstart (.budget_const 0) (.budget_const none)
   obtain ⟨TI, cI, hI, -⟩ := Internal.NormalForm.space hstart'

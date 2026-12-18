@@ -25,8 +25,9 @@ Gentry–Peikert–Vaikuntanathan Dual-Regev IBE step ([GentryPeikertVaikuntanat
 proving that the bit-guessing advantage of `gpvIBEGamePreSlot` with uniform target digests is at
 most `2 * gpvIBELWEProb η q_1 D adv`.
 
-Machine-level `IsPPT` realization of `gpvIBELWEAdv` and asymptotic `DecisionLWE` lifting remain
-deferred in #13801 alongside #6861, #1213, and #640.
+Uniform strict-PPT `IsPPT` realization of `gpvIBELWEAdv` and `DecisionLWE` lifting are provided
+in `CslibFrontier.Crypto.Computational.GPVIBE.{WordOracle,Concrete}`; `#13801` items 2–3 remain
+deferred alongside #6861, #1213, and #640.
 
 ## Main definitions
 

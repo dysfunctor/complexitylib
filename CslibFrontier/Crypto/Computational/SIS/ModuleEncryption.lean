@@ -13,7 +13,6 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Ring-LWE and Module-LWE Public-Key Encryption

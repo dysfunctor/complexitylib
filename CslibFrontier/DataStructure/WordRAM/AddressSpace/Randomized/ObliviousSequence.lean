@@ -20,8 +20,8 @@ bundles (`Cslib.DataStructure.WordRAM.AddressSpace.DSCode`), parameterized unifo
 `resizeMode : ResizeMode` across `.fixed` and `.full` persistent state banks.
 
 A single parameterized alias `ExecStepsBy` (specializing
-`Cslib.DataStructure.SeedCoupled.PrefixExecSteps`) instantiates both structured execution
-(`ExecSteps`, over `CodeExecStore`) and compiled flat-program execution (`ExecProgramSteps`, over
+`Cslib.DataStructure.SeedCoupled.PrefixExecSteps`) instantiates both pre-`halt` execution
+(`ExecSteps`, over `CodeExecStore`) and total-step flat-program execution (`ExecProgramSteps`, over
 `ExecProgramDist`). Shared latent-state, step-outcome, and accumulated-transcript records and the
 canonical embedding `StateTransitionImpl.toObliviousSequenceImpl` delegate directly to
 `Cslib.DataStructure.SeedCoupled`.
@@ -55,13 +55,13 @@ The core `CslibFrontier.Computability.WordRAM.AddressSpace` hierarchy remains in
   `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.ExecStepsBy.frontier_le`: step-rule
   monotonicity, state boundedness and cell-width preservation, and resting frontier bounds.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.ExecSteps.toExecProgramSteps`,
-  `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.not_execProgramSteps_halt`: compilation from
-  structured `CodeExecStore` sequences to flat `ExecProgramDist` sequences and rejection of a
+  `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.not_execProgramSteps_halt`: conversion from
+  pre-`halt` `CodeExecStore` sequences to total-step `ExecProgramDist` sequences and rejection of a
   trivial `[.halt]` operation stub.
 * `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.ObliviousSequenceImpl.seq_expected`,
   `Cslib.DataStructure.WordRAM.AddressSpace.Randomized.ObliviousSequenceImpl.seq_toExecProgramDist`:
   end-to-end resting-frontier, `S.Contract`, and post-initialization expected-time soundness
-  theorems for structured code and compiled flat programs (kept separate from `C.initTime` so
+  theorems for pre-`halt` and total-step flat execution (kept separate from `C.initTime` so
   bounds remain non-vacuous when `C.initTime = ⊤`).
 
 ## References
@@ -96,6 +96,16 @@ prefix `prefOps`. -/
   | _, [] => True
   | prefOps, o :: ops =>
     Fits w (peakSpaceBound prefOps o) ∧ ObliviousPeakFits w peakSpaceBound (prefOps ++ [o]) ops
+
+/-- Transport `ObliviousPeakFits` along a pointwise implication on per-step peak-frontier fits. -/
+theorem ObliviousPeakFits.of_imp {Op : Type u} {w₁ w₂ : ℕ}
+    {pk₁ pk₂ : List Op → Op → ℕ} {pref ops : List Op}
+    (h : ObliviousPeakFits w₂ pk₂ pref ops)
+    (himp : ∀ pref' o, Fits w₂ (pk₂ pref' o) → Fits w₁ (pk₁ pref' o)) :
+    ObliviousPeakFits w₁ pk₁ pref ops := by
+  induction ops generalizing pref with
+  | nil => trivial
+  | cons o _ ih => exact ⟨himp pref o h.1, ih h.2⟩
 
 /-! ## Multi-operation distributional execution (`ExecStepsBy`, `ExecSteps`, `ExecProgramSteps`) -/
 
@@ -177,8 +187,8 @@ theorem ExecStepsBy.frontier_le
 
 end ExecStepsByLemmas
 
-/-- Structured multi-operation oblivious execution specializing `ExecStepsBy` to
-`CodeExecStore w P.opCode`. -/
+/-- Pre-`halt` multi-operation oblivious execution specializing `ExecStepsBy` to
+`CodeExecStore w P.opCode` (counting expected steps excluding each trailing `Instr.halt`). -/
 abbrev ExecSteps {resizeMode : ResizeMode} {B : Basis} {r : ℕ}
     (P : DSCode resizeMode B r) (S : DataStructure.ObliviousSequenceSpec.{u, v})
     (Latent : Type z) (w stateWidth outWidth : ℕ)
@@ -208,7 +218,7 @@ abbrev ExecProgramSteps {resizeMode : ResizeMode} {B : Basis} {r : ℕ}
   ExecStepsBy (fun init peak T μ => ExecProgramDist w p_op ⟨0, .init init⟩ peak T μ) S Latent
     stateWidth outWidth spaceBound peakSpaceBound encodeOp outLen decodeOp
 
-/-- Compile a structured `ExecSteps` derivation to `ExecProgramSteps ... P.opProg`, adding `+ 1`
+/-- Convert a pre-`halt` `ExecSteps` derivation to `ExecProgramSteps ... P.opProg`, adding `+ 1`
 expected step per operation for the trailing `Instr.halt`. -/
 theorem ExecSteps.toExecProgramSteps {resizeMode : ResizeMode} {B : Basis} {r : ℕ}
     {P : DSCode resizeMode B r} {S : DataStructure.ObliviousSequenceSpec.{u, v}}
@@ -223,7 +233,7 @@ theorem ExecSteps.toExecProgramSteps {resizeMode : ResizeMode} {B : Basis} {r : 
       decodeOp prefOps remOps ν ν_final T_ops) :
     ExecProgramSteps S Latent w stateWidth outWidth spaceBound peakSpaceBound encodeOp outLen
       decodeOp P.opProg prefOps remOps ν ν_final (T_ops + (remOps.length : ℝ≥0∞)) :=
-  h.add_one fun ⟨hb, hw, hi, he, hq⟩ => ⟨hb, hw, hi, he.toExecProgramDist, hq⟩
+  h.add_one id
 
 /-- A trivial `[.halt]` operation program cannot satisfy `ExecProgramSteps` on `o :: ops` when for
 some supported `t ∈ ν.support`, no observation decoded from the zero-initialized `.output` bank can
@@ -283,7 +293,7 @@ structure ObliviousSequenceImpl {resizeMode : ResizeMode} {B : Basis} {r : ℕ}
   initFrontier : ℕ := 0
   /-- Peak intermediate `.state` frontier bound visited while executing `P.initCode`. -/
   initPeak : ℕ := spaceBound []
-  /-- Worst-case expected instruction bound for `P.initCode` (excluding trailing `Instr.halt`). -/
+  /-- Expected instruction bound for `P.initProg` (excluding the trailing `Instr.halt`). -/
   initTime : ℝ≥0∞
   /-- Upper bound on initial concrete potential (`0` when unamortized). -/
   initPotential : ℕ := 0
@@ -387,7 +397,7 @@ abbrev toStandard {P : DSCode resizeMode .exact r}
   C.mapSimulates .exactStandard
 
 /-- End-to-end resting-frontier, `S.Contract`, and post-initialization expected-time soundness
-theorem over structured three-address-space execution (bounded separately from `C.initTime` so the
+theorem over `CodeExecStore` (bounded separately from `C.initTime` so the
 operation bound stays non-vacuous when `C.initTime = ⊤`). -/
 theorem seq_expected (C : ObliviousSequenceImpl.{u, v, z} P S w stateWidth)
     (ops : List S.Op) (hfit₀ : Fits w C.initPeak)
@@ -439,7 +449,7 @@ theorem seq_toExecProgramDist (C : ObliviousSequenceImpl.{u, v, z} P S w stateWi
         (C.initPotential : ℝ≥0∞) + (C.totalCharge ops : ℝ≥0∞) + (ops.length : ℝ≥0∞) := by
   obtain ⟨ν₀, ν_final, T_ops, he_init, hex, hfin, hcontract, hcost⟩ :=
     C.seq_expected ops hfit₀ hv hfit_ops
-  exact ⟨ν₀, ν_final, T_ops + (ops.length : ℝ≥0∞), he_init.toExecProgramDist,
+  exact ⟨ν₀, ν_final, T_ops + (ops.length : ℝ≥0∞), he_init,
     hex.toExecProgramSteps, hfin, hcontract, add_le_add hcost le_rfl⟩
 
 end ObliviousSequenceImpl
@@ -548,7 +558,7 @@ private theorem toObliviousSequenceImpl_steps_exec (C : StateTransitionImpl P D 
     (fun htr hvo hr he =>
       let ⟨hb, hw⟩ := C.bounded hr
       ⟨hb, hw, C.encodeOp_bounded _ hvo,
-        he.mono_peak (threeAddressSpacePeak_mono (hpeak _ _ _ htr hvo))⟩)
+        ExecProgramDist.mono_peak he (threeAddressSpacePeak_mono (hpeak _ _ _ htr hvo))⟩)
     (fun {tr o _ _ s' _ _} htr' ⟨hdec, hr'⟩ =>
       let ⟨hb, hw⟩ := C.bounded hr'
       have hs : C.spaceBound s' ≤ seqSpaceBound (tr.ops ++ [o]) := by

@@ -29,8 +29,9 @@ reduction ([GentryPeikertVaikuntanathan2008]):
 2. `gpvIBE_game4a_eq_preSlot`: pre-samples the target-slot digest `uSlot` up front and plugs it
    into slot `iStar` via `gpvGame4bHandler1`.
 
-Machine-level PPT realization, concrete `gpvMPTrapdoorIdeal` instantiation, and source-checked
-`CslibFrontierResults/` registration are deferred in #13801 alongside #6861, #1213, and #640.
+Concrete `gpvMPTrapdoorIdeal` instantiation (#13801 item 2) and source-checked
+`CslibFrontierResults/` registration (#13801 item 3) are deferred in #13801 alongside #6861,
+#1213, and #640.
 (Bibliographic metadata only was checked; the full source PDF for the IBE construction was not
 inspected locally.)
 

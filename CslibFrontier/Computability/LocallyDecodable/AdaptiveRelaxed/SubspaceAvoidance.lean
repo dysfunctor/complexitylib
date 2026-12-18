@@ -21,13 +21,12 @@ import Mathlib.LinearAlgebra.Basis.VectorSpace
 import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.Isomorphisms
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Codeword subspace-avoidance for adaptive affine-homomorphic relaxed decoders
 
 This module proves the **original** leaf-dependent shift codeword subspace-avoidance bounds over
-bounded-depth adaptive query trees (`AdaptiveQueryTree`), allowing `⊥` (`none`) aborts, repeated
+bounded-depth adaptive query trees (`QueryTree`), allowing `⊥` (`none`) aborts, repeated
 queries, and affine shifts `v₀ ≠ 0`:
 
 * `Cslib.Code.subspaceAvoidance_abelian`: for an affine group homomorphism `C(x) = φ(x) + v₀`
@@ -270,7 +269,7 @@ private theorem hammingDist_add_ite_le {P B : Type} [Fintype P] [AddCommGroup B]
 
 private theorem tree_avoidance_slice_le {ι P B A : Type}
     [Fintype ι] [DecidableEq ι] [DecidableEq P] [AddCommGroup A] [Fintype A] [DecidableEq A]
-    (C : (ι → A) → P → B) {q : ℕ} (T : AdaptiveQueryTree P B (Option A) q)
+    (C : (ι → A) → P → B) {q : ℕ} (T : QueryTree P B (Option A) q)
     (i : ι) (wCorrupt : (ι → A) → P → B) (badQ : Finset P → Prop) [DecidablePred badQ]
     (hshift : ∀ Q : Finset P, badQ Q →
       ∃ z : ι → A, z i ≠ 0 ∧ ∀ x : ι → A, ∀ u ∈ Q, wCorrupt x u = C (x + z) u) :
@@ -405,7 +404,7 @@ private theorem avoidance_prob_le_of_path_shifts {ι P B A : Type}
     [Fintype ι] [DecidableEq ι] [Fintype P] [DecidableEq P]
     [Finite B] [DecidableEq B] [AddCommGroup A] [Fintype A] [DecidableEq A]
     {C : (ι → A) → P → B} {q : ℕ} {δ ε_c s : ℝ}
-    {μ : ι → PMF (AdaptiveQueryTree P B (Option A) q)}
+    {μ : ι → PMF (QueryTree P B (Option A) q)}
     (hμ : IsAdaptiveTreeTargetDecoder C (fun x i => x i) δ ε_c s μ)
     (i : ι) (wCorrupt : (ι → A) → P → B)
     (hw_dist : ∀ x, (hammingDist (wCorrupt x) (C x) : ℝ) ≤ δ * Fintype.card P)
@@ -416,11 +415,11 @@ private theorem avoidance_prob_le_of_path_shifts {ι P B A : Type}
         {p | badQ (p.1.queries (C p.2))}).toReal ≤ s + ε_c := by
   classical
   let := Fintype.ofFinite B
-  let := Fintype.ofFinite (AdaptiveQueryTree P B (Option A) q)
+  let := Fintype.ofFinite (QueryTree P B (Option A) q)
   let N : ℝ := Fintype.card (ι → A)
   have hN_pos : 0 < N := Nat.cast_pos.mpr Fintype.card_pos
   rw [toReal_treeMessageJoint (μ i)]
-  have hslice_sum (T : AdaptiveQueryTree P B (Option A) q) :
+  have hslice_sum (T : QueryTree P B (Option A) q) :
       (∑ x : ι → A, if badQ (T.queries (C x)) then N⁻¹ else 0) ≤
         (∑ x : ι → A,
           if T.eval (wCorrupt x) ≠ some (x i) ∧ T.eval (wCorrupt x) ≠ none then N⁻¹ else 0) +
@@ -504,7 +503,7 @@ private theorem avoidance_prob_le_of_path_shifts {ι P B A : Type}
       _ = ε_c := by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
           mul_inv_cancel₀ hN_pos.ne', one_mul]
   have hlhs : (∑ T, (μ i T).toReal * ∑ x : ι → A,
-        if (T, x) ∈ {p : AdaptiveQueryTree P B (Option A) q × (ι → A) |
+        if (T, x) ∈ {p : QueryTree P B (Option A) q × (ι → A) |
           badQ (p.1.queries (C p.2))} then N⁻¹ else 0) =
       ∑ T, (μ i T).toReal * ∑ x : ι → A, if badQ (T.queries (C x)) then N⁻¹ else 0 := rfl
   rw [hlhs]
@@ -598,7 +597,7 @@ theorem subspaceAvoidance_abelian {ι P A B : Type} [Fintype ι] [DecidableEq ι
     [Fintype P] [DecidableEq P] [AddCommGroup A] [Fintype A] [DecidableEq A]
     [AddCommGroup B] [Finite B] [DecidableEq B]
     {q : ℕ} (φ : (ι → A) →+ (P → B)) (v₀ : P → B)
-    {δ ε_c s : ℝ} {μ : ι → PMF (AdaptiveQueryTree P B (Option A) q)}
+    {δ ε_c s : ℝ} {μ : ι → PMF (QueryTree P B (Option A) q)}
     (hμ : IsAdaptiveTreeTargetDecoder (fun x u => φ x u + v₀ u) (fun x i => x i) δ ε_c s μ)
     (i : ι) (K : Finset P) (hK : (K.card : ℝ) ≤ δ * Fintype.card P)
     (χ₀ : AddChar ↥(abelianDualSubgroup φ K ⊔ coordCharSubgroup ι A i) ℂ)
@@ -702,7 +701,7 @@ theorem subspaceAvoidance_fieldLinear {κ P F B : Type} [Fintype κ] [DecidableE
     [Fintype P] [DecidableEq P] [Field F] [Fintype F] [DecidableEq F]
     [AddCommGroup B] [Module F B] [Finite B] [DecidableEq B]
     {q : ℕ} (φ : (κ → F) →ₗ[F] (P → B)) (v₀ : P → B)
-    {δ ε_c s : ℝ} {μ : κ → PMF (AdaptiveQueryTree P B (Option F) q)}
+    {δ ε_c s : ℝ} {μ : κ → PMF (QueryTree P B (Option F) q)}
     (hμ : IsAdaptiveTreeTargetDecoder (fun x u => φ x u + v₀ u) (fun x j => x j) δ ε_c s μ)
     (j : κ) (K : Finset P) (hK : (K.card : ℝ) ≤ δ * Fintype.card P)
     (f₀ : Module.Dual F ↥(linearDualSubmodule φ K ⊔

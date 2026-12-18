@@ -1662,7 +1662,7 @@ private theorem wrap_opCode_codeExecStore {U w L_peak : ℕ} {o : Dynamic.Op U}
         ⟨Function.update y.regs mCur 1, outStoreOf w inp y⟩ := by
     simp only [outData, AddressSpace.Data.embedPort,
       (Function.injective_of_subsingleton _).extend_apply _ baseStore ()]
-  refine ⟨_, ((resizableInputWrapper_exec (by cases o <;> rfl) hfr hw2 hfits).seq_pure
+  refine .of_codeExecDist (((resizableInputWrapper_exec (by cases o <;> rfl) hfr hw2 hfits).seq_pure
     ((embedPeak_state stBank inp w L_peak 2 ▸ hex.mapPort
       (σ₂ := ThreeAddressSpaceSig (.readWrite .full))
       (fun () => ThreeAddressSpacePort.state) (Function.injective_of_subsingleton _)
@@ -1674,7 +1674,7 @@ private theorem wrap_opCode_codeExecStore {U w L_peak : ℕ} {o : Dynamic.Op U}
           (hex.post_frontier_le y hy ()))).congr_dist rfl (le_of_eq (by
       rw [Cslib.Probability.PMF.tsum_mul_const]
       push_cast
-      ring)), ?_⟩
+      ring))) ?_
   rw [PMF.bind_map, PMF.map_bind]
   exact congrArg (μ.bind ·) (funext fun y => by
     simpa only [Function.comp_apply, PMF.pure_map] using

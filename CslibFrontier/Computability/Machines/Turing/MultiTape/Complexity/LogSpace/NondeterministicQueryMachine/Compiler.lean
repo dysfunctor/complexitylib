@@ -386,15 +386,15 @@ native nondeterministic recognizer in `O(S)` visited-cell space. Abstract branch
 Neither an abstract state nor a choice history is stored in native finite control. -/
 theorem exists_recognizesInSpace {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     (M : NondeterministicQueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput M.next
       (encProd encS encReadChoice) encS
       fun p => (encProd encS encReadChoice p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
     (start : α → σ) {A : Set α} (hcorrect : ∀ a, a ∈ A ↔ (M.withInit (start a)).Accepts (enc a))
     (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hstart : ComputableInSpace start enc encS S)
+    (hstart : ComputableInSpaceWithOutput start enc encS S)
     (hsize : ∃ c, ∀ a choices,
       (encS ((M.withInit (start a)).run (enc a) choices)).length ≤ c * S a) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (ntm : MultiTapeNTM k Bool State) (c : ℕ),
@@ -412,17 +412,17 @@ halt on every branch. The clock is used only in the proof; it is not stored in n
 control. -/
 theorem exists_decidesInSpace {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     (M : NondeterministicQueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput M.next
       (encProd encS encReadChoice) encS
       fun p => (encProd encS encReadChoice p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
     (start : α → σ) (time : α → ℕ)
     (hhalt : ∀ a, (M.withInit (start a)).HaltsWithin (enc a) (time a))
     {A : Set α} (hcorrect : ∀ a, a ∈ A ↔ (M.withInit (start a)).Accepts (enc a))
     (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hstart : ComputableInSpace start enc encS S)
+    (hstart : ComputableInSpaceWithOutput start enc encS S)
     (hsize : ∃ c, ∀ a choices,
       (encS ((M.withInit (start a)).run (enc a) choices)).length ≤ c * S a) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (ntm : MultiTapeNTM k Bool State) (c : ℕ),

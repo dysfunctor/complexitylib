@@ -278,7 +278,7 @@ theorem monotone_slice_monotoneHierarchyLang (i n : ℕ) :
 `≤ 3 * n + 1` and depth `≤ 3 * (⌊log₂ n⌋ + 1) ^ (i + 1)`). -/
 theorem monotoneHierarchyLang_mem_succ (i : ℕ) :
     monotoneHierarchyLang i ∈ MonotoneNC (i + 1) := by
-  refine ⟨3, fun n => 3 * n + 1, by fun_prop, fun n => ?_⟩
+  refine PolylogDepth.mem_iff.2 ⟨3, fun n => 3 * n + 1, by fun_prop, fun n => ?_⟩
   by_cases h : ∃ r : ℕ, hierInputLen i r = n
   · obtain ⟨r, rfl⟩ := h
     rw [slice_monotoneHierarchyLang_at]
@@ -382,7 +382,8 @@ theorem not_exists_monotoneCircuit_depth_le_monotoneHierarchyLang (i c : ℕ) :
 /-- `monotoneHierarchyLang i ∉ MonotoneNC i`. -/
 theorem monotoneHierarchyLang_notMem (i : ℕ) :
     monotoneHierarchyLang i ∉ MonotoneNC i := by
-  rintro ⟨c, _, _, hC⟩
+  intro hmem
+  obtain ⟨c, _, _, hC⟩ := PolylogDepth.mem_iff.1 hmem
   exact not_exists_monotoneCircuit_depth_le_monotoneHierarchyLang i c
     fun n => let ⟨C, hCc, hCd, _⟩ := hC n; ⟨C, hCc, hCd⟩
 
@@ -546,7 +547,8 @@ theorem exp_formulaSize_lower_monotonePolyLang (t : ℕ)
 /-- `monotonePolyLang ∉ MonotoneNC i` for every `i : ℕ`. -/
 private theorem monotonePolyLang_notMem_MonotoneNC (i : ℕ) :
     monotonePolyLang ∉ MonotoneNC i := by
-  rintro ⟨c, _, _, hall⟩
+  intro hmem
+  obtain ⟨c, _, _, hall⟩ := PolylogDepth.mem_iff.1 hmem
   have hpoly : PolynomiallyBounded fun t => c * 12292 ^ i * (t + 1) ^ i := by fun_prop
   obtain ⟨t, ht⟩ := hpoly.eventually_lt_two_pow.exists
   obtain ⟨C, hCc, hCd, _⟩ := hall (polyInputLen (2 ^ t - 1))

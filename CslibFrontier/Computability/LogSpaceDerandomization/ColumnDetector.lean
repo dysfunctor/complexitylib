@@ -39,20 +39,21 @@ properties that the detector uses, at rate `f` [OpenAI2026LogSpace, (4.8), (4.9)
   `C_var / (|A| π)`.
 
 **The detector.** For a draw `T` of the terminal channel `Y`, the *row gate* of row `x` is
-`ρ (rank_K {G x w / f : w ∈ T})` (`Matrix.rowGate`); it is one unless `K` retained entries of the
-row exceed `η f`. For a draw `S` of the start channel `X`, the *trial* at column `y` is
-`rank_J {ϕ (G x y / f) * gate x : x ∈ S}` (`Matrix.detectorTrial`), where `rank_j` is the `j`-th
-largest value padded with zeros (`Finset.kthLargest`). The *detector number* `U y` is the
-expectation of the trial over both channels, conditioned on `Y(y)` (`Matrix.columnDetector`).
+`ρ (rank_K {G x w / f : w ∈ T})` (`Cslib.LogSpaceDerandomization.rowGate`); it is one unless `K`
+retained entries of the row exceed `η f`. For a draw `S` of the start channel `X`, the *trial* at
+column `y` is `rank_J {ϕ (G x y / f) * gate x : x ∈ S}`
+(`Cslib.LogSpaceDerandomization.detectorTrial`), where `rank_j` is the `j`-th largest value padded
+with zeros (`Finset.kthLargest`). The *detector number* `U y` is the expectation of the trial over
+both channels, conditioned on `Y(y)` (`Cslib.LogSpaceDerandomization.columnDetector`).
 
 **The detector lemma** [OpenAI2026LogSpace, Lemma 4.3]. Let `ϕ` be zero through `δ₀` and one from
 `δ₁`, and `ρ` one through `η > 0`, both with values in `[0, 1]`.
 
 1. If the rows of `G ≥ 0` sum to at most `k`, the gate rank satisfies `K ≥ 160 (1 + C_pair k / η)`,
    and `R` satisfies `c_π R ≥ max (4 J, 40 C_var)`, then a column with more than `R / f` entries
-   at least `δ₁ f` has `U y ≥ 19 / 20` (`Matrix.le_columnDetector`).
+   at least `δ₁ f` has `U y ≥ 19 / 20` (`Cslib.LogSpaceDerandomization.le_columnDetector`).
 2. If `U y > 1 / 4`, the column has more than `J / (4 C_π f)` entries above `δ₀ f`
-   (`Matrix.lt_card_of_lt_columnDetector`).
+   (`Cslib.LogSpaceDerandomization.lt_card_of_lt_columnDetector`).
 
 Each statement uses only the hypotheses it needs; for instance the second needs neither the
 row-sum bound nor the row gates' threshold.
@@ -63,14 +64,18 @@ Markov's inequality for the gate failures with the lower tail of the start chann
 ## Main definitions
 
 * `Cslib.Probability.RetentionChannels`: the channel properties used by the detector.
-* `Matrix.rowGate`, `Matrix.detectorTrial`, `Matrix.columnDetector`: the detector.
+* `Cslib.LogSpaceDerandomization.rowGate`, `Cslib.LogSpaceDerandomization.detectorTrial`,
+  `Cslib.LogSpaceDerandomization.columnDetector`: the detector.
 
 ## Main results
 
-* `Matrix.columnDetector_nonneg`, `Matrix.columnDetector_le_one`: detector numbers lie in `[0, 1]`.
-* `Matrix.card_filter_rowGate_lt_one_mul_le`: a row gate fails on few terminal draws.
-* `Matrix.le_columnDetector`: columns with many large entries are detected.
-* `Matrix.lt_card_of_lt_columnDetector`: detected columns have many substantial entries.
+* `Cslib.LogSpaceDerandomization.columnDetector_nonneg`,
+  `Cslib.LogSpaceDerandomization.columnDetector_le_one`: detector numbers lie in `[0, 1]`.
+* `Cslib.LogSpaceDerandomization.card_filter_rowGate_lt_one_mul_le`: a row gate fails on few
+  terminal draws.
+* `Cslib.LogSpaceDerandomization.le_columnDetector`: columns with many large entries are detected.
+* `Cslib.LogSpaceDerandomization.lt_card_of_lt_columnDetector`: detected columns have many
+  substantial entries.
 
 ## References
 
@@ -204,7 +209,8 @@ end RetentionChannels
 
 end Cslib.Probability
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 open Cslib.Probability
 
@@ -454,4 +460,4 @@ theorem le_columnDetector (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) 
         simp only [sum_sub_distrib, sum_const, nsmul_eq_mul, card_univ, mul_one, ← mul_sum]
     _ ≤ _ := sum_le_sum fun s _ => sum_le_sum fun t _ => hpoint s t
 
-end Matrix
+end Cslib.LogSpaceDerandomization

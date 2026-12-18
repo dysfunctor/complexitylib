@@ -73,7 +73,7 @@ open Turing.MultiTapeTM
 error inequality on a valid empty formula, with one erroneous bit out of two at each leaf. -/
 example :
     ∃ (verify : DeclaredCNF × List Bool → Bool) (T S : DeclaredCNF × List Bool → ℕ),
-      ComputableInO verify (encProd encDeclaredCNF encBits) encBool T S ∧
+      ComputableInOWithOutput verify (encProd encDeclaredCNF encBits) encBool T S ∧
       verify (⟨0, [[(0, true)]]⟩, []) = false ∧
       (acceptCount (fun p => verify p != decide (0 < p.1.formula.modelCount))
         ⟨0, []⟩ 2 : ℝ) ≤ 4 := by
@@ -81,13 +81,13 @@ example :
     let a := p.1
     let M := countingThresholdBase 2 (countingPowerBudget 2 a.numVars)
     100 * (a.numVars + p.2.length + nodeBound 2 (countingDepthCoeff 2 M) a.formula + 1)
-  have hV := (ComputableInO.of_linear
+  have hV := (ComputableInOWithOutput.of_linear
     (ListEncoding.headD (enc := encBits) (enc₁ := encBool) true)).comp_linear
-      (ComputableInO.snd encDeclaredCNF encBits)
+      (ComputableInOWithOutput.snd encDeclaredCNF encBits)
   obtain ⟨verify, T, S, _, _, hverify, _, hreject, herror⟩ :=
     exists_computableInO_seededSearch_powerBudget (k := 2) (d := 2)
       le_rfl (by decide) (R := allowance) (Q := allowance)
-      (ComputableInO.constZero (encIn := encDeclaredCNF) (encMid := encUnary) 1) hV (by
+      (ComputableInOWithOutput.constZero (encIn := encDeclaredCNF) (encMid := encUnary) 1) hV (by
         intro seed a ψ
         dsimp only
         intro _ _ _ _ hlen
@@ -119,7 +119,7 @@ returns one on the empty support, while the assembled counter returns eight for 
 variables. It also returns zero on an out-of-range literal. -/
 example :
     ∃ (verify : DeclaredCNF × List Bool → ℕ) (T S : DeclaredCNF × List Bool → ℕ),
-      ComputableInO verify (encProd encDeclaredCNF encBits) encNat T S ∧
+      ComputableInOWithOutput verify (encProd encDeclaredCNF encBits) encNat T S ∧
       verify (⟨0, [[(0, true)]]⟩, []) = 0 ∧ verify (⟨0, []⟩, []) = 1 ∧
       SharpKSAT 2 [] = 1 ∧ verify (⟨3, []⟩, []) = 8 := by
   let encInput := encProd encDeclaredCNF encBits
@@ -138,7 +138,7 @@ example :
     21 * leafSize p + (leafSize p + 1) ^ d + c * (2 ^ p.1.numVars * (leafSize p + 1) ^ e) + c
   obtain ⟨verify, T, S, _, _, hverify, _, hreject, herror⟩ :=
     exists_computableInO_seededCount_powerBudget (k := 2) (d := 2) le_rfl (by decide)
-      (V := V) (R := allowance) (Q := allowance) (ComputableInO.constZero 0)
+      (V := V) (R := allowance) (Q := allowance) (ComputableInOWithOutput.constZero 0)
       (hcount.comp hformula.inO) (fun p => SharpKSAT_le_two_pow_numVars 2 p.1.formula) (by
         intro seed a ψ
         dsimp only
@@ -351,7 +351,7 @@ when rejecting an out-of-range variable. -/
 theorem powerBudget_counts_with_superpolynomial_allowance :
     ∃ (Q count T S : Unit × ℕ × CNF ℕ → ℕ) (c e r : ℕ),
       ¬ PolyBounded (fun x => (encProd encUnit (encProd encUnary encCNF) x).length) Q ∧
-      ComputableInO count (encProd encUnit (encProd encUnary encCNF)) encNat T S ∧
+      ComputableInOWithOutput count (encProd encUnit (encProd encUnary encCNF)) encNat T S ∧
       count ((), 0, []) = 1 ∧ count ((), 3, []) = 8 ∧
       let declared : ℕ := 0
       let d : ℕ := 2

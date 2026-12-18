@@ -52,12 +52,12 @@ example : ComputableInDegree (fun p : Point => Point.mk p.x p.y p.z) ePoint ePoi
 
 /-- Reading a generated field retains the caller's budget, including for unary list elements. -/
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → Point}
-    (hf : ComputableInSpace f enc ePoint S) :
-    ComputableInSpace (fun a => (f a).z) enc (encList encUnary) S :=
+    (hf : ComputableInSpaceWithOutput f enc ePoint S) :
+    ComputableInSpaceWithOutput (fun a => (f a).z) enc (encList encUnary) S :=
   ePoint_z_budget hf
 
 -- Reading fields and rebuilding the structure, with the bounds checked once.
-example : ComputableInO (fun p : Point => Point.mk p.x p.y p.z.tail) ePoint ePoint
+example : ComputableInOWithOutput (fun p : Point => Point.mk p.x p.y p.z.tail) ePoint ePoint
     (fun p => 8 * ((ePoint p).length + 1)) fun p => 8 * ((ePoint p).length + 1) := by
   refine .mono (by fun_prop) 16 (fun p => ?_) fun p => ?_ <;>
   · simp only [ePoint_apply, length_encProd]
@@ -101,8 +101,8 @@ example (Desc : Type) (encDesc : Desc ↪ List Bool) :
 
 example (Desc : Type) (encDesc : Desc ↪ List Bool) {α : Type} {enc : α ↪ List Bool}
     {S : α → ℕ} {f : α → DescribedPair (Desc := Desc)}
-    (hf : ComputableInSpace f enc (eDescribedPair Desc encDesc) S) :
-    ComputableInSpace (fun a => (f a).description) enc encDesc S :=
+    (hf : ComputableInSpaceWithOutput f enc (eDescribedPair Desc encDesc) S) :
+    ComputableInSpaceWithOutput (fun a => (f a).description) enc encDesc S :=
   eDescribedPair_description_budget Desc encDesc hf
 
 /-- User parameters may share names with the command's generated proof variables. -/
@@ -171,15 +171,16 @@ example : ComputableInDegree (TaggedTable.tag (n := 0)) eTaggedTable encBool 1 1
   fun_prop
 
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → TaggedTable n}
-    (hf : ComputableInSpace f enc eTaggedTable S) :
-    ComputableInSpace (fun a => (f a).entries) enc (encPi encNat) S := by
+    (hf : ComputableInSpaceWithOutput f enc eTaggedTable S) :
+    ComputableInSpaceWithOutput (fun a => (f a).entries) enc (encPi encNat) S := by
   fun_prop
 
 example {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {tag : α → Bool} {entries : α → Fin n → ℕ}
-    (ht : ComputableInSpace tag enc encBool S)
-    (he : ComputableInSpace entries enc (encPi encNat) S) :
-    ComputableInSpace (fun a => TaggedTable.mk (tag a) (entries a)) enc eTaggedTable S := by
+    (ht : ComputableInSpaceWithOutput tag enc encBool S)
+    (he : ComputableInSpaceWithOutput entries enc (encPi encNat) S) :
+    ComputableInSpaceWithOutput (fun a => TaggedTable.mk (tag a) (entries a)) enc eTaggedTable S :=
+      by
   fun_prop
 
 end
@@ -354,8 +355,8 @@ example (F : Family) :
   fun_prop
 
 example (F : Family) {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → ElementPair F}
-    (hf : ComputableInSpace f enc (eElementPair F) S) :
-    ComputableInSpace (fun a => F.encode (f a).desc (f a).other) enc encBits S :=
+    (hf : ComputableInSpaceWithOutput f enc (eElementPair F) S) :
+    ComputableInSpaceWithOutput (fun a => F.encode (f a).desc (f a).other) enc encBits S :=
   eElementPair_other_budget F hf
 
 -- The explicit flattened-parent metadata generates the projection rule directly.
@@ -365,13 +366,13 @@ example (F : Family) :
   fun_prop
 
 example (F : Family) :
-    ComputableInO (fun x : ElementPair F => x.toElement) (eElementPair F) (eElement F)
+    ComputableInOWithOutput (fun x : ElementPair F => x.toElement) (eElementPair F) (eElement F)
       (fun x => (eElementPair F x).length) (fun x => (eElementPair F x).length) := by
   fun_prop
 
 example (F : Family) {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → ElementPair F}
-    (hf : ComputableInSpace f enc (eElementPair F) S) :
-    ComputableInSpace (fun a => (f a).toElement) enc (eElement F) S := by
+    (hf : ComputableInSpaceWithOutput f enc (eElementPair F) S) :
+    ComputableInSpaceWithOutput (fun a => (f a).toElement) enc (eElement F) S := by
   fun_prop
 
 example (F : Family) {α : Type} {enc : α ↪ List Bool} {f : α → ElementPair F}
@@ -462,8 +463,8 @@ example (Image : Type u) (encodeImage : Image ↪ List Bool) :
 -- A caller in Type can pass through a larger intermediate record without changing its budget.
 example (Image : Type u) (encodeImage : Image ↪ List Bool)
     {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → TaggedImage Image}
-    (hf : ComputableInSpace f enc (eTaggedImage Image encodeImage) S) :
-    ComputableInSpace (fun a => (f a).flag) enc encBool S := by
+    (hf : ComputableInSpaceWithOutput f enc (eTaggedImage Image encodeImage) S) :
+    ComputableInSpaceWithOutput (fun a => (f a).flag) enc encBool S := by
   fun_prop
 
 /-! A parameter that nothing uses leaves `…Fields` linted: alone, next to a parameter that only a

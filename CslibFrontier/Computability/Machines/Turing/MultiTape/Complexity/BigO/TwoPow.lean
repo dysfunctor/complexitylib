@@ -19,7 +19,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Expo
 For an exponent `L x` computable in unary in polynomial time, `2 ^ L x` is computable in unary
 within time `O(2 ^ |x| + 4 ^ L x)` and space `O(2 ^ |x| + 2 ^ L x)`
 (`Turing.MultiTapeTM.ComputableInPolyTime.exists_computableInO_unary_two_pow`): compute `L x`,
-then double `L x` times (`Turing.MultiTapeTM.ComputableInO.unary_two_pow`). The polynomial cost
+then double `L x` times (`Turing.MultiTapeTM.ComputableInOWithOutput.unary_two_pow`). The polynomial
+cost
 of computing the exponent is absorbed by `2 ^ |x|`
 (`Turing.MultiTapeTM.PolyBounded.exists_le_mul_two_pow`).
 
@@ -45,12 +46,12 @@ namespace Turing.MultiTapeTM
 time `O(2 ^ |x| + 4 ^ L x)` and space `O(2 ^ |x| + 2 ^ L x)`. -/
 theorem ComputableInPolyTime.exists_computableInO_unary_two_pow {α : Type} {enc : α ↪ List Bool}
     {L : α → ℕ} (hL : ComputableInPolyTime L enc encUnary) :
-    ∃ C, ComputableInO (fun x => 2 ^ L x) enc encUnary
+    ∃ C, ComputableInOWithOutput (fun x => 2 ^ L x) enc encUnary
       (fun x => C * 2 ^ (enc x).length + 4 ^ L x) (fun x => C * 2 ^ (enc x).length + 2 ^ L x) := by
   obtain ⟨T, S, hT, hS, h⟩ := hL.exists_computableInO
   obtain ⟨C₁, hC₁⟩ := hT.exists_le_mul_two_pow
   obtain ⟨C₂, hC₂⟩ := hS.exists_le_mul_two_pow
-  refine ⟨C₁ + C₂, (ComputableInO.unary_two_pow.comp h).mono_le (fun x => ?_) fun x => ?_⟩
+  refine ⟨C₁ + C₂, (ComputableInOWithOutput.unary_two_pow.comp h).mono_le (fun x => ?_) fun x => ?_⟩
   · have := hC₁ x
     have : (L x + 1) * 2 ^ L x ≤ 4 ^ L x := by
       rw [show (4 : ℕ) = 2 * 2 from rfl, mul_pow]
@@ -98,7 +99,7 @@ theorem ComputableInPolyTime.exists_computableInO_pad {α β : Type} {encIn : α
     {encOut : β ↪ List Bool} {f : α × ℕ → β} {ν : α → ℕ}
     (hf : ComputableInPolyTime f (encProd encIn encUnary) encOut)
     (hν : ComputableInPolyTime ν encIn encUnary) :
-    ∃ C D : ℕ, ComputableInO (fun a => f (a, 2 ^ ν a)) encIn encOut
+    ∃ C D : ℕ, ComputableInOWithOutput (fun a => f (a, 2 ^ ν a)) encIn encOut
       (fun a => C * 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D)
       (fun a => C * 2 ^ (D * ν a) * ((encIn a).length + 1) ^ D) := by
   obtain ⟨Tν, Sν, hTν, hSν, hνO⟩ := hν.exists_computableInO
@@ -107,8 +108,9 @@ theorem ComputableInPolyTime.exists_computableInO_pad {α β : Type} {encIn : α
   obtain ⟨c₁', d₁', h₁'⟩ := hSν.exists_le
   obtain ⟨c₂, d₂, h₂⟩ := hTf.exists_le
   obtain ⟨c₂', d₂', h₂'⟩ := hSf.exists_le
-  have hpad := (ComputableInO.of_eq (f := fun a : α => a) (encMid := encIn) fun _ => rfl).prod
-    (ComputableInO.unary_two_pow.comp hνO)
+  have hpad :=
+    (ComputableInOWithOutput.of_eq (f := fun a : α => a) (encMid := encIn) fun _ => rfl).prod
+    (ComputableInOWithOutput.unary_two_pow.comp hνO)
   have hcomp := hfO.comp hpad
   set D := d₁ + d₁' + d₂ + d₂' + 2
   have hlen (a : α) : (encProd encIn encUnary (a, 2 ^ ν a)).length + 1 =

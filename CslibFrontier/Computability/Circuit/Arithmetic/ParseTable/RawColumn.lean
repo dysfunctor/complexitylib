@@ -24,7 +24,7 @@ namespace Cslib.Circuits.Arithmetic.ParseTable
 
 open FiniteField.Laurent
 
-open CartierRow MvPolynomial Turing.MultiTapeTM.Universal.Signed
+open CartierRow MvPolynomial
 
 /-- Binary advice length for the projected torus field circuit, including its outputs. -/
 @[expose] noncomputable def graphTorusCodeBound (k : Type*) [Field k]

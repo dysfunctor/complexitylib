@@ -9,8 +9,8 @@ import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyPilotStabili
 
 /-! An actual raw rank change closes a nonzero score, detector and running maximum. -/
 set_option linter.privateModule false
-open Finset Cslib Matrix Matrix.HierarchyParams
-open Matrix.HierarchyParams.PilotRowRecipe
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.LogSpaceDerandomization.HierarchyParams
+open Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowRecipe
 open scoped BigOperators
 noncomputable section
 attribute [local instance] Classical.propDecidable
@@ -269,7 +269,7 @@ example : (∑ y : Fin 0, |detector HP.toHierarchyParams
 -- Concrete frame channels distinguish inherited sampling from the detector rank reset.
 -- Both source/terminal padding and a free third role survive the terminal split.
 local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
-open Matrix.HierarchyParams.H4RankEnvironment
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 private def resetRequest : HierarchyTask.Request HP.k (Fin 3) (ZMod 5) :=
   ⟨.row 0 (.detector ⟨0, HP.k_pos⟩), gridChannel 0 2 [1],
     gridChannel 2 1 [2, 3], gridChannel 2 3 [2, 3]⟩

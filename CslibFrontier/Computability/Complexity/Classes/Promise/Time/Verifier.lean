@@ -74,8 +74,8 @@ least two thirds of the strings of length `ℓ a` together with each yes-instanc
 least two thirds of them together with each no-instance. -/
 theorem mem_PromiseBPTIME_of_verifier {Q : PromiseProblem α} {V : α × List Bool → Bool}
     {ℓ : α → ℕ} {t : ℕ → ℕ} {Tℓ Sℓ : α → ℕ} {T S : α × List Bool → ℕ} {C : ℕ}
-    (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
-    (hV : ComputableInO V (encProd enc encBits) encBool T S)
+    (hℓ : ComputableInOWithOutput ℓ enc encUnary Tℓ Sℓ)
+    (hV : ComputableInOWithOutput V (encProd enc encBits) encBool T S)
     (ht : ∀ a w, w.length = ℓ a → (enc a).length + Tℓ a + T (a, w) ≤ C * t (enc a).length + C)
     (hyes : ∀ a ∈ Q.yes, 2 * 2 ^ ℓ a ≤ 3 * acceptCount V a (ℓ a))
     (hno : ∀ a ∈ Q.no, 2 * 2 ^ ℓ a ≤ 3 * acceptCount (fun p => !V p) a (ℓ a)) :
@@ -98,7 +98,8 @@ tests whether the output is `[true]`. -/
 theorem exists_verifier_of_mem_PromiseBPTIME {Q : PromiseProblem α} {t : ℕ → ℕ}
     (hQ : Q ∈ PromiseBPTIME enc t) :
     ∃ (V : α × List Bool → Bool) (c : ℕ),
-      ComputableInO V (encProd enc encBits) encBool (fun p => (encProd enc encBits p).length)
+      ComputableInOWithOutput V (encProd enc encBits) encBool
+        (fun p => (encProd enc encBits p).length)
         (fun p => (encProd enc encBits p).length) ∧
       ∀ a L, c * t (enc a).length + c ≤ L →
         (a ∈ Q.yes → 2 * 2 ^ L ≤ 3 * acceptCount V a L) ∧

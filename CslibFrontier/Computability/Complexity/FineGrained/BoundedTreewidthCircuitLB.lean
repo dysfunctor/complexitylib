@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.TreewidthSeparator
+public import CslibFrontier.Computability.Circuit.ValiantSeriesParallel
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Exponential
 public import CslibFrontier.Computability.Complexity.FineGrained.NondeterministicSETH
 import CslibFrontier.Computability.Circuit.Encoding.Check
@@ -33,9 +34,9 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Conditional `E^NP` Lower Bounds for Linear-Size and Bounded-Treewidth Circuits
+# Conditional `E^NP` Lower Bounds for Linear-Size, Treewidth, and Valiant SP Circuits
 
-Intermediate steps after [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] connecting refutations
+Results after [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] Theorem 1 connecting refutations
 of `NETH` and `NSETH` to `E^NP` circuit lower bounds via cut-bounded witness-circuit compilation
 and sub-`2 ^ n` nondeterministic simulation.
 
@@ -52,19 +53,23 @@ and sub-`2 ^ n` nondeterministic simulation.
 * `Cslib.Complexity.exists_mem_ENP_notMem_duffinSeriesParallelLinearSize_of_not_NSETH`:
   specialization at `tw = 2` to Duffin two-terminal series-parallel (`IsSeriesParallel`) gate
   graphs.
+* `Cslib.Complexity.exists_mem_ENP_notMem_valiantSPLinearSize_of_not_NSETH`: `¬NSETH` implies there
+  exists `L ∈ ENP encBits` outside `ValiantSPLinearSize (fullInterpretation (k := 2))`
+  ([CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], Theorem 1 part (2)), covering all
+  linear-size `B₂` circuits admitting a not-necessarily-injective non-crossing level labeling on
+  all input and gate wires.
 
-## Model boundaries and open gaps
+## Model notes
 
 * **Premise status:** Both `NETH` and `NSETH` are refuted on `main` (establishing `¬NETH` and
   `¬NSETH`) via `Cslib.Complexity.CountingNativeEndpoint.not_ETH` / `not_SETH` (from the
   non-peer-reviewed fast-counting chain for [OpenAI2026ETH]); these conditional implications
   themselves do not depend on that root.
-* **Valiant series-parallel (VSP) gap (tracked in #15901):** `IsSeriesParallel` covers Duffin
-  two-terminal series-parallel graphs (`treewidth ≤ 2`) on gates only, which is strictly narrower
-  than [Valiant1977]'s level-labeled non-crossing VSP circuits (synchronous `1`-subdivisions of
-  `K_{⌊√n⌋}` are VSP yet have treewidth `≥ ⌊√n⌋ - 1`). Lifting the `¬NSETH` lower bound to full
-  Valiant series-parallel circuits ([CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] Theorem 1
-  part (2)) remains open and is tracked in #15901.
+* **Bounded-treewidth vs. Valiant series-parallel (VSP):** `BoundedTreewidthLinearSize` /
+  `DuffinSeriesParallelLinearSize` (undirected gate-graph treewidth) and `ValiantSPLinearSize`
+  (non-injective non-crossing level labelings on all input and gate wires) are incomparable circuit
+  classes; both conditional `¬NSETH` lower bounds are proved here via the shared cut-bounded CNF
+  and `NTIME` simulation pipeline.
 -/
 
 public section
@@ -429,10 +434,11 @@ private theorem foldl_verifyStreamStep_complete (ℓ_u : CNF ℕ → ℕ) (V_u :
 
 private theorem computableInO_space_le_time {α β : Type*} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} {f : α → β} {T S : α → ℕ}
-    (h : ComputableInO f encIn encOut T S) : ComputableInO f encIn encOut T T := by
+    (h : ComputableInOWithOutput f encIn encOut T S) : ComputableInOWithOutput f encIn encOut T T :=
+      by
   obtain ⟨c, hts, _⟩ := h
   obtain ⟨k, hlin⟩ := hts.exists_space_linear
-  refine ComputableInO.of_bounds hlin ((k + 1) * c + k + 1)
+  refine ComputableInOWithOutput.of_bounds hlin ((k + 1) * c + k + 1)
     (fun a => Nat.mul_le_mul_right _ (by nlinarith))
     (fun a => by
       have h1 : k * (c * (T a + 1)) + k ≤ (k * c + k) * (T a + 1) := by nlinarith
@@ -470,18 +476,18 @@ private theorem exists_lin_bound_encNat_pair {T S : ℕ × ℕ → ℕ}
   exact ⟨h1.trans ((Nat.mul_le_mul_left _ hpow).trans_eq (by ring)),
     h2.trans ((Nat.mul_le_mul_left _ hpow).trans_eq (by ring))⟩
 
-attribute [local irreducible] ComputableInO in
+attribute [local irreducible] ComputableInOWithOutput in
 private theorem computableInO_delim_comp {α : Type} {encIn : α ↪ List Bool}
-    {g : α → List Bool} (hg : ComputableInO g encIn encBits
+    {g : α → List Bool} (hg : ComputableInOWithOutput g encIn encBits
       (fun a => (encIn a).length) (fun a => (encIn a).length))
     (hlen : ∀ a, (g a).length ≤ (encIn a).length) :
-    ComputableInO (fun a => undelimit (g a)) encIn encBits
+    ComputableInOWithOutput (fun a => undelimit (g a)) encIn encBits
       (fun a => (encIn a).length) (fun a => (encIn a).length) ∧
-    ComputableInO (fun a => dropDelimited (g a)) encIn encBits
+    ComputableInOWithOutput (fun a => dropDelimited (g a)) encIn encBits
       (fun a => (encIn a).length) (fun a => (encIn a).length) := by
-  refine ⟨((ComputableInO.of_linear (.of_undelimit (f := undelimit) (encIn := encBits)
+  refine ⟨((ComputableInOWithOutput.of_linear (.of_undelimit (f := undelimit) (encIn := encBits)
       (encMid := encBits) fun _ => rfl)).comp hg).mono 2 (fun a => ?_) (fun a => ?_),
-    ((ComputableInO.of_linear (.of_dropDelimited (f := dropDelimited) (encIn := encBits)
+    ((ComputableInOWithOutput.of_linear (.of_dropDelimited (f := dropDelimited) (encIn := encBits)
       (encMid := encBits) fun _ => rfl)).comp hg).mono 2 (fun a => ?_) (fun a => ?_)⟩
   all_goals
     have := hlen a
@@ -501,14 +507,15 @@ private def CutBudgetCfg.verifyHeaderAndStream (cfg : CutBudgetCfg)
       (verifyStreamStep ℓ_u V_u) (true, dropDelimited p.2)).1
   else false
 
-attribute [local irreducible] ComputableInO in
+attribute [local irreducible] ComputableInOWithOutput in
 private theorem computableInO_verifyStreamStep
     {ℓ_u : CNF ℕ → ℕ} {V_u : CNF ℕ × List Bool → Bool}
     {Tℓ Sℓ : CNF ℕ → ℕ} {Tv Sv : CNF ℕ × List Bool → ℕ}
-    (hℓ_u : ComputableInO ℓ_u encCNF encUnary Tℓ Sℓ)
-    (hV_u : ComputableInO V_u (encProd encCNF encBits) encBool Tv Sv) :
+    (hℓ_u : ComputableInOWithOutput ℓ_u encCNF encUnary Tℓ Sℓ)
+    (hV_u : ComputableInOWithOutput V_u (encProd encCNF encBits) encBool Tv Sv) :
     ∃ K_st : ℕ,
-      ComputableInO (fun q : (Bool × List Bool) × CNF ℕ => verifyStreamStep ℓ_u V_u q.1 q.2)
+      ComputableInOWithOutput
+        (fun q : (Bool × List Bool) × CNF ℕ => verifyStreamStep ℓ_u V_u q.1 q.2)
         (encProd (encProd encBool encBits) encCNF) (encProd encBool encBits)
         (fun ⟨(_, rem), φ⟩ => K_st * (rem.length + (encCNF φ).length + Tℓ φ + ℓ_u φ +
           (if (undelimit rem).length = ℓ_u φ then Tv (φ, undelimit rem) else 0) + 1))
@@ -518,27 +525,27 @@ private theorem computableInO_verifyStreamStep
   let encSt := encProd encBool encBits
   let StepIn := St × CNF ℕ
   let encStep := encProd encSt encCNF
-  have hst := ComputableInO.fst encSt encCNF
-  have hφ := ComputableInO.snd encSt encCNF
-  have hacc := (ComputableInO.fst encBool encBits).comp_linear hst
-  have hrest := (ComputableInO.snd encBool encBits).comp_linear hst
+  have hst := ComputableInOWithOutput.fst encSt encCNF
+  have hφ := ComputableInOWithOutput.snd encSt encCNF
+  have hacc := (ComputableInOWithOutput.fst encBool encBits).comp_linear hst
+  have hrest := (ComputableInOWithOutput.snd encBool encBits).comp_linear hst
   obtain ⟨hu, hdrop⟩ := computableInO_delim_comp hrest fun q => by
     have h1 := length_le_encProd_left encSt encCNF q
     have h2 := length_le_encProd_right encBool encBits q.1
     simp only [encBits_apply] at h2
     exact h2.trans h1
-  have huLenBin := ComputableInO.lengthNat.comp hu
-  have hℓBin := ComputableInO.unaryToNat.comp ((computableInO_space_le_time hℓ_u).comp hφ)
+  have huLenBin := ComputableInOWithOutput.lengthNat.comp hu
+  have hℓBin := ComputableInOWithOutput.unaryToNat.comp ((computableInO_space_le_time hℓ_u).comp hφ)
   have heqNat_pt : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 = p.2))
       (encProd encNat encNat) encBool := by polytime
   obtain ⟨Teq, Seq, hTeq, hSeq, heqNatO⟩ := heqNat_pt.exists_computableInO
   obtain ⟨K_eq, hTeq_lin⟩ := exists_lin_bound_encNat_pair hTeq hSeq
   have hstepO := (hacc.ite ((heqNatO.comp (huLenBin.prod hℓBin)).ite
     (((computableInO_space_le_time hV_u).comp (hφ.prod hu)).ite
-      ((ComputableInO.const (encMid := encBool) true).prod hdrop)
-      (ComputableInO.const (false, ([] : List Bool))))
-    (ComputableInO.const (false, ([] : List Bool))))
-    (ComputableInO.const (false, ([] : List Bool)))).of_enc_eq
+      ((ComputableInOWithOutput.const (encMid := encBool) true).prod hdrop)
+      (ComputableInOWithOutput.const (false, ([] : List Bool))))
+    (ComputableInOWithOutput.const (false, ([] : List Bool))))
+    (ComputableInOWithOutput.const (false, ([] : List Bool)))).of_enc_eq
     (g := fun q : StepIn => verifyStreamStep ℓ_u V_u q.1 q.2)
     fun q => congrArg encSt
       (by simp only [verifyStreamStep, decide_eq_true_eq, Function.comp_apply])
@@ -562,7 +569,7 @@ private theorem computableInO_verifyStreamStep
     simp only [decide_eq_true_eq]
     split_ifs <;> nlinarith only [hstep_len, hunf_le, hT_q', hS_q']
 
-attribute [local irreducible] ComputableInO in
+attribute [local irreducible] ComputableInOWithOutput in
 private theorem computableInO_optCnfsOfHeader (cfg : CutBudgetCfg) :
     ∃ (Ccap_v dcap_v K_opt : ℕ) (E_max P_opt : ℕ → ℕ)
       (T_opt S_opt : List Bool × List Bool → ℕ),
@@ -572,7 +579,7 @@ private theorem computableInO_optCnfsOfHeader (cfg : CutBudgetCfg) :
       (∀ x hdr cnfs, hdr.length ≤ cfg.headerCap x →
         cfg.headerToCNFs x hdr = some cnfs → (encList encCNF cnfs).length ≤ E_max x.length) ∧
       (∀ p, (encList encCNF ((cfg.optCnfsOfHeader p).getD [])).length ≤ E_max p.1.length) ∧
-      ComputableInO cfg.optCnfsOfHeader
+      ComputableInOWithOutput cfg.optCnfsOfHeader
         (encProd encBits encBits) (encOption (encList encCNF)) T_opt S_opt ∧
       (∀ p, T_opt p ≤ P_opt p.1.length + K_opt * p.2.length) := by
   have hcomp_hdr := computableInPolyTime_headerToCNFs cfg
@@ -585,18 +592,18 @@ private theorem computableInO_optCnfsOfHeader (cfg : CutBudgetCfg) :
   obtain ⟨Ccap_t, dcap_t, hTcap_le⟩ := hTcap.exists_le
   obtain ⟨Ccap_v, dcap_v, hcap_val⟩ := hcap_pt.polyBounded.exists_le
   let encXW := encProd encBits encBits
-  have hxXW := ComputableInO.fst encBits encBits
-  have hwXW := ComputableInO.snd encBits encBits
+  have hxXW := ComputableInOWithOutput.fst encBits encBits
+  have hwXW := ComputableInOWithOutput.snd encBits encBits
   obtain ⟨hhdrXW, _⟩ := computableInO_delim_comp hwXW fun p => by
     simpa only [encBits_apply] using length_le_encProd_right encBits encBits p
   have hleNat_pt : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
       (encProd encNat encNat) encBool := by polytime
   obtain ⟨Tle, Sle, hTle, hSle, hleNatO⟩ := hleNat_pt.exists_computableInO
   obtain ⟨K_le, hTle_lin⟩ := exists_lin_bound_encNat_pair hTle hSle
-  have hoptO := ((hleNatO.comp ((ComputableInO.lengthNat.comp hhdrXW).prod
-      (ComputableInO.unaryToNat.comp (hcapO.comp hxXW)))).ite
+  have hoptO := ((hleNatO.comp ((ComputableInOWithOutput.lengthNat.comp hhdrXW).prod
+      (ComputableInOWithOutput.unaryToNat.comp (hcapO.comp hxXW)))).ite
     (hhdrO.comp (hxXW.prod hhdrXW))
-    (ComputableInO.const (encMid := encOption (encList encCNF)) none)).of_enc_eq
+    (ComputableInOWithOutput.const (encMid := encOption (encList encCNF)) none)).of_enc_eq
     (g := cfg.optCnfsOfHeader) fun p => congrArg (encOption (encList encCNF))
       (by simp only [CutBudgetCfg.optCnfsOfHeader, decide_eq_true_eq, Function.comp_apply])
   let H_poly (n : ℕ) : ℕ := 2 * n + 1 + Ccap_v * (n + 1) ^ dcap_v
@@ -771,14 +778,14 @@ private theorem verifyHeaderAndStream_fold_step_le (cfg : CutBudgetCfg)
     · exact Nat.zero_le _
   exact Nat.mul_le_mul_left K_st (by nlinarith)
 
-attribute [local irreducible] ComputableInO in
+attribute [local irreducible] ComputableInOWithOutput in
 private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
     (hK1 : 1 ≤ cfg.K_dep) (hK : cfg.K_dep ≤ cfg.K_chk)
     {δ : ℝ} (hδ : 0 ≤ δ) {e_u c_u : ℕ}
     {ℓ_u : CNF ℕ → ℕ} {V_u : CNF ℕ × List Bool → Bool}
     {Tℓ Sℓ : CNF ℕ → ℕ} {Tv Sv : CNF ℕ × List Bool → ℕ}
-    (hℓ_u : ComputableInO ℓ_u encCNF encUnary Tℓ Sℓ)
-    (hV_u : ComputableInO V_u (encProd encCNF encBits) encBool Tv Sv)
+    (hℓ_u : ComputableInOWithOutput ℓ_u encCNF encUnary Tℓ Sℓ)
+    (hV_u : ComputableInOWithOutput V_u (encProd encCNF encBits) encBool Tv Sv)
     (ht_u : ∀ (a : CNF ℕ) (w : List Bool), w.length = ℓ_u a →
       ((encCNF a).length + Tℓ a + Tv (a, w) : ℝ) ≤
         c_u * (2 ^ (δ * (a.numVars : ℝ)) * (((encCNF a).length : ℝ) + 1) ^ e_u) + c_u) :
@@ -795,7 +802,7 @@ private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
           (⌈(c_u : ℝ) *
             ((2 : ℝ) ^ (δ * (((cfg.spec.layout x).τ + 3 * cfg.cutBudget x : ℕ) : ℝ)) *
             ((E_max x.length : ℝ) + 1) ^ e_u) + c_u⌉₊ + 1)) ∧
-      ComputableInO (cfg.verifyHeaderAndStream ℓ_u V_u)
+      ComputableInOWithOutput (cfg.verifyHeaderAndStream ℓ_u V_u)
         (encProd encBits encBits) encBool T_ver S_ver ∧
       (∀ p : List Bool × List Bool,
         T_ver p ≤ P_ver p.1.length + C_ver * (E_max p.1.length + 1) *
@@ -810,7 +817,8 @@ private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
   obtain ⟨K_st, hstepO⟩ := computableInO_verifyStreamStep hℓ_u hV_u
   let encXW := encProd encBits encBits
   let encSt := encProd encBool encBits
-  obtain ⟨_, hustrXW⟩ := computableInO_delim_comp (ComputableInO.snd encBits encBits) fun p => by
+  obtain ⟨_, hustrXW⟩ :=
+    computableInO_delim_comp (ComputableInOWithOutput.snd encBits encBits) fun p => by
     simpa only [encBits_apply] using length_le_encProd_right encBits encBits p
   obtain ⟨Toe, Soe, hToe, _, hoptGetDO⟩ :=
     (by polytime : ComputableInPolyTime (fun o : Option (List (CNF ℕ)) => o.getD [])
@@ -840,10 +848,12 @@ private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
   have hfold_step := verifyHeaderAndStream_fold_step_le cfg K_st c_ℓ_len
     (E_max := fun x => E_max x.length) (T_unsat := T_unsat) (V_u := V_u)
     hℓ_len hcnfs_enc_bd hT_unsat_hdr
-  have hfoldO := ComputableInO.foldl (encA := encCNF) (encL := encList encCNF) (encB := encSt)
+  have hfoldO :=
+    ComputableInOWithOutput.foldl (encA := encCNF) (encL := encList encCNF) (encB := encSt)
     (list := fun p : List Bool × List Bool => (cfg.optCnfsOfHeader p).getD [])
     (init := fun p => (true, dropDelimited p.2)) (step := verifyStreamStep ℓ_u V_u)
-    (hoptGetDO.comp hoptO) ((ComputableInO.const (encMid := encBool) true).prod hustrXW) hstepO
+    (hoptGetDO.comp hoptO)
+      ((ComputableInOWithOutput.const (encMid := encBool) true).prod hustrXW) hstepO
     (R := R_fold) (Q := R_fold) (B := fun p => p.2.length + 3) hfold_step hfold_step fun p i _ => by
       have hst := (foldl_verifyStreamStep_length_le ℓ_u V_u
         (((cfg.optCnfsOfHeader p).getD []).take i)
@@ -851,7 +861,7 @@ private theorem computableInO_verifyHeaderAndStream (cfg : CutBudgetCfg)
       dsimp only [encSt]
       enc_len
   have hV_mainO := (((ComputableInDegree.isSome (encList encCNF)).inO_one.comp hoptO).ite
-    hfoldO.fst' (ComputableInO.const (encMid := encBool) false)).of_enc_eq
+    hfoldO.fst' (ComputableInOWithOutput.const (encMid := encBool) false)).of_enc_eq
     (g := cfg.verifyHeaderAndStream ℓ_u V_u) fun p =>
       congrArg encBool (by simp only [CutBudgetCfg.verifyHeaderAndStream, Function.comp_apply])
   let P_ver (n : ℕ) : ℕ :=
@@ -1198,8 +1208,9 @@ private theorem mem_NTIME_small_cutoff_O (H : Set (List Bool)) (M₀ : ℕ) :
     ∃ (isSmall : List Bool → Bool) (Tsm Ssm Tlt Slt : List Bool → ℕ)
       (Clt dlt Csm dsm C_lt2 : ℕ),
       (∀ x : List Bool, x.length < M₀ → (isSmall x = true ↔ x ∈ H)) ∧
-      ComputableInO isSmall encBits encBool Tsm Ssm ∧
-      ComputableInO (fun x : List Bool => decide (x.length < M₀)) encBits encBool Tlt Slt ∧
+      ComputableInOWithOutput isSmall encBits encBool Tsm Ssm ∧
+      ComputableInOWithOutput
+        (fun x : List Bool => decide (x.length < M₀)) encBits encBool Tlt Slt ∧
       (∀ x, Tlt x ≤ Clt * (x.length + 1) ^ dlt) ∧
       (∀ x, Tsm x ≤ Csm * (x.length + 1) ^ dsm) ∧
       (∀ q, 2 * Clt * (2 * q + 1 + 1) ^ dlt + 1 ≤ C_lt2 * 2 ^ q) := by
@@ -1235,7 +1246,7 @@ private theorem computableInPolyTime_sub_div (M : ℕ) :
     ((ComputableInPolyTime.unary_div_const M).comp (by polytime)).of_enc_eq fun _ => rfl
   polytime
 
-attribute [local irreducible] ComputableInO in
+attribute [local irreducible] ComputableInOWithOutput in
 private theorem mem_NTIME_of_cutBounded_witness
     {H : Set (List Bool)} (cfg : CutBudgetCfg)
     (hH_iff : ∀ x, x ∈ H ↔ (packedFormula (cfg.spec.layout x) cfg.spec.D (x[·]?)).Satisfiable)
@@ -1271,7 +1282,7 @@ private theorem mem_NTIME_of_cutBounded_witness
       ((E_max x.length : ℝ) + 1) ^ e_u) + c_u⌉₊
   obtain ⟨Texp, Sexp, hTexp, _, hexpO⟩ := (computableInPolyTime_sub_div M).exists_computableInO
   obtain ⟨Cexp_t, dexp_t, hTexp_le⟩ := hTexp.exists_le
-  have hℓ_bigO := ComputableInO.unary_two_pow.comp hexpO
+  have hℓ_bigO := ComputableInOWithOutput.unary_two_pow.comp hexpO
   let P_unsat (n : ℕ) : ℕ := (c_u * 2 ^ C₀ + c_u + 1) * (E_max n + 1) ^ e_u + 1
   let P_wit (n : ℕ) : ℕ :=
     2 * (Ccap_v * (n + 1) ^ dcap_v) + 1 + E_max n * (2 * c_ℓ_len * (P_unsat n + 1) + 1) + P_unsat n
@@ -1306,11 +1317,12 @@ private theorem mem_NTIME_of_cutBounded_witness
   let ℓ_tot (x : List Bool) : ℕ := if x.length < M₀ then 0 else 2 ^ (x.length - x.length / M)
   let V_tot (p : List Bool × List Bool) : Bool :=
     if p.1.length < M₀ then isSmall p.1 else cfg.verifyHeaderAndStream ℓ_u V_u p
-  have hℓ_totO := (hltM0O.ite (ComputableInO.const (encMid := encUnary) 0) hℓ_bigO).of_enc_eq
+  have hℓ_totO :=
+    (hltM0O.ite (ComputableInOWithOutput.const (encMid := encUnary) 0) hℓ_bigO).of_enc_eq
     (g := ℓ_tot) fun x => congrArg encUnary
       (by simp only [ℓ_tot, decide_eq_true_eq, Function.comp_apply])
-  have hV_totO := ((hltM0O.comp (ComputableInO.fst encBits encBits)).ite
-    (hisSmallO.comp (ComputableInO.fst encBits encBits)) hV_mainO).of_enc_eq
+  have hV_totO := ((hltM0O.comp (ComputableInOWithOutput.fst encBits encBits)).ite
+    (hisSmallO.comp (ComputableInOWithOutput.fst encBits encBits)) hV_mainO).of_enc_eq
     (g := V_tot) fun p => congrArg encBool
       (by simp only [V_tot, decide_eq_true_eq, Function.comp_apply])
   have hwit_2pow (x : List Bool) (hn : M₀ ≤ x.length) :=
@@ -1712,6 +1724,50 @@ private theorem mem_NTIME_of_witness_mem_boundedTreewidthLinearSize
   refine ⟨W, Cut, hW_sz, ?_, hres_bd, fun j _ => hchk_bd j, hsat⟩
   exact hCut_card.trans (Nat.mul_le_mul_right B_tw (Nat.div_le_div_right hW_sz))
 
+private theorem mem_NTIME_of_witness_mem_valiantSPLinearSize
+    {H : Set (List Bool)} (spec : PackedSpec) (c_spec : ℕ)
+    (hr_le : ∀ x, packedWidthR (spec.layout x) spec.D.pairs.length ≤
+      x.length + c_spec * Nat.log 2 (x.length + 2) + c_spec)
+    (hH_iff : ∀ x, x ∈ H ↔ (packedFormula (spec.layout x) spec.D (x[·]?)).Satisfiable)
+    (hWitVSP : ((spec.toReduction hH_iff).witnessLanguage : Set (List Bool)) ∈
+      ValiantSPLinearSize (fullInterpretation (k := 2)))
+    {ε : ℝ} (hε : 0 < ε)
+    (hKSAT : ∀ k : ℕ, CoNondetDecidableInExpTime (KSAT k) encCNF CNF.numVars (1 - ε)) :
+    let M := max 4 (Nat.ceil (4 / min ε (1 / 2)) + 1)
+    H ∈ NTIME encBits (fun n => 2 ^ (n - n / (2 * M))) := by
+  obtain ⟨c_W, hVSP⟩ := hWitVSP
+  let L : ℕ := Nat.ceil ((24 * (c_W : ℝ) * ((1 : ℕ) : ℝ)) / min ε (1 / 2)) + 1
+  have hL_gt : (24 * (c_W : ℝ) * ((1 : ℕ) : ℝ)) / min ε (1 / 2) < (L : ℝ) := by
+    have h1 : (24 * (c_W : ℝ) * ((1 : ℕ) : ℝ)) / min ε (1 / 2) ≤
+        (Nat.ceil ((24 * (c_W : ℝ) * ((1 : ℕ) : ℝ)) / min ε (1 / 2)) : ℝ) := Nat.le_ceil _
+    dsimp only [L]
+    cast_linarith
+  let cfg : CutBudgetCfg := ⟨spec, 2 ^ (2 ^ (2 * L) - 2), 2 ^ (2 ^ (2 * L) - 1), 1, L, c_W⟩
+  refine mem_NTIME_of_linear_cutBounded_witness cfg c_spec hr_le hH_iff hε hKSAT (Nat.succ_pos _)
+    hL_gt Nat.one_le_two_pow
+    (Nat.pow_le_pow_right (by omega) (Nat.sub_le_sub_left (by omega) _)) fun x hxH => ?_
+  obtain ⟨C, hcomp, hsz, hC_vsp⟩ :=
+    hVSP ((delimit x).length + packedWidthR (spec.layout x) spec.D.pairs.length)
+  obtain ⟨hW_sz, -, hsat⟩ :=
+    exists_hardwired_witness_circuit hH_iff ((hH_iff x).mp hxH) C hcomp hsz
+  have hC_fan : C.FanInAtMost 2 :=
+    Program.fanInAtMost_iff.mpr fun j => by cases (C.program.lines j).op <;> simp [fullSignature]
+  obtain ⟨CutC, hCutC_card, hresC, hchkC⟩ :=
+    exists_circuit_valiantSP_separator C (r := 2) (by decide) hC_fan hC_vsp (k := 2 * L)
+      (by
+        dsimp only [L]
+        omega)
+  obtain ⟨CutW, hCutW_card, hresW, hchkW⟩ :=
+    exists_cut_hardwirePrefixB2 (delimit x) C CutC hresC fun j _ => hchkC j
+  refine ⟨hardwirePrefixB2 (delimit x) C, CutW, hW_sz, ?_, hresW, hchkW, hsat⟩
+  have hsz_le : C.size ≤ cfg.sizeBudget x :=
+    (Nat.le_add_left C.size 2).trans (hardwirePrefixB2_size (delimit x) C ▸ hW_sz)
+  have hdiv : (2 * C.size) / (2 * L) = C.size / L :=
+    Nat.mul_div_mul_left C.size L (by decide : 0 < 2)
+  rw [hdiv] at hCutC_card
+  simpa only [CutBudgetCfg.cutBudget, mul_one, cfg] using
+    (hCutW_card.trans_le hCutC_card).trans (Nat.div_le_div_right hsz_le)
+
 /-! ### Public conditional lower bounds -/
 
 /-- Intermediate step after [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (Theorem 1 part
@@ -1773,19 +1829,17 @@ private theorem exists_mem_ENP_of_not_NSETH_of_sim (P : Set (List Bool) → Prop
       (2 * max 4 (Nat.ceil (4 / min ε (1 / 2)) + 1)) (by omega))
     (hsim H spec c_spec hr_le hH_iff hnotP ε hε hKSAT))
 
-/-- Intermediate step after [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] (Theorem 1 part
-(2), bounded-treewidth analogue): if `NSETH` fails, a single language `L ∈ ENP encBits` escapes
-linear-size full-binary (`B₂`) circuits of every constant undirected gate-graph treewidth `tw`
-simultaneously (infinitely-often non-membership).
+/-- Bounded-treewidth analogue after [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016]
+(Theorem 1 part (2)): if `NSETH` fails, a single language `L ∈ ENP encBits` escapes linear-size
+full-binary (`B₂`) circuits of every constant undirected gate-graph treewidth `tw` simultaneously
+(infinitely-often non-membership).
 
-**Model boundaries (Valiant SP Theorem 1(2) remains open — tracked in #15901):**
+**Model notes:**
 1. `gateGraph` / `HasTreewidthLe` is built on gates only (`Fin C.size`, inputs excluded), which can
    only reduce undirected `SimpleGraph.treewidth` (enlarging the bounded-treewidth class).
-2. [Valiant1977] / [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] Theorem 1 part (2) define
-   Valiant series-parallel (VSP) circuits via non-injective non-crossing level labelings, which
-   include synchronous `1`-subdivisions of `K_{⌊√n⌋}` with unbounded treewidth `≥ ⌊√n⌋ - 1`. Thus
-   `BoundedTreewidthLinearSize _ tw` does not cover linear-size VSP circuits for any fixed `tw`;
-   the full VSP Theorem 1(2) lower bound remains open (#15901).
+2. Undirected bounded-treewidth circuits are incomparable with Valiant series-parallel (VSP)
+   circuits (`IsValiantSPCircuit`); see `exists_mem_ENP_notMem_valiantSPLinearSize_of_not_NSETH`
+   below for the VSP Theorem 1(2) lower bound.
 
 **Premise status.** `¬NSETH` follows from `Cslib.Complexity.CountingNativeEndpoint.not_SETH` and
 `SETH_of_NSETH` (via the non-peer-reviewed fast-counting chain for [OpenAI2026ETH]); this
@@ -1800,17 +1854,15 @@ theorem exists_mem_ENP_notMem_boundedTreewidthLinearSize_of_not_NSETH (hnot : ¬
       exact mem_NTIME_of_witness_mem_boundedTreewidthLinearSize spec c_spec tw hr_le hH_iff
         (not_not.mp htw) hε hKSAT
 
-/-- Intermediate step specializing `exists_mem_ENP_notMem_boundedTreewidthLinearSize_of_not_NSETH`
-at `tw = 2` to Duffin two-terminal series-parallel (`IsSeriesParallel`) gate graphs (strictly
-narrower than Valiant series-parallel circuits, tracked in #15901): if `NSETH` fails, there exists
-`L ∈ ENP encBits` outside `DuffinSeriesParallelLinearSize (fullInterpretation (k := 2))`.
+/-- Specialization of `exists_mem_ENP_notMem_boundedTreewidthLinearSize_of_not_NSETH` at `tw = 2`
+to Duffin two-terminal series-parallel (`IsSeriesParallel`) gate graphs: if `NSETH` fails, there
+exists `L ∈ ENP encBits` outside `DuffinSeriesParallelLinearSize (fullInterpretation (k := 2))`.
 
-**Model boundaries (Valiant SP Theorem 1(2) remains open — tracked in #15901):**
-`IsSeriesParallel` means injective homomorphism into a Duffin two-terminal series-parallel graph
-(`treewidth ≤ 2`, gates only), which is strictly narrower on VSP circuits than [Valiant1977]'s
-non-injective level-labeled class (synchronous `1`-subdivisions of `K_{⌊√n⌋}` are VSP with
-treewidth `≥ ⌊√n⌋ - 1`). Full [CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016] Theorem 1(2)
-remains open (#15901).
+**Model note:** `IsSeriesParallel` means injective homomorphism into a Duffin two-terminal
+series-parallel graph (`treewidth ≤ 2`, gates only), which is incomparable with Valiant's
+non-injective level-labeled VSP circuit class; see
+`exists_mem_ENP_notMem_valiantSPLinearSize_of_not_NSETH` below for the VSP Theorem 1(2) lower
+bound.
 
 **Premise status.** `¬NSETH` follows from `CountingNativeEndpoint.not_SETH` and `SETH_of_NSETH`
 (via the non-peer-reviewed fast-counting chain for [OpenAI2026ETH]); this conditional implication
@@ -1821,5 +1873,29 @@ theorem exists_mem_ENP_notMem_duffinSeriesParallelLinearSize_of_not_NSETH (hnot 
     exists_mem_ENP_notMem_boundedTreewidthLinearSize_of_not_NSETH hnot
   exact ⟨L, hL_ENP, fun hSP =>
     hL_not 2 (duffinSeriesParallelLinearSize_subset_boundedTreewidthLinearSize _ hSP)⟩
+
+/-- **Conditional `E^NP` lower bound for linear-size Valiant series-parallel circuits**
+([CarmosinoGaoImpagliazzoMihajlinPaturiSchneider2016], Theorem 1 part (2)): if `NSETH` fails,
+there exists a language `L ∈ ENP encBits` outside
+`ValiantSPLinearSize (fullInterpretation (k := 2))` (infinitely-often non-membership on
+full-binary `B₂` gate count, with `2 ^ O(n)`-length `NP` oracle queries).
+
+**Source-to-Lean mapping:**
+* `NSETH` is formalized via `CoNondetDecidableInExpTime (KSAT k) encCNF CNF.numVars (1 - ε)` on
+  native `MultiTapeTM` verifiers (`NondeterministicSETH.lean`).
+* `ValiantSPLinearSize (fullInterpretation (k := 2))` captures linear-size (`≤ c * (n + 1)`)
+  fan-in-`≤ 2` full-binary (`B₂`) circuits whose full wire DAG (inputs and gates, `wireEdges C`)
+  admits a not-necessarily-injective non-crossing level labeling (`IsValiantSPCircuit`).
+
+**Premise status.** `¬NSETH` follows from `Cslib.Complexity.CountingNativeEndpoint.not_SETH` and
+`SETH_of_NSETH` (via the non-peer-reviewed fast-counting chain for [OpenAI2026ETH]); this
+conditional implication itself does not depend on that root. -/
+theorem exists_mem_ENP_notMem_valiantSPLinearSize_of_not_NSETH (hnot : ¬NSETH) :
+    ∃ L ∈ ENP encBits, L ∉ ValiantSPLinearSize (fullInterpretation (k := 2)) :=
+  exists_mem_ENP_of_not_NSETH_of_sim
+    (fun L => L ∉ ValiantSPLinearSize (fullInterpretation (k := 2))) hnot
+    fun _H spec c_spec hr_le hH_iff hnotP _ε hε hKSAT =>
+      mem_NTIME_of_witness_mem_valiantSPLinearSize spec c_spec hr_le hH_iff
+        (not_not.mp hnotP) hε hKSAT
 
 end Cslib.Complexity

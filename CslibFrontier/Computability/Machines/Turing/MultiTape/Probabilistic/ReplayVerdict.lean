@@ -45,22 +45,27 @@ variable {k : ℕ} {State : Type} [Finite State] {α : Type} {enc : α ↪ List 
 coins `w`, and testing whether the output is `[true]`, is computable in linear time and linear space
 in the encoded pair `(a, w)`. -/
 theorem computableInO_decide_runClosedCoins (machine : MultiTapePTM k Bool State) :
-    ComputableInO (fun p : α × List Bool => decide (machine.runClosedCoins p.2 (enc p.1) = [true]))
+    ComputableInOWithOutput
+      (fun p : α × List Bool => decide (machine.runClosedCoins p.2 (enc p.1) = [true]))
       (encProd enc encBits) encBool (fun p => (encProd enc encBits p).length)
       (fun p => (encProd enc encBits p).length) := by
   -- replay the coins, then compare the output with `[true]`
-  have hswap : ComputableInO (fun p : α × List Bool => (p.2, enc p.1)) (encProd enc encBits)
+  have hswap :
+    ComputableInOWithOutput (fun p : α × List Bool => (p.2, enc p.1)) (encProd enc encBits)
       (encProd encBits encBits)
       (fun p => (encProd enc encBits p).length +
         ((encProd enc encBits p).length + (enc p.1).length))
       (fun p => (encProd enc encBits p).length +
         ((encProd enc encBits p).length + (enc p.1).length)) :=
-    (ComputableInO.snd enc encBits).prod
-      ((ComputableInO.of_eq (f := fun x : α => enc x) (encIn := enc) (encMid := encBits)
-        fun _ => rfl).comp (ComputableInO.fst enc encBits))
-  have hrun := (ComputableInO.of_linear (computableInDegree_runClosedCoins machine)).comp hswap
+    (ComputableInOWithOutput.snd enc encBits).prod
+      ((ComputableInOWithOutput.of_eq (f := fun x : α => enc x) (encIn := enc) (encMid := encBits)
+        fun _ => rfl).comp (ComputableInOWithOutput.fst enc encBits))
+  have hrun :=
+    (ComputableInOWithOutput.of_linear (computableInDegree_runClosedCoins machine)).comp hswap
   obtain ⟨cr, hcr⟩ := hrun.length_le_time
-  have heq := ComputableInO.eqWords.comp ((ComputableInO.const (encIn := encProd enc encBits)
+  have heq :=
+    ComputableInOWithOutput.eqWords.comp
+    ((ComputableInOWithOutput.const (encIn := encProd enc encBits)
     (encMid := encBits) [true]).prod hrun)
   have hfun : ((fun p : List Bool × List Bool => decide (p.1 = p.2)) ∘
       fun p : α × List Bool => ([true], ((fun q : List Bool × List Bool =>

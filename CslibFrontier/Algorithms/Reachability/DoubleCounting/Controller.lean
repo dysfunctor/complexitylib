@@ -23,7 +23,8 @@ The controller returns the first bad round, or tests the target after stabilizat
 In the list monad, each entry represents a successful replay, so the singleton equations in
 `runController_correct` account for multiplicity even when branches return equal values.
 Rejected replays contribute no list entries. The native `LogSpace.DoubleCounting` module
-certifies the binary update. Callback and branch-preserving native composition are tracked in #6747.
+certifies the binary update. Callback and branch-preserving native composition are completed in
+`Cslib.Complexity.NL_eq_UL`.
 
 See the checked caller in `CslibFrontierTests.LayeredDigraph`.
 -/

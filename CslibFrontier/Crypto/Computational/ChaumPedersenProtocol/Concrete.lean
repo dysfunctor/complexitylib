@@ -18,8 +18,10 @@ import CslibFrontier.Tactic.RealizePPT
 # Concrete security for the Chaum–Pedersen protocol
 
 This module specializes the concrete `Game.IndistinguishableWithin` and `Game.SuccWithin` security
-framework of `CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete` to the fair-coin
-Chaum–Pedersen Sigma protocol family `PrimeOrderGroupFamily.chaumPedersenProbFamily`:
+framework of `CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete` to
+`PrimeOrderGroupFamily.chaumPedersenProbFamily`. The honest prover uses fair coins for its
+commitment. The verifier draws exactly uniform challenges in the games below. In the extraction
+bound, the extractor instead samples challenges with fair coins and pays for the approximation.
 
 * **Concrete Attack Game 20.4 SHVZK under parallel repetition**:
   `indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition` establishes
@@ -36,12 +38,12 @@ Chaum–Pedersen Sigma protocol family `PrimeOrderGroupFamily.chaumPedersenProbF
   and separate extractor resource predicate `(WithinExt, mapRes)`) to
   `1 / F.order (d n) + 2 * (1 / 2) ^ n + √(ε_ext n (mapRes n r))` in `acceptanceGame`
   (`#4088`, `#5285`, `#5293`).
-* **Tightness, PPT witness, and non-vacuity refutation**: `chaumPedersenZeroProver` reads `(v, w)`
+* **Tightness and prover efficiency**: `chaumPedersenZeroProver` reads `(v, w)`
   from its encoded input statement word, guesses a fixed challenge tuple `c₀`, and responds `0` with
-  commitment `(-c₀ i j • v, -c₀ i j • w)` (`isPPT_chaumPedersenZeroProver`), achieving acceptance
-  probability at least `(1 / F.order (d n)) ^ (k n)` on every statement (including false DH
-  triples) and refuting any strictly smaller `Game.SuccWithin` bound
-  (`not_succWithin_acceptanceGame_chaumPedersenProb_lt`).
+  commitment `(-c₀ i j • v, -c₀ i j • w)`. It succeeds with probability at least
+  `(1 / F.order (d n)) ^ (k n)` on every statement, including false DH triples. This rules out
+  smaller bounds at budgets that admit the prover. Its PPT proof requires polynomial-time
+  computation of the repetition count and challenge schedule.
 
 ## Main definitions
 
@@ -76,7 +78,8 @@ variable (F : PrimeOrderGroupFamily)
 section ConcreteSHVZK
 
 /-- Concrete Attack Game 20.4 indistinguishability for `k`-fold parallel repetition of the
-fair-coin Chaum–Pedersen protocol `(F.chaumPedersenProbFamily i).parallelRepetition (k i.1)`
+Chaum–Pedersen protocol with a fair-coin prover
+`(F.chaumPedersenProbFamily i).parallelRepetition (k i.1)`
 against `parallelSimulator F.chaumPedersenSimulator (fun i => k i.1)`: advantage is at most
 `2 * (k n : ℝ≥0) * (1 / 2) ^ n`. -/
 theorem indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition
@@ -114,8 +117,8 @@ end ConcreteSHVZK
 section ConcreteSoundness
 
 /-- Concrete `Game.SuccWithin` soundness bound `(1 / F.order (d n)) ^ (k n)` for `k`-fold parallel
-fair-coin Chaum–Pedersen against `MaliciousProver` on any family of false Diffie–Hellman triples
-`(u n, v n, w n)`. -/
+Chaum–Pedersen with exactly uniform challenges against `MaliciousProver` on any family of false
+Diffie–Hellman triples `(u n, v n, w n)`. -/
 theorem succWithin_acceptanceGame_chaumPedersenProb_parallelRepetition {Resource : Type*}
     (k : ℕ → ℕ) (d : ℕ → F.Desc)
     {y : ∀ n, F.Carrier (d n) × F.Carrier (d n) × F.Carrier (d n)}
@@ -305,7 +308,7 @@ theorem le_succProbability_acceptanceGame_chaumPedersenZeroProver
 
 /-- Non-vacuity tightness refutation: for `ε n₀ r₀ < (1 / F.order (d n₀)) ^ (k n₀)` where
 `chaumPedersenZeroProver` is within `Within n₀ r₀`, `Game.SuccWithin` fails for `k`-fold
-parallel fair-coin Chaum–Pedersen. -/
+parallel Chaum–Pedersen with exactly uniform challenges. -/
 theorem not_succWithin_acceptanceGame_chaumPedersenProb_lt {Resource : Type*}
     (k : ℕ → ℕ) (d : ℕ → F.Desc)
     (y : ∀ n, F.Carrier (d n) × F.Carrier (d n) × F.Carrier (d n))

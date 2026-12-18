@@ -30,7 +30,8 @@ import Mathlib.Tactic.Ring
 # Flat-Point Bentley Multidimensional Dominance Engine
 
 Offline Bentley multidimensional red-blue dominance counting engine on flat worklists
-(`List DomPoint`), compiled to native `Turing.MultiTapeTM.ComputableInO` streaming radix-sort and
+(`List DomPoint`), compiled to native `Turing.MultiTapeTM.ComputableInOWithOutput` streaming
+radix-sort and
 median-split passes following the dominance-reduction method of [ImpagliazzoPaturiSchneider2013].
 
 ## Main definitions
@@ -53,7 +54,8 @@ median-split passes following the dominance-reduction method of [ImpagliazzoPatu
 * `Cslib.Algorithms.BentleyDominance.countLeafSorted_flatMap_range_eq_domPairCount`: leaf-tally
   exactness on grouped leaf streams.
 * `Cslib.Algorithms.BentleyDominance.computableInO_bentleyPass`,
-  `computableInO_countLeafSorted`: native `MultiTapeTM` `ComputableInO` bounds for one dominance
+  `computableInO_countLeafSorted`: native `MultiTapeTM` `ComputableInOWithOutput` bounds for one
+  dominance
   pass and the final leaf tally.
 * `Cslib.Algorithms.BentleyDominance.domPairCount_perm`, `domScore_reverse_map`,
   `length_le_totalPot`, `length_encDomPoint_le`, `length_encDomPassParams_le`: permutation,
@@ -1885,13 +1887,13 @@ private lemma encList_domPoint_linearPolyBox {D : ℕ} (hD : 1 ≤ D) :
 
 private theorem computableInO_computeRunLengths_box {ι : Type} {encIn : ι ↪ List Bool}
     {N W : ι → ℕ} {dP : ℕ} {ptsFn : ι → List DomPoint}
-    (hpts : ComputableInO ptsFn encIn (encList encDomPoint)
+    (hpts : ComputableInOWithOutput ptsFn encIn (encList encDomPoint)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dP)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dP))
     (hNsz : (fun x => Nat.size ((ptsFn x).length + 1)) ≼ W)
     (hpts_len : (fun x => (ptsFn x).length) ≼ N)
     (hpts_mem : ∃ c, ∀ x, ∀ p ∈ ptsFn x, (encDomPoint p).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => computeRunLengths (ptsFn x)) encIn
+    ∃ d, ComputableInOWithOutput (fun x => computeRunLengths (ptsFn x)) encIn
       (encList (encProd encNat encNat))
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d) := by
@@ -1943,7 +1945,7 @@ private theorem computableInO_computeRunLengths_box {ι : Type} {encIn : ι ↪ 
       enc_len [encRunLenState_apply, encRunLenStateFields, length_encNat_eq_size]
     dsimp only [lMaxSt]
     omega
-  obtain ⟨df, hsf⟩ := ComputableInO.streamFold Prod.fst Prod.snd (fun _ => rfl)
+  obtain ⟨df, hsf⟩ := ComputableInOWithOutput.streamFold Prod.fst Prod.snd (fun _ => rfl)
     computableInPolyTime_runLenNext computableInPolyTime_runLenEmit (fun q => hgo_emit q.1 q.2)
     (lMax := lMaxSt) (B := fun q => (q.2.length + 1) * (lMaxSt q + 1)) 7 hstate_le
     (fun q j hj => by
@@ -2061,17 +2063,18 @@ private lemma splitEmit_item_bound (tw : List ℤ) (st : SplitState) (x : Sum �
 private theorem computableInO_runSplitStream_box {ι : Type} {encIn : ι ↪ List Bool}
     {N W : ι → ℕ} {dT dM : ℕ}
     {twFn : ι → List ℤ} {mFn : ι → List (Sum ℕ DomPoint)}
-    (htw : ComputableInO twFn encIn (encList encIntBin)
+    (htw : ComputableInOWithOutput twFn encIn (encList encIntBin)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dT)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dT))
-    (hm : ComputableInO mFn encIn (encList (encSum encNat encDomPoint))
+    (hm : ComputableInOWithOutput mFn encIn (encList (encSum encNat encDomPoint))
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dM)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dM))
     (hNsz : (fun x => Nat.size ((mFn x).length + 1)) ≼ W)
     (htw_len : (fun x => (encList encIntBin (twFn x)).length) ≼ W)
     (hm_len : (fun x => (mFn x).length) ≼ N)
     (hm_mem : ∃ c, ∀ x, ∀ a ∈ mFn x, (encSum encNat encDomPoint a).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => runSplitStream (twFn x) (mFn x)) encIn (encList encDomPoint)
+    ∃ d,
+      ComputableInOWithOutput (fun x => runSplitStream (twFn x) (mFn x)) encIn (encList encDomPoint)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d) := by
   let encS := encProd (encList encIntBin) encSplitState
@@ -2132,7 +2135,7 @@ private theorem computableInO_runSplitStream_box {ι : Type} {encIn : ι ↪ Lis
       enc_len [encS, encSplitState_apply, encSplitStateFields, length_encNat_eq_size, h1a]
     dsimp only [lMaxS]
     omega
-  obtain ⟨df, hsf⟩ := ComputableInO.streamFold Prod.fst Prod.snd (fun _ => rfl)
+  obtain ⟨df, hsf⟩ := ComputableInOWithOutput.streamFold Prod.fst Prod.snd (fun _ => rfl)
     computableInPolyTime_splitNextPair computableInPolyTime_splitEmitPair hgo_emit
     (lMax := lMaxS) (B := fun q => (q.2.length + 1) * (lMaxS q + 1)) 1 hstate_le
     (fun q j hj => by
@@ -2181,12 +2184,12 @@ private lemma bCoord_le_encDomPassParams (par : DomPassParams) :
 
 private theorem weaken_passScaleBox {β : Type} {encOut : β ↪ List Bool}
     {f : DomPassParams × List DomPoint → β} {d : ℕ}
-    (hf : ComputableInO f (encProd encDomPassParams (encList encDomPoint)) encOut
+    (hf : ComputableInOWithOutput f (encProd encDomPassParams (encList encDomPoint)) encOut
       (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
         q.2.length (passScale q.1 q.2) d)
       (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
         q.2.length (passScale q.1 q.2) d)) :
-    ComputableInO f (encProd encDomPassParams (encList encDomPoint)) encOut
+    ComputableInOWithOutput f (encProd encDomPassParams (encList encDomPoint)) encOut
       (fun q => (q.2.length + 1) * (passScale q.1 q.2) ^ (max d 1))
       (fun q => (q.2.length + 1) * (passScale q.1 q.2) ^ (max d 1)) := by
   let D := max d 1
@@ -2218,17 +2221,17 @@ private theorem weaken_passScaleBox {β : Type} {encOut : β ↪ List Bool}
   exact hf.weaken hbound hbound
 
 private theorem computableInO_passParams_box :
-    ComputableInO (fun q : DomPassParams × List DomPoint => q.1)
+    ComputableInOWithOutput (fun q : DomPassParams × List DomPoint => q.1)
       (encProd encDomPassParams (encList encDomPoint)) encDomPassParams
       (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
         q.2.length (passScale q.1 q.2) 0)
       (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
         q.2.length (passScale q.1 q.2) 0) :=
-  (ComputableInO.fst encDomPassParams (encList encDomPoint)).weaken
+  (ComputableInOWithOutput.fst encDomPassParams (encList encDomPoint)).weaken
     BigOLe.linearPolyBox_base BigOLe.linearPolyBox_base
 
 private theorem computableInO_bentleySorted_box :
-    ∃ d, ComputableInO (fun q : DomPassParams × List DomPoint => bentleySorted q.1 q.2)
+    ∃ d, ComputableInOWithOutput (fun q : DomPassParams × List DomPoint => bentleySorted q.1 q.2)
       (encProd encDomPassParams (encList encDomPoint)) (encList encDomPoint)
       (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
         q.2.length (passScale q.1 q.2) d)
@@ -2238,11 +2241,11 @@ private theorem computableInO_bentleySorted_box :
   let E (q : DomPassParams × List DomPoint) := (encIn q).length
   let N (q : DomPassParams × List DomPoint) := q.2.length
   let W (q : DomPassParams × List DomPoint) := passScale q.1 q.2
-  have hpts_box : ComputableInO (fun q : DomPassParams × List DomPoint => q.2)
+  have hpts_box : ComputableInOWithOutput (fun q : DomPassParams × List DomPoint => q.2)
       encIn (encList encDomPoint)
       (fun q => linearPolyBox (E q) (N q) (W q) 0)
       (fun q => linearPolyBox (E q) (N q) (W q) 0) :=
-    (ComputableInO.snd encDomPassParams (encList encDomPoint)).weaken
+    (ComputableInOWithOutput.snd encDomPassParams (encList encDomPoint)).weaken
       BigOLe.linearPolyBox_base BigOLe.linearPolyBox_base
   obtain ⟨dk, hkeyed⟩ := computableInO_streamMapWith_box computableInO_passParams_box hpts_box
     computableInPolyTime_domSortKeyItem
@@ -2280,9 +2283,9 @@ private theorem computableInO_bentleySorted_box :
 
 private theorem computableInO_passField_box {β : Type} {encB : β ↪ List Bool}
     {f : DomPassParams → β}
-    (hf : ComputableInO f encDomPassParams encB (fun p => (encDomPassParams p).length)
+    (hf : ComputableInOWithOutput f encDomPassParams encB (fun p => (encDomPassParams p).length)
       (fun p => (encDomPassParams p).length)) :
-    ComputableInO (fun q : DomPassParams × List DomPoint => f q.1)
+    ComputableInOWithOutput (fun q : DomPassParams × List DomPoint => f q.1)
       (encProd encDomPassParams (encList encDomPoint)) encB
       (fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
         q.2.length (passScale q.1 q.2) 0)
@@ -2294,11 +2297,11 @@ private theorem computableInO_passField_box {β : Type} {encB : β ↪ List Bool
       fun q => linearPolyBox (encProd encDomPassParams (encList encDomPoint) q).length
         q.2.length (passScale q.1 q.2) 0 :=
     ⟨2, fun _ => by enc_len [linearPolyBox]⟩
-  (hf.comp (ComputableInO.fst encDomPassParams (encList encDomPoint))).weaken hw hw
+  (hf.comp (ComputableInOWithOutput.fst encDomPassParams (encList encDomPoint))).weaken hw hw
 
 /-- Native `MultiTapeTM` complexity of one complete `bentleyPass`. -/
 theorem computableInO_bentleyPass :
-    ∃ d, ComputableInO (fun q : DomPassParams × List DomPoint => bentleyPass q.1 q.2)
+    ∃ d, ComputableInOWithOutput (fun q : DomPassParams × List DomPoint => bentleyPass q.1 q.2)
       (encProd encDomPassParams (encList encDomPoint)) (encList encDomPoint)
       (fun q => (q.2.length + 1) * (passScale q.1 q.2) ^ d)
       (fun q => (q.2.length + 1) * (passScale q.1 q.2) ^ d) := by
@@ -2414,10 +2417,11 @@ private lemma leafTally_total_size_le {st : LeafTallyState} {len v : ℕ}
   have hlen := Nat.size_le_size (by omega : len ≤ len + 1)
   omega
 
-/-- Native `MultiTapeTM` complexity of `countLeafSorted` via `ComputableInO.streamFold_pair_final`.
+/-- Native `MultiTapeTM` complexity of `countLeafSorted` via
+`ComputableInOWithOutput.streamFold_pair_final`.
 -/
 theorem computableInO_countLeafSorted :
-    ∃ d, ComputableInO countLeafSorted (encList encDomPoint) encNat
+    ∃ d, ComputableInOWithOutput countLeafSorted (encList encDomPoint) encNat
       (fun pts => (pts.length + 1) *
         (listMax (fun p => (encDomPoint p).length) pts + Nat.size (pts.length + 1) + 1) ^ d)
       (fun pts => (pts.length + 1) *
@@ -2491,7 +2495,8 @@ theorem computableInO_countLeafSorted :
       enc_len [encLeafTallyState_apply, encLeafTallyStateFields, length_encNat_eq_size]
     dsimp only [lMaxL]
     omega
-  obtain ⟨D, hsf⟩ := ComputableInO.streamFold_pair_final hnext hfinish (lMax := lMaxL) hstate_le
+  obtain ⟨D, hsf⟩ :=
+    ComputableInOWithOutput.streamFold_pair_final hnext hfinish (lMax := lMaxL) hstate_le
     fun q j hj => by
       have := le_listMax (f := fun p => (encDomPoint p).length) (List.getElem_mem hj)
       dsimp only [lMaxL]

@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Variance
 import CslibFrontier.Probability.BitString.Rademacher
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # The Khintchine–Kahane inequality

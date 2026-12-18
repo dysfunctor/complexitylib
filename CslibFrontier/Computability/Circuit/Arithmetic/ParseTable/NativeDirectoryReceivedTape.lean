@@ -194,9 +194,12 @@ theorem slice_of_clean (fits : (ShrinkVertexStep.NativeChildSiteTape.tape M).ext
   refine List.ext_getElem (by rw [hlen, List.length_ofFn]) fun i hi hi' => ?_
   rw [List.getElem_ofFn]
   refine Eq.trans ?_ (congrFun hread _)
-  simp only [slice, List.getElem_take, List.getElem_drop, List.getElem_ofFn,
-    NativeMotifInput.Slice.read]
-  exact congrArg rec.2 (Fin.ext (by simp [slice_start_eq M clean e]))
+  simp only [slice, List.getElem_take, List.getElem_drop, List.getElem_ofFn]
+  erw [sliceBits_apply_of_lt]
+  · exact congrArg rec.2 (Fin.ext (by simp [slice_start_eq M clean e]))
+  · have hiw : i < M.width e := by simpa only [List.length_ofFn] using hi'
+    exact (Nat.add_lt_add_left hiw _).trans_le
+      ((ShrinkVertexStep.NativeChildSiteTape.tape M).slice e).endpoint
 
 /-- **The received list of a position at a clean tape** is the clean list of the received
 assignment. -/

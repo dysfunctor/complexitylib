@@ -67,7 +67,7 @@ $$\mathsf{MIP}_2 \subseteq \mathsf{MIP} \subseteq \mathsf{NEXP}.$$
    deterministic provers is accepted on more than half of the `2 ^ t` coin strings.
 4. **Upward translation from `NP` to `NEXP` (`preimage_mem_NTIME_of_mem_NP`,
    `preimage_pad_mem_NEXP`, `MIP_subset_NEXP`)**:
-   Composing the deterministic exponential-padding machine (`ComputableInO.unary_two_pow`)
+   Composing the deterministic exponential-padding machine (`ComputableInOWithOutput.unary_two_pow`)
    with the halting fair-coin certificate-verifier machine (`IsPPTOn.exists_halting_machine`) via
    `MultiTapePTM.comp` and converting to `MultiTapeNTM` via `MultiTapePTM.toNTM` places the
    unpadded language in `NEXP`.
@@ -809,7 +809,7 @@ variable {α : Type} (enc : α ↪ List Bool)
 is decidable in nondeterministic exponential time. -/
 theorem MIP_subset_NEXP : MIP enc ⊆ NEXP enc := by
   rintro A ⟨p, verifier, hV, hproto⟩
-  obtain ⟨_, k, Control, hfinControl, M, c, d, hreal⟩ := hV
+  obtain ⟨k, Control, hfinControl, M, c, d, hreal⟩ := hV.exists_halting_polyClock
   let f (n : ℕ) : ℕ := 32 * (p + n + c * (n + 1) ^ d + 1) ^ 2 + c * (n + 1) ^ d
   have hf : ComputableInPolyTime f encUnary encUnary := by fun_prop
   have hn : ∀ n, n ≤ f n := fun n => by
@@ -833,8 +833,9 @@ theorem MIP_subset_NEXP : MIP enc ⊆ NEXP enc := by
     constructor
     · intro ha
       obtain ⟨P, hP⟩ := hproto.complete a ha
-      have haccP := acceptProb_eq_sum M (by
-        simpa only [ProbOracleComp.runWith_eq_run_interpret] using hreal a)
+      have haccP := acceptProb_eq_sum M (fun S oracle s => by
+        rw [← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_map,
+          (hreal a S oracle s).1, ProbOracleComp.runWith_eq_run_interpret])
         (Prover.independent P)
       have hopt := MIP.exists_deterministic_prover_family
         (fun r : Fin t → Bool => coinProgram M t x (List.ofFn r))
@@ -896,8 +897,9 @@ theorem MIP_subset_NEXP : MIP enc ⊆ NEXP enc := by
       obtain ⟨D, hsum_le, hlt⟩ := MIP.exists_detProver_of_checkCert M hcheck
       by_contra ha
       have hsound := hproto.sound a ha (fun i => (D i).toProver)
-      have haccD := acceptProb_eq_sum M (by
-        simpa only [ProbOracleComp.runWith_eq_run_interpret] using hreal a)
+      have haccD := acceptProb_eq_sum M (fun S oracle s => by
+        rw [← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_map,
+          (hreal a S oracle s).1, ProbOracleComp.runWith_eq_run_interpret])
         (Prover.independent fun i => (D i).toProver)
       have hineq : (cert.length : ℝ≥0∞) / (2 ^ t : ℕ) ≤ (1 / 3 : ℝ≥0∞) := by
         calc (cert.length : ℝ≥0∞) / (2 ^ t : ℕ)

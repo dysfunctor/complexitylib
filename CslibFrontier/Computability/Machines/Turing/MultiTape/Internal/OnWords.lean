@@ -215,9 +215,9 @@ public theorem Transducer.transformsWordsAt_projectWorkWord {k : ℕ} {Symbol Q 
 `tapes` work words hold their respective results; the extra scratch tapes are blank
 at the end. Every head is reset, no output is emitted, and the total cost is linear
 in the common bound for the individual computations. -/
-public theorem ComputableInO.exists_loadWorkWords {α : Type} {tapes : ℕ}
+public theorem ComputableInOWithOutput.exists_loadWorkWords {α : Type} {tapes : ℕ}
     {enc : α ↪ List Bool} {word : Fin tapes → α → List Bool} {B : α → ℕ}
-    (hword : ∀ i, ComputableInO (word i) enc encBits B B) :
+    (hword : ∀ i, ComputableInOWithOutput (word i) enc encBits B B) :
     ∃ (scratch C : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM (tapes + scratch) Bool Q),
       ∀ a, TransformsTapes tm (fun input ws => input = enc a ∧ ws = fun _ => [])
         (fun _ _ ws out => ws = Fin.append (fun i => word i a) (fun _ => []) ∧ out = [])

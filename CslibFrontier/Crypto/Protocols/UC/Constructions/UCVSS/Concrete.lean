@@ -35,7 +35,7 @@ call-bounded, static-corruption, pull-only UC execution model (`ConcreteCalls.le
 ## Model and scope
 
 * **Statistical, call-bounded port model (`#6043`, `#11047`).** Participants have unbounded local
-  computation; computational polynomial-time execution remains open in `#6043` and `#11047`.
+  computation; computational polynomial-time execution remains open in `#11047`.
   Corruptions `C : Finset (Fin n)` are static, party counts `n` and single-session structure are
   fixed, and message delivery is pull-only.
 * **Constant `1 / 2` separation against `fvssHiding`:** because `vssProtocol` publicly broadcasts

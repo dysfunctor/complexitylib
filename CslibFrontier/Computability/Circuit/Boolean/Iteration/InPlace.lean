@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
 import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 
 /-!
 # In-place multi-head machines

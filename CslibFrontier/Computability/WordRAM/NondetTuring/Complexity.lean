@@ -13,18 +13,21 @@ import CslibFrontier.Computability.WordRAM.Native
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 
 /-!
-# Quasilinear `MultiTapeTM.ComputableInO` verifier bounds
+# Quasilinear `MultiTapeTM.ComputableInOWithOutput` verifier bounds
 
 Assembles the memory-event emission, LSB radix sort, and sorted consistency scan stages on top of
-`NondetTuring.CoreQuery` to prove unconditional quasilinear `MultiTapeTM.ComputableInO` time and
+`NondetTuring.CoreQuery` to prove unconditional quasilinear `MultiTapeTM.ComputableInOWithOutput`
+time and
 space bounds for `verifyAdditiveExec` and `verifyAdditiveExecList` on every certificate (valid or
 malformed).
 
 ## Main results
 
-* `Cslib.WordRAM.computableInO_verifyAdditiveExec`: unconditional quasilinear `ComputableInO` bound
+* `Cslib.WordRAM.computableInO_verifyAdditiveExec`: unconditional quasilinear
+  `ComputableInOWithOutput` bound
   for scalar-output verification.
-* `Cslib.WordRAM.computableInO_verifyAdditiveExecList`: unconditional quasilinear `ComputableInO`
+* `Cslib.WordRAM.computableInO_verifyAdditiveExecList`: unconditional quasilinear
+  `ComputableInOWithOutput`
   bound for list-output verification.
 -/
 
@@ -38,7 +41,7 @@ open Turing.MultiTapeTM (encBits encBool encNat encUnary encProd encList radixSo
   encUnary_apply length_padBits padBits_polyTime)
 
 private abbrev TMCompO {α β : Type*} (f : α → β) (encA : α ↪ List Bool) (encB : β ↪ List Bool)
-    (T S : α → ℕ) : Prop := MultiTapeTM.ComputableInO f encA encB T S
+    (T S : α → ℕ) : Prop := MultiTapeTM.ComputableInOWithOutput f encA encB T S
 
 private abbrev TMPoly {α β : Type*} (f : α → β) (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
     Prop := MultiTapeTM.ComputableInPolyTime f encA encB
@@ -542,7 +545,7 @@ private theorem core_allMemEvents_inO {r : ℕ} (p : Program .additive r) {Dl : 
 private theorem computableInO_verifyAdditiveCore {r : ℕ} (p : Program .additive r) :
     ∃ d, CoreComp (fun qc =>
         verifyAdditiveCore p qc.1.w qc.1.input qc.1.stepBound qc.1.outSpec qc.2) encBool d := by
-  have hq := MultiTapeTM.ComputableInO.fst encCoreQuery encBits
+  have hq := MultiTapeTM.ComputableInOWithOutput.fst encCoreQuery encBits
   have hout0 := encCoreQuery_outSpec_inO.comp_linear hq
   obtain ⟨Dct, hDct2, hpfW, hsafeSnapsW, hhaltW, hsafeSnaps_len, hsafeSnaps_elem, hv_len⟩ :=
     core_pre_snaps_halt p
@@ -550,12 +553,15 @@ private theorem computableInO_verifyAdditiveCore {r : ℕ} (p : Program .additiv
   have hinp := core_of_linear (encCoreQuery_input_inO.comp_linear hq) hDct2
   have hsb := core_of_linear (encCoreQuery_stepBound_inO.comp_linear hq) hDct2
   have hisLeft := core_of_linear
-    ((MultiTapeTM.ComputableInO.isLeft_deg encNat (encList encNat)).inO_one.comp_linear hout0) hDct2
-  have houtVal := core_of_linear (MultiTapeTM.ComputableInO.optionGetD 0
-    ((MultiTapeTM.ComputableInO.getLeft? encNat (encList encNat)).comp_linear hout0)) hDct2
-  have houtList := core_of_linear (MultiTapeTM.ComputableInO.optionGetD ([] : List ℕ)
-    ((MultiTapeTM.ComputableInO.getRight? encNat (encList encNat)).comp_linear hout0)) hDct2
-  have hvW := MultiTapeTM.ComputableInO.optionGetD 0 hhaltW
+    ((MultiTapeTM.ComputableInOWithOutput.isLeft_deg encNat (encList encNat)).inO_one.comp_linear
+      hout0) hDct2
+  have houtVal := core_of_linear (MultiTapeTM.ComputableInOWithOutput.optionGetD 0
+    ((MultiTapeTM.ComputableInOWithOutput.getLeft? encNat (encList encNat)).comp_linear hout0))
+      hDct2
+  have houtList := core_of_linear (MultiTapeTM.ComputableInOWithOutput.optionGetD ([] : List ℕ)
+    ((MultiTapeTM.ComputableInOWithOutput.getRight? encNat (encList encNat)).comp_linear hout0))
+      hDct2
+  have hvW := MultiTapeTM.ComputableInOWithOutput.optionGetD 0 hhaltW
   have hol_len : ∀ qc : CoreIn,
       (qc.1.outSpec.getRight?.getD []).length + 1 ≤ coreN qc := fun ⟨⟨_, _, _, os⟩, _⟩ => by
     cases os <;> simp [outSpecLen, coreN]
@@ -613,7 +619,7 @@ private theorem computableInO_verifyAdditiveCore {r : ℕ} (p : Program .additiv
   have hcf := core_const (encA := encBool) false hDf2
   have hfull := core_ite hDf2 (core_lift hDctF hpfW)
     (core_ite hDf2 (core_lift (by omega) hfitIn0)
-      (core_ite hDf2 (core_lift hDctF (MultiTapeTM.ComputableInO.optionIsSome hhaltW))
+      (core_ite hDf2 (core_lift hDctF (MultiTapeTM.ComputableInOWithOutput.optionIsSome hhaltW))
         (core_ite hDf2 (core_lift hDctF hisLeft)
           (core_ite hDf2 (core_lift (by omega) hleftCond0) hsortAll hcf)
           (core_ite hDf2 (core_lift (by omega) hrightCond0) hsortAll hcf)) hcf) hcf) hcf
@@ -660,7 +666,7 @@ every certificate `cert : List Bool` (valid or malformed) in time and space
 `O(|cert| · (log(w + stepBound + 2))^d + (|input| + stepBound + 1) · (w + maxBits(input) +
 |outVal| + log(|input| + stepBound + 2))^d)`. -/
 public theorem computableInO_verifyAdditiveExec {r : ℕ} (p : Program .additive r) :
-    ∃ d, MultiTapeTM.ComputableInO
+    ∃ d, MultiTapeTM.ComputableInOWithOutput
       (fun qc : AdditiveExecQuery × List Bool => verifyAdditiveExec p qc.1 qc.2)
       encAdditiveExecQueryCert encBool
       (fun qc => qc.2.length * (Nat.size (qc.1.w + qc.1.stepBound + 1) + 1) ^ d +
@@ -671,16 +677,17 @@ public theorem computableInO_verifyAdditiveExec {r : ℕ} (p : Program .additive
         (qc.1.input.length + qc.1.stepBound + 1) *
           (qc.1.w + listMax (fun x => (encNat x).length) qc.1.input + (encNat qc.1.outVal).length +
             Nat.size (qc.1.input.length + qc.1.stepBound + 1) + 1) ^ d) := by
-  have hq := MultiTapeTM.ComputableInO.fst encAdditiveExecQuery encBits
+  have hq := MultiTapeTM.ComputableInOWithOutput.fst encAdditiveExecQuery encBits
   obtain ⟨d, h⟩ := core_of_query_inO p
     (fun qc : AdditiveExecQuery × List Bool =>
       (⟨qc.1.w, qc.1.input, qc.1.stepBound, .inl qc.1.outVal⟩, qc.2))
     (((encCoreQuery_mk_inO (encAdditiveExecQuery_w_inO.comp_linear hq)
       (encAdditiveExecQuery_input_inO.comp_linear hq)
       (encAdditiveExecQuery_stepBound_inO.comp_linear hq)
-      ((MultiTapeTM.ComputableInO.inl encNat (encList encNat)).comp_linear
+      ((MultiTapeTM.ComputableInOWithOutput.inl encNat (encList encNat)).comp_linear
         (encAdditiveExecQuery_outVal_inO.comp_linear hq))).prod
-      (MultiTapeTM.ComputableInO.snd encAdditiveExecQuery encBits)).weaken_same 8 fun _ => by omega)
+      (MultiTapeTM.ComputableInOWithOutput.snd encAdditiveExecQuery encBits)).weaken_same 8 fun _ =>
+        by omega)
     (fun qc => by
       simp only [length_encProd, encAdditiveExecQuery_apply, encAdditiveExecQueryFields,
         encCoreQuery_apply, encCoreQueryFields, MultiTapeTM.encSum_inl, List.length_cons]
@@ -694,7 +701,7 @@ public theorem computableInO_verifyAdditiveExec {r : ℕ} (p : Program .additive
 every certificate `cert : List Bool` (valid or malformed) in time and space linear in
 `|cert| + |input| + |outList| + stepBound + 1` times `poly(w, maxBits, log(N))`. -/
 public theorem computableInO_verifyAdditiveExecList {r : ℕ} (p : Program .additive r) :
-    ∃ d, MultiTapeTM.ComputableInO
+    ∃ d, MultiTapeTM.ComputableInOWithOutput
       (fun qc : AdditiveExecListQuery × List Bool => verifyAdditiveExecList p qc.1 qc.2)
       encAdditiveExecListQueryCert encBool
       (fun qc => qc.2.length * (Nat.size (qc.1.w + qc.1.stepBound + 1) + 1) ^ d +
@@ -707,16 +714,17 @@ public theorem computableInO_verifyAdditiveExecList {r : ℕ} (p : Program .addi
           (qc.1.w + listMax (fun x => (encNat x).length) qc.1.input +
             listMax (fun x => (encNat x).length) qc.1.outList +
             Nat.size (qc.1.input.length + qc.1.outList.length + qc.1.stepBound + 1) + 1) ^ d) := by
-  have hq := MultiTapeTM.ComputableInO.fst encAdditiveExecListQuery encBits
+  have hq := MultiTapeTM.ComputableInOWithOutput.fst encAdditiveExecListQuery encBits
   obtain ⟨d, h⟩ := core_of_query_inO p
     (fun qc : AdditiveExecListQuery × List Bool =>
       (⟨qc.1.w, qc.1.input, qc.1.stepBound, .inr qc.1.outList⟩, qc.2))
     (((encCoreQuery_mk_inO (encAdditiveExecListQuery_w_inO.comp_linear hq)
       (encAdditiveExecListQuery_input_inO.comp_linear hq)
       (encAdditiveExecListQuery_stepBound_inO.comp_linear hq)
-      ((MultiTapeTM.ComputableInO.inr encNat (encList encNat)).comp_linear
+      ((MultiTapeTM.ComputableInOWithOutput.inr encNat (encList encNat)).comp_linear
         (encAdditiveExecListQuery_outList_inO.comp_linear hq))).prod
-      (MultiTapeTM.ComputableInO.snd encAdditiveExecListQuery encBits)).weaken_same 8 fun _ => by
+      (MultiTapeTM.ComputableInOWithOutput.snd encAdditiveExecListQuery encBits)).weaken_same 8
+        fun _ => by
         omega)
     (fun qc => by
       simp only [length_encProd, encAdditiveExecListQuery_apply, encAdditiveExecListQueryFields,

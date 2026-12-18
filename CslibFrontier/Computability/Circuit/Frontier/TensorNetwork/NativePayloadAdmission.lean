@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePayloadColumns
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeLayoutScore
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
@@ -58,7 +59,7 @@ private def EnergyArgs (old : Demand → ℕ) (pos neg den A : ℕ) (x : Data 24
 
 private theorem compare_exec {w p pos neg den A : ℕ} (old : Demand → ℕ) (width : Supply → ℕ)
     (x : Data 24) (ptrAt : x.regs result = p) (args : EnergyArgs old pos neg den A x)
-    (row : ∀ j : Fin 8, x.mem (p + j.val) = width (NativeAdmission.supplyOrder j))
+    (row : ∀ j : Fin 8, x.mem (p + j.val) = width (supplyOrder j))
     (room : Fits w (p + 8)) (hd : 0 < den) (big : Fits w 80) (df : Fits w (demandScore old))
     (sf : ∀ b, Fits w (layoutScore b width))
     (lf : Fits w (31 * den * (layoutScore true width + layoutScore false width) +
@@ -83,7 +84,7 @@ private theorem compare_exec {w p pos neg den A : ℕ} (old : Demand → ℕ) (w
     ((highSame 16).trans divisor) ((highSame 17).trans allowance) hd big df lf rf
   obtain ⟨y, test, ⟨ym, answer⟩, _⟩ := ExecWithin.rename_post (Fin.natAdd_injective 14 10) energy
   exact ⟨y, prep.seq (scan.seq (transfer.seq test)), ym.trans sm,
-    answer.trans (congrArg Bool.toNat (energyCheck_eq pos neg den A hd old width).symm)⟩
+    answer.trans (congrArg Bool.toNat (energyCheck_eq_admitsWidths hd old width).symm)⟩
 
 /-- Decide legality on arbitrary word-sized guesses. The width and score budgets depend only on
 the public rectangle and demand lengths. The eight emitted widths are available to later stages. -/
@@ -135,7 +136,7 @@ theorem exec {w input output pos neg den A u power bound : ℕ} (old : Demand �
   · have ok := accepted.mp pass
     let width := announcedWidth u power words
     have bounded (e : Supply) : width e ≤ W := Nat.add_le_add_left (ok _) _
-    have cols (j : Fin 8) : z.mem (output + j.val) = width (NativeAdmission.supplyOrder j) := by
+    have cols (j : Fin 8) : z.mem (output + j.val) = width (supplyOrder j) := by
       apply (row j).trans
       change u * power + (if words j ≤ u * bound then words j else 0) = _
       simp [width, announcedWidth, ok j]

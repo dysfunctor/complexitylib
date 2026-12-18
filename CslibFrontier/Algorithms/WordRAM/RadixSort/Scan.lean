@@ -79,8 +79,9 @@ def body : Code .standard 16 := ram[
 def code : Code .standard 16 := ram[ idx ← #0; while idx < len do [ ⟪body⟫ ] ]
 
 /-- Append a stable digit-selected subsequence in `11n+3` instructions. The destination has
-capacity `n`; source and destination blocks are disjoint, in either order. The caller's existing
-destination prefix is retained. Only destination cells may change. -/
+capacity `n`; source and destination blocks are disjoint, in either order. All input words, the
+bit index `b`, selected tag `t`, constant `2`, and both one-past-end addresses must fit in `w`
+bits. The caller's existing destination prefix is retained. Only destination cells may change. -/
 theorem exec {w s d b t : ℕ} (xs acc : List ℕ) (x : Data 16)
     (hn : x.regs len = xs.length) (hs : x.regs src = s) (hd : x.regs dst = d)
     (hb : x.regs bit = b) (ht : x.regs tag = t)
@@ -89,7 +90,8 @@ theorem exec {w s d b t : ℕ} (xs acc : List ℕ) (x : Data 16)
     (hwords : ∀ v ∈ xs, Fits w v)
     (hcap : (acc ++ select b t xs).length ≤ xs.length)
     (hdisj : s + xs.length ≤ d ∨ d + xs.length ≤ s)
-    (hsfit : Fits w (s + xs.length)) (hdfit : Fits w (d + xs.length)) :
+    (hsfit : Fits w (s + xs.length)) (hdfit : Fits w (d + xs.length))
+    (_hbfit : Fits w b) (_htfit : Fits w t) (_h2fit : Fits w 2) :
     ∃ y, ExecWithin w code x y (11 * xs.length + 3) ∧
       Block.HoldsList d (acc ++ select b t xs) y.mem ∧
       Block.HoldsList s xs y.mem ∧

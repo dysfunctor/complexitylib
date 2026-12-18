@@ -27,7 +27,7 @@ import Mathlib.Tactic.Ring
 
 Constructs a streaming `StepMachine` reduction from any `A ∈ NTIME encBits id` to `ThreeSAT`
 (`encCNF`) in quasilinear time `O((n + 2) * (log₂ (n + 2) + 1)^d)` and polylogarithmic workspace
-`O((log₂ (n + 2) + 1)^d)` (`ComputableInBigO`, with uncharged write-only output tape), outputting
+`O((log₂ (n + 2) + 1)^d)` (`ComputableInO`, with uncharged write-only output tape), outputting
 constant-width Bitonic-trace 3-CNF formulas (every clause of exact length `3`) of encoded length
 `O((n + 2) * (log₂ (n + 2) + 1)^4)`.
 
@@ -54,7 +54,7 @@ For `MultiTapeTM` `SAT` time–space lower bounds, see
 
 ## Main results
 
-* `Cslib.Complexity.TimeSpace.LinTable.computableInBigO_formula`: streaming `ComputableInBigO`
+* `Cslib.Complexity.TimeSpace.LinTable.computableInO_formula`: streaming `ComputableInO`
   implementation of `LinTable.formula` in quasilinear time `O((n + 2) * (log₂ (n + 2) + 1)^d)`
   and polylogarithmic workspace `O((log₂ (n + 2) + 1)^d)` (with uncharged write-only output tape).
 * `Cslib.Complexity.exists_quasilinear_polylogSpace_reduce_ThreeSAT`: every
@@ -419,15 +419,15 @@ private theorem emitter_state_len_le (tbl : LinTable) :
   nlinarith [show 1 ≤ L by omega]
 
 /-- Any `tbl : LinTable` has its `formula` map computable in quasilinear time and polylogarithmic
-workspace (`ComputableInBigO`, with uncharged write-only output tape). -/
-theorem TimeSpace.LinTable.computableInBigO_formula (tbl : LinTable) :
-    ∃ d : ℕ, ComputableInBigO tbl.formula encBits encCNF
+workspace (`ComputableInO`, with uncharged write-only output tape). -/
+theorem TimeSpace.LinTable.computableInO_formula (tbl : LinTable) :
+    ∃ d : ℕ, ComputableInO tbl.formula encBits encCNF
       (fun x => (x.length + 2) * (Nat.log2 (x.length + 2) + 1) ^ d)
       (fun x => (Nat.log2 (x.length + 2) + 1) ^ d) := by
   obtain ⟨d₀, hcert⟩ := emitterMachine_resourceCertificate tbl
   obtain ⟨K, hK⟩ := emitter_state_len_le tbl
   obtain ⟨Cr, hCr⟩ := tbl.exists_numIndepClauses_le
-  have hcomp := hcert.computableInBigO (encIn := encBits) (encOut := encCNF) tbl.formula
+  have hcomp := hcert.computableInO (encIn := encBits) (encOut := encCNF) tbl.formula
     (emitterRounds tbl) (emitter_haltsAt tbl) (fun x => (emitter_finish tbl x).2.symm)
     (tMax := fun x => (K * (Nat.log2 (x.length + 2) + 1)) ^ d₀)
     (sMax := fun x => (K * (Nat.log2 (x.length + 2) + 1)) ^ d₀)
@@ -462,7 +462,7 @@ theorem TimeSpace.LinTable.computableInBigO_formula (tbl : LinTable) :
 every language `A ∈ NTIME encBits id` (sequential `MultiTapeNTM`) reduces to `ThreeSAT` (`encCNF`,
 with every clause of exact length `3`) via a function `f : List Bool → CNF ℕ` computable in
 quasilinear time `O((n + 2) * (log₂ (n + 2) + 1)^d)` and polylogarithmic workspace
-`O((log₂ (n + 2) + 1)^d)` (`ComputableInBigO`, with uncharged write-only output tape), with
+`O((log₂ (n + 2) + 1)^d)` (`ComputableInO`, with uncharged write-only output tape), with
 encoded formula length `|encCNF (f x)| ≤ c * (|x| + 2) * (log₂ (|x| + 2) + 1)^4`.
 
 This is a sequential multi-tape streaming step after [van Melkebeek, Lemma 2.2][VanMelkebeek2007]
@@ -473,13 +473,13 @@ theorem exists_quasilinear_polylogSpace_reduce_ThreeSAT {A : Set (List Bool)}
     ∃ (f : List Bool → CNF ℕ) (c d : ℕ),
       (∀ x, x ∈ A ↔ f x ∈ ThreeSAT) ∧
       (∀ x, ∀ cl ∈ f x, cl.length = 3) ∧
-      ComputableInBigO f encBits encCNF
+      ComputableInO f encBits encCNF
         (fun x => (x.length + 2) * (Nat.log2 (x.length + 2) + 1) ^ d)
         (fun x => (Nat.log2 (x.length + 2) + 1) ^ d) ∧
       (∀ x, (encCNF (f x)).length ≤
         c * (x.length + 2) * (Nat.log2 (x.length + 2) + 1) ^ 4) := by
   obtain ⟨tbl, hiff⟩ := exists_linTable_of_mem_NTIME_id hA
-  obtain ⟨d, hcomp⟩ := tbl.computableInBigO_formula
+  obtain ⟨d, hcomp⟩ := tbl.computableInO_formula
   obtain ⟨c, hlen⟩ := tbl.exists_length_encCNF_formula_le
   exact ⟨tbl.formula, c, d, hiff,
     fun x _ hc => tbl.length_eq_three_of_mem_formula x hc, hcomp, hlen⟩

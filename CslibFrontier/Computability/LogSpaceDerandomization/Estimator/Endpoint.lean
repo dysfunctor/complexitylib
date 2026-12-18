@@ -36,7 +36,8 @@ this estimator with fixed tolerances.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation
 open scoped BigOperators
@@ -220,4 +221,4 @@ theorem exists_start_estimate (HP : FourthRootHierarchyParams 16 1 16 32 8) :
   rw [div_le_iff₀ hcard] at hfin
   exact (Nat.cast_le.2 hsub).trans hfin
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

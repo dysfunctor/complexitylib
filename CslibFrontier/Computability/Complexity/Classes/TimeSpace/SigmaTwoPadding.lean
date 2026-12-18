@@ -29,7 +29,8 @@ upward by any multiplier `k` with zero degree loss:
 
 Unlike `Cslib.Complexity.NTIME_pow_mul_subset_of_subset`, `Σ₂TIME` accepts every certificate length
 above its threshold, and linear-time binary length guards (`ComputableInPolyTime.natPair_inO`)
-together with linear-time binary-to-unary padding (`ComputableInO.natToUnary`) preserve the degree
+together with linear-time binary-to-unary padding (`ComputableInOWithOutput.natToUnary`) preserve
+the degree
 exactly for all `a ≥ 1` (with padding valid for all `b, k : ℕ` and unpadding at degree
 `max (a * k) k` for all `a : ℕ` and `k ≥ 1`). Iterating this transfer collapses every polynomial
 degree `Σ₂TIME((n + 1) ^ d)` down to a fixed degree; combined with a deterministic simulation
@@ -65,20 +66,23 @@ theorem polynomialPadded_mem_SigmaTwoTIME {A : Set (List Bool)} {b k : ℕ}
     if guard p.1 then V (undelimit p.1, p.2) else false
   have hle : ComputableInPolyTime (fun p : ℕ × ℕ => decide ((p.1 + 1) ^ k ≤ p.2))
       (encProd encNat encNat) encBool := by fun_prop
-  have hguard : ComputableInO guard encBits encBool (fun x => x.length) (fun x => x.length) := by
-    have hlens := (ComputableInO.lengthNat.comp (ComputableInO.undelimit' .id')).prod
-      ComputableInO.lengthNat
+  have hguard :
+    ComputableInOWithOutput guard encBits encBool (fun x => x.length) (fun x => x.length) := by
+    have hlens :=
+      (ComputableInOWithOutput.lengthNat.comp (ComputableInOWithOutput.undelimit' .id')).prod
+      ComputableInOWithOutput.lengthNat
     refine (hle.natPair_inO.comp hlens).mono 5 (fun x => ?_) fun x => ?_
     all_goals
       have := length_undelimit_le x
       simp only [Function.comp_apply, encBits_apply]
       omega
-  have hfst := ComputableInO.fst encBits (encProd encBits encBits)
-  have hsnd := ComputableInO.snd encBits (encProd encBits encBits)
-  have hV' : ComputableInO V' (encCertTriple encBits) encBool
+  have hfst := ComputableInOWithOutput.fst encBits (encProd encBits encBits)
+  have hsnd := ComputableInOWithOutput.snd encBits (encProd encBits encBits)
+  have hV' : ComputableInOWithOutput V' (encCertTriple encBits) encBool
       (fun p => (encCertTriple encBits p).length) (fun p => (encCertTriple encBits p).length) := by
-    have hraw := (hguard.comp hfst).ite (hV.comp ((ComputableInO.undelimit' hfst).prod hsnd))
-      (ComputableInO.const (encIn := encCertTriple encBits) (encMid := encBool) false)
+    have hraw :=
+      (hguard.comp hfst).ite (hV.comp ((ComputableInOWithOutput.undelimit' hfst).prod hsnd))
+      (ComputableInOWithOutput.const (encIn := encCertTriple encBits) (encMid := encBool) false)
     refine hraw.mono 8 (fun p => ?_) fun p => ?_
     all_goals
       have := length_undelimit_le p.1
@@ -123,21 +127,24 @@ theorem mem_SigmaTwoTIME_of_polynomialPadded_mem {A : Set (List Bool)} {a k : �
       _ = 3 ^ a * (y.length + 1) ^ (a * k) := by rw [mul_pow, ← pow_mul, Nat.mul_comm k a]
       _ ≤ 3 ^ a * (y.length + 1) ^ d :=
           Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _))
-  have hpad : ComputableInO pad encBits encBits
+  have hpad : ComputableInOWithOutput pad encBits encBits
       (fun y => (y.length + 1) ^ k) (fun y => (y.length + 1) ^ k) := by
     have hpow : ComputableInPolyTime (fun n : ℕ => (n + 1) ^ k) encNat encNat :=
       ComputableInPolyTime.binary_pow' (by fun_prop) (.const k)
-    have hrep : ComputableInO (fun y : List Bool => List.replicate ((y.length + 1) ^ k) true)
+    have hrep :
+      ComputableInOWithOutput (fun y : List Bool => List.replicate ((y.length + 1) ^ k) true)
         encBits encBits _ _ :=
-      (ComputableInO.natToUnary.comp (hpow.nat_inO.comp ComputableInO.lengthNat)).of_enc_eq
+      (ComputableInOWithOutput.natToUnary.comp
+        (hpow.nat_inO.comp ComputableInOWithOutput.lengthNat)).of_enc_eq
         fun _ => rfl
-    refine ((ComputableInO.delimit' .id').bitsAppend' hrep).mono 6 (fun y => ?_) fun y => ?_
+    refine ((ComputableInOWithOutput.delimit' .id').bitsAppend' hrep).mono 6 (fun y => ?_) fun y =>
+      ?_
     all_goals
       have h1 : y.length + 1 ≤ (y.length + 1) ^ k := Nat.le_self_pow (by omega) _
       simp only [Function.comp_apply, encBits_apply]
       omega
-  have hfst := ComputableInO.fst encBits (encProd encBits encBits)
-  have hsnd := ComputableInO.snd encBits (encProd encBits encBits)
+  have hfst := ComputableInOWithOutput.fst encBits (encProd encBits encBits)
+  have hsnd := ComputableInOWithOutput.snd encBits (encProd encBits encBits)
   have hV' := hV.comp ((hpad.comp hfst).prod hsnd)
   let c' : ℕ := c * 3 ^ a + c + 3
   refine mem_SigmaTwoTIME_of_time_le (V := V') (c := c') (K := 64) hV'

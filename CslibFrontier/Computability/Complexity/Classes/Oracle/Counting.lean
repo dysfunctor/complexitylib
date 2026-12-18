@@ -66,7 +66,7 @@ is in it, by a program making one query
 
 namespace Cslib.Complexity
 
-open Probability Turing.MultiTapeTM
+open Turing.MultiTapeTM
 
 variable {α β : Type}
 

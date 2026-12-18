@@ -262,7 +262,7 @@ theorem output_hits {n s N e H : ℕ} (hs : 1 ≤ s)
     (hM : (2 * s + 1) * (2 * (n + 1) ^ 3 * (2 * s + 1)) < CyclotomicRing.dimension e)
     (hH : (s + 2) * (3 * (2 * s + 1) * (CyclotomicRing.dimension e) ^ 2) < H) :
     Hits s (output n N e H) := by
-  intro f hf _ha hnz
+  intro f hf hnz
   have hb := condition_degree hs f hf (N := N) (e := e)
   obtain ⟨x, hx⟩ := integer_grid (conditions N e f)
     (condition_nonzero hs f hf hnz hN hMN hM) _ H hb.2 (lt_of_le_of_lt (Nat.mul_le_mul_right _

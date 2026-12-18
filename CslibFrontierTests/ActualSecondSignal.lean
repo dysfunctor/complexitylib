@@ -14,9 +14,10 @@ import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Ac
 /-! Finite raw-sample clients, completed-raw preparation wiring, and two-signal edges. -/
 set_option linter.privateModule false
 
-open Finset Cslib Cslib.Probability Cslib.RowCompression Matrix Matrix.HierarchyParams
-open Matrix.HierarchyParams.H4RankEnvironment
-open Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Finset Cslib Cslib.Probability Cslib.RowCompression Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
 open scoped BigOperators
 noncomputable section
 attribute [local instance] Classical.propDecidable

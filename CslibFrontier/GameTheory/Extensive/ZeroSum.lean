@@ -14,8 +14,6 @@ public import Mathlib.Order.ConditionallyCompleteLattice.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Zero-sum extensive-form games, sparse sequence form, minimax duality, and subgame perfection

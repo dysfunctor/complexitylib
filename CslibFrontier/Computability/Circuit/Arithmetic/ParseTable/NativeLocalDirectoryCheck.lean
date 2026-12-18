@@ -532,7 +532,7 @@ theorem exec {w : ℕ} (tabBase : ℕ) (stages : List (ℕ × ℕ))
       x.mem (tabBase + 2 * k.val) = stages[k.val].1 ∧
       x.mem (tabBase + 2 * k.val + 1) = stages[k.val].2)
     (hRows : ∀ (k : Fin stages.length) (i : Fin stages[k.val].2) (j : Fin 8),
-      x.mem (stages[k.val].1 + 8 * i.val + j.val) = widths k i (NativeAdmission.supplyOrder j))
+      x.mem (stages[k.val].1 + 8 * i.val + j.val) = widths k i (supplyOrder j))
     (hBounded : ∀ k i e, widths k i e ≤ W)
     (hFitTab : Fits w (tabBase + 2 * stages.length))
     (hFitStages : ∀ k : Fin stages.length,

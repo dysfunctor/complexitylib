@@ -61,7 +61,7 @@ Lemma 3.3, printed pages 6–7.
   Proposition 2.1, the autoreduction pre-queries the polynomial rectangular grid of all
   `2 ^ ⌈log₂ |f a|⌉ ≤ 2 |f a| + 1` suffixes in the local suffix window (filtering out self-queries)
   and executes the lexicographically decreasing suffix loop in logarithmic space via
-  `Turing.MultiTapeTM.ComputableInSpace.exists_loopWith_of_invariant`.
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.exists_loopWith_of_invariant`.
 * Clauses (2) and (4) are stated at their natural `k`-query generality (`k : ℕ` for `k-tt`, and
   `1 ≤ k` with arbitrary `l : ℕ` for `k * l`-bounded `dtt`/`ctt`), specializing directly to the
   paper's `k = 2` clauses.
@@ -445,7 +445,7 @@ private theorem word_take_drop_of_suffix_length (w s : List Bool)
 /-- Generic logspace descent along a local self-reduction `(rS, qS)` from `base c`: repeatedly
 moves to the first active local child satisfying `cond (c, child)` until no active child satisfies
 `cond`. Because only the `⌈log₂ |base c|⌉`-bit suffix changes and strictly decreases in
-lexicographic order, `ComputableInSpace.exists_loopWith_of_invariant` executes the loop in
+lexicographic order, `ComputableInSpaceWithOutput.exists_loopWith_of_invariant` executes the loop in
 logarithmic space. -/
 private theorem localDescent_exists_logSpace {γ : Type} {encC : γ ↪ List Bool}
     {base : γ → List Bool} {rS : List Bool → ℕ} {qS : List Bool × ℕ → List Bool}
@@ -532,7 +532,7 @@ private theorem localDescent_exists_logSpace {γ : Type} {encC : γ ↪ List Boo
     simpa [htake_drop] using (binaryValue_lt_iff_lt (hdrop_len.trans hslen.symm)).mpr
       (hwd.2.2 ▸ lex_drop_of_take_eq hloc_take hloc.2.1)
   obtain ⟨finalState, hfinal_sp, hfinal_inv, hfinal_stop⟩ :=
-    ComputableInSpace.exists_loopWith_of_invariant
+    ComputableInSpaceWithOutput.exists_loopWith_of_invariant
       (Inv := fun c m s => Inv₀ c s ∧ m = binaryValue s.suffix)
       (B := fun c => (2 * K + 3) * (Nat.log2 (encC c).length + 1))
       hinit_sp hstep_sp

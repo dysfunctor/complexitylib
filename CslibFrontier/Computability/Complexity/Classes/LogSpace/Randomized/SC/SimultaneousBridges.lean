@@ -21,8 +21,9 @@ import Mathlib.Tactic.Ring
 # Simultaneous time-space bridges for `QueryMachine` simulation
 
 Simultaneous time-space composition tools supporting Nisan's `BPL ⊆ SC²` simulation:
-1. Configuration counting upgrades any `ComputableInSpace` certificate to a simultaneous
-   `ComputableInO` certificate with time `((|encIn a| + 2) * 2 ^ (K * S a))` and space `S a`,
+1. Configuration counting upgrades any `ComputableInSpaceWithOutput` certificate to a simultaneous
+   `ComputableInOWithOutput` certificate with time `((|encIn a| + 2) * 2 ^ (K * S a))` and space
+   `S a`,
    retaining the exact same realizing machine (`computableInSpace_exists_inO_two_pow`).
 2. Multi-pass fold simulation (`ComputableInTimeAndSpace.multiPassFold`) simulates a non-emitting
    `Turing.QueryMachine` on a read-only input tape in simultaneous time
@@ -67,13 +68,14 @@ structure QueryMachineStepBound {σ : Type} (M : QueryMachine σ)
   /-- Cost bound on `M.next (s, M.read w s)` when `active` holds (before halting). -/
   next_le : active → fn (s, M.read w s) ≤ B
 
-/-- Configuration counting upgrades any `ComputableInSpace` certificate to a simultaneous
-`ComputableInO` certificate with time `((encIn a).length + 2) * 2 ^ (K * S a)` and space `S a`,
+/-- Configuration counting upgrades any `ComputableInSpaceWithOutput` certificate to a simultaneous
+`ComputableInOWithOutput` certificate with time `((encIn a).length + 2) * 2 ^ (K * S a)` and space
+`S a`,
 retaining the exact same realizing machine. -/
 theorem computableInSpace_exists_inO_two_pow {α β : Type*}
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {f : α → β} {S : α → ℕ}
-    (h : ComputableInSpace f encIn encOut S) :
-    ∃ K : ℕ, ComputableInO f encIn encOut
+    (h : ComputableInSpaceWithOutput f encIn encOut S) :
+    ∃ K : ℕ, ComputableInOWithOutput f encIn encOut
       (fun a => ((encIn a).length + 2) * 2 ^ (K * S a)) S := by
   obtain ⟨t, cs, ⟨k, State, hfin, tm, htm⟩, hout⟩ := h
   let := Fintype.ofFinite State
@@ -105,8 +107,8 @@ section PassSimulation
 variable {σ : Type} {encS : σ ↪ List Bool}
 
 private theorem queryMachine_passNext_inO (M : QueryMachine σ) {Tq Sq : σ → ℕ}
-    (hquery : ComputableInO M.query encS encNat Tq Sq) :
-    ComputableInO (QueryMachine.Simulation.passNext M)
+    (hquery : ComputableInOWithOutput M.query encS encNat Tq Sq) :
+    ComputableInOWithOutput (QueryMachine.Simulation.passNext M)
       (encProd (QueryMachine.Simulation.encPass encS) encBool)
       (QueryMachine.Simulation.encPass encS)
       (fun p => Tq p.1.state + ((QueryMachine.Simulation.encPass encS p.1).length + 1) ^ 2)
@@ -115,16 +117,17 @@ private theorem queryMachine_passNext_inO (M : QueryMachine σ) {Tq Sq : σ → 
   let encP := encPass encS
   let encIn := encProd encP encBool
   -- Decompose the pass state and input bit, then reassemble `passNext M`.
-  have hq1 : ComputableInO Prod.fst encIn encP (fun p => (encIn p).length)
-      (fun p => (encIn p).length) := ComputableInO.fst encP encBool
+  have hq1 : ComputableInOWithOutput Prod.fst encIn encP (fun p => (encIn p).length)
+      (fun p => (encIn p).length) := ComputableInOWithOutput.fst encP encBool
   have hs := (encPass_state_inO encS).comp_linear hq1
   have hpos := (encPass_pos_inO encS).comp_linear hq1
   have hfd := (encPass_fetched_inO encS).comp_linear hq1
-  have hb := ComputableInO.snd encP encBool
-  have hpos1 := ComputableInO.natSucc.comp hpos
+  have hb := ComputableInOWithOutput.snd encP encBool
+  have hpos1 := ComputableInOWithOutput.natSucc.comp hpos
   have hq := hquery.comp hs
-  have heq := (ComputableInO.of_linear ComputableInDegree.natEq).comp_linear (hpos.prod hq)
-  have hsome := (ComputableInO.of_linear
+  have heq :=
+    (ComputableInOWithOutput.of_linear ComputableInDegree.natEq).comp_linear (hpos.prod hq)
+  have hsome := (ComputableInOWithOutput.of_linear
     (ComputableInDegree.optionSome (enc₁ := encBool)
       (enc := encSilentOption encBool))).comp_linear hb
   have hopt := heq.ite hsome hfd
@@ -157,9 +160,9 @@ private theorem queryMachine_passNext_inO (M : QueryMachine σ) {Tq Sq : σ → 
 
 private theorem queryMachine_passEnd_inO (M : QueryMachine σ)
     {Tn Sn : σ × Option Bool → ℕ} {Th Sh : σ → ℕ}
-    (hnext : ComputableInO M.next (QueryMachine.encStateRead encS) encS Tn Sn)
-    (hhalted : ComputableInO M.halted encS encBool Th Sh) :
-    ComputableInO (QueryMachine.Simulation.passEnd M)
+    (hnext : ComputableInOWithOutput M.next (QueryMachine.encStateRead encS) encS Tn Sn)
+    (hhalted : ComputableInOWithOutput M.halted encS encBool Th Sh) :
+    ComputableInOWithOutput (QueryMachine.Simulation.passEnd M)
       (QueryMachine.Simulation.encPass encS) (QueryMachine.Simulation.encPass encS)
       (fun q => Th q.state + (if M.halted q.state then 0 else Tn (q.state, q.fetched)) +
         (QueryMachine.Simulation.encPass encS q).length)
@@ -173,15 +176,15 @@ private theorem queryMachine_passEnd_inO (M : QueryMachine σ)
   have hn := hnext.comp (hs.prod hfd)
   have hst := hh.ite hs hn
   refine (encPass_mk_inO encS hst
-    (ComputableInO.constZero (encIn := encP) (encMid := encNat) 0)
-    (ComputableInO.constZero (encIn := encP) (encMid := encSilentOption encBool)
+    (ComputableInOWithOutput.constZero (encIn := encP) (encMid := encNat) 0)
+    (ComputableInOWithOutput.constZero (encIn := encP) (encMid := encSilentOption encBool)
       (none : Option Bool))).mono 6 (fun q => ?_) (fun q => ?_) <;>
     (dsimp only [Function.comp_apply, encP]
      split_ifs <;> omega)
 
 private theorem queryMachine_passCont_inO (M : QueryMachine σ) {Th Sh : σ → ℕ}
-    (hhalted : ComputableInO M.halted encS encBool Th Sh) :
-    ComputableInO (QueryMachine.Simulation.passCont M)
+    (hhalted : ComputableInOWithOutput M.halted encS encBool Th Sh) :
+    ComputableInOWithOutput (QueryMachine.Simulation.passCont M)
       (QueryMachine.Simulation.encPass encS) encBool
       (fun q => Th q.state + (QueryMachine.Simulation.encPass encS q).length)
       (fun q => Sh q.state + (QueryMachine.Simulation.encPass encS q).length) :=
@@ -189,8 +192,8 @@ private theorem queryMachine_passCont_inO (M : QueryMachine σ) {Th Sh : σ → 
     (fun _ => by omega) (fun _ => by omega)
 
 private theorem queryMachine_passFinish_inO (M : QueryMachine σ) {Tf Sf : σ → ℕ}
-    (hfinish : ComputableInO M.finish encS encBits Tf Sf) :
-    ComputableInO (QueryMachine.Simulation.passFinish M)
+    (hfinish : ComputableInOWithOutput M.finish encS encBits Tf Sf) :
+    ComputableInOWithOutput (QueryMachine.Simulation.passFinish M)
       (QueryMachine.Simulation.encPass encS) encBits
       (fun q => Tf q.state + (QueryMachine.Simulation.encPass encS q).length)
       (fun q => Sf q.state + (QueryMachine.Simulation.encPass encS q).length) :=
@@ -380,7 +383,7 @@ private theorem queryMachine_pass_output (M : QueryMachine σ)
     simp only [encBits_apply, streamEmit_const_nil, List.nil_append, List.map_const',
       List.flatten_replicate_nil]
 
-/-- Package the `multiPassFold` output certificate into `ComputableInO`. -/
+/-- Package the `multiPassFold` output certificate into `ComputableInOWithOutput`. -/
 private theorem queryMachine_multiPass_finish {α β : Type}
     {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
     (M : QueryMachine σ) {start : α → σ} {f : α → β} {Ti Si : α → ℕ}
@@ -406,7 +409,7 @@ private theorem queryMachine_multiPass_finish {α β : Type}
     (hTf : ∀ a, Tf (M.runFrom (enc a) (start a) (time a)) ≤ R a)
     (hSf : ∀ a, Sf (M.runFrom (enc a) (start a) (time a)) ≤ Q a)
     (hLout : ∀ a, (encOut (f a)).length ≤ L a) :
-    ComputableInO f enc encOut
+    ComputableInOWithOutput f enc encOut
       (fun a => Ti a + R a + time a * ((enc a).length + 1) * (R a + L a ^ 2 + 1))
       (fun a => Si a + Q a + L a) := by
   open QueryMachine.Simulation in
@@ -418,7 +421,7 @@ private theorem queryMachine_multiPass_finish {α β : Type}
     rw [← hP a]
     simpa only [streamState_zero] using
       queryMachine_encPass_len_le M (enc a) (start a) (hlog a) (hsize a) le_rfl (Nat.zero_le _)
-  refine ComputableInO.of_bounds hkey (multiPassConst cm cI cF K K)
+  refine ComputableInOWithOutput.of_bounds hkey (multiPassConst cm cI cF K K)
     (fun a => by
       rw [Nat.sub_add_cancel (htime_pos a), hP a]
       exact queryMachine_multiPass_time_bound cm cI cF K K (Ti a) (R a) (L a) (enc a).length
@@ -479,7 +482,7 @@ private theorem queryMachine_multiPass_unpacked {α β : Type}
     (hTf : ∀ a, Tf (M.runFrom (enc a) (start a) (time a)) ≤ R a)
     (hSf : ∀ a, Sf (M.runFrom (enc a) (start a) (time a)) ≤ Q a)
     (hLout : ∀ a, (encOut (f a)).length ≤ L a) :
-    ComputableInO f enc encOut
+    ComputableInOWithOutput f enc encOut
       (fun a => Ti a + R a + time a * ((enc a).length + 1) * (R a + L a ^ 2 + 1))
       (fun a => Si a + Q a + L a) := by
   open QueryMachine.Simulation in
@@ -522,7 +525,7 @@ private theorem queryMachine_multiPass_unpacked {α β : Type}
         (enc a) j) cN cE K (R a) (Q a) (L a) hK_next (hL1 a)
       (hlenQ a (hle a hi) hj.le)
       (hQ1 a hj.le ▸ (hR a i (hle a hi)).query_le) (hQ1 a hj.le ▸ (hQ a i (hle a hi)).query_le)
-  -- Invoke `multiPassFold` and repackage its certificate into `ComputableInO`.
+  -- Invoke `multiPassFold` and repackage its certificate into `ComputableInOWithOutput`.
   obtain ⟨cm, hkey⟩ := ComputableInTimeAndSpace.multiPassFold (encA := encBool)
     (encS := encPass encS) (encE := encBits) (encE' := encBits) (encF := encBits)
     (encIn := enc) (encOut := encOut) boolInputReader (fun b => [b]) (fun _ => List.cons_ne_nil _ _)
@@ -567,11 +570,11 @@ theorem queryMachine_computableInOFrom {α β : Type}
     (M : QueryMachine σ) (hemit : ∀ p, M.emit p = [])
     {start : α → σ} {f : α → β} {Ti Si : α → ℕ}
     {Tq Sq Th Sh Tf Sf : σ → ℕ} {Tn Sn : σ × Option Bool → ℕ}
-    (hinit : ComputableInO start enc encS Ti Si)
-    (hquery : ComputableInO M.query encS encNat Tq Sq)
-    (hnext : ComputableInO M.next (QueryMachine.encStateRead encS) encS Tn Sn)
-    (hhalted : ComputableInO M.halted encS encBool Th Sh)
-    (hfinish : ComputableInO M.finish encS encBits Tf Sf)
+    (hinit : ComputableInOWithOutput start enc encS Ti Si)
+    (hquery : ComputableInOWithOutput M.query encS encNat Tq Sq)
+    (hnext : ComputableInOWithOutput M.next (QueryMachine.encStateRead encS) encS Tn Sn)
+    (hhalted : ComputableInOWithOutput M.halted encS encBool Th Sh)
+    (hfinish : ComputableInOWithOutput M.finish encS encBits Tf Sf)
     (time R Q L : α → ℕ)
     (htime_pos : ∀ a, 1 ≤ time a)
     (hhalt : ∀ a, M.halted (M.runFrom (enc a) (start a) (time a)) = true)
@@ -586,15 +589,15 @@ theorem queryMachine_computableInOFrom {α β : Type}
     (hTf : ∀ a, Tf (M.runFrom (enc a) (start a) (time a)) ≤ R a)
     (hSf : ∀ a, Sf (M.runFrom (enc a) (start a) (time a)) ≤ Q a)
     (hLout : ∀ a, (encOut (f a)).length ≤ L a) :
-    ComputableInO f enc encOut
+    ComputableInOWithOutput f enc encOut
       (fun a => Ti a + R a + time a * ((enc a).length + 1) * (R a + L a ^ 2 + 1))
       (fun a => Si a + Q a + L a) := by
   open QueryMachine.Simulation in
   obtain ⟨_, hI, -⟩ := Internal.NormalForm.inO
-    ((encPass_mk_inO encS hinit (ComputableInO.constZero 0)
-        (ComputableInO.constZero (none : Option Bool))).mono 2
+    ((encPass_mk_inO encS hinit (ComputableInOWithOutput.constZero 0)
+        (ComputableInOWithOutput.constZero (none : Option Bool))).mono 2
       (fun _ => by omega) (fun _ => by omega) :
-      ComputableInO (fun a => (⟨start a, 0, none⟩ : PassState σ)) enc (encPass encS)
+      ComputableInOWithOutput (fun a => (⟨start a, 0, none⟩ : PassState σ)) enc (encPass encS)
         (fun a => Ti a + (enc a).length) Si)
   obtain ⟨_, hE⟩ := computableInTimeAndSpace_of_const
     (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)

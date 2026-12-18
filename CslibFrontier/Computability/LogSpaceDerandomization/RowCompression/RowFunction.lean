@@ -25,8 +25,8 @@ stationary coefficient may depend on that floor.
 
 The proofs are those of the hierarchy's normalized atoms, which adapt Samuel Schlesinger's proof
 patterns for polynomial rows; that instance is
-`Matrix.FourthRootHierarchyParams.NormalizedRow.exists_rowFunction`. This is the
-deterministic fourth-root comparison part of §8.2, Lemmas 8.2–8.3 (printed
+`Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.exists_rowFunction`. This is
+the deterministic fourth-root comparison part of §8.2, Lemmas 8.2–8.3 (printed
 pp. 46–48), of [OpenAI2026LogSpace], revision 7ef5c0cc, using fourth rather than eighth roots. Raw
 prefix errors and capacity schedules remain caller inputs.
 

@@ -27,6 +27,11 @@ inverse-order bound as a hypothesis.
 
 Clients can use these bounds without importing Naor–Reingold or ElGamal.
 
+## Main definitions
+
+* `Cslib.Crypto.PrimeOrderGroupFamily.ddhZeroDistinguisher`: PPT DDH distinguisher testing whether
+  the candidate shared group element `w` is `0`.
+
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`,
@@ -39,15 +44,22 @@ Clients can use these bounds without importing Naor–Reingold or ElGamal.
   that the expected inverse group order is negligible.
 * `Cslib.Crypto.PrimeOrderGroupFamily.CDH.negligible_inv_order`: deterministic-schedule corollary
   in the `(F.order (d n) : ℝ≥0)⁻¹` form.
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_le_add_mul_expected_inv_order`,
+* `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_ne_top`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_le_add_mul_expected_inv_order`,
   `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_le_mul_expected_inv_order`,
   `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_bind_le_mul_expected_inv_order`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_le_expected_inv_order`: averaging a pointwise
-  `a + b / F.order d`, `c / F.order d`, or `(F.order d)⁻¹` advantage or success-probability bound
-  over `setup` yields the corresponding expected inverse group-order bound.
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_le_expected_inv_order`: finiteness and
+  averaging a pointwise `a + b / F.order d`, `c / F.order d`, or `(F.order d)⁻¹` advantage or
+  success-probability bound over `setup` yields the corresponding expected inverse group-order
+  bound.
+* `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_cdhGame_le_advantage_ddh_add_inv_order`:
+  quantitative setup-averaged CDH-to-DDH reduction without a uniform group-order floor.
 * `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_mul_advantage_bind`,
   `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_two_mul_advantage_of_inv_sq`: bounding
   the expected inverse group order from a pointwise acceptance gap on supported group descriptions.
+* `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_ddhZeroDistinguisher`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.expected_inv_order_le_two_mul_advantage_ddh`: PPT witness for
+  `ddhZeroDistinguisher` and concrete inverse-order bound by `2 * Game.advantage`.
 
 ## References
 
@@ -64,10 +76,11 @@ open Probability Probability.PMF Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
 /-- Test whether the candidate shared element is the identity (original). -/
-private def ddhZeroDistinguisher (F : PrimeOrderGroupFamily) : F.DDHDistinguisher :=
+def ddhZeroDistinguisher (F : PrimeOrderGroupFamily) : F.DDHDistinguisher :=
   fun _ _ _ _ w => pure (decide (w = 0))
 
-private theorem isPPT_ddhZeroDistinguisher (F : PrimeOrderGroupFamily) :
+/-- Uniform strict-PPT witness for `ddhZeroDistinguisher F` (original). -/
+theorem isPPT_ddhZeroDistinguisher (F : PrimeOrderGroupFamily) :
     (ddhZeroDistinguisher F).IsPPT := by
   refine (ComputableInPolyTime.isPPTOn (f := fun x : F.DDHInput =>
     decide (F.encode x.groupParameters x.candidateShared = F.encode x.groupParameters 0))
@@ -133,7 +146,7 @@ theorem expected_inv_order_le_two_mul_advantage_of_inv_sq (F : PrimeOrderGroupFa
 /-- For any setup distribution `setup`, the expected inverse group order
 `∑' d, setup n d * (F.order d)⁻¹` is at most twice the DDH advantage of testing whether the
 candidate shared element is the identity (original). -/
-private theorem expected_inv_order_le_two_mul_advantage_ddh (F : PrimeOrderGroupFamily)
+theorem expected_inv_order_le_two_mul_advantage_ddh (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (n : ℕ) :
     (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤
       2 * Game.advantage (F.ddhRealGame setup (ddhZeroDistinguisher F) n)
@@ -241,6 +254,14 @@ theorem CDH.negligible_inv_order {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc
   refine hCDH.negligible_expected_inv_order.congr fun n => ?_
   simp [PMF.pure_apply]
 
+/-- For any setup distribution `setup`, the expected inverse group order
+`∑' d, setup d * (F.order d)⁻¹` is finite (`≠ ⊤`). -/
+theorem expected_inv_order_ne_top (F : PrimeOrderGroupFamily) (setup : PMF F.Desc) :
+    ∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+  ne_top_of_le_ne_top (by simp)
+    (tsum_le_tsum fun d => mul_le_of_le_one_right zero_le
+      (ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).one_le)))
+
 /-- If `Game.advantage (f d) (g d) ≤ a + b * (F.order d)⁻¹` on every supported group description
 `d`, then averaging over `setup` yields advantage at most
 `a + b * (∑' d, setup d * (F.order d)⁻¹).toNNReal`. -/
@@ -249,11 +270,8 @@ theorem advantage_bind_le_add_mul_expected_inv_order (F : PrimeOrderGroupFamily)
     (h : ∀ d ∈ setup.support, Game.advantage (f d) (g d) ≤ a + b * (F.order d : ℝ≥0)⁻¹) :
     Game.advantage (setup.bind f) (setup.bind g) ≤
       a + b * (∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
-  have hne : ∑' d, setup d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ne_top_of_le_ne_top (by simp)
-      (tsum_le_tsum fun d => mul_le_of_le_one_right zero_le
-        (ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).one_le)))
-  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_toNNReal hne]
+  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_mul,
+    ENNReal.coe_toNNReal (F.expected_inv_order_ne_top setup)]
   exact Game.coe_advantage_bind_le_affine_tsum setup f g fun d hd => by
     have hq0 : (F.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero
     simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_inv hq0, ENNReal.coe_natCast] using
@@ -294,25 +312,36 @@ theorem advantage_bind_le_expected_inv_order (F : PrimeOrderGroupFamily)
     F.advantage_bind_le_mul_expected_inv_order setup 1 f g fun d _ => by
       simpa only [one_div] using h d
 
-/-- Unconditional **DDH implies CDH** over an arbitrary setup distribution `setup`: combines
-`DDH.negligible_expected_inv_order` with the setup-averaged CDH-to-DDH bound, avoiding any uniform
-group-order lower-bound hypothesis (original). -/
-theorem DDH.toCDH {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} (hDDH : F.DDH setup) :
-    F.CDH setup := by
-  intro A hA
-  have hddh := hDDH _ (F.isPPT_cdhToDDHDistinguisher hA)
-  have hord := hDDH.negligible_expected_inv_order
-  refine negligible_of_le (hddh.add hord) fun n => ?_
+/-- **Quantitative setup-averaged reduction from CDH to DDH**: without any uniform group-order
+lower bound, any CDH adversary's success probability at parameter `n` is at most the DDH
+distinguishing advantage of `cdhToDDHDistinguisher adversary` plus the expected inverse group order
+`(∑' d, setup n d * (F.order d)⁻¹).toNNReal`. -/
+theorem succProbability_cdhGame_le_advantage_ddh_add_inv_order
+    (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (adversary : F.CDHAdversary) (n : ℕ) :
+    Game.succProbability (F.cdhGame setup adversary n) ≤
+      Game.advantage (F.ddhRealGame setup (F.cdhToDDHDistinguisher adversary) n)
+        (F.ddhRandomGame setup (F.cdhToDDHDistinguisher adversary) n) +
+        (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
   have hrand : Game.succProbability
-      (F.ddhRandomGame setup (F.cdhToDDHDistinguisher A) n) ≤
+      (F.ddhRandomGame setup (F.cdhToDDHDistinguisher adversary) n) ≤
       1 * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
     refine F.succProbability_bind_le_mul_expected_inv_order (setup n) 1 _ fun d _ => ?_
     rw [← NNReal.coe_le_coe]
     push_cast
     exact probability_ddhRandomExperiment_cdhToDDH_le _ _ (F.smul_generator_injective d) _
   rw [one_mul] at hrand
-  rw [← Game.advantage_pure_false, ← F.ddhRealGame_cdhToDDHDistinguisher setup A n]
-  exact (Game.advantage_triangle _ (F.ddhRandomGame setup (F.cdhToDDHDistinguisher A) n) _).trans
+  rw [← Game.advantage_pure_false, ← F.ddhRealGame_cdhToDDHDistinguisher setup adversary n]
+  exact (Game.advantage_triangle _
+    (F.ddhRandomGame setup (F.cdhToDDHDistinguisher adversary) n) _).trans
     (add_le_add_right (by simpa only [Game.advantage_pure_false] using hrand) _)
+
+/-- Unconditional **DDH implies CDH** over an arbitrary setup distribution `setup`: combines
+`DDH.negligible_expected_inv_order` with `succProbability_cdhGame_le_advantage_ddh_add_inv_order`,
+avoiding any uniform group-order lower-bound hypothesis (original). -/
+theorem DDH.toCDH {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} (hDDH : F.DDH setup) :
+    F.CDH setup := fun A hA =>
+  negligible_of_le
+    ((hDDH _ (F.isPPT_cdhToDDHDistinguisher hA)).add hDDH.negligible_expected_inv_order)
+    (F.succProbability_cdhGame_le_advantage_ddh_add_inv_order setup A)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

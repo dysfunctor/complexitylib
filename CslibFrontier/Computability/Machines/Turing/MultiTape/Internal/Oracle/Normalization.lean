@@ -192,13 +192,14 @@ output and external oracle state, for every stateful handler and arbitrarily lon
 theorem IsOraclePPTOn.oraclePhase {α β : Type} {input : α ↪ List Bool}
     {output : β ↪ List Bool} {program : α → FunctionOracleComp Operation β}
     (h : IsOraclePPTOn input output program) : IsTidyOraclePPTOn input output program := by
-  obtain ⟨_, k, Control, _, machine, c, d, h⟩ := h
+  have _ : Finite Operation := h.finite_operations
+  obtain ⟨k, Control, _, machine, c, d, h⟩ := h.exists_halting_polyClock
   exact IsTidyOraclePPTOn.iff_encoded.mpr
     (((IsTidyOraclePPTOn.runOracle_of_clock machine
       (clock := fun word => c * (word.length + 1) ^ d) (by fun_prop)).preprocess
       (ComputableInPolyTime.of_eq (encOut := encBits) (f := input) fun _ => rfl)).congr
-        fun a State oracle s =>
-        (h a State oracle s).symm)
+        fun a State oracle s => by
+          simpa only [ProbOracleComp.runWith_map] using (h a State oracle s).1.symm)
 
 /-- Strict oracle PPT certificates are exactly the clean polynomial-time realizations. -/
 theorem isOraclePPTOn_iff_oraclePhase {α β : Type} {input : α ↪ List Bool}

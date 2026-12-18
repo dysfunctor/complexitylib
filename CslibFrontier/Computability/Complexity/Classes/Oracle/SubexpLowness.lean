@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Subexponential oracle lowness (`P^(NSUBEXP ∩ coNSUBEXP) ⊆ NSUBEXP`)
@@ -412,7 +413,7 @@ theorem PWithOracle_subset_NSUBEXP {α : Type} {enc : α ↪ List Bool} {A : Set
       (ComputableInPolyTime.length_bits.comp (.of_eq (f := fun a => enc a) fun _ => rfl))
     polytime
   obtain ⟨Texp, Sexp, hTexp, _, hexpO⟩ := hexp_pt.exists_computableInO
-  have hℓO := ComputableInO.unary_two_pow.comp hexpO
+  have hℓO := ComputableInOWithOutput.unary_two_pow.comp hexpO
   have hV_pt := computableInPolyTime_subexpReplayVerifier enc machine p
     (hVYesO.computableInPolyTime (by growth_poly) (by growth_poly))
     (hVNoO.computableInPolyTime (by growth_poly) (by growth_poly))

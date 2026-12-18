@@ -23,7 +23,7 @@ import Mathlib.Tactic.NormNum.Prime
 
 namespace CslibFrontierTests.FrameRetention
 
-open Finset Matrix Cslib.Probability
+open Finset Matrix Cslib.LogSpaceDerandomization Cslib.Probability
 
 private instance : Fact (Nat.Prime 3) := ⟨by norm_num⟩
 private instance : Fact (Nat.Prime 5) := ⟨by norm_num⟩

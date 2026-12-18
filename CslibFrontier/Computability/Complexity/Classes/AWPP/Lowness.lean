@@ -137,8 +137,7 @@ theorem PPWithOracle_eq_PP_of_mem_AWPP (hA : A ∈ AWPP encBits) (enc : α ↪ L
   classical
   refine Set.Subset.antisymm ?_ (PP_subset_PPWithOracle A enc)
   rintro L ⟨p, V, ⟨program, hprogram, hV⟩, hL⟩
-  obtain ⟨k, m, machine, c, d, hrun⟩ :=
-    Probability.IsOraclePPTOn.exists_fin_run_pure_false hprogram
+  obtain ⟨k, m, machine, c, d, hrun⟩ := hprogram.exists_fin_run_pure_false
   let r : α → ℕ := fun a => p.eval (enc a).length
   let T : α → ℕ := fun a => c * (2 * (enc a).length + 1 + r a + 1) ^ d
   have hr : ComputableInPolyTime r enc encUnary := by dsimp [r]; fun_prop

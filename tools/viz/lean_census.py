@@ -166,6 +166,7 @@ def load_previous(source: str | None) -> list[dict]:
                     return json.load(r)["entries"]
             except urllib.error.HTTPError as e:
                 if e.code == 404:
+                    e.close()
                     return []
                 raise
 

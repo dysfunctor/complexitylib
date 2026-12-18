@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BoundaryDescription
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeGraphColumn
 public import CslibFrontier.Computability.WordRAM.ScratchInput.BitFrame
 import CslibFrontier.Computability.WordRAM.RegisterFrame

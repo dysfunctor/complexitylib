@@ -97,7 +97,7 @@ variable {Query Digest Msg Key : Type}
   log r := v.log ⟨r.val, lt_of_lt_of_le r.isLt hkm⟩
 
 /-- Truncating `v.snoc s' L` back by one turn recovers `v`. -/
-private theorem PartyRun.truncate_snoc {P : ROMKeyAgreement Query Digest Msg Key} {party : Bool}
+theorem PartyRun.truncate_snoc {P : ROMKeyAgreement Query Digest Msg Key} {party : Bool}
     {k : ℕ} {hk : k + 1 ≤ P.rounds}
     (v : PartyRun P party k (Nat.le_of_succ_le hk)) (s' : P.partyState party)
     (L : BoundedLog Query Digest (P.partyTurnBound party ⟨k, hk⟩)) :
@@ -196,7 +196,7 @@ theorem PartyRun.truncate_queries_subset {P : ROMKeyAgreement Query Digest Msg K
 /-! ### Logged-Execution Helpers for `Cslib.ProbOracleComp.runLog` -/
 
 /-- `runLog` on `pure` against a deterministic oracle `H` produces an empty query log. -/
-private theorem eval_runLog_pure {α : Type} (H : Query → Digest) (a : α) :
+theorem eval_runLog_pure {α : Type} (H : Query → Digest) (a : α) :
     ProbComp.eval ((pure a : ProbOracleComp (ROSpec Query Digest) α).runLog
       fun q => pure (H q)) = PMF.pure (a, []) := by
   simp [ProbOracleComp.runLog]
@@ -210,7 +210,7 @@ private theorem eval_runLog_query (H : Query → Digest) (q : Query) :
   simp [ProbOracleComp.runLog, StateT.run]
 
 /-- `runLog` on a bind mapped to `Prod.fst` forgets the query log cleanly. -/
-private theorem eval_runLog_bind_map_fst {α β : Type} (H : Query → Digest)
+theorem eval_runLog_bind_map_fst {α β : Type} (H : Query → Digest)
     (p : ProbOracleComp (ROSpec Query Digest) α)
     (f : α → ProbOracleComp (ROSpec Query Digest) β) :
     (ProbComp.eval ((p >>= f).runLog fun q => pure (H q))).map Prod.fst =
@@ -498,7 +498,7 @@ queries. -/
 
 /-- `evePhaseOracleComp` composed with a remaining-budget-bounded continuation is
 `budget`-bounded. -/
-private theorem evePhaseOracleComp_bind_bounded [DecidableEq Query]
+theorem evePhaseOracleComp_bind_bounded [DecidableEq Query]
     {α : Type} (pick : ROCache Query Digest → Option Query) (budget : ℕ)
     (E : ROCache Query Digest)
     (cont : ROCache Query Digest × ℕ → ProbOracleComp (ROSpec Query Digest) α)
@@ -568,7 +568,7 @@ private theorem evePhaseLoop_eq_self_of_card_le [Fintype Query] [DecidableEq Que
       · simp [hx]
 
 /-- Running `evePhaseOracleComp` against `H` matches `evePhaseLoop` when the budget suffices. -/
-private theorem evePhaseOracleComp_eval_eq [Fintype Query] [DecidableEq Query]
+theorem evePhaseOracleComp_eval_eq [Fintype Query] [DecidableEq Query]
     (pick : ROCache Query Digest → Option Query) (H : Query → Digest)
     (fuel budget : ℕ) (E0 : ROCache Query Digest)
     (hfit : (roCacheDom (evePhaseLoop pick H fuel E0)).card - (roCacheDom E0).card ≤ budget)

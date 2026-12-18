@@ -404,7 +404,7 @@ up to constants, on every input `x : ContractionInput`, where `n` is the input l
 number of edges of `x.network`. The output is the contraction of `x.network` modulo
 `2 ^ x.precision`, in binary. -/
 theorem exists_computableInO_contraction_mod :
-    ∃ K : ℕ, ComputableInO
+    ∃ K : ℕ, ComputableInOWithOutput
       (fun x : ContractionInput => x.network.contraction % 2 ^ x.precision)
       encContractionInput encNat
       (fun x => ((encContractionInput x).length + 1) ^ K * 2 ^ x.network.numEdges)

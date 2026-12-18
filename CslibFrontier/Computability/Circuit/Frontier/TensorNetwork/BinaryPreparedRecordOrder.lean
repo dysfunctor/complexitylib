@@ -29,7 +29,7 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
 
 variable {K : Type} [Field K] (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
   (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
 
 /-- The physical half-wire width comes from the original departure dart, or

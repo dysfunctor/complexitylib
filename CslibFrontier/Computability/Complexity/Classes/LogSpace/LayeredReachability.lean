@@ -91,17 +91,19 @@ theorem exists_layered_reachability_of_mem_NL {α : Type} {enc : α ↪ List Boo
     ∃ (k : ℕ) (State : Type) (inst : Fintype State) (ntm : MultiTapeNTM k Bool State) (c : ℕ),
       letI := inst
       ntm.DecidesInSpace enc A (fun a => c * (Nat.log2 (enc a).length + 1)) ∧
-      (ComputableInSpace (STCON.layeredCallback ntm).query STCON.encLayeredCallback encNat
+      (ComputableInSpaceWithOutput (STCON.layeredCallback ntm).query STCON.encLayeredCallback encNat
         (fun s => (STCON.encLayeredCallback s).length) ∧
-      ComputableInSpace (STCON.layeredCallback ntm).next
+      ComputableInSpaceWithOutput (STCON.layeredCallback ntm).next
         (QueryMachine.encStateRead STCON.encLayeredCallback) STCON.encLayeredCallback
         (fun p => (QueryMachine.encStateRead STCON.encLayeredCallback p).length) ∧
-      ComputableInSpace (STCON.layeredCallback ntm).halted STCON.encLayeredCallback encBool
+      ComputableInSpaceWithOutput
+        (STCON.layeredCallback ntm).halted STCON.encLayeredCallback encBool
         (fun s => (STCON.encLayeredCallback s).length) ∧
-      ComputableInSpace (STCON.layeredCallback ntm).emit
+      ComputableInSpaceWithOutput (STCON.layeredCallback ntm).emit
         (QueryMachine.encStateRead STCON.encLayeredCallback) encBits
         (fun p => (QueryMachine.encStateRead STCON.encLayeredCallback p).length) ∧
-      ComputableInSpace (STCON.layeredCallback ntm).finish STCON.encLayeredCallback encBits
+      ComputableInSpaceWithOutput
+        (STCON.layeredCallback ntm).finish STCON.encLayeredCallback encBits
         (fun s => (STCON.encLayeredCallback s).length)) ∧
       ∀ a, let I := STCON.configurationInstance ntm c (enc a)
         (a ∈ A ↔ Relation.ReflTransGen (STCON.layeredRelation I)

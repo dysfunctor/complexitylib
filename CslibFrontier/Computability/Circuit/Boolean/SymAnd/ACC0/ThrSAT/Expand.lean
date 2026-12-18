@@ -483,7 +483,7 @@ private theorem polyTime_expandArgs :
 end ExpandPolyTime
 
 private theorem computableInO_expandAccThr :
-    ∃ C, ComputableInO
+    ∃ C, ComputableInOWithOutput
       (fun p : (Σ n, AccThrCircuit n 1) × ℕ => expandAccThr p.2 p.1)
       (encProd (encAccThrCircuit 1) encUnary)
       encExpandedAccThr
@@ -501,13 +501,14 @@ private theorem computableInO_expandAccThr :
   obtain ⟨dkb, _, hkbDeg⟩ := hkBinP.exists_degree
   obtain ⟨dr, _, hrDeg⟩ := polyTime_expandArgs.exists_degree
   have hpow := computableInO_pow2_unary.comp hkbDeg.inO
-  have hargs : ComputableInO
+  have hargs : ComputableInOWithOutput
       (fun p : (Σ n, AccThrCircuit n 1) × ℕ =>
         (⟨p.1, min p.2 p.1.1, 2 ^ min p.2 p.1.1⟩ : ExpandArgs))
       encIn encExpandArgs _ _ :=
-    ((ComputableInO.fst (encAccThrCircuit 1) encUnary).prod (hkDeg.inO.prod hpow)).of_enc_eq
+    ((ComputableInOWithOutput.fst (encAccThrCircuit 1) encUnary).prod
+      (hkDeg.inO.prod hpow)).of_enc_eq
       fun p => by simp only [Function.comp_apply, encExpandArgs_apply, encExpandArgsFields]
-  have hcomp : ComputableInO
+  have hcomp : ComputableInOWithOutput
       (fun p : (Σ n, AccThrCircuit n 1) × ℕ => expandAccThr p.2 p.1)
       encIn encExpandedAccThr _ _ :=
     (hrDeg.inO.comp hargs).of_enc_eq fun _ => rfl
@@ -794,21 +795,23 @@ private theorem length_encSymAndThrInstance_le_evalTime {c : ℕ} (hc : 1 ≤ c)
     exact h1.trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
 
 /-- Multi-tape TM complexity of `symAndThrSAT`: evaluates `q.1.countList` via
-`computableInO_symAndThrCountList` and streams `q.2.eval` via `ComputableInO.streamAnyWith`. -/
+`computableInO_symAndThrCountList` and streams `q.2.eval` via
+`ComputableInOWithOutput.streamAnyWith`. -/
 theorem computableInO_symAndThrSAT :
-    ∃ c, 1 ≤ c ∧ ComputableInO symAndThrSAT (encProd encSymAndThrInstance encSymOutParam) encBool
+    ∃ c, 1 ≤ c ∧
+      ComputableInOWithOutput symAndThrSAT (encProd encSymAndThrInstance encSymOutParam) encBool
       (fun q => symAndThrEvalTime c q.1 +
         (2 ^ q.1.n + 1) * ((encSymOutParam q.2).length + q.1.gates.length.size + 1) ^ c)
       (fun q => symAndThrEvalTime c q.1 +
         (2 ^ q.1.n + 1) * ((encSymOutParam q.2).length + q.1.gates.length.size + 1) ^ c) := by
   obtain ⟨c₁, hcnt⟩ := computableInO_symAndThrCountList
-  obtain ⟨d₂, hany⟩ := ComputableInO.streamAnyWith SymOutParam.computableInPolyTime_eval
-  have hstage1 : ComputableInO
+  obtain ⟨d₂, hany⟩ := ComputableInOWithOutput.streamAnyWith SymOutParam.computableInPolyTime_eval
+  have hstage1 : ComputableInOWithOutput
       (fun q : SymAndThrInstance × SymOutParam => (q.2, q.1.countList))
       (encProd encSymAndThrInstance encSymOutParam) (encProd encSymOutParam (encList encNat)) _ _ :=
-    (ComputableInO.snd encSymAndThrInstance encSymOutParam).prod
-      (hcnt.comp (ComputableInO.fst encSymAndThrInstance encSymOutParam))
-  have hcomp : ComputableInO symAndThrSAT
+    (ComputableInOWithOutput.snd encSymAndThrInstance encSymOutParam).prod
+      (hcnt.comp (ComputableInOWithOutput.fst encSymAndThrInstance encSymOutParam))
+  have hcomp : ComputableInOWithOutput symAndThrSAT
       (encProd encSymAndThrInstance encSymOutParam) encBool _ _ :=
     (hany.comp hstage1).of_enc_eq fun _ => rfl
   let c := max (max c₁ d₂) 1
@@ -960,7 +963,7 @@ theorem computableInO_accThrCompiled (d m p_root : ℕ) :
         ((Unbounded.encExtCircuit 1 exp.top).length + 1) ^ C_comp *
           2 ^ (C_comp * (Nat.log 2 (exp.top.1 + exp.top.2.size) + 2) ^
             (5 ^ ((d + 1) * (m + 2)) + 1))
-      ComputableInO (accThrCompiled d m p_root)
+      ComputableInOWithOutput (accThrCompiled d m p_root)
         (encAccThrCircuit 1) (encProd encSymAndThrInstance encSymOutParam)
         (fun c => (T_exp c + T_comp c + 1) ^ d_pre)
         (fun c => (T_exp c + T_comp c + 1) ^ d_pre) ∧
@@ -974,12 +977,13 @@ theorem computableInO_accThrCompiled (d m p_root : ℕ) :
     (encAccThrCircuit 1 c).length + ((encAccThrCircuit 1 c).length + 1) ^ dr +
       ((encAccThrCircuit 1 c).length + 2 ^ min (Nat.nthRoot p_root c.1) c.1 +
         Nat.nthRoot p_root c.1 + 1) ^ C_exp
-  have hstage1 : ComputableInO
+  have hstage1 : ComputableInOWithOutput
       (fun c : Σ n, AccThrCircuit n 1 =>
         let exp := expandAccThr (Nat.nthRoot p_root c.1) c
         (exp.botHalf, exp.top))
       (encAccThrCircuit 1) (encProd encBotHalf (Unbounded.encExtCircuit 1)) T_exp T_exp :=
-    (hexp.comp ((ComputableInO.id' (encMid := encAccThrCircuit 1)).prod hrootDeg.inO)).of_enc_eq
+    (hexp.comp
+      ((ComputableInOWithOutput.id' (encMid := encAccThrCircuit 1)).prod hrootDeg.inO)).of_enc_eq
       fun c => by simp only [Function.comp_apply, encExpandedAccThr_apply, encExpandedAccThrFields]
   have hlen1 : (fun c : Σ n, AccThrCircuit n 1 =>
       (encProd encBotHalf (Unbounded.encExtCircuit 1)
@@ -992,11 +996,12 @@ theorem computableInO_accThrCompiled (d m p_root : ℕ) :
     ((Unbounded.encExtCircuit 1 exp.top).length + 1) ^ C_comp *
       2 ^ (C_comp * (Nat.log 2 (exp.top.1 + exp.top.2.size) + 2) ^ (5 ^ ((d + 1) * (m + 2)) + 1))
   have hstage2_raw :=
-    ((ComputableInO.fst encBotHalf (Unbounded.encExtCircuit 1)).prod
-      (hcomp.comp (ComputableInO.snd encBotHalf (Unbounded.encExtCircuit 1)))).comp hstage1
+    ((ComputableInOWithOutput.fst encBotHalf (Unbounded.encExtCircuit 1)).prod
+      (hcomp.comp (ComputableInOWithOutput.snd encBotHalf (Unbounded.encExtCircuit 1)))).comp
+        hstage1
   have hT_e : T_exp ≼ fun c => T_exp c + T_comp c := BigOLe.of_le fun _ => Nat.le_add_right _ _
   have hT_c : T_comp ≼ fun c => T_exp c + T_comp c := BigOLe.of_le fun _ => Nat.le_add_left _ _
-  have hstage2 : ComputableInO
+  have hstage2 : ComputableInOWithOutput
       (fun c : Σ n, AccThrCircuit n 1 =>
         let exp := expandAccThr (Nat.nthRoot p_root c.1) c
         (exp.botHalf, compileSymAndFixed (d + 1) m exp.top))
@@ -1013,7 +1018,7 @@ theorem computableInO_accThrCompiled (d m p_root : ℕ) :
   have hds : d_sub ≤ d_pre := le_max_left d_sub 1
   have hbase : (fun c => T_exp c + T_comp c) ≼ fun c => (T_exp c + T_comp c + 1) ^ d_pre :=
     BigOLe.le_pow _ (by dsimp only [d_pre]; omega)
-  have hstage3 : ComputableInO (accThrCompiled d m p_root)
+  have hstage3 : ComputableInOWithOutput (accThrCompiled d m p_root)
       (encAccThrCircuit 1) (encProd encSymAndThrInstance encSymOutParam)
       (fun c => (T_exp c + T_comp c + 1) ^ d_pre) (fun c => (T_exp c + T_comp c + 1) ^ d_pre) :=
     ((hsubDeg.inO.comp hstage2).of_enc_eq fun _ => rfl).weaken (by bigO) (by bigO)

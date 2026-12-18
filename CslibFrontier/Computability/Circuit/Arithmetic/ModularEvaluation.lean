@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
+public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Circuit.Arithmetic.EncodingSize
 import CslibFrontier.Computability.Circuit.Encoding.EvaluationTime
 import CslibFrontier.Computability.Circuit.Encoding.MapOp

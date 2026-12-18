@@ -7,8 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.RingTheory.LaurentSeries.TestPoleBound
-import Mathlib.LinearAlgebra.Matrix.Nondegenerate
+public import CslibFrontier.Foundations.RingTheory.LaurentSeries.BranchApproximation
 import CslibFrontier.Foundations.RingTheory.LaurentSeries.CartierParameter
 
 /-!

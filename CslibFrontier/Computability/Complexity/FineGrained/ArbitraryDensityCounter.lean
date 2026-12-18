@@ -605,7 +605,7 @@ Exact below `n₀` and on clause lists of length at most `⌈log₂ (n + 2)⌉ ^
 Time is a polynomial in the encoding length times `2 ^ (C · (sharpCountingExponent n + 1))`. -/
 private theorem exists_sharpLeafMachine (k : ℕ) (hk : 2 ≤ k) (n₀ : ℕ) :
     ∃ (g : ℕ × CNF ℕ → ℕ) (T S : ℕ × CNF ℕ → ℕ) (C e a b : ℕ),
-      ComputableInO g (encProd encUnary encCNF) encNat T S ∧
+      ComputableInOWithOutput g (encProd encUnary encCNF) encNat T S ∧
       (∀ n ψ, (∀ c ∈ ψ, c.length ≤ k) → ψ.vars.toFinset ⊆ Finset.range n →
         (n < n₀ ∨ ψ.length ≤ Nat.clog 2 (n + 2) ^ k * n) →
           g (n, ψ) = CNF.modelCount ψ) ∧
@@ -1100,7 +1100,7 @@ On a valid input it returns the model count over the declared variables, in time
 `n + m` times `2 ^ (C · sharpCountingExponent n)` once `n ≥ 20`, and in polynomial workspace. -/
 theorem exists_arbitraryDensityCounter (k : ℕ) :
     ∃ (count : ℕ × CNF ℕ → ℕ) (T S : ℕ × CNF ℕ → ℕ) (C e a b : ℕ),
-      ComputableInO count (encProd encUnary encCNF) encNat T S ∧
+      ComputableInOWithOutput count (encProd encUnary encCNF) encNat T S ∧
       (∀ x, count x = if validDeclaredInput k x.1 x.2 then
         CNF.modelCountOn x.2 (Finset.range x.1) else 0) ∧
       (∀ x, 20 ≤ x.1 → validDeclaredInput k x.1 x.2 = true →
@@ -1162,10 +1162,11 @@ theorem exists_arbitraryDensityCounter (k : ℕ) :
       _ = a * 2 ^ (E * b) * B ^ (E * b) := by rw [← Nat.pow_mul, Nat.mul_pow, Nat.mul_assoc]
 
 /-- Concrete counts: `2 ^ 20` models of the empty formula, none of an empty clause, and zero on an
-input the declared guard rejects. The `ComputableInO` conjunct is the machine, not only the
+input the declared guard rejects. The `ComputableInOWithOutput` conjunct is the machine, not only
+the
 values. -/
 private example :
-    ∃ count T S, ComputableInO count (encProd encUnary encCNF) encNat T S ∧
+    ∃ count T S, ComputableInOWithOutput count (encProd encUnary encCNF) encNat T S ∧
       count (20, []) = 2 ^ 20 ∧ count (20, [[]]) = 0 ∧
         count (20, [[(20, true)]]) = 0 := by
   obtain ⟨count, T, S, _, _, _, _, hcomp, hcount, _, _⟩ :=

@@ -30,8 +30,8 @@ stack register `< 19 ^ (d + 1) ≤ 32 ^ (d + 1)`.
 ## Main results
 
 * `Cslib.Catalytic.symLayerIterStep_run_level`, `Cslib.Catalytic.symLayerIterStep_spec`,
-  `Cslib.Catalytic.symLayerIterStep_stack_le`: exact step-for-step correspondence with `layerExec`
-  and `d + 1` stack-height bound.
+  `Cslib.Catalytic.symLayerIterStep_stack_le`: exact step-for-step correspondence with `layerExec`,
+  top-level specification for moduli `N > C.maxFanIn`, and `d + 1` stack-height bound.
 * `Cslib.Catalytic.encodeSymStack_injective`, `Cslib.Catalytic.encodeSymStack_lt_pow`,
   `Cslib.Catalytic.encodeSymStack_lt_pow_32`: injectivity and `O(d)`-bit register bounds.
 -/
@@ -166,8 +166,9 @@ theorem symLayerIterStep_run_level {N : ℕ} (C : SymLayerCircuit) (x : Fin C.nu
       symLayerIterStep_eq_succ C x k _ rest _ hk]
     rfl
 
-/-- **Top-level specification of the iterative stack machine**: in `4 ^ (C.maxDepth + 1) - 3`
-transitions, starting from `[⟨dir, 0⟩]`, `symLayerIterStep` empties the stack, adds
+/-- **Top-level specification of the iterative stack machine**: for any modulus `N` with
+`C.maxFanIn < N`, in `4 ^ (C.maxDepth + 1) - 3` transitions, starting from `[⟨dir, 0⟩]`,
+`symLayerIterStep` empties the stack, adds
 `signedOne dir * BitString.bitVal (ZMod N) (C.evalGate x g)` into every top-level output cell
 `st.out ⟨C.maxDepth, _⟩ g`, and restores all lower banks, accumulators, and lookup tables. -/
 theorem symLayerIterStep_spec {N : ℕ} (C : SymLayerCircuit) (hN : C.maxFanIn < N)

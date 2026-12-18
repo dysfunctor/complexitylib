@@ -259,7 +259,7 @@ theorem lookup_layout_exec {w limit : ℕ} (T : Tables) (step : ShrinkVertexStep
   have span : Fits w (2 ^ shrinkBits j r) :=
     src.of_le (Nat.le_mul_of_pos_left _ (Nat.zero_lt_of_lt x.isLt))
   obtain ⟨y, hy, hym, hv⟩ := exec_from useSource v hr x.isLt (A.base (x, slot)).1.isLt
-    (tagNumbers _ (step.geometry.offset x)).isLt
+    (BitString.zmodEquivFin _ (step.geometry.offset x)).isLt
     (span.of_le (BitString.equivFin _ b).isLt.le)
     (span.of_le (BitString.equivFin _ (A.shift (x, slot))).isLt.le) dst
   exact ⟨y, hfetch.seq hy, hym.trans hm, hv.trans (step.layoutOwner_eq_word useSource x b).symm⟩

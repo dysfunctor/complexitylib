@@ -190,9 +190,14 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
         exact_mod_cast (cmp.card_deg_three_le_of_connected hconn).trans
           (Nat.add_le_add_left h12 _)
       have hβ : (G.cycleRank : ℝ) ≤ 3 * h := by
-        have := G.card_le_mul_card hdeg
+        have hcard := G.card_le_mul_card hdeg
+        let : Nonempty V := hconn.nonempty
+        have hV : 0 < Nat.card V := Nat.card_pos
+        have hrank : G.cycleRank ≤ 3 * Nat.card V := by
+          rw [G.cycleRank_eq_card_add_one_sub hconn]
+          omega
         dsimp only [h]
-        exact_mod_cast (by unfold Multigraph.cycleRank; omega : G.cycleRank ≤ 3 * Nat.card V)
+        exact_mod_cast hrank
       have hcap_nonneg : 0 ≤ capAt ρ₀ := by
         unfold capAt straddleBound
         linarith [mul_nonneg (by positivity : (0 : ℝ) ≤ 3 / (2 * π))

@@ -28,7 +28,8 @@ public section
 noncomputable section
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -142,4 +143,4 @@ theorem initialTrueNormalized_mean
     funext (stage_columnDetector_eq_canonical HP D id r hr hD)]
   rfl
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

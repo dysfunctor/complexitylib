@@ -220,7 +220,7 @@ theorem delta_eq_meanWidth_of_affineConvexPrice {C : Set E} (hC : Convex ℝ C)
       rcases mem_insert.mp hv with rfl | hv
       · exact interior_subset hO
       · exact hWH hv)
-  rw [image_insert, S.delta_insert_eq_of_mem_convexHull hpre (e ∘ f) hfC hW hWH h0W,
+  rw [image_insert, S.delta_insert_eq_of_mem_convexHull hpre (e ∘ f) hfC hWH h0W,
     meanWidth_insert_of_mem_convexHull hW h0W, ← meanWidth_image_affineIsometry f hW,
     ← image_image, hWV] at h
   exact h

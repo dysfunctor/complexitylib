@@ -46,7 +46,7 @@ def absorbedKey (a : step.geometry.LocalSite step.layout (step.outputNumbering.n
 
 /-- The corresponding numbered source slot, or the numbered arrival slot. -/
 def incidentSlotKey (e : step.geometry.IncidentSlots (first := step.layout) (out := out)
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))) (step.outputNumbering.nodes.symm v)) :
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) (step.outputNumbering.nodes.symm v)) :
     step.Records v :=
   let arc := step.outputNumbering.edges e.val
   let ((_, source), _) := arc
@@ -55,7 +55,7 @@ def incidentSlotKey (e : step.geometry.IncidentSlots (first := step.layout) (out
 
 variable {K : Type} [CommSemiring K] (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
 
 /-- Read each independent old half-field at the actual numbered owner and slot. -/
 def addressedHalves (reads : ContractionReads (step.Records v) K)
@@ -110,7 +110,7 @@ noncomputable def addressedTerm :
       (step.originalArguments N v u (step.addressedHalves v N reads a u)))
     (fun a y m => step.addressedMap v N term reads (step.addressedHalves v N reads a) m
       (step.geometry.localMapInput term.width term.kept_pos
-        (cyclicTag (tagNumbers (tagBits (2 ^ j)))) _
+        (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) _
         (fun e => reads.field (step.incidentSlotKey v e) _ (step.packedArguments term v bits e))
         (step.addressedPrivate v N term reads y) m))
   correct v bits := (step.termEvaluation N term).correct v bits

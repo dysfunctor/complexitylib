@@ -212,6 +212,8 @@ example :
   G8Input.expectedOutput_spec (by decide)
 
 example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
+    prog.ComputesListInTime (fun _ I => I.encode) (fun I _ => C * (I.n + 1) ^ 3)
+      (fun I w => Fits w I.wordBound) StoerWagnerInput.expectedOutput ∧
     (∃ t₁, ExecutesList 64 prog (State.init G4Input.encode) [3, 0, 0, 1, 1] t₁ ∧
       t₁ ≤ C * 125) ∧
     (∃ t₂, ExecutesList 64 prog (State.init emptyInput.encode) [0] t₂ ∧
@@ -221,7 +223,7 @@ example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧
   have h2 : Fits 64 emptyInput.wordBound := by decide
   obtain ⟨t₁, he₁, hl₁⟩ := hprog G4Input 64 h1 (G4Input.inputFits_encode h1)
   obtain ⟨t₂, he₂, hl₂⟩ := hprog emptyInput 64 h2 (emptyInput.inputFits_encode h2)
-  exact ⟨r, C, prog, hnw,
+  exact ⟨r, C, prog, hnw, hprog,
     ⟨t₁, (show G4Input.expectedOutput = [3, 0, 0, 1, 1] by decide) ▸ he₁, hl₁⟩,
     ⟨t₂, (show emptyInput.expectedOutput = [0] by decide) ▸ he₂,
       by simpa [emptyInput] using hl₂⟩⟩

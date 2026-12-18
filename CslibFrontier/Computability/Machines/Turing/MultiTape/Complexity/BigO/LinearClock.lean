@@ -42,14 +42,17 @@ verification (see `Cslib.Complexity.SigmaTwoTIME`).
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.unaryLinearLen`: unary `A * (n + 1)` from an encoded input of
+* `Turing.MultiTapeTM.ComputableInOWithOutput.unaryLinearLen`: unary `A * (n + 1)` from an encoded
+  input of
   length `n` in linear time and space.
-* `Turing.MultiTapeTM.ComputableInO.exists_linear_words_eq_of_time_le`: a Boolean function agrees,
+* `Turing.MultiTapeTM.ComputableInOWithOutput.exists_linear_words_eq_of_time_le`: a Boolean function
+  agrees,
   on encoded instances, with a linear-time function of words wherever its time bound is linear.
-* `Turing.MultiTapeTM.ComputableInO.exists_linear_imp_of_time_le`: a Boolean function is
+* `Turing.MultiTapeTM.ComputableInOWithOutput.exists_linear_imp_of_time_le`: a Boolean function is
   under-approximated (`g a = true → f a = true`) by a linear-time function that agrees with `f`
   wherever its time bound is linear.
-* `Turing.MultiTapeTM.ComputableInO.exists_linear_eq_of_time_le`: the same equality as a function
+* `Turing.MultiTapeTM.ComputableInOWithOutput.exists_linear_eq_of_time_le`: the same equality as a
+  function
   of the instances.
 -/
 
@@ -60,17 +63,17 @@ namespace Turing.MultiTapeTM
 open MultiTapePTM
 
 /-- `A * (n + 1)` in unary, for an encoded input of length `n`, within linear time and space. -/
-theorem ComputableInO.unaryLinearLen {α : Type} (enc : α ↪ List Bool) (A : ℕ) :
-    ComputableInO (fun a : α => A * ((enc a).length + 1)) enc encUnary
+theorem ComputableInOWithOutput.unaryLinearLen {α : Type} (enc : α ↪ List Bool) (A : ℕ) :
+    ComputableInOWithOutput (fun a : α => A * ((enc a).length + 1)) enc encUnary
       (fun a => (enc a).length) fun a => (enc a).length := by
-  suffices h : ComputableInO (fun x : List Bool => A * (x.length + 1)) encBits encUnary
+  suffices h : ComputableInOWithOutput (fun x : List Bool => A * (x.length + 1)) encBits encUnary
       (fun x => x.length) fun x => x.length from
     h.comp_enc enc
   induction A with
   | zero =>
-    simpa using ComputableInO.const (encIn := encBits) (encMid := encUnary) 0
+    simpa using ComputableInOWithOutput.const (encIn := encBits) (encMid := encUnary) 0
   | succ A ih =>
-    have hu : ComputableInO (fun x : List Bool => x.length + 1) encBits encUnary
+    have hu : ComputableInOWithOutput (fun x : List Bool => x.length + 1) encBits encUnary
         (fun x => x.length) fun x => x.length :=
       .mono (by fun_prop) 3 (fun x => by simp [encUnary_apply]; omega)
         fun x => by simp [encUnary_apply]; omega
@@ -82,30 +85,32 @@ theorem ComputableInO.unaryLinearLen {α : Type} (enc : α ↪ List Bool) (A : �
 
 /-- `A * (n + 1)` true bits, for a word of length `n`, within linear time and space. -/
 private theorem clockWord (A : ℕ) :
-    ComputableInO (fun x : List Bool => List.replicate (A * (x.length + 1)) true) encBits encBits
+    ComputableInOWithOutput
+      (fun x : List Bool => List.replicate (A * (x.length + 1)) true) encBits encBits
       (fun x => x.length) fun x => x.length :=
-  (ComputableInO.unaryLinearLen encBits A).of_enc_eq fun _ => rfl
+  (ComputableInOWithOutput.unaryLinearLen encBits A).of_enc_eq fun _ => rfl
 
 /-- Shared clocked replay on words with both one-sided soundness (`g (enc a) = true → f a = true`)
 and agreement whenever `T a ≤ K * (enc a).length + K`. -/
 private lemma exists_linear_words_imp_of_time_le {α : Type} {enc : α ↪ List Bool}
-    {f : α → Bool} {T S : α → ℕ} (hf : ComputableInO f enc encBool T S) (K : ℕ) :
+    {f : α → Bool} {T S : α → ℕ} (hf : ComputableInOWithOutput f enc encBool T S) (K : ℕ) :
     ∃ g : List Bool → Bool,
-      ComputableInO g encBits encBool (fun w => w.length) (fun w => w.length) ∧
+      ComputableInOWithOutput g encBits encBool (fun w => w.length) (fun w => w.length) ∧
       (∀ a, g (enc a) = true → f a = true) ∧
       (∀ a, T a ≤ K * (enc a).length + K → g (enc a) = f a) := by
   obtain ⟨c, ⟨k, State, hfin, tm, htm⟩, -⟩ := hf
   set A := c * (K + 1) + c
   refine ⟨fun w => decide ([true] = (ofDeterministic tm).runClosedCoins
       (List.replicate (A * (w.length + 1)) true) w), ?_, fun a ha => ?_, fun a ha => ?_⟩
-  · have hid : ComputableInO (fun w : List Bool => w) encBits encBits (fun w => w.length)
-        (fun w => w.length) := ComputableInO.of_eq fun _ => rfl
-    have hrun := (ComputableInO.of_linear
+  · have hid : ComputableInOWithOutput (fun w : List Bool => w) encBits encBits (fun w => w.length)
+        (fun w => w.length) := ComputableInOWithOutput.of_eq fun _ => rfl
+    have hrun := (ComputableInOWithOutput.of_linear
       (computableInDegree_runClosedCoins (ofDeterministic tm))).comp_linear
       ((clockWord A).prod hid)
     obtain ⟨cr, hcr⟩ := hrun.length_le
-    refine (ComputableInO.eqWords.comp
-      ((ComputableInO.const (encIn := encBits) (encMid := encBits) [true]).prod hrun)).mono
+    refine (ComputableInOWithOutput.eqWords.comp
+      ((ComputableInOWithOutput.const (encIn := encBits) (encMid := encBits) [true]).prod
+        hrun)).mono
       (8 + 4 * cr) (fun w => ?_) fun w => ?_
     all_goals
       have := hcr w
@@ -133,10 +138,10 @@ space. The latter runs the same machine for a linear number of steps, by replay 
 that many coins, and accepts when the output written by then is `[true]`; it does not test whether
 the machine has halted. On the codes of those instances it has, so the value is that of `f`. On any
 other word the value is still that of the cut-off run, about which nothing is claimed. -/
-theorem ComputableInO.exists_linear_words_eq_of_time_le {α : Type} {enc : α ↪ List Bool}
-    {f : α → Bool} {T S : α → ℕ} (hf : ComputableInO f enc encBool T S) (K : ℕ) :
+theorem ComputableInOWithOutput.exists_linear_words_eq_of_time_le {α : Type} {enc : α ↪ List Bool}
+    {f : α → Bool} {T S : α → ℕ} (hf : ComputableInOWithOutput f enc encBool T S) (K : ℕ) :
     ∃ g : List Bool → Bool,
-      ComputableInO g encBits encBool (fun w => w.length) (fun w => w.length) ∧
+      ComputableInOWithOutput g encBits encBool (fun w => w.length) (fun w => w.length) ∧
       ∀ a, T a ≤ K * (enc a).length + K → g (enc a) = f a :=
   let ⟨g, hg, _, heq⟩ := exists_linear_words_imp_of_time_le hf K
   ⟨g, hg, heq⟩
@@ -145,24 +150,24 @@ theorem ComputableInO.exists_linear_words_eq_of_time_le {α : Type} {enc : α �
 function computable within time `O(T a)` is under-approximated (`g a = true → f a = true`) by a
 function computable within linear time and space that agrees with `f` whenever `T a` is at most
 `K` times the encoded length plus `K`. -/
-theorem ComputableInO.exists_linear_imp_of_time_le {α : Type} {enc : α ↪ List Bool}
-    {f : α → Bool} {T S : α → ℕ} (hf : ComputableInO f enc encBool T S) (K : ℕ) :
+theorem ComputableInOWithOutput.exists_linear_imp_of_time_le {α : Type} {enc : α ↪ List Bool}
+    {f : α → Bool} {T S : α → ℕ} (hf : ComputableInOWithOutput f enc encBool T S) (K : ℕ) :
     ∃ g : α → Bool,
-      ComputableInO g enc encBool (fun a => (enc a).length) (fun a => (enc a).length) ∧
+      ComputableInOWithOutput g enc encBool (fun a => (enc a).length) (fun a => (enc a).length) ∧
       (∀ a, g a = true → f a = true) ∧
       (∀ a, T a ≤ K * (enc a).length + K → g a = f a) := by
   obtain ⟨g, hg, himp, heq⟩ := exists_linear_words_imp_of_time_le hf K
-  have hid : ComputableInO (fun a : α => enc a) enc encBits (fun a => (enc a).length)
-      (fun a => (enc a).length) := ComputableInO.of_eq fun _ => rfl
+  have hid : ComputableInOWithOutput (fun a : α => enc a) enc encBits (fun a => (enc a).length)
+      (fun a => (enc a).length) := ComputableInOWithOutput.of_eq fun _ => rfl
   exact ⟨fun a => g (enc a), hg.comp_linear hid, himp, heq⟩
 
 /-- **Clocking a Boolean computation down to linear time.** A Boolean function computable within
 time `O(T a)` agrees, on the instances where `T a` is at most `K` times the encoded length plus
 `K`, with a function computable within linear time and space. -/
-theorem ComputableInO.exists_linear_eq_of_time_le {α : Type} {enc : α ↪ List Bool}
-    {f : α → Bool} {T S : α → ℕ} (hf : ComputableInO f enc encBool T S) (K : ℕ) :
+theorem ComputableInOWithOutput.exists_linear_eq_of_time_le {α : Type} {enc : α ↪ List Bool}
+    {f : α → Bool} {T S : α → ℕ} (hf : ComputableInOWithOutput f enc encBool T S) (K : ℕ) :
     ∃ g : α → Bool,
-      ComputableInO g enc encBool (fun a => (enc a).length) (fun a => (enc a).length) ∧
+      ComputableInOWithOutput g enc encBool (fun a => (enc a).length) (fun a => (enc a).length) ∧
       ∀ a, T a ≤ K * (enc a).length + K → g a = f a :=
   let ⟨g, hg, _, heq⟩ := hf.exists_linear_imp_of_time_le K
   ⟨g, hg, heq⟩

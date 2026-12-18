@@ -72,7 +72,7 @@ a recognizer may run forever.
 
 namespace Turing.MultiTapeTM.Universal
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 /-! ### Acceptance within a budget -/
 
@@ -320,43 +320,47 @@ section Certificates
 variable {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ}
 
 public lemma nuSym_budget {p : γ → ℕ} {a : γ → Option Bool}
-    (hp : ComputableInSpace p encIn encNat Bs)
-    (ha : ComputableInSpace a encIn (encSilentOption encBool) Bs) :
-    ComputableInSpace (fun x => nuSym (p x) (a x)) encIn eSym Bs := by
+    (hp : ComputableInSpaceWithOutput p encIn encNat Bs)
+    (ha : ComputableInSpaceWithOutput a encIn (encSilentOption encBool) Bs) :
+    ComputableInSpaceWithOutput (fun x => nuSym (p x) (a x)) encIn eSym Bs := by
   have := budget_finite (encC := eSym) (fun b : Option Bool => b.map eBit) ha
   space [nuSym]
 
 @[local fun_prop]
 private lemma nuKey_budget {c : γ → SCfg} {a : γ → Option ℕ}
-    (hc : ComputableInSpace c encIn eCfg Bs) (ha : ComputableInSpace a encIn eSym Bs) :
-    ComputableInSpace (fun x => nuKey (c x) (a x)) encIn eKey Bs :=
+    (hc : ComputableInSpaceWithOutput c encIn eCfg Bs)
+      (ha : ComputableInSpaceWithOutput a encIn eSym Bs) :
+    ComputableInSpaceWithOutput (fun x => nuKey (c x) (a x)) encIn eKey Bs :=
   eKey_mk_budget (budget_optionGetD 0 (eCfg_state_budget hc)) ha
     (budget_comp_linear (of_inO reads_inO) (eCfg_workTapes_budget hc))
 
 @[local fun_prop]
 private lemma nuApply_budget {e : γ → Act} {c : γ → SCfg} {a : γ → Option ℕ}
-    (he : ComputableInSpace e encIn eAct Bs) (hc : ComputableInSpace c encIn eCfg Bs)
-    (ha : ComputableInSpace a encIn eSym Bs) :
-    ComputableInSpace (fun x => nuApply (e x) (c x) (a x)) encIn eCfg Bs := by
+    (he : ComputableInSpaceWithOutput e encIn eAct Bs)
+      (hc : ComputableInSpaceWithOutput c encIn eCfg Bs)
+    (ha : ComputableInSpaceWithOutput a encIn eSym Bs) :
+    ComputableInSpaceWithOutput (fun x => nuApply (e x) (c x) (a x)) encIn eCfg Bs := by
   have := (of_inO moveInput_inO).weaken linear_succ
   have := of_inO applyTapes_inO
   space [nuApply]
 
 @[local fun_prop]
 private lemma fits_budget {c : γ → SCfg} {b : γ → ℕ}
-    (hc : ComputableInSpace c encIn eCfg Bs) (hb : ComputableInSpace b encIn encUnary Bs) :
-    ComputableInSpace (fun x => decide ((eCfg (c x)).length ≤ b x)) encIn encBool Bs := by
-  have := budget_comp_linear (of_inO (ComputableInO.lengthUnary.comp_enc eCfg)) hc
-  exact budget_comp_linear ((of_inO ComputableInO.unaryLe).weaken linear_succ)
-    (by space : ComputableInSpace (fun x => ((eCfg (c x)).length, b x))
+    (hc : ComputableInSpaceWithOutput c encIn eCfg Bs)
+      (hb : ComputableInSpaceWithOutput b encIn encUnary Bs) :
+    ComputableInSpaceWithOutput (fun x => decide ((eCfg (c x)).length ≤ b x)) encIn encBool Bs := by
+  have := budget_comp_linear (of_inO (ComputableInOWithOutput.lengthUnary.comp_enc eCfg)) hc
+  exact budget_comp_linear ((of_inO ComputableInOWithOutput.unaryLe).weaken linear_succ)
+    (by space : ComputableInSpaceWithOutput (fun x => ((eCfg (c x)).length, b x))
       encIn (encProd encUnary encUnary) Bs)
 
 @[local fun_prop]
 private lemma keepTwo_budget {o : γ → List ℕ} {a : γ → Option ℕ}
-    (ho : ComputableInSpace o encIn (encList encUnary) Bs)
-    (ha : ComputableInSpace a encIn eSym Bs) :
-    ComputableInSpace (fun x => (o x ++ (a x).toList).take 2) encIn (encList encUnary) Bs := by
-  have hk : ComputableInSpace (fun q : List ℕ × Option ℕ => (q.1 ++ q.2.toList).take 2)
+    (ho : ComputableInSpaceWithOutput o encIn (encList encUnary) Bs)
+    (ha : ComputableInSpaceWithOutput a encIn eSym Bs) :
+    ComputableInSpaceWithOutput (fun x => (o x ++ (a x).toList).take 2) encIn
+      (encList encUnary) Bs := by
+  have hk : ComputableInSpaceWithOutput (fun q : List ℕ × Option ℕ => (q.1 ++ q.2.toList).take 2)
       (encProd (encList encUnary) eSym) (encList encUnary)
       fun q => (encProd (encList encUnary) eSym q).length :=
     of_inO keepTwo_inO
@@ -365,21 +369,21 @@ private lemma keepTwo_budget {o : γ → List ℕ} {a : γ → Option ℕ}
 attribute [local fun_prop] nuSym_budget
 
 public theorem budgetedNUniversal_query_inSpace :
-    ComputableInSpace budgetedNUniversal.query eNU encNat fun s => (eNU s).length := by
+    ComputableInSpaceWithOutput budgetedNUniversal.query eNU encNat fun s => (eNU s).length := by
   space [budgetedNUniversal]
 
 public theorem budgetedNUniversal_next_inSpace :
-    ComputableInSpace budgetedNUniversal.next
+    ComputableInSpaceWithOutput budgetedNUniversal.next
       (encProd eNU (encProd (encSilentOption encBool) encBool))
       eNU fun p => (encProd eNU (encProd (encSilentOption encBool) encBool) p).length := by
   space [budgetedNUniversal, nuNext]
 
 public theorem budgetedNUniversal_halted_inSpace :
-    ComputableInSpace budgetedNUniversal.halted eNU encBool fun s => (eNU s).length := by
+    ComputableInSpaceWithOutput budgetedNUniversal.halted eNU encBool fun s => (eNU s).length := by
   space [budgetedNUniversal]
 
 public theorem budgetedNUniversal_accept_inSpace :
-    ComputableInSpace budgetedNUniversal.accept eNU encBool fun s => (eNU s).length := by
+    ComputableInSpaceWithOutput budgetedNUniversal.accept eNU encBool fun s => (eNU s).length := by
   space [budgetedNUniversal]
 
 end Certificates
@@ -464,8 +468,9 @@ public theorem length_eNU_run_le (d : Desc) (b : ℕ) (x choices : List Bool) :
 /-- The start of the universal recognizer, for a description and a budget computed within a space
 bound, is computed within that bound. -/
 public theorem nuStart_budget {α : Type} {enc : α ↪ List Bool} {D : α → Desc} {B S : α → ℕ}
-    (hD : ComputableInSpace D enc eDesc S) (hB : ComputableInSpace B enc encUnary S) :
-    ComputableInSpace (fun a => nuStart (D a) (B a)) enc eNU S :=
+    (hD : ComputableInSpaceWithOutput D enc eDesc S)
+      (hB : ComputableInSpaceWithOutput B enc encUnary S) :
+    ComputableInSpaceWithOutput (fun a => nuStart (D a) (B a)) enc eNU S :=
   eNU_mk_budget (eDesc_table_budget hD) (eDesc_table_budget hD) hB
     (budget_comp_lin (of_inO init_inO) linear_succ hD) (budget_const [])
 
@@ -489,8 +494,9 @@ public theorem accepts_iff_bAccepts_descN {k : ℕ} {State : Type} [Finite State
 description `D a` and a budget `B a` computed from the input `a` within the space `S a ≥ log₂ |a|`,
 the inputs `a` on which `D a` accepts `a` within the budget `B a`. -/
 public theorem exists_recognizesInSpace_bAccepts {α : Type} (enc : α ↪ List Bool) (D : α → Desc)
-    (B : α → ℕ) (S : α → ℕ) (hD : ComputableInSpace D enc eDesc S)
-    (hB : ComputableInSpace B enc encUnary S) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a) :
+    (B : α → ℕ) (S : α → ℕ) (hD : ComputableInSpaceWithOutput D enc eDesc S)
+    (hB : ComputableInSpaceWithOutput B enc encUnary S)
+      (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (ntm : MultiTapeNTM k Bool State) (c : ℕ),
       ntm.RecognizesInSpace enc {a | BAccepts (D a) ((enc a).map eBit) (B a)}
         (fun a => c * S a) := by

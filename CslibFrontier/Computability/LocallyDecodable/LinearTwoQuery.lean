@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.BooleanAnalysis.EdgeIsoperimetry
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Choose
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Combinatorial Lower Bound for Linear 2-Query Decoding Matchings

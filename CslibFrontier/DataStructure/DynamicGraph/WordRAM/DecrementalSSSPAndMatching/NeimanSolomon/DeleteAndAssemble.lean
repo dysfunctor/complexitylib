@@ -19,10 +19,14 @@ import Mathlib.Tactic.FinCases
 # Neiman–Solomon Dynamic Matching: Edge Deletion, Dispatch, and Headline Certificates
 
 This module proves Word-RAM execution correctness for `deleteEdge` (`nsDeleteEdgeCode_exec`) and
-the unified 2-bit dispatcher (`nsDispatchCode_exec`), and assembles the public Neiman–Solomon
-fully dynamic `(3/2)`-approximate matching implementation (`neimanSolomonImpl`), native result
-recoding (`neimanSolomonResultRecoding`), and worst-case `O(1)` query certificates
+the unified 2-bit dispatcher (`nsDispatchCode_exec`), and assembles the public fully dynamic
+`(3/2)`-approximate matching implementation (`neimanSolomonImpl`), native result recoding
+(`neimanSolomonResultRecoding`), the amortized `O(√(|E| + 1))` bound on operation sequences
+(`neimanSolomon_runsOps_amortized`), and worst-case `O(1)` query certificates
 (`neimanSolomon_matchedMate_worstCase`, `neimanSolomon_matchingSize_worstCase`).
+
+This is an amortized variant after Neiman and Solomon. It is not [NeimanSolomon2016] Theorem 3.2,
+whose `O(√(n + m))` bound holds in the worst case for each update.
 
 ## Main definitions
 
@@ -37,6 +41,9 @@ recoding (`neimanSolomonResultRecoding`), and worst-case `O(1)` query certificat
   short-augmenting-path `(3/2)`-approximation theorem ([NeimanSolomon2016] §2, [HopcroftKarp1973]).
 * `Cslib.DataStructure.DynamicGraph.neimanSolomonResultRecoding_ready`: preserves the two opcode
   tag registers across `neimanSolomonSubroutine.toStandard.code`.
+* `Cslib.DataStructure.DynamicGraph.neimanSolomon_runsOps_amortized`: every valid operation
+  sequence from the empty graph runs within the sum of the amortized charges
+  `neimanSolomonCharge`, plus one `halt` per operation.
 * `Cslib.DataStructure.DynamicGraph.neimanSolomon_matchedMate_worstCase`: exact `5 ≤ 10`-instruction
   read-only `matchedMate` certificate.
 * `Cslib.DataStructure.DynamicGraph.neimanSolomon_matchingSize_worstCase`: exact `3 ≤ 8`-instruction
@@ -863,7 +870,10 @@ def neimanSolomonSubroutine : SubroutineCode .exact rNS 2 where
 @[simp] theorem neimanSolomonSubroutine_output :
     neimanSolomonSubroutine.output = ⟨28, by decide⟩ := by rfl
 
-/-- **Headline 2A (`NeimanSolomon` WordRAM Amortized Certificate + Worst-Case `O(1)` Queries):**
+/-- **Amortized Word-RAM certificate for dynamic `(3/2)`-approximate matching.** A variant after
+Neiman and Solomon: the update charge is amortized, so this is not the worst-case update bound of
+[NeimanSolomon2016] Theorem 3.2.
+
 For any `n`, `mCap`, `base`, and word width `w` admitting the arena footprint
 (`neimanSolomonSpace n mCap = 5 * n + 12 * mCap`) and value envelope, `neimanSolomonSubroutine`
 realizes the relational `(3/2)`-approximate matching specification `dynamicMatchingSpec n mCap`
@@ -1093,6 +1103,46 @@ theorem neimanSolomonResultRecoding_ready {s x o y m}
     exact ⟨ht1.symm ▸ h1, ht0.symm ▸ h0⟩
 
 end NeimanSolomonInterface
+
+/-- **Amortized `O(√(|E| + 1))` updates.** Start from zeroed memory and the empty graph on `n`
+vertices, and run any valid sequence `ops` of handle-addressed edge insertions, edge deletions and
+queries. Initialization takes at most `38` instructions. The operations together take at most the
+sum, over the transcript `tr`, of `neimanSolomonCharge s o + 1`, where `s` is the state just before
+`o`. This is `800 * (Nat.sqrt (2 * |E| + 2) + 4) + 2401` for an update of a graph with `|E|` edges,
+`11` for `matchedMate` and `9` for `matchingSize`; the `+ 1` is the final `halt`.
+
+Every state of `tr` carries a matching with no augmenting path of length `1` or `3`, hence a
+`(3/2)`-approximate one by `two_mul_opt_le_three_mul_card_of_no_len3_aug`.
+
+The bound is on the total, not on each update: epoch rebuilds are paid for by the potential that
+earlier operations left. This is an amortized variant after Neiman and Solomon, and not
+[NeimanSolomon2016] Theorem 3.2, which bounds every update by `O(√(n + m))`. -/
+theorem neimanSolomon_runsOps_amortized {n mCap w base : ℕ}
+    (hSpace : Fits w (base + neimanSolomonSpace n mCap))
+    (hVal : Fits w (4 * n + 4 * mCap + 32))
+    {d₀ : Data rNS} (hd₀ : d₀.Bounded w)
+    (hbase : d₀.regs neimanSolomonSubroutine.frontierReg = base)
+    (hparams : ∀ j, d₀.regs (neimanSolomonSubroutine.initParams j) = ![n, mCap] j)
+    (hzero : ∀ a ∈ (Block.mk base (neimanSolomonSpace n mCap)).footprint, d₀.mem a = 0)
+    (ops : List (DynamicMatchingOp n mCap))
+    (hops : (dynamicMatchingSpec n mCap).ValidOpSeq
+      (DynamicMatchingHandleState.empty n mCap) ops) :
+    ∃ pc₀ x₀ t_init tr s_fin z t_ops,
+      Runs w neimanSolomonSubroutine.initFreshProg ⟨0, d₀⟩ ⟨pc₀, x₀⟩ t_init ∧
+      (∃ out, step w neimanSolomonSubroutine.initFreshProg ⟨pc₀, x₀⟩ = .halt out) ∧
+      (neimanSolomonImpl hSpace hVal).RunsOps (neimanSolomonImpl hSpace hVal).prepareRegs
+        (DynamicMatchingHandleState.empty n mCap) x₀ ops tr s_fin z t_ops ∧
+      tr.ops = ops ∧
+      (dynamicMatchingSpec n mCap).ValidTranscript
+        (DynamicMatchingHandleState.empty n mCap) tr s_fin ∧
+      t_init ≤ 38 ∧
+      t_ops ≤ (dynamicMatchingSpec n mCap).totalCostTranscript
+        (fun s o => neimanSolomonCharge s o + 1) (DynamicMatchingHandleState.empty n mCap) tr := by
+  obtain ⟨pc₀, x₀, t_init, tr, s_fin, z, t_ops, hinit, hhalt, _, hruns, htr, hvalid, _,
+      ht_init, ht_ops⟩ :=
+    (neimanSolomonImpl hSpace hVal).run_ops_exact_fresh hd₀ hbase hparams hzero ops hops
+  exact ⟨pc₀, x₀, t_init, tr, s_fin, z, t_ops, hinit, hhalt, hruns, htr, hvalid, ht_init,
+    (Nat.le_add_right _ _).trans ht_ops⟩
 
 /-- **Headline 2A-Mate (Worst-Case `O(1)` Read-Only `matchedMate` Certificate):**
 Every `matchedMate u` call on `neimanSolomonImpl` executes in **exact `5 ≤ 10` WordRAM

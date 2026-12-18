@@ -65,14 +65,14 @@ def code (d out : ℕ) : Code .exact 3 :=
   .seq (write (cutCounts d out false)) (write (cutCounts d out true))
 
 /-- All sixteen counts come from the two degrees, at a fixed fifty-tick cost. -/
-theorem exec {w d out base : ℕ} (hd : 0 < d) (x : Data 3)
+theorem exec {w d out base : ℕ} (x : Data 3)
     (addr : x.regs 0 = base) (unit : x.regs 1 = 1)
     (room : Fits w (base + 16)) (degree : Fits w out) :
     ∃ y, ExecWithin w (code d out) x y 50 ∧
       (∀ first (c : Fin 8), y.mem (base + first.toNat * 8 + c.val) = cutCounts d out first c) ∧
       ∀ k, k < base ∨ base + 16 ≤ k → y.mem k = x.mem k := by
   have fit (first : Bool) (c : Fin 8) : Fits w (cutCounts d out first c) :=
-    degree.of_le (keptCount_le_out hd out first _)
+    degree.of_le (keptCount_le_out out first _)
   obtain ⟨z, run, p, u, first⟩ := write_exec (cutCounts d out false) x addr unit
     (room.of_le (by omega)) (fit false)
   obtain ⟨y, more, _, _, second⟩ := write_exec (cutCounts d out true) z p u

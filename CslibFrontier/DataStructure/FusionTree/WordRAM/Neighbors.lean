@@ -198,24 +198,61 @@ theorem result_sketchNeighbor {w n q a d : ℕ} (x : Data 17) (keys : Fin n → 
       change score j.val ≤ score i.val at h
       simpa only [score, hkeys] using h⟩
 
+private theorem result_regs_fit {w q n t a d : ℕ} {x : Data 17} (hn : 0 < n) (ht : t ≤ n)
+    (hq : Fits w q) (hnfit : Fits w n) (ha : Fits w (a + (n - 1) * d)) (hd : Fits w d)
+    (hkeys : ∀ i < n, Fits w (x.mem (a + i * d)))
+    (hxq : x.regs query = q) (hxt : x.regs cut = t) (hxn : x.regs count = n)
+    (hxa : x.regs base = a) (hxd : x.regs stride = d) (i : Fin 17) :
+    Fits w ((result x q n t a d).regs i) := by
+  have hi := indices_lt hn ht
+  have hra : Fits w (a + right n t * d) := ha.of_le (by stride_omega)
+  have hlx : Fits w (x.mem (a + left t * d) ^^^ q) := Nat.xor_lt_two_pow (hkeys _ hi.1) hq
+  have hrx : Fits w (x.mem (a + right n t * d) ^^^ q) := Nat.xor_lt_two_pow (hkeys _ hi.2) hq
+  have hi' : i = query ∨ i = cut ∨ i = count ∨ i = base ∨ i = stride ∨ i = one ∨
+      i = leftIndex ∨ i = rightIndex ∨ i = excess ∨ i = address ∨ i = leftKey ∨
+      i = rightKey ∨ i = leftXor ∨ i = rightXor ∨ i = chosen ∨ i = divergence ∨ i = index := by
+    rcases i with ⟨k, hk⟩
+    simp only [Fin.ext_iff, query, cut, count, base, stride, one, leftIndex, rightIndex, excess,
+      address, leftKey, rightKey, leftXor, rightXor, chosen, divergence, index]
+    omega
+  have hxq' : x.regs 0 = q := hxq
+  have hxt' : x.regs 1 = t := hxt
+  have hxn' : x.regs 2 = n := hxn
+  have hxa' : x.regs 3 = a := hxa
+  have hxd' : x.regs 4 = d := hxd
+  unfold result
+  rcases hi' with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl <;>
+    split_ifs <;>
+    simp only [loaded, query, cut, count, base, stride, one, leftIndex, rightIndex, excess,
+      address, leftKey, rightKey, leftXor, rightXor, chosen, divergence, index,
+      Data.set_regs, Function.update_apply, Fin.reduceEq, ↓reduceIte,
+      hxq', hxt', hxn', hxa', hxd'] <;>
+    first | exact hq | exact hd | exact hnfit | exact hra | exact hlx | exact hrx
+          | exact hkeys _ hi.1 | exact hkeys _ hi.2 | exact hnfit.of_le hi.1.le
+          | exact hnfit.of_le hi.2.le | fits
+
 /-- Loading two clamped neighbors and selecting one takes at most eighteen actual checked
-instructions. The address premise covers the last array key; every accessed address and
-intermediate product lies below it. The query, cut, occupancy, base, stride, and memory are
+instructions. The address premise covers the last array key and `hd` ensures the stride fits a
+word even when `n = 1` (where `(n - 1) * d = 0`), so every accessed address, intermediate product,
+and final register fits in `w` bits. The query, cut, occupancy, base, stride, and memory are
 preserved. Constant preparation and the sketch cut itself are separate. -/
 theorem exec {w q n t a d : ℕ} (x : Data 17) (hn : 0 < n) (ht : t ≤ n)
-    (hq : Fits w q) (hnfit : Fits w n) (ha : Fits w (a + (n - 1) * d))
+    (hq : Fits w q) (hnfit : Fits w n) (ha : Fits w (a + (n - 1) * d)) (hd : Fits w d)
     (hkeys : ∀ i < n, Fits w (x.mem (a + i * d)))
     (hxq : x.regs query = q) (hxt : x.regs cut = t) (hxn : x.regs count = n)
     (hxa : x.regs base = a) (hxd : x.regs stride = d) :
     ExecWithin w code x (result x q n t a d) 18 ∧
-      (result x q n t a d).mem = x.mem := by
+      (result x q n t a d).mem = x.mem ∧
+      ∀ i, Fits w ((result x q n t a d).regs i) := by
   have hi := indices_lt hn ht
   have hla : Fits w (a + left t * d) := ha.of_le (by stride_omega)
   have hra : Fits w (a + right n t * d) := ha.of_le (by stride_omega)
   have hlx : Fits w (x.mem (a + left t * d) ^^^ q) := Nat.xor_lt_two_pow (hkeys _ hi.1) hq
   have hrx : Fits w (x.mem (a + right n t * d) ^^^ q) := Nat.xor_lt_two_pow (hkeys _ hi.2) hq
   simp only [left, right] at hla hra hlx hrx
-  refine ⟨?_, by unfold result; split <;> rfl⟩
+  refine ⟨?_, by unfold result; split <;> rfl,
+    result_regs_fit hn ht hq hnfit ha hd hkeys hxq hxt hxn hxa hxd⟩
   unfold code result loaded
   simp only [left, right]
   wram_exec *

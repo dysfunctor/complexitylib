@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Geometry.CAT0.ClassIntersection
 public import CslibFrontier.Probability.LampChart.PowerPorts
-import Mathlib.Order.Zorn
 
 /-!
 # A minimal Hadamard subclass without ports
@@ -19,6 +18,17 @@ has a witness against the proposed Poincaré bound in every class in a decreasin
 Normalize each table to diameter one and use a bound with slack. The resulting compact sets
 of witnesses intersect, including for a disconnected graph. This supplies the lower bound for
 Zorn's lemma.
+
+## Main results
+
+* `not_hasPorts_intersection` preserves the obstruction under directed intersections.
+* `exists_minimal_noPorts` finds a minimal subclass closed under isometries and ultralimits.
+* `powerRealizable_of_minimal` realizes the powers of every allowed finite table.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, proof of Theorem 6.1,
+  pp. 29–30][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -33,26 +43,23 @@ open Cslib.Probability.LampChart Cslib.RotationOrbit Cslib.CAT0.GridLaw
 variable {A D : Type} [Fintype A] [Nonempty A] [DecidableEq A] [Fintype D] [Nonempty D]
 
 private def witnesses (G : RotationMap A D) (b : ℝ) : Set (A → A → ℝ) :=
-  Icc 0 1 ∩ {d | (b + 1) * profEnergy (energyW G) d ≤ profVar d ∧ ∃ i j, d i j = 1}
+  {d | (∀ i j, 0 ≤ d i j) ∧ BadProf (energyW G) (b + 1) 0 1 d} ∩ {d | ∃ i j, d i j = 1}
 
 omit [Nonempty A] [Nonempty D] in
 private theorem compact_witnesses (G : RotationMap A D) (b : ℝ) : IsCompact (witnesses G b) := by
-  apply isCompact_Icc.inter_right
-  simp only [Set.ofPred_and, Set.ofPred_exists]
-  refine (isClosed_le ?_ ?_).inter
-    (isClosed_iUnion_of_finite fun i => isClosed_iUnion_of_finite fun j =>
-      isClosed_eq ((continuous_apply j).comp (continuous_apply i)) continuous_const)
-  · unfold profEnergy
-    fun_prop
-  · unfold profVar
-    simp only [Finset.expect_eq_sum_div_card]
-    fun_prop
+  have hc : IsCompact (Icc (0 : A → A → ℝ) 1) := isCompact_Icc
+  refine (hc.of_isClosed_subset (isClosed_badProf (energyW G) (b + 1) 0 1)
+    (fun _ hd => ⟨hd.1, hd.2.2⟩)).inter_right ?_
+  simp only [Set.ofPred_exists]
+  exact isClosed_iUnion_of_finite fun i => isClosed_iUnion_of_finite fun j =>
+    isClosed_eq ((continuous_apply j).comp (continuous_apply i)) continuous_const
 
+omit [Nonempty D] in
 private theorem exists_witness {C : HadamardClass} (G : RotationMap A D) {b : ℝ}
     (h : ¬∀ i : Member C, G.HasPoincareBound i.Y (b + 1)) :
     ∃ d ∈ witnesses G b, C.Allowed d := by
   classical
-  rw [C.forall_hasPoincareBound_iff_allowed] at h
+  rw [C.forall_hasPoincareBound_iff_forall_allowed] at h
   push Not at h
   obtain ⟨d, hd, hbad⟩ := h
   obtain ⟨p, _, hmax⟩ := Finset.exists_max_image univ (fun p : A × A => d p.1 p.2) univ_nonempty
@@ -67,25 +74,24 @@ private theorem exists_witness {C : HadamardClass} (G : RotationMap A D) {b : �
     simp only [profVar, e, mul_pow, ← mul_expect]
   have henergy : profEnergy (energyW G) e = r⁻¹ ^ 2 * profEnergy (energyW G) d := by
     simp only [profEnergy, e, mul_pow, mul_left_comm (energyW G _ _) (r⁻¹ ^ 2), ← mul_sum]
-  refine ⟨e, ⟨⟨fun i j => mul_nonneg (inv_nonneg.mpr hr.le) (hd.nonneg i j), fun i j => ?_⟩,
-    ?_, ⟨p.1, p.2, ?_⟩⟩, hd.smul (inv_pos.mpr hr)⟩
+  refine ⟨e, ⟨⟨fun i j => mul_nonneg (inv_nonneg.mpr hr.le) (hd.nonneg i j), ?_, fun i j => ?_⟩,
+    ⟨p.1, p.2, ?_⟩⟩, hd.smul (inv_pos.mpr hr)⟩
+  · rw [add_zero, henergy, hvar, mul_left_comm]
+    exact mul_le_mul_of_nonneg_left hbad.le (sq_nonneg _)
   · change r⁻¹ * d i j ≤ 1
     rw [← div_eq_inv_mul, div_le_one hr]
     exact bd i j
-  · rw [henergy, hvar, mul_left_comm]
-    exact mul_le_mul_of_nonneg_left hbad.le (sq_nonneg _)
   · exact inv_mul_cancel₀ hr.ne'
 
 omit [Nonempty A] [Nonempty D] in
 private theorem violates_of_mem_witnesses {G : RotationMap A D} {b : ℝ} {d : A → A → ℝ}
     (hd : d ∈ witnesses G b) : b * profEnergy (energyW G) d < profVar d := by
-  obtain ⟨_, hbad, i, j, h1⟩ := hd
+  obtain ⟨⟨_, hbad, _⟩, i, j, h1⟩ := hd
   have hpos : 0 < profVar d := by
     apply expect_pos' (fun x _ => expect_nonneg fun y _ => sq_nonneg _)
     apply Exists.intro i
     exact ⟨mem_univ _, expect_pos' (fun y _ => sq_nonneg _) ⟨j, mem_univ _, by rw [h1]; norm_num⟩⟩
-  have he : 0 ≤ profEnergy (energyW G) d := sum_nonneg fun i _ =>
-    sum_nonneg fun j _ => mul_nonneg (energyW_nonneg _ _ _) (sq_nonneg _)
+  have he := profEnergy_nonneg (energyW_nonneg G) d
   rcases he.eq_or_lt with hz | h
   · simpa [← hz] using hpos
   · linarith
@@ -121,7 +127,8 @@ theorem not_hasPorts_intersection
   have hall (C : F) : d ∈ W C := Set.mem_iInter.mp hd C
   have real := allowed_intersection_of_directed hne hdir hi hcl
     (fun C hC => (hall ⟨C, hC⟩).2)
-  exact (not_lt_of_ge (((intersection F hne).forall_hasPoincareBound_iff_allowed G b).mp hG d real))
+  exact (not_lt_of_ge
+    (((intersection F hne).forall_hasPoincareBound_iff_forall_allowed G b).mp hG d real))
     (violates_of_mem_witnesses (hall ⟨hne.choose, hne.choose_spec⟩).1)
 
 /-- The subclasses ordered by inclusion in the minimal-class argument of Theorem 6.1. -/
@@ -145,13 +152,11 @@ theorem exists_minimal_noPorts (M : HadamardClass) (hi : M.IsometryInvariant)
   intro F hF hchain
   rcases F.eq_empty_or_nonempty with rfl | hne
   · exact ⟨M, ⟨le_rfl, hi, hu, hno⟩, fun _ h => False.elim h⟩
-  have sub : ∀ C ∈ F, C ≤ M := fun _ hC => (hF hC).le
   have iso : ∀ C ∈ F, IsometryInvariant C := fun _ hC => (hF hC).isometry
   have ult : ∀ C ∈ F, ClosedUnderUltralimits C := fun _ hC => (hF hC).ultralimits
-  have no : ∀ C ∈ F, ¬RotationMap.HasPorts fun i : Member C => i.Y := fun _ hC => (hF hC).noPorts
-  exact ⟨intersection F hne, ⟨(intersection_le hne hne.choose_spec).trans (sub _ hne.choose_spec),
+  exact ⟨intersection F hne, ⟨(intersection_le hne hne.choose_spec).trans (hF hne.choose_spec).le,
     isometryInvariant_intersection hne iso, closedUnderUltralimits_intersection hne ult,
-    not_hasPorts_intersection hne hchain.directedOn iso ult no⟩,
+    not_hasPorts_intersection hne hchain.directedOn iso ult (fun _ hC => (hF hC).noPorts)⟩,
     fun C hC => intersection_le hne hC⟩
 
 /-- Every allowed finite table in a minimal subclass without ports is power-realizable there. -/

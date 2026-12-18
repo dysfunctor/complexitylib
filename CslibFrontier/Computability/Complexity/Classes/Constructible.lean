@@ -26,10 +26,11 @@ bound on the resource function; hierarchy theorems state the lower bounds they n
 
 The shared length and arithmetic routines give concrete constructible bounds, without importing
 any hierarchy theorem. The length of a word in binary, computed in linear time
-(`Turing.MultiTapeTM.ComputableInO.lengthNat`), and the bounds on binary digits
+(`Turing.MultiTapeTM.ComputableInOWithOutput.lengthNat`), and the bounds on binary digits
 (`Turing.MultiTapeTM.exists_pow_length_encNat_le`) are in
 `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible`; unary word
-length is supplied by the quantitative API (`Turing.MultiTapeTM.ComputableInO.lengthUnary`).
+length is supplied by the quantitative API
+(`Turing.MultiTapeTM.ComputableInOWithOutput.lengthUnary`).
 
 ## Main definitions
 
@@ -75,7 +76,7 @@ def TimeConstructible (t : ℕ → ℕ) : Prop :=
 
 /-- A time-constructible bound is computed within time and space `O(t n)`. -/
 theorem TimeConstructible.computableInO {t : ℕ → ℕ} (ht : TimeConstructible t) :
-    ComputableInO (fun x : List Bool => t x.length) encBits encNat (fun x => t x.length)
+    ComputableInOWithOutput (fun x : List Bool => t x.length) encBits encNat (fun x => t x.length)
       fun x => t x.length := by
   obtain ⟨c, s, h⟩ := ht
   obtain ⟨k, h⟩ := ComputableInTimeAndSpace.exists_space_linear h
@@ -93,7 +94,7 @@ theorem TimeConstructible.computableInO {t : ℕ → ℕ} (ht : TimeConstructibl
 
 /-- A computation of `t n` in binary within time `O(t n)` makes `t` time-constructible. -/
 theorem TimeConstructible.of_computableInO {t : ℕ → ℕ} {T S : List Bool → ℕ} {s : ℕ → ℕ}
-    (c : ℕ) (h : ComputableInO (fun x : List Bool => t x.length) encBits encNat T S)
+    (c : ℕ) (h : ComputableInOWithOutput (fun x : List Bool => t x.length) encBits encNat T S)
     (hT : ∀ x, T x ≤ c * t x.length + c) (hS : ∀ x, S x ≤ s x.length) : TimeConstructible t := by
   obtain ⟨k, hk, -⟩ := h
   refine ⟨k * (c + 1), fun n => k * (s n + 1), hk.mono (fun x => ?_) fun x => ?_⟩
@@ -124,7 +125,7 @@ theorem timeConstructible_const (c : ℕ) : TimeConstructible fun _ => c := by
 
 /-- `n` is time-constructible: count the length of the word in binary, in linear time. -/
 theorem timeConstructible_id : TimeConstructible fun n => n :=
-  TimeConstructible.of_computableInO 1 ComputableInO.lengthNat (s := fun n => n)
+  TimeConstructible.of_computableInO 1 ComputableInOWithOutput.lengthNat (s := fun n => n)
     (fun _ => by omega) fun _ => le_rfl
 
 /-- `n + 1` is time-constructible. -/
@@ -162,7 +163,7 @@ private theorem succ_mul_two_pow_le_two_pow_two_pow : ∀ n : ℕ, (n + 1) * 2 ^
 /-- `2 ^ (2 ^ n)` is time-constructible: count `2 ^ n` in unary and then write `2 ^ (2 ^ n)` in
 binary as `2 ^ n` zeros followed by a one. -/
 theorem timeConstructible_two_pow_two_pow : TimeConstructible fun n => 2 ^ (2 ^ n) := by
-  have h₁ := ComputableInO.unary_two_pow.comp ComputableInO.lengthUnary
+  have h₁ := ComputableInOWithOutput.unary_two_pow.comp ComputableInOWithOutput.lengthUnary
   have h₂ := ((ComputableInDegree.two_pow_length encUnary).inO_one.comp
     h₁).of_enc_eq (encC := encNat) (g := fun x : List Bool => 2 ^ (2 ^ x.length)) fun x => by
       simp only [Function.comp_apply, encUnary_apply, List.length_replicate]
@@ -195,11 +196,11 @@ private theorem exists_pow_length_encNat_le_of_le (d : ℕ) :
 takes linear time, and the product time polylogarithmic in the factors. -/
 theorem TimeConstructible.succ_mul_of_computableInO {f : ℕ → ℕ} {T : List Bool → ℕ}
     {S : ℕ → ℕ} (c : ℕ)
-    (hf : ComputableInO (fun x : List Bool => f x.length) encBits encNat T
+    (hf : ComputableInOWithOutput (fun x : List Bool => f x.length) encBits encNat T
       fun x => S x.length)
     (hT : ∀ x, T x ≤ c * ((x.length + 1) * f x.length) + c) (hn : ∀ n, n ≤ f n) :
     TimeConstructible fun n => (n + 1) * f n := by
-  have hlen := ComputableInO.natSucc.comp ComputableInO.lengthNat
+  have hlen := ComputableInOWithOutput.natSucc.comp ComputableInOWithOutput.lengthNat
   have h := computableInDegree_mul.inO.comp (hlen.prod hf)
   obtain ⟨C, hC⟩ := exists_pow_length_encNat_le_of_le 3
   obtain ⟨C₂, hC₂⟩ := exists_pow_length_encNat_le_of_le 2
@@ -264,7 +265,7 @@ def SpaceConstructible (s : ℕ → ℕ) : Prop :=
 
 /-- A space-constructible bound is computed within space `O(s n)`, within some time. -/
 theorem SpaceConstructible.computableInO {s : ℕ → ℕ} (hs : SpaceConstructible s) :
-    ∃ T, ComputableInO (fun x : List Bool => s x.length) encBits encNat T
+    ∃ T, ComputableInOWithOutput (fun x : List Bool => s x.length) encBits encNat T
       fun x => s x.length := by
   obtain ⟨c, t, h⟩ := hs
   refine ⟨fun x => t x.length, .of_bounds h (c + 1) (fun x => ?_) (fun x => ?_) fun x => ?_⟩
@@ -285,7 +286,7 @@ theorem TimeConstructible.spaceConstructible {t : ℕ → ℕ} (ht : TimeConstru
 /-- A computation of `s n` in binary within space `O(s n)` makes `s` space-constructible:
 it halts within a time bound of `n`, its number of configurations. -/
 theorem SpaceConstructible.of_computableInO {s : ℕ → ℕ} {T S : List Bool → ℕ} (c : ℕ)
-    (h : ComputableInO (fun x : List Bool => s x.length) encBits encNat T S)
+    (h : ComputableInOWithOutput (fun x : List Bool => s x.length) encBits encNat T S)
     (hS : ∀ x, S x ≤ c * s x.length + c) : SpaceConstructible s := by
   obtain ⟨k, hk, -⟩ := h
   obtain ⟨t, ht⟩ := ComputableInTimeAndSpace.exists_time_of_length
@@ -296,12 +297,12 @@ theorem SpaceConstructible.of_computableInO {s : ℕ → ℕ} {T S : List Bool �
 
 /-- `n` is space-constructible: count the length of the word in binary. -/
 theorem spaceConstructible_id : SpaceConstructible fun n => n :=
-  SpaceConstructible.of_computableInO 1 ComputableInO.lengthNat fun x => by omega
+  SpaceConstructible.of_computableInO 1 ComputableInOWithOutput.lengthNat fun x => by omega
 
 /-- `n + 1` is space-constructible. -/
 theorem spaceConstructible_succ : SpaceConstructible fun n => n + 1 :=
   SpaceConstructible.of_computableInO 2
-    (ComputableInO.natSucc.comp ComputableInO.lengthNat)
+    (ComputableInOWithOutput.natSucc.comp ComputableInOWithOutput.lengthNat)
     fun x => by have := length_encNat_le_self x.length; omega
 
 /-- Constant bounds are space-constructible, in zero space. -/

@@ -858,45 +858,48 @@ end Replay
 
 section Native
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 variable {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ} {encCallee : τ ↪ List Bool}
 
 /-- Assemble a walk's binary register word even when the vertex count depends on the input. -/
 theorem registersWord_budget {dimension : α → ℕ} {r : (a : α) → Registers (dimension a)}
-    (hcurrent : ComputableInSpace (fun a => (r a).current.val) encIn encNat budget)
-    (htarget : ComputableInSpace (fun a => (r a).target.val) encIn encNat budget)
-    (hfuel : ComputableInSpace (fun a => (r a).fuel) encIn encNat budget) :
-    ComputableInSpace (fun a => encRegisters (dimension a) (r a)) encIn encBits budget :=
+    (hcurrent : ComputableInSpaceWithOutput (fun a => (r a).current.val) encIn encNat budget)
+    (htarget : ComputableInSpaceWithOutput (fun a => (r a).target.val) encIn encNat budget)
+    (hfuel : ComputableInSpaceWithOutput (fun a => (r a).fuel) encIn encNat budget) :
+    ComputableInSpaceWithOutput (fun a => encRegisters (dimension a) (r a)) encIn encBits budget :=
   (budget_prod hcurrent (budget_prod htarget hfuel)).of_enc_eq fun _ => rfl
 
 private theorem registerFields_budget {dimension : α → ℕ} {r : (a : α) → Registers (dimension a)}
-    (hr : ComputableInSpace (fun a => encRegisters (dimension a) (r a)) encIn encBits budget) :
-    ComputableInSpace (fun a => ((r a).current.val, (r a).target.val, (r a).fuel))
+    (hr :
+      ComputableInSpaceWithOutput
+      (fun a => encRegisters (dimension a) (r a)) encIn encBits budget) :
+    ComputableInSpaceWithOutput (fun a => ((r a).current.val, (r a).target.val, (r a).fuel))
       encIn (encProd encNat (encProd encNat encNat)) budget :=
   hr.of_enc_eq fun _ => rfl
 
 /-- Build choice-phase words from registers and a reader supplied within the same budget.
 The register word can encode a carrier that varies with the input. -/
 theorem choiceWord_budget {r : α → List Bool} {s : α → NondeterministicChoice.State}
-    (hr : ComputableInSpace r encIn encBits budget)
-    (hs : ComputableInSpace s encIn NondeterministicChoice.encState budget) :
-    ComputableInSpace (fun a => choiceWord (r a) (s a)) encIn encBits budget :=
-  (budget_comp_linear (of_inO (ComputableInO.inl
+    (hr : ComputableInSpaceWithOutput r encIn encBits budget)
+    (hs : ComputableInSpaceWithOutput s encIn NondeterministicChoice.encState budget) :
+    ComputableInSpaceWithOutput (fun a => choiceWord (r a) (s a)) encIn encBits budget :=
+  (budget_comp_linear (of_inO (ComputableInOWithOutput.inl
     (encProd encBits NondeterministicChoice.encState) encBits)) (budget_prod hr hs)).of_enc_eq
       fun _ => rfl
 
 private theorem choose_budget {r : α → Registers N} {s : α → NondeterministicChoice.State}
-    (hr : ComputableInSpace r encIn (encRegisters N) budget)
-    (hs : ComputableInSpace s encIn NondeterministicChoice.encState budget) :
-    ComputableInSpace (fun a => State.choose (r a) (s a)) encIn (encState encCallee) budget :=
+    (hr : ComputableInSpaceWithOutput r encIn (encRegisters N) budget)
+    (hs : ComputableInSpaceWithOutput s encIn NondeterministicChoice.encState budget) :
+    ComputableInSpaceWithOutput (fun a => State.choose (r a) (s a)) encIn
+      (encState encCallee) budget :=
   (choiceWord_budget (hr.of_enc_eq fun _ => rfl) hs).of_enc_eq fun _ => rfl
 
 /-- Load a walk boundary from certified endpoint and fuel registers. -/
 theorem init_budget (edge : QueryMachine τ) (start : Fin N → Fin N → τ)
     (verdict : τ → Bool) (clock : ℕ) {registers : α → Registers N}
-    (hr : ComputableInSpace registers encIn (encRegisters N) budget) :
-    ComputableInSpace (fun a => (machine edge start verdict clock (registers a)).init)
+    (hr : ComputableInSpaceWithOutput registers encIn (encRegisters N) budget) :
+    ComputableInSpaceWithOutput (fun a => (machine edge start verdict clock (registers a)).init)
       encIn (encState encCallee) budget :=
   choose_budget hr (budget_const _)
 
@@ -905,30 +908,31 @@ private abbrev encCallWord (encCallee : τ ↪ List Bool) :=
 
 private theorem callWord_budget {dimension : α → ℕ} {r : (a : α) → Registers (dimension a)}
     {v : (a : α) → Fin (dimension a)} {ticks : α → ℕ} {s : α → τ}
-    (hr : ComputableInSpace (fun a => encRegisters (dimension a) (r a)) encIn encBits budget)
-    (hv : ComputableInSpace (fun a => (v a).val) encIn encNat budget)
-    (hticks : ComputableInSpace ticks encIn encNat budget)
-    (hs : ComputableInSpace s encIn encCallee budget) :
-    ComputableInSpace (fun a => encState encCallee (.call (r a) (v a) (ticks a) (s a)))
+    (hr :
+      ComputableInSpaceWithOutput (fun a => encRegisters (dimension a) (r a)) encIn encBits budget)
+    (hv : ComputableInSpaceWithOutput (fun a => (v a).val) encIn encNat budget)
+    (hticks : ComputableInSpaceWithOutput ticks encIn encNat budget)
+    (hs : ComputableInSpaceWithOutput s encIn encCallee budget) :
+    ComputableInSpaceWithOutput (fun a => encState encCallee (.call (r a) (v a) (ticks a) (s a)))
       encIn encBits budget :=
   let right := encSum (encCallWord encCallee) (encSilentOption encNat)
-  (budget_comp_linear (of_inO (ComputableInO.inr encBits right))
+  (budget_comp_linear (of_inO (ComputableInOWithOutput.inr encBits right))
     (budget_comp_linear
-      (of_inO (ComputableInO.inl (encCallWord encCallee) (encSilentOption encNat)))
+      (of_inO (ComputableInOWithOutput.inl (encCallWord encCallee) (encSilentOption encNat)))
       (budget_prod hr (budget_prod hv (budget_prod hticks hs))))).of_enc_eq fun _ => rfl
 
 private theorem doneWord_budget {dimension : α → ℕ} {f : α → Option ℕ}
-    (hf : ComputableInSpace f encIn (encSilentOption encNat) budget) :
-    ComputableInSpace
+    (hf : ComputableInSpaceWithOutput f encIn (encSilentOption encNat) budget) :
+    ComputableInSpaceWithOutput
       (fun a => encState encCallee (.done (N := dimension a) (f a))) encIn encBits budget :=
-  (by space : ComputableInSpace
+  (by space : ComputableInSpaceWithOutput
     (fun a => (Sum.inr (Sum.inr (f a)) : List Bool ⊕ ((List Bool × ℕ × ℕ × τ) ⊕ Option ℕ))) encIn
     (encSum encBits (encSum (encCallWord encCallee) (encSilentOption encNat))) budget).of_enc_eq
     fun _ => rfl
 
 private theorem done_budget {f : α → Option ℕ}
-    (hf : ComputableInSpace f encIn (encSilentOption encNat) budget) :
-    ComputableInSpace (fun a => State.done (N := N) (τ := τ) (f a)) encIn
+    (hf : ComputableInSpaceWithOutput f encIn (encSilentOption encNat) budget) :
+    ComputableInSpaceWithOutput (fun a => State.done (N := N) (τ := τ) (f a)) encIn
       (encState encCallee) budget :=
   (doneWord_budget (dimension := fun _ => N) (encCallee := encCallee) hf).of_enc_eq fun _ => rfl
 
@@ -946,14 +950,15 @@ theorem advanceChoice_budget {dimension : α → ℕ} {r : (a : α) → Register
     {reader : α → NondeterministicChoice.State}
     {start : (a : α) → Fin (dimension a) → Fin (dimension a) → τ}
     (clock : ℕ) {selector : α → Bool}
-    (hdim : ComputableInSpace dimension encIn encNat budget)
-    (hr : ComputableInSpace (fun a => encRegisters (dimension a) (r a)) encIn encBits budget)
-    (hreader : ComputableInSpace reader encIn NondeterministicChoice.encState budget)
-    (hselector : ComputableInSpace selector encIn encBool budget)
+    (hdim : ComputableInSpaceWithOutput dimension encIn encNat budget)
+    (hr :
+      ComputableInSpaceWithOutput (fun a => encRegisters (dimension a) (r a)) encIn encBits budget)
+    (hreader : ComputableInSpaceWithOutput reader encIn NondeterministicChoice.encState budget)
+    (hselector : ComputableInSpaceWithOutput selector encIn encBool budget)
     (hstart : ∀ v : (a : α) → Fin (dimension a),
-      ComputableInSpace (fun a => (v a).val) encIn encNat budget →
-      ComputableInSpace (fun a => start a (r a).current (v a)) encIn encCallee budget) :
-    ComputableInSpace (fun a => encState encCallee
+      ComputableInSpaceWithOutput (fun a => (v a).val) encIn encNat budget →
+      ComputableInSpaceWithOutput (fun a => start a (r a).current (v a)) encIn encCallee budget) :
+    ComputableInSpaceWithOutput (fun a => encState encCallee
       (advanceChoice (start a) clock (r a) (reader a) (selector a)))
       encIn encBits budget := by
   have hregs := registerFields_budget hr
@@ -968,7 +973,7 @@ theorem advanceChoice_budget {dimension : α → ℕ} {r : (a : α) → Register
   let v (a : α) : Fin (dimension a) :=
     ⟨(VertexReader.result (reader a).reader).getD 0 % dimension a,
       Nat.mod_lt _ (Nat.zero_lt_of_lt (r a).current.isLt)⟩
-  have hv : ComputableInSpace (fun a => (v a).val) encIn encNat budget :=
+  have hv : ComputableInSpaceWithOutput (fun a => (v a).val) encIn encNat budget :=
     budget_natMod hvNat hdim
   have hvalid := budget_boolAnd (budget_optionIsSome hvOpt) (budget_natLt hvNat hdim)
   have hreject := doneWord_budget (dimension := dimension) (encCallee := encCallee)
@@ -1000,20 +1005,20 @@ theorem advanceChoice_budget {dimension : α → ℕ} {r : (a : α) → Register
     · simp [advanceChoice, hh']
 
 private theorem chooseNext_inSpace (encCallee : τ ↪ List Bool)
-    (hstart : ComputableInSpace (fun p : Fin N × Fin N => start p.1 p.2)
+    (hstart : ComputableInSpaceWithOutput (fun p : Fin N × Fin N => start p.1 p.2)
       (encProd (encVertex N) (encVertex N)) encCallee
       (fun p => (encProd (encVertex N) (encVertex N) p).length)) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : (Registers N × NondeterministicChoice.State) × Option Bool × Bool =>
         (M).next (.choose p.1.1 p.1.2, p.2))
       (encProd (encChoose N) encAnswer) (encState encCallee)
       (fun p => (encProd (encChoose N) encAnswer p).length) := by
   let enc := encProd (encChoose N) encAnswer
   let r (p : (Registers N × NondeterministicChoice.State) × Option Bool × Bool) := p.1.1
-  have hr : ComputableInSpace r enc (encRegisters N) (fun p => (enc p).length) := by space
+  have hr : ComputableInSpaceWithOutput r enc (encRegisters N) (fun p => (enc p).length) := by space
   have hcall (v : _ → Fin N)
-      (hv : ComputableInSpace (fun p => (v p).val) enc encNat (fun p => (enc p).length)) :
-      ComputableInSpace (fun p => start (r p).current (v p))
+      (hv : ComputableInSpaceWithOutput (fun p => (v p).val) enc encNat (fun p => (enc p).length)) :
+      ComputableInSpaceWithOutput (fun p => start (r p).current (v p))
         enc encCallee (fun p => (enc p).length) :=
     budget_comp_linear hstart (budget_prod (encRegisters_current_budget N hr)
       (hv.of_enc_eq fun _ => rfl))
@@ -1027,18 +1032,21 @@ within the same budget. -/
 theorem advanceCall_budget {edge : QueryMachine τ} {verdict : τ → Bool} {dimension : α → ℕ}
     {r : (a : α) → Registers (dimension a)} {v : (a : α) → Fin (dimension a)}
     {ticks : α → ℕ} {callee : α → τ} {answer : α → Option Bool} {selector : α → Bool}
-    (hnext : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
+    (hnext : ComputableInSpaceWithOutput edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
-    (hhalted : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
-    (hverdict : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length))
-    (hdim : ComputableInSpace dimension encIn encNat budget)
-    (hr : ComputableInSpace (fun a => encRegisters (dimension a) (r a)) encIn encBits budget)
-    (hv : ComputableInSpace (fun a => (v a).val) encIn encNat budget)
-    (hticks : ComputableInSpace ticks encIn encNat budget)
-    (hcallee : ComputableInSpace callee encIn encCallee budget)
-    (hanswer : ComputableInSpace answer encIn (encSilentOption encBool) budget)
-    (hselector : ComputableInSpace selector encIn encBool budget) :
-    ComputableInSpace (fun a => encState encCallee
+    (hhalted :
+      ComputableInSpaceWithOutput edge.halted encCallee encBool (fun s => (encCallee s).length))
+    (hverdict :
+      ComputableInSpaceWithOutput verdict encCallee encBool (fun s => (encCallee s).length))
+    (hdim : ComputableInSpaceWithOutput dimension encIn encNat budget)
+    (hr :
+      ComputableInSpaceWithOutput (fun a => encRegisters (dimension a) (r a)) encIn encBits budget)
+    (hv : ComputableInSpaceWithOutput (fun a => (v a).val) encIn encNat budget)
+    (hticks : ComputableInSpaceWithOutput ticks encIn encNat budget)
+    (hcallee : ComputableInSpaceWithOutput callee encIn encCallee budget)
+    (hanswer : ComputableInSpaceWithOutput answer encIn (encSilentOption encBool) budget)
+    (hselector : ComputableInSpaceWithOutput selector encIn encBool budget) :
+    ComputableInSpaceWithOutput (fun a => encState encCallee
       (advanceCall edge verdict (r a) (v a) (ticks a) (callee a) (answer a) (selector a)))
       encIn encBits budget := by
   have hregs := registerFields_budget hr
@@ -1060,11 +1068,13 @@ theorem advanceCall_budget {edge : QueryMachine τ} {verdict : τ → Bool} {dim
     simp [advanceCall, h, boundary, encState_choice]
 
 private theorem callNext_inSpace (encCallee : τ ↪ List Bool)
-    (hnext : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
+    (hnext : ComputableInSpaceWithOutput edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
-    (hhalted : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
-    (hverdict : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length)) :
-    ComputableInSpace
+    (hhalted :
+      ComputableInSpaceWithOutput edge.halted encCallee encBool (fun s => (encCallee s).length))
+    (hverdict :
+      ComputableInSpaceWithOutput verdict encCallee encBool (fun s => (encCallee s).length)) :
+    ComputableInSpaceWithOutput
       (fun p : (Registers N × Fin N × ℕ × τ) × Option Bool × Bool =>
         (M).next (.call p.1.1 p.1.2.1 p.1.2.2.1 p.1.2.2.2, p.2))
       (encProd (encCall N encCallee) encAnswer) (encState encCallee)
@@ -1073,9 +1083,10 @@ private theorem callNext_inSpace (encCallee : τ ↪ List Bool)
   let r (p : (Registers N × Fin N × ℕ × τ) × Option Bool × Bool) := p.1.1
   let v (p : (Registers N × Fin N × ℕ × τ) × Option Bool × Bool) := p.1.2.1
   exact (advanceCall_budget (r := r) (v := v) hnext hhalted hverdict (budget_const N)
-    ((by space : ComputableInSpace r enc (encRegisters N) fun p => (enc p).length).of_enc_eq
+    ((by space : ComputableInSpaceWithOutput r enc (encRegisters N) fun p =>
+      (enc p).length).of_enc_eq
       fun _ => rfl)
-    ((by space : ComputableInSpace v enc (encVertex N) fun p => (enc p).length).of_enc_eq
+    ((by space : ComputableInSpaceWithOutput v enc (encVertex N) fun p => (enc p).length).of_enc_eq
       fun _ => rfl)
     (by space) (by space) (by space) (by space)).of_enc_eq fun _ => rfl
 
@@ -1147,34 +1158,41 @@ private abbrev encReadState (encCallee : τ ↪ List Bool) :=
 variable {dimension : α → ℕ} {state : (a : α) → State (dimension a) τ}
 
 private theorem readState_budget
-    (hstate : ComputableInSpace (fun a => encState encCallee (state a)) encIn encBits budget) :
-    ComputableInSpace (fun a => readState (state a)) encIn (encReadState encCallee) budget :=
+    (hstate :
+      ComputableInSpaceWithOutput (fun a => encState encCallee (state a)) encIn encBits budget) :
+    ComputableInSpaceWithOutput (fun a => readState (state a)) encIn
+      (encReadState encCallee) budget :=
   hstate.of_enc_eq fun a => by cases state a <;> rfl
 
 /-- Decode the active query position from a walk state whose carrier may depend on the input. -/
 theorem query_budget {calleeQuery : τ → ℕ}
-    (hquery : ComputableInSpace calleeQuery encCallee encNat (fun s => (encCallee s).length))
-    (hstate : ComputableInSpace (fun a => encState encCallee (state a)) encIn encBits budget) :
-    ComputableInSpace (fun a => query calleeQuery (state a)) encIn encNat budget :=
-  (budget_comp_linear (by space : ComputableInSpace
+    (hquery :
+      ComputableInSpaceWithOutput calleeQuery encCallee encNat (fun s => (encCallee s).length))
+    (hstate :
+      ComputableInSpaceWithOutput (fun a => encState encCallee (state a)) encIn encBits budget) :
+    ComputableInSpaceWithOutput (fun a => query calleeQuery (state a)) encIn encNat budget :=
+  (budget_comp_linear (by space : ComputableInSpaceWithOutput
       (Sum.elim (fun _ => 0) (Sum.elim (fun c : CallFields τ => calleeQuery c.callee) fun _ => 0))
       (encReadState encCallee) encNat fun s => (encReadState encCallee s).length)
     (readState_budget hstate)).of_enc_eq fun a => by cases state a <;> rfl
 
 /-- Detect a terminal walk state within the budget for its encoded word. -/
 theorem halted_budget
-    (hstate : ComputableInSpace (fun a => encState encCallee (state a)) encIn encBits budget) :
-    ComputableInSpace (fun a => halted (state a)) encIn encBool budget :=
-  (budget_comp_linear (by space : ComputableInSpace
+    (hstate :
+      ComputableInSpaceWithOutput (fun a => encState encCallee (state a)) encIn encBits budget) :
+    ComputableInSpaceWithOutput (fun a => halted (state a)) encIn encBool budget :=
+  (budget_comp_linear (by space : ComputableInSpaceWithOutput
       (Sum.elim (fun _ => false) (Sum.elim (fun _ : CallFields τ => false) fun _ => true))
       (encReadState encCallee) encBool fun s => (encReadState encCallee s).length)
     (readState_budget hstate)).of_enc_eq fun a => by cases state a <;> rfl
 
 /-- Decode unused fuel from a completed walk, including a runtime-dependent carrier. -/
 theorem remainingFuel_budget
-    (hstate : ComputableInSpace (fun a => encState encCallee (state a)) encIn encBits budget) :
-    ComputableInSpace (fun a => remainingFuel (state a)) encIn (encSilentOption encNat) budget :=
-  (budget_comp_linear (by space : ComputableInSpace
+    (hstate :
+      ComputableInSpaceWithOutput (fun a => encState encCallee (state a)) encIn encBits budget) :
+    ComputableInSpaceWithOutput (fun a => remainingFuel (state a)) encIn
+      (encSilentOption encNat) budget :=
+  (budget_comp_linear (by space : ComputableInSpaceWithOutput
       (Sum.elim (fun _ => none) (Sum.elim (fun _ : CallFields τ => none) id))
       (encReadState encCallee) (encSilentOption encNat) fun s => (encReadState encCallee s).length)
     (readState_budget hstate)).of_enc_eq fun a => by cases state a <;> rfl
@@ -1191,9 +1209,10 @@ private def readRegisters (n : ℕ) (r : RegisterFields) : Registers (positiveDi
   Registers.ofRanks (positiveDimension_pos n) r.current r.target r.fuel
 
 private theorem readRegisters_budget {n : α → ℕ} {r : α → RegisterFields}
-    (hn : ComputableInSpace (fun a => positiveDimension (n a)) encIn encNat budget)
-    (hr : ComputableInSpace r encIn encRegisterFields budget) :
-    ComputableInSpace (fun a => encRegisters _ (readRegisters (n a) (r a))) encIn encBits budget :=
+    (hn : ComputableInSpaceWithOutput (fun a => positiveDimension (n a)) encIn encNat budget)
+    (hr : ComputableInSpaceWithOutput r encIn encRegisterFields budget) :
+    ComputableInSpaceWithOutput
+      (fun a => encRegisters _ (readRegisters (n a) (r a))) encIn encBits budget :=
   registersWord_budget (r := fun a => readRegisters (n a) (r a))
     (by space [readRegisters, Registers.ofRanks])
     (by space [readRegisters, Registers.ofRanks])
@@ -1239,15 +1258,15 @@ private def chooseDispatch {κ : Type} (encCallee : τ ↪ List Bool)
 
 private theorem chooseDispatch_budget {κ : Type} {encContext : κ ↪ List Bool}
     {startCall : κ → ℕ → ℕ → τ} (clock : ℕ)
-    (hstart : ComputableInSpace (fun (ctx, src, dst) => startCall ctx src dst)
+    (hstart : ComputableInSpaceWithOutput (fun (ctx, src, dst) => startCall ctx src dst)
       (encStartRequest encContext) encCallee (fun p => (encStartRequest encContext p).length)) :
     let enc := encProd encReadChoice (encDispatchContext encContext)
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (chooseDispatch encCallee startCall clock) enc encBits (fun p => (enc p).length) := by
   intro enc
   let n (p : ChoiceFields × DispatchContext κ) := p.2.dimension
   let r (p : ChoiceFields × DispatchContext κ) := readRegisters (n p) p.1.regs
-  have hdim : ComputableInSpace (fun p => positiveDimension (n p)) enc encNat
+  have hdim : ComputableInSpaceWithOutput (fun p => positiveDimension (n p)) enc encNat
       (fun p => (enc p).length) := by space [positiveDimension]
   refine (advanceChoice_budget (dimension := fun p => positiveDimension (n p))
     (r := r) (reader := fun p => p.1.reader) (selector := fun p => p.2.selector)
@@ -1268,18 +1287,20 @@ private def callDispatch {κ : Type} (encCallee : τ ↪ List Bool)
 
 private theorem callDispatch_budget {κ : Type} (encContext : κ ↪ List Bool)
     {call : QueryMachine τ} {verdict : τ → Bool}
-    (hnext : ComputableInSpace call.next (QueryMachine.encStateRead encCallee) encCallee
+    (hnext : ComputableInSpaceWithOutput call.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
-    (hhalted : ComputableInSpace call.halted encCallee encBool (fun s => (encCallee s).length))
-    (hverdict : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length)) :
+    (hhalted :
+      ComputableInSpaceWithOutput call.halted encCallee encBool (fun s => (encCallee s).length))
+    (hverdict :
+      ComputableInSpaceWithOutput verdict encCallee encBool (fun s => (encCallee s).length)) :
     let enc := encProd (encReadCall encCallee) (encDispatchContext encContext)
-    ComputableInSpace (callDispatch encCallee call verdict)
+    ComputableInSpaceWithOutput (callDispatch encCallee call verdict)
       enc encBits (fun p => (enc p).length) := by
   intro enc
   let n (p : CallFields τ × DispatchContext κ) := p.2.dimension
   let r (p : CallFields τ × DispatchContext κ) := readRegisters (n p) p.1.regs
   let dest (p : CallFields τ × DispatchContext κ) := readVertex (n p) p.1.dest
-  have hdim : ComputableInSpace (fun p => positiveDimension (n p)) enc encNat
+  have hdim : ComputableInSpaceWithOutput (fun p => positiveDimension (n p)) enc encNat
       (fun p => (enc p).length) := by space [positiveDimension]
   refine (advanceCall_budget (dimension := fun p => positiveDimension (n p)) (r := r) (v := dest)
     (ticks := fun p => p.1.remaining) (callee := fun p => p.1.callee)
@@ -1313,19 +1334,22 @@ encoded choice and call fields use the same layout as in the fixed-dimension wal
 theorem advance_budget {κ : Type} {encContext : κ ↪ List Bool}
     {call : QueryMachine τ} {startCall : κ → ℕ → ℕ → τ} {verdict : τ → Bool} (clock : ℕ)
     {context : α → κ} {reply : α → Option Bool} {selector : α → Bool}
-    (hstart : ComputableInSpace (fun (ctx, src, dst) => startCall ctx src dst)
+    (hstart : ComputableInSpaceWithOutput (fun (ctx, src, dst) => startCall ctx src dst)
       (encStartRequest encContext) encCallee (fun p => (encStartRequest encContext p).length))
-    (hnext : ComputableInSpace call.next (QueryMachine.encStateRead encCallee) encCallee
+    (hnext : ComputableInSpaceWithOutput call.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
-    (hhalted : ComputableInSpace call.halted encCallee encBool (fun s => (encCallee s).length))
-    (hverdict : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length))
-    (hcontext : ComputableInSpace context encIn encContext budget)
-    (hdim : ComputableInSpace dimension encIn encNat budget)
+    (hhalted :
+      ComputableInSpaceWithOutput call.halted encCallee encBool (fun s => (encCallee s).length))
+    (hverdict :
+      ComputableInSpaceWithOutput verdict encCallee encBool (fun s => (encCallee s).length))
+    (hcontext : ComputableInSpaceWithOutput context encIn encContext budget)
+    (hdim : ComputableInSpaceWithOutput dimension encIn encNat budget)
     (hpositive : ∀ a, 0 < dimension a)
-    (hstate : ComputableInSpace (fun a => encState encCallee (state a)) encIn encBits budget)
-    (hreply : ComputableInSpace reply encIn (encSilentOption encBool) budget)
-    (hselector : ComputableInSpace selector encIn encBool budget) :
-    ComputableInSpace (fun a => encState encCallee
+    (hstate :
+      ComputableInSpaceWithOutput (fun a => encState encCallee (state a)) encIn encBits budget)
+    (hreply : ComputableInSpaceWithOutput reply encIn (encSilentOption encBool) budget)
+    (hselector : ComputableInSpaceWithOutput selector encIn encBool budget) :
+    ComputableInSpaceWithOutput (fun a => encState encCallee
       (advance call (fun u v => startCall (context a) u.val v.val) verdict clock
         (state a, reply a, selector a))) encIn encBits budget := by
   have hdone := doneWord_budget (dimension := fun _ => 0) (encCallee := encCallee)
@@ -1341,40 +1365,43 @@ end ReadState
 
 /-- The walk reads the original input at the active adjacency query position. -/
 theorem query_inSpace (encCallee : τ ↪ List Bool)
-    (hquery : ComputableInSpace edge.query encCallee encNat (fun s => (encCallee s).length)) :
-    ComputableInSpace (M).query (encState encCallee) encNat
+    (hquery :
+      ComputableInSpaceWithOutput edge.query encCallee encNat (fun s => (encCallee s).length)) :
+    ComputableInSpaceWithOutput (M).query (encState encCallee) encNat
       (fun s => (encState encCallee s).length) :=
   query_budget (state := id) hquery ((budget_id (.refl _)).of_enc_eq fun _ => rfl)
 
 /-- Detect the walk’s terminal state in linear workspace. -/
 theorem halted_inSpace (encCallee : τ ↪ List Bool) :
-    ComputableInSpace (M).halted (encState encCallee) encBool
+    ComputableInSpaceWithOutput (M).halted (encState encCallee) encBool
       (fun s => (encState encCallee s).length) :=
   halted_budget (state := id) ((budget_id (.refl _)).of_enc_eq fun _ => rfl)
 
 /-- Decode unused fuel at success, with no result on live or rejected states. -/
 theorem remainingFuel_inSpace (encCallee : τ ↪ List Bool) :
-    ComputableInSpace (remainingFuel (N := N) (τ := τ)) (encState encCallee)
+    ComputableInSpaceWithOutput (remainingFuel (N := N) (τ := τ)) (encState encCallee)
       (encSilentOption encNat)
       (fun s => (encState encCallee s).length) :=
   remainingFuel_budget (state := id) ((budget_id (.refl _)).of_enc_eq fun _ => rfl)
 
 private theorem accept_inSpace (encCallee : τ ↪ List Bool) :
-    ComputableInSpace (M).accept (encState encCallee) encBool
+    ComputableInSpaceWithOutput (M).accept (encState encCallee) encBool
       (fun s => (encState encCallee s).length) :=
   budget_optionIsSome (remainingFuel_inSpace encCallee)
 
 /-- Advance one selector with linear workspace, including an active adjacency call. -/
 theorem next_inSpace (encCallee : τ ↪ List Bool)
-    (hstart : ComputableInSpace (fun p : Fin N × Fin N => start p.1 p.2)
+    (hstart : ComputableInSpaceWithOutput (fun p : Fin N × Fin N => start p.1 p.2)
       (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat)) encCallee
       (fun p =>
         (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length))
-    (hnext : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
+    (hnext : ComputableInSpaceWithOutput edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
-    (hhalted : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
-    (hverdict : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length)) :
-    ComputableInSpace (M).next
+    (hhalted :
+      ComputableInSpaceWithOutput edge.halted encCallee encBool (fun s => (encCallee s).length))
+    (hverdict :
+      ComputableInSpaceWithOutput verdict encCallee encBool (fun s => (encCallee s).length)) :
+    ComputableInSpaceWithOutput (M).next
       (encProd (encState encCallee) (encProd (encSilentOption encBool) encBool))
         (encState encCallee)
       (fun p =>
@@ -1390,16 +1417,19 @@ open NondeterministicQueryMachine in
 routines. The registers may be initialized from the original input. The space envelope covers
 the encoded walk registers, every callee prefix, and the input position counter. -/
 theorem exists_routines (encCallee : τ ↪ List Bool)
-    (hstart : ComputableInSpace (fun p : Fin N × Fin N => start p.1 p.2)
+    (hstart : ComputableInSpaceWithOutput (fun p : Fin N × Fin N => start p.1 p.2)
       (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat)) encCallee
       (fun p => (encProd (Fin.valEmbedding.trans encNat) (Fin.valEmbedding.trans encNat) p).length))
-    (hquery : ComputableInSpace edge.query encCallee encNat (fun s => (encCallee s).length))
-    (hnext : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
+    (hquery :
+      ComputableInSpaceWithOutput edge.query encCallee encNat (fun s => (encCallee s).length))
+    (hnext : ComputableInSpaceWithOutput edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
-    (hhalted : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
-    (hverdict : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length))
+    (hhalted :
+      ComputableInSpaceWithOutput edge.halted encCallee encBool (fun s => (encCallee s).length))
+    (hverdict :
+      ComputableInSpaceWithOutput verdict encCallee encBool (fun s => (encCallee s).length))
     (registers : α → Registers N)
-    (hregisters : ComputableInSpace registers encIn (encRegisters N) budget)
+    (hregisters : ComputableInSpaceWithOutput registers encIn (encRegisters N) budget)
     (hlog : ∀ a, Nat.log2 (encIn a).length + 1 ≤ budget a)
     (hbound : ∀ a, (encNat N).length + (Nat.log2 N.size + 1) +
       (encNat (registers a).fuel).length + (encNat clock).length ≤ budget a)

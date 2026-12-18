@@ -353,12 +353,6 @@ theorem verify_cost (w cap : ℕ) (p : List (Instruction B r)) (qs : List ℕ) (
   rw [← length_encode]
   exact ⟨commands_length w p qs s _ hc, hj⟩
 
-/-- Job verification preserves the public clock bound, including early halt. -/
-theorem verify_ticks_le_length (w cap : ℕ) (p : List (Instruction B r)) (qs : List ℕ)
-    (s : Registers r) (m : ℕ → ℕ) (z : Report) (js : List (List Bool))
-    (h : verify w cap p qs s m = some (z, js)) : z.ticks ≤ qs.length := by
-  exact ticks_le_length _ _ _ _ _ (verify_spec h).1
-
 /-- The issuing cost fits the actual native duration, even when the trace has additional
 padding slots after an early halt. -/
 theorem verify_cost_ticks (w cap : ℕ) (p : List (Instruction B r)) (qs : List ℕ) (s : Registers r)

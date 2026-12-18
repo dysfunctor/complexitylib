@@ -266,7 +266,7 @@ private theorem unframePrefixTM_runFrom_loop (input : List Bool) :
 /-- Input-first `encWithAdvice advice` allows extracting `x` in `O(|x|)` time and `0` work space,
 independent of `(advice x.length).length`. -/
 private theorem computableInO_unframePrefix (advice : ℕ → List Bool) :
-    ComputableInO (fun x : List Bool => x) (encWithAdvice advice) encBits
+    ComputableInOWithOutput (fun x : List Bool => x) (encWithAdvice advice) encBits
       (fun x => x.length) (fun x => x.length) := by
   have hcomp : ComputableInTimeAndSpace (fun x : List Bool => x) (encWithAdvice advice) encBits
       (fun x => 2 * x.length + 1) (fun _ => 0) := by
@@ -324,25 +324,25 @@ theorem DTIMEWithAdvice_zero_eq_DTIME {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) 
   constructor
   · rintro ⟨advice, hlen, c₁, c₂, s, hdec⟩
     obtain ⟨g, hg, hgL⟩ := decidableInTimeAndSpace_iff.mp hdec
-    have hpre : ComputableInO (fun x : List Bool => x) encBits (encWithAdvice advice)
+    have hpre : ComputableInOWithOutput (fun x : List Bool => x) encBits (encWithAdvice advice)
         (fun x => x.length) (fun x => x.length) := by
-      have hp : ComputableInO (fun x : List Bool => (x, ([] : List Bool)))
+      have hp : ComputableInOWithOutput (fun x : List Bool => (x, ([] : List Bool)))
           encBits (encProd encBits encBits) (fun x => x.length) (fun x => x.length) :=
-        ((ComputableInO.id' (encMid := encBits)).prod
-          (ComputableInO.const ([] : List Bool))).mono 2
+        ((ComputableInOWithOutput.id' (encMid := encBits)).prod
+          (ComputableInOWithOutput.const ([] : List Bool))).mono 2
           (fun _ => by enc_len)
           (fun _ => by enc_len)
       exact hp.of_enc_eq fun x => by
         have hempty : advice x.length = [] := List.length_eq_zero_iff.mp (hlen x.length)
         simp [encWithAdvice, hempty]
-    have hgO : ComputableInO g (encWithAdvice advice) encBool
+    have hgO : ComputableInOWithOutput g (encWithAdvice advice) encBool
         (fun x => t x.length) (fun x => s x.length) :=
       .of_bounds hg (c₁ + c₂ + 1) (fun x => by nlinarith)
         (fun x => (Nat.le_mul_of_pos_left _ (by omega)).trans
           (Nat.mul_le_mul_left _ (Nat.le_succ _)))
         (fun x => by simp only [encBool_apply, List.length_singleton]; nlinarith)
     obtain ⟨C, hC, -⟩ := hgO.comp hpre
-    refine ⟨2 * C, 2 * C, fun n => C * (n + s n + 1),
+    refine mem_DTIME_iff_exists_space.mpr ⟨2 * C, 2 * C, fun n => C * (n + s n + 1),
       decidableInTimeAndSpace_iff.mpr ⟨g, hC.mono (fun x => ?_) fun _ => le_rfl, hgL⟩⟩
     have := ht x.length
     simp only [encBits_apply]
@@ -430,7 +430,7 @@ private theorem length_encList_bits_le_listMax (L : List (List Bool)) :
     omega
 
 private theorem computableInO_unary_add :
-    ComputableInO (fun p : ℕ × ℕ => p.1 + p.2) (encProd encUnary encUnary) encUnary
+    ComputableInOWithOutput (fun p : ℕ × ℕ => p.1 + p.2) (encProd encUnary encUnary) encUnary
       (fun p => p.1 + p.2) (fun p => p.1 + p.2) :=
   ((ComputableInDegree.fst encUnary encUnary).unaryAdd
     (ComputableInDegree.snd encUnary encUnary) le_rfl le_rfl).inO_one.mono 4
@@ -507,12 +507,12 @@ private theorem streamMap_outer_bound {c K cf ce E L X body : ℕ}
     _ ≤ (c * (K + 2 * cf + 8) + ce + 1) * (E + (L + 1) * X + 1) :=
       Nat.mul_le_mul_right _ (by omega)
 
-/-- Single-pass linear-in-length streaming `List.map` with a `ComputableInO` callback. -/
+/-- Single-pass linear-in-length streaming `List.map` with a `ComputableInOWithOutput` callback. -/
 private theorem computableInO_streamMapWith_inO {π α β : Type}
     {encP : π ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : π × α → β} {Tf Sf : π × α → ℕ}
-    (hf : ComputableInO f (encProd encP encA) encB Tf Sf) :
-    ComputableInO (fun q : π × List α => q.2.map fun a => f (q.1, a))
+    (hf : ComputableInOWithOutput f (encProd encP encA) encB Tf Sf) :
+    ComputableInOWithOutput (fun q : π × List α => q.2.map fun a => f (q.1, a))
       (encProd encP (encList encA)) (encList encB)
       (fun q => (encProd encP (encList encA) q).length +
         (q.2.length + 1) * ((encP q.1).length +
@@ -520,9 +520,9 @@ private theorem computableInO_streamMapWith_inO {π α β : Type}
       (fun q => (encProd encP (encList encA) q).length +
         (q.2.length + 1) * ((encP q.1).length +
           listMax (fun a => Sf (q.1, a) + (encA a).length) q.2 + 1)) := by
-  have hsingle : ComputableInO (fun q : π × α => [f q]) (encProd encP encA) (encList encB)
+  have hsingle : ComputableInOWithOutput (fun q : π × α => [f q]) (encProd encP encA) (encList encB)
       Tf Sf :=
-    ((ComputableInO.of_linear
+    ((ComputableInOWithOutput.of_linear
         (ComputableInDegree.of_delimit (encIn := encB) (encMid := encList encB)
           (f := fun b => [b])
           fun b => by rw [encList_cons, encList_nil, List.append_nil])).comp_linear hf).of_enc_eq
@@ -587,7 +587,7 @@ private theorem computableInO_streamMapWith_inO {π α β : Type}
         (Nat.le_add_left _ _).trans (le_listMax (f := fun a => G (q.1, a) + (encA a).length) ha)
     exact (by dsimp only [lMax]; omega : lMax q + 1 ≤ _).trans
       (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-  refine ComputableInO.of_bounds hc (c * (K + 2 * cf + 8) + ce + 1)
+  refine ComputableInOWithOutput.of_bounds hc (c * (K + 2 * cf + 8) + ce + 1)
     (fun q => ?_) (fun q => ?_) (fun q => ?_)
   · set X := (encP q.1).length + listMax (fun a => Tf (q.1, a) + (encA a).length) q.2 + 1
     have hsum : ∑ _j ∈ Finset.range q.2.length, K * X = q.2.length * (K * X) := by simp
@@ -614,20 +614,20 @@ private theorem computableInO_streamMapWith_inO {π α β : Type}
 costs `R (s, n) i` over `i < n`. -/
 private theorem computableInO_iterate_unary_sum {σ : Type} {enc : σ ↪ List Bool}
     {f : σ → σ} {tN sN : σ → ℕ}
-    (hnext : ComputableInO f enc enc tN sN)
+    (hnext : ComputableInOWithOutput f enc enc tN sN)
     {R : σ × ℕ → ℕ → ℕ} {Q B : σ × ℕ → ℕ}
     (hcost : ∀ x i, i < x.2 → tN (f^[i] x.1) + (enc (f^[i] x.1)).length +
       (enc (f^[i + 1] x.1)).length + 1 ≤ R x i)
     (hspace : ∀ x i, i < x.2 → sN (f^[i] x.1) ≤ Q x)
     (hstate : ∀ x i, i ≤ x.2 → (enc (f^[i] x.1)).length ≤ B x) :
-    ComputableInO (fun x : σ × ℕ => f^[x.2] x.1) (encProd enc encUnary) enc
+    ComputableInOWithOutput (fun x : σ × ℕ => f^[x.2] x.1) (encProd enc encUnary) enc
       (fun x => (∑ i ∈ Finset.range x.2, R x i) + B x + 1)
       (fun x => Q x + B x + 1) := by
   obtain ⟨cN, hN, -⟩ := hnext
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const (encIn := enc) (encOut := encBits) []
-  have hid : ComputableInO (fun s : σ => enc s) enc encBits
+  have hid : ComputableInOWithOutput (fun s : σ => enc s) enc encBits
       (fun s => (enc s).length) (fun s => (enc s).length) :=
-    (ComputableInO.id' (encMid := enc)).of_enc_eq fun _ => rfl
+    (ComputableInOWithOutput.id' (encMid := enc)).of_enc_eq fun _ => rfl
   obtain ⟨cF, hF, -⟩ := hid
   obtain ⟨c, hc⟩ := ComputableInTimeAndSpace.iterate_unary_stream_sum
     (f := f) (emit := fun _ => []) (finish := fun s => enc s) hN hE hF
@@ -650,7 +650,7 @@ private theorem computableInO_iterate_unary_sum {σ : Type} {enc : σ ↪ List B
     obtain ⟨k, State, hfin, tm, htm⟩ := hc
     refine ⟨k, State, hfin, tm, fun x => ?_⟩
     simpa only [encBits_apply, hfn x] using htm x
-  refine ComputableInO.of_bounds hplain (c * (cF + cN + cE + 8) + 2)
+  refine ComputableInOWithOutput.of_bounds hplain (c * (cF + cN + cE + 8) + 2)
     (fun x => ?_) (fun x => ?_) (fun x => ?_)
   · have hB := hstate x x.2 le_rfl
     rw [← Finset.mul_sum]
@@ -750,7 +750,7 @@ private theorem length_encList_allBitStringsStep_le (L : List (List Bool)) :
       Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 4 (Nat.le_succ _))
 
 private theorem exists_computableInO_allBitStringsStep :
-    ∃ d0 : ℕ, ComputableInO allBitStringsStep (encList encBits) (encList encBits)
+    ∃ d0 : ℕ, ComputableInOWithOutput allBitStringsStep (encList encBits) (encList encBits)
       (fun L => (encList encBits L).length +
         (L.length + 1) * (listMax List.length L + 1) ^ (d0 + 2))
       (fun L => (encList encBits L).length +
@@ -758,9 +758,10 @@ private theorem exists_computableInO_allBitStringsStep :
   let encPairUnit : List (List Bool) ↪ List Bool :=
     ⟨fun L => encProd encUnit (encList encBits) ((), L), fun _ _ h =>
       congrArg Prod.snd ((encProd encUnit (encList encBits)).injective h)⟩
-  have hpre : ComputableInO (fun L : List (List Bool) => L) (encList encBits) encPairUnit
+  have hpre : ComputableInOWithOutput (fun L : List (List Bool) => L) (encList encBits) encPairUnit
       (fun L => (encList encBits L).length) (fun L => (encList encBits L).length) :=
-    (((ComputableInO.const ()).prod (ComputableInO.id' (encMid := encList encBits))).mono 2
+    (((ComputableInOWithOutput.const ()).prod
+      (ComputableInOWithOutput.id' (encMid := encList encBits))).mono 2
       (fun _ => by omega) (fun _ => by omega)).of_enc_eq fun _ => rfl
   have hemit : ComputableInPolyTime (fun p : Unit × List Bool => [false :: p.2, true :: p.2])
       (encProd encUnit encBits) (encList encBits) := by
@@ -785,7 +786,7 @@ private theorem exists_computableInO_allBitStringsStep :
         exact congrArg (_ ++ ·) ih)
     (lMax := fun L => listMax List.length L) (fun _ _ _ => by simp)
     (fun L j hj => le_listMax (List.getElem_mem hj))
-  have hsfO : ComputableInO allBitStringsStep encPairUnit (encList encBits)
+  have hsfO : ComputableInOWithOutput allBitStringsStep encPairUnit (encList encBits)
       (fun L => (encList encBits L).length +
         (L.length + 1) * (listMax List.length L + 1) ^ (d0 + 2))
       (fun L => (encList encBits L).length +
@@ -861,7 +862,7 @@ private theorem allBitStringsStep_iterate_bounds (d0 : ℕ) (L : List (List Bool
       _ = W ^ D * (L.length + 1) * 2 ^ i := by ring
 
 private theorem exists_computableInO_allBitStrings :
-    ∃ D : ℕ, ComputableInO allBitStrings encUnary (encList encBits)
+    ∃ D : ℕ, ComputableInOWithOutput allBitStrings encUnary (encList encBits)
       (fun w => (w + 1) ^ D * 2 ^ w) (fun w => (w + 1) ^ D * 2 ^ w) := by
   obtain ⟨d0, hstep⟩ := exists_computableInO_allBitStringsStep
   let D : ℕ := d0 + 3
@@ -908,8 +909,8 @@ private theorem exists_computableInO_allBitStrings :
         _ = 2 * ((p.2 + listMax List.length p.1 + 1) * (p.1.length + 1) * 2 ^ p.2) := by ring
         _ ≤ 8 * ((p.2 + listMax List.length p.1 + 1) * (p.1.length + 1) * 2 ^ p.2) := by omega
         _ = 8 * (p.2 + listMax List.length p.1 + 1) * (p.1.length + 1) * 2 ^ p.2 := by ring)
-  have hcomp := hiter.comp ((ComputableInO.const ([[]] : List (List Bool))).prod
-    (ComputableInO.id' (encMid := encUnary)))
+  have hcomp := hiter.comp ((ComputableInOWithOutput.const ([[]] : List (List Bool))).prod
+    (ComputableInOWithOutput.id' (encMid := encUnary)))
   have hpowD (w : ℕ) : w + 1 ≤ (w + 1) ^ D := Nat.le_self_pow (by omega) _
   have h1 (w : ℕ) : w ≤ (w + 1) ^ D * 2 ^ w :=
     (Nat.le_succ w).trans ((hpowD w).trans (Nat.le_mul_of_pos_right _ Nat.one_le_two_pow))
@@ -957,14 +958,14 @@ description `decodeDesc (decodePaddedDesc (u.drop ra))`, and clock `J`. -/
   universalAccepts (universal (d, pairBits.map eBit, J))
 
 private theorem computableInO_universalAccepts :
-    ComputableInO universalAccepts eOut encBool
+    ComputableInOWithOutput universalAccepts eOut encBool
       (fun r => (eOut r).length) (fun r => (eOut r).length) := by
-  have heq := (ComputableInO.eq (encList encUnary)).comp
-    ((ComputableInO.const (encMid := encList encUnary) [eBit true]).prod
-      (ComputableInO.fst (encList encUnary) encBool))
+  have heq := (ComputableInOWithOutput.eq (encList encUnary)).comp
+    ((ComputableInOWithOutput.const (encMid := encList encUnary) [eBit true]).prod
+      (ComputableInOWithOutput.fst (encList encUnary) encBool))
   have hfin := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun q : Bool × Bool => q.1 && q.2).inO_one
-  have h := hfin.comp ((ComputableInO.snd (encList encUnary) encBool).prod heq)
+  have h := hfin.comp ((ComputableInOWithOutput.snd (encList encUnary) encBool).prod heq)
   refine (h.of_enc_eq (g := universalAccepts) fun r => by
     simp only [Function.comp_apply, universalAccepts, eq_comm]).mono 64 (fun r => ?_) fun r => ?_
   all_goals
@@ -973,7 +974,7 @@ private theorem computableInO_universalAccepts :
 private theorem exists_computableInO_candDesc :
     ∃ dd ed ce : ℕ,
       (∀ w : List Bool, descLen (decodeDesc w) ≤ ce * (w.length + 1) ^ ed) ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun q : CandKey × List Bool => decodeDesc (decodePaddedDesc (q.2.drop q.1.2.1)))
         (encProd encCandKey encBits) eDesc
         (fun q => (encProd encCandKey encBits q).length + ((q.2.drop q.1.2.1).length + 1) ^ dd)
@@ -981,12 +982,12 @@ private theorem exists_computableInO_candDesc :
           (encProd encCandKey encBits q).length + ((q.2.drop q.1.2.1).length + 1) ^ dd) := by
   obtain ⟨dd, ed, hdec⟩ := exists_computableInDegree_decodeDesc
   obtain ⟨ce, hce⟩ := hdec.2
-  have hra := (ComputableInO.fst encUnary encNat).comp_linear
-    ((ComputableInO.snd (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
-      (ComputableInO.fst encCandKey encBits))
+  have hra := (ComputableInOWithOutput.fst encUnary encNat).comp_linear
+    ((ComputableInOWithOutput.snd (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
+      (ComputableInOWithOutput.fst encCandKey encBits))
   have hpad := computableInDegree_decodePaddedDesc.inO_one.comp_linear
     (ComputableInDegree.bitsDrop.inO_one.comp_linear
-      ((ComputableInO.snd encCandKey encBits).prod hra))
+      ((ComputableInOWithOutput.snd encCandKey encBits).prod hra))
   have hdesc := hdec.inO.comp hpad
   have hbd (q : CandKey × List Bool) :
       ((encProd encCandKey encBits q).length + (encProd encCandKey encBits q).length) +
@@ -1001,26 +1002,27 @@ private theorem exists_computableInO_candDesc :
     hdesc.mono 4 hbd hbd⟩
 
 private theorem computableInO_candSyms :
-    ComputableInO
+    ComputableInOWithOutput
       (fun q : CandKey × List Bool =>
         (encProd encBits encBits (q.1.1.1 ++ q.1.1.2, q.1.1.1 ++ q.2.take q.1.2.1)).map eBit)
       (encProd encCandKey encBits) (encList encUnary)
       (fun q => (encProd encCandKey encBits q).length)
       (fun q => (encProd encCandKey encBits q).length) := by
-  have hg := (ComputableInO.fst encBits encBits).comp_linear
-    ((ComputableInO.fst (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
-      (ComputableInO.fst encCandKey encBits))
-  have hs := (ComputableInO.snd encBits encBits).comp_linear
-    ((ComputableInO.fst (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
-      (ComputableInO.fst encCandKey encBits))
-  have hra := (ComputableInO.fst encUnary encNat).comp_linear
-    ((ComputableInO.snd (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
-      (ComputableInO.fst encCandKey encBits))
+  have hg := (ComputableInOWithOutput.fst encBits encBits).comp_linear
+    ((ComputableInOWithOutput.fst (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
+      (ComputableInOWithOutput.fst encCandKey encBits))
+  have hs := (ComputableInOWithOutput.snd encBits encBits).comp_linear
+    ((ComputableInOWithOutput.fst (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
+      (ComputableInOWithOutput.fst encCandKey encBits))
+  have hra := (ComputableInOWithOutput.fst encUnary encNat).comp_linear
+    ((ComputableInOWithOutput.snd (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
+      (ComputableInOWithOutput.fst encCandKey encBits))
   have htake := ComputableInDegree.bitsTake.inO_one.comp_linear
-    ((ComputableInO.snd encCandKey encBits).prod hra)
-  have hgs := ComputableInO.bitsAppend' hg hs
-  have hgt := ComputableInO.bitsAppend' hg htake
-  have hpairBits := (ComputableInO.bitsAppend' (ComputableInO.delimit' hgs) hgt).of_enc_eq
+    ((ComputableInOWithOutput.snd encCandKey encBits).prod hra)
+  have hgs := ComputableInOWithOutput.bitsAppend' hg hs
+  have hgt := ComputableInOWithOutput.bitsAppend' hg htake
+  have hpairBits :=
+    (ComputableInOWithOutput.bitsAppend' (ComputableInOWithOutput.delimit' hgs) hgt).of_enc_eq
     (encC := encBits)
     (g := fun q : CandKey × List Bool =>
       encProd encBits encBits (q.1.1.1 ++ q.1.1.2, q.1.1.1 ++ q.2.take q.1.2.1))
@@ -1033,7 +1035,7 @@ private theorem computableInO_candSyms :
 private theorem exists_computableInO_candInput :
     ∃ dd ed ce : ℕ,
       (∀ w : List Bool, descLen (decodeDesc w) ≤ ce * (w.length + 1) ^ ed) ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun q : CandKey × List Bool =>
           (decodeDesc (decodePaddedDesc (q.2.drop q.1.2.1)),
            (encProd encBits encBits (q.1.1.1 ++ q.1.1.2, q.1.1.1 ++ q.2.take q.1.2.1)).map eBit,
@@ -1044,9 +1046,9 @@ private theorem exists_computableInO_candInput :
         (fun q => q.1.1.1.length + q.1.1.2.length + q.1.2.1 + q.2.length +
           (Nat.log 2 (q.1.2.2 + 1) + 1) + ((q.2.drop q.1.2.1).length + 1) ^ dd) := by
   obtain ⟨dd, ed, ce, hce, hdesc⟩ := exists_computableInO_candDesc
-  have hJ := (ComputableInO.snd encUnary encNat).comp_linear
-    ((ComputableInO.snd (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
-      (ComputableInO.fst encCandKey encBits))
+  have hJ := (ComputableInOWithOutput.snd encUnary encNat).comp_linear
+    ((ComputableInOWithOutput.snd (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
+      (ComputableInOWithOutput.fst encCandKey encBits))
   have hall := hdesc.prod (computableInO_candSyms.prod hJ)
   refine ⟨dd, ed, ce, hce, hall.mono 128 (fun q => ?_) fun q => ?_⟩
   all_goals
@@ -1062,7 +1064,7 @@ private theorem exists_computableInO_candInput :
     omega
 
 private theorem exists_computableInO_candEval :
-    ∃ D : ℕ, ComputableInO (fun q : CandKey × List Bool =>
+    ∃ D : ℕ, ComputableInOWithOutput (fun q : CandKey × List Bool =>
         candEval q.1.1.1 q.1.1.2 q.1.2.1 q.1.2.2 q.2)
       (encProd encCandKey encBits) encBool
       (fun q => q.1.1.1.length + q.1.1.2.length + q.1.2.1 + q.2.length +
@@ -1173,7 +1175,7 @@ private theorem minorityBit_eq (tagged : List (Bool × List Bool)) :
   simp only [minorityBit, foldl_count_eq, zero_add]
 
 private theorem exists_computableInO_minorityBit :
-    ∃ D : ℕ, ComputableInO minorityBit (encList (encProd encBool encBits)) encBool
+    ∃ D : ℕ, ComputableInOWithOutput minorityBit (encList (encProd encBool encBits)) encBool
       (fun L => (encList (encProd encBool encBits) L).length +
         (L.length + 1) * (Nat.log 2 (L.length + 1) + listMax (fun p => p.2.length) L + 1) ^ D)
       (fun L => (encList (encProd encBool encBits) L).length +
@@ -1193,7 +1195,7 @@ private theorem exists_computableInO_minorityBit :
   have hfin : ComputableInPolyTime (fun c : ℕ × ℕ => decide (c.2 < c.1))
       (encProd encNat encNat) encBool :=
     ComputableInPolyTime.binary_lt' (by fun_prop) (by fun_prop)
-  obtain ⟨D, hsf⟩ := ComputableInO.streamFold_pair_final
+  obtain ⟨D, hsf⟩ := ComputableInOWithOutput.streamFold_pair_final
     (encA := encProd encBool encBits) (encS := encProd encNat encNat) (encOut := encBool)
     hnext hfin
     (lMax := fun p => 4 * (Nat.log 2 (p.2.length + p.1.1 + p.1.2 + 1) +
@@ -1218,8 +1220,8 @@ private theorem exists_computableInO_minorityBit :
     (fun p j hj => by
       have hmem := le_listMax (f := fun a : Bool × List Bool => a.2.length) (List.getElem_mem hj)
       enc_len)
-  have hcomp := hsf.comp ((ComputableInO.const ((0 : ℕ), (0 : ℕ))).prod
-    (ComputableInO.id' (encMid := encList (encProd encBool encBits))))
+  have hcomp := hsf.comp ((ComputableInOWithOutput.const ((0 : ℕ), (0 : ℕ))).prod
+    (ComputableInOWithOutput.id' (encMid := encList (encProd encBool encBits))))
   have h20 : 1 ≤ 20 ^ D := Nat.one_le_pow _ _ (by decide)
   have hpow (L : List (Bool × List Bool)) :
       (4 * (Nat.log 2 (L.length + 1) +
@@ -1254,7 +1256,8 @@ private def filterMatched (q : Bool × List (Bool × List Bool)) : List (List Bo
   (q.2.filter fun p => p.1 == q.1).map Prod.snd
 
 private theorem exists_computableInO_filterMatched :
-    ∃ D : ℕ, ComputableInO filterMatched (encProd encBool (encList (encProd encBool encBits)))
+    ∃ D : ℕ,
+      ComputableInOWithOutput filterMatched (encProd encBool (encList (encProd encBool encBits)))
       (encList encBits)
       (fun q => (encProd encBool (encList (encProd encBool encBits)) q).length +
         (q.2.length + 1) * (listMax (fun p => p.2.length) q.2 + 1) ^ D)
@@ -1317,7 +1320,7 @@ private theorem exists_computableInO_filterMatched :
         (Nat.mul_le_mul_right b (by omega)))
   have hpow (M : ℕ) : (M + 1 + 4) ^ d0 ≤ 5 ^ d0 * (M + 1) ^ d0 := by
     rw [← mul_pow]; exact Nat.pow_le_pow_left (by omega) d0
-  refine ⟨d0, ComputableInO.of_bounds hsf (c0 * 5 ^ d0 + 4) (fun q => ?_) (fun q => ?_)
+  refine ⟨d0, ComputableInOWithOutput.of_bounds hsf (c0 * 5 ^ d0 + 4) (fun q => ?_) (fun q => ?_)
     (fun q => ?_)⟩
   · set M := listMax (fun p : Bool × List Bool => p.2.length) q.2
     have hmul : (q.2.length + 1) * (M + 4 + 1) ^ d0 ≤ 5 ^ d0 * ((q.2.length + 1) * (M + 1) ^ d0) :=
@@ -1678,7 +1681,7 @@ private theorem dyadicRoundStep_sub_bounds (Dc Dm Df : ℕ) (st : RoundState) :
     Nat.mul_pos (Nat.succ_pos _) (by omega)⟩
 
 private theorem exists_computableInO_dyadicRoundStep :
-    ∃ D : ℕ, 2 ≤ D ∧ ComputableInO dyadicRoundStep encRoundState encRoundState
+    ∃ D : ℕ, 2 ≤ D ∧ ComputableInOWithOutput dyadicRoundStep encRoundState encRoundState
       (fun st => (encRoundState st).length +
         (st.pos.length + st.params.1.2.length + 1) ^ 2 +
         (st.active.length + 1) *
@@ -1696,22 +1699,26 @@ private theorem exists_computableInO_dyadicRoundStep :
   obtain ⟨Dc, hcand⟩ := exists_computableInO_candEval
   obtain ⟨Dm, hmin⟩ := exists_computableInO_minorityBit
   obtain ⟨Df, hfilt⟩ := exists_computableInO_filterMatched
-  have hmap := computableInO_streamMapWith_inO (hcand.prod (ComputableInO.snd encCandKey encBits))
+  have hmap :=
+    computableInO_streamMapWith_inO (hcand.prod (ComputableInOWithOutput.snd encCandKey encBits))
   have hparams := encRoundState_params_inO
   have hs := encRoundState_pos_inO
   have hact := encRoundState_active_inO
   have hans := encRoundState_answer_inO
-  have hg := (ComputableInO.fst encBits encBits).comp_linear
-    ((ComputableInO.fst (encProd encBits encBits) (encProd encUnary encNat)).comp_linear hparams)
-  have hpos := (ComputableInO.snd encBits encBits).comp_linear
-    ((ComputableInO.fst (encProd encBits encBits) (encProd encUnary encNat)).comp_linear hparams)
-  have hraJ := (ComputableInO.snd (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
+  have hg := (ComputableInOWithOutput.fst encBits encBits).comp_linear
+    ((ComputableInOWithOutput.fst (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
+      hparams)
+  have hpos := (ComputableInOWithOutput.snd encBits encBits).comp_linear
+    ((ComputableInOWithOutput.fst (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
+      hparams)
+  have hraJ :=
+    (ComputableInOWithOutput.snd (encProd encBits encBits) (encProd encUnary encNat)).comp_linear
     hparams
   have htagged := hmap.comp (((hg.prod hs).prod hraJ).prod hact)
   have hchosen := hmin.comp htagged
   have hnextAct := hfilt.comp (hchosen.prod htagged)
   have hinc := ComputableInDegree.increment.inO_one.comp_linear hs
-  have hnextAns := (ComputableInO.eq' hs hpos).ite hchosen hans
+  have hnextAns := (ComputableInOWithOutput.eq' hs hpos).ite hchosen hans
   have hall := encRoundState_mk_inO hparams hinc hnextAct hnextAns
   set D := max Dc (max Dm Df) + 2
   refine ⟨D, by omega, (hall.of_enc_eq (g := dyadicRoundStep) fun _ => rfl).mono 1024
@@ -1844,7 +1851,7 @@ private theorem dyadicRoundStep_iterate_bounds {Dr : ℕ} (hDr2 : 2 ≤ Dr) (st 
   exact (Nat.add_le_add hsq_le hstep_le).trans_eq (by rw [two_mul])
 
 private theorem exists_computableInO_dyadicBlockRun :
-    ∃ Dr : ℕ, 2 ≤ Dr ∧ ComputableInO (fun p : RoundState × ℕ => dyadicRoundStep^[p.2] p.1)
+    ∃ Dr : ℕ, 2 ≤ Dr ∧ ComputableInOWithOutput (fun p : RoundState × ℕ => dyadicRoundStep^[p.2] p.1)
       (encProd encRoundState encUnary) encRoundState
       (fun p =>
         (∑ i ∈ Finset.range p.2, 256 * (p.1.active.length / 2 ^ i + 1) * roundStateWeight Dr p.1) +
@@ -2235,35 +2242,37 @@ private theorem computableInDegree_notEmpty :
 private theorem computableInO_dyadicBlockExp {Dlog eDlog : ℕ}
     (hlog_deg : ComputableInDegree (Nat.log 2) encUnary encUnary Dlog eDlog)
     {α β : ℕ → ℕ}
-    (hα : ComputableInO (fun x : List Bool => α x.length) encBits encUnary
+    (hα : ComputableInOWithOutput (fun x : List Bool => α x.length) encBits encUnary
       (fun x => x.length + α x.length + β x.length)
       (fun x => x.length + α x.length + β x.length))
-    (hβ : ComputableInO (fun x : List Bool => β x.length) encBits encUnary
+    (hβ : ComputableInOWithOutput (fun x : List Bool => β x.length) encBits encUnary
       (fun x => x.length + α x.length + β x.length)
       (fun x => x.length + α x.length + β x.length)) :
-    ComputableInO (fun x : List Bool => Nat.log 2 (α x.length + β x.length + 2) + 1)
+    ComputableInOWithOutput (fun x : List Bool => Nat.log 2 (α x.length + β x.length + 2) + 1)
       encBits encUnary
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)) ∧
-    ComputableInO (fun x : List Bool => dyadicBlockExp (α x.length) (β x.length))
+    ComputableInOWithOutput (fun x : List Bool => dyadicBlockExp (α x.length) (β x.length))
       encBits encUnary
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)) := by
-  have hab : ComputableInO (fun x : List Bool => α x.length + β x.length) encBits encUnary
+  have hab : ComputableInOWithOutput (fun x : List Bool => α x.length + β x.length) encBits encUnary
       (fun x => x.length + α x.length + β x.length)
       (fun x => x.length + α x.length + β x.length) :=
     (computableInO_unary_add.comp (hα.prod hβ)).mono 4 (fun _ => by omega) fun _ => by omega
-  have hab2 : ComputableInO (fun x : List Bool => α x.length + β x.length + 2) encBits encUnary
+  have hab2 :
+    ComputableInOWithOutput (fun x : List Bool => α x.length + β x.length + 2) encBits encUnary
       (fun x => x.length + α x.length + β x.length)
       (fun x => x.length + α x.length + β x.length) :=
-    (computableInO_unary_add.comp (hab.prod (ComputableInO.const 2))).mono 4
+    (computableInO_unary_add.comp (hab.prod (ComputableInOWithOutput.const 2))).mono 4
       (fun _ => by enc_len) fun _ => by enc_len
-  have hr1 : ComputableInO (fun x : List Bool => Nat.log 2 (α x.length + β x.length + 2) + 1)
+  have hr1 :
+    ComputableInOWithOutput (fun x : List Bool => Nat.log 2 (α x.length + β x.length + 2) + 1)
       encBits encUnary
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)) := by
     have h2 := computableInO_unary_add.comp
-      ((hlog_deg.inO.comp hab2).prod (ComputableInO.const 1))
+      ((hlog_deg.inO.comp hab2).prod (ComputableInOWithOutput.const 1))
     refine (h2.of_enc_eq fun _ => rfl).mono (16 * 2 ^ Dlog + 16) (fun x => ?_) fun x => ?_
     all_goals
       set u := α x.length + β x.length + 2
@@ -2278,7 +2287,7 @@ private theorem computableInO_dyadicBlockExp {Dlog eDlog : ℕ}
           16 * x.length + 16 * u ^ (Dlog + 1) + 16 := by ring
       enc_len [Function.comp_apply]
   refine ⟨hr1, ?_⟩
-  have h2' := (computableInO_unary_add.comp (hr1.prod (ComputableInO.const 1))).of_enc_eq
+  have h2' := (computableInO_unary_add.comp (hr1.prod (ComputableInOWithOutput.const 1))).of_enc_eq
     (g := fun x : List Bool => dyadicBlockExp (α x.length) (β x.length))
     fun x => congrArg encUnary (by simp only [Function.comp_apply, dyadicBlockExp])
   refine h2'.mono 8 (fun x => ?_) fun x => ?_
@@ -2290,37 +2299,38 @@ private theorem computableInO_dyadicBlockExp {Dlog eDlog : ℕ}
     enc_len
 
 private theorem computableInO_dyadicBlock_cond_and_cuts {Dlog : ℕ} {α β : ℕ → ℕ}
-    (hr1 : ComputableInO (fun x : List Bool => Nat.log 2 (α x.length + β x.length + 2) + 1)
+    (hr1 :
+      ComputableInOWithOutput (fun x : List Bool => Nat.log 2 (α x.length + β x.length + 2) + 1)
       encBits encUnary
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)))
-    (hr : ComputableInO (fun x : List Bool => dyadicBlockExp (α x.length) (β x.length))
+    (hr : ComputableInOWithOutput (fun x : List Bool => dyadicBlockExp (α x.length) (β x.length))
       encBits encUnary
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))) :
-    ComputableInO
+    ComputableInOWithOutput
       (fun x : List Bool => decide (dyadicBlockExp (α x.length) (β x.length) ≤ x.length))
       encBits encBool
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)) ∧
-    ComputableInO
+    ComputableInOWithOutput
       (fun x : List Bool => x.take (x.length - dyadicBlockExp (α x.length) (β x.length)))
       encBits encBits
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)) ∧
-    ComputableInO
+    ComputableInOWithOutput
       (fun x : List Bool => x.drop (x.length - dyadicBlockExp (α x.length) (β x.length)))
       encBits encBits
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)) := by
-  have hcond : ComputableInO
+  have hcond : ComputableInOWithOutput
       (fun x : List Bool => decide (dyadicBlockExp (α x.length) (β x.length) ≤ x.length))
       encBits encBool
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)) := by
     have hne := (computableInDegree_notEmpty.inO_one.comp_linear
       (ComputableInDegree.bitsDrop.inO_one.comp
-        ((ComputableInO.id' (encMid := encBits)).prod hr1))).of_enc_eq (encC := encBool)
+        ((ComputableInOWithOutput.id' (encMid := encBits)).prod hr1))).of_enc_eq (encC := encBool)
       (g := fun x : List Bool => decide (dyadicBlockExp (α x.length) (β x.length) ≤ x.length))
       fun x => by
         refine congrArg encBool ?_
@@ -2338,14 +2348,14 @@ private theorem computableInO_dyadicBlock_cond_and_cuts {Dlog : ℕ} {α β : �
       have hu1 : α x.length + β x.length + 2 ≤ (α x.length + β x.length + 2) ^ (Dlog + 1) :=
         Nat.le_self_pow (by omega) _
       enc_len
-  have hnr : ComputableInO
+  have hnr : ComputableInOWithOutput
       (fun x : List Bool => x.length - dyadicBlockExp (α x.length) (β x.length))
       encBits encUnary
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)) := by
     have hdrop := ComputableInDegree.bitsDrop.inO_one.comp
-      ((ComputableInO.id' (encMid := encBits)).prod hr)
-    refine ((ComputableInO.lengthUnary.comp hdrop).of_enc_eq fun x => by simp).mono 16
+      ((ComputableInOWithOutput.id' (encMid := encBits)).prod hr)
+    refine ((ComputableInOWithOutput.lengthUnary.comp hdrop).of_enc_eq fun x => by simp).mono 16
       (fun x => ?_) fun x => ?_
     all_goals
       have hlog : dyadicBlockExp (α x.length) (β x.length) ≤ α x.length + β x.length + 4 := by
@@ -2355,41 +2365,41 @@ private theorem computableInO_dyadicBlock_cond_and_cuts {Dlog : ℕ} {α β : �
       enc_len [Function.comp_apply, List.length_drop]
   have hcut (op : List Bool × ℕ → List Bool)
       (hop : ComputableInDegree op (encProd encBits encUnary) encBits 1 1) :
-      ComputableInO
+      ComputableInOWithOutput
         (fun x : List Bool => op (x, x.length - dyadicBlockExp (α x.length) (β x.length)))
         encBits encBits
         (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
         (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)) :=
-    (hop.inO_one.comp ((ComputableInO.id' (encMid := encBits)).prod hnr)).mono 16
+    (hop.inO_one.comp ((ComputableInOWithOutput.id' (encMid := encBits)).prod hnr)).mono 16
       (fun _ => by enc_len)
       fun _ => by enc_len
   exact ⟨hcond, hcut _ ComputableInDegree.bitsTake, hcut _ ComputableInDegree.bitsDrop⟩
 
 private theorem computableInO_dyadicBlock_initState {Da Dlog : ℕ}
-    (hall : ComputableInO allBitStrings encUnary (encList encBits)
+    (hall : ComputableInOWithOutput allBitStrings encUnary (encList encBits)
       (fun w => (w + 1) ^ Da * 2 ^ w) (fun w => (w + 1) ^ Da * 2 ^ w))
     {J α β : ℕ → ℕ} (hJ : TimeConstructible J)
-    (hα : ComputableInO (fun x : List Bool => α x.length) encBits encUnary
+    (hα : ComputableInOWithOutput (fun x : List Bool => α x.length) encBits encUnary
       (fun x => x.length + α x.length + β x.length)
       (fun x => x.length + α x.length + β x.length))
-    (hβ : ComputableInO (fun x : List Bool => β x.length) encBits encUnary
+    (hβ : ComputableInOWithOutput (fun x : List Bool => β x.length) encBits encUnary
       (fun x => x.length + α x.length + β x.length)
       (fun x => x.length + α x.length + β x.length))
-    (hr : ComputableInO (fun x : List Bool => dyadicBlockExp (α x.length) (β x.length))
+    (hr : ComputableInOWithOutput (fun x : List Bool => dyadicBlockExp (α x.length) (β x.length))
       encBits encUnary
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)))
-    (hg : ComputableInO
+    (hg : ComputableInOWithOutput
       (fun x : List Bool => x.take (x.length - dyadicBlockExp (α x.length) (β x.length)))
       encBits encBits
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)))
-    (hpos : ComputableInO
+    (hpos : ComputableInOWithOutput
       (fun x : List Bool => x.drop (x.length - dyadicBlockExp (α x.length) (β x.length)))
       encBits encBits
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))) :
-    ComputableInO (diagInitState J α β) encBits encRoundState
+    ComputableInOWithOutput (diagInitState J α β) encBits encRoundState
       (fun x => (α x.length + β x.length + 2) * 2 ^ (α x.length + β x.length) *
         (x.length + (α x.length + β x.length + 2) ^ (Da + Dlog + 1) + J x.length))
       (fun x => (α x.length + β x.length + 2) * 2 ^ (α x.length + β x.length) *
@@ -2402,7 +2412,8 @@ private theorem computableInO_dyadicBlock_initState {Da Dlog : ℕ}
     have := Nat.log_le_self 2 (α x.length + β x.length + 2)
     omega
   have hra :
-      ComputableInO (fun x : List Bool => dyadicBlockExp (α x.length) (β x.length) + α x.length)
+      ComputableInOWithOutput
+        (fun x : List Bool => dyadicBlockExp (α x.length) (β x.length) + α x.length)
       encBits encUnary
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)) := by
@@ -2411,18 +2422,19 @@ private theorem computableInO_dyadicBlock_initState {Da Dlog : ℕ}
       intro x
       have := hr_bd x
       omega
-  have hw : ComputableInO
+  have hw : ComputableInOWithOutput
       (fun x : List Bool => dyadicBlockExp (α x.length) (β x.length) + α x.length + β x.length + 1)
       encBits encUnary
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 1)) := by
     refine (computableInO_unary_add.comp
-      ((computableInO_unary_add.comp (hra.prod hβ)).prod (ComputableInO.const 1))).mono 16 ?_ ?_
+      ((computableInO_unary_add.comp (hra.prod hβ)).prod (ComputableInOWithOutput.const 1))).mono 16
+        ?_ ?_
     all_goals
       intro x
       have := hr_bd x
       enc_len [Function.comp_apply]
-  have hallBits : ComputableInO
+  have hallBits : ComputableInOWithOutput
       (fun x : List Bool =>
         allBitStrings (dyadicBlockExp (α x.length) (β x.length) + α x.length + β x.length + 1))
       encBits (encList encBits)
@@ -2460,7 +2472,7 @@ private theorem computableInO_dyadicBlock_initState {Da Dlog : ℕ}
       omega
   have h1 := encRoundState_mk_inO ((hg.prod hpos).prod (hra.prod hJ.computableInO))
     ((ComputableInDegree.bitsReplicate false).inO_one.comp_linear hr) hallBits
-    (ComputableInO.const (encMid := encBool) false)
+    (ComputableInOWithOutput.const (encMid := encBool) false)
   refine (h1.of_enc_eq (g := diagInitState J α β) fun _ => rfl).mono 16 (fun x => ?_) fun x => ?_
   all_goals
     set u := α x.length + β x.length + 2
@@ -2484,13 +2496,13 @@ space `O((α n + β n + 2) * 2 ^ (α n + β n) *
 theorem exists_computableInO_adviceTimeDiagonal :
     ∃ k : ℕ, ∀ {J α β : ℕ → ℕ},
       TimeConstructible J →
-      ComputableInO (fun x : List Bool => α x.length) encBits encUnary
+      ComputableInOWithOutput (fun x : List Bool => α x.length) encBits encUnary
         (fun x => x.length + α x.length + β x.length)
         (fun x => x.length + α x.length + β x.length) →
-      ComputableInO (fun x : List Bool => β x.length) encBits encUnary
+      ComputableInOWithOutput (fun x : List Bool => β x.length) encBits encUnary
         (fun x => x.length + α x.length + β x.length)
         (fun x => x.length + α x.length + β x.length) →
-      ComputableInO (adviceTimeDiagonal J α β) encBits encBool
+      ComputableInOWithOutput (adviceTimeDiagonal J α β) encBits encBool
         (fun x => (α x.length + β x.length + 2) * 2 ^ (α x.length + β x.length) *
           (x.length + (α x.length + β x.length + 2) ^ k +
             (β x.length + 1) ^ k * ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1))))
@@ -2505,11 +2517,12 @@ theorem exists_computableInO_adviceTimeDiagonal :
   obtain ⟨hr1, hr⟩ := computableInO_dyadicBlockExp hlog_deg hα hβ
   obtain ⟨hcond, hg, hpos⟩ := computableInO_dyadicBlock_cond_and_cuts hr1 hr
   have hinit := computableInO_dyadicBlock_initState hall hJ hα hβ hr hg hpos
-  have h2r : ComputableInO (fun x : List Bool => 2 ^ dyadicBlockExp (α x.length) (β x.length))
+  have h2r :
+    ComputableInOWithOutput (fun x : List Bool => 2 ^ dyadicBlockExp (α x.length) (β x.length))
       encBits encUnary
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 2))
       (fun x => x.length + (α x.length + β x.length + 2) ^ (Dlog + 2)) := by
-    refine (ComputableInO.unary_two_pow.comp hr).mono 16 (fun x => ?_) fun x => ?_
+    refine (ComputableInOWithOutput.unary_two_pow.comp hr).mono 16 (fun x => ?_) fun x => ?_
     all_goals
       set u := α x.length + β x.length + 2
       have hlen2r : 2 ^ dyadicBlockExp (α x.length) (β x.length) ≤ 4 * u :=
@@ -2547,7 +2560,8 @@ theorem exists_computableInO_adviceTimeDiagonal :
         x.length + u ^ (Dlog + 1) ≤ _).trans
         (Nat.le_mul_of_pos_left _ (Nat.mul_pos (by omega) Nat.one_le_two_pow))
     split_ifs <;> omega
-  exact ((hcond.ite hbranch (ComputableInO.const false)).mono 4 hfull_bd hfull_bd).of_enc_eq
+  exact
+    ((hcond.ite hbranch (ComputableInOWithOutput.const false)).mono 4 hfull_bd hfull_bd).of_enc_eq
     (g := adviceTimeDiagonal J α β) fun _ => rfl
 
 /-! ### 7. Infinitely-often diagonalization (`VyasWilliams2023`) -/
@@ -2652,10 +2666,10 @@ theorem adviceTimeDiagonal_notMem_infinitelyOften_DTIMEWithAdvice {J α β t : �
 theorem exists_adviceTimeDiagonal_mem_DTIME :
     ∃ k : ℕ, ∀ {J α β : ℕ → ℕ},
       TimeConstructible J →
-      ComputableInO (fun x : List Bool => α x.length) encBits encUnary
+      ComputableInOWithOutput (fun x : List Bool => α x.length) encBits encUnary
         (fun x => x.length + α x.length + β x.length)
         (fun x => x.length + α x.length + β x.length) →
-      ComputableInO (fun x : List Bool => β x.length) encBits encUnary
+      ComputableInOWithOutput (fun x : List Bool => β x.length) encBits encUnary
         (fun x => x.length + α x.length + β x.length)
         (fun x => x.length + α x.length + β x.length) →
       {x | adviceTimeDiagonal J α β x = true} ∈ DTIME encBits
@@ -2678,10 +2692,10 @@ Note: input-first `DTIMEWithAdvice` matches a separate-advice-tape model in the 
 theorem exists_DTIME_not_subset_infinitelyOften_DTIMEWithAdvice :
     ∃ k : ℕ, ∀ {t T J α β : ℕ → ℕ},
       TimeConstructible J →
-      ComputableInO (fun x : List Bool => α x.length) encBits encUnary
+      ComputableInOWithOutput (fun x : List Bool => α x.length) encBits encUnary
         (fun x => x.length + α x.length + β x.length)
         (fun x => x.length + α x.length + β x.length) →
-      ComputableInO (fun x : List Bool => β x.length) encBits encUnary
+      ComputableInOWithOutput (fun x : List Bool => β x.length) encBits encUnary
         (fun x => x.length + α x.length + β x.length)
         (fun x => x.length + α x.length + β x.length) →
       Tendsto β atTop atTop →

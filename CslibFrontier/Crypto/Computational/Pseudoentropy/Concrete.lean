@@ -7,15 +7,21 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.Control
+public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Concrete
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtraction
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.HashPair
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Computational.Pseudoentropy.DenseMask
+import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete Game-Based Bounds for Pseudoentropy Extraction and Prediction
@@ -34,9 +40,16 @@ extraction and matrix-hash prediction-to-inversion constructions in `Pseudoentro
   `not_succWithin_inversionExperiment_of_matrixPrediction` converts any `MatrixPredictor` beating
   the entropy threshold `1 - H(b | x) - 1 / count` into a concrete `Game.SuccWithin` inversion
   lower bound.
+* **Finite-Control Soft-Mask and `HasGap` Bridges (`Pseudoentropy.DenseMask`):**
+  `exists_controlProfile_softMask_of_succWithin` extracts a `ControlProfile` `B` from `IsPPTOn`
+  (quantified before `{εSucc}`, without an explicit `ControlProfile → ControlProfile` map;
+  `#4088`, `#5285`) yielding pointwise soft masks without `Eventually` or advice, and
+  `hasGap_of_succWithin_predictionGame` recovers `SamplablePair.HasGap` from
+  `WithinDistinguisherControl` bounds.
 
 Asymptotic hardness statements are not recovered over transition-only time bounds because explicit
-halting schedules omit machine description-size budgets (`#4088`, `#5285`).
+halting schedules omit machine description-size budgets (`#4088`, `#5285`); finite-control
+`ControlTime.ControlProfile` bounds address this for `WithinDistinguisherControl`.
 
 ## Main definitions
 
@@ -54,9 +67,14 @@ halting schedules omit machine description-size budgets (`#4088`, `#5285`).
   `1 - (2⁻¹)^m` constant-label distinguishing attack.
 * `Cslib.Crypto.Pseudoentropy.not_succWithin_inversionExperiment_of_matrixPrediction`: finite
   Holenstein Lemma 4 inversion lower-bound refutation.
+* `Cslib.Crypto.Pseudoentropy.exists_controlProfile_softMask_of_succWithin`: existential
+  finite-control soft-mask theorem (without `Eventually` or advice).
+* `Cslib.Crypto.Pseudoentropy.hasGap_of_succWithin_predictionGame`: asymptotic
+  `SamplablePair.HasGap` recovery from `WithinDistinguisherControl` `Game.SuccWithin` bounds.
 
 ## References
 
+* [T. Holenstein, *Key Agreement from Weak Bit Agreement*, STOC 2005][Holenstein2005], Section 2.2.
 * [T. Holenstein, *Pseudorandom Generators from One-Way Functions: A Simple Construction for Any
   Hardness*][Holenstein2006], Sections 3.3, 4 (Lemma 4), and 5.
 -/
@@ -239,5 +257,126 @@ theorem not_succWithin_inversionExperiment_of_matrixPrediction {Resource : Type*
   exact not_lt_of_ge (hge.trans hle) hε
 
 end MatrixPredictionAndWordReduction
+
+section FiniteControlPrediction
+
+open Probability Probability.ControlTime BitString Turing.MultiTapeTM Boosting
+
+/-- **Existential finite-control soft-mask theorem (original; `#4088`, `#5285`):** extracts a fixed
+finite-control profile `B` (`PolynomiallyBounded B.profile`) from `IsPPTOn` (no explicit
+`ControlProfile → ControlProfile` overhead map), quantified ahead of `{εSucc}`, without `Eventually`
+or advice. At every `n` where `inverseGap n` and `numerator n` are valid and
+`sequenceBoostingConcreteError` (independent of `codeBound`, hence evaluated at `codeBound := 0`)
+lies strictly below `1 - εSucc n B`, `pair` admits a `δ`-dense soft mask (which may depend on
+`test` and `n`, with `confidence` set to `n`) having explicit dyadic probability floor and sequence
+distinguishing advantage strictly below `dyadicSize (count n) / inverseGap n`. -/
+theorem exists_controlProfile_softMask_of_succWithin {pair : SamplablePair}
+    (test : ℕ → List (List Bool × Bool) → ProbComp Bool)
+    (htest : IsPPTOn (encProd encUnary encLabeledSamples) encBool
+      (fun input => test input.1 input.2))
+    {count numerator densityBound inverseGap : ℕ → ℕ}
+    (hcount : ComputableInPolyTime count encUnary encUnary)
+    (hnumerator : ComputableInPolyTime numerator encUnary encUnary)
+    (hdensity : ComputableInPolyTime densityBound encUnary encUnary)
+    (hinverseGap : ComputableInPolyTime inverseGap encUnary encUnary) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ {εSucc : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin
+          (fun A m => ProbComp.eval (predictionGame pair.sample A m))
+          WithinDistinguisherControl εSucc →
+        ∀ n, 0 < inverseGap n → 0 < numerator n → numerator n ≤ dyadicSize (densityBound n) →
+          let params := SequenceLearner.parameters n (numerator n) (densityBound n)
+            (inverseGap n) 0
+          (sequenceBoostingConcreteError params (inverseGap n) : ℝ) < 1 - (εSucc n B : ℝ) →
+          ∃ mask : pair.Observation n × Bool → ProbComp Bool,
+            (numerator n : ℝ) / dyadicSize (densityBound n) ≤
+              Pr[pair.latentSample n >>= mask] ∧
+            (∀ value, 0 < Pr[mask value] →
+              1 / (dyadicSize (2 * inverseGap n * dyadicSize (densityBound n)) : ℝ) ≤
+                Pr[mask value]) ∧
+            (Game.advantage
+              (ProbComp.eval (OracleComp.replicate (count n) (pair.sample n) >>= test n))
+              (ProbComp.eval (OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
+                (fun value => pair.encode n value.1) Prod.snd mask) >>= test n)) : ℝ) <
+              (dyadicSize (count n) : ℝ) / inverseGap n := by
+  obtain ⟨width, hwidth, hwidthBound⟩ := pair.exists_observationBound
+  let source : ℕ → ProbComp (List Bool × Bool) := fun n =>
+    (fun value : pair.Observation n × Bool => (pair.encode n value.1, value.2)) <$>
+      pair.latentSample n
+  have hsource : IsPPTOn encUnary (encProd encBits encBool) source :=
+    pair.efficient.congr fun k => by
+      simp only [source, ProbComp.eval_map, pair.eval_latentSample, pair.eval_sample]
+  obtain ⟨c, d, evaluate, hevaluate, hrealize⟩ := SequenceLearner.exists_evaluator htest
+  let paramsFn : ℕ → Parameters := fun n =>
+    SequenceLearner.parameters n (numerator n) (densityBound n) (inverseGap n)
+      (SavedPrediction.codeBound (encUnary n).length (count n) c d (width n) + 1)
+  have hparams : ComputableInPolyTime paramsFn encUnary Parameters.encoding :=
+    SequenceLearner.isPolyTime_parameters (by polytime) hnumerator hdensity hinverseGap
+      ((SavedPrediction.isPolyTime_codeBound c d
+        (ComputableInPolyTime.encoding_length encUnary) hcount hwidth).unary_add' (.const 1))
+  let pred : Distinguisher := fun n observation =>
+    SequenceLearner.predict evaluate (source n) (encUnary n) (count n) c d
+      (width n) (inverseGap n) (paramsFn n) observation
+  have hpredPPT : IsPPT encBool pred := by
+    unfold IsPPT pred
+    fun_prop
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hpredPPT.on
+  refine ⟨B, hB, fun {εSucc} hsucc n hgap hnum hnumBound hmargin => ?_⟩
+  let g := ProbComp.eval (predictionGame pair.sample pred n)
+  have hup : (Game.succProbability g : ℝ) ≤ εSucc n B :=
+    NNReal.coe_le_coe.mpr (hsucc n B pred (hw n))
+  have hcomp : (Game.succProbability g : ℝ) + (Game.failProbability g : ℝ) = 1 := by
+    exact_mod_cast Game.succProbability_add_failProbability g
+  have hfail_eq : (Game.failProbability g : ℝ) =
+      (ProbComp.eval (predictionExperiment (pair.latentSample n)
+        (fun value => pair.encode n value.1) Prod.snd (pred n)) false).toReal := by
+    rw [Game.coe_failProbability]
+    congr 3
+    simp only [pmf_norm, g, predictionGame, predictionExperiment, pair.eval_sample,
+      pair.eval_latentSample]
+  have hfail_le :
+      (paramsFn n).delta / 2 - 1 / ((paramsFn n).predictionInverseTolerance : ℝ) +
+          (SequenceLearner.failureBound (paramsFn n) (inverseGap n) : ℝ) ≤
+        (sequenceBoostingConcreteError (paramsFn n) (inverseGap n) : ℝ) :=
+    Real.le_coe_toNNReal _
+  have heq_err : sequenceBoostingConcreteError (paramsFn n) (inverseGap n) =
+      sequenceBoostingConcreteError
+        (SequenceLearner.parameters n (numerator n) (densityBound n) (inverseGap n) 0)
+        (inverseGap n) := rfl
+  have hwidth_n : ∀ value ∈ (pair.joint n).support, (pair.encode n value.1).length ≤ width n :=
+    fun value hvalue =>
+      hwidthBound n value.1 ((PMF.mem_support_map_iff _ _ _).mpr ⟨value, hvalue, rfl⟩)
+  refine pair.exists_softMask_of_failProbability_gt hnum hnumBound hgap hwidth_n
+    (fun state value hvalue => hrealize n _ _ _ (count n) (width n) (paramsFn n) state _
+      (hwidth_n value hvalue)) ?_
+  dsimp only [pred, source] at hfail_eq
+  rw [← heq_err] at hmargin
+  linarith only [hup, hcomp, hfail_eq, hmargin, hfail_le]
+
+open Filter in
+/-- Asymptotic recovery (original): concrete finite-control prediction bounds `Game.SuccWithin` on
+`predictionGame pair.sample` recover `SamplablePair.HasGap`. -/
+theorem hasGap_of_succWithin_predictionGame {pair : SamplablePair} {gap : ℕ → ℝ}
+    {εSucc : ℕ → ControlProfile → ℝ≥0}
+    (hsucc : Game.SuccWithin (fun A n => ProbComp.eval (predictionGame pair.sample A n))
+      WithinDistinguisherControl εSucc)
+    (heventually : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
+      ∀ᶠ n in atTop, 2 * (εSucc n B : ℝ) - 1 ≤
+        1 - PMF.conditionalEntropy (pair.joint n) - gap n) :
+    pair.HasGap gap := by
+  rw [SamplablePair.hasGap_iff_hasGapWithAdvice_nil, SamplablePair.hasGapWithAdvice_iff_word]
+  intro adversary hadversary
+  let wordAdv : Distinguisher := fun n word => adversary ((n, []), word)
+  have hwordPPT : IsPPT encBool wordAdv :=
+    hadversary.preprocess (input := encProd encUnary encBits)
+      (prepare := fun p : ℕ × List Bool => ((p.1, []), p.2)) (by polytime)
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hwordPPT.on
+  filter_upwards [heventually B hB] with n hn
+  have hup : (Game.succProbability (ProbComp.eval (predictionGame pair.sample wordAdv n)) : ℝ) ≤
+      εSucc n B := NNReal.coe_le_coe.mpr (hsucc n B wordAdv (hw n))
+  rw [Game.coe_succProbability] at hup
+  linarith only [hup, hn]
+
+end FiniteControlPrediction
 
 end Cslib.Crypto.Pseudoentropy

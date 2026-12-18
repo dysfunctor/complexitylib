@@ -34,7 +34,7 @@ public section
 
 namespace Cslib.Reachability.Hoza.SeedRank
 
-open Turing.MultiTapeTM ComputableInSpace
+open Turing.MultiTapeTM ComputableInSpaceWithOutput
 
 /-- A retained code context and binary candidate rank, with the scan width supplied separately. -/
 structure Request (κ : Type) where
@@ -88,9 +88,9 @@ private theorem iterate_step (code : κ → ℕ → Bool) (q : Request κ) (k : 
       Fin.val_castSucc, Fin.val_last]
 
 private theorem step_inSpace (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+    (hc : ComputableInSpaceWithOutput (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
       encBool (fun p => (encProd encContext encNat p).length)) :
-    ComputableInSpace (step code) (encRegisters encContext) (encRegisters encContext)
+    ComputableInSpaceWithOutput (step code) (encRegisters encContext) (encRegisters encContext)
       (fun s => (encRegisters encContext s).length) := by
   space [step, appendWeightDigit]
 
@@ -108,15 +108,16 @@ private theorem length_iterate_le (encContext : κ ↪ List Bool) (code : κ →
 /-- With a native linear-space code-bit routine, compute the unscaled weight from a runtime seed
 rank. The budget includes the numeric seed width as well as the encoded input. -/
 theorem accumulateRank_inSpace [Inhabited κ] (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+    (hc : ComputableInSpaceWithOutput (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
       encBool (fun p => (encProd encContext encNat p).length)) :
-    ComputableInSpace (accumulateRank code) (encRequest encContext) encNat
+    ComputableInSpaceWithOutput (accumulateRank code) (encRequest encContext) encNat
       (fun q => (encRequest encContext q).length + q.width) := by
   let : Inhabited (Registers κ) := ⟨⟨default, 0, 0, 0⟩⟩
   let B (q : Request κ) := (encRequest encContext q).length + q.width
   have hin : (fun q => (encRequest encContext q).length) ≼ B :=
     .of_le fun _ => Nat.le_add_right _ _
-  have hinit : ComputableInSpace init (encRequest encContext) (encRegisters encContext) B := by
+  have hinit :
+    ComputableInSpaceWithOutput init (encRequest encContext) (encRegisters encContext) B := by
     space [init]
   have hrun := budget_iterate (by space) hinit
     (step_inSpace encContext code hc) (length_iterate_le encContext code)
@@ -156,9 +157,9 @@ theorem weightRank_eq_generatedWeight {w n : ℕ} (code : κ → ℕ → Bool) (
 /-- Compute the scaled weight with a supplied native code-bit routine. The seed width is charged
 numerically, while the layer, context and rank are charged through the input encoding. -/
 theorem weightRank_inSpace [Inhabited κ] (encContext : κ ↪ List Bool) (code : κ → ℕ → Bool)
-    (hc : ComputableInSpace (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
+    (hc : ComputableInSpaceWithOutput (fun p : κ × ℕ => code p.1 p.2) (encProd encContext encNat)
       encBool (fun p => (encProd encContext encNat p).length)) :
-    ComputableInSpace (weightRank code) (encWeightRequest encContext) encNat
+    ComputableInSpaceWithOutput (weightRank code) (encWeightRequest encContext) encNat
       (fun q => (encWeightRequest encContext q).length + q.seed.width) := by
   let B (q : WeightRequest κ) := (encWeightRequest encContext q).length + q.seed.width
   have hin : (fun q => (encWeightRequest encContext q).length) ≼ B :=
@@ -167,7 +168,7 @@ theorem weightRank_inSpace [Inhabited κ] (encContext : κ ↪ List Bool) (code 
       (encRequest encContext q.seed).length + q.seed.width) ≼ B := by
     refine .of_le fun q => by enc_len [B, encWeightRequest_apply, encWeightRequestFields]
   have := budget_comp (accumulateRank_inSpace encContext code hc)
-    (by space : ComputableInSpace WeightRequest.seed (encWeightRequest encContext)
+    (by space : ComputableInSpaceWithOutput WeightRequest.seed (encWeightRequest encContext)
       (encRequest encContext) B) hwidth
   have := scaleAccumulatedWeight_inSpace
   space [weightRank]

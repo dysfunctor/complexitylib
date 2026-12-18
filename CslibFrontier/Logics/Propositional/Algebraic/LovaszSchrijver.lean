@@ -721,7 +721,7 @@ a line-based DAG derivation (`LineProof`) from `{f ∈ I | f.totalDegree ≤ d}`
 @[expose] def RefutableInDegree (I E : Set (MvPolynomial σ R)) (d : ℕ) : Prop :=
   ∃ ls, IsProof I E d ls ∧ (-1 : MvPolynomial σ R) ∈ ls
 
-/-- Refutability of `(I, E)` in dynamic Positivstellensatz of degree `d` and size at most `s`. -/
+/-- Refutability of `(I, E)` in dynamic Positivstellensatz of degree `d` in at most `s` lines. -/
 @[expose] def RefutableInDegreeAndSize (I E : Set (MvPolynomial σ R)) (d s : ℕ) : Prop :=
   ∃ ls, IsProof I E d ls ∧ (-1 : MvPolynomial σ R) ∈ ls ∧ ls.length ≤ s
 
@@ -2925,11 +2925,11 @@ theorem pigeonhole_ls_rank_ge {n : ℕ} (hn : 2 ≤ n) {R : Type*} [Field R] [Li
   rw [map_neg, evalDegTwo_one] at hinv
   linarith [zero_lt_one (α := R)]
 
-/-- **Exponential separation (`Resolution ⊊ LS_+`):** no polynomially bounded function translates
-`LS_+` refutations into resolution refutations on `PHP^{n+1}_n`, since `LS_+` refutes `PHP^{n+1}_n`
-in size `≤ 6 (n + 1) (n + 2) ^ 2` (`pigeonhole_lsPlus_refutableInSize`), whereas every resolution
-refutation requires size at least `2 ^ (n / 24)` (`CNF.two_pow_le_of_refutableInSize_pigeonhole`).
--/
+/-- **Superpolynomial separation (`Resolution ⊊ LS_+`):** no polynomially bounded function
+translates `LS_+` refutations into resolution refutations on `PHP^{n+1}_n`, since `LS_+` refutes
+`PHP^{n+1}_n` in size `≤ 6 (n + 1) (n + 2) ^ 2` (`pigeonhole_lsPlus_refutableInSize`), whereas every
+resolution refutation requires size at least `2 ^ (n / 24)`
+(`CNF.two_pow_le_of_refutableInSize_pigeonhole`). -/
 theorem not_exists_polynomiallyBounded_resolution_of_lsPlus :
     ¬ ∃ f : ℕ → ℕ, Cslib.PolynomiallyBounded f ∧
       ∀ n s, LS.RefutableInSize .lsPlus

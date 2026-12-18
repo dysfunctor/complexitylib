@@ -63,7 +63,8 @@ public section
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeCTM _root_.Turing.MultiTapeTM
-  _root_.Turing.MultiTapeTM.ComputableInSpace _root_.Turing.MultiTapeNTM.ConfigurationGraph
+  _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
+    _root_.Turing.MultiTapeNTM.ConfigurationGraph
   _root_.Turing.NondeterministicQueryMachine
 
 /-! ### `GapL`-positivity fair-coin query machine and step invariants -/
@@ -120,20 +121,20 @@ private theorem gapSimStep_budget {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapeCTM k Bool State) (b doneMode : ℕ)
     {β : Type} {encB : β ↪ List Bool} {SB : β → ℕ}
     {B : β → ℕ} {s : β → GapPosState} {sym : β → Option Bool} {bit : β → Bool}
-    (hB : ComputableInSpace B encB encNat SB)
-    (hs : ComputableInSpace s encB encGapPosState SB)
-    (hsym : ComputableInSpace sym encB (encSilentOption encBool) SB)
-    (hbit : ComputableInSpace bit encB encBool SB) :
-    ComputableInSpace (fun x => gapSimStep M b doneMode (B x) (s x) (sym x) (bit x))
+    (hB : ComputableInSpaceWithOutput B encB encNat SB)
+    (hs : ComputableInSpaceWithOutput s encB encGapPosState SB)
+    (hsym : ComputableInSpaceWithOutput sym encB (encSilentOption encBool) SB)
+    (hbit : ComputableInSpaceWithOutput bit encB encBool SB) :
+    ComputableInSpaceWithOutput (fun x => gapSimStep M b doneMode (B x) (s x) (sym x) (bit x))
       encB encGapPosState SB := by
   have := bad_budget (k := k) (State := State) hB (encGapPosState_len_budget hs)
     (encGapPosState_id_budget hs)
   have := readRegisters_budget (k := k) hB (encGapPosState_id_budget hs) .control
-  have hbitNat : ComputableInSpace (fun x => (bit x).toNat) encB encNat SB :=
+  have hbitNat : ComputableInSpaceWithOutput (fun x => (bit x).toNat) encB encNat SB :=
     budget_finite (encC := encNat) Bool.toNat hbit
   have := branchSuccIDBound_budget M (2 ^ b) hB (encGapPosState_len_budget hs)
     (encGapPosState_id_budget hs) hsym
-    (by space : ComputableInSpace (fun x => 2 * (s x).acc + (bit x).toNat) encB encNat SB)
+    (by space : ComputableInSpaceWithOutput (fun x => 2 * (s x).acc + (bit x).toNat) encB encNat SB)
   space [gapSimStep]
 
 /-- Transition function of `gapPosNQM` on unpacked state, read symbol, and coin bit. -/
@@ -872,21 +873,22 @@ private theorem gapPosNQM_exists_routines (M₁ : MultiTapeCTM k₁ Bool S₁)
   let start : α → GapPosState := fun a =>
     gapPosStart S₁ S₂ b c₁ c₂ (polyClock d (enc a).length) (enc a).length
   have hidS := budget_id (enc := encGapPosState) (.refl _)
-  have hquery : ComputableInSpace Q.query encGapPosState encNat
+  have hquery : ComputableInSpaceWithOutput Q.query encGapPosState encNat
       fun s => (encGapPosState s).length := by
     have := queryIndex_budget (k := k₁) (encGapPosState_radix1_budget hidS)
       (encGapPosState_id_budget hidS)
     have := queryIndex_budget (k := k₂) (encGapPosState_radix2_budget hidS)
       (encGapPosState_id_budget hidS)
     space [Q, gapPosNQM]
-  have hnext : ComputableInSpace Q.next (encProd encGapPosState encReadChoice) encGapPosState
+  have hnext :
+    ComputableInSpaceWithOutput Q.next (encProd encGapPosState encReadChoice) encGapPosState
       fun p => (encProd encGapPosState encReadChoice p).length := by
     have hstep {β : Type} {encB : β ↪ List Bool} {SB : β → ℕ}
         {s : β → GapPosState} {sym : β → Option Bool} {bit : β → Bool}
-        (hs : ComputableInSpace s encB encGapPosState SB)
-        (hsym : ComputableInSpace sym encB (encSilentOption encBool) SB)
-        (hbit : ComputableInSpace bit encB encBool SB) :
-        ComputableInSpace (fun x => gapPosNext M₁ M₂ b (s x) (sym x) (bit x))
+        (hs : ComputableInSpaceWithOutput s encB encGapPosState SB)
+        (hsym : ComputableInSpaceWithOutput sym encB (encSilentOption encBool) SB)
+        (hbit : ComputableInSpaceWithOutput bit encB encBool SB) :
+        ComputableInSpaceWithOutput (fun x => gapPosNext M₁ M₂ b (s x) (sym x) (bit x))
           encB encGapPosState SB := by
       have hr1 := encGapPosState_radix1_budget hs
       have hr2 := encGapPosState_radix2_budget hs
@@ -898,7 +900,7 @@ private theorem gapPosNQM_exists_routines (M₁ : MultiTapeCTM k₁ Bool S₁)
     have hrc := snd encGapPosState encReadChoice
     exact (hstep (fst encGapPosState encReadChoice) (fst' hrc) (snd' hrc)).of_enc_eq
       fun ⟨_, _, _⟩ => rfl
-  have hstart : ComputableInSpace start enc encGapPosState
+  have hstart : ComputableInSpaceWithOutput start enc encGapPosState
       fun a => Nat.log2 (enc a).length + 1 := by
     have hlen := inputLength_inSpace enc
     have := radix_budget (radixExponent S₁ c₁) hlen

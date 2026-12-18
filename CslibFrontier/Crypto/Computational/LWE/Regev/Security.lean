@@ -63,6 +63,9 @@ uniform strict PPT whenever `Q` is polynomial-time computable (`isPPT_lorDisting
 * `Regev.isPPTOn_encryptSerialized`, `Regev.computableInPolyTime_decryptSerialized`,
   `Regev.isPPT_lweDistinguisher`, `Regev.isPPT_lorDistinguisherSerialized`,
   `Regev.isPPT_lorLweDistinguisher`: native polynomial-time / strict PPT certificates.
+* `Regev.advantage_publicKeyGame_realEnsemble_le`, `Regev.indCPA_publicKeyGame_of_decisionLWE`:
+  single-challenge concrete bound and security on the abstract key law `LWE.realEnsemble`, for an
+  arbitrary modular error law.
 * `Regev.advantage_game_le`, `Regev.indCPA_of_decisionLWE`: single-challenge concrete bound and
   IND-CPA under decision LWE with an eventual entropy margin.
 * `Regev.lorGameSerialized_advantage_le`, `Regev.lorGameSerialized_advantage_le_two_mul`,
@@ -357,6 +360,26 @@ theorem advantage_uniformEnsemble_le (n m w : ℕ → ℕ) (adversary : Encrypti
   simpa only [hidingError, Real.coe_sqrt, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_ofNat] using
     challengeGame_uniform_advantage_le _
 
+/-- Single-challenge IND-CPA bound on the abstract key law `LWE.realEnsemble` for an arbitrary
+modular error law `noise`: the `Encryption.publicKeyGame` advantage is at most twice the
+`DecisionLWE` advantage of `lweDistinguisher` plus `hidingError`. No efficiency is needed. -/
+theorem advantage_publicKeyGame_realEnsemble_le (n m w : ℕ → ℕ)
+    (noise : (κ : ℕ) → PMF (ZMod (2 ^ w κ))) (adversary : Encryption.Adversary) (security : ℕ) :
+    Game.advantage
+        (Encryption.publicKeyGame (LWE.realEnsemble n m w noise security)
+          (fun k => encryptSerialized (n k) (m k) (w k)) adversary false security)
+        (Encryption.publicKeyGame (LWE.realEnsemble n m w noise security)
+          (fun k => encryptSerialized (n k) (m k) (w k)) adversary true security) ≤
+      2 * Game.advantage
+          (distinguishingGame (LWE.realEnsemble n m w noise security)
+            (lweDistinguisher n m w adversary security))
+          (distinguishingGame (LWE.uniformEnsemble n m w security)
+            (lweDistinguisher n m w adversary security)) +
+        hidingError (n security) (m security) (w security) :=
+  (Encryption.advantage_publicKeyGame_le _ (LWE.uniformEnsemble n m w security)
+    _ adversary security).trans
+    (add_le_add le_rfl (advantage_uniformEnsemble_le n m w adversary security))
+
 /-- One uniform reduction bounds the actual IND-CPA advantage by twice its decision-LWE
 advantage plus the leftover-hash term. No efficiency is needed for this inequality. -/
 theorem advantage_game_le (n m w η : ℕ → ℕ) (adversary : Encryption.Adversary) (security : ℕ) :
@@ -372,9 +395,30 @@ theorem advantage_game_le (n m w η : ℕ → ℕ) (adversary : Encryption.Adver
         hidingError (n security) (m security) (w security) := by
   simp only [Encryption.advantage, Encryption.eval_game_eq_publicKeyGame,
     LWE.eval_keyGenSerialized_publicWord]
-  exact (Encryption.advantage_publicKeyGame_le _ (LWE.uniformEnsemble n m w security)
-    _ adversary security).trans
-      (add_le_add le_rfl (advantage_uniformEnsemble_le n m w adversary security))
+  exact advantage_publicKeyGame_realEnsemble_le n m w _ adversary security
+
+open Filter in
+/-- Single-challenge IND-CPA security on the abstract key law: for an arbitrary modular error law
+`noise`, the `Encryption.publicKeyGame` advantage over `LWE.realEnsemble` (a `PMF` key law, not a
+`ProbComp` key generator as in `Encryption.INDCPA`) is negligible under `DecisionLWE`, for
+efficient dimensions with an eventual entropy surplus of twice the security parameter. -/
+theorem indCPA_publicKeyGame_of_decisionLWE {n m w : ℕ → ℕ}
+    {noise : (κ : ℕ) → PMF (ZMod (2 ^ w κ))}
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hw : ComputableInPolyTime w encUnary encUnary)
+    (hmargin : ∀ᶠ security in atTop, (n security + 1) * w security + 2 * security ≤ m security)
+    (hLWE : DecisionLWE n m w noise)
+    (adversary : Encryption.Adversary) (hadversary : adversary.IsPPT) :
+    Negligible fun security => Game.advantage
+      (Encryption.publicKeyGame (LWE.realEnsemble n m w noise security)
+        (fun k => encryptSerialized (n k) (m k) (w k)) adversary false security)
+      (Encryption.publicKeyGame (LWE.realEnsemble n m w noise security)
+        (fun k => encryptSerialized (n k) (m k) (w k)) adversary true security) := by
+  have hsource := hLWE.encoded (lweDistinguisher n m w adversary)
+    (isPPT_lweDistinguisher hn hm hw hadversary)
+  have := negligible_sqrt_pow_two_div_pow_two hmargin
+  negligible [hidingError] using advantage_publicKeyGame_realEnsemble_le n m w noise adversary
 
 open Filter in
 /-- Regev encryption is IND-CPA secure under decision LWE for its exact centered-binomial error
@@ -388,10 +432,8 @@ theorem indCPA_of_decisionLWE {n m w η : ℕ → ℕ}
     Encryption.INDCPA (fun k => LWE.keyGenSerialized (n k) (m k) (w k) (η k))
       (fun k => encryptSerialized (n k) (m k) (w k)) := by
   intro adversary hadversary
-  have hsource := hLWE.encoded (lweDistinguisher n m w adversary)
-    (isPPT_lweDistinguisher hn hm hw hadversary)
-  have := negligible_sqrt_pow_two_div_pow_two hmargin
-  negligible [hidingError] using advantage_game_le n m w η adversary
+  simp only [Encryption.eval_game_eq_publicKeyGame, LWE.eval_keyGenSerialized_publicWord]
+  exact indCPA_publicKeyGame_of_decisionLWE hn hm hw hmargin hLWE adversary hadversary
 
 /-! ### Adaptive multi-challenge left-or-right security -/
 

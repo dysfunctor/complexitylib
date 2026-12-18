@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.ListArray
 public import CslibFrontier.Computability.WordRAM.PrefixFrame
 public import CslibFrontier.DataStructure.Memory.Spec
+public import CslibFrontier.DataStructure.Memory.TripleFrame
 import Mathlib.Data.List.GetD
 
 /-!
@@ -20,6 +21,15 @@ nondecreasing allocation frontiers. `HoldsIn` combines a contiguous list represe
 its allocation bound, so the same assertion supplies both safe addresses and their contents.
 
 Allocation and update rules propagate these predicates through individual memory operations.
+
+## Main results
+
+* `Cslib.WordRAM.Realization.HoldsIn.get`, `Cslib.WordRAM.Realization.HoldsIn.getD`: in-bounds
+  readback from a materialized `HoldsIn` slice (both `xs[i]` and `xs.getD i d`).
+* `Cslib.WordRAM.Realization.HoldsIn.frame_outsideRange`,
+  `Cslib.WordRAM.Realization.HoldsIn.of_modifies`,
+  `Cslib.WordRAM.Realization.HoldsIn.of_modifies_Ici`: preservation of a materialized `HoldsIn`
+  slice across `FrameOutsideRange` and `Memory.Modifies` frames.
 -/
 
 public section
@@ -87,6 +97,12 @@ theorem HoldsIn.get {base : ℕ} {xs : List ℕ} {s : Memory.State}
     (h : HoldsIn base xs s) (i : ℕ) (hi : i < xs.length) :
     s.mem (base + i) = xs[i] :=
   h.2.get i hi
+
+/-- Read an in-bounds entry of a materialized `HoldsIn` slice in `List.getD` form. -/
+theorem HoldsIn.getD {base : ℕ} {xs : List ℕ} {s : Memory.State}
+    (h : HoldsIn base xs s) (i : ℕ) (hi : i < xs.length) (d : ℕ) :
+    s.mem (base + i) = xs.getD i d :=
+  (h.get i hi).trans (List.getElem_eq_getD d)
 
 theorem HoldsIn.nil {base : ℕ} {s : Memory.State} (h : base ≤ s.frontier) :
     HoldsIn base [] s :=
@@ -190,5 +206,18 @@ theorem HoldsIn.frame_outsideRange {base lo hi : ℕ} {xs : List ℕ} {s₀ s₁
     HoldsIn base xs s₁ := by
   refine ⟨h.1.trans hf.1, h.2.frame fun x hlo hhi => ?_⟩
   exact hf.2 x (by have := h.1; omega) (by omega)
+
+/-- A represented list outside the modified set survives a `Memory.Modifies` frame. -/
+theorem HoldsIn.of_modifies {base : ℕ} {xs : List ℕ} {S : Set ℕ} {s₀ s₁ : Memory.State}
+    (h : HoldsIn base xs s₀) (hm : Memory.Modifies S s₀ s₁)
+    (hdisj : ∀ a, base ≤ a → a < base + xs.length → a ∉ S) : HoldsIn base xs s₁ :=
+  ⟨h.1.trans hm.1, h.2.frame fun a h1 h2 => hm.2 a (by have := h.1; omega) (hdisj a h1 h2)⟩
+
+/-- Preserve `HoldsIn base xs` across writes restricted to `Set.Ici hi` with
+`base + xs.length ≤ hi`. -/
+theorem HoldsIn.of_modifies_Ici {base hi : ℕ} {xs : List ℕ} {s₀ s₁ : Memory.State}
+    (h : HoldsIn base xs s₀) (hle : base + xs.length ≤ hi)
+    (hm : Memory.Modifies (Set.Ici hi) s₀ s₁) : HoldsIn base xs s₁ :=
+  h.of_modifies hm fun _ _ hhi hmem => absurd (le_trans hle hmem) (not_le_of_gt hhi)
 
 end Cslib.WordRAM.Realization

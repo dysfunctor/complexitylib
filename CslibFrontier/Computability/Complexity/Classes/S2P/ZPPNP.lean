@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Complexity.Classes.S2P
 
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Substitution
 import CslibFrontier.Computability.Complexity.Classes.PH.Oracle
@@ -2190,7 +2191,7 @@ theorem exists_mem_NPWithOracle_and_mem_ZPPWithOracle_of_isS2PVerifier
     simpa only [V_raw, encProd_apply, encBits_apply] using hagree (a, w)
   exact ⟨caiOracle V_raw, caiOracle_mem_NPWithOracle hg,
     ⟨caiCoinPoly p q, caiFn enc p q V_raw,
-      ⟨caiProgram enc p q, isOraclePPTOn_caiProgram enc p q, fun _ => rfl⟩,
+      ⟨caiProgram enc p q, (isOraclePPTOn_caiProgram enc p q).isOraclePolyTimeOn, fun _ => rfl⟩,
       caiDecidesWithZeroError hagree' hS⟩⟩
 
 /-- **Cai's theorem (`S₂P ⊆ ZPP^(encCNF '' SAT)`):** every problem in `S₂P` is decided in

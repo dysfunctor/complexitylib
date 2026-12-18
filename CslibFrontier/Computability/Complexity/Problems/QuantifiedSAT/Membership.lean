@@ -12,7 +12,6 @@ import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Foundations.Data.List.OfFnGetD
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.FinRange
 

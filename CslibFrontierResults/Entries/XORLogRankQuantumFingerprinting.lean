@@ -75,8 +75,8 @@ register_result "quantum-fingerprinting-equality" where
     every n ≥ 1 a prime p ∈ [2n, 4n] with Reed–Solomon basis-index quantum fingerprint states on \
     2 * ⌈log₂ p⌉ qubits per copy (using Reed–Solomon states over primes p ∈ [2n, 4n] rather than \
     the binary error-correcting-code states in Buhrman–Cleve–Watrous–de Wolf and de Wolf): \
-    single-copy SWAP-test completeness 1 on equal n-bit strings and cubed single-copy acceptance \
-    probability p³ < 125 / 512 < 1 / 4 on distinct strings, with \
+    single-copy SWAP-test completeness 1 on equal n-bit strings and single-copy acceptance \
+    probability q < 5 / 8 on distinct strings, so q³ < 125 / 512 < 1 / 4, with \
     6 * ⌈log₂ p⌉ ≤ 6 * ⌈log₂ n⌉ + 12. Not formalized: no 3-copy circuit or quantum SMP protocol \
     object is defined (the cube is arithmetic on the single-copy probability), so neither the \
     O(log n)-qubit SMP upper bound nor the quantum-vs.-classical SMP separation is claimed \

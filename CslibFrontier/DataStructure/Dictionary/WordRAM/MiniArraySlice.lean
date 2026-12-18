@@ -833,15 +833,6 @@ def readSubChunkGenProg (d : SubChunkReadInput) : Memory.Prog ℕ := do
     else pure 0
   else pure 0
 
-private theorem frValid_clientState {α : Type} {p : FRTablesParams} {s : Memory.State}
-    {prog : Memory.Prog α} (hv : p.Valid s.frontier) :
-    p.Valid ((Memory.spec 0).clientState s prog).frontier :=
-  ⟨hv.two_le_b, hv.b_even, hv.four_b_lt_w, hv.powB_eq, hv.powBHalf_eq,
-    hv.pop_in_bounds.trans (Memory.frontier_le_clientState (w := 0) s prog),
-    hv.sel_in_bounds.trans (Memory.frontier_le_clientState (w := 0) s prog),
-    hv.kick_in_bounds.trans (Memory.frontier_le_clientState (w := 0) s prog),
-    hv.disj_pop_sel, hv.disj_pop_kick, hv.disj_sel_kick⟩
-
 /-- Frontier-bounded `RealizesBounded .exact` certificate for `readSubChunkGenProg`. -/
 theorem realizesBounded_readSubChunkGen :
     RealizesBounded .exact readSubChunkGenProg subChunkReadWords (WordEncoding.encode (α := ℕ))
@@ -863,7 +854,7 @@ theorem realizesBounded_readSubChunkGen :
     try unfold Fits)
   all_goals first
     | exact hv
-    | exact frValid_clientState hv
+    | exact hv.mono (Memory.frontier_le_clientState (w := 0) _ _)
     | exact hm_b _
     | (rw [h1b]
        exact Nat.one_le_two_pow)
@@ -1022,8 +1013,9 @@ theorem realizesBounded_spliceSubChunkGen :
     try simp only [Nat.one_shiftLeft] at *)
   all_goals first
     | exact hv
-    | exact frValid_clientState hv
-    | exact frValid_clientState (frValid_clientState hv)
+    | exact hv.mono (Memory.frontier_le_clientState (w := 0) _ _)
+    | exact (hv.mono (Memory.frontier_le_clientState (w := 0) _ _)).mono
+        (Memory.frontier_le_clientState (w := 0) _ _)
     | exact hm_b _
     | exact Nat.one_le_two_pow
     | exact Nat.pow_lt_pow_right Nat.one_lt_two (by omega)
@@ -1196,7 +1188,7 @@ private example :
     decide⟩
   have hv0 : p.Valid s0.frontier := by
     dsimp only [p, s0]
-    exact ⟨by decide, by decide, by decide, rfl, rfl, by decide, by decide, by decide,
+    exact ⟨by decide, by decide, rfl, rfl, by decide, by decide, by decide,
       Or.inl (by decide), Or.inl (by decide), Or.inl (by decide)⟩
   obtain ⟨_, t, _, _, _, _, hpost⟩ := (framedTriple_initFRTablesGen p s0 hwf0 hv0).exists_eq
   have hv_t : p.Valid t.frontier := hpost.frontier_eq ▸ hv0

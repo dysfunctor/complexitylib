@@ -7,7 +7,10 @@ Authors: Samuel Schlesinger, Alexey Cherepanov
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
+import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Unrestricted
 import CslibFrontier.Computability.Circuit.Arithmetic.SDITToPIT
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
 /-!
@@ -262,3 +265,210 @@ theorem ofTutte_K3_notMem_SDIT :
   exact absurd heven (by decide)
 
 end CslibFrontierTests.ArithmeticSDIT
+
+namespace CslibFrontierTests.ArithmeticModPIT
+
+open MvPolynomial
+
+/-- Constant-`z` single-output integer circuit on `0` inputs (one gate). -/
+private def intConstCircuit (z : ℤ) : Circuit (arithSignature ℤ) 0 1 :=
+  Circuit.oneGate (σ := arithSignature ℤ) (ArithOp.const z) Fin.elim0
+
+private theorem polynomial_intConstCircuit (z : ℤ) :
+    (intConstCircuit z).polynomial 0 = C z := by
+  simp [intConstCircuit, Circuit.polynomial, Circuit.eval_oneGate]
+
+/-- `ModPIT` differs from `IntPIT` and enforces both primality and `2 ^ (c.size + 1) ≤ p`:
+`const 5` is in `ModPIT` at `p = 5` (though outside `IntPIT` and outside `ModPIT` at `p = 7`),
+`const 3` is rejected at `p = 3` (`2 ^ 2 = 4 > 3`), and `const 0` is rejected at composite `6`. -/
+example :
+    ({ modulus := 5, circuit := ⟨0, intConstCircuit 5⟩ } : ModPITInstance) ∈ ModPIT ∧
+    (⟨0, intConstCircuit 5⟩ : Σ n, Circuit (arithSignature ℤ) n 1) ∉ IntPIT ∧
+    ({ modulus := 7, circuit := ⟨0, intConstCircuit 5⟩ } : ModPITInstance) ∉ ModPIT ∧
+    ({ modulus := 3, circuit := ⟨0, intConstCircuit 3⟩ } : ModPITInstance) ∉ ModPIT ∧
+    ({ modulus := 6, circuit := ⟨0, intConstCircuit 0⟩ } : ModPITInstance) ∉ ModPIT := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨by decide, by simp [intConstCircuit], ?_⟩
+    rw [polynomial_intConstCircuit, map_C, C_eq_zero]
+    decide
+  · intro h
+    rw [mem_IntPIT, polynomial_intConstCircuit, C_eq_zero] at h
+    omega
+  · rintro ⟨-, -, h⟩
+    rw [polynomial_intConstCircuit, map_C, C_eq_zero] at h
+    exact absurd h (by decide)
+  · rintro ⟨-, hs, -⟩
+    simp [intConstCircuit] at hs
+  · rintro ⟨hp, -, -⟩
+    exact absurd hp (by decide)
+
+/-- Tight `s = 0` boundary (`2 ^ (0 + 1) = 2 ≤ 2`): the identity wiring `X 0` is excluded from
+`ModPIT` at `p = 2` via `mem_ModPIT_iff_forall_eval_zero`. -/
+example :
+    let w : Circuit (arithSignature ℤ) 1 1 := Circuit.wiring (arithSignature ℤ) id
+    ({ modulus := 2, circuit := ⟨1, w⟩ } : ModPITInstance) ∉ ModPIT := by
+  intro w h
+  have h1 := (mem_ModPIT_iff_forall_eval_zero (by decide) w (by simp [w])).mp h ![1]
+  simp [w, Circuit.eval_wiring] at h1
+
+/-- Nontrivial 3-gate identity `X 0 + (-1) * X 0` at `p = 17` (`2 ^ 4 = 16 ≤ 17`), together with
+non-vacuous membership and malformed-word rejection for `encModPIT '' ModPIT ∈ BPP encBits`. -/
+example :
+    let c : Circuit (arithSignature ℤ) 1 1 :=
+      (Circuit.oneGate (σ := arithSignature ℤ) .add id).comp
+        ((Circuit.wiring (arithSignature ℤ) id).append
+          ((Circuit.oneGate (σ := arithSignature ℤ) .mul id).comp
+            ((Circuit.oneGate (σ := arithSignature ℤ) (.const (-1)) Fin.elim0).append
+              (Circuit.wiring (arithSignature ℤ) id))))
+    encModPIT '' ModPIT ∈ BPP encBits ∧
+    encModPIT { modulus := 17, circuit := ⟨1, c⟩ } ∈ encModPIT '' ModPIT ∧
+    encModPIT { modulus := 0, circuit := ⟨0, intConstCircuit 0⟩ } ∉ encModPIT '' ModPIT ∧
+    ([] : List Bool) ∉ encModPIT '' ModPIT := by
+  intro c
+  have hmem : ({ modulus := 17, circuit := ⟨1, c⟩ } : ModPITInstance) ∈ ModPIT := by
+    refine (mem_ModPIT_iff_forall_eval_zero (by decide) c ?_).mpr fun x => ?_
+    · simp [c, Circuit.size_comp, Circuit.size_append]
+    · have hev : c.eval (arithInterpretation ℤ) x 0 = x 0 + (-1) * x 0 := by
+        have h0 : ∀ u v : Fin 1 → ℤ, Fin.append u v 0 = u 0 := fun u v => Fin.append_left u v 0
+        have h1 : ∀ u v : Fin 1 → ℤ, Fin.append u v 1 = v 0 := fun u v => Fin.append_right u v 0
+        simp [c, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_oneGate,
+          Circuit.eval_wiring, h0, h1, arithInterpretation]
+      rw [hev]
+      push_cast
+      ring
+  refine ⟨coRP_subset_BPP image_ModPIT_mem_coRP, ⟨_, hmem, rfl⟩, ?_, ?_⟩
+  · rintro ⟨q, hq, heq⟩
+    obtain rfl := encModPIT.injective heq
+    exact Nat.not_prime_zero hq.1
+  · rintro ⟨q, -, hnil⟩
+    have hlen := congrArg List.length hnil
+    rw [encModPIT_apply, encModPITFields, length_encProd, List.length_nil] at hlen
+    omega
+
+/-- `reduceIntCircuitMod` preserves gate count and polynomial modulo `5` while bounding the encoded
+code length independently of the `201`-bit constant `2 ^ 200 + 4` (divisible by `5` since
+`2 ^ 4 ≡ 1 (mod 5)`), and handles negative constants (`-1 ≡ 4 (mod 5)`). -/
+example :
+    let big := intConstCircuit ((2 : ℤ) ^ 200 + 4)
+    (reduceIntCircuitMod 5 big).size = 1 ∧
+    (encIntArithCode (reduceIntCircuitMod 5 big).code).length ≤ 74 ∧
+    ({ modulus := 5,
+       circuit := ⟨0, reduceIntCircuitMod 5 big⟩ } : ModPITInstance) ∈ ModPIT ∧
+    (⟨0, big⟩ : Σ n, Circuit (arithSignature ℤ) n 1) ∉ IntPIT ∧
+    MvPolynomial.map (Int.castRingHom (ZMod 5))
+      ((reduceIntCircuitMod 5 (intConstCircuit (-1))).polynomial 0) = C (4 : ZMod 5) := by
+  intro big
+  have hlen := length_encIntArithCode_reduceIntCircuitMod_le (p := 5) (W := 3)
+    (by decide) (by decide) big
+  have hsz : big.size = 1 := by simp [big, intConstCircuit]
+  rw [hsz] at hlen
+  refine ⟨by simp [hsz], by omega, ?_, ?_, ?_⟩
+  · refine ⟨by decide, by simp [hsz], ?_⟩
+    rw [map_polynomial_reduceIntCircuitMod, polynomial_intConstCircuit, map_C,
+      C_eq_zero]
+    have hpow : ((2 : ZMod 5) ^ 4) ^ 50 = 1 := by
+      rw [show (2 : ZMod 5) ^ 4 = 1 by decide, one_pow]
+    change (((2 : ℤ) ^ 200 + 4 : ℤ) : ZMod 5) = 0
+    rw [Int.cast_add, Int.cast_pow, Int.cast_ofNat, Int.cast_ofNat,
+      show (200 : ℕ) = 4 * 50 by decide, pow_mul, hpow]
+    decide
+  · intro h
+    rw [mem_IntPIT, polynomial_intConstCircuit, C_eq_zero] at h
+    have hpos : (0 : ℤ) < (2 : ℤ) ^ 200 + 4 := by positivity
+    omega
+  · rw [map_polynomial_reduceIntCircuitMod, polynomial_intConstCircuit, map_C]
+    congr 1
+
+private theorem natAbs_signOp_le {B : ℕ} (hB : 2 ≤ B) (op : ArithOp SignType)
+    (args : Fin ((arithSignature SignType).Arity op) → ℤ)
+    (harg : ∀ s, (args s).natAbs ≤ B) :
+    (arithInterpretationWith SignType (fun t => (t : ℤ)) op args).natAbs ≤ B * B := by
+  cases op with
+  | add =>
+    rw [arithInterpretationWith_add]
+    exact (Int.natAbs_add_le _ _).trans (by have h0 := harg 0; have h1 := harg 1; nlinarith)
+  | mul =>
+    rw [arithInterpretationWith_mul, Int.natAbs_mul]
+    exact Nat.mul_le_mul (harg 0) (harg 1)
+  | const t =>
+    rw [arithInterpretationWith_const]
+    have ht : (t : ℤ).natAbs ≤ 1 := by cases t <;> decide
+    nlinarith
+
+/-- Every wire of a `0`-input `SignType` circuit evaluates to an integer of absolute value at most
+`2 ^ (2 ^ (k + 1))` at gate `k`. -/
+private theorem natAbs_trace_sign_le {g : ℕ} (p : Program (arithSignature SignType) 0 g)
+    (w : Wire 0 g) :
+    (p.trace (arithInterpretationWith SignType fun t => (t : ℤ)) Fin.elim0 w).natAbs ≤
+      2 ^ 2 ^ (match w with | .input i => i.elim0 | .gate k => k.val + 1) := by
+  refine p.wire_induction
+    (P := fun w =>
+      (p.trace (arithInterpretationWith SignType fun t => (t : ℤ)) Fin.elim0 w).natAbs ≤
+        2 ^ 2 ^ (match w with | .input i => i.elim0 | .gate k => k.val + 1))
+    (fun i => i.elim0) (fun k ih => ?_) w
+  rw [p.trace_gate]
+  have harg (s : Fin ((arithSignature SignType).Arity (p.lines k).op)) :
+      (p.trace (arithInterpretationWith SignType fun t => (t : ℤ)) Fin.elim0
+        ((p.lines k).wires s)).natAbs ≤ 2 ^ 2 ^ k.val := by
+    have hs := ih s
+    cases hw : (p.lines k).wires s with
+    | input i => exact i.elim0
+    | gate j =>
+      rw [hw] at hs
+      exact hs.trans (Nat.pow_le_pow_right two_pos
+        (Nat.pow_le_pow_right two_pos (p.lt_of_lines_wires_eq_gate k s j hw)))
+  have hB : 2 ≤ 2 ^ 2 ^ k.val := by
+    simpa only [pow_one] using Nat.pow_le_pow_right two_pos (Nat.one_le_two_pow (n := k.val))
+  refine (natAbs_signOp_le hB (p.lines k).op _ harg).trans_eq ?_
+  dsimp only
+  rw [← pow_add, ← two_mul, pow_succ']
+
+/-- Strict separation of unrestricted-constant `VP ℤ` from `HasPolyBitSizeIntCircuits` (via the
+1-gate triply-exponential constant family `2 ^ 2 ^ 2 ^ n`), and of `HasSubexpSizeCircuits` from
+`VP ℤ` (via `powTwoPowFamily ℤ`). -/
+example :
+    let tower : PolynomialFamily ℤ :=
+      { vars := fun _ => 0, poly := fun n => C ((2 ^ 2 ^ 2 ^ n : ℕ) : ℤ) }
+    tower ∈ VP ℤ ∧ tower.HasSubexpSizeCircuits ∧ ¬ tower.HasPolyBitSizeIntCircuits ∧
+      (powTwoPowFamily ℤ).HasSubexpSizeCircuits ∧ powTwoPowFamily ℤ ∉ VP ℤ := by
+  intro tower
+  have hvp : tower ∈ VP ℤ :=
+    ⟨⟨⟨0, Filter.Eventually.of_forall fun _ => Nat.zero_le _⟩,
+      ⟨0, Filter.Eventually.of_forall fun _ => by
+        simp only [tower, totalDegree_C]; exact Nat.zero_le _⟩⟩,
+      fun n => intConstCircuit ((2 ^ 2 ^ 2 ^ n : ℕ) : ℤ),
+      ⟨0, Filter.Eventually.of_forall fun _ => by simp [intConstCircuit]⟩,
+      fun n => polynomial_intConstCircuit _⟩
+  refine ⟨hvp, VP.hasSubexpSizeCircuits hvp, ?_,
+    powTwoPowFamily_hasPolyBitSizeIntCircuits.subexp.hasSubexpSizeCircuits,
+    powTwoPowFamily_not_mem_VP⟩
+  intro hpoly
+  obtain ⟨-, d, hd, hdp⟩ := PolynomialFamily.hasPolyBitSizeIntCircuits_iff_signType.mp hpoly
+  obtain ⟨n, hn⟩ := hd.eventually_lt_two_pow.exists
+  have hev := congrArg (MvPolynomial.eval Fin.elim0) (hdp n)
+  rw [Circuit.eval_polynomial] at hev
+  dsimp only [tower] at hev
+  rw [eval_C] at hev
+  have hmap : ((d n).mapOp (ArithOp.map ((↑) : SignType → ℤ))).eval (arithInterpretation ℤ)
+      Fin.elim0 0 =
+      (d n).eval (arithInterpretationWith SignType fun t => (t : ℤ)) Fin.elim0 0 := by
+    change ((d n).mapOp (ArithOp.map ((↑) : SignType → ℤ))).eval
+      (arithInterpretationWith ℤ id) Fin.elim0 0 = _
+    rw [Circuit.eval_mapOp (I := arithInterpretationWith SignType (id ∘ ((↑) : SignType → ℤ)))]
+    rfl
+  rw [hmap] at hev
+  have hle : ((d n).eval (arithInterpretationWith SignType fun t => (t : ℤ))
+      Fin.elim0 0).natAbs ≤ 2 ^ 2 ^ (d n).size := by
+    have htr := natAbs_trace_sign_le (d n).program ((d n).outputs 0)
+    cases ho : (d n).outputs 0 with
+    | input i => exact i.elim0
+    | gate k =>
+      rw [ho] at htr
+      exact (by simpa [Circuit.eval, ho] using htr : _ ≤ 2 ^ 2 ^ (k.val + 1)).trans
+        (Nat.pow_le_pow_right two_pos (Nat.pow_le_pow_right two_pos k.isLt))
+  rw [hev, Int.natAbs_natCast] at hle
+  have hlt : 2 ^ 2 ^ (d n).size < 2 ^ 2 ^ 2 ^ n :=
+    Nat.pow_lt_pow_right Nat.one_lt_two (Nat.pow_lt_pow_right Nat.one_lt_two hn)
+  omega
+
+end CslibFrontierTests.ArithmeticModPIT

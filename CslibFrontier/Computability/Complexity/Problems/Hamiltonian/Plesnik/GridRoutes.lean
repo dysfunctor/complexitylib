@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PatchPorts
-import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridArcs
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.RoutedPorts
 import CslibFrontier.Foundations.Data.List.Range
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.GetD
 
 /-!
@@ -26,14 +27,24 @@ The first and last tiles also join to the source and exit of the signed variable
 Each complement tile serves the basic slots of its two stations, while an empty station
 uses its original alternate slot on the rail. The signed-station coverage combines these
 with the first fan link and the host-cycle exit, retaining the selected layout route.
+Complement tile arcs retain their internal template route or return to the matching sign.
+Fan tiles similarly retain each internal route, relay jog, link to the next tile, and
+final connector to the signed station.
 Clause and relay arms join column tile arcs at their matching numbered wall terminals.
+Distinct wall points permit contact only at a shared endpoint. A shared wall point fixes
+the tile stub, arm and orientation of the joined route.
 Every arc leaving an internal vertex of a column tile follows its template or its
 numbered port exit and wall arm. The fan jogs attach the final relays to the boundary
 arcs of the fan tiles. The relay arms and fan jogs identify the installed destinations
-of the entry slots.
-Inside each clause cap, the original arcs that remain after patching retain their routes.
+of the entry slots. Each relay arc retains its selected arm, jog, or host-cycle route.
+Each clause arc retains its cap support, bypass arm, bridge, or turn to the relays.
 The host-cycle connectors trace numbered basic exit arcs between clauses, relay
 columns and variable stations, and back to the first station.
+Every numbered arc has a route with its grid endpoints and a layout case for its source.
+Two distinct tile arcs can meet only at a common endpoint of the same placed tile.
+The bridges and turns in the relay array are disjoint from tile arcs. They meet joined
+column arms only at the arms' outer endpoints. Variable connectors can meet internal
+tile arcs only at a shared internal endpoint.
 -/
 
 public section
@@ -74,7 +85,8 @@ private def PlacedPatch.orient (tile : PlacedPatch V) (e : ℕ × ℕ)
   rw [index] at start finish
   exact ⟨_, start, finish, orthogonal, simple, i, index, trace⟩
 
-private theorem PlacedPatch.Arc.supporting_route {tile : PlacedPatch V} {u v : ℕ}
+/-- A placed arc has the continuous support of a route listed in its tile drawing. -/
+theorem PlacedPatch.Arc.supporting_route {tile : PlacedPatch V} {u v : ℕ}
     (arc : tile.Arc u v) :
     ∃ r ∈ tile.drawing.routes, support arc.route = support r := by
   obtain ⟨i, _, hs⟩ := arc.listedSupport
@@ -95,35 +107,224 @@ def PlacedPatch.exitArc (tile : PlacedPatch V) (i : Fin tile.instruction.portCou
       (2 * i.val + 1) :=
   tile.orient _ (patchTemplate_port_edges _ i).2
 
+/-- A template vertex on a placed arc is one of its two oriented endpoints. -/
+theorem PlacedPatch.Arc.incident_of_vertex_mem_support
+    {tile : PlacedPatch V} {u v w : ℕ} (arc : tile.Arc u v)
+    (hw : w ∈ (patchTemplateGraph tile.instruction).vertices)
+    (h : realPoint (Graph.drawingPosition (patchTemplateGraph tile.instruction) tile.drawing w) ∈
+      support arc.route) : w = u ∨ w = v := by
+  obtain ⟨i, edge, support_eq⟩ := arc.listedSupport
+  have ends := tile.planar.avoidsVertices i.val i.isLt w hw (support_eq ▸ h)
+  rwa [edge] at ends
+
+/-- A supported template vertex gives both the incident label and the oriented endpoint. -/
+theorem PlacedPatch.Arc.contact_at_vertex {tile : PlacedPatch V} {u v w : ℕ}
+    (arc : tile.Arc u v) (hw : w ∈ (patchTemplateGraph tile.instruction).vertices) {q : Point}
+    (pos : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing w = q)
+    (hit : realPoint q ∈ support arc.route) :
+    (w = u ∨ w = v) ∧ (arc.route.head? = some q ∨ arc.route.getLast? = some q) := by
+  have incident := arc.incident_of_vertex_mem_support hw (pos.symm ▸ hit)
+  refine ⟨incident, ?_⟩
+  rcases incident with rfl | rfl
+  · exact Or.inl (arc.start.trans (congrArg some pos))
+  · exact Or.inr (arc.finish.trans (congrArg some pos))
+
+/-- A common disjointness bound for the listed local routes applies to their oriented arcs. -/
+theorem PlacedPatch.Arc.disjoint_of_supporting_routes {tile : PlacedPatch V} {u v : ℕ}
+    (arc : tile.Arc u v) {S : Set (ℝ × ℝ)}
+    (apart : ∀ s ∈ tile.drawing.routes, Disjoint S (support s)) :
+    Disjoint S (support arc.route) := by
+  obtain ⟨s, hs, trace⟩ := arc.supporting_route
+  rw [trace]
+  exact apart s hs
+
+private theorem patchTerminal_lt {op : Patch V} (port : Fin op.portCount) (exit : Bool) :
+    2 * port.val + exit.toNat < patchTerminalCount op := by
+  have hport := port.isLt
+  have bit : exit.toNat ≤ 1 := by cases exit <;> decide
+  rw [patchTerminalCount]
+  omega
+
+private theorem PlacedPatch.Arc.incident_of_terminal {tile : PlacedPatch V} {u v : ℕ}
+    (arc : tile.Arc u v) (port : Fin tile.instruction.portCount) (exit : Bool)
+    {q : Point}
+    (pos : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+      (2 * port.val + exit.toNat) = q) (hit : realPoint q ∈ support arc.route) :
+    2 * port.val + exit.toNat = u ∨ 2 * port.val + exit.toNat = v := by
+  apply arc.incident_of_vertex_mem_support _ (pos.symm ▸ hit)
+  rw [patchTemplateGraph_vertices, List.mem_range]
+  exact (patchTerminal_lt port exit).trans_le (Nat.le_add_right _ _)
+
+private theorem terminal_not_incident_internal {op : Patch V} (port : Fin op.portCount)
+    (exit : Bool) (u v : ℕ)
+    (incident : 2 * port.val + exit.toNat = patchTerminalCount op + u ∨
+      2 * port.val + exit.toNat = patchTerminalCount op + v) : False := by
+  have bound := patchTerminal_lt port exit
+  omega
+
 private theorem PlacedPatch.Arc.avoids {tile : PlacedPatch V} {u v w : ℕ}
     (arc : tile.Arc u v) (hw : w ∈ (patchTemplateGraph tile.instruction).vertices)
     (hu : w ≠ u) (hv : w ≠ v) :
     realPoint (Graph.drawingPosition (patchTemplateGraph tile.instruction) tile.drawing w) ∉
+      support arc.route := fun h => (arc.incident_of_vertex_mem_support hw h).elim hu hv
+
+private theorem PlacedPatch.Arc.avoids_terminal {tile : PlacedPatch V} {u v w : ℕ}
+    (arc : tile.Arc (patchTerminalCount tile.instruction + u)
+      (patchTerminalCount tile.instruction + v))
+    (terminal : w < patchTerminalCount tile.instruction) :
+    realPoint ((patchTemplateGraph tile.instruction).drawingPosition tile.drawing w) ∉
       support arc.route := by
-  obtain ⟨i, edge, support_eq⟩ := arc.listedSupport
-  rw [support_eq]
-  intro h
-  have ends := tile.planar.avoidsVertices i.val i.isLt w hw h
-  rw [edge] at ends
-  exact ends.elim hu hv
+  apply arc.avoids _ (by omega) (by omega)
+  rw [patchTemplateGraph_vertices, List.mem_range]
+  exact terminal.trans_le (Nat.le_add_right _ _)
+
+private theorem PlacedPatch.Arc.contact_of_ne {tile : PlacedPatch V} {u v w z : ℕ}
+    (r : tile.Arc u v) (s : tile.Arc w z) (ne : (u, v) ≠ (w, z)) {p : ℝ × ℝ}
+    (hp : p ∈ support r.route) (hq : p ∈ support s.route) :
+    ∃ k ∈ (patchTemplateGraph tile.instruction).vertices,
+      (k = u ∨ k = v) ∧ (k = w ∨ k = z) ∧
+        p = realPoint ((patchTemplateGraph tile.instruction).drawingPosition tile.drawing k) := by
+  obtain ⟨i, ei, sri⟩ := r.listedSupport
+  obtain ⟨j, ej, ssj⟩ := s.listedSupport
+  have distinct : i.val ≠ j.val := by
+    intro h
+    have eq : i = j := Fin.ext h
+    subst j
+    exact ne (ei.symm.trans ej)
+  rw [sri] at hp
+  rw [ssj] at hq
+  obtain ⟨k, hk, hr, hs, atK⟩ := tile.planar.contacts i.val i.isLt j.val j.isLt distinct p hp hq
+  rw [ei] at hr
+  rw [ej] at hs
+  exact ⟨k, hk, hr, hs, atK⟩
 
 private theorem PlacedPatch.Arc.disjoint_of_endpoints {tile : PlacedPatch V} {u v w z : ℕ}
     (r : tile.Arc u v) (s : tile.Arc w z)
     (apart : ∀ k, (k = u ∨ k = v) → (k = w ∨ k = z) → False) :
     Disjoint (support r.route) (support s.route) := by
-  obtain ⟨i, ei, sri⟩ := r.listedSupport
-  obtain ⟨j, ej, ssj⟩ := s.listedSupport
-  have ne : i.val ≠ j.val := by
-    intro h
-    have eq : i = j := Fin.ext h
-    subst j
-    exact apart u (Or.inl rfl) (Or.inl (congrArg Prod.fst (ei.symm.trans ej)))
-  rw [sri, ssj]
+  have ne : (u, v) ≠ (w, z) := fun eq => apart u (Or.inl rfl) (Or.inl (congrArg Prod.fst eq))
   refine Set.disjoint_left.mpr fun p hp hq => ?_
-  obtain ⟨k, _, hr, hs, _⟩ := tile.planar.contacts i.val i.isLt j.val j.isLt ne p hp hq
-  rw [ei] at hr
-  rw [ej] at hs
+  obtain ⟨k, _, hr, hs, _⟩ := r.contact_of_ne s ne hp hq
   exact apart k hr hs
+
+/-- Distinct placed tile arcs can meet only at a common endpoint in the same tile.
+The argument applies to internal arcs and to the terminal stubs of joined routes. -/
+theorem placedPatches_arcs_contact (F : Formula n) {i j u v w z : ℕ}
+    (hi : i < (placedPatches F).length) (hj : j < (placedPatches F).length)
+    (r : (placedPatches F)[i].Arc u v) (s : (placedPatches F)[j].Arc w z)
+    (ne : i ≠ j ∨ (u, v) ≠ (w, z)) {p : ℝ × ℝ}
+    (hp : p ∈ support r.route) (hq : p ∈ support s.route) :
+    i = j ∧ ∃ k ∈ (patchTemplateGraph (placedPatches F)[i].instruction).vertices,
+      (k = u ∨ k = v) ∧ (k = w ∨ k = z) ∧
+        p = realPoint ((patchTemplateGraph (placedPatches F)[i].instruction).drawingPosition
+          (placedPatches F)[i].drawing k) := by
+  by_cases eq : i = j
+  · subst j
+    exact ⟨rfl, r.contact_of_ne s (ne.resolve_left (fun h => h rfl)) hp hq⟩
+  · obtain ⟨a, ha, traceA⟩ := r.supporting_route
+    obtain ⟨b, hb, traceB⟩ := s.supporting_route
+    exact (Set.disjoint_left.mp (placedPatches_routes_disjoint F hi hj eq ha hb)
+      (traceA ▸ hp) (traceB ▸ hq)).elim
+
+private theorem placedPatches_stub_contact_internal (F : Formula n)
+    {a b : PlacedPatch (Name F)}
+    (ha : a ∈ placedPatches F) (hb : b ∈ placedPatches F)
+    {x y : ℕ} (stub : a.Arc x y) (exit : Bool)
+    (boundary : (if exit then y else x) < patchTerminalCount a.instruction) {u v : ℕ}
+    (r : b.Arc (patchTerminalCount b.instruction + u) (patchTerminalCount b.instruction + v))
+    {p : ℝ × ℝ} (hp : p ∈ support stub.route) (hq : p ∈ support r.route) :
+    ∃ q : Point, p = realPoint q ∧
+      (if exit then stub.route.head? else stub.route.getLast?) = some q ∧
+      (r.route.head? = some q ∨ r.route.getLast? = some q) := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hb
+  have apart : i ≠ j ∨ (x, y) ≠ (patchTerminalCount (placedPatches F)[j].instruction + u,
+      patchTerminalCount (placedPatches F)[j].instruction + v) := by
+    by_cases eq : i = j
+    · subst j
+      exact Or.inr fun pair => by
+        obtain ⟨left, right⟩ := Prod.mk.inj pair
+        cases exit <;> simp only [ite_true, Bool.false_eq_true, ite_false] at boundary <;> omega
+    · exact Or.inl eq
+  obtain ⟨rfl, k, _, atStub, atArc, point⟩ :=
+    placedPatches_arcs_contact F hi hj stub r apart hp hq
+  have internal : patchTerminalCount (placedPatches F)[i].instruction ≤ k :=
+    atArc.elim (fun eq => by rw [eq]; omega) (fun eq => by rw [eq]; omega)
+  refine ⟨_, point, ?_, ?_⟩
+  · cases exit
+    · simp only [Bool.false_eq_true, ite_false] at boundary ⊢
+      rw [atStub.resolve_left (fun eq => by omega)]
+      exact stub.finish
+    · simp only [ite_true] at boundary ⊢
+      rw [atStub.resolve_right (fun eq => by omega)]
+      exact stub.start
+  · refine atArc.imp ?_ ?_
+    · intro eq
+      rw [eq]
+      exact r.start
+    · intro eq
+      rw [eq]
+      exact r.finish
+
+/-- Two stubs at different wall points can meet only at their internal endpoints. -/
+private theorem placedPatches_stubs_contact (F : Formula n)
+    {a b : PlacedPatch (Name F)}
+    (ha : a ∈ placedPatches F) (hb : b ∈ placedPatches F)
+    {wallR innerR wallS innerS : ℕ} (exitR exitS : Bool)
+    (r : a.Arc (if exitR then innerR else wallR) (if exitR then wallR else innerR))
+    (s : b.Arc (if exitS then innerS else wallS) (if exitS then wallS else innerS))
+    (hwallR : wallR < patchTerminalCount a.instruction)
+    (hwallS : wallS < patchTerminalCount b.instruction)
+    (hinnerR : patchTerminalCount a.instruction ≤ innerR)
+    (hinnerS : patchTerminalCount b.instruction ≤ innerS)
+    (distinct : (patchTemplateGraph a.instruction).drawingPosition a.drawing wallR ≠
+      (patchTemplateGraph b.instruction).drawingPosition b.drawing wallS)
+    {p : ℝ × ℝ} (hp : p ∈ support r.route) (hq : p ∈ support s.route) :
+    ∃ q : Point, p = realPoint q ∧
+      (if exitR then r.route.head? else r.route.getLast?) = some q ∧
+      (if exitS then s.route.head? else s.route.getLast?) = some q := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hb
+  have apart : i ≠ j ∨
+      (if exitR then innerR else wallR, if exitR then wallR else innerR) ≠
+      (if exitS then innerS else wallS, if exitS then wallS else innerS) := by
+    by_cases same : i = j
+    · subst j
+      refine Or.inr fun pair => ?_
+      obtain ⟨first, last⟩ := Prod.mk.inj pair
+      have wallEq : wallR = wallS := by
+        cases exitR <;> cases exitS <;>
+          simp only [Bool.false_eq_true, ite_false, ite_true] at first last <;> omega
+      exact distinct (wallEq ▸ rfl)
+    · exact Or.inl same
+  obtain ⟨rfl, k, _, incidenceR, incidenceS, point⟩ :=
+    placedPatches_arcs_contact F hi hj r s apart hp hq
+  let terminals := patchTerminalCount (placedPatches F)[i].instruction
+  have beyond : terminals ≤ k := by
+    by_contra! near
+    have wall_label (wall inner : ℕ) (exit : Bool) (bound : terminals ≤ inner)
+        (incident : k = (if exit then inner else wall) ∨ k = (if exit then wall else inner)) :
+        k = wall := by
+      cases exit <;> simp only [Bool.false_eq_true, ite_false, ite_true] at incident <;> omega
+    exact distinct (by
+      rw [← wall_label wallR innerR exitR hinnerR incidenceR,
+        ← wall_label wallS innerS exitS hinnerS incidenceS])
+  change patchTerminalCount (placedPatches F)[i].instruction ≤ k at beyond
+  refine ⟨_, point, ?_, ?_⟩
+  · cases exitR
+    · simp only [Bool.false_eq_true, ite_false] at incidenceR ⊢
+      rw [incidenceR.resolve_left (fun eq => by omega)]
+      exact r.finish
+    · simp only [ite_true] at incidenceR ⊢
+      rw [incidenceR.resolve_right (fun eq => by omega)]
+      exact r.start
+  · cases exitS
+    · simp only [Bool.false_eq_true, ite_false] at incidenceS ⊢
+      rw [incidenceS.resolve_left (fun eq => by omega)]
+      exact s.finish
+    · simp only [ite_true] at incidenceS ⊢
+      rw [incidenceS.resolve_right (fun eq => by omega)]
+      exact s.start
 
 private theorem extend_tile_port (tile : PlacedPatch V) (port : Fin tile.instruction.portCount)
     (exit : Bool) (arm : Route) (wall : Point) (armEnd : arm.getLast? = some wall)
@@ -157,6 +358,36 @@ private theorem extend_tile_port (tile : PlacedPatch V) (port : Fin tile.instruc
       exact isSimple_join finish start arc.simple ((isSimple_reverse_iff _).mpr regular.2)
         (fun p hp hq => contact arc p (support_reverse arm ▸ hq) hp)
 
+/-- A relay arm meeting an oriented column arc meets the terminal on its side of
+the gap, on the lane served by the arm. -/
+theorem relayArm_columnArc_contact (F : Formula n) (k : Fin (columns F))
+    (row : ℕ) (upper east : Bool) (j : Fin (columns F)) (i : Fin (column F j).length)
+    {u v : ℕ} (arc : (columnPatch F j i).Arc u v) {p : ℝ × ℝ}
+    (arm : p ∈ support (relayArm k.val row upper east)) (hit : p ∈ support arc.route) :
+    let tile := columnPatch F j i
+    let exit := (k.val % 2 == 0) != upper
+    ∃ (lane : Fin ((column F j)[i.val].before).length) (port : Fin tile.instruction.portCount),
+      columnLane F j i.val + lane.val = row ∧
+      tile.instruction.port port = columnLaneTag F j i lane (!east) ∧
+      (2 * port.val + exit.toNat = u ∨ 2 * port.val + exit.toNat = v) ∧
+      (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+        (2 * port.val + exit.toNat) = relayWall k.val row upper east ∧
+      p = realPoint (relayWall k.val row upper east) := by
+  let exit : Bool := (k.val % 2 == 0) != upper
+  obtain ⟨s, listed, trace⟩ := arc.supporting_route
+  obtain ⟨side, ⟨lane, align⟩, point⟩ :=
+    relayArm_tile_contact F k.val row upper east j i listed (trace ▸ hit) arm
+  have adjacent : j.val = k.val + (if !east then 0 else 1) := by
+    cases east <;> exact side
+  obtain ⟨port, tag, pos⟩ := columnPatch_relay_port F j k (!east) exit adjacent i lane
+  have upper_eq : ((k.val % 2 == 0) != exit) = upper := by
+    dsimp [exit]
+    cases (k.val % 2 == 0) <;> cases upper <;> rfl
+  dsimp only at pos
+  rw [align, upper_eq, Bool.not_not] at pos
+  have tag' := tag.trans (columnLaneTag_relay F j k (!east) adjacent i lane).symm
+  exact ⟨lane, port, align, tag', arc.incident_of_terminal port exit pos (point ▸ hit), pos, point⟩
+
 private theorem relayArm_join_tile (F : Formula n) (j k : Fin (columns F)) (east exit : Bool)
     (adjacent : j.val = k.val + (if east then 0 else 1))
     (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length) :
@@ -182,9 +413,9 @@ private theorem relayArm_join_tile (F : Formula n) (j k : Fin (columns F)) (east
   let wall := relayWall k.val row upper !east
   have contact {u v : ℕ} (arc : tile.Arc u v) {p : ℝ × ℝ}
       (hp : p ∈ support arm.reverse) (hq : p ∈ support arc.route) : p = realPoint wall := by
-    obtain ⟨r, hr, same⟩ := arc.supporting_route
-    exact (relayArm_tile_contact F k.val row upper (!east) j i hr
-      (same ▸ hq) (support_reverse arm ▸ hp)).2.2
+    obtain ⟨_, _, _, _, _, _, point⟩ :=
+      relayArm_columnArc_contact F k row upper (!east) j i arc (support_reverse arm ▸ hp) hq
+    exact point
   have armRegular := relayArm_valid k.val row upper !east
   have ⟨orthogonal, supportEq, start, finish, simple⟩ :=
     extend_tile_port tile port exit arm.reverse wall rfl
@@ -227,7 +458,8 @@ private theorem fanPatch_rail_position (F : Formula n) (lane : Fin (grouped F).l
   · exact fanPatch_terminal_position F lane 2
   · exact fanPatch_terminal_position F lane 3
 
-private def fanVariablePort (F : Formula n) (a : Fin (grouped F).length) :
+/-- The variable port of a fan tile, on the alternate slot of its signed station. -/
+def fanVariablePort (F : Formula n) (a : Fin (grouped F).length) :
     Fin (fanPatch F a).instruction.portCount :=
   ⟨1, by change 1 < 2; decide⟩
 
@@ -459,6 +691,19 @@ private theorem gridVertexPositions_patch_internal (F : Formula n)
     (by simpa only [item] using offset.isLt)
   simpa only [pre, item] using h
 
+private theorem gridVertexPositions_added_lookup (F : Formula n)
+    (before after : List (PlacedPatch (Name F))) (tile : PlacedPatch (Name F))
+    (plan : placedPatches F = before ++ tile :: after)
+    (offset : Fin (Numbering.added tile.instruction)) :
+    ∃ v, (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ v ∧
+      (gridVertexPositions F)[v]? =
+        some ((patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+          (patchTerminalCount tile.instruction + offset.val)) ∧
+      v < (gridVertexPositions F).length := by
+  have pos := gridVertexPositions_patch_internal F before after tile plan offset
+  dsimp only at pos
+  exact ⟨_, by omega, pos, (List.getElem?_eq_some_iff.mp pos).choose⟩
+
 /-- The oriented template route for an internal arc starts and ends at the grid positions
 of the two numbered internal vertices. -/
 private theorem tileInternalRoute_endpoints (F : Formula n)
@@ -485,10 +730,11 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
     let e := ThreeOr.capGraph.edges[i.val]
     let u := 24 * c.val + e.1
     let v := 24 * c.val + e.2
-    (u, v) ∈ (directedGraph F).edges ∧
-      ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
-        route.head? = (gridVertexPositions F)[u]? ∧ route.getLast? = (gridVertexPositions F)[v]? ∧
-        support route = support ((placedClause c.val).routes.getD i.val []) := by
+    let route := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c.val)
+      i.val).reverse
+    (u, v) ∈ (directedGraph F).edges ∧ IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[u]? ∧ route.getLast? = (gridVertexPositions F)[v]? ∧
+      support route = support ((placedClause c.val).routes.getD i.val []) := by
   let e := ThreeOr.capGraph.edges[i.val]
   have mem : e ∈ ThreeOr.capGraph.edges := List.getElem_mem _
   rw [ThreeOr.capGraph_edges] at mem
@@ -506,28 +752,23 @@ theorem clauseCapRoute_draws_arc (F : Formula n) (c : Fin F.length)
   change (u.val, v.val) = ThreeOr.capGraph.edges[i.val] at hv
   rw [← hv] at start finish ⊢
   rw [position u, position v]
-  exact ⟨mem_directedGraph_clause_cap_arc F c arc, _, orthogonal, simple, start, finish, trace⟩
+  exact ⟨mem_directedGraph_clause_cap_arc F c arc, orthogonal, simple, start, finish, trace⟩
 
-private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length)
-    (literal : Fin 3) (exit : Bool) :
-    let source := Numbering.branchNumber (m := F.length) (r := (relayNames F).length) (n := n)
-      (.literal c literal)
-    (gridVertexPositions F)[source + exit.toNat]? = (clauseArm c.val literal exit).head? := by
-  let k := (ThreeOr.site literal).val + exit.toNat
+private theorem clauseArm_label_lt (literal : Fin 3) (upper : Bool) :
+    (ThreeOr.site literal).val + upper.toNat < 24 := by
   have bound : ∀ i, (ThreeOr.site i).val < 23 := by decide
-  have hk : k < 24 := by
-    have h := bound literal
-    have bit : exit.toNat ≤ 1 := by cases exit <;> decide
-    dsimp only [k]
-    omega
-  change (gridVertexPositions F)[24 * c.val + (ThreeOr.site literal).val + exit.toNat]? = _
-  rw [Nat.add_assoc]
-  refine (gridVertexPositions_clause F c ⟨k, hk⟩).trans ?_
-  change (placedClause c.val).positions[k]? = _
-  rw [drawing_getElem?_eq_drawingPosition (placedClause_planar c.val) ThreeOr.capGraph_vertices hk]
+  have h := bound literal
+  have bit : upper.toNat ≤ 1 := by cases upper <;> decide
+  omega
+
+private theorem placedClause_arm_position (c : ℕ) (literal : Fin 3) (exit : Bool) :
+    ThreeOr.capGraph.drawingPosition (placedClause c) ((ThreeOr.site literal).val + exit.toNat) =
+      (-1, (laneHeight (3 * c + literal.val) exit : ℤ)) := by
+  let k := (ThreeOr.site literal).val + exit.toNat
+  change ThreeOr.capGraph.drawingPosition (placedClause c) k = _
   have vertex : k ∈ ThreeOr.capGraph.vertices := by
     rw [ThreeOr.capGraph_vertices, List.mem_range]
-    exact hk
+    exact clauseArm_label_lt literal exit
   rw [placedClause, ThreeOr.capDrawing_planar.1.drawingPosition_translate _ vertex]
   have pin : ThreeOr.capGraph.drawingPosition ThreeOr.capDrawing k =
       ThreeOr.capPin literal exit := by
@@ -536,7 +777,22 @@ private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length
     · exact ThreeOr.capPin_position literal true
   rw [pin]
   cases exit <;>
-    simp [ThreeOr.capPin, clauseArm, laneHeight, Prod.mk_add_mk] <;> omega
+    simp [ThreeOr.capPin, laneHeight, Prod.mk_add_mk] <;> omega
+
+private theorem gridVertexPositions_clause_pin (F : Formula n) (c : Fin F.length)
+    (literal : Fin 3) (exit : Bool) :
+    let source := Numbering.branchNumber (m := F.length) (r := (relayNames F).length) (n := n)
+      (.literal c literal)
+    (gridVertexPositions F)[source + exit.toNat]? = (clauseArm c.val literal exit).head? := by
+  let k := (ThreeOr.site literal).val + exit.toNat
+  have hk : k < 24 := clauseArm_label_lt literal exit
+  change (gridVertexPositions F)[24 * c.val + (ThreeOr.site literal).val + exit.toNat]? = _
+  rw [Nat.add_assoc]
+  refine (gridVertexPositions_clause F c ⟨k, hk⟩).trans ?_
+  change (placedClause c.val).positions[k]? = _
+  rw [drawing_getElem?_eq_drawingPosition (placedClause_planar c.val) ThreeOr.capGraph_vertices hk]
+  rw [placedClause_arm_position]
+  rfl
 
 private theorem patch_port_avoids_of_unique {V : Type} [DecidableEq V]
     (before after : List (Patch V)) (op : Patch V) (port : Fin op.portCount)
@@ -606,6 +862,330 @@ private theorem draw_unique_port_arc (F : Formula n) (tile : PlacedPatch (Name F
         (head.trans (tile.exitArc port).start).symm, last.symm,
       ⟨before, after, plan, rfl⟩, fun h => by contradiction⟩
 
+/-- A clause arm meeting an oriented column arc meets the matching literal terminal.
+The incident template label identifies which arc endpoints can participate. -/
+theorem clauseArm_columnArc_contact (F : Formula n) (c : Fin F.length) (literal : Fin 3)
+    (upper : Bool) (j : Fin (columns F)) (i : Fin (column F j).length) {u v : ℕ}
+    (arc : (columnPatch F j i).Arc u v) {p : ℝ × ℝ}
+    (arm : p ∈ support (clauseArm c.val literal upper)) (hit : p ∈ support arc.route) :
+    let tile := columnPatch F j i
+    ∃ port : Fin tile.instruction.portCount,
+      tile.instruction.port port = (.literal c literal, false) ∧
+      (2 * port.val + upper.toNat = u ∨ 2 * port.val + upper.toNat = v) ∧
+      (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+        (2 * port.val + upper.toNat) = (0, (laneHeight (3 * c.val + literal.val) upper : ℤ)) ∧
+      p = realPoint (0, laneHeight (3 * c.val + literal.val) upper) := by
+  obtain ⟨s, listed, trace⟩ := arc.supporting_route
+  obtain ⟨first, ⟨lane, align⟩, point⟩ :=
+    clauseArm_tile_contact F c literal upper j i listed (trace ▸ hit) arm
+  obtain ⟨port, tag, pos⟩ := columnPatch_clause_port F j first i lane c literal align upper
+  exact ⟨port, tag, arc.incident_of_terminal port upper pos (point ▸ hit), pos, point⟩
+
+/-- An arm touching an oriented column arc touches a boundary vertex of the arc,
+at the arm's wall endpoint. -/
+private theorem ColumnArm.contact_columnArc {F : Formula n} (arm : ColumnArm F)
+    (j : Fin (columns F)) (i : Fin (column F j).length) {u v : ℕ}
+    (arc : (columnPatch F j i).Arc u v) {p : ℝ × ℝ}
+    (hp : p ∈ support arm.route) (hq : p ∈ support arc.route) :
+    let tile := columnPatch F j i
+    ∃ k : Fin (patchTerminalCount tile.instruction),
+      (k.val = u ∨ k.val = v) ∧
+      (patchTemplateGraph tile.instruction).drawingPosition tile.drawing k.val = arm.wall ∧
+      p = realPoint arm.wall := by
+  cases arm with
+  | clause c literal upper =>
+    rw [ColumnArm.route_clause, support_reverse] at hp
+    obtain ⟨port, _, contact, position, point⟩ :=
+      clauseArm_columnArc_contact F c literal upper j i arc hp hq
+    refine ⟨⟨2 * port.val + upper.toNat, patchTerminal_lt port upper⟩, contact, ?_, ?_⟩
+    · simpa only [ColumnArm.wall] using position
+    · simpa only [ColumnArm.wall] using point
+  | relay gap lane upper east =>
+    rw [ColumnArm.route_relay] at hp
+    obtain ⟨_, port, _, _, contact, position, point⟩ :=
+      relayArm_columnArc_contact F gap lane upper east j i arc hp hq
+    let exit := (gap.val % 2 == 0) != upper
+    refine ⟨⟨2 * port.val + exit.toNat, patchTerminal_lt port exit⟩, contact, ?_, ?_⟩
+    · simpa only [ColumnArm.wall] using position
+    · simpa only [ColumnArm.wall] using point
+
+private theorem PlacedPatch.wall_mem_stub (tile : PlacedPatch V)
+    (port : Fin tile.instruction.portCount) (exit : Bool) :
+    realPoint ((patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+      (2 * port.val + exit.toNat)) ∈
+      support (if exit then (tile.exitArc port).route else (tile.entryArc port).route) := by
+  cases exit
+  · refine Or.inl ⟨_, List.mem_of_mem_head? ?_, rfl⟩
+    change _ ∈ (tile.entryArc port).route.head?
+    rw [(tile.entryArc port).start]
+    rfl
+  · exact Or.inl ⟨_, List.mem_of_getLast? (tile.exitArc port).finish, rfl⟩
+
+private theorem ColumnArm.columnStub_contact {F : Formula n} (arm : ColumnArm F)
+    (j : Fin (columns F)) (i : Fin (column F j).length)
+    (port : Fin (columnPatch F j i).instruction.portCount) (exit : Bool) {p : ℝ × ℝ}
+    (hp : p ∈ support arm.route)
+    (hq : p ∈ support (if exit then ((columnPatch F j i).exitArc port).route
+      else ((columnPatch F j i).entryArc port).route)) :
+    (patchTemplateGraph (columnPatch F j i).instruction).drawingPosition
+      (columnPatch F j i).drawing (2 * port.val + exit.toNat) = arm.wall ∧
+    p = realPoint arm.wall := by
+  cases exit
+  · obtain ⟨k, incident, atWall, point⟩ :=
+      arm.contact_columnArc j i ((columnPatch F j i).entryArc port) hp hq
+    have bound := k.isLt
+    have label := incident.resolve_right (fun eq => by omega)
+    exact ⟨by simpa only [Bool.toNat_false, Nat.add_zero, label] using atWall, point⟩
+  · obtain ⟨k, incident, atWall, point⟩ :=
+      arm.contact_columnArc j i ((columnPatch F j i).exitArc port) hp hq
+    have bound := k.isLt
+    have label := incident.resolve_left (fun eq => by omega)
+    exact ⟨by simpa only [Bool.toNat_true, label] using atWall, point⟩
+
+/-- A wall arm misses a column stub whose boundary vertex has a different wall position. -/
+private theorem ColumnArm.disjoint_columnStub_of_wall_ne {F : Formula n} (arm : ColumnArm F)
+    (j : Fin (columns F)) (i : Fin (column F j).length)
+    (port : Fin (columnPatch F j i).instruction.portCount) (exit : Bool)
+    (different : arm.wall ≠ (patchTemplateGraph (columnPatch F j i).instruction).drawingPosition
+      (columnPatch F j i).drawing (2 * port.val + exit.toNat)) :
+    Disjoint (support arm.route) (support (if exit then ((columnPatch F j i).exitArc port).route
+      else ((columnPatch F j i).entryArc port).route)) :=
+  Set.disjoint_left.mpr fun _ hp hq =>
+    different (arm.columnStub_contact j i port exit hp hq).1.symm
+
+/-- Two arms with distinct walls, each paired with a tile stub, can meet only within both
+stubs or at the arms' shared outer endpoint if at least one arm matches its stub's wall. -/
+theorem ColumnArm.joined_column_contact_cases {F : Formula n} (a b : ColumnArm F)
+    (j k : Fin (columns F)) (i : Fin (column F j).length) (l : Fin (column F k).length)
+    (pa : Fin (columnPatch F j i).instruction.portCount)
+    (pb : Fin (columnPatch F k l).instruction.portCount) (exitA exitB : Bool)
+    (aligned :
+      (patchTemplateGraph (columnPatch F j i).instruction).drawingPosition
+        (columnPatch F j i).drawing (2 * pa.val + exitA.toNat) = a.wall ∨
+      (patchTemplateGraph (columnPatch F k l).instruction).drawingPosition
+        (columnPatch F k l).drawing (2 * pb.val + exitB.toNat) = b.wall)
+    (different : a.wall ≠ b.wall) {p : ℝ × ℝ}
+    (hp : let tile := columnPatch F j i
+      p ∈ support a.route ∪ support (if exitA then (tile.exitArc pa).route
+        else (tile.entryArc pa).route))
+    (hq : let tile := columnPatch F k l
+      p ∈ support b.route ∪ support (if exitB then (tile.exitArc pb).route
+        else (tile.entryArc pb).route)) :
+    let tileA := columnPatch F j i
+    let tileB := columnPatch F k l
+    let stubA := if exitA then (tileA.exitArc pa).route else (tileA.entryArc pa).route
+    let stubB := if exitB then (tileB.exitArc pb).route else (tileB.entryArc pb).route
+    (p ∈ support stubA ∧ p ∈ support stubB) ∨ (p = realPoint a.outer ∧ a.outer = b.outer) := by
+  rcases hp with ha | ha <;> rcases hq with hb | hb
+  · exact Or.inr (a.contact_of_wall_ne b different ha hb)
+  · rcases aligned with wallA | wallB
+    · refine Or.inl ⟨?_, hb⟩
+      rw [(a.columnStub_contact k l pb exitB ha hb).2, ← wallA]
+      exact (columnPatch F j i).wall_mem_stub pa exitA
+    · exact (Set.disjoint_left.mp
+        (a.disjoint_columnStub_of_wall_ne k l pb exitB (wallB.symm ▸ different)) ha hb).elim
+  · rcases aligned with wallA | wallB
+    · exact (Set.disjoint_left.mp
+        (b.disjoint_columnStub_of_wall_ne j i pa exitA (wallA.symm ▸ different.symm)) hb ha).elim
+    · refine Or.inl ⟨ha, ?_⟩
+      rw [(b.columnStub_contact j i pa exitA hb ha).2, ← wallB]
+      exact (columnPatch F k l).wall_mem_stub pb exitB
+  · exact Or.inl ⟨ha, hb⟩
+
+/-- A column entry or exit specified by its tile port and its attached wall arm. -/
+structure ColumnArmJoin (F : Formula n) where
+  /-- The column holding the stub. -/
+  col : Fin (columns F)
+  /-- The tile in that column. -/
+  piece : Fin (column F col).length
+  /-- The slot's port on the tile. -/
+  port : Fin (columnPatch F col piece).instruction.portCount
+  /-- Whether the route leaves the tile. -/
+  exit : Bool
+  /-- The arm attached to the tile wall. -/
+  arm : ColumnArm F
+  /-- The numbered terminal is exactly the arm's wall endpoint. -/
+  wall_eq : (patchTemplateGraph (columnPatch F col piece).instruction).drawingPosition
+    (columnPatch F col piece).drawing (2 * port.val + exit.toNat) = arm.wall
+
+/-- Column tiles are strictly west of the final relay line. -/
+private theorem columnArc_support_west (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) {u v : ℕ} (arc : (columnPatch F j i).Arc u v)
+    {p : ℝ × ℝ} (hp : p ∈ support arc.route) : p.1 < 282 * (F.length : ℝ) + 46 := by
+  obtain ⟨r, listed, trace⟩ := arc.supporting_route
+  have h := (placedTile_support_bounds F j i listed (trace ▸ hp)).1.2
+  have bound := j.isLt.trans_le (columns_eq F).le
+  have jle : j.val ≤ 6 * F.length := by omega
+  cast_linarith only [h, jle]
+
+namespace ColumnArmJoin
+
+variable {F : Formula n}
+
+/-- The column tile whose port serves the arm. -/
+abbrev tile (a : ColumnArmJoin F) := columnPatch F a.col a.piece
+private abbrev wallLabel (a : ColumnArmJoin F) := 2 * a.port.val + a.exit.toNat
+
+private abbrev internalLabel (a : ColumnArmJoin F) :=
+  patchTerminalCount a.tile.instruction +
+    (if a.exit then (a.tile.instruction.exitOffset a.port).val
+      else (a.tile.instruction.entryOffset a.port).val)
+
+private def stub (a : ColumnArmJoin F) :
+    a.tile.Arc (if a.exit then a.internalLabel else a.wallLabel)
+      (if a.exit then a.wallLabel else a.internalLabel) :=
+  match a with
+  | ⟨j, l, port, false, _, _⟩ => (columnPatch F j l).entryArc port
+  | ⟨j, l, port, true, _, _⟩ => (columnPatch F j l).exitArc port
+
+private theorem stub_route (a : ColumnArmJoin F) :
+    a.stub.route =
+      if a.exit then (a.tile.exitArc a.port).route else (a.tile.entryArc a.port).route := by
+  rcases a with ⟨j, l, port, exit, arm, wall⟩
+  cases exit <;> rfl
+
+/-- The oriented route formed by joining the tile stub to the arm. -/
+def route (a : ColumnArmJoin F) : Route :=
+  if a.exit then a.stub.route ++ a.arm.route.tail
+  else a.arm.route.reverse ++ a.stub.route.tail
+
+/-- Read the joined route in the explicit entry or exit form used by the layout. -/
+theorem route_eq (a : ColumnArmJoin F) :
+    a.route = if a.exit then (a.tile.exitArc a.port).route ++ a.arm.route.tail
+      else a.arm.route.reverse ++ (a.tile.entryArc a.port).route.tail := by
+  by_cases h : a.exit = true <;> simp [route, stub_route, h]
+
+private theorem route_spec (a : ColumnArmJoin F) :
+    support a.route = support a.arm.route ∪ support a.stub.route ∧
+      (if a.exit then a.route.head? else a.route.getLast?) =
+        (if a.exit then a.stub.route.head? else a.stub.route.getLast?) ∧
+      (if a.exit then a.route.getLast? else a.route.head?) = some a.arm.outer := by
+  obtain ⟨headArm, lastArm⟩ := a.arm.route_endpoints
+  obtain ⟨ortho, simple⟩ := a.arm.route_valid
+  obtain ⟨_, trace, start, finish, _⟩ := extend_tile_port a.tile a.port a.exit
+    a.arm.route.reverse a.arm.wall (List.getLast?_reverse.trans headArm)
+    ⟨(isOrthogonal_reverse_iff _).mpr ortho, (isSimple_reverse_iff _).mpr simple⟩ a.wall_eq
+  by_cases h : a.exit = true
+  · simp only [route, stub_route, h, ite_true, List.reverse_reverse, support_reverse,
+      List.head?_reverse, lastArm] at trace start finish ⊢
+    exact ⟨trace, start, finish⟩
+  · simp only [route, stub_route, h, support_reverse,
+      List.head?_reverse, lastArm] at trace start finish ⊢
+    exact ⟨trace, finish, start⟩
+
+private theorem wall_mem_stub (a : ColumnArmJoin F) :
+    realPoint a.arm.wall ∈ support a.stub.route := by
+  rw [stub_route, ← a.wall_eq]
+  exact a.tile.wall_mem_stub a.port a.exit
+
+private theorem eq_tile_of_stub_contact {tile other : PlacedPatch (Name F)}
+    (mem : tile ∈ placedPatches F) (mem' : other ∈ placedPatches F) {u v x y : ℕ}
+    (r : tile.Arc u v) (s : other.Arc x y) {p : ℝ × ℝ}
+    (hp : p ∈ support r.route) (hq : p ∈ support s.route) : tile = other := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp mem
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp mem'
+  by_contra different
+  have hij : i ≠ j := fun eq => different (by subst j; rfl)
+  exact hij (placedPatches_arcs_contact F hi hj r s (Or.inl hij) hp hq).1
+
+private theorem join_eq_of_terminal {tile other : PlacedPatch (Name F)}
+    (tileEq : tile = other) {a b : ColumnArm F} (armEq : a = b)
+    {port : Fin tile.instruction.portCount} {port' : Fin other.instruction.portCount}
+    {exit exit' : Bool}
+    (atA : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
+      (2 * port.val + exit.toNat) = a.wall)
+    (atB : (patchTemplateGraph other.instruction).drawingPosition other.drawing
+      (2 * port'.val + exit'.toNat) = b.wall) :
+    (if exit then (tile.exitArc port).route ++ a.route.tail
+      else a.route.reverse ++ (tile.entryArc port).route.tail) =
+      (if exit' then (other.exitArc port').route ++ b.route.tail
+        else b.route.reverse ++ (other.entryArc port').route.tail) := by
+  subst other b
+  have declared (i : Fin tile.instruction.portCount) (e : Bool) :
+      2 * i.val + e.toNat ∈ (patchTemplateGraph tile.instruction).vertices := by
+    rw [patchTemplateGraph_vertices, List.mem_range]
+    exact (patchTerminal_lt i e).trans_le (Nat.le_add_right _ _)
+  have same := Graph.OrthogonalDrawing.drawingPosition_injOn tile.planar
+    (declared port exit) (declared port' exit') (atA.trans atB.symm)
+  have tags : port = port' ∧ exit = exit' := by
+    cases exit <;> cases exit' <;>
+      simp only [Bool.toNat, Bool.cond_true, Bool.cond_false] at same <;>
+      first | exact ⟨Fin.ext (by omega), rfl⟩ | omega
+  obtain ⟨rfl, rfl⟩ := tags
+  rfl
+
+/-- An arm's wall point fixes the tile, port, and orientation of its joined route. -/
+theorem route_eq_of_wall_eq (a b : ColumnArmJoin F) (same : a.arm.wall = b.arm.wall) :
+    a.route = b.route := by
+  have arms := ColumnArm.wall_injective same
+  have tile := eq_tile_of_stub_contact (columnPatch_mem F a.col a.piece)
+    (columnPatch_mem F b.col b.piece) a.stub b.stub a.wall_mem_stub (same.symm ▸ b.wall_mem_stub)
+  rw [a.route_eq, b.route_eq]
+  exact join_eq_of_terminal tile arms a.wall_eq b.wall_eq
+
+/-- The internal endpoint of a joined route is the position of an added vertex,
+at the head for a tile exit and at the end for a tile entry. -/
+theorem internal_endpoint_lookup (a : ColumnArmJoin F) :
+    ∃ v, (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ v ∧
+      (if a.exit then a.route.head? else a.route.getLast?) = (gridVertexPositions F)[v]? ∧
+      v < (gridVertexPositions F).length := by
+  obtain ⟨before, after, plan⟩ := List.append_of_mem (columnPatch_mem F a.col a.piece)
+  let k := if a.exit then a.tile.instruction.exitOffset a.port
+    else a.tile.instruction.entryOffset a.port
+  obtain ⟨v, bound, position, hv⟩ := gridVertexPositions_added_lookup F before after a.tile plan k
+  refine ⟨v, bound, a.route_spec.2.1.trans ?_, hv⟩
+  rw [position]
+  by_cases h : a.exit = true
+  · simpa only [h, ite_true, k, internalLabel] using a.stub.start
+  · simpa only [h, Bool.false_eq_true, ite_false, k, internalLabel] using a.stub.finish
+
+/-- A joined column arm remains west of the last relay line. At that line
+the point is its outer endpoint. -/
+private theorem support_west (a : ColumnArmJoin F) {p : ℝ × ℝ} (hp : p ∈ support a.route) :
+    p.1 ≤ 282 * (F.length : ℝ) + 46 ∧
+      (p.1 = 282 * (F.length : ℝ) + 46 → p = realPoint a.arm.outer) := by
+  rw [a.route_spec.1] at hp
+  rcases hp with onArm | onStub
+  · have west := columnArc_support_west F a.col a.piece a.stub a.wall_mem_stub
+    exact a.arm.support_west west onArm
+  · have west := columnArc_support_west F a.col a.piece a.stub onStub
+    exact ⟨west.le, fun atLine => (west.ne atLine).elim⟩
+
+/-- Distinct wall ports force any contact of two joined column arms to be
+a shared endpoint of the assembled routes. -/
+theorem contact_of_wall_ne (a b : ColumnArmJoin F) (different : a.arm.wall ≠ b.arm.wall)
+    {p : ℝ × ℝ} (hp : p ∈ support a.route) (hq : p ∈ support b.route) :
+    ∃ q : Point, p = realPoint q ∧
+      (a.route.head? = some q ∨ a.route.getLast? = some q) ∧
+      (b.route.head? = some q ∨ b.route.getLast? = some q) := by
+  have either {x y : Option Point} {q : Point} {b : Bool}
+      (atSelected : (if b then x else y) = some q) : x = some q ∨ y = some q := by
+    split at atSelected
+    · exact Or.inl atSelected
+    · exact Or.inr atSelected
+  obtain ⟨traceA, innerA, outerA⟩ := a.route_spec
+  obtain ⟨traceB, innerB, outerB⟩ := b.route_spec
+  rw [stub_route] at traceA traceB
+  rw [traceA] at hp
+  rw [traceB] at hq
+  rcases a.arm.joined_column_contact_cases b.arm a.col b.col a.piece b.piece
+    a.port b.port a.exit b.exit (Or.inl a.wall_eq) different hp hq
+      with ⟨ha, hb⟩ | ⟨point, shared⟩
+  · rw [← stub_route] at ha hb
+    have pins : (patchTemplateGraph a.tile.instruction).drawingPosition a.tile.drawing
+        a.wallLabel ≠ (patchTemplateGraph b.tile.instruction).drawingPosition b.tile.drawing
+        b.wallLabel := by
+      rw [a.wall_eq, b.wall_eq]
+      exact different
+    obtain ⟨q, point, endA, endB⟩ := placedPatches_stubs_contact F
+      (columnPatch_mem F a.col a.piece) (columnPatch_mem F b.col b.piece)
+      a.exit b.exit a.stub b.stub (patchTerminal_lt a.port a.exit)
+      (patchTerminal_lt b.port b.exit) (Nat.le_add_right _ _) (Nat.le_add_right _ _) pins ha hb
+    exact ⟨q, point, either (innerA.trans endA), either (innerB.trans endB)⟩
+  · exact ⟨_, point, (either outerA).symm, (either (outerB.trans (congrArg some shared.symm))).symm⟩
+
+end ColumnArmJoin
+
 /-- The arm between a clause cap and its first-column tile draws the entry or
 exit arc of that literal's bypass slot in the numbered graph. Its support is
 the union of the arm and the selected tile arc. -/
@@ -636,8 +1216,8 @@ theorem clauseArm_draws_arc (F : Formula n) (j : Fin (columns F)) (first : j.val
   let wall : Point := (0, laneHeight (3 * c.val + literal.val) exit)
   have contact {u v : ℕ} (arc : tile.Arc u v) (p : ℝ × ℝ)
       (hp : p ∈ support arm) (hq : p ∈ support arc.route) : p = realPoint wall := by
-    obtain ⟨r, hr, same⟩ := arc.supporting_route
-    exact (clauseArm_tile_contact F c literal exit j i hr (same ▸ hq) hp).2.2
+    obtain ⟨_, _, _, _, point⟩ := clauseArm_columnArc_contact F c literal exit j i arc hp hq
+    exact point
   have ⟨orthogonal, supportEq, start, finish, simple⟩ := extend_tile_port tile port exit
     arm wall rfl (clauseArm_valid c.val literal exit) position
   have unique : ((routedProgram F).flatMap Patch.ports).count (op.port port) ≤ 1 := by
@@ -756,6 +1336,12 @@ theorem fanRelayPort_tag (F : Formula n) (lane : Fin (grouped F).length) :
   unfold fanRelayPort
   rfl
 
+private theorem fanRelayPort_count (F : Formula n) (lane : Fin (grouped F).length) :
+    ((routedProgram F).flatMap Patch.ports).count
+      ((fanPatch F lane).instruction.port (fanRelayPort F lane)) ≤ 1 := by
+  rw [fanRelayPort_tag]
+  exact routedProgram_relay_port_count_le_one F (lastCol F) (grouped F)[lane.val] false
+
 /-- Join a final relay's basic slot to its fan tile, following the jog to the
 tile on entry and traversing it in reverse on exit. -/
 def fanRelayLinkRoute (F : Formula n) (lane : Fin (grouped F).length) (exit : Bool) : Route :=
@@ -764,6 +1350,105 @@ def fanRelayLinkRoute (F : Formula n) (lane : Fin (grouped F).length) (exit : Bo
   let jog := fanRoute F lane !exit
   let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
   if exit then stub ++ jog.reverse.tail else jog ++ stub.tail
+
+private theorem fanPatch_mem (F : Formula n) (lane : Fin (grouped F).length) :
+    fanPatch F lane ∈ placedPatches F := by
+  obtain ⟨_, _, plan, _, _⟩ := placedPatches_split_fan F lane
+  rw [plan]
+  exact List.mem_append_right _ List.mem_cons_self
+
+private theorem fanRelayPort_landing (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) :
+    (patchTemplateGraph (fanPatch F lane).instruction).drawingPosition (fanPatch F lane).drawing
+      (2 * (fanRelayPort F lane).val + exit.toNat) = (fanRoute F lane !exit).getLastD (0, 0) := by
+  cases exit
+  · exact fanPatch_terminal_position F lane 0
+  · exact fanPatch_terminal_position F lane 1
+
+private theorem fanRelayLinkRoute_join (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) :
+    let tile := fanPatch F lane
+    let port := fanRelayPort F lane
+    let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
+    let jog := fanRoute F lane !exit
+    let relay := relayId F (lastCol F) (grouped F)[lane.val]
+    let atRelay := some (relayStationPoint F relay exit)
+    let route := fanRelayLinkRoute F lane exit
+    IsOrthogonal route ∧ IsSimple route ∧ support route = support jog ∪ support stub ∧
+      route.head? = (if exit then stub.head? else atRelay) ∧
+      route.getLast? = (if exit then atRelay else stub.getLast?) := by
+  let tile := fanPatch F lane
+  let port := fanRelayPort F lane
+  let jog := fanRoute F lane !exit
+  let landing := jog.getLastD (0, 0)
+  let relay := relayId F (lastCol F) (grouped F)[lane.val]
+  have starts : jog.head? = some (relayStationPoint F relay exit) := by
+    simpa only [Bool.not_not] using fanRoute_head F lane !exit
+  have nonempty : jog ≠ [] := List.ne_nil_of_mem (List.mem_of_mem_head? starts)
+  have terminal : jog.getLast? = some landing := by
+    rw [List.getLast?_eq_some_getLast nonempty]
+    simp only [landing, List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast nonempty,
+      Option.getD_some]
+  have position := fanRelayPort_landing F lane exit
+  have contact {u v : ℕ} (arc : tile.Arc u v) (p : ℝ × ℝ)
+      (hp : p ∈ support jog) (hq : p ∈ support arc.route) : p = realPoint landing := by
+    obtain ⟨r, hr, eq⟩ := arc.supporting_route
+    exact (fanRoute_tile_contact F lane lane (!exit) hr hp (eq ▸ hq)).2
+  have ⟨orthogonal, supportEq, start, finish, simple⟩ := extend_tile_port tile port exit jog
+    landing terminal (fanRoute_valid F lane !exit) position
+  rw [starts] at start finish
+  exact ⟨orthogonal, simple (fun arc p => contact arc p), supportEq, start, finish⟩
+
+private theorem fanRelayLinkRoute_numbered_arc (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) :
+    let tile := fanPatch F lane
+    let port := fanRelayPort F lane
+    let stub := if exit then (tile.exitArc port).route else (tile.entryArc port).route
+    let route := fanRelayLinkRoute F lane exit
+    let relay := relayId F (lastCol F) (grouped F)[lane.val]
+    let pin := 24 * F.length + 2 * relay.val + exit.toNat
+    IsOrthogonal route ∧ IsSimple route ∧
+      support route = support (fanRoute F lane !exit) ∪ support stub ∧
+      ∃ internal, (if exit then (internal, pin) else (pin, internal)) ∈ (directedGraph F).edges ∧
+        (gridVertexPositions F)[if exit then internal else pin]? = route.head? ∧
+        (gridVertexPositions F)[if exit then pin else internal]? = route.getLast? ∧
+        (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ internal ∧
+        (exit = false →
+          let out := routedGraph F
+          ((numbering F).encode
+            (out.graph.dest (out.original (Base.vertex (.relay relay))) false)).val =
+              internal) := by
+  let tile := fanPatch F lane
+  let port := fanRelayPort F lane
+  let o := (grouped F)[lane.val]
+  let relay := relayId F (lastCol F) o
+  let route := fanRelayLinkRoute F lane exit
+  have tag : tile.instruction.port port = (.relay relay, false) := fanRelayPort_tag F lane
+  have pin := gridVertexPositions_relay F relay exit
+  obtain ⟨orthogonal, simple, supportEq, start, finish⟩ := fanRelayLinkRoute_join F lane exit
+  have installed := fanPatch_mem F lane
+  refine ⟨orthogonal, simple, supportEq, ?_⟩
+  have drawn := draw_unique_port_arc F tile port exit route installed (fanRelayPort_count F lane)
+    (by
+      dsimp only
+      rw [tag]
+      exact Numbering.encode_baseRelay_dest relay false)
+    (by
+      cases exit
+      · dsimp only
+        rw [tag]
+        exact start.trans pin.symm
+      · exact start)
+    (by
+      cases exit
+      · exact finish
+      · dsimp only
+        rw [tag]
+        exact finish.trans pin.symm)
+  dsimp only at drawn
+  rw [tag] at drawn
+  obtain ⟨internal, edge, start, finish, ⟨_, _, _, number⟩, dest⟩ := drawn
+  exact ⟨internal, edge, start, finish, by omega, dest⟩
 
 /-- The final relay's jog and its fan stub give a simple orthogonal route of
 the corresponding basic slot boundary arc. On entry, the internal endpoint is
@@ -785,71 +1470,33 @@ theorem fanRelayLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).leng
           ((numbering F).encode
             (out.graph.dest (out.original (Base.vertex (.relay relay))) false)).val =
               internal) := by
-  let tile := fanPatch F lane
-  let port := fanRelayPort F lane
-  let jog := fanRoute F lane !exit
-  let landing := jog.getLastD (0, 0)
-  let o := (grouped F)[lane.val]
-  let relay := relayId F (lastCol F) o
-  let route := fanRelayLinkRoute F lane exit
-  have tag : tile.instruction.port port = (.relay relay, false) := fanRelayPort_tag F lane
-  have pin := gridVertexPositions_relay F relay exit
-  have starts : jog.head? = some (relayStationPoint F relay exit) := by
-    simpa only [Bool.not_not] using fanRoute_head F lane !exit
-  have nonempty : jog ≠ [] := List.ne_nil_of_mem (List.mem_of_mem_head? starts)
-  have terminal : jog.getLast? = some landing := by
-    rw [List.getLast?_eq_some_getLast nonempty]
-    simp only [landing, List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast nonempty,
-      Option.getD_some]
-  have position : (patchTemplateGraph tile.instruction).drawingPosition tile.drawing
-      (2 * port.val + exit.toNat) = landing := by
-    cases exit
-    · exact fanPatch_terminal_position F lane 0
-    · exact fanPatch_terminal_position F lane 1
-  have contact {u v : ℕ} (arc : tile.Arc u v) (p : ℝ × ℝ)
-      (hp : p ∈ support jog) (hq : p ∈ support arc.route) : p = realPoint landing := by
-    obtain ⟨r, hr, eq⟩ := arc.supporting_route
-    exact (fanRoute_tile_contact F lane lane (!exit) hr hp (eq ▸ hq)).2
-  have ⟨orthogonal, supportEq, start, finish, simple⟩ := extend_tile_port tile port exit jog
-    landing terminal (fanRoute_valid F lane !exit) position
-  have installed : tile ∈ placedPatches F := by
-    obtain ⟨before, after, plan, _, _⟩ := placedPatches_split_fan F lane
-    rw [plan]
-    exact List.mem_append_right _ List.mem_cons_self
-  have once : ((routedProgram F).flatMap Patch.ports).count (tile.instruction.port port) ≤ 1 := by
-    rw [tag]
-    exact routedProgram_relay_port_count_le_one F (lastCol F) o false
-  refine ⟨orthogonal, simple (fun arc p => contact arc p), supportEq, ?_⟩
-  have drawn := draw_unique_port_arc F tile port exit route installed once
-    (by
-      dsimp only
-      rw [tag]
-      exact Numbering.encode_baseRelay_dest relay false)
-    (by
-      cases exit
-      · dsimp only
-        rw [tag]
-        exact start.trans (starts.trans pin.symm)
-      · exact start)
-    (by
-      cases exit
-      · exact finish
-      · dsimp only
-        rw [tag]
-        exact finish.trans (starts.trans pin.symm))
-  dsimp only at drawn
-  rw [tag] at drawn
-  obtain ⟨internal, edge, start, finish, _, dest⟩ := drawn
-  exact ⟨internal, edge, start, finish, dest⟩
+  obtain ⟨orthogonal, simple, supportEq, internal, edge, start, finish, _, dest⟩ :=
+    fanRelayLinkRoute_numbered_arc F lane exit
+  exact ⟨orthogonal, simple, supportEq, internal, edge, start, finish, dest⟩
 
-/-- The joined route traces an arc of the numbered output when consecutive fan tiles
-use the same signed variable slot. Its endpoints are the corresponding global positions. -/
+private theorem fanVariablePort_eq (F : Formula n) (a b : Fin (grouped F).length)
+    (same : target F (grouped F)[a.val] = target F (grouped F)[b.val]) :
+    (fanPatch F a).instruction.port (fanVariablePort F a) =
+      (fanPatch F b).instruction.port (fanVariablePort F b) := by
+  change (fanLink F (grouped F)[a.val]).2 = (fanLink F (grouped F)[b.val]).2
+  simp only [fanLink, same]
+
+/-- When consecutive fan tiles serve the same signed variable, the joined route
+draws the arc from the earlier lane's numbered exit to the next lane's numbered entry. -/
 theorem fanTileLinkRoute_draws_arc (F : Formula n) (a b : Fin (grouped F).length)
     (adjacent : a.val + 1 = b.val)
     (same : target F (grouped F)[a.val] = target F (grouped F)[b.val]) :
-    ∃ u v, (u, v) ∈ (directedGraph F).edges ∧
-      (gridVertexPositions F)[u]? = (fanTileLinkRoute F a b).head? ∧
-      (gridVertexPositions F)[v]? = (fanTileLinkRoute F a b).getLast? := by
+    ∃ before after, placedPatches F = (before ++ [fanPatch F b]) ++ fanPatch F a :: after ∧
+      let num := Numbering.baseNumbering F.length (relayNames F).length n
+      let older := (fanPatch F b).instruction
+      let newer := (fanPatch F a).instruction
+      let addedBefore := (before.map PlacedPatch.instruction).map Numbering.added
+      let u := num.size + (addedBefore ++ [Numbering.added older]).sum +
+        (newer.exitOffset (fanVariablePort F a)).val
+      let v := num.size + addedBefore.sum + (older.entryOffset (fanVariablePort F b)).val
+      (u, v) ∈ (directedGraph F).edges ∧
+        (gridVertexPositions F)[u]? = (fanTileLinkRoute F a b).head? ∧
+        (gridVertexPositions F)[v]? = (fanTileLinkRoute F a b).getLast? := by
   obtain ⟨before, after, plan⟩ := placedPatches_adjacent_fan F a b adjacent
   let older := (fanPatch F b).instruction
   let newer := (fanPatch F a).instruction
@@ -858,18 +1505,15 @@ theorem fanTileLinkRoute_draws_arc (F : Formula n) (a b : Fin (grouped F).length
   have program := congrArg (List.map PlacedPatch.instruction) plan
   rw [placedPatches_instructions, List.map_append, List.map_append,
     List.map_cons, List.map_cons, List.map_nil] at program
-  have tags : newer.port j = older.port i := by
-    change (Base.Branch.variable (target F (grouped F)[a.val]).1
-      (target F (grouped F)[a.val]).2, true) =
-      (Base.Branch.variable (target F (grouped F)[b.val]).1 (target F (grouped F)[b.val]).2, true)
-    rw [same]
   have edge := mem_directedGraph_tile_exit_to_entry F (before.map PlacedPatch.instruction) []
-    (after.map PlacedPatch.instruction) older newer program i j tags (by simp)
-  refine ⟨_, _, edge, ?_, ?_⟩
+    (after.map PlacedPatch.instruction) older newer program i j (fanVariablePort_eq F a b same)
+    (by simp)
+  refine ⟨before, after, plan, by simpa only [List.map_append, List.map_cons, List.map_nil]
+    using edge, ?_, ?_⟩
   · have hp := gridVertexPositions_patch_internal F (before ++ [fanPatch F b]) after
       (fanPatch F a) plan (newer.exitOffset j)
     dsimp only at hp
-    rw [List.map_append, List.map_cons, List.map_nil] at hp
+    simp only [List.map_append, List.map_cons, List.map_nil] at hp
     rw [(fanTileLinkRoute_valid F a b adjacent).1]
     exact hp
   · rw [(fanTileLinkRoute_valid F a b adjacent).2.1]
@@ -1063,11 +1707,6 @@ theorem fanLink_disjoint_stationFanLinkRoute_exit (F : Formula n)
       (fun e => (al.ne e.symm).elim) (fun _ => by decide),
     fanVariableEntryExit_disjoint F order⟩
 
-private theorem targetRank_lt (key : Fin n × Bool) : bucketRank key < 2 * n := by
-  have h := key.1.isLt
-  unfold bucketRank
-  split <;> omega
-
 /-- The joins at the ends of a fan chain lie in the same linear-size grid box
 as all variable-station terminals. -/
 theorem stationFanLinkRoute_point_bounds (F : Formula n)
@@ -1076,7 +1715,7 @@ theorem stationFanLinkRoute_point_bounds (F : Formula n)
     0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
       0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
   let rank := bucketRank (target F (grouped F)[lane.val])
-  have hrank := targetRank_lt (target F (grouped F)[lane.val])
+  have hrank := bucketRank_lt (target F (grouped F)[lane.val])
   have railBounds : p = variableRailPoint F rank exit →
       0 ≤ p.1 ∧ p.1 ≤ (288 * F.length + 92 : ℕ) ∧
         0 ≤ p.2 ∧ p.2 ≤ (60 * F.length + 40 * n + 36 : ℕ) := by
@@ -1123,6 +1762,18 @@ private theorem gridVertexPositions_signedVariable (F : Formula n)
   rw [Numbering.branchNumber_signedVariable]
   exact gridVertexPositions_rail F rank exit
 
+private theorem gridVertexPositions_fanStation (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) :
+    let key := target F (grouped F)[lane.val]
+    let name : Name F := .variable key.1 key.2
+    (gridVertexPositions F)[Numbering.branchNumber name + exit.toNat]? =
+      some (variableRailPoint F (bucketRank key) exit) := by
+  let key := target F (grouped F)[lane.val]
+  have rank : 2 * key.1.castSucc.val + (!key.2).toNat = bucketRank key := by
+    cases sign : key.2 <;> simp [bucketRank, sign]
+  have h := gridVertexPositions_signedVariable F key.1.castSucc key.2 exit
+  simpa only [Base.signedVariable, Fin.lastCases_castSucc, rank] using h
+
 /-- A station join at the first or last occurrence of a signed variable draws
 the corresponding boundary arc of the numbered compiler output. An entering link
 identifies the source and the installed destination of its alternate slot. -/
@@ -1146,19 +1797,9 @@ theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).le
   let port := fanVariablePort F lane
   let key := target F (grouped F)[lane.val]
   let name : Name F := .variable key.1 key.2
-  let source := Numbering.branchNumber name
   have tag : op.port port = (name, true) := rfl
   have program := congrArg (List.map PlacedPatch.instruction) plan
   rw [placedPatches_instructions, List.map_append, List.map_cons] at program
-  have signed : Base.signedVariable key.1.castSucc key.2 = name := by
-    simp only [Base.signedVariable, Fin.lastCases_castSucc, name]
-  have rank : 2 * key.1.castSucc.val + (!key.2).toNat = bucketRank key := by
-    cases sign : key.2 <;> simp [bucketRank, sign]
-  have stationPosition (s : Bool) :
-      (gridVertexPositions F)[source + s.toNat]? =
-        some (variableRailPoint F (bucketRank key) s) := by
-    have h := gridVertexPositions_signedVariable F key.1.castSucc key.2 s
-    rwa [signed, rank] at h
   cases exit
   · have last := instructions_avoid (afterAway extreme)
     have edge := mem_directedGraph_base_to_tile_entry F _ _ op program port last
@@ -1169,7 +1810,7 @@ theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).le
     have valid := stationFanLinkRoute_entry_valid F lane extreme
     refine ⟨_, _, edge, ?_, ?_, fun _ => ⟨rfl, dest⟩⟩
     · rw [valid.1]
-      exact stationPosition false
+      exact gridVertexPositions_fanStation F lane false
     · rw [valid.2.1]
       exact gridVertexPositions_patch_internal F before after tile plan (op.entryOffset port)
   · have edge := mem_directedGraph_tile_exit_to_base F _ _ op program port
@@ -1181,7 +1822,7 @@ theorem stationFanLinkRoute_draws_arc (F : Formula n) (lane : Fin (grouped F).le
     · rw [valid.1]
       exact gridVertexPositions_patch_internal F before after tile plan (op.exitOffset port)
     · rw [valid.2.1]
-      exact stationPosition true
+      exact gridVertexPositions_fanStation F lane true
 
 /-- A signed station with no occurrence tile retains its alternate slot.
 The straight rail route draws that arc, also for either spare station, and the
@@ -1214,11 +1855,18 @@ theorem emptyStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1)) (positive 
   exact ⟨edge, gridVertexPositions_signedVariable F v positive false,
     gridVertexPositions_signedVariable F v positive true, dest⟩
 
-private def complementPort (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
+/-- The port of the complement tile serving the chosen sign's basic slot. -/
+def complementPort (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
     Fin (complementPatch F v).instruction.portCount :=
   ⟨(!positive).toNat, by change (!positive).toNat < 2; cases positive <;> decide⟩
 
-private theorem complementTerminal (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
+private theorem complementPort_tag (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
+    (complementPatch F v).instruction.port (complementPort F v positive) =
+      (Base.signedVariable v positive, false) := by
+  cases positive <;> rfl
+
+/-- The numbered complement terminal is the corresponding signed station rail point. -/
+theorem complementTerminal (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) :
     Graph.drawingPosition ExclusiveOr.slabGraph (variableComplement F v)
       (2 * (!positive).toNat + exit.toNat) =
       variableRailPoint F (2 * v.val + (!positive).toNat) exit := by
@@ -1232,6 +1880,7 @@ private theorem complementTerminal (F : Formula n) (v : Fin (n + 1)) (positive e
     (variableComplement_planar F v) ExclusiveOr.slabGraph_vertices hi).symm.trans lookup)
 
 /-- Use the complement tile's boundary arc to enter or leave the basic slot's tile. -/
+@[expose]
 def complementStationRoute (F : Formula n) (v : Fin (n + 1)) (positive exit : Bool) : Route :=
   let tile := complementPatch F v
   let i := complementPort F v positive
@@ -1251,6 +1900,15 @@ theorem complementStationRoute_valid (F : Formula n) (v : Fin (n + 1)) (positive
     exact ⟨arc.orthogonal, arc.simple, fun _ h =>
       arc.point_bounds (variableComplement_fits F v) h⟩
 
+private theorem complementStationRoute_exit_end (F : Formula n) (v : Fin (n + 1))
+    (positive : Bool) :
+    (complementStationRoute F v positive true).getLast? =
+      (gridVertexPositions F)[Numbering.branchNumber
+        (Base.signedVariable (m := F.length) (r := (relayNames F).length) v positive) + 1]? :=
+  ((complementPatch F v).exitArc (complementPort F v positive)).finish.trans
+    ((congrArg some (complementTerminal F v positive true)).trans
+      (gridVertexPositions_signedVariable F v positive true).symm)
+
 /-- The complement boundary route draws the basic slot's entry or exit arc in the
 numbered output, including for either branch of the spare pair. An entering route
 identifies the source and installed destination of the basic slot. -/
@@ -1269,7 +1927,7 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
   let op := tile.instruction
   let i := complementPort F v positive
   let name : Name F := Base.signedVariable v positive
-  have tag : op.port i = (name, false) := by cases positive <;> rfl
+  have tag : op.port i = (name, false) := complementPort_tag F v positive
   have avoidance {ps : List (PlacedPatch (Name F))}
       (keep : ∀ p ∈ ps, p ∈ before ++ after) :
       ∀ q ∈ ps.map PlacedPatch.instruction, op.port i ∉ q.ports := by
@@ -1302,10 +1960,7 @@ theorem complementStationRoute_draws_arc (F : Formula n) (v : Fin (n + 1))
     · change _ = arc.route.head?
       rw [arc.start]
       exact gridVertexPositions_patch_internal F before after tile plan (op.exitOffset i)
-    · change _ = arc.route.getLast?
-      rw [arc.finish]
-      exact (gridVertexPositions_signedVariable F v positive true).trans
-        (congrArg some (complementTerminal F v positive true)).symm
+    · exact (complementStationRoute_exit_end F v positive).symm
 
 private theorem firstStationFanLane (F : Formula n) (name : Name F)
     (used : ∃ o ∈ grouped F, name = .variable (target F o).1 (target F o).2) :
@@ -1462,33 +2117,77 @@ private theorem mem_directedGraph_clauseExit (F : Formula n) (c : Fin F.length) 
     have h := c.isLt
     rw [Numbering.base_size]
     omega⟩
-  have ⟨enabled, dest⟩ := Numbering.baseClauseBridge_basic
+  have ⟨enabled, dest, _⟩ := Numbering.baseClauseBridge_basic
     (r := (relayNames F).length) (n := n) c
   exact mem_directedGraph_odd_base_slot F src (by change (24 * c.val + 17) % 2 = 1; omega)
     enabled dest
+
+private theorem placedClause_terminal_lookup (c : ℕ) (exit : Bool) :
+    (placedClause c).positions[if exit then 17 else 0]? =
+      some (-1, (laneHeight (3 * c + (if exit then 2 else 0)) exit : ℤ)) := by
+  cases exit
+  · simp only [Bool.false_eq_true, ite_false]
+    rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
+      ThreeOr.capDrawing_entry]
+    change some (-1, 8 + 60 * (c : ℤ)) = _
+    congr 2
+    simp only [laneHeight, Bool.false_eq_true, ite_false]
+    push_cast
+    omega
+  · simp only [ite_true]
+    rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map, ThreeOr.capDrawing_exit]
+    change some (-1, 51 + 60 * (c : ℤ)) = _
+    congr 2
+    simp only [laneHeight, ite_true]
+    push_cast
+    omega
 
 private theorem clauseTerminal_position (F : Formula n) (c : Fin F.length) (exit : Bool) :
     (gridVertexPositions F)[24 * c.val + (if exit then 17 else 0)]? =
       some (-1, (laneHeight (3 * c.val + (if exit then 2 else 0)) exit : ℤ)) := by
   cases exit
-  · refine (gridVertexPositions_clause F c 0).trans ?_
-    change (placedClause c.val).positions[0]? = some (-1, (laneHeight (3 * c.val) false : ℤ))
-    rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
-      ThreeOr.capDrawing_entry]
-    change some (-1, 8 + 60 * (c.val : ℤ)) = _
-    congr 2
-    simp only [laneHeight, Bool.false_eq_true, ite_false]
-    push_cast
-    omega
-  · refine (gridVertexPositions_clause F c 17).trans ?_
-    change (placedClause c.val).positions[17]? = some (-1, (laneHeight (3 * c.val + 2) true : ℤ))
-    rw [placedClause, Graph.OrthogonalDrawing.translate, List.getElem?_map,
-      ThreeOr.capDrawing_exit]
-    change some (-1, 51 + 60 * (c.val : ℤ)) = _
-    congr 2
-    simp only [laneHeight, ite_true]
-    push_cast
-    omega
+  · exact (gridVertexPositions_clause F c 0).trans (placedClause_terminal_lookup c.val false)
+  · exact (gridVertexPositions_clause F c 17).trans (placedClause_terminal_lookup c.val true)
+
+private theorem capRoute_contact_at_vertex (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length)
+    {label : ℕ} {a : Point} (hlabel : label < 24)
+    (pos : ThreeOr.capGraph.drawingPosition (placedClause c) label = a) :
+    let r := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse
+    realPoint a ∈ support r → r.head? = some a ∨ r.getLast? = some a := by
+  intro r hit
+  have planar := placedClause_planar c
+  obtain ⟨_, ⟨start, finish⟩, trace⟩ :=
+    Graph.OrthogonalDrawing.sourceRoute_reverse_spec planar i.isLt
+  have mem : label ∈ ThreeOr.capGraph.vertices := by
+    rwa [ThreeOr.capGraph_vertices, List.mem_range]
+  have incident := planar.avoidsVertices i.val i.isLt label mem (trace ▸ pos.symm ▸ hit)
+  refine incident.imp ?_ ?_
+  · intro e
+    rwa [← e, pos] at start
+  · intro e
+    rwa [← e, pos] at finish
+
+/-- A route containing its cap's entry or exit meets it at an endpoint of the oriented route. -/
+theorem capRoute_contact_at_terminal (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length) (exit : Bool) :
+    let r := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse
+    let a : Point := (-1, laneHeight (3 * c + (if exit then 2 else 0)) exit)
+    realPoint a ∈ support r → r.head? = some a ∨ r.getLast? = some a := by
+  intro r a hit
+  let label := if exit then 17 else 0
+  have hlabel : label < 24 := by cases exit <;> decide
+  have pos : ThreeOr.capGraph.drawingPosition (placedClause c) label = a :=
+    Option.some.inj ((drawing_getElem?_eq_drawingPosition (placedClause_planar c)
+      ThreeOr.capGraph_vertices hlabel).symm.trans (placedClause_terminal_lookup c exit))
+  exact capRoute_contact_at_vertex c i hlabel pos hit
+
+/-- A cap route containing a literal pin meets it at an endpoint of the oriented route. -/
+theorem capRoute_contact_at_arm (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length)
+    (literal : Fin 3) (upper : Bool) :
+    let r := (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse
+    let a : Point := (-1, laneHeight (3 * c + literal.val) upper)
+    realPoint a ∈ support r → r.head? = some a ∨ r.getLast? = some a :=
+  capRoute_contact_at_vertex c i (clauseArm_label_lt literal upper)
+    (placedClause_arm_position c literal upper)
 
 /-- The connector between adjacent clause caps draws the basic exit arc of the
 earlier clause in the numbered graph. -/
@@ -1649,12 +2348,15 @@ theorem relayTurn_draws_arc (F : Formula n) (j : Fin (columns F))
     rw [alternate, Bool.bne_false, targetLabel] at h
     exact h
 
+/-- For a nonempty formula, the lower transfer starts at the last relay's exit label. -/
+abbrev relayToStationsSource (F : Formula n) : ℕ := 24 * F.length + 2 * (relayNames F).length - 1
+
 /-- For a nonempty formula, the lower transfer draws the last relay's basic
 exit arc to the first variable or spare station. -/
 theorem relayToStations_draws_arc (F : Formula n) (nonempty : F ≠ []) :
     let label := 24 * F.length + 2 * (relayNames F).length
-    (label - 1, label) ∈ (directedGraph F).edges ∧
-      (gridVertexPositions F)[label - 1]? = (relayToStations F).head? ∧
+    (relayToStationsSource F, label) ∈ (directedGraph F).edges ∧
+      (gridVertexPositions F)[relayToStationsSource F]? = (relayToStations F).head? ∧
       (gridVertexPositions F)[label]? = (relayToStations F).getLast? := by
   let lane : Fin (grouped F).length := ⟨0, by
     rw [grouped_length]
@@ -1664,8 +2366,8 @@ theorem relayToStations_draws_arc (F : Formula n) (nonempty : F ≠ []) :
   let label := 24 * F.length + 2 * (relayNames F).length
   have last : station.val = (relayNames F).length - 1 := relayId_final_first F nonempty
   have hlen := station.isLt
-  have source : 24 * F.length + 2 * station.val + 1 = label - 1 := by
-    dsimp only [label]
+  have source : 24 * F.length + 2 * station.val + 1 = relayToStationsSource F := by
+    dsimp only [relayToStationsSource]
     omega
   have dest : 24 * F.length + 2 * station.val + 1 + 1 = label := by
     dsimp only [label]
@@ -1684,13 +2386,208 @@ theorem relayToStations_draws_arc (F : Formula n) (nonempty : F ≠ []) :
   · rw [(relayToStations_endpoints F).2]
     exact gridVertexPositions_rail F ⟨0, by omega⟩ false
 
-/-- Every relay's basic exit arc has a simple orthogonal route, oriented along the host cycle. -/
+private theorem columnPatch_port_injective (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) :
+    Function.Injective (columnPatch F j i).instruction.port := by
+  let op := (columnPatch F j i).instruction
+  have mem : op ∈ routedProgram F := by
+    rw [← placedPatches_instructions]
+    exact List.mem_map_of_mem (columnPatch_mem F j i)
+  have nodup := routedProgram_ports_nodup F mem
+  intro u v eq
+  exact Fin.ext ((List.Nodup.getElem_inj_iff nodup).mp eq)
+
+private theorem columnPatch_port_lane (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) (port : Fin (columnPatch F j i).instruction.portCount) :
+    let piece := (column F j)[i.val]
+    ∃ lane : Fin piece.before.length, ∃ east : Bool,
+      (columnPatch F j i).instruction.port port = columnLaneTag F j i lane east := by
+  let piece := (column F j)[i.val]
+  let tag := (columnPatch F j i).instruction.port port
+  have mem : tag ∈ (pieceOp (j.val % 2 == 0) (spanLink F j) piece).ports :=
+    List.getElem_mem port.isLt
+  have ports := pieceOp_ports_perm (j.val % 2 == 0) (spanLink F j) piece
+  obtain ⟨o, ho, hit⟩ := List.mem_flatMap.mp (ports.mem_iff.mp mem)
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
+  rcases hit with hit | hit
+  · obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp ho
+    exact ⟨⟨k, hk⟩, false, hit.trans (congrArg (fun a => (spanLink F j a).1) eq).symm⟩
+  · have afterMem (q : ColumnPiece (Occurrence F)) : o ∈ q.before → o ∈ q.after := by
+      cases q <;> simp [ColumnPiece.before, ColumnPiece.after, or_comm]
+    have inAfter := afterMem piece ho
+    obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp inAfter
+    refine ⟨⟨k, by rwa [piece.after_length] at hk⟩, true, ?_⟩
+    exact hit.trans (congrArg (fun a => (spanLink F j a).2) eq).symm
+
+/-- The clause-to-column path at a tagged port, in either direction, is a joined wall arm. -/
+theorem ColumnArmJoin.exists_clause (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) (c : Fin F.length) (literal : Fin 3)
+    (port : Fin (columnPatch F j i).instruction.portCount)
+    (tag : (columnPatch F j i).instruction.port port = (.literal c literal, false))
+    (exit : Bool) :
+    let tile := columnPatch F j i
+    let arm := clauseArm c.val literal exit
+    ∃ a : ColumnArmJoin F,
+      (if exit then (tile.exitArc port).route ++ arm.reverse.tail
+        else arm ++ (tile.entryArc port).route.tail) = a.route := by
+  obtain ⟨lane, east, atLane⟩ := columnPatch_port_lane F j i port
+  have slot := atLane.symm.trans tag
+  cases east
+  case true =>
+    have relay := columnLaneTag_relay F j j true (by simp) i lane
+    rw [relay] at slot
+    cases slot
+  case false =>
+    let occurrence := ((column F j)[i.val].before)[lane.val]
+    have branch : prior F j occurrence = .literal c literal := congrArg Prod.fst slot
+    have first : j.val = 0 := by
+      by_contra nonzero
+      rw [prior, dite_eq_right nonzero] at branch
+      cases branch
+    rw [prior, dite_eq_left first] at branch
+    have sameOccurrence : occurrence = (c, literal) :=
+      Prod.ext (Base.Branch.literal.inj branch).1 (Base.Branch.literal.inj branch).2
+    have atRow := (column_ports_at F j i lane).1
+    change (orderAt F j.val)[columnLane F j i.val + lane.val]? =
+      ((column F j)[i.val].before)[lane.val]? at atRow
+    rw [first, List.getElem?_eq_getElem lane.isLt] at atRow
+    have atOccurrence := atRow.trans (congrArg some sameOccurrence)
+    have rowLt : columnLane F j i.val + lane.val < (orderAt F 0).length := by
+      rw [orderAt_length]
+      exact columnLane_lt F j i lane
+    have literalLt : 3 * c.val + literal.val < (orderAt F 0).length := by
+      rw [orderAt_length]
+      have := c.isLt
+      have := literal.isLt
+      omega
+    have atLiteral := orderAt_initial_lane F c literal
+    rw [List.getElem?_eq_getElem rowLt] at atOccurrence
+    rw [List.getElem?_eq_getElem literalLt] at atLiteral
+    have align := (List.Nodup.getElem_inj_iff (orderAt_nodup F 0)).mp
+      (Option.some.inj (atOccurrence.trans atLiteral.symm))
+    obtain ⟨port', atPort, wall⟩ := columnPatch_clause_port F j first i lane c literal align exit
+    have same := columnPatch_port_injective F j i (atPort.trans tag.symm)
+    subst port'
+    let a : ColumnArmJoin F := ⟨j, i, port, exit, .clause c literal exit, wall⟩
+    refine ⟨a, ?_⟩
+    rw [a.route_eq]
+    dsimp only [a]
+    rw [ColumnArm.route_clause, List.reverse_reverse]
+
+/-- The relay-to-column path at a tagged port, in either direction, is a joined wall arm. -/
+theorem ColumnArmJoin.exists_relay (F : Formula n) (j k : Fin (columns F)) (east : Bool)
+    (adjacent : j.val = k.val + (if east then 0 else 1))
+    (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length)
+    (port : Fin (columnPatch F j i).instruction.portCount)
+    (tag : (columnPatch F j i).instruction.port port = columnLaneTag F j i lane east)
+    (exit : Bool) :
+    let tile := columnPatch F j i
+    let arm := relayArm k.val (columnLane F j i.val + lane.val) ((k.val % 2 == 0) != exit) !east
+    ∃ a : ColumnArmJoin F,
+      (if exit then (tile.exitArc port).route ++ arm.tail
+        else arm.reverse ++ (tile.entryArc port).route.tail) = a.route := by
+  obtain ⟨port', atPort, wall⟩ := columnPatch_relay_port F j k east exit adjacent i lane
+  have same := columnPatch_port_injective F j i
+    (atPort.trans ((columnLaneTag_relay F j k east adjacent i lane).symm.trans tag.symm))
+  subst port'
+  let a : ColumnArmJoin F :=
+    ⟨j, i, port, exit, .relay k (columnLane F j i.val + lane.val) ((k.val % 2 == 0) != exit)
+      !east, wall⟩
+  refine ⟨a, ?_⟩
+  rw [a.route_eq]
+  dsimp only [a]
+  rw [ColumnArm.route_relay]
+
+/-- The layout routes leaving a numbered relay, indexed by its entry or exit vertex. -/
+inductive RelaySourceRoute (F : Formula n) (station : Fin (relayNames F).length) :
+    Bool → Route → Prop
+  /-- An entry slot follows an arm from the relay to the adjacent tile's entry stub. -/
+  | columnArm (j k : Fin (columns F)) (east : Bool)
+      (adjacent : j.val = k.val + (if east then 0 else 1))
+      (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length)
+      (port : Fin (columnPatch F j i).instruction.portCount)
+      (tag : (columnPatch F j i).instruction.port port = (.relay station, east) ∧
+        (columnPatch F j i).instruction.port port = columnLaneTag F j i lane east)
+      (trace : let stub := ((columnPatch F j i).entryArc port).route
+        let arm := relayArm k.val (columnLane F j i.val + lane.val) (k.val % 2 == 0) !east
+        support (arm.reverse ++ stub.tail) = support arm ∪ support stub) :
+      RelaySourceRoute F station false
+        ((relayArm k.val (columnLane F j i.val + lane.val) (k.val % 2 == 0) !east).reverse ++
+          ((columnPatch F j i).entryArc port).route.tail)
+  /-- A final-column basic slot follows the jog to its fan tile. -/
+  | fan (lane : Fin (grouped F).length)
+      (source : relayId F (lastCol F) (grouped F)[lane.val] = station) :
+      RelaySourceRoute F station false (fanRelayLinkRoute F lane false)
+  /-- Inside a column the exit follows the bridge in the direction of traversal. -/
+  | bridge (j : Fin (columns F)) (lane : ℕ) (near : lane + 1 < 3 * F.length)
+      (source : station.val = j.val * (3 * F.length) +
+        (if j.val % 2 = 0 then 3 * F.length - 1 - (lane + 1) else lane)) :
+      RelaySourceRoute F station true
+        (if j.val % 2 = 0 then (relayBridge j.val lane).reverse else relayBridge j.val lane)
+  /-- At the end of a nonfinal column the exit takes the turn to the next column. -/
+  | turn (j : Fin (columns F)) (next : j.val + 1 < columns F)
+      (source : station.val + 1 = (j.val + 1) * (3 * F.length)) :
+      RelaySourceRoute F station true (relayTurn j.val (3 * F.length) (j.val % 2 == 0))
+  /-- The final relay exits to the first signed station. -/
+  | toStations (last : station.val + 1 = (relayNames F).length) :
+      RelaySourceRoute F station true (relayToStations F)
+
+private theorem relayEntry_draws_slot (F : Formula n) (k : Fin (columns F))
+    (row : Fin (orderAt F (k.val + 1)).length) (east : Bool) :
+    let relay := relayId F k (orderAt F (k.val + 1))[row.val]
+    let out := routedGraph F
+    let target := ((numbering F).encode
+      (out.graph.dest (out.original (Base.vertex (.relay relay))) east)).val
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[24 * F.length + 2 * relay.val]? ∧
+      route.getLast? = (gridVertexPositions F)[target]? ∧
+      RelaySourceRoute F relay false route := by
+  by_cases adjoining : k.val + (if east then 0 else 1) < columns F
+  · let j : Fin (columns F) := ⟨k.val + (if east then 0 else 1), adjoining⟩
+    have adjacent : j.val = k.val + (if east then 0 else 1) := rfl
+    let laneIndex := row.cast (orderAt_length F (k.val + 1))
+    obtain ⟨i, lane, align⟩ := columnLane_exists F j laneIndex
+    change columnLane F j i.val + lane.val = row.val at align
+    obtain ⟨port, tag, orthogonal, simple, trace, internal, _, start, finish, _, dest⟩ :=
+      relayArm_draws_arc F j k east false adjacent i lane
+    dsimp only at orthogonal simple trace start finish dest ⊢
+    simp only [Bool.false_eq_true, ite_false, Bool.bne_false, Bool.toNat_false, Nat.add_zero]
+      at orthogonal simple trace start finish
+    have target := dest rfl
+    simp only [align] at target
+    refine ⟨_, orthogonal, simple, by simpa [align] using start.symm,
+      by simpa [align, target] using finish.symm,
+      .columnArm j k east adjacent i lane port ⟨?_, ?_⟩ trace⟩
+    · simpa only [align] using tag
+    · exact tag.trans (columnLaneTag_relay F j k east adjacent i lane).symm
+  · cases east
+    · have notNext : ¬k.val + 1 < columns F := adjoining
+      have last : k.val + 1 = columns F := by
+        have := k.isLt
+        omega
+      have final : k = lastCol F := Fin.ext (Nat.succ.inj (last.trans (lastCol_succ F).symm))
+      subst k
+      let lane := row.cast (congrArg List.length (orderAt_lastCol F))
+      have read : (orderAt F ((lastCol F).val + 1))[row.val] = (grouped F)[lane.val] :=
+        List.getElem_of_eq (orderAt_lastCol F) row.isLt
+      obtain ⟨orthogonal, simple, _, internal, _, start, finish, dest⟩ :=
+        fanRelayLinkRoute_draws_arc F lane false
+      dsimp only at start finish dest ⊢
+      have target := dest rfl
+      rw [read, target]
+      exact ⟨_, orthogonal, simple, by simpa using start.symm, by simpa using finish.symm,
+        .fan lane rfl⟩
+    · exact (adjoining (by simpa only [ite_true, Nat.add_zero] using k.isLt)).elim
+
+/-- Every relay's basic exit arc has a simple orthogonal route along its host-cycle
+bridge, turn, or transfer to the first signed station. -/
 theorem relayExit_draws_arc (F : Formula n) (station : Fin (relayNames F).length) :
     let u := 24 * F.length + 2 * station.val + 1
     ∃ route : Route, (u, u + 1) ∈ (directedGraph F).edges ∧
       IsOrthogonal route ∧ IsSimple route ∧
       (gridVertexPositions F)[u]? = route.head? ∧
-      (gridVertexPositions F)[u + 1]? = route.getLast? := by
+      (gridVertexPositions F)[u + 1]? = route.getLast? ∧
+      RelaySourceRoute F station true route := by
   let lanes := 3 * F.length
   let u := 24 * F.length + 2 * station.val + 1
   have count : (relayNames F).length = columns F * lanes := relay_count F
@@ -1729,13 +2626,14 @@ theorem relayExit_draws_arc (F : Formula n) (station : Fin (relayNames F).length
           (gridVertexPositions F)[24 * F.length + 2 * rank + 1 + 1]? = physical.getLast?) at draws
     rw [rankEq] at draws
     have ⟨orthogonal, simple⟩ := relayBridge_valid j.val lane
+    have family := RelaySourceRoute.bridge (F := F) (station := station) j lane near rankEq.symm
     by_cases h : down
-    · rw [ite_eq_left h] at draws
+    · rw [ite_eq_left h] at draws family
       exact ⟨physical.reverse, draws.1, (isOrthogonal_reverse_iff _).mpr orthogonal,
         (isSimple_reverse_iff _).mpr simple, draws.2.1.trans List.head?_reverse.symm,
-        draws.2.2.trans List.getLast?_reverse.symm⟩
-    · rw [ite_eq_right h] at draws
-      exact ⟨physical, draws.1, orthogonal, simple, draws.2.1, draws.2.2⟩
+        draws.2.2.trans List.getLast?_reverse.symm, family⟩
+    · rw [ite_eq_right h] at draws family
+      exact ⟨physical, draws.1, orthogonal, simple, draws.2.1, draws.2.2, family⟩
   · have finalLane : station.val + 1 = (j.val + 1) * lanes := by
       rw [Nat.add_mul, Nat.one_mul]
       omega
@@ -1749,7 +2647,7 @@ theorem relayExit_draws_arc (F : Formula n) (station : Fin (relayNames F).length
         omega
       rw [label, Nat.add_sub_cancel] at h
       have valid := relayTurn_valid j.val lanes (j.val % 2 == 0)
-      exact ⟨_, h.1, valid.1, valid.2, h.2.1, h.2.2⟩
+      exact ⟨_, h.1, valid.1, valid.2, h.2.1, h.2.2, .turn j next finalLane⟩
     · have last : j.val + 1 = columns F := by have := j.isLt; omega
       rw [last, ← count] at finalLane
       have label : 24 * F.length + 2 * (relayNames F).length = u + 1 := by
@@ -1757,9 +2655,34 @@ theorem relayExit_draws_arc (F : Formula n) (station : Fin (relayNames F).length
         omega
       have h := relayToStations_draws_arc F nonempty
       dsimp only at h
-      rw [label, Nat.add_sub_cancel] at h
+      simp only [relayToStationsSource, label, Nat.add_sub_cancel] at h
       have valid := relayToStations_valid F
-      exact ⟨_, h.1, valid.1, valid.2, h.2.1, h.2.2⟩
+      exact ⟨_, h.1, valid.1, valid.2, h.2.1, h.2.2, .toStations finalLane⟩
+
+/-- Every arc leaving either numbered vertex of a relay has a simple directed orthogonal
+route. The entry uses a column arm or final fan jog, and the exit follows the host cycle. -/
+theorem relaySource_draws_arc (F : Formula n) (station : Fin (relayNames F).length) (exit : Bool)
+    {y : ℕ}
+    (edge : (24 * F.length + 2 * station.val + exit.toNat, y) ∈ (directedGraph F).edges) :
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[24 * F.length + 2 * station.val + exit.toNat]? ∧
+      route.getLast? = (gridVertexPositions F)[y]? ∧
+      RelaySourceRoute F station exit route := by
+  cases exit
+  · simp only [Bool.toNat_false, Nat.add_zero] at edge ⊢
+    let source := Base.vertex (n := n) (.relay station : Name F)
+    obtain ⟨east, _, dest, _⟩ := mem_directedGraph_base_source_cases F source (y := y) (by
+      dsimp only [source]
+      rw [Numbering.encode_baseVertex]
+      exact edge)
+    obtain ⟨j, lane, stationEq⟩ := relayId_exists_lane F station
+    have draws := relayEntry_draws_slot F j lane east
+    dsimp only [source] at dest
+    dsimp only at draws
+    rwa [stationEq, dest] at draws
+  · obtain ⟨route, _, orthogonal, simple, start, finish, family⟩ := relayExit_draws_arc F station
+    have target := (mem_directedGraph_relayExit_iff F station).mp edge
+    exact ⟨route, orthogonal, simple, start.symm, target.symm ▸ finish.symm, family⟩
 
 /-- The turn above the final clause draws its basic exit arc to the first relay
 of the downward initial column. -/
@@ -1778,16 +2701,8 @@ theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
   have last : c.val + 1 = F.length := by change F.length - 1 + 1 = F.length; omega
   have arc := mem_directedGraph_clauseExit F c
   rw [last] at arc
-  have portHeight : (laneHeight (3 * c.val + 2) true : ℤ) = 60 * (c.val : ℤ) + 51 := by
-    simp only [laneHeight, ite_true]
-    push_cast
-    omega
-  refine ⟨arc, ?_, ?_⟩
-  · have h := clauseTerminal_position F c true
-    change (gridVertexPositions F)[24 * c.val + 17]? =
-      some (-1, (laneHeight (3 * c.val + 2) true : ℤ)) at h
-    change (gridVertexPositions F)[24 * c.val + 17]? = some (-1, 60 * (c.val : ℤ) + 51)
-    rw [h, portHeight]
+  obtain ⟨start, finish⟩ := clauseTurn_endpoints c.val
+  refine ⟨arc, (clauseTerminal_position F c true).trans start.symm, ?_⟩
   · have station := relayId_atLane F j lane
     change (relayId F j (orderAt F 1)[lane.val]).val =
       0 * (3 * F.length) + (if 0 % 2 = 0 then 3 * F.length - 1 - lane.val else lane.val)
@@ -1802,14 +2717,34 @@ theorem clauseTurn_draws_arc (F : Formula n) (nonempty : F ≠ []) :
       2 * (relayId F j (orderAt F 1)[lane.val]).val + 0]? =
       some (relayPoint 0 lane.val true) at h
     simp only [idx, Nat.mul_zero, Nat.add_zero] at h
-    change (gridVertexPositions F)[24 * F.length]? = some (46, 60 * (c.val : ℤ) + 51)
-    rw [h]
     have row : lane.val = 3 * c.val + 2 := by
       change 3 * F.length - 1 = 3 * (F.length - 1) + 2
       omega
-    rw [row]
-    change some (46, (laneHeight (3 * c.val + 2) true : ℤ)) = _
-    rw [portHeight]
+    rw [row] at h
+    exact h.trans finish.symm
+
+/-- The layout routes out of a clause, indexed by the source vertex inside its cap. -/
+inductive ClauseSourceRoute (F : Formula n) (c : Fin F.length) : Fin 24 → Route → Prop
+  /-- An arc retained in the cap uses its listed route oriented from source to destination. -/
+  | cap (u : Fin 24) (i : Fin ThreeOr.capGraph.edges.length)
+      (source : ThreeOr.capGraph.edges[i.val].1 = u.val) :
+      ClauseSourceRoute F c u
+        (Graph.OrthogonalDrawing.sourceRoute ThreeOr.capGraph (placedClause c.val) i.val).reverse
+  /-- An inter-clause bridge leaves the cap's exit and enters the next cap. -/
+  | bridge (next : c.val + 1 < F.length) : ClauseSourceRoute F c 17 (clauseBridge c.val)
+  /-- The last cap's exit takes the turn to the first relay column. -/
+  | turn (last : c.val + 1 = F.length) : ClauseSourceRoute F c 17 (clauseTurn c.val)
+  /-- A literal bypass follows its arm from the cap to its first-column tile's entry stub. -/
+  | arm (literal : Fin 3) (j : Fin (columns F)) (first : j.val = 0)
+      (i : Fin (column F j).length) (lane : Fin ((column F j)[i.val].before).length)
+      (align : columnLane F j i.val + lane.val = 3 * c.val + literal.val)
+      (port : Fin (columnPatch F j i).instruction.portCount)
+      (tag : (columnPatch F j i).instruction.port port = (.literal c literal, false))
+      (trace : let arm := clauseArm c.val literal false
+        let stub := ((columnPatch F j i).entryArc port).route
+        support (arm ++ stub.tail) = support arm ∪ support stub) :
+      ClauseSourceRoute F c (ThreeOr.site literal)
+        (clauseArm c.val literal false ++ ((columnPatch F j i).entryArc port).route.tail)
 
 /-- Every arc leaving a clause vertex has a simple directed orthogonal route along its cap,
 host connector, or bypass arm and tile entry. -/
@@ -1817,7 +2752,8 @@ theorem clauseSource_draws_arc (F : Formula n) (c : Fin F.length) (u : Fin 24) {
     (edge : (24 * c.val + u.val, y) ∈ (directedGraph F).edges) :
     ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
       route.head? = (gridVertexPositions F)[24 * c.val + u.val]? ∧
-      route.getLast? = (gridVertexPositions F)[y]? := by
+      route.getLast? = (gridVertexPositions F)[y]? ∧
+      ClauseSourceRoute F c u route := by
   rcases mem_directedGraph_clause_source_cases F c u edge with
     ⟨v, arc, dest⟩ | ⟨rfl, rfl⟩ | ⟨literal, rfl, dest⟩
   · have mem : (u.val, v.val) ∈ ThreeOr.capGraph.edges := by
@@ -1828,23 +2764,26 @@ theorem clauseSource_draws_arc (F : Formula n) (c : Fin F.length) (u : Fin 24) {
     dsimp only at h
     rw [eq] at h
     rw [← dest] at h
-    obtain ⟨route, orthogonal, simple, start, finish, _⟩ := h
-    exact ⟨route, orthogonal, simple, start, finish⟩
+    obtain ⟨orthogonal, simple, start, finish, _⟩ := h
+    exact ⟨_, orthogonal, simple, start, finish, .cap u ⟨i, hi⟩ (congrArg Prod.fst eq)⟩
   · by_cases next : c.val + 1 < F.length
     · have ⟨_, start, finish⟩ := clauseBridge_draws_arc F c next
-      exact ⟨_, (clauseBridge_valid c.val).1, (clauseBridge_valid c.val).2, start.symm, finish.symm⟩
+      exact ⟨_, (clauseBridge_valid c.val).1, (clauseBridge_valid c.val).2, start.symm,
+        finish.symm, .bridge next⟩
     · have last : c.val + 1 = F.length := by have := c.isLt; omega
       have nonempty : F ≠ [] := List.length_pos_iff.mp (Nat.zero_lt_of_lt c.isLt)
       have ⟨_, start, finish⟩ := clauseTurn_draws_arc F nonempty
       have index : F.length - 1 = c.val := by omega
       rw [index] at start finish
       rw [last]
-      exact ⟨_, (clauseTurn_valid _).1, (clauseTurn_valid _).2, start.symm, finish.symm⟩
+      exact ⟨_, (clauseTurn_valid _).1, (clauseTurn_valid _).2, start.symm,
+        finish.symm, .turn last⟩
   · obtain ⟨j, i, lane, first, align⟩ := clauseLane_exists F c literal
-    obtain ⟨_, _, orthogonal, simple, _, internal, _, start, finish, number⟩ :=
+    obtain ⟨port, tag, orthogonal, simple, trace, internal, _, start, finish, number⟩ :=
       clauseArm_draws_arc F j first i lane c literal align false
     have same : internal = y := (number rfl).symm.trans dest
-    refine ⟨_, orthogonal, simple, ?_, ?_⟩
+    simp only [Bool.false_eq_true, ite_false] at orthogonal simple trace
+    refine ⟨_, orthogonal, simple, ?_, ?_, .arm literal j first i lane align port tag trace⟩
     · simpa only [Bool.toNat_false, Nat.add_zero, Bool.false_eq_true, ite_false] using start.symm
     · simpa only [Bool.false_eq_true, ite_false, ← same] using finish.symm
 
@@ -1896,21 +2835,25 @@ theorem variableBridge_disjoint_fanTileLinkRoute (F : Formula n) (rank : ℕ)
   exact ⟨⟨variableBridge_disjoint_tile F rank a hx,
     variableBridge_disjoint_fanRail F rank hab same⟩, variableBridge_disjoint_tile F rank b hy⟩
 
+/-- The source label of the closing arc is the final spare station's exit. -/
+abbrev hostReturnSource (F : Formula n) : ℕ :=
+  24 * F.length + 2 * (relayNames F).length + 4 * n + 3
+
 /-- The return route draws the last spare station's arc back to label zero.
 With no clauses, label zero belongs to the first variable or spare station. -/
 theorem hostReturn_draws_arc (F : Formula n) :
-    let label := 24 * F.length + 2 * (relayNames F).length + 4 * n + 3
+    let label := hostReturnSource F
     (label, 0) ∈ (directedGraph F).edges ∧
       (gridVertexPositions F)[label]? = (hostReturn F).head? ∧
       (gridVertexPositions F)[0]? = (hostReturn F).getLast? ∧
       ∀ y, (label, y) ∈ (directedGraph F).edges → y = 0 := by
   let num := Numbering.baseNumbering F.length (relayNames F).length n
-  let label := 24 * F.length + 2 * (relayNames F).length + 4 * n + 3
+  let label := hostReturnSource F
   have size : num.size = label + 1 := Numbering.base_size _ _ _
   let src : Fin num.size := ⟨num.size - 1, by omega⟩
   obtain ⟨enabled, dest, disabled⟩ := Numbering.baseReturn_basic F.length (relayNames F).length n
   have source : src.val = label := by dsimp only [src]; omega
-  have odd : src.val % 2 = 1 := by rw [source]; dsimp only [label]; omega
+  have odd : src.val % 2 = 1 := by rw [source]; dsimp only [label, hostReturnSource]; omega
   have edges (y : ℕ) : (label, y) ∈ (directedGraph F).edges ↔ y = 0 := by
     rw [← source]
     exact mem_directedGraph_odd_base_slot_iff F src odd enabled dest disabled
@@ -1918,7 +2861,7 @@ theorem hostReturn_draws_arc (F : Formula n) :
   · rw [(hostReturn_endpoints F).1]
     have h := gridVertexPositions_rail F ⟨2 * n + 1, by omega⟩ true
     have idx : label = 24 * F.length + 2 * (relayNames F).length + 2 * (2 * n + 1) + 1 := by
-      dsimp only [label]
+      dsimp only [label, hostReturnSource]
       omega
     change (gridVertexPositions F)[label]? = _
     rw [idx]
@@ -1964,47 +2907,14 @@ theorem signedVariableSource_draws_arc (F : Formula n) (v : Fin (n + 1))
         · exact (next (Or.inr rfl)).elim
       have label : 24 * F.length + 2 * (relayNames F).length +
           2 * (2 * v.val + (!positive).toNat) + 1 =
-          24 * F.length + 2 * (relayNames F).length + 4 * n + 3 := by
-        simp only [last, negative, Bool.not_false, Bool.toNat_true]
+          hostReturnSource F := by
+        simp only [hostReturnSource, last, negative, Bool.not_false, Bool.toNat_true]
         omega
       rw [label] at edge ⊢
       obtain ⟨_, start, finish, unique⟩ := hostReturn_draws_arc F
       rw [unique y edge]
       exact ⟨_, (hostReturn_valid F).1, (hostReturn_valid F).2,
         start.symm, finish.symm, .returnArc last negative⟩
-
-private theorem columnExit_lane (F : Formula n) (j : Fin (columns F))
-    (i : Fin (column F j).length) (port : Fin (columnPatch F j i).instruction.portCount) :
-    let piece := (column F j)[i.val]
-    ∃ lane : Fin piece.before.length, ∃ east : Bool,
-      (columnPatch F j i).instruction.port port = columnLaneTag F j i lane east := by
-  let piece := (column F j)[i.val]
-  let tag := (columnPatch F j i).instruction.port port
-  have mem : tag ∈ (pieceOp (j.val % 2 == 0) (spanLink F j) piece).ports :=
-    List.getElem_mem port.isLt
-  have ports := pieceOp_ports_perm (j.val % 2 == 0) (spanLink F j) piece
-  obtain ⟨o, ho, hit⟩ := List.mem_flatMap.mp (ports.mem_iff.mp mem)
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hit
-  rcases hit with hit | hit
-  · obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp ho
-    exact ⟨⟨k, hk⟩, false, hit.trans (congrArg (fun a => (spanLink F j a).1) eq).symm⟩
-  · have afterMem (q : ColumnPiece (Occurrence F)) : o ∈ q.before → o ∈ q.after := by
-      cases q <;> simp [ColumnPiece.before, ColumnPiece.after, or_comm]
-    have inAfter := afterMem piece ho
-    obtain ⟨k, hk, eq⟩ := List.mem_iff_getElem.mp inAfter
-    refine ⟨⟨k, by rwa [piece.after_length] at hk⟩, true, ?_⟩
-    exact hit.trans (congrArg (fun a => (spanLink F j a).2) eq).symm
-
-private theorem columnExit_port_injective (F : Formula n) (j : Fin (columns F))
-    (i : Fin (column F j).length) :
-    Function.Injective (columnPatch F j i).instruction.port := by
-  let op := (columnPatch F j i).instruction
-  have mem : op ∈ routedProgram F := by
-    rw [← placedPatches_instructions]
-    exact List.mem_map_of_mem (columnPatch_mem F j i)
-  have nodup := routedProgram_ports_nodup F mem
-  intro u v eq
-  exact Fin.ext ((List.Nodup.getElem_inj_iff nodup).mp eq)
 
 /-- A column tile's outgoing routes, indexed by the numbered internal source offset. -/
 inductive ColumnTileSourceRoute (F : Formula n) (j : Fin (columns F))
@@ -2037,6 +2947,239 @@ inductive ColumnTileSourceRoute (F : Formula n) (j : Fin (columns F))
       ColumnTileSourceRoute F j i ((columnPatch F j i).instruction.exitOffset port)
         (((columnPatch F j i).exitArc port).route ++
           (relayArm k.val (columnLane F j i.val + lane.val) ((k.val % 2 == 0) != true) !east).tail)
+
+private theorem placedInternal_disjoint_of_arm_bound {F : Formula n}
+    {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F) {u v : ℕ}
+    (arc : tile.Arc (patchTerminalCount tile.instruction + u)
+      (patchTerminalCount tile.instruction + v))
+    {arm : Route} (west : ∀ p ∈ support arm, p.1 ≤ 282 * (F.length : ℝ) + 47)
+    (column : ∀ (j : Fin (columns F)) (i : Fin (Layout.column F j).length)
+      (r : (columnPatch F j i).Arc (patchTerminalCount (columnPatch F j i).instruction + u)
+        (patchTerminalCount (columnPatch F j i).instruction + v)),
+      Disjoint (support arm) (support r.route)) :
+    Disjoint (support arm) (support arc.route) := by
+  rcases placedPatches_cases F mem with ⟨j, i, rfl⟩ | ⟨lane, rfl⟩ | ⟨w, rfl⟩
+  · exact column j i arc
+  · have h := lane.isLt.trans_le (grouped_length F).le
+    have present : 1 ≤ F.length := by omega
+    refine arc.disjoint_of_supporting_routes fun _ hr =>
+      Set.disjoint_left.mpr fun p ha ht => ?_
+    cast_linarith only [west p ha, (placedFanTile_support_bounds F lane hr ht).1.1, present]
+  · refine arc.disjoint_of_supporting_routes fun _ hr =>
+      Set.disjoint_left.mpr fun p ha ht => ?_
+    have lower := (variableComplement_bounds F w hr ht).1.1
+    rw [variableRailPoint_column] at lower
+    cast_linarith only [west p ha, lower, Nat.zero_le F.length]
+
+private theorem clauseArm_disjoint_internal {F : Formula n}
+    {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F) {u v : ℕ}
+    (r : tile.Arc (patchTerminalCount tile.instruction + u)
+      (patchTerminalCount tile.instruction + v))
+    (c : Fin F.length) (literal : Fin 3) (upper : Bool) :
+    Disjoint (support (clauseArm c.val literal upper)) (support r.route) := by
+  refine placedInternal_disjoint_of_arm_bound mem r ?_ ?_
+  · intro p hp
+    linarith [(clauseArm_support hp).2.2, Nat.cast_nonneg (α := ℝ) F.length]
+  · intro k l arc
+    refine Set.disjoint_left.mpr fun _ ha hr => ?_
+    obtain ⟨pin, _, incident, _, _⟩ := clauseArm_columnArc_contact F c literal upper k l arc ha hr
+    exact terminal_not_incident_internal pin upper u v incident
+
+private theorem relayArm_disjoint_internal {F : Formula n}
+    {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F) {u v : ℕ}
+    (r : tile.Arc (patchTerminalCount tile.instruction + u)
+      (patchTerminalCount tile.instruction + v))
+    (gap : Fin (columns F)) (lane : ℕ) (upper east : Bool) :
+    Disjoint (support (relayArm gap.val lane upper east)) (support r.route) := by
+  refine placedInternal_disjoint_of_arm_bound mem r ?_ ?_
+  · intro p hp
+    have hm := gap.isLt.trans_le (columns_eq F).le
+    have bound : gap.val ≤ 6 * F.length := by omega
+    have right := (relayArm_bounds hp).2.1
+    cases east <;> simp only [ite_true, Bool.false_eq_true, ite_false] at right <;>
+      cast_linarith only [right, bound]
+  · intro k l arc
+    refine Set.disjoint_left.mpr fun _ ha hr => ?_
+    obtain ⟨_, pin, _, _, incident, _, _⟩ :=
+      relayArm_columnArc_contact F gap lane upper east k l arc ha hr
+    exact terminal_not_incident_internal pin _ u v incident
+
+/-- A joined wall arm and a wholly internal arc can meet only at the join's
+internal endpoint, which must also be an endpoint of the arc. -/
+theorem ColumnArmJoin.contact_internal {F : Formula n} (a : ColumnArmJoin F)
+    {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F) {u v : ℕ}
+    (r : tile.Arc (patchTerminalCount tile.instruction + u)
+      (patchTerminalCount tile.instruction + v))
+    {p : ℝ × ℝ} (hp : p ∈ support a.route) (hq : p ∈ support r.route) :
+    ∃ q : Point, p = realPoint q ∧
+      (if a.exit then a.route.head? else a.route.getLast?) = some q ∧
+      (r.route.head? = some q ∨ r.route.getLast? = some q) := by
+  have away : Disjoint (support a.arm.route) (support r.route) := by
+    cases h : a.arm with
+    | clause c literal upper =>
+      rw [ColumnArm.route_clause, support_reverse]
+      exact clauseArm_disjoint_internal mem r c literal upper
+    | relay gap lane upper east =>
+      rw [ColumnArm.route_relay]
+      exact relayArm_disjoint_internal mem r gap lane upper east
+  obtain ⟨trace, endpoint, _⟩ := a.route_spec
+  rw [trace] at hp
+  have stub := hp.resolve_left (fun outside => Set.disjoint_left.mp away outside hq)
+  have wall : (if a.exit then (if a.exit then a.wallLabel else a.internalLabel)
+      else (if a.exit then a.internalLabel else a.wallLabel)) <
+      patchTerminalCount a.tile.instruction := by
+    cases a.exit <;> exact patchTerminal_lt a.port _
+  obtain ⟨q, point, internal, ends⟩ := placedPatches_stub_contact_internal F
+    (columnPatch_mem F a.col a.piece) mem a.stub a.exit wall r stub hq
+  exact ⟨q, point, endpoint.trans internal, ends⟩
+
+private theorem relayBridge_contact_arm {j lane k row : ℕ} {upper east : Bool} {p : ℝ × ℝ}
+    (hp : p ∈ support (relayBridge j lane)) (hq : p ∈ support (relayArm k row upper east)) :
+    let q := relayPoint k row upper
+    p = realPoint q ∧ ((relayBridge j lane).head? = some q ∨
+      (relayBridge j lane).getLast? = some q) := by
+  obtain ⟨rfl, atEnd, point⟩ := relayBridge_arm_contact hp hq
+  refine ⟨point, ?_⟩
+  rcases atEnd with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
+private theorem relayTurn_contact_arm {j k lanes row : ℕ} {down upper east : Bool}
+    (positive : 0 < lanes) {p : ℝ × ℝ}
+    (hp : p ∈ support (relayTurn j lanes down)) (hq : p ∈ support (relayArm k row upper east)) :
+    let q := relayPoint k row upper
+    p = realPoint q ∧ ((relayTurn j lanes down).head? = some q ∨
+      (relayTurn j lanes down).getLast? = some q) := by
+  obtain ⟨gaps, rfl, rfl, point⟩ := relayTurn_arm_contact positive hp hq
+  obtain ⟨start, finish⟩ := relayTurn_endpoints j lanes down
+  refine ⟨point, ?_⟩
+  rcases gaps with rfl | rfl
+  · exact Or.inl start
+  · exact Or.inr finish
+
+/-- The basic relay exit routes internal to the relay array. -/
+inductive GridRelayConnector (F : Formula n) : Route → Prop
+  /-- A bridge between adjacent relay vertices of a column. -/
+  | bridge (j : Fin (columns F)) (lane : ℕ) (near : lane + 1 < 3 * F.length) :
+      GridRelayConnector F
+        (if j.val % 2 = 0 then (relayBridge j.val lane).reverse else relayBridge j.val lane)
+  /-- A turn between consecutive relay columns. -/
+  | turn (j : Fin (columns F)) (next : j.val + 1 < columns F) :
+      GridRelayConnector F (relayTurn j.val (3 * F.length) (j.val % 2 == 0))
+
+/-- The bridge uses the same support in either column orientation. -/
+theorem relayBridge_support_oriented (j lane : ℕ) :
+    support (if j % 2 = 0 then (relayBridge j lane).reverse else relayBridge j lane) =
+      support (relayBridge j lane) := by
+  split <;> simp only [support_reverse]
+
+private theorem GridRelayConnector.bounds {F : Formula n} {r : Route}
+    (kind : GridRelayConnector F r) {p : ℝ × ℝ} (hp : p ∈ support r) :
+    0 < p.1 ∧ p.1 ≤ 282 * (F.length : ℝ) + 46 := by
+  cases kind with
+  | bridge j lane _ =>
+    rw [relayBridge_support_oriented] at hp
+    have hx := (relayBridge_bounds hp).1
+    have hj : j.val ≤ 6 * F.length := by
+      have bound := j.isLt.trans_le (columns_eq F).le
+      omega
+    constructor <;> cast_linarith only [hx, hj, Nat.zero_le j.val]
+  | turn j next =>
+    have hj : j.val + 1 ≤ 6 * F.length := by
+      have bound := next.trans_le (columns_eq F).le
+      omega
+    have positive : 0 < 3 * F.length := by omega
+    have h := (relayTurn_bounds positive hp).1
+    constructor <;> cast_linarith only [h.1, h.2, hj, Nat.zero_le j.val]
+
+private theorem GridRelayConnector.disjoint_column {F : Formula n} {r : Route}
+    (kind : GridRelayConnector F r) (j : Fin (columns F)) (i : Fin (column F j).length)
+    {s : Route} (mem : s ∈ (placedTile F j i).routes) :
+    Disjoint (support r) (support s) := by
+  cases kind with
+  | bridge k lane _ =>
+    rw [relayBridge_support_oriented]
+    exact relayBridge_disjoint_tile F k.val lane j i mem
+  | turn k _ => exact relayTurn_disjoint_tile F k.val _ j i mem
+
+/-- A bridge or turn in the relay array is disjoint from each placed tile arc. -/
+theorem GridRelayConnector.disjoint_patchArc {F : Formula n} {r : Route}
+    (kind : GridRelayConnector F r) {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F)
+    {u v : ℕ} (arc : tile.Arc u v) : Disjoint (support r) (support arc.route) := by
+  rcases placedPatches_cases F mem with ⟨j, i, rfl⟩ | ⟨lane, rfl⟩ | ⟨v, rfl⟩
+  · exact arc.disjoint_of_supporting_routes (fun _ => kind.disjoint_column j i)
+  · have h := lane.isLt.trans_le (grouped_length F).le
+    have present : 1 ≤ F.length := by omega
+    refine arc.disjoint_of_supporting_routes fun _ listed =>
+      Set.disjoint_left.mpr fun p hp hq => ?_
+    cast_linarith only [(kind.bounds hp).2,
+      (placedFanTile_support_bounds F lane listed hq).1.1, present]
+  · refine arc.disjoint_of_supporting_routes fun _ listed =>
+      Set.disjoint_left.mpr fun p hp hq => ?_
+    have lower := (variableComplement_bounds F v listed hq).1.1
+    rw [variableRailPoint_column] at lower
+    cast_linarith only [(kind.bounds hp).2, lower, Nat.zero_le F.length]
+
+private theorem GridRelayConnector.contact_arm {F : Formula n} {r : Route}
+    (kind : GridRelayConnector F r) (a : ColumnArm F) {p : ℝ × ℝ}
+    (hp : p ∈ support r) (hq : p ∈ support a.route) :
+    p = realPoint a.outer ∧ (r.head? = some a.outer ∨ r.getLast? = some a.outer) := by
+  cases a with
+  | clause c literal upper =>
+    rw [ColumnArm.route_clause, support_reverse] at hq
+    exact ((not_lt_of_ge (clauseArm_support hq).2.2) (kind.bounds hp).1).elim
+  | relay j lane upper east =>
+    rw [ColumnArm.outer_relay]
+    rw [ColumnArm.route_relay] at hq
+    cases kind with
+    | bridge k index near =>
+      by_cases down : k.val % 2 = 0
+      · simp only [down, ite_true, support_reverse] at hp
+        simpa only [down, ite_true, List.head?_reverse, List.getLast?_reverse, or_comm] using
+          relayBridge_contact_arm hp hq
+      · simp only [down, ite_false] at hp ⊢
+        exact relayBridge_contact_arm hp hq
+    | turn k next =>
+      have bound := next.trans_le (columns_eq F).le
+      exact relayTurn_contact_arm (by omega) hp hq
+
+/-- A relay bridge or turn meets a joined column arm only at the arm's outer
+endpoint, which must also be an endpoint of the connector. -/
+theorem ColumnArmJoin.contact_relayConnector {F : Formula n} (a : ColumnArmJoin F)
+    {r : Route} (kind : GridRelayConnector F r) {p : ℝ × ℝ}
+    (hp : p ∈ support a.route) (hq : p ∈ support r) :
+    p = realPoint a.arm.outer ∧
+      (if a.exit then a.route.getLast? else a.route.head?) = some a.arm.outer ∧
+      (r.head? = some a.arm.outer ∨ r.getLast? = some a.arm.outer) := by
+  obtain ⟨trace, _, endpoint⟩ := a.route_spec
+  rw [trace] at hp
+  have away := kind.disjoint_patchArc (columnPatch_mem F a.col a.piece) a.stub
+  obtain ⟨point, endR⟩ := kind.contact_arm a.arm hq
+    (hp.resolve_right (fun atStub => Set.disjoint_left.mp away hq atStub))
+  exact ⟨point, endpoint, endR⟩
+
+private theorem fanPatch_split_unique (F : Formula n) (lane : Fin (grouped F).length)
+    {before after earlier later : List (PlacedPatch (Name F))}
+    (plan : placedPatches F = before ++ fanPatch F lane :: after)
+    (other : placedPatches F = earlier ++ fanPatch F lane :: later) :
+    before = earlier ∧ after = later := by
+  let tile := fanPatch F lane
+  let port := fanRelayPort F lane
+  have program := congrArg (List.map PlacedPatch.instruction) other
+  rw [placedPatches_instructions, List.map_append, List.map_cons] at program
+  have once := fanRelayPort_count F lane
+  rw [program] at once
+  have away := patch_port_avoids_of_unique _ _ tile.instruction port once
+  have outside : tile ∉ earlier ++ later := by
+    intro mem
+    apply away tile.instruction
+    · rw [← List.map_append]
+      exact List.mem_map_of_mem mem
+    · exact List.getElem_mem port.isLt
+  have parts := (List.append_cons_inj_of_notMem
+    (fun h => outside (List.mem_append_left _ h))
+    (fun h => outside (List.mem_append_right _ h))).mp (other.symm.trans plan)
+  exact ⟨parts.1.symm, parts.2.2.symm⟩
 
 private theorem tileExit_endpoints_of_unique (F : Formula n)
     (before after : List (PlacedPatch (Name F))) (tile : PlacedPatch (Name F))
@@ -2089,7 +3232,7 @@ private theorem columnTileExit_relay (F : Formula n) (j k : Fin (columns F)) (ea
       route.getLast? = (gridVertexPositions F)[24 * F.length + 2 * (relayId F k o).val + 1]? := by
   obtain ⟨p, slot, orthogonal, simple, trace, _, _, _, finish, _, _⟩ :=
     relayArm_draws_arc F j k east true adjacent i lane
-  have portEq := columnExit_port_injective F j i
+  have portEq := columnPatch_port_injective F j i
     (slot.trans ((tag.trans (columnLaneTag_relay F j k east adjacent i lane))).symm)
   subst p
   refine ⟨orthogonal, simple, trace, ?_, finish.symm⟩
@@ -2116,7 +3259,7 @@ private theorem columnTileExit_draws_arc (F : Formula n) (j : Fin (columns F))
       route.getLast? = (gridVertexPositions F)[y]? ∧
       ColumnTileSourceRoute F j i (tile.instruction.exitOffset port) route := by
   let tile := columnPatch F j i
-  obtain ⟨lane, east, tag⟩ := columnExit_lane F j i port
+  obtain ⟨lane, east, tag⟩ := columnPatch_port_lane F j i port
   by_cases cap : east = false ∧ j.val = 0
   · obtain ⟨rfl, first⟩ := cap
     let row := columnLane F j i.val + lane.val
@@ -2127,7 +3270,7 @@ private theorem columnTileExit_draws_arc (F : Formula n) (j : Fin (columns F))
     have slot := tag.trans (columnLaneTag_clause F j first i lane c literal align)
     obtain ⟨p, matchTag, orthogonal, simple, trace, _, _, _, finish, _⟩ :=
       clauseArm_draws_arc F j first i lane c literal align true
-    have portEq := columnExit_port_injective F j i (matchTag.trans slot.symm)
+    have portEq := columnPatch_port_injective F j i (matchTag.trans slot.symm)
     subst p
     have once : ((routedProgram F).flatMap Patch.ports).count (tile.instruction.port port) ≤ 1 := by
       rw [slot]
@@ -2183,6 +3326,965 @@ theorem columnTileSource_draws_arc (F : Formula n) (j : Fin (columns F))
     exact ⟨arc.route, arc.orthogonal, arc.simple, start, finish, .internal u v arc⟩
   · exact columnTileExit_draws_arc F j i before after plan port
 
+private theorem complementPort_count (F : Formula n) (v : Fin (n + 1)) (positive : Bool) :
+    ((routedProgram F).flatMap Patch.ports).count
+      ((complementPatch F v).instruction.port (complementPort F v positive)) ≤ 1 := by
+  obtain ⟨pre, post, plan, only⟩ := placedPatches_split_complement F v
+  let tile := complementPatch F v
+  let port := complementPort F v positive
+  let tag := tile.instruction.port port
+  have program := congrArg (List.map PlacedPatch.instruction) plan
+  rw [placedPatches_instructions, List.map_append, List.map_cons] at program
+  have member : tile.instruction ∈ routedProgram F := by
+    rw [program]
+    exact List.mem_append_right _ List.mem_cons_self
+  have absent : tag ∉ ((pre ++ post).map PlacedPatch.instruction).flatMap Patch.ports := by
+    rw [show tag = (Base.signedVariable v positive, false) from complementPort_tag F v positive]
+    exact fun h => let ⟨q, mem, hit⟩ := List.mem_flatMap.mp h
+      instructions_avoid (only positive) q mem hit
+  have once := List.count_eq_one_of_mem (routedProgram_ports_nodup F member)
+    (List.getElem_mem port.isLt)
+  have rest := List.count_eq_zero.mpr absent
+  simp only [List.map_append, List.flatMap_append, List.count_append] at rest
+  change ((routedProgram F).flatMap Patch.ports).count tag ≤ 1
+  rw [program]
+  simp only [List.flatMap_append, List.flatMap_cons, List.count_append]
+  change _ + (tile.instruction.ports.count tag + _) ≤ 1
+  rw [show tile.instruction.ports.count tag = 1 from once]
+  omega
+
+/-- The layout routes out of a complement tile, indexed by the numbered internal source offset. -/
+inductive ComplementTileSourceRoute (F : Formula n) (v : Fin (n + 1)) :
+    Fin (Numbering.added (complementPatch F v).instruction) → Route → Prop
+  /-- An internal arc uses its oriented template route. -/
+  | internal (u w : Fin (Numbering.added (complementPatch F v).instruction))
+      (arc : (complementPatch F v).Arc
+        (patchTerminalCount (complementPatch F v).instruction + u.val)
+        (patchTerminalCount (complementPatch F v).instruction + w.val)) :
+      ComplementTileSourceRoute F v u arc.route
+  /-- A port exit leads to the corresponding sign's station exit. -/
+  | station (positive : Bool) :
+      ComplementTileSourceRoute F v
+        ((complementPatch F v).instruction.exitOffset (complementPort F v positive))
+        (complementStationRoute F v positive true)
+
+/-- Every arc leaving a complement tile follows an oriented internal template route
+or exits to the corresponding signed station, with the selected route identified. -/
+theorem complementTileSource_draws_arc (F : Formula n) (v : Fin (n + 1))
+    (before after : List (PlacedPatch (Name F)))
+    (plan : placedPatches F = before ++ complementPatch F v :: after)
+    (u : Fin (Numbering.added (complementPatch F v).instruction)) {y : ℕ}
+    (edge :
+      let a := Numbering.baseNumbering F.length (relayNames F).length n
+      (a.size + ((before.map PlacedPatch.instruction).map Numbering.added).sum + u.val, y) ∈
+        (directedGraph F).edges) :
+    let a := Numbering.baseNumbering F.length (relayNames F).length n
+    let source := a.size + ((before.map PlacedPatch.instruction).map Numbering.added).sum + u.val
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[source]? ∧
+      route.getLast? = (gridVertexPositions F)[y]? ∧
+      ComplementTileSourceRoute F v u route := by
+  let tile := complementPatch F v
+  have program := congrArg (List.map PlacedPatch.instruction) plan
+  rw [placedPatches_instructions, List.map_append, List.map_cons] at program
+  obtain ⟨w, rfl, internal⟩ | ⟨port, rfl, rfl⟩ :=
+    mem_directedGraph_tile_source_cases F _ _ tile.instruction program u edge
+  · obtain ⟨arc, start, finish⟩ := tileInternalRoute_endpoints F before after tile plan u w internal
+    exact ⟨arc.route, arc.orthogonal, arc.simple, start, finish, .internal u w arc⟩
+  · have h : ∃ positive, port = complementPort F v positive := by
+      have bound : port.val < 2 := port.isLt
+      by_cases zero : port.val = 0
+      · exact ⟨true, Fin.ext zero⟩
+      · exact ⟨false, Fin.ext (show port.val = 1 by omega)⟩
+    obtain ⟨positive, rfl⟩ := h
+    have ⟨start, finish⟩ := tileExit_endpoints_of_unique F before after tile plan
+      (complementPort F v positive) [] (complementPort_count F v positive) (by
+        dsimp only [tile]
+        rw [List.append_nil, complementPort_tag, Numbering.encode_baseSignedVariable_dest]
+        exact complementStationRoute_exit_end F v positive)
+    have valid := complementStationRoute_valid F v positive true
+    exact ⟨_, valid.1, valid.2.1,
+      by simpa only [List.append_nil, complementStationRoute, Bool.true_eq, ite_true] using start,
+      by simpa only [List.append_nil, complementStationRoute, Bool.true_eq, ite_true] using finish,
+      .station positive⟩
+
+/-- The layout routes out of a fan tile, indexed by the numbered internal source offset. -/
+inductive FanTileSourceRoute (F : Formula n) (lane : Fin (grouped F).length) :
+    Fin (Numbering.added (fanPatch F lane).instruction) → Route → Prop
+  /-- An internal route follows the oriented template arc within the tile. -/
+  | internal (u v : Fin (Numbering.added (fanPatch F lane).instruction))
+      (arc : (fanPatch F lane).Arc
+        (patchTerminalCount (fanPatch F lane).instruction + u.val)
+        (patchTerminalCount (fanPatch F lane).instruction + v.val)) :
+      FanTileSourceRoute F lane u arc.route
+  /-- The relay port leaves by the jog back to its final-column relay. -/
+  | relay : FanTileSourceRoute F lane
+      ((fanPatch F lane).instruction.exitOffset (fanRelayPort F lane))
+      (fanRelayLinkRoute F lane true)
+  /-- A variable port links to the next tile when it serves the same sign. -/
+  | next (b : Fin (grouped F).length) (adjacent : lane.val + 1 = b.val)
+      (same : target F (grouped F)[lane.val] = target F (grouped F)[b.val]) :
+      FanTileSourceRoute F lane ((fanPatch F lane).instruction.exitOffset (fanVariablePort F lane))
+        (fanTileLinkRoute F lane b)
+  /-- The last tile serving a sign exits along that station's connector. -/
+  | station (last : ∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] → j ≤ lane) :
+      FanTileSourceRoute F lane ((fanPatch F lane).instruction.exitOffset (fanVariablePort F lane))
+        (stationFanLinkRoute F lane true)
+
+private theorem fanVariableExit_cases (F : Formula n) (lane : Fin (grouped F).length) :
+    (∃ b : Fin (grouped F).length, lane.val + 1 = b.val ∧
+      target F (grouped F)[lane.val] = target F (grouped F)[b.val]) ∨
+    (∀ j : Fin (grouped F).length,
+      target F (grouped F)[j.val] = target F (grouped F)[lane.val] → j ≤ lane) := by
+  by_cases next : ∃ b : Fin (grouped F).length, lane.val + 1 = b.val ∧
+      target F (grouped F)[lane.val] = target F (grouped F)[b.val]
+  · exact Or.inl next
+  · right
+    intro j same
+    by_contra! ahead
+    let b : Fin (grouped F).length := ⟨lane.val + 1, Nat.succ_le_of_lt ahead |>.trans_lt j.isLt⟩
+    cases lt_or_eq_of_le (show b ≤ j from Nat.succ_le_of_lt ahead) with
+    | inl farther =>
+      exact next ⟨b, rfl, grouped_target_eq_between F (Nat.lt_succ_self _) farther same.symm⟩
+    | inr equal =>
+      exact next ⟨b, rfl, equal ▸ same.symm⟩
+
+private theorem fanNext_prefix_dest (F : Formula n) (a b : Fin (grouped F).length)
+    (same : target F (grouped F)[a.val] = target F (grouped F)[b.val])
+    (before after : List (PlacedPatch (Name F)))
+    (plan : placedPatches F = (before ++ [fanPatch F b]) ++ fanPatch F a :: after) :
+    let g := Base.base F.length (relayNames F).length n
+    let num := Numbering.baseNumbering F.length (relayNames F).length n
+    let prior := (before ++ [fanPatch F b]).map PlacedPatch.instruction
+    let out := patchProgram g Base.vertex prior
+    let numberingPrior := Numbering.program g Base.vertex num prior
+    let tag := (fanPatch F a).instruction.port (fanVariablePort F a)
+    let y := (numberingPrior.encode (out.graph.dest (out.original (Base.vertex tag.1)) tag.2)).val
+    y = num.size + ((before.map PlacedPatch.instruction).map Numbering.added).sum +
+      ((fanPatch F b).instruction.entryOffset (fanVariablePort F b)).val := by
+  let tile := fanPatch F b
+  have split : placedPatches F = before ++ tile :: fanPatch F a :: after := by
+    simpa only [List.append_assoc, List.singleton_append, tile] using plan
+  have installed : tile.instruction ∈ routedProgram F := by
+    rw [← placedPatches_instructions, split, List.map_append, List.map_cons]
+    exact List.mem_append_right _ List.mem_cons_self
+  have dest := numbered_prefix_last_port_dest F (before.map PlacedPatch.instruction) []
+    tile.instruction installed (fanVariablePort F b) (by simp)
+  dsimp only
+  rw [List.map_append, List.map_cons, List.map_nil, fanVariablePort_eq F a b same]
+  exact dest
+
+private theorem fanVariableExit_draws_arc (F : Formula n) (lane : Fin (grouped F).length)
+    (before after : List (PlacedPatch (Name F)))
+    (plan : placedPatches F = before ++ fanPatch F lane :: after) :
+    let tile := fanPatch F lane
+    let g := Base.base F.length (relayNames F).length n
+    let num := Numbering.baseNumbering F.length (relayNames F).length n
+    let ops := before.map PlacedPatch.instruction
+    let out := patchProgram g Base.vertex ops
+    let numberingPrior := Numbering.program g Base.vertex num ops
+    let port := fanVariablePort F lane
+    let u := num.size + (ops.map Numbering.added).sum + (tile.instruction.exitOffset port).val
+    let tag := tile.instruction.port port
+    let y := (numberingPrior.encode (out.graph.dest (out.original (Base.vertex tag.1)) tag.2)).val
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[u]? ∧ route.getLast? = (gridVertexPositions F)[y]? ∧
+      FanTileSourceRoute F lane (tile.instruction.exitOffset port) route := by
+  let tile := fanPatch F lane
+  let port := fanVariablePort F lane
+  have start := gridVertexPositions_patch_internal F before after tile plan
+    (tile.instruction.exitOffset port)
+  rcases fanVariableExit_cases F lane with ⟨b, adjacent, same⟩ | last
+  · obtain ⟨pre, post, around, _, _, finish⟩ := fanTileLinkRoute_draws_arc F lane b adjacent same
+    have eq := (fanPatch_split_unique F lane plan around).1
+    have dest := fanNext_prefix_dest F lane b same pre post around
+    have valid := fanTileLinkRoute_valid F lane b adjacent
+    refine ⟨_, valid.2.2.1, valid.2.2.2, valid.1.trans start.symm, ?_, .next b adjacent same⟩
+    dsimp only at dest ⊢
+    rw [eq, dest]
+    exact finish.symm
+  · obtain ⟨pre, post, split, away, _⟩ := placedPatches_split_fan F lane
+    have eq := (fanPatch_split_unique F lane plan split).1
+    have avoided := instructions_avoid (away last)
+    have dest := numbered_prefix_port_dest F (pre.map PlacedPatch.instruction)
+      (tile.instruction.port port) avoided
+    have valid := stationFanLinkRoute_exit_valid F lane last
+    refine ⟨_, valid.2.2.1, valid.2.2.2, valid.1.trans start.symm, ?_, .station last⟩
+    dsimp only at dest ⊢
+    rw [eq, dest]
+    let key := target F (grouped F)[lane.val]
+    change (stationFanLinkRoute F lane true).getLast? =
+      (gridVertexPositions F)[((Numbering.baseNumbering F.length (relayNames F).length n).encode
+        ((Base.base F.length (relayNames F).length n).dest
+          (Base.vertex (.variable key.1 key.2)) true)).val]?
+    rw [Numbering.encode_baseVariable_dest]
+    exact valid.2.1.trans (gridVertexPositions_fanStation F lane true).symm
+
+/-- Every numbered arc out of a fan tile keeps its layout route, including the join
+to the next tile of the same signed variable or the return to its station. -/
+theorem fanTileSource_draws_arc (F : Formula n) (lane : Fin (grouped F).length)
+    (before after : List (PlacedPatch (Name F)))
+    (plan : placedPatches F = before ++ fanPatch F lane :: after)
+    (u : Fin (Numbering.added (fanPatch F lane).instruction)) {y : ℕ}
+    (edge :
+      let a := Numbering.baseNumbering F.length (relayNames F).length n
+      (a.size + ((before.map PlacedPatch.instruction).map Numbering.added).sum + u.val, y) ∈
+        (directedGraph F).edges) :
+    let a := Numbering.baseNumbering F.length (relayNames F).length n
+    let source := a.size + ((before.map PlacedPatch.instruction).map Numbering.added).sum + u.val
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[source]? ∧
+      route.getLast? = (gridVertexPositions F)[y]? ∧
+      FanTileSourceRoute F lane u route := by
+  let tile := fanPatch F lane
+  have program := congrArg (List.map PlacedPatch.instruction) plan
+  rw [placedPatches_instructions, List.map_append, List.map_cons] at program
+  obtain ⟨v, rfl, internal⟩ | ⟨port, rfl, rfl⟩ :=
+    mem_directedGraph_tile_source_cases F _ _ tile.instruction program u edge
+  · obtain ⟨arc, start, finish⟩ := tileInternalRoute_endpoints F before after tile plan u v internal
+    exact ⟨arc.route, arc.orthogonal, arc.simple, start, finish, .internal u v arc⟩
+  · by_cases low : port.val = 0
+    · have asRelay : port = fanRelayPort F lane := Fin.ext low
+      subst port
+      obtain ⟨orthogonal, simple, _, _, _, _, finish, _⟩ := fanRelayLinkRoute_draws_arc F lane true
+      let tail := (fanRoute F lane false).reverse.tail
+      have ⟨start, last⟩ := tileExit_endpoints_of_unique F before after tile plan
+        (fanRelayPort F lane) tail (fanRelayPort_count F lane) (by
+          dsimp only [tile]
+          rw [fanRelayPort_tag, Numbering.encode_baseRelay_dest]
+          exact finish.symm)
+      exact ⟨_, orthogonal, simple, start, last, .relay⟩
+    · have bound : port.val < 2 := port.isLt
+      have asVariable : port = fanVariablePort F lane := Fin.ext (by
+        change port.val = 1
+        omega)
+      subst port
+      exact fanVariableExit_draws_arc F lane before after plan
+
+/-- The numbered label of an internal vertex follows the base and all preceding tiles. -/
+abbrev tileVertexLabel (F : Formula n) (before : List (PlacedPatch (Name F))) (offset : ℕ) : ℕ :=
+  (Numbering.baseNumbering F.length (relayNames F).length n).size +
+    ((before.map PlacedPatch.instruction).map Numbering.added).sum + offset
+
+/-- Connectors from the relay array to the fan, between fan tiles, or at the signed stations. -/
+inductive GridVariableConnector (F : Formula n) : Route → Prop
+  /-- An arc joining a final-column relay to a fan tile. -/
+  | fanRelay (lane : Fin (grouped F).length) (exit : Bool) :
+      GridVariableConnector F (fanRelayLinkRoute F lane exit)
+  /-- An arc between adjacent fan tiles serving the same sign. -/
+  | fanNext (a b : Fin (grouped F).length) (adjacent : a.val + 1 = b.val)
+      (same : target F (grouped F)[a.val] = target F (grouped F)[b.val]) :
+      GridVariableConnector F (fanTileLinkRoute F a b)
+  /-- An arc joining the first or last fan tile of a sign to its station. -/
+  | fanStation (lane : Fin (grouped F).length) (exit : Bool)
+      (atEnd : ∀ j : Fin (grouped F).length,
+        target F (grouped F)[j.val] = target F (grouped F)[lane.val] →
+          if exit then j ≤ lane else lane ≤ j) :
+      GridVariableConnector F (stationFanLinkRoute F lane exit)
+  /-- An arc at the complement tile serving a signed station. -/
+  | complement (v : Fin (n + 1)) (positive exit : Bool) :
+      GridVariableConnector F (complementStationRoute F v positive exit)
+  /-- The alternate arc of a station with no fan. -/
+  | emptyStation (v : Fin (n + 1)) (positive : Bool)
+      (empty : ∀ o ∈ grouped F,
+        (Base.signedVariable v positive : Name F) ≠ .variable (target F o).1 (target F o).2) :
+      GridVariableConnector F (emptyStationRoute F (2 * v.val + (!positive).toNat))
+  /-- A bridge continuing to the next signed station. -/
+  | variableBridge (v : Fin (n + 1)) (positive : Bool) (next : v.val < n ∨ positive = true) :
+      GridVariableConnector F (Layout.variableBridge F (2 * v.val + (!positive).toNat))
+
+private theorem variableRail_realX (F : Formula n) (rank : ℕ) (exit : Bool) :
+    ((variableRailPoint F rank exit).1 : ℝ) = 288 * (F.length : ℝ) + 92 := by
+  rw [variableRailPoint_column]
+  push_cast
+  rfl
+
+private theorem fanRail_realX (F : Formula n) (lane : Fin (grouped F).length) (exit : Bool) :
+    ((fanRailPoint F lane exit).1 : ℝ) = 288 * (F.length : ℝ) + 92 :=
+  variableRail_realX F 0 false
+
+private theorem support_pair_x {a b : Point} (same : (a.1 : ℝ) = (b.1 : ℝ))
+    {p : ℝ × ℝ} (hp : p ∈ support [a, b]) : p.1 = (a.1 : ℝ) := by
+  rw [support_pair] at hp
+  have hx := (mem_segment_bounds hp).1
+  simpa only [realPoint, ← same, Set.uIcc_self, Set.mem_singleton_iff] using hx
+
+private theorem fanArc_support_east (F : Formula n) (lane : Fin (grouped F).length) {u v : ℕ}
+    (arc : (fanPatch F lane).Arc u v) {p : ℝ × ℝ} (hp : p ∈ support arc.route) :
+    282 * (F.length : ℝ) + 46 < p.1 := by
+  obtain ⟨_, listed, trace⟩ := arc.supporting_route
+  have lower := (placedFanTile_support_bounds F lane listed (trace ▸ hp)).1.1
+  linarith
+
+private theorem fanRelayLinkRoute_line (F : Formula n) (lane : Fin (grouped F).length)
+    (exit : Bool) {p : ℝ × ℝ} (hp : p ∈ support (fanRelayLinkRoute F lane exit)) :
+    let route := fanRelayLinkRoute F lane exit
+    let q := relayPoint (lastCol F).val lane.val (!exit)
+    282 * (F.length : ℝ) + 46 ≤ p.1 ∧
+      (p.1 = 282 * (F.length : ℝ) + 46 → p = realPoint q ∧
+        (route.head? = some q ∨ route.getLast? = some q)) := by
+  obtain ⟨_, _, trace, start, finish⟩ := fanRelayLinkRoute_join F lane exit
+  have position := congrArg some (relayStationPoint_final F lane exit)
+  have endpoint : (fanRelayLinkRoute F lane exit).head? =
+      some (relayPoint (lastCol F).val lane.val (!exit)) ∨
+      (fanRelayLinkRoute F lane exit).getLast? =
+        some (relayPoint (lastCol F).val lane.val (!exit)) := by
+    cases exit
+    · exact Or.inl (start.trans position)
+    · exact Or.inr (finish.trans position)
+  rw [trace] at hp
+  rcases hp with jog | stub
+  · have x : (realPoint (relayPoint (lastCol F).val lane.val (!exit))).1 =
+        282 * (F.length : ℝ) + 46 := by
+      simp only [realPoint, relayPoint, lastCol_val, Int.cast_add, Int.cast_mul, Int.cast_ofNat,
+        Int.cast_natCast, Nat.cast_mul, Nat.cast_ofNat]
+      ring
+    obtain ⟨lower, boundary⟩ := fanRoute_relay_contact F lane (!exit) jog
+    rw [x] at lower boundary
+    exact ⟨lower, fun h => ⟨boundary h, endpoint⟩⟩
+  · have west : 282 * (F.length : ℝ) + 46 < p.1 := by
+      cases exit
+      · exact fanArc_support_east F lane ((fanPatch F lane).entryArc (fanRelayPort F lane)) stub
+      · exact fanArc_support_east F lane ((fanPatch F lane).exitArc (fanRelayPort F lane)) stub
+    exact ⟨west.le, fun eq => (west.ne eq.symm).elim⟩
+
+private theorem GridVariableConnector.line {F : Formula n} {r : Route}
+    (kind : GridVariableConnector F r) {p : ℝ × ℝ} (hp : p ∈ support r) :
+    282 * (F.length : ℝ) + 46 ≤ p.1 ∧
+      (p.1 = 282 * (F.length : ℝ) + 46 →
+        ∃ (lane : Fin (grouped F).length) (upper : Bool),
+          let q := relayPoint (lastCol F).val lane.val upper
+          p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q)) := by
+  have strict (h : 282 * (F.length : ℝ) + 46 < p.1) :
+      282 * (F.length : ℝ) + 46 ≤ p.1 ∧
+        (p.1 = 282 * (F.length : ℝ) + 46 →
+          ∃ (lane : Fin (grouped F).length) (upper : Bool),
+            let q := relayPoint (lastCol F).val lane.val upper
+            p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q)) :=
+    ⟨h.le, fun eq => (h.ne eq.symm).elim⟩
+  have fromRail (hx : p.1 = 288 * (F.length : ℝ) + 92) :
+      282 * (F.length : ℝ) + 46 < p.1 := by
+    linarith only [hx, Nat.cast_nonneg (α := ℝ) F.length]
+  have onRail {a b : Point} (ha : (a.1 : ℝ) = 288 * (F.length : ℝ) + 92)
+      (hb : (b.1 : ℝ) = 288 * (F.length : ℝ) + 92) (hit : p ∈ support [a, b]) :
+      282 * (F.length : ℝ) + 46 < p.1 := by
+    exact fromRail ((support_pair_x (ha.trans hb.symm) hit).trans ha)
+  cases kind with
+  | fanRelay lane exit =>
+    obtain ⟨lower, boundary⟩ := fanRelayLinkRoute_line F lane exit hp
+    exact ⟨lower, fun h => ⟨lane, !exit, boundary h⟩⟩
+  | fanNext a b _ _ =>
+    rw [fanTileLinkRoute_support] at hp
+    apply strict
+    rcases hp with (atA | rail) | atB
+    · exact fanArc_support_east F a (fanVariableExitArc F a) atA
+    · exact onRail (fanRail_realX F a true) (fanRail_realX F b false) rail
+    · exact fanArc_support_east F b (fanVariableEntryArc F b) atB
+  | fanStation lane exit _ =>
+    rw [stationFanLinkRoute_support] at hp
+    apply strict
+    rcases hp with rail | atTile
+    · rw [stationFanConnector_points] at rail
+      cases exit
+      · exact onRail (variableRail_realX F _ false) (fanRail_realX F lane false) rail
+      · exact onRail (fanRail_realX F lane true) (variableRail_realX F _ true) rail
+    · cases exit
+      · exact fanArc_support_east F lane (fanVariableEntryArc F lane) atTile
+      · exact fanArc_support_east F lane (fanVariableExitArc F lane) atTile
+  | complement v positive exit =>
+    apply strict
+    have east {u v' : ℕ} (arc : (complementPatch F v).Arc u v')
+        (hit : p ∈ support arc.route) : 282 * (F.length : ℝ) + 46 < p.1 := by
+      obtain ⟨_, listed, trace⟩ := arc.supporting_route
+      have lower := (variableComplement_bounds F v listed (trace ▸ hit)).1.1
+      rw [variableRail_realX] at lower
+      linarith only [lower, Nat.cast_nonneg (α := ℝ) F.length]
+    cases exit
+    · exact east ((complementPatch F v).entryArc (complementPort F v positive)) hp
+    · exact east ((complementPatch F v).exitArc (complementPort F v positive)) hp
+  | emptyStation v positive _ =>
+    exact strict (onRail (variableRail_realX F _ false) (variableRail_realX F _ true) hp)
+  | variableBridge v positive _ =>
+    exact strict (onRail (variableRail_realX F _ true) (variableRail_realX F _ false) hp)
+
+/-- A variable connector can meet a joined column arm only at the arm's outer
+endpoint, which must also be an endpoint of the connector. -/
+theorem GridVariableConnector.contact_columnArm {F : Formula n} {r : Route}
+    (kind : GridVariableConnector F r) (a : ColumnArmJoin F)
+    {p : ℝ × ℝ} (hp : p ∈ support r) (hq : p ∈ support a.route) :
+    p = realPoint a.arm.outer ∧ (r.head? = some a.arm.outer ∨ r.getLast? = some a.arm.outer) ∧
+      (if a.exit then a.route.getLast? else a.route.head?) = some a.arm.outer := by
+  obtain ⟨east, onR⟩ := kind.line hp
+  obtain ⟨west, onA⟩ := a.support_west hq
+  have line := west.antisymm east
+  obtain ⟨_, _, point, endR⟩ := onR line
+  have point' := onA line
+  have same := realPoint_injective (point.symm.trans point')
+  exact ⟨point', same ▸ endR, a.route_spec.2.2⟩
+
+/-- A variable connector can meet a relay bridge or turn only at a shared vertex
+on the final relay line. -/
+theorem GridVariableConnector.contact_relayConnector {F : Formula n} {r t : Route}
+    (kind : GridVariableConnector F r) (relay : GridRelayConnector F t)
+    {p : ℝ × ℝ} (hp : p ∈ support r) (hq : p ∈ support t) :
+    ∃ (lane : Fin (grouped F).length) (upper : Bool),
+      let q := relayPoint (lastCol F).val lane.val upper
+      p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) ∧
+        (t.head? = some q ∨ t.getLast? = some q) := by
+  obtain ⟨east, contact⟩ := kind.line hp
+  obtain ⟨lane, upper, point, endpoint⟩ := contact ((relay.bounds hq).2.antisymm east)
+  let a := ColumnArm.relay (lastCol F) lane.val upper false
+  let q := relayPoint (lastCol F).val lane.val upper
+  have outer : a.outer = q := ColumnArm.outer_relay (lastCol F) lane.val upper false
+  have onArm : p ∈ support a.route := Or.inl
+    ⟨a.outer, List.mem_of_getLast? a.route_endpoints.2, point.trans (congrArg realPoint outer.symm)⟩
+  obtain ⟨_, atEnd⟩ := relay.contact_arm a hq onArm
+  rw [outer] at atEnd
+  exact ⟨lane, upper, point, endpoint, atEnd⟩
+
+private theorem placedPatches_port_contact_internal (F : Formula n)
+    {other tile : PlacedPatch (Name F)}
+    (installed : other ∈ placedPatches F) (mem : tile ∈ placedPatches F)
+    (port : Fin other.instruction.portCount) (exit : Bool) {u v : ℕ}
+    (arc : tile.Arc (patchTerminalCount tile.instruction + u)
+      (patchTerminalCount tile.instruction + v))
+    {p : ℝ × ℝ} (hq : p ∈ support arc.route) {r : Route}
+    (ends : (if exit then r.head? else r.getLast?) =
+      (if exit then (other.exitArc port).route.head? else (other.entryArc port).route.getLast?))
+    (hit : p ∈ if exit then support (other.exitArc port).route
+      else support (other.entryArc port).route) :
+    ∃ q : Point, p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) ∧
+      (arc.route.head? = some q ∨ arc.route.getLast? = some q) := by
+  cases exit
+  · obtain ⟨q, point, atStub, atArc⟩ := placedPatches_stub_contact_internal F installed
+      mem (other.entryArc port) false (patchTerminal_lt port false) arc hit hq
+    exact ⟨q, point, Or.inr (ends.trans atStub), atArc⟩
+  · obtain ⟨q, point, atStub, atArc⟩ := placedPatches_stub_contact_internal F installed
+      mem (other.exitArc port) true (patchTerminal_lt port true) arc hit hq
+    exact ⟨q, point, Or.inl (ends.trans atStub), atArc⟩
+
+private theorem complementArc_rail_label {F : Formula n} (v : Fin (n + 1))
+    {u w : ℕ} (arc : (complementPatch F v).Arc u w) {p : ℝ × ℝ}
+    (hit : p ∈ support arc.route) (rail : p.1 = 288 * (F.length : ℝ) + 92) :
+    ∃ label < patchTerminalCount (complementPatch F v).instruction,
+      p = realPoint ((patchTemplateGraph (complementPatch F v).instruction).drawingPosition
+        (complementPatch F v).drawing label) := by
+  obtain ⟨_, listed, trace⟩ := arc.supporting_route
+  obtain ⟨sign, out, point⟩ := variableComplement_rail_contact F v listed (trace ▸ hit)
+    (rail.trans (variableRail_realX F _ false).symm)
+  let label := 2 * sign.toNat + out.toNat
+  have atLabel : Graph.drawingPosition ExclusiveOr.slabGraph (variableComplement F v) label =
+      variableRailPoint F (2 * v.val + sign.toNat) out := by
+    simpa only [Bool.not_not, label] using complementTerminal F v (!sign) out
+  refine ⟨label, ?_, point.trans (congrArg realPoint atLabel.symm)⟩
+  change label < 4
+  cases sign <;> cases out <;> decide
+
+private theorem rail_disjoint_internal {F : Formula n} {t : Route}
+    (atRail : ∀ {p}, p ∈ support t → p.1 = 288 * (F.length : ℝ) + 92)
+    {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F) {u v : ℕ}
+    (arc : tile.Arc (patchTerminalCount tile.instruction + u)
+      (patchTerminalCount tile.instruction + v)) :
+    Disjoint (support t) (support arc.route) := by
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  have x := atRail hp
+  rcases placedPatches_cases F mem with ⟨j, i, rfl⟩ | ⟨lane, rfl⟩ | ⟨w, rfl⟩
+  · linarith only [columnArc_support_west F j i arc hq, x, Nat.cast_nonneg (α := ℝ) F.length]
+  · obtain ⟨_, listed, trace⟩ := arc.supporting_route
+    obtain ⟨upper, point⟩ := placedFanTile_rail_contact F lane listed (trace ▸ hq)
+      (x.trans (variableRail_realX F 0 false).symm)
+    have terminal : 2 + upper.toNat < patchTerminalCount (fanPatch F lane).instruction := by
+      change 2 + upper.toNat < 4
+      cases upper <;> decide
+    have atLabel := fanPatch_rail_position F lane upper
+    exact arc.avoids_terminal terminal ((point.trans (congrArg realPoint atLabel.symm)) ▸ hq)
+  · obtain ⟨label, below, point⟩ := complementArc_rail_label w arc hq x
+    exact arc.avoids_terminal below (point ▸ hq)
+
+private theorem fanRoute_disjoint_internal {F : Formula n} (lane : Fin (grouped F).length)
+    (upper : Bool) {tile : PlacedPatch (Name F)} (mem : tile ∈ placedPatches F) {u v : ℕ}
+    (arc : tile.Arc (patchTerminalCount tile.instruction + u)
+      (patchTerminalCount tile.instruction + v)) :
+    Disjoint (support (fanRoute F lane upper)) (support arc.route) := by
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  rcases placedPatches_cases F mem with ⟨j, i, rfl⟩ | ⟨l, rfl⟩ | ⟨w, rfl⟩
+  · have fan := (fanRoute_relay_contact F lane upper hp).1
+    simp only [realPoint, relayPoint, lastCol_val, Int.cast_add, Int.cast_mul, Int.cast_ofNat,
+      Int.cast_natCast, Nat.cast_mul, Nat.cast_ofNat] at fan
+    linarith only [fan, columnArc_support_west F j i arc hq]
+  · obtain ⟨_, listed, trace⟩ := arc.supporting_route
+    obtain ⟨rfl, point⟩ := fanRoute_tile_contact F lane l upper listed hp (trace ▸ hq)
+    have landing := fanRelayPort_landing F lane (!upper)
+    rw [Bool.not_not] at landing
+    exact terminal_not_incident_internal (fanRelayPort F lane) (!upper) u v
+      (arc.incident_of_terminal (fanRelayPort F lane) (!upper) landing (point ▸ hq))
+  · obtain ⟨_, listed, trace⟩ := arc.supporting_route
+    have lower := (variableComplement_bounds F w listed (trace ▸ hq)).1.1
+    rw [variableRail_realX] at lower
+    have bound := (support_bounds_of_points (fun _ h => fanRoute_fits F lane upper h) hp).2.1
+    push_cast at bound
+    linarith only [lower, bound]
+
+/-- The internal endpoint of a final-relay fan connector reads an added grid vertex. -/
+theorem fanRelayLinkRoute_internal_endpoint_lookup (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) :
+    ∃ v, (Numbering.baseNumbering F.length (relayNames F).length n).size ≤ v ∧
+      (if exit then (fanRelayLinkRoute F lane exit).head?
+        else (fanRelayLinkRoute F lane exit).getLast?) = (gridVertexPositions F)[v]? ∧
+      v < (gridVertexPositions F).length := by
+  obtain ⟨_, _, _, internal, edge, start, finish, added, _⟩ :=
+    fanRelayLinkRoute_numbered_arc F lane exit
+  have declared := directedGraph_endpoints_declared F edge
+  refine ⟨internal, added, ?_, ?_⟩
+  · cases exit
+    · exact finish.symm
+    · exact start.symm
+  · rw [length_gridVertexPositions]
+    cases exit
+    · exact mem_listed_vertex.mp declared.2
+    · exact mem_listed_vertex.mp declared.1
+
+/-- A variable connector and a wholly internal tile arc can meet only at
+a common internal endpoint. -/
+theorem GridVariableConnector.contact_internal {F : Formula n} {r : Route}
+    (kind : GridVariableConnector F r) {tile : PlacedPatch (Name F)}
+    (mem : tile ∈ placedPatches F) {u v : ℕ}
+    (arc : tile.Arc (patchTerminalCount tile.instruction + u)
+      (patchTerminalCount tile.instruction + v))
+    {p : ℝ × ℝ} (hp : p ∈ support r) (hq : p ∈ support arc.route) :
+    ∃ q : Point, p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) ∧
+      (arc.route.head? = some q ∨ arc.route.getLast? = some q) := by
+  have fromPort {other : PlacedPatch (Name F)} (installed : other ∈ placedPatches F)
+      (port : Fin other.instruction.portCount) (exit : Bool) :=
+    placedPatches_port_contact_internal F installed mem port exit arc hq (r := r)
+  have railPair {a b : Point} (ha : (a.1 : ℝ) = 288 * (F.length : ℝ) + 92)
+      (hb : (b.1 : ℝ) = 288 * (F.length : ℝ) + 92) (hit : p ∈ support [a, b]) : False :=
+    Set.disjoint_left.mp (rail_disjoint_internal
+      (fun hit' => (support_pair_x (ha.trans hb.symm) hit').trans ha)
+      mem arc) hit hq
+  cases kind with
+  | fanRelay lane exit =>
+    obtain ⟨_, _, trace, start, finish⟩ := fanRelayLinkRoute_join F lane exit
+    rw [trace] at hp
+    rcases hp with jog | stub
+    · exact (Set.disjoint_left.mp (fanRoute_disjoint_internal lane (!exit) mem arc) jog hq).elim
+    · exact fromPort (fanPatch_mem F lane) (fanRelayPort F lane) exit
+        (by cases exit <;> assumption) (by cases exit <;> exact stub)
+  | fanNext a b adjacent _ =>
+    rw [fanTileLinkRoute_support] at hp
+    have ends := fanTileLinkRoute_valid F a b adjacent
+    rcases hp with (atA | rail) | atB
+    · exact fromPort (fanPatch_mem F a) (fanVariablePort F a) true
+        (ends.1.trans (fanVariableExitArc F a).start.symm) atA
+    · exact (railPair (fanRail_realX F a true) (fanRail_realX F b false) rail).elim
+    · exact fromPort (fanPatch_mem F b) (fanVariablePort F b) false
+        (ends.2.1.trans (fanVariableEntryArc F b).finish.symm) atB
+  | fanStation lane exit _ =>
+    rw [stationFanLinkRoute_support] at hp
+    rcases hp with rail | stub
+    · rw [stationFanConnector_points] at rail
+      cases exit
+      · exact (railPair (variableRail_realX F _ false) (fanRail_realX F lane false) rail).elim
+      · exact (railPair (fanRail_realX F lane true) (variableRail_realX F _ true) rail).elim
+    · have ends := (stationFanLinkRoute_join F lane exit).2.2
+      refine fromPort (fanPatch_mem F lane) (fanVariablePort F lane) exit ?_
+        (by cases exit <;> exact stub)
+      cases exit
+      · exact ends.2.1
+      · exact ends.1
+  | complement w positive exit =>
+    have installed : complementPatch F w ∈ placedPatches F := by
+      obtain ⟨_, _, plan, _⟩ := placedPatches_split_complement F w
+      rw [plan]
+      exact List.mem_append_right _ List.mem_cons_self
+    exact fromPort installed (complementPort F w positive) exit
+      (by cases exit <;> rfl) (by cases exit <;> exact hp)
+  | emptyStation v positive _ =>
+    exact (railPair (variableRail_realX F _ false) (variableRail_realX F _ true) hp).elim
+  | variableBridge v positive _ =>
+    exact (railPair (variableRail_realX F _ true) (variableRail_realX F _ false) hp).elim
+
+private theorem complementStationRoute_contact_rail (F : Formula n) (v : Fin (n + 1))
+    (positive exit : Bool) {p : ℝ × ℝ}
+    (hp : p ∈ support (complementStationRoute F v positive exit))
+    (rail : p.1 = 288 * (F.length : ℝ) + 92) :
+    ∃ q : Point, p = realPoint q ∧
+      ((complementStationRoute F v positive exit).head? = some q ∨
+        (complementStationRoute F v positive exit).getLast? = some q) := by
+  have arcAtRail {u w : ℕ} (arc : (complementPatch F v).Arc u w)
+      (hit : p ∈ support arc.route) :
+      ∃ q : Point, p = realPoint q ∧ (arc.route.head? = some q ∨ arc.route.getLast? = some q) := by
+    obtain ⟨label, below, point⟩ := complementArc_rail_label v arc hit rail
+    have declared : label ∈ (patchTemplateGraph (complementPatch F v).instruction).vertices := by
+      rw [patchTemplateGraph_vertices, List.mem_range]
+      exact below.trans_le (Nat.le_add_right _ _)
+    exact ⟨_, point, (arc.contact_at_vertex declared rfl (point ▸ hit)).2⟩
+  cases exit
+  · exact arcAtRail ((complementPatch F v).entryArc (complementPort F v positive)) hp
+  · exact arcAtRail ((complementPatch F v).exitArc (complementPort F v positive)) hp
+
+private theorem variableBridge_realX (F : Formula n) (rank : ℕ)
+    {p : ℝ × ℝ} (hp : p ∈ support (variableBridge F rank)) :
+    p.1 = 288 * (F.length : ℝ) + 92 :=
+  (support_pair_x (by simp only [variableRailPoint_column]) hp).trans
+    (variableRail_realX F rank true)
+
+private theorem variableBridge_complementStationRoute_contact (F : Formula n)
+    (rank : ℕ) (v : Fin (n + 1)) (positive exit : Bool) {p : ℝ × ℝ}
+    (hp : p ∈ support (variableBridge F rank))
+    (hq : p ∈ support (complementStationRoute F v positive exit)) :
+    let r := complementStationRoute F v positive exit
+    let bridge := variableBridge F rank
+    ∃ q : Point, p = realPoint q ∧ (bridge.head? = some q ∨ bridge.getLast? = some q) ∧
+      (r.head? = some q ∨ r.getLast? = some q) := by
+  have atBridge : p = realPoint (variableRailPoint F rank true) ∨
+      p = realPoint (variableRailPoint F (rank + 1) false) := by
+    have ofArc {u w : ℕ} (arc : (complementPatch F v).Arc u w)
+        (hit : p ∈ support arc.route) :
+        p = realPoint (variableRailPoint F rank true) ∨
+          p = realPoint (variableRailPoint F (rank + 1) false) := by
+      obtain ⟨_, listed, trace⟩ := arc.supporting_route
+      exact variableComplement_bridge_contact F v rank listed (trace ▸ hit) hp
+    cases exit
+    · exact ofArc ((complementPatch F v).entryArc (complementPort F v positive)) hq
+    · exact ofArc ((complementPatch F v).exitArc (complementPort F v positive)) hq
+  obtain ⟨q, point, endpoint⟩ :=
+    complementStationRoute_contact_rail F v positive exit hq (variableBridge_realX F rank hp)
+  refine ⟨q, point, ?_, endpoint⟩
+  rcases atBridge with first | last
+  · have same := realPoint_injective (point.symm.trans first)
+    exact Or.inl (same.symm ▸ rfl)
+  · have same := realPoint_injective (point.symm.trans last)
+    exact Or.inr (same.symm ▸ rfl)
+
+/-- A variable bridge meets a different variable connector only at a shared endpoint. -/
+theorem GridVariableConnector.contact_bridge {F : Formula n} {r : Route}
+    (kind : GridVariableConnector F r) (rank : ℕ) (ne : Layout.variableBridge F rank ≠ r)
+    {p : ℝ × ℝ} (hp : p ∈ support (Layout.variableBridge F rank)) (hq : p ∈ support r) :
+    ∃ q : Point, p = realPoint q ∧
+      ((Layout.variableBridge F rank).head? = some q ∨
+        (Layout.variableBridge F rank).getLast? = some q) ∧
+      (r.head? = some q ∨ r.getLast? = some q) := by
+  have awayFan (lane : Fin (grouped F).length) {u v : ℕ} (arc : (fanPatch F lane).Arc u v)
+      (hit : p ∈ support arc.route) : False := by
+    obtain ⟨_, listed, trace⟩ := arc.supporting_route
+    exact Set.disjoint_left.mp (variableBridge_disjoint_tile F rank lane listed) hp (trace ▸ hit)
+  have rail := variableBridge_realX F rank hp
+  cases kind with
+  | fanRelay lane exit =>
+    rw [(fanRelayLinkRoute_draws_arc F lane exit).2.2.1] at hq
+    rcases hq with jog | atStub
+    · have bound := (support_bounds_of_points (fun _ h => fanRoute_fits F lane (!exit) h) jog).2.1
+      push_cast at bound
+      linarith only [rail, bound]
+    · cases exit
+      · exact (awayFan lane ((fanPatch F lane).entryArc (fanRelayPort F lane)) atStub).elim
+      · exact (awayFan lane ((fanPatch F lane).exitArc (fanRelayPort F lane)) atStub).elim
+  | fanNext a b adjacent same =>
+    have lt : a < b := by change a.val < b.val; omega
+    exact (Set.disjoint_left.mp
+      (variableBridge_disjoint_fanTileLinkRoute F rank lt same) hp hq).elim
+  | fanStation lane exit _ =>
+    rw [stationFanLinkRoute_support] at hq
+    rcases hq with atRail | atStub
+    · obtain ⟨point, index⟩ := variableBridge_stationFanConnector_contact F rank lane exit hp atRail
+      have ends := (stationFanLinkRoute_join F lane exit).2.2
+      cases exit
+      · refine ⟨_, point, Or.inr ?_, Or.inl ends.1⟩
+        rw [index]
+        rfl
+      · refine ⟨_, point, Or.inl ?_, Or.inr ends.2.1⟩
+        rw [index]
+        rfl
+    · cases exit
+      · exact (awayFan lane (fanVariableEntryArc F lane) atStub).elim
+      · exact (awayFan lane (fanVariableExitArc F lane) atStub).elim
+  | complement v positive exit =>
+    exact variableBridge_complementStationRoute_contact F rank v positive exit hp hq
+  | emptyStation v positive _ =>
+    rcases variableBridge_emptyStation_contact F rank _ hp hq with ⟨point, same⟩ | ⟨point, same⟩
+    · refine ⟨_, point, Or.inl ?_, Or.inr rfl⟩
+      rw [same]
+      rfl
+    · refine ⟨_, point, Or.inr ?_, Or.inl rfl⟩
+      rw [same]
+      rfl
+  | variableBridge v positive _ =>
+    let other := 2 * v.val + (!positive).toNat
+    rcases lt_trichotomy rank other with lt | eq | gt
+    · exact (Set.disjoint_left.mp (variableBridge_disjoint F lt) hp hq).elim
+    · exact (ne (congrArg (Layout.variableBridge F) eq)).elim
+    · exact (Set.disjoint_left.mp (variableBridge_disjoint F gt) hq hp).elim
+
+private def fanStubLabels (relay exit : Bool) : ℕ × ℕ :=
+  let op : Patch Unit := .single (((), false), ((), true))
+  let port : Fin op.portCount := ⟨if relay then 0 else 1, by
+    change (if relay then 0 else 1 : ℕ) < 2
+    split <;> decide⟩
+  let terminal := 2 * port.val + exit.toNat
+  let inner := patchTerminalCount op +
+    (if exit then (op.exitOffset port).val else (op.entryOffset port).val)
+  if exit then (inner, terminal) else (terminal, inner)
+
+private def fanStub (F : Formula n) (lane : Fin (grouped F).length) (relay exit : Bool) :
+    (fanPatch F lane).Arc (fanStubLabels relay exit).1 (fanStubLabels relay exit).2 := by
+  cases relay <;> cases exit
+  · exact (fanPatch F lane).entryArc (fanVariablePort F lane)
+  · exact (fanPatch F lane).exitArc (fanVariablePort F lane)
+  · exact (fanPatch F lane).entryArc (fanRelayPort F lane)
+  · exact (fanPatch F lane).exitArc (fanRelayPort F lane)
+
+private theorem fanStub_disjoint (F : Formula n) {a b : Fin (grouped F).length}
+    {relayA relayB exitA exitB : Bool} (apart : a ≠ b ∨ relayA ≠ relayB ∨ exitA ≠ exitB) :
+    Disjoint (support (fanStub F a relayA exitA).route)
+      (support (fanStub F b relayB exitB).route) := by
+  rcases lt_trichotomy a b with lt | rfl | gt
+  · exact fanArc_disjoint_of_lt F lt _ _
+  · apply PlacedPatch.Arc.disjoint_of_endpoints
+    cases relayA <;> cases relayB <;> cases exitA <;> cases exitB
+    all_goals
+      first
+      | exact (apart.elim (fun h => h rfl) (fun h => h.elim (fun h => h rfl) (fun h => h rfl))).elim
+      | rintro k (rfl | rfl) (h | h) <;> exact (show ¬ _ by decide) h
+  · exact (fanArc_disjoint_of_lt F gt _ _).symm
+
+private theorem fanJog_disjoint_stub (F : Formula n) (a b : Fin (grouped F).length)
+    (exitA relayB exitB : Bool) (apart : a ≠ b ∨ relayB = false ∨ exitA ≠ exitB) :
+    Disjoint (support (fanRoute F a (!exitA))) (support (fanStub F b relayB exitB).route) := by
+  obtain ⟨_, listed, trace⟩ := (fanStub F b relayB exitB).supporting_route
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  obtain ⟨same, point⟩ := fanRoute_tile_contact F a b (!exitA) listed hp (trace ▸ hq)
+  subst b
+  have incident := (fanStub F a relayB exitB).incident_of_terminal
+    (fanRelayPort F a) exitA (fanRelayPort_landing F a exitA) (point ▸ hq)
+  rw [show (fanRelayPort F a).val = 0 by rfl, Nat.mul_zero, Nat.zero_add] at incident
+  cases relayB <;> cases exitA <;> cases exitB
+  all_goals
+    first
+    | exact (apart.elim (fun h => h rfl) (fun h => h.elim (fun h => by contradiction)
+        (fun h => h rfl))).elim
+    | rcases incident with h | h <;> exact (show ¬ _ by decide) h
+
+private theorem fanRelayLink_disjoint_rail (F : Formula n)
+    (lane : Fin (grouped F).length) (exit : Bool) {t : Route}
+    (rail : ∀ {p}, p ∈ support t → p.1 = 288 * (F.length : ℝ) + 92) :
+    Disjoint (support (fanRelayLinkRoute F lane exit)) (support t) := by
+  refine Set.disjoint_left.mpr fun p hp hq => ?_
+  rw [(fanRelayLinkRoute_join F lane exit).2.2.1] at hp
+  rcases hp with jog | atStub
+  · have bound := (support_bounds_of_points (fun _ h => fanRoute_fits F lane (!exit) h) jog).2.1
+    push_cast at bound
+    linarith only [bound, rail hq]
+  · have atStub' : p ∈ support (fanStub F lane true exit).route := by cases exit <;> exact atStub
+    obtain ⟨_, listed, trace⟩ := (fanStub F lane true exit).supporting_route
+    obtain ⟨upper, point⟩ := placedFanTile_rail_contact F lane listed (trace ▸ atStub')
+      ((rail hq).trans (variableRail_realX F 0 false).symm)
+    apply fanArc_avoids_rail F lane upper (fanStub F lane true exit) _ _ (point ▸ atStub')
+    all_goals cases exit <;> cases upper <;> decide
+
+private theorem fanRelayLink_disjoint_stub (F : Formula n) {a b : Fin (grouped F).length}
+    {exitA relayB exitB : Bool} (apart : a ≠ b ∨ relayB = false ∨ exitA ≠ exitB) :
+    Disjoint (support (fanRelayLinkRoute F a exitA))
+      (support (fanStub F b relayB exitB).route) := by
+  rw [(fanRelayLinkRoute_join F a exitA).2.2.1, Set.disjoint_union_left]
+  refine ⟨fanJog_disjoint_stub F a b exitA relayB exitB apart, ?_⟩
+  have stubApart : a ≠ b ∨ true ≠ relayB ∨ exitA ≠ exitB :=
+    apart.imp id (Or.imp (fun h => by rw [h]; decide) id)
+  have stub := fanStub_disjoint F (relayA := true) stubApart
+  cases exitA <;> exact stub
+
+/-- A final relay jog and its fan stub avoid every other variable connector. -/
+theorem GridVariableConnector.disjoint_fanRelay {F : Formula n} {r : Route}
+    (kind : GridVariableConnector F r) (lane : Fin (grouped F).length) (exit : Bool)
+    (different : fanRelayLinkRoute F lane exit ≠ r) :
+    Disjoint (support (fanRelayLinkRoute F lane exit)) (support r) := by
+  have pairRail {a b : Point} (ha : (a.1 : ℝ) = 288 * (F.length : ℝ) + 92)
+      (hb : (b.1 : ℝ) = 288 * (F.length : ℝ) + 92) :
+      Disjoint (support (fanRelayLinkRoute F lane exit)) (support [a, b]) :=
+    fanRelayLink_disjoint_rail F lane exit
+      (fun hit => (support_pair_x (ha.trans hb.symm) hit).trans ha)
+  cases kind with
+  | fanRelay other out =>
+    have apart : lane ≠ other ∨ exit ≠ out :=
+      not_and_or.mp fun ⟨rfl, rfl⟩ => different rfl
+    rw [(fanRelayLinkRoute_join F other out).2.2.1, Set.disjoint_union_right]
+    constructor
+    · rw [(fanRelayLinkRoute_join F lane exit).2.2.1, Set.disjoint_union_left]
+      constructor
+      · exact fanRoute_disjoint F lane other (!exit) (!out)
+          (apart.imp id (fun h e => h (by simpa only [Bool.not_not] using congrArg Bool.not e)))
+      · have away := fanJog_disjoint_stub F other lane out true exit
+          (apart.imp Ne.symm (fun h => Or.inr h.symm))
+        cases exit <;> exact away.symm
+    · have away := fanRelayLink_disjoint_stub F (relayB := true)
+        (apart.imp id (fun h => Or.inr h))
+      cases out <;> exact away
+  | fanNext a b _ _ =>
+    rw [fanTileLinkRoute_support, Set.disjoint_union_right, Set.disjoint_union_right]
+    exact ⟨⟨fanRelayLink_disjoint_stub F (a := lane) (b := a) (exitA := exit) (exitB := true)
+        (Or.inr (Or.inl rfl)), pairRail (fanRail_realX F a true) (fanRail_realX F b false)⟩,
+      fanRelayLink_disjoint_stub F (a := lane) (b := b) (exitA := exit) (exitB := false)
+        (Or.inr (Or.inl rfl))⟩
+  | fanStation other out _ =>
+    rw [stationFanLinkRoute_support, Set.disjoint_union_right]
+    constructor
+    · rw [stationFanConnector_points]
+      cases out
+      · exact pairRail (variableRail_realX F _ false) (fanRail_realX F other false)
+      · exact pairRail (fanRail_realX F other true) (variableRail_realX F _ true)
+    · have away := fanRelayLink_disjoint_stub F (a := lane) (b := other)
+        (exitA := exit) (exitB := out) (relayB := false) (Or.inr (Or.inl rfl))
+      cases out <;> exact away
+  | complement v positive out =>
+    refine Set.disjoint_left.mpr fun p hp hq => ?_
+    have fromArc {u w : ℕ} (arc : (complementPatch F v).Arc u w)
+        (hit : p ∈ support arc.route) : False := by
+      obtain ⟨_, listed, trace⟩ := arc.supporting_route
+      rw [(fanRelayLinkRoute_join F lane exit).2.2.1] at hp
+      rcases hp with jog | stub
+      · have lower := (variableComplement_bounds F v listed (trace ▸ hit)).1.1
+        rw [variableRail_realX] at lower
+        have upper := (support_bounds_of_points (fun _ h => fanRoute_fits F lane (!exit) h) jog).2.1
+        push_cast at upper
+        linarith only [lower, upper]
+      · have atStub : p ∈ support (fanStub F lane true exit).route := by cases exit <;> exact stub
+        obtain ⟨_, shown, trace'⟩ := (fanStub F lane true exit).supporting_route
+        exact Set.disjoint_left.mp (variableComplement_disjoint_fanTile F v lane listed shown)
+          (trace ▸ hit) (trace' ▸ atStub)
+    cases out
+    · exact fromArc ((complementPatch F v).entryArc (complementPort F v positive)) hq
+    · exact fromArc ((complementPatch F v).exitArc (complementPort F v positive)) hq
+  | emptyStation v positive _ =>
+    exact pairRail (variableRail_realX F _ false) (variableRail_realX F _ true)
+  | variableBridge v positive _ =>
+    exact pairRail (variableRail_realX F _ true) (variableRail_realX F _ false)
+
+/-- A concrete route in the layout, indexed by its source label in the numbered graph. -/
+inductive GridSourceRoute (F : Formula n) : ℕ → Route → Prop
+  /-- The route starts in a clause cap. -/
+  | clause (c : Fin F.length) (u : Fin 24) {route : Route}
+      (localRoute : ClauseSourceRoute F c u route) :
+      GridSourceRoute F (24 * c.val + u.val) route
+  /-- The route starts at a relay. -/
+  | relay (station : Fin (relayNames F).length) (exit : Bool) {route : Route}
+      (localRoute : RelaySourceRoute F station exit route) :
+      GridSourceRoute F (24 * F.length + 2 * station.val + exit.toNat) route
+  /-- The route starts at a signed station, including either sign of the spare pair. -/
+  | station (v : Fin (n + 1)) (positive exit : Bool) {route : Route}
+      (localRoute : SignedVariableSourceRoute F v positive exit route) :
+      GridSourceRoute F (Numbering.branchNumber
+        (Base.signedVariable (m := F.length) (r := (relayNames F).length) v positive) + exit.toNat)
+        route
+  /-- The route starts inside a column tile. -/
+  | column (j : Fin (columns F)) (i : Fin (column F j).length)
+      (before after : List (PlacedPatch (Name F)))
+      (plan : placedPatches F = before ++ columnPatch F j i :: after)
+      (u : Fin (Numbering.added (columnPatch F j i).instruction)) {route : Route}
+      (localRoute : ColumnTileSourceRoute F j i u route) :
+      GridSourceRoute F (tileVertexLabel F before u.val) route
+  /-- The route starts inside a fan tile. -/
+  | fan (lane : Fin (grouped F).length) (before after : List (PlacedPatch (Name F)))
+      (plan : placedPatches F = before ++ fanPatch F lane :: after)
+      (u : Fin (Numbering.added (fanPatch F lane).instruction)) {route : Route}
+      (localRoute : FanTileSourceRoute F lane u route) :
+      GridSourceRoute F (tileVertexLabel F before u.val) route
+  /-- The route starts inside a complement tile. -/
+  | complement (v : Fin (n + 1)) (before after : List (PlacedPatch (Name F)))
+      (plan : placedPatches F = before ++ complementPatch F v :: after)
+      (u : Fin (Numbering.added (complementPatch F v).instruction)) {route : Route}
+      (localRoute : ComplementTileSourceRoute F v u route) :
+      GridSourceRoute F (tileVertexLabel F before u.val) route
+
+private theorem gridLabel_parity (k : ℕ) : (k % 2 == 1).toNat = k % 2 := by
+  by_cases h : k % 2 = 1
+  · simp [h]
+  · have zero : k % 2 = 0 := by omega
+    simp [zero]
+
+private theorem gridBaseSource_draws_arc (F : Formula n) {x y : ℕ}
+    (bound : x < (Numbering.baseNumbering F.length (relayNames F).length n).size)
+    (edge : (x, y) ∈ (directedGraph F).edges) :
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[x]? ∧ route.getLast? = (gridVertexPositions F)[y]? ∧
+      GridSourceRoute F x route := by
+  by_cases clause : x < 24 * F.length
+  · let c : Fin F.length := ⟨x / 24, by omega⟩
+    let u : Fin 24 := ⟨x % 24, by omega⟩
+    have source : x = 24 * c.val + u.val := by
+      dsimp only [c, u]
+      omega
+    rw [source] at edge ⊢
+    obtain ⟨route, orthogonal, simple, start, finish, kind⟩ := clauseSource_draws_arc F c u edge
+    exact ⟨route, orthogonal, simple, start, finish, .clause c u kind⟩
+  · let relayStart := 24 * F.length
+    let stationStart := relayStart + 2 * (relayNames F).length
+    by_cases relay : x < stationStart
+    · let k := x - relayStart
+      let station : Fin (relayNames F).length := ⟨k / 2, by
+        dsimp only [k, stationStart] at *
+        omega⟩
+      let exit := k % 2 == 1
+      have source : x = relayStart + 2 * station.val + exit.toNat := by
+        rw [show exit.toNat = k % 2 from gridLabel_parity k]
+        dsimp only [k, station, relayStart]
+        omega
+      rw [source] at edge ⊢
+      obtain ⟨route, orthogonal, simple, start, finish, kind⟩ :=
+        relaySource_draws_arc F station exit edge
+      exact ⟨route, orthogonal, simple, start, finish, .relay station exit kind⟩
+    · let k := x - stationStart
+      have hk : k < 4 * n + 4 := by
+        rw [Numbering.base_size] at bound
+        dsimp only [k, stationStart, relayStart] at *
+        omega
+      let v : Fin (n + 1) := ⟨k / 4, by omega⟩
+      let positive := !(k / 2 % 2 == 1)
+      let exit := k % 2 == 1
+      have sign : (!positive).toNat = k / 2 % 2 := by
+        simp only [positive, Bool.not_not, gridLabel_parity]
+      have source : x = Numbering.branchNumber
+          (Base.signedVariable (m := F.length) (r := (relayNames F).length) v positive) +
+            exit.toNat := by
+        rw [Numbering.branchNumber_signedVariable, sign,
+          show exit.toNat = k % 2 from gridLabel_parity k]
+        dsimp only [v, k, stationStart, relayStart] at *
+        omega
+      rw [source] at edge ⊢
+      obtain ⟨route, orthogonal, simple, start, finish, kind⟩ :=
+        signedVariableSource_draws_arc F v positive exit edge
+      exact ⟨route, orthogonal, simple, start, finish, .station v positive exit kind⟩
+
+/-- Every listed directed arc of the Plesník output has a simple orthogonal route
+with the prescribed grid endpoints and its concrete layout origin. -/
+theorem gridSource_draws_arc (F : Formula n) {x y : ℕ}
+    (edge : (x, y) ∈ (directedGraph F).edges) :
+    ∃ route : Route, IsOrthogonal route ∧ IsSimple route ∧
+      route.head? = (gridVertexPositions F)[x]? ∧ route.getLast? = (gridVertexPositions F)[y]? ∧
+      GridSourceRoute F x route := by
+  rcases directedGraph_source_label_cases F edge with ⟨u, rfl⟩ |
+    ⟨before, op, after, offset, program, rfl⟩
+  · exact gridBaseSource_draws_arc F (Fin.isLt _) edge
+  · rw [← placedPatches_instructions] at program
+    obtain ⟨pre, rest, plan, rfl, tail⟩ := List.map_eq_append_iff.mp program
+    cases rest with
+    | nil => cases tail
+    | cons tile post =>
+      obtain ⟨rfl, rfl⟩ := List.cons.inj tail
+      have mem : tile ∈ placedPatches F := by
+        rw [plan]
+        exact List.mem_append_right _ List.mem_cons_self
+      rcases placedPatches_cases F mem with ⟨j, i, rfl⟩ | ⟨lane, rfl⟩ | ⟨v, rfl⟩
+      · obtain ⟨route, orthogonal, simple, start, finish, kind⟩ :=
+          columnTileSource_draws_arc F j i pre post plan offset edge
+        exact ⟨route, orthogonal, simple, start, finish, .column j i pre post plan offset kind⟩
+      · obtain ⟨route, orthogonal, simple, start, finish, kind⟩ :=
+          fanTileSource_draws_arc F lane pre post plan offset edge
+        exact ⟨route, orthogonal, simple, start, finish, .fan lane pre post plan offset kind⟩
+      · obtain ⟨route, orthogonal, simple, start, finish, kind⟩ :=
+          complementTileSource_draws_arc F v pre post plan offset edge
+        exact ⟨route, orthogonal, simple, start, finish, .complement v pre post plan offset kind⟩
+
 -- The first clause exits to the second and the second exits to the first relay.
 private example :
     let F : Formula 1 := [fun _ => (0, true), fun _ => (0, false)]
@@ -2193,9 +4295,10 @@ private example :
 
 private def connectorFixture : Formula 1 := [fun _ => (0, true)]
 
--- The alternate arc stays in the cap, while the bypass leaves through a relay tile.
+-- The alternate arc appears once in the cap, while the bypass leaves through a relay tile.
 private example :
-    (0, 1) ∉ ThreeOr.capGraph.edges ∧ (0, 2) ∈ (directedGraph connectorFixture).edges := by
+    (0, 1) ∉ ThreeOr.capGraph.edges ∧ (0, 2) ∈ (directedGraph connectorFixture).edges ∧
+      (directedGraph connectorFixture).edges.countP (· == (0, 2)) = 1 := by
   let c : Fin connectorFixture.length := ⟨0, by decide⟩
   have first : ThreeOr.capGraph.edges[0]? = some (0, 2) := by
     rw [ThreeOr.capGraph_edges]
@@ -2204,18 +4307,22 @@ private example :
   have draws := (clauseCapRoute_draws_arc connectorFixture c ⟨0, hi⟩).1
   dsimp only at draws
   rw [he] at draws
-  refine ⟨?_, draws⟩
-  rw [ThreeOr.capGraph_edges]
-  decide +kernel
+  refine ⟨?_, draws, ?_⟩
+  · rw [ThreeOr.capGraph_edges]
+    decide +kernel
+  · exact directedGraph_count_clause_cap_arc connectorFixture c
+      (u := 0) (v := 2) (by decide +kernel)
 
 -- Repeated literals have distinct clause pins and each has both boundary arcs.
 private example (literal : Fin 3) (exit : Bool) :
+    let c : Fin connectorFixture.length := ⟨0, by decide⟩
     let pin := (ThreeOr.site literal).val + exit.toNat
     ∃ internal, (if exit then (internal, pin) else (pin, internal)) ∈
       (directedGraph connectorFixture).edges ∧
         (exit = false → ∃ route : Route, IsSimple route ∧
           route.head? = (gridVertexPositions connectorFixture)[pin]? ∧
-          route.getLast? = (gridVertexPositions connectorFixture)[internal]?) := by
+          route.getLast? = (gridVertexPositions connectorFixture)[internal]? ∧
+          ClauseSourceRoute connectorFixture c (ThreeOr.site literal) route) := by
   let c : Fin connectorFixture.length := ⟨0, by decide⟩
   obtain ⟨j, i, lane, first, align⟩ := clauseLane_exists connectorFixture c literal
   obtain ⟨_, _, _, _, _, internal, arc, _, _, _⟩ :=
@@ -2226,8 +4333,8 @@ private example (literal : Fin 3) (exit : Bool) :
   have h := clauseSource_draws_arc connectorFixture c (ThreeOr.site literal)
     (y := internal) (by
       simpa only [Bool.toNat_false, Nat.add_zero, Bool.false_eq_true, ite_false] using arc)
-  obtain ⟨route, _, simple, head, last⟩ := h
-  exact ⟨route, simple, by simpa [c] using head, last⟩
+  obtain ⟨route, _, simple, head, last, family⟩ := h
+  exact ⟨route, simple, by simpa [c] using head, last, family⟩
 
 private def firstGapColumn (east : Bool) : Fin (columns connectorFixture) :=
   ⟨if east then 0 else 1, by rw [columns_eq]; cases east <;> decide⟩
@@ -2250,6 +4357,8 @@ private def firstGapRouted (east exit : Bool) : Prop :=
         (if exit then (internal, 29) else (28, internal)) ∈ (directedGraph connectorFixture).edges ∧
         (gridVertexPositions connectorFixture)[if exit then internal else 28]? = route.head? ∧
         (gridVertexPositions connectorFixture)[if exit then 29 else internal]? = route.getLast? ∧
+        (exit = true → realPoint (relayPoint 0 0 false) ∈
+          support (relayTurn 0 3 true) ∩ support route) ∧
         (exit = true → ∃ r : Route, IsOrthogonal r ∧ IsSimple r ∧
           r.head? = (gridVertexPositions connectorFixture)[internal]? ∧
           r.getLast? = (gridVertexPositions connectorFixture)[29]? ∧
@@ -2286,7 +4395,8 @@ private example (east exit : Bool) : firstGapRouted east exit := by
   simp only [rowSum] at start finish
   cases exit
   · exact ⟨arc, by simpa [k, connectorFixture] using start,
-      by simpa [k, connectorFixture] using finish, fun h => by contradiction⟩
+      by simpa [k, connectorFixture] using finish, fun h => by contradiction,
+      fun h => by contradiction⟩
   · let u := (columnPatch connectorFixture j i).instruction.exitOffset port
     have covered := columnTileSource_draws_arc connectorFixture j i before after plan u (y := 29)
       (by
@@ -2295,8 +4405,14 @@ private example (east exit : Bool) : firstGapRouted east exit := by
         simpa [u, connectorFixture] using arc)
     dsimp only at covered
     rw [base] at covered
-    exact ⟨arc, by simpa [k, connectorFixture] using start,
-      by simpa [k, connectorFixture] using finish, fun _ => covered⟩
+    refine ⟨arc, by simpa [k, connectorFixture] using start,
+      by simpa [k, connectorFixture] using finish, fun _ => ?_, fun _ => covered⟩
+    have atTurn := (relayTurn_endpoints 0 3 true).1
+    have atExit : (((columnPatch connectorFixture j i).exitArc port).route ++
+        (relayArm 0 0 false !east).tail).getLast? = some (relayPoint 0 0 false) := by
+      simp [relayArm, List.getLast?_append]
+    exact ⟨Or.inl ⟨_, List.mem_of_head? atTurn, rfl⟩,
+      Or.inl ⟨_, List.mem_of_getLast? atExit, rfl⟩⟩
 
 -- The lowest lane of the final column attaches to the fan at relay labels 64 and 65.
 private example (exit : Bool) :
@@ -2355,14 +4471,36 @@ private example :
     decide)
   exact ⟨lower.1, lower.2.1, lower.2.2, upper.1, upper.2.1, upper.2.2⟩
 
--- One clause has 21 relays. The transfer joins relay 20's exit to the first station's entry.
+-- The last relay exits along the transfer from label 65 to label 66.
 private example :
     (65, 66) ∈ (directedGraph connectorFixture).edges ∧
-      (gridVertexPositions connectorFixture)[65]? = (relayToStations connectorFixture).head? ∧
-      (gridVertexPositions connectorFixture)[66]? =
-        (relayToStations connectorFixture).getLast? := by
-  have transfer := relayToStations_draws_arc connectorFixture (by decide)
-  simpa [relay_count, columns_eq, connectorFixture] using transfer
+      ∃ route : Route, route = relayToStations connectorFixture ∧
+        route.head? = (gridVertexPositions connectorFixture)[65]? ∧
+        route.getLast? = (gridVertexPositions connectorFixture)[66]? := by
+  have count : (relayNames connectorFixture).length = 21 := by
+    rw [relay_count, columns_eq]
+    decide
+  let station : Fin (relayNames connectorFixture).length := ⟨20, count.symm ▸ by decide⟩
+  have columnsCount : columns connectorFixture = 7 := by
+    rw [columns_eq]
+    decide
+  have transfer : (65, 66) ∈ (directedGraph connectorFixture).edges := by
+    simpa [relayToStationsSource, relay_count, columns_eq, connectorFixture] using
+      (relayToStations_draws_arc connectorFixture (by decide)).1
+  obtain ⟨route, _, _, first, last, family⟩ :=
+    relaySource_draws_arc connectorFixture station true (y := 66) transfer
+  refine ⟨transfer, route, ?_, first, last⟩
+  cases family with
+  | bridge j lane near source =>
+      have bound : j.val < 7 := columnsCount ▸ j.isLt
+      change lane + 1 < 3 at near
+      change 20 = j.val * 3 + (if j.val % 2 = 0 then 3 - 1 - (lane + 1) else lane) at source
+      split at source <;> omega
+  | turn j next source =>
+      have bound : j.val + 1 < 7 := columnsCount ▸ next
+      change 21 = (j.val + 1) * 3 at source
+      omega
+  | toStations => rfl
 
 -- The negative station bridges to the spare pair, and the last spare closes the host cycle.
 private example :
@@ -2377,7 +4515,7 @@ private example :
   have bridge : (3, 4) ∈ (directedGraph F).edges := by
     simpa [F, relay_count] using (variableBridge_draws_arc F 0 false (Or.inl (by decide))).1
   have ret : (7, 0) ∈ (directedGraph F).edges := by
-    simpa [F, relay_count] using (hostReturn_draws_arc F).1
+    simpa [F, hostReturnSource, relay_count] using (hostReturn_draws_arc F).1
   obtain ⟨r, _, _, start, finish, bridgeRoute⟩ :=
     signedVariableSource_draws_arc F 0 false true (y := 4)
       (by simpa [F, Numbering.branchNumber_signedVariable, relay_count] using bridge)
@@ -2405,6 +4543,57 @@ private example :
   · intro positive exit
     obtain ⟨u, w, arc, start, finish, _⟩ := complementStationRoute_draws_arc F 0 positive exit
     exact ⟨u, w, arc, start, finish⟩
+
+-- The two exits of the spare pair's complement use different offsets and station labels.
+private example (positive : Bool) :
+    let F : Formula 0 := []
+    let tile := complementPatch F 0
+    let port := complementPort F 0 positive
+    ∃ before after, placedPatches F = before ++ tile :: after ∧
+      let source := 4 + ((before.map PlacedPatch.instruction).map Numbering.added).sum +
+        (if positive then 3 else 4)
+      let target := if positive then 1 else 3
+      (source, target) ∈ (directedGraph F).edges ∧
+        ∃ route : Route, ComplementTileSourceRoute F 0 (tile.instruction.exitOffset port) route ∧
+          route.head? = (gridVertexPositions F)[source]? ∧
+          route.getLast? = (gridVertexPositions F)[target]? := by
+  intro F tile port
+  obtain ⟨before, after, plan, only⟩ := placedPatches_split_complement F 0
+  have program := congrArg (List.map PlacedPatch.instruction) plan
+  rw [placedPatches_instructions, List.map_append, List.map_cons] at program
+  have tag : tile.instruction.port port = (Base.signedVariable 0 positive, false) :=
+    complementPort_tag F 0 positive
+  have away := instructions_avoid (fun q hq => only positive q (List.mem_append_left _ hq))
+  have edge := mem_directedGraph_tile_exit_to_base F _ _ tile.instruction program port
+    (by
+      rw [tag]
+      exact away)
+  dsimp only at edge
+  rw [tag, Numbering.encode_baseSignedVariable_dest] at edge
+  have base : (Numbering.baseNumbering F.length (relayNames F).length 0).size = 4 := by
+    simp [F, Numbering.base_size, relay_count]
+  have source : (tile.instruction.exitOffset port).val = (if positive then 3 else 4) := by
+    cases positive <;> rfl
+  have target : Numbering.branchNumber
+      (Base.signedVariable (m := F.length) (r := (relayNames F).length) (0 : Fin 1) positive) + 1 =
+        (if positive then 1 else 3) := by
+    cases positive <;> simp [F, Numbering.branchNumber_signedVariable, relay_count]
+  rw [target] at edge
+  obtain ⟨route, _, _, start, finish, family⟩ :=
+    complementTileSource_draws_arc F 0 before after plan (tile.instruction.exitOffset port) edge
+  exact ⟨before, after, plan, by simpa only [base, source] using edge,
+    route, family, by simpa only [base, source] using start, finish⟩
+
+-- Whole-graph coverage admits the empty formula's final spare exit back to label zero.
+private example :
+    let F : Formula 0 := []
+    ∃ route : Route, GridSourceRoute F 3 route ∧
+      route.head? = (gridVertexPositions F)[3]? ∧ route.getLast? = (gridVertexPositions F)[0]? := by
+  intro F
+  have edge : (3, 0) ∈ (directedGraph F).edges := by
+    simpa [F, hostReturnSource, relay_count] using (hostReturn_draws_arc F).1
+  obtain ⟨route, _, _, start, finish, kind⟩ := gridSource_draws_arc F edge
+  exact ⟨route, kind, start, finish⟩
 
 -- For an empty formula the signed spare station uses both the rail and its complement.
 private example (positive : Bool) :
@@ -2484,10 +4673,26 @@ private example :
     let c : Fin (grouped F).length := ⟨2, by decide⟩
     let r := fanTileLinkRoute F b c
     IsSimple r ∧ Disjoint (support (fanTileLinkRoute F a b)) (support r) ∧
-      ∃ u v, (u, v) ∈ (directedGraph F).edges ∧
-        (gridVertexPositions F)[u]? = r.head? ∧ (gridVertexPositions F)[v]? = r.getLast? := by
+      ∃ before after, placedPatches F = (before ++ [fanPatch F c]) ++ fanPatch F b :: after ∧
+        let num := Numbering.baseNumbering F.length (relayNames F).length 1
+        let addedBefore := (before.map PlacedPatch.instruction).map Numbering.added
+        let u := num.size + (addedBefore ++ [8]).sum + 4
+        let v := num.size + addedBefore.sum + 7
+        (u, v) ∈ (directedGraph F).edges ∧
+          ∃ route : Route,
+            FanTileSourceRoute F b ((fanPatch F b).instruction.exitOffset (fanVariablePort F b))
+              route ∧ route.head? = (gridVertexPositions F)[u]? ∧
+                route.getLast? = (gridVertexPositions F)[v]? := by
   intro F a b c r
-  exact ⟨(fanTileLinkRoute_valid F b c rfl).2.2.2, fanTileLinkRoute_disjoint F rfl rfl (by decide),
-    fanTileLinkRoute_draws_arc F b c rfl rfl⟩
+  obtain ⟨before, after, plan, edge, _, _⟩ := fanTileLinkRoute_draws_arc F b c rfl rfl
+  have arc := fanTileSource_draws_arc F b (before ++ [fanPatch F c]) after plan
+    ((fanPatch F b).instruction.exitOffset (fanVariablePort F b))
+    (by simpa only [List.map_append, List.map_cons, List.map_nil] using edge)
+  obtain ⟨route, _, _, start, finish, family⟩ := arc
+  refine ⟨(fanTileLinkRoute_valid F b c rfl).2.2.2, fanTileLinkRoute_disjoint F rfl rfl (by decide),
+    before, after, plan, edge, route, family, ?_, finish⟩
+  have width : Numbering.added (fanPatch F c).instruction = 8 := rfl
+  have port : ((fanPatch F b).instruction.exitOffset (fanVariablePort F b)).val = 4 := rfl
+  simpa only [List.map_append, List.map_cons, List.map_nil, width, port] using start
 
 end Cslib.Complexity.Plesnik.Layout

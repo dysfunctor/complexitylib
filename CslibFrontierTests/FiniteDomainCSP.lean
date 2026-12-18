@@ -34,6 +34,16 @@ open SubexponentialSAT
 
 namespace CslibFrontierTests.FiniteCSP
 
+private def requiresTrue : CSP Unit ℕ := [⟨(), [0]⟩]
+
+private def trueSem (_ : Unit) (xs : List Bool) : Bool := xs == [true]
+
+example : requiresTrue.modelCountOn trueSem ∅ (fun _ => false) = 0 := by decide
+example : requiresTrue.modelCountOn trueSem ∅ (fun _ => true) = 1 := by decide
+example : requiresTrue.modelCountOn trueSem {0} (fun _ => false) =
+    requiresTrue.modelCountOn trueSem {0} (fun _ => true) :=
+  CSP.modelCountOn_eq_of_coverage _ _ (by decide) _ _
+
 -- Bit width computation
 example : CSP.bitWidth 1 = 1 := by decide
 example : CSP.bitWidth 2 = 1 := by decide
@@ -136,7 +146,7 @@ example :
 -- Native declared-variable exact counting on `Fin 3` (graph 3-coloring)
 example :
     ∃ (count : DeclaredCSP Unit → ℕ) (T S : DeclaredCSP Unit → ℕ) (A c e a b_space : ℕ),
-      ComputableInO count (encDeclaredCSP encUnit) encNat T S ∧
+      ComputableInOWithOutput count (encDeclaredCSP encUnit) encNat T S ∧
       (∀ x, count x = if CSP.validDeclaredCSP 2 x.numVars x.formula then
         x.formula.modelCountOn (semNeq 3) (Finset.range x.numVars) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.numVars) *
@@ -147,7 +157,7 @@ example :
 -- Native occurring-variable exact counting on `Fin 3`
 example :
     ∃ (count : CSP Unit ℕ → ℕ) (T S : CSP Unit ℕ → ℕ) (A c e a b_space : ℕ),
-      ComputableInO count (encCSP encUnit encNat) encNat T S ∧
+      ComputableInOWithOutput count (encCSP encUnit encNat) encNat T S ∧
       (∀ F : CSP Unit ℕ, (∀ c ∈ F, c.scope.length ≤ 2) → count F = F.modelCount (semNeq 3)) ∧
       (∀ F : CSP Unit ℕ, (T F : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale F.numVars) *
         (((encCSP encUnit encNat F).length : ℝ) + 1) ^ e) + c) ∧

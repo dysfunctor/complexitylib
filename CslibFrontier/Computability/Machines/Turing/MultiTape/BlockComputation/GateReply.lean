@@ -26,7 +26,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.GateReply
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace Cslib.TreeEval.Ary.Packed
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput Cslib.TreeEval.Ary.Packed
 open scoped RawController ImplicitPath InitialVector QueryGate Interpolation GateVector
   NormalizePoint
 
@@ -88,10 +88,10 @@ variable [Finite Q]
   encSum RawController.encReply (GateVector.encState (k := k) (Q := Q))
 
 /-- Preparing the actual point and resolved interval uses native linear local space. -/
-theorem prepare_inSpace : ComputableInSpace (prepare k) encArgs GateVector.encParams
+theorem prepare_inSpace : ComputableInSpaceWithOutput (prepare k) encArgs GateVector.encParams
     (fun a => (encArgs a).length) := by
   have := ImplicitPath.walk_inSpace k
-  have : ComputableInSpace (fun a : Args =>
+  have : ComputableInSpaceWithOutput (fun a : Args =>
       NormalizePoint.normalize a.params.gate.grid.modulus a.params.gate.point)
       encArgs (encList encNat) (fun a => (encArgs a).length) :=
     budget_comp_linear (f := fun a : Args => ⟨a.params.gate.grid.modulus, a.params.gate.point⟩)
@@ -100,7 +100,7 @@ theorem prepare_inSpace : ComputableInSpace (prepare k) encArgs GateVector.encPa
 
 /-- Dispatch and paid source construction use the actual encoded arguments. -/
 theorem initial_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (initial M e) encArgs encState (fun a => (encArgs a).length) := by
+    ComputableInSpaceWithOutput (initial M e) encArgs encState (fun a => (encArgs a).length) := by
   have := ImplicitNode.classify_inSpace k
   have := ImplicitPath.walk_inSpace k
   have := InitialVector.values_inSpace M e
@@ -109,7 +109,7 @@ theorem initial_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
   space [initial, encState]
 
 /-- Reading a reply retains the existing raw-controller encoding. -/
-theorem answer_inSpace : ComputableInSpace (answer (k := k) (Q := Q)) encState
+theorem answer_inSpace : ComputableInSpaceWithOutput (answer (k := k) (Q := Q)) encState
     RawController.encReply (fun a => (encState a).length) := by
   space [answer, encState]
 

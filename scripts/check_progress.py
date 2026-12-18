@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import os
 import selectors
+import stat
 import subprocess
 import sys
 import threading
@@ -29,9 +30,14 @@ def _selectable_fd(stream) -> int | None:
         return None
     try:
         fd = stream.fileno()
+        if not isinstance(fd, int) or fd < 0:
+            return None
+        # kqueue accepts regular files but may never report a final read at EOF.
+        if stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
     except (AttributeError, OSError, ValueError, io.UnsupportedOperation):
         return None
-    return fd if isinstance(fd, int) and fd >= 0 else None
+    return fd
 
 
 def _stream_with_deadline(child, command, *, log: BinaryIO, progress: TextIO,

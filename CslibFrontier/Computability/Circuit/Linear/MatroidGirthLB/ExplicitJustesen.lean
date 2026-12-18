@@ -13,18 +13,7 @@ public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.ColumnSupportMatrix
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.CardEmbedding
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sum
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dimension.Finite
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.Matrix.ToLin
-import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -276,12 +265,13 @@ private lemma card_eval_eq_zero_le_natDegree {F : Type*} [Field F] [DecidableEq 
 
 /-- **Square `F₂` Punctured-Justesen Girth Bound:** For every `j ≥ 25`, setting
 `n = 15 * j * 2^(3*j - 3)`, there exists a square binary matrix `M ∈ F₂^{n × n}` with
-`g(M_M) ≥ (7 / 600) * n`. The witness is a punctured Justesen code built through
-`Classical.choice`; explicitness (a computable construction) is not certified (#13376). -/
+`g(M_M) ≥ (7 / 600) * n` (and finite girth, since `n > 0`). The witness is a punctured Justesen
+code built through `Classical.choice`; explicitness (a computable construction) is not certified
+(#13376). -/
 theorem exists_punctured_justesen_girth {j : ℕ} (hj : 25 ≤ j) :
     let n := 15 * j * 2 ^ (3 * j - 3)
     ∃ M : Matrix (Fin n) (Fin n) (ZMod 2),
-      (7 * (n : ℝ)) / 600 ≤ (matroidGirth M : ℝ) := by
+      (7 * (n : ℝ)) / 600 ≤ ((matroidGirth M).toNat : ℝ) := by
   classical
   dsimp only
   set k : ℕ := 3 * j
@@ -574,10 +564,8 @@ theorem exists_punctured_justesen_girth {j : ℕ} (hj : 25 ≤ j) :
       _ = 600 * (hammingWeight x + hammingWeight (T x)) := by ring
   obtain ⟨x_min, hx_ne, hx_eq⟩ :=
     matroidGirth_mem_of_pos (Nat.mul_pos (by omega) (Nat.two_pow_pos _)) M
-  have hg_R : (7 : ℝ) * (n : ℝ) ≤ 600 * (matroidGirth M : ℝ) := by
-    exact_mod_cast (hx_eq ▸ hwt_lower x_min hx_ne : 7 * n ≤ 600 * matroidGirth M)
-  rw [div_le_iff₀ (by norm_num), mul_comm (matroidGirth M : ℝ)]
-  exact hg_R
+  rw [div_le_iff₀ (by norm_num), ← hx_eq, ENat.toNat_natCast, mul_comm _ (600 : ℝ)]
+  exact_mod_cast hwt_lower x_min hx_ne
 
 end Cslib.Circuits.Linear.MatroidGirthLB
 

@@ -382,11 +382,12 @@ example :
   norm_num at hrel
   exact hrel
 
-/-- `ComputableInO` search complexity certificates for small-bias shifts and end-to-end M20 parity
+/-- `ComputableInOWithOutput` search complexity certificates for small-bias shifts and end-to-end
+M20 parity
 tests are nonvacuous. -/
 example :
     (∃ eT eS : ℕ,
-      Turing.MultiTapeTM.ComputableInO
+      Turing.MultiTapeTM.ComputableInOWithOutput
         (fun q : TannerSearch.SmallBiasCeilParams =>
           TannerSearch.findSmallBiasShiftsCeil q.r q.p q.q)
         TannerSearch.encSmallBiasCeilParams
@@ -396,7 +397,7 @@ example :
             ((TannerSearch.encSmallBiasCeilParams q).length + 1) ^ eT)
         (fun q => ((TannerSearch.encSmallBiasCeilParams q).length + 1) ^ eS)) ∧
     (∃ e : ℕ,
-      Turing.MultiTapeTM.ComputableInO
+      Turing.MultiTapeTM.ComputableInOWithOutput
         (fun q : TannerSearch.TannerParityParams =>
           TannerSearch.tannerParityTestsWithBound q.maxVerts q.m q.r q.d q.c q.h q.p q.q)
         TannerSearch.encTannerParityParams

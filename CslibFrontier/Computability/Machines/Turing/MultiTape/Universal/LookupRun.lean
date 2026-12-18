@@ -113,20 +113,20 @@ variable {encP : π ↪ List Bool}
 the space `SL`, a step is computable within the time `lookStepTime`, up to a constant, in the
 length of the arguments as well. -/
 theorem lookStep_inO {TL SL : π × ℕ → ℕ}
-    (hlook : ComputableInO look (encProd encP encNat) eSym TL SL) :
-    ComputableInO (fun q : π × (SCfg × List ℕ) => lookStep d look q.1 q.2)
+    (hlook : ComputableInOWithOutput look (encProd encP encNat) eSym TL SL) :
+    ComputableInOWithOutput (fun q : π × (SCfg × List ℕ) => lookStep d look q.1 q.2)
       (encProd encP (encProd eCfg (encList encUnary))) (encProd eCfg (encList encUnary))
       (fun q => (encProd encP (encProd eCfg (encList encUnary)) q).length +
         lookStepTime d look TL SL q)
       (fun q => (encProd encP (encProd eCfg (encList encUnary)) q).length +
         lookStepTime d look TL SL q) := by
-  have hp := ComputableInO.fst encP (encProd eCfg (encList encUnary))
-  have hsnd := ComputableInO.snd encP (encProd eCfg (encList encUnary))
+  have hp := ComputableInOWithOutput.fst encP (encProd eCfg (encList encUnary))
+  have hsnd := ComputableInOWithOutput.snd encP (encProd eCfg (encList encUnary))
   have hcfg := hsnd.fst'
   have hpos := (hcfg.of_enc_eq (encC := eCfgFields)
     (g := fun q : π × (SCfg × List ℕ) => (q.2.1.state, q.2.1.inputPos, q.2.1.workTapes))
     fun _ => rfl).snd'.fst'
-  have hsw := stepWith_inO.comp' (((ComputableInO.const
+  have hsw := stepWith_inO.comp' (((ComputableInOWithOutput.const
     (encIn := encProd encP (encProd eCfg (encList encUnary))) (encMid := eDesc) d).prod hcfg).prod
     (hlook.comp' (hp.prod hpos)))
   refine (hsw.fst'.prod (hsnd.snd'.listAppend' hsw.snd'.optionToList')).mono 16
@@ -158,7 +158,7 @@ within `B` bits, the run is computable within the arguments and, for every step,
 square of the length of the counter. -/
 theorem lookRun_inO [Inhabited π] {R B : π × (SCfg × List ℕ) × List Bool → ℕ}
     {TL' SL' : π × ℕ → ℕ}
-    (hlook : ComputableInO look (encProd encP encNat) eSym TL' SL')
+    (hlook : ComputableInOWithOutput look (encProd encP encNat) eSym TL' SL')
     (hR : ∀ q k,
       let (p, c, w) := q
       k ≤ ofBits w → lookStepTime d look TL' SL' (p, (lookStep d look p)^[k] c) ≤ R q)
@@ -167,21 +167,23 @@ theorem lookRun_inO [Inhabited π] {R B : π × (SCfg × List ℕ) × List Bool 
       k ≤ ofBits w →
         (encProd encP (encProd eCfg (encList encUnary))
           (p, (lookStep d look p)^[k] c)).length ≤ B q) :
-    ComputableInO (lookRun d look)
+    ComputableInOWithOutput (lookRun d look)
       (encProd encP (encProd (encProd eCfg (encList encUnary)) encBits))
       (encProd eCfg (encList encUnary))
       (fun q => (encProd encP (encProd (encProd eCfg (encList encUnary)) encBits) q).length +
         (ofBits q.2.2 + 1) * (R q + B q + (q.2.2.length + 1) ^ 2))
       (fun q => (encProd encP (encProd (encProd eCfg (encList encUnary)) encBits) q).length +
         R q + B q) := by
-  have hsnd := ComputableInO.snd encP (encProd (encProd eCfg (encList encUnary)) encBits)
-  have hn := ComputableInO.bitsToNat.comp' hsnd.snd'
-  have hinit := (ComputableInO.fst encP (encProd (encProd eCfg (encList encUnary)) encBits)).prod
+  have hsnd := ComputableInOWithOutput.snd encP (encProd (encProd eCfg (encList encUnary)) encBits)
+  have hn := ComputableInOWithOutput.bitsToNat.comp' hsnd.snd'
+  have hinit :=
+    (ComputableInOWithOutput.fst encP (encProd (encProd eCfg (encList encUnary)) encBits)).prod
     hsnd.fst'
-  have hstep := (ComputableInO.fst encP (encProd eCfg (encList encUnary))).prod
+  have hstep := (ComputableInOWithOutput.fst encP (encProd eCfg (encList encUnary))).prod
     (lookStep_inO d look hlook)
   have hit := by
-    refine ComputableInO.iterate (n := fun q : π × (SCfg × List ℕ) × List Bool => ofBits q.2.2)
+    refine ComputableInOWithOutput.iterate
+      (n := fun q : π × (SCfg × List ℕ) × List Bool => ofBits q.2.2)
       (init := fun q => (q.1, q.2.1)) (step := fun s => (s.1, lookStep d look s.1 s.2))
       (R := fun q => 2 * B q + R q) (Q := fun q => 2 * B q + R q) (B := B) hn hinit hstep
       ?_ ?_ (fun q k hk => iterate_step_eq d look q.1 q.2.1 k ▸ hB q k hk)

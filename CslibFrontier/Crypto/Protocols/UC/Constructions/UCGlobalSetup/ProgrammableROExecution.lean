@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ProgrammableRO
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -59,36 +60,23 @@ theorem Covered.commit {t : Sid} {k : ℕ} {s : State Sid V}
     (h : Covered t k s) (w : Writes V) :
     Covered t (k + w.length) (ProgrammableRO.commit t w s) := by
   obtain ⟨xs, len, tracks⟩ := h
-  refine ⟨xs ++ w.keys, by simpa [List.keys] using len, ?_⟩
-  intro x hx
+  refine ⟨xs ++ w.keys, by simpa [List.keys] using len, fun x hx => ?_⟩
   rw [List.mem_append]
   by_cases hw : x ∈ w.keys
   · exact Or.inr hw
-  · exact Or.inl (tracks x (by
-      simpa [ProgrammableRO.commit, patch_apply, List.dlookup_eq_none.mpr hw] using hx))
+  · exact Or.inl (tracks x (by simpa [List.dlookup_eq_none.mpr hw] using hx))
 
 variable [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)]
 
 private theorem covered_read {t u : Sid} (x : X) {k : Nat} {s : State Sid V}
     (hs : Covered t k s) (v : V x) (s' : State Sid V)
     (hh : (v, s') ∈ (read u x s).eval.support) : Covered t (k + 1) s' := by
-  obtain ⟨xs, len, tracks⟩ := hs
-  cases hcell : s.cells u x with
-  | some old =>
-    have eq : v = old ∧ s' = s := by simpa [read, hcell] using hh
-    rw [eq.2]
-    exact ⟨xs, by omega, tracks⟩
-  | none =>
-    simp only [read, hcell, ProbComp.eval_map, PMF.mem_support_map_iff] at hh
-    obtain ⟨v', _, eq⟩ := hh
-    cases eq
-    refine ⟨x :: xs, by simpa using len, ?_⟩
-    intro y hy
-    rcases eq_or_ne t u with rfl | htu
-    · rcases eq_or_ne y x with rfl | hyx
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (tracks y (by simpa [Function.update_of_ne hyx] using hy))
-    · exact List.mem_cons_of_mem _ (tracks y (by simpa [Function.update_of_ne htu] using hy))
+  rcases mem_support_read_eval hh with ⟨_, rfl⟩ | ⟨_, rfl⟩
+  · exact covered_mono hs (Nat.le_succ _)
+  · rcases eq_or_ne t u with rfl | htu
+    · exact hs.commit [⟨x, v⟩]
+    · obtain ⟨xs, len, tracks⟩ := hs
+      exact ⟨xs, by grind, fun y hy => tracks y (by simpa [Function.update_of_ne htu] using hy)⟩
 
 /-- All origins except the target functionality. This includes other functionalities
 and even corrupted parties with this same session identifier. -/
@@ -101,6 +89,20 @@ and even corrupted parties with this same session identifier. -/
       StateT (State Sid V) PMF (Inside (others n t) (Reply Sid V) q) :=
   fun q s => Machine.closeEval (((resource n Sid V κ).handle (install (others n t) q)).run s)
 
+/-- Handling a `.read` query through `kernel` evaluates `read u x s`. -/
+@[simp, scoped grind =, uc_norm]
+theorem kernel_read (n : ℕ) (t : Sid) (V : X → Type) [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)]
+    (κ : ℕ) (c : ↥(others n t)) (u : Sid) (x : X) (s : State Sid V) :
+    kernel n t V κ (c, .read u x) s = (read u x s).eval := by
+  uc_norm [kernel, install]
+
+/-- Handling a `.program` query through `kernel` returns `PMF.pure (program c.val w s)`. -/
+@[simp, scoped grind =, uc_norm]
+theorem kernel_program (n : ℕ) (t : Sid) (V : X → Type) [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)]
+    (κ : ℕ) (c : ↥(others n t)) (w : Writes V) (s : State Sid V) :
+    kernel n t V κ (c, .program w) s = PMF.pure (program c.val w s) := by
+  uc_norm [kernel, install]
+
 /-- A client can adaptively read the target and program other sessions. Each external
 call accounts for at most one new target address, independently of the batch sizes. -/
 theorem Covered.run {α : Type} {t : Sid} {k : ℕ} {s₀ : State Sid V}
@@ -110,24 +112,20 @@ theorem Covered.run {α : Type} {t : Sid} {k : ℕ} {s₀ : State Sid V}
     (hs : (out, s) ∈ (ProbOracleComp.runWith (kernel n t V κ) client s₀).support) :
     Covered t (k + q) s := by
   have pre : q ≤ q ∧ Covered t (k + (q - q)) s₀ := ⟨le_rfl, by simpa using h₀⟩
-  erw [ProbOracleComp.runWith_eq_run_interpret] at hs
+  uc_norm [ProbOracleComp.runWith_eq_run_interpret] at hs
   suffices h : 0 ≤ q ∧ Covered t (k + (q - 0)) s by simpa using h.2
   apply ProbOracleComp.IsQueryBounded.run_interpret_invariant (kernel n t V κ)
     (fun rem st => rem ≤ q ∧ Covered t (k + (q - rem)) st) ?_ ?_ budget pre out s hs
-  · intro r st h
-    exact ⟨by omega, covered_mono h.2 (by omega)⟩
+  · exact fun r st h => ⟨by grind, covered_mono h.2 (by grind)⟩
   · rintro rem ⟨c, ⟨u, x⟩ | w⟩ st ⟨hr, h⟩ ans st' hsupport
-    · change (ans, st') ∈ (Machine.closeEval (ProbOracleComp.sample (read u x st))).support
-        at hsupport
-      rw [Machine.closeEval_sample] at hsupport
-      exact ⟨by omega, covered_mono (covered_read x h ans st' hsupport) (by omega)⟩
-    · change (ans, st') ∈ (PMF.pure (program c.val w st)).support at hsupport
-      erw [PMF.support_pure, Set.mem_singleton_iff] at hsupport
-      rw [show st' = _ from congrArg Prod.snd hsupport]
-      have other := program_other c.val w st (t := t) c.property
+    · simp only [kernel_read] at hsupport
+      exact ⟨by grind, covered_mono (covered_read x h ans st' hsupport) (by grind)⟩
+    · rw [kernel_program] at hsupport
+      have hst : st' = (program c.val w st).2 :=
+        congrArg Prod.snd (Set.mem_singleton_iff.mp (PMF.support_pure _ ▸ hsupport))
       obtain ⟨xs, len, tracks⟩ := h
-      exact ⟨by omega, xs, by omega,
-        fun x hx => tracks x (by rwa [other] at hx)⟩
+      exact ⟨by grind, xs, by grind,
+        fun x hx => tracks x (by rwa [hst, program_other c.val w st c.property] at hx)⟩
 
 /-- Starting from the empty cache, the query budget covers every target address in the
 resulting state. The client has no target controller access. -/
@@ -136,7 +134,7 @@ theorem covered_prefix {α : Type} (t : Sid) (κ q : ℕ)
     (budget : ProbOracleComp.IsQueryBounded client q) (out : α) (s : State Sid V)
     (hs : (out, s) ∈ (ProbOracleComp.runWith (kernel n t V κ) client empty).support) :
     Covered t q s := by
-  have h : Covered t 0 (empty : State Sid V) := ⟨[], le_rfl, fun _ hx => by simp [empty] at hx⟩
+  have h : Covered t 0 (empty : State Sid V) := ⟨[], le_rfl, fun _ hx => by simp at hx⟩
   simpa using h.run κ q client budget out s hs
 
 /-- Any adaptive continuation without the target controller preserves previously cached
@@ -150,31 +148,15 @@ theorem preserves_cached {α : Type} (t : Sid) (κ : ℕ)
     (fun st => ∀ x v, s.cells t x = some v → st.cells t x = some v) ?_ client s
     (fun _ _ h => h) a s' hs
   rintro ⟨c, ⟨u, x⟩ | w⟩ st h y r hr
-  · change V x at y
-    change State Sid V at r st
-    change (y, r) ∈ (Machine.closeEval (ProbOracleComp.sample (read u x st))).support at hr
-    rw [Machine.closeEval_sample] at hr
-    cases hit : st.cells u x with
-    | some v =>
-      have eq : y = v ∧ r = st := by simpa [read, hit] using hr
-      exact eq.2.symm ▸ h
-    | none =>
-      simp only [read, hit, ProbComp.eval_map, PMF.mem_support_map_iff] at hr
-      obtain ⟨_, _, he⟩ := hr
-      cases he
-      intro z v hv
-      rcases eq_or_ne t u with rfl | htu
-      · have hzx : z ≠ x := by
-          rintro rfl
-          have bad := hit.symm.trans (h _ _ hv)
-          contradiction
-        simpa only [Function.update_self, Function.update_of_ne hzx] using h z v hv
-      · simpa only [Function.update_of_ne htu] using h z v hv
-  · change (y, r) ∈ (PMF.pure (program c.val w st)).support at hr
-    erw [PMF.support_pure, Set.mem_singleton_iff] at hr
-    rw [show r = _ from congrArg Prod.snd hr]
-    rw [program_other c.val w st c.property]
-    exact h
+  · rw [kernel_read] at hr
+    intro z v hv
+    exact (cells_eq_of_mem_support_read_eval hr (by simp [h z v hv])).trans (h z v hv)
+  · rw [kernel_program] at hr
+    have hst : r = (program c.val w st).2 :=
+      congrArg Prod.snd (Set.mem_singleton_iff.mp (PMF.support_pure _ ▸ hr))
+    intro z v hv
+    rw [hst, program_other c.val w st c.property]
+    exact h z v hv
 
 variable {In Out NQ NR AQ AR : Type} {D : Set (Position Sid n)} {t : Sid}
 
@@ -234,35 +216,41 @@ theorem globalExec_eq :
       (bindTarget (B := Stamped (Position Sid n) (Reply Sid V)) (inside D) (reserve t π))
       (routeAccess A) C (bindEnv (install (outside D Position.party C)) Z) κ z).eval =
       (ProbOracleComp.runWith (kernel n t V κ) (realClient ht π A C Z κ z) empty).map Prod.fst := by
-  let B := Reply Sid V
-  let R := Stamped (Position Sid n) B
-  let O := Inside (others n t) B
-  let adv := bindAdv (n := n) (B := O) (Prod.map (Set.inclusion (access_subset_others D t C)) id)
-    (fun k _ => A k C)
-  let env := bindEnv (B := O) (Prod.map (Set.inclusion (outside_subset_others ht C)) id) Z
-  let proto := bindTarget (B := O) (realPort D t) π
+  let R := Stamped (Position Sid n) (Reply Sid V)
   let f := install (others n t) (Q := Request Sid V)
-  have frozen : GlobalExec (resource n Sid V)
-      (bindTarget (B := R) (inside D) (reserve t π)) (routeAccess A) C
-      (bindEnv (install (outside D Position.party C)) Z) κ z =
-      GlobalExec (resource n Sid V) (bindTarget (B := R) f proto)
-        (bindAdv (B := R) f adv) C (bindEnv f env) κ z := by
-    unfold adv env reserve proto
-    erw [bindTarget_comp, bindTarget_comp, bindAdv_comp, bindEnv_comp]
-    rfl
-  rw [frozen, gExec_eq_gExec_dummy]
-  erw [gAbsorbAdversary_bind (B := R) f C adv env, gExec_dummyAdversary,
-    Machine.eval_run_eq_bind_closeEval]
-  have h : (resource n Sid V κ).init.eval = PMF.pure empty := rfl
-  erw [h, PMF.pure_bind]
-  have he := link_bindTarget (B := R) f proto C κ (gAbsorbAdversary C adv env κ z)
-  erw [he, Machine.closeEval_runFrom, ProbOracleComp.runWith_simulate]
-  simp only [show ∀ q : ↥(others n t) × Request Sid V,
-    ProbOracleComp.runWith (fun a s => Machine.closeEval
-      (((resource n Sid V κ).handle a).run s))
-        (ProbOracleComp.query (spec := R) (f q)) = kernel n t V κ q from
-    fun q => funext fun _ => ProbOracleComp.runWith_query _ _ _]
-  rfl
+  let adv := bindAdv (n := n) (B := fun x => R (f x))
+    (Prod.map (Set.inclusion (access_subset_others D t C)) id) (fun k _ => A k C)
+  let env := bindEnv (B := fun x => R (f x))
+    (Prod.map (Set.inclusion (outside_subset_others ht C)) id) Z
+  let proto := bindTarget (B := fun x => R (f x)) (realPort D t) π
+  have hproto : bindTarget (B := R) (inside D) (reserve t π) = bindTarget (B := R) f proto :=
+    (bindTarget_comp (B := R) (inside D) (Prod.map (Set.inclusion Set.sdiff_subset) id) π).trans
+      (bindTarget_comp (B := R) f (realPort D t) π).symm
+  have hadv : routeAccess.atSet A C = bindAdv (B := R) f adv :=
+    (bindAdv_comp (D := R) f (Prod.map (Set.inclusion (access_subset_others D t C)) id)
+      (fun k _ => A k C)).symm
+  have henv : bindEnv (B := R) (install (outside D Position.party C)) Z = bindEnv (B := R) f env :=
+    (bindEnv_comp (B := R) f (Prod.map (Set.inclusion (outside_subset_others ht C)) id) Z).symm
+  let client : ProbOracleComp (fun q => R (f q)) Bool := realClient ht π A C Z κ z
+  have hExec : GlobalExec (resource n Sid V) (bindTarget (B := R) (inside D) (reserve t π))
+      (routeAccess A) C (bindEnv (install (outside D Position.party C)) Z) κ z =
+      (resource n Sid V κ).run
+        (ProbOracleComp.simulate (fun q => ProbOracleComp.query (spec := R) (f q)) client) := by
+    change GlobalExec (resource n Sid V) _ (routeAccess.atSet A C) C _ κ z = _
+    rw [hproto, hadv, henv, gExec_eq_gExec_dummy, gAbsorbAdversary_bind (B := R) f C adv env,
+      gExec_dummyAdversary]
+    exact congrArg (resource n Sid V κ).run
+      (link_bindTarget (B := R) f proto C κ (gAbsorbAdversary C adv env κ z))
+  have hrun : Machine.closeEval ((resource n Sid V κ).runFrom
+      (ProbOracleComp.simulate (fun q => ProbOracleComp.query (spec := R) (f q)) client) empty) =
+      ProbOracleComp.runWith (kernel n t V κ) client empty :=
+    ((Machine.closeEval_runFrom (resource n Sid V κ) _ empty).trans
+      (ProbOracleComp.runWith_simulate _ _ client empty)).trans
+      (congrFun (congrFun (congrArg
+        (fun h => @ProbOracleComp.runWith _ (fun q => R (f q)) _ _ h)
+        (funext fun q => funext fun _ => ProbOracleComp.runWith_query _ _ _)) client) empty)
+  exact (congrArg ProbComp.eval hExec).trans ((resource_eval_run κ _).trans
+    (congrArg (PMF.map Prod.fst) hrun))
 
 omit [DecidableEq Sid] [DecidableEq X] [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)] in
 /-- Explicit concrete total-call bound on `realClient` under component call budgets. -/
@@ -279,7 +267,7 @@ theorem realClient_isQueryBounded {qπ qA qZ : ℕ}
   have hp := bindTarget_isBounded (B := O) (π := π) (realPort D t) hπ
   have hpc := gAbsorbAdversary_isBounded_at C ha hz
   have hpr := isBounded_shareRight ((isBounded_routeCorrupt C hp).mono (Nat.le_succ _))
-  exact (Machine.isQueryBounded_link hpr hpc).mono (le_of_eq (by dsimp [ucAbsorbBound]))
+  exact Machine.isQueryBounded_link hpr hpc
 
 /-- In the joint execution of `globalExec_eq`, the component call bounds limit the
 number of cached target addresses. The activation bounds

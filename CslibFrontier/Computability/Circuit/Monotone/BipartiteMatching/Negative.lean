@@ -17,7 +17,6 @@ import Mathlib.Data.Finset.Sum
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
-import CslibFrontier.Tactic.LRATTauto
 
 /-!
 # Negative errors of matching approximators

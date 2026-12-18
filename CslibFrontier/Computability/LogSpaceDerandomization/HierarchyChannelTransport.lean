@@ -30,7 +30,8 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {V A B R T : Type*} [Fintype V] [Fintype A] [Nonempty A]
   [Fintype B] [Nonempty B] [Fintype R] [DecidableEq R] [Fintype T] [DecidableEq T]
@@ -158,4 +159,4 @@ theorem residual_pi :
   simp only [residual_eq, correction_pi]
 
 end HierarchyParams
-end Matrix
+end Cslib.LogSpaceDerandomization

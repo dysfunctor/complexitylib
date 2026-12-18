@@ -1006,7 +1006,7 @@ via `BooleanFold.clock` in linear time and space. -/
       (fun (((n, _), sys) :
           (ℕ × Option (List (List (List ℕ)))) × List (List (List ℕ))) => (n, sys))
       (encProd encInner encSys) (encProd encUnary encSys) :=
-    ((NativeCertificate.linear (ComputableInO.fst encInner encSys)).fst).prod
+    ((NativeCertificate.linear (ComputableInOWithOutput.fst encInner encSys)).fst).prod
       (NativeCertificate.payload encInner encSys)
   let innerCert : NativeCertificate
       (fun q : ℕ × Option (List (List (List ℕ))) =>
@@ -1089,7 +1089,8 @@ theorem dimCert_isPolynomial : dimCert.IsPolynomial :=
     NativeCertificate (fun inp : BranchInput => BranchAcc.mk inp 0)
       encBranchInput encBranchAcc :=
   ((NativeCertificate.linear
-      (ComputableInO.of_eq (encIn := encBranchInput) (encMid := encBranchInput) fun _ => rfl)).prod
+      (ComputableInOWithOutput.of_eq (encIn := encBranchInput) (encMid := encBranchInput) fun _ =>
+        rfl)).prod
       (NativeCertificate.const 0)).post
     encBranchAcc_mk_deg.inO_one
 private noncomputable def prepVisitCert := NativeCertificate.ofPolyTime
@@ -1339,7 +1340,7 @@ private theorem branch_step_bounds {solver : ℕ → List (List (List ℕ)) → 
     dsimp only [visitOverhead, prepareStepCert, binaryAddCert]
     omega
 
-/-- **Space-efficient streaming `ComputableInO` bound for `streamBranches`** (§5.5 of
+/-- **Space-efficient streaming `ComputableInOWithOutput` bound for `streamBranches`** (§5.5 of
 [OpenAI2026ETH]): for fixed `solver` bounded by `2 ^ n'` with time `≤ R_solver` and space
 `≤ Q_solver` on `.reduced` branches, runs in time `O(stepOverhead |inp| + (2 ^ |S| + 1) *
 (stepOverhead |inp| + R_solver inp))` and workspace `O(stepOverhead |inp| + Q_solver inp)`. -/
@@ -1362,7 +1363,7 @@ theorem streamBranches_computableInO {solver : ℕ → List (List (List ℕ)) �
       prepareBranch inp.numVars inp.vars (lowBits inp.vars.length idx) inp.system =
         .reduced n' sys' →
       csolver.space (n', sys') ≤ Q_solver inp) :
-    ComputableInO (streamBranches solver)
+    ComputableInOWithOutput (streamBranches solver)
       encBranchInput (BooleanFold.encStreamState encBranchAcc)
       (fun inp =>
         stepOverhead (encBranchInput inp).length +
@@ -1407,7 +1408,7 @@ theorem streamBranches_computableInO {solver : ℕ → List (List (List ℕ)) �
       Function.comp_apply, hcs, hclk]
     dsimp only [stepOverhead, L] at hdS ⊢; omega
 
-/-- **Space-efficient streaming `ComputableInO` bound for `countByBranching`** (§5.5 of
+/-- **Space-efficient streaming `ComputableInOWithOutput` bound for `countByBranching`** (§5.5 of
 [OpenAI2026ETH]): for fixed `solver` bounded by `2 ^ n'` with time `≤ R_solver` and space
 `≤ Q_solver` on `.reduced` branches, returns the total count in time `O(stepOverhead |inp| +
 (2 ^ |S| + 1) * (stepOverhead |inp| + R_solver inp))` and workspace `O(stepOverhead |inp| +
@@ -1431,14 +1432,14 @@ theorem countByBranching_computableInO {solver : ℕ → List (List (List ℕ)) 
       prepareBranch inp.numVars inp.vars (lowBits inp.vars.length idx) inp.system =
         .reduced n' sys' →
       csolver.space (n', sys') ≤ Q_solver inp) :
-    ComputableInO (countByBranching solver) encBranchInput encNat
+    ComputableInOWithOutput (countByBranching solver) encBranchInput encNat
       (fun inp =>
         stepOverhead (encBranchInput inp).length +
           (2 ^ inp.vars.length + 1) * (stepOverhead (encBranchInput inp).length + R_solver inp))
       (fun inp => stepOverhead (encBranchInput inp).length + Q_solver inp) :=
   encBranchAcc_totalCount_inO.comp_linear <|
     (BooleanFold.encStreamAcc_acc_inO encBranchAcc).comp_linear <|
-      (ComputableInO.snd encNat (BooleanFold.encStreamAcc encBranchAcc)).comp_linear
+      (ComputableInOWithOutput.snd encNat (BooleanFold.encStreamAcc encBranchAcc)).comp_linear
         (streamBranches_computableInO csolver R_solver Q_solver hbound hR hQ)
 
 /-- Polynomial-workspace preservation: whenever `Q_solver` is polynomially bounded in the encoded

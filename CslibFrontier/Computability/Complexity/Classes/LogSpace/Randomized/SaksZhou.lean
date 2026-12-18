@@ -59,15 +59,18 @@ public section
 
 namespace Cslib.Probability.SaksZhou
 
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Binary rounding of a counted frequency fits in the workspace used for its counts, scale
 and shift. The scale is supplied in binary as the grid denominator `2 ^ d`. -/
 theorem computableInSpace_snapCount {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {scale hits total shift : α → ℕ}
-    (hq : ComputableInSpace scale enc encNat S) (hh : ComputableInSpace hits enc encNat S)
-    (ht : ComputableInSpace total enc encNat S) (hy : ComputableInSpace shift enc encNat S) :
-    ComputableInSpace (fun a => snapCount (scale a) (hits a) (total a) (shift a)) enc encNat S :=
+    (hq : ComputableInSpaceWithOutput scale enc encNat S)
+      (hh : ComputableInSpaceWithOutput hits enc encNat S)
+    (ht : ComputableInSpaceWithOutput total enc encNat S)
+      (hy : ComputableInSpaceWithOutput shift enc encNat S) :
+    ComputableInSpaceWithOutput
+      (fun a => snapCount (scale a) (hits a) (total a) (shift a)) enc encNat S :=
   budget_natDiv (budget_natSub (budget_natMul (budget_natMul hh hq) hq) (budget_natMul hy ht))
     (budget_natMul ht hq)
 

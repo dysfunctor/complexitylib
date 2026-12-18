@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ColumnValue
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ColumnSector
+public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.Packing
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SpectralDiagonal
 import CslibFrontier.Foundations.Geometry.CAT0.ProdLp
 public import CslibFrontier.Probability.SupplierNearStar
@@ -53,7 +54,7 @@ theorem exists_vandermonde_matrix_near_star (S : SpectralSpace K X) (C : SiteCon
   have hmat : (rectVandermonde ξ 1 (d * q / 2)).transpose = vandMat (d * q / 2) ξ := by
     ext r i
     simp [Matrix.transpose_apply, rectVandermonde_apply, vandMat, powVec]
-  rw [hmat, matrixExteriorValue_eq_supplierValue S _ (iSup_colSub_vandMat ξ hξ (by omega))]
+  rw [hmat, exteriorValue_eq_supplierValue S _ (iSup_colSub_vandMat ξ hξ (by omega))]
   apply EReal.coe_le_coe
   change ∑ l, Real.softplus (θ l) - _ ≤ S.supplierValue _ _
   have heq : (↑(d * q) : ℝ) / (q : ℝ) ^ 2 = (d : ℝ) / q := by

@@ -37,7 +37,7 @@ example : ComputableInTimeAndSpace Packet.header encPacket encBits
   .framedPrefix Packet.header encPacket encBits Packet.suffix (fun _ => rfl)
 
 -- A compositional caller retains only the header, with no suffix-length workspace charge.
-example : ComputableInSpace Packet.header encPacket encBits (fun p => p.header.length) :=
+example : ComputableInSpaceWithOutput Packet.header encPacket encBits (fun p => p.header.length) :=
   .framedPrefix Packet.header encPacket encBits Packet.suffix (fun _ => rfl)
 
 -- The layout premise is a checked encoding equality, including the empty header.

@@ -134,6 +134,16 @@ key `pk` and the disclosed attribute values on `D`. -/
   /-- Disclosed attribute values for indices in `D`. -/
   disclosed : ↥D → ZMod q
 
+/-- Computable decidable equality on `Statement`. -/
+instance instDecidableEqStatement {G₂ : Type} {q r : ℕ} {D : Finset (Fin r)}
+    [DecidableEq G₂] : DecidableEq (Statement G₂ q D) :=
+  fun s₁ s₂ =>
+    if hp : s₁.pk = s₂.pk then
+      if hd : s₁.disclosed = s₂.disclosed then
+        isTrue (Statement.ext hp hd)
+      else isFalse fun h => hd (congrArg Statement.disclosed h)
+    else isFalse fun h => hp (congrArg Statement.pk h)
+
 /-- Prover witness for BBS+ selective disclosure: a BBS+ signature and the full message vector. -/
 @[ext] structure Witness (G₁ : Type) (q r : ℕ) where
   /-- BBS+ signature `(A, e, s)`. -/

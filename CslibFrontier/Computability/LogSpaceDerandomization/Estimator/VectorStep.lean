@@ -33,7 +33,8 @@ whole schedule of its lines, clipped to the unit interval.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation NormalizedMoments
 open scoped BigOperators
@@ -202,4 +203,4 @@ theorem vecEstimate_vertexNormPow_le {I : Type} (F : RowFrame P J) (D : ZMod P) 
   have : 0 ≤ (#S : ℝ) * δ := by positivity
   linarith
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

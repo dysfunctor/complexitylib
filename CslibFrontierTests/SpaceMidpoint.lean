@@ -22,13 +22,13 @@ zeros is decided by the midpoint recursion `Cslib.Reachability.reach` at depth `
 `O((W + 1) ^ 2 + log |m|)`: the matrix is never copied, and an edge test reads one bit of it.
 
 The file declares the edge test and certifies it with `space`; the frames, the stack and the
-recursion are those of `Turing.MultiTapeTM.ComputableInSpace.reach`.
+recursion are those of `Turing.MultiTapeTM.ComputableInSpaceWithOutput.reach`.
 -/
 
 -- This module contains only checked clients.
 set_option linter.privateModule false
 
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace Cslib.Reachability
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput Cslib.Reachability
 
 namespace SpaceMidpointTest
 
@@ -67,14 +67,14 @@ example : connected (2, broken) = false := by decide
 
 /-- The edge test, from two stored words, the stored width and the matrix: within the stored
 words and the logarithm of the length of the matrix. -/
-theorem edge_inSpace : ComputableInSpace
+theorem edge_inSpace : ComputableInSpaceWithOutput
     (fun q : ((List Bool × List Bool) × ℕ) × List Bool => edge q.2 q.1.1.1 q.1.1.2)
     (encProd (encProd (encProd encBits encBits) encUnary) encBits) encBool
     fun q => (encProd (encProd encBits encBits) encUnary q.1).length +
       Nat.log2 (encBits q.2).length := by
   have hreg := budget_registers (encR := encProd (encProd encBits encBits) encUnary)
     (encA := encBits) (.refl _)
-  have hbit : ComputableInSpace
+  have hbit : ComputableInSpaceWithOutput
       (fun q : ((List Bool × List Bool) × ℕ) × List Bool => q.2[ofBits (q.1.1.2 ++ q.1.1.1)]?)
       (encProd (encProd (encProd encBits encBits) encUnary) encBits) (encSilentOption encBool)
       fun q => (encProd (encProd encBits encBits) encUnary q.1).length +
@@ -84,7 +84,7 @@ theorem edge_inSpace : ComputableInSpace
 
 /-- **Reachability in a graph given by its adjacency matrix**, within the space of the frames of
 the midpoint recursion and the logarithm of the length of the matrix. -/
-theorem connected_inSpace : ComputableInSpace connected (encProd encUnary encBits) encBool
+theorem connected_inSpace : ComputableInSpaceWithOutput connected (encProd encUnary encBits) encBool
     fun a => (a.1 + 1) ^ 2 + Nat.log2 a.2.length := by
   have hW := budget_registers (encR := encUnary) (encA := encBits)
     (Bs := fun a => (encUnary a.1).length + Nat.log2 (encBits a.2).length) (.refl _)

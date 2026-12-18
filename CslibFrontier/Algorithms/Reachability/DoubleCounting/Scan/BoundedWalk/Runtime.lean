@@ -27,7 +27,7 @@ public section
 
 namespace Turing.DoubleCounting.BoundedWalk.Runtime
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 /-- A walk and its retained vertex count and adjacency context. A walk starts with a vertex,
 so the carrier is nonempty. -/
@@ -63,11 +63,11 @@ theorem state_budget {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ
     (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool)
     {context : α → κ} {dimension : α → ℕ} {walk : (a : α) → BoundedWalk.State (dimension a) τ}
     {positive : ∀ a, 0 < dimension a}
-    (hcontext : ComputableInSpace context encIn encContext budget)
-    (hdim : ComputableInSpace dimension encIn encNat budget)
-    (hwalk : ComputableInSpace (fun a => BoundedWalk.encState encCallee (walk a))
+    (hcontext : ComputableInSpaceWithOutput context encIn encContext budget)
+    (hdim : ComputableInSpaceWithOutput dimension encIn encNat budget)
+    (hwalk : ComputableInSpaceWithOutput (fun a => BoundedWalk.encState encCallee (walk a))
       encIn encBits budget) :
-    ComputableInSpace (fun a => State.mk (context a) (dimension a) (positive a) (walk a))
+    ComputableInSpaceWithOutput (fun a => State.mk (context a) (dimension a) (positive a) (walk a))
       encIn (encState encContext encCallee) budget :=
   (budget_prod hcontext (budget_prod hdim hwalk)).of_enc_eq fun _ => rfl
 
@@ -89,12 +89,13 @@ width from the dimension. -/
 theorem entry_budget {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ}
     (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool)
     {context : α → κ} {dimension : α → ℕ} {registers : (a : α) → Registers (dimension a)}
-    (hcontext : ComputableInSpace context encIn encContext budget)
-    (hdim : ComputableInSpace dimension encIn encNat budget)
-    (hcurrent : ComputableInSpace (fun a => (registers a).current.val) encIn encNat budget)
-    (htarget : ComputableInSpace (fun a => (registers a).target.val) encIn encNat budget)
-    (hfuel : ComputableInSpace (fun a => (registers a).fuel) encIn encNat budget) :
-    ComputableInSpace (fun a => entry edge start verdict clock (context a) (registers a))
+    (hcontext : ComputableInSpaceWithOutput context encIn encContext budget)
+    (hdim : ComputableInSpaceWithOutput dimension encIn encNat budget)
+    (hcurrent :
+      ComputableInSpaceWithOutput (fun a => (registers a).current.val) encIn encNat budget)
+    (htarget : ComputableInSpaceWithOutput (fun a => (registers a).target.val) encIn encNat budget)
+    (hfuel : ComputableInSpaceWithOutput (fun a => (registers a).fuel) encIn encNat budget) :
+    ComputableInSpaceWithOutput (fun a => entry edge start verdict clock (context a) (registers a))
       encIn (encState encContext encCallee) budget := by
   refine state_budget encContext encCallee hcontext hdim
     ((BoundedWalk.choiceWord_budget
@@ -119,12 +120,12 @@ theorem entryRanks_budget {α : Type} {encIn : α ↪ List Bool} {budget : α �
     (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool)
     {context : α → κ} {dimension current target fuel : α → ℕ}
     (positive : ∀ a, 0 < dimension a)
-    (hcontext : ComputableInSpace context encIn encContext budget)
-    (hdim : ComputableInSpace dimension encIn encNat budget)
-    (hcurrent : ComputableInSpace current encIn encNat budget)
-    (htarget : ComputableInSpace target encIn encNat budget)
-    (hfuel : ComputableInSpace fuel encIn encNat budget) :
-    ComputableInSpace
+    (hcontext : ComputableInSpaceWithOutput context encIn encContext budget)
+    (hdim : ComputableInSpaceWithOutput dimension encIn encNat budget)
+    (hcurrent : ComputableInSpaceWithOutput current encIn encNat budget)
+    (htarget : ComputableInSpaceWithOutput target encIn encNat budget)
+    (hfuel : ComputableInSpaceWithOutput fuel encIn encNat budget) :
+    ComputableInSpaceWithOutput
       (fun a => entryRanks edge start verdict clock (context a) (positive a)
         (current a) (target a) (fuel a))
       encIn (encState encContext encCallee) budget :=
@@ -211,17 +212,17 @@ def remainingFuel (s : State κ τ) : Option ℕ := BoundedWalk.remainingFuel s.
 
 private theorem stateFields_budget {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ}
     {encContext : κ ↪ List Bool} {encCallee : τ ↪ List Bool} {state : α → State κ τ}
-    (hs : ComputableInSpace state encIn (encState encContext encCallee) budget) :
-    ComputableInSpace (fun a => ((state a).context, (state a).size,
+    (hs : ComputableInSpaceWithOutput state encIn (encState encContext encCallee) budget) :
+    ComputableInSpaceWithOutput (fun a => ((state a).context, (state a).size,
       BoundedWalk.encState encCallee (state a).walk))
       encIn (encProd encContext (encProd encNat encBits)) budget :=
   hs.of_enc_eq fun _ => rfl
 
 private theorem walkWord_inSpace (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) :
-    ComputableInSpace (fun s => BoundedWalk.encState encCallee s.walk)
+    ComputableInSpaceWithOutput (fun s => BoundedWalk.encState encCallee s.walk)
       (encState encContext encCallee) encBits
       (fun s => (encState encContext encCallee s).length) :=
-  snd' (snd' (stateFields_budget (of_inO (ComputableInO.of_eq fun _ => rfl))))
+  snd' (snd' (stateFields_budget (of_inO (ComputableInOWithOutput.of_eq fun _ => rfl))))
 
 /-- Framed runtime state and optional read reply, followed by the selector bit. -/
 abbrev encStep (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) :
@@ -232,14 +233,16 @@ abbrev encStep (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) :
 It retains the context and dimension and dispatches the existing bounded-walk update. -/
 theorem next_inSpace (initial : State κ τ) (encContext : κ ↪ List Bool)
     (encCallee : τ ↪ List Bool)
-    (hstart : ComputableInSpace (fun (ctx, src, dst) => start ctx src dst)
+    (hstart : ComputableInSpaceWithOutput (fun (ctx, src, dst) => start ctx src dst)
       (BoundedWalk.encStartRequest encContext) encCallee
       (fun p => (BoundedWalk.encStartRequest encContext p).length))
-    (hnext : ComputableInSpace edge.next (QueryMachine.encStateRead encCallee) encCallee
+    (hnext : ComputableInSpaceWithOutput edge.next (QueryMachine.encStateRead encCallee) encCallee
       (fun p => (QueryMachine.encStateRead encCallee p).length))
-    (hhalted : ComputableInSpace edge.halted encCallee encBool (fun s => (encCallee s).length))
-    (hverdict : ComputableInSpace verdict encCallee encBool (fun s => (encCallee s).length)) :
-    ComputableInSpace (machine edge start verdict clock initial).next
+    (hhalted :
+      ComputableInSpaceWithOutput edge.halted encCallee encBool (fun s => (encCallee s).length))
+    (hverdict :
+      ComputableInSpaceWithOutput verdict encCallee encBool (fun s => (encCallee s).length)) :
+    ComputableInSpaceWithOutput (machine edge start verdict clock initial).next
       (encStep encContext encCallee) (encState encContext encCallee)
       (fun p => (encStep encContext encCallee p).length) := by
   let hs := stateFields_budget (fst (encState encContext encCallee)
@@ -254,8 +257,9 @@ theorem next_inSpace (initial : State κ τ) (encContext : κ ↪ List Bool)
 /-- Read the active adjacency query position from a runtime state in linear space. -/
 theorem query_inSpace (initial : State κ τ) (encContext : κ ↪ List Bool)
     (encCallee : τ ↪ List Bool)
-    (hquery : ComputableInSpace edge.query encCallee encNat (fun s => (encCallee s).length)) :
-    ComputableInSpace (machine edge start verdict clock initial).query
+    (hquery :
+      ComputableInSpaceWithOutput edge.query encCallee encNat (fun s => (encCallee s).length)) :
+    ComputableInSpaceWithOutput (machine edge start verdict clock initial).query
       (encState encContext encCallee) encNat
       (fun s => (encState encContext encCallee s).length) :=
   BoundedWalk.query_budget (state := State.walk) hquery (walkWord_inSpace encContext encCallee)
@@ -263,14 +267,14 @@ theorem query_inSpace (initial : State κ τ) (encContext : κ ↪ List Bool)
 /-- Detect a terminal runtime state in linear space. -/
 theorem halted_inSpace (initial : State κ τ) (encContext : κ ↪ List Bool)
     (encCallee : τ ↪ List Bool) :
-    ComputableInSpace (machine edge start verdict clock initial).halted
+    ComputableInSpaceWithOutput (machine edge start verdict clock initial).halted
       (encState encContext encCallee) encBool
       (fun s => (encState encContext encCallee s).length) :=
   BoundedWalk.halted_budget (state := State.walk) (walkWord_inSpace encContext encCallee)
 
 /-- Decode the optional unused fuel from a runtime state in linear space. -/
 theorem remainingFuel_inSpace (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) :
-    ComputableInSpace (remainingFuel (κ := κ) (τ := τ))
+    ComputableInSpaceWithOutput (remainingFuel (κ := κ) (τ := τ))
       (encState encContext encCallee) (encSilentOption encNat)
       (fun s => (encState encContext encCallee s).length) :=
   BoundedWalk.remainingFuel_budget (state := State.walk) (walkWord_inSpace encContext encCallee)

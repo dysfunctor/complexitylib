@@ -20,27 +20,31 @@ import CslibFrontier.Tactic.Space
 /-!
 # Summing and counting over a range with a stored counter
 
-`Turing.MultiTapeTM.ComputableInSpace.countWith` counts the indices `i < m a` that satisfy a
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.countWith` counts the indices `i < m a` that satisfy
+a
 predicate `p (i, a)` of a stored index and the input, where `p` is in the context form of
-`Turing.MultiTapeTM.ComputableInSpace.loopWith`. The registers are the bound, the index and the
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.loopWith`. The registers are the bound, the index
+and the
 count, so the space is that of the bound and of `p`, plus the logarithm of the length of the
 input, for any number of indices. Majority and existence over the range are corollaries.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.sumWith`: a sum of natural weights when the budget also
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.sumWith`: a sum of natural weights when the budget
+  also
   covers the length of their total.
-* `Turing.MultiTapeTM.ComputableInSpace.countWith`: the number of indices below a computed bound
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.countWith`: the number of indices below a computed
+  bound
   that satisfy a predicate in context form.
-* `Turing.MultiTapeTM.ComputableInSpace.majorityWith`: whether more than half of them do.
-* `Turing.MultiTapeTM.ComputableInSpace.anyWith`: whether one of them does.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.majorityWith`: whether more than half of them do.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.anyWith`: whether one of them does.
 -/
 
 public section
 
 namespace Turing.MultiTapeTM
 
-open ComputableInSpace Finset
+open ComputableInSpaceWithOutput Finset
 
 /-- The registers of the counting loop. -/
 private structure CountState where
@@ -64,21 +68,22 @@ private def sumStep {α : Type} (f : ℕ × α → ℕ) (q : CountState × α) :
 /-- **Summing with a stored counter.** The range bound and each term are computed on the
 read-only input, with the current binary index available to the term computation. The budget
 also bounds the encoded total. All terms are natural, so partial sums meet the same bound. -/
-theorem ComputableInSpace.sumWith {α : Type} {encA : α ↪ List Bool} {m : α → ℕ}
-    {f : ℕ × α → ℕ} {S : α → ℕ} (hm : ComputableInSpace m encA encNat S)
-    (hf : ComputableInSpace f (encProd encNat encA) encNat
+theorem ComputableInSpaceWithOutput.sumWith {α : Type} {encA : α ↪ List Bool} {m : α → ℕ}
+    {f : ℕ × α → ℕ} {S : α → ℕ} (hm : ComputableInSpaceWithOutput m encA encNat S)
+    (hf : ComputableInSpaceWithOutput f (encProd encNat encA) encNat
       fun q => (encNat q.1).length + S q.2)
     (hsum : (fun a => (encNat (∑ i ∈ range (m a), f (i, a))).length) ≼ S) :
-    ComputableInSpace (fun a => ∑ i ∈ range (m a), f (i, a)) encA encNat
+    ComputableInSpaceWithOutput (fun a => ∑ i ∈ range (m a), f (i, a)) encA encNat
       fun a => S a + Nat.log2 (encA a).length := by
   obtain ⟨cm, hmout⟩ := hm.length_le
   obtain ⟨cs, hcs⟩ := hsum
-  have hreg : ComputableInSpace (fun q : CountState × α => q.1) (encProd encCountState encA)
+  have hreg :
+    ComputableInSpaceWithOutput (fun q : CountState × α => q.1) (encProd encCountState encA)
       encCountState
       fun q => (encCountState q.1).length + (S q.2 + Nat.log2 (encA q.2).length) :=
     ((ComputableInLogSpace.fst _ encA).inSpace_context
       (.of_le fun _ => Nat.le_add_right _ _)).mono_le fun _ => by omega
-  have hfq : ComputableInSpace (fun q : CountState × α => f (q.1.idx, q.2))
+  have hfq : ComputableInSpaceWithOutput (fun q : CountState × α => f (q.1.idx, q.2))
       (encProd encCountState encA) encNat
       fun q => (encCountState q.1).length + (S q.2 + Nat.log2 (encA q.2).length) :=
     hf.comp_logSpace_context (f := fun q : CountState × α => (q.1.idx, q.2))
@@ -86,16 +91,16 @@ theorem ComputableInSpace.sumWith {α : Type} {encA : α ↪ List Bool} {m : α 
       (by fun_prop)
       (.of_le fun q => by enc_len [encCountState_apply, encCountStateFields])
       fun _ => by omega
-  have hstep : ComputableInSpace (sumStep f) (encProd encCountState encA)
+  have hstep : ComputableInSpaceWithOutput (sumStep f) (encProd encCountState encA)
       (encSilentOption encCountState)
       fun q => (encCountState q.1).length + (S q.2 + Nat.log2 (encA q.2).length) := by
     space [sumStep]
-  have hinit : ComputableInSpace (fun a => (⟨m a, 0, 0⟩ : CountState)) encA encCountState
+  have hinit : ComputableInSpaceWithOutput (fun a => (⟨m a, 0, 0⟩ : CountState)) encA encCountState
       fun a => S a + Nat.log2 (encA a).length := by
-    have _ : ComputableInSpace m encA encNat (fun a => S a + Nat.log2 (encA a).length) :=
+    have _ : ComputableInSpaceWithOutput m encA encNat (fun a => S a + Nat.log2 (encA a).length) :=
       hm.mono_le fun _ => Nat.le_add_right _ _
     space
-  have hloop := ComputableInSpace.loopWith (step := sumStep f)
+  have hloop := ComputableInSpaceWithOutput.loopWith (step := sumStep f)
     (B := fun a => 4 * (encNat (m a)).length + cs * (S a + 1) + 3 +
       (S a + Nat.log2 (encA a).length))
     (fun a j => ⟨m a, j, ∑ i ∈ range j, f (i, a)⟩) m
@@ -118,11 +123,11 @@ theorem ComputableInSpace.sumWith {α : Type} {encA : α ↪ List Bool} {m : α 
 predicate `p` takes a stored index and the input within the length of the index plus `S`, then the
 number of indices `i < m a` with `p (i, a)` is computable within `S + log₂ n` on inputs of length
 `n`. -/
-theorem ComputableInSpace.countWith {α : Type} {encA : α ↪ List Bool} {m : α → ℕ}
-    {p : ℕ × α → Bool} {S : α → ℕ} (hm : ComputableInSpace m encA encNat S)
-    (hp : ComputableInSpace p (encProd encNat encA) encBool
+theorem ComputableInSpaceWithOutput.countWith {α : Type} {encA : α ↪ List Bool} {m : α → ℕ}
+    {p : ℕ × α → Bool} {S : α → ℕ} (hm : ComputableInSpaceWithOutput m encA encNat S)
+    (hp : ComputableInSpaceWithOutput p (encProd encNat encA) encBool
       fun q => (encNat q.1).length + S q.2) :
-    ComputableInSpace (fun a => (List.range (m a)).countP fun i => p (i, a)) encA encNat
+    ComputableInSpaceWithOutput (fun a => (List.range (m a)).countP fun i => p (i, a)) encA encNat
       fun a => S a + Nat.log2 (encA a).length := by
   let weight (q : ℕ × α) := if p q then 1 else 0
   have heq (a : α) (j : ℕ) : (∑ i ∈ range j, weight (i, a)) =
@@ -143,25 +148,26 @@ theorem ComputableInSpace.countWith {α : Type} {encA : α ↪ List Bool} {m : �
 
 /-- **Majority over a range.** Whether more than half of the indices `i < m a` satisfy
 `p (i, a)`, within `S + log₂ n`. -/
-theorem ComputableInSpace.majorityWith {α : Type} {encA : α ↪ List Bool} {m : α → ℕ}
-    {p : ℕ × α → Bool} {S : α → ℕ} (hm : ComputableInSpace m encA encNat S)
-    (hp : ComputableInSpace p (encProd encNat encA) encBool
+theorem ComputableInSpaceWithOutput.majorityWith {α : Type} {encA : α ↪ List Bool} {m : α → ℕ}
+    {p : ℕ × α → Bool} {S : α → ℕ} (hm : ComputableInSpaceWithOutput m encA encNat S)
+    (hp : ComputableInSpaceWithOutput p (encProd encNat encA) encBool
       fun q => (encNat q.1).length + S q.2) :
-    ComputableInSpace (fun a => decide (m a < 2 * (List.range (m a)).countP fun i => p (i, a)))
+    ComputableInSpaceWithOutput
+      (fun a => decide (m a < 2 * (List.range (m a)).countP fun i => p (i, a)))
       encA encBool fun a => S a + Nat.log2 (encA a).length :=
   budget_natLt (hm.mono_le fun _ => Nat.le_add_right _ _)
-    (budget_natMul (ComputableInSpace.budget_const 2)
+    (budget_natMul (ComputableInSpaceWithOutput.budget_const 2)
       (hm.countWith hp))
 
 /-- **Existence over a range.** Whether some index `i < m a` satisfies `p (i, a)`, within
 `S + log₂ n`. -/
-theorem ComputableInSpace.anyWith {α : Type} {encA : α ↪ List Bool} {m : α → ℕ}
-    {p : ℕ × α → Bool} {S : α → ℕ} (hm : ComputableInSpace m encA encNat S)
-    (hp : ComputableInSpace p (encProd encNat encA) encBool
+theorem ComputableInSpaceWithOutput.anyWith {α : Type} {encA : α ↪ List Bool} {m : α → ℕ}
+    {p : ℕ × α → Bool} {S : α → ℕ} (hm : ComputableInSpaceWithOutput m encA encNat S)
+    (hp : ComputableInSpaceWithOutput p (encProd encNat encA) encBool
       fun q => (encNat q.1).length + S q.2) :
-    ComputableInSpace (fun a => (List.range (m a)).any fun i => p (i, a)) encA encBool
+    ComputableInSpaceWithOutput (fun a => (List.range (m a)).any fun i => p (i, a)) encA encBool
       fun a => S a + Nat.log2 (encA a).length :=
-  (budget_natLt (ComputableInSpace.budget_const 0)
+  (budget_natLt (ComputableInSpaceWithOutput.budget_const 0)
     (hm.countWith hp)).of_enc_eq fun a => by
       congr 1
       rw [Bool.eq_iff_iff]

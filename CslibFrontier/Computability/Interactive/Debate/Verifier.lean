@@ -224,7 +224,7 @@ theorem evalWith_adapt_verifier (law : List Bool → PMF Bool) (P : Params) {d :
 
 section Time
 
-open Turing.MultiTapeTM (ComputableInO ComputableInDegree ComputableInTimeAndSpace)
+open Turing.MultiTapeTM (ComputableInOWithOutput ComputableInDegree ComputableInTimeAndSpace)
 
 /-- A total form of the abort check's input: after an abort it is `abortInput`; without an abort it
 is the empty input, so that the time `ComputesOracleInTimeOn.condFalse` charges for its branch on
@@ -235,35 +235,40 @@ private def verifierPrep (v : VerifierInput) : AbortCheckInput :=
 
 /-- Whether the record has a disputed round, in time linear in the word. -/
 private theorem verifierInput_disputed_isSome_inO :
-    ComputableInO (fun v : VerifierInput => v.disputed.isSome) encVerifierInput encBool
+    ComputableInOWithOutput (fun v : VerifierInput => v.disputed.isSome) encVerifierInput encBool
       (fun v => (encVerifierInput v).length) (fun v => (encVerifierInput v).length) :=
-  ComputableInO.of_linear
+  ComputableInOWithOutput.of_linear
     ((ComputableInDegree.isSome encRoundWord).comp encVerifierInput_disputed_deg)
 
 /-- The abort check's input is read off by projections, in time linear in the word. -/
-private theorem verifierPrep_inO : ComputableInO verifierPrep encVerifierInput encAbortCheckInput
+private theorem verifierPrep_inO :
+    ComputableInOWithOutput verifierPrep encVerifierInput encAbortCheckInput
     (fun v => (encVerifierInput v).length) (fun v => (encVerifierInput v).length) := by
-  have hclaim := (ComputableInO.of_linear
+  have hclaim := (ComputableInOWithOutput.of_linear
     (encRoundWord_claim_deg.comp ((ComputableInDegree.getD (⟨0, 0, 0⟩ : RoundWord)).comp
       encVerifierInput_disputed_deg)))
   have hyes := encAbortCheckInput_mk_inO encVerifierInput_bits_inO hclaim encVerifierInput_grid_inO
     encVerifierInput_samples_inO encVerifierInput_d_inO
-  have hno := ComputableInO.const (encIn := encVerifierInput) (encMid := encAbortCheckInput)
+  have hno :=
+    ComputableInOWithOutput.const (encIn := encVerifierInput) (encMid := encAbortCheckInput)
     (⟨[], 0, 0, 0, 0⟩ : AbortCheckInput)
-  have h := ComputableInO.ite verifierInput_disputed_isSome_inO hyes hno
+  have h := ComputableInOWithOutput.ite verifierInput_disputed_isSome_inO hyes hno
   refine h.mono 10 (fun v => ?_) (fun v => ?_) <;> split <;> omega
 
 /-- The outer guard: a disputed round, or else the last bit; linear in the word. -/
-private theorem verifierGuard_inO : ComputableInO
+private theorem verifierGuard_inO : ComputableInOWithOutput
     (fun v : VerifierInput => if v.disputed.isSome then true else v.bits.headD false)
     encVerifierInput encBool (fun v => (encVerifierInput v).length)
     (fun v => (encVerifierInput v).length) := by
-  have hbits : ComputableInO VerifierInput.bits encVerifierInput Turing.MultiTapeTM.encBits
+  have hbits :
+    ComputableInOWithOutput VerifierInput.bits encVerifierInput Turing.MultiTapeTM.encBits
       (fun v => (encVerifierInput v).length) (fun v => (encVerifierInput v).length) :=
     encVerifierInput_bits_inO
-  have hhead := (ComputableInO.of_linear (ComputableInDegree.headD (enc₁ := encBool)
+  have hhead := (ComputableInOWithOutput.of_linear (ComputableInDegree.headD (enc₁ := encBool)
     (enc := Turing.MultiTapeTM.encBits) false)).comp hbits
-  have h := ComputableInO.ite verifierInput_disputed_isSome_inO (ComputableInO.const true) hhead
+  have h :=
+    ComputableInOWithOutput.ite verifierInput_disputed_isSome_inO
+    (ComputableInOWithOutput.const true) hhead
   refine h.mono 10 (fun v => ?_) (fun v => ?_) <;> split <;> simp <;> omega
 
 /-- After an abort the machine's input to the abort check is `abortInput`. -/
@@ -320,7 +325,8 @@ theorem exists_computesOracleInTimeAndQueriesOn_verifier : ∃ c,
   obtain ⟨cd, hd, -⟩ := verifierInput_disputed_isSome_inO
   obtain ⟨cg, hg, -⟩ := verifierGuard_inO
   obtain ⟨cn, hn, -⟩ :=
-    Turing.MultiTapeTM.ComputableInO.not' (Turing.MultiTapeTM.ComputableInO.id' (encMid := encBool))
+    Turing.MultiTapeTM.ComputableInOWithOutput.not'
+      (Turing.MultiTapeTM.ComputableInOWithOutput.id' (encMid := encBool))
   have hY := ComputesOracleInTimeOn.preprocess hA.1 hp
   have hnY := hY.map hn (tf' := fun _ => cn * 2) fun _ _ _ _ _ b _ => by
     cases b <;> simp

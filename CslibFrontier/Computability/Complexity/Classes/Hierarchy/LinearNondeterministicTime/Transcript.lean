@@ -112,7 +112,7 @@ private lemma isBitSym_map_eBit (b : Option Bool) : isBitSym (b.map eBit) = true
 private lemma optNatToBit_map_eBit_left (b : Option Bool) : optNatToBit (b.map eBit) = b := by
   rcases b with _ | (_ | _) <;> rfl
 
-/-- Control/table/output state threaded through `ComputableInO.streamFold_pair_final`. -/
+/-- Control/table/output state threaded through `ComputableInOWithOutput.streamFold_pair_final`. -/
 structure CtrlState where
   /-- Encoded Turing-machine description. -/
   desc : Desc

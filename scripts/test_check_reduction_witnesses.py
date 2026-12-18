@@ -356,6 +356,7 @@ class BaselineTests(unittest.TestCase):
                {**SCOPED_ENTRY, "scope": "global"},
                {**SCOPED_ENTRY, "consumers": [WRAPPER]},
                {**SCOPED_ENTRY, "consumers": {WRAPPER: "exact"}},
+               {**SCOPED_ENTRY, "consumers": {WRAPPER: []}},
                {**SCOPED_ENTRY, "consumers": {" ": "concrete"}},
                {**entry(SCHNORR_PATH), "scope": "instance", "consumers": {}})
         with tempfile.TemporaryDirectory() as tmp:
@@ -370,6 +371,8 @@ class BaselineTests(unittest.TestCase):
 
     def test_kind_is_gap_via_certified_program_or_exempt(self) -> None:
         bad = (entry(SCHNORR_PATH, "later"),
+               entry(SCHNORR_PATH, []),
+               entry("   ", "gap"),
                {key: value for key, value in VIA_ENTRY.items() if key != "headline"},
                {**VIA_ENTRY, "program": " "},
                {**VIA_ENTRY, "equality_module": ""},
@@ -410,6 +413,7 @@ class CheckerChangedTests(unittest.TestCase):
         for changed, expected in ((["scripts/reduction_witnesses_baseline.json"], True),
                                   (["scripts/SecurityPremises.lean"], True),
                                   (["scripts/check_reduction_witnesses.py"], True),
+                                  (["scripts/reduction_witnesses_format.py"], True),
                                   (["scripts/security_premises_baseline.json"], False),
                                   (["CslibFrontier/Crypto/Schnorr.lean", "AGENTS.md"], False)):
             with mock.patch.object(c.cer.ccf, "changed_files", return_value=(changed, [])):

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseLDLRowRanges
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseLyapunovCertificate
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
 /-!

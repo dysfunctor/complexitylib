@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Quantum
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Fair mixtures of native quantum challenge ensembles
@@ -67,14 +66,10 @@ theorem IndistinguishableWithin.bind_uniformBool
       (fun n => (PMF.uniformOfFintype Bool).bind (fun b => X b n))
       (fun n => (PMF.uniformOfFintype Bool).bind (fun b => Y b n)) L
       (fun n budget => (ε false n budget + ε true n budget) / 2) := by
-  intro n budget family hfamily
-  have hbranch (b : Bool) := h b n budget family
-    ⟨(supportsLengthAt_bind_iff _ X L n).mp hfamily.1 b
-        (Probability.PMF.mem_support_uniformOfFintype b),
-      (supportsLengthAt_bind_iff _ Y L n).mp hfamily.2.1 b
-        (Probability.PMF.mem_support_uniformOfFintype b), hfamily.2.2⟩
+  refine ⟨SupportsLength.bind (fun b => (h b).1) _,
+    SupportsLength.bind (fun b => (h b).2.1) _, fun n budget family hfamily => ?_⟩
   have hmix := Probability.CloseTo.bind_right_tsum (PMF.uniformOfFintype Bool)
-    (fun b _ => Game.closeTo_iff_advantage_le.mpr (hbranch b))
+    (fun b _ => Game.closeTo_iff_advantage_le.mpr ((h b).2.2 n budget family hfamily))
   rw [Game.closeTo_iff_coe_advantage_le] at hmix
   apply ENNReal.coe_le_coe.mp
   convert hmix using 1 <;>

@@ -99,8 +99,8 @@ private theorem exists_seededClockOfWidth {β : Type} {encOut : β ↪ List Bool
     (hℓ : ComputableInPowerExpTime ℓ enc encUnary μ q)
     (hV : ComputableInPowerExpTime V (encProd enc encBits) encOut (μ ∘ Prod.fst) p) :
     ∃ (C d c : ℕ) (tℓ : α → ℕ) (tV : α × List Bool → ℕ),
-      ComputableInO ℓ enc encUnary tℓ tℓ ∧
-      ComputableInO V (encProd enc encBits) encOut tV tV ∧
+      ComputableInOWithOutput ℓ enc encUnary tℓ tℓ ∧
+      ComputableInOWithOutput V (encProd enc encBits) encOut tV tV ∧
       ∀ a w, w.length = ℓ a →
         ((enc a).length + tℓ a + tV (a, w) : ℝ) ≤
           c * ((2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ q) * ((enc a).length + 1 : ℝ) ^ d) + c := by
@@ -169,8 +169,8 @@ private theorem exists_seededClock {β : Type} {encOut : β ↪ List Bool}
     ∃ (q : ℝ) (C d c : ℕ) (ℓ tℓ : α → ℕ) (tV : α × List Bool → ℕ),
       p < q ∧ 0 < q ∧ q < 1 ∧
       (∀ a, (2 : ℝ) ^ (A * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e ≤ ℓ a) ∧
-      ComputableInO ℓ enc encUnary tℓ tℓ ∧
-      ComputableInO V (encProd enc encBits) encOut tV tV ∧
+      ComputableInOWithOutput ℓ enc encUnary tℓ tℓ ∧
+      ComputableInOWithOutput V (encProd enc encBits) encOut tV tV ∧
       ∀ a w, w.length = ℓ a →
         ((enc a).length + tℓ a + tV (a, w) : ℝ) ≤
           c * ((2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ q) * ((enc a).length + 1) ^ d) + c := by
@@ -222,11 +222,11 @@ budget applies to the original input or to a longer encoding containing it. -/
 private theorem exists_amplificationBudget {C e c : ℕ} {target ℓ Tℓ Sℓ : α → ℕ}
     {Tv : α × List Bool → ℕ}
     (htarget : ComputableInPolyTime target enc encUnary)
-    (hℓ : ComputableInO ℓ enc encUnary Tℓ Sℓ)
+    (hℓ : ComputableInOWithOutput ℓ enc encUnary Tℓ Sℓ)
     (htime : ∀ a w, w.length = ℓ a → ((enc a).length + Tℓ a + Tv (a, w) : ℝ) ≤
       c * (2 ^ (C * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e) + c) :
     ∃ (Tr Sr R : α → ℕ) (E : ℕ),
-      ComputableInO (amplificationRounds target) enc encUnary Tr Sr ∧
+      ComputableInOWithOutput (amplificationRounds target) enc encUnary Tr Sr ∧
       (∀ a w, w.length = ℓ a → Tv (a, w) ≤ R a) ∧
       ∀ {γ : Type} (a : γ → α) (l : γ → ℕ), (∀ x, (enc (a x)).length ≤ l x) →
         let budget (x : γ) := ⌈(2 : ℝ) ^ (C * (μ (a x) + 1 : ℝ) ^ p) * (l x + 1 : ℝ) ^ E⌉₊
@@ -375,7 +375,7 @@ theorem ComputesWithErrorInPowerExpTime.exists_amplifiedVerifier {β : Type} [De
         hbounds id (fun a => (enc a).length) (fun _ => le_rfl)
       simp only [id_eq, Function.comp_id] at hTr hrounds hT hseed
       growth_poly)
-  have hfst := ComputableInO.fst enc encBits
+  have hfst := ComputableInOWithOutput.fst enc encBits
   obtain ⟨hv, herror⟩ := computableInPowerExpTime_amplifySeededPlurality
     (r := rounds) (C := C) (E := E) (μ := μ) (q := p)
     (f a₀) hV (htrials.comp hfst) (hℓ.comp hfst) hR (by

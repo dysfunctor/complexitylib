@@ -99,7 +99,7 @@ encoded triples `(a, (y, r))` and threshold `c` achieving completeness `≥ 2/3`
 [Babai1985], [BuhrmanFortnowThierauf1998]. -/
 def MATIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
   {A | ∃ (V : α × (List Bool × List Bool) → Bool) (c : ℕ),
-    ComputableInO V (encMATriple enc) encBool
+    ComputableInOWithOutput V (encMATriple enc) encBool
       (fun x => (encMATriple enc x).length)
       (fun x => (encMATriple enc x).length) ∧
     ∀ a L, c * t (enc a).length + c ≤ L →
@@ -113,7 +113,7 @@ def MATIME (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) :=
 /-- Unfolding characterization of `A ∈ MATIME enc t`. -/
 theorem mem_MATIME_iff {t : ℕ → ℕ} : A ∈ MATIME enc t ↔
     ∃ (V : α × (List Bool × List Bool) → Bool) (c : ℕ),
-      ComputableInO V (encMATriple enc) encBool
+      ComputableInOWithOutput V (encMATriple enc) encBool
         (fun x => (encMATriple enc x).length)
         (fun x => (encMATriple enc x).length) ∧
       ∀ a L, c * t (enc a).length + c ≤ L →
@@ -138,7 +138,7 @@ theorem mem_MAEXP_iff : A ∈ MAEXP enc ↔ ∃ k, A ∈ MATIME enc fun n => 2 ^
 `Cslib.Complexity.mem_SigmaTwoTIME_of_time_le`. -/
 theorem mem_MATIME_of_time_le {t : ℕ → ℕ}
     {V : α × (List Bool × List Bool) → Bool} {T S : α × (List Bool × List Bool) → ℕ} {c K : ℕ}
-    (hV : ComputableInO V (encMATriple enc) encBool T S)
+    (hV : ComputableInOWithOutput V (encMATriple enc) encBool T S)
     (hT : ∀ a L, c * t (enc a).length + c ≤ L → ∀ u v : List Bool, u.length = L →
       v.length = L → T (a, (u, v)) ≤ K * (encMATriple enc (a, (u, v))).length + K)
     (hA : ∀ a L, c * t (enc a).length + c ≤ L →
@@ -185,10 +185,11 @@ theorem MATIME_two_pow_subset_MAEXP {h : ℕ → ℕ} (hh : PolynomiallyBounded 
 /-- `DTIME enc t ⊆ MATIME enc (fun n => t n + n)` via a verifier ignoring witness/coin blocks. -/
 theorem DTIME_subset_MATIME {t : ℕ → ℕ} :
     DTIME enc t ⊆ MATIME enc (fun n => t n + n) := by
-  rintro A ⟨c₁, c₂, s, k, State, hfin, tm, htm⟩
-  have hf : ComputableInO (indicator A) enc encBool
-      (fun a => c₁ * t (enc a).length + c₂) (fun a => s (enc a).length + 1) :=
-    ComputableInO.of_bounds ⟨k, State, hfin, tm, htm⟩ 1 (fun _ => by omega) (fun _ => by omega)
+  rintro A ⟨c₁, c₂, k, State, hfin, tm, htm⟩
+  have hf : ComputableInOWithOutput (indicator A) enc encBool
+      (fun a => c₁ * t (enc a).length + c₂) (fun a => c₁ * t (enc a).length + c₂ + 1) :=
+    ComputableInOWithOutput.of_bounds ⟨k, State, hfin, tm, htm⟩ 1 (fun _ => by omega)
+      (fun _ => by omega)
       fun a => by rw [encBool_apply, List.length_singleton]; omega
   refine mem_MATIME_of_time_le (c := 1) (K := c₁ + c₂ + 2)
     (hf.comp (ComputableInDegree.fst enc (encProd encBits encBits)).inO_one) ?_ ?_
@@ -228,7 +229,7 @@ private theorem exists_mem_MATIME_of_ma_pullback {β : Type} {encB : β ↪ List
     {Taux Saux : α → ℕ} (hmem : ∀ a, a ∈ A ↔ f a ∈ B)
     (hW : ComputableInPolyTime W (encProd encB encBits) encBool)
     (hMA : IsMerlinArthurVerifier encB q₀ p₀ W B)
-    (hauxO : ComputableInO
+    (hauxO : ComputableInOWithOutput
       (fun a => (f a, (q₀.eval (encB (f a)).length, p₀.eval (encB (f a)).length)))
       enc (encProd encB (encProd encUnary encUnary)) Taux Saux) :
     ∃ cW dW, ∀ t : ℕ → ℕ,
@@ -408,7 +409,7 @@ theorem computableInPolyTime_isValidExpPad (k : ℕ) :
 the polynomial witness and coin lengths `(q₀.eval |expPadWord k x|, p₀.eval |expPadWord k x|)` in
 `2 ^ O(|x|^k)` time. -/
 private theorem exists_computableInO_expPadAux (k : ℕ) (q₀ p₀ : Polynomial ℕ) :
-    ∃ C D, ComputableInO
+    ∃ C D, ComputableInOWithOutput
       (fun x : List Bool =>
         (expPadWord k x,
           (q₀.eval (encBits (expPadWord k x)).length,
@@ -526,7 +527,7 @@ theorem padLangWith_mem_PSPACE {ν : List Bool → ℕ} {f : ℕ → ℕ} {A : S
     (hA : A ∈ DSPACE encBits fun n => 2 ^ f n) :
     ArthurMerlin.padWordWith ν '' A ∈ PSPACE encBits := by
   obtain ⟨c₁, c₂, t, kM, State, hfin, tm, htm⟩ := hA
-  have hAspace : ComputableInSpace (indicator A) encBits encBool
+  have hAspace : ComputableInSpaceWithOutput (indicator A) encBits encBool
       (fun x => c₁ * 2 ^ f x.length + c₂ + 1) :=
     ⟨fun x => t x.length, 1,
       ComputableInTimeAndSpace.mono ⟨kM, State, hfin, tm, htm⟩ (fun _ => le_rfl)
@@ -539,7 +540,7 @@ theorem padLangWith_mem_PSPACE {ν : List Bool → ℕ} {f : ℕ → ℕ} {A : S
     (by polytime : ComputableInPolyTime
       (fun w => (ArthurMerlin.expPadDec.decode w).1) encBits encBits)).exists_inSpace
   have hcomb := hvS.ite (hAspace.comp hpS)
-    (ComputableInSpace.of_inO
+    (ComputableInSpaceWithOutput.of_inO
       (ComputableInDegree.const (encIn := encBits) (encMid := encBool) false).inO_one)
   refine mem_PSPACE.mpr
     ⟨fun w => if ArthurMerlin.isValidPadWith ν w

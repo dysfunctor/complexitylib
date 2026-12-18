@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryEvaluator
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 
 /-!
 # The binary box check for a Cartier entry coordinate
@@ -18,7 +17,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 Row and column words store nonnegative coordinates, with the same offset for
 the signed time coordinate. The box test and the torus power can therefore be
 computed with unsigned binary arithmetic. This is the query-preparation step
-of Section 18 of [OpenAI2026HamiltonianPermanent].
+of Section 18 of [OpenAI2026HamiltonianPermanent]. The subtraction in the power
+formula gives zero when the exponent difference exceeds the group order.
 -/
 
 public section
@@ -62,7 +62,7 @@ enc_structure encEntryCoordinateQuery : EntryCoordinateQuery where
   if R ≤ L ∧ L ≤ R + r.width then some (r.unitOrder - (L - R)) else none
 
 /-- The unsigned check computes exactly the translated Laurent-box predicate
-and its reduced Fourier exponent. -/
+and its truncated difference from the group order. -/
 theorem EntryCoordinateQuery.checkedPower_eq (r : EntryCoordinateQuery) :
     let δ : ℤ := r.power * ((r.target : ℤ) - r.offset - r.monomial + 1) - 1 -
       ((r.source : ℤ) - r.offset)

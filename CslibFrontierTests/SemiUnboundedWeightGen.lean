@@ -20,7 +20,7 @@ Checked witnesses exercising:
    AND-levels returning `0`.
 3. A concrete two-AND-level normal-form circuit on `Fin 5` instantiating
    `gateWeightRank_justesen_eq`, `evalInput_canonicalInput`, `generatedGateWeightBound_inSpace`,
-   `generatedGateWeightBound_le_poly`, `gateWeightRank_inLogSpace`, and
+   `gateWeightRank_inLogSpace`, and
    `generatedGateWeight_certified`.
 4. Negative boundary witness (`x₁ ∨ x₂` without an AND first layer): `evalInput` agrees with
    `generatedGateWeight` and evaluates to `0` at the OR gate under every seed.
@@ -34,7 +34,7 @@ open Cslib.Circuits.Boolean
 open Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit
 open Cslib.Circuits.Boolean.LayeredSemiUnboundedCircuit.WeightGenerator
 open Cslib.Code.JustesenFamily Cslib.Reachability.Hoza
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ## 1. Direct AND-level scaling and retained-rank edge cases -/
 
@@ -42,7 +42,7 @@ example : scaleByLevel 0 7 = 7 ∧ scaleByLevel 2 5 = 180 ∧ scaleByLevel 3 0 =
   decide
 
 example :
-    ComputableInSpace (fun p : ℕ × ℕ => scaleByLevel p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => scaleByLevel p.1 p.2)
       (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length + p.1) :=
   scaleByLevel_inSpace
@@ -75,12 +75,12 @@ example :
 
 -- Direct space certificates for `gateWeightRank`, `generatedGateWeightBound`, and `evalInput`.
 example :
-    ComputableInSpace (gateWeightRank constBit) (encGateRequest encBool) encNat
+    ComputableInSpaceWithOutput (gateWeightRank constBit) (encGateRequest encBool) encNat
       (fun q => (encGateRequest encBool q).length + q.seed.width + q.andLevel) :=
   gateWeightRank_inSpace encBool constBit (fst encBool encNat)
 
 example :
-    ComputableInSpace (fun p : ℕ × ℕ => generatedGateWeightBound p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => generatedGateWeightBound p.1 p.2)
       (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length + p.2) :=
   generatedGateWeightBound_inSpace
@@ -175,33 +175,28 @@ example (rank : Fin (2 ^ codeLength 5 0)) (g : Fin 5) :
   intro seed
   rw [gateWeightRank_justesen_eq, evalInput_canonicalInput]
 
--- Instantiate the joint logspace/isolation/magnitude certificate on `smallCircuit`.
+-- One evaluator and polynomial degree work for every admitted gate, including every gate
+-- of the concrete circuit. Isolation is checked on the same circuit.
 example :
-    ∃ (seed : Fin (codeLength 5 0) → Bool) (degree spaceFactor time k : ℕ)
+    ∃ (degree spaceFactor : ℕ) (time : Input → ℕ) (k : ℕ)
       (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State),
-      smallCircuit.IsMinIsolating (smallCircuit.generatedGateWeight seed) ∧
-      (∀ g : Fin 5,
-        smallCircuit.generatedGateWeight seed g < 6 ^ (smallCircuit.andLevel g + codeLength 5 0) ∧
-        smallCircuit.generatedGateWeight seed g < (2 * (5 + 1)) ^ degree) ∧
-      tm.ComputesInTimeAndSpace (encInput (canonicalInput smallCircuit seed 4))
-        (encNat (smallCircuit.generatedGateWeight seed 4))
-        time (spaceFactor * 2 * (Nat.log2 5 + 1)) := by
+      (∀ N (C : LayeredSemiUnboundedCircuit (Fin N))
+        (seed : Fin (codeLength N 0) → Bool) (g : Fin N),
+        C.andLevel g ≤ 1 * (Nat.log2 N + 1) →
+          C.generatedGateWeight seed g < 6 ^ (C.andLevel g + codeLength N 0) ∧
+          C.generatedGateWeight seed g < (2 * (N + 1)) ^ degree ∧
+          tm.ComputesInTimeAndSpace (encInput (canonicalInput C seed g))
+            (encNat (C.generatedGateWeight seed g))
+            (time (canonicalInput C seed g)) (spaceFactor * 2 * (Nat.log2 N + 1))) ∧
+      ∃ seed, smallCircuit.IsMinIsolating (smallCircuit.generatedGateWeight seed) ∧
+        ∀ g : Fin 5, smallCircuit.andLevel g ≤ 1 * (Nat.log2 5 + 1) := by
   obtain ⟨_, spaceFactor, weightDegree, time, k, State, hfin, tm, hcert⟩ :=
     generatedGateWeight_certified
-  obtain ⟨_, hisolate, heval⟩ := hcert 5
-  obtain ⟨seed, hseed⟩ := hisolate smallCircuit smallCircuit_inNormalForm
-  have hdepth (g : Fin 5) : smallCircuit.andLevel g ≤ 1 * (Nat.log2 5 + 1) := by
-    fin_cases g <;> decide
-  refine ⟨seed, weightDegree 1, spaceFactor, time (canonicalInput smallCircuit seed 4),
-    k, State, hfin, tm, hseed, fun g => ⟨(heval 1 smallCircuit seed g (hdepth g)).1,
-      (heval 1 smallCircuit seed g (hdepth g)).2.1⟩, ?_⟩
-  exact (heval 1 smallCircuit seed 4 (hdepth 4)).2.2
-
--- Seed-independent polynomial ceiling bound checked at `c = 1`.
-example :
-    ∃ D : ℕ, generatedGateWeightBound 5 1 ≤ (2 * (5 + 1)) ^ D := by
-  obtain ⟨D, hD⟩ := generatedGateWeightBound_le_poly 1
-  exact ⟨D, hD 5 1 (by decide)⟩
+  obtain ⟨seed, hseed⟩ := (hcert 5).2.1 smallCircuit smallCircuit_inNormalForm
+  refine ⟨weightDegree 1, spaceFactor, time, k, State, hfin, tm,
+    fun N => (hcert N).2.2 1, seed, hseed, ?_⟩
+  intro g
+  fin_cases g <;> decide
 
 /-! ## 3. Negative boundary witness: `x₁ ∨ x₂` without an AND first layer -/
 

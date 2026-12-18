@@ -464,7 +464,7 @@ theorem rompelAccessibleSet_subset_fiber (c : ℕ) (g : List Bool → List Bool)
 /-- Uniform strict-PPT inverter reduction (`[HHRVW2020]`, Section 4.2, Claim 4.6, pp. 21–22):
 on challenge image `y`, sample uniform `x` and `rBits`, sample a prefix-colliding affine seed via
 `wordAdjustAffineSeed`, run `A` on `x ++ seed ++ rBits`, and output the `n`-bit prefix. -/
-noncomputable def rompelBaseInverter (g : List Bool → List Bool) (outLen : ℕ → ℕ)
+@[expose] noncomputable def rompelBaseInverter (g : List Bool → List Bool) (outLen : ℕ → ℕ)
     (A : ℕ → List Bool → ProbComp (List Bool)) (n : ℕ) (y : List Bool) :
     ProbComp (List Bool) := do
   let x ← Cslib.BitString.sampleList n

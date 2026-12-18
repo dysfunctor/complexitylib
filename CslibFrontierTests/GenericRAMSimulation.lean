@@ -140,7 +140,7 @@ noncomputable def clientCertificate :
 
 /-- One finite native machine implements the fixed client across all runtime configurations. -/
 theorem client_step_inO :
-    ComputableInO (fun q : ℕ × FiniteState model 2 => FiniteState.step q.1 client q.2)
+    ComputableInOWithOutput (fun q : ℕ × FiniteState model 2 => FiniteState.step q.1 client q.2)
       (FiniteState.inputEncoding encoding) (FiniteState.resultEncoding encoding)
       (FiniteState.stepTime encoding nativePrimitives client)
       (FiniteState.stepSpace encoding nativePrimitives client) :=
@@ -358,9 +358,9 @@ noncomputable def doubleTransportCert :
   FiniteState.transportCertificate encoding nativePrimitives doubleProgram
     doubleStepsCert doubleConfigCert doubleInitCert doubleProgram_executes
 
-/-- Whole-run explicit `ComputableInO` bound transported from `doubleProgram`. -/
+/-- Whole-run explicit `ComputableInOWithOutput` bound transported from `doubleProgram`. -/
 theorem double_inO :
-    ComputableInO (fun x : ℕ => x + x) encNat encNat
+    ComputableInOWithOutput (fun x : ℕ => x + x) encNat encNat
       doubleTransportCert.time doubleTransportCert.space :=
   FiniteState.transport_inO encoding nativePrimitives doubleProgram
     doubleStepsCert doubleConfigCert doubleInitCert doubleProgram_executes
@@ -468,10 +468,10 @@ theorem wordDoubleProgram_executes (x : ℕ) :
   obtain ⟨m, hm, hex⟩ := FiniteState.executes_of_run_eq_inr (wordDoubleProgram_run x)
   exact ⟨m, hm, Cslib.WordRAM.executes_toGeneric_iff.mp hex⟩
 
-/-- Whole-run `ComputableInO` bound transported from `wordDoubleProgram` via
+/-- Whole-run `ComputableInOWithOutput` bound transported from `wordDoubleProgram` via
 `Cslib.WordRAM.transport_inO` and `Basis.standard.nativePrimitives`. -/
 theorem wordDouble_inO :
-    Turing.MultiTapeTM.ComputableInO (fun x : ℕ => x + x) encNat encNat
+    Turing.MultiTapeTM.ComputableInOWithOutput (fun x : ℕ => x + x) encNat encNat
       (fun x => wordDoubleStepsCert.time x +
         (wordDoubleWidthCert.time x + wordDoubleInitCert.time x) +
         FiniteState.runTime Cslib.WordRAM.Basis.standard.encoding

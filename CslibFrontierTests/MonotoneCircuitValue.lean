@@ -68,9 +68,9 @@ example (w : List Bool) : copySpec.machine.run (delimit w) (copySpec.rounds w.le
 example : ComputableInLogSpace id (encDelimited encBits) encBits := by
   refine copySpec.computableInLogSpace (fun w => by
     simp [CircuitValue.WriterSpec.output, copySpec])
-    (ComputableInSpace.budget_const (encB := encNat) 0)
-    (ComputableInSpace.budget_const (encB := encBits) [])
-    (ComputableInSpace.budget_const (encB := encBits) []) ?_
+    (ComputableInSpaceWithOutput.budget_const (encB := encNat) 0)
+    (ComputableInSpaceWithOutput.budget_const (encB := encBits) [])
+    (ComputableInSpaceWithOutput.budget_const (encB := encBits) []) ?_
   change PolynomiallyBounded fun _ : ℕ => 0
   fun_prop
 

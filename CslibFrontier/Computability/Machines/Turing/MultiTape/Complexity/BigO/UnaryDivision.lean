@@ -67,7 +67,7 @@ private lemma divConstUnaryT_run (k : ℕ) (hk : 1 ≤ k) :
 /-- Integer division by any positive constant `k ≥ 1` is computable in linear time and space on
 unary-encoded natural numbers. -/
 theorem computableInO_unary_div_const {k : ℕ} (hk : 1 ≤ k) :
-    ComputableInO (fun m : ℕ => m / k) encUnary encUnary (fun m => m) (fun m => m) :=
+    ComputableInOWithOutput (fun m : ℕ => m / k) encUnary encUnary (fun m => m) (fun m => m) :=
   .of_bounds ((divConstUnaryT k hk).computableInTimeAndSpace fun m => by
       have h := (divConstUnaryT_run k hk m 0 hk).symm
       simpa only [add_zero, encUnary_apply, divConstUnaryT] using h) 8

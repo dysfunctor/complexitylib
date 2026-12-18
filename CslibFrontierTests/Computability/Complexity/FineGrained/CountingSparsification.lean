@@ -339,7 +339,7 @@ open CountingSparsify
 def leafProbe (ψ : CNF ℕ) : ℕ := if ψ.any List.isEmpty then 0 else 1
 
 private theorem probe_certificate (q : CNF ℕ → ℕ) :
-    ∃ d, ComputableInO leafProbe encCNF encNat
+    ∃ d, ComputableInOWithOutput leafProbe encCNF encNat
       (fun ψ => 2 ^ q ψ * ((encCNF ψ).length + 1) ^ d)
       (fun ψ => ((encCNF ψ).length + 1) ^ d) := by
   have hp : ComputableInPolyTime leafProbe encCNF encNat := by
@@ -353,7 +353,7 @@ private theorem probe_certificate (q : CNF ℕ → ℕ) :
 certificate provide a single native search certificate with polynomial workspace. The supplied
 leaf time allowance is `2 ^ ψ.length * (|encCNF ψ| + 1) ^ d`. -/
 example : ∃ T S : CNF ℕ → ℕ,
-    ComputableInO (search 2 1 1 1 leafProbe) encCNF encNat T S ∧
+    ComputableInOWithOutput (search 2 1 1 1 leafProbe) encCNF encNat T S ∧
       PolyBounded (fun ψ : CNF ℕ => (encCNF ψ).length) S := by
   obtain ⟨d, h⟩ := probe_certificate List.length
   have ht (ψ : CNF ℕ) :
@@ -374,7 +374,7 @@ example : ∃ T S : CNF ℕ → ℕ,
 /-- The same native diagnostic passes through the existing dense compiler and width guard with
 an exponential allowance in the number of variables and a separate polynomial workspace. -/
 example : ∃ T S : CNF ℕ → ℕ,
-    ComputableInO (guardOccurrenceCounter 2 leafProbe) encCNF encNat T S ∧
+    ComputableInOWithOutput (guardOccurrenceCounter 2 leafProbe) encCNF encNat T S ∧
       PolyBounded (fun ψ : CNF ℕ => (encCNF ψ).length) S := by
   obtain ⟨d, h⟩ := probe_certificate CNF.numVars
   have ht (ψ : CNF ℕ) :

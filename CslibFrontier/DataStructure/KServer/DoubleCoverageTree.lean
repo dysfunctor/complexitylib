@@ -81,7 +81,7 @@ competitive ratio `k` on every weighted tree with at least `k + 1` vertices.
   (1991)** `k`-competitiveness on arbitrary positive-integer weighted trees.
 * `Cslib.DataStructure.KServer.doubleCoverageTree_optimal_ratio`,
   `Cslib.DataStructure.KServer.doubleCoverageWeightedTree_optimal_ratio`: exact optimality of
-  competitive ratio `k` paired with `Cslib.DataStructure.KServer.not_isCompetitiveFrom_of_lt`.
+  competitive ratio `k` paired with `Cslib.DataStructure.KServer.exists_ratio_violation`.
 
 ## References
 
@@ -1547,15 +1547,18 @@ end WeightedTree
 
 /-- Exact optimality of the deterministic competitive ratio `k = n + 1` on any unit-edge tree with
 at least `k + 1` vertices: `doubleCoverageTree` is `k`-competitive from `s₀`, while no
-deterministic strategy is `(c, b)`-competitive from `s₀` for any `c < k`. -/
+deterministic strategy achieves any rational ratio `p / q < k` with any additive constant. -/
 theorem doubleCoverageTree_optimal_ratio {V : Type} (T : SimpleGraph V) (hT : T.IsTree) {n : Nat}
     {s₀ : Fin (n + 1) → V} (hs₀ : Function.Injective s₀) {z : V} (hz : ∀ i, s₀ i ≠ z) :
     (doubleCoverageTree T hT n).IsCompetitiveFrom s₀ (n + 1)
         (pairSum (NatMetric.ofTree T hT) s₀ / 2) ∧
-      ∀ (A : DetStrategy (problem (NatMetric.ofTree T hT) (n + 1))) {c : Nat},
-        c < n + 1 → ∀ b : Nat, ¬ A.IsCompetitiveFrom s₀ c b :=
+      (let P := problem (NatMetric.ofTree T hT) (n + 1)
+       ∀ (A : DetStrategy P) {p q : Nat}, p < (n + 1) * q → ∀ b : Nat,
+         ∃ reqs offStates, P.ValidSchedule s₀ reqs offStates ∧
+           p * P.scheduleCost s₀ reqs offStates + b < q * A.cost s₀ reqs) :=
   ⟨doubleCoverageTree_isCompetitiveFrom T hT s₀,
-    fun A _ hc b => not_isCompetitiveFrom_of_lt (NatMetric.ofTree T hT) hs₀ hz A hc b⟩
+    fun A _ _ hpq b =>
+      exists_ratio_violation (NatMetric.ofTree T hT) hs₀ hz A hpq b⟩
 
 /-- Exact optimality of the deterministic competitive ratio `k = n + 1` on any positive-integer
 weighted tree `(T, w)` with at least `k + 1` vertices. -/
@@ -1565,10 +1568,12 @@ theorem doubleCoverageWeightedTree_optimal_ratio {V : Type} (T : SimpleGraph V) 
     {s₀ : Fin (n + 1) → V} (hs₀ : Function.Injective s₀) {z : V} (hz : ∀ i, s₀ i ≠ z) :
     (doubleCoverageWeightedTree T hT w hw_symm hw_pos n).IsCompetitiveFrom s₀ (n + 1)
         (pairSum (NatMetric.ofWeightedTree T hT w hw_symm hw_pos) s₀ / 2) ∧
-      ∀ (A : DetStrategy (problem (NatMetric.ofWeightedTree T hT w hw_symm hw_pos) (n + 1)))
-        {c : Nat}, c < n + 1 → ∀ b : Nat, ¬ A.IsCompetitiveFrom s₀ c b :=
+      (let P := problem (NatMetric.ofWeightedTree T hT w hw_symm hw_pos) (n + 1)
+       ∀ (A : DetStrategy P) {p q : Nat}, p < (n + 1) * q → ∀ b : Nat,
+         ∃ reqs offStates, P.ValidSchedule s₀ reqs offStates ∧
+           p * P.scheduleCost s₀ reqs offStates + b < q * A.cost s₀ reqs) :=
   ⟨doubleCoverageWeightedTree_isCompetitiveFrom T hT w hw_symm hw_pos s₀,
-    fun A _ hc b =>
-      not_isCompetitiveFrom_of_lt (NatMetric.ofWeightedTree T hT w hw_symm hw_pos) hs₀ hz A hc b⟩
+    fun A _ _ hpq b =>
+      exists_ratio_violation (NatMetric.ofWeightedTree T hT w hw_symm hw_pos) hs₀ hz A hpq b⟩
 
 end Cslib.DataStructure.KServer

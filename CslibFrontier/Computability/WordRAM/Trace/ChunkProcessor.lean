@@ -8,16 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ChunkParser
-public import CslibFrontier.Computability.WordRAM.Trace.ChunkWitnesses
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Counting
+import CslibFrontier.Computability.WordRAM.Trace.ChunkWitnesses
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Counting
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ClockedVerifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.UnaryPower
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Degree
-import all CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ReplayJobs
-import all CslibFrontier.Computability.WordRAM.Trace.ChunkWitnesses
-import all CslibFrontier.Computability.WordRAM.Trace.ChunkParser
 
 /-!
 # A signed universal processor for each raw job chunk
@@ -27,11 +26,18 @@ Its raw input contains the framed program, pinned chunk parameters, the reserved
 padding. Its machine guesses one rectangular indexed witness and checks the chunk on each
 branch. Counting the accepting branches recovers exactly the product of the private job counts.
 
+The pinned prefix `processorSlotPrefix` contains the program header and the parameters
+of `processorChunkInput`. Its length gives the starting position of the interleaved
+chunk bits to a caller computing individual slot addresses.
+
 ## Main results
 
 * `processorWord_length`: the framed processor word has exactly `n` bits.
 * `exists_processorWord_count`: one fixed signed program fits the `n ^ 100` clock and its
   universal count equals the raw chunk count.
+* `processorSlots_eval` and `processorSlots_length` give the content and size of the template.
+* `processorSlots_getElem?_eq_inr_iff` identifies the unique slot of each raw chunk bit.
+  `processorSlotAddress_injective` and `processorSlotAddress_lt` give disjoint, in-range addresses.
 
 ## References
 
@@ -54,25 +60,29 @@ private structure ProcessorInput where
 private enc_structure eProcessorInput : ProcessorInput where
   program : encBits, chunk : eChunkInput, padding : encBits
 
+/-- Use the reservation's header width, payload cap and record limit. -/
+@[expose] def processorChunkInput (n : ℕ) (bits : List Bool) : ChunkInput :=
+  ⟨headerWidth n, n.sqrt, n / 8, bits⟩
+
 /-- The literal signed program, the framed raw chunk with its parameters, then zero padding. -/
-def processorWord (d : Desc) (n : ℕ) (bits : List Bool) : List Bool :=
-  let header := delimit (eDesc d) ++ delimit (eChunkInput (processorChunkInput n bits))
+def processorWord (program : Desc) (n : ℕ) (bits : List Bool) : List Bool :=
+  let header := delimit (eDesc program) ++ delimit (eChunkInput (processorChunkInput n bits))
   header ++ List.replicate (n - header.length) false
 
-private def wordParts (d : Desc) (n : ℕ) (bits : List Bool) : ProcessorInput :=
-  let header := delimit (eDesc d) ++ delimit (eChunkInput (processorChunkInput n bits))
-  ⟨eDesc d, processorChunkInput n bits, List.replicate (n - header.length) false⟩
+private def wordParts (program : Desc) (n : ℕ) (bits : List Bool) : ProcessorInput :=
+  let header := delimit (eDesc program) ++ delimit (eChunkInput (processorChunkInput n bits))
+  ⟨eDesc program, processorChunkInput n bits, List.replicate (n - header.length) false⟩
 
-private theorem processorWord_eq (d : Desc) (n : ℕ) (bits : List Bool) :
-    processorWord d n bits = eProcessorInput (wordParts d n bits) := by
+private theorem processorWord_eq (program : Desc) (n : ℕ) (bits : List Bool) :
+    processorWord program n bits = eProcessorInput (wordParts program n bits) := by
   simp only [processorWord, wordParts, eProcessorInput_apply, encProd_apply, encBits_apply,
     List.append_assoc]
 
 /-- A fixed controller and a reserved chunk fit an `n`-bit processor after zero padding,
 for every sufficiently large `n`. -/
-theorem processorWord_length (d : Desc) (n : ℕ) (hn : 4096 ≤ n)
-    (hh : 16 * (eDesc d).length + 64 ≤ n) (bits : List Bool) (hb : bits.length = n / 8) :
-    (processorWord d n bits).length = n := by
+theorem processorWord_length (program : Desc) (n : ℕ) (hn : 4096 ≤ n)
+    (hh : 16 * (eDesc program).length + 64 ≤ n) (bits : List Bool) (hb : bits.length = n / 8) :
+    (processorWord program n bits).length = n := by
   have hs : 64 ≤ n.sqrt := Nat.le_sqrt.mpr hn
   have ht : 64 * n.sqrt ≤ n := (Nat.mul_le_mul_right n.sqrt hs).trans (Nat.sqrt_le n)
   have hw : headerWidth n ≤ n.sqrt :=
@@ -115,7 +125,6 @@ private theorem sum_verifyWord (d e : Desc) (n : ℕ) (hn : 4096 ≤ n)
     ((BitString.enumList ((eProcessorInput (wordParts e n bits)).length ^ 21)).countP
       (fun word => verifyWord d (wordParts e n bits, word) == [true]) : ℤ) =
         chunkCount n d bits := by
-  classical
   let a := wordParts e n bits
   have ht : (eProcessorInput a).length = n :=
     (congrArg List.length (processorWord_eq e n bits).symm).trans
@@ -132,8 +141,7 @@ private theorem sum_verifyWord (d e : Desc) (n : ℕ) (hn : 4096 ≤ n)
       then (1 : ℤ) else 0) = _
   rw [ht]
   by_cases hv : acceptRawReplay d (headerWidth n) n.sqrt (n / 8) (n ^ 20) bits (List.ofFn v)
-  · simp [hv]
-  · simp [hv]
+    <;> simp [hv]
 
 private def parseCost (p : ReplayInput) : ℕ :=
   (eReplayInput p).length + (eProcessorInput p.1).length +
@@ -153,23 +161,23 @@ private def verifyCost (p : ReplayInput) : ℕ :=
 private theorem inputLength_degree {α : Type} (e : α ↪ List Bool) :
     ComputableInDegree (fun a => (e a).length) e encUnary 1 1 := by
   have h : ComputableInDegree (fun a => e a) e encBits 1 1 := .of_eq fun _ => rfl
-  exact (ComputableInO.lengthUnary.computableInDegree DegreeBounded.self
+  exact (ComputableInOWithOutput.lengthUnary.computableInDegree DegreeBounded.self
     DegreeBounded.self (show 1 ≤ 1 from le_rfl)).comp h
 
 private theorem verifyWord_inO (d : Desc) :
-    ComputableInO (verifyWord d) eReplayInput encBits verifyCost verifyCost := by
-  have ha := ComputableInO.fst eProcessorInput encBits
-  have hb := ComputableInO.snd eProcessorInput encBits
+    ComputableInOWithOutput (verifyWord d) eReplayInput encBits verifyCost verifyCost := by
+  have ha := ComputableInOWithOutput.fst eProcessorInput encBits
+  have hb := ComputableInOWithOutput.snd eProcessorInput encBits
   have hChunk : ComputableInDegree ProcessorInput.chunk eProcessorInput eChunkInput 1 1 := by degree
-  have hParse : ComputableInO (fun p : ReplayInput => parsedJobs p.1)
+  have hParse : ComputableInOWithOutput (fun p : ReplayInput => parsedJobs p.1)
       eReplayInput eDecodedChunk parseCost parseCost :=
-    readChunk_degree.inO.comp (hChunk.inO_one.comp ha)
+    (readChunk_degree.mono (d' := 4) (e' := 1)).inO.comp (hChunk.inO_one.comp ha)
   have hJobs := (ComputableInDegree.optionGetD (encList encBits) []).inO_one.comp hParse
   have hClock := (ComputableInDegree.unary_pow_degree 20).inO.comp
     ((inputLength_degree eProcessorInput).inO_one.comp ha)
   have hChosen := (hClock.prod (hJobs.prod hb)).of_enc_eq
     (g := intoWitnessArgs) (encC := eWitnessArgs) (fun _ => rfl)
-  have hPair : ComputableInO pairedJobs eReplayInput eAttachedWitnesses
+  have hPair : ComputableInOWithOutput pairedJobs eReplayInput eAttachedWitnesses
       pairingCost pairingCost := by
     have hc := attachRawWitnesses_degree.inO.comp hChosen
     refine (hc.mono_le ?_ ?_).of_enc_eq (fun _ => rfl)
@@ -187,24 +195,21 @@ private theorem verifyWord_inO (d : Desc) :
     (fun p : Bool × Bool × Bool => if p.1 && p.2.1 && p.2.2 then [true] else [])).inO_one
   have h := hmerge.comp (hParseOK.prod (hPairOK.prod hcheck))
   refine (h.mono 1 (fun p => ?_) fun p => ?_).of_enc_eq fun p => ?_
-  · simp only [Function.comp_apply, verifyCost, eDecodedChunk, eAttachedWitnesses,
-      length_encProd, encBool_apply, List.length_singleton]
-    omega
-  · simp only [Function.comp_apply, verifyCost, eDecodedChunk, eAttachedWitnesses,
-      length_encProd, encBool_apply, List.length_singleton]
-    omega
+  rotate_left 2
   · cases hc : pairedJobs p <;> simp [Function.comp_def, hc, verifyWord, Bool.and_assoc]
+  all_goals
+    simp only [Function.comp_apply, verifyCost, eDecodedChunk, eAttachedWitnesses,
+      length_encProd, encBool_apply, List.length_singleton]
+    omega
 
 private theorem processorInput_bounds (a : ProcessorInput) :
     let n := (eProcessorInput a).length
-    2 ≤ n ∧ (eChunkInput a.chunk).length ≤ n ∧ a.chunk.cap ≤ n ∧ a.chunk.fuel ≤ n := by
+    2 ≤ n ∧ (eChunkInput a.chunk).length ≤ n ∧
+      a.chunk.cap ≤ n ∧ a.chunk.fuel ≤ n := by
   have hc : a.chunk.cap + a.chunk.fuel ≤ (eChunkInput a.chunk).length := by
-    simp only [eChunkInput_apply, length_encProd, encUnary_apply, List.length_replicate,
-      encBits_apply]
-    omega
+    enc_len [eChunkInput_apply]
   dsimp only
-  simp only [eProcessorInput_apply, length_encProd, encBits_apply]
-  omega
+  enc_len [eProcessorInput_apply]
 
 private theorem parsedJobs_bounds (a : ProcessorInput) :
     let n := (eProcessorInput a).length
@@ -224,31 +229,26 @@ private theorem jobList_size (a : ProcessorInput) :
     ((encList encBits) ((parsedJobs a).getD [])).length ≤ 3 * (n + 1) ^ 2 := by
   let n := (eProcessorInput a).length
   obtain ⟨hcount, hjob⟩ := parsedJobs_bounds a
-  have hsize := length_encList_le encBits ((parsedJobs a).getD []) (b := n)
-    (fun j hj => hjob j hj)
-  have h := hsize.trans (Nat.mul_le_mul_right (2 * n + 1) hcount)
+  have h := length_encList_le_mul encBits (b := n) hcount (fun j hj => hjob j hj)
   change _ ≤ 3 * (n + 1) ^ 2
   nlinarith
 
-private theorem pairedJobs_bounds (a : ProcessorInput) (word : List Bool)
-    (hw : word.length = (eProcessorInput a).length ^ 21) :
+private theorem pairedJobs_bounds (a : ProcessorInput) (word : List Bool) :
     let n := (eProcessorInput a).length
     let js := (pairedJobs (a, word)).getD []
     js.length ≤ n ∧
-      ∀ p ∈ js, p.1.length ≤ n ∧ (∀ a ∈ p.1, a ≤ 1) ∧ p.2.length = n ^ 20 := by
+      ∀ p ∈ js, p.1.length ≤ n ∧ (∀ bit ∈ p.1, bit ≤ 1) ∧ p.2.length = n ^ 20 := by
   let n := (eProcessorInput a).length
   let js := (parsedJobs a).getD []
   obtain ⟨hc, hj⟩ := parsedJobs_bounds a
-  have hunused : js.length * n ^ 20 ≤ word.length := by
-    rw [hw, pow_succ' n 20]
-    exact Nat.mul_le_mul_right _ hc
-  obtain ⟨words, suffix, he⟩ := exists_witnessBits_append js (n ^ 20) word hunused
   change ((attachRawWitnesses ⟨n ^ 20, js, word⟩).getD []).length ≤ n ∧
     ∀ p ∈ (attachRawWitnesses ⟨n ^ 20, js, word⟩).getD [],
-      p.1.length ≤ n ∧ (∀ a ∈ p.1, a ≤ 1) ∧ p.2.length = n ^ 20
-  rw [he, attachRawWitnesses_witnessBits]
-  by_cases hs : suffix.all (!·)
-  · rw [ite_eq_left hs, Option.getD_some]
+      p.1.length ≤ n ∧ (∀ bit ∈ p.1, bit ≤ 1) ∧ p.2.length = n ^ 20
+  cases hp : attachRawWitnesses ⟨n ^ 20, js, word⟩ with
+  | none => simp
+  | some ps =>
+    obtain ⟨words, rfl⟩ := exists_of_attachRawWitnesses_eq_some hp
+    rw [Option.getD_some]
     refine ⟨by simpa only [attachReplayWords, List.length_ofFn] using hc, ?_⟩
     intro p hp
     unfold attachReplayWords at hp
@@ -258,7 +258,6 @@ private theorem pairedJobs_bounds (a : ProcessorInput) (word : List Bool)
     intro s h
     obtain ⟨b, _, rfl⟩ := List.mem_map.mp h
     cases b <;> decide
-  · rw [ite_eq_right hs]; simp
 
 private theorem verifyCost_le (a : ProcessorInput) (word : List Bool)
     (hw : word.length = (eProcessorInput a).length ^ 21) :
@@ -268,73 +267,48 @@ private theorem verifyCost_le (a : ProcessorInput) (word : List Bool)
   let p : ReplayInput := (a, word)
   have hm : 1 ≤ m := Nat.succ_pos n
   have hpow {i j : ℕ} (h : i ≤ j) : m ^ i ≤ m ^ j := Nat.pow_le_pow_right hm h
-  have h1 : 1 ≤ m ^ 21 := Nat.one_le_pow _ _ hm
-  have ha : n ≤ m ^ 84 := (Nat.le_succ _).trans
-    (by simpa only [pow_one] using hpow (show 1 ≤ 84 by decide))
-  have h841 : 1 ≤ m ^ 84 := Nat.one_le_pow _ _ hm
+  have hnpow {i j : ℕ} (h : i ≤ j) : n ^ i ≤ m ^ j :=
+    (Nat.pow_le_pow_left (Nat.le_succ n) i).trans (hpow h)
   obtain ⟨hn, hraw, _, _⟩ := processorInput_bounds a
+  have ha : n ≤ m ^ 84 := by simpa using hnpow (show 1 ≤ 84 by decide)
+  have h1 : 1 ≤ m ^ 84 := Nat.one_le_pow _ _ hm
   have hRaw4 : ((eChunkInput a.chunk).length + 1) ^ 4 ≤ m ^ 84 :=
     (Nat.pow_le_pow_left (Nat.succ_le_succ hraw) 4).trans (hpow (by decide))
-  have hW : word.length ≤ m ^ 21 := hw.trans_le (Nat.pow_le_pow_left (Nat.le_succ n) 21)
+  have hW : word.length ≤ m ^ 21 := hw.trans_le (hnpow (by decide))
   have hEnc : (eReplayInput p).length ≤ 4 * m ^ 84 := by
-    have hw' := hW.trans (hpow (show 21 ≤ 84 by decide))
-    simp only [p, eReplayInput, length_encProd, encBits_apply]
-    omega
-  have hDecoded : (eDecodedChunk (parsedJobs a)).length ≤ 4 * m ^ 84 := by
-    have hl := jobList_size a
-    change ((encList encBits) ((parsedJobs a).getD [])).length ≤ 3 * m ^ 2 at hl
-    have hh := hpow (show 2 ≤ 84 by decide)
-    cases h : parsedJobs a with
-    | none =>
-      simp only [eDecodedChunk, encOption_none, List.length_nil]
-      omega
-    | some js =>
-      simp only [h, Option.getD_some] at hl
-      simp only [eDecodedChunk, encOption_some, List.length_cons]
-      omega
+    have := hW.trans (hpow (show 21 ≤ 84 by decide))
+    enc_len [p, eReplayInput]
+  have hjs : ((encList encBits) ((parsedJobs a).getD [])).length ≤ 3 * m ^ 2 := jobList_size a
+  have hDecoded : (eDecodedChunk (parsedJobs a)).length ≤ 3 * m ^ 2 + 1 := by
+    apply length_encOption_le
+    rintro js hj
+    simpa only [hj, Option.getD_some] using hjs
   have hWitness : (eWitnessArgs (intoWitnessArgs p)).length + 1 ≤ 12 * m ^ 21 := by
-    have hj := jobList_size a
-    change ((encList encBits) ((parsedJobs a).getD [])).length ≤ 3 * m ^ 2 at hj
-    have hpow' := hpow (show 2 ≤ 21 by decide)
-    have ht : n ^ 20 ≤ m ^ 21 := (Nat.pow_le_pow_left (Nat.le_succ n) 20).trans
-      (hpow (by decide))
-    change (eProcessorInput a).length ^ 20 ≤ m ^ 21 at ht
-    simp only [p, intoWitnessArgs, eWitnessArgs_apply, length_encProd, encUnary_apply,
-      List.length_replicate, encBits_apply]
-    omega
+    have h2 := hpow (show 2 ≤ 21 by decide)
+    have ht : (eProcessorInput a).length ^ 20 ≤ m ^ 21 := hnpow (by decide)
+    have := Nat.one_le_pow 21 _ hm
+    enc_len [p, intoWitnessArgs, eWitnessArgs_apply]
   have hCube : ((eWitnessArgs (intoWitnessArgs p)).length + 1) ^ 3 ≤ 1728 * m ^ 84 := by
     refine (Nat.pow_le_pow_left hWitness 3).trans ?_
     rw [Nat.mul_pow, ← pow_mul]
     exact Nat.mul_le_mul_left _ (hpow (by decide))
-  obtain ⟨hjobs, hfit⟩ := pairedJobs_bounds a word hw
-  obtain ⟨hT, hS⟩ := replayJobs_resources_le n (le_trans (by decide : 1 ≤ 2) hn)
+  obtain ⟨hjobs, hfit⟩ := pairedJobs_bounds a word
+  obtain ⟨hT, hS⟩ := replayJobs_resources_le n (by omega)
     ((pairedJobs p).getD []) hjobs fun j hj => by
       obtain ⟨hl, hb, he⟩ := hfit j hj
       exact ⟨hl, hb, he.le⟩
-  have h84 : n ^ 81 ≤ m ^ 84 := (Nat.pow_le_pow_left (Nat.le_succ n) 81).trans
-    (hpow (by decide))
+  have h84 := hnpow (show 81 ≤ 84 by decide)
   have hT' := hT.trans (Nat.mul_le_mul_left _ h84)
   have hS' := hS.trans (Nat.mul_le_mul_left _ h84)
-  have hAttached : (eAttachedWitnesses (pairedJobs p)).length ≤ 100000 * m ^ 84 := by
-    cases he : pairedJobs p with
-    | none =>
-      simp only [eAttachedWitnesses, encOption_none, List.length_nil]
-      omega
-    | some js =>
-      simp only [he, Option.getD_some, replayJobsSpace] at hS'
-      simp only [eAttachedWitnesses, encOption_some, List.length_cons]
-      omega
+  have hAttached : (eAttachedWitnesses (pairedJobs p)).length ≤
+      replayJobsSpace ((pairedJobs p).getD []) + 1 := by
+    apply length_encOption_le
+    rintro js hj
+    simpa only [hj, Option.getD_some] using length_eReplayJobs_le_space js
+  have hp := hpow (show 2 ≤ 84 by decide)
   have hP61 := hpow (show 61 ≤ 84 by decide)
   change verifyCost p ≤ 1000000 * m ^ 84
-  unfold verifyCost pairingCost parseCost
-  change (eReplayInput p).length + n + ((eChunkInput a.chunk).length + 1) ^ 4 +
-      (eDecodedChunk (parsedJobs a)).length +
-      2 * (((eReplayInput p).length + n + m ^ 61) +
-        ((eReplayInput p).length + n + ((eChunkInput a.chunk).length + 1) ^ 4 +
-          (eDecodedChunk (parsedJobs a)).length + (eReplayInput p).length) +
-        ((eWitnessArgs (intoWitnessArgs p)).length + 1) ^ 3 +
-        (eAttachedWitnesses (pairedJobs p)).length) +
-      replayJobsTime ((pairedJobs p).getD []) + replayJobsSpace ((pairedJobs p).getD []) + 7 ≤ _
+  dsimp only [verifyCost, pairingCost, parseCost, p, m, n] at *
   omega
 
 /-- A fixed signed universal program realizes the exact completion count of a reserved raw
@@ -361,24 +335,18 @@ theorem exists_processorWord_count (d : Desc) :
   let e : Q ↪ ℕ := (Fintype.equivFin Q).toEmbedding.trans Fin.valEmbedding
   let program := descCounting e machine
   let C := K * 1000004 * 2 ^ 84
-  let N := max 4096 (max (16 * (eDesc program).length + 64) C)
-  refine ⟨program, N, valid_descCounting e machine hbin, fun n hn bits hb => ?_⟩
-  have hn' : 4096 ≤ n := le_trans (le_max_left ..) hn
-  have hdesc : 16 * (eDesc program).length + 64 ≤ n :=
-    le_trans (le_max_left ..) (le_trans (le_max_right ..) hn)
-  have hC : C ≤ n := le_trans (le_max_right ..) (le_trans (le_max_right ..) hn)
+  refine ⟨program, max 4096 (max (16 * (eDesc program).length + 64) C),
+    valid_descCounting e machine hbin, fun n hn bits hb => ?_⟩
+  obtain ⟨hn', hdesc, hC⟩ := (max_le_iff.trans (and_congr_right fun _ => max_le_iff)).mp hn
   let a := wordParts program n bits
   have hl := processorWord_length program n hn' hdesc bits hb
   have hparts : processorWord program n bits = eProcessorInput a := processorWord_eq _ _ _
   have hlen : (eProcessorInput a).length = n := (congrArg List.length hparts.symm).trans hl
   have hsmall : clock a ≤ K * 1000004 * (n + 1) ^ 84 := by
-    have h64 : (n + 1) ^ 64 ≤ (n + 1) ^ 84 :=
-      Nat.pow_le_pow_right (Nat.succ_pos n) (by decide)
-    have h21 : n ^ 21 ≤ (n + 1) ^ 84 := (Nat.pow_le_pow_left (Nat.le_succ n) 21).trans
-      (Nat.pow_le_pow_right (Nat.succ_pos n) (show 21 ≤ 84 by decide))
-    have h1 : 1 ≤ (n + 1) ^ 84 := Nat.one_le_pow 84 _ (Nat.succ_pos n)
-    have hN : n ≤ (n + 1) ^ 84 := (Nat.le_succ n).trans
-      (by simpa only [pow_one] using Nat.pow_le_pow_right (Nat.succ_pos n) (show 1 ≤ 84 by decide))
+    have hpow {i : ℕ} (hi : i ≤ 84) := Nat.pow_le_pow_right (show 0 < n + 1 by omega) hi
+    have h64 := hpow (show 64 ≤ 84 by decide)
+    have h21 := (Nat.pow_le_pow_left (Nat.le_succ n) 21).trans (hpow (by decide))
+    have hN : n + 1 ≤ (n + 1) ^ 84 := by simpa only [pow_one] using hpow (show 1 ≤ 84 by decide)
     refine (hclock a).trans ?_
     simp only [T, target, budget, hlen, Nat.mul_assoc]
     exact Nat.mul_le_mul_left _ (by omega)
@@ -386,41 +354,29 @@ theorem exists_processorWord_count (d : Desc) :
     have hpow : (n + 1) ^ 84 ≤ 2 ^ 84 * n ^ 84 :=
       (Nat.pow_le_pow_left (show n + 1 ≤ 2 * n by omega) 84).trans_eq (Nat.mul_pow ..)
     calc
-      _ ≤ K * 1000004 * (n + 1) ^ 84 := hsmall
-      _ ≤ C * n ^ 84 := (Nat.mul_le_mul_left _ hpow).trans_eq (Nat.mul_assoc ..).symm
+      _ ≤ C * n ^ 84 := hsmall.trans
+        ((Nat.mul_le_mul_left _ hpow).trans_eq (Nat.mul_assoc ..).symm)
       _ ≤ n * n ^ 84 := Nat.mul_le_mul_right _ hC
       _ = n ^ 85 := (pow_succ' n 84).symm
       _ ≤ _ := Nat.pow_le_pow_right (by omega) (by decide)
   refine ⟨hl, ?_⟩
-  let suffix := delimit (eChunkInput a.chunk) ++ a.padding
-  have hframe : eProcessorInput a = delimit (eDesc program) ++ suffix := by
-    simp only [suffix, a, wordParts, eProcessorInput_apply, encProd_apply, encBits_apply]
-  have hsigned : Signed.run (n ^ 100) (eProcessorInput a) =
-      (machine.acceptCount (n ^ 100) (machine.initialConfig (eProcessorInput a)).tapes : ℤ) -
-        (machine.branchCount (· == [false]) (n ^ 100)
-          (machine.initialConfig (eProcessorInput a)).tapes : ℤ) := by
-    rw [hframe]
-    exact run_descCounting e machine hbin (n ^ 100) suffix
+  have hsigned := run_descCounting e machine hbin (n ^ 100)
+    (delimit (eChunkInput a.chunk) ++ a.padding)
+  dsimp only at hsigned
+  rw [← show eProcessorInput a = delimit (eDesc program) ++
+    (delimit (eChunkInput a.chunk) ++ a.padding) from rfl] at hsigned
   obtain ⟨hhalt, hemp⟩ := hrun a
-  have hpos : (machine.acceptCount (n ^ 100) (machine.initialConfig (eProcessorInput a)).tapes :
-      ℤ) = chunkCount n d bits := by
-    rw [MultiTapeCTM.acceptCount, hhalt.branchCount_eq hlimit, hhalt.branchCount_eq_countP]
-    have hh := hemp.countP_eq (· == [true])
-    simp only [List.countP_map, Function.comp_def] at hh
-    rw [hh]
-    exact sum_verifyWord d program n hn' hdesc bits hb
-  have hzero : machine.branchCount (· == [false]) (n ^ 100)
-      (machine.initialConfig (eProcessorInput a)).tapes = 0 := by
+  have hcount (q : List Bool → Bool) :
+      machine.branchCount q (n ^ 100) (machine.initialConfig (eProcessorInput a)).tapes =
+        (BitString.enumList (target a)).countP (fun word => q (verifyWord d (a, word))) := by
     rw [hhalt.branchCount_eq hlimit, hhalt.branchCount_eq_countP]
-    have hh := hemp.countP_eq (· == [false])
-    simp only [List.countP_map, Function.comp_def] at hh
-    rw [hh]
-    have he : (fun word : List Bool => verifyWord d (a, word) == [false]) = fun _ => false := by
-      funext word
-      exact Bool.eq_false_iff.mpr fun h => verifyWord_ne_false d (a, word) (beq_iff_eq.mp h)
-    rw [he, List.countP_false]
-    rfl
-  rw [hparts, universalCount, hlen, hsigned, hpos, hzero, Nat.cast_zero, sub_zero]
+    simpa only [List.countP_map, Function.comp_def] using hemp.countP_eq q
+  have hzero : (BitString.enumList (target a)).countP
+      (fun word => verifyWord d (a, word) == [false]) = 0 :=
+    List.countP_eq_zero.mpr fun word _ h => verifyWord_ne_false d (a, word) (beq_iff_eq.mp h)
+  rw [hparts, universalCount, hlen, hsigned, MultiTapeCTM.acceptCount, hcount, hcount,
+    hzero, Nat.cast_zero, sub_zero]
+  exact sum_verifyWord d program n hn' hdesc bits hb
 
 private theorem chunk_bits_append (n : ℕ) (raw : List Bool) :
     eChunkInput (processorChunkInput n raw) = eChunkInput (processorChunkInput n []) ++ raw := by
@@ -437,7 +393,7 @@ private theorem map_dataSlots {α : Type} (xs : List α) (f : α → Bool) :
   | cons _ _ hi => simp [dataSlots, ← hi]
 
 /-- Pinned prefix of a private chunk processor before the interleaved raw chunk fields. -/
-def processorSlotPrefix (program : Desc) (n : ℕ) : List Bool :=
+@[expose] def processorSlotPrefix (program : Desc) (n : ℕ) : List Bool :=
   delimit (eDesc program) ++ doubled (eChunkInput (processorChunkInput n []))
 
 /-- A processor input slot is either a pinned bit or a single position from its raw chunk. -/
@@ -476,55 +432,53 @@ theorem processorSlots_length (program : Desc) (n : ℕ) (hn : 4096 ≤ n)
 
 private theorem dataSlots_length {α : Type} (xs : List α) :
     (dataSlots xs).length = 2 * xs.length := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [dataSlots, List.flatMap_cons, List.cons_append, List.nil_append,
-      List.length_cons] at *
-    omega
+  simp [dataSlots, List.length_flatMap, Nat.mul_comm]
 
-private theorem dataSlots_source {α : Type} (xs : List α) (i : ℕ) (hi : i < xs.length) :
-    (dataSlots xs)[2 * i + 1]? = some (.inr xs[i]) := by
-  induction i generalizing xs with
-  | zero =>
-    cases xs with
-    | nil => simp at hi
-    | cons x xs => rfl
-  | succ i ih =>
-    cases xs with
-    | nil => simp at hi
-    | cons x xs =>
-      have hi' : i < xs.length := Nat.lt_of_succ_lt_succ hi
-      simp only [dataSlots, List.flatMap_cons, List.cons_append, List.nil_append,
-        Nat.mul_succ, List.getElem_cons_succ]
-      rw [show 2 * i + 2 + 1 = (2 * i + 1) + 1 + 1 by omega,
-        List.getElem?_cons_succ, List.getElem?_cons_succ]
-      exact ih xs hi'
+private theorem dataSlots_getElem?_eq_inr_iff {m j : ℕ} (i : Fin m) :
+    (dataSlots (List.ofFn (id : Fin m → Fin m)))[j]? = some (.inr i) ↔ j = 2 * i.val + 1 := by
+  by_cases hj : j < 2 * m
+  · have hq : j / 2 < (List.ofFn (id : Fin m → Fin m)).length := by
+      rw [List.length_ofFn]; omega
+    have h := List.getElem?_flatMap_mul_add (List.ofFn (id : Fin m → Fin m))
+      (fun t => [Sum.inl true, Sum.inr t]) 2 (fun _ _ => rfl) hq (Nat.mod_lt j (by decide))
+    rw [Nat.div_add_mod', List.getElem_ofFn] at h
+    rw [dataSlots, h]
+    rcases Nat.mod_two_eq_zero_or_one j with h0 | h1
+    · simp [h0]; omega
+    · simp [h1, Fin.ext_iff]; omega
+  · rw [List.getElem?_eq_none (by rw [dataSlots_length, List.length_ofFn]; omega)]
+    simp; omega
 
 /-- The exact physical bit index receiving a raw chunk bit in its private processor. -/
-def processorSlotAddress (program : Desc) (n : ℕ) (i : Fin (n / 8)) : ℕ :=
+@[expose] def processorSlotAddress (program : Desc) (n : ℕ) (i : Fin (n / 8)) : ℕ :=
   (processorSlotPrefix program n).length + 2 * i.val + 1
 
-/-- The actual pinned processor word requires this named raw chunk bit at the stated index. -/
-theorem processorSlotAddress_source (program : Desc) (n : ℕ) (i : Fin (n / 8)) :
-    (processorSlots program n)[processorSlotAddress program n i]? = some (.inr i) := by
-  let p : List (Bool ⊕ Fin (n / 8)) := (processorSlotPrefix program n).map Sum.inl
+/-- A slot reads a raw chunk bit exactly at the corresponding processor address. -/
+theorem processorSlots_getElem?_eq_inr_iff (program : Desc) (n j : ℕ) (i : Fin (n / 8)) :
+    (processorSlots program n)[j]? = some (.inr i) ↔ j = processorSlotAddress program n i := by
+  let p := processorSlotPrefix program n
   let d := dataSlots (List.ofFn (id : Fin (n / 8) → Fin (n / 8)))
-  let r := p ++ d ++ [Sum.inl false]
-  have hi := i.isLt
-  have hp : p.length = (processorSlotPrefix program n).length := by simp only [p, List.length_map]
-  have hd : d.length = 2 * (n / 8) := by
-    simp only [d, dataSlots_length, List.length_ofFn]
-  have hr : r.length = p.length + d.length + 1 := by simp [r, Nat.add_assoc]
-  let j := processorSlotAddress program n i
-  have hj : j = p.length + 2 * i.val + 1 := congrArg (fun r => r + 2 * i.val + 1) hp.symm
-  change (r ++ _)[j]? = _
-  rw [List.getElem?_append_left (by omega), show r = (p ++ d) ++ [.inl false] from rfl,
-    List.getElem?_append_left (by simp only [List.length_append]; omega),
-    List.getElem?_append_right (by omega), show j - p.length = 2 * i.val + 1 by omega]
-  have h := dataSlots_source (List.ofFn (id : Fin (n / 8) → Fin (n / 8))) i.val
-    (by simpa only [List.length_ofFn] using i.isLt)
-  simpa only [d, List.getElem_ofFn, id_eq] using h
+  have hd : d.length = 2 * (n / 8) := by rw [dataSlots_length, List.length_ofFn]
+  change ((p.map Sum.inl ++ d ++ [Sum.inl false]) ++ _)[j]? = _ ↔ j = p.length + 2 * i.val + 1
+  by_cases hj : j < p.length + d.length
+  · rw [List.getElem?_append_left (by simp only [List.length_append, List.length_map]; omega),
+      List.getElem?_append_left (by simp only [List.length_append, List.length_map]; omega)]
+    by_cases hp : j < p.length
+    · rw [List.getElem?_append_left (by simpa using hp)]
+      simp [hp]; omega
+    · rw [List.getElem?_append_right (by simpa using not_lt.mp hp), List.length_map,
+        dataSlots_getElem?_eq_inr_iff]
+      omega
+  · rw [List.append_assoc, List.getElem?_append_right
+        (by simp only [List.length_append, List.length_map]; omega),
+      List.singleton_append, ← List.replicate_succ,
+      List.getElem?_replicate]
+    split <;> simp <;> omega
+
+/-- The named raw chunk bit occurs at the stated index. -/
+theorem processorSlotAddress_source (program : Desc) (n : ℕ) (i : Fin (n / 8)) :
+    (processorSlots program n)[processorSlotAddress program n i]? = some (.inr i) :=
+  (processorSlots_getElem?_eq_inr_iff program n _ i).mpr rfl
 
 /-- Distinct raw chunk bits are wired to distinct private input positions. -/
 theorem processorSlotAddress_injective (program : Desc) (n : ℕ) :
@@ -538,13 +492,7 @@ theorem processorSlotAddress_injective (program : Desc) (n : ℕ) :
 theorem processorSlotAddress_lt (program : Desc) (n : ℕ) (hn : 4096 ≤ n)
     (hp : 16 * (eDesc program).length + 64 ≤ n) (i : Fin (n / 8)) :
     processorSlotAddress program n i < n := by
-  have h := processorSlotAddress_source program n i
-  have hlen := processorSlots_length program n hn hp
-  apply Nat.lt_of_not_ge
-  intro h'
-  have hbad : (processorSlots program n).length ≤ processorSlotAddress program n i := by
-    rwa [hlen]
-  rw [List.getElem?_eq_none hbad] at h
-  contradiction
+  simpa only [processorSlots_length program n hn hp] using
+    (List.getElem?_eq_some_iff.mp (processorSlotAddress_source program n i)).choose
 
 end Cslib.WordRAM.RegisterTrace.Jobs

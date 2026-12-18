@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedContraction
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMixedOccurrenceProduct
 
 /-!
 # One global scalar claim for a prepared contraction
@@ -75,7 +74,7 @@ private theorem occurrenceValue_eq (m : eval.Map v)
     calc
       _ = ∏ i, scalar (bank.number m (labels i)) :=
         prod_congr rfl fun i _ => (bank.value_eq m (labels i)).symm
-      _ = _ := OccurrenceSchedule.numberedMonomial scalar (bank.number m ∘ labels)
+      _ = _ := evalEntry_eq_monomial scalar (bank.number m ∘ labels)
 
 /-- All selected local maps contribute to the same dense monomial. When a
 local check rejects, its zero factor makes the whole map product zero. -/

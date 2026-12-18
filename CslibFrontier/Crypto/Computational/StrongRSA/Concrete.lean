@@ -7,30 +7,43 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.StrongRSA
+public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
-# Concrete guessing lower bounds for strong RSA
+# Concrete finite-control bounds and guessing lower bounds for strong RSA
 
-Trivial `(1, 2)` guessing lower bounds for `strongRSAGame`
-(`CslibFrontier/Crypto/Computational/StrongRSA.lean`). `strongRSATrivialOneAdversary` is uniform
-strict PPT (`isPPT_strongRSATrivialOneAdversary`), succeeds with probability at least
-`(setup n p₀).toNNReal` whenever `1 ≡ p₀.base [MOD p₀.modulus]`
+Finite-control (`ControlTime.ControlProfile`) admissibility (`WithinStrongRSAControl`), asymptotic
+`StrongRSA` recovery (`strongRSA_of_controlWithin`), and trivial `(1, 2)` guessing lower bounds for
+`strongRSAGame` (`CslibFrontier/Crypto/Computational/StrongRSA.lean`).
+
+`WithinStrongRSAControl` parameterizes admissibility by a full `ControlProfile` (tapes, states, and
+step profile) rather than a bare halting-step-only bound (`#5285`), and
+`strongRSA_of_controlWithin` recovers uniform strict-PPT `StrongRSA` from any error surface that is
+negligible for every polynomially bounded step profile (matching
+`CslibFrontier/Crypto/Computational/RSAUnitInversion/Concrete.lean`).
+
+`strongRSATrivialOneAdversary` is uniform strict PPT (`isPPT_strongRSATrivialOneAdversary`),
+succeeds with probability at least `(setup n p₀).toNNReal` whenever `1 ≡ p₀.base [MOD p₀.modulus]`
 (`succProbability_strongRSAGame_trivialOne_ge_of_base_one`, without excluding `p₀.modulus = 0`),
 and achieves exact success probability
 `(∑' desc, gen n desc * (desc.modulus.totient : ℝ≥0∞)⁻¹).toNNReal` on `rsaGUOSetup gen`
 (`succProbability_strongRSAGame_trivialOne`), yielding the `(M : ℝ≥0)⁻¹` lower bound whenever
-supported totients are at most `M` (`succProbability_strongRSAGame_trivialOne_ge`). No halting-step
-`Within` predicate is defined here (`#5285`).
+supported totients are at most `M` (`succProbability_strongRSAGame_trivialOne_ge`).
 
 ## Main definitions
 
+* `Cslib.Crypto.WithinStrongRSAControl`: finite-control `ControlProfile` admissibility predicate
+  on `StrongRSAAdversary`.
 * `Cslib.Crypto.strongRSATrivialOneAdversary`: trivial constant adversary returning `(1, 2)`.
 
 ## Main results
 
+* `Cslib.Crypto.strongRSA_of_controlWithin`: asymptotic recovery of `StrongRSA` from negligible
+  finite-control `WithinStrongRSAControl` bounds.
 * `Cslib.Crypto.isPPT_strongRSATrivialOneAdversary`: uniform PPT certificate for
   `strongRSATrivialOneAdversary`.
 * `Cslib.Crypto.succProbability_strongRSAGame_trivialOne_ge_of_base_one`: lower bound at any
@@ -49,8 +62,29 @@ public section
 
 namespace Cslib.Crypto
 
-open Probability Turing.MultiTapeTM
+open Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped NNReal ENNReal
+
+section FiniteControl
+
+/-- A `StrongRSAAdversary` runs within finite-control profile `B` (`B.tapes`, `B.states`,
+`B.profile`) on `(encUnary, encGUOParams)` -> `encProd encNat encNat`. -/
+abbrev WithinStrongRSAControl (n : ℕ) (B : ControlProfile) (A : StrongRSAAdversary) : Prop :=
+  WithinControlProfile (encProd encUnary encGUOParams) (encProd encNat encNat) n B fun p =>
+    A p.1 p.2
+
+/-- Recover uniform strict-PPT `StrongRSA` from finite-control `WithinStrongRSAControl` bounds whose
+error surface is negligible for every polynomially bounded step profile. -/
+theorem strongRSA_of_controlWithin {setup : ℕ → PMF GUOParams}
+    {ε : ℕ → ControlProfile → ℝ≥0}
+    (hconc : Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl ε)
+    (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
+    StrongRSA setup := by
+  intro A hA
+  obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
+  exact negligible_of_le (hneg B hB) fun n => hconc n B A (hw n)
+
+end FiniteControl
 
 section TrivialGuessSharpness
 

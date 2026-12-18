@@ -54,14 +54,15 @@ theorem IsPPTOn.exists_extension {program : α → ProbComp β} (h : IsPPTOn inp
     (hleft : ∀ b, decode (output b) = b) :
     ∃ extension : List Bool → ProbComp β, IsPPTOn encBits output extension ∧
       ∀ a, ProbComp.eval (extension (input a)) = ProbComp.eval (program a) := by
-  obtain ⟨k, State, hfinite, machine, c, d, hmachine⟩ := isPPTOn_iff_encoded.mp h
+  obtain ⟨k, State, hfinite, machine, c, d, hmachine⟩ :=
+    (isPPTOn_iff_encoded.mp h).exists_halting_polyClock
   have hrun : IsPPTOn encBits encBits
       (fun word => machine.runClosed (c * (word.length + 1) ^ d) word) :=
-    ⟨k, State, hfinite, machine, c, d, fun word => by
-      simp only [coe_encBits, PMF.map_id, id]⟩
+    IsPPTOn.of_polyClock machine c d fun word => by
+      simp only [coe_encBits, PMF.map_id, id]
   refine ⟨fun word => decode <$> machine.runClosed (c * (word.length + 1) ^ d) word,
     hrun.map hdecode, fun a => ?_⟩
-  have hencoded := hmachine a
+  have hencoded := (hmachine a).1
   simp only [coe_encBits, PMF.map_id] at hencoded
   rw [ProbComp.eval_map, ← hencoded, ProbComp.eval_map, PMF.map_comp]
   conv_rhs => rw [← PMF.map_id (ProbComp.eval (program a))]

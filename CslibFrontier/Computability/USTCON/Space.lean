@@ -31,7 +31,8 @@ import CslibFrontier.Tactic.Space
 (`Cslib.USTCON.computableInLogSpace_decide`) [Reingold, Theorem 4.1][Reingold2008]
 [Arora and Barak, Section 21.4][AroraBarak09].
 
-The decider is certified directly in the `Turing.MultiTapeTM.ComputableInSpace` context/register
+The decider is certified directly in the `Turing.MultiTapeTM.ComputableInSpaceWithOutput`
+context/register
 calculus:
 
 1. the unary header fields `n`, `s`, `t` are read in binary within `O(log m)` space on encodings of
@@ -39,11 +40,13 @@ calculus:
    `Turing.MultiTapeTM.ComputableInLogSpace.unaryToBinary_inSpace`), yielding `a = Nat.size n`,
    `depth a`, `walkLength a`, and the walk count `|Label| ^ walkLength a` in `O(log m)` space;
 2. for a given walk index `c`, a stored-register loop
-   (`Turing.MultiTapeTM.ComputableInSpace.loopWith_of_invariant`) walks in Reingold's graph
+   (`Turing.MultiTapeTM.ComputableInSpaceWithOutput.loopWith_of_invariant`) walks in Reingold's
+   graph
    `Cslib.Reachability.Reingold.graph I.graph a` along the base-`|Label|` digits of `c`, evaluating
    each rotation step in place via `Cslib.RotationMap.reingoldEvalStep` and reading the adjacency
-   matrix from `encUSTCON I` via `Turing.MultiTapeTM.ComputableInSpace.budget_inputBit`;
-3. `Turing.MultiTapeTM.ComputableInSpace.anyWith` enumerates all `|Label| ^ walkLength a` walk
+   matrix from `encUSTCON I` via `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_inputBit`;
+3. `Turing.MultiTapeTM.ComputableInSpaceWithOutput.anyWith` enumerates all `|Label| ^ walkLength a`
+walk
    indices within `O(log m)` space, deciding connectivity by
    `Cslib.Reachability.Reingold.reachable_iff_exists_walk_of_le_two_pow`.
 
@@ -52,8 +55,8 @@ is not formalised.
 
 ## Main results
 
-* `Cslib.USTCON.computableInBigO_decide`: the decision in space `O(log n)`, with the output not
-  charged to the space bound (`Turing.MultiTapeTM.ComputableInBigO`).
+* `Cslib.USTCON.computableInO_decide`: the decision in space `O(log n)`, with the output not
+  charged to the space bound (`Turing.MultiTapeTM.ComputableInO`).
 * `Cslib.USTCON.computableInLogSpace_decide`: the decision is computable in logarithmic space.
 
 ## References
@@ -64,7 +67,7 @@ is not formalised.
 
 namespace Cslib.USTCON
 
-open Turing MultiTapeTM ComputableInSpace Cslib.Complexity Cslib.RotationMap
+open Turing MultiTapeTM ComputableInSpaceWithOutput Cslib.Complexity Cslib.RotationMap
 open Cslib.Reachability.Reingold
 
 noncomputable section
@@ -436,45 +439,46 @@ private theorem toSTCON_logSpace :
   .of_eq fun _ ↦ rfl
 
 private theorem n_inSpace :
-    ComputableInSpace (fun I : USTCONInstance ↦ I.n) encUSTCON encNat
+    ComputableInSpaceWithOutput (fun I : USTCONInstance ↦ I.n) encUSTCON encNat
       fun I ↦ Nat.log2 (encUSTCON I).length :=
   ComputableInLogSpace.unaryToBinary_inSpace
     (STCONInstance.computableInLogSpace_n_unary toSTCON_logSpace)
 
 private theorem s_inSpace :
-    ComputableInSpace (fun I : USTCONInstance ↦ I.s.val) encUSTCON encNat
+    ComputableInSpaceWithOutput (fun I : USTCONInstance ↦ I.s.val) encUSTCON encNat
       fun I ↦ Nat.log2 (encUSTCON I).length :=
   ComputableInLogSpace.unaryToBinary_inSpace
     (STCONInstance.computableInLogSpace_s_val_unary toSTCON_logSpace)
 
 private theorem t_inSpace :
-    ComputableInSpace (fun I : USTCONInstance ↦ I.t.val) encUSTCON encNat
+    ComputableInSpaceWithOutput (fun I : USTCONInstance ↦ I.t.val) encUSTCON encNat
       fun I ↦ Nat.log2 (encUSTCON I).length :=
   ComputableInLogSpace.unaryToBinary_inSpace
     (STCONInstance.computableInLogSpace_t_val_unary toSTCON_logSpace)
 
 private theorem sizeN_inSpace :
-    ComputableInSpace (fun I : USTCONInstance ↦ Nat.size I.n) encUSTCON encNat
+    ComputableInSpaceWithOutput (fun I : USTCONInstance ↦ Nat.size I.n) encUSTCON encNat
       fun I ↦ Nat.log2 (encUSTCON I).length :=
   budget_comp_linear natSize n_inSpace
 
 private theorem budget_scale {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ} {f : α → ℕ}
-    (k : ℕ) (hf : ComputableInSpace f encIn encNat Bs) :
-    ComputableInSpace (fun x ↦ k * f x) encIn encNat Bs :=
+    (k : ℕ) (hf : ComputableInSpaceWithOutput f encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x ↦ k * f x) encIn encNat Bs :=
   budget_natMul (budget_const k) hf
 
 private theorem depth_inSpace :
-    ComputableInSpace (fun I : USTCONInstance ↦ depth (Nat.size I.n)) encUSTCON encNat
+    ComputableInSpaceWithOutput (fun I : USTCONInstance ↦ depth (Nat.size I.n)) encUSTCON encNat
       fun I ↦ Nat.log2 (encUSTCON I).length :=
   budget_natAdd (budget_scale 16 sizeN_inSpace) (budget_const 524)
 
 private theorem walkLength_inSpace :
-    ComputableInSpace (fun I : USTCONInstance ↦ walkLength (Nat.size I.n)) encUSTCON encNat
+    ComputableInSpaceWithOutput
+      (fun I : USTCONInstance ↦ walkLength (Nat.size I.n)) encUSTCON encNat
       fun I ↦ Nat.log2 (encUSTCON I).length :=
   budget_scale 4 (budget_natAdd (budget_scale 2 sizeN_inSpace) (budget_scale 65 depth_inSpace))
 
 private theorem numWalks_inSpace :
-    ComputableInSpace (fun I : USTCONInstance ↦ numLabels ^ walkLength (Nat.size I.n))
+    ComputableInSpaceWithOutput (fun I : USTCONInstance ↦ numLabels ^ walkLength (Nat.size I.n))
       encUSTCON encNat fun I ↦ Nat.log2 (encUSTCON I).length :=
   budget_natPow_constBase numLabels walkLength_inSpace
     (.of_le_linear 4168 140408 fun I ↦ by
@@ -483,9 +487,10 @@ private theorem numWalks_inSpace :
       omega)
 
 private theorem zeroLabels_inSpace :
-    ComputableInSpace (fun I : USTCONInstance ↦ List.replicate (depth (Nat.size I.n)) (0 : Label))
+    ComputableInSpaceWithOutput
+      (fun I : USTCONInstance ↦ List.replicate (depth (Nat.size I.n)) (0 : Label))
       encUSTCON (encList encLab) fun I ↦ Nat.log2 (encUSTCON I).length := by
-  have hcons : ComputableInSpace (fun l : List Label ↦ (0 : Label) :: l)
+  have hcons : ComputableInSpaceWithOutput (fun l : List Label ↦ (0 : Label) :: l)
       (encList encLab) (encList encLab) fun l ↦ (encList encLab l).length := by space
   have hiter (k : ℕ) : ((fun l : List Label ↦ (0 : Label) :: l)^[k] []) = List.replicate k 0 := by
     induction k with
@@ -509,13 +514,13 @@ private theorem zeroLabels_inSpace :
 
 /-- `slotRot` is computable in linear space in its encoded arguments. -/
 private theorem slotRot_inSpace :
-    ComputableInSpace (fun q : (ℕ × Bool) × (ℕ × ℕ) × Label ↦ slotRot q.1.1 q.1.2 q.2)
+    ComputableInSpaceWithOutput (fun q : (ℕ × Bool) × (ℕ × ℕ) × Label ↦ slotRot q.1.1 q.1.2 q.2)
       (encProd (encProd encNat encBool) (encProd (encProd encNat encNat) encLab))
       (encProd (encProd encNat encNat) encLab)
       fun q ↦ (encProd (encProd encNat encBool)
         (encProd (encProd encNat encNat) encLab) q).length := by
   let encS := encProd (encProd encNat encBool) (encProd (encProd encNat encNat) encLab)
-  have hb : ComputableInSpace (fun q : (ℕ × Bool) × (ℕ × ℕ) × Label ↦ q.2.2)
+  have hb : ComputableInSpaceWithOutput (fun q : (ℕ × Bool) × (ℕ × ℕ) × Label ↦ q.2.2)
       encS encLab fun q ↦ (encS q).length := by space
   have _ := budget_finite (encC := encBool) (fun b : Label ↦ decide (b = slotLabel (.inl ()))) hb
   have _ := budget_finite (encC := encBool)
@@ -561,7 +566,7 @@ private def evalBranch :
 
 /-- One step of `reingoldEvalStep` with `slotRot` is computable in linear space. -/
 private theorem reingoldEvalStep_inSpace :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun q : (ℕ × Bool) × ReingoldEvalState (ℕ × ℕ) Label ↦
         reingoldEvalStep base baseEquiv (slotRot q.1.1 q.1.2) q.2)
       (encProd (encProd encNat encBool) encEval) encEval
@@ -574,16 +579,17 @@ private theorem reingoldEvalStep_inSpace :
   have hfrs := encEval_frames_budget hev
   have hb := budget_headD (0 : Label) hlow
   have hfr := budget_headD ((.zig₀, 0) : ReingoldPc × Label) hfrs
-  have hpc : ComputableInSpace (fun q ↦ (q.2.frames.headD (.zig₀, 0)).1) encQ
+  have hpc : ComputableInSpaceWithOutput (fun q ↦ (q.2.frames.headD (.zig₀, 0)).1) encQ
       (encFinite ReingoldPc) B := budget_finite Prod.fst hfr
   have _ := budget_comp_linear slotRot_inSpace
     (budget_prod hnb (budget_prod (encEval_vertex_budget hev) hb))
-  have hcall (nextPc : ReingoldPc) : ComputableInSpace (evalCall nextPc) encQ encEval B := by
+  have hcall (nextPc : ReingoldPc) : ComputableInSpaceWithOutput (evalCall nextPc) encQ encEval B :=
+    by
     have _ := budget_finite (encC := encFrame) (fun fr : ReingoldPc × Label ↦ (nextPc, fr.2)) hfr
     have _ := budget_finite (encC := encFrame) (fun b : Label ↦ (ReingoldPc.zig₀, b)) hb
     space [evalCall]
   have hhstep (pc nextPc : ReingoldPc) :
-      ComputableInSpace (evalHStep pc nextPc) encQ encEval B := by
+      ComputableInSpaceWithOutput (evalHStep pc nextPc) encQ encEval B := by
     have _ := budget_finite (encC := encLab)
       (fun p : Label × (ReingoldPc × Label) ↦ (reingoldHStep base baseEquiv pc (p.1, p.2.2)).1)
       (budget_prod hb hfr)
@@ -591,11 +597,11 @@ private theorem reingoldEvalStep_inSpace :
       (fun p : Label × (ReingoldPc × Label) ↦
         (nextPc, (reingoldHStep base baseEquiv pc (p.1, p.2.2)).2)) (budget_prod hb hfr)
     space [evalHStep]
-  have hfin : ComputableInSpace (evalBranch .finish) encQ encEval B := by
+  have hfin : ComputableInSpaceWithOutput (evalBranch .finish) encQ encEval B := by
     have _ := budget_finite (encC := encLab)
       (fun fr : ReingoldPc × Label ↦ reingoldFinish baseEquiv fr.2) hfr
     space [evalBranch]
-  have hdisp : ComputableInSpace
+  have hdisp : ComputableInSpaceWithOutput
       (fun q ↦ evalBranch (q.2.frames.headD (.zig₀, 0)).1 q) encQ encEval B :=
     finite_cases hpc fun pc ↦ by
       cases pc
@@ -617,7 +623,8 @@ private theorem reingoldEvalStep_inSpace :
 
 /-- One round of `walkStep` is computable in context space. -/
 private theorem walkStep_inSpace :
-    ComputableInSpace walkStep (encProd encWalkState encUSTCON) (encSilentOption encWalkState)
+    ComputableInSpaceWithOutput walkStep (encProd encWalkState encUSTCON)
+      (encSilentOption encWalkState)
       fun p ↦ (encWalkState p.1).length + Nat.log2 (encUSTCON p.2).length := by
   let Bs (p : WalkState × USTCONInstance) :=
     (encWalkState p.1).length + Nat.log2 (encUSTCON p.2).length
@@ -630,11 +637,12 @@ private theorem walkStep_inSpace :
   have hj := encWalkState_j_budget hreg
   have hev := encWalkState_ev_budget hreg
   have hv := encEval_vertex_budget hev
-  have haddr : ComputableInSpace
+  have haddr : ComputableInSpaceWithOutput
       (fun p : WalkState × USTCONInstance ↦
         p.2.n + p.2.s.val + p.2.t.val + 3 + (p.1.ev.vertex.1 * p.2.n + p.1.ev.vertex.2))
       (encProd encWalkState encUSTCON) encNat Bs := by space
-  have hbit : ComputableInSpace (fun p : WalkState × USTCONInstance ↦ matrixBit p.1.ev.vertex p.2)
+  have hbit :
+    ComputableInSpaceWithOutput (fun p : WalkState × USTCONInstance ↦ matrixBit p.1.ev.vertex p.2)
       (encProd encWalkState encUSTCON) encBool Bs :=
     budget_optionGetD false (budget_inputBit haddr hctx)
   have hev' := budget_comp_linear reingoldEvalStep_inSpace
@@ -643,10 +651,10 @@ private theorem walkStep_inSpace :
     (encEval_mk_budget (encEval_vertex_budget hev')
       (budget_tail (encEval_lower_budget hev')) (encEval_frames_budget hev'))
     hev'
-  have hlab : ComputableInSpace (fun p : WalkState × USTCONInstance ↦ labelOfNat p.1.w)
+  have hlab : ComputableInSpaceWithOutput (fun p : WalkState × USTCONInstance ↦ labelOfNat p.1.w)
       (encProd encWalkState encUSTCON) encLab Bs :=
     budget_finite (Fintype.equivFin Label).symm (budget_finMod numLabels_pos hw)
-  have hfr0 : ComputableInSpace
+  have hfr0 : ComputableInSpaceWithOutput
       (fun p : WalkState × USTCONInstance ↦ (ReingoldPc.zig₀, labelOfNat p.1.w))
       (encProd encWalkState encUSTCON) encFrame Bs :=
     budget_finite (fun a : Label ↦ (ReingoldPc.zig₀, a)) hlab
@@ -662,7 +670,7 @@ private theorem walkStep_inSpace :
 
 /-- Initial walk state in context space. -/
 private theorem initWalk_inSpace :
-    ComputableInSpace initWalk (encProd encNat encUSTCON) encWalkState
+    ComputableInSpaceWithOutput initWalk (encProd encNat encUSTCON) encWalkState
       fun q ↦ (encNat q.1).length + Nat.log2 (encUSTCON q.2).length := by
   let Bs (q : ℕ × USTCONInstance) := (encNat q.1).length + Nat.log2 (encUSTCON q.2).length
   have hctx : CoversContext encNat encUSTCON Bs := .refl _
@@ -674,14 +682,15 @@ private theorem initWalk_inSpace :
 
 /-- Whether the walk of index `q.1` on `q.2` reaches target `q.2.t`, in context space. -/
 private theorem walkReaches_inSpace :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun q : ℕ × USTCONInstance ↦ decide ((finalWalk q.2 q.1).ev.vertex.1 = q.2.t.val))
       (encProd encNat encUSTCON) encBool
       fun q ↦ (encNat q.1).length + Nat.log2 (encUSTCON q.2).length := by
   let S (q : ℕ × USTCONInstance) := 2 * (encNat q.1).length + Nat.log2 (encUSTCON q.2).length + 2
   have hlog (q : ℕ × USTCONInstance) : Nat.log2 (encProd encNat encUSTCON q).length ≤ S q :=
     log2_length_encProd_le encNat encUSTCON q
-  have hstep : ComputableInSpace (fun p : WalkState × (ℕ × USTCONInstance) ↦ walkStep (p.1, p.2.2))
+  have hstep :
+    ComputableInSpaceWithOutput (fun p : WalkState × (ℕ × USTCONInstance) ↦ walkStep (p.1, p.2.2))
       (encProd encWalkState (encProd encNat encUSTCON)) (encSilentOption encWalkState)
       fun p ↦ (encWalkState p.1).length + S p.2 :=
     walkStep_inSpace.comp_logSpace_context (f := fun p : WalkState × (ℕ × USTCONInstance) ↦
@@ -716,7 +725,7 @@ private theorem walkReaches_inSpace :
           (length_encWalkState_le (Nat.div_le_self c _) (Nat.zero_le _) hv₁ hv₂ hlen) _
       | step _ hw hj hv₁ hv₂ hlen _ =>
         exact Nat.add_le_add_right (length_encWalkState_le hw hj hv₁ hv₂ hlen) _)
-  have hfinal : ComputableInSpace (fun q : ℕ × USTCONInstance ↦ finalWalk q.2 q.1)
+  have hfinal : ComputableInSpaceWithOutput (fun q : ℕ × USTCONInstance ↦ finalWalk q.2 q.1)
       (encProd encNat encUSTCON) encWalkState
       fun q ↦ (encNat q.1).length + Nat.log2 (encUSTCON q.2).length :=
     hloop.weaken (.of_le_linear (walkStateConst + 6) (walkStateConst + 6) fun q ↦ by
@@ -728,11 +737,11 @@ private theorem walkReaches_inSpace :
   have _ := budget_ofInput t_inSpace hctx (.of_le fun _ ↦ Nat.le_add_left _ _)
   space
 
-/-- Deciding `USTCON` within `ComputableInSpace` for budget `log₂ |encUSTCON I|`. -/
+/-- Deciding `USTCON` within `ComputableInSpaceWithOutput` for budget `log₂ |encUSTCON I|`. -/
 private theorem decide_inSpace :
-    ComputableInSpace (fun I : USTCONInstance ↦ decide (I ∈ USTCON)) encUSTCON encBool
+    ComputableInSpaceWithOutput (fun I : USTCONInstance ↦ decide (I ∈ USTCON)) encUSTCON encBool
       fun I ↦ Nat.log2 (encUSTCON I).length := by
-  have hany : ComputableInSpace
+  have hany : ComputableInSpaceWithOutput
       (fun I : USTCONInstance ↦ (List.range (numLabels ^ walkLength (Nat.size I.n))).any fun c ↦
         decide ((finalWalk I c).ev.vertex.1 = I.t.val))
       encUSTCON encBool fun I ↦ Nat.log2 (encUSTCON I).length :=
@@ -764,7 +773,7 @@ public section
 /-- **Undirected connectivity in space `O(log n)`**: the decision of undirected `s`–`t`
 connectivity is computable from the encoded instance in space linear in the logarithm of its
 length. -/
-theorem computableInBigO_decide : ∃ t, ComputableInBigO
+theorem computableInO_decide : ∃ t, ComputableInO
     (fun I : USTCONInstance ↦ decide (I ∈ USTCON)) encUSTCON encBool t
     fun I ↦ Nat.log2 (encUSTCON I).length + 1 := by
   obtain ⟨t, c, ht, -⟩ := decide_inSpace

@@ -56,6 +56,9 @@ result-entry Lean modules (excluding `CslibFrontierResults/Registry.lean`), `ref
 variable `FORCE_FULL_CI=1` to schedule full selection on every event. On `pull_request` runs,
 `source-checks` (and local `scripts/check.sh`) runs these source-only ratchets against the base
 (in addition to `scripts/check_encoding_readability.py --base REF`):
+`scripts/check_root_namespaces.py --base REF` (also run by `--quick` on changed `CslibFrontier/`
+modules; pushes and merge groups run `--report`) to block newly introduced exported named
+declarations outside `Cslib.*` and `Turing.*`;
 `scripts/check_hardness_assumptions.py --check-locator-ratchet --base REF` to block net-new
 `locator not verified` entries in `scripts/hardness_assumptions_baseline.json` and
 `manual/programs-crypto-and-probability/assumptions.md`;
@@ -192,7 +195,12 @@ Keep `CslibFrontierTests/` for tests that add independent value beyond library c
 
 1. **Path and namespace mirror cslib.** `CslibFrontier/Foundations/Data/Encoding.lean` is destined
    for `Cslib/Foundations/Data/Encoding.lean`; multi-tape machine files use the upstream root
-   namespace `Turing`, everything else `Cslib.*` as upstream does.
+   namespace `Turing`, everything else `Cslib.*` as upstream does. Place Mathlib-candidate
+   declarations under `Cslib.ForMathlib.<OriginalFQN>` rather than directly in shared Mathlib or
+   root namespaces, and keep file-local helpers `private`. Do not use `Cslib.<MathlibNs>` directly,
+   because shadowing a Mathlib namespace under `Cslib` triggers `linter.ambiguousOpen` when both
+   are open. `scripts/check_root_namespaces.py` enforces this on pull requests as a diff-based
+   ratchet, exempting `submitted`, `vendored`, and `merged` upstream copies (rule 5).
 2. **File template:** use the Apache header below, `module`, an `-- upstream:` marker,
    `public import` for API dependencies and plain `import` for proof-only dependencies (newly added
    test files under `CslibFrontierTests/` likewise use `module` —
@@ -381,8 +389,9 @@ changes in breakage always update the issue while identical failures stay quiet.
   procedure for a pin bump.
 
 **What reaches `bump/next` is trusted by `main`.** The daily run on the branch publishes its
-build outputs to a bucket of its own, and the first build of `main` after a bump lands reads
-them, so that it is not a cold build (`scripts/cache/README.md`, "The bump/next bucket"). Lean
+build outputs to a bucket of its own, and pin-changing same-repo PRs into `main`, their
+merge-queue builds, and the first build of `main` after a bump lands read them, so that they are
+not cold builds (`scripts/cache/README.md`, "The bump/next bucket"). Lean
 does not re-check an imported `.olean` file. An output is reused only for a module whose input
 hash matches, so source that was never reviewed cannot enter `main` this way; but Lean code runs
 at build time, so a change on `bump/next` can make its CI publish outputs that do not come from
@@ -462,22 +471,34 @@ diff.
 
 ### Landing a pin bump
 
-A pin bump invalidates every build cache, so each hosted build of it is cold, each catch-up push
-restarts its PR check, and `main` keeps moving under it. Land it in one sitting instead:
+A pin bump invalidates `main`'s build caches, so each catch-up push restarts its PR check and
+`main` keeps moving under it. Reuse the bump bucket and freeze the queue *before* the final
+catch-up merge so the bump lands cleanly in one sitting:
 
-1. **Review as usual.** The bump needs a non-author `**APPROVE**` at its head
-   ([review cycle](review.md#review-cycle)). Nothing below replaces review.
+1. **Use a same-repo branch into `main` so CI restores the bump bucket.** Pin-changing same-repo
+   PRs into `main` (as well as their merge-queue builds and the first `main` push) automatically
+   restore build outputs published by `bump/next` from `BUMP_CACHE_BUCKET` when normal caches miss
+   (`scripts/cache/README.md`, "The bump/next bucket"). All pull requests stay on the ordinary PR
+   runner (`PR_BUILD_RUNNER` / `ubuntu-24.04`) rather than routing to `BUMP_BUILD_RUNNER`, because
+   GitHub Actions compares strings case-insensitively (whereas GitHub refs distinguish case and the
+   `bump/*` ruleset does not restrict branch creation) and no server-side runner restriction
+   enforces exact `bump/next` branch identity on `pull_request` jobs.
 2. **Check it locally while it waits.** `python3 scripts/validate_bump.py <PR> <head>` merges the
    head into current `main` in a worktree of its own, runs `scripts/check.sh` there and reports
    the commit of `main`, the head and the tree it checked. It changes nothing on GitHub. Use it
    to learn whether the head still builds after `main` moved, and which fix it needs first,
    without a catch-up push; quote its report in the PR when it is the evidence for a decision.
    It is a local candidate tree, not the merge the queue builds.
-3. **Freeze the queue** when the head is approved and its hosted check has passed:
+3. **Freeze the queue *before* the final catch-up merge** once repairs and review feedback are
+   settled:
    `python3 scripts/queue_freeze.py start <PR> --owner <id> --until <time> --reason "<text>"`
-   ([Queue freeze](review.md#queue-freeze)). From then on the bump does not chase `main`.
-4. **Queue it at the front:** `python3 scripts/queue_pr.py <PR> <head> --jump`. Every merge to
-   `main` goes through the queue, a pin bump included; do not call a merge endpoint.
+   ([Queue freeze](review.md#queue-freeze)). Freezing before the final catch-up merge stops `main`
+   from moving underneath the final merge, local validation (`validate_bump.py`), hosted CI, and
+   non-author review (`**APPROVE**` at the final head; [review cycle](review.md#review-cycle) —
+   nothing here replaces review).
+4. **Queue it at the front:** once the final head is approved and its hosted check has passed,
+   run `python3 scripts/queue_pr.py <PR> <head> --jump`. Every merge to `main` goes through the
+   queue, a pin bump included; do not call a merge endpoint.
 5. **Other PRs repair afterwards.** A PR that breaks under the new pins is fixed by its author
    after the bump lands, by merging `main`. During the freeze, admit only a fix that the bump's
    own build needs on `main` first (`queue_freeze.py admit`), preferably one that builds under
@@ -487,5 +508,8 @@ restarts its PR check, and `main` keeps moving under it. Land it in one sitting 
    [`queue_status.py cache-ready`](../manual/workflows/agent-operations.md#queue-approved-work-and-keep-its-approval).
 7. **Tag Lean toolchain releases (`release.yml`).** After a Lean toolchain bump lands on `main`
    and its `main` build passes, a maintainer tags the commit with the Lean version (`v4.X.0` or
-   `v4.X.0-rcN`). `.github/workflows/release.yml` automatically publishes the corresponding GitHub
-   Release (marking `-rc` tags as prereleases and stable tags as latest).
+   `v4.X.0-rcN`). `.github/workflows/release.yml` checks that the tag matches `lean-toolchain` and
+   that the latest Lean Action CI push run on `main` succeeded for this commit. It rechecks that
+   the live tag still points to that commit before publishing the GitHub Release, marking `-rc`
+   tags as prereleases and stable tags as latest. If the build was still running when the tag
+   was pushed, rerun Release after it succeeds.

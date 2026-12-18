@@ -140,7 +140,7 @@ theorem bitGeneratorNat_eq (n k z j : ℕ) (hj : j < 2 ^ k * n) :
 
 /-! ### The bit in linear space -/
 
-open Turing Turing.MultiTapeTM ComputableInSpace
+open Turing Turing.MultiTapeTM ComputableInSpaceWithOutput
 
 /-- The arguments of `Cslib.Crypto.PRG.Nisan.bitGeneratorNat`. -/
 structure NisanBitArgs where
@@ -200,12 +200,12 @@ private theorem size_foldl_le (n k z b : ℕ) (l : List ℕ) (x : ℕ) (hx : x.s
 attribute [local fun_prop] budget_toeplitzHashNat budget_natTestBit
 
 private theorem blockStep_inSpace :
-    ComputableInSpace blockStep encBlockState encBlockState
+    ComputableInSpaceWithOutput blockStep encBlockState encBlockState
       fun s => (encBlockState s).length := by
   space [blockStep]
 
 private theorem blockNat_inSpace :
-    ComputableInSpace (fun q : NisanBitArgs => blockNat q.n q.k q.z q.j) encNisanBitArgs
+    ComputableInSpaceWithOutput (fun q : NisanBitArgs => blockNat q.n q.k q.z q.j) encNisanBitArgs
       encNat fun q => (encNisanBitArgs q).length := by
   have hloop := budget_iterate (n := NisanBitArgs.k)
     (init := fun q : NisanBitArgs => ⟨q.n, q.k, q.z, q.j, 0, q.z⟩)
@@ -224,9 +224,11 @@ private theorem blockNat_inSpace :
 bits are the block indexed by `t`. -/
 @[local fun_prop]
 theorem budget_blockNat {α : Type} {enc : α ↪ List Bool} {B n k z t : α → ℕ}
-    (hn : ComputableInSpace n enc encNat B) (hk : ComputableInSpace k enc encNat B)
-    (hz : ComputableInSpace z enc encNat B) (ht : ComputableInSpace t enc encNat B) :
-    ComputableInSpace (fun a => blockNat (n a) (k a) (z a) (t a)) enc encNat B :=
+    (hn : ComputableInSpaceWithOutput n enc encNat B)
+      (hk : ComputableInSpaceWithOutput k enc encNat B)
+    (hz : ComputableInSpaceWithOutput z enc encNat B)
+      (ht : ComputableInSpaceWithOutput t enc encNat B) :
+    ComputableInSpaceWithOutput (fun a => blockNat (n a) (k a) (z a) (t a)) enc encNat B :=
   budget_comp_linear blockNat_inSpace (encNisanBitArgs_mk_budget hn hk hz ht)
 
 /-- **A bit of Nisan's generator in linear space**: `bitGeneratorNat n k z j` is computable within
@@ -234,7 +236,8 @@ work space linear in the encoded arguments. The work space holds the arguments, 
 block register of at most as many bits as the seed word, and the space of one packed Toeplitz
 hash. -/
 theorem computableInSpace_bitGeneratorNat :
-    ComputableInSpace (fun q : NisanBitArgs => bitGeneratorNat q.n q.k q.z q.j) encNisanBitArgs
+    ComputableInSpaceWithOutput
+      (fun q : NisanBitArgs => bitGeneratorNat q.n q.k q.z q.j) encNisanBitArgs
       encBool fun q => (encNisanBitArgs q).length := by
   space [bitGeneratorNat]
 

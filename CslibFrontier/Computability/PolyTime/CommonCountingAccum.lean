@@ -34,7 +34,8 @@ Hermite Cramer recovery (`recoverOuterJetSumModPowTwo`).
 and prefix-fold specifications (`JetRows ↔ JetTable J ℓ ℤ`, `R[T][V] →+* JetTable J ℓ R`), whereas
 `extractCoordNodeJets`, `extractAllCoordNodeJets`, `prodJet`, `weightedProdJet`, and
 `recoverOuterJetSumModPowTwo` carry plain `ComputableInPolyTime` (`@[fun_prop]`) certificates, and
-`streamGroupJetSum` / `streamOuterJetAccum` carry uniform `NativeCertificate`, `ComputableInO`, and
+`streamGroupJetSum` / `streamOuterJetAccum` carry uniform `NativeCertificate`,
+`ComputableInOWithOutput`, and
 plain `ComputableInPolySpace` bounds (never claiming whole-loop `PolyTime`). Out-of-range entry and
 node lookups return `0` and `[]`; `ofJetTable` returns `[]` for `J = 0` and `List.replicate J []`
 for `ℓ = 0`; `prodJet` returns `constJet J ℓ 1` on `[]`; `weightedProdJet` returns `zeroJet J ℓ`
@@ -227,7 +228,8 @@ noncomputable abbrev outerAccumBodyCertificate {evalRound : α × ℕ → ℤ ×
     (IndexFold.certificate cT (initJetStateCertificate cJ cℓ cctx)
       (outerAccumBodyCertificate cround)))
 
-/-- Explicit `ComputableInO` bound for `streamOuterJetAccum` from certificate components in time
+/-- Explicit `ComputableInOWithOutput` bound for `streamOuterJetAccum` from certificate components
+in time
 `O((T_rounds + 1) * (R_round + P))` and space `O(P)`. -/
 theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ctx : ι → α}
     {evalRound : α × ℕ → ℤ × List JetRows}
@@ -240,7 +242,8 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
     (R_round : ι → ℕ)
     (hR : ∀ x idx, idx ≤ T_rounds x → cround.time (ctx x, idx) ≤ R_round x) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
-      ComputableInO (fun x => streamOuterJetAccum evalRound (J x) (ℓ x) (T_rounds x) (ctx x))
+      ComputableInOWithOutput
+        (fun x => streamOuterJetAccum evalRound (J x) (ℓ x) (T_rounds x) (ctx x))
         encIn encIntTable (fun x => (T_rounds x + 1) * (R_round x + P x)) P := by
   have h1 := ComputableInPolyTime.fst (encProd encUnary encUnary) encRoundOutput
   have h2 := ComputableInPolyTime.snd (encProd encUnary encUnary) encRoundOutput
@@ -297,7 +300,8 @@ theorem computableInO_outerJetAccumCertificate {J ℓ T_rounds : ι → ℕ} {ct
       exact hb.trans (Nat.add_le_add_right (hR x j hj) _)
   exact ⟨P, hP_pb, (NativeCertificate.snd (⟨_, _, hcomp⟩ : NativeCertificate _ encIn _)).computes⟩
 
-/-- Explicit `(T_rounds + 1) * P` `ComputableInO` bound for `streamOuterJetAccum` when `evalRound`
+/-- Explicit `(T_rounds + 1) * P` `ComputableInOWithOutput` bound for `streamOuterJetAccum` when
+`evalRound`
 is computable in polynomial time. -/
 theorem computableInO_streamOuterJetAccum {J ℓ T_rounds : ι → ℕ} {ctx : ι → α}
     {evalRound : α × ℕ → ℤ × List JetRows}
@@ -305,7 +309,8 @@ theorem computableInO_streamOuterJetAccum {J ℓ T_rounds : ι → ℕ} {ctx : �
     (hT : ComputableInPolyTime T_rounds encIn encNat) (hctx : ComputableInPolyTime ctx encIn encCtx)
     (hround : ComputableInPolyTime evalRound (encProd encCtx encNat) encRoundOutput) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
-      ComputableInO (fun x => streamOuterJetAccum evalRound (J x) (ℓ x) (T_rounds x) (ctx x))
+      ComputableInOWithOutput
+        (fun x => streamOuterJetAccum evalRound (J x) (ℓ x) (T_rounds x) (ctx x))
         encIn encIntTable (fun x => (T_rounds x + 1) * P x) P := by
   have hcround := NativeCertificate.ofPolyTime_isPolynomial hround
   obtain ⟨ct, dt, ht_le⟩ := hcround.1.exists_le

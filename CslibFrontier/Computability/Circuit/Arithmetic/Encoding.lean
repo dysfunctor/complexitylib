@@ -29,6 +29,7 @@ sign-magnitude binary integers `Turing.MultiTapeTM.encIntBin`.
 * `Cslib.Circuits.encRatArithCircuit`: binary encoding of rational arithmetic circuits.
 * `Cslib.Circuits.encRatArithCircuitInput`: binary encoding of rational arithmetic circuit-input
   pairs.
+* `Cslib.Circuits.IntArithCode`: raw integer arithmetic circuit codes.
 * `Cslib.Circuits.encIntArithCircuit`, `Cslib.Circuits.encIntArithCode`: binary encodings of
   integer arithmetic circuits and of their raw codes.
 
@@ -78,11 +79,14 @@ abbrev encRatArithCircuitInput (m : ℕ) :
   Cslib.Encoding.encProd (encRatArithCircuit m)
     (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encRat)
 
+/-- Raw integer arithmetic circuit code, with a gate list and output wire numbers. -/
+abbrev IntArithCode : Type := List (ArithOp ℤ × List ℕ) × List ℕ
+
 /-- Binary encoding of raw integer arithmetic circuit codes: the framed gate list, each gate a
 tagged `ArithOp ℤ` operation with its constant in sign-magnitude binary
 (`Turing.MultiTapeTM.encIntBin`) followed by its framed binary wire numbers, then the framed binary
 output wires. -/
-abbrev encIntArithCode : (List (ArithOp ℤ × List ℕ) × List ℕ) ↪ List Bool :=
+abbrev encIntArithCode : IntArithCode ↪ List Bool :=
   Circuit.encCode (ArithOp.encoding Turing.MultiTapeTM.encIntBin)
 
 /-- Binary encoding of integer arithmetic circuits with `m` outputs: the input count in unary,

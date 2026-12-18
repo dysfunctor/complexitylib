@@ -53,7 +53,8 @@ public section
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeCTM _root_.Turing.MultiTapeTM
-  _root_.Turing.MultiTapeTM.ComputableInSpace _root_.Turing.MultiTapeNTM.ConfigurationGraph
+  _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
+    _root_.Turing.MultiTapeNTM.ConfigurationGraph
 
 section BranchSucc
 
@@ -186,7 +187,7 @@ private enc_structure encBranchQuery : BranchQuery where
   radix : encNat, len : encNat, id : encNat, symbol : (encSilentOption encBool)
 
 private theorem branchEdge_inSpace [Fintype State] (M : MultiTapeCTM k Bool State) (idx : ℕ) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : BranchQuery × ℕ =>
         edgeWithSymbol (branchTM M idx).toMultiTapeNTM p.1.radix p.1.len p.1.id p.2 p.1.symbol)
       (encProd encBranchQuery encNat) encBool
@@ -200,20 +201,21 @@ private theorem branchEdge_inSpace [Fintype State] (M : MultiTapeCTM k Bool Stat
 private theorem branchSuccID_fixed_budget [Fintype State] (M : MultiTapeCTM k Bool State)
     (idx : ℕ) {β : Type} {encB : β ↪ List Bool} {SB : β → ℕ}
     {B n u : β → ℕ} {symbol : β → Option Bool}
-    (hB : ComputableInSpace B encB encNat SB) (hn : ComputableInSpace n encB encNat SB)
-    (hu : ComputableInSpace u encB encNat SB)
-    (hs : ComputableInSpace symbol encB (encSilentOption encBool) SB) :
-    ComputableInSpace (fun a => branchSuccID M (B a) (n a) (u a) (symbol a) idx)
+    (hB : ComputableInSpaceWithOutput B encB encNat SB)
+      (hn : ComputableInSpaceWithOutput n encB encNat SB)
+    (hu : ComputableInSpaceWithOutput u encB encNat SB)
+    (hs : ComputableInSpaceWithOutput symbol encB (encSilentOption encBool) SB) :
+    ComputableInSpaceWithOutput (fun a => branchSuccID M (B a) (n a) (u a) (symbol a) idx)
       encB encNat SB := by
-  have hfind := ComputableInSpace.findCode (branchEdge_inSpace M idx)
+  have hfind := ComputableInSpaceWithOutput.findCode (branchEdge_inSpace M idx)
   have := encBranchQuery_mk_budget hB hn hu hs
   have := vertexBound_budget (k := k) hB
-  have hsearch : ComputableInSpace
+  have hsearch : ComputableInSpaceWithOutput
       (fun a => Cslib.findCode
         (fun v => edgeWithSymbol (branchTM M idx).toMultiTapeNTM (B a) (n a) (u a) v (symbol a))
         0 (vertexBound (k := k) (B a)))
       encB (encSilentOption encNat) SB :=
-    (budget_comp_linear hfind (by space : ComputableInSpace
+    (budget_comp_linear hfind (by space : ComputableInSpaceWithOutput
       (fun a => (BranchQuery.mk (B a) (n a) (u a) (symbol a), 0, vertexBound (k := k) (B a)))
       encB (encProd encBranchQuery (encProd encNat encNat)) SB)).of_enc_eq fun _ => rfl
   space [branchSuccID]
@@ -222,11 +224,13 @@ private theorem branchSuccID_fixed_budget [Fintype State] (M : MultiTapeCTM k Bo
 theorem branchSuccIDBound_budget [Fintype State] (M : MultiTapeCTM k Bool State)
     (m : ℕ) {β : Type} {encB : β ↪ List Bool} {SB : β → ℕ}
     {B n u idx : β → ℕ} {symbol : β → Option Bool}
-    (hB : ComputableInSpace B encB encNat SB) (hn : ComputableInSpace n encB encNat SB)
-    (hu : ComputableInSpace u encB encNat SB)
-    (hs : ComputableInSpace symbol encB (encSilentOption encBool) SB)
-    (hidx : ComputableInSpace idx encB encNat SB) :
-    ComputableInSpace (fun a => branchSuccIDBound M m (B a) (n a) (u a) (symbol a) (idx a))
+    (hB : ComputableInSpaceWithOutput B encB encNat SB)
+      (hn : ComputableInSpaceWithOutput n encB encNat SB)
+    (hu : ComputableInSpaceWithOutput u encB encNat SB)
+    (hs : ComputableInSpaceWithOutput symbol encB (encSilentOption encBool) SB)
+    (hidx : ComputableInSpaceWithOutput idx encB encNat SB) :
+    ComputableInSpaceWithOutput
+      (fun a => branchSuccIDBound M m (B a) (n a) (u a) (symbol a) (idx a))
       encB encNat SB := by
   induction m with
   | zero => exact budget_const 0

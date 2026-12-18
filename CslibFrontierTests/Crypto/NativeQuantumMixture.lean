@@ -36,10 +36,13 @@ example : IndistinguishableWithin
     (fun _ => 1) (fun _ _ => 1 / 2) := by
   have h (b : Bool) : IndistinguishableWithin trueEnsemble (bitEnsemble b)
       (fun _ => 1) (fun _ _ => if b then 0 else 1) := by
-    intro n budget family _
-    cases b
-    · exact Game.advantage_le_one _ _
-    · exact (Game.advantage_self _).le
+    refine ⟨supportsLength_trueEnsemble, ?_, fun n budget family _ => ?_⟩
+    · cases b
+      · exact supportsLength_falseEnsemble
+      · exact supportsLength_trueEnsemble
+    · cases b
+      · exact Game.advantage_le_one _ _
+      · exact (Game.advantage_self _).le
   simpa using IndistinguishableWithin.bind_uniformBool h
 
 -- An actual uniform native circuit attains the averaged bound `1 / 2` at every security parameter.

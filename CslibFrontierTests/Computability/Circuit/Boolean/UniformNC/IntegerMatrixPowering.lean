@@ -27,7 +27,7 @@ namespace CslibFrontierTests.IntegerMatrixPowering
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.IntMatPow
 open Cslib.Circuits.Boolean.MatrixSquaring Cslib.Complexity.CircuitValue
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- `1 × 1` absorbing matrix `[[2]]`: bit `0` is `false`, bit `1` is `true`. -/
 private def absorbingOneGate (_ _ b : ℕ) : Op × List ℕ :=
@@ -174,8 +174,8 @@ private def uniformMarkovFamily (n : ℕ) : Circuit signature n 1 :=
   matPowCircuit n 2 (n + 1) markov2Gate (fun v => decide (v = 1)) 0 (by decide) (markov2Gate_wf n)
 
 private theorem markov2Gate_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {i : α → ℕ} (hi : ComputableInSpace i encIn encNat Bs) :
-    ComputableInSpace
+    {i : α → ℕ} (hi : ComputableInSpaceWithOutput i encIn encNat Bs) :
+    ComputableInSpaceWithOutput
       (fun x => markov2Gate ((i x - 2) / 2 / 2) ((i x - 2) / 2 % 2) ((i x - 2) % 2))
       encIn encGate Bs := by
   have hrem := budget_natSub hi (budget_const 2)
@@ -186,9 +186,11 @@ private theorem markov2Gate_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs :
   have c0 := budget_boolAnd (budget_natEq hu (budget_const 0))
     (budget_boolOr (budget_natEq hv (budget_const 0)) (budget_natEq hv (budget_const 1)))
   have c1 := budget_boolAnd (budget_natEq hu (budget_const 1)) (budget_natEq hv (budget_const 1))
-  have gT : ComputableInSpace (fun _ : α => (Op.const true, ([] : List ℕ))) encIn encGate Bs :=
+  have gT :
+    ComputableInSpaceWithOutput (fun _ : α => (Op.const true, ([] : List ℕ))) encIn encGate Bs :=
     budget_const (encB := encGate) (Op.const true, [])
-  have gF : ComputableInSpace (fun _ : α => (Op.const false, ([] : List ℕ))) encIn encGate Bs :=
+  have gF :
+    ComputableInSpaceWithOutput (fun _ : α => (Op.const false, ([] : List ℕ))) encIn encGate Bs :=
     budget_const (encB := encGate) (Op.const false, [])
   simpa only [markov2Gate, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] using
     budget_ite (budget_natEq hb (budget_const 0)) (budget_ite c0 gT gF) (budget_ite c1 gT gF)
@@ -206,22 +208,22 @@ example :
       simp only [WriterSpec.encStepIn, length_encProd, encBool_apply, List.length_cons,
         List.length_nil, wBudget]
       omega
-  have hp1 : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1)
+  have hp1 : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => p.1)
       WriterSpec.encStepIn encNat3 fun p => wBudget p.1 :=
-    (ComputableInSpace.fst encNat3 encBool).weaken hin
-  have hp12 : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2)
+    (ComputableInSpaceWithOutput.fst encNat3 encBool).weaken hin
+  have hp12 : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2)
       WriterSpec.encStepIn (encProd encNat encNat) fun p => wBudget p.1 :=
-    budget_comp_linear (ComputableInSpace.snd encNat (encProd encNat encNat)) hp1
-  have hn : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.1)
+    budget_comp_linear (ComputableInSpaceWithOutput.snd encNat (encProd encNat encNat)) hp1
+  have hn : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.1)
       WriterSpec.encStepIn encNat fun p => wBudget p.1 :=
-    budget_comp_linear (ComputableInSpace.fst encNat encNat) hp12
-  have hi : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.2)
+    budget_comp_linear (ComputableInSpaceWithOutput.fst encNat encNat) hp12
+  have hi : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2.2)
       WriterSpec.encStepIn encNat fun p => wBudget p.1 :=
-    budget_comp_linear (ComputableInSpace.snd encNat encNat) hp12
-  have hV : ComputableInSpace (fun _ : (ℕ × ℕ × ℕ) × Bool => (2 : ℕ))
+    budget_comp_linear (ComputableInSpaceWithOutput.snd encNat encNat) hp12
+  have hV : ComputableInSpaceWithOutput (fun _ : (ℕ × ℕ × ℕ) × Bool => (2 : ℕ))
       WriterSpec.encStepIn encNat fun p => wBudget p.1 := budget_const 2
   have hT := budget_natAdd hn (budget_const 1)
-  have hstart : ComputableInSpace (fun _ : (ℕ × ℕ × ℕ) × Bool => (0 : ℕ))
+  have hstart : ComputableInSpaceWithOutput (fun _ : (ℕ × ℕ × ℕ) × Bool => (0 : ℕ))
       WriterSpec.encStepIn encNat fun p => wBudget p.1 := budget_const 0
   have hpoly : PolynomiallyBounded fun n => totalGates 2 (n + 1) :=
     PolynomiallyBounded.of_forall_le (1600 * 8) 3 fun n => by

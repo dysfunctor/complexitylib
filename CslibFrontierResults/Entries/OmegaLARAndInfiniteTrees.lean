@@ -43,8 +43,10 @@ register_result "gurevich-harrington-lar-parity" where
     theorem (Cslib.ωLanguage.IsRegular.iff_da_muller in Omega/McNaughton.lean, #15169) to obtain \
     IsRegular.iff_da_parity and IsRegular.iff_da_streett. Handbook 3.7 word-MSO and S1S \
     decidability are already covered by Cslib.Logic.WordMSO.sentenceToFinBuchi and \
-    Cslib.Logic.WordMSO.decidableS1SValid; finite ranked-tree MSO (Theorem 3.6) is tracked in \
-    #14912, and Rabin infinite-tree complementation and S2S decidability in #14900. Exact \
+    Cslib.Logic.WordMSO.decidableS1SValid; finite ranked-tree MSO (Theorem 3.6) is proved as \
+    Cslib.Logic.TreeMSO.definable_iff_isRegular, and Rabin infinite-tree complementation and \
+    S2S decidability as Cslib.Automata.Tree.ParityTreeAutomaton.language_compl and \
+    Cslib.Logic.S2S.s2sValidTest_eq_true_iff. Exact \
     primary-source theorem numbers and page locators remain unverified."
 
 register_result "rabin-infinite-tree-automata" where
@@ -83,7 +85,9 @@ register_result "rabin-infinite-tree-automata" where
     parity tree automata. Handbook 3.7 word-MSO / S1S coverage is provided by \
     Cslib.Logic.WordMSO.sentenceToFinBuchi and Cslib.Logic.WordMSO.decidableS1SValid, and \
     McNaughton–Safra determinization is covered by \
-    CslibFrontier.Computability.Automata.Omega.McNaughton (#15169); deferred targets are tracked \
-    in #14900 (Rabin complementation 6.3, tree MSO 6.7, S2S decidability 6.8) and #14912 (finite \
-    ranked-tree MSO Theorem 3.6). Exact primary-source theorem numbers and locators remain \
-    unverified."
+    CslibFrontier.Computability.Automata.Omega.McNaughton (#15169); Rabin complementation 6.3 \
+    (Cslib.Automata.Tree.ParityTreeAutomaton.language_compl), tree MSO 6.7 \
+    (Cslib.Logic.S2S.definable_iff_isRabinTreeRegular), S2S decidability 6.8 \
+    (Cslib.Logic.S2S.s2sValidTest_eq_true_iff) and finite ranked-tree MSO Theorem 3.6 \
+    (Cslib.Logic.TreeMSO.definable_iff_isRegular) are proved in separate modules. \
+    Exact primary-source theorem numbers and locators remain unverified."

@@ -14,7 +14,6 @@ import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Nat.Choose.Central
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!

@@ -84,7 +84,7 @@ example : encInstance ⟨2, 2, sample⟩ ≠ encInstance ⟨2, 0, .leaf ![false,
 
 open Turing MultiTapeTM Reader in
 /-- **Tree Evaluation in small space**: `O((ℓ + H + 1) · log (ℓ + 2) + log (n + 2))`. -/
-example : ∃ t, ComputableInBigO (fun I : Instance => List.ofFn I.tree.eval) encInstance
+example : ∃ t, ComputableInO (fun I : Instance => List.ofFn I.tree.eval) encInstance
     encBits t fun I => spaceBound I.ell I.height + (encNat ((encInstance I).length + 1)).length :=
   computableInSpace_eval
 
@@ -136,7 +136,7 @@ example : spaceBound sampleNontrivial.val.ell sampleNontrivial.val.height +
 
 open Turing MultiTapeTM in
 /-- **Tree Evaluation in space `O(log n · log log n)`** on nontrivial instances. -/
-example : ∃ t, ComputableInBigO
+example : ∃ t, ComputableInO
     (fun I : NontrivialInstance => List.ofFn I.val.tree.eval) encNontrivialInstance encBits t
     fun I => (encNat (encNontrivialInstance I).length).length *
       (encNat (encNat (encNontrivialInstance I).length).length).length :=

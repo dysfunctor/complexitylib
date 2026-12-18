@@ -26,7 +26,8 @@ and Speelman, *STOC* 2014; Alekseev, Filmus, Mertz, Smal, and Vinciguerra, *MFCS
 - `RegInstr`, `RegProg`, `RegProg.numCalls`, `RegProg.IsUnitCall`, `RegProg.IsPassive`:
   register programs interleaving arbitrary finite-degree non-commutative polynomial shears
   `R_dst ← R_dst + p(R_{≠ dst})` (allowing nonzero scalar constants) with scalar-weighted oracle
-  calls `R_dst ← R_dst + λ • X`.
+  calls `R_dst ← R_dst + λ • X`. Coefficients lie in the commutative ring `K`, which acts centrally;
+  Mertz's Definition 4 (TR23-179, p. 17) does not impose this restriction.
 - `evalProgInAlg`, `evalProgFree`, `CleanlyComputesPowFree`, `CleanlyComputesPowInAlg`,
   `CleanlyComputesPowUpperTri`: operational semantics and clean `X^k` computation in `FreeAlg K m`,
   in any associative unital `K`-algebra `A`, and on upper-triangular matrices over `K`.

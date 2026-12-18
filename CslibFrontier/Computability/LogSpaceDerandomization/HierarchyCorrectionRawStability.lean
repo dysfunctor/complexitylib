@@ -29,15 +29,15 @@ and closure, parameter/workspace growth and native RL=L remain open.
 
 ## Main results
 
-* `Matrix.FourthRootHierarchyParams.correction_preparation_stability_constants`:
+* `FourthRootHierarchyParams.correction_preparation_stability_constants`:
   changing completed RAW children in actual incoming preparation.
-* `Matrix.FourthRootHierarchyParams.correction_preparation_row_moment`:
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.correction_preparation_row_moment`:
   pre-walk preparation payment from the actual RAW moment.
-* `Matrix.FourthRootHierarchyParams.normalized_raw_normalizer_root_stability`:
+* `FourthRootHierarchyParams.normalized_raw_normalizer_root_stability`:
   decoder stability charged directly to its joint normalizer.
-* `Matrix.HierarchyParams.H4RankEnvironment.correctionRequest_children_root_stability`:
+* `HierarchyParams.H4RankEnvironment.correctionRequest_children_root_stability`:
   pointwise changes to RAW, PREP and maximum children.
-* `Matrix.HierarchyParams.H4RankEnvironment.correctionRequest_children_root_moment`:
+* `HierarchyParams.H4RankEnvironment.correctionRequest_children_root_moment`:
   integrated payment by the original masked child row errors.
 -/
 public section
@@ -57,7 +57,8 @@ private lemma abs_entry_le_rectangle_max {V : Type*} (S T : Finset V) (D : V →
     |D z y| ≤ Finset.kthLargest 1 S (fun z => Finset.kthLargest 1 T (fun w => |D z w|)) :=
   (Finset.abs_le_kthLargest_one T (D z) y hy).trans (kthLargest_row_le_rectangle_max S T D hz)
 
-namespace Matrix.FourthRootHierarchyParams
+namespace Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+open Matrix
 open Finset Cslib
 open scoped BigOperators
 
@@ -299,9 +300,10 @@ theorem normalized_raw_prep_root_stability
   exact (h V Γ Ζ Xs Z Zt Kc hKc f hf A B prep prep' maximum σ x y Ec Er hEc hEr hc hr).trans
     (by gcongr; exact CorrectionRowRecipe.normalizer_stability Xs Zt prep prep' x y)
 
-end Matrix.FourthRootHierarchyParams
+end Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
 attribute [local instance] Classical.propDecidable
@@ -570,4 +572,4 @@ theorem correctionRequest_children_root_moment
       (henv P J V k D ident r hr hf Kc hKc raw raw' prep prep' maximum maximum')).trans
       (mul_le_mul_of_nonneg_left (add_le_add (add_le_add ha hb) hg.le) (by norm_num))
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

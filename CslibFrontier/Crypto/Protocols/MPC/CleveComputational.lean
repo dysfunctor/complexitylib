@@ -68,10 +68,12 @@ in `CslibFrontier.Crypto.Protocols.MPC.CleveComputational.Basic`:
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.cleve_twoParty_bias_lower_bound`,
-  `.cleve_twoParty_impossibility`: two-party quantitative bias bound and asymptotic impossibility.
-* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.isPPT_twoPartyOfMulti`: uniform strict PPT
-  certificate for the simulated two-coalition scheme.
+* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.cleve_twoParty_ref_bias_lower_bound`,
+  `.cleve_twoParty_bias_lower_bound`, `.cleve_twoParty_impossibility`: two-party reference-`p`
+  and fair-coin quantitative bias bounds and asymptotic impossibility.
+* `Cslib.Crypto.Protocols.MPC.CleveLowerBound.isPPT_twoPartyOfMulti`,
+  `.honestRun_twoPartyOfMulti_agree`: uniform strict PPT certificate and honest agreement
+  preservation for the simulated two-coalition scheme.
 * `Cslib.Crypto.Protocols.MPC.CleveLowerBound.cleve_multiparty_partition_bias`,
   `.cleve_multiparty_half_impossibility`, `.cleve_multiparty_two_t_impossibility`: multiparty
   quantitative bias bound and asymptotic impossibility for `⌈m / 2⌉` (`m ≥ 2`) and `n = 2 * t`
@@ -408,74 +410,167 @@ private theorem disagreeProb_ofScheme (S : BitSelectionScheme) (n : ℕ) :
     execRoundsQuit_ge _ _ _ _ _ _ _ _ _ le_rfl]
   rfl
 
-private theorem abs_sub_half_eq_of_pointwise {α β : Type} (μA : PMF α) (μB : PMF β)
+private theorem map_eq_of_pointwise {α β : Type} (μA : PMF α) (μB : PMF β)
     (f g : α × β → Bool) (hfg : ∀ a b, f (a, b) = g (a, b)) :
-    |(((μA.bind fun a => μB.map (a, ·)).map f) true).toReal - 1 / 2| =
-      |(((μA.bind fun a => μB.bind fun b => PMF.pure (g (a, b)))) true).toReal - 1 / 2| := by
-  have heq : (μA.bind fun a => μB.map (a, ·)).map f =
+    (μA.bind fun a => μB.map (a, ·)).map f =
       μA.bind fun a => μB.bind fun b => PMF.pure (g (a, b)) := by
-    simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    exact congrArg (PMF.bind μA) (funext fun a =>
-      congrArg (PMF.bind μB) (funext fun b => congrArg PMF.pure (hfg a b)))
-  rw [heq]
+  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  exact congrArg (PMF.bind μA) (funext fun a =>
+    congrArg (PMF.bind μB) (funext fun b => congrArg PMF.pure (hfg a b)))
 
-private theorem biasAgainstA_cleveFaultyA_eq (S : BitSelectionScheme) (n : ℕ) (adv : AbortAdvice)
+private theorem prob_eval_map_eq_of_pointwise {α β : Type} (μA : PMF α) (μB : PMF β)
+    (f : α × β → Bool) (g : α → β → Bool) (μOut : PMF Bool)
+    (hfg : ∀ a b, f (a, b) = g a b)
+    (hOut : μOut = μA.bind fun a => μB.bind fun b => PMF.pure (g a b)) :
+    (((μA.bind fun a => μB.map (a, ·)).map f) true).toReal = (μOut true).toReal := by
+  rw [hOut, map_eq_of_pointwise μA μB f (fun p => g p.1 p.2) hfg]
+
+private theorem prob_cleveFaultyA_of_init (S : BitSelectionScheme) (n : ℕ)
+    (P : InteractiveParty) (g : S.partyA.State → P.State)
+    (hinit : ProbComp.eval (P.init n) = (ProbComp.eval (S.partyA.init n)).map g)
+    (f : S.partyA.State × S.partyB.State → Bool)
+    (h : ∀ stA stB, f (stA, stB) =
+      S.partyB.output n (execRounds P S.partyB n 0 (S.rounds n) (g stA) stB).2) :
+    (((ProbComp.eval (S.partyA.init n)).bind fun stA =>
+        (ProbComp.eval (S.partyB.init n)).map (stA, ·)).map f true).toReal =
+      ((PMF.map Prod.snd (ProbComp.eval (execInteractive P S.partyB (S.rounds n) n)))
+        true).toReal := by
+  refine prob_eval_map_eq_of_pointwise _ _ f _ _ h ?_
+  simp only [execInteractive, ProbComp.eval_bind, ProbComp.eval_pure, hinit,
+    PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+
+private theorem prob_cleveFaultyA_eq (S : BitSelectionScheme) (n : ℕ) (adv : AbortAdvice)
     (f : S.partyA.State × S.partyB.State → Bool)
     (h : ∀ stA stB, f (stA, stB) =
       S.partyB.output n (execRounds ((cleveFaultyA S).withAdvice adv) S.partyB n 0 (S.rounds n)
         ⟨adv, !adv.isCond, stA⟩ stB).2) :
-    |((((ProbComp.eval (S.partyA.init n)).bind fun stA =>
-        (ProbComp.eval (S.partyB.init n)).map (stA, ·)).map f) true).toReal - 1 / 2| =
-      S.biasAgainstA (cleveFaultyA S) adv n := by
-  have hEq (P : InteractiveParty) (g : S.partyA.State → P.State)
-      (hinit : ProbComp.eval (P.init n) = (ProbComp.eval (S.partyA.init n)).map g)
-      (h' : ∀ stA stB, f (stA, stB) =
-        S.partyB.output n (execRounds P S.partyB n 0 (S.rounds n) (g stA) stB).2) :
-      |((((ProbComp.eval (S.partyA.init n)).bind fun stA =>
-          (ProbComp.eval (S.partyB.init n)).map (stA, ·)).map f) true).toReal - 1 / 2| =
-        |((PMF.map Prod.snd
-          (ProbComp.eval (execInteractive P S.partyB (S.rounds n) n))) true).toReal - 1 / 2| := by
-    have hrhs : PMF.map Prod.snd (ProbComp.eval (execInteractive P S.partyB (S.rounds n) n)) =
-        (ProbComp.eval (S.partyA.init n)).bind fun stA =>
-          (ProbComp.eval (S.partyB.init n)).bind fun stB =>
-            PMF.pure
-              (S.partyB.output n (execRounds P S.partyB n 0 (S.rounds n) (g stA) stB).2) := by
-      simp only [execInteractive, ProbComp.eval_bind, ProbComp.eval_pure, hinit,
-        PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    rw [hrhs]
-    exact abs_sub_half_eq_of_pointwise _ _ f (fun p =>
-      S.partyB.output n (execRounds P S.partyB n 0 (S.rounds n) (g p.1) p.2).2) h'
-  exact hEq ((cleveFaultyA S).withAdvice adv) (fun st => ⟨adv, !adv.isCond, st⟩)
-    (ProbComp.eval_map _ _) h
+    (((ProbComp.eval (S.partyA.init n)).bind fun stA =>
+        (ProbComp.eval (S.partyB.init n)).map (stA, ·)).map f true).toReal =
+      ((PMF.map Prod.snd (ProbComp.eval
+        (execInteractive ((cleveFaultyA S).withAdvice adv) S.partyB (S.rounds n) n)))
+          true).toReal :=
+  prob_cleveFaultyA_of_init S n ((cleveFaultyA S).withAdvice adv)
+    (fun st => ⟨adv, !adv.isCond, st⟩) (ProbComp.eval_map _ _) f h
 
-private theorem biasAgainstB_cleveFaultyB_eq (S : BitSelectionScheme) (n : ℕ) (adv : AbortAdvice)
+private theorem prob_cleveFaultyB_of_init (S : BitSelectionScheme) (n : ℕ)
+    (P : InteractiveParty) (g : S.partyB.State → P.State)
+    (hinit : ProbComp.eval (P.init n) = (ProbComp.eval (S.partyB.init n)).map g)
+    (f : S.partyA.State × S.partyB.State → Bool)
+    (h : ∀ stA stB, f (stA, stB) =
+      S.partyA.output n (execRounds S.partyA P n 0 (S.rounds n) stA (g stB)).1) :
+    (((ProbComp.eval (S.partyA.init n)).bind fun stA =>
+        (ProbComp.eval (S.partyB.init n)).map (stA, ·)).map f true).toReal =
+      ((PMF.map Prod.fst (ProbComp.eval (execInteractive S.partyA P (S.rounds n) n)))
+        true).toReal := by
+  refine prob_eval_map_eq_of_pointwise _ _ f _ _ h ?_
+  simp only [execInteractive, ProbComp.eval_bind, ProbComp.eval_pure, hinit,
+    PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+
+private theorem prob_cleveFaultyB_eq (S : BitSelectionScheme) (n : ℕ) (adv : AbortAdvice)
     (f : S.partyA.State × S.partyB.State → Bool)
     (h : ∀ stA stB, f (stA, stB) =
       S.partyA.output n (execRounds S.partyA ((cleveFaultyB S).withAdvice adv) n 0 (S.rounds n)
         stA ⟨adv, !adv.isCond, stB⟩).1) :
-    |((((ProbComp.eval (S.partyA.init n)).bind fun stA =>
-        (ProbComp.eval (S.partyB.init n)).map (stA, ·)).map f) true).toReal - 1 / 2| =
-      S.biasAgainstB (cleveFaultyB S) adv n := by
-  have hEq (P : InteractiveParty) (g : S.partyB.State → P.State)
-      (hinit : ProbComp.eval (P.init n) = (ProbComp.eval (S.partyB.init n)).map g)
-      (h' : ∀ stA stB, f (stA, stB) =
-        S.partyA.output n (execRounds S.partyA P n 0 (S.rounds n) stA (g stB)).1) :
-      |((((ProbComp.eval (S.partyA.init n)).bind fun stA =>
-          (ProbComp.eval (S.partyB.init n)).map (stA, ·)).map f) true).toReal - 1 / 2| =
-        |((PMF.map Prod.fst
-          (ProbComp.eval (execInteractive S.partyA P (S.rounds n) n))) true).toReal - 1 / 2| := by
-    have hrhs : PMF.map Prod.fst (ProbComp.eval (execInteractive S.partyA P (S.rounds n) n)) =
-        (ProbComp.eval (S.partyA.init n)).bind fun stA =>
-          (ProbComp.eval (S.partyB.init n)).bind fun stB =>
-            PMF.pure
-              (S.partyA.output n (execRounds S.partyA P n 0 (S.rounds n) stA (g stB)).1) := by
-      simp only [execInteractive, ProbComp.eval_bind, ProbComp.eval_pure, hinit,
-        PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-    rw [hrhs]
-    exact abs_sub_half_eq_of_pointwise _ _ f (fun p =>
-      S.partyA.output n (execRounds S.partyA P n 0 (S.rounds n) p.1 (g p.2)).1) h'
-  exact hEq ((cleveFaultyB S).withAdvice adv) (fun st => ⟨adv, !adv.isCond, st⟩)
-    (ProbComp.eval_map _ _) h
+    (((ProbComp.eval (S.partyA.init n)).bind fun stA =>
+        (ProbComp.eval (S.partyB.init n)).map (stA, ·)).map f true).toReal =
+      ((PMF.map Prod.fst (ProbComp.eval
+        (execInteractive S.partyA ((cleveFaultyB S).withAdvice adv) (S.rounds n) n)))
+          true).toReal :=
+  prob_cleveFaultyB_of_init S n ((cleveFaultyB S).withAdvice adv)
+    (fun st => ⟨adv, !adv.isCond, st⟩) (ProbComp.eval_map _ _) f h
+
+private theorem cleve_twoParty_strategy_bias (S : BitSelectionScheme) (n : ℕ)
+    (strat : AbortStrategy (2 * S.rounds n)) :
+    ∃ adv : AbortAdvice, adv.target ≤ S.rounds n ∧
+      (0 < S.rounds n → adv.target < S.rounds n) ∧
+      ((twoPartyCoinFlipOfScheme S n).abortProb strat =
+        ((PMF.map Prod.snd (ProbComp.eval
+          (execInteractive ((cleveFaultyA S).withAdvice adv) S.partyB (S.rounds n) n)))
+            true).toReal ∨
+       (twoPartyCoinFlipOfScheme S n).abortProb strat =
+        ((PMF.map Prod.fst (ProbComp.eval
+          (execInteractive S.partyA ((cleveFaultyB S).withAdvice adv) (S.rounds n) n)))
+            true).toReal) := by
+  let P := twoPartyCoinFlipOfScheme S n
+  cases strat with
+  | abortInitial corrupt =>
+    fin_cases corrupt
+    · refine ⟨⟨false, 0, false⟩, Nat.zero_le _, id, Or.inl ?_⟩
+      change P.abortProb (.abortInitial 0) = _
+      rw [show P.abortProb (.abortInitial 0) = _ from TwoPartyCoinFlip.abortProb_ofProbComp ..]
+      exact prob_cleveFaultyA_eq S n ⟨false, 0, false⟩ _ fun stA stB =>
+        (congrArg (S.partyB.output n)
+          (execRounds_cleveFaultyA_quit_snd S n ⟨false, 0, false⟩ (S.rounds n) 0 stA stB)).symm
+    · refine ⟨⟨false, 0, false⟩, Nat.zero_le _, id, Or.inr ?_⟩
+      change P.abortProb (.abortInitial 1) = _
+      rw [show P.abortProb (.abortInitial 1) = _ from TwoPartyCoinFlip.abortProb_ofProbComp ..]
+      exact prob_cleveFaultyB_eq S n ⟨false, 0, false⟩ _ fun stA stB =>
+        (congrArg (S.partyA.output n)
+          (execRounds_cleveFaultyB_quit_fst S n ⟨false, 0, false⟩ (S.rounds n) 0 stA stB)).symm
+  | condAbort t trigger =>
+    have htl : t.val < 2 * S.rounds n := t.isLt
+    have htle : t.val / 2 ≤ S.rounds n := by omega
+    have htsub : 0 < S.rounds n → t.val / 2 < S.rounds n := fun _ => by omega
+    by_cases heven : t.val % 2 = 0
+    · refine ⟨⟨true, t.val / 2, trigger⟩, htle, htsub, Or.inl ?_⟩
+      rw [show P.abortProb (.condAbort t trigger) = _ from TwoPartyCoinFlip.abortProb_ofProbComp ..]
+      refine prob_cleveFaultyA_eq S n ⟨true, t.val / 2, trigger⟩ _ fun stA stB => ?_
+      have hcond := execRounds_cleveFaultyA_cond_snd S n trigger (S.rounds n) 0 (t.val / 2)
+        stA stB (Nat.zero_add _)
+      dsimp only at hcond
+      rw [Nat.zero_add] at hcond
+      simp only [Bool.not_true, heven, ↓reduceIte, Fin.val_castSucc, Fin.val_succ]
+      rw [hcond, show 2 * (t.val / 2) = t.val by omega]
+      split_ifs <;> rfl
+    · refine ⟨⟨true, t.val / 2, trigger⟩, htle, htsub, Or.inr ?_⟩
+      rw [show P.abortProb (.condAbort t trigger) = _ from TwoPartyCoinFlip.abortProb_ofProbComp ..]
+      refine prob_cleveFaultyB_eq S n ⟨true, t.val / 2, trigger⟩ _ fun stA stB => ?_
+      have h10 : (1 : Fin 2) ≠ 0 := by decide
+      have hcond := execRounds_cleveFaultyB_cond_fst S n trigger (S.rounds n) 0 (t.val / 2)
+        stA stB (Nat.zero_add _)
+      dsimp only at hcond
+      rw [Nat.zero_add] at hcond
+      simp only [Bool.not_true, heven, h10, ↓reduceIte, Fin.val_castSucc, Fin.val_succ]
+      rw [hcond, show 2 * (t.val / 2) + 1 = t.val by omega,
+        show 2 * (t.val / 2) + 2 = t.val + 1 by omega]
+      split_ifs <;> rfl
+
+/-- Quantitative two-party computational fail-stop bias lower bound relative to an arbitrary
+reference probability `p : ℝ`, after [Cleve1986] (generalizing Section 2.2, pp. 365–367;
+unregistered companion to `cleve_twoParty_bias_lower_bound`): at every security parameter `n`,
+either `cleveFaultyA S` or `cleveFaultyB S` with some advice `adv` (`adv.target ≤ S.rounds n`, and
+`adv.target < S.rounds n` when `0 < S.rounds n`) shifts the honest party's output probability away
+from `p` by at least `(agree - 1 / 2 - |p - 1 / 2|) / (4 * S.rounds n + 1)`. -/
+theorem cleve_twoParty_ref_bias_lower_bound (S : BitSelectionScheme) (n : ℕ) (p : ℝ) :
+    let agree :=
+      (((ProbComp.eval (S.honestRun n)).map fun ab => decide (ab.1 = ab.2)) true).toReal
+    ∃ adv : AbortAdvice, adv.target ≤ S.rounds n ∧
+      (0 < S.rounds n → adv.target < S.rounds n) ∧
+      ((agree - 1 / 2 - |p - 1 / 2|) / (4 * S.rounds n + 1 : ℝ) ≤
+        |((PMF.map Prod.snd (ProbComp.eval
+          (execInteractive ((cleveFaultyA S).withAdvice adv) S.partyB (S.rounds n) n)))
+            true).toReal - p| ∨
+       (agree - 1 / 2 - |p - 1 / 2|) / (4 * S.rounds n + 1 : ℝ) ≤
+        |((PMF.map Prod.fst (ProbComp.eval
+          (execInteractive S.partyA ((cleveFaultyB S).withAdvice adv) (S.rounds n) n)))
+            true).toReal - p|) := by
+  dsimp only
+  let P := twoPartyCoinFlipOfScheme S n
+  rcases cleve_exists_biasing_abort P p with ⟨strat, hstrat⟩
+  have hnum : ((((ProbComp.eval (S.honestRun n)).map fun ab => decide (ab.1 = ab.2)) true).toReal -
+      1 / 2 - |p - 1 / 2|) / (4 * S.rounds n + 1 : ℝ) ≤ |P.abortProb strat - p| := by
+    have habs : |2 * p - 1| = 2 * |p - 1 / 2| := by
+      rw [show 2 * p - 1 = 2 * (p - 1 / 2) by ring, abs_mul,
+        abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+    refine le_trans (le_of_eq ?_) hstrat
+    rw [disagreeProb_ofScheme S n, habs]
+    push_cast
+    have hpos : (0 : ℝ) < 4 * S.rounds n + 1 := by positivity
+    field_simp
+    ring
+  rcases cleve_twoParty_strategy_bias S n strat with ⟨adv, hadv, hsub, hEq | hEq⟩
+  · exact ⟨adv, hadv, hsub, Or.inl (hnum.trans_eq (congrArg (fun x => |x - p|) hEq))⟩
+  · exact ⟨adv, hadv, hsub, Or.inr (hnum.trans_eq (congrArg (fun x => |x - p|) hEq))⟩
 
 /-- Quantitative two-party computational fail-stop bias lower bound ([Cleve1986], Section 2.2,
 Theorem, pp. 365–367): at every security parameter `n`, either `cleveFaultyA S` or `cleveFaultyB S`
@@ -489,59 +584,9 @@ theorem cleve_twoParty_bias_lower_bound (S : BitSelectionScheme) (n : ℕ) :
       ((agree - 1 / 2) / (4 * S.rounds n + 1 : ℝ) ≤ S.biasAgainstA (cleveFaultyA S) adv n ∨
        (agree - 1 / 2) / (4 * S.rounds n + 1 : ℝ) ≤ S.biasAgainstB (cleveFaultyB S) adv n) := by
   dsimp only
-  let P := twoPartyCoinFlipOfScheme S n
-  rcases cleve_exists_half_biasing_abort P with ⟨strat, hstrat⟩
-  have hnum : ((((ProbComp.eval (S.honestRun n)).map fun ab => decide (ab.1 = ab.2)) true).toReal -
-      1 / 2) / (4 * S.rounds n + 1 : ℝ) ≤ |P.abortProb strat - 1 / 2| := by
-    have hdis := disagreeProb_ofScheme S n
-    have hden : (2 * (2 * S.rounds n : ℕ) + 1 : ℝ) = 4 * S.rounds n + 1 := by
-      push_cast
-      ring
-    rw [← hden]
-    convert hstrat using 2
-    linarith
-  cases strat with
-  | abortInitial corrupt =>
-    fin_cases corrupt
-    · refine ⟨⟨false, 0, false⟩, Nat.zero_le _, Or.inl (hnum.trans_eq ?_)⟩
-      change |P.abortProb (.abortInitial 0) - 1 / 2| = _
-      rw [show P.abortProb (.abortInitial 0) = _ from TwoPartyCoinFlip.abortProb_ofProbComp ..]
-      exact biasAgainstA_cleveFaultyA_eq S n ⟨false, 0, false⟩ _ fun stA stB =>
-        (congrArg (S.partyB.output n)
-          (execRounds_cleveFaultyA_quit_snd S n ⟨false, 0, false⟩ (S.rounds n) 0 stA stB)).symm
-    · refine ⟨⟨false, 0, false⟩, Nat.zero_le _, Or.inr (hnum.trans_eq ?_)⟩
-      change |P.abortProb (.abortInitial 1) - 1 / 2| = _
-      rw [show P.abortProb (.abortInitial 1) = _ from TwoPartyCoinFlip.abortProb_ofProbComp ..]
-      exact biasAgainstB_cleveFaultyB_eq S n ⟨false, 0, false⟩ _ fun stA stB =>
-        (congrArg (S.partyA.output n)
-          (execRounds_cleveFaultyB_quit_fst S n ⟨false, 0, false⟩ (S.rounds n) 0 stA stB)).symm
-  | condAbort t trigger =>
-    have htle : t.val / 2 ≤ S.rounds n := by
-      have ht : t.val < 2 * S.rounds n := t.isLt
-      omega
-    by_cases heven : t.val % 2 = 0
-    · refine ⟨⟨true, t.val / 2, trigger⟩, htle, Or.inl (hnum.trans_eq ?_)⟩
-      rw [show P.abortProb (.condAbort t trigger) = _ from TwoPartyCoinFlip.abortProb_ofProbComp ..]
-      refine biasAgainstA_cleveFaultyA_eq S n ⟨true, t.val / 2, trigger⟩ _ fun stA stB => ?_
-      have hcond := execRounds_cleveFaultyA_cond_snd S n trigger (S.rounds n) 0 (t.val / 2)
-        stA stB (Nat.zero_add _)
-      dsimp only at hcond
-      rw [Nat.zero_add] at hcond
-      simp only [Bool.not_true, heven, ↓reduceIte, Fin.val_castSucc, Fin.val_succ]
-      rw [hcond, show 2 * (t.val / 2) = t.val by omega]
-      split_ifs <;> rfl
-    · refine ⟨⟨true, t.val / 2, trigger⟩, htle, Or.inr (hnum.trans_eq ?_)⟩
-      rw [show P.abortProb (.condAbort t trigger) = _ from TwoPartyCoinFlip.abortProb_ofProbComp ..]
-      refine biasAgainstB_cleveFaultyB_eq S n ⟨true, t.val / 2, trigger⟩ _ fun stA stB => ?_
-      have h10 : (1 : Fin 2) ≠ 0 := by decide
-      have hcond := execRounds_cleveFaultyB_cond_fst S n trigger (S.rounds n) 0 (t.val / 2)
-        stA stB (Nat.zero_add _)
-      dsimp only at hcond
-      rw [Nat.zero_add] at hcond
-      simp only [Bool.not_true, heven, h10, ↓reduceIte, Fin.val_castSucc, Fin.val_succ]
-      rw [hcond, show 2 * (t.val / 2) + 1 = t.val by omega,
-        show 2 * (t.val / 2) + 2 = t.val + 1 by omega]
-      split_ifs <;> rfl
+  obtain ⟨adv, hle, _, hbias⟩ := cleve_twoParty_ref_bias_lower_bound S n (1 / 2)
+  norm_num only [sub_self, abs_zero, sub_zero] at hbias
+  exact ⟨adv, hle, hbias⟩
 
 /-- Cleve's Two-Party Coin-Flipping Impossibility Theorem ([Cleve1986], Section 2.2, Theorem,
 pp. 365–367): no uniform strict PPT `ε`-consistent (`ε > 0`) two-party bit-selection scheme is
@@ -1053,7 +1098,10 @@ private theorem mergeStates_execRounds_twoPartyOfMulti {m : ℕ} (M : MultiBitSe
     exact (mergeStates_execRounds_twoPartyOfMulti M side rep₀ hrep₀ rep₁ hrep₁ n rem (k + 1) _ _)
       |>.trans (congrArg (execMultiRounds M n (k + 1) rem) hstep)
 
-private theorem honestRun_twoPartyOfMulti_agree {m : ℕ} (M : MultiBitSelectionScheme m)
+/-- Honest execution agreement between representatives `rep₀` and `rep₁` is preserved when
+simulating a multiparty scheme `M` as a two-coalition `BitSelectionScheme` via `twoPartyOfMulti`.
+-/
+theorem honestRun_twoPartyOfMulti_agree {m : ℕ} (M : MultiBitSelectionScheme m)
     (side : Fin m → Fin 2) (rep₀ : Fin m) (hrep₀ : side rep₀ = 0)
     (rep₁ : Fin m) (hrep₁ : side rep₁ = 1) (n : ℕ) :
     (((ProbComp.eval ((twoPartyOfMulti M side rep₀ hrep₀ rep₁ hrep₁).honestRun n)).map

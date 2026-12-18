@@ -105,19 +105,6 @@ theorem exists_isGomoryHuTree_cutWeight [Nonempty V] {W : V → V → ℕ} (hW :
     ∃ T : SimpleGraph V, IsGomoryHuTree (cutWeight W) T :=
   exists_isGomoryHuTree (cutWeight_compl' hW) (isSubmodular_cutWeight W)
 
-private theorem isGomoryHuTree_coe {W : V → V → ℕ} {T : SimpleGraph V}
-    (hT : IsGomoryHuTree (cutWeight W) T) :
-    IsGomoryHuTree (fun X => ((cutWeight W X : ℕ) : ℕ∞)) T :=
-  ⟨hT.isTree, fun _ _ huv =>
-    let h := hT.isMinCutBetween_edgeSide huv
-    ⟨h.left_mem, h.right_notMem, fun _ hs ht => Nat.cast_le.mpr (h.le hs ht)⟩⟩
-
-private theorem coe_cutWeight_eq_minCutBetween {W : V → V → ℕ} {s t : V} {X : Finset V}
-    (h : IsMinCutBetween (fun Y => ((cutWeight W Y : ℕ) : ℕ∞)) s t X) :
-    ↑(cutWeight W X) = minCutBetween W s t :=
-  ((isMinCutBetween_cutWeight_iff W).mp
-    ⟨h.left_mem, h.right_notMem, fun _ hs ht => Nat.cast_le.mp (h.le hs ht)⟩).2.2
-
 /-- **Flow-equivalence of a Gomory–Hu tree** ([GomoryHu1961]): with each tree edge `uv` weighted
 by `λ(u, v)`, the minimum `s`–`t` cut weight `λ(s, t)` is the least weight of an edge on the
 `s`–`t` path of the tree. -/
@@ -126,7 +113,8 @@ theorem IsGomoryHuTree.isLeast_minCutBetween {W : V → V → ℕ} {T : SimpleGr
     (hp : p.IsPath) :
     IsLeast ((fun d : T.Dart => minCutBetween W d.fst d.snd) '' {d | d ∈ p.darts})
       (minCutBetween W s t) :=
-  (isGomoryHuTree_coe hT).isLeast_of_isMinCutBetween coe_cutWeight_eq_minCutBetween hst hp
+  hT.isLeast_of_isMinCutBetween Nat.mono_cast
+    (fun h => ((isMinCutBetween_cutWeight_iff W).mp h).2.2) hst hp
 
 /-- An undirected weighted graph on `n` vertices has at most `n - 1` distinct minimum cut values
 `λ(s, t)` over pairs of distinct vertices ([GomoryHu1961]). -/
@@ -136,8 +124,8 @@ theorem card_image_minCutBetween_le {W : V → V → ℕ} (hW : IsMultigraph W) 
   rcases isEmpty_or_nonempty V with hV | hV
   · simp
   obtain ⟨T, hT⟩ := exists_isGomoryHuTree_cutWeight hW
-  exact (isGomoryHuTree_coe hT).card_image_le coe_cutWeight_eq_minCutBetween
-    (minCutBetween_comm hW)
+  exact hT.card_image_le (g := ((↑) : ℕ → ℕ∞))
+    (fun h => ((isMinCutBetween_cutWeight_iff W).mp h).2.2) (minCutBetween_comm hW)
 
 end Cslib.Algorithms.Lean.GomoryHu
 

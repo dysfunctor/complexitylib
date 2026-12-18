@@ -27,7 +27,7 @@ its continuation flag while preserving that position and the empty output.
   and linear visited work space in the description length, uniformly over input suffixes.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM.Universal.InputCursor
 
@@ -96,8 +96,8 @@ theorem exists_initialize :
           (fun _ => []) (Function.update
             (Function.update (fun _ => []) V (eStored (snapshot d x 0)))
             N (encBool (run d x 0).state.isSome)) [] (time d) (c * (descLen d + 1)) := by
-  obtain ⟨kU, hU⟩ := ComputableInSpace.exists_replaceWork initCache_space
-    (ComputableInSpace.budget_const ([] : List Bool))
+  obtain ⟨kU, hU⟩ := ComputableInSpaceWithOutput.exists_replaceWork initCache_space
+    (ComputableInSpaceWithOutput.budget_const ([] : List Bool))
   obtain ⟨kF, hF⟩ := continue_space.exists_writeWork
   obtain ⟨b, hb⟩ := initCache_space.length_le
   refine ⟨max kU kF, fun K hK V N F hVN hVF hNF => ?_⟩

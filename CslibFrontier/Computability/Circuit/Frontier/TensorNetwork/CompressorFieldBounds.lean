@@ -151,9 +151,6 @@ private theorem kernelFieldWidth_le {W : ℕ} (hw : ∀ e, w e ≤ W)
 
 /-- The selected shrinking term retains its physical wire and kernel-field lengths. -/
 noncomputable def kernelWidths
-    (fits : ∀ (m : G.Motif) p, targetWidth (O.demandAt w m) p ≤
-      ∑ _ : Fin (gridCopies (O.demandAt w m) S.resolution S.power),
-        targetWidth (fun e => S.power * (z m e).val) p)
     (first : Bool) (out : ℕ) :
     KernelWidthHistory w (G.paddedWidth (first := first) (out := out) (fun m => (t m).width))
       (S.kernelFactor d) where
@@ -166,10 +163,10 @@ noncomputable def kernelWidths
   Arguments := fun (m, p) =>
     BitString (targetWidth (O.demandAt w m) p) × SourceFields ((t m).width) p
   polynomial := fun (m, p) (x, bits) =>
-    S.partyEntryPolynomial (O.demandAt w m) (z m) (fits m) (t m).val p x bits
+    S.partyEntryPolynomial (O.demandAt w m) (z m) (t m).val p x bits
   monomial := by
     rintro ⟨m, p⟩ ⟨x, bits⟩
-    exact S.partyEntryPolynomial_monomial (O.demandAt w m) (z m) (fits m) (t m).val p x bits
+    exact S.partyEntryPolynomial_monomial (O.demandAt w m) (z m) (t m).val p x bits
   bounds W hW h := by
     let cap := W - 1
     have hcap : cap + 1 = W := Nat.sub_add_cancel hW

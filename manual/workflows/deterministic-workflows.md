@@ -89,8 +89,8 @@ uses it to postprocess successful decapsulation while preserving rejection.
 ## Walk two lists with a collecting fold
 
 Import `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ZipFold`
-and open `Turing.MultiTapeTM`. Apply `ComputableInO.zipFold` or
-`ComputableInSpace.zipFold` explicitly. The complete [zipFold clients](../../CslibFrontierTests/ZipFold.lean)
+and open `Turing.MultiTapeTM`. Apply `ComputableInOWithOutput.zipFold` or
+`ComputableInSpaceWithOutput.zipFold` explicitly. The complete [zipFold clients](../../CslibFrontierTests/ZipFold.lean)
 show padding, dropping and a time certificate; [subtractSums_inSpace](../../CslibFrontier/Computability/TreeEval/Reader/Cert/Regs.lean)
 uses the space-only rule for register subtraction.
 
@@ -134,7 +134,7 @@ For a step capturing a parameter, use `iterateWith_spec` and certify the joint `
 
 At the machine layer, [the sequential plumbing](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Plumbing/Sequential.lean) provides `MultiTapeTM.relabel` and `TransformsTapes.relabel` for changing control-state names along an equivalence. This retains each instruction and both resource bounds, including the visited cells; it adds no handoff step. [Iterate-while preparation](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Internal/KernelIterateWhile.lean) uses this to share clear/copy/clear preparation with the probabilistic round while retaining the deterministic round's nested sum of states. Use this bridge when only the state association differs, rather than rebuilding the tape certificates.
 
-For a space bound on a loop whose number of rounds is not computable, or would cost too much to compute, import `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.IterateUntil` and apply [ComputableInSpace.iterateUntil](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/InSpace/IterateUntil.lean). Supply space certificates for the initial state, the step and a Boolean `done` test, and give the number of rounds `n x` as a function with no certificate. Show that `done` holds after `n x` rounds and fails before. Then bound the space of the step and the test, and the encoded state, at every round up to `n x`. The loop stops when the test first holds, and its space is that of the start, the rounds and the states, with no counter. `ComputableInSpace.iterate` instead charges a binary counter, and it needs a certificate for the count. The [BitGame client](../../CslibFrontierTests/BitGame.lean) counts down from `n` in `n` rounds within `O(|encNat n|)` space.
+For a space bound on a loop whose number of rounds is not computable, or would cost too much to compute, import `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.IterateUntil` and apply [ComputableInSpaceWithOutput.iterateUntil](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/InSpace/IterateUntil.lean). Supply space certificates for the initial state, the step and a Boolean `done` test, and give the number of rounds `n x` as a function with no certificate. Show that `done` holds after `n x` rounds and fails before. Then bound the space of the step and the test, and the encoded state, at every round up to `n x`. The loop stops when the test first holds, and its space is that of the start, the rounds and the states, with no counter. `ComputableInSpaceWithOutput.iterate` instead charges a binary counter, and it needs a certificate for the count. The [BitGame client](../../CslibFrontierTests/BitGame.lean) counts down from `n` in `n` rounds within `O(|encNat n|)` space.
 
 ## Build a course-of-values stage table
 
@@ -332,7 +332,7 @@ example (f : List Bool → Bool) (hf : ComputableInLogSpace f encBits encBool) :
 
 <!-- /worked-example -->
 
-This conclusion is different from `ComputableInO`, which additionally charges encoded output against its space bound. A long output is compatible with logarithmic *workspace*. For sharper independent bounds, state `ComputableInTimeAndSpace` or `ComputableInBigO` directly and retain both functions. When only polynomial time is needed downstream, use `ComputableInLogSpace.computableInPolyTime`; the same client demonstrates that transition. See the [resource table](../machines-and-classes/native-and-resources.md).
+This conclusion is different from `ComputableInOWithOutput`, which additionally charges encoded output against its space bound. A long output is compatible with logarithmic *workspace*. For sharper independent bounds, state `ComputableInTimeAndSpace` or `ComputableInO` directly and retain both functions. When only polynomial time is needed downstream, use `ComputableInLogSpace.computableInPolyTime`; the same client demonstrates that transition. See the [resource table](../machines-and-classes/native-and-resources.md).
 
 The [plain word-transducer facade](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/WordTransducers.lean)
 registers `ComputableInTimeAndSpace` for `fun_prop` directly, without a mixed streaming import.

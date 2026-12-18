@@ -92,14 +92,15 @@ example :
       (some ()) unitEquivFin1 unitEquivFin1 = false := by
   decide
 
-open ComputableInSpace in
+open ComputableInSpaceWithOutput in
 example :
-    ComputableInSpace (fun id => (boundedSurfaceDigits 1 1 2 1 id).workSymbol 2 1 1)
+    ComputableInSpaceWithOutput (fun id => (boundedSurfaceDigits 1 1 2 1 id).workSymbol 2 1 1)
       encNat encNat (fun id => (encNat id).length) ∧
-    ComputableInSpace (fun id => (boundedSurfaceDigits 1 1 2 1 id).writtenWorkTapeWord 2 1 1 2)
+    ComputableInSpaceWithOutput
+      (fun id => (boundedSurfaceDigits 1 1 2 1 id).writtenWorkTapeWord 2 1 1 2)
       encNat encNat (fun id => (encNat id).length) := by
   have hid := budget_id (enc := encNat) (.refl _)
-  have hs : ComputableInSpace (fun _ => 1) encNat encNat (fun id => (encNat id).length) :=
+  have hs : ComputableInSpaceWithOutput (fun _ => 1) encNat encNat (fun id => (encNat id).length) :=
     budget_const 1
   have hr : (fun _ : ℕ => 1) ≼ (fun id => (encNat id).length) :=
     .of_le_linear 0 1 fun _ => by simp
@@ -336,7 +337,7 @@ private abbrev dyck1Out (w : List Bool) :=
   compiledOutputGate 1 1 0 w.length 0 (w.length + 1)
 
 -- Read the two parameters of the Dyck compiler directly from its input.
-example : ComputableInSpace
+example : ComputableInSpaceWithOutput
     (fun w : List Bool => (compiledSurfaceCount 1 1 0 w.length 0, compiledRounds (w.length + 1)))
     encBits (encProd encNat encNat) (fun w => Nat.log2 w.length + 1) := by
   simpa only [encBits_apply, Nat.zero_mul, pow_one, one_mul] using
@@ -348,8 +349,8 @@ private abbrev encDyckEmptySurface : DyckEmptySurface ↪ List Bool :=
   Fin.valEmbedding.trans encNat
 
 -- The drain-augmented compiler's accepting endpoints are read from the binary surface ID.
-open ComputableInSpace in
-example : ComputableInSpace
+open ComputableInSpaceWithOutput in
+example : ComputableInSpaceWithOutput
     (fun v : DyckEmptySurface =>
       decide ((drainSurfaceEquivFin unitEquivFin1 unitEquivFin1 [] 0).symm v).IsAcceptingEmpty)
     encDyckEmptySurface encBool (fun v => (encDyckEmptySurface v).length) := by
@@ -425,11 +426,11 @@ example : (balancedOutputGate 0 0).val = 2 := by
   decide
 
 -- Both queries on the compiled Dyck circuit use workspace linear in the gate ID length.
-open ComputableInSpace in
+open ComputableInSpaceWithOutput in
 example :
-    ComputableInSpace (fun g => (dyck1Circuit []).layer g)
+    ComputableInSpaceWithOutput (fun g => (dyck1Circuit []).layer g)
       (Fin.valEmbedding.trans encNat) encNat (fun g => (encNat g.val).length) ∧
-    ComputableInSpace (fun g => ((dyck1Circuit []).kind g).map Fin.val)
+    ComputableInSpaceWithOutput (fun g => ((dyck1Circuit []).kind g).map Fin.val)
       (Fin.valEmbedding.trans encNat) (encGateKind encNat) (fun g => (encNat g.val).length) := by
   have hid := budget_id
     (enc := (Fin.valEmbedding (n := compiledGateCount 1 1 0 0 0 1)).trans encNat) (.refl _)
@@ -448,8 +449,8 @@ private abbrev encTestGate : TestGate ↪ List Bool := Fin.valEmbedding.trans en
 private abbrev testEdgeCircuit : LayeredSemiUnboundedCircuit TestGate :=
   balancedCircuitFin (0 : Fin 2) (· = 1) (fun _ _ => False) (fun _ _ _ _ => False) 1
 
-open ComputableInSpace in
-example : ComputableInSpace
+open ComputableInSpaceWithOutput in
+example : ComputableInSpaceWithOutput
     (fun p : TestGate × TestGate => decide (testEdgeCircuit.orChild p.1 p.2))
     (encProd encTestGate encTestGate) encBool
     (fun p => (encProd encTestGate encTestGate p).length) := by
@@ -485,8 +486,8 @@ private abbrev dyckEdgeBudget (p : DyckEdgeQuery) :=
   (encDyckEdgeRegisters p.1).length + Nat.log2 (encDyckEdgeInput p.2).length
 
 -- Both supplied gate IDs live in the registers, next to the read-only input `[false, true]`.
-open ComputableInSpace in
-example : ComputableInSpace
+open ComputableInSpaceWithOutput in
+example : ComputableInSpaceWithOutput
     (fun p : DyckEdgeQuery =>
       @decide ((dyck1Circuit (encDyckEdgeInput p.2)).orChild p.1.1 p.1.2)
         (Classical.propDecidable _))

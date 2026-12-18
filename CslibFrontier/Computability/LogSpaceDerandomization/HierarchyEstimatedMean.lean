@@ -24,7 +24,8 @@ public section
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
 noncomputable section
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime] {V : Type} [Fintype V]
   (HP : FourthRootHierarchyParams 16 1 16 32 8) (D : ZMod P) (ident : V → ZMod P)
@@ -118,4 +119,4 @@ theorem ResidualStage.mean_sub_le {HP : FourthRootHierarchyParams 16 1 16 32 8}
     ext σ
     simp only [mem_filter, mem_univ, true_and]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -8,26 +8,17 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann, Abdulrahman Diaa, Erik Demaine
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Computational.MAC.Concrete
 import CslibFrontier.Crypto.Computational.MAC.RandomNonce
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRouting
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Independent
-import CslibFrontier.Crypto.Primitives.AuthCodes
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
 import CslibFrontier.Crypto.Primitives.AuthCodes.Concrete
 import CslibFrontier.Crypto.Primitives.AuthCodes.EntropyBounds
-import CslibFrontier.Crypto.Protocols.MAC.CarterWegman
 import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Instantiations
-import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.Nonce
-import CslibFrontier.Crypto.Protocols.MAC.CarterWegman.RandomNonce
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Set.Finite.List
 
 /-!
@@ -1298,26 +1289,93 @@ example :
     (fun key block _ => length_toggle key block) adaptiveSides_prefixFree
     adaptiveSides_isQueryBounded
 
--- A zero-query client has zero endpoint advantage even with a valid empty message.
+-- Strict oracle-PPT adaptive multi-query client (`hops = 2`, `count = 3`) over `realValid`.
+-- Against `toggle`, it distinguishes the real cascade from an ideal oracle (`1/2` vs `1/4`).
+private def adaptivePrefixPair : OracleDistinguisher := fun n _ => do
+  let short ← List.take n <$> ProbOracleComp.query ((), [false])
+  let long := [true, short.headD false]
+  let first ← List.take n <$> ProbOracleComp.query ((), long)
+  let repeated ← List.take n <$> ProbOracleComp.query ((), long)
+  return first == repeated && first == short
+
+private theorem isOraclePPT_adaptivePrefixPair : IsOraclePPT encBool adaptivePrefixPair := by
+  ppt [adaptivePrefixPair]
+
+private theorem isQueryBounded_adaptivePrefixPair (n : ℕ) :
+    (adaptivePrefixPair n []).IsQueryBounded 3 := by
+  unfold adaptivePrefixPair
+  refine OracleComp.IsCostBounded.bind (n := 1) (m := 2) ?_ fun _ => ?_
+  · rw [OracleComp.isCostBounded_map_iff]
+    exact ProbOracleComp.IsQueryBounded.query _
+  · refine OracleComp.IsCostBounded.bind (n := 1) (m := 1) ?_ fun _ => ?_
+    · rw [OracleComp.isCostBounded_map_iff]
+      exact ProbOracleComp.IsQueryBounded.query _
+    · refine OracleComp.IsCostBounded.bind (n := 1) (m := 0) ?_ fun _ => ?_
+      · rw [OracleComp.isCostBounded_map_iff]
+        exact ProbOracleComp.IsQueryBounded.query _
+      · exact .pure _ _
+
+private theorem adaptivePrefixPair_prefixFree :
+    IsPrefixFreeOn (realValid 2) 2 (adaptivePrefixPair 2 []) := by
+  have h : WordPrefixFree (fun _ => true) [[false], [true, false], [true, true]] := by
+    unfold WordPrefixFree
+    decide
+  intro _ _ _ _ _ x _ hx y _ hy hne hprefix
+  exact h x (by simpa [realValid] using hx) rfl y (by simpa [realValid] using hy) rfl hne hprefix
+
+-- Nontrivial multi-query (`hops = 2`, `count = 3`) witness exercising the explicit
+-- `(depth, channel)` reduction `cascadeChildDistinguisherAt`, its query-budget and strict
+-- oracle-PPT certificates (fixed and index-uniform), and `isQueryBounded_cascadeDistinguisher`.
 example :
-    let valid := fun (_ : ℕ) (word : List Bool) => decide (word.length = 0)
-    let client : OracleDistinguisher := fun _ _ => pure true
-    Game.advantage
-      (ProbComp.eval (prfRealGameOn valid (cascadeFamily (fun _ => 1) fun key _ => key) client 2))
-      (ProbComp.eval (prfIdealGameOn valid id client 2)) = 0 := by
-  dsimp only
-  let hvalid := (ComputableInPolyTime.snd encUnary encBits).length_bits_comp.unary_decide_eq
-    (.const 0)
-  have hq : (pure true : FunctionOracleComp Unit Bool).IsQueryBounded 0 := .pure _ _
-  obtain ⟨_, _, _, h⟩ := advantage_cascade_le_pointwise
-    (valid := fun _ word => decide (word.length = 0)) (family := fun key _ => key)
-    (adversary := fun _ _ => pure true) 2 0 0 hvalid (.const 1) (by decide)
-    (fun _ _ => Nat.one_dvd _)
-    (fun _ he => Nat.le_of_eq (of_decide_eq_true he))
-    (fun _ _ _ => rfl) (ComputableInPolyTime.fst _ _)
-    ((ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn)
-    (isPrefixFreeOn_of_isQueryBounded_one _ _ (hq.mono (by decide))) hq
-  simpa only [Nat.mul_zero, Nat.cast_zero, zero_mul, nonpos_iff_eq_zero] using h
+    let uniform := cascadeDistinguisher realValid (fun _ => 1) (fun _ => 2)
+      (fun _ => 3) toggle adaptivePrefixPair
+    IsOraclePPT encBool uniform ∧ (uniform 2 []).IsQueryBounded 3 ∧
+    IsOraclePPTOn (encProd encUnary encBits) encBool (fun p : ℕ × List Bool =>
+      cascadeChildDistinguisherAt realValid (fun _ => 1) p.1 (p.1 + 1) p.1 toggle
+        adaptivePrefixPair p.1 p.2) ∧
+    ∃ depth < 2, ∃ channel < 3,
+      let reduction :=
+        cascadeChildDistinguisherAt realValid (fun _ => 1) depth 3 channel toggle adaptivePrefixPair
+      IsOraclePPT encBool reduction ∧ (reduction 2 []).IsQueryBounded 3 ∧
+      Game.advantage
+          (ProbComp.eval (prfRealGameOn realValid (cascadeFamily (fun _ => 1) toggle)
+            adaptivePrefixPair 2))
+          (ProbComp.eval (prfIdealGameOn realValid id adaptivePrefixPair 2)) ≤
+        (2 * 3 : ℕ) * Game.advantage
+          (ProbComp.eval (prfRealGame (fun _ => 1) toggle reduction 2))
+          (ProbComp.eval (prfIdealGame (fun _ => 1) id reduction 2)) := by
+  have hvalid : ComputableInPolyTime (fun p : ℕ × List Bool => realValid p.1 p.2)
+      (encProd encUnary encBits) encBool := by
+    have heq : (fun p : ℕ × List Bool => realValid p.1 p.2) =
+        fun p => p.2 == [false] || (p.2 == [true, false] || p.2 == [true, true]) := by
+      funext ⟨_, w⟩
+      simp only [realValid, List.contains_cons, List.contains_nil, Bool.or_false]
+    rw [heq]
+    polytime
+  have hEval : ComputableInPolyTime (fun p : List Bool × List Bool => toggle p.1 p.2)
+      (encProd encBits encBits) encBits := by
+    polytime [toggle]
+  have hcut : ∀ word, realValid 2 word = true → word.length ≤ 2 * 1 := by
+    intro word hw
+    have hmem : word ∈ [[false], [true, false], [true, true]] := by
+      simpa [realValid] using hw
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
+    rcases hmem with rfl | rfl | rfl <;> decide
+  obtain ⟨depth, hdepth, channel, hchannel, hadv⟩ := advantage_cascade_le_pointwise
+    (valid := realValid) (inLen := fun _ => 1) (family := toggle) (adversary := adaptivePrefixPair)
+    2 2 3 (by decide) (by decide) (by decide) (fun _ _ => Nat.one_dvd _) hcut
+    (fun key block _ => length_toggle key block) adaptivePrefixPair_prefixFree
+    (isQueryBounded_adaptivePrefixPair 2)
+  refine ⟨isOraclePPT_cascadeDistinguisher hvalid (.const 1) (.const 2) (.const 3)
+      (fun key block _ => length_toggle key block) hEval isOraclePPT_adaptivePrefixPair,
+    isQueryBounded_cascadeDistinguisher (isQueryBounded_adaptivePrefixPair 2),
+    isOraclePPTOn_cascadeChildDistinguisherAt hvalid (.const 1)
+      (fun key block _ => length_toggle key block) hEval isOraclePPT_adaptivePrefixPair
+      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime),
+    depth, hdepth, channel, hchannel,
+    isOraclePPT_cascadeChildDistinguisherAt depth 3 channel hvalid (.const 1)
+      (fun key block _ => length_toggle key block) hEval isOraclePPT_adaptivePrefixPair,
+    isQueryBounded_cascadeChildDistinguisherAt (isQueryBounded_adaptivePrefixPair 2), hadv⟩
 
 private def nmacToyPRF (key block : List Bool) : List Bool :=
   key.map (fun bit => bit ^^ (block.headD false && !(block.getLastD true)))
@@ -1419,6 +1477,174 @@ example (n Q : ℕ) (hQ : 2 ≤ Q) :
   PRF.advantage_nmac_le (width := id) (ℓ := fun _ => 2) (Q := fun _ => Q)
     (fun key block _ => length_toggle key block) nmacQueryPair n
     ((isQueryBounded_nmacQueryPair n).mono hQ) le_rfl
+
+section NMACConcreteTests
+
+/-- Concrete `< 1` regime check directly against `PRF.advantage_nmac_le` at `ℓ = 2, Q = 4,
+n = 10` (`1 / 128 + 32 / 128 + 6 / 1024 = 270 / 1024 < 1`), alongside the non-vacuous `Q ≤ 1`
+transfer instantiated with `List.zipWith xor` at `εF = 0`. -/
+example (hOuter : ∀ outer,
+    Game.advantage (ProbComp.eval (prfRealGame id toggle outer 10))
+      (ProbComp.eval (prfIdealGame id id outer 10)) ≤ (1 / 128 : NNReal))
+    (hInner : ∀ inner,
+      Game.advantage (ProbComp.eval (prfRealGame id toggle inner 10))
+        (ProbComp.eval (prfIdealGame id id inner 10)) ≤ (1 / 128 : NNReal)) :
+    let valid := PRF.boundedBlockWordValid id (fun _ => 1)
+    Game.advantage
+        (ProbComp.eval (PRF.hashThenPRFWordRealGame id (PRF.boundedBlockWordValid id (fun _ => 2))
+          (PRF.nmacDigest id toggle) toggle nmacQueryPair 10))
+        ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id
+          (PRF.boundedBlockWordValid id (fun _ => 2)) nmacQueryPair (10, []))).map Prod.fst) ≤
+        (270 / 1024 : NNReal) ∧
+      (270 / 1024 : NNReal) < 1 ∧
+      Game.IndistinguishableWithin
+        (fun A n => ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+          (PRF.nmacDigest id (List.zipWith xor)) (List.zipWith xor) A n))
+        (fun A n => (ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid A (n, []))).map Prod.fst)
+        (fun n q A => q ≤ 1 ∧ Game.WithinQueries n q A) (fun _ _ => 0) := by
+  refine ⟨?_, ?_, ?_⟩
+  · have hbound := PRF.advantage_nmac_le (width := id) (ℓ := fun _ => 2) (Q := fun _ => 4)
+      (fun key block _ => length_toggle key block) nmacQueryPair 10
+      ((isQueryBounded_nmacQueryPair 10).mono (by decide)) (by decide)
+    have hnum : (1 / 128 : NNReal) + ((dyadicSize (2 + 1) * dyadicSize 4 : ℕ) * (1 / 128 : NNReal) +
+        (Nat.choose 4 2 : NNReal) / (2 : NNReal) ^ 10) = 270 / 1024 := by
+      have hd3 : dyadicSize 3 = 4 := by decide
+      have hd4 : dyadicSize 4 = 8 := by decide
+      have hch : Nat.choose 4 2 = 6 := by decide
+      rw [hd3, hd4, ← NNReal.coe_inj]
+      push_cast [hch]
+      norm_num
+    exact hbound.trans ((add_le_add (hOuter _) (add_le_add
+      (mul_le_mul_of_nonneg_left (hInner _) (by positivity)) le_rfl)).trans_eq hnum)
+  · rw [← NNReal.coe_lt_coe]
+    push_cast
+    norm_num
+  · exact PRF.indistinguishableWithin_nmac_oneQuery (width := id) (ℓ := fun _ => 1)
+      (fun _ _ h => by simp [h]) (fun _ => le_rfl) fun n q B ⟨hq1, hq⟩ =>
+      (PRF.advantage_prf_zipWithXor_oneQuery_eq_zero id (le_refl n) (hq.mono hq1)).le
+
+/-- Concrete boundary collapses at `n = 0`, at `1` query (`n = 2`), and at `ℓ = 0` (`n = 2`),
+plus concrete `width := fun _ => 0, F := toggle` length-necessity separation at `n = 4`. -/
+example :
+    let valid1 := PRF.boundedBlockWordValid id (fun _ => 2)
+    let valid0 := PRF.boundedBlockWordValid id (fun _ => 0)
+    let validW := PRF.boundedBlockWordValid (fun _ => 0) (fun _ => 2)
+    let outer1 :=
+      PRF.hashThenPRFWordReduction id id valid1 (PRF.nmacDigest id toggle)
+        PRF.nmacLengthDistinguisher
+    let outer0 :=
+      PRF.hashThenPRFWordReduction id id valid0 (PRF.nmacDigest id toggle) nmacQueryPair
+    Game.advantage
+        (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid1 (PRF.nmacDigest id toggle)
+          toggle nmacQueryPair 0))
+        ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid1 nmacQueryPair (0, []))).map
+          Prod.fst) = 0 ∧
+      Game.advantage
+          (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid1 (PRF.nmacDigest id toggle)
+            toggle PRF.nmacLengthDistinguisher 2))
+          ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid1
+            PRF.nmacLengthDistinguisher (2, []))).map Prod.fst) =
+        Game.advantage (ProbComp.eval (prfRealGame id toggle outer1 2))
+          (ProbComp.eval (prfIdealGame id id outer1 2)) ∧
+      Game.advantage
+          (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid0 (PRF.nmacDigest id toggle)
+            toggle nmacQueryPair 2))
+          ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid0 nmacQueryPair (2, []))).map
+            Prod.fst) =
+        Game.advantage (ProbComp.eval (prfRealGame id toggle outer0 2))
+          (ProbComp.eval (prfIdealGame id id outer0 2)) ∧
+      ProbOracleComp.IsQueryBounded (PRF.nmacLengthDistinguisher 4 []) 1 ∧
+      Cslib.Probability.IsOraclePPT Cslib.Encoding.encBool PRF.nmacLengthDistinguisher ∧
+      Game.advantage
+          (ProbComp.eval (PRF.hashThenPRFWordRealGame id validW
+            (PRF.nmacDigest (fun _ => 0) (PRF.widthGuardedFamily (fun _ => 0) toggle))
+            (PRF.widthGuardedFamily (fun _ => 0) toggle) PRF.nmacLengthDistinguisher 4))
+          ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id validW
+            PRF.nmacLengthDistinguisher (4, []))).map Prod.fst) = 1 ∧
+      ¬ Game.IndistinguishableWithin
+        (fun A m => ProbComp.eval (PRF.hashThenPRFWordRealGame id validW
+          (PRF.nmacDigest (fun _ => 0) (PRF.widthGuardedFamily (fun _ => 0) toggle))
+          (PRF.widthGuardedFamily (fun _ => 0) toggle) A m))
+        (fun A m => (ProbComp.eval (PRF.hashThenPRFWordIdealRun id validW A (m, []))).map Prod.fst)
+        Game.WithinQueries (fun _ _ => 1 / 2) :=
+  ⟨PRF.advantage_nmac_zero_eq (fun key block _ => length_toggle key block) nmacQueryPair,
+    PRF.advantage_nmac_eq_outer_of_queryBounded_one
+      (fun key block _ => length_toggle key block) PRF.nmacLengthDistinguisher 2
+      (PRF.isQueryBounded_nmacLengthDistinguisher 2) le_rfl,
+    PRF.advantage_nmac_eq_outer_of_zero_blocks
+      (fun key block _ => length_toggle key block) nmacQueryPair 2 (Or.inl rfl) le_rfl,
+    PRF.isQueryBounded_nmacLengthDistinguisher 4,
+    PRF.isOraclePPT_nmacLengthDistinguisher,
+    PRF.advantage_nmac_widthGuarded_nmacLengthDistinguisher_eq_one (by decide : 0 < 4),
+    PRF.not_indistinguishableWithin_nmac_of_width_lt (by decide : 0 < 4)
+      (PRF.isQueryBounded_nmacLengthDistinguisher 4) (by norm_num)⟩
+
+/-- Section 3b: sharp `Q = 1` vs `Q = 2` (`= 3 / 4`) NMAC separation on `List.zipWith xor` at
+`n = 2`. -/
+example :
+    let valid := PRF.boundedBlockWordValid id (fun _ => 1)
+    Game.advantage (ProbComp.eval (prfRealGame id (List.zipWith xor) PRF.nmacLengthDistinguisher 2))
+        (ProbComp.eval (prfIdealGame id id PRF.nmacLengthDistinguisher 2)) = 0 ∧
+      Game.advantage
+          (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+            (PRF.nmacDigest id (List.zipWith xor)) (List.zipWith xor)
+            PRF.nmacLengthDistinguisher 2))
+          ((ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid
+            PRF.nmacLengthDistinguisher (2, []))).map Prod.fst) = 0 ∧
+      ProbOracleComp.IsQueryBounded (PRF.nmacXorDistinguisher id 2 []) 2 ∧
+      Cslib.Probability.IsOraclePPT Cslib.Encoding.encBool (PRF.nmacXorDistinguisher id) ∧
+      Game.advantage
+          (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+            (PRF.nmacDigest id (List.zipWith xor)) (List.zipWith xor)
+            (PRF.nmacXorDistinguisher id) 2))
+          ((ProbComp.eval
+            (PRF.hashThenPRFWordIdealRun id valid (PRF.nmacXorDistinguisher id) (2, []))).map
+            Prod.fst) = 3 / 4 := by
+  refine ⟨PRF.advantage_prf_zipWithXor_oneQuery_eq_zero id le_rfl
+      (PRF.isQueryBounded_nmacLengthDistinguisher 2),
+    PRF.advantage_nmac_zipWithXor_oneQuery_eq_zero le_rfl
+      (PRF.isQueryBounded_nmacLengthDistinguisher 2),
+    PRF.isQueryBounded_nmacXorDistinguisher id 2,
+    PRF.isOraclePPT_nmacXorDistinguisher .id', ?_⟩
+  rw [PRF.advantage_nmac_zipWithXor_twoQuery_eq (fun _ => by decide) le_rfl,
+    ← NNReal.coe_inj, NNReal.coe_sub (inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two))]
+  push_cast
+  norm_num
+
+/-- Section 3c: universal `O(2 ^ n)`-query pigeonhole chaining-state collision floor on
+`nmacCascadeCollisionDistinguisher` with concrete parameter `n = 2`, `Q = 15`, `ℓ = 3`,
+showing `3 / 4 ≤ Adv` and rejecting `1 / 2`. -/
+example :
+    let valid := PRF.boundedBlockWordValid id (fun _ => 3)
+    ProbOracleComp.IsQueryBounded (PRF.nmacCascadeCollisionDistinguisher id 2 []) 15 ∧
+      (3 / 4 : NNReal) ≤
+        Game.advantage
+          (ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+            (PRF.nmacDigest id toggle) toggle (PRF.nmacCascadeCollisionDistinguisher id) 2))
+          ((ProbComp.eval
+            (PRF.hashThenPRFWordIdealRun id valid (PRF.nmacCascadeCollisionDistinguisher id)
+              (2, []))).map Prod.fst) ∧
+      ¬ Game.IndistinguishableWithin
+        (fun A m => ProbComp.eval (PRF.hashThenPRFWordRealGame id valid
+          (PRF.nmacDigest id toggle) toggle A m))
+        (fun A m => (ProbComp.eval (PRF.hashThenPRFWordIdealRun id valid A (m, []))).map Prod.fst)
+        Game.WithinQueries (fun _ _ => 1 / 2) := by
+  have hLen : ∀ key block, block.length = id key.length → (toggle key block).length = key.length :=
+    fun key block _ => length_toggle key block
+  refine ⟨(PRF.isQueryBounded_nmacCascadeCollisionDistinguisher id 2).mono (by decide), ?_, ?_⟩
+  · have hsub : (3 / 4 : NNReal) ≤ 1 - ((2 : NNReal) ^ 2)⁻¹ := by
+      rw [← NNReal.coe_le_coe, NNReal.coe_sub (inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two))]
+      push_cast
+      norm_num
+    exact hsub.trans (PRF.advantage_nmac_cascadeCollision_ge hLen le_rfl le_rfl)
+  · have hlt : (1 / 2 : NNReal) < 1 - ((2 : NNReal) ^ 2)⁻¹ := by
+      rw [← NNReal.coe_lt_coe, NNReal.coe_sub (inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two))]
+      push_cast
+      norm_num
+    exact PRF.not_indistinguishableWithin_nmac_universal (n := 2) (r := 15) hLen le_rfl le_rfl
+      ((PRF.isQueryBounded_nmacCascadeCollisionDistinguisher id 2).mono (by decide)) hlt
+
+end NMACConcreteTests
 
 end CslibFrontierTests.Crypto.Cascade
 

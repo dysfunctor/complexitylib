@@ -35,7 +35,7 @@ computable within time `O(T)` and space `O(S)` for bounds polynomial in the leng
 input, namely the time of a realizing machine and the sum of its time and space. -/
 public theorem ComputableInPolyTime.exists_computableInO (h : ComputableInPolyTime f encIn encOut) :
     ∃ T S, PolyBounded (fun a => (encIn a).length) T ∧ PolyBounded (fun a => (encIn a).length) S ∧
-      ComputableInO f encIn encOut T S := by
+      ComputableInOWithOutput f encIn encOut T S := by
   obtain ⟨t, s, ht, hs, h⟩ := h
   exact ⟨_, _, .of_polynomiallyBounded _ ht,
     (PolyBounded.of_polynomiallyBounded _ ht).add (.of_polynomiallyBounded _ hs),

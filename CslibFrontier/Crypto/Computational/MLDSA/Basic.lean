@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.Decompose
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption
 public import CslibFrontier.Languages.Probabilistic.Basic
-import Mathlib.Tactic.Linarith
 
 /-!
 # ML-DSA: parameters, signing with aborts, verification and correctness

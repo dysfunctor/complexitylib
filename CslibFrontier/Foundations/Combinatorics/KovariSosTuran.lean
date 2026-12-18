@@ -12,7 +12,6 @@ public import Mathlib.Data.Fintype.Prod
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

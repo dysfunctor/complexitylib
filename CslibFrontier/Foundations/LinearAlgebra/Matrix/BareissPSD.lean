@@ -15,7 +15,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Bareiss
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

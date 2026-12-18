@@ -48,6 +48,7 @@ namespace Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Finset
+open scoped TreeSchedule TreeSchedule.SeedAssignment
 
 namespace TreeSchedule
 
@@ -212,31 +213,16 @@ private theorem canonicalStoreLvlAux_zero {P : TreeSchedule} (seeds : P.SeedAssi
     CanonicalStoreLvlInv seeds S P.depth fun x =>
       if x ∈ S ∧ x ∈ chosen (seeds.nodeAt P.depth le_rfl x) then P.depth else 0 := by
   intro chosen
-  have h2d := P.two_le_depth
   let lvl : Fin P.paddedUniv → ℕ := fun x =>
     if x ∈ S ∧ x ∈ chosen (seeds.nodeAt P.depth le_rfl x) then P.depth else 0
-  have hleaf : ∀ u : Fin (P.numNodes P.depth),
+  have hleaf (u : Fin (P.numNodes P.depth)) :
       ((seeds.activeAt S P.depth le_rfl u).filter fun x => lvl x = P.depth) = chosen u := by
-    intro u; ext x
-    simp only [mem_filter, SeedAssignment.mem_activeAt_iff, lvl]
-    by_cases hx : x ∈ S ∧ seeds.nodeAt P.depth le_rfl x = u
-    · rcases hx with ⟨hxS, hnu⟩
-      rw [hnu]
-      by_cases hch : x ∈ chosen u
-      · simp [hxS, hch]
-      · simp [hxS, hch, show 0 ≠ P.depth by omega]
-    · constructor
-      · rintro ⟨hfalse, _⟩; exact False.elim (hx hfalse)
-      · intro hch
-        have hact := takeFinset_subset _ _ _ hch
-        exact False.elim (hx (SeedAssignment.mem_activeAt_iff.mp hact))
-  refine ⟨fun x hx => ite_eq_right (fun h => hx h.1), fun x _ => ?_, fun _ => by omega,
-    fun j _ _ _ => by omega, fun u => by rw [hleaf u, card_takeFinset], fun _ hm u => ?_⟩
-  · dsimp only [lvl]; split_ifs <;> omega
-  · have hfeq : ((seeds.activeAt S P.depth hm u).filter fun x => P.depth ≤ lvl x) =
-        (seeds.activeAt S P.depth le_rfl u).filter fun x => lvl x = P.depth :=
-      filter_congr fun x _ => by dsimp only [lvl]; split_ifs <;> omega
-    rw [hfeq, hleaf u, card_takeFinset]
+    ext x; dsimp only [lvl, chosen]; grind
+  refine ⟨fun x hx => ite_eq_right (fun h => hx h.1), fun x _ => by dsimp only [lvl]; grind,
+    fun _ => by grind, fun _ _ _ _ => by omega, fun u => by rw [hleaf u, card_takeFinset],
+    fun _ _ u => ?_⟩
+  rw [filter_congr (p := fun x => P.depth ≤ lvl x) (q := fun x => lvl x = P.depth)
+    fun x _ => by dsimp only [lvl]; grind, hleaf u, card_takeFinset]
 
 private theorem canonicalStoreLvlAux_succ_one {P : TreeSchedule} (seeds : P.SeedAssignment)
     (S : Finset (Fin P.paddedUniv)) {m : ℕ} (hm : m = 1) {lvl_next : Fin P.paddedUniv → ℕ}
@@ -247,23 +233,15 @@ private theorem canonicalStoreLvlAux_succ_one {P : TreeSchedule} (seeds : P.Seed
   obtain ⟨hout_n, hb_n, _, hinner_n, hleaf_n, _⟩ := hnext
   let lvl : Fin P.paddedUniv → ℕ := fun x =>
     if lvl_next x ≠ 0 then lvl_next x else if x ∈ S then 1 else 0
-  have hgt1 : ∀ x (j : ℕ), 2 ≤ j → (lvl x = j ↔ lvl_next x = j) := fun x j hj2 => by
-    dsimp only [lvl]
-    by_cases hn0 : lvl_next x ≠ 0
-    · rw [ite_eq_left hn0]
-    · push Not at hn0; rw [ite_eq_right (by simp [hn0])]; split_ifs <;> omega
-  have hb1 : ∀ x ∈ S, 1 ≤ lvl x ∧ lvl x ≤ P.depth := fun x hx => by
-    dsimp only [lvl]
-    rcases hb_n x hx with h0 | ⟨hge, hle⟩
-    · simp [h0, hx, hml]
-    · rw [ite_eq_left (by omega)]; exact ⟨by omega, hle⟩
-  refine ⟨fun x hx => ?_, fun x hx => Or.inr (hb1 x hx), fun _ => hb1,
-    fun j _ hj2 hlt u => ?_, fun u => ?_, fun h2 => by omega⟩
-  · dsimp only [lvl]; rw [hout_n x hx]; simp [hx]
-  · rw [filter_congr fun x _ => hgt1 x j hj2]
-    exact hinner_n j hj2 hj2 hlt u
-  · rw [filter_congr fun x _ => hgt1 x P.depth P.two_le_depth]
-    exact hleaf_n u
+  have hgt1 (x) (j : ℕ) (hj2 : 2 ≤ j) : lvl x = j ↔ lvl_next x = j := by dsimp only [lvl]; grind
+  have hb1 (x) (hx : x ∈ S) : 1 ≤ lvl x ∧ lvl x ≤ P.depth := by
+    have := hb_n x hx; dsimp only [lvl]; grind
+  refine ⟨fun x hx => by have := hout_n x hx; dsimp only [lvl]; grind,
+    fun x hx => Or.inr (hb1 x hx), fun _ => hb1,
+    fun j _ hj2 hlt u => by
+      rw [filter_congr fun x _ => hgt1 x j hj2]; exact hinner_n j hj2 hj2 hlt u,
+    fun u => by rw [filter_congr fun x _ => hgt1 x P.depth P.two_le_depth]; exact hleaf_n u,
+    fun _ => by omega⟩
 
 private theorem canonicalStoreLvlAux_rem_ge {P : TreeSchedule} (seeds : P.SeedAssignment)
     (S : Finset (Fin P.paddedUniv)) (hgood : seeds.AllGoodSeeds S)
@@ -307,87 +285,45 @@ private theorem canonicalStoreLvlAux_succ_ge_two {P : TreeSchedule} (seeds : P.S
   let lvl : Fin P.paddedUniv → ℕ := fun x =>
     if lvl_next x ≠ 0 then lvl_next x
     else if x ∈ S ∧ x ∈ chosen (seeds.nodeAt m hmlt.le x) then m else 0
-  have hgt_m : ∀ x (j : ℕ), m < j → (lvl x = j ↔ lvl_next x = j) := fun x j hgt => by
+  have hgt_m (x) (j : ℕ) (hgt : m < j) : lvl x = j ↔ lvl_next x = j := by
     dsimp only [lvl]
-    by_cases hn0 : lvl_next x ≠ 0
-    · rw [ite_eq_left hn0]
-    · push Not at hn0
-      rw [ite_eq_right (by simp [hn0])]
-      split_ifs <;> omega
-  have heq_m : ∀ u : Fin (P.numNodes m),
+    grind
+  have heq_m (u : Fin (P.numNodes m)) :
       ((seeds.activeAt S m hmlt.le u).filter fun x => lvl x = m) = chosen u := by
-    intro u
     ext x
-    simp only [mem_filter, SeedAssignment.mem_activeAt_iff, lvl]
-    by_cases hx : x ∈ S ∧ seeds.nodeAt m hmlt.le x = u
-    · rcases hx with ⟨hxS, hnu⟩
-      rw [hnu]
-      by_cases hn0 : lvl_next x ≠ 0
-      · rw [ite_eq_left hn0]
-        have hge : m + 1 ≤ lvl_next x :=
-          (hb_n x hxS).elim (fun h0 => absurd h0 hn0) And.left
-        have hnot_ch : x ∉ chosen u := fun hch =>
-          hn0 (mem_filter.mp (takeFinset_subset _ _ _ hch)).2
-        simp [show lvl_next x ≠ m by omega, hnot_ch]
-      · push Not at hn0
-        rw [ite_eq_right (by simp [hn0])]
-        by_cases hch : x ∈ chosen u <;> simp [hxS, hch, show 0 ≠ m by omega]
-    · constructor
-      · rintro ⟨hf, _⟩
-        exact False.elim (hx hf)
-      · intro hch
-        have hact := (mem_filter.mp (takeFinset_subset _ _ _ hch)).1
-        exact False.elim (hx (SeedAssignment.mem_activeAt_iff.mp hact))
-  refine ⟨fun x hx => ?_, fun x hx => ?_, fun _ => by omega,
-    fun j hmj hj2 hlt u => ?_, fun u => ?_, fun _ hm' u => ?_⟩
-  · dsimp only [lvl]
-    rw [hout_n x hx]
-    simp [hx]
-  · dsimp only [lvl]
-    rcases hb_n x hx with h0 | ⟨hge, hle⟩
-    · rw [ite_eq_right (by simp [h0])]
-      split_ifs <;> omega
-    · rw [ite_eq_left (by omega)]
-      exact Or.inr ⟨by omega, hle⟩
-  · by_cases hjm : j = m
-    · subst hjm
-      rw [heq_m u, card_takeFinset]
+    have := hb_n x
+    dsimp only [lvl, chosen]
+    grind
+  refine ⟨fun x hx => by
+      have := hout_n x hx
+      dsimp only [lvl]
+      grind,
+    fun x hx => by
+      have := hb_n x hx
+      dsimp only [lvl]
+      grind,
+    fun _ => by omega,
+    fun j hmj hj2 hlt u => ?_,
+    fun u => by
+      rw [filter_congr fun x _ => hgt_m x P.depth (by omega)]
+      exact hleaf_n u,
+    fun _ hm' u => ?_⟩
+  · rcases eq_or_ne j m with rfl | hjm
+    · rw [heq_m u, card_takeFinset]
     · rw [filter_congr fun x _ => hgt_m x j (by omega)]
       exact hinner_n j (by omega) hj2 hlt u
-  · rw [filter_congr fun x _ => hgt_m x P.depth (by omega)]
-    exact hleaf_n u
   · have hsplit : ((seeds.activeAt S m hm' u).filter fun x => m ≤ lvl x) =
         chosen u ∪ ((seeds.activeAt S m hmlt.le u).filter fun x => m + 1 ≤ lvl_next x) := by
       ext x
       rw [← heq_m u]
-      simp only [mem_filter, mem_union]
-      constructor
-      · rintro ⟨hx, hle⟩
-        by_cases he : lvl x = m
-        · exact Or.inl ⟨hx, he⟩
-        · have hgt : m < lvl x := by omega
-          dsimp only [lvl] at hgt
-          by_cases hn0 : lvl_next x ≠ 0
-          · rw [ite_eq_left hn0] at hgt
-            exact Or.inr ⟨hx,
-              (hb_n x (SeedAssignment.mem_activeAt_iff.mp hx).1).elim (fun h0 => absurd h0 hn0)
-                And.left⟩
-          · push Not at hn0
-            rw [ite_eq_right (by simp [hn0])] at hgt
-            split_ifs at hgt <;> omega
-      · rintro (⟨hx, he⟩ | ⟨hx, hg⟩)
-        · exact ⟨hx, by omega⟩
-        · refine ⟨hx, ?_⟩
-          dsimp only [lvl]
-          rw [ite_eq_left (by omega)]
-          omega
+      have := hb_n x
+      dsimp only [lvl]
+      grind
     have hdisj : Disjoint (chosen u)
-        ((seeds.activeAt S m hmlt.le u).filter fun x => m + 1 ≤ lvl_next x) := by
-      rw [Finset.disjoint_left]
-      intro x hch hflt
-      have h0 := (mem_filter.mp (takeFinset_subset _ _ _ hch)).2
-      have := (mem_filter.mp hflt).2
-      omega
+        ((seeds.activeAt S m hmlt.le u).filter fun x => m + 1 ≤ lvl_next x) :=
+      Finset.disjoint_left.mpr fun x hch hflt => by
+        dsimp only [chosen] at hch
+        grind
     rw [hsplit, card_union_of_disjoint hdisj, card_takeFinset, hchildren u,
       P.tableCap_add_branchFactor_mul_nLow_succ hm2 hmlt]
 
@@ -454,15 +390,13 @@ private theorem nodePayloadOf_eq {P : TreeSchedule} {d : P.PaddedDict}
     nodePayloadOf d seeds ℓ h1 hℓ u (seeds.idAt ℓ h1 hℓ x) =
       (seeds.quotAt ℓ h1 hℓ x, v) := by
   have hx_act : x ∈ seeds.activeAt (P.paddedDom d) ℓ hℓ u :=
-    SeedAssignment.mem_activeAt_iff.mpr ⟨(P.mem_paddedDom_iff d x).mpr (by simp [hdx]), hnx⟩
+    SeedAssignment.mem_activeAt_iff.mpr ⟨by simp [hdx], hnx⟩
   have hex : ∃ y ∈ seeds.activeAt (P.paddedDom d) ℓ hℓ u,
       seeds.idAt ℓ h1 hℓ y = seeds.idAt ℓ h1 hℓ x := ⟨x, hx_act, rfl⟩
   dsimp only [nodePayloadOf]
-  rw [dite_eq_left hex]
-  obtain ⟨hy_act, hid_eq⟩ := Classical.choose_spec hex
-  have hyx : Classical.choose hex = x :=
-    seeds.injOn_idAt_activeAt hgood h1 hℓ u hy_act hx_act hid_eq
-  rw [hyx, hdx]
+  rw [dite_eq_left hex,
+    seeds.injOn_idAt_activeAt hgood h1 hℓ u (Classical.choose_spec hex).1 hx_act
+      (Classical.choose_spec hex).2, hdx]
   rfl
 
 private noncomputable def waitPrevIdOf {P : TreeSchedule} (S : Finset (Fin P.paddedUniv))
@@ -527,16 +461,11 @@ theorem query_buildRootOfStoreLvl {P : TreeSchedule} {d : P.PaddedDict}
     (buildRootOfStoreLvl d seeds storeLvl u₁).table.query
       (seeds.idAt 1 le_rfl (Nat.one_le_of_lt P.two_le_depth) x) =
       some (seeds.quotAt 1 le_rfl (Nat.one_le_of_lt P.two_le_depth) x, v) := by
-  let h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  have hmem : seeds.idAt 1 le_rfl h1d x ∈
-      ((seeds.activeAt (P.paddedDom d) 1 h1d u₁).filter fun y => storeLvl y = 1).image
-        (seeds.idAt 1 le_rfl h1d) :=
-    mem_image_of_mem _ (mem_filter.mpr
-      ⟨SeedAssignment.mem_activeAt_iff.mpr
-        ⟨(P.mem_paddedDom_iff d x).mpr (by simp [hdx]), hnx⟩, hsl⟩)
   dsimp only [buildRootOfStoreLvl]
-  rw [StorageTable.query_ofFinset _ (hvsl.root_card_le hgood u₁), ite_eq_left hmem,
-    nodePayloadOf_eq hgood le_rfl h1d u₁ hdx hnx]
+  rw [StorageTable.query_ofFinset _ (hvsl.root_card_le hgood u₁),
+    ite_eq_left (mem_image_of_mem _ (mem_filter.mpr
+      ⟨SeedAssignment.mem_activeAt_iff.mpr ⟨by simp [hdx], hnx⟩, hsl⟩)),
+    nodePayloadOf_eq hgood le_rfl (Nat.one_le_of_lt P.two_le_depth) u₁ hdx hnx]
 
 private noncomputable def buildWaitOfStoreLvl {P : TreeSchedule} (S : Finset (Fin P.paddedUniv))
     (seeds : P.SeedAssignment) (hgood : seeds.AllGoodSeeds S)
@@ -599,15 +528,11 @@ theorem query_buildInnerOfStoreLvl {P : TreeSchedule} {d : P.PaddedDict}
     (buildInnerOfStoreLvl d seeds hgood hvsl ℓ h2 hlt u).table.query
       (seeds.idAt ℓ h1 hlt.le x) =
       some (seeds.quotAt ℓ h1 hlt.le x, v) := by
-  have hmem : seeds.idAt ℓ h1 hlt.le x ∈
-      ((seeds.activeAt (P.paddedDom d) ℓ hlt.le u).filter fun y => storeLvl y = ℓ).image
-        (seeds.idAt ℓ h1 hlt.le) :=
-    mem_image_of_mem _ (mem_filter.mpr
-      ⟨SeedAssignment.mem_activeAt_iff.mpr
-        ⟨(P.mem_paddedDom_iff d x).mpr (by simp [hdx]), hnx⟩, hsl⟩)
   dsimp only [buildInnerOfStoreLvl]
   rw [StorageTable.query_ofFinset _ (card_image_le.trans_eq (hvsl.inner_card ℓ h2 hlt u)),
-    ite_eq_left hmem, nodePayloadOf_eq hgood h1 hlt.le u hdx hnx]
+    ite_eq_left (mem_image_of_mem _ (mem_filter.mpr
+      ⟨SeedAssignment.mem_activeAt_iff.mpr ⟨by simp [hdx], hnx⟩, hsl⟩)),
+    nodePayloadOf_eq hgood h1 hlt.le u hdx hnx]
 
 @[simp]
 theorem wait_dom_buildInnerOfStoreLvl {P : TreeSchedule} (d : P.PaddedDict)
@@ -628,12 +553,10 @@ theorem wait_lookup_buildInnerOfStoreLvl {P : TreeSchedule} {d : P.PaddedDict}
     (buildInnerOfStoreLvl d seeds hgood hvsl ℓ h2 hlt u).wait.lookup
       (seeds.idAt ℓ (by omega) hlt.le x) =
       some (seeds.idAt (ℓ - 1) (by omega) (by omega) x) := by
-  have hmem : seeds.idAt ℓ (by omega) hlt.le x ∈
-      ((seeds.activeAt (P.paddedDom d) ℓ hlt.le u).filter fun y => storeLvl y < ℓ).image
-        (seeds.idAt ℓ (by omega) hlt.le) :=
-    mem_image_of_mem _ (mem_filter.mpr ⟨hx, hsl⟩)
   dsimp only [buildInnerOfStoreLvl, buildWaitOfStoreLvl]
-  rw [WaitingList.lookup_ofFinset, ite_eq_left hmem, waitPrevIdOf_eq hgood h2 hlt.le u hx]
+  rw [WaitingList.lookup_ofFinset,
+    ite_eq_left (mem_image_of_mem _ (mem_filter.mpr ⟨hx, hsl⟩)),
+    waitPrevIdOf_eq hgood h2 hlt.le u hx]
 
 private noncomputable def buildLeafOfStoreLvl {P : TreeSchedule}
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
@@ -671,17 +594,13 @@ theorem seeds_buildTreeFromSeeds {P : TreeSchedule}
     (hgood : seeds.AllGoodSeeds (P.paddedDom d)) :
     (P.buildTreeFromSeeds scheme d sentCount seeds hgood).seeds = seeds := by
   ext ℓ hℓ u
-  by_cases h0 : ℓ = 0
-  · subst h0
-    rw [TreeState.seeds_zero]
-    dsimp only [buildTreeFromSeeds]
-    rw [Subsingleton.elim u ⟨0, P.numNodes_pos 0⟩]
-  · by_cases h1 : ℓ = 1
-    · subst h1; simp [buildTreeFromSeeds]
-    · by_cases hlt : ℓ < P.depth
-      · simp [TreeState.seeds_inner _ (by omega) hlt hℓ, buildTreeFromSeeds]
-      · have hd : ℓ = P.depth := by omega
-        subst hd; simp [buildTreeFromSeeds, buildLeafOfStoreLvl]
+  rcases eq_or_ne ℓ 0 with rfl | h0
+  · rw [TreeState.seeds_zero, Subsingleton.elim u ⟨0, P.numNodes_pos 0⟩]; rfl
+  rcases eq_or_ne ℓ 1 with rfl | h1
+  · simp [buildTreeFromSeeds]
+  rcases lt_or_eq_of_le hℓ with hlt | rfl
+  · simp [TreeState.seeds_inner _ (by omega) hlt hℓ, buildTreeFromSeeds]
+  · simp [buildTreeFromSeeds, buildLeafOfStoreLvl]
 
 @[simp]
 theorem sentCount_buildTreeFromSeeds {P : TreeSchedule}
@@ -702,66 +621,46 @@ theorem wellFormedPadded_buildTreeFromSeeds {P : TreeSchedule}
   have hvsl := validStoreLvl_canonicalStoreLvl seeds (P.paddedDom d) hgood
   have hseeds : st.seeds = seeds := P.seeds_buildTreeFromSeeds scheme d sentCount seeds hgood
   refine
-    { goodSeeds := by rw [hseeds]; exact hgood
+    { goodSeeds := by simpa [hseeds] using hgood
       storeLvl_bounds := hvsl.bounds
       storeLvl_outside := hvsl.outside
       dom_eq := fun ℓ h1 hℓ u => by
         rw [hseeds]
-        by_cases h_one : ℓ = 1
-        · subst h_one; simp [st, buildTreeFromSeeds, dom_buildRootOfStoreLvl d seeds hgood hvsl u]
-        · by_cases hlt : ℓ < P.depth
-          · rw [TreeState.nodeDom_inner st h1 (by omega) hlt hℓ]
-            simp [st, buildTreeFromSeeds]
-          · have hd : ℓ = P.depth := by omega
-            subst hd; simp [st, buildTreeFromSeeds, buildLeafOfStoreLvl]
+        rcases eq_or_ne ℓ 1 with rfl | h_one
+        · simp [st, buildTreeFromSeeds, dom_buildRootOfStoreLvl d seeds hgood hvsl u]
+        rcases lt_or_eq_of_le hℓ with hlt | rfl
+        · rw [TreeState.nodeDom_inner st h1 (by omega) hlt hℓ]; simp [st, buildTreeFromSeeds]
+        · simp [st, buildTreeFromSeeds, buildLeafOfStoreLvl]
       query_eq_of_storeLvl := fun ℓ h1 hℓ u x v hdx hnx hslx => by
         rw [hseeds] at hnx ⊢
-        by_cases h_one : ℓ = 1
-        · subst h_one
-          rw [TreeState.nodeQuery_one]
-          exact query_buildRootOfStoreLvl hgood hvsl u hdx hnx hslx
-        · by_cases hlt : ℓ < P.depth
-          · rw [TreeState.nodeQuery_inner scheme st h1 (by omega) hlt hℓ]
-            exact query_buildInnerOfStoreLvl hgood hvsl h1 (by omega) hlt u hdx hnx hslx
-          · have hd : ℓ = P.depth := by omega
-            subst hd
-            rw [TreeState.nodeQuery_depth]
-            have hx_mem : seeds.idAt P.depth h1 le_rfl x ∈
-                ((seeds.activeAt (P.paddedDom d) P.depth le_rfl u).filter
-                  fun y => canonicalStoreLvl seeds (P.paddedDom d) hgood y = P.depth).image
-                  (seeds.idAt P.depth h1 le_rfl) :=
-              mem_image_of_mem _ (mem_filter.mpr
-                ⟨SeedAssignment.mem_activeAt_iff.mpr
-                  ⟨(P.mem_paddedDom_iff d x).mpr (by simp [hdx]), hnx⟩, hslx⟩)
-            dsimp only [st, buildTreeFromSeeds, buildLeafOfStoreLvl]
-            rw [LeafNode.query_ofFinset, ite_eq_left hx_mem,
-              nodePayloadOf_eq hgood h1 le_rfl u hdx hnx]
+        rcases eq_or_ne ℓ 1 with rfl | h_one
+        · rw [TreeState.nodeQuery_one]; exact query_buildRootOfStoreLvl hgood hvsl u hdx hnx hslx
+        rcases lt_or_eq_of_le hℓ with hlt | rfl
+        · rw [TreeState.nodeQuery_inner scheme st h1 (by omega) hlt hℓ]
+          exact query_buildInnerOfStoreLvl hgood hvsl h1 (by omega) hlt u hdx hnx hslx
+        · rw [TreeState.nodeQuery_depth]
+          dsimp only [st, buildTreeFromSeeds, buildLeafOfStoreLvl]
+          rw [LeafNode.query_ofFinset,
+            ite_eq_left (mem_image_of_mem _ (mem_filter.mpr
+              ⟨SeedAssignment.mem_activeAt_iff.mpr ⟨by simp [hdx], hnx⟩, hslx⟩)),
+            nodePayloadOf_eq hgood h1 le_rfl u hdx hnx]
       inner_full := fun ℓ h2 hlt u => card_dom_buildInnerOfStoreLvl d seeds hgood hvsl ℓ h2 hlt u
       wait_dom_eq := fun ℓ h2 hℓ u => by
         rw [hseeds]
-        by_cases hlt : ℓ < P.depth
-        · rw [TreeState.nodeWait_inner st h2 hlt hℓ]
-          simp [st, buildTreeFromSeeds]
-        · have hd : ℓ = P.depth := by omega
-          subst hd
-          simp [st, buildTreeFromSeeds, buildLeafOfStoreLvl, buildWaitOfStoreLvl]
+        rcases lt_or_eq_of_le hℓ with hlt | rfl
+        · rw [TreeState.nodeWait_inner st h2 hlt hℓ]; simp [st, buildTreeFromSeeds]
+        · simp [st, buildTreeFromSeeds, buildLeafOfStoreLvl, buildWaitOfStoreLvl]
       wait_lookup_eq := fun ℓ h2 hℓ u x hx hslx => by
         rw [hseeds] at hx ⊢
-        by_cases hlt : ℓ < P.depth
+        rcases lt_or_eq_of_le hℓ with hlt | rfl
         · rw [TreeState.nodeWait_inner st h2 hlt hℓ]
           exact wait_lookup_buildInnerOfStoreLvl hgood hvsl h2 hlt u hx hslx
-        · have hd : ℓ = P.depth := by omega
-          subst hd
-          rw [TreeState.nodeWait_depth]
-          have hx_mem : seeds.idAt P.depth (by omega) le_rfl x ∈
-              ((seeds.activeAt (P.paddedDom d) P.depth le_rfl u).filter
-                fun y => canonicalStoreLvl seeds (P.paddedDom d) hgood y < P.depth).image
-                (seeds.idAt P.depth (by omega) le_rfl) :=
-            mem_image_of_mem _ (mem_filter.mpr ⟨hx, hslx⟩)
+        · rw [TreeState.nodeWait_depth]
           dsimp only [st, buildTreeFromSeeds, buildLeafOfStoreLvl]
           rw [LeafNode.wait_ofFinset]
           dsimp only [buildWaitOfStoreLvl]
-          rw [WaitingList.lookup_ofFinset, ite_eq_left hx_mem,
+          rw [WaitingList.lookup_ofFinset,
+            ite_eq_left (mem_image_of_mem _ (mem_filter.mpr ⟨hx, hslx⟩)),
             waitPrevIdOf_eq hgood P.two_le_depth le_rfl u hx] }
 
 end TreeSchedule

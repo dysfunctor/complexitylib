@@ -46,4 +46,17 @@ example :
       Fin.univ_succ]
   omega
 
+/-- `leafCount` counts nullary constant gates whereas `leafSize` counts only input leaves, and
+`size` coincides definitionally with `cost (fun _ => 1)`. -/
+example :
+    let fConst : Formula Boolean.signature 2 := Formula.gate (.const true) Fin.elim0
+    let fOr2 : Formula Boolean.signature 2 :=
+      Formula.gate .or ![Formula.input 0, Formula.input 1]
+    fConst.leafSize = 0 ∧ fConst.leafCount = 1 ∧ fConst.size = fConst.cost (fun _ => 1) ∧
+      fOr2.leafSize = 2 ∧ fOr2.leafCount = 2 ∧
+      fConst.leafCount = fConst.leafSize +
+        fConst.cost (fun op => if Boolean.signature.Arity op = 0 then 1 else 0) := by
+  refine ⟨by decide, by decide, rfl, by decide, by decide,
+    Formula.leafCount_eq_leafSize_add_cost_nullary _⟩
+
 end Cslib.Tests.FormulaComposition

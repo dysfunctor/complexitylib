@@ -16,7 +16,6 @@ import CslibFrontier.MachineLearning.PACLearning.PseudoDimension
 import CslibFrontierTests.NatarajanDimension
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-! # Tests for Pollard pseudo-dimension, Natarajan, and PAC lower bounds -/
 

@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.MPC.ABY.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.ABY.OTConversions
 public import CslibFrontier.Crypto.Protocols.MPC.ABY.GarbledAdder
+public import CslibFrontier.Crypto.Protocols.MPC.ABY.RippleCircuit
+public import CslibFrontier.Crypto.Protocols.MPC.ABY.GarbledConversions
 
 /-!
 # ABY: Mixed-protocol two-party share conversions (`A ↔ B ↔ Y`)
@@ -37,21 +39,40 @@ and Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections III–IV, pp. 5–8
   - Algebraic arithmetic–Yao conversions `a2y`, `a2b`, and sign-flipped `y2a` (`a2y_correct`,
     `a2b_correct`, `y2a_correct`) built on `rippleAdd`.
   - Ideal-oracle additive-masking step `y2aIdealAdderProtocol` (`y2aIdealAdderProtocol_correct`,
-    `perfectSemiHonestPrivate_y2aIdealAdder`) in `idealOpenedAdderWorld`; instantiating the
-    garbled-circuit `A2Y`, `A2B`, and `Y2A` protocols over `CslibFrontier.Crypto.Protocols.MPC.Yao`
-    is tracked in #13261.
+    `perfectSemiHonestPrivate_y2aIdealAdder`) in `idealOpenedAdderWorld` (used by
+    `CslibFrontier.Crypto.Protocols.MPC.ABY.Concrete`).
+* **`CslibFrontier.Crypto.Protocols.MPC.ABY.RippleCircuit`**:
+  - Explicit Kolesnikov–Schneider `k`-bit ripple-carry adder circuit (`rippleAddCircuit k`,
+    `5 * k + 1` gates, `k` binary AND gates) and garbled `Y2A` decode-and-add circuit
+    (`y2aAdderCircuit k`, `6 * k + 1` gates, `k` binary AND gates) over
+    `Cslib.Circuits.fullSignature 2 Bool`, with functional correctness and injective/terminal
+    output-wire invariants.
+* **`CslibFrontier.Crypto.Protocols.MPC.ABY.GarbledConversions`**:
+  - Per-instance garbled-circuit `A2Y` (step toward §IV-C, p. 7; `a2yProtocol`) and
+    `A2B = Y2B ∘ A2Y` (step toward §IV-D, p. 7; `a2bProtocol`) over
+    `CslibFrontier.Crypto.Protocols.MPC.Yao.ShareOutput` on `rippleAddCircuit k` in
+    `batchOTWorld k (K × Bool)`.
+  - Per-instance `Y2B` + garbled-`B2A` (`k`-OT via `batchOTWorld`) realization of garbled-circuit
+    `Y2A` (step toward §IV-F, p. 8; `y2aGarbledProtocol`) over
+    `CslibFrontier.Crypto.Protocols.MPC.Yao` on `y2aAdderCircuit k` in `batchOTWorld k (K × Bool)`.
+  - Output correctness and exact zero-advantage garbler privacy against `{0}` for all three
+    protocols (computational PRF-reduction evaluator privacy against `{1}` deferred to #13261 /
+    #5293).
 
 ## Scope and modeling simplifications
 
-* **Semi-honest hybrid-model privacy:** every OT-hybrid protocol proves output correctness and
-  exact joint view-and-output `PerfectSemiHonestPrivate` against all static coalitions
-  `I : Finset (Fin 2)` in `noOracleWorld` or `batchOTWorld` with unrestricted `ProbComp`
-  simulators. No computational OT-extension instantiation, C-OT bit truncation (§IV-E), PPT
-  simulator certification, or malicious security is formalized.
-* **Garbled-circuit `A2Y`/`A2B`/`Y2A` instantiation:** `GarbledAdder` formalizes the algebraic
-  `rippleAdd` conversions and the ideal-oracle `Y2A` masking step (`y2aIdealAdderProtocol`); full
-  Yao garbled-circuit instantiation over `CslibFrontier.Crypto.Protocols.MPC.Yao` is tracked in
-  #13261.
+* **Semi-honest hybrid-model privacy:** the OT-hybrid protocols in `OTConversions` (and the
+  ideal-oracle `y2aIdealAdderProtocol` step in `GarbledAdder`) prove output correctness and exact
+  joint view-and-output `PerfectSemiHonestPrivate` against all static coalitions
+  `I : Finset (Fin 2)` in `noOracleWorld`, `batchOTWorld`, or `idealOpenedAdderWorld`, and the
+  garbled-circuit protocols in `GarbledConversions` prove output correctness and exact garbler
+  privacy (`{0}`) in `batchOTWorld k (K × Bool)`. Computational evaluator PRF-reduction privacy
+  (`{1}`), asymptotic security parameter, OT-extension instantiation, C-OT bit truncation (§IV-E),
+  PPT simulator/reduction certification (#13261 / #5293), and malicious security are not formalized.
+* **Sign convention and `k`-OT realization in `y2aGarbledProtocol`:** `y2aGarbledProtocol`
+  realizes `Y2B` + garbled-`B2A` (`k` OTs via `batchOTWorld k (K × Bool)` inside `MPC.Yao`),
+  computing `(-r, x + r)` over `y2aAdderCircuit k` rather than DSZ15 §IV-F's 0-OT wire-key-reuse
+  subtraction circuit `(r, x - r)`.
 * **Yao wire keys:** `YGarblerShare` uses independent per-wire keys `(key j false, key j true)`
   with point-and-permute colour bits (as noted in [DemmlerSchneiderZohner2015] §III-C1, p. 6,
   matching `Cslib.Crypto.Garbling`), rather than free-XOR correlated offsets `k_1 = k_0 ⊕ R`.
@@ -61,7 +82,10 @@ and Zohner [DemmlerSchneiderZohner2015] (NDSS 2015, Sections III–IV, pp. 5–8
 * [D. Demmler, T. Schneider, and M. Zohner, *ABY – A Framework for Efficient Mixed-Protocol
   Secure Two-Party Computation*][DemmlerSchneiderZohner2015], NDSS 2015, Sections III–IV (pp. 5–8).
 * [V. Kolesnikov and T. Schneider, *Improved Garbled Circuit: Free XOR Gates and
-  Applications*][KolesnikovSchneider2008], ICALP 2008.
+  Applications*][KolesnikovSchneider2008], ICALP 2008, Section 4 ("Integer Adder and Multiplier",
+  pp. 10–11, Fig. 3 of the author's copy; LNCS 5126, pp. 486–498).
+* [M. Bellare, V. T. Hoang, and P. Rogaway, *Foundations of Garbled
+  Circuits*][BellareHoangRogaway2012], CCS 2012.
 * [D. Beaver, S. Micali, and P. Rogaway, *The Round Complexity of Secure
   Protocols*][BeaverMicaliRogaway1990], STOC 1990.
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],

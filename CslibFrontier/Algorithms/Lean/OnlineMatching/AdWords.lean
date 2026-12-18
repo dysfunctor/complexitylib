@@ -102,6 +102,8 @@ Every locator below was verified on rendered page images of [LahaiePennockSaberi
   `LP.countLP`.
 * `Cslib.Algorithms.Lean.OnlineMatching.AdWords.StepResult`, `argmaxOver`, `spentAt`, `finalSpent`,
   `revenue`, `choiceAt`, `paymentAt`: shared deterministic sequential allocation runner.
+* `Cslib.Algorithms.Lean.OnlineMatching.AdWords.StepSafe`: feasible charges, including zero
+  payment on unallocated queries. `StepSafe.revenue_eq_sum` relates the report to actual spend.
 * `Cslib.Algorithms.Lean.OnlineMatching.AdWords.msvvWeight`: the discount function
   `φ(x) = 1 - Real.exp (x - 1)`.
 * `Cslib.Algorithms.Lean.OnlineMatching.AdWords.greedyTruncRule`, `greedyAllOrNothingRule`,
@@ -361,7 +363,7 @@ theorem argmaxOver_eq_some_iff {ι : Type*} [LinearOrder ι] {S : Finset ι} {sc
 structure StepResult (ι : Type*) where
   /-- Advertiser selected to receive the query, or `none` if the query is left unallocated. -/
   choice : Option ι
-  /-- Payment charged to `choice` (`0` when `choice = none`). -/
+  /-- Reported payment. `StepSafe` requires zero for an unallocated query. -/
   payment : ℝ
 
 /-- Update the cumulative spend vector `spent` with a single `StepResult`. -/
@@ -402,7 +404,7 @@ def spentAt {T : ℕ} {ι : Type*} [DecidableEq ι] (rule : AllocationRule ι)
     (b : Fin T → ι → ℝ) (t : Fin T) : Option ι :=
   (rule (spentAt rule b t.castSucc) (b t)).choice
 
-/-- Payment collected at query arrival step `t : Fin T`. -/
+/-- Payment reported by the rule at arrival step `t : Fin T`. -/
 @[expose] def paymentAt {T : ℕ} {ι : Type*} [DecidableEq ι] (rule : AllocationRule ι)
     (b : Fin T → ι → ℝ) (t : Fin T) : ℝ :=
   (rule (spentAt rule b t.castSucc) (b t)).payment
@@ -555,7 +557,9 @@ spend: among advertisers with remaining budget `s j + q j ≤ B j`, pick the one
 
 /-! ### Budget-safety invariants -/
 
-private def StepSafe {ι : Type*} (budget : ι → ℝ) (rule : AllocationRule ι) : Prop :=
+/-- On feasible spend vectors and nonnegative bids, the rule reports zero for no choice
+and otherwise charges a nonnegative amount within the chosen advertiser's remaining budget. -/
+@[expose] def StepSafe {ι : Type*} (budget : ι → ℝ) (rule : AllocationRule ι) : Prop :=
   ∀ s q, (∀ j, 0 ≤ s j ∧ s j ≤ budget j) → (∀ j, 0 ≤ q j) →
     match (rule s q).choice with
     | none => (rule s q).payment = 0
@@ -590,7 +594,8 @@ private theorem StepSafe.paymentAt_nonneg {T : ℕ} {ι : Type*} [DecidableEq ι
   | none => simp only [hch] at hs; linarith
   | some j => simp only [hch] at hs; exact hs.1
 
-private theorem StepSafe.paymentAt_eq_zero_of_none {T : ℕ} {ι : Type*} [DecidableEq ι]
+/-- A safe rule reports zero payment on every unallocated query. -/
+theorem StepSafe.paymentAt_eq_zero_of_none {T : ℕ} {ι : Type*} [DecidableEq ι]
     {budget : ι → ℝ} {rule : AllocationRule ι} (hsafe : StepSafe budget rule)
     (hB : ∀ j, 0 ≤ budget j) {b : Fin T → ι → ℝ} (hb : ∀ t j, 0 ≤ b t j)
     {t : Fin T} (hch : choiceAt rule b t = none) : paymentAt rule b t = 0 := by
@@ -604,7 +609,8 @@ private theorem StepSafe.spentAt_le_final {T : ℕ} {ι : Type*} [DecidableEq ι
     (t : Fin T) (j : ι) : spentAt rule b t.castSucc j ≤ finalSpent rule b j :=
   spentAt_mono (hsafe.paymentAt_nonneg hB hb) (Fin.le_last t.castSucc) j
 
-private theorem StepSafe.revenue_eq_sum {T : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+/-- For a safe rule, cumulative revenue equals the sum of reported payments. -/
+theorem StepSafe.revenue_eq_sum {T : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
     {budget : ι → ℝ} {rule : AllocationRule ι} (hsafe : StepSafe budget rule)
     (hB : ∀ j, 0 ≤ budget j) {b : Fin T → ι → ℝ} (hb : ∀ t j, 0 ≤ b t j) :
     revenue rule b = ∑ t : Fin T, paymentAt rule b t :=
@@ -663,13 +669,23 @@ private theorem argmaxStep_choice_eq_some {ι : Type*} [LinearOrder ι] {S : Fin
   | none => simp [harg] at h
   | some j₀ => simp only [harg] at h ⊢; cases h; exact ⟨rfl, rfl⟩
 
+/-- `greedyTruncRule` satisfies the payment and budget contract. -/
+theorem stepSafe_greedyTrunc {ι : Type*} [Fintype ι] [LinearOrder ι] (budget : ι → ℝ) :
+    StepSafe budget (greedyTruncRule budget) :=
+  stepSafe_trunc (budget := budget) fun s q j => min (q j) (budget j - s j)
+
 /-- `greedyTruncRule` keeps every advertiser's cumulative spending inside `[0, budget j]`. -/
 theorem greedyTrunc_spent_mem {T : ℕ} {ι : Type*} [Fintype ι] [LinearOrder ι]
     {b : Fin T → ι → ℝ} {budget : ι → ℝ} (hB : ∀ j, 0 ≤ budget j) (hb : ∀ t j, 0 ≤ b t j)
     (t : Fin (T + 1)) (j : ι) :
     0 ≤ spentAt (greedyTruncRule budget) b t j ∧
       spentAt (greedyTruncRule budget) b t j ≤ budget j :=
-  (stepSafe_trunc (budget := budget) fun s q j => min (q j) (budget j - s j)).spent_mem hB hb t j
+  (stepSafe_greedyTrunc budget).spent_mem hB hb t j
+
+/-- `greedyAllOrNothingRule` satisfies the payment and budget contract. -/
+theorem stepSafe_greedyAllOrNothing {ι : Type*} [Fintype ι] [LinearOrder ι] (budget : ι → ℝ) :
+    StepSafe budget (greedyAllOrNothingRule budget) :=
+  stepSafe_aon (budget := budget) fun _ q j => q j
 
 /-- `greedyAllOrNothingRule` keeps every advertiser's cumulative spending inside `[0, budget j]`. -/
 theorem greedyAllOrNothing_spent_mem {T : ℕ} {ι : Type*} [Fintype ι] [LinearOrder ι]
@@ -677,7 +693,13 @@ theorem greedyAllOrNothing_spent_mem {T : ℕ} {ι : Type*} [Fintype ι] [Linear
     (t : Fin (T + 1)) (j : ι) :
     0 ≤ spentAt (greedyAllOrNothingRule budget) b t j ∧
       spentAt (greedyAllOrNothingRule budget) b t j ≤ budget j :=
-  (stepSafe_aon (budget := budget) fun _ q j => q j).spent_mem hB hb t j
+  (stepSafe_greedyAllOrNothing budget).spent_mem hB hb t j
+
+/-- `msvvTruncRule` satisfies the payment and budget contract. -/
+theorem stepSafe_msvvTrunc {ι : Type*} [Fintype ι] [LinearOrder ι] (budget : ι → ℝ) :
+    StepSafe budget (msvvTruncRule budget) :=
+  stepSafe_trunc (budget := budget)
+    fun s q j => q j * msvvWeight (s j / budget j)
 
 /-- `msvvTruncRule` keeps every advertiser's cumulative spending inside `[0, budget j]`. -/
 theorem msvvTrunc_spent_mem {T : ℕ} {ι : Type*} [Fintype ι] [LinearOrder ι]
@@ -685,8 +707,13 @@ theorem msvvTrunc_spent_mem {T : ℕ} {ι : Type*} [Fintype ι] [LinearOrder ι]
     (t : Fin (T + 1)) (j : ι) :
     0 ≤ spentAt (msvvTruncRule budget) b t j ∧
       spentAt (msvvTruncRule budget) b t j ≤ budget j :=
-  (stepSafe_trunc (budget := budget)
-    fun s q j => q j * msvvWeight (s j / budget j)).spent_mem hB hb t j
+  (stepSafe_msvvTrunc budget).spent_mem hB hb t j
+
+/-- `msvvAllOrNothingRule` satisfies the payment and budget contract. -/
+theorem stepSafe_msvvAllOrNothing {ι : Type*} [Fintype ι] [LinearOrder ι] (budget : ι → ℝ) :
+    StepSafe budget (msvvAllOrNothingRule budget) :=
+  stepSafe_aon (budget := budget)
+    fun s q j => q j * msvvWeight (s j / budget j)
 
 /-- `msvvAllOrNothingRule` keeps every advertiser's cumulative spending inside `[0, budget j]`. -/
 theorem msvvAllOrNothing_spent_mem {T : ℕ} {ι : Type*} [Fintype ι] [LinearOrder ι]
@@ -694,8 +721,7 @@ theorem msvvAllOrNothing_spent_mem {T : ℕ} {ι : Type*} [Fintype ι] [LinearOr
     (t : Fin (T + 1)) (j : ι) :
     0 ≤ spentAt (msvvAllOrNothingRule budget) b t j ∧
       spentAt (msvvAllOrNothingRule budget) b t j ≤ budget j :=
-  (stepSafe_aon (budget := budget)
-    fun s q j => q j * msvvWeight (s j / budget j)).spent_mem hB hb t j
+  (stepSafe_msvvAllOrNothing budget).spent_mem hB hb t j
 
 /-! ### Greedy competitive ratios (NRTV §28.4.1, p. 709) -/
 

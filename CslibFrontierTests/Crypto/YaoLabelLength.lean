@@ -170,10 +170,10 @@ coalition `{1}`. -/
 noncomputable def ddhSims (F : PrimeOrderGroupFamily)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (n : ℕ) (d : F.Desc) : (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J :=
   Function.update (S₂ n d) {1} (F.ddhOTReceiverSimProb n d)
 
 /-- The number of fair coins that index the transfers at the parameter `n`: the least `L` with
@@ -220,7 +220,7 @@ example {Λ : Type} (family : List Bool → List Bool → List Bool) (F : PrimeO
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     {n : ℕ} (hn : 0 < n)
     (Z : Environment (Yao.kdfDDHProbFamily (PointPermute.scheme family) F (constKey F (n + 2)) c)
       {1}) :

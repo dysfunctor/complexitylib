@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.PublicBuses
-public import CslibFrontier.Computability.Circuit.Boolean.WordConstant.PolyTime
+public import CslibFrontier.Computability.Circuit.Boolean.SliceExpansion
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Foundations.Data.BitString.Counter
-import Mathlib.Data.List.GetD
+import CslibFrontier.Foundations.Data.Fin.Prod
 
 /-!
 # Physical output buses for public row comparisons
@@ -36,116 +35,14 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.OutputBuses
 open Circuits Circuits.Boolean BinaryChoice Jobs RowAdjacency PublicWiring PublicBuses
 open Turing.MultiTapeTM ComputableInPolyTime
 
-/-- A positive-width physical field or a literal word when its width is zero. -/
-structure Slice where
-  /-- Index of the first bit of a copied field. -/
-  offset : ℕ
-  /-- Number of bits copied from the input. -/
-  width : ℕ
-  /-- Constant on a zero-width slice. -/
-  literal : ℕ
-
-/-- Value of a zero-extended field or fixed literal. -/
-def Slice.value (s : Slice) (u : List Bool) : ℕ :=
-  if s.width = 0 then s.literal else ofBits ((u.drop s.offset).take s.width)
-
-private def pin (n j : ℕ) (s : Slice) : Fin (n + 2) :=
-  if s.width = 0 then Fin.natAdd n (if s.literal.testBit j then 1 else 0)
-  else if h : j < s.width ∧ s.offset + j < n then Fin.castAdd 2 ⟨s.offset + j,h.2⟩
-  else Fin.natAdd n 0
-
-private def constants : BitString 2 := fun i => (2 : ℕ).testBit i.val
-
-/-- Form a rectangular array of output words by selecting physical fields and constants. -/
-def expand (n words k : ℕ) (s : ℕ → Slice) : Circuit signature n (words * k) :=
-  (Circuit.wiring signature (fun i : Fin (words * k) => pin n (i.val % k) (s (i.val / k)))).comp
-    ((Circuit.id signature n).append (wordConstCircuit n constants))
-
-/-- All fields, zero padding and lane numerals share the same two gates. -/
-theorem size_expand (n words k : ℕ) (s : ℕ → Slice) : (expand n words k s).size = 2 := by
-  simp [expand]
-
-private theorem pin_eq (n j : ℕ) (s : Slice) (x : BitString n) :
-    Fin.append x constants (pin n j s) = (s.value (List.ofFn x)).testBit j := by
-  by_cases hw : s.width = 0
-  · have ht : (2 : ℕ).testBit 1 = true := by decide
-    cases hbit : s.literal.testBit j <;> simp [pin, Slice.value, hw, hbit, constants, ht]
-  · by_cases hh : j < s.width ∧ s.offset + j < n
-    · simp only [pin, hw, ite_false, dite_eq_left hh, Fin.append_left, Slice.value,
-        ofBits_eq_lsbValue, BitString.testBit_lsbValue, List.getD_eq_getElem?_getD,
-        List.getElem?_take_of_lt hh.1, List.getElem?_drop, List.getElem?_ofFn, dite_eq_left hh.2,
-        Option.getD_some]
-    · have hh' : ((List.ofFn x).drop s.offset |>.take s.width)[j]? = none :=
-        List.getElem?_eq_none (by simp; omega)
-      simp [pin, Slice.value, hw, hh, constants, ofBits_eq_lsbValue,
-        List.getD_eq_getElem?_getD, hh']
-
-/-- The selected bits are exactly the low output-width bits of the field values. -/
-theorem eval_expand (n words k : ℕ) (s : ℕ → Slice) (x : BitString n) :
-    (expand n words k s).eval interpretation x =
-      buses k (fun i : Fin words => (s i.val).value (List.ofFn x)) := by
-  funext i
-  obtain ⟨⟨j,b⟩,rfl⟩ := finProdFinEquiv.surjective i
-  have hd : (finProdFinEquiv (j,b)).val / k = j.val :=
-    congrArg (fun u : Fin words × Fin k => u.1.val) (finProdFinEquiv.symm_apply_apply (j,b))
-  have hm : (finProdFinEquiv (j,b)).val % k = b.val :=
-    congrArg (fun u : Fin words × Fin k => u.2.val) (finProdFinEquiv.symm_apply_apply (j,b))
-  simp only [expand, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_append,
-    Circuit.id, Circuit.eval_wiring,
-    eval_wordConstCircuit, Function.comp_apply, hd, hm, pin_eq]
-  change _ = BitString.block (buses k _) j b
-  simp [buses, word, BitString.equivFin_symm_apply, Nat.testBit_mod_two_pow, b.isLt]
-
-/-- Compute every output reference in native polynomial time from the arities and the
-offset, width and value of each numbered output field. -/
-theorem expand_uniform {α : Type} {enc : α ↪ List Bool} {n f k : α → ℕ} {s : α → ℕ → Slice}
-    (hn : ComputableInPolyTime n enc encUnary) (hf : ComputableInPolyTime f enc encUnary)
-    (hk : ComputableInPolyTime k enc encUnary)
-    (ho : ComputableInPolyTime (fun p : α × ℕ => (s p.1 p.2).offset)
-      (encProd enc encUnary) encUnary)
-    (hw : ComputableInPolyTime (fun p : α × ℕ => (s p.1 p.2).width)
-      (encProd enc encUnary) encUnary)
-    (hv : ComputableInPolyTime (fun p : α × ℕ => (s p.1 p.2).literal)
-      (encProd enc encUnary) encNat) :
-    ComputableInPolyTime (fun a => (expand (n a) (f a) (k a) (s a)).code) enc encCode := by
-  let ei := Circuit.encWithFinUnary enc (fun a => f a * k a)
-  have hp := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
-  have hi := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
-  have hbit := unary_mod' hi (hk.comp hp)
-  have hword := unary_div' hi (hk.comp hp)
-  have hex := hp.prod hword
-  have hpos := ho.comp hex
-  have hsize := hw.comp hex
-  have hlit := hv.comp hex
-  have htest := binary_testBit hlit hbit
-  have hnn := hn.comp hp
-  have hnb := unary_to_binary.comp hn
-  have hbank : ComputableInPolyTime (fun a => (wordConstCircuit (n a) constants).code)
-      enc encCode := by
-    change ComputableInPolyTime (fun a => (wordConstCircuit (n a)
-      (fun i : Fin 2 => (2 : ℕ).testBit i.val)).code) enc encCode
-    simpa only [wordConstCode_eq_bits, Function.comp_apply] using
-      (computableInPolyTime_wordConstCode hnb (const 2) (const 2))
-  unfold expand
-  apply Circuit.computableInPolyTime_code_comp hnb _
-    (Circuit.computableInPolyTime_code_append hnb (Circuit.computableInPolyTime_code_id hn) hbank)
-  apply Circuit.computableInPolyTime_code_wiring (unary_mul' hf hk)
-  have hval (N j : ℕ) (u : Slice) : (pin N j u).val =
-      (if u.width = 0 then (if u.literal.testBit j then N + 1 else N)
-       else if j < u.width ∧ u.offset + j < N then u.offset + j else N) := by
-    unfold pin
-    split_ifs <;> simp_all
-  simp only [hval]
-  apply unary_to_binary.comp
-  exact ite_decide (by fun_prop) (htest.ite' (unary_add' hnn (const 1)) hnn)
-    (ite_decide (by fun_prop) (unary_add' hpos hbit) hnn)
+open Circuits.Boolean.SliceExpansion
 
 private def copy (pos len : ℕ) : Slice := ⟨pos,len,0⟩
 private def lit (v : ℕ) : Slice := ⟨0,0,v⟩
 
 private theorem copy_value (j d : ℕ) (xs : List Bool) :
     (copy j d).value xs = ofBits ((xs.drop j).take d) := by
-  cases d <;> simp [Slice.value, copy, ofBits]
+  cases d <;> simp [Slice.value, copy, ← ofBits_eq_lsbValue, ofBits]
 
 private def window (xs : List Bool) (j d : ℕ) := ofBits ((xs.drop j).take d)
 
@@ -384,15 +281,12 @@ theorem block_allInputs {r w k : ℕ} (out : BitString (actionWidth r w)) (y z :
     apply Fin.ext
     simp only [Fin.val_cast, finProdFinEquiv_apply_val]
     ring
-  have hd : (finProdFinEquiv (i,f)).val / 13 = i.val :=
-    congrArg (fun u : Fin (r + 2) × Fin 13 => u.1.val) (finProdFinEquiv.symm_apply_apply (i,f))
-  have hm : (finProdFinEquiv (i,f)).val % 13 = f.val :=
-    congrArg (fun u : Fin (r + 2) × Fin 13 => u.2.val) (finProdFinEquiv.symm_apply_apply (i,f))
-  simp only [allInputs, Circuit.eval_comp, Circuit.eval_wiring, eval_expand,
-    BitString.block_apply, Function.comp_apply, he]
-  change BitString.block (buses k _) (finProdFinEquiv (i,f)) b = BitString.block (buses k _) f b
-  rw [block_buses, block_buses]
-  simp only [hd,hm,field_value]
+  simp only [allInputs, Circuit.eval_comp, Circuit.eval_wiring, BitString.block_apply,
+    Function.comp_apply, he, eval_expand, finProdFinEquiv_val_div, finProdFinEquiv_val_mod,
+    field_value]
+  change _ = BitString.block (buses k _) f b
+  rw [block_buses]
+  simp [word, BitString.equivFin_symm_apply, Nat.testBit_mod_two_pow, b.isLt]
 
 /-- All terminal selectors and all adjacency checks of one submitted clock row. -/
 def comparisonBank (sel : SelectFamily) (cmp : RowAdjacency.Family) (r w k : ℕ) :

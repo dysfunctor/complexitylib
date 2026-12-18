@@ -7,7 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit
+import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import Mathlib.Algebra.Field.ZMod -- shake: keep
 import Mathlib.Data.Rat.Defs
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
@@ -407,3 +411,390 @@ theorem emptyVarCircuit_witness :
 /-! ### Section 4: Standard-Axiom Guards -/
 
 end CslibFrontierTests.JetAnalyticCircuit
+
+namespace CslibFrontierTests.ArithmeticDivisionElimination
+
+open Cslib.Circuits Cslib.Circuits.Arithmetic MvPolynomial Turing.MultiTapeTM
+
+/-! ### Concrete witnesses for division circuits, Strassen elimination, and rational-division KI -/
+
+private theorem isDivValid_gate {F : Type} [Field F] {n g : ℕ}
+    {p : Program (arithDivSignature F) n g} (hp : p.IsDivisionValid)
+    {line : Line (arithDivSignature F) n g}
+    (hl : ∀ ws : Fin 2 → Wire n g, line = ⟨.div, ws⟩ →
+      p.trace (arithDivRatInterpretation F n) (ratVar F n) (ws 1) ≠ 0) :
+    (p.gate line).IsDivisionValid :=
+  (Program.isDivisionValid_gate_iff p line).mpr ⟨hp, hl⟩
+
+private theorem isDivValid_empty {F : Type} [Field F] {n : ℕ} :
+    (Program.empty : Program (arithDivSignature F) n 0).IsDivisionValid :=
+  fun k => k.elim0
+
+private theorem alg_ne_zero {F : Type} [Field F] {n : ℕ} {P : MvPolynomial (Fin n) F}
+    (hP : P ≠ 0) :
+    algebraMap (MvPolynomial (Fin n) F) (FractionRing (MvPolynomial (Fin n) F)) P ≠ 0 :=
+  fun h0 => hP (IsFractionRing.injective (MvPolynomial (Fin n) F)
+    (FractionRing (MvPolynomial (Fin n) F)) (by rwa [map_zero]))
+
+/-- Single-gate circuit computing `X 0 / X 0` (singular at the origin, formally equal to `1`). -/
+private def divSelfCircuit (F : Type) : Circuit (arithDivSignature F) 1 1 :=
+  ⟨Program.empty.gate ⟨.div, ![.input 0, .input 0]⟩, ![.gate 0]⟩
+
+private theorem divSelf_spec (F : Type) [Field F] :
+    (divSelfCircuit F).IsDivisionValid ∧
+      (divSelfCircuit F).rationalFunction 0 =
+        algebraMap (MvPolynomial (Fin 1) F) (FractionRing (MvPolynomial (Fin 1) F)) 1 := by
+  have hX : ratVar F 1 0 ≠ 0 := alg_ne_zero (X_ne_zero 0)
+  refine ⟨isDivValid_gate isDivValid_empty fun ws hws => ?_, ?_⟩
+  · cases hws; simpa [Program.trace_input] using hX
+  · change (divSelfCircuit F).program.trace
+      (arithDivRatInterpretation F 1) (ratVar F 1) (.gate (Fin.last 0)) = _
+    dsimp only [divSelfCircuit]
+    rw [Program.trace_gate_last]
+    simp [arithDivRatInterpretation, Program.trace_input, div_self hX]
+
+/-- Five-gate circuit computing `(X 0 * X 0 + (-1)) / (X 0 + (-1))` (singular at `X 0 = 1`). -/
+private def diffSqDivCircuit (F : Type) [One F] [Neg F] : Circuit (arithDivSignature F) 1 1 :=
+  let p1 : Program (arithDivSignature F) 1 1 := Program.empty.gate ⟨.const (-1), Fin.elim0⟩
+  let p2 : Program (arithDivSignature F) 1 2 := p1.gate ⟨.mul, ![.input 0, .input 0]⟩
+  let p3 : Program (arithDivSignature F) 1 3 := p2.gate ⟨.add, ![.gate 1, .gate 0]⟩
+  let p4 : Program (arithDivSignature F) 1 4 := p3.gate ⟨.add, ![.input 0, .gate 0]⟩
+  let p5 : Program (arithDivSignature F) 1 5 := p4.gate ⟨.div, ![.gate 2, .gate 3]⟩
+  ⟨p5, ![.gate 4]⟩
+
+private theorem diffSqDiv_spec (F : Type) [Field F] :
+    (diffSqDivCircuit F).IsDivisionValid ∧
+      (diffSqDivCircuit F).rationalFunction 0 =
+        algebraMap (MvPolynomial (Fin 1) F) (FractionRing (MvPolynomial (Fin 1) F)) (X 0 + 1) := by
+  let I := arithDivRatInterpretation F 1
+  let v := ratVar F 1
+  let p1 : Program (arithDivSignature F) 1 1 := Program.empty.gate ⟨.const (-1), Fin.elim0⟩
+  let p2 : Program (arithDivSignature F) 1 2 := p1.gate ⟨.mul, ![.input 0, .input 0]⟩
+  let p3 : Program (arithDivSignature F) 1 3 := p2.gate ⟨.add, ![.gate 1, .gate 0]⟩
+  let p4 : Program (arithDivSignature F) 1 4 := p3.gate ⟨.add, ![.input 0, .gate 0]⟩
+  have ht1 : p1.trace I v (.gate 0) = -1 := by
+    change p1.trace I v (.gate (Fin.last 0)) = -1
+    rw [Program.trace_gate_last]; simp [I, arithDivRatInterpretation]
+  have ht2_0 : p2.trace I v (.gate 0) = -1 := by
+    change p2.trace I v (Wire.gate 0).castSucc = -1
+    rw [Program.trace_gate_castSucc, ht1]
+  have ht2_1 : p2.trace I v (.gate 1) = v 0 * v 0 := by
+    change p2.trace I v (.gate (Fin.last 1)) = _
+    rw [Program.trace_gate_last]; simp [I, arithDivRatInterpretation, Program.trace_input]
+  have ht3_0 : p3.trace I v (.gate 0) = -1 := by
+    change p3.trace I v (Wire.gate 0).castSucc = -1
+    rw [Program.trace_gate_castSucc, ht2_0]
+  have ht3_2 : p3.trace I v (.gate 2) = v 0 * v 0 + -1 := by
+    change p3.trace I v (.gate (Fin.last 2)) = _
+    rw [Program.trace_gate_last]
+    change p2.trace I v (.gate 1) + p2.trace I v (.gate 0) = _
+    rw [ht2_1, ht2_0]
+  have ht4_2 : p4.trace I v (.gate 2) = v 0 * v 0 + -1 := by
+    change p4.trace I v (Wire.gate 2).castSucc = _
+    rw [Program.trace_gate_castSucc, ht3_2]
+  have ht4_3 : p4.trace I v (.gate 3) = v 0 + -1 := by
+    change p4.trace I v (.gate (Fin.last 3)) = _
+    rw [Program.trace_gate_last]
+    change p3.trace I v (.input 0) + p3.trace I v (.gate 0) = _
+    rw [Program.trace_input, ht3_0]
+  have hden : v 0 + -1 ≠ 0 := by
+    have hpoly : (X 0 - 1 : MvPolynomial (Fin 1) F) ≠ 0 := fun h0 => by
+      have hev := congrArg (MvPolynomial.eval (0 : Fin 1 → F)) h0
+      simp at hev
+    have heq : v 0 + -1 = algebraMap (MvPolynomial (Fin 1) F)
+        (FractionRing (MvPolynomial (Fin 1) F)) (X 0 - 1) := by
+      simp [v, ratVar, sub_eq_add_neg]
+    rw [heq]; exact alg_ne_zero hpoly
+  have hv1 : p1.IsDivisionValid := isDivValid_gate isDivValid_empty fun _ h => by cases h
+  have hv2 : p2.IsDivisionValid := isDivValid_gate hv1 fun _ h => by cases h
+  have hv3 : p3.IsDivisionValid := isDivValid_gate hv2 fun _ h => by cases h
+  have hv4 : p4.IsDivisionValid := isDivValid_gate hv3 fun _ h => by cases h
+  refine ⟨isDivValid_gate hv4 fun ws hws => ?_, ?_⟩
+  · cases hws; change p4.trace I v (.gate 3) ≠ 0; rwa [ht4_3]
+  · change (p4.gate ⟨.div, ![.gate 2, .gate 3]⟩).trace I v (.gate (Fin.last 4)) = _
+    rw [Program.trace_gate_last]
+    simp only [I, arithDivRatInterpretation, arithDivInterpretationWith_div,
+      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
+    change p4.trace I v (.gate 2) / p4.trace I v (.gate 3) = _
+    rw [ht4_2, ht4_3, div_eq_iff hden, map_add, map_one]
+    change v 0 * v 0 + -1 = (v 0 + 1) * (v 0 + -1)
+    ring
+
+private theorem totalDegree_X0_add_one_le {R : Type} [CommSemiring R] [Nontrivial R] :
+    (X 0 + 1 : MvPolynomial (Fin 1) R).totalDegree ≤ 1 :=
+  (totalDegree_add _ _).trans (max_le (totalDegree_X 0).le (by simp))
+
+/-- Boundary `d = 0`, origin-singular `X 0 / X 0 = 1` eliminated over `ZMod 3` (`2 ^ 1 < 3`) and
+over `ℚ`. -/
+example :
+    (∃ c' : Circuit (arithSignature (ZMod 3)) 1 1,
+      c'.size ≤ 152 ∧ c'.polynomial 0 = 1 ∧ MvPolynomial.eval ![0] (c'.polynomial 0) = 1) ∧
+    (∃ c' : Circuit (arithSignature ℚ) 1 1,
+      c'.size ≤ 152 ∧ c'.polynomial 0 = 1) := by
+  have hp3 : Fact (Nat.Prime 3) := ⟨by decide⟩
+  obtain ⟨hv3, hr3⟩ := divSelf_spec (ZMod 3)
+  obtain ⟨c3, hs3, hc3⟩ := (divSelfCircuit (ZMod 3)).exists_divFree_of_fintype hv3 hr3
+    (d := 0) (by simp) (by simp [divSelfCircuit, ZMod.card])
+  obtain ⟨hvq, hrq⟩ := divSelf_spec ℚ
+  obtain ⟨cq, hsq, hcq⟩ := (divSelfCircuit ℚ).exists_divFree_of_infinite hvq hrq
+    (d := 0) (by simp)
+  exact ⟨⟨c3, hs3, hc3, by simp [hc3]⟩, ⟨cq, hsq, hcq⟩⟩
+
+/-- `(X 0 ^ 2 - 1) / (X 0 - 1) = X 0 + 1` eliminated over `ℚ` (evaluating to `2` at the removable
+singularity `X 0 = 1`) and over `ZMod 37` (`2 ^ 5 = 32 < 37`). -/
+example :
+    (∃ c' : Circuit (arithSignature ℚ) 1 1,
+      c'.size ≤ 1824 ∧ c'.polynomial 0 = X 0 + 1 ∧ MvPolynomial.eval ![1] (c'.polynomial 0) = 2) ∧
+    (∃ c' : Circuit (arithSignature (ZMod 37)) 1 1,
+      c'.size ≤ 1824 ∧ c'.polynomial 0 = X 0 + 1) := by
+  have hp37 : Fact (Nat.Prime 37) := ⟨by decide⟩
+  obtain ⟨hvq, hrq⟩ := diffSqDiv_spec ℚ
+  obtain ⟨cq, hsq, hcq⟩ := (diffSqDivCircuit ℚ).exists_divFree_of_infinite hvq hrq
+    (d := 1) totalDegree_X0_add_one_le
+  obtain ⟨hv37, hr37⟩ := diffSqDiv_spec (ZMod 37)
+  obtain ⟨c37, hs37, hc37⟩ := (diffSqDivCircuit (ZMod 37)).exists_divFree_of_fintype hv37 hr37
+    (d := 1) totalDegree_X0_add_one_le (by simp [diffSqDivCircuit, ZMod.card])
+  exact ⟨⟨cq, by simpa [diffSqDivCircuit] using hsq, hcq, by simp [hcq]; norm_num⟩,
+    ⟨c37, by simpa [diffSqDivCircuit] using hs37, hc37⟩⟩
+
+/-- Boundary `n = 0`: `(1 / 2) / (1 / 3) = 3 / 2` over `ℚ` clears to nonzero-denominator integer
+circuits `N, D` of size at most `13` satisfying `2 * N = 3 * D`. -/
+example :
+    ∃ N D : Circuit (arithSignature ℤ) 0 1,
+      N.size ≤ 13 ∧ D.size ≤ 13 ∧ D.polynomial 0 ≠ 0 ∧
+      2 * N.polynomial 0 = 3 * D.polynomial 0 := by
+  let I := arithDivRatInterpretation ℚ 0
+  let v := ratVar ℚ 0
+  let emb := algebraMap (MvPolynomial (Fin 0) ℚ) (FractionRing (MvPolynomial (Fin 0) ℚ))
+  let p1 : Program (arithDivSignature ℚ) 0 1 := Program.empty.gate ⟨.const (1 / 2), Fin.elim0⟩
+  let p2 : Program (arithDivSignature ℚ) 0 2 := p1.gate ⟨.const (1 / 3), Fin.elim0⟩
+  let c : Circuit (arithDivSignature ℚ) 0 1 := ⟨p2.gate ⟨.div, ![.gate 0, .gate 1]⟩, ![.gate 2]⟩
+  have ht1 : p1.trace I v (.gate 0) = emb (C (1 / 2 : ℚ)) := by
+    change p1.trace I v (.gate (Fin.last 0)) = _
+    rw [Program.trace_gate_last]; simp [I, arithDivRatInterpretation, emb]
+  have ht2_0 : p2.trace I v (.gate 0) = emb (C (1 / 2 : ℚ)) := by
+    change p2.trace I v (Wire.gate 0).castSucc = _
+    rw [Program.trace_gate_castSucc, ht1]
+  have ht2_1 : p2.trace I v (.gate 1) = emb (C (1 / 3 : ℚ)) := by
+    change p2.trace I v (.gate (Fin.last 1)) = _
+    rw [Program.trace_gate_last]; simp [I, arithDivRatInterpretation, emb]
+  have hthird : emb (C (1 / 3 : ℚ)) ≠ 0 := alg_ne_zero (by simp)
+  have hv : c.IsDivisionValid :=
+    isDivValid_gate (isDivValid_gate (isDivValid_gate isDivValid_empty fun _ h => by cases h)
+      fun _ h => by cases h) fun ws hws => by
+        cases hws; change p2.trace I v (.gate 1) ≠ 0; rwa [ht2_1]
+  have hc : c.rationalFunction 0 = emb (C (3 / 2 : ℚ)) := by
+    change (p2.gate ⟨.div, ![.gate 0, .gate 1]⟩).trace I v (.gate (Fin.last 2)) = _
+    rw [Program.trace_gate_last]
+    simp only [I, arithDivRatInterpretation, arithDivInterpretationWith_div,
+      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
+    change p2.trace I v (.gate 0) / p2.trace I v (.gate 1) = _
+    rw [ht2_0, ht2_1, div_eq_iff hthird, ← map_mul, ← C_mul]
+    norm_num
+  obtain ⟨N, D, hNs, hDs, -, -, hDne, hrat, -, -⟩ := c.exists_intNumDen_of_ratDiv hv
+  let φ := (algebraMap (MvPolynomial (Fin 0) ℚ) (FractionRing (MvPolynomial (Fin 0) ℚ))).comp
+    (MvPolynomial.map (Int.castRingHom ℚ))
+  have hinj : Function.Injective φ :=
+    (IsFractionRing.injective (MvPolynomial (Fin 0) ℚ)
+      (FractionRing (MvPolynomial (Fin 0) ℚ))).comp
+      (MvPolynomial.map_injective (Int.castRingHom ℚ) Int.cast_injective)
+  have hD' : φ (D.polynomial 0) ≠ 0 := fun h0 => hDne (hinj (by rwa [map_zero]))
+  have hmul : φ (N.polynomial 0) = emb (C (3 / 2 : ℚ)) * φ (D.polynomial 0) :=
+    (div_eq_iff hD').mp (hrat.trans hc)
+  refine ⟨N, D, hNs, hDs, hDne, hinj ?_⟩
+  rw [map_mul, map_mul, map_ofNat, map_ofNat, hmul]
+  have h23 : (2 : FractionRing (MvPolynomial (Fin 0) ℚ)) * emb (C (3 / 2 : ℚ)) = 3 := by
+    rw [show (2 : FractionRing (MvPolynomial (Fin 0) ℚ)) = emb (C (2 : ℚ)) by
+        rw [map_ofNat, map_ofNat],
+      ← map_mul, ← C_mul, show (2 : ℚ) * (3 / 2) = 3 by norm_num, map_ofNat, map_ofNat]
+  rw [← mul_assoc, h23]
+
+/-- Negative `IsDivisionValid` witness: an unreachable `0 / 0` gate invalidates the circuit even
+when the output wire reads only `const 1` (so `rationalFunction 0 = 1`). -/
+example :
+    ∃ c : Circuit (arithDivSignature ℚ) 0 1,
+      c.rationalFunction 0 = 1 ∧ ¬ c.IsDivisionValid := by
+  let p1 : Program (arithDivSignature ℚ) 0 1 := Program.empty.gate ⟨.const 0, Fin.elim0⟩
+  let p2 : Program (arithDivSignature ℚ) 0 2 := p1.gate ⟨.const 1, Fin.elim0⟩
+  let p3 : Program (arithDivSignature ℚ) 0 3 := p2.gate ⟨.div, ![.gate 0, .gate 0]⟩
+  refine ⟨⟨p3, ![.gate 1]⟩, ?_, fun hv => ?_⟩
+  · change p3.trace (arithDivRatInterpretation ℚ 0) (ratVar ℚ 0)
+      (Wire.gate (Fin.last 1)).castSucc = 1
+    rw [Program.trace_gate_castSucc, Program.trace_gate_last]
+    simp [arithDivRatInterpretation]
+  · have hne := hv (Fin.last 2) (fun s => (![Wire.gate 0, Wire.gate 0] s).castSucc)
+      (by rw [Program.lines_gate_last]; rfl)
+    simp only [Matrix.cons_val_one, Matrix.cons_val_fin_one] at hne
+    have h0 : p2.trace (arithDivRatInterpretation ℚ 0) (ratVar ℚ 0) (.gate 0) = 0 := by
+      change p2.trace _ _ (Wire.gate (Fin.last 0)).castSucc = 0
+      rw [Program.trace_gate_castSucc, Program.trace_gate_last]
+      simp [arithDivRatInterpretation]
+    exact hne h0
+
+/-- Encoding tag distinction, concrete `HasPolyBitSizeRatDivCircuits` witness via a genuine division
+circuit (giving `HasSubexpBitSizeRatDivCircuits` and `VP ℚ` via `VPDiv_eq_VP`), and compatibility
+of `HasPolyBitSizeIntCircuits.toRatDiv` and `HasSubexpBitSizeIntCircuits.toRatDiv` with
+`permFamily`. -/
+example :
+    (ArithDivOp.encoding encRat .div).head? = some false ∧
+    (ArithDivOp.encoding encRat .add).head? = some true ∧
+    ArithDivOp.encoding encRat .div ≠ ArithDivOp.encoding encRat .add ∧
+    let f : PolynomialFamily ℚ := { vars := fun _ => 1, poly := fun _ => X 0 + 1 }
+    f.HasPolyBitSizeRatDivCircuits ∧ f.HasSubexpBitSizeRatDivCircuits ∧ f ∈ VP ℚ ∧
+    (¬ (permFamily ℚ).HasPolyBitSizeRatDivCircuits →
+      ¬ (permFamily ℤ).HasPolyBitSizeIntCircuits) ∧
+    (¬ (permFamily ℚ).HasSubexpBitSizeRatDivCircuits →
+      ¬ (permFamily ℤ).HasSubexpBitSizeIntCircuits) := by
+  have hbitDiv : (ArithDivOp.encoding encRat .div).head? = some false := by
+    simp [ArithDivOp.encoding, ArithDivOp.equivSum, encSum]
+  have hbitAdd : (ArithDivOp.encoding encRat .add).head? = some true := by
+    simp [ArithDivOp.encoding, ArithDivOp.equivSum, encSum]
+  have htag : ArithDivOp.encoding encRat .div ≠ ArithDivOp.encoding encRat .add := by
+    intro h; have := congrArg List.head? h; simp_all
+  let f : PolynomialFamily ℚ := { vars := fun _ => 1, poly := fun _ => X 0 + 1 }
+  have hpoly : f.HasPolyBitSizeRatDivCircuits :=
+    ⟨fun _ => diffSqDivCircuit ℚ,
+      ⟨1, Filter.eventually_atTop.mpr
+        ⟨(encRatDivArithCircuit 1 ⟨1, diffSqDivCircuit ℚ⟩).length,
+          fun n hn => by simpa [f] using hn⟩⟩,
+      fun _ => (diffSqDiv_spec ℚ).1, fun _ => (diffSqDiv_spec ℚ).2⟩
+  have hvp : f ∈ VP ℚ := hpoly.mem_VP
+    ⟨1, Filter.eventually_atTop.mpr ⟨(X 0 + 1 : MvPolynomial (Fin 1) ℚ).totalDegree,
+      fun n hn => by simpa [f] using hn⟩⟩
+  have heq : PolynomialFamily.mk (permFamily ℤ).vars
+      (fun n => MvPolynomial.map (Int.castRingHom ℚ) ((permFamily ℤ).poly n)) = permFamily ℚ := by
+    dsimp only [permFamily]
+    congr 1
+    exact funext fun n => map_permanent_genericMatrix (Int.castRingHom ℚ) n
+  exact ⟨hbitDiv, hbitAdd, htag, hpoly, hpoly.subexp, hvp,
+    fun hnot hz => hnot (heq ▸ hz.toRatDiv),
+    fun hnot hz => hnot (heq ▸ hz.toRatDiv)⟩
+
+/-- Simultaneous homogenization (`Circuit.exists_homogeneousComponents`) on a 2-output circuit
+computing `(X 0 + 1, X 0 * X 0)` at degree bound `d = 1` extracts `1`, `X 0`, `0`, and `0`. -/
+example :
+    ∃ h : Circuit (arithSignature ℚ) 1 4,
+      h.size ≤ 37 ∧
+      h.polynomial 0 = 1 ∧ h.polynomial 1 = X 0 ∧
+      h.polynomial 2 = 0 ∧ h.polynomial 3 = 0 := by
+  let I := arithInterpretationWith ℚ (C : ℚ → MvPolynomial (Fin 1) ℚ)
+  let p1 : Program (arithSignature ℚ) 1 1 := Program.empty.gate ⟨.const 1, Fin.elim0⟩
+  let p2 : Program (arithSignature ℚ) 1 2 := p1.gate ⟨.add, ![.input 0, .gate 0]⟩
+  let p3 : Program (arithSignature ℚ) 1 3 := p2.gate ⟨.mul, ![.input 0, .input 0]⟩
+  let c : Circuit (arithSignature ℚ) 1 2 := ⟨p3, ![.gate 1, .gate 2]⟩
+  have hc0 : c.polynomial 0 = X 0 + 1 := by
+    change p3.trace I X (Wire.gate (Fin.last 1)).castSucc = _
+    rw [Program.trace_gate_castSucc, Program.trace_gate_last]
+    have hg0 : p1.trace I X (.gate 0) = 1 := by
+      change p1.trace I X (.gate (Fin.last 0)) = 1
+      rw [Program.trace_gate_last]; simp [I]
+    change p1.trace I X (.input 0) + p1.trace I X (.gate 0) = _
+    rw [Program.trace_input, hg0]
+  have hc1 : c.polynomial 1 = X 0 * X 0 := by
+    change p3.trace I X (.gate (Fin.last 2)) = _
+    rw [Program.trace_gate_last]; simp [I, Program.trace_input]
+  obtain ⟨h, hsz, hh⟩ := c.exists_homogeneousComponents 1
+  have hh' (j e : Fin 2) :
+      h.polynomial (finProdFinEquiv (j, e)) = homogeneousComponent e (c.polynomial j) := hh j e
+  have h2 : IsHomogeneous (X 0 * X 0 : MvPolynomial (Fin 1) ℚ) 2 :=
+    (isHomogeneous_X ℚ 0).mul (isHomogeneous_X ℚ 0)
+  refine ⟨h, by simpa [c] using hsz, ?_, ?_, ?_, ?_⟩
+  · change h.polynomial (finProdFinEquiv (0, 0)) = 1
+    rw [hh' 0 0, hc0]
+    simp [homogeneousComponent_zero, coeff_X, (Finsupp.single_ne_zero.mpr one_ne_zero).symm]
+  · change h.polynomial (finProdFinEquiv (0, 1)) = X 0
+    rw [hh' 0 1, hc0, Fin.val_one, map_add, homogeneousComponent_of_mem (isHomogeneous_X ℚ 0),
+      homogeneousComponent_eq_zero 1 1 (by simp)]
+    simp
+  · change h.polynomial (finProdFinEquiv (1, 0)) = 0
+    rw [hh' 1 0, hc1, homogeneousComponent_of_mem h2]
+    simp
+  · change h.polynomial (finProdFinEquiv (1, 1)) = 0
+    rw [hh' 1 1, hc1, homogeneousComponent_of_mem h2]
+    simp
+
+section SignTypeTests
+
+open Cslib
+
+/-- Concrete `{0, 1, -1}` (`SignType`) constant synthesis, `Circuit.exists_signRatDivCircuit`,
+`Circuit.length_encRatDiv_mapOp_sign_le`, and `Program.isDivisionValid_append` on
+`(X 0 * X 0 - 1) / (X 0 - 1)`. -/
+example :
+    (∃ d : Circuit (arithSignature SignType) 0 1,
+      (d.mapOp (ArithOp.map ((↑) : SignType → ℤ))).polynomial 0 = C (-5) ∧ d.size ≤ 12) ∧
+    (∃ d : Circuit (arithDivSignature SignType) 1 1,
+      (d.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).IsDivisionValid ∧
+      (d.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))).rationalFunction 0 =
+        algebraMap (MvPolynomial (Fin 1) ℚ) (FractionRing (MvPolynomial (Fin 1) ℚ)) (X 0 + 1) ∧
+      d.size ≤ 3 * (encRatDivArithCircuit 1 ⟨1, diffSqDivCircuit ℚ⟩).length ∧
+      (encRatDivArithCircuit 1
+        ⟨1, d.mapOp (ArithDivOp.map ((↑) : SignType → ℚ))⟩).length ≤
+        128 * (1 + d.size + 1) ^ 2) ∧
+    ((divSelfCircuit ℚ).program.append (divSelfCircuit ℚ).outputs
+      (divSelfCircuit ℚ).program).IsDivisionValid := by
+  obtain ⟨dz, hdz_poly, hdz_sz⟩ := exists_signCircuit_int (-5)
+  obtain ⟨d, hdv, hdrat, hdsz⟩ := Circuit.exists_signRatDivCircuit (diffSqDivCircuit ℚ)
+    (diffSqDiv_spec ℚ).1
+  have happend : ((divSelfCircuit ℚ).program.append (divSelfCircuit ℚ).outputs
+      (divSelfCircuit ℚ).program).IsDivisionValid := by
+    rw [Program.isDivisionValid_append]
+    refine ⟨(divSelf_spec ℚ).1, fun k ws hk => ?_⟩
+    dsimp only [divSelfCircuit] at k hk
+    have hk0 : k = Fin.last 0 := Fin.ext (by omega)
+    subst hk0
+    rw [Program.lines_gate_last] at hk
+    have hws : ws 1 = .input 0 := by
+      cases hk
+      rfl
+    rw [hws, Program.trace_input]
+    change (divSelfCircuit ℚ).rationalFunction 0 ≠ 0
+    rw [(divSelf_spec ℚ).2, map_one]
+    exact one_ne_zero
+  exact ⟨⟨dz, hdz_poly, hdz_sz.trans (by decide)⟩, ⟨d, hdv, hdrat.trans (diffSqDiv_spec ℚ).2,
+    hdsz, Circuit.length_encRatDiv_mapOp_sign_le d⟩, happend⟩
+
+/-- Concrete `{0, 1, -1}` (`SignType`) round-trip on `(X 0 ^ 2 - 1) / (X 0 - 1) = X 0 + 1` via
+`hasPolyBitSizeRatDivCircuits_iff_signType` / `hasSubexpBitSizeRatDivCircuits_iff_signType`, and
+negative exponential-width refutation via `HasPolyBitSizeRatDivCircuits.polynomiallyBounded_vars`.
+-/
+example :
+    (let f : PolynomialFamily ℚ := { vars := fun _ => 1, poly := fun _ => X 0 + 1 }
+     f.HasPolyBitSizeRatDivCircuits ∧ f.HasSubexpBitSizeRatDivCircuits) ∧
+    (¬ ({ vars := fun n => 2 ^ n, poly := fun _ => 0 } :
+      PolynomialFamily ℚ).HasPolyBitSizeRatDivCircuits) := by
+  have hcast : (diffSqDivCircuit SignType).mapOp (ArithDivOp.map ((↑) : SignType → ℚ)) =
+      diffSqDivCircuit ℚ := by
+    simp only [diffSqDivCircuit, Circuit.mapOp, Circuit.mapLines, Program.mapLines_gate,
+      Program.mapLines_empty, Line.mapOp, ArithDivOp.map]
+    rfl
+  have hsz_const : PolynomiallyBounded fun _ => (diffSqDivCircuit SignType).size :=
+    ⟨1, Filter.eventually_atTop.mpr ⟨(diffSqDivCircuit SignType).size, fun _ hn =>
+      by simpa using hn⟩⟩
+  have hpoly : ({ vars := fun _ => 1, poly := fun _ => X 0 + 1 } :
+      PolynomialFamily ℚ).HasPolyBitSizeRatDivCircuits :=
+    PolynomialFamily.hasPolyBitSizeRatDivCircuits_iff_signType.mpr
+      ⟨by fun_prop, fun _ => diffSqDivCircuit SignType, hsz_const,
+        fun _ => hcast ▸ (diffSqDiv_spec ℚ).1, fun _ => hcast ▸ (diffSqDiv_spec ℚ).2⟩
+  have hconst_sub : ∀ {M : ℕ} (ε : ℝ), 0 < ε →
+      ∀ᶠ n : ℕ in Filter.atTop, M ≤ 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
+    intro M ε hε
+    filter_upwards [tendsto_natCast_atTop_atTop.eventually
+      ((tendsto_rpow_atTop hε).eventually_ge_atTop (M : ℝ))] with n hn
+    have hle : M ≤ ⌈(n : ℝ) ^ ε⌉₊ := Nat.cast_le.mp (hn.trans (Nat.le_ceil _))
+    exact hle.trans Nat.lt_two_pow_self.le
+  have hsub : ({ vars := fun _ => 1, poly := fun _ => X 0 + 1 } :
+      PolynomialFamily ℚ).HasSubexpBitSizeRatDivCircuits :=
+    PolynomialFamily.hasSubexpBitSizeRatDivCircuits_iff_signType.mpr
+      ⟨fun _ hε => hconst_sub _ hε, fun _ => diffSqDivCircuit SignType,
+        fun _ hε => hconst_sub _ hε,
+        fun _ => hcast ▸ (diffSqDiv_spec ℚ).1, fun _ => hcast ▸ (diffSqDiv_spec ℚ).2⟩
+  have hneg : ¬ ({ vars := fun n => 2 ^ n, poly := fun _ => 0 } :
+      PolynomialFamily ℚ).HasPolyBitSizeRatDivCircuits := fun h => by
+    obtain ⟨n, hn⟩ := h.polynomiallyBounded_vars.eventually_lt_two_pow.exists
+    exact lt_irrefl _ hn
+  exact ⟨⟨hpoly, hsub⟩, hneg⟩
+
+end SignTypeTests
+
+end CslibFrontierTests.ArithmeticDivisionElimination

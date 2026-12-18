@@ -17,7 +17,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.WozencraftSpace
 
 open Cslib.Code Cslib.BinaryField
-open Turing.Wozencraft Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.Wozencraft Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- In the basis of the field modulo `1 + X + X²`, the constant coefficient of `X` is zero
 while the constant coefficient of `X · X = 1 + X` is one. -/
@@ -38,7 +38,7 @@ private def chooseWord (context : Bool) (point evaluation : List Bool) : List Bo
 
 /-- The native caller can use a runtime context for its word operation. -/
 example :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : BitInput Bool => wozencraftBitWith (chooseWord p.context)
         p.point p.evaluation p.half p.bit)
       (encBitInput encBool) encBool (fun p => (encBitInput encBool p).length) := by

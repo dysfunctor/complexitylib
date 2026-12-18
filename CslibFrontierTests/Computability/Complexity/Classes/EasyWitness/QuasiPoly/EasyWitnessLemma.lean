@@ -52,7 +52,7 @@ def longVerifier : QuasiPolyVerifier where
   time p := (encProd encBits encBits p).length
   space _ := 0
   witnessLen_polyTime := polyTime_witnessLen
-  verify_computableInO := ComputableInO.constZero true
+  verify_computableInO := ComputableInOWithOutput.constZero true
   witnessLen_lt := ⟨2, fun _ => witnessLen_succ_le _⟩
   time_le := ⟨8, 2, fun x y hy => by
     rw [length_encProd]

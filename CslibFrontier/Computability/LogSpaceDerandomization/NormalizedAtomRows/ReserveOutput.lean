@@ -36,7 +36,8 @@ The row/normalization proof patterns are adapted from Samuel Schlesinger.
 -/
 public section
 noncomputable section
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
 open Finset Cslib Cslib.Probability Cslib.RowCompression
 open scoped BigOperators
 attribute [local instance] Classical.propDecidable
@@ -227,4 +228,4 @@ theorem actualEstimatedResidual_output_from_cost_reserves
       (fun j _ _ => ctx.prepSteps ζ ε j) (ctx.preparation children ζ ε)
       (ctx.rawWalk children ζ ε) ctx.terminalExponent ζ σ x y hy).1 i
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

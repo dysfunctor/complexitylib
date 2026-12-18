@@ -20,6 +20,9 @@ import Mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap
   normalized density with a scaled standard Gaussian measure.
 * `ProbabilityTheory.gaussianWeight_withDensity_map_inner`: computes its projection law,
   including the zero vector and dimension zero.
+* `ProbabilityTheory.integrable_norm_sq_gaussianWeight`,
+  `ProbabilityTheory.integral_norm_sq_gaussianWeight`: squared-norm integrability and second moment
+  `∫ ‖x‖² dν_s = dim(E) · s² / (2π)`.
 
 ## References
 
@@ -34,7 +37,7 @@ public section
 noncomputable section
 
 open MeasureTheory Module
-open scoped FourierTransform RealInnerProductSpace
+open scoped FourierTransform NNReal RealInnerProductSpace
 
 namespace ProbabilityTheory
 
@@ -90,6 +93,50 @@ theorem gaussianWeight_withDensity_map_inner (s : ℝ) (hs : 0 < s) (z : E) :
   rw [Real.coe_toNNReal _ (by positivity)]
   simp only [NNReal.coe_pow, coe_nnNorm, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs, div_pow,
     Real.sq_sqrt Real.two_pi_pos.le]
+  ring
+
+/-- Squared Euclidean norm is integrable under the normalized continuous Gaussian of width `s`. -/
+theorem integrable_norm_sq_gaussianWeight (s : ℝ) (hs : 0 < s) :
+    Integrable (fun x : E ↦ ‖x‖ ^ 2) (volume.withDensity
+      (fun x : E ↦ ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ E))) := by
+  let e := stdOrthonormalBasis ℝ E
+  have hsum : (fun x : E ↦ ‖x‖ ^ 2) = fun x ↦ ∑ i, ⟪e i, x⟫ ^ 2 :=
+    funext fun x ↦ (e.sum_sq_inner_right x).symm
+  rw [hsum]
+  refine integrable_finsetSum _ fun i _ ↦ ?_
+  have hsq : Integrable (fun y : ℝ ↦ y ^ 2)
+      (gaussianReal 0 (((s * ‖e i‖) ^ 2 / (2 * Real.pi)).toNNReal)) :=
+    (memLp_id_gaussianReal 2).integrable_sq
+  rw [← gaussianWeight_withDensity_map_inner s hs (e i)] at hsq
+  exact (integrable_map_measure (by fun_prop) (by fun_prop)).mp hsq
+
+/-- Second moment of the normalized continuous Gaussian of width `s` on `E`:
+`∫ ‖x‖² dν_s = dim(E) · s² / (2π)`. -/
+theorem integral_norm_sq_gaussianWeight (s : ℝ) (hs : 0 < s) :
+    ∫ x : E, ‖x‖ ^ 2 ∂(volume.withDensity
+      (fun x : E ↦ ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ E))) =
+      finrank ℝ E * s ^ 2 / (2 * Real.pi) := by
+  let ν := volume.withDensity
+    (fun x : E ↦ ENNReal.ofReal (gaussianWeight s x / s ^ finrank ℝ E))
+  let e := stdOrthonormalBasis ℝ E
+  have hcoord (i : Fin (finrank ℝ E)) :
+      Integrable (fun x : E ↦ ⟪e i, x⟫ ^ 2) ν ∧
+        ∫ x : E, ⟪e i, x⟫ ^ 2 ∂ν = s ^ 2 / (2 * Real.pi) := by
+    let v : ℝ≥0 := (s ^ 2 / (2 * Real.pi)).toNNReal
+    have hmap : ν.map (fun x : E ↦ ⟪e i, x⟫) = gaussianReal 0 v := by
+      simpa [ν, v, e.orthonormal.1 i] using gaussianWeight_withDensity_map_inner s hs (e i)
+    have hsq : Integrable (fun y : ℝ ↦ y ^ 2) (gaussianReal 0 v) :=
+      (memLp_id_gaussianReal 2).integrable_sq
+    refine ⟨(integrable_map_measure (by fun_prop) (by fun_prop)).mp (hmap ▸ hsq), ?_⟩
+    rw [← integral_map (f := fun y : ℝ ↦ y ^ 2) (by fun_prop) (by fun_prop), hmap]
+    have hvar := variance_id_gaussianReal (μ := 0) (v := v)
+    rw [variance_of_integral_eq_zero (memLp_id_gaussianReal 2).aemeasurable
+      integral_id_gaussianReal] at hvar
+    simpa [v, Real.coe_toNNReal _ (by positivity : 0 ≤ s ^ 2 / (2 * Real.pi))] using hvar
+  have hsum : (fun x : E ↦ ‖x‖ ^ 2) = fun x ↦ ∑ i, ⟪e i, x⟫ ^ 2 :=
+    funext fun x ↦ (e.sum_sq_inner_right x).symm
+  rw [hsum, integral_finsetSum _ fun i _ ↦ (hcoord i).1]
+  simp only [fun i ↦ (hcoord i).2, Finset.sum_const, Finset.card_fin, nsmul_eq_mul]
   ring
 
 end ProbabilityTheory

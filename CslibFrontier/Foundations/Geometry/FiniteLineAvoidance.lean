@@ -14,7 +14,6 @@ public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Basic
 import CslibFrontier.Foundations.Geometry.Polygonal.RayParity
 import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Order.Interval.Set.Infinite
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring

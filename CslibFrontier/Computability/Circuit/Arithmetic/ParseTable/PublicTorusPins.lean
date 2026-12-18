@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RawEntryFrame
-public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.Resolve
+public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame
 
 /-!
 # Public pins for the torus source frame

@@ -144,7 +144,7 @@ variable {K : Type} [Field K] {n j r out : ℕ}
   {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
   (step : ShrinkVertexStep A B) (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
   (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
   {oc pc : ℕ} (owners : {u // step.place u = v} ≃ Fin oc)
   (privOrder : ((a : step.geometry.LocalSite step.layout (step.outputNumbering.nodes.symm v)) ×

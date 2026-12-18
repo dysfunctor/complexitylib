@@ -13,9 +13,7 @@ public import Mathlib.MeasureTheory.Constructions.Pi
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Bennett, Bernstein, and Freedman inequalities under a product measure

@@ -7,8 +7,8 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.Encryption.OFBMode
-import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Uniform
+import CslibFrontier.Crypto.Computational.AggregateMAC.Concrete
+import CslibFrontier.Crypto.Computational.Encryption.OFBMode.Concrete
 import CslibFrontier.Crypto.Primitives.BlockCipher.LengthPrependedCBCMAC
 
 /-!
@@ -190,5 +190,52 @@ example (family : List Bool → List Bool → List Bool) (n blocks : ℕ)
     ofbKeystreamQueries n iv blocks =
       (Prod.snd <$> OracleComp.iterate blocks (ofbKeystreamStep n) (iv, [])) :=
   ⟨rfl, rfl, rfl, rfl⟩
+
+/-! ### Concrete OFB fixed-point witness and query-only non-vacuity -/
+
+/-- Against a truly uniform random function on `8`-bit blocks, the `2`-block fixed-point
+distinguisher achieves exact advantage `1 / 256` (`isCostBounded_ofbFixedPointAdversary`). -/
+example :
+    OracleComp.IsCostBounded (blockModeCost 2) (ofbFixedPointAdversary 8) 2 ∧
+      Game.advantage
+          (ofbCpaGame (fun f : BitString 8 → BitString 8 => f) 2 false (ofbFixedPointAdversary 8))
+          (ofbCpaGame (fun f : BitString 8 → BitString 8 => f) 2 true (ofbFixedPointAdversary 8)) =
+        1 / 256 := by
+  refine ⟨isCostBounded_ofbFixedPointAdversary, ?_⟩
+  rw [advantage_ofbCpaGame_randomFunction_fixedPoint_eq (by decide) (by decide)]
+  norm_num
+
+/-- Unconditional non-vacuity witness for `ofbWord_indistinguishableWithin_queries` without
+`Negligible`: reusing `AggregateMAC.prf_aggXorFamily_indistinguishableWithin_oneQuery`, the
+`1`-query-perfect XOR mask `AggregateMAC.aggXorFamily` yields CPA advantage strictly below `1` at
+`(n, Q, B) = (8, 1, 1)` against `ofbWordSingleBlockAdversary`, while
+`OFBWithinQueries 0 (1, 1) ofbWordSingleBlockAdversary` also holds at `n = 0`. -/
+example :
+    OFBWithinQueries 0 (1, 1) ofbWordSingleBlockAdversary ∧
+      Game.advantage
+          (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+            (ofbWordEncrypt AggregateMAC.aggXorFamily) ofbWordSingleBlockAdversary
+            false 8))
+          (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
+            (ofbWordEncrypt AggregateMAC.aggXorFamily) ofbWordSingleBlockAdversary
+            true 8)) < 1 := by
+  have hPRF : Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval (prfRealGame id AggregateMAC.aggXorFamily adversary n))
+      (fun adversary n => ProbComp.eval (prfIdealGame id id adversary n))
+      Game.WithinQueries (fun _ q => if q ≤ 1 then (0 : NNReal) else 1) := by
+    intro n q adversary hq
+    by_cases hq1 : q ≤ 1
+    · simpa only [hq1, ↓reduceIte] using
+        AggregateMAC.prf_aggXorFamily_indistinguishableWithin_oneQuery n q adversary ⟨hq1, hq⟩
+    · simp only [hq1, ↓reduceIte]
+      exact Game.advantage_le_one _ _
+  have hind :=
+    ofbWord_indistinguishableWithin_queries AggregateMAC.length_aggXorFamily hPRF
+  have hbound := hind 8 (1, 1) ofbWordSingleBlockAdversary
+    (ofbWithinQueries_ofbWordSingleBlockAdversary 8)
+  refine ⟨ofbWithinQueries_ofbWordSingleBlockAdversary 0, hbound.trans_lt ?_⟩
+  simp only [Nat.mul_one, le_refl, ↓reduceIte, mul_zero, zero_add, ofbBlockCollisionError]
+  exact (div_lt_one (by exact_mod_cast (by decide : 0 < 2 ^ 8))).mpr
+    (by exact_mod_cast (by decide : 2 * (1 * 1) * (1 * 1 + 1) < 2 ^ 8))
 
 end CslibFrontierTests.Crypto.OFBAndLengthCBCMAC

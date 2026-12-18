@@ -27,10 +27,11 @@ except that a stage-zero reward reads the base reward at any positive budget.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
-  Matrix.FourthRootHierarchyParams.NormalizedRow
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
 variable {P : ℕ} {HP : FourthRootHierarchyParams 16 1 16 32 8}
@@ -230,6 +231,50 @@ open Classical in
 
 end Lines
 
+/-! ### Exponents and signs of the lines -/
+
+/-- The exponent of the scale of a line. -/
+@[expose] def lineExponent (n : ℕ) (τ : RowTask P HP) : LineIx (Fin (HP.m + 1)) → ℕ
+  | .direct k => k
+  | .product k => k
+  | .copy k _ _ => k
+  | .neg => τ.stage
+  | .exact k => k
+  | .tail => n
+
+/-- The sign of a line. -/
+@[expose] def lineSign {S : Type} : LineIx S → ℝ
+  | .neg => -1
+  | _ => 1
+
+/-- The exponent of the table of a line. -/
+theorem lineOf_k {B : HierarchyBase HP} {n : ℕ} {E : ℕ → Estimates P HP} {τ : RowTask P HP}
+    (ix : LineIx (Fin (HP.m + 1))) : (lineOf B n E τ ix).k = lineExponent n τ ix := by
+  cases ix with
+  | product k =>
+    simp only [lineOf]
+    rcases τ.leftKind with _ | κ <;> rfl
+  | _ => rfl
+
+/-- The sign of a line. -/
+theorem lineOf_sign {B : HierarchyBase HP} {n : ℕ} {E : ℕ → Estimates P HP} {τ : RowTask P HP}
+    (ix : LineIx (Fin (HP.m + 1))) : (lineOf B n E τ ix).sign = lineSign ix := by
+  cases ix with
+  | product k =>
+    simp only [lineOf]
+    rcases τ.leftKind with _ | κ <;> rfl
+  | _ => rfl
+
+omit [Fact P.Prime] in
+/-- Lines of exact entries occur at the first stage only. -/
+theorem stage_eq_zero_of_exact {n pad k : ℕ} {τ : RowTask P HP}
+    (h : .exact k ∈ lineSet n pad τ) : τ.stage = 0 := by
+  obtain ⟨F, l, κ, b⟩ := τ
+  by_contra hl
+  obtain ⟨l, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hl
+  cases κ <;> simp only [lineSet, mem_insert, mem_union] at h <;>
+    first | (split_ifs at h <;> simp at h) | simp at h
+
 /-! ### Estimates -/
 
 section Estimate
@@ -258,7 +303,8 @@ variable (p : EstimatorParams) (B : HierarchyBase HP) (e₀ : ZMod P → ℝ) (E
   | _, true => fun x _ q => polynomialPrepCutoff4 HP.θ x * HP.ρ q
   | _, false => entryOutput HP τ.entryFn p.ζ
 
-/-- Whether a table is supported on the usage mask. -/
+/-- Whether a table is supported on the usage mask. These are also the tasks with a preparation:
+every task but a score or a preparation itself. -/
 @[expose] def RowTask.masked (τ : RowTask P HP) : Bool :=
   match τ.kind, τ.prep with
   | .score _, _ => false
@@ -402,4 +448,4 @@ theorem estimates_eq (M : ℕ) : estimates p B e₀ M =
 
 end Estimate
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

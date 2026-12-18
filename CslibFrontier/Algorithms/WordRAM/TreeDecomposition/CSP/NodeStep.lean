@@ -175,23 +175,11 @@ private theorem nodeStep_realizes :
     first
     | fits
     | (rcases hbranch with
-        ⟨ht0', q, cs, hq, hlen, hcs, hend⟩ |
-        ⟨ht0', _⟩ | ⟨ht0', _⟩ | ⟨ht0', _⟩ <;>
-      omega)
-    | (rcases hbranch with
-        ⟨ht0', _⟩ |
+        ⟨ht0', hex⟩ |
         ⟨ht0', hq, hfit_q, hfit_arg, hfit_dCh, hex⟩ |
-        ⟨ht0', _⟩ | ⟨_, ht1', _⟩ <;>
-      first | omega | fits)
-    | (rcases hbranch with
-        ⟨ht0', _⟩ | ⟨ht0', _⟩ |
         ⟨ht0', hq, hfit_q, hfit_vars, hfit_dCh, hex⟩ |
-        ⟨_, _, ht2', _⟩ <;>
-      first | omega | fits)
-    | (rcases hbranch with
-        ⟨ht0', _⟩ | ⟨ht0', _⟩ | ⟨ht0', _⟩ |
         ⟨ht0', ht1', ht2', hq, hfit_q, hfit_dL, hfit_dR, hex⟩ <;>
-      first | contradiction | fits)
+      first | omega | fits)
 
 /-- Execute `count` consecutive `nodeStep` iterations starting at node index `start`. -/
 @[expose] def iterNodesProg (d : (NodeEnv × ℕ) × ℕ) : Memory.Prog ℕ :=
@@ -277,16 +265,12 @@ theorem holdsIn_encode_decode (inst : TreeCSPInstance) :
     HoldsIn treePtr (encodeNiceTree inst.tree) s₀ ∧
     HoldsIn consRawPtr (inst.constraints.flatMap ConstraintTable.encode) s₀ := by
   let s₀ := Memory.State.init inst.encode
-  have hlen : inst.encode.length = 5 + inst.vars.length + 4 * inst.tree.size +
-      (inst.constraints.flatMap ConstraintTable.encode).length := by
-    simp only [TreeCSPInstance.encode, List.length_append, List.length_cons, List.length_nil,
-      length_encodeNiceTree]
   have hall : HoldsIn 1 inst.encode s₀ := holdsIn_init inst.encode
   simp only [TreeCSPInstance.encode, HoldsIn.append_iff, HoldsIn.cons_iff, List.length_append,
     List.length_cons, List.length_nil, length_encodeNiceTree, ← Nat.add_assoc,
     Nat.reduceAdd] at hall
   obtain ⟨⟨⟨⟨_, hm1, _, hm2, _, hm3, _, hm4, _, hm5, _⟩, hvars⟩, htree⟩, hcons⟩ := hall
-  exact ⟨rfl, hlen, hm1, hm2, hm3, hm4, hm5, hvars, htree,
+  exact ⟨rfl, inst.length_encode, hm1, hm2, hm3, hm4, hm5, hvars, htree,
     by simpa only [Nat.add_assoc] using hcons⟩
 
 /-- Static `NodeEnv` decoded from `Memory.State.init inst.encode`. -/
@@ -353,22 +337,14 @@ theorem subtree_setup {w : ℕ} (inst : TreeCSPInstance) (hw : Fits w inst.wordB
     (∀ S, maxTreeVert S ≤ maxTreeVert inst.tree → ∀ u ∈ bagList S, Fits w u) := by
   intro env F_lo E perSpace
   have hpow_ge1 : 1 ≤ inst.domainSize ^ E := Nat.one_le_pow E inst.domainSize inst.domainSize_pos
-  have hlen_enc := (holdsIn_encode_decode inst).2.1
-  dsimp only [TreeCSPInstance.wordBound] at hw
   have hcons_len_bound : env.consRawPtr +
-      (inst.constraints.flatMap ConstraintTable.encode).length = env.descBase := by
-    dsimp only [env, subtreeEnv]
-    omega
-  have hvars_lt_desc : env.varsPtr + env.varsLen ≤ env.descBase := by
-    dsimp only [env, subtreeEnv]
-    omega
-  refine ⟨hpow_ge1, by fits, by fits [Nat.le_mul_of_pos_right inst.domainSize hpow_ge1], by fits,
-    by dsimp only [F_lo, env, subtreeEnv, perSpace, E] at *; fits,
-    hcons_len_bound, hvars_lt_desc, hcons_len_bound.le, inst.tree.size_pos,
+      (inst.constraints.flatMap ConstraintTable.encode).length = env.descBase := by grind
+  refine ⟨hpow_ge1, hw.of_le (by grind),
+    hw.of_le (by have := Nat.le_mul_of_pos_right inst.domainSize hpow_ge1; grind),
+    hw.of_le (by grind), hw.of_le (by grind),
+    hcons_len_bound, by grind, hcons_len_bound.le, inst.tree.size_pos,
     Nat.le_mul_of_pos_left perSpace inst.tree.size_pos,
-    fun _ hA => Nat.mul_le_mul_left _ hA, fun S hmv u hu => by
-      have hmvt : maxTreeVert inst.tree ≤ inst.maxVarLabel :=
-        (le_max_left _ _).trans (le_max_right _ _)
-      fits [(mem_bagList_le_maxTreeVert S hu).trans hmv, hmvt]⟩
+    fun _ hA => Nat.mul_le_mul_left _ hA, fun S hmv u hu =>
+      hw.of_le (by have := mem_bagList_le_maxTreeVert S hu; grind)⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

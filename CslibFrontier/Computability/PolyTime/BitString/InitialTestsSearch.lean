@@ -427,11 +427,12 @@ private theorem exists_pow_of_polyBounded_mb {u : ℕ × ℕ → ℕ}
   rw [Nat.mul_comm, Nat.pow_mul, hlen]
   exact Nat.pow_le_pow_left (linear_mb_le_two_pow p.1 p.2) d
 
-/-- Native `ComputableInO` certificate for `initialTestsRows` on unary `(m, B)`, proving pure
+/-- Native `ComputableInOWithOutput` certificate for `initialTestsRows` on unary `(m, B)`, proving
+pure
 `2 ^ q (B + Nat.log 2 (m + 2))` time and `S (m + B)` space. -/
 theorem initialTestsRows_computableInO :
     ∃ q S : ℕ → ℕ, Cslib.PolynomiallyBounded q ∧ Cslib.PolynomiallyBounded S ∧
-      ComputableInO (fun p : ℕ × ℕ => initialTestsRows p.1 p.2)
+      ComputableInOWithOutput (fun p : ℕ × ℕ => initialTestsRows p.1 p.2)
         (encProd encUnary encUnary) (encList encBits)
         (fun p => 2 ^ q (p.2 + Nat.log 2 (p.1 + 2))) (fun p => S (p.1 + p.2)) := by
   let lenMB (p : ℕ × ℕ) : ℕ := (encMB p).length
@@ -500,14 +501,14 @@ proving `n + 2 ^ q (B + Nat.log 2 (m + 2))` time (where `+ n` scans past the una
 the input tape) and `S (n + m + B)` space. -/
 theorem initialTestsRows_computableInO_nmb :
     ∃ q S : ℕ → ℕ, Cslib.PolynomiallyBounded q ∧ Cslib.PolynomiallyBounded S ∧
-      ComputableInO (fun ((_n, m, B) : ℕ × ℕ × ℕ) => initialTestsRows m B)
+      ComputableInOWithOutput (fun ((_n, m, B) : ℕ × ℕ × ℕ) => initialTestsRows m B)
         (encProd encUnary (encProd encUnary encUnary)) (encList encBits)
         (fun (n, m, B) => n + 2 ^ q (B + Nat.log 2 (m + 2))) (fun (n, m, B) => S (n + m + B)) := by
   obtain ⟨q, S, hq, hS, hcomp⟩ := initialTestsRows_computableInO
   let encNMB := encProd encUnary encMB
   let sz : ℕ × ℕ × ℕ → ℕ | (n, m, B) => n + m + B
   let cRes := (NativeCertificate.mk _ _ hcomp).comp
-    (NativeCertificate.linear (ComputableInO.snd encUnary encMB))
+    (NativeCertificate.linear (ComputableInOWithOutput.snd encUnary encMB))
   have hLenNMB : PolyBounded sz (fun p => (encNMB p).length) :=
     (((PolyBounded.const 4).mul PolyBounded.self).add (.const 3)).mono fun (n, m, B) => by
       enc_len [sz, encNMB, encMB]

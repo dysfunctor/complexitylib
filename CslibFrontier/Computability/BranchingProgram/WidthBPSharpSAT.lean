@@ -1056,7 +1056,7 @@ and invoking `ContractionCounting.exists_booleanCircuitSatCounter` [OpenAI2026ET
 `S = P.width * ⌈log₂ (P.width + 2)⌉ * (P.steps.length + 1) + 1`. -/
 theorem exists_widthBP_sharpSatCounter :
     ∃ A e b : ℕ,
-      ComputableInO WidthBPInstance.satCount encWidthBPInstance encNat
+      ComputableInOWithOutput WidthBPInstance.satCount encWidthBPInstance encNat
         (fun P =>
           let S := P.width * Nat.clog 2 (P.width + 2) * (P.steps.length + 1) + 1
           2 ^ (A * S / Nat.sqrt (Nat.log 2 (S + 2))) *

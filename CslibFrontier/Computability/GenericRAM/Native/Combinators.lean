@@ -69,21 +69,21 @@ variable {α β γ δ : Type} {ei : α ↪ List Bool} {em : β ↪ List Bool}
     (d.comp c).space a = c.space a + d.space (f a) := rfl
 
 /-- Package a native linear-time/space implementation with its explicit input-length bound. -/
-def linear (h : ComputableInO f ei em
+def linear (h : ComputableInOWithOutput f ei em
     (fun a => (ei a).length) (fun a => (ei a).length)) : NativeCertificate f ei em :=
   ⟨fun a => (ei a).length, fun a => (ei a).length, h⟩
 
-@[simp] theorem linear_time (h : ComputableInO f ei em
+@[simp] theorem linear_time (h : ComputableInOWithOutput f ei em
     (fun a => (ei a).length) (fun a => (ei a).length)) (a : α) :
     (linear h).time a = (ei a).length := rfl
 
-@[simp] theorem linear_space (h : ComputableInO f ei em
+@[simp] theorem linear_space (h : ComputableInOWithOutput f ei em
     (fun a => (ei a).length) (fun a => (ei a).length)) (a : α) :
     (linear h).space a = (ei a).length := rfl
 
 /-- A fixed literal, charged by the full input length. -/
 def const (b : β) : NativeCertificate (fun _ : α => b) ei em :=
-  linear (ComputableInO.const b)
+  linear (ComputableInOWithOutput.const b)
 
 @[simp] theorem const_time (b : β) (a : α) :
     (const (ei := ei) (em := em) b).time a = (ei a).length := rfl
@@ -105,18 +105,18 @@ def prod (c : NativeCertificate f ei em) (d : NativeCertificate g ei eo) :
 
 /-- Linear postprocessing is absorbed using the producer output-length guarantee. -/
 def post {g : β → γ} (c : NativeCertificate f ei em)
-    (h : ComputableInO g em eo
+    (h : ComputableInOWithOutput g em eo
       (fun b => (em b).length) (fun b => (em b).length)) :
     NativeCertificate (g ∘ f) ei eo :=
   ⟨c.time, c.space, h.comp_linear c.computes⟩
 
 @[simp] theorem post_time {g : β → γ} (c : NativeCertificate f ei em)
-    (h : ComputableInO g em eo
+    (h : ComputableInOWithOutput g em eo
       (fun b => (em b).length) (fun b => (em b).length)) :
     (post c h).time = c.time := rfl
 
 @[simp] theorem post_space {g : β → γ} (c : NativeCertificate f ei em)
-    (h : ComputableInO g em eo
+    (h : ComputableInOWithOutput g em eo
       (fun b => (em b).length) (fun b => (em b).length)) :
     (post c h).space = c.space := rfl
 
@@ -151,7 +151,8 @@ def option {value : α → Option β} {fallback : α → γ} {body : α × β �
       (value a).elim (no.time a) (fun b => yes.time (a, b)),
     fun a => 2 * c.space a + (ei a).length +
       (value a).elim (no.space a) (fun b => yes.space (a, b)),
-    ComputableInO.optionElimWithInput (body := fun a b => body (a, b)) c.computes no.computes
+    ComputableInOWithOutput.optionElimWithInput
+      (body := fun a b => body (a, b)) c.computes no.computes
       yes.computes⟩
 
 @[simp] theorem option_time {value : α → Option β} {fallback : α → γ} {body : α × β → γ}
@@ -171,7 +172,7 @@ def option {value : α → Option β} {fallback : α → γ} {body : α × β �
 /-- Project the first field, absorbing linear work in the producer bounds. -/
 def fst {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     NativeCertificate (fun a => (f a).1) ei em :=
-  post c (ComputableInO.fst em eo)
+  post c (ComputableInOWithOutput.fst em eo)
 
 @[simp] theorem fst_time {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     (fst c).time = c.time := rfl
@@ -182,7 +183,7 @@ def fst {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
 /-- Project the second field, absorbing linear work in the producer bounds. -/
 def snd {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     NativeCertificate (fun a => (f a).2) ei eo :=
-  post c (ComputableInO.snd em eo)
+  post c (ComputableInOWithOutput.snd em eo)
 
 @[simp] theorem snd_time {f : α → β × γ} (c : NativeCertificate f ei (encProd em eo)) :
     (snd c).time = c.time := rfl
@@ -205,9 +206,9 @@ def some (c : NativeCertificate f ei em) :
 def inl (c : NativeCertificate f ei em) (right : γ ↪ List Bool) :
     NativeCertificate (fun a => Sum.inl (f a)) ei (encSum em right) :=
   post c (by
-    have hid : ComputableInO (fun b : β => b) em em
+    have hid : ComputableInOWithOutput (fun b : β => b) em em
         (fun b => (em b).length) (fun b => (em b).length) := .of_eq fun _ => rfl
-    exact ((ComputableInO.const (encMid := encBool) false).append hid
+    exact ((ComputableInOWithOutput.const (encMid := encBool) false).append hid
       (fun _ => rfl)).mono 2 (fun _ => by omega) (fun _ => by omega))
 
 @[simp] theorem inl_time (c : NativeCertificate f ei em) (right : γ ↪ List Bool) :
@@ -220,9 +221,9 @@ def inl (c : NativeCertificate f ei em) (right : γ ↪ List Bool) :
 def inr (left : γ ↪ List Bool) (c : NativeCertificate f ei em) :
     NativeCertificate (fun a => Sum.inr (f a)) ei (encSum left em) :=
   post c (by
-    have hid : ComputableInO (fun b : β => b) em em
+    have hid : ComputableInOWithOutput (fun b : β => b) em em
         (fun b => (em b).length) (fun b => (em b).length) := .of_eq fun _ => rfl
-    exact ((ComputableInO.const (encMid := encBool) true).append hid
+    exact ((ComputableInOWithOutput.const (encMid := encBool) true).append hid
       (fun _ => rfl)).mono 2 (fun _ => by omega) (fun _ => by omega))
 
 @[simp] theorem inr_time (left : γ ↪ List Bool) (c : NativeCertificate f ei em) :
@@ -245,7 +246,7 @@ def congr {g : α → β} (c : NativeCertificate f ei em) (h : ∀ a, f a = g a)
 /-- Retain a producer on the first component of an extended input. -/
 def pull (c : NativeCertificate f ei em) (other : δ ↪ List Bool) :
     NativeCertificate (fun a : α × δ => f a.1) (encProd ei other) em :=
-  c.comp (linear (ComputableInO.fst ei other))
+  c.comp (linear (ComputableInOWithOutput.fst ei other))
 
 @[simp] theorem pull_time (c : NativeCertificate f ei em) (other : δ ↪ List Bool) (a : α × δ) :
     (pull c other).time a = (encProd ei other a).length + c.time a.1 := rfl
@@ -256,7 +257,7 @@ def pull (c : NativeCertificate f ei em) (other : δ ↪ List Bool) :
 /-- Extract a retained-input continuation payload in linear time and space. -/
 def payload (input : α ↪ List Bool) (out : β ↪ List Bool) :
     NativeCertificate (fun a : α × β => a.2) (encProd input out) out :=
-  linear (ComputableInO.snd input out)
+  linear (ComputableInOWithOutput.snd input out)
 
 @[simp] theorem payload_time (input : α ↪ List Bool) (out : β ↪ List Bool) (a : α × β) :
     (payload input out).time a = (encProd input out a).length := rfl
@@ -330,7 +331,7 @@ def iterate {n : α → ℕ} {init : α → β} {step : β → β}
     · exact (cinit.computes.mono_le (fun _ => by omega)
         (fun _ => by omega)).of_enc_eq fun a => isEmptyElim (init a)
     · let : Inhabited β := ⟨b₀⟩
-      exact ComputableInO.iterate cn.computes cinit.computes cstep.computes
+      exact ComputableInOWithOutput.iterate cn.computes cinit.computes cstep.computes
         (fun a j hj => le_maxRoundTime cstep hj (init a))
         (fun a j hj => le_maxRoundSpace cstep hj (init a))
         (fun a j hj => le_maxStateLength eb step hj (init a))
@@ -378,7 +379,7 @@ theorem polyBounded_optionElim {value : α → Option β} {u : α → ℕ} {v : 
     omega
 
 theorem linear_isPolynomial {f : α → β}
-    (h : ComputableInO f ei eb (fun a => (ei a).length) (fun a => (ei a).length)) :
+    (h : ComputableInOWithOutput f ei eb (fun a => (ei a).length) (fun a => (ei a).length)) :
     (linear h).IsPolynomial :=
   ⟨.self, .self⟩
 
@@ -393,7 +394,7 @@ theorem prod_isPolynomial {f : α → β} {g : α → γ}
 
 theorem post_isPolynomial {f : α → β} {g : β → γ}
     (c : NativeCertificate f ei eb)
-    (h : ComputableInO g eb eo (fun b => (eb b).length) (fun b => (eb b).length))
+    (h : ComputableInOWithOutput g eb eo (fun b => (eb b).length) (fun b => (eb b).length))
     (hc : c.IsPolynomial) :
     (post c h).IsPolynomial := hc
 
@@ -424,7 +425,7 @@ theorem congr_isPolynomial {f g : α → β}
 theorem pull_isPolynomial {f : α → β}
     (c : NativeCertificate f ei eb) (other : δ ↪ List Bool) (hc : c.IsPolynomial) :
     (pull c other).IsPolynomial :=
-  comp_isPolynomial c (linear (ComputableInO.fst ei other)) hc ⟨.self, .self⟩
+  comp_isPolynomial c (linear (ComputableInOWithOutput.fst ei other)) hc ⟨.self, .self⟩
 
 theorem payload_isPolynomial (input : α ↪ List Bool) (out : β ↪ List Bool) :
     (payload input out).IsPolynomial :=

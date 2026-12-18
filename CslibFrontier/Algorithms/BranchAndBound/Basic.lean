@@ -15,8 +15,6 @@ import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Radon
 import Mathlib.Analysis.LocallyConvex.Separation
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

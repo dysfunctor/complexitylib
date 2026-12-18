@@ -13,9 +13,10 @@ import CslibFrontier.Computability.LogSpaceDerandomization.RoutedBinAgreement
 exact checks. Additional nonzero coupled perturbations, once-negative accounting and
 actual bounded incoming-child clients exercise the absolute propagation API. -/
 set_option linter.privateModule false
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
-  Matrix.HierarchyParams.H4RankEnvironment
-  Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
 open scoped BigOperators
 noncomputable section
 local instance (p : Prop) : Decidable p := Classical.propDecidable p

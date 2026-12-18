@@ -27,11 +27,13 @@ numeric algorithms can reuse it without depending on tree evaluation.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.natTestBit`,
-  `Turing.MultiTapeTM.ComputableInSpace.budget_natTestBit`: binary digit access in work space
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.natTestBit`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_natTestBit`: binary digit access in work
+  space
   linear in the binary encodings of both the value and the index, and its budget-preserving
   `fun_prop` rule.
-* `Turing.MultiTapeTM.ComputableInSpace.lowBits_inSpace`: a fixed-width word in space linear in the
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.lowBits_inSpace`: a fixed-width word in space
+  linear in the
   width and the encoded input.
 
 ## References
@@ -43,18 +45,19 @@ public section
 
 namespace Turing.MultiTapeTM
 
-namespace ComputableInSpace
+namespace ComputableInSpaceWithOutput
 
 /-- **A bit of a binary natural**, `k.testBit j` from `(k, j)`. -/
 theorem natTestBit :
-    ComputableInSpace (fun q : ℕ × ℕ => q.1.testBit q.2) (encProd encNat encNat) encBool
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => q.1.testBit q.2) (encProd encNat encNat) encBool
       fun q => 32 * ((encProd encNat encNat q).length + 1) := by
   have hl : (fun q => (encProd encNat encNat q).length) ≼
       fun q => 8 * ((encProd encNat encNat q).length + 1) := .of_le fun _ => by omega
-  have hbits : ComputableInSpace (fun q : ℕ × ℕ => q.1.bits) (encProd encNat encNat) encBits
+  have hbits :
+    ComputableInSpaceWithOutput (fun q : ℕ × ℕ => q.1.bits) (encProd encNat encNat) encBits
       fun q => 8 * ((encProd encNat encNat q).length + 1) :=
     ((fst encNat encNat).weaken hl).of_enc_eq fun _ => rfl
-  have htail : ComputableInSpace List.tail encBits encBits fun l => (encBits l).length :=
+  have htail : ComputableInSpaceWithOutput List.tail encBits encBits fun l => (encBits l).length :=
     of_inO (.of_linear (ListEncoding.tail encBool))
   have hlen (q : ℕ × ℕ) (i : ℕ) :
       (encBits (List.tail^[i] q.1.bits)).length ≤ (encNat q.1).length := by
@@ -67,7 +70,7 @@ theorem natTestBit :
   have h := iterate (n := fun q : ℕ × ℕ => q.2) ((snd encNat encNat).weaken hl) hbits htail
     (Q := fun q => (encNat q.1).length) (B := fun q => (encNat q.1).length)
     (fun q k _ => hlen q k) (fun q k _ => hlen q k)
-  have hhead : ComputableInSpace (fun l : List Bool => l.headD false) encBits encBool
+  have hhead : ComputableInSpaceWithOutput (fun l : List Bool => l.headD false) encBits encBool
       fun l => (encBits l).length :=
     of_inO (.of_linear (ListEncoding.headD false))
   refine (budget_comp_linear hhead h).mono_le (fun q => ?_) |>.of_enc_eq fun q => ?_
@@ -80,8 +83,9 @@ theorem natTestBit :
 /-- A bit of a binary natural, `a.testBit b`, within the budget. -/
 @[fun_prop]
 theorem budget_natTestBit {α : Type} {enc : α ↪ List Bool} {S a b : α → ℕ}
-    (ha : ComputableInSpace a enc encNat S) (hb : ComputableInSpace b enc encNat S) :
-    ComputableInSpace (fun x => (a x).testBit (b x)) enc encBool S :=
+    (ha : ComputableInSpaceWithOutput a enc encNat S)
+      (hb : ComputableInSpaceWithOutput b enc encNat S) :
+    ComputableInSpaceWithOutput (fun x => (a x).testBit (b x)) enc encBool S :=
   budget_comp_lin (f := fun x => (a x, b x)) (g := fun q : ℕ × ℕ => q.1.testBit q.2)
     natTestBit (linear_mul 32) (budget_prod ha hb)
 
@@ -106,7 +110,7 @@ private theorem iterate_lowBitsStep (value t : ℕ) :
       List.map_singleton]
 
 private theorem lowBitsStep_inSpace :
-    ComputableInSpace lowBitsStep encLowBitsState encLowBitsState
+    ComputableInSpaceWithOutput lowBitsStep encLowBitsState encLowBitsState
       (fun s => (encLowBitsState s).length) := by
   have h := budget_id (BigOLe.refl fun s => (encLowBitsState s).length)
   have hv := encLowBitsState_value_budget h
@@ -118,7 +122,7 @@ private theorem lowBitsStep_inSpace :
 /-- Write the requested number of little-endian digits. The full live state is linear in
 the requested width and the binary input length, including zero padding. -/
 theorem lowBits_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => Cslib.BitString.lowBits p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => Cslib.BitString.lowBits p.1 p.2)
       (encProd encNat encNat) (encList encBool)
       (fun p => p.1 + (encProd encNat encNat p).length) := by
   let B (p : ℕ × ℕ) := p.1 + (encProd encNat encNat p).length
@@ -146,13 +150,13 @@ theorem lowBits_inSpace :
 
 /-- Form a fixed-width little-endian word when the workspace pays for the whole width. -/
 theorem budget_lowBits {α : Type} {enc : α ↪ List Bool} {width value budget : α → ℕ}
-    (hw : ComputableInSpace width enc encNat budget)
-    (hv : ComputableInSpace value enc encNat budget) (hWidth : width ≼ budget) :
-    ComputableInSpace (fun x => Cslib.BitString.lowBits (width x) (value x))
+    (hw : ComputableInSpaceWithOutput width enc encNat budget)
+    (hv : ComputableInSpaceWithOutput value enc encNat budget) (hWidth : width ≼ budget) :
+    ComputableInSpaceWithOutput (fun x => Cslib.BitString.lowBits (width x) (value x))
       enc (encList encBool) budget := by
   have hargs := budget_prod hw hv
   exact budget_comp lowBits_inSpace hargs (hWidth.add hargs.length_le)
 
-end ComputableInSpace
+end ComputableInSpaceWithOutput
 
 end Turing.MultiTapeTM

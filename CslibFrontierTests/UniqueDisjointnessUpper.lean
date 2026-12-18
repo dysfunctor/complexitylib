@@ -255,13 +255,17 @@ example :
   norm_num at hlow hupp
   exact ⟨hlow, hupp⟩
 
--- Polynomial-factor tightness instantiated at `n = 2`.
-example : ∃ C k : ℕ, ∃ r : ℕ,
+-- Require the same polynomial for every n, including the numerical check at n = 2.
+example : ∃ C k : ℕ,
+    (∀ n ≥ 1, ∃ r : ℕ,
+      coverNumber true (uniqueDisjointnessRel (Fin n)) Set.univ Set.univ = r ∧
+        (3 / 2 : ℝ) ^ n ≤ r ∧ (r : ℝ) ≤ C * (n : ℝ) ^ k * (3 / 2 : ℝ) ^ n) ∧
+    ∃ r : ℕ,
     coverNumber true (uniqueDisjointnessRel (Fin 2)) Set.univ Set.univ = r ∧
       (9 / 4 : ℝ) ≤ r ∧ (r : ℝ) ≤ C * (2 : ℝ) ^ k * (9 / 4 : ℝ) := by
   obtain ⟨C, k, h⟩ := exists_poly_coverNumber_uniqueDisjointnessRel
   obtain ⟨r, hr, hlow, hupp⟩ := h 2 (by omega)
-  refine ⟨C, k, r, hr, ?_, ?_⟩
+  refine ⟨C, k, h, r, hr, ?_, ?_⟩
   · norm_num at hlow ⊢
     exact hlow
   · norm_num at hupp ⊢

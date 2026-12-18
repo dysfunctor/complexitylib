@@ -15,6 +15,8 @@ import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.WPP.Robustness
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Algebra.Polynomial.Eval.Degree
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Polynomial-Target Robustness of `C=P` and Exponential-Target `LWPP`

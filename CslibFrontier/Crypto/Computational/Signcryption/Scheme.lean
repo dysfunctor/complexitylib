@@ -43,9 +43,10 @@ framed `(keyElem, message)` words encoded via `encSigncryptHashQuery`).
   `SigncryptCiphertext`: wire records with `enc_structure` encodings.
 * `Cslib.Crypto.Signcryption.isHashQuery`, `decodeHashQuery`: canonical polynomial-time membership
   test and partial decoder for `hash` oracle words.
-* `Cslib.Crypto.Signcryption.signcryptKeyGenProb`, `signcryptScalar`, `signcryptOracleWithNonce`,
-  `signcryptOracleProb`, `unsigncryptOracle`: fair-coin key generation, polynomial-time scalar
-  inversion/signing, and word-level signcryption / unsigncryption oracle programs.
+* `Cslib.Crypto.Signcryption.signcryptKeyGenProb`, `signcryptDen`, `signcryptScalar`,
+  `signcryptOracleWithNonce`, `signcryptOracleProb`, `unsigncryptOracle`: fair-coin key
+  generation, polynomial-time scalar inversion/signing, and word-level signcryption /
+  unsigncryption oracle programs.
 * `Cslib.Crypto.Signcryption.signcryptROAnswer`: deterministic oracle evaluator pairing typed
   `KDF : F.Carrier d → BitString m` and `H : F.Carrier d × List Bool → ZMod (F.order d)`.
 
@@ -231,12 +232,24 @@ theorem isPPTOn_signcryptKeyGenProb (F : PrimeOrderGroupFamily) :
 
 /-- Denominator residue modulo `F.order d`: `(r + xA) % q` for `sdss1`, `(1 + xA * r) % q` for
 `sdss2`. -/
-private def signcryptDen (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc) (r xA : ℕ) : ℕ :=
+def signcryptDen (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc) (r xA : ℕ) : ℕ :=
   match v with
   | .sdss1 => (r + xA) % F.order d
   | .sdss2 => (1 + xA * r) % F.order d
 
-@[fun_prop] private theorem computableInPolyTime_signcryptDen (F : PrimeOrderGroupFamily)
+theorem signcryptDen_lt (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc) (r xA : ℕ) :
+    signcryptDen F v d r xA < F.order d := by
+  cases v <;> exact Nat.mod_lt _ (F.prime_order d).pos
+
+theorem natCast_signcryptDen (F : PrimeOrderGroupFamily) (v : Variant) (d : F.Desc)
+    (r xA : ℕ) :
+    (signcryptDen F v d r xA : ZMod (F.order d)) =
+      match v with
+      | .sdss1 => (r : ZMod (F.order d)) + xA
+      | .sdss2 => 1 + (xA : ZMod (F.order d)) * r := by
+  cases v <;> simp [signcryptDen]
+
+@[fun_prop] theorem computableInPolyTime_signcryptDen (F : PrimeOrderGroupFamily)
     (v : Variant) {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {r xA : α → ℕ}
     (hd : ComputableInPolyTime d enc F.encDesc) (hr : ComputableInPolyTime r enc encNat)
     (hxA : ComputableInPolyTime xA enc encNat) :
@@ -266,17 +279,12 @@ theorem signcryptScalar_cast_eq (F : PrimeOrderGroupFamily) (v : Variant) (d : F
   have hPrime : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   let q := F.order d
   let den := signcryptDen F v d r xA
-  have hdenCast : (den : ZMod q) =
-      match v with
-      | .sdss1 => (r : ZMod q) + xA
-      | .sdss2 => 1 + (xA : ZMod q) * r := by
-    cases v <;> simp [den, signcryptDen]
+  have hdenCast := natCast_signcryptDen F v d r xA
   dsimp only [signcryptScalar]
   split_ifs with h0
-  · have hz : (den : ZMod q) = 0 := by simp [den, h0]
-    cases v <;> simp only [← hdenCast, hz, inv_zero, mul_zero, Nat.cast_zero]
+  · cases v <;> simp only [← hdenCast, h0, Nat.cast_zero, inv_zero, mul_zero]
   · have hpos : 0 < den := Nat.pos_of_ne_zero h0
-    have hlt : den < q := by cases v <;> exact Nat.mod_lt _ (F.prime_order d).pos
+    have hlt : den < q := signcryptDen_lt F v d r xA
     rw [ZMod.natCast_mod, Nat.cast_mul,
       BinaryGcd.natCast_modInv_eq_inv_of_prime (F.prime_order d) hpos hlt, hdenCast]
     cases v <;> rfl

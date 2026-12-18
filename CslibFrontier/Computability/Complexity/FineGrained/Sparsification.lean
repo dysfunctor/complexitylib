@@ -423,7 +423,7 @@ formulas with `m` clauses, the formulas accepted by the search are decidable wit
 `2 ^ ((1 / M + c * δ) * n)` times a polynomial, on formulas with `n` variables, for
 `c = occBound K α`. -/
 theorem decidableInExpTime_search {k M : ℕ} (hkK : k ≤ K) (hM : LeafBound K α M)
-    {g : CNF ℕ → Bool} {t : CNF ℕ → ℕ} (hg : ComputableInO g encCNF encBool t t)
+    {g : CNF ℕ → Bool} {t : CNF ℕ → ℕ} (hg : ComputableInOWithOutput g encCNF encBool t t)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
     (ht : ∀ ψ : CNF ℕ, (t ψ : ℝ) ≤ c * (2 ^ (δ * ψ.length) * ((encCNF ψ).length + 1) ^ e) + c) :
     DecidableInExpTime {φ | search K α k M g φ = true} encCNF CNF.numVars

@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.Randomized
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Complexity.Classes.RP.Closure
 import CslibFrontier.Computability.Complexity.Classes.RP.Reduction
@@ -139,10 +140,9 @@ private theorem polyTimeOracleProgram_map {input : α ↪ List Bool} {middle : �
     (himp : ∀ f : α → β, Spec f → Spec' (fun a => g (f a))) :
     PolyTimeOracleProgram input output Admissible Spec' := by
   obtain ⟨prog, hcert, hspec⟩ := hf
-  refine ⟨fun a => g <$> prog a, ?_, fun A hA => ?_⟩
-  · simpa only [OracleComp.interpret_map] using hcert.map hg
-  · convert himp _ (hspec A hA) using 1
-    ext a; rw [OracleComp.interpret_map]; rfl
+  refine ⟨fun a => g <$> prog a, hcert.map hg, fun A hA => ?_⟩
+  convert himp _ (hspec A hA) using 1
+  ext a; rw [OracleComp.interpret_map]; rfl
 
 /-- The decision problems whose complements lie in `RP` relative to a promise problem `Q` under
 encoding `encQ`: `coRP^Q`. A single polynomial-time oracle algorithm witnesses membership against
@@ -286,7 +286,10 @@ private theorem RPWithPromiseOracle_inter_coRPWithPromiseOracle_subset_ZPPWithPr
       let b₁ ← prog₁ (pre₁ x)
       (fun b₂ => (b₁, b₂)) <$> prog₂ (pre₂ x))
   refine ⟨p₁ + p₂, prog, ?_, fun A hA => ?_⟩
-  · simp only [prog, OracleComp.interpret_map, OracleComp.interpret_bind]
+  · refine IsOraclePPTOn.isOraclePolyTimeOn ?_
+    have hcert₁' := hcert₁.isOraclePPTOn
+    have hcert₂' := hcert₂.isOraclePPTOn
+    simp only [prog, OracleComp.interpret_map, OracleComp.interpret_bind]
     realize_ppt [combine, pre₁, pre₂]
   · convert decidesWithZeroError_combine (hspec₁ A hA) (hspec₂ A hA) using 1
     ext x
@@ -488,8 +491,9 @@ theorem mem_RPWithPromiseOracle_iff_forall_decidesWithOneSidedErrorExponent
     let rows (x : α × List Bool) : α × List (List Bool) :=
       (x.1, BitString.listRows (q.eval (enc x.1).length) (p.eval (enc x.1).length) x.2)
     refine ⟨q * p, fun x => anyRowProgram prog x.1 (rows x).2,
-      (isOraclePPTOn_anyRowProgram hcert).preprocess
-        (show ComputableInPolyTime rows _ _ by dsimp only [rows]; fun_prop),
+      ((isOraclePPTOn_anyRowProgram hcert.isOraclePPTOn).preprocess
+        (show ComputableInPolyTime rows (encProd enc encBits) (encProd enc (encList encBits)) by
+          dsimp only [rows]; fun_prop)).isOraclePolyTimeOn,
       fun A hA => ?_⟩
     have heq : (fun x : α × List Bool =>
         OracleComp.interpret (m := Id) (languageOracle A) (anyRowProgram prog x.1 (rows x).2)) =
@@ -555,7 +559,7 @@ theorem PromiseProblem.RPReducibleWithError.mem_coRPWithPromiseOracle_of_inv_pol
     dsimp only [queries, p]
     fun_prop
   refine ⟨q * p, fun x => anyRowProgram negQuery () (queries x),
-    (isOraclePPTOn_anyRowProgram hnegCert).preprocess hqueries,
+    ((isOraclePPTOn_anyRowProgram hnegCert).preprocess hqueries).isOraclePolyTimeOn,
     fun A hA a => ⟨fun ha => ?_, fun ha r => ?_⟩⟩
   · have ha' : a ∉ L := ha
     set T := q.eval (enc a).length
@@ -883,7 +887,8 @@ theorem SAT_mem_RPWithPromiseOracle_of_mem_coRPWithPromiseOracle {Q : PromisePro
   obtain ⟨p, negProg, hnegCert, hnegSpec⟩ :=
     mem_RPWithPromiseOracle_iff_forall_decidesWithOneSidedErrorExponent.mp hSAT (Polynomial.X + 2)
   let P : Polynomial ℕ := p.comp satQueryBoundPoly
-  refine ⟨P, coinSearchVerify p negProg, isOraclePPTOn_coinSearchVerify p hnegCert,
+  refine ⟨P, coinSearchVerify p negProg,
+    (isOraclePPTOn_coinSearchVerify p hnegCert.isOraclePPTOn).isOraclePolyTimeOn,
     fun A hA φ => ⟨fun hφ => ?_, fun hφ r => ?_⟩⟩
   · let Vneg (x : CNF ℕ × List Bool) : Bool :=
       OracleComp.interpret (m := Id) (languageOracle A) (negProg x)

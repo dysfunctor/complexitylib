@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Adapter
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Halting
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
 /-!
@@ -160,17 +159,6 @@ theorem run_extendTapes (fuel : ℕ) (input : List Symbol) :
     (machine.extendTapes e).run choose query fuel input = machine.run choose query fuel input := by
   rw [run, initialConfig_extendTapes, runFrom_embed machine e choose hchoose query]
   rfl
-
-/-- Tape extension preserves a halting bound against every stateful interpreter. -/
-theorem HaltsWithin.extendTapes {fuel : ℕ} {input : List Symbol}
-    (h : machine.HaltsWithin choose query fuel input) :
-    (machine.extendTapes e).HaltsWithin choose query fuel input := by
-  intro OracleState oracle s final s' hfinal
-  rw [initialConfig_extendTapes, runConfigFrom_embed machine e choose hchoose query,
-    OracleComp.interpret_map, StateT.run_map, PMF.monad_map_eq_map] at hfinal
-  obtain ⟨⟨cfg, state⟩, hcfg, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
-  exact (congrArg (fun result => result.1.tapes.state) heq).symm.trans
-    (h OracleState oracle s cfg state hcfg)
 
 omit hchoose in
 /-- In the effect-free deterministic case, tape extension is exactly upstream's compiler. -/

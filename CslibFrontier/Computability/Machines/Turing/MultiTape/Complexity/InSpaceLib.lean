@@ -19,22 +19,26 @@ import CslibFrontier.Tactic.EncLen
 # Basic functions within linear work space
 
 Arithmetic on binary naturals and operations on lists, computable within work space linear in the
-lengths of their encoded arguments, for `Turing.MultiTapeTM.ComputableInSpace`. Combinators keep a
+lengths of their encoded arguments, for `Turing.MultiTapeTM.ComputableInSpaceWithOutput`.
+Combinators keep a
 computation within a fixed space budget.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.natDivMod`: the quotient and the remainder.
-* `Turing.MultiTapeTM.ComputableInSpace.natMul`: multiplication.
-* `Turing.MultiTapeTM.ComputableInSpace.getD`: the element of a list at an index.
-* `Turing.MultiTapeTM.ComputableInSpace.set`: replacing the element at an index.
-* `Turing.MultiTapeTM.ComputableInSpace.budget_natAdd`,
-  `Turing.MultiTapeTM.ComputableInSpace.budget_cons` and their siblings: arithmetic and list
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.natDivMod`: the quotient and the remainder.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.natMul`: multiplication.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.getD`: the element of a list at an index.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.set`: replacing the element at an index.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_natAdd`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_cons` and their siblings: arithmetic and
+  list
   operations on values computed within a fixed budget stay within it.
-* `Turing.MultiTapeTM.ComputableInSpace.budget_optionSome`,
-  `Turing.MultiTapeTM.ComputableInSpace.budget_optionGetD`,
-  `Turing.MultiTapeTM.ComputableInSpace.budget_optionIsSome`: building and reading options.
-* `Turing.MultiTapeTM.ComputableInSpace.dispatch`: a case distinction on the element of a
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_optionSome`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_optionGetD`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_optionIsSome`: building and reading
+  options.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_dispatch`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.dispatch`: a case distinction on the element of a
   fixed list at a computed index.
 -/
 
@@ -42,7 +46,7 @@ computation within a fixed space budget.
 
 namespace Turing.MultiTapeTM
 
-namespace ComputableInSpace
+namespace ComputableInSpaceWithOutput
 
 variable {α β γ δ : Type} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
   {encC : γ ↪ List Bool} {Bs : α → ℕ}
@@ -51,15 +55,17 @@ variable {α β γ δ : Type} {encIn : α ↪ List Bool} {encB : β ↪ List Boo
 
 theorem budget_comp {α β γ : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {Bs : α → ℕ} {f : α → β} {g : β → γ} {Sg : β → ℕ}
-    (hg : ComputableInSpace g encB encC Sg) (hf : ComputableInSpace f encIn encB Bs)
-    (hS : (fun x => Sg (f x)) ≼ Bs) : ComputableInSpace (fun x => g (f x)) encIn encC Bs :=
+    (hg : ComputableInSpaceWithOutput g encB encC Sg)
+      (hf : ComputableInSpaceWithOutput f encIn encB Bs)
+    (hS : (fun x => Sg (f x)) ≼ Bs) :
+      ComputableInSpaceWithOutput (fun x => g (f x)) encIn encC Bs :=
   (hg.comp hf).weaken (.add (.refl _) hS)
 
 theorem budget_comp_linear {α β γ : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {Bs : α → ℕ} {f : α → β} {g : β → γ}
-    (hg : ComputableInSpace g encB encC fun b => (encB b).length)
-    (hf : ComputableInSpace f encIn encB Bs) :
-    ComputableInSpace (fun x => g (f x)) encIn encC Bs :=
+    (hg : ComputableInSpaceWithOutput g encB encC fun b => (encB b).length)
+    (hf : ComputableInSpaceWithOutput f encIn encB Bs) :
+    ComputableInSpaceWithOutput (fun x => g (f x)) encIn encC Bs :=
   budget_comp hg hf hf.length_le
 
 /-- A multiple of the length of the argument, plus a constant, is linear in it. -/
@@ -72,49 +78,51 @@ theorem linear_succ : (fun b => (encB b).length + 1) ≼ fun b => (encB b).lengt
 /-- **Composition with a function computed in space linear in its argument**: no side condition,
 as the argument is computed within the budget. -/
 theorem budget_comp_lin {f : α → β} {g : β → γ} {Sg : β → ℕ}
-    (hg : ComputableInSpace g encB encC Sg) (hSg : Sg ≼ fun b => (encB b).length)
-    (hf : ComputableInSpace f encIn encB Bs) :
-    ComputableInSpace (fun x => g (f x)) encIn encC Bs :=
+    (hg : ComputableInSpaceWithOutput g encB encC Sg) (hSg : Sg ≼ fun b => (encB b).length)
+    (hf : ComputableInSpaceWithOutput f encIn encB Bs) :
+    ComputableInSpaceWithOutput (fun x => g (f x)) encIn encC Bs :=
   budget_comp_linear (hg.weaken hSg) hf
 
-theorem budget_prod {f : α → β} {g : α → γ} (hf : ComputableInSpace f encIn encB Bs)
-    (hg : ComputableInSpace g encIn encC Bs) :
-    ComputableInSpace (fun x => (f x, g x)) encIn (encProd encB encC) Bs :=
+theorem budget_prod {f : α → β} {g : α → γ} (hf : ComputableInSpaceWithOutput f encIn encB Bs)
+    (hg : ComputableInSpaceWithOutput g encIn encC Bs) :
+    ComputableInSpaceWithOutput (fun x => (f x, g x)) encIn (encProd encB encC) Bs :=
   (hf.prod hg).weaken (.add (.refl _) (.refl _))
 
 /-- A binary operation computed in space linear in its paired arguments, applied to two values
 computed within the budget, stays within the budget. -/
 private theorem budget_binop {f : α → β} {g : α → γ} {op : β × γ → δ} {encD : δ ↪ List Bool}
-    {Sop : β × γ → ℕ} (hop : ComputableInSpace op (encProd encB encC) encD Sop)
+    {Sop : β × γ → ℕ} (hop : ComputableInSpaceWithOutput op (encProd encB encC) encD Sop)
     (hSop : Sop ≼ fun p => (encProd encB encC p).length)
-    (hf : ComputableInSpace f encIn encB Bs)
-    (hg : ComputableInSpace g encIn encC Bs) :
-    ComputableInSpace (fun x => op (f x, g x)) encIn encD Bs :=
+    (hf : ComputableInSpaceWithOutput f encIn encB Bs)
+    (hg : ComputableInSpaceWithOutput g encIn encC Bs) :
+    ComputableInSpaceWithOutput (fun x => op (f x, g x)) encIn encD Bs :=
   budget_comp_lin hop hSop (budget_prod hf hg)
 
-theorem budget_ite {c : α → Bool} {f g : α → β} (hc : ComputableInSpace c encIn encBool Bs)
-    (hf : ComputableInSpace f encIn encB Bs) (hg : ComputableInSpace g encIn encB Bs) :
-    ComputableInSpace (fun x => if c x then f x else g x) encIn encB Bs :=
+theorem budget_ite {c : α → Bool} {f g : α → β}
+    (hc : ComputableInSpaceWithOutput c encIn encBool Bs)
+    (hf : ComputableInSpaceWithOutput f encIn encB Bs)
+      (hg : ComputableInSpaceWithOutput g encIn encB Bs) :
+    ComputableInSpaceWithOutput (fun x => if c x then f x else g x) encIn encB Bs :=
   (hc.ite hf hg).weaken (.add (.refl _) (.ite _ (.refl _) (.refl _)))
 
 /-- A fixed value, within any budget: its machine writes the value without reading the input, so
 no allowance for the length of the input is needed. -/
-theorem budget_const (b : β) : ComputableInSpace (fun _ : α => b) encIn encB Bs :=
+theorem budget_const (b : β) : ComputableInSpaceWithOutput (fun _ : α => b) encIn encB Bs :=
   (constZero b).mono_le fun _ => Nat.zero_le _
 
 theorem budget_finite {f : α → β} [Finite β] (g : β → γ)
-    (hf : ComputableInSpace f encIn encB Bs) :
-    ComputableInSpace (fun x => g (f x)) encIn encC Bs :=
+    (hf : ComputableInSpaceWithOutput f encIn encB Bs) :
+    ComputableInSpaceWithOutput (fun x => g (f x)) encIn encC Bs :=
   budget_comp_linear (of_finite g) hf
 
 /-- **Iterating a step computed in linear space**, a computed number of times, within a budget
 that covers the states. -/
 theorem budget_iterate [Inhabited β] {n : α → ℕ} {init : α → β} {step : β → β} {B : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hinit : ComputableInSpace init encIn encB Bs)
-    (hstep : ComputableInSpace step encB encB fun b => (encB b).length)
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hinit : ComputableInSpaceWithOutput init encIn encB Bs)
+    (hstep : ComputableInSpaceWithOutput step encB encB fun b => (encB b).length)
     (hstate : ∀ x, ∀ k ≤ n x, (encB (step^[k] (init x))).length ≤ B x) (hB : B ≼ Bs) :
-    ComputableInSpace (fun x => step^[n x] (init x)) encIn encB Bs :=
+    ComputableInSpaceWithOutput (fun x => step^[n x] (init x)) encIn encB Bs :=
   (iterate hn hinit hstep hstate hstate).weaken
     ((((BigOLe.refl _).add (.refl _)).add hB).add hB |>.add hn.length_le)
 
@@ -122,80 +130,64 @@ theorem budget_iterate [Inhabited β] {n : α → ℕ} {init : α → β} {step 
 
 /-- Prepending an element to an encoded list in linear space. -/
 theorem cons {ε : Type} (enc : ε ↪ List Bool) :
-    ComputableInSpace (fun p : ε × List ε => p.1 :: p.2) (encProd enc (encList enc))
+    ComputableInSpaceWithOutput (fun p : ε × List ε => p.1 :: p.2) (encProd enc (encList enc))
       (encList enc) fun p => (encProd enc (encList enc) p).length :=
-  of_inO (ComputableInO.of_eq fun _ => rfl)
+  of_inO (ComputableInOWithOutput.of_eq fun _ => rfl)
 
 /-- Appending an element at the end of an encoded list in linear space. -/
 theorem snoc {ε : Type} (enc : ε ↪ List Bool) :
-    ComputableInSpace (fun p : List ε × ε => p.1 ++ [p.2]) (encProd (encList enc) enc)
+    ComputableInSpaceWithOutput (fun p : List ε × ε => p.1 ++ [p.2]) (encProd (encList enc) enc)
       (encList enc) fun p => (encProd (encList enc) enc p).length :=
-  of_inO (((ComputableInO.fst (encList enc) enc).append
-    ((ComputableInO.of_linear (.of_delimit fun _ => rfl)).comp_linear
-      (ComputableInO.snd (encList enc) enc))
+  of_inO (((ComputableInOWithOutput.fst (encList enc) enc).append
+    ((ComputableInOWithOutput.of_linear (.of_delimit fun _ => rfl)).comp_linear
+      (ComputableInOWithOutput.snd (encList enc) enc))
     (enc₂ := encDelimited enc) fun _ => by simp).mono
     (T' := fun p => (encProd (encList enc) enc p).length) 2
     (fun _ => by omega) (fun _ => by omega))
 
 /-- Framing an encoded value in linear space. -/
 theorem delimit {ε : Type} (enc : ε ↪ List Bool) :
-    ComputableInSpace (fun a => Cslib.Encoding.delimit (enc a)) enc encBits
+    ComputableInSpaceWithOutput (fun a => Cslib.Encoding.delimit (enc a)) enc encBits
       fun a => (enc a).length :=
   of_inO (.of_linear (.of_delimit fun _ => rfl))
 
 /-! ### Arithmetic -/
 
-theorem natSucc : ComputableInSpace (· + 1) encNat encNat fun n => (encNat n).length + 1 :=
-  of_inO ComputableInO.natSucc
+theorem natSucc : ComputableInSpaceWithOutput (· + 1) encNat encNat fun n =>
+    (encNat n).length + 1 :=
+  of_inO ComputableInOWithOutput.natSucc
 
-theorem natPred : ComputableInSpace (· - 1) encNat encNat fun n => (encNat n).length + 1 :=
-  of_inO ComputableInO.natPred
+theorem natPred : ComputableInSpaceWithOutput (· - 1) encNat encNat fun n =>
+    (encNat n).length + 1 :=
+  of_inO ComputableInOWithOutput.natPred
 
 theorem natIsZero :
-    ComputableInSpace (fun n => decide (n = 0)) encNat encBool fun n => (encNat n).length :=
-  of_inO ComputableInO.natIsZero
+    ComputableInSpaceWithOutput (fun n => decide (n = 0)) encNat encBool fun n =>
+      (encNat n).length :=
+  of_inO ComputableInOWithOutput.natIsZero
 
 theorem natEq :
-    ComputableInSpace (fun p : ℕ × ℕ => decide (p.1 = p.2)) (encProd encNat encNat) encBool
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => decide (p.1 = p.2))
+      (encProd encNat encNat) encBool
       fun p => (encProd encNat encNat p).length :=
   of_inO (.of_linear ComputableInDegree.natEq)
 
 theorem natLt :
-    ComputableInSpace (fun p : ℕ × ℕ => decide (p.1 < p.2)) (encProd encNat encNat) encBool
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => decide (p.1 < p.2))
+      (encProd encNat encNat) encBool
       fun p => (encProd encNat encNat p).length + 1 :=
-  of_inO ComputableInO.natLt
+  of_inO ComputableInOWithOutput.natLt
 
 /-- **Truncated subtraction.** -/
 theorem natSub :
-    ComputableInSpace (fun p : ℕ × ℕ => p.1 - p.2) (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => p.1 - p.2) (encProd encNat encNat) encNat
       fun p => (encProd encNat encNat p).length :=
   of_inO (.of_linear ComputableInDegree.natSub)
 
 theorem natAdd :
-    ComputableInSpace (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat
       fun p => (encProd encNat encNat p).length + 1 :=
-  of_inO ComputableInO.natAdd
-
-/-- **Dispatching on the element of a fixed list at a computed index**: if `F x` is computed in
-linear space for every `x ∈ d :: l`, and the index is computed in linear space, then so is
-`F (l.getD (i a) d) a`. A finite case distinction, as on the instruction at the current label of
-a program. -/
-theorem dispatch {κ : Type*} (l : List κ) (d : κ) (F : κ → α → β)
-    (hF : ∀ x ∈ d :: l, ComputableInSpace (F x) encIn encB fun a => (encIn a).length) {i : α → ℕ}
-    (hi : ComputableInSpace i encIn encNat fun a => (encIn a).length) :
-    ComputableInSpace (fun a => F (l.getD (i a) d) a) encIn encB
-      fun a => (encIn a).length := by
-  induction l generalizing i with
-  | nil => simpa using hF d List.mem_cons_self
-  | cons x l ih =>
-    have hz : ComputableInSpace (fun a => decide (i a = 0)) encIn encBool
-        fun a => (encIn a).length := budget_comp_lin natIsZero (.refl _) hi
-    have hpred : ComputableInSpace (fun a => i a - 1) encIn encNat
-        fun a => (encIn a).length := budget_comp_lin natPred linear_succ hi
-    refine (budget_ite hz (hF x (List.mem_cons_of_mem d List.mem_cons_self))
-      (ih (fun y hy => hF y (List.mem_cons.mpr ((List.mem_cons.mp hy).imp_right
-        (List.mem_cons_of_mem x)))) hpred)).of_enc_eq fun a => ?_
-    rcases i a with _ | c <;> simp
+  of_inO ComputableInOWithOutput.natAdd
 
 /-- A step of division: subtract the divisor from the remainder and count, while it fits. -/
 def divStep : ℕ × ℕ × ℕ → ℕ × ℕ × ℕ
@@ -231,12 +223,12 @@ theorem iterate_divStep_self (d r : ℕ) : divStep^[r] (d, 0, r) = (d, r / d, r 
   rw [Nat.min_eq_right this, Nat.mod_eq_sub_mul_div]
 
 theorem divStep_inSpace :
-    ComputableInSpace divStep encNat3 encNat3 fun s => (encNat3 s).length + 1 := by
+    ComputableInSpaceWithOutput divStep encNat3 encNat3 fun s => (encNat3 s).length + 1 := by
   have hl : (fun s => (encNat3 s).length) ≼ fun s => (encNat3 s).length + 1 := .of_le fun _ => by
     omega
-  have h₁ : ComputableInSpace (fun s : ℕ × ℕ × ℕ => s.1) encNat3 encNat
+  have h₁ : ComputableInSpaceWithOutput (fun s : ℕ × ℕ × ℕ => s.1) encNat3 encNat
       fun s => (encNat3 s).length + 1 := (fst _ _).weaken hl
-  have h₂₂ : ComputableInSpace (fun s : ℕ × ℕ × ℕ => s.2) encNat3 (encProd encNat encNat)
+  have h₂₂ : ComputableInSpaceWithOutput (fun s : ℕ × ℕ × ℕ => s.2) encNat3 (encProd encNat encNat)
       fun s => (encNat3 s).length + 1 := (snd _ _).weaken hl
   have h₂ := fst' h₂₂
   have h₃ := snd' h₂₂
@@ -247,8 +239,8 @@ theorem divStep_inSpace :
   have hsucc := budget_comp_lin natSucc linear_succ h₂
   have hsub := budget_binop natSub (.refl _) h₃ h₁
   have hnew := budget_prod h₁ (budget_prod hsucc hsub)
-  have hall := budget_ite hc hnew ((ComputableInSpace.of_inO
-    (ComputableInO.of_eq (f := id) fun _ => rfl)).weaken hl)
+  have hall := budget_ite hc hnew ((ComputableInSpaceWithOutput.of_inO
+    (ComputableInOWithOutput.of_eq (f := id) fun _ => rfl)).weaken hl)
   refine hall.of_enc_eq fun ⟨d, q, r⟩ => ?_
   apply congrArg encNat3
   simp only [divStep]
@@ -260,9 +252,9 @@ theorem divStep_inSpace :
 
 /-- **The quotient and the remainder**, `(r / d, r % d)` from `(r, d)`. -/
 theorem natDivMod :
-    ComputableInSpace (fun p : ℕ × ℕ => (p.1 / p.2, p.1 % p.2)) (encProd encNat encNat)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => (p.1 / p.2, p.1 % p.2)) (encProd encNat encNat)
       (encProd encNat encNat) fun p => 16 * ((encProd encNat encNat p).length + 1) := by
-  have hinit : ComputableInSpace (fun p : ℕ × ℕ => (p.2, 0, p.1)) (encProd encNat encNat)
+  have hinit : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => (p.2, 0, p.1)) (encProd encNat encNat)
       encNat3 fun p => 2 * ((encProd encNat encNat p).length + 1) :=
     (budget_prod (snd _ _) (budget_prod (budget_const 0) (fst _ _))).weaken
       (.of_le fun p => by omega)
@@ -284,30 +276,30 @@ theorem natDivMod :
 
 /-- The quotient. -/
 theorem natDiv :
-    ComputableInSpace (fun p : ℕ × ℕ => p.1 / p.2) (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => p.1 / p.2) (encProd encNat encNat) encNat
       fun p => 16 * ((encProd encNat encNat p).length + 1) :=
   fst' natDivMod
 
 /-- The remainder. -/
 theorem natMod :
-    ComputableInSpace (fun p : ℕ × ℕ => p.1 % p.2) (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => p.1 % p.2) (encProd encNat encNat) encNat
       fun p => 16 * ((encProd encNat encNat p).length + 1) :=
   snd' natDivMod
 
 /-- **Multiplication in binary.** -/
 theorem natMul :
-    ComputableInSpace (fun p : ℕ × ℕ => p.1 * p.2) (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => p.1 * p.2) (encProd encNat encNat) encNat
       fun p => 32 * ((encProd encNat encNat p).length + 1) :=
-  (of_inO ComputableInO.natMul).weaken (.of_le fun _ => by omega)
+  (of_inO ComputableInOWithOutput.natMul).weaken (.of_le fun _ => by omega)
 
 /-! ### Lists of naturals -/
 
 /-- **The element at an index**, `l.getD i 0` from `(l, i)`. -/
 theorem getD :
-    ComputableInSpace (fun p : List ℕ × ℕ => p.1.getD p.2 0)
+    ComputableInSpaceWithOutput (fun p : List ℕ × ℕ => p.1.getD p.2 0)
       (encProd (encList encNat) encNat) encNat
       fun p => 8 * ((encProd (encList encNat) encNat p).length + 1) := by
-  have htail : ComputableInSpace List.tail (encList encNat) (encList encNat)
+  have htail : ComputableInSpaceWithOutput List.tail (encList encNat) (encList encNat)
       fun l => (encList encNat l).length :=
     of_inO (.of_linear (ListEncoding.tail encNat))
   have hlen (p : List ℕ × ℕ) (k : ℕ) :
@@ -316,7 +308,7 @@ theorem getD :
   have h := iterate (n := fun p : List ℕ × ℕ => p.2) (snd _ _) (fst _ _) htail
     (Q := fun p => (encList encNat p.1).length) (B := fun p => (encList encNat p.1).length)
     (fun p k _ => hlen p k) (fun p k _ => hlen p k)
-  have hhead : ComputableInSpace (fun l : List ℕ => l.headD 0) (encList encNat) encNat
+  have hhead : ComputableInSpaceWithOutput (fun l : List ℕ => l.headD 0) (encList encNat) encNat
       fun l => (encList encNat l).length :=
     of_inO (.of_linear (ListEncoding.headD 0))
   refine (budget_comp_linear hhead h).mono_le (fun p => ?_) |>.of_enc_eq fun p => ?_
@@ -351,7 +343,7 @@ abbrev encSetState : (ℕ × ℕ) × ℕ × List ℕ ↪ List Bool :=
   encProd (encProd encNat encNat) (encProd encNat (encList encNat))
 
 theorem setStep_inSpace :
-    ComputableInSpace (fun q : ((ℕ × ℕ) × ℕ × List ℕ) × ℕ => setStep q.1 q.2)
+    ComputableInSpaceWithOutput (fun q : ((ℕ × ℕ) × ℕ × List ℕ) × ℕ => setStep q.1 q.2)
       (encProd encSetState encNat) encSetState
       fun q => 4 * ((encProd encSetState encNat q).length + 1) := by
   have hl : (fun q => (encProd encSetState encNat q).length) ≼
@@ -374,10 +366,10 @@ theorem setStep_inSpace :
 
 /-- **Replacing the element at an index**, `l.set i v` from `(l, i, v)`. -/
 theorem set :
-    ComputableInSpace (fun p : List ℕ × ℕ × ℕ => p.1.set p.2.1 p.2.2)
+    ComputableInSpaceWithOutput (fun p : List ℕ × ℕ × ℕ => p.1.set p.2.1 p.2.2)
       (encProd (encList encNat) (encProd encNat encNat)) (encList encNat)
       fun p => 128 * ((encProd (encList encNat) (encProd encNat encNat) p).length + 1) := by
-  have hinit : ComputableInSpace (fun p : List ℕ × ℕ × ℕ => ((p.2.1, p.2.2), 0, []))
+  have hinit : ComputableInSpaceWithOutput (fun p : List ℕ × ℕ × ℕ => ((p.2.1, p.2.2), 0, []))
       (encProd (encList encNat) (encProd encNat encNat)) encSetState
       fun p => 4 * ((encProd (encList encNat) (encProd encNat encNat) p).length + 1) := by
     have hl : (fun p => (encProd (encList encNat) (encProd encNat encNat) p).length) ≼
@@ -434,15 +426,15 @@ theorem iterate_cons (a : ε) (l : List ε) (k : ℕ) :
 multiplies `p.1 + 1` by `(encProd encNat enc p).length + 1` (carrying the encoded-input factor
 `(encProd encNat enc p).length`, rather than just the length of the output list). -/
 theorem replicate [Inhabited ε] :
-    ComputableInSpace (fun p : ℕ × ε => List.replicate p.1 p.2) (encProd encNat enc)
+    ComputableInSpaceWithOutput (fun p : ℕ × ε => List.replicate p.1 p.2) (encProd encNat enc)
       (encList enc) fun p => 64 * ((p.1 + 1) * ((encProd encNat enc p).length + 1)) := by
-  have hcons : ComputableInSpace (fun q : ε × List ε => (q.1, q.1 :: q.2))
+  have hcons : ComputableInSpaceWithOutput (fun q : ε × List ε => (q.1, q.1 :: q.2))
       (encProd enc (encList enc)) (encProd enc (encList enc))
       fun q => 2 * ((encProd enc (encList enc) q).length + 1) := by
     have hl : (fun q => (encProd enc (encList enc) q).length) ≼
         fun q => 2 * ((encProd enc (encList enc) q).length + 1) := .of_le fun _ => by omega
     exact budget_prod ((fst _ _).weaken hl) ((cons enc).weaken hl)
-  have hinit : ComputableInSpace (fun p : ℕ × ε => (p.2, ([] : List ε)))
+  have hinit : ComputableInSpaceWithOutput (fun p : ℕ × ε => (p.2, ([] : List ε)))
       (encProd encNat enc) (encProd enc (encList enc))
       fun p => 2 * ((encProd encNat enc p).length + 1) :=
     (budget_prod (snd _ _) (budget_const [])).weaken (.of_le fun p => by omega)
@@ -469,40 +461,40 @@ theorem replicate [Inhabited ε] :
 
 /-- **The length of a list.** -/
 theorem length :
-    ComputableInSpace (fun l : List ε => l.length) (encList enc) encNat
+    ComputableInSpaceWithOutput (fun l : List ε => l.length) (encList enc) encNat
       fun l => 8 * ((encList enc l).length + 1) := by
   have hl := length_le_length_encList enc
   have hbits := length_encNat_le_self
-  have hstep : ComputableInSpace (fun q : ℕ × ε => q.1 + 1) (encProd encNat enc) encNat
+  have hstep : ComputableInSpaceWithOutput (fun q : ℕ × ε => q.1 + 1) (encProd encNat enc) encNat
       fun q => (encProd encNat enc q).length + 1 :=
     budget_comp_lin natSucc linear_succ ((fst _ _).weaken (.of_le fun _ => by omega))
   have h := foldl (encL := encList enc) (list := fun l : List ε => l) (init := fun _ => 0)
     (step := fun n (_ : ε) => n + 1)
-    (of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)) (const 0) hstep
+    (of_inO (ComputableInOWithOutput.of_eq (f := id) fun _ => rfl)) (const 0) hstep
     (Q := fun l => 3 * (encList enc l).length + 3) (B := fun l => (encList enc l).length)
     (fun l i hi => by
       have h₁ := hbits i
       have h₂ := length_le_encList_of_mem enc (List.getElem_mem hi)
       rw [length_encProd, List.foldl_const, List.length_take, Nat.min_eq_left hi.le,
-        ComputableInO.iterate_succ_eq, zero_add]
+        ComputableInOWithOutput.iterate_succ_eq, zero_add]
       have := hl l
       dsimp only
       omega)
     (fun l i hi => by
       rw [List.foldl_const, List.length_take, Nat.min_eq_left hi,
-        ComputableInO.iterate_succ_eq, zero_add]
+        ComputableInOWithOutput.iterate_succ_eq, zero_add]
       exact (hbits _).trans (hi.trans (hl l)))
   refine h.mono_le (fun l => by omega) |>.of_enc_eq fun l => by
-    rw [List.foldl_const, ComputableInO.iterate_succ_eq, zero_add]
+    rw [List.foldl_const, ComputableInOWithOutput.iterate_succ_eq, zero_add]
 
 /-- **Mapping with a parameter**, within the space of the parameter, of the list, of the mapped list
 and of the largest application. -/
 theorem mapWith {π κ : Type} {encP : π ↪ List Bool} {encK : κ ↪ List Bool} {f : π × ε → κ}
     {Sf : π × ε → ℕ} {par : α → π} {list : α → List ε} {Sp Sl : α → ℕ}
-    (hf : ComputableInSpace f (encProd encP enc) encK Sf)
-    (hpar : ComputableInSpace par encIn encP Sp)
-    (hlist : ComputableInSpace list encIn (encList enc) Sl) :
-    ComputableInSpace (fun x => (list x).map fun a => f (par x, a)) encIn (encList encK)
+    (hf : ComputableInSpaceWithOutput f (encProd encP enc) encK Sf)
+    (hpar : ComputableInSpaceWithOutput par encIn encP Sp)
+    (hlist : ComputableInSpaceWithOutput list encIn (encList enc) Sl) :
+    ComputableInSpaceWithOutput (fun x => (list x).map fun a => f (par x, a)) encIn (encList encK)
       fun x => (encIn x).length + Sp x + Sl x + (encP (par x)).length +
         (encList enc (list x)).length +
         (encList encK ((list x).map fun a => f (par x, a))).length +
@@ -510,7 +502,7 @@ theorem mapWith {π κ : Type} {encP : π ↪ List Bool} {encK : κ ↪ List Boo
   obtain ⟨_, hf⟩ := hf.exists_inO
   obtain ⟨_, hpar⟩ := hpar.exists_inO
   obtain ⟨_, hlist⟩ := hlist.exists_inO
-  exact of_inO (ComputableInO.mapWith hf hpar hlist)
+  exact of_inO (ComputableInOWithOutput.mapWith hf hpar hlist)
 
 end Generic
 
@@ -521,144 +513,171 @@ section BudgetOps
 variable {ε : Type} {enc : ε ↪ List Bool}
 
 /-- Adding an element in front of a list, within the budget. -/
-theorem budget_cons {a : α → ε} {l : α → List ε} (ha : ComputableInSpace a encIn enc Bs)
-    (hl : ComputableInSpace l encIn (encList enc) Bs) :
-    ComputableInSpace (fun x => a x :: l x) encIn (encList enc) Bs :=
+theorem budget_cons {a : α → ε} {l : α → List ε} (ha : ComputableInSpaceWithOutput a encIn enc Bs)
+    (hl : ComputableInSpaceWithOutput l encIn (encList enc) Bs) :
+    ComputableInSpaceWithOutput (fun x => a x :: l x) encIn (encList enc) Bs :=
   budget_binop (cons enc) (.refl _) ha hl
 
 /-- Appending an element at the end of a list, within the budget. -/
-theorem budget_snoc {l : α → List ε} {a : α → ε} (hl : ComputableInSpace l encIn (encList enc) Bs)
-    (ha : ComputableInSpace a encIn enc Bs) :
-    ComputableInSpace (fun x => l x ++ [a x]) encIn (encList enc) Bs :=
+theorem budget_snoc {l : α → List ε} {a : α → ε}
+    (hl : ComputableInSpaceWithOutput l encIn (encList enc) Bs)
+    (ha : ComputableInSpaceWithOutput a encIn enc Bs) :
+    ComputableInSpaceWithOutput (fun x => l x ++ [a x]) encIn (encList enc) Bs :=
   budget_binop (snoc enc) (.refl _) hl ha
 
 /-- The head of a list, within the budget. -/
 theorem budget_headD (d : ε) {l : α → List ε}
-    (hl : ComputableInSpace l encIn (encList enc) Bs) :
-    ComputableInSpace (fun x => (l x).headD d) encIn enc Bs :=
+    (hl : ComputableInSpaceWithOutput l encIn (encList enc) Bs) :
+    ComputableInSpaceWithOutput (fun x => (l x).headD d) encIn enc Bs :=
   budget_comp_linear (of_inO (.of_linear (ListEncoding.headD (enc := encList enc) d))) hl
 
 /-- The tail of a list, within the budget. -/
-theorem budget_tail {l : α → List ε} (hl : ComputableInSpace l encIn (encList enc) Bs) :
-    ComputableInSpace (fun x => (l x).tail) encIn (encList enc) Bs :=
+theorem budget_tail {l : α → List ε} (hl : ComputableInSpaceWithOutput l encIn (encList enc) Bs) :
+    ComputableInSpaceWithOutput (fun x => (l x).tail) encIn (encList enc) Bs :=
   budget_comp_linear (of_inO (.of_linear (ListEncoding.tail (enc₁ := enc)))) hl
 
 /-- Whether a list is empty, within the budget. -/
-theorem budget_isEmpty {l : α → List ε} (hl : ComputableInSpace l encIn (encList enc) Bs) :
-    ComputableInSpace (fun x => (l x).isEmpty) encIn encBool Bs :=
+theorem budget_isEmpty {l : α → List ε}
+    (hl : ComputableInSpaceWithOutput l encIn (encList enc) Bs) :
+    ComputableInSpaceWithOutput (fun x => (l x).isEmpty) encIn encBool Bs :=
   budget_comp_linear (of_inO (.of_linear (ListEncoding.isEmpty (enc₁ := enc)))) hl
 
 /-- The length of a list, within the budget. -/
-theorem budget_length {l : α → List ε} (hl : ComputableInSpace l encIn (encList enc) Bs) :
-    ComputableInSpace (fun x => (l x).length) encIn encNat Bs :=
+theorem budget_length {l : α → List ε} (hl : ComputableInSpaceWithOutput l encIn (encList enc) Bs) :
+    ComputableInSpaceWithOutput (fun x => (l x).length) encIn encNat Bs :=
   budget_comp_lin length (linear_mul 8) hl
 
 /-- Read an indexed binary natural, with zero as the default, within the caller's budget. -/
 theorem budget_getD {l : α → List ℕ} {i : α → ℕ}
-    (hl : ComputableInSpace l encIn (encList encNat) Bs)
-    (hi : ComputableInSpace i encIn encNat Bs) :
-    ComputableInSpace (fun x => (l x).getD (i x) 0) encIn encNat Bs :=
+    (hl : ComputableInSpaceWithOutput l encIn (encList encNat) Bs)
+    (hi : ComputableInSpaceWithOutput i encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => (l x).getD (i x) 0) encIn encNat Bs :=
   budget_binop getD (linear_mul 8) hl hi
 
 /-- Replace an indexed binary natural within the caller's budget. -/
 theorem budget_set {l : α → List ℕ} {i v : α → ℕ}
-    (hl : ComputableInSpace l encIn (encList encNat) Bs)
-    (hi : ComputableInSpace i encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) :
-    ComputableInSpace (fun x => (l x).set (i x) (v x)) encIn (encList encNat) Bs :=
+    (hl : ComputableInSpaceWithOutput l encIn (encList encNat) Bs)
+    (hi : ComputableInSpaceWithOutput i encIn encNat Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => (l x).set (i x) (v x)) encIn (encList encNat) Bs :=
   budget_comp_lin set (linear_mul 128) (budget_prod hl (budget_prod hi hv))
 
 end BudgetOps
 
 /-- The successor, within the budget. -/
-theorem budget_natSucc {a : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs) :
-    ComputableInSpace (fun x => a x + 1) encIn encNat Bs :=
+theorem budget_natSucc {a : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => a x + 1) encIn encNat Bs :=
   budget_comp_lin natSucc linear_succ ha
 
 /-- The predecessor, within the budget. -/
-theorem budget_natPred {a : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs) :
-    ComputableInSpace (fun x => a x - 1) encIn encNat Bs :=
+theorem budget_natPred {a : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => a x - 1) encIn encNat Bs :=
   budget_comp_lin natPred linear_succ ha
 
 /-- The zero test, within the budget. -/
-theorem budget_natIsZero {a : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs) :
-    ComputableInSpace (fun x => decide (a x = 0)) encIn encBool Bs :=
+theorem budget_natIsZero {a : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => decide (a x = 0)) encIn encBool Bs :=
   budget_comp_lin natIsZero (.refl _) ha
 
+/-- **Dispatching within a budget** on the element of a fixed list at a computed index: if
+`F x` is computed within the budget for every `x ∈ d :: l`, and so is the index, then so is
+`F (l.getD (i a) d) a`. A finite case distinction, as on the instruction at the current label of
+a program. -/
+theorem budget_dispatch {κ : Type*} (l : List κ) (d : κ) (F : κ → α → β)
+    (hF : ∀ x ∈ d :: l, ComputableInSpaceWithOutput (F x) encIn encB Bs) {i : α → ℕ}
+    (hi : ComputableInSpaceWithOutput i encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun a => F (l.getD (i a) d) a) encIn encB Bs := by
+  induction l generalizing i with
+  | nil => simpa using hF d List.mem_cons_self
+  | cons x l ih =>
+    refine (budget_ite (budget_natIsZero hi) (hF x (by simp))
+      (ih (fun y hy => hF y (List.mem_cons.mpr ((List.mem_cons.mp hy).imp_right
+        (List.mem_cons_of_mem x)))) (budget_natPred hi))).of_enc_eq fun a => ?_
+    rcases i a with _ | c <;> simp
+
+/-- `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_dispatch` in linear space. -/
+theorem dispatch {κ : Type*} (l : List κ) (d : κ) (F : κ → α → β)
+    (hF : ∀ x ∈ d :: l, ComputableInSpaceWithOutput (F x) encIn encB fun a => (encIn a).length)
+    {i : α → ℕ}
+    (hi : ComputableInSpaceWithOutput i encIn encNat fun a => (encIn a).length) :
+    ComputableInSpaceWithOutput (fun a => F (l.getD (i a) d) a) encIn encB
+      fun a => (encIn a).length :=
+  budget_dispatch l d F hF hi
+
 /-- Equality of numbers, within the budget. -/
-theorem budget_natEq {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => decide (a x = b x)) encIn encBool Bs :=
+theorem budget_natEq {a b : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => decide (a x = b x)) encIn encBool Bs :=
   budget_binop natEq (.refl _) ha hb
 
 /-- The sum, within the budget. -/
-theorem budget_natAdd {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => a x + b x) encIn encNat Bs :=
+theorem budget_natAdd {a b : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => a x + b x) encIn encNat Bs :=
   budget_binop natAdd linear_succ ha hb
 
 /-- The product, within the budget. -/
-theorem budget_natMul {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => a x * b x) encIn encNat Bs :=
+theorem budget_natMul {a b : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => a x * b x) encIn encNat Bs :=
   budget_binop natMul (linear_mul 32) ha hb
 
 /-- The quotient, within the budget. -/
-theorem budget_natDiv {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => a x / b x) encIn encNat Bs :=
+theorem budget_natDiv {a b : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => a x / b x) encIn encNat Bs :=
   budget_binop natDiv (linear_mul 16) ha hb
 
 /-- Truncated subtraction, within the budget. -/
-theorem budget_natSub {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => a x - b x) encIn encNat Bs :=
+theorem budget_natSub {a b : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => a x - b x) encIn encNat Bs :=
   budget_binop natSub (.refl _) ha hb
 
 /-- The remainder, within the budget. -/
-theorem budget_natMod {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => a x % b x) encIn encNat Bs :=
+theorem budget_natMod {a b : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => a x % b x) encIn encNat Bs :=
   budget_binop natMod (linear_mul 16) ha hb
 
 /-- The strict comparison, within the budget. -/
-theorem budget_natLt {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => decide (a x < b x)) encIn encBool Bs :=
+theorem budget_natLt {a b : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => decide (a x < b x)) encIn encBool Bs :=
   budget_binop natLt linear_succ ha hb
 
 /-- A fixed natural power, within the budget. -/
-theorem budget_natPow {a : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
+theorem budget_natPow {a : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
     (d : ℕ) :
-    ComputableInSpace (fun x => a x ^ d) encIn encNat Bs := by
+    ComputableInSpaceWithOutput (fun x => a x ^ d) encIn encNat Bs := by
   induction d with
   | zero => simpa using budget_const (encB := encNat) 1
   | succ d ih => simpa [pow_succ] using budget_natMul ih ha
 
 /-- The remainder modulo a positive constant, as an element of `Fin w`. -/
 theorem budget_finMod {w : ℕ} (hw : 0 < w) {m : α → ℕ}
-    (hm : ComputableInSpace m encIn encNat Bs) :
-    ComputableInSpace (fun x => (⟨m x % w, Nat.mod_lt _ hw⟩ : Fin w)) encIn
+    (hm : ComputableInSpaceWithOutput m encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => (⟨m x % w, Nat.mod_lt _ hw⟩ : Fin w)) encIn
       (Fin.valEmbedding.trans encNat) Bs :=
   (budget_natMod hm (budget_const (encB := encNat) w)).of_enc_eq fun _ => rfl
 
 /-- `some` of a value, within the budget. -/
-theorem budget_optionSome {a : α → β} (ha : ComputableInSpace a encIn encB Bs) :
-    ComputableInSpace (fun x => some (a x)) encIn (encSilentOption encB) Bs :=
+theorem budget_optionSome {a : α → β} (ha : ComputableInSpaceWithOutput a encIn encB Bs) :
+    ComputableInSpaceWithOutput (fun x => some (a x)) encIn (encSilentOption encB) Bs :=
   budget_comp_linear (of_inO (ComputableInDegree.optionSome (enc₁ := encB)).inO_one) ha
 
 /-- The value of an option with a fixed default, within the budget. -/
 theorem budget_optionGetD {o : α → Option β} (d : β)
-    (ho : ComputableInSpace o encIn (encSilentOption encB) Bs) :
-    ComputableInSpace (fun x => (o x).getD d) encIn encB Bs :=
+    (ho : ComputableInSpaceWithOutput o encIn (encSilentOption encB) Bs) :
+    ComputableInSpaceWithOutput (fun x => (o x).getD d) encIn encB Bs :=
   budget_comp_linear (of_inO (ComputableInDegree.getD (enc₁ := encB) d).inO_one) ho
 
 /-- Whether an option holds a value, within the budget. -/
 theorem budget_optionIsSome {o : α → Option β}
-    (ho : ComputableInSpace o encIn (encSilentOption encB) Bs) :
-    ComputableInSpace (fun x => (o x).isSome) encIn encBool Bs :=
+    (ho : ComputableInSpaceWithOutput o encIn (encSilentOption encB) Bs) :
+    ComputableInSpaceWithOutput (fun x => (o x).isSome) encIn encBool Bs :=
   budget_comp_linear (of_inO (ComputableInDegree.isSome encB).inO_one) ho
 
-end ComputableInSpace
+end ComputableInSpaceWithOutput
 
 end Turing.MultiTapeTM

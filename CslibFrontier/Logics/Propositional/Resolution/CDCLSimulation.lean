@@ -18,12 +18,12 @@ Pipatsrisawat and Darwiche showed that conflict-driven clause learning with rest
 learning scheme and unit propagation run to completion p-simulates general resolution
 [PipatsrisawatDarwiche2011, Theorem 1 and Corollary 1]. Here: if `φ` has `n` variables and a
 resolution refutation with `s` lines, then for every `P` that allows an asserting clause at every
-conflict
+conflict above decision level zero
 (`Cslib.Algorithms.Lean.CDCL.IsLearningScheme`) the system `Cslib.Algorithms.Lean.CDCL.EagerStep P`
 has a run of at most `4 n² (n + 2) s + n + 2` steps from `φ` to `fail`
 (`Cslib.Algorithms.Lean.CDCL.relatesWithinSteps_fail_of_refutableInSize`). The run chooses the
 decisions, the restarts and the order of the unit propagations, and learns only clauses that `P`
-allows: a scheme allowing one clause at each conflict, such as first-UIP, fixes what is learned.
+allows. First-UIP fixes the learned clause. A conflict at level zero ends the run.
 
 Sizes count steps. Clauses are lists, so a learned clause may repeat literals, and the number of
 literals of the database is not bounded here. The bound is on the length of the run: the
@@ -505,9 +505,10 @@ private theorem reaches_lines (hP : IsLearningScheme P) {φ : CNF ℕ} {ls : Lis
 
 /-- **CDCL polynomially simulates resolution** [PipatsrisawatDarwiche2011, Theorem 1]: if
 `φ` has `n` variables and a resolution refutation with at most `s` lines, then for every `P` that
-allows an asserting clause at every conflict, some run of eager CDCL learning only clauses allowed
-by `P` reaches `fail` within `4 n² (n + 2) s + n + 2` steps. The bound counts steps: clauses are
-lists that may repeat literals, and their total length is not bounded here. -/
+allows an asserting clause at every conflict above decision level zero, some run of eager CDCL
+learning only clauses allowed by `P` reaches `fail` within `4 n² (n + 2) s + n + 2` steps.
+The bound counts steps. Clauses are lists that may repeat literals, and their total length is
+not bounded here. -/
 theorem relatesWithinSteps_fail_of_refutableInSize (hP : IsLearningScheme P) {φ : CNF ℕ} {s : ℕ}
     (h : φ.RefutableInSize s) :
     RelatesWithinSteps (EagerStep P) (.run [] φ) .fail

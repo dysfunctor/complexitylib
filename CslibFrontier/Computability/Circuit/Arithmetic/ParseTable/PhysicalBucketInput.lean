@@ -28,6 +28,8 @@ ordinary input length convention.
 
 public section
 
+open Cslib.BitString.TapeField
+
 namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.NativeWeightedBucket
 
 open Layers Clock

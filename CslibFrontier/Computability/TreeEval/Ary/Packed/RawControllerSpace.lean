@@ -26,7 +26,7 @@ public section
 
 namespace Cslib.TreeEval.Ary.Packed.RawController
 
-open Turing MultiTapeTM ComputableInSpace Reader
+open Turing MultiTapeTM ComputableInSpaceWithOutput Reader
 
 /-- Runtime scalar parameters for one bank update: field modulus, register width, target register,
 and scalar multiplier. -/
@@ -114,7 +114,7 @@ private theorem length_bankMap (q : BankPar) (l : List ℕ) (j : ℕ) :
 attribute [local fun_prop] addMod_inSpace mulMod_inSpace negMod_inSpace
 
 private theorem bankFoldStep_inSpace :
-    ComputableInSpace (fun a : (BankPar × (ℕ × List ℕ)) × ℕ =>
+    ComputableInSpaceWithOutput (fun a : (BankPar × (ℕ × List ℕ)) × ℕ =>
       bankFoldStep a.1.1 a.1.2 a.2)
       (encProd (encProd encBankPar encBankAcc) encNat) encBankAcc
       (fun a => (encProd (encProd encBankPar encBankAcc) encNat a).length) := by
@@ -127,12 +127,12 @@ private def bankUpdateSpace (q : BankPar × List ℕ) : ℕ :=
     q.2.length * ((encNat q.1.params.modulus).length + 1) + 1
 
 private theorem bankMap_inSpace :
-    ComputableInSpace (fun q : BankPar × List ℕ => q.2.mapIdx (bankCell q.1))
+    ComputableInSpaceWithOutput (fun q : BankPar × List ℕ => q.2.mapIdx (bankCell q.1))
       (encProd encBankPar (encList encNat)) (encList encNat) bankUpdateSpace := by
   let encIn := encProd encBankPar (encList encNat)
   have hpar := fst encBankPar (encList encNat)
   have hlist := snd encBankPar (encList encNat)
-  have hinit : ComputableInSpace (fun _ : BankPar × List ℕ => (0, ([] : List ℕ)))
+  have hinit : ComputableInSpaceWithOutput (fun _ : BankPar × List ℕ => (0, ([] : List ℕ)))
       encIn encBankAcc (fun q => (encIn q).length) := budget_const (0, [])
   have hstate (q : BankPar × List ℕ) (i : ℕ) (hi : i ≤ q.2.length) :
       (encBankAcc ((q.2.take i).foldl (bankFoldStep q.1) (0, []))).length ≤
@@ -158,7 +158,8 @@ private theorem bankMap_inSpace :
     simp only [length_encProd]
     dsimp only [bankUpdateSpace] at hs ⊢
     enc_len at hs ⊢
-  have hfold := ComputableInSpace.foldlWith hpar hlist hinit bankFoldStep_inSpace hspace hstate
+  have hfold :=
+    ComputableInSpaceWithOutput.foldlWith hpar hlist hinit bankFoldStep_inSpace hspace hstate
   refine (snd' hfold).weaken ?_ |>.of_enc_eq ?_
   · refine .of_le_linear 256 256 fun q => ?_
     have hb : (encIn q).length ≤ bankUpdateSpace q := by
@@ -188,7 +189,7 @@ private def paddingStep (p : ℕ) (good : Bool) (v : ℕ) : Bool :=
   good && decide (p ≤ v)
 
 private theorem padding_inSpace :
-    ComputableInSpace (fun q : BankPar × List ℕ =>
+    ComputableInSpaceWithOutput (fun q : BankPar × List ℕ =>
       q.2.all (fun v => decide (q.1.params.modulus ≤ v)))
       (encProd encBankPar (encList encNat)) encBool
       (fun q => (encProd encBankPar (encList encNat) q).length) := by
@@ -196,9 +197,9 @@ private theorem padding_inSpace :
   have hpar := encBankParams_modulus_budget
     (encBankPar_params_budget (fst encBankPar (encList encNat)))
   have hlist := snd encBankPar (encList encNat)
-  have hinit : ComputableInSpace (fun _ : BankPar × List ℕ => true) encIn encBool
+  have hinit : ComputableInSpaceWithOutput (fun _ : BankPar × List ℕ => true) encIn encBool
       (fun q => (encIn q).length) := budget_const true
-  have hstep : ComputableInSpace
+  have hstep : ComputableInSpaceWithOutput
       (fun q : (ℕ × Bool) × ℕ => paddingStep q.1.1 q.1.2 q.2)
       (encProd (encProd encNat encBool) encNat) encBool
       (fun q => (encProd (encProd encNat encBool) encNat q).length) := by space [paddingStep]
@@ -217,7 +218,7 @@ private theorem padding_inSpace :
     enc_len [List.length_singleton]
   have hstate (q : BankPar × List ℕ) (i : ℕ) (hi : i ≤ q.2.length) :
       (encBool ((q.2.take i).foldl (paddingStep q.1.params.modulus) true)).length ≤ 1 := by simp
-  have hfold := ComputableInSpace.foldlWith hpar hlist hinit hstep hspace hstate
+  have hfold := ComputableInSpaceWithOutput.foldlWith hpar hlist hinit hstep hspace hstate
   refine hfold.weaken ?_ |>.of_enc_eq ?_
   · refine .of_le_linear 32 32 fun q => ?_
     have hb := hp q
@@ -233,7 +234,8 @@ private def checkedBankMap (q : BankPar × List ℕ) : List ℕ :=
   if q.2.all (fun v => decide (q.1.params.modulus ≤ v)) then q.2.mapIdx (bankCell q.1) else q.2
 
 private theorem checkedBankMap_inSpace :
-    ComputableInSpace checkedBankMap (encProd encBankPar (encList encNat)) (encList encNat)
+    ComputableInSpaceWithOutput checkedBankMap (encProd encBankPar (encList encNat))
+      (encList encNat)
       (fun q => (encProd encBankPar (encList encNat) q).length) := by
   have h := padding_inSpace.ite bankMap_inSpace (snd encBankPar (encList encNat))
   refine h.weaken ?_ |>.of_enc_eq fun _ => rfl
@@ -318,10 +320,11 @@ private theorem mapIdx_bankCell (q : BankPar) (bank : List ℕ) :
 
 /-- Scaling uses native space linear in the encoded arguments, including small zero cells. -/
 theorem checkedScaleBank_inSpace :
-    ComputableInSpace checkedScaleBank encBankArgs (encList encNat)
+    ComputableInSpaceWithOutput checkedScaleBank encBankArgs (encList encNat)
       (fun q => (encBankArgs q).length) := by
   refine (budget_comp_linear checkedBankMap_inSpace
-    (by space : ComputableInSpace (fun q : BankArgs => (⟨q.params, [], false, false⟩, q.bank))
+    (by space :
+      ComputableInSpaceWithOutput (fun q : BankArgs => (⟨q.params, [], false, false⟩, q.bank))
       encBankArgs (encProd encBankPar (encList encNat))
       (fun q => (encBankArgs q).length))).of_enc_eq ?_
   rintro ⟨⟨p, r, t, a⟩, bank⟩
@@ -329,14 +332,14 @@ theorem checkedScaleBank_inSpace :
     simp [checkedBankMap, mapIdx_bankCell, checkedScaleBank, hpad, hp, mapIdx_identity, scaleBank]
 
 private theorem vectorBank_inSpace (subtract : Bool) :
-    ComputableInSpace (fun q : VectorBankArgs =>
+    ComputableInSpaceWithOutput (fun q : VectorBankArgs =>
       checkedBankMap (⟨q.params, q.values, true, subtract⟩, q.bank))
       encVectorBankArgs (encList encNat) (fun q => (encVectorBankArgs q).length) :=
   budget_comp_linear checkedBankMap_inSpace (by space)
 
 /-- Adding a returned vector has a uniform native linear-space certificate. -/
 theorem checkedAddBank_inSpace :
-    ComputableInSpace checkedAddBank encVectorBankArgs (encList encNat)
+    ComputableInSpaceWithOutput checkedAddBank encVectorBankArgs (encList encNat)
       (fun q => (encVectorBankArgs q).length) := by
   refine (vectorBank_inSpace false).of_enc_eq ?_
   rintro ⟨⟨p, r, t, c⟩, values, bank⟩
@@ -345,7 +348,7 @@ theorem checkedAddBank_inSpace :
 
 /-- Subtracting returned gate values has a uniform native linear-space certificate. -/
 theorem checkedSubBank_inSpace :
-    ComputableInSpace checkedSubBank encVectorBankArgs (encList encNat)
+    ComputableInSpaceWithOutput checkedSubBank encVectorBankArgs (encList encNat)
       (fun q => (encVectorBankArgs q).length) := by
   refine (vectorBank_inSpace true).of_enc_eq ?_
   rintro ⟨⟨p, r, t, c⟩, values, bank⟩
@@ -378,11 +381,12 @@ theorem checkedSubBank_eq (p d r t c : ℕ) (values bank : List ℕ)
 
 /-- The per-cell padding check is itself uniformly native in the binary modulus and bank. -/
 theorem bankPadding_inSpace :
-    ComputableInSpace (fun q : ℕ × List ℕ => q.2.all (fun v => decide (q.1 ≤ v)))
+    ComputableInSpaceWithOutput (fun q : ℕ × List ℕ => q.2.all (fun v => decide (q.1 ≤ v)))
       (encProd encNat (encList encNat)) encBool
       (fun q => (encProd encNat (encList encNat) q).length) :=
   (budget_comp_linear padding_inSpace
-    (by space : ComputableInSpace (fun q : ℕ × List ℕ => (⟨⟨q.1, 0, 0, 0⟩, [], false, false⟩, q.2))
+    (by space :
+      ComputableInSpaceWithOutput (fun q : ℕ × List ℕ => (⟨⟨q.1, 0, 0, 0⟩, [], false, false⟩, q.2))
       (encProd encNat (encList encNat)) (encProd encBankPar (encList encNat))
       (fun q => (encProd encNat (encList encNat) q).length))).of_enc_eq fun _ => rfl
 

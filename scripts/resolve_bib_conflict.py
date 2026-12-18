@@ -42,18 +42,14 @@ import os
 import pathlib
 import subprocess
 import sys
-import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+from merge_driver import Refusal, pick, write_atomic  # noqa: E402
 
 BIB = "references.bib"
 # Git's defaults, pinned so that local configuration cannot change which conflicts are reported.
 MERGE_CONFIG = ("merge.renames=true", "merge.directoryRenames=conflict", "merge.renormalize=false")
-
-
-class Refusal(Exception):
-    """The entry merge cannot decide; a person must resolve the conflict."""
 
 
 def split_entries(text: str, side: str) -> tuple[str, dict[str, str]]:
@@ -67,15 +63,6 @@ def split_entries(text: str, side: str) -> tuple[str, dict[str, str]]:
     keys = [m.group(1).casefold() for m in BIB_KEY_RE.finditer(text)]
     blocks = {key: text[a:b].rstrip() for key, a, b in zip(keys, starts, starts[1:])}
     return text[:starts[0]], blocks
-
-
-def pick(label: str, base: str | None, ours: str | None, theirs: str | None) -> str | None:
-    """Three-way choice for one block: a one-sided change wins; identical changes agree."""
-    if ours == theirs or theirs == base:
-        return ours
-    if ours == base:
-        return theirs
-    raise Refusal(f"both sides changed {label} differently")
 
 
 def merge_bib(base: str, ours: str, theirs: str) -> str:
@@ -108,15 +95,7 @@ def driver(base_path: str, ours_path: str, theirs_path: str) -> int:
         texts = [pathlib.Path(p).read_bytes().decode("utf-8")
                  for p in (base_path, ours_path, theirs_path)]
         merged = merge_bib(*texts).encode("utf-8")
-        ours = pathlib.Path(ours_path).resolve()
-        fd, tmp = tempfile.mkstemp(dir=ours.parent, prefix=f".{ours.name}.")
-        try:
-            with os.fdopen(fd, "wb") as out:
-                out.write(merged)
-            os.replace(tmp, ours)
-        except BaseException:
-            pathlib.Path(tmp).unlink(missing_ok=True)
-            raise
+        write_atomic(ours_path, merged)
         return 0
     except Exception as err:  # noqa: BLE001 - every failure falls back to a text merge
         print(f"resolve_bib_conflict: {err}; falling back to a text merge", file=sys.stderr)

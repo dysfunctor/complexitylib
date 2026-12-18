@@ -357,7 +357,7 @@ exact encoded words of `encProd (encList encBool) (encProd encNat (encProd encNa
 enc_structure encClaim : Claim where
   input : (encList encBool), steps : encNat, wire : encNat, value : encBool
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 /-- The encoding of a claim grows with the wire. -/
 theorem length_encClaim_mono {x : List Bool} {T w w' : ℕ} {v v' : Bool} (h : w ≤ w') :
@@ -371,15 +371,16 @@ variable (tm)
 
 /-- The gate of the wire of a claim is computed within linear space in the encoded claim. -/
 theorem gate_inSpace :
-    ComputableInSpace (Claim.gate tm) encClaim encGate fun c : Claim => (encClaim c).length :=
+    ComputableInSpaceWithOutput (Claim.gate tm) encClaim encGate fun c : Claim =>
+      (encClaim c).length :=
   gateCode_inSpace tm (by space) (by space) (by space)
 
 /-- The claim after a move is computed within linear space in the encoded claim. -/
 theorem next_inSpace (b : Bool) :
-    ComputableInSpace (fun c => Claim.next tm c b) encClaim encClaim
+    ComputableInSpaceWithOutput (fun c => Claim.next tm c b) encClaim encClaim
       fun c : Claim => (encClaim c).length := by
   have := gate_inSpace tm
-  have : ComputableInSpace (fun c : Claim => (Claim.gate tm c).2.reverse) encClaim
+  have : ComputableInSpaceWithOutput (fun c : Claim => (Claim.gate tm c).2.reverse) encClaim
       (encList encNat) fun c => (encClaim c).length :=
     budget_comp_linear (listReverse encNat) (snd' (gate_inSpace tm))
   cases b <;> dsimp only [Claim.next, Bool.false_eq_true, ↓reduceIte] <;> space
@@ -429,11 +430,11 @@ theorem position_eq_ite (c : Claim) : position tm encC c =
 
 /-- The position of a claim is computed within linear space in the encoded claim. -/
 theorem position_inSpace :
-    ComputableInSpace (position tm encClaim) encClaim encBits
+    ComputableInSpaceWithOutput (position tm encClaim) encClaim encBits
       fun c : Claim => (encClaim c).length := by
-  have : ComputableInSpace (fun c : Claim => (Claim.gate tm c).1) encClaim (encFinite Op)
+  have : ComputableInSpaceWithOutput (fun c : Claim => (Claim.gate tm c).1) encClaim (encFinite Op)
       fun c => (encClaim c).length := budget_finite id (fst' (gate_inSpace tm))
-  have hq : ComputableInSpace
+  have hq : ComputableInSpaceWithOutput
       (fun c : Claim => (decide (c.wire < c.input.length), (c.input.drop c.wire).headD false,
         (Claim.gate tm c).1, c.value)) encClaim
       (encProd encBool (encProd encBool (encProd (encFinite Op) encBool)))
@@ -441,7 +442,7 @@ theorem position_inSpace :
     space
   have hplayer := budget_finite (encC := encBits)
     (fun q : Op × Bool => [playerOf q, false]) hq.snd'.snd'
-  have hid : ComputableInSpace (fun c : Claim => encClaim c) encClaim encBits
+  have hid : ComputableInSpaceWithOutput (fun c : Claim => encClaim c) encClaim encBits
       fun c : Claim => (encClaim c).length := (budget_id (.refl _)).of_enc_eq fun _ => rfl
   have hcons := (budget_bitsAppend hplayer hid).of_enc_eq
     (g := fun c => Claim.player tm c :: false :: encClaim c)
@@ -469,7 +470,7 @@ noncomputable def step : Pos → List Bool :=
 
 /-- The update on typed positions is computed within linear space in the encoded position. -/
 theorem step_inSpace :
-    ComputableInSpace (step tm) encPos encBits fun p => (encPos p).length := by
+    ComputableInSpaceWithOutput (step tm) encPos encBits fun p => (encPos p).length := by
   have := position_inSpace tm
   have := next_inSpace tm false
   have := next_inSpace tm true

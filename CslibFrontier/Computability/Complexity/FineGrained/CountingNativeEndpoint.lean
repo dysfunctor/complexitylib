@@ -214,12 +214,12 @@ private theorem dense_spec {k : ℕ} {count : Input → ℕ}
 /-- Construct the common allowance needed by the dense-counting bridge after charging
 preparation and transferring the independent workspace bound to `encCNF`. -/
 private theorem exists_common_dense_resources {count : Input → ℕ} {T S : Input → ℕ}
-    (hcount : ComputableInO count encInput encNat T S) {A c e a b : ℕ}
+    (hcount : ComputableInOWithOutput count encInput encNat T S) {A c e a b : ℕ}
     (hT : ∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent x.1) *
       (((encInput x).length : ℝ) + 1) ^ e) + c)
     (hS : ∀ x, S x ≤ a * ((encInput x).length + 1) ^ b) :
     ∃ t : CNF ℕ → ℕ, ∃ C E : ℕ,
-      ComputableInO (fun φ => count (declareInput φ)) encCNF encNat t t ∧
+      ComputableInOWithOutput (fun φ => count (declareInput φ)) encCNF encNat t t ∧
       ∀ φ, (t φ : ℝ) ≤ C * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale φ.numVars) *
         (((encCNF φ).length : ℝ) + 1) ^ E) + C := by
   obtain ⟨d, _, hp⟩ := computableInPolyTime_declareInput.exists_degree
@@ -274,7 +274,7 @@ private theorem exists_common_dense_resources {count : Input → ℕ} {T S : Inp
       show (0 : ℝ) ≤ c * 3 ^ e by positivity]
 
 private theorem KSAT_of_declared_contract {k : ℕ} {count : Input → ℕ} {T S : Input → ℕ}
-    (hcount : ComputableInO count encInput encNat T S)
+    (hcount : ComputableInOWithOutput count encInput encNat T S)
     (hspec : ∀ x, count x = if validDeclaredInput k x.1 x.2 then
       x.2.modelCountOn (Finset.range x.1) else 0) {A c e a b : ℕ}
     (hT : ∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent x.1) *
@@ -300,7 +300,7 @@ before the input; time uses the Theorem 1.1 arbitrary-density exponent `sharpCou
 and workspace is polynomial in the original external encoded input length. -/
 public theorem exists_declaredCounter (k : ℕ) :
     ∃ (count : ℕ × CNF ℕ → ℕ) (T S : ℕ × CNF ℕ → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encProd encUnary encCNF) encNat T S ∧
+      ComputableInOWithOutput count (encProd encUnary encCNF) encNat T S ∧
       (∀ x, count x = if validDeclaredInput k x.1 x.2 then
         x.2.modelCountOn (Finset.range x.1) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent x.1) *
@@ -314,7 +314,7 @@ public theorem exists_declaredCounter (k : ℕ) :
   obtain ⟨dSh, _, hSh⟩ := computableInPolyTime_padShift.exists_degree
   obtain ⟨dSr, _, hSr⟩ := ComputableInPolyTime.binary_shiftRight.exists_degree
   have hite := hV.inO.ite (hSr.inO.comp ((hcomp11.comp hP.inO).prod hSh.inO))
-    (ComputableInO.const (encIn := encInput) 0)
+    (ComputableInOWithOutput.const (encIn := encInput) 0)
   let E := max (max (max (max dV dP) dSh) (max dSr e)) 1
   let B := max (max (max (max dV dP) dSh) (max dSr b)) 1
   let M := ⌈(2 : ℝ) ^ ((C : ℝ) * sharpCountingExponent 20)⌉₊
@@ -390,7 +390,7 @@ public theorem not_SETH : ¬SETH :=
 /-- Concrete small-size (`n < 20`), valid, invalid-support, and wide-clause witnesses for
 `exists_declaredCounter 2`, exercising the padding and validity guard. -/
 private example :
-    ∃ count T S, ComputableInO count (encProd encUnary encCNF) encNat T S ∧
+    ∃ count T S, ComputableInOWithOutput count (encProd encUnary encCNF) encNat T S ∧
       count (0, []) = 1 ∧ count (3, []) = 8 ∧ count (3, [[]]) = 0 ∧
       count (3, [[(3, true)]]) = 0 ∧
       count (3, [[(0, true), (1, true), (2, true)]]) = 0 ∧

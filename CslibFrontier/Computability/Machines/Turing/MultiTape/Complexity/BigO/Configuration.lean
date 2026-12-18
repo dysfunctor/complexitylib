@@ -22,32 +22,35 @@ import Mathlib.Tactic.Linarith
 
 The tape and configuration operations used by the step test of views
 (`Turing.MultiTapeNTM.viewStepB`) are certified with explicit asymptotic bounds
-(`Turing.MultiTapeTM.ComputableInO`). Stack and tape operations, field access, output
+(`Turing.MultiTapeTM.ComputableInOWithOutput`). Stack and tape operations, field access, output
 summaries and work-tape steps are linear in the encoded configuration; only the clamped move
 of the unary input head compares two unary numbers and costs quadratic time. Every operation
 uses linear space.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.stackTape_head`, `.stackTape_tail`, `.stackTape_cons`,
+* `Turing.MultiTapeTM.ComputableInOWithOutput.stackTape_head`, `.stackTape_tail`, `.stackTape_cons`,
   `.biTape_mk`, `.biTape_moveLeft`, `.biTape_moveRight`, `.biTape_step`: linear tape operations.
-* `Turing.MultiTapeTM.ComputableInO.finiteCfg_mk` and the field projections
+* `Turing.MultiTapeTM.ComputableInOWithOutput.finiteCfg_mk` and the field projections
   `.finiteCfg_input`, `.finiteCfg_state`, `.finiteCfg_inputPos`, `.finiteCfg_workTapes`,
   `.finiteCfg_output`.
-* `Turing.MultiTapeTM.ComputableInO.outputClass`, `.finiteCfg_summarizeOutput`: linear output
+* `Turing.MultiTapeTM.ComputableInOWithOutput.outputClass`, `.finiteCfg_summarizeOutput`: linear
+  output
   summaries.
-* `Turing.MultiTapeTM.ComputableInO.finiteCfg_step`: a fixed native action, within quadratic
+* `Turing.MultiTapeTM.ComputableInOWithOutput.finiteCfg_step`: a fixed native action, within
+  quadratic
   time and linear space.
-* `Turing.MultiTapeTM.ComputableInO.finiteCfg_step_summarizeOutput`: a step followed by the
+* `Turing.MultiTapeTM.ComputableInOWithOutput.finiteCfg_step_summarizeOutput`: a step followed by
+  the
   output summary, within quadratic time and linear space.
-* `Turing.MultiTapeTM.ComputableInO.finiteCfg_inputSymbol`, `.finiteCfg_workTapeSymbols`,
+* `Turing.MultiTapeTM.ComputableInOWithOutput.finiteCfg_inputSymbol`, `.finiteCfg_workTapeSymbols`,
   `.finiteCfg_key`: the observations selecting the transitions of a view, in linear time and
   space.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 open Cslib.Turing MultiTapeMachine
 
@@ -57,14 +60,14 @@ variable {Symbol α : Type} {input : α ↪ List Bool} {enc : Symbol ↪ List Bo
   {T₁ S₁ T₂ S₂ T₃ S₃ : α → ℕ}
 
 private theorem stackTape_toList (enc : Symbol ↪ List Bool) :
-    ComputableInO StackTape.toList (encStackTape enc) (encList (encSilentOption enc))
+    ComputableInOWithOutput StackTape.toList (encStackTape enc) (encList (encSilentOption enc))
       (fun tape => (encStackTape enc tape).length)
       (fun tape => (encStackTape enc tape).length) :=
   of_eq fun _ => rfl
 
 /-- The head of a stack, with a blank default, in linear time and space. -/
 theorem stackTape_head (enc : Symbol ↪ List Bool) :
-    ComputableInO StackTape.head (encStackTape enc) (encSilentOption enc)
+    ComputableInOWithOutput StackTape.head (encStackTape enc) (encSilentOption enc)
       (fun tape => (encStackTape enc tape).length)
       (fun tape => (encStackTape enc tape).length) :=
   ((headD' (enc := encSilentOption enc) none).comp_linear (stackTape_toList enc)).of_enc_eq
@@ -72,14 +75,14 @@ theorem stackTape_head (enc : Symbol ↪ List Bool) :
 
 /-- Removing the head of a stack, in linear time and space. -/
 theorem stackTape_tail (enc : Symbol ↪ List Bool) :
-    ComputableInO StackTape.tail (encStackTape enc) (encStackTape enc)
+    ComputableInOWithOutput StackTape.tail (encStackTape enc) (encStackTape enc)
       (fun tape => (encStackTape enc tape).length)
       (fun tape => (encStackTape enc tape).length) :=
   ((tail' (enc := encSilentOption enc)).comp_linear (stackTape_toList enc)).of_enc_eq fun tape => by
     simp only [Function.comp_def, encStackTape_apply, StackTape.tail_toList]
 
 private theorem stackTape_cons_pair (enc : Symbol ↪ List Bool) :
-    ComputableInO (fun p : Option Symbol × StackTape Symbol => StackTape.cons p.1 p.2)
+    ComputableInOWithOutput (fun p : Option Symbol × StackTape Symbol => StackTape.cons p.1 p.2)
       (encProd (encSilentOption enc) (encStackTape enc)) (encStackTape enc)
       (fun p => (encProd (encSilentOption enc) (encStackTape enc) p).length)
       (fun p => (encProd (encSilentOption enc) (encStackTape enc) p).length) := by
@@ -95,14 +98,14 @@ private theorem stackTape_cons_pair (enc : Symbol ↪ List Bool) :
 
 /-- Prepend a computed cell to a computed stack, retaining its omission of trailing blanks. -/
 theorem stackTape_cons {symbol : α → Option Symbol} {tape : α → StackTape Symbol}
-    (hsymbol : ComputableInO symbol input (encSilentOption enc) T₁ S₁)
-    (htape : ComputableInO tape input (encStackTape enc) T₂ S₂) :
-    ComputableInO (fun a => StackTape.cons (symbol a) (tape a)) input (encStackTape enc)
+    (hsymbol : ComputableInOWithOutput symbol input (encSilentOption enc) T₁ S₁)
+    (htape : ComputableInOWithOutput tape input (encStackTape enc) T₂ S₂) :
+    ComputableInOWithOutput (fun a => StackTape.cons (symbol a) (tape a)) input (encStackTape enc)
       (fun a => T₁ a + T₂ a) (fun a => S₁ a + S₂ a) :=
   (stackTape_cons_pair enc).comp_linear (hsymbol.prod htape)
 
 private theorem biTape_parts (enc : Symbol ↪ List Bool) :
-    ComputableInO (fun tape : BiTape Symbol => (tape.head, tape.left, tape.right))
+    ComputableInOWithOutput (fun tape : BiTape Symbol => (tape.head, tape.left, tape.right))
       (encBiTape enc) (encProd (encSilentOption enc) (encProd (encStackTape enc)
         (encStackTape enc)))
       (fun tape => (encBiTape enc tape).length) (fun tape => (encBiTape enc tape).length) :=
@@ -110,34 +113,34 @@ private theorem biTape_parts (enc : Symbol ↪ List Bool) :
 
 /-- Assemble a tape from its computed head and two sides. -/
 theorem biTape_mk {head : α → Option Symbol} {left right : α → StackTape Symbol}
-    (hhead : ComputableInO head input (encSilentOption enc) T₁ S₁)
-    (hleft : ComputableInO left input (encStackTape enc) T₂ S₂)
-    (hright : ComputableInO right input (encStackTape enc) T₃ S₃) :
-    ComputableInO (fun a => BiTape.mk (head a) (left a) (right a)) input (encBiTape enc)
+    (hhead : ComputableInOWithOutput head input (encSilentOption enc) T₁ S₁)
+    (hleft : ComputableInOWithOutput left input (encStackTape enc) T₂ S₂)
+    (hright : ComputableInOWithOutput right input (encStackTape enc) T₃ S₃) :
+    ComputableInOWithOutput (fun a => BiTape.mk (head a) (left a) (right a)) input (encBiTape enc)
       (fun a => T₁ a + (T₂ a + T₃ a)) (fun a => S₁ a + (S₂ a + S₃ a)) :=
   (hhead.prod (hleft.prod hright)).of_enc_eq fun _ => rfl
 
 /-- Read the current cell of a tape. -/
 theorem biTape_head (enc : Symbol ↪ List Bool) :
-    ComputableInO BiTape.head (encBiTape enc) (encSilentOption enc)
+    ComputableInOWithOutput BiTape.head (encBiTape enc) (encSilentOption enc)
       (fun tape => (encBiTape enc tape).length) (fun tape => (encBiTape enc tape).length) :=
   (biTape_parts enc).fst'
 
 /-- Extract the stored left side of a tape. -/
 theorem biTape_left (enc : Symbol ↪ List Bool) :
-    ComputableInO BiTape.left (encBiTape enc) (encStackTape enc)
+    ComputableInOWithOutput BiTape.left (encBiTape enc) (encStackTape enc)
       (fun tape => (encBiTape enc tape).length) (fun tape => (encBiTape enc tape).length) :=
   (biTape_parts enc).snd'.fst'
 
 /-- Extract the stored right side of a tape. -/
 theorem biTape_right (enc : Symbol ↪ List Bool) :
-    ComputableInO BiTape.right (encBiTape enc) (encStackTape enc)
+    ComputableInOWithOutput BiTape.right (encBiTape enc) (encStackTape enc)
       (fun tape => (encBiTape enc tape).length) (fun tape => (encBiTape enc tape).length) :=
   (biTape_parts enc).snd'.snd'
 
 /-- Move the head left by the stack operations, in linear time and space. -/
 theorem biTape_moveLeft (enc : Symbol ↪ List Bool) :
-    ComputableInO BiTape.moveLeft (encBiTape enc) (encBiTape enc)
+    ComputableInOWithOutput BiTape.moveLeft (encBiTape enc) (encBiTape enc)
       (fun tape => (encBiTape enc tape).length) (fun tape => (encBiTape enc tape).length) :=
   (biTape_mk ((stackTape_head enc).comp_linear (biTape_left enc))
     ((stackTape_tail enc).comp_linear (biTape_left enc))
@@ -146,7 +149,7 @@ theorem biTape_moveLeft (enc : Symbol ↪ List Bool) :
 
 /-- Move the head right by the stack operations, in linear time and space. -/
 theorem biTape_moveRight (enc : Symbol ↪ List Bool) :
-    ComputableInO BiTape.moveRight (encBiTape enc) (encBiTape enc)
+    ComputableInOWithOutput BiTape.moveRight (encBiTape enc) (encBiTape enc)
       (fun tape => (encBiTape enc tape).length) (fun tape => (encBiTape enc tape).length) :=
   (biTape_mk ((stackTape_head enc).comp_linear (biTape_right enc))
     (stackTape_cons (biTape_head enc) (biTape_left enc))
@@ -155,10 +158,11 @@ theorem biTape_moveRight (enc : Symbol ↪ List Bool) :
 
 /-- Execute a fixed native tape action, in linear time and space. -/
 theorem biTape_step (enc : Symbol ↪ List Bool) (action : Option (Option Symbol) × SignType) :
-    ComputableInO (fun tape : BiTape Symbol => tape.step action) (encBiTape enc) (encBiTape enc)
+    ComputableInOWithOutput (fun tape : BiTape Symbol => tape.step action) (encBiTape enc)
+      (encBiTape enc)
       (fun tape => (encBiTape enc tape).length) (fun tape => (encBiTape enc tape).length) := by
   rcases action with ⟨write, move⟩
-  have hwritten : ComputableInO (fun tape : BiTape Symbol => write.elim tape tape.write)
+  have hwritten : ComputableInOWithOutput (fun tape : BiTape Symbol => write.elim tape tape.write)
       (encBiTape enc) (encBiTape enc)
       (fun tape => (encBiTape enc tape).length) (fun tape => (encBiTape enc tape).length) :=
     match write with
@@ -174,7 +178,7 @@ end Tape
 
 /-- The output summary on raw words, in linear time and space. -/
 theorem outputClass :
-    ComputableInO MultiTapeNTM.outputClass encBits encBits
+    ComputableInOWithOutput MultiTapeNTM.outputClass encBits encBits
       (fun word => (encBits word).length) (fun word => (encBits word).length) := by
   have heq (word : List Bool) : MultiTapeNTM.outputClass word = if word.isEmpty then [] else
       if word.tail.isEmpty && word.headD false then [true] else [false] := by
@@ -194,18 +198,18 @@ variable {k : ℕ} {State α : Type} [Finite State] {input : α ↪ List Bool}
 theorem finiteCfg_mk {word : α → List Bool} {state : α → Option State}
     {position : ∀ a, Fin ((word a).length + 2)} {work : α → Fin k → BiTape Bool}
     {output : α → List Bool} {T₁ S₁ T₂ S₂ T₃ S₃ T₄ S₄ T₅ S₅ : α → ℕ}
-    (hword : ComputableInO word input encBits T₁ S₁)
-    (hstate : ComputableInO state input (encFinite (Option State)) T₂ S₂)
-    (hposition : ComputableInO (fun a => (position a).val) input encUnary T₃ S₃)
-    (hwork : ComputableInO work input (encPi (encBiTape encBool)) T₄ S₄)
-    (houtput : ComputableInO output input encBits T₅ S₅) :
-    ComputableInO (fun a =>
+    (hword : ComputableInOWithOutput word input encBits T₁ S₁)
+    (hstate : ComputableInOWithOutput state input (encFinite (Option State)) T₂ S₂)
+    (hposition : ComputableInOWithOutput (fun a => (position a).val) input encUnary T₃ S₃)
+    (hwork : ComputableInOWithOutput work input (encPi (encBiTape encBool)) T₄ S₄)
+    (houtput : ComputableInOWithOutput output input encBits T₅ S₅) :
+    ComputableInOWithOutput (fun a =>
       (⟨word a, state a, position a, work a, output a⟩ : FiniteCfg k Bool State))
       input encFiniteCfg (fun a => T₁ a + (T₂ a + (T₃ a + (T₄ a + T₅ a))))
       (fun a => S₁ a + (S₂ a + (S₃ a + (S₄ a + S₅ a)))) :=
   (hword.prod (hstate.prod (hposition.prod (hwork.prod houtput)))).of_enc_eq fun _ => rfl
 
-private theorem finiteCfg_parts : ComputableInO
+private theorem finiteCfg_parts : ComputableInOWithOutput
     (fun cfg : FiniteCfg k Bool State =>
       (cfg.input, cfg.state, cfg.inputPos.val, cfg.workTapes, cfg.output)) encFiniteCfg
     (encProd encBits (encProd (encFinite (Option State))
@@ -214,31 +218,32 @@ private theorem finiteCfg_parts : ComputableInO
   of_eq fun _ => rfl
 
 /-- Read the stored input word of a configuration. -/
-theorem finiteCfg_input : ComputableInO (FiniteCfg.input (k := k) (State := State))
+theorem finiteCfg_input : ComputableInOWithOutput (FiniteCfg.input (k := k) (State := State))
     encFiniteCfg encBits (fun cfg => (encFiniteCfg cfg).length)
     (fun cfg => (encFiniteCfg cfg).length) :=
   finiteCfg_parts.fst'
 
 /-- Read the finite control of a configuration. -/
-theorem finiteCfg_state : ComputableInO (FiniteCfg.state (k := k) (State := State))
+theorem finiteCfg_state : ComputableInOWithOutput (FiniteCfg.state (k := k) (State := State))
     encFiniteCfg (encFinite (Option State)) (fun cfg => (encFiniteCfg cfg).length)
     (fun cfg => (encFiniteCfg cfg).length) :=
   finiteCfg_parts.snd'.fst'
 
 /-- Read the unary input-head position of a configuration. -/
-theorem finiteCfg_inputPos : ComputableInO
+theorem finiteCfg_inputPos : ComputableInOWithOutput
     (fun cfg : FiniteCfg k Bool State => cfg.inputPos.val) encFiniteCfg encUnary
     (fun cfg => (encFiniteCfg cfg).length) (fun cfg => (encFiniteCfg cfg).length) :=
   finiteCfg_parts.snd'.snd'.fst'
 
 /-- Read the family of work tapes of a configuration. -/
-theorem finiteCfg_workTapes : ComputableInO (FiniteCfg.workTapes (k := k) (State := State))
+theorem finiteCfg_workTapes :
+    ComputableInOWithOutput (FiniteCfg.workTapes (k := k) (State := State))
     encFiniteCfg (encPi (encBiTape encBool)) (fun cfg => (encFiniteCfg cfg).length)
     (fun cfg => (encFiniteCfg cfg).length) :=
   finiteCfg_parts.snd'.snd'.snd'.fst'
 
 /-- Read the accumulated output of a configuration. -/
-theorem finiteCfg_output : ComputableInO (FiniteCfg.output (k := k) (State := State))
+theorem finiteCfg_output : ComputableInOWithOutput (FiniteCfg.output (k := k) (State := State))
     encFiniteCfg encBits (fun cfg => (encFiniteCfg cfg).length)
     (fun cfg => (encFiniteCfg cfg).length) :=
   finiteCfg_parts.snd'.snd'.snd'.snd'
@@ -249,7 +254,7 @@ private theorem length_fields_le (cfg : FiniteCfg k Bool State) :
 
 /-- The clamped native move of the unary input head, within quadratic time and linear space:
 moving right compares the position with the input length. -/
-theorem finiteCfg_moveInputPos (move : SignType) : ComputableInO
+theorem finiteCfg_moveInputPos (move : SignType) : ComputableInOWithOutput
     (fun cfg : FiniteCfg k Bool State => (Turing.moveInputPos cfg.inputPos move).val)
     encFiniteCfg encUnary (fun cfg => ((encFiniteCfg cfg).length + 1) ^ 2)
     (fun cfg => (encFiniteCfg cfg).length) := by
@@ -282,7 +287,7 @@ theorem finiteCfg_moveInputPos (move : SignType) : ComputableInO
 
 /-- Execute fixed native actions on all work tapes, in linear time and space. -/
 theorem finiteCfg_stepWorkTapes (action : Fin k → Option (Option Bool) × SignType) :
-    ComputableInO
+    ComputableInOWithOutput
       (fun cfg : FiniteCfg k Bool State => fun tape => (cfg.workTapes tape).step (action tape))
       encFiniteCfg (encPi (encBiTape encBool)) (fun cfg => (encFiniteCfg cfg).length)
       (fun cfg => (encFiniteCfg cfg).length) :=
@@ -295,7 +300,7 @@ theorem finiteCfg_stepWorkTapes (action : Fin k → Option (Option Bool) × Sign
 
 /-- Execute a fixed native action on a configuration, within quadratic time and linear space. -/
 theorem finiteCfg_step (action : Action k Bool State) :
-    ComputableInO (fun cfg : FiniteCfg k Bool State => cfg.step action) encFiniteCfg
+    ComputableInOWithOutput (fun cfg : FiniteCfg k Bool State => cfg.step action) encFiniteCfg
       encFiniteCfg (fun cfg => ((encFiniteCfg cfg).length + 1) ^ 2)
       (fun cfg => (encFiniteCfg cfg).length) :=
   (finiteCfg_mk finiteCfg_input (const _) (finiteCfg_moveInputPos action.inputTape)
@@ -304,7 +309,7 @@ theorem finiteCfg_step (action : Action k Bool State) :
 
 /-- Summarizing the output of a configuration, in linear time and space. -/
 theorem finiteCfg_summarizeOutput :
-    ComputableInO (FiniteCfg.summarizeOutput (k := k) (State := State)) encFiniteCfg
+    ComputableInOWithOutput (FiniteCfg.summarizeOutput (k := k) (State := State)) encFiniteCfg
       encFiniteCfg (fun cfg => (encFiniteCfg cfg).length)
       (fun cfg => (encFiniteCfg cfg).length) :=
   (finiteCfg_mk finiteCfg_input finiteCfg_state finiteCfg_inputPos finiteCfg_workTapes
@@ -313,7 +318,7 @@ theorem finiteCfg_summarizeOutput :
 /-- **A step of views**: a fixed native action followed by the output summary, within quadratic
 time and linear space (hence with a linear encoded output). -/
 theorem finiteCfg_step_summarizeOutput (action : Action k Bool State) :
-    ComputableInO (fun cfg : FiniteCfg k Bool State => (cfg.step action).summarizeOutput)
+    ComputableInOWithOutput (fun cfg : FiniteCfg k Bool State => (cfg.step action).summarizeOutput)
       encFiniteCfg encFiniteCfg (fun cfg => ((encFiniteCfg cfg).length + 1) ^ 2)
       (fun cfg => (encFiniteCfg cfg).length) :=
   finiteCfg_summarizeOutput.comp_linear (finiteCfg_step action)
@@ -338,7 +343,8 @@ private theorem inputSymbol_eq (cfg : FiniteCfg k Bool State) :
 
 /-- Observe the read-only input of a configuration, including both blank boundary cells, in
 linear time and space. -/
-theorem finiteCfg_inputSymbol : ComputableInO (FiniteCfg.inputSymbol (k := k) (State := State))
+theorem finiteCfg_inputSymbol :
+    ComputableInOWithOutput (FiniteCfg.inputSymbol (k := k) (State := State))
     encFiniteCfg (encFinEnum (Option Bool)) (fun cfg => (encFiniteCfg cfg).length)
     (fun cfg => (encFiniteCfg cfg).length) := by
   have hpos := finiteCfg_inputPos (k := k) (State := State)
@@ -353,7 +359,7 @@ theorem finiteCfg_inputSymbol : ComputableInO (FiniteCfg.inputSymbol (k := k) (S
   all_goals split_ifs <;> omega
 
 /-- Observe all work heads of a configuration as one finite value, in linear time and space. -/
-theorem finiteCfg_workTapeSymbols : ComputableInO
+theorem finiteCfg_workTapeSymbols : ComputableInOWithOutput
     (FiniteCfg.workTapeSymbols (k := k) (State := State)) encFiniteCfg
     (encFinEnum (Fin k → Option Bool)) (fun cfg => (encFiniteCfg cfg).length)
     (fun cfg => (encFiniteCfg cfg).length) :=
@@ -367,7 +373,7 @@ theorem finiteCfg_workTapeSymbols : ComputableInO
 
 /-- **The finite key of a view**: its control, input symbol and work symbols, which select its
 transitions, in linear time and space. -/
-theorem finiteCfg_key : ComputableInO
+theorem finiteCfg_key : ComputableInOWithOutput
     (fun cfg : FiniteCfg k Bool State => (cfg.state, cfg.inputSymbol, cfg.workTapeSymbols))
     encFiniteCfg (encProd (encFinite _) (encProd (encFinEnum _) (encFinEnum _)))
     (fun cfg => (encFiniteCfg cfg).length) (fun cfg => (encFiniteCfg cfg).length) :=
@@ -376,4 +382,4 @@ theorem finiteCfg_key : ComputableInO
 
 end Configuration
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

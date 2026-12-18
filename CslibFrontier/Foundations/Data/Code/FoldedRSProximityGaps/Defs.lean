@@ -7,26 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Code.Basic
 public import CslibFrontier.Foundations.Data.Code.GuruswamiSudanHasseJet
-public import CslibFrontier.Foundations.Data.Code.ReedSolomon
-public import Mathlib.Algebra.MvPolynomial.CommRing
-public import Mathlib.Algebra.Polynomial.Degree.Defs
-public import Mathlib.Algebra.Polynomial.Eval.Defs
-public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Basic.Real.Basic
 public import Mathlib.LinearAlgebra.AffineSpace.AffineSubspace.Defs
-public import Mathlib.LinearAlgebra.Dimension.Finrank
-public import Mathlib.LinearAlgebra.LinearIndependent.Defs
-public import Mathlib.RingTheory.Polynomial.Basic
 
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Algebra.Order.Ring.Abs
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.RingTheory.Polynomial.DegreeLT
-import Mathlib.Tactic.Linarith
 
 /-!
 # Definitions and Canonical Bridges for Folded Reed–Solomon Proximity Gaps
@@ -190,7 +174,9 @@ to a subspace `V ≤ F[X]`. -/
   if d = 0 ∨ k = 0 then 0
   else max (((k : ℝ) - 1) / (s : ℝ)) (((k : ℝ) - (d : ℝ)) / ((s : ℝ) - (d : ℝ) + 1))
 
-/-- Hereditary nullity (polymatroid) condition for a weighted subspace family. -/
+/-- Hereditary nullity (polymatroid) condition for a weighted subspace family.
+The dimension interpretation assumes a finite-dimensional ambient space. On infinite-dimensional
+subspaces `Module.finrank` returns zero, so these inequalities do not bound cardinal rank. -/
 @[expose] noncomputable def IsHereditarilyBounded {F V ι : Type*} [Field F] [AddCommGroup V]
     [Module F V] (D : Finset ι) (K : ι → Submodule F V) (c : ι → ℝ) (M : ℝ) : Prop :=
   (∀ α ∈ D, 0 ≤ c α) ∧ 0 ≤ M ∧

@@ -237,7 +237,7 @@ theorem exists_width_le_of_intervals {V E : Type*} [Fintype V] [Finite E]
       obtain ⟨hvP, hav⟩ := houtEnd ha
       obtain ⟨_, hbv⟩ := houtEnd hb
       rw [← heq] at hbv
-      exact eq_of_two_le_ncard (hmed (outEnd a)).2 (h3 _) hav hbv
+      exact eq_of_two_le_ncard (hmed (outEnd a)).2.2 (h3 _) hav hbv
         (hlt.trans_le (hPc _ hvP)).not_ge (hlt'.trans_le (hPc _ hvP)).not_ge
   -- `F_gt` injects into `(intervalBag s e i : Set V) ∩ P`.
   let inEnd : E → V := fun a => if G.src a ∈ P then G.src a else G.tgt a
@@ -258,7 +258,7 @@ theorem exists_width_le_of_intervals {V E : Type*} [Fintype V] [Finite E]
       obtain ⟨huP, hau⟩ := hinEnd ha
       obtain ⟨_, hbu⟩ := hinEnd hb
       rw [← heq] at hbu
-      exact eq_of_two_le_ncard (hmed (inEnd a)).1 (h3 _) hau hbu
+      exact eq_of_two_le_ncard (hmed (inEnd a)).2.1 (h3 _) hau hbu
         ((hP _ huP).trans_lt hgt).not_ge ((hP _ huP).trans_lt hgt').not_ge
   -- Recombine the two disjoint parts of `intervalBag s e i`.
   have hsum : ((intervalBag s e i : Set V) \ P).ncard +

@@ -158,7 +158,7 @@ private theorem witnessLanguage_frequently_hard {H : Set (List Bool)} (R : Linea
     exact (hbudget D u hu hsqrt c (hh.trans (by
       change 3 * b n + D * (n + 1) ≤ 3 * b u + D * (u + 1)
       gcongr))).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.add_le_add_right hlen 1) e))
-  have hdec := ComputableInO.not' (ComputableInDegree.natIsZero.inO_one.comp_linear hO)
+  have hdec := ComputableInOWithOutput.not' (ComputableInDegree.natIsZero.inO_one.comp_linear hO)
   have hspec (c : Σ i, Circuit signature i 1) :
       (!(decide (count c = 0))) = true ↔ c ∈ CircuitSAT := by
     rw [hcount, mem_CircuitSAT, ← Circuit.satCount_pos_iff]

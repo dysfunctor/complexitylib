@@ -42,7 +42,7 @@ public section
 
 namespace Turing.MultiTapeNTM.ConfigurationGraph
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 
@@ -50,27 +50,27 @@ variable {k : ℕ} {State : Type} [Fintype State]
   {B n u v : α → ℕ} {symbol : α → Option Bool}
 
 /-- Reading any fixed register preserves a common space budget. -/
-theorem readRegisters_budget (hB : ComputableInSpace B enc encNat S)
-    (hu : ComputableInSpace u enc encNat S) (i : Register k) :
-    ComputableInSpace (fun a => readRegisters (B a) (u a) i) enc encNat S :=
+theorem readRegisters_budget (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S) (i : Register k) :
+    ComputableInSpaceWithOutput (fun a => readRegisters (B a) (u a) i) enc encNat S :=
   budget_comp_linear (component_inSpace i) (budget_prod hB hu)
 
 /-- Computing the configuration radix for a fixed exponent preserves the space budget
 of the binary input length. -/
-theorem radix_budget (D : ℕ) (hn : ComputableInSpace n enc encNat S) :
-    ComputableInSpace (fun a => radix D (n a)) enc encNat S := by
+theorem radix_budget (D : ℕ) (hn : ComputableInSpaceWithOutput n enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => radix D (n a)) enc encNat S := by
   space [radix]
 
 /-- The ambient graph size is computable from the radix. -/
-theorem vertexBound_budget (hB : ComputableInSpace B enc encNat S) :
-    ComputableInSpace (fun a => vertexBound (k := k) (B a)) enc encNat S := by
+theorem vertexBound_budget (hB : ComputableInSpaceWithOutput B enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => vertexBound (k := k) (B a)) enc encNat S := by
   space [vertexBound]
 
 /-- Syntactic validity of a packed ID preserves a common space budget. -/
-theorem valid_budget (hB : ComputableInSpace B enc encNat S)
-    (hn : ComputableInSpace n enc encNat S)
-    (hu : ComputableInSpace u enc encNat S) :
-    ComputableInSpace (fun a => valid (k := k) (State := State) (B a) (n a) (u a))
+theorem valid_budget (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => valid (k := k) (State := State) (B a) (n a) (u a))
       enc encBool S := by
   have hr := readRegisters_budget (k := k) hB hu
   have := hr .inputPos
@@ -83,31 +83,32 @@ theorem valid_budget (hB : ComputableInSpace B enc encNat S)
   space [valid]
 
 private theorem inputSymbol_budget {p : α → ℕ}
-    (hn : ComputableInSpace n enc encNat S)
-    (hp : ComputableInSpace p enc encNat S)
-    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
-    ComputableInSpace (fun a => inputSymbol (n a) (p a) (symbol a))
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hp : ComputableInSpaceWithOutput p enc encNat S)
+    (hs : ComputableInSpaceWithOutput symbol enc (encSilentOption encBool) S) :
+    ComputableInSpaceWithOutput (fun a => inputSymbol (n a) (p a) (symbol a))
       enc (encSilentOption encBool) S := by
   space [inputSymbol]
 
 /-- Clamped motion of a binary input-head position preserves a common workspace budget. -/
 theorem inputMove_budget {p : α → ℕ} (d : SignType)
-    (hn : ComputableInSpace n enc encNat S) (hp : ComputableInSpace p enc encNat S) :
-    ComputableInSpace (fun a => inputMove (n a) (p a) d) enc encNat S := by
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+      (hp : ComputableInSpaceWithOutput p enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => inputMove (n a) (p a) d) enc encNat S := by
   cases d <;> space [inputMove]
 
 /-- Updating the numeric output summary preserves a common workspace budget. -/
 theorem outputStep_budget {o : α → ℕ} (sym : Option Bool)
-    (ho : ComputableInSpace o enc encNat S) :
-    ComputableInSpace (fun a => outputStep (o a) sym) enc encNat S := by
+    (ho : ComputableInSpaceWithOutput o enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => outputStep (o a) sym) enc encNat S := by
   cases sym <;> space [outputStep]
 
 /-- Updating any fixed register by a fixed native action preserves a common space budget. -/
 theorem nextRegisters_budget {r : α → Register k → ℕ}
-    (hn : ComputableInSpace n enc encNat S)
-    (hr : ∀ i, ComputableInSpace (fun a => r a i) enc encNat S)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hr : ∀ i, ComputableInSpaceWithOutput (fun a => r a i) enc encNat S)
     (act : Action k Bool State) (i : Register k) :
-    ComputableInSpace (fun a => nextRegisters (n a) (r a) act i) enc encNat S := by
+    ComputableInSpaceWithOutput (fun a => nextRegisters (n a) (r a) act i) enc encNat S := by
   cases i with
   | inputPos => exact inputMove_budget act.inputTape hn (hr .inputPos)
   | control => exact budget_const _
@@ -118,11 +119,11 @@ theorem nextRegisters_budget {r : α → Register k → ℕ}
 
 /-- Checking whether decoded registers match a fixed table entry preserves a common space budget. -/
 theorem matchesEntry_budget {r : α → Register k → ℕ}
-    (hn : ComputableInSpace n enc encNat S)
-    (hr : ∀ i, ComputableInSpace (fun a => r a i) enc encNat S)
-    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hr : ∀ i, ComputableInSpaceWithOutput (fun a => r a i) enc encNat S)
+    (hs : ComputableInSpaceWithOutput symbol enc (encSilentOption encBool) S)
     (t : Instruction k State) :
-    ComputableInSpace (fun a => matchesEntry (n a) (r a) (symbol a) t) enc encBool S := by
+    ComputableInSpaceWithOutput (fun a => matchesEntry (n a) (r a) (symbol a) t) enc encBool S := by
   have := inputSymbol_budget hn (hr .inputPos) hs
   have hh := budget_listAll (List.ofFn fun i : Fin k => i)
     (fun i => budget_natEq (hr (.head i)) (budget_const (symbolCode (t.workTapes i))))
@@ -131,9 +132,9 @@ theorem matchesEntry_budget {r : α → Register k → ℕ}
 
 /-- Checking that every register fits below the radix preserves a common space budget. -/
 theorem fitsB_budget {r : α → Register k → ℕ}
-    (hB : ComputableInSpace B enc encNat S)
-    (hr : ∀ i, ComputableInSpace (fun a => r a i) enc encNat S) :
-    ComputableInSpace (fun a => fitsB (B a) (r a)) enc encBool S := by
+    (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hr : ∀ i, ComputableInSpaceWithOutput (fun a => r a i) enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => fitsB (B a) (r a)) enc encBool S := by
   simpa only [fitsB, List.all_map, Function.comp_def, id_eq] using
     budget_listAll (Finset.univ.toList : List (Register k)) (fun i => budget_natLt (hr i) hB)
 
@@ -141,12 +142,12 @@ attribute [local fun_prop] readRegisters_budget valid_budget matchesEntry_budget
 
 /-- Local edge evaluation preserves any budget covering the short arguments. -/
 theorem edgeWithSymbol_budget (ntm : MultiTapeNTM k Bool State)
-    (hB : ComputableInSpace B enc encNat S)
-    (hn : ComputableInSpace n enc encNat S)
-    (hu : ComputableInSpace u enc encNat S)
-    (hv : ComputableInSpace v enc encNat S)
-    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
-    ComputableInSpace (fun a => edgeWithSymbol ntm (B a) (n a) (u a) (v a) (symbol a))
+    (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S)
+    (hv : ComputableInSpaceWithOutput v enc encNat S)
+    (hs : ComputableInSpaceWithOutput symbol enc (encSilentOption encBool) S) :
+    ComputableInSpaceWithOutput (fun a => edgeWithSymbol ntm (B a) (n a) (u a) (v a) (symbol a))
       enc encBool S := by
   have hr := readRegisters_budget (k := k) hB hu
   refine budget_boolAnd (by space) (budget_boolOr (by space) (budget_listAny _ fun t => by
@@ -156,11 +157,11 @@ theorem edgeWithSymbol_budget (ntm : MultiTapeNTM k Bool State)
 
 /-- The overflow test preserves any budget covering the short arguments. -/
 theorem overflow_budget (ntm : MultiTapeNTM k Bool State)
-    (hB : ComputableInSpace B enc encNat S)
-    (hn : ComputableInSpace n enc encNat S)
-    (hu : ComputableInSpace u enc encNat S)
-    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
-    ComputableInSpace (fun a => overflow ntm (B a) (n a) (u a) (symbol a))
+    (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S)
+    (hs : ComputableInSpaceWithOutput symbol enc (encSilentOption encBool) S) :
+    ComputableInSpaceWithOutput (fun a => overflow ntm (B a) (n a) (u a) (symbol a))
       enc encBool S := by
   have hr := readRegisters_budget (k := k) hB hu
   refine budget_boolAnd (valid_budget hB hn hu) (budget_listAny _ fun t => by
@@ -168,23 +169,23 @@ theorem overflow_budget (ntm : MultiTapeNTM k Bool State)
     space)
 
 /-- Compute the only input query in native deterministic linear workspace. -/
-theorem queryIndex_budget (hB : ComputableInSpace B enc encNat S)
-    (hu : ComputableInSpace u enc encNat S) :
-    ComputableInSpace (fun a => queryIndex (k := k) (B a) (u a)) enc encNat S :=
+theorem queryIndex_budget (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => queryIndex (k := k) (B a) (u a)) enc encNat S :=
   budget_natPred (readRegisters_budget hB hu .inputPos)
 
 /-- Recognize the accepting halted vertices in native deterministic linear workspace. -/
-theorem bad_budget (hB : ComputableInSpace B enc encNat S)
-    (hn : ComputableInSpace n enc encNat S)
-    (hu : ComputableInSpace u enc encNat S) :
-    ComputableInSpace (fun a => bad (State := State) (k := k) (B a) (n a) (u a))
+theorem bad_budget (hB : ComputableInSpaceWithOutput B enc encNat S)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hu : ComputableInSpaceWithOutput u enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => bad (State := State) (k := k) (B a) (n a) (u a))
       enc encBool S := by
   space [bad]
 
 /-- Compute the input-independent start ID from the radix. -/
 theorem startID_budget (ntm : MultiTapeNTM k Bool State)
-    (hB : ComputableInSpace B enc encNat S) :
-    ComputableInSpace (fun a => startID ntm (B a)) enc encNat S :=
+    (hB : ComputableInSpaceWithOutput B enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => startID ntm (B a)) enc encNat S :=
   pack_inSpace hB (fun _ => budget_const _)
 
 end Turing.MultiTapeNTM.ConfigurationGraph

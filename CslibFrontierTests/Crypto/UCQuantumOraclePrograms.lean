@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Normalize
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.NormalizeCalls
 import CslibFrontierTests.Crypto.UCPPT
 import CslibFrontier.Computability.QueryComplexity.Quantum.XorOracle
 
@@ -18,7 +19,8 @@ These regressions exercise the public quantum-machine semantics on concrete prog
 check the probabilities of Hadamard readout and feed-forward correction, the different output
 bits of marked and reference queries, and a four-bit oracle whose refresh operation erases
 the hidden change. The interactive bound for the last pair is at most one half for every event.
-The last example checks the port-call cost of a client that branches on a truncated reply.
+The final examples check a client that branches on a truncated reply and a tester with
+three native calls but no word queries.
 -/
 
 set_option linter.privateModule false
@@ -432,3 +434,50 @@ example : ¬OracleComp.IsCostBounded (portCost (fun _ => 1)) client 1 := by
 end
 
 end CslibFrontierTests.Crypto.UCQuantumReplyCap
+
+/-! ### A tester with no word queries
+
+The empty measurement and two private draws use three native calls. At word level
+they consume no queries. Erasing the measurement and batching the draws gives an
+equivalent tester using one native call, even with a reference register.
+-/
+
+namespace CslibFrontierTests.Crypto.UCQuantumNativeCalls
+
+open Cslib Cslib.Quantum Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.Quantum
+
+private abbrev ports := QPorts (Fin 1) (fun _ : Empty => Empty) OracleSpec.empty
+
+private noncomputable def tester : ProbOracleComp ports (Fin 2 × Fin 2) := do
+  let _ ← ProbOracleComp.query (spec := ports)
+    (.inl ⟨0, Function.Embedding.ofIsEmpty, .measure⟩)
+  let a ← ProbOracleComp.sample (ProbComp.unifFin 1)
+  let b ← ProbOracleComp.sample (ProbComp.unifFin 1)
+  return (a, b)
+
+example : ¬OracleComp.IsQueryBounded tester 2 := by
+  intro h
+  have ha := (OracleComp.IsCostBounded.liftBind_iff.mp h).2 Fin.elim0
+  have hb := (OracleComp.IsCostBounded.liftBind_iff.mp ha).2 0
+  exact Nat.not_succ_le_zero 0 (OracleComp.IsCostBounded.liftBind_iff.mp hb).1
+
+example :
+    ∃ t : ProbOracleComp ports (Fin 2 × Fin 2), OracleComp.IsQueryBounded t 1 ∧
+      ∀ (M : QMachine Empty (fun _ : Empty => Empty) OracleSpec.empty
+        (fun _ : Empty => Empty) OracleSpec.empty)
+        (Ref : Type) [Fintype Ref] [DecidableEq Ref]
+        (ρ : DeviceState (Wires.card (Fin 1)) Ref Unit), M.run t ρ = M.run tester ρ := by
+  have hz : ProbOracleComp.IsQueryBounded
+      (qLowerWith WordInterface.empty (lendCard := fun _ => 0)
+        (fun e => e.elim) Fin.valEmbedding 0 tester) 0 := by
+    refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨le_rfl, fun _ => ?_⟩
+    exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨le_rfl, fun _ => .pure ..⟩
+  have he : OracleComp.QueriesSatisfy IsElementaryReq tester := by
+    refine OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨trivial, fun _ => ?_⟩
+    refine OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨trivial, fun _ => ?_⟩
+    exact OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨trivial, fun _ => .pure _⟩
+  obtain ⟨t, ht, _, _, h⟩ := exists_bounded_caller WordInterface.empty (card := fun _ => 0)
+    (fun e => e.elim) Fin.valEmbedding 0 (fun e => e.elim) tester hz he
+  exact ⟨t, ht, h Empty⟩
+
+end CslibFrontierTests.Crypto.UCQuantumNativeCalls

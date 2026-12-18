@@ -12,11 +12,9 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.Canon
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeDelete
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.Data.Finset.Density
-import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Algebra.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -70,7 +68,7 @@ public section
 namespace Cslib.DataStructure.Dictionary.SubconstantRedundancy
 
 open Cslib.Probability Finset
-open scoped BigOperators ENNReal
+open scoped BigOperators ENNReal TreeSchedule TreeSchedule.SeedAssignment
 
 /-! ## Section 1: Seed-Independent `PrimId 1` Coordinates and Synthetic Lifting -/
 
@@ -91,28 +89,26 @@ variable (P : TreeSchedule)
 variable {P} (seeds : P.SeedAssignment) (h1d : 1 ≤ P.depth) (u : Fin (P.numNodes 1))
 
 /-- Every `SeedAssignment` assigns `prim1OfPaddedKey P x` as the `PrimId 1` coordinate of `x`. -/
+@[local grind =]
 theorem primCoordAt_one_snd_eq (x : Fin P.paddedUniv) :
     (seeds.primCoordAt 1 h1d x).2 = prim1OfPaddedKey P x := by
-  rw [TreeSchedule.SeedAssignment.primCoordAt_one]
-  rw [TreeSchedule.SeedAssignment.primZeroToOneEquiv_snd]
+  rw [TreeSchedule.SeedAssignment.primCoordAt_one,
+    TreeSchedule.SeedAssignment.primZeroToOneEquiv_snd]
   dsimp only [prim1OfPaddedKey, prim1ToRouterRight]
   rw [Equiv.symm_trans_apply, Equiv.symm_symm]
   rfl
 
 private theorem primSetAt_one_eq_image (S : Finset (Fin P.paddedUniv)) :
-    seeds.primSetAt S 1 h1d u = (seeds.activeAt S 1 h1d u).image (prim1OfPaddedKey P) := by
-  dsimp only [TreeSchedule.SeedAssignment.primSetAt]
-  exact Finset.image_congr fun x _ => primCoordAt_one_snd_eq seeds h1d x
+    seeds.primSetAt S 1 h1d u = (seeds.activeAt S 1 h1d u).image (prim1OfPaddedKey P) :=
+  Finset.image_congr fun x _ => primCoordAt_one_snd_eq seeds h1d x
 
 private theorem injOn_prim1OfPaddedKey_nodeAt :
     Set.InjOn (prim1OfPaddedKey P) {x : Fin P.paddedUniv | seeds.nodeAt 1 h1d x = u} := by
   intro x1 hx1 x2 hx2 hp
   have hpc : seeds.primCoordAt 1 h1d x1 = seeds.primCoordAt 1 h1d x2 :=
-    Prod.ext (hx1.trans hx2.symm)
-      ((primCoordAt_one_snd_eq seeds h1d x1).trans
-        (hp.trans (primCoordAt_one_snd_eq seeds h1d x2).symm))
-  rw [TreeSchedule.SeedAssignment.primCoordAt_one] at hpc
-  rw [TreeSchedule.SeedAssignment.primCoordAt_one] at hpc
+    Prod.ext (hx1.trans hx2.symm) (by grind)
+  rw [TreeSchedule.SeedAssignment.primCoordAt_one,
+    TreeSchedule.SeedAssignment.primCoordAt_one] at hpc
   exact (P.paddedToPrimZeroEquiv.trans seeds.primZeroToOneEquiv).injective hpc
 
 /-- Canonical embedding lifting a primitive ID `p` at root `u` to a padded key. -/
@@ -141,25 +137,19 @@ theorem liftPrimOne_prim1OfPaddedKey {u} {x : Fin P.paddedUniv}
 /-- `primSetAt` of `A.map (liftPrimOne seeds u)` at `(1, u)` equals `A`. -/
 theorem primSetAt_one_map_liftPrimOne (A : Finset (P.PrimId 1)) :
     seeds.primSetAt (A.map (liftPrimOne seeds u)) 1 h1d u = A := by
+  have hnode (p : P.PrimId 1) : seeds.nodeAt 1 h1d (liftPrimOne seeds u p) = u :=
+    congrArg Prod.fst (primCoordAt_one_liftPrimOne seeds h1d u p)
+  have hprim (p : P.PrimId 1) : prim1OfPaddedKey P (liftPrimOne seeds u p) = p := by
+    rw [← primCoordAt_one_snd_eq seeds h1d, primCoordAt_one_liftPrimOne]
   have hact :
       seeds.activeAt (A.map (liftPrimOne seeds u)) 1 h1d u = A.map (liftPrimOne seeds u) := by
-    ext x
-    simp only [TreeSchedule.SeedAssignment.mem_activeAt_iff, Finset.mem_map]
-    refine ⟨And.left, fun h => ⟨h, ?_⟩⟩
-    rcases h with ⟨p, _, rfl⟩
-    exact congrArg Prod.fst (primCoordAt_one_liftPrimOne seeds h1d u p)
+    ext x; simp only [TreeSchedule.SeedAssignment.mem_activeAt_iff, Finset.mem_map]
+    exact ⟨And.left, fun ⟨p, hp, hpx⟩ => ⟨⟨p, hp, hpx⟩, hpx ▸ hnode p⟩⟩
   rw [primSetAt_one_eq_image, hact]
   ext p
   simp only [Finset.mem_image, Finset.mem_map]
-  constructor
-  · rintro ⟨_, ⟨q, hq, rfl⟩, hp⟩
-    have hq' : prim1OfPaddedKey P (liftPrimOne seeds u q) = q := by
-      rw [← primCoordAt_one_snd_eq seeds h1d, primCoordAt_one_liftPrimOne]
-    rw [hq'] at hp
-    exact hp ▸ hq
-  · intro hp
-    refine ⟨liftPrimOne seeds u p, ⟨p, hp, rfl⟩, ?_⟩
-    rw [← primCoordAt_one_snd_eq seeds h1d, primCoordAt_one_liftPrimOne]
+  exact ⟨fun ⟨_, ⟨q, hq, hqx⟩, hp⟩ => by rw [← hqx, hprim] at hp; exact hp ▸ hq,
+    fun hp => ⟨liftPrimOne seeds u p, ⟨p, hp, rfl⟩, hprim p⟩⟩
 
 end PrimOne
 
@@ -233,22 +223,9 @@ private theorem prefixRoundLoad_succ (P : TreeSchedule) (θ : BridgeSeed P)
     (A : Finset (P.PrimId 1)) (t : ℕ) :
     prefixRoundLoad P θ A (t + 1) = prefixRoundLoad P θ A t + #(roundSlice P θ A t) := by
   dsimp only [prefixRoundLoad, roundSlice]
-  rw [← Finset.card_union_of_disjoint]
-  · congr 1
-    ext p
-    simp only [Finset.mem_filter, Finset.mem_union]
-    constructor
-    · rintro ⟨hp, hlt⟩
-      exact (Nat.lt_succ_iff_lt_or_eq.mp hlt).elim (fun h1 => Or.inl ⟨hp, h1⟩)
-        (fun h2 => Or.inr ⟨hp, h2⟩)
-    · rintro (⟨hp, h1⟩ | ⟨hp, h2⟩)
-      · exact ⟨hp, Nat.lt_succ_of_lt h1⟩
-      · exact ⟨hp, by omega⟩
-  · rw [Finset.disjoint_left]
-    intro p hp1 hp2
-    have h1 := (Finset.mem_filter.mp hp1).2
-    have h2 := (Finset.mem_filter.mp hp2).2
-    omega
+  rw [← Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun p h1 h2 => by
+    simp only [Finset.mem_filter] at h1 h2; omega)]
+  congr 1; ext p; simp only [Finset.mem_filter, Finset.mem_union]; grind
 
 private theorem prefixBalanced_at (P : TreeSchedule) {θ : BridgeSeed P}
     {A : Finset (P.PrimId 1)} (hb : PrefixBalanced P θ A) {t : ℕ}
@@ -260,8 +237,7 @@ private theorem prefixBalanced_at (P : TreeSchedule) {θ : BridgeSeed P}
   · simp [prefixRoundLoad]
   · have hbt := hb ⟨t - 1, by omega⟩
     dsimp only at hbt
-    rw [Nat.sub_add_cancel hpos] at hbt
-    exact hbt
+    rwa [Nat.sub_add_cancel hpos] at hbt
 
 /-- At round `0`, `curBridgeSet` equals `Ao u`. -/
 theorem curBridgeSet_zero : curBridgeSet P θ Ao An u 0 = Ao u := by
@@ -270,11 +246,8 @@ theorem curBridgeSet_zero : curBridgeSet P θ Ao An u 0 = Ao u := by
 
 /-- At round `2 ^ bridgeStepBits P`, `curBridgeSet` equals `An u`. -/
 theorem curBridgeSet_end : curBridgeSet P θ Ao An u (2 ^ bridgeStepBits P) = An u := by
-  ext p
-  simp only [curBridgeSet, Finset.mem_union, Finset.mem_filter]
-  have hlt := (bridgeRound P θ p).isLt
-  exact ⟨fun h => h.elim (fun ⟨_, hge⟩ => absurd hlt (not_lt_of_ge hge)) And.left,
-    fun hp => Or.inr ⟨hp, hlt⟩⟩
+  ext p; have := (bridgeRound P θ p).isLt
+  simp only [curBridgeSet, Finset.mem_union, Finset.mem_filter]; grind
 
 /-- One-round transition identity for `curBridgeSet`. -/
 theorem curBridgeSet_succ_eq (t : ℕ) :
@@ -282,47 +255,21 @@ theorem curBridgeSet_succ_eq (t : ℕ) :
       (curBridgeSet P θ Ao An u t \ roundSlice P θ (Ao u) t) ∪ roundSlice P θ (An u) t := by
   ext p
   simp only [curBridgeSet, roundSlice, Finset.mem_union, Finset.mem_sdiff, Finset.mem_filter]
-  constructor
-  · rintro (⟨hpo, hge⟩ | ⟨hpn, hlt⟩)
-    · exact Or.inl ⟨Or.inl ⟨hpo, by omega⟩, fun ⟨_, heq⟩ => by omega⟩
-    · rcases Nat.lt_succ_iff_lt_or_eq.mp hlt with h1 | h2
-      · exact Or.inl ⟨Or.inr ⟨hpn, h1⟩, fun ⟨_, heq⟩ => by omega⟩
-      · exact Or.inr ⟨hpn, h2⟩
-  · rintro (⟨⟨hpo, hge⟩ | ⟨hpn, hlt⟩, hnot⟩ | ⟨hpn, heq⟩)
-    · exact Or.inl ⟨hpo, Nat.succ_le_of_lt (lt_of_le_of_ne hge fun he => hnot ⟨hpo, he.symm⟩)⟩
-    · exact Or.inr ⟨hpn, Nat.lt_succ_of_lt hlt⟩
-    · exact Or.inr ⟨hpn, by omega⟩
+  grind
 
 private theorem card_curBridgeSet_eq (P : TreeSchedule) (θ : BridgeSeed P)
     (Ao An : Fin (P.numNodes 1) → Finset (P.PrimId 1)) (u : Fin (P.numNodes 1)) (t : ℕ) :
     #(curBridgeSet P θ Ao An u t) =
       (#(Ao u) - prefixRoundLoad P θ (Ao u) t) + prefixRoundLoad P θ (An u) t := by
   dsimp only [curBridgeSet, prefixRoundLoad]
-  rw [Finset.card_union_of_disjoint]
-  · congr 1
-    have hdisj : Disjoint ((Ao u).filter fun p => t ≤ (bridgeRound P θ p).val)
-        ((Ao u).filter fun p => (bridgeRound P θ p).val < t) := by
-      rw [Finset.disjoint_left]
-      intro p h1 h2
-      have := (Finset.mem_filter.mp h1).2
-      have := (Finset.mem_filter.mp h2).2
-      omega
-    have hpart : Ao u = (Ao u).filter (fun p => t ≤ (bridgeRound P θ p).val) ∪
-        (Ao u).filter (fun p => (bridgeRound P θ p).val < t) := by
-      ext p
-      simp only [Finset.mem_union, Finset.mem_filter]
-      exact ⟨fun hp => (le_or_gt t (bridgeRound P θ p).val).imp (⟨hp, ·⟩) (⟨hp, ·⟩),
-        fun h => h.elim And.left And.left⟩
-    have hsum : #(Ao u) = #((Ao u).filter fun p => t ≤ (bridgeRound P θ p).val) +
-        #((Ao u).filter fun p => (bridgeRound P θ p).val < t) := by
-      conv_lhs => rw [hpart]
-      exact Finset.card_union_of_disjoint hdisj
-    omega
-  · rw [Finset.disjoint_left]
-    intro p h1 h2
-    have := (Finset.mem_filter.mp h1).2
-    have := (Finset.mem_filter.mp h2).2
-    omega
+  rw [Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun p h1 h2 => by
+    simp only [Finset.mem_filter] at h1 h2; omega)]
+  congr 1
+  have hsum := Finset.card_filter_add_card_filter_not (s := Ao u)
+    (p := fun p => (bridgeRound P θ p).val < t)
+  rw [filter_congr (p := fun p => ¬ (bridgeRound P θ p).val < t)
+    (q := fun p => t ≤ (bridgeRound P θ p).val) fun _ _ => Nat.not_lt] at hsum
+  exact Nat.eq_sub_of_add_eq' hsum
 
 /-- Under `PrefixBalanced` on both `Ao u` and `An u`, `curBridgeSet` size satisfies
 `P.nLow 1 ≤ c + 2 * q` and `c ≤ P.nHigh 1 + 2 * q`. -/
@@ -383,17 +330,9 @@ private theorem sum_primSetAt_filter_eq (θ : BridgeSeed P) (seeds : P.SeedAssig
   rw [hpart, Finset.card_biUnion]
   · refine Finset.sum_congr rfl fun v _ => ?_
     rw [primSetAt_one_eq_image, Finset.filter_image]
-    refine Finset.card_image_of_injOn fun x1 hx1 x2 hx2 hp =>
-      injOn_prim1OfPaddedKey_nodeAt seeds h1d v ?_ ?_ hp
-    · exact (TreeSchedule.SeedAssignment.mem_activeAt_iff.mp (Finset.mem_filter.mp hx1).1).2
-    · exact (TreeSchedule.SeedAssignment.mem_activeAt_iff.mp (Finset.mem_filter.mp hx2).1).2
-  · intro v1 _ v2 _ hne
-    change Disjoint _ _
-    rw [Finset.disjoint_left]
-    intro y hy1 hy2
-    have h1 := (TreeSchedule.SeedAssignment.mem_activeAt_iff.mp (Finset.mem_filter.mp hy1).1).2
-    have h2 := (TreeSchedule.SeedAssignment.mem_activeAt_iff.mp (Finset.mem_filter.mp hy2).1).2
-    exact hne (h1.symm.trans h2)
+    exact Finset.card_image_of_injOn fun x1 hx1 x2 hx2 hp =>
+      injOn_prim1OfPaddedKey_nodeAt seeds h1d v (by grind) (by grind) hp
+  · exact fun v1 _ v2 _ hne => Finset.disjoint_left.mpr fun y hy1 hy2 => by grind
 
 /-- Total active keys across all level-`1` roots at round `t` never exceed `#(So ∪ S')`. -/
 theorem sum_card_curBridgeSet_le (s0 g : P.SeedAssignment) (So S' : Finset (Fin P.paddedUniv))
@@ -404,37 +343,25 @@ theorem sum_card_curBridgeSet_le (s0 g : P.SeedAssignment) (So S' : Finset (Fin 
   intro h1d
   let Ao := fun v => s0.primSetAt So 1 h1d v
   let An := fun v => g.primSetAt S' 1 h1d v
-  have hdisj_u : ∀ v : Fin (P.numNodes 1),
-      Disjoint ((Ao v).filter fun p => t ≤ (bridgeRound P θ p).val)
-        ((An v).filter fun p => (bridgeRound P θ p).val < t) := fun v => by
-    rw [Finset.disjoint_left]
-    intro p h1 h2
-    have := (Finset.mem_filter.mp h1).2
-    have := (Finset.mem_filter.mp h2).2
-    omega
   have hsum_eq : (∑ v, #(curBridgeSet P θ Ao An v t)) =
       #(So.filter fun y => t ≤ (bridgeRound P θ (prim1OfPaddedKey P y)).val) +
         #(S'.filter fun y => (bridgeRound P θ (prim1OfPaddedKey P y)).val < t) := by
     calc (∑ v, #(curBridgeSet P θ Ao An v t))
         = ∑ v, (#((Ao v).filter fun p => t ≤ (bridgeRound P θ p).val) +
             #((An v).filter fun p => (bridgeRound P θ p).val < t)) :=
-          Finset.sum_congr rfl fun v _ => Finset.card_union_of_disjoint (hdisj_u v)
+          Finset.sum_congr rfl fun v _ => Finset.card_union_of_disjoint
+            (Finset.disjoint_left.mpr fun p h1 h2 => by
+              simp only [Finset.mem_filter] at h1 h2; omega)
       _ = (∑ v, #((Ao v).filter fun p => t ≤ (bridgeRound P θ p).val)) +
             (∑ v, #((An v).filter fun p => (bridgeRound P θ p).val < t)) :=
           Finset.sum_add_distrib
       _ = _ := by
-          rw [sum_primSetAt_filter_eq θ s0 So (fun r => t ≤ r)]
-          rw [sum_primSetAt_filter_eq θ g S' (fun r => r < t)]
-  rw [hsum_eq, ← Finset.card_union_of_disjoint]
-  · refine Finset.card_le_card fun y hy => ?_
-    rcases Finset.mem_union.mp hy with h1 | h2
-    · exact Finset.mem_union_left _ (Finset.mem_filter.mp h1).1
-    · exact Finset.mem_union_right _ (Finset.mem_filter.mp h2).1
-  · rw [Finset.disjoint_left]
-    intro y h1 h2
-    have := (Finset.mem_filter.mp h1).2
-    have := (Finset.mem_filter.mp h2).2
-    omega
+          rw [sum_primSetAt_filter_eq θ s0 So (fun r => t ≤ r),
+            sum_primSetAt_filter_eq θ g S' (fun r => r < t)]
+  rw [hsum_eq, ← Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun y h1 h2 => by
+    simp only [Finset.mem_filter] at h1 h2; omega)]
+  exact Finset.card_le_card fun y hy => by
+    simp only [Finset.mem_union, Finset.mem_filter] at hy ⊢; tauto
 
 /-- Global conservation for the `2 * N₁`-bucket root value pool. -/
 theorem bridge_two_bucket_pool_conservation (tL ov : Fin (P.numNodes 1) → ℕ)
@@ -449,13 +376,9 @@ theorem bridge_two_bucket_pool_conservation (tL ov : Fin (P.numNodes 1) → ℕ)
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
             P.numNodes_succ 1, Nat.mul_assoc]
       _ = ∑ v, (((tL v - P.branchFactor 1 * P.nLow 2) + ov v) +
-            P.branchFactor 1 * P.nLow 2) :=
-          Finset.sum_add_distrib.symm
-      _ = ∑ v, (tL v + ov v) := Finset.sum_congr rfl fun v _ => by
-          have := hlo v
-          omega
-  dsimp only [TreeSchedule.rootValPoolCap]
-  omega
+            P.branchFactor 1 * P.nLow 2) := Finset.sum_add_distrib.symm
+      _ = ∑ v, (tL v + ov v) := Finset.sum_congr rfl fun v _ => by have := hlo v; omega
+  grind [TreeSchedule.rootValPoolCap]
 
 end BridgeSeed
 
@@ -501,11 +424,9 @@ private theorem canonical_nFloor_one_bounds :
   exact targetSize_le_nFloor_and_lt (hT_pos 1 h1k) (hT_le 1 h1k)
 
 private theorem canonical_nHigh_one_le : (cP).nHigh 1 ≤ 3 * (Nat.log 2 U) ^ 9 := by
-  have hnf1_hi := (canonical_nFloor_one_bounds h).2
-  have h2d := canonicalSchedule_two_mul_delta_le_nFloor h (Nat.one_le_of_lt (cP).two_le_depth)
-  dsimp only [TreeSchedule.nHigh]
-  rw [ite_eq_right (by decide : 1 ≠ 0)]
-  omega
+  have := (canonical_nFloor_one_bounds h).2
+  have := canonicalSchedule_two_mul_delta_le_nFloor h (Nat.one_le_of_lt (cP).two_le_depth)
+  grind
 
 /-- Lower bound `(Nat.log 2 U) ^ 6 ≤ (canonicalSchedule h).delta 1`. -/
 theorem canonical_log_univ_pow_six_le_delta_one :
@@ -604,28 +525,13 @@ theorem canonical_bridge_pool_params :
   have hBx_le : (cP).branchFactor 1 * (cP).nFloor 2 ≤ (cP).nFloor 1 :=
     hx_div ▸ Nat.mul_div_le ((cP).nFloor 1) ((cP).branchFactor 1)
   have hd2_le_x : (cP).delta 2 ≤ (cP).nFloor 2 :=
-    ((cP).delta_lt_nFloor 2 (by decide) (by
-      rw [canonicalSchedule_depth]
-      exact h1lt)).le
-  have hnl1 : (cP).nLow 1 = (cP).nFloor 1 - (cP).delta 1 := by
-    dsimp only [TreeSchedule.nLow]
-    rw [ite_eq_right (by decide : 1 ≠ 0)]
-  have hnh1 : (cP).nHigh 1 = (cP).nFloor 1 + (cP).delta 1 := by
-    dsimp only [TreeSchedule.nHigh]
-    rw [ite_eq_right (by decide : 1 ≠ 0)]
-  have hnl2 : (cP).nLow 2 = (cP).nFloor 2 - (cP).delta 2 := by
-    dsimp only [TreeSchedule.nLow]
-    rw [ite_eq_right (by decide : 2 ≠ 0)]
-  have hcap1 : (cP).tableCap 1 = (cP).nHigh 1 - (cP).branchFactor 1 * (cP).nLow 2 := by
-    dsimp only [TreeSchedule.tableCap]
-    rw [ite_eq_left rfl]
+    ((cP).delta_lt_nFloor 2 (by decide) (by rw [canonicalSchedule_depth]; exact h1lt)).le
   have hmul_sub : (cP).branchFactor 1 * ((cP).nFloor 2 - (cP).delta 2) =
       (cP).branchFactor 1 * (cP).nFloor 2 - (cP).branchFactor 1 * (cP).delta 2 := Nat.mul_sub ..
   have h6d := canonicalSchedule_six_mul_delta_le_nFloor h (Nat.one_le_of_lt (cP).two_le_depth)
   have hBd2_le : (cP).branchFactor 1 * (cP).delta 2 ≤ (cP).branchFactor 1 * (cP).nFloor 2 :=
     Nat.mul_le_mul_left _ hd2_le_x
-  rw [hnl1, hcap1, hnh1, hnl2, hmul_sub]
-  exact ⟨by omega, by omega⟩
+  grind
 
 /-- The root slab size of `canonicalSchedule h` is at least `64`. -/
 theorem canonical_rootSlabSize_ge_64 : 64 ≤ (cP).rootSlabSize := by
@@ -680,16 +586,13 @@ theorem card_curBridgeSet_sdiff_dep_ge {θ : BridgeSeed (cP)} {Ao An}
       #(curBridgeSet (cP) θ Ao An u r \ roundSlice (cP) θ (Ao u) r) := by
   have hsdiff_eq : #(curBridgeSet (cP) θ Ao An u r \ roundSlice (cP) θ (Ao u) r) =
       (#(Ao u) - prefixRoundLoad (cP) θ (Ao u) (r + 1)) + prefixRoundLoad (cP) θ (An u) r := by
-    have hsub_in : roundSlice (cP) θ (Ao u) r ⊆ curBridgeSet (cP) θ Ao An u r := by
-      intro p hp
-      obtain ⟨hpo, heq⟩ := Finset.mem_filter.mp hp
-      exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hpo, by omega⟩)
+    have hsub_in : roundSlice (cP) θ (Ao u) r ⊆ curBridgeSet (cP) θ Ao An u r := fun p hp => by
+      simp only [curBridgeSet, roundSlice, Finset.mem_union, Finset.mem_filter] at hp ⊢
+      exact Or.inl ⟨hp.1, hp.2.ge⟩
     have hpo_le : prefixRoundLoad (cP) θ (Ao u) (r + 1) ≤ #(Ao u) := Finset.card_filter_le _ _
     rw [prefixRoundLoad_succ] at hpo_le
-    have hle_sub : #(roundSlice (cP) θ (Ao u) r) ≤ #(Ao u) - prefixRoundLoad (cP) θ (Ao u) r :=
-      Nat.le_sub_of_add_le' hpo_le
     rw [Finset.card_sdiff_of_subset hsub_in, card_curBridgeSet_eq,
-      Nat.sub_add_comm hle_sub, Nat.sub_sub, ← prefixRoundLoad_succ]
+      Nat.sub_add_comm (Nat.le_sub_of_add_le' hpo_le), Nat.sub_sub, ← prefixRoundLoad_succ]
   rw [hsdiff_eq]
   obtain ⟨_, hbo_hi⟩ := prefixBalanced_at (cP) hbo (Nat.succ_le_of_lt hr)
   dsimp only [Nat.succ_eq_add_one] at hbo_hi
@@ -1026,13 +929,7 @@ theorem dens_not_isGoodNodeSeed_lvl1_reduced_le (S : Finset ((cP).PrimId 1))
   have hcr := canonicalSchedule_concentrationReady h
   have h1lt : 1 < (cP).depth := lt_of_lt_of_le Nat.one_lt_two (cP).two_le_depth
   have h6d := canonicalSchedule_six_mul_delta_le_nFloor h h1lt.le
-  have hnl : (cP).nLow 1 = (cP).nFloor 1 - (cP).delta 1 := by
-    dsimp only [TreeSchedule.nLow]
-    rw [ite_eq_right (by decide : 1 ≠ 0)]
-  have h2m : (cP).nFloor 1 ≤ 2 * #S := by
-    rw [hnl] at hlo
-    omega
-  exact (cP).dens_not_isGoodNodeSeed_of_sub_le hcr le_rfl h1lt.le S hlo hhi h2m
+  exact (cP).dens_not_isGoodNodeSeed_of_sub_le hcr le_rfl h1lt.le S hlo hhi (by grind)
     (fun _ => canonicalSchedule_conc_bound_sub h le_rfl h1lt)
     (fun _ m b hm_lo hm_hi hb_lo hb_hi =>
       canonicalSchedule_window_contained_sub h le_rfl h1lt m b hm_lo hm_hi hb_lo hb_hi)
@@ -1128,11 +1025,8 @@ private theorem mem_waitDom_iff_any {I_cur I_prev cap : ℕ}
     k ∈ wl.dom ↔ (wl.entries.map fun p => (p.1.val, p.2.val)).any (·.1 == k.val) = true := by
   rw [wl.mem_dom_iff, List.any_eq_true]
   simp only [List.mem_map, Prod.exists, beq_iff_eq]
-  constructor
-  · rintro ⟨a, b, hp, rfl⟩
-    exact ⟨a.val, b.val, ⟨a, b, hp, rfl⟩, rfl⟩
-  · rintro ⟨_, _, ⟨a, b, hp, hpair⟩, hk⟩
-    exact ⟨a, b, hp, Fin.ext ((congrArg Prod.fst hpair).trans hk)⟩
+  exact ⟨fun ⟨a, b, hp, h⟩ => ⟨a.val, b.val, ⟨a, b, hp, rfl⟩, by grind⟩,
+    fun ⟨_, _, ⟨a, b, hp, h⟩, hk⟩ => ⟨a, b, hp, Fin.ext (by grind)⟩⟩
 
 private theorem find?_waitListRaw {I_cur I_prev cap : ℕ}
     (wl : WaitingList I_cur I_prev cap) (k : Fin (2 ^ I_cur)) :
@@ -1144,12 +1038,8 @@ private theorem find?_waitListRaw {I_cur I_prev cap : ℕ}
   | cons hd tl ih =>
     simp only [List.map_cons, List.find?_cons]
     by_cases he : hd.1 = k
-    · subst he
-      simp
-    · have h1 : (hd.1.val == k.val) = false :=
-        beq_eq_false_iff_ne.mpr fun hv => he (Fin.ext hv)
-      have h2 : (hd.1 == k) = false := beq_eq_false_iff_ne.mpr he
-      simp [h1, h2, ih]
+    · subst he; simp
+    · simp [beq_eq_false_iff_ne.mpr he, beq_eq_false_iff_ne.mpr (mt Fin.ext he), ih]
 
 private theorem waitEntriesOf_removeWaitAtNode (st' : P.TreeState)
     {L : ℕ} (h2L : 2 ≤ L) (hL : L ≤ P.depth) (u : Fin (P.numNodes L))
@@ -1157,24 +1047,15 @@ private theorem waitEntriesOf_removeWaitAtNode (st' : P.TreeState)
     waitEntriesOf P (st'.removeWaitAtNode L h2L hL u k) = fun ℓ v =>
       if ℓ = L ∧ v = u.val then (waitEntriesOf P st' ℓ v).filter (·.1 != k.val)
       else waitEntriesOf P st' ℓ v := by
-  funext ℓ v
-  dsimp only [waitEntriesOf]
-  by_cases hc : 2 ≤ ℓ ∧ ℓ ≤ P.depth ∧ v < P.numNodes ℓ
-  · rw [dite_eq_left hc]
-    by_cases hlv : ℓ = L ∧ v = u.val
-    · rcases hlv with ⟨rfl, rfl⟩
-      rw [ite_eq_left ⟨rfl, rfl⟩, dite_eq_left hc]
-      rw [st'.nodeWait_removeWaitAtNode_same h2L hL u k, WaitingList.entries_remove,
-        List.filter_map]
-      rfl
-    · rw [ite_eq_right hlv, dite_eq_left hc]
-      rw [st'.nodeWait_removeWaitAtNode_other h2L hL u k hc.1 hc.2.1 ⟨v, hc.2.2⟩
-        fun he => by
-          subst he
-          intro hfin
-          exact hlv ⟨rfl, congrArg Fin.val hfin⟩]
-  · rw [dite_eq_right hc]
-    split_ifs <;> rfl
+  funext ℓ v; dsimp only [waitEntriesOf]
+  split_ifs with hc hlv hlv
+  · obtain ⟨rfl, rfl⟩ := hlv
+    rw [st'.nodeWait_removeWaitAtNode_same h2L hL u k, WaitingList.entries_remove, List.filter_map]
+    rfl
+  · rw [st'.nodeWait_removeWaitAtNode_other h2L hL u k hc.1 hc.2.1 ⟨v, hc.2.2⟩ fun he hfin => by
+      subst he; exact hlv ⟨rfl, congrArg Fin.val hfin⟩]
+  · rfl
+  · rfl
 
 private theorem waitEntriesOf_replaceAtNode (st' : P.TreeState)
     {L : ℕ} (h1L : 1 ≤ L) (h2L : 2 ≤ L) (hL : L ≤ P.depth) (u : Fin (P.numNodes L))
@@ -1186,26 +1067,14 @@ private theorem waitEntriesOf_replaceAtNode (st' : P.TreeState)
       fun ℓ v =>
         if ℓ = L ∧ v = u.val then wl'.entries.map fun p => (p.1.val, p.2.val)
         else waitEntriesOf P st' ℓ v := by
-  funext ℓ' v'
-  dsimp only [waitEntriesOf]
-  by_cases hc : 2 ≤ ℓ' ∧ ℓ' ≤ P.depth ∧ v' < P.numNodes ℓ'
-  · rw [dite_eq_left hc]
-    by_cases hlv : ℓ' = L ∧ v' = u.val
-    · rcases hlv with ⟨rfl, rfl⟩
-      rw [ite_eq_left ⟨rfl, rfl⟩,
-        st'.nodeWait_replaceAtNode_same scheme h1L h2L hL u wl' old new v_new hold hnew]
-    · rw [ite_eq_right hlv, dite_eq_left hc,
-        st'.nodeWait_replaceAtNode_other scheme h2L hL u wl' old new v_new hc.1 hc.2.1
-          ⟨v', hc.2.2⟩ fun he => by
-            subst he
-            intro hfin
-            exact hlv ⟨rfl, congrArg Fin.val hfin⟩]
-  · rw [dite_eq_right hc]
-    split_ifs with hlv
-    · exfalso
-      rcases hlv with ⟨rfl, rfl⟩
-      exact hc ⟨h2L, hL, u.isLt⟩
-    · rfl
+  funext ℓ' v'; dsimp only [waitEntriesOf]
+  split_ifs with hc hlv hlv
+  · obtain ⟨rfl, rfl⟩ := hlv
+    rw [st'.nodeWait_replaceAtNode_same scheme h1L h2L hL u wl' old new v_new hold hnew]
+  · rw [st'.nodeWait_replaceAtNode_other scheme h2L hL u wl' old new v_new hc.1 hc.2.1
+      ⟨v', hc.2.2⟩ fun he hfin => by subst he; exact hlv ⟨rfl, congrArg Fin.val hfin⟩]
+  · obtain ⟨rfl, rfl⟩ := hlv; exact absurd ⟨h2L, hL, u.isLt⟩ hc
+  · rfl
 
 private theorem stepWaitDeleteAt_higher (we' : WaitEntries) :
     ∀ (ℓ u zId j v : ℕ), ℓ < j → stepWaitDeleteAt P we' ℓ u zId j v = we' j v
@@ -1213,21 +1082,18 @@ private theorem stepWaitDeleteAt_higher (we' : WaitEntries) :
   | 1, _, _, _, _, _ => rfl
   | m + 2, u, zId, j, v, hlt => by
     dsimp only [stepWaitDeleteAt]
-    by_cases hu : u < P.numNodes (m + 2)
-    · rw [dite_eq_left hu]
-      cases hfd : (we' (m + 2) u).find? (·.1 == zId) with
+    split_ifs with hu
+    · cases (we' (m + 2) u).find? (·.1 == zId) with
       | some p =>
-        dsimp only
-        rw [ite_eq_right (by omega : ¬(j = m + 2 ∧ v = u))]
+        dsimp only; rw [ite_eq_right (by omega : ¬(j = m + 2 ∧ v = u))]
         exact stepWaitDeleteAt_higher we' (m + 1) _ _ j v (by omega)
       | none =>
-        cases hcur : we' (m + 2) u with
+        cases we' (m + 2) u with
         | nil => rfl
         | cons hd tl =>
-          dsimp only
-          rw [ite_eq_right (by omega : ¬(j = m + 2 ∧ v = u))]
+          dsimp only; rw [ite_eq_right (by omega : ¬(j = m + 2 ∧ v = u))]
           exact stepWaitDeleteAt_higher we' (m + 1) _ _ j v (by omega)
-    · rw [dite_eq_right hu]
+    · rfl
 
 private theorem nodeDom_deleteAndGetQuotient_of_lt (st' : P.TreeState)
     {ℓ j : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
@@ -1236,23 +1102,15 @@ private theorem nodeDom_deleteAndGetQuotient_of_lt (st' : P.TreeState)
     (st'.deleteAndGetQuotient scheme ℓ h1 hℓ u zId).1.nodeDom j h1j hj v =
       st'.nodeDom j h1j hj v := by
   have hunt := st'.deleteAndGetQuotient_untouched scheme ℓ h1 hℓ u zId
-  have h2j : 2 ≤ j := by omega
-  by_cases hjd : j < P.depth
-  · rw [TreeSchedule.TreeState.nodeDom_inner _ h1j h2j hjd hj,
-      TreeSchedule.TreeState.nodeDom_inner _ h1j h2j hjd hj,
-      hunt.2.1 h2j hjd v (fun hle => by omega)]
-  · obtain rfl : j = P.depth := by omega
-    rw [TreeSchedule.TreeState.nodeDom_depth, TreeSchedule.TreeState.nodeDom_depth, hunt.2.2 hlt]
+  exact (TreeSchedule.TreeState.node_congr _ _ h1j hj v
+    (fun h => by omega) (fun h2j hjd => hunt.2.1 h2j hjd v fun _ => by omega)
+    (fun hd => congrFun (hunt.2.2 (hd ▸ hlt)) _)).1
 
 /-- Overwriting a key preserves `waitEntriesOf`. -/
 theorem waitEntriesOf_rawOverwrite (st : P.TreeState) (x : Fin P.paddedUniv)
     (v : Fin P.valBound) :
     waitEntriesOf P (st.rawOverwrite scheme x v) = waitEntriesOf P st := by
-  funext ℓ u
-  dsimp only [waitEntriesOf]
-  split_ifs with hc
-  · rw [st.nodeWait_rawOverwrite scheme x v hc.1 hc.2.1 ⟨u, hc.2.2⟩]
-  · rfl
+  funext ℓ u; dsimp only [waitEntriesOf]; split_ifs <;> simp
 
 section WaitWF
 
@@ -1269,64 +1127,31 @@ private theorem waitEntriesOf_not_any_iff_le {m : ℕ} (h2m : 2 ≤ m) (hmd : m 
         (·.1 == (st.seeds.idAt m (by omega) hmd x).val) = false ↔ m ≤ sl x := by
   have hwe_m : wSt m (st.seeds.nodeAt m hmd x).val =
       (st.nodeWait m h2m hmd (st.seeds.nodeAt m hmd x)).entries.map
-        fun p => (p.1.val, p.2.val) := by
-    dsimp only [waitEntriesOf]
-    exact dite_eq_left ⟨h2m, hmd, (st.seeds.nodeAt m hmd x).isLt⟩
-  have hxa : x ∈ st.seeds.activeAt Sd m hmd (st.seeds.nodeAt m hmd x) :=
-    TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr ⟨hx, rfl⟩
-  rw [hwe_m]
-  constructor
-  · intro hmf
-    by_contra hgt
-    have hlt : sl x < m := by omega
-    have hmw : st.seeds.idAt m (by omega) hmd x ∈
-        (st.nodeWait m h2m hmd (st.seeds.nodeAt m hmd x)).dom := by
-      rw [hwf.wait_dom_eq m h2m hmd _]
-      exact Finset.mem_image.mpr ⟨x, Finset.mem_filter.mpr ⟨hxa, hlt⟩, rfl⟩
-    have htr := (mem_waitDom_iff_any (st.nodeWait m h2m hmd _) _).mp hmw
-    rw [hmf] at htr
-    cases htr
-  · intro hmsl
-    have hnot : st.seeds.idAt m (by omega) hmd x ∉
-        (st.nodeWait m h2m hmd (st.seeds.nodeAt m hmd x)).dom := by
-      intro hmw
-      rw [hwf.wait_dom_eq m h2m hmd _] at hmw
-      rcases Finset.mem_image.mp hmw with ⟨y, hy_f, hy_eq⟩
-      rcases Finset.mem_filter.mp hy_f with ⟨hy_a, hy_sl⟩
-      have hinj :=
-        st.seeds.injOn_idAt_activeAt hwf.goodSeeds (by omega) hmd (st.seeds.nodeAt m hmd x)
-      have hxy := hinj hy_a hxa hy_eq
-      subst hxy
-      omega
-    cases hmv : ((st.nodeWait m h2m hmd (st.seeds.nodeAt m hmd x)).entries.map
-        fun p => (p.1.val, p.2.val)).any
-        (·.1 == (st.seeds.idAt m (by omega) hmd x).val) with
-    | false => rfl
-    | true => exact absurd ((mem_waitDom_iff_any _ _).mpr hmv) hnot
+        fun p => (p.1.val, p.2.val) :=
+    dite_eq_left ⟨h2m, hmd, (st.seeds.nodeAt m hmd x).isLt⟩
+  have hdom : st.seeds.idAt m (by omega) hmd x ∈
+      (st.nodeWait m h2m hmd (st.seeds.nodeAt m hmd x)).dom ↔ sl x < m := by
+    rw [hwf.wait_dom_eq m h2m hmd _,
+      st.seeds.mem_image_idAt_filter_iff hwf.goodSeeds (by omega) hmd
+        (TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr ⟨hx, rfl⟩)]
+  rw [hwe_m, Bool.eq_false_iff, Ne, ← mem_waitDom_iff_any, hdom, not_lt]
 
 /-- Under `WellFormedPadded`, every leaf domain equals `leafDomOfWaitEntries`. -/
 theorem leafDom_eq_of_wellFormedPadded (u : Fin (P.numNodes P.depth)) :
     (st.leaves u).dom = leafDomOfWaitEntries P st.seeds wSt Sd u := by
   have h2d : 2 ≤ P.depth := P.two_le_depth
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt h2d
-  have hnd : (st.leaves u).dom = st.nodeDom P.depth h1d le_rfl u :=
-    (st.nodeDom_depth h1d le_rfl u).symm
-  rw [hnd, hwf.dom_eq P.depth h1d le_rfl u]
+  rw [← st.nodeDom_depth h1d le_rfl u, hwf.dom_eq P.depth h1d le_rfl u]
   dsimp only [leafDomOfWaitEntries]
   ext id
   simp only [Finset.mem_filter, Finset.mem_image, Bool.not_eq_true']
-  constructor
-  · rintro ⟨x, ⟨hx_a, hx_sl⟩, rfl⟩
-    obtain ⟨hx_S, hxu⟩ := TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hx_a
-    subst hxu
-    exact ⟨⟨x, hx_a, rfl⟩,
-      (waitEntriesOf_not_any_iff_le hwf h2d le_rfl hx_S).mpr (by omega)⟩
-  · rintro ⟨⟨x, hx_a, rfl⟩, hmf⟩
-    obtain ⟨hx_S, hxu⟩ := TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hx_a
-    subst hxu
-    have hbd := hwf.storeLvl_bounds x hx_S
-    have hle := (waitEntriesOf_not_any_iff_le hwf h2d le_rfl hx_S).mp hmf
-    exact ⟨x, ⟨hx_a, by omega⟩, rfl⟩
+  refine ⟨fun ⟨x, ⟨hx_a, hx_sl⟩, hid⟩ => ?_, fun ⟨⟨x, hx_a, hid⟩, hmf⟩ => ?_⟩
+  · obtain ⟨hx_S, rfl⟩ := TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hx_a
+    exact ⟨⟨x, hx_a, hid⟩, hid ▸ (waitEntriesOf_not_any_iff_le hwf h2d le_rfl hx_S).mpr (by omega)⟩
+  · obtain ⟨hx_S, rfl⟩ := TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hx_a
+    have := hwf.storeLvl_bounds x hx_S
+    have := (waitEntriesOf_not_any_iff_le hwf h2d le_rfl hx_S).mp (hid ▸ hmf)
+    exact ⟨x, ⟨hx_a, by omega⟩, hid⟩
 
 private theorem storeLvl_filter_eq_Icc {x : Fin P.paddedUniv} (hx : x ∈ Sd) :
     ((Finset.Icc 2 P.depth).filter fun m =>
@@ -1335,17 +1160,12 @@ private theorem storeLvl_filter_eq_Icc {x : Fin P.paddedUniv} (hx : x ∈ Sd) :
           (·.1 == (st.seeds.idAt m (by omega) hm.2 x).val)
       else false) = Finset.Icc 2 (sl x) := by
   have hbd := hwf.storeLvl_bounds x hx
-  ext m
-  simp only [Finset.mem_filter, Finset.mem_Icc]
-  constructor
-  · rintro ⟨⟨h2m, hmd⟩, hcond⟩
-    rw [dite_eq_left ⟨h2m, hmd⟩, Bool.not_eq_true'] at hcond
-    exact ⟨h2m, (waitEntriesOf_not_any_iff_le hwf h2m hmd hx).mp hcond⟩
-  · rintro ⟨h2m, hmsl⟩
-    have hmd : m ≤ P.depth := hmsl.trans hbd.2
-    refine ⟨⟨h2m, hmd⟩, ?_⟩
-    rw [dite_eq_left ⟨h2m, hmd⟩, Bool.not_eq_true']
-    exact (waitEntriesOf_not_any_iff_le hwf h2m hmd hx).mpr hmsl
+  ext m; simp only [Finset.mem_filter, Finset.mem_Icc]
+  refine ⟨fun ⟨hm, hcond⟩ => ?_, fun ⟨h2m, hmsl⟩ => ⟨⟨h2m, hmsl.trans hbd.2⟩, ?_⟩⟩
+  · rw [dite_eq_left hm, Bool.not_eq_true'] at hcond
+    exact ⟨hm.1, (waitEntriesOf_not_any_iff_le hwf hm.1 hm.2 hx).mp hcond⟩
+  · rw [dite_eq_left ⟨h2m, hmsl.trans hbd.2⟩, Bool.not_eq_true']
+    exact (waitEntriesOf_not_any_iff_le hwf h2m (hmsl.trans hbd.2) hx).mpr hmsl
 
 /-- Under `WellFormedPadded`, `sl x` equals `storeLvlOfWaitEntries` for every `x ∈ Sd`. -/
 theorem storeLvl_eq_of_waitEntries {x : Fin P.paddedUniv} (hx : x ∈ Sd) :
@@ -1363,12 +1183,10 @@ theorem waitEntriesOf_normalInsertFresh (x : Fin P.paddedUniv) (v : Fin P.valBou
   funext ℓ u
   dsimp only [waitEntriesOf, stepWaitNormalInsert]
   split_ifs with hc hu
-  · have hu_fin : (⟨u, hc.2.2⟩ : Fin (P.numNodes ℓ)) = st.seeds.nodeAt ℓ hc.2.1 x := Fin.ext hu
-    rw [hu_fin, st.nodeWait_normalInsertFresh_self_entries hwf x v hf hg' hc.1 hc.2.1]
-    rfl
-  · have hu_ne : (⟨u, hc.2.2⟩ : Fin (P.numNodes ℓ)) ≠ st.seeds.nodeAt ℓ hc.2.1 x :=
-      fun he => hu (congrArg Fin.val he)
-    rw [st.nodeWait_normalInsertFresh_of_ne hwf x v hf hg' hc.1 hc.2.1 hu_ne]
+  · rw [show (⟨u, hc.2.2⟩ : Fin (P.numNodes ℓ)) = st.seeds.nodeAt ℓ hc.2.1 x from Fin.ext hu,
+      st.nodeWait_normalInsertFresh_self_entries hwf x v hf hg' hc.1 hc.2.1]; rfl
+  · rw [st.nodeWait_normalInsertFresh_of_ne hwf x v hf hg' hc.1 hc.2.1
+      fun he => hu (congrArg Fin.val he)]
   · rfl
 
 private theorem delete_none_pop_facts {m : ℕ} (h1 : 1 ≤ m + 2) (h2 : 2 ≤ m + 2)
@@ -1389,53 +1207,22 @@ private theorem delete_none_pop_facts {m : ℕ} (h1 : 1 ≤ m + 2) (h2 : 2 ≤ m
     hd.1 ∉ (st.nodeDom (m + 2) h1 hℓ u).erase zId := by
   let wl := st.nodeWait (m + 2) h2 hℓ u
   let zId := st.seeds.idAt (m + 2) h1 hℓ z
-  have hinj := st.seeds.injOn_idAt_activeAt hwf.goodSeeds h1 hℓ u
-  have hent' : wl.entries = hd :: tl := hent
   have hpop_eq : wl.pop hne = (hd, wl.remove hd.1) := by
-    rw [wl.pop_eq_head_remove hne]
-    simp only [hent', List.head_cons]
-  have hhd_eq : (wl.pop hne).1 = hd := congrArg Prod.fst hpop_eq
-  have hy_dom : hd.1 ∈ wl.dom := by
-    have := wl.pop_fst_mem_dom hne
-    dsimp only [WaitingList.popEntry] at this
-    rwa [hhd_eq] at this
-  have hy_lk : wl.lookup hd.1 = some hd.2 := by
-    have := wl.lookup_pop_fst hne
-    dsimp only [WaitingList.popEntry] at this
-    rwa [hhd_eq] at this
-  rw [hwf.wait_dom_eq (m + 2) h2 hℓ u] at hy_dom
-  rcases Finset.mem_image.mp hy_dom with ⟨y, hy_f, hy_id⟩
-  rcases Finset.mem_filter.mp hy_f with ⟨hy_a, hy_sl⟩
-  have hy_lk_exp := hwf.wait_lookup_eq (m + 2) h2 hℓ u y hy_a hy_sl
-  change wl.lookup (st.seeds.idAt (m + 2) h1 hℓ y) = _ at hy_lk_exp
-  rw [hy_id, hy_lk] at hy_lk_exp
-  have hy_prev_id : hd.2 = st.seeds.idAt (m + 1) h1p hltp.le y := Option.some.inj hy_lk_exp
-  have hy_prev_a : y ∈ st.seeds.activeAt Sd (m + 1) hltp.le (P.parentNode (m + 1) u) := by
-    obtain ⟨hy_S, hyn⟩ := TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hy_a
-    refine TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr ⟨hy_S, ?_⟩
-    rw [← hyn, st.seeds.parentNode_nodeAt hltp y]
-  have hz_eq_lvl : sl z = m + 2 := by
-    by_contra hne_l
-    have hlt_l : sl z < m + 2 := by omega
-    have hmw : zId ∈ wl.dom := by
-      rw [hwf.wait_dom_eq (m + 2) h2 hℓ u]
-      exact Finset.mem_image.mpr ⟨z, Finset.mem_filter.mpr ⟨hz, hlt_l⟩, rfl⟩
-    have his := (wl.isSome_lookup_iff zId).mpr hmw
-    rw [hlk] at his
-    cases his
-  have hold0 : zId ∈ st.nodeDom (m + 2) h1 hℓ u := by
-    rw [hwf.dom_eq (m + 2) h1 hℓ u]
-    exact Finset.mem_image.mpr ⟨z, Finset.mem_filter.mpr ⟨hz, hz_eq_lvl⟩, rfl⟩
-  have hnew0 : hd.1 ∉ (st.nodeDom (m + 2) h1 hℓ u).erase zId := by
-    intro hm
+    rw [wl.pop_eq_head_remove hne]; simp only [wl, hent, List.head_cons]
+  obtain ⟨y, _, hy_a, _, hy_sl, hy_id, hy_prev⟩ := hwf.nodeWait_pop_spec h2 hℓ u hne
+  change _ = (wl.pop hne).1.1 at hy_id
+  change st.seeds.idAt (m + 1) h1p hltp.le y = (wl.pop hne).1.2 at hy_prev
+  rw [congrArg Prod.fst hpop_eq] at hy_id hy_prev
+  have hz_eq_lvl : sl z = m + 2 := le_antisymm hsl (hwf.nodeWait_lookup_none h2 hℓ hz hlk)
+  refine ⟨hpop_eq, ⟨y, by have := st.seeds.parentNode_nodeAt hltp y; grind, by omega, hy_prev.symm⟩,
+    ?_, ?_⟩
+  · rw [hwf.dom_eq (m + 2) h1 hℓ u, st.seeds.mem_image_idAt_filter_iff hwf.goodSeeds h1 hℓ hz]
+    exact hz_eq_lvl
+  · intro hm
     have hm' := Finset.mem_of_mem_erase hm
-    rw [hwf.dom_eq (m + 2) h1 hℓ u] at hm'
-    rcases Finset.mem_image.mp hm' with ⟨y', hy'_f, hy'_eq⟩
-    rcases Finset.mem_filter.mp hy'_f with ⟨hy'_a, hy'_sl⟩
-    have hyy' := hinj hy'_a hy_a (hy'_eq.trans hy_id.symm)
-    subst hyy'
+    rw [hwf.dom_eq (m + 2) h1 hℓ u, ← hy_id,
+      st.seeds.mem_image_idAt_filter_iff hwf.goodSeeds h1 hℓ hy_a] at hm'
     omega
-  exact ⟨hpop_eq, ⟨y, hy_prev_a, by omega, hy_prev_id⟩, hold0, hnew0⟩
 
 private theorem waitEntriesOf_delete_none_cons {m : ℕ} (h1 : 1 ≤ m + 2) (hℓ : m + 2 ≤ P.depth)
     (u : Fin (P.numNodes (m + 2))) (z : Fin P.paddedUniv)
@@ -1472,19 +1259,16 @@ private theorem waitEntriesOf_delete_none_cons {m : ℕ} (h1 : 1 ≤ m + 2) (h�
   rw [← hy_prev_id] at hih
   have hdom_pres := nodeDom_deleteAndGetQuotient_of_lt (scheme := scheme) st h1p hltp.le
     (P.parentNode (m + 1) u) hd.2 h1 hℓ (Nat.lt_succ_self _) u
-  have hwe_u : wSt (m + 2) u.val = wl.entries.map fun p => (p.1.val, p.2.val) := by
-    dsimp only [waitEntriesOf]
-    exact dite_eq_left ⟨h2, hℓ, u.isLt⟩
+  have hwe_u : wSt (m + 2) u.val = wl.entries.map fun p => (p.1.val, p.2.val) :=
+    dite_eq_left ⟨h2, hℓ, u.isLt⟩
   rw [congrArg Prod.fst hpop_eq, congrArg Prod.snd hpop_eq,
     waitEntriesOf_replaceAtNode (scheme := scheme) _ h1 h2 hℓ u (wl.remove hd.1) zId hd.1 qv
       (hdom_pres.symm ▸ hold0) (hdom_pres.symm ▸ hnew0)]
-  funext ℓ' v'
-  dsimp only
+  funext ℓ' v'; dsimp only
   split_ifs with hlv
-  · rcases hlv with ⟨rfl, rfl⟩
+  · obtain ⟨rfl, rfl⟩ := hlv
     rw [WaitingList.entries_remove,
-      stepWaitDeleteAt_higher _ (m + 1) _ _ (m + 2) u.val (by omega), hwe_u, List.filter_map]
-    rfl
+      stepWaitDeleteAt_higher _ (m + 1) _ _ (m + 2) u.val (by omega), hwe_u, List.filter_map]; rfl
   · exact congrFun (congrFun hih ℓ') v'
 
 /-- Exact scheme-independent `waitEntriesOf` transition for `deleteAndGetQuotient`. -/
@@ -1501,42 +1285,27 @@ theorem waitEntriesOf_deleteAndGetQuotient (ℓ : ℕ) (h1 : 1 ≤ ℓ) (hℓ : 
     | zero =>
       dsimp only [stepWaitDeleteAt]
       rw [st.deleteAndGetQuotient_one scheme h1 hℓ u]
-      funext ℓ' v'
-      dsimp only [waitEntriesOf]
-      split_ifs with hc
-      · rw [st.nodeWait_updateRoot u _ hc.1 hc.2.1 ⟨v', hc.2.2⟩]
-      · rfl
+      funext ℓ' v'; dsimp only [waitEntriesOf]; split_ifs <;> simp
     | succ m =>
       have h2 : 2 ≤ m + 2 := by omega
       have h1p : 1 ≤ m + 1 := by omega
       have hltp : m + 1 < P.depth := by omega
       let zId := st.seeds.idAt (m + 2) h1 hℓ z
       let wl := st.nodeWait (m + 2) h2 hℓ u
-      have hinj := st.seeds.injOn_idAt_activeAt hwf.goodSeeds h1 hℓ u
-      have hwe_u : wSt (m + 2) u.val = wl.entries.map fun p => (p.1.val, p.2.val) := by
-        dsimp only [waitEntriesOf]
-        exact dite_eq_left ⟨h2, hℓ, u.isLt⟩
+      have hwe_u : wSt (m + 2) u.val = wl.entries.map fun p => (p.1.val, p.2.val) :=
+        dite_eq_left ⟨h2, hℓ, u.isLt⟩
       dsimp only
       rw [st.deleteAndGetQuotient_succ_succ scheme m h1 hℓ u zId]
       dsimp only [stepWaitDeleteAt]
       rw [dite_eq_left u.isLt, hwe_u, find?_waitListRaw wl zId]
       cases hlk : wl.lookup zId with
       | some zPrev =>
-        have hz_dom : zId ∈ wl.dom := (wl.isSome_lookup_iff zId).mp (hlk ▸ rfl)
-        rw [hwf.wait_dom_eq (m + 2) h2 hℓ u] at hz_dom
-        rcases Finset.mem_image.mp hz_dom with ⟨z', hz'_f, hz'_eq⟩
-        rcases Finset.mem_filter.mp hz'_f with ⟨hz'_a, hz'_sl⟩
-        obtain rfl : z' = z := hinj hz'_a hz hz'_eq
-        have hlk_exp : some zPrev = some (st.seeds.idAt (m + 1) h1p hltp.le z') :=
-          hlk.symm.trans (hwf.wait_lookup_eq (m + 2) h2 hℓ u z' hz hz'_sl)
-        have hzPrev_eq : zPrev = st.seeds.idAt (m + 1) h1p hltp.le z' := Option.some.inj hlk_exp
-        have hz_prev_a : z' ∈ st.seeds.activeAt Sd (m + 1) hltp.le (P.parentNode (m + 1) u) := by
-          obtain ⟨hz_S, hzn⟩ := TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hz
-          refine TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr ⟨hz_S, ?_⟩
-          rw [← hzn, st.seeds.parentNode_nodeAt hltp z']
+        obtain ⟨hz_sl, hzPrev_eq⟩ := hwf.nodeWait_lookup_some h2 hℓ hz hlk
+        change st.seeds.idAt (m + 1) h1p hltp.le z = zPrev at hzPrev_eq
         dsimp only [Option.map_some]
-        rw [hzPrev_eq, waitEntriesOf_removeWaitAtNode _ h2 hℓ u zId,
-          ih h1p hltp.le (P.parentNode (m + 1) u) z' hz_prev_a (by omega)]
+        rw [← hzPrev_eq, waitEntriesOf_removeWaitAtNode _ h2 hℓ u zId,
+          ih h1p hltp.le (P.parentNode (m + 1) u) z
+            (by have := st.seeds.parentNode_nodeAt hltp z; grind) (by omega)]
       | none =>
         dsimp only [Option.map_none]
         by_cases hne : wl.dom.Nonempty

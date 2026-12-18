@@ -47,6 +47,9 @@ of `Cslib.DataStructure.StateTransitionSpec`.
 * `Cslib.WordRAM.AddressSpace.HaltsPeak`, `Cslib.WordRAM.AddressSpace.Halts`: big-step inductive
   halting relation charging one step per executed instruction (including `halt`) and tracking
   per-address-space peak frontiers.
+* `Cslib.WordRAM.AddressSpace.frontierOf`, `Cslib.WordRAM.AddressSpace.DetReach`: per-address-space
+  frontier profile of a `State` and exact-length deterministic continuing traces bounded pointwise
+  by a peak-frontier profile.
 * `Cslib.WordRAM.AddressSpace.Op.ReadsWidth`, `Cslib.WordRAM.AddressSpace.Instr.ReadsWidth`,
   `Cslib.WordRAM.AddressSpace.Program.ReadsWidth`: syntactic CPU-register-width read predicates
   with decidability instances.
@@ -91,8 +94,11 @@ of `Cslib.DataStructure.StateTransitionSpec`.
   `Cslib.WordRAM.AddressSpace.HaltsPeak.mapSimulates`: zero-overhead transport of halting along
   pointwise `≤` on `AddressSpaceSig` and `Basis.Simulates`.
 * `Cslib.WordRAM.AddressSpace.HaltsPeak.step_cases`,
-  `Cslib.WordRAM.AddressSpace.step_bounded`: single-step unfolding of `HaltsPeak` against `step` and
-  boundedness preservation.
+  `Cslib.WordRAM.AddressSpace.step_eq_halt_iff`,
+  `Cslib.WordRAM.AddressSpace.step_bounded`,
+  `Cslib.WordRAM.AddressSpace.DetReach.haltsPeak`: single-step unfolding of `HaltsPeak` against
+  `step`, halting characterization, boundedness preservation, and prepending a `DetReach` trace onto
+  a `HaltsPeak` continuation.
 -/
 
 public section
@@ -863,6 +869,102 @@ theorem step_bounded [DecidableEq ι] {w : ℕ} {p : Program σ B r}
       cases h
       exact hx
     | halt | rand _ _ => cases h
+
+/-- A deterministic `step` halts with `fin` iff the fetched instruction is `Instr.halt` and `fin`
+is the current address space store. -/
+theorem step_eq_halt_iff [DecidableEq ι] {w : ℕ} {p : Program σ B r} {s : State ι r}
+    {fin : AddressSpaceStore ι} :
+    step w p s = .halt fin ↔ p[s.pc]? = some .halt ∧ fin = s.data.addressSpaces := by
+  refine ⟨fun h => ?_, fun ⟨hpc, hf⟩ => by simp [step, hpc, hf]⟩
+  rcases hpc : p[s.pc]? with _ | (_ | _ | _ | _ | _) <;> simp only [step, hpc] at h
+  all_goals try contradiction
+  · split at h <;> cases h
+  · exact ⟨rfl, (Outcome.halt.inj h).symm⟩
+
+/-! ## Frontier profiles and deterministic continuing traces -/
+
+/-- Per-address-space allocated frontier profile of execution state `s`. -/
+@[expose] def frontierOf (s : State ι r) : ι → ℕ :=
+  fun t => (s.data.addressSpaces t).frontier
+
+/-- Exactly `k` deterministic, non-faulting, non-halting `step` transitions from `s` to `s'`,
+keeping every visited state's frontier profile pointwise at most `pk`. -/
+inductive DetReach {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : Basis} {r : ℕ}
+    (w : ℕ) (p : Program σ B r) (pk : ι → ℕ) : State ι r → State ι r → ℕ → Prop where
+  /-- Zero-step trace staying at `s` when `frontierOf s ≤ pk`. -/
+  | refl {s : State ι r} : frontierOf s ≤ pk → DetReach w p pk s s 0
+  /-- Prepend one continuing `step` transition whose source state satisfies `frontierOf s ≤ pk`. -/
+  | step {s s' s'' : State ι r} {k : ℕ} :
+      frontierOf s ≤ pk → step w p s = .next s' →
+      DetReach w p pk s' s'' k → DetReach w p pk s s'' (k + 1)
+
+section DetReach
+
+variable [DecidableEq ι] {w : ℕ} {p : Program σ B r} {pk pk' : ι → ℕ}
+
+/-- The starting state of a `DetReach` trace satisfies its peak-frontier bound. -/
+theorem DetReach.frontier_le_start {s s' : State ι r} {k : ℕ}
+    (h : DetReach w p pk s s' k) : frontierOf s ≤ pk := by
+  cases h with
+  | refl hfr | step hfr _ _ => exact hfr
+
+/-- The ending state of a `DetReach` trace satisfies its peak-frontier bound. -/
+theorem DetReach.frontier_le_end {s s' : State ι r} {k : ℕ}
+    (h : DetReach w p pk s s' k) : frontierOf s' ≤ pk := by
+  induction h with
+  | refl hfr => exact hfr
+  | step _ _ _ ih => exact ih
+
+/-- Enlarge the pointwise peak-frontier bound of a `DetReach` trace. -/
+theorem DetReach.mono_peak {s s' : State ι r} {k : ℕ}
+    (h : DetReach w p pk s s' k) (hpk : pk ≤ pk') : DetReach w p pk' s s' k := by
+  induction h with
+  | refl hfr => exact .refl (hfr.trans hpk)
+  | step hfr hs _ ih => exact .step (hfr.trans hpk) hs ih
+
+/-- Concatenate two `DetReach` traces sharing a peak-frontier bound. -/
+theorem DetReach.trans {s₁ s₂ s₃ : State ι r} {k₁ k₂ : ℕ}
+    (h₁ : DetReach w p pk s₁ s₂ k₁) (h₂ : DetReach w p pk s₂ s₃ k₂) :
+    DetReach w p pk s₁ s₃ (k₁ + k₂) := by
+  induction h₁ with
+  | refl _ => simpa using h₂
+  | step hfr hs _ ih => simpa only [Nat.succ_add] using DetReach.step hfr hs (ih h₂)
+
+private theorem haltsPeak_of_step_next {s s' : State ι r} {T : ℕ}
+    {post : AddressSpaceStore ι → (ι → ℕ) → Prop} (hs : step w p s = .next s')
+    (hcont : HaltsPeak w p s' (fun fin q => post fin (frontierOf s ⊔ q)) T) :
+    HaltsPeak w p s post (T + 1) := by
+  rcases hpc : p[s.pc]? with _ | (o | tgt | ⟨cd, tgt⟩ | _ | _) <;> simp only [step, hpc] at hs
+  all_goals try contradiction
+  · cases hev : o.eval w s.data <;> simp only [hev] at hs
+    · cases hs
+    · exact .op hpc hev (Outcome.next.inj hs ▸ hcont)
+  · exact .jump hpc (HaltsPeak.max_init_frontier_iff.mp (Outcome.next.inj hs ▸ hcont))
+  · exact .branch hpc (HaltsPeak.max_init_frontier_iff.mp (Outcome.next.inj hs ▸ hcont))
+
+/-- Prepend a `DetReach` trace onto any `HaltsPeak` continuation, producing an intermediate peak
+profile `pk_sub` bounded between `frontierOf s ⊔ frontierOf s'` and `pk` (given as
+`frontierOf s ≤ pk_sub`, `frontierOf s' ≤ pk_sub`, and `pk_sub ≤ pk`) such that every halting
+continuation from `s'` with peak `q'` yields combined peak `pk_sub ⊔ q'`. -/
+theorem DetReach.haltsPeak {s s' : State ι r} {k : ℕ} (h : DetReach w p pk s s' k) :
+    ∃ pk_sub, frontierOf s ≤ pk_sub ∧ frontierOf s' ≤ pk_sub ∧ pk_sub ≤ pk ∧
+      ∀ {T : ℕ} {post : AddressSpaceStore ι → (ι → ℕ) → Prop},
+        HaltsPeak w p s' post T →
+        HaltsPeak w p s (fun fin q => ∃ q', post fin q' ∧ q = pk_sub ⊔ q') (k + T) := by
+  induction h with
+  | @refl s hfr =>
+    refine ⟨frontierOf s, le_rfl, le_rfl, hfr, fun hcont => ?_⟩
+    simpa only [Nat.zero_add] using hcont.le_peak.mono
+      (fun _ q ⟨hq, hle⟩ => ⟨q, hq, (sup_eq_right.mpr fun t => (hle t).1).symm⟩) le_rfl
+  | @step s _ _ _ hfr hs _ ih =>
+    obtain ⟨pk_sub', _, hend', hle', hgo⟩ := ih
+    refine ⟨frontierOf s ⊔ pk_sub', le_sup_left, hend'.trans le_sup_right, sup_le hfr hle',
+      fun hcont => ?_⟩
+    rw [Nat.succ_add]
+    refine haltsPeak_of_step_next hs ((hgo hcont).mono (fun _ _ ⟨q', hq', heq⟩ => ?_) le_rfl)
+    exact ⟨q', hq', by rw [heq, sup_assoc]⟩
+
+end DetReach
 
 end Cslib.WordRAM.AddressSpace
 

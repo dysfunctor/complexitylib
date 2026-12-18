@@ -487,7 +487,8 @@ private theorem obliviousImpl_init_exec {U V w : ℕ}
   have hpeak_eq := embedPeak_state (zeroAddressSpace w 0) (WordRAM.AddressSpace.empty w) w 8 0
   let yEmb := y.embedPort (fun () => .state) initSt
   refine ⟨PMF.pure ⟨LatentSeed.empty U, yEmb.addressSpaces⟩,
-    ⟨PMF.pure yEmb, by rwa [hinit_eq, hpeak_eq, PMF.pure_map] at hdist, by simp⟩, fun t ht => ?_⟩
+    .of_codeExecDist (by rwa [hinit_eq, hpeak_eq, PMF.pure_map] at hdist) (by simp [yEmb]),
+    fun t ht => ?_⟩
   supp_cases ht
   have hst : yEmb.addressSpaces .state = y.addressSpaces () :=
     (Function.injective_of_subsingleton _).extend_apply _ initSt ()

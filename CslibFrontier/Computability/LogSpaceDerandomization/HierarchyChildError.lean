@@ -26,7 +26,8 @@ open Finset Cslib
 open scoped BigOperators
 noncomputable section
 
-namespace Matrix.HierarchyParams.HierarchyTask
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.HierarchyTask
+open Matrix
 open CorrectionRowTask
 variable {k : ℕ} {Role Symbol V Ω : Type*} [Fintype V] [Fintype Ω]
   (channels : Role → ℝ → List Symbol → Ω → V → Prop)
@@ -161,9 +162,10 @@ theorem residual_bins_sub_le (S : Finset Ω) (bins : Finset ℕ) (l : ℕ)
     rawPositiveSample_sub_le channels l i .residual source midpoint endpoint (b i)
       CA (CB i) (estimated i σ) (canonical i σ) x y (hleft i hi σ hσ) (hright i hi σ hσ))
 
-end Matrix.HierarchyParams.HierarchyTask
+end Cslib.LogSpaceDerandomization.HierarchyParams.HierarchyTask
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime] {V : Type} [Fintype V]
 
@@ -320,4 +322,4 @@ theorem denseChild_range (D : ZMod P) (ident : V → ZMod P)
     (fun _ => C) (densePreparation D ident r h ρ K C) σ x y
   exact (abs_of_nonneg hb.1).trans_le hb.2
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

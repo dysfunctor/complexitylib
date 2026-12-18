@@ -38,7 +38,7 @@ public section
 
 namespace Cslib.TreeEval.Ary.Packed.QueryGate
 
-open Turing MultiTapeTM ComputableInSpace Reader
+open Turing MultiTapeTM ComputableInSpaceWithOutput Reader
 
 /-- Supplier context, grid dimensions, and interpolation point, before computing the loop limit. -/
 @[ext]
@@ -71,7 +71,7 @@ enc_structure encInput (encG : γ ↪ List Bool) : Input γ where
 
 /-- The actual grid limit can be computed without a unary space charge for the alphabet size. -/
 theorem prepare_inSpace (encG : γ ↪ List Bool) :
-    ComputableInSpace prepare (encInput encG) (encParams encG)
+    ComputableInSpaceWithOutput prepare (encInput encG) (encParams encG)
       (initializationSpace encG) := by
   have hin : (fun q : Input γ => (encInput encG q).length) ≼ initializationSpace encG :=
     .of_le fun q => by simp only [initializationSpace]; omega
@@ -82,7 +82,7 @@ theorem prepare_inSpace (encG : γ ↪ List Bool) :
 
 /-- Fresh counters are initialized after the charged power computation. -/
 theorem initial_prepare_inSpace (encG : γ ↪ List Bool) :
-    ComputableInSpace (fun q : Input γ => initial (prepare q)) (encInput encG)
+    ComputableInSpaceWithOutput (fun q : Input γ => initial (prepare q)) (encInput encG)
       (encState encG) (initializationSpace encG) :=
   encState_mk_budget encG (prepare_inSpace encG) (budget_const 0) (budget_const 0)
 

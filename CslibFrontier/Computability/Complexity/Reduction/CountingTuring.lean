@@ -12,7 +12,9 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.Completeness
 public import CslibFrontier.Computability.Complexity.Reduction.Turing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Tactic.PolyTime
 
@@ -210,7 +212,8 @@ theorem PolyTimeOracleProgram.of_batchNatBits
     (hspec : ∀ a, combine (a, (queries a).map g) = f a) :
     CountingTuringReducible encA encB f g := by
   refine ⟨batchNatOracleProgram encB queries bound combine, ?_, fun A hA => funext fun a => ?_⟩
-  · simp only [batchNatOracleProgram, OracleComp.interpret_map]
+  · refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
+    simp only [batchNatOracleProgram, OracleComp.interpret_map]
     have _ := computableInPolyTime_decodeNatBatch
     exact (isOraclePPTOn_queryWords.preprocess
       ((computableInPolyTime_batchNatBitWords encB).comp

@@ -22,7 +22,8 @@ import Mathlib.Tactic.Ring
 # Nisan's Theorem: `BPL ⊆ SC²` ([Nisan1994])
 
 Assembles the deterministic simulation `nisanQM` from `SC.Machine`, its exact halting trajectory
-from `SC.Trajectory`, its `ComputableInO` / `ComputableInSpace` component certificates from
+from `SC.Trajectory`, its `ComputableInOWithOutput` / `ComputableInSpaceWithOutput` component
+certificates from
 `SC.Certificates`, and the multi-pass `QueryMachine` simulation bridge from
 `SC.SimultaneousBridges` to prove Nisan's simultaneous time-space derandomization ([Nisan1994];
 building on [Nisan1992]):
@@ -419,11 +420,13 @@ private theorem nisan_total_time_poly {α : Type} {enc : α ↪ List Bool}
     gcongr
   exact hall_le.trans ((hCt n).trans (Nat.le_add_right _ _))
 
-/-- Simultaneous `ComputableInO` certificate for the halting majority decision of `nisanQM M`. -/
+/-- Simultaneous `ComputableInOWithOutput` certificate for the halting majority decision of
+`nisanQM M`. -/
 private theorem nisanQM_decideFn_inO {α : Type} {enc : α ↪ List Bool}
     {k : ℕ} {State : Type} [Fintype State] (M : MultiTapePTM k Bool State)
     (D d Kinit Kqm C_sc C_st : ℕ) (steps : α → ℕ)
-    (hstartO : ComputableInO (fun a : α => mkNisanStart k M D d (enc a).length) enc encNisanState
+    (hstartO :
+      ComputableInOWithOutput (fun a : α => mkNisanStart k M D d (enc a).length) enc encNisanState
       (fun a => ((enc a).length + 2) * 2 ^ (Kinit * Nat.log2 (enc a).length))
       (fun a => Nat.log2 (enc a).length))
     (hcomp : NisanQMComponentsInO M Kqm)
@@ -442,7 +445,7 @@ private theorem nisanQM_decideFn_inO {α : Type} {enc : α ↪ List Bool}
     (hpEnd : ∀ a,
       ((nisanQM M).runFrom (enc a) (mkNisanStart k M D d (enc a).length) (steps a)).sc.p =
         pOf M D d (enc a)) :
-    ComputableInO
+    ComputableInOWithOutput
       (fun a : α => decide ((pOf M D d (enc a)).twoPowB <
         ((nisanQM M).runFrom (enc a) (mkNisanStart k M D d (enc a).length) (steps a)).sc.accCnt +
         ((nisanQM M).runFrom (enc a) (mkNisanStart k M D d (enc a).length) (steps a)).sc.accCnt))
@@ -528,7 +531,7 @@ private theorem BPL_subset_TISP_poly_log2_sq {α : Type} {enc : α ↪ List Bool
     nisan_decideFn_iff M c_sp d (enc a) (hlog.runsInTime a) (hacc a) _
       (nisan_acc_approx_exact M c_sp d (enc a) (hlog.runsInSpace a) (hsFinal a) _
         (hrun a).hs_length (hrun a).good_seeds (hrun a).accCnt_end)
-  -- Step 3: combine `ComputableInO` with polynomial time and `O(log² n)` space bounds.
+  -- Step 3: combine `ComputableInOWithOutput` with polynomial time and `O(log² n)` space bounds.
   let C_b := nisanBlockSlope k D d
   have hO_dec := nisanQM_decideFn_inO M D d Kinit Kqm C_sc C_st steps hstartO hcomp hlen_bd
     (fun a => pOf_u0_lt M d (enc a) c_sp (hlog.runsInSpace a))

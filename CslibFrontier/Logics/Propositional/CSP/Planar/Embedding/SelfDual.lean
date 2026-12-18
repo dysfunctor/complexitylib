@@ -11,7 +11,6 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Equality
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Projection
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.AtomBoundary
 import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Polymorphism
-import Mathlib.Tactic.FinCases
 
 /-!
 # Internally realized disequality for selfdual languages missing a constant

@@ -45,9 +45,9 @@ counting on a full branching tree as King uses it, done here with `log₂ s ≤ 
 consulted for this module, so no locators into them are given; the argument is the standard one, and
 this module does not formalize either paper as a cited result.
 
-Chain maxima are a step, tracked in #8325, in the proof of Theorem 4.1 of
-[KhannaPuttermanSong2026]: they answer the path-maxima queries of the paper's Lemma 2.9 (§2, p. 12)
-along King's route.
+Chain maxima are a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026]
+(`Cslib.Query.exists_msf_program_countQueries_le`): they answer the path-maxima queries of the
+paper's Lemma 2.9 (§2, p. 12) along King's route.
 
 ## Main definitions
 

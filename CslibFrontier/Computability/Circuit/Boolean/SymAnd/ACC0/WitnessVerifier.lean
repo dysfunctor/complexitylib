@@ -703,8 +703,10 @@ private theorem checkedACC0WitnessLanguage_mem_NTIME_subexp (dC dD dW : ℕ) {m 
         (n + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w n) :=
     Nat.mul_le_mul (Nat.pow_le_pow_right (Nat.succ_pos _) hk₁)
       (Nat.pow_le_pow_right (by norm_num) (Nat.mul_le_mul_right _ hk₂))
-  have hℓuO : ComputableInO ℓ encBits encUnary _ _ := ComputableInO.natToUnary.comp hℓaO
-  have hΛO : ComputableInO (fun x : List Bool => ℓ x + (2 * 2 ^ Nat.nthRoot r_w x.length + 1))
+  have hℓuO : ComputableInOWithOutput ℓ encBits encUnary _ _ :=
+    ComputableInOWithOutput.natToUnary.comp hℓaO
+  have hΛO :
+    ComputableInOWithOutput (fun x : List Bool => ℓ x + (2 * 2 ^ Nat.nthRoot r_w x.length + 1))
       encBits encUnary _ _ := haddO.comp (hℓuO.prod hℓ₂O)
   have hΛO' := hΛO.mono_time
       (T' := fun x => a * ((x.length + 1) ^ a * 2 ^ (a * Nat.nthRoot r_w x.length)))

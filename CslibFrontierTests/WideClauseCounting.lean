@@ -37,7 +37,7 @@ example : (toSharpThreeSAT φ₁).modelCount = 94 := by
 
 -- The counter for every width counts `φ₁`.
 example : ∃ (count : CNF ℕ → ℕ) (A e b : ℕ), count φ₁ = 94 ∧
-    Turing.MultiTapeTM.ComputableInO count encCNF Turing.MultiTapeTM.encNat
+    Turing.MultiTapeTM.ComputableInOWithOutput count encCNF Turing.MultiTapeTM.encNat
       (fun φ => 2 ^ (A * (φ.vars.length + 1) / Nat.sqrt (Nat.log 2 (φ.vars.length + 2))) *
         ((encCNF φ).length + 1) ^ e)
       (fun φ => ((encCNF φ).length + 1) ^ b) := by

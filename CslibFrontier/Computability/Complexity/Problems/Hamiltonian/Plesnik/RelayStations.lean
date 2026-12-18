@@ -131,10 +131,7 @@ theorem relayId_final_first (F : Formula n) (nonempty : F ≠ []) :
     (relayId F (lastCol F) (grouped F)[lane.val]).val = (relayNames F).length - 1 := by
   let j := lastCol F
   have clausePos := List.length_pos_iff.mpr nonempty
-  have even : j.val % 2 = 0 := by
-    change (lastCol F).val % 2 = 0
-    rw [lastCol_val]
-    omega
+  have even : j.val % 2 = 0 := lastCol_even F
   let lane : Fin (orderAt F (j.val + 1)).length := ⟨0, by rw [orderAt_length]; omega⟩
   have h := relayId_atLane F j lane
   have laneEq : (orderAt F (j.val + 1))[lane.val] =
@@ -165,14 +162,31 @@ theorem relayStationPoint_atLane (F : Formula n) (j : Fin (columns F))
       relayPoint j.val lane.val ((j.val % 2 == 0) != exit) := by
   simp only [relayStationPoint, relay_lookup, (orderAt_nodup F _).idxOf_getElem]
 
+/-- A relay position identifies its station and its entry or exit terminal. -/
+theorem relayStationPoint_inj (F : Formula n) {i k : Fin (relayNames F).length} {e f : Bool}
+    (eq : relayStationPoint F i e = relayStationPoint F k f) : i = k ∧ e = f := by
+  obtain ⟨j, a, rfl⟩ := relayId_exists_lane F i
+  obtain ⟨l, b, rfl⟩ := relayId_exists_lane F k
+  rw [relayStationPoint_atLane, relayStationPoint_atLane] at eq
+  have column : j = l := by
+    apply Fin.ext
+    have hx := congrArg Prod.fst eq
+    simp only [relayPoint] at hx
+    omega
+  subst l
+  have hy := congrArg Prod.snd eq
+  simp only [relayPoint, Int.natCast_inj] at hy
+  obtain ⟨lanes, ports⟩ := laneHeight_inj hy
+  have ab : a = b := Fin.ext lanes
+  subst b
+  exact ⟨rfl, by cases (j.val % 2 == 0) <;> cases e <;> cases f <;> simp_all⟩
+
 /-- The final column is downward and has the signed-variable order on its outgoing side. -/
 theorem relayStationPoint_final (F : Formula n) (lane : Fin (grouped F).length) (exit : Bool) :
     relayStationPoint F (relayId F (lastCol F) (grouped F)[lane.val]) exit =
       relayPoint (lastCol F).val lane.val (!exit) := by
   have hn : (grouped F).Nodup := final_order F ▸ orderAt_nodup F (columns F)
-  have hEven : ((lastCol F).val % 2 == 0) = true := by
-    rw [lastCol_val, beq_iff_eq]
-    omega
+  have hEven : ((lastCol F).val % 2 == 0) = true := beq_iff_eq.mpr (lastCol_even F)
   cases exit <;> simp [relayStationPoint, relay_lookup, orderAt_lastCol, hn.idxOf_getElem, hEven]
 
 /-- The relay station vertices stay in the column array's linear rectangle. -/

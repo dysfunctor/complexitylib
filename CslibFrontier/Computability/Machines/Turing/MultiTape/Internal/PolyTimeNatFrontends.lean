@@ -74,7 +74,7 @@ theorem unary_to_binary : ComputableInPolyTime (fun n : ℕ => n) encUnary encNa
   have hsize (n : ℕ) : (encNat n).length ≤ n := by
     rw [encNat_apply, Nat.size_eq_bits_len]
     exact Nat.size_le.mpr Nat.lt_two_pow_self
-  have hsucc := ComputableInO.natSucc.computableInPolyTime
+  have hsucc := ComputableInOWithOutput.natSucc.computableInPolyTime
     (PolyBounded.of_forall_le 1 2 (fun _ => by simp))
     (PolyBounded.of_forall_le 1 1 (fun _ => by simp))
   have h := iterate (count := fun n => n) (init := fun _ => 0) (step := Nat.succ)

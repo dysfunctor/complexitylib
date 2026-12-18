@@ -68,11 +68,15 @@ tracked in `#5293` and `#5739`).
 
 ## Main results
 
+* `Cslib.Crypto.BBGHIBE.bbgWordMPKOfTyped_length_le`,
+  `Cslib.Crypto.BBGHIBE.bbgWordCT_length_le`: encoded MPK and ciphertext length bounds.
 * `Cslib.Crypto.BBGHIBE.isPPT_bbgWordSelectiveToBDHE`: uniform strict-PPT efficiency certificate
   for `bbgWordSelectiveToBDHE` from the adversary's `SelectiveIBEAdversaryOf.IsPPT` certificate.
 * `Cslib.Crypto.BBGHIBE.bdheRandomGame_bbgWordSelectiveToBDHE_false_eq_true`: exact random-world
   challenge-bit independence for `bbgWordSelectiveToBDHE`.
-* `Cslib.Crypto.BBGHIBE.exists_advantage_bbgWordHIBE_le`: concrete selective-ID reduction bound.
+* `Cslib.Crypto.BBGHIBE.advantage_bbgWord_bdheReal_le`,
+  `Cslib.Crypto.BBGHIBE.exists_advantage_bbgWordHIBE_le`: pointwise and polynomial concrete
+  selective-ID reduction bounds.
 * `Cslib.Crypto.BBGHIBE.bbgWordHIBE_selective_of_decisionBDHEHard`: intermediate selective-ID
   IND-sID-CPA security step applying novel asymmetric `BGWBroadcastEnc.DecisionBDHEHard` through
   `isPPT_bbgWordSelectiveToBDHE`.
@@ -1215,7 +1219,8 @@ private theorem closeTo_bbgWord_target_core (isElemT : P.G₀.Desc × List Bool 
   push_cast
   ring
 
-private theorem bbgWordMPKOfTyped_length_le {d : P.G₀.Desc} {ℓ LD EL : ℕ}
+/-- Encoded length bound for a word-level `BBGWordMPK` converted from a typed `BBGMPK`. -/
+theorem bbgWordMPKOfTyped_length_le {d : P.G₀.Desc} {ℓ LD EL : ℕ}
     (hdesc : (P.G₀.encDesc d).length ≤ LD)
     (hE₀ : ∀ x : P.G₀.Carrier d, (P.G₀.encode d x).length ≤ EL)
     (hE₁ : ∀ x : P.G₁.Carrier d, (P.G₁.encode d x).length ≤ EL)
@@ -1238,7 +1243,8 @@ private theorem bbgWordMPKOfTyped_length_le {d : P.G₀.Desc} {ℓ LD EL : ℕ}
   dsimp only [bbgWordMPKOfTyped]
   enc_len
 
-private theorem bbgWordCT_length_le {d : P.G₀.Desc} {EL : ℕ}
+/-- Encoded length bound for a word-level `BBGWordCT` built from typed group elements. -/
+theorem bbgWordCT_length_le {d : P.G₀.Desc} {EL : ℕ}
     (hE₁ : ∀ x : P.G₁.Carrier d, (P.G₁.encode d x).length ≤ EL)
     (hET : ∀ x : P.GT.Carrier d, (P.GT.encode d x).length ≤ EL)
     (c₀ c₁ : P.G₁.Carrier d) (c₂ : P.GT.Carrier d) :
@@ -1326,9 +1332,10 @@ private theorem eval_bbgWordSelectiveExperiment_eq {depth : ℕ → ℕ}
       ((ProbComp.mem_support_replicate_iff _ _ _).mp hhs).1 t.2 targetID
 
 private theorem bdheRealGame_bbgWordSelectiveToBDHE_eq {depth : ℕ → ℕ}
-    (hdepth_pos : ∀ n, 1 ≤ depth n) (gen : ℕ → ProbComp P.G₀.Desc)
+    (gen : ℕ → ProbComp P.G₀.Desc)
     (isElemT : P.G₀.Desc × List Bool → Bool)
-    (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (bit : Bool) (n : ℕ) :
+    (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (bit : Bool) (n : ℕ)
+    (hdepth_pos : 1 ≤ depth n) :
     BGWBroadcastEnc.bdheRealGame P depth (fun n => ProbComp.eval (gen n))
         (bbgWordSelectiveToBDHE P isElemT A bit) n =
       (ProbComp.eval (gen n)).bind fun d => (ProbComp.eval (A.target n)).bind fun t =>
@@ -1345,7 +1352,7 @@ private theorem bdheRealGame_bbgWordSelectiveToBDHE_eq {depth : ℕ → ℕ}
                       bbgExp P isElemT A d (bbgSimOracleZ P n msk targetID) n t.2
                         (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk)))
                         (fun m => PMF.pure (bbgWordCTOfScalar P msk targetID s m)) bit := by
-  have hℓ := hdepth_pos n
+  have hℓ := hdepth_pos
   simp only [BGWBroadcastEnc.bdheRealGame, BGWBroadcastEnc.sessionKey, P.pair_generator,
     PMF.monad_bind_eq_bind, eval_bbgWordSelectiveToBDHE_eq P hℓ, bbgSimRun]
   peel_binds d
@@ -1393,6 +1400,66 @@ private theorem bdheRealGame_bbgWordSelectiveToBDHE_eq {depth : ℕ → ℕ}
     simp only [horEq, hctEq]
     simp only [hmpkEq, bbgWordCTOfScalar]
 
+/-- **Pointwise selective-to-BDHE distribution closeness bound** at fixed security parameter `n`,
+challenge bit `bit`, and stage query caps `(Q₁, Q₂)`: whenever `A.choose` and valid `A.guess`
+invocations on supported setup descriptors and encoded `BBG '05` master public keys / ciphertexts
+stay within `Q₁` and `Q₂` queries respectively, the advantage between the selective experiment and
+`BGWBroadcastEnc.bdheRealGame` of `bbgWordSelectiveToBDHE` is at most
+`(6 + 2 * depth n + 2 * (Q₁ + Q₂)) / 2 ^ n`. -/
+theorem advantage_bbgWord_bdheReal_le {depth : ℕ → ℕ}
+    {gen : ℕ → ProbComp P.G₀.Desc} {isElemT : P.G₀.Desc × List Bool → Bool}
+    (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
+    (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (n : ℕ) (hdepth_pos : 1 ≤ depth n)
+    (bit : Bool) (Q₁ Q₂ : ℕ)
+    (hQ₁ : ∀ d ∈ (ProbComp.eval (gen n)).support,
+      ∀ t ∈ (ProbComp.eval (A.target n)).support,
+      ∀ msk : BBGMSK P d (depth n),
+        (A.choose n t.2
+          (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk)))).IsQueryBounded Q₁)
+    (hQ₂ : ∀ d ∈ (ProbComp.eval (gen n)).support,
+      ∀ t ∈ (ProbComp.eval (A.target n)).support,
+      ∀ (msk : BBGMSK P d (depth n))
+        (O : Unit × List Bool → StateT Unit PMF (List Bool))
+        (out₁ : Encryption.ChoiceOut (List Bool)),
+        (out₁, ()) ∈ (ProbOracleComp.runWith O (A.choose n t.2
+          (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk)))) ()).support →
+        isElemT (d, out₁.msg₀) = true → isElemT (d, out₁.msg₁) = true →
+        ∀ (c₀ c₁ : P.G₁.Carrier d) (c₂ : P.GT.Carrier d),
+          (A.guess n out₁.state
+            (encBBGWordCT ⟨P.G₁.encode d c₀, P.G₁.encode d c₁, P.GT.encode d c₂⟩)).IsQueryBounded
+            Q₂) :
+    Game.advantage
+      (ProbComp.eval (bbgWordSelectiveExperiment P depth gen isElemT A bit n))
+      (BGWBroadcastEnc.bdheRealGame P depth (fun n => ProbComp.eval (gen n))
+        (bbgWordSelectiveToBDHE P isElemT A bit) n) ≤
+      ((6 + 2 * depth n + 2 * (Q₁ + Q₂) : ℕ) : ℝ≥0) / 2 ^ n := by
+  rw [← Game.closeTo_iff_advantage_le, eval_bbgWordSelectiveExperiment_eq,
+    bdheRealGame_bbgWordSelectiveToBDHE_eq P gen isElemT A bit n hdepth_pos]
+  peel_binds d t
+  cases decodeValidBBGID (P.G₀.order d) (depth n) t.1 with
+  | none => exact (CloseTo.refl _).mono zero_le
+  | some targetID =>
+    refine (closeTo_bbgWord_target_core P isElemT A bit n d t.2 targetID
+      (fun msk => hQ₁ d d_mem t t_mem msk)
+      (fun msk O out₁ hout hv s => by
+        obtain ⟨x, hx⟩ : ∃ x, P.GT.encode d x = if bit then out₁.msg₁ else out₁.msg₀ := by
+          cases bit <;> exact hTsound d _ (by simp_all)
+        have hmem : (out₁, ()) ∈ (ProbOracleComp.runWith
+            (fun q (s : Unit) => (ProbComp.eval (O q)).map (·, s))
+            (A.choose n t.2 (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk))))
+              ()).support := by
+          rw [ProbOracleComp.runWith_memoryless, OracleComp.evalWith_eq_interpret,
+            ← ProbOracleComp.eval_run, PMF.mem_support_map_iff]
+          exact ⟨out₁, hout, rfl⟩
+        have hguess := hQ₂ d d_mem t t_mem msk _ out₁ hmem (by simp_all) (by simp_all)
+          (s • P.G₁.generator d)
+          (s • bbgHash₁ P (bbgMPKOf P msk) (targetID.map Nat.cast))
+          (s • P.pair d (bbgMPKOf P msk).g₂ (bbgMPKOf P msk).u₁ + x)
+        rw [← P.GT.add_encode, hx] at hguess
+        exact hguess)).mono ?_
+    rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), div_eq_mul_inv]
+    simp only [ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat, le_rfl]
+
 private theorem exists_advantage_bbgWord_bdheReal_le {depth : ℕ → ℕ}
     (hdepth_pos : ∀ n, 1 ≤ depth n) (hdepth_poly : PolynomiallyBounded depth)
     {gen : ℕ → ProbComp P.G₀.Desc}
@@ -1421,43 +1488,33 @@ private theorem exists_advantage_bbgWord_bdheReal_le {depth : ℕ → ℕ}
   obtain ⟨Q₁, Q₂, hQ₁p, hQ₂p, hQ⟩ :=
     hA.exists_poly_query_bounds (pkLen := MpkL) (ctLen := CtL) (by fun_prop) (by fun_prop)
   refine ⟨fun n => 6 + 2 * Dp n + 2 * (Q₁ n + Q₂ n), by fun_prop, fun n bit => ?_⟩
-  rw [← Game.closeTo_iff_advantage_le, eval_bbgWordSelectiveExperiment_eq,
-    bdheRealGame_bbgWordSelectiveToBDHE_eq P hdepth_pos]
-  peel_binds d t
-  cases decodeValidBBGID (P.G₀.order d) (depth n) t.1 with
-  | none => exact (CloseTo.refl _).mono zero_le
-  | some targetID =>
-    have hdesc : (P.G₀.encDesc d).length ≤ LD n := hG n d d_mem
-    have hℓle : depth n ≤ Dp n := hD n
+  have hEL {d : P.G₀.Desc} (hd : d ∈ (ProbComp.eval (gen n)).support) :
+      (P.G₀.encDesc d).length ≤ LD n ∧
+        (∀ x, (P.G₀.encode d x).length ≤ E n) ∧
+        (∀ x, (P.G₁.encode d x).length ≤ E n) ∧
+        (∀ x, (P.GT.encode d x).length ≤ E n) := by
+    have hdesc : (P.G₀.encDesc d).length ≤ LD n := hG n d hd
     have hmono (c k : ℕ) : c * ((P.G₀.encDesc d).length + 1) ^ k ≤ c * (LD n + 1) ^ k := by gcongr
-    have h0 (x) := (hE₀ d x).trans ((hmono c₀ k₀).trans (show _ ≤ E n by dsimp only [E]; omega))
-    have h1 (x) := (hE₁ d x).trans ((hmono cE kE).trans (show _ ≤ E n by dsimp only [E]; omega))
-    have hT' (x) := (hET d x).trans ((hmono cF kF).trans (show _ ≤ E n by dsimp only [E]; omega))
-    have hmpk (msk : BBGMSK P d (depth n)) :
-        (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk))).length ≤ MpkL n := by
-      refine (bbgWordMPKOfTyped_length_le P hdesc h0 h1 _).trans ?_
-      dsimp only [MpkL]
-      gcongr
-    refine (closeTo_bbgWord_target_core P isElemT A bit n d t.2 targetID
-      (fun msk => (hQ n n le_rfl t t_mem _ (hmpk msk)).1)
-      (fun msk O out₁ hout hv s => by
-        obtain ⟨x, hx⟩ : ∃ x, P.GT.encode d x = if bit then out₁.msg₁ else out₁.msg₀ := by
-          cases bit <;> exact hTsound d _ (by simp_all)
-        have hc := bbgWordCT_length_le P h1 hT' (s • P.G₁.generator d)
-          (s • bbgHash₁ P (bbgMPKOf P msk) (targetID.map Nat.cast))
-          (s • P.pair d (bbgMPKOf P msk).g₂ (bbgMPKOf P msk).u₁ + x)
-        rw [← P.GT.add_encode, hx] at hc
-        have hmem : (out₁, ()) ∈ (ProbOracleComp.runWith
-            (fun q (s : Unit) => (ProbComp.eval (O q)).map (·, s))
-            (A.choose n t.2 (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk))))
-              ()).support := by
-          rw [ProbOracleComp.runWith_memoryless, OracleComp.evalWith_eq_interpret,
-            ← ProbOracleComp.eval_run, PMF.mem_support_map_iff]
-          exact ⟨out₁, hout, rfl⟩
-        exact (hQ n n le_rfl t t_mem _ (hmpk msk)).2 () _ out₁ () hmem _ hc)).mono ?_
-    rw [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), div_eq_mul_inv]
-    simp only [ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat]
+    refine ⟨hdesc, fun x => (hE₀ d x).trans ((hmono c₀ k₀).trans (by dsimp only [E]; omega)),
+      fun x => (hE₁ d x).trans ((hmono cE kE).trans (by dsimp only [E]; omega)),
+      fun x => (hET d x).trans ((hmono cF kF).trans (by dsimp only [E]; omega))⟩
+  have hmpk {d : P.G₀.Desc} (hd : d ∈ (ProbComp.eval (gen n)).support)
+      (msk : BBGMSK P d (depth n)) :
+      (encBBGWordMPK P (bbgWordMPKOfTyped P (bbgMPKOf P msk))).length ≤ MpkL n := by
+    obtain ⟨hdesc, h0, h1, -⟩ := hEL hd
+    have hℓle : depth n ≤ Dp n := hD n
+    refine (bbgWordMPKOfTyped_length_le P hdesc h0 h1 _).trans ?_
+    dsimp only [MpkL]
     gcongr
+  refine (advantage_bbgWord_bdheReal_le P hTsound A n (hdepth_pos n) bit (Q₁ n) (Q₂ n)
+    (fun d hd t ht msk => (hQ n n le_rfl t ht _ (hmpk hd msk)).1)
+    fun d hd t ht msk O out₁ hmem _ _ c₀ c₁ c₂ => by
+      obtain ⟨-, -, h1, hT'⟩ := hEL hd
+      exact (hQ n n le_rfl t ht _ (hmpk hd msk)).2 () O out₁ () hmem _
+        (bbgWordCT_length_le P h1 hT' c₀ c₁ c₂)).trans ?_
+  have hℓle : depth n ≤ Dp n := hD n
+  dsimp only
+  gcongr
 
 /-- **Concrete selective-ID reduction bound for word-level BBG '05 HIBE**: an intermediate
 selective-ID step targeting the novel asymmetric `BGWBroadcastEnc.DecisionBDHEHard` games (not

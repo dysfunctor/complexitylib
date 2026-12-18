@@ -93,7 +93,7 @@ structure SelectedGridTerm (N : G.InputNetwork K) {first : Bool} {out : ℕ} {pa
   /-- Each exact local table value is the grid map on the corresponding words. -/
   entry_eq : ∀ m p x (supply : SourceFields (term.width m) p),
     term.entry m p x supply = S.partyEntry (term.order.demandAt N.width m)
-      (direction m) (fits m) (choice m).val p x
+      (direction m) (choice m).val p x
       (cast (congrArg (fun w => SourceFields w p) (width_eq m)) supply)
 
 /-- All legal payload choices for the actual ordered motifs of one shrinking level. -/
@@ -135,7 +135,7 @@ theorem physical_children_widthOnly {j : ℕ} (O : G.BundleOrder)
   let first (i : I) := cheaperLayout (widths i)
   let keep (i : I) (e : Shared (first i)) : 0 < keptCount d (2 ^ j) (first i) e := by
     simpa [keptCount, e.property] using pos e.val
-  let entry (i : I) (m : G.Motif) := S.partyEntry (old m) (z m) (fits m) (i m).val
+  let entry (i : I) (m : G.Motif) := S.partyEntry (old m) (z m) (i m).val
   refine ⟨z, direction, ?_, first, fun _ => rfl, ?_⟩
   · obtain ⟨z', direction', fits', wires⟩ := expands
     have same : z' = z := by
@@ -160,7 +160,7 @@ theorem physical_children_widthOnly {j : ℕ} (O : G.BundleOrder)
     ⟨O, widths i, keep i, entry i⟩
   let child (i : I) : G.OutputNetwork (first i) (2 ^ j) pad K := (term i).network
   refine ⟨child, fun _ => rfl, ?_,
-    fun i => ⟨S.kernelWidths O N.width z i fits (first i) (2 ^ j)⟩, ?_, ?_, ?_⟩
+    fun i => ⟨S.kernelWidths O N.width z i (first i) (2 ^ j)⟩, ?_, ?_, ?_⟩
   · rw [← G.oldNetwork_inputTensor N]
     simp only [WidthNetwork.value_eq_evaluate, WidthNetwork.evaluate]
     exact h (G.inputTensor N) _ pad pos

@@ -26,46 +26,57 @@ column. This is idea 6 in issue #474, following the OpenAI preprint
 **The incoming gate.** A draw is a pair `(s, t)` of independent seeds: `s` for the start channel
 `X`, which retains sources, and `t` for the terminal channel (rank channel `Y`, usage channel
 `Yt`). The *auxiliary score* of a source `x'` at column `y` is `I (G x' y / f, rank_K {G x' w / f :
-Y t w})` (`Matrix.auxScore`). The *incoming gate* of column `y` is
-`τ (rank_{K_c} {aux x' y : X s x'})` (`Matrix.incomingGate`) [OpenAI2026LogSpace, (5.12)]. The atom
-is
-`1{Yt t y} · Q (G x y / f) · R · T_y / c(q_y) · g₀(y)` (`Matrix.correctionAtom`), where `R` is the
-row gate of `x`, `T_y` the incoming gate, `c(q) = max (1/2) (min 1 q)`, and `q_y` the conditional
-mean of the preparatory value `h (G x y / f) · R · T_y` given `X(x)` and `Yt(y)`
-(`Matrix.correctionPrep`, `Matrix.correctionNormalizer`) [OpenAI2026LogSpace, (5.13), (5.14)].
+Y t w})` (`Cslib.LogSpaceDerandomization.auxScore`). The *incoming gate* of column `y` is
+`τ (rank_{K_c} {aux x' y : X s x'})` (`Cslib.LogSpaceDerandomization.incomingGate`)
+[OpenAI2026LogSpace, (5.12)]. The atom is
+`1{Yt t y} · Q (G x y / f) · R · T_y / c(q_y) · g₀(y)`
+(`Cslib.LogSpaceDerandomization.correctionAtom`), where `R` is the row gate of `x`, `T_y` the
+incoming gate, `c(q) = max (1/2) (min 1 q)`, and `q_y` the conditional mean of the preparatory value
+`h (G x y / f) · R · T_y` given `X(x)` and `Yt(y)` (`Cslib.LogSpaceDerandomization.correctionPrep`,
+`Cslib.LogSpaceDerandomization.correctionNormalizer`) [OpenAI2026LogSpace, (5.13), (5.14)].
 
 **The identity** [OpenAI2026LogSpace, Lemma 5.3]. The conditional mean of the atom is exactly
-`Q (G x y / f) · g₀(y)` (`Matrix.expect_correctionAtom`). The row gate fails on at most a quarter
-of the conditioning draws, by `Matrix.card_filter_rowGate_lt_one_mul_le`. The auxiliary score can
-exceed the gate's threshold only on a fixed set `D` of sources, and the incoming gate fails only
-if `K_c` members of `D` are retained (`Matrix.card_filter_incomingGate_lt_one_mul_le`). When
-`g₀(y) ≠ 0`, the hypothesis `p · #D ≤ B` (the preprint's column bound (5.2)) makes this rare too.
-When `g₀(y) = 0` both sides vanish and no bound on `D` is needed. Both gates are then full on half
-of the draws, and the normalization principle (`Finset.expect_mul_div_clip_eq`) applies. The
-failure bounds use no independence between gates.
+`Q (G x y / f) · g₀(y)` (`Cslib.LogSpaceDerandomization.expect_correctionAtom`). The row gate fails
+on at most a quarter of the conditioning draws, by
+`Cslib.LogSpaceDerandomization.card_filter_rowGate_lt_one_mul_le`. The auxiliary score can exceed
+the gate's threshold only on a fixed set `D` of sources, and the incoming gate fails only if `K_c`
+members of `D` are retained
+(`Cslib.LogSpaceDerandomization.card_filter_incomingGate_lt_one_mul_le`). When `g₀(y) ≠ 0`, the
+hypothesis `p · #D ≤ B` (the preprint's column bound (5.2)) makes this rare too. When `g₀(y) = 0`
+both sides vanish and no bound on `D` is needed. Both gates are then full on half of the draws, and
+the normalization principle (`Finset.expect_mul_div_clip_eq`) applies. The failure bounds use no
+independence between gates.
 
 **The incoming cap** [OpenAI2026LogSpace, (5.18), Lemma 5.6]. If `I = 1` wherever `Q` and `ρ` are
 both nonzero, and `τ` vanishes from `g ≤ 1` on, then on every draw a column has fewer than `K_c`
-retained sources with a nonzero atom (`Matrix.card_filter_correctionAtom_col_ne_zero_lt`). `K_c`
-such sources would all have score one, which closes the incoming gate
-(`Matrix.incomingGate_eq_zero`). Rows have fewer than `K` nonzero atoms, as for dense atoms
-(`Matrix.card_filter_correctionAtom_row_ne_zero_lt`).
+retained sources with a nonzero atom
+(`Cslib.LogSpaceDerandomization.card_filter_correctionAtom_col_ne_zero_lt`). `K_c` such sources
+would all have score one, which closes the incoming gate
+(`Cslib.LogSpaceDerandomization.incomingGate_eq_zero`). Rows have fewer than `K` nonzero atoms, as
+for dense atoms (`Cslib.LogSpaceDerandomization.card_filter_correctionAtom_row_ne_zero_lt`).
 
 ## Main definitions
 
-* `Matrix.auxScore`, `Matrix.incomingGate`: the auxiliary score and the incoming gate.
-* `Matrix.correctionPrep`, `Matrix.correctionNormalizer`, `Matrix.correctionAtom`: the atom.
+* `Cslib.LogSpaceDerandomization.auxScore`, `Cslib.LogSpaceDerandomization.incomingGate`: the
+  auxiliary score and the incoming gate.
+* `Cslib.LogSpaceDerandomization.correctionPrep`,
+  `Cslib.LogSpaceDerandomization.correctionNormalizer`,
+  `Cslib.LogSpaceDerandomization.correctionAtom`: the atom.
 
 ## Main results
 
-* `Matrix.correctionAtom_nonneg`: nonnegativity from nonnegative cutoffs and gates.
-* `Matrix.card_filter_incomingGate_lt_one_mul_le`: the incoming gate rarely fails.
-* `Matrix.expect_correctionAtom`: the correction atom identity.
-* `Matrix.abs_correctionAtom_le`: the atom is bounded.
-* `Matrix.incomingGate_eq_zero`, `Matrix.card_filter_row_ne_zero_lt_of_rowGate`,
-  `Matrix.card_filter_col_ne_zero_lt_of_incomingGate`,
-  `Matrix.card_filter_correctionAtom_col_ne_zero_lt`,
-  `Matrix.card_filter_correctionAtom_row_ne_zero_lt`: the incoming cap and the support bounds.
+* `Cslib.LogSpaceDerandomization.correctionAtom_nonneg`: nonnegativity from nonnegative cutoffs and
+  gates.
+* `Cslib.LogSpaceDerandomization.card_filter_incomingGate_lt_one_mul_le`: the incoming gate rarely
+  fails.
+* `Cslib.LogSpaceDerandomization.expect_correctionAtom`: the correction atom identity.
+* `Cslib.LogSpaceDerandomization.abs_correctionAtom_le`: the atom is bounded.
+* `Cslib.LogSpaceDerandomization.incomingGate_eq_zero`,
+  `Cslib.LogSpaceDerandomization.card_filter_row_ne_zero_lt_of_rowGate`,
+  `Cslib.LogSpaceDerandomization.card_filter_col_ne_zero_lt_of_incomingGate`,
+  `Cslib.LogSpaceDerandomization.card_filter_correctionAtom_col_ne_zero_lt`,
+  `Cslib.LogSpaceDerandomization.card_filter_correctionAtom_row_ne_zero_lt`: the incoming cap and
+  the support bounds.
 
 ## References
 
@@ -78,7 +89,8 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {V ι κ : Type*} [Fintype V]
 
@@ -350,4 +362,4 @@ theorem correctionAtom_nonneg {G : Matrix V V ℝ} {g₀ : V → ℝ}
 
 end Nonneg
 
-end Matrix
+end Cslib.LogSpaceDerandomization

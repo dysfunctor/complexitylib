@@ -10,7 +10,6 @@ module
 public import CslibFrontier.GameTheory.Strategic.Universality.DattaThree
 public import Mathlib.Topology.Algebra.Ring.Real
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

@@ -57,14 +57,14 @@ public section
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
-  _root_.Turing.NondeterministicQueryMachine ComputableInSpace
+  _root_.Turing.NondeterministicQueryMachine ComputableInSpaceWithOutput
 
 variable {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool} {A A' : Set α} {B : Set β}
 
 /-- The budget `(log₂ n + 1) * K` in unary, within space `log₂ n + 1`, where `n` is the length of
 `enc a`. -/
 private theorem budget_inSpace (K : ℕ) :
-    ComputableInSpace (fun a => (Nat.log2 (enc a).length + 1) * K) enc encUnary
+    ComputableInSpaceWithOutput (fun a => (Nat.log2 (enc a).length + 1) * K) enc encUnary
       fun a => Nat.log2 (enc a).length + 1 := by
   have hlen : ComputableInLogSpace (fun a => (enc a).length) enc encUnary :=
     ComputableInLogSpace.bitsLength.comp
@@ -85,7 +85,7 @@ accepts `encB (f a)` exactly when `f a ∈ B`, and its states take space `O(log 
 private theorem exists_nuStart (hB : B ∈ NL encB) {f : α → β}
     (hf : ComputableInLogSpace f enc encB) :
     ∃ start : α → NUState,
-      ComputableInSpace start enc eNU (fun a => Nat.log2 (enc a).length + 1) ∧
+      ComputableInSpaceWithOutput start enc eNU (fun a => Nat.log2 (enc a).length + 1) ∧
       (∃ C, ∀ a choices,
         (eNU ((budgetedNUniversal.withInit (start a)).run (encB (f a)) choices)).length ≤
           C * (Nat.log2 (enc a).length + 1)) ∧

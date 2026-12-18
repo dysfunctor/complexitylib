@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Zify
 

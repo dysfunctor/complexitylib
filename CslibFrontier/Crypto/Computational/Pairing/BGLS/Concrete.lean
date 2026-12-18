@@ -166,44 +166,26 @@ theorem succProbability_wordKoskGame_le_of_cocdhControlWithin
       ∀ n : ℕ,
         (Game.succProbability (wordKoskGame P n (description n) (A n)) : ℝ) ≤
           bglsKoskConcreteError (savedCoinBudget c e keyC keyD n) n (εCoCDH n B) := by
-  obtain ⟨keyC, keyD, hkey⟩ := DecodablePairingGroupFamily.exists_keyLenBound_G₁
-    P.toPairingGroupFamily description
-    (polynomiallyBounded_iff_le.mpr (by
+  have hdescPB : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length :=
+    polynomiallyBounded_iff_le.mpr (by
       simpa only [encUnary_apply, List.length_replicate]
-        using hdesc.polyBounded_length.exists_le))
-  have hgen : ∀ n keys,
-      keys ∈ (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n (description n))).support →
-        keys.1.length ≤ keyC * (n + 1) ^ keyD := fun n keys hkeys => by
-    rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
-    dsimp only [PrimeOrderGroupFamily.Companion.toFamily] at hkeys
-    obtain ⟨α, _, rfl⟩ := hkeys
-    exact hkey n (α • P.G₁.generator (description n))
+        using hdesc.polyBounded_length.exists_le)
   obtain ⟨hSingle, hkosk⟩ := wordKoskToSingleForger_reduction_of_isOraclePPT P hdesc hA
-  obtain ⟨k, Control, hfin, machine, c, e, -, hgame⟩ :=
-    exists_eufCmaGame_savedCoinForger
-      (gen := fun n => P.G₁.toFamily.schnorrSigKeyGen n (description n)) hgen hSingle
+  obtain ⟨k, Control, _, machine, c, e, keyC, keyD, hbls⟩ :=
+    P.exists_wordEufCmaGame_blsNativeROMScheme_le_coCdh hdescPB hSingle
   obtain ⟨B, hB, hwB⟩ :=
     exists_withinControlProfile_of_isPPTOn (P.isPPT_blsBankedCoCDHAdversary machine c e keyC keyD)
   refine ⟨c, e, keyC, keyD, B, hB, fun n => ?_⟩
-  let d := description n
-  let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-  let Aword := savedCoinForger machine digestEnc c e keyC keyD n
   let budget := savedCoinBudget c e keyC keyD n
   let adv := P.blsBankedCoCDHAdversary machine c e keyC keyD
-  obtain ⟨-, heqGame⟩ := hgame n (P.G₀.Carrier d) digestEnc (P.blsNativeROMScheme n d) rfl
   have hε := NNReal.coe_le_coe.mpr (hCoCDH n B adv (hwB n))
-  have h0 : (Game.succProbability (wordKoskGame P n d (A n)) : ℝ) ≤
-      (Game.succProbability (eufCmaGame (P.blsNativeROMScheme n d) Aword) : ℝ) + 2 / 2 ^ n := by
-    simpa [d, digestEnc, heqGame] using hkosk n
-  have hbls := P.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh
-    description machine c e keyC keyD n
   unfold bglsKoskConcreteError
-  calc (Game.succProbability (wordKoskGame P n d (A n)) : ℝ)
+  calc (Game.succProbability (wordKoskGame P n (description n) (A n)) : ℝ)
       ≤ (3 * ((2 * (budget + 1) : ℕ) : ℝ) *
           ((Game.succProbability
             (P.G₀.coCdhGame P.G₁ (fun m => PMF.pure (description m)) adv n) : ℝ) +
             ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n) + 2 / 2 ^ n :=
-        h0.trans (add_le_add hbls le_rfl)
+        (hkosk n).trans (add_le_add (hbls n) le_rfl)
     _ ≤ (3 * ((2 * (budget + 1) : ℕ) : ℝ) *
           ((εCoCDH n B : ℝ) + ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n) +
           2 / 2 ^ n := by gcongr

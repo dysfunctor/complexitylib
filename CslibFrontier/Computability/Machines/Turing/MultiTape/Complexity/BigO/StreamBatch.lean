@@ -44,7 +44,7 @@ namespace Turing.MultiTapeTM
 open ComputableInPolyTime
 
 private theorem computableInO_natSize_nat :
-    ∃ d, ComputableInO Nat.size encNat encNat
+    ∃ d, ComputableInOWithOutput Nat.size encNat encNat
       (fun n => ((encNat n).length + 1) ^ d)
       (fun n => ((encNat n).length + 1) ^ d) := by
   have hpoly : ComputableInPolyTime Nat.size encNat encNat := by polytime
@@ -77,7 +77,7 @@ private theorem mem_zipIdx_encPair_length_le {α : Type} (encA : α ↪ List Boo
 theorem computableInO_streamMapWith {σ α β : Type}
     {encS : σ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     (f : σ × α → β) (hf : ComputableInPolyTime f (encProd encS encA) encB) :
-    ∃ d, ComputableInO (fun q : σ × List α => q.2.map fun a => f (q.1, a))
+    ∃ d, ComputableInOWithOutput (fun q : σ × List α => q.2.map fun a => f (q.1, a))
       (encProd encS (encList encA)) (encList encB)
       (fun q => (encProd encS (encList encA) q).length +
         (q.2.length + 1) * ((encS q.1).length + listMax (fun a => (encA a).length) q.2 + 1) ^ d)
@@ -101,7 +101,7 @@ private theorem zipIdx_streamEmit {α : Type} (encA : α ↪ List Bool) (i : ℕ
 
 /-- Single-pass linear-times-polylog `List.zipIdx` (pairing each element with its binary index). -/
 private theorem computableInO_listZipIdx {α : Type} (encA : α ↪ List Bool) :
-    ∃ d, ComputableInO (fun L : List α => L.zipIdx)
+    ∃ d, ComputableInOWithOutput (fun L : List α => L.zipIdx)
       (encList encA) (encList (encProd encA encNat))
       (fun L => (encList encA L).length +
         (L.length + 1) * (Nat.log2 (L.length + 1) + listMax (fun a => (encA a).length) L + 1) ^ d)
@@ -113,7 +113,7 @@ private theorem computableInO_listZipIdx {α : Type} (encA : α ↪ List Bool) :
   have hemit : ComputableInPolyTime (fun q : ℕ × α => [(q.2, q.1)])
       (encProd encNat encA) (encList (encProd encA encNat)) := by polytime
   let W (L : List α) := Nat.log2 (L.length + 1) + listMax (fun a => (encA a).length) L
-  obtain ⟨d, hsf⟩ := ComputableInO.streamFold_const (encA := encA) (encS := encNat)
+  obtain ⟨d, hsf⟩ := ComputableInOWithOutput.streamFold_const (encA := encA) (encS := encNat)
     (encB := encProd encA encNat) (0 : ℕ) hnext hemit (g := fun L : List α => L.zipIdx)
     (zipIdx_streamEmit encA 0) (lMax := W) (B := fun L => (L.length + 1) * (W L + 1)) 1
     (fun L j _ => by
@@ -166,22 +166,22 @@ private theorem range_filter_lt_eq (n m : ℕ) (h : n ≤ m) :
 
 /-- Compute `List.range n` in time and space `O((n + 1) * ((encNat n).length + 1) ^ d)`. -/
 theorem computableInO_listRange :
-    ∃ d, ComputableInO List.range encNat (encList encNat)
+    ∃ d, ComputableInOWithOutput List.range encNat (encList encNat)
       (fun n => (n + 1) * ((encNat n).length + 1) ^ d)
       (fun n => (n + 1) * ((encNat n).length + 1) ^ d) := by
   obtain ⟨dsz, hsz⟩ := computableInO_natSize_nat
   obtain ⟨dmap, hmap⟩ := computableInO_streamMapWith (encS := encNat) (encA := encNat)
     (encB := encNat) (fun q : ℕ × ℕ => q.2 + q.1) (binary_add' (snd _ _) (fst _ _))
-  obtain ⟨dflt, hflt⟩ := ComputableInO.streamFilterWith (encP := encNat) (encA := encNat)
+  obtain ⟨dflt, hflt⟩ := ComputableInOWithOutput.streamFilterWith (encP := encNat) (encA := encNat)
     (p := fun q : ℕ × ℕ => decide (q.2 < q.1)) (by fun_prop)
   have hmul2_poly : ComputableInPolyTime (fun p : ℕ => 2 * p) encNat encNat := by fun_prop
   obtain ⟨dm2, _, hm2deg⟩ := hmul2_poly.exists_degree
   let encSt := encProd encNat (encList encNat)
-  have h2fst := hm2deg.inO.comp (ComputableInO.fst encNat (encList encNat))
-  have happ := (ComputableInO.snd encNat (encList encNat)).append hmap fun _ => by
+  have h2fst := hm2deg.inO.comp (ComputableInOWithOutput.fst encNat (encList encNat))
+  have happ := (ComputableInOWithOutput.snd encNat (encList encNat)).append hmap fun _ => by
     rw [encList_append]
   let d1 := max (max dmap dm2) 2
-  have hstep : ComputableInO rangeStep encSt encSt
+  have hstep : ComputableInOWithOutput rangeStep encSt encSt
       (fun q => (encSt q).length +
         (q.2.length + 1) *
           ((encNat q.1).length + listMax (fun a => (encNat a).length) q.2 + 1) ^ d1)
@@ -243,9 +243,10 @@ theorem computableInO_listRange :
           listMax (fun a => (encNat a).length) (List.range (2 ^ k)) + 1 ≤
           2 * (encNat n).length + 4) d1)
     dsimp only [Rnd]; omega
-  have hit := ComputableInO.iterate hsz (ComputableInO.const ((1 : ℕ), [(0 : ℕ)])) hstep
+  have hit :=
+    ComputableInOWithOutput.iterate hsz (ComputableInOWithOutput.const ((1 : ℕ), [(0 : ℕ)])) hstep
     (R := Rnd) (Q := Rnd) (B := Bnd) hRnd hRnd hBnd
-  have hcomp := hflt.comp (ComputableInO.id'.prod (ComputableInO.snd' hit))
+  have hcomp := hflt.comp (ComputableInOWithOutput.id'.prod (ComputableInOWithOutput.snd' hit))
   have heq : ∀ n : ℕ,
       ((rangeStep^[Nat.size n] (1, [0])).2).filter (fun i => decide (i < n)) = List.range n :=
     fun n => by
@@ -567,7 +568,7 @@ private theorem streamState_length_le {σ ι : Type} (encS : σ ↪ List Bool) (
   exact (hrec (L.take j) st).trans (by omega)
 
 private theorem computableInO_gatherScan {β : Type} (encB : β ↪ List Bool) :
-    ∃ dg, ComputableInO (fun p : β × List (List Bool × (β ⊕ ℕ)) => gatherScan p.1 p.2)
+    ∃ dg, ComputableInOWithOutput (fun p : β × List (List Bool × (β ⊕ ℕ)) => gatherScan p.1 p.2)
       (encProd encB (encList (encProd encBits (encSum encB encNat))))
       (encList (encProd encBits encB))
       (fun p => (encProd encB (encList (encProd encBits (encSum encB encNat))) p).length +
@@ -597,7 +598,7 @@ private theorem computableInO_gatherScan {β : Type} (encB : β ↪ List Bool) :
       omega
   let lMaxG : β × List (List Bool × (β ⊕ ℕ)) → ℕ :=
     fun p => (encB p.1).length + listMax (fun r => (encItem r).length) p.2
-  exact ComputableInO.streamFold (encA := encItem) (encS := encB)
+  exact ComputableInOWithOutput.streamFold (encA := encItem) (encS := encB)
     (encB := encPairOut) Prod.fst Prod.snd (fun _ => rfl) hgNext hgEmit
     (g := fun p : β × List (List Bool × (β ⊕ ℕ)) => gatherScan p.1 p.2)
     (fun p => gatherScan_streamEmit encB p.1 p.2)
@@ -700,7 +701,7 @@ private theorem gatherTagged_mem_len {β : Type} (encB : β ↪ List Bool)
       (by dsimp only [Sum.elim]; omega)).trans (by omega)
 
 private theorem gatherBox_dflt {β : Type} (encB : β ↪ List Bool) :
-    ComputableInO (fun q : GatherInput β => q.src.dflt) (encGatherInput β encB) encB
+    ComputableInOWithOutput (fun q : GatherInput β => q.src.dflt) (encGatherInput β encB) encB
       (gatherBox encB 1) (gatherBox encB 1) :=
   ((encGatherTable_dflt_inO β encB).comp (encGatherInput_src_inO β encB)).weaken
     ⟨2, fun q => by
@@ -711,7 +712,8 @@ private theorem gatherBox_dflt {β : Type} (encB : β ↪ List Bool) :
         encGatherTable_apply, encGatherTableFields]⟩
 
 private theorem gatherBox_table {β : Type} (encB : β ↪ List Bool) :
-    ComputableInO (fun q : GatherInput β => q.src.table) (encGatherInput β encB) (encList encB)
+    ComputableInOWithOutput (fun q : GatherInput β => q.src.table) (encGatherInput β encB)
+      (encList encB)
       (gatherBox encB 1) (gatherBox encB 1) :=
   ((encGatherTable_table_inO β encB).comp (encGatherInput_src_inO β encB)).weaken
     ⟨2, fun q => by
@@ -722,7 +724,8 @@ private theorem gatherBox_table {β : Type} (encB : β ↪ List Bool) :
         encGatherTable_apply, encGatherTableFields]⟩
 
 private theorem gatherBox_queries {β : Type} (encB : β ↪ List Bool) :
-    ComputableInO (fun q : GatherInput β => q.queries) (encGatherInput β encB) (encList encNat)
+    ComputableInOWithOutput (fun q : GatherInput β => q.queries) (encGatherInput β encB)
+      (encList encNat)
       (gatherBox encB 1) (gatherBox encB 1) :=
   (encGatherInput_queries_inO β encB).weaken
     ⟨2, fun _ => by dsimp only [gatherBox, linearPolyBox]; omega⟩
@@ -731,10 +734,10 @@ private theorem gatherBox_queries {β : Type} (encB : β ↪ List Bool) :
 private theorem computableInO_comp_listBox {ι α γ : Type}
     {encIn : ι ↪ List Bool} {encA : α ↪ List Bool} {encOut : γ ↪ List Bool}
     {N W : ι → ℕ} {d : ℕ} {proj : ι → List α} {f : List α → γ}
-    (hproj : ComputableInO proj encIn (encList encA)
+    (hproj : ComputableInOWithOutput proj encIn (encList encA)
       (fun q => linearPolyBox (encIn q).length (N q) (W q) 1)
       (fun q => linearPolyBox (encIn q).length (N q) (W q) 1))
-    (hf : ComputableInO f (encList encA) encOut
+    (hf : ComputableInOWithOutput f (encList encA) encOut
       (fun L => (encList encA L).length +
         (L.length + 1) * (Nat.log2 (L.length + 1) + listMax (fun a => (encA a).length) L + 1) ^ d)
       (fun L => (encList encA L).length +
@@ -742,7 +745,7 @@ private theorem computableInO_comp_listBox {ι α γ : Type}
     (henc : ∀ q, (encList encA (proj q)).length ≤ (encIn q).length)
     (hlen : ∀ q, (proj q).length ≤ N q)
     (hW : ∀ q, Nat.log2 (N q + 1) + listMax (fun a => (encA a).length) (proj q) ≤ W q) :
-    ComputableInO (fun q => f (proj q)) encIn encOut
+    ComputableInOWithOutput (fun q => f (proj q)) encIn encOut
       (fun q => linearPolyBox (encIn q).length (N q) (W q) (max d 1))
       (fun q => linearPolyBox (encIn q).length (N q) (W q) (max d 1)) := by
   have hstep : (fun q => linearPolyBox (encIn q).length (N q) (W q) 1 +
@@ -761,7 +764,7 @@ private theorem computableInO_comp_listBox {ι α γ : Type}
   exact (hf.comp hproj).weaken hstep hstep
 
 private theorem computableInO_gatherTagged {β : Type} (encB : β ↪ List Bool) :
-    ∃ d, ComputableInO (gatherTagged (β := β)) (encGatherInput β encB)
+    ∃ d, ComputableInOWithOutput (gatherTagged (β := β)) (encGatherInput β encB)
       (encList (encProd encBits (encSum encB encNat)))
       (gatherBox encB d) (gatherBox encB d) := by
   let encIn := encGatherInput β encB
@@ -770,9 +773,9 @@ private theorem computableInO_gatherTagged {β : Type} (encB : β ↪ List Bool)
     Nat.log2 (q.src.table.length + q.queries.length + 1) + (encB q.src.dflt).length +
       listMax (fun b => (encB b).length) q.src.table +
       listMax (fun i => (encNat i).length) q.queries
-  have htlen : ComputableInO (fun q : GatherInput β => q.src.table.length) encIn encNat
+  have htlen : ComputableInOWithOutput (fun q : GatherInput β => q.src.table.length) encIn encNat
       (gatherBox encB 1) (gatherBox encB 1) :=
-    (ComputableInO.listLengthBin encB).comp_linear (gatherBox_table encB)
+    (ComputableInOWithOutput.listLengthBin encB).comp_linear (gatherBox_table encB)
   obtain ⟨dzt, hzt_raw⟩ := computableInO_listZipIdx encB
   obtain ⟨dzq, hzq_raw⟩ := computableInO_listZipIdx encNat
   have hzt := computableInO_comp_listBox (gatherBox_table encB) hzt_raw
@@ -855,7 +858,9 @@ private theorem computableInO_gatherTagged {β : Type} (encB : β ↪ List Bool)
 streaming scan, running in `O((|table| + |queries| + 1) * poly(log + maxElemLen))` time and space
 for arbitrary (possibly duplicate, unsorted, or out-of-range) queries. -/
 theorem computableInO_listMap_getD {β : Type} (encB : β ↪ List Bool) :
-    ∃ d, ComputableInO (fun q : (β × List β) × List ℕ => q.2.map fun idx => q.1.2.getD idx q.1.1)
+    ∃ d,
+      ComputableInOWithOutput
+      (fun q : (β × List β) × List ℕ => q.2.map fun idx => q.1.2.getD idx q.1.1)
       (encProd (encProd encB (encList encB)) (encList encNat)) (encList encB)
       (fun q => (encProd (encProd encB (encList encB)) (encList encNat) q).length +
         (q.1.2.length + q.2.length + 1) *
@@ -870,12 +875,12 @@ theorem computableInO_listMap_getD {β : Type} (encB : β ↪ List Bool) :
   let encIn := encGatherInput β encB
   let encItem := encProd encBits (encSum encB encNat)
   let encOut := encProd encBits encB
-  have htlen : ComputableInO (fun q : GatherInput β => q.src.table.length) encIn encNat
+  have htlen : ComputableInOWithOutput (fun q : GatherInput β => q.src.table.length) encIn encNat
       (gatherBox encB 1) (gatherBox encB 1) :=
-    (ComputableInO.listLengthBin encB).comp_linear (gatherBox_table encB)
-  have hqlen : ComputableInO (fun q : GatherInput β => q.queries.length) encIn encNat
+    (ComputableInOWithOutput.listLengthBin encB).comp_linear (gatherBox_table encB)
+  have hqlen : ComputableInOWithOutput (fun q : GatherInput β => q.queries.length) encIn encNat
       (gatherBox encB 1) (gatherBox encB 1) :=
-    (ComputableInO.listLengthBin encNat).comp_linear (gatherBox_queries encB)
+    (ComputableInOWithOutput.listLengthBin encNat).comp_linear (gatherBox_queries encB)
   have hbkey_poly : ComputableInPolyTime (fun t : ℕ => Nat.size (2 * t + 1)) encNat encNat :=
     ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.binary_size.comp (by fun_prop))
   obtain ⟨dbk, _, hbk_deg⟩ := hbkey_poly.exists_degree
@@ -912,7 +917,7 @@ theorem computableInO_listMap_getD {β : Type} (encB : β ↪ List Bool) :
   let matched (q : GatherInput β) := gatherScan q.src.dflt (sorted q)
   let d_mat := max d_s1 (max dg 1)
   have hdm1 : 1 ≤ d_mat := by dsimp only [d_mat]; omega
-  have hmat : ComputableInO matched encIn (encList encOut)
+  have hmat : ComputableInOWithOutput matched encIn (encList encOut)
       (gatherBox encB d_mat) (gatherBox encB d_mat) := by
     have hsm : ∀ (q : GatherInput β), ∀ r ∈ sorted q, (encItem r).length ≤ 8 * (W q + 1) :=
       fun q r hr => (gatherTagged_mem_len encB q ((perm_radixSortLSB _ _).mem_iff.mp hr)).trans
@@ -1170,7 +1175,8 @@ private theorem zipWithImpl_eq {α β γ : Type*} (f : α × β → γ) (xs : Li
 private theorem computableInO_zipScan {α β γ : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     (f : α × β → γ) (hf : ComputableInPolyTime f (encProd encA encB) encC) :
-    ∃ dz df_out, ComputableInO (fun p : Option α × List (List Bool × (α ⊕ β)) => zipScan f p.1 p.2)
+    ∃ dz df_out,
+      ComputableInOWithOutput (fun p : Option α × List (List Bool × (α ⊕ β)) => zipScan f p.1 p.2)
       (encProd (encOption encA) (encList (encProd encBits (encSum encA encB))))
       (encList encC)
       (fun p => (encProd (encOption encA) (encList (encProd encBits (encSum encA encB))) p).length +
@@ -1201,7 +1207,7 @@ private theorem computableInO_zipScan {α β γ : Type}
   obtain ⟨cf_out, hcf_out⟩ := hdeg_f.inO.length_le
   let lMaxZ : Option α × List (List Bool × (α ⊕ β)) → ℕ :=
     fun p => (encOption encA p.1).length + listMax (fun r => (encItem r).length) p.2
-  obtain ⟨dz, hzsf⟩ := ComputableInO.streamFold (encA := encItem) (encS := encOption encA)
+  obtain ⟨dz, hzsf⟩ := ComputableInOWithOutput.streamFold (encA := encItem) (encS := encOption encA)
     (encB := encC) Prod.fst Prod.snd (fun _ => rfl) hzNext hzEmit
     (g := fun p : Option α × List (List Bool × (α ⊕ β)) => zipScan f p.1 p.2)
     (fun p => zipScan_streamEmit encC f p.1 p.2)
@@ -1283,24 +1289,24 @@ private theorem zipTagged_mem_len {α β : Type} (encA : α ↪ List Bool) (encB
         (by dsimp only [w]; omega))
 
 private theorem zipBox_fst {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
-    ComputableInO (Prod.fst : List α × List β → List α)
+    ComputableInOWithOutput (Prod.fst : List α × List β → List α)
       (encProd (encList encA) (encList encB)) (encList encA)
       (zipBox encA encB 1) (zipBox encA encB 1) :=
-  (ComputableInO.fst _ _).weaken
+  (ComputableInOWithOutput.fst _ _).weaken
     ⟨2, fun _ => by dsimp only [zipBox, linearPolyBox]; omega⟩
     ⟨2, fun _ => by dsimp only [zipBox, linearPolyBox]; omega⟩
 
 private theorem zipBox_snd {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
-    ComputableInO (Prod.snd : List α × List β → List β)
+    ComputableInOWithOutput (Prod.snd : List α × List β → List β)
       (encProd (encList encA) (encList encB)) (encList encB)
       (zipBox encA encB 1) (zipBox encA encB 1) :=
-  (ComputableInO.snd _ _).weaken
+  (ComputableInOWithOutput.snd _ _).weaken
     ⟨2, fun _ => by dsimp only [zipBox, linearPolyBox]; omega⟩
     ⟨2, fun _ => by dsimp only [zipBox, linearPolyBox]; omega⟩
 
 private theorem computableInO_zipTagged {α β : Type}
     (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
-    ∃ d, ComputableInO (zipTagged (α := α) (β := β))
+    ∃ d, ComputableInOWithOutput (zipTagged (α := α) (β := β))
       (encProd (encList encA) (encList encB))
       (encList (encProd encBits (encSum encA encB)))
       (zipBox encA encB d) (zipBox encA encB d) := by
@@ -1336,11 +1342,12 @@ private theorem computableInO_zipTagged {α β : Type}
   exact ⟨max dma dmb, computableInO_append_box hma hmb⟩
 
 /-- Linear-times-polylog pointwise `List.zipWith` via one LSB radix sort and one streaming scan,
-avoiding the quadratic time bound of `ComputableInO.zipFold`. -/
+avoiding the quadratic time bound of `ComputableInOWithOutput.zipFold`. -/
 theorem computableInO_listZipWith {α β γ : Type}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     (f : α × β → γ) (hf : ComputableInPolyTime f (encProd encA encB) encC) :
-    ∃ d, ComputableInO (fun q : List α × List β => List.zipWith (Function.curry f) q.1 q.2)
+    ∃ d,
+      ComputableInOWithOutput (fun q : List α × List β => List.zipWith (Function.curry f) q.1 q.2)
       (encProd (encList encA) (encList encB)) (encList encC)
       (fun q => (encProd (encList encA) (encList encB) q).length +
         (q.1.length + q.2.length + 1) *
@@ -1354,12 +1361,12 @@ theorem computableInO_listZipWith {α β γ : Type}
             listMax (fun b => (encB b).length) q.2 + 1) ^ d) := by
   let encIn := encProd (encList encA) (encList encB)
   let encItem := encProd encBits (encSum encA encB)
-  have hal : ComputableInO (fun q : List α × List β => q.1.length) encIn encNat
+  have hal : ComputableInOWithOutput (fun q : List α × List β => q.1.length) encIn encNat
       (zipBox encA encB 1) (zipBox encA encB 1) :=
-    (ComputableInO.listLengthBin encA).comp_linear (zipBox_fst encA encB)
-  have hbl : ComputableInO (fun q : List α × List β => q.2.length) encIn encNat
+    (ComputableInOWithOutput.listLengthBin encA).comp_linear (zipBox_fst encA encB)
+  have hbl : ComputableInOWithOutput (fun q : List α × List β => q.2.length) encIn encNat
       (zipBox encA encB 1) (zipBox encA encB 1) :=
-    (ComputableInO.listLengthBin encB).comp_linear (zipBox_snd encA encB)
+    (ComputableInOWithOutput.listLengthBin encB).comp_linear (zipBox_snd encA encB)
   have hbk_poly : ComputableInPolyTime (fun p : ℕ × ℕ => Nat.size (2 * (p.1 + p.2) + 1))
       (encProd encNat encNat) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.binary_size.comp (by fun_prop))

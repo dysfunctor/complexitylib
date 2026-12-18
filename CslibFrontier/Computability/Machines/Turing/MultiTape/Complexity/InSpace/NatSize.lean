@@ -22,13 +22,13 @@ operation expands the original natural to unary.
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Measure the binary width of a runtime natural in linear encoded-input space. -/
 @[fun_prop]
 theorem natSize :
-    ComputableInSpace Nat.size encNat encNat (fun n => (encNat n).length) := by
-  have hlen := (of_inO ComputableInO.lengthNat).weaken
+    ComputableInSpaceWithOutput Nat.size encNat encNat (fun n => (encNat n).length) := by
+  have hlen := (of_inO ComputableInOWithOutput.lengthNat).weaken
     (show (fun w : List Bool => w.length) ≼ fun w => (encBits w).length from
       .of_le_linear 1 1 fun w => by simp [encBits_apply])
   refine (hlen.of_encIn_eq Nat.bits (fun _ => rfl)).of_enc_eq ?_
@@ -37,8 +37,9 @@ theorem natSize :
 
 /-- The binary width, returned in unary, in linear encoded-input space. -/
 theorem natSizeUnary :
-    ComputableInSpace Nat.size encNat encUnary (fun n => (encNat n).length) :=
-  ((of_inO ComputableInO.lengthUnary).of_encIn_eq Nat.bits fun _ => rfl).of_enc_eq fun n => by
+    ComputableInSpaceWithOutput Nat.size encNat encUnary (fun n => (encNat n).length) :=
+  ((of_inO ComputableInOWithOutput.lengthUnary).of_encIn_eq Nat.bits fun _ => rfl).of_enc_eq
+    fun n => by
     rw [Nat.size_eq_bits_len]
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

@@ -11,7 +11,7 @@ import CslibFrontierTests.SpaceStoredLoop
 
 The body of `CslibFrontierTests.SpaceStoredLoop` compares a stored power of two with the number of
 ones of the word it reads. Composing it after the logspace map that complements the word
-(`Turing.MultiTapeTM.ComputableInSpace.comp_logSpace_context`) gives, without touching its
+(`Turing.MultiTapeTM.ComputableInSpaceWithOutput.comp_logSpace_context`) gives, without touching its
 certificate, the body of the loop that computes the binary length of the number of zeros. The
 complemented word is never stored.
 -/
@@ -34,7 +34,7 @@ theorem flip_logSpace :
     ((ComputableInLogSpace.bitsMap not).comp' (ComputableInLogSpace.snd encPow encBits))
 
 /-- The body on the complemented word, within the same budget. -/
-theorem step_flip_inSpace : ComputableInSpace (fun p => step (flip p))
+theorem step_flip_inSpace : ComputableInSpaceWithOutput (fun p => step (flip p))
     (encProd encPow encBits) (encSilentOption encPow) budget :=
   step_inSpace.comp_logSpace_context flip_logSpace
     (.of_le fun p => by simp [budget, flip]) fun _ => le_rfl
@@ -42,17 +42,17 @@ theorem step_flip_inSpace : ComputableInSpace (fun p => step (flip p))
 /-- **The binary length of the number of zeros of a word** is computable within logarithmic
 space. -/
 theorem size_count_false_inSpace :
-    ComputableInSpace (fun w : List Bool => Nat.size (w.count false)) encBits encNat
+    ComputableInSpaceWithOutput (fun w : List Bool => Nat.size (w.count false)) encBits encNat
       fun w => Nat.log2 w.length := by
   have hcount (w : List Bool) : (w.map not).count true = w.count false := by
     induction w with
     | nil => rfl
     | cons b w ih => cases b <;> simp [ih]
-  have hloop := ComputableInSpace.loopWith (encA := encBits) (encR := encPow)
+  have hloop := ComputableInSpaceWithOutput.loopWith (encA := encBits) (encR := encPow)
     (step := fun p => step (flip p)) (init := fun _ => ⟨0, 1⟩)
     (S := fun w => Nat.log2 (encBits w).length) (B := fun w => 4 * Nat.log2 w.length + 7)
     (fun _ j => ⟨j, 2 ^ j⟩) (fun w => Nat.size (w.count false))
-    (ComputableInSpace.budget_const _) step_flip_inSpace
+    (ComputableInSpaceWithOutput.budget_const _) step_flip_inSpace
     (fun _ => rfl)
     (fun w j hj => by
       have h : ¬w.count false < 2 ^ j := Nat.not_lt.mpr (Nat.lt_size.mp hj)

@@ -27,7 +27,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Providers
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k : ℕ} {Q : Type}
 
@@ -89,7 +89,7 @@ end
 
 variable [Finite Q]
 
-private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (fun _ => 0))
+private theorem zeroMap_inSpace : ComputableInSpaceWithOutput (fun l : List ℕ => l.map (fun _ => 0))
     (encList encNat) (encList encNat) (fun l => (encList encNat l).length) := by
   have hmap (l : List ℕ) : (encList encNat (l.map (fun _ => 0))).length ≤
       (encList encNat l).length :=
@@ -107,7 +107,7 @@ private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (
     have hs := hstate l i hi.le
     simp only [length_encProd]
     omega
-  have hf := ComputableInSpace.foldl (encL := encList encNat) (encA := encNat)
+  have hf := ComputableInSpaceWithOutput.foldl (encL := encList encNat) (encA := encNat)
     (Si := fun l => (encList encNat l).length)
     (list := fun l : List ℕ => l) (init := fun _ => ([] : List ℕ)) (step := fun acc _ => acc ++ [0])
     (by space) (by space) (by space) hspace hstate
@@ -115,7 +115,7 @@ private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (
   intro l
   rw [List.foldl_append_singleton_eq_append_map, List.nil_append]
 
-private theorem block_inSpace (h : Fin k) (d : Fin 3) : ComputableInSpace
+private theorem block_inSpace (h : Fin k) (d : Fin 3) : ComputableInSpaceWithOutput
     (fun a : Args k Q => block a.width a.ports a.previous a.providers h d) encArgs (encList encNat)
     (fun a => (encArgs a).length) := by
   have := zeroMap_inSpace
@@ -123,9 +123,10 @@ private theorem block_inSpace (h : Fin k) (d : Fin 3) : ComputableInSpace
 
 /-- Uniform native assembly, charging every supplied buffer and retaining the control record
 without a lookup over possible window values. -/
-theorem combine_inSpace : ComputableInSpace (combine (k := k) (Q := Q)) encArgs encRawResult
+theorem combine_inSpace :
+    ComputableInSpaceWithOutput (combine (k := k) (Q := Q)) encArgs encRawResult
     (fun a => (encArgs a).length) := by
-  have hprev : ComputableInSpace (Args.previous (k := k) (Q := Q)) encArgs encRawResult
+  have hprev : ComputableInSpaceWithOutput (Args.previous (k := k) (Q := Q)) encArgs encRawResult
       (fun a => (encArgs a).length) := by space
   have hcells := pi_linear (Index := Fin k) fun h =>
     budget_listAppend (block_inSpace (Q := Q) h 0)

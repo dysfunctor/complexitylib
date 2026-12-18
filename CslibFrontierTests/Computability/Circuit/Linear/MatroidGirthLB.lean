@@ -8,18 +8,16 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.CutRank
-import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.Defs
 import CslibFrontier.Computability.Circuit.Linear.MatroidGirthLB.PlotkinCentroid
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for Systematic Matroid Invariants, Cut-Rank, and Plotkin–Centroid Branch-Width
 
-Concrete witnesses for `extendedHamming84` girth, single-gate `XORCircuit 2` depth,
-`Depth2Circuit`/`Depth3Circuit` bypass bounds, `binaryEntropy (1 / 2) = 1`, zero vs. nonzero
-cut-rank separations on `Fin 2 × Fin 2` matrices, and the Plotkin–Centroid branch-width lower bound.
+Concrete witnesses for `extendedHamming84` girth, empty-dimension `⊤` girth/cogirth boundaries,
+single-gate `XORCircuit 2` depth, `Depth2Circuit`/`Depth3Circuit` bypass bounds,
+`binaryEntropy (1 / 2) = 1`, zero vs. nonzero cut-rank separations on `Fin 2 × Fin 2` matrices,
+and the Plotkin–Centroid branch-width lower bound.
 -/
 
 namespace CslibFrontierTests.Computability.Circuit.Linear.MatroidGirthLB
@@ -34,10 +32,38 @@ example : matroidGirth extendedHamming84 ≤ 4 := by
     have h0 := congr_fun h 0
     simp only [x, Matrix.cons_val_zero, Pi.zero_apply, one_ne_zero] at h0
   have hle := matroidGirth_le extendedHamming84 hx
-  have hwx : hammingWeight x = 1 := by rw [hammingWeight_eq_hammingNorm]; decide
+  have hwx : hammingWeight x = 1 := by
+    rw [hammingWeight_eq_hammingNorm]
+    decide
   have hwm : hammingWeight (extendedHamming84.mulVec x) = 3 := by
-    rw [hammingWeight_eq_hammingNorm]; decide
-  omega
+    rw [hammingWeight_eq_hammingNorm]
+    decide
+  rw [hwx, hwm] at hle
+  exact hle
+
+example (M : Matrix (Fin 3) (Fin 0) (ZMod 2)) :
+    matroidGirth M = ⊤ ∧ matroidCogirth M = 1 := by
+  refine ⟨by simp, le_antisymm (matroidGirth_le_add_one (by omega) M.transpose) ?_⟩
+  rw [matroidCogirth, le_matroidGirth_iff]
+  intro c hc
+  have hw : 0 < hammingWeight c := by
+    rw [hammingWeight_eq_hammingNorm]
+    exact hammingNorm_pos_iff.mpr hc
+  exact Nat.cast_le.mpr (by omega)
+
+example (M : Matrix (Fin 0) (Fin 3) (ZMod 2)) :
+    matroidCogirth M = ⊤ ∧ matroidGirth M = 1 := by
+  refine ⟨by simp [matroidCogirth], le_antisymm (matroidGirth_le_add_one (by omega) M) ?_⟩
+  rw [le_matroidGirth_iff]
+  intro x hx
+  have hw : 0 < hammingWeight x := by
+    rw [hammingWeight_eq_hammingNorm]
+    exact hammingNorm_pos_iff.mpr hx
+  exact Nat.cast_le.mpr (by omega)
+
+example (M : Matrix (Fin 0) (Fin 0) (ZMod 2)) :
+    matroidGirth M = ⊤ ∧ matroidCogirth M = ⊤ := by
+  simp [matroidCogirth]
 
 example : ∃ C : XORCircuit 2,
     C.Computes (Matrix.of fun (_ : Fin 1) => ![1, 1]) ∧ C.depth = 1 := by
@@ -178,21 +204,31 @@ example :
 
 /-! ### Plotkin–Centroid branch-width witness -/
 
-example : 2 ≤ matroidBranchWidth extendedHamming84 - 1 := by
+example : 3 ≤ matroidBranchWidth extendedHamming84 := by
   have hwt : ∀ x : Fin 4 → ZMod 2,
       x ≠ 0 → 4 ≤ hammingNorm x + hammingNorm (extendedHamming84.mulVec x) := by
     decide
-  have hg : 4 ≤ matroidGirth extendedHamming84 := by
-    obtain ⟨x, hx, hkx⟩ := matroidGirth_mem_of_pos (by omega : 1 ≤ 4) extendedHamming84
-    rw [← hkx, hammingWeight_eq_hammingNorm, hammingWeight_eq_hammingNorm]
-    exact hwt x hx
+  have hg : (4 : ℕ∞) ≤ matroidGirth extendedHamming84 := by
+    rw [le_matroidGirth_iff]
+    intro x hx
+    rw [hammingWeight_eq_hammingNorm, hammingWeight_eq_hammingNorm]
+    exact Nat.cast_le.mpr (hwt x hx)
   have hsym : extendedHamming84.transpose = extendedHamming84 := by
-    ext i j; simp only [Matrix.transpose_apply, extendedHamming84, Matrix.of_apply, eq_comm]
-  have hgs : 4 ≤ matroidCogirth extendedHamming84 := by
+    ext i j
+    simp only [Matrix.transpose_apply, extendedHamming84, Matrix.of_apply, eq_comm]
+  have hgs : (4 : ℕ∞) ≤ matroidCogirth extendedHamming84 := by
     simpa only [matroidCogirth, hsym] using hg
-  have hbound := plotkin_centroid_branchwidth_bound (m := 4) (n := 4) (by omega) (by omega)
-    (by omega) extendedHamming84 (by omega)
+  have hmin4 : (4 : ℕ∞) ≤ min (matroidGirth extendedHamming84) (matroidCogirth extendedHamming84) :=
+    le_min hg hgs
+  have hbound := plotkin_centroid_branchwidth_bound (m := 4) (n := 4) (by omega) extendedHamming84
+    (le_trans (by norm_num) hmin4)
   dsimp only at hbound
+  have hfin : min (matroidGirth extendedHamming84) (matroidCogirth extendedHamming84) ≠ ⊤ :=
+    ne_top_of_le_ne_top (by simp) (min_le_left _ _)
+  have h4 :
+      4 ≤ (min (matroidGirth extendedHamming84) (matroidCogirth extendedHamming84)).toNat := by
+    rw [← Nat.cast_le (α := ℕ∞), ENat.natCast_toNat hfin]
+    exact hmin4
   omega
 
 end CslibFrontierTests.Computability.Circuit.Linear.MatroidGirthLB

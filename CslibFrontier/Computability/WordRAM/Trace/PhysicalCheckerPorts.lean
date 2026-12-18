@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.PackedCheckerGraph
+public import CslibFrontier.Computability.WordRAM.Trace.CheckerWords
 public import CslibFrontier.Computability.WordRAM.Trace.PackedAddress
 import all CslibFrontier.Computability.WordRAM.Trace.CheckerSlots
 import all CslibFrontier.Computability.WordRAM.Trace.PackedCheckerGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PackedVertex
-import all CslibFrontier.Computability.WordRAM.Trace.GraphPinTags
 import all CslibFrontier.Computability.WordRAM.Trace.CanonicalConsumer
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepMatching
 import Mathlib.Data.List.OfFn
@@ -72,16 +72,16 @@ variable {inputs outputs : ℕ} (c : Circuit signature inputs outputs)
 
 /-- Each physical slot computed by the native pin and endpoint routines is the named raw
 incidence in the actual canonical checker template. -/
-theorem checkerWords_incidence (program : Desc) (width gateSource tagBase : ℕ)
+theorem checkerWords_incidence (program : Desc) (width : ℕ)
     (hn : 24 ≤ width) (hh : 2 * ((delimit (eDesc program)).length + 1) ≤ width)
-    (v : Fin (TagTape.circuitLayout c gateSource tagBase).count) (j : Fin 3) :
-    let slot := packedIncidenceSlot program width (TagTape.circuitLayout c gateSource tagBase).count
-      hn hh (v, j)
-    ((checkerWords program width (checkerRecords c gateSource tagBase))[slot.1.val]?).bind
+    (v : Fin (inputs + c.size + outputs + (orderedConsumers c).length)) (j : Fin 3) :
+    let slot := packedIncidenceSlot program width
+      (inputs + c.size + outputs + (orderedConsumers c).length) hn hh (v, j)
+    ((checkerWords program width (checkerRecords c))[slot.1.val]?).bind
       (fun word => word[slot.2.val]?) = some (.inr (3 * v.val + j.val)) := by
-  let V := (TagTape.circuitLayout c gateSource tagBase).count
+  let V := (inputs + c.size + outputs + (orderedConsumers c).length)
   let slot := packedIncidenceSlot program width V hn hh (v, j)
-  let records := checkerRecords c gateSource tagBase
+  let records := checkerRecords c
   let words := checkerWords program width records
   let idRaw := 3 * v.val + j.val
   let got : Option (Bool ⊕ ℕ) := words[slot.1.val]?.bind (fun word => word[slot.2.val]?)
@@ -93,7 +93,7 @@ theorem checkerWords_incidence (program : Desc) (width gateSource tagBase : ℕ)
     have he := packedIncidenceSlot_eval program width hn hh vs vv j
     have hr : vs[vv.val] (Fin.natAdd 8 j) = label idRaw := by
       let record := VertexCheck.ofTable
-        (vertexTable (TagTape.circuitKind c gateSource tagBase v).test)
+        (vertexTable (circuitKind c v).test)
         (fun k => label (3 * v.val + k.val))
       have hget : vs[vv.val]? = some record := by
         simp only [vs, labelledChecks, List.getElem?_map, records, checkerRecords,

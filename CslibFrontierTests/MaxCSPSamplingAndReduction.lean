@@ -366,7 +366,7 @@ verify `FixedWidthSATSolver.exists_optimum_algorithm` end-to-end in
 `2 ^ thresholdVarBudget workSize` time and polynomial space. -/
 theorem exists_bruteForce_optimum_from_solver :
     ∃ d : ℕ,
-      ComputableInO optimum encInstance encNat
+      ComputableInOWithOutput optimum encInstance encNat
         (fun F => 2 ^ thresholdVarBudget (workSize F) * ((encInstance F).length + 1) ^ d)
         (fun F => ((encInstance F).length + 1) ^ d) := by
   obtain ⟨solver, -, hrate⟩ := FixedWidthSATSolver.exists_bruteForce 3

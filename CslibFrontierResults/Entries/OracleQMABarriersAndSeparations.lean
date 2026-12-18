@@ -48,8 +48,8 @@ register_result "classical-oracle-qma-polynomial-barrier" where
     QMA vs QCMA in AaronsonKuperberg2007)."
 
 register_result "fefferman-kimmel-subset-preimage-verification" where
-  title := "Subset-preimage verification: 4-query forward QMA upper bound and exponential forward \
-    QCMA lower bound"
+  title := "Distributional subset-preimage verification with four forward QMA queries and an \
+    exponential QCMA query–witness tradeoff"
   topic := "quantum complexity"
   sources := [
     { paper := FeffermanKimmel2018,
@@ -75,16 +75,16 @@ register_result "fefferman-kimmel-subset-preimage-verification" where
     also arXiv:1510.06750v2 2018-06-28 SHA-256 e403ce5f7339b456); accepted per-run \
     distributional oracle & half-zero/prefix-target adaptations documented in scope; agent review \
     is not human review."
-  scope := "Quantitative in-place forward-only distributional permutation-oracle separation \
-    (forward-only queries P_σ without P_σ⁻¹). Two adaptations relative to Fefferman–Kimmel (2018): \
-    (1) uses a per-run distributional oracle DistPermOracle (sampling one deterministic \
-    permutation coherently across queries with a permutation-independent witness, while \
-    subsetPreimageVerifier holds pointwise for every deterministic permutation) rather than \
-    Fefferman–Kimmel's per-query CPTP randomized-preimage-correct map P_{σ^pre(S)} (§3.3 Eq. 1, \
-    §4 Def. 3, p. 22:6); (2) uses half-zero/prefix-target subsets with a 4-query completeness-1 / \
-    soundness-≤ 81/256 verifier and bucketed quadratic-potential QCMA lower bound rather than \
-    Fefferman–Kimmel's parity-subset 1-query (5/6, 2/3) verifier and adversary-matrix Fixing \
-    Procedure (§7 Lemmas 14–17, p. 22:11)."
+  scope := "For n ≥ 6 the forward-only verifier makes four queries. A YES ensemble shares a \
+    preimage set of size 2^⌈n/2⌉ whose strings all start with zero. In a NO ensemble at most a \
+    quarter of each preimage set starts with zero. Completeness is 1 and soundness is at most \
+    81/256. A forward QCMA verifier achieving completeness ≥ 2/3 and soundness ≤ 1/3 on all \
+    these ensembles needs either 4m > 2^⌈n/2⌉ for m classical witness bits or \
+    648q ≥ √(2^(⌊n/2⌋ - 1)) for q queries at arity n. The witness is independent of the sampled \
+    permutation, which is fixed throughout the run. Fefferman–Kimmel use a randomized channel \
+    per query (§3.3, eq. 1) and a parity promise (§4, eq. 2). Lean uses a prefix promise and \
+    a quadratic potential argument. It does not establish the paper's one-query soundness \
+    claim or its oracle separation in the per-query model."
 
 register_result "fefferman-kimmel-forward-permutation-oracle-qma-qcma" where
   title := "Unconditional forward-only distributional in-place permutation oracle separation of \

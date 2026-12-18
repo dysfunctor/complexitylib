@@ -58,19 +58,19 @@ theorem configurationJustesenBoundedWalk_init_inSpace (ntm : MultiTapeNTM k Bool
     (hrank : ComputableInLogSpace rank encIn encNat)
     (hrank_lt : ∀ a, rank a <
       (configurationSeedSearchParameters ntm c (encIn a)).search.seedLimit)
-    (hcurrent : ComputableInSpace (fun a => (r a).current.val) encIn encNat
+    (hcurrent : ComputableInSpaceWithOutput (fun a => (r a).current.val) encIn encNat
       (fun a => Nat.log2 (encIn a).length))
-    (htarget : ComputableInSpace (fun a => (r a).target.val) encIn encNat
+    (htarget : ComputableInSpaceWithOutput (fun a => (r a).target.val) encIn encNat
       (fun a => Nat.log2 (encIn a).length))
-    (hfuel : ComputableInSpace (fun a => (r a).fuel) encIn encNat
+    (hfuel : ComputableInSpaceWithOutput (fun a => (r a).fuel) encIn encNat
       (fun a => Nat.log2 (encIn a).length)) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun a => (configurationJustesenBoundedWalk ntm c (encIn a) (rank a) (r a)).init)
       encIn (Runtime.encState encJustesenSubdivisionContext encJustesenSubdivisionState)
       (fun a => Nat.log2 (encIn a).length) := by
   let ctx (a : α) := configurationJustesenSubdivisionContext ntm c (encIn a) (rank a)
   have hctx := configurationJustesenSubdivisionContext_inSpace ntm c hrank hrank_lt
-  have hdim : ComputableInSpace
+  have hdim : ComputableInSpaceWithOutput
       (fun a =>
         (configurationSeedSearchSetup ntm c (encIn a)).parameters.search.subdivision.vertexCount)
       encIn encNat (fun a => Nat.log2 (encIn a).length) :=
@@ -118,10 +118,10 @@ theorem configurationJustesenBoundedWalk_parts_inSpace (ntm : MultiTapeNTM k Boo
     let M := configurationJustesenBoundedWalk ntm c w rank r
     let enc := Runtime.encState encJustesenSubdivisionContext encJustesenSubdivisionState
     let encNext := Runtime.encStep encJustesenSubdivisionContext encJustesenSubdivisionState
-    ComputableInSpace M.query enc encNat (fun s => (enc s).length) ∧
-    ComputableInSpace M.next encNext enc (fun p => (encNext p).length) ∧
-    ComputableInSpace M.halted enc encBool (fun s => (enc s).length) ∧
-    ComputableInSpace Runtime.remainingFuel enc (encSilentOption encNat)
+    ComputableInSpaceWithOutput M.query enc encNat (fun s => (enc s).length) ∧
+    ComputableInSpaceWithOutput M.next encNext enc (fun p => (encNext p).length) ∧
+    ComputableInSpaceWithOutput M.halted enc encBool (fun s => (enc s).length) ∧
+    ComputableInSpaceWithOutput Runtime.remainingFuel enc (encSilentOption encNat)
       (fun s => (enc s).length) := by
   obtain ⟨hq, hn, hh, _, _⟩ := justesenWeightedSubdivisionCallback_parts_inSpace ntm
   exact ⟨Runtime.query_inSpace _ _ _ _ _ _ _ hq,

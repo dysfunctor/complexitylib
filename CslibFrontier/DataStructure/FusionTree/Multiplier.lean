@@ -12,10 +12,10 @@ public import CslibFrontier.Foundations.Data.Nat.Bitwise.Sparse
 public import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Data.Fintype.Card
-import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
+import Mathlib.Algebra.BigOperators.Ring.Finset
 
 /-!
 # Collision-free shifts for fusion-tree multiplication

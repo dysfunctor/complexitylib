@@ -24,8 +24,10 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.Logic.Relation
 import CslibFrontier.Computability.Circuit.SpanProgram.Composition
+import CslibFrontier.Computability.Circuit.SpanProgram.Dual
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Field.ZMod
@@ -320,72 +322,8 @@ theorem exists_dual_monotoneSpanProgram {F Party : Type*} [Field F]
     ∃ P_dual : MonotoneSpanProgram F Party,
       P_dual.rowDim = P.rowDim ∧ P_dual.size = P.size ∧
         ∀ s : Finset Party, P_dual.Accepts s ↔ ¬ P.Accepts (univ \ s) := by
-  classical
-  let Acc := {a : Finset Party // P.Accepts a}
-  let aUniv : Acc := ⟨univ, huniv⟩
-  let eAcc : Acc ≃ Fin (Fintype.card Acc) := Fintype.equivFin Acc
-  choose wExt hw_out hw_sum using fun a : Acc => exists_extended_vecMul P a.property
-  let P_dual : MonotoneSpanProgram F Party :=
-    { tailDim := Fintype.card Acc
-      rowDim := P.rowDim
-      matrix := fun i => Matrix.of fun r =>
-        Fin.cases (wExt aUniv i r) (fun k => wExt (eAcc.symm k) i r - wExt aUniv i r) }
-  refine ⟨P_dual, rfl, rfl, fun s => ⟨fun hs hcompl => ?_, fun hnot => ?_⟩⟩
-  · let aCompl : Acc := ⟨univ \ s, hcompl⟩
-    let kCompl : Fin (Fintype.card Acc) := eAcc aCompl
-    let z : Fin (Fintype.card Acc + 1) → F := Pi.single 0 1 + Pi.single kCompl.succ 1
-    have hz0 : z 0 = 1 := by
-      simp only [z, Pi.add_apply, Pi.single_eq_same,
-        Pi.single_eq_of_ne (Fin.succ_ne_zero kCompl).symm, add_zero]
-    refine P_dual.not_accepts_of_exists_nullVector z hz0 (fun i hi => ?_) hs
-    ext r
-    have hnotMem : i ∉ aCompl.val := by
-      simp only [aCompl, Finset.mem_sdiff, Finset.mem_univ, true_and, not_not]
-      exact hi
-    have hw_zero : wExt aCompl i r = 0 := by rw [hw_out aCompl i hnotMem, Pi.zero_apply]
-    have hmul : Matrix.mulVec (P_dual.matrix i) z r =
-        P_dual.matrix i r 0 + P_dual.matrix i r kCompl.succ := by
-      simp only [z, Matrix.mulVec_add, Pi.add_apply, Matrix.mulVec_single_one, Matrix.col_apply]
-    rw [hmul, Pi.zero_apply]
-    change wExt aUniv i r + (wExt (eAcc.symm (eAcc aCompl)) i r - wExt aUniv i r) = 0
-    rw [Equiv.symm_apply_apply, hw_zero, zero_sub, add_neg_cancel]
-  · obtain ⟨v, hv0, hv_null⟩ := P.exists_nullVector_of_not_accepts hnot
-    have hpair : ∀ a : Acc,
-        ∑ i : s, dotProduct (Matrix.mulVec (P.matrix i.val) v) (wExt a i.val) = 1 := by
-      intro a
-      have hfull : (∑ i : s, dotProduct (Matrix.mulVec (P.matrix i.val) v) (wExt a i.val)) =
-          ∑ i : Party, dotProduct (Matrix.mulVec (P.matrix i) v) (wExt a i) := by
-        change (∑ i ∈ s.attach,
-            dotProduct (Matrix.mulVec (P.matrix i.val) v) (wExt a i.val)) = _
-        rw [Finset.sum_attach s (fun i => dotProduct (Matrix.mulVec (P.matrix i) v) (wExt a i))]
-        refine Finset.sum_subset (Finset.subset_univ s) fun i _ his => ?_
-        have his' : i ∈ univ \ s := Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, his⟩
-        rw [hv_null i his', zero_dotProduct]
-      have hcomm : ∀ i : Party, dotProduct (Matrix.mulVec (P.matrix i) v) (wExt a i) =
-          dotProduct (Matrix.vecMul (wExt a i) (P.matrix i)) v := by
-        intro i
-        rw [dotProduct_comm, Matrix.dotProduct_mulVec]
-      simp_rw [hfull, hcomm, ← sum_dotProduct, hw_sum a, target, single_one_dotProduct, hv0]
-    rw [P_dual.accepts_iff_exists_vecMul]
-    refine ⟨fun i => Matrix.mulVec (P.matrix i.val) v, ?_⟩
-    ext j
-    rw [Finset.sum_apply]
-    refine Fin.cases ?_ (fun k => ?_) j
-    · simp only [P_dual, target, Pi.single_eq_same, Matrix.vecMul, Matrix.of_apply]
-      simpa only [dotProduct, Fin.cases_zero] using hpair aUniv
-    · simp only [P_dual, target, Pi.single_eq_of_ne (Fin.succ_ne_zero k), Matrix.vecMul,
-        Matrix.of_apply]
-      have hsub : (∑ i : s, dotProduct (Matrix.mulVec (P.matrix i.val) v)
-            (fun r => Fin.cases (wExt aUniv i.val r)
-              (fun k' => wExt (eAcc.symm k') i.val r - wExt aUniv i.val r) k.succ)) =
-          (∑ i : s, dotProduct (Matrix.mulVec (P.matrix i.val) v) (wExt (eAcc.symm k) i.val)) -
-          (∑ i : s, dotProduct (Matrix.mulVec (P.matrix i.val) v) (wExt aUniv i.val)) := by
-        rw [← Finset.sum_sub_distrib]
-        refine Finset.sum_congr rfl fun i _ => ?_
-        simp only [Fin.cases_succ]
-        exact dotProduct_sub (Matrix.mulVec (P.matrix i.val) v)
-          (wExt (eAcc.symm k) i.val) (wExt aUniv i.val)
-      rw [hsub, hpair (eAcc.symm k), hpair aUniv, sub_self]
+  refine ⟨P.dual huniv, rfl, rfl, fun s => ?_⟩
+  rw [dual_accepts_iff, ← Finset.compl_eq_univ_sdiff]
 
 /-- Dual hitting-set (maxterm) monotone access predicate `s ↦ ∀ u, ¬ Disjoint s (x u)`. -/
 @[expose] def hittingAccessFn {Party U : Type*} [Fintype U] [DecidableEq Party]
@@ -807,28 +745,24 @@ private theorem colSpan_graphIncMat_eq_top_iff (F : Type*) [Field F] {m : ℕ} (
       · have hw_mk : (⟨(⟨w.val - 1, by omega⟩ : Fin (m - 1)).val + 1, by omega⟩ : Fin m) = w :=
           Fin.ext (by dsimp only; omega)
         rw [← hw_mk, reducedVertexVec_succ, single_one_dotProduct]
-    obtain ⟨c, hc⟩ := (Submodule.mem_span_range_iff_exists_fun F).mp
-      (htop ▸ (Submodule.mem_top : Pi.single j₀ (1 : F) ∈ ⊤))
-    have hdot := congrArg (fun v => dotProduct v cutVec) hc
-    rw [sum_dotProduct, single_one_dotProduct] at hdot
-    have hlhs : ∑ e : s, dotProduct (c e • fun j : Fin (m - 1) => graphIncMat F j e.val) cutVec =
-        0 := Finset.sum_eq_zero fun e _ => by
-      rw [smul_dotProduct, smul_eq_mul]
-      have hout : s(e.val.val.out.1, e.val.val.out.2) = e.val.val := Quot.out_eq e.val.val
-      have hiff : Relation.ReflTransGen adj v0 e.val.val.out.2 ↔
-          Relation.ReflTransGen adj v0 e.val.val.out.1 :=
-        ⟨fun h2 => h2.tail ⟨e.val, e.property, hout.symm.trans Sym2.eq_swap⟩,
-         fun h1 => h1.tail ⟨e.val, e.property, hout.symm⟩⟩
-      change c e * dotProduct (reducedVertexVec F e.val.val.out.2 -
-          reducedVertexVec F e.val.val.out.1) cutVec = 0
-      rw [sub_dotProduct, hdot_v, hdot_v, show (if Relation.ReflTransGen adj v0 e.val.val.out.2
-          then (0 : F) else 1) = if Relation.ReflTransGen adj v0 e.val.val.out.1 then 0 else 1
-          from by simp [hiff], sub_self, mul_zero]
-    rw [hlhs] at hdot
+    have hdot : dotProduct (Pi.single j₀ (1 : F)) cutVec = 0 :=
+      ForMathlib.dotProduct_eq_zero_of_mem_span_left (Set.forall_mem_range.2 fun e : s => by
+        have hout : s(e.val.val.out.1, e.val.val.out.2) = e.val.val := Quot.out_eq e.val.val
+        have hiff : Relation.ReflTransGen adj v0 e.val.val.out.2 ↔
+            Relation.ReflTransGen adj v0 e.val.val.out.1 :=
+          ⟨fun h2 => h2.tail ⟨e.val, e.property, hout.symm.trans Sym2.eq_swap⟩,
+           fun h1 => h1.tail ⟨e.val, e.property, hout.symm⟩⟩
+        change dotProduct (reducedVertexVec F e.val.val.out.2 -
+            reducedVertexVec F e.val.val.out.1) cutVec = 0
+        rw [sub_dotProduct, hdot_v, hdot_v, show (if Relation.ReflTransGen adj v0 e.val.val.out.2
+            then (0 : F) else 1) = if Relation.ReflTransGen adj v0 e.val.val.out.1 then 0 else 1
+            from by simp [hiff], sub_self])
+        (htop ▸ (Submodule.mem_top : Pi.single j₀ (1 : F) ∈ ⊤))
+    rw [single_one_dotProduct] at hdot
     have hu_mk : (⟨j₀.val + 1, by omega⟩ : Fin m) = u := Fin.ext (by dsimp only [j₀]; omega)
     dsimp only [cutVec] at hdot
     rw [hu_mk, ite_eq_right hnot] at hdot
-    exact zero_ne_one hdot
+    exact one_ne_zero hdot
   · intro hconn
     have hreach : ∀ u : Fin m, Relation.ReflTransGen adj v0 u → reducedVertexVec F u ∈ colSpan := by
       intro u hpath

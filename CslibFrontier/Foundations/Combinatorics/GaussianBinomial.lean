@@ -1,0 +1,235 @@
+/-
+Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Abdulrahman Diaa
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import Mathlib.Algebra.BigOperators.Ring.Finset
+public import Mathlib.Algebra.Order.Ring.Defs
+public import Mathlib.Data.Nat.Choose.Basic
+import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.Algebra.Ring.GeomSum
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
+
+/-!
+# Gaussian binomial coefficients evaluated in a commutative semiring
+
+`Cslib.gaussBinom q n k` is the Gaussian binomial coefficient `[n choose k]_q` evaluated at an
+element `q` of a commutative semiring, defined by the `q`-Pascal rule
+`[n + 1 choose k + 1]_q = [n choose k]_q + q ^ (k + 1) * [n choose k + 1]_q`. At `q = 1` it is
+`Nat.choose` (`Cslib.gaussBinom_one`); for a prime power `q` it is the number of `k`-dimensional
+subspaces of `𝔽_q ^ n`, which is not proved here. The `q`-number
+`[n]_q = 1 + q + ⋯ + q ^ (n - 1)` is written as the geometric sum `∑ i ∈ Finset.range n, q ^ i`,
+so no statement divides by `q - 1`.
+
+## Main results
+
+* `Cslib.gaussBinom_succ_succ'`: the second `q`-Pascal rule
+  `[n + 1 choose k + 1]_q = q ^ (n - k) * [n choose k]_q + [n choose k + 1]_q`.
+* `Cslib.geom_sum_mul_gaussBinom`, `Cslib.geom_sum_succ_mul_gaussBinom`: the absorption identities
+  `[n - k]_q [n choose k]_q = [k + 1]_q [n choose k + 1]_q` and
+  `[n + 1]_q [n choose k]_q = [k + 1]_q [n + 1 choose k + 1]_q`.
+* `Cslib.prod_one_add_mul_pow_eq_sum_gaussBinom`: the `q`-binomial theorem
+  `∏_{i < n} (1 + x q ^ i) = ∑_{k ≤ n} q ^ C(k, 2) x ^ k [n choose k]_q`.
+
+## Implementation notes
+
+`Cslib.Algebra.LieAndSl2.qBinomCoeff n k d` is the coefficient of `q ^ d` in `[n choose k]_q`, used
+there for unimodality of the coefficient sequence. The identities here are between values in an
+arbitrary commutative semiring and never mention single coefficients, so they are proved from the
+recursion on values.
+-/
+
+public section
+
+namespace Cslib
+
+open Finset
+
+/-- `q`-numbers add: `[a + b]_q = [a]_q + q ^ a * [b]_q`. -/
+theorem geom_sum_add {R : Type*} [Semiring R] (q : R) (a b : ℕ) :
+    ∑ i ∈ range (a + b), q ^ i = ∑ i ∈ range a, q ^ i + q ^ a * ∑ i ∈ range b, q ^ i := by
+  rw [sum_range_add, mul_sum]
+  simp only [pow_add]
+
+variable {R : Type*} [CommSemiring R]
+
+/-- The Gaussian binomial coefficient `[n choose k]_q` evaluated at `q`, by the `q`-Pascal rule
+`[n + 1 choose k + 1]_q = [n choose k]_q + q ^ (k + 1) * [n choose k + 1]_q`. -/
+def gaussBinom (q : R) : ℕ → ℕ → R
+  | _, 0 => 1
+  | 0, _ + 1 => 0
+  | n + 1, k + 1 => gaussBinom q n k + q ^ (k + 1) * gaussBinom q n (k + 1)
+
+variable (q : R)
+
+@[simp]
+theorem gaussBinom_zero_right (n : ℕ) : gaussBinom q n 0 = 1 := by
+  cases n <;> rfl
+
+@[simp]
+theorem gaussBinom_zero_succ (k : ℕ) : gaussBinom q 0 (k + 1) = 0 := by
+  rw [gaussBinom]
+
+/-- The first `q`-Pascal rule. -/
+theorem gaussBinom_succ_succ (n k : ℕ) :
+    gaussBinom q (n + 1) (k + 1) = gaussBinom q n k + q ^ (k + 1) * gaussBinom q n (k + 1) := by
+  rw [gaussBinom]
+
+theorem gaussBinom_eq_zero_of_lt {n k : ℕ} (h : n < k) : gaussBinom q n k = 0 := by
+  induction n generalizing k with
+  | zero => obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero h.ne'; rfl
+  | succ n ih =>
+    obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.ne_zero_of_lt h)
+    rw [gaussBinom_succ_succ, ih (by lia), ih (by lia), mul_zero, add_zero]
+
+/-- At `q = 1` the Gaussian binomial coefficient is the binomial coefficient. -/
+theorem gaussBinom_one (n k : ℕ) : gaussBinom (1 : R) n k = n.choose k := by
+  induction n generalizing k with
+  | zero => cases k <;> simp
+  | succ n ih => cases k <;> simp [gaussBinom_succ_succ, Nat.choose_succ_succ, ih]
+
+/-- `[n choose 1]_q` is the `q`-number `[n]_q = 1 + q + ⋯ + q ^ (n - 1)`. -/
+theorem gaussBinom_one_right (n : ℕ) : gaussBinom q n 1 = ∑ i ∈ range n, q ^ i := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [gaussBinom_succ_succ, ih, geom_sum_succ, gaussBinom_zero_right]; ring
+
+/-- The second `q`-Pascal rule. Both sides vanish when `n < k`. -/
+theorem gaussBinom_succ_succ' (n k : ℕ) :
+    gaussBinom q (n + 1) (k + 1) = q ^ (n - k) * gaussBinom q n k + gaussBinom q n (k + 1) := by
+  induction n generalizing k with
+  | zero => cases k <;> simp [gaussBinom_succ_succ]
+  | succ n ih =>
+    cases k with
+    | zero =>
+      rw [gaussBinom_succ_succ, gaussBinom_one_right, gaussBinom_zero_right, zero_add, pow_one,
+        Nat.sub_zero, mul_one, add_comm (1 : R), ← geom_sum_succ, geom_sum_succ']
+    | succ k =>
+      calc gaussBinom q (n + 1 + 1) (k + 1 + 1)
+        _ = q ^ (n - k) * gaussBinom q n k + gaussBinom q n (k + 1) + q ^ (k + 1 + 1) *
+              (q ^ (n - (k + 1)) * gaussBinom q n (k + 1) + gaussBinom q n (k + 1 + 1)) := by
+          rw [gaussBinom_succ_succ, ih k, ih (k + 1)]
+        _ = q ^ (n - k) * (gaussBinom q n k + q ^ (k + 1) * gaussBinom q n (k + 1)) +
+              (gaussBinom q n (k + 1) + q ^ (k + 1 + 1) * gaussBinom q n (k + 1 + 1)) := by
+          rcases Nat.lt_or_ge n (k + 1) with h | h
+          · rw [gaussBinom_eq_zero_of_lt q h]
+            ring
+          · have hpow : q ^ (k + 1 + 1) * q ^ (n - (k + 1)) = q ^ (n - k) * q ^ (k + 1) := by
+              rw [← pow_add, ← pow_add]
+              congr 1
+              lia
+            rw [mul_add (q ^ (k + 1 + 1)), ← mul_assoc, hpow]
+            ring
+        _ = _ := by
+          rw [gaussBinom_succ_succ q n k, gaussBinom_succ_succ q n (k + 1), Nat.add_sub_add_right]
+
+/-- Absorption: `[n - k]_q [n choose k]_q = [k + 1]_q [n choose k + 1]_q`. Both sides vanish when
+`n ≤ k`. -/
+theorem geom_sum_mul_gaussBinom (n k : ℕ) :
+    (∑ i ∈ range (n - k), q ^ i) * gaussBinom q n k =
+      (∑ i ∈ range (k + 1), q ^ i) * gaussBinom q n (k + 1) := by
+  induction n generalizing k with
+  | zero => simp
+  | succ n ih =>
+    cases k with
+    | zero => simp [gaussBinom_one_right]
+    | succ k =>
+      rcases Nat.lt_or_ge k n with h | h
+      · have h1 : ∑ i ∈ range (n + 1), q ^ i =
+            ∑ i ∈ range (k + 1), q ^ i + q ^ (k + 1) * ∑ i ∈ range (n - k), q ^ i := by
+          rw [← geom_sum_add]
+          congr 2
+          lia
+        have h2 : ∑ i ∈ range (n + 1), q ^ i =
+            ∑ i ∈ range (k + 2), q ^ i + q ^ (k + 2) * ∑ i ∈ range (n - (k + 1)), q ^ i := by
+          rw [← geom_sum_add]
+          congr 2
+          lia
+        rw [Nat.add_sub_add_right, gaussBinom_succ_succ, gaussBinom_succ_succ q n (k + 1)]
+        calc (∑ i ∈ range (n - k), q ^ i) *
+              (gaussBinom q n k + q ^ (k + 1) * gaussBinom q n (k + 1))
+          _ = (∑ i ∈ range (n - k), q ^ i) * gaussBinom q n k +
+                q ^ (k + 1) * (∑ i ∈ range (n - k), q ^ i) * gaussBinom q n (k + 1) := by ring
+          _ = (∑ i ∈ range (n + 1), q ^ i) * gaussBinom q n (k + 1) := by rw [ih k, h1]; ring
+          _ = (∑ i ∈ range (k + 2), q ^ i) * gaussBinom q n (k + 1) + q ^ (k + 2) *
+                ((∑ i ∈ range (n - (k + 1)), q ^ i) * gaussBinom q n (k + 1)) := by rw [h2]; ring
+          _ = _ := by rw [ih (k + 1)]; ring
+      · rw [Nat.add_sub_add_right, Nat.sub_eq_zero_of_le h,
+          gaussBinom_eq_zero_of_lt q (show n + 1 < k + 1 + 1 by lia)]
+        simp
+
+/-- Absorption: `[n + 1]_q [n choose k]_q = [k + 1]_q [n + 1 choose k + 1]_q`. -/
+theorem geom_sum_succ_mul_gaussBinom (n k : ℕ) :
+    (∑ i ∈ range (n + 1), q ^ i) * gaussBinom q n k =
+      (∑ i ∈ range (k + 1), q ^ i) * gaussBinom q (n + 1) (k + 1) := by
+  rcases Nat.lt_or_ge n k with h | h
+  · rw [gaussBinom_eq_zero_of_lt q h, gaussBinom_eq_zero_of_lt q (Nat.succ_lt_succ h)]
+    simp
+  · have h1 : ∑ i ∈ range (n + 1), q ^ i =
+        ∑ i ∈ range (k + 1), q ^ i + q ^ (k + 1) * ∑ i ∈ range (n - k), q ^ i := by
+      rw [← geom_sum_add]
+      congr 2
+      lia
+    calc (∑ i ∈ range (n + 1), q ^ i) * gaussBinom q n k
+      _ = (∑ i ∈ range (k + 1), q ^ i) * gaussBinom q n k + q ^ (k + 1) *
+            ((∑ i ∈ range (n - k), q ^ i) * gaussBinom q n k) := by rw [h1]; ring
+      _ = _ := by rw [geom_sum_mul_gaussBinom, gaussBinom_succ_succ]; ring
+
+/-- The **`q`-binomial theorem**:
+`∏_{i < n} (1 + x q ^ i) = ∑_{k ≤ n} q ^ C(k, 2) x ^ k [n choose k]_q`. -/
+theorem prod_one_add_mul_pow_eq_sum_gaussBinom (x : R) (n : ℕ) :
+    ∏ i ∈ range n, (1 + x * q ^ i) =
+      ∑ k ∈ range (n + 1), q ^ k.choose 2 * x ^ k * gaussBinom q n k := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    have hsplit : ∀ k ∈ range (n + 1),
+        q ^ (k + 1).choose 2 * x ^ (k + 1) * gaussBinom q (n + 1) (k + 1) =
+          q ^ k.choose 2 * x ^ k * gaussBinom q n k * (x * q ^ n) +
+            q ^ (k + 1).choose 2 * x ^ (k + 1) * gaussBinom q n (k + 1) := by
+      intro k hk
+      have hpow : q ^ (k + 1).choose 2 * q ^ (n - k) = q ^ k.choose 2 * q ^ n := by
+        rw [← pow_add, ← pow_add, Nat.choose_succ_succ', Nat.choose_one_right]
+        congr 1
+        have := mem_range.mp hk
+        lia
+      calc q ^ (k + 1).choose 2 * x ^ (k + 1) * gaussBinom q (n + 1) (k + 1)
+        _ = q ^ (k + 1).choose 2 * q ^ (n - k) * x ^ (k + 1) * gaussBinom q n k +
+              q ^ (k + 1).choose 2 * x ^ (k + 1) * gaussBinom q n (k + 1) := by
+          rw [gaussBinom_succ_succ']; ring
+        _ = _ := by rw [hpow]; ring
+    have key : ∑ k ∈ range (n + 1), q ^ (k + 1).choose 2 * x ^ (k + 1) * gaussBinom q n (k + 1) +
+        q ^ Nat.choose 0 2 * x ^ 0 * gaussBinom q (n + 1) 0 =
+          ∑ k ∈ range (n + 1), q ^ k.choose 2 * x ^ k * gaussBinom q n k := by
+      have h := sum_range_succ' (fun k => q ^ k.choose 2 * x ^ k * gaussBinom q n k) (n + 1)
+      rw [sum_range_succ, gaussBinom_eq_zero_of_lt q n.lt_succ_self, mul_zero, add_zero] at h
+      rw [h]
+      simp
+    rw [prod_range_succ, ih, sum_range_succ' _ (n + 1), sum_congr rfl hsplit, sum_add_distrib,
+      ← sum_mul, add_assoc, key]
+    ring
+
+/-- For `0 ≤ q`, `[n choose k]_q` is positive when `k ≤ n`. -/
+theorem gaussBinom_pos {K : Type*} [CommSemiring K] [PartialOrder K] [IsStrictOrderedRing K]
+    {q : K} (hq : 0 ≤ q) {n k : ℕ} (h : k ≤ n) : 0 < gaussBinom q n k := by
+  induction n generalizing k with
+  | zero => obtain rfl := Nat.le_zero.mp h; simp
+  | succ n ih =>
+    cases k with
+    | zero => simp
+    | succ k =>
+      rw [gaussBinom_succ_succ]
+      have h0 : 0 ≤ gaussBinom q n (k + 1) := by
+        rcases Nat.lt_or_ge n (k + 1) with h' | h'
+        · rw [gaussBinom_eq_zero_of_lt q h']
+        · exact (ih h').le
+      have := ih (Nat.le_of_succ_le_succ h)
+      positivity
+
+end Cslib

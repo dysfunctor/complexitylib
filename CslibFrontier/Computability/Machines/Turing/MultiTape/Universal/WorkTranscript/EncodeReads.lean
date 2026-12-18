@@ -270,7 +270,7 @@ public theorem exists_encodeReadBuffer :
             (2 * factor * (bits.length + 1) + 6)
             ((3 * factor + 2) * (bits.length + 1) + 3 * scratch + 18 + K) := by
   obtain ⟨C, hC⟩ := encodeReadWord_computable
-  have h : ComputableInO encodeReadWord encBits encBits List.length List.length := by
+  have h : ComputableInOWithOutput encodeReadWord encBits encBits List.length List.length := by
     refine .of_bounds hC (C + 61) (fun bits => ?_) (fun bits => ?_) (fun bits => ?_)
     · nlinarith
     · nlinarith

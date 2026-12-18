@@ -104,7 +104,17 @@ private theorem owGame_rsaTrapdoor (gen : RSAGen) (inverter : RSAInverter) (n : 
 theorem oneWay_rsaTrapdoor_iff (gen : RSAGen) :
     TrapdoorFunction.OneWay (fun n => rsaTrapdoor (gen n)) encRSAPublicKey
       RSAPublicKey.encResidue RSAPublicKey.encResidue ↔ RSAOneWay gen := by
-  simp only [TrapdoorFunction.OneWay, RSAOneWay, isPPT_rsaInverter_iff, owGame_rsaTrapdoor]
+  have witness : ∃ I : RSAInverter, I.IsPPT := by
+    refine ⟨fun _ _ y => pure ⟨0, y.pos⟩, ?_⟩
+    refine (ComputableInPolyTime.const 0).isPPTOn.congr fun x => ?_
+    simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+  constructor
+  · intro h
+    simpa only [RSAOneWay, isPPT_rsaInverter_iff, owGame_rsaTrapdoor] using h.2.2
+  · intro h
+    obtain ⟨I, hI⟩ := witness
+    refine ⟨fun n => rsaTrapdoor_correct (gen n), ⟨I, (isPPT_rsaInverter_iff I).mpr hI⟩, ?_⟩
+    simpa only [RSAOneWay, isPPT_rsaInverter_iff, owGame_rsaTrapdoor] using h
 
 /-- Anonymous key exchange based on the RSA trapdoor permutation scheme ([BonehShoup2023],
 Section 10.3.1, p. 405). -/

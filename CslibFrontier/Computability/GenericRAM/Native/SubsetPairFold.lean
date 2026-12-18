@@ -1051,8 +1051,8 @@ variable {encB : β ↪ List Bool}
 noncomputable def indexBodyCertificate {body : DecodedPair × β → β}
     (cb : NativeCertificate body (encProd encDecodedPair encB) encB) :
     NativeCertificate (indexBody body) (encProd encNat (encLoopAcc encB)) (encLoopAcc encB) :=
-  let cIdx := NativeCertificate.linear (ComputableInO.fst encNat (encLoopAcc encB))
-  let cLoop := NativeCertificate.linear (ComputableInO.snd encNat (encLoopAcc encB))
+  let cIdx := NativeCertificate.linear (ComputableInOWithOutput.fst encNat (encLoopAcc encB))
+  let cLoop := NativeCertificate.linear (ComputableInOWithOutput.snd encNat (encLoopAcc encB))
   let cParams := cLoop.post (encLoopAcc_toSubsetPairParams_inO encB)
   let cQuery := (cParams.prod cIdx).post encSubsetPairQuery_mk_deg.inO_one
   let cAcc := cLoop.post (encLoopAcc_acc_inO encB)
@@ -1139,7 +1139,7 @@ theorem computableInO {encIn : α ↪ List Bool} {dim deg : α → ℕ}
         (runPrefix body (dim a) (deg a) j (initial a)).2.acc) ≤ Q a)
     (hB : ∀ a j, j ≤ subsetPairCount (dim a) (deg a) →
       (encB (runPrefix body (dim a) (deg a) j (initial a)).2.acc).length ≤ B a) :
-    ComputableInO (fun a => run body (dim a) (deg a) (initial a)) encIn encB
+    ComputableInOWithOutput (fun a => run body (dim a) (deg a) (initial a)) encIn encB
       (fun a => (encIn a).length + cn.time a + cq.time a + ci.time a +
         decodeOverhead (dim a + deg a) +
         (subsetPairCount (dim a) (deg a) + 1) * (decodeOverhead (dim a + deg a) + B a + R a))
@@ -1188,9 +1188,10 @@ theorem computableInO {encIn : α ↪ List Bool} {dim deg : α → ℕ}
     linarith
   clear_value cStep
   have hfold := IndexFold.computableInO cCount cInit cStep RLoop QLoop BLoop hR_loop hQ_loop hB_loop
-  have hproj : ComputableInO (fun a => run body (dim a) (deg a) (initial a)) encIn encB _ _ :=
+  have hproj :
+    ComputableInOWithOutput (fun a => run body (dim a) (deg a) (initial a)) encIn encB _ _ :=
     (encLoopAcc_acc_inO encB).comp_linear
-      ((ComputableInO.snd encNat (encLoopAcc encB)).comp_linear hfold)
+      ((ComputableInOWithOutput.snd encNat (encLoopAcc encB)).comp_linear hfold)
   refine hproj.mono 128 (fun a => ?_) (fun a => ?_)
   · dsimp only [cCount, cInit, BLoop, RLoop]
     simp only [NativeCertificate.post_time, NativeCertificate.comp_time,

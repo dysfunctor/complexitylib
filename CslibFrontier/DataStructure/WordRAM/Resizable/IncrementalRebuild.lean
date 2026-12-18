@@ -24,7 +24,7 @@ deamortized shared paged pair arena (`PagePairState`, `PagePairState.stepAppend_
 `PagePairState.stepPopBack_spec`) providing exact payload-slot packing
 (`totalItems = virtLen false + virtLen true`, zero extra payload slots) as a building block
 supporting `1 · OPT` dual-epoch incremental background rebuilding on the word-granular
-**Resizable Word RAM** (`Cslib.WordRAM.Resizable`, [KuszmaulLiangZhou2026], Section 5.1, motivated
+resizable word RAM (`Cslib.WordRAM.AddressSpace`, [KuszmaulLiangZhou2026], Section 5.1, motivated
 by resizable succinct dynamic dictionaries as in [BenderFarachColtonKuszmaulKuszmaul2024], `#3167`,
 `#5356`).
 

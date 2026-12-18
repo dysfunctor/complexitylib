@@ -78,8 +78,10 @@ This module is original infrastructure for tracking issue `#13293` and stays ind
   invariance on non-growable non-shrinkable ports, non-vacuity of postconditions, and boundedness
   preservation on `CodeExecPeak`.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.assemble_sound`,
-  `Cslib.WordRAM.AddressSpace.CodeExecPeak.program_halts`: sound embedding into any containing flat
-  program with continuation composition and specialization to `Code.program`.
+  `Cslib.WordRAM.AddressSpace.CodeExecPeak.program_halts`,
+  `Cslib.WordRAM.AddressSpace.DetReach.of_codeExecPeak`: sound embedding into any containing flat
+  program with continuation composition, specialization to `Code.program`, and extraction of an
+  exact-length `DetReach` trace.
 * `Cslib.WordRAM.AddressSpace.CodeExecPeak.loop_invariant`: decreasing-measure `while`-loop rule
   with a per-address-space peak frontier bound checked when exiting immediately from the initial
   state.
@@ -642,6 +644,81 @@ theorem CodeExecPeak.program_halts [DecidableEq ι] {w bound : ℕ} {c : Code σ
   refine hc.frontier_le.assemble_sound hp fun y peak ⟨hy, hle⟩ => .halt (by simp [Code.program]) ?_
   exact ⟨y, rfl, by rwa [show (fun t => max (peak t) (y.addressSpaces t).frontier) = peak from
     funext fun t => Nat.max_eq_left (hle t)]⟩
+
+private theorem detReach_iter [DecidableEq ι] {w n₁ n₂ pc bPc bSz lSz : ℕ}
+    {p : Program σ B r} {x : Data ι r} {mid post : Data ι r → (ι → ℕ) → Prop}
+    (hs : AddressSpace.step w p ⟨pc, x⟩ = .next ⟨bPc, x⟩)
+    (hback : p[bPc + bSz]? = some (.jump pc))
+    (hb : ∃ y p₁ k₁, k₁ ≤ n₁ ∧ mid y p₁ ∧ DetReach w p p₁ ⟨bPc, x⟩ ⟨bPc + bSz, y⟩ k₁)
+    (hl : ∀ y p₁, mid y p₁ → ∃ z p₂ k₂, k₂ ≤ n₂ ∧ post z (fun t => max (p₁ t) (p₂ t)) ∧
+      DetReach w p p₂ ⟨pc, y⟩ ⟨pc + lSz, z⟩ k₂) :
+    ∃ z pk k, k ≤ n₁ + n₂ + 2 ∧ post z pk ∧ DetReach w p pk ⟨pc, x⟩ ⟨pc + lSz, z⟩ k := by
+  obtain ⟨y, p₁, k₁, hk₁, hy, hr₁⟩ := hb
+  obtain ⟨z, p₂, k₂, hk₂, hz, hr₂⟩ := hl y p₁ hy
+  have htr := (hr₁.mono_peak (pk' := fun t => max (p₁ t) (p₂ t))
+    fun _ => Nat.le_max_left _ _).trans ((DetReach.step (s := ⟨bPc + bSz, y⟩) hr₂.frontier_le_start
+      (by simp [AddressSpace.step, hback]) hr₂).mono_peak fun _ => Nat.le_max_right _ _)
+  exact ⟨z, _, k₁ + (k₂ + 1) + 1, by omega, hz, .step htr.frontier_le_start hs htr⟩
+
+/-- Extract an exact-length `DetReach` trace from an assembled `CodeExecPeak` derivation, taking at
+least one step whenever `c` assembles to a nonempty instruction block. -/
+theorem DetReach.of_codeExecPeak [DecidableEq ι] {w pc T : ℕ} {c : Code σ B r} {x : Data ι r}
+    {post : Data ι r → (ι → ℕ) → Prop} {p : Program σ B r}
+    (h : CodeExecPeak w c x post T) (hp : Cslib.Program.Contains p pc (c.assemble pc)) :
+    ∃ y pk k, k ≤ T ∧ (0 < c.size → 1 ≤ k) ∧ post y pk ∧
+      DetReach w p pk ⟨pc, x⟩ ⟨pc + c.size, y⟩ k := by
+  suffices ∃ y pk k, k ≤ T ∧ post y pk ∧ DetReach w p pk ⟨pc, x⟩ ⟨pc + c.size, y⟩ k by
+    obtain ⟨y, pk, k, hk, hpost, hdr⟩ := this
+    refine ⟨y, pk, k, hk, fun hsz => ?_, hpost, hdr⟩
+    generalize hq : pc + c.size = q at hdr
+    cases hdr <;> omega
+  induction h generalizing pc with
+  | skip hx => exact ⟨_, _, 0, le_rfl, hx, .refl le_rfl⟩
+  | op heval hx =>
+    exact ⟨_, _, 1, le_rfl, hx, .step (fun _ => Nat.le_max_left _ _)
+      (by simp [AddressSpace.step, Atom.toInstr, hp.head, heval])
+      (.refl fun _ => Nat.le_max_right _ _)⟩
+  | seq _ _ ih₁ ih₂ =>
+    obtain ⟨y, p₁, k₁, hk₁, hy, hr₁⟩ := ih₁ hp.append_left
+    obtain ⟨z, p₂, k₂, hk₂, hz, hr₂⟩ := ih₂ y p₁ hy (contains_seq_right hp)
+    exact ⟨z, _, k₁ + k₂, Nat.add_le_add hk₁ hk₂, hz, by
+      simpa only [Cslib.Program.Code.size, Nat.add_assoc] using
+        (hr₁.mono_peak (pk' := fun t => max (p₁ t) (p₂ t))
+          fun _ => Nat.le_max_left _ _).trans (hr₂.mono_peak fun _ => Nat.le_max_right _ _)⟩
+  | @branch_pos _ pos neg x _ _ hc _ ih =>
+    have hpc : pc + neg.size + 2 + pos.size = pc + (neg.size + pos.size + 2) := by omega
+    obtain ⟨y, pk, k, hk, hy, hr⟩ := ih (contains_branch_pos hp)
+    exact ⟨y, pk, k + 1, Nat.add_le_add_right hk 1, hy,
+      .step (s' := ⟨pc + neg.size + 2, x⟩) hr.frontier_le_start
+        (by simp [AddressSpace.step, hp.head, hc])
+        (by simpa only [Cslib.Program.Code.size, hpc] using hr)⟩
+  | @branch_neg _ pos neg _ _ _ hc _ ih =>
+    obtain ⟨y, pk, k, hk, hy, hr⟩ := ih hp.cons_tail.append_left
+    have hj : DetReach w p pk ⟨pc + 1 + neg.size, y⟩ ⟨pc + (neg.size + pos.size + 2), y⟩ 1 :=
+      .step hr.frontier_le_end (by
+        simp only [AddressSpace.step, contains_branch_jump hp]
+        simp [Nat.add_assoc]) (.refl hr.frontier_le_end)
+    exact ⟨y, pk, k + 1 + 1, by omega, hy,
+      .step hr.frontier_le_start (by simp [AddressSpace.step, hp.head, hc]) (hr.trans hj)⟩
+  | loop_exit hc hx =>
+    exact ⟨_, _, 2, le_rfl, hx,
+      .step (s' := ⟨pc + 1, _⟩) le_rfl (by simp [AddressSpace.step, hp.head, hc])
+        (.step le_rfl (by
+          simp only [AddressSpace.step, hp.cons_tail.head, Cslib.Program.Code.size, Nat.add_assoc])
+          (.refl le_rfl))⟩
+  | loopUntil_exit hc hx =>
+    exact ⟨_, _, 1, le_rfl, hx, .step le_rfl
+      (by simp [AddressSpace.step, hp.head, hc, Cslib.Program.Code.size, Nat.add_assoc])
+      (.refl le_rfl)⟩
+  | loop_iter hc _ _ ihb ihl =>
+    exact detReach_iter (by simp [AddressSpace.step, hp.head, hc]) (contains_loop_back hp)
+      (ihb (contains_loop_body hp)) (fun y p₁ hy => ihl y p₁ hy hp)
+  | loopUntil_iter hc _ _ ihb ihl =>
+    exact detReach_iter (by simp [AddressSpace.step, hp.head, hc]) (contains_loopUntil_back hp)
+      (ihb hp.cons_tail.append_left) (fun y p₁ hy => ihl y p₁ hy hp)
+  | mono _ hpost hb ih =>
+    obtain ⟨y, pk, k, hk, hy, hr⟩ := ih hp
+    exact ⟨y, pk, k, hk.trans hb, hpost y pk hy, hr⟩
 
 /-- A `CodeExecPeak` derivation whose postcondition pins the final state to `y` leaves the frontier
 of any port `t` that can neither grow nor shrink unchanged. -/

@@ -293,7 +293,7 @@ private theorem exists_stream_zipIdx {α β : Type} {encA : α ↪ List Bool} {e
     (hread : ∀ a rest, r.read r.q₀ (tok a ++ rest) = (encA a, (tok a).length))
     (hL : ∀ l, encL l = l.flatMap tok)
     {emit : ℕ × α → List β}
-    (hemit : ComputableInSpace emit (encProd encNat encA) (encList encB)
+    (hemit : ComputableInSpaceWithOutput emit (encProd encNat encA) (encList encB)
       (fun p => (encProd encNat encA p).length))
     {aMax : List α → ℕ}
     (haMax : ∀ l j (hj : j < l.length), (encA l[j]).length ≤ aMax l) :
@@ -301,7 +301,7 @@ private theorem exists_stream_zipIdx {α β : Type} {encA : α ↪ List Bool} {e
       (fun p : ℕ × List α => (p.2.zipIdx p.1).flatMap fun q => emit (q.2, q.1))
       (encProd encNat encL) (encList encB) t
       (fun p => C * ((encNat (p.1 + p.2.length)).length + aMax p.2 + 1)) := by
-  obtain ⟨tN, cN, hN, -⟩ : ComputableInSpace (fun p : ℕ × α => p.1 + 1)
+  obtain ⟨tN, cN, hN, -⟩ : ComputableInSpaceWithOutput (fun p : ℕ × α => p.1 + 1)
       (encProd encNat encA) encNat (fun p => (encProd encNat encA p).length) := by space
   obtain ⟨tE, cE, hE, -⟩ := hemit
   obtain ⟨cF, hF⟩ := computableInTimeAndSpace_of_const (encIn := encNat) (encOut := encUnit) ()
@@ -349,7 +349,7 @@ private theorem exists_stream_zipIdx {α β : Type} {encA : α ↪ List Bool} {e
   nlinarith
 
 private theorem gateClausesOf_inSpace :
-    ComputableInSpace (fun p : ℕ × (Boolean.Op × List ℕ) => gateClausesOf p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : ℕ × (Boolean.Op × List ℕ) => gateClausesOf p.1 p.2)
       (encProd encNat encGate) encCNF (fun p => (encProd encNat encGate p).length) := by
   have h₀ (l : List ℕ) : l.getD 0 0 = l.headD 0 := by cases l <;> rfl
   have h₁ (l : List ℕ) : l.getD 1 0 = l.tail.headD 0 := by rcases l with _ | ⟨_, _ | _⟩ <;> rfl

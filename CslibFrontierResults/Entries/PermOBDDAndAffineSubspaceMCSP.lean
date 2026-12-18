@@ -20,11 +20,11 @@ register_result "perm-obdd-affine-subspace-linear-junta-mcsp" where
   original := true
   sources := []
   theorems := [
-    Cslib.MCSP.permOBDDWidthCode_answers,
-    Cslib.MCSP.permOBDDReducedNodeCode_answers,
-    Cslib.MCSP.affineSubspaceCosetCode_answers,
+    Cslib.MCSP.permOBDDWidthCode_decidesInTime,
+    Cslib.MCSP.permOBDDReducedNodeCode_decidesInTime,
+    Cslib.MCSP.affineSubspaceCosetCode_decidesInTime,
     Cslib.MCSP.affineSubspaceMCSP_uniformLinearTime,
-    Cslib.MCSP.linearJuntaFWHTCode_answers,
+    Cslib.MCSP.linearJuntaFWHTCode_decidesInTime,
     Cslib.MCSP.permOBDDWidthMCSP_mem_P,
     Cslib.MCSP.permOBDDReducedNodeMCSP_mem_P,
     Cslib.MCSP.affineSubspaceMCSP_mem_P,
@@ -38,13 +38,12 @@ register_result "perm-obdd-affine-subspace-linear-junta-mcsp" where
     Cslib.MCSP.mem_permOBDDReducedNodeMCSP_iff_nodeDP_le
   ]
   review := .recorded
-  reviewNote := "Repaired following reviewer-t1-1c-shard7 audit: dropped unused Fits w x.threshold \
-    hypothesis from the four *_answers theorems and reclassified as original := true, \
-    sources := [] with background literature moved to scope; awaits independent non-author \
-    review of the repaired signatures and classification."
+  reviewNote := "The four Program.DecidesInTime statements include InputFits at the chosen \
+    width. Awaiting independent review of the signatures and classification."
   scope := "Library-original Word-RAM decision procedures, Complexity.P memberships, and \
     constructive Cslib.Kolmogorov.levinKt upper bounds for four restricted total-truth-table MCSP \
-    problems on n variables (truth-table length N = 2 ^ n): (1) PermOBDDWidthMCSP (unknown-order \
+    problems on n variables, with all input words fitting the chosen width and truth-table \
+    length N = 2 ^ n: (1) PermOBDDWidthMCSP (unknown-order \
     1-pass layered OBDD width) and (2) PermOBDDReducedNodeMCSP (Bryant reduced OBDD non-redundant \
     decision nodes) decided on the standard Word-RAM in O((n + 1) * 3 ^ n) instructions via \
     bottom-up canonical subfunction hashing and subset DP (after Friedman–Supowit 1990 and \

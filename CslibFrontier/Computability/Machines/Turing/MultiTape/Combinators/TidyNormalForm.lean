@@ -21,7 +21,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTape
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.Option
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
 /-!

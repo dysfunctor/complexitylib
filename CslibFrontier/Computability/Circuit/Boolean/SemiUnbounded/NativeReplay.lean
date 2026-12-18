@@ -2543,17 +2543,17 @@ private def replayQueryBudget {R A : Type} (encR : R ↪ List Bool) (encA : A �
     (p : R × A) : ℕ :=
   (encR p.1).length + ((encA p.2).length.log2 + 1)
 
-open MultiTapeTM.ComputableInSpace in
+open MultiTapeTM.ComputableInSpaceWithOutput in
 private theorem replayQueryBudget_covers {R A : Type}
     (encR : R ↪ List Bool) (encA : A ↪ List Bool) :
     CoversContext encR encA (replayQueryBudget encR encA) :=
   .of_le fun p => Nat.add_le_add_left (Nat.le_succ _) (encR p.1).length
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace in
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput in
 private theorem exists_replayBufferedQuery_of_inSpace {Register Input Answer : Type}
     {encR : Register ↪ List Bool} {encI : Input ↪ List Bool} {encA : Answer ↪ List Bool}
     {f : Register × Input → Answer} (live : Register × Input → Prop) (s : ℕ)
-    (h : ComputableInSpace f (encProd encR encI) encA (replayQueryBudget encR encI))
+    (h : ComputableInSpaceWithOutput f (encProd encR encI) encA (replayQueryBudget encR encI))
     (hctx : CoversContext encR encI (replayQueryBudget encR encI))
     (hlive : ∀ p, live p → (encR p.1).length ≤ s * ((encI p.2).length.log2 + 1)) :
     ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM (k + 1) Bool Q) (C d W : ℕ),
@@ -2571,21 +2571,21 @@ private theorem exists_replayBufferedQuery_of_inSpace {Register Input Answer : T
   obtain ⟨hc, ⟨trace, ⟨_, hr⟩, _⟩⟩ := hresult stack
   exact ⟨2 * t, ht, hc, hs, trace, hr⟩
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace in
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput in
 /-- Lift an in-space query using compiler parameters on the read-only input directly to a
 buffered deterministic query machine with polynomial clock and logarithmic workspace. -/
 private theorem exists_replayBufferedQuery_of_budget {R A B : Type}
     (encR : R ↪ List Bool) (encA : A ↪ List Bool) (encB : B ↪ List Bool) (s t : A → ℕ)
-    (hs : ComputableInSpace s encA encNat (fun a => (encA a).length.log2 + 1))
-    (ht : ComputableInSpace t encA encNat (fun a => (encA a).length.log2 + 1))
+    (hs : ComputableInSpaceWithOutput s encA encNat (fun a => (encA a).length.log2 + 1))
+    (ht : ComputableInSpaceWithOutput t encA encNat (fun a => (encA a).length.log2 + 1))
     (hradius : s ≼ fun a => (encA a).length.log2 + 1)
     {f : R × A → B} (widthFactor : ℕ)
     (hf : let budget := replayQueryBudget encR encA
       CoversContext encR encA budget →
-      ComputableInSpace (fun p => s p.2) (encProd encR encA) encNat budget →
+      ComputableInSpaceWithOutput (fun p => s p.2) (encProd encR encA) encNat budget →
       (fun p : R × A => s p.2) ≼ budget →
-      ComputableInSpace (fun p => t p.2) (encProd encR encA) encNat budget →
-      ComputableInSpace f (encProd encR encA) encB budget) :
+      ComputableInSpaceWithOutput (fun p => t p.2) (encProd encR encA) encNat budget →
+      ComputableInSpaceWithOutput f (encProd encR encA) encB budget) :
     ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM (k + 1) Bool Q) (B d W : ℕ),
       ∀ r a, (encR r).length ≤ widthFactor * ((encA a).length.log2 + 1) →
         ReplayBufferedQuery tm (encA a) (encR r) (encB (f (r, a)))
@@ -5144,7 +5144,7 @@ private theorem startReplayStack_seq_correct {State : Type}
          ⟨Sequential.right final, heq ▸ Sequential.runBranch_append prep loop hrun hhalt hr,
           Option.map_eq_none_iff.mpr hh, hf, ht⟩⟩⟩
 
-open AuxPDA AuxPDACompiler MultiTapeTM MultiTapeTM.ComputableInSpace in
+open AuxPDA AuxPDACompiler MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput in
 /-- The compiler's logarithmic window and polynomial clock give one finite replay machine
 for the family. The machine pushes the prepared root onto an empty stack. Its successful
 traces give exactly the proof-tree weights, with one trace at a unique minimum. -/

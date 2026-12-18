@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Deterministic
 
 /-!
 # Clocked deterministic oracle machines
@@ -152,7 +154,7 @@ theorem exists_interpret_run_eq {α β : Type} {input : α ↪ List Bool} {enc :
     ∃ M : ClockedOracleMachine, ∀ a,
       OracleComp.interpret (m := Id) (languageOracle B) (M.run (input a)) = enc (f a) := by
   obtain ⟨program, hcertificate, hprogram⟩ := hf
-  obtain ⟨M, hM⟩ := exists_run_eq hcertificate
+  obtain ⟨M, hM⟩ := exists_run_eq hcertificate.isOraclePPTOn
   exact ⟨M, fun a => (hM a _).trans (congrArg enc (hprogram a))⟩
 
 /-- **A decider relative to `B` is a clocked machine**: some clocked machine, run against `B` on

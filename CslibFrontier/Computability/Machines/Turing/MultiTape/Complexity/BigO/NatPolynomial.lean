@@ -44,7 +44,7 @@ namespace Turing.MultiTapeTM.ComputableInPolyTime
 `O(n + 1)`, where `n` is its numeric value. -/
 theorem nat_inO {β : Type} {encOut : β ↪ List Bool} {f : ℕ → β}
     (hf : ComputableInPolyTime f encNat encOut) :
-    ComputableInO f encNat encOut (fun n => n) fun n => n := by
+    ComputableInOWithOutput f encNat encOut (fun n => n) fun n => n := by
   obtain ⟨d, e, hf⟩ := hf.exists_degree
   obtain ⟨C, hC⟩ := exists_pow_length_encNat_le d
   exact hf.inO.mono C hC hC
@@ -53,7 +53,7 @@ theorem nat_inO {β : Type} {encOut : β ↪ List Bool} {f : ℕ → β}
 by `O(a + b + 1)`, where `a` and `b` are their numeric values. -/
 theorem natPair_inO {β : Type} {encOut : β ↪ List Bool} {f : ℕ × ℕ → β}
     (hf : ComputableInPolyTime f (encProd encNat encNat) encOut) :
-    ComputableInO f (encProd encNat encNat) encOut (fun p => p.1 + p.2)
+    ComputableInOWithOutput f (encProd encNat encNat) encOut (fun p => p.1 + p.2)
       fun p => p.1 + p.2 := by
   obtain ⟨d, e, hf⟩ := hf.exists_degree
   obtain ⟨C, hC⟩ := exists_pow_length_encNat_le d

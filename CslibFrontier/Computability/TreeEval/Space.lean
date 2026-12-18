@@ -33,7 +33,7 @@ follow those of the read machine together with the head position and stay within
 
 * `Cslib.TreeEval.computableInSpace_eval`: Tree Evaluation in space
   `O(spaceBound ℓ H + log (n + 2))`, with the value not charged to the space bound
-  (`Turing.MultiTapeTM.ComputableInBigO`).
+  (`Turing.MultiTapeTM.ComputableInO`).
 * `Cslib.TreeEval.spaceBound_add_length_le_log_mul_log_log`: on nontrivial instances,
   `spaceBound ℓ H + |n + 1| ≤ 6 · |n| · ||n||`.
 * `Cslib.TreeEval.computableInSpace_eval_log_mul_log_log`: Tree Evaluation on nontrivial
@@ -65,7 +65,7 @@ def encNontrivialInstance : NontrivialInstance ↪ List Bool :=
 /-- **Tree Evaluation in small space** (Cook–Mertz): the value of the tree of an instance of value
 length `ℓ` and height `H` is computable from its encoding in space
 `O((ℓ + H + 1) · log (ℓ + 2) + log (n + 2))`; the value is not charged to the space bound. -/
-theorem computableInSpace_eval : ∃ t, ComputableInBigO
+theorem computableInSpace_eval : ∃ t, ComputableInO
     (fun I : Instance => List.ofFn I.tree.eval) encInstance encBits t
     fun I => spaceBound I.ell I.height + (encNat ((encInstance I).length + 1)).length := by
   obtain ⟨T, hT⟩ := machine_resourceCertificate
@@ -79,7 +79,7 @@ theorem computableInSpace_eval : ∃ t, ComputableInBigO
   let tS := ReadMachine.stateT encState T stateBudget
   let tMax (I : Instance) : ℕ := ∑ i ∈ Finset.range (rounds I + 1),
     tS (machine.toStepMachine.run (encInstance I) i).state
-  refine ⟨_, (hT.computableInBigO (fun I : Instance => List.ofFn I.tree.eval)
+  refine ⟨_, (hT.computableInO (fun I : Instance => List.ofFn I.tree.eval)
     rounds hr (fun I => by rw [encBits_apply, ho]) (tMax := tMax)
     (sMax := fun I => 5 * 2 ^ 12 * spaceBound I.ell I.height +
       2 * (encNat ((encInstance I).length + 1)).length + 6) fun I i hi => ⟨?_, ?_⟩).weaken
@@ -129,12 +129,12 @@ theorem spaceBound_add_length_le_log_mul_log_log {I : Instance}
 (`1 ≤ ℓ` and `1 ≤ H`), the value of the tree is computable from its encoding in space
 `O(|n| · ||n||)`, where `n` is the length of the encoded instance and `|m| = (encNat m).length`;
 the value is not charged to the space bound. -/
-theorem computableInSpace_eval_log_mul_log_log : ∃ t, ComputableInBigO
+theorem computableInSpace_eval_log_mul_log_log : ∃ t, ComputableInO
     (fun I : NontrivialInstance => List.ofFn I.val.tree.eval) encNontrivialInstance encBits t
     fun I => (encNat (encNontrivialInstance I).length).length *
       (encNat (encNat (encNontrivialInstance I).length).length).length := by
   obtain ⟨t, c, k, State, hfinite, tm, htm⟩ := computableInSpace_eval
-  have hN : ComputableInBigO (fun I : NontrivialInstance => List.ofFn I.val.tree.eval)
+  have hN : ComputableInO (fun I : NontrivialInstance => List.ofFn I.val.tree.eval)
       encNontrivialInstance encBits (fun I => t I.val)
       (fun I => spaceBound I.val.ell I.val.height +
         (encNat ((encInstance I.val).length + 1)).length) :=

@@ -505,19 +505,18 @@ private theorem bind_getElem?_map {α β : Type*} (l : List (List α)) (g : α �
 private theorem rectangleLiteral_incidence
     (q : Fin (a + C.size + o + (orderedConsumers C).length) × Fin 3) :
     let J := rectangle C checker processor src n R
-    let N := nativeLayout C J.circuitBase
-    rectangleLiteral checker processor J.checkerCount N.opcodes N.tags C
+    rectangleLiteral checker processor J.checkerCount C
       (incidenceCells hn hh hR q) = false := by
-  intro J N
+  intro J
   unfold rectangleLiteral
   rw [ite_eq_left (incidenceCells_row hn hh hR q)]
   unfold checkerLiteral
   dsimp only
-  have hinc : ((checkerWords checker n (checkerRecords C N.opcodes N.tags))[
+  have hinc : ((checkerWords checker n (checkerRecords C))[
       (incidenceCells hn hh hR q).1.val]?).bind
         (fun word => word[(incidenceCells hn hh hR q).2.val]?) =
         some (.inr (3 * q.1.val + q.2.val)) :=
-    checkerWords_incidence C checker n N.opcodes N.tags hn hh q.1 q.2
+    checkerWords_incidence C checker n hn hh q.1 q.2
   rw [bind_getElem?_map, hinc]
   rfl
 
@@ -813,16 +812,16 @@ open scoped Classical in
 /-- Summing the packed graph contraction over the inputs that agree with the spec's input pins
 is summing its summand over the port labellings whose port-zero input bits agree with them. -/
 private theorem sum_inputPinned_packedGraphContraction (C : Circuit signature a o)
-    (spec : ExteriorSpec a o) (program : Desc) (width base gateSource tagBase : ℕ)
+    (spec : ExteriorSpec a o) (program : Desc) (width base : ℕ)
     (rest : ℕ → ℕ) (value : BitString o → ℤ) :
     ∑ x : BitString a, (if spec.InputPinned x then
-        packedGraphContraction C program width base gateSource tagBase rest x value else 0) =
+        packedGraphContraction C program width base rest x value else 0) =
       ∑ ι : PortAssignment C,
         if PairRelations (consumerLayout C base)
             (circuitConsumerMemory C (consumerLayout C base) (consumerOrder C) rest) (ι.raw C) ∧
             ExteriorPins C (fun i => ι.raw C (3 * i.val)) (ι.raw C) ∧
             spec.InputPinned (fun i => ι.raw C (3 * i.val)) then
-          ((checkerWords program width (checkerRecords C gateSource tagBase)).map
+          ((checkerWords program width (checkerRecords C)).map
             (fun word => Signed.universalCount (word.map (Sum.elim id (ι.raw C))))).prod *
               value (exteriorValues C (ι.raw C))
         else 0 := by
@@ -869,7 +868,7 @@ theorem sum_verifierDiagram_signedContraction (spec : ExteriorSpec a o) (hn : 40
     ∑ τ, Circuits.Arithmetic.ParseTable.signedContraction
         (LinkerWords.word (verifierDiagram spec hn hh hp pins hpin description hcap τ)) =
       ∑ x : BitString a, if spec.InputPinned x then
-        packedGraphContraction C checker n N.consumers N.opcodes N.tags after x fun out =>
+        packedGraphContraction C checker n N.consumers after x fun out =>
           if spec.OutputPinned pins out then
             (∏ c : Fin count, Signed.universalCount (processorWord processor n
               (List.ofFn fun b : Fin (n / 8) => out (pins (finProdFinEquiv (c, b)))))) *
@@ -880,7 +879,7 @@ theorem sum_verifierDiagram_signedContraction (spec : ExteriorSpec a o) (hn : 40
   intro J N after
   rw [sum_inputPinned_packedGraphContraction]
   let K (ι : PortAssignment C) : ℤ :=
-    ((checkerWords checker n (checkerRecords C N.opcodes N.tags)).map
+    ((checkerWords checker n (checkerRecords C)).map
       (fun word => Signed.universalCount (word.map (Sum.elim id (ι.raw C))))).prod
   let V (out : BitString o) : ℤ :=
     (∏ c : Fin count, Signed.universalCount (processorWord processor n
@@ -919,7 +918,7 @@ theorem sum_verifierDiagram_signedContraction_stream (spec : ExteriorSpec a o) (
     ∑ τ, Circuits.Arithmetic.ParseTable.signedContraction
         (LinkerWords.word (verifierDiagram spec hn hh hp pins hpin description hcap τ)) =
       ∑ x : BitString a, if spec.InputPinned x then
-        packedGraphContraction C checker n N.consumers N.opcodes N.tags after x fun out =>
+        packedGraphContraction C checker n N.consumers after x fun out =>
           if spec.OutputPinned pins out then
             PublicCount.streamProcessorWeight processor w n t (out ∘ pins)
           else 0
@@ -928,7 +927,7 @@ theorem sum_verifierDiagram_signedContraction_stream (spec : ExteriorSpec a o) (
   rw [sum_verifierDiagram_signedContraction spec hn hh hp pins hpin description hcap hfree]
   refine Finset.sum_congr rfl fun x _ => ?_
   refine congrArg (ite _ · _) (congrArg (packedGraphContraction C checker n N.consumers
-    N.opcodes N.tags after x) (funext fun out => congrArg (ite _ · _) ?_))
+    after x) (funext fun out => congrArg (ite _ · _) ?_))
   rw [hblank, one_pow, mul_one, streamProcessorWeight_eq_prod]
   simp only [Function.comp_apply]
 

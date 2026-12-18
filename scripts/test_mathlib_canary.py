@@ -332,6 +332,47 @@ class ExecuteCanaryTests(unittest.TestCase):
         self.assertFalse(read_mock.call_args.kwargs["terminate_on_truncate"])
         self.assertTrue(read_mock.call_args.kwargs["kill_process_group"])
 
+    def test_write_summary_and_print_failures_include_full_module_list(self) -> None:
+        failures = tuple((f"CslibFrontier.M{i:03d}", f"err {i}") for i in range(35))
+        outcome = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=MATHLIB_SHA,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="failure", failures=failures,
+        )
+        # Issue body stays capped at MAX_REPORTED_MODULES (20).
+        issue_body = outcome.format_markdown()
+        self.assertIn("`CslibFrontier.M019`", issue_body)
+        self.assertNotIn("`CslibFrontier.M020`", issue_body)
+        self.assertIn("and 15 more failing modules", issue_body)
+
+        # Step summary includes all failing modules up to MAX_SUMMARY_MODULES.
+        with tempfile.TemporaryDirectory() as tmp:
+            summary_file = pathlib.Path(tmp) / "summary.md"
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_file)}):
+                mc.write_summary(outcome, run_url="https://github.com/o/r/actions/runs/77")
+            summary_text = summary_file.read_text()
+        self.assertIn("`CslibFrontier.M000`", summary_text)
+        self.assertIn("`CslibFrontier.M034`", summary_text)
+        self.assertNotIn("more failing module", summary_text)
+
+        # Stdout helper emits all failing modules up to its limit and redacts secrets.
+        secret_tok = "ghp_0123456789abcdef0123456789abcdef0123"
+        secret_outcome = mc.CanaryOutcome(
+            base_branch="bump/next", base_sha=BASE_SHA, mathlib_rev=MATHLIB_SHA,
+            toolchain="leanprover/lean4:v4.38.0-rc1", status="failure",
+            failures=(("CslibFrontier.Secret", f"token {secret_tok}"),),
+        )
+        lines: list[str] = []
+        with mock.patch.dict(os.environ, {"GH_TOKEN": secret_tok}), \
+                mock.patch("builtins.print", side_effect=lambda *a, **kw: lines.append(" ".join(map(str, a)))):
+            mc.print_failures(outcome, limit=25)
+            mc.print_failures(secret_outcome)
+        joined = "\n".join(lines)
+        self.assertIn("CslibFrontier.M024", joined)
+        self.assertNotIn("CslibFrontier.M025", joined)
+        self.assertIn("10 more failing modules", joined)
+        self.assertNotIn(secret_tok, joined)
+        self.assertIn("***", joined)
+
     def test_workflow_invariants(self) -> None:
         wf = (ROOT / ".github/workflows/mathlib-canary.yml").read_text()
         self.assertIn("if: github.repository == 'cslib-community/cslib-frontier'", wf)

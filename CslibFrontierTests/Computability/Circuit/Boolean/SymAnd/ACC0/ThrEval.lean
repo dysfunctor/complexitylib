@@ -78,7 +78,7 @@ bound while `computableInO_symAndThrCountList` certifies native `MultiTapeTM` ev
 theorem fastRegimeWitness_nonvacuous :
     1 ≤ fastRegimeWitness.gates.length ∧
     1 ≤ fastRegimeWitness.maxFanIn ∧
-    ∃ c, ComputableInO SymAndThrInstance.countList encSymAndThrInstance (encList encNat)
+    ∃ c, ComputableInOWithOutput SymAndThrInstance.countList encSymAndThrInstance (encList encNat)
       (symAndThrEvalTime c) (symAndThrEvalTime c) ∧
       symAndThrEvalTime c fastRegimeWitness ≤
         46 * 11 ^ c * ((2 ^ 35 + 1) * (35 + 1 + 2 + 1) ^ (c + 1)) := by

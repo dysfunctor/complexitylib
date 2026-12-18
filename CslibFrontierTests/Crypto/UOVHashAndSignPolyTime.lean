@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tests for polynomial-time ROM UOV hash-and-sign reduction witnesses

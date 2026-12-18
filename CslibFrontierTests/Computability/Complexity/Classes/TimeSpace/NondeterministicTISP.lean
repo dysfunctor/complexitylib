@@ -45,7 +45,7 @@ example : [true, true] ∉ oddOnesLang := by
 
 private theorem oddOnesLang_mem_TISP : oddOnesLang ∈ TISP encBits id (fun _ => 1) :=
   setOf_mem_TISP_of_computableInO
-    (ComputableInO.foldl_bits_finite encBool (fun b x => b ^^ x) false)
+    (ComputableInOWithOutput.foldl_bits_finite encBool (fun b x => b ^^ x) false)
     (fun _ => le_rfl) (fun _ => Nat.zero_le 1)
 
 private theorem oddOnesLang_mem_NTISP : oddOnesLang ∈ NTISP encBits id (fun _ => 1) :=

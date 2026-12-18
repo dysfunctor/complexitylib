@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Correct
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # The universal machine
@@ -71,10 +70,10 @@ lemma round_iterate (d : Desc) (x : List ℕ) (k : ℕ) :
       (stepOut d x) round := fun _ => rfl
   exact (h.iterate_right k (init d, [])).symm
 
-open ComputableInO
+open ComputableInOWithOutput
 
 /-- A round, within the time of a step and linear space. -/
-lemma round_inO : ComputableInO round eRun eRun (fun s => stepTime s.1 + (eRun s).length)
+lemma round_inO : ComputableInOWithOutput round eRun eRun (fun s => stepTime s.1 + (eRun s).length)
     fun s => (eRun s).length := by
   -- bridge for #862: tidy client of the plain `step_inO`
   have hstep := step_inO.comp' (fst eCtx (encList encUnary))
@@ -100,7 +99,7 @@ lemma length_blanks (k : ℕ) : (encList eTape (List.replicate k Tape.blank)).le
     omega
 
 /-- `n` blank work tapes, within time quadratic and space linear in `n`. -/
-lemma blanks_inO : ComputableInO (fun n => List.replicate n Tape.blank) encUnary
+lemma blanks_inO : ComputableInOWithOutput (fun n => List.replicate n Tape.blank) encUnary
     (encList eTape) (fun n => (n + 1) ^ 2) fun n => n + 1 := by
   have hstep := ((ComputableInDegree.snoc eTape).comp
     ((ComputableInDegree.fst (encList eTape) encBool).prod
@@ -125,7 +124,8 @@ lemma blanks_inO : ComputableInO (fun n => List.replicate n Tape.blank) encUnary
 
 /-- The initial configuration, within time quadratic and space linear in the length of the
 description. -/
-public lemma init_inO : ComputableInO init eDesc eCfg (fun d => ((eDesc d).length + 1) ^ 2)
+public lemma init_inO :
+    ComputableInOWithOutput init eDesc eCfg (fun d => ((eDesc d).length + 1) ^ 2)
     fun d => (eDesc d).length + 1 := by
   have hf := (of_linear (.of_eq (f := fun d : Desc => (d.tapes, d.q₀, d.table)) (encIn := eDesc)
     (encMid := encProd encUnary (encProd encUnary (encList (encProd eKey eAct)))) fun _ => rfl))
@@ -162,7 +162,7 @@ lemma length_eRun_le (d : Desc) (x : List ℕ) {k t : ℕ} (hk : k ≤ t) :
 encoded length `N` and `t` steps: time `O((t + 1) * (stepBound D N t + runBound D N t))` and space
 `O(runBound D N t)`, plus terms in the length of the encoded input. -/
 public theorem computableInO_universal :
-    ComputableInO universal eIn eOut
+    ComputableInOWithOutput universal eIn eOut
       (fun (d, x, t) =>
         let N := (encList encUnary x).length
         (t + 1) * (stepBound (descLen d) N t + runBound (descLen d) N t +
@@ -177,7 +177,8 @@ public theorem computableInO_universal :
     (g := fun i : Desc × List ℕ × ℕ => (((i.1, i.2.1), init i.1), ([] : List ℕ))) fun _ => rfl
   let runSize (i : Desc × List ℕ × ℕ) :=
     runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2
-  have hiter := (ComputableInO.iterate (encB := eRun) (step := round) (n := fun i => i.2.2)
+  have hiter :=
+    (ComputableInOWithOutput.iterate (encB := eRun) (step := round) (n := fun i => i.2.2)
     ht hinit round_inO
     (R := fun i => stepBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 + runSize i)
     (Q := runSize) (B := runSize)

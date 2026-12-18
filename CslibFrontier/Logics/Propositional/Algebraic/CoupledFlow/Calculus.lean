@@ -120,7 +120,7 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset MvPolynomial
 
-variable {L D : ℕ} {S : Finset (V L)} {R K ι : Type*} [CommRing R] [Field K]
+variable {L : Board} {D : ℕ} {S : Finset (V L)} {R K ι : Type*} [CommRing R] [Field K]
 
 open scoped Classical in
 private noncomputable def pin (S : Finset (V L)) (z x : Flow L R) : K :=
@@ -200,7 +200,7 @@ private theorem pc_lower_bound (hi : Function.Injective χ) (hn : (Fintype.card 
     (F : List (MvPolynomial ι K))
     (laws : ∀ p ∈ F, p.totalDegree ≤ D → ∃ T : Finset (V L), #T ≤ D ∧
       Depends T (fun x => eval (fun v => u v x) p) ∧
-      ∃ g ∈ cross (S ∪ T), ∀ x, Valid x → div x = defect b g → OnPins S (x - z) →
+      ∃ g ∈ L.core (S ∪ T), ∀ x, Valid x → div x = defect b g → OnPins S (x - z) →
         eval (fun v => u v x) p = 0) :
     ¬ PC.RefutableInDegree F D := by
   obtain ⟨w, nw, pw, sw⟩ := phase_rule h (phase χ b)
@@ -240,8 +240,8 @@ private theorem pc_lower_bound (hi : Function.Injective χ) (hn : (Fintype.card 
     exact (mul_ne_zero (nw 0) (pin_count (S := S) hn)) hm
   · intro p hp hd
     obtain ⟨T, ht, he, g, hg, law⟩ := laws p hp hd
-    obtain ⟨x, hx, dx⟩ := route (S := ∅) (b := b) (by simpa using Nat.zero_lt_of_lt g.1.isLt)
-      (by simp [cross]) (g := g) (by simp [cross])
+    obtain ⟨x, hx, dx⟩ := route (S := ∅) (b := b) (by simpa using L.pos)
+      (by simp [L.full]) (g := g) (by simp [L.full])
     have vx : Valid x := fun i j e => hx i j (fun a => e a.2.2)
     funext j
     refine cancel χ hi hn h ht hg vx dx w pw (C p) (supported χ hi (subst_local u he)) ?_ j
@@ -271,7 +271,7 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset MvPolynomial
 
-variable {L D : ℕ} {S : Finset (V L)} {K E ι : Type*} [Field K] [Field E]
+variable {L : Board} {D : ℕ} {S : Finset (V L)} {K E ι : Type*} [Field K] [Field E]
 
 private theorem extend_pc (e : K →+* E) {F : List (MvPolynomial ι K)}
     (h : PC.RefutableInDegree F D) :
@@ -299,7 +299,7 @@ private theorem extend_pc (e : K →+* E) {F : List (MvPolynomial ι K)}
     (u : ι → Flow L (ZMod r) → K) (F : List (MvPolynomial ι K)) :=
   ∀ p ∈ F, ∃ T : Finset (V L), #T ≤ D ∧
     Depends T (fun x => eval (fun v => u v x) p) ∧
-    ∃ g ∈ cross (S ∪ T), ∀ x, Valid x → div x = defect b g → OnPins S (x - z) →
+    ∃ g ∈ L.core (S ∪ T), ∀ x, Valid x → div x = defect b g → OnPins S (x - z) →
       eval (fun v => u v x) p = 0
 
 public theorem over_field {r : ℕ} [NeZero r] (hr : (r : K) ≠ 0)

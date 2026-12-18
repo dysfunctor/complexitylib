@@ -50,7 +50,7 @@ namespace Cslib.Complexity.STCON
 
 open Cslib.Code.JustesenFamily Cslib.DoubleCounting
 open _root_.Turing _root_.Turing.DoubleCounting _root_.Turing.NondeterministicQueryMachine
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- The round retains the same source context as its enclosing loop. -/
 abbrev JustesenRetainedSourceRoundState :=
@@ -84,7 +84,8 @@ abbrev JustesenRetainedSourceRoundState :=
 /-- The round entry is computable in linear workspace in the encoded loop registers. -/
 theorem justesenRetainedSourceRoundEntry_inSpace :
     let E := SourceRoundLoop.encRegisters encJustesenSourceContext
-    ComputableInSpace justesenRetainedSourceRoundEntry E encJustesenRetainedSourceRoundState
+    ComputableInSpaceWithOutput justesenRetainedSourceRoundEntry E
+      encJustesenRetainedSourceRoundState
       (fun r => (E r).length) :=
   SourceRoundLoop.retainedRoundEntry_inSpace JustesenSourceContext.size
     JustesenSourceContext.sourceID encJustesenSourceContext encJustesenRoundCallbackState
@@ -97,10 +98,11 @@ theorem justesenRetainedSourceRound_parts_inSpace {k : ℕ} {State : Type} [Fint
     let M := justesenRetainedSourceRound ntm c r
     let E := encJustesenRetainedSourceRoundState
     let encStep := encProd E encReadChoice
-    ComputableInSpace M.query E encNat (fun q => (E q).length) ∧
-      ComputableInSpace M.next encStep E (fun p => (encStep p).length) ∧
-      ComputableInSpace M.halted E encBool (fun q => (E q).length) ∧
-      ComputableInSpace justesenRetainedSourceRoundReply E (encSilentOption encRoundUpdate)
+    ComputableInSpaceWithOutput M.query E encNat (fun q => (E q).length) ∧
+      ComputableInSpaceWithOutput M.next encStep E (fun p => (encStep p).length) ∧
+      ComputableInSpaceWithOutput M.halted E encBool (fun q => (E q).length) ∧
+      ComputableInSpaceWithOutput justesenRetainedSourceRoundReply E
+        (encSilentOption encRoundUpdate)
         (fun q => (E q).length) := by
   intro M E encStep
   let C := encJustesenRoundCallbackState

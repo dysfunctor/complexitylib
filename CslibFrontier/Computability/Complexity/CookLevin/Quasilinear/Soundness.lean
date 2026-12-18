@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Decode
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Soundness of the quasilinear formula

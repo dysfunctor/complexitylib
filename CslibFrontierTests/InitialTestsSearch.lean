@@ -74,6 +74,15 @@ example :
     (by decide +kernel) (by decide +kernel)
     hz0 hz
   norm_num at h; exact h
+
+-- The schedule may use the unary size of m but cannot assume it for a binary input.
+example : ComputableInPolyTime (fun p : ℕ × ℕ => qG p.1 p.2) (encProd encUnary encUnary)
+    encUnary := by
+  fail_if_success
+    have : ComputableInPolyTime (fun p : ℕ × ℕ => qG p.1 p.2) (encProd encNat encUnary)
+        encUnary := by fun_prop
+  fun_prop
+
 private abbrev TestIn := (ℕ × ℕ) × (List (List Bool) × List (List Bool))
 -- Compositional fun_prop across schedule defs, checkSmallBiasShifts, Tanner rows, and enc guard.
 example :
@@ -85,8 +94,6 @@ example :
           buildShortenedTannerRows m (ellG m B) (dG m B) (cG m B) shifts H0)))
       encIn (encProd encUnary (encProd encBool (encList encBits))) := by
   intro encIn; dsimp only [encIn]
-  fail_if_success exact (by fun_prop :
-    ComputableInPolyTime (fun p : ℕ × ℕ => qG p.1 p.2) (encProd encNat encUnary) encUnary)
   refine ComputableInPolyTime.prod (by fun_prop) (ComputableInPolyTime.prod
     (checkSmallBiasShifts_polyTime_of_two_pow_le (m := fun x => x.1.1) (by fun_prop) (by fun_prop)
       (by fun_prop) (.const 1) ((ComputableInPolyTime.unary_to_binary.comp

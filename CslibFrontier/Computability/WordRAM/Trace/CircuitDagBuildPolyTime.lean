@@ -12,14 +12,12 @@ public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagSliceLocality
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmentedDensity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Circuit.Boolean.Sorting.LayerEncoding
-import CslibFrontier.Computability.Circuit.Boolean.Comparison.KeyEncoding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PublicSlotTape
 import all CslibFrontier.Computability.WordRAM.Trace.JobChunks
 import all CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
-import all CslibFrontier.Computability.WordRAM.Trace.BatcherDescriptor
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -50,7 +48,7 @@ open BitonicSort (arity arity_eq_two_pow mergeTraceSize sortTraceSize
   two_mul_mergeTraceSize four_mul_sortTraceSize)
 open Jobs Jobs.Writer PublicControl RowAdjacency OutputBuses PublicBuses PublicWiring
 open PublicClock EventOutput
-open Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.DescriptorRelocation (comparator)
+open bitonicSortTraceCircuit (comparator)
 
 /-! ### Section 1: Arithmetic and BitonicSort size helpers -/
 
@@ -183,19 +181,9 @@ theorem comparator_prefix_code_polyTime (up : Bool) {k p : γ → ℕ}
     (hp : ComputableInPolyTime p encIn encUnary) :
     ComputableInPolyTime
       (fun x => (comparator (Fin.castAdd (p x) : Fin (k x) → Fin (k x + p x)) up).code)
-      encIn encCode := by
-  have hr := unary_add' hk hp
-  have hd := unary_to_binary.comp (unary_add' hr hr)
-  let ekey := Circuit.encWithFinUnary encIn k
-  have hfst : ComputableInPolyTime (fun q : Σ x, Fin (k x) => q.1) ekey encIn :=
-    Circuit.computableInPolyTime_withFinUnary_fst id'
-  have hval : ComputableInPolyTime (fun q : Σ x, Fin (k x) => q.2.val) ekey encNat :=
-    Circuit.computableInPolyTime_withFinUnary_val_binary id'
-  have hwire := unary_to_binary.comp (hr.comp hfst)
-  have hlex := lexLt_uniform (l := fun x => Fin.natAdd (k x + p x) ∘ Fin.castAdd (p x))
-    (r := fun x => Fin.castAdd (k x + p x) ∘ Fin.castAdd (p x))
-    hd hk (binary_add' hwire hval) hval
-  exact bitonicSortTraceCircuit.pair_uniform up hr hlex
+      encIn encCode :=
+  bitonicSortTraceCircuit.comparator_uniform (key := fun x => Fin.castAdd (p x))
+    up (unary_add' hk hp) hk (Circuit.computableInPolyTime_withFinUnary_val_binary id')
 
 /-- Matching-selector comparator code used in `buildRouteValues`, in unary `(k, width)`. -/
 theorem comparator_matching_code_polyTime (up : Bool) {k width : γ → ℕ}
@@ -207,34 +195,14 @@ theorem comparator_matching_code_polyTime (up : Bool) {k width : γ → ℕ}
           (Fin.last (k x)) (width x)) up).code)
       encIn encCode := by
   have hk1 := unary_add' hk (const 1)
-  have hr := unary_add' hk1 hw
-  have hd := unary_to_binary.comp (unary_add' hr hr)
+  refine bitonicSortTraceCircuit.comparator_uniform (key := fun x =>
+    routeValuesCircuit.matchingSelector (Fin.castSucc : Fin (k x) → Fin (k x + 1))
+      (Fin.last (k x)) (width x)) up (unary_add' hk1 hw) hk1 ?_
   let ekey := Circuit.encWithFinUnary encIn (fun x => k x + 1)
-  have hfst : ComputableInPolyTime (fun q : Σ x, Fin (k x + 1) => q.1) ekey encIn :=
-    Circuit.computableInPolyTime_withFinUnary_fst id'
-  have hval : ComputableInPolyTime (fun q : Σ x, Fin (k x + 1) => q.2.val) ekey encNat :=
-    Circuit.computableInPolyTime_withFinUnary_val_binary id'
-  have hmsVal : ∀ (k' w' : ℕ) (j : Fin (k' + 1)),
-      (routeValuesCircuit.matchingSelector (Fin.castSucc : Fin k' → Fin (k' + 1))
-        (Fin.last k') w' j).val = j.val := by
-    intro k' w' j
-    refine Fin.lastCases ?_ (fun i => ?_) j <;>
-      simp [routeValuesCircuit.matchingSelector]
-  have hkey : ComputableInPolyTime
-      (fun q : Σ x, Fin (k x + 1) =>
-        (routeValuesCircuit.matchingSelector (Fin.castSucc : Fin (k q.1) → Fin (k q.1 + 1))
-          (Fin.last (k q.1)) (width q.1) q.2).val) ekey encNat :=
-    hval.of_enc_eq fun q => by congr 1; exact hmsVal (k q.1) (width q.1) q.2
-  have hwire := unary_to_binary.comp (hr.comp hfst)
-  have hlex := lexLt_uniform
-    (l := fun x => Fin.natAdd (k x + 1 + width x) ∘
-      routeValuesCircuit.matchingSelector (Fin.castSucc : Fin (k x) → Fin (k x + 1))
-        (Fin.last (k x)) (width x))
-    (r := fun x => Fin.castAdd (k x + 1 + width x) ∘
-      routeValuesCircuit.matchingSelector (Fin.castSucc : Fin (k x) → Fin (k x + 1))
-        (Fin.last (k x)) (width x))
-    hd hk1 (binary_add' hwire hkey) hkey
-  exact bitonicSortTraceCircuit.pair_uniform up hr hlex
+  refine (Circuit.computableInPolyTime_withFinUnary_val_binary
+    (id' (encIn := ekey))).of_enc_eq fun ⟨x, j⟩ => ?_
+  congr 1
+  refine Fin.lastCases ?_ (fun i => ?_) j <;> simp [routeValuesCircuit.matchingSelector]
 
 theorem switch_code_polyTime {r : γ → ℕ} (hr : ComputableInPolyTime r encIn encUnary) :
     ComputableInPolyTime (fun x => (compareSwapCircuit.switch (r x)).code) encIn encCode :=
@@ -2271,8 +2239,8 @@ private theorem size_memberCode_le (fam : AugFamily) (t : ℕ) :
     · simp only [List.length_singleton, dagArity, List.map_singleton, List.length_nil,
         List.sum_singleton, Nat.size_zero]
       omega
-    · simp only [AugFamily.length_equalityTail_gates, List.length_singleton,
-        AugFamily.dagArity_equalityTail_gates]
+    · simp only [EqualBitsCode.length_gates, List.length_singleton,
+        AugFamily.dagArity_equalBitsCode_gates]
       omega
   | adjacentRow n a w =>
     have := adjacentRow_widths n a w

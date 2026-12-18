@@ -151,7 +151,6 @@ theorem buildSortTraceAux_symm {D : AugDag} {r cmpT cmpF : ℕ} :
     exact ⟨⟨_, _, hT.children, same, hl, hr⟩, ⟨_, _, hF.children, same, hl, hr⟩,
       Or.inr (hT.children.trans hF.children.symm)⟩
 
-open PairSweep.DescriptorRelocation (comparator) in
 /-- `buildTraceCheck` embeds a symmetric sort-trace root reachable via `sortTraceOfAtc`. -/
 theorem buildTraceCheck_symm {D : AugDag} {s4 : DagState} {d W : ℕ}
     {s5 : DagState} {tcN subN atcN : ℕ} {inpA : ℕ}
@@ -435,8 +434,8 @@ private theorem bundleShift_val_eq {r m : ℕ} {f : BitString r → BitString m}
   set b := (bundleNumber n j m).symm idx
   have hidx : idx = bundleNumber n j m b := (Equiv.apply_symm_apply _ _).symm
   have hval : idx.val =
-      (((finProdFinEquiv.prodCongr (tagNumbers (tagBits (2 ^ j)))).trans finProdFinEquiv)
-        ((b.1, b.2.1))).val * 2 ^ m + (BitString.equivFin m b.2.2).val := by
+      (((finProdFinEquiv.prodCongr (BitString.zmodEquivFin (tagBits (2 ^ j)))).trans
+        finProdFinEquiv) (b.1, b.2.1)).val * 2 ^ m + (BitString.equivFin m b.2.2).val := by
     rw [hidx]
     simp only [bundleNumber, Equiv.trans_apply, Equiv.prodAssoc_symm_apply,
       Equiv.prodCongr_apply, Prod.map_apply, finProdFinEquiv_apply_val]
@@ -445,13 +444,13 @@ private theorem bundleShift_val_eq {r m : ℕ} {f : BitString r → BitString m}
   have hgEq : idx.val % 2 ^ m = (BitString.equivFin m b.2.2).val := by
     rw [hval, Nat.mul_comm _ (2 ^ m), Nat.mul_add_mod, Nat.mod_eq_of_lt hgLt]
   have houtEq : idx.val / 2 ^ m =
-      (((finProdFinEquiv.prodCongr (tagNumbers (tagBits (2 ^ j)))).trans finProdFinEquiv)
-        ((b.1, b.2.1))).val := by
+      (((finProdFinEquiv.prodCongr (BitString.zmodEquivFin (tagBits (2 ^ j)))).trans
+        finProdFinEquiv) (b.1, b.2.1)).val := by
     rw [hval, Nat.mul_comm _ (2 ^ m), Nat.mul_add_div (Nat.two_pow_pos m),
       Nat.div_eq_of_lt hgLt, Nat.add_zero]
   have hsh : (bundleShift n j m (f s) idx).val =
-      (((finProdFinEquiv.prodCongr (tagNumbers (tagBits (2 ^ j)))).trans finProdFinEquiv)
-        ((b.1, b.2.1))).val * 2 ^ m + (BitString.equivFin m (b.2.2 + f s)).val := by
+      (((finProdFinEquiv.prodCongr (BitString.zmodEquivFin (tagBits (2 ^ j)))).trans
+        finProdFinEquiv) (b.1, b.2.1)).val * 2 ^ m + (BitString.equivFin m (b.2.2 + f s)).val := by
     change (bundleNumber n j m (shiftBundle (f s) b)).val = _
     simp only [shiftBundle, bundleNumber, Equiv.trans_apply, Equiv.prodAssoc_symm_apply,
       Equiv.prodCongr_apply, Prod.map_apply, finProdFinEquiv_apply_val]

@@ -35,7 +35,7 @@ public section
 
 namespace Turing.MultiTapePTM.ConfigurationGraph
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- The integer workspace bound `(⌊log₂ n⌋+1)(⌊√(⌊log₂ n⌋+1)⌋+1)`. -/
 @[expose] def saksZhouSpace (n : ℕ) : ℕ :=
@@ -53,19 +53,20 @@ theorem log2_le_saksZhouSpace (n : ℕ) : Nat.log2 n ≤ saksZhouSpace n := by
   nlinarith [Nat.zero_le ((Nat.log2 n + 1) * Nat.sqrt (Nat.log2 n + 1))]
 
 private theorem clockExponent_inSpace (clk : ℕ) :
-    ComputableInSpace (fun w : List Bool => clk * (Nat.log2 w.length + 2) + 1) encBits encNat
+    ComputableInSpaceWithOutput
+      (fun w : List Bool => clk * (Nat.log2 w.length + 2) + 1) encBits encNat
       fun w => Nat.log2 w.length :=
   budget_natSucc (budget_natMul (budget_const clk) (budget_natAdd log2BitsLength (budget_const 2)))
 
 /-- The recursion depth computed from the length of a read-only input. -/
 theorem saksZhouLevels_inSpace (clk : ℕ) :
-    ComputableInSpace (fun w : List Bool => saksZhouLevels clk w.length) encBits encNat
+    ComputableInSpaceWithOutput (fun w : List Bool => saksZhouLevels clk w.length) encBits encNat
       fun w => Nat.log2 w.length :=
   budget_natSucc (budget_comp_linear natSqrt (clockExponent_inSpace clk))
 
 /-- The number of fractional bits computed from the length of a read-only input. -/
 theorem saksZhouPrecision_inSpace (clk : ℕ) :
-    ComputableInSpace (fun w : List Bool => saksZhouPrecision clk w.length) encBits encNat
+    ComputableInSpaceWithOutput (fun w : List Bool => saksZhouPrecision clk w.length) encBits encNat
       fun w => Nat.log2 w.length :=
   budget_natAdd (budget_natMul (budget_const 5) (clockExponent_inSpace clk)) (budget_const 5)
 
@@ -77,14 +78,15 @@ theorem saksZhouPrecision_le (clk n : ℕ) :
 
 /-- The binary grid denominator uses space logarithmic in the input length. -/
 theorem saksZhouDenominator_inSpace (clk : ℕ) :
-    ComputableInSpace (fun w : List Bool => 2 ^ saksZhouPrecision clk w.length) encBits encNat
+    ComputableInSpaceWithOutput
+      (fun w : List Bool => 2 ^ saksZhouPrecision clk w.length) encBits encNat
       fun w => Nat.log2 w.length :=
   budget_twoPow (saksZhouPrecision_inSpace clk) ⟨10 * clk + 10, fun w =>
     saksZhouPrecision_le clk w.length⟩
 
 /-- The exclusive seed limit fits within space proportional to the packed seed width. -/
 theorem saksZhouSeedCount_inSpace (clk : ℕ) :
-    ComputableInSpace (fun w : List Bool => saksZhouSeedCount clk w.length) encBits encNat
+    ComputableInSpaceWithOutput (fun w : List Bool => saksZhouSeedCount clk w.length) encBits encNat
       fun w => saksZhouSpace w.length := by
   have := (saksZhouLevels_inSpace clk).mono_le fun w => log2_le_saksZhouSpace w.length
   have := (saksZhouPrecision_inSpace clk).mono_le fun w => log2_le_saksZhouSpace w.length

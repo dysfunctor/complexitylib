@@ -89,7 +89,7 @@ public section
 namespace Cslib.Circuits.Boolean
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ### Part 1: Parametric `DLOGTIME`-uniform `ACⁱ`, `ACⁱ[q]`, and `TCⁱ` -/
 
@@ -118,7 +118,7 @@ theorem DLOGTIMEUniformDCL.subset_polylogDepth {σ : Signature} {I : Interpretat
     {dcl : (∀ n, Circuit σ n 1) → Set TC0DCLQuery} (i : ℕ) :
     DLOGTIMEUniformDCL I dcl i ⊆ PolylogDepth I i := by
   rintro L ⟨C, d, s, hs, -, hC⟩
-  exact ⟨d, s, hs, fun n => ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2.1⟩⟩
+  exact PolylogDepth.mem_iff.2 ⟨d, s, hs, fun n => ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2.1⟩⟩
 
 /-- **`DLOGTIME`-uniform `ACⁱ`** (after [BarringtonImmermanStraubing1990], [Vollmer1999];
 locators not verified): polynomial-size/fan-in, `O((⌊log₂ n⌋ + 1) ^ i)`-depth single-output
@@ -393,7 +393,7 @@ theorem DLOGTIMEUniformNC_mono {i j : ℕ} (hij : i ≤ j) :
 /-- **`DLOGTIME`-uniform `NCⁱ ⊆ NCⁱ`**. -/
 theorem DLOGTIMEUniformNC_subset_NC (i : ℕ) : DLOGTIMEUniformNC i ⊆ NC i := by
   rintro L ⟨C, d, cp, s, hs, -, -, hC⟩
-  exact ⟨d, s, hs, fun n => ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2⟩⟩
+  exact PolylogDepth.mem_iff.2 ⟨d, s, hs, fun n => ⟨C n, (hC n).1, (hC n).2.1, (hC n).2.2⟩⟩
 
 private def headDNC0Circuit : ∀ n, Circuit signature n 1
   | 0 => Circuit.oneGate (σ := signature) (.const false) Fin.elim0
@@ -478,7 +478,8 @@ theorem headD_mem_DLOGTIMEUniformNC_zero :
     ({w : List Bool | w.headD false = true} : Language Bool) ∈ DLOGTIMEUniformNC 0 := by
   have hlenP : ComputableInDegree (fun q : NCECLQuery => q.path.length)
       encNCECLQuery encNat 1 1 :=
-    ((ComputableInO.lengthNat.computableInDegree DegreeBounded.self DegreeBounded.self le_rfl).comp
+    ((ComputableInOWithOutput.lengthNat.computableInDegree DegreeBounded.self DegreeBounded.self
+      le_rfl).comp
       (by degree)).mono (by decide) (by decide)
   have hdec : ComputableInDegree headDNC0Dec encNCECLQuery encBool 1 1 := by
     degree [headDNC0Dec]
@@ -617,13 +618,13 @@ private theorem findCode_not_eq_some {p : ℕ → Bool} {B N : ℕ}
 
 private theorem findCode_zero_inSpace {α : Type} {enc : α ↪ List Bool}
     {p : α → ℕ → Bool} {B : α → ℕ}
-    (hp : ComputableInSpace (fun q : α × ℕ => p q.1 q.2) (encProd enc encNat) encBool
+    (hp : ComputableInSpaceWithOutput (fun q : α × ℕ => p q.1 q.2) (encProd enc encNat) encBool
       fun q => (encProd enc encNat q).length)
-    (hB : ComputableInSpace B enc encNat fun a => (enc a).length) :
-    ComputableInSpace (fun a => Cslib.findCode (p a) 0 (B a)) enc (encSilentOption encNat)
+    (hB : ComputableInSpaceWithOutput B enc encNat fun a => (enc a).length) :
+    ComputableInSpaceWithOutput (fun a => Cslib.findCode (p a) 0 (B a)) enc (encSilentOption encNat)
       fun a => (enc a).length :=
-  budget_comp_linear (ComputableInSpace.findCode hp)
-    (by space : ComputableInSpace (fun a => (a, 0, B a)) enc
+  budget_comp_linear (ComputableInSpaceWithOutput.findCode hp)
+    (by space : ComputableInSpaceWithOutput (fun a => (a, 0, B a)) enc
       (encProd enc (encProd encNat encNat)) fun a => (enc a).length)
 
 private def ncHasGate (indE : NCECLQuery → Bool) (n g : ℕ) : Bool :=
@@ -647,7 +648,8 @@ private def ncChild (indE : NCECLQuery → Bool) (n g j : ℕ) : ℕ :=
   (Cslib.findCode (fun v => indE ⟨2, n, n + g, [decide (j = 1)], v⟩) 0 (n + g)).getD 0
 
 /-- **`DLOGTIME`-uniform `NCⁱ ⊆ L`-uniform `NCⁱ`**: simulates the `DTIME id` extended-connection
-decider in `O(log n)` workspace via `ComputableInSpace.findCode` and emits `encCircuit 1` via
+decider in `O(log n)` workspace via `ComputableInSpaceWithOutput.findCode` and emits `encCircuit 1`
+via
 `Circuit.computableInLogSpace_encCircuit_of_unaryOp_slots`. -/
 theorem DLOGTIMEUniformNC_subset_LogspaceUniformNC (i : ℕ) :
     DLOGTIMEUniformNC i ⊆ LogspaceUniformNC i := by
@@ -655,7 +657,8 @@ theorem DLOGTIMEUniformNC_subset_LogspaceUniformNC (i : ℕ) :
   obtain ⟨A, e, hAe⟩ := polynomiallyBounded_iff_le.mp hs
   have hsz_le (n : ℕ) : (C n).size ≤ A * (n + 1) ^ e := ((hC n).2.2).trans (hAe n)
   let indE := MultiTapeTM.indicator (extendedConnectionLanguage C fun n => cp * (Nat.log 2 n + 1))
-  have hindE := ComputableInSpace.of_inO (Complexity.computableInO_indicator_of_mem_DTIME hECL)
+  have hindE :=
+    ComputableInSpaceWithOutput.of_inO (Complexity.computableInO_indicator_of_mem_DTIME hECL)
   have hind_iff (q : NCECLQuery) :
       indE q = true ↔ q ∈ extendedConnectionLanguage C (fun n => cp * (Nat.log 2 n + 1)) :=
     indicator_eq_true_iff
@@ -681,15 +684,17 @@ theorem DLOGTIMEUniformNC_subset_LogspaceUniformNC (i : ℕ) :
     rcases h : ((C n).program.lines g).op with (_ | _) | _ | _ | _ <;> simp [hop_iff, h, Op.toNat]
   let ncArity (n g : ℕ) : ℕ :=
     if ncOpNum indE n g ≤ 1 then 0 else if ncOpNum indE n g = 2 then 1 else 2
-  have hnumG_sp : ComputableInSpace (ncNumG indE A e) encNat encNat fun n => (encNat n).length := by
+  have hnumG_sp : ComputableInSpaceWithOutput (ncNumG indE A e) encNat encNat fun n =>
+    (encNat n).length := by
     have := findCode_zero_inSpace (p := fun n g => !ncHasGate indE n g)
       (B := fun n => A * (n + 1) ^ e + 1) (by space [ncHasGate]) (by space)
     space [ncNumG]
-  have houtW_sp : ComputableInSpace (ncOutW indE A e) encNat encNat fun n => (encNat n).length := by
+  have houtW_sp : ComputableInSpaceWithOutput (ncOutW indE A e) encNat encNat fun n =>
+    (encNat n).length := by
     have := findCode_zero_inSpace (p := fun n w => indE ⟨0, n, w, [], 0⟩)
       (B := fun n => n + A * (n + 1) ^ e) (by space) (by space)
     space [ncOutW]
-  have hchild_sp : ComputableInSpace (fun p : (ℕ × ℕ) × ℕ => ncChild indE p.1.1 p.1.2 p.2)
+  have hchild_sp : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ) × ℕ => ncChild indE p.1.1 p.1.2 p.2)
       (encProd (encProd encNat encNat) encNat) encNat
       fun p => (encProd (encProd encNat encNat) encNat p).length := by
     have := findCode_zero_inSpace (enc := encProd (encProd encNat encNat) encNat)
@@ -836,7 +841,7 @@ and `Unbounded.encExtOp` (`isExt = true`) via
 `Circuit.computableInLogSpace_encCircuit_of_unaryOp_slots`. -/
 private theorem computableInLogSpace_of_dcl {σ : Signature} (encOp : σ.Op ↪ List Bool)
     (isExt : Bool) (C : ∀ n, Circuit σ n 1) (decDCL : TC0DCLQuery → Bool) (A e : ℕ)
-    (hdec_sp : ComputableInSpace decDCL encTC0DCLQuery encBool
+    (hdec_sp : ComputableInSpaceWithOutput decDCL encTC0DCLQuery encBool
       fun q => (encTC0DCLQuery q).length)
     (hsz : ∀ n, (C n).size ≤ A * (n + 1) ^ e)
     (hfan : ∀ n, (C n).FanInAtMost (A * (n + 1) ^ e))
@@ -857,22 +862,23 @@ private theorem computableInLogSpace_of_dcl {σ : Signature} (encOp : σ.Op ↪ 
   let bound (n : ℕ) : ℕ := A * (n + 1) ^ e
   have hq (n : ℕ) := dcl_queries_correct encOp isExt C decDCL bound n (hsz n) (hfan n)
     (hout_spec n) (hkind_spec n) (hkind_ex n) (hwire_spec n)
-  have hchild_sp : ComputableInSpace (fun p : (ℕ × ℕ) × ℕ => dclChildOpt decDCL p.1.1 p.1.2 p.2)
+  have hchild_sp :
+    ComputableInSpaceWithOutput (fun p : (ℕ × ℕ) × ℕ => dclChildOpt decDCL p.1.1 p.1.2 p.2)
       (encProd (encProd encNat encNat) encNat) (encSilentOption encNat)
       fun p => (encProd (encProd encNat encNat) encNat p).length :=
     findCode_zero_inSpace (p := fun (p : (ℕ × ℕ) × ℕ) v => decDCL ⟨2, p.1.1, p.1.2, p.2, v⟩)
       (B := fun p => p.1.1 + p.1.2) (by space) (by space)
-  have hnumG_sp : ComputableInSpace (dclNumG isExt decDCL bound) encNat encNat
+  have hnumG_sp : ComputableInSpaceWithOutput (dclNumG isExt decDCL bound) encNat encNat
       fun n => (encNat n).length := by
     have := findCode_zero_inSpace (p := fun n g => !dclHasGate isExt decDCL n g)
       (B := fun n => bound n + 1) (by space [dclHasGate]) (by space [bound])
     space [dclNumG, bound]
-  have houtW_sp : ComputableInSpace (dclOutW decDCL bound) encNat encNat
+  have houtW_sp : ComputableInSpaceWithOutput (dclOutW decDCL bound) encNat encNat
       fun n => (encNat n).length := by
     have := findCode_zero_inSpace (p := fun n w => decDCL ⟨0, n, w, 0, 0⟩)
       (B := fun n => n + bound n) (by space) (by space [bound])
     space [dclOutW, bound]
-  have harity_sp : ComputableInSpace (fun p : ℕ × ℕ => dclArity decDCL bound p.1 p.2)
+  have harity_sp : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => dclArity decDCL bound p.1 p.2)
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length := by
     have := findCode_zero_inSpace
       (p := fun (p : ℕ × ℕ) j => (dclChildOpt decDCL p.1 p.2 j).isNone)
@@ -915,7 +921,7 @@ theorem DLOGTIMEUniformAC_subset_LogspaceUniformAC (i : ℕ) :
        simp only [hop, AC0GateKind.ofOp, AC0GateKind.toNat] at hk'; subst hk'; rfl)
   have hgen := computableInLogSpace_of_dcl Unbounded.encOp false C
     (MultiTapeTM.indicator (ac0DirectConnectionLanguage C)) A e
-    (ComputableInSpace.of_inO (Complexity.computableInO_indicator_of_mem_DTIME hDCL))
+    (ComputableInSpaceWithOutput.of_inO (Complexity.computableInO_indicator_of_mem_DTIME hDCL))
     (fun n => (hC n).2.2.1.trans (hAe n))
     (fun n => Circuit.FanInAtMost.mono (hC n).2.2.2 (hAe n))
     (fun n w => by rw [indicator_eq_true_iff]; simp [ac0DirectConnectionLanguage])
@@ -937,7 +943,7 @@ private theorem computableInLogSpace_of_extDCL (C : ∀ n, Circuit Unbounded.ext
   obtain ⟨A, e, hAe⟩ := polynomiallyBounded_iff_le.mp hs
   refine computableInLogSpace_of_dcl (σ := Unbounded.extSignature) Unbounded.encExtOp true C
     (MultiTapeTM.indicator (directConnectionLanguage C)) A e
-    (ComputableInSpace.of_inO (Complexity.computableInO_indicator_of_mem_DTIME hDCL))
+    (ComputableInSpaceWithOutput.of_inO (Complexity.computableInO_indicator_of_mem_DTIME hDCL))
     (fun n => (hsz n).trans (hAe n))
     (fun n => Circuit.FanInAtMost.mono (hfan n) (hAe n))
     (fun n w => by rw [indicator_eq_true_iff]; simp [directConnectionLanguage])

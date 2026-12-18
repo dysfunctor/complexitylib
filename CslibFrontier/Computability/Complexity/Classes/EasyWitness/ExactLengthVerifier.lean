@@ -62,7 +62,7 @@ structure ExactLengthVerifier where
   /-- The witness length is computable in polynomial time, in binary. -/
   witnessLen_polyTime : ComputableInPolyTime witnessLen encBits encNat
   /-- The verifier is computable within time `time` and space `space`. -/
-  verify_computableInO : ComputableInO verify (encProd encBits encBits) encBool time space
+  verify_computableInO : ComputableInOWithOutput verify (encProd encBits encBits) encBool time space
 
 namespace ExactLengthVerifier
 
@@ -85,7 +85,7 @@ theorem exists_language_mem_NTIME : ∃ d, ∀ (t : ℕ → ℕ) (C : ℕ),
       x.length + ((x.length + 1) ^ d + V.witnessLen x) + V.time (x, y) ≤ C * t x.length + C) →
     V.language ∈ NTIME encBits t := by
   obtain ⟨d, _, hdeg⟩ := V.witnessLen_polyTime.exists_degree
-  have hunary := ComputableInO.comp ComputableInO.natToUnary hdeg.inO
+  have hunary := ComputableInOWithOutput.comp ComputableInOWithOutput.natToUnary hdeg.inO
   exact ⟨d, fun t C h => setOf_exists_mem_NTIME hunary V.verify_computableInO h⟩
 
 end ExactLengthVerifier

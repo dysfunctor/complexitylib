@@ -18,7 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComp
 
 Addition and comparison are the linear zip-transducer certificates of `BinaryAddition` and
 `BinaryComparison`.
-Multiplication weakens the cubic-time schoolbook certificate `ComputableInO.natMul`.
+Multiplication weakens the cubic-time schoolbook certificate `ComputableInOWithOutput.natMul`.
 -/
 
 public section
@@ -34,7 +34,7 @@ remains separate from this named rule, since an unconstrained intermediate encod
 a binary branch where a surrounding computation needs a unary size. -/
 theorem binary_add : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.2)
     (encProd encNat encNat) encNat :=
-  ComputableInO.natAdd.computableInPolyTime
+  ComputableInOWithOutput.natAdd.computableInPolyTime
     (PolyBounded.of_forall_le 1 2 (fun _ => by simp))
     (PolyBounded.of_forall_le 1 1 (fun _ => by simp))
 
@@ -43,7 +43,7 @@ theorem binary_add : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 + p.2)
 @[fun_prop]
 theorem binary_lt : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 < p.2))
     (encProd encNat encNat) encBool :=
-  (ComputableInO.of_linear ComputableInDegree.natLt).computableInPolyTime
+  (ComputableInOWithOutput.of_linear ComputableInDegree.natLt).computableInPolyTime
     (PolyBounded.of_forall_le 1 1 (fun _ => by simp))
     (PolyBounded.of_forall_le 1 1 (fun _ => by simp))
 
@@ -52,7 +52,8 @@ theorem binary_mul' {α : Type} {input : α ↪ List Bool} {left right : α → 
     (hleft : ComputableInPolyTime left input encNat)
     (hright : ComputableInPolyTime right input encNat) :
     ComputableInPolyTime (fun a => left a * right a) input encNat :=
-  (ComputableInO.natMul.computableInPolyTime (PolyBounded.of_forall_le 1 3 fun _ => by simp)
+  (ComputableInOWithOutput.natMul.computableInPolyTime
+    (PolyBounded.of_forall_le 1 3 fun _ => by simp)
     (PolyBounded.of_forall_le 1 1 fun _ => by simp)).comp (hleft.prod hright)
 
 /-- Non-strict binary comparison, from the linear zip-transducer certificate
@@ -60,7 +61,7 @@ theorem binary_mul' {α : Type} {input : α ↪ List Bool} {left right : α → 
 computed-operand rule `binary_le'`. -/
 theorem binary_le : ComputableInPolyTime (fun p : ℕ × ℕ => decide (p.1 ≤ p.2))
     (encProd encNat encNat) encBool :=
-  (ComputableInO.of_linear ComputableInDegree.natLe).computableInPolyTime
+  (ComputableInOWithOutput.of_linear ComputableInDegree.natLe).computableInPolyTime
     (PolyBounded.of_forall_le 1 1 (fun _ => by simp))
     (PolyBounded.of_forall_le 1 1 (fun _ => by simp))
 

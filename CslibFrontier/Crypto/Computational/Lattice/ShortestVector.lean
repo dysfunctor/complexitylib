@@ -55,6 +55,8 @@ solves `HSVP_{γ√n}` (`Cslib.Crypto.SVP.IsSolution.hsvp`).
 * `Cslib.Crypto.SVP.IsSolution.one_le`, `Cslib.Crypto.SIVP.IsSolution.one_le`: approximation
   factors below `1` have no solutions.
 * `Cslib.Crypto.GapSVP.not_isYes_and_isNo`: for `γ ≥ 1` the promise sets are disjoint.
+* `Cslib.Crypto.GapSVP.IsCorrect.mono`: correct answers for `GapSVP_γ` stay correct for larger
+  factors.
 * `Cslib.Crypto.GapSVP.isCorrect_decideOfSVP`: `GapSVP_γ` reduces to `SVP_γ`.
 * `Cslib.Crypto.SVP.isSolution_of_isReduced`: reduced bases solve `SVP_{(√2)ⁿ}`.
 * `Cslib.Crypto.SVP.IsSolution.hsvp`: `SVP_γ` solutions solve `HSVP_{γ√n}`.
@@ -107,6 +109,12 @@ vector `v` returned for `L` has norm at most `γ · d`. -/
 theorem SVP.IsSolution.mono {γ γ' : ℝ} {L : Submodule ℤ E} {v : E} (hv : SVP.IsSolution γ L v)
     (hγ : γ ≤ γ') : SVP.IsSolution γ' L v :=
   ⟨hv.mem, hv.ne_zero, hv.norm_le.trans (mul_le_mul_of_nonneg_right hγ (minimum_nonneg L))⟩
+
+/-- An answer that is correct for `GapSVP_γ` on `(L, d)` with `d ≥ 0` is correct for `GapSVP_{γ'}`
+for every `γ' ≥ γ`: the NO instances of `GapSVP_{γ'}` are among those of `GapSVP_γ`. -/
+theorem GapSVP.IsCorrect.mono {γ γ' : ℝ} {L : Submodule ℤ E} {d : ℝ} {b : Bool}
+    (hb : GapSVP.IsCorrect γ L d b) (hγ : γ ≤ γ') (hd : 0 ≤ d) : GapSVP.IsCorrect γ' L d b :=
+  ⟨hb.1, fun hno => hb.2 ((mul_le_mul_of_nonneg_right hγ hd).trans_lt hno)⟩
 
 /-- For `γ ≥ 1` no instance of `GapSVP_γ` is both a YES and a NO instance. -/
 theorem GapSVP.not_isYes_and_isNo {γ : ℝ} (hγ : 1 ≤ γ) (L : Submodule ℤ E) (d : ℝ) :

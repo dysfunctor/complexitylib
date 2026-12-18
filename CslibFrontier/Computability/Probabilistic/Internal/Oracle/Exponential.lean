@@ -88,7 +88,8 @@ exponentially long; the polynomial clock of `program` is then exponential in `n`
 theorem IsOraclePPTOn.preprocess_exp {program : β → FunctionOracleComp Operation γ}
     {prepare : α → β} {S : α → ℕ} {d : ℕ}
     (hprogram : IsOraclePPTOn middle output program)
-    (hprepare : ComputableInO prepare input middle (fun a => 2 ^ (d * (input a).length)) S) :
+    (hprepare :
+      ComputableInOWithOutput prepare input middle (fun a => 2 ^ (d * (input a).length)) S) :
     IsOracleExpTimeOn input output (fun a => program (prepare a)) := by
   classical
   obtain ⟨hops, k₂, Control₂, hfinite₂, target, c₂, d₂, htarget⟩ := hprogram.oraclePhase

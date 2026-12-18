@@ -218,7 +218,7 @@ theorem signal_writeback {r w : ℕ} (control : Family) (alu : ExactArithmetic.F
   intro f pred n z
   let rbits := stateBus w s
   obtain ⟨left, mid, right⟩ := Action.boundedFields_fits w (fields p[s.pc]?)
-  have hm : regWords rbits = pred.regs := Action.stateBus_value w s
+  have hm : regWords rbits = pred.regs := PublicControl.stateBus_value w s
   have hn (i : ℕ) : ExactArithmetic.readReg r w i (List.ofFn rbits) = register pred i := by
     rw [PublicControl.readReg_total s.pc rbits i, hm]
   have hw := alu.writeback rbits f (fields_opcode_lt _) left mid right

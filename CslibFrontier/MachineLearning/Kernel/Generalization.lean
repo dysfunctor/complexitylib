@@ -44,8 +44,8 @@ with the Rademacher, margin, and stability layers (`Rademacher.Linear`, `Rademac
    generalization bounds on finite sample domains (inherited from `Rademacher.Margin` and
    `Rademacher.UniformMargin`).
 4. **Kernel Soft-SVM and Kernel Ridge Regression** [ShalevShwartzBenDavid2014, Section 16.2]:
-   unconditional global existence of Soft-SVM and Ridge Regression minimizers in any (possibly
-   infinite-dimensional) RKHS via the Representer Theorem (`exists_isRLM_kernelSoftSVM`,
+   with positive regularization, both objectives attain their minima in any real RKHS,
+   including infinite-dimensional spaces, by the Representer Theorem (`exists_isRLM_kernelSoftSVM`,
    `exists_isRLM_kernelRidge`). Combined with `norm_feature_le_iff`, the general-Hilbert-space
    stability oracle inequalities in `LossMinimization.Hinge`
    (`IsRLM.integral_trueRisk_hingeLoss_le`) and `LossMinimization.Squared`
@@ -72,8 +72,8 @@ with the Rademacher, margin, and stability layers (`Rademacher.Linear`, `Rademac
   `Cslib.MachineLearning.Kernel.rkhsBall_uniform_margin_bound`: fixed-margin, data-dependent, and
   uniform-in-margin generalization bounds [MohriRostamizadehTalwalkar2018, Corollary 6.13].
 * `Cslib.MachineLearning.Kernel.exists_isRLM_kernelSoftSVM`,
-  `Cslib.MachineLearning.Kernel.exists_isRLM_kernelRidge`: unconditional global existence of
-  Kernel Soft-SVM and Kernel Ridge Regression minimizers in any real RKHS.
+  `Cslib.MachineLearning.Kernel.exists_isRLM_kernelRidge`: Kernel Soft-SVM and Kernel Ridge
+  Regression have global minimizers in any real RKHS for every positive regularization weight.
 * `Cslib.MachineLearning.Kernel.empiricalRademacherComplexity_gaussianKernel_le`,
   `Cslib.MachineLearning.Kernel.gaussianKernel_submatrix_margin_bound`,
   `Cslib.MachineLearning.Kernel.empiricalRademacherComplexity_polyKernel_le`: concrete Gaussian

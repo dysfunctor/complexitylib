@@ -107,7 +107,8 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_polyBounded
     simp only [length_encProd, encBits_apply] at h
     exact h.trans (Nat.mul_le_mul_left resourceCoeff
       (Nat.pow_le_pow_left (by lia) resourceDegree))
-  obtain ⟨hfiniteOp, k, Control, hfinite, machine, c, d, hrealize⟩ := hprogram
+  have hfiniteOp : Finite Operation := hprogram.finite_operations
+  obtain ⟨k, Control, hfinite, machine, c, d, hrealize⟩ := hprogram.exists_halting_polyClock
   let _ := hfiniteOp
   let _ := hfinite
   have hword : ComputableInPolyTime (fun a => source (prepare a)) input encBits :=
@@ -136,7 +137,8 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_polyBounded
           (output <$> program (prepare a))).run (initial a) := by
     rw [OracleComp.interpret_map, StateT.run_map, Functor.map_map]; rfl
   rw [hout, ProbOracleComp.runWith_map, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret, hrealize]
+    ProbOracleComp.runWith_run_interpret, ProbOracleComp.runWith_run_interpret,
+    ProbOracleComp.runWith_map, (hrealize (prepare a) _ _ (initial a, e)).1]
 
 
 /-- Substitute a stateful handler with its own external calls into an oracle program. The

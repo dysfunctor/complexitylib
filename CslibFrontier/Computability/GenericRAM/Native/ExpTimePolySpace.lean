@@ -240,7 +240,7 @@ theorem exists_mono_poly (h : c.FactorTimePolySpace K) :
 
 /-- **The machine bounds** of a certificate in time `K` times a polynomial and polynomial space. -/
 theorem computableInO (h : c.FactorTimePolySpace K) : ∃ e : ℕ,
-    ComputableInO f enc eβ (fun a => K a * ((enc a).length + 1) ^ e)
+    ComputableInOWithOutput f enc eβ (fun a => K a * ((enc a).length + 1) ^ e)
       (fun a => ((enc a).length + 1) ^ e) := by
   obtain ⟨C, d, h⟩ := h
   refine ⟨d, c.computes.mono C (fun a => (h a).1.trans ?_) (fun a => (h a).2.trans ?_)⟩
@@ -250,7 +250,7 @@ theorem computableInO (h : c.FactorTimePolySpace K) : ∃ e : ℕ,
 /-- Existential polynomial form of `computableInO`. -/
 theorem exists_poly_computableInO (h : c.FactorTimePolySpace K) :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO f enc eβ (fun a => K a * poly (enc a).length)
+      ComputableInOWithOutput f enc eβ (fun a => K a * poly (enc a).length)
         (fun a => poly (enc a).length) :=
   let ⟨e, hc⟩ := h.computableInO
   ⟨fun n => (n + 1) ^ e, (Cslib.PolynomiallyBounded.id.add (.const 1)).pow e, hc⟩
@@ -286,7 +286,7 @@ theorem comp_ofPolyTime (h : c.ExpTimePolySpace E) {r : β → γ}
 /-- **The machine bounds** of a certificate in time `2 ^ E` times a polynomial and polynomial
 space. -/
 theorem computableInO (h : c.ExpTimePolySpace E) : ∃ e : ℕ,
-    ComputableInO f enc eβ (fun a => 2 ^ E a * ((enc a).length + 1) ^ e)
+    ComputableInOWithOutput f enc eβ (fun a => 2 ^ E a * ((enc a).length + 1) ^ e)
       (fun a => ((enc a).length + 1) ^ e) :=
   FactorTimePolySpace.computableInO h
 

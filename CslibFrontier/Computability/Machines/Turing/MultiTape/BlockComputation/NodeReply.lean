@@ -24,7 +24,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.NodeReply
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 open Cslib.TreeEval.Ary.Packed
 open scoped InitialVector RawController
 
@@ -53,7 +53,7 @@ enc_structure encArgs : Args where
 
 /-- Classification and paid leaf construction are native in actual encoded-argument space. -/
 theorem reply_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (reply M e) encArgs RawController.encReply
+    ComputableInSpaceWithOutput (reply M e) encArgs RawController.encReply
       (fun a => (encArgs a).length) := by
   have := ImplicitNode.classify_inSpace k
   have := InitialVector.values_inSpace M e

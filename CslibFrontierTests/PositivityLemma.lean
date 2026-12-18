@@ -27,7 +27,8 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.PositivityLemma
 
-open Cslib Matrix Matrix.HierarchyParams.H4RankEnvironment
+open Cslib Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
 /-! ### Lemmas the library registers -/
 

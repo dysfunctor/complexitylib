@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFa
 # Charged bounds of function-time computations
 
 A function in `Cslib.Complexity.FTIME enc encOut t` is computed within time `c₁ * t n + c₂`. As
-a computation within time `O(t n)` (`Turing.MultiTapeTM.ComputableInO`), it carries the
+a computation within time `O(t n)` (`Turing.MultiTapeTM.ComputableInOWithOutput`), it carries the
 workspace of its certificate, and its encoded output, written within the time bound, has length
 `O(t n)`. Clients that compose function-time outputs with further computations, such as a
 polynomial-time test of two counts, start from this form.
@@ -37,7 +37,7 @@ variable {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool} {t 
 time `O(t n)` and the workspace `t n + s n` of its certificate, and its encoded output has length
 `O(t n)`, with the constant `c` fixed before the input. -/
 theorem FTIME.exists_computableInO (hf : f ∈ FTIME enc encOut t) :
-    ∃ (c : ℕ) (s : ℕ → ℕ), ComputableInO f enc encOut (fun a => t (enc a).length)
+    ∃ (c : ℕ) (s : ℕ → ℕ), ComputableInOWithOutput f enc encOut (fun a => t (enc a).length)
         (fun a => t (enc a).length + s (enc a).length) ∧
       ∀ a, (encOut (f a)).length ≤ c * (t (enc a).length + 1) := by
   obtain ⟨c₁, c₂, s, h⟩ := hf

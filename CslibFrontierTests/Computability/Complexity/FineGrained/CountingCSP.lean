@@ -105,7 +105,7 @@ example {Rel : Type} (encRel : Rel ↪ List Bool) (x : DeclaredCSP Rel) :
 -- Non-vacuity of declared-variable exact `#CSP` counter.
 example :
     ∃ (count : DeclaredCSP SampleRel → ℕ) (T S : DeclaredCSP SampleRel → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encDeclaredCSP encSampleRel) encNat T S ∧
+      ComputableInOWithOutput count (encDeclaredCSP encSampleRel) encNat T S ∧
       (∀ x, count x = if CSP.validDeclaredCSP 3 x.numVars x.formula then
         x.formula.modelCountOn sampleSem (Finset.range x.numVars) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.numVars) *
@@ -116,7 +116,7 @@ example :
 -- Non-vacuity of occurring-variable exact `#CSP` counter (general polynomial-time `sem`).
 example :
     ∃ (count : CSP (Bool × List Bool) ℕ → ℕ) (T S : CSP (Bool × List Bool) ℕ → ℕ) (A c e a b : ℕ),
-      ComputableInO count (encCSP (encProd encBool encBits) encNat) encNat T S ∧
+      ComputableInOWithOutput count (encCSP (encProd encBool encBits) encNat) encNat T S ∧
       (∀ F : CSP (Bool × List Bool) ℕ,
         (∀ c ∈ F, c.scope.length ≤ 3) → count F = F.modelCount taggedSem) ∧
       (∀ F : CSP (Bool × List Bool) ℕ,

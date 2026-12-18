@@ -552,8 +552,10 @@ theorem two_pow_lt_triangleDag_of_not_refutableInWidth {n w₀ d cWidth s : ℕ}
   exact two_pow_lt_triangleDag_of_duplicatorStrategy
     (CNF.DuplicatorStrategy.ofNotRefutableInWidth hne hwidth) hn2 hd1 hd hdc hcw D
 
-/-- **GGKS DAG-like lifting for `RectangleDag`**: every binary rectangle-DAG solving
-`CnfSearch φ m` has strictly more than `2 ^ (⌈log₂ n⌉ * d)` nodes. -/
+/-- **GGKS DAG-like lifting for `RectangleDag`**: if `S` is a Duplicator strategy for `φ` with
+`w₀ + 1` pebbles, `2 ≤ n`, `1 ≤ d ≤ n`, `d + cWidth ≤ w₀ + 1`, and every clause of `φ` has width at
+most `cWidth`, then every binary `RectangleDag` solving `CnfSearch φ (2 ^ (1000 * ⌈log₂ n⌉))` has
+strictly more than `2 ^ (⌈log₂ n⌉ * d)` nodes. -/
 theorem two_pow_lt_rectangleDag_of_duplicatorStrategy {n w₀ d cWidth s : ℕ}
     {φ : CNF (Fin n)} (S : CNF.DuplicatorStrategy φ (w₀ + 1))
     (hn2 : 2 ≤ n) (hd1 : 1 ≤ d) (hd : d ≤ n) (hdc : d + cWidth ≤ w₀ + 1)
@@ -563,8 +565,10 @@ theorem two_pow_lt_rectangleDag_of_duplicatorStrategy {n w₀ d cWidth s : ℕ}
   classical
   exact two_pow_lt_triangleDag_of_duplicatorStrategy S hn2 hd1 hd hdc hcw D.toTriangleDag
 
-/-- **GGKS DAG-like lifting for `DagProtocol`**: every dag-like protocol with `k` inner nodes and
-depth `t` solving `CnfSearch φ (2 ^ (1000 * ⌈log₂ n⌉))` satisfies
+/-- **GGKS DAG-like lifting for `DagProtocol`**: if `S` is a Duplicator strategy for `φ` with
+`w₀ + 1` pebbles, `2 ≤ n`, `1 ≤ d ≤ n`, `d + cWidth ≤ w₀ + 1`, and every clause of `φ` has width at
+most `cWidth`, then every dag-like protocol with `k` inner nodes and depth at most `t` solving
+`CnfSearch φ (2 ^ (1000 * ⌈log₂ n⌉))` satisfies
 `2 ^ (⌈log₂ n⌉ * d) < (k * 2 ^ t + 1) * 2 ^ (t + 1)`. -/
 theorem two_pow_lt_dagProtocol_of_duplicatorStrategy {n w₀ d cWidth k t : ℕ}
     {φ : CNF (Fin n)} (S : CNF.DuplicatorStrategy φ (w₀ + 1))

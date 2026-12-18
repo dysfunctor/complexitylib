@@ -15,7 +15,6 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Synthesis
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.SectionPairing
 
 /-!

@@ -21,7 +21,7 @@ import Mathlib.Tactic.NormNum
 
 namespace CslibFrontierTests.CorrectionAtom
 
-open Finset Matrix Cslib Cslib.Probability
+open Finset Matrix Cslib.LogSpaceDerandomization Cslib Cslib.Probability
 open scoped BigOperators
 
 /-- Correction cutoff: zero through `1/4`. -/

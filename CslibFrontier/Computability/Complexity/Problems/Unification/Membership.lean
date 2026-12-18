@@ -34,12 +34,13 @@ turns each argument edge into a self-loop.
 
 ## Main definitions
 
-* `related` is membership in the first closure.
+* `identify` saturates any finite list of nodes with ordered children.
+* `related` is membership in this closure on the subterms of an equation.
 * `solve` decides unifiability without constructing a substitution.
 
 ## Main results
 
-* `isLeast_related` identifies the relation computed in step 1.
+* `isLeast_identify` and `isLeast_related` characterize the relation computed in step 1.
 * `subst_eq_of_related` shows that every unifier identifies all pairs in this relation.
 * `solve_eq_true_iff_homogeneous_and_acyclic` gives the tests in steps 2 and 3.
 * `solve_eq_true_iff` proves correctness via Proposition 1.
@@ -58,26 +59,26 @@ open Cslib.TermRewriting Cslib.Logic.PL FirstOrder Turing.MultiTapeTM
 
 namespace Cslib.Complexity.Unification
 
-variable {L : Language.{0, _}} {α : Type}
+variable {V : Type}
 
 /-! ### Horn closure of pairs of nodes -/
 
-private def transitivity (ns : List (L.Term α)) : CNF (L.Term α × L.Term α) :=
+private def transitivity (ns : List V) : CNF (V × V) :=
   ns.flatMap fun x => ns.flatMap fun y => ns.map fun z =>
     Clause.imp [(x, y), (y, z)] (x, z)
 
-private theorem eval_transitivity (ns : List (L.Term α)) (a : L.Term α × L.Term α → Bool) :
+private theorem eval_transitivity (ns : List V) (a : V × V → Bool) :
     (transitivity ns).eval a = true ↔
       ∀ x ∈ ns, ∀ y ∈ ns, ∀ z ∈ ns, a (x, y) → a (y, z) → a (x, z) := by
   simp [transitivity, CNF.eval_flatMap_eq_true_iff, CNF.eval_map_eq_true_iff, and_imp]
 
-private def saturate [DecidableEq (L.Term α)] (φ : CNF (L.Term α × L.Term α)) :=
+private def saturate [DecidableEq V] (φ : CNF (V × V)) :=
   HornSAT.forced φ (φ.numVars + 1)
 
--- Read the least Horn model as a binary relation on subterms. Both programs
+-- Read the least Horn model as a binary relation on nodes. Both programs
 -- consist of positive rules, so the full relation witnesses satisfiability.
-private theorem isLeast_saturate [DecidableEq (L.Term α)] (φ : CNF (L.Term α × L.Term α))
-    (P : (L.Term α → L.Term α → Prop) → Prop) (horn : φ.IsHorn)
+private theorem isLeast_saturate [DecidableEq V] (φ : CNF (V × V))
+    (P : (V → V → Prop) → Prop) (horn : φ.IsHorn)
     (spec : ∀ a, φ.eval a = true ↔ P (fun x y => a (x, y) = true))
     (full : P (fun _ _ => True)) :
     IsLeast {r | P r} (fun x y => (x, y) ∈ saturate φ) := by
@@ -88,35 +89,35 @@ private theorem isLeast_saturate [DecidableEq (L.Term α)] (φ : CNF (L.Term α 
   · simpa only [HornSAT.assignment, List.contains_iff_mem, saturate, Set.mem_ofPred_eq] using
       (spec _).mp least.1
   · intro r hr x y h
-    let a (v : L.Term α × L.Term α) := decide (r v.1 v.2)
+    let a (v : V × V) := decide (r v.1 v.2)
     have ha : φ.eval a = true := (spec a).mpr (by simpa [a] using hr)
     have hxy := Bool.le_iff_imp.mp (least.2 ha (x, y)) (List.contains_iff_mem.mpr h)
     simpa [a] using hxy
 
 /-! ### Step 1. Identify the roots and close under correspondence and equivalence -/
 
-private def identificationRules (p : UnificationInstance L α) (ns : List (L.Term α)) :
-    CNF (L.Term α × L.Term α) :=
-  [((p.lhs, p.rhs), true)] :: transitivity ns ++ ns.flatMap fun x =>
+private def identificationRules (ns : List V) (children : V → List V) (u v : V) :
+    CNF (V × V) :=
+  [((u, v), true)] :: transitivity ns ++ ns.flatMap fun x =>
     [((x, x), true)] :: ns.flatMap fun y =>
       Clause.imp [(x, y)] (y, x) ::
         ((children x).zip (children y)).map fun uv => Clause.imp [(x, y)] uv
 
-variable (code : α ⊕ (Σ n, L.Functions n) ↪ ℕ)
+-- Specializing this program in callers would require a public import of the
+-- CNF implementation, which the interface does not use.
+/-- Saturate the pair `(u, v)` under the equivalence laws and propagation to
+corresponding children. We use the same program on explicit subterms and DAG indices.
+The cubic set of transitivity rules can make evaluation slow. -/
+@[nospecialize]
+def identify [DecidableEq V] (ns : List V) (children : V → List V) (u v : V) : List (V × V) :=
+  saturate (identificationRules ns children u v)
 
-/-- The pairs identified by forward chaining, including on rejected inputs.
-The numbering supplies decidable equality. The relation is independent of the numbering
-by uniqueness in `isLeast_related`. -/
-def related (p : UnificationInstance L α) (x y : L.Term α) : Prop :=
-  letI := (encTerm code).injective.decidableEq
-  (x, y) ∈ saturate (identificationRules p (nodes p))
-
-/-- Forward chaining computes DKM's least c-e relation identifying the roots (p. 42). -/
-theorem isLeast_related (p : UnificationInstance L α) :
-    IsLeast {r | CorrespondenceEquivalence (nodes p) r ∧ r p.lhs p.rhs} (related code p) := by
-  let _ := (encTerm code).injective.decidableEq
-  refine isLeast_saturate (identificationRules p (nodes p))
-    (fun r => CorrespondenceEquivalence (nodes p) r ∧ r p.lhs p.rhs) ?_ ?_ ?_
+/-- Forward chaining gives the least correspondence equivalence identifying `u` and `v`. -/
+theorem isLeast_identify [DecidableEq V] (ns : List V) (children : V → List V) (u v : V) :
+    IsLeast {r | CorrespondenceEquivalence ns children r ∧ r u v}
+      (fun x y => (x, y) ∈ identify ns children u v) := by
+  refine isLeast_saturate (identificationRules ns children u v)
+    (fun r => CorrespondenceEquivalence ns children r ∧ r u v) ?_ ?_ ?_
   · simp only [CNF.IsHorn, identificationRules, transitivity, List.forall_mem_cons,
       List.forall_mem_append, List.forall_mem_flatMap, List.forall_mem_map]
     simp [Clause.imp, Clause.impLits, Clause.IsHorn, Std.Sat.Literal.negate]
@@ -127,6 +128,40 @@ theorem isLeast_related (p : UnificationInstance L α) :
       List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
     grind only [CorrespondenceEquivalence]
   · exact ⟨⟨by simp, by simp, by simp, by simp⟩, trivial⟩
+
+/-- The least relation is computable in polynomial time when the node list,
+the two vertices and access to the children are all polynomial time.
+The table of children may itself depend on the input. -/
+@[fun_prop]
+theorem computableInPolyTime_identify [DecidableEq V] {A : Type} {e : A ↪ List Bool}
+    {enc : V ↪ List Bool} {ns : A → List V} {args : A → V → List V} {u v : A → V}
+    (hn : ComputableInPolyTime ns e (encList enc))
+    (ha : ComputableInPolyTime (fun p : A × V => args p.1 p.2) (encProd e enc) (encList enc))
+    (hu : ComputableInPolyTime u e enc) (hv : ComputableInPolyTime v e enc) :
+    ComputableInPolyTime (fun a => identify (ns a) (args a) (u a) (v a)) e
+      (encList (encProd enc enc)) := by
+  let pair := encProd enc enc
+  have hs : ComputableInPolyTime saturate (encCNFOver pair) (encList pair) :=
+    HornSAT.computableInPolyTime_forced
+  fun_prop [identify, identificationRules, transitivity]
+
+variable {L : Language.{0, _}} {α : Type}
+
+variable (code : α ⊕ (Σ n, L.Functions n) ↪ ℕ)
+
+/-- The pairs identified by forward chaining, including on rejected inputs.
+The numbering supplies decidable equality. The relation is independent of the numbering
+by uniqueness in `isLeast_related`. -/
+def related (p : UnificationInstance L α) (x y : L.Term α) : Prop :=
+  letI := (encTerm code).injective.decidableEq
+  (x, y) ∈ identify (nodes p) children p.lhs p.rhs
+
+/-- Forward chaining computes DKM's least c-e relation identifying the roots (p. 42). -/
+theorem isLeast_related (p : UnificationInstance L α) :
+    IsLeast {r | CorrespondenceEquivalence (nodes p) children r ∧ r p.lhs p.rhs}
+      (related code p) := by
+  let _ := (encTerm code).injective.decidableEq
+  exact isLeast_identify (nodes p) children p.lhs p.rhs
 
 variable {code} in
 /-- Every unifier of the roots identifies all pairs in the least c-e relation.
@@ -206,7 +241,7 @@ Using pairs of terms as Horn variables lets both closures reuse
 def solve (p : UnificationInstance L α) : Bool :=
   letI := (encTerm code).injective.decidableEq
   let ns := nodes p
-  let pairs := saturate (identificationRules p ns)
+  let pairs := identify ns children p.lhs p.rhs
   checkHeads code ns pairs &&
     let paths := saturate (pathRules ns pairs)
     ns.all fun x => !paths.contains (x, x)
@@ -251,16 +286,12 @@ theorem computableInPolyTime_solve :
     ComputableInPolyTime (solve code) (encUnificationInstance L α code) encBool := by
   let _ := (encTerm code).injective.decidableEq
   have hc : ComputableInPolyTime code (encSymbol code) encNat := .of_eq fun _ => rfl
-  -- A single `fun_prop` call also works, but repeats the search for the rule generators
-  -- inside the checks below. Give each generator its own bound to reduce elaboration time.
+  -- As for `identify`, prove a separate bound for the path rules so `fun_prop`
+  -- does not repeat the search for their generator inside `solve`.
   let e := encTerm code
   let encPair := encProd e e
   have hs : ComputableInPolyTime saturate (encCNFOver encPair) (encList encPair) :=
     HornSAT.computableInPolyTime_forced
-  have hident : ComputableInPolyTime
-      (fun p : UnificationInstance L α × List (L.Term α) => identificationRules p.1 p.2)
-      (encProd (encUnificationInstance L α code) (encList e)) (encCNFOver encPair) := by
-    fun_prop [identificationRules, transitivity]
   have hpath : ComputableInPolyTime
       (fun p : List (L.Term α) × List (L.Term α × L.Term α) => pathRules p.1 p.2)
       (encProd (encList e) (encList encPair)) (encCNFOver encPair) := by

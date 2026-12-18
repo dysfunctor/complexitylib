@@ -958,7 +958,7 @@ private theorem sim_verifier_bounds {enc : α ↪ List Bool} {A : Set α}
               simDec enc MUnit tPoly.eval (a, List.ofFn c, tr))
             (simGameShape (tPoly.eval (enc a).length) (q (enc a).length)) ≤
             2 ^ tPoly.eval (enc a).length) := by
-  obtain ⟨_, k, Control, hfin, MUnit, cM, dM, hreal⟩ := hV
+  obtain ⟨k, Control, hfin, MUnit, cM, dM, hreal⟩ := hV.exists_halting_polyClock
   let tPoly : Polynomial ℕ := Polynomial.C cM * (Polynomial.X + 1) ^ dM
   have htEval : ∀ n, tPoly.eval n = cM * (n + 1) ^ dM := fun n => by
     simp [tPoly]
@@ -976,8 +976,9 @@ private theorem sim_verifier_bounds {enc : α ↪ List Bool} {A : Set α}
       (OracleComp.interpret
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) oracle)
         (MUnit.runOracle t_n (enc a))).run s := fun S oracle s => by
-    simpa only [t_n, htEval, ProbOracleComp.runWith_eq_run_interpret] using
-      hreal a S oracle s
+    dsimp only [t_n]
+    rw [← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_map, htEval,
+      (hreal a S oracle s).1, ProbOracleComp.runWith_eq_run_interpret]
   have hF : Interaction.IsBounded F (q (enc a).length) t_n :=
     isBounded_coinFamily_of_isQueryBounded MUnit (hq a) hreal_a
   rw [sim_bestCount_eq_value MUnit tPoly.eval a hF]

@@ -140,7 +140,7 @@ theorem prefixQuery_initial_abs_workTapePos_le {Q : Type} {m : ℕ}
   · rw [embed_workTapePos_of_notMem_range _ _ _ _ hi]
     exact (hr i).trans (Int.ofNat_le.mpr (le_max_right _ _))
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace in
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput in
 /-- A workspace certificate for a query on registers and read-only input gives a reusable
 native query routine on the live register values. The selected machine clears its scratch
 tapes and returns both input heads to their entry positions, leaving only the buffered answer.
@@ -148,7 +148,7 @@ The clock is polynomial in the physical input length and the visited work cells 
 theorem exists_prefixQuery_of_inSpace {ρ α β : Type}
     {encR : ρ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : ρ × α → β} {S : ρ × α → ℕ} (live : ρ × α → Prop) (s : ℕ)
-    (h : ComputableInSpace f (encProd encR encA) encB S)
+    (h : ComputableInSpaceWithOutput f (encProd encR encA) encB S)
     (hctx : CoversContext encR encA S)
     (hbudget : ∀ p, live p → S p ≤ s * (Nat.log2 (encA p.2).length + 1)) :
     ∃ (k : ℕ) (Q : Type) (_ : Finite Q) (tm : MultiTapeTM (k + 1) Bool Q) (C d W : ℕ),
@@ -316,7 +316,7 @@ It reads the physical input directly, preserves the existing stack and output, a
 the encoded result on its last tape with every work head rewound and the other tapes blank. -/
 theorem exists_logspaceWordWriter {A B Stack : Type}
     {encA : A ↪ List Bool} {encB : B ↪ List Bool} {f : A → B}
-    (hf : ComputableInSpace f encA encB (fun a => (encA a).length.log2)) :
+    (hf : ComputableInSpaceWithOutput f encA encB (fun a => (encA a).length.log2)) :
     ∃ (scratch : ℕ) (Q : Type) (writer : CountingAuxPDA (scratch + 1) Bool Stack Q)
       (clock : ℕ → ℕ) (spaceFactor : ℕ),
       Finite Q ∧ Cslib.PolynomiallyBounded clock ∧

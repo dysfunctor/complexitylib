@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Repeat
+public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.PMFSwap
 
@@ -40,6 +41,8 @@ law of the result; here every attempt is run and the bound is on the advantage a
 
 ## Main results
 
+* `Cslib.Crypto.closeTo_mixWith_right`: mixing in `p` with probability `ch true` stays within
+  statistical distance `ch true` of `q`.
 * `Cslib.Crypto.Game.advantage_mixWith`: mixing in `g2` with probability `ch false` scales the
   advantage against `g1` by `ch false`.
 * `Cslib.Crypto.eval_firstSuccess_replicate_succ`: one more attempt mixes the law of `μ` with the
@@ -68,6 +71,19 @@ theorem bind_mixWith {α β : Type*} (ch : PMF Bool) (p q : PMF α) (f : α → 
   simp only [mixWith, PMF.bind_bind]
   congr 1 with b : 1
   cases b <;> rfl
+
+/-- Mixing in `p` with probability `ch true` stays within statistical distance `ch true` of
+`q`. -/
+theorem closeTo_mixWith_right {α : Type*} (ch : PMF Bool) (p q : PMF α) :
+    Probability.CloseTo (mixWith ch p q) q (ch true) := by
+  refine Probability.CloseTo.of_one_sub_mul_le fun a => ?_
+  have hfalse : ch false = 1 - ch true :=
+    ENNReal.eq_sub_of_add_eq (ch.apply_ne_top true)
+      (by simpa [tsum_bool, add_comm] using ch.tsum_coe)
+  rw [mixWith, PMF.bind_apply, tsum_bool]
+  simp only [↓reduceIte, Bool.false_eq_true]
+  rw [← hfalse]
+  exact le_self_add
 
 /-- Keep the output `out` when an independent coin `ch` shows `true`, and fail otherwise. -/
 noncomputable def tagWith {β : Type*} (ch : PMF Bool) (out : β) : PMF (Option β) :=

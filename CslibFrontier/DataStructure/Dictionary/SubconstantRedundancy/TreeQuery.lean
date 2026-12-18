@@ -46,6 +46,7 @@ namespace Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Finset
+open scoped StorageTable TreeSchedule TreeSchedule.SeedAssignment
 
 namespace TreeSchedule.TreeState
 
@@ -101,13 +102,12 @@ theorem nodeQuery_match_iff
     rw [← hq_y]
     by_cases hqx : st.seeds.quotAt ℓ h1 hℓ y == st.seeds.quotAt ℓ h1 hℓ x
     · obtain rfl : y = x := (st.seeds.levelCoordEquiv ℓ h1 hℓ).injective <|
-        LevelCoord.ext (by rw [st.seeds.levelCoordEquiv_node, st.seeds.levelCoordEquiv_node, hny])
-          hid_eq (eq_of_beq hqx)
-      rw [ite_eq_left hqx, ite_eq_left hsl_y, hvy]
+        LevelCoord.ext (by grind) hid_eq (eq_of_beq hqx)
+      simp [hsl_y, hvy]
     · have hsl_ne : storeLvl x ≠ ℓ := fun hsl => hqx <| by
         rw [st.seeds.injOn_idAt_activeAt hwf.goodSeeds h1 hℓ _ hy_act
           (SeedAssignment.mem_activeAt_iff.mpr ⟨hx_in hsl, rfl⟩) hid_eq, beq_self_eq_true]
-      rw [ite_eq_right hqx, ite_eq_right hsl_ne]
+      simp [hqx, hsl_ne]
 
 /-- **Internal query correctness**: `st.rawQuery scheme x = d x` for every `x : Fin P.paddedUniv`
 (both active and absent, `Section 5.3` & `Footnote 10`, PDF p. 30 / printed p. 29). -/
@@ -128,8 +128,7 @@ theorem rawQuery_eq
         if m ≤ storeLvl x then d x else none := by
     have hm := nodeQuery_match_iff hwf h1 hml x
     simp only [SeedAssignment.idAt, SeedAssignment.quotAt] at hm
-    unfold rawQueryLoop
-    rw [st.seeds.levelCoordEquiv_node h1 hml x]
+    rw [rawQueryLoop, st.seeds.levelCoordEquiv_node h1 hml x]
     simp only [hrec]
     rcases hq : st.nodeQuery scheme m h1 hml (st.seeds.nodeAt m hml x)
         (st.seeds.levelCoordEquiv m h1 hml x).id with _ | ⟨q, v⟩ <;>
@@ -150,7 +149,7 @@ theorem rawQuery_eq
   by_cases hxin : x ∈ P.paddedDom d
   · rw [ite_eq_left (hwf.storeLvl_bounds x hxin).1]
   · rw [ite_eq_right (by rw [hwf.storeLvl_outside x hxin]; omega)]
-    exact (Option.not_isSome_iff_eq_none.mp (mt (P.mem_paddedDom_iff d x).mpr hxin)).symm
+    exact (Option.not_isSome_iff_eq_none.mp (by grind)).symm
 
 /-- Deterministic external dictionary lookup `u : Fin P.univ → Option ℕ` (`Section 5.3`). -/
 noncomputable def query
@@ -254,6 +253,7 @@ private theorem overwriteAtNode_cases
       exacts [Or.inr (Or.inr (Or.inr ⟨rfl, (st.leaves uL).overwrite scheme k qv,
         rfl, rfl, LeafNode.dom_overwrite scheme (st.leaves uL) k qv, rfl⟩)), Or.inl rfl]
 
+@[simp]
 theorem seeds_overwriteAtNode
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) {L : ℕ} (h1L : 1 ≤ L) (hLL : L ≤ P.depth)
@@ -266,6 +266,7 @@ theorem seeds_overwriteAtNode
   · exact st.seeds_updateInner_of_seed_eq h2 hlt _ _ hs
   · exact st.seeds_updateLeaf_of_seed_eq _ _ hs
 
+@[simp]
 theorem sentCount_overwriteAtNode
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) {L : ℕ} (h1L : 1 ≤ L) (hLL : L ≤ P.depth)
@@ -275,6 +276,7 @@ theorem sentCount_overwriteAtNode
   rcases st.overwriteAtNode_cases scheme h1L hLL uL k qv with
     h | ⟨_, _, _, _, h⟩ | ⟨_, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, h⟩ <;> rw [h] <;> rfl
 
+@[simp]
 theorem nodeDom_overwriteAtNode
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) {L : ℕ} (h1L : 1 ≤ L) (hLL : L ≤ P.depth)
@@ -288,7 +290,7 @@ theorem nodeDom_overwriteAtNode
     rcases st.overwriteAtNode_cases scheme h1L hLL u k qv with
       h | ⟨rfl, nd, _, htm, h⟩ | ⟨h2, hlt, nd, _, _, htm, h⟩ | ⟨rfl, ln, _, _, hdom, h⟩ <;> rw [h]
     · simp [updateRoot, htm]
-    · simp [nodeDom_inner _ h1 h2 hlt hℓ, updateInner, htm]
+    · simp [nodeDom_inner _ h1 h2 hlt hℓ, htm]
     · simp [updateLeaf, hdom]
   · push Not at hsame
     rcases st.overwriteAtNode_cases scheme h1L hLL uL k qv with
@@ -297,6 +299,7 @@ theorem nodeDom_overwriteAtNode
     · exact st.nodeDom_updateInner_other h2 hlt uL nd h1 hℓ u hsame
     · exact st.nodeDom_updateLeaf_other uL ln h1 hℓ u hsame
 
+@[simp]
 theorem nodeWait_overwriteAtNode
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) {L : ℕ} (h1L : 1 ≤ L) (hLL : L ≤ P.depth)
@@ -310,7 +313,7 @@ theorem nodeWait_overwriteAtNode
   · simp
   · by_cases hsame : ∃ h_eq : ℓ = L, h_eq ▸ u = uL
     · obtain ⟨rfl, rfl⟩ := hsame
-      simp [nodeWait_inner _ h2 hlt hℓ, updateInner, hw]
+      simp [nodeWait_inner _ h2 hlt hℓ, hw]
     · exact st.nodeWait_updateInner_other h2L hlt uL nd h2 hℓ u (not_exists.mp hsame)
   · by_cases hsame : ∃ h_eq : ℓ = P.depth, h_eq ▸ u = uL
     · obtain ⟨rfl, rfl⟩ := hsame
@@ -325,20 +328,16 @@ theorem nodeQuery_overwriteAtNode_same
     (st.overwriteAtNode scheme L h1L hLL uL k qv).nodeQuery scheme L h1L hLL uL k' =
       Function.update (st.nodeQuery scheme L h1L hLL uL) k (some qv) k' := by
   dsimp only [overwriteAtNode]
-  by_cases hL1 : L = 1
-  · subst hL1
-    rw [nodeDom_one] at hk
-    simp [overwriteRootAt, hk, updateRoot, nodeQuery_one,
-      funext (nodeQuery_one scheme st h1L hLL uL)]
-  · by_cases hLlt : L < P.depth
-    · have h2 : 2 ≤ L := by omega
-      rw [nodeDom_inner st h1L h2 hLlt hLL] at hk
-      simp [hL1, hLlt, overwriteInnerAt, hk, updateInner, nodeQuery_inner _ _ h1L h2 hLlt hLL,
-        funext (nodeQuery_inner scheme st h1L h2 hLlt hLL uL)]
-    · obtain rfl : L = P.depth := by omega
-      rw [nodeDom_depth] at hk
-      simp [hL1, overwriteLeafAt, hk, updateLeaf, nodeQuery_depth,
-        funext (nodeQuery_depth scheme st h1L hLL uL)]
+  rcases eq_or_ne L 1 with rfl | hL1
+  · rw [nodeDom_one] at hk
+    simp [overwriteRootAt, hk, updateRoot, funext (nodeQuery_one scheme st h1L hLL uL)]
+  rcases lt_or_eq_of_le hLL with hLlt | rfl
+  · have h2 : 2 ≤ L := by omega
+    rw [nodeDom_inner st h1L h2 hLlt hLL] at hk
+    simp [hL1, hLlt, overwriteInnerAt, hk, nodeQuery_inner _ _ h1L h2 hLlt hLL,
+      funext (nodeQuery_inner scheme st h1L h2 hLlt hLL uL)]
+  · rw [nodeDom_depth] at hk
+    simp [hL1, overwriteLeafAt, hk, updateLeaf, funext (nodeQuery_depth scheme st h1L hLL uL)]
 
 theorem nodeQuery_overwriteAtNode_other
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
@@ -394,12 +393,10 @@ private theorem rawOverwriteLoop_preserves
   | h ℓ ih =>
     have next (hlt : ℓ < P.depth) :=
       ih (ℓ + 1) (show P.depth - (ℓ + 1) < P.depth - ℓ by omega) (by omega) hlt
-    unfold rawOverwriteLoop
+    rw [rawOverwriteLoop]
     split
     · split_ifs with _ hlt
-      · exact ⟨st.sentCount_overwriteAtNode scheme h1 hℓ _ _ _,
-          st.seeds_overwriteAtNode scheme h1 hℓ _ _ _,
-          fun h2 hj u => st.nodeWait_overwriteAtNode scheme h1 hℓ _ _ _ h2 hj u⟩
+      · exact ⟨by simp, by simp, fun h2 hj u => by simp⟩
       · exact next hlt _
       · exact ⟨rfl, rfl, fun _ _ _ => rfl⟩
     · split_ifs with hlt
@@ -421,6 +418,7 @@ theorem seeds_rawOverwrite
     (Nat.one_le_of_lt P.two_le_depth) _).2.1
 
 /-- Overwriting a key leaves every waiting list unchanged. -/
+@[simp]
 theorem nodeWait_rawOverwrite
     (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
     (st : P.TreeState) (x : Fin P.paddedUniv) (v_new : Fin P.valBound)
@@ -458,18 +456,16 @@ theorem wellFormedPadded_rawOverwrite
         obtain rfl : m = L := by omega
         have hcoord : st.seeds.levelCoordEquiv L h1 (hmL.trans hhi_x) x = ⟨uL, idL, qL⟩ :=
           TreeSchedule.LevelCoord.ext (st.seeds.levelCoordEquiv_node h1 hhi_x x) rfl rfl
-        unfold rawOverwriteLoop
+        rw [rawOverwriteLoop]
         simp [hcoord, idL, qL, hwf.query_eq_of_storeLvl L h1 hhi_x uL x vx hvx rfl rfl, st_target]
       | succ k ih =>
         intro m hsum h1 hmL
         have hm_lt_d : m < P.depth := by omega
-        have hne_m : storeLvl x ≠ m := by omega
         have hnm := nodeQuery_match_iff hwf h1 (hmL.trans hhi_x) x
-        rw [ite_eq_right hne_m] at hnm
+        rw [ite_eq_right (by omega : storeLvl x ≠ m)] at hnm
         simp only [SeedAssignment.idAt, SeedAssignment.quotAt] at hnm
         have hih := ih (m + 1) (by omega) (by omega) (by omega)
-        unfold rawOverwriteLoop
-        rw [st.seeds.levelCoordEquiv_node h1 _ x]
+        rw [rawOverwriteLoop, st.seeds.levelCoordEquiv_node h1 _ x]
         simp only [dite_eq_left hm_lt_d, ← Equiv.trans_apply,
           ← st.seeds.levelCoordEquiv_succ h1 hm_lt_d, hih]
         rcases hqm : st.nodeQuery scheme m h1 (hmL.trans hhi_x)
@@ -481,46 +477,38 @@ theorem wellFormedPadded_rawOverwrite
     simpa only [rawOverwrite, ← st.seeds.levelCoordEquiv_one] using
       hgen (L - 1) 1 (by omega) le_rfl hlo_x
   rw [heq_target]
-  have hseeds := st.seeds_overwriteAtNode scheme hlo_x hhi_x uL idL (qL, v_new)
-  have hdom := fun {ℓ} => st.nodeDom_overwriteAtNode (ℓ := ℓ) scheme hlo_x hhi_x uL idL (qL, v_new)
-  have hwait := fun {ℓ} =>
-    st.nodeWait_overwriteAtNode (ℓ := ℓ) scheme hlo_x hhi_x uL idL (qL, v_new)
-  dsimp only [st_target] at hseeds ⊢
   refine
-    { goodSeeds := by simpa only [hseeds, hdom_upd] using hwf.goodSeeds
-      storeLvl_bounds := by simpa only [hdom_upd] using hwf.storeLvl_bounds
-      storeLvl_outside := by simpa only [hdom_upd] using hwf.storeLvl_outside
-      dom_eq := fun ℓ h1' hℓ' u => by
-        simpa only [hdom h1' hℓ' u, hseeds, hdom_upd] using hwf.dom_eq ℓ h1' hℓ' u
+    { goodSeeds := by simpa [st_target, hdom_upd] using hwf.goodSeeds
+      storeLvl_bounds := by simpa [hdom_upd] using hwf.storeLvl_bounds
+      storeLvl_outside := by simpa [hdom_upd] using hwf.storeLvl_outside
+      dom_eq := fun ℓ h1' hℓ' u => by simpa [st_target, hdom_upd] using hwf.dom_eq ℓ h1' hℓ' u
       query_eq_of_storeLvl := fun ℓ h1' hℓ' u y vy hdy hny hsly => ?_
       inner_full := fun ℓ h2' hlt' u => by
-        simpa only [nodeDom_inner _ (Nat.one_le_of_lt h2') h2' hlt' hlt'.le,
-          hwf.inner_full ℓ h2' hlt' u] using
-          congrArg Finset.card (hdom (Nat.one_le_of_lt h2') hlt'.le u)
+        rw [← nodeDom_inner _ (by omega) h2' hlt' hlt'.le, nodeDom_overwriteAtNode,
+          nodeDom_inner _ (by omega) h2' hlt' hlt'.le]
+        exact hwf.inner_full ℓ h2' hlt' u
       wait_dom_eq := fun ℓ h2' hℓ' u => by
-        simpa only [hwait h2' hℓ' u, hseeds, hdom_upd] using hwf.wait_dom_eq ℓ h2' hℓ' u
+        simpa [st_target, hdom_upd] using hwf.wait_dom_eq ℓ h2' hℓ' u
       wait_lookup_eq := fun ℓ h2' hℓ' u y hy hsly => by
-        rw [hseeds, hdom_upd] at hy
-        simpa only [hwait h2' hℓ' u, hseeds] using hwf.wait_lookup_eq ℓ h2' hℓ' u y hy hsly }
-  rw [hseeds] at hny ⊢
+        simp only [st_target, seeds_overwriteAtNode, hdom_upd] at hy
+        simpa [st_target] using hwf.wait_lookup_eq ℓ h2' hℓ' u y hy hsly }
+  simp only [st_target, seeds_overwriteAtNode] at hny ⊢
   rcases eq_or_ne y x with rfl | hyx
   · rw [Function.update_self, Option.some.injEq] at hdy
     obtain rfl : ℓ = L := hsly.symm
     subst hdy hny
     rw [st.nodeQuery_overwriteAtNode_same _ _ _ _ _ _ _ hmemL, Function.update_self]
   · rw [Function.update_of_ne hyx] at hdy
-    have hy_in : y ∈ P.paddedDom d := (P.mem_paddedDom_iff d y).mpr (by simp [hdy])
     have hy_old := hwf.query_eq_of_storeLvl ℓ h1' hℓ' u y vy hdy hny hsly
     by_cases hsame : ∃ h_eq : ℓ = L, h_eq ▸ u = uL
     · obtain ⟨rfl, rfl⟩ := hsame
-      rw [st.nodeQuery_overwriteAtNode_same _ _ _ _ _ _ _ hmemL]
-      have hid_ne : st.seeds.idAt L h1' hℓ' y ≠ idL := fun h =>
-        hyx (st.seeds.injOn_idAt_activeAt hwf.goodSeeds hlo_x hhi_x uL
-          (SeedAssignment.mem_activeAt_iff.mpr ⟨hy_in, hny⟩)
-          (SeedAssignment.mem_activeAt_iff.mpr ⟨hx, rfl⟩) h)
-      rw [Function.update_of_ne hid_ne, hy_old]
-    · push Not at hsame
-      rw [st.nodeQuery_overwriteAtNode_other _ _ _ _ _ _ h1' hℓ' u _ hsame, hy_old]
+      have hid_ne : st.seeds.idAt L h1' hℓ' y ≠ idL :=
+        (st.seeds.injOn_idAt_activeAt hwf.goodSeeds hlo_x hhi_x uL).ne
+          (SeedAssignment.mem_activeAt_iff.mpr ⟨by simp [hdy], hny⟩)
+          (SeedAssignment.mem_activeAt_iff.mpr ⟨hx, rfl⟩) hyx
+      rw [st.nodeQuery_overwriteAtNode_same _ _ _ _ _ _ _ hmemL,
+        Function.update_of_ne hid_ne, hy_old]
+    · rw [st.nodeQuery_overwriteAtNode_other _ _ _ _ _ _ h1' hℓ' u _ (not_exists.mp hsame), hy_old]
 
 end TreeSchedule.TreeState
 

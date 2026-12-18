@@ -121,7 +121,7 @@ theorem exists_finitePartitionFunctionCounter (encRel : Rel ↪ List Bool)
     ∃ (count : CSP Rel ℕ → ℕ) (A e b : ℕ),
       (∀ F : CSP Rel ℕ, (∀ c ∈ F, 1 ≤ c.scope.length ∧ c.scope.length ≤ k) →
         count F = F.partitionFunction wt) ∧
-      ComputableInO count (encCSP encRel encNat) encNat
+      ComputableInOWithOutput count (encCSP encRel encNat) encNat
         (fun F => 2 ^ (A * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *
           ((encCSP encRel encNat F).length + 1) ^ e)
         (fun F => ((encCSP encRel encNat F).length + 1) ^ b) := by
@@ -161,7 +161,7 @@ theorem exists_finitePartitionFunctionCounter_boundedDegree (encRel : Rel ↪ Li
     ∃ (count : CSP Rel ℕ → ℕ) (T S : CSP Rel ℕ → ℕ) (e b : ℕ),
       (∀ F : CSP Rel ℕ, (∀ c ∈ F, 1 ≤ c.scope.length ∧ c.scope.length ≤ k) →
         count F = F.partitionFunction wt) ∧
-      ComputableInO count (encCSP encRel encNat) encNat T S ∧
+      ComputableInOWithOutput count (encCSP encRel encNat) encNat T S ∧
       (∀ F, S F = ((encCSP encRel encNat F).length + 1) ^ b) ∧
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ F : CSP Rel ℕ, (∀ v, F.vars.count v ≤ Δ) →
         T F ≤ 2 ^ (A * (F.numVars + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *
@@ -182,7 +182,7 @@ theorem exists_finitePartitionFunctionCounter_of_finite [Finite Rel] (encRel : R
     ∃ (count : CSP Rel ℕ → ℕ) (T S : CSP Rel ℕ → ℕ) (e b : ℕ),
       (∀ F : CSP Rel ℕ, (∀ c ∈ F, 1 ≤ c.scope.length ∧ c.scope.length ≤ k) →
         count F = F.partitionFunction wt) ∧
-      ComputableInO count (encCSP encRel encNat) encNat T S ∧
+      ComputableInOWithOutput count (encCSP encRel encNat) encNat T S ∧
       (∀ F, S F = ((encCSP encRel encNat F).length + 1) ^ b) ∧
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ F : CSP Rel ℕ, (∀ v, F.vars.count v ≤ Δ) →
         T F ≤ 2 ^ (A * (F.numVars + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *
@@ -337,7 +337,7 @@ before `Δ`; only `A` depends on `Δ`. -/
 theorem exists_properColoringCounter (q : ℕ) :
     ∃ (count : Graph → ℕ) (T S : Graph → ℕ) (e b : ℕ),
       (∀ G : Graph, count G = Nat.card (G.induced.Coloring (Fin q))) ∧
-      ComputableInO count encGraph encNat T S ∧
+      ComputableInOWithOutput count encGraph encNat T S ∧
       (∀ G, S G = ((encGraph G).length + 1) ^ b) ∧
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ G : Graph, (∀ v, Nat.card (G.induced.neighborSet v) ≤ Δ) →
         T G ≤ 2 ^ (A * (G.vertices.toFinset.card + 1) /

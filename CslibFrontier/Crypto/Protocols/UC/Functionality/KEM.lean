@@ -25,7 +25,7 @@ invariants, honest encapsulation/decapsulation agreement, key-uniformity and sin
 reply independence theorems across all four static corruption sets `C : Finset (Fin 2)`.
 
 Binary `WordPort` codecs and strict-PPT certificates are intentionally kept out of this core
-specification (#6043), and KEM–DEM hybrid PKE / IND-CCA KEM realizations are tracked in #8377.
+specification (#11047), and KEM–DEM hybrid PKE / IND-CCA KEM realizations are tracked in #8377.
 
 ```text
 +-------------------------------------------------------------------------+

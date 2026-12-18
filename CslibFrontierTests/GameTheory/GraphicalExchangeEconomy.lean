@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.GameTheory.Graphical.ExchangeEconomy
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!

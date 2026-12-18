@@ -32,13 +32,16 @@ is independent of the callback.
   terms of the list length and maximum encoded image length.
 * `Turing.MultiTapeTM.ComputableInPolyTime.exists_symmetric_computableInO`: a single polynomial
   in the encoded input length bounds both time and workspace.
-* `Turing.MultiTapeTM.ComputableInO.exists_map_queries_bound`: separate callback time,
+* `Turing.MultiTapeTM.ComputableInOWithOutput.exists_map_queries_bound`: separate callback time,
   workspace and answer sizes on polynomial-time prepared queries.
-* `Turing.MultiTapeTM.ComputableInO.exists_mapRange`: map a `ComputableInO` callback with
+* `Turing.MultiTapeTM.ComputableInOWithOutput.exists_mapRange`: map a `ComputableInOWithOutput`
+  callback with
   `PolyBounded` workspace and uniform per-index time bound over `List.range (m x)`.
-* `Turing.MultiTapeTM.ComputableInO.polynomial_queries`: polynomially many queries preserve a
+* `Turing.MultiTapeTM.ComputableInOWithOutput.polynomial_queries`: polynomially many queries
+  preserve a
   common running-time factor and polynomial workspace.
-* `Turing.MultiTapeTM.ComputableInO.polynomial_postprocessing`: polynomial postprocessing has
+* `Turing.MultiTapeTM.ComputableInOWithOutput.polynomial_postprocessing`: polynomial postprocessing
+  has
   the same preservation property when the producer uses polynomial space.
 -/
 
@@ -64,7 +67,7 @@ theorem ComputableInPolyTime.exists_symmetric_computableInO {α β : Type*}
     {f : α → β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
     (h : ComputableInPolyTime f encIn encOut) :
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧
-      ComputableInO f encIn encOut
+      ComputableInOWithOutput f encIn encOut
         (fun a => P (encIn a).length) (fun a => P (encIn a).length) := by
   obtain ⟨T, S, hT, hS, hcomp⟩ := h.exists_computableInO
   obtain ⟨c, d, hcd⟩ := (hT.add hS).exists_le
@@ -73,7 +76,7 @@ theorem ComputableInPolyTime.exists_symmetric_computableInO {α β : Type*}
     hcomp.mono_le (fun a => (Nat.le_add_right _ _).trans (hcd a))
       (fun a => (Nat.le_add_left _ _).trans (hcd a))⟩
 
-namespace ComputableInO
+namespace ComputableInOWithOutput
 
 variable {α β γ : Type} {ei : α ↪ List Bool} {eq : β ↪ List Bool} {eo : γ ↪ List Bool}
 
@@ -81,10 +84,10 @@ variable {α β γ : Type} {ei : α ↪ List Bool} {eq : β ↪ List Bool} {eo :
 length `n` of the encoded input, runs within time `O(T x * (n + 1) ^ d)` and space
 `O((n + 1) ^ d)` for some `d`. -/
 private theorem exists_of_common_factor {f : α → γ} {Tm Sm T U V : α → ℕ}
-    (h : ComputableInO f ei eo Tm Sm) (htime : ∀ x, Tm x ≤ T x * U x)
+    (h : ComputableInOWithOutput f ei eo Tm Sm) (htime : ∀ x, Tm x ≤ T x * U x)
     (hspace : ∀ x, Sm x ≤ V x) (hU : PolyBounded (fun x => (ei x).length) U)
     (hV : PolyBounded (fun x => (ei x).length) V) :
-    ∃ d : ℕ, ComputableInO f ei eo (fun x => T x * ((ei x).length + 1) ^ d)
+    ∃ d : ℕ, ComputableInOWithOutput f ei eo (fun x => T x * ((ei x).length + 1) ^ d)
       (fun x => ((ei x).length + 1) ^ d) := by
   obtain ⟨k, d, hk⟩ := (hU.add hV).exists_le
   refine ⟨d, h.mono k (fun x => ?_) (fun x => ?_)⟩
@@ -102,12 +105,12 @@ that the preparer actually produces incur these costs. -/
 theorem exists_map_queries_bound {queries : α → List β}
     (hq : ComputableInPolyTime queries ei (encList eq)) :
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧
-      ∀ (answer : β → γ) (T S : β → ℕ), ComputableInO answer eq eo T S →
+      ∀ (answer : β → γ) (T S : β → ℕ), ComputableInOWithOutput answer eq eo T S →
       ∀ R Q L : α → ℕ,
       (∀ x, ∀ q ∈ queries x, T q ≤ R x) →
       (∀ x, ∀ q ∈ queries x, S q ≤ Q x) →
       (∀ x, ∀ q ∈ queries x, (eo (answer q)).length ≤ L x) →
-      ComputableInO (fun x => (queries x).map answer) ei (encList eo)
+      ComputableInOWithOutput (fun x => (queries x).map answer) ei (encList eo)
         (fun x => P (ei x).length + ((queries x).length + 1) *
           (R x + (queries x).length * (L x + 1)))
         (fun x => P (ei x).length + Q x + (queries x).length * (L x + 1)) := by
@@ -121,8 +124,8 @@ theorem exists_map_queries_bound {queries : α → List β}
     dsimp only [overhead]; growth_poly).exists_le
   refine ⟨fun n => c * (n + 1) ^ d, by fun_prop, ?_⟩
   intro answer T S ha R Q L ht hs hl
-  have hid := ComputableInO.of_eq (f := id) (encIn := ei) (encMid := ei) (fun _ => rfl)
-  have hmap := (ha.comp (ComputableInO.snd ei eq)).mapWith hid hprep
+  have hid := ComputableInOWithOutput.of_eq (f := id) (encIn := ei) (encMid := ei) (fun _ => rfl)
+  have hmap := (ha.comp (ComputableInOWithOutput.snd ei eq)).mapWith hid hprep
   have hmax {V : β → ℕ} {M : α → ℕ} (h : ∀ x, ∀ q ∈ queries x, V q ≤ M x) (x : α) :
       listMax (fun q => (encProd ei eq (x, q)).length + V q) (queries x) ≤
         2 * size x + bytes x + 1 + M x := by
@@ -151,17 +154,18 @@ theorem exists_map_queries_bound {queries : α → List β}
     dsimp only [overhead, size, bytes, Function.comp_apply, id_eq] at *
     nlinarith
 
-/-- Mapping a `ComputableInO` function with `PolyBounded` workspace and uniform per-index time
+/-- Mapping a `ComputableInOWithOutput` function with `PolyBounded` workspace and uniform per-index
+time
 bound `R x` over `List.range (m x)` runs in `(m x + 1) * (R x + P x)` time and `P x` workspace
 for a `PolyBounded` overhead `P`. -/
 theorem exists_mapRange {ι γ δ : Type} {encIn : ι ↪ List Bool}
     {encC : γ ↪ List Bool} {encB : δ ↪ List Bool} {m : ι → ℕ} {ctx : ι → γ} {f : γ × ℕ → δ}
     (hm : ComputableInPolyTime m encIn encUnary) (hctx : ComputableInPolyTime ctx encIn encC)
     {Tf Sf : γ × ℕ → ℕ} (hSf : PolyBounded (fun p => (encProd encC encUnary p).length) Sf)
-    (hcf : ComputableInO f (encProd encC encUnary) encB Tf Sf)
+    (hcf : ComputableInOWithOutput f (encProd encC encUnary) encB Tf Sf)
     (R : ι → ℕ) (hR : ∀ x, ∀ i < m x, Tf (ctx x, i) ≤ R x) :
     ∃ P : ι → ℕ, PolyBounded (fun x => (encIn x).length) P ∧
-      ComputableInO (fun x => (List.range (m x)).map fun i => f (ctx x, i))
+      ComputableInOWithOutput (fun x => (List.range (m x)).map fun i => f (ctx x, i))
         encIn (encList encB) (fun x => (m x + 1) * (R x + P x)) P := by
   let queries (x : ι) : List (γ × ℕ) := (List.range (m x)).map fun i => (ctx x, i)
   have hq : ComputableInPolyTime queries encIn (encList (encProd encC encUnary)) :=
@@ -205,11 +209,11 @@ theorem exists_mapRange {ι γ δ : Type} {encIn : ι ↪ List Bool}
 The constants `e`, `b`, and the resulting `d` are fixed before the input `x`. -/
 theorem polynomial_queries {answer : α × β → γ} {queries : α → List β}
     {T : α → ℕ} {e b : ℕ}
-    (ha : ComputableInO answer (encProd ei eq) eo
+    (ha : ComputableInOWithOutput answer (encProd ei eq) eo
       (fun p => T p.1 * ((encProd ei eq p).length + 1) ^ e)
       (fun p => ((encProd ei eq p).length + 1) ^ b))
     (hq : ComputableInPolyTime queries ei (encList eq)) (hT : ∀ x, 1 ≤ T x) :
-    ∃ d : ℕ, ComputableInO (fun x => (queries x).map fun q => answer (x, q))
+    ∃ d : ℕ, ComputableInOWithOutput (fun x => (queries x).map fun q => answer (x, q))
       ei (encList eo) (fun x => T x * ((ei x).length + 1) ^ d)
       (fun x => ((ei x).length + 1) ^ d) := by
   obtain ⟨Tq, Sq, hTq, hSq, hcq⟩ := hq.exists_computableInO
@@ -236,7 +240,7 @@ theorem polynomial_queries {answer : α × β → γ} {queries : α → List β}
     (Q x + 1) * (L x + Q x + O x + B x ^ e)
   let V := fun x => L x + L x + Sq x + L x + Q x + O x + B x ^ b
   have hmap := ha.mapWith
-    (ComputableInO.of_eq (encIn := ei) (encMid := ei) fun _ => rfl) hcq
+    (ComputableInOWithOutput.of_eq (encIn := ei) (encMid := ei) fun _ => rfl) hcq
   refine exists_of_common_factor hmap (U := U) (V := V) (fun x => ?_) (fun x => ?_)
     (by growth_poly) (by growth_poly)
   · have hmax : listMax (fun q => T x * ((encProd ei eq (x, q)).length + 1) ^ e)
@@ -266,10 +270,10 @@ theorem polynomial_queries {answer : α × β → γ} {queries : α → List β}
 /-- Polynomial postprocessing of a polynomial-space result preserves the common time factor.
 The producer itself need not run in polynomial time. -/
 theorem polynomial_postprocessing {f : α → β} {g : β → γ} {T : α → ℕ} {e b : ℕ}
-    (hf : ComputableInO f ei eq (fun x => T x * ((ei x).length + 1) ^ e)
+    (hf : ComputableInOWithOutput f ei eq (fun x => T x * ((ei x).length + 1) ^ e)
       (fun x => ((ei x).length + 1) ^ b))
     (hg : ComputableInPolyTime g eq eo) (hT : ∀ x, 1 ≤ T x) :
-    ∃ d : ℕ, ComputableInO (g ∘ f) ei eo (fun x => T x * ((ei x).length + 1) ^ d)
+    ∃ d : ℕ, ComputableInOWithOutput (g ∘ f) ei eo (fun x => T x * ((ei x).length + 1) ^ d)
       (fun x => ((ei x).length + 1) ^ d) := by
   obtain ⟨Tg, Sg, hTg, hSg, hcg⟩ := hg.exists_computableInO
   let L := fun x => (ei x).length
@@ -282,6 +286,6 @@ theorem polynomial_postprocessing {f : α → β} {g : β → γ} {T : α → �
   rw [Nat.mul_add]
   exact Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (hT x)) _
 
-end ComputableInO
+end ComputableInOWithOutput
 
 end Turing.MultiTapeTM

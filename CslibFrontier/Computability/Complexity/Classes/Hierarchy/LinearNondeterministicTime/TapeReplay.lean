@@ -43,9 +43,11 @@ single-tape operations in linear time with zero `log T` factor:
 
 ## Main results
 
-* `Cslib.Complexity.LinearNTIME.simWorkTape_inO`: linear-time `ComputableInO` certificate for
+* `Cslib.Complexity.LinearNTIME.simWorkTape_inO`: linear-time `ComputableInOWithOutput` certificate
+  for
   work-tape replay.
-* `Cslib.Complexity.LinearNTIME.simInTape_inO`: linear-time `ComputableInO` certificate for
+* `Cslib.Complexity.LinearNTIME.simInTape_inO`: linear-time `ComputableInOWithOutput` certificate
+  for
   input-tape replay.
 
 ## Implementation notes
@@ -366,7 +368,7 @@ private lemma seg_workTapeCheck (w : List Bool) :
 /-- Replaying a work-tape `WorkOp` stream from a blank tape is computable in linear time and
 space `O(|ops|)`. -/
 lemma simWorkTape_inO :
-    ComputableInO (fun ops : List WorkOp => simWorkTape ops (fun _ => none) 0)
+    ComputableInOWithOutput (fun ops : List WorkOp => simWorkTape ops (fun _ => none) 0)
       (encList encWorkOp) encBool
       (fun ops => (encList encWorkOp ops).length) (fun ops => (encList encWorkOp ops).length) := by
   let encFlat : List WorkOp ↪ List Bool := encFlatList encWorkOp 6 (by decide) encWorkOpFun_len
@@ -406,9 +408,10 @@ lemma simWorkTape_inO :
       simp only [Int.card_Icc]
       omega
   -- Phase 2: compose with the linear-time frame-stripping transducer.
-  have hflat_inO : ComputableInO (fun ops : List WorkOp => simWorkTape ops (fun _ => none) 0)
+  have hflat_inO :
+    ComputableInOWithOutput (fun ops : List WorkOp => simWorkTape ops (fun _ => none) 0)
       encFlat encBool (fun ops => (encFlat ops).length) (fun ops => (encFlat ops).length) :=
-    ComputableInO.of_bounds hrun 2
+    ComputableInOWithOutput.of_bounds hrun 2
       (fun ops => by
         rw [hflat_len]
         omega)
@@ -418,7 +421,7 @@ lemma simWorkTape_inO :
       (fun _ => by
         simp only [encBool_apply, List.length_singleton]
         omega)
-  have hconv : ComputableInO id (encList encWorkOp) encFlat
+  have hconv : ComputableInOWithOutput id (encList encWorkOp) encFlat
       (fun ops => (encList encWorkOp ops).length) (fun ops => (encList encWorkOp ops).length) :=
     (stripFrames_inO encWorkOp).of_enc_eq fun _ => rfl
   exact (hflat_inO.comp_linear hconv).mono 2
@@ -945,7 +948,7 @@ private lemma seg_inReplay (raw w : List Bool) :
 /-- Replaying an input-tape `InOp` stream against a raw input word `raw` is computable in linear
 time and space `O(|raw| + |ops|)`. -/
 lemma simInTape_inO :
-    ComputableInO (fun p : List Bool × List InOp => simInTape p.1 p.2 1)
+    ComputableInOWithOutput (fun p : List Bool × List InOp => simInTape p.1 p.2 1)
       (encProd encBits (encList encInOp)) encBool
       (fun p => (encProd encBits (encList encInOp) p).length)
       (fun p => (encProd encBits (encList encInOp) p).length) := by
@@ -1006,20 +1009,21 @@ lemma simInTape_inO :
       · simp only [inTapeCells, Int.card_Icc]
         omega
   -- Phase 2: compose with linear-time frame stripping on the second component.
-  have hflat_inO : ComputableInO (fun p : List Bool × List InOp => simInTape p.1 p.2 1)
+  have hflat_inO : ComputableInOWithOutput (fun p : List Bool × List InOp => simInTape p.1 p.2 1)
       (encProd encBits encFlatIn) encBool
       (fun p => (encProd encBits encFlatIn p).length)
       (fun p => (encProd encBits encFlatIn p).length) :=
-    ComputableInO.of_bounds hrun 8
+    ComputableInOWithOutput.of_bounds hrun 8
       (fun p => by enc_len [hflat_len])
       (fun p => by enc_len [hflat_len])
       (fun _ => by enc_len)
-  have hconv : ComputableInO id (encProd encBits (encList encInOp)) (encProd encBits encFlatIn)
+  have hconv :
+    ComputableInOWithOutput id (encProd encBits (encList encInOp)) (encProd encBits encFlatIn)
       (fun p => (encProd encBits (encList encInOp) p).length)
       (fun p => (encProd encBits (encList encInOp) p).length) :=
-    (((ComputableInO.fst encBits (encList encInOp)).prod
+    (((ComputableInOWithOutput.fst encBits (encList encInOp)).prod
       (((stripFrames_inO encInOp).of_enc_eq (encC := encFlatIn) fun _ => rfl).comp_linear
-        (ComputableInO.snd encBits (encList encInOp)))).mono 4
+        (ComputableInOWithOutput.snd encBits (encList encInOp)))).mono 4
       (fun _ => by omega) (fun _ => by omega)).of_enc_eq fun _ => rfl
   exact (hflat_inO.comp_linear hconv).mono 2 (fun _ => by omega) (fun _ => by omega)
 

@@ -17,7 +17,7 @@ The layout hypothesis `Cslib.Circuits.Frontier.LayoutBound` is stated for connec
 disconnected graph is laid out one connected component after another, each component by the
 layout hypothesis (`LayoutBound.exists_layout_componentwise`). Every frontier of the result lies
 among the edges of a single component, and is bounded in terms of the cycle rank of that
-component alone (`Cslib.Circuits.Frontier.Multigraph.cycleRankOn`): the components before it are
+component alone (`Cslib.Circuits.Frontier.Multigraph.connectedRankOn`): the components before it are
 closed, so they do not change its edge cuts.
 
 ## Main results
@@ -65,23 +65,24 @@ theorem LayoutBound.exists_layout_componentwise {d : ℕ} {A : ℝ} (h : LayoutB
         ∃ π : Layout V, ∀ t (ht : t < Nat.card V), ∀ s, t ≤ s → s ≤ t + 1 →
           G.frontier π s ⊆ G.touching (G.component (π.symm ⟨t, ht⟩)) ∧
           ((G.frontier π s).ncard : ℝ) ≤
-            (A + η) * G.cycleRankOn (G.component (π.symm ⟨t, ht⟩)) + η * Nat.card V + C := by
+            (A + η) * G.connectedRankOn (G.component (π.symm ⟨t, ht⟩)) + η * Nat.card V + C := by
   obtain ⟨C, hC⟩ := h η hη
   refine ⟨C, fun V E _ _ G hG hd => ?_⟩
   set Γ := G.toSimpleGraph
   -- Lay out each component by the layout hypothesis.
   have hlay (K : Γ.ConnectedComponent) : ∃ ρ : Layout K.supp, ∀ s,
       (((G.induce K.supp).frontier ρ s).ncard : ℝ) ≤
-        (A + η) * G.cycleRankOn K.supp + η * Nat.card V + C := by
+        (A + η) * G.connectedRankOn K.supp + η * Nat.card V + C := by
     obtain ⟨v, rfl⟩ := K.nonempty_supp
     obtain ⟨ρ, hρ⟩ := hC _ _ (G.induce (G.component v)) (G.connected_induce_component v)
       (hG.induce _) (hd.induce _)
     refine ⟨ρ, fun s =>
       ((Nat.cast_le.2 ((G.induce _).ncard_frontier_le_width ρ s)).trans hρ).trans ?_⟩
-    rw [G.cycleRank_induce (G.edgeCut_component v)]
+    rw [G.cycleRank_induce_eq_connectedRankOn (G.edgeCut_component v)
+      (G.connected_induce_component v)]
     have : (Nat.card (G.component v) : ℝ) ≤ Nat.card V := by
       exact_mod_cast Finite.card_subtype_le _
-    change _ ≤ (A + η) * G.cycleRankOn (G.component v) + η * Nat.card V + C
+    change _ ≤ (A + η) * G.connectedRankOn (G.component v) + η * Nat.card V + C
     gcongr
   choose ρ hρ using hlay
   -- Order the vertices by their component, then by their place in its layout.

@@ -17,7 +17,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 # Deterministic space in the quantitative calculus
 
 A problem is in `Cslib.Complexity.DSPACE enc s` exactly when a Boolean function deciding it is
-computable in the quantitative calculus `Turing.MultiTapeTM.ComputableInO` within some time and
+computable in the quantitative calculus `Turing.MultiTapeTM.ComputableInOWithOutput` within some
+time and
 within space `O(s n)` on instances whose encoding has length `n`. The two directions
 (`Cslib.Complexity.computableInO_indicator_of_mem_DSPACE`,
 `Cslib.Complexity.setOf_mem_DSPACE_of_computableInO`) are the space counterparts of the `DTIME`
@@ -32,7 +33,7 @@ machine within the space bound halts within its number of configurations
 * `Cslib.Complexity.setOf_mem_DSPACE_of_computableInO`: a Boolean function computable within space
   `O(s n)` decides a problem in `DSPACE enc s`.
 * `Cslib.Complexity.setOf_mem_DSPACE_of_computableInSpace`: the same from a workspace certificate
-  `Turing.MultiTapeTM.ComputableInSpace`, which names no time bound.
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput`, which names no time bound.
 -/
 
 public section
@@ -47,7 +48,7 @@ variable {α : Type} {enc : α ↪ List Bool}
 and within space `O(s n)`, on instances whose encoding has length `n`. -/
 theorem computableInO_indicator_of_mem_DSPACE {A : Set α} {s : ℕ → ℕ}
     (h : A ∈ DSPACE enc s) :
-    ∃ T : α → ℕ, ComputableInO (indicator A) enc encBool T fun a => s (enc a).length := by
+    ∃ T : α → ℕ, ComputableInOWithOutput (indicator A) enc encBool T fun a => s (enc a).length := by
   obtain ⟨c₁, c₂, t, hA⟩ := h
   exact ⟨fun a => t (enc a).length, .of_bounds hA (c₁ + c₂ + 1) (fun _ => by nlinarith)
     (fun _ => by nlinarith)
@@ -56,17 +57,18 @@ theorem computableInO_indicator_of_mem_DSPACE {A : Set α} {s : ℕ → ℕ}
 /-- A Boolean function, computable within a space bound of the length of the encoded instance,
 decides a problem within that space. -/
 theorem setOf_mem_DSPACE_of_computableInO {f : α → Bool} {T S : α → ℕ} {s : ℕ → ℕ}
-    (h : ComputableInO f enc encBool T S) (hS : ∀ a, S a ≤ s (enc a).length) :
+    (h : ComputableInOWithOutput f enc encBool T S) (hS : ∀ a, S a ≤ s (enc a).length) :
     {a | f a = true} ∈ DSPACE enc s := by
   obtain ⟨c, hc, -⟩ := h
   refine mem_DSPACE_iff.mpr ⟨c, c, fun a => c * (T a + 1), decidableInTimeAndSpace_iff.mpr
     ⟨f, hc.mono (fun _ => le_rfl) fun a => ?_, fun _ => Iff.rfl⟩⟩
   linarith [Nat.mul_le_mul_left c (hS a)]
 
-/-- A Boolean function computable within a workspace budget (`Turing.MultiTapeTM.ComputableInSpace`)
+/-- A Boolean function computable within a workspace budget
+(`Turing.MultiTapeTM.ComputableInSpaceWithOutput`)
 that is a function of the length of the encoded instance decides a problem within that space. -/
 theorem setOf_mem_DSPACE_of_computableInSpace {f : α → Bool} {S : α → ℕ} {s : ℕ → ℕ}
-    (h : ComputableInSpace f enc encBool S) (hS : ∀ a, S a ≤ s (enc a).length) :
+    (h : ComputableInSpaceWithOutput f enc encBool S) (hS : ∀ a, S a ≤ s (enc a).length) :
     {a | f a = true} ∈ DSPACE enc s :=
   let ⟨_, h⟩ := h.exists_inO
   setOf_mem_DSPACE_of_computableInO h hS

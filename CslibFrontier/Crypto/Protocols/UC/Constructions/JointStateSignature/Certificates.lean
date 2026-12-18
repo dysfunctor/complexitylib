@@ -87,8 +87,9 @@ attribute [local fun_prop] computable_signRequest computable_verifyRequest
 
 /-! ### Inputs and queries as words -/
 
-@[local fun_prop]
-private theorem computable_tagSession {m : ℕ} (j : Fin m) {w : α → List Bool}
+/-- Polynomial-time computability of session prefix tagging `tagSession j`. -/
+@[fun_prop]
+theorem computable_tagSession {m : ℕ} (j : Fin m) {w : α → List Bool}
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun a => tagSession j (w a)) encIn encBits := by
   realize_ppt [tagSession]

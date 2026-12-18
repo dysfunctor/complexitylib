@@ -129,7 +129,7 @@ private def finish (depth : α → ℕ) (p : State α × ℕ) : State α :=
 
 @[local fun_prop]
 private theorem length_polyTime : ComputableInPolyTime List.length encBits encNat :=
-  ComputableInO.lengthNat.computableInPolyTime
+  ComputableInOWithOutput.lengthNat.computableInPolyTime
     (PolyBounded.of_forall_le 1 1 fun _ => by simp)
     (PolyBounded.of_forall_le 1 1 fun _ => by simp)
 

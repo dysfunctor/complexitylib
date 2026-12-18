@@ -169,7 +169,7 @@ theorem computableInTimeAndSpace_spaceDiagonal {G : ℕ → ℕ} (hG : SpaceCons
   obtain ⟨dAB, hAB⟩ := hAB.exists_computableTidilyInTimeAndSpace
   -- the clock and the budget, within space `O(G n)`
   obtain ⟨TG, hGb⟩ := hG.computableInO
-  have hGu := ComputableInO.natToUnary.comp hGb
+  have hGu := ComputableInOWithOutput.natToUnary.comp hGb
   have hclock := ((ComputableInDegree.two_pow_length encUnary).inO_one.comp_linear
     hGu).of_enc_eq (encC := encNat) (g := fun x : List Bool => 2 ^ G x.length) fun x => by
       simp only [Function.comp_apply, encUnary_apply, List.length_replicate]

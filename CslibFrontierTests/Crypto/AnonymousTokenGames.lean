@@ -32,8 +32,9 @@ module imports:
     plus admissibility-guard witnesses showing split-view Anchor Set probes (`pk ∉ anchors`) and
     out-of-range `showIndex ≥ maxShows` probes are rejected with zero advantage even on that leaky
     scheme;
-  * an idealized `RedeemDistIndep` scheme instantiating
-    `advantage_unlinkExperiment_eq_zero_of_redeemDistIndep`.
+  * a degenerate `RedeemDistIndep` scheme with one constant request and nullifier, instantiating
+    `advantage_unlinkExperiment_eq_zero_of_redeemDistIndep`, and a proof that the correct multishow
+    `toyScheme` does not satisfy `RedeemDistIndep`.
 * **ACT**:
   * a concrete `toyActScheme` satisfying modular multi-round `ACT.Scheme.Correct` (`IssueCorrect` +
     `SpendCorrect` + `RefundCorrect`) plus a two-round `ReachableToken` balance witness;
@@ -314,10 +315,46 @@ private theorem succProbability_dupAnchorChalBindAdversary_zero :
 private theorem challengeBinding_setCanonScheme_dupAnchorAdversary :
     ChallengeBinding (T := fun _ => toyTypes) (fun _ => setCanonScheme) (fun _ => 1)
       (Adversary := Unit) (fun _ _ => dupAnchorChalBindAdversary) (fun _ => True) := by
-  intro _ _
-  exact negligible_zero.congr fun _ => by
-    simpa [Game.advantage_pure_false, Experiment.succProbability] using
-      succProbability_dupAnchorChalBindAdversary_zero.symm
+  refine ⟨⟨(), trivial⟩, fun _ _ => negligible_zero.congr fun _ => ?_⟩
+  simpa [Game.advantage_pure_false, Experiment.succProbability] using
+    succProbability_dupAnchorChalBindAdversary_zero.symm
+
+/-- `OneMoreUnforgeable` holds against all adversaries for a scheme that rejects every request. -/
+private theorem oneMoreUnforgeable_rejectingScheme :
+    OneMoreUnforgeable (T := fun _ => toyTypes)
+      (fun _ => { toyScheme with verifyRedeem := fun _ _ => none }) (fun _ => 1)
+      (Adversary := ∀ _ : ℕ, OmufAdversary toyTypes 1) id (fun _ => True) := by
+  refine ⟨⟨fun _ => toyOmufForger, trivial⟩, fun A _ => negligible_zero.congr fun n => ?_⟩
+  simpa [Game.advantage_pure_false, Experiment.succProbability] using
+    (succProbability_omufExperiment_eq_zero_of_no_verify
+      { toyScheme with verifyRedeem := fun _ _ => none } (fun _ _ => rfl) 1 (A n)).symm
+
+/-- One index with no contexts leaves no OMUF adversary, and `OneMoreUnforgeable` then fails. -/
+private theorem not_oneMoreUnforgeable_of_isEmpty_context {T : ℕ → Types}
+    [∀ n, DecidableEq (T n).PK] [∀ n, DecidableEq (T n).Context]
+    [∀ n, DecidableEq (T n).Nullifier] (F : ∀ n, Scheme (T n)) (N : ℕ → ℕ)
+    {Adversary : Type} (toAdv : Adversary → ∀ n, OmufAdversary (T n) (N n))
+    (Admissible : Adversary → Prop) (n : ℕ) [IsEmpty (T n).Context] :
+    ¬ OneMoreUnforgeable F N toAdv Admissible := by
+  rintro ⟨⟨A, _⟩, _⟩
+  obtain ⟨kp, _⟩ := (ProbComp.eval (F n).keyGen).support_nonempty
+  obtain ⟨⟨out, _⟩, _⟩ := (ProbComp.eval (((toAdv A n fun _ => kp.pk).runState
+    (omufOracle (F n) fun _ => kp)).run ⟨[]⟩)).support_nonempty
+  exact isEmptyElim out.ctxIss
+
+/-- One index with no challenges leaves no `IHAT-ChalBind` adversary, and `ChallengeBinding` then
+fails. -/
+private theorem not_challengeBinding_of_isEmpty_challenge {T : ℕ → Types}
+    [∀ n, DecidableEq (T n).PK] [∀ n, DecidableEq (T n).Context]
+    [∀ n, DecidableEq (T n).Challenge] [∀ n, DecidableEq (T n).Nullifier]
+    (F : ∀ n, Scheme (T n)) (N : ℕ → ℕ) {Adversary : Type}
+    (toAdv : Adversary → ∀ n, ChalBindAdversary (T n) (N n)) (Admissible : Adversary → Prop)
+    (n : ℕ) [IsEmpty (T n).Challenge] : ¬ ChallengeBinding F N toAdv Admissible := by
+  rintro ⟨⟨A, _⟩, _⟩
+  obtain ⟨kp, _⟩ := (ProbComp.eval (F n).keyGen).support_nonempty
+  obtain ⟨⟨out, _⟩, _⟩ := (ProbComp.eval (((toAdv A n fun _ => kp.pk).runState
+    (chalBindOracle (F n) fun _ => kp)).run ⟨[], [], []⟩)).support_nonempty
+  exact isEmptyElim out.params.chal
 
 /-! ### 4. `IHAT-UNLINK`: issuer-leaking attack, admissibility guards, and idealized perfection -/
 
@@ -398,7 +435,7 @@ private theorem advantage_splitViewAndRangeProbe_zero :
       preservesChallengePattern]
   simp [Experiment.advantage, h0, h1]
 
-/-- Carrier types for the idealized perfectly unlinkable scheme. -/
+/-- Carrier types for the degenerate constant-request scheme. -/
 private abbrev idealUnlinkTypes : Types where
   PK := ℕ
   SK := ℕ
@@ -411,7 +448,8 @@ private abbrev idealUnlinkTypes : Types where
   IssueResponse := Unit
   RedeemRequest := Unit
 
-/-- Idealized perfectly unlinkable scheme whose `redeemReq` depends only on public inputs. -/
+/-- Degenerate scheme with one constant request and nullifier, so a verifier rejecting repeated
+nullifiers would accept only one redemption. -/
 private def idealUnlinkScheme : Scheme idealUnlinkTypes where
   keyGen := pure ⟨0, 0⟩
   issueReq _ := pure ((), ())
@@ -425,6 +463,16 @@ private theorem advantage_idealUnlinkScheme_zero (A : UnlinkAdversary idealUnlin
       (unlinkExperiment idealUnlinkScheme A true) = 0 :=
   advantage_unlinkExperiment_eq_zero_of_redeemDistIndep idealUnlinkScheme
     (fun _ _ _ _ _ _ _ => rfl) A
+
+/-- The correct, nullifier-deterministic `toyScheme` gives show indices `0` and `1` of one token
+different nullifiers, so it does not satisfy `RedeemDistIndep`. -/
+private theorem not_redeemDistIndep_toyScheme : ¬ RedeemDistIndep toyScheme := fun hind => by
+  have h := hind.nullifier_eq toyScheme_nullifierDeterministic
+    (tok₀ := (1, 0)) (tok₁ := (1, 0)) (params := ⟨[1], 0, 0, 0, 2⟩) (i₀ := 0) (i₁ := 1)
+    (rreq₀ := (1, 0, 0, 0, 0)) (rreq₁ := (1, 0, 0, 0, 1)) (nf₀ := (1, 0, 0, 0))
+    (nf₁ := (1, 0, 0, 1)) (by decide) (by decide) (by simp [toyScheme, validAnchorSet])
+    (by simp [toyScheme, validAnchorSet]) (by decide) (by decide)
+  simp at h
 
 end IHATTests
 
@@ -457,6 +505,7 @@ private abbrev toyActTypes : Types where
 `Token := (bal, nf)`, `PendingSpend := remBal`, `SpendRequest := (nf, debit, chal, oldBal)`. -/
 private def toyActScheme : Scheme toyActTypes where
   maxCredit := 12
+  maxCredit_pos := by decide
   keyGen := pure ⟨1, 1, 1⟩
   issueReq c₀ _ctxIss :=
     if 0 < c₀ ∧ c₀ ≤ 12 then pure (some (c₀, c₀)) else pure none
@@ -692,9 +741,26 @@ private theorem not_challengeBinding_malleableActScheme :
         (Adversary := ∀ _ : ℕ, ChalBindAdversary toyActTypes) id (fun _ => True) := by
   intro hsec
   refine not_negligible_const one_ne_zero
-    ((hsec (fun _ => toyActChalBindAdversary) trivial).congr fun _ => ?_)
+    ((hsec.2 (fun _ => toyActChalBindAdversary) trivial).congr fun _ => ?_)
   simpa [Game.advantage_pure_false, Experiment.succProbability] using
     succProbability_toyActChalBindAdversary
+
+/-- One index with no challenges leaves no `ACT-ChalBind` adversary, and `ChallengeBinding` then
+fails. -/
+private theorem not_actChallengeBinding_of_isEmpty_challenge {T : ℕ → Types}
+    [∀ n, DecidableEq (T n).Context] [∀ n, DecidableEq (T n).Challenge]
+    [∀ n, DecidableEq (T n).Nullifier] (F : ∀ n, Scheme (T n)) (mode : VerifiabilityMode)
+    {Adversary : Type} (toAdv : Adversary → ∀ n, ChalBindAdversary (T n))
+    (Admissible : Adversary → Prop) (n : ℕ) [IsEmpty (T n).Challenge] :
+    ¬ ChallengeBinding F mode toAdv Admissible := by
+  rintro ⟨⟨A, _⟩, _⟩
+  obtain ⟨kt, _⟩ := (ProbComp.eval (F n).keyGen).support_nonempty
+  -- Any oracle extracts an output; this one answers every query with `none`.
+  obtain ⟨⟨out, _⟩, _⟩ := (ProbComp.eval (((toAdv A n kt.pk none).runState (σ := Unit)
+    fun q => match q with
+      | .issue .. | .spend .. | .refund .. | .clientIssue .. | .clientSpend ..
+      | .clientFinalize .. => pure none).run ())).support_nonempty
+  exact isEmptyElim out.chal
 
 /-! ### 8. `ACT-UNLINK`: balance-leaking attack, overdraft/overflow guards, and stalling -/
 

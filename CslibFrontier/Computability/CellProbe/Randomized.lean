@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.CellProbe.Defs
+public import CslibFrontier.Computability.CellProbe.Scheme
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Computability.RandomizedCost
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -27,7 +27,7 @@ principle [Yao1977], for zero-error (Las Vegas) randomized schemes.
 Private coin draws (`unifSpec`) incur `0` cell probes, while each cell read or write incurs `1`
 probe; in `Randomized.Scheme`, `init : PMF (Mem cells w)` is an uncharged initial-memory
 distribution (which operations can inspect only by probing cells). Because every `ProbeOp.Result q`
-is finite (`Fin (2 ^ w)` or `PUnit`), `ProbOracleComp.coinLaw` and `ProbOracleComp.fixCoins`
+is finite (`BitVec w` or `PUnit`), `ProbOracleComp.coinLaw` and `ProbOracleComp.fixCoins`
 represent any `RandProbeTree` as a finite mixture of deterministic `ProbeTree`s
 (`RandProbeTree.run_eq_coinLaw_bind_fixCoins`).
 
@@ -112,6 +112,41 @@ open scoped ENNReal
 
 universe u
 
+/-! ### Query-budget characterization for `ProbeTree` -/
+
+/-- Structural `depth` characterizes `OracleComp.IsQueryBounded` on `ProbeTree`. -/
+theorem ProbeTree.isQueryBounded_iff_depth_le {S w : ℕ} {α : Type} (t : ProbeTree S w α) {n : ℕ} :
+    t.IsQueryBounded n ↔ t.depth ≤ n := by
+  induction t generalizing n with
+  | pure a => exact ⟨fun _ => Nat.zero_le n, fun _ => .pure a n⟩
+  | liftBind q cont ih =>
+    change OracleComp.IsCostBounded (fun _ => 1) (PFunctor.FreeM.liftBind q cont) n ↔ _
+    rw [OracleComp.IsCostBounded.liftBind_iff]
+    cases q with
+    | read i =>
+      change (1 ≤ n ∧ ∀ v, OracleComp.IsQueryBounded (cont v) (n - 1)) ↔
+        Finset.univ.sup (fun v => depth (cont v)) + 1 ≤ n
+      simp only [ih]
+      constructor
+      · rintro ⟨hn, hcont⟩
+        rw [← Nat.le_sub_iff_add_le hn]
+        exact Finset.sup_le fun v _ => hcont v
+      · intro hsup
+        refine ⟨by omega, fun v => ?_⟩
+        have hv : depth (cont v) ≤ Finset.univ.sup (fun v => depth (cont v)) :=
+          Finset.le_sup (f := fun v => depth (cont v)) (Finset.mem_univ v)
+        exact hv.trans (Nat.le_sub_of_add_le hsup)
+    | write i v =>
+      change (1 ≤ n ∧ ∀ u : PUnit, OracleComp.IsQueryBounded (cont u) (n - 1)) ↔
+        depth (cont PUnit.unit) + 1 ≤ n
+      simp only [ih]
+      constructor
+      · rintro ⟨hn, hcont⟩
+        have hu := hcont PUnit.unit
+        omega
+      · intro hle
+        exact ⟨by omega, fun u => by cases u; omega⟩
+
 /-! ### Internal-coin randomized cell-probe trees -/
 
 /-- Adaptive cell-probe tree on `S` cells of `w`-bit words with private finite-uniform coin draws
@@ -124,11 +159,11 @@ namespace RandProbeTree
 variable {S S' w : ℕ} {α β : Type}
 
 /-- Read cell `i : Fin S` (`1` probe). -/
-@[expose] def read (i : Fin S) : RandProbeTree S w (Fin (2 ^ w)) :=
+@[expose] def read (i : Fin S) : RandProbeTree S w (BitVec w) :=
   ProbOracleComp.query (ProbeOp.read (w := w) i)
 
-/-- Write `v : Fin (2 ^ w)` to cell `i : Fin S` (`1` probe). -/
-@[expose] def write (i : Fin S) (v : Fin (2 ^ w)) : RandProbeTree S w PUnit :=
+/-- Write `v : BitVec w` to cell `i : Fin S` (`1` probe). -/
+@[expose] def write (i : Fin S) (v : BitVec w) : RandProbeTree S w PUnit :=
   ProbOracleComp.query (ProbeOp.write i v)
 
 /-- Embed a closed `ProbComp` sampler (`0` probes). -/
@@ -166,7 +201,7 @@ theorem run_read (i : Fin S) (m : Mem S w) :
   simp
 
 @[simp]
-theorem run_write (i : Fin S) (v : Fin (2 ^ w)) (m : Mem S w) :
+theorem run_write (i : Fin S) (v : BitVec w) (m : Mem S w) :
     run (write i v) m = PMF.pure ((PUnit.unit, Function.update m i v), 1) := by
   change (PMF.pure ((PUnit.unit, Function.update m i v), 0)).map (fun (out, p) => (out, p + 1)) = _
   simp
@@ -247,7 +282,7 @@ theorem expectedProbes_read (i : Fin S) (m : Mem S w) :
   simp
 
 @[simp]
-theorem expectedProbes_write (i : Fin S) (v : Fin (2 ^ w)) (m : Mem S w) :
+theorem expectedProbes_write (i : Fin S) (v : BitVec w) (m : Mem S w) :
     (write i v).expectedProbes m = 1 := by
   rw [expectedProbes, run_write, Probability.PMF.tsum_pure_mul]
   simp
@@ -364,7 +399,7 @@ theorem isCoinFree_read (i : Fin S) : (read i : RandProbeTree S w _).IsCoinFree 
   fun _ => trivial
 
 @[simp]
-theorem isCoinFree_write (i : Fin S) (v : Fin (2 ^ w)) : (write i v).IsCoinFree :=
+theorem isCoinFree_write (i : Fin S) (v : BitVec w) : (write i v).IsCoinFree :=
   fun _ => trivial
 
 @[simp]
@@ -412,29 +447,29 @@ theorem expectedProbes_eq_of_isCoinFree (t : RandProbeTree S w α) (ht : t.IsCoi
       .liftBind (.inr (.write (Fin.castLE h i) v)) fun u => padCells h (k u)
 
 theorem run_padCells (h : S ≤ S') (t : RandProbeTree S w α) (m : Mem S w) :
-    (t.padCells h).run (padMem h m) =
-      (t.run m).map fun ((a, m₁), p) => ((a, padMem h m₁), p) := by
+    (t.padCells h).run (padMem m) =
+      (t.run m).map fun ((a, m₁), p) => ((a, padMem m₁), p) := by
   induction t generalizing m with
   | pure a => simp [padCells]
   | liftBind q cont ih =>
     rcases q with n | ⟨i⟩ | ⟨i, v⟩
-    · change (ProbComp.unifOracle n).bind (fun c => run (padCells h (cont c)) (padMem h m)) =
+    · change (ProbComp.unifOracle n).bind (fun c => run (padCells h (cont c)) (padMem m)) =
         ((ProbComp.unifOracle n).bind fun c => run (cont c) m).map _
       simp only [ih, PMF.map_bind]
-    · change (run (padCells h (cont (padMem h m (Fin.castLE h i)))) (padMem h m)).map
+    · change (run (padCells h (cont (padMem m (Fin.castLE h i)))) (padMem m)).map
           (fun (out, p) => (out, p + 1)) =
         ((run (cont (m i)) m).map (fun (out, p) => (out, p + 1))).map _
       rw [padMem_castLE, ih (m i) m, PMF.map_comp, PMF.map_comp]
       rfl
     · change (run (padCells h (cont PUnit.unit))
-          (Function.update (padMem h m) (Fin.castLE h i) v)).map (fun (out, p) => (out, p + 1)) =
+          (Function.update (padMem m) (Fin.castLE h i) v)).map (fun (out, p) => (out, p + 1)) =
         ((run (cont PUnit.unit) (Function.update m i v)).map (fun (out, p) => (out, p + 1))).map _
       rw [padMem_update, ih PUnit.unit (Function.update m i v), PMF.map_comp, PMF.map_comp]
       rfl
 
 @[simp]
 theorem expectedProbes_padCells (h : S ≤ S') (t : RandProbeTree S w α) (m : Mem S w) :
-    (t.padCells h).expectedProbes (padMem h m) = t.expectedProbes m := by
+    (t.padCells h).expectedProbes (padMem m) = t.expectedProbes m := by
   rw [expectedProbes, run_padCells, Probability.PMF.tsum_map_mul]
   rfl
 
@@ -623,7 +658,7 @@ theorem expectedSeqProbes_le_append (P : Scheme Op Result cells w) (ops₁ ops�
 /-- Pad a `Randomized.Scheme` from `cells` cells to `cells'` cells (`cells ≤ cells'`). -/
 @[expose] noncomputable def padCells (h : cells ≤ cells') (P : Scheme Op Result cells w) :
     Scheme Op Result cells' w where
-  init := P.init.map (padMem h)
+  init := P.init.map padMem
   step o := (P.step o).padCells h
 
 @[simp]
@@ -633,8 +668,8 @@ theorem padCells_step (h : cells ≤ cells') (P : Scheme Op Result cells w) (o :
 
 theorem runFrom_padCells (h : cells ≤ cells') (P : Scheme Op Result cells w) (m : Mem cells w)
     (ops : List Op) :
-    (P.padCells h).runFrom (padMem h m) ops =
-      (P.runFrom m ops).map fun ((tr, m₁), p) => ((tr, padMem h m₁), p) := by
+    (P.padCells h).runFrom (padMem m) ops =
+      (P.runFrom m ops).map fun ((tr, m₁), p) => ((tr, padMem m₁), p) := by
   induction ops generalizing m with
   | nil => simp [runFrom]
   | cons o rest ih =>
@@ -648,7 +683,7 @@ theorem runSeq_padCells (h : cells ≤ cells') (P : Scheme Op Result cells w) (o
     (P.padCells h).runSeq ops = P.runSeq ops := by
   simp only [runSeq, padCells, PMF.bind_map]
   refine congrArg (PMF.bind P.init) (funext fun m₀ => ?_)
-  change ((P.padCells h).runFrom (padMem h m₀) ops).map (fun ((tr, _), p) => (tr, p)) = _
+  change ((P.padCells h).runFrom (padMem m₀) ops).map (fun ((tr, _), p) => (tr, p)) = _
   rw [runFrom_padCells, PMF.map_comp]
   rfl
 

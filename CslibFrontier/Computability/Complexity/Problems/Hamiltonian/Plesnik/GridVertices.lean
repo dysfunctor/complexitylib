@@ -10,14 +10,18 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.VariableGeometry
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
+import CslibFrontier.Foundations.Data.List.NodupFlatMap
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Vertex positions of the Plesník grid layout
 
 The base vertices are placed in the order of the clause, relay and variable stations.
 Each patch contributes the internal vertices of its placed tile in installation order.
-The boundary terminals of a tile locate the ends of the routes between tiles.
+The boundary terminals of a tile locate the ends of the routes between tiles. Distinct
+vertices occupy distinct points, by the station heights and the gaps between the tile bands.
 -/
 
 public section
@@ -239,6 +243,27 @@ def placedPatches (F : Formula n) : List (PlacedPatch (Name F)) :=
     (List.finRange (column F j).length).map (columnPatch F j)) ++
   ((List.finRange (grouped F).length).reverse.map (fanPatch F)) ++
   ((List.finRange (n + 1)).map (complementPatch F))
+
+/-- Every placed patch is a column, fan, or complement tile with its layout index. -/
+theorem placedPatches_cases (F : Formula n) {tile : PlacedPatch (Name F)}
+    (mem : tile ∈ placedPatches F) :
+    (∃ (j : Fin (columns F)) (i : Fin (column F j).length), tile = columnPatch F j i) ∨
+      (∃ lane : Fin (grouped F).length, tile = fanPatch F lane) ∨
+      (∃ v : Fin (n + 1), tile = complementPatch F v) := by
+  simp only [placedPatches, List.mem_append, List.mem_flatMap, List.mem_map] at mem
+  rcases mem with (⟨j, _, i, _, rfl⟩ | ⟨lane, _, rfl⟩) | ⟨v, _, rfl⟩
+  · exact Or.inl ⟨j, i, rfl⟩
+  · exact Or.inr (Or.inl ⟨lane, rfl⟩)
+  · exact Or.inr (Or.inr ⟨v, rfl⟩)
+
+/-- All placed tiles fit within the bounds of the column, fan, and complement layout. -/
+theorem placedPatch_fits (F : Formula n) {tile : PlacedPatch (Name F)}
+    (mem : tile ∈ placedPatches F) :
+    Graph.drawingFits tile.drawing (288 * F.length + 100) (60 * F.length + 40 * n + 36) := by
+  rcases placedPatches_cases F mem with ⟨j, i, rfl⟩ | ⟨lane, rfl⟩ | ⟨v, rfl⟩
+  · exact Graph.drawingFits_mono (placedTile_fits F j i) (by omega) (by omega)
+  · exact Graph.drawingFits_mono (placedFanTile_fits F lane) (by omega) (by omega)
+  · exact variableComplement_fits F v
 
 /-- Each column tile occurs in the placed program. -/
 theorem columnPatch_mem (F : Formula n) (j : Fin (columns F)) (i : Fin (column F j).length) :
@@ -626,6 +651,234 @@ theorem gridVertexPositions_rail (F : Formula n) (rank : Fin (2 * n + 2)) (exit 
     (show rank.val < (List.range (2 * n + 2)).length by simp) hb
   cases exit <;> simpa using hr
 
+private theorem placedClause_position_bounds (c : ℕ) {p : Point}
+    (hp : p ∈ (placedClause c).positions) :
+    -5 ≤ p.1 ∧ p.1 ≤ -1 ∧ 60 * (c : ℤ) ≤ p.2 ∧ p.2 ≤ 60 * (c : ℤ) + 59 := by
+  rw [placedClause, Graph.OrthogonalDrawing.translate] at hp
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
+  have h := ThreeOr.capDrawing_planar.2.1 q hq
+  simp only [Prod.fst_add, Prod.snd_add]
+  omega
+
+private theorem clausePositions_nodup (F : Formula n) : (clausePositions F).Nodup := by
+  apply List.nodup_flatMap.mpr
+  refine ⟨fun c _ => (placedClause_planar c.val).positionsNodup, ?_⟩
+  apply (List.nodup_finRange F.length).imp
+  intro c d ne
+  refine List.disjoint_left.mpr fun p hp hq => ?_
+  have b := placedClause_position_bounds c.val hp
+  have b' := placedClause_position_bounds d.val hq
+  exact ne (Fin.ext (by omega))
+
+private theorem relayPositions_nodup (F : Formula n) : (relayPositions F).Nodup := by
+  change ((List.finRange (relayNames F).length).flatMap
+    fun i => [false, true].map (relayStationPoint F i)).Nodup
+  exact List.nodup_flatMap_map (List.nodup_finRange _) (fun _ => by decide)
+    (fun _ _ _ _ => relayStationPoint_inj F)
+
+private theorem railPositions_nodup (F : Formula n) : (railPositions F).Nodup := by
+  change ((List.range (2 * n + 2)).flatMap
+    fun i => [false, true].map (variableRailPoint F i)).Nodup
+  apply List.nodup_flatMap_map (List.nodup_range) (fun _ => by decide)
+  intro i e k f eq
+  have hy := congrArg Prod.snd eq
+  rcases lt_trichotomy i k with lt | rfl | gt
+  · exact False.elim ((variableRailPoint_lt F lt e f).ne hy)
+  · refine ⟨rfl, ?_⟩
+    have h := (variableRailPoint_order F i).1
+    cases e <;> cases f <;> simp_all
+  · exact False.elim ((variableRailPoint_lt F gt f e).ne hy.symm)
+
+private theorem clausePositions_west (F : Formula n) {p : Point}
+    (hp : p ∈ clausePositions F) : p.1 ≤ -1 := by
+  obtain ⟨c, _, hp⟩ := List.mem_flatMap.mp hp
+  exact (placedClause_position_bounds c.val hp).2.1
+
+private theorem relayPositions_column (F : Formula n) {p : Point} (hp : p ∈ relayPositions F) :
+    ∃ j : Fin (columns F), p.1 = 47 * (j.val : ℤ) + 46 := by
+  obtain ⟨i, _, h⟩ := List.mem_flatMap.mp hp
+  obtain ⟨j, lane, rfl⟩ := relayId_exists_lane F i
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl <;> exact ⟨j, by simp only [relayStationPoint_atLane, relayPoint]⟩
+
+private theorem railPositions_column (F : Formula n) {p : Point} (hp : p ∈ railPositions F) :
+    p.1 = (288 * F.length + 92 : ℕ) := by
+  obtain ⟨i, _, h⟩ := List.mem_flatMap.mp hp
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl <;> apply variableRailPoint_column
+
+private theorem stationPositions_nodup (F : Formula n) : (stationPositions F).Nodup := by
+  refine List.nodup_append'.mpr ⟨clausePositions_nodup F,
+    List.nodup_append'.mpr ⟨relayPositions_nodup F, railPositions_nodup F, ?_⟩, ?_⟩
+  · refine List.disjoint_left.mpr fun p hp hq => ?_
+    obtain ⟨j, relay⟩ := relayPositions_column F hp
+    have hj : j.val < 2 * (3 * F.length) + 1 := (columns_eq F) ▸ j.isLt
+    have rail := railPositions_column F hq
+    omega
+  · refine List.disjoint_left.mpr fun p hp hq => ?_
+    have clause := clausePositions_west F hp
+    rcases List.mem_append.mp hq with relay | rail
+    · obtain ⟨j, hx⟩ := relayPositions_column F relay
+      omega
+    · have hx := railPositions_column F rail
+      omega
+
+private theorem columnWall_before_fan (F : Formula n) (j : Fin (columns F)) :
+    47 * (j.val : ℤ) + 45 < (288 * F.length + 47 : ℕ) := by
+  have hj : j.val < 2 * (3 * F.length) + 1 := (columns_eq F) ▸ j.isLt
+  omega
+
+private theorem columnPatch_newPositions_before_fan (F : Formula n) (j : Fin (columns F))
+    (i : Fin (column F j).length) {p : Point} (hp : p ∈ (columnPatch F j i).newPositions) :
+    p.1 < (288 * F.length + 47 : ℕ) :=
+  ((placedTile_point_bounds F j i).1 p (List.mem_of_mem_drop hp)).2.1.trans_lt
+    (columnWall_before_fan F j)
+
+private def PlacedPatch.RouteSupportsDisjoint {V : Type} (a b : PlacedPatch V) : Prop :=
+  ∀ r ∈ a.drawing.routes, ∀ s ∈ b.drawing.routes, Disjoint (support r) (support s)
+
+private theorem columnPatches_pairwise_routeSupportsDisjoint (F : Formula n) :
+    ((List.finRange (columns F)).flatMap fun j =>
+      (List.finRange (column F j).length).map (columnPatch F j)).Pairwise
+      PlacedPatch.RouteSupportsDisjoint := by
+  apply List.pairwise_flatMap.mpr
+  refine ⟨fun j _ => ?_, ?_⟩
+  · rw [List.pairwise_map]
+    apply (List.nodup_finRange _).imp
+    intro i k ne r hr s hs
+    rcases lt_or_gt_of_ne ne with lt | gt
+    · exact placedTile_disjoint_of_lane_lt F j lt hr hs
+    · exact (placedTile_disjoint_of_lane_lt F j gt hs hr).symm
+  · apply (List.nodup_finRange _).imp
+    intro j k ne a ha b hb
+    obtain ⟨i, _, rfl⟩ := List.mem_map.mp ha
+    obtain ⟨l, _, rfl⟩ := List.mem_map.mp hb
+    intro r hr s hs
+    rcases lt_or_gt_of_ne ne with lt | gt
+    · exact placedTile_disjoint_of_column_lt F lt i l hr hs
+    · exact (placedTile_disjoint_of_column_lt F gt l i hs hr).symm
+
+private theorem fanPatches_pairwise_routeSupportsDisjoint (F : Formula n) :
+    ((List.finRange (grouped F).length).reverse.map (fanPatch F)).Pairwise
+      PlacedPatch.RouteSupportsDisjoint := by
+  rw [List.pairwise_map]
+  have unique : ((List.finRange (grouped F).length).reverse).Nodup := by
+    simpa using List.nodup_finRange (grouped F).length
+  apply unique.imp
+  intro a b ne r hr s hs
+  rcases lt_or_gt_of_ne ne with lt | gt
+  · exact placedFanTile_disjoint F a b lt hr hs
+  · exact (placedFanTile_disjoint F b a gt hs hr).symm
+
+private theorem complementPatches_pairwise_routeSupportsDisjoint (F : Formula n) :
+    ((List.finRange (n + 1)).map (complementPatch F)).Pairwise
+      PlacedPatch.RouteSupportsDisjoint := by
+  rw [List.pairwise_map]
+  apply (List.nodup_finRange _).imp
+  intro u v ne r hr s hs
+  rcases lt_or_gt_of_ne ne with lt | gt
+  · exact variableComplement_disjoint F lt hr hs
+  · exact (variableComplement_disjoint F gt hs hr).symm
+
+private theorem placedPatches_pairwise_routeSupportsDisjoint (F : Formula n) :
+    (placedPatches F).Pairwise PlacedPatch.RouteSupportsDisjoint := by
+  rw [placedPatches, List.pairwise_append, List.pairwise_append]
+  refine ⟨⟨columnPatches_pairwise_routeSupportsDisjoint F,
+    fanPatches_pairwise_routeSupportsDisjoint F, ?_⟩,
+    complementPatches_pairwise_routeSupportsDisjoint F, ?_⟩
+  · intro a ha b hb
+    obtain ⟨j, _, hm⟩ := List.mem_flatMap.mp ha
+    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hm
+    obtain ⟨lane, _, rfl⟩ := List.mem_map.mp hb
+    intro r hr s hs
+    refine Set.disjoint_left.mpr fun p hp hq => ?_
+    have west := (placedTile_support_bounds F j i hr hp).1.2
+    have east := (placedFanTile_support_bounds F lane hs hq).1.1
+    cast_linarith only [west, east, columnWall_before_fan F j]
+  · intro a ha b hb
+    obtain ⟨v, _, rfl⟩ := List.mem_map.mp hb
+    rcases List.mem_append.mp ha with col | fan
+    · obtain ⟨j, _, hm⟩ := List.mem_flatMap.mp col
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hm
+      intro r hr s hs
+      refine Set.disjoint_left.mpr fun p hp hq => ?_
+      have west := (placedTile_support_bounds F j i hr hp).1.2
+      have east := (variableComplement_bounds F v hs hq).1.1
+      rw [variableRailPoint_column] at east
+      cast_linarith only [west, east, columnWall_before_fan F j]
+    · obtain ⟨lane, _, rfl⟩ := List.mem_map.mp fan
+      intro r hr s hs
+      exact (variableComplement_disjoint_fanTile F v lane hs hr).symm
+
+/-- Routes listed by distinct tile occurrences have disjoint continuous supports. -/
+theorem placedPatches_routes_disjoint (F : Formula n) {i j : ℕ}
+    (hi : i < (placedPatches F).length) (hj : j < (placedPatches F).length) (ne : i ≠ j)
+    {r s : Route} (hr : r ∈ (placedPatches F)[i].drawing.routes)
+    (hs : s ∈ (placedPatches F)[j].drawing.routes) : Disjoint (support r) (support s) := by
+  have sep := List.pairwise_iff_getElem.mp (placedPatches_pairwise_routeSupportsDisjoint F)
+  rcases lt_or_gt_of_ne ne with lt | gt
+  · exact sep i j hi hj lt r hr s hs
+  · exact (sep j i hj hi gt s hs r hr).symm
+
+private theorem patchTemplateGraph_incident {V : Type} (op : Patch V) :
+    ∀ v ∈ (patchTemplateGraph op).vertices, ∃ e ∈ (patchTemplateGraph op).edges,
+      v = e.1 ∨ v = e.2 := by
+  cases op
+  · exact ExclusiveOr.slabGraph_incident
+  · exact Crossover.graph_incident
+
+private theorem PlacedPatch.RouteSupportsDisjoint.newPositions {V : Type} {a b : PlacedPatch V}
+    (h : a.RouteSupportsDisjoint b) : a.newPositions.Disjoint b.newPositions := by
+  refine List.disjoint_left.mpr fun p hp hq => ?_
+  obtain ⟨r, hr, hpr⟩ := Graph.OrthogonalDrawing.exists_route_of_mem_positions a.planar
+    (patchTemplateGraph_incident a.instruction) (List.mem_of_mem_drop hp)
+  obtain ⟨s, hs, hps⟩ := Graph.OrthogonalDrawing.exists_route_of_mem_positions b.planar
+    (patchTemplateGraph_incident b.instruction) (List.mem_of_mem_drop hq)
+  exact Set.disjoint_left.mp (h r hr s hs) hpr hps
+
+private theorem relayPositions_disjoint_patches (F : Formula n) {tile : PlacedPatch (Name F)}
+    (mem : tile ∈ placedPatches F) : (relayPositions F).Disjoint tile.newPositions := by
+  refine List.disjoint_left.mpr fun p hp hq => ?_
+  obtain ⟨j, hx⟩ := relayPositions_column F hp
+  have hj : j.val < 2 * (3 * F.length) + 1 := (columns_eq F) ▸ j.isLt
+  rcases placedPatches_cases F mem with ⟨k, i, rfl⟩ | ⟨lane, rfl⟩ | ⟨v, rfl⟩
+  · have h := (placedTile_point_bounds F k i).1 p (List.mem_of_mem_drop hq)
+    omega
+  · have h := placedFanTile_newPositions_columns F lane hq
+    omega
+  · have h := variableComplement_newPositions_east F v hq
+    omega
+
+private theorem railPositions_disjoint_patches (F : Formula n) {tile : PlacedPatch (Name F)}
+    (mem : tile ∈ placedPatches F) : (railPositions F).Disjoint tile.newPositions := by
+  refine List.disjoint_left.mpr fun p hp hq => ?_
+  have hx := railPositions_column F hp
+  rcases placedPatches_cases F mem with ⟨j, i, rfl⟩ | ⟨lane, rfl⟩ | ⟨v, rfl⟩
+  · have h := columnPatch_newPositions_before_fan F j i hq
+    omega
+  · have h := placedFanTile_newPositions_columns F lane hq
+    omega
+  · exact (variableComplement_newPositions_east F v hq).ne hx.symm
+
+private theorem stationPositions_disjoint_patches (F : Formula n) :
+    (stationPositions F).Disjoint ((placedPatches F).flatMap PlacedPatch.newPositions) := by
+  refine List.disjoint_left.mpr fun p hp hq => ?_
+  obtain ⟨tile, ht, hq⟩ := List.mem_flatMap.mp hq
+  rcases List.mem_append.mp hp with clause | ports
+  · have west := clausePositions_west F clause
+    have east := ((placedPatch_fits F ht).1 p (List.mem_of_mem_drop hq)).1
+    omega
+  · rcases List.mem_append.mp ports with relay | rail
+    · exact List.disjoint_left.mp (relayPositions_disjoint_patches F ht) relay hq
+    · exact List.disjoint_left.mp (railPositions_disjoint_patches F ht) rail hq
+
+/-- Distinct numbered vertices in the routed graph have distinct grid positions. -/
+theorem gridVertexPositions_nodup (F : Formula n) : (gridVertexPositions F).Nodup := by
+  refine List.nodup_append'.mpr ⟨stationPositions_nodup F, ?_, stationPositions_disjoint_patches F⟩
+  refine List.nodup_flatMap.mpr ⟨fun tile _ => ?_,
+    (placedPatches_pairwise_routeSupportsDisjoint F).imp (fun h => h.newPositions)⟩
+  exact tile.planar.positionsNodup.sublist (List.drop_sublist _ _)
+
 /-- The listed vertex coordinates lie in a rectangle with linear side lengths in the
 number of clauses and variables. The clause caps use five columns west of the relay array. -/
 theorem gridVertexPositions_bounds (F : Formula n) {p : Point} (hp : p ∈ gridVertexPositions F) :
@@ -635,11 +888,8 @@ theorem gridVertexPositions_bounds (F : Formula n) {p : Point} (hp : p ∈ gridV
     List.mem_append, List.mem_flatMap] at hp
   rcases hp with ((hclause | hrelay | hrail) | ⟨tile, ht, hp⟩)
   · obtain ⟨c, _, hc⟩ := hclause
-    simp only [placedClause, Graph.OrthogonalDrawing.translate] at hc
-    obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hc
-    have h := ThreeOr.capDrawing_planar.2.1 q hq
+    have h := placedClause_position_bounds c.val hc
     have hcl := c.isLt
-    simp only [Prod.fst_add, Prod.snd_add]
     omega
   · obtain ⟨i, _, hi⟩ := hrelay
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
@@ -666,18 +916,8 @@ theorem gridVertexPositions_bounds (F : Formula n) {p : Point} (hp : p ∈ gridV
     rcases hrail with rfl | rfl
     · exact bound false
     · exact bound true
-  · have hd : tile.drawing ∈ (placedPatches F).map PlacedPatch.drawing :=
-      List.mem_map.mpr ⟨tile, ht, rfl⟩
-    have hm : p ∈ tile.drawing.positions := List.mem_of_mem_drop hp
-    rw [placedPatches_drawings] at hd
-    simp only [List.mem_append, List.mem_flatMap, List.mem_map] at hd
-    rcases hd with (⟨j, _, i, _, he⟩ | ⟨i, _, he⟩) | ⟨i, _, he⟩
-    · have h := (placedTile_fits F j i).1 p (he ▸ hm)
-      omega
-    · have h := (placedFanTile_fits F i).1 p (he ▸ hm)
-      omega
-    · have h := (variableComplement_fits F i).1 p (he ▸ hm)
-      omega
+  · have h := (placedPatch_fits F ht).1 p (List.mem_of_mem_drop hp)
+    omega
 
 -- With no clauses or variables, the two spare stations still have four host labels.
 private example :

@@ -35,7 +35,7 @@ public section
 
 namespace Turing.DoubleCounting.SourceRoundLoop
 
-open MultiTapeTM ComputableInSpace NondeterministicQueryMachine
+open MultiTapeTM ComputableInSpaceWithOutput NondeterministicQueryMachine
 
 variable {κ τ : Type} (size source : κ → ℕ)
 
@@ -45,9 +45,10 @@ variable {κ τ : Type} (size source : κ → ℕ)
 
 /-- Enter a retained round in workspace linear in the encoded loop registers. -/
 theorem retainedRoundEntry_inSpace (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool)
-    (hsize : ComputableInSpace size encContext encNat (fun c => (encContext c).length))
-    (hsource : ComputableInSpace source encContext encNat (fun c => (encContext c).length)) :
-    ComputableInSpace (retainedRoundEntry size source)
+    (hsize : ComputableInSpaceWithOutput size encContext encNat (fun c => (encContext c).length))
+    (hsource :
+      ComputableInSpaceWithOutput source encContext encNat (fun c => (encContext c).length)) :
+    ComputableInSpaceWithOutput (retainedRoundEntry size source)
       (encRegisters encContext) (encProd encContext (SourceRound.encMachineState τ encCallee))
       (fun r => (encRegisters encContext r).length) :=
   budget_prod (encRegisters_context_budget encContext (budget_id (.refl _)))
@@ -66,17 +67,19 @@ variable (callee : NondeterministicQueryMachine τ)
 /-- Step the retained round in linear workspace, using its immutable context at callback entry. -/
 theorem retainedRound_next_inSpace (r : Registers κ) (encContext : κ ↪ List Bool)
     (encCallee : τ ↪ List Bool)
-    (hs : ComputableInSpace (fun (k, q) => calleeStart k q.context (SourceRound.request q))
+    (hs :
+      ComputableInSpaceWithOutput (fun (k, q) => calleeStart k q.context (SourceRound.request q))
       (encProd encContext SourceRound.encState) encCallee
       (fun p => (encProd encContext SourceRound.encState p).length))
-    (hf : ComputableInSpace calleeReply encCallee (encSilentOption encBool)
+    (hf : ComputableInSpaceWithOutput calleeReply encCallee (encSilentOption encBool)
       (fun s => (encCallee s).length))
-    (hh : ComputableInSpace callee.halted encCallee encBool (fun s => (encCallee s).length))
-    (hn : ComputableInSpace callee.next (encProd encCallee encReadChoice) encCallee
+    (hh :
+      ComputableInSpaceWithOutput callee.halted encCallee encBool (fun s => (encCallee s).length))
+    (hn : ComputableInSpaceWithOutput callee.next (encProd encCallee encReadChoice) encCallee
       (fun p => (encProd encCallee encReadChoice p).length)) :
     let encRound := encProd encContext (SourceRound.encMachineState τ encCallee)
     let encStep := encProd encRound encReadChoice
-    ComputableInSpace (retainedRound size source callee calleeStart calleeReply r).next
+    ComputableInSpaceWithOutput (retainedRound size source callee calleeStart calleeReply r).next
       encStep encRound (fun p => (encStep p).length) := by
   let encRound := encProd encContext (SourceRound.encMachineState τ encCallee)
   exact budget_prod (fst' (fst encRound encReadChoice))

@@ -26,7 +26,7 @@ public section
 
 namespace Cslib.Complexity.STCON
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
   _root_.Turing.MultiTapeNTM.ConfigurationGraph
 
 /-- Binary parameters shared by queries to one layered configuration graph. -/
@@ -56,7 +56,7 @@ column and final layer are both the predecessor of the width. -/
 /-- Once the input length has been counted, computing the parameters costs space linear
 in its binary encoding, with a constant depending only on the fixed machine and exponent. -/
 theorem layeredParameters_inSpace (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
-    ComputableInSpace (layeredParameters ntm c) encNat encLayeredParameters
+    ComputableInSpaceWithOutput (layeredParameters ntm c) encNat encLayeredParameters
       (fun n => (encNat n).length) := by
   have hin : (fun n => (encNat n).length) ≼ (fun n => (encNat n).length) := .refl _
   have hn := budget_id hin

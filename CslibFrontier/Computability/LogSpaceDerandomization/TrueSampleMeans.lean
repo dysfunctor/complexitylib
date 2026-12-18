@@ -20,11 +20,11 @@ terminal conditioning slice and a possibly narrower usage slice. Their exact ret
 ratio changes the conditioning. In a product, a second ratio cancels the sampling of the
 intermediate vertex.
 
-These results use the concrete `Matrix.denseAtom` and `Matrix.correctionAtom` definitions.
-The true dense atom is a function of the terminal seed alone, while the correction atom uses
-the source and intermediate seeds. Thus the required factorization follows from finite product
-averages. No independence of estimated factors, estimator correctness, or machine certificate
-is assumed.
+These results use the concrete `Cslib.LogSpaceDerandomization.denseAtom` and
+`Cslib.LogSpaceDerandomization.correctionAtom` definitions. The true dense atom is a function of the
+terminal seed alone, while the correction atom uses the source and intermediate seeds. Thus the
+required factorization follows from finite product averages. No independence of estimated factors,
+estimator correctness, or machine certificate is assumed.
 
 The formulas are the raw direct and product terms before division by the parent first-channel
 scale. Copy projections, detector and reward assembly, and the conditional-walk schedule remain
@@ -34,11 +34,13 @@ separate parts of the estimator construction.
 
 * `Finset.expect_mul_dens_div_of_subset`: change a finite conditioning slice by its exact
   density ratio, for a function supported on the smaller slice.
-* `Matrix.expect_denseAtom_change_usage`: the importance-weighted dense-atom mean.
-* `Matrix.expect_correctionAtom_unconditioned`: the correction-atom mean when the intermediate
-  seed is unconditioned.
-* `Matrix.expect_correctionAtom_mul_denseAtom`: the exact correction--dense product mean on
-  the source/terminal conditioning slice, with the intermediate seed averaged over all draws.
+* `Cslib.LogSpaceDerandomization.expect_denseAtom_change_usage`: the importance-weighted dense-atom
+  mean.
+* `Cslib.LogSpaceDerandomization.expect_correctionAtom_unconditioned`: the correction-atom mean when
+  the intermediate seed is unconditioned.
+* `Cslib.LogSpaceDerandomization.expect_correctionAtom_mul_denseAtom`: the exact correction--dense
+  product mean on the source/terminal conditioning slice, with the intermediate seed averaged over
+  all draws.
 
 ## References
 
@@ -78,13 +80,14 @@ theorem expect_eq_dens_mul_expect_of_eq_zero {Ω : Type*} [Fintype Ω] (S : Fins
 
 end Finset
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {V κ : Type*} [Fintype V] [Fintype κ]
 
 /-- The actual dense atom, averaged on a broader terminal slice, has the correct mean after
 the exact density-ratio importance correction [OpenAI2026LogSpace, Lemma 7.1]. The sufficient
-gate hypotheses are those of `Matrix.expect_denseAtom`. -/
+gate hypotheses are those of `Cslib.LogSpaceDerandomization.expect_denseAtom`. -/
 theorem expect_denseAtom_change_usage {Y Ya Yt : κ → V → Prop}
     [∀ t v, Decidable (Y t v)] [∀ t v, Decidable (Ya t v)] [∀ t v, Decidable (Yt t v)]
     {k h ρ : ℝ → ℝ} {K : ℕ} {b : ℝ} {G : Matrix V V ℝ} {x y : V}
@@ -198,4 +201,4 @@ theorem expect_correctionAtom_mul_denseAtom {υ : Type*} [Fintype υ]
           (hHM z) hcB hKB hpairY]
       field_simp
 
-end Matrix
+end Cslib.LogSpaceDerandomization

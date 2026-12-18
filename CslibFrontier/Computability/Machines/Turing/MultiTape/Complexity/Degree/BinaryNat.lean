@@ -37,7 +37,7 @@ namespace Turing.MultiTapeTM
 namespace ComputableInDegree
 
 private theorem bitsToNat : ComputableInDegree ofBits encBits encNat 1 1 :=
-  ComputableInO.bitsToNat.computableInDegree
+  ComputableInOWithOutput.bitsToNat.computableInDegree
     ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ le_rfl
 
 /-- Decode arbitrary most-significant-first bit words to binary naturals with degree `(1, 1)`. -/

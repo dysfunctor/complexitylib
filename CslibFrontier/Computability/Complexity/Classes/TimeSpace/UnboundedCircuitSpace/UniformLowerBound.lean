@@ -199,7 +199,7 @@ private theorem bigO_encNat_succ {α : Type*} {f g : α → ℕ}
 /-- Space-bounded instance formatter: given a `u`-space generator for a circuit family `C`, formats
 each input `x` into `⟨x.length, C x.length, fun i => x[i.val]⟩` in space `O(u |x| + log |x|)`
 with logarithmic encoded-instance length `O(u |x| + log |x|)`. -/
-private theorem computableInBigO_unboundedXorInstance {u : ℕ → ℕ}
+private theorem computableInO_unboundedXorInstance {u : ℕ → ℕ}
     {C : ∀ n, Circuit Unbounded.extSignature n 1} {c₁ c₂ : ℕ} {tgen : ℕ → ℕ}
     (hgen : ComputableInTimeAndSpace
       (fun n => (⟨n, C n⟩ : Σ n, Circuit Unbounded.extSignature n 1))
@@ -207,7 +207,7 @@ private theorem computableInBigO_unboundedXorInstance {u : ℕ → ℕ}
     let inst : List Bool → UnboundedXorCircuitValueInstance :=
       fun x => ⟨x.length, C x.length, fun i => x[i.val]⟩
     ∃ tInst,
-      ComputableInBigO inst encBits encUnboundedXorCircuitValue tInst
+      ComputableInO inst encBits encUnboundedXorCircuitValue tInst
         (fun x => u x.length + Nat.log2 x.length) ∧
       (fun x => Nat.log2 (encUnboundedXorCircuitValue (inst x)).length) ≼
         (fun x => u x.length + Nat.log2 x.length) := by
@@ -239,15 +239,15 @@ private theorem computableInBigO_unboundedXorInstance {u : ℕ → ℕ}
       (encOut := encDelimited encBits)
       (f := fun c : Σ n, Circuit Unbounded.extSignature n 1 => Unbounded.encExtCircuit 1 c)
       fun c => by rw [encDelimited_apply, encBits_apply, Encodings.frameT_run])
-  have hframed_bigO : ComputableInBigO
+  have hframed_bigO : ComputableInO
       (fun x : List Bool => Unbounded.encExtCircuit 1 (gen x.length))
       encBits (encDelimited encBits) _ U :=
-    ComputableInBigO.of_bounds hframed (.refl _) (by
+    ComputableInO.of_bounds hframed (.refl _) (by
       simp only [Function.comp_apply, encBits_apply, encUnary_apply, List.length_replicate]
       bigO)
   obtain ⟨tid, cid, hid_c⟩ := ComputableInLogSpace.id (encIn := encBits)
-  have hid_bigO : ComputableInBigO (fun x : List Bool => x) encBits encBits tid U :=
-    ComputableInBigO.of_bounds hid_c (.refl tid) (by
+  have hid_bigO : ComputableInO (fun x : List Bool => x) encBits encBits tid U :=
+    ComputableInO.of_bounds hid_c (.refl tid) (by
       simp only [encBits_apply]
       bigO)
   have hinst_enc (x : List Bool) :
@@ -286,7 +286,7 @@ theorem SpaceUniformUnboundedXorSize_subset_DSPACE (u s : ℕ → ℕ) :
   obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hsize
   let inst (x : List Bool) : UnboundedXorCircuitValueInstance :=
     ⟨x.length, C x.length, fun i => x[i.val]⟩
-  obtain ⟨tInst, ⟨cInst, hinst_comp⟩, hlog_inst⟩ := computableInBigO_unboundedXorInstance hgen
+  obtain ⟨tInst, ⟨cInst, hinst_comp⟩, hlog_inst⟩ := computableInO_unboundedXorInstance hgen
   obtain ⟨tEval, cEval, hEval⟩ := computableInSpace_eval_unboundedXorCircuit
   obtain ⟨cComp, hAll⟩ := hinst_comp.comp_space hEval
   set R : List Bool → ℕ :=

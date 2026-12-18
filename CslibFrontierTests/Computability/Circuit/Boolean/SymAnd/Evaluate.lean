@@ -131,7 +131,7 @@ theorem computableInPolyTime_majOut :
 /-- **Williams's Evaluation Lemma instantiated on parity**: evaluating `x.truthTableList (· == 1)`
 runs in multi-tape Turing-machine time and space `O((2 ^ n + (|enc x| + 1) ^ c) * (n + 1) ^ c)`. -/
 theorem xor_tm_eval :
-    ∃ c, ComputableInO (fun x : SymAndInstance => x.truthTableList (· == 1))
+    ∃ c, ComputableInOWithOutput (fun x : SymAndInstance => x.truthTableList (· == 1))
       encSymAndInstance encBits
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c) :=
@@ -139,7 +139,8 @@ theorem xor_tm_eval :
 
 /-- **Williams's Evaluation Lemma instantiated on threshold majority**. -/
 theorem maj_tm_eval :
-    ∃ c, ComputableInO (fun x : SymAndInstance => x.truthTableList (fun j => decide (2 ≤ j)))
+    ∃ c,
+      ComputableInOWithOutput (fun x : SymAndInstance => x.truthTableList (fun j => decide (2 ≤ j)))
       encSymAndInstance encBits
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c) :=

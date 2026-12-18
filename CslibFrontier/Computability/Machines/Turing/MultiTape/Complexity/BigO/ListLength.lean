@@ -17,32 +17,35 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrim
 /-!
 # Linear bounds for the length of an encoded list
 
-A two-state finite transducer (`Turing.MultiTapeTM.ComputableInO.frameCountT`) counts framed
+A two-state finite transducer (`Turing.MultiTapeTM.ComputableInOWithOutput.frameCountT`) counts
+framed
 entries of an `encList`-encoded word in one pass (`frameCountT_run_encList`), computing
 `List.length` in unary within linear time and space
-(`Turing.MultiTapeTM.ComputableInO.listLengthUnary`) and in logarithmic space
+(`Turing.MultiTapeTM.ComputableInOWithOutput.listLengthUnary`) and in logarithmic space
 (`Turing.MultiTapeTM.ComputableInLogSpace.listLength`).
 
 ## Main definitions
 
-* `Turing.MultiTapeTM.ComputableInO.frameCountT`: two-state transducer counting framed entries of
+* `Turing.MultiTapeTM.ComputableInOWithOutput.frameCountT`: two-state transducer counting framed
+  entries of
   an `encList`-encoded word in unary.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.frameCountT_run_frame`: single-frame stepping equation for
+* `Turing.MultiTapeTM.ComputableInOWithOutput.frameCountT_run_frame`: single-frame stepping equation
+  for
   `frameCountT`.
-* `Turing.MultiTapeTM.ComputableInO.listLengthUnary`: linear time and charged space for
+* `Turing.MultiTapeTM.ComputableInOWithOutput.listLengthUnary`: linear time and charged space for
   `List.length` from `encList enc` to `encUnary`.
-* `Turing.MultiTapeTM.ComputableInO.listLengthBin`: linear time and charged space for
+* `Turing.MultiTapeTM.ComputableInOWithOutput.listLengthBin`: linear time and charged space for
   `List.length` from `encList enc` to `encNat`.
-* `Turing.MultiTapeTM.ComputableInO.bitsLengthDivConst`: linear time and charged space for
+* `Turing.MultiTapeTM.ComputableInOWithOutput.bitsLengthDivConst`: linear time and charged space for
   dividing the bit-length of a raw bitstring by a positive constant `k` (`encBits` to `encUnary`).
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 /-- Transducer counting framed entries of an `encList` word (outputting `encUnary l.length`). -/
 @[expose]
@@ -79,7 +82,7 @@ theorem frameCountT_run_encList {α : Type} (enc : α ↪ List Bool) (l : List �
 /-- The length of an encoded list in unary, within linear time and space, by counting framed
 entries with a two-state transducer. -/
 theorem listLengthUnary {α : Type} (enc : α ↪ List Bool) :
-    ComputableInO (List.length (α := α)) (encList enc) encUnary
+    ComputableInOWithOutput (List.length (α := α)) (encList enc) encUnary
       (fun l => (encList enc l).length) (fun l => (encList enc l).length) :=
   (ComputableInDegree.of_transducer frameCountT fun l =>
     (frameCountT_run_encList enc l).symm).inO_one
@@ -87,7 +90,7 @@ theorem listLengthUnary {α : Type} (enc : α ↪ List Bool) :
 /-- Computing `List.length` in binary (`encNat`) runs in linear time and space `O(|encList enc l|)`,
 composing `listLengthUnary` with `unaryToNat`. -/
 theorem listLengthBin {α : Type} (enc : α ↪ List Bool) :
-    ComputableInO (List.length (α := α)) (encList enc) encNat
+    ComputableInOWithOutput (List.length (α := α)) (encList enc) encNat
       (fun l => (encList enc l).length) (fun l => (encList enc l).length) :=
   (unaryToNat.comp (listLengthUnary enc)).mono 2
     (fun l => by have := length_le_length_encList enc l; omega)
@@ -96,9 +99,9 @@ theorem listLengthBin {α : Type} (enc : α ↪ List Bool) :
 /-- Dividing a bitstring's length by a positive constant `k` (`encBits → encUnary`) runs in linear
 time and space, composing `lengthUnary` with `computableInO_unary_div_const`. -/
 theorem bitsLengthDivConst {k : ℕ} (hk : 0 < k) :
-    ComputableInO (fun w : List Bool => w.length / k) encBits encUnary
+    ComputableInOWithOutput (fun w : List Bool => w.length / k) encBits encUnary
       (fun w => w.length) (fun w => w.length) :=
   ((computableInO_unary_div_const hk).comp lengthUnary).mono 2
     (fun _ => by omega) (fun _ => by omega)
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

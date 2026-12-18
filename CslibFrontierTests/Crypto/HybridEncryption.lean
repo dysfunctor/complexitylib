@@ -17,6 +17,7 @@ import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE
 import CslibFrontier.Crypto.Computational.Encryption.Hybrid.DEMCCA
 import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC
 import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE.CCA
+import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Tactic.PolyTime
@@ -1550,5 +1551,201 @@ example (n : ℕ) : Game.advantage
     Game.advantage, Game.succProbability]
 
 end CslibFrontierTests.Crypto.HybridCompositionCCA
+
+end
+
+section
+
+namespace CslibFrontierTests.Crypto.KEMFromPKEConcrete
+
+open Cslib Cslib.Crypto Cslib.Crypto.Encryption Cslib.Probability Probability.ControlTime
+  Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.HybridEncryption (toyKeyGen lengthOnlyEncrypt)
+open CslibFrontierTests.Crypto.KEMFromPKECCA (tagKeyGen)
+open scoped NNReal
+
+private theorem eval_gameOn_lengthOnly (A : WordAdversary) (n : ℕ) :
+    ProbComp.eval (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
+      toyKeyGen lengthOnlyEncrypt A false n) =
+    ProbComp.eval (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length)
+      toyKeyGen lengthOnlyEncrypt A true n) := by
+  simp only [gameOn, toyKeyGen, lengthOnlyEncrypt, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.pure_bind, apply_ite ProbComp.eval]
+  congr 1 with keys : 1
+  congr 1 with ch : 1
+  by_cases hlen : ch.msg₀.length = ch.msg₁.length <;> simp [hlen]
+
+/-- Closed concrete CPA (`< 1` regime `0 < 1`), scalar `UpTo`, and `KEMINDCPA` recovery witness
+instantiated on `toyKeyGen` and `lengthOnlyEncrypt` (`0` free parameters). -/
+example :
+    KEMINDCPA (fun n => 2 * n) toyKeyGen (encryptKeyEncaps (fun n => 2 * n) lengthOnlyEncrypt) ∧
+      ∃ (bChoose : ControlProfile) (c d : ℕ),
+        StageControlBudget.IsPolynomial (kemFromPKEChooseBudget bChoose (fun n => 2 * n)) ∧
+        Game.IndistinguishableWithin
+          (fun D n => ProbComp.eval
+            (kemRealGame toyKeyGen (encryptKeyEncaps (fun n => 2 * n) lengthOnlyEncrypt) D n))
+          (fun D n => ProbComp.eval
+            (kemIdealGame (fun n => 2 * n) toyKeyGen
+              (encryptKeyEncaps (fun n => 2 * n) lengthOnlyEncrypt) D n))
+          (fun n b D => WithinDistinguisherControlUpTo
+            (fun k => gluePoly c d (stepEnvelope bChoose.profile (2 * k))) n b D)
+          (fun _ _ => (0 : ℝ≥0)) := by
+  have hPKE : Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval
+        (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) toyKeyGen lengthOnlyEncrypt A false n))
+      (fun A n => ProbComp.eval
+        (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) toyKeyGen lengthOnlyEncrypt A true n))
+      (WithinStageControl encBits) (fun _ _ => 0) :=
+    fun n _ A _ => by dsimp only; rw [eval_gameOn_lengthOnly A n, Game.advantage_self]
+  have hPKEup : Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval
+        (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) toyKeyGen lengthOnlyEncrypt A false n))
+      (fun A n => ProbComp.eval
+        (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) toyKeyGen lengthOnlyEncrypt A true n))
+      (WithinStageControlUpTo encBits (fun n => 2 * n) (fun _ s => s)) (fun _ _ => 0) :=
+    fun n _ A _ => by dsimp only; rw [eval_gameOn_lengthOnly A n, Game.advantage_self]
+  have hlen : ComputableInPolyTime (fun n => 2 * n) encUnary encUnary := by fun_prop
+  obtain ⟨bChoose, _, _, c, d, hb, -, -, hup⟩ :=
+    kemINDCPA_controlWithinUpTo_encryptKeyEncaps hPKEup hlen
+  refine ⟨kemINDCPA_of_controlWithin_encryptKeyEncaps hPKE (fun _ _ _ => negligible_zero) hlen,
+    bChoose, c, d,
+    polynomiallyBounded_kemFromPKEChooseBudget hb (by fun_prop),
+    fun n b D hD => hup n b D hD⟩
+
+/-- Closed `sloppyEncrypt` finite-control IND-CPA composition witness (`< 1` regime `0 < 1`)
+with `kemINDCPA_controlWithin_encryptKeyEncaps` on `toyKeyGen` and `lengthOnlyEncrypt` (`0` free
+parameters). -/
+example :
+    ∃ (bChoose : ControlProfile) (c d : ℕ),
+      PolynomiallyBounded bChoose.profile ∧ 1 ≤ c ∧ 1 ≤ d ∧
+      Game.IndistinguishableWithin
+        (fun D n => ProbComp.eval (kemRealGame toyKeyGen
+          (encryptKeyEncaps (fun n => 2 * n) (sloppyEncrypt lengthOnlyEncrypt)) D n))
+        (fun D n => ProbComp.eval (kemIdealGame (fun n => 2 * n) toyKeyGen
+          (encryptKeyEncaps (fun n => 2 * n) (sloppyEncrypt lengthOnlyEncrypt)) D n))
+        WithinDistinguisherControl (fun _ _ => (0 : ℝ≥0)) := by
+  have hPKE : Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval
+        (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) toyKeyGen lengthOnlyEncrypt A false n))
+      (fun A n => ProbComp.eval
+        (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) toyKeyGen lengthOnlyEncrypt A true n))
+      (WithinStageControl encBits) (fun _ _ => 0) :=
+    fun n _ A _ => by dsimp only; rw [eval_gameOn_lengthOnly A n, Game.advantage_self]
+  have hlen : ComputableInPolyTime (fun n => 2 * n) encUnary encUnary := by fun_prop
+  obtain ⟨_, _, _, _, _, _, hsloppy⟩ := indcpaControlWithin_sloppyEncrypt
+  have hSloppyPKE : Game.IndistinguishableWithin
+      (fun A n => ProbComp.eval
+        (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) toyKeyGen
+          (sloppyEncrypt lengthOnlyEncrypt) A false n))
+      (fun A n => ProbComp.eval
+        (gameOn (fun _ _ m₀ m₁ => m₀.length == m₁.length) toyKeyGen
+          (sloppyEncrypt lengthOnlyEncrypt) A true n))
+      (WithinStageControl encBits) (fun _ _ => 0) :=
+    hsloppy (Msg := List Bool) (encMsg := encBits)
+      (fun _ _ m₀ m₁ => m₀.length == m₁.length)
+      (keyGen := toyKeyGen) (encrypt := lengthOnlyEncrypt) (ε := fun _ _ => 0) hPKE
+  obtain ⟨bC', _, _, c', d', hb', hc', hd', hkemSloppy⟩ :=
+    kemINDCPA_controlWithin_encryptKeyEncaps hSloppyPKE hlen
+  refine ⟨bC', c', d', hb', hc', hd', fun n B D hD => hkemSloppy n B D hD⟩
+
+/-- Closed concrete `0`-query CPA and runtime-unbounded all-`q` (`q = 3`) CCA2 sharpness breaks
+at `n = 1` (`1 - 2⁻¹ = 1 / 2 > 1 / 4`, with `B` bound into `ε`) contrasted against the
+unconditional ceiling and `keyLen = 0` identity (`0` free parameters). -/
+example :
+    IsPPTOn (encKeyedInput encBits) encBits (fun p => plainKeyEncrypt p.1 p.2.1 p.2.2) ∧
+    IsOraclePPT encBool keyMatchOracleDistinguisher ∧
+    (∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+      ¬ Game.IndistinguishableWithin
+        (fun D n => ProbComp.eval
+          (kemRealGame tagKeyGen (encryptKeyEncaps id plainKeyEncrypt) D n))
+        (fun D n => ProbComp.eval
+          (kemIdealGame id tagKeyGen (encryptKeyEncaps id plainKeyEncrypt) D n))
+        WithinDistinguisherControl
+        (fun _ B' => if B'.states ≤ B.states then 1 / 4 else 1)) ∧
+    ¬ Game.IndistinguishableWithin
+      (fun D n => ProbComp.eval
+        (kemCCARealGame (fun _ _ => true) tagKeyGen (encryptKeyEncaps id plainKeyEncrypt)
+          (fun _ _ c => some c) D n))
+      (fun D n => ProbComp.eval
+        (kemCCAIdealGame (fun _ _ => true) id tagKeyGen (encryptKeyEncaps id plainKeyEncrypt)
+          (fun _ _ c => some c) D n))
+      Game.WithinAllQueries (fun _ _ => 1 / 4) ∧
+    Game.advantage
+      (ProbComp.eval (kemRealGame tagKeyGen
+        (encryptKeyEncaps id plainKeyEncrypt) keyMatchDistinguisher 1))
+      (ProbComp.eval (kemIdealGame id tagKeyGen
+        (encryptKeyEncaps id plainKeyEncrypt) keyMatchDistinguisher 1)) =
+      1 - (2 ^ 1 : ℝ≥0)⁻¹ ∧
+    Game.advantage
+      (ProbComp.eval (kemRealGame tagKeyGen
+        (encryptKeyEncaps id (fun _ _ m => pure m)) keyMatchDistinguisher 1))
+      (ProbComp.eval (kemIdealGame id tagKeyGen
+        (encryptKeyEncaps id (fun _ _ m => pure m)) keyMatchDistinguisher 1)) ≤
+      1 - (2 ^ 1 : ℝ≥0)⁻¹ ∧
+    ProbComp.eval (kemRealGame tagKeyGen
+      (encryptKeyEncaps (fun _ => 0) plainKeyEncrypt) keyMatchDistinguisher 5) =
+      ProbComp.eval (kemIdealGame (fun _ => 0) tagKeyGen
+        (encryptKeyEncaps (fun _ => 0) plainKeyEncrypt) keyMatchDistinguisher 5) := by
+  obtain ⟨B, hB, hnot⟩ := not_kemCPA_controlWithin_plainKeyEncrypt id tagKeyGen
+  have hlt : (1 / 4 : ℝ≥0) < 1 - (2 ^ 1 : ℝ≥0)⁻¹ :=
+    NNReal.coe_lt_coe.mp (by rw [NNReal.coe_sub (by norm_num)]; norm_num)
+  exact ⟨isPPTOn_plainKeyEncrypt, isOraclePPT_keyMatchOracleDistinguisher,
+    ⟨B, hB, hnot (ε := fun _ B' => if B'.states ≤ B.states then 1 / 4 else 1) (n := 1) (by
+      simpa only [le_refl, ↓reduceIte, id_eq] using hlt)⟩,
+    not_kemCCA_withinAllQueries_plainKeyEncrypt (fun _ _ => true) id tagKeyGen
+      (fun _ _ c => some c) (q := 3) (by simpa only [id_eq] using hlt),
+    advantage_kemRealGame_plainKeyEncrypt_eq id tagKeyGen 1,
+    advantage_kemRealGameWith_kemIdealGameWith_encryptKeyEncaps_le id tagKeyGen
+      (fun _ _ m => pure m) _ 1,
+    eval_kemRealGameWith_eq_kemIdealGameWith_of_keyLen_zero rfl tagKeyGen plainKeyEncrypt _⟩
+
+/-- Closed `1`-query CCA2 query-count/PPT transfer, asymptotic `sloppyEncrypt` break over the
+restricted `C_a × {0, 1}` ciphertext space `ct.length == n + 1`, and `properSloppySpace`
+`0`-advantage contrast (`0` free parameters). -/
+example :
+    (kemToCCAAdversary id sloppyFlipDistinguisher).IsQueryBounded (fun _ => 0) (fun _ => 1) ∧
+    (kemToCCAAdversary id sloppyFlipDistinguisher).IsPPT encBits ∧
+    ¬ Game.Indistinguishable
+      (fun D n => ProbComp.eval (kemCCARealGame (fun n ct => ct.length == n + 1) tagKeyGen
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)))
+        (sloppyDecrypt (fun _ _ c => some c)) D n))
+      (fun D n => ProbComp.eval (kemCCAIdealGame (fun n ct => ct.length == n + 1) id tagKeyGen
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)))
+        (sloppyDecrypt (fun _ _ c => some c)) D n))
+      (IsOraclePPT encBool) ∧
+    Game.advantage
+      (ProbComp.eval (kemCCARealGame (fun n ct => ct.length == n + 1) tagKeyGen
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)))
+        (sloppyDecrypt (fun _ _ c => some c)) sloppyFlipDistinguisher 1))
+      (ProbComp.eval (kemCCAIdealGame (fun n ct => ct.length == n + 1) id tagKeyGen
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)))
+        (sloppyDecrypt (fun _ _ c => some c)) sloppyFlipDistinguisher 1)) =
+      1 - (2 ^ 1 : ℝ≥0)⁻¹ ∧
+    Game.advantage
+      (ProbComp.eval (kemCCARealGame properSloppySpace tagKeyGen
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)))
+        (sloppyDecrypt (fun _ _ c => some c)) sloppyFlipDistinguisher 1))
+      (ProbComp.eval (kemCCAIdealGame properSloppySpace id tagKeyGen
+        (encryptKeyEncaps id (sloppyEncrypt (fun _ _ m => pure m)))
+        (sloppyDecrypt (fun _ _ c => some c)) sloppyFlipDistinguisher 1)) = 0 :=
+  ⟨isQueryBounded_kemToCCAAdversary id
+      (fun k => withinAllQueries_sloppyFlipDistinguisher k 1 le_rfl),
+    isPPT_kemToCCAAdversary ComputableInPolyTime.id' isOraclePPT_sloppyFlipDistinguisher,
+    not_kemCCA_of_sloppyEncrypt id
+      ((Filter.eventually_ge_atTop 1).frequently.mono fun n hn =>
+        ⟨hn,
+         fun _ _ m c hm hc => by
+           simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hc
+           simp [hc, hm],
+         fun _ _ m c _ hc => by simp_all [ProbComp.eval_pure]⟩),
+    advantage_kemCCARealGame_sloppyEncrypt_eq id
+      (fun _ _ m c hm hc => by
+        simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hc
+        simp [hc, hm])
+      (fun _ _ m c _ hc => by simp_all [ProbComp.eval_pure]),
+    advantage_kemCCARealGame_properSloppySpace_sloppyFlip_zero id tagKeyGen
+      (fun _ _ m => pure m) (fun _ _ c => some c) 1⟩
+
+end CslibFrontierTests.Crypto.KEMFromPKEConcrete
 
 end

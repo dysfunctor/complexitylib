@@ -31,13 +31,13 @@ nor the work-tape contents accumulated during the run.
 
 namespace Turing.MultiTapeTM.Universal.WorkTranscriptRow
 
-open ComputableInO
+open ComputableInOWithOutput
 
 /-- A request contains the framed description followed by the transition key. -/
 public abbrev eLookupRequest : Desc × Key ↪ List Bool := encProd eDesc eKey
 
 private theorem lookupRequest_inO :
-    ComputableInO lookupAction eLookupRequest (encOption eAct)
+    ComputableInOWithOutput lookupAction eLookupRequest (encOption eAct)
       (fun r => ((eLookupRequest r).length + 1) ^ 3) (fun r => (eLookupRequest r).length) :=
   lookupAction_inO (ComputableInDegree.fst eDesc eKey).inO_one
     (ComputableInDegree.snd eDesc eKey).inO_one

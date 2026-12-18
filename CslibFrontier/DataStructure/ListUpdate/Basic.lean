@@ -32,16 +32,18 @@ and `s'.idxOf r + 1` is the 1-based position of `r` in `s'`.
 
 In [SleatorTarjan1985], accessing the `i`th item costs `i`. Immediately after the access, the
 accessed item may be moved forward at no cost ("free exchanges"), and any other exchange of
-adjacent items costs `1` ("paid exchanges"). `stepCost s r s'` is the cheapest way to go from `s`
-to `s'` while serving `r` in that model. Doing the paid exchanges first and then accessing `r`
-costs exactly `stepCost s r s'`. Conversely, any implementation that pays for `X` exchanges,
-accesses `r` at position `i` and then moves it forward `F` places satisfies
-`X + i ≥ stepCost s r s'`: each adjacent exchange changes the inversion count by one, and moving
-`r` forward `F` places creates `F` inversions. Paid exchanges made after an access can be counted
-as made before the next access (and dropped after the last one), so this form of a step is no
-restriction. Every online strategy and every offline schedule therefore costs at least as much in
-the Sleator–Tarjan model as in this one, and move-to-front costs the same in both (`moveToFront`,
-in `CslibFrontier.DataStructure.ListUpdate.MoveToFront`).
+adjacent items costs `1` ("paid exchanges").
+For a fixed endpoint `s'`, `stepCost` is the minimum when **all paid exchanges precede access**.
+One can transform `s` to `s'` by swapping inverted adjacent pairs and then access `r`. Conversely,
+if `X` paid exchanges precede access at position `i` and `F` free exchanges follow, at most `X + F`
+pairs have changed order and the final position is `i - F`. Hence `stepCost s r s' ≤ X + i`.
+
+Allowing paid exchanges after access can reduce the cost for a fixed endpoint. For distinct
+`r, x`, accessing `r` in `[r, x]` then swapping to `[x, r]` costs two, while `stepCost` is three.
+For whole schedules with unconstrained final arrangement we can shift such paid exchanges to
+before the next access and drop them after the last one. This preserves the comparison against
+offline schedules, and move-to-front costs the same in both models (`moveToFront` in
+`CslibFrontier.DataStructure.ListUpdate.MoveToFront`).
 This justification is informal and is not formalized here.
 
 ## Main definitions

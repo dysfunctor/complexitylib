@@ -243,4 +243,53 @@ theorem not_meets_halfPower_reading {P Q : ℝ[X]} (hQ : Q.natDegree ≤ 2) {c :
   exact LowPassSpec.not_satisfies_of_minOrderCheck halfPower_check hQ
     (satisfies_of_meetsGainSpec h hc (by norm_num) h2)
 
+/-- A first-order low-pass separates the two readings. The level 5 works but the gain never
+exceeds 1 and is still 1/26 at the stopband edge. -/
+example :
+    let spec : LowPassSpec := ⟨1, 5, 10, 20⟩
+    spec.Satisfies 1 (1 + X) ∧
+      ¬ ∃ c > 0,
+        MeetsGainSpec 1 (1 + X) spec.passEdge spec.stopEdge
+          (10 ^ ((spec.ripple : ℝ) / 10)) (10 ^ ((spec.atten : ℝ) / 10)) c ∧
+        ∃ ω ∈ Set.Icc (0 : ℝ) spec.passEdge, gainSq 1 (1 + X) ω = c := by
+  intro spec
+  have hp : (spec.passEdge : ℝ) = 1 := by norm_num [spec]
+  have hs : (spec.stopEdge : ℝ) = 5 := by norm_num [spec]
+  have hL : (10 : ℝ) ^ ((spec.ripple : ℝ) / 10) = 10 := by
+    rw [show (spec.ripple : ℝ) / 10 = 1 by norm_num [spec], Real.rpow_one]
+  have hM : (10 : ℝ) ^ ((spec.atten : ℝ) / 10) = 100 := by
+    rw [show (spec.atten : ℝ) / 10 = 2 by norm_num [spec], Real.rpow_two]
+    norm_num
+  have hQ (ω : ℝ) : aeval ((ω : ℂ) * I) (1 + X : ℝ[X]) ≠ 0 := by
+    intro h
+    have hre := congrArg Complex.re h
+    norm_num at hre
+  have hgain (ω : ℝ) : gainSq 1 (1 + X) ω = 1 / (1 + ω ^ 2) := by
+    unfold gainSq
+    rw [Complex.sq_norm, Complex.sq_norm, Complex.normSq_apply, Complex.normSq_apply]
+    simp [sq]
+  constructor
+  · refine ⟨5, by norm_num, ?_⟩
+    rw [hp, hs, hL, hM]
+    constructor
+    · rintro ω ⟨h0, h1⟩
+      refine ⟨hQ ω, ?_, ?_⟩
+      · rw [hgain, le_div_iff₀ (by positivity)]
+        nlinarith
+      · rw [hgain, div_le_iff₀ (by positivity)]
+        nlinarith [sq_nonneg ω]
+    · intro ω hω
+      change (5 : ℝ) ≤ ω at hω
+      refine ⟨hQ ω, ?_⟩
+      rw [hgain, div_le_iff₀ (by positivity)]
+      nlinarith
+  · rintro ⟨c, _, h, ω, _, hpeak⟩
+    have hc : c ≤ 1 := by
+      rw [← hpeak, hgain, div_le_iff₀ (by positivity)]
+      nlinarith [sq_nonneg ω]
+    have h5 := (h.stop 5 (by rw [hs]; exact le_rfl)).2
+    rw [hgain, hM] at h5
+    norm_num at h5
+    linarith
+
 end CslibFrontierTests.TIDA060021MinimumOrder

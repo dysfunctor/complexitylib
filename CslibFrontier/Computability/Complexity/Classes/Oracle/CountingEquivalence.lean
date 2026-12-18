@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.PP
 public import CslibFrontier.Computability.Complexity.Classes.PP.Bit
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Tactic.PolyTime
 
@@ -72,7 +73,7 @@ theorem PWithPPOracle_subset_PWithSharpPOracle :
   let handler : Unit × List Bool → WordQueryComp Unit (List Bool) :=
     fun q => List.take 1 <$> OracleComp.query ((), request q.2)
   refine ⟨β, encβ, f, hf, fun a => OracleComp.interpret handler (program a),
-    hprogram.interpret_bitQueries hrequest, fun A hA a => ?_⟩
+    (hprogram.isOraclePPTOn.interpret_bitQueries hrequest).isOraclePolyTimeOn, fun A hA a => ?_⟩
   let B' : Set (List Bool) := request ⁻¹' A
   have hB' : ∀ b, encβ b ∈ B' ↔ b ∈ B := fun b =>
     (hA b (p.eval (encβ b).length)).trans (hp b).symm

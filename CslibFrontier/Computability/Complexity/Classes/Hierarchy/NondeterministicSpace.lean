@@ -153,15 +153,15 @@ theorem nspaceDiagonal_mem_NSPACE {G : ℕ → ℕ} (hG : SpaceConstructible G)
   -- the description, in logarithmic space, with an encoding of logarithmic length
   obtain ⟨tD, cD, hD⟩ := computableInLogSpace_decodeDesc_tinyCut
   obtain ⟨cL, hL⟩ := exists_length_eDesc_decodeDesc_tinyCut_le
-  have hD' : ComputableInSpace (fun x => decodeDesc (tinyCut x)) encBits eDesc
+  have hD' : ComputableInSpaceWithOutput (fun x => decodeDesc (tinyCut x)) encBits eDesc
       fun x => G x.length + Nat.log2 x.length + 1 :=
     ⟨tD, cD + cL, hD.mono (fun _ => le_rfl) fun x => by
       simp only [encBits_apply]; nlinarith, fun x => (hL x).trans (by nlinarith)⟩
   -- the budget `G n` in unary, within space `O(G n)`
   obtain ⟨TG, hGb⟩ := hG.computableInO
-  have hB : ComputableInSpace (fun x : List Bool => G x.length) encBits encUnary
+  have hB : ComputableInSpaceWithOutput (fun x : List Bool => G x.length) encBits encUnary
       fun x => G x.length + Nat.log2 x.length + 1 :=
-    (ComputableInSpace.of_inO (ComputableInO.natToUnary.comp hGb)).weaken
+    (ComputableInSpaceWithOutput.of_inO (ComputableInOWithOutput.natToUnary.comp hGb)).weaken
       (.of_le_linear 2 0 fun x => by omega)
   obtain ⟨k, State, _, ntm, c, hrec⟩ := exists_recognizesInSpace_bAccepts encBits
     (fun x => decodeDesc (tinyCut x)) (fun x => G x.length) _ hD' hB fun x => by

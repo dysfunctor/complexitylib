@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Extension
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.FunctionOracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
@@ -196,7 +197,8 @@ theorem computableInPolyTimeWithOracle_valueOracle (E : ExtensionOracle A d) (ν
   have hcount : ComputableInPolyTime count encBits encUnary := by polytime [count]
   refine ⟨fun w => (fun bits => blockNumbers (w, bits)) <$> readBitsProgram req count w, ?_,
     fun w => ?_⟩
-  · simpa only [OracleComp.interpret_map] using
+  · refine Probability.IsOraclePPTOn.isOraclePolyTimeOn ?_
+    simpa only [OracleComp.interpret_map] using
       (isOraclePPTOn_readBitsProgram hreq hcount).map_with
         (f := fun w bits => blockNumbers (w, bits)) computableInPolyTime_blockNumbers
   · rw [OracleComp.interpret_map, interpret_readBitsProgram]

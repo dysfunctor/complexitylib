@@ -13,12 +13,12 @@ public import CslibFrontier.Probability.PairwiseIndependentHash.RetentionChannel
 /-!
 # Dense atoms over affine channels at two rates
 
-A dense atom (`Matrix.denseAtom`) ranks its row over a channel at the atom's scale `f` and is
-masked by a *usage* channel at a lower rate `t ≤ f` [OpenAI2026LogSpace, (5.11)]. For the affine
-retention channels over `𝔽_P` both are one seed with two boxes: the usage channel has a smaller
-side `L_t ≤ ⌈P a⌉`. So it retains a subset (`Cslib.Probability.affineRetains_of_le`). Given that
-the usage channel retains `y`, another identifier `w` is retained at rate `f = a ^ H` with
-probability at most `2 ^ H f`, by pairwise independence at two rates
+A dense atom (`Cslib.LogSpaceDerandomization.denseAtom`) ranks its row over a channel at the atom's
+scale `f` and is masked by a *usage* channel at a lower rate `t ≤ f` [OpenAI2026LogSpace, (5.11)].
+For the affine retention channels over `𝔽_P` both are one seed with two boxes: the usage channel has
+a smaller side `L_t ≤ ⌈P a⌉`. So it retains a subset (`Cslib.Probability.affineRetains_of_le`).
+Given that the usage channel retains `y`, another identifier `w` is retained at rate `f = a ^ H`
+with probability at most `2 ^ H f`, by pairwise independence at two rates
 (`Cslib.Probability.card_affineRetains_and_affineRetains_le`). This is the cross-rate pair bound
 of [OpenAI2026LogSpace, Lemma 3.1] used in the proof of Lemma 5.1. With it, the dense atom
 identity holds for these channels at two rates (`Cslib.Probability.expect_denseAtom_affineRetains`).
@@ -87,7 +87,7 @@ theorem expect_denseAtom_affineRetains [Fintype V] {ident : V → ZMod P}
     (hGM : ∑ w, G x w ≤ M) (hK : 2 * (1 + 2 ^ H * M / η) ≤ K) :
     𝔼 s ∈ ({s | affineRetains P H Lt s (ident y)} :
         Finset (Matrix (Fin H) (Fin 1) (ZMod P) × (Fin H → ZMod P))),
-      Matrix.denseAtom (fun s v => affineRetains P H ⌈P * a⌉₊ s (ident v))
+      Cslib.LogSpaceDerandomization.denseAtom (fun s v => affineRetains P H ⌈P * a⌉₊ s (ident v))
         (fun s v => affineRetains P H Lt s (ident v)) k h ρ K (a ^ H) G s x y =
       k (G x y / a ^ H) := by
   obtain ⟨hL, -, -, -, -⟩ := affineRetains_rates (H := H) hPa ha
@@ -102,7 +102,8 @@ theorem expect_denseAtom_affineRetains [Fintype V] {ident : V → ZMod P}
       positivity
     rw [dens_eq_card_div_card, h0, Nat.cast_zero, zero_div] at h
     exact hp.ne h
-  exact Matrix.expect_denseAtom (Y := fun s v => affineRetains P H ⌈P * a⌉₊ s (ident v))
+  exact Cslib.LogSpaceDerandomization.expect_denseAtom (Y := fun s v => affineRetains P H ⌈P * a⌉₊ s
+      (ident v))
     (Yt := fun s v => affineRetains P H Lt s (ident v)) (c := 2 ^ H) hS hkh hρ0 hρ1 hη hρη
     (pow_pos ha0 H) hG0 hGM (by positivity) hK
     fun _ => card_affineRetains_and_affineRetains_le hident hPa ha hLtP

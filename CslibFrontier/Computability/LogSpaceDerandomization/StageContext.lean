@@ -34,29 +34,30 @@ Orthogonal stage records for finite routed-bin residual estimation on `Environme
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.H4RankEnvironment.CutoffProfile`,
-  `Matrix.HierarchyParams.H4RankEnvironment.CutoffProfile.explicit`
-* `Matrix.HierarchyParams.H4RankEnvironment.BinSchedule`,
-  `Matrix.HierarchyParams.H4RankEnvironment.BinSchedule.const`,
-  `Matrix.HierarchyParams.H4RankEnvironment.BinSchedule.step`
-* `Matrix.HierarchyParams.H4RankEnvironment.ReserveOutputChildren`
-* `Matrix.HierarchyParams.H4RankEnvironment.ResidualStage`
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.CutoffProfile`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.CutoffProfile.explicit`
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.BinSchedule`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.BinSchedule.const`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.BinSchedule.step`
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ReserveOutputChildren`
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ResidualStage`
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.BinSchedule.bounded_grid_range`: bounded routed bin
-  cutoffs stay in `Set.Icc 0 (b.cap i)` across all bins and inputs.
-* `Matrix.HierarchyParams.H4RankEnvironment.BinSchedule.bounded_mem_Icc`: bounded routed bin
-  cutoffs stay uniformly in `Set.Icc 0 (max b.densityCap 16)`.
-* `Matrix.HierarchyParams.H4RankEnvironment.ResidualStage.input_noise_le`,
-  `Matrix.HierarchyParams.H4RankEnvironment.ResidualStage.input_moment_le`: stage fourth-moment and
-  spectral walk-noise bounds from the bundled schedule and horizon laws.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.BinSchedule.bounded_grid_range`:
+  bounded routed bin cutoffs stay in `Set.Icc 0 (b.cap i)` across all bins and inputs.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.BinSchedule.bounded_mem_Icc`:
+  bounded routed bin cutoffs stay uniformly in `Set.Icc 0 (max b.densityCap 16)`.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ResidualStage.input_noise_le`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ResidualStage.input_moment_le`:
+  stage fourth-moment and spectral walk-noise bounds from the bundled schedule and horizon laws.
 -/
 
 public section
 noncomputable section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
@@ -409,7 +410,7 @@ theorem input_moment_le (s : ResidualStage HP P J) (children : ReserveOutputChil
     rowNormPow 4 P (rate s.sourceExponent) s.sourceMask s.terminalMask
       (s.input children precision) ≤ s.payment :=
   estimatedResidualInput_moment_le HP
-    (_root_.Matrix.FourthRootHierarchyParams.NormalizedRow.rank_pos HP)
+    (_root_.Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.rank_pos HP)
     s.direction s.roles s.horizon s.level s.sourceExponent s.midpointExponent s.terminalExponent
     s.bins.lastBin s.source_in_horizon s.sourceSuffix s.midpointSuffix s.terminalSuffix
     s.bins.binExponent s.correctionRank s.bounded s.bins.cap s.bins.cap_nonneg
@@ -434,4 +435,4 @@ theorem input_noise_le (s : ResidualStage HP P J) (children : ReserveOutputChild
 
 end ResidualStage
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

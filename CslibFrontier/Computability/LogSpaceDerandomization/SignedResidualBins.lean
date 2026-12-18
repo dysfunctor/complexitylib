@@ -55,7 +55,8 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 namespace HierarchyParams
 
 variable {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
@@ -341,4 +342,4 @@ theorem residualRequests_rank_lt {k : ℕ} {Role Symbol : Type*} (l : ℕ)
   rcases hr with rfl | rfl | rfl | rfl <;> exact row_rank_lt_nextMatrix _ _
 
 end HierarchyParams.HierarchyTask
-end Matrix
+end Cslib.LogSpaceDerandomization

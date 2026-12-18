@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.Distributions.Gaussian.Real
 public import Mathlib.Probability.Moments.Variance
+import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
 import CslibFrontier.Probability.Distinguishing
 import CslibFrontier.Probability.Divergence.Gaussian
 import CslibFrontier.Probability.Divergence.Mixture
@@ -101,9 +103,13 @@ to give the defender any gain against every test.
 ## Main definitions
 
 * `Cslib.Probability.gaussianMixture`: the law of one shifted trace.
+* `Cslib.Probability.mixDensity`: the Lebesgue density of a finite Gaussian mixture.
 
 ## Main results
 
+* `Cslib.Probability.gaussianMixture_eq_withDensity`,
+  `Cslib.Probability.pi_gaussianMixture_eq_withDensity`: explicit Lebesgue densities for one and
+  `N` independent mixture traces.
 * `Cslib.Probability.klDiv_gaussianMixture_le`: joint convexity for shifted Gaussian traces;
   `Cslib.Probability.klDiv_gaussianMixture_cyclic_le`: under a cyclic delay the divergence is at
   most that of aligned traces.
@@ -161,11 +167,85 @@ instance (π : Measure T) [IsProbabilityMeasure π] (m : T → Fin d → ℝ) (v
   unfold gaussianMixture
   infer_instance
 
+instance (π : Measure T) [IsFiniteMeasure π] (m : T → Fin d → ℝ) (v : ℝ≥0) :
+    IsFiniteMeasure (gaussianMixture π m v) := by
+  unfold gaussianMixture
+  infer_instance
+
 /-- The shifted-trace law is the finite mixture `∑ τ, π {τ} • 𝓝(m τ, v • 1)`. -/
 theorem gaussianMixture_eq_sum (π : Measure T) (m : T → Fin d → ℝ) (v : ℝ≥0) :
     gaussianMixture π m v = ∑ τ, π {τ} • Measure.pi fun k => gaussianReal (m τ k) v := by
   rw [gaussianMixture, Measure.comp_eq_sum_of_countable, Measure.sum_fintype]
   rfl
+
+/-! ### Mixture densities -/
+
+/-- **The density of a finite Gaussian mixture**: centre `L w` with weight `p w`, independent
+noise of variance `v` in each coordinate. -/
+@[expose] noncomputable def mixDensity {W ι : Type*} [Fintype W] [Fintype ι] (p : W → ℝ)
+    (L : W → ι → ℝ) (v : ℝ≥0) (y : ι → ℝ) : ℝ :=
+  ∑ w, p w * gaussProd (L w) v y
+
+/-- A mixture density with nonnegative weights is nonnegative. -/
+theorem mixDensity_nonneg {W ι : Type*} [Fintype W] [Fintype ι] {p : W → ℝ}
+    (hp : ∀ w, 0 ≤ p w) (L : W → ι → ℝ) (v : ℝ≥0) (y : ι → ℝ) :
+    0 ≤ mixDensity p L v y :=
+  Finset.sum_nonneg fun w _ => mul_nonneg (hp w) (gaussProd_nonneg _ _ _)
+
+/-- A mixture density is measurable. -/
+@[fun_prop]
+theorem measurable_mixDensity {W ι : Type*} [Fintype W] [Fintype ι] (p : W → ℝ)
+    (L : W → ι → ℝ) (v : ℝ≥0) : Measurable (mixDensity p L v) :=
+  Finset.measurable_sum _ fun _ _ => (measurable_gaussProd _ _).const_mul _
+
+/-- A mixture density is integrable. -/
+theorem integrable_mixDensity {W ι : Type*} [Fintype W] [Fintype ι] (p : W → ℝ)
+    (L : W → ι → ℝ) (v : ℝ≥0) : Integrable (mixDensity p L v) :=
+  integrable_finsetSum _ fun _ _ => (integrable_gaussProd _ _).const_mul _
+
+/-- A mixture density with weights of total mass `1` integrates to `1` when `v ≠ 0`. -/
+theorem integral_mixDensity {W ι : Type*} [Fintype W] [Fintype ι] {p : W → ℝ}
+    (hp1 : ∑ w, p w = 1) (L : W → ι → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
+    ∫ y, mixDensity p L v y = 1 := by
+  simp only [mixDensity]
+  rw [integral_finsetSum _ fun _ _ => (integrable_gaussProd _ _).const_mul _]
+  simp only [integral_const_mul, integral_gaussProd _ hv, mul_one, hp1]
+
+/-- A finite Gaussian mixture has the Lebesgue density `mixDensity`, weighted by the point
+masses. -/
+theorem gaussianMixture_eq_withDensity (π : Measure T) [IsFiniteMeasure π] (m : T → Fin d → ℝ)
+    {v : ℝ≥0} (hv : v ≠ 0) :
+    gaussianMixture π m v =
+      volume.withDensity fun x => ENNReal.ofReal (mixDensity (fun τ => π.real {τ}) m v x) := by
+  rw [gaussianMixture_eq_sum]
+  ext A hA
+  simp only [FunLike.coe_sum, Finset.sum_apply, smul_apply, pi_gaussianReal_eq_withDensity _ hv,
+    withDensity_apply _ hA, smul_eq_mul]
+  have hm (τ : T) := (measurable_gaussProd (m τ) v).ennreal_ofReal
+  rw [Finset.sum_congr rfl fun τ _ => (lintegral_const_mul _ (hm τ)).symm,
+    ← lintegral_finsetSum _ fun τ _ => (hm τ).const_mul _]
+  refine lintegral_congr fun x => ?_
+  rw [mixDensity, ENNReal.ofReal_sum_of_nonneg fun τ _ => mul_nonneg measureReal_nonneg
+    (gaussProd_nonneg _ _ _)]
+  refine Finset.sum_congr rfl fun τ _ => ?_
+  rw [ENNReal.ofReal_mul measureReal_nonneg, ofReal_measureReal (measure_ne_top _ _)]
+
+/-- The law of `N` independent Gaussian mixture traces has the product density. -/
+theorem pi_gaussianMixture_eq_withDensity (π : Measure T) [IsFiniteMeasure π] {N : ℕ}
+    (m : Fin N → T → Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
+    Measure.pi (fun j => gaussianMixture π (m j) v) =
+      volume.withDensity fun y =>
+        ENNReal.ofReal (∏ j, mixDensity (fun τ => π.real {τ}) (m j) v (y j)) := by
+  have : ∀ j, SigmaFinite (volume.withDensity fun x =>
+      ENNReal.ofReal (mixDensity (fun τ => π.real {τ}) (m j) v x)) := fun j => by
+    rw [← gaussianMixture_eq_withDensity _ _ hv]
+    infer_instance
+  simp only [gaussianMixture_eq_withDensity _ _ hv]
+  rw [Measure.pi_withDensity fun j => (measurable_mixDensity _ _ _).ennreal_ofReal, ← volume_pi]
+  congr 1
+  funext y
+  rw [ENNReal.ofReal_prod_of_nonneg fun j _ =>
+    mixDensity_nonneg (fun _ => measureReal_nonneg) _ _ _]
 
 /-! ### Every test: joint convexity -/
 

@@ -124,7 +124,9 @@ theorem inputSymbol_le_of_lt_run_inputPos (d : Desc) (x : List ℕ) (j : ℕ) {p
 /-- Read only as many bits of the unary input symbol as the framed description and configuration
 can distinguish. A longer symbol misses every transition key. -/
 private theorem stepWith_prefix_space :
-    ∃ t, ComputableInO (fun c : WCtx => stepWith c.desc c.cfg c.sym) eWCtx (encProd eCfg eSym)
+    ∃ t,
+      ComputableInOWithOutput (fun c : WCtx => stepWith c.desc c.cfg c.sym) eWCtx
+      (encProd eCfg eSym)
       t (fun c => (encProd eDesc eCfg c.1).length) := by
   let encDC := encProd eDesc eCfg
   let bits (c : WCtx) := (c.1, eSym c.sym)
@@ -137,8 +139,8 @@ private theorem stepWith_prefix_space :
     obtain ⟨dc, _ | a⟩ := c
     · rw [← hw]; simp [clip, WCtx.sym, eSym]
     · rw [← hw]; simp [clip, WCtx.sym, eSym, encUnary_apply]
-  have hf := (ComputableInO.fstAfterFrame encDC encBits).prod
-    (ComputableInO.takeAfterFrame (ComputableInO.lengthUnary.comp_enc encDC))
+  have hf := (ComputableInOWithOutput.fstAfterFrame encDC encBits).prod
+    (ComputableInOWithOutput.takeAfterFrame (ComputableInOWithOutput.lengthUnary.comp_enc encDC))
   have hc := (hf.of_encIn_eq bits (encD := eWCtx) fun _ => rfl).of_enc_eq
     (g := clip) (encC := eWCtx) (fun c =>
       congrArg (fun tail => delimit (encDC c.1) ++ tail) (hclip c))

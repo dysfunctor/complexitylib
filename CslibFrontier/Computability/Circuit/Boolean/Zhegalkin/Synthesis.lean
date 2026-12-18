@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Circuit.SourceComplexity
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Tactic.Ring
 
 /-!
 # Internal weighted circuit synthesis primitives

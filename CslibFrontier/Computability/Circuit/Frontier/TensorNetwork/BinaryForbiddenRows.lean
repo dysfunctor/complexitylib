@@ -23,6 +23,7 @@ A fixed numbering lists every unary and binary comparison, including repeats.
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ForbiddenRows
 
+open BitString (zmodEquivFin)
 open ShrinkVertexStep PlacementTable
 
 /-- Addresses shared with the owner pass, together with the inverse dart array. -/
@@ -102,7 +103,7 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
 
 /-- Local word reads recover the selected local shift. -/
 theorem local_eq (graph : Graph A T mem) (v : Fin n) (a : Fin (2 ^ j + 1)) :
-    localWord T j mem v.val a = (tagNumbers _ (localShift A.tagShift v a)).val := by
+    localWord T j mem v.val a = (zmodEquivFin _ (localShift A.tagShift v a)).val := by
   refine Fin.cases ?_ (fun i => ?_) a
   · exact (tag_encode_zero _).symm
   · change window (mem (T.shifts + (v.val * 2 ^ j + i.val))) _ _ = _
@@ -112,7 +113,7 @@ theorem local_eq (graph : Graph A T mem) (v : Fin n) (a : Fin (2 ^ j + 1)) :
 /-- The indexed dart recovers both the incident displacement and its neighboring base. -/
 theorem arc_eq (graph : Graph A T mem) (v : Fin n) (i : Fin (2 ^ j) ⊕ Fin (2 ^ j)) :
     let e := arcWord T j mem v.val i
-    shiftWord T j mem e.1 = (tagNumbers _ (incidenceShift A.base A.tagShift (v, i))).val ∧
+    shiftWord T j mem e.1 = (zmodEquivFin _ (incidenceShift A.base A.tagShift (v, i))).val ∧
       e.2 = ((incidences A.base).neighbor v i).val := by
   cases i with
   | inl i =>
@@ -142,13 +143,11 @@ private theorem neg_tag (k : ℕ) (t : Fin k → ZMod 2) : -t = t := by
 the selected summand. Cells at and beyond the current vertex may still be dirty. -/
 theorem mem_iff (step : ShrinkVertexStep A B) (graph : Graph A T mem) (v : Fin n)
     (earlier : ∀ u : Fin n, u < v → mem (T.offsets + u.val) =
-      (tagNumbers _ (step.geometry.offset u)).val) (t : Fin (tagBits (2 ^ j)) → ZMod 2) :
-    letI : DecidableEq (Fin (tagBits (2 ^ j)) → ZMod 2) := (tagWordOrder _).toDecidableEq
+      (zmodEquivFin _ (step.geometry.offset u)).val) (t : Fin (tagBits (2 ^ j)) → ZMod 2) :
     let before := fun u => if u < v then step.geometry.offset u else 0
     t ∈ tagForbidden (incidences A.base) (incidenceShift A.base A.tagShift) (localShift A.tagShift)
       v before ↔ ∃ h : Fin (length (2 ^ j)),
-        entryWord T j mem v.val ((numbering _).symm h) = (tagNumbers _ t).val := by
-  let : DecidableEq (Fin (tagBits (2 ^ j)) → ZMod 2) := (tagWordOrder _).toDecidableEq
+        entryWord T j mem v.val ((numbering _).symm h) = (zmodEquivFin _ t).val := by
   intro before
   let G := incidences A.base
   let value (e : Entry (2 ^ j)) :=
@@ -157,14 +156,14 @@ theorem mem_iff (step : ShrinkVertexStep A B) (graph : Graph A T mem) (v : Fin n
     match e.2 with
     | .inl a => shift + loc v a
     | .inr (a, b) => shift + loc v a + loc (G.neighbor v e.1) b - before (G.neighbor v e.1)
-  have read (e) : entryWord T j mem v.val e = (tagNumbers _ (value e)).val := by
+  have read (e) : entryWord T j mem v.val e = (zmodEquivFin _ (value e)).val := by
     obtain ⟨i, a | ⟨a, b⟩⟩ := e
     · obtain ⟨arc, _⟩ := arc_eq graph v i
       simp only [entryWord, value, tag_encode_add, arc, local_eq graph]
     · obtain ⟨arc, neighbor⟩ := arc_eq graph v i
       let u := G.neighbor v i
       have prior : (if u.val < v.val then mem (T.offsets + u.val) else 0) =
-          (tagNumbers _ (before u)).val := by
+          (zmodEquivFin _ (before u)).val := by
         by_cases h : u < v
         · simpa only [before, ite_eq_left h,
           ite_eq_left (show u.val < v.val from h)] using earlier u h
@@ -179,12 +178,12 @@ theorem mem_iff (step : ShrinkVertexStep A B) (graph : Graph A T mem) (v : Fin n
     refine ⟨numbering _ (i, a), ?_⟩
     rw [Equiv.symm_apply_apply, read]
     cases a with
-    | inl a => exact congrArg (fun z => (tagNumbers _ z).val) he
-    | inr ab => obtain ⟨a, b⟩ := ab; exact congrArg (fun z => (tagNumbers _ z).val) he
+    | inl a => exact congrArg (fun z => (zmodEquivFin _ z).val) he
+    | inr ab => obtain ⟨a, b⟩ := ab; exact congrArg (fun z => (zmodEquivFin _ z).val) he
   · rintro ⟨h, hh⟩
     obtain ⟨⟨i, a⟩, rfl⟩ := (numbering _).surjective h
     rw [Equiv.symm_apply_apply] at hh
-    have he := (tagNumbers _).injective (Fin.ext ((read (i, a)).symm.trans hh))
+    have he := (zmodEquivFin _).injective (Fin.ext ((read (i, a)).symm.trans hh))
     refine ⟨(i, a), ?_⟩
     cases a with
     | inl a => exact he

@@ -13,7 +13,6 @@ public import CslibFrontier.Algorithms.WordRAM.ResidualBfs
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
-import Mathlib.Tactic.Linarith
 
 /-!
 # Internal subroutines, realization, frames, and distance relation for Edmonds–Karp
@@ -30,10 +29,9 @@ public section
 namespace Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.Algorithms.WordRAM.EdmondsKarp
-open StateTransitionSpec (clientResult_bind clientState_bind clientResult_pure clientState_pure)
 
-attribute [local client_simps] runClient_read runClient_write
+attribute [local client_simps] runClient_read runClient_write runClient_ite
+  StateTransitionSpec.clientState
 
 /-! ### Internal addresses and subroutines -/
 
@@ -42,6 +40,22 @@ abbrev capAddr (c : Ctx) (u v : ℕ) : ℕ := c.matBase + u * c.n + v
 
 /-- Address of the flow on the arc `(u, v)`. -/
 abbrev flowAddr (c : Ctx) (u v : ℕ) : ℕ := c.scratchBase + u * c.n + v
+
+/-- Any capacity cell `(u, v)` with `u, v < c.n` lies strictly below `c.scratchBase` when the
+capacity matrix precedes the scratch area. -/
+theorem capAddr_lt_scratchBase {c : Ctx} {u v : ℕ}
+    (hlay : c.matBase + c.n * c.n ≤ c.scratchBase) (hu : u < c.n) (hv : v < c.n) :
+    capAddr c u v < c.scratchBase := by
+  have := List.mul_add_lt_sq hu hv
+  dsimp only [capAddr]
+  omega
+
+/-- Any flow cell `(u, v)` with `u, v < c.n` lies strictly below `distAddr c 0`. -/
+theorem flowAddr_lt_distAddr {c : Ctx} {u v : ℕ} (hu : u < c.n) (hv : v < c.n) :
+    flowAddr c u v < distAddr c 0 := by
+  have := List.mul_add_lt_sq hu hv
+  dsimp only [flowAddr, distAddr]
+  omega
 
 /-- `omega` after unfolding the layout abbreviations and reducing projections. -/
 scoped macro (name := ekOmega) "ek_omega" : tactic => `(tactic| (
@@ -55,12 +69,12 @@ local macro "ek_side" : tactic => `(tactic| (
     predAddr, Prod.fst, Prod.snd] at *
   first
   | assumption
-  | (constructor <;> first | assumption | (constructor <;> assumption))
   | omega
+  | (constructor <;> first | assumption | (constructor <;> assumption))
   | (apply Fits.of_le ‹Fits _ (_ + (_ * _ + 2 * _))›
-     first | omega | nlinarith)
+     omega)
   | (apply Fits.of_le ‹Fits _ (_ * _ * _ + _ * _ * _ + 3 * _ + 1)›
-     first | omega | nlinarith)))
+     omega)))
 
 /-- Residual capacity `W u v - f u v + f v u` of the arc `(u, v)` (`d = ((c, u), v)`), guarded to
 be at most `2 * B`. -/
@@ -160,29 +174,33 @@ vertices when `u` is reached. -/
 
 /-! ### Client result equations -/
 
+@[simp]
 theorem clientResult_bfsInnerStep (d : ((Ctx × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (bfsInnerStep d) = d.2 + 1 := by
-  unfold bfsInnerStep ResidualBfs.visitNeighbor
-  rw [clientResult_bind_read, clientResult_bind]
-  split_ifs <;> simp only [clientResult_bind_write, clientResult_pure]
+  simp only [bfsInnerStep, ResidualBfs.visitNeighbor, client_simps, ite_self]
 
+@[simp]
 theorem clientResult_bfsMidStep (d : (Ctx × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (bfsMidStep d) = d.2 + 1 := by
-  unfold bfsMidStep ResidualBfs.visitVertex
-  rw [clientResult_bind_read]
-  split_ifs <;> simp only [clientResult_bind, clientResult_pure]
+  simp only [bfsMidStep, ResidualBfs.visitVertex, client_simps, ite_self]
 
+/-- One layer of the residual search advances the layer index by one. -/
+@[simp]
+theorem clientResult_bfsLayerStep (d : Ctx × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientResult s (bfsLayerStep d) = d.2 + 1 := by
+  simp only [bfsLayerStep, ResidualBfs.visitLayer, client_simps]
+
+@[simp, scoped grind =]
 theorem clientResult_cutInnerStep_fst (cu : Ctx × ℕ) (va : ℕ × ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientResult s (cutInnerStep (cu, va))).1 = va.1 + 1 := by
-  unfold cutInnerStep
-  rw [clientResult_bind_read, clientResult_bind_read]
+  simp only [cutInnerStep, client_simps]
   split_ifs <;> rfl
 
+@[simp, scoped grind =]
 theorem clientResult_cutOuterStep_fst (c : Ctx) (ua : ℕ × ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientResult s (cutOuterStep (c, ua))).1 = ua.1 + 1 := by
-  unfold cutOuterStep
-  rw [clientResult_bind_read]
-  split_ifs <;> simp only [clientResult_bind, clientResult_pure]
+  simp only [cutOuterStep, client_simps]
+  split_ifs <;> simp only [client_simps]
 
 /-! ### Realization (`Realizes`) for internal subroutines -/
 
@@ -194,9 +212,10 @@ private theorem readResCap_realizes :
   realize
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hu, hv⟩ := h
-    have h1 := List.mul_add_lt_sq hu hv
-    have h2 := List.mul_add_lt_sq hv hu
     rcases d with ⟨⟨c, u⟩, v⟩
+    have := capAddr_lt_scratchBase hlay hu hv
+    have := flowAddr_lt_distAddr hu hv
+    have := flowAddr_lt_distAddr hv hu
     ek_side
 
 private theorem bfsInnerStep_realizes :
@@ -220,7 +239,7 @@ private theorem bfsMidStep_realizes :
     obtain ⟨⟨hlay, hws, hwb⟩, hl, hu⟩ := h
     try ek_side
   exact iterationSafe_of_stateless_step _ _ (fun _ hv _ => ⟨⟨hlay, hws, hwb⟩, hl, hu, hv⟩)
-    (fun _ _ _ => by exact clientResult_bfsInnerStep _ _) _ _ _ (Nat.zero_add _).le
+    (fun _ _ _ => clientResult_bfsInnerStep _ _) _ _ _ (Nat.zero_add _).le
 
 private theorem bfsLayerStep_realizes :
     Realizes .exact bfsLayerStep (WordEncoding.encode (α := Ctx × ℕ))
@@ -232,7 +251,7 @@ private theorem bfsLayerStep_realizes :
     obtain ⟨⟨hlay, hws, hwb⟩, hl⟩ := h
     try ek_side
   exact iterationSafe_of_stateless_step _ _ (fun _ hu _ => ⟨⟨hlay, hws, hwb⟩, hl, hu⟩)
-    (fun _ _ _ => by exact clientResult_bfsMidStep _ _) _ _ _ (Nat.zero_add _).le
+    (fun _ _ _ => clientResult_bfsMidStep _ _) _ _ _ (Nat.zero_add _).le
 
 /-- The dense residual search compiles to exact-basis RAM code with zero extra work grade. -/
 theorem bfsProg_realizes :
@@ -245,11 +264,8 @@ theorem bfsProg_realizes :
     obtain ⟨⟨hlay, hws, hwb⟩, hs⟩ := h
     try ek_side
   exact iterationSafe_of_stateless_step _ _
-    (fun _ hl _ => ⟨⟨hlay, hws, hwb⟩, by
-      dsimp only
-      omega⟩)
-    (fun _ _ _ => by simp only [bfsLayerStep, ResidualBfs.visitLayer, client_simps])
-    _ _ _ (Nat.zero_add _).le
+    (fun _ hl _ => ⟨⟨hlay, hws, hwb⟩, by ek_omega⟩)
+    (fun _ _ _ => clientResult_bfsLayerStep _ _) _ _ _ (Nat.zero_add _).le
 
 private theorem bnStep_realizes :
     Realizes .exact bnStep (WordEncoding.encode (α := Ctx × (ℕ × ℕ)))
@@ -270,7 +286,11 @@ private theorem augStep_realizes :
   all_goals
     obtain ⟨hlay, hws, hwb⟩ := h
     rcases d with ⟨⟨c, δ⟩, cur⟩
-    ek_side
+    first
+    | ek_side
+    | (have := flowAddr_lt_distAddr (c := c) (u := cur) ‹cur < c.n› ‹_ < c.n›
+       have := flowAddr_lt_distAddr (c := c) (v := cur) ‹_ < c.n› ‹cur < c.n›
+       ek_side)
 
 theorem roundStep_realizes :
     Realizes .exact roundStep (WordEncoding.encode (α := (Ctx × (ℕ × ℕ)) × ℕ))
@@ -295,7 +315,7 @@ private theorem cutInnerStep_realizes :
   realize
   all_goals
     obtain ⟨⟨hlay, hws, hwb⟩, hu, hv⟩ := h
-    have h1 := List.mul_add_lt_sq hu hv
+    have := capAddr_lt_scratchBase hlay hu hv
     ek_side
 
 theorem cutOuterStep_realizes :
@@ -308,56 +328,48 @@ theorem cutOuterStep_realizes :
     obtain ⟨⟨hlay, hws, hwb⟩, hu⟩ := h
     try ek_side
   exact iterationSafe_of_stepInv _ _ w _ (fun rem (va : ℕ × ℕ) _ => va.1 + rem = d.1.n)
-    (fun _ _ _ h => ⟨⟨⟨hlay, hws, hwb⟩, hu, by
-        dsimp only
-        omega⟩,
-      by
-        rw [clientResult_cutInnerStep_fst]
-        omega⟩) (Nat.zero_add _)
+    (fun _ _ _ h => ⟨⟨⟨hlay, hws, hwb⟩, hu, by grind⟩, by grind⟩) (Nat.zero_add _)
 
 /-! ### State preservation and distance-monotonicity relation -/
 
 theorem readResCap_state (d : (Ctx × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readResCap d) = s := by
-  unfold readResCap
-  rw [clientState_bind_read, clientState_bind_read, clientState_bind_read]
+  simp only [readResCap, client_simps]
   split_ifs <;> rfl
 
 theorem bnStep_state (d : Ctx × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (bnStep d) = s := by
-  unfold bnStep
+  rw [bnStep]
   repeat (first | rfl | split_ifs | rw [clientState_bind_read] |
-    rw [clientState_bind, readResCap_state])
+    rw [StateTransitionSpec.clientState_bind, readResCap_state])
 
 theorem cutInnerStep_state (d : (Ctx × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (cutInnerStep d) = s := by
-  unfold cutInnerStep
-  rw [clientState_bind_read, clientState_bind_read]
+  simp only [cutInnerStep, client_simps]
   split_ifs <;> rfl
 
 theorem cutOuterStep_state (d : Ctx × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (cutOuterStep d) = s := by
-  unfold cutOuterStep
-  rw [clientState_bind_read]
-  split_ifs <;> try rfl
-  rw [clientState_bind, clientState_iterate_eq_of _ _ (fun _ t => cutInnerStep_state _ t)]
-  rfl
+  simp only [cutOuterStep, client_simps]
+  split_ifs
+  · simpa only [client_simps] using
+      clientState_iterate_eq_of _ _ (fun _ => cutInnerStep_state _) d.1.n (0, d.2.2) s
+  · rfl
 
 theorem preservesAt_bfsProg {a : ℕ} {d : Ctx × ℕ} (hs : d.2 < d.1.n)
     (ha : a < distAddr d.1 0 ∨ predAddr d.1 d.1.n ≤ a) : PreservesAt a (bfsProg d) := by
   obtain ⟨c, src⟩ := d
-  dsimp only at hs ha
   refine preservesAt_bind (fun s => (fillConstProg_state _ _ _ s).2 _ (by ek_omega)) fun _ =>
     preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
     preservesAt_bind (preservesAt_write _ (by ek_omega)) fun _ =>
     preservesAt_bind (preservesAt_iterate (fun _ => ?_) _ _) fun _ => preservesAt_pure _ _
   refine preservesAt_bind (preservesAt_read _ _) fun _ =>
-    preservesAt_bind (preservesAt_iterate_nat fun _ _ => ⟨?_, fun _ => clientResult_bfsMidStep _ _⟩)
+    preservesAt_bind (preservesAt_iterate_nat fun _ _ => ⟨?_, clientResult_bfsMidStep _⟩)
       fun _ => preservesAt_pure _ _
   refine preservesAt_bind (preservesAt_read _ _) fun _ =>
     preservesAt_ite _ ?_ (preservesAt_pure _ _)
   refine preservesAt_bind
-    (preservesAt_iterate_nat fun _ _ => ⟨?_, fun _ => clientResult_bfsInnerStep _ _⟩)
+    (preservesAt_iterate_nat fun _ _ => ⟨?_, clientResult_bfsInnerStep _⟩)
     fun _ => preservesAt_pure _ _
   refine preservesAt_bind (preservesAt_read _ _) fun _ =>
     preservesAt_bind (fun t => congrArg (fun st => st.mem a) (readResCap_state _ t)) fun _ =>
@@ -377,25 +389,20 @@ theorem DistRel.refl (c : Ctx) (layer : ℕ) (t : Memory.State) : DistRel c laye
 theorem DistRel.trans {c : Ctx} {layer : ℕ}
     {t₁ t₂ t₃ : Memory.State} (h₁ : DistRel c layer t₁ t₂) (h₂ : DistRel c layer t₂ t₃) :
     DistRel c layer t₁ t₃ := fun x hx => by
-  rcases h₁ x hx with h | ⟨ha, hb⟩ <;> rcases h₂ x hx with h' | ⟨ha', hb'⟩
-  · exact Or.inl (h'.trans h)
-  · exact Or.inr ⟨h ▸ ha', hb'⟩
-  · exact Or.inr ⟨ha, h'.trans hb⟩
-  · omega
+  have := h₁ x hx
+  have := h₂ x hx
+  grind
 
 private theorem bfsInnerStep_rel (d : ((Ctx × ℕ) × ℕ) × ℕ) (t : Memory.State) :
     DistRel d.1.1.1 d.1.1.2 t ((Memory.spec 0).clientState t (bfsInnerStep d)) := by
   rcases d with ⟨⟨⟨c, layer⟩, u⟩, v⟩
   intro x hx
-  dsimp only [bfsInnerStep, ResidualBfs.visitNeighbor]
-  rw [clientState_bind_read, clientState_bind, readResCap_state]
+  have hrc := readResCap_state ((c, u), v) t
+  simp only [StateTransitionSpec.clientState] at hrc
+  simp only [bfsInnerStep, ResidualBfs.visitNeighbor, client_simps, hrc]
   split_ifs with hc
-  · rw [clientState_bind_write, clientState_bind_write, clientState_pure]
-    dsimp only
-    rw [Function.update_of_ne (by ek_omega)]
-    obtain rfl | hxv := eq_or_ne x v
-    · exact Or.inr ⟨hc.1, Function.update_self ..⟩
-    · exact Or.inl (Function.update_of_ne (by ek_omega) _ _)
+  · simp only [client_simps, Function.update_apply]
+    grind
   · exact Or.inl rfl
 
 private theorem bfsInner_iterate_rel (c : Ctx) (layer u : ℕ)
@@ -409,11 +416,9 @@ private theorem bfsInner_iterate_rel (c : Ctx) (layer u : ℕ)
 theorem bfsMidStep_rel (c : Ctx) (layer u : ℕ)
     (t : Memory.State) :
     DistRel c layer t ((Memory.spec 0).clientState t (bfsMidStep ((c, layer), u))) := by
-  dsimp only [bfsMidStep, ResidualBfs.visitVertex]
-  rw [clientState_bind_read]
+  simp only [bfsMidStep, ResidualBfs.visitVertex, client_simps]
   split_ifs
-  · rw [clientState_bind, clientState_pure]
-    exact bfsInner_iterate_rel c layer u _ _ t
+  · simpa only [client_simps] using bfsInner_iterate_rel c layer u _ _ t
   · exact DistRel.refl c layer t
 
 theorem bfsMid_iterate_rel (c : Ctx) (layer : ℕ)
@@ -423,5 +428,11 @@ theorem bfsMid_iterate_rel (c : Ctx) (layer : ℕ)
   iterate_invariant_of bfsMidStep (c, layer) (fun _ _ t' => DistRel c layer t t')
     (fun _ u t' h => h.trans (bfsMidStep_rel c layer u t'))
     (DistRel.refl c layer t)
+
+/-- One layer of the residual search satisfies `DistRel`. -/
+theorem bfsLayerStep_rel (c : Ctx) (layer : ℕ) (t : Memory.State) :
+    DistRel c layer t ((Memory.spec 0).clientState t (bfsLayerStep (c, layer))) := by
+  simpa only [bfsLayerStep, ResidualBfs.visitLayer, client_simps] using
+    bfsMid_iterate_rel c layer _ _ t
 
 end Cslib.Algorithms.WordRAM.EdmondsKarp.Internal

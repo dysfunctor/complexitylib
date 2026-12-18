@@ -14,7 +14,6 @@ public import Mathlib.ModelTheory.Graph
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.FirstOrder.Simp
 import Mathlib.Data.Finset.Sort
-import Mathlib.Tactic.FinCases
 
 /-!
 # Graphs defined by a formula, and parity transfer from linear orders

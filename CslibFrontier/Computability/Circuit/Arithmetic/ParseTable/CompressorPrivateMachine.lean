@@ -10,64 +10,16 @@ module
 public import CslibFrontier.Computability.WordRAM.Turing.Overhead
 public import CslibFrontier.Computability.WordRAM.NativeDegree
 public import CslibFrontier.Computability.WordRAM.Realization.Program
-import Cslib.Foundations.Data.Fin.Tuple
-import CslibFrontier.Computability.WordRAM.RestrictCode
-import CslibFrontier.Computability.WordRAM.Turing.ExactOverhead
--- Kernel checking reads the instruction bodies of the nested native routines.
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorExponentCheck
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SelectorHeaderCheck
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarKey
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorScalarRows
-import all CslibFrontier.Computability.WordRAM.SelectedFieldColumns
-import all CslibFrontier.Computability.WordRAM.StridedColumn
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PayloadWidthCheck
-import all CslibFrontier.Computability.WordRAM.ClearExact
-import all CslibFrontier.Computability.WordRAM.ArrayCompare
-import all CslibFrontier.Computability.WordRAM.RecordTally
-import all CslibFrontier.Computability.WordRAM.PackedFieldScan
-import all CslibFrontier.Computability.WordRAM.PackedFieldStream
-import all CslibFrontier.Computability.WordRAM.RadixFieldScan
-import all CslibFrontier.Computability.WordRAM.ReadOnlyTests
-import all CslibFrontier.Computability.WordRAM.SelectedFieldScatter
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SelectorAdmission
-import all CslibFrontier.Computability.WordRAM.Structured
+public import CslibFrontier.Computability.WordRAM.Turing.ExactOverhead
 
 /-!
 # Fixed processor for the physical six-party local job
 
-A fixed prefix loads the admitted job's register image from the first words of
-the ordinary RAM input. The main program uses only exact addition, subtraction
-and multiplication, so it admits the explicit cubic multitape simulation.
+The fixed simulation of an exact private processor, read at the padded clock `n ^ 20` under the
+quadratic dimensions and degree-eighteen preparation of the physical local job.
 -/
 
 public section
-
-namespace Cslib.WordRAM
-
-/-- Load the first `k` input words into the low register bank and run the private processor.
-The two additional registers serve as the memory frontier and the input cursor. -/
-theorem ExecWithin.with_inputPrefix {k w T : ℕ} {p : Code .exact k} {x y : Data k}
-    (run : ExecWithin w p x y T) (words : List ℕ) (fits : InputFits w words)
-    (length : k ≤ words.length) (room : Fits w (words.length + 1))
-    (regs : ∀ i, x.regs i = words.getD i.val 0)
-    (memory : x.mem = (Data.init words : Data k).mem) :
-    ∃ out, ExecWithin w (.seq
-      (Realization.inputPrefix (Fin.natAdd k (0 : Fin 2)) (Fin.natAdd k 1) (Fin.castAdd 2))
-      (p.rename (Fin.castAdd 2))) (Data.init words) out (2 * k + 5 + T) ∧
-      out.comap (Fin.castAdd 2) = y := by
-  have inj := Fin.castAdd_injective k 2
-  obtain ⟨z, load, _, mem, loaded, _⟩ := Realization.inputPrefix_exec
-    (Fin.natAdd k (0 : Fin 2)) (Fin.natAdd k 1) (Fin.castAdd 2) words inj
-    ((Fin.natAdd_injective ..).ne (by decide))
-    (fun i => Fin.castAdd_ne_natAdd i 1) (fun i => Fin.castAdd_ne_natAdd i 0)
-    length room fits
-  have view : z.comap (Fin.castAdd 2) = x := Data.ext
-    (funext fun i => (loaded i).trans (regs i).symm)
-    ((congrArg Cslib.DataStructure.Memory.State.mem mem).trans memory.symm)
-  exact ⟨_, load.seq ((view.symm ▸ run).rename inj), Data.comap_extend inj y z⟩
-
-end Cslib.WordRAM
 
 namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeRawLocalJob
 
@@ -103,37 +55,12 @@ theorem privateClock_bound {C n cells w steps setup : ℕ}
     _ = n ^ 19 := by ring
     _ ≤ n ^ 20 := Nat.pow_le_pow_right (by omega) (by decide)
 
--- The same cubic time bound applies to the arithmetic and the exact instruction sets.
-private theorem pad_privateClock {α : Type} {enc : α ↪ List Bool} {f space : α → ℕ}
-    (width steps cells setup : α → ℕ)
-    (sim : ComputableInO f enc encNat
-      (fun a => setup a + (steps a + 1) * (((cells a + steps a + 1) * (width a + 1)) ^ 3))
-      space) :
-    ∃ (threshold k : ℕ) (Q : Type) (_ : Finite Q) (tm : Turing.MultiTapeTM k Bool Q),
-      1 ≤ threshold ∧ ∀ a n, threshold ≤ n → cells a ≤ n ^ 2 → steps a ≤ n ^ 2 →
-        width a + 1 ≤ n → setup a ≤ n ^ 18 →
-        let last := tm.runFrom (tm.initCfg (enc a)) (n ^ 20)
-        last.Halted ∧ last.output = encNat (f a) := by
-  obtain ⟨C, ⟨k, Q, hf, tm, ht⟩, _⟩ := sim
-  refine ⟨56 * C + 1, k, Q, hf, tm, by omega, ?_⟩
-  intro a n hn hcells hsteps hwidth hsetup
-  have clock := privateClock_bound (C := C) (by omega : 1 ≤ n) (by omega)
-    hcells hsteps hwidth hsetup
-  obtain ⟨path, head, halt, out, length, _⟩ := computesInTimeAndSpace_iff_exists_runPath.mp (ht a)
-  have done : tm.runFrom (tm.initCfg (enc a)) path.length = path.last := by
-    rw [← head, runPath_last_eq_runFrom]
-  have stop : (tm.runFrom (tm.initCfg (enc a)) path.length).Halted := done ▸ halt
-  rw [runFrom_eq_of_halt tm _ (length.trans clock) stop, done]
-  exact ⟨halt, out⟩
-
 /-- Simulate an exact private processor whose request contains a unary width, a binary time
-allowance, and a frame. The frame may already be a word list, or need decoding at cost `cost`. -/
+allowance, and a frame. The frame's words are computed within time `O(|f| + cost f)`. -/
 theorem exists_framed_privateClock {r : ℕ} (program : WordRAM.Program .exact r)
     {Frame : Type} (encFrame : Frame ↪ List Bool) (words : Frame → List ℕ) (cost : Frame → ℕ)
-    (prepare : ∀ {A : Type} {enc : A ↪ List Bool} {frame : A → Frame} {size : A → ℕ},
-      ComputableInO frame enc encFrame size size →
-        ComputableInO (fun a => words (frame a)) enc (encList encNat)
-          (fun a => size a + cost (frame a)) (fun a => size a + cost (frame a))) :
+    {space : Frame → ℕ} (hwords : ComputableInOWithOutput words encFrame (encList encNat)
+      (fun f => (encFrame f).length + cost f) space) :
     let request := encProd encUnary (encProd encNat encFrame)
     ∃ (n₀ tapes : ℕ) (Q : Type) (_ : Finite Q) (tm : Turing.MultiTapeTM tapes Bool Q),
       ∀ n w T f value, n₀ ≤ n → InputFits w (words f) →
@@ -142,47 +69,10 @@ theorem exists_framed_privateClock {r : ℕ} (program : WordRAM.Program .exact r
         4 * (request (w, T, f)).length + cost f ≤ n ^ 18 →
         let last := tm.runFrom (tm.initCfg (request (w, T, f))) (n ^ 20)
         last.Halted ∧ last.output = encNat value := by
-  classical
-  intro request
-  let Admitted : ℕ × ℕ × Frame → Prop := fun (w, T, f) =>
-    InputFits w (words f) ∧ ∃ value, ∃ t ≤ T, Executes w program (.init (words f)) value t
-  let A := {p // Admitted p}
-  let enc : A ↪ List Bool := (Function.Embedding.subtype Admitted).trans request
-  let width := fun a : A => let (w, _, _) := a.val; w
-  let steps := fun a : A => let (_, T, _) := a.val; T
-  let frame := fun a : A => let (_, _, f) := a.val; f
-  let ws := fun a : A => words (frame a)
-  let size := fun a : A => (enc a).length
-  have good (a : A) : InputFits (width a) (ws a) ∧
-      ∃ v, ∃ t ≤ steps a, Executes (width a) program (.init (ws a)) v t := a.property
-  let output := fun a : A => Classical.choose (good a).2
-  have res (a : A) := Classical.choose_spec (good a).2
-  have view : ComputableInDegree (fun a : A => a.val) enc request 1 1 :=
-    ComputableInDegree.of_eq fun _ => rfl
-  have vwidth : Turing.MultiTapeTM.ComputableInO width enc encUnary size size :=
-    ((ComputableInDegree.fst _ _).comp view).inO_one
-  have tail := (ComputableInDegree.snd encUnary (encProd encNat encFrame)).comp view
-  have vsteps : Turing.MultiTapeTM.ComputableInO steps enc encNat size size := tail.fst'.inO_one
-  have vframe : Turing.MultiTapeTM.ComputableInO frame enc encFrame size size :=
-    tail.snd'.inO_one
-  have vwords := prepare vframe
-  have sim := WordRAM.Program.computableInO_of_executes_exact program res vwidth
-    (fun a => (good a).1) vwords vsteps
-  obtain ⟨threshold, k, Q, hf, tm, _, run⟩ := pad_privateClock width steps
-    (fun a => (ws a).length)
-    (fun a => size a + size a + (size a + cost (frame a)) + size a) sim
-  refine ⟨threshold, k, Q, hf, tm, ?_⟩
-  intro n w T f value hn hfits hrun hc ht hw hsetup
-  let a : A := ⟨(w, T, f), hfits, value, hrun⟩
-  have same : output a = value := by
-    obtain ⟨_, _, first⟩ := res a
-    obtain ⟨_, _, other⟩ := hrun
-    exact (first.unique other).1
-  have bound : size a + size a + (size a + cost f) + size a ≤ n ^ 18 := by
-    change 4 * size a + cost f ≤ n ^ 18 at hsetup
-    omega
-  rw [← same]
-  exact run a n hn hc ht hw bound
+  obtain ⟨C, k, Q, hQ, tm, run⟩ :=
+    WordRAM.Program.exists_clocked_tm_of_executes_exact program encFrame words cost hwords
+  exact ⟨56 * C + 1, k, Q, hQ, tm, fun n w T f value hn hfits hrun hc ht hw hsetup =>
+    run w T f value _ hfits hrun (privateClock_bound (by omega) (by omega) hc ht hw (by omega))⟩
 
 end Cslib.Circuits.Frontier.SixPartyLayout.NativeRawLocalJob
 

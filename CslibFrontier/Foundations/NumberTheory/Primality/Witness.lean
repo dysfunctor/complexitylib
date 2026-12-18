@@ -11,7 +11,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.GroupTheory.Index
-import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 

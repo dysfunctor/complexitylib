@@ -864,7 +864,8 @@ end MonotoneSwitchingNetwork
 
 /-- Every language in non-uniform `mNC¹` (`MonotoneNC 1`) lies in `MonotoneL` (`mL`). -/
 theorem MonotoneNC_one_subset_MonotoneL : MonotoneNC 1 ⊆ MonotoneL := by
-  rintro L ⟨c, _, _, hC⟩
+  intro L hL
+  obtain ⟨c, _, _, hC⟩ := Boolean.PolylogDepth.mem_iff.1 hL
   have hpoly : PolynomiallyBounded (fun n => 2 * (2 ^ c * (n + 1) ^ c) + 2) := by fun_prop
   refine ⟨_, hpoly, fun n => ?_⟩
   obtain ⟨C, hCc, hCd, -⟩ := hC n

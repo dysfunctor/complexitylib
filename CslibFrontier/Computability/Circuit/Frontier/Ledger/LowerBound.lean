@@ -118,8 +118,8 @@ theorem eventually_lt_mul_card_of_ledger_min {r : ℕ} (hr : 2 ≤ r) {A : ℝ} 
   have ha : (a : ℝ) ≤ (N.frontier π t).ncard + (r + 2) := by
     exact_mod_cast Compiler.ncard_frontier_union_add_ncard_readAt_le
       (I.withConstants (L.readout 1)) (fun _ => univ) hr hfan' π ht
-  have hρ : (N.cycleRankOn W : ℝ) + nW ≤ s + 1 := by
-    have h := hse ▸ Compiler.cycleRankOn_add_ncard_readIn_le (I.withConstants (L.readout 1))
+  have hρ : (N.connectedRankOn W : ℝ) + nW ≤ s + 1 := by
+    have h := hse ▸ Compiler.connectedRankOn_add_ncard_readIn_le (I.withConstants (L.readout 1))
       (fun _ => univ) hfan' (N.edgeCut_component (π.symm ⟨t, ht⟩))
       (N.ncard_component_le_ncard_touching_add_one (π.symm ⟨t, ht⟩))
     simp only [s]
@@ -157,7 +157,7 @@ theorem eventually_lt_mul_card_of_ledger_min {r : ℕ} (hr : 2 ≤ r) {A : ℝ} 
   have hmin1 : ((min a nW : ℕ) : ℝ) ≤ a := by exact_mod_cast min_le_left a nW
   have hmin2 : ((min a nW : ℕ) : ℝ) ≤ nW := by exact_mod_cast min_le_right a nW
   rw [← hs]
-  exact hn s V (N.cycleRankOn W) (N.frontier π t).ncard (Nat.cast_nonneg _) (Nat.cast_nonneg _)
+  exact hn s V (N.connectedRankOn W) (N.frontier π t).ncard (Nat.cast_nonneg _) (Nat.cast_nonneg _)
     hV (by linarith) (by linarith) (hπ t ht t le_rfl (by omega)).2
 
 private theorem log_ledger_factor {q M : ℕ} (hq : 0 < q) (hM : 0 < M) (k : ℕ) :

@@ -252,7 +252,7 @@ private theorem affineWireVec_gate_castSucc {n g : ℕ} (p : Program (affineSign
 private theorem affineWireVec_gate_last {n g : ℕ} (p : Program (affineSignature (ZMod 2)) n g)
     (line : Line (affineSignature (ZMod 2)) n g) :
     affineWireVec (p.gate line) (.gate (Fin.last g)) =
-      ∑ a, line.op.2.1 a • affineWireVec p (line.wires a) := funext fun _ => by
+      ∑ a, line.op.coeffs a • affineWireVec p (line.wires a) := funext fun _ => by
   sum_ring [affineWireVec, Program.trace_gate_last, affineInterpretation, Finset.sum_apply,
     Pi.smul_apply, smul_eq_mul]
 

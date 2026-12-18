@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.CellProbe.Defs
+public import CslibFrontier.Computability.CellProbe.Scheme
 public import CslibFrontier.Computability.CellProbe.DecisionTree
 public import CslibFrontier.Computability.CellProbe.Randomized
 import CslibFrontier.Probability.PMF.Expect
@@ -43,10 +43,10 @@ open scoped ENNReal
 
 /-- Adaptive 4-cell, 3-bit (`2 ^ 3 = 8`) tree: read cell `0`; if `< 4`, write `v + 1` to cell `1`
 and return `v + 1`; otherwise read cell `2` and overwrite cell `0` with it. -/
-def adaptiveProg : ProbeTree 4 3 (Fin 8) := do
+def adaptiveProg : ProbeTree 4 3 (BitVec 3) := do
   let v₀ ← ProbeTree.read 0
-  if h : v₀.val < 4 then
-    let next : Fin 8 := ⟨v₀.val + 1, by omega⟩
+  if v₀.toNat < 4 then
+    let next : BitVec 3 := v₀ + 1#3
     ProbeTree.write 1 next
     return next
   else
@@ -55,22 +55,22 @@ def adaptiveProg : ProbeTree 4 3 (Fin 8) := do
     return v₂
 
 def memA : Mem 4 3
-  | 0 => 2
-  | 1 => 0
-  | 2 => 5
-  | 3 => 7
+  | 0 => 2#3
+  | 1 => 0#3
+  | 2 => 5#3
+  | 3 => 7#3
 
 def memB : Mem 4 3
-  | 0 => 2
-  | 1 => 0
-  | 2 => 6
-  | 3 => 1
+  | 0 => 2#3
+  | 1 => 0#3
+  | 2 => 6#3
+  | 3 => 1#3
 
 -- Concrete branch 1 (`v₀ = 2 < 4`): 2 probes (read 0, write 1), cell 2 and 3 untouched.
 example :
-    (adaptiveProg.run memA).1 = 3 ∧
-      (adaptiveProg.run memA).2 1 = 3 ∧
-      (adaptiveProg.run memA).2 3 = 7 ∧
+    (adaptiveProg.run memA).1 = 3#3 ∧
+      (adaptiveProg.run memA).2 1 = 3#3 ∧
+      (adaptiveProg.run memA).2 3 = 7#3 ∧
       adaptiveProg.probes memA = 2 ∧
       adaptiveProg.probedCells memA = {0, 1} ∧
       adaptiveProg.depth = 3 := by
@@ -96,13 +96,13 @@ example :
 /-! ### 2. Multi-step `IndexedScheme.runInterval_eq_of_eq_on_probedCellsInterval` -/
 
 inductive CounterOp : Type where
-  | insert (cell : Fin 3) (val : Fin 4)
+  | insert (cell : Fin 3) (val : BitVec 2)
   | query (cell : Fin 3)
   deriving DecidableEq
 
 abbrev CounterResult : CounterOp → Type
   | .insert _ _ => PUnit
-  | .query _ => Fin 4
+  | .query _ => BitVec 2
 
 def counterIndexed : IndexedScheme CounterOp CounterResult 3 2 where
   init := zeroMem 3 2
@@ -154,16 +154,16 @@ example :
 /-- Base-4 encoding of `x : Fin 17` across `3` cells of width `w = 2` (`2 ^ 2 = 4`,
 capacity `64`). -/
 def enc17 (x : Fin 17) : Mem 3 2
-  | 0 => ⟨x.val % 4, by omega⟩
-  | 1 => ⟨(x.val / 4) % 4, by omega⟩
-  | 2 => ⟨(x.val / 16) % 4, by omega⟩
+  | 0 => BitVec.ofNat 2 (x.val % 4)
+  | 1 => BitVec.ofNat 2 ((x.val / 4) % 4)
+  | 2 => BitVec.ofNat 2 ((x.val / 16) % 4)
 
 /-- Explicit depth-3 cell-probe decoder recovering `x : Fin 17` from `enc17 x`. -/
 def decode17Tree : ProbeTree 3 2 (Fin 17) := do
   let d₀ ← ProbeTree.read 0
   let d₁ ← ProbeTree.read 1
   let d₂ ← ProbeTree.read 2
-  let val := d₀.val + 4 * d₁.val + 16 * d₂.val
+  let val := d₀.toNat + 4 * d₁.toNat + 16 * d₂.toNat
   if h : val < 17 then
     return ⟨val, h⟩
   else
@@ -200,7 +200,7 @@ example (t : ProbeTree 3 2 (Fin 17)) (hdec : ∀ x : Fin 17, (t.run (enc17 x)).1
 
 /-- Coin-flipping probe tree: draw a uniform bit `b ∈ Fin 2`; on `0` return `0` in `0` probes,
 on `1` read cell `0` and write cell `1` (`2` probes), giving exact `expectedProbes = 1`. -/
-noncomputable def coinProbeTree : RandProbeTree 2 2 (Fin 4) := do
+noncomputable def coinProbeTree : RandProbeTree 2 2 (BitVec 2) := do
   let b ← RandProbeTree.sample (ProbComp.unifFin 1)
   if b.val == 0 then
     return 0
@@ -235,11 +235,11 @@ inductive InfDictOp : Type where
 
 abbrev InfDictResult : InfDictOp → Type
   | .insert _ _ => PUnit
-  | .query _ => Fin 4
+  | .query _ => BitVec 2
 
 instance : ∀ o, Inhabited (InfDictResult o)
   | .insert _ _ => inferInstanceAs (Inhabited PUnit)
-  | .query _ => inferInstanceAs (Inhabited (Fin 4))
+  | .query _ => inferInstanceAs (Inhabited (BitVec 2))
 
 /-- Explicit finite alphabet of admissible operations (`val < 4`), size `2 * 4 + 2 = 10`. -/
 def validInfDictOps : Finset InfDictOp :=
@@ -248,10 +248,10 @@ def validInfDictOps : Finset InfDictOp :=
   (Finset.univ : Finset (Fin 2)).image InfDictOp.query
 
 /-- Reference specification for 2-key bounded-value dictionary starting from `(0, 0)`. -/
-def refRunFrom : (Fin 2 → Fin 4) → List InfDictOp → List (Sigma InfDictResult)
+def refRunFrom : (Fin 2 → BitVec 2) → List InfDictOp → List (Sigma InfDictResult)
   | _, [] => []
   | st, .insert k v :: ops =>
-      let fv : Fin 4 := if hv : v < 4 then ⟨v, hv⟩ else 0
+      let fv : BitVec 2 := if v < 4 then BitVec.ofNat 2 v else 0
       ⟨.insert k v, PUnit.unit⟩ :: refRunFrom (Function.update st k fv) ops
   | st, .query k :: ops =>
       ⟨.query k, st k⟩ :: refRunFrom st ops
@@ -259,15 +259,15 @@ def refRunFrom : (Fin 2 → Fin 4) → List InfDictOp → List (Sigma InfDictRes
 def GoodInfDict (ops : List InfDictOp) (tr : List (Sigma InfDictResult)) : Prop :=
   tr = refRunFrom (fun _ => 0) ops
 
-/-- Zero-error randomized scheme on `Mem 2 2`: `insert k v` writes `⟨v, hv⟩` when `v < 4` (and `0`
-otherwise) to cell `k` (`1` probe); `query k` flips a private coin — with prob `1/2` reads cell `k`
-directly (`1` probe), and with prob `1/2` reads the sibling cell `1 - k` first and then reads
-cell `k` (`2` probes, expected `3/2`). -/
+/-- Zero-error randomized scheme on `Mem 2 2`: `insert k v` writes `BitVec.ofNat 2 v` when `v < 4`
+(and `0` otherwise) to cell `k` (`1` probe); `query k` flips a private coin — with prob `1/2` reads
+cell `k` directly (`1` probe), and with prob `1/2` reads the sibling cell `1 - k` first and then
+reads cell `k` (`2` probes, expected `3/2`). -/
 noncomputable def randDictScheme : Randomized.Scheme InfDictOp InfDictResult 2 2 where
   init := PMF.pure (zeroMem 2 2)
   step
     | .insert k v =>
-        let fv : Fin 4 := if hv : v < 4 then ⟨v, hv⟩ else 0
+        let fv : BitVec 2 := if v < 4 then BitVec.ofNat 2 v else 0
         RandProbeTree.write k fv
     | .query k => do
         let c ← RandProbeTree.sample (ProbComp.unifFin 1)
@@ -282,7 +282,7 @@ private theorem randDictScheme_step_support (m : Mem 2 2) (o : InfDictOp)
     (hout : out ∈ ((randDictScheme.step o).run m).support) :
     match o, out with
     | .insert k v, ((u, m'), _) =>
-        let fv : Fin 4 := if hv : v < 4 then ⟨v, hv⟩ else 0
+        let fv : BitVec 2 := if v < 4 then BitVec.ofNat 2 v else 0
         u = PUnit.unit ∧ m' = Function.update m k fv
     | .query k, ((ans, m'), _) =>
         ans = m k ∧ m' = m := by
@@ -305,8 +305,7 @@ private theorem randDictScheme_step_support (m : Mem 2 2) (o : InfDictOp)
     · simp only [hb, Bool.false_eq_true, ↓reduceIte, RandProbeTree.run_bind,
         RandProbeTree.run_read, PMF.pure_bind, PMF.mem_support_map_iff] at hcont
       obtain ⟨_, ⟨a, ha, rfl⟩, rfl⟩ := hcont
-      change a ∈ (RandProbeTree.run (RandProbeTree.read (w := 2) k) m).support at ha
-      rw [RandProbeTree.run_read, PMF.mem_support_pure_iff] at ha
+      rw [PMF.mem_support_pure_iff] at ha
       rcases ha with rfl
       exact ⟨rfl, rfl⟩
 
@@ -409,5 +408,21 @@ theorem exists_det_scheme_randomInit_test :
     randomInitScheme.exists_det_scheme_le_expectedSeqProbes
       hstep {seq} GoodWriteRead hcorr (PMF.pure seq)
   exact ⟨D_det, hgood, hcost⟩
+
+/-! ### 6. Scoped `grind` & `BitVec` API regression checks -/
+
+section GrindChecks
+
+open scoped Cslib.CellProbe Cslib.CellProbe.ProbeTree Cslib.CellProbe.IndexedScheme
+
+example {S S' w : ℕ} (h : S ≤ S') (m : Mem S w) (i : Fin S) (j : Fin S') (hj : S ≤ j.val) :
+    padMem (S' := S') m (Fin.castLE h i) = m i ∧ padMem m j = 0 := by
+  grind
+
+example {S w : ℕ} {α : Type} (t : ProbeTree S w α) (m : Mem S w) :
+    (t.probedCells m).card ≤ t.depth := by
+  grind
+
+end GrindChecks
 
 end CslibFrontierTests.CellProbe

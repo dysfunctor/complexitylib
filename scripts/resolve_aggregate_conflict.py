@@ -24,20 +24,16 @@ else.
 from __future__ import annotations
 
 import argparse
-import os
 import pathlib
 import re
 import subprocess
 import sys
-import tempfile
 
-from aggregate_order import import_key
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from aggregate_order import import_key  # noqa: E402
+from merge_driver import Refusal, write_atomic  # noqa: E402
 
 IMPORT = re.compile(r"(?:public )?import (\S+)")
-
-
-class Refusal(Exception):
-    """The set merge does not apply; a person resolves the conflict."""
 
 
 def split(text: str, side: str) -> tuple[list[str], list[str]]:
@@ -76,15 +72,7 @@ def main(argv: list[str] | None = None) -> int:
         texts = [pathlib.Path(p).read_bytes().decode("utf-8")
                  for p in (args.base, args.ours, args.theirs)]
         merged = merge_aggregate(*texts).encode("utf-8")
-        ours = pathlib.Path(args.ours).resolve()
-        fd, tmp = tempfile.mkstemp(dir=ours.parent, prefix=f".{ours.name}.")
-        try:
-            with os.fdopen(fd, "wb") as out:
-                out.write(merged)
-            os.replace(tmp, ours)
-        except BaseException:
-            pathlib.Path(tmp).unlink(missing_ok=True)
-            raise
+        write_atomic(args.ours, merged)
         return 0
     except Exception as err:  # noqa: BLE001 - every failure leaves a conflict
         print(f"resolve_aggregate_conflict: {err}; leaving a text merge as a conflict",

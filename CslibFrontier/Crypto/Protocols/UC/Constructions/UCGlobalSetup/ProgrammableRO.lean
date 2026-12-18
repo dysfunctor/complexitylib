@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
+public import CslibFrontier.Crypto.Protocols.UC.Norm.Init
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 public import Mathlib.Data.List.Sigma
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 
 /-!
@@ -81,6 +83,10 @@ structure State (Sid : Type) (V : X → Type) where
 /-- Initial state before any public reads or writes. -/
 @[expose] def empty : State Sid V := ⟨fun _ _ => none⟩
 
+/-- Every cell in the initial empty state is `none`. -/
+@[simp, scoped grind =]
+theorem empty_cells (sid : Sid) (x : X) : (empty : State Sid V).cells sid x = none := rfl
+
 variable [DecidableEq Sid] [DecidableEq X]
 
 /-- Install the batch in one session's cache. -/
@@ -90,6 +96,7 @@ variable [DecidableEq Sid] [DecidableEq X]
 omit [DecidableEq Sid] in
 /-- Look up the first occurrence in the batch, keeping the cached answer for an
 unlisted address. This law also covers an empty batch. -/
+@[simp, scoped grind =]
 theorem patch_apply (w : Writes V) (cells : RandomOracle.Cache V) (x : X) :
     patch w cells x = (w.dlookup x).or (cells x) := by
   induction w with
@@ -106,6 +113,22 @@ theorem patch_apply (w : Writes V) (cells : RandomOracle.Cache V) (x : X) :
 @[expose] def commit (sid : Sid) (w : Writes V) (s : State Sid V) : State Sid V :=
   ⟨Function.update s.cells sid (patch w (s.cells sid))⟩
 
+/-- Committing batch `w` to session `sid` updates `s.cells` at `sid` via `patch`. -/
+@[simp, scoped grind =]
+theorem commit_cells (sid : Sid) (w : Writes V) (s : State Sid V) :
+    (commit sid w s).cells = Function.update s.cells sid (patch w (s.cells sid)) := rfl
+
+/-- Re-committing a single entry already stored at `(sid, x)` leaves the state unchanged. -/
+@[simp, scoped grind =]
+theorem commit_singleton_of_eq (sid : Sid) (x : X) (v : V x) (s : State Sid V)
+    (h : s.cells sid x = some v) :
+    commit sid [⟨x, v⟩] s = s := by
+  cases s with | mk cells =>
+  simp only [commit, patch, List.foldr_cons, List.foldr_nil, State.mk.injEq]
+  have hx : Function.update (cells sid) x (some v) = cells sid := by
+    rw [← h, Function.update_eq_self]
+  rw [hx, Function.update_eq_self]
+
 /-- Only the functionality of a session can program that session. -/
 @[expose] def program (c : Caller (Position Sid n)) (w : Writes V) (s : State Sid V) :
     Bool × State Sid V :=
@@ -113,18 +136,39 @@ theorem patch_apply (w : Writes V) (cells : RandomOracle.Cache V) (x : X) :
   | .component ⟨i, none⟩ => (true, commit i w s)
   | _ => (false, s)
 
+/-- Programming from a session's functionality position succeeds and commits `w`. -/
+@[simp, scoped grind =, uc_norm]
+theorem program_component_none (i : Sid) (w : Writes V) (s : State Sid V) :
+    program (.component (⟨i, none⟩ : Position Sid n)) w s = (true, commit i w s) := rfl
+
+/-- Programming from a party position is rejected and leaves the state unchanged. -/
+@[simp, scoped grind =, uc_norm]
+theorem program_component_some (i : Sid) (p : Fin n) (w : Writes V) (s : State Sid V) :
+    program (.component (⟨i, some p⟩ : Position Sid n)) w s = (false, s) := rfl
+
+/-- Programming from the environment caller is rejected and leaves the state unchanged. -/
+@[simp, scoped grind =, uc_norm]
+theorem program_environment (w : Writes V) (s : State Sid V) :
+    program (.environment : Caller (Position Sid n)) w s = (false, s) := rfl
+
+/-- Programming from the adversary caller is rejected and leaves the state unchanged. -/
+@[simp, scoped grind =, uc_norm]
+theorem program_adversary (w : Writes V) (s : State Sid V) :
+    program (.adversary : Caller (Position Sid n)) w s = (false, s) := rfl
+
 /-- Every rejected request leaves the entire state unchanged. -/
 theorem program_rejected (c : Caller (Position Sid n)) (w : Writes V) (s : State Sid V)
     (h : (program c w s).1 = false) : (program c w s).2 = s := by
-  rcases c with _ | _ | ⟨i, _ | p⟩ <;> simp [program] at h ⊢
+  rcases c with _ | _ | ⟨i, _ | p⟩ <;> simp at h ⊢
 
 /-- The authenticated position alone determines whether a write succeeds. -/
 theorem program_iff (c : Caller (Position Sid n)) (w : Writes V) (s : State Sid V) :
     (program c w s).1 = true ↔ ∃ i, c = .component ⟨i, none⟩ := by
-  rcases c with _ | _ | ⟨i, _ | p⟩ <;> simp [program]
+  rcases c with _ | _ | ⟨i, _ | p⟩ <;> simp
 
 /-- A corrupt party cannot program through the direct adversary or simulator interface,
 even when every party is corrupt. -/
+@[simp, scoped grind =, uc_norm]
 theorem program_access (D : Set (Position Sid n)) (C : Finset (Fin n))
     (c : ↥(access D Position.party C)) (w : Writes V) (s : State Sid V) :
     program c.val w s = (false, s) := by
@@ -136,6 +180,7 @@ theorem program_access (D : Set (Position Sid n)) (C : Finset (Fin n))
   exact Prod.ext h (program_rejected _ _ _ h)
 
 /-- A client without the target position cannot program the target cache. -/
+@[scoped grind =]
 theorem program_other (c : Caller (Position Sid n)) (w : Writes V) (s : State Sid V)
     {t : Sid} (h : c ≠ .component ⟨t, none⟩) :
     (program c w s).2.cells t = s.cells t := by
@@ -163,21 +208,107 @@ variable [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)]
     | (_, .read i x) => fun s => ProbOracleComp.sample (read i x s)
     | (c, .program w) => fun s => pure (program c w s) }
 
+/-- The initial state of `resource n Sid V κ` is `empty`. -/
+@[simp, scoped grind =, uc_norm]
+theorem resource_init (κ : ℕ) : (resource n Sid V κ).init = pure empty := rfl
+
+/-- Handling a `.read` activation on `resource` samples `read i x s`. -/
+@[simp, scoped grind =, uc_norm]
+theorem resource_handle_read (κ : ℕ) (c : Caller (Position Sid n)) (i : Sid) (x : X)
+    (s : State Sid V) :
+    ((resource n Sid V κ).handle (c, .read i x)).run s = ProbOracleComp.sample (read i x s) := rfl
+
+/-- Handling a `.program` activation on `resource` returns `program c w s` deterministically. -/
+@[simp, scoped grind =, uc_norm]
+theorem resource_handle_program (κ : ℕ) (c : Caller (Position Sid n)) (w : Writes V)
+    (s : State Sid V) :
+    ((resource n Sid V κ).handle (c, .program w)).run s = pure (program c w s) := rfl
+
+/-- Evaluating `(resource n Sid V κ).run prog` starts from the empty cache `empty`. -/
+@[simp, scoped grind =, uc_norm]
+theorem resource_eval_run (κ : ℕ) {α : Type}
+    (prog : ProbOracleComp (Stamped (Position Sid n) (Reply Sid V)) α) :
+    ((resource n Sid V κ).run prog).eval =
+      (Machine.closeEval ((resource n Sid V κ).runFrom prog empty)).map Prod.fst :=
+  Machine.eval_run_of_init_pure (resource n Sid V κ) prog rfl
+
+/-- A cached value, including a value installed by programming, is returned unchanged. -/
+@[simp]
+theorem read_hit (sid : Sid) (x : X)
+    (s : State Sid V) (v : V x) (h : s.cells sid x = some v) :
+    read sid x s = pure (v, s) := by simp [read, h]
+
+/-- On a cache miss, `read` draws uniformly from `V x` and commits the singleton write
+`[⟨x, v⟩]`. -/
+@[scoped grind =]
+theorem read_miss (sid : Sid) (x : X) (s : State Sid V) (h : s.cells sid x = none) :
+    read sid x s = (fun v => (v, commit sid [⟨x, v⟩] s)) <$> ProbComp.uniform (V x) := by
+  simp [read, h, commit, patch]
+
+/-- Reading `(sid, x)` and immediately re-committing the returned answer leaves the joint
+distribution unchanged from any state `s` (hit or miss). -/
+theorem read_bind_commit_self (sid : Sid) (x : X) (s : State Sid V) :
+    (read sid x s >>= fun r => pure (r.1, commit sid [⟨x, r.1⟩] r.2)) = read sid x s := by
+  cases h : s.cells sid x with
+  | some v => simp [h]
+  | none => simp [read_miss sid x s h, bind_pure_comp]
+
+/-- Every outcome `(v, s')` in the support of `(read sid x s).eval` is either a cache hit leaving
+`s` unchanged or a cache miss committing `[⟨x, v⟩]` into session `sid`. -/
+theorem mem_support_read_eval {sid : Sid} {x : X} {s : State Sid V} {v : V x}
+    {s' : State Sid V} (h : (v, s') ∈ (read sid x s).eval.support) :
+    (s.cells sid x = some v ∧ s' = s) ∨
+      (s.cells sid x = none ∧ s' = commit sid [⟨x, v⟩] s) := by
+  cases hc : s.cells sid x with
+  | some old =>
+    have eq : v = old ∧ s' = s := by simpa [hc] using h
+    exact Or.inl ⟨eq.1 ▸ rfl, eq.2⟩
+  | none =>
+    simp only [read_miss sid x s hc, ProbComp.eval_map, PMF.mem_support_map_iff] at h
+    obtain ⟨w, _, he⟩ := h
+    cases he
+    exact Or.inr ⟨rfl, rfl⟩
+
+/-- Every outcome `(v, s')` in `(read sid x s).eval.support` stores `some v` at `(sid, x)`. -/
+theorem cells_self_of_mem_support_read_eval {sid : Sid} {x : X} {s : State Sid V} {v : V x}
+    {s' : State Sid V} (h : (v, s') ∈ (read sid x s).eval.support) :
+    s'.cells sid x = some v := by
+  rcases mem_support_read_eval h with ⟨hc, rfl⟩ | ⟨_, rfl⟩
+  · exact hc
+  · simp
+
+scoped grind_pattern cells_self_of_mem_support_read_eval =>
+  (v, s') ∈ (read sid x s).eval.support
+
+/-- Reading `(sid, x)` preserves every previously cached cell across all sessions. -/
+theorem cells_eq_of_mem_support_read_eval {sid u : Sid} {x y : X} {s s' : State Sid V}
+    {v : V x} (h : (v, s') ∈ (read sid x s).eval.support) (hne : s.cells u y ≠ none) :
+    s'.cells u y = s.cells u y := by
+  rcases mem_support_read_eval h with ⟨_, rfl⟩ | ⟨hnone, rfl⟩
+  · rfl
+  · rcases eq_or_ne u sid with rfl | hus
+    · rcases eq_or_ne y x with rfl | hyx
+      · exact absurd hnone hne
+      · simp [List.dlookup_cons_ne [] ⟨x, v⟩ hyx]
+    · simp [Function.update_of_ne hus]
+
+scoped grind_pattern cells_eq_of_mem_support_read_eval =>
+  (v, s') ∈ (read sid x s).eval.support, s.cells u y
+
 /-- At most one private sample is needed per activation. -/
 theorem resource_isBounded (κ : ℕ) : (resource n Sid V κ).IsBounded 1 := by
   refine ⟨.pure _ _, ?_⟩
   rintro ⟨c, ⟨i, x⟩ | w⟩ s
-  · apply Machine.isQueryBounded_sample
-    unfold read
-    split
-    · exact .pure _ _
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbComp.isQueryBounded_uniform _)
+  · dsimp only [resource, StateT.run]
+    apply Machine.isQueryBounded_sample
+    cases h : s.cells i x with
+    | some v =>
+      rw [read_hit i x s v h]
+      exact .pure _ _
+    | none =>
+      rw [read_miss i x s h]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbComp.isQueryBounded_uniform _)
   · exact .pure _ _
-
-/-- A cached value, including a value installed by programming, is returned unchanged. -/
-theorem read_hit (sid : Sid) (x : X)
-    (s : State Sid V) (v : V x) (h : s.cells sid x = some v) :
-    read sid x s = pure (v, s) := by simp [read, h]
 
 /-- Read with the ordinary random-oracle semantics in one session. The joint law
 records both the answer and its insertion on a miss. Other sessions are unchanged. -/
@@ -186,7 +317,7 @@ theorem read_eval (sid : Sid) (x : X) (s : State Sid V) :
       (RandomOracle.answer (fun y => Probability.PMF.uniformOfFintype (V y)) x
         (s.cells sid)).map (fun r => (r.1, {s with cells := Function.update s.cells sid r.2})) := by
   cases h : s.cells sid x with
-  | some v => simp [read, h, RandomOracle.answer_of_some]
+  | some v => simp [h, RandomOracle.answer_of_some]
   | none =>
     rw [RandomOracle.answer_of_none _ _ _ h]
     simp [read, h, PMF.map_comp, Function.comp_def]
@@ -199,11 +330,9 @@ theorem read_installed (i : Sid) (x : X) (v : V x) (pre post : Writes V) (s : St
     let t := (program (.component (⟨i, none⟩ : Position Sid n)) w s).2
     read i x t = pure (v, t) := by
   apply read_hit
-  simp only [program, commit, Function.update_self]
   have miss : pre.dlookup x = none :=
     List.dlookup_eq_none.mpr (List.notMem_keys.mpr fun v hv => first _ hv rfl)
-  rw [patch_apply, List.dlookup_append, miss, List.dlookup_cons_eq]
-  rfl
+  simp [List.dlookup_append, miss]
 
 /-- At a fresh address, reading and programming the answer has the same joint law as
 sampling and installing it directly. The continuation can inspect the full state. -/
@@ -212,6 +341,6 @@ theorem read_program_eq_sample (i : Sid) (x : X) (s : State Sid V)
     let c : Caller (Position Sid n) := .component ⟨i, none⟩
     (read i x s >>= fun r => pure (r.1, (program c [⟨x, r.1⟩] r.2).2)) =
       (fun v => (v, (program c [⟨x, v⟩] s).2)) <$> ProbComp.uniform (V x) := by
-  simp [read, miss, program, commit, patch, Function.update_idem, bind_pure_comp]
+  simp [read_miss i x s miss, bind_pure_comp]
 
 end Cslib.Crypto.Protocols.UC.ProgrammableRO

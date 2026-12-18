@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Topology.ClosedBallSeparation
 import CslibFrontier.Foundations.Topology.FirstContact
 import CslibFrontier.Foundations.Topology.RelativeComponents
 import Mathlib.Algebra.Order.Field.Pi
+import Mathlib.Analysis.LocallyConvex.WithSeminorms
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Topology.Subpath
 

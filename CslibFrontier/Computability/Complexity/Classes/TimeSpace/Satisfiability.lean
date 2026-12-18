@@ -349,33 +349,36 @@ private theorem symbol_inO {d₀ e₀ dL eL dS eS : ℕ}
       (encProd encLocatedBit encNat) dL eL)
     (hS : ComputableInDegree (symbolAt clause B)
       (encProd encLocatedBit (encSilentOption encBool)) eSym dS eS) :
-    ComputableInO (fun y => symbolAt clause B ((locate clauseBits pos κ B (y.1.length, y.2)).1,
+    ComputableInOWithOutput
+      (fun y => symbolAt clause B ((locate clauseBits pos κ B (y.1.length, y.2)).1,
         y.1[(locate clauseBits pos κ B (y.1.length, y.2)).2]?)) (encProd encBits encNat) eSym
       (symbolCost clauseBits pos κ B dL d₀ dS) (symbolCost clauseBits pos κ B dL d₀ dS) := by
   let EV := encProd encLocatedBit encNat
-  have hlen : ComputableInO (fun y : List Bool × ℕ => (y.1.length, y.2)) (encProd encBits encNat)
+  have hlen :
+    ComputableInOWithOutput (fun y : List Bool × ℕ => (y.1.length, y.2)) (encProd encBits encNat)
       (encProd encNat encNat) (fun y => (encProd encBits encNat y).length)
       fun y => (encProd encBits encNat y).length := by
-    have h1 := ComputableInO.lengthNat.comp_linear (ComputableInO.fst encBits encNat)
-    refine (h1.prod (ComputableInO.snd encBits encNat)).mono 2 (fun y => ?_) fun y => ?_
+    have h1 :=
+      ComputableInOWithOutput.lengthNat.comp_linear (ComputableInOWithOutput.fst encBits encNat)
+    refine (h1.prod (ComputableInOWithOutput.snd encBits encNat)).mono 2 (fun y => ?_) fun y => ?_
     all_goals omega
-  have hself : ComputableInO (fun y : List Bool × ℕ => y) (encProd encBits encNat)
+  have hself : ComputableInOWithOutput (fun y : List Bool × ℕ => y) (encProd encBits encNat)
       (encProd encBits encNat) (fun y => (encProd encBits encNat y).length)
-      fun y => (encProd encBits encNat y).length := ComputableInO.of_eq fun _ => rfl
+      fun y => (encProd encBits encNat y).length := ComputableInOWithOutput.of_eq fun _ => rfl
   have hpair := hself.prod (hL.inO.comp hlen)
-  have hquery : ComputableInO (fun z : (List Bool × ℕ) × LocatedBit × ℕ =>
+  have hquery : ComputableInOWithOutput (fun z : (List Bool × ℕ) × LocatedBit × ℕ =>
       (z.1.1, z.2.2)) (encProd (encProd encBits encNat) EV) (encProd encBits encNat)
       (fun z => (encProd (encProd encBits encNat) EV z).length)
       fun z => (encProd (encProd encBits encNat) EV z).length := by
-    have h1 := (ComputableInO.fst encBits encNat).comp_linear
-      (ComputableInO.fst (encProd encBits encNat) EV)
-    have h2 := (ComputableInO.snd encLocatedBit encNat).comp_linear
-      (ComputableInO.snd (encProd encBits encNat) EV)
+    have h1 := (ComputableInOWithOutput.fst encBits encNat).comp_linear
+      (ComputableInOWithOutput.fst (encProd encBits encNat) EV)
+    have h2 := (ComputableInOWithOutput.snd encLocatedBit encNat).comp_linear
+      (ComputableInOWithOutput.snd (encProd encBits encNat) EV)
     refine (h1.prod h2).mono 2 (fun z => ?_) fun z => ?_
     all_goals omega
   have hsymbol := hread.inO.comp (hquery.comp_linear hpair)
-  have hdata := (ComputableInO.fst encLocatedBit encNat).comp_linear
-    ((ComputableInO.snd (encProd encBits encNat) EV).comp_linear hpair)
+  have hdata := (ComputableInOWithOutput.fst encLocatedBit encNat).comp_linear
+    ((ComputableInOWithOutput.snd (encProd encBits encNat) EV).comp_linear hpair)
   have hall := hS.inO.comp (hdata.prod hsymbol)
   refine (hall.of_enc_eq (g := fun y => symbolAt clause B
     ((locate clauseBits pos κ B (y.1.length, y.2)).1,
@@ -492,7 +495,8 @@ private theorem exists_symbol_inO {d₀ e₀ : ℕ}
       j ≤ (encCNF (virtualFormula clauseBits pos clause κ B x)).length + 1 →
         j.size ≤ Cj * (x.length.size + 1)) :
     ∃ (TL SL : List Bool × ℕ → ℕ) (G : ℕ),
-      ComputableInO (fun y => symbolAt clause B ((locate clauseBits pos κ B (y.1.length, y.2)).1,
+      ComputableInOWithOutput
+        (fun y => symbolAt clause B ((locate clauseBits pos κ B (y.1.length, y.2)).1,
           y.1[(locate clauseBits pos κ B (y.1.length, y.2)).2]?)) (encProd encBits encNat) eSym
         TL SL ∧
       ∀ (x : List Bool) (j : ℕ),

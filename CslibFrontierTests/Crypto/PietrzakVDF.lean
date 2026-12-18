@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.PietrzakVDF
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.ZMod.Units
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Protocols.PietrzakVDF.Concrete
+import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Tests for Pietrzak Recursive Halving VDF: Algebraic Completeness and Fork Extraction
@@ -124,5 +127,68 @@ theorem honest_mid_blocks_forged_output :
   decide
 
 end
+
+section ConcreteVdfTests
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.PietrzakVDF NNReal
+
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
+
+private theorem noSmallOrder_multiplicative_zmod (p : ℕ) [Fact (Nat.Prime p)] :
+    NoSmallOrder (Multiplicative (ZMod p)) p := by
+  intro u e he0 hep hpow
+  have hmul : (e : ZMod p) * Multiplicative.toAdd u = 0 := by
+    have h := congrArg Multiplicative.toAdd hpow
+    simpa [nsmul_eq_mul] using h
+  have hne : (e : ZMod p) ≠ 0 := by
+    intro hz
+    have hdvd : p ∣ e := (ZMod.natCast_eq_zero_iff e p).mp hz
+    exact absurd (Nat.le_of_dvd he0 hdvd) (not_le_of_gt hep)
+  exact Multiplicative.toAdd.injective ((mul_eq_zero.mp hmul).resolve_left hne)
+
+/-- Concrete prime-order Pietrzak VDF soundness on `Multiplicative (ZMod 11)` over `k = 2` rounds
+and `M = 11`: every prover wins `vdfSoundnessGame` with probability at most `2 / 11`. -/
+private theorem vdf_multiplicative_zmod11_concrete
+    (prover : VdfProver (fun _ => Multiplicative (ZMod 11)) (fun _ => 2)) (n : ℕ) :
+    Game.succProbability (vdfSoundnessGame (fun _ => Multiplicative (ZMod 11))
+        (fun _ => 2) (fun _ => 11) prover n) ≤ (2 : ℝ≥0) / 11 := by
+  simpa using succProbability_vdfSoundnessGame_le_of_noSmallOrder
+    (fun _ => Multiplicative (ZMod 11)) (fun _ => 2) (fun _ => 11)
+    prover n (noSmallOrder_multiplicative_zmod 11)
+
+/-- Genuine order-`2` non-vacuity refutations in `(ZMod 7)ˣ` for exponentially growing even
+challenge space `M n = 2 ^ (n + 1)`: `-1` has exact order `2`, giving probability `≥ 1 / 2` for
+`vdfOrderTwoProver` and refuting `Indistinguishable` even though `1 / M n` is negligible. -/
+private theorem vdf_orderTwo_zmod7_nonVacuity (n : ℕ) :
+    (1 : ℝ≥0) / 2 ≤ Game.succProbability (vdfSoundnessGame (fun _ => (ZMod 7)ˣ)
+        (fun _ => 1) (fun m => 2 ^ (m + 1))
+        (vdfOrderTwoProver (fun _ => (ZMod 7)ˣ) (fun _ => -1)) n) ∧
+      (¬ Game.Indistinguishable
+          (vdfSoundnessGame (fun _ => (ZMod 7)ˣ) (fun _ => 1) (fun m => 2 ^ (m + 1)))
+          (fun _ _ => PMF.pure false) (fun _ => True)) := by
+  have hEven : ∀ m, Even (2 ^ (m + 1)) := fun m => ⟨2 ^ m, by rw [pow_succ, mul_two]⟩
+  exact ⟨succProbability_vdfOrderTwoProver_ge (fun _ => (ZMod 7)ˣ) (fun m => 2 ^ (m + 1))
+      (fun _ => -1) n (hEven n) (by decide) (by decide),
+    not_vdfProtocol_indistinguishable_orderTwo (fun _ => (ZMod 7)ˣ) (fun m => 2 ^ (m + 1)) hEven
+      (fun _ => -1) (fun _ => by decide) (fun _ => by decide)⟩
+
+/-- Unconditional asymptotic `32`-round Pietrzak VDF soundness from `NoSmallOrder (G n) (2 ^ n)`. -/
+private theorem vdf_asymptotic_recovery (G : ℕ → Type) [∀ n, CommGroup (G n)]
+    (hNo : ∀ n, NoSmallOrder (G n) (2 ^ n)) :
+    Game.Indistinguishable (vdfSoundnessGame G (fun _ => 32) (fun n => 2 ^ n))
+      (fun _ _ => PMF.pure false) (fun _ => True) := by
+  refine vdfProtocol_indistinguishable_of_noLowOrder G (fun _ => 32) (fun n => 2 ^ n) hNo ?_
+  have hgeom : Negligible (fun n => (1 / 2 : ℝ≥0) ^ n) := negligible_geometric (by norm_num)
+  have h32 : Negligible (fun n => (32 : ℝ≥0) * ((1 / 2 : ℝ≥0) ^ n)) := by
+    simpa only [mul_comm, Nat.cast_ofNat] using
+      hgeom.polynomiallyBounded_mul (p := fun _ => 32)
+        ⟨1, Filter.eventually_atTop.mpr ⟨32, fun n hn => by simpa using hn⟩⟩
+  refine negligible_of_le h32 fun n => ?_
+  refine le_of_eq ?_
+  rw [div_eq_mul_inv, Nat.cast_pow, Nat.cast_ofNat, ← one_div, ← one_div_pow]
+  norm_num
+
+end ConcreteVdfTests
 
 end CslibFrontierTests.Crypto.PietrzakVDF

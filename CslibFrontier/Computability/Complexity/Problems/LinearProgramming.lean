@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.DotProduct
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
+import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Data.List.GetD
 
 /-!

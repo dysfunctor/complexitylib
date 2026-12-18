@@ -97,11 +97,11 @@ def HasRoutingTree {D : Type} {port d₀ pad suffix : ℕ} (supply : Fin 8 ≃ S
       (∀ a g, G.move (a, read g) = (A.base a, read (g + shift a))) ∧
       ∀ first : Bool,
         let out := 2 ^ js.headD port
-        letI := G.compactIdentifierOrder supply first out (Nat.two_pow_pos j)
+        letI := G.compactIdentifierOrder supply first out
         let ids := ((packedNumbers n k).prodCongr (Equiv.refl (Fin out))).prodCongr
           (Equiv.refl (BitString r))
         ∃ next : Level (n * 2 ^ k) out r, (∀ dart, next.route (ids dart) =
-          ids (G.inBaseCoordinates commute first (cyclicTag (tagNumbers k)) dart)) ∧
+          ids (G.inBaseCoordinates commute first (cyclicTag (BitString.zmodEquivFin k)) dart)) ∧
           HasRoutingTree supply ports slots js next
 
 /-- Every loop-free flat input level admits the full layout tree for this degree list.

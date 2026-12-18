@@ -9,12 +9,13 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Reduction
-public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 
 /-!
@@ -43,6 +44,11 @@ polynomial length (`Cslib.Complexity.mem_NPWithOracle`), as without an oracle
 
 ## Main results
 
+* `Cslib.Complexity.IsOraclePolyTimeOn.preprocess`,
+  `Cslib.Complexity.IsOraclePolyTimeOn.map_with`,
+  `Cslib.Complexity.IsOraclePolyTimeOn.map`,
+  `Cslib.Complexity.IsOraclePolyTimeOn.bind_with`: deterministic oracle-program closure under
+  polynomial-time pre- and postprocessing and sequential composition.
 * `Cslib.Complexity.ComputableInPolyTimeWithOracle.preprocess`,
   `Cslib.Complexity.ComputableInPolyTimeWithOracle.map`,
   `Cslib.Complexity.ComputableInPolyTimeWithOracle.map_with`: pre- and postprocessing.
@@ -73,6 +79,50 @@ open Probability _root_.Turing.MultiTapeTM
 variable {α β γ : Type} {A : Set (List Bool)} {input : α ↪ List Bool} {middle : β ↪ List Bool}
   {output : γ ↪ List Bool}
 
+namespace IsOraclePolyTimeOn
+
+variable {Operation : Type} [DecidableEq Operation]
+
+/-- Polynomial-time preprocessing of a deterministic oracle program's input. -/
+@[fun_prop]
+theorem preprocess {program : β → WordQueryComp Operation γ} {g : α → β}
+    (hp : IsOraclePolyTimeOn middle output program)
+    (hg : Turing.MultiTapeTM.ComputableInPolyTime g input middle) :
+    IsOraclePolyTimeOn input output (fun a => program (g a)) :=
+  (hp.isOraclePPTOn.preprocess hg).isOraclePolyTimeOn
+
+/-- Polynomial-time postprocessing of a deterministic oracle program's result, retaining input. -/
+@[fun_prop]
+theorem map_with {program : α → WordQueryComp Operation β} {f : α → β → γ}
+    (hp : IsOraclePolyTimeOn input middle program)
+    (hf : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => f pair.1 pair.2)
+      (encProd input middle) output) :
+    IsOraclePolyTimeOn input output (fun a => f a <$> program a) :=
+  IsOraclePPTOn.isOraclePolyTimeOn
+    (by simpa only [OracleComp.interpret_map] using hp.isOraclePPTOn.map_with hf)
+
+/-- Polynomial-time postprocessing of a deterministic oracle program's result. -/
+@[fun_prop]
+theorem map {program : α → WordQueryComp Operation β} {f : β → γ}
+    (hp : IsOraclePolyTimeOn input middle program)
+    (hf : Turing.MultiTapeTM.ComputableInPolyTime f middle output) :
+    IsOraclePolyTimeOn input output (fun a => f <$> program a) :=
+  IsOraclePPTOn.isOraclePolyTimeOn
+    (by simpa only [OracleComp.interpret_map] using hp.isOraclePPTOn.map hf)
+
+/-- Sequential composition of two deterministic oracle programs, retaining the input. -/
+@[fun_prop]
+theorem bind_with {first : α → WordQueryComp Operation β}
+    {second : α × β → WordQueryComp Operation γ}
+    (hfirst : IsOraclePolyTimeOn input middle first)
+    (hsecond : IsOraclePolyTimeOn (encProd input middle) output second) :
+    IsOraclePolyTimeOn input output (fun a => first a >>= fun b => second (a, b)) :=
+  IsOraclePPTOn.isOraclePolyTimeOn
+    (by simpa only [OracleComp.interpret_bind] using
+      hfirst.isOraclePPTOn.bind_with hsecond.isOraclePPTOn)
+
+end IsOraclePolyTimeOn
+
 namespace ComputableInPolyTimeWithOracle
 
 /-- Polynomial-time preprocessing of the argument. -/
@@ -89,20 +139,18 @@ theorem map_with {f : α → β} {g : α → β → γ}
       (encProd input middle) output) :
     ComputableInPolyTimeWithOracle A (fun a => g a (f a)) input output := by
   obtain ⟨program, hprogram, heq⟩ := hf
-  refine ⟨fun a => g a <$> program a, ?_, fun a => ?_⟩
-  · simpa only [OracleComp.interpret_map] using hprogram.map_with hg
-  · rw [OracleComp.interpret_map, heq]
-    rfl
+  refine ⟨fun a => g a <$> program a, hprogram.map_with hg, fun a => ?_⟩
+  rw [OracleComp.interpret_map, heq]
+  rfl
 
 /-- Polynomial-time postprocessing of the result. -/
 theorem map {f : α → β} {g : β → γ} (hf : ComputableInPolyTimeWithOracle A f input middle)
     (hg : Turing.MultiTapeTM.ComputableInPolyTime g middle output) :
     ComputableInPolyTimeWithOracle A (fun a => g (f a)) input output := by
   obtain ⟨program, hprogram, heq⟩ := hf
-  refine ⟨fun a => g <$> program a, ?_, fun a => ?_⟩
-  · simpa only [OracleComp.interpret_map] using hprogram.map hg
-  · rw [OracleComp.interpret_map, heq]
-    rfl
+  refine ⟨fun a => g <$> program a, hprogram.map hg, fun a => ?_⟩
+  rw [OracleComp.interpret_map, heq]
+  rfl
 
 /-- Compute two results sequentially against the same oracle, retaining both outputs. -/
 theorem prod {f : α → β} {g : α → γ}
@@ -114,8 +162,10 @@ theorem prod {f : α → β} {g : α → γ}
   refine ⟨fun a => do
     let b ← first a
     (fun c => (b, c)) <$> second a, ?_, fun a => ?_⟩
-  · simp only [OracleComp.interpret_bind, OracleComp.interpret_map]
-    exact hfirst.bind_with ((hsecond.preprocess (.fst input middle)).pair' (.snd input middle))
+  · refine IsOraclePPTOn.isOraclePolyTimeOn ?_
+    simp only [OracleComp.interpret_bind, OracleComp.interpret_map]
+    exact hfirst.isOraclePPTOn.bind_with
+      ((hsecond.isOraclePPTOn.preprocess (.fst input middle)).pair' (.snd input middle))
   · simp only [OracleComp.interpret_bind, OracleComp.interpret_map, hfirst_eq, hsecond_eq]
     rfl
 
@@ -129,7 +179,7 @@ theorem PolyTimeOracleProgram.of_query {req : α → List Bool} {input : α ↪ 
     (hreq : ComputableInPolyTime req input encBits)
     (hSpec : ∀ A : Set (List Bool), Admissible A → Spec (fun a => decide (req a ∈ A))) :
     PolyTimeOracleProgram input encBool Admissible Spec :=
-  ⟨fun a => queryBit (req a), isOraclePPTOn_queryBit hreq, fun A hA => by
+  ⟨fun a => queryBit (req a), (isOraclePPTOn_queryBit hreq).isOraclePolyTimeOn, fun A hA => by
     simpa only [interpret_queryBit] using hSpec A hA⟩
 
 open Classical in

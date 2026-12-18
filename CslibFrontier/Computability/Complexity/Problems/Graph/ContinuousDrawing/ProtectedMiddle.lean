@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import CslibFrontier.Foundations.Topology.Path
 import Mathlib.Analysis.Convex.Basic
 import Mathlib.Analysis.Normed.Affine.AddTorsor
+import Mathlib.Analysis.Normed.Module.Convex
 
 /-!
 # Simple middle routes with protected radial segments

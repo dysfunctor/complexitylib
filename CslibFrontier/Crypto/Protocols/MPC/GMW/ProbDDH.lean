@@ -84,6 +84,7 @@ circuit-family `ProtocolFamily.SemiHonestSecure` with PPT simulator certificatio
 * `Cslib.Crypto.Protocols.MPC.DDHOTComposedGuessInput`,
   `Cslib.Crypto.Protocols.MPC.encDDHOTComposedGuessInput`,
   `Cslib.Crypto.Protocols.MPC.OTBoolStepsPolyTime`,
+  `Cslib.Crypto.Protocols.MPC.Schedule.FiniteMessages`,
   `Cslib.Crypto.Protocols.MPC.GMWOT14Coins`,
   `Cslib.Crypto.Protocols.MPC.GMWOT12CoinsWith`,
   `Cslib.Crypto.Protocols.MPC.gmwOT12MessageEncodings`,
@@ -97,8 +98,12 @@ circuit-family `ProtocolFamily.SemiHonestSecure` with PPT simulator certificatio
 * `Cslib.Crypto.Protocols.MPC.allReflOracleRounds_replicate_refl`,
   `Cslib.Crypto.Protocols.MPC.allReflOracleRounds_compose`,
   `Cslib.Crypto.Protocols.MPC.nthOracleSubCoalition_of_allReflOracleRounds`,
-  `Cslib.Crypto.Protocols.MPC.receiverOracleRounds_of_allReflOracleRounds`:
+  `Cslib.Crypto.Protocols.MPC.receiverOracleRounds_of_allReflOracleRounds`,
+  `Cslib.Crypto.Protocols.MPC.senderOracleRounds_of_allReflOracleRounds`:
   reflexive-oracle schedule tracking for 2-party protocols.
+* `Cslib.Crypto.Protocols.MPC.finiteMessages_seqBatchOTSchedule`,
+  `Cslib.Crypto.Protocols.MPC.otBoolStepsPolyTime_of_finite`:
+  reusable finite-message and polynomial-time witnesses for `otSpec Bool` step machines.
 * `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_ddhOTProb_le`,
   `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_ddhOTProb_refl_le_add`,
   `Cslib.Crypto.Protocols.MPC.advantage_bind_compose_ddhOTProb_refl_le`: general setup-averaged
@@ -292,6 +297,20 @@ theorem receiverOracleRounds_of_allReflOracleRounds {G : Type} {sc : Schedule 2 
     rw [nthOracleSubCoalition_of_allReflOracleRounds hrefl, ite_eq_left hj]
     exact fun h => hI (Option.some.inj h)
 
+/-- Under `AllReflOracleRounds`, `senderOracleRounds I sc` is `Finset.range sc.oracleRounds` when
+`I = {0}` and `∅` otherwise. -/
+theorem senderOracleRounds_of_allReflOracleRounds {G : Type} {sc : Schedule 2 (otSpec G)}
+    (hrefl : AllReflOracleRounds sc) (I : Finset (Fin 2)) :
+    senderOracleRounds I sc = if I = {0} then Finset.range sc.oracleRounds else ∅ := by
+  ext j
+  simp only [senderOracleRounds, Finset.mem_filter, Finset.mem_range]
+  by_cases hI : I = {0}
+  · simp [hI, nthOracleSubCoalition_of_allReflOracleRounds hrefl]
+  · simp only [hI, ↓reduceIte, Finset.notMem_empty, iff_false, not_and]
+    intro hj
+    rw [nthOracleSubCoalition_of_allReflOracleRounds hrefl, ite_eq_left hj]
+    exact fun h => hI (Option.some.inj h)
+
 /-! ### Setup-Averaged Fair-Coin DDH-OT Composition -/
 
 private theorem sum_receiver_sender_eq_range_static (R : ℕ)
@@ -319,14 +338,14 @@ private theorem sum_receiver_sender_eq_range_static (R : ℕ)
     (I : Finset (Fin m)) (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In d i)
     (D : (n : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView (In d)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Coins₁ d) (sc₁ d))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d)) (sc₁ d)) i) ×
       ((i : Fin m) → Out d i) → ProbComp Bool)
     (j n : ℕ) (d : F.Desc) :
     ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
       (fun _ => ddhOTSchedule (F.Carrier d))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))) :=
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))) :=
   composeRoundEnvProg (P d) (otWorld (F.Carrier d))
     (fun _ J q => (F.ddhOTProbProtocol n d).realJointProg noOracleWorld J q)
     (fun _ => F.ddhOTProbSimAll n d) I (x n d) (D n d) j
@@ -351,7 +370,7 @@ private theorem advantage_ddhOTProb_roundGame_ne_receiver_le (F : PrimeOrderGrou
     (env : (d : F.Desc) → PMF (Bool ⊕ RoundChallenge
       (spec₁ := otSpec (F.Carrier d)) (spec₂ := noOracleSpec)
       (fun _ => ddhOTSchedule (F.Carrier d))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))))
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))))
     (hcoal : ∀ d c, Sum.inr c ∈ (env d).support → subJ = some c.coalition) :
     Game.advantage
       (setup.bind fun d => (env d).bind (roundGame fun op J q =>
@@ -388,7 +407,7 @@ private theorem advantage_bind_compose_ddhOTProb_static_le (F : PrimeOrderGroupF
     (hsub : ∀ d j J, nthOracleSubCoalition I (sc₁ d) j = some J → sub j = some J)
     (D : (n : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView (In d)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Coins₁ d) (sc₁ d))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d)) (sc₁ d)) i) ×
       ((i : Fin m) → Out d i) → ProbComp Bool) :
@@ -471,7 +490,7 @@ theorem advantage_bind_compose_ddhOTProb_le (F : PrimeOrderGroupFamily)
       (P d).realJoint (otWorld (F.Carrier d)) I (x nSec d))
     (D : (n : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView In
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Coins₁ d) (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
           (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀)) i) ×
@@ -515,7 +534,7 @@ theorem advantage_bind_compose_ddhOTProb_refl_le_add (F : PrimeOrderGroupFamily)
     (hR : ∀ d, (sc₁ d).oracleRounds ≤ R) (hrefl : ∀ d, AllReflOracleRounds (sc₁ d))
     (D : (n : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView (In d)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Coins₁ d) (sc₁ d))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d)) (sc₁ d)) i) ×
       ((i : Fin 2) → Out d i) → ProbComp Bool) :
@@ -565,7 +584,7 @@ theorem advantage_bind_compose_ddhOTProb_refl_le (F : PrimeOrderGroupFamily)
     (hR : ∀ d, (sc₁ d).oracleRounds ≤ R) (hrefl : ∀ d, AllReflOracleRounds (sc₁ d))
     (D : (n : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView (In d)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Coins₁ d) (sc₁ d))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d)) (sc₁ d)) i) ×
       ((i : Fin 2) → Out d i) → ProbComp Bool) :
@@ -749,7 +768,7 @@ open Turing.MultiTapeTM
     (encCoins₁ : (i : Fin m) → Coins₁ i ↪ List Bool)
     (encMsg : sc₁.OuterMessageEncodings) (i : Fin m)
     (v : PartyView In
-      (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) Coins₁ sc₁)
+      (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool)) Coins₁ sc₁)
       (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d)) sc₁) i) :
     PlainViewWords where
   input := encIn i v.input
@@ -766,7 +785,7 @@ open Turing.MultiTapeTM
     (encMsg : (d : F.Desc) → (sc₁ d).OuterMessageEncodings)
     (I : Finset (Fin m)) (d : F.Desc) :
     ((i : I) → PartyView (In d)
-      (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (Coins₁ d) (sc₁ d))
       (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d)) (sc₁ d)) i) ↪ List Bool where
   toFun vs := encPi encPlainViewWords fun i =>
@@ -790,7 +809,7 @@ structure DDHOTComposedGuessInput (F : PrimeOrderGroupFamily) {m : ℕ}
   desc : F.Desc
   /-- The corrupted coalition's composed views. -/
   views : (i : I) → PartyView (In desc)
-    (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (Coins₁ desc) (sc₁ desc))
     (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier desc)) (sc₁ desc)) i
   /-- All parties' outputs. -/
@@ -859,10 +878,17 @@ to state, output, and outer message encodings. -/
         encOut er next
 
 /-- Every point-to-point message type in `sc` is finite. -/
-private def Schedule.FiniteMessages {m : ℕ} {spec : MultiOracleSpec} : Schedule m spec → Prop
+@[expose] def Schedule.FiniteMessages {m : ℕ} {spec : MultiOracleSpec} : Schedule m spec → Prop
   | [] => True
   | .message _ _ Msg :: rest => Finite Msg ∧ Schedule.FiniteMessages rest
   | .oracle _ _ :: rest => Schedule.FiniteMessages rest
+
+/-- Every `seqBatchOTSchedule t M` has no message rounds and hence satisfies `FiniteMessages`. -/
+theorem finiteMessages_seqBatchOTSchedule (t : ℕ) (M : Type) :
+    (seqBatchOTSchedule t M).FiniteMessages := by
+  induction t with
+  | zero => trivial
+  | succ _ ih => exact ih
 
 private theorem finite_roundMessageReceived {m : ℕ} {spec : MultiOracleSpec} {s r : Fin m}
     {Msg : Type} [Finite Msg] (i : Fin m) :
@@ -878,7 +904,9 @@ private theorem finite_roundOracleBoolReceived {m : ℕ} (parties : Fin 2 ↪ Fi
     · change Finite Bool; infer_instance
   exact Pi.finite
 
-private theorem otBoolStepsPolyTime_of_finite {m : ℕ} {sc₀ : Schedule m (otSpec Bool)}
+/-- Any `Steps` over an `otSpec Bool` schedule with finite states and finite message types
+satisfies `OTBoolStepsPolyTime` via `ComputableInPolyTime.of_finite`. -/
+theorem otBoolStepsPolyTime_of_finite {m : ℕ} {sc₀ : Schedule m (otSpec Bool)}
     {State Out : Fin m → Type} (encState : (i : Fin m) → State i ↪ List Bool)
     (encOut : (i : Fin m) → Out i ↪ List Bool) (encMsg : sc₀.OuterMessageEncodings)
     (steps : Steps State Out sc₀) (hSt : ∀ i, Finite (State i)) (hMsg : sc₀.FiniteMessages) :
@@ -924,13 +952,13 @@ private def ddhOTViewRecvWords : (s : Fin 2) → DDHOTViewWords s → List (List
         ((rv.ephemeral₀, rv.body₀), (rv.ephemeral₁, rv.body₁))])
 
 private theorem ddhOTViewCoinWord_eq (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (s : Fin 2)
-    (v : PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    (v : PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (ddhOTSchedule (F.Carrier d)) s) :
     ddhOTViewCoinWord s (F.ddhOTEncoding.view.rep n d s v) = ddhOTSlotCoinsEnc s v.coins := by
   fin_cases s <;> rfl
 
 private theorem ddhOTViewRecvWords_eq (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (s : Fin 2)
-    (v : PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    (v : PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (ddhOTSchedule (F.Carrier d)) s) :
     ddhOTViewRecvWords s (F.ddhOTEncoding.view.rep n d s v) =
       Schedule.receivedWords (ddhOTSchedule (F.Carrier d))
@@ -1041,7 +1069,7 @@ private theorem ddhOTSlotRecvWords_polyTime {γ : Type} {enc : γ ↪ List Bool}
 private theorem ddhOTSlotCoinWords_eq (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) {m : ℕ}
     (I : Finset (Fin m)) (parties : Fin 2 ↪ Fin m)
     (v : (s : subCoalition parties I) → PartyView (OTIn (F.Carrier d))
-      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) s.val)
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) s.val)
     (i : I) :
     ddhOTSlotCoinWords I parties (fun s => F.ddhOTEncoding.view.rep n d s.val (v s)) i =
       (List.finRange 2).filterMap (fun s =>
@@ -1066,7 +1094,7 @@ private theorem ddhOTSlotCoinWords_eq (F : PrimeOrderGroupFamily) (n : ℕ) (d :
 private theorem ddhOTSlotRecvWords_eq (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) {m : ℕ}
     (I : Finset (Fin m)) (parties : Fin 2 ↪ Fin m)
     (v : (s : subCoalition parties I) → PartyView (OTIn (F.Carrier d))
-      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) s.val)
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) s.val)
     (i : I) :
     ddhOTSlotRecvWords I parties (fun s => F.ddhOTEncoding.view.rep n d s.val (v s)) i =
       Schedule.receivedWords ((ddhOTSchedule (F.Carrier d)).map (Round.embed parties))
@@ -1274,7 +1302,7 @@ private theorem isPPTOn_ddhOTRealJoint_bitOT {γ : Type} {enc : γ ↪ List Bool
 private noncomputable def ddhOTChallengeViewProg (F : PrimeOrderGroupFamily)
     (x : F.DDHInput) (q : (s : Fin 2) → OTIn Bool s) :
     ProbComp ((s : ({1} : Finset (Fin 2))) → PartyView (OTIn (F.Carrier x.groupParameters))
-      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (ddhOTSchedule (F.Carrier x.groupParameters)) s.val) := do
   let bBits ← F.sampleExpBits x.secParam x.groupParameters
   let rBits ← F.sampleExpBits x.secParam x.groupParameters
@@ -1351,7 +1379,7 @@ private noncomputable abbrev encKernelWords {m : ℕ} (I : Finset (Fin m)) {Out 
 private noncomputable def kernelResWords (F : PrimeOrderGroupFamily) (d : F.Desc) {m : ℕ}
     (I : Finset (Fin m)) (sc₀ : Schedule m (otSpec Bool)) (encMsg : sc₀.OuterMessageEncodings)
     {Out : Fin m → Type}
-    (res : ((i : I) → Schedule.SubCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    (res : ((i : I) → Schedule.SubCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀) i.val ×
       Schedule.Received (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀)) i.val) ×
@@ -1476,8 +1504,8 @@ private abbrev prependOracleRes (F : PrimeOrderGroupFamily) (d : F.Desc) {m : �
     (I : Finset (Fin m)) (parties : Fin 2 ↪ Fin m) (rest : Schedule m (otSpec Bool))
     {Out : Fin m → Type}
     (v : (s : subCoalition parties I) → PartyView (OTIn (F.Carrier d))
-      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) s.val)
-    (res : ((i : I) → Schedule.SubCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) s.val)
+    (res : ((i : I) → Schedule.SubCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) rest) i.val ×
       Schedule.Received (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) rest)) i.val) ×
@@ -1491,7 +1519,7 @@ private abbrev prependOracleRes (F : PrimeOrderGroupFamily) (d : F.Desc) {m : �
 private abbrev prependMsgRes (F : PrimeOrderGroupFamily) (d : F.Desc) {m : ℕ}
     (I : Finset (Fin m)) {s₀ r₀ : Fin m} {Msg : Type} (rest : Schedule m (otSpec Bool))
     {Out : Fin m → Type} (msg : Msg)
-    (res : ((i : I) → Schedule.SubCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    (res : ((i : I) → Schedule.SubCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) rest) i.val ×
       Schedule.Received (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) rest)) i.val) ×
@@ -1503,7 +1531,7 @@ private theorem kernelResWords_message_eq (F : PrimeOrderGroupFamily) (d : F.Des
     (I : Finset (Fin m)) {s₀ r₀ : Fin m} {Msg : Type} (em : Msg ↪ List Bool)
     (rest : Schedule m (otSpec Bool)) (er : rest.OuterMessageEncodings) {Out : Fin m → Type}
     (msg : Msg)
-    (res : ((i : I) → Schedule.SubCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    (res : ((i : I) → Schedule.SubCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) rest) i.val ×
       Schedule.Received (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) rest)) i.val) ×
@@ -1520,8 +1548,8 @@ private theorem kernelResWords_oracle_eq (F : PrimeOrderGroupFamily) (n : ℕ) (
     (I : Finset (Fin m)) (parties : Fin 2 ↪ Fin m) (rest : Schedule m (otSpec Bool))
     {Out : Fin m → Type} (encMsg : rest.OuterMessageEncodings)
     (v : (s : subCoalition parties I) → PartyView (OTIn (F.Carrier d))
-      (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) s.val)
-    (res : ((i : I) → Schedule.SubCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) s.val)
+    (res : ((i : I) → Schedule.SubCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) rest) i.val ×
       Schedule.Received (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) rest)) i.val) ×
@@ -1681,7 +1709,7 @@ private theorem isPPTOn_bitOTIdealKernelProg {m : ℕ} (F : PrimeOrderGroupFamil
 private noncomputable def ddhRoundPost (F : PrimeOrderGroupFamily) (x : F.DDHInput)
     (e : Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier x.groupParameters))
       (fun _ => ddhOTSchedule (F.Carrier x.groupParameters))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))) : ProbComp Bool :=
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))) : ProbComp Bool :=
   match e with
   | .inl b => pure b
   | .inr c =>
@@ -1713,7 +1741,7 @@ private noncomputable def bitOTRoundEnvDDHTypedOpt (F : PrimeOrderGroupFamily) (
     {m : ℕ} (I : Finset (Fin m)) {sc₀ : Schedule m (otSpec Bool)} {State Out : Fin m → Type}
     (steps : Steps State Out sc₀) (j : ℕ) (st : (i : Fin m) → State i) :
     ProbComp (Option (((i : I) →
-        Schedule.SubCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        Schedule.SubCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier x.groupParameters)) sc₀)
           i.val ×
         Schedule.Received (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier x.groupParameters))
@@ -1757,7 +1785,7 @@ private noncomputable def bitOTRoundEnvDDHTypedOpt (F : PrimeOrderGroupFamily) (
 `otOutputs q`. -/
 private theorem realJointProg_ddhOT_snd_eq (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     (J : Finset (Fin 2)) (q : (s : Fin 2) → OTIn (F.Carrier d) s)
-    {r : ((s : J) → PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    {r : ((s : J) → PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (ddhOTSchedule (F.Carrier d)) s.val) × ((s : Fin 2) → OTOut (F.Carrier d) s)}
     (hr : r ∈ (ProbComp.eval ((F.ddhOTProbProtocol n d).realJointProg noOracleWorld J q)).support) :
     r.2 = otOutputs q := by
@@ -1787,7 +1815,7 @@ private theorem eval_roundEnvProg_ddh_eq_typedOpt (F : PrimeOrderGroupFamily) (x
     {m : ℕ} (I : Finset (Fin m)) {sc₀ : Schedule m (otSpec Bool)} {State Out : Fin m → Type}
     (steps : Steps State Out sc₀) (j : ℕ) (st : (i : Fin m) → State i)
     (K : ((i : I) →
-        Schedule.SubCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        Schedule.SubCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier x.groupParameters)) sc₀)
           i.val ×
         Schedule.Received (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier x.groupParameters))
@@ -2121,7 +2149,7 @@ theorem isPPT_ddhOTProbRoundEnvProg (F : PrimeOrderGroupFamily) {m : ℕ}
       (encProd encUnary F.encDesc) (encDPi encIn))
     {D : (n : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView In
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀)
           (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
@@ -2307,11 +2335,9 @@ theorem isPPTOn_ddhOTProbRoundGuessSampler (F : PrimeOrderGroupFamily) {m : ℕ}
         pure ((w?.map (ddhOTGuessTuple F encIn encCoins₀ encOut I
           (x a.secParam a.groupParameters) a c₀)).getD (0, a.groupParameters, [], []))) :=
     hpi.bind_pair (hwordopt.bind_pair hmap.isPPTOn)
-  obtain ⟨k, State, hfin, machine, c, d, hmachine⟩ := hsamp
-  refine ⟨k, State, hfin, machine, c, d, fun a => ?_⟩
-  rw [← hmachine a]
+  refine hsamp.congr_enc id (fun _ => rfl) fun a => ?_
   have hj' : nthOracleSubCoalition I sc₀ j = some {1} := (Finset.mem_filter.mp hj).2
-  simp only [ddhOTProbRoundGuessSampler, ddhOTProbRoundTypedOpt, pmf_norm, Function.comp_def]
+  simp only [id_eq, ddhOTProbRoundGuessSampler, ddhOTProbRoundTypedOpt, pmf_norm, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun c₀ => ?_)
   refine PMF.bind_congr_on_support _ _ _ fun res? hres => ?_
   have hsome := isSome_of_mem_support_bitOTRoundEnvDDHTypedOpt Q.steps j _ hj' hres
@@ -2331,7 +2357,7 @@ theorem eval_roundEnvToDDHDistinguisher_eq_bind_ddhOTProbRoundGuessSampler
     (I : Finset (Fin m)) (x : (n : ℕ) → (d : F.Desc) → (i : Fin m) → In i)
     (D : (n : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView In
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀)
           (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
@@ -2399,7 +2425,7 @@ theorem DDH.negligible_setupSemiHonestAdvantage_compose_bitOT_ddhOTProb
         (x nSec d))
     {D : (n : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView In
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit) Coins₀ sc₀)
           (Schedule.compose (fun _ => seqBatchOTSchedule 1 (F.Carrier d)) sc₀))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
@@ -2625,8 +2651,6 @@ private theorem finiteMessages_gmwOT12Schedule (m n k : ℕ)
       exact finiteMessages_append (finiteMessages_mapMsg id (fun _ => coord.1) (List.finRange m)) ih
   have hpairs : ∀ L : List (OrderedPair m), (pairsSchedule L).FiniteMessages := by
     intro L; induction L with | nil => trivial | cons _ _ ih => exact ih
-  have hseq : ∀ t, (seqBatchOTSchedule t Bool).FiniteMessages := by
-    intro t; induction t with | zero => trivial | succ _ ih => exact ih
   exact finiteMessages_compose
     (finiteMessages_compose
       (finiteMessages_compose
@@ -2635,7 +2659,7 @@ private theorem finiteMessages_gmwOT12Schedule (m n k : ℕ)
           (finiteMessages_append (hprog C.program) (hout (GMWCircuit.outCoords m k))))
         (fun _ => hpairs (orderedPairs m)))
       (fun _ => trivial))
-    (fun _ => hseq 3)
+    (fun _ => finiteMessages_seqBatchOTSchedule 3 Bool)
 
 private noncomputable abbrev gmwOT14CoinsEnc (m n k : ℕ)
     (C : Circuit Boolean.signature (m * n) (m * k)) (i : Fin m) :
@@ -2766,7 +2790,7 @@ theorem DDH.negligible_advantage_gmwDDHOTProb {F : PrimeOrderGroupFamily}
       (encProd encUnary F.encDesc) (encDPi fun _ : Fin m => encBitString n))
     {D : (nSec : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView (fun _ => BitString n)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit)
             (GMWOT12CoinsWith m n k C (GMWOT14Coins m n k C))
             (gmwOT12Schedule m n k C))
@@ -2812,7 +2836,7 @@ theorem DDH.negligible_advantage_gmwDDHOTProbRandomized {F : PrimeOrderGroupFami
       (encProd encUnary F.encDesc) (encDPi fun _ : Fin m => encBitString n))
     {D : (nSec : ℕ) → (d : F.Desc) →
       ((i : I) → PartyView (fun _ => BitString n)
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (Schedule.ComposedCoins (fun _ _ => Unit)
             (GMWOT12CoinsWith m (n + coins) k (C.comp (xorPreludeCircuit m n coins))
               (fun j => BitString coins ×

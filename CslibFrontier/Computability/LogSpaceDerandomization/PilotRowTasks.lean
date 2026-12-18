@@ -49,17 +49,25 @@ retain the integer rate grid.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.PilotRowTask`: pilot constructors with stochastic children.
-* `Matrix.HierarchyParams.PilotSampling`: primitive laws for the current pilot input/multiplier.
-* `Matrix.HierarchyParams.PilotSampling.normalizedRecipe`: bounded arbitrary-child assembly.
-* `Matrix.HierarchyParams.PilotSampling.ofChannels`: detector/channel-derived sampling data.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowTask`: pilot constructors with stochastic
+  children.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotSampling`: primitive laws for the current
+  pilot input/multiplier.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotSampling.normalizedRecipe`: bounded
+  arbitrary-child assembly.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotSampling.ofChannels`: detector/channel-derived
+  sampling data.
 
 ## Main results
 
-* `Matrix.HierarchyParams.PilotRowTask.rank_lt_of_mem_children`: computed dependency decrease.
-* `Matrix.HierarchyParams.PilotSampling.normalizedRecipe_mem_Icc`: arbitrary-estimate range.
-* `Matrix.HierarchyParams.PilotSampling.expect_normalizedRecipe`: conditional pilot identity.
-* `Matrix.HierarchyParams.PilotSampling.value_correction_mean`: actual normalized-child client.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowTask.rank_lt_of_mem_children`: computed
+  dependency decrease.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotSampling.normalizedRecipe_mem_Icc`:
+  arbitrary-estimate range.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotSampling.expect_normalizedRecipe`: conditional
+  pilot identity.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotSampling.value_correction_mean`: actual
+  normalized-child client.
 -/
 
 public section
@@ -69,7 +77,8 @@ universe u
 open Finset
 open scoped BigOperators
 
-namespace Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams
+open Matrix
 
 /-- The existing deterministic pilot, with one preparation and normalized row per step. -/
 inductive PilotRowTask where
@@ -440,9 +449,10 @@ theorem secondChannel_eq (ζ : ℝ) (σ : Γ × Δ) (x y : V) :
         (PilotTask.value P X Y f C (.input i)) Xs Z Zt A.h A.ρ x y else 0 := rfl
 
 end PilotSampling
-end Matrix.HierarchyParams
+end Cslib.LogSpaceDerandomization.HierarchyParams
 
-namespace Matrix.HierarchyParams.PilotSampling
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.PilotSampling
+open Matrix
 
 variable {q cπ Cπ Cpair Cvar : ℝ} (P : FourthRootHierarchyParams q cπ Cπ Cpair Cvar)
   {V ι κ : Type u} [Fintype V] [Fintype ι] [Fintype κ]
@@ -507,4 +517,4 @@ theorem ofChannels_K :
     (ofChannels P X Y hXY hYX hf hπ hcπ hpair hC hC1 hi
       I τ h τ₀ hQ hτ0 hτ1 hτ₀ hτ hI).K = P.K := rfl
 
-end Matrix.HierarchyParams.PilotSampling
+end Cslib.LogSpaceDerandomization.HierarchyParams.PilotSampling

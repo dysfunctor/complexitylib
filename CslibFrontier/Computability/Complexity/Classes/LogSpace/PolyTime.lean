@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic.DeterministicTime
 import CslibFrontier.Computability.Complexity.Classes.Time.TwoPow
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Nondeterministic logarithmic space is within polynomial time

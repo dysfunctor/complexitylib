@@ -147,12 +147,6 @@ theorem boundedFields_fits (w : ℕ) (f : Uniform.Record) :
   have pos := Nat.two_pow_pos w
   exact ⟨Nat.mod_lt _ pos, Nat.mod_lt _ pos, Nat.mod_lt _ pos⟩
 
-/-- The physical register bus retains exactly the low simulated word bits. -/
-theorem stateBus_value {r : ℕ} (w : ℕ) (s : Registers r) :
-    regWords (stateBus w s) = fun i => s.regs i % 2 ^ w := by
-  funext i
-  simp only [regWords, block_stateBus, word, Equiv.apply_symm_apply, Fin.val_ofNat]
-
 /-- The instruction decoder already truncates each fetched operand. -/
 theorem decoded_bounded (w : ℕ) (f : Uniform.Record) :
     decoded w f = decoded w (boundedFields w f) := by

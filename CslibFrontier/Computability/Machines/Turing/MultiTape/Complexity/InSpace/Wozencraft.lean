@@ -30,7 +30,7 @@ public section
 
 namespace Turing.Wozencraft
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 open Cslib.Code
 
 /-- One bit query to the Wozencraft inner code after polynomial evaluation. -/
@@ -58,15 +58,15 @@ enc_structure encBitInput (encContext : Context ↪ List Bool) : BitInput Contex
 multiplication certificate on the two coefficient words and their retained context. -/
 theorem bitWith_inSpace {encContext : Context ↪ List Bool}
     {mul : Context → List Bool → List Bool → List Bool}
-    (hmul : ComputableInSpace
+    (hmul : ComputableInSpaceWithOutput
       (fun p : Context × List Bool × List Bool => mul p.1 p.2.1 p.2.2)
       (encProd encContext (encProd (encList encBool) (encList encBool))) (encList encBool)
       (fun p => (encProd encContext (encProd (encList encBool) (encList encBool)) p).length)) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : BitInput Context =>
         wozencraftBitWith (mul p.context) p.point p.evaluation p.half p.bit)
       (encBitInput encContext) encBool (fun p => (encBitInput encContext p).length) := by
-  have := budget_comp_linear listToBits (by space : ComputableInSpace
+  have := budget_comp_linear listToBits (by space : ComputableInSpaceWithOutput
       (fun p : BitInput Context =>
         if p.half = 0 then p.evaluation else mul p.context p.point p.evaluation)
       (encBitInput encContext) (encList encBool) fun p => (encBitInput encContext p).length)

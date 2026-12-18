@@ -34,8 +34,9 @@ claimed).
   `Cslib.Crypto.Protocols.UC.gmwWireSpec`, `Cslib.Crypto.Protocols.UC.gmwSpecOp`,
   `Cslib.Crypto.Protocols.UC.gmwPartyOpenWires`: wire layout and topological circuit specification.
 * `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthProtocol`: the `fAuthGMW`-hybrid protocol and its
-  composition with `fAuthGMW`.
+  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybridHandle`,
+  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthProtocol`: the `fAuthGMW`-hybrid protocol, its
+  single-activation handler step, and its composition with `fAuthGMW`.
 * `Cslib.Crypto.Protocols.UC.FinGateOp`, `Cslib.Crypto.Protocols.UC.FinWireOp`,
   `Cslib.Crypto.Protocols.UC.BoundedAuthState`, `Cslib.Crypto.Protocols.UC.maliciousGMWAuthSim`:
   finite-state straight-line simulator and bounded state representation.
@@ -43,8 +44,13 @@ claimed).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid_polyBounded`,
+  `Cslib.Crypto.Protocols.UC.isQueryBounded_maliciousGMWAuthHybridHandle`,
+  `Cslib.Crypto.Protocols.UC.queriesSatisfy_maliciousGMWAuthHybridHandle`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuthProtocol_polyBounded`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthSim_polyBounded`: constant call-budget bounds.
+  `Cslib.Crypto.Protocols.UC.maliciousGMWAuthSim_polyBounded`: constant call-budget bounds and
+  handler query invariants.
+* `Cslib.Crypto.Protocols.UC.finWireOp_inBounds`,
+  `Cslib.Crypto.Protocols.UC.finWireOp_roundtrip`: bounded wire-operation roundtrip lemmas.
 * `Cslib.Crypto.Protocols.UC.gmwWireSpec_sorted`,
   `Cslib.Crypto.Protocols.UC.mem_gmwWireSpec_input_iff`,
   `Cslib.Crypto.Protocols.UC.evalWireOp_eq_gmwExpectedVal`: topological wire-spec and evaluation
@@ -869,36 +875,82 @@ private def pollOpenList {n : ℕ} (i : Fin n) :
     | _, some .aborted => pure (some .aborted)
     | _, _ => pure none
 
+/-- Single-activation handler step of `maliciousGMWAuthHybrid`. -/
+def maliciousGMWAuthHybridHandle (n wIn wOut : ℕ)
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut))
+    (q : (Fin n × SFEInput (BitString wIn)) ⊕ Unit) :
+    StateT (Fin n → Bool) (ProbOracleComp (partySpec n (AuthGMWInput n) AuthGMWOutput))
+      (protocolSpec n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut)) Unit Unit q) :=
+  match q with
+  | .inl (i, .input x) => fun st =>
+    if st i then
+      pure (none, st)
+    else do
+      sendAuthCmds i (gmwPartyCmds n wIn wOut C i x)
+      return (none, Function.update st i true)
+  | .inl (i, .query) => fun st => do
+    let res ← pollOpenList i (gmwPartyOpenWires n wIn wOut C i)
+    let out := match res with
+      | some (.output (_ :: bs)) => some (.output fun j : Fin wOut => bs.getD j.val false)
+      | some .aborted => some .aborted
+      | _ => none
+    return (out, st)
+  | .inr () => fun st => pure ((), st)
+
 /-- Malicious `n`-party Boolean-circuit GMW hybrid protocol in the `fAuthGMW`-hybrid model.
 Each honest party `i` maintains only its own `Bool` submission flag (strict honest-party
 isolation) and uses no extra network channel (`Unit`). -/
-def maliciousGMWAuthHybrid (n wIn wOut : ℕ)
+@[expose] def maliciousGMWAuthHybrid (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     HybridProtocol n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
       Unit Unit (AuthGMWInput n) AuthGMWOutput := fun _ _ => {
   State := Fin n → Bool
   init := pure (fun _ => false)
-  handle q st := match q with
-    | .inl (i, .input x) =>
-      if st i then
-        pure (none, st)
-      else do
-        sendAuthCmds i (gmwPartyCmds n wIn wOut C i x)
-        return (none, Function.update st i true)
-    | .inl (i, .query) => do
-      let res ← pollOpenList i (gmwPartyOpenWires n wIn wOut C i)
-      let out := match res with
-        | some (.output (_ :: bs)) => some (.output fun j : Fin wOut => bs.getD j.val false)
-        | some .aborted => some .aborted
-        | _ => none
-      return (out, st)
-    | .inr () => pure ((), st)
+  handle := maliciousGMWAuthHybridHandle n wIn wOut C
 }
 
 /-- Composed malicious `n`-party GMW protocol in the `fAuthGMW`-hybrid model. -/
 @[expose] def maliciousGMWAuthProtocol (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :=
   compose (maliciousGMWAuthHybrid n wIn wOut C) (fAuthGMW n (gmwCap n wIn wOut C)).toProtocol
+
+private theorem queriesSatisfy_sendAuthCmds {n : ℕ} (i : Fin n) (cmds : List (AuthGMWInput n)) :
+    OracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True))
+      (sendAuthCmds i cmds) := by
+  induction cmds with
+  | nil => exact OracleComp.QueriesSatisfy.pure _
+  | cons _ _ ih => exact (OracleComp.QueriesSatisfy.query trivial).bind fun _ => ih
+
+private theorem queriesSatisfy_pollOpenList {n : ℕ} (i : Fin n) (ws : List ℕ) :
+    OracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True))
+      (pollOpenList i ws) := by
+  induction ws with
+  | nil => exact OracleComp.QueriesSatisfy.pure _
+  | cons _ _ ih =>
+    exact (OracleComp.QueriesSatisfy.query trivial).bind fun r =>
+      ih.bind fun res => by
+        rcases r with _ | (_ | _ | _) <;> rcases res with _ | (_ | _) <;>
+          exact OracleComp.QueriesSatisfy.pure _
+
+/-- Every activation of `maliciousGMWAuthHybridHandle` queries only `fAuthGMW` party ports and
+samples no private coins. -/
+theorem queriesSatisfy_maliciousGMWAuthHybridHandle (n wIn wOut : ℕ)
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut))
+    (q : (Fin n × SFEInput (BitString wIn)) ⊕ Unit) (st : Fin n → Bool) :
+    OracleComp.QueriesSatisfy (Sum.elim (fun _ => False) (fun _ => True))
+      ((maliciousGMWAuthHybridHandle n wIn wOut C q).run st) := by
+  rcases q with ⟨i, x⟩ | ⟨⟩
+  · cases x with
+    | input v =>
+      dsimp only [maliciousGMWAuthHybridHandle, StateT.run]
+      split_ifs
+      · exact OracleComp.QueriesSatisfy.pure _
+      · exact (queriesSatisfy_sendAuthCmds i _).bind fun _ => OracleComp.QueriesSatisfy.pure _
+    | query =>
+      dsimp only [maliciousGMWAuthHybridHandle, StateT.run]
+      exact (queriesSatisfy_pollOpenList i _).bind fun res => by
+        cases res <;> exact OracleComp.QueriesSatisfy.pure _
+  · exact OracleComp.QueriesSatisfy.pure _
 
 private theorem isQueryBounded_sendAuthCmds {n : ℕ} (i : Fin n) (cmds : List (AuthGMWInput n)) :
     OracleComp.IsQueryBounded (sendAuthCmds i cmds) cmds.length := by
@@ -924,18 +976,17 @@ def gmwHybridBudget (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) : ℕ :=
   max ((gmwWireSpec n wIn wOut C).length + (gmwOpenSpec n wIn wOut C).length) (wOut + 1)
 
-/-- `maliciousGMWAuthHybrid` has constant call budget `gmwHybridBudget n wIn wOut C`. -/
-theorem maliciousGMWAuthHybrid_polyBounded (n wIn wOut : ℕ)
-    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
-    (maliciousGMWAuthHybrid n wIn wOut C).PolyBounded
-      (Polynomial.C (gmwHybridBudget n wIn wOut C)) := by
-  intro κ Cset
-  rw [Polynomial.eval_C]
-  refine ⟨OracleComp.IsCostBounded.pure _ _, fun q st => ?_⟩
+/-- Every activation of `maliciousGMWAuthHybridHandle` issues at most `gmwHybridBudget n wIn wOut C`
+oracle queries. -/
+theorem isQueryBounded_maliciousGMWAuthHybridHandle (n wIn wOut : ℕ)
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut))
+    (q : (Fin n × SFEInput (BitString wIn)) ⊕ Unit) (st : Fin n → Bool) :
+    OracleComp.IsQueryBounded ((maliciousGMWAuthHybridHandle n wIn wOut C q).run st)
+      (gmwHybridBudget n wIn wOut C) := by
   rcases q with ⟨i, x⟩ | ⟨⟩
   · cases x with
     | input v =>
-      dsimp only [maliciousGMWAuthHybrid, StateT.run]
+      dsimp only [maliciousGMWAuthHybridHandle, StateT.run]
       split_ifs
       · exact OracleComp.IsCostBounded.pure _ _
       · have hlen : (gmwPartyCmds n wIn wOut C i v).length + 0 ≤ gmwHybridBudget n wIn wOut C := by
@@ -945,7 +996,7 @@ theorem maliciousGMWAuthHybrid_polyBounded (n wIn wOut : ℕ)
         exact ((isQueryBounded_sendAuthCmds i _).bind fun _ =>
           OracleComp.IsCostBounded.pure _ 0).mono hlen
     | query =>
-      dsimp only [maliciousGMWAuthHybrid, StateT.run]
+      dsimp only [maliciousGMWAuthHybridHandle, StateT.run]
       have hlen : (gmwPartyOpenWires n wIn wOut C i).length + 0 ≤ gmwHybridBudget n wIn wOut C := by
         simp only [gmwPartyOpenWires, List.length_cons, List.length_map, List.length_finRange,
           Nat.add_zero, gmwHybridBudget]
@@ -953,6 +1004,16 @@ theorem maliciousGMWAuthHybrid_polyBounded (n wIn wOut : ℕ)
       exact ((isQueryBounded_pollOpenList i _).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0).mono hlen
   · exact OracleComp.IsCostBounded.pure _ _
+
+/-- `maliciousGMWAuthHybrid` has constant call budget `gmwHybridBudget n wIn wOut C`. -/
+theorem maliciousGMWAuthHybrid_polyBounded (n wIn wOut : ℕ)
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
+    (maliciousGMWAuthHybrid n wIn wOut C).PolyBounded
+      (Polynomial.C (gmwHybridBudget n wIn wOut C)) := by
+  intro κ Cset
+  rw [Polynomial.eval_C]
+  exact ⟨OracleComp.IsCostBounded.pure _ _,
+    fun q st => isQueryBounded_maliciousGMWAuthHybridHandle n wIn wOut C q st⟩
 
 /-- `maliciousGMWAuthProtocol` is polynomially call-bounded. -/
 theorem maliciousGMWAuthProtocol_polyBounded (n wIn wOut : ℕ)
@@ -1292,14 +1353,16 @@ structure AuthGMWState.InBounds {n : ℕ} (M : ℕ) (s : AuthGMWState n) : Prop 
   /-- Opened flags at index `≥ M` are `false`. -/
   opened_ge : ∀ w r, M ≤ w → s.opened w r = false
 
-private theorem finWireOp_inBounds {n M : ℕ} (op : FinWireOp n M) :
+/-- Every `FinWireOp n M` embeds into an `InBounds M` `AuthGMWWireOp n`. -/
+theorem finWireOp_inBounds {n M : ℕ} (op : FinWireOp n M) :
     op.toWireOp.inBounds M = true := by
   cases op with
   | input _ => rfl
   | gate g => cases g <;> simp [FinWireOp.toWireOp, FinGateOp.toGateOp,
       AuthGMWWireOp.inBounds, AuthGMWGateOp.inBounds]
 
-private theorem finWireOp_roundtrip {n M : ℕ} {op : AuthGMWWireOp n} (h : op.inBounds M = true) :
+/-- `FinWireOp.ofWireOp? M` inverts `FinWireOp.toWireOp` on `InBounds M` wire operations. -/
+theorem finWireOp_roundtrip {n M : ℕ} {op : AuthGMWWireOp n} (h : op.inBounds M = true) :
     (FinWireOp.ofWireOp? M op).map FinWireOp.toWireOp = some op := by
   cases op with
   | input _ => rfl
@@ -2135,14 +2198,14 @@ theorem gmwRealMachine_handle_inl_notMem_input {n wIn wOut : ℕ}
   by_cases hst : st i = true
   · refine ⟨a, ?_, fun _ => rfl, fun hf => by simp [hst] at hf⟩
     rw [gmwRealMachine_handle_inl_notMem C κ Cset hi (.input x) st a]
-    dsimp only [maliciousGMWAuthHybrid, StateT.run]
+    dsimp only [maliciousGMWAuthHybrid, maliciousGMWAuthHybridHandle, StateT.run]
     simp only [hst, ↓reduceIte]
     uc_norm
   · have hstf : st i = false := Bool.eq_false_iff.mpr hst
     refine ⟨applyAuthCmds i (gmwPartyCmds n wIn wOut C i x) a, ?_, fun ht => by simp [hstf] at ht,
       fun _ => ?_⟩
     · rw [gmwRealMachine_handle_inl_notMem C κ Cset hi (.input x) st a]
-      dsimp only [maliciousGMWAuthHybrid, StateT.run]
+      dsimp only [maliciousGMWAuthHybrid, maliciousGMWAuthHybridHandle, StateT.run]
       simp only [hstf, Bool.false_eq_true, ↓reduceIte]
       uc_norm [runFrom_sendAuthCmds κ Cset hi]
     · obtain ⟨hc, hw, ho, hab, hcmd, hin, hov⟩ :=
@@ -2162,7 +2225,7 @@ theorem gmwRealMachine_handle_inl_notMem_query {n wIn wOut : ℕ}
   have hbnd : ∀ w ∈ gmwPartyOpenWires n wIn wOut C i, w < a.cap := fun w hw =>
     hcap.symm ▸ gmwPartyOpenWires_lt_cap hw
   rw [gmwRealMachine_handle_inl_notMem C κ Cset hi .query st a]
-  dsimp only [maliciousGMWAuthHybrid, StateT.run]
+  dsimp only [maliciousGMWAuthHybrid, maliciousGMWAuthHybridHandle, StateT.run]
   uc_norm [runFrom_pollOpenList κ Cset hi (gmwPartyOpenWires n wIn wOut C i) a hbnd hdef]
   congr 2
   dsimp only [gmwDecodedOpenOut]
@@ -2209,19 +2272,19 @@ theorem gmwRealMachine_handle_inr_inl {n wIn wOut : ℕ}
       by_cases hst : st i
       · refine ⟨st, fun _ _ => rfl, ?_⟩
         rw [gmwRealMachine_handle_inr_inl_mem_eq C κ Cset hi (.input v) st a]
-        dsimp only [maliciousGMWAuthHybrid, StateT.run]
+        dsimp only [maliciousGMWAuthHybrid, maliciousGMWAuthHybridHandle, StateT.run]
         simp only [hst, ↓reduceIte]
         uc_norm
       · refine ⟨Function.update st i true,
           fun h hh => Function.update_of_ne (fun (heq : h = i) => hh (heq ▸ hi)) _ _, ?_⟩
         rw [gmwRealMachine_handle_inr_inl_mem_eq C κ Cset hi (.input v) st a]
-        dsimp only [maliciousGMWAuthHybrid, StateT.run]
+        dsimp only [maliciousGMWAuthHybrid, maliciousGMWAuthHybridHandle, StateT.run]
         simp only [hst, Bool.false_eq_true, ↓reduceIte]
         uc_norm [runFrom_sendAuthCmds_mem κ Cset hi]
     | query =>
       refine ⟨st, fun _ _ => rfl, ?_⟩
       rw [gmwRealMachine_handle_inr_inl_mem_eq C κ Cset hi .query st a]
-      dsimp only [maliciousGMWAuthHybrid, StateT.run]
+      dsimp only [maliciousGMWAuthHybrid, maliciousGMWAuthHybridHandle, StateT.run]
       uc_norm [runFrom_pollOpenList_mem κ Cset hi]
   · refine ⟨st, fun _ _ => rfl, ?_⟩
     dsimp only [gmwRealMachine, gmwRealState]

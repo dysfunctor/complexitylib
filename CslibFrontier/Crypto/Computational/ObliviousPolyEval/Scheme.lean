@@ -273,7 +273,9 @@ theorem computableInPolyTime_opeEvalPointNat {F : PrimeOrderGroupFamily} {α : T
   (pts.zip vals).foldl
     (fun acc p => (acc + PrimeOrderGroupFamily.lagrangeWeightNat q pts p.1 0 * p.2) % q) 0
 
-private theorem foldl_opeInterpolate_cast (q : ℕ) (pts : List ℕ)
+/-- Modulo `q`, folding `opeInterpolateZeroNat` from accumulator `acc` adds the `ZMod q`-weighted
+sum over `pairs`. -/
+theorem foldl_opeInterpolate_cast (q : ℕ) (pts : List ℕ)
     (pairs : List (ℕ × ℕ)) (acc : ℕ) :
     (((pairs.foldl
         (fun acc p => (acc + PrimeOrderGroupFamily.lagrangeWeightNat q pts p.1 0 * p.2) % q)

@@ -1359,11 +1359,11 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
     have ha : (a : ℝ) ≤ (N.frontier π t_step).ncard + (r + 2) := by
       exact_mod_cast Compiler.ncard_frontier_union_add_ncard_readAt_le
         (allOpsInterpretation U) Acc' hr hfan_cq π ht_step
-    have hρ : (N.cycleRankOn W : ℝ) + nW ≤ s' + 1 := by
-      have h1 := Compiler.cycleRankOn_add_ncard_readIn_le (allOpsInterpretation U) Acc' hfan_cq
+    have hρ : (N.connectedRankOn W : ℝ) + nW ≤ s' + 1 := by
+      have h1 := Compiler.connectedRankOn_add_ncard_readIn_le (allOpsInterpretation U) Acc' hfan_cq
         (N.edgeCut_component (π.symm ⟨t_step, ht_step⟩))
         (N.ncard_component_le_ncard_touching_add_one (π.symm ⟨t_step, ht_step⟩))
-      have h : N.cycleRankOn W + nW ≤ (r - 1) * g' + 1 :=
+      have h : N.connectedRankOn W + nW ≤ (r - 1) * g' + 1 :=
         h1.trans (Nat.add_le_add_right (Nat.mul_le_mul_left (r - 1) hinner_le) 1)
       dsimp only [s']
       exact_mod_cast h
@@ -1391,7 +1391,7 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
     -- Shift `(s', ρ, w)` by `t` slices into `eventually_lt_of_frontier`.
     have hAη : 0 < A + η := by linarith
     set s_eff : ℝ := s' + (1 + 1 / (A + η)) * t
-    set ρ_eff : ℝ := N.cycleRankOn W + (t : ℝ) / (A + η)
+    set ρ_eff : ℝ := N.connectedRankOn W + (t : ℝ) / (A + η)
     set w_eff : ℝ := (N.frontier π t_step).ncard + t
     have hs'_nonneg : 0 ≤ s' := by positivity
     have hs_eff_ge : s' ≤ s_eff := le_add_of_nonneg_right (by positivity)
@@ -1399,11 +1399,11 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
     have hseff_id : s_eff - t = s' + (t : ℝ) / (A + η) := by
       simp only [s_eff]
       ring
-    have hsupply_id : (A + η) * ρ_eff = (A + η) * N.cycleRankOn W + t := by
+    have hsupply_id : (A + η) * ρ_eff = (A + η) * N.connectedRankOn W + t := by
       simp only [ρ_eff, mul_add]
       rw [mul_div_cancel₀ _ hAη.ne']
     have hsupply_step : ((N.frontier π t_step).ncard : ℝ) ≤
-        (A + η) * N.cycleRankOn W + η * V + C :=
+        (A + η) * N.connectedRankOn W + η * V + C :=
       (hπ t_step ht_step t_step le_rfl (by omega)).2
     have hfront := hn s_eff V ρ_eff w_eff (by positivity) (Nat.cast_nonneg _)
       (by linarith) (by cast_linarith [min_le_right a nW])

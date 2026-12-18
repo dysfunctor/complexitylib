@@ -52,7 +52,7 @@ The generated matcher and projection definitions retain the encoding/constructor
 convention above, with a declaration-specific `defsWithUnderscore` exemption.
 
 The `toSum` and constructor rules are `scoped` `fun_prop` rules, as for `enc_structure`. The case
-rule is stated for an input paired with the value, as `ComputableInO.sumElimSnd` is.
+rule is stated for an input paired with the value, as `ComputableInOWithOutput.sumElimSnd` is.
 
 The original form preserves its sum-of-tuples words and all its rules. Supplying an existing
 encoding for a recursive field, such as `encUnary` for `Nat.succ`, retains this original behavior.
@@ -218,10 +218,10 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
   let rule := app base "_inO"
   let (linear, space, polynomial) ← liftMacroM <| Internal.linearDegreeViews deg
   elabCommand (← `(@[scoped fun_prop] public theorem $rule:ident :
-    ComputableInO $fn $encIn $encOut (fun x => ($encIn x).length)
+    ComputableInOWithOutput $fn $encIn $encOut (fun x => ($encIn x).length)
       (fun x => ($encIn x).length) := $linear))
   elabCommand (← `(@[scoped fun_prop] public theorem $(app base "_inSpace"):ident :
-    ComputableInSpace $fn $encIn $encOut (fun x => ($encIn x).length) :=
+    ComputableInSpaceWithOutput $fn $encIn $encOut (fun x => ($encIn x).length) :=
       $space))
   elabCommand (← `(@[scoped fun_prop] public theorem $(app base "_polyTime"):ident :
     ComputableInPolyTime $fn $encIn $encOut := $polynomial))
@@ -285,13 +285,13 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
     if k = 0 then
       elabCommand (← `(@[scoped fun_prop] public theorem $rule:ident {$γ : Type}
         {$encIn : $γ ↪ List Bool} :
-        ComputableInO (fun _ : $γ => $ctor) $encIn $eT (fun $x => ($encIn $x).length)
-          fun $x => ($encIn $x).length := ComputableInO.const _))
+        ComputableInOWithOutput (fun _ : $γ => $ctor) $encIn $eT (fun $x => ($encIn $x).length)
+          fun $x => ($encIn $x).length := ComputableInOWithOutput.const _))
       elabCommand (← `(@[scoped fun_prop] public theorem
         $(app name s!"_{cs[i]!.getId}_inSpace"):ident {$γ : Type}
         {$encIn : $γ ↪ List Bool} :
-        ComputableInSpace (fun _ : $γ => $ctor) $encIn $eT
-          (fun $x => ($encIn $x).length) := ComputableInSpace.of_inO $rule))
+        ComputableInSpaceWithOutput (fun _ : $γ => $ctor) $encIn $eT
+          (fun $x => ($encIn $x).length) := ComputableInSpaceWithOutput.of_inO $rule))
       elabCommand (← `(@[scoped fun_prop] public theorem
         $(app name s!"_{cs[i]!.getId}_polyTime"):ident {$γ : Type}
         {$encIn : $γ ↪ List Bool} :
@@ -309,13 +309,17 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
     for j in (List.range last).reverse do
       sumT ← `($(TN j) $x:ident + $sumT)
       sumS ← `($(SN j) $x:ident + $sumS)
-      pay ← `(ComputableInO.prod $(hN j) $pay)
+      pay ← `(ComputableInOWithOutput.prod $(hN j) $pay)
     -- inject the payload: `inl` at its own summand, then `inr` for each earlier one
     let mut inj : Term := pay
     if i + 1 < n then
-      inj ← `(ComputableInO.comp_linear (ComputableInO.inl $(payloads[i]!) $(rests[i + 1]!)) $inj)
+      inj ←
+        `(ComputableInOWithOutput.comp_linear
+        (ComputableInOWithOutput.inl $(payloads[i]!) $(rests[i + 1]!)) $inj)
     for j in (List.range i).reverse do
-      inj ← `(ComputableInO.comp_linear (ComputableInO.inr $(payloads[j]!) $(rests[j + 1]!)) $inj)
+      inj ←
+        `(ComputableInOWithOutput.comp_linear
+        (ComputableInOWithOutput.inr $(payloads[j]!) $(rests[j + 1]!)) $inj)
     let args ← (Array.range k).mapM fun j => (`($(xN j) $x:ident) : CommandElabM Term)
     let appl : Term := Syntax.mkApp ctor args
     let mut binders : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
@@ -324,11 +328,11 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
       binders := binders.push (← `(bracketedBinder| {$(TN j) $(SN j) : $γ → ℕ}))
     for j in [0:k] do
       binders := binders.push (← `(bracketedBinder|
-        ($(hN j) : ComputableInO $(xN j) $encIn $(es[j]!) $(TN j) $(SN j))))
+        ($(hN j) : ComputableInOWithOutput $(xN j) $encIn $(es[j]!) $(TN j) $(SN j))))
     elabCommand (← `(@[scoped fun_prop] public theorem $rule:ident {$γ : Type}
       {$encIn : $γ ↪ List Bool} $binders* :
-      ComputableInO (fun $x => $appl) $encIn $eT (fun $x => $sumT) fun $x => $sumS :=
-        ComputableInO.of_enc_eq $inj fun _ => rfl))
+      ComputableInOWithOutput (fun $x => $appl) $encIn $eT (fun $x => $sumT) fun $x => $sumS :=
+        ComputableInOWithOutput.of_enc_eq $inj fun _ => rfl))
     -- Space rules forget only the time witnesses, retaining independent workspace bounds.
     let mut sb : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
     let mut unpack : TSyntaxArray `tactic := #[]
@@ -337,15 +341,15 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
       sb := sb.push (← `(bracketedBinder| {$(SN j) : $γ → ℕ}))
     for j in [0:k] do
       sb := sb.push (← `(bracketedBinder|
-        ($(hN j) : ComputableInSpace $(xN j) $encIn $(es[j]!) $(SN j))))
+        ($(hN j) : ComputableInSpaceWithOutput $(xN j) $encIn $(es[j]!) $(SN j))))
       unpack := unpack.push (← `(tactic| obtain ⟨$(TN j), $(hN j)⟩ := $(hN j).exists_inO))
     let hs : Array Term := (Array.range k).map fun j => hN j
     elabCommand (← `(@[scoped fun_prop] public theorem
       $(app name s!"_{cs[i]!.getId}_inSpace"):ident {$γ : Type}
       {$encIn : $γ ↪ List Bool} $sb* :
-      ComputableInSpace (fun $x => $appl) $encIn $eT (fun $x => $sumS) := by
+      ComputableInSpaceWithOutput (fun $x => $appl) $encIn $eT (fun $x => $sumS) := by
         $unpack:tactic*
-        exact ComputableInSpace.of_inO ($rule $hs*)))
+        exact ComputableInSpaceWithOutput.of_inO ($rule $hs*)))
     -- Recover explicit clocks from the polynomial hypotheses, then lift the existing
     -- arbitrary-resource constructor certificate. No constructor machine is rebuilt here.
     let mut pb : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
@@ -398,7 +402,7 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
         (encMid := encBool) (fun p : Bool × Bool => p.1 && p.2)).comp (($test).prod $wanted))
       raw ← `((ComputableInDegree.tail (enc₁ := encBool) (enc := encBits)).comp $raw)
     if i == 0 && n > 1 then
-      test ← `((ComputableInO.isLeft_deg $(payloads[0]!) $(rests[1]!)).comp
+      test ← `((ComputableInOWithOutput.isLeft_deg $(payloads[0]!) $(rests[1]!)).comp
         $(app name "_toSum_deg"))
     elabCommand (← `(@[scoped fun_prop] public theorem
       $(app matcher.getId "_deg"):ident : ComputableInDegree $matcher $eT encBool 1 0 :=
@@ -477,7 +481,7 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
         elabCommand (← `(@[scoped fun_prop] public theorem
           $(app projection.getId "_deg"):ident :
           ComputableInDegree $projection $eT (encSilentOption $out) 1 1 :=
-          ((ComputableInO.getLeft?_deg $(payloads[0]!) $(rests[1]!)).comp
+          ((ComputableInOWithOutput.getLeft?_deg $(payloads[0]!) $(rests[1]!)).comp
             $(app name "_toSum_deg")).of_enc_eq (fun v => by
               cases v <;> rfl)))
       else
@@ -520,7 +524,8 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
     rb := rb.push (← `(bracketedBinder| {$(TN i) $(SN i) : π × $(argTys[i]!) → ℕ}))
   for i in [0:n] do
     rb := rb.push (← `(bracketedBinder|
-      ($(hN i) : ComputableInO $(gN i) (encProd $encP $(payloads[i]!)) $encE $(TN i) $(SN i))))
+      ($(hN i) :
+        ComputableInOWithOutput $(gN i) (encProd $encP $(payloads[i]!)) $encE $(TN i) $(SN i))))
   let a := mkIdent `a
   let lam (F : Nat → Ident) (i : Nat) : CommandElabM Term := `(fun $a => $(F i) ($p.1, $a))
   let fs ← (Array.range n).mapM (lam gN)
@@ -532,10 +537,10 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
   let nLit := Syntax.mkNumLit (toString n)
   let mut nested : Term := hN (n - 1)
   for i in (List.range (n - 1)).reverse do
-    nested ← `(ComputableInO.sumElimSnd $(hN i) $nested)
+    nested ← `(ComputableInOWithOutput.sumElimSnd $(hN i) $nested)
   elabCommand (← `(public theorem $(app name "_elim_inO"):ident {π ε : Type}
       {$encP : π ↪ List Bool} {$encE : ε ↪ List Bool} $rb* :
-      ComputableInO (fun $p : π × $T => $fnTerm) (encProd $encP $eT) $encE
+      ComputableInOWithOutput (fun $p : π × $T => $fnTerm) (encProd $encP $eT) $encE
         (fun $p => $nLit * (encProd $encP $eT $p).length + $tTerm)
         fun $p => $nLit * (encProd $encP $eT $p).length + $sTerm := by
     refine (($nested).of_encIn_eq (fun q : π × $T => (q.1, $toSum q.2)) fun _ => rfl).mono_le
@@ -554,15 +559,16 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
     spaceBinders := spaceBinders.push (← `(bracketedBinder| {$(SN i) : π × $(argTys[i]!) → ℕ}))
   for i in [0:n] do
     spaceBinders := spaceBinders.push (← `(bracketedBinder|
-      ($(hN i) : ComputableInSpace $(gN i) (encProd $encP $(payloads[i]!)) $encE $(SN i))))
+      ($(hN i) :
+        ComputableInSpaceWithOutput $(gN i) (encProd $encP $(payloads[i]!)) $encE $(SN i))))
     unpack := unpack.push (← `(tactic| obtain ⟨$(TN i), $(hN i)⟩ := $(hN i).exists_inO))
   let hs : Array Term := (Array.range n).map fun i => hN i
   elabCommand (← `(public theorem $(app name "_elim_inSpace"):ident {π ε : Type}
       {$encP : π ↪ List Bool} {$encE : ε ↪ List Bool} $spaceBinders* :
-      ComputableInSpace (fun $p : π × $T => $fnTerm) (encProd $encP $eT) $encE
+      ComputableInSpaceWithOutput (fun $p : π × $T => $fnTerm) (encProd $encP $eT) $encE
         (fun $p => $nLit * (encProd $encP $eT $p).length + $sTerm) := by
     $unpack:tactic*
-    exact ComputableInSpace.of_inO ($(app name "_elim_inO") $hs*)))
+    exact ComputableInSpaceWithOutput.of_inO ($(app name "_elim_inO") $hs*)))
   -- Polynomial elimination reuses the arbitrary-resource case machine. Each branch clock is
   -- bounded in the full input size before the finitely many envelopes are added.
   let mut pb : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]

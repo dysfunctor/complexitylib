@@ -155,6 +155,11 @@ theorem eq_zero {t : PartyTensor K I} (h : ∀ x, t.entry x = 0) : P t = 0 :=
   le_antisymm (by simpa using P.le_sum t (fun k : Empty => k.elim) (.of_entry_eq_zero h _))
     (P.nonneg t)
 
+include P in
+/-- Normalization at one and the empty cover of zero rule out the trivial semiring. -/
+theorem nontrivial : Nontrivial K :=
+  ⟨⟨1, 0, fun h => one_ne_zero (P.map_one.symm.trans (P.eq_zero fun _ => h))⟩⟩
+
 /-- An upper functional is subadditive for sums of arrays. -/
 theorem le_sum_entry {κ : Type} [Fintype κ] (s : PartyTensor K I) (v : κ → (∀ p, s.Index p) → K)
     (h : ∀ x, s.entry x = ∑ k, v k x) : P s ≤ ∑ k, P (s.withEntry (v k)) :=

@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Tests
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
-import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Compiler
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Conditioning
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Signals
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Calculus
 import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Moments
 
@@ -27,8 +25,8 @@ under any number of rounds of local exclusions.
 
 ## Main results
 
-* `coupled_flow_barrier` is an original existence result for the tests in
-  the companion definitions module. There is no computational efficiency claim.
+* `board_barrier` proves survival and joint support from a local interpretation
+  on a board meeting the stated size and deletion conditions.
 -/
 
 namespace Cslib.Logic.PL.CoupledFlow
@@ -47,23 +45,6 @@ private theorem signed_lift {V W : Type*} [AddCommGroup V] [AddCommGroup W]
   rw [hc.gcd_eq_one, Nat.cast_one, mul_comm, mul_comm (↑(q ^ s : ℕ) : ℤ)] at he
   refine ⟨Nat.gcdA (2 ^ r) (q ^ s) • x + Nat.gcdB (2 ^ r) (q ^ s) • y, ?_⟩
   rw [map_add, map_zsmul, map_zsmul, hx, hy, smul_smul, smul_smul, ← add_smul, ← he, one_smul]
-
-/-- A protected probe stays safe after any number of rounds. A round may send
-any subset of refuted probes, so this also permits one message at a time. -/
-private theorem safe_history {P E : Type*} (safe : P → Prop)
-    (rejects : E → Set P → P → Prop)
-    (local_safe : ∀ F, (∀ a ∈ F, ¬ safe a) →
-      ∀ a, safe a → ∀ e, ¬ rejects e F a)
-    (history : ℕ → Set P) (initial : ∀ a ∈ history 0, ¬ safe a)
-    (step : ∀ t a, a ∈ history (t + 1) → a ∈ history t ∨ ∃ e, rejects e (history t) a)
-    (t : ℕ) : ∀ a ∈ history t, ¬ safe a := by
-  induction t with
-  | zero => exact initial
-  | succ t ih =>
-    intro a ha hp
-    rcases step t a ha with old | ⟨e, he⟩
-    · exact ih a old hp
-    · exact local_safe (history t) ih a hp e he
 
 end Cslib.Logic.PL.CoupledFlow
 
@@ -108,7 +89,7 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset
 
-variable {I J : Type} {L k q d r : ℕ}
+variable {I J : Type} {L : Board} {k q d r : ℕ}
 
 open scoped Classical in
 private noncomputable def owners (o : I → V L) (a : Pattern I d) := a.vars.image o
@@ -123,7 +104,8 @@ private theorem own_sub {o : I → V L} {a : Pattern I d} {U : Finset I} (h : a.
 variable [Fintype I]
 
 open scoped Classical in
-private structure Model (L r : ℕ) (H : I → Finset J) (F : Set (Pattern I d)) (a : Pattern I d) where
+private structure Model (L : Board) (r : ℕ) (H : I → Finset J) (F : Set (Pattern I d))
+    (a : Pattern I d) where
   S : Finset (V L)
   b : V L → ZMod r
   z : Flow L (ZMod r)
@@ -147,15 +129,15 @@ private def Safe (a : Pattern I d) :=
   ∃ w, Works p sink (owners E.owner a) w ∧ matchesOn a (E.bits w)
 
 private theorem safe_empty : Safe E (empty I d) := by
-  obtain ⟨x, hx⟩ := start (charge p sink 2 (k + 1) ∅) sink
-  obtain ⟨y, hy⟩ := start (charge p sink q k ∅) sink
+  obtain ⟨x, hx⟩ := start (charge p sink 2 (k + 1) ∅)
+  obtain ⟨y, hy⟩ := start (charge p sink q k ∅)
   exact ⟨⟨∅, x, y⟩, by simpa [Works, owners, empty] using And.intro hx hy,
     by simp [matchesOn, empty]⟩
 
 private theorem near_at {A : Type} [AddCommGroup A] {S : Finset (V L)} {b : V L → A} {x}
     (h : Near S b x) {v} (hv : v ∈ S) : div x v = b v := by
   obtain ⟨_, g, hg, he⟩ := h
-  have hn : v ≠ g := fun e => outside hg (e ▸ hv)
+  have hn : v ≠ g := fun e => L.away _ _ hg (e ▸ hv)
   simp [he, defect, pt, hn]
 
 private theorem allowed_of_works {S : Finset (V L)} {F : Set (Pattern I d)}
@@ -193,7 +175,7 @@ private theorem pins_kept {a : Pattern I d} {w w' : State L k q} (ha : matchesOn
   · ext j
     by_cases e : p j = E.owner i
     · have he : j ∈ exposed p (owners E.owner a) :=
-        mem_filter.mpr ⟨mem_univ _, fun hc => outside hc (e.symm ▸ h)⟩
+        mem_filter.mpr ⟨mem_univ _, fun hc => L.away _ _ hc (e.symm ▸ h)⟩
       simp [e, hs j (mem_union_left _ he)]
     · simp [e]
   · intro u v hu
@@ -203,42 +185,27 @@ private theorem pins_kept {a : Pattern I d} {w w' : State L k q} (ha : matchesOn
     exact (onPins_iff _ _ _).mp hy u v
       (hu.imp (fun e => by rw [e]; exact h) (fun e => by rw [e]; exact h))
 
-open scoped Classical in
-private theorem enough {S : Finset (V L)} {D} (hs : #S ≤ 3 * d) (hd : D ≤ 2 * d) (hl : 13 * d < L) :
-    Room S D := by
-  refine ⟨by omega, ?_⟩
-  have le : #S + 2 * D ≤ 7 * d := by omega
-  have h := Nat.mul_le_mul le le
-  have h' := Nat.mul_le_mul (show 13 * d + 1 ≤ L by omega) (show 13 * d + 1 ≤ L by omega)
-  nlinarith
-
-omit [Fintype I] in
-private theorem extended {S : Finset (V L)} (hs : #S ≤ d) (hl : 13 * d < L)
-    {U : Finset I} (hu : #U ≤ 2 * d) (o : I → V L) :
-    Room (S ∪ U.image o) 0 := by
-  have le := (card_union_le S (U.image o)).trans (Nat.add_le_add hs (card_image_le.trans hu))
-  exact enough (by omega) (by omega) hl
-
 private theorem on_trans {S : Finset (V L)} {x y z : Flow L (ZMod r)}
     (h : OnPins S (z - y)) (f : Fixed S x y) : OnPins S (z - x) := by
   rw [onPins_iff] at h ⊢
   exact fun i j he => (h i j he).trans ((onPins_iff _ _ _).mp (same_pins f) i j he)
 
 open scoped Classical in
-private theorem conditioned_models (hk : 0 < k) (hq : k < q) (hk' : 2 * d ≤ k)
-    (hl : 13 * d < L) (hp : Function.Injective (row ∘ p)) {F : Set (Pattern I d)}
-    (hf : ∀ c ∈ F, ¬ Safe E c) {a : Pattern I d} (ha : Safe E a) :
+private theorem conditioned_models (hk : 0 < k) (hq : k < q)
+    (hl : 5 * d < L.cap) (hp : ∀ S : Finset (V L), #S ≤ d → #(exposed p S) ≤ k)
+    {F : Set (Pattern I d)} (hf : ∀ c ∈ F, ¬ Safe E c) {a : Pattern I d} (ha : Safe E a) :
     Nonempty (Model L 2 H F a) ∧ Nonempty (Model L q H F a) := by
   obtain ⟨w, hw, hw'⟩ := ha
   let S := owners E.owner a
   have hs : #S ≤ d := owner_le _ _
-  have rm : Room S (2 * d) := enough (by omega) (by omega) hl
-  have hkl : k < L := by
-    have le := Fintype.card_le_of_injective _ hp
-    simp [Switch] at le
+  have rm : Room S (2 * d) := by
+    unfold Room
     omega
   obtain ⟨⟨t, at', ft, yt⟩, ⟨u, au, xu, fu⟩⟩ :=
-    two_repairs p sink hk hq hkl hp S S (by omega) hw.1 hw.2
+    two_repairs p sink hk hq S S (by constructor <;> omega)
+      (by simpa only [union_self] using hp S hs) hw.1 hw.2
+  have room {U : Finset I} (hu : #U ≤ 2 * d) :=
+    rm.union (U := U.image E.owner) ((card_image_le.trans hu).trans (by omega))
   obtain ⟨g, hg⟩ := intact_nonempty rm
   constructor
   · obtain ⟨y, vy, fy, dy⟩ := yt
@@ -250,7 +217,7 @@ private theorem conditioned_models (hk : 0 < k) (hq : k < q) (hk' : 2 * d ≤ k)
       exact E.local_eq i _ _ (by simp only [view, mask_eq he])
     · intro U hu x hx hpin
       exact allowed_of_works E hf (keep x hpin) U
-        ⟨hx, near_exact (extended hs hl hu E.owner) vy dy⟩
+        ⟨hx, near_exact (room hu) vy dy⟩
   · obtain ⟨x, vx, fx, dx⟩ := xu
     obtain ⟨z, vz, fz, dz⟩ := fu g hg
     have keep (y) (hy : OnPins S (y - z)) : matchesOn a (E.bits ⟨u, x, y⟩) :=
@@ -260,7 +227,7 @@ private theorem conditioned_models (hk : 0 < k) (hq : k < q) (hk' : 2 * d ≤ k)
       exact E.local_eq i _ _ (by simp only [view, mask_eq he])
     · intro U hu y hy hpin
       exact allowed_of_works E hf (keep y hpin) U
-        ⟨near_exact (extended hs hl hu E.owner) vx dx, hy⟩
+        ⟨near_exact (room hu) vx dx, hy⟩
 
 end Cslib.Logic.PL.CoupledFlow
 
@@ -268,7 +235,7 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset MvPolynomial
 
-variable {I J : Type} [Fintype I] {d L r : ℕ} {K : Type} [Field K]
+variable {I J : Type} [Fintype I] {L : Board} {d r : ℕ} {K : Type} [Field K]
 variable {H : I → Finset J} {F : Set (Pattern I d)} {a : Pattern I d}
 
 variable (M : Model L r H F a)
@@ -315,10 +282,10 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset
 
-variable {I J : Type} [Fintype I] {d L r : ℕ} [NeZero r]
+variable {I J : Type} [Fintype I] {L : Board} {d r : ℕ} [NeZero r]
 variable {H : I → Finset J} {F : Set (Pattern I d)} {a : Pattern I d}
 
-private def power (L : ℕ) := Fintype.card (V L) * Fintype.card (V L)
+private def power (L : Board) := Fintype.card (V L) * Fintype.card (V L)
 
 open scoped Classical in
 private theorem moment_model (M : Model L r H F a) :
@@ -405,14 +372,17 @@ namespace Cslib.Logic.PL.CoupledFlow
 
 open Finset MvPolynomial
 
-variable {I J : Type} [Fintype I] {d L r q k : ℕ} {H : I → Finset J}
+variable {I J : Type} [Fintype I] {L : Board} {d r q k : ℕ} {H : I → Finset J}
     {F : Set (Pattern I d)} {a : Pattern I d}
 
 open scoped Classical in
 private theorem joint_of_witnesses {P : Pattern I d → Prop} (hn : P (empty I d))
     {q s : ℕ} (odd : Odd q)
     (data : ∀ a, P a → (∃ x, Gram H {i | ¬ P i} a (2 ^ s) x) ∧
-      ∃ y, Gram H {i | ¬ P i} a (q ^ s) y) : Joint H d := by
+      ∃ y, Gram H {i | ¬ P i} a (q ^ s) y) :
+    ∃ n G, Gram H {i | ¬ P i} (empty I d) n G ∧
+      ∀ a, a ∉ {i | ¬ P i} → ∃ z, Solves H {i | ¬ P i} a 1 z ∧
+        ∀ i, z (i, i) ≠ 0 → 0 < G (a, i) := by
   let bad := {i | ¬ P i}
   choose X hx using fun a : Subtype P => (data a a.property).1
   choose Y hy using fun a : Subtype P => (data a a.property).2
@@ -436,23 +406,12 @@ private theorem joint_of_witnesses {P : Pattern I d → Prop} (hn : P (empty I d
       have he : G = ∑ t, M t := by funext u; rw [Finset.sum_apply]
       rw [he, map_sum, sum_smul]
       exact sum_congr rfl fun t _ => ((hm t).2.2.2.forget (Set.Subset.rfl (s := bad))) l
-  refine ⟨bad, _, G, hg, ?_, ?_⟩
-  · intro i
-    constructor
-    · intro h hi
-      exact h.ne' (hg.2.2.2.zero hi)
-    · intro h
-      let t : ix := (⟨i, Classical.byContradiction h⟩, false)
-      exact pos t _ (by
-        change M t (t.1.val, t.1.val) ≠ 0
-        rw [(hm t).2.2.2.normalize]
-        exact_mod_cast (hm t).1.ne')
-  · intro a ha
-    let i : Subtype P := ⟨a, Classical.byContradiction ha⟩
-    obtain ⟨z, hz, hz'⟩ := combine odd (hx i).2.2.2 (hy i).2.2.2
-    refine ⟨z, hz, fun j hj => ?_⟩
-    have ne : z (a, j) ≠ 0 := (hz.anchor j) ▸ hj
-    exact (hz' _ ne).elim (pos (i, false) _) (pos (i, true) _)
+  refine ⟨_, G, hg, fun a ha => ?_⟩
+  let i : Subtype P := ⟨a, Classical.byContradiction ha⟩
+  obtain ⟨z, hz, hz'⟩ := combine odd (hx i).2.2.2 (hy i).2.2.2
+  refine ⟨z, hz, fun j hj => ?_⟩
+  have ne : z (a, j) ≠ 0 := (hz.anchor j) ▸ hj
+  exact (hz' _ ne).elim (pos (i, false) _) (pos (i, true) _)
 
 private theorem passes (odd : Odd q) (bin : Nonempty (Model L 2 H F a))
     (other : Nonempty (Model L q H F a)) : ¬ Reject H F a := by
@@ -474,55 +433,38 @@ private theorem passes (odd : Odd q) (bin : Nonempty (Model L 2 H F a))
     obtain ⟨z, hz, _⟩ := combine odd hx.2.2.2 hy.2.2.2
     exact failure ⟨z, hz⟩
 
-private theorem encoded {p : Switch k → V L} {sink : V L} (E : Encoding (view p sink q) H)
-    (hk : 0 < k) (hq : k < q) (odd : Odd q) (hk' : 2 * d ≤ k)
-    (hl : 13 * d < L) (hp : Function.Injective (row ∘ p)) :
-    Survives H d ∧ Joint H d := by
-  have : NeZero q := ⟨by obtain ⟨t, ht⟩ := odd; omega⟩
-  have safe (F : Set (Pattern I d)) (hf : ∀ c ∈ F, ¬ Safe E c)
-      (a) (ha : Safe E a) (_ : Unit) : ¬ Reject H F a := by
-    obtain ⟨bin, other⟩ := conditioned_models E hk hq hk' hl hp hf ha
-    exact passes odd bin other
-  constructor
-  · intro log h₀ step t
-    have hist := safe_history (Safe E) (fun _ : Unit => Reject H) safe log
-      (by simp [h₀]) (fun t a ha => (step t a ha).imp_right fun h => ⟨(), h⟩)
-    exact safe _ (hist t) _ (safe_empty E) ()
-  · refine joint_of_witnesses (P := Safe E) (safe_empty E) (s := power L) odd ?_
-    intro a ha
-    obtain ⟨b, o⟩ := conditioned_models E hk hq hk' hl hp (F := {i | ¬ Safe E i})
-      (fun _ h => h) ha
-    exact ⟨moment_model b.some, moment_model o.some⟩
-
-private theorem quartic {d : ℕ} (hd : 3 ≤ d) :
-    budget (14 * d) (2 * d + 1) ≤ 308700000 * d ^ 4 := by
-  simp only [budget, V, Fintype.card_prod, Fintype.card_fin, Fintype.card_bool,
-    Local.cost, ZMod.card]
-  calc
-    _ ≤ 21 * (14 * d * (14 * d * 2) *
-        (25 * (150 * d ^ 2) + 25 * (150 * (3 * d) ^ 2))) := by
-      gcongr
-      omega
-    _ = _ := by ring
-
-/-- Original result. For every width d at least three, a finite family of
-distinct unordered triples has incidence degree three, admits no exact cover,
-survives arbitrary finite histories of width-d exclusions, and has common
-positive support for the conditioned signed solutions. -/
-public theorem coupled_flow_barrier (d : ℕ) (hd : 3 ≤ d) :
-    ∃ (I J : Type) (_ : Fintype I) (H : I → Finset J),
-      Fintype.card I ≤ 308700000 * d ^ 4 ∧ Cubic H ∧ (¬ ∃ a, Cover H a) ∧
-        Survives H d ∧ Joint H d := by
-  let coord (i : Switch (2 * d)) : Fin (14 * d) := ⟨i.val, by have := i.isLt; omega⟩
-  let p (i : Switch (2 * d)) : V (14 * d) := (coord i, coord i, false)
-  let zero : Fin (14 * d) := ⟨0, by omega⟩
-  let sink : V (14 * d) := (zero, zero, true)
-  have hp : Function.Injective (row ∘ p) := by
-    intro i j h
-    exact Fin.ext (congrArg (fun x : Fin (14 * d) => x.val) h)
-  obtain ⟨I, J, fi, H, hs, hc, hn, ⟨E⟩⟩ :=
-    compile_no (q := 2 * d + 1) p sink (fun _ _ h => hp (congrArg row h)) (by omega)
-  exact ⟨I, J, fi, H, hs.trans (quartic hd), hc, hn,
-    encoded E (by omega) (by omega) ⟨d, rfl⟩ le_rfl (by omega) hp⟩
+/-- The extra conditioning test is obtained by protecting patterns at twice
+the requested width. At least half the switches lie in the intact region. -/
+public theorem board_barrier {d : ℕ} {L : Board}
+    (hn : L.size = 96 * d) (hc : 10 * d < L.cap)
+    {I J : Type} [Fintype I] (H : I → Finset J)
+    (p : Switch (48 * d) → V L) (hp : Function.Injective p) (sink : V L)
+    (E : Encoding (view p sink (48 * d + 1)) H) :
+    SurvivesConditioning H d ∧ Joint H d := by
+  have hk : 0 < 48 * d := by
+    have := sink.isLt
+    omega
+  have hq : 48 * d < 48 * d + 1 := by omega
+  have hl : 5 * (2 * d) < L.cap := by omega
+  have ho : Odd (48 * d + 1) := ⟨24 * d, by omega⟩
+  have he (S : Finset (V L)) (hs : #S ≤ 2 * d) : #(exposed p S) ≤ 48 * d := by
+    have le : #(exposed p S) ≤ #(univ \ L.core S) := by
+      exact card_le_card_of_injOn p
+        (fun i hi => mem_sdiff.mpr ⟨mem_univ _, (mem_filter.mp hi).2⟩) hp.injOn
+    rw [card_sdiff_of_subset (subset_univ _), card_univ] at le
+    have h := L.big S (by omega)
+    simp only [Fintype.card_fin, hn] at le h
+    omega
+  let bad := {i : Pattern I (2 * d) | ¬ Safe E i}
+  have models (a : Pattern I (2 * d)) (ha : Safe E a) :=
+    conditioned_models E hk hq hl he (F := bad) (fun _ h => h) ha
+  have data (a : Pattern I (2 * d)) (ha : Safe E a) :=
+    And.intro (moment_model (models a ha).1.some) (moment_model (models a ha).2.some)
+  obtain ⟨n, G, hg, signed⟩ :=
+    joint_of_witnesses (s := power L) (safe_empty E) ho data
+  apply survives_conditioning hg signed
+  intro a ha
+  obtain ⟨b, u⟩ := models a (Classical.byContradiction ha)
+  exact passes ho b u
 
 end Cslib.Logic.PL.CoupledFlow

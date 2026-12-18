@@ -25,7 +25,7 @@ No unary representation of the runtime count is materialized.
 -/
 
 public section
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 open Internal.BinaryCounter
 
@@ -33,8 +33,8 @@ variable {γ β : Type} [Inhabited β] {encIn : γ ↪ List Bool} {encB : β ↪
 
 /-- A round of the counted iteration. -/
 lemma countStep_inO {step : β → β} {Ts Ss : β → ℕ}
-    (hstep : ComputableInO step encB encB Ts Ss) :
-    ComputableInO (countStep step) (encSilentOption (encProd encNat encB))
+    (hstep : ComputableInOWithOutput step encB encB Ts Ss) :
+    ComputableInOWithOutput (countStep step) (encSilentOption (encProd encNat encB))
       (encSilentOption (encProd encNat encB))
       (fun o => (encSilentOption (encProd encNat encB) o).length +
         ((encNat (o.getD default).1).length + 1) ^ 2 + Ts (o.getD default).2)
@@ -67,13 +67,13 @@ round, and the space of the counter and of the start, plus `Q x`, `B x` and the 
 counter. -/
 public theorem iterate {n : γ → ℕ} {init : γ → β} {step : β → β}
     {Tn Ti Sn Si R Q B : γ → ℕ} {Ts Ss : β → ℕ}
-    (hn : ComputableInO n encIn encNat Tn Sn)
-    (hinit : ComputableInO init encIn encB Ti Si)
-    (hstep : ComputableInO step encB encB Ts Ss)
+    (hn : ComputableInOWithOutput n encIn encNat Tn Sn)
+    (hinit : ComputableInOWithOutput init encIn encB Ti Si)
+    (hstep : ComputableInOWithOutput step encB encB Ts Ss)
     (hround : ∀ x, ∀ k ≤ n x, Ts (step^[k] (init x)) ≤ R x)
     (hspace : ∀ x, ∀ k ≤ n x, Ss (step^[k] (init x)) ≤ Q x)
     (hstate : ∀ x, ∀ k ≤ n x, (encB (step^[k] (init x))).length ≤ B x) :
-    ComputableInO (fun x => step^[n x] (init x)) encIn encB
+    ComputableInOWithOutput (fun x => step^[n x] (init x)) encIn encB
       (fun x => Tn x + Ti x + (n x + 1) * (R x + B x + ((encNat (n x)).length + 1) ^ 2))
       fun x => Sn x + Si x + Q x + B x + (encNat (n x)).length := by
   -- the iteration on `Option (ℕ × β)`, until the counter is exhausted
@@ -184,7 +184,7 @@ public theorem iterate {n : γ → ℕ} {init : γ → β} {step : β → β}
       (encSilentOption (encProd encNat encB) ((countStep step)^[k] (some (n x, init x)))).length) ≤
       2 * (encNat (n x)).length + B x + 2 :=
     Finset.sup_le fun k hk => hlen x (Finset.mem_Iic.mp hk)
-  have hO : ComputableInO (fun x => (countStep step)^[n x] (some (n x, init x))) encIn
+  have hO : ComputableInOWithOutput (fun x => (countStep step)^[n x] (some (n x, init x))) encIn
       (encSilentOption (encProd encNat encB))
       (fun x => Tn x + Ti x + (n x + 1) * (R x + B x + ((encNat (n x)).length + 1) ^ 2))
       fun x => Sn x + Si x + Q x + B x + (encNat (n x)).length := by
@@ -235,4 +235,4 @@ public theorem iterate {n : γ → ℕ} {init : γ → β} {step : β → β}
   simp only [Function.comp_apply, hiter x le_rfl, Option.getD_some]
 
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

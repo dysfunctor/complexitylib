@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 
@@ -66,3 +67,14 @@ example :
     ⟨⟨fun _ => c, fun _ => 0, DegreeBounded.const c, DegreeBounded.const 0, h⟩,
       DegreeBounded.const 0⟩
   exact ⟨u, ⟨fun _ => (), fun x => Subsingleton.elim _ x, 0, 0, hd⟩, hd⟩
+
+-- Fixed-width bit-string decoding pads short inputs with `false`, ignores trailing bits, and
+-- retracts `encBitString`.
+example :
+    (Decoder.bitString 3).decode [] = ![false, false, false] ∧
+    (Decoder.bitString 3).decode [true] = ![true, false, false] ∧
+    (Decoder.bitString 3).decode [true, false, true, true] = ![true, false, true] ∧
+    (Decoder.bitString 3).decode (encBitString 3 ![true, false, true]) = ![true, false, true] ∧
+    ComputableInPolyTime (Decoder.bitString 3).decode encBits (encBitString 3) :=
+  ⟨by decide, by decide, by decide, (Decoder.bitString 3).decode_enc _,
+    (Decoder.bitString 3).computableInPolyTime⟩

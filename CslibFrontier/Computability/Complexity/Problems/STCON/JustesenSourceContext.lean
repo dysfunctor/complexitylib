@@ -45,7 +45,7 @@ public section
 namespace Cslib.Complexity.STCON
 
 open Cslib.Code.JustesenFamily Cslib.DoubleCounting Cslib.Reachability.Hoza
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open _root_.Turing.DoubleCounting _root_.Turing.QueryMachine.Subdivision
 
 /-- The data retained across all rounds for one source query. -/
@@ -97,8 +97,8 @@ theorem length_configurationJustesenSourceContext_le_log {k : ℕ} {State : Type
 /-- Read the subdivision size from the existing adjacency context encoding. -/
 theorem encJustesenSourceContext_size_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {ctx : α → JustesenSourceContext}
-    (hctx : ComputableInSpace ctx enc encJustesenSourceContext S) :
-    ComputableInSpace (fun a => (ctx a).size) enc encNat S :=
+    (hctx : ComputableInSpaceWithOutput ctx enc encJustesenSourceContext S) :
+    ComputableInSpaceWithOutput (fun a => (ctx a).size) enc encNat S :=
   encSubdivisionSize_vertexCount_budget
     (encJustesenSubdivisionContext_subdivision_budget
       (encJustesenSourceContext_adjacency_budget hctx))
@@ -113,10 +113,12 @@ theorem encJustesenSourceContext_size_budget {α : Type} {enc : α ↪ List Bool
 /-- Membership entry uses the shared budget of its adjacency, round, and target producers. -/
 theorem justesenRoundMembershipStart_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {adjacency : α → JustesenSubdivisionContext} {ctx : α → SourceRound.Context}
-    {target : α → ℕ} (hadj : ComputableInSpace adjacency enc encJustesenSubdivisionContext S)
-    (hctx : ComputableInSpace ctx enc SourceRound.encContext S)
-    (htarget : ComputableInSpace target enc encNat S) :
-    ComputableInSpace (fun a => justesenRoundMembershipStart (adjacency a) (ctx a) (target a))
+    {target : α → ℕ}
+      (hadj : ComputableInSpaceWithOutput adjacency enc encJustesenSubdivisionContext S)
+    (hctx : ComputableInSpaceWithOutput ctx enc SourceRound.encContext S)
+    (htarget : ComputableInSpaceWithOutput target enc encNat S) :
+    ComputableInSpaceWithOutput
+      (fun a => justesenRoundMembershipStart (adjacency a) (ctx a) (target a))
       enc (MembershipTally.encRetainedState encJustesenSubdivisionContext
         encJustesenSubdivisionState) S :=
   MembershipTally.retainedInitial_budget encJustesenSubdivisionContext encJustesenSubdivisionState
@@ -134,7 +136,7 @@ theorem justesenRoundMembershipStart_budget {α : Type} {enc : α ↪ List Bool}
 /-- Final membership entry uses linear workspace in the encoded source-loop registers. -/
 theorem justesenSourceMembershipStart_inSpace :
     let E := SourceRoundLoop.encRegisters encJustesenSourceContext
-    ComputableInSpace justesenSourceMembershipStart E
+    ComputableInSpaceWithOutput justesenSourceMembershipStart E
       (MembershipTally.encRetainedState encJustesenSubdivisionContext encJustesenSubdivisionState)
       (fun r => (E r).length) := by
   intro E

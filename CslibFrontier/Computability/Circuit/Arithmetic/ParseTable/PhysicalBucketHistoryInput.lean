@@ -22,6 +22,8 @@ encoded charge includes the full supplied history tape.
 
 public section
 
+open Cslib.BitString.TapeField
+
 namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.NativeWeightedBucket
 
 open Layers Clock Chronological.Fetch Turing.MultiTapeTM
@@ -32,7 +34,7 @@ tape still consists of the fixed prefix and clipped advice words. -/
 def historyPacketRefs {ports fixedSize clipSize hidden : ℕ}
     (cut : Fin 4 → Slice hidden ports) :
     PacketRefs ports fixedSize clipSize (fixedSize + clipSize) hidden where
-  port i := .internal (cut i)
+  port i := .hidden (cut i)
   fixed := .exterior ⟨0, by omega⟩
   clipped := .exterior ⟨fixedSize, le_rfl⟩
 
@@ -51,7 +53,8 @@ theorem historyRawFrame_words {h low r k w hidden : ℕ} (head : Fin 1936 → �
     (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (p : List (Jobs.Instruction .exact r))
     (cut : Fin 4 → Slice hidden (inputPortSize h low r k w)) (tape : BitString hidden)
     (bits : Arc h → Port h low r k w → Bool)
-    (hCut : ∀ i j, (cut i).read tape j = bits (packetArc v i) (portIndex.symm j))
+    (hCut : ∀ i j, BitString.sliceBits tape (cut i).start (inputPortSize h low r k w) j =
+      bits (packetArc v i) (portIndex.symm j))
     (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs) :
     frameWords (historyRawFrame h low head start slice p cut, List.ofFn tape) =
       inputWords head v arcs covers start slice bits ++ ProgramTape.words p := by
@@ -66,7 +69,7 @@ theorem historyRawFrame_words {h low r k w hidden : ℕ} (head : Fin 1936 → �
       FieldRef.read pub tape (localRefs.port i) =
         FieldRef.read pub (arcTape arcs bits) (originalRefs.port i) := by
     funext j
-    change (cut i).read tape j = _
+    change BitString.sliceBits tape (cut i).start (inputPortSize h low r k w) j = _
     rw [hCut]
     have read := packetRef_port v arcs covers pub bits i (portIndex.symm j)
     rw [Equiv.apply_symm_apply] at read
@@ -87,7 +90,8 @@ theorem historyRawFrame_length {h low r k w hidden : ℕ} (head : Fin 1936 → �
     (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (p : List (Jobs.Instruction .exact r))
     (cut : Fin 4 → Slice hidden (inputPortSize h low r k w)) (tape : BitString hidden)
     (bits : Arc h → Port h low r k w → Bool)
-    (hCut : ∀ i j, (cut i).read tape j = bits (packetArc v i) (portIndex.symm j)) :
+    (hCut : ∀ i j, BitString.sliceBits tape (cut i).start (inputPortSize h low r k w) j =
+      bits (packetArc v i) (portIndex.symm j)) :
     let frame := (historyRawFrame h low head start slice p cut, List.ofFn tape)
     (frameWords frame).length + 1 = inputClip h low r k w + slice.length * w + 4 * p.length := by
   intro frame
@@ -103,7 +107,8 @@ theorem historyRawFrame_preparation_of_footprint {h low r k w hidden m n T : ℕ
     (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) (p : List (Jobs.Instruction .exact r))
     (cut : Fin 4 → Slice hidden (inputPortSize h low r k w)) (tape : BitString hidden)
     (bits : Arc h → Port h low r k w → Bool)
-    (hCut : ∀ i j, (cut i).read tape j = bits (packetArc v i) (portIndex.symm j)) :
+    (hCut : ∀ i j, BitString.sliceBits tape (cut i).start (inputPortSize h low r k w) j =
+      bits (packetArc v i) (portIndex.symm j)) :
     let frame := (historyRawFrame h low head start slice p cut, List.ofFn tape)
     16 ≤ n → m + 1 ≤ n → T ≤ n ^ 2 → hidden ≤ n ^ 2 →
     (frameWords frame).length + 1 ≤ n ^ 2 → Fits m ((frameWords frame).length + 1) →
@@ -129,7 +134,8 @@ theorem exists_history_private_machine :
         (offsetScratch : Data 267) (columnScratch : Data 544) (eventScratch : Data 238)
         (memoryScratch : Data 89) (bits : Arc h → Port h low r k w → Bool)
         (cut : Fin 4 → Slice hidden (inputPortSize h low r k w)) (history : BitString hidden)
-        (hCut : ∀ i j, (cut i).read history j = bits (packetArc v i) (portIndex.symm j)),
+        (hCut : ∀ i j, BitString.sliceBits history (cut i).start (inputPortSize h low r k w) j =
+          bits (packetArc v i) (portIndex.symm j)),
         let slice := Clock.bucketAdvice h low t advice v.2
         let fixedAt := inputFixed h low r k w
         let tape := inputClip h low r k w
@@ -167,7 +173,7 @@ theorem exists_history_private_machine :
     inputWords_program_fits head v arcs covers start slice bits p hEnd' hHead hFields
   obtain ⟨y, hRun, _, _, hValue⟩ := serializedInputCode_exec v hv cmp control alu p advice cover
     dense start arcs covers offsetScratch columnScratch eventScratch memoryScratch bits hRoom hEnd'
-      hHead hTime hRows hK hW hArith hTwo hSmall hFields
+      hTime hRows hK hW hArith hTwo hSmall
   have execution := serializedProcessor_exec words y hRun
   rw [Nat.add_right_comm 3877 _ 1] at execution
   have hSetup : 4 * (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 :=

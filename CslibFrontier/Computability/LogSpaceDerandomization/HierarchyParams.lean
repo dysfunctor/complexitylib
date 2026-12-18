@@ -19,19 +19,19 @@ is driven by finitely many constants and cutoff functions: the correction ramp `
 thresholds `θ ≤ θ₂` and Lipschitz constant `L`, the iteration count `k*`, the number of copies
 `D₀ = m + 1`, the copy thresholds `τ₀ < τ₁`, the detector thresholds `δ₀ < δ₁` and `η`, the
 detector ranks `J` and `K`, the count threshold `R*`, and the cutoffs `ϕ`, `ρ`, `γ`, `κ`, `χ`.
-`Matrix.HierarchyParams q cπ Cπ Cpair Cvar` bundles the reduced algebraic conditions used by the
-stage lemmas, together with additional detector-cutoff data, for the density divisor `q` and the
-channel constants of
+`Cslib.LogSpaceDerandomization.HierarchyParams q cπ Cπ Cpair Cvar` bundles the reduced algebraic
+conditions used by the stage lemmas, together with additional detector-cutoff data, for the density
+divisor `q` and the channel constants of
 `Cslib.Probability.RetentionChannels`. All of them are fixed before the stage: the thresholds are
 relative to the rate `f`, so the same parameters serve every stage.
 
-**Reduced algebraic-stage existence** (`Matrix.HierarchyParams.nonempty`). For every `q > 0`
-and channel constants with `c_π > 0`, there are parameters satisfying this bundle. Following
-[OpenAI2026LogSpace, Remark 4.6], the
+**Reduced algebraic-stage existence** (`Cslib.LogSpaceDerandomization.HierarchyParams.nonempty`).
+For every `q > 0` and channel constants with `c_π > 0`, there are parameters satisfying this bundle.
+Following [OpenAI2026LogSpace, Remark 4.6], the
 choice follows the order of the preprint: first `θ = θ₂ = 1 / (4q)` and the hard ramp
-`Q t = max (t - θ) 0`, then `k*` from the factorial bound (`Matrix.exists_factorial_bound_le`),
-then `m = ⌈q⌉₊ (k* + 1)` and `D₀ = m + 1`, then `J` from (4.24), and finally `K` and `R*`
-from Lemma 4.3.
+`Q t = max (t - θ) 0`, then `k*` from the factorial bound
+(`Cslib.LogSpaceDerandomization.exists_factorial_bound_le`), then `m = ⌈q⌉₊ (k* + 1)` and
+`D₀ = m + 1`, then `J` from (4.24), and finally `K` and `R*` from Lemma 4.3.
 
 This witness establishes only the reduced algebraic-stage package encoded here. It does not
 satisfy the preprint's full threshold ladder or the regularity package needed for later
@@ -39,30 +39,41 @@ estimation. Besides the hard ramp `Q`, the cutoffs `χ`, `ϕ`, `ρ`, `γ` and `�
 steps. The additional threshold conditions and root/complement regularity for `Q` and these
 cutoffs remain open; replacing `Q` alone does not supply them.
 
-**One stage** (`Matrix.HierarchyParams.stage_rates`). At rate `f > 0`, the stage uses the cutoffs
-`c t = f Q (t / f)` and `χ (t / f)` (`Matrix.HierarchyParams.cutoff`,
-`Matrix.HierarchyParams.copyCutoff`), the detector-driven pilot
-(`Matrix.HierarchyParams.pilot`), the corrected residual `D`
-(`Matrix.HierarchyParams.residual`) and the copy weights (`Matrix.HierarchyParams.weight`). The
-next transition matrix `Matrix.HierarchyParams.next`, indexed by `Lex (V × Fin (m + 1))`, has
+**One stage** (`Cslib.LogSpaceDerandomization.HierarchyParams.stage_rates`). At rate `f > 0`, the
+stage uses the cutoffs `c t = f Q (t / f)` and `χ (t / f)`
+(`Cslib.LogSpaceDerandomization.HierarchyParams.cutoff`,
+`Cslib.LogSpaceDerandomization.HierarchyParams.copyCutoff`), the detector-driven pilot
+(`Cslib.LogSpaceDerandomization.HierarchyParams.pilot`), the corrected residual `D`
+(`Cslib.LogSpaceDerandomization.HierarchyParams.residual`) and the copy weights
+(`Cslib.LogSpaceDerandomization.HierarchyParams.weight`). The next transition matrix
+`Cslib.LogSpaceDerandomization.HierarchyParams.next`, indexed by `Lex (V × Fin (m + 1))`, has
 entries at most `f / q`, is supported in at most twice as many vertices, intertwines with the
-weighted projection, and is again strictly upper triangular and substochastic. The only
-hypotheses are those on the input matrix and the channel interface.
+weighted projection, and is again strictly upper triangular and substochastic. The only hypotheses
+are those on the input matrix and the channel interface.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams`: the reduced algebraic-stage parameters and cutoff data.
-* `Matrix.HierarchyParams.pilot`, `Matrix.HierarchyParams.residual`,
-  `Matrix.HierarchyParams.weight`, `Matrix.HierarchyParams.next`: one stage.
+* `Cslib.LogSpaceDerandomization.HierarchyParams`: the reduced algebraic-stage parameters and cutoff
+  data.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.pilot`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.residual`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.weight`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.next`: one stage.
 
 ## Main results
 
-* `Matrix.HierarchyParams.nonempty`: reduced algebraic-stage parameters exist for every `q > 0`.
-* `Matrix.HierarchyParams.stage_rates`: one stage satisfies the per-stage rates.
-* `Matrix.HierarchyParams.next_isStrictUpperTriangular`, `Matrix.HierarchyParams.next_nonneg`,
-  `Matrix.HierarchyParams.next_mulVec_one_le`: the next stage is again a valid input.
-* `Matrix.HierarchyParams.residual_nonneg`, `Matrix.HierarchyParams.residual_le_mul`,
-  `Matrix.HierarchyParams.residual_sum_le_one`: entry and row-mass bounds on the residual.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.nonempty`: reduced algebraic-stage parameters exist
+  for every `q > 0`.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.stage_rates`: one stage satisfies the per-stage
+  rates.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.next_isStrictUpperTriangular`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.next_nonneg`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.next_mulVec_one_le`: the next stage is again a
+  valid input.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.residual_nonneg`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.residual_le_mul`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.residual_sum_le_one`: entry and row-mass bounds on
+  the residual.
 
 ## References
 
@@ -74,7 +85,8 @@ public section
 
 open Finset Cslib.Probability
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 /-- **The reduced algebraic-stage parameters** of the hierarchy, for the density divisor `q` and
 the channel constants `cπ, Cπ, Cpair, Cvar`, together with additional detector-cutoff data
@@ -465,4 +477,4 @@ end Stage
 
 end HierarchyParams
 
-end Matrix
+end Cslib.LogSpaceDerandomization

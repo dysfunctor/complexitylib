@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Complexity.Reduction
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Nondeterministic quasi-polynomial time

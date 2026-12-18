@@ -293,29 +293,56 @@ private def andFirstTwoCREW : UniformBoolCREWFamily 0 where
   poly_memCells := by fun_prop
   poly_numProcs := by fun_prop
   inSpace_memCells :=
-    ComputableInSpace.budget_natAdd (ComputableInSpace.budget_id (.refl _))
-      (ComputableInSpace.budget_const 2)
-  inSpace_numProcs := ComputableInSpace.budget_const 1
-  inSpace_numStages := ComputableInSpace.budget_const 1
-  inSpace_outCell := ComputableInSpace.budget_id (.refl _)
-  inSpace_active := ComputableInSpace.budget_const true
-  inSpace_condCell := ComputableInSpace.budget_const 0
-  inSpace_writeCell := encCREWIndex_inputLen_budget (ComputableInSpace.budget_id (.refl _))
+    ComputableInSpaceWithOutput.budget_natAdd (ComputableInSpaceWithOutput.budget_id (.refl _))
+      (ComputableInSpaceWithOutput.budget_const 2)
+  inSpace_numProcs := ComputableInSpaceWithOutput.budget_const 1
+  inSpace_numStages := ComputableInSpaceWithOutput.budget_const 1
+  inSpace_outCell := ComputableInSpaceWithOutput.budget_id (.refl _)
+  inSpace_active := ComputableInSpaceWithOutput.budget_const true
+  inSpace_condCell := ComputableInSpaceWithOutput.budget_const 0
+  inSpace_writeCell :=
+    encCREWIndex_inputLen_budget (ComputableInSpaceWithOutput.budget_id (.refl _))
   inSpace_valOp := by
-    have hn := encCREWIndex_inputLen_budget (ComputableInSpace.budget_id (.refl _))
-    exact (ComputableInSpace.budget_ite
-      (ComputableInSpace.budget_natLe (ComputableInSpace.budget_const 2) hn)
-      (ComputableInSpace.budget_const (encB := encOp) Op.and)
-      (ComputableInSpace.budget_const (encB := encOp) (Op.const false))).of_enc_eq fun s => by
+    have hn := encCREWIndex_inputLen_budget (ComputableInSpaceWithOutput.budget_id (.refl _))
+    exact (ComputableInSpaceWithOutput.budget_ite
+      (ComputableInSpaceWithOutput.budget_natLe (ComputableInSpaceWithOutput.budget_const 2) hn)
+      (ComputableInSpaceWithOutput.budget_const (encB := encOp) Op.and)
+      (ComputableInSpaceWithOutput.budget_const (encB := encOp) (Op.const false))).of_enc_eq
+        fun s => by
         by_cases h : 2 ≤ s.inputLen <;> simp [h]
-  inSpace_arg1 := ComputableInSpace.budget_const 0
+  inSpace_arg1 := ComputableInSpaceWithOutput.budget_const 0
   inSpace_arg2 := by
-    have hn := encCREWIndex_inputLen_budget (ComputableInSpace.budget_id (.refl _))
-    exact (ComputableInSpace.budget_ite
-      (ComputableInSpace.budget_natLe (ComputableInSpace.budget_const 2) hn)
-      (ComputableInSpace.budget_const (encB := encNat) 1)
-      (ComputableInSpace.budget_const (encB := encNat) 0)).of_enc_eq fun s => by
+    have hn := encCREWIndex_inputLen_budget (ComputableInSpaceWithOutput.budget_id (.refl _))
+    exact (ComputableInSpaceWithOutput.budget_ite
+      (ComputableInSpaceWithOutput.budget_natLe (ComputableInSpaceWithOutput.budget_const 2) hn)
+      (ComputableInSpaceWithOutput.budget_const (encB := encNat) 1)
+      (ComputableInSpaceWithOutput.budget_const (encB := encNat) 0)).of_enc_eq fun s => by
         by_cases h : 2 ≤ s.inputLen <;> simp [h]
+
+-- Cell n starts true, so the write can fire on either value of the input bit.
+private def notFirstCREW : UniformBoolCREWFamily 0 :=
+  { andFirstTwoCREW with
+    scratchInit := true
+    condCell := fun n _ _ => n
+    valOp := fun _ _ _ => .not
+    cells_lt := by
+      intro n t p ht hp
+      dsimp only [andFirstTwoCREW]
+      split_ifs <;> omega
+    inSpace_condCell :=
+      encCREWIndex_inputLen_budget (ComputableInSpaceWithOutput.budget_id (.refl _))
+    inSpace_valOp := ComputableInSpaceWithOutput.budget_const (encB := encOp) Op.not }
+
+example : notFirstCREW.language ∈ LogspaceUniformNC 1 ∧
+    [false] ∈ notFirstCREW.language ∧ [true] ∉ notFirstCREW.language := by
+  refine ⟨mem_LUniformNC_succ_of_uniformBoolCREWFamily notFirstCREW ?_, ?_, ?_⟩
+  · intro _ _ _ _ p₁ p₂ hp₁ hp₂ _ _ _ _ _
+    dsimp only [notFirstCREW, andFirstTwoCREW] at hp₁ hp₂
+    omega
+  · change notFirstCREW.evalMem _ 1 1 = true
+    decide
+  · change ¬ (notFirstCREW.evalMem _ 1 1 = true)
+    decide
 
 private theorem andFirstTwoCREW_disjoint : andFirstTwoCREW.DisjointWrites := by
   intro _ _ _ _ p₁ p₂ hp₁ hp₂ _ _ _ _ _
@@ -345,7 +372,7 @@ exercising nontrivial runtime `DisjointWrites` on a shared target cell:
 - Stage `1`: BOTH `p = 0` (guarded by cell `n`) and `p = 1` (guarded by cell `n + 1`) target the
   **same** `writeCell = n + 2`, writing `x[2]` and `x[3]` respectively. Write-conflict freedom
   holds genuinely from runtime mutual exclusivity of `x[1]` and `!x[1]`, deciding the guarded
-  2-to-1 mux `{w | w.getD 0 false = true ∧
+  2-to-1 mux `{w | 4 ≤ w.length ∧ w.getD 0 false = true ∧
     if w.getD 1 false then w.getD 2 false else w.getD 3 false}`. -/
 private def muxCREW : UniformBoolCREWFamily 0 where
   memCells n := n + 4
@@ -376,88 +403,105 @@ private def muxCREW : UniformBoolCREWFamily 0 where
   poly_memCells := by fun_prop
   poly_numProcs := by fun_prop
   inSpace_memCells :=
-    ComputableInSpace.budget_natAdd (ComputableInSpace.budget_id (.refl _))
-      (ComputableInSpace.budget_const 4)
-  inSpace_numProcs := ComputableInSpace.budget_const 2
-  inSpace_numStages := ComputableInSpace.budget_const 2
+    ComputableInSpaceWithOutput.budget_natAdd (ComputableInSpaceWithOutput.budget_id (.refl _))
+      (ComputableInSpaceWithOutput.budget_const 4)
+  inSpace_numProcs := ComputableInSpaceWithOutput.budget_const 2
+  inSpace_numStages := ComputableInSpaceWithOutput.budget_const 2
   inSpace_outCell :=
-    ComputableInSpace.budget_natAdd (ComputableInSpace.budget_id (.refl _))
-      (ComputableInSpace.budget_const 2)
-  inSpace_active := ComputableInSpace.budget_const true
+    ComputableInSpaceWithOutput.budget_natAdd (ComputableInSpaceWithOutput.budget_id (.refl _))
+      (ComputableInSpaceWithOutput.budget_const 2)
+  inSpace_active := ComputableInSpaceWithOutput.budget_const true
   inSpace_condCell := by
-    have hid := ComputableInSpace.budget_id (enc := encCREWIndex) (.refl _)
+    have hid := ComputableInSpaceWithOutput.budget_id (enc := encCREWIndex) (.refl _)
     have hn := encCREWIndex_inputLen_budget hid
     have ht := encCREWIndex_stage_budget hid
     have hp := encCREWIndex_proc_budget hid
-    have ht0 := ComputableInSpace.budget_natEq ht (ComputableInSpace.budget_const 0)
-    have hp0 := ComputableInSpace.budget_natEq hp (ComputableInSpace.budget_const 0)
-    have hn1 := ComputableInSpace.budget_natAdd hn (ComputableInSpace.budget_const 1)
-    exact (ComputableInSpace.budget_ite ht0 (ComputableInSpace.budget_const 0)
-      (ComputableInSpace.budget_ite hp0 hn hn1)).of_enc_eq fun s => by
+    have ht0 :=
+      ComputableInSpaceWithOutput.budget_natEq ht (ComputableInSpaceWithOutput.budget_const 0)
+    have hp0 :=
+      ComputableInSpaceWithOutput.budget_natEq hp (ComputableInSpaceWithOutput.budget_const 0)
+    have hn1 :=
+      ComputableInSpaceWithOutput.budget_natAdd hn (ComputableInSpaceWithOutput.budget_const 1)
+    exact (ComputableInSpaceWithOutput.budget_ite ht0 (ComputableInSpaceWithOutput.budget_const 0)
+      (ComputableInSpaceWithOutput.budget_ite hp0 hn hn1)).of_enc_eq fun s => by
         by_cases hv : s.stage = 0 <;> by_cases hw : s.proc = 0 <;> simp [hv, hw]
   inSpace_writeCell := by
-    have hid := ComputableInSpace.budget_id (enc := encCREWIndex) (.refl _)
+    have hid := ComputableInSpaceWithOutput.budget_id (enc := encCREWIndex) (.refl _)
     have hn := encCREWIndex_inputLen_budget hid
     have ht := encCREWIndex_stage_budget hid
     have hp := encCREWIndex_proc_budget hid
-    have ht0 := ComputableInSpace.budget_natEq ht (ComputableInSpace.budget_const 0)
-    have hp0 := ComputableInSpace.budget_natEq hp (ComputableInSpace.budget_const 0)
-    have hn1 := ComputableInSpace.budget_natAdd hn (ComputableInSpace.budget_const 1)
-    have hn2 := ComputableInSpace.budget_natAdd hn (ComputableInSpace.budget_const 2)
-    exact (ComputableInSpace.budget_ite ht0
-      (ComputableInSpace.budget_ite hp0 hn hn1) hn2).of_enc_eq fun s => by
+    have ht0 :=
+      ComputableInSpaceWithOutput.budget_natEq ht (ComputableInSpaceWithOutput.budget_const 0)
+    have hp0 :=
+      ComputableInSpaceWithOutput.budget_natEq hp (ComputableInSpaceWithOutput.budget_const 0)
+    have hn1 :=
+      ComputableInSpaceWithOutput.budget_natAdd hn (ComputableInSpaceWithOutput.budget_const 1)
+    have hn2 :=
+      ComputableInSpaceWithOutput.budget_natAdd hn (ComputableInSpaceWithOutput.budget_const 2)
+    exact (ComputableInSpaceWithOutput.budget_ite ht0
+      (ComputableInSpaceWithOutput.budget_ite hp0 hn hn1) hn2).of_enc_eq fun s => by
         by_cases hv : s.stage = 0 <;> by_cases hw : s.proc = 0 <;> simp [hv, hw]
   inSpace_valOp := by
-    have hid := ComputableInSpace.budget_id (enc := encCREWIndex) (.refl _)
+    have hid := ComputableInSpaceWithOutput.budget_id (enc := encCREWIndex) (.refl _)
     have hn := encCREWIndex_inputLen_budget hid
     have ht := encCREWIndex_stage_budget hid
     have hp := encCREWIndex_proc_budget hid
-    have hge4 := ComputableInSpace.budget_natLe (ComputableInSpace.budget_const 4) hn
-    have ht0 := ComputableInSpace.budget_natEq ht (ComputableInSpace.budget_const 0)
-    have hp0 := ComputableInSpace.budget_natEq hp (ComputableInSpace.budget_const 0)
-    exact (ComputableInSpace.budget_ite hge4
-      (ComputableInSpace.budget_ite ht0
-        (ComputableInSpace.budget_ite hp0
-          (ComputableInSpace.budget_const (encB := encOp) Op.and)
-          (ComputableInSpace.budget_const (encB := encOp) Op.not))
-        (ComputableInSpace.budget_const (encB := encOp) Op.and))
-      (ComputableInSpace.budget_const (encB := encOp) (Op.const false))).of_enc_eq fun s => by
+    have hge4 :=
+      ComputableInSpaceWithOutput.budget_natLe (ComputableInSpaceWithOutput.budget_const 4) hn
+    have ht0 :=
+      ComputableInSpaceWithOutput.budget_natEq ht (ComputableInSpaceWithOutput.budget_const 0)
+    have hp0 :=
+      ComputableInSpaceWithOutput.budget_natEq hp (ComputableInSpaceWithOutput.budget_const 0)
+    exact (ComputableInSpaceWithOutput.budget_ite hge4
+      (ComputableInSpaceWithOutput.budget_ite ht0
+        (ComputableInSpaceWithOutput.budget_ite hp0
+          (ComputableInSpaceWithOutput.budget_const (encB := encOp) Op.and)
+          (ComputableInSpaceWithOutput.budget_const (encB := encOp) Op.not))
+        (ComputableInSpaceWithOutput.budget_const (encB := encOp) Op.and))
+      (ComputableInSpaceWithOutput.budget_const (encB := encOp) (Op.const false))).of_enc_eq
+        fun s => by
         by_cases hu : 4 ≤ s.inputLen <;> by_cases hv : s.stage = 0 <;> by_cases hw : s.proc = 0 <;>
           simp [hu, hv, hw]
   inSpace_arg1 := by
-    have hid := ComputableInSpace.budget_id (enc := encCREWIndex) (.refl _)
+    have hid := ComputableInSpaceWithOutput.budget_id (enc := encCREWIndex) (.refl _)
     have hn := encCREWIndex_inputLen_budget hid
     have ht := encCREWIndex_stage_budget hid
     have hp := encCREWIndex_proc_budget hid
-    have hge4 := ComputableInSpace.budget_natLe (ComputableInSpace.budget_const 4) hn
-    have ht0 := ComputableInSpace.budget_natEq ht (ComputableInSpace.budget_const 0)
-    have hp0 := ComputableInSpace.budget_natEq hp (ComputableInSpace.budget_const 0)
-    exact (ComputableInSpace.budget_ite hge4
-      (ComputableInSpace.budget_ite ht0
-        (ComputableInSpace.budget_ite hp0
-          (ComputableInSpace.budget_const (encB := encNat) 0)
-          (ComputableInSpace.budget_const (encB := encNat) 1))
-        (ComputableInSpace.budget_const (encB := encNat) 0))
-      (ComputableInSpace.budget_const (encB := encNat) 0)).of_enc_eq fun s => by
+    have hge4 :=
+      ComputableInSpaceWithOutput.budget_natLe (ComputableInSpaceWithOutput.budget_const 4) hn
+    have ht0 :=
+      ComputableInSpaceWithOutput.budget_natEq ht (ComputableInSpaceWithOutput.budget_const 0)
+    have hp0 :=
+      ComputableInSpaceWithOutput.budget_natEq hp (ComputableInSpaceWithOutput.budget_const 0)
+    exact (ComputableInSpaceWithOutput.budget_ite hge4
+      (ComputableInSpaceWithOutput.budget_ite ht0
+        (ComputableInSpaceWithOutput.budget_ite hp0
+          (ComputableInSpaceWithOutput.budget_const (encB := encNat) 0)
+          (ComputableInSpaceWithOutput.budget_const (encB := encNat) 1))
+        (ComputableInSpaceWithOutput.budget_const (encB := encNat) 0))
+      (ComputableInSpaceWithOutput.budget_const (encB := encNat) 0)).of_enc_eq fun s => by
         by_cases hu : 4 ≤ s.inputLen <;> by_cases hv : s.stage = 0 <;> by_cases hw : s.proc = 0 <;>
           simp [hu, hv, hw]
   inSpace_arg2 := by
-    have hid := ComputableInSpace.budget_id (enc := encCREWIndex) (.refl _)
+    have hid := ComputableInSpaceWithOutput.budget_id (enc := encCREWIndex) (.refl _)
     have hn := encCREWIndex_inputLen_budget hid
     have ht := encCREWIndex_stage_budget hid
     have hp := encCREWIndex_proc_budget hid
-    have hge4 := ComputableInSpace.budget_natLe (ComputableInSpace.budget_const 4) hn
-    have ht0 := ComputableInSpace.budget_natEq ht (ComputableInSpace.budget_const 0)
-    have hp0 := ComputableInSpace.budget_natEq hp (ComputableInSpace.budget_const 0)
-    exact (ComputableInSpace.budget_ite hge4
-      (ComputableInSpace.budget_ite ht0
-        (ComputableInSpace.budget_ite hp0
-          (ComputableInSpace.budget_const (encB := encNat) 1)
-          (ComputableInSpace.budget_const (encB := encNat) 0))
-        (ComputableInSpace.budget_ite hp0
-          (ComputableInSpace.budget_const (encB := encNat) 2)
-          (ComputableInSpace.budget_const (encB := encNat) 3)))
-      (ComputableInSpace.budget_const (encB := encNat) 0)).of_enc_eq fun s => by
+    have hge4 :=
+      ComputableInSpaceWithOutput.budget_natLe (ComputableInSpaceWithOutput.budget_const 4) hn
+    have ht0 :=
+      ComputableInSpaceWithOutput.budget_natEq ht (ComputableInSpaceWithOutput.budget_const 0)
+    have hp0 :=
+      ComputableInSpaceWithOutput.budget_natEq hp (ComputableInSpaceWithOutput.budget_const 0)
+    exact (ComputableInSpaceWithOutput.budget_ite hge4
+      (ComputableInSpaceWithOutput.budget_ite ht0
+        (ComputableInSpaceWithOutput.budget_ite hp0
+          (ComputableInSpaceWithOutput.budget_const (encB := encNat) 1)
+          (ComputableInSpaceWithOutput.budget_const (encB := encNat) 0))
+        (ComputableInSpaceWithOutput.budget_ite hp0
+          (ComputableInSpaceWithOutput.budget_const (encB := encNat) 2)
+          (ComputableInSpaceWithOutput.budget_const (encB := encNat) 3)))
+      (ComputableInSpaceWithOutput.budget_const (encB := encNat) 0)).of_enc_eq fun s => by
         by_cases hu : 4 ≤ s.inputLen <;> by_cases hv : s.stage = 0 <;> by_cases hw : s.proc = 0 <;>
           simp [hu, hv, hw]
 
@@ -502,13 +546,15 @@ compilation exercising nontrivial runtime `DisjointWrites` on a shared `writeCel
 (`x[1] = false`) selecting and separating true/false inputs. -/
 example :
     muxCREW.language ∈ LogspaceUniformNC 1 ∧
+    [true, true, true] ∉ muxCREW.language ∧
     [true, true, true, false] ∈ muxCREW.language ∧
     [true, true, false, true] ∉ muxCREW.language ∧
     [true, false, false, true] ∈ muxCREW.language ∧
     [true, false, true, false] ∉ muxCREW.language ∧
     [false, true, true, true] ∉ muxCREW.language := by
   refine ⟨mem_LUniformNC_succ_of_uniformBoolCREWFamily muxCREW muxCREW_disjoint,
-    ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · change ¬ (muxCREW.evalMem _ 2 5 = true); decide
   · change muxCREW.evalMem _ 2 6 = true; decide
   · change ¬ (muxCREW.evalMem _ 2 6 = true); decide
   · change muxCREW.evalMem _ 2 6 = true; decide

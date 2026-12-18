@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.QuotientTraceEvaluation
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CharpolyCoeffNorm
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-! # Modular traces, retained parameters, empty systems and a repeated-root quotient -/

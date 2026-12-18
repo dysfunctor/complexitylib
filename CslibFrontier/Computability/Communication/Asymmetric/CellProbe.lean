@@ -90,17 +90,17 @@ private def encodeCell {S a : ℕ} (ha : S ≤ 2 ^ a) (i : Fin S) : BitString a 
 private def replyWord {S w a : ℕ} (m : CellProbe.Mem S w) (cellBits : BitString a) :
     BitString w :=
   let idx := (BitString.equivFin a cellBits).val
-  (BitString.equivFin w).symm (if h : idx < S then m ⟨idx, h⟩ else ⟨0, Nat.two_pow_pos w⟩)
+  (BitString.equivFin w).symm (if h : idx < S then (m ⟨idx, h⟩).toFin else ⟨0, Nat.two_pow_pos w⟩)
 
 private theorem decode_replyWord_encodeCell {S w a : ℕ} (ha : S ≤ 2 ^ a)
     (m : CellProbe.Mem S w) (cell : Fin S) :
-    BitString.equivFin w (replyWord m (encodeCell ha cell)) = m cell := by
+    BitVec.ofFin (BitString.equivFin w (replyWord m (encodeCell ha cell))) = m cell := by
   simp only [replyWord, encodeCell, Equiv.apply_symm_apply, Fin.val_castLE, cell.isLt, dite_true,
-    Fin.eta]
+    Fin.eta, BitVec.ofFin_toFin]
 
-/-- Apply Alice's local write overlay `ov : Fin S → Option (Fin (2 ^ w))` on top of Bob's static
+/-- Apply Alice's local write overlay `ov : Fin S → Option (BitVec w)` on top of Bob's static
 memory `m : CellProbe.Mem S w`. -/
-private def applyOverlay (ov : Fin S → Option (Fin (2 ^ w))) (m : CellProbe.Mem S w) :
+private def applyOverlay (ov : Fin S → Option (BitVec w)) (m : CellProbe.Mem S w) :
     CellProbe.Mem S w :=
   fun i => (ov i).getD (m i)
 
@@ -108,9 +108,9 @@ private def applyOverlay (ov : Fin S → Option (Fin (2 ^ w))) (m : CellProbe.Me
 `.pure z` or at the first read of an uncached cell `i : Fin S` (returning the cell index and
 continuation). Because writes and reads of previously written cells consume probes locally without
 communication, the remaining tree depth strictly decreases on every emitted read. -/
-private def peelLocal (ov : Fin S → Option (Fin (2 ^ w))) :
+private def peelLocal (ov : Fin S → Option (BitVec w)) :
     CellProbe.ProbeTree S w Z →
-      Z ⊕ (Fin S × (Fin S → Option (Fin (2 ^ w))) × (Fin (2 ^ w) → CellProbe.ProbeTree S w Z))
+      Z ⊕ (Fin S × (Fin S → Option (BitVec w)) × (BitVec w → CellProbe.ProbeTree S w Z))
   | .pure z => .inl z
   | .liftBind (.write i v) k => peelLocal (Function.update ov i (some v)) (k PUnit.unit)
   | .liftBind (.read i) k =>
@@ -119,7 +119,7 @@ private def peelLocal (ov : Fin S → Option (Fin (2 ^ w))) :
       | none => .inr (i, ov, k)
 
 private theorem peelLocal_eval :
-    ∀ (tr : CellProbe.ProbeTree S w Z) (ov : Fin S → Option (Fin (2 ^ w))) (m : CellProbe.Mem S w),
+    ∀ (tr : CellProbe.ProbeTree S w Z) (ov : Fin S → Option (BitVec w)) (m : CellProbe.Mem S w),
       match peelLocal ov tr with
       | .inl z => ProbeTree.eval tr (applyOverlay ov m) = z
       | .inr (i, ov', k) =>
@@ -174,24 +174,24 @@ private theorem peelLocal_eval :
 
 /-- Alice's `a`-bit cell-address message for one round of static cell-probe simulation. -/
 private def aliceCellMsg {S w a : ℕ} (hS : 0 < S) (ha : S ≤ 2 ^ a)
-    (st : CellProbe.ProbeTree S w Bool × (Fin S → Option (Fin (2 ^ w)))) : BitString a :=
+    (st : CellProbe.ProbeTree S w Bool × (Fin S → Option (BitVec w))) : BitString a :=
   match peelLocal st.2 st.1 with
   | .inl _ => encodeCell ha ⟨0, hS⟩
   | .inr (cell, _, _) => encodeCell ha cell
 
 /-- Update Alice's `(tree, overlay)` state after receiving Bob's `w`-bit word `wordBits`. -/
 private def advanceState {S w : ℕ}
-    (state : Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (Fin (2 ^ w))))
+    (state : Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (BitVec w)))
     (wordBits : BitString w) (q : Q) :
-    CellProbe.ProbeTree S w Bool × (Fin S → Option (Fin (2 ^ w))) :=
+    CellProbe.ProbeTree S w Bool × (Fin S → Option (BitVec w)) :=
   match peelLocal (state q).2 (state q).1 with
   | .inl z => (.pure z, (state q).2)
-  | .inr (_, ov', k) => (k (BitString.equivFin w wordBits), ov')
+  | .inr (_, ov', k) => (k (BitVec.ofFin (BitString.equivFin w wordBits)), ov')
 
 /-- Shared single-step correctness for `advanceState` when Bob replies with `replyWord`. -/
 private theorem advanceState_step {S w a : ℕ} (hS : 0 < S) (ha : S ≤ 2 ^ a)
     (m : CellProbe.Mem S w)
-    (state : Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (Fin (2 ^ w))))
+    (state : Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (BitVec w)))
     (q : Q) {t : ℕ} (hdep : (state q).1.depth ≤ t + 1) :
     let nextSt := advanceState state (replyWord m (aliceCellMsg hS ha (state q)))
     (nextSt q).1.depth ≤ t ∧
@@ -207,7 +207,8 @@ private theorem advanceState_step {S w a : ℕ} (hS : 0 < S) (ha : S ≤ 2 ^ a)
   | inr p =>
       rcases p with ⟨cell, ov', k⟩
       rw [hp] at hpeel
-      have hword : BitString.equivFin w (replyWord m (aliceCellMsg hS ha (state q))) = m cell := by
+      have hword : BitVec.ofFin (BitString.equivFin w
+          (replyWord m (aliceCellMsg hS ha (state q)))) = m cell := by
         simp only [aliceCellMsg, hp]
         exact decode_replyWord_encodeCell ha m cell
       simp only [advanceState, hp, hword]
@@ -226,7 +227,7 @@ private def compileBoolRec {T : ℕ → Type _} {a : ℕ} (hS : 0 < S) (ha : S �
     (base : (Q → Bool) → T 0)
     (step : {t : ℕ} → (Q → BitString a) → (BitString a → D → BitString w) →
       (BitString a → BitString w → T t) → T (t + 1)) :
-    (t : ℕ) → (Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (Fin (2 ^ w)))) → T t
+    (t : ℕ) → (Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (BitVec w))) → T t
   | 0, state =>
       base fun q =>
         match peelLocal (state q).2 (state q).1 with
@@ -247,7 +248,7 @@ private theorem run_compileBoolRec {T : ℕ → Type _} {a : ℕ} (hS : 0 < S) (
     (hstep : ∀ {t} sendA sendB (cont : BitString a → BitString w → T t) q d,
       evalT (step sendA sendB cont) q d =
         evalT (cont (sendA q) (sendB (sendA q) d)) q d) :
-    ∀ (t : ℕ) (state : Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (Fin (2 ^ w))))
+    ∀ (t : ℕ) (state : Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (BitVec w)))
       (q : Q) (d : D),
       (state q).1.depth ≤ t →
       evalT (compileBoolRec hS ha table base step t state) q d =
@@ -262,7 +263,7 @@ private theorem run_compileBoolRec {T : ℕ → Type _} {a : ℕ} (hS : 0 < S) (
       | inr p =>
           rcases p with ⟨_, _, k⟩
           rw [hp] at hpeel
-          have := hpeel.2 ⟨0, Nat.two_pow_pos w⟩
+          have := hpeel.2 0
           omega
   | t + 1, state, q, d, hdep => by
       rw [compileBoolRec, hstep]
@@ -284,7 +285,7 @@ private theorem run_compileBoolRec_init {T : ℕ → Type _} {a : ℕ} (ds : Sta
       ds.eval q d := by
   have h := run_compileBoolRec hS ha ds.table base step evalT hbase hstep t
     (fun q' => (ds.query q', fun _ => none)) q d (hrun q)
-  have hov : applyOverlay (fun _ : Fin S => (none : Option (Fin (2 ^ w)))) (ds.table d) =
+  have hov : applyOverlay (fun _ : Fin S => (none : Option (BitVec w))) (ds.table d) =
       ds.table d := funext fun _ => rfl
   simpa only [eval, hov] using h
 
@@ -310,7 +311,7 @@ theorem run_toAsymProto (ds : StaticCellProbe Q D Bool S w) (hS : 0 < S) {t : �
 
 /-- Direct bit-level `Protocol` compilation loop for a `t`-probe Boolean `StaticCellProbe`. -/
 private def compileBoolProtocol (hS : 0 < S) (table : D → CellProbe.Mem S w) :
-    (t : ℕ) → (Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (Fin (2 ^ w)))) →
+    (t : ℕ) → (Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (BitVec w))) →
       Protocol Q D Bool :=
   compileBoolRec (T := fun _ => Protocol Q D Bool)
     hS (Nat.le_pow_clog (by omega : 1 < 2) S) table
@@ -320,7 +321,7 @@ private def compileBoolProtocol (hS : 0 < S) (table : D → CellProbe.Mem S w) :
         Protocol.bobSend w (sendB c) fun wd => cont c wd)
 
 private theorem aliceBits_compileBoolProtocol_le (hS : 0 < S) (table : D → CellProbe.Mem S w) :
-    ∀ (t : ℕ) (state : Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (Fin (2 ^ w)))),
+    ∀ (t : ℕ) (state : Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (BitVec w))),
       (compileBoolProtocol hS table t state).aliceBits ≤ t * Nat.clog 2 S + 1
   | 0, _ => by simp [compileBoolProtocol, compileBoolRec]
   | t + 1, state => by
@@ -331,7 +332,7 @@ private theorem aliceBits_compileBoolProtocol_le (hS : 0 < S) (table : D → Cel
       omega
 
 private theorem bobBits_compileBoolProtocol_le (hS : 0 < S) (table : D → CellProbe.Mem S w) :
-    ∀ (t : ℕ) (state : Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (Fin (2 ^ w)))),
+    ∀ (t : ℕ) (state : Q → CellProbe.ProbeTree S w Bool × (Fin S → Option (BitVec w))),
       (compileBoolProtocol hS table t state).bobBits ≤ t * w
   | 0, _ => by simp [compileBoolProtocol, compileBoolRec]
   | t + 1, state => by

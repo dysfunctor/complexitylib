@@ -160,9 +160,9 @@ theorem addrOrder_shiftCompatible (O : ∀ v, step.ShrinkOrders v)
 
 variable {K : Type} [Field K] {S : ShrinkGrid K} {N N' : A.Network K}
   {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
   {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
   {grid : S.SelectedGridTerm (step.inputNetwork N) term}
   {grid' : S.SelectedGridTerm (step.inputNetwork N') term'}
 

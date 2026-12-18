@@ -23,7 +23,8 @@ together with a client instantiation of `computableInSpace_evalCircuit_depth`.
 
 namespace CslibFrontierTests.UniformNC.EvalSpace
 
-open Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
+    Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- A 1-gate `AND` circuit on 2 inputs. -/
 private def andCircuit : Circuit signature 2 1 where
@@ -65,7 +66,7 @@ example : mixedCircuit.depth = 3 := by decide
 /-- Fixing `mixedCircuit` yields a logspace-bounded evaluation map on input bit words via
 `computableInSpace_evalCircuit_depth`. -/
 example :
-    ComputableInSpace (fun x : List Bool => evalCircuitOnBits (x, ⟨3, mixedCircuit⟩))
+    ComputableInSpaceWithOutput (fun x : List Bool => evalCircuitOnBits (x, ⟨3, mixedCircuit⟩))
       encBits encBool fun x => Nat.log2 x.length := by
   have hpair : ComputableInLogSpace
       (fun x : List Bool => (x, (⟨3, mixedCircuit⟩ : Σ n, Circuit signature n 1)))

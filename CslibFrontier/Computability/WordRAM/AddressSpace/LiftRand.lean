@@ -9,8 +9,11 @@ module
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace.CodeDist
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Lift
+public import CslibFrontier.Computability.WordRAM.AddressSpace.LiftReadOnly
+public import CslibFrontier.Computability.WordRAM.AddressSpace.StepSim
 public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.WordRAM.Randomized.BoundedDist
+import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Lifting bounded randomized word-RAM executions into address-space word RAMs
@@ -21,7 +24,9 @@ including `loopUntil_iter` and unbounded `loop_geometric`) and exact randomized 
 `Cslib.WordRAM.AddressSpace.CodeExecDist` on `Code.ofCode t ht c` for any writable port `t` whose
 frontier bounds the accessed region (with width at least `w` and fitting registers when `0 < L`),
 `peakBound` dominating the entry frontiers pointwise, and output distribution mapped through
-`Data.embedWordRAM t x`. All theorems are universe-polymorphic over `ι : Type*`.
+`Data.embedWordRAM t x`. It also lifts port-free (`L = 0`) `ExecRandBounded` derivations into
+exact-step `Cslib.WordRAM.AddressSpace.ReachTree` stopping-time trees on `Code.ofCodeRegOnly c`
+without modifying any address space. All theorems are universe-polymorphic over `ι : Type*`.
 
 ## Main results
 
@@ -30,6 +35,8 @@ frontier bounds the accessed region (with width at least `w` and fitting registe
   `loop_geometric_map`.
 * `Cslib.WordRAM.AddressSpace.CodeExecDist.of_execRandBounded`: corollary lifting
   `ExecRandBounded` into `CodeExecDist`.
+* `Cslib.WordRAM.AddressSpace.ReachTree.of_execRandBounded_zero`: port-free lifting of `L = 0`
+  `ExecRandBounded` executions into `ReachTree` on `Code.ofCodeRegOnly c` with exact step counts.
 -/
 
 public section
@@ -138,6 +145,159 @@ theorem of_execRandBounded [DecidableEq ι] {w L : ℕ}
     (by simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def]) le_rfl
 
 end CodeExecDist
+
+/-! ## Port-free lifting into `ReachTree` -/
+
+section ReachTreeLift
+
+variable [DecidableEq ι]
+
+private abbrev regOnlyExit (st : AddressSpaceStore ι) (q : ℕ)
+    (u : WordRAM.Data r × ℕ) : ReachExit ι r (WordRAM.Data r) :=
+  ⟨u.1, ⟨q, ⟨u.1.regs, st⟩⟩, u.2⟩
+
+private theorem reachTree_append_jump {w q tgt : ℕ} {p : Program σ B r} {pk : ι → ℕ}
+    {st : AddressSpaceStore ι} {s : State ι r} {m : ProbComp (WordRAM.Data r × ℕ)}
+    (hfr : ∀ i, (st i).frontier ≤ pk i) (hj : p[q]? = some (.jump tgt))
+    (h : ReachTree w p pk s (m.eval.map (regOnlyExit st q))) :
+    ReachTree w p pk s (m.eval.map fun u => ⟨u.1, ⟨tgt, ⟨u.1.regs, st⟩⟩, u.2 + 1⟩) := by
+  have hb := h.bind (κ := fun z => PMF.pure ⟨z.tag, ⟨tgt, z.state.data⟩, 1⟩) fun z hz => by
+    obtain ⟨u, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
+    exact ReachTree.of_detReach u.1 (.step hfr (by simp [step, hj]) (.refl hfr))
+  convert hb using 1
+  simp only [pmf_norm]
+  rfl
+
+private theorem reachTree_bind_exit {w midPc exitPc : ℕ} {p : Program σ B r} {pk : ι → ℕ}
+    {st : AddressSpaceStore ι} {s : State ι r} {m₁ : ProbComp (WordRAM.Data r × ℕ)}
+    {m₂ : WordRAM.Data r → ProbComp (WordRAM.Data r × ℕ)} {add : ℕ}
+    (h₁ : ReachTree w p pk s (m₁.eval.map fun u => ⟨u.1, ⟨midPc, ⟨u.1.regs, st⟩⟩, u.2 + add⟩))
+    (h₂ : ∀ u ∈ m₁.support,
+      ReachTree w p pk ⟨midPc, ⟨u.1.regs, st⟩⟩ ((m₂ u.1).eval.map (regOnlyExit st exitPc))) :
+    ReachTree w p pk s (m₁.eval.bind fun u₁ => (m₂ u₁.1).eval.bind fun u₂ =>
+      PMF.pure ⟨u₂.1, ⟨exitPc, ⟨u₂.1.regs, st⟩⟩, u₁.2 + add + u₂.2⟩) := by
+  have hb := h₁.bind (κ := fun z => (m₂ z.tag).eval.map (regOnlyExit st exitPc)) fun z hz => by
+    obtain ⟨u, hu, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz
+    exact h₂ u (ProbComp.support_eval m₁ ▸ hu)
+  convert hb using 1
+  simp only [pmf_norm]
+  rfl
+
+private theorem reachTree_loop_iter {w pc bodyPc bodyEnd exitPc : ℕ} {p : Program σ B r}
+    {pk : ι → ℕ} {st : AddressSpaceStore ι} {v : WordRAM.Data r}
+    {mb : ProbComp (WordRAM.Data r × ℕ)} {ml : WordRAM.Data r → ProbComp (WordRAM.Data r × ℕ)}
+    (hfr : ∀ i, (st i).frontier ≤ pk i)
+    (hs : step w p ⟨pc, ⟨v.regs, st⟩⟩ = .next ⟨bodyPc, ⟨v.regs, st⟩⟩)
+    (hback : p[bodyEnd]? = some (.jump pc))
+    (hb : ReachTree w p pk ⟨bodyPc, ⟨v.regs, st⟩⟩ (mb.eval.map (regOnlyExit st bodyEnd)))
+    (hl : ∀ u ∈ mb.support,
+      ReachTree w p pk ⟨pc, ⟨u.1.regs, st⟩⟩ ((ml u.1).eval.map (regOnlyExit st exitPc))) :
+    ReachTree w p pk ⟨pc, ⟨v.regs, st⟩⟩
+      ((do
+        let z₁ ← mb
+        let z₂ ← ml z₁.1
+        pure (z₂.1, z₁.2 + z₂.2 + 2)).eval.map (regOnlyExit st exitPc)) := by
+  have htot := ReachTree.prepend_detReach (.step hfr hs (.refl hfr))
+    (reachTree_bind_exit (reachTree_append_jump hfr hback hb) hl)
+  convert htot using 1
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm, regOnlyExit]
+  congr 1
+  funext u₁
+  congr 1
+  funext u₂
+  rw [show 1 + (u₁.2 + 1 + u₂.2) = u₁.2 + u₂.2 + 2 by omega]
+
+/-- Lift a port-free (`L = 0`) exact randomized execution `ExecRandBounded` of flat-memory
+structured code `c` into a `ReachTree` on `Code.ofCodeRegOnly c` inside any enclosing program `p`,
+leaving every address space unchanged and preserving exact per-path step counts. The initial flat
+memory `v₀.mem` is arbitrary and `ι` may be empty. -/
+theorem ReachTree.of_execRandBounded_zero {w pc : ℕ}
+    {c : WordRAM.Code B r} {v₀ : WordRAM.Data r} {m : ProbComp (WordRAM.Data r × ℕ)}
+    {x : Data ι r} {pk : ι → ℕ} {p : Program σ B r}
+    (h : ExecRandBounded w 0 c v₀ m) (hregs : x.regs = v₀.regs)
+    (hfr : ∀ i, (x.addressSpaces i).frontier ≤ pk i)
+    (hp : Cslib.Program.Contains p pc ((Code.ofCodeRegOnly c).assemble pc)) :
+    ReachTree w p pk ⟨pc, x⟩
+      (m.eval.map fun u =>
+        ⟨u.1, ⟨pc + (Code.ofCodeRegOnly (σ := σ) c).size, ⟨u.1.regs, x.addressSpaces⟩⟩, u.2⟩) := by
+  rcases x with ⟨_, st⟩
+  subst hregs
+  dsimp only at hfr
+  rw [Code.size_ofCodeRegOnly]
+  change ReachTree w p pk ⟨pc, ⟨v₀.regs, st⟩⟩ (m.eval.map (regOnlyExit st (pc + c.size)))
+  induction h generalizing pc with
+  | @skip v => simpa [regOnlyExit] using ReachTree.stop (s := ⟨pc, ⟨v.regs, st⟩⟩) v hfr
+  | @op _ v y hb ho =>
+    obtain ⟨_, _, k, hk, hpos, ⟨rfl, hpk⟩, hdr⟩ := DetReach.of_codeExecPeak
+      (CodeExecPeak.of_execBounded_zero (σ := σ) (x := ⟨v.regs, st⟩) ⟨1, le_rfl, .op hb ho⟩) hp
+    simpa [le_antisymm hk (hpos Nat.zero_lt_one), regOnlyExit] using
+      ReachTree.of_detReach y (hdr.mono_peak fun i => (hpk i).le.trans (hfr i))
+  | @rand dst src v hf =>
+    convert (ReachTree.of_rand (s := ⟨pc, ⟨v.regs, st⟩⟩) hfr hp.head hf).mapTag
+      (fun k => v.set dst k.val) using 1
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm, regOnlyExit,
+      Cslib.Program.Code.size, Data.set, WordRAM.Data.set_regs]
+    rfl
+  | @seq c₁ c₂ _ _ _ _ _ ih₁ ih₂ =>
+    convert reachTree_bind_exit (add := 0) (ih₁ hp.append_left) (fun u hu => ih₂ u hu
+      (by simpa [Code.ofCodeRegOnly] using contains_seq_right hp)) using 1
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm, regOnlyExit,
+      Cslib.Program.Code.size, Nat.add_zero, Nat.add_assoc]
+  | @branch_pos cd pos neg v _ hc _ ih =>
+    have hc' := (cond_holds_congr_mem cd v.regs v.mem).mpr hc
+    convert (ih (by simpa [Code.ofCodeRegOnly] using contains_branch_pos hp)).prepend_detReach
+      (s := ⟨pc, ⟨v.regs, st⟩⟩) (.step (s' := ⟨pc + neg.size + 2, ⟨v.regs, st⟩⟩) hfr
+        (by simp [AddressSpace.step, hp.head, hc']) (.refl hfr)) using 1
+    simp only [ProbComp.eval_map, pmf_norm, regOnlyExit, Cslib.Program.Code.size, Nat.add_comm 1,
+      show pc + neg.size + 2 + pos.size = pc + (neg.size + pos.size + 2) by omega]
+  | @branch_neg cd pos neg v _ hc _ ih =>
+    have hc' := mt (cond_holds_congr_mem cd v.regs v.mem).mp hc
+    convert (reachTree_append_jump hfr
+      (by simpa only [Cslib.Program.Code.size_map] using contains_branch_jump hp)
+      (ih hp.cons_tail.append_left)).prepend_detReach (s := ⟨pc, ⟨v.regs, st⟩⟩)
+      (.step (s' := ⟨pc + 1, ⟨v.regs, st⟩⟩) hfr (by simp [AddressSpace.step, hp.head, hc'])
+        (.refl hfr)) using 1
+    simp only [ProbComp.eval_map, pmf_norm, regOnlyExit, Cslib.Program.Code.size,
+      Nat.add_comm 1, Nat.add_assoc]
+  | @loop_exit cd body v hc =>
+    have hc' := mt (cond_holds_congr_mem cd v.regs v.mem).mp hc
+    have hdr : DetReach w p pk ⟨pc, ⟨v.regs, st⟩⟩ ⟨pc + (body.size + 3), ⟨v.regs, st⟩⟩ 2 :=
+      .step (s' := ⟨pc + 1, ⟨v.regs, st⟩⟩) hfr (by simp [AddressSpace.step, hp.head, hc'])
+        (.step hfr (by simp [AddressSpace.step, hp.cons_tail.head, Nat.add_assoc]) (.refl hfr))
+    simpa [regOnlyExit] using ReachTree.of_detReach v hdr
+  | @loop_iter cd _ v _ _ hc _ _ ihb ihl =>
+    have hc' := (cond_holds_congr_mem cd v.regs v.mem).mpr hc
+    exact reachTree_loop_iter hfr (by simp [AddressSpace.step, hp.head, hc'])
+      (by simpa only [Cslib.Program.Code.size_map] using contains_loop_back hp)
+      (ihb (contains_loop_body hp)) fun u hu => ihl u hu hp
+  | @loopUntil_exit cd body v hc =>
+    have hc' := (cond_holds_congr_mem cd v.regs v.mem).mpr hc
+    have hdr : DetReach w p pk ⟨pc, ⟨v.regs, st⟩⟩ ⟨pc + (body.size + 2), ⟨v.regs, st⟩⟩ 1 :=
+      .step hfr (by simp [AddressSpace.step, hp.head, hc', Nat.add_assoc]) (.refl hfr)
+    simpa [regOnlyExit] using ReachTree.of_detReach v hdr
+  | @loopUntil_iter cd _ v _ _ hc _ _ ihb ihl =>
+    have hc' := mt (cond_holds_congr_mem cd v.regs v.mem).mp hc
+    exact reachTree_loop_iter hfr (by simp [AddressSpace.step, hp.head, hc'])
+      (by simpa only [Cslib.Program.Code.size_map] using contains_loopUntil_back hp)
+      (ihb hp.cons_tail.append_left) fun u hu => ihl u hu hp
+
+end ReachTreeLift
+
+private example :
+    let σ₀ : AddressSpaceSig PEmpty := PEmpty.elim
+    let c : WordRAM.Code Basis.standard 2 := .seq (.rand 0 1) (.op (.copy 1 0))
+    let v₀ : WordRAM.Data 2 := ⟨![0, 3], fun _ => 99⟩
+    let x : Data PEmpty 2 := ⟨v₀.regs, PEmpty.elim⟩
+    let p : Program σ₀ Basis.standard 2 := (Code.ofCodeRegOnly c).program
+    ∃ m : ProbComp (WordRAM.Data 2 × ℕ),
+      ReachTree 4 p PEmpty.elim ⟨0, x⟩
+        (m.eval.map fun u => ⟨u.1, ⟨2, ⟨u.1.regs, x.addressSpaces⟩⟩, u.2⟩) := by
+  intro σ₀ c v₀ x p
+  have hex := ExecRandBounded.rand_seq_det (B := Basis.standard) (w := 4) (L := 0)
+    (dst := 0) (src := 1) (a := 3) (c₂ := .op (.copy 1 0)) (x := v₀)
+    (f := fun k => (v₀.set 0 k.val).set 1 k.val) (n := 1) rfl (by decide)
+    fun k => ExecBoundedExact.op trivial (by simp [WordRAM.Op.eval, WordRAM.Data.set])
+  exact ⟨_, ReachTree.of_execRandBounded_zero hex rfl (fun i => i.elim) ⟨[], [.halt], rfl, rfl⟩⟩
 
 end Cslib.WordRAM.AddressSpace
 

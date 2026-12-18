@@ -25,7 +25,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k : ℕ} {Q : Type}
 
@@ -96,10 +96,10 @@ variable [Finite Q]
     (encProd (encFinite OutputSummary) (encPi (encList encNat))))
 
 /-- Uniform native extraction of the state-returning local replay result. -/
-theorem rawResult_inSpace : ComputableInSpace (rawResult (k := k) (Q := Q)) encConfig
+theorem rawResult_inSpace : ComputableInSpaceWithOutput (rawResult (k := k) (Q := Q)) encConfig
     encRawResult (fun s => (encConfig s).length) := by
   classical
-  have hres (h : Option (Fin k)) : ComputableInSpace
+  have hres (h : Option (Fin k)) : ComputableInSpaceWithOutput
       (fun s : Config k Q => (rawResult s).2.1 h) encConfig encNat
       (fun s => (encConfig s).length) := by
     cases h with

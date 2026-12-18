@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Basic
-import CslibFrontier.Foundations.Data.Nat.PairIdx
 import Mathlib.Data.Nat.Bitwise
 
 /-!
@@ -245,8 +244,8 @@ theorem optDepth_eq_endsOfMask_of_isSimple {e n : ℕ} (ends : Fin e → Sym2 (F
   have hpair_sym2 : ∀ i : Fin e, ends i = s((pairOf i).1, (pairOf i).2) := fun i =>
     (Classical.choose_spec (exists_ordered_pair_of_not_isDiag (hG'.1 i))).2
   let idxFun : Fin e ↪ Fin (n.choose 2) :=
-    ⟨fun i => ⟨pairIdx (pairOf i).1.val (pairOf i).2.val,
-        pairIdx_lt_choose_two (hpair_lt i) (pairOf i).2.isLt⟩,
+    ⟨fun i => ⟨Nat.pairIdx (pairOf i).1.val (pairOf i).2.val,
+        Nat.pairIdx_lt_choose_two (hpair_lt i) (pairOf i).2.isLt⟩,
      fun i₁ i₂ heq => by
        have ⟨h1, h2⟩ := Nat.pairIdx_inj (hpair_lt i₁) (hpair_lt i₂) (congrArg Fin.val heq)
        refine hG'.2 ?_
@@ -794,9 +793,10 @@ theorem le_two_mul_optDepthMN {m n : ℕ} (hm : 3 ≤ m) (hn : 3 ≤ n) (hle : m
   have hkn : k ≤ n := min_le_right m n
   let cycIdx : Fin k → Fin (n.choose 2) := fun t =>
     if ht : t.val + 1 < k then
-      ⟨pairIdx t.val (t.val + 1), pairIdx_lt_choose_two (Nat.lt_succ_self _) (by omega)⟩
+      ⟨Nat.pairIdx t.val (t.val + 1),
+        Nat.pairIdx_lt_choose_two (Nat.lt_succ_self _) (by omega)⟩
     else
-      ⟨pairIdx 0 (k - 1), pairIdx_lt_choose_two (by omega) (by omega)⟩
+      ⟨Nat.pairIdx 0 (k - 1), Nat.pairIdx_lt_choose_two (by omega) (by omega)⟩
   have hcycIdx_inj : Function.Injective cycIdx := fun t₁ t₂ h => by
     dsimp only [cycIdx] at h
     split_ifs at h with h1 h2 h2
@@ -817,13 +817,13 @@ theorem le_two_mul_optDepthMN {m n : ℕ} (hm : 3 ≤ m) (hn : 3 ≤ n) (hle : m
     (length_maskEdgePairs_maskOfFinset S).trans hS_card
   let ends := endsOfMask n mask
   have hmem_ends : ∀ {a b : Fin n} (hab : a.val < b.val),
-      (⟨pairIdx a.val b.val, pairIdx_lt_choose_two hab b.isLt⟩ : Fin (n.choose 2)) ∈ S →
+      (⟨Nat.pairIdx a.val b.val, Nat.pairIdx_lt_choose_two hab b.isLt⟩ : Fin (n.choose 2)) ∈ S →
       ∃ i : Fin (maskEdgePairs n mask).length, ends i = s(a, b) := by
     intro a b hab hmemS
     have hp : (a, b) ∈ maskEdgePairs n mask :=
       mem_maskEdgePairs_iff.mpr ⟨hab, by
         simp only [mask, testBit_maskOfFinset, decide_eq_true_eq]
-        exact ⟨pairIdx_lt_choose_two hab b.isLt, hmemS⟩⟩
+        exact ⟨Nat.pairIdx_lt_choose_two hab b.isLt, hmemS⟩⟩
     obtain ⟨pos, hpos, hget⟩ := List.mem_iff_getElem.mp hp
     exact ⟨⟨pos, hpos⟩, by simp [ends, endsOfMask, hget]⟩
   have hcyc : ∀ t : Fin k, ∃ i : Fin (maskEdgePairs n mask).length,

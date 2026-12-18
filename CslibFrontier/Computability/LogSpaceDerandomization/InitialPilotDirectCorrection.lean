@@ -38,7 +38,8 @@ public section
 noncomputable section
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -332,4 +333,4 @@ theorem initialTrueCorrection_eq_canonical
   simp only [pilotInput, pilotCorrection_zero, zero_mul, add_zero,
     Pi.sup_apply, Pi.zero_apply, HP.toHierarchyParams.cutoff_apply, ← max_assoc, max_self]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

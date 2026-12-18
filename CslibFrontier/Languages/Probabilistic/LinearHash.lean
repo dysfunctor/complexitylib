@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.BitString.LinearHash
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Extracting with a sampled linear hash
@@ -30,6 +31,8 @@ on the infinite type of lists. Uniform strict PPT is certified separately.
 * `Cslib.BitString.LinearHash.eval_extract_replicate`: extraction from concatenated repeated runs.
 * `Cslib.BitString.LinearHash.extract_dist_bind_le`: leftover hashing for every randomized test
   with a finite result type, including arbitrary Boolean distinguishers.
+* `Cslib.BitString.LinearHash.isDeltaUniversalHash_wordHash`: `(2 ^ m)⁻¹`-almost-Δ-universality
+  of `wordHash m` under `BitString.sampleList (m * n)`.
 
 ## References
 
@@ -47,6 +50,7 @@ Adapted from Languages/Probabilistic/LinearHash.lean on the cslib `crypto` branc
 namespace Cslib.BitString.LinearHash
 
 open Cslib.Probability Cslib.Probability.PMF
+open scoped ENNReal
 
 /-- Sample an independent hash matrix and return its seed followed by the extracted bits. -/
 noncomputable def extract (count : ℕ) (input : List Bool) : ProbComp (List Bool) := do
@@ -118,5 +122,28 @@ theorem extract_dist_bind_le {n m : ℕ} (source : PMF (BitString n))
   rw [eval_extract_bind, ← hideal]
   simp only [PMF.bind_map, Function.comp_def]
   exact (dist_bind_le _ _ _).trans (by simpa [BitString] using h)
+
+/-- Under a uniform `(m * n)`-bit seed `BitString.sampleList (m * n)`, the executable
+Boolean-matrix hash `BitString.LinearHash.wordHash m` on `BitString n` into `BitString m` is
+`(2 ^ m)⁻¹`-almost-Δ-universal (`IsDeltaUniversalHash`). -/
+theorem isDeltaUniversalHash_wordHash (n m : ℕ) :
+    IsDeltaUniversalHash (ProbComp.eval (sampleList (m * n)))
+      (fun k (x : BitString n) => ofList m (wordHash m k (List.ofFn x)))
+      ((2 : ℝ≥0∞) ^ m)⁻¹ := by
+  let prepare (k : List Bool) : Fin m → BitString n := block (ofList (m * n) k)
+  have hfn : (fun k (x : BitString n) => ofList m (wordHash m k (List.ofFn x))) =
+      fun k x => hash (prepare k) x :=
+    funext₂ fun k x => by rw [wordHash_eq_ofFn, ofList_ofFn]
+  have hmap : (ProbComp.eval (sampleList (m * n))).map prepare =
+      PMF.uniformOfFintype (Fin m → BitString n) := by
+    rw [eval_sampleList, uniformList, PMF.map_comp, ← PMF.map_id (PMF.uniformOfFintype _)]
+    relabel_uniform (blocksEquiv : BitString (m * n) ≃ (Fin m → BitString n)) with s
+    simp [prepare, ofList_ofFn, blocksEquiv_apply]
+  rw [hfn]
+  refine IsDeltaUniversalHash.precompose_seed (ProbComp.eval (sampleList (m * n))) prepare ?_
+  rw [hmap]
+  simpa only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+    Nat.cast_pow, Nat.cast_ofNat] using
+    isDeltaUniversalHash n m
 
 end Cslib.BitString.LinearHash

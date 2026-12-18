@@ -22,23 +22,25 @@ The inhabitance hypothesis supplies a fixed default for the head primitive; the 
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.head?`: linear time and charged space for `List.head?`.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.head?`: linear time and charged space for
+  `List.head?`.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 variable {β : Type} {encB : β ↪ List Bool}
 
 /-- Read the optional head in linear time and charged space. The displayed constant depends
 only on the fixed default encoding, not on the input list. -/
-theorem head? [Inhabited β] : ComputableInO (fun l : List β => l.head?) (encList encB)
+theorem head? [Inhabited β] : ComputableInOWithOutput (fun l : List β => l.head?) (encList encB)
     (encSilentOption encB)
     (fun l => (2 * (encB default).length + 8) * ((encList encB l).length + 1))
     fun l => (2 * (encB default).length + 8) * ((encList encB l).length + 1) := by
   have hsome := (ComputableInDegree.optionSome (enc₁ := encB) (enc := encSilentOption encB)).inO_one
-  have h : ComputableInO (fun l : List β => if l.isEmpty then none else some (l.headD default))
+  have h :
+    ComputableInOWithOutput (fun l : List β => if l.isEmpty then none else some (l.headD default))
       (encList encB) (encSilentOption encB) _ _ :=
     (ComputableInDegree.listIsEmpty encB).inO_one.ite (const none)
       (hsome.comp' (ComputableInDegree.listHeadD encB default).inO_one)
@@ -56,4 +58,4 @@ theorem head? [Inhabited β] : ComputableInO (fun l : List β => l.head?) (encLi
         (2 * (encB default).length + 8) * ((encList encB l).length + 1) := by nlinarith
     split_ifs <;> omega
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

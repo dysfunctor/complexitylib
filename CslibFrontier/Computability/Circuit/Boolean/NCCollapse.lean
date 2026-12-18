@@ -160,7 +160,7 @@ private theorem hardwireDeMorgan_computes_eval {n : ℕ} (C : Circuit signature 
 theorem PPoly_eq_NC_of_circuitEvalLanguage_mem_NC {k₀ : ℕ}
     (hEval : circuitEvalLanguage ∈ NC k₀) :
     PPoly = NC k₀ ∧ NCPoly = NC k₀ := by
-  obtain ⟨cU, sU, hsU, hU⟩ := hEval
+  obtain ⟨cU, sU, hsU, hU⟩ := PolylogDepth.mem_iff.1 hEval
   obtain ⟨cE, dE, hsE⟩ := polynomiallyBounded_iff_le.1 hsU
   have hsub : PPoly ⊆ NC k₀ := by
     intro L hL
@@ -171,7 +171,8 @@ theorem PPoly_eq_NC_of_circuitEvalLanguage_mem_NC {k₀ : ℕ}
       fun_prop
     obtain ⟨e, he⟩ := PolynomiallyBounded.exists_clog_le_mul_log (s := fun n => Nbound n + 1)
       (by fun_prop)
-    refine ⟨cU * (e + 1) ^ k₀ + 1, fun n => cE * (Nbound n + 1) ^ dE + 2, by fun_prop, fun n => ?_⟩
+    refine PolylogDepth.mem_iff.2
+      ⟨cU * (e + 1) ^ k₀ + 1, fun n => cE * (Nbound n + 1) ^ dE + 2, by fun_prop, fun n => ?_⟩
     obtain ⟨hCs, hCc⟩ := hCfam n
     set N := (evalPrefix (Cfam n)).length + n
     obtain ⟨U, hUc, hUd, hUs⟩ := hU N
@@ -313,12 +314,14 @@ theorem NEXP_subset_NC_of_NTIME_two_pow_nthRoot_subset_NC {k t : ℕ} (ht : 1 �
   obtain ⟨e, hLe⟩ := mem_NEXP_iff.1 hL
   let p : ℕ := t * (e + 1)
   let L_pad : Language Bool := polynomialPadded (L : Set (List Bool)) p
-  obtain ⟨c, s, hs, hC⟩ := h L_pad (polynomialPadded_mem_NTIME_two_pow_nthRoot ht hLe)
+  obtain ⟨c, s, hs, hC⟩ :=
+    PolylogDepth.mem_iff.1 (h L_pad (polynomialPadded_mem_NTIME_two_pow_nthRoot ht hLe))
   let M (n : ℕ) : ℕ := 2 * n + 1 + (n + 1) ^ p
   have hM_pb : PolynomiallyBounded M := by dsimp only [M]; fun_prop
   obtain ⟨eM, heM⟩ := PolynomiallyBounded.exists_clog_le_mul_log (s := fun n => M n + 1)
     (by fun_prop)
-  refine ⟨c * (eM + 1) ^ k + 1, fun n => s (M n) + 2, by fun_prop, fun n => ?_⟩
+  refine PolylogDepth.mem_iff.2 ⟨c * (eM + 1) ^ k + 1, fun n => s (M n) + 2, by fun_prop,
+    fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC (M n)
   let ρ := paddingSubstitution n ((n + 1) ^ p)
   refine ⟨C.comp (substituteCircuit ρ), fun x => ?_, ?_, ?_⟩

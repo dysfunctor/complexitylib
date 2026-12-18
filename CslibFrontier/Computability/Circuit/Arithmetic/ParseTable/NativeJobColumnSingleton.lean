@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeColumnSingleton
+public import CslibFrontier.Computability.WordRAM.ArrayCompare
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeJobColumnDispatch
 import all CslibFrontier.Computability.WordRAM.Trace.BinaryChoice
 import all CslibFrontier.Computability.WordRAM.Trace.NativeJobPrefix
@@ -85,8 +85,9 @@ private theorem read_flag {q w h b H L base targetBase seedBase : ℕ}
 theorem caller_bounded {w q h targetBase seedBase : ℕ} (x : Data q)
     (hx : x.Bounded w) (hTarget : Fits w (targetBase + (h + 2)))
     (hSeed : Fits w (seedBase + (h + 2))) : (caller h targetBase seedBase x).Bounded w := by
-  have hcmp := NativeColumnSingleton.initial_bounded x.mem hTarget hSeed hx.2
   have hone : Fits w 1 := hTarget.of_le (by omega)
+  have hcmp : (ArrayCompare.initial targetBase seedBase (h + 2) x.mem).Bounded w :=
+    ArrayCompare.initial_bounded (by fits) (by fits) (by fits) hone hx.2
   refine ⟨fun j => ?_, hx.2⟩
   refine Fin.addCases (motive := fun j => Fits w ((caller h targetBase seedBase x).regs j))
     ?_ ?_ j
@@ -176,9 +177,9 @@ private theorem run_singleton {T : ℕ} (param : ι ≃ Fin h) (target seed : In
     nativeJobs w (program tail) T (.running ⟨2, start.set (flag q) 0⟩) =
       pure (some ⟨.halt (decide (target = seed)).toNat, []⟩) := by
   intro start
-  obtain ⟨result, ⟨time, ht, hExec⟩, _, hb, hVerdict⟩ :=
-    NativeColumnSingleton.exec param target seed x.mem targetBase seedBase
-      hTargetFit hSeedFit hTarget hSeed
+  obtain ⟨result, ⟨time, ht, hExec⟩, _, hb, hRows⟩ :=
+    ArrayCompare.exec targetBase seedBase (h + 2) x.mem hTargetFit hSeedFit
+  have hVerdict := hRows.trans (indexWords_rows_eq_iff param (Equiv.refl _) hTarget hSeed)
   let input := start.set (flag q) 0
   have hCompare : input.comap (compareBank q) =
       ArrayCompare.initial targetBase seedBase (h + 2) x.mem := by

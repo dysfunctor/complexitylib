@@ -272,11 +272,11 @@ theorem childPassProg_spec {w : ℕ} (args : ChildPassArgs) {inst : MWISInstance
       have htf := htblB_st.1
       have hbf : args.bestPtr + keyMask LB LP c < t.frontier :=
         (Nat.add_lt_add_left hkey_lt _).trans_le hbest_st.1
-      have hfc_eq : t.mem (args.tblBPtr + c) = tblB.getD c 0 := by
-        simpa [show c < tblB.length by omega] using htblB_st.get c (by omega)
+      have hfc_eq : t.mem (args.tblBPtr + c) = tblB.getD c 0 :=
+        htblB_st.getD c (by omega) 0
       have holdBest_eq :
           t.mem (args.bestPtr + keyMask LB LP c) = bestCur.getD (keyMask LB LP c) 0 :=
-        (hbest_st.get _ hkey_lt).trans (List.getElem_eq_getD 0)
+        hbest_st.getD _ hkey_lt 0
       have holdBest_le : t.mem (args.bestPtr + keyMask LB LP c) ≤ cap :=
         (hbest_st.get _ hkey_lt).le.trans <| mem_childPassList_le (adj := inst.adj) hinit_le
           (fun t ht => hcand_le t (lt_trans ht hk)) _ (List.getElem_mem hkey_lt)

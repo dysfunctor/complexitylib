@@ -12,7 +12,8 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyRankC
 
 set_option linter.privateModule false
 
-open Finset Cslib Matrix Matrix.FourthRootHierarchyParams
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 open scoped BigOperators
 namespace CutoffRegression
 noncomputable section
@@ -100,21 +101,25 @@ local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 /-- A checked nonempty H=4/P=5 instance of the actual pilot constructor, at horizon zero,
 with a positive singleton substochastic input. This is not a claimed unbounded horizon. -/
 noncomputable def concretePilot :=
-  Matrix.HierarchyParams.H4RankEnvironment.selectedPilotSampling (P := 5) frameParams (0 : Fin 2) (1
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.selectedPilotSampling (P := 5)
+      frameParams (0 : Fin 2) (1
       : Fin 2)
     (fun (_ : Unit) => (0 : ZMod 5)) (fun (_ : Unit) => (0 : ZMod 5))
     (fun _ _ _ => Subsingleton.elim _ _) (fun _ _ _ => Subsingleton.elim _ _)
-    (Matrix.HierarchyParams.H4RankEnvironment.zeroHorizon (P := 5)) (k := 0) (by decide)
+    (Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.zeroHorizon (P := 5)) (k := 0)
+        (by decide)
     (C := fun _ _ => (1 : ℝ)) (by intros; norm_num)
     (by intro x; norm_num [Matrix.mulVec, dotProduct]) frameParams.k_pos
 
 /-- The same actual positive input also instantiates final-pilot correction sampling laws. -/
 noncomputable def concreteCorrection :=
-  Matrix.HierarchyParams.H4RankEnvironment.selectedCorrectionSampling (P := 5) frameParams (0 : Fin
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.selectedCorrectionSampling (P :=
+      5) frameParams (0 : Fin
       2) (1 : Fin 2)
     (fun (_ : Unit) => (0 : ZMod 5)) (fun (_ : Unit) => (0 : ZMod 5))
     (fun _ _ _ => Subsingleton.elim _ _) (fun _ _ _ => Subsingleton.elim _ _)
-    (Matrix.HierarchyParams.H4RankEnvironment.zeroHorizon (P := 5)) (k := 0) (by decide)
+    (Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.zeroHorizon (P := 5)) (k := 0)
+        (by decide)
     (C := fun _ _ => (1 : ℝ)) (by intros; norm_num)
     (by intro x; norm_num [Matrix.mulVec, dotProduct]) frameParams.k_pos
 

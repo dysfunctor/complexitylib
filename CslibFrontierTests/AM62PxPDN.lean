@@ -1367,13 +1367,22 @@ theorem pdn_transferFunction_eq {s : ℂ}
     (h₁ : IsUnit (s • (1 : Matrix (Fin 49) (Fin 49) ℂ) - pdnLTI.toSystem.A.map (algebraMap ℝ ℂ)))
     (h₂ : IsUnit (s • (1 : Matrix (Fin 9) (Fin 9) ℂ) - lumpLTI.toSystem.A.map (algebraMap ℝ ℂ))) :
     pdnLTI.toSystem.transferFunction s = lumpLTI.toSystem.transferFunction s := by
+  have hg (i : Fin pdnGroups.length) (hne : pdnGroups[i].parts ≠ []) :=
+    pdnLTI.isUnit_model_of_groupCheck pdn_groupCheck h₁ (List.getElem_mem i.isLt) hne
+  have h16 := (isUnit_sub_seriesRLC_A_iff _ _ _ (by norm_num) (by norm_num) s).1
+    (hg ⟨2, by decide⟩ (by decide))
+  have h5 := (isUnit_sub_seriesRLC_A_iff _ _ _ (by norm_num) (by norm_num) s).1
+    (hg ⟨3, by decide⟩ (by decide))
+  have h2 := (isUnit_sub_seriesRLC_A_iff _ _ _ (by norm_num) (by norm_num) s).1
+    (hg ⟨4, by decide⟩ (by decide))
   rw [pdnLTI.transferFunction_eq_sum_groups pdn_groupCheck h₁,
     lumpLTI.transferFunction_eq_sum_groups lump_groupCheck h₂]
   simp only [pdnGroups, lumpGroups, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
     List.length_cons, List.length_nil]
-  rw [nsmul_seriesRLC_transferFunction (k := 16) (by norm_num) _ _ _ (by norm_num) (by norm_num),
-    nsmul_seriesRLC_transferFunction (k := 5) (by norm_num) _ _ _ (by norm_num) (by norm_num),
-    nsmul_seriesRLC_transferFunction (k := 2) (by norm_num) _ _ _ (by norm_num) (by norm_num)]
+  rw [nsmul_seriesRLC_transferFunction (k := 16) (by norm_num) _ _ _ (by norm_num) (by norm_num)
+      h16,
+    nsmul_seriesRLC_transferFunction (k := 5) (by norm_num) _ _ _ (by norm_num) (by norm_num) h5,
+    nsmul_seriesRLC_transferFunction (k := 2) (by norm_num) _ _ _ (by norm_num) (by norm_num) h2]
   norm_num
   rfl
 

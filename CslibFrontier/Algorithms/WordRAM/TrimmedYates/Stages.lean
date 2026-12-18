@@ -110,6 +110,20 @@ private theorem passCode_preserves (i : Fin numRegs) :
     ¬ IsTabMod i → passCode.Preserves i :=
   tabulateDom_preserves i (passCellBody_preserves i)
 
+private theorem fits_signedEncode_yatesPass {w d B : ℕ} {c : ℤ} (hc : c.natAbs ≤ 1)
+    {coord : Fin d} {G : Finset (Fin d) → ℤ} (hG : ∀ Y, (G Y).natAbs ≤ B)
+    (hfit : Fits w (8 * B + 4)) (X : Finset (Fin d)) :
+    Fits w (Signed.encode (yatesPass c coord G X)) := by
+  have hpass : (yatesPass c coord G X).natAbs ≤ 2 * B := by
+    unfold yatesPass
+    split_ifs
+    · have hmul : (c • G (X.erase coord)).natAbs ≤ B := by
+        rw [zsmul_eq_mul, Int.natAbs_mul]
+        exact (Nat.mul_le_mul hc (hG _)).trans_eq (one_mul B)
+      exact (Int.natAbs_add_le _ _).trans ((Nat.add_le_add (hG X) hmul).trans_eq (two_mul B).symm)
+    · exact (hG X).trans (Nat.le_mul_of_pos_left B Nat.two_pos)
+  exact hfit.of_le ((Signed.encode_le_two_mul_add_one hpass).trans (by omega))
+
 private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B : ℕ}
     {coord : Fin d} {dom : List (Finset (Fin d))} {P_low : Finset (Fin d) → Prop}
     {curFn fbFn : ℕ → ℕ} {G_k : Finset (Fin d) → ℤ} (x : Data numRegs)
@@ -213,11 +227,12 @@ private theorem exec_passCode {w d domPtr free curRoot fbRoot cutoff signMode B 
             by simp only [Data.set_mem, hm₆, hu₄_mem, hu₁_mem]⟩
     · wram_exec * [hand_eq, ite_eq_right hcX]
       exact ⟨by wram_simp [yatesPass, ite_eq_right hcX], by simp only [Data.set_mem, hu₁_mem]⟩
-  obtain ⟨y, free', S', outFn, he, hysav, hyfree, hlo', hhi', hS', hyrep, hydom, hyframe⟩ :=
+  obtain ⟨y, free', S', outFn, he, hysav, hyfree, hlo', hhi', hS', hyrep, hydom, hyframe, -⟩ :=
     exec_tabulateDom (cellBody := passCellBody)
       (cellFn := fun X => Signed.encode (yatesPass c coord G_k X))
       (T_cell := 18 * d + 47) x hz ho hd hdp hdl hfree hfree_pos
       hnd hdom hdom_below ⟨hbm, hcut, hsm, hcr, hfbr⟩ hInv_congr hcell hfit_free hfit_mask
+      (fun X _ => fits_signedEncode_yatesPass (by cases signMode <;> simp [c]) hG_le hfit_val X)
   have he' : ExecWithin w passCode x y (dom.length * (32 * d + 63) + 9) :=
     he.mono (Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 9)
   exact ⟨y, free', S', outFn, he', hysav, hyfree, hlo', hhi', hS', hyrep, hydom, hyframe,

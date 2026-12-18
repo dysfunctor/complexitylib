@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Time
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
+import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
 
 /-!
 # Time classes through accepting choice strings

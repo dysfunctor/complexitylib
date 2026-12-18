@@ -91,10 +91,13 @@ do (`IsStronglyMultiplicative.isQ3`).
 * Standalone formalization after Cramer, Damgård, and Maurer (EUROCRYPT 2000) and Hirt and Maurer
   (PODC 1997); no primary-source statement numbers or page locators are verified or cited here, and
   this module does not register a cited result in `CslibFrontierResults/` (#5829).
-* Open gaps tracked in #5829: the converse `Q2` and `Q3` span-program constructions (every `Q2`
-  structure with a span program has a multiplicative one of at most twice the size, and the `Q3`
-  analogue); security against active adversaries; and joint view-and-output privacy against an
-  ideal multiplication functionality (`PerfectSemiHonestPrivate`).
+* The converse `Q2` multiplicative monotone span-program doubling construction (every `Q2`
+  structure with a span program of size `m` has a multiplicative one of size at most `2 * m`,
+  yielding an exact `Q2` characterization) is formalized in
+  `CslibFrontier.Crypto.Protocols.MPC.CDM.Multiplicative`. Open gaps tracked in #5829: the `Q3`
+  strongly multiplicative span-program construction; security against active adversaries; and joint
+  view-and-output privacy against an ideal multiplication functionality
+  (`PerfectSemiHonestPrivate`).
 * As in `CslibFrontier.Crypto.Protocols.MPC.BGW`, privacy is stated only for the restricted
   views of a rejected coalition, and the simulator is an unrestricted `ProbComp` with no PPT
   efficiency certificate (#5293).

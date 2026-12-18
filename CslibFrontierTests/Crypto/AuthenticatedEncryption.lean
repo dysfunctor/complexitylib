@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.Authenticated
+import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Concrete
 
 /-!
 # Tests for Authenticated Encryption and Chosen-Ciphertext Security
@@ -586,5 +587,64 @@ example (n : ℕ) : SymmetricCipher.IsDecryptionQueryBounded (firstBitCCAAdversa
     OracleComp.IsCostBounded.pure _ 0
   simp only [OracleComp.isCostBounded_map_iff]
   exact OracleComp.IsCostBounded.query _
+
+-- Concrete `< 1` `AEWithinQueries` `1CCA` preservation for `constForgeExtension` on
+-- `otpLinearHashCipher id` (`n = 4, r = (1, 1)`, error `1 / 8 < 1`) together with `0`-query
+-- `1CI` refutation at `εCI = 1 / 2`.
+example (adv : CCAAdversary) (hadv : AEWithinQueries 4 (1, 1) adv) :
+    Game.advantage
+        (ProbComp.eval ((SymmetricCipher.constForgeExtension
+          (otpLinearHashCipher id ComputableInPolyTime.id')).ccaOneTimeGame adv false 4))
+        (ProbComp.eval ((SymmetricCipher.constForgeExtension
+          (otpLinearHashCipher id ComputableInPolyTime.id')).ccaOneTimeGame adv true 4)) < 1 ∧
+    ¬ Game.SuccWithin
+      (fun a m => ProbComp.eval ((SymmetricCipher.constForgeExtension
+        (otpLinearHashCipher id ComputableInPolyTime.id')).ciOneTimeGame a m))
+      Game.WithinQueries (fun _ _ => 1 / 2) := by
+  have h1cca := constForgeExtension_ccaOneTime_indistinguishableWithin_queries
+    (otpLinearHashCipher id ComputableInPolyTime.id')
+    (otpLinearHashCipher_ccaOneTime_indistinguishableWithin_queries id ComputableInPolyTime.id')
+  exact ⟨(h1cca 4 (1, 1) adv hadv).trans_lt (by norm_num),
+    not_ciOneTime_succWithin_constForgeExtension
+      (otpLinearHashCipher id ComputableInPolyTime.id') (n := 4) (by norm_num)⟩
+
+-- Concrete `< 1` `1AE ⇒ 1CCA` transfer (`n = 4, qd = 3`: `2 * 3 / 2^4 = 3 / 8 < 1`) and exact
+-- `(1, 3)` linear-`Qd` sharpness check (`n = 1, tagLen = 2, qd = 3`: `3 / 4`) on
+-- `otpLinearHashCipher`.
+example (adv : CCAAdversary) (hadv : AEWithinQueries 4 (1, 3) adv) :
+    (Game.advantage
+        (ProbComp.eval
+          ((otpLinearHashCipher id ComputableInPolyTime.id').ccaOneTimeGame adv false 4))
+        (ProbComp.eval
+          ((otpLinearHashCipher id ComputableInPolyTime.id').ccaOneTimeGame adv true 4)) < 1) ∧
+    AEWithinQueries 1 (1, 3) (tagGuessCCAAdv (fun _ => 2) (fun _ => 3)) ∧
+    Game.advantage
+        (ProbComp.eval ((otpLinearHashCipher (fun _ => 2) (by fun_prop)).ccaOneTimeGame
+          (tagGuessCCAAdv (fun _ => 2) (fun _ => 3)) false 1))
+        (ProbComp.eval ((otpLinearHashCipher (fun _ => 2) (by fun_prop)).ccaOneTimeGame
+          (tagGuessCCAAdv (fun _ => 2) (fun _ => 3)) true 1)) = 3 / 4 :=
+  ⟨(otpLinearHashCipher_ccaOneTime_indistinguishableWithin_queries id ComputableInPolyTime.id'
+      4 (1, 3) adv hadv).trans_lt (by norm_num),
+   aeWithinQueries_tagGuessCCAAdv (fun _ => 2) (fun _ => 3) 1,
+   (advantage_ccaOneTimeGame_otpLinearHashCipher_tagGuess (fun _ => 2) (fun _ => 3)
+      (by fun_prop) (by norm_num : 1 ≤ 1) (by norm_num : 3 ≤ 2 ^ 2)).trans (by norm_num)⟩
+
+-- Concrete `AEWithinQueries` `1CCA` refutation at `< 1 / 2` on the zero-tag cipher
+-- `otpLinearHashCipher (fun _ => 0) _` via bitwise-negation mauling.
+example :
+    ¬ Game.IndistinguishableWithin
+      (fun adv m => ProbComp.eval
+        ((otpLinearHashCipher (fun _ => 0) (ComputableInPolyTime.const 0)).ccaOneTimeGame
+          adv false m))
+      (fun adv m => ProbComp.eval
+        ((otpLinearHashCipher (fun _ => 0) (ComputableInPolyTime.const 0)).ccaOneTimeGame
+          adv true m))
+      AEWithinQueries (fun _ _ => 1 / 2) :=
+  not_ccaOneTime_indistinguishableWithin_of_maul
+    (otpLinearHashCipher (fun _ => 0) (ComputableInPolyTime.const 0)) false (by norm_num : 1 ≤ 1)
+    (fun bit k hk ct hct => by
+      simpa [Bool.cond_false] using otpLinearHashCipher_zero_bitFlip_maul (by norm_num : 1 ≤ 1)
+        bit k hk ct hct)
+    (by norm_num)
 
 end CslibFrontierTests.Crypto.AuthenticatedEncryption

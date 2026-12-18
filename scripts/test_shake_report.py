@@ -122,6 +122,44 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("prerelease: ${{ contains(github.ref, '-rc') }}", wf)
         self.assertIn("make_latest: ${{ !contains(github.ref, '-rc') }}", wf)
 
+    def test_tag_requires_matching_toolchain_and_main_build(self) -> None:
+        wf = (ROOT / ".github/workflows/release.yml").read_text()
+        self.assertIn("!github.event.deleted", wf)
+        self.assertIn("actions: read", wf)
+        before_release = wf.split("      - name: Create GitHub Release")[0]
+        guard = before_release.split("        run: |\n")[-1]
+        # Exercise the actual release check without credentials or a network connection.
+        stub = """gh() {
+          case "$2" in
+            repos/a/b/commits/tagobj) echo abc ;;
+            "repos/a/b/commits/refs/tags/$GITHUB_REF_NAME")
+              if [[ "$LIVE" == deleted ]]; then return 1; fi
+              echo "$LIVE" ;;
+            repos/a/b/contents/lean-toolchain?ref=abc) echo "leanprover/lean4:$PIN" ;;
+            "repos/a/b/actions/workflows/lean_action_ci.yml/runs?branch=main&event=push&head_sha=abc&per_page=1")
+              echo "$RESULT" ;;
+            *) return 2 ;;
+          esac
+        }
+        """
+        stable, rc = "v4.37.0", "v4.37.0-rc2"
+        for tag, pin, result, live, ok in [
+            (stable, stable, "success", "abc", True),
+            (rc, rc, "success", "abc", True),
+            (stable, rc, "success", "abc", False),
+            (stable, stable, "failure", "abc", False),
+            (stable, stable, "", "abc", False),
+            (stable, stable, "success", "moved", False),
+            (stable, stable, "success", "deleted", False),
+        ]:
+            with self.subTest(tag=tag, pin=pin, result=result, live=live):
+                proc = subprocess.run(
+                    ["bash", "-c", stub + guard], capture_output=True, text=True,
+                    env=dict(os.environ, GITHUB_REPOSITORY="a/b", GITHUB_SHA="tagobj",
+                             GITHUB_REF_NAME=tag, PIN=pin, RESULT=result, LIVE=live),
+                )
+                self.assertEqual(proc.returncode == 0, ok, proc.stdout + proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -34,7 +34,7 @@ public section
 namespace Cslib.Complexity.STCON
 
 open Cslib.Code.JustesenFamily Cslib.Reachability.Hoza Cslib.LayeredDigraph.Subdivision
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open _root_.Turing.MultiTapeNTM.ConfigurationGraph _root_.Turing.QueryMachine.Subdivision
 
 variable {k : ℕ} {State : Type} [Fintype State]
@@ -56,8 +56,8 @@ enc_structure encJustesenSubdivisionContext : JustesenSubdivisionContext where
 theorem encJustesenSubdivisionContext_subdivision_budget
     {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ}
     {ctx : α → JustesenSubdivisionContext}
-    (hctx : ComputableInSpace ctx encIn encJustesenSubdivisionContext budget) :
-    ComputableInSpace (fun a => (ctx a).parameters.search.subdivision)
+    (hctx : ComputableInSpaceWithOutput ctx encIn encJustesenSubdivisionContext budget) :
+    ComputableInSpaceWithOutput (fun a => (ctx a).parameters.search.subdivision)
       encIn encSubdivisionSize budget := by
   space
 
@@ -121,7 +121,7 @@ abbrev encJustesenSubdivisionState : JustesenSubdivisionState ↪ List Bool :=
 /-- Entering the callback uses linear workspace in the retained context and two binary IDs. -/
 theorem justesenSubdivisionEdgeStart_inSpace :
     let enc := encProd encJustesenSubdivisionContext (encProd encNat encNat)
-    ComputableInSpace justesenSubdivisionEdgeStart enc encJustesenSubdivisionState
+    ComputableInSpaceWithOutput justesenSubdivisionEdgeStart enc encJustesenSubdivisionState
       (fun p => (enc p).length) := by
   intro enc
   have := flatCallbackStart_inSpace encJustesenSubdivisionContext encLayeredCallback
@@ -137,13 +137,13 @@ noncomputable def justesenWeightedSubdivisionCallback (ntm : MultiTapeNTM k Bool
 theorem justesenWeightedSubdivisionCallback_parts_inSpace (ntm : MultiTapeNTM k Bool State) :
     let M := justesenWeightedSubdivisionCallback ntm
     let enc := encJustesenSubdivisionState
-    ComputableInSpace M.query enc encNat (fun s => (enc s).length) ∧
-    ComputableInSpace M.next (QueryMachine.encStateRead enc) enc
+    ComputableInSpaceWithOutput M.query enc encNat (fun s => (enc s).length) ∧
+    ComputableInSpaceWithOutput M.next (QueryMachine.encStateRead enc) enc
       (fun p => (QueryMachine.encStateRead enc p).length) ∧
-    ComputableInSpace M.halted enc encBool (fun s => (enc s).length) ∧
-    ComputableInSpace M.emit (QueryMachine.encStateRead enc) encBits
+    ComputableInSpaceWithOutput M.halted enc encBool (fun s => (enc s).length) ∧
+    ComputableInSpaceWithOutput M.emit (QueryMachine.encStateRead enc) encBits
       (fun p => (QueryMachine.encStateRead enc p).length) ∧
-    ComputableInSpace M.finish enc encBits (fun s => (enc s).length) := by
+    ComputableInSpaceWithOutput M.finish enc encBits (fun s => (enc s).length) := by
   let : Inhabited JustesenSubdivisionContext :=
     ⟨⟨seedSearchParameters ⟨0, 0, 0, 0⟩, ⟨0, 0, []⟩, 0⟩⟩
   let enc := encJustesenSubdivisionContext
@@ -249,7 +249,8 @@ theorem configurationJustesenSubdivisionContext_inSpace
     (ntm : MultiTapeNTM k Bool State) (c : ℕ) {α : Type} {enc : α ↪ List Bool} {rank : α → ℕ}
     (hrank : ComputableInLogSpace rank enc encNat)
     (hvalid : ∀ a, rank a < (configurationSeedSearchParameters ntm c (enc a)).search.seedLimit) :
-    ComputableInSpace (fun a => configurationJustesenSubdivisionContext ntm c (enc a) (rank a))
+    ComputableInSpaceWithOutput
+      (fun a => configurationJustesenSubdivisionContext ntm c (enc a) (rank a))
       enc encJustesenSubdivisionContext (fun a => Nat.log2 (enc a).length) := by
   have hword : ComputableInLogSpace (fun a => enc a) enc encBits := .of_eq fun _ => rfl
   obtain ⟨D, hlen⟩ := length_configurationJustesenSubdivisionContext_le_log ntm c

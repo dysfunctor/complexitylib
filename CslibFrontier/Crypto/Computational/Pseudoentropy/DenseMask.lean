@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Basic
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Masking
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Notation
+public import CslibFrontier.Crypto.Computational.Pseudoentropy.SequenceLearner
+import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Selection
-import CslibFrontier.Crypto.Computational.Pseudoentropy.SequenceLearner
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -31,6 +30,8 @@ Neither the program nor its parameters are chosen separately at each input lengt
 
 ## Main results
 
+* `SamplablePair.exists_softMask_of_failProbability_gt`: pointwise soft-mask contrapositive at a
+  fixed security parameter.
 * `HasGapWithAdvice.eventually_exists_indexed_mask`: one threshold for all tests in an efficient
   family.
 * `HasGapWithAdvice.eventually_exists_mask`: specialize to a single sequence test.
@@ -53,6 +54,101 @@ public section
 namespace Cslib.Crypto.Pseudoentropy.SamplablePair
 
 open ProbComp Probability Probability.PMF BitString Boosting Filter Turing.MultiTapeTM
+
+/-- Pointwise sequence-boosting soft-mask contrapositive: at a fixed parameter `n`, under
+observation-length bound `hwidth` and candidate realization `hrealize` linking
+`SequenceLearner.candidates` to `test`, if `SequenceLearner.predict` exceeds the explicit failure
+budget `params.delta / 2 - 1 / params.predictionInverseTolerance + failureBound params inverseGap`,
+then there exists a `δ`-dense soft mask over `pair.latentSample n` with explicit dyadic floor
+and distinguishing advantage strictly below `dyadicSize count / inverseGap` against `test`. -/
+theorem exists_softMask_of_failProbability_gt (pair : SamplablePair)
+    {n count c d width numerator densityBound inverseGap : ℕ}
+    {evaluate : List Bool → List Bool → Bool} {baseWord : List Bool}
+    {test : List (List Bool × Bool) → ProbComp Bool}
+    (hnum : 0 < numerator) (hnumBound : numerator ≤ dyadicSize densityBound)
+    (hgap : 0 < inverseGap)
+    (hwidth : ∀ value ∈ (pair.joint n).support, (pair.encode n value.1).length ≤ width)
+    (hrealize : ∀ state (value : pair.Observation n × Bool), value ∈ (pair.joint n).support →
+      ProbComp.eval ((fun code => evaluate code (pair.encode n value.1)) <$>
+        SequenceLearner.candidates (signedPredict evaluate)
+          ((fun x => (pair.encode n x.1, x.2)) <$> pair.latentSample n)
+          baseWord count c d width
+          (SequenceLearner.parameters n numerator densityBound inverseGap
+            (SavedPrediction.codeBound baseWord.length count c d width + 1)) state) =
+        ProbComp.eval (maskedSequencePredictor (pair.latentSample n)
+          (fun value => pair.encode n value.1) Prod.snd
+          (fun value => SequenceLearner.mask (signedPredict evaluate)
+            (SequenceLearner.parameters n numerator densityBound inverseGap
+              (SavedPrediction.codeBound baseWord.length count c d width + 1)) state
+            (pair.encode n value.1, value.2))
+          count test (pair.encode n value.1)))
+    (hgt :
+      let params := SequenceLearner.parameters n numerator densityBound inverseGap
+        (SavedPrediction.codeBound baseWord.length count c d width + 1)
+      params.delta / 2 - 1 / (params.predictionInverseTolerance : ℝ) +
+        (SequenceLearner.failureBound params inverseGap : ℝ) <
+        (ProbComp.eval (predictionExperiment (pair.latentSample n)
+          (fun value => pair.encode n value.1) Prod.snd
+          (SequenceLearner.predict evaluate
+            ((fun x => (pair.encode n x.1, x.2)) <$> pair.latentSample n)
+            baseWord count c d width inverseGap params)) false).toReal) :
+    ∃ mask : pair.Observation n × Bool → ProbComp Bool,
+      (numerator : ℝ) / dyadicSize densityBound ≤ Pr[pair.latentSample n >>= mask] ∧
+      (∀ value, 0 < Pr[mask value] →
+        1 / (dyadicSize (2 * inverseGap * dyadicSize densityBound) : ℝ) ≤
+          Pr[mask value]) ∧
+      (Game.advantage
+        (ProbComp.eval (OracleComp.replicate count (pair.sample n) >>= test))
+        (ProbComp.eval (OracleComp.replicate count (maskedSample (pair.latentSample n)
+          (fun value => pair.encode n value.1) Prod.snd mask) >>= test)) : ℝ) <
+        (dyadicSize count : ℝ) / inverseGap := by
+  classical
+  let := Fintype.ofFinite (pair.Observation n)
+  let params := SequenceLearner.parameters n numerator densityBound inverseGap
+    (SavedPrediction.codeBound baseWord.length count c d width + 1)
+  have hvalid : params.Valid := ⟨hnum, hnumBound⟩
+  let source : ProbComp (List Bool × Bool) :=
+    (fun x : pair.Observation n × Bool => (pair.encode n x.1, x.2)) <$> pair.latentSample n
+  have hsourceEq : ProbComp.eval source = ProbComp.eval (pair.sample n) := by
+    simp only [source, ProbComp.eval_map, pair.eval_latentSample, pair.eval_sample]
+  by_contra hnone
+  have hdistinguish (state : State)
+      (hdense : params.delta ≤ density (pair.joint n) params.rate
+        (fun value => state.margin (fun code value =>
+          signedPredict evaluate code (pair.encode n value.1)) Prod.snd value -
+            state.threshold)) :
+      (dyadicSize count : ℝ) / inverseGap ≤
+        |Pr[OracleComp.replicate count source >>= test] -
+          Pr[OracleComp.replicate count (maskedSample (pair.latentSample n)
+            (fun value => pair.encode n value.1) Prod.snd (fun value =>
+              SequenceLearner.mask (signedPredict evaluate) params state
+                (pair.encode n value.1, value.2))) >>= test]| := by
+    let mask : pair.Observation n × Bool → ProbComp Bool := fun value =>
+      SequenceLearner.mask (signedPredict evaluate) params state
+        (pair.encode n value.1, value.2)
+    have hmass (value) (hpos : 0 < Pr[mask value]) :
+        1 / (dyadicSize (2 * inverseGap * dyadicSize densityBound) : ℝ) ≤ Pr[mask value] :=
+      inv_dyadicSize_le_eval_sampleDyadicCoin params.rateBound _ hpos
+    have hdense' : (numerator : ℝ) / dyadicSize densityBound ≤
+        Pr[pair.latentSample n >>= mask] := by
+      change params.delta ≤ _
+      simpa only [mask, SequenceLearner.mask, ProbComp.eval_bind, pair.eval_latentSample,
+        Boosting.sampleWeight_density, Parameters.rate, Parameters.inverseRate, Nat.cast_one,
+        one_div, State.margin, State.votes] using hdense
+    have hle := le_of_not_gt fun hlt => hnone ⟨mask, hdense', hmass, hlt⟩
+    simpa only [Game.coe_advantage, Game.coe_succProbability, ProbComp.eval_bind,
+      ProbComp.eval_replicate_congr hsourceEq count] using hle
+  have hprediction := SequenceLearner.predict_error (pair.latentSample n)
+    (fun value => pair.encode n value.1) Prod.snd evaluate baseWord
+    count c d width inverseGap params test hvalid hgap
+    (SequenceLearner.parameters_gamma_le _ _ _ _ _ hvalid hgap)
+    (by simpa only [pair.eval_latentSample] using hwidth) le_rfl
+    (fun state value hvalue => hrealize state value
+      (by simpa only [pair.eval_latentSample] using hvalue))
+    (by simpa only [source, pair.eval_latentSample] using hdistinguish)
+  simp only [predictionExperiment, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
+    at hprediction hgt
+  exact (not_lt_of_ge hprediction) hgt
 
 /-- All advised tests in a uniformly efficient polynomial-size family eventually admit dense soft
 masks with small distinguishing gap whenever their density is valid. The common eventual threshold
@@ -87,25 +183,12 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
           (ProbComp.eval (OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
             (fun value => pair.encode n value.1) Prod.snd mask) >>= test (n, advice n) i)) : ℝ) <
               (dyadicSize (count n) : ℝ) / inverseGap n := by
-  classical
   let source : ℕ → ProbComp (List Bool × Bool) := fun n => (fun value : pair.Observation n × Bool =>
     (pair.encode n value.1, value.2)) <$> pair.latentSample n
   have hsource : IsPPTOn encUnary (encProd encBits encBool) source :=
     pair.efficient.congr fun n => by
       simp only [source, pair.eval_sample, ProbComp.eval_map, pair.eval_latentSample]
-  obtain ⟨sizeCoeff, sizeDegree, hsize⟩ := hsource.length_le
-  let width := fun n => sizeCoeff * (n + 1) ^ sizeDegree
-  have hwidth : ComputableInPolyTime width encUnary encUnary := by polytime [width]
-  have hsize' (n : ℕ) (value : pair.Observation n × Bool)
-      (hvalue : value ∈ (pair.joint n).support) : (pair.encode n value.1).length ≤ width n := by
-    have h := hsize n (pair.encode n value.1, value.2)
-      (by simpa only [source, ProbComp.eval_map, pair.eval_latentSample] using
-        (PMF.mem_support_map_iff _ _ _).mpr ⟨value, hvalue, rfl⟩)
-    simp only [length_encProd, encBits_apply,
-      encBool_apply, List.length_singleton,
-      encUnary_apply, List.length_replicate] at h
-    dsimp only [width]
-    lia
+  obtain ⟨width, hwidth, hwidthBound⟩ := pair.exists_observationBound
   obtain ⟨c, d, evaluate, hevaluate, hrealize⟩ :=
     SequenceLearner.exists_evaluator
       (test := fun input : (ℕ × List Bool) × ℕ => test input.1 input.2) htest
@@ -146,53 +229,6 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
   filter_upwards [hsmall, hhard] with n hsmall hhard
   intro i hi hnum hnumBound hthreshold
   specialize hhard i hi
-  let := Fintype.ofFinite (pair.Observation n)
-  have hvalid : (params (n, advice n) i).Valid := ⟨hnum, hnumBound⟩
-  by_contra hnone
-  have hdistinguish (state : State)
-      (hdense : (params (n, advice n) i).delta ≤
-        density (pair.joint n) (params (n, advice n) i).rate
-          (fun value => state.margin (fun code value =>
-            signedPredict evaluate code (pair.encode n value.1)) Prod.snd value -
-              state.threshold)) :
-      (dyadicSize (count n) : ℝ) / inverseGap n ≤
-        (Game.advantage
-          (ProbComp.eval (OracleComp.replicate (count n) (source n) >>= test (n, advice n) i))
-          (ProbComp.eval (OracleComp.replicate (count n) (maskedSample (pair.latentSample n)
-            (fun value => pair.encode n value.1) Prod.snd (fun value =>
-              SequenceLearner.mask (signedPredict evaluate) (params (n, advice n) i) state
-                (pair.encode n value.1, value.2))) >>= test (n, advice n) i)) : ℝ) := by
-    let mask := fun value : pair.Observation n × Bool =>
-      SequenceLearner.mask (signedPredict evaluate) (params (n, advice n) i) state
-        (pair.encode n value.1, value.2)
-    have hmass (value) (hpositive : 0 < Pr[mask value]) :
-        1 / (dyadicSize (2 * inverseGap n * dyadicSize (densityBound n)) : ℝ) ≤
-          Pr[mask value] :=
-      inv_dyadicSize_le_eval_sampleDyadicCoin (params (n, advice n) i).rateBound _ hpositive
-    have hdense' : (numerator n i : ℝ) / dyadicSize (densityBound n) ≤
-        Pr[pair.latentSample n >>= mask] := by
-      change (params (n, advice n) i).delta ≤ _
-      rw [ProbComp.eval_bind, pair.eval_latentSample, bind_apply_toReal]
-      simpa only [mask, SequenceLearner.mask_probability, density, State.margin, State.votes]
-        using hdense
-    have hsourceEq : ProbComp.eval (source n) = ProbComp.eval (pair.sample n) := by
-      simp only [source, ProbComp.eval_map, pair.eval_latentSample, pair.eval_sample]
-    refine le_of_not_gt fun hgap => hnone ⟨mask, hdense', hmass, ?_⟩
-    simpa only [ProbComp.eval_bind,
-      ProbComp.eval_replicate_congr hsourceEq (count n)] using hgap
-  have hprediction := SequenceLearner.predict_error (pair.latentSample n)
-    (fun value => pair.encode n value.1) Prod.snd evaluate (base ((n, advice n), i))
-    (count n) c d (width n) (inverseGap n) (params (n, advice n) i) (test (n, advice n) i)
-    hvalid (hgap n)
-    (SequenceLearner.parameters_gamma_le _ _ _ _ _ hvalid (hgap n))
-    (by simpa only [pair.eval_latentSample] using hsize' n)
-    le_rfl
-    (fun state value hvalue => hrealize ((n, advice n), i) (pair.latentSample n)
-      (fun value => pair.encode n value.1) Prod.snd (count n) (width n)
-      (params (n, advice n) i) state (pair.encode n value.1)
-      (hsize' n value (by simpa only [pair.eval_latentSample] using hvalue)))
-    (by simpa only [source, pair.eval_latentSample, Game.coe_advantage, Game.coe_succProbability]
-      using hdistinguish)
   have hlaw : ProbComp.eval (predictionGame pair.sample (fun n => adversary (n, advice n) i) n) =
       ProbComp.eval (do
         let value ← pair.latentSample n
@@ -202,18 +238,32 @@ theorem HasGapWithAdvice.eventually_exists_indexed_mask {pair : SamplablePair} {
       pair.eval_latentSample]
     rfl
   rw [hlaw] at hhard
-  change (PMF.conditionalEntropy (pair.joint n) + gap n) / 2 ≤ _ +
-    1 / ↑(4 * (params (n, advice n) i).predictionInverseTolerance) at hhard
-  change (params (n, advice n) i).delta ≤ _ at hthreshold
-  change _ ≤ (params (n, advice n) i).delta / 2 -
-    1 / ((params (n, advice n) i).predictionInverseTolerance : ℝ) +
-    (SequenceLearner.failureBound (params (n, advice n) i) (inverseGap n) : ℝ) at hprediction
-  change (SequenceLearner.failureBound (params (n, advice n) i) (inverseGap n) : ℝ) ≤
-    1 / (2 * ((params (n, advice n) i).predictionInverseTolerance : ℝ)) at hsmall
-  simp only [Nat.cast_mul, Nat.cast_ofNat, one_div, mul_inv_rev] at hhard hprediction hsmall
-  have hinv_pos : (0 : ℝ) < ((params (n, advice n) i).predictionInverseTolerance : ℝ)⁻¹ :=
-    inv_pos.mpr (Nat.cast_pos.mpr (params (n, advice n) i).predictionInverseTolerance_pos)
-  linarith
+  have hgt :
+      (params (n, advice n) i).delta / 2 -
+          1 / ((params (n, advice n) i).predictionInverseTolerance : ℝ) +
+          (SequenceLearner.failureBound (params (n, advice n) i) (inverseGap n) : ℝ) <
+        (ProbComp.eval (predictionExperiment (pair.latentSample n)
+          (fun value => pair.encode n value.1) Prod.snd
+          (adversary (n, advice n) i)) false).toReal := by
+    change (PMF.conditionalEntropy (pair.joint n) + gap n) / 2 ≤ _ +
+      1 / ↑(4 * (params (n, advice n) i).predictionInverseTolerance) at hhard
+    change (params (n, advice n) i).delta ≤ _ at hthreshold
+    change (SequenceLearner.failureBound (params (n, advice n) i) (inverseGap n) : ℝ) ≤
+      1 / (2 * ((params (n, advice n) i).predictionInverseTolerance : ℝ)) at hsmall
+    simp only [Nat.cast_mul, Nat.cast_ofNat, one_div, mul_inv_rev, predictionExperiment,
+      ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.map, Function.comp_def]
+      at hhard hsmall ⊢
+    have hinv_pos : (0 : ℝ) < ((params (n, advice n) i).predictionInverseTolerance : ℝ)⁻¹ :=
+      inv_pos.mpr (Nat.cast_pos.mpr (params (n, advice n) i).predictionInverseTolerance_pos)
+    linarith
+  have hwidth_n : ∀ value ∈ (pair.joint n).support, (pair.encode n value.1).length ≤ width n :=
+    fun value hvalue =>
+      hwidthBound n value.1 ((PMF.mem_support_map_iff _ _ _).mpr ⟨value, hvalue, rfl⟩)
+  exact pair.exists_softMask_of_failProbability_gt hnum hnumBound (hgap n) hwidth_n
+    (fun state value hvalue => hrealize ((n, advice n), i) (pair.latentSample n)
+      (fun value => pair.encode n value.1) Prod.snd (count n) (width n)
+      (params (n, advice n) i) state (pair.encode n value.1) (hwidth_n value hvalue))
+    hgt
 
 /-- Every advised sequence test eventually admits a dense soft mask with small distinguishing gap.
 The mask may depend on the test, advice and parameter; its positive probabilities are uniformly

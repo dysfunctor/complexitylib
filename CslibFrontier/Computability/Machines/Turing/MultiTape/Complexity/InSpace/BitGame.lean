@@ -22,13 +22,15 @@ A game of single-bit moves is given by three tests on the list of moves played s
 first: whether the play has ended (`L`), the value of an ended play (`V`), and whether the
 existential player moves next (`P`). Its value (`Cslib.Complexity.BitGame.value`) is evaluated
 depth first, as a recursion with readable waiting frames
-(`Turing.MultiTapeTM.ComputableInSpace.recWithRuns`). A waiting frame is the move whose value it
+(`Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWithRuns`). A waiting frame is the move whose
+value it
 waits for, so the waiting frames are the position. A returned value that decides the position is
 its value; otherwise the second move is tried.
 
 When every play ends within `m` moves, the recursion has depth `m`. So a multi-tape machine
 evaluates the game within space linear in `m` and in the space of the tests, and logarithmic in the
-length of the instance (`Turing.MultiTapeTM.ComputableInSpace.bitGame_value`). The bound `m` need
+length of the instance (`Turing.MultiTapeTM.ComputableInSpaceWithOutput.bitGame_value`). The bound
+`m` need
 not be computable. This is the evaluation behind the inclusion of alternating time in deterministic
 space [Chandra, Kozen and Stockmeyer, Section 3][ChandraKozenStockmeyer1981]
 [Sipser, Theorem 10.21][Sipser2013]. `Cslib.Complexity.GameTree` evaluates the numerical game
@@ -42,7 +44,7 @@ trees of interactive proofs instead, to a fixed depth.
 
 * `Cslib.Complexity.BitGame.value_eq_of_le`: more fuel does not change the value once every play
   has ended.
-* `Turing.MultiTapeTM.ComputableInSpace.bitGame_value`: a game is evaluated within space
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.bitGame_value`: a game is evaluated within space
   linear in the length of the plays and the space of the tests, and logarithmic in that of the
   instance.
 
@@ -85,7 +87,7 @@ theorem value_eq_of_le {r r' : ℕ} (hr : r ≤ r') (u : List Bool)
 
 end Cslib.Complexity.BitGame
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 open Cslib.Complexity BigOLe
 
@@ -155,10 +157,10 @@ private theorem encGame_eq_encGameReg (r : ((Bool × Option Bool) × List Bool) 
     encGameStackFields, encGameFrame_apply, encGameFrameFields, encProd_apply]
 
 private theorem gameBodyStruct_inSpace {L V P : α × List Bool → Bool} {SL SV SP : α × List Bool → ℕ}
-    (hL : ComputableInSpace L (encProd encIn encBits) encBool SL)
-    (hV : ComputableInSpace V (encProd encIn encBits) encBool SV)
-    (hP : ComputableInSpace P (encProd encIn encBits) encBool SP) :
-    ComputableInSpace (gameBodyStruct L V P) (encProd encGameReg encIn)
+    (hL : ComputableInSpaceWithOutput L (encProd encIn encBits) encBool SL)
+    (hV : ComputableInSpaceWithOutput V (encProd encIn encBits) encBool SV)
+    (hP : ComputableInSpaceWithOutput P (encProd encIn encBits) encBool SP) :
+    ComputableInSpaceWithOutput (gameBodyStruct L V P) (encProd encGameReg encIn)
       (encProd (encSum (encProd encBool encBool) encBool) encUnit) fun p =>
         (encGameReg p.1).length + Nat.log2 (encIn p.2).length + (SL (p.2, p.1.stack.moves) +
           SV (p.2, p.1.stack.moves) + SP (p.2, p.1.stack.moves)) := by
@@ -174,9 +176,9 @@ private theorem gameBodyStruct_inSpace {L V P : α × List Bool → Bool} {SL SV
       (encGameStack_moves_logSpace.comp'
         (encGameReg_stack_logSpace.comp' (.fst encGameReg encIn))))
   have htest {Q : α × List Bool → Bool} {SQ : α × List Bool → ℕ}
-      (hQ : ComputableInSpace Q (encProd encIn encBits) encBool SQ)
+      (hQ : ComputableInSpaceWithOutput Q (encProd encIn encBits) encBool SQ)
       (hle : ∀ q, SQ q ≤ SL q + SV q + SP q) :
-      ComputableInSpace (fun p : GameReg × α => Q (p.2, p.1.stack.moves))
+      ComputableInSpaceWithOutput (fun p : GameReg × α => Q (p.2, p.1.stack.moves))
         (encProd encGameReg encIn) encBool Bs :=
     (hQ.comp_logSpace hpos).weaken (.add (.of_le fun p => by
       have := hle (p.2, p.1.stack.moves)
@@ -190,16 +192,16 @@ private theorem gameBodyStruct_inSpace {L V P : α × List Bool → Bool} {SL SV
   have hPx := htest hP fun q => by omega
   have _ := budget_finite (encC := encBool)
     (fun (move, ret, player) => (move == false) && (ret != player))
-    (by space : ComputableInSpace (fun p : GameReg × α =>
+    (by space : ComputableInSpaceWithOutput (fun p : GameReg × α =>
       (p.1.stack.frame.move, p.1.stack.frame.ret.getD false, P (p.2, p.1.stack.moves)))
       (encProd encGameReg encIn) (encProd encBool (encProd encBool encBool)) Bs)
   space [gameBodyStruct]
 
 private theorem gameBody_inSpace {L V P : α × List Bool → Bool} {SL SV SP : α × List Bool → ℕ}
-    (hL : ComputableInSpace L (encProd encIn encBits) encBool SL)
-    (hV : ComputableInSpace V (encProd encIn encBits) encBool SV)
-    (hP : ComputableInSpace P (encProd encIn encBits) encBool SP) :
-    ComputableInSpace (gameBody L V P) (encProd encGame encIn)
+    (hL : ComputableInSpaceWithOutput L (encProd encIn encBits) encBool SL)
+    (hV : ComputableInSpaceWithOutput V (encProd encIn encBits) encBool SV)
+    (hP : ComputableInSpaceWithOutput P (encProd encIn encBits) encBool SP) :
+    ComputableInSpaceWithOutput (gameBody L V P) (encProd encGame encIn)
       (encProd (encSum (encProd encBool encBool) encBool) encUnit) fun p =>
         (encGame p.1).length + Nat.log2 (encIn p.2).length +
           (SL (p.2, (gameRegOfTuple p.1).stack.moves) +
@@ -209,7 +211,7 @@ private theorem gameBody_inSpace {L V P : α × List Bool → Bool} {SL SV SP : 
       encProd encGame encIn p = encProd encGameReg encIn (gameRegOfTuple p.1, p.2) := by
     rw [encProd_apply, encGame_eq_encGameReg]
     rfl
-  have h := ComputableInSpace.of_encIn_eq (encIn' := encProd encGame encIn)
+  have h := ComputableInSpaceWithOutput.of_encIn_eq (encIn' := encProd encGame encIn)
     (fun p => (gameRegOfTuple p.1, p.2)) (gameBodyStruct_inSpace hL hV hP) henc
   exact h.mono_le fun p => by
     rw [encGame_eq_encGameReg]
@@ -220,12 +222,12 @@ the leaves and the player `P` of the positions are computable within the space `
 move lists of at most `m x` moves, then the value of the game is computable within the space
 `O(log |x| + m x + Q x)`. The bound `m x` need not be computable. -/
 theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List Bool → ℕ}
-    (hL : ComputableInSpace L (encProd encIn encBits) encBool SL)
-    (hV : ComputableInSpace V (encProd encIn encBits) encBool SV)
-    (hP : ComputableInSpace P (encProd encIn encBits) encBool SP) {m Q : α → ℕ}
+    (hL : ComputableInSpaceWithOutput L (encProd encIn encBits) encBool SL)
+    (hV : ComputableInSpaceWithOutput V (encProd encIn encBits) encBool SV)
+    (hP : ComputableInSpaceWithOutput P (encProd encIn encBits) encBool SP) {m Q : α → ℕ}
     (hleaf : ∀ x u, u.length = m x → L (x, u) = true)
     (hspace : ∀ x u, u.length ≤ m x → SL (x, u) + SV (x, u) + SP (x, u) ≤ Q x) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun x => BitGame.value (fun u => L (x, u)) (fun u => V (x, u)) (fun u => P (x, u))
         (m x) [])
       encIn encBool fun x => Nat.log2 (encIn x).length + m x + Q x := by
@@ -281,4 +283,4 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
   dsimp only
   omega
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

@@ -183,15 +183,15 @@ private theorem exists_bisection_step {V_fin : Type}
 with embedded leaves `leaf : Fin m ↪ V_fin`. Every closed set (`edgeCut = ∅`) takes either at most
 `slack + e_defic` or at least `m - (slack + e_defic)` leaves; at the bisection step `t` where
 `lay.initial t` contains `m / 2` leaves, `lay.initial t \ W` cannot have intermediate size, forcing
-component `W` to contain at least `m - (slack + e_defic)` leaves and bounding `cycleRankOn W`. -/
+component `W` to contain at least `m - (slack + e_defic)` leaves, bounding `connectedRankOn W`. -/
 private theorem finite_bisection_supply_demand {V_fin E_fin : Type}
-    [Finite E_fin]
+    [Finite V_fin] [Finite E_fin]
     (G : Multigraph V_fin E_fin) (lay : Layout V_fin)
     {A η C_lay : ℝ} (hAη : 0 ≤ A + η)
     (hlay : ∀ t (ht : t < Nat.card V_fin),
       G.frontier lay t ⊆ G.touching (G.component (lay.symm ⟨t, ht⟩)) ∧
       ((G.frontier lay t).ncard : ℝ) ≤
-        (A + η) * G.cycleRankOn (G.component (lay.symm ⟨t, ht⟩)) + η * Nat.card V_fin + C_lay)
+        (A + η) * G.connectedRankOn (G.component (lay.symm ⟨t, ht⟩)) + η * Nat.card V_fin + C_lay)
     {m s : ℕ} {w_r : ℝ} (hm : 1 ≤ m) (hw : 0 < w_r) (leaf : Fin m ↪ V_fin)
     {M_pol : Matrix (Fin m) (Fin m) (ZMod 2)} {e_defic c_edge slack : ℝ}
     (hc_edge : 0 < c_edge)
@@ -199,7 +199,7 @@ private theorem finite_bisection_supply_demand {V_fin E_fin : Type}
     (hcr_le : ∀ P : Set V_fin,
       (M_pol.cutRank {j | leaf j ∈ P} : ℝ) ≤ c_edge * (G.edgeCut P).ncard + slack)
     (hρ_comp : ∀ Comp : Set V_fin, G.edgeCut Comp = ∅ → Comp.ncard ≤ (G.touching Comp).ncard + 1 →
-      w_r * (G.cycleRankOn Comp : ℝ) + ({j : Fin m | leaf j ∈ Comp}.ncard : ℝ) ≤
+      w_r * (G.connectedRankOn Comp : ℝ) + ({j : Fin m | leaf j ∈ Comp}.ncard : ℝ) ≤
         w_r * ((s : ℝ) + 1))
     (hsmall_slack : 4 * (slack + e_defic) + 4 ≤ (m : ℝ)) :
     w_r * ((m : ℝ) / 2 - 1 - (slack + e_defic)) ≤
@@ -239,7 +239,7 @@ private theorem finite_bisection_supply_demand {V_fin E_fin : Type}
     rcases hclosed_dich Bset hB_cut with hBs | hBl <;>
       cast_linarith [(ncard_le_ncard hB_sub (toFinite _)).trans_eq hXt,
         hXt ▸ (ncard_le_ncard hinit_sub (toFinite _)).trans (ncard_union_le _ _)]
-  have hw_ρ_le : w_r * (G.cycleRankOn W : ℝ) ≤ w_r * ((s : ℝ) + 1) - m + (slack + e_defic) := by
+  have hw_ρ_le : w_r * (G.connectedRankOn W : ℝ) ≤ w_r * ((s : ℝ) + 1) - m + (slack + e_defic) := by
     linarith [hρ_comp W hW_cut (G.ncard_component_le_ncard_touching_add_one _)]
   have hw_front_le : w_r * ((G.frontier lay t).ncard : ℝ) ≤
       (A + η) * (w_r * ((s : ℝ) + 1) - m + (slack + e_defic)) +
@@ -328,7 +328,7 @@ private theorem eventually_compiledQuantumNet_contradiction {d : ℕ} {A : ℝ} 
           c_edge * (net.G.edgeCut P).ncard + (γ_coeff * n + c_slack)) →
       (∀ Comp : Set net.V, net.G.edgeCut Comp = ∅ →
         Comp.ncard ≤ (net.G.touching Comp).ncard + 1 →
-        w_nat * net.G.cycleRankOn Comp + {j | leaf j ∈ Comp}.ncard ≤
+        w_nat * net.G.connectedRankOn Comp + {j | leaf j ∈ Comp}.ncard ≤
           w_nat * (twoQubitCount C + 1)) →
       False := by
   set w_r : ℝ := (w_nat : ℝ)
@@ -356,10 +356,10 @@ private theorem eventually_compiledQuantumNet_contradiction {d : ℕ} {A : ℝ} 
     hsize_orig.trans (mul_le_mul_of_nonneg_right
       (by linarith [min_le_left ε (w_r / (2 * c_edge * A))]) (Nat.cast_nonneg n))
   have hρ_r (Comp : Set net.V) (hcut : net.G.edgeCut Comp = ∅)
-      (hconn : Comp.ncard ≤ (net.G.touching Comp).ncard + 1) :
-      w_r * (net.G.cycleRankOn Comp : ℝ) + ({j | leaf j ∈ Comp}.ncard : ℝ) ≤
+      (hcard : Comp.ncard ≤ (net.G.touching Comp).ncard + 1) :
+      w_r * (net.G.connectedRankOn Comp : ℝ) + ({j | leaf j ∈ Comp}.ncard : ℝ) ≤
         w_r * ((twoQubitCount C : ℝ) + 1) := by
-    dsimp only [w_r]; exact_mod_cast hρ_comp Comp hcut hconn
+    dsimp only [w_r]; exact_mod_cast hρ_comp Comp hcut hcard
   obtain ⟨lay, hlay⟩ := hC_lay net.V net.E net.G net.loopless net.maxDeg
   have hn_nn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
   have hm_pos : 1 ≤ m_fn n := mod_cast
@@ -411,7 +411,7 @@ private theorem eventually_hardMatrix_contradiction {d : ℕ} {A : ℝ} (hA : 0 
           c_edge * (net.G.edgeCut P).ncard + (γ_coeff * n + c_slack)) →
       (∀ Comp : Set net.V, net.G.edgeCut Comp = ∅ →
         Comp.ncard ≤ (net.G.touching Comp).ncard + 1 →
-        net.G.cycleRankOn Comp + {j | leaf j ∈ Comp}.ncard ≤ twoQubitCount C + 1) →
+        net.G.connectedRankOn Comp + {j | leaf j ∈ Comp}.ncard ≤ twoQubitCount C + 1) →
       False := by
   have hev := eventually_compiledQuantumNet_contradiction hA hlayout (w_nat := 1)
     (c_slack := c_slack) le_rfl (c_edge := c_edge) (ε := ε) (γ_coeff := γ_coeff)
@@ -424,10 +424,10 @@ private theorem eventually_hardMatrix_contradiction {d : ℕ} {A : ℝ} (hA : 0 
   filter_upwards [hev] with n ⟨hn24, hcontra⟩
   exact ⟨hn24, fun net leaf hsize hcr hρ =>
     hcontra net leaf (by simpa only [Nat.cast_one] using hsize) hcr
-      fun Comp hcut hconn => by simpa only [one_mul] using hρ Comp hcut hconn⟩
+      fun Comp hcut hcard => by simpa only [one_mul] using hρ Comp hcut hcard⟩
 
 /-- Shared exponential-decay driver on `hardMatrix n`: converts a single-cut inequality
-`val_sq * 2 ^ cutRank ≤ 4 * 2 ^ (c_edge * edgeCut)` and component cycle-rank bound into
+`val_sq * 2 ^ cutRank ≤ 4 * 2 ^ (c_edge * edgeCut)` and a bound on `connectedRankOn` into
 `val_sq ≤ 2 ^ (-γ_sq * n)` below `(1 + 1 / (2 * c_edge * A) - ε) * n` two-qubit gates. -/
 private theorem eventually_hardMatrix_sq_le_of_layoutBound {d : ℕ}
     {A : ℝ} (hA : 0 < A) (hlayout : LayoutBound d A) {c_edge ε : ℝ}
@@ -441,7 +441,7 @@ private theorem eventually_hardMatrix_sq_le_of_layoutBound {d : ℕ}
             4 * (2 : ℝ) ^ (c_edge * ((net.G.edgeCut P).ncard : ℝ))) →
         (∀ Comp : Set net.V, net.G.edgeCut Comp = ∅ →
           Comp.ncard ≤ (net.G.touching Comp).ncard + 1 →
-          net.G.cycleRankOn Comp + {i | leaf i ∈ Comp}.ncard ≤ twoQubitCount C + 1) →
+          net.G.connectedRankOn Comp + {i | leaf i ∈ Comp}.ncard ≤ twoQubitCount C + 1) →
         val_sq ≤ (2 : ℝ) ^ (-γ_sq * n) := by
   set ε₀ := min ε (1 / (2 * c_edge * A))
   have hε₀ : 0 < ε₀ := lt_min hε (by positivity)
@@ -496,7 +496,7 @@ theorem eventually_abs_quantumCorrelation_hardForm_le_of_layoutBound {d : ℕ} (
     (fun P => by
       rw [Real.rpow_mul two_pos.le, show (2 : ℝ) ^ (2 : ℝ) = 4 by norm_num, Real.rpow_natCast]
       exact net.sq_quantumCorrelation_mul_le x₀ (hardMatrix n) P)
-    net.cycleRank_leafIn_le
+    net.connectedRankOn_leafIn_le
   have hrhs_sq : (2 : ℝ) ^ (-γ_sq * n) = ((2 : ℝ) ^ (-(γ_sq / 2) * n)) ^ 2 := by real_log
   exact (sq_le_sq.mp (hsq.trans_eq hrhs_sq)).trans_eq (abs_of_pos (by positivity))
 
@@ -641,7 +641,7 @@ theorem eventually_lt_twoQubitCount_uqp_hardForm_of_layoutBound {d : ℕ} (hd : 
   classical
   obtain ⟨net⟩ := exists_compiledQuantumNet hd e q_out hmodel
   refine hcontra net net.leafIn (by convert hsize using 3; ring) (fun P => ?_)
-    net.cycleRank_leafIn_le
+    net.connectedRankOn_leafIn_le
   have hsr_up := net.signRank_uqp_le x₀ huqp P
   change Communication.signRank
     (fun a b => BitString.quadForm (hardMatrix n)
@@ -730,7 +730,7 @@ theorem eventually_fidelity_phaseState_hardMatrix_le_of_layoutBound {d : ℕ} (h
     (fun P => by
       simpa only [one_mul, Real.rpow_natCast] using
         net.sq_fidelity_phaseState_mul_le x₀ (hardMatrix n) P)
-    net.cycleRank_leafOut_le
+    net.connectedRankOn_leafOut_le
 
 /-- **Median-switched quadratic phase-state preparation fidelity decay (`2.787986 n`).** -/
 theorem eventually_fidelity_phaseState_hardMatrix_le_switched {ε : ℝ} (hε : 0 < ε) :
@@ -812,7 +812,7 @@ theorem eventually_lt_twoQubitCount_linear_of_layoutBound {d : ℕ} (hd : d = 3 
   by_contra! hsize
   obtain ⟨net⟩ := exists_compiledQuantumNet hd e (e ⟨0, by omega⟩) hmodel
   refine hcontra net net.leaf2n (by convert hsize using 3; push_cast; field_simp) (fun P => ?_)
-    net.cycleRank_leaf2n_le
+    net.connectedRankOn_leaf2n_le
   simp only [one_mul, zero_mul, Nat.cast_zero, add_zero]
   exact_mod_cast net.cutRank_linBlockMatrix_le x₀ hlin P
 

@@ -39,7 +39,7 @@ public section
 
 namespace Turing.MultiTapeTM.Universal.LocalLookup
 
-open ComputableInO
+open ComputableInOWithOutput
 
 /-- Decode the first work instruction of a lookup result. A hit with an empty work-action list
 has the same no-write, stay-put instruction as a hit with an explicit no-op. -/
@@ -58,7 +58,7 @@ private enc_structure eRequest : Request where
 
 private def requestKey (r : Request) : Key := key r.state r.input ![r.left, r.right]
 
-private theorem key_linear : ComputableInO requestKey eRequest eKey
+private theorem key_linear : ComputableInOWithOutput requestKey eRequest eKey
     (fun r => (eRequest r).length) fun r => (eRequest r).length := by
   have hright := (ComputableInDegree.of_undelimit (f := id) (encIn := encDelimited eSym)
     (encMid := eSym) fun a => by simp).inO_one.comp_linear eRequest_right_inO
@@ -70,7 +70,7 @@ private theorem key_linear : ComputableInO requestKey eRequest eKey
   all_goals omega
 
 private theorem firstWork_linear :
-    ComputableInO firstWork (encOption eAct) (encOption eTA)
+    ComputableInOWithOutput firstWork (encOption eAct) (encOption eTA)
       (fun out => (encOption eAct out).length) fun out => (encOption eAct out).length :=
   optionMap_linear ((ComputableInDegree.listHeadD eTA (none, 0)).comp eAct_workTapes_deg)
 

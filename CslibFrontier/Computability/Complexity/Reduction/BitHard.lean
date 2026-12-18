@@ -49,6 +49,8 @@ equipped with a polynomial-time `Turing.MultiTapeTM.Decoder` by pulling problems
 
 ## Main results
 
+* `Cslib.Complexity.polyTimeReducible_image`: every encoded problem reduces to its bit-string
+  image along its encoding.
 * `Cslib.Complexity.polyTimeReducible_preimage_decode`,
   `Cslib.Complexity.BitPolyTimeHard.polyTimeReducible_of_decoder`: decoder-pullback transfer for
   language classes.
@@ -133,6 +135,11 @@ theorem BitPolyTimeHard.trans {𝒞 : ∀ {α : Type}, (α ↪ List Bool) → Se
     (hB : BitPolyTimeHard 𝒞 encB B) (hBC : PolyTimeReducible encB encC B C) :
     BitPolyTimeHard 𝒞 encC C :=
   BitHardUnder.trans (fun _ h h' => h.trans h') hB hBC
+
+/-- Every encoded problem reduces in polynomial time to its bit-string image along `enc`. -/
+theorem polyTimeReducible_image (enc : α ↪ List Bool) (A : Set α) :
+    PolyTimeReducible enc encBits A (enc '' A) :=
+  ⟨enc, id'.of_enc_eq fun _ => rfl, fun _ => enc.injective.mem_set_image.symm⟩
 
 /-- Pulling back a language along a total decoder reduces the pullback to the language. -/
 theorem polyTimeReducible_preimage_decode {encA : α ↪ List Bool} (D : Decoder encA) (A : Set α) :

@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import Mathlib.Tactic.Linarith
 
 /-!
 # Parity is not first-order definable

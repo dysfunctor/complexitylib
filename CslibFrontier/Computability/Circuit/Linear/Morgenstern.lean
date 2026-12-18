@@ -51,7 +51,7 @@ unbounded-coefficient rigidity barrier ([Valiant][Valiant1977]) on Walsh–Hadam
    `[NormedField K]` and `[RCLike K]`), for every `c : Circuit (affineSignature K) n n` computing
    `x ↦ A *ᵥ x` (with no depth restriction):
    * *General product form (arbitrary fan-in):*
-     `‖A.det‖ ≤ ∏ k : Fin c.size, max 1 (∑ a, ‖affineWeights (c.program.lines k).op a‖)`.
+     `‖A.det‖ ≤ ∏ k : Fin c.size, max 1 (∑ a, ‖(c.program.lines k).op.coeffs a‖)`.
    * *Bounded-coefficient fan-in-2 form (`1 / 2 ≤ M`):* if `c.FanInAtMost 2` and every gate weight
      has `‖a_i‖ ≤ M`, then nullary constant gates contribute `1` and inner gates contribute at most
      `2 * M`, so `‖A.det‖ ≤ (2 * M) ^ c.innerSize ≤ (2 * M) ^ c.size`.
@@ -90,8 +90,6 @@ unbounded-coefficient rigidity barrier ([Valiant][Valiant1977]) on Walsh–Hadam
 
 ## Main definitions
 
-* `Cslib.Circuits.affineWeights`: named accessor for the linear weight vector of an
-  `affineSignature K` operation.
 * `Cslib.Circuits.Linear.sylvesterHadamardCircuit`: explicit depth-`≤ k`, size-`k · 2 ^ k`
   fan-in-2 `{1, -1}` affine circuit computing `(sylvesterHadamard K k) *ᵥ ·`.
 
@@ -138,12 +136,6 @@ open Finset Filter Matrix
 
 namespace Cslib.Circuits
 
-/-- Named accessor for the linear weight vector `Fin k → K` of an operation `⟨k, w, b⟩` in
-`affineSignature K`. -/
-abbrev affineWeights {K : Type*} (op : (affineSignature K).Op) :
-    Fin ((affineSignature K).Arity op) → K :=
-  op.2.1
-
 section MorgensternMinor
 
 variable {K : Type*} {n g : ℕ}
@@ -160,8 +152,8 @@ private theorem wireCoeff_input [Ring K] (p : Program (affineSignature K) n g) (
 private theorem wireCoeff_gate [Ring K] (p : Program (affineSignature K) n g) (k : Fin g)
     (j : Fin n) :
     wireCoeff p (.gate k) j =
-      ∑ a, affineWeights (p.lines k).op a * wireCoeff p ((p.lines k).wires a) j := by
-  simp only [wireCoeff, Program.trace_gate, affineInterpretation, affineWeights]
+      ∑ a, (p.lines k).op.coeffs a * wireCoeff p ((p.lines k).wires a) j := by
+  simp only [wireCoeff, Program.trace_gate, affineInterpretation]
   rw [add_sub_add_right_eq_sub, ← Finset.sum_sub_distrib]
   exact Finset.sum_congr rfl fun a _ => (mul_sub _ _ _).symm
 
@@ -221,11 +213,11 @@ private theorem norm_det_wireMatrix_zero [NormedCommRing K] [NormOneClass K]
 private theorem det_wireMatrix_expand_gate [CommRing K] (p : Program (affineSignature K) n g)
     (ws : Fin n → Wire n g) (o₀ : Fin n) (km : Fin g) (hws_o₀ : ws o₀ = .gate km) :
     (Matrix.of fun o j => wireCoeff p (ws o) j).det =
-      ∑ a, affineWeights (p.lines km).op a *
+      ∑ a, (p.lines km).op.coeffs a *
         (Matrix.of fun o j =>
           wireCoeff p (Function.update ws o₀ ((p.lines km).wires a) o) j).det := by
   let M : Matrix (Fin n) (Fin n) K := Matrix.of fun o j => wireCoeff p (ws o) j
-  have hM_eq : M = M.updateRow o₀ (∑ a, affineWeights (p.lines km).op a •
+  have hM_eq : M = M.updateRow o₀ (∑ a, (p.lines km).op.coeffs a •
       fun j => wireCoeff p ((p.lines km).wires a) j) := by
     ext o j
     by_cases ho : o = o₀
@@ -261,28 +253,28 @@ private theorem norm_det_wireMatrix_expand_le [NormedCommRing K]
     (ih : ∀ ws' : Fin n → Wire n g, (∀ o, Wire.Before m (ws' o)) →
       ‖(Matrix.of fun o j => wireCoeff p (ws' o) j).det‖ ≤ Pm) :
     ‖(Matrix.of fun o j => wireCoeff p (ws o) j).det‖ ≤
-      (∑ a, ‖affineWeights (p.lines ⟨m, hm1⟩).op a‖) * Pm := by
+      (∑ a, ‖(p.lines ⟨m, hm1⟩).op.coeffs a‖) * Pm := by
   let km : Fin g := ⟨m, hm1⟩
   have hbefore_arg : ∀ a, Wire.Before m ((p.lines km).wires a) := fun a => by
     cases hw : (p.lines km).wires a with
     | input _ => trivial
     | gate j => exact p.lt_of_lines_wires_eq_gate km a j hw
   rw [det_wireMatrix_expand_gate p ws o₀ km hws_o₀]
-  calc ‖∑ a, affineWeights (p.lines km).op a *
+  calc ‖∑ a, (p.lines km).op.coeffs a *
           (Matrix.of fun o j =>
             wireCoeff p (Function.update ws o₀ ((p.lines km).wires a) o) j).det‖
-      ≤ ∑ a, ‖affineWeights (p.lines km).op a‖ *
+      ≤ ∑ a, ‖(p.lines km).op.coeffs a‖ *
           ‖(Matrix.of fun o j =>
             wireCoeff p (Function.update ws o₀ ((p.lines km).wires a) o) j).det‖ :=
         (norm_sum_le _ _).trans (Finset.sum_le_sum fun _ _ => norm_mul_le _ _)
-    _ ≤ ∑ a, ‖affineWeights (p.lines km).op a‖ * Pm := by
+    _ ≤ ∑ a, ‖(p.lines km).op.coeffs a‖ * Pm := by
         refine Finset.sum_le_sum fun a _ => mul_le_mul_of_nonneg_left (ih _ fun o => ?_)
           (norm_nonneg _)
         by_cases ho : o = o₀
         · subst ho
           simp [hbefore_arg a]
         · simp [ho, hbefore_other o ho]
-    _ = (∑ a, ‖affineWeights (p.lines km).op a‖) * Pm := (Finset.sum_mul _ _ _).symm
+    _ = (∑ a, ‖(p.lines km).op.coeffs a‖) * Pm := (Finset.sum_mul _ _ _).symm
 
 /-- Stage-by-stage minor bound: for every `m ≤ g` and every tuple `ws : Fin n → Wire n g` of wires
 strictly before stage `m`, the `n × n` matrix of input coefficients of `ws` has determinant norm
@@ -293,7 +285,7 @@ private theorem norm_det_wireMatrix_le_stage [NormedCommRing K] [NormOneClass K]
       (∀ o, Wire.Before m (ws o)) →
       ‖(Matrix.of fun o j => wireCoeff p (ws o) j).det‖ ≤
         ∏ k ∈ Finset.univ.filter (fun k : Fin g => (k : ℕ) < m),
-          max (1 : ℝ) (∑ a, ‖affineWeights (p.lines k).op a‖) := by
+          max (1 : ℝ) (∑ a, ‖(p.lines k).op.coeffs a‖) := by
   intro m
   induction m with
   | zero =>
@@ -315,9 +307,9 @@ private theorem norm_det_wireMatrix_le_stage [NormedCommRing K] [NormOneClass K]
     have hnotmem : km ∉ Finset.univ.filter (fun k : Fin g => (k : ℕ) < m) := by simp [km]
     rw [hfilt, Finset.prod_insert hnotmem]
     set Pm : ℝ := ∏ k ∈ Finset.univ.filter (fun k : Fin g => (k : ℕ) < m),
-      max (1 : ℝ) (∑ a, ‖affineWeights (p.lines k).op a‖)
+      max (1 : ℝ) (∑ a, ‖(p.lines k).op.coeffs a‖)
     have hPm_nonneg : 0 ≤ Pm := Finset.prod_nonneg fun _ _ => by positivity
-    set gm : ℝ := max (1 : ℝ) (∑ a, ‖affineWeights (p.lines km).op a‖)
+    set gm : ℝ := max (1 : ℝ) (∑ a, ‖(p.lines km).op.coeffs a‖)
     let hits : Finset (Fin n) := Finset.univ.filter fun o => ws o = .gate km
     rcases Nat.lt_trichotomy hits.card 1 with h0 | h1 | h2
     · have hempty : hits = ∅ := Finset.card_eq_zero.mp (Nat.lt_one_iff.mp h0)
@@ -347,11 +339,11 @@ private theorem norm_det_wireMatrix_le_stage [NormedCommRing K] [NormOneClass K]
 sum at most `1` and counted gates have weight sum at most `B` (`1 ≤ B`). -/
 private theorem prod_max_one_sum_norm_le_pow [NormedCommRing K]
     (c : Circuit (affineSignature K) n n) (S : Finset (Fin c.size)) {B : ℝ} (hB : 1 ≤ B)
-    (hin : ∀ k ∈ S, ∑ a, ‖affineWeights (c.program.lines k).op a‖ ≤ B)
-    (hout : ∀ k ∉ S, ∑ a, ‖affineWeights (c.program.lines k).op a‖ ≤ 1) :
-    (∏ k : Fin c.size, max (1 : ℝ) (∑ a, ‖affineWeights (c.program.lines k).op a‖)) ≤
+    (hin : ∀ k ∈ S, ∑ a, ‖(c.program.lines k).op.coeffs a‖ ≤ B)
+    (hout : ∀ k ∉ S, ∑ a, ‖(c.program.lines k).op.coeffs a‖ ≤ 1) :
+    (∏ k : Fin c.size, max (1 : ℝ) (∑ a, ‖(c.program.lines k).op.coeffs a‖)) ≤
       B ^ S.card := by
-  calc (∏ k : Fin c.size, max (1 : ℝ) (∑ a, ‖affineWeights (c.program.lines k).op a‖))
+  calc (∏ k : Fin c.size, max (1 : ℝ) (∑ a, ‖(c.program.lines k).op.coeffs a‖))
       ≤ ∏ k : Fin c.size, if k ∈ S then B else 1 := by
         refine Finset.prod_le_prod₀ (fun _ _ => by positivity) fun k _ => ?_
         by_cases hk : k ∈ S
@@ -372,11 +364,11 @@ namespace Circuit
 Shokrollahi][BurgisserClausenShokrollahi1997]): over any normed commutative ring `K` with
 `‖(1 : K)‖ = 1` and at any circuit depth or fan-in, if `c : Circuit (affineSignature K) n n`
 computes `x ↦ A *ᵥ x`, then
-`‖A.det‖ ≤ ∏ k : Fin c.size, max 1 (∑ a, ‖affineWeights (c.program.lines k).op a‖)`. -/
+`‖A.det‖ ≤ ∏ k : Fin c.size, max 1 (∑ a, ‖(c.program.lines k).op.coeffs a‖)`. -/
 theorem Computes.norm_det_le_prod_max_one_sum_norm {K : Type*} [NormedCommRing K] [NormOneClass K]
     {n : ℕ} {c : Circuit (affineSignature K) n n} {A : Matrix (Fin n) (Fin n) K}
     (hc : c.Computes (affineInterpretation K) (A *ᵥ ·)) :
-    ‖A.det‖ ≤ ∏ k : Fin c.size, max (1 : ℝ) (∑ a, ‖affineWeights (c.program.lines k).op a‖) := by
+    ‖A.det‖ ≤ ∏ k : Fin c.size, max (1 : ℝ) (∑ a, ‖(c.program.lines k).op.coeffs a‖) := by
   have hA : A = Matrix.of fun o j => wireCoeff c.program (c.outputs o) j := by
     ext o j
     have hcoeff := congrArg₂ (· - ·) (congrFun (hc (Pi.single j 1)) o) (congrFun (hc 0) o)
@@ -401,12 +393,12 @@ theorem Computes.norm_det_le_pow_innerSize_of_norm_le {K : Type*} [NormedCommRin
     (hc : c.Computes (affineInterpretation K) (A *ᵥ ·)) (hfan : c.FanInAtMost 2)
     {M : ℝ} (hM : 1 / 2 ≤ M)
     (hw : ∀ (k : Fin c.size) (a : Fin ((affineSignature K).Arity (c.program.lines k).op)),
-      ‖affineWeights (c.program.lines k).op a‖ ≤ M) :
+      ‖(c.program.lines k).op.coeffs a‖ ≤ M) :
     ‖A.det‖ ≤ (2 * M) ^ c.innerSize := by
   refine hc.norm_det_le_prod_max_one_sum_norm.trans
     (prod_max_one_sum_norm_le_pow c c.program.innerGates (by linarith) (fun k _ => ?_)
       (fun k hk => ?_))
-  · have hsum : (∑ a, ‖affineWeights (c.program.lines k).op a‖) ≤
+  · have hsum : (∑ a, ‖(c.program.lines k).op.coeffs a‖) ≤
         ((affineSignature K).Arity (c.program.lines k).op : ℝ) * M := by
       simpa using Finset.sum_le_sum (s := Finset.univ) fun a _ => hw k a
     have har : ((affineSignature K).Arity (c.program.lines k).op : ℝ) ≤ 2 := by
@@ -415,7 +407,7 @@ theorem Computes.norm_det_le_pow_innerSize_of_norm_le {K : Type*} [NormedCommRin
   · have har0 : (affineSignature K).Arity (c.program.lines k).op = 0 := by
       simpa [Program.mem_innerGates] using hk
     have hsum0 : (∑ a : Fin ((affineSignature K).Arity (c.program.lines k).op),
-        ‖affineWeights (c.program.lines k).op a‖) = 0 :=
+        ‖(c.program.lines k).op.coeffs a‖) = 0 :=
       Finset.sum_eq_zero fun a _ => Fin.elim0 (har0 ▸ a)
     rw [hsum0]
     norm_num
@@ -429,10 +421,10 @@ theorem Computes.norm_det_le_two_pow_multiarySize_of_norm_le_one
     {c : Circuit (affineSignature K) n n} {A : Matrix (Fin n) (Fin n) K}
     (hc : c.Computes (affineInterpretation K) (A *ᵥ ·)) (hfan : c.FanInAtMost 2)
     (hw : ∀ (k : Fin c.size) (a : Fin ((affineSignature K).Arity (c.program.lines k).op)),
-      ‖affineWeights (c.program.lines k).op a‖ ≤ 1) :
+      ‖(c.program.lines k).op.coeffs a‖ ≤ 1) :
     ‖A.det‖ ≤ (2 : ℝ) ^ c.multiarySize := by
   have hsum_le : ∀ k : Fin c.size,
-      (∑ a, ‖affineWeights (c.program.lines k).op a‖) ≤
+      (∑ a, ‖(c.program.lines k).op.coeffs a‖) ≤
         ((affineSignature K).Arity (c.program.lines k).op : ℝ) := fun k => by
     simpa using Finset.sum_le_sum (s := Finset.univ) fun a _ => hw k a
   refine hc.norm_det_le_prod_max_one_sum_norm.trans
@@ -569,7 +561,7 @@ theorem Computes.mul_logb_le_innerSize_of_isHadamard_of_norm_le {K : Type*} [RCL
     (hH : H.IsHadamard) (hc : c.Computes (affineInterpretation K) (H *ᵥ ·))
     (hfan : c.FanInAtMost 2) {M : ℝ} (hM : 1 / 2 ≤ M)
     (hw : ∀ (k : Fin c.size) (a : Fin ((affineSignature K).Arity (c.program.lines k).op)),
-      ‖affineWeights (c.program.lines k).op a‖ ≤ M) :
+      ‖(c.program.lines k).op.coeffs a‖ ≤ M) :
     (n : ℝ) * Real.logb 2 n ≤ 2 * Real.logb 2 (2 * M) * (c.innerSize : ℝ) :=
   mul_logb_le_of_isHadamard_of_norm_det_le hH (by linarith)
     (hc.norm_det_le_pow_innerSize_of_norm_le hfan hM hw)
@@ -586,7 +578,7 @@ theorem Computes.mul_logb_le_multiarySize_of_isHadamard_of_norm_le_one
     (hH : H.IsHadamard) (hc : c.Computes (affineInterpretation K) (H *ᵥ ·))
     (hfan : c.FanInAtMost 2)
     (hw : ∀ (k : Fin c.size) (a : Fin ((affineSignature K).Arity (c.program.lines k).op)),
-      ‖affineWeights (c.program.lines k).op a‖ ≤ 1) :
+      ‖(c.program.lines k).op.coeffs a‖ ≤ 1) :
     (n : ℝ) * Real.logb 2 n ≤ 2 * (c.multiarySize : ℝ) := by
   have h := mul_logb_le_of_isHadamard_of_norm_det_le hH one_le_two
     (hc.norm_det_le_two_pow_multiarySize_of_norm_le_one hfan hw)
@@ -602,7 +594,7 @@ theorem Computes.mul_two_pow_le_multiarySize_sylvesterHadamard_of_norm_le_one
     (hc : c.Computes (affineInterpretation K) ((Matrix.sylvesterHadamard K k) *ᵥ ·))
     (hfan : c.FanInAtMost 2)
     (hw : ∀ (gIdx : Fin c.size) (a : Fin ((affineSignature K).Arity (c.program.lines gIdx).op)),
-      ‖affineWeights (c.program.lines gIdx).op a‖ ≤ 1) :
+      ‖(c.program.lines gIdx).op.coeffs a‖ ≤ 1) :
     k * 2 ^ k ≤ 2 * c.multiarySize := by
   have h := hc.mul_logb_le_multiarySize_of_isHadamard_of_norm_le_one
     (Matrix.isHadamard_sylvesterHadamard K k) hfan hw
@@ -620,7 +612,7 @@ theorem Computes.mul_logb_le_innerSize_dft_of_norm_le {K : Type*} [RCLike K] {n 
     (hc : c.Computes (affineInterpretation K) (Cslib.dft ω))
     (hfan : c.FanInAtMost 2) {M : ℝ} (hM : 1 / 2 ≤ M)
     (hw : ∀ (k : Fin c.size) (a : Fin ((affineSignature K).Arity (c.program.lines k).op)),
-      ‖affineWeights (c.program.lines k).op a‖ ≤ M) :
+      ‖(c.program.lines k).op.coeffs a‖ ≤ M) :
     (n : ℝ) * Real.logb 2 n ≤ 2 * Real.logb 2 (2 * M) * (c.innerSize : ℝ) := by
   have hc' : c.Computes (affineInterpretation K)
       ((Matrix.vandermonde fun j : Fin n => ω ^ (j : ℕ)) *ᵥ ·) := fun x =>
@@ -638,7 +630,7 @@ theorem Computes.mul_logb_le_multiarySize_dft_of_norm_le_one {K : Type*} [RCLike
     (hc : c.Computes (affineInterpretation K) (Cslib.dft ω))
     (hfan : c.FanInAtMost 2)
     (hw : ∀ (k : Fin c.size) (a : Fin ((affineSignature K).Arity (c.program.lines k).op)),
-      ‖affineWeights (c.program.lines k).op a‖ ≤ 1) :
+      ‖(c.program.lines k).op.coeffs a‖ ≤ 1) :
     (n : ℝ) * Real.logb 2 n ≤ 2 * (c.multiarySize : ℝ) := by
   have hc' : c.Computes (affineInterpretation K)
       ((Matrix.vandermonde fun j : Fin n => ω ^ (j : ℕ)) *ᵥ ·) := fun x =>
@@ -694,11 +686,13 @@ def sylvesterHadamardCircuit (K : Type*) [CommRing K] :
 theorem arity_and_weights_sylvesterHadamardCircuit (K : Type*) [CommRing K] (k : ℕ)
     (gIdx : Fin (sylvesterHadamardCircuit K k).size) :
     (affineSignature K).Arity ((sylvesterHadamardCircuit K k).program.lines gIdx).op = 2 ∧
-      ∀ a, (affineWeights ((sylvesterHadamardCircuit K k).program.lines gIdx).op a = 1 ∨
-        affineWeights ((sylvesterHadamardCircuit K k).program.lines gIdx).op a = -1) := by
+      ∀ a, (((sylvesterHadamardCircuit K k).program.lines gIdx).op.coeffs a = 1 ∨
+        ((sylvesterHadamardCircuit K k).program.lines gIdx).op.coeffs a = -1) := by
   classical
   let badCost : (affineSignature K).Op → ℕ := fun op =>
-    if op.1 = 2 ∧ ∀ a : Fin op.1, (affineWeights op a = 1 ∨ affineWeights op a = -1) then 0 else 1
+    if op.arity = 2 ∧ ∀ a : Fin op.arity, (op.coeffs a = 1 ∨ op.coeffs a = -1) then
+      0
+    else 1
   have hzero_all : ∀ m, (sylvesterHadamardCircuit K m).program.cost badCost = 0 := fun m => by
     induction m with
     | zero => rfl
@@ -715,8 +709,8 @@ theorem arity_and_weights_sylvesterHadamardCircuit (K : Type*) [CommRing K] (k :
       rw [ite_eq_left]
       refine ⟨rfl, fun a => ?_⟩
       fin_cases a
-      · simp [affineWeights]
-      · dsimp [affineWeights]
+      · simp
+      · dsimp
         split_ifs <;> simp
   have hzero := hzero_all k
   rw [Program.cost_eq_sum, Finset.sum_eq_zero_iff] at hzero
@@ -847,12 +841,12 @@ theorem sylvesterHadamard_morgenstern_vs_valiant_rigidity
     (∀ (k : ℕ) (c : Circuit (affineSignature K) (2 ^ k) (2 ^ k)),
       c.Computes (affineInterpretation K) ((Matrix.sylvesterHadamard K k) *ᵥ ·) →
       c.FanInAtMost 2 →
-      (∀ gIdx a, ‖affineWeights (c.program.lines gIdx).op a‖ ≤ 1) →
+      (∀ gIdx a, ‖(c.program.lines gIdx).op.coeffs a‖ ≤ 1) →
       k * 2 ^ k ≤ 2 * c.multiarySize) ∧
     (∀ k : ℕ, ∃ c : Circuit (affineSignature K) (2 ^ k) (2 ^ k),
       c.Computes (affineInterpretation K) ((Matrix.sylvesterHadamard K k) *ᵥ ·) ∧
       c.FanInAtMost 2 ∧ c.depth ≤ k ∧ c.size = k * 2 ^ k ∧
-      ∀ gIdx a, ‖affineWeights (c.program.lines gIdx).op a‖ ≤ 1) ∧
+      ∀ gIdx a, ‖(c.program.lines gIdx).op.coeffs a‖ ≤ 1) ∧
     (∀ᶠ k : ℕ in atTop,
       (Matrix.sylvesterHadamard F k).rigidity (2 ^ k / e₀) <
         2 ^ k * 2 ^ (Nat.log 2 (2 ^ k) / k₀)) := by

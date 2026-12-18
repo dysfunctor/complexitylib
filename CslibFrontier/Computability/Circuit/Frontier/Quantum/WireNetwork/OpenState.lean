@@ -87,7 +87,7 @@ structure CappedWireNet (d : ℕ) (W : Type) [Fintype W]
       (∀ q : W, G.toSimpleGraph.Reachable (inVert q) (outVert q)) ∧
       Fintype.card V_fin ≤ 2 * Fintype.card W + 2 * s ∧
       (∀ Comp : Set V_fin, G.edgeCut Comp = ∅ → Comp.ncard ≤ (G.touching Comp).ncard + 1 →
-        G.cycleRankOn Comp + {q : W | inVert q ∈ Comp}.ncard ≤ s + 1) ∧
+        G.connectedRankOn Comp + {q : W | inVert q ∈ Comp}.ncard ≤ s + 1) ∧
       (∀ y x : W → Bool, M y x = ∑ γ : E_fin → Bool, ∏ v : V_fin, F v x y γ) ∧
       (∀ v x₁ x₂ y γ, (∀ q, inVert q = v → x₁ q = x₂ q) → F v x₁ y γ = F v x₂ y γ) ∧
       (∀ v x y₁ y₂ γ, (∀ q, outVert q = v → y₁ q = y₂ q) → F v x y₁ γ = F v x y₂ γ) ∧

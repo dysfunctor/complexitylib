@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Cycle
 public import CslibFrontier.Foundations.Data.Nat.ArithmeticProgression
 public import Mathlib.Data.Nat.ModEq
-import Mathlib.Tactic.Linarith
 
 /-!
 # Phases, first hitting times, and visit schedules in finite functional graphs

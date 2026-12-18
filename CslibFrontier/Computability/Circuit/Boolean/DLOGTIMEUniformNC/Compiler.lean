@@ -74,7 +74,7 @@ public section
 namespace Cslib.Circuits.Boolean.DLOGTIMEUniformNC
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.UniformTC
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ### Part 1: Extended gate mode and power-of-2 block geometry -/
 
@@ -2355,98 +2355,123 @@ variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 @[local fun_prop]
 private theorem fullAdderGate_inSpace {baseA a b c off : α → ℕ}
-    (hbaseA : ComputableInSpace baseA encIn encNat Bs)
-    (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs)
-    (hc : ComputableInSpace c encIn encNat Bs)
-    (hoff : ComputableInSpace off encIn encNat Bs) :
-    ComputableInSpace (fun x => fullAdderGate (baseA x) (a x) (b x) (c x) (off x))
+    (hbaseA : ComputableInSpaceWithOutput baseA encIn encNat Bs)
+    (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encNat Bs)
+    (hc : ComputableInSpaceWithOutput c encIn encNat Bs)
+    (hoff : ComputableInSpaceWithOutput off encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => fullAdderGate (baseA x) (a x) (b x) (c x) (off x))
       encIn encGate Bs := by
   unfold fullAdderGate
   refine budget_iteProp ?_ ?_ ?_ <;> space
 
 @[local fun_prop]
 private theorem stagePow_inSpace (mode : ExtGateMode) {powR : α → ℕ}
-    (hpowR : ComputableInSpace powR encIn encNat Bs) :
-    ComputableInSpace (fun x => stagePow mode (powR x)) encIn encNat Bs := by
+    (hpowR : ComputableInSpaceWithOutput powR encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => stagePow mode (powR x)) encIn encNat Bs := by
   space [stagePow]
 
 @[local fun_prop]
 private theorem mapWirePow_inSpace (mode : ExtGateMode) {n r powR v : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) (hr : ComputableInSpace r encIn encNat Bs)
-    (hpowR : ComputableInSpace powR encIn encNat Bs) (hv : ComputableInSpace v encIn encNat Bs) :
-    ComputableInSpace (fun x => mapWirePow mode (n x) (r x) (powR x) (v x)) encIn encNat Bs := by
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+      (hr : ComputableInSpaceWithOutput r encIn encNat Bs)
+    (hpowR : ComputableInSpaceWithOutput powR encIn encNat Bs)
+      (hv : ComputableInSpaceWithOutput v encIn encNat Bs) :
+    ComputableInSpaceWithOutput
+      (fun x => mapWirePow mode (n x) (r x) (powR x) (v x)) encIn encNat Bs := by
   space [mapWirePow]
 
 @[local fun_prop]
 private theorem falseWire_inSpace {base powR : α → ℕ}
-    (hb : ComputableInSpace base encIn encNat Bs) (hp : ComputableInSpace powR encIn encNat Bs) :
-    ComputableInSpace (fun x => falseWire (base x) (powR x)) encIn encNat Bs := by
+    (hb : ComputableInSpaceWithOutput base encIn encNat Bs)
+      (hp : ComputableInSpaceWithOutput powR encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => falseWire (base x) (powR x)) encIn encNat Bs := by
   space [falseWire]
 
 @[local fun_prop]
 private theorem trueWire_inSpace {base powR : α → ℕ}
-    (hb : ComputableInSpace base encIn encNat Bs) (hp : ComputableInSpace powR encIn encNat Bs) :
-    ComputableInSpace (fun x => trueWire (base x) (powR x)) encIn encNat Bs := by
+    (hb : ComputableInSpaceWithOutput base encIn encNat Bs)
+      (hp : ComputableInSpaceWithOutput powR encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => trueWire (base x) (powR x)) encIn encNat Bs := by
   space [trueWire]
 
 @[local fun_prop]
 private theorem leafWire_inSpace {base powR side idx : α → ℕ}
-    (hb : ComputableInSpace base encIn encNat Bs) (hp : ComputableInSpace powR encIn encNat Bs)
-    (hs : ComputableInSpace side encIn encNat Bs) (hi : ComputableInSpace idx encIn encNat Bs) :
-    ComputableInSpace (fun x => leafWire (base x) (powR x) (side x) (idx x)) encIn encNat Bs := by
+    (hb : ComputableInSpaceWithOutput base encIn encNat Bs)
+      (hp : ComputableInSpaceWithOutput powR encIn encNat Bs)
+    (hs : ComputableInSpaceWithOutput side encIn encNat Bs)
+      (hi : ComputableInSpaceWithOutput idx encIn encNat Bs) :
+    ComputableInSpaceWithOutput
+      (fun x => leafWire (base x) (powR x) (side x) (idx x)) encIn encNat Bs := by
   space [leafWire]
 
 @[local fun_prop]
 private theorem stage1Wire_inSpace (mode : ExtGateMode) {base powR k side bit gate : α → ℕ}
-    (hb : ComputableInSpace base encIn encNat Bs) (hp : ComputableInSpace powR encIn encNat Bs)
-    (hk : ComputableInSpace k encIn encNat Bs) (hsi : ComputableInSpace side encIn encNat Bs)
-    (hbi : ComputableInSpace bit encIn encNat Bs) (hga : ComputableInSpace gate encIn encNat Bs) :
-    ComputableInSpace (fun x => stage1Wire mode (base x) (powR x) (k x) (side x) (bit x) (gate x))
+    (hb : ComputableInSpaceWithOutput base encIn encNat Bs)
+      (hp : ComputableInSpaceWithOutput powR encIn encNat Bs)
+    (hk : ComputableInSpaceWithOutput k encIn encNat Bs)
+      (hsi : ComputableInSpaceWithOutput side encIn encNat Bs)
+    (hbi : ComputableInSpaceWithOutput bit encIn encNat Bs)
+      (hga : ComputableInSpaceWithOutput gate encIn encNat Bs) :
+    ComputableInSpaceWithOutput
+      (fun x => stage1Wire mode (base x) (powR x) (k x) (side x) (bit x) (gate x))
       encIn encNat Bs := by
   space [stage1Wire]
 
 @[local fun_prop]
 private theorem stage2Wire_inSpace (mode : ExtGateMode) {base powR bit side gate : α → ℕ}
-    (hb : ComputableInSpace base encIn encNat Bs) (hp : ComputableInSpace powR encIn encNat Bs)
-    (hbi : ComputableInSpace bit encIn encNat Bs) (hsi : ComputableInSpace side encIn encNat Bs)
-    (hga : ComputableInSpace gate encIn encNat Bs) :
-    ComputableInSpace (fun x => stage2Wire mode (base x) (powR x) (bit x) (side x) (gate x))
+    (hb : ComputableInSpaceWithOutput base encIn encNat Bs)
+      (hp : ComputableInSpaceWithOutput powR encIn encNat Bs)
+    (hbi : ComputableInSpaceWithOutput bit encIn encNat Bs)
+      (hsi : ComputableInSpaceWithOutput side encIn encNat Bs)
+    (hga : ComputableInSpaceWithOutput gate encIn encNat Bs) :
+    ComputableInSpaceWithOutput
+      (fun x => stage2Wire mode (base x) (powR x) (bit x) (side x) (gate x))
       encIn encNat Bs := by
   space [stage2Wire]
 
 @[local fun_prop]
 private theorem stage3Wire_inSpace (mode : ExtGateMode) {base powR step gloc : α → ℕ}
-    (hb : ComputableInSpace base encIn encNat Bs) (hp : ComputableInSpace powR encIn encNat Bs)
-    (hsp : ComputableInSpace step encIn encNat Bs) (hgl : ComputableInSpace gloc encIn encNat Bs) :
-    ComputableInSpace (fun x => stage3Wire mode (base x) (powR x) (step x) (gloc x))
+    (hb : ComputableInSpaceWithOutput base encIn encNat Bs)
+      (hp : ComputableInSpaceWithOutput powR encIn encNat Bs)
+    (hsp : ComputableInSpaceWithOutput step encIn encNat Bs)
+      (hgl : ComputableInSpaceWithOutput gloc encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => stage3Wire mode (base x) (powR x) (step x) (gloc x))
       encIn encNat Bs := by
   space [stage3Wire]
 
 @[local fun_prop]
 private theorem csaNodeWire_inSpace (mode : ExtGateMode) {base powR side nodeIdx word bit : α → ℕ}
-    (hb : ComputableInSpace base encIn encNat Bs) (hp : ComputableInSpace powR encIn encNat Bs)
-    (hsi : ComputableInSpace side encIn encNat Bs) (hni : ComputableInSpace nodeIdx encIn encNat Bs)
-    (hwo : ComputableInSpace word encIn encNat Bs) (hbi : ComputableInSpace bit encIn encNat Bs) :
-    ComputableInSpace
+    (hb : ComputableInSpaceWithOutput base encIn encNat Bs)
+      (hp : ComputableInSpaceWithOutput powR encIn encNat Bs)
+    (hsi : ComputableInSpaceWithOutput side encIn encNat Bs)
+      (hni : ComputableInSpaceWithOutput nodeIdx encIn encNat Bs)
+    (hwo : ComputableInSpaceWithOutput word encIn encNat Bs)
+      (hbi : ComputableInSpaceWithOutput bit encIn encNat Bs) :
+    ComputableInSpaceWithOutput
       (fun x => csaNodeWire mode (base x) (powR x) (side x) (nodeIdx x) (word x) (bit x))
       encIn encNat Bs := by
   space [csaNodeWire]
 
 @[local fun_prop]
 private theorem modPrevWire_inSpace (mode : ExtGateMode) (q : ℕ) {base powR step u : α → ℕ}
-    (hb : ComputableInSpace base encIn encNat Bs) (hp : ComputableInSpace powR encIn encNat Bs)
-    (hsp : ComputableInSpace step encIn encNat Bs) (hu : ComputableInSpace u encIn encNat Bs) :
-    ComputableInSpace (fun x => modPrevWire mode (base x) (powR x) q (step x) (u x))
+    (hb : ComputableInSpaceWithOutput base encIn encNat Bs)
+      (hp : ComputableInSpaceWithOutput powR encIn encNat Bs)
+    (hsp : ComputableInSpaceWithOutput step encIn encNat Bs)
+      (hu : ComputableInSpaceWithOutput u encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => modPrevWire mode (base x) (powR x) q (step x) (u x))
       encIn encNat Bs := by
   space [modPrevWire]
 
 @[local fun_prop]
 private theorem stage3ModGate_inSpace (mode : ExtGateMode) {base r powR step gloc : α → ℕ}
-    (hb : ComputableInSpace base encIn encNat Bs) (hr : ComputableInSpace r encIn encNat Bs)
-    (hp : ComputableInSpace powR encIn encNat Bs) (hsp : ComputableInSpace step encIn encNat Bs)
-    (hgl : ComputableInSpace gloc encIn encNat Bs) :
-    ComputableInSpace (fun x => stage3ModGate mode (base x) (r x) (powR x) (step x) (gloc x))
+    (hb : ComputableInSpaceWithOutput base encIn encNat Bs)
+      (hr : ComputableInSpaceWithOutput r encIn encNat Bs)
+    (hp : ComputableInSpaceWithOutput powR encIn encNat Bs)
+      (hsp : ComputableInSpaceWithOutput step encIn encNat Bs)
+    (hgl : ComputableInSpaceWithOutput gloc encIn encNat Bs) :
+    ComputableInSpaceWithOutput
+      (fun x => stage3ModGate mode (base x) (r x) (powR x) (step x) (gloc x))
       encIn encGate Bs := by
   cases mode with
   | maj => space [stage3ModGate]
@@ -2456,19 +2481,25 @@ private theorem stage3ModGate_inSpace (mode : ExtGateMode) {base r powR step glo
 
 @[local fun_prop]
 private theorem stage3BodyGate_inSpace (mode : ExtGateMode) {base r powR step gloc : α → ℕ}
-    (hb : ComputableInSpace base encIn encNat Bs) (hr : ComputableInSpace r encIn encNat Bs)
-    (hp : ComputableInSpace powR encIn encNat Bs) (hsp : ComputableInSpace step encIn encNat Bs)
-    (hgl : ComputableInSpace gloc encIn encNat Bs) :
-    ComputableInSpace (fun x => stage3BodyGate mode (base x) (r x) (powR x) (step x) (gloc x))
+    (hb : ComputableInSpaceWithOutput base encIn encNat Bs)
+      (hr : ComputableInSpaceWithOutput r encIn encNat Bs)
+    (hp : ComputableInSpaceWithOutput powR encIn encNat Bs)
+      (hsp : ComputableInSpaceWithOutput step encIn encNat Bs)
+    (hgl : ComputableInSpaceWithOutput gloc encIn encNat Bs) :
+    ComputableInSpaceWithOutput
+      (fun x => stage3BodyGate mode (base x) (r x) (powR x) (step x) (gloc x))
       encIn encGate Bs := by
   space [stage3BodyGate]
 
 @[local fun_prop]
 private theorem stage3RowWGate_inSpace (mode : ExtGateMode) {base r powR kind gloc : α → ℕ}
-    (hb : ComputableInSpace base encIn encNat Bs) (hr : ComputableInSpace r encIn encNat Bs)
-    (hp : ComputableInSpace powR encIn encNat Bs) (hk : ComputableInSpace kind encIn encNat Bs)
-    (hgl : ComputableInSpace gloc encIn encNat Bs) :
-    ComputableInSpace (fun x => stage3RowWGate mode (base x) (r x) (powR x) (kind x) (gloc x))
+    (hb : ComputableInSpaceWithOutput base encIn encNat Bs)
+      (hr : ComputableInSpaceWithOutput r encIn encNat Bs)
+    (hp : ComputableInSpaceWithOutput powR encIn encNat Bs)
+      (hk : ComputableInSpaceWithOutput kind encIn encNat Bs)
+    (hgl : ComputableInSpaceWithOutput gloc encIn encNat Bs) :
+    ComputableInSpaceWithOutput
+      (fun x => stage3RowWGate mode (base x) (r x) (powR x) (kind x) (gloc x))
       encIn encGate Bs := by
   cases mode with
   | maj => space [stage3RowWGate]
@@ -2478,24 +2509,28 @@ private theorem stage3RowWGate_inSpace (mode : ExtGateMode) {base r powR kind gl
 
 @[local fun_prop]
 private theorem stage3Gate_inSpace (mode : ExtGateMode) {base r powR kind step gloc : α → ℕ}
-    (hb : ComputableInSpace base encIn encNat Bs) (hr : ComputableInSpace r encIn encNat Bs)
-    (hp : ComputableInSpace powR encIn encNat Bs) (hk : ComputableInSpace kind encIn encNat Bs)
-    (hsp : ComputableInSpace step encIn encNat Bs) (hgl : ComputableInSpace gloc encIn encNat Bs) :
-    ComputableInSpace (fun x => stage3Gate mode (base x) (r x) (powR x) (kind x) (step x) (gloc x))
+    (hb : ComputableInSpaceWithOutput base encIn encNat Bs)
+      (hr : ComputableInSpaceWithOutput r encIn encNat Bs)
+    (hp : ComputableInSpaceWithOutput powR encIn encNat Bs)
+      (hk : ComputableInSpaceWithOutput kind encIn encNat Bs)
+    (hsp : ComputableInSpaceWithOutput step encIn encNat Bs)
+      (hgl : ComputableInSpaceWithOutput gloc encIn encNat Bs) :
+    ComputableInSpaceWithOutput
+      (fun x => stage3Gate mode (base x) (r x) (powR x) (kind x) (step x) (gloc x))
       encIn encGate Bs := by
   space [stage3Gate]
 
 /-- **Linear-workspace certificate for `blockGatePow`**: given inputs computable within workspace
 budget `Bs`, `blockGatePow` is computable within budget `Bs`. -/
 theorem blockGatePow_inSpace (mode : ExtGateMode) {n r powR g kind loc : α → ℕ} {edge : α → Bool}
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hr : ComputableInSpace r encIn encNat Bs)
-    (hpowR : ComputableInSpace powR encIn encNat Bs)
-    (hg : ComputableInSpace g encIn encNat Bs)
-    (hkind : ComputableInSpace kind encIn encNat Bs)
-    (hedge : ComputableInSpace edge encIn encBool Bs)
-    (hloc : ComputableInSpace loc encIn encNat Bs) :
-    ComputableInSpace
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hr : ComputableInSpaceWithOutput r encIn encNat Bs)
+    (hpowR : ComputableInSpaceWithOutput powR encIn encNat Bs)
+    (hg : ComputableInSpaceWithOutput g encIn encNat Bs)
+    (hkind : ComputableInSpaceWithOutput kind encIn encNat Bs)
+    (hedge : ComputableInSpaceWithOutput edge encIn encBool Bs)
+    (hloc : ComputableInSpaceWithOutput loc encIn encNat Bs) :
+    ComputableInSpaceWithOutput
       (fun x => blockGatePow mode (n x) (r x) (powR x) (g x) (kind x) (edge x) (loc x))
       encIn encGate Bs := by
   space [blockGatePow]

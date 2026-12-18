@@ -87,12 +87,12 @@ def MatchesGuessTape {K : Type} [Field K] (S : ShrinkGrid K) {port suffix : ℕ}
     let count := ShrinkVertexStep.bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j))
     let tail := guessRows port suffix js (n * 2 ^ tagBits (2 ^ j))
     ∃ term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ js.headD port)
-        (cyclicTag (tagNumbers (tagBits (2 ^ j)))),
+        (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))),
       term.order = ShrinkVertexStep.relativeBundleOrder step.geometry ∧
       step.layout = cheaperLayout term.width ∧
       ∃ data : S.SelectedGridTerm (step.inputNetwork N) term,
         (∀ (i : Fin count) e, ((data.choice (step.motifAt i)).val e).val =
-          tape (Fin.castAdd tail i) (NativeAdmission.supplyOrder.symm e)) ∧
+          tape (Fin.castAdd tail i) (supplyOrder.symm e)) ∧
         MatchesGuessTape S after (step.outputNumbering.network term.network) M
           (tape ∘ Fin.natAdd count)
 termination_by structural history => history

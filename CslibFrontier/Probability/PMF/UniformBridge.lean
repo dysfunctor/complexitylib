@@ -12,8 +12,6 @@ public import CslibFrontier.Probability.Product
 public import Mathlib.Algebra.BigOperators.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Positivity
 
 /-!
 # Bridging finite-set counting and averages to uniform `PMF`s

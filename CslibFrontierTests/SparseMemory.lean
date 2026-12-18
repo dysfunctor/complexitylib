@@ -45,10 +45,10 @@ example (a v d : ℕ) :
    by simpa using congrFun (read_insert d a v ∅) a, rfl⟩
 
 example :
-    ComputableInO
+    ComputableInOWithOutput
       (fun q : (ℕ × SparseMemory ℕ ℕ) × ℕ => read q.2 q.1.1 q.1.2)
       (readEncoding encNat encNat) encNat (readTime encNat encNat) (readSpace encNat encNat) ∧
-    ComputableInO
+    ComputableInOWithOutput
       (fun q : (ℕ × Bool) × SparseMemory ℕ Bool => q.2.insert q.1.1 q.1.2)
       (writeEncoding encNat encBool) (encoding encNat encBool)
       (writeTime encNat encBool) (writeSpace encNat encBool) ∧
@@ -62,14 +62,14 @@ example :
 
 -- Compose actual native machines: prepare the write, keep its address, then read it back.
 example (q : (ℕ × ℕ) × SparseMemory ℕ ℕ) :
-    (∃ T S, ComputableInO
+    (∃ T S, ComputableInOWithOutput
       (fun q : (ℕ × ℕ) × SparseMemory ℕ ℕ => read 0 q.1.1 (q.2.insert q.1.1 q.1.2))
       (writeEncoding encNat encNat) encNat T S) ∧
     read 0 q.1.1 (q.2.insert q.1.1 q.1.2) = q.1.2 := by
-  have hb := ComputableInO.fst (encProd encNat encNat) (encoding encNat encNat)
+  have hb := ComputableInOWithOutput.fst (encProd encNat encNat) (encoding encNat encNat)
   have hw := insert_inO encNat encNat
   have hp := (hb.fst'.prod hw).prod
-    (ComputableInO.const (encIn := writeEncoding encNat encNat) (encMid := encNat) 0)
+    (ComputableInOWithOutput.const (encIn := writeEncoding encNat encNat) (encMid := encNat) 0)
   exact ⟨⟨_, _, (read_inO encNat encNat).comp hp⟩,
     by simpa using congrFun (read_insert 0 q.1.1 q.1.2 q.2) q.1.1⟩
 

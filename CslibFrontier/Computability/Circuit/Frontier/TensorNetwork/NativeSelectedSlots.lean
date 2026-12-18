@@ -106,11 +106,11 @@ local notation "S" => (M * (∑ c, cutCounts (2 ^ j) out step.layout c) +
 Both public subdivision tables are installed by the program. -/
 theorem exec {K : Type} [CommSemiring K] (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     {k w t wb table dst : ℕ} {p : Code .exact k} (result : Fin k) {x y : Data k}
     (run : ExecWithin w p x y t) (picked : y.regs result = step.layout.toNat)
     (supply : ∀ (i : Fin M) (c : Fin 8), y.mem (wb + (i.val * 8 + c.val)) =
-      term.width (step.motifAt i) (NativeAdmission.supplyOrder c))
+      term.width (step.motifAt i) (supplyOrder c))
     (before : wb + M * 8 ≤ table) (scratch : table + 16 ≤ dst) (room : Fits w (dst + S * 6))
     (degree : Fits w out)
     (width : ∀ a e, Fits w (term.width a e)) :
@@ -123,7 +123,7 @@ theorem exec {K : Type} [CommSemiring K] (N : A.Network K)
   let regs : Fin 3 → ℕ := ![table, 1, 0]
   let prep : Data 3 := ⟨regs, y.mem⟩
   have space := room.of_le (scratch.trans (Nat.le_add_right ..))
-  obtain ⟨a, put, counts, frame⟩ := NativeCutTable.exec (w := w) (Nat.two_pow_pos j) prep
+  obtain ⟨a, put, counts, frame⟩ := NativeCutTable.exec (w := w) (d := 2 ^ j) prep
     (out := out) rfl rfl space degree
   obtain ⟨b, both, right, left⟩ := NativeOrdered.followedBy_exec_banks (regs := regs) run put
   have data : b.mem = a.mem := congrArg Data.mem right
@@ -137,8 +137,8 @@ theorem exec {K : Type} [CommSemiring K] (N : A.Network K)
   have stride : Fits w (∑ c, cutCounts (2 ^ j) out step.layout c) := by
     apply degree.of_le
     unfold cutCounts
-    rw [NativeAdmission.supplyOrder.sum_comp]
-    exact sum_keptCount_le_out (Nat.two_pow_pos j) out step.layout
+    rw [supplyOrder.sum_comp]
+    exact sum_keptCount_le_out out step.layout
   obtain ⟨s, visit, slots, old⟩ := NativeSlotTable.exec step N term b.mem supply'
     (fun c => (congrFun data _).trans (counts step.layout c)) (before.trans (by omega))
     last room stride width
@@ -154,7 +154,7 @@ theorem exec {K : Type} [CommSemiring K] (N : A.Network K)
 The execution computes the layout, installs the public counts and builds all physical rows. -/
 theorem accepted_exec {K I : Type} [Field K] {gridData : ShrinkGrid K} (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (grid : gridData.SelectedGridTerm (step.inputNetwork N) term)
     (selected : step.layout = cheaperLayout term.width)
     {k w t R wb table dst : ℕ} (bounded : ∀ e, N.width e ≤ R)
@@ -163,7 +163,7 @@ theorem accepted_exec {K I : Type} [Field K] {gridData : ShrinkGrid K} (N : A.Ne
     (physical : ∀ i, let a := step.motifAt i
       term.order.demandAt (step.inputNetwork N).width a = idx.demand i ∧
       grid.direction a = idx.direction i ∧ ∀ e, ((grid.choice a).val e).val =
-        (idx.rows child i).val (NativeAdmission.supplyOrder.symm e))
+        (idx.rows child i).val (supplyOrder.symm e))
     {p : Code .exact k} {x y : Data k} (run : ExecWithin w p x y t)
     (tape : ∀ (i : Fin M) (c : Fin 8),
       let u := gridCopies (idx.demand i) gridData.resolution gridData.power
@@ -190,7 +190,7 @@ theorem accepted_exec {K I : Type} [Field K] {gridData : ShrinkGrid K} (N : A.Ne
   obtain ⟨b, calcLayout, data, held, answer⟩ := NativeGraphAdmission.selected_layout_exec step N
     term grid selected bounded idx child words matchesRows physical run tape access big scores
   have rows (i : Fin M) (c : Fin 8) : b.mem (wb + (i.val * 8 + c.val)) =
-      term.width (step.motifAt i) (NativeAdmission.supplyOrder c) := by
+      term.width (step.motifAt i) (supplyOrder c) := by
     obtain ⟨demand, _, payload⟩ := physical i
     rw [data, ← Nat.add_assoc, tape]
     exact NativeGraphAdmission.accepted_width step N term grid idx child i _ c _ (matchesRows i)

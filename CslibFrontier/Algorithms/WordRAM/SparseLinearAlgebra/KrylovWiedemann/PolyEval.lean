@@ -28,7 +28,7 @@ Internal Word-RAM polynomial machinery shared by `ProjectedStep` and `AdaptiveSo
 * `embed11` and `call*`: compact `Fin k → Fin 32` callee-bank embeddings at register offset `11`
   preserving caller registers `0..10`.
 * `hornerRevCode`: evaluates `(aeval A (revPoly K C)) *ᵥ v₀` in `K` sparse matrix-vector products
-  and `O(n)` scratch space.
+  with an output buffer and a temporary buffer of `n` cells each.
 * `scaleByNegInvCode`: scales an in-memory solution candidate by `(-c0)⁻¹ mod p`.
 
 Imported privately by `ProjectedStep` and `AdaptiveSolver` so none of these internal declarations
@@ -556,8 +556,8 @@ def hornerRevBody : Code .standard 32 :=
     rJ ← rJ + rOne
   ]
 
-/-- Reversed Horner evaluator computing `(aeval A (revPoly K C)) *ᵥ v₀` in `O(K (n + m))` time
-and `O(n)` scratch space. -/
+/-- Reversed Horner evaluator computing `(aeval A (revPoly K C)) *ᵥ v₀` in
+`O(K (n + m + 1) + n + 1)` instructions, including the initial copy when `K = 0`. -/
 @[expose]
 def hornerRevCode : Code .standard 32 :=
   let rN : Fin 32 := 3

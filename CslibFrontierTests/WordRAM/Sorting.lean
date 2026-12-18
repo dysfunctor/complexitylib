@@ -210,4 +210,59 @@ example : RadixSort.passes 0 [0, 0] = [0, 0] ∧
 -- One finite instruction list is used at every input length and word width.
 example : RadixSort.program.length = 81 := by decide +kernel
 
+/-- Direct witness for `Deduplicate.Count.exec` at width `w = 4`, exercising `Fits 4` on the run
+key `3`, the terminating word `5`, and the flag constant `1`, while `16` fails `Fits 4` and `1`
+fails `Fits 0`. -/
+example :
+    let x : Data 16 :=
+      (((((((Data.init [3, 3, 5]).set Deduplicate.len 3).set Deduplicate.src 1).set
+        Deduplicate.idx 0).set Deduplicate.key 3).set Deduplicate.count 0).set
+        Deduplicate.active 1).set Deduplicate.one 1
+    (∃ y, ExecWithin 4 Deduplicate.Count.code x y 26 ∧
+      y.regs Deduplicate.idx = 2 ∧ y.regs Deduplicate.count = 2) ∧
+    ¬Fits 4 16 ∧ ¬Fits 0 1 := by
+  intro x
+  obtain ⟨y, hy, hidx, hcnt, -⟩ :=
+    Deduplicate.Count.exec (w := 4) (s := 1) (n := 3) (start := 0) (stop := 2) (k := 3) x
+      rfl rfl rfl rfl rfl rfl rfl (by decide) (by decide)
+      (fun j hlo hhi => by interval_cases j <;> rfl)
+      (fun _ => by decide) (by decide) (by decide) (fun _ => by decide) (by decide)
+  exact ⟨⟨y, hy, hidx, hcnt⟩, by decide, by decide⟩
+
+/-- Direct witness for `Deduplicate.exec` at width `w = 4` on `[2, 2, 7]` with explicit
+`∀ v ∈ xs, Fits 4 v` word bounds. -/
+example :
+    let xs : List ℕ := [2, 2, 7]
+    let x : Data 16 :=
+      ((((Data.init xs).set Deduplicate.len 3).set Deduplicate.src 1).set
+        Deduplicate.keys 4).set Deduplicate.counts 7
+    ∃ y rs, ExecWithin 4 Deduplicate.code x y 92 ∧
+      Deduplicate.RunEncoding xs rs ∧ y.regs Deduplicate.out = rs.length ∧
+      Block.HoldsList 4 (rs.map Prod.fst) y.mem := by
+  intro xs x
+  obtain ⟨y, rs, hy, hrs, hout, hkeys, -⟩ :=
+    Deduplicate.exec (w := 4) (s := 1) (base := 4) xs x rfl rfl rfl rfl
+      (fun i => by fin_cases i <;> rfl) (by decide) (by decide)
+      (by decide) (by decide) (by decide)
+  exact ⟨y, rs, hy, hrs, hout, hkeys⟩
+
+/-- Direct witness for `RadixSort.Scan.exec` at width `w = 4`, exercising `Fits 4` on bit index
+`b = 1`, tag `t = 1`, and constant `2`, alongside the `w = 1` boundary `¬Fits 1 2`. -/
+example :
+    let xs : List ℕ := [3, 4, 7]
+    let x : Data 16 :=
+      ((((((((Data.init xs).set RadixSort.len 3).set RadixSort.src 1).set
+        RadixSort.dst 4).set RadixSort.bit 1).set RadixSort.tag 1).set
+        RadixSort.one 1).set RadixSort.two 2).set RadixSort.out 0
+    (∃ y, ExecWithin 4 RadixSort.Scan.code x y 36 ∧
+      Block.HoldsList 4 [3, 7] y.mem ∧ y.regs RadixSort.out = 2) ∧ ¬Fits 1 2 := by
+  intro xs x
+  obtain ⟨y, hy, hdst, -, hout, -⟩ :=
+    RadixSort.Scan.exec (w := 4) (s := 1) (d := 4) (b := 1) (t := 1) xs [] x
+      rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun i => by fin_cases i <;> rfl) (Block.holdsList_nil _ _) (by decide)
+      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  exact ⟨⟨y, hy, by simpa [xs, RadixSort.select, RadixSort.digit] using hdst,
+    by simpa [xs, RadixSort.select, RadixSort.digit] using hout⟩, by decide⟩
+
 end CslibFrontierTests.WordRAMRadixSort

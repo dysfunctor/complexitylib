@@ -24,8 +24,10 @@ entire recursive hierarchy or allow a sampling source rate different from the tr
 The selected hierarchy construction/proofs are Samuel Schlesinger's; the split transport
 and concrete request specialization are Christian Reitwiessner's original work. -/
 public section
-namespace Matrix.HierarchyParams.H4RankEnvironment
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
 open scoped BigOperators
 noncomputable section
 attribute [local instance] Classical.propDecidable
@@ -285,4 +287,4 @@ theorem genuine_request_mean_density (hD : D ≠ 0) (hid : Function.Injective id
   genuine_request_mean_usage HP D ident r hr hD hid H hk hs ht (hu.trans ht) C hC hC1 hCf hi x y
 
 end
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

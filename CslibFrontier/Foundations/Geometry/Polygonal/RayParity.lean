@@ -61,8 +61,9 @@ segments. The intended application is isolated-interior ray-parity transport.
 * `Cslib.Polygonal.sum_openIntersections_eq_zero_of_even`: even parity between two even
   families of segments with reciprocal endpoint avoidance.
 
-Global edge moves, frozen placement, Hanani–Tutte and the recognition criterion remain
-open under [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
+The global objectives of #3091 are complete: polygonal Hanani–Tutte is
+`Cslib.Complexity.Graph.PolygonalDrawing.HasRegularContacts.exists_embedding_of_evenCrossings`
+and the planar Boolean CSP dichotomy is `Cslib.Complexity.OrderedPolygonalCSPSAT.dichotomy`.
 -/
 
 public section

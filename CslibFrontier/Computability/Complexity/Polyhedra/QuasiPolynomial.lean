@@ -10,6 +10,8 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import Mathlib.Algebra.MvPolynomial.Basic
+public import Mathlib.Algebra.MvPolynomial.Eval
+public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.GroupTheory.QuotientGroup.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
@@ -17,7 +19,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Foundations.LinearAlgebra.IntLinearMap
 import CslibFrontier.Tactic.SumRing
+import Mathlib.Algebra.MvPolynomial.Rename
+import Mathlib.Algebra.Polynomial.AlgebraMap
 import Mathlib.Algebra.Polynomial.Eval.SMul
+import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Data.ZMod.Basic
 
 /-!
 # Piecewise Quasi-Polynomials, Faulhaber Summation, and Polynomial-Time Evaluation

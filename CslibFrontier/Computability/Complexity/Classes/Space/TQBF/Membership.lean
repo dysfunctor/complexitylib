@@ -26,7 +26,8 @@ import CslibFrontier.Tactic.EncLen
 The evaluator of `CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Evaluation` runs its
 stack machine for `2 ^ L` steps on a formula whose encoding has length `L`. This file bounds its
 time and space in the quantitative calculus of plain computability
-(`Turing.MultiTapeTM.ComputableInO`), charging every stored frame, the input, the counter of
+(`Turing.MultiTapeTM.ComputableInOWithOutput`), charging every stored frame, the input, the counter
+of
 the rounds and every copy.
 
 The states of the machine are encoded by framed tuples (`Cslib.Complexity.TQBF.encState`). A step
@@ -264,14 +265,14 @@ some fixed `e`. The space charges the input, the stack of at most `L` frames, ea
 and a suffix of the tokens, the value, the flag, the counter of the `2 ^ L` rounds in binary, and
 the polynomial space of a step; the time charges every round
 [Sipser, Theorem 8.9][Sipser2013] [Arora and Barak, Theorem 4.13][AroraBarak09]. -/
-theorem exists_computableInO_evaluate : ∃ e, ComputableInO evaluate encQBF encBool
+theorem exists_computableInO_evaluate : ∃ e, ComputableInOWithOutput evaluate encQBF encBool
     (fun φ => 2 ^ (encQBF φ).length * ((encQBF φ).length + 1) ^ e)
     fun φ => ((encQBF φ).length + 1) ^ e := by
   obtain ⟨d, e, hstep⟩ := computableInPolyTime_step.exists_degree
   obtain ⟨d₀, e₀, hinit⟩ := init_pt.exists_degree
   obtain ⟨d₁, e₁, hans⟩ := answer_pt.exists_degree
   have hn := (ComputableInDegree.two_pow_length encQBF).inO_one
-  have hiter := ComputableInO.iterate hn hinit.inO hstep.inO
+  have hiter := ComputableInOWithOutput.iterate hn hinit.inO hstep.inO
     (R := fun φ => (16 * ((encQBF φ).length + 1) ^ 2 + 1) ^ d)
     (Q := fun φ => (16 * ((encQBF φ).length + 1) ^ 2 + 1) ^ d)
     (B := fun φ => 16 * ((encQBF φ).length + 1) ^ 2)

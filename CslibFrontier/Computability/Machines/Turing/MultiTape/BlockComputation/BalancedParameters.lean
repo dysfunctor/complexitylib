@@ -28,7 +28,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.BalancedParameters
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- A dyadic approximation to the square root of time times binary time length. -/
 @[expose] def blockWidth (T : ℕ) : ℕ := 2 ^ ((T.size + T.size.size) / 2)
@@ -132,7 +132,7 @@ theorem storage_le (T : ℕ) :
     nlinarith
 
 /-- The dyadic exponent and its output bits fit the actual binary time storage. -/
-theorem blockWidth_inSpace : ComputableInSpace blockWidth encNat encNat
+theorem blockWidth_inSpace : ComputableInSpaceWithOutput blockWidth encNat encNat
     (fun T => (encNat T).length) :=
   budget_natPow_constBase 2 (by space) (.of_le fun T => by
     rw [encNat_apply, Nat.size_eq_bits_len]
@@ -140,10 +140,11 @@ theorem blockWidth_inSpace : ComputableInSpace blockWidth encNat encNat
     omega)
 
 /-- Ceiling division computes the horizon in actual binary-input-linear space. -/
-theorem horizon_inSpace : ComputableInSpace horizon encNat encNat
+theorem horizon_inSpace : ComputableInSpaceWithOutput horizon encNat encNat
     (fun T => (encNat T).length) := by
   have := blockWidth_inSpace
-  change ComputableInSpace (fun T => T ⌈/⌉ blockWidth T) encNat encNat (fun T => (encNat T).length)
+  change ComputableInSpaceWithOutput (fun T => T ⌈/⌉ blockWidth T) encNat encNat
+    (fun T => (encNat T).length)
   simp only [Nat.ceilDiv_eq_add_pred_div]
   space
 

@@ -100,7 +100,7 @@ private def wordLook (q : SimParam × ℕ) : Option ℕ :=
 
 /-- The lookup is computable within a polynomial of some degree in the length of its argument. -/
 private theorem exists_wordLook_inO : ∃ dL : ℕ,
-    ComputableInO wordLook (encProd eParam encNat) eSym
+    ComputableInOWithOutput wordLook (encProd eParam encNat) eSym
       (fun q => ((encProd eParam encNat q).length + 1) ^ dL)
       fun q => ((encProd eParam encNat q).length + 1) ^ dL := by
   have hg : ComputableInPolyTime (fun q : SimParam × ℕ => (q.1.word.map eBit, q.2))
@@ -254,19 +254,19 @@ private lemma guard_space_arith {n L len bd P Q I X C₀ c Y : ℕ} (hn : n + 1 
 /-- A guarded step is computable within a fixed degree, which does not depend on the simulated
 machine. -/
 private theorem exists_guardStep_inO : ∃ k, ∀ d : Desc,
-    ComputableInO (fun x : SimParam × (SCfg × List ℕ) => (x.1, guardStep d x.1 x.2))
+    ComputableInOWithOutput (fun x : SimParam × (SCfg × List ℕ) => (x.1, guardStep d x.1 x.2))
       (encProd eParam eState) (encProd eParam eState)
       (fun x => ((encProd eParam eState x).length + 1) ^ k)
       fun x => ((encProd eParam eState x).length + 1) ^ k := by
   obtain ⟨dL, hL⟩ := exists_wordLook_inO
   refine ⟨4 * (dL + 2), fun d => ?_⟩
   have hstep := lookStep_inO d wordLook hL
-  have hlen := ComputableInO.lengthUnary.comp' (hstep.of_enc_eq (encC := encBits)
+  have hlen := ComputableInOWithOutput.lengthUnary.comp' (hstep.of_enc_eq (encC := encBits)
     (g := fun x => eState (lookStep d wordLook x.1 x.2)) fun _ => by rw [encBits_apply])
-  have hbound := eParam_bound_inO.comp' (ComputableInO.fst eParam eState)
-  have hle := ComputableInO.unaryLe.comp' (hlen.prod hbound)
-  have h := (ComputableInO.fst eParam eState).prod
-    (hle.ite hstep (ComputableInO.snd eParam eState))
+  have hbound := eParam_bound_inO.comp' (ComputableInOWithOutput.fst eParam eState)
+  have hle := ComputableInOWithOutput.unaryLe.comp' (hlen.prod hbound)
+  have h := (ComputableInOWithOutput.fst eParam eState).prod
+    (hle.ite hstep (ComputableInOWithOutput.snd eParam eState))
   obtain ⟨c, hc⟩ := hstep.length_le
   set C₀ := 2 ^ (dL + 1) + (d.table.length + 1) * ((eDesc d).length + 1) *
     (4 * (eDesc d).length + 12) + 3 with hC₀
@@ -454,12 +454,12 @@ private theorem exists_claim_mem_TISP : ∃ K : ℕ, ∀ (d : Desc) (e : ℕ), 0
   have hword := ((hcount e 0).comp' hR).of_enc_eq (encC := encBits)
     (g := fun x : ChainClaim SimParam (SCfg × List ℕ) =>
       List.replicate (e * (x.param.bound + 1).size) true) fun _ => rfl
-  have hn := ComputableInO.bitsToNat.comp' hword
+  have hn := ComputableInOWithOutput.bitsToNat.comp' hword
   -- the run of the block
   have hinit := hparam.prod (encChainClaim_state_inO eParam eState)
   have hiter := iterate_guardStep_pair d
   have hsize := length_iterate_claim_le d
-  have hrun := ComputableInO.iterate (encIn := encChainClaim eParam eState)
+  have hrun := ComputableInOWithOutput.iterate (encIn := encChainClaim eParam eState)
     (encB := encProd eParam eState)
     (n := fun x => blockLen e x.param) (init := fun x => (x.param, x.state))
     (step := fun z => (z.1, guardStep d z.1 z.2))
@@ -476,7 +476,7 @@ private theorem exists_claim_mem_TISP : ∃ K : ℕ, ∀ (d : Desc) (e : ℕ), 0
     (fun x k _ => by
       rw [hiter]
       exact hsize x k)
-  have hres := ((ComputableInO.snd eParam eState).comp' hrun).of_enc_eq
+  have hres := ((ComputableInOWithOutput.snd eParam eState).comp' hrun).of_enc_eq
     (encC := eState) (g := fun x => blockStep d e (x.param, x.state)) fun x => by
       rw [hiter]
       rfl
@@ -586,15 +586,15 @@ private lemma length_eParam_padWord_le {N CM : ℕ} (hN : 0 < N) (w : List Bool)
 
 /-- The padded instance, computed from the instance. -/
 private theorem padWord_inO {α : Type} (enc : α ↪ List Bool) {N : ℕ} (hN : 0 < N) (CM : ℕ) :
-    ComputableInO (fun a => padWord N CM (enc a)) enc eParam
+    ComputableInOWithOutput (fun a => padWord N CM (enc a)) enc eParam
       (fun a => (enc a).length +
         ((enc a).length + (enc a).length + ((enc a).length + 1) ^ (N + 1)))
       (fun a => (enc a).length +
         ((enc a).length + (enc a).length + ((enc a).length + 1) ^ N)) := by
-  have henc : ComputableInO (fun a : α => enc a) enc encBits (fun a => (enc a).length)
-      fun a => (enc a).length := ComputableInO.of_eq fun _ => rfl
+  have henc : ComputableInOWithOutput (fun a : α => enc a) enc encBits (fun a => (enc a).length)
+      fun a => (enc a).length := ComputableInOWithOutput.of_eq fun _ => rfl
   exact eParam_mk_inO henc
-    ((computableInO_unary_roundedPower hN CM).comp' (ComputableInO.lengthNat.comp' henc))
+    ((computableInO_unary_roundedPower hN CM).comp' (ComputableInOWithOutput.lengthNat.comp' henc))
 
 /-- **Soundness of the guarded run.** If the guarded run outputs the bit `1`, the machine
 accepts. -/

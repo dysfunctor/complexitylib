@@ -383,12 +383,12 @@ private theorem padCells_init_exec (h : cells ≤ cells') (C : StateTransitionIm
       ν₀.map Prod.snd = (P.padCells h).init ∧
       (∀ θ, (ν₀.map Prod.fst) θ ≤ C.seedSlack * C.seedLaw θ) ∧
       ∀ p ∈ ν₀.support,
-        (∃ m : Mem cells w, p.2 = padMem h m ∧ C.rep p.1 s₀ m) ∧
+        (∃ m : Mem cells w, p.2 = padMem m ∧ C.rep p.1 s₀ m) ∧
         C.potential p.1 (fun i => p.2 (Fin.castLE h i)) ≤ C.initPotential := by
-  have hunpad : ∀ m : Mem cells w, (fun i => padMem h m (Fin.castLE h i)) = m :=
+  have hunpad : ∀ m : Mem cells w, (fun i => padMem m (Fin.castLE h i)) = m :=
     fun m => funext (padMem_castLE h m)
   obtain ⟨ν₀, hinit, hseed, hsupp⟩ := C.init_exec
-  refine ⟨ν₀.map (fun p => (p.1, padMem h p.2)), ?_, ?_, ?_⟩
+  refine ⟨ν₀.map (fun p => (p.1, padMem p.2)), ?_, ?_, ?_⟩
   · rw [PMF.map_comp, Cslib.CellProbe.Randomized.Scheme.padCells, ← hinit, PMF.map_comp]
     rfl
   · intro θ
@@ -405,7 +405,7 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
     (hsingle' : C.singleState → ∃ s, ∀ t ∈ ν'.support, t.state = s)
     (hseed' : ∀ θ, (ν'.map CoupledState.seed) θ ≤ C.seedSlack * C.seedLaw θ)
     (hsupp' : ∀ t ∈ ν'.support,
-      D.valid t.state o ∧ ∃ m : Mem cells w, t.data = padMem h m ∧ C.rep t.seed t.state m) :
+      D.valid t.state o ∧ ∃ m : Mem cells w, t.data = padMem m ∧ C.rep t.seed t.state m) :
     ∃ μ_step' : CoupledState C.Seed D.State (Mem cells' w) →
         PMF (CoupledOutcome C.Seed D.State (D.Result o) cells' w),
       (∀ t ∈ ν'.support,
@@ -413,7 +413,7 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
           (μ_step' t).map CoupledOutcome.resultMem ∧
         ∀ q ∈ (μ_step' t).support,
           D.step t.state o q.state q.result ∧
-          ∃ m : Mem cells w, q.mem = padMem h m ∧ C.rep q.seed q.state m) ∧
+          ∃ m : Mem cells w, q.mem = padMem m ∧ C.rep q.seed q.state m) ∧
       (∀ θ', ((ν'.bind μ_step').map CoupledOutcome.seed) θ' ≤ C.seedSlack * C.seedLaw θ') ∧
       (C.singleState → ∃ s', ∀ q ∈ (ν'.bind μ_step').support, q.state = s') ∧
       (∑' t, ν' t * (((P.padCells h).step o).expectedProbes t.data +
@@ -421,13 +421,13 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
         ∑' t, ν' t * ((C.charge t.state o : ℝ≥0∞) +
           (C.potential t.seed (fun i => t.data (Fin.castLE h i)) : ℝ≥0∞)) := by
   let unpad : Mem cells' w → Mem cells w := fun m' i => m' (Fin.castLE h i)
-  have hunpad : ∀ m : Mem cells w, unpad (padMem h m) = m :=
+  have hunpad : ∀ m : Mem cells w, unpad (padMem m) = m :=
     fun m => funext (padMem_castLE h m)
   let unpadState : CoupledState C.Seed D.State (Mem cells' w) →
       CoupledState C.Seed D.State (Mem cells w) :=
     fun t' => ⟨t'.seed, t'.state, unpad t'.data⟩
   let ν : PMF (CoupledState C.Seed D.State (Mem cells w)) := ν'.map unpadState
-  have hmem_eq : ∀ t' ∈ ν'.support, t'.data = padMem h (unpad t'.data) := fun t' ht' => by
+  have hmem_eq : ∀ t' ∈ ν'.support, t'.data = padMem (unpad t'.data) := fun t' ht' => by
     obtain ⟨m, hm, _⟩ := (hsupp' t' ht').2
     rw [hm, hunpad]
   have hsupp : ∀ t ∈ ν.support, D.valid t.state o ∧ C.rep t.seed t.state t.data := fun _ ht => by
@@ -439,7 +439,7 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
       (fun θ => by rw [PMF.map_comp]; exact hseed' θ) hsupp
   let padOutcome : CoupledOutcome C.Seed D.State (D.Result o) cells w →
       CoupledOutcome C.Seed D.State (D.Result o) cells' w :=
-    fun q => ⟨q.seed, q.state, padMem h q.mem, q.result⟩
+    fun q => ⟨q.seed, q.state, padMem q.mem, q.result⟩
   let μ_step' : CoupledState C.Seed D.State (Mem cells' w) →
       PMF (CoupledOutcome C.Seed D.State (D.Result o) cells' w) :=
     fun t' => (μ_step (unpadState t')).map padOutcome
@@ -461,9 +461,9 @@ private theorem padCells_step_exec (h : cells ≤ cells') (C : StateTransitionIm
         RandProbeTree.run_padCells, PMF.map_comp]
       have hcomp :
           ((P.step o).run (unpad t'.data)).map
-            (Prod.fst ∘ fun ((a, m₁), p) => ((a, padMem h m₁), p)) =
+            (Prod.fst ∘ fun ((a, m₁), p) => ((a, padMem (S' := cells') m₁), p)) =
           (((P.step o).run (unpad t'.data)).map Prod.fst).map
-            (fun (a, m₁) => (a, padMem h m₁)) := by
+            (fun (a, m₁) => (a, padMem (S' := cells') m₁)) := by
         rw [PMF.map_comp]; rfl
       rw [hcomp, hmarg, PMF.map_comp]
       dsimp only [μ_step', unpadState]
@@ -494,7 +494,7 @@ noncomputable def padCells (h : cells ≤ cells') (C : StateTransitionImpl D P s
   seedSlack_ne_top := C.seedSlack_ne_top
   initPotential := C.initPotential
   charge := C.charge
-  rep θ s m' := ∃ m : Mem cells w, m' = padMem h m ∧ C.rep θ s m
+  rep θ s m' := ∃ m : Mem cells w, m' = padMem m ∧ C.rep θ s m
   potential θ m' := C.potential θ (fun i => m' (Fin.castLE h i))
   singleState := C.singleState
   init_exec := by exact padCells_init_exec h C
@@ -504,7 +504,7 @@ noncomputable def padCells (h : cells ≤ cells') (C : StateTransitionImpl D P s
 @[simp]
 theorem padCells_rep (h : cells ≤ cells') (C : StateTransitionImpl D P s₀) (θ : C.Seed)
     (s : D.State) (m' : Mem cells' w) :
-    (C.padCells h).rep θ s m' ↔ ∃ m : Mem cells w, m' = padMem h m ∧ C.rep θ s m :=
+    (C.padCells h).rep θ s m' ↔ ∃ m : Mem cells w, m' = padMem m ∧ C.rep θ s m :=
   Iff.rfl
 
 @[simp]

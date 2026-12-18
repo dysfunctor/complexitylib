@@ -238,17 +238,18 @@ and space `O((n + 1) ^ 5 * (J n + 1) ^ 3)` on inputs of length `n`, for a time-c
 `J`, charging the shortness test, decoding, the symbols, the clock, the universal run and the
 test. -/
 theorem computableInO_timeDiagonal {J : ℕ → ℕ} (hJ : TimeConstructible J) :
-    ComputableInO (timeDiagonal J) encBits encBool
+    ComputableInOWithOutput (timeDiagonal J) encBits encBool
       (fun x => (x.length + 1) ^ 5 * (J x.length + 1) ^ 3)
       fun x => (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 := by
   obtain ⟨dd, ed, hdec⟩ := exists_computableInDegree_decodeDesc
-  have hu : ComputableInO undelimit encBits encBits (fun x => x.length) fun x => x.length :=
-    ComputableInO.of_linear (.of_undelimit fun _ => rfl)
+  have hu : ComputableInOWithOutput undelimit encBits encBits (fun x => x.length) fun x =>
+    x.length :=
+    ComputableInOWithOutput.of_linear (.of_undelimit fun _ => rfl)
   have hdesc := hdec.inO.comp hu
   have hU := computableInO_universal.comp
     (hdesc.prod (Universal.computableInO_map_eBit.prod hJ.computableInO))
   have h := computableInO_shortDesc.ite (computableInO_verdict.comp hU)
-    (ComputableInO.const (encMid := encBool) false)
+    (ComputableInOWithOutput.const (encMid := encBool) false)
   obtain ⟨cD, hcD⟩ := hdesc.length_le
   obtain ⟨cO, hcO⟩ := hU.length_le
   obtain ⟨cA, hcA⟩ := PolynomiallyBounded.exists_le_mul_two_pow (p := fun u => (u + 1) ^ dd)

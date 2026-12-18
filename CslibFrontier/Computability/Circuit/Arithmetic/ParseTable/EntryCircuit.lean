@@ -21,6 +21,11 @@ The circuit computes the product of the given row evaluations, raises it to
 the fixed Frobenius exponent, and multiplies by the torus-coordinate powers.
 The latter exponents are received as bit wires, so the circuit is shared
 across entries, torus points and comparison guesses.
+
+## Main results
+
+* `exists_torus_summand_circuit` assembles the summand from circuits for the individual rows.
+* `exists_graph_torus_entry_code` gives the binary circuit code for the graph instance.
 -/
 
 public section
@@ -32,21 +37,6 @@ open FiniteField.Laurent
 open Synthesis Finset
 
 variable {F : Type*} [CommRing F] {N W M : ℕ}
-
-private theorem synthMul {S : Set ((Fin N → F) → F)} {f g : (Fin N → F) → F}
-    {a b : ℕ} (hf : Synthesis (arithInterpretation F) S {f} a)
-    (hg : Synthesis (arithInterpretation F) S {g} b) :
-    Synthesis (arithInterpretation F) S {fun x => f x * g x} (a + b + 1) :=
-  hf.combine hg (Synthesis.arith_mul (constant := id) (f := f) (g := g) (by simp) (by simp))
-
-private theorem synthProduct {σ : Type*} [Fintype σ] {S : Set ((Fin N → F) → F)}
-    (v : σ → (Fin N → F) → F) (cost : σ → ℕ) (h1 : (fun _ => 1) ∈ S)
-    (hv : ∀ i, Synthesis (arithInterpretation F) S {v i} (cost i)) :
-    Synthesis (arithInterpretation F) S {fun x => ∏ i, v i x} (∑ i, (cost i + 1)) := by
-  have h := Synthesis.finset_fold (I := arithInterpretation F) (· * ·) 1
-    (fun f g => Synthesis.arith_mul (constant := id) (f := f) (g := g) (by simp) (by simp))
-    (Finset.univ : Finset σ) (Synthesis.of_mem h1) (fun i _ => hv i)
-  simpa only [Finset.prod_eq_fold, Nat.add_zero] using h
 
 private theorem synthSingletonCircuit (c : Circuit (arithSignature F) M 1)
     {S : Set ((Fin N → F) → F)} (wire : Fin M → (Fin N → F) → F)
@@ -101,8 +91,9 @@ theorem exists_torus_summand_circuit {ρ σ : Type*} [Fintype ρ] [Fintype σ]
     Set.mem_union_left _ ⟨j, rfl⟩
   let R (x : Fin N → F) := ∏ i, (rows i).eval (arithInterpretation F) x 0
   have hR : Synthesis (arithInterpretation F) T {R} (1 + ∑ i, ((rows i).size + 1)) :=
-    ho.trans (synthProduct (fun i x => (rows i).eval (arithInterpretation F) x 0)
-      (fun i => (rows i).size) hone fun i =>
+    ho.trans (Synthesis.arith_prod (constant := id) univ
+      (fun i x => (rows i).eval (arithInterpretation F) x 0)
+      (fun i => (rows i).size) hone fun i _ =>
         synthSingletonCircuit (rows i) (fun j x => x j) hf)
   have hstep := synthSingletonCircuit (binaryPowerCircuit (1 : F) q) (fun _ => R)
     (S := T ∪ {R}) (fun _ => Set.mem_union_right _ rfl)
@@ -115,17 +106,17 @@ theorem exists_torus_summand_circuit {ρ σ : Type*} [Fintype ρ] [Fintype σ]
   have ht : Synthesis (arithInterpretation F) T
       {fun x => ∏ l, powerByInputBits (x (point l) - 1) (fun j => x (digits l j))}
       (1 + Fintype.card σ * (4 * W + 4)) := by
-    have H := ho.trans (synthProduct
+    have H := ho.trans (Synthesis.arith_prod (constant := id) univ
       (fun l x => powerByInputBits (x (point l) - 1) (fun j => x (digits l j)))
-      (fun _ => 4 * W + 3) hone fun l =>
+      (fun _ => 4 * W + 3) hone fun l _ =>
         (synthCoordinatePower (F := F) (point l) (digits l)).mono
           Set.subset_union_left Set.Subset.rfl le_rfl)
     simpa only [sum_const, card_univ, Nat.nsmul_eq_mul, Nat.add_assoc] using H
-  have hc := synthMul (Synthesis.arith_const (constant := id) normalization)
-    (Synthesis.of_mem (I := arithInterpretation F) (s := T) (show _ ∈ inputs N from ⟨source, rfl⟩))
-  have h := synthMul (synthMul hc hq) ht
+  have hc := Synthesis.binary (Synthesis.arith_const (constant := id) normalization)
+    (Synthesis.of_mem (I := arithInterpretation F) (s := T)
+      (show _ ∈ inputs N from ⟨source, rfl⟩)) .mul
+  have h := Synthesis.binary (Synthesis.binary hc hq .mul) ht .mul
   exact (h.mono Set.Subset.rfl Set.Subset.rfl (by omega)).exists_circuit
-
 
 open CartierRow MvPolynomial
 
@@ -164,7 +155,7 @@ theorem exists_graph_torus_summand_circuit {β : Type*}
   intro g E q o h A
   let φ : k →+* E := algebraMap k E
   choose rows he hs using fun l : Param m s n =>
-    ((r l).map φ).exists_evaluation_circuit point chart l (φ (v l))
+    ((r l).map φ).exists_circuit_eval_equation point chart l (φ (v l))
   have hrow (l : Param m s n) (x : Fin N → E) :
       (rows l).eval (arithInterpretation E) x 0 = eval₂Hom φ (x ∘ point) (g l) := by
     have heval := congrFun (he l x) 0
@@ -197,10 +188,9 @@ theorem exists_graph_torus_summand_circuit {β : Type*}
     simp only [hi, ↓reduceIte, mul_assoc]
     rfl
 
-
 /-- The same bounded binary code computes the local comparison threshold for
-every boxed entry query. Field constants from the source basis and from the
-requested projection are runtime coordinates selected from the basis data. -/
+every boxed query whose point, exponent bits and source match the assigned wires.
+The caller supplies a consistent assignment and enough bits for the exponents. -/
 theorem exists_graph_torus_entry_code {β : Type*} {b : ℕ}
     (B : Module.Basis β (ZMod p) k) (u S H : ℕ)
     (r : Param m s n → GraphCutAdvice (Param m s n) k)

@@ -48,8 +48,8 @@ and transfer to `Basis.standard` via `Basis.Simulates.exactStandard` (`ExecBound
   load and store (`w₁ ≤ d * (w₂ / 2)`, `2 ≤ w₂`) on `Data (14 + d)`.
 * `Cslib.WordRAM.WordSize.packedEndCode`, `Cslib.WordRAM.WordSize.maskTailCode`,
   `Cslib.WordRAM.WordSize.clearTailMem`: runtime-width packed-end address and trailing-bit masking
-  routines on `Data 10` plus the pure tail-clearing memory update. Resizable `growWordCode` and
-  `shrinkWordCode` lift these in `WordSize.BitStreamResizable`.
+  routines on `Data 10` plus the pure tail-clearing memory update. Port-parametric `growWordCode`
+  and `shrinkWordCode` lift these in `WordSize.AddressSpace.ResizeWord`.
 
 ## Main results
 

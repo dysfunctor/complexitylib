@@ -538,12 +538,12 @@ open SubexponentialSAT
 
 private theorem computableInO_of_declared_localMap_bounds {β : Type*} {encOut : β ↪ List Bool}
     {f : LocalMap × List Bool → β} {T S : LocalMap × List Bool → ℕ} {A c e a b : ℕ}
-    (hf : ComputableInO f encLocalMapQuery encOut T S)
+    (hf : ComputableInOWithOutput f encLocalMapQuery encOut T S)
     (hT : ∀ q : LocalMap × List Bool,
       (T q : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale q.1.numVars) *
         (((encLocalMapQuery q).length : ℝ) + 1) ^ e) + c)
     (hS : ∀ q : LocalMap × List Bool, S q ≤ a * ((encLocalMapQuery q).length + 1) ^ b) :
-    ComputableInO f encLocalMapQuery encOut
+    ComputableInOWithOutput f encLocalMapQuery encOut
       (fun q => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale q.1.numVars)⌉₊ *
         ((encLocalMapQuery q).length + 1) ^ e)
       (fun q => ((encLocalMapQuery q).length + 1) ^ b) := by
@@ -572,7 +572,7 @@ $2^{O_k(\mathrm{interpolationScale}(n))} \cdot \mathrm{poly}(L)$ and polynomial 
 $\mathrm{poly}(L)$. -/
 public theorem exists_localMapPreimageCounter_declared (k : ℕ) :
     ∃ (count : LocalMap × List Bool → ℕ) (T S : LocalMap × List Bool → ℕ) (A c e a b : ℕ),
-      ComputableInO count encLocalMapQuery encNat T S ∧
+      ComputableInOWithOutput count encLocalMapQuery encNat T S ∧
       (∀ q : LocalMap × List Bool,
         count q = if q.1.Valid k then q.1.preimageCount q.2 else 0) ∧
       (∀ q : LocalMap × List Bool,
@@ -596,7 +596,7 @@ target `target`, within time `⌈2 ^ (A * interpolationScale G.numVars)⌉₊ * 
 public theorem exists_localMapPreimageCounter (k : ℕ) :
     ∃ (count : LocalMap × List Bool → ℕ) (A e b : ℕ),
       (∀ q : LocalMap × List Bool, q.1.Valid k = true → count q = q.1.preimageCount q.2) ∧
-      ComputableInO count encLocalMapQuery encNat
+      ComputableInOWithOutput count encLocalMapQuery encNat
         (fun q => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale q.1.numVars)⌉₊ *
           ((encLocalMapQuery q).length + 1) ^ e)
         (fun q => ((encLocalMapQuery q).length + 1) ^ b) := by
@@ -922,7 +922,7 @@ $2^{O_k(\mathrm{interpolationScale}(n))} \cdot \mathrm{poly}(L)$ and polynomial 
 $\mathrm{poly}(L)$. -/
 public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
     ∃ (T S : LocalMap × List Bool → ℕ) (A c e a b : ℕ),
-      ComputableInO (fun q : LocalMap × List Bool => q.1.findPreimage k q.2)
+      ComputableInOWithOutput (fun q : LocalMap × List Bool => q.1.findPreimage k q.2)
         encLocalMapQuery (encSilentOption encBits) T S ∧
       (∀ q : LocalMap × List Bool,
         (T q : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale q.1.numVars) *
@@ -943,18 +943,20 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
   -- Step 3: step = preimageStepWith count
   obtain ⟨d_mk, _, hd_mk⟩ := computableInPolyTime_makePreimageQuery.exists_degree
   obtain ⟨p_mk, q_mk, hp_mk⟩ := computableInPolyTime_makePreimageQuery.polyBounded_length.exists_le
-  have hnext : ComputableInO (fun st : PreimageSearchState => count (makePreimageQuery st) == 0)
+  have hnext :
+    ComputableInOWithOutput (fun st : PreimageSearchState => count (makePreimageQuery st) == 0)
       encPreimageSearchState encBool
       (fun st => ((encPreimageSearchState st).length + 1) ^ d_mk + T₀ (makePreimageQuery st))
       (fun st => ((encPreimageSearchState st).length + 1) ^ d_mk + S₀ (makePreimageQuery st)) :=
-    (ComputableInO.natIsZero.comp_linear hcount).comp hd_mk.inO
-  have hstep : ComputableInO (preimageStepWith count)
+    (ComputableInOWithOutput.natIsZero.comp_linear hcount).comp hd_mk.inO
+  have hstep : ComputableInOWithOutput (preimageStepWith count)
       encPreimageSearchState encPreimageSearchState
       (fun st => (encPreimageSearchState st).length +
         (((encPreimageSearchState st).length + 1) ^ d_mk + T₀ (makePreimageQuery st)))
       (fun st => (encPreimageSearchState st).length +
         (((encPreimageSearchState st).length + 1) ^ d_mk + S₀ (makePreimageQuery st))) :=
-    (ComputableInO.of_eq (encIn := encPreimageSearchState) (encMid := encPreimageSearchState)
+    (ComputableInOWithOutput.of_eq (encIn := encPreimageSearchState)
+      (encMid := encPreimageSearchState)
       fun _ => rfl).append hnext fun st => by
         simp [preimageStepWith, encPreimageSearchState_apply, encPreimageSearchStateFields,
           encProd_apply, encBits_apply, encBool_apply, List.append_assoc]
@@ -1005,11 +1007,11 @@ public theorem exists_localMapPreimageFinder_declared (k : ℕ) :
       S₀ (queryAt q i) ≤ a * (M q + 1) ^ b :=
     (hS₀ _).trans (Nat.mul_le_mul_left a
       (Nat.pow_le_pow_left (Nat.add_le_add_right (hM_le q i hi) 1) b))
-  have hiter := ComputableInO.iterate (R := R) (Q := Q) hdn.inO hdi.inO hstep
+  have hiter := ComputableInOWithOutput.iterate (R := R) (Q := Q) hdn.inO hdi.inO hstep
     (hround htime) (hround hspace) hstate
   -- Step 5: Post-compose with finishPreimageSearch
   obtain ⟨df, _, hdf⟩ := computableInPolyTime_finishPreimageSearch.exists_degree
-  have hcomp : ComputableInO (fun q : LocalMap × List Bool => q.1.findPreimage k q.2)
+  have hcomp : ComputableInOWithOutput (fun q : LocalMap × List Bool => q.1.findPreimage k q.2)
       encLocalMapQuery (encSilentOption encBits) _ _ :=
     (hdf.inO.comp hiter).of_enc_eq fun q =>
       congrArg (encSilentOption encBits)
@@ -1098,7 +1100,7 @@ public theorem exists_localMapPreimageFinder (k : ℕ) :
           q.1.Valid k = true ∧ x.length = q.1.numVars ∧ q.1.evalBits x = q.2) ∧
       (∀ q : LocalMap × List Bool, q.1.Valid k = true →
         ((find q).isSome = true ↔ 0 < q.1.preimageCount q.2)) ∧
-      ComputableInO find encLocalMapQuery (encSilentOption encBits)
+      ComputableInOWithOutput find encLocalMapQuery (encSilentOption encBits)
         (fun q => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale q.1.numVars)⌉₊ *
           ((encLocalMapQuery q).length + 1) ^ e)
         (fun q => ((encLocalMapQuery q).length + 1) ^ b) := by

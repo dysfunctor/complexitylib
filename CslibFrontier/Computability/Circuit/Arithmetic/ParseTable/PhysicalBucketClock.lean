@@ -40,7 +40,8 @@ theorem exists_serialized_private_machine :
         let last := tm.runFrom (tm.initCfg (requestEncoding (w, T, frame))) (n ^ 20)
         last.Halted ∧ last.output = encNat value := by
   exact Circuits.Frontier.SixPartyLayout.NativeRawLocalJob.exists_framed_privateClock
-    serializedProcessor framedInput frameWords frameCost (fun read => frameWords_inO.comp read)
+    serializedProcessor framedInput frameWords frameCost
+    (frameWords_inO.mono_le (fun _ => Nat.le_add_left _ _) fun _ => le_rfl)
 
 open Layers Clock Chronological.Fetch
 

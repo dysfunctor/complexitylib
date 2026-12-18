@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Derandomizing `BPTIME(t)` with generators running in time exponential in the seed
@@ -95,7 +96,9 @@ variable {α : Type} {enc : α ↪ List Bool}
 /-- A linear-time verifier with its instance hardwired, reading the first `m` bits of its random
 string, has circuits with `O((n + m) ^ 2)` gates on instances whose encoding has length `n`. -/
 private theorem exists_complexity_test_le {V : α × List Bool → Bool}
-    (hV : ComputableInO V (encProd enc encBits) encBool (fun p => (encProd enc encBits p).length)
+    (hV :
+      ComputableInOWithOutput V (encProd enc encBits) encBool
+      (fun p => (encProd enc encBits p).length)
       fun p => (encProd enc encBits p).length) :
     ∃ B : ℕ, ∀ (x : α) (m L : ℕ), m ≤ L →
       complexity interpretation (single fun y : BitString L => V (x, (List.ofFn y).take m)) ≤
@@ -186,7 +189,7 @@ theorem CanonicalDerandomizer.exists_mem_DTIME_of_mem_BPTIME {G : List Bool → 
     growth_poly [hG.le_two_pow]
   have hGq : ComputableInPolyTime (fun q : (α × ℕ) × List Bool => G (q.2.take (Nat.log 2 q.1.2)))
       (encProd encP encBits) encBits :=
-    ComputableInO.computableInPolyTime_take hT hGO hlog hbound
+    ComputableInOWithOutput.computableInPolyTime_take hT hGO hlog hbound
   have hgen : ComputableInPolyTime (fun q : (α × ℕ) × List Bool =>
       (G (q.2.take (Nat.log 2 q.1.2))).take ((G (q.2.take (Nat.log 2 q.1.2))).length / E))
       (encProd encP encBits) encBits :=

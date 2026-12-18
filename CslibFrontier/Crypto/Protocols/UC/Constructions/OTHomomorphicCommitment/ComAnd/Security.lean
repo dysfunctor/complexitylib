@@ -99,7 +99,7 @@ private theorem soundGood_hcomBackdoor_syncSlot {cap : ℕ → ℕ} {κ : ℕ} {
           simHCom := ((syncSlotPure C (cap κ) κ sender id sS sF).simHCom.stepBackdoor
             ⟨sender, bq⟩).2 }, sF') :=
   soundGood_of_corrupt_eq hg fun s hm hv =>
-    ⟨(hcom2_stepBackdoor_bits _ _ s).trans
+    ⟨(HCom2State.stepBackdoor_bits _ _ s).trans
         (syncSlotPure_bits_of_corrupt (cap κ) κ sender hm id sS sF),
       hbits s hm hv, congrFun (syncSlotPure_simVerifier C (cap κ) κ sender id sS sF) s,
       hand s hm hv⟩
@@ -114,7 +114,8 @@ private theorem soundGood_hcomBackdoor_syncOpen {cap : ℕ → ℕ} {κ : ℕ} {
           simHCom := ((syncUserOpenPure C (cap κ) sender ids sS sF).simHCom.stepBackdoor
             ⟨sender, bq⟩).2 }, sF') :=
   soundGood_of_corrupt_eq hg fun s hm hv =>
-    ⟨(hcom2_stepBackdoor_bits _ _ s).trans (syncUserOpenPure_bits C (cap κ) sender s ids sS sF),
+    ⟨(HCom2State.stepBackdoor_bits _ _ s).trans
+        (syncUserOpenPure_bits C (cap κ) sender s ids sS sF),
       hbits s hm hv, congrFun (syncUserOpenPure_simVerifier C (cap κ) sender ids sS sF) s,
       hand s hm hv⟩
 
@@ -779,7 +780,7 @@ private theorem closeTo_mid_ideal {α : Type} (cap : ℕ → ℕ) (κ : ℕ) (C 
               (sF.hcom.bank s).bits ∧
             (if p then (sF.stepBackdoor (.hcom bq')).2 else sF).andSlots s = sF.andSlots s := by
           by_cases hp : p
-          · simp [hp, HComAndState.stepBackdoor, hcom2_stepBackdoor_bits]
+          · simp [hp, HComAndState.stepBackdoor, HCom2State.stepBackdoor_bits]
           · simp [hp]
         cases bq with
         | queryCommit id =>
@@ -803,7 +804,8 @@ private theorem closeTo_mid_ideal {α : Type} (cap : ℕ → ℕ) (κ : ℕ) (C 
         | abort =>
           exact hop2_step_det hI hMid rfl hk'
             (soundGood_of_corrupt_eq hG fun s _ _ =>
-              ⟨hcom2_stepBackdoor_bits _ _ s, hcom2_stepBackdoor_bits _ _ s, rfl, rfl⟩) le_rfl
+              ⟨HCom2State.stepBackdoor_bits _ _ s, HCom2State.stepBackdoor_bits _ _ s, rfl, rfl⟩)
+            le_rfl
 
 
 /-! ### Master UC realization theorems -/

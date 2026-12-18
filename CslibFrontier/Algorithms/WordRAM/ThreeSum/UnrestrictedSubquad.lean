@@ -12,17 +12,22 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.Zero
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.Conv3Sum
 
 /-!
-# Deterministic Subquadratic Unrestricted-Universe Zero-Weight Triangle and Convolution-3SUM
+# Subcubic Zero-Weight Triangle and Subquadratic Convolution-3SUM
 
 Umbrella module re-exporting the deterministic (`IsRandFree`, `¬ReadsWidth`), standard-basis
-(`Cslib.WordRAM.Basis.standard`) Word-RAM solvers for **unrestricted `W`-bit signed integer**
-Zero-Weight Triangle and Convolution-3SUM.
+(`Cslib.WordRAM.Basis.standard`) Word-RAM solvers for integer Zero-Weight Triangle and
+Convolution-3SUM.
 
-Unlike word-packing / tabulation algorithms that restrict integer inputs to a bounded universe,
-every weight comparison is performed via full-width signed arithmetic (`shiftSigned M z = z + M`)
-after scanning the instance's actual maximum magnitude `M`, while `[Chan2008]` geometric dominance
-divide-and-conquer operates on middle-vertex slabs of width
-`d = chanSlabSize t = max 1 (⌊log₂(t + 2) / (3 log₂(log₂(t + 2) + 2))⌋)`.
+Every integer input admits a sufficiently wide word. At **fixed** width `W`, the certificates
+reserve space for intermediate arithmetic and addresses. Triangle requires
+`W ≥ 6 * ⌈log₂(t + 2)⌉` and all weight magnitudes below `2 ^ (W - 4)`. Convolution requires
+`W ≥ max 8 (6 * ⌈log₂(n + 2)⌉)` and all magnitudes below `2 ^ (W - 6)`.
+Fitting the encoded input alone does not guarantee these conditions.
+
+The algorithms scan the actual maximum magnitude `M` and use shifted signed arithmetic
+(`shiftSigned M z = z + M`). The geometric dominance divide-and-conquer of [Chan2008] operates
+on middle-vertex slabs of width `chanSlabSize t = max 1 (b / (3 * Nat.log 2 (b + 2)))`, where
+`b = Nat.log 2 (t + 2)`. Both logarithms and the division round down.
 
 ## Sub-module architecture
 

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Model
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Perm
-import CslibFrontier.Foundations.Data.List.Range
 
 /-!
 # Corrupted-Item Collection Specification for Word-RAM Soft Heaps
@@ -49,6 +48,7 @@ private def SHTree.nodeEntries : SHTree → List (ℕ × ℕ × List SHItem)
       (id, ck, items) :: (match l with | none => [] | some c => c.nodeEntries) ++
         (match r with | none => [] | some c => c.nodeEntries)
 
+@[local simp]
 private theorem SHTree.nodeEntries_node (id r ck : ℕ) (items : List SHItem)
     (l r' : Option SHTree) :
     (SHTree.node id r ck items l r').nodeEntries =
@@ -56,40 +56,30 @@ private theorem SHTree.nodeEntries_node (id r ck : ℕ) (items : List SHItem)
         r'.elim [] SHTree.nodeEntries := by
   cases l <;> cases r' <;> rfl
 
+@[local simp]
 private theorem SHTree.nodeEntries_map_fst (t : SHTree) :
     t.nodeEntries.map Prod.fst = t.nodeIds := by
   induction t using SHTree.ind with
-  | node id r ck items l r' ihL ihR =>
-    simp only [SHTree.nodeEntries_node, SHTree.nodeIds_node, List.map_cons,
-      List.map_append]
-    congr 1
-    · congr 1
-      cases l with | none => rfl | some c => exact ihL c rfl
-    · cases r' with | none => rfl | some c => exact ihR c rfl
+  | node _ _ _ _ l r' ihL ihR => cases l <;> cases r' <;> simp [ihL, ihR]
 
+@[local simp]
 private theorem SHTree.nodeEntries_flatMap (t : SHTree) :
     (t.nodeEntries.flatMap (fun e => e.2.2.map (fun it => (it, e.2.1)))) =
       t.allEntries := by
   induction t using SHTree.ind with
-  | node id r ck items l r' ihL ihR =>
-    simp only [SHTree.nodeEntries_node, SHTree.allEntries_node,
-      List.flatMap_append, List.flatMap_cons]
-    congr 1
-    · congr 1
-      cases l with | none => rfl | some c => exact ihL c rfl
-    · cases r' with | none => rfl | some c => exact ihR c rfl
+  | node _ _ _ _ l r' ihL ihR => cases l <;> cases r' <;> simp [ihL, ihR]
 
 private def forestNodeEntries (roots : List SHTree) : List (ℕ × ℕ × List SHItem) :=
   roots.flatMap SHTree.nodeEntries
 
 private theorem forestNodeEntries_map_fst (roots : List SHTree) :
     (forestNodeEntries roots).map Prod.fst = forestNodeIds roots := by
-  simp only [forestNodeEntries, forestNodeIds, List.map_flatMap, SHTree.nodeEntries_map_fst]
+  simp [forestNodeEntries, forestNodeIds, List.map_flatMap]
 
 private theorem forestNodeEntries_flatMap (roots : List SHTree) :
     ((forestNodeEntries roots).flatMap (fun e => e.2.2.map (fun it => (it, e.2.1)))) =
       forestEntries roots := by
-  simp only [forestNodeEntries, forestEntries, List.flatMap_assoc, SHTree.nodeEntries_flatMap]
+  simp [forestNodeEntries, forestEntries, List.flatMap_assoc]
 
 private theorem TreeMemRep.nodeEntries_rep {rt itemBase nodeBase : ℕ} {mem : ℕ → ℕ}
     {t : SHTree} (hrep : TreeMemRep rt itemBase nodeBase mem t) :
@@ -103,12 +93,8 @@ private theorem TreeMemRep.nodeEntries_rep {rt itemBase nodeBase : ℕ} {mem : �
     simp only [SHTree.nodeEntries_node, List.cons_append, List.mem_cons, List.mem_append] at he
     rcases he with rfl | hL | hR
     · exact ⟨hid, h0, hil⟩
-    · cases l with
-      | none => simp at hL
-      | some c => exact ihL c rfl (hl c rfl) e hL
-    · cases r' with
-      | none => simp at hR
-      | some c => exact ihR c rfl (hr c rfl) e hR
+    · cases l with | none => simp at hL | some c => exact ihL c rfl (hl c rfl) e hL
+    · cases r' with | none => simp at hR | some c => exact ihR c rfl (hr c rfl) e hR
 
 private theorem list_filter_fst_eq_singleton {α : Type} {xs : List (ℕ × α)}
     (hnd : (xs.map Prod.fst).Nodup) {e : ℕ × α} (he : e ∈ xs) :
@@ -126,6 +112,7 @@ private def corrVals (ck : ℕ) (items : List SHItem) : List ℕ :=
 
 private theorem corrVals_nil (ck : ℕ) : corrVals ck [] = [] := rfl
 
+@[local simp]
 private theorem corrVals_cons (ck : ℕ) (it : SHItem) (rest : List SHItem) :
     corrVals ck (it :: rest) =
       if it.origKey < ck then it.val :: corrVals ck rest else corrVals ck rest := by
@@ -137,9 +124,7 @@ private theorem filter_map_entries_eq_corrVals (ck : ℕ) (items : List SHItem) 
       corrVals ck items := by
   induction items with
   | nil => rfl
-  | cons it rest ih =>
-    rw [corrVals_cons, List.map_cons, List.filter_cons]
-    by_cases h : it.origKey < ck <;> simp [h, ih]
+  | cons it rest ih => by_cases h : it.origKey < ck <;> simp [h, ih]
 
 private def nodeCorruptedAt (roots : List SHTree) (idx : ℕ) : List ℕ :=
   ((forestNodeEntries roots).filter (fun e => decide (e.1 = idx))).flatMap
@@ -180,33 +165,6 @@ private theorem collectItemsStep_spec {w itemBase ck outBase hd tail curOut : �
     framed_triple
     exact ⟨rfl, rfl, False.elim⟩
 
-private theorem whileSafe_succ_pos {δ σ : Type}
-    {guard : δ → σ → Prop} [∀ d a, Decidable (guard d a)]
-    {body : δ × σ → Memory.Prog σ} {safe : ℕ → (δ × σ) → Memory.State → Prop}
-    {w : ℕ} {d : δ} {n : ℕ} {a : σ} {s : Memory.State}
-    (hg : guard d a) (hs : safe w (d, a) s)
-    (hnext : whileSafe guard body safe w d n
-      ((Memory.spec 0).clientResult s (body (d, a)))
-      ((Memory.spec 0).clientState s (body (d, a)))) :
-    whileSafe guard body safe w d (n + 1) a s := by
-  simp only [whileSafe, hg, ↓reduceIte]
-  exact ⟨hs, hnext⟩
-
-private theorem whileSafe_of_not {δ σ : Type}
-    {guard : δ → σ → Prop} [∀ d a, Decidable (guard d a)]
-    {body : δ × σ → Memory.Prog σ} {safe : ℕ → (δ × σ) → Memory.State → Prop}
-    {w : ℕ} {d : δ} {n : ℕ} {a : σ} {s : Memory.State}
-    (hg : ¬ guard d a) : whileSafe guard body safe w d n a s := by
-  cases n <;> simp [whileSafe, hg]
-
-private theorem SHInv.forestEntries_length_le {w ic₀ nc₀ maxItems maxNodes : ℕ}
-    {h : SHHandle} {roots : List SHTree} {created : ℕ → ℕ} {s : Memory.State}
-    (hinv : SHInv w ic₀ nc₀ maxItems maxNodes h roots created s) :
-    (forestEntries roots).length ≤ h.itemCount - ic₀ := by
-  have hlen : (forestItemIds roots).length = (forestEntries roots).length := by
-    simp [forestItemIds, forestEntries, SHTree.itemIds, SHTree.allItems]
-  exact hlen ▸ List.length_le_of_nodup_Ioc hinv.itemIds_nodup hinv.itemIds_range
-
 private theorem collectItems_while_spec {w itemBase ck outBase outCap : ℕ}
     (items : List SHItem) (hd tail curOut fuel : ℕ) {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
@@ -235,12 +193,11 @@ private theorem collectItems_while_spec {w itemBase ck outBase outCap : ℕ}
     rcases hil with ⟨rfl, _⟩
     simp only [corrVals_nil, List.length_nil, add_zero, mul_zero]
     rw [boundedWhile_of_not _ _ _ _ _ (by simp)]
-    exact ⟨whileSafe_of_not (by simp), FramedTriple.pure ⟨rfl, rfl, fun _ hi => nomatch hi⟩⟩
+    exact ⟨by cases fuel <;> simp [whileSafe],
+      FramedTriple.pure ⟨rfl, rfl, fun _ hi => nomatch hi⟩⟩
   | cons it rest ih =>
     cases fuel with
-    | zero =>
-      simp only [List.length_cons] at hfuel
-      omega
+    | zero => simp at hfuel
     | succ fuel' =>
       have hid_ne : hd ≠ 0 := hil.head_ne_zero (List.cons_ne_nil _ _)
       rcases ItemListRep.pop hil with ⟨rfl, _, _, hrest⟩
@@ -248,8 +205,7 @@ private theorem collectItems_while_spec {w itemBase ck outBase outCap : ℕ}
       set curOut₁ := if it.origKey < ck then curOut + 1 else curOut
       have hlen_eq : (corrVals ck (it :: rest)).length =
           (if it.origKey < ck then 1 else 0) + (corrVals ck rest).length := by
-        by_cases hcor : it.origKey < ck <;> simp [corrVals_cons, hcor]
-        omega
+        by_cases hcor : it.origKey < ck <;> simp [hcor, Nat.add_comm]
       have hstep := collectItemsStep_spec (ck := ck) (outBase := outBase) (curOut := curOut)
         hwf hil (hlt_items it List.mem_cons_self) fun hcor => by
           simp only [hcor, ↓reduceIte] at hlen_eq
@@ -257,24 +213,24 @@ private theorem collectItems_while_spec {w itemBase ck outBase outCap : ℕ}
       obtain ⟨_, s₁, hres_eq, hs₁_eq, hft_st, hmod_st, ⟨rfl, hfr_st, hval_st⟩, hwf₁⟩ :=
         (hstep.wellFormed hwf).exists_eq
       have hagree_rest : ∀ it' ∈ rest, ∀ k < 3,
-          s.mem (itemBase + 3 * it'.id + k) = s₁.mem (itemBase + 3 * it'.id + k) := by
-        intro it' hit' k hk
+          s.mem (itemBase + 3 * it'.id + k) = s₁.mem (itemBase + 3 * it'.id + k) :=
+        fun it' hit' k hk => by
         have hlt' := hlt_items it' (.tail _ hit')
-        refine (hmod_st.mem_eq_of_not_mem (by omega) fun ⟨h1, h2⟩ => ?_).symm
-        split_ifs at hlen_eq h2
-        · exact hdisj it' (.tail _ hit') k hk _ h1 (by omega) rfl
-        · omega
+        exact (hmod_st.mem_eq_of_not_mem (by omega) fun ⟨h1, h2⟩ => by
+          split_ifs at hlen_eq h2
+          · exact hdisj it' (.tail _ hit') k hk _ h1 (by omega) rfl
+          · omega).symm
       have hcurOut₁ : curOut₁ = curOut + if it.origKey < ck then 1 else 0 := by
         dsimp only [curOut₁]
         split_ifs <;> omega
       obtain ⟨hsafe_ih, hft_ih⟩ := ih nxt (if nxt = 0 then 0 else tail) curOut₁ fuel'
         hwf₁ (ItemListRep.congr hagree_rest hrest)
         (Nat.le_of_succ_le_succ hfuel) (by omega)
-        (fun it' hit' => hfr_st ▸ hlt_items it' (.tail _ hit'))
-        (hfr_st ▸ hout_lt)
+        (fun it' hit' => hfr_st ▸ hlt_items it' (.tail _ hit')) (hfr_st ▸ hout_lt)
         (fun it' hit' k hk a ha1 ha2 => hdisj it' (.tail _ hit') k hk a (by omega) ha2)
-      refine ⟨whileSafe_succ_pos hid_ne ⟨h16, show Fits w (curOut + 1) by fits⟩
-        (hres_eq ▸ hs₁_eq ▸ hsafe_ih), ?_⟩
+      refine ⟨by
+          simp only [whileSafe, hid_ne, ne_eq, not_false_eq_true, ↓reduceIte]
+          exact ⟨⟨h16, show Fits w (curOut + 1) by fits⟩, hres_eq ▸ hs₁_eq ▸ hsafe_ih⟩, ?_⟩
       simp only [boundedWhile, ne_eq, hid_ne, not_false_eq_true, ↓reduceIte]
       refine FramedTriple.mono (c := 4 + 4 * rest.length) ?_
         (Nat.le_of_eq (by rw [List.length_cons, Nat.mul_succ, Nat.add_comm])) fun _ _ => id
@@ -440,8 +396,8 @@ private theorem sum_range_collect_cost (roots : List SHTree) (idx n : ℕ) :
   induction n with
   | zero => simp
   | succ n ih =>
-    rw [Finset.sum_range_succ, List.range_succ, List.map_append, List.map_append,
-      List.sum_append, List.map_singleton, List.map_singleton, List.sum_singleton, ih]
+    simp only [Finset.sum_range_succ, List.range_succ, List.map_append, List.sum_append,
+      List.map_singleton, List.sum_singleton, ih]
     omega
 
 private theorem collectNode_iterate_spec

@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Quantum.PathSum
 public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle
+public import CslibFrontier.Computability.Probabilistic.Oracle
 import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
@@ -239,6 +241,7 @@ private theorem computableInPolyTimeWithOracle_instPathRun
       ⟨fun c => OracleComp.iterate (gs c).length (instPathLoopPopStep asGate qProg c)
           ⟨gs c, x c, π c, false⟩,
        by
+         refine IsOraclePPTOn.isOraclePolyTimeOn ?_
          simpa only [OracleComp.interpret_iterate] using
            IsOraclePPTOn.iterateWith_of_bounded_growth
              (by realize_ppt : ComputableInPolyTime (fun c => (gs c).length) encIn encUnary)

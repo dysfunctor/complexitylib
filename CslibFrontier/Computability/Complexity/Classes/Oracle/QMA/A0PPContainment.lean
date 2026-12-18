@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.A0PP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.RealifiedTrace
 import CslibFrontier.Computability.Circuit.Quantum.PhaseOracle
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 

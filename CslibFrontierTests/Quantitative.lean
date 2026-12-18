@@ -119,21 +119,21 @@ example (f g : List Bool → List Bool)
 -- mapped bit uses no work-tape cells even though the output grows.
 example {σ : Type} [Finite σ] (enc : σ ↪ List Bool) (step : σ → Bool → σ) (init : σ)
     (f : Bool → Bool) :
-    ComputableInO (fun l : List Bool => l.foldl (· ^^ ·) false)
+    ComputableInOWithOutput (fun l : List Bool => l.foldl (· ^^ ·) false)
       encBits encBool List.length (fun _ => 0) ∧
-    ComputableInO (List.foldl (fun state bit => state ^^ bit) false)
+    ComputableInOWithOutput (List.foldl (fun state bit => state ^^ bit) false)
       encBits (encDelimited encBool) (fun l => l.length) (fun _ => 0) ∧
-    ComputableInO (fun l => l.foldl step init) encBits enc List.length (fun _ => 0) ∧
+    ComputableInOWithOutput (fun l => l.foldl step init) encBits enc List.length (fun _ => 0) ∧
     ComputableInTimeAndSpace (fun l : List Bool => l.map f) encBits encBits
       (fun l => 4 * l.length + 8) (fun _ => 0) ∧
     ComputableInTimeAndSpace (fun l : List Bool =>
       l.foldl (fun acc b => acc ++ [f b]) []) encBits encBits
       (fun l => 4 * l.length + 8) (fun _ => 0) := by
   refine ⟨?_, ?_, ?_, by fun_prop, ?_⟩
-  · exact ComputableInO.foldl_bits_finite encBool (· ^^ ·) false
-  · exact ComputableInO.foldl_bits_finite
+  · exact ComputableInOWithOutput.foldl_bits_finite encBool (· ^^ ·) false
+  · exact ComputableInOWithOutput.foldl_bits_finite
       (encDelimited encBool) (fun state bit => state ^^ bit) false
-  · exact ComputableInO.foldl_bits_finite enc step init
+  · exact ComputableInOWithOutput.foldl_bits_finite enc step init
   · simpa only [List.foldl_append_eq_append, List.nil_append, ← List.flatMap_def,
       ← List.map_eq_flatMap] using ComputableInTimeAndSpace.map_bits f
 

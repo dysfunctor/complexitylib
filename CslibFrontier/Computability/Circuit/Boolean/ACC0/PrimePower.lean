@@ -241,8 +241,10 @@ theorem exists_modGate_prime_simulation_primePow (p : ℕ) [Fact p.Prime] (k : �
 any `k : ℕ`, and any depth exponent `i : ℕ`. -/
 theorem ACMod_primePow_subset (p : ℕ) [Fact p.Prime] (k i : ℕ) :
     ACMod (p ^ k) i ⊆ ACMod p i := by
-  rintro L ⟨c, s, hs, hC⟩
-  refine ⟨3 * c, fun n => s n * (1 + k + k * (p ^ k * (n + s n) + 1) ^ (p ^ k)), by fun_prop,
+  intro L hL
+  obtain ⟨c, s, hs, hC⟩ := PolylogDepth.mem_iff.1 hL
+  refine PolylogDepth.mem_iff.2
+    ⟨3 * c, fun n => s n * (1 + k + k * (p ^ k * (n + s n) + 1) ^ (p ^ k)), by fun_prop,
     fun n => ?_⟩
   obtain ⟨C, hCc, hCd, hCs⟩ := hC n
   obtain ⟨D, hDe, hDs, hDd⟩ := exists_modGate_prime_simulation_primePow p k C

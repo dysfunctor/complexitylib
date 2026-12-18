@@ -45,7 +45,7 @@ structure NativeCertificate {α β : Type} (f : α → β)
   /-- Input-dependent work space and encoded output bound, up to constants. -/
   space : α → ℕ
   /-- One finite machine implements the function on every encoded input. -/
-  computes : ComputableInO f encIn encOut time space
+  computes : ComputableInOWithOutput f encIn encOut time space
 
 namespace NativeCertificate
 

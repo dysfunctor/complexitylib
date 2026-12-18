@@ -119,7 +119,7 @@ enc_structure encRSAHashKey : RSAHashKey where
 
 /-- The key law of the RSA hash ([BonehShoup2023], §10.6.2, p. 415): draw `desc ← gen n` and a
 uniform unit `y` modulo `N`, and return the public key with base `y`. -/
-noncomputable def rsaHashSetup (gen : RSAGen) (n : ℕ) : PMF RSAHashKey := do
+@[expose] noncomputable def rsaHashSetup (gen : RSAGen) (n : ℕ) : PMF RSAHashKey := do
   let desc ← gen n
   let y ← PMF.uniformOfFintype (ZMod desc.modulus)ˣ
   return ⟨desc.publicKey, (y : ZMod desc.modulus).val⟩
@@ -198,7 +198,7 @@ theorem rsaEval_rsaHashRoot {N e y a b a' b' : ℕ} (hy : y < N) (hyN : Nat.Copr
 /-- The adversary `B'` of the proof of [BonehShoup2023], Theorem 10.7 (p. 417): on a public key
 `(N, e)` and a challenge `y`, run the collision finder on the key `(N, e, y)`, decode its two words
 to pairs and return `rsaHashRoot` of them. It does not check that the pair is a collision. -/
-def rsaHashToRSA (A : CollisionFinderFor RSAHashKey) : RSAInverter := fun n pk y =>
+@[expose] def rsaHashToRSA (A : CollisionFinderFor RSAHashKey) : RSAInverter := fun n pk y =>
   (fun pair => ⟨rsaHashRoot pk.N pk.e y (rsaHashDecoder.decode pair.1).1
       (rsaHashDecoder.decode pair.1).2 (rsaHashDecoder.decode pair.2).1
       (rsaHashDecoder.decode pair.2).2, rsaHashRoot_lt y.pos _ _ _ _ _ _⟩) <$> A n ⟨pk, y⟩

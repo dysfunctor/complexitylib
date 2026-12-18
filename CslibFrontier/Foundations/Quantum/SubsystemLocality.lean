@@ -28,8 +28,10 @@ at most `ρ` physical qubits per site and gauge generators of `ℓ_∞`-diameter
    most `ρ`. Every `LocalStabilizerCode` embeds canonically via `toLocalSubsystemCode`.
 2. **Subsystem Bravyi–Terhal distance bound (`subsystem_bravyi_terhal_distance_bound`):**
    Iterating the subsystem local-cleaning Expansion Lemma slice-by-slice across one lattice axis
-   proves the sharp bound `d ≤ ρ * (2 * r + 1) * L ^ (D - 1)` whenever `0 < k` (subsystem
-   generalization of [BravyiTerhal2009, Theorem 1]; [Bravyi2011, Sections VI–VIII]).
+   proves `d ≤ ρ * (2 * r + 1) * L ^ (D - 1)` whenever `0 < k` (subsystem generalization of
+   [BravyiTerhal2009, Theorem 1]; [Bravyi2011, Sections VI–VIII]). The constant `ρ * (2 * r + 1)`
+   is smaller by `ρ` than the `2 * ρ * (r + 1)` of `bravyi_terhal_distance_bound` for stabilizer
+   codes.
 3. **Subsystem hypercube bare-correctability (`isBareCorrectable_toricBox`):**
    Instantiating `pred_toricBox_of_local_expansion` with `isBareCorrectable_union_of_boundary_lt`
    shows that every shifted hypercube `toricBox o ℓ` is bare-correctable whenever
@@ -58,7 +60,7 @@ at most `ρ` physical qubits per site and gauge generators of `ℓ_∞`-diameter
 
 ## Main results
 
-* `Cslib.Quantum.subsystem_bravyi_terhal_distance_bound`: sharp subsystem Bravyi–Terhal
+* `Cslib.Quantum.subsystem_bravyi_terhal_distance_bound`: subsystem Bravyi–Terhal
   `d ≤ ρ * (2 * r + 1) * L ^ (D - 1)` distance bound (subsystem generalization of
   [BravyiTerhal2009, Theorem 1]; [Bravyi2011, Sections VI–VIII]).
 * `Cslib.Quantum.isBareCorrectable_toricBox`: subsystem hypercube bare-correctability

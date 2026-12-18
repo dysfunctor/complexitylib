@@ -61,9 +61,9 @@ private theorem isPPTOn_runClosed_accepts {k : ℕ} {State : Type} [Finite State
     IsPPTOn enc encBool fun a => (· == [true]) <$>
       M.runClosed (polyClock d (enc a).length) (enc a) := by
   have hrun : IsPPTOn enc encBits fun a => M.runClosed (polyClock d (enc a).length) (enc a) :=
-    ⟨k, State, inferInstance, M, 2 * 2 ^ d, d, fun a => by
+    IsPPTOn.of_polyClock M (2 * 2 ^ d) d fun a => by
       simp only [coe_encBits, PMF.map_id]
-      rw [polyClock, mul_pow, ← mul_assoc]⟩
+      rw [polyClock, mul_pow, ← mul_assoc]
   exact hrun.map (ComputableInPolyTime.beq ComputableInPolyTime.id'
     (ComputableInPolyTime.const [true]))
 

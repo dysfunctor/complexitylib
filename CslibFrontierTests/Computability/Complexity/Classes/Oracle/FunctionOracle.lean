@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.FunctionOrac
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BakerGillSolovay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -121,5 +121,61 @@ example (A : Set (List Bool)) :
       simp [Set.mem_image]
   exact ⟨hmem, NPWithFunctionOracle_subset_NPWithOracle
     (computableInPolyTimeWithOracle_pairOracle A) encBits hmem⟩
+
+/-- Canonical and non-canonical boundary on `canonicalFunctionOracle`: canonical `encBool` inputs
+return the negated bit, while non-canonical length-2 words return `[]`. -/
+example :
+    canonicalFunctionOracle Decoder.bool (! ·) encBool [true] = [false] ∧
+      canonicalFunctionOracle Decoder.bool (! ·) encBool [true, false] = [] := by
+  refine ⟨canonicalFunctionOracle_enc Decoder.bool (! ·) encBool true, ?_⟩
+  exact canonicalFunctionOracle_nonCanonical Decoder.bool (! ·) encBool fun b h => by
+    cases b <;> cases h
+
+open Classical in
+/-- Exact coincidence `P^V = P^A` and `NP^V = NP^A` for a canonical word-returning characteristic
+function oracle `canonicalFunctionOracle Decoder.bits (fun w => decide (w ∈ A)) encBool`. -/
+example (A : Set (List Bool)) :
+    let V := canonicalFunctionOracle Decoder.bits (fun w => decide (w ∈ A)) encBool
+    PWithFunctionOracle V encBits = PWithOracle A encBits ∧
+      NPWithFunctionOracle V encBits = NPWithOracle A encBits ∧
+      P encBits ⊆ PWithFunctionOracle V encBits ∧
+      NP encBits ⊆ NPWithFunctionOracle V encBits := by
+  let V := canonicalFunctionOracle Decoder.bits (fun w => decide (w ∈ A)) encBool
+  have hV : ComputableInPolyTimeWithOracle A V encBits encBits :=
+    (computableInPolyTimeWithOracle_mem A).canonicalFunctionOracle Decoder.bits
+  have hA : A ∈ PWithFunctionOracle V encBits := by
+    refine ⟨fun w => (fun r => decide (r = [true])) <$> (List.take 1 <$> OracleComp.query ((), w)),
+      ?_, fun w => ?_⟩
+    · simpa only [OracleComp.interpret_map, OracleComp.interpret_query] using
+        (IsOraclePPTOn.query_take (input := encBits) () ComputableInPolyTime.id'
+          (ComputableInPolyTime.const 1)).map
+          (ComputableInPolyTime.id'.decide_eq' (ComputableInPolyTime.const [true]))
+    · dsimp only [V]
+      simp only [OracleComp.interpret_map, OracleComp.interpret_query]
+      change w ∈ A ↔ decide (List.take 1
+        (canonicalFunctionOracle Decoder.bits (fun w => decide (w ∈ A)) encBool (encBits w)) =
+        [true]) = true
+      rw [canonicalFunctionOracle_enc, encBool_apply]
+      by_cases hw : w ∈ A <;> simp [hw]
+  exact ⟨PWithFunctionOracle_eq_PWithOracle hV hA encBits,
+    NPWithFunctionOracle_eq_NPWithOracle hV hA encBits,
+    P_subset_PWithFunctionOracle V encBits,
+    NP_subset_NPWithFunctionOracle V encBits⟩
+
+/-- A word oracle agreeing with `pairOracle A` on canonical `encBool` inputs `[b]` and using a
+non-empty polynomial-time fallback `fun w => w ++ [true]` on non-canonical words remains computable
+in polynomial time relative to `A` via `of_agreeOnCanonical`. -/
+example (A : Set (List Bool)) :
+    let V : List Bool → List Bool := fun w =>
+      if encBool (Decoder.bool.decode w) = w then pairOracle A w else w ++ [true]
+    ComputableInPolyTimeWithOracle A V encBits encBits ∧
+      V [] = [true] ∧ V [true, false] = [true, false, true] := by
+  dsimp only
+  have hpoly : ComputableInPolyTime (fun b : Bool => [b]) encBool encBits :=
+    ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBits) fun b => [b]
+  refine ⟨((computableInPolyTimeWithOracle_pairOracle A).preprocess hpoly).of_agreeOnCanonical
+    Decoder.bool (fallback := fun w => w ++ [true]) (by polytime)
+    (fun b => by rw [Decoder.bool.decode_enc, ite_eq_left rfl, encBool_apply, encBits_apply])
+    fun w hw => ite_eq_right (hw _), by simp [encBool_apply], by simp [encBool_apply]⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.Oracle.FunctionOracle

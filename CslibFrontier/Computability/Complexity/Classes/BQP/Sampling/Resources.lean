@@ -109,7 +109,7 @@ theorem exists_computableInO_decodeOutput {gs : α → List GateCode} {X seed : 
     (hX : ComputableInPolyTime X enc encBits)
     (hseed : ComputableInPolyTime seed enc encBits)
     (hwf : ∀ a, ∀ g ∈ gs a, g.WellFormed (X a).length) :
-    ∃ A e : ℕ, ComputableInO (fun a => decodeOutput (gs a) (X a) (seed a)) enc encBits
+    ∃ A e : ℕ, ComputableInOWithOutput (fun a => decodeOutput (gs a) (X a) (seed a)) enc encBits
       (fun a => 2 ^ (A * ((gs a).length + 1) /
         Nat.sqrt (Nat.log 2 ((gs a).length + 2))) * ((enc a).length + 1) ^ e)
       (fun a => ((enc a).length + 1) ^ e) := by

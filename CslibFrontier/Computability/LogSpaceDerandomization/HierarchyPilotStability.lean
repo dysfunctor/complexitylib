@@ -22,17 +22,20 @@ raw-child moments. Iterating these contracts with allocated accuracies is still 
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.stageDetector_row_moment`: full-frame score payment.
-* `Matrix.HierarchyParams.H4RankEnvironment.stageDetector_raw_row_moment`: fixed-HP raw payment.
-* `Matrix.HierarchyParams.H4RankEnvironment.correctionRequest_stageDetector_root_moment`:
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.stageDetector_row_moment`:
+  full-frame score payment.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.stageDetector_raw_row_moment`:
+  fixed-HP raw payment.
+* `HierarchyParams.H4RankEnvironment.correctionRequest_stageDetector_root_moment`:
   combined RAW/PREP/previous-maximum and current score/detector payment.
 
-* `Matrix.HierarchyParams.H4RankEnvironment.correctionRequest_pilot_children_root_moment`:
+* `HierarchyParams.H4RankEnvironment.correctionRequest_pilot_children_root_moment`:
   actual correction root error paid from four changing child classes.
 -/
 public section
 noncomputable section
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 open Finset Cslib
 open scoped BigOperators
 
@@ -231,4 +234,4 @@ theorem correctionRequest_stageDetector_root_moment
     (add_le_add le_rfl (hd P J V k D ident r hr N u π hN hu hf hπ hY A B))
     (pow_nonneg hCm 4))) (by norm_num)
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration
 public import CslibFrontier.Computability.Circuit.Boolean.BatchOr
-import Mathlib.Tactic.Linarith
 
 /-!
 # Finishing trajectories with a shared checkpoint dictionary

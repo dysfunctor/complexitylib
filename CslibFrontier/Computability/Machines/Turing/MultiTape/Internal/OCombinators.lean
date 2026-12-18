@@ -25,28 +25,29 @@ All construction proofs use only plain certificates and machine-level combinator
 -/
 
 public section
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 universe u
 variable {α β γ δ : Type*} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool}
   {encOut : γ ↪ List Bool} {T S : α → ℕ}
 
 /-- The encoded value is within the time bound, since the machine writes it. -/
-theorem length_le_time {f : α → β} (h : ComputableInO f encIn encMid T S) :
+theorem length_le_time {f : α → β} (h : ComputableInOWithOutput f encIn encMid T S) :
     ∃ c, ∀ a, (encMid (f a)).length ≤ c * (T a + 1) :=
   let ⟨c, ⟨_, _, _, _, htm⟩, _⟩ := h
   ⟨c, fun a => (htm a).length_output_le⟩
 
 /-- A common linear certificate includes the output bound through its actual clock. -/
 theorem of_linear {f : α → β} {e : ℕ} (h : ComputableInDegree f encIn encMid 1 e) :
-    ComputableInO f encIn encMid (fun a => (encIn a).length) (fun a => (encIn a).length) :=
+    ComputableInOWithOutput f encIn encMid (fun a => (encIn a).length)
+      (fun a => (encIn a).length) :=
   h.inO_one
 
 /-- A linear outer computation preserves both independent bounds of the inner certificate. -/
 theorem comp_linear {f : β → γ} {g : α → β}
-    (hf : ComputableInO f encMid encOut (fun b => (encMid b).length)
-      (fun b => (encMid b).length)) (hg : ComputableInO g encIn encMid T S) :
-    ComputableInO (f ∘ g) encIn encOut T S := by
+    (hf : ComputableInOWithOutput f encMid encOut (fun b => (encMid b).length)
+      (fun b => (encMid b).length)) (hg : ComputableInOWithOutput g encIn encMid T S) :
+    ComputableInOWithOutput (f ∘ g) encIn encOut T S := by
   exact (hf.comp hg).weaken
     (BigOLe.add (.refl _) (show (fun a => (encMid (g a)).length) ≼ T from hg.length_le_time))
     (BigOLe.add (.refl _) (show (fun a => (encMid (g a)).length) ≼ S from hg.length_le))
@@ -58,13 +59,13 @@ private theorem sumBound (a b k x y : ℕ) :
 
 /-- Concatenate the outputs of two computations on the same input. The output tape
 is write-only, so the workspace only pays for running the two machines. -/
-theorem _root_.Turing.MultiTapeTM.ComputableInBigO.append {enc₂ : δ ↪ List Bool}
+theorem _root_.Turing.MultiTapeTM.ComputableInO.append {enc₂ : δ ↪ List Bool}
     {f₁ : α → β} {f₂ : α → δ} {g : α → γ}
     {T₁ S₁ T₂ S₂ : α → ℕ}
-    (h₁ : ComputableInBigO f₁ encIn encMid T₁ S₁)
-    (h₂ : ComputableInBigO f₂ encIn enc₂ T₂ S₂)
+    (h₁ : ComputableInO f₁ encIn encMid T₁ S₁)
+    (h₂ : ComputableInO f₂ encIn enc₂ T₂ S₂)
     (hg : ∀ a, encOut (g a) = encMid (f₁ a) ++ enc₂ (f₂ a)) :
-    ComputableInBigO g encIn encOut (fun a => T₁ a + T₂ a) (fun a => S₁ a + S₂ a) := by
+    ComputableInO g encIn encOut (fun a => T₁ a + T₂ a) (fun a => S₁ a + S₂ a) := by
   obtain ⟨c₁, k₁, Q₁, _, tm₁, hm₁⟩ := Internal.NormalForm.bigO h₁
   obtain ⟨c₂, k₂, Q₂, _, tm₂, hm₂⟩ := Internal.NormalForm.bigO h₂
   let K := 2 * max k₁ k₂
@@ -79,11 +80,11 @@ theorem _root_.Turing.MultiTapeTM.ComputableInBigO.append {enc₂ : δ ↪ List 
 /-- Concatenate two computed encodings, retaining the sum of both charged bounds. -/
 theorem append {enc₂ : δ ↪ List Bool} {f₁ : α → β} {f₂ : α → δ} {g : α → γ}
     {T₁ S₁ T₂ S₂ : α → ℕ}
-    (h₁ : ComputableInO f₁ encIn encMid T₁ S₁)
-    (h₂ : ComputableInO f₂ encIn enc₂ T₂ S₂)
+    (h₁ : ComputableInOWithOutput f₁ encIn encMid T₁ S₁)
+    (h₂ : ComputableInOWithOutput f₂ encIn enc₂ T₂ S₂)
     (hg : ∀ a, encOut (g a) = encMid (f₁ a) ++ enc₂ (f₂ a)) :
-    ComputableInO g encIn encOut (fun a => T₁ a + T₂ a) (fun a => S₁ a + S₂ a) := by
-  apply (h₁.computableInBigO.append h₂.computableInBigO hg).with_output_bound
+    ComputableInOWithOutput g encIn encOut (fun a => T₁ a + T₂ a) (fun a => S₁ a + S₂ a) := by
+  apply (h₁.computableInO.append h₂.computableInO hg).with_output_bound
   obtain ⟨c₁, h₁⟩ := h₁.length_le
   obtain ⟨c₂, h₂⟩ := h₂.length_le
   refine ⟨c₁ + c₂, fun a => ?_⟩
@@ -94,7 +95,8 @@ theorem append {enc₂ : δ ↪ List Bool} {f₁ : α → β} {f₂ : α → δ}
 
 /-- A fixed output is charged within constant workspace, even when its input is unbounded. -/
 theorem constZero (b : β) :
-    ComputableInO (fun _ : α => b) encIn encMid (fun a => (encIn a).length) (fun _ => 0) := by
+    ComputableInOWithOutput (fun _ : α => b) encIn encMid (fun a => (encIn a).length)
+      (fun _ => 0) := by
   obtain ⟨c, hc⟩ := computableInTimeAndSpace_of_const (encIn := encIn) (encOut := encMid) b
   refine of_bounds hc (c + (encMid b).length) (fun a => ?_) (fun _ => by simp) (fun _ => ?_)
   · exact (Nat.le_add_right _ _).trans
@@ -104,7 +106,7 @@ theorem constZero (b : β) :
 
 /-- A fixed output fits the input-length charged workspace bound. -/
 theorem const (b : β) :
-    ComputableInO (fun _ : α => b) encIn encMid (fun a => (encIn a).length)
+    ComputableInOWithOutput (fun _ : α => b) encIn encMid (fun a => (encIn a).length)
       (fun a => (encIn a).length) :=
   (constZero b).mono_le (fun _ => le_rfl) (fun _ => Nat.zero_le _)
 
@@ -112,44 +114,47 @@ theorem const (b : β) :
 theorem prod {α β₁ β₂ : Type u} {encIn : α ↪ List Bool}
     {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
     {f : α → β₁} {g : α → β₂} {T₁ S₁ T₂ S₂ : α → ℕ}
-    (hf : ComputableInO f encIn enc₁ T₁ S₁) (hg : ComputableInO g encIn enc₂ T₂ S₂) :
-    ComputableInO (fun a => (f a, g a)) encIn (encProd enc₁ enc₂)
+    (hf : ComputableInOWithOutput f encIn enc₁ T₁ S₁)
+      (hg : ComputableInOWithOutput g encIn enc₂ T₂ S₂) :
+    ComputableInOWithOutput (fun a => (f a, g a)) encIn (encProd enc₁ enc₂)
       (fun a => T₁ a + T₂ a) (fun a => S₁ a + S₂ a) := by
-  have hframe : ComputableInO (fun x : β₁ => x) enc₁ (encDelimited enc₁)
+  have hframe : ComputableInOWithOutput (fun x : β₁ => x) enc₁ (encDelimited enc₁)
       (fun a => (enc₁ a).length) (fun a => (enc₁ a).length) :=
     of_linear (.of_delimit fun _ => rfl)
   exact (hframe.comp_linear hf).append hg fun _ => rfl
 
 /-- Copy an encoded value without changing its independent representation. -/
 theorem of_eq {f : α → β} (h : ∀ a, encMid (f a) = encIn a) :
-    ComputableInO f encIn encMid (fun a => (encIn a).length) (fun a => (encIn a).length) :=
+    ComputableInOWithOutput f encIn encMid (fun a => (encIn a).length)
+      (fun a => (encIn a).length) :=
   of_linear (.of_eq h)
 
 /-- The first component of a standard framed pair, with linear charged bounds. -/
 theorem fst {β₁ β₂ : Type u} (enc₁ : β₁ ↪ List Bool) (enc₂ : β₂ ↪ List Bool) :
-    ComputableInO Prod.fst (encProd enc₁ enc₂) enc₁
+    ComputableInOWithOutput Prod.fst (encProd enc₁ enc₂) enc₁
       (fun p => (encProd enc₁ enc₂ p).length) (fun p => (encProd enc₁ enc₂ p).length) :=
   of_linear (.fst enc₁ enc₂)
 
 /-- The second component of a standard framed pair, with linear charged bounds. -/
 theorem snd {β₁ β₂ : Type u} (enc₁ : β₁ ↪ List Bool) (enc₂ : β₂ ↪ List Bool) :
-    ComputableInO Prod.snd (encProd enc₁ enc₂) enc₂
+    ComputableInOWithOutput Prod.snd (encProd enc₁ enc₂) enc₂
       (fun p => (encProd enc₁ enc₂ p).length) (fun p => (encProd enc₁ enc₂ p).length) :=
   of_linear (.snd enc₁ enc₂)
 
 /-- Project the first computed component without changing either independent budget. -/
 theorem fst' {β₁ β₂ : Type u} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
-    {f : α → β₁ × β₂} (h : ComputableInO f encIn (encProd enc₁ enc₂) T S) :
-    ComputableInO (fun a => (f a).1) encIn enc₁ T S := (fst enc₁ enc₂).comp_linear h
+    {f : α → β₁ × β₂} (h : ComputableInOWithOutput f encIn (encProd enc₁ enc₂) T S) :
+    ComputableInOWithOutput (fun a => (f a).1) encIn enc₁ T S := (fst enc₁ enc₂).comp_linear h
 
 /-- Project the second computed component without changing either independent budget. -/
 theorem snd' {β₁ β₂ : Type u} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
-    {f : α → β₁ × β₂} (h : ComputableInO f encIn (encProd enc₁ enc₂) T S) :
-    ComputableInO (fun a => (f a).2) encIn enc₂ T S := (snd enc₁ enc₂).comp_linear h
+    {f : α → β₁ × β₂} (h : ComputableInOWithOutput f encIn (encProd enc₁ enc₂) T S) :
+    ComputableInOWithOutput (fun a => (f a).2) encIn enc₂ T S := (snd enc₁ enc₂).comp_linear h
 
 /-- Reinterpret an encoding along an equivalence, retaining the same machine and budgets. -/
-theorem of_equiv {δ : Type*} {f : α → β} (h : ComputableInO f encIn encMid T S) (e : δ ≃ α) :
-    ComputableInO (f ∘ e) (encOfEquiv e encIn) encMid (T ∘ e) (S ∘ e) :=
+theorem of_equiv {δ : Type*} {f : α → β} (h : ComputableInOWithOutput f encIn encMid T S)
+    (e : δ ≃ α) :
+    ComputableInOWithOutput (f ∘ e) (encOfEquiv e encIn) encMid (T ∘ e) (S ∘ e) :=
   h.of_encIn_eq e fun _ => rfl
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

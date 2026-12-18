@@ -439,16 +439,16 @@ theorem sampleKeys_buildCode_toStandard :
       AlmostSurelyHalts 8 ((buildCode.mapSimulates .exactStandard).program bBase)
         ⟨0, sampleInputData⟩ ∧
       ∀ y ∈ μ.support,
-        y.regs bBase = 10 ∧ y.mem 200 = 42 ∧
+        y.Bounded 8 ∧ y.regs bBase = 10 ∧ y.mem 200 = 42 ∧
         ∃ T : Table 4, T.Valid sampleKeys ∧ T.wordSize sampleKeys ≤ 118 ∧
           T.StoredAt sampleKeys 10 y.mem := by
   obtain ⟨μ, hexp, hff, hash, _, hsupp⟩ := buildCode_toStandard_program_halts (w := 8) (w₀ := 4)
     (inBase := 0) (outBase := 10) (by decide) (by decide) (keys := sampleKeys) (by decide)
-    (by decide) (by decide) (by decide) sampleInputData_keys
+    (by decide) (by decide) (by decide) sampleInputData_bounded sampleInputData_keys
     (by decide) (by decide) (by decide) (by decide)
   refine ⟨μ, hexp, hff, hash, fun y hy => ?_⟩
-  obtain ⟨hb, ⟨T, hvalid, _, hws, hst⟩, hfr⟩ := hsupp y hy
-  exact ⟨hb, (hfr 200 (by decide)).trans (by decide), T, hvalid, hws, hst⟩
+  obtain ⟨hybdd, hb, ⟨T, hvalid, _, hws, hst⟩, hfr⟩ := hsupp y hy
+  exact ⟨hybdd, hb, (hfr 200 (by decide)).trans (by decide), T, hvalid, hws, hst⟩
 
 /-- End-to-end build-then-lookup on `sampleKeys` (`w₀ = 4`, `w = 8`): every supported output of
 `buildCode` satisfies `Rep` and answers `0` (`1`), `5` (`0`), `15` (`1`), and `16` (`0`) in `≤ 41`

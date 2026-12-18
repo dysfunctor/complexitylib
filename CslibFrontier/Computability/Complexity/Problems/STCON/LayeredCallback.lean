@@ -35,7 +35,7 @@ public section
 
 namespace Cslib.Complexity.STCON
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
   _root_.Turing.MultiTapeNTM.ConfigurationGraph
 
 /-- One sum tag followed by a pending binary query or the one-bit returned answer. -/
@@ -97,15 +97,17 @@ theorem layeredCallback_states_le_log (ntm : MultiTapeNTM k Bool State) (c : ℕ
 These are the five hypotheses consumed by the existing query-machine and same-input-call
 compilers; no source word is part of the encoded state. -/
 theorem layeredCallback_parts_inSpace (ntm : MultiTapeNTM k Bool State) :
-    ComputableInSpace (layeredCallback ntm).query encLayeredCallback encNat
+    ComputableInSpaceWithOutput (layeredCallback ntm).query encLayeredCallback encNat
       (fun s => (encLayeredCallback s).length) ∧
-    ComputableInSpace (layeredCallback ntm).next (QueryMachine.encStateRead encLayeredCallback)
+    ComputableInSpaceWithOutput (layeredCallback ntm).next
+      (QueryMachine.encStateRead encLayeredCallback)
       encLayeredCallback (fun p => (QueryMachine.encStateRead encLayeredCallback p).length) ∧
-    ComputableInSpace (layeredCallback ntm).halted encLayeredCallback encBool
+    ComputableInSpaceWithOutput (layeredCallback ntm).halted encLayeredCallback encBool
       (fun s => (encLayeredCallback s).length) ∧
-    ComputableInSpace (layeredCallback ntm).emit (QueryMachine.encStateRead encLayeredCallback)
+    ComputableInSpaceWithOutput (layeredCallback ntm).emit
+      (QueryMachine.encStateRead encLayeredCallback)
       encBits (fun p => (QueryMachine.encStateRead encLayeredCallback p).length) ∧
-    ComputableInSpace (layeredCallback ntm).finish encLayeredCallback encBits
+    ComputableInSpaceWithOutput (layeredCallback ntm).finish encLayeredCallback encBits
       (fun s => (encLayeredCallback s).length) := by
   have := layeredEdgeQuery_inSpace ntm
   have := layeredQueryIndex_inSpace (k := k)

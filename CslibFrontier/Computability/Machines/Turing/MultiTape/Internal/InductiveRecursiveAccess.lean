@@ -47,10 +47,11 @@ private def linearViews (ps : Array Ident)
   let degree := applied ps (suffix name "_deg")
   let (linear, space, polynomial) ← liftMacroM <| linearDegreeViews degree
   elabCommand (← `(@[scoped fun_prop] public theorem $(decl "_inO"):ident $params* :
-    $(tmConst `ComputableInO) $fn $encIn $encOut (fun value => ($encIn value).length)
+    $(tmConst `ComputableInOWithOutput) $fn $encIn $encOut (fun value => ($encIn value).length)
       (fun value => ($encIn value).length) := $linear))
   elabCommand (← `(@[scoped fun_prop] public theorem $(decl "_inSpace"):ident $params* :
-    $(tmConst `ComputableInSpace) $fn $encIn $encOut (fun value => ($encIn value).length) :=
+    $(tmConst `ComputableInSpaceWithOutput) $fn $encIn $encOut
+      (fun value => ($encIn value).length) :=
       $space))
   elabCommand (← `(@[scoped fun_prop] public theorem $(decl "_polyTime"):ident $params* :
     $(tmConst `ComputableInPolyTime) $fn $encIn $encOut := $polynomial))

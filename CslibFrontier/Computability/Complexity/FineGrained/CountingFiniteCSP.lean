@@ -164,7 +164,7 @@ theorem exists_declaredCounter_toBoolean [Finite Rel]
     let enc := encDeclaredCSP (encSilentOption encRel)
     ∃ (count : DeclaredCSP (Option Rel) → ℕ) (T S : DeclaredCSP (Option Rel) → ℕ)
       (A c e a b_space : ℕ),
-      ComputableInO count enc encNat T S ∧
+      ComputableInOWithOutput count enc encNat T S ∧
       (∀ x : DeclaredCSP Rel,
         (∀ c ∈ x.formula, c.scope.length ≤ k) →
         (∀ v ∈ x.formula.vars, v < x.numVars) →
@@ -208,7 +208,7 @@ theorem exists_counter_of_polyTime_toFiniteDeclaredCSP {α : Type} {encA : α �
     {valid : α → Bool} (hvalid : ComputableInPolyTime valid encA encBool)
     (hvalid_imp : ∀ x, valid x = true → validDeclaredCSP k (f x).numVars (f x).formula = true) :
     ∃ (count : α → ℕ) (T S : α → ℕ) (A c e a b_space : ℕ),
-      ComputableInO count encA encNat T S ∧
+      ComputableInOWithOutput count encA encNat T S ∧
       (∀ x, count x = if valid x then
         (f x).formula.modelCountOn sem (Finset.range (f x).numVars) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale (f x).numVars) *
@@ -257,7 +257,7 @@ theorem exists_declaredCounter_finiteDomain_of_forall (encRel : Rel ↪ List Boo
     (hsem : ∀ w : List (Fin q), w.length ≤ max 1 k →
       ComputableInPolyTime (fun R : Rel => sem R w) encRel encBool) :
     ∃ (count : DeclaredCSP Rel → ℕ) (T S : DeclaredCSP Rel → ℕ) (A c e a b_space : ℕ),
-      ComputableInO count (encDeclaredCSP encRel) encNat T S ∧
+      ComputableInOWithOutput count (encDeclaredCSP encRel) encNat T S ∧
       (∀ x, count x = if validDeclaredCSP k x.numVars x.formula then
         x.formula.modelCountOn sem (Finset.range x.numVars) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.numVars) *
@@ -275,7 +275,7 @@ time `O(2 ^ (A * interpolationScale N) * (|x| + 1) ^ e)` and polynomial space. -
 theorem exists_declaredCounter_finiteDomain [Finite Rel] (encRel : Rel ↪ List Bool)
     (q : ℕ) [Inhabited (Fin q)] (k : ℕ) (sem : Rel → List (Fin q) → Bool) :
     ∃ (count : DeclaredCSP Rel → ℕ) (T S : DeclaredCSP Rel → ℕ) (A c e a b_space : ℕ),
-      ComputableInO count (encDeclaredCSP encRel) encNat T S ∧
+      ComputableInOWithOutput count (encDeclaredCSP encRel) encNat T S ∧
       (∀ x, count x = if validDeclaredCSP k x.numVars x.formula then
         x.formula.modelCountOn sem (Finset.range x.numVars) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale x.numVars) *
@@ -292,7 +292,7 @@ theorem exists_modelCounter_finiteDomain_of_forall [DecidableEq V] (encRel : Rel
     (hsem : ∀ w : List (Fin q), w.length ≤ max 1 k →
       ComputableInPolyTime (fun R : Rel => sem R w) encRel encBool) :
     ∃ (count : CSP Rel V → ℕ) (T S : CSP Rel V → ℕ) (A c e a b_space : ℕ),
-      ComputableInO count (encCSP encRel encV) encNat T S ∧
+      ComputableInOWithOutput count (encCSP encRel encV) encNat T S ∧
       (∀ F : CSP Rel V, (∀ c ∈ F, c.scope.length ≤ k) → count F = F.modelCount sem) ∧
       (∀ F : CSP Rel V, (T F : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale F.numVars) *
         (((encCSP encRel encV F).length : ℝ) + 1) ^ e) + c) ∧
@@ -314,7 +314,7 @@ theorem exists_modelCounter_finiteDomain [Finite Rel] [DecidableEq V] (encRel : 
     (encV : V ↪ List Bool) (q : ℕ) [Inhabited (Fin q)] (k : ℕ)
     (sem : Rel → List (Fin q) → Bool) :
     ∃ (count : CSP Rel V → ℕ) (T S : CSP Rel V → ℕ) (A c e a b_space : ℕ),
-      ComputableInO count (encCSP encRel encV) encNat T S ∧
+      ComputableInOWithOutput count (encCSP encRel encV) encNat T S ∧
       (∀ F : CSP Rel V, (∀ c ∈ F, c.scope.length ≤ k) → count F = F.modelCount sem) ∧
       (∀ F : CSP Rel V, (T F : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale F.numVars) *
         (((encCSP encRel encV F).length : ℝ) + 1) ^ e) + c) ∧

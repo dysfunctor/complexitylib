@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import pathlib
 import shutil
@@ -16,6 +17,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import reduction_witnesses_format as rwf  # noqa: E402
 import restack_mechanical  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -32,16 +34,46 @@ GIT_ENV = {
 LAKEFILE = 'name = "fixture"\n\n[[lean_lib]]\nname = "CslibFrontier"\n'
 PREAMBLE = "module  -- shake: keep-all --deprecated_module: ignore\n\n"
 ATTRIBUTES = ("CslibFrontier.lean merge=leanagg\nreferences.bib merge=bibkeys\n"
-              "manual/sources.md merge=sourcesmd\n")
+              "manual/sources.md merge=sourcesmd\n"
+              "manual/programs-crypto-and-probability/assumptions.md merge=assumptionsmd\n"
+              "scripts/reduction_witnesses_baseline.json merge=witnessesjson\n")
 LIB = "namespace Foo\ndef x := 1\nend Foo\n\nnamespace Bar\ndef y := 2\nend Bar\n"
 # What the run uses from the fixture's `main`: the check, the resolvers and the modules that they
 # import.
-SCRIPTS = ("check_restack.py", "resolve_bib_conflict.py", "resolve_aggregate_conflict.py",
-           "aggregate_order.py", "resolve_sources_conflict.py", "sources_format.py",
-           "check_hygiene.py", "proof_lengths.py", "upstream.py", "ci/select_checks.py",
-           "ci/select_guide.py")
+SCRIPTS = ("check_restack.py", "restack_mechanical.py", "merge_driver.py",
+           "assumptions_format.py", "reduction_witnesses_format.py",
+           "resolve_bib_conflict.py", "resolve_aggregate_conflict.py", "aggregate_order.py",
+           "resolve_sources_conflict.py", "sources_format.py",
+           "resolve_assumptions_conflict.py", "resolve_witnesses_conflict.py",
+           "check_hygiene.py", "proof_lengths.py", "upstream.py",
+           "ci/select_checks.py", "ci/select_guide.py")
 # `manual/sources.md` before its conversion to one sentence per line.
 SOURCES = '# Sources\n\n<a id="alpha"></a>\n## alpha\n\nAlpha one. Alpha two. Alpha three.\n'
+ASSUMPTIONS_PATH = restack_mechanical.ASSUMPTIONS
+WITNESSES_PATH = restack_mechanical.WITNESSES
+ASSUMPTIONS_HEAD = (
+    "# Assumptions inventory\n\n## Group\n\n"
+    "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+    "|---|---|---|---|---|\n"
+)
+
+
+def assumption_row(name: str, status: str = "standard", source: str = "[K1] Def 1",
+                   relation: str = "—", nonvacuity: str = "—") -> str:
+    return f"| `{name}` | {status} | {source} | {relation} | {nonvacuity} |"
+
+
+def assumptions_doc(*rows: str) -> str:
+    return ASSUMPTIONS_HEAD + "".join(f"{r}\n" for r in rows)
+
+
+def witness_entry(module: str, kind: str = "gap", why: str = "tracked in #5293",
+                  **extra: object) -> dict:
+    return {"module": module, "kind": kind, **extra, "why": why}
+
+
+def witnesses_doc(entries: dict[str, dict]) -> str:
+    return rwf.baseline_text(entries)
 
 def aggregate(*names: str) -> str:
     """`CslibFrontier.lean` importing `CslibFrontier.<name>` for each name, in the order given; as
@@ -245,6 +277,169 @@ class RestackMechanicalTests(unittest.TestCase):
             "Alpha two. Alpha three.", "Alpha two.\nAdded by the PR.\nAlpha three.").replace(
             "Alpha one. ", "Alpha one.\n"))
 
+    def test_assumptions_conflict_is_merged_and_pushed(self) -> None:
+        base_doc = assumptions_doc(assumption_row("Alpha"), assumption_row("Zeta"))
+        self.on_main({ASSUMPTIONS_PATH: base_doc})
+        pr_row = assumption_row("Beta")
+        main_row = assumption_row("Gamma")
+        approved = self.feature({ASSUMPTIONS_PATH: assumptions_doc(
+            assumption_row("Alpha"), assumption_row("Zeta"), pr_row)})
+        resolver = "scripts/resolve_assumptions_conflict.py"
+        code_text = (self.root / resolver).read_text()
+        main_guard = 'if __name__ == "__main__":'
+        self.assertIn(main_guard, code_text)
+        code_text = code_text.replace(
+            main_guard,
+            "if Path.cwd().resolve() != Path(__file__).resolve().parents[1]:\n"
+            "    raise SystemExit('resolver invoked outside its checkout')\n\n" + main_guard,
+        )
+        self.on_main({
+            ASSUMPTIONS_PATH: assumptions_doc(assumption_row("Alpha"), assumption_row("Zeta"),
+                                              main_row),
+            resolver: code_text,
+        })
+        code, out = self.run_script(approved, "--push")
+        new = self.assert_restacked(approved, code, out)
+        self.assertIn(f"in: {ASSUMPTIONS_PATH}", out)
+        self.assertEqual(
+            self.git("show", f"{new}:{ASSUMPTIONS_PATH}") + "\n",
+            assumptions_doc(assumption_row("Alpha"), assumption_row("Zeta"), pr_row, main_row),
+        )
+
+    def test_assumptions_one_sided_edit_and_adjacent_append_merges(self) -> None:
+        base_doc = assumptions_doc(
+            assumption_row("Alpha", source="[K1] Def 1 (locator not verified)"),
+        )
+        self.on_main({ASSUMPTIONS_PATH: base_doc})
+        edited = assumption_row("Alpha", source="[K1] Def 1")
+        added = assumption_row("Beta")
+        approved = self.feature({ASSUMPTIONS_PATH: assumptions_doc(edited)})
+        self.on_main({ASSUMPTIONS_PATH: assumptions_doc(
+            assumption_row("Alpha", source="[K1] Def 1 (locator not verified)"), added)})
+        code, out = self.run_script(approved, "--push")
+        new = self.assert_restacked(approved, code, out)
+        self.assertEqual(self.git("show", f"{new}:{ASSUMPTIONS_PATH}") + "\n",
+                         assumptions_doc(edited, added))
+
+    def test_assumptions_deletion_and_new_section_restack_with_aggregate_conflict(self) -> None:
+        base_doc = (
+            assumptions_doc(assumption_row("Alpha"), assumption_row("Beta"))
+            + "\n## Other\n\n"
+            + "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+            + "|---|---|---|---|---|\n"
+            + assumption_row("Zeta") + "\n"
+        )
+        self.on_main({ASSUMPTIONS_PATH: base_doc})
+        pr_doc = (
+            assumptions_doc(assumption_row("Alpha"))
+            + "\n## Programmable\n\n"
+            + "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+            + "|---|---|---|---|---|\n"
+            + assumption_row("PPRF") + "\n"
+            + "\n## Other\n\n"
+            + "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+            + "|---|---|---|---|---|\n"
+            + assumption_row("Zeta") + "\n"
+        )
+        approved = self.feature({
+            "CslibFrontier.lean": aggregate("Ant", "Bee", "Cap", "Emu"),
+            **modules("Bee"),
+            ASSUMPTIONS_PATH: pr_doc,
+        })
+        main_doc = base_doc + assumption_row("Omega") + "\n"
+        self.on_main({
+            "CslibFrontier.lean": aggregate("Ant", "Bees", "Cap", "Emu"),
+            **modules("Bees"),
+            ASSUMPTIONS_PATH: main_doc,
+        })
+        code, out = self.run_script(approved, "--push")
+        new = self.assert_restacked(approved, code, out)
+        self.assertEqual(
+            self.git("show", f"{new}:{ASSUMPTIONS_PATH}") + "\n",
+            pr_doc + assumption_row("Omega") + "\n",
+        )
+
+    def test_witnesses_deletion_restacks_with_unrelated_aggregate_and_baseline_add(self) -> None:
+        base_entries = {
+            "Cslib.Crypto.R01": witness_entry("CslibFrontier/Crypto/A.lean", why="stale"),
+            "Cslib.Crypto.R02": witness_entry("CslibFrontier/Crypto/B.lean", why="keep"),
+        }
+        self.on_main({WITNESSES_PATH: witnesses_doc(base_entries)})
+        approved = self.feature({
+            "CslibFrontier.lean": aggregate("Ant", "Bee", "Cap", "Emu"),
+            **modules("Bee"),
+            WITNESSES_PATH: witnesses_doc({"Cslib.Crypto.R02": base_entries["Cslib.Crypto.R02"]}),
+        })
+        self.on_main({
+            "CslibFrontier.lean": aggregate("Ant", "Bees", "Cap", "Emu"),
+            **modules("Bees"),
+            WITNESSES_PATH: witnesses_doc({
+                **base_entries,
+                "Cslib.Crypto.R21": witness_entry("CslibFrontier/Crypto/Z.lean", why="new"),
+            }),
+        })
+        code, out = self.run_script(approved, "--push")
+        new = self.assert_restacked(approved, code, out)
+        self.assertEqual(
+            self.git("show", f"{new}:{WITNESSES_PATH}") + "\n",
+            witnesses_doc({
+                "Cslib.Crypto.R02": base_entries["Cslib.Crypto.R02"],
+                "Cslib.Crypto.R21": witness_entry("CslibFrontier/Crypto/Z.lean", why="new"),
+            }),
+        )
+
+    def test_witnesses_conflict_is_merged_and_pushed(self) -> None:
+        base_entries = {
+            "Cslib.Crypto.A": witness_entry("CslibFrontier/Crypto/A.lean"),
+            "Cslib.Crypto.Z": witness_entry("CslibFrontier/Crypto/Z.lean"),
+        }
+        self.on_main({WITNESSES_PATH: witnesses_doc(base_entries)})
+        pr_entry = witness_entry("CslibFrontier/Crypto/M.lean")
+        main_entry = witness_entry(
+            "CslibFrontier/Crypto/N.lean",
+            kind="via_certified_program",
+            program="Cslib.Crypto.p",
+            certificate="Cslib.Crypto.cert",
+            equality="Cslib.Crypto.eq",
+            headline="Cslib.Crypto.hl",
+            scope="instance",
+            consumers={"Cslib.Crypto.c": "concrete", "Cslib.Crypto.hl": "headline"},
+        )
+        approved = self.feature({WITNESSES_PATH: witnesses_doc({
+            **base_entries, "Cslib.Crypto.M": pr_entry,
+        })})
+        self.on_main({WITNESSES_PATH: witnesses_doc({
+            **base_entries, "Cslib.Crypto.N": main_entry,
+        })})
+        code, out = self.run_script(approved, "--push")
+        new = self.assert_restacked(approved, code, out)
+        self.assertIn(f"in: {WITNESSES_PATH}", out)
+        self.assertEqual(
+            self.git("show", f"{new}:{WITNESSES_PATH}") + "\n",
+            witnesses_doc({**base_entries, "Cslib.Crypto.M": pr_entry,
+                           "Cslib.Crypto.N": main_entry}),
+        )
+
+    def test_witnesses_one_sided_edit_and_adjacent_append_merges(self) -> None:
+        base_entries = {"Cslib.Crypto.A": witness_entry("CslibFrontier/Crypto/A.lean", why="old")}
+        self.on_main({WITNESSES_PATH: witnesses_doc(base_entries)})
+        approved = self.feature({WITNESSES_PATH: witnesses_doc({
+            "Cslib.Crypto.A": witness_entry("CslibFrontier/Crypto/A.lean", why="updated"),
+        })})
+        self.on_main({WITNESSES_PATH: witnesses_doc({
+            **base_entries,
+            "Cslib.Crypto.B": witness_entry("CslibFrontier/Crypto/B.lean"),
+        })})
+        code, out = self.run_script(approved, "--push")
+        new = self.assert_restacked(approved, code, out)
+        self.assertEqual(
+            self.git("show", f"{new}:{WITNESSES_PATH}") + "\n",
+            witnesses_doc({
+                "Cslib.Crypto.A": witness_entry("CslibFrontier/Crypto/A.lean", why="updated"),
+                "Cslib.Crypto.B": witness_entry("CslibFrontier/Crypto/B.lean"),
+            }),
+        )
+
     def test_dry_run_changes_nothing_but_origin_main(self) -> None:
         approved = self.aggregate_conflict()
         fetch_head = self.root / ".git" / "FETCH_HEAD"
@@ -334,6 +529,116 @@ class RestackMechanicalTests(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("left conflicts in manual/sources.md", out)
 
+    def test_assumptions_conflicting_edit_delete_vs_edit_and_malformed_are_refused(self) -> None:
+        base_doc = assumptions_doc(assumption_row("Alpha"), assumption_row("Beta"))
+        # 1. Both sides edit the same row differently.
+        self.on_main({ASSUMPTIONS_PATH: base_doc})
+        approved = self.feature({ASSUMPTIONS_PATH: assumptions_doc(
+            assumption_row("Alpha", nonvacuity="test_pr"), assumption_row("Beta"))})
+        self.on_main({ASSUMPTIONS_PATH: assumptions_doc(
+            assumption_row("Alpha", nonvacuity="test_main"), assumption_row("Beta"))})
+        self.git("fetch", "-q", "origin")
+        before = self.state()
+        code, out = self.run_script(approved, "--push")
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"left conflicts in {ASSUMPTIONS_PATH}", out)
+        self.assertEqual(self.state(), before)
+
+        # 2. One side deletes a row while main modifies that same row (delete-vs-edit).
+        self.git("checkout", "-q", "-b", "feature-del", "main")
+        approved_del = self.commit("delete row", {
+            ASSUMPTIONS_PATH: assumptions_doc(assumption_row("Alpha", nonvacuity="test_main"))})
+        self.git("push", "-q", "-f", "origin",
+                 f"{approved_del}:refs/heads/feature", f"{approved_del}:refs/pull/7/head")
+        self.on_main({ASSUMPTIONS_PATH: assumptions_doc(
+            assumption_row("Alpha", nonvacuity="test_main"),
+            assumption_row("Beta", nonvacuity="edited_on_main"),
+            assumption_row("Gamma"))})
+        code, out = self.run_script(approved_del, "--push")
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"left conflicts in {ASSUMPTIONS_PATH}", out)
+        self.assertEqual(self.remote(), approved_del)
+
+        # 3. Malformed row (wrong cell count) is refused fail-closed.
+        self.git("checkout", "-q", "-b", "feature-bad", "main")
+        approved_bad = self.commit("bad row", {
+            ASSUMPTIONS_PATH: assumptions_doc(
+                assumption_row("Alpha", nonvacuity="test_main"),
+                assumption_row("Beta", nonvacuity="edited_on_main"),
+                assumption_row("Gamma"), "| `Broken` | standard |")})
+        self.git("push", "-q", "-f", "origin",
+                 f"{approved_bad}:refs/heads/feature", f"{approved_bad}:refs/pull/7/head")
+        self.on_main({ASSUMPTIONS_PATH: assumptions_doc(
+            assumption_row("Alpha", nonvacuity="test_main"),
+            assumption_row("Beta", nonvacuity="edited_on_main"),
+            assumption_row("Gamma"), assumption_row("Delta"))})
+        code, out = self.run_script(approved_bad, "--push")
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"left conflicts in {ASSUMPTIONS_PATH}", out)
+        self.assertEqual(self.remote(), approved_bad)
+
+    def test_witnesses_conflicting_edit_delete_vs_edit_and_malformed_are_refused(self) -> None:
+        base_entries = {
+            "Cslib.Crypto.A": witness_entry("CslibFrontier/Crypto/A.lean", why="base"),
+            "Cslib.Crypto.B": witness_entry("CslibFrontier/Crypto/B.lean", why="base"),
+        }
+        self.on_main({WITNESSES_PATH: witnesses_doc(base_entries)})
+        # 1. Both sides edit the same entry differently.
+        approved = self.feature({WITNESSES_PATH: witnesses_doc({
+            **base_entries,
+            "Cslib.Crypto.A": witness_entry("CslibFrontier/Crypto/A.lean", why="pr"),
+        })})
+        self.on_main({WITNESSES_PATH: witnesses_doc({
+            **base_entries,
+            "Cslib.Crypto.A": witness_entry("CslibFrontier/Crypto/A.lean", why="main"),
+        })})
+        self.git("fetch", "-q", "origin")
+        before = self.state()
+        code, out = self.run_script(approved, "--push")
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"left conflicts in {WITNESSES_PATH}", out)
+        self.assertEqual(self.state(), before)
+
+        # 2. Deleting an entry while main edits that same entry is refused (delete-vs-edit).
+        self.git("checkout", "-q", "-b", "feature-wdel", "main")
+        approved_del = self.commit("delete entry", {
+            WITNESSES_PATH: witnesses_doc({
+                "Cslib.Crypto.A": witness_entry("CslibFrontier/Crypto/A.lean", why="main"),
+            })})
+        self.git("push", "-q", "-f", "origin",
+                 f"{approved_del}:refs/heads/feature", f"{approved_del}:refs/pull/7/head")
+        self.on_main({WITNESSES_PATH: witnesses_doc({
+            "Cslib.Crypto.A": witness_entry("CslibFrontier/Crypto/A.lean", why="main"),
+            "Cslib.Crypto.B": witness_entry("CslibFrontier/Crypto/B.lean", why="edited"),
+            "Cslib.Crypto.C": witness_entry("CslibFrontier/Crypto/C.lean", why="added"),
+        })})
+        code, out = self.run_script(approved_del, "--push")
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"left conflicts in {WITNESSES_PATH}", out)
+        self.assertEqual(self.remote(), approved_del)
+
+        # 3. Malformed JSON / schema is refused fail-closed.
+        self.git("checkout", "-q", "-b", "feature-wbad", "main")
+        approved_bad = self.commit("bad schema", {
+            WITNESSES_PATH: json.dumps({
+                "Cslib.Crypto.A": witness_entry("CslibFrontier/Crypto/A.lean", why="main"),
+                "Cslib.Crypto.B": witness_entry("CslibFrontier/Crypto/B.lean", why="edited"),
+                "Cslib.Crypto.C": witness_entry("CslibFrontier/Crypto/C.lean", why="added"),
+                "Cslib.Crypto.Bad": {"module": "M.lean", "kind": "unknown", "why": "x"},
+            }) + "\n"})
+        self.git("push", "-q", "-f", "origin",
+                 f"{approved_bad}:refs/heads/feature", f"{approved_bad}:refs/pull/7/head")
+        self.on_main({WITNESSES_PATH: witnesses_doc({
+            "Cslib.Crypto.A": witness_entry("CslibFrontier/Crypto/A.lean", why="main"),
+            "Cslib.Crypto.B": witness_entry("CslibFrontier/Crypto/B.lean", why="edited"),
+            "Cslib.Crypto.C": witness_entry("CslibFrontier/Crypto/C.lean", why="added"),
+            "Cslib.Crypto.D": witness_entry("CslibFrontier/Crypto/D.lean", why="added"),
+        })})
+        code, out = self.run_script(approved_bad, "--push")
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"left conflicts in {WITNESSES_PATH}", out)
+        self.assertEqual(self.remote(), approved_bad)
+
     def test_branch_moved_during_the_restack_is_not_overwritten(self) -> None:
         approved = self.aggregate_conflict()
         self.git("checkout", "-q", "feature")
@@ -380,6 +685,8 @@ class RestackMechanicalTests(unittest.TestCase):
         # `true` would report every merge clean and keep the PR's side.
         self.git("config", "merge.bibkeys.driver", "true")
         self.git("config", "merge.leanagg.driver", "true")
+        self.git("config", "merge.assumptionsmd.driver", "true")
+        self.git("config", "merge.witnessesjson.driver", "true")
         approved = self.feature({"references.bib": bib(entry("a"), entry("b"), entry("c"),
                                                        entry("e"))})
         self.on_main({"references.bib": bib(entry("a"), entry("bb"), entry("c"), entry("e"))})

@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRecov
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierThreshold
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierDilate
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
+import Mathlib.LinearAlgebra.Vandermonde
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRank
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierSubmodFamily
 
@@ -240,7 +241,7 @@ of Section 10.1 (`hrecov`). With biases `|θ_i| ≤ M`, some Vandermonde matrix 
 parameters has star deficit `Σ_i A(1, θ_i) - λ(C; y, θ)` at most
 `2 M (3 + (L + 2) (√(5N) + ε N)² / (2N)) + (N + b) e^{-M}`, `N = 2b`. -/
 theorem exists_vandermonde_deficit_le [Infinite K] (hNb : N = 2 * b) (hb : 0 < b) {M ε : ℝ}
-    (hM : 0 < M) {L : ℕ} (hL : 1 ≤ L) (hNL : (N : ℝ) ≤ 2 ^ L) (hθ : ∀ i, |θ i| ≤ M)
+    (hM : 0 < M) {L : ℕ} (hNL : (N : ℝ) ≤ 2 ^ L) (hθ : ∀ i, |θ i| ≤ M)
     (hline : ∀ i s, V.rank (fun _ : Unit => (⊤ : Submodule K (Unit → K)))
       (fun _ => (y i, θ i - s)) = Real.sigmoid (θ i - s))
     (hcenter : ∀ j : ℕ, 1 ≤ j → j ≤ L → ∀ σ : ℝ, (σ = 1 ∨ σ = -1) →
@@ -261,7 +262,7 @@ theorem exists_vandermonde_deficit_le [Infinite K] (hNb : N = 2 * b) (hb : 0 < b
   have hdimH : ∀ i s, V.toDimCalculus.dim (colAtom (K := K) y θ i s) = Real.sigmoid (θ i - s) :=
     fun i s => by rw [colAtom, dim_atom, hline]
   obtain ⟨t, ht, hbound⟩ := exists_vandermonde_rankLoss_le_of_tails V.toDimCalculus V.dim_top hNb
-    hb hM hL hNL (colAtom y θ) (fun t => V.antitoneOn_colAtom y θ hb t) hcenter
+    hb hM.le hNL (colAtom y θ) (fun t => V.antitoneOn_colAtom y θ hb t) hcenter
     (fun i s hs => by
       rw [hdimH]
       refine (Real.sigmoid_le_exp _).trans (Real.exp_le_exp.mpr ?_)

@@ -196,7 +196,7 @@ theorem exec {w row desc : ℕ} (outgoing : Bool) (width : (G).Motif → Supply 
   | inl a =>
     obtain ⟨e, m, s⟩ := a
     let i := step.motifAt.symm m
-    have c : NativeAdmission.supplyOrder.symm e = supplyNumbers.symm e := by cases e <;> rfl
+    have c : supplyOrder.symm e = supplyNumbers.symm e := by cases e <;> rfl
     have hKind : x.mem row = 0 := by
       have eq : x.mem (row + 0) = 0 := stored 0
       simpa only [Nat.add_zero] using eq

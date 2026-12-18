@@ -43,7 +43,7 @@ public section
 
 namespace Turing.MultiTapeTM
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 /-- A procedure with parameters `Par`, requests `Q`, answers `β` and results `R`. -/
 structure Proc {Par Q β R : Type} (encP : Par ↪ List Bool) (encQ : Q ↪ List Bool)
@@ -88,8 +88,9 @@ variable {Par Q β R R' ι : Type} {encP : Par ↪ List Bool} {encQ : Q ↪ List
 
 /-- A request, and a function of the answer. -/
 @[expose] def ask (q : Par → Q) (f : Par × β → R)
-    (hq : ComputableInSpace q encP encQ fun p => (encP p).length)
-    (hf : ComputableInSpace f (encProd encP encB) encR fun p => (encProd encP encB p).length) :
+    (hq : ComputableInSpaceWithOutput q encP encQ fun p => (encP p).length)
+    (hf : ComputableInSpaceWithOutput f (encProd encP encB) encR fun p =>
+      (encProd encP encB p).length) :
     Proc encP encQ encB encR where
   Z := Unit
   enc := encUnit
@@ -138,18 +139,19 @@ variable (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) encQ encB 
     ((y.2 = none ∧ q = noop) ∨ ∃ z, y.2 = some z ∧ k.Saves (x, y.1) z q)
 
 private theorem seq_view_space :
-    ComputableInSpace (seqView p k noop)
+    ComputableInSpaceWithOutput (seqView p k noop)
       (encProcViewInput encP (encSum p.enc (encProd encR (encSilentOption k.enc))) encB)
       (encProcViewOutput (encSum p.enc (encProd encR (encSilentOption k.enc))) encQ encR')
       fun q => (encProcViewInput encP (encSum p.enc (encProd encR (encSilentOption k.enc)))
         encB q).length := by
-  have h₁ : ComputableInSpace (seqFst p k noop) (encSum (encProd p.enc encQ) encR)
+  have h₁ : ComputableInSpaceWithOutput (seqFst p k noop) (encSum (encProd p.enc encQ) encR)
       (encSum (encProd (encSum p.enc (encProd encR (encSilentOption k.enc))) encQ) encR')
       fun q => (encSum (encProd p.enc encQ) encR q).length :=
     sumElim (budget_sumInl (budget_prod (budget_sumInl (fst p.enc encQ)) (snd p.enc encQ)))
       (budget_sumInl (budget_prod (budget_sumInr (budget_prod (budget_id (.refl _))
         (budget_const none))) (budget_const noop)))
-  have h₂ : ComputableInSpace (seqSnd p k) (encProd encR (encSum (encProd k.enc encQ) encR'))
+  have h₂ :
+    ComputableInSpaceWithOutput (seqSnd p k) (encProd encR (encSum (encProd k.enc encQ) encR'))
       (encSum (encProd (encSum p.enc (encProd encR (encSilentOption k.enc))) encQ) encR')
       fun q => (encProd encR (encSum (encProd k.enc encQ) encR') q).length := by
     have hr := fst encR (encProd k.enc encQ)
@@ -216,7 +218,8 @@ section Map
 
 /-- A function of the result. -/
 @[expose] def map (p : Proc encP encQ encB encR) (f : Par × R → R')
-    (hf : ComputableInSpace f (encProd encP encR) encR' fun q => (encProd encP encR q).length) :
+    (hf : ComputableInSpaceWithOutput f (encProd encP encR) encR' fun q =>
+      (encProd encP encR q).length) :
     Proc encP encQ encB encR' where
   Z := p.Z
   enc := p.enc
@@ -243,7 +246,7 @@ section Map
 
 /-- A function of the parameters. -/
 @[expose] def comap {Par' : Type} {encP' : Par' ↪ List Bool} (p : Proc encP encQ encB encR)
-    (f : Par' → Par) (hf : ComputableInSpace f encP' encP fun x => (encP' x).length) :
+    (f : Par' → Par) (hf : ComputableInSpaceWithOutput f encP' encP fun x => (encP' x).length) :
     Proc encP' encQ encB encR where
   Z := p.Z
   enc := p.enc
@@ -262,7 +265,8 @@ section Map
 /-- A function of the requests. -/
 @[expose] def mapAsk {Q' : Type} {encQ' : Q' ↪ List Bool} (p : Proc encP encQ encB encR)
     (f : Par × Q → Q')
-    (hf : ComputableInSpace f (encProd encP encQ) encQ' fun q => (encProd encP encQ q).length) :
+    (hf : ComputableInSpaceWithOutput f (encProd encP encQ) encQ' fun q =>
+      (encProd encP encQ q).length) :
     Proc encP encQ' encB encR where
   Z := p.Z
   enc := p.enc
@@ -308,9 +312,9 @@ variable (p : Proc (encRound encP encR encI) encQ encB encR) (noop : Q)
     (next (x, ri.2)).elim (.inr r) fun j => .inl (some ((r, j), none), noop)
 
 private theorem loopAns_space
-    (hnext : ComputableInSpace next (encProd encP encI) (encSilentOption encI)
+    (hnext : ComputableInSpaceWithOutput next (encProd encP encI) (encSilentOption encI)
       fun x => (encProd encP encI x).length) :
-    ComputableInSpace (loopAns p noop next)
+    ComputableInSpaceWithOutput (loopAns p noop next)
       (encProd (encRound encP encR encI) (encSum (encProd p.enc encQ) encR))
       (encSum
         (encProd (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc))) encQ) encR)
@@ -347,9 +351,10 @@ private theorem loopAns_space
     ((o = none ∧ q = noop) ∨ ∃ z', o = some z' ∧ p.Saves (x, r, i) z' q)
 
 private theorem loop_start_space (init : Par → R) (first : Par → Option ι)
-    (hinit : ComputableInSpace init encP encR fun x => (encP x).length)
-    (hfirst : ComputableInSpace first encP (encSilentOption encI) fun x => (encP x).length) :
-    ComputableInSpace (fun x => (first x).map fun i => ((init x, i), (none : Option p.Z)))
+    (hinit : ComputableInSpaceWithOutput init encP encR fun x => (encP x).length)
+    (hfirst : ComputableInSpaceWithOutput first encP (encSilentOption encI) fun x =>
+      (encP x).length) :
+    ComputableInSpaceWithOutput (fun x => (first x).map fun i => ((init x, i), (none : Option p.Z)))
       encP (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc)))
       fun x => (encP x).length := by
   have h := optionElimSnd (encP := encP) (encA := encI)
@@ -362,10 +367,10 @@ private theorem loop_start_space (init : Par → R) (first : Par → Option ι)
   cases first x <;> rfl
 
 private theorem loop_view_space (init : Par → R)
-    (hinit : ComputableInSpace init encP encR fun x => (encP x).length)
-    (hnext : ComputableInSpace next (encProd encP encI) (encSilentOption encI)
+    (hinit : ComputableInSpaceWithOutput init encP encR fun x => (encP x).length)
+    (hnext : ComputableInSpaceWithOutput next (encProd encP encI) (encSilentOption encI)
       fun x => (encProd encP encI x).length) :
-    ComputableInSpace (loopView p noop next init)
+    ComputableInSpaceWithOutput (loopView p noop next init)
       (encProcViewInput encP
         (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc))) encB)
       (encProcViewOutput
@@ -466,9 +471,10 @@ private theorem loop_all (init : Par → R) (items : Par → List ι)
 
 /-- **A loop.** The rounds are those of the list `items x`, which `first` and `next` enumerate. -/
 @[expose] def loop (init : Par → R) (first : Par → Option ι) (items : Par → List ι)
-    (hinit : ComputableInSpace init encP encR fun x => (encP x).length)
-    (hfirst : ComputableInSpace first encP (encSilentOption encI) fun x => (encP x).length)
-    (hnext : ComputableInSpace next (encProd encP encI) (encSilentOption encI)
+    (hinit : ComputableInSpaceWithOutput init encP encR fun x => (encP x).length)
+    (hfirst : ComputableInSpaceWithOutput first encP (encSilentOption encI) fun x =>
+      (encP x).length)
+    (hnext : ComputableInSpaceWithOutput next (encProd encP encI) (encSilentOption encI)
       fun x => (encProd encP encI x).length)
     (hf : ∀ x, first x = (items x).head?)
     (hn : ∀ x L i L', items x = L ++ i :: L' → next (x, i) = L'.head?) (Inv : Par → Option ι → R →
@@ -499,9 +505,10 @@ private theorem of_range'_eq {a n : ℕ} {L : List ℕ} {i : ℕ} {L' : List ℕ
 /-- **A loop over a range** of numbers. -/
 @[expose] def forRange (p : Proc (encRound encP encR encNat) encQ encB encR) (noop : Q)
     (init : Par → R) (lo hi : Par → ℕ)
-    (hinit : ComputableInSpace init encP encR fun x => (encP x).length)
-    (hlo : ComputableInSpace lo encP encNat fun x => (encP x).length)
-    (hhi : ComputableInSpace hi encP encNat fun x => (encP x).length) (Inv : Par → ℕ → R → Prop)
+    (hinit : ComputableInSpaceWithOutput init encP encR fun x => (encP x).length)
+    (hlo : ComputableInSpaceWithOutput lo encP encNat fun x => (encP x).length)
+    (hhi : ComputableInSpaceWithOutput hi encP encNat fun x => (encP x).length)
+      (Inv : Par → ℕ → R → Prop)
     (hI : ∀ x, Inv x (lo x) (init x))
     (hs : ∀ x r i r', lo x ≤ i → i < hi x → Inv x i r → p.Res (x, r, i) r' → Inv x (i + 1) r') :
     Proc encP encQ encB encR :=
@@ -553,8 +560,9 @@ private theorem of_reverse_range_eq {n : ℕ} {L : List ℕ} {i : ℕ} {L' : Lis
 /-- **A loop over the numbers below a bound**, the largest first. -/
 @[expose] def forDown (p : Proc (encRound encP encR encNat) encQ encB encR) (noop : Q)
     (init : Par → R) (hi : Par → ℕ)
-    (hinit : ComputableInSpace init encP encR fun x => (encP x).length)
-    (hhi : ComputableInSpace hi encP encNat fun x => (encP x).length) (Inv : Par → ℕ → R → Prop)
+    (hinit : ComputableInSpaceWithOutput init encP encR fun x => (encP x).length)
+    (hhi : ComputableInSpaceWithOutput hi encP encNat fun x => (encP x).length)
+      (Inv : Par → ℕ → R → Prop)
     (hI : ∀ x, Inv x (hi x) (init x))
     (hs : ∀ x r i r', i < hi x → Inv x (i + 1) r → p.Res (x, r, i) r' → Inv x i r') :
     Proc encP encQ encB encR :=
@@ -599,9 +607,10 @@ section Saves
 
 variable {p : Proc (encRound encP encR encNat) encQ encB encR} {noop q : Q}
   {init : Par → R} {lo hi : Par → ℕ}
-  {hinit : ComputableInSpace init encP encR fun x => (encP x).length}
-  {hlo : ComputableInSpace lo encP encNat fun x => (encP x).length}
-  {hhi : ComputableInSpace hi encP encNat fun x => (encP x).length} {Inv : Par → ℕ → R → Prop}
+  {hinit : ComputableInSpaceWithOutput init encP encR fun x => (encP x).length}
+  {hlo : ComputableInSpaceWithOutput lo encP encNat fun x => (encP x).length}
+  {hhi : ComputableInSpaceWithOutput hi encP encNat fun x => (encP x).length}
+    {Inv : Par → ℕ → R → Prop}
 
 /-- A frame that a loop saves: between two rounds, or at a request of a round. -/
 theorem saves_loop {p : Proc (encRound encP encR encI) encQ encB encR} {noop q : Q}
@@ -709,7 +718,8 @@ end Saves
 /-! ### The scripts of composed procedures -/
 
 theorem script_map (p : Proc encP encQ encB encR) (f : Par × R → R')
-    (hf : ComputableInSpace f (encProd encP encR) encR' fun q => (encProd encP encR q).length)
+    (hf : ComputableInSpaceWithOutput f (encProd encP encR) encR' fun q =>
+      (encProd encP encR q).length)
     (x : Par) : (p.map f hf).script x = (p.script x).bind fun r => Script.ret (f (x, r)) := rfl
 
 theorem script_seq (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) encQ encB encR')
@@ -717,7 +727,8 @@ theorem script_seq (p : Proc encP encQ encB encR) (k : Proc (encProd encP encR) 
     (p.seq k noop).script x = seqScript noop (p.script x) fun r => k.script (x, r) := rfl
 
 theorem script_comap {Par' : Type} {encP' : Par' ↪ List Bool} (p : Proc encP encQ encB encR)
-    (f : Par' → Par) (hf : ComputableInSpace f encP' encP fun x => (encP' x).length) (x : Par') :
+    (f : Par' → Par) (hf : ComputableInSpaceWithOutput f encP' encP fun x => (encP' x).length)
+      (x : Par') :
     (p.comap f hf).script x = p.script (f x) := rfl
 
 /-! ### The runs of composed scripts -/
@@ -727,8 +738,9 @@ section Run
 variable {σ : Type} {oracle : Q → σ → β × σ} {noop : Q}
 
 theorem run_ask (q : Par → Q) (f : Par × β → R)
-    (hq : ComputableInSpace q encP encQ fun p => (encP p).length)
-    (hf : ComputableInSpace f (encProd encP encB) encR fun p => (encProd encP encB p).length)
+    (hq : ComputableInSpaceWithOutput q encP encQ fun p => (encP p).length)
+    (hf : ComputableInSpaceWithOutput f (encProd encP encB) encR fun p =>
+      (encProd encP encB p).length)
     (x : Par) (s : σ) : ((ask q f hq hf).script x).run oracle s =
       (f (x, (oracle (q x) s).1), (oracle (q x) s).2) := rfl
 
@@ -761,9 +773,10 @@ theorem run_loopScript {p : R → ι → Script Q β R} {g : R → ι → R} {s 
 /-- The run of a loop over a range whose rounds restore the state. -/
 theorem run_forRange {p : Proc (encRound encP encR encNat) encQ encB encR}
     {init : Par → R} {lo hi : Par → ℕ}
-    {hinit : ComputableInSpace init encP encR fun x => (encP x).length}
-    {hlo : ComputableInSpace lo encP encNat fun x => (encP x).length}
-    {hhi : ComputableInSpace hi encP encNat fun x => (encP x).length} {Inv : Par → ℕ → R → Prop}
+    {hinit : ComputableInSpaceWithOutput init encP encR fun x => (encP x).length}
+    {hlo : ComputableInSpaceWithOutput lo encP encNat fun x => (encP x).length}
+    {hhi : ComputableInSpaceWithOutput hi encP encNat fun x => (encP x).length}
+      {Inv : Par → ℕ → R → Prop}
     {hI : ∀ x, Inv x (lo x) (init x)}
     {hs : ∀ x r i r', lo x ≤ i → i < hi x → Inv x i r → p.Res (x, r, i) r' → Inv x (i + 1) r'}
     {g : R → ℕ → R} {s : σ} (hn : (oracle noop s).2 = s) (x : Par)
@@ -777,8 +790,9 @@ theorem run_forRange {p : Proc (encRound encP encR encNat) encQ encB encR}
 /-- The run of a descending loop whose rounds restore the state. -/
 theorem run_forDown {p : Proc (encRound encP encR encNat) encQ encB encR}
     {init : Par → R} {hi : Par → ℕ}
-    {hinit : ComputableInSpace init encP encR fun x => (encP x).length}
-    {hhi : ComputableInSpace hi encP encNat fun x => (encP x).length} {Inv : Par → ℕ → R → Prop}
+    {hinit : ComputableInSpaceWithOutput init encP encR fun x => (encP x).length}
+    {hhi : ComputableInSpaceWithOutput hi encP encNat fun x => (encP x).length}
+      {Inv : Par → ℕ → R → Prop}
     {hI : ∀ x, Inv x (hi x) (init x)}
     {hs : ∀ x r i r', i < hi x → Inv x (i + 1) r → p.Res (x, r, i) r' → Inv x i r'}
     {g : R → ℕ → R} {s : σ} (hn : (oracle noop s).2 = s) (x : Par)

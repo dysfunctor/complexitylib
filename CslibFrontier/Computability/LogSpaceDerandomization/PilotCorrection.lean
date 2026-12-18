@@ -19,38 +19,48 @@ step. At step `i + 1` the pilot forms its input `G = C + Ê_i C`, evaluates a co
 `U G y` on it (in the preprint a detector, see
 `CslibFrontier.Computability.LogSpaceDerandomization.ColumnDetector`), takes the running maximum
 `M_(i+1) = M_i ⊔ U G`, and sets `Ê_(i+1) x y = c (G x y) * γ (M_(i+1) y)` for a base cutoff `c` and
-a nonincreasing `γ` (`Matrix.pilotCorrection`, `Matrix.pilotMax`, `Matrix.pilotInput`). The actual
-correction then runs the fixed-multiplier recursion `Matrix.cutoffCorrectionIter` with the final
-multiplier `γ (M_k y)`.
+a nonincreasing `γ` (`Cslib.LogSpaceDerandomization.pilotCorrection`,
+`Cslib.LogSpaceDerandomization.pilotMax`, `Cslib.LogSpaceDerandomization.pilotInput`). The actual
+correction then runs the fixed-multiplier recursion
+`Cslib.LogSpaceDerandomization.cutoffCorrectionIter` with the final multiplier `γ (M_k y)`.
 
 All bounds of [OpenAI2026LogSpace, Lemma 4.2] hold for any sequence of corrections that starts at
 zero and stays between zero and its input, `0 ≤ F (i + 1) ≤ C + F i C`
-(`Matrix.IsCorrectionSeq`). Both the pilot (`Matrix.isCorrectionSeq_pilotCorrection`) and the
-fixed-multiplier recursion (`Matrix.isCorrectionSeq_cutoffCorrectionIter`) are of this form. For
-a substochastic `C` with entries at most `f`, the `i`-th correction and the input of step `i + 1`
-have row sums at most `i` and `i + 1` and entries at most `i f` and `(i + 1) f`; they are
-supported within any cover of the support of `C`, and strictly upper triangular when `C` is.
-Since the running maximum only grows and `γ` is nonincreasing, the actual correction and its inputs
-are bounded by those of the pilot (`Matrix.cutoffCorrectionIter_le_pilotCorrection`).
+(`Cslib.LogSpaceDerandomization.IsCorrectionSeq`). Both the pilot
+(`Cslib.LogSpaceDerandomization.isCorrectionSeq_pilotCorrection`) and the fixed-multiplier recursion
+(`Cslib.LogSpaceDerandomization.isCorrectionSeq_cutoffCorrectionIter`) are of this form. For a
+substochastic `C` with entries at most `f`, the `i`-th correction and the input of step `i + 1` have
+row sums at most `i` and `i + 1` and entries at most `i f` and `(i + 1) f`; they are supported
+within any cover of the support of `C`, and strictly upper triangular when `C` is. Since the running
+maximum only grows and `γ` is nonincreasing, the actual correction and its inputs are bounded by
+those of the pilot (`Cslib.LogSpaceDerandomization.cutoffCorrectionIter_le_pilotCorrection`).
 
 ## Main definitions
 
-* `Matrix.IsCorrectionSeq`: corrections starting at zero and dominated by their inputs.
-* `Matrix.pilotCorrection`, `Matrix.pilotMax`, `Matrix.pilotInput`: the pilot.
+* `Cslib.LogSpaceDerandomization.IsCorrectionSeq`: corrections starting at zero and dominated by
+  their inputs.
+* `Cslib.LogSpaceDerandomization.pilotCorrection`, `Cslib.LogSpaceDerandomization.pilotMax`,
+  `Cslib.LogSpaceDerandomization.pilotInput`: the pilot.
 
 ## Main results
 
-* `Matrix.IsCorrectionSeq.sum_le`, `Matrix.IsCorrectionSeq.sum_input_le`,
-  `Matrix.IsCorrectionSeq.le_mul`, `Matrix.IsCorrectionSeq.input_le_mul`: row-sum and entry
-  bounds.
-* `Matrix.IsCorrectionSeq.mem`, `Matrix.IsCorrectionSeq.input_mem`: supports.
-* `Matrix.IsCorrectionSeq.isStrictUpperTriangular`,
-  `Matrix.IsCorrectionSeq.input_isStrictUpperTriangular`: strict forwardness.
-* `Matrix.isCorrectionSeq_cutoffCorrectionIter`, `Matrix.isCorrectionSeq_pilotCorrection`: the
-  actual correction and the pilot are correction sequences.
-* `Matrix.cutoffCorrectionIter_le_of_isCorrectionSeq`: comparison with a dominating sequence.
-* `Matrix.pilotMax_mono`, `Matrix.exists_lt_pilotInput_of_lt_pilotMax`: the running maximum.
-* `Matrix.cutoffCorrectionIter_le_pilotCorrection`: the actual correction is at most the pilot.
+* `Cslib.LogSpaceDerandomization.IsCorrectionSeq.sum_le`,
+  `Cslib.LogSpaceDerandomization.IsCorrectionSeq.sum_input_le`,
+  `Cslib.LogSpaceDerandomization.IsCorrectionSeq.le_mul`,
+  `Cslib.LogSpaceDerandomization.IsCorrectionSeq.input_le_mul`: row-sum and entry bounds.
+* `Cslib.LogSpaceDerandomization.IsCorrectionSeq.mem`,
+  `Cslib.LogSpaceDerandomization.IsCorrectionSeq.input_mem`: supports.
+* `Cslib.LogSpaceDerandomization.IsCorrectionSeq.isStrictUpperTriangular`,
+  `Cslib.LogSpaceDerandomization.IsCorrectionSeq.input_isStrictUpperTriangular`: strict forwardness.
+* `Cslib.LogSpaceDerandomization.isCorrectionSeq_cutoffCorrectionIter`,
+  `Cslib.LogSpaceDerandomization.isCorrectionSeq_pilotCorrection`: the actual correction and the
+  pilot are correction sequences.
+* `Cslib.LogSpaceDerandomization.cutoffCorrectionIter_le_of_isCorrectionSeq`: comparison with a
+  dominating sequence.
+* `Cslib.LogSpaceDerandomization.pilotMax_mono`,
+  `Cslib.LogSpaceDerandomization.exists_lt_pilotInput_of_lt_pilotMax`: the running maximum.
+* `Cslib.LogSpaceDerandomization.cutoffCorrectionIter_le_pilotCorrection`: the actual correction is
+  at most the pilot.
 
 ## References
 
@@ -62,7 +72,8 @@ public section
 
 open Finset
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {V : Type*} [Fintype V] {F : ℕ → Matrix V V ℝ} {f : ℝ}
 
@@ -187,7 +198,8 @@ theorem input_isStrictUpperTriangular [Preorder V] (hC : C.IsStrictUpperTriangul
 
 end IsCorrectionSeq
 
-/-- The fixed-multiplier recursion `Matrix.cutoffCorrectionIter` is a correction sequence when
+/-- The fixed-multiplier recursion `Cslib.LogSpaceDerandomization.cutoffCorrectionIter` is a
+correction sequence when
 the cutoffs satisfy `0 ≤ φ y t ≤ max (t - θ f) 0` with `0 ≤ θ f`. -/
 theorem isCorrectionSeq_cutoffCorrectionIter {φ : V → ℝ → ℝ} {θ : ℝ} (hC0 : ∀ x y, 0 ≤ C x y)
     (hφ0 : ∀ y t, 0 ≤ φ y t) (hφθ : ∀ y t, φ y t ≤ max (t - θ * f) 0) (hθf : 0 ≤ θ * f) :
@@ -319,4 +331,4 @@ theorem cutoffCorrectionIter_le_pilotCorrection (hC0 : ∀ x y, 0 ≤ C x y) (hc
 
 end Pilot
 
-end Matrix
+end Cslib.LogSpaceDerandomization

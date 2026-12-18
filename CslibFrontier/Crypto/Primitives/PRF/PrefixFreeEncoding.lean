@@ -23,6 +23,7 @@ nonempty lists of blocks whose range is a prefix-free set (`InformationTheory.Is
   whose range is prefix-free.
 * `Cslib.Crypto.PRF.stopBitEncode`: Method 2 stop-bit encoding (§6.6.1, p. 236), appending `false`
   to every block except the last and `true` to the last block.
+* `Cslib.Crypto.PRF.stopBitDecode`: exact partial decoder inverting `stopBitEncode`.
 * `Cslib.Crypto.PRF.separatingBlock`: a common extension block for two queries.
 * `Cslib.Crypto.PRF.findFreshBlock`: bounded search in an indexed block alphabet.
 * `Cslib.Crypto.PRF.freshBatchBlock`: a block absent from a batch of queries.
@@ -36,6 +37,8 @@ nonempty lists of blocks whose range is a prefix-free set (`InformationTheory.Is
 * `Cslib.Crypto.PRF.length_stopBitEncode`: `stopBitEncode` preserves the number of blocks.
 * `Cslib.Crypto.PRF.isPrefixFreeEncoding_stopBitEncode`: `stopBitEncode` is a prefix-free encoding
   on nonempty lists of `n`-bit blocks.
+* `Cslib.Crypto.PRF.stopBitDecode_eq_some_iff`: exact partial-inverse specification for
+  `stopBitDecode`.
 * `Cslib.Crypto.PRF.separatingBlock_prefix_incomparable`: the common extension makes two distinct
   queries prefix-incomparable.
 * `Cslib.Crypto.PRF.isPrefixFree_append_of_notMem_flatten`: appending an absent block makes
@@ -140,6 +143,76 @@ theorem isPrefixFreeEncoding_stopBitEncode (n : ℕ) :
   IsPrefixFreeEncoding.iff_forall_prefix.mpr
     ⟨fun m => stopBitEncode_ne_nil m.property,
       fun m₁ _ hp => Subtype.ext (eq_of_stopBitEncode_prefix m₁.property hp)⟩
+
+/-- Exact partial decoder for `Cslib.Crypto.PRF.stopBitEncode`: checks that every block except
+the last ends in `false` and the last block ends in `true`. -/
+@[expose] def stopBitDecode {n : ℕ} :
+    List (BitString (n + 1)) → Option {m : List (BitString n) // m ≠ []}
+  | [] => none
+  | [x] => if x (Fin.last n) then some ⟨[Fin.init x], by simp⟩ else none
+  | x :: y :: rest =>
+    if !x (Fin.last n) then
+      (stopBitDecode (y :: rest)).map fun m => ⟨Fin.init x :: m.val, by simp⟩
+    else none
+
+/-- `stopBitDecode` is an exact partial inverse to `stopBitEncode` on nonempty block lists. -/
+theorem stopBitDecode_eq_some_iff {n : ℕ} (blks : List (BitString (n + 1)))
+    (m : {m : List (BitString n) // m ≠ []}) :
+    stopBitDecode blks = some m ↔ stopBitEncode m.val = blks := by
+  induction blks generalizing m with
+  | nil =>
+    simp only [stopBitDecode, reduceCtorEq, false_iff]
+    exact fun h => (isPrefixFreeEncoding_stopBitEncode n).ne_nil m h
+  | cons x rest ih =>
+    cases rest with
+    | nil =>
+      constructor
+      · intro h
+        simp only [stopBitDecode] at h
+        split_ifs at h with hx
+        · simp only [Option.some.injEq] at h
+          subst h
+          simp [stopBitEncode, ← hx, Fin.snoc_init_self]
+      · intro h
+        rcases m with ⟨ms, hms⟩
+        cases ms with
+        | nil => exact absurd rfl hms
+        | cons a rest' =>
+          cases rest' with
+          | nil =>
+            simp only [stopBitEncode, List.cons.injEq, and_true] at h
+            subst h
+            simp [stopBitDecode, Fin.snoc_last, Fin.init_snoc]
+          | cons b rest'' =>
+            simp only [stopBitEncode, List.cons.injEq] at h
+            exact absurd h.2 ((isPrefixFreeEncoding_stopBitEncode n).ne_nil ⟨b :: rest'', by simp⟩)
+    | cons y rest' =>
+      constructor
+      · intro h
+        simp only [stopBitDecode] at h
+        split_ifs at h with hx
+        · simp only [Option.map_eq_some_iff] at h
+          obtain ⟨m', hm', rfl⟩ := h
+          have heq := (ih m').mp hm'
+          rcases m' with ⟨ms', hms'⟩
+          cases ms' with
+          | nil => exact absurd rfl hms'
+          | cons b bs =>
+            simp only [Bool.not_eq_true'] at hx
+            simp [stopBitEncode, ← hx, Fin.snoc_init_self, heq]
+      · intro h
+        rcases m with ⟨ms, hms⟩
+        cases ms with
+        | nil => exact absurd rfl hms
+        | cons a rest'' =>
+          cases rest'' with
+          | nil => simp [stopBitEncode] at h
+          | cons b bs =>
+            simp only [stopBitEncode, List.cons.injEq] at h
+            obtain ⟨hx, hrest⟩ := h
+            subst hx
+            have hdec := (ih ⟨b :: bs, by simp⟩).mpr hrest
+            simp [stopBitDecode, Fin.snoc_last, Fin.init_snoc, hdec]
 
 /-- Choose a common block to append to two queries. At the end of the shorter query, the
 chosen block differs from the block at that position in the longer query. The two candidate

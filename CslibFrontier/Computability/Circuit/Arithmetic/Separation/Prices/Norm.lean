@@ -14,7 +14,8 @@ public import Mathlib.Analysis.InnerProductSpace.PiL2
 # Norms of loads
 
 For the proof of Theorem G.2 (thm:laws) of *VP ≠ VNP over every field* [AnthropicVPVNP2026]: the
-norms `‖n‖² = Σ n_e² / α e` of loads (`Separation.Prices.loadNorm`, a weighted Euclidean norm by
+norms `‖n‖² = Σ n_e² / α e` of loads (`Separation.Prices.loadNorm`, a weighted Euclidean norm
+for positive weights by
 `Separation.Prices.loadNorm_eq_norm`). If `Σ_e α e · w(e)² ≤ Σ_ν β ν · w(ν)²`, there is a new load
 of norm at most `(1 + η) S R` that costs at least as much as `S` times an old load of norm at most
 `R` (`Separation.Prices.exists_load`).
@@ -46,7 +47,8 @@ section Norm
 
 variable {E : Type} [Fintype E]
 
-/-- The norm of a load: √(Σ n_e²/α e). -/
+/-- Weighted Euclidean norm `√(Σ n_e²/α e)` for strictly positive weights. A zero weight
+erases the corresponding term under totalized division. -/
 noncomputable def loadNorm (α : E → ℝ) (n : E → ℝ) : ℝ := √(∑ e, n e ^ 2 / α e)
 
 theorem loadNorm_eq_norm (α : E → ℝ) (hα : ∀ e, 0 < α e) (n : E → ℝ) :
@@ -100,7 +102,8 @@ theorem sum_mul_le_loadNorm (α : E → ℝ) (hα : ∀ e, 0 < α e) (n w : E �
 
 end Norm
 
-/-- Natural loads of bounded norm: a finite set. -/
+/-- Natural loads satisfying the radius bound. Strict positivity of every weight ensures
+finiteness by `finite_loads`. With zero weight the corresponding coordinate is unrestricted. -/
 def Loads {N : Type} [Fintype N] (β : N → ℝ) (r : ℝ) : Type :=
   {x : N → ℕ // loadNorm β (fun ν => (x ν : ℝ)) ≤ r}
 

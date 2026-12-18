@@ -28,7 +28,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.HierarchyTasks
 
-open Finset Matrix Matrix.HierarchyParams
+open Finset Matrix Cslib.LogSpaceDerandomization Cslib.LogSpaceDerandomization.HierarchyParams
 open scoped BigOperators
 
 private abbrev full {α V : Type*} (_ : α) (_ : V) : Prop := True

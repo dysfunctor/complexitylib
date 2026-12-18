@@ -534,8 +534,11 @@ write access.
   passes is rebuilt on top of it; one that then conflicts with it or fails under it leaves the
   queue, and its author repairs and requeues it after the landing. That cost to the displaced
   entries is the accepted price of the landing.
-- **Keep it short.** Freeze when the head is approved and ready to land, not while it is still
-  in review, and release it as soon as the landing succeeds or is abandoned.
+- **Keep it short.** For an ordinary landing, freeze when the head is approved and ready to
+  land; for a pin bump, freeze right before the final catch-up merge (once repairs and review
+  feedback are settled) so `main` does not move underneath the final build and sign-off
+  ([Landing a pin bump](build-and-files.md#landing-a-pin-bump)). Release the freeze as soon as
+  the landing succeeds or is abandoned.
 
 ### Restacks
 
@@ -559,7 +562,9 @@ gh api graphql -f id="$(gh pr view <PR> --json id --jq .id)" -f query='
 Dequeueing merges nothing, so the author may do it; the new head is queued again only by a
 non-author, once the `check_restack.py` check below passes or the delta is reviewed.
 
-When the only conflicts with `main` are in the aggregates, `references.bib` or `manual/sources.md`,
+When the only conflicts with `main` are in the aggregates, `references.bib`, `manual/sources.md`,
+`manual/programs-crypto-and-probability/assumptions.md` or
+`scripts/reduction_witnesses_baseline.json`,
 `python3 scripts/restack_mechanical.py <PR> --approved-head <approved head>` does the whole restack
 without running the PR's code. It verifies the current head by exact approved-commit identity or
 the `check_restack.py` check below, merges `origin/main` with their drivers, writes the aggregates
@@ -574,10 +579,12 @@ passes and CI passes at the new head. The script replays the approved change ont
 the new head is based on, which is what the merge queue would have built from the approved head,
 and passes only when the new head's tree is exactly that replay. The one exception is the
 `mk_all` import aggregates, which must instead be exactly what `lake exe mk_all` writes for the new
-head's tree. A conflict in the replay elsewhere, and any other difference, fails it. The replay
-merges `references.bib` and `manual/sources.md` entry by entry, as
-`scripts/resolve_bib_conflict.py` and `scripts/resolve_sources_conflict.py` do, so a merge
-written by those scripts, with nothing else changed, passes. After
+head's tree. A conflict in the replay elsewhere, and any other difference, fails it. The replay merges `references.bib`, `manual/sources.md`,
+`manual/programs-crypto-and-probability/assumptions.md` and
+`scripts/reduction_witnesses_baseline.json` entry by entry, as
+`scripts/resolve_bib_conflict.py`, `scripts/resolve_sources_conflict.py`,
+`scripts/resolve_assumptions_conflict.py` and `scripts/resolve_witnesses_conflict.py` do, so a
+merge written by those scripts, with nothing else changed, passes. After
 `git fetch origin`, run the script from a checkout of current `origin/main`, not of the PR's
 branch, which could change it.
 An approval given while a PR is based on another branch also names that branch's head, and the
@@ -587,9 +594,10 @@ when the approved head had also merged a newer `main`: the script then replays f
 the lower head and that `main`, and names it in the result. Anyone, including
 the author, may post the script's result line, which names both heads and the exact command. The
 non-author who queues the new head runs that command again rather than relying on the posted line.
-A restack whose only differences from the approved head are entry-wise merges of `references.bib`
-or `manual/sources.md` keeps its approval whenever the script reports it identical (its docstring
-names the files it merges by entry): nobody reviews it again.
+A restack whose only differences from the approved head are entry-wise merges of `references.bib`,
+`manual/sources.md`, `manual/programs-crypto-and-probability/assumptions.md` or
+`scripts/reduction_witnesses_baseline.json` keeps its approval whenever the script reports it
+identical (its docstring names the files it merges by entry): nobody reviews it again.
 When the script reports differences, review the paths and diffs it prints as a delta, under the
 carry-forward rule above.
 

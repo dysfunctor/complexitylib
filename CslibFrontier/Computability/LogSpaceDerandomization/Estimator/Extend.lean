@@ -20,10 +20,12 @@ extension are the extensions of those of the matrix.
 
 ## Main results
 
-* `Matrix.columnDetector_extendBlock`: the detector of an extension.
-* `Matrix.pilot_extendBlock`, `Matrix.HierarchyParams.pilot_extendBlock`: the pilot.
-* `Matrix.HierarchyParams.correctionIter_extendBlock`,
-  `Matrix.HierarchyParams.residual_extendBlock`: the correction and the residual.
+* `Cslib.LogSpaceDerandomization.columnDetector_extendBlock`: the detector of an extension.
+* `Cslib.LogSpaceDerandomization.pilot_extendBlock`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.pilot_extendBlock`: the pilot.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.correctionIter_extendBlock`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.residual_extendBlock`: the correction and the
+  residual.
 -/
 
 public section
@@ -31,7 +33,8 @@ public section
 open Finset Cslib
 open scoped BigOperators
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 variable {W V : Type*} [Fintype W] [Fintype V] {e : W ↪ V}
 
@@ -149,7 +152,7 @@ open Classical in
 theorem pilot_extendBlock (a : W) : P.pilot X Y f (extendBlock e e C) (e a) =
     P.pilot (fun s a => X s (e a)) (fun t a => Y t (e a)) f C a := by
   rw [pilot_eq, pilot_eq]
-  exact (Matrix.pilot_extendBlock (P.cutoff_zero f)
+  exact (Cslib.LogSpaceDerandomization.pilot_extendBlock (P.cutoff_zero f)
     (fun G => columnDetector_extendBlock P.J_pos hK P.ϕ_at_zero G) C P.k).2 a
 
 open Classical in
@@ -172,4 +175,4 @@ theorem residual_extendBlock : P.residual X Y f (extendBlock e e C) =
 
 end HierarchyParams
 
-end Matrix
+end Cslib.LogSpaceDerandomization

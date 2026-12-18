@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.ListOutput
-import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
@@ -213,6 +212,12 @@ theorem matrixAt_of_holdsList {q rows cols : ℕ} {mem : ℕ → ℕ} {base : �
 @[expose]
 def VecAt {q len : ℕ} (mem : ℕ → ℕ) (base : ℕ) (v : Fin len → ZMod q) : Prop :=
   ∀ i : Fin len, mem (base + i.val) = (v i).val
+
+private theorem vecAt_fits {w q len : ℕ} [NeZero q] {mem : ℕ → ℕ} {base : ℕ}
+    {v : Fin len → ZMod q} (h : VecAt mem base v) (hq : Fits w q) :
+    ∀ j < len, Fits w (mem (base + j)) := fun j hj => by
+  have : mem (base + j) < q := h ⟨j, hj⟩ ▸ ZMod.val_lt (v ⟨j, hj⟩)
+  fits
 
 private theorem vecAt_frame {q len : ℕ} {mem mem' : ℕ → ℕ} {base : ℕ} {v : Fin len → ZMod q}
     (h : VecAt mem base v) (heq : ∀ a, base ≤ a → a < base + len → mem' a = mem a) :
@@ -455,7 +460,8 @@ private theorem dotLoop_spec {w q cols mBase vBase : ℕ} [NeZero q]
     (hcol0 : x.regs col = 0) (hacc0 : x.regs acc = 0)
     (hu : ∀ j : Fin cols, x.mem (mBase + j.val) = (u j).val)
     (hw_arith : Fits w (q * q + 2 * q))
-    (hw_m : Fits w (mBase + cols)) (hw_v : Fits w (vBase + cols)) :
+    (hw_m : Fits w (mBase + cols)) (hw_v : Fits w (vBase + cols))
+    (_hv_fit : ∀ j < cols, Fits w (x.mem (vBase + j))) :
     ∃ y, ExecWithin w dotLoop x y (12 * cols + 2) ∧
       y.mem = x.mem ∧
       y.regs acc = (u ⬝ᵥ readVec q x.mem vBase cols).val ∧
@@ -488,10 +494,11 @@ private theorem dotLoop_spec {w q cols mBase vBase : ℕ} [NeZero q]
       fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
 
 /-- **Deterministic modular matrix-vector multiplication.** When `M : Matrix (Fin rows) (Fin cols)
-(ZMod q)` is stored at `matPtr` and `[outPtr, outPtr + rows)` is disjoint from both `M`'s slice
-and `[vecPtr, vecPtr + cols)`, `mulVecCode` writes `M *ᵥ readVec q x.mem vecPtr cols` to
-`[outPtr, outPtr + rows)` within `rows * (12 * cols + 10) + 4` instructions, preserving memory
-outside `[outPtr, outPtr + rows)` and all registers below `21`. -/
+(ZMod q)` is stored at `matPtr`, `[outPtr, outPtr + rows)` is disjoint from both `M`'s slice
+and `[vecPtr, vecPtr + cols)`, and every input vector word fits in `w` bits (`hv_fit`),
+`mulVecCode` writes `M *ᵥ readVec q x.mem vecPtr cols` to `[outPtr, outPtr + rows)` within
+`rows * (12 * cols + 10) + 4` instructions, preserving memory outside `[outPtr, outPtr + rows)`
+and all registers below `21`. -/
 theorem mulVecCode_spec {w q rows cols mBase vBase oBase : ℕ} [NeZero q]
     (M : Matrix (Fin rows) (Fin cols) (ZMod q)) (x : Data 28)
     (hz : x.regs zero = 0) (ho : x.regs one = 1) (hq : x.regs qReg = q)
@@ -502,7 +509,8 @@ theorem mulVecCode_spec {w q rows cols mBase vBase oBase : ℕ} [NeZero q]
     (hdisj_v : vBase + cols ≤ oBase ∨ oBase + rows ≤ vBase)
     (hw_arith : Fits w (q * q + 2 * q))
     (hw_m : Fits w (mBase + rows * cols)) (hw_v : Fits w (vBase + cols))
-    (hw_o : Fits w (oBase + rows)) :
+    (hw_o : Fits w (oBase + rows))
+    (hv_fit : ∀ j < cols, Fits w (x.mem (vBase + j))) :
     ∃ y, ExecWithin w mulVecCode x y (rows * (12 * cols + 10) + 4) ∧
       VecAt y.mem oBase (M *ᵥ readVec q x.mem vBase cols) ∧
       (∀ a, ¬(oBase ≤ a ∧ a < oBase + rows) → y.mem a = x.mem a) ∧
@@ -528,9 +536,13 @@ theorem mulVecCode_spec {w q rows cols mBase vBase oBase : ℕ} [NeZero q]
       exact hM ⟨r, hr⟩ j
     have hv_eq : readVec q m_r vBase cols = v :=
       readVec_frame fun a ha1 ha2 => hout_y a (by rcases hdisj_v with h | h <;> omega)
+    have hv_fit_r : ∀ j < cols, Fits w (m_r (vBase + j)) := fun j hj => by
+      rw [hout_y _ (by rcases hdisj_v with h | h <;> omega)]
+      exact hv_fit j hj
     wram_exec * [mulVecRowBody, hz]
     wram_call (dotLoop_spec (w := w) (mBase := mBase + r * cols) (vBase := vBase) (M ⟨r, hr⟩) _ ..)
-      framed [ho, hq, hcols, hmCur_y, hvPtr, hM_row, implies_true, hw_arith, hw_m, hrow_end, hw_v]
+      framed [ho, hq, hcols, hmCur_y, hvPtr, hM_row, implies_true, hw_arith, hw_m, hrow_end, hw_v,
+        hv_fit_r]
       with v₂ m₂ ⟨hym₂, hyacc₂, -⟩
     wram_simp [hv_eq] at hym₂ hyacc₂
     wram_exec * [hoPtr, hr_eq, hmCur_y, hcols, ho]
@@ -640,11 +652,13 @@ private theorem checkCurrentVec_spec {w q k l m n : ℕ} [NeZero q]
   set zAddr := yAddr + m with hzAddr
   set wAddr := zAddr + l with hwAddr
   have hxvec : readVec q x.mem xAddr n = bit ∘ σ := readVec_eq_bit_comp_bitsAt hbits
+  have hx_fit : ∀ j < n, Fits w (x.mem (xAddr + j)) := fun j hj =>
+    (by fits : Fits w 1).of_le (hbits j hj)
   unfold checkCurrentVec callMulB callMulA callMulC
   -- 1. `callMulB`: compute `y = B *ᵥ (bit ∘ σ)` at `yAddr`
   wram_exec * [hx.bBase_eq, hx.xBase_eq, hx.yBase_eq, hx.mReg_eq, hx.nReg_eq]
   wram_call (mulVecCode_spec (w := w) (mBase := 6 + l * m) (vBase := xAddr) (oBase := yAddr) B _)
-    [hx.zero_eq, hx.one_eq, hx.qReg_eq, matrixAt_of_holdsList hx.hB]
+    [hx.zero_eq, hx.one_eq, hx.qReg_eq, matrixAt_of_holdsList hx.hB, hx_fit]
     with y₁ ⟨hy₁_vec, hy₁_out, _⟩
   wram_simp [hxvec] at hy₁_vec hy₁_out
   have hy₁_frame : Frame q k A B C y₁ := by
@@ -654,8 +668,8 @@ private theorem checkCurrentVec_spec {w q k l m n : ℕ} [NeZero q]
   wram_exec * [hy₁_frame.aBase_eq, hy₁_frame.yBase_eq, hy₁_frame.zBase_eq, hy₁_frame.lReg_eq,
     hy₁_frame.mReg_eq]
   wram_call (mulVecCode_spec (w := w) (mBase := 6) (vBase := yAddr) (oBase := zAddr) A _)
-    [hy₁_frame.zero_eq, hy₁_frame.one_eq, hy₁_frame.qReg_eq, matrixAt_of_holdsList hy₁_frame.hA]
-    with y₂ ⟨hy₂_vec, hy₂_out, _⟩
+    [hy₁_frame.zero_eq, hy₁_frame.one_eq, hy₁_frame.qReg_eq, matrixAt_of_holdsList hy₁_frame.hA,
+      vecAt_fits (w := w) hy₁_vec (by fits)] with y₂ ⟨hy₂_vec, hy₂_out, _⟩
   wram_simp [readVec_of_vecAt hy₁_vec] at hy₂_vec hy₂_out
   have hy₂_frame : Frame q k A B C y₂ := by
     have : ∀ a < xAddr, y₂.mem a = y₁.mem a := fun a ha => hy₂_out a (by omega)
@@ -667,8 +681,10 @@ private theorem checkCurrentVec_spec {w q k l m n : ℕ} [NeZero q]
   wram_exec * [hy₂_frame.cBase_eq, hy₂_frame.xBase_eq, hy₂_frame.wBase_eq, hy₂_frame.lReg_eq,
     hy₂_frame.nReg_eq]
   wram_call (mulVecCode_spec (w := w) (mBase := 6 + l * m + m * n) (vBase := xAddr)
-    (oBase := wAddr) C _)
-    [hy₂_frame.zero_eq, hy₂_frame.one_eq, hy₂_frame.qReg_eq, matrixAt_of_holdsList hy₂_frame.hC]
+    (oBase := wAddr) C _) [hy₂_frame.zero_eq, hy₂_frame.one_eq, hy₂_frame.qReg_eq,
+      matrixAt_of_holdsList hy₂_frame.hC,
+      fun (j : ℕ) (hj : j < n) => (hy₂_out (xAddr + j) (by omega)).symm ▸
+        (hy₁_out (xAddr + j) (by omega)).symm ▸ hx_fit j hj]
     with y₃ ⟨hy₃_vec, hy₃_out, _⟩
   wram_simp [hy₂_xvec] at hy₃_vec hy₃_out
   have hy₃_frame : Frame q k A B C y₃ := by

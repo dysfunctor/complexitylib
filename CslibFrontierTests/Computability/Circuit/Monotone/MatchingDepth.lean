@@ -78,12 +78,15 @@ example : bipartiteKMatching 2 1 (fun _ => false) = false := by
 `perfectMatching (2 * 2 ^ 20)`, and every such formula has more than `2 ^ 31` leaves and at least
 `2 ^ 31` gates. -/
 example :
-    ∃ F : Formula signature (edgeCount (2 * 2 ^ 20)),
-      F.Computes interpretation (perfectMatching (2 * 2 ^ 20)) ∧
+    (∃ F : Formula signature (edgeCount (2 * 2 ^ 20)),
+      F.Computes interpretation (perfectMatching (2 * 2 ^ 20))) ∧
+    ∀ F : Formula signature (edgeCount (2 * 2 ^ 20)),
+      F.Computes interpretation (perfectMatching (2 * 2 ^ 20)) →
       2 ^ 31 < F.leafSize ∧ 2 ^ 31 ≤ F.size := by
   obtain ⟨F, hF⟩ := exists_computes_of_monotone (monotone_perfectMatching (2 * 2 ^ 20))
-  exact ⟨F, hF, two_pow_lt_leafSize_perfectMatching (n := 2 ^ 20) (by decide) hF,
-    two_pow_le_size_perfectMatching (n := 2 ^ 20) (by decide) hF⟩
+  refine ⟨⟨F, hF⟩, fun G hG => ?_⟩
+  exact ⟨two_pow_lt_leafSize_perfectMatching (n := 2 ^ 20) (by decide) hG,
+    two_pow_le_size_perfectMatching (n := 2 ^ 20) (by decide) hG⟩
 
 /-- At `n = 2 ^ 16` (`131,072` vertices), every monotone circuit for general-graph perfect matching
 has depth at least `6`. -/
@@ -101,12 +104,16 @@ example (C : Circuit signature (edgeCount (2 * 2 ^ 16 + 1)) 1)
   have h := le_mul_depth_circuit_kMatching_add (by omega) C hC
   omega
 
-/-- Paired non-vacuity for `bipartitePerfectMatching (2 ^ 20)`: a monotone formula exists and has
-more than `2 ^ 31` leaves. -/
+/-- Paired non-vacuity for `bipartitePerfectMatching (2 ^ 20)`: a monotone formula exists,
+and each such formula has more than `2 ^ 31` leaves. -/
 example :
-    ∃ F : Formula signature (2 ^ 20 * 2 ^ 20),
-      F.Computes interpretation (bipartitePerfectMatching (2 ^ 20)) ∧ 2 ^ 31 < F.leafSize := by
+    (∃ F : Formula signature (2 ^ 20 * 2 ^ 20),
+      F.Computes interpretation (bipartitePerfectMatching (2 ^ 20))) ∧
+    ∀ F : Formula signature (2 ^ 20 * 2 ^ 20),
+      F.Computes interpretation (bipartitePerfectMatching (2 ^ 20)) →
+      2 ^ 31 < F.leafSize := by
   obtain ⟨F, hF⟩ := exists_computes_of_monotone (monotone_bipartitePerfectMatching (n := 2 ^ 20))
-  exact ⟨F, hF, two_pow_lt_leafSize_bipartitePerfectMatching (n := 2 ^ 20) (by decide) hF⟩
+  refine ⟨⟨F, hF⟩, fun G hG => ?_⟩
+  exact two_pow_lt_leafSize_bipartitePerfectMatching (n := 2 ^ 20) (by decide) hG
 
 end CslibFrontierTests.MatchingDepth

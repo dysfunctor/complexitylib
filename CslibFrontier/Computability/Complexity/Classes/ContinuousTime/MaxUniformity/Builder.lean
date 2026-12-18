@@ -158,7 +158,7 @@ private theorem extOpOfCode_arity (c : ℕ) : (extOpOfCode c).arity = extArityOf
   rw [← extOpOfCode_arity, extOpOfCode_gate]
 
 private theorem extArityOfCode_inSpace :
-    ComputableInSpace extArityOfCode encNat encNat (fun n => (encNat n).length) := by
+    ComputableInSpaceWithOutput extArityOfCode encNat encNat (fun n => (encNat n).length) := by
   space [extArityOfCode]
 
 private theorem extOpOfCode_arity_le {c M : ℕ} (hM : 1 ≤ M) (hc : c ≤ 3 * M + 3) :
@@ -182,10 +182,10 @@ structure GateLayer (selfL : ℕ) where
       ∃ l' a' b' c' d', l' < selfL ∧ a' < N + 4 ∧ b' < N + 4 ∧ c' < N + 4 ∧ d' < N + 4 ∧
         wire N a b c d j = wire4 N l' a' b' c' d'
   /-- Space-bounded computability of `opCode`. -/
-  hop : ComputableInSpace (fun u : U5 => opCode u.1.1 u.1.2 u.2.1.1 u.2.1.2 u.2.2)
+  hop : ComputableInSpaceWithOutput (fun u : U5 => opCode u.1.1 u.1.2 u.2.1.1 u.2.1.2 u.2.2)
     encU5 encNat fun u => (encU5 u).length
   /-- Space-bounded computability of `wire`. -/
-  hwire : ComputableInSpace
+  hwire : ComputableInSpaceWithOutput
     (fun u : U5 × ℕ => wire u.1.1.1 u.1.1.2 u.1.2.1.1 u.1.2.1.2 u.1.2.2 u.2)
     (encProd encU5 encNat) encNat fun u => (encProd encU5 encNat u).length
 
@@ -1058,23 +1058,25 @@ private theorem maxTC_slot_le (q : MaxTCQuery) (N g : ℕ) :
   omega
 
 private theorem extractU5_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => ((p.1, coordA p.2 p.1),
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => ((p.1, coordA p.2 p.1),
       ((coordB p.2 p.1, coordC p.2 p.1), coordD p.2 p.1)))
       (encProd encNat encNat) encU5 (fun p => (encProd encNat encNat p).length) := by
   space [coordA, coordB, coordC, coordD, stride4]
 
 private theorem dispatchLayer {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     (extract : β → α × ℕ)
-    (hext : ComputableInSpace extract encB (encProd encA encNat) fun p => (encB p).length)
+    (hext : ComputableInSpaceWithOutput extract encB (encProd encA encNat)
+      fun p => (encB p).length)
     (layer : ℕ → α → ℕ)
-    (hlayer : ∀ l ≤ 21, ComputableInSpace (layer l) encA encNat fun v => (encA v).length)
+    (hlayer : ∀ l ≤ 21, ComputableInSpaceWithOutput (layer l) encA encNat
+      fun v => (encA v).length)
     (f : β → ℕ) (hf : ∀ p, f p = layer (min (extract p).2 21) (extract p).1) :
-    ComputableInSpace f encB encNat fun p => (encB p).length := by
+    ComputableInSpaceWithOutput f encB encNat fun p => (encB p).length := by
   let fs : List (α → ℕ) := (List.range 21).map layer
-  have hdisp := ComputableInSpace.dispatch (encB := encNat) fs (layer 21)
+  have hdisp := ComputableInSpaceWithOutput.dispatch (encB := encNat) fs (layer 21)
     (fun (g : α → ℕ) (v : α × ℕ) => g v.1)
-    (fun g hg => ?_) (ComputableInSpace.snd encA encNat)
-  · refine (ComputableInSpace.budget_comp_linear hdisp hext).of_enc_eq fun p => ?_
+    (fun g hg => ?_) (ComputableInSpaceWithOutput.snd encA encNat)
+  · refine (ComputableInSpaceWithOutput.budget_comp_linear hdisp hext).of_enc_eq fun p => ?_
     apply congrArg encNat
     rw [hf p]
     dsimp only [fs]
@@ -1084,56 +1086,57 @@ private theorem dispatchLayer {α β : Type} {encA : α ↪ List Bool} {encB : �
     · rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_none (by simp; omega),
         Option.map_none, Option.getD_none, Nat.min_eq_right (Nat.le_of_not_lt hl)]
   · rcases List.mem_cons.mp hg with rfl | hmem
-    · exact ComputableInSpace.budget_comp_linear (hlayer 21 le_rfl)
-        (ComputableInSpace.fst encA encNat)
+    · exact ComputableInSpaceWithOutput.budget_comp_linear (hlayer 21 le_rfl)
+        (ComputableInSpaceWithOutput.fst encA encNat)
     · obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hmem
       rw [List.mem_range] at hl
-      exact ComputableInSpace.budget_comp_linear (hlayer l (by omega))
-        (ComputableInSpace.fst encA encNat)
+      exact ComputableInSpaceWithOutput.budget_comp_linear (hlayer l (by omega))
+        (ComputableInSpaceWithOutput.fst encA encNat)
 
 private theorem maxTC_hopCode (q : MaxTCQuery) :
-    ComputableInSpace (fun p : ℕ × ℕ => (getLayer q (layerIdx p.2 p.1)).2.opCode
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => (getLayer q (layerIdx p.2 p.1)).2.opCode
         p.1 (coordA p.2 p.1) (coordB p.2 p.1) (coordC p.2 p.1) (coordD p.2 p.1))
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length :=
   dispatchLayer
     (fun p : ℕ × ℕ => (((p.1, coordA p.2 p.1), ((coordB p.2 p.1, coordC p.2 p.1),
       coordD p.2 p.1)), layerIdx p.2 p.1))
-    (ComputableInSpace.budget_prod extractU5_inSpace (by space [layerIdx, stride4]))
+    (ComputableInSpaceWithOutput.budget_prod extractU5_inSpace (by space [layerIdx, stride4]))
     (fun l u => (getLayer q l).2.opCode u.1.1 u.1.2 u.2.1.1 u.2.1.2 u.2.2)
     (fun l _ => (getLayer q l).2.hop) _ fun p => by dsimp only; rw [getLayer_min]
 
 private theorem maxTC_hopNum (q : MaxTCQuery) :
-    ComputableInSpace (fun p : ℕ × ℕ => (maxTCOp q p.1 p.2).toNat)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => (maxTCOp q p.1 p.2).toNat)
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length :=
   (maxTC_hopCode q).of_enc_eq fun p => by
     dsimp only [maxTCOp, GateLayer.op]
     exact congrArg encNat (extOpOfCode_toNat _)
 
 private theorem maxTC_harity (q : MaxTCQuery) :
-    ComputableInSpace (fun p : ℕ × ℕ => (maxTCOp q p.1 p.2).arity)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => (maxTCOp q p.1 p.2).arity)
       (encProd encNat encNat) encNat fun p => (encProd encNat encNat p).length :=
-  (ComputableInSpace.budget_comp_linear extArityOfCode_inSpace (maxTC_hopCode q)).of_enc_eq
+  (ComputableInSpaceWithOutput.budget_comp_linear extArityOfCode_inSpace
+    (maxTC_hopCode q)).of_enc_eq
     fun p => by
       dsimp only [maxTCOp, GateLayer.op]
       exact congrArg encNat (extOpOfCode_arity _)
 
 private theorem maxTC_hwireAt (q : MaxTCQuery) :
-    ComputableInSpace (fun p : (ℕ × ℕ) × ℕ => maxTCWireAt q p.1.1 p.1.2 p.2)
+    ComputableInSpaceWithOutput (fun p : (ℕ × ℕ) × ℕ => maxTCWireAt q p.1.1 p.1.2 p.2)
       (encProd (encProd encNat encNat) encNat) encNat
       fun p => (encProd (encProd encNat encNat) encNat p).length :=
   dispatchLayer
     (fun p : (ℕ × ℕ) × ℕ => (((((p.1.1, coordA p.1.2 p.1.1), ((coordB p.1.2 p.1.1,
       coordC p.1.2 p.1.1), coordD p.1.2 p.1.1)), p.2)), layerIdx p.1.2 p.1.1))
-    (ComputableInSpace.budget_prod
-      (ComputableInSpace.budget_prod
-        (ComputableInSpace.budget_comp_linear extractU5_inSpace
-          (ComputableInSpace.fst (encProd encNat encNat) encNat))
-        (ComputableInSpace.snd (encProd encNat encNat) encNat))
-      (ComputableInSpace.budget_comp_linear
-        (by space [layerIdx, stride4] : ComputableInSpace
+    (ComputableInSpaceWithOutput.budget_prod
+      (ComputableInSpaceWithOutput.budget_prod
+        (ComputableInSpaceWithOutput.budget_comp_linear extractU5_inSpace
+          (ComputableInSpaceWithOutput.fst (encProd encNat encNat) encNat))
+        (ComputableInSpaceWithOutput.snd (encProd encNat encNat) encNat))
+      (ComputableInSpaceWithOutput.budget_comp_linear
+        (by space [layerIdx, stride4] : ComputableInSpaceWithOutput
           (fun p : ℕ × ℕ => layerIdx p.2 p.1) (encProd encNat encNat) encNat
           fun p => (encProd encNat encNat p).length)
-        (ComputableInSpace.fst (encProd encNat encNat) encNat)))
+        (ComputableInSpaceWithOutput.fst (encProd encNat encNat) encNat)))
     (fun l v => (getLayer q l).2.wire v.1.1.1 v.1.1.2 v.1.2.1.1 v.1.2.1.2 v.1.2.2 v.2)
     (fun l _ => (getLayer q l).2.hwire) _ fun p => by dsimp only [maxTCWireAt]; rw [getLayer_min]
 

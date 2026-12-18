@@ -35,7 +35,8 @@ public section
 noncomputable section
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -327,4 +328,4 @@ theorem initialPilotDetector_accuracy
     hcover π hπ hY tolerance (div_pos hε (by linarith))
   exact ⟨hs, he.trans (calibrated_fourth_moment hc hε)⟩
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -378,6 +378,41 @@ theorem linCheckV_not_user (c κ mId idV : ℕ) (d : Bool) :
     simp only [Function.comp_apply, decide_eq_true_eq, Nat.not_lt]
     exact c_le_slotRecvV c κ mId 0 0⟩
 
+/-- Head slot index of `linE`. -/
+theorem linE_head (c κ m idB : ℕ) : (linE c κ m idB).head? = some (slotChoiceC c κ m 0) := by
+  simp [linE, mulCheckReps, List.range_succ_eq_map]
+
+/-- Head slot index of `linCheckU`. -/
+theorem linCheckU_head (c κ m idU : ℕ) (e : Bool) :
+    (linCheckU c κ m idU e).head? = some (slotMaskU c κ m 0 0) := by
+  simp [linCheckU, mulCheckReps, List.range_succ_eq_map]
+
+/-- Head slot index of `linCheckV`. -/
+theorem linCheckV_head (c κ m idV : ℕ) (d : Bool) :
+    (linCheckV c κ m idV d).head? = some (slotRecvV c κ m 0 0) := by
+  simp [linCheckV, mulCheckReps, List.range_succ_eq_map]
+
+/-- `linD` and `linCheckU` never coincide as opening lists. -/
+theorem linD_ne_linCheckU (c κ m₁ idA m₂ idU : ℕ) (e : Bool) :
+    linD c κ m₁ idA ≠ linCheckU c κ m₂ idU e := fun heq => by
+  have hh := congrArg List.head? heq
+  rw [linCheckU_head, show (linD c κ m₁ idA).head? = some (slotR c κ m₁) by simp [linD],
+    Option.some.injEq] at hh
+  exact slotR_ne_slotMaskU (Nat.succ_pos κ) (Nat.succ_pos _) hh
+
+/-- `linE` and `linCheckV` never coincide as opening lists. -/
+theorem linE_ne_linCheckV (c κ m₁ idB m₂ idV : ℕ) (d : Bool) :
+    linE c κ m₁ idB ≠ linCheckV c κ m₂ idV d := fun heq => by
+  have hh := congrArg List.head? heq
+  rw [linE_head, linCheckV_head, Option.some.injEq] at hh
+  exact slotChoiceC_ne_slotRecvV (Nat.succ_pos κ) (Nat.succ_pos κ) (Nat.succ_pos _) hh
+
+/-- Unpacks the slot range bounds from `sp.inBounds c = true`. -/
+theorem mulSpec_bounds {c : ℕ} {sp : MulSpec} (h : sp.inBounds c = true) :
+    sp.idA < c ∧ sp.idB < c ∧ sp.idU < c ∧ sp.idV < c := by
+  simp only [MulSpec.inBounds, decide_eq_true_eq] at h
+  exact ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1⟩
+
 /-! ### `xorRange`, `allNat`, `xorBits`, and algebraic completeness/soundness laws -/
 
 theorem allNat_eq_true_iff (f : ℕ → Bool) (k : ℕ) :

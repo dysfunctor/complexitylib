@@ -296,7 +296,8 @@ variable {g : ℕ} (prog : Program Unbounded.signature (edgeCount n) g)
 variable {P : ApproxParams} {δ_layer : ℝ}
 
 /-- Single-gate shrink-failure probability bound at layer `ℓ`. -/
-private theorem oneGate_shrinkBad_prob_le (hB : ParamsLayerBudget n g P δ_layer)
+private theorem oneGate_shrinkBad_prob_le
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hlt : st.level < P.d) (hgood : st.allGood = true)
     (k : Fin g) (hkd : prog.depthsWith Unbounded.andOrCost k ≤ st.level + 1)
@@ -359,14 +360,15 @@ private theorem oneGate_shrinkBad_prob_le (hB : ParamsLayerBudget n g P δ_layer
   linarith
 
 /-- Shared probability bound on the shrink-failure event across all active gates at layer `ℓ`. -/
-private theorem oneStep_shrinkBad_prob_le (hB : ParamsLayerBudget n g P δ_layer)
+private theorem oneStep_shrinkBad_prob_le
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hlt : st.level < P.d) (hgood : st.allGood = true) :
     bernExpect U P.q (fun U' => bernProb (cliqueEdges U \ cliqueEdges U') P.p
       (fun G_step => ∃ k : Fin g, prog.depthsWith Unbounded.andOrCost k ≤ st.level + 1 ∧
         (prog.lines k).op ≠ .not ∧
         ¬ShrinkGoodFor U' G_step P.p P.γShrunk (rawGateAt prog P U st k).body)) ≤
-      P.shrinkProb n g st.level := by
+      P.shrinkProb n (prog.cost Unbounded.andOrCost) st.level := by
   have hshTerm0 := hB.toParamsStepOK.shrinkTerm_nonneg st.level
   set active := (univ : Finset (Fin g)).filter
     fun k => prog.depthsWith Unbounded.andOrCost k ≤ st.level + 1 ∧ (prog.lines k).op ≠ .not
@@ -395,11 +397,14 @@ private theorem oneStep_shrinkBad_prob_le (hB : ParamsLayerBudget n g P δ_layer
           refine sum_le_sum fun k hk => ?_
           obtain ⟨_, hkd, hne⟩ := mem_filter.mp hk
           exact oneGate_shrinkBad_prob_le prog hB hval hlt hgood k hkd hne
-    _ ≤ P.shrinkProb n g st.level := by
+    _ ≤ P.shrinkProb n (prog.cost Unbounded.andOrCost) st.level := by
           rw [sum_const, nsmul_eq_mul, ← mul_assoc, ← mul_assoc]
           refine mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right
             (mul_le_mul_of_nonneg_right ?_ (by positivity)) (by positivity)) hshTerm0
-          exact Nat.cast_le.mpr (by simpa [active] using card_filter_le (univ : Finset (Fin g)) _)
+          have hcard : active.card ≤ prog.cost Unbounded.andOrCost := by
+            rw [Unbounded.cost_andOrCost_eq_card]
+            exact card_le_card fun k hk => mem_filter.mpr ⟨mem_univ k, (mem_filter.mp hk).2.2⟩
+          exact Nat.cast_le.mpr hcard
 
 open scoped Classical in
 /-- Pointwise split of `¬StepGood` into vertex-size failure and gate-shrink failure. -/
@@ -480,7 +485,8 @@ private theorem bernProb_stepSize_bad_le (hB : ParamsLayerBudget n g P δ_layer)
 
 open scoped Classical in
 /-- Unplanted failure bound for `StepGood` (vertex size + shrink) at one layer `ℓ < P.d`. -/
-theorem oneStep_not_stepGood_prob_le (hB : ParamsLayerBudget n g P δ_layer)
+theorem oneStep_not_stepGood_prob_le
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hlt : st.level < P.d) (hgood : st.allGood = true) :
     bernExpect U P.q (fun U' => bernProb (cliqueEdges U \ cliqueEdges U') P.p
@@ -510,7 +516,8 @@ theorem oneStep_not_stepGood_prob_le (hB : ParamsLayerBudget n g P δ_layer)
 
 open scoped Classical in
 /-- Planted-weighted failure bound for `StepGood` at one layer `ℓ < P.d`. -/
-theorem oneStep_not_stepGood_plant_le (hB : ParamsLayerBudget n g P δ_layer)
+theorem oneStep_not_stepGood_plant_le
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hlt : st.level < P.d) (hgood : st.allGood = true) :
     bernExpect U P.q (fun U' => (U'.card.choose P.k : ℝ) *
@@ -584,8 +591,9 @@ theorem oneStep_not_stepGood_plant_le (hB : ParamsLayerBudget n g P δ_layer)
               mul_le_mul_of_nonneg_right (hch_le U') (bernProb_nonneg _ hB.hp0 hB.hp1 _)
       _ = (n : ℝ) ^ P.k * bernExpect U P.q (fun U' =>
             bernProb (cliqueEdges U \ cliqueEdges U') P.p (Psh U')) := bernExpect_mul_const _ _ _ _
-      _ ≤ (n : ℝ) ^ P.k * P.shrinkProb n g st.level := mul_le_mul_of_nonneg_left
-            (oneStep_shrinkBad_prob_le prog hB hval hlt hgood) (by positivity)
+      _ ≤ (n : ℝ) ^ P.k * P.shrinkProb n (prog.cost Unbounded.andOrCost) st.level :=
+            mul_le_mul_of_nonneg_left
+              (oneStep_shrinkBad_prob_le prog hB hval hlt hgood) (by positivity)
       _ ≤ (δ_layer / 12) * ((P.q ^ P.k) ^ P.d * (n.choose P.k : ℝ)) :=
             (hB.hshrink_err st.level hlt).2
   linarith only [hsplit, hPart1, hPart2]
@@ -777,8 +785,9 @@ private theorem oneBatch_bad_prob_le (hB : ParamsLayerBudget n g P δ_layer)
 open scoped Classical in
 /-- Uniform batch failure bound for `cleanAt` at any `x ∈ (approxAndRawOut ...).nodes` and fixed
 `E_X` with `E_X.card ≤ P.k.choose 2`. -/
-theorem oneGate_batches_bad_prob_le (prog : Program Unbounded.signature (edgeCount n) g)
-    (hB : ParamsLayerBudget n g P δ_layer)
+theorem oneGate_batches_bad_prob_le {gBudget : ℕ}
+    (prog : Program Unbounded.signature (edgeCount n) g)
+    (hB : ParamsLayerBudget n gBudget P δ_layer)
     {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hlt : st.level < P.d) (hgood : st.allGood = true)
     (k : Fin g) (heq : prog.depthsWith Unbounded.andOrCost k = st.level + 1)

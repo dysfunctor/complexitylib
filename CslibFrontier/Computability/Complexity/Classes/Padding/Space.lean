@@ -25,7 +25,7 @@ carrying a word `y = undelimit x` of `A` framed at their start, with `(y.length 
 space `O((n + 1) ^ (b * k))`, then its padded language is in deterministic space `O((n + 1) ^ b)`
 (`Cslib.Complexity.polynomialPadded_mem_DSPACE`). The decider tests the padding in linear space
 (`Turing.MultiTapeTM.computableInO_polynomialPaddingGuard`). When the test passes, it writes `y`
-(`Turing.MultiTapeTM.ComputableInO.undelimit`) and decides it within space
+(`Turing.MultiTapeTM.ComputableInOWithOutput.undelimit`) and decides it within space
 `O((|y| + 1) ^ (b * k)) ≤ O(|x| ^ b)`; otherwise it rejects. The padding map
 `y ↦ delimit y ++ 1^((|y| + 1) ^ k)` is computable in polynomial time
 (`Cslib.Complexity.polyTimeReducible_polynomialPadded`), so every problem reduces to its padded
@@ -74,8 +74,9 @@ theorem polynomialPadded_mem_DSPACE {A : Set (List Bool)} {b k : ℕ} (hb : 1 �
     polynomialPadded A k ∈ DSPACE encBits (fun n => (n + 1) ^ b) := by
   classical
   obtain ⟨T, hT⟩ := computableInO_indicator_of_mem_DSPACE hA
-  have hdec := (computableInO_polynomialPaddingGuard k).ite (hT.comp ComputableInO.undelimit)
-    (ComputableInO.const (encIn := encBits) (encMid := encBool) false)
+  have hdec :=
+    (computableInO_polynomialPaddingGuard k).ite (hT.comp ComputableInOWithOutput.undelimit)
+    (ComputableInOWithOutput.const (encIn := encBits) (encMid := encBool) false)
   have hset : polynomialPadded A k = {x | (if decide (((undelimit x).length + 1) ^ k ≤ x.length)
       then indicator A (undelimit x) else false) = true} := by
     ext x

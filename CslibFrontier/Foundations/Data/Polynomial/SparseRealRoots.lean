@@ -14,7 +14,6 @@ public import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.Ring.Defs
 import Mathlib.Algebra.Polynomial.Degree.Operations
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

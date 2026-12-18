@@ -50,6 +50,10 @@ full-word (`L = w`) regimes, and instantiates an end-to-end witness for array po
 
 ## Implementation notes
 
+* `Cslib.WordRAM.FourRussians.exists_fits_sqrt` finds a word width `w ≥ wMin` with
+  `Fits w (extra w + slack)` for any overhead bounded by `C_bd * (max M 1) ^ (1 / 2)` whenever
+  `w ≤ logWidth 1 M`, shared by `AddressSpace.StateTransitionFriendly`, `ObliviousPopcountLog`, and
+  `ObliviousPopcountFilter`.
 * `Cslib.WordRAM.FourRussians.popcountFamily_op_eval` provides shared `capMixedOp` evaluation
   for the friendly `popcountBitOp` instruction of `popcountFamily`, used by the inline
   distributional check and by downstream `DataStructure/WordRAM/FourRussians` modules.
@@ -74,6 +78,36 @@ private theorem friendly_rpow_pair {C cMax val₁ val₂ w Cw M : ℕ} {δ : ℝ
     ((val₂ : ℕ) : ℝ) ≤ ((3 * C : ℕ) : ℝ) * (max M 1 : ℝ) ^ δ := by
   simp only [Nat.mul_zero, pow_zero] at h0
   exact ⟨bound_of_logWidth hδ hw_log h0.1, bound_of_logWidth hδ hw_log h0.2⟩
+
+/-- Any overhead function bounded by `C_bd * (max M 1) ^ (1 / 2)` whenever `w ≤ logWidth 1 M`
+admits a word width `w ≥ wMin` with `Fits w (extra w + slack)`. -/
+theorem exists_fits_sqrt (wMin slack : ℕ) {C_bd : ℕ} {extra : ℕ → ℕ}
+    (hbd : ∀ {w M : ℕ}, w ≤ logWidth 1 M →
+      (extra w : ℝ) ≤ (C_bd : ℝ) * (max M 1 : ℝ) ^ (1 / 2 : ℝ)) :
+    ∃ w, wMin ≤ w ∧ Fits w (extra w + slack) := by
+  let k := wMin + C_bd + slack + 1
+  let w := 2 * k
+  have hw_log : w ≤ logWidth 1 (2 ^ w) := by
+    simp [logWidth, Nat.log_pow (by decide : 1 < 2)]
+  have hrpow : (max ((2 ^ w : ℕ) : ℝ) 1) ^ (1 / 2 : ℝ) = ((2 ^ k : ℕ) : ℝ) := by
+    have h1 : (1 : ℝ) ≤ ((2 ^ w : ℕ) : ℝ) := by exact_mod_cast Nat.one_le_two_pow
+    rw [max_eq_left h1, Nat.cast_pow, Nat.cast_ofNat, ← Real.rpow_natCast (2 : ℝ) w,
+      ← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2)]
+    have hexp : (w : ℝ) * (1 / 2 : ℝ) = (k : ℝ) := by
+      rw [show (w : ℝ) = 2 * (k : ℝ) by simp [w], mul_comm (2 : ℝ), mul_assoc,
+        mul_one_div_cancel (by norm_num : (2 : ℝ) ≠ 0), mul_one]
+    rw [hexp, Real.rpow_natCast, Nat.cast_pow, Nat.cast_ofNat]
+  have hex_nat : extra w ≤ C_bd * 2 ^ k := by
+    have h := hbd hw_log
+    rw [hrpow, ← Nat.cast_mul] at h
+    exact_mod_cast h
+  have hk_lt : k < 2 ^ k := Nat.lt_two_pow_self
+  have hlt : extra w + slack < 2 ^ k * 2 ^ k := by
+    have h1 : (C_bd + 1) * 2 ^ k ≤ 2 ^ k * 2 ^ k := Nat.mul_le_mul_right _ (by omega)
+    rw [Nat.add_mul, Nat.one_mul] at h1
+    omega
+  have hpow : 2 ^ w = 2 ^ k * 2 ^ k := by rw [← pow_add, ← two_mul]
+  exact ⟨w, by omega, show extra w + slack < 2 ^ w by rwa [hpow]⟩
 
 /-- Friendly space-bounded corollary setting compatible-operation bit cap `Lc = 0` and friendly
 bit cap `Lf = L` (with no restriction on `F.qCompat`): when `L ≤ logWidth Cw M`, extra space and

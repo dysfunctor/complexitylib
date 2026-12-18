@@ -20,6 +20,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 
+open BitString (zmodEquivFin)
 open Geometry SixPartyLayout ShrinkVertexStep
 
 /-- A certificate for reading a weighted history one physical prefix at a time. -/
@@ -41,7 +42,7 @@ inductive ShrinkDecisionTree {K : Type} [Field K] (S : ShrinkGrid K) (port suffi
       (demands : ∀ t, idx.demand t = (relativeBundleOrder source.geometry).demandAt
         (source.inputNetwork N).width (source.motifAt t))
       (terms : ∀ i, ∃ term : (place i).geometry.PackedTerm ((place i).inputNetwork N)
-          (place i).layout (2 ^ js.headD port) (cyclicTag (tagNumbers (tagBits (2 ^ j)))),
+          (place i).layout (2 ^ js.headD port) (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))),
         M i = (place i).outputNumbering.network term.network ∧
           term.order = relativeBundleOrder (place i).geometry ∧
           (place i).layout = cheaperLayout term.width ∧
@@ -49,7 +50,7 @@ inductive ShrinkDecisionTree {K : Type} [Field K] (S : ShrinkGrid K) (port suffi
             let m := (place i).motifAt t
             term.order.demandAt ((place i).inputNetwork N).width m = idx.demand t ∧
               grid.direction m = idx.direction t ∧ ∀ e, ((grid.choice m).val e).val =
-                (idx.rows i t).val (NativeAdmission.supplyOrder.symm e))
+                (idx.rows i t).val (supplyOrder.symm e))
       (widths : ∀ W, (∀ e, N.width e ≤ W) → ∀ i e, (M i).width e ≤ (W + 1) * S.fieldFactor)
       {J : I → Type}
       {F : (i : I) → J i → Level (beforeRefresh js (n * 2 ^ tagBits (2 ^ j)))

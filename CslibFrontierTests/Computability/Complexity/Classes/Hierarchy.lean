@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Fun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 import CslibFrontier.Foundations.Data.Nat.LogStar
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Time Hierarchy, Padding, Infinitely-Often, and Quantitative Reduction Witnesses
@@ -113,7 +114,7 @@ theorem empty_mem_SUBEXP : (∅ : Set (List Bool)) ∈ SUBEXP encBits := by
   rw [mem_SUBEXP_iff]
   intro ε _
   obtain ⟨c, hc⟩ := computableInTimeAndSpace_of_const (encIn := encBits) (encOut := encBool) false
-  refine ⟨0, c, fun _ => 0, decidableInTimeAndSpace_iff.mpr
+  refine mem_DTIME_iff_exists_space.mpr ⟨0, c, fun _ => 0, decidableInTimeAndSpace_iff.mpr
     ⟨Function.const (List Bool) false, ?_, fun _ => by simp⟩⟩
   simpa only [Nat.zero_mul, Nat.zero_add] using hc
 
@@ -189,7 +190,7 @@ private theorem copyDegrees (L : Set (List Bool)) :
     TimedReductionDegrees encBits encBits L L 1 1 := by
   refine timedReductionDegrees_of_polylog (p := 0) (q := 0) (A := 1) (D := 1)
     (by norm_num) (by norm_num) (fun _ => Iff.rfl)
-    (ComputableInO.id' (encMid := encBits)) ?_
+    (ComputableInOWithOutput.id' (encMid := encBits)) ?_
   intro input
   simp [Real.rpow_one]
 

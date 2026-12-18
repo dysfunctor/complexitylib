@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Complexity.Reduction.OneOne
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
@@ -122,9 +123,9 @@ in polynomial time relative to an oracle for the encoded language of `B`
 [Ladner, Lynch and Selman][LadnerLynchSelman1975].
 
 Query and resource conventions: an algorithm is represented by a single deterministic, adaptive
-`WordQueryComp` program certified by `IsOraclePPTOn`. The clock is polynomial in `|encA a|`,
+`WordQueryComp` program certified by `IsOraclePolyTimeOn`. The clock is polynomial in `|encA a|`,
 with each query symbol costing one step, bounding both query length and the number of queries
-via `IsOraclePPTOn.query_bounds`. Oracle evaluation itself takes one step. -/
+via `IsOraclePolyTimeOn.query_bounds`. Oracle evaluation itself takes one step. -/
 def PolyTimeTuringReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (A : Set α)
     (B : Set β) : Prop :=
   A ∈ PWithOracle (encB '' B) encA
@@ -244,7 +245,7 @@ theorem computableInPolyTimeWithOracle_map_mem (O : Set (List Bool)) :
     ComputableInPolyTimeWithOracle O
       (fun words : List (List Bool) => words.map fun word => decide (word ∈ O))
       (encList encBits) encBits :=
-  ⟨queryWords, isOraclePPTOn_queryWords, interpret_queryWords O⟩
+  ⟨queryWords, isOraclePPTOn_queryWords.isOraclePolyTimeOn, interpret_queryWords O⟩
 
 /-- Computing the semantic answer word `truthTableAnswers (q ⁻¹' B) r` of a polynomial-time batch
 of queries `(r, q)` is polynomial time relative to the encoded oracle language `encB '' B`. -/

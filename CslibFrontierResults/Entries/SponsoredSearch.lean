@@ -31,8 +31,10 @@ register_result "lahaie-pennock-saberi-vohra-locally-envy-free-iff-optimal" wher
     For nonnegative values, minEnvyFreePrice provides the pointwise least nonnegative locally \
     envy-free slot price vector (identified with Clarke-pivot VCG payments in \
     CslibFrontier.GameTheory.Mechanism.SponsoredSearch.VCG). LP integrality of (28.1)–(28.4) \
-    and separable/weighted CTRs αᵢⱼ = μᵢ βⱼ (Exercises 28.2–28.4) are left open under #7789; \
-    no running-time claim is made."
+    is left open under #7789. Separable CTRs αᵢⱼ = μᵢ βⱼ and weighted ranking (Exercises \
+    28.2–28.4) are outside this entry and proved in \
+    CslibFrontier.GameTheory.Mechanism.SponsoredSearch.WeightedGSP (isSepOptimal_iff_isAssortative \
+    for the analogue of this theorem's optimality criterion). No running-time claim is made."
 
 register_result "lahaie-pennock-saberi-vohra-gsp-equilibrium" where
   title := "Existence of a locally envy-free full-information equilibrium of the GSP auction"
@@ -56,5 +58,8 @@ register_result "lahaie-pennock-saberi-vohra-gsp-equilibrium" where
     locally envy-free under the auction's actual slot payments gspSlotPrice, which equal \
     minEnvyFreePrice (the dummy-slot convention as above). Replaces the reversed inequality \
     p*_{j-1}/μ_{j-1} ≥ p*_{j-1}/μ_j printed on p. 706 and supplies the unilateral deviation check \
-    omitted on p. 707. Separable/weighted CTRs, GFP (Exercise 28.5), Bayesian remarks, and §28.4 \
-    online allocation are left open under #7789; no running-time claim is made."
+    omitted on p. 707. Quality-weighted GSP under separable CTRs (Exercise 28.4) is outside this \
+    entry and proved in CslibFrontier.GameTheory.Mechanism.SponsoredSearch.WeightedGSP \
+    (isWeightedGSPEquilibrium_iff, weightedGspRevenue_minEnvyFreeBid_le). GFP (Exercise 28.5), \
+    Bayesian remarks, and §28.4 online allocation are left open under #7789; no running-time \
+    claim is made."

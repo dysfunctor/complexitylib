@@ -329,9 +329,9 @@ private theorem iterate_of_forwardIterate {γ : Type} {encIn : γ ↪ List Bool}
     ∃ c', ComputableInTimeAndSpace
       (fun x => iterate (generator x) (seed x).length (count x) (seed x)) encIn encBits
       (fun x => c' * T x) (fun x => c' * S x) := by
-  have hfwdO : ComputableInO (fun x => forwardIterate (generator x) (count x) (seed x))
+  have hfwdO : ComputableInOWithOutput (fun x => forwardIterate (generator x) (count x) (seed x))
       encIn encBits T S :=
-    ComputableInO.of_bounds hfwd (c + 1)
+    ComputableInOWithOutput.of_bounds hfwd (c + 1)
       (fun x => Nat.mul_le_mul (Nat.le_succ c) (Nat.le_succ (T x)))
       (fun x => (Nat.mul_le_mul_left c (hS₀ x)).trans
         (Nat.mul_le_mul (Nat.le_succ c) (Nat.le_succ (S x))))
@@ -366,8 +366,9 @@ theorem computableInTimeAndSpace_forwardIterate
       (fun p => c * (p.1.length + p.2 +
         (∑ i ∈ Finset.range p.2, (tGen (seedAt generator p.1 i) + p.1.length + 1)) + 1))
       (fun p => c * (Q p + p.1.length + 1)) := by
-  have hgenO : ComputableInO generator encBits encBits tGen (fun s => sGen s + s.length + 1) :=
-    ComputableInO.of_bounds hgen 1 (fun _ => by omega) (fun _ => by omega) fun s => by
+  have hgenO :
+    ComputableInOWithOutput generator encBits encBits tGen (fun s => sGen s + s.length + 1) :=
+    ComputableInOWithOutput.of_bounds hgen 1 (fun _ => by omega) (fun _ => by omega) fun s => by
       rw [encBits_apply, hlen]
       omega
   obtain ⟨c₁, (hnext₀ : ComputableInTimeAndSpace (seedStep generator) _ _ _ _), -⟩ :=
@@ -441,21 +442,24 @@ theorem computableInTimeAndSpace_stretch
         (∑ i ∈ Finset.range (count seed.length),
           (tGen (seedAt generator seed i) + seed.length + 1)) + 1))
       (fun seed => c * (sCount seed.length + Q seed + seed.length + count seed.length + 1)) := by
-  have hcountO : ComputableInO count encUnary encUnary tCount (fun n => sCount n + count n) :=
-    ComputableInO.of_bounds hcount 1 (fun _ => by omega) (fun _ => by omega) fun _ => by enc_len
-  have hpair := (ComputableInO.of_eq (encIn := encBits) (encMid := encBits) (f := id)
-    fun _ => rfl).prod (hcountO.comp ComputableInO.lengthUnary)
+  have hcountO :
+    ComputableInOWithOutput count encUnary encUnary tCount (fun n => sCount n + count n) :=
+    ComputableInOWithOutput.of_bounds hcount 1 (fun _ => by omega) (fun _ => by omega) fun _ =>
+      by enc_len
+  have hpair := (ComputableInOWithOutput.of_eq (encIn := encBits) (encMid := encBits) (f := id)
+    fun _ => rfl).prod (hcountO.comp ComputableInOWithOutput.lengthUnary)
   obtain ⟨c₃, hiter⟩ := computableInTimeAndSpace_iterate_pair hlen hgen
     (Q := fun p => Finset.sup (Finset.range p.2) (fun i => sGen (seedAt generator p.1 i)))
     (fun p i hi => Finset.le_sup (f := fun j => sGen (seedAt generator p.1 j))
       (Finset.mem_range.mpr hi))
-  have hiterO : ComputableInO (fun p : List Bool × ℕ => iterate generator p.1.length p.2 p.1)
+  have hiterO :
+    ComputableInOWithOutput (fun p : List Bool × ℕ => iterate generator p.1.length p.2 p.1)
       (encProd encBits encUnary) encBits
       (fun p => p.1.length + p.2 +
         (∑ i ∈ Finset.range p.2, (tGen (seedAt generator p.1 i) + p.1.length + 1)) + 1)
       (fun p => Finset.sup (Finset.range p.2) (fun i => sGen (seedAt generator p.1 i)) +
         p.1.length + p.2 + 1) :=
-    ComputableInO.of_bounds hiter (c₃ + 1)
+    ComputableInOWithOutput.of_bounds hiter (c₃ + 1)
       (fun _ => Nat.mul_le_mul (Nat.le_succ c₃) (Nat.le_succ _))
       (fun _ => Nat.mul_le_mul (Nat.le_succ c₃) (Nat.le_succ _))
       fun p => by
@@ -573,21 +577,22 @@ theorem computableInTimeAndSpace_forwardIterate_captured {α : Type}
             (encParam x.1.1).length + x.1.2.length + 1)) + 1))
       (fun x => c * (Q x + (encParam x.1.1).length + x.1.2.length + 1)) := by
   let encS := encProd encParam encBits
-  have hgenO : ComputableInO (fun p : α × List Bool => generator p.1 p.2) encS encBits
+  have hgenO : ComputableInOWithOutput (fun p : α × List Bool => generator p.1 p.2) encS encBits
       tGen (fun q => sGen q + (encParam q.1).length + q.2.length + 1) :=
-    ComputableInO.of_bounds hgen 1 (fun _ => by omega) (fun _ => by omega) fun q => by
+    ComputableInOWithOutput.of_bounds hgen 1 (fun _ => by omega) (fun _ => by omega) fun q => by
       rw [encBits_apply, hlen]
       omega
   obtain ⟨c₁, (hnext₀ : ComputableInTimeAndSpace
       (fun q : α × List Bool => (q.1, seedStep (generator q.1) q.2)) encS encS _ _), -⟩ :=
-    (ComputableInO.fst encParam encBits).prod
+    (ComputableInOWithOutput.fst encParam encBits).prod
       (ComputableInDegree.bitsDropLast.inO_one.comp_linear hgenO)
   obtain ⟨c₂, (hemit₀ : ComputableInTimeAndSpace
       (fun q : α × List Bool => emitBit (generator q.1) q.2) encS encBits _ _), -⟩ :=
     ComputableInDegree.bitsGetLast?ToList.inO_one.comp_linear hgenO
   obtain ⟨c₃, (hfin₀ : ComputableInTimeAndSpace
       (fun q : α × List Bool => q.2.reverse) encS encBits _ _), -⟩ :=
-    ComputableInDegree.bitsReverse.inO_one.comp_linear (ComputableInO.snd encParam encBits)
+    ComputableInDegree.bitsReverse.inO_one.comp_linear
+      (ComputableInOWithOutput.snd encParam encBits)
   have hS (x : (α × List Bool) × ℕ) (i : ℕ) :
       (encProd encParam encBits (x.1.1, seedAt (generator x.1.1) x.1.2 i)).length =
         2 * (encParam x.1.1).length + x.1.2.length + 1 := by

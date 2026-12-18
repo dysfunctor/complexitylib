@@ -185,8 +185,9 @@ theorem test_ppt : test.IsPPT party port := by
     ProbOracleComp.lowerWith wire e.replyBound (ProbOracleComp.query (spec := Ports) q)
   have getPPT (q : (Fin 1 × Unit) ⊕ Option Bool) :
       IsOraclePPTOn (Operation := wire.Channel) encEnvParam (wire.reply q) (get q) :=
-    wire.isOraclePPTOn_lowerWith_query (query := fun _ : EnvParam => q)
-      (limit := EnvParam.replyBound) (.const _) (.const _) hb
+    IsOraclePPTOn.iff_encoded.mpr <|
+      wire.isOraclePPTOn_lowerWith_query (query := fun _ : EnvParam => q)
+        (limit := EnvParam.replyBound) (.const _) (.const _) hb
   have read := (getPPT (.inl (0,()))).map
     (show ComputableInPolyTime (fun r => decide (r = some true)) party.reply encBool from
       ComputableInPolyTime.id'.decide_eq' (.const (some true)))

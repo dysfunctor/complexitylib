@@ -85,15 +85,10 @@ theorem evalPrefix_eq {k N S : ℕ} (C : MonotoneRealCircuit k N S) (x : Finset 
     C.evalPrefix x m₁ (le_trans h₁₂ hm₂) i =
       C.evalPrefix x m₂ hm₂ ⟨i.val, lt_of_lt_of_le i.isLt h₁₂⟩ := by
   induction m₂ with
-  | zero =>
-    have hi := i.isLt
-    omega
+  | zero => exact absurd i.isLt (by omega)
   | succ m₂ ih =>
     by_cases hlt : m₁ ≤ m₂
-    · have hi : i.val < m₂ := lt_of_lt_of_le i.isLt hlt
-      rw [ih hlt (Nat.le_of_succ_le hm₂)]
-      conv_rhs => unfold MonotoneRealCircuit.evalPrefix
-      simp only [hi, ↓reduceDIte]
+    · rw [ih hlt (Nat.le_of_succ_le hm₂), C.evalPrefix_succ_lt x hm₂ _ (lt_of_lt_of_le i.isLt hlt)]
     · have heq : m₁ = m₂ + 1 := by omega
       subst heq
       rfl
@@ -103,23 +98,22 @@ theorem evalPrefix_eq {k N S : ℕ} (C : MonotoneRealCircuit k N S) (x : Finset 
     (g : Fin S) : ℝ :=
   C.evalPrefix x S le_rfl g
 
+private theorem evalWire_gate_eq_evalGate {k N S : ℕ} (C : MonotoneRealCircuit k N S)
+    (x : Finset (Fin N)) {g : ℕ} (hg : g ≤ S) (prev : Fin g) :
+    C.evalWire x hg (Wire.gate prev) = evalGate C x ⟨prev.val, lt_of_lt_of_le prev.isLt hg⟩ := rfl
+
 /-- Unfolding `evalGate C x g` as `C.gateFn g` applied to the evaluated input wires of gate `g`. -/
 theorem evalGate_eq {k N S : ℕ} (C : MonotoneRealCircuit k N S) (x : Finset (Fin N)) (g : Fin S) :
     evalGate C x g = C.gateFn g (fun j => C.evalWire x (Nat.le_of_lt g.isLt) (C.gateIn g j)) := by
-  unfold evalGate
-  have h1 := evalPrefix_eq C x (Nat.succ_le_of_lt g.isLt) le_rfl ⟨g.val, Nat.lt_succ_self g.val⟩
-  rw [← h1]
+  rw [evalGate, ← evalPrefix_eq C x (Nat.succ_le_of_lt g.isLt) le_rfl ⟨g.val, Nat.lt_succ_self _⟩]
   conv_lhs => unfold MonotoneRealCircuit.evalPrefix
   simp only [lt_irrefl, ↓reduceDIte]
   congr 1
   funext j
-  cases h : C.gateIn g j with
+  cases C.gateIn g j with
   | const c => rfl
   | input idx => rfl
-  | gate prev =>
-    change C.evalPrefix x g.val (Nat.le_of_lt g.isLt) prev =
-      C.evalPrefix x S le_rfl ⟨prev.val, lt_trans prev.isLt g.isLt⟩
-    exact evalPrefix_eq C x (Nat.le_of_lt g.isLt) le_rfl prev
+  | gate prev => exact evalPrefix_eq C x (Nat.le_of_lt g.isLt) le_rfl prev
 
 /-- Evaluating a gate wire `Wire.gate prev` agrees with `evalPrefix` at depth `g`. -/
 theorem evalWire_gate_eq_evalPrefix {k N S : ℕ} (C : MonotoneRealCircuit k N S)
@@ -172,11 +166,9 @@ private def adjWire {N k : ℕ} (g₀ : ℕ) (ψ : ℝ → ℝ) : Wire N k → �
   | Wire.gate prev, r => if prev.val = g₀ then ψ r else r
 
 private lemma adjWire_mono {N k : ℕ} (g₀ : ℕ) {ψ : ℝ → ℝ} (hψ : Monotone ψ) (w : Wire N k) :
-    Monotone (adjWire g₀ ψ w) := by
-  intro a b hab
+    Monotone (adjWire g₀ ψ w) := fun _ _ hab => by
   cases w with
-  | const _ => exact hab
-  | input _ => exact hab
+  | const _ | input _ => exact hab
   | gate prev =>
     dsimp only [adjWire]
     split_ifs
@@ -186,20 +178,18 @@ private lemma adjWire_mono {N k : ℕ} (g₀ : ℕ) {ψ : ℝ → ℝ} (hψ : Mo
 private def embFin {m : ℕ} (g₀ : Fin (m + 1)) (i : Fin m) : Fin (m + 1) :=
   if _ : i.val < g₀.val then ⟨i.val, by omega⟩ else ⟨i.val + 1, by omega⟩
 
+@[local grind =]
+private theorem embFin_val {m : ℕ} (g₀ : Fin (m + 1)) (i : Fin m) :
+    (embFin g₀ i).val = if i.val < g₀.val then i.val else i.val + 1 := by
+  dsimp only [embFin]
+  split_ifs <;> rfl
+
 private theorem embFin_lt {m : ℕ} (g₀ : Fin (m + 1)) (p : ℕ) (hp : p < g₀.val) :
-    embFin g₀ ⟨p, by omega⟩ = ⟨p, by omega⟩ := by
-  ext
-  unfold embFin
-  simp only [hp, ↓reduceDIte]
+    embFin g₀ ⟨p, by omega⟩ = ⟨p, by omega⟩ := Fin.ext (by grind)
 
 private theorem embFin_ge {m : ℕ} (g₀ : Fin (m + 1)) (p : ℕ)
     (hp1 : g₀.val < p) (hp2 : p < m + 1) :
-    embFin g₀ ⟨p - 1, by omega⟩ = ⟨p, hp2⟩ := by
-  ext
-  unfold embFin
-  have hnot : ¬ (p - 1 < g₀.val) := by omega
-  simp only [hnot, ↓reduceDIte]
-  omega
+    embFin g₀ ⟨p - 1, by omega⟩ = ⟨p, hp2⟩ := Fin.ext (by grind)
 
 private theorem remWire_eval {n m : ℕ}
     (C : MonotoneRealCircuit 2 n (m + 1)) (C' : MonotoneRealCircuit 2 n m)
@@ -221,90 +211,69 @@ private theorem remWire_eval {n m : ℕ}
   | gate prev =>
     dsimp only [remWire, adjWire]
     by_cases h1 : prev.val < g₀.val
-    · have hne : prev.val ≠ g₀.val := by omega
-      simp only [h1, ↓reduceDIte, hne, ↓reduceIte]
-      change evalGate C' x ⟨prev.val, _⟩ = evalGate C x ⟨prev.val, _⟩
-      have hpt : prev.val < target := hk1 prev.val prev.isLt h1
-      rw [hprev ⟨prev.val, hpt⟩, embFin_lt g₀ prev.val h1]
+    · simp only [h1, ↓reduceDIte, show prev.val ≠ g₀.val by omega, ↓reduceIte,
+        evalWire_gate_eq_evalGate]
+      rw [hprev ⟨prev.val, hk1 prev.val prev.isLt h1⟩, embFin_lt g₀ prev.val h1]
     · by_cases h2 : prev.val = g₀.val
       · simp only [h2, lt_irrefl, ↓reduceDIte, ↓reduceIte]
         have hbound : g₀.val ≤ target := hk2 (h2 ▸ prev.isLt)
         have hlift : C'.evalWire x ht (liftWire hbound u) =
             C.evalWire x (Nat.le_of_lt g₀.isLt) u := by
           cases u with
-          | const c => rfl
-          | input p => rfl
+          | const _ | input _ => rfl
           | gate p =>
-            change evalGate C' x ⟨p.val, _⟩ = evalGate C x ⟨p.val, _⟩
+            simp only [liftWire, evalWire_gate_eq_evalGate]
             rw [hprev ⟨p.val, lt_of_lt_of_le p.isLt hbound⟩, embFin_lt g₀ p.val p.isLt]
-        rw [hlift, ← heq x]
-        change evalGate C x g₀ = evalGate C x ⟨prev.val, _⟩
-        congr 1; ext; exact h2.symm
-      · simp only [h1, ↓reduceDIte, h2, ↓reduceIte]
-        change evalGate C' x ⟨prev.val - 1, _⟩ = evalGate C x ⟨prev.val, _⟩
-        have hpt : prev.val - 1 < target := hk3 prev.val prev.isLt (by omega)
-        rw [hprev ⟨prev.val - 1, hpt⟩]
-        rw [embFin_ge g₀ prev.val (by omega) (lt_of_lt_of_le prev.isLt hk)]
+        rw [hlift, ← heq x, evalWire_gate_eq_evalGate]
+        exact congrArg (evalGate C x) (Fin.ext h2.symm)
+      · simp only [h1, ↓reduceDIte, h2, ↓reduceIte, evalWire_gate_eq_evalGate]
+        rw [hprev ⟨prev.val - 1, hk3 prev.val prev.isLt (by omega)⟩,
+          embFin_ge g₀ prev.val (by omega) (lt_of_lt_of_le prev.isLt hk)]
 
 private theorem eliminate_gate {n m : ℕ} {U V : Finset (Finset (Fin n))}
     (C : MonotoneRealCircuit 2 n (m + 1)) (hsep : Separates C U V)
     (g₀ : Fin (m + 1)) (u : Wire n g₀.val) (ψ : ℝ → ℝ) (hψ : Monotone ψ)
     (heq : ∀ x, evalGate C x g₀ = ψ (C.evalWire x (Nat.le_of_lt g₀.isLt) u)) :
     ∃ C' : MonotoneRealCircuit 2 n m, Separates C' U V := by
-  have hk1_i : ∀ (i : Fin m) p, p < (embFin g₀ i).val → p < g₀.val → p < i.val := by
-    intro i p hp hpg
-    unfold embFin at hp
-    split_ifs at hp <;> dsimp only at hp <;> omega
-  have hk2_i : ∀ (i : Fin m), g₀.val < (embFin g₀ i).val → g₀.val ≤ i.val := by
-    intro i hgi
-    unfold embFin at hgi
-    split_ifs at hgi <;> dsimp only at hgi <;> omega
-  have hk3_i : ∀ (i : Fin m) p, p < (embFin g₀ i).val → g₀.val < p → p - 1 < i.val := by
-    intro i p hp hgp
-    unfold embFin at hp
-    split_ifs at hp <;> dsimp only at hp <;> omega
-  let gateIn' : (i : Fin m) → Fin 2 → Wire n i.val := fun i j =>
-    remWire g₀.val i.val u (hk1_i i) (hk2_i i) (hk3_i i) (C.gateIn (embFin g₀ i) j)
-  let gateFn' : Fin m → (Fin 2 → ℝ) → ℝ := fun i v =>
-    C.gateFn (embFin g₀ i) (fun j => adjWire g₀.val ψ (C.gateIn (embFin g₀ i) j) (v j))
-  have hmono' : ∀ i : Fin m, IsMonotoneGate 2 (gateFn' i) := fun i a b hab =>
-    C.gateMono (embFin g₀ i) _ _ fun j => adjWire_mono g₀.val hψ (C.gateIn (embFin g₀ i) j) (hab j)
-  let out' : Wire n m :=
-    remWire g₀.val m u (fun p _ hpg => by omega) (fun _ => by omega)
-      (fun p hp hgp => by omega) C.out
+  have hk1 (i : Fin m) : ∀ p < (embFin g₀ i).val, p < g₀.val → p < i.val := fun _ _ _ => by grind
+  have hk2 (i : Fin m) : g₀.val < (embFin g₀ i).val → g₀.val ≤ i.val := fun _ => by grind
+  have hk3 (i : Fin m) : ∀ p < (embFin g₀ i).val, g₀.val < p → p - 1 < i.val :=
+    fun _ _ _ => by grind
   let C' : MonotoneRealCircuit 2 n m := {
-    gateFn := gateFn'
-    gateMono := hmono'
-    gateIn := gateIn'
-    out := out'
+    gateFn := fun i v =>
+      C.gateFn (embFin g₀ i) (fun j => adjWire g₀.val ψ (C.gateIn (embFin g₀ i) j) (v j))
+    gateMono := fun i _ _ hab =>
+      C.gateMono (embFin g₀ i) _ _ fun j =>
+        adjWire_mono g₀.val hψ (C.gateIn (embFin g₀ i) j) (hab j)
+    gateIn := fun i j =>
+      remWire g₀.val i.val u (hk1 i) (hk2 i) (hk3 i) (C.gateIn (embFin g₀ i) j)
+    out := remWire g₀.val m u (fun _ _ _ => by omega) (fun _ => by omega)
+      (fun _ _ _ => by omega) C.out
   }
-  have hgate_eq : ∀ x (i : Fin m), evalGate C' x i = evalGate C x (embFin g₀ i) := by
-    intro x i
+  have hgate_eq : ∀ x (i : Fin m), evalGate C' x i = evalGate C x (embFin g₀ i) := fun x i => by
     induction hi : i.val using Nat.strong_induction_on generalizing i with
     | _ idx ih =>
       rw [evalGate_eq C' x i, evalGate_eq C x (embFin g₀ i)]
-      change C.gateFn (embFin g₀ i)
-          (fun j => adjWire g₀.val ψ (C.gateIn (embFin g₀ i) j)
-            (C'.evalWire x (Nat.le_of_lt i.isLt) (gateIn' i j))) =
-        C.gateFn (embFin g₀ i)
-          (fun j => C.evalWire x (Nat.le_of_lt (embFin g₀ i).isLt) (C.gateIn (embFin g₀ i) j))
+      dsimp only [C']
       congr 1
       funext j
       exact remWire_eval C C' g₀ u ψ heq x (embFin g₀ i).val i.val
-        (Nat.le_of_lt (embFin g₀ i).isLt) (Nat.le_of_lt i.isLt) (hk1_i i) (hk2_i i) (hk3_i i)
+        (Nat.le_of_lt (embFin g₀ i).isLt) (Nat.le_of_lt i.isLt)
+        (hk1 i) (hk2 i) (hk3 i)
         (fun p => ih p.val (hi ▸ p.isLt) ⟨p.val, lt_trans p.isLt i.isLt⟩ rfl)
         (C.gateIn (embFin g₀ i) j)
-  refine ⟨C', ?_⟩
+  refine ⟨C', fun x hx y hy => ?_⟩
   have hout_eval : ∀ z, C.eval z = adjWire g₀.val ψ C.out (C'.eval z) := fun z =>
     (remWire_eval C C' g₀ u ψ heq z (m + 1) m le_rfl le_rfl
-      (fun p _ hpg => by omega) (fun _ => by omega) (fun p hp hgp => by omega)
+      (fun _ _ _ => by omega) (fun _ => by omega) (fun _ _ _ => by omega)
       (fun p => hgate_eq z p) C.out).symm
-  intro x hx y hy
   have hxy := hsep x hx y hy
   rw [hout_eval x, hout_eval y] at hxy
-  by_contra hle
-  push Not at hle
-  exact not_lt_of_ge (adjWire_mono g₀.val hψ C.out hle) hxy
+  exact lt_of_not_ge fun hle => not_lt_of_ge (adjWire_mono g₀.val hψ C.out hle) hxy
+
+private theorem ite_one_zero_lt_iff {P Q : Prop} [Decidable P] [Decidable Q] :
+    (if Q then (1 : ℝ) else 0) < (if P then 1 else 0) ↔ P ∧ ¬ Q := by
+  by_cases hP : P <;> by_cases hQ : Q <;> simp [hP, hQ]
 
 private theorem circuit_to_triangleDAG_of_no_const {n S : ℕ} {U V : Finset (Finset (Fin n))}
     (hU : U.Nonempty) (hV : V.Nonempty)
@@ -317,10 +286,9 @@ private theorem circuit_to_triangleDAG_of_no_const {n S : ℕ} {U V : Finset (Fi
       obtain ⟨x, hx⟩ := hU
       obtain ⟨y, hy⟩ := hV
       have hlt := hsep x hx y hy
-      simp only [MonotoneRealCircuit.eval, hw, MonotoneRealCircuit.evalWire,
+      simp only [MonotoneRealCircuit.eval, hw, MonotoneRealCircuit.evalWire_const,
         lt_self_iff_false] at hlt
-    | input _ => rfl
-    | gate _ => rfl
+    | input _ | gate _ => rfl
   have hwire_lt : ∀ {g : ℕ} (hg : g ≤ S) (w : Wire n g) (hw : wireIsConst w = false)
       (x y : Finset (Fin n)),
       C.evalWire y hg w < C.evalWire x hg w →
@@ -330,17 +298,9 @@ private theorem circuit_to_triangleDAG_of_no_const {n S : ℕ} {U V : Finset (Fi
           evalGate C x ⟨j.val, lt_of_lt_of_le j.isLt hg⟩ := by
     intro g hg w hw x y hlt
     cases w with
-    | const c => exact Bool.noConfusion hw
-    | input i =>
-      dsimp only [wireToTri]
-      simp only [MonotoneRealCircuit.evalWire] at hlt
-      by_cases hix : i ∈ x <;> by_cases hiy : i ∈ y
-      · simp only [hix, hiy, ↓reduceIte, lt_self_iff_false] at hlt
-      · exact ⟨hix, hiy⟩
-      · simp only [hix, hiy, ↓reduceIte] at hlt
-        exact absurd hlt (not_lt.mpr zero_le_one)
-      · simp only [hix, hiy, ↓reduceIte, lt_self_iff_false] at hlt
-    | gate j => exact hlt
+    | const _ => exact Bool.noConfusion hw
+    | input i => exact ite_one_zero_lt_iff.mp hlt
+    | gate _ => exact hlt
   refine ⟨{
     left := fun g => wireToTri (C.gateIn g 0) (hgate_nc g 0)
     right := fun g => wireToTri (C.gateIn g 1) (hgate_nc g 1)
@@ -388,34 +348,22 @@ theorem circuit_to_triangleDAG {n : ℕ} {U V : Finset (Finset (Fin n))}
           | const c₀ =>
             let j₁ : Fin 2 := if j₀ = 0 then 1 else 0
             let ψ : ℝ → ℝ := fun r => C.gateFn g₀ (fun j => if j = j₀ then c₀ else r)
-            have hψ : Monotone ψ := by
-              intro a b hab
-              apply C.gateMono g₀
-              intro j
-              split_ifs
-              · exact le_rfl
-              · exact hab
+            have hψ : Monotone ψ := fun _ _ hab =>
+              C.gateMono g₀ _ _ fun _ => by split_ifs <;> first | exact le_rfl | exact hab
             refine eliminate_gate C hsep g₀ (C.gateIn g₀ j₁) ψ hψ fun x => ?_
             rw [evalGate_eq]
             congr 1
             funext j
             by_cases hj : j = j₀
-            · subst hj
-              simp only [↓reduceIte, hw, MonotoneRealCircuit.evalWire]
+            · subst hj; simp only [↓reduceIte, hw, MonotoneRealCircuit.evalWire_const]
             · simp only [hj, ↓reduceIte]
-              have hjj₁ : j = j₁ := by
-                dsimp only [j₁]
-                fin_cases j <;> fin_cases j₀ <;> first | rfl | contradiction
-              rw [hjj₁]
-          | input _ => rw [hw] at hj₀; exact Bool.noConfusion hj₀
-          | gate _ => rw [hw] at hj₀; exact Bool.noConfusion hj₀
+              rw [show j = j₁ by dsimp only [j₁]; fin_cases j <;> fin_cases j₀ <;> grind]
+          | input _ | gate _ => rw [hw] at hj₀; exact Bool.noConfusion hj₀
         obtain ⟨S', hS'le, hT⟩ := ih m (Nat.lt_succ_self m) hstep
-        exact ⟨S', le_trans hS'le (Nat.le_succ m), hT⟩
+        exact ⟨S', hS'le.trans (Nat.le_succ m), hT⟩
     · push Not at hconst
-      refine ⟨S, le_rfl, circuit_to_triangleDAG_of_no_const hU hV C hsep fun g j => ?_⟩
-      cases hb : wireIsConst (C.gateIn g j)
-      · rfl
-      · exact absurd hb (hconst g j)
+      exact ⟨S, le_rfl, circuit_to_triangleDAG_of_no_const hU hV C hsep fun g j =>
+        Bool.eq_false_iff.mpr (hconst g j)⟩
 
 /-! ### Triangle-DAGs → Monotone Real Circuits -/
 
@@ -441,14 +389,8 @@ private theorem tri_lt_iff {n S : ℕ} {U V : Finset (Finset (Fin n))} (T : Tria
       | Sum.inr j => T.lower ⟨j.val, lt_of_lt_of_le j.isLt hg⟩ y <
           T.upper ⟨j.val, lt_of_lt_of_le j.isLt hg⟩ x := by
   cases s with
-  | inl i =>
-    dsimp only [triAVal, triBVal]
-    by_cases hix : i ∈ x <;> by_cases hiy : i ∈ y
-    · simp only [hix, hiy, ↓reduceIte, lt_self_iff_false, not_true_eq_false, and_false]
-    · simp only [hix, hiy, ↓reduceIte, zero_lt_one, not_false_eq_true, and_self]
-    · simp only [hix, hiy, ↓reduceIte, not_lt.mpr zero_le_one, false_and]
-    · simp only [hix, hiy, ↓reduceIte, lt_self_iff_false, false_and]
-  | inr j => rfl
+  | inl _ => exact ite_one_zero_lt_iff
+  | inr _ => rfl
 
 private noncomputable def triM {n S : ℕ} {U V : Finset (Finset (Fin n))}
     (hU : U.Nonempty) (hV : V.Nonempty) (T : TriangleDAG n S U V) (g : Fin S) : ℝ :=
@@ -463,6 +405,18 @@ private noncomputable def triCand {n S : ℕ} {U V : Finset (Finset (Fin n))}
         v 0 ≤ triBVal T (Nat.le_of_lt g.isLt) (T.left g) y ∧
         v 1 ≤ triBVal T (Nat.le_of_lt g.isLt) (T.right g) y)).image (T.lower g))
 
+private theorem mem_triCand {n S : ℕ} {U V : Finset (Finset (Fin n))}
+    (hU : U.Nonempty) (hV : V.Nonempty) (T : TriangleDAG n S U V)
+    (g : Fin S) (v : Fin 2 → ℝ) {r : ℝ} :
+    r ∈ triCand hU hV T g v ↔
+      r = triM hU hV T g ∨
+        ∃ y ∈ V,
+          (v 0 ≤ triBVal T (Nat.le_of_lt g.isLt) (T.left g) y ∧
+           v 1 ≤ triBVal T (Nat.le_of_lt g.isLt) (T.right g) y) ∧
+          T.lower g y = r := by
+  classical
+  simp only [triCand, Finset.mem_insert, Finset.mem_image, Finset.mem_filter, and_assoc]
+
 private noncomputable def triGateFn {n S : ℕ} {U V : Finset (Finset (Fin n))}
     (hU : U.Nonempty) (hV : V.Nonempty) (T : TriangleDAG n S U V)
     (g : Fin S) (v : Fin 2 → ℝ) : ℝ :=
@@ -470,37 +424,17 @@ private noncomputable def triGateFn {n S : ℕ} {U V : Finset (Finset (Fin n))}
 
 private theorem triGateFn_mono {n S : ℕ} {U V : Finset (Finset (Fin n))}
     (hU : U.Nonempty) (hV : V.Nonempty) (T : TriangleDAG n S U V) (g : Fin S) :
-    IsMonotoneGate 2 (triGateFn hU hV T g) := by
-  classical
-  intro a b hab
-  unfold triGateFn
-  refine Finset.le_inf' _ _ fun r hr => ?_
-  have hr_a : r ∈ triCand hU hV T g a := by
-    unfold triCand at hr ⊢
-    rcases Finset.mem_insert.mp hr with rfl | hr_img
-    · exact Finset.mem_insert_self _ _
-    · obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hr_img
-      obtain ⟨hyV, h0, h1⟩ := Finset.mem_filter.mp hy
-      exact Finset.mem_insert_of_mem (Finset.mem_image.mpr
-        ⟨y, Finset.mem_filter.mpr ⟨hyV, le_trans (hab 0) h0, le_trans (hab 1) h1⟩, rfl⟩)
-  exact Finset.inf'_le id hr_a
+    IsMonotoneGate 2 (triGateFn hU hV T g) := fun a b hab =>
+  Finset.le_inf' _ _ fun _ hr => Finset.inf'_le id <| (mem_triCand hU hV T g a).mpr <|
+    ((mem_triCand hU hV T g b).mp hr).imp_right fun ⟨y, hyV, ⟨h0, h1⟩, hr⟩ =>
+      ⟨y, hyV, ⟨(hab 0).trans h0, (hab 1).trans h1⟩, hr⟩
 
 private theorem triGateFn_lower {n S : ℕ} {U V : Finset (Finset (Fin n))}
     (hU : U.Nonempty) (hV : V.Nonempty) (T : TriangleDAG n S U V)
     (g : Fin S) (y : Finset (Fin n)) (hy : y ∈ V) :
     triGateFn hU hV T g (fun j => if j = 0 then triBVal T (Nat.le_of_lt g.isLt) (T.left g) y
-      else triBVal T (Nat.le_of_lt g.isLt) (T.right g) y) ≤ T.lower g y := by
-  classical
-  unfold triGateFn
-  have hmem : T.lower g y ∈ triCand hU hV T g
-      (fun j => if j = 0 then triBVal T (Nat.le_of_lt g.isLt) (T.left g) y
-        else triBVal T (Nat.le_of_lt g.isLt) (T.right g) y) := by
-    unfold triCand
-    refine Finset.mem_insert_of_mem (Finset.mem_image.mpr
-      ⟨y, Finset.mem_filter.mpr ⟨hy, ?_, ?_⟩, rfl⟩)
-    · simp only [↓reduceIte, le_rfl]
-    · simp only [Fin.one_eq_zero_iff, Nat.reduceEqDiff, ↓reduceIte, le_rfl]
-  exact Finset.inf'_le id hmem
+      else triBVal T (Nat.le_of_lt g.isLt) (T.right g) y) ≤ T.lower g y :=
+  Finset.inf'_le id <| (mem_triCand hU hV T g _).mpr <| Or.inr ⟨y, hy, ⟨by simp, by simp⟩, rfl⟩
 
 private theorem triGateFn_upper {n S : ℕ} {U V : Finset (Finset (Fin n))}
     (hU : U.Nonempty) (hV : V.Nonempty) (T : TriangleDAG n S U V)
@@ -508,22 +442,14 @@ private theorem triGateFn_upper {n S : ℕ} {U V : Finset (Finset (Fin n))}
     T.upper g x ≤ triGateFn hU hV T g
       (fun j => if j = 0 then triAVal T (Nat.le_of_lt g.isLt) (T.left g) x
         else triAVal T (Nat.le_of_lt g.isLt) (T.right g) x) := by
-  classical
-  unfold triGateFn
-  refine Finset.le_inf' _ _ fun r hr => ?_
-  unfold triCand at hr
-  rcases Finset.mem_insert.mp hr with rfl | hr_img
-  · have hle : T.upper g x ≤ U.sup' hU (T.upper g) := Finset.le_sup' (T.upper g) hx
-    have hmax : U.sup' hU (T.upper g) ≤ max (U.sup' hU (T.upper g)) (V.sup' hV (T.lower g)) :=
-      le_max_left _ _
+  refine Finset.le_inf' _ _ fun _ hr => ?_
+  rcases (mem_triCand hU hV T g _).mp hr with rfl | ⟨y, hyV, ⟨h0, h1⟩, rfl⟩
+  · have hle := (Finset.le_sup' (T.upper g) hx).trans (le_max_left _ (V.sup' hV (T.lower g)))
     dsimp only [id]
-    unfold triM
+    rw [triM]
     linarith
-  · obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hr_img
-    obtain ⟨hyV, h0, h1⟩ := Finset.mem_filter.mp hy
-    simp only [↓reduceIte, Fin.one_eq_zero_iff, Nat.reduceEqDiff] at h0 h1
-    by_contra hlt
-    push Not at hlt
+  · simp only [↓reduceIte, Fin.one_eq_zero_iff, Nat.reduceEqDiff] at h0 h1
+    refine le_of_not_gt fun hlt => ?_
     rcases T.cover_step g x hx y hyV hlt with hL | hR
     · refine not_lt_of_ge h0 ((tri_lt_iff T (Nat.le_of_lt g.isLt) (T.left g) x y).mpr ?_)
       cases hlg : T.left g <;> rwa [hlg] at hL
@@ -591,23 +517,21 @@ theorem triangleDAG_to_circuit {n S : ℕ} {U V : Finset (Finset (Fin n))}
             fin_cases j
             · exact hsrc_v (T.left g) y hy
             · exact hsrc_v (T.right g) y hy
-      refine ⟨C, ?_⟩
-      intro x hx y hy
-      have hroot : triBVal T le_rfl T.out y < triAVal T le_rfl T.out x := by
-        rw [tri_lt_iff]
-        exact T.cover_root x hx y hy
+      refine ⟨C, fun x hx y hy => ?_⟩
+      have hroot : triBVal T le_rfl T.out y < triAVal T le_rfl T.out x :=
+        (tri_lt_iff T le_rfl T.out x y).mpr (T.cover_root x hx y hy)
       have hx_ge : triAVal T le_rfl T.out x ≤ C.eval x := by
-        unfold MonotoneRealCircuit.eval
-        change triAVal T le_rfl T.out x ≤ C.evalWire x le_rfl (triToWire T.out)
-        cases T.out with
-        | inl i => exact le_rfl
-        | inr j => exact (hbounds j).left x hx
+        cases h : T.out with
+        | inl _ => simp only [C, circuitOfTriangleDAG, MonotoneRealCircuit.eval, h, triToWire,
+            triAVal, MonotoneRealCircuit.evalWire_input, le_refl]
+        | inr j => simpa only [C, circuitOfTriangleDAG, MonotoneRealCircuit.eval, h, triToWire,
+            triAVal, evalWire_gate_eq_evalGate] using (hbounds j).left x hx
       have hy_le : C.eval y ≤ triBVal T le_rfl T.out y := by
-        unfold MonotoneRealCircuit.eval
-        change C.evalWire y le_rfl (triToWire T.out) ≤ triBVal T le_rfl T.out y
-        cases T.out with
-        | inl i => exact le_rfl
-        | inr j => exact (hbounds j).right y hy
+        cases h : T.out with
+        | inl _ => simp only [C, circuitOfTriangleDAG, MonotoneRealCircuit.eval, h, triToWire,
+            triBVal, MonotoneRealCircuit.evalWire_input, le_refl]
+        | inr j => simpa only [C, circuitOfTriangleDAG, MonotoneRealCircuit.eval, h, triToWire,
+            triBVal, evalWire_gate_eq_evalGate] using (hbounds j).right y hy
       linarith
     · exact ⟨zeroCircuit n S, fun _ _ y hy => absurd ⟨y, hy⟩ hV⟩
   · exact ⟨zeroCircuit n S, fun x hx _ _ => absurd ⟨x, hx⟩ hU⟩
@@ -654,25 +578,23 @@ private theorem evalGate_combineCircuit_left {n S₁ S₂ : ℕ}
     (op : ℝ → ℝ → ℝ) (hop : ∀ a₁ a₂ b₁ b₂, a₁ ≤ b₁ → a₂ ≤ b₂ → op a₁ a₂ ≤ op b₁ b₂)
     (x : Finset (Fin n)) (g : Fin S₁) :
     evalGate (combineCircuit C₁ C₂ op hop) x ⟨g.val, by omega⟩ = evalGate C₁ x g := by
-  have h : ∀ (k : ℕ) (hk : k < S₁),
-      evalGate (combineCircuit C₁ C₂ op hop) x ⟨k, by omega⟩ = evalGate C₁ x ⟨k, hk⟩ := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | _ k ih =>
-      intro hk
-      rw [evalGate_eq, evalGate_eq]
-      dsimp only [combineCircuit]
-      simp only [hk, ↓reduceDIte]
-      congr 1
-      funext j
-      cases C₁.gateIn ⟨k, hk⟩ j with
-      | const c => rfl
-      | input i => rfl
-      | gate prev =>
-        change evalGate (combineCircuit C₁ C₂ op hop) x ⟨prev.val, _⟩ =
-          evalGate C₁ x ⟨prev.val, _⟩
-        exact ih prev.val prev.isLt (lt_trans prev.isLt hk)
-  exact h g.val g.isLt
+  rcases g with ⟨k, hk⟩
+  induction k using Nat.strong_induction_on with
+  | _ k ih =>
+    rw [evalGate_eq, evalGate_eq]
+    have hfn : (combineCircuit C₁ C₂ op hop).gateFn ⟨k, by omega⟩ = C₁.gateFn ⟨k, hk⟩ := by
+      simp only [combineCircuit, hk, ↓reduceDIte]
+    have hin : ∀ j, (combineCircuit C₁ C₂ op hop).gateIn ⟨k, by omega⟩ j = C₁.gateIn ⟨k, hk⟩ j :=
+      fun _ => by simp only [combineCircuit, hk, ↓reduceDIte]
+    rw [hfn]
+    congr 1
+    funext j
+    rw [hin j]
+    cases C₁.gateIn ⟨k, hk⟩ j with
+    | const _ | input _ => rfl
+    | gate prev =>
+      simp only [evalWire_gate_eq_evalGate]
+      exact ih prev.val prev.isLt (lt_trans prev.isLt hk)
 
 private theorem evalWire_shiftWire {n S₁ S₂ k target : ℕ}
     (C₁ : MonotoneRealCircuit 2 n S₁) (C₂ : MonotoneRealCircuit 2 n S₂)
@@ -684,8 +606,7 @@ private theorem evalWire_shiftWire {n S₁ S₂ k target : ℕ}
     (w : Wire n k) :
     (combineCircuit C₁ C₂ op hop).evalWire x ht (shiftWire S₁ h w) = C₂.evalWire x hk w := by
   cases w with
-  | const c => rfl
-  | input i => rfl
+  | const _ | input _ => rfl
   | gate prev => exact hprev prev
 
 private theorem evalGate_combineCircuit_right {n S₁ S₂ : ℕ}
@@ -693,70 +614,58 @@ private theorem evalGate_combineCircuit_right {n S₁ S₂ : ℕ}
     (op : ℝ → ℝ → ℝ) (hop : ∀ a₁ a₂ b₁ b₂, a₁ ≤ b₁ → a₂ ≤ b₂ → op a₁ a₂ ≤ op b₁ b₂)
     (x : Finset (Fin n)) (g : Fin S₂) :
     evalGate (combineCircuit C₁ C₂ op hop) x ⟨S₁ + g.val, by omega⟩ = evalGate C₂ x g := by
-  have h : ∀ (k : ℕ) (hk : k < S₂),
-      evalGate (combineCircuit C₁ C₂ op hop) x ⟨S₁ + k, by omega⟩ = evalGate C₂ x ⟨k, hk⟩ := by
-    intro k
-    induction k using Nat.strong_induction_on with
-    | _ k ih =>
-      intro hk
-      rw [evalGate_eq, evalGate_eq]
-      have hnot1 : ¬ (S₁ + k < S₁) := by omega
-      have h2 : S₁ + k < S₁ + S₂ := by omega
-      have hfn : (combineCircuit C₁ C₂ op hop).gateFn ⟨S₁ + k, by omega⟩ =
-          C₂.gateFn ⟨S₁ + k - S₁, by omega⟩ := by
-        dsimp only [combineCircuit]; simp only [hnot1, h2, ↓reduceDIte]
-      have hin : ∀ j, (combineCircuit C₁ C₂ op hop).gateIn ⟨S₁ + k, by omega⟩ j =
-          shiftWire S₁ (by dsimp only; omega) (C₂.gateIn ⟨S₁ + k - S₁, by omega⟩ j) := by
-        intro j; dsimp only [combineCircuit]; simp only [hnot1, h2, ↓reduceDIte]
-      rw [hfn]
-      have hev : ∀ j, (combineCircuit C₁ C₂ op hop).evalWire x (Nat.le_of_lt (by omega))
-            ((combineCircuit C₁ C₂ op hop).gateIn ⟨S₁ + k, by omega⟩ j) =
-          C₂.evalWire x (Nat.le_of_lt (by omega : S₁ + k - S₁ < S₂))
-            (C₂.gateIn ⟨S₁ + k - S₁, by omega⟩ j) := by
-        intro j
-        rw [hin j]
-        exact evalWire_shiftWire C₁ C₂ op hop x (Nat.le_of_lt (by omega)) _ _
-          (fun prev => ih prev.val
-            (by have := prev.isLt; dsimp only at this; omega)
-            (by have := prev.isLt; dsimp only at this; omega))
-          (C₂.gateIn ⟨S₁ + k - S₁, by omega⟩ j)
-      simp_rw [hev]
-      have hfin : (⟨S₁ + k - S₁, by omega⟩ : Fin S₂) = ⟨k, hk⟩ :=
-        Fin.ext (Nat.add_sub_cancel_left S₁ k)
-      exact congrArg (fun idx : Fin S₂ =>
-        C₂.gateFn idx (fun j => C₂.evalWire x (Nat.le_of_lt idx.isLt) (C₂.gateIn idx j))) hfin
-  exact h g.val g.isLt
+  rcases g with ⟨k, hk⟩
+  induction k using Nat.strong_induction_on with
+  | _ k ih =>
+    rw [evalGate_eq, evalGate_eq]
+    have hnot1 : ¬ (S₁ + k < S₁) := by omega
+    have h2 : S₁ + k < S₁ + S₂ := by omega
+    have hfn : (combineCircuit C₁ C₂ op hop).gateFn ⟨S₁ + k, by omega⟩ =
+        C₂.gateFn ⟨S₁ + k - S₁, by omega⟩ := by
+      simp only [combineCircuit, hnot1, h2, ↓reduceDIte]
+    have hin : ∀ j, (combineCircuit C₁ C₂ op hop).gateIn ⟨S₁ + k, by omega⟩ j =
+        shiftWire S₁ (by dsimp only; omega) (C₂.gateIn ⟨S₁ + k - S₁, by omega⟩ j) :=
+      fun _ => by simp only [combineCircuit, hnot1, h2, ↓reduceDIte]
+    rw [hfn]
+    have hev : ∀ j, (combineCircuit C₁ C₂ op hop).evalWire x (Nat.le_of_lt (by omega))
+          ((combineCircuit C₁ C₂ op hop).gateIn ⟨S₁ + k, by omega⟩ j) =
+        C₂.evalWire x (Nat.le_of_lt (by omega : S₁ + k - S₁ < S₂))
+          (C₂.gateIn ⟨S₁ + k - S₁, by omega⟩ j) := fun j => by
+      rw [hin j]
+      exact evalWire_shiftWire C₁ C₂ op hop x (Nat.le_of_lt (by omega : S₁ + k - S₁ < S₂)) _ _
+        (fun prev => ih prev.val (by have := prev.isLt; omega) (by have := prev.isLt; omega))
+        (C₂.gateIn ⟨S₁ + k - S₁, by omega⟩ j)
+    simp_rw [hev]
+    exact congrArg (fun idx : Fin S₂ =>
+      C₂.gateFn idx (fun j => C₂.evalWire x (Nat.le_of_lt idx.isLt) (C₂.gateIn idx j)))
+      (Fin.ext (Nat.add_sub_cancel_left S₁ k))
 
 private theorem eval_combineCircuit {n S₁ S₂ : ℕ}
     (C₁ : MonotoneRealCircuit 2 n S₁) (C₂ : MonotoneRealCircuit 2 n S₂)
     (op : ℝ → ℝ → ℝ) (hop : ∀ a₁ a₂ b₁ b₂, a₁ ≤ b₁ → a₂ ≤ b₂ → op a₁ a₂ ≤ op b₁ b₂)
     (x : Finset (Fin n)) :
     (combineCircuit C₁ C₂ op hop).eval x = op (C₁.eval x) (C₂.eval x) := by
-  change evalGate (combineCircuit C₁ C₂ op hop) x ⟨S₁ + S₂, by omega⟩ = op (C₁.eval x) (C₂.eval x)
+  let M := combineCircuit C₁ C₂ op hop
+  change evalGate M x ⟨S₁ + S₂, by omega⟩ = op (C₁.eval x) (C₂.eval x)
   rw [evalGate_eq]
   have hnot1 : ¬ (S₁ + S₂ < S₁) := by omega
   have hnot2 : ¬ (S₁ + S₂ < S₁ + S₂) := lt_irrefl _
-  have hfn : (combineCircuit C₁ C₂ op hop).gateFn ⟨S₁ + S₂, by omega⟩ =
-      fun v => op (v 0) (v 1) := by
-    dsimp only [combineCircuit]; simp only [hnot1, hnot2, ↓reduceDIte]
-  have hin0 : (combineCircuit C₁ C₂ op hop).gateIn ⟨S₁ + S₂, by omega⟩ 0 =
-      liftWire (by dsimp only; omega) C₁.out := by
-    dsimp only [combineCircuit]; simp only [hnot1, hnot2, ↓reduceDIte, ↓reduceIte]
-  have hin1 : (combineCircuit C₁ C₂ op hop).gateIn ⟨S₁ + S₂, by omega⟩ 1 =
-      shiftWire S₁ (by dsimp only; omega) C₂.out := by
-    dsimp only [combineCircuit]
-    simp only [hnot1, hnot2, ↓reduceDIte, Fin.one_eq_zero_iff, Nat.reduceEqDiff, ↓reduceIte]
+  have hfn : M.gateFn ⟨S₁ + S₂, by omega⟩ = fun v => op (v 0) (v 1) := by
+    simp only [M, combineCircuit, hnot1, hnot2, ↓reduceDIte]
+  have hin0 : M.gateIn ⟨S₁ + S₂, by omega⟩ 0 = liftWire (by dsimp only; omega) C₁.out := by
+    simp only [M, combineCircuit, hnot1, hnot2, ↓reduceDIte, ↓reduceIte]
+  have hin1 : M.gateIn ⟨S₁ + S₂, by omega⟩ 1 = shiftWire S₁ (by dsimp only; omega) C₂.out := by
+    simp only [M, combineCircuit, hnot1, hnot2, ↓reduceDIte, Fin.one_eq_zero_iff,
+      Nat.reduceEqDiff, ↓reduceIte]
   rw [hfn]
   dsimp only
   rw [hin0, hin1]
   congr 1
-  · unfold MonotoneRealCircuit.eval
+  · rw [MonotoneRealCircuit.eval]
     cases C₁.out with
-    | const c => rfl
-    | input i => rfl
+    | const _ | input _ => rfl
     | gate prev => exact evalGate_combineCircuit_left C₁ C₂ op hop x prev
-  · unfold MonotoneRealCircuit.eval
-    exact evalWire_shiftWire C₁ C₂ op hop x le_rfl _ _
+  · exact evalWire_shiftWire C₁ C₂ op hop x le_rfl _ _
       (fun prev => evalGate_combineCircuit_right C₁ C₂ op hop x prev) C₂.out
 
 private theorem exists_conjCircuit {n : ℕ} (s : Finset (Fin n)) (hs : s.Nonempty) :
@@ -764,15 +673,14 @@ private theorem exists_conjCircuit {n : ℕ} (s : Finset (Fin n)) (hs : s.Nonemp
       ∀ x : Finset (Fin n), C.eval x = if s ⊆ x then 1 else 0 := by
   refine Finset.Nonempty.cons_induction ?_ ?_ hs
   · intro i
-    refine ⟨0, inputCircuit i, fun x => ?_⟩
-    simp only [inputCircuit, MonotoneRealCircuit.eval, MonotoneRealCircuit.evalWire,
-      Finset.singleton_subset_iff]
-  · intro a t ha ht ih
-    obtain ⟨S, C, hC⟩ := ih
+    exact ⟨0, inputCircuit i, fun x => by
+      simp only [inputCircuit, MonotoneRealCircuit.eval, MonotoneRealCircuit.evalWire_input,
+        Finset.singleton_subset_iff]⟩
+  · intro a t ha ht ⟨S, C, hC⟩
     refine ⟨0 + S + 1, combineCircuit (inputCircuit a) C min
       (fun _ _ _ _ h1 h2 => min_le_min h1 h2), fun x => ?_⟩
     rw [eval_combineCircuit, hC]
-    simp only [inputCircuit, MonotoneRealCircuit.eval, MonotoneRealCircuit.evalWire,
+    simp only [inputCircuit, MonotoneRealCircuit.eval, MonotoneRealCircuit.evalWire_input,
       Finset.cons_eq_insert, Finset.insert_subset_iff]
     by_cases hax : a ∈ x <;> by_cases htx : t ⊆ x <;> simp [hax, htx]
 
@@ -783,39 +691,28 @@ private theorem exists_dnfCircuit {n : ℕ} (U : Finset (Finset (Fin n))) (hU : 
   refine Finset.Nonempty.cons_induction ?_ ?_ hU hne
   · intro u hne'
     obtain ⟨S, C, hC⟩ := exists_conjCircuit u (hne' u (Finset.mem_singleton_self u))
-    refine ⟨S, C, fun x => ?_⟩
-    rw [hC]
-    simp only [Finset.mem_singleton, exists_eq_left]
+    exact ⟨S, C, fun x => by simp only [hC, Finset.mem_singleton, exists_eq_left]⟩
   · intro u U' hu hU' ih hne'
     obtain ⟨S₁, C₁, hC₁⟩ := exists_conjCircuit u (hne' u (Finset.mem_cons_self u U'))
     obtain ⟨S₂, C₂, hC₂⟩ := ih (fun w hw => hne' w (Finset.mem_cons_of_mem hw))
     refine ⟨S₁ + S₂ + 1, combineCircuit C₁ C₂ max
       (fun _ _ _ _ h1 h2 => max_le_max h1 h2), fun x => ?_⟩
     rw [eval_combineCircuit, hC₁, hC₂]
-    by_cases hux : u ⊆ x <;> by_cases hU'x : ∃ w ∈ U', w ⊆ x
-    · simp [hux, hU'x]
-    · simp [hux, hU'x]
-    · simp [hux, hU'x]
-    · simp [hux, hU'x]
+    by_cases hux : u ⊆ x <;> by_cases hU'x : ∃ w ∈ U', w ⊆ x <;> simp [hux, hU'x]
 
 private theorem exists_separating_circuit_of_sep {n : ℕ} {U V : Finset (Finset (Fin n))}
     (hsep : ∀ x ∈ U, ∀ y ∈ V, ¬ x ⊆ y) :
     ∃ S : ℕ, ∃ C : MonotoneRealCircuit 2 n S, Separates C U V := by
   by_cases hU : U.Nonempty
   · by_cases hV : V.Nonempty
-    · have hne : ∀ u ∈ U, u.Nonempty := by
-        intro u hu
+    · have hne : ∀ u ∈ U, u.Nonempty := fun u hu => by
         obtain ⟨y, hy⟩ := hV
-        by_contra hempty
-        rw [Finset.not_nonempty_iff_eq_empty] at hempty
-        exact hsep u hu y hy (hempty ▸ Finset.empty_subset y)
+        exact Finset.ne_empty_iff_nonempty.mp fun h => hsep u hu y hy (h ▸ Finset.empty_subset y)
       obtain ⟨S, C, hC⟩ := exists_dnfCircuit U hU hne
       refine ⟨S, C, fun x hx y hy => ?_⟩
       rw [hC y, hC x]
-      have hx_yes : ∃ u ∈ U, u ⊆ x := ⟨x, hx, Finset.Subset.refl x⟩
-      have hy_no : ¬ ∃ u ∈ U, u ⊆ y := by
-        rintro ⟨u, hu, huy⟩
-        exact hsep u hu y hy huy
+      have hx_yes : ∃ u ∈ U, u ⊆ x := ⟨x, hx, Finset.Subset.rfl⟩
+      have hy_no : ¬ ∃ u ∈ U, u ⊆ y := fun ⟨u, hu, huy⟩ => hsep u hu y hy huy
       simp only [hx_yes, hy_no, ↓reduceIte, zero_lt_one]
     · exact ⟨0, zeroCircuit n 0, fun _ _ y hy => absurd ⟨y, hy⟩ hV⟩
   · exact ⟨0, zeroCircuit n 0, fun x hx _ _ => absurd ⟨x, hx⟩ hU⟩
@@ -900,10 +797,7 @@ theorem eval_circuitOfMonRealDAG {N : ℕ}
         exact (D.evalWire_const _ t c hg).symm
       | var e v₀ v₁ hle =>
         rw [D.evalWire_var _ t e v₀ v₁ hle hg]
-        dsimp only [MonotoneRealCircuit.evalWire]
-        by_cases he : e ∈ x
-        · simp only [he, ↓reduceIte, le_rfl, decide_true]
-        · simp only [he, ↓reduceIte, not_le.mpr zero_lt_one, decide_false, Bool.false_eq_true]
+        by_cases he : e ∈ x <;> simp [he, not_le.mpr zero_lt_one]
       | unary i f hm =>
         rw [D.evalWire_unary _ t i f hm hg]
         exact congrArg f

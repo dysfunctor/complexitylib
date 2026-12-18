@@ -124,6 +124,54 @@ private theorem mul_list_sum_mul {ι τ υ : Type*} (L : List ι)
   | nil => simp
   | cons b L ih => simp [Matrix.mul_add, Matrix.add_mul, ih]
 
+/-- Helper for block-diagonal realizations: on each block `b ∈ parts`, `s I - A_b` intertwines
+with `s I - A` via `sel b` and has right inverse `sel b * M⁻¹ * (sel b)ᵀ` (hence is invertible). -/
+private theorem block_intertwine (S : LTISystem σ m p) {parts : List (List σ)}
+    (hcount : ∀ i, parts.flatten.count i = 1)
+    (hblock : ∀ b ∈ parts, ∀ i ∈ b, ∀ j, S.A i j ≠ 0 → j ∈ b) {s : ℂ}
+    (hs : IsUnit (s • (1 : Matrix σ σ ℂ) - S.A.map (algebraMap ℝ ℂ)))
+    {b : List σ} (hb : b ∈ parts) :
+    let M := s • (1 : Matrix σ σ ℂ) - S.A.map (algebraMap ℝ ℂ)
+    let Mb := s • (1 : Matrix (Fin b.length) (Fin b.length) ℂ) -
+      (S.restrict b).A.map (algebraMap ℝ ℂ)
+    Mb * sel b = sel b * M ∧ Mb * (sel b * M⁻¹ * (sel b)ᵀ) = 1 := by
+  intro M Mb
+  obtain ⟨hnodup, hdisj⟩ :=
+    List.nodup_flatten.1 (List.nodup_iff_count_le_one.2 fun i => (hcount i).le)
+  have hiff : ∀ i j, S.A i j ≠ 0 → (i ∈ b ↔ j ∈ b) := by
+    intro i j hij
+    refine ⟨fun hi => hblock b hb i hi j hij, fun hj => ?_⟩
+    obtain ⟨b', hb', hi'⟩ := List.mem_flatten.1 (List.count_pos_iff.1 (by rw [hcount i]; omega))
+    by_cases e : b = b'
+    · exact e ▸ hi'
+    · exact absurd (hblock b' hb' i hi' j hij) (hdisj.forall hb hb' e hj)
+  have hcomm : M * ((sel b)ᵀ * sel b) = (sel b)ᵀ * sel b * M := by
+    rw [transpose_sel_mul_sel]
+    ext i j
+    rw [mul_diagonal, diagonal_mul, (hnodup b hb).count, (hnodup b hb).count]
+    by_cases hij : i = j
+    · subst hij; ring
+    · by_cases hA : S.A i j = 0
+      · simp [M, hij, hA]
+      · have := hiff i j hA
+        by_cases hi : i ∈ b
+        · simp [hi, this.1 hi]
+        · simp [hi, mt this.2 hi]
+  have hMinv : M * M⁻¹ = 1 := mul_nonsing_inv M ((isUnit_iff_isUnit_det M).1 hs)
+  have hinj := List.nodup_iff_injective_get.1 (hnodup b hb)
+  have hMb : Mb = sel b * M * (sel b)ᵀ := by
+    rw [mul_sel_transpose, sel_mul, submatrix_submatrix]
+    ext k l
+    have hinj' : ∀ k l : Fin b.length, b[(k : ℕ)] = b[(l : ℕ)] ↔ k = l :=
+      fun k l => hinj.eq_iff
+    simp [Mb, M, restrict, Matrix.one_apply, hinj']
+  have hint : Mb * sel b = sel b * M := by
+    rw [hMb, Matrix.mul_assoc (sel b * M), Matrix.mul_assoc (sel b) M, hcomm,
+      ← Matrix.mul_assoc, ← Matrix.mul_assoc, sel_mul_sel_transpose (hnodup b hb), Matrix.one_mul]
+  refine ⟨hint, ?_⟩
+  rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, hint, Matrix.mul_assoc (sel b), hMinv,
+    Matrix.mul_one, sel_mul_sel_transpose (hnodup b hb)]
+
 /-- **The transfer function of a block-diagonal realization is the sum of those of its blocks.**
 If every state occurs exactly once in `parts` and every nonzero entry `A i j` with `i` in a part
 has `j` in the same part, then at every `s` where `s I - A` is invertible,
@@ -136,30 +184,6 @@ theorem transferFunction_eq_sum_restrict (S : LTISystem σ m p) {parts : List (L
     S.transferFunction s = S.D.map (algebraMap ℝ ℂ) +
       (parts.map fun b => (S.restrict b).transferFunction s).sum := by
   set M := s • (1 : Matrix σ σ ℂ) - S.A.map (algebraMap ℝ ℂ) with hM
-  obtain ⟨hnodup, hdisj⟩ :=
-    List.nodup_flatten.1 (List.nodup_iff_count_le_one.2 fun i => (hcount i).le)
-  -- Within the partition, the block condition is symmetric.
-  have hiff : ∀ b ∈ parts, ∀ i j, S.A i j ≠ 0 → (i ∈ b ↔ j ∈ b) := by
-    intro b hb i j hij
-    refine ⟨fun hi => hblock b hb i hi j hij, fun hj => ?_⟩
-    obtain ⟨b', hb', hi'⟩ := List.mem_flatten.1 (List.count_pos_iff.1 (by rw [hcount i]; omega))
-    by_cases e : b = b'
-    · exact e ▸ hi'
-    · exact absurd (hblock b' hb' i hi' j hij) (hdisj.forall hb hb' e hj)
-  -- The projection onto the states of a part commutes with `s I - A`.
-  have hcomm : ∀ b ∈ parts, M * ((sel b)ᵀ * sel b) = (sel b)ᵀ * sel b * M := by
-    intro b hb
-    rw [transpose_sel_mul_sel]
-    ext i j
-    rw [mul_diagonal, diagonal_mul, (hnodup b hb).count, (hnodup b hb).count]
-    by_cases hij : i = j
-    · subst hij; ring
-    · by_cases hA : S.A i j = 0
-      · simp [hM, hij, hA]
-      · have := hiff b hb i j hA
-        by_cases hi : i ∈ b
-        · simp [hi, this.1 hi]
-        · simp [hi, mt this.2 hi]
   have hMinv : M * M⁻¹ = 1 := mul_nonsing_inv M ((isUnit_iff_isUnit_det M).1 hs)
   -- Each block of `s I - A` is invertible, and the selection intertwines the inverses.
   have hkey : ∀ b ∈ parts, sel b * M⁻¹ =
@@ -168,19 +192,7 @@ theorem transferFunction_eq_sum_restrict (S : LTISystem σ m p) {parts : List (L
     intro b hb
     set Mb := s • (1 : Matrix (Fin b.length) (Fin b.length) ℂ) -
       (S.restrict b).A.map (algebraMap ℝ ℂ)
-    have hinj := List.nodup_iff_injective_get.1 (hnodup b hb)
-    have hMb : Mb = sel b * M * (sel b)ᵀ := by
-      rw [mul_sel_transpose, sel_mul, submatrix_submatrix]
-      ext k l
-      have hinj' : ∀ k l : Fin b.length, b[(k : ℕ)] = b[(l : ℕ)] ↔ k = l :=
-        fun k l => hinj.eq_iff
-      simp [Mb, hM, restrict, Matrix.one_apply, hinj']
-    have hint : Mb * sel b = sel b * M := by
-      rw [hMb, Matrix.mul_assoc (sel b * M), Matrix.mul_assoc (sel b) M, hcomm b hb,
-        ← Matrix.mul_assoc, ← Matrix.mul_assoc, sel_mul_sel_transpose (hnodup b hb), Matrix.one_mul]
-    have hright : Mb * (sel b * M⁻¹ * (sel b)ᵀ) = 1 := by
-      rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, hint, Matrix.mul_assoc (sel b), hMinv,
-        Matrix.mul_one, sel_mul_sel_transpose (hnodup b hb)]
+    obtain ⟨hint, hright⟩ := block_intertwine S hcount hblock hs hb
     have hleft : Mb⁻¹ * Mb = 1 := nonsing_inv_mul Mb (isUnit_det_of_right_inverse hright)
     calc sel b * M⁻¹ = Mb⁻¹ * Mb * sel b * M⁻¹ := by rw [hleft, Matrix.one_mul]
       _ = Mb⁻¹ * sel b := by
@@ -313,5 +325,28 @@ theorem transferFunction_eq_sum_groups (G : RatLTI n m p) {groups : List (BlockG
   simp only at hk hA hB hC hD ⊢
   subst hk hA hB hC hD
   rfl
+
+/-- **Invertibility of a group's model.** If `groupCheck` accepts and `s I - A` is invertible,
+then `s I - A_g` is invertible for every nonempty group `g ∈ groups`. -/
+theorem isUnit_model_of_groupCheck (G : RatLTI n m p) {groups : List (BlockGroup n m p)}
+    (h : G.groupCheck groups = true) {s : ℂ}
+    (hs : IsUnit (s • (1 : Matrix (Fin n) (Fin n) ℂ) - G.toSystem.A.map (algebraMap ℝ ℂ)))
+    {g : BlockGroup n m p} (hg : g ∈ groups) (hne : g.parts ≠ []) :
+    IsUnit (s • (1 : Matrix (Fin g.k) (Fin g.k) ℂ) - g.model.toSystem.A.map (algebraMap ℝ ℂ)) := by
+  simp only [groupCheck, Bool.and_eq_true] at h
+  obtain ⟨b, hb⟩ := List.exists_mem_of_ne_nil g.parts hne
+  obtain ⟨hcount, hblock⟩ := of_blockCheck h.1
+  have hunit : IsUnit (s • (1 : Matrix (Fin b.length) (Fin b.length) ℂ) -
+      (G.toSystem.restrict b).A.map (algebraMap ℝ ℂ)) :=
+    (isUnit_iff_isUnit_det _).2
+      (isUnit_det_of_right_inverse
+        (G.toSystem.block_intertwine hcount hblock hs (List.mem_flatMap.2 ⟨g, hg, hb⟩)).2)
+  rw [← toSystem_restrict] at hunit
+  simp only [List.all_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨hk, hA⟩, -⟩, -⟩, -⟩ := h.2 g hg b hb
+  obtain ⟨k, ⟨A, B, C, D⟩, parts⟩ := g
+  simp only at hk hA ⊢
+  subst hk
+  simpa only [toSystem, hA] using hunit
 
 end Cslib.LinearAlgebra.RatLTI

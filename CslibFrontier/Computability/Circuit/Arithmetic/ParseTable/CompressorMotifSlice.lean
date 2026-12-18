@@ -7,13 +7,14 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifInput
+public import CslibFrontier.Foundations.Data.BitString.TapeField
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+public import CslibFrontier.Computability.WordRAM.Defs
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
 # Binary encoded fields for private compressor jobs
@@ -25,20 +26,9 @@ private machine charges their actual values when making scan cursors.
 
 public section
 
-namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
+namespace Cslib.BitString.TapeField
 
 open Turing.MultiTapeTM Cslib.WordRAM
-
-/-- The serialized metadata for one padded physical field. -/
-structure RawCut where
-  /-- Select the private guess tape, or the exterior tape when false. -/
-  hidden : Bool
-  /-- Number of preceding bits on the selected tape. -/
-  start : ℕ
-  /-- Number of literal bits to read. -/
-  length : ℕ
-  /-- Number of zero bits after the literal bits. -/
-  padding : ℕ
 
 /-- Each numeric field of the source descriptor is binary framed. -/
 def RawCut.encoding : RawCut ↪ List Bool :=
@@ -62,49 +52,26 @@ theorem RawCut.encoding_length {w : ℕ} (c : RawCut)
   simp only [length_encProd, encBool_apply, List.length_singleton]
   omega
 
-/-- The runtime field record paired with the two unchanged literal tapes. -/
+end Cslib.BitString.TapeField
+
+namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
+
+open Cslib.BitString.TapeField Turing.MultiTapeTM
+
+/-- A raw field descriptor together with its two source tapes. -/
 abbrev CutInput := RawCut × (List Bool × List Bool)
+
+/-- Read the field from the paired input of a multitape computation. -/
+@[expose] def readCutInput (a : CutInput) : List Bool :=
+  readCut a.1 a.2.1 a.2.2
 
 /-- The field record is separate from both declared bit tapes. -/
 @[expose] def cutEncoding : CutInput ↪ List Bool :=
   encProd RawCut.encoding (encProd encBits encBits)
 
-/-- Expand the actual padded field, preserving the order in the selected bit word. -/
-@[expose] def readCut (a : CutInput) : List Bool :=
-  let ⟨cut, exterior, guess⟩ := a
-  let tape := if cut.hidden then guess else exterior
-  ((tape.drop cut.start).take cut.length) ++ List.replicate cut.padding false
-
 /-- Numeric cursor charges include decoding their binary descriptions. -/
 @[expose] def cutCost (a : CutInput) : ℕ :=
   (cutEncoding a).length + a.1.start + a.1.length + a.1.padding
-
-private theorem list_read_slice {extent n : ℕ} (s : Slice extent n) (tape : BitString extent) :
-    ((List.ofFn tape).drop s.start).take n = List.ofFn (s.read tape) := by
-  have hlen : ((List.ofFn tape).drop s.start).length ≥ n := by
-    have := s.endpoint
-    simp only [List.length_drop, List.length_ofFn]
-    omega
-  apply List.ext_getElem
-  · simp only [List.length_take, Nat.min_eq_left hlen, List.length_ofFn]
-  · intro i _ _
-    simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn, Slice.read]
-
-/-- Compile a verified field reference to its compact binary record. -/
-def FieldRef.rawCut {outside hidden size : ℕ} (f : FieldRef outside hidden size)
-    (padding : ℕ) : RawCut :=
-  match f with
-  | .exterior s => ⟨false, s.start, size, padding⟩
-  | .internal s => ⟨true, s.start, size, padding⟩
-
-/-- The physical cut reads the exact original field, then writes only the requested padding. -/
-theorem readCut_rawCut {outside hidden size : ℕ} (f : FieldRef outside hidden size)
-    (exterior : BitString outside) (guess : BitString hidden) (padding : ℕ) :
-    readCut (f.rawCut padding, (List.ofFn exterior, List.ofFn guess)) =
-      List.ofFn (FieldRef.read exterior guess f) ++ List.replicate padding false := by
-  cases f with
-  | exterior s => exact congrArg (· ++ List.replicate padding false) (list_read_slice s exterior)
-  | internal s => exact congrArg (· ++ List.replicate padding false) (list_read_slice s guess)
 
 private def zeroTransducer : Transducer Bool Unit where
   q₀ := ()
@@ -122,14 +89,14 @@ private theorem zeroTransducer_run (word : List Bool) :
     exact congrArg (false :: ·) ih
 
 /-- Emit unary many zero bits for the physical padding of a field. -/
-theorem zeroBits_inO : ComputableInO (fun n => List.replicate n false)
+theorem zeroBits_inO : ComputableInOWithOutput (fun n => List.replicate n false)
     encUnary encBits id id := by
   have run : ComputableInTimeAndSpace (fun n => List.replicate n false) encUnary encBits
       (fun n => 4 * (encUnary n).length + 8) (fun _ => 0) :=
     zeroTransducer.computableInTimeAndSpace fun n => by
       change List.replicate n false = zeroTransducer.run () (List.replicate n true)
       rw [zeroTransducer_run, List.length_replicate]
-  refine ComputableInO.of_bounds run 8 (fun n => ?_) (fun n => by omega) (fun n => ?_)
+  refine ComputableInOWithOutput.of_bounds run 8 (fun n => ?_) (fun n => by omega) (fun n => ?_)
   · simp only [encUnary_apply, List.length_replicate, id_eq]
     omega
   · simp only [encBits_apply, List.length_replicate, id_eq]
@@ -153,22 +120,22 @@ private theorem cut_decodeSize (a : CutInput) :
 
 /-- A fixed deterministic multitape computation reads one framed field in time and
 space linear in the descriptor, the available bytes and the actual numeric cursors. -/
-theorem readCut_inO : ComputableInO readCut cutEncoding encBits cutCost cutCost := by
+theorem readCut_inO : ComputableInOWithOutput readCutInput cutEncoding encBits cutCost cutCost := by
   let input := encProd rawEncoding tapesEncoding
-  let info := ComputableInO.fst rawEncoding tapesEncoding
-  let tapes := ComputableInO.snd rawEncoding tapesEncoding
+  let info := ComputableInOWithOutput.fst rawEncoding tapesEncoding
+  let tapes := ComputableInOWithOutput.snd rawEncoding tapesEncoding
   let choose := info.fst'
   let openBits := tapes.fst'
   let hiddenBits := tapes.snd'
-  let start := ComputableInO.natToUnary.comp info.snd'.fst'
-  let len := ComputableInO.natToUnary.comp info.snd'.snd'.fst'
-  let pad := ComputableInO.natToUnary.comp info.snd'.snd'.snd'
+  let start := ComputableInOWithOutput.natToUnary.comp info.snd'.fst'
+  let len := ComputableInOWithOutput.natToUnary.comp info.snd'.snd'.fst'
+  let pad := ComputableInOWithOutput.natToUnary.comp info.snd'.snd'.snd'
   let selected := choose.ite hiddenBits openBits
   let dropped := ComputableInDegree.bitsDrop.inO_one.comp (selected.prod start)
   let taken := ComputableInDegree.bitsTake.inO_one.comp (dropped.prod len)
   let zeros := zeroBits_inO.comp pad
   have h := (taken.bitsAppend' zeros).of_encIn_eq (encD := cutEncoding) rawInput (fun _ => rfl)
-  refine (h.of_enc_eq (g := readCut) (fun _ => rfl)).mono 100 (fun a => ?_) fun a => ?_
+  refine (h.of_enc_eq (g := readCutInput) (fun _ => rfl)).mono 100 (fun a => ?_) fun a => ?_
   all_goals
     have hParts : (encBool a.1.hidden).length + (encNat a.1.start).length +
         (encNat a.1.length).length + (encNat a.1.padding).length +
@@ -176,7 +143,7 @@ theorem readCut_inO : ComputableInO readCut cutEncoding encBits cutCost cutCost 
       rw [← cut_decodeSize]
       simp only [rawInput, length_encProd, encBits_apply]
       omega
-    dsimp only [Function.comp_apply, id_eq, readCut, rawInput] at *
+    dsimp only [Function.comp_apply, id_eq, readCutInput, readCut, rawInput] at *
     simp only [encUnary_apply, encBits_apply, length_encProd, List.length_replicate,
       List.length_drop] at *
     change _ ≤ 100 * ((cutEncoding a).length + a.1.start + a.1.length + a.1.padding + 1)
@@ -230,23 +197,23 @@ private theorem doubleBits_length (word : List Bool) :
 
 /-- Encode a literal bit as an ordinary binary-encoded natural word without
 changing order. The native routine uses a fixed finite-state alphabet conversion. -/
-theorem bitsToWords_inO : ComputableInO (List.map Bool.toNat) encBits (encList encNat)
+theorem bitsToWords_inO : ComputableInOWithOutput (List.map Bool.toNat) encBits (encList encNat)
     List.length List.length := by
-  have hd : ComputableInO doubleBits encBits encBits List.length List.length := by
+  have hd : ComputableInOWithOutput doubleBits encBits encBits List.length List.length := by
     have hm := doubleTransducer.computableInTimeAndSpace
       (encIn := encBits) (encOut := encBits) (f := doubleBits)
       (fun w => (double_run w).symm)
-    refine ComputableInO.of_bounds hm 8 (fun w => ?_) (fun _ => by omega) (fun w => ?_)
+    refine ComputableInOWithOutput.of_bounds hm 8 (fun w => ?_) (fun _ => by omega) (fun w => ?_)
     · simp only [encBits_apply]
       omega
     · simp only [encBits_apply, doubleBits_length]
       omega
-  have hs : ComputableInO (fieldWordTransducer.run false) encBits encBits
+  have hs : ComputableInOWithOutput (fieldWordTransducer.run false) encBits encBits
       List.length List.length := by
     have hm := fieldWordTransducer.computableInTimeAndSpace
       (encIn := encBits) (encOut := encBits) (f := fieldWordTransducer.run false)
       (fun _ => rfl)
-    refine ComputableInO.of_bounds hm 8 (fun w => ?_) (fun _ => by omega) (fun w => ?_)
+    refine ComputableInOWithOutput.of_bounds hm 8 (fun w => ?_) (fun _ => by omega) (fun w => ?_)
     · simp only [encBits_apply]
       omega
     · simp only [encBits_apply]
@@ -265,19 +232,20 @@ theorem bitsToWords_inO : ComputableInO (List.map Bool.toNat) encBits (encList e
   all_goals simp only [doubleBits_length]; omega
 
 /-- The slice loader directly emits ordinary framed words for the private RAM. -/
-theorem readWordCut_inO : ComputableInO (fun a => (readCut a).map Bool.toNat)
+theorem readWordCut_inO : ComputableInOWithOutput (fun a => (readCutInput a).map Bool.toNat)
     cutEncoding (encList encNat) cutCost cutCost := by
   refine (bitsToWords_inO.comp readCut_inO).mono 2 (fun a => ?_) fun a => ?_
   all_goals
     have hTake := Nat.min_le_left a.1.length
       (((if a.1.hidden then a.2.2 else a.2.1).drop a.1.start).length)
-    simp only [readCut, List.length_append, List.length_take, List.length_replicate, cutCost]
+    simp only [readCutInput, readCut, List.length_append, List.length_take, List.length_replicate,
+      cutCost]
     omega
 
 /-- Expand a binary scratch count into framed zero words, charging the actual count. -/
-theorem zeroWords_inO : ComputableInO (fun n => List.replicate n 0)
+theorem zeroWords_inO : ComputableInOWithOutput (fun n => List.replicate n 0)
     encNat (encList encNat) id id := by
-  have h := ((bitsToWords_inO.comp zeroBits_inO).comp ComputableInO.natToUnary).of_enc_eq
+  have h := ((bitsToWords_inO.comp zeroBits_inO).comp ComputableInOWithOutput.natToUnary).of_enc_eq
     (encC := encList encNat) (g := fun n => List.replicate n 0)
     (fun n => by simp [List.map_replicate])
   refine h.mono 3 (fun n => ?_) fun n => ?_

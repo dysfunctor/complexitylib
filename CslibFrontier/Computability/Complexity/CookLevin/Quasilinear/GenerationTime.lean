@@ -292,13 +292,14 @@ variable {α β γ : Type} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool
 
 /-- `f` is computable within time and space `O(T log ^ d T)` for some `d`. -/
 private def Quasi (T : α → ℕ) (f : α → β) (encIn : α ↪ List Bool) (encOut : β ↪ List Bool) : Prop :=
-  ∃ d, ComputableInO f encIn encOut (fun a => T a * Nat.log 2 (T a) ^ d)
+  ∃ d, ComputableInOWithOutput f encIn encOut (fun a => T a * Nat.log 2 (T a) ^ d)
     fun a => T a * Nat.log 2 (T a) ^ d
 
 private theorem one_le_log (hT : ∀ a, 2 ≤ T a) (a : α) : 1 ≤ Nat.log 2 (T a) :=
   Nat.log_pos one_lt_two (hT a)
 
-private theorem Quasi.of_le {f : α → β} {U V : α → ℕ} (h : ComputableInO f encIn encMid U V)
+private theorem Quasi.of_le {f : α → β} {U V : α → ℕ}
+    (h : ComputableInOWithOutput f encIn encMid U V)
     (C d : ℕ) (hU : ∀ a, U a ≤ C * (T a * Nat.log 2 (T a) ^ d))
     (hV : ∀ a, V a ≤ C * (T a * Nat.log 2 (T a) ^ d)) : Quasi T f encIn encMid :=
   ⟨d, h.mono C (fun a => (hU a).trans (Nat.mul_le_mul_left _ (Nat.le_succ _)))
@@ -307,7 +308,7 @@ private theorem Quasi.of_le {f : α → β} {U V : α → ℕ} (h : ComputableIn
 /-- A time bound alone gives a quasi-linear bound: a machine uses no more workspace, and writes no
 longer a value, than its time allows. -/
 private theorem Quasi.of_time {f : α → β} {S : α → ℕ} {d : ℕ}
-    (h : ComputableInO f encIn encMid (fun a => T a * Nat.log 2 (T a) ^ d) S) :
+    (h : ComputableInOWithOutput f encIn encMid (fun a => T a * Nat.log 2 (T a) ^ d) S) :
     Quasi T f encIn encMid := by
   obtain ⟨c, h, -⟩ := h
   obtain ⟨k, hk⟩ := h.exists_space_linear
@@ -334,7 +335,7 @@ private theorem Quasi.prod (hT : ∀ a, 2 ≤ T a) {f : α → β} {g : α → �
 
 /-- A map within linear time and space keeps a quasi-linear bound. -/
 private theorem Quasi.comp_linear {f : α → β} {g : β → γ} (hf : Quasi T f encIn encMid)
-    (hg : ComputableInO g encMid encOut (fun b => (encMid b).length)
+    (hg : ComputableInOWithOutput g encMid encOut (fun b => (encMid b).length)
       fun b => (encMid b).length) : Quasi T (fun a => g (f a)) encIn encOut := by
   obtain ⟨d, hf⟩ := hf
   exact ⟨d, hg.comp_linear hf⟩
@@ -342,7 +343,7 @@ private theorem Quasi.comp_linear {f : α → β} {g : β → γ} (hf : Quasi T 
 /-- A map within time and space `U` keeps a quasi-linear bound, if `U` is quasi-linear on the
 values of `f`. -/
 private theorem Quasi.comp (hT : ∀ a, 2 ≤ T a) {f : α → β} {g : β → γ} {U : β → ℕ}
-    (hf : Quasi T f encIn encMid) (hg : ComputableInO g encMid encOut U U) (C e : ℕ)
+    (hf : Quasi T f encIn encMid) (hg : ComputableInOWithOutput g encMid encOut U U) (C e : ℕ)
     (hU : ∀ a, U (f a) ≤ C * (T a * Nat.log 2 (T a) ^ e)) :
     Quasi T (fun a => g (f a)) encIn encOut := by
   obtain ⟨d, hf⟩ := hf
@@ -372,9 +373,9 @@ private theorem Quasi.replicate (hT : ∀ a, 2 ≤ T a) {σ : Type} {encS : σ �
     (C e : ℕ) (hm : ∀ a, m a ≤ C * (T a * Nat.log 2 (T a) ^ e)) :
     Quasi T (fun a => (s a, List.replicate (m a) true)) encIn
       (encProd encS (encList encBool)) := by
-  have hs : Quasi T s encIn encS := h.comp_linear (ComputableInO.fst encS encNat)
-  have hm' : Quasi T m encIn encNat := h.comp_linear (ComputableInO.snd encS encNat)
-  have hu : Quasi T m encIn encUnary := hm'.comp hT ComputableInO.natToUnary C e hm
+  have hs : Quasi T s encIn encS := h.comp_linear (ComputableInOWithOutput.fst encS encNat)
+  have hm' : Quasi T m encIn encNat := h.comp_linear (ComputableInOWithOutput.snd encS encNat)
+  have hu : Quasi T m encIn encUnary := hm'.comp hT ComputableInOWithOutput.natToUnary C e hm
   have hbits : Quasi T (fun a => List.replicate (m a) true) encIn encBits := by
     obtain ⟨d, hu⟩ := hu
     exact ⟨d, hu.of_enc_eq fun _ => rfl⟩
@@ -397,12 +398,12 @@ private theorem Quasi.of_stretch (hT : ∀ a, 2 ≤ T a) {F : (ℕ × ℕ) × Op
       encCNF := by
   obtain ⟨c, d, hs⟩ := exists_computableInTimeAndSpace_stretch hF hw hsym
   have hst : Quasi T (fun a => StretchInput.mk ⟨κ a, i a⟩ (y a)) encIn encStretchInput :=
-    h.comp_linear (ComputableInO.of_eq
+    h.comp_linear (ComputableInOWithOutput.of_eq
       (encIn := encProd (encProd encUnary encNat) (encList encBool))
       (encMid := encStretchInput)
       (f := fun ((κ, i), y) => StretchInput.mk ⟨κ, i⟩ y)
       fun ((_, _), _) => rfl)
-  refine hst.comp hT (ComputableInO.of_bounds hs c
+  refine hst.comp hT (ComputableInOWithOutput.of_bounds hs c
     (fun _ => Nat.mul_le_mul_left _ (Nat.le_succ _))
     (fun _ => Nat.mul_le_mul_left _ (Nat.le_succ _))
     fun p => (hs.length_le p).trans (Nat.mul_le_mul_left _ (Nat.le_succ _)))
@@ -438,7 +439,7 @@ private theorem size_scale_le (a : α) : (scale enc t a).size ≤ 2 * Nat.log 2 
   omega
 
 private theorem quasi_enc : Quasi (scale enc t) (fun a => enc a) enc encBits := by
-  refine .of_le (ComputableInO.of_eq (encIn := enc) (encMid := encBits) fun _ => rfl) 1 0
+  refine .of_le (ComputableInOWithOutput.of_eq (encIn := enc) (encMid := encBits) fun _ => rfl) 1 0
     (fun a => ?_) fun a => ?_
   all_goals simp only [scale, pow_zero]; omega
 
@@ -447,7 +448,7 @@ private theorem quasi_numbers
     Quasi (scale enc t) (numbers enc t) enc (encProd encNat encNat) := by
   have hT := two_le_scale enc t
   have hn : Quasi (scale enc t) (fun a => (enc a).length) enc encNat := by
-    refine (quasi_enc enc t).comp hT ComputableInO.lengthNat 1 0 fun a => ?_
+    refine (quasi_enc enc t).comp hT ComputableInOWithOutput.lengthNat 1 0 fun a => ?_
     simp only [scale, pow_zero]
     omega
   exact ht.prod hT hn
@@ -581,7 +582,8 @@ private theorem quasi_formula (k S : ℕ) (D : MachineData) (K c : ℕ)
   obtain ⟨dA, hA⟩ := hA
   obtain ⟨dB, hB⟩ := hB
   obtain ⟨dC, hC⟩ := hC
-  refine .of_le ((ComputableInO.listAppend' (ComputableInO.listAppend' hA hB) hC).of_enc_eq
+  refine .of_le
+    ((ComputableInOWithOutput.listAppend' (ComputableInOWithOutput.listAppend' hA hB) hC).of_enc_eq
     (g := fun a => (Layout.mk k S (timeBits K (numbers enc t a))).formula D ((enc a)[·]?))
     (encC := encCNF) fun a => ?_) 3 (max dA (max dB dC)) (fun a => ?_) fun a => ?_
   · exact congrArg _ (formula_eq_stretch _ D (hQL a))
@@ -602,11 +604,11 @@ instance whose encoding has length `n` within time `O(T log ^ e T)`. Then `H` re
 have clauses of three literals, `O(T log³ T)` clauses and variables. -/
 public theorem exists_cnf_quasilinear_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
     {H : Set α} (hH : H ∈ Complexity.NTIME enc t) {e : ℕ} {S : α → ℕ}
-    (ht : ComputableInO (fun a => t (enc a).length) enc encNat
+    (ht : ComputableInOWithOutput (fun a => t (enc a).length) enc encNat
       (fun a => (t (enc a).length + (enc a).length + 2) *
         Nat.log 2 (t (enc a).length + (enc a).length + 2) ^ e) S) :
     ∃ (c d : ℕ) (f : α → CNF ℕ),
-      ComputableInO f enc encCNF
+      ComputableInOWithOutput f enc encCNF
         (fun a => (t (enc a).length + (enc a).length + 2) *
           Nat.log 2 (t (enc a).length + (enc a).length + 2) ^ d)
         (fun a => (t (enc a).length + (enc a).length + 2) *
@@ -638,19 +640,20 @@ and variables. -/
 public theorem exists_cnf_quasilinear_of_mem_NTIME_id {α : Type} {enc : α ↪ List Bool}
     {H : Set α} (hH : H ∈ Complexity.NTIME enc fun n => n) :
     ∃ (c d : ℕ) (f : α → CNF ℕ),
-      ComputableInO f enc encCNF
+      ComputableInOWithOutput f enc encCNF
         (fun a => ((enc a).length + 2) * Nat.log 2 ((enc a).length + 2) ^ d)
         (fun a => ((enc a).length + 2) * Nat.log 2 ((enc a).length + 2) ^ d) ∧
       ∀ a : α,
         let n := (enc a).length + 2
         (a ∈ H ↔ f a ∈ ThreeSAT) ∧ (f a).length ≤ c * n * Nat.log 2 n ^ 3 ∧
           (∀ d ∈ f a, ∀ l ∈ d, l.1 < c * n * Nat.log 2 n ^ 3) ∧ ∀ d ∈ f a, d.length = 3 := by
-  have henc : ComputableInO (fun a => enc a) enc encBits (fun a => (enc a).length)
-      fun a => (enc a).length := ComputableInO.of_eq fun _ => rfl
-  have ht : ComputableInO (fun a => (enc a).length) enc encNat
+  have henc : ComputableInOWithOutput (fun a => enc a) enc encBits (fun a => (enc a).length)
+      fun a => (enc a).length := ComputableInOWithOutput.of_eq fun _ => rfl
+  have ht : ComputableInOWithOutput (fun a => (enc a).length) enc encNat
       (fun a => ((enc a).length + (enc a).length + 2) *
         Nat.log 2 ((enc a).length + (enc a).length + 2) ^ 0) _ :=
-    (ComputableInO.lengthNat.comp henc).mono_time 2 fun a => by simp only [pow_zero]; omega
+    (ComputableInOWithOutput.lengthNat.comp henc).mono_time 2 fun a =>
+      by simp only [pow_zero]; omega
   obtain ⟨c, d, f, hf, h⟩ := exists_cnf_quasilinear_of_mem_NTIME (t := fun n => n) hH ht
   -- `log (2 n + 2) ≤ 2 log (n + 2)`
   have key (n e : ℕ) : (n + n + 2) * Nat.log 2 (n + n + 2) ^ e ≤

@@ -9,13 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.MinimumSpanningForest
+public import CslibFrontier.Foundations.Data.Nat.PairIdx
 public import CslibFrontier.Algorithms.Lean.Query.Sort.LEQuery.KeyOracle
 public import Mathlib.Data.Fintype.Perm
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Bitwise
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # Binary MSF Decision Trees, Bitmask Encodings, and Optimal Depth
@@ -298,21 +296,8 @@ theorem maskOfFinset_lt {e : ℕ} (S : Finset (Fin e)) : maskOfFinset S < 2 ^ e 
 
 /-! ## Pair Indexing and Canonical Enumeration of Unordered Pairs -/
 
-/-- Index `b * (b - 1) / 2 + a` of unordered pair `{a, b}` with `a < b`. -/
-@[expose] def pairIdx (a b : ℕ) : ℕ :=
-  b * (b - 1) / 2 + a
-
-theorem pairIdx_lt_choose_two {a b r : ℕ} (hab : a < b) (hb : b < r) :
-    pairIdx a b < r.choose 2 := by
-  have hmon : (b + 1).choose 2 ≤ r.choose 2 := Nat.choose_le_choose 2 hb
-  have hsucc : (b + 1).choose 2 = b.choose 2 + b := by
-    rw [Nat.choose_succ_succ, Nat.choose_one_right, add_comm]
-  dsimp only [pairIdx]
-  rw [hsucc, Nat.choose_two_right] at hmon
-  omega
-
 /-- Canonical ordered list of all `(a, b) : Fin r × Fin r` with `a.val < b.val`, ordered by
-`pairIdx a.val b.val`. -/
+`Nat.pairIdx a.val b.val`. -/
 @[expose] def allPairs (r : ℕ) : List (Fin r × Fin r) :=
   (List.finRange r).flatMap fun b => (List.finRange b.val).map fun a => (⟨a.val, by omega⟩, b)
 
@@ -335,8 +320,8 @@ theorem length_allPairs (r : ℕ) : (allPairs r).length = r.choose 2 := by
   simpa [allPairs, List.length_flatMap] using allPairs_prefix_sum r r le_rfl
 
 theorem getElem_allPairs_pairIdx {r : ℕ} {a b : Fin r} (hab : a.val < b.val) :
-    (allPairs r)[pairIdx a.val b.val]'(by
-      rw [length_allPairs]; exact pairIdx_lt_choose_two hab b.isLt) = (a, b) := by
+    (allPairs r)[Nat.pairIdx a.val b.val]'(by
+      rw [length_allPairs]; exact Nat.pairIdx_lt_choose_two hab b.isLt) = (a, b) := by
   let rowFn : Fin r → List (Fin r × Fin r) := fun b =>
     (List.finRange b.val).map fun a => (⟨a.val, by omega⟩, b)
   have hb_lt : b.val < (List.finRange r).length := by simp
@@ -355,7 +340,7 @@ theorem getElem_allPairs_pairIdx {r : ℕ} {a b : Fin r} (hab : a.val < b.val) :
   have hpre_len : (((List.finRange r).take b.val).flatMap rowFn).length =
       b.val * (b.val - 1) / 2 := by
     rw [List.length_flatMap, allPairs_prefix_sum r b.val b.isLt.le, Nat.choose_two_right]
-  have hidx : pairIdx a.val b.val =
+  have hidx : Nat.pairIdx a.val b.val =
       (((List.finRange r).take b.val).flatMap rowFn).length + a.val :=
     (congrArg (· + a.val) hpre_len).symm
   rw [List.getElem_of_eq hflat, List.getElem_append_right (by omega),
@@ -386,14 +371,14 @@ theorem nodup_allPairs (r : ℕ) : (allPairs r).Nodup := by
     (by simpa [List.getElem_finRange] using congrArg (fun p : Fin r × Fin r => p.2.val) heq)
 
 theorem pairIdx_getElem_allPairs {r k : ℕ} (hk : k < (allPairs r).length) :
-    pairIdx ((allPairs r)[k]).1.val ((allPairs r)[k]).2.val = k := by
+    Nat.pairIdx ((allPairs r)[k]).1.val ((allPairs r)[k]).2.val = k := by
   let p := (allPairs r)[k]
   have hp : p.1.val < p.2.val := allPairs_lt (List.getElem_mem hk)
-  have hlt : pairIdx p.1.val p.2.val < (allPairs r).length := by
+  have hlt : Nat.pairIdx p.1.val p.2.val < (allPairs r).length := by
     rw [length_allPairs]
-    exact pairIdx_lt_choose_two hp p.2.isLt
-  have heq : (allPairs r)[pairIdx p.1.val p.2.val]'hlt = p := getElem_allPairs_pairIdx hp
-  exact ((nodup_allPairs r).getElem_inj_iff (i := pairIdx p.1.val p.2.val) (j := k)).mp heq
+    exact Nat.pairIdx_lt_choose_two hp p.2.isLt
+  have heq : (allPairs r)[Nat.pairIdx p.1.val p.2.val]'hlt = p := getElem_allPairs_pairIdx hp
+  exact ((nodup_allPairs r).getElem_inj_iff (i := Nat.pairIdx p.1.val p.2.val) (j := k)).mp heq
 
 /-! ## Canonical Bitmask Simple Graphs -/
 
@@ -579,14 +564,14 @@ theorem length_maskEdgePairs (r mask : ℕ) :
 
 theorem mem_maskEdgePairs_iff {r mask : ℕ} {p : Fin r × Fin r} :
     p ∈ maskEdgePairs r mask ↔
-      p.1.val < p.2.val ∧ mask.testBit (pairIdx p.1.val p.2.val) = true := by
+      p.1.val < p.2.val ∧ mask.testBit (Nat.pairIdx p.1.val p.2.val) = true := by
   rw [maskEdgePairs_eq_filterMaskAux]
   have hspec := filterMaskAux_bij mask (allPairs r) (nodup_allPairs r) 0
   refine ⟨fun hp => ?_, fun ⟨hlt, htb⟩ => ?_⟩
   · obtain ⟨j, hj, rfl, htb⟩ := hspec.1 p hp
     exact ⟨allPairs_lt (List.getElem_mem hj), by simpa [pairIdx_getElem_allPairs hj] using htb⟩
-  · have hj : pairIdx p.1.val p.2.val < (allPairs r).length :=
-      (length_allPairs r).symm ▸ pairIdx_lt_choose_two hlt p.2.isLt
+  · have hj : Nat.pairIdx p.1.val p.2.val < (allPairs r).length :=
+      (length_allPairs r).symm ▸ Nat.pairIdx_lt_choose_two hlt p.2.isLt
     simpa [getElem_allPairs_pairIdx hlt] using hspec.2 _ hj (by simpa using htb)
 
 theorem maskEdgePairs_cast {r₁ r₂ mask : ℕ} (hrr : r₁ ≤ r₂)
@@ -605,7 +590,7 @@ theorem maskEdgePairs_cast {r₁ r₂ mask : ℕ} (hrr : r₁ ≤ r₂)
     · have hk_lt : k < (allPairs r₁).length := by simpa [List.length_map] using hk2
       let p := (allPairs r₁)[k]'hk_lt
       have hplt : p.1.val < p.2.val := allPairs_lt (List.getElem_mem hk_lt)
-      have hpidx : pairIdx p.1.val p.2.val = k := pairIdx_getElem_allPairs hk_lt
+      have hpidx : Nat.pairIdx p.1.val p.2.val = k := pairIdx_getElem_allPairs hk_lt
       rw [List.getElem_take, List.getElem_map]
       have hget₂ := getElem_allPairs_pairIdx (r := r₂)
         (a := Fin.castLE hrr p.1) (b := Fin.castLE hrr p.2) (by simpa using hplt)

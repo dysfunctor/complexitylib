@@ -826,6 +826,7 @@ theorem u2CubicPairBound_gaussian :
           (h - 2 * (M_clean.ncard : ℝ)) * straddleBound ρ₀ := by rw [← add_mul, hcount_id]
       linarith only [hmean_unm, hmean_edges, hcomb, h1, h2]
     unfold Multigraph.weightedMatchingCost
+    rw [Set.inter_eq_left.mpr hclean]
     have hlam_bc : lam * ({e | e ∈ M_clean ∧
         G.PairStraddlesBoth (edgeScore G q R ω) (grid i) e}.ncard : ℝ) ≤
         lam * (∑ e : E, P_meas.real (pairBothEvent G M_clean q R t0 e)) + c := by

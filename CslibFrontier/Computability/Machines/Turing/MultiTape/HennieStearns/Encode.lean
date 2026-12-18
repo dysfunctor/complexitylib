@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Defs
 public import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
 
 /-!

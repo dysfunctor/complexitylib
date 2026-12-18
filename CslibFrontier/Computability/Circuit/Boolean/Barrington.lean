@@ -15,7 +15,6 @@ public import Mathlib.Algebra.Group.Commutator
 public import Mathlib.GroupTheory.Perm.Basic
 public import Mathlib.GroupTheory.SpecificGroups.Alternating
 import Mathlib.Data.List.ProdSigma
-import Mathlib.Tactic.Ring
 
 /-!
 # Barrington's theorem

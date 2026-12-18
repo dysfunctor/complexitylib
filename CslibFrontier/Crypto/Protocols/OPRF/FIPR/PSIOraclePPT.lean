@@ -22,7 +22,6 @@ import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.List.OfFnGetD
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.RealizePPT
 
 /-!

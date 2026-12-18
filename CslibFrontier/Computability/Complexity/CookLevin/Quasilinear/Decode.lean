@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Meaning
 public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Sorted
 public import CslibFrontier.Foundations.Data.Nat.Div
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # The machine data of the quasilinear formula and decoding records

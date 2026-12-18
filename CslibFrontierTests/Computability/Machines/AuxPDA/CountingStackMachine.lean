@@ -79,13 +79,13 @@ example :
         (fun a => c * (Nat.log2 (encBits a).length + 1)) tNat := by
   let encS : Bool × Bool ↪ List Bool := encProd encBool encBool
   exact sampleMachine.exists_countingAuxPDA_logSpace (enc := encBits) (encS := encS)
-    (ComputableInSpace.budget_finite _ (ComputableInSpace.budget_id (.refl _)))
-    (ComputableInSpace.budget_finite _ (ComputableInSpace.budget_id (.refl _)))
-    (ComputableInSpace.budget_finite _ (ComputableInSpace.budget_id (.refl _)))
-    (ComputableInSpace.budget_finite _ (ComputableInSpace.budget_id (.refl _)))
-    (ComputableInSpace.budget_finite _ (ComputableInSpace.budget_id (.refl _)))
-    (ComputableInSpace.budget_finite _ (ComputableInSpace.budget_id (.refl _)))
-    (fun _ => (false, false)) (ComputableInSpace.budget_const (false, false))
+    (ComputableInSpaceWithOutput.budget_finite _ (ComputableInSpaceWithOutput.budget_id (.refl _)))
+    (ComputableInSpaceWithOutput.budget_finite _ (ComputableInSpaceWithOutput.budget_id (.refl _)))
+    (ComputableInSpaceWithOutput.budget_finite _ (ComputableInSpaceWithOutput.budget_id (.refl _)))
+    (ComputableInSpaceWithOutput.budget_finite _ (ComputableInSpaceWithOutput.budget_id (.refl _)))
+    (ComputableInSpaceWithOutput.budget_finite _ (ComputableInSpaceWithOutput.budget_id (.refl _)))
+    (ComputableInSpaceWithOutput.budget_finite _ (ComputableInSpaceWithOutput.budget_id (.refl _)))
+    (fun _ => (false, false)) (ComputableInSpaceWithOutput.budget_const (false, false))
     ⟨4, fun _ s _ _ => by
       have hlen : (encS s).length = 4 := by simp [encS]
       omega⟩

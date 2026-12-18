@@ -72,13 +72,13 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
   {K : Type} [Field K] (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
   (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
   (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) (O : step.ShrinkOrders v)
 
 local notation "wide" => WidthNetwork.width (step.inputNetwork N)
 local notation "outWide" => WidthNetwork.width (step.outputNumbering.network term.network)
-local notation "next" => cyclicTag (tagNumbers (tagBits (2 ^ j)))
+local notation "next" => cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))
 local notation "eval" => step.preparedTerm N term S grid
 local notation "fields" => step.shrinkFields N term S grid v O
 

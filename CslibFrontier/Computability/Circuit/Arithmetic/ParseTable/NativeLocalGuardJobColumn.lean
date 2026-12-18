@@ -39,6 +39,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
+open Turing.SignedReplay.PrivateBatch
 open Cslib.WordRAM Cslib.WordRAM.GuessFrame
 open Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.BinaryChoice
 open Cslib.WordRAM.RegisterTrace.Jobs Cslib.WordRAM.RegisterTrace.Jobs.SegmentIssuer
@@ -1082,7 +1083,7 @@ theorem localGuard_tail_sum
   -- Stage 1b: PackedWords for cA
   obtain ⟨drawA, stateA, hExecA, hDepthA, hLawA, hSpecA⟩ :=
     PackedWords.exec_width_at w digits tcfg.cABase (Kcard * J) (bankGuess rAdm rCartier) y0a
-      hDigW (hFit13.of_le (by decide)) hFitCAEnd
+      hDigW hFitCAEnd
       (by rw [hInitA, hDig, hKJ, hm0a])
   have hCardA : Fintype.card (Fin (Kcard * J) → BitString digits) = 2 ^ (digits * (Kcard * J)) := by
     simp [BitString, pow_mul]
@@ -1114,7 +1115,7 @@ theorem localGuard_tail_sum
   -- Stage 2b: PackedWords for cB
   obtain ⟨drawB, stateB, hExecB, hDepthB, hLawB, hSpecB⟩ :=
     PackedWords.exec_width_at w 1 tcfg.cBBase guardBits (bankGuess rAdm rCartier) y1a
-      h1W (hFit13.of_le (by decide)) hFitCBEnd
+      h1W hFitCBEnd
       (by rw [hInitB, hGB, hm1a])
   have hCardB : Fintype.card (Fin guardBits → BitString 1) = 2 ^ (1 * guardBits) := by
     simp [BitString]

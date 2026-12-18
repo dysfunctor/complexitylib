@@ -15,10 +15,6 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Rat.Defs
 public import Mathlib.LinearAlgebra.Matrix.Adjugate
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -332,11 +328,27 @@ private theorem mat_submatrix_eq (hT : T.IsValid A b) {s : ℕ} (cols : Fin s �
   ext i j
   simp [Matrix.mul_apply]
 
+private theorem signedAdjugate_mul (B : Matrix (Fin r) (Fin r) ℤ) :
+    (B.det.sign • B.adjugate) * B = (B.det.sign * B.det) • (1 : Matrix (Fin r) (Fin r) ℤ) := by
+  rw [Matrix.smul_mul, Matrix.adjugate_mul, smul_smul]
+
+private theorem eq_of_mul_right_of_det_ne_zero {B M N : Matrix (Fin r) (Fin r) ℤ}
+    (hB : B.det ≠ 0) (h : M * B = N * B) : M = N := by
+  have h1 : B.det • M = B.det • N := by
+    calc B.det • M = M * (B * B.adjugate) := by
+          rw [Matrix.mul_adjugate, Matrix.mul_smul, Matrix.mul_one]
+      _ = (M * B) * B.adjugate := (Matrix.mul_assoc ..).symm
+      _ = (N * B) * B.adjugate := by rw [h]
+      _ = N * (B * B.adjugate) := Matrix.mul_assoc ..
+      _ = B.det • N := by rw [Matrix.mul_adjugate, Matrix.mul_smul, Matrix.mul_one]
+  ext i j
+  exact mul_left_cancel₀ hB
+    (by simpa [Matrix.smul_apply, smul_eq_mul] using congrFun (congrFun h1 i) j)
+
 /-- The basic columns of `T.mat` form `T.detVal • 1`. -/
 theorem mat_submatrix_basis (hT : T.IsValid A b) :
     T.mat.submatrix id T.basis = T.detVal • (1 : Matrix (Fin r) (Fin r) ℤ) := by
-  rw [hT.mat_submatrix_eq T.basis, Matrix.smul_mul, Matrix.adjugate_mul, smul_smul,
-    ← hT.detVal_eq]
+  rw [hT.mat_submatrix_eq T.basis, signedAdjugate_mul, ← hT.detVal_eq]
 
 /-- Each basic column `T.basis j` equals `T.detVal` in row `j` and `0` elsewhere. -/
 theorem mat_basis_apply (hT : T.IsValid A b) (i j : Fin r) :
@@ -394,27 +406,15 @@ theorem of_basis_comp_perm {T₁ T₂ : IntegerTableau r ι} (h₁ : T₁.IsVali
     rcases Int.units_eq_one_or (Equiv.Perm.sign π) with h | h <;> simp [h]
   have hC₂ : C₂ = C₁.submatrix π id := by
     have hC₁B₁ : C₁ * B₁ = T₁.detVal • (1 : Matrix (Fin r) (Fin r) ℤ) := by
-      calc C₁ * B₁ = B₁.det.sign • (B₁.adjugate * B₁) := Matrix.smul_mul ..
-        _ = B₁.det.sign • (B₁.det • 1) := by rw [Matrix.adjugate_mul]
-        _ = T₁.detVal • 1 := by rw [smul_smul, ← h₁.detVal_eq]
+      rw [signedAdjugate_mul, ← h₁.detVal_eq]
     have hmul : (C₁.submatrix π id) * B₂ = T₁.detVal • (1 : Matrix (Fin r) (Fin r) ℤ) := by
       ext i j
       have h1 := congrFun (congrFun hC₁B₁ (π i)) (π j)
       simpa [Matrix.mul_apply, B₁, B₂, hb, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul,
         π.injective.eq_iff] using h1
     have hmul₂ : C₂ * B₂ = T₁.detVal • (1 : Matrix (Fin r) (Fin r) ℤ) := by
-      calc C₂ * B₂ = B₂.det.sign • (B₂.adjugate * B₂) := Matrix.smul_mul ..
-        _ = B₂.det.sign • (B₂.det • 1) := by rw [Matrix.adjugate_mul]
-        _ = T₂.detVal • 1 := by rw [smul_smul, ← h₂.detVal_eq]
-        _ = T₁.detVal • 1 := by rw [hdetVal]
-    have hright : (C₂ * B₂) * B₂.adjugate = ((C₁.submatrix π id) * B₂) * B₂.adjugate := by
-      rw [hmul₂, hmul]
-    rw [Matrix.mul_assoc, Matrix.mul_assoc, Matrix.mul_adjugate, Matrix.mul_smul,
-      Matrix.mul_smul, Matrix.mul_one, Matrix.mul_one] at hright
-    ext i j
-    have hij := congrFun (congrFun hright i) j
-    exact mul_left_cancel₀ h₂.det_basis_ne_zero
-      (by simpa [Matrix.smul_apply, smul_eq_mul] using hij)
+      rw [signedAdjugate_mul, ← h₂.detVal_eq, hdetVal]
+    exact eq_of_mul_right_of_det_ne_zero h₂.det_basis_ne_zero (hmul₂.trans hmul.symm)
   refine ⟨hdetVal, fun i j => ?_, fun i => ?_⟩
   · rw [h₂.mat_eq, h₁.mat_eq]
     change (C₂ * A) i j = (C₁ * A) (π i) j
@@ -480,15 +480,10 @@ private theorem pivotOp_mul_C_eq_detVal_smul (hT : T.IsValid A b) (pRow : Fin r)
   set p := T.mat pRow enter with hp_def
   set σ := B.det.sign with hσ_def
   have hσ_sq : σ * σ = 1 := int_sign_sq_of_ne_zero hT.det_basis_ne_zero
-  let D : Matrix (Fin r) (Fin r) ℤ := Matrix.diagonal fun _ => d
+  let D : Matrix (Fin r) (Fin r) ℤ := d • (1 : Matrix (Fin r) (Fin r) ℤ)
   let E : Matrix (Fin r) (Fin r) ℤ := D.updateCol pRow (fun i => T.mat i enter)
   have hCB : C * B = D := by
-    calc C * B = σ • (B.adjugate * B) := Matrix.smul_mul ..
-      _ = σ • (B.det • 1) := by rw [Matrix.adjugate_mul]
-      _ = d • 1 := by rw [smul_smul, ← hT.detVal_eq]
-      _ = D := by
-          ext i j
-          simp [D, Matrix.diagonal, Matrix.smul_apply, Matrix.one_apply]
+    rw [signedAdjugate_mul, ← hT.detVal_eq]
   have hCB' : C * B' = E := by
     ext i j
     rcases eq_or_ne j pRow with rfl | hj
@@ -501,49 +496,33 @@ private theorem pivotOp_mul_C_eq_detVal_smul (hT : T.IsValid A b) (pRow : Fin r)
       rw [h1, hCB]
       simp [E, hj]
   have hFE : pivotOp T pRow enter * E = (d * p) • (1 : Matrix (Fin r) (Fin r) ℤ) := by
+    have hD (a c : Fin r) : D a c = if a = c then d else 0 := by
+      dsimp only [D]
+      rw [Matrix.smul_apply, Matrix.one_apply, smul_eq_mul]
+      split_ifs <;> simp
     ext i j
     rw [pivotOp_mul_apply, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul]
     rcases eq_or_ne i pRow with rfl | hi
-    · rw [ite_eq_left rfl]
-      rcases eq_or_ne j i with rfl | hj
+    · rcases eq_or_ne j i with rfl | hj
       · simp [E, p, d]
-      · simp [E, D, Matrix.diagonal, hj, Ne.symm hj]
-    · rw [ite_eq_right hi]
-      rcases eq_or_ne j pRow with rfl | hj
-      · simp [E, hi, p]; ring
+      · simp [E, hD, hj, hj.symm]
+    · rcases eq_or_ne j pRow with rfl | hj
+      · simp [E, hi, p]
+        ring
       · rcases eq_or_ne j i with rfl | hji
-        · simp [E, D, Matrix.diagonal, hj, Ne.symm hi, p, d]
+        · simp [E, hD, hj, Ne.symm hi, p, d]
           ring
-        · simp [E, D, Matrix.diagonal, hj, Ne.symm hji, Ne.symm hj]
+        · simp [E, hD, hj, Ne.symm hji, Ne.symm hj]
   have hr : r - 1 + 1 = r := Nat.sub_add_cancel (Nat.lt_of_le_of_lt (Nat.zero_le _) pRow.isLt)
   have hdetE : E.det = d ^ (r - 1) * p := by
-    have hcr : E.det = Matrix.cramer D (fun i => T.mat i enter) pRow := by
-      rw [Matrix.cramer_apply]
-    rw [hcr, Matrix.cramer_eq_adjugate_mulVec]
-    have hadj : D.adjugate = d ^ (r - 1) • (1 : Matrix (Fin r) (Fin r) ℤ) := by
-      have hmul : D.adjugate * D = (d ^ (r - 1) • (1 : Matrix (Fin r) (Fin r) ℤ)) * D := by
-        have hDdet : D.det = d ^ r := by simp [D]
-        rw [Matrix.adjugate_mul, hDdet, Matrix.smul_mul, Matrix.one_mul]
-        ext i j
-        simp only [D, Matrix.diagonal, Matrix.smul_apply, Matrix.one_apply, smul_eq_mul,
-          Matrix.of_apply]
-        rcases eq_or_ne i j with rfl | hij
-        · simp only [↓reduceIte, mul_one]
-          rw [← pow_succ, hr]
-        · simp [hij]
-      ext i j
-      have hij := congrFun (congrFun hmul i) j
-      have hmulD (M : Matrix (Fin r) (Fin r) ℤ) : (M * D) i j = M i j * d := by
-        rw [Matrix.mul_apply, Finset.sum_eq_single j]
-        · simp [D]
-        · intro k _ hk; simp [D, hk]
-        · intro h; exact (h (Finset.mem_univ _)).elim
-      rw [hmulD, hmulD] at hij
-      exact mul_right_cancel₀ hT.detVal_pos.ne' hij
-    rw [hadj, Matrix.smul_mulVec, Matrix.one_mulVec, Pi.smul_apply, smul_eq_mul]
+    rw [show E.det = Matrix.cramer D (fun i => T.mat i enter) pRow from
+        (Matrix.cramer_apply ..).symm,
+      Matrix.cramer_eq_adjugate_mulVec, Matrix.adjugate_smul, Matrix.adjugate_one,
+      Fintype.card_fin, Matrix.smul_mulVec, Matrix.one_mulVec, Pi.smul_apply, smul_eq_mul]
   have hdetC : C.det = σ * d ^ (r - 1) := by
     have hdetCB := congrArg Matrix.det hCB
-    rw [Matrix.det_mul, show D.det = d ^ r by simp [D]] at hdetCB
+    rw [Matrix.det_mul, show D.det = d ^ r by
+      rw [Matrix.det_smul, Matrix.det_one, mul_one, Fintype.card_fin]] at hdetCB
     have hBdet : B.det = σ * d := by
       calc B.det = (σ * σ) * B.det := by rw [hσ_sq, one_mul]
         _ = σ * d := by rw [mul_assoc, ← hT.detVal_eq]
@@ -573,28 +552,24 @@ private theorem pivotOp_mul_C_eq_detVal_smul (hT : T.IsValid A b) (pRow : Fin r)
     · have hσ : σ = 1 := Int.sign_eq_one_of_pos hpos
       rw [hσ, one_mul, Int.sign_eq_one_of_pos hp]
   refine ⟨hB'_ne, hsign_eq, hsign_eq.symm ▸ hσB', ?_⟩
-  have hleft : (pivotOp T pRow enter * C) * B' = (d • C') * B' := by
-    rw [Matrix.mul_assoc, hCB', hFE, Matrix.smul_mul]
-    calc (d * p) • (1 : Matrix (Fin r) (Fin r) ℤ)
-        = d • (p • 1) := by rw [smul_smul]
-      _ = d • ((B'.det.sign * B'.det) • 1) := by rw [hsign_eq, hσB']
-      _ = d • (B'.det.sign • (B'.det • 1)) := by rw [← smul_smul]
-      _ = d • (B'.det.sign • (B'.adjugate * B')) := by rw [Matrix.adjugate_mul]
-      _ = d • (C' * B') := by rw [Matrix.smul_mul]
-  have hright : B'.det • (pivotOp T pRow enter * C) = B'.det • (d • C') := by
-    calc B'.det • (pivotOp T pRow enter * C)
-        = (pivotOp T pRow enter * C) * (B'.det • (1 : Matrix (Fin r) (Fin r) ℤ)) := by
-            rw [Matrix.mul_smul (pivotOp T pRow enter * C), Matrix.mul_one]
-      _ = (pivotOp T pRow enter * C) * (B' * B'.adjugate) := by rw [Matrix.mul_adjugate]
-      _ = ((pivotOp T pRow enter * C) * B') * B'.adjugate := by rw [← Matrix.mul_assoc]
-      _ = ((d • C') * B') * B'.adjugate := by rw [hleft]
-      _ = (d • C') * (B' * B'.adjugate) := by rw [Matrix.mul_assoc]
-      _ = (d • C') * (B'.det • (1 : Matrix (Fin r) (Fin r) ℤ)) := by rw [Matrix.mul_adjugate]
-      _ = B'.det • (d • C') := by rw [Matrix.mul_smul (d • C'), Matrix.mul_one]
-  ext i j
-  have hij := congrFun (congrFun hright i) j
-  simp only [Matrix.smul_apply, smul_eq_mul] at hij
-  exact mul_left_cancel₀ hB'_ne hij
+  refine eq_of_mul_right_of_det_ne_zero hB'_ne ?_
+  rw [Matrix.mul_assoc, hCB', hFE, Matrix.smul_mul, signedAdjugate_mul, smul_smul, hsign_eq, hσB']
+
+private theorem pivotOp_mul_mat (hT : T.IsValid A b) (pRow : Fin r) (enter : ι)
+    (hp : 0 < T.mat pRow enter) :
+    pivotOp T pRow enter * T.mat =
+      T.detVal • (((A.submatrix id (Function.update T.basis pRow enter)).det.sign •
+        (A.submatrix id (Function.update T.basis pRow enter)).adjugate) * A) := by
+  rw [hT.mat_eq, ← Matrix.mul_assoc, (pivotOp_mul_C_eq_detVal_smul hT pRow enter hp).2.2.2,
+    Matrix.smul_mul]
+
+private theorem pivotOp_mulVec_rhs (hT : T.IsValid A b) (pRow : Fin r) (enter : ι)
+    (hp : 0 < T.mat pRow enter) :
+    pivotOp T pRow enter *ᵥ T.rhs =
+      T.detVal • (((A.submatrix id (Function.update T.basis pRow enter)).det.sign •
+        (A.submatrix id (Function.update T.basis pRow enter)).adjugate) *ᵥ b) := by
+  rw [hT.rhs_eq, Matrix.mulVec_mulVec, (pivotOp_mul_C_eq_detVal_smul hT pRow enter hp).2.2.2,
+    Matrix.smul_mulVec]
 
 /-- **Exact integer divisibility of tableau pivot numerators** ([vonStengel2007], Section 3.5,
 pp. 64–65, Exercise 3.8): for every non-pivot row `i ≠ pRow` and column `j`, the previous
@@ -602,61 +577,43 @@ determinant `T.detVal` divides `T.mat pRow enter * T.mat i j - T.mat i enter * T
 theorem detVal_dvd_pivotMat (hT : T.IsValid A b) {pRow i : Fin r} (hi : i ≠ pRow) (enter j : ι)
     (hp : 0 < T.mat pRow enter) :
     T.detVal ∣ T.mat pRow enter * T.mat i j - T.mat i enter * T.mat pRow j := by
-  have hFC := (pivotOp_mul_C_eq_detVal_smul hT pRow enter hp).2.2.2
-  let B' := A.submatrix id (Function.update T.basis pRow enter)
-  let C' := B'.det.sign • B'.adjugate
-  have hmat : pivotOp T pRow enter * T.mat = T.detVal • (C' * A) := by
-    rw [hT.mat_eq, ← Matrix.mul_assoc, hFC, Matrix.smul_mul]
-  have hij := congrFun (congrFun hmat i) j
+  have hij := congrFun (congrFun (pivotOp_mul_mat hT pRow enter hp) i) j
   rw [pivotOp_mul_apply, ite_eq_right hi, Matrix.smul_apply, smul_eq_mul] at hij
-  exact ⟨(C' * A) i j, hij⟩
+  exact ⟨_, hij⟩
 
 /-- **Exact integer divisibility of right-hand side pivot numerators** ([vonStengel2007],
 Section 3.5, Exercise 3.8). -/
 theorem detVal_dvd_pivotRhs (hT : T.IsValid A b) {pRow i : Fin r} (hi : i ≠ pRow) (enter : ι)
     (hp : 0 < T.mat pRow enter) :
     T.detVal ∣ T.mat pRow enter * T.rhs i - T.mat i enter * T.rhs pRow := by
-  have hFC := (pivotOp_mul_C_eq_detVal_smul hT pRow enter hp).2.2.2
-  let B' := A.submatrix id (Function.update T.basis pRow enter)
-  let C' := B'.det.sign • B'.adjugate
-  have hrhs : pivotOp T pRow enter *ᵥ T.rhs = T.detVal • (C' *ᵥ b) := by
-    rw [hT.rhs_eq, Matrix.mulVec_mulVec, hFC, Matrix.smul_mulVec]
-  have hi_eq := congrFun hrhs i
+  have hi_eq := congrFun (pivotOp_mulVec_rhs hT pRow enter hp) i
   rw [pivotOp_mulVec_apply, ite_eq_right hi, Pi.smul_apply, smul_eq_mul] at hi_eq
-  exact ⟨(C' *ᵥ b) i, hi_eq⟩
+  exact ⟨_, hi_eq⟩
 
 /-- **Integer pivoting preserves validity** ([vonStengel2007], Section 3.5, eq. (3.17)):
 pivoting on a positive pivot element `T.mat pRow enter > 0` yields a valid tableau for `(A, b)`. -/
 theorem pivot (hT : T.IsValid A b) (pRow : Fin r) (enter : ι) (hp : 0 < T.mat pRow enter) :
     (T.pivot pRow enter).IsValid A b := by
-  obtain ⟨hB'_ne, -, hsignB', hFC⟩ := pivotOp_mul_C_eq_detVal_smul hT pRow enter hp
-  let B' := A.submatrix id (Function.update T.basis pRow enter)
-  let C' := B'.det.sign • B'.adjugate
-  have hmat : pivotOp T pRow enter * T.mat = T.detVal • (C' * A) := by
-    rw [hT.mat_eq, ← Matrix.mul_assoc, hFC, Matrix.smul_mul]
-  have hrhs : pivotOp T pRow enter *ᵥ T.rhs = T.detVal • (C' *ᵥ b) := by
-    rw [hT.rhs_eq, Matrix.mulVec_mulVec, hFC, Matrix.smul_mulVec]
+  obtain ⟨hB'_ne, -, hsignB', -⟩ := pivotOp_mul_C_eq_detVal_smul hT pRow enter hp
+  have hmat := pivotOp_mul_mat hT pRow enter hp
+  have hrhs := pivotOp_mulVec_rhs hT pRow enter hp
   refine ⟨hp, hB'_ne, hsignB'.symm, ?_, ?_⟩
   · ext i j
     have hij := congrFun (congrFun hmat i) j
     rw [pivotOp_mul_apply, Matrix.smul_apply, smul_eq_mul] at hij
-    change (T.pivot pRow enter).mat i j = (C' * A) i j
     rcases eq_or_ne i pRow with rfl | hi
     · rw [ite_eq_left rfl] at hij
-      rw [pivot_mat_self]
-      exact mul_left_cancel₀ hT.detVal_pos.ne' hij
+      exact mul_left_cancel₀ hT.detVal_pos.ne' (by simpa [pivot_mat_self] using hij)
     · rw [ite_eq_right hi] at hij
-      rw [pivot_mat_of_ne T hi, hij, Int.mul_ediv_cancel_left _ hT.detVal_pos.ne']
+      rw [pivot_basis, pivot_mat_of_ne T hi, hij, Int.mul_ediv_cancel_left _ hT.detVal_pos.ne']
   · funext i
     have hi_eq := congrFun hrhs i
     rw [pivotOp_mulVec_apply, Pi.smul_apply, smul_eq_mul] at hi_eq
-    change (T.pivot pRow enter).rhs i = (C' *ᵥ b) i
     rcases eq_or_ne i pRow with rfl | hi
     · rw [ite_eq_left rfl] at hi_eq
-      rw [pivot_rhs_self]
-      exact mul_left_cancel₀ hT.detVal_pos.ne' hi_eq
+      exact mul_left_cancel₀ hT.detVal_pos.ne' (by simpa [pivot_rhs_self] using hi_eq)
     · rw [ite_eq_right hi] at hi_eq
-      rw [pivot_rhs_of_ne T hi, hi_eq, Int.mul_ediv_cancel_left _ hT.detVal_pos.ne']
+      rw [pivot_basis, pivot_rhs_of_ne T hi, hi_eq, Int.mul_ediv_cancel_left _ hT.detVal_pos.ne']
 
 /-- **Coefficient magnitude bound for integer tableau entries** ([vonStengel2007], Section 3.5,
 p. 65): if every entry of `A` has absolute value at most `H`, then every entry of `T.mat` has
@@ -713,15 +670,16 @@ theorem IsValid.basicSolRat_basis [DecidableEq ι] {A : Matrix (Fin r) ι ℤ} {
     T.basicSolRat (T.basis i) = (T.rhs i : ℚ) / (T.detVal : ℚ) := by
   rw [basicSolRat, hT.find_basis_eq_some i]
 
+private theorem find_basis_eq_none [DecidableEq ι] (T : IntegerTableau r ι) {j : ι}
+    (hj : j ∉ T.basisSet) :
+    ((List.finRange r).find? fun k => decide (T.basis k = j)) = none := by
+  rw [List.find?_eq_none]
+  intro k _ hk
+  exact hj (Finset.mem_image.2 ⟨k, Finset.mem_univ k, of_decide_eq_true hk⟩)
+
 theorem basicSolRat_of_notMem_basisSet [DecidableEq ι] (T : IntegerTableau r ι) {j : ι}
     (hj : j ∉ T.basisSet) : T.basicSolRat j = 0 := by
-  unfold basicSolRat
-  have hnone : ((List.finRange r).find? fun k => decide (T.basis k = j)) = none := by
-    rw [List.find?_eq_none]
-    intro k _ hk
-    simp only [decide_eq_true_eq] at hk
-    exact hj (Finset.mem_image.2 ⟨k, Finset.mem_univ k, hk⟩)
-  rw [hnone]
+  rw [basicSolRat, find_basis_eq_none T hj]
 
 /-- The rational basic solution of a valid tableau satisfies `A *ᵥ z = b` over `ℚ`. -/
 theorem IsValid.mulVec_basicSolRat [Fintype ι] [DecidableEq ι] {A : Matrix (Fin r) ι ℤ}
@@ -793,12 +751,7 @@ theorem IsValid.mulVec_rayRat_eq_zero [Fintype ι] [DecidableEq ι] {A : Matrix 
       rw [Matrix.map_apply, rayRat, ite_eq_right hne, hT.find_basis_eq_some k]
     · intro j _ hj
       simp only [Finset.mem_insert, not_or] at hj
-      have hnone : ((List.finRange r).find? fun k => decide (T.basis k = j)) = none := by
-        rw [List.find?_eq_none]
-        intro k _ hk
-        simp only [decide_eq_true_eq] at hk
-        exact hj.2 (Finset.mem_image.2 ⟨k, Finset.mem_univ k, hk⟩)
-      simp [rayRat, hj.1, hnone]
+      simp [rayRat, hj.1, find_basis_eq_none T hj.2]
   rw [hsum]
   have hd : (T.detVal : ℚ) ≠ 0 := Int.cast_ne_zero.2 hT.detVal_pos.ne'
   have hBi : ∑ k : Fin r, (A i (T.basis k) : ℚ) * (T.mat k enter : ℚ) =
@@ -940,7 +893,7 @@ theorem IsValid.lexRatio_ne_of_ne {A : Matrix (Fin r) ι ℤ} {b : Fin r → ℤ
   let C := T.mat.submatrix id slack
   have hCB : C * B = T.detVal • (1 : Matrix (Fin r) (Fin r) ℤ) := by
     rw [show C = B.det.sign • B.adjugate from hT.mat_submatrix_slack hslack,
-      Matrix.smul_mul, Matrix.adjugate_mul, smul_smul, ← hT.detVal_eq]
+      IsValid.signedAdjugate_mul, ← hT.detVal_eq]
   have hrow : ∀ k : Fin r, T.mat i₂ enter * C i₁ k = T.mat i₁ enter * C i₂ k := by
     intro k
     have hk := congrFun heq k.succ
@@ -976,100 +929,72 @@ among all rows with `0 < T.mat i enter`, or `none` if no positive pivot entry ex
       | some best => if T.lexRatioLt slack enter i best then some i else some best
     else acc) none
 
-private theorem foldl_lexMinRatio_spec {T : IntegerTableau r ι} {slack : Fin r → ι}
+private theorem lexMinRatioRow?_spec {T : IntegerTableau r ι} {slack : Fin r → ι}
     {A : Matrix (Fin r) ι ℤ} {b : Fin r → ℤ} (hT : T.IsValid A b)
-    (hslack : A.submatrix id slack = 1) (enter : ι) (l : List (Fin r)) (initAcc : Option (Fin r))
-    (hinit : match initAcc with
-      | none => True
-      | some r₀ => 0 < T.mat r₀ enter) :
-    match l.foldl (fun acc i =>
-        if 0 < T.mat i enter then
-          match acc with
-          | none => some i
-          | some best => if T.lexRatioLt slack enter i best then some i else some best
-        else acc) initAcc with
-    | none => initAcc = none ∧ ∀ i ∈ l, T.mat i enter ≤ 0
+    (hslack : A.submatrix id slack = 1) (enter : ι) :
+    match T.lexMinRatioRow? slack enter with
+    | none => ∀ i : Fin r, T.mat i enter ≤ 0
     | some pRow =>
       0 < T.mat pRow enter ∧
-        (∀ r₀, initAcc = some r₀ → pRow = r₀ ∨ T.lexRatioLt slack enter pRow r₀) ∧
-        ∀ i ∈ l, 0 < T.mat i enter → pRow = i ∨ T.lexRatioLt slack enter pRow i := by
-  induction l generalizing initAcc with
-  | nil =>
-    cases initAcc with
-    | none => exact ⟨rfl, fun _ h => (List.not_mem_nil h).elim⟩
-    | some r₀ =>
-      exact ⟨hinit, fun _ h => Or.inl (Option.some.inj h),
-        fun _ h => (List.not_mem_nil h).elim⟩
-  | cons a tl ih =>
-    simp only [List.foldl_cons]
+        ∀ i : Fin r, 0 < T.mat i enter → pRow = i ∨ T.lexRatioLt slack enter pRow i := by
+  let step (acc : Option (Fin r)) (i : Fin r) : Option (Fin r) :=
+    if 0 < T.mat i enter then
+      match acc with
+      | none => some i
+      | some best => if T.lexRatioLt slack enter i best then some i else some best
+    else acc
+  let Inv (S : Fin r → Prop) : Option (Fin r) → Prop
+    | none => ∀ i, S i → T.mat i enter ≤ 0
+    | some best =>
+      0 < T.mat best enter ∧
+        ∀ i, S i → 0 < T.mat i enter → best = i ∨ T.lexRatioLt slack enter best i
+  have hmono {S₁ S₂ : Fin r → Prop} (hsub : ∀ i, S₁ i → S₂ i) {acc} :
+      Inv S₂ acc → Inv S₁ acc := by
+    cases acc with
+    | none => exact fun h i hi => h i (hsub i hi)
+    | some b => exact fun ⟨hb, h⟩ => ⟨hb, fun i hi => h i (hsub i hi)⟩
+  have hstep {S : Fin r → Prop} {acc : Option (Fin r)} (a : Fin r) (hinv : Inv S acc) :
+      Inv (fun i => i = a ∨ S i) (step acc a) := by
     by_cases ha : 0 < T.mat a enter
-    · rw [ite_eq_left ha]
-      cases initAcc with
+    · simp only [step, ha, ↓reduceIte]
+      cases acc with
       | none =>
-        have hstep := ih (some a) ha
-        cases hres : tl.foldl _ (some a) with
-        | none =>
-          rw [hres] at hstep
-          exact absurd hstep.1 (by simp)
-        | some pRow =>
-          rw [hres] at hstep
-          refine ⟨hstep.1, fun _ h => by simp at h, fun i hi hpi => ?_⟩
-          rcases List.mem_cons.1 hi with rfl | htl
-          · exact hstep.2.1 i rfl
-          · exact hstep.2.2 i htl hpi
+        exact ⟨ha, fun i hi hpi => hi.elim (fun h => Or.inl h.symm)
+          fun hSi => absurd hpi (not_lt_of_ge (hinv i hSi))⟩
       | some best =>
-        by_cases hlt : T.lexRatioLt slack enter a best
-        · dsimp only
-          rw [ite_eq_left hlt]
-          have hstep := ih (some a) ha
-          cases hres : tl.foldl _ (some a) with
-          | none =>
-            rw [hres] at hstep
-            exact absurd hstep.1 (by simp)
-          | some pRow =>
-            rw [hres] at hstep
-            refine ⟨hstep.1, fun r₀ hr₀ => ?_, fun i hi hpi => ?_⟩
-            · obtain rfl : best = r₀ := Option.some.inj hr₀
-              rcases hstep.2.1 a rfl with rfl | hrow_a
-              · exact Or.inr hlt
-              · exact Or.inr (lexRatioLt_trans hstep.1 ha hinit hrow_a hlt)
-            · rcases List.mem_cons.1 hi with rfl | htl
-              · exact hstep.2.1 i rfl
-              · exact hstep.2.2 i htl hpi
-        · dsimp only
-          rw [ite_eq_right hlt]
-          have hstep := ih (some best) hinit
-          cases hres : tl.foldl _ (some best) with
-          | none =>
-            rw [hres] at hstep
-            exact absurd hstep.1 (by simp)
-          | some pRow =>
-            rw [hres] at hstep
-            refine ⟨hstep.1, hstep.2.1, fun i hi hpi => ?_⟩
-            rcases List.mem_cons.1 hi with rfl | htl
-            · rcases eq_or_ne best i with rfl | hab
-              · exact hstep.2.1 best rfl
-              · have hba : T.lexRatioLt slack enter best i :=
-                  (hT.lexRatioLt_or_gt hslack enter (Ne.symm hab) hinit).resolve_left hlt
-                rcases hstep.2.1 best rfl with rfl | hrow_b
-                · exact Or.inr hba
-                · exact Or.inr (lexRatioLt_trans hstep.1 hinit ha hrow_b hba)
-            · exact hstep.2.2 i htl hpi
-    · rw [ite_eq_right ha]
-      have hstep := ih initAcc hinit
-      cases hres : tl.foldl _ initAcc with
-      | none =>
-        rw [hres] at hstep
-        refine ⟨hstep.1, fun i hi => ?_⟩
-        rcases List.mem_cons.1 hi with rfl | htl
-        · exact le_of_not_gt ha
-        · exact hstep.2 i htl
-      | some pRow =>
-        rw [hres] at hstep
-        refine ⟨hstep.1, hstep.2.1, fun i hi hpi => ?_⟩
-        rcases List.mem_cons.1 hi with rfl | htl
-        · exact absurd hpi ha
-        · exact hstep.2.2 i htl hpi
+        dsimp only
+        split_ifs with hlt
+        · refine ⟨ha, fun i hi hpi => hi.elim (fun h => Or.inl h.symm) fun hSi => ?_⟩
+          exact (hinv.2 i hSi hpi).elim (fun h => Or.inr (h ▸ hlt))
+            fun hbi => Or.inr (lexRatioLt_trans ha hinv.1 hpi hlt hbi)
+        · refine ⟨hinv.1, fun i hi hpi => hi.elim (fun h => ?_) (fun hSi => hinv.2 i hSi hpi)⟩
+          subst h
+          exact (eq_or_ne best i).imp_right fun hne =>
+            (hT.lexRatioLt_or_gt hslack enter hne.symm hinv.1).resolve_left hlt
+    · simp only [step, ha, ↓reduceIte]
+      cases acc with
+      | none => exact fun i hi => hi.elim (fun h => h ▸ le_of_not_gt ha) (hinv i)
+      | some best =>
+        exact ⟨hinv.1, fun i hi hpi => hi.elim (fun h => absurd (h ▸ hpi) ha) (hinv.2 i · hpi)⟩
+  have hfold : ∀ (l : List (Fin r)) {acc : Option (Fin r)} {S : Fin r → Prop},
+      Inv S acc → Inv (fun i => i ∈ l ∨ S i) (l.foldl step acc) := by
+    intro l
+    induction l with
+    | nil => exact fun hinv => hmono (fun _ h => h.resolve_left List.not_mem_nil) hinv
+    | cons a tl ih =>
+      exact fun hinv => hmono (fun i hi => by
+        simp only [List.mem_cons] at hi
+        exact hi.elim (fun h => h.elim (fun ha => Or.inr (Or.inl ha)) Or.inl)
+          (fun hS => Or.inr (Or.inr hS))) (ih (hstep a hinv))
+  have hres := hfold (List.finRange r) (acc := none) (S := fun _ => False) (fun _ h => h.elim)
+  change Inv (fun i => i ∈ List.finRange r ∨ False) (T.lexMinRatioRow? slack enter) at hres
+  cases h : T.lexMinRatioRow? slack enter with
+  | none =>
+    rw [h] at hres
+    exact fun i => hres i (Or.inl (List.mem_finRange i))
+  | some pRow =>
+    rw [h] at hres
+    exact ⟨hres.1, fun i hpi => hres.2 i (Or.inl (List.mem_finRange i)) hpi⟩
 
 /-- Specification of `lexMinRatioRow?`: it returns `some pRow` iff `pRow` is the unique strict
 lexicographic minimum-ratio row among rows with positive pivot entry
@@ -1080,38 +1005,31 @@ theorem IsValid.lexMinRatioRow?_eq_some_iff {A : Matrix (Fin r) ι ℤ} {b : Fin
     T.lexMinRatioRow? slack enter = some pRow ↔
       0 < T.mat pRow enter ∧
         ∀ i : Fin r, i ≠ pRow → 0 < T.mat i enter → T.lexRatioLt slack enter pRow i := by
-  have hspec := foldl_lexMinRatio_spec hT hslack enter (List.finRange r) none trivial
-  unfold lexMinRatioRow?
-  cases hres : (List.finRange r).foldl _ none with
+  have hspec := lexMinRatioRow?_spec hT hslack enter
+  cases hres : T.lexMinRatioRow? slack enter with
   | none =>
     rw [hres] at hspec
-    constructor
-    · intro h; simp at h
-    · rintro ⟨hpos, -⟩
-      exact absurd hpos (not_lt_of_ge (hspec.2 pRow (List.mem_finRange pRow)))
+    exact ⟨fun h => by simp at h, fun ⟨hpos, _⟩ => absurd hpos (not_lt_of_ge (hspec pRow))⟩
   | some best =>
     rw [hres] at hspec
     constructor
     · intro heq
       obtain rfl : best = pRow := Option.some.inj heq
-      exact ⟨hspec.1, fun i hi hpi => (hspec.2.2 i (List.mem_finRange i) hpi).resolve_left hi.symm⟩
+      exact ⟨hspec.1, fun i hi hpi => (hspec.2 i hpi).resolve_left hi.symm⟩
     · rintro ⟨hpos, hmin⟩
       congr 1
       by_contra hne
-      have h1 := (hspec.2.2 pRow (List.mem_finRange pRow) hpos).resolve_left hne
-      have h2 := hmin best hne hspec.1
-      exact lexRatioLt_asymm h1 h2
+      exact lexRatioLt_asymm ((hspec.2 pRow hpos).resolve_left hne) (hmin best hne hspec.1)
 
 theorem IsValid.lexMinRatioRow?_eq_none_iff {A : Matrix (Fin r) ι ℤ} {b : Fin r → ℤ}
     {T : IntegerTableau r ι} {slack : Fin r → ι} (hT : T.IsValid A b)
     (hslack : A.submatrix id slack = 1) (enter : ι) :
     T.lexMinRatioRow? slack enter = none ↔ ∀ i : Fin r, T.mat i enter ≤ 0 := by
-  have hspec := foldl_lexMinRatio_spec hT hslack enter (List.finRange r) none trivial
-  unfold lexMinRatioRow?
-  cases hres : (List.finRange r).foldl _ none with
+  have hspec := lexMinRatioRow?_spec hT hslack enter
+  cases hres : T.lexMinRatioRow? slack enter with
   | none =>
     rw [hres] at hspec
-    exact ⟨fun _ i => hspec.2 i (List.mem_finRange i), fun _ => rfl⟩
+    exact ⟨fun _ => hspec, fun _ => rfl⟩
   | some best =>
     rw [hres] at hspec
     exact ⟨fun h => by simp at h, fun hall => absurd hspec.1 (not_lt_of_ge (hall best))⟩

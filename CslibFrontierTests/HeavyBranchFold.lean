@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Tests for heavy-variable branching and streaming common-zero accumulation
 
-Kernel-checked (`decide`, `fun_prop`, and `ComputableInO`) regression tests for
+Kernel-checked (`decide`, `fun_prop`, and `ComputableInOWithOutput`) regression tests for
 `Cslib.GenericRAM.HeavyBranchFold` (§5.5 of [OpenAI2026ETH]).
 -/
 
@@ -89,7 +89,8 @@ example : ComputableInPolyTime
     (encProd (encList encNat) (encProd encBits (encList (encList encNat))))
     (encList (encList encNat)) := by fun_prop
 
--- Uniform `ComputableInO` streaming instantiation with polynomial workspace (`no 2 ^ |S|` factor).
+-- Uniform `ComputableInOWithOutput` streaming instantiation with polynomial workspace (`no 2 ^ |S|`
+-- factor).
 private noncomputable def zeroSolverCert :
     NativeCertificate (fun _ : ℕ × List (List (List ℕ)) => 0)
       (encProd encUnary (encList (encList (encList encNat)))) encNat :=
@@ -97,7 +98,7 @@ private noncomputable def zeroSolverCert :
 
 example :
     let Q_solver := fun inp : BranchInput => (encBranchInput inp).length
-    ComputableInO (countByBranching (fun _ _ => 0)) encBranchInput encNat
+    ComputableInOWithOutput (countByBranching (fun _ _ => 0)) encBranchInput encNat
       (fun inp => stepOverhead (encBranchInput inp).length +
         (2 ^ inp.vars.length + 1) * (stepOverhead (encBranchInput inp).length + Q_solver inp))
       (fun inp => stepOverhead (encBranchInput inp).length + Q_solver inp) ∧
@@ -190,10 +191,10 @@ example :
 example {solver : ℕ → List (List (List ℕ)) → ℕ}
     (csolver : NativeCertificate (fun p : ℕ × List (List (List ℕ)) => solver p.1 p.2)
       (encProd encUnary encSparseSystem) encNat) :
-    ComputableInO (streamBranches solver) encBranchInput
+    ComputableInOWithOutput (streamBranches solver) encBranchInput
         (BooleanFold.encStreamState encBranchAcc)
         (certificate csolver).time (certificate csolver).space ∧
-      ComputableInO (countByBranching solver) encBranchInput encNat
+      ComputableInOWithOutput (countByBranching solver) encBranchInput encNat
         (countCertificate csolver).time (countCertificate csolver).space :=
   ⟨(certificate csolver).computes, (countCertificate csolver).computes⟩
 

@@ -219,14 +219,16 @@ register_result "selfish-routing-capacity-augmentation-refinements" where
   ]
   theorems := [
     NonatomicCongestionGame.IsWardrop.cost_le_inv_mul_of_scaleRate,
-    NonatomicCongestionGame.exists_pigouNetwork_pow_scaleRate_cost_lt,
+    NonatomicCongestionGame.exists_pigouNetwork_pow_isWardrop_scaleRate_cost_lt,
     NonatomicCongestionGame.affine_scaleRate_bound_iff,
     CongestionGame.exists_atomic_pureNash_socialCost_gt_doubled
   ]
   scope := "Refinements of Theorem 18.29: (c) general (1 / δ) bound for rate (1 + δ) r with \
-    δ > 0; (d) tightness on degree-d Pigou networks as d → ∞; (e) exact threshold δ ≥ 1/4 for \
-    nonnegative affine latencies; and (b) explicit 4-player vs. 8-player unweighted k^4 atomic \
-    congestion game where a pure Nash equilibrium at rate r has social cost 972 > 128 at rate 2r."
+    δ > 0; (d) tightness of 1 / δ: for every ε > 0 some degree-d Pigou network has a Wardrop \
+    equilibrium of cost 1 at rate 1 and a feasible flow of cost below δ + ε at rate 1 + δ; \
+    (e) exact threshold δ ≥ 1/4 for nonnegative affine latencies; and (b) explicit 4-player vs. \
+    8-player unweighted k^4 atomic congestion game where a pure Nash equilibrium at rate r has \
+    social cost 972 > 128 at rate 2r."
 
 register_result "braess-wheatstone-paradox" where
   title := "Braess's four-node Wheatstone paradox increases equilibrium cost by a factor of 4/3"

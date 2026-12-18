@@ -87,7 +87,7 @@ example : gate.finish (gate.runFrom [true] (start (row .pos .zero)) 1) =
     List.replicate (Encoding.width 1 1 1) false := by rw [run_one]; decide
 
 /-- The actual final word, including FAIL, has a native certificate using retained storage. -/
-example : ComputableInSpace gate.finish Gate.encState encBits
+example : ComputableInSpaceWithOutput gate.finish Gate.encState encBits
     (fun state => (Gate.encState state).length) := Gate.machine_finish_inSpace _ _
 
 end CslibFrontierTests.QueryReplayGate

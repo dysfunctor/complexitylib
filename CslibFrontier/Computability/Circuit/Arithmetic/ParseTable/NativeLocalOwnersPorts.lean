@@ -52,6 +52,8 @@ on the owner only through a literal lead. It needs no field order, port keys or 
 
 @[expose] public section
 
+open Cslib.BitString.TapeField
+
 namespace Cslib.Circuits.Frontier.ShrinkPacking.Recipe
 
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.Compiler
@@ -99,8 +101,10 @@ def portCut (D : ℕ) (i : Fin 4) : Slice (4 * D) D :=
 
 /-- The slice of port `i` reads port `i`. -/
 theorem read_portCut (fields : Fin 4 → BitString D) (i : Fin 4) (j : Fin D) :
-    (portCut D i).read (portTape fields) j = fields i j :=
-  portTape_apply fields i j _
+    BitString.sliceBits (portTape fields) (portCut D i).start D j = fields i j := by
+  rw [BitString.sliceBits_apply_of_lt _ _ ((Nat.add_lt_add_left j.isLt _).trans_le
+    (portCut D i).endpoint)]
+  exact portTape_apply fields i j _
 
 end PortTape
 
@@ -269,7 +273,8 @@ def VerifiesHistoryBucket {tapes : ℕ} {Q : Type} (threshold : ℕ)
     (offsetScratch : Data 267) (columnScratch : Data 544) (eventScratch : Data 238)
     (memoryScratch : Data 89) (bits : Butterfly.Arc h → Port h low r k w → Bool)
     (cut : Fin 4 → Slice hidden (inputPortSize h low r k w)) (history : BitString hidden)
-    (_ : ∀ i j, (cut i).read history j = bits (packetArc v i) (portIndex.symm j)),
+    (_ : ∀ i j, BitString.sliceBits history (cut i).start (inputPortSize h low r k w) j =
+      bits (packetArc v i) (portIndex.symm j)),
     let slice := Clock.bucketAdvice h low t advice v.2
     let fixedAt := inputFixed h low r k w
     let tape := inputClip h low r k w
@@ -371,7 +376,8 @@ theorem VerifiesHistoryBucket.run_of_border_bounds {tapes : ℕ} {Q : Type} {thr
     (bucketLead_append advice start pos (portStarts D) cut (portTape fields)
       (fun _ => rfl)).symm
   have hCut (i : Fin 4) (j : Fin D) :
-      (cut i).read (portTape fields) j = bits (packetArc pos i) (portIndex.symm j) :=
+      BitString.sliceBits (portTape fields) (cut i).start D j =
+        bits (packetArc pos i) (portIndex.symm j) :=
     (read_portCut fields i j).trans (reads i j)
   let m := 2 * w + 16
   have hWide : Fits m (32 * 2 ^ w) := calc

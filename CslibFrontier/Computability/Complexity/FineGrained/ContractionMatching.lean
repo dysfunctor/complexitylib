@@ -48,7 +48,7 @@ instance with an empty or overlong scope is first replaced by `ContractionMatchi
 (`ContractionMatching.guarded`). Under the degree promise this happens only when a vertex has no
 edge, and then the count is zero. The time bound transfers from the instance's variables to `n` by
 `Nat.mul_succ_div_sqrt_log_two_le`, and through the reduction by
-`Turing.MultiTapeTM.ComputableInO.comp_polyTime`.
+`Turing.MultiTapeTM.ComputableInOWithOutput.comp_polyTime`.
 
 ### Source relation
 
@@ -168,7 +168,7 @@ theorem exists_exactlyOneCounter {α : Type} {enc : α ↪ List Bool} (d C : ℕ
     ∃ (count : α → ℕ) (A e b : ℕ),
       (∀ a, (∀ c ∈ inst a, c.scope.length ≤ d) →
         count a = (inst a).partitionFunction CSP.exactlyOneWeight) ∧
-      ComputableInO count enc encNat
+      ComputableInOWithOutput count enc encNat
         (fun a => 2 ^ (A * (size a + 1) / Nat.sqrt (Nat.log 2 (size a + 2))) *
           ((enc a).length + 1) ^ e)
         (fun a => ((enc a).length + 1) ^ b) := by
@@ -246,7 +246,7 @@ theorem exists_permanentCounter (d : ℕ) :
       (∀ rows : List (List Bool), (∀ i, #{j | boolTableMatrix rows i j ≠ 0} ≤ d) →
         (∀ j, #{i | boolTableMatrix rows i j ≠ 0} ≤ d) →
           count rows = (boolTableMatrix rows).permanent) ∧
-      ComputableInO count (encList encBits) encNat
+      ComputableInOWithOutput count (encList encBits) encNat
         (fun rows => 2 ^ (A * (rows.length + 1) / Nat.sqrt (Nat.log 2 (rows.length + 2))) *
           ((encList encBits rows).length + 1) ^ e)
         (fun rows => ((encList encBits rows).length + 1) ^ b) := by
@@ -271,7 +271,7 @@ theorem exists_perfectMatchingCounter (d : ℕ) :
     ∃ (count : Graph → ℕ) (A e b : ℕ),
       (∀ G : Graph, (∀ v, Nat.card (G.induced.neighborSet v) ≤ d) →
         count G = Nat.card {M : G.induced.Subgraph // M.IsPerfectMatching}) ∧
-      ComputableInO count encGraph encNat
+      ComputableInOWithOutput count encGraph encNat
         (fun G => 2 ^ (A * (G.vertices.toFinset.card + 1) /
             Nat.sqrt (Nat.log 2 (G.vertices.toFinset.card + 2))) *
           ((encGraph G).length + 1) ^ e)

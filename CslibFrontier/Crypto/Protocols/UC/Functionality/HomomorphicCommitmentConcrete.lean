@@ -965,29 +965,6 @@ inductive HComHidingInput : Type
       if i = sender then (none, s) else s.stepReceiver (.queryOpen ids)
   onBackdoor q := fun s => pure (s.stepBackdoor q)
 
-private def HComBitsRel (P : (ℕ → Option Bool) → (ℕ → Option Bool) → Prop)
-    (s₀ s₁ : HComState) : Prop :=
-  s₀.cap = s₁.cap ∧ P s₀.bits s₁.bits ∧ s₀.comDelivered = s₁.comDelivered ∧
-    s₀.opened = s₁.opened ∧ s₀.openDelivered = s₁.openDelivered ∧ s₀.aborted = s₁.aborted
-
-private theorem hcomStepBackdoor_bitsRel {P : (ℕ → Option Bool) → (ℕ → Option Bool) → Prop}
-    (hIsSome : ∀ {b₀ b₁}, P b₀ b₁ → ∀ id, (b₀ id).isSome = (b₁ id).isSome)
-    {s₀ s₁ : HComState} (hs : HComBitsRel P s₀ s₁) (bq : HComBackdoor) :
-    (s₀.stepBackdoor bq).1 = (s₁.stepBackdoor bq).1 ∧
-      HComBitsRel P (s₀.stepBackdoor bq).2 (s₁.stepBackdoor bq).2 := by
-  rcases s₀ with ⟨c₀, b₀, cd₀, o₀, od₀, a₀⟩
-  rcases s₁ with ⟨c₁, b₁, cd₁, o₁, od₁, a₁⟩
-  rcases hs with ⟨rfl, hP, rfl, rfl, rfl, rfl⟩
-  cases bq with
-  | queryCommit id => simp [HComState.stepBackdoor, hIsSome hP id, HComBitsRel, hP]
-  | queryOpen _ | abort => simp [HComState.stepBackdoor, HComBitsRel, hP]
-  | deliverCommit id =>
-    simp only [HComState.stepBackdoor, hIsSome hP id]
-    split_ifs <;> exact ⟨rfl, rfl, hP, rfl, rfl, rfl, rfl⟩
-  | deliverOpen _ =>
-    simp only [HComState.stepBackdoor]
-    split_ifs <;> exact ⟨rfl, rfl, hP, rfl, rfl, rfl, rfl⟩
-
 private def HComHidingBits (challengeId : ℕ) (b₀ b₁ : ℕ → Option Bool) : Prop :=
   (b₀ challengeId).isSome = (b₁ challengeId).isSome ∧
     ∀ id, id ≠ challengeId → b₀ id = b₁ id
@@ -1012,13 +989,13 @@ theorem exec_fHComHiding_dummy_eq (sender : Fin 2) (cap : ℕ → ℕ) (challeng
   refine ideal_dummy_exec_eq_of_pure_rel (fHComHiding sender cap challengeId false)
     (fHComHiding sender cap challengeId true) C env κ z
     ⟨rfl, rfl⟩ ⟨fun _ _ _ => rfl, fun _ _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩
-    (HComBitsRel (HComHidingBits challengeId)) (fun _ => True) (fun _ => True)
+    (HComState.BitsRel (HComHidingBits challengeId)) (fun _ => True) (fun _ => True)
     (fun _ _ _ => trivial) ⟨rfl, ⟨rfl, fun _ _ => rfl⟩, rfl, rfl, rfl, rfl⟩ ?_
-    (fun bq _ _ hs => hcomStepBackdoor_bitsRel hcomHidingBits_isSome hs bq)
+    (fun bq _ _ hs => hs.stepBackdoor hcomHidingBits_isSome bq)
     (OracleComp.QueriesSatisfy.of_forall (fun q => by rcases q <;> trivial) _)
   intro i x ⟨c₀, b₀, cd₀, o₀, od₀, a₀⟩ ⟨c₁, b₁, cd₁, o₁, od₁, a₁⟩ hs _
-  dsimp only [HComBitsRel] at hs
   rcases hs with ⟨rfl, hP, rfl, rfl, rfl, rfl⟩
+  dsimp only at hP
   cases x with
   | commitPair id bit₀ bit₁ =>
     by_cases hi : i = sender
@@ -1029,15 +1006,17 @@ theorem exec_fHComHiding_dummy_eq (sender : Fin 2) (cap : ℕ → ℕ) (challeng
         HComState.stepSender, hnone]
       by_cases hc : (decide (id < c₀) && (b₁ id).isNone) = true
       · simp only [hc, ↓reduceIte]
-        refine ⟨trivial, rfl, ⟨?_, fun j hj => ?_⟩, rfl, rfl, rfl, rfl⟩
+        refine ⟨trivial, ⟨rfl, ⟨?_, fun j hj => ?_⟩, rfl, rfl, rfl, rfl⟩⟩
         · by_cases hid : id = challengeId
           · subst hid; simp
           · simp [Ne.symm hid, hP.1]
         · by_cases hji : j = id
           · subst hji; simp [hj]
           · simp [hji, hP.2 j hj]
-      · simp only [hc]; exact ⟨rfl, rfl, hP, rfl, rfl, rfl, rfl⟩
-    · simp only [hi, ↓reduceIte]; exact ⟨trivial, rfl, hP, rfl, rfl, rfl, rfl⟩
+      · simp only [hc]
+        exact ⟨rfl, ⟨rfl, hP, rfl, rfl, rfl, rfl⟩⟩
+    · simp only [hi, ↓reduceIte]
+      exact ⟨trivial, ⟨rfl, hP, rfl, rfl, rfl, rfl⟩⟩
   | openLin ids =>
     dsimp only
     by_cases hcond : i = sender ∧ challengeId ∉ ids
@@ -1046,10 +1025,13 @@ theorem exec_fHComHiding_dummy_eq (sender : Fin 2) (cap : ℕ → ℕ) (challeng
         hP.2 j (fun heq => hcond.2 (heq ▸ hj))
       simp only [hcond, HComState.stepSender, HComState.allCommitted, hallEq, hxorEq]
       by_cases hall : (ids.all fun id => (b₁ id).isSome) = true <;>
-        simp [hall, HComBitsRel, hP]
-    · simp only [hcond, ↓reduceIte]; exact ⟨trivial, rfl, hP, rfl, rfl, rfl, rfl⟩
+        simp only [hall, Bool.false_eq_true, ↓reduceIte] <;>
+        exact ⟨rfl, ⟨rfl, hP, rfl, rfl, rfl, rfl⟩⟩
+    · simp only [hcond, ↓reduceIte]
+      exact ⟨trivial, ⟨rfl, hP, rfl, rfl, rfl, rfl⟩⟩
   | queryCommit _ | queryOpen _ =>
-    dsimp only; split_ifs <;> exact ⟨rfl, rfl, hP, rfl, rfl, rfl, rfl⟩
+    dsimp only
+    split_ifs <;> exact ⟨rfl, ⟨rfl, hP, rfl, rfl, rfl, rfl⟩⟩
 
 /-- Concrete `0`-error pre-open slot hiding for `fHComHiding`, valid against every adversary `A`
 and every resource predicate `Within`. -/
@@ -1160,15 +1142,14 @@ theorem exec_fHComXorChallenge_dummy_eq (sender : Fin 2) (cap : ℕ → ℕ) (id
   · refine ideal_dummy_exec_eq_of_pure_rel (fHComXorChallenge sender cap id₀ id₁ false false)
       (fHComXorChallenge sender cap id₀ id₁ false true) C env κ z
       ⟨rfl, rfl⟩ ⟨fun _ _ _ => rfl, fun _ _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩
-      (HComBitsRel fun b₀ b₁ => b₁ = flipPair id₀ id₁ b₀) (fun _ => True) (fun _ => True)
+      (HComState.BitsRel fun b₀ b₁ => b₁ = flipPair id₀ id₁ b₀) (fun _ => True) (fun _ => True)
       (fun _ _ _ => trivial)
       ⟨rfl, funext fun j => by simp [flipPair], rfl, rfl, rfl, rfl⟩ ?_
-      (fun bq _ _ hs => hcomStepBackdoor_bitsRel
+      (fun bq _ _ hs => hs.stepBackdoor
         (fun {b₀ b₁} (h : b₁ = flipPair id₀ id₁ b₀) id =>
-          h ▸ (flipPair_isSome id₀ id₁ b₀ id).symm) hs bq)
+          h ▸ (flipPair_isSome id₀ id₁ b₀ id).symm) bq)
       (OracleComp.QueriesSatisfy.of_forall (fun q => by rcases q <;> trivial) _)
     intro i x ⟨c₀, b₀, cd₀, o₀, od₀, a₀⟩ ⟨c₁, b₁, cd₁, o₁, od₁, a₁⟩ hs _
-    dsimp only [HComBitsRel] at hs
     rcases hs with ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     cases x with
     | commitPair bit₀ bit₁ =>
@@ -1176,21 +1157,20 @@ theorem exec_fHComXorChallenge_dummy_eq (sender : Fin 2) (cap : ℕ → ℕ) (id
       split_ifs with hcond
       · rcases hcond with ⟨-, -, h0, h1, hb0, hb1⟩
         simp only [HComState.stepSender, h0, h1, hb0, flipPair_isNone, decide_true, Bool.and_self,
-          ↓reduceIte, Function.update_of_ne hne.symm, hb1, Bool.xor_false, Bool.xor_true,
-          HComBitsRel, true_and, and_true]
-        funext j
+          ↓reduceIte, Function.update_of_ne hne.symm, hb1, Bool.xor_false, Bool.xor_true]
+        refine ⟨trivial, ⟨rfl, funext fun j => ?_, rfl, rfl, rfl, rfl⟩⟩
         by_cases hj₁ : j = id₁ <;> by_cases hj₀ : j = id₀ <;> simp [flipPair, hj₀, hj₁, hne]
-      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     | commit id bit =>
       dsimp only
       split_ifs with hcond
       · rcases hcond with ⟨-, hne0, hne1⟩
         simp only [HComState.stepSender, flipPair_isNone]
         split_ifs
-        · refine ⟨rfl, rfl, funext fun j => ?_, rfl, rfl, rfl, rfl⟩
+        · refine ⟨rfl, ⟨rfl, funext fun j => ?_, rfl, rfl, rfl, rfl⟩⟩
           by_cases hji : j = id <;> simp [flipPair, hji, hne0, hne1]
-        · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        · exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      · exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     | openLin ids =>
       simp only [Bool.false_eq_true, false_or]
       split_ifs with hcond
@@ -1198,14 +1178,16 @@ theorem exec_fHComXorChallenge_dummy_eq (sender : Fin 2) (cap : ℕ → ℕ) (id
         simp only [HComState.stepSender, HComState.allCommitted, hallEq]
         by_cases hall : (ids.all fun id => (b₀ id).isSome) = true
         · have hmod : (ids.count id₀ + ids.count id₁) % 2 ≠ 1 := by omega
-          simp only [hall, ↓reduceIte, HComBitsRel,
+          simp only [hall, ↓reduceIte,
             xorBits_flipPair hne b₀ ids (List.all_eq_true.mp hall), decide_eq_false hmod,
-            Bool.xor_false, and_self]
-        · simp [hall, HComBitsRel]
-      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            Bool.xor_false]
+          exact ⟨trivial, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+        · simp only [hall, Bool.false_eq_true, ↓reduceIte]
+          exact ⟨trivial, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+      · exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
     | queryCommit _ | queryOpen _ =>
       dsimp only
-      split_ifs <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      split_ifs <;> exact ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   · have hfeq : fHComXorChallenge sender cap id₀ id₁ false false =
         fHComXorChallenge sender cap id₀ id₁ false true := by
       simp only [fHComXorChallenge, hne, false_and, and_false, ↓reduceIte]

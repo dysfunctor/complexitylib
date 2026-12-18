@@ -395,7 +395,7 @@ polynomial-time precision schedule `sched : α → ℕ` tending to `∞` with `�
 `2 ^ o(μ a) · poly(L)` machine. -/
 theorem ComputableInSingleSubexpTime.of_uniformFamily {f : α → β} {μ : α → ℕ}
     {evalAt : PrecisionInput α → β} {T S : PrecisionInput α → ℕ}
-    (heval : ComputableInO evalAt (PrecisionInput.encoding encIn) encOut T S)
+    (heval : ComputableInOWithOutput evalAt (PrecisionInput.encoding encIn) encOut T S)
     (hcorrect : ∀ m a, evalAt { precision := m, input := a } = f a)
     {c d e : ℕ}
     (htime : ∀ m a,
@@ -478,7 +478,7 @@ theorem ComputableInSingleSubexpTime.of_uniformFamily {f : α → β} {μ : α �
 /-- **Converse from an effectively uniform rate family (`DecidableInSingleSubexpTime`).** -/
 theorem DecidableInSingleSubexpTime.of_uniformFamily {A : Set α} {μ : α → ℕ}
     {decideAt : PrecisionInput α → Bool} {T S : PrecisionInput α → ℕ}
-    (hdec : ComputableInO decideAt (PrecisionInput.encoding encIn) encBool T S)
+    (hdec : ComputableInOWithOutput decideAt (PrecisionInput.encoding encIn) encBool T S)
     (hcorrect : ∀ m a, a ∈ A ↔ decideAt { precision := m, input := a } = true)
     {c d e : ℕ}
     (htime : ∀ m a,

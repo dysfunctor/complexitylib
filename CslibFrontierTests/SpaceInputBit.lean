@@ -17,7 +17,8 @@ import CslibFrontier.Tactic.Space
 
 Counting the ones of a word again, as in `CslibFrontierTests.SpaceQueryLoop`, but with the body
 written as a function of the registers and the word: it looks up `w[pos]?` with the library
-accessor `Turing.MultiTapeTM.ComputableInSpace.inputBit` and returns the next registers. There is
+accessor `Turing.MultiTapeTM.ComputableInSpaceWithOutput.inputBit` and returns the next registers.
+There is
 no reading protocol, no phase and no finished flag in the registers.
 -/
 
@@ -44,15 +45,15 @@ example : step ((3, 2), [true, false, true]) = none := rfl
 /-- The budget of the body: the registers and the logarithm of the length of the word. -/
 abbrev budget (p : (ℕ × ℕ) × List Bool) : ℕ := (encReg p.1).length + Nat.log2 (encBits p.2).length
 
-theorem reg_inSpace : ComputableInSpace (fun p : (ℕ × ℕ) × List Bool => p.1)
+theorem reg_inSpace : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ) × List Bool => p.1)
     (encProd encReg encBits) encReg budget :=
   (ComputableInLogSpace.fst encReg encBits).inSpace_context (.of_le fun _ => Nat.le_add_right _ _)
 
 /-- The bit of the word at the stored position: the accessor after the logspace map that keeps the
 position of the registers. -/
-theorem bit_inSpace : ComputableInSpace (fun p : (ℕ × ℕ) × List Bool => p.2[p.1.1]?)
+theorem bit_inSpace : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ) × List Bool => p.2[p.1.1]?)
     (encProd encReg encBits) (encSilentOption encBool) budget :=
-  (ComputableInSpace.inputBit encBits).comp_logSpace_context
+  (ComputableInSpaceWithOutput.inputBit encBits).comp_logSpace_context
     (f := fun p : (ℕ × ℕ) × List Bool => (p.1.1, p.2))
     (ComputableInLogSpace.pair
       ((ComputableInLogSpace.fst encNat encNat).comp' (ComputableInLogSpace.fst encReg encBits))
@@ -60,20 +61,22 @@ theorem bit_inSpace : ComputableInSpace (fun p : (ℕ × ℕ) × List Bool => p.
     (.of_le fun p => by simp only [length_encProd]; omega) fun _ => le_rfl
 
 theorem step_inSpace :
-    ComputableInSpace step (encProd encReg encBits) (encSilentOption encReg) budget := by
+    ComputableInSpaceWithOutput step (encProd encReg encBits) (encSilentOption encReg) budget := by
   have hreg := reg_inSpace
   have hbit := bit_inSpace
   space [step]
 
 /-- **The number of ones of a word**, by a loop whose body reads the word at its stored
 position. -/
-theorem count_inSpace : ComputableInSpace (fun w : List Bool => w.count true) encBits encNat
+theorem count_inSpace :
+    ComputableInSpaceWithOutput (fun w : List Bool => w.count true) encBits encNat
     fun w => Nat.log2 w.length := by
-  have hloop := ComputableInSpace.loopWith (encA := encBits) (encR := encReg) (step := step)
+  have hloop :=
+    ComputableInSpaceWithOutput.loopWith (encA := encBits) (encR := encReg) (step := step)
     (init := fun _ => (0, 0)) (S := fun w => Nat.log2 (encBits w).length)
     (B := fun w => 4 * Nat.log2 w.length + 4)
     (fun w j => (j, (w.take j).count true)) (fun w => w.length)
-    (ComputableInSpace.budget_const _) step_inSpace
+    (ComputableInSpaceWithOutput.budget_const _) step_inSpace
     (fun _ => rfl)
     (fun w j hj => by
       have htake := List.take_succ_eq_append_getElem hj

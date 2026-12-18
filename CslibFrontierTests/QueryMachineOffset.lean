@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 /-! # Ordinary-import runtime query-offset clients -/
 public section
 namespace Turing.QueryMachine.OffsetTests
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 -- One real optional read: true halts, false or absent input leaves the machine live.
 private def reader : QueryMachine Bool where
@@ -30,28 +30,30 @@ example : reader.withOffset.runFrom [false, true] ⟨1, false⟩ 7 = ⟨1, true�
 example : reader.withOffset.runFrom [true] ⟨3, false⟩ 7 = ⟨3, false⟩ := by rfl
 example : reader.withOffset.runFrom [] ⟨3, true⟩ 7 = ⟨3, true⟩ := by rfl
 
-private theorem next_space : ComputableInSpace reader.next (encStateRead encBool) encBool
+private theorem next_space : ComputableInSpaceWithOutput reader.next (encStateRead encBool) encBool
     (fun p => (encStateRead encBool p).length) :=
   (budget_optionGetD false (snd encBool (encSilentOption encBool))).of_enc_eq fun _ => rfl
 
-example : ComputableInSpace reader.withOffset.query (encLocated Bool encBool) encNat
+example : ComputableInSpaceWithOutput reader.withOffset.query (encLocated Bool encBool) encNat
     (fun q => (encLocated Bool encBool q).length) :=
   reader.withOffset_query_inSpace encBool (budget_const 0)
 
-example : ComputableInSpace reader.withOffset.next (encStateRead (encLocated Bool encBool))
+example :
+    ComputableInSpaceWithOutput reader.withOffset.next (encStateRead (encLocated Bool encBool))
     (encLocated Bool encBool) (fun p => (encStateRead (encLocated Bool encBool) p).length) :=
   reader.withOffset_next_inSpace encBool next_space
 
-example : ComputableInSpace reader.withOffset.emit (encStateRead (encLocated Bool encBool))
+example :
+    ComputableInSpaceWithOutput reader.withOffset.emit (encStateRead (encLocated Bool encBool))
     encBits (fun p => (encStateRead (encLocated Bool encBool) p).length) :=
   reader.withOffset_emit_inSpace encBool (budget_const [])
 
-example : ComputableInSpace reader.withOffset.halted (encLocated Bool encBool) encBool
+example : ComputableInSpaceWithOutput reader.withOffset.halted (encLocated Bool encBool) encBool
     (fun q => (encLocated Bool encBool q).length) :=
   reader.withOffset_halted_inSpace encBool
     (of_inO (ComputableInDegree.id' (enc := encBool)).inO_one)
 
-example : ComputableInSpace reader.withOffset.finish (encLocated Bool encBool) encBits
+example : ComputableInSpaceWithOutput reader.withOffset.finish (encLocated Bool encBool) encBits
     (fun q => (encLocated Bool encBool q).length) :=
   reader.withOffset_finish_inSpace encBool
     ((of_inO (ComputableInDegree.id' (enc := encBool)).inO_one).of_enc_eq fun _ => rfl)

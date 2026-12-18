@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.PCP.Approximation.Hastad.Hardness
+import CslibFrontier.Computability.PCP.Approximation.Hastad.PerfectSatHardness
 
 /-!
 # Collected results: Håstad's optimal inapproximability for MAX-E3LIN-2 and MAX-E3SAT
@@ -69,5 +70,49 @@ register_result "hastad-max-e3sat-imperfect-completeness-inapproximability" wher
     every instance encoding enc, matching Johnson's 7/8-approximation \
     (exists_polyTime_maxExactThreeSAT_approx). Proved by composing GapExactThreeLin_npHard with \
     the four-clause XOR gadget (CSP.toCNFBounded 3 CSP.paritySem). Completeness is imperfect \
-    (1 − δ < 1); Håstad's Theorem 6.5 (perfect completeness 1 vs 7/8 + ε on satisfiable E3-CNF \
-    formulas) requires a different PCP test and is not formalized here."
+    (1 − δ < 1); for Håstad's Theorem 6.5 (perfect completeness 1 vs 7/8 + ε on satisfiable \
+    E3-CNF formulas), see hastad-max-e3sat-perfect-completeness-inapproximability."
+
+register_result "hastad-max-e3sat-perfect-completeness-inapproximability" where
+  title := "Satisfiable MAX-E3SAT (perfect completeness) is NP-hard to approximate beyond the \
+    random-assignment threshold 7/8 (factor 8/7 − ε)"
+  topic := "hardness of approximation"
+  sources := [
+    { paper := Hastad2001,
+      theorem := "Theorem 6.5",
+      locator := "Section 6, Theorem 6.5 (author PDF, Feb. 18, 2002, p. 42; proof pp. 42–49)" }
+  ]
+  theorems := [
+    Cslib.Complexity.GapMaxExactThreeSAT_one_npHard,
+    Cslib.Complexity.GapExactThreeSAT_seven_div_eight_add_npHard,
+    Cslib.Complexity.P_eq_NP_of_satisfiable_maxExactThreeSAT_approx
+  ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet primary-source check ext-src-14800-7c2e (run from @jessealama's \
+    account at 885fec81bb4e05bdfbaf637e17b7d0fd8423c04f) against Johan Håstad's Feb. 18, 2002 \
+    author PDF (https://johanhastad.se/optimalinap.pdf, pp. 7–9, 27–29, 38, 42–49): \
+    https://github.com/cslib-community/cslib-frontier/pull/14800#issuecomment-7690104433 \
+    (prior in-fleet check by reviewer-a29a-14800-r1 at \
+    https://github.com/cslib-community/cslib-frontier/pull/14800#issuecomment-7624423731); \
+    paywalled JACM 48(4) pagination was not inspected; agent review is not human review."
+  scope := "For every 0 < ε < 1/8, GapMaxExactThreeSAT 1 (7/8 + ε) (satisfiable CNF ℕ formulas \
+    with three pairwise distinct variables per clause, CNF.IsExactThreeDistinct, vs. value at \
+    most 7/8 + ε, encoded by encCNF) and GapExactThreeSAT (7/8 + ε) (three literals per clause, \
+    repeated literals permitted) are NP-hard under native multi-tape polynomial-time many-one \
+    promise reductions (PromiseProblem.NPHard). Hastad2001 Definition 2.3 requires clause length \
+    exactly 3, while pairwise distinct variables are the reading under which the weight 7/8 of \
+    p. 8 and Theorem 2.15 hold; GapMaxExactThreeSAT_one_npHard proves the stronger \
+    distinct-variable statement while GapExactThreeSAT_seven_div_eight_add_npHard gives the \
+    literal-length one. Formulas are unweighted lists that may contain repeated clauses, with \
+    satisfied proportions counted with list multiplicity. As a corollary of Theorem 6.5 \
+    (whereas Hastad2001's formulation for satisfiable instances is the gap itself, Definition \
+    2.17, and Definitions 2.12–2.14 are numerical), P_eq_NP_of_satisfiable_maxExactThreeSAT_approx \
+    shows that for every ρ > 7/8 (factor 8/7 − ε), any polynomial-time algorithm \
+    A : CNF ℕ → List ℕ returning the list of true variables that satisfies at least ρ · |φ| \
+    clauses on every satisfiable CNF.IsExactThreeDistinct formula implies P enc = NP enc for \
+    every instance encoding enc, matching Johnson's 7/8-approximation \
+    (exists_polyTime_maxExactThreeSAT_approx). The proof uses smooth, large-image Label Cover \
+    (exists_GapSmoothLabelCover_npHard) together with a dyadic multi-scale mixture of Håstad's \
+    perfect-completeness 3S_δ test (gapSmoothLabelCover_sat_dichotomy) and a two-sided folded \
+    unweighted E3-CNF reduction (SatReduction.reduceSat), establishing the published statement for \
+    every non-degenerate ε, on a stricter instance class."

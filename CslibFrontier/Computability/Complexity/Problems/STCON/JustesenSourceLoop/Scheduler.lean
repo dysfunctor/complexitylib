@@ -72,7 +72,7 @@ namespace Cslib.Complexity.STCON
 
 open Cslib.Code.JustesenFamily Cslib.DoubleCounting Cslib.Reachability.Hoza
 open _root_.Turing _root_.Turing.DoubleCounting
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Enter the concrete retained round or terminate immediately at zero fuel. -/
 @[expose] def justesenSourceLoopEntryOfRequest (request : SeedScanRequest) (field : FieldContext) :
@@ -83,9 +83,9 @@ open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
 /-- The callback entry uses the shared workspace budget of the request and field producers. -/
 theorem justesenSourceLoopEntryOfRequest_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {request : α → SeedScanRequest} {field : α → FieldContext}
-    (hrequest : ComputableInSpace request enc encSeedScanRequest S)
-    (hfield : ComputableInSpace field enc encFieldContext S) :
-    ComputableInSpace (fun a => justesenSourceLoopEntryOfRequest (request a) (field a))
+    (hrequest : ComputableInSpaceWithOutput request enc encSeedScanRequest S)
+    (hfield : ComputableInSpaceWithOutput field enc encFieldContext S) :
+    ComputableInSpaceWithOutput (fun a => justesenSourceLoopEntryOfRequest (request a) (field a))
       enc encJustesenSourceLoopState S :=
   budget_comp_linear
     (SourceRoundLoop.enterRound_inSpace encJustesenSourceContext encJustesenRetainedSourceRoundState
@@ -156,9 +156,9 @@ theorem justesenSeedScheduler_observations_inSpace {k : ℕ} {State : Type} [Fin
     (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
     let E := encJustesenSeedSchedulerState
     let M := justesenSeedScheduler ntm c
-    ComputableInSpace M.query E encNat (fun s => (E s).length) ∧
-      ComputableInSpace M.halted E encBool (fun s => (E s).length) ∧
-      ComputableInSpace M.accept E encBool (fun s => (E s).length) := by
+    ComputableInSpaceWithOutput M.query E encNat (fun s => (E s).length) ∧
+      ComputableInSpaceWithOutput M.halted E encBool (fun s => (E s).length) ∧
+      ComputableInSpaceWithOutput M.accept E encBool (fun s => (E s).length) := by
   intro E M
   let setup := configurationSeedSearchSetup ntm c []
   let field := configurationFieldContext ntm c []
@@ -185,7 +185,7 @@ input. If it enters a scan, the scan uses the field stored in that state. -/
 theorem justesenSeedScheduler_next_inSpace {k : ℕ} {State : Type} [Fintype State]
     (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
     let E := encProd encJustesenSeedSchedulerState encReadChoice
-    ComputableInSpace (justesenSeedScheduler ntm c).next E encJustesenSeedSchedulerState
+    ComputableInSpaceWithOutput (justesenSeedScheduler ntm c).next E encJustesenSeedSchedulerState
       (fun p => (E p).length) := by
   let setup := configurationSeedSearchSetup ntm c []
   let scan := justesenSeedSchedulerScan ntm c
@@ -214,7 +214,7 @@ theorem justesenSeedScheduler_next_inSpace {k : ℕ} {State : Type} [Fintype Sta
 encoded output, including the retained field. -/
 theorem configurationJustesenSeedSchedulerEntry_inSpace {k : ℕ} {State : Type}
     [Fintype State] (ntm : MultiTapeNTM k Bool State) (c : ℕ) :
-    ComputableInSpace (configurationJustesenSeedSchedulerEntry ntm c)
+    ComputableInSpaceWithOutput (configurationJustesenSeedSchedulerEntry ntm c)
       encBits encJustesenSeedSchedulerState (fun w => Nat.log2 w.length + 1) := by
   have hbudget (w : List Bool) : Nat.log2 (encBits w).length ≤ Nat.log2 w.length + 1 := by
     simpa only [encBits_apply] using Nat.le_succ (Nat.log2 w.length)

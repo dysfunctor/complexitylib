@@ -164,7 +164,7 @@ example (b : Bool) (pad : List Bool) :
 example : (fun n : ℕ => List.replicate n true) ⁻¹' {x | diagonal x = true} ∈ EXP encUnary := by
   obtain ⟨k, hk⟩ := mem_EXP_iff.mp setOf_diagonal_mem_EXP
   refine mem_EXP_iff.mpr ⟨k + 1, preimage_mem_DTIME (C := 2) hk
-    ((ComputableInO.of_linear (.of_eq fun _ => rfl))) fun n => ?_⟩
+    ((ComputableInOWithOutput.of_linear (.of_eq fun _ => rfl))) fun n => ?_⟩
   simp only [encUnary_apply, encBits_apply, List.length_replicate]
   have h₁ : n < 2 ^ n ^ (k + 1) := Nat.lt_two_pow_self.trans_le
     (Nat.pow_le_pow_right (by norm_num) (Nat.le_self_pow (by omega) n))
@@ -218,7 +218,7 @@ example : oddOnes [true, false, true, true] = true ∧ oddOnes [true, true] = fa
 
 private theorem oddOnes_mem_TISP : {w | oddOnes w = true} ∈ TISP encBits id fun _ => 0 :=
   setOf_mem_TISP_of_computableInO
-    (ComputableInO.foldl_bits_finite encBool (fun b x => b ^^ x) false)
+    (ComputableInOWithOutput.foldl_bits_finite encBool (fun b x => b ^^ x) false)
     (fun _ => le_rfl) fun _ => le_rfl
 
 example : {w | oddOnes w = true} ∈ SigmaP 2 encBits ∧

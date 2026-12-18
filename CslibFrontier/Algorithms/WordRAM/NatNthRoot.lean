@@ -7,14 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.Call
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 public import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 public import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
@@ -68,14 +66,18 @@ def program : Code .standard 6 :=
   .seq (ram[ p ← #1; i ← #0; one ← #1 ]) (.loop (.lt i k) body)
 
 /-- For a positive base, the capped power is at most the bound exactly when the true power is,
-and then the two agree. The products stay below `n m`. -/
-theorem exec {w : ℕ} (x : Data 6) (hm : 1 ≤ x.regs m) (h1 : Fits w 1)
-    (hk : Fits w (x.regs k)) (hprod : Fits w (x.regs n * x.regs m)) :
+and then the two agree. The base, exponent, and products up to `n m` must fit in `w` bits (the
+separate base-fit hypothesis guards the `n = 0` boundary where `n * m = 0`, and together with
+`1 ≤ x.regs m` implies `Fits w 1`). -/
+theorem exec {w : ℕ} (x : Data 6) (hm : 1 ≤ x.regs m)
+    (hmfit : Fits w (x.regs m)) (hk : Fits w (x.regs k))
+    (hprod : Fits w (x.regs n * x.regs m)) :
     ∃ y, ExecWithin w program x y (6 * x.regs k + 5) ∧
       (y.regs p ≤ x.regs n ↔ x.regs m ^ x.regs k ≤ x.regs n) ∧
       (x.regs m ^ x.regs k ≤ x.regs n → y.regs p = x.regs m ^ x.regs k) ∧
       y.regs m = x.regs m ∧ y.regs k = x.regs k ∧ y.regs n = x.regs n ∧
       y.regs one = 1 ∧ y.mem = x.mem := by
+  have h1 : Fits w 1 := hmfit.of_le hm
   set b := x.regs m
   set e := x.regs k
   set N := x.regs n
@@ -104,15 +106,15 @@ theorem exec {w : ℕ} (x : Data 6) (hm : 1 ≤ x.regs m) (h1 : Fits w 1)
 
 /-- Run the capped power on any injectively chosen registers. -/
 theorem exec_rename {r w : ℕ} (f : Fin 6 → Fin r) (hf : f.Injective) (x : Data r)
-    (hm : 1 ≤ x.regs (f m)) (h1 : Fits w 1) (hk : Fits w (x.regs (f k)))
-    (hprod : Fits w (x.regs (f n) * x.regs (f m))) :
+    (hm : 1 ≤ x.regs (f m)) (hmfit : Fits w (x.regs (f m)))
+    (hk : Fits w (x.regs (f k))) (hprod : Fits w (x.regs (f n) * x.regs (f m))) :
     ∃ y, ExecWithin w (program.rename f) x y (6 * x.regs (f k) + 5) ∧
       (y.regs (f p) ≤ x.regs (f n) ↔ x.regs (f m) ^ x.regs (f k) ≤ x.regs (f n)) ∧
       (x.regs (f m) ^ x.regs (f k) ≤ x.regs (f n) →
         y.regs (f p) = x.regs (f m) ^ x.regs (f k)) ∧
       y.regs (f m) = x.regs (f m) ∧ y.regs (f k) = x.regs (f k) ∧
       y.regs (f n) = x.regs (f n) ∧ y.regs (f one) = 1 ∧ y.mem = x.mem := by
-  obtain ⟨y, hy, hpost, -⟩ := ExecWithin.rename_post hf (exec (x.comap f) hm h1 hk hprod)
+  obtain ⟨y, hy, hpost, -⟩ := ExecWithin.rename_post hf (exec (x.comap f) hm hmfit hk hprod)
   exact ⟨y, hy, hpost⟩
 
 end CapPow
@@ -185,9 +187,10 @@ theorem exec {w : ℕ} (x : Data 10) (hk : 1 ≤ x.regs k) (hkfit : Fits w (x.re
     have hprod_mid : Fits w (N * ((l + h) / 2)) := by
       fits [show N * ((l + h) / 2) ≤ N * N + 2 * N + 2 from
         (Nat.mul_le_mul_left N (by omega : (l + h) / 2 ≤ N)).trans (by omega)]
+    have hmid_fit : Fits w ((l + h) / 2) := by fits [show (l + h) / 2 ≤ l + h by omega]
     unfold body
     wram_exec *
-    wram_call (CapPow.exec (w := w)) renamed capMap_injective [hkfit, hprod_mid]
+    wram_call (CapPow.exec (w := w)) renamed capMap_injective [hkfit, hmid_fit, hprod_mid]
       with y₂ ⟨⟨hple, -, -, -, -, hy₂o, hy₂mem⟩, hout₂⟩
     wram_simp [N, e] at hple hy₂o hy₂mem
     have hy₂lo : y₂.regs lo = l := by regs_frame

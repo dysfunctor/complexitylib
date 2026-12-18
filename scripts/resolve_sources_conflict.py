@@ -56,15 +56,12 @@ from collections.abc import Callable, Sequence
 from typing import TypeVar
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from merge_driver import Refusal, write_atomic as write  # noqa: E402
 import sources_format  # noqa: E402
 
 ANCHOR = re.compile(r'<a id="([^"]+)"></a>')
 T = TypeVar("T")
 Hunk = tuple[int, int, int, int]  # base[i1:i2] became side[j1:j2]
-
-
-class Refusal(Exception):
-    """The merge cannot decide; a person resolves the conflict."""
 
 
 def hunks(base: Sequence[T], side: Sequence[T]) -> list[Hunk]:
@@ -368,19 +365,6 @@ def driver(base_path: str, ours_path: str, theirs_path: str) -> int:
         if 0 <= merged.returncode < 128:  # the number of conflicts; 255 is an error
             write(ours_path, merged.stdout)
     return 1
-
-
-def write(path: str, data: bytes) -> None:
-    """Replace the file at `path` with `data` atomically."""
-    target = pathlib.Path(path).resolve()
-    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
-    try:
-        with os.fdopen(fd, "wb") as out:
-            out.write(data)
-        os.replace(tmp, target)
-    except BaseException:
-        pathlib.Path(tmp).unlink(missing_ok=True)
-        raise
 
 
 def main(argv: list[str] | None = None) -> int:

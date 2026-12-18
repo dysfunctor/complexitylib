@@ -55,7 +55,8 @@ step toward [MurrayWilliams2018], Theorem 1.3 (the circuit lower bound itself re
   time without increasing depth or encoding length and delegates to `m = 1`.
 * **Asymptotic parameters**: `(ε, δ, c₀, M)` instantiate `ε = (4 * p_root)⁻¹`, `δ = p_root⁻¹`,
   `c₀ = 1 / 2` (with `p_root = 4 * (5 ^ ((d + 1) * (m + 2)) + 1)`), yielding
-  `(T c : ℝ) ≤ M * 2 ^ (n - c₀ * n ^ δ) + M` on native multi-tape Turing machines (`ComputableInO`).
+  `(T c : ℝ) ≤ M * 2 ^ (n - c₀ * n ^ δ) + M` on native multi-tape Turing machines
+  (`ComputableInOWithOutput`).
 
 ## Proof outline
 
@@ -589,7 +590,7 @@ private theorem computableInO_accThrDecider (d : ℕ) {m : ℕ} (hm : 0 < m) :
     let p_root := thrRootP d m
     let q_root := thrRootQ d m
     ∃ (T : (Σ n, AccThrCircuit n 1) → ℕ) (M : ℕ),
-      ComputableInO (accThrDecider d m p_root q_root) (encAccThrCircuit 1) encBool T T ∧
+      ComputableInOWithOutput (accThrDecider d m p_root q_root) (encAccThrCircuit 1) encBool T T ∧
       ∀ c, accThrGuard d q_root c = true →
         (T c : ℝ) ≤ M * (2 : ℝ) ^ ((c.1 : ℝ) - (1 / 2 : ℝ) * (c.1 : ℝ) ^ ((p_root : ℝ)⁻¹)) + M := by
   let p_root := thrRootP d m
@@ -614,10 +615,10 @@ private theorem computableInO_accThrDecider (d : ℕ) {m : ℕ} (hm : 0 < m) :
     ((encAccThrCircuit 1 c).length + 1) ^ dg +
       if accThrGuard d q_root c then (T_exp c + T_comp c + 1) ^ d_pre + T_sat c
       else (encAccThrCircuit 1 c).length
-  have hT_machine : ComputableInO (accThrDecider d m p_root q_root)
+  have hT_machine : ComputableInOWithOutput (accThrDecider d m p_root q_root)
       (encAccThrCircuit 1) encBool T T :=
     (hguardDeg.inO.ite ((hsat.comp hstage3).of_enc_eq fun _ => rfl)
-      (ComputableInO.const false)).of_enc_eq fun _ => rfl
+      (ComputableInOWithOutput.const false)).of_enc_eq fun _ => rfl
   obtain ⟨E_pre, hpre_exp⟩ :=
     pre_stage_exp_bound (thrKComp d m) dg dr C_exp C_comp d_pre c_expLen (two_le_thrKComp d m)
   obtain ⟨N_pre, hN_pre⟩ := pre_exp_eventually_le_two_pow_sub d m E_pre
@@ -670,7 +671,7 @@ private theorem exists_accThrSAT_decider_pos {m : ℕ} (hm : 0 < m) (d : ℕ) :
     ∃ (ε δ c₀ : ℝ), 0 < ε ∧ ε < δ ∧ δ < 1 ∧ 0 < c₀ ∧
       ∃ (decideSAT : (Σ n, AccThrCircuit n 1) → Bool)
         (T S : (Σ n, AccThrCircuit n 1) → ℕ),
-        ComputableInO decideSAT (encAccThrCircuit 1) encBool T S ∧
+        ComputableInOWithOutput decideSAT (encAccThrCircuit 1) encBool T S ∧
         (∀ c, c.2.topDepth ≤ d →
           ((encAccThrCircuit 1 c).length : ℝ) ≤ (2 : ℝ) ^ ((c.1 : ℝ) ^ ε) →
           (decideSAT c = true ↔ ∃ x : BitString c.1, c.2.eval m x 0 = true)) ∧
@@ -770,7 +771,7 @@ theorem exists_accThrSAT_decider (m d : ℕ) :
     ∃ (ε δ c₀ : ℝ), 0 < ε ∧ ε < δ ∧ δ < 1 ∧ 0 < c₀ ∧
       ∃ (decideSAT : (Σ n, AccThrCircuit n 1) → Bool)
         (T S : (Σ n, AccThrCircuit n 1) → ℕ),
-        ComputableInO decideSAT (encAccThrCircuit 1) encBool T S ∧
+        ComputableInOWithOutput decideSAT (encAccThrCircuit 1) encBool T S ∧
         (∀ c, c.2.topDepth ≤ d →
           ((encAccThrCircuit 1 c).length : ℝ) ≤ (2 : ℝ) ^ ((c.1 : ℝ) ^ ε) →
           (decideSAT c = true ↔ ∃ x : BitString c.1, c.2.eval m x 0 = true)) ∧

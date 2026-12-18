@@ -76,9 +76,9 @@ example (b : Option Bool) : outputStep 2 b = 2 := by rcases b with _ | _ | _ <;>
 private abbrev encEdge : ℕ × ℕ × ℕ × ℕ × Option Bool ↪ List Bool :=
   encProd encNat (encProd encNat (encProd encNat (encProd encNat (encSilentOption encBool))))
 
-open ComputableInSpace in
+open ComputableInSpaceWithOutput in
 /-- The edge routine on its exact encoded arguments, in linear workspace. -/
-example : ComputableInSpace
+example : ComputableInSpaceWithOutput
     (fun a : ℕ × ℕ × ℕ × ℕ × Option Bool =>
       edgeWithSymbol acceptMachine a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2)
     encEdge encBool (fun a => (encEdge a).length) := by

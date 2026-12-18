@@ -1143,11 +1143,9 @@ private theorem levelTabs_witness {b powB powBH ell w : ℕ} (hb : b = 522) (hpo
   let ltp : LevelTabsParams := ⟨frp, 64, ell⟩
   have hfit_s0 := levelTabs_witness_fit hb hpowB hpowBH hell hw
   have hv0 : frp.Valid (offPop + p1 + p2 + p3) := by
-    refine ⟨(by omega : 2 ≤ b), ?_, (by omega : 4 * b < w), hpowB, hpowBH, ?_, ?_, ?_,
+    refine ⟨(by omega : 2 ≤ b), (by omega : 4 * b < w), hpowB, hpowBH, ?_, ?_, ?_,
       Or.inl ?_, Or.inl ?_, Or.inl ?_⟩
     all_goals dsimp only [frp]
-    · subst hb
-      decide
     all_goals omega
   obtain ⟨_, t₁, _, _, _, _, hfr₁, hwf₁, hrep₁⟩ := (framedTriple_initFRTablesGen frp
     ⟨fun _ => 0, offPop + p1 + p2 + p3⟩ ⟨hfit_s0, fun _ => Nat.two_pow_pos _⟩ hv0).exists_eq

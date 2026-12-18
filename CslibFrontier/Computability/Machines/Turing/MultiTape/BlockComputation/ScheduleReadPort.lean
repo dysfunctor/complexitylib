@@ -25,7 +25,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Read a target block's port in another interval's window from streamed digit counts. -/
 @[expose] def port (k c : ℕ) : WindowArgs → Fin 3 := fun ⟨σ, i, δ, j⟩ =>
@@ -42,12 +42,13 @@ theorem val_port_eq_portOfNum (k c σ i δ j : ℕ) :
 
 /-- The selected port is computed in native space linear in actual binary input storage. -/
 theorem port_inSpace (k c : ℕ) :
-    ComputableInSpace (port k c) encWindowArgs (encFinite (Fin 3))
+    ComputableInSpaceWithOutput (port k c) encWindowArgs (encFinite (Fin 3))
       (fun a => (encWindowArgs a).length) := by
   have := read_inSpace k c 2
   have := read_inSpace k c 0
   exact (budget_finite (encC := encFinite (Fin 3)) id
-    (budget_finMod (by decide : 0 < 3) (by space : ComputableInSpace (fun a : WindowArgs =>
+    (budget_finMod (by decide : 0 < 3)
+      (by space : ComputableInSpaceWithOutput (fun a : WindowArgs =>
       read k c 2 (a.schedule, a.target) + read k c 0 (a.schedule, a.candidate) + a.port -
         (read k c 0 (a.schedule, a.target) + read k c 2 (a.schedule, a.candidate)))
       encWindowArgs encNat fun a => (encWindowArgs a).length))).of_enc_eq fun ⟨_, _, _, _⟩ => rfl
@@ -59,11 +60,12 @@ theorem port_inSpace (k c : ℕ) :
 /-- Native optional provider ports include the predecessor search and use only actual binary
 argument storage. A missing predecessor remains absent. -/
 theorem providerPort_inSpace (k c : ℕ) :
-    ComputableInSpace (providerPort k c) encSearchArgs (encSilentOption (encFinite (Fin 3)))
+    ComputableInSpaceWithOutput (providerPort k c) encSearchArgs
+      (encSilentOption (encFinite (Fin 3)))
       (fun a => (encSearchArgs a).length) := by
   have := search_inSpace k c
   have := port_inSpace k c
-  refine (by space : ComputableInSpace (fun a : SearchArgs =>
+  refine (by space : ComputableInSpaceWithOutput (fun a : SearchArgs =>
       if (search k c a).isSome then
         some (port k c ⟨a.schedule, a.target, a.port, (search k c a).getD 0⟩)
       else none) encSearchArgs (encSilentOption (encFinite (Fin 3)))
@@ -95,7 +97,8 @@ theorem providerPort_eq_portMap {k q : ℕ} (σ : ℕ) (i : Fin q) (h : Fin k) (
 /-- All provider ports can be computed natively; their fixed family size depends only on the
 simulated machine's number of work tapes. -/
 theorem providerMap_inSpace (k : ℕ) :
-    ComputableInSpace (providerMap k) (encProd encNat encNat) QueryReplay.Providers.encPortMap
+    ComputableInSpaceWithOutput (providerMap k)
+      (encProd encNat encNat) QueryReplay.Providers.encPortMap
       (fun a => (encProd encNat encNat a).length) :=
   pi_linear fun h => pi_linear fun _ => by
     have := providerPort_inSpace k (h + 1)

@@ -15,7 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 set_option linter.privateModule false
 
 namespace Turing.DoubleCounting.Predecessor.Tests
-open MultiTapeTM ComputableInSpace Cslib.DoubleCounting
+open MultiTapeTM ComputableInSpaceWithOutput Cslib.DoubleCounting
 
 private structure ReadState where
   index : ℕ
@@ -53,7 +53,7 @@ example : loop.runFrom [true, true, true] (.inl (initial ctx)) 12 =
 example : loop.runFrom [true] (.inl (initial ctx)) 1 =
     .inr (initial ctx, start (initial ctx)) := by rfl
 
-private theorem start_space : ComputableInSpace start encState encRead
+private theorem start_space : ComputableInSpaceWithOutput start encState encRead
     (fun q => (encState q).length) := by
   have hid := of_inO (ComputableInDegree.id' (enc := encState)).inO_one
   have two :=
@@ -67,7 +67,7 @@ private theorem start_space : ComputableInSpace start encState encRead
       (budget_ite (encState_memberPhase_budget hid) one zero))
     (budget_const none) (budget_const false)).of_enc_eq fun _ => rfl
 
-private theorem reader_next_space : ComputableInSpace reader.next
+private theorem reader_next_space : ComputableInSpaceWithOutput reader.next
     (QueryMachine.encStateRead encRead) encRead
     (fun p => (QueryMachine.encStateRead encRead p).length) := by
   exact (encRead_mk_budget (encRead_index_budget (fst encRead (encSilentOption encBool)))
@@ -75,7 +75,8 @@ private theorem reader_next_space : ComputableInSpace reader.next
 
 -- A native scalar certificate is instantiated for a real bit-reading callee and its routing,
 -- not by assuming the whole predecessor loop efficient.
-example : ComputableInSpace loop.next (QueryMachine.encStateRead (encMachineState encRead))
+example :
+    ComputableInSpaceWithOutput loop.next (QueryMachine.encStateRead (encMachineState encRead))
     (encMachineState encRead)
     (fun p => (QueryMachine.encStateRead (encMachineState encRead) p).length) := by
   apply machine_next_inSpace encRead ctx reader start answer reader_next_space
@@ -83,7 +84,7 @@ example : ComputableInSpace loop.next (QueryMachine.encStateRead (encMachineStat
   · exact start_space
   · exact encRead_reply_budget (of_inO (ComputableInDegree.id' (enc := encRead)).inO_one)
 
-example : ComputableInSpace loop.query (encMachineState encRead) encNat
+example : ComputableInSpaceWithOutput loop.query (encMachineState encRead) encNat
     (fun p => (encMachineState encRead p).length) := by
   exact machine_query_inSpace encRead ctx reader start answer
     (encRead_index_budget (of_inO (ComputableInDegree.id' (enc := encRead)).inO_one)) start_space

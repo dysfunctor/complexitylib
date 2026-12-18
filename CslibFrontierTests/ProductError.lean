@@ -19,7 +19,7 @@ while the source normalizations `u = 1/3`, `f = 1` make the release factor three
 
 namespace CslibFrontierTests.ProductError
 
-open Finset Matrix Cslib
+open Finset Matrix Cslib.LogSpaceDerandomization Cslib
 open scoped BigOperators
 
 private abbrev full {α : Type*} (_ : α) (_ : Fin 3) : Prop := True

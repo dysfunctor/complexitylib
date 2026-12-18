@@ -79,7 +79,7 @@ occurrences of `φ`. -/
 theorem exists_modelCounter_unboundedWidth :
     ∃ (count : CNF ℕ → ℕ) (A e b : ℕ),
       (∀ φ : CNF ℕ, count φ = φ.modelCount) ∧
-      ComputableInO count encCNF encNat
+      ComputableInOWithOutput count encCNF encNat
         (fun φ => 2 ^ (A * (φ.vars.length + 1) / Nat.sqrt (Nat.log 2 (φ.vars.length + 2))) *
           ((encCNF φ).length + 1) ^ e)
         (fun φ => ((encCNF φ).length + 1) ^ b) := by
@@ -133,7 +133,7 @@ are fixed before `D`; only `A` depends on `D`. -/
 theorem exists_modelCounter_unboundedWidth_linearLength :
     ∃ (count : CNF ℕ → ℕ) (T S : CNF ℕ → ℕ) (e b : ℕ),
       (∀ φ : CNF ℕ, count φ = φ.modelCount) ∧
-      ComputableInO count encCNF encNat T S ∧
+      ComputableInOWithOutput count encCNF encNat T S ∧
       (∀ φ, S φ = ((encCNF φ).length + 1) ^ b) ∧
       ∀ D : ℕ, ∃ A : ℕ, ∀ φ : CNF ℕ, φ.vars.length ≤ D * φ.numVars →
         T φ ≤ 2 ^ (A * (φ.numVars + 1) / Nat.sqrt (Nat.log 2 (φ.numVars + 2))) *

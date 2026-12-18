@@ -24,7 +24,6 @@ import Mathlib.Data.Nat.Log
 import Mathlib.Data.Rat.Cast.Lemmas
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity

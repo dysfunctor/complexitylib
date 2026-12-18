@@ -16,7 +16,6 @@ public import Mathlib.Order.Interval.Finset.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ClearWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RepeatUntilBlank
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
 /-! # The existing iterate-while machine and its fixed-machine run law

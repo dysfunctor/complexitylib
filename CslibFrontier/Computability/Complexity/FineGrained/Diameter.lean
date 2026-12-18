@@ -837,7 +837,7 @@ of length `L`, when its outputs are computable in polynomial time. -/
 theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ → ℕ → Bool → List β}
     {g : Bool → ℕ → List β} (fin : List β)
     (hfg : ComputableInPolyTime (parseEmit f g) (encProd encParseState encBool) (encList enc)) :
-    ∃ D, ComputableInO
+    ∃ D, ComputableInOWithOutput
       (fun x : List Bool => parseRun f g ⟨false, false, false, 0, 0⟩ x ++ fin)
       encBits (encList enc) (fun x => (x.length + 1) * (Nat.size x.length + 1) ^ D)
       fun x => (x.length + 1) * (Nat.size x.length + 1) ^ D := by
@@ -910,7 +910,7 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
     omega
   have ht := hlin cN cE (by simp only [M]; omega)
   have hs := hlin cN' cE' (by simp only [M]; omega)
-  refine ⟨dN + dE + 1, ComputableInO.of_bounds h
+  refine ⟨dN + dE + 1, ComputableInOWithOutput.of_bounds h
     (c * (cI + cF + M + 100)) (fun x => ?_) (fun x => ?_)
     (fun x => (h.length_le x).trans ?_)⟩
   · rw [Nat.mul_assoc, encBits_apply]
@@ -930,7 +930,7 @@ theorem computableInO_parseRun {β : Type} {enc : β ↪ List Bool} {f : ℕ →
 open ComputableInPolyTime in
 /-- **The reduction from orthogonal vectors to diameter runs in quasi-linear time**: within time
 `L (log L) ^ D` on instances encoded in length `L`. -/
-theorem exists_computableInO_toDiameter : ∃ D, ComputableInO toDiameter encOV encGraph
+theorem exists_computableInO_toDiameter : ∃ D, ComputableInOWithOutput toDiameter encOV encGraph
     (fun p => ((encOV p).length + 1) * (Nat.size (encOV p).length + 1) ^ D)
     (fun p => ((encOV p).length + 1) * (Nat.size (encOV p).length + 1) ^ D) := by
   have hV : ComputableInPolyTime (parseEmit bitVertices endVertices) (encProd encParseState encBool)

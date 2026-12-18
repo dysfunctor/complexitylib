@@ -106,7 +106,7 @@ theorem readShrinkLane_add_embed {j r : ℕ} (t : BitString r) (g : BitString (s
   have hs {a b : ℕ} (x y : BitString (a + b)) : sndBits (x + y) = sndBits x + sndBits y := rfl
   change (fstBits (g + shrinkLaneEmbed j r t),
       BitString.equivFin j (fstBits (sndBits (g + shrinkLaneEmbed j r t))),
-      tagVector (tagBits (2 ^ j)) (fstBits (sndBits (sndBits (g + shrinkLaneEmbed j r t)))),
+      toZModSpace (Fin (tagBits (2 ^ j))) (fstBits (sndBits (sndBits (g + shrinkLaneEmbed j r t)))),
       sndBits (sndBits (sndBits (g + shrinkLaneEmbed j r t)))) = _
   simp only [hf, hs, shrinkLaneEmbed, fstBits_append, sndBits_append, add_zero]
   rfl
@@ -163,9 +163,9 @@ theorem place_shiftNum (u : Fin n × BitString (shrinkBits j r)) :
 theorem outputEdges_shiftSlot (a : step.geometry.PaddedSlot step.layout out) :
     step.outputNumbering.edges (step.geometry.shiftSlot t a) =
       shiftNum t (step.outputNumbering.edges a) := by
-  let _ := step.geometry.compactIdentifierOrder supplyNumbers step.layout out (Nat.two_pow_pos j)
+  let _ := step.geometry.compactIdentifierOrder supplyNumbers step.layout out
   have h := step.geometry.relativeSlots_shift step.commute step.layout true
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))) t a
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) t a
   change GeometryNumbering.darts _ (baseCoordinates (step.geometry.relativeSlots step.commute
       step.layout true _ (step.geometry.shiftSlot t a))) =
     shiftNum t (GeometryNumbering.darts _ (baseCoordinates (step.geometry.relativeSlots
@@ -254,9 +254,9 @@ theorem halfKey_shiftNum (u : {u // step.place u = v})
 /-- The departure or arrival key of a translated incident slot. -/
 theorem incidentSlotKey_shiftNum
     (a : step.geometry.IncidentSlots (first := step.layout) (out := out)
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))) here)
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) here)
     (a' : step.geometry.IncidentSlots (first := step.layout) (out := out)
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))) here')
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) here')
     (ha : a'.val = step.geometry.shiftSlot t a.val) :
     step.incidentSlotKey (shiftNum t v) a' = step.recordsShift t v (step.incidentSlotKey v a) := by
   unfold incidentSlotKey
@@ -314,9 +314,9 @@ theorem cdHalfKey_shiftNum (m : step.geometry.LocalMap step.layout here) (atC : 
 /-- The AB demand keys of a translated map, in the relative bundle order. -/
 theorem abHalfKey_shiftNum {K : Type} [Field K] {N N' : A.Network K}
     {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     (horder : term.order = relativeBundleOrder step.geometry)
     (horder' : term'.order = relativeBundleOrder step.geometry)
     (m : step.geometry.LocalMap step.layout here) (outgoing : Bool)

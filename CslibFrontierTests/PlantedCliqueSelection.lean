@@ -10,7 +10,6 @@ module
 import CslibFrontier.Algorithms.PlantedClique.Selection
 meta import CslibFrontier.Algorithms.PlantedClique.Selection
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
-import CslibFrontier.Tactic.PolyTime
 
 /-! Executable checks for stable coordinate selection and dense degree cleanup. -/
 

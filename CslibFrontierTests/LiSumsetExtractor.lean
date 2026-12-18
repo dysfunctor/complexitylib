@@ -14,7 +14,9 @@ public import CslibFrontier.Probability.MinEntropy.ChainRule
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.ProductConditioning
+import CslibFrontier.Probability.StatisticalDistance.Event
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -27,7 +29,7 @@ import Mathlib.Tactic.NormNum
 Exercises concrete non-vacuous witnesses, negative boundary checks, `SumsetBridge` integration,
 and clean standard-axiom dependencies (`propext`, `Classical.choice`, `Quot.sound`). -/
 
-@[expose] public section
+public section
 
 namespace CslibFrontierTests.LiSumsetExtractor
 
@@ -36,42 +38,66 @@ open Cslib.Probability Cslib.Probability.PMF
 
 /-! ### 1. Min-entropy chain rule and uniform-lifting witnesses -/
 
-/-- Conditioning a uniform pair `(Bool × Bool)` on the first coordinate being `true` retains
-min-entropy at least `0` via `minEntropy_map_conditionalSnd_ge_of_apply_ge`. -/
+/-- Conditioning on the first independent bit leaves the second bit exactly uniform. -/
+example : conditionalSnd (PMF.uniformOfFintype (Bool × Bool)) true =
+    PMF.uniformOfFintype Bool := by
+  rw [← PMF.uniformOfFintype_prod]
+  exact conditionalSnd_bind_pair (PMF.uniformOfFintype Bool)
+    (fun _ => PMF.uniformOfFintype Bool) true (mem_support_uniformOfFintype true)
+
+/-- Starting with two independent bits in the second coordinate makes the chain rule's
+one-bit loss informative. -/
 example :
-    (0 : ℝ) ≤ minEntropy
-      ((conditionalSnd (PMF.uniformOfFintype (Bool × Bool)) true).map id) := by
-  have hsnd : (1 : ℝ) ≤
-      minEntropy (((PMF.uniformOfFintype (Bool × Bool)).map Prod.snd).map id) := by
-    rw [PMF.map_id, uniformOfFintype_prod_map_snd, minEntropy_uniformOfFintype, Fintype.card_bool]
+    (1 : ℝ) ≤ minEntropy
+      ((conditionalSnd (PMF.uniformOfFintype (Bool × BitString 2)) true).map id) := by
+  have hsnd : (2 : ℝ) ≤
+      minEntropy (((PMF.uniformOfFintype (Bool × BitString 2)).map Prod.snd).map id) := by
+    rw [PMF.map_id, uniformOfFintype_prod_map_snd, minEntropy_uniformOfFintype,
+      BitString.logb_card]
     norm_num
   have hfst : (1 : ℝ) / Fintype.card Bool ≤
-      (((PMF.uniformOfFintype (Bool × Bool)).map Prod.fst) true).toReal := by
+      (((PMF.uniformOfFintype (Bool × BitString 2)).map Prod.fst) true).toReal := by
     rw [uniformOfFintype_prod_map_fst, PMF.uniformOfFintype_apply, Fintype.card_bool]
     norm_num
   have h := minEntropy_map_conditionalSnd_ge_of_apply_ge
-    (PMF.uniformOfFintype (Bool × Bool)) id (k := 1) (δ := 1) one_pos hsnd hfst
+    (PMF.uniformOfFintype (Bool × BitString 2)) id (k := 2) (δ := 1) one_pos hsnd hfst
   have hcard : (Fintype.card Bool : ℝ) = 2 := by norm_num
   rw [hcard, Real.logb_self_eq_one (by norm_num), inv_one, Real.logb_one] at h
   linarith
 
-/-- Non-vacuous uniform-lifting witness: lifting a uniform `BitString 2` distribution along
-first-bit projection at `γ = 1 / 2` yields a nearby distribution with min-entropy at least `0`. -/
+/-- Five of eight seeds set the first bit. The second bit splits both fibers. -/
+private def biasedPair (i : Fin 8) : BitString 2 :=
+  ![decide (i.val < 5), decide (i.val % 2 = 0)]
+
+/-- The first marginal has mass `5/8` at true. Lifting within distance `1/8` bounds every
+projected point mass by `4/7`, forcing a change of law. -/
 example :
-    ∃ A' : PMF (BitString 2),
-      dist (PMF.uniformOfFintype (BitString 2)) A' ≤ 1 / 2 ∧
-      (0 : ℝ) ≤ minEntropy (A'.map fun x => x 0) := by
-  have hunif : (PMF.uniformOfFintype (BitString 2)).map (fun x => x 0) =
-      PMF.uniformOfFintype Bool := by
-    rw [← pi_uniformOfFintype (α := fun _ : Fin 2 => Bool), pi_map_eval]
+    let A := (PMF.uniformOfFintype (Fin 8)).map biasedPair
+    ((A.map fun x => x 0) true).toReal = 5 / 8 ∧
+    ∃ A' : PMF (BitString 2), A' ≠ A ∧ dist A A' ≤ 1 / 8 ∧
+      ∀ b, ((A'.map fun x => x 0) b).toReal ≤ 4 / 7 := by
+  intro A
+  have htrue : ((A.map fun x => x 0) true).toReal = 5 / 8 := by
+    have hcount : (Finset.univ.filter fun i : Fin 8 => true = biasedPair i 0).card = 5 := by decide
+    rw [show A = (PMF.uniformOfFintype (Fin 8)).map biasedPair by rfl,
+      PMF.map_comp, map_apply_toReal, ← Finset.sum_filter]
+    simp only [Function.comp_apply, uniformOfFintype_apply_toReal, Finset.sum_const,
+      nsmul_eq_mul, hcount, Fintype.card_fin]
+    norm_num
   obtain ⟨A', hdist, hmin⟩ := exists_dist_le_and_le_minEntropy_map_of_dist_uniform
-    (PMF.uniformOfFintype (BitString 2)) (fun x => x 0) (γ := 1 / 2) (by norm_num)
-    (by rw [hunif, dist_self]; norm_num)
-  refine ⟨A', hdist, ?_⟩
-  have hcard : (Fintype.card Bool : ℝ) = 2 := by norm_num
-  have hsub : (1 : ℝ) - 1 / 2 = (2 : ℝ)⁻¹ := by norm_num
-  rw [hcard, hsub, Real.logb_inv, Real.logb_self_eq_one (by norm_num)] at hmin
-  linarith
+    A (fun x => x 0) (γ := 1 / 8) (by norm_num)
+    (by rw [dist_uniformOfFintype_bool, htrue]; norm_num)
+  have hcap (b : Bool) : ((A'.map fun x => x 0) b).toReal ≤ 4 / 7 := by
+    have h := (le_minEntropy_iff _).mp hmin b
+    rw [Fintype.card_bool, neg_add, Real.rpow_add two_pos, Real.rpow_neg zero_le_two,
+      Real.rpow_neg zero_le_two, Real.rpow_logb two_pos (by norm_num) (by norm_num),
+      Real.rpow_logb two_pos (by norm_num) (by norm_num)] at h
+    exact h.trans_eq (by norm_num)
+  refine ⟨htrue, A', ?_, hdist, hcap⟩
+  intro heq
+  have h := hcap true
+  rw [heq, htrue] at h
+  norm_num at h
 
 /-! ### 2. Explicit high-entropy sumset extractor (`splitDotProduct`) and boundaries -/
 
@@ -135,12 +161,15 @@ example :
   norm_num at h1
   linarith
 
-/-- Sumset-to-two-source bridge witness: `splitDotProduct 2` on `BitString (1 + 1)` yields a
-non-vacuous `(1, 1, 1 / 2)` two-source extractor via `Fin.append`. -/
+/-- The generic sumset-to-append bridge gives the boundary error `1/2`. A smaller error is
+impossible for this sumset premise even when each summand has entropy one. -/
 example :
     IsTwoSourceExtractor
       (fun (x y : BitString 1) => fun _ : Fin 1 => splitDotProduct (1 + 1) (Fin.append x y))
-      1 1 (1 / 2) := by
+      1 1 (1 / 2) ∧
+    ¬ IsSumsetExtractor (fun x : BitString 2 => fun _ : Fin 1 => splitDotProduct 2 x)
+      1 1 (1 / 4) := by
+  refine ⟨?_, not_isSumsetExtractor_splitDotProduct_half 1 (by norm_num)⟩
   have h := isSumsetExtractor_splitDotProduct 2 1 1
   have h' : IsSumsetExtractor (fun x : BitString (1 + 1) => fun _ : Fin 1 => splitDotProduct 2 x)
       1 1 (1 / 2) := by
@@ -148,6 +177,64 @@ example :
     have hexp : (((2 + 2 % 2 : ℕ) : ℝ) - (1 : ℕ) - (1 : ℕ)) / 2 = 0 := by norm_num
     rw [hexp, Real.rpow_zero]
   simpa using isTwoSourceExtractor_append_of_isSumsetExtractor h'
+
+private theorem oneBit_eq_uniform {p : PMF (BitString 1)} (hp : 1 ≤ minEntropy p) :
+    p = PMF.uniformOfFintype (BitString 1) := by
+  have hpt (x : BitString 1) (_ : x ∈ Finset.univ) :
+      (p x).toReal ≤ ((PMF.uniformOfFintype (BitString 1)) x).toReal := by
+    simpa only [uniformOfFintype_apply_toReal, show Fintype.card (BitString 1) = 2 by decide,
+      Nat.cast_ofNat, Real.rpow_neg_one] using (le_minEntropy_iff p).mp hp x
+  have heq := (Finset.sum_eq_sum_iff_of_le hpt).mp (by rw [sum_toReal, sum_toReal])
+  ext x
+  exact (ENNReal.toReal_eq_toReal_iff' (p.apply_ne_top x) (PMF.apply_ne_top _ x)).mp
+    (heq x (Finset.mem_univ x))
+
+/-- The appended-input function is AND. Exactly one of four equally likely pairs maps to true. -/
+private theorem splitOne_dist :
+    dist ((PMF.uniformOfFintype (BitString 1)).bind fun x =>
+      (PMF.uniformOfFintype (BitString 1)).map fun y =>
+        fun _ : Fin 1 => splitDotProduct 2 (Fin.append x y))
+      (PMF.uniformOfFintype (BitString 1)) = 1 / 4 := by
+  let e : BitString 1 ≃ Bool := Equiv.funUnique (Fin 1) Bool
+  rw [uniformOfFintype_bind_map (fun x y : BitString 1 =>
+    fun _ : Fin 1 => splitDotProduct 2 (Fin.append x y)),
+    ← dist_map_of_injective _ _ e.injective, PMF.uniformOfFintype_map_equiv e,
+    PMF.map_comp, dist_uniformOfFintype_bool]
+  change |(((PMF.uniformOfFintype (BitString 1 × BitString 1)).map fun z =>
+    splitDotProduct 2 (Fin.append z.1 z.2)) true).toReal - 1 / 2| = 1 / 4
+  have hand : ∀ x y : BitString 1, splitDotProduct 2 (Fin.append x y) = (x 0 && y 0) := by
+    decide
+  have hcount : (Finset.univ.filter fun z : BitString 1 × BitString 1 =>
+      true = (z.1 0 && z.2 0)).card = 1 := by decide
+  rw [map_apply_toReal, ← Finset.sum_filter]
+  simp only [hand, uniformOfFintype_apply_toReal, Finset.sum_const, nsmul_eq_mul,
+    hcount, show Fintype.card (BitString 1 × BitString 1) = 4 by decide]
+  norm_num
+
+/-- With appended independent sources, full entropy forces the uniform laws and gives a strict
+`1/4` error bound that excludes either constant output. -/
+example :
+    IsTwoSourceExtractor
+      (fun (x y : BitString 1) => fun _ : Fin 1 => splitDotProduct (1 + 1) (Fin.append x y))
+      1 1 (1 / 4) := by
+  intro p q hp hq
+  rw [oneBit_eq_uniform hp, oneBit_eq_uniform hq]
+  exact splitOne_dist.le
+
+/-- Two independent two-bit inputs give a second strict guarantee by the inner-product theorem.
+The source length in that theorem is the length of one half of the appended string. -/
+example :
+    IsTwoSourceExtractor
+      (fun x y : BitString 2 => splitDotProduct 4 (Fin.append x y)) 2 2 (1 / 4) := by
+  have hfn : (fun x y : BitString 2 => splitDotProduct 4 (Fin.append x y)) =
+      fun x y : BitString 2 => x ⬝ᵥ y := by
+    funext x y
+    revert x y
+    decide
+  rw [hfn]
+  refine (isTwoSourceExtractor_dotProduct (ι := Fin 2) 2 2).mono le_rfl le_rfl ?_
+  rw [show ((Fintype.card (Fin 2) : ℝ) - 2 - 2) / 2 = -1 by norm_num, Real.rpow_neg_one]
+  norm_num
 
 /-- Shift invariance and symmetry closure witness on `splitDotProduct 4`. -/
 example (c : BitString 4) :

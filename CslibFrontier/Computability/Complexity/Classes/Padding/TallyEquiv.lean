@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Hartmanis--Immerman--Sewelson equivalence for tally languages in `NP`
@@ -150,7 +151,7 @@ private theorem P_encUnary_eq_NP_encUnary_of_E_eq_NE (hE : E encBits = NE encBit
   refine P_subset_NP.antisymm fun A hA => ?_
   have hTallyNP : encUnary '' A ∈ NP encBits := image_encUnary_mem_NP_iff.mpr hA
   obtain ⟨td, sd, htd, hsd, hdecTS⟩ := ComputableInPolyTime.bitsToNat
-  have hdecO : ComputableInO ofBits encBits encNat
+  have hdecO : ComputableInOWithOutput ofBits encBits encNat
       (fun w => td w.length) (fun w => sd w.length + w.length) :=
     ⟨1, hdecTS.mono (fun w => by simp [encBits_apply])
         (fun w => by simp [encBits_apply]; omega),
@@ -160,12 +161,13 @@ private theorem P_encUnary_eq_NP_encUnary_of_E_eq_NE (hE : E encBits = NE encBit
   obtain ⟨C₁, hC₁⟩ := htd.exists_le_mul_two_pow
   obtain ⟨C₂, hC₂⟩ := (hsd.add (by fun_prop : PolynomiallyBounded id)).exists_le_mul_two_pow
   let expand : List Bool → List Bool := fun w => List.replicate (ofBits w) true
-  have hexp : ComputableInO expand encBits encBits
+  have hexp : ComputableInOWithOutput expand encBits encBits
       (fun w => (C₁ + 2) * 2 ^ w.length) (fun w => (C₂ + 2) * 2 ^ w.length) := by
-    have hcomp : ComputableInO (fun w => ofBits w) encBits encUnary
+    have hcomp : ComputableInOWithOutput (fun w => ofBits w) encBits encUnary
         (fun w => td w.length + ofBits w) (fun w => (sd w.length + w.length) + ofBits w) :=
-      ComputableInO.natToUnary.comp hdecO
-    have hbits := (ComputableInO.of_eq (f := encUnary) (encIn := encUnary) (encMid := encBits)
+      ComputableInOWithOutput.natToUnary.comp hdecO
+    have hbits :=
+      (ComputableInOWithOutput.of_eq (f := encUnary) (encIn := encUnary) (encMid := encBits)
       fun _ => rfl).comp hcomp
     refine hbits.mono_le (fun w => ?_) (fun w => ?_)
     · have h1 := hC₁ w.length
@@ -192,10 +194,10 @@ private theorem P_encUnary_eq_NP_encUnary_of_E_eq_NE (hE : E encBits = NE encBit
       _ ≤ 2 ^ (2 * D * m) := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
   rw [← hE] at hBinNE
   obtain ⟨k, hk⟩ := mem_E_iff.mp hBinNE
-  have htoBitsO : ComputableInO (fun n : ℕ => n.bits) encUnary encBits
+  have htoBitsO : ComputableInOWithOutput (fun n : ℕ => n.bits) encUnary encBits
       (fun n => 2 * n) (fun n => 2 * n) := by
-    refine ((ComputableInO.of_eq (f := encNat) (encIn := encNat) (encMid := encBits)
-      fun _ => rfl).comp ComputableInO.unaryToNat).mono_le (fun n => ?_) (fun n => ?_) <;>
+    refine ((ComputableInOWithOutput.of_eq (f := encNat) (encIn := encNat) (encMid := encBits)
+      fun _ => rfl).comp ComputableInOWithOutput.unaryToNat).mono_le (fun n => ?_) (fun n => ?_) <;>
     · have hsz : n.size ≤ n := Nat.size_le.mpr Nat.lt_two_pow_self
       rw [← Nat.size_eq_bits_len] at hsz
       simp only [encNat_apply]; omega

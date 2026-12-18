@@ -17,8 +17,6 @@ import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleLinker
 import all CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepMatching
 import all CslibFrontier.Computability.WordRAM.Trace.TerminalFanoutPorts
-import all CslibFrontier.Computability.WordRAM.Trace.PreparedGraphCheckers
-import all CslibFrontier.Computability.WordRAM.Trace.PreparedNativeGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PreparedPublicRectangle
 import Mathlib.Tactic.FinCases
 

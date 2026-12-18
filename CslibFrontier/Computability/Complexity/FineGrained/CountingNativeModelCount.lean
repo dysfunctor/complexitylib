@@ -28,7 +28,7 @@ runs in time `2 ^ (A * sharpCountingExponent n)` times a polynomial in the encod
 
 This restates `CountingNativeEndpoint.exists_declaredCounter` on the plain formula: the machine
 relabels the variables densely, declares their number, and runs the declared counter. The
-resource bounds are folded into `ComputableInO`.
+resource bounds are folded into `ComputableInOWithOutput`.
 
 More generally:
 * `CountingNativeEndpoint.exists_counter_of_polyTime_toDeclared` composes
@@ -69,7 +69,7 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
     (hvalid_imp : ∀ x, valid x = true →
       CNF.validDeclaredInput k (g x).numVars (g x).formula = true) :
     ∃ (count : α → ℕ) (T S : α → ℕ) (A c e a b : ℕ),
-      ComputableInO count encA encNat T S ∧
+      ComputableInOWithOutput count encA encNat T S ∧
       (∀ x, count x =
         if valid x then (g x).formula.modelCountOn (Finset.range (g x).numVars) else 0) ∧
       (∀ x, (T x : ℝ) ≤ c * ((2 : ℝ) ^ ((A : ℝ) * interpolationScale (g x).numVars) *
@@ -84,7 +84,7 @@ public theorem exists_counter_of_polyTime_toDeclared {α : Type} {encA : α ↪ 
   obtain ⟨dv, _, hdv⟩ := hvalid.exists_degree
   obtain ⟨p, q, hp⟩ := hg'.polyBounded_length.exists_le
   have hcomp := hcount₀.comp hdg.inO
-  have hite := hdv.inO.ite hcomp (ComputableInO.const (encIn := encA) 0)
+  have hite := hdv.inO.ite hcomp (ComputableInOWithOutput.const (encIn := encA) 0)
   let P (x : α) := ((encA x).length + 1) ^ dv + ((encA x).length + 1) ^ dg + (encA x).length
   let T (x : α) := P x + T₀ (g' x)
   let S (x : α) := P x + S₀ (g' x)
@@ -145,7 +145,7 @@ length, and in polynomial space. -/
 public theorem exists_modelCounter (k : ℕ) :
     ∃ (count : CNF ℕ → ℕ) (A e b : ℕ),
       (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → count φ = φ.modelCount) ∧
-      ComputableInO count encCNF encNat
+      ComputableInOWithOutput count encCNF encNat
         (fun φ => ⌈(2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars)⌉₊ *
           ((encCNF φ).length + 1) ^ e)
         (fun φ => ((encCNF φ).length + 1) ^ b) := by
@@ -208,7 +208,7 @@ public theorem exists_shiftedCounter_of_polyTime_toCNF {α : Type} {encA : α �
       (∀ cl ∈ φ x, cl.length ≤ k) ∧ (φ x).numVars ≤ C * μ x + D) :
     ∃ (count : α → ℕ) (A e b : ℕ),
       (∀ x, count x = if valid x then 2 ^ shift x * (φ x).modelCount else 0) ∧
-      ComputableInO count encA encNat
+      ComputableInOWithOutput count encA encNat
         (fun x => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale (μ x))⌉₊ *
           ((encA x).length + 1) ^ e)
         (fun x => ((encA x).length + 1) ^ b) := by

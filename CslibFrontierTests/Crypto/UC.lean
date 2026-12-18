@@ -188,6 +188,21 @@ example (b : Bool) (S : ExecAdversary 1 Unit Bool Unit Unit Unit Unit) (κ : ℕ
       pure (none, s) := by
   simp [h0]
 
+/-- `execSpec` is definitionally `protocolSpec`, and scoped `grind` rules in `UC` discharge
+routing and zero-advantage equations directly. -/
+example (n : ℕ) (In Out Q R : Type) : execSpec n In Out Q R = protocolSpec n In Out Q R := rfl
+
+example (C : Finset (Fin 1)) (onIn : Fin 1 → Unit → Unit → Option Bool × Unit)
+    (onBack : Unit → Unit → Unit × Unit) (h0 : (0 : Fin 1) ∉ C) :
+    routedPure C onIn onBack (.inl (0, ())) () = (.inl none, ()) ∧
+      routedPure C onIn onBack (.inr ()) () = (.inr (onBack () ()).1, (onBack () ()).2) := by
+  grind
+
+example (b : Bool) (A : ExecAdversary 1 Unit Bool Unit Unit Unit Unit) (C : Finset (Fin 1))
+    (Z : Environment 1 Unit Bool Unit Unit) (κ : ℕ) (z : List Bool) :
+    advantage (bitFunc b).toProtocol (bitFunc b).toProtocol A A C Z κ z = 0 := by
+  grind
+
 /-- Asymptotic emulation also fails for distinguishable functionalities. -/
 theorem not_emulates_bitFunc : ¬ Emulates (bitFunc true).toProtocol (bitFunc false).toProtocol := by
   intro h

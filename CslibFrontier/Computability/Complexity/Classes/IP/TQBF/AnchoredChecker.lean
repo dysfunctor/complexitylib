@@ -1218,8 +1218,9 @@ theorem exists_checker_anchoredLanguage :
       (∀ y, y ∉ anchoredLanguage → ∀ w : List Bool,
         3 * #{ρ : BitString (q.eval y.length) | chk (y, w, List.ofFn ρ) = true} ≤
           2 ^ q.eval y.length) := by
-  obtain ⟨_, k, Control, hfin, M, cc, d, hreal⟩ := isOraclePPTOn_claimVerifier
-  have hM : Realizes M cc d := fun J S oracle s => hreal J S oracle s
+  obtain ⟨k, Control, hfin, M, cc, d, hreal⟩ := isOraclePPTOn_claimVerifier.exists_halting_polyClock
+  have hM : Realizes M cc d := fun J S oracle s => by
+    simpa only [ProbOracleComp.runWith_map] using (hreal J S oracle s).1
   obtain ⟨q, hq⟩ := exists_coin_bound cc d
   refine ⟨q, fun p => chk M cc d ⟨p.1, p.2.1, p.2.2⟩,
     (computableInPolyTime_chk M cc d).comp (by polytime), fun y C hC hy ρ => ?_, fun y hy w => ?_⟩

@@ -28,9 +28,9 @@ Scope notes relative to [GentryPeikertVaikuntanathan2008]:
 * `gpvIBE.keyGen` calls `T.samplePre` freshly per invocation, whereas `gpvIBEHandler`
   (`IBESim.lean`) memoizes `Extract(id)` in `kCache` so repeated queries return identical keys
   and do not leak distinct short preimages.
-* Machine-level `IsOraclePPT` / `IsPPT` realization, asymptotic `Negligible` / `DecisionLWE`
-  lifting, concrete `hkey`/`hpre`/`hsyn` instantiation on `gpvMPTrapdoorIdeal`, and source-checked
-  `CslibFrontierResults/` registration remain deferred in #13801 alongside #6861, #1213, and #640.
+* Concrete `hkey`/`hpre`/`hsyn` instantiation on `gpvMPTrapdoorIdeal` (#13801 item 2) and
+  source-checked `CslibFrontierResults/` registration (#13801 item 3) remain deferred in
+  #13801 alongside #6861, #1213, and #640.
   (Bibliographic metadata only was checked; the full source PDF for the IBE construction was not
   inspected locally.)
 
@@ -119,10 +119,11 @@ private theorem gpvGame4_to_lwe_le {n m w η q_1 : ℕ} {ID : Type} [DecidableEq
 /-- Idealized concrete GPV '08 Dual-Regev IBE adaptive ROM IND-ID-CPA step
 ([GentryPeikertVaikuntanathan2008]): NOT the cited PPT / asymptotic adaptive ROM security theorem of
 [GentryPeikertVaikuntanathan2008] (`noncomputable` `gpvIBELWEAdv` and `gpvIBELWEProb` carry no
-`IsPPT` or `IsOraclePPT` certificates; PPT word-level realization, asymptotic `DecisionLWE`
-lifting, concrete `gpvMPTrapdoorIdeal` instantiation, and stateless `gpvIBE.keyGen` vs
-`kCache`-memoized `gpvIBEHandler` reconciliation remain tracked in #13801 alongside #6861,
-#1213, and #640). Note that `gpvIBEGame` serves `Extract` queries through `gpvIBEHandler` (which
+`IsPPT` or `IsOraclePPT` certificates; concrete `gpvMPTrapdoorIdeal` instantiation (#13801
+item 2), source-checked `CslibFrontierResults/` registration (#13801 item 3), and stateless
+`gpvIBE.keyGen` vs `kCache`-memoized `gpvIBEHandler` reconciliation remain tracked in
+#13801 alongside #6861, #1213, and #640). Note that `gpvIBEGame` serves `Extract` queries
+through `gpvIBEHandler` (which
 memoizes returned secret keys in `kCache` on repeated queries to the same identity, whereas
 `gpvIBE.keyGen` itself is stateless). This fixed-parameter `PMF` / `OracleComp` step over an
 abstract `T : GPVTrapdoor` and query-bounded adversary `adv` reduces `gpvIBEGame T η adv`

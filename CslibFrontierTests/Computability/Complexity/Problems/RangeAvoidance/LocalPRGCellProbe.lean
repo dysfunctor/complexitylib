@@ -63,9 +63,9 @@ private def sampleTwoCellScheme : NonAdaptiveStaticScheme (BitString 2) (Fin 3) 
     | ⟨2, _⟩, ⟨1, _⟩ => ⟨1, by decide⟩
   decode q vals :=
     match q with
-    | ⟨0, _⟩ => (vals ⟨0, by decide⟩).val == 1
-    | ⟨1, _⟩ => (vals ⟨0, by decide⟩).val == 1
-    | ⟨2, _⟩ => xor ((vals ⟨0, by decide⟩).val == 1) ((vals ⟨1, by decide⟩).val == 1)
+    | ⟨0, _⟩ => vals ⟨0, by decide⟩ == 1#1
+    | ⟨1, _⟩ => vals ⟨0, by decide⟩ == 1#1
+    | ⟨2, _⟩ => xor (vals ⟨0, by decide⟩ == 1#1) (vals ⟨1, by decide⟩ == 1#1)
 
 example : sampleTwoCellScheme.Solves sampleThreeQueryProb := by
   intro d q
@@ -162,9 +162,9 @@ private def sampleResilientPointQueryScheme :
     NonAdaptiveStaticScheme (Fin 3) (Fin 2) Bool 5 1 4 where
   encode d i :=
     match d, i with
-    | ⟨1, _⟩, ⟨0, _⟩ => ⟨1, by decide⟩
-    | ⟨2, _⟩, ⟨1, _⟩ => ⟨1, by decide⟩
-    | _, _ => ⟨0, by decide⟩
+    | ⟨1, _⟩, ⟨0, _⟩ => 1#1
+    | ⟨2, _⟩, ⟨1, _⟩ => 1#1
+    | _, _ => 0#1
   cells q i :=
     match q.val, i.val with
     | 0, 0 => ⟨0, by decide⟩
@@ -173,8 +173,8 @@ private def sampleResilientPointQueryScheme :
     | _, 2 => ⟨3, by decide⟩
     | _, _ => ⟨4, by decide⟩
   decode _ vals :=
-    xor (xor ((vals ⟨0, by decide⟩).val == 1) ((vals ⟨1, by decide⟩).val == 1))
-      (xor ((vals ⟨2, by decide⟩).val == 1) ((vals ⟨3, by decide⟩).val == 1))
+    xor (xor (vals ⟨0, by decide⟩ == 1#1) (vals ⟨1, by decide⟩ == 1#1))
+      (xor (vals ⟨2, by decide⟩ == 1#1) (vals ⟨3, by decide⟩ == 1#1))
 
 /-- Joint non-vacuity witness: `sampleResilientPointQueryScheme` simultaneously satisfies
 `P.Solves (pointQueryProblem 2)` and `1`-Fourier-resilience on every query, and satisfies the

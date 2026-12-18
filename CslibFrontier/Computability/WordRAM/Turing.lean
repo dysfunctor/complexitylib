@@ -85,7 +85,8 @@ schedule chosen by the caller. Outputs are single words.
 * `Cslib.WordRAM.Program.DecidesInTime.computesInTime`: a decider computes the indicator.
 * `Cslib.WordRAM.Program.ComputesInTime.turingComputableInPolyTime_of_width`: the simulation at a
   supplied polynomial-time width schedule.
-* `Cslib.WordRAM.Program.ComputesInTime.exists_computableInO_pow_of_width`: `ComputableInO`
+* `Cslib.WordRAM.Program.ComputesInTime.exists_computableInO_pow_of_width`:
+  `ComputableInOWithOutput`
   simulation polynomial in any dominating measure `M` (for superpolynomial step budgets).
 * `Cslib.WordRAM.Program.ComputesInTime.turingComputableInPolyTime`,
   `Cslib.WordRAM.UniformComputableInPolyTime.turingComputableInPolyTime`: uniform polynomial
@@ -580,7 +581,8 @@ theorem Program.ComputesInTime.turingComputableInPolyTime_of_width
     (B.nativePrimitivesOfPolyTime_isPolynomial hop) (ofPolyTime_isPolynomial hstepsT)
     (ofPolyTime_isPolynomial hwidth) hInit hstepsU.polyBounded hbound hOutLen
 
-/-- **Word-RAM time gives Turing-machine `ComputableInO` polynomial in a dominating measure.**
+/-- **Word-RAM time gives Turing-machine `ComputableInOWithOutput` polynomial in a dominating
+measure.**
 
 Let `p` be a fixed program over a basis with a polynomial-time native primitive bundle `N`. Suppose
 `width a` (unary), `encode (width a) a` (word list), and a binary step budget
@@ -602,7 +604,7 @@ theorem Program.ComputesInTime.exists_computableInO_pow_of_width
     (htime : ∀ a, time a (width a) ≤ steps a)
     (hLM : PolyBounded M (fun a => (encIn a).length))
     (hstepsM : PolyBounded M steps) :
-    ∃ E, Turing.MultiTapeTM.ComputableInO f encIn encNat
+    ∃ E, Turing.MultiTapeTM.ComputableInOWithOutput f encIn encNat
       (fun a => M a ^ E) (fun a => M a ^ E) := by
   have hExec (a : α) :
       ∃ m ≤ steps a, Executes (width a) p (State.init (encode (width a) a)) (f a) m := by

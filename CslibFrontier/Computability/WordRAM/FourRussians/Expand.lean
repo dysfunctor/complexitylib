@@ -37,8 +37,6 @@ judgments, and flat-to-structured dispatch (`ofProgramCode`).
 
 ## Main results
 
-* `Cslib.WordRAM.FourRussians.memInsert_clear_top`: clearing the top virtual cell commutes with
-  `memInsert` above the inserted region.
 * `Cslib.WordRAM.FourRussians.clearRangeCode_execBounded`,
   `Cslib.WordRAM.FourRussians.clearScratchCode_execWithin`: scratch-clearing specifications.
 * `Cslib.WordRAM.FourRussians.Code.allOps_true`,
@@ -163,14 +161,6 @@ theorem memInsert_update_shiftAddr (base len : ℕ) (tabMem mem : ℕ → ℕ) (
       · have hne : b - len ≠ a :=
           fun h => hba (by rw [shiftAddr_ge (by omega), ← h, Nat.sub_add_cancel (by omega)])
         simp [hb1, hb2, Function.update_of_ne hne]
-
-theorem memInsert_clear_top {base len fr : ℕ} (tabMem mem : ℕ → ℕ) (hfr : base < fr) :
-    clear (memInsert base len tabMem mem) (shiftAddr base len fr - 1) 1 =
-      memInsert base len tabMem (clear mem (fr - 1) 1) := by
-  ext a
-  rw [shiftAddr_ge hfr.le]
-  simp only [clear, memInsert]
-  split_ifs <;> first | rfl | omega
 
 /-- Zero `k` consecutive registers starting at `base`. -/
 def clearRangeCode {B : Basis} {N : ℕ} (base : ℕ) : (k : ℕ) → base + k ≤ N → Code B N
@@ -640,13 +630,13 @@ theorem expandCode_execRandBounded_inv {B B' : Basis} {r r' w L L' K : ℕ}
   exact ⟨m', hm', hrm.1, hrm.2.1, hrm.2.2.1⟩
 
 /-- Simple linear scaling inequality `K * a + 2 ≤ K * (a + 2)` in `ℝ≥0∞` for `1 ≤ K`. -/
-theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
+private theorem mul_add_two_le {K : ℕ} (hK : 1 ≤ K) (a : ℝ≥0∞) :
     (K : ℝ≥0∞) * a + 2 ≤ K * (a + 2) := by
   rw [mul_add]
   exact add_le_add le_rfl (nat_le_mul_of_one_le (c := 2) hK)
 
 /-- Linear scaling inequality for geometric-exit loop bounds in `ℝ≥0∞` for `1 ≤ K`. -/
-theorem mul_geom_bound_le {K : ℕ} (hK : 1 ≤ K) (B p : ℝ≥0∞) :
+private theorem mul_geom_bound_le {K : ℕ} (hK : 1 ≤ K) (B p : ℝ≥0∞) :
     ((K : ℝ≥0∞) * B + 2) / p + 2 ≤ (K : ℝ≥0∞) * ((B + 2) / p + 2) := by
   rw [div_eq_mul_inv, div_eq_mul_inv, mul_add, ← mul_assoc (K : ℝ≥0∞) (B + 2)]
   exact add_le_add (mul_le_mul_left (mul_add_two_le hK B) p⁻¹) (nat_le_mul_of_one_le (c := 2) hK)
@@ -730,7 +720,7 @@ private theorem expandCode_loop_geometric_inv {B' : Basis} {r r' w K : ℕ} {con
     heq (mul_geom_bound_le hK B_body p_exit), hsup⟩
 
 /-- Lift sequential PMF composition through an injective state embedding `emb`. -/
-theorem bind_dist_step {α β : Type} {G : β → PMF β → ℝ≥0∞ → Prop}
+private theorem bind_dist_step {α β : Type} {G : β → PMF β → ℝ≥0∞ → Prop}
     {R : PMF β → ℝ≥0∞ → Prop} (emb : α → β) (emb_inj : Function.Injective emb) (Inv : α → Prop)
     (K : ℕ) {μ₁ : PMF α} {μ₂ : α → PMF α} {T₂ : α → ℝ≥0∞} {T₀ T₀' : ℝ≥0∞}
     (hle : T₀ ≤ (K : ℝ≥0∞) * T₀') (hcongr : ∀ {μ₁' μ₂' T₁' T₂'}, μ₁' = μ₂' → T₁' ≤ T₂' →

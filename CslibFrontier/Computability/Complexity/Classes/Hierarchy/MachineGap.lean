@@ -48,7 +48,7 @@ the machine classes `DTIME encBits t` and `DSPACE encBits s` absorb arbitrary af
 [AroraBarak09], [Sipser2013]). To bridge this gap directly on `MultiTapeTM`:
 
 1. **Internal `MultiTapeTM` `IsComputable` loop and search combinators:** combining
-   `ComputableInO.ite` and `Internal.TotalComputability.normalizedMachine` with
+   `ComputableInOWithOutput.ite` and `Internal.TotalComputability.normalizedMachine` with
    `CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.IterateWhile` provides
    arbitrary-output conditionals, trajectory-terminating unbounded iteration, unbounded
    minimalization (`Nat.find`), and Mathlib `Computable` export via `Primrec.list_foldr_nat_bit`.
@@ -102,9 +102,9 @@ namespace Turing.MultiTapeTM
 
 section TotalCombinators
 
-private theorem ComputableInO.isComputable {α β : Type*} {f : α → β}
+private theorem ComputableInOWithOutput.isComputable {α β : Type*} {f : α → β}
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {T S : α → ℕ}
-    (h : ComputableInO f encIn encOut T S) : IsComputable f encIn encOut :=
+    (h : ComputableInOWithOutput f encIn encOut T S) : IsComputable f encIn encOut :=
   let ⟨_, hc, _⟩ := h
   hc.isComputable
 
@@ -126,10 +126,10 @@ private theorem IsComputable.const {α β : Type*} {encIn : α ↪ List Bool}
 
 private theorem IsComputable.exists_computableInO {α β : Type*} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} {f : α → β} (hf : IsComputable f encIn encOut) :
-    ∃ T S, ComputableInO f encIn encOut T S :=
+    ∃ T S, ComputableInOWithOutput f encIn encOut T S :=
   let ⟨t, s, h⟩ := hf
   ⟨t, fun a => s a + (encOut (f a)).length,
-    ComputableInO.of_bounds h 1 (fun _ => by omega) (fun _ => by omega) fun _ => by omega⟩
+    ComputableInOWithOutput.of_bounds h 1 (fun _ => by omega) (fun _ => by omega) fun _ => by omega⟩
 
 /-- Conditional selection between arbitrary `IsComputable` functions with any output encoding. -/
 private theorem IsComputable.ite' {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
@@ -613,7 +613,7 @@ private theorem isComputable_noHaltDescLen {halts : Desc → List Bool → ℕ �
       (encProd encGapLenCtx encBits) encBool := by
     have hn : IsComputable (fun p : GapLenCtx × List Bool => p.1.len)
         (encProd encGapLenCtx encBits) encUnary :=
-      ComputableInO.natToUnary.isComputable.comp
+      ComputableInOWithOutput.natToUnary.isComputable.comp
         (by polytime : ComputableInPolyTime
           (fun p : GapLenCtx × List Bool => p.1.len)
           (encProd encGapLenCtx encBits) encNat).isComputable
@@ -628,7 +628,7 @@ private theorem isComputable_noHaltDescLen {halts : Desc → List Bool → ℕ �
       (encProd encGapLenCtx encNat) (encProd encGapLenCtx encUnary) :=
     (by polytime : ComputableInPolyTime (fun p : GapLenCtx × ℕ => p.1)
       (encProd encGapLenCtx encNat) encGapLenCtx).isComputable.prod
-      (ComputableInO.natToUnary.isComputable.comp
+      (ComputableInOWithOutput.natToUnary.isComputable.comp
         (by polytime : ComputableInPolyTime (fun p : GapLenCtx × ℕ => p.2)
           (encProd encGapLenCtx encNat) encNat).isComputable)
   exact (hnoHaltAtLen.forall_bits.comp hconv).of_eq fun ⟨_, _⟩ => rfl
@@ -841,7 +841,7 @@ private theorem isComputable_haltsInTime :
     computableInPolyTime_map_eBit.isComputable.comp
       (encHaltCall_word_polyTime .id').isComputable
   have hT : IsComputable (fun q : HaltCall => q.bound) encHaltCall encUnary :=
-    ComputableInO.natToUnary.isComputable.comp
+    ComputableInOWithOutput.natToUnary.isComputable.comp
       (encHaltCall_bound_polyTime .id').isComputable
   exact (by polytime : ComputableInPolyTime
     (fun r : List ℕ × Bool => r.2) (encProd (encList encUnary) encBool) encBool).isComputable.comp
@@ -862,7 +862,7 @@ theorem exists_dtime_gap₂ {g : ℕ → ℕ → ℕ} {a : ℕ → ℕ}
     isComputable_haltsInTime (computable_affineStretch hg) ha
   refine ⟨t, ht, htm, hat, Set.Subset.antisymm (fun A hA => ?_)
     (DTIME_mono fun n => hgn n (t n))⟩
-  obtain ⟨c₁, c₂, s, hdec⟩ := hA
+  obtain ⟨c₁, c₂, hdec⟩ := hA
   obtain ⟨f, ⟨k, State, hfin, tm, htm'⟩, hfA⟩ := decidableInTimeAndSpace_iff.mp hdec
   have : Finite State := hfin
   have := Fintype.ofFinite State
@@ -878,8 +878,9 @@ theorem exists_dtime_gap₂ {g : ℕ → ℕ → ℕ} {a : ℕ → ℕ}
       have hhalt_t := hgap w.length (eDesc (desc eS eBit tm)) w hdb_le rfl hhalt_B
       rw [decodeDesc_eDesc, haltsInTime, universal_desc] at hhalt_t
       exact MultiTapeTM.runsInTime_iff_halted.mpr (Option.isNone_iff_eq_none.mp hhalt_t)
-  exact ⟨1, C₀, s, decidableInTimeAndSpace_iff.mpr ⟨f, ⟨k, State, hfin, tm, fun w => by
-    simpa only [encBits_apply] using ⟨(htm' w).1, hC₀ w, (htm' w).2.2⟩⟩, hfA⟩⟩
+  exact mem_DTIME_iff_exists_space.mpr ⟨1, C₀, fun n => c₁ * g n (t n) + c₂,
+    decidableInTimeAndSpace_iff.mpr ⟨f, ⟨k, State, hfin, tm, fun w => by
+      simpa only [encBits_apply] using ⟨(htm' w).1, hC₀ w, (htm' w).2.2⟩⟩, hfA⟩⟩
 
 /-- **Borodin's gap theorem on `DTIME encBits`** [Borodin1972]: for every `MultiTapeTM`-computable
 `g : ℕ → ℕ` with `k ≤ g k` and every computable lower bound `a : ℕ → ℕ`, there exists a strictly
@@ -963,7 +964,7 @@ private theorem isComputable_haltsInSpace :
       fun (_, _, _) => rfl).isComputable.comp
       ((encHaltCall_descBits_polyTime .id').isComputable.prod
         (enc := encProd encBits (encProd encUnary encBits))
-        ((ComputableInO.natToUnary.isComputable.comp
+        ((ComputableInOWithOutput.natToUnary.isComputable.comp
           (encHaltCall_bound_polyTime .id').isComputable).prod
           (enc := encProd encUnary encBits)
           (encHaltCall_word_polyTime .id').isComputable))
@@ -1049,7 +1050,8 @@ end SpaceGap
 section ConstructibilityNecessity
 
 private theorem isComputable_two_pow : IsComputable (2 ^ ·) encNat encNat :=
-  ComputableInPolyTime.binary_two_pow.isComputable.comp ComputableInO.natToUnary.isComputable
+  ComputableInPolyTime.binary_two_pow.isComputable.comp
+    ComputableInOWithOutput.natToUnary.isComputable
 
 private theorem isComputable_max_id {a : ℕ → ℕ} (ha : IsComputable a encNat encNat) :
     IsComputable (fun n => max (a n) (n + 1)) encNat encNat :=
@@ -1093,7 +1095,7 @@ computing `n + 1` and `s n` in binary and multiplying them takes space `O((n + 1
 private theorem SpaceConstructible.succ_mul {s : ℕ → ℕ} (hs : SpaceConstructible s)
     (hn : ∀ n, n ≤ s n) : SpaceConstructible fun n => (n + 1) * s n := by
   obtain ⟨Ts, hsO⟩ := hs.computableInO
-  have hlen := ComputableInO.natSucc.comp ComputableInO.lengthNat
+  have hlen := ComputableInOWithOutput.natSucc.comp ComputableInOWithOutput.lengthNat
   have h := computableInDegree_mul.inO.comp (hlen.prod hsO)
   obtain ⟨C, hC⟩ := exists_pow_length_encNat_le 3
   obtain ⟨C₂, hC₂⟩ := exists_pow_length_encNat_le 2

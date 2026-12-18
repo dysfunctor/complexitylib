@@ -37,7 +37,8 @@ distance is bounded by those of the factors, the second one at the broader sourc
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.LogSpaceEstimation NormalizedMoments
 open scoped BigOperators
@@ -168,4 +169,4 @@ theorem rootDistPow_productTable_le_pow {l u K Kc : ℕ}
         rw [← mul_add, mul_pow κ]
         exact mul_le_mul_of_nonneg_left hpow (by positivity)
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

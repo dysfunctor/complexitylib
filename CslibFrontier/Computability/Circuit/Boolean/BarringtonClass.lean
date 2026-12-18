@@ -82,7 +82,7 @@ nonuniform.
 * [P. M. Spira, *On time-hardware complexity tradeoffs for Boolean functions*][Spira1971]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Boolean
 
@@ -97,7 +97,8 @@ its slice at every length `n` has formula depth at most `c (⌊log₂ n⌋ + 1)`
 with at most that many AND and OR gates on every path. -/
 theorem mem_NC_one_iff_formulaDepth_le :
     L ∈ NC 1 ↔ ∃ c, ∀ n, formulaDepth (L.slice n) ≤ c * (Nat.log 2 n + 1) := by
-  simp only [NC, PolylogDepth, DepthClass, pow_one, Set.mem_ofPred_eq]
+  rw [NC, PolylogDepth.mem_iff]
+  simp only [pow_one]
   constructor
   · rintro ⟨c, s, -, hC⟩
     refine ⟨c, fun n => ?_⟩

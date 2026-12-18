@@ -39,6 +39,7 @@ single fixed-before-`n` private signed processor (`exists_localProcessor`):
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
+open Turing.SignedReplay.PrivateBatch
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime Universal
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.BinaryChoice
 open Cslib.WordRAM.RegisterTrace.Compiler

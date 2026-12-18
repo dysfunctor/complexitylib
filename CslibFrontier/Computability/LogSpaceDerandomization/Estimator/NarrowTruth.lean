@@ -43,10 +43,11 @@ correction atom.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
-  Matrix.FourthRootHierarchyParams.NormalizedRow NormalizedMoments
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow NormalizedMoments
 open scoped BigOperators
 
 variable {P J : ℕ} [Fact P.Prime]
@@ -260,4 +261,4 @@ theorem lineScale_mul_mean_product (F₁ F₂ : RowFrame P J) {D : ZMod P} (hD :
         rw [hprod, mul_sum]
         exact sum_congr rfl fun z _ => by rw [div_eq_mul_inv]; ring
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

@@ -28,6 +28,7 @@ and the variances added (`Cslib.Probability.map_add_prod_pi_gaussianReal`).
 ## Main results
 
 * `Cslib.Probability.pi_gaussianReal_eq_withDensity`, `Cslib.Probability.integral_gaussProd`,
+  `Cslib.Probability.gaussProd_eq`, `Cslib.Probability.gaussProd_mul_div`,
   `Cslib.Probability.map_add_prod_pi_gaussianReal`.
 -/
 
@@ -50,8 +51,44 @@ theorem gaussProd_nonneg (c : ι → ℝ) (v : ℝ≥0) (x : ι → ℝ) :
   Finset.prod_nonneg fun _ _ => gaussianPDFReal_nonneg _ _ _
 
 /-- The density `gaussProd` is measurable. -/
+@[fun_prop]
 theorem measurable_gaussProd (c : ι → ℝ) (v : ℝ≥0) : Measurable (gaussProd c v) :=
   Finset.measurable_prod _ fun k _ => (measurable_gaussianPDFReal _ _).comp (measurable_pi_apply k)
+
+/-- The density `gaussProd` is positive when `v ≠ 0`. -/
+theorem gaussProd_pos (c : ι → ℝ) {v : ℝ≥0} (hv : v ≠ 0) (x : ι → ℝ) :
+    0 < gaussProd c v x :=
+  Finset.prod_pos fun _ _ => gaussianPDFReal_pos _ _ _ hv
+
+/-- A Gaussian vector density in exponential form. -/
+theorem gaussProd_eq (c : ι → ℝ) (v : ℝ≥0) (x : ι → ℝ) :
+    gaussProd c v x =
+      (√(2 * Real.pi * v))⁻¹ ^ Fintype.card ι *
+        Real.exp (-(∑ k, (x k - c k) ^ 2) / (2 * v)) := by
+  simp only [gaussProd, gaussianPDFReal, Finset.prod_mul_distrib, Finset.prod_const,
+    Finset.card_univ, ← Real.exp_sum, neg_div, Finset.sum_neg_distrib, Finset.sum_div]
+
+/-- `φ_a φ_b / φ_c = exp ((a - c)(b - c) / w) φ_{a + b - c}` for Gaussian densities of variance
+`w`, by completing the square. -/
+private theorem gaussianPDFReal_mul_div (a b c : ℝ) {w : ℝ≥0} (hw : w ≠ 0) (x : ℝ) :
+    gaussianPDFReal a w x * gaussianPDFReal b w x / gaussianPDFReal c w x =
+      Real.exp ((a - c) * (b - c) / w) * gaussianPDFReal (a + b - c) w x := by
+  have hw' : (0 : ℝ) < w := NNReal.coe_pos.mpr (pos_iff_ne_zero.mpr hw)
+  have hK : (√(2 * Real.pi * w))⁻¹ ≠ 0 := by positivity
+  simp only [gaussianPDFReal]
+  rw [mul_mul_mul_comm, mul_assoc (√(2 * Real.pi * w))⁻¹, mul_div_mul_left _ _ hK, mul_div_assoc,
+    ← Real.exp_add, ← Real.exp_sub, mul_left_comm, ← Real.exp_add]
+  congr 2
+  field_simp
+  ring
+
+/-- The vector form of `gaussianPDFReal_mul_div`:
+`φ_a φ_b / φ_c = exp (⟨a - c, b - c⟩ / w) φ_{a + b - c}`. -/
+theorem gaussProd_mul_div (a b c : ι → ℝ) {w : ℝ≥0} (hw : w ≠ 0) (y : ι → ℝ) :
+    gaussProd a w y * gaussProd b w y / gaussProd c w y =
+      Real.exp ((∑ k, (a k - c k) * (b k - c k)) / w) * gaussProd (a + b - c) w y := by
+  simp only [gaussProd, ← Finset.prod_mul_distrib, ← Finset.prod_div_distrib,
+    gaussianPDFReal_mul_div _ _ _ hw, Finset.sum_div, Real.exp_sum, Pi.add_apply, Pi.sub_apply]
 
 /-- The density `gaussProd` is integrable. -/
 theorem integrable_gaussProd (c : ι → ℝ) (v : ℝ≥0) : Integrable (gaussProd c v) := by

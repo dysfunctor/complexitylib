@@ -80,13 +80,14 @@ private abbrev encUnaryTape := encProd encUnary encBits
 
 /-- The runtime bound allows a unary trial count supplied by the input even at width zero. -/
 example :
-    ∃ d S, ComputableInO (fun p : ℕ × List Bool => repeatVotes p.1 0 (fun _ => true) p)
+    ∃ d S, ComputableInOWithOutput (fun p : ℕ × List Bool => repeatVotes p.1 0 (fun _ => true) p)
       encUnaryTape encBits
       (fun p => (p.1 + 1) *
         (((encUnaryTape p).length + (encUnaryTape p).length + (encUnaryTape p).length + 1) ^ d +
           (encUnaryTape p).length)) S := by
-  exact computableInO_repeatVotes (ComputableInO.const true) (ComputableInO.fst encUnary encBits)
-    (ComputableInO.const 0) fun p row hrow => by
+  exact computableInO_repeatVotes (ComputableInOWithOutput.const true)
+    (ComputableInOWithOutput.fst encUnary encBits)
+    (ComputableInOWithOutput.const 0) fun p row hrow => by
       simp only [encUnaryTape, length_encProd, encBits_apply, hrow]
       omega
 

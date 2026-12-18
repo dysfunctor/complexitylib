@@ -285,24 +285,10 @@ private theorem exists_witnessPoly_resVerifierCircuit_complete :
       ∃ (L : ℕ) (w : BitString L), L ≤ witnessPoly.eval (n + m + π.length) ∧
         (resVerifierCircuit n m L).eval Boolean.interpretation
           (Fin.append (cnfMatrixBits n m (Resolution.proofSystem π).compact) w) 0 = true := by
-  obtain ⟨cL, dL, hLlen⟩ := (Resolution.encProofCert_lines_polyTime
-    Resolution.proofCertDecoder.computableInPolyTime).polyBounded_length.exists_le
-  let qLine : Polynomial ℕ := .C cL * (.X + 1) ^ dL + 1
+  obtain ⟨qLine, hqLine⟩ := Resolution.exists_refutableInSize_of_proofSystem
   refine ⟨2 * .X * qLine, fun n m π hlen hvars => ?_⟩
   let φ : CNF ℕ := Resolution.proofSystem π
-  obtain ⟨ls, hpf, hnil, hls_le⟩ :
-      ∃ ls : List (Clause ℕ), φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ qLine.eval π.length := by
-    let cert := Resolution.proofCertDecoder.decode π
-    rw [show φ = Resolution.evalCert cert from Resolution.proofSystem_apply π, Resolution.evalCert]
-    simp only [qLine, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C,
-      Polynomial.eval_pow, Polynomial.eval_X, Polynomial.eval_one]
-    split_ifs with hck
-    · obtain ⟨hpf, hnil⟩ := Resolution.isProof_of_checkCert hck
-      refine ⟨(cert.lines.map Resolution.ResLine.clause).reverse, hpf, hnil, ?_⟩
-      exact (by simpa only [List.length_reverse, List.length_map] using
-        length_le_length_encList Resolution.encResLine cert.lines : _ ≤ _).trans
-        ((by simpa [cert, encBits_apply] using hLlen π : _ ≤ _).trans (Nat.le_succ _))
-    · exact ⟨[[]], CNF.IsProof.nil.mem List.mem_cons_self, List.mem_cons_self, by simp⟩
+  obtain ⟨ls, hpf, hnil, hls_le⟩ := hqLine π
   have hpf_comp : φ.compact.IsProof (ls.map (Clause.relabel φ.vars.idxOf)) :=
     hpf.relabel_of_injOn fun u hu v hv heq => by
       rw [← List.getElem_idxOf (List.idxOf_lt_length_of_mem hu),
@@ -397,15 +383,15 @@ private theorem derivableInSize_rfnFormula_constFalse :
   let outF : Formula (RFNVar n m L) := var (rfnWire (V.outputs 0))
   have hHF_eq : HF = .and (Formula.iff outF ⊥) ⊤ := by
     simp [HF, V, Circuit.oneGate, circuitExtLines_gate, circuitExtLines_empty, andList, outF]
-  have hExt : Frege.DerivesIn ([] : List (Formula (RFNVar n m L)))
+  have hExt : Frege.DerivableInSymbolSize ([] : List (Formula (RFNVar n m L)))
       (imp HF (Formula.iff outF ⊥)) (imp HF (Formula.iff outF ⊥)).size := by
-    rw [hHF_eq]; exact Frege.DerivesIn.dAx (.andElimL _ _)
+    rw [hHF_eq]; exact Frege.DerivableInSymbolSize.dAx (.andElimL _ _)
   have hHF_sz : HF.size ≤ 15 := size_andList_circuitExtLines_le _ _
   have hCS_sz : (cnfSatFormula n m L).size ≤ 30 * N ^ 2 := size_cnfSatFormula_quad_le n m L
-  have hf : Frege.DerivesIn ([] : List (Formula (RFNVar n m L)))
+  have hf : Frege.DerivableInSymbolSize ([] : List (Formula (RFNVar n m L)))
       (imp (imp HF (Formula.iff outF ⊥)) (imp HF (imp outF (imp (cnfSatFormula n m L) ⊥))))
       (Ccf * (30 * N ^ 2 + 1)) :=
-    Frege.derivesIn_tautSubst (Γ := []) ψcf (Frege.allBool_eq_true_iff.1 (by decide))
+    Frege.derivableInSymbolSize_tautSubst (Γ := []) ψcf (Frege.allBool_eq_true_iff.1 (by decide))
       ![HF, outF, cnfSatFormula n m L] (M := 30 * N ^ 2) (fun i => by
         fin_cases i
         · exact hHF_sz.trans (by omega)
@@ -452,7 +438,7 @@ private theorem derivableInSize_rfnFormula_constTrue_zero :
       rw [hCS_eq]; simp [Proposition.size]
     omega
   have hH_sz : H.size ≤ 15 := size_andList_circuitExtLines_le _ _
-  obtain ⟨Lt, hLt, hmt, hszt⟩ := Frege.derivesIn_tautSubst (Γ := []) ψct
+  obtain ⟨Lt, hLt, hmt, hszt⟩ := Frege.derivableInSymbolSize_tautSubst (Γ := []) ψct
     (Frege.allBool_eq_true_iff.1 (by decide)) ![H, outA, tailCS] (M := 30 * N ^ 2) (fun i => by
       fin_cases i
       · exact hH_sz.trans (by omega)
@@ -591,7 +577,7 @@ private theorem derivableInSize_rfnFormula_resMain :
     (size_andList_circuitExtLines_le w V.program).trans (by omega)
   have hCS_sz : CS_m.size ≤ 30 * N ^ 2 := size_cnfSatFormula_quad_le n m L
   let Mcomp := 1500 * N ^ 5
-  obtain ⟨Lco, hLco, hmCo, hszCo⟩ := Frege.derivesIn_tautSubst (Γ := []) ψcomp
+  obtain ⟨Lco, hLco, hmCo, hszCo⟩ := Frege.derivableInSymbolSize_tautSubst (Γ := []) ψcomp
     (Frege.allBool_eq_true_iff.1 (by decide)) ![H, outA, PV_m, CS_m] (M := Mcomp) (fun i => by
       fin_cases i
       · exact hH_sz

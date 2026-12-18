@@ -27,7 +27,7 @@ polynomial query budget.
 These results adapt Theorem 22 and Corollaries 23–24 of [Canetti2020] (JACM pp. 28:58–28:59; ePrint
 2000/067, rev. February 11, 2020, pp. 61–62) to dynamically chosen session identifiers `sid : SID`
 with depth-1 subroutine sessions in this library's call-bounded statistical UC model (**not the full
-PPT ITM Theorem 22; `#6043` remains open**). Specifically:
+PPT ITM Theorem 22, which remains open; see `#11047`**). Specifically:
 
 1. **Dynamic first-touch `SID` creation vs. recursive ITI spawning.** Calling protocols and
    environments may query arbitrary `sid : SID` (including when `SID` is infinite, e.g., `ℕ` or
@@ -946,7 +946,7 @@ section Composition
 lazy first-touch session creation (`dynHybridSim`).
 Adapts Theorem 22 of [Canetti2020] (JACM p. 28:58; ePrint 2000/067, p. 61) to static corruptions,
 depth-1 dynamic sessions, and this library's call-bounded statistical model; not the full PPT ITM
-theorem (`#6043` remains open). -/
+theorem, which remains open (`#11047`). -/
 theorem EmulatesDummyWithin.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
     {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
@@ -975,7 +975,7 @@ theorem EmulatesDummyWithin.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
 session creation over an arbitrary `[DecidableEq SID]`.
 Adapts Theorem 22 of [Canetti2020] (JACM p. 28:58; ePrint 2000/067, p. 61) to static corruptions,
 depth-1 dynamic sessions, and this library's call-bounded statistical model; not the full PPT ITM
-theorem (`#6043` remains open). -/
+theorem, which remains open (`#11047`). -/
 theorem EmulatesWithin.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
     {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
@@ -996,7 +996,7 @@ arbitrary `[DecidableEq SID]`: if `π` emulates `φ` and `ρ`, `π`, `φ` are po
 then `composeDyn ρ π` emulates `composeDyn ρ φ`.
 Adapts Theorem 22 of [Canetti2020] (JACM p. 28:58; ePrint 2000/067, p. 61) to static corruptions,
 depth-1 dynamic sessions, and this library's call-bounded statistical model; not the full PPT ITM
-theorem (`#6043` remains open). -/
+theorem, which remains open (`#11047`). -/
 theorem Emulates.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
     {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
@@ -1024,7 +1024,7 @@ theorem Emulates.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
 `composeDyn ρ F.toProtocol` with a protocol `π` realizing `F`.
 Adapts Corollary 23 of [Canetti2020] (JACM p. 28:59; ePrint 2000/067, p. 62) to static corruptions,
 depth-1 dynamic sessions, and this library's call-bounded statistical model; not the full PPT ITM
-corollary (`#6043` remains open). -/
+corollary, which remains open (`#11047`). -/
 theorem Realizes.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR BackQ BackR : Type}
     {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
@@ -1041,7 +1041,7 @@ emulation relation against an ideal functionality: if `π` realizes `F` and
 `composeDyn ρ F.toProtocol` realizes `G`, then `composeDyn ρ π` realizes `G`.
 Adapts Corollary 24 of [Canetti2020] (JACM p. 28:59; ePrint 2000/067, p. 62) to static corruptions,
 depth-1 dynamic sessions, and this library's call-bounded statistical model; not the full PPT ITM
-corollary (`#6043` remains open). -/
+corollary, which remains open (`#11047`). -/
 theorem Realizes.composeDyn_trans {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR BackQ BackR GQ GR : Type}
     {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}

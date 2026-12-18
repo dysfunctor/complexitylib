@@ -11,17 +11,28 @@ public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 
 /-!
-# UC emulation against budgeted adversaries and environments
+# Call-bounded statistical UC emulation against budgeted adversaries and environments
 
-`UC.EmulatesWithin π φ g ε` says that protocol `π` UC-emulates protocol `φ` with simulator overhead
-`g` and error `ε`, against interaction-bounded adversaries and environments: for every adversary
-`A` whose activations make at most `pA.eval κ` calls there is a simulator `S` whose activations make
-at most `pS.eval κ` calls, with `pS` bounded by `g` at `κ + pA.eval κ` (`UC.SimPolyBound`), such
-that for every set of corrupted parties `C` and every environment `Z` making at most
-`pZ.eval κ` calls, `Z` distinguishes `(π, A)` from `(φ, S)` with advantage at most
-`ε pA pZ κ`. The error may depend on the security parameter and on the budgets of the adversary and
-the environment, as in [Canetti2020]. `UC.RealizesWithin π F g ε` is emulation of the ideal
-protocol of the functionality `F`.
+This module defines the call-bounded statistical UC emulation and realization notions
+(`UC.EmulatesWithin`, `UC.RealizesWithin`, `UC.Emulates`, `UC.Realizes`). Adversaries and
+simulators are bounded only by their initialization and per-activation call counts
+(`Adversary.PolyBounded`, via `Cslib.Crypto.Protocols.UC.Machine.IsBounded`), while environments
+are bounded only by their total call count including private samples (`Environment.PolyBounded`,
+via `OracleComp.IsQueryBounded`), leaving local computation unbounded. For computational
+strict-PPT UC emulation over word ports see `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn`,
+and for machine-model-polymorphic concrete UC emulation with resource cost transformers see
+`Cslib.Crypto.Protocols.UC.Computational.ConcreteEmulates`.
+
+`UC.EmulatesWithin π φ g ε` is the concrete polynomial-budget layer: protocol `π` UC-emulates
+protocol `φ` with simulator call overhead `g` and error `ε` against call-bounded, computationally
+unbounded adversaries and environments: for every adversary `A` whose initialization and
+activations each make at most `pA.eval κ` calls there is a simulator `S` whose initialization and
+activations each make at most `pS.eval κ` calls, with `pS` bounded by `g` at `κ + pA.eval κ`
+(`UC.SimPolyBound`), such that for every set of corrupted parties `C` and every environment `Z`
+making at most `pZ.eval κ` calls in total, `Z` distinguishes `(π, A)` from `(φ, S)` with
+advantage at most `ε pA pZ κ`. The error may depend on the security parameter and on the budgets
+of the adversary and the environment, as in [Canetti2020]. `UC.RealizesWithin π F g ε` is
+call-bounded statistical emulation of the ideal protocol of the functionality `F`.
 
 The simulator is chosen after the adversary and before the environment, so one simulator serves
 every environment. Like every `ExecAdversary`, it is a family `S κ C` that receives the static
@@ -30,27 +41,28 @@ corruption set `C`, as in static-corruption UC. Emulation is reflexive with zero
 the intermediate simulator's polynomial budget is normalized to `g₁₂.comp (X + pA)`, and the errors
 add directly via `UC.advantage_triangle` with no monotonicity premise on the second error.
 
-Budgets count calls (`Cslib.Crypto.Protocols.UC.Machine.IsBounded`); they bound interaction, not
-running time.
-
-`UC.Emulates π φ` is the asymptotic notion: every adversary with a polynomial budget has a
-simulator with a polynomial budget such that, for every polynomial environment budget `pZ`, one
-negligible function of `κ` bounds the advantage of every environment with budget `pZ`, uniformly in
-the corrupted parties and the auxiliary input. `UC.EmulatesWithin π φ g ε` implies it whenever
-every error `ε pA pZ` is negligible (`UC.EmulatesWithin.emulates`). It is reflexive and transitive,
-and its transitivity needs no monotonicity, because the negligible bound for the second step is
-chosen after the intermediate simulator. Since all participants are only call-bounded, these are
-notions of security against interaction-bounded, computationally unbounded participants. They are
-not UC security against polynomial-time machines, which restricts the simulator as well as the
-adversary and the environment, and no implication to or from that notion is established here.
+`UC.Emulates π φ` is the asymptotic call-bounded statistical notion: every adversary with a
+polynomial initialization and per-activation call budget has a simulator with a polynomial
+initialization and per-activation call budget such that, for every polynomial total call budget
+`pZ` on the environment, one negligible function of `κ` bounds the advantage of every environment
+with budget `pZ`, uniformly in the corrupted parties and the auxiliary input.
+`UC.EmulatesWithin π φ g ε` implies it whenever every error `ε pA pZ` is negligible
+(`UC.EmulatesWithin.emulates`). It is reflexive and transitive, and its transitivity needs no
+monotonicity, because the negligible bound for the second step is chosen after the intermediate
+simulator. Since participants are only call-bounded, these are not UC security against
+polynomial-time machines (`Cslib.Crypto.Protocols.UC.Computational.EmulatesOn`), which restricts
+the simulator as well as the adversary and the environment, and no implication to or from that
+notion is established here.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.EmulatesWithin`: concrete UC emulation against budgeted adversaries and
-  environments.
-* `Cslib.Crypto.Protocols.UC.RealizesWithin`: concrete UC realization of an ideal functionality.
-* `Cslib.Crypto.Protocols.UC.Emulates`, `Cslib.Crypto.Protocols.UC.Realizes`: UC emulation and
-  realization with negligible error.
+* `Cslib.Crypto.Protocols.UC.EmulatesWithin`: call-bounded statistical concrete UC emulation
+  against budgeted adversaries and environments.
+* `Cslib.Crypto.Protocols.UC.RealizesWithin`: call-bounded statistical concrete UC realization of
+  an ideal functionality.
+* `Cslib.Crypto.Protocols.UC.Emulates`, `Cslib.Crypto.Protocols.UC.Realizes`: call-bounded
+  statistical UC emulation and realization with negligible error (distinct from computational
+  strict-PPT `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn`).
 
 ## Main results
 
@@ -77,17 +89,23 @@ open scoped NNReal
 
 variable {n : ℕ} {In Out NetQ NetR NetQ₁ NetR₁ NetQ₂ NetR₂ NetQ₃ NetR₃ BackQ BackR : Type}
 
-/-- Concrete UC emulation: protocol `π` emulates protocol `φ` with simulator overhead `g` and error
-`ε`. Every adversary `A` with per-activation budget `pA` has a simulator `S` with per-activation
-budget `pS ≤ g (κ + pA κ)` such that every environment with budget `pZ`, whatever the corrupted
-parties, distinguishes `(π, A)` from `(φ, S)` with advantage at most `ε pA pZ κ`.
+/-- Call-bounded statistical concrete UC emulation: protocol `π` emulates protocol `φ` with
+simulator call overhead `g` and error `ε` against call-bounded, computationally unbounded
+adversaries and environments. Every adversary `A` with initialization and per-activation call
+budget `pA` (`Adversary.PolyBounded`) has a computationally unbounded simulator `S` with
+initialization and per-activation call budget `pS ≤ g (κ + pA κ)` such that every environment with
+total call budget `pZ` (`Environment.PolyBounded`), whatever the corrupted parties, distinguishes
+`(π, A)` from `(φ, S)` with advantage at most `ε pA pZ κ`. For computational strict-PPT emulation
+see `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn`, and for machine-polymorphic concrete
+emulation see `Cslib.Crypto.Protocols.UC.Computational.ConcreteEmulates`.
 
 *Source.* This is UC emulation with emulation slack `ε` and simulation overhead `g` of
 [Canetti2020] (Cryptology ePrint Archive 2000/067, revision of February 11, 2020), Definition 15,
 p. 51, in the statistical setting of Section 4.4, p. 50, where the adversary and the environment
 have unbounded complexity. It differs from the source as follows.
-* Adversaries, simulators and environments are bounded by the calls they make per activation, not
-  by running time, and their computation is otherwise unbounded. For the simulator this is the
+* Adversaries and simulators are bounded by their initialization and per-activation call counts
+  (`Machine.IsBounded`), and environments by their total call counts (`OracleComp.IsQueryBounded`),
+  not by running time, and their computation is otherwise unbounded. For the simulator this is the
   variant that Section 4.4 says gives a weaker guarantee, a simulator of unlimited computational
   power; here its call budget is at most `g` at `κ + pA κ`, where Definition 15 bounds its running
   time by `g(pA)`.
@@ -121,12 +139,14 @@ under it. -/
         ∀ (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (pZ : Polynomial ℕ),
           Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool), advantage π φ A S C Z κ z ≤ ε pA pZ κ
 
-/-- Concrete UC realization: protocol `π` emulates the ideal protocol of `F` with simulator call
-overhead `g` and distinguishing error `ε`. This is UC realization of [Canetti2020] (ePrint revision
-of February 11, 2020), Definition 20, p. 58, with `EmulatesWithin` in place of Definition 9's UC
-emulation (see `EmulatesWithin` for the concrete call-budget and error bounds and the differences
-from Definition 15), and without Definition 20's further requirement that `π` be
-subroutine-respecting. Like `EmulatesWithin`, it is novel to this library: it is not
+/-- Call-bounded statistical concrete UC realization: protocol `π` emulates the ideal protocol of
+`F` with simulator call overhead `g` and distinguishing error `ε` against call-bounded,
+computationally unbounded adversaries and environments. This is UC realization of [Canetti2020]
+(ePrint revision of February 11, 2020), Definition 20, p. 58, with `EmulatesWithin` in place of
+Definition 9's UC emulation (see `EmulatesWithin` for the concrete call-budget and error bounds,
+the contrast with computational strict-PPT `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn`,
+and the differences from Definition 15), and without Definition 20's further requirement that `π`
+be subroutine-respecting. Like `EmulatesWithin`, it is novel to this library: it is not
 source-identical, and no implication to or from Definitions 15 or 20 is established here. It implies
 `Realizes` whenever every `ε pA pZ` is negligible (`EmulatesWithin.emulates`), and is plausible for
 the same reasons (`RealizesWithin.compose_trans`, `not_realizesWithin_fcom`). -/
@@ -148,7 +168,7 @@ theorem mono {π : Protocol n In Out NetQ₁ NetR₁} {φ : Protocol n In Out Ne
 
 /-- Every protocol emulates itself with zero error: the adversary is its own simulator. -/
 theorem refl (π : Protocol n In Out NetQ NetR) : EmulatesWithin π π Polynomial.X (fun _ _ _ => 0) :=
-  fun _ _ A pA hA => ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z _ _ κ z => by simp⟩
+  fun _ _ A pA hA => ⟨A, pA, hA, SimPolyBound.refl pA, fun C Z _ _ κ z => by grind⟩
 
 /-- Transitivity of concrete UC emulation. If `π₁` emulates `π₂` with overhead `g₁₂` and error
 `ε₁₂`, and `π₂` emulates `π₃` with overhead `g₂₃` and error `ε₂₃`, then `π₁` emulates `π₃`:
@@ -177,16 +197,22 @@ end EmulatesWithin
 
 /-! ### Negligible error -/
 
-/-- UC emulation with negligible error: every adversary with a polynomial budget has a simulator
-with a polynomial budget, such that for each polynomial environment budget one negligible function
-bounds the advantage of every such environment, for all corrupted parties and auxiliary inputs.
+/-- Call-bounded statistical UC emulation with negligible error: every adversary with a polynomial
+initialization and per-activation call budget (`Adversary.PolyBounded`) has a computationally
+unbounded simulator with a polynomial initialization and per-activation call budget, such that for
+each polynomial total call budget on the environment (`Environment.PolyBounded`) one negligible
+function bounds the advantage of every such environment, for all corrupted parties and auxiliary
+inputs. Unlike computational strict-PPT UC emulation
+(`Cslib.Crypto.Protocols.UC.Computational.EmulatesOn`), local computation of adversaries,
+environments, and simulators is unbounded.
 
 *Source.* This is UC emulation, [Canetti2020] (Cryptology ePrint Archive 2000/067, revision of
 February 11, 2020), Definition 9, p. 43: for every adversary `A` there is a simulator `S` such that
 every environment's output with `(φ, S)` is indistinguishable from its output with `(π, A)`. It is
 read in the statistical setting of Section 4.4, p. 50, and differs from the source as
-`EmulatesWithin` does: participants are bounded by their calls per activation rather than by
-polynomial running time and are otherwise computationally unbounded, the simulator included;
+`EmulatesWithin` does: adversaries and simulators are bounded by their initialization and
+per-activation calls and environments by their total calls, rather than by polynomial running time,
+and all participants are otherwise computationally unbounded, the simulator included;
 corruptions are static; environments are not identity-bounded; protocols have a fixed set of `n`
 parties, with corruption rerouting their ports; and one negligible function bounds every
 environment with budget `pZ`, at every `κ` and for every auxiliary input. It therefore admits
@@ -209,8 +235,10 @@ verification and nontrivial completeness realizes `fcom` under it. -/
           ∀ (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR),
             Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool), advantage π φ A S C Z κ z ≤ ν κ
 
-/-- UC realization with negligible error: protocol `π` emulates the ideal protocol of `F`. This is
-UC realization of [Canetti2020] (ePrint revision of February 11, 2020), Definition 20, p. 58, with
+/-- Call-bounded statistical UC realization with negligible error: protocol `π` emulates the ideal
+protocol of `F` under `Emulates` (call-bounded, computationally unbounded participants; distinct
+from computational strict-PPT `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn`). This is UC
+realization of [Canetti2020] (ePrint revision of February 11, 2020), Definition 20, p. 58, with
 `Emulates` in place of Definition 9's UC emulation (see `Emulates` for the differences), and
 without Definition 20's further requirement that `π` be subroutine-respecting. Like `Emulates`, it
 is novel to this library: it is not source-identical, and no implication to or from Definition 20

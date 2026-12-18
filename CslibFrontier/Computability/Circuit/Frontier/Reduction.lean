@@ -193,7 +193,7 @@ private theorem cycleRank_le_of_read_bound {k s : ℕ} {C : Circuit σ k 1}
     (by rw [Nat.card_eq_fintype_card, Fintype.card_fin])]
 
 /-- **The cycle rank from a set of read inputs, charging only multiary gates.** Let `C` have fan-in
-at most `r` and `s` multiary gates, and let `R ⊆ Fin n` satisfy `cycleRank + |R| ≤ (r - 1) s + 1`.
+at most `r` and `s` multiary gates. Let `R ⊆ Fin n` satisfy `cycleRank + |R| ≤ (r - 1) s + 1`.
 If the coordinates outside `R` carry fewer than `K` assignments, then the cycle rank is at most
 `(r - 1) s - n + log_q K + 1`. -/
 theorem cycleRank_le_of_read_multiarySize {k : ℕ} {C : Circuit σ k 1} (hfan : C.FanInAtMost r)

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
 import CslibFrontier.Computability.Circuit.Boolean.MajorityNonlinear
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Factorization.Basic
+import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 

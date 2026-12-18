@@ -49,7 +49,7 @@ namespace Cslib.Complexity.STCON
 
 open Cslib.Code.JustesenFamily Cslib.DoubleCounting
 open _root_.Turing _root_.Turing.DoubleCounting _root_.Turing.NondeterministicQueryMachine
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k : ℕ} {State : Type} [Fintype State]
 
@@ -79,10 +79,11 @@ theorem justesenSourceLoop_parts_inSpace (ntm : MultiTapeNTM k Bool State) (c : 
     let E := encJustesenSourceLoopState
     let encStep := encProd E encReadChoice
     let M := justesenSourceLoop ntm c context limit
-    ComputableInSpace M.query E encNat (fun s => (E s).length) ∧
-      ComputableInSpace M.next encStep E (fun p => (encStep p).length) ∧
-      ComputableInSpace M.halted E encBool (fun s => (E s).length) ∧
-      ComputableInSpace SourceRoundLoop.reply E (encSilentOption SourceRoundLoop.encVerdict)
+    ComputableInSpaceWithOutput M.query E encNat (fun s => (E s).length) ∧
+      ComputableInSpaceWithOutput M.next encStep E (fun p => (encStep p).length) ∧
+      ComputableInSpaceWithOutput M.halted E encBool (fun s => (E s).length) ∧
+      ComputableInSpaceWithOutput SourceRoundLoop.reply E
+        (encSilentOption SourceRoundLoop.encVerdict)
         (fun s => (E s).length) := by
   intro E encStep M
   let initial := SourceRoundLoop.start context limit
@@ -219,7 +220,8 @@ polynomial native time bound. -/
 theorem configurationJustesenSourceLoop_exists_routines
     (ntm : MultiTapeNTM k Bool State) (c : ℕ) {α : Type} {enc : α ↪ List Bool}
     (contextOf : α → JustesenSourceContext) (limitOf : α → ℕ)
-    (hregisters : ComputableInSpace (fun a => SourceRoundLoop.start (contextOf a) (limitOf a))
+    (hregisters :
+      ComputableInSpaceWithOutput (fun a => SourceRoundLoop.start (contextOf a) (limitOf a))
       enc (SourceRoundLoop.encRegisters encJustesenSourceContext)
       (fun a => Nat.log2 (enc a).length + 1))
     (hvalid : ∀ a,

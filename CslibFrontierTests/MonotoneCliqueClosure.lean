@@ -56,10 +56,14 @@ example : 2 ^ 21 < 513 ^ 4 := by norm_num
 
 /-- **The `2 ^ l` bound instantiated** at `l = 16`, `k = 513` and `n = 2 ^ 21`, on an actual
 monotone circuit computing `513`-clique. -/
-example : ∃ C : Circuit Monotone.signature (edgeCount (2 ^ 21)) 1,
-    C.Computes Monotone.interpretation (single (clique (2 ^ 21) 513)) ∧ 2 ^ 16 < C.size := by
+example : (∃ C : Circuit Monotone.signature (edgeCount (2 ^ 21)) 1,
+    C.Computes Monotone.interpretation (single (clique (2 ^ 21) 513))) ∧
+    ∀ C : Circuit Monotone.signature (edgeCount (2 ^ 21)) 1,
+      C.Computes Monotone.interpretation (single (clique (2 ^ 21) 513)) →
+      2 ^ 16 < C.size := by
   obtain ⟨C, hC⟩ := Monotone.exists_computes_clique (2 ^ 21) 513
-  refine ⟨C, hC, Monotone.two_pow_lt_size_of_computes_clique (by norm_num) (by norm_num) ?_ hC⟩
+  refine ⟨⟨C, hC⟩, fun D hD => ?_⟩
+  refine Monotone.two_pow_lt_size_of_computes_clique (by norm_num) (by norm_num) ?_ hD
   rw [Nat.log_pow (by norm_num)]
   norm_num
 
@@ -102,13 +106,15 @@ open Cslib.BitString.Graph
 open Cslib Cslib.Circuits Cslib.Circuits.Clique Cslib.Circuits.Monotone
 
 /-- A real monotone implementation exists, and the stronger bound applies to it. -/
-example : ∃ C : Circuit signature (edgeCount (262145 ^ 4)) 1,
-    C.Computes interpretation (single (clique (262145 ^ 4) 262145)) ∧
+example : (∃ C : Circuit signature (edgeCount (262145 ^ 4)) 1,
+    C.Computes interpretation (single (clique (262145 ^ 4) 262145))) ∧
+    ∀ C : Circuit signature (edgeCount (262145 ^ 4)) 1,
+      C.Computes interpretation (single (clique (262145 ^ 4) 262145)) →
       2 ^ 2048 < C.size := by
   obtain ⟨C, hC⟩ := exists_computes_clique (262145 ^ 4) 262145
-  refine ⟨C, hC, ?_⟩
+  refine ⟨⟨C, hC⟩, fun D hD => ?_⟩
   have hbound := two_pow_mul_two_pow_lt_size_of_computes_clique (t := 8)
-    (by norm_num) (by norm_num) (by rfl) hC
+    (by norm_num) (by norm_num) (by rfl) hD
   simpa only [show (8 : ℕ) * 2 ^ 8 = 2048 by norm_num] using hbound
 
 private abbrev widerVertexCount : ℕ := 1024 * 8 ^ 2 * 256 ^ 4 * 262145

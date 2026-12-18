@@ -25,7 +25,7 @@ namespace Cslib.Circuits.Arithmetic.ParseTable
 
 open FiniteField.Laurent
 
-open Cslib.BitString Cslib.WordRAM CartierRow Turing.MultiTapeTM Turing.MultiTapeTM.Universal.Signed
+open Cslib.BitString Cslib.WordRAM CartierRow Turing.MultiTapeTM
 
 /-- The boxed words supplied by a caller of the packed native entry routine. -/
 @[expose] def TorusEntryAddresses.Ready {c I M A r : ℕ} (addr : TorusEntryAddresses c I M A)

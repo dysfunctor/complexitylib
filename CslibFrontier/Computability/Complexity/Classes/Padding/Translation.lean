@@ -99,8 +99,8 @@ private theorem run_unpadT (y : List Bool) : unpadT.run false y = unpad y := by
     · simpa [unpad, unpadT, Transducer.run_cons] using ih
 
 theorem computableInO_unpad :
-    ComputableInO unpad encBits encBits (fun y => y.length) fun y => y.length := by
-  refine ComputableInO.of_bounds
+    ComputableInOWithOutput unpad encBits encBits (fun y => y.length) fun y => y.length := by
+  refine ComputableInOWithOutput.of_bounds
     (unpadT.computableInTimeAndSpace fun y => (run_unpadT y).symm) 12
     (fun y => by simp only [encBits_apply]; omega) (fun _ => Nat.zero_le _) fun y => ?_
   have := length_unpad_le y
@@ -112,15 +112,16 @@ variable {G : ℕ → ℕ}
 /-- The padding writer, within time `O(G |x|)`. -/
 theorem computableInO_pad (hG : ComputableInPolyTime G encNat encNat)
     (hlt : ∀ n, n < G n) :
-    ComputableInO (fun x => pad (G x.length) x) encBits encBits (fun x => G x.length)
+    ComputableInOWithOutput (fun x => pad (G x.length) x) encBits encBits (fun x => G x.length)
       fun x => G x.length := by
   have hgap : ComputableInPolyTime (fun n => G n - n - 1) encNat encNat :=
     .binary_sub' (.binary_sub' hG .id') (.const 1)
-  have hu := ComputableInO.natToUnary.comp (hgap.nat_inO.comp ComputableInO.lengthNat)
-  have hcons : ComputableInO (fun x : List Bool => false :: x) encBits encBits
+  have hu :=
+    ComputableInOWithOutput.natToUnary.comp (hgap.nat_inO.comp ComputableInOWithOutput.lengthNat)
+  have hcons : ComputableInOWithOutput (fun x : List Bool => false :: x) encBits encBits
       (fun x => x.length + x.length) fun x => x.length + x.length :=
-    (ComputableInO.const (encMid := encBits) [false]).append
-      (ComputableInO.of_eq (f := fun x : List Bool => x) (encMid := encBits) fun _ => rfl)
+    (ComputableInOWithOutput.const (encMid := encBits) [false]).append
+      (ComputableInOWithOutput.of_eq (f := fun x : List Bool => x) (encMid := encBits) fun _ => rfl)
       fun _ => rfl
   have h := hu.append hcons (g := fun x => pad (G x.length) x) (encOut := encBits) fun _ => rfl
   refine h.mono 4 (fun x => ?_) fun x => ?_
@@ -131,13 +132,15 @@ theorem computableInO_pad (hG : ComputableInPolyTime G encNat encNat)
 
 /-- The linear-time guard checking `G |unpad y| ≤ |y|`. -/
 theorem computableInO_guard (hG : ComputableInPolyTime G encNat encNat) :
-    ComputableInO (fun y : List Bool => decide (G (unpad y).length ≤ y.length))
+    ComputableInOWithOutput (fun y : List Bool => decide (G (unpad y).length ≤ y.length))
       encBits encBool (fun y => y.length) fun y => y.length := by
   have hle : ComputableInPolyTime (fun p : ℕ × ℕ => decide (G p.1 ≤ p.2))
       (encProd encNat encNat) encBool :=
     ComputableInPolyTime.binary_le.comp
       ((hG.comp (.fst encNat encNat)).prod (.snd encNat encNat))
-  have hlens := (ComputableInO.lengthNat.comp computableInO_unpad).prod ComputableInO.lengthNat
+  have hlens :=
+    (ComputableInOWithOutput.lengthNat.comp computableInO_unpad).prod
+    ComputableInOWithOutput.lengthNat
   refine (hle.natPair_inO.comp hlens).mono 5 (fun y => ?_) fun y => ?_
   all_goals
     have := length_unpad_le y
@@ -158,11 +161,12 @@ theorem DTIME_comp_subset_of_subset {G f₁ f₂ : ℕ → ℕ} (hf₁ : Monoton
   let guard (y : List Bool) := decide (G (Translation.unpad y).length ≤ y.length)
   let B : Set (List Bool) :=
     {y | (if guard y then indicator A (Translation.unpad y) else false) = true}
-  have hguard : ComputableInO guard encBits encBool (fun y => y.length) fun y => y.length :=
+  have hguard : ComputableInOWithOutput guard encBits encBool (fun y => y.length) fun y =>
+    y.length :=
     Translation.computableInO_guard hG
   have hdec := hguard.ite
     ((computableInO_indicator_of_mem_DTIME hA).comp Translation.computableInO_unpad)
-    (ComputableInO.const (encMid := encBool) false)
+    (ComputableInOWithOutput.const (encMid := encBool) false)
   have hB : B ∈ DTIME encBits f₁ := by
     refine setOf_mem_DTIME_of_computableInO
       (hdec.mono (T' := fun y => f₁ y.length) (S' := fun y => f₁ y.length) 4

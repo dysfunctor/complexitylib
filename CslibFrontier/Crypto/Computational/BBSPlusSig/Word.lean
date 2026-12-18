@@ -182,7 +182,8 @@ private def groupTripleDecoder : PartialDecoder encGroupTripleWord :=
     (fun (g₀W, h₀W, hWs) => ⟨g₀W, h₀W, hWs⟩) (fun t => (t.g₀Word, t.h₀Word, t.hWords))
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
 
-private def pkPayloadDecoder : PartialDecoder encPKPayloadWord :=
+/-- Partial decoder for BBS+ public-key payload words. -/
+def pkPayloadDecoder : PartialDecoder encPKPayloadWord :=
   partialDecoderOfStruct
     (PartialDecoder.pair groupTripleDecoder (PartialDecoder.ofDecoder Decoder.bits))
     (fun (triple, xW) => ⟨triple, xW⟩) (fun p => (p.triple, p.xWord))

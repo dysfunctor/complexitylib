@@ -16,7 +16,7 @@ public import CslibFrontier.Crypto.Protocols.UC.JointState
 This module defines the shared-setup lazy multi-session Diffie–Hellman key exchange protocol
 `dhMultiReal`, the shared-setup lazy multi-session ideal key exchange functionality
 `fkeGroupMulti`, and the joint multi-session simulator `dhMultiSim` over an arbitrary session
-identifier type `SID` with `[DecidableEq SID]` (tracked under `#11047`, `#8377`, `#6043`, `#5293`).
+identifier type `SID` with `[DecidableEq SID]` (tracked under `#11047`, `#8377`, `#5293`).
 
 `dhMultiReal` and `fkeGroupMulti` sample `d ← gen κ` at initialization,
 while `dhMultiSim` starts with `[]` and fetches the shared group

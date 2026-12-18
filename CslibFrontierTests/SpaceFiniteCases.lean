@@ -8,12 +8,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 
 /-! Finite dispatch retains an unbounded captured word and admits empty tags. -/
 
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 -- The finite tag is fixed, but the selected word can grow without bound.
-example : ComputableInSpace (fun p : Bool × List Bool => if p.1 then p.2 else [])
+example : ComputableInSpaceWithOutput (fun p : Bool × List Bool => if p.1 then p.2 else [])
     (encProd encBool encBits) encBits (fun p => (encProd encBool encBits p).length) := by
-  have hbranches (choice : Bool) : ComputableInSpace
+  have hbranches (choice : Bool) : ComputableInSpaceWithOutput
       (fun p : Bool × List Bool => if choice then p.2 else [])
       (encProd encBool encBits) encBits (fun p => (encProd encBool encBits p).length) := by
     cases choice
@@ -23,7 +23,7 @@ example : ComputableInSpace (fun p : Bool × List Bool => if p.1 then p.2 else [
 
 private def encEmpty : Empty ↪ List Bool := ⟨Empty.elim, fun value => value.elim⟩
 
-example : ComputableInSpace (fun a : Empty => (Empty.elim a : Bool))
+example : ComputableInSpaceWithOutput (fun a : Empty => (Empty.elim a : Bool))
     encEmpty encBool (fun a => (encEmpty a).length) := by
   exact finite_cases (tagEncoding := encEmpty) (tag := fun a : Empty => a)
     (branch := fun choice _ => Empty.elim choice)

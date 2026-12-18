@@ -36,6 +36,10 @@ The gap reduction remains under #8457.
   copy-chain label budget times the layer request.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnSATClauses`: native compilation of the
   encoded clause list from an encoded SAT formula.
+* `Cslib.PCP.polyBounded_wrappedDeBruijnSATRequestedVertices`: polynomial vertex budget
+  for the requested graph.
+* `Cslib.PCP.wrappedDeBruijnSATRequestedVertices_le`: nearly linear vertex budget in the
+  number of clauses and literal occurrences.
 -/
 
 public section
@@ -96,6 +100,74 @@ theorem exists_wrappedDeBruijnCNF_of_SAT (φ : CNF ℕ) :
 @[expose] def wrappedDeBruijnSATLayerRequest (φ : CNF ℕ) : ℕ :=
   (wrappedDeBruijnSATLabelWidth φ + 2) ^ 2 + 2
 
+open Cslib.Circuits Turing.MultiTapeTM ComputableInPolyTime in
+private theorem computableInPolyTime_wrappedDeBruijnSATCounts :
+    ComputableInPolyTime (fun φ : CNF ℕ =>
+      ((SAT.toCircuit φ).1, (SAT.toCircuit φ).2.program.code.length))
+      encCNF (encProd encUnary encUnary) := by
+  have hcode := (Boolean.computableInPolyTime_arity_code 1).comp SAT.computableInPolyTime_toCircuit
+  exact hcode.fst'.prod ((ComputableInPolyTime.length Boolean.encGate).comp hcode.snd'.fst')
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- Compute the SAT label width, excluding the two port bits, with unary output. -/
+theorem computableInPolyTime_wrappedDeBruijnSATLabelWidth :
+    ComputableInPolyTime wrappedDeBruijnSATLabelWidth encCNF encUnary :=
+  computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp
+    computableInPolyTime_wrappedDeBruijnSATCounts
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- Compute the SAT routing layer request with unary output. -/
+theorem computableInPolyTime_wrappedDeBruijnSATLayerRequest :
+    ComputableInPolyTime wrappedDeBruijnSATLayerRequest encCNF encUnary :=
+  unary_add' ((unary_pow 2).comp
+    (unary_add' computableInPolyTime_wrappedDeBruijnSATLabelWidth (const 2))) (const 2)
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The wrapped graph's word count times the requested layer count is polynomially bounded
+in the encoded CNF length. The word count includes both port bits. -/
+theorem polyBounded_wrappedDeBruijnSATRequestedVertices :
+    PolyBounded (fun φ => (encCNF φ).length) fun φ =>
+      2 ^ (wrappedDeBruijnSATLabelWidth φ + 2) * max (wrappedDeBruijnSATLayerRequest φ) 2 := by
+  have hwords := (computableInPolyTime_wrappedDeBruijnCopyChainCapacity.comp
+    computableInPolyTime_wrappedDeBruijnSATCounts).polyBounded_length
+  have hrequest := computableInPolyTime_wrappedDeBruijnSATLayerRequest.polyBounded_length
+  have hbound := hwords.mul (hrequest.add (.const 2))
+  simp only [encUnary_apply, List.length_replicate, Function.comp_apply] at hbound
+  exact hbound.mono fun φ => Nat.mul_le_mul_left _ (max_le
+    (Nat.le_add_right _ _) (Nat.le_add_left _ _))
+
+/-- The requested graph has at most a logarithmic-square factor more vertices than the
+SAT input's combinatorial size, including the two port bits in each graph word. -/
+theorem wrappedDeBruijnSATRequestedVertices_le (φ : CNF ℕ) :
+    let size := φ.length + φ.vars.length
+    2 ^ (wrappedDeBruijnSATLabelWidth φ + 2) * max (wrappedDeBruijnSATLayerRequest φ) 2 ≤
+      8192 * (size + 1) * (size.size + 1) ^ 2 := by
+  intro size
+  let c := SAT.toCircuit φ
+  let width := wrappedDeBruijnSATLabelWidth φ
+  let labels := c.1 + 5 * c.2.program.code.length
+  have hcount : c.2.program.code.length = 3 * (φ.vars.length + φ.length) + 3 :=
+    c.2.program.length_code.trans (SAT.size_toCircuit φ)
+  have hin : c.1 = φ.vars.length := rfl
+  have hlabels : labels < 16 * (size + 1) := by
+    dsimp only [labels, size]
+    omega
+  have hwidth : width ≤ size.size + 4 := by
+    change labels.size ≤ size.size + 4
+    rw [Nat.size_le, pow_add]
+    exact hlabels.trans_le (by
+      have hsize := Nat.lt_size_self size
+      omega)
+  have hwords : 2 ^ (width + 2) ≤ 128 * (size + 1) :=
+    (wrappedDeBruijnCopyChainWidth_spec c.1 c.2.program.code.length).2.trans (by omega)
+  have hdepth : max (wrappedDeBruijnSATLayerRequest φ) 2 ≤ 64 * (size.size + 1) ^ 2 := by
+    change max ((width + 2) ^ 2 + 2) 2 ≤ _
+    have hsquare := Nat.pow_le_pow_left (show width + 2 ≤ 6 * (size.size + 1) by omega) 2
+    rw [mul_pow] at hsquare
+    have hpos : 0 < (size.size + 1) ^ 2 := by positivity
+    exact max_le (by omega) (by omega)
+  exact (Nat.mul_le_mul hwords hdepth).trans_eq (by ring)
+
 /-- Compile a CNF through its Boolean circuit and require the circuit's designated output to
 be true on the selected clock's last layer. -/
 def wrappedDeBruijnSATClauses (φ : CNF ℕ) :
@@ -113,10 +185,8 @@ theorem computableInPolyTime_wrappedDeBruijnSATClauses :
       wrappedDeBruijnEncodedClauseOf) encCNF (encList WrappedDeBruijnEncodedClause.enc) := by
   have hcode := (Boolean.computableInPolyTime_arity_code 1).comp SAT.computableInPolyTime_toCircuit
   have hgates := hcode.snd'.fst'
-  have hcount := (ComputableInPolyTime.length Boolean.encGate).comp hgates
-  have hwidth := computableInPolyTime_wrappedDeBruijnCopyChainWidth.comp (hcode.fst'.prod hcount)
-  have hrequest := unary_add' ((unary_pow 2).comp (unary_add' hwidth (const 2))) (const 2)
-  have hdepth := computableInPolyTime_wrappedDeBruijnClockOrder.comp hrequest
+  have hdepth := computableInPolyTime_wrappedDeBruijnClockOrder.comp
+    computableInPolyTime_wrappedDeBruijnSATLayerRequest
   have houtput := listGetD_binary (encA := encNat) 0 hcode.snd'.snd' (const 0)
   have hquery := encWrappedDeBruijnCopyChainClauseInput_mk_polyTime
     hcode.fst' hgates houtput hdepth

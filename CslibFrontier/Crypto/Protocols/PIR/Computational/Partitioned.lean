@@ -12,16 +12,14 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.Basic
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Computational.Hybrid.Sequence
-import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.PiHybrid
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Partitioned Batch Single-Server cPIR: Interface & Parallel Privacy
@@ -356,21 +354,10 @@ variable {P : ℕ} {ι : Fin P → Type} {β : Type}
 `Game.hybridFamily`, replaces coordinate `c` with the challenge query `q`, and invokes `D`. -/
 def slotDistinguisher (S : PartitionedCPIR P ι β) (idx₀ idx₁ : (c : Fin P) → ι c)
     (D : ((c : Fin P) → List Bool) → Experiment) (n : ℕ) (c : Fin P) (q : List Bool) :
-    Experiment := do
-  let qs ← OracleComp.pi (Game.hybridFamily
+    Experiment :=
+  Game.piSlotDistinguisher
     (fun j => (S.proto j).serverQuery n (idx₀ j))
-    (fun j => (S.proto j).serverQuery n (idx₁ j)) c.val)
-  D (Function.update qs c q)
-
-private theorem eval_slotDistinguisher_step (S : PartitionedCPIR P ι β)
-    (idx₀ idx₁ : (c : Fin P) → ι c) (D : ((c : Fin P) → List Bool) → Experiment)
-    (n : ℕ) (c : Fin P) (p' : ProbComp (List Bool)) :
-    ProbComp.eval (p' >>= slotDistinguisher S idx₀ idx₁ D n c) =
-      ProbComp.eval (OracleComp.pi (Function.update
-        (Game.hybridFamily (fun j => (S.proto j).serverQuery n (idx₀ j))
-          (fun j => (S.proto j).serverQuery n (idx₁ j)) c.val) c p') >>= D) := by
-  rw [ProbComp.eval_bind, ProbComp.eval_bind, ← ProbComp.eval_bind_pi_update_of]
-  simp only [slotDistinguisher, pmf_norm]
+    (fun j => (S.proto j).serverQuery n (idx₁ j)) D c q
 
 /-- Concrete `P`-fold parallel hybrid bound: the distinguishing advantage between batch server
 queries for `idx₀` and `idx₁` is bounded by the sum of the `P` single-slot advantages via
@@ -385,20 +372,9 @@ theorem partitionedCPIR_parallel_advantage_le_sum (S : PartitionedCPIR P ι β)
             slotDistinguisher S idx₀ idx₁ D n c))
           (ProbComp.eval ((S.proto c).serverQuery n (idx₁ c) >>=
             slotDistinguisher S idx₀ idx₁ D n c)) := by
-  let real : Fin P → ProbComp (List Bool) := fun j => (S.proto j).serverQuery n (idx₀ j)
-  let ideal : Fin P → ProbComp (List Bool) := fun j => (S.proto j).serverQuery n (idx₁ j)
-  let games : ℕ → Game := fun k =>
-    ProbComp.eval (OracleComp.pi (Game.hybridFamily real ideal k) >>= D)
-  have h0 : games 0 = ProbComp.eval (batchServerQuery S n idx₀ >>= D) := by
-    simp only [games, Game.hybridFamily_zero, ProbComp.eval_bind, eval_batchServerQuery, real]
-  have hP : games P = ProbComp.eval (batchServerQuery S n idx₁ >>= D) := by
-    simp only [games, Game.hybridFamily_self, ProbComp.eval_bind, eval_batchServerQuery, ideal]
-  rw [← h0, ← hP]
-  refine (Game.advantage_hybrid_le_sum games P).trans_eq ?_
-  rw [← Fin.sum_univ_eq_sum_range]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  rw [eval_slotDistinguisher_step, eval_slotDistinguisher_step,
-    Game.update_hybridFamily_real real ideal c, Game.update_hybridFamily_ideal real ideal c]
+  simpa only [ProbComp.eval_bind, eval_batchServerQuery, slotDistinguisher] using
+    Game.advantage_pi_le_sum (fun j => (S.proto j).serverQuery n (idx₀ j))
+      (fun j => (S.proto j).serverQuery n (idx₁ j)) D
 
 /-- Uniform strict-PPT efficiency certificate for `slotDistinguisher` composed with a framed word
 distinguisher `D`. -/
@@ -408,36 +384,18 @@ theorem isPPT_slotDistinguisher (S : PartitionedCPIR P ι β) (idx₀ idx₁ : (
     (hppt₁ : ∀ j, IsPPTOn encUnary encBits (fun n => (S.proto j).serverQuery n (idx₁ j))) :
     IsPPT encBool fun n q =>
       slotDistinguisher S idx₀ idx₁ (fun qs => D n (encFinFn P encBits qs)) n c q := by
-  let f : Fin P → ℕ → ProbComp (List Bool) := fun j n =>
-    if j.val < c.val then (S.proto j).serverQuery n (idx₁ j)
-    else (S.proto j).serverQuery n (idx₀ j)
-  have hf : ∀ j, IsPPTOn encUnary encBits (f j) := fun j => by
-    dsimp only [f]
-    split_ifs
-    · exact hppt₁ j
-    · exact hppt₀ j
-  have hlist : IsPPTOn encUnary (encList encBits)
-      (fun n => List.ofFn <$> OracleComp.pi fun j => f j n) := by
-    rw [isPPTOn_iff_encoded]
-    refine (isPPTOn_iff_encoded.mp (IsPPTOn.pi hf)).congr fun n => ?_
-    simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def]
-    rfl
-  have henc : ComputableInPolyTime (encList encBits) (encList encBits) encBits :=
+  have hreal : ∀ j, IsPPTOn (encProd encUnary encBits) encBits
+      (fun p => (S.proto j).serverQuery p.1 (idx₀ j)) :=
+    fun j => (hppt₀ j).preprocess (by realize_ppt)
+  have hideal : ∀ j, IsPPTOn (encProd encUnary encBits) encBits
+      (fun p => (S.proto j).serverQuery p.1 (idx₁ j)) :=
+    fun j => (hppt₁ j).preprocess (by realize_ppt)
+  have henc : ComputableInPolyTime (encFinFn P encBits) (encFinFn P encBits) encBits :=
     .of_eq fun _ => rfl
-  let prog : ℕ → List Bool → Experiment := fun n q => do
-    let xs ← List.ofFn <$> OracleComp.pi fun j => f j n
-    D n (encList encBits (xs.take c.val ++ q :: xs.drop (c.val + 1)))
-  have hppt : IsPPT encBool prog := by
-    have _ := hD.on
-    realize_ppt [prog]
-  refine hppt.congr fun n q => ?_
-  have hupd : ∀ qs : Fin P → List Bool,
-      List.ofFn (Function.update qs c q) =
-        (List.ofFn qs).take c.val ++ q :: (List.ofFn qs).drop (c.val + 1) := fun qs => by
-    rw [← List.set_ofFn, List.set_eq_take_append_cons_drop]
-    simp [c.isLt]
-  simp only [prog, slotDistinguisher, encFinFn_apply, f, pmf_norm, hupd]
-  rfl
+  have hD' : IsPPTOn (encProd (encProd encUnary encBits) (encFinFn P encBits)) encBool
+      (fun p => D p.1.1 (encFinFn P encBits p.2)) :=
+    hD.on.preprocess (ComputableInPolyTime.pair (by realize_ppt) (henc.comp (by realize_ppt)))
+  exact Game.isPPTOn_piSlotDistinguisher hreal hideal hD' (by realize_ppt) c
 
 /-- If every per-color server query sampler `fun n => (S.proto c).serverQuery n (idx c)` is uniform
 strict-PPT, then the framed parallel query sampler `batchServerQueryWord S · idx` is uniform

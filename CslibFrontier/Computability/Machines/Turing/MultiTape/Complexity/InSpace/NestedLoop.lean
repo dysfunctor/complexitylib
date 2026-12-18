@@ -129,18 +129,20 @@ The invariant may depend on both the common input and the returned value. -/
 theorem inSpace {ea : α ↪ List Bool} {ej : J ↪ List Bool} {er : R ↪ List Bool}
     {eb : β ↪ List Bool} {D S F B : α → ℕ} {job : α → J}
     {T : (Frame J R × Option β) × α → ℕ} (Valid : α → Frame J R × Option β → Prop)
-    (hinit : ComputableInSpace (fun a => L.entry a (D a) (job a)) ea (encFrame J R ej er) S)
-    (hbody : ComputableInSpace L.body (encBodyInput ea ej er eb) (encBodyOutput ej er eb) T)
+    (hinit :
+      ComputableInSpaceWithOutput (fun a => L.entry a (D a) (job a)) ea (encFrame J R ej er) S)
+    (hbody :
+      ComputableInSpaceWithOutput L.body (encBodyInput ea ej er eb) (encBodyOutput ej er eb) T)
     (hstart : ∀ a, Valid a (L.entry a (D a) (job a), none))
     (hcall : ∀ a c s t, Valid a c → L.body (c, a) = .inl (s, t) →
       Valid a (t, none) ∧ Valid a (s, some (L.run a t.level t.job)) ∧
         (encFrame J R ej er s).length ≤ F a)
     (hbudget : ∀ a c, Valid a c → T (c, a) ≤ B a) :
-    ComputableInSpace (fun a => L.run a (D a) (job a)) ea eb
+    ComputableInSpaceWithOutput (fun a => L.run a (D a) (job a)) ea eb
       fun a => S a + (D a * (F a + 1) + B a) + Nat.log2 (ea a).length := by
   let rank (a : α) (c : Frame J R × Option β) := L.offset a c.1.level + c.1.remaining
   let need (a : α) (c : Frame J R × Option β) := c.1.level * (F a + 1) + B a
-  have h := ComputableInSpace.recWith (B := fun a => D a * (F a + 1) + B a)
+  have h := ComputableInSpaceWithOutput.recWith (B := fun a => D a * (F a + 1) + B a)
     L.value rank need Valid hinit hbody hstart
     (fun a c s t hc hst => by
       obtain ⟨hf, hs, _⟩ := hcall a c s t hc hst

@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 meta import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 meta import Mathlib.Data.FinEnum
+import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 import CslibFrontier.Computability.Probabilistic.Finite
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
@@ -338,3 +339,101 @@ example : (OracleComp.interpret counter (OracleComp.iterate 3 collect [])).run 7
   rfl
 
 end CslibFrontierTests.FiniteMachine
+
+/-! ## Keep-prep-post finite-control composition and monotonicity tests -/
+section ControlTimeKeepPrepPost
+namespace CslibFrontierTests.ControlTimeKeepPrepPost
+
+open Cslib Cslib.Probability Cslib.Probability.ControlTime Turing.MultiTapeTM
+
+-- Concrete `0`-boundary (`c = d = m = 0`) and positive arithmetic checks on all fields.
+example :
+    keepPrepSteps 0 0 (fun _ => 2) 0 = 6 ∧
+      keepPrepPostSteps 0 0 (fun _ => 2) 0 = 16 ∧
+      (keepPrepPostControlProfile 2 3 0 0 ⟨4, 5, fun _ => 2⟩).tapes = 6 ∧
+      (keepPrepPostControlProfile 2 3 0 0 ⟨4, 5, fun _ => 2⟩).states = 8 ∧
+      (keepPrepPostControlProfile 2 3 0 0 ⟨4, 5, fun _ => 2⟩).profile 0 = 16 ∧
+      (keepPrepPostControlBudget 2 3 0 0 ⟨4, 5, 2⟩ 0).tapes = 6 ∧
+      (keepPrepPostControlBudget 2 3 0 0 ⟨4, 5, 2⟩ 0).states = 8 ∧
+      (keepPrepPostControlBudget 2 3 0 0 ⟨4, 5, 2⟩ 0).steps = 16 ∧
+      keepPrepSteps 1 1 (fun _ => 2) 1 = 12 ∧
+      keepPrepPostSteps 1 1 (fun _ => 2) 1 = 41 ∧
+      (keepPrepPostControlProfile 2 3 1 1 ⟨4, 5, id⟩).tapes = 6 ∧
+      (keepPrepPostControlProfile 2 3 1 1 ⟨4, 5, id⟩).states = 8 ∧
+      (keepPrepPostControlProfile 2 3 1 1 ⟨4, 5, id⟩).profile 1 = 41 ∧
+      (keepPrepPostControlBudget 2 3 1 1 ⟨4, 5, 2⟩ 1).tapes = 6 ∧
+      (keepPrepPostControlBudget 2 3 1 1 ⟨4, 5, 2⟩ 1).states = 8 ∧
+      (keepPrepPostControlBudget 2 3 1 1 ⟨4, 5, 2⟩ 1).steps = 41 := by
+  decide
+
+-- Nontrivial schedule dominance `T₁ ≤ T₂`, non-constant `T`, and quadratic polynomial closure.
+example :
+    keepPrepSteps 1 1 (fun k => k + 1) 1 ≤ keepPrepSteps 2 1 (fun k => 2 * k + 3) 2 ∧
+      keepPrepPostSteps 1 1 (fun k => k + 1) 1 ≤ keepPrepPostSteps 2 1 (fun k => 2 * k + 3) 2 ∧
+      keepPrepSteps 1 1 (fun k => k + 1) 1 ≤ keepPrepSteps 1 1 (fun _ => 4) 2 ∧
+      keepPrepPostSteps 1 1 (fun k => k + 1) 1 ≤ keepPrepPostSteps 1 1 (fun _ => 4) 2 ∧
+      PolynomiallyBounded (keepPrepSteps 1 2 (fun j => j ^ 2 + 1)) ∧
+      PolynomiallyBounded (keepPrepPostSteps 1 2 (fun j => j ^ 2 + 1)) := by
+  have ht : ∀ m, m + 1 ≤ 2 * m + 3 := fun _ => by omega
+  have hT : ∀ j ≤ gluePoly 1 1 2, j + 1 ≤ 4 := fun j hj => by
+    simp only [gluePoly] at hj
+    omega
+  have hquad : PolynomiallyBounded (fun j => j ^ 2 + 1) :=
+    (PolynomiallyBounded.id.pow 2).add (.const 1)
+  exact ⟨(keepPrepSteps_le (by omega) le_rfl ht 1).trans
+      (keepPrepSteps_mono 2 1 (fun k => 2 * k + 3) (by omega)),
+    (keepPrepPostSteps_le (by omega) le_rfl ht 1).trans
+      (keepPrepPostSteps_mono 2 1 (fun k => 2 * k + 3) (by omega)),
+    keepPrepSteps_le_const (by omega) hT,
+    keepPrepPostSteps_le_const (by omega) hT,
+    polynomiallyBounded_keepPrepSteps hquad,
+    polynomiallyBounded_keepPrepPostSteps hquad⟩
+
+-- Concrete `keepPrep` and `keepPrepPost` composition on `Bool × Bool` and `List Bool`.
+example :
+    (∃ t₀ s₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        ∃ tp sp : ℕ, ∃ T : ℕ → ℕ, PolynomiallyBounded T ∧
+          ComputesInControlTimeOn (encProd encBool encBool) (encProd encBool encBool)
+            (tp + t₀) (sp + s₀)
+            (fun p => keepPrepSteps c d T (encProd encBool encBool p).length)
+            (fun p => (fun b => (p.1, b)) <$> (fun x : Bool => pure (!x)) p.2)) ∧
+      (∃ t₀ s₀ c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        ∃ tp sp : ℕ, ∃ T : ℕ → ℕ, PolynomiallyBounded T ∧
+          ComputesInControlTimeOn (encProd encBool encBool) encBool (tp + t₀) (sp + s₀)
+            (fun p => keepPrepPostSteps c d T (encProd encBool encBool p).length)
+            (fun p => do let b ← (fun x : Bool => pure (!x)) p.2; return (p.1 && b))) ∧
+      (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+        ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
+          ∀ n : ℕ,
+            WithinControlProfile (encProd encBits encBits) encBool n
+              (keepPrepPostControlProfile kGlue sGlue c d B)
+              (fun p : List Bool × List Bool => do
+                let b ← (fun xs : List Bool => pure (xs.headD false)) p.2
+                return (p.1.headD false && b))) := by
+  have hkBool : ComputableInPolyTime (fun p : Bool × Bool => p.1)
+      (encProd encBool encBool) encBool := by polytime
+  have hpBool : ComputableInPolyTime (fun p : Bool × Bool => p.2)
+      (encProd encBool encBool) encBool := by polytime
+  have hpostBool : ComputableInPolyTime (fun q : Bool × Bool => q.1 && q.2)
+      (encProd encBool encBool) encBool := by polytime
+  have hnotPPT : IsPPTOn encBool encBool (fun x : Bool => pure (!x)) := by ppt
+  obtain ⟨B₁, hB₁, hw₁⟩ := exists_withinControlProfile_of_isPPTOn hnotPPT
+  obtain ⟨t₀', s₀', c₀', d₀', hc₀', hd₀', hkp⟩ := exists_keepPrep_controlTime hkBool hpBool
+  obtain ⟨t₀, s₀, c₁, d₁, hc₁, hd₁, hct⟩ :=
+    exists_keepPrepPost_controlTime hkBool hpBool hpostBool
+  have hkList : ComputableInPolyTime (fun p : List Bool × List Bool => p.1)
+      (encProd encBits encBits) encBits := by polytime
+  have hpList : ComputableInPolyTime (fun p : List Bool × List Bool => p.2)
+      (encProd encBits encBits) encBits := by polytime
+  have hpostList : ComputableInPolyTime (fun q : List Bool × Bool => q.1.headD false && q.2)
+      (encProd encBits encBool) encBool := by polytime
+  have hheadPPT : IsPPTOn encBits encBool (fun xs : List Bool => pure (xs.headD false)) := by ppt
+  obtain ⟨B₂, hB₂, hw₂⟩ := exists_withinControlProfile_of_isPPTOn hheadPPT
+  obtain ⟨kGlue, sGlue, c₂, d₂, hc₂, hd₂, hwp⟩ :=
+    exists_withinControlProfile_keepPrepPost hkList hpList hpostList
+  exact ⟨⟨t₀', s₀', c₀', d₀', hc₀', hd₀', B₁.tapes, B₁.states, B₁.profile, hB₁, hkp (hw₁ 0)⟩,
+    ⟨t₀, s₀, c₁, d₁, hc₁, hd₁, B₁.tapes, B₁.states, B₁.profile, hB₁, hct (hw₁ 0)⟩,
+    ⟨kGlue, sGlue, c₂, d₂, hc₂, hd₂, B₂, hB₂, fun n => hwp n B₂ _ (hw₂ n)⟩⟩
+
+end CslibFrontierTests.ControlTimeKeepPrepPost
+end ControlTimeKeepPrepPost

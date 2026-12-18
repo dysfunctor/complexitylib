@@ -53,17 +53,17 @@ example {γ : Type} {input : γ ↪ List Bool} (n : ℕ) {left right : γ → Te
 
 example {γ : Type} {input : γ ↪ List Bool} (n : ℕ) {left right : γ → Term n}
     {T₁ S₁ T₂ S₂ : γ → ℕ}
-    (hl : ComputableInO left input (encTerm n) T₁ S₁)
-    (hr : ComputableInO right input (encTerm n) T₂ S₂) :
-    ComputableInO (fun a => Term.add (left a) (right a)) input (encTerm n)
+    (hl : ComputableInOWithOutput left input (encTerm n) T₁ S₁)
+    (hr : ComputableInOWithOutput right input (encTerm n) T₂ S₂) :
+    ComputableInOWithOutput (fun a => Term.add (left a) (right a)) input (encTerm n)
       (fun a => 2 * (input a).length + T₁ a + T₂ a)
       (fun a => 2 * (input a).length + S₁ a + S₂ a) := encTerm_add_inO n hl hr
 
 example {γ : Type} {input : γ ↪ List Bool} (n : ℕ) {left right : γ → Term n}
     {S₁ S₂ : γ → ℕ}
-    (hl : ComputableInSpace left input (encTerm n) S₁)
-    (hr : ComputableInSpace right input (encTerm n) S₂) :
-    ComputableInSpace (fun a => Term.add (left a) (right a)) input (encTerm n)
+    (hl : ComputableInSpaceWithOutput left input (encTerm n) S₁)
+    (hr : ComputableInSpaceWithOutput right input (encTerm n) S₂) :
+    ComputableInSpaceWithOutput (fun a => Term.add (left a) (right a)) input (encTerm n)
       (fun a => 2 * (input a).length + S₁ a + S₂ a) := encTerm_add_inSpace n hl hr
 
 example (word : List Bool) : formulaCodecZero.decode word = none ↔

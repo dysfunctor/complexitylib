@@ -66,8 +66,10 @@ Definition 6 of [Canetti2020]. In particular:
   `Cslib.Crypto.Protocols.UC.Adversary.IsPPT`, `Cslib.Crypto.Protocols.UC.Environment.IsPPT`,
   `Cslib.Crypto.Protocols.UC.IdealFunctionality.wordStep`,
   `Cslib.Crypto.Protocols.UC.IdealFunctionality.PPTCertificate`,
-  `Cslib.Crypto.Protocols.UC.IdealFunctionality.IsPPT`: strict-PPT predicates and shared word-step
-  for UC machines, protocols, adversaries, environments, and ideal functionalities.
+  `Cslib.Crypto.Protocols.UC.IdealFunctionality.PPTCertificate.toProtocol`,
+  `Cslib.Crypto.Protocols.UC.IdealFunctionality.IsPPT`: strict-PPT predicates, shared
+  word-step, and protocol certificate lifting for UC machines, protocols, adversaries,
+  environments, and ideal functionalities.
 
 ## Main results
 
@@ -561,59 +563,67 @@ theorem Adversary.isPPT_dummyAdversary (n : ℕ) {NetQ NetR : Type} (net : WordP
     (dummyAdversary n NetQ NetR).IsPPT net net :=
   Machine.isPPTFamily_id (WordInterface.net net)
 
+/-- Library infrastructure (no cited result): a strict-PPT certificate on an ideal functionality
+induces a concrete `PPTCertificate` on `F.toProtocol` with state codec `cert.stateCodec`. -/
+@[expose] noncomputable def IdealFunctionality.PPTCertificate.toProtocol {n : ℕ}
+    {In Out BackQ BackR : Type} {F : IdealFunctionality n In Out BackQ BackR}
+    {party : WordPort (Fin n × In) (Option Out)} {back : WordPort BackQ BackR}
+    (cert : F.PPTCertificate party back) :
+    Cslib.Crypto.Protocols.UC.PPTCertificate F.toProtocol WordInterface.empty
+      (WordInterface.protocol party back) :=
+  let codec : StateCodec F.toProtocol := fun _ _ => cert.stateCodec
+  { codec := codec
+    init := by
+      exact cert.init.preprocess
+        (prepare := fun p : PPTParam n => (p.secParam, p.corrupted)) (by realize_ppt)
+    handle := by
+      let iP := WordInterface.protocol party back
+      have hreqState : ComputableInPolyTime
+          (fun x : PPTParam n × (iP.Channel × List Bool) × List Bool => (x.2.1.2, x.2.2))
+          (encHandlerCall (encPPTParam n) (encFinite iP.Channel) encBits)
+          (encProd encBits encBits) := by realize_ppt [encHandlerCall]
+      let branch : iP.Channel → PPTParam n × (iP.Channel × List Bool) × List Bool →
+          FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
+        match c with
+        | .inl () => ProbOracleComp.sample
+            (IdealFunctionality.wordStep party cert.stateCodec
+              (fun q => F.onInput q.1 q.2) (x.2.1.2, x.2.2))
+        | .inr () => ProbOracleComp.sample
+            (IdealFunctionality.wordStep back cert.stateCodec F.onBackdoor (x.2.1.2, x.2.2))
+      refine (IsOraclePPTOn.finite_cases (Operation := WordInterface.empty.Channel)
+          (Tag := iP.Channel)
+          (tag := fun x : PPTParam n × (iP.Channel × List Bool) × List Bool => x.2.1.1)
+          (branch := branch) (by realize_ppt [encHandlerCall]) ?_).congr
+        fun x State oracle s => ?_
+      · rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩)
+        · exact (cert.onInput.preprocess hreqState).isOraclePPTOn
+        · exact (cert.onBackdoor.preprocess hreqState).isOraclePPTOn
+      · rcases x with ⟨p, ⟨ch, req⟩, state⟩
+        rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
+          simp only [branch, IdealFunctionality.wordStep, wordHandle, IdealFunctionality.toProtocol,
+            WordInterface.protocol, WordInterface.sum, WordInterface.net, StateT.run,
+            ProbOracleComp.lowerWith, ProbOracleComp.simulate_sample, ProbOracleComp.sample_map] <;>
+          rfl
+    normalize := cert.normalize.comp (ComputableInPolyTime.snd (encPPTParam n) encBits)
+    growth := fun _ w => cert.growth w
+    growth_poly := by growth_poly [cert.growth_poly]
+    preserve := fun p request s result hresult => by
+      rcases request with ⟨ch, req⟩
+      rw [wordHandle, (codec p.secParam p.corrupted).decode_enc] at hresult
+      rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
+        simp only [IdealFunctionality.toProtocol, codec, WordInterface.protocol, WordInterface.sum,
+          WordInterface.net, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_sample,
+          OracleComp.mem_supportWith_map_iff, ProbOracleComp.support_sample] at hresult <;>
+        obtain ⟨r, hr, rfl⟩ := hresult
+      exacts [cert.preserve_onInput req s r hr, cert.preserve_onBackdoor req s r hr] }
+
 /-- Library infrastructure (no cited result): a strict-PPT ideal functionality induces a strict-PPT
 protocol via `IdealFunctionality.toProtocol`. -/
 theorem IdealFunctionality.IsPPT.toProtocol {n : ℕ} {In Out BackQ BackR : Type}
     {F : IdealFunctionality n In Out BackQ BackR}
     {party : WordPort (Fin n × In) (Option Out)} {back : WordPort BackQ BackR}
     (h : F.IsPPT party back) :
-    F.toProtocol.IsPPT party back := by
-  rcases h with ⟨cert⟩
-  let codec : StateCodec F.toProtocol := fun _ _ => cert.stateCodec
-  refine ⟨{
-    codec := codec
-    init := cert.init.preprocess
-      (prepare := fun p : PPTParam n => (p.secParam, p.corrupted)) (by realize_ppt)
-    handle := ?_
-    normalize := cert.normalize.comp (ComputableInPolyTime.snd (encPPTParam n) encBits)
-    growth := fun _ w => cert.growth w
-    growth_poly := by growth_poly [cert.growth_poly]
-    preserve := ?_ }⟩
-  · let iP := WordInterface.protocol party back
-    have hreqState : ComputableInPolyTime
-        (fun x : PPTParam n × (iP.Channel × List Bool) × List Bool => (x.2.1.2, x.2.2))
-        (encHandlerCall (encPPTParam n) (encFinite iP.Channel) encBits)
-        (encProd encBits encBits) := by realize_ppt [encHandlerCall]
-    let branch : iP.Channel → PPTParam n × (iP.Channel × List Bool) × List Bool →
-        FunctionOracleComp WordInterface.empty.Channel (List Bool × List Bool) := fun c x =>
-      match c with
-      | .inl () => ProbOracleComp.sample
-          (IdealFunctionality.wordStep party cert.stateCodec
-            (fun q => F.onInput q.1 q.2) (x.2.1.2, x.2.2))
-      | .inr () => ProbOracleComp.sample
-          (IdealFunctionality.wordStep back cert.stateCodec F.onBackdoor (x.2.1.2, x.2.2))
-    refine (IsOraclePPTOn.finite_cases (Operation := WordInterface.empty.Channel)
-        (Tag := iP.Channel)
-        (tag := fun x : PPTParam n × (iP.Channel × List Bool) × List Bool => x.2.1.1)
-        (branch := branch) (by realize_ppt [encHandlerCall]) ?_).congr
-      fun x State oracle s => ?_
-    · rintro (⟨⟨⟩⟩ | ⟨⟨⟩⟩)
-      · exact (cert.onInput.preprocess hreqState).isOraclePPTOn
-      · exact (cert.onBackdoor.preprocess hreqState).isOraclePPTOn
-    · rcases x with ⟨p, ⟨ch, req⟩, state⟩
-      rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
-        simp only [branch, IdealFunctionality.wordStep, wordHandle, IdealFunctionality.toProtocol,
-          codec, WordInterface.protocol, WordInterface.sum, WordInterface.net, StateT.run,
-          ProbOracleComp.lowerWith, ProbOracleComp.simulate_sample, ProbOracleComp.sample_map] <;>
-        rfl
-  · intro p request s result hresult
-    rcases request with ⟨ch, req⟩
-    rw [wordHandle, (codec p.secParam p.corrupted).decode_enc] at hresult
-    rcases ch with ⟨⟨⟩⟩ | ⟨⟨⟩⟩ <;>
-      simp only [IdealFunctionality.toProtocol, codec, WordInterface.protocol, WordInterface.sum,
-        WordInterface.net, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_sample,
-        OracleComp.mem_supportWith_map_iff, ProbOracleComp.support_sample] at hresult <;>
-      obtain ⟨r, hr, rfl⟩ := hresult
-    exacts [cert.preserve_onInput req s r hr, cert.preserve_onBackdoor req s r hr]
+    F.toProtocol.IsPPT party back :=
+  let ⟨cert⟩ := h; ⟨cert.toProtocol⟩
 
 end Cslib.Crypto.Protocols.UC

@@ -41,8 +41,10 @@ equality.
 -/
 
 public section
-namespace Matrix.HierarchyParams.H4RankEnvironment
-open Finset Cslib Cslib.Probability RotationMap Matrix Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
+open Finset Cslib Cslib.Probability RotationMap Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
 open scoped BigOperators
 
 variable {P J : ℕ} [Fact P.Prime]
@@ -239,4 +241,4 @@ theorem rawIncomingNormalized_rank_dependency [Fintype V] {k : ℕ} {Input : Typ
       I τ Kc binCutoff raw prep maximum (ranks b) :=
   congrArg _ (funext hab)
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

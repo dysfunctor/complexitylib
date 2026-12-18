@@ -263,30 +263,28 @@ private theorem EventMeasure.or3_guard_mid_le (μ : EventMeasure n) (c : Prop)
     μ.eval (fun G E_X => P G E_X ∨ (c ∧ Q G E_X) ∨ R G E_X) ≤ μ.eval P + μ.eval Q + μ.eval R :=
   (μ.mono fun _ _ h => h.imp id (fun h' => h'.imp And.right id)).trans (μ.or3_le P Q R)
 
-private theorem EventMeasure.exists_fin_guarded_le {g : ℕ} (μ : EventMeasure n)
-    {cond : Fin g → Prop} {Q : Fin g → Finset (Edge n) → Finset (Edge n) → Prop}
-    {B : ℝ} (hB0 : 0 ≤ B) (hbound : ∀ k, cond k → μ.eval (Q k) ≤ B) :
-    μ.eval (fun G E_X => ∃ k : Fin g, cond k ∧ Q k G E_X) ≤ (g : ℝ) * B := by
-  have h1 : μ.eval (fun G E_X => ∃ k : Fin g, cond k ∧ Q k G E_X) ≤
-      μ.eval (fun G E_X => ∃ k ∈ (univ : Finset (Fin g)), cond k ∧ Q k G E_X) :=
-    μ.mono fun _ _ ⟨k, hc, hq⟩ => ⟨k, mem_univ k, hc, hq⟩
-  refine h1.trans ((μ.exists_le univ _).trans ?_)
-  calc ∑ k ∈ (univ : Finset (Fin g)), μ.eval (fun G E_X => cond k ∧ Q k G E_X)
-      ≤ ∑ _k ∈ (univ : Finset (Fin g)), B := by
-        refine sum_le_sum fun k _ => ?_
-        by_cases hc : cond k
-        · exact (μ.mono fun _ _ h => h.2).trans (hbound k hc)
+private theorem EventMeasure.exists_andOr_guarded_le {g : ℕ}
+    (prog : Program Unbounded.signature (edgeCount n) g) (μ : EventMeasure n)
+    {c : Fin g → Prop} {Q : Fin g → Finset (Edge n) → Finset (Edge n) → Prop}
+    {B : ℝ} (hB0 : 0 ≤ B) (hbound : ∀ k, c k → (prog.lines k).op ≠ .not → μ.eval (Q k) ≤ B) :
+    μ.eval (fun G E_X => ∃ k : Fin g, c k ∧ (prog.lines k).op ≠ .not ∧ Q k G E_X) ≤
+      (prog.cost Unbounded.andOrCost : ℝ) * B := by
+  classical
+  let I : Finset (Fin g) := univ.filter fun k => (prog.lines k).op ≠ .not
+  have hcard : I.card = prog.cost Unbounded.andOrCost :=
+    (Unbounded.cost_andOrCost_eq_card prog).symm
+  have h1 : μ.eval (fun G E_X => ∃ k : Fin g, c k ∧ (prog.lines k).op ≠ .not ∧ Q k G E_X) ≤
+      μ.eval (fun G E_X => ∃ k ∈ I, c k ∧ Q k G E_X) :=
+    μ.mono fun _ _ ⟨k, hc, hne, hq⟩ => ⟨k, mem_filter.mpr ⟨mem_univ k, hne⟩, hc, hq⟩
+  refine h1.trans ((μ.exists_le I _).trans ?_)
+  calc ∑ k ∈ I, μ.eval (fun G E_X => c k ∧ Q k G E_X)
+      ≤ ∑ _k ∈ I, B := by
+        refine sum_le_sum fun k hk => ?_
+        by_cases hc : c k
+        · exact (μ.mono fun _ _ h => h.2).trans (hbound k hc (mem_filter.mp hk).2)
         · rw [μ.eq_zero fun _ _ h => hc h.1]
           exact hB0
-    _ = (g : ℝ) * B := by rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-
-private theorem EventMeasure.exists_fin_guarded2_le {g : ℕ} (μ : EventMeasure n)
-    {c₁ c₂ : Fin g → Prop} {Q : Fin g → Finset (Edge n) → Finset (Edge n) → Prop}
-    {B : ℝ} (hB0 : 0 ≤ B) (hbound : ∀ k, c₁ k → c₂ k → μ.eval (Q k) ≤ B) :
-    μ.eval (fun G E_X => ∃ k : Fin g, c₁ k ∧ c₂ k ∧ Q k G E_X) ≤ (g : ℝ) * B :=
-  (μ.mono (Q := fun G E_X => ∃ k : Fin g, (c₁ k ∧ c₂ k) ∧ Q k G E_X)
-    fun _ _ ⟨k, h1, h2, hq⟩ => ⟨k, ⟨h1, h2⟩, hq⟩).trans
-    (μ.exists_fin_guarded_le hB0 fun k ⟨h1, h2⟩ => hbound k h1 h2)
+    _ = (prog.cost Unbounded.andOrCost : ℝ) * B := by rw [sum_const, nsmul_eq_mul, hcard]
 
 private noncomputable def unpMeas (U : Finset (Fin n)) {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     EventMeasure n where
@@ -416,6 +414,7 @@ private theorem oneStep_rawDNF_le {P : ApproxParams} (hP : ParamsStepOK n P)
     (useNodes : Bool) :
     μ.eval (fun G E_X =>
       (∃ j : Fin g, prog.depthsWith Unbounded.andOrCost j ≤ st.level ∧
+        (prog.lines j).op ≠ .not ∧
         (st.wireApprox (.gate j)).body.hasNeg = true ∧
         ev (cond useNodes
           (diffExpand P.s (st.wireApprox (.gate j)).body.dom
@@ -433,7 +432,8 @@ private theorem oneStep_rawDNF_le {P : ApproxParams} (hP : ParamsStepOK n P)
             (gateChildren prog st.wireApprox k)).nodes
           (approxAndRawOut (cliqueEdges U) P.p P.τ P.s (widthAt P.s st.level) P.thresh
             (gateChildren prog st.wireApprox k)).trunc) G E_X))) ≤
-      (g : ℝ) * (C * cond useNodes (P.rawNodesWeight st.level) (P.rawTruncWeight st.level)) := by
+      (prog.cost Unbounded.andOrCost : ℝ) *
+        (C * cond useNodes (P.rawNodesWeight st.level) (P.rawTruncWeight st.level)) := by
   set r := widthAt P.s st.level
   set rPos := P.rPosAt st.level
   set M := P.cleanBound st.level
@@ -451,16 +451,19 @@ private theorem oneStep_rawDNF_le {P : ApproxParams} (hP : ParamsStepOK n P)
       ((1 + (2 : ℝ) ^ (P.s * r) * P.γ) ^ P.s + D0W * ((1 + M) * (1 + W) ^ P.s))
       (((2 : ℝ) ^ (P.s * r) * P.γ) ^ P.s + D0W * W ^ P.s) := by
     cases useNodes <;> dsimp only [cond, D0W, W] <;> positivity
-  -- Part A: `diffExpand` terms for previously approximated gates `j` at depth `≤ st.level`.
+  -- Part A: `diffExpand` terms for previously approximated non-`.not` gates at depth `≤ st.level`.
   have hA : μ.eval (fun G E_X => ∃ j : Fin g, prog.depthsWith Unbounded.andOrCost j ≤ st.level ∧
+      (prog.lines j).op ≠ .not ∧
       (st.wireApprox (.gate j)).body.hasNeg = true ∧
       ev (cond useNodes
         (diffExpand P.s (st.wireApprox (.gate j)).body.dom (st.wireApprox (.gate j)).body ∅).nodes
         (diffExpand P.s (st.wireApprox (.gate j)).body.dom
           (st.wireApprox (.gate j)).body ∅).trunc) G E_X) ≤
-      (g : ℝ) * (C * cond useNodes (P.γ * (1 + (2 : ℝ) ^ rPos * P.γ) ^ P.s)
+      (prog.cost Unbounded.andOrCost : ℝ) * (C * cond useNodes
+        (P.γ * (1 + (2 : ℝ) ^ rPos * P.γ) ^ P.s)
         (P.γ * ((2 : ℝ) ^ rPos * P.γ) ^ P.s)) := by
-    refine μ.exists_fin_guarded2_le hdiffW0 fun j hjd _ => ?_
+    refine μ.exists_andOr_guarded_le prog hdiffW0 fun j hjd _ => ?_
+    refine (μ.mono fun _ _ h => h.2).trans ?_
     have hd := diffGate_bounds prog hP hval hgood j hjd
     cases useNodes
     · exact (hC (fun x hx => hd.card_le x (hd.trunc_subset_nodes x hx))
@@ -478,10 +481,10 @@ private theorem oneStep_rawDNF_le {P : ApproxParams} (hP : ParamsStepOK n P)
           (gateChildren prog st.wireApprox k)).nodes
         (approxAndRawOut (cliqueEdges U) P.p P.τ P.s r P.thresh
           (gateChildren prog st.wireApprox k)).trunc) G E_X)) ≤
-      (g : ℝ) * (C * cond useNodes
+      (prog.cost Unbounded.andOrCost : ℝ) * (C * cond useNodes
         ((1 + (2 : ℝ) ^ (P.s * r) * P.γ) ^ P.s + D0W * ((1 + M) * (1 + W) ^ P.s))
         (((2 : ℝ) ^ (P.s * r) * P.γ) ^ P.s + D0W * W ^ P.s)) := by
-    refine μ.exists_fin_guarded2_le hgateW0 fun k hke hne => ?_
+    refine μ.exists_andOr_guarded_le prog hgateW0 fun k hke hne => ?_
     set ch := gateChildren prog st.wireApprox k
     have hch_wf := gateChildren_wellFormed prog hval hgood hke hne
     have hpb := posBranch_andRawPosList_bounds hp0 hγ0 hch_wf
@@ -524,9 +527,11 @@ private theorem oneStep_rawBadEval_le {P : ApproxParams} (hP : ParamsStepOK n P)
             (andRawItems P.s (gateChildren prog st.wireApprox k)) x).batches,
             ¬b.GoodOn G E_X) ≤ B_batch) :
     μ.eval (RawBadEval prog P U st) ≤
-      (g : ℝ) * (C * P.rawTruncWeight st.level) + (g : ℝ) * B_batch := by
+      (prog.cost Unbounded.andOrCost : ℝ) * (C * P.rawTruncWeight st.level) +
+        (prog.cost Unbounded.andOrCost : ℝ) * B_batch := by
   let DNFPart : Finset (Edge n) → Finset (Edge n) → Prop := fun G E_X =>
     (∃ j : Fin g, prog.depthsWith Unbounded.andOrCost j ≤ st.level ∧
+      (prog.lines j).op ≠ .not ∧
       (st.wireApprox (.gate j)).body.hasNeg = true ∧
       dnfEvalEv (diffExpand P.s (st.wireApprox (.gate j)).body.dom
         (st.wireApprox (.gate j)).body ∅).trunc G E_X) ∨
@@ -550,10 +555,11 @@ private theorem oneStep_rawBadEval_le {P : ApproxParams} (hP : ParamsStepOK n P)
       · exact Or.inl (Or.inr ⟨k, hke, hne, Or.inl h2⟩)
       · exact Or.inl (Or.inr ⟨k, hke, hne, Or.inr h3⟩)
       · exact Or.inr ⟨k, hke, hne, h4⟩).trans (μ.or_le DNFPart BatPart)
-  have hdnf : μ.eval DNFPart ≤ (g : ℝ) * (C * P.rawTruncWeight st.level) :=
+  have hdnf : μ.eval DNFPart ≤
+      (prog.cost Unbounded.andOrCost : ℝ) * (C * P.rawTruncWeight st.level) :=
     oneStep_rawDNF_le prog hP hval hgood μ dnfEvalEv hC0 hC false
-  have hbat : μ.eval BatPart ≤ (g : ℝ) * B_batch :=
-    μ.exists_fin_guarded2_le hB0 hbatch
+  have hbat : μ.eval BatPart ≤ (prog.cost Unbounded.andOrCost : ℝ) * B_batch :=
+    μ.exists_andOr_guarded_le prog hB0 hbatch
   exact hsplit.trans (add_le_add hdnf hbat)
 
 /-- Unified one-layer bound for `RestrBadEval` (`useNodes = false`) and `RestrBadSmall`
@@ -584,7 +590,7 @@ private theorem oneStep_restrBad_le {P : ApproxParams} (hP : ParamsStepOK n P)
             (diffExpand P.s (restrictDZero U' G_step P.s (rawGateAt prog P U st k).body)
               (restrictPosPair U' G_step P.s (rawGateAt prog P U st k).body) ∅).trunc)
             G_in E_X))) ≤
-      (g : ℝ) * (C * cond useNodes
+      (prog.cost Unbounded.andOrCost : ℝ) * (C * cond useNodes
         (P.restrNodesWeight st.level) (P.restrTruncWeight st.level)) := by
   set rOut := P.rRawAt st.level
   set rNext := widthAt P.s (st.level + 1)
@@ -594,7 +600,7 @@ private theorem oneStep_restrBad_le {P : ApproxParams} (hP : ParamsStepOK n P)
   have hW0 : 0 ≤ C * cond useNodes (P.restrNodesWeight st.level) (P.restrTruncWeight st.level) := by
     cases useNodes <;> dsimp only [ApproxParams.restrNodesWeight, ApproxParams.restrTruncWeight,
       cond] <;> positivity
-  refine μ.exists_fin_guarded2_le hW0 fun k hkd hne => ?_
+  refine μ.exists_andOr_guarded_le prog hW0 fun k hkd hne => ?_
   set F := (rawGateAt prog P U st k).body
   have hraw := rawGateAt_wellFormed prog hP hval hlt hgood k hkd hne
   obtain ⟨⟨hfib_t, hfib_n, hzero_t, hzero_n⟩, hdiff_w⟩ := restrictRawPairDNF_weights_le hp0 hγsh0.le
@@ -645,7 +651,7 @@ private theorem oneStep_restrBad_le {P : ApproxParams} (hP : ParamsStepOK n P)
 
 /-- `bernProb` bound for `RawBadEval` in the unplanted case (`E_X = ∅`). -/
 private theorem oneStep_rawBadEval_unplanted_le {P : ApproxParams} {δ_layer : ℝ}
-    (hB : ParamsLayerBudget n g P δ_layer)
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hlt : st.level < P.d) (hgood : st.allGood = true) :
     bernProb (cliqueEdges U) P.p (fun G => RawBadEval prog P U st G ∅) ≤ δ_layer / 12 := by
@@ -662,7 +668,7 @@ private theorem oneStep_rawBadEval_unplanted_le {P : ApproxParams} {δ_layer : �
 
 /-- Unplanted bound for `RestrBadEval` at one layer `ℓ < P.d` when `StepGood` holds. -/
 private theorem oneStep_restrBadEval_unplanted_le {P : ApproxParams} {δ_layer : ℝ}
-    (hB : ParamsLayerBudget n g P δ_layer)
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {U U' : Finset (Fin n)} {G_ext G_step : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hlt : st.level < P.d) (hgood : st.allGood = true)
     (hstep : StepGood prog P U U' G_step st) :
@@ -678,7 +684,7 @@ private theorem oneStep_restrBadEval_unplanted_le {P : ApproxParams} {δ_layer :
 
 /-- Planted average of `oneGate_batches_bad_prob_le` over uniform `X ∈ U.powersetCard P.k`. -/
 private theorem oneGate_batches_bad_planted_le {P : ApproxParams} {δ_layer : ℝ}
-    (hB : ParamsLayerBudget n g P δ_layer)
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hlt : st.level < P.d) (hgood : st.allGood = true)
     (k : Fin g) (heq : prog.depthsWith Unbounded.andOrCost k = st.level + 1)
@@ -716,7 +722,7 @@ private theorem oneGate_batches_bad_planted_le {P : ApproxParams} {δ_layer : �
 
 /-- Combined planted bound for `RawBadEval ∨ RawBadSmall` on `U` at one layer `ℓ < P.d`. -/
 private theorem oneStep_rawBad_planted_le {P : ApproxParams} {δ_layer : ℝ}
-    (hB : ParamsLayerBudget n g P δ_layer)
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hlt : st.level < P.d) (hgood : st.allGood = true) :
     bernExpect (cliqueEdges U) P.p (fun G => cUProb U P.k (fun X =>
@@ -745,7 +751,7 @@ private theorem oneStep_rawBad_planted_le {P : ApproxParams} {δ_layer : ℝ}
 
 /-- Combined planted bound for `RestrBadEval ∨ RestrBadSmall` on `(U', G_step)`. -/
 private theorem oneStep_restrBad_planted_le {P : ApproxParams} {δ_layer : ℝ}
-    (hB : ParamsLayerBudget n g P δ_layer)
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {U U' : Finset (Fin n)} {G_ext G_step : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hlt : st.level < P.d) (hgood : st.allGood = true)
     (hstep : StepGood prog P U U' G_step st) :
@@ -804,7 +810,7 @@ open scoped Classical in
 /-- Unified one-layer error decomposition covering both unplanted (`scale = 1`, `W _ = 1`) and
 planted (`scale = P.q ^ P.k`, `W U = U.card.choose P.k`) error functionals. -/
 private theorem oneStep_layerErr_le {P : ApproxParams} {δ_layer : ℝ}
-    (hB : ParamsLayerBudget n g P δ_layer)
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     {scale sgB rawB cRestr err : ℝ}
     (W : Finset (Fin n) → ℝ)
@@ -892,7 +898,7 @@ private theorem oneStep_layerErr_le {P : ApproxParams} {δ_layer : ℝ}
 /-- Unified `m`-layer induction for `layerExpect` given a one-step bound with vertex-weight
 scaling `scale ∈ [0, 1]` and per-layer budgets `c₁`, `c₂`. -/
 private theorem multiStep_layerErr_le {P : ApproxParams} {δ_layer : ℝ}
-    (hB : ParamsLayerBudget n g P δ_layer)
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {scale c₁ c₂ : ℝ} (hscale0 : 0 ≤ scale) (hscale1 : scale ≤ 1) (hc₂0 : 0 ≤ c₂)
     (W : Finset (Fin n) → ℝ) (hW_exp : ∀ U, bernExpect U P.q W = scale * W U)
     (bad : Finset (Fin n) → Finset (Edge n) → ApproxState n g → ℝ)
@@ -941,7 +947,7 @@ private theorem multiStep_layerErr_le {P : ApproxParams} {δ_layer : ℝ}
 open scoped Classical in
 /-- Single-layer unplanted error bound for `multiStep_unplanted_le`. -/
 private theorem oneStep_unplanted_le {P : ApproxParams} {δ_layer : ℝ}
-    (hB : ParamsLayerBudget n g P δ_layer)
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hlt : st.level < P.d) :
     bernExpect U P.q (fun U' => bernExpect (cliqueEdges U \ cliqueEdges U') P.p
@@ -1006,7 +1012,7 @@ private theorem oneStep_unplanted_le {P : ApproxParams} {δ_layer : ℝ}
 open scoped Classical in
 /-- Multi-layer unplanted error accumulation over `m` steps starting from `(U, G_ext, st)`. -/
 theorem multiStep_unplanted_le {P : ApproxParams} {δ_layer : ℝ}
-    (hB : ParamsLayerBudget n g P δ_layer)
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     (m : ℕ) {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hm : st.level + m ≤ P.d) :
     layerExpect (stepApproxState prog P) m P.p P.q U G_ext st
@@ -1026,7 +1032,7 @@ theorem multiStep_unplanted_le {P : ApproxParams} {δ_layer : ℝ}
 open scoped Classical in
 /-- Single-layer planted error bound for `multiStep_planted_le`. -/
 private theorem oneStep_planted_le {P : ApproxParams} {δ_layer : ℝ}
-    (hB : ParamsLayerBudget n g P δ_layer)
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hlt : st.level < P.d) :
     bernExpect U P.q (fun U' => bernExpect (cliqueEdges U \ cliqueEdges U') P.p
@@ -1143,7 +1149,7 @@ private theorem oneStep_planted_le {P : ApproxParams} {δ_layer : ℝ}
 open scoped Classical in
 /-- Multi-layer planted error accumulation over `m` steps starting from `(U, G_ext, st)`. -/
 theorem multiStep_planted_le {P : ApproxParams} {δ_layer : ℝ}
-    (hB : ParamsLayerBudget n g P δ_layer)
+    (hB : ParamsLayerBudget n (prog.cost Unbounded.andOrCost) P δ_layer)
     (m : ℕ) {U : Finset (Fin n)} {G_ext : Finset (Edge n)} {st : ApproxState n g}
     (hval : StateValid prog P U G_ext st) (hm : st.level + m ≤ P.d) :
     layerExpect (stepApproxState prog P) m P.p P.q U G_ext st

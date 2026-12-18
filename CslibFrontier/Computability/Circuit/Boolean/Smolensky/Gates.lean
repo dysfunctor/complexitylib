@@ -16,8 +16,6 @@ import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Powerset
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

@@ -52,12 +52,14 @@ def code : Code .standard 16 :=
 
 /-- Emit each distinct key once and its full multiplicity in at most `29n+5` instructions.
 The input precedes the two output blocks; no input cells or cells outside the output blocks
-change. Counts are ordinary unsigned words bounded by `n`. No restriction on key signs or
-canonical encodings is needed: in particular canonical `Signed.encode` inputs are admitted. -/
+change. Counts are ordinary unsigned words bounded by `n`. Every input word, the output address
+bound, and the constant `1` must fit in `w` bits. No restriction on key signs or canonical
+encodings is needed: in particular canonical `Signed.encode` inputs are admitted. -/
 theorem exec {w s base : ℕ} (xs : List ℕ) (x : Data 16)
     (hn : x.regs len = xs.length) (hs : x.regs src = s)
     (hk : x.regs keys = base) (hc : x.regs counts = base + xs.length)
     (hmem : Block.HoldsList s xs x.mem) (hsorted : xs.Pairwise (· ≤ ·))
+    (hwords : ∀ v ∈ xs, Fits w v)
     (hbelow : s + xs.length ≤ base) (hfit : Fits w (base + 2 * xs.length))
     (h1 : Fits w 1) :
     ∃ y rs, ExecWithin w code x y (29 * xs.length + 5) ∧
@@ -114,9 +116,12 @@ theorem exec {w s base : ℕ} (xs : List ℕ) (x : Data 16)
         rcases List.mem_singleton.mp hq with rfl
         exact hrlt p hp _ (List.drop_eq_getElem_cons hi ▸ List.mem_cons_self)
       · rw [expand_append, expand_singleton, hrs.reconstruct, htake]
+    have hnext_fit (hlt : v idx + c < n) : Fits w (m (s + (v idx + c))) :=
+      hym.get _ hlt ▸ hwords _ (List.getElem_mem hlt)
     unfold body flush
     wram_exec * [hs, hym.get _ hi]
-    wram_call (Count.exec (stop := v idx + c) (k := xs[v idx])) [hn, hs, hrun, hnext]
+    wram_call (Count.exec (stop := v idx + c) (k := xs[v idx]))
+      [hn, hs, hrun, hnext, hwords _ (List.getElem_mem hi), hnext_fit, h1]
       with u ⟨hui, huc, hum⟩
     have hum' : u.mem = m := by wram_simp at hum; exact hum
     have huc' : u.regs count = c := by omega

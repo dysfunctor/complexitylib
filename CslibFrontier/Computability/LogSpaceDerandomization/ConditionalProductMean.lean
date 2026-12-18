@@ -31,9 +31,9 @@ release contributes exactly `f / u` to the right error. The conservative compari
 is `(2 ^ (s - 1) * s ^ s) * (2 ^ (2 * (s - 1)) * s ^ s)`.
 
 The product-seed slice identity connects this finite operator to the actual true-atom
-expectation in `Matrix.expect_correctionAtom_mul_denseAtom`. No estimator mean or error
-contract is assumed. Fine-bin conditioning changes, domination of true signed contributions,
-and the recursive estimator remain separate.
+expectation in `Cslib.LogSpaceDerandomization.expect_correctionAtom_mul_denseAtom`. No estimator
+mean or error contract is assumed. Fine-bin conditioning changes, domination of true signed
+contributions, and the recursive estimator remain separate.
 
 ## Main results
 
@@ -139,7 +139,8 @@ theorem conditionalTableMean_comp_equiv {Ω' : Type*} [Fintype Ω'] {X Y : Ω �
 
 omit [Fintype V] in
 /-- With separate source, intermediate and terminal seed coordinates, the actual slice is
-exactly the product slice used by `Matrix.expect_correctionAtom_mul_denseAtom`. -/
+exactly the product slice used by
+`Cslib.LogSpaceDerandomization.expect_correctionAtom_mul_denseAtom`. -/
 theorem conditionalTableMean_eq_expect_product {ι κ υ : Type*}
     [Fintype ι] [Fintype κ] [Fintype υ] (X : ι → V → Prop) (Y : υ → V → Prop)
     [∀ t x, Decidable (X t x)] [∀ t y, Decidable (Y t y)]
@@ -198,7 +199,7 @@ theorem rootDistPow_conditionalTableMean_mul_le (hs : s ≠ 0) (hN : 0 < N) (hu 
 /-- **Coarse-bin conditional product comparison**. The sample is the actual finite product
 mean multiplied by `(b / a) * (f / πf)`, as in (7.2) after division by `a`, with `0 ≤ b`.
 The coefficient `f / πf` is left explicit; identifying `πf` with the intermediate channel's
-uniform hit density is part of `Matrix.expect_correctionAtom_mul_denseAtom`.
+uniform hit density is part of `Cslib.LogSpaceDerandomization.expect_correctionAtom_mul_denseAtom`.
 
 This estimate proves the single-power `b / a` cost and exact right-source factor `f / u`.
 It concerns root error; clipped relative error additionally needs domination by the true raw

@@ -36,7 +36,8 @@ public section
 noncomputable section
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 attribute [local instance] Classical.propDecidable
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -237,4 +238,4 @@ theorem initialPilotCompleted_accuracy
     _ = payment * tolerance ^ 4 := by dsimp only [payment]; ring
     _ ≤ ε ^ 4 := calibrated_fourth_moment hp hε
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

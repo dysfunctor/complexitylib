@@ -68,15 +68,25 @@ namespace Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Finset
+open scoped TreeSchedule TreeSchedule.SeedAssignment
 
 namespace TreeSchedule.TreeState
 
 variable {P : TreeSchedule}
 
-private theorem normalInsertFresh_notMem_activeAt (st : P.TreeState) {d : P.PaddedDict}
-    {x : Fin P.paddedUniv} (hx_fresh : x ∉ P.paddedDom d) (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) :
-    x ∉ st.seeds.activeAt (P.paddedDom d) ℓ hℓ (st.seeds.nodeAt ℓ hℓ x) :=
-  fun h => hx_fresh (SeedAssignment.mem_activeAt_iff.mp h).1
+private theorem notMem_image_idAt_of_fresh (seeds : P.SeedAssignment)
+    {S : Finset (Fin P.paddedUniv)} {x : Fin P.paddedUniv} (hx_fresh : x ∉ S)
+    (hgood' : seeds.AllGoodSeeds (Insert.insert x S)) {ℓ : ℕ} (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth)
+    {p : Fin P.paddedUniv → Prop} [DecidablePred p] :
+    seeds.idAt ℓ h1 hℓ x ∉
+      ((seeds.activeAt S ℓ hℓ (seeds.nodeAt ℓ hℓ x)).filter p).image (seeds.idAt ℓ h1 hℓ) := by
+  intro hmem
+  obtain ⟨y, hy_filt, hid_eq⟩ := mem_image.mp hmem
+  have hy_act := (mem_filter.mp hy_filt).1
+  have hinj := seeds.injOn_idAt_activeAt hgood' h1 hℓ (seeds.nodeAt ℓ hℓ x)
+  rw [seeds.activeAt_insert_self] at hinj
+  have hyx := hinj (mem_insert_of_mem hy_act) (mem_insert_self x _) hid_eq
+  grind
 
 private theorem normalInsertFresh_root_cap
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
@@ -87,14 +97,10 @@ private theorem normalInsertFresh_root_cap
     (st.roots (st.seeds.nodeAt 1 (Nat.one_le_of_lt P.two_le_depth) x)).table.tableMeta.dom.card <
       P.tableCap 1 := by
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  have hsum1 := card_root_dom_add_eq hwf (st.seeds.nodeAt 1 h1d x)
-  have hhi1 := (st.seeds.load_bounds_of_allGoodSeeds hgood' h1d (st.seeds.nodeAt 1 h1d x)).2
-  rw [st.seeds.activeAt_insert (P.paddedDom d) x h1d (st.seeds.nodeAt 1 h1d x), ite_eq_left rfl,
-    card_insert_of_notMem (normalInsertFresh_notMem_activeAt st hx_fresh 1 h1d)] at hhi1
-  have hcap1 : P.tableCap 1 = P.nHigh 1 - P.branchFactor 1 * P.nLow 2 := by
-    dsimp only [tableCap]
-    rw [ite_eq_left rfl]
-  omega
+  have := card_root_dom_add_eq hwf (st.seeds.nodeAt 1 h1d x)
+  have hhi := (st.seeds.load_bounds_of_allGoodSeeds hgood' h1d (st.seeds.nodeAt 1 h1d x)).2
+  rw [st.seeds.activeAt_insert_self, card_insert_of_notMem (by grind)] at hhi
+  grind
 
 private theorem normalInsertFresh_root_notMem
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
@@ -104,18 +110,10 @@ private theorem normalInsertFresh_root_notMem
     (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d))) :
     st.seeds.idAt 1 le_rfl (Nat.one_le_of_lt P.two_le_depth) x ∉
       (st.roots (st.seeds.nodeAt 1 (Nat.one_le_of_lt P.two_le_depth) x)).table.tableMeta.dom := by
-  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  intro hmem
-  have hdom1 := hwf.dom_eq 1 le_rfl h1d (st.seeds.nodeAt 1 h1d x)
+  have hdom1 := hwf.dom_eq 1 le_rfl (Nat.one_le_of_lt P.two_le_depth)
+    (st.seeds.nodeAt 1 (Nat.one_le_of_lt P.two_le_depth) x)
   rw [nodeDom_one] at hdom1
-  rw [hdom1] at hmem
-  obtain ⟨y, hy_filt, hid_eq⟩ := mem_image.mp hmem
-  have hy_act := (mem_filter.mp hy_filt).1
-  have hinj := st.seeds.injOn_idAt_activeAt hgood' le_rfl h1d (st.seeds.nodeAt 1 h1d x)
-  rw [st.seeds.activeAt_insert (P.paddedDom d) x h1d (st.seeds.nodeAt 1 h1d x),
-    ite_eq_left rfl] at hinj
-  have hyx := hinj (mem_insert_of_mem hy_act) (mem_insert_self x _) hid_eq
-  exact normalInsertFresh_notMem_activeAt st hx_fresh 1 h1d (hyx ▸ hy_act)
+  exact hdom1 ▸ notMem_image_idAt_of_fresh st.seeds hx_fresh hgood' le_rfl _
 
 private theorem normalInsertFresh_wait_cap
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
@@ -126,11 +124,10 @@ private theorem normalInsertFresh_wait_cap
     (ℓ : ℕ) (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
     (st.nodeWait ℓ h2 hℓ (st.seeds.nodeAt ℓ hℓ x)).entries.length + 1 ≤ P.waitCap ℓ := by
   rw [← WaitingList.card_dom, card_nodeWait_dom_eq hwf h2 hℓ]
-  have hlo := (st.seeds.load_bounds_of_allGoodSeeds hwf.goodSeeds hℓ (st.seeds.nodeAt ℓ hℓ x)).1
+  have := st.seeds.load_bounds_of_allGoodSeeds hwf.goodSeeds hℓ (st.seeds.nodeAt ℓ hℓ x)
   have hhi := (st.seeds.load_bounds_of_allGoodSeeds hgood' hℓ (st.seeds.nodeAt ℓ hℓ x)).2
-  rw [st.seeds.activeAt_insert (P.paddedDom d) x hℓ (st.seeds.nodeAt ℓ hℓ x), ite_eq_left rfl,
-    card_insert_of_notMem (normalInsertFresh_notMem_activeAt st hx_fresh ℓ hℓ)] at hhi
-  have hdiff := P.nHigh_sub_nLow (by omega : 1 ≤ ℓ) hℓ
+  rw [st.seeds.activeAt_insert_self, card_insert_of_notMem (by grind)] at hhi
+  have := P.nHigh_sub_nLow (by omega : 1 ≤ ℓ) hℓ
   omega
 
 private theorem normalInsertFresh_wait_notMem
@@ -141,16 +138,8 @@ private theorem normalInsertFresh_wait_notMem
     (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d)))
     (ℓ : ℕ) (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth) :
     st.seeds.idAt ℓ (by omega) hℓ x ∉
-      (st.nodeWait ℓ h2 hℓ (st.seeds.nodeAt ℓ hℓ x)).dom := by
-  intro hmem
-  rw [hwf.wait_dom_eq ℓ h2 hℓ] at hmem
-  obtain ⟨y, hy_filt, hid_eq⟩ := mem_image.mp hmem
-  have hy_act := (mem_filter.mp hy_filt).1
-  have hinj := st.seeds.injOn_idAt_activeAt hgood' (by omega) hℓ (st.seeds.nodeAt ℓ hℓ x)
-  rw [st.seeds.activeAt_insert (P.paddedDom d) x hℓ (st.seeds.nodeAt ℓ hℓ x),
-    ite_eq_left rfl] at hinj
-  have hyx := hinj (mem_insert_of_mem hy_act) (mem_insert_self x _) hid_eq
-  exact normalInsertFresh_notMem_activeAt st hx_fresh ℓ hℓ (hyx ▸ hy_act)
+      (st.nodeWait ℓ h2 hℓ (st.seeds.nodeAt ℓ hℓ x)).dom :=
+  hwf.wait_dom_eq ℓ h2 hℓ _ ▸ notMem_image_idAt_of_fresh st.seeds hx_fresh hgood' (by omega) hℓ
 
 /-- Normal-path insertion of a fresh internal key `x ∉ P.paddedDom d` when all current node seeds
 remain good on `Insert.insert x (P.paddedDom d)` (`Section 5.3`, PDF pp. 30–31 / printed
@@ -204,22 +193,21 @@ noncomputable def normalInsertFresh
                     le_rfl) } }
     sentCount := st.sentCount }
 
+@[simp]
 theorem seeds_normalInsertFresh
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     (st : P.TreeState) {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
     (hwf : st.WellFormedPadded scheme d storeLvl)
     (x : Fin P.paddedUniv) (v : Fin P.valBound) (hx_fresh : x ∉ P.paddedDom d)
     (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d))) :
-    (st.normalInsertFresh hwf x v hx_fresh hgood').seeds = st.seeds := by
-  ext ℓ hℓ u
-  rcases eq_or_ne ℓ 0 with rfl | h0
-  · simp [normalInsertFresh]
-  rcases eq_or_ne ℓ 1 with rfl | h1
-  · by_cases hu : u = st.seeds.nodeAt 1 hℓ x <;> simp [seeds_one, normalInsertFresh, hu]
-  rcases lt_or_eq_of_le hℓ with hlt | rfl
-  · simp only [seeds_inner _ (by omega) hlt hℓ, normalInsertFresh]
-    split_ifs <;> rfl
-  · by_cases hu : u = st.seeds.nodeAt P.depth le_rfl x <;> simp [seeds_depth, normalInsertFresh, hu]
+    (st.normalInsertFresh hwf x v hx_fresh hgood').seeds = st.seeds :=
+  seeds_congr rfl
+    (fun u => by
+      by_cases hu : u = st.seeds.nodeAt 1 (Nat.one_le_of_lt P.two_le_depth) x <;>
+        simp [normalInsertFresh, hu])
+    (fun _ _ _ _ => by dsimp only [normalInsertFresh]; split_ifs <;> rfl)
+    (fun u => by
+      by_cases hu : u = st.seeds.nodeAt P.depth le_rfl x <;> simp [normalInsertFresh, hu])
 
 theorem sentCount_normalInsertFresh
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
@@ -228,7 +216,7 @@ theorem sentCount_normalInsertFresh
     (x : Fin P.paddedUniv) (v : Fin P.valBound) (hx_fresh : x ∉ P.paddedDom d)
     (hgood' : st.seeds.AllGoodSeeds (Insert.insert x (P.paddedDom d))) :
     (st.normalInsertFresh hwf x v hx_fresh hgood').sentCount = st.sentCount := by
-  unfold normalInsertFresh; rfl
+  dsimp only [normalInsertFresh]
 
 /-- `normalInsertFresh` leaves the waiting list of every node other than `nodeAt ℓ x`
 unchanged. -/
@@ -305,25 +293,18 @@ theorem wellFormedPadded_normalInsertFresh
     (st.normalInsertFresh hwf x v hx_fresh hgood').WellFormedPadded scheme
       (Function.update d x (some v)) (Function.update storeLvl x 1) := by
   set st' := st.normalInsertFresh hwf x v hx_fresh hgood'
-  have hseeds : st'.seeds = st.seeds :=
-    st.seeds_normalInsertFresh hwf x v hx_fresh hgood'
-  have hdom_upd : P.paddedDom (Function.update d x (some v)) = Insert.insert x (P.paddedDom d) :=
-    P.paddedDom_update_some d x v
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  have hx_act : ∀ ℓ (hℓ : ℓ ≤ P.depth),
-      x ∈ st.seeds.activeAt (Insert.insert x (P.paddedDom d)) ℓ hℓ (st.seeds.nodeAt ℓ hℓ x) :=
-    fun _ _ => SeedAssignment.mem_activeAt_iff.mpr ⟨mem_insert_self x _, rfl⟩
+  have hx_act (ℓ) (hℓ : ℓ ≤ P.depth) :
+      x ∈ st.seeds.activeAt (Insert.insert x (P.paddedDom d)) ℓ hℓ (st.seeds.nodeAt ℓ hℓ x) := by
+    grind
   refine
-    { goodSeeds := by rw [hseeds, hdom_upd]; exact hgood'
+    { goodSeeds := by simpa [st'] using hgood'
       storeLvl_bounds := fun y hy => by
-        rw [hdom_upd, mem_insert] at hy
-        rcases hy with rfl | hy_old
-        · simp [h1d]
-        · rw [Function.update_of_ne (ne_of_mem_of_not_mem hy_old hx_fresh)]
-          exact hwf.storeLvl_bounds y hy_old
+        have := hwf.storeLvl_bounds y
+        grind
       storeLvl_outside := fun y hy => by
-        rw [hdom_upd, mem_insert, not_or] at hy
-        simpa only [Function.update_of_ne hy.1] using hwf.storeLvl_outside y hy.2
+        have := hwf.storeLvl_outside y
+        grind
       dom_eq := fun ℓ h1 hℓ u => ?_
       query_eq_of_storeLvl := fun ℓ h1 hℓ u y vy hdy hny hsly => ?_
       inner_full := fun ℓ h2 hlt u => by
@@ -331,93 +312,73 @@ theorem wellFormedPadded_normalInsertFresh
         split_ifs <;> exact hwf.inner_full ℓ h2 hlt u
       wait_dom_eq := fun ℓ h2 hℓ u => ?_
       wait_lookup_eq := fun ℓ h2 hℓ u y hy hsly => ?_ }
-  · rw [hseeds, hdom_upd]
-    by_cases h_one : ℓ = 1
-    · subst h_one
-      have hd_old := hwf.dom_eq 1 le_rfl hℓ u
+  · simp only [st', seeds_normalInsertFresh, P.paddedDom_update_some]
+    rcases eq_or_ne ℓ 1 with rfl | h_one
+    · have hd_old := hwf.dom_eq 1 le_rfl hℓ u
       rw [nodeDom_one] at hd_old ⊢
-      dsimp only [st', normalInsertFresh]
-      rw [Function.update_apply]
-      split_ifs with hu
-      · subst hu
-        rw [StorageTable.dom_insert, hd_old, ← image_insert]; congr 1; ext y
-        by_cases hyx : y = x <;> simp [SeedAssignment.mem_activeAt_iff, hyx]
-      · rw [hd_old]; congr 1; ext y
-        by_cases hyx : y = x <;> simp [SeedAssignment.mem_activeAt_iff, hyx, Ne.symm hu]
+      dsimp only [normalInsertFresh]
+      rcases eq_or_ne u (st.seeds.nodeAt 1 h1d x) with rfl | hu
+      · rw [Function.update_self, StorageTable.dom_insert, hd_old, ← image_insert]
+        exact congrArg _ (by grind)
+      · rw [Function.update_of_ne hu, hd_old]
+        exact congrArg _ (by grind)
     · have hf_eq : ((st.seeds.activeAt (Insert.insert x (P.paddedDom d)) ℓ hℓ u).filter
           fun y => Function.update storeLvl x 1 y = ℓ) =
-          (st.seeds.activeAt (P.paddedDom d) ℓ hℓ u).filter fun y => storeLvl y = ℓ := by
-        ext y
-        by_cases hyx : y = x <;>
-          simp [SeedAssignment.mem_activeAt_iff, hyx, hx_fresh, Ne.symm h_one]
+          (st.seeds.activeAt (P.paddedDom d) ℓ hℓ u).filter fun y => storeLvl y = ℓ := by grind
       rw [hf_eq, ← hwf.dom_eq ℓ h1 hℓ u]
-      by_cases hlt : ℓ < P.depth
-      · simp only [nodeDom_inner _ h1 (by omega) hlt hℓ]
-        dsimp only [st', normalInsertFresh]; split_ifs <;> rfl
-      · obtain rfl : ℓ = P.depth := by omega
-        rcases eq_or_ne u (st.seeds.nodeAt P.depth le_rfl x) with rfl | hu
-        · simp only [nodeDom_depth, st', normalInsertFresh, Function.update_self]; rfl
-        · simp only [nodeDom_depth, st', normalInsertFresh, Function.update_of_ne hu]
-  · rw [hseeds] at hny ⊢
-    by_cases h_one : ℓ = 1
-    · subst h_one
-      rw [nodeQuery_one]
-      dsimp only [st', normalInsertFresh]
-      by_cases hyx : y = x
-      · subst y
-        rw [Function.update_self, Option.some.injEq] at hdy
+      rcases lt_or_eq_of_le hℓ with hlt | rfl
+      · simp only [nodeDom_inner _ h1 (by omega) hlt hℓ, normalInsertFresh]
+        split_ifs <;> rfl
+      · simp only [nodeDom_depth, normalInsertFresh]
+        by_cases hu : u = st.seeds.nodeAt P.depth le_rfl x <;>
+          simp [LeafNode.dom, LeafNode.toFixedEncoded, hu]
+  · simp only [st', seeds_normalInsertFresh] at hny ⊢
+    rcases eq_or_ne ℓ 1 with rfl | h_one
+    · rw [nodeQuery_one]
+      dsimp only [normalInsertFresh]
+      rcases eq_or_ne y x with rfl | hyx
+      · rw [Function.update_self, Option.some.injEq] at hdy
         subst hdy hny
-        rw [Function.update_self, StorageTable.query_insert, Function.update_self]
+        simp
       · rw [Function.update_of_ne hyx] at hdy hsly
         have hy_old := hwf.query_eq_of_storeLvl 1 le_rfl hℓ u y vy hdy hny hsly
         rw [nodeQuery_one] at hy_old
-        rw [Function.update_apply]; split_ifs with hu
-        · subst hu
-          have hy_in : y ∈ P.paddedDom d := (P.mem_paddedDom_iff d y).mpr (by simp [hdy])
-          have hid_ne : st.seeds.idAt 1 le_rfl h1d y ≠ st.seeds.idAt 1 le_rfl h1d x := fun h =>
-            hyx (st.seeds.injOn_idAt_activeAt hgood' le_rfl h1d _
-              (SeedAssignment.mem_activeAt_iff.mpr ⟨mem_insert_of_mem hy_in, hny⟩) (hx_act 1 h1d) h)
-          rw [StorageTable.query_insert, Function.update_of_ne hid_ne, hy_old]
-        · exact hy_old
-    · have hyx : y ≠ x := by rintro rfl; rw [Function.update_self] at hsly; omega
+        rcases eq_or_ne u (st.seeds.nodeAt 1 h1d x) with rfl | hu
+        · have hid_ne := (st.seeds.injOn_idAt_activeAt hgood' le_rfl h1d _).ne
+            (SeedAssignment.mem_activeAt_iff.mpr
+              ⟨mem_insert_of_mem (by simp [hdy]), hny⟩)
+            (hx_act 1 h1d) hyx
+          rw [Function.update_self, StorageTable.query_insert, Function.update_of_ne hid_ne, hy_old]
+        · simpa [hu] using hy_old
+    · have hyx : y ≠ x := by grind
       rw [Function.update_of_ne hyx] at hdy hsly
       have hy_old := hwf.query_eq_of_storeLvl ℓ h1 hℓ u y vy hdy hny hsly
-      by_cases hlt : ℓ < P.depth
+      rcases lt_or_eq_of_le hℓ with hlt | rfl
       · rw [nodeQuery_inner _ _ h1 (by omega) hlt hℓ] at hy_old ⊢
-        dsimp only [st', normalInsertFresh]; split_ifs <;> exact hy_old
-      · obtain rfl : ℓ = P.depth := by omega
-        rw [nodeQuery_depth] at hy_old ⊢
-        dsimp only [st', normalInsertFresh]
-        rw [Function.update_apply]; split_ifs with hu
-        · subst hu; exact hy_old
-        · exact hy_old
-  · rw [hseeds, hdom_upd]
+        dsimp only [normalInsertFresh]
+        split_ifs <;> exact hy_old
+      · rw [nodeQuery_depth] at hy_old ⊢
+        dsimp only [normalInsertFresh]
+        rcases eq_or_ne u (st.seeds.nodeAt P.depth le_rfl x) with rfl | hu
+        · rwa [Function.update_self]
+        · rwa [Function.update_of_ne hu]
+  · simp only [st', seeds_normalInsertFresh, P.paddedDom_update_some]
     have hw_old := hwf.wait_dom_eq ℓ h2 hℓ u
-    by_cases hu : u = st.seeds.nodeAt ℓ hℓ x
-    · subst hu
-      rw [(nodeWait_normalInsertFresh_self st hwf x v hx_fresh hgood' h2 hℓ).1, hw_old,
+    rcases eq_or_ne u (st.seeds.nodeAt ℓ hℓ x) with rfl | hu
+    · rw [(nodeWait_normalInsertFresh_self st hwf x v hx_fresh hgood' h2 hℓ).1, hw_old,
         ← image_insert]
-      congr 1; ext y
-      by_cases hyx : y = x <;>
-        simp [SeedAssignment.mem_activeAt_iff, hyx, Nat.one_lt_two.trans_le h2]
+      exact congrArg _ (by grind)
     · rw [nodeWait_normalInsertFresh_of_ne st hwf x v hx_fresh hgood' h2 hℓ hu, hw_old]
-      congr 1; ext y
-      by_cases hyx : y = x <;> simp [SeedAssignment.mem_activeAt_iff, hyx, Ne.symm hu]
-  · rw [hseeds, hdom_upd] at hy
-    rw [hseeds]
-    obtain ⟨hy_ins, hny⟩ := SeedAssignment.mem_activeAt_iff.mp hy
-    by_cases hyx : y = x
-    · subst y; subst hny
-      rw [(nodeWait_normalInsertFresh_self st hwf x v hx_fresh hgood' h2 hℓ).2,
+      exact congrArg _ (by grind)
+  · simp only [st', seeds_normalInsertFresh, P.paddedDom_update_some] at hy ⊢
+    rcases eq_or_ne y x with rfl | hyx
+    · obtain ⟨_, rfl⟩ := SeedAssignment.mem_activeAt_iff.mp hy
+      rw [(nodeWait_normalInsertFresh_self st hwf y v hx_fresh hgood' h2 hℓ).2,
         Function.update_self]
-    · have hy_dom : y ∈ P.paddedDom d := (mem_insert.mp hy_ins).resolve_left hyx
-      rw [Function.update_of_ne hyx] at hsly
-      have hy_old := hwf.wait_lookup_eq ℓ h2 hℓ u y
-        (SeedAssignment.mem_activeAt_iff.mpr ⟨hy_dom, hny⟩) hsly
-      by_cases hu : u = st.seeds.nodeAt ℓ hℓ x
-      · subst hu
-        have hid_ne : st.seeds.idAt ℓ (by omega) hℓ y ≠ st.seeds.idAt ℓ (by omega) hℓ x :=
-          fun h => hyx (st.seeds.injOn_idAt_activeAt hgood' (by omega) hℓ _ hy (hx_act ℓ hℓ) h)
+    · rw [Function.update_of_ne hyx] at hsly
+      have hy_old := hwf.wait_lookup_eq ℓ h2 hℓ u y (by grind) hsly
+      rcases eq_or_ne u (st.seeds.nodeAt ℓ hℓ x) with rfl | hu
+      · have hid_ne := (st.seeds.injOn_idAt_activeAt hgood' (by omega) hℓ _).ne hy (hx_act ℓ hℓ) hyx
         rw [(nodeWait_normalInsertFresh_self st hwf x v hx_fresh hgood' h2 hℓ).2,
           Function.update_of_ne hid_ne, hy_old]
       · rw [nodeWait_normalInsertFresh_of_ne st hwf x v hx_fresh hgood' h2 hℓ hu, hy_old]
@@ -482,7 +443,7 @@ theorem nodeDom_removeWaitAtNode (st : P.TreeState) {L : ℕ} (h2L : 2 ≤ L) (h
   · obtain ⟨rfl, rfl⟩ := hsame
     rcases st.removeWaitAtNode_cases h2L hLL u k with
       ⟨hlt, nd, _, htbl, h⟩ | ⟨rfl, ln, _, hfe, h⟩
-    · simp [h, nodeDom_inner _ h1 h2L hlt hℓ, updateInner, htbl]
+    · simp [h, nodeDom_inner _ h1 h2L hlt hℓ, htbl]
     · simp [h, LeafNode.dom, updateLeaf, hfe]
   · rcases st.removeWaitAtNode_cases h2L hLL uL k with ⟨hlt, nd, _, _, h⟩ | ⟨rfl, ln, _, _, h⟩
     exacts [h.symm ▸ st.nodeDom_updateInner_other h2L hlt uL nd h1 hℓ u (not_exists.mp hsame),
@@ -500,7 +461,7 @@ theorem nodeQuery_removeWaitAtNode
   · obtain ⟨rfl, rfl⟩ := hsame
     rcases st.removeWaitAtNode_cases h2L hLL u k with
       ⟨hlt, nd, _, htbl, h⟩ | ⟨rfl, ln, _, hfe, h⟩
-    · simp [h, nodeQuery_inner _ _ h1 h2L hlt hℓ, updateInner, htbl]
+    · simp [h, nodeQuery_inner _ _ h1 h2L hlt hℓ, htbl]
     · simp [h, LeafNode.query, updateLeaf, hfe]
   · rcases st.removeWaitAtNode_cases h2L hLL uL k with ⟨hlt, nd, _, _, h⟩ | ⟨rfl, ln, _, _, h⟩
     exacts [h.symm ▸ st.nodeQuery_updateInner_other scheme h2L hlt uL nd h1 hℓ u k'
@@ -512,10 +473,9 @@ theorem nodeWait_removeWaitAtNode_same (st : P.TreeState) {L : ℕ} (h2L : 2 ≤
     (st.removeWaitAtNode L h2L hLL uL k).nodeWait L h2L hLL uL =
       (st.nodeWait L h2L hLL uL).remove k := by
   dsimp only [removeWaitAtNode]
-  by_cases hLlt : L < P.depth
-  · simp [dite_eq_left hLlt, nodeWait_inner _ h2L hLlt hLL, updateInner]
-  · obtain rfl : L = P.depth := by omega
-    simp [removeWaitLeafAt, updateLeaf]
+  rcases lt_or_eq_of_le hLL with hLlt | rfl
+  · simp [dite_eq_left hLlt, nodeWait_inner _ h2L hLlt hLL]
+  · simp [removeWaitLeafAt, updateLeaf]
 
 theorem nodeWait_removeWaitAtNode_other (st : P.TreeState) {L : ℕ} (h2L : 2 ≤ L)
     (hLL : L ≤ P.depth) (uL : Fin (P.numNodes L)) (k : Fin (2 ^ P.idBits L))
@@ -631,12 +591,11 @@ theorem nodeDom_replaceAtNode_same
     (st.replaceAtNode scheme L h2L hLL uL wait' k_old k_new qv_new).nodeDom L h1L hLL uL =
       Insert.insert k_new ((st.nodeDom L h1L hLL uL).erase k_old) := by
   dsimp only [replaceAtNode, replaceInnerAt]
-  by_cases hLlt : L < P.depth
+  rcases lt_or_eq_of_le hLL with hLlt | rfl
   · rw [nodeDom_inner st h1L h2L hLlt hLL] at hold hnew ⊢
     rw [dite_eq_left hLlt, dite_eq_left ⟨hold, hnew⟩, nodeDom_inner _ h1L h2L hLlt hLL]
-    simp [updateInner]
-  · obtain rfl : L = P.depth := by omega
-    rw [nodeDom_depth] at hold hnew
+    simp
+  · rw [nodeDom_depth] at hold hnew
     rw [dite_eq_right (lt_irrefl _), nodeDom_depth, nodeDom_depth]
     simp [replaceLeafAt, hold, hnew, updateLeaf]
 
@@ -669,13 +628,12 @@ theorem nodeQuery_replaceAtNode_same
       k' = Function.update
         (Function.update (st.nodeQuery scheme L h1L hLL uL) k_old none) k_new (some qv_new) k' := by
   dsimp only [replaceAtNode, replaceInnerAt]
-  by_cases hLlt : L < P.depth
+  rcases lt_or_eq_of_le hLL with hLlt | rfl
   · rw [nodeDom_inner st h1L h2L hLlt hLL] at hold hnew
     rw [dite_eq_left hLlt, dite_eq_left ⟨hold, hnew⟩, nodeQuery_inner _ _ h1L h2L hLlt hLL,
       funext (nodeQuery_inner scheme st h1L h2L hLlt hLL uL)]
-    simp [updateInner]
-  · obtain rfl : L = P.depth := by omega
-    rw [nodeDom_depth] at hold hnew
+    simp
+  · rw [nodeDom_depth] at hold hnew
     rw [dite_eq_right (lt_irrefl _), nodeQuery_depth,
       funext (nodeQuery_depth scheme st h1L hLL uL)]
     simp [replaceLeafAt, hold, hnew, updateLeaf]
@@ -708,12 +666,11 @@ theorem nodeWait_replaceAtNode_same
     (st.replaceAtNode scheme L h2L hLL uL wait' k_old k_new qv_new).nodeWait L h2L hLL uL =
       wait' := by
   dsimp only [replaceAtNode, replaceInnerAt]
-  by_cases hLlt : L < P.depth
+  rcases lt_or_eq_of_le hLL with hLlt | rfl
   · rw [nodeDom_inner st h1L h2L hLlt hLL] at hold hnew
     rw [dite_eq_left hLlt, dite_eq_left ⟨hold, hnew⟩, nodeWait_inner _ h2L hLlt hLL]
-    simp [updateInner]
-  · obtain rfl : L = P.depth := by omega
-    rw [nodeDom_depth] at hold hnew
+    simp
+  · rw [nodeDom_depth] at hold hnew
     rw [dite_eq_right (lt_irrefl _), nodeWait_depth]
     simp [replaceLeafAt, hold, hnew, updateLeaf, LeafNode.replace, LeafNode.ofFixedEncoded]
 

@@ -248,6 +248,12 @@ example (m r p t : ℕ) :
 example (p t : ℕ) : R.estimate S (0, 0, true) p t = pure (1, 1) := by
   simp [SelfReducible.estimate, R, mem_W]
 
+/-- `SelfReducible.encState` preserves the exact bitstring layout of
+`encProd enc (encProd encNat encNat)`. -/
+example {α : Type} (enc : α ↪ List Bool) (s : SelfReducible.State α) :
+    SelfReducible.encState enc s = encProd enc (encProd encNat encNat) (s.inst, s.num, s.den) :=
+  rfl
+
 /-! ### A sampler that is not almost uniform -/
 
 /-- The sampler that always reports no witness is not an almost uniform sampler for the family:

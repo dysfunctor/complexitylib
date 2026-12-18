@@ -20,7 +20,8 @@ import Mathlib.Tactic.FinCases
 /-!
 # The stack-loop machine: tape layout and phases
 
-The machine of `Turing.MultiTapeTM.ComputableInO.stackLoop` has the `kk` work tapes shared by the
+The machine of `Turing.MultiTapeTM.ComputableInOWithOutput.stackLoop` has the `kk` work tapes shared
+by the
 machines it runs, followed by six named tapes: a flag tape for `Turing.MultiTapeTM.onWords`, the
 current value `C`, the halting flag `F`, the round input or output `R`, the pushed frames `P` and
 the stack `S`. The stack is kept as the framed words of its frames, top first, ending just before

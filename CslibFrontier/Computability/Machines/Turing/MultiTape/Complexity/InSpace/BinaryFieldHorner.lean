@@ -33,7 +33,7 @@ public section
 
 namespace Turing.BinaryField
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 open Cslib Cslib.BinaryField
 
 /-- Runtime data for evaluating a polynomial packed into a binary label. The coefficient width
@@ -72,7 +72,7 @@ theorem HornerInput.evaluate_eq (p : HornerInput) :
   rfl
 
 private theorem coefficient_inSpace :
-    ComputableInSpace (fun p : HornerInput × ℕ => coefficient p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : HornerInput × ℕ => coefficient p.1 p.2)
       (encProd encHornerInput encNat) encCoefficients
       (fun p => (encProd encHornerInput encNat p).length) := by
   have hp := fst encHornerInput encNat
@@ -112,7 +112,7 @@ private theorem listXor_eq_zipWith {width : ℕ} {u v : List Bool}
     BitString.ofFn_ofList hv]
 
 private theorem hornerAdvance_inSpace :
-    ComputableInSpace hornerAdvance encHornerState encHornerState
+    ComputableInSpaceWithOutput hornerAdvance encHornerState encHornerState
       (fun s => (encHornerState s).length) := by
   have hp := of_inO encHornerState_input_inO
   have hi := budget_natPred (of_inO encHornerState_remaining_inO)
@@ -171,11 +171,11 @@ private theorem horner_agrees (p : HornerInput) :
 
 /-- Packed Horner evaluation uses workspace linear in the encoded request length. -/
 theorem HornerInput.evaluate_inSpace :
-    ComputableInSpace HornerInput.evaluate encHornerInput encCoefficients
+    ComputableInSpaceWithOutput HornerInput.evaluate encHornerInput encCoefficients
       (fun p => (encHornerInput p).length) := by
   let : Inhabited HornerState := ⟨⟨⟨[], [], 0, 0⟩, 0, []⟩⟩
-  have hid : ComputableInSpace (fun p => p) encHornerInput encHornerInput
-      (fun p => (encHornerInput p).length) := of_inO ComputableInO.id'
+  have hid : ComputableInSpaceWithOutput (fun p => p) encHornerInput encHornerInput
+      (fun p => (encHornerInput p).length) := of_inO ComputableInOWithOutput.id'
   have hn := encHornerInput_count_budget hid
   have hinit := encHornerState_mk_budget hid hn (budget_const (encB := encCoefficients) [])
   have h := budget_iterate hn hinit hornerAdvance_inSpace (fun p k _ => horner_state_length p k)

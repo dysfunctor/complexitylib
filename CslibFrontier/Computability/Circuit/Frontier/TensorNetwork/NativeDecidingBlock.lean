@@ -139,7 +139,7 @@ private theorem execute {i t : Params} {inside : ℕ → ℕ → Code .exact (in
           exact h
         have stored : StoredGrid S (place k) N (ch k).term c mem :=
           ⟨input.guessesEnd, (ch k).grid, fun row e => ((ch k).physical row).2.2 e |>.trans
-            (congrFun (exactRows row) (NativeAdmission.supplyOrder.symm e))⟩
+            (congrFun (exactRows row) (supplyOrder.symm e))⟩
         have graph : GraphInput c (place k) N mem :=
           ⟨input.allocated, holds_other _ input.holds, input.widthEnd, input.widthAt⟩
         exact ⟨ws, rs, (ch k).term, (ch k).ordered, (ch k).selected, stored.of_frame frame,

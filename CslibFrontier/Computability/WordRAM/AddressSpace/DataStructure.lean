@@ -33,8 +33,8 @@ The primary ergonomic surface is the zero-overhead three-address-space specializ
 `Cslib.WordRAM.AddressSpace.threeAddressSpaceSpec`), defined directly as `DSPort Unit Unit Unit` so
 every multi-address-space lemma applies without conversion.
 
-This module is original infrastructure for tracking issue `#13293` and stays completely independent
-of `Cslib.DataStructure.StateTransitionSpec` and `Cslib.WordRAM.Resizable`.
+This module is original infrastructure and stays independent of
+`Cslib.DataStructure.StateTransitionSpec`.
 
 ## Main definitions
 

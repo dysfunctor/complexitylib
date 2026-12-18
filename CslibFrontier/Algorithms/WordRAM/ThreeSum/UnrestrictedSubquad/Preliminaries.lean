@@ -96,7 +96,7 @@ structure ZeroTriangleInstance where
   I.t :: (encodeMatrix I.wAB ++ encodeMatrix I.wBC ++ encodeMatrix I.wAC)
 
 /-- Unrestricted-weight width admissibility for Zero-Weight Triangle: physical word width
-`W ≥ 6 * ⌈log₂(t + 2)⌉` and arbitrary `W`-bit signed weights with `z.natAbs < 2 ^ (W - 4)`. -/
+`W ≥ 6 * ⌈log₂(t + 2)⌉` and each weight satisfies `z.natAbs < 2 ^ (W - 4)`. -/
 @[expose] def ZeroTriangleInstance.Admissible (I : ZeroTriangleInstance) (W : ℕ) : Prop :=
   6 * Nat.clog 2 (I.t + 2) ≤ W ∧
     ∀ a b : Fin I.t,

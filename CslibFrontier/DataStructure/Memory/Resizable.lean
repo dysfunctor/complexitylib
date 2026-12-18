@@ -37,9 +37,9 @@ may **grow** (`grow k`, `growDirty k`) or **shrink** (`shrink k`) the active pre
   ([KuszmaulLiangZhou2026], Section 5.1, Footnote 10).
 * `Cslib.DataStructure.Memory.Resizable.step`, `Cslib.DataStructure.Memory.Resizable.spec`:
   deterministic zero-initialized specification (`HasStepFn`) at word width `w`.
-* `Cslib.DataStructure.Memory.Resizable.specRefinesDemonicSpec`,
-  `Cslib.DataStructure.Memory.Resizable.spec_refines_demonicSpec`: refinement certificate
-  `Refinement (demonicSpec w) (spec w)` and its `Prop` witness.
+* `Cslib.DataStructure.Memory.Resizable.specRefinesDemonicSpec`: each operation implements
+  itself, with the identity state map and invariant true at every state. Apply
+  `Refinement.simulates_demonic` to transport any admissible client along this refinement.
 * `Cslib.DataStructure.Memory.Resizable.charge`,
   `Cslib.DataStructure.Memory.Resizable.spaceWords`,
   `Cslib.DataStructure.Memory.Resizable.spaceBits`,
@@ -377,10 +377,6 @@ def specRefinesDemonicSpec (w : ℕ) : Refinement (demonicSpec w) (spec w) where
       have hd := demonicStep_of_step w e o
       rw [← hstep] at hd
       exact ⟨hd, trivial⟩
-
-/-- `Prop`-valued witness that `spec w` refines `demonicSpec w`. -/
-theorem spec_refines_demonicSpec (w : ℕ) : Nonempty (Refinement (demonicSpec w) (spec w)) :=
-  ⟨specRefinesDemonicSpec w⟩
 
 /-! ## Cost, live space measures, and resize-aware frame condition -/
 

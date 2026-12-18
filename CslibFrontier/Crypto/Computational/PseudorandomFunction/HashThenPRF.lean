@@ -64,6 +64,8 @@ collision-pair reduction.
   of the word version of Game 0 in the proof of Theorem 7.7. At the tested level, the
   wrapper preserves real replies shorter than the fixed ideal reply width. If the real
   replies all have that width, the reply convention specializes to the source's codomain.
+* `Cslib.Crypto.PRF.eval_hashThenPRFWordIdealRun_map_fst_eq_prfIdealGameOn`: projection of
+  `hashThenPRFWordIdealRun` onto `Prod.fst` coincides with `prfIdealGameOn`.
 * `Cslib.Crypto.PRF.isPPTOn_hashThenPRFWordIdealQueries`: a uniform strict PPT collector.
 * `Cslib.Crypto.PRF.nodup_valid_of_mem_support_hashThenPRFWordIdealQueries`: collected queries
   are distinct and valid.
@@ -299,6 +301,14 @@ Return the cache keys from the run against a fresh random function on the valid 
     (valid : ℕ → List Bool → Bool) (A : OracleDistinguisher) :
     ℕ × List Bool → ProbComp (List (List Bool)) := fun p =>
   (fun result => result.2.map Prod.fst) <$> hashThenPRFWordIdealRun outLen valid A p
+
+/-- Projecting the decision bit from `hashThenPRFWordIdealRun` matches `prfIdealGameOn`. -/
+theorem eval_hashThenPRFWordIdealRun_map_fst_eq_prfIdealGameOn
+    (outLen : ℕ → ℕ) (valid : ℕ → List Bool → Bool) (A : OracleDistinguisher) (n : ℕ) :
+    (ProbComp.eval (hashThenPRFWordIdealRun outLen valid A (n, []))).map Prod.fst =
+      ProbComp.eval (prfIdealGameOn valid outLen A n) := by
+  rw [hashThenPRFWordIdealRun, prfIdealGameOn, ProbComp.eval_map,
+    ProbOracleComp.eval_runState, ProbOracleComp.eval_run_interpret_eq_runWith]
 
 /-- The query collector is uniform strict PPT when the domain test and unary width schedule are
 polynomial-time and the adversary is uniform strict oracle PPT. -/

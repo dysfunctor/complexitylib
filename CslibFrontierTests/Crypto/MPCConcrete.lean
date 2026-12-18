@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalitionConcrete
 import CslibFrontier.Crypto.Protocols.MPC.IKNP.Concrete
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.MPCAsymptotic
 import Mathlib.Tactic.NormNum.Prime
 
@@ -33,10 +34,11 @@ hypotheses (zero `False` or uninstantiated computational assumptions):
    static coalitions (`∅`, `{0}`, `{1}`, `Finset.univ`) of `ddhOTProbFamily` (showing concrete
    `≤ 1 / 4` at `n = 3` for `{0}` and `≤ 7 / 8` at `n = 4` for `{1}` against environments that
    ignore DDH `candidateShared`).
-3. Discharged concrete `IKNP` security for `headHash xs = xs.headD false` with `m _ = 1` at
+3. Discharged concrete `IKNP` security for `fun xs => xs.headD false` with `m _ = 1` at
    `1 ≤ k` (proving `CorrelationRobust.advantage = 0` for all distinguishers when `1 ≤ k`,
-   contrast at `k = 0` with advantage `1 / 2`, and recovering `SemiHonestSecure` via
-   `SemiHonestWithin.semiHonestSecure_of_schedule` using `Filter.eventually_ge_atTop 1`).
+   contrast at `k = 0` with advantage `1 / 2`, finite-control `WithinCRControl` /
+   `WithinIKNPControl` input-reading non-vacuity and `m = 1` `SemiHonestSecure` recovery, and
+   explicit zero-kappa / two-query parity / weak-world separations).
 4. Concrete empty-coalition bounds, distinct-resource `forgetViews` transfers (`Bool → ℕ × ℕ`),
    `CloseTo` output-correctness characterization, `k = 0` collapse vs. `1 ≤ k` separations, and
    PPT `Game.IndistinguishableWithin.not_of_lt` witnesses for `EmptyCoalitionConcrete.lean`.
@@ -308,12 +310,6 @@ private theorem ddhOTProbFamily_d23_all_coalitions :
 
 /-! ### 3. Discharged concrete `IKNP` bounds and `k = 0` vs `1 ≤ k` threshold -/
 
-/-- Simple word hash returning the first bit (`false` on empty input). -/
-private def headHash : List Bool → Bool := fun xs => xs.headD false
-
-private theorem headHash_polyTime : ComputableInPolyTime headHash encBits encBool :=
-  ComputableInPolyTime.headD false
-
 /-- Sampling `u : Fin 1 → Bool` and feeding `u` into `A (t, u)` reduces to drawing `b : Bool`
 and passing `fun _ => b`. -/
 private theorem idealGame_finOne_eq {k : ℕ}
@@ -334,11 +330,13 @@ private theorem idealGame_finOne_eq {k : ℕ}
   rw [← h1, PMF.bind_map]
   exact congrArg (PMF.bind _) hfun
 
-/-- For `1 ≤ k`, `atLevel headHash k 1` reads `s 0` on a single query, which masks the output bit
-independently of `t`, giving `CorrelationRobust.advantage = 0` for every adversary. -/
+/-- For `1 ≤ k`, `atLevel (fun xs => xs.headD false) k 1` reads `s 0` on a single query, which
+masks the output bit independently of `t`, giving `CorrelationRobust.advantage = 0` for every
+adversary. -/
 private theorem correlationRobust_headHash_one_eq_zero {k : ℕ} (hk : 1 ≤ k)
     (A : CorrelationRobust.Adversary 1 (BitString k) Bool) :
-    CorrelationRobust.advantage (CorrelationRobust.atLevel headHash k 1) A = 0 := by
+    CorrelationRobust.advantage
+      (CorrelationRobust.atLevel (fun xs => xs.headD false) k 1) A = 0 := by
   obtain ⟨k', rfl⟩ := Nat.exists_eq_add_of_le' hk
   have hbit (t : Fin 1 → BitString (k' + 1)) :
       ((PMF.uniformOfFintype (BitString (k' + 1))).map
@@ -354,7 +352,8 @@ private theorem correlationRobust_headHash_one_eq_zero {k : ℕ} (hk : 1 ≤ k)
     rw [← hxor, ← h0, PMF.map_comp]
     rfl
   have hreal :
-      CorrelationRobust.realGame (CorrelationRobust.atLevel headHash (k' + 1) 1) A =
+      CorrelationRobust.realGame
+          (CorrelationRobust.atLevel (fun xs => xs.headD false) (k' + 1) 1) A =
         (PMF.uniformOfFintype (Fin 1 → BitString (k' + 1))).bind fun t =>
           (PMF.uniformOfFintype Bool).bind fun b =>
             ProbComp.eval (A (t, fun _ => b)) := by
@@ -363,26 +362,28 @@ private theorem correlationRobust_headHash_one_eq_zero {k : ℕ} (hk : 1 ≤ k)
     rw [PMF.bind_comm]
     refine congrArg (PMF.bind _) (funext fun t => ?_)
     have hhead : (fun s : BitString (k' + 1) =>
-        ProbComp.eval (A (t, fun j => headHash (List.ofFn (t j + s))))) =
+        ProbComp.eval (A (t, fun j => (List.ofFn (t j + s)).headD false))) =
         fun s : BitString (k' + 1) =>
           (fun b => ProbComp.eval (A (t, fun _ => b))) (t 0 0 ^^ s 0) := by
       funext s
       refine congrArg (fun v : Fin 1 → Bool => ProbComp.eval (A (t, v))) (funext fun j => ?_)
       rw [Fin.fin_one_eq_zero j, List.ofFn_succ]
-      simp only [headHash, List.headD_cons, Pi.add_apply]
+      simp only [List.headD_cons, Pi.add_apply]
       cases t 0 0 <;> cases s 0 <;> decide
     rw [← hbit t, PMF.bind_map]
     exact congrArg (PMF.bind _) hhead
   rw [CorrelationRobust.advantage, hreal, idealGame_finOne_eq, Game.advantage_self]
 
-/-- Negative threshold boundary at `k = 0`: `atLevel headHash 0 1` returns constant `false`, so an
-environment inspecting the first bit achieves advantage `1 / 2`. -/
+/-- Negative threshold boundary at `k = 0`: `atLevel (fun xs => xs.headD false) 0 1` returns
+constant `false`, so an environment inspecting the first bit achieves advantage `1 / 2`. -/
 private theorem correlationRobust_headHash_zero_advantage :
-    CorrelationRobust.advantage (CorrelationRobust.atLevel headHash 0 1)
+    CorrelationRobust.advantage
+      (CorrelationRobust.atLevel (fun xs => xs.headD false) 0 1)
       (fun p => pure !(p.2 0)) = 1 / 2 := by
-  have hr : CorrelationRobust.realGame (CorrelationRobust.atLevel headHash 0 1)
+  have hr : CorrelationRobust.realGame
+      (CorrelationRobust.atLevel (fun xs => xs.headD false) 0 1)
       (fun p => pure !(p.2 0)) = PMF.pure true := by
-    simp only [CorrelationRobust.realGame, CorrelationRobust.atLevel, headHash, ProbComp.eval_bind,
+    simp only [CorrelationRobust.realGame, CorrelationRobust.atLevel, ProbComp.eval_bind,
       ProbComp.eval_uniform, ProbComp.eval_pure, List.ofFn_zero, List.headD_nil, Bool.not_false,
       PMF.bind_const]
   have hi : CorrelationRobust.idealGame (fun p : (Fin 1 → BitString 0) × (Fin 1 → Bool) =>
@@ -419,55 +420,230 @@ private theorem iknp_headHash_discharged_concrete :
     Game.IndistinguishableWithin
       (composeOuterIdealGame (fun _ => batchOTFunctionality 1 Bool) (fun _ => {0})
         (fun k => iknpSenderSim (κ k) 1 Bool) x)
-      (composeOuterRealGame (fun k => iknpProtocol (CorrelationRobust.atLevel headHash k 1))
+      (composeOuterRealGame
+        (fun k => iknpProtocol (CorrelationRobust.atLevel (fun xs => xs.headD false) k 1))
         (fun k => batchOTWorld (κ k) (BitString 1)) (fun _ => {0}) x)
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
     Game.IndistinguishableWithin
       (composeOuterIdealGame (fun _ => batchOTFunctionality 1 Bool) (fun _ => {1})
-        (fun k => iknpReceiverSim (CorrelationRobust.atLevel headHash k 1)) x)
-      (composeOuterRealGame (fun k => iknpProtocol (CorrelationRobust.atLevel headHash k 1))
+        (fun k => iknpReceiverSim (CorrelationRobust.atLevel (fun xs => xs.headD false) k 1)) x)
+      (composeOuterRealGame
+        (fun k => iknpProtocol (CorrelationRobust.atLevel (fun xs => xs.headD false) k 1))
         (fun k => batchOTWorld (κ k) (BitString 1)) (fun _ => {1}) x)
       (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) ∧
-    ((iknpFamily headHash m).SemiHonestWithin (fun n _ => batchOTWorld n (BitString (m n)))
+    ((iknpFamily (fun xs => xs.headD false) m).SemiHonestWithin
+      (fun n _ => batchOTWorld n (BitString (m n)))
       (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {0}
-      (iknpEncoding headHash m) (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
-    ((iknpFamily headHash m).SemiHonestWithin (fun n _ => batchOTWorld n (BitString (m n)))
+      (iknpEncoding (fun xs => xs.headD false) m) (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
+    ((iknpFamily (fun xs => xs.headD false) m).SemiHonestWithin
+      (fun n _ => batchOTWorld n (BitString (m n)))
       (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {1}
-      (iknpEncoding headHash m) (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0)) ∧
-    ((iknpFamily headHash m).SemiHonestSecure (fun n _ => batchOTWorld n (BitString (m n)))
+      (iknpEncoding (fun xs => xs.headD false) m) (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0)) ∧
+    ((iknpFamily (fun xs => xs.headD false) m).SemiHonestSecure
+      (fun n _ => batchOTWorld n (BitString (m n)))
       (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {1}
-      (iknpEncoding headHash m)) := by
+      (iknpEncoding (fun xs => xs.headD false) m)) := by
   intro κ m x
   have hinstCR :
       Game.IndistinguishableWithin
         (fun (A : ∀ k, CorrelationRobust.Adversary 1 (BitString (κ k)) Bool) k =>
-          CorrelationRobust.realGame (CorrelationRobust.atLevel headHash k 1) (A k))
+          CorrelationRobust.realGame
+            (CorrelationRobust.atLevel (fun xs => xs.headD false) k 1) (A k))
         (fun A k => CorrelationRobust.idealGame (A k))
         (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) :=
     fun k _ A hk => (correlationRobust_headHash_one_eq_zero hk (A k)).le
   have hfamCR :
       Game.IndistinguishableWithin
         (fun (D : CorrelationRobust.Distinguisher m) k =>
-          CorrelationRobust.realGame (CorrelationRobust.atLevel headHash k 1) (D k))
+          CorrelationRobust.realGame
+            (CorrelationRobust.atLevel (fun xs => xs.headD false) k 1) (D k))
         (fun D k => CorrelationRobust.idealGame (D k))
         (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) :=
     fun k _ D hk => (correlationRobust_headHash_one_eq_zero hk (D k)).le
   have hrecv :
-      (iknpFamily headHash m).SemiHonestWithin (fun n _ => batchOTWorld n (BitString (m n)))
+      (iknpFamily (fun xs => xs.headD false) m).SemiHonestWithin
+        (fun n _ => batchOTWorld n (BitString (m n)))
         (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {1}
-        (iknpEncoding headHash m) (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) :=
-    iknpFamily_receiver_semiHonestWithin_of_reduction headHash m headHash_polyTime (fun _ r => r)
-      hfamCR fun _ _ _ hk => hk
+        (iknpEncoding (fun xs => xs.headD false) m) (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) :=
+    ⟨fun k _ => iknpReceiverSim (CorrelationRobust.atLevel (fun xs => xs.headD false) k (m k)),
+      isPPT_iknpReceiverSim _ m (ComputableInPolyTime.headD false), fun k _ Z hk => by
+        rw [realGame_iknp_receiver_eq, idealGame_iknp_receiver_eq]
+        exact hfamCR k () (iknpReceiverToCR _ m Z) hk⟩
   exact ⟨iknp_sender_indistinguishableWithin κ m (fun _ => Bool)
-      (fun k => CorrelationRobust.atLevel headHash k 1) x _,
+      (fun k => CorrelationRobust.atLevel (fun xs => xs.headD false) k 1) x _,
     iknp_receiver_indistinguishableWithin_of_reduction κ m (fun _ => Bool)
-      (fun k => CorrelationRobust.atLevel headHash k 1) x (fun k _ _ => 1 ≤ k)
+      (fun k => CorrelationRobust.atLevel (fun xs => xs.headD false) k 1) x (fun k _ _ => 1 ≤ k)
       (fun k _ _ => 1 ≤ k) (fun _ r => r) (fun _ _ => 0) hinstCR fun _ _ _ hk => hk,
-    iknpFamily_sender_semiHonestWithin headHash m _,
+    iknpFamily_sender_semiHonestWithin (fun xs => xs.headD false) m _,
     hrecv,
     hrecv.semiHonestSecure_of_schedule (fun r => r = fun _ => ())
       (fun _ _ => ⟨fun _ => (), rfl, Filter.eventually_ge_atTop 1⟩)
       fun _ _ => negligible_zero⟩
+
+section IKNPControlAndSeparationTests
+
+open scoped ENNReal
+
+-- Input-reading non-vacuity and monotonicity checks for `CorrelationRobust.WithinCRControl`.
+example :
+    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ k, CorrelationRobust.WithinCRControl (fun _ => 1) k B fun level p =>
+        let t0 := if h : 0 < level then p.1 0 ⟨0, h⟩ else false
+        pure (decide (0 < level) ^^ t0 ^^ p.2 0) := by
+  let D : CorrelationRobust.Distinguisher (fun _ => 1) := fun level p =>
+    let t0 := if h : 0 < level then p.1 0 ⟨0, h⟩ else false
+    pure (decide (0 < level) ^^ t0 ^^ p.2 0)
+  have hPPT : D.IsPPT := by
+    have _ : ComputableInPolyTime (fun x : CorrelationRobust.Input (fun _ => 1) => x.level)
+        (CorrelationRobust.encInput (fun _ => 1)) encUnary :=
+      CorrelationRobust.encInput_level_polyTime (fun _ => 1) .id'
+    have _ : ComputableInPolyTime
+        (fun x : CorrelationRobust.Input (fun _ => 1) =>
+          List.ofFn fun j : Fin 1 => List.ofFn (x.inputs j))
+        (CorrelationRobust.encInput (fun _ => 1)) (encList encBits) :=
+      (CorrelationRobust.encInput_inputs_polyTime (fun _ => 1) .id').of_enc_eq fun _ => rfl
+    have _ : ComputableInPolyTime
+        (fun x : CorrelationRobust.Input (fun _ => 1) => encBitString 1 x.outputs)
+        (CorrelationRobust.encInput (fun _ => 1)) encBits :=
+      CorrelationRobust.encInput_outputs_polyTime (fun _ => 1) .id'
+    have _ : ComputableInPolyTime
+        (fun p : (ℕ × Bool) × Bool => decide (0 < p.1.1) ^^ p.1.2 ^^ p.2)
+        (encProd (encProd encUnary encBool) encBool) encBool := by realize_ppt
+    have hprog : IsPPTOn (CorrelationRobust.encInput (fun _ => 1)) encBool (fun x =>
+        let t0 := ((List.ofFn fun j : Fin 1 => List.ofFn (x.inputs j)).headD []).headD false
+        let y0 := (encBitString 1 x.outputs).headD false
+        pure (decide (0 < x.level) ^^ t0 ^^ y0)) := by
+      realize_ppt
+    refine hprog.congr fun x => ?_
+    rcases x with ⟨level, inputs, outputs⟩
+    simp only [D, encBitString, List.ofFn_succ, List.headD_cons]
+    cases level with
+    | zero => simp [List.ofFn_zero]
+    | succ k' => simp [List.ofFn_succ]
+  obtain ⟨B, hpoly, hB⟩ := ControlTime.exists_withinControlProfile_of_isPPTOn hPPT
+  refine ⟨⟨B.tapes + 1, B.states + 1, fun len => B.profile len + 1⟩, by fun_prop, fun k =>
+    ComputesInControlTimeOn.mono (hB k) (Nat.le_succ _) (Nat.le_succ _)
+      (fun _ => Nat.le_succ _)⟩
+
+-- Input-reading non-vacuity and profile-monotonicity checks for `WithinIKNPControl`.
+example :
+    ∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinIKNPControl (fun xs => xs.headD false) (fun _ => 1) {1} n B
+        { choose := fun k _ => pure
+            ⟨Fin.cases (fun _ _ => false) (fun _ _ => decide (0 < k)), [decide (0 < k)]⟩
+          guess := fun _ _ state r =>
+            pure (state.headD false ^^
+              (r.1 ⟨1, Finset.mem_singleton_self 1⟩).received.2.1 rfl 0 false ^^ r.2 1 0) } := by
+  let Z : Environment (iknpFamily (fun xs => xs.headD false) (fun _ => 1)) {1} :=
+    { choose := fun k _ => pure
+        ⟨Fin.cases (fun _ _ => false) (fun _ _ => decide (0 < k)), [decide (0 < k)]⟩
+      guess := fun _ _ state r =>
+        pure (state.headD false ^^
+          (r.1 ⟨1, Finset.mem_singleton_self 1⟩).received.2.1 rfl 0 false ^^ r.2 1 0) }
+  let E := iknpEncoding (fun xs => xs.headD false) (fun _ => 1)
+  have hPPT : Z.IsPPT E := by
+    refine ⟨?_, ?_⟩
+    · have hprog : IsPPTOn (encProd encUnary E.desc) (encProd (encDPi E.input.enc) encBits)
+          (fun p => pure (fun i : Fin 2 =>
+            (Fin.cases (motive := fun i => E.input.Rep i)
+              ([false], [false]) (fun _ => [decide (0 < p.1)]) i : E.input.Rep i),
+            [decide (0 < p.1)])) := by
+        realize_ppt
+      refine hprog.congr fun ⟨k, _⟩ => ?_
+      simp only [Z, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
+      refine congrArg PMF.pure (Prod.ext ?_ rfl)
+      funext i
+      fin_cases i <;> rfl
+    · let recv : ({1} : Finset (Fin 2)) := ⟨1, Finset.mem_singleton_self 1⟩
+      have _ : ComputableInPolyTime
+          (fun y : GuessInput (iknpFamily (fun xs => xs.headD false) (fun _ => 1)) {1} =>
+            E.view.rep y.secParam y.desc 1 (y.views recv))
+          (encGuessInput E) encIKNPReceiverViewWords :=
+        E.view.encCoalition_apply_polyTime (encGuessInput_views_polyTime E .id') recv
+      have _ : ComputableInPolyTime
+          (fun y : GuessInput (iknpFamily (fun xs => xs.headD false) (fun _ => 1)) {1} => y.state)
+          (encGuessInput E) encBits :=
+        encGuessInput_state_polyTime E .id'
+      have _ : ComputableInPolyTime
+          (fun y : GuessInput (iknpFamily (fun xs => xs.headD false) (fun _ => 1)) {1} =>
+            E.output.rep y.secParam y.desc 1 (y.outputs 1))
+          (encGuessInput E) encBits :=
+        E.output.encAll_apply_polyTime (encGuessInput_outputs_polyTime E .id') 1
+      have hprog : IsPPTOn (encGuessInput E) encBool (fun y =>
+          pure (y.state.headD false ^^
+            (E.view.rep y.secParam y.desc 1 (y.views recv)).masked₀.headD false ^^
+            (E.output.rep y.secParam y.desc 1 (y.outputs 1)).headD false)) := by
+        realize_ppt
+      refine hprog.congr fun y => ?_
+      rcases y with ⟨k, ⟨⟩, state, views, outputs⟩
+      rfl
+  obtain ⟨B, hpoly, hB⟩ := exists_withinIKNPControl_of_isPPT hPPT
+  refine ⟨⟨B.tapes + 1, B.states + 1, fun len => B.profile len + 1⟩, by fun_prop, fun n =>
+    WithinIKNPControl.mono (Nat.le_succ _) (Nat.le_succ _) (fun _ => Nat.le_succ _) (hB n)⟩
+
+-- Finite-control `headD` (`m = 1`) transfers, `SemiHonestSecure`, and `of_controlWithin`.
+example :
+    let m : ℕ → ℕ := fun _ => 1
+    let hash : List Bool → Bool := fun xs => xs.headD false
+    let εCR : ℕ → ControlTime.ControlProfile → ℝ≥0 := fun k _ => if 1 ≤ k then 0 else 1
+    (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      Game.IndistinguishableWithin
+        ((iknpFamily hash m).realGame (fun n _ => batchOTWorld n (BitString (m n)))
+          (fun _ => PMF.pure ()) {1})
+        ((iknpFamily hash m).idealGame (fun n _ => batchOTFunctionality (m n) Bool)
+          (fun _ => PMF.pure ()) {1}
+          fun k _ => iknpReceiverSim (CorrelationRobust.atLevel hash k (m k)))
+        (WithinIKNPControl hash m {1})
+        (fun k B => εCR k (iknpCRControlProfile kGlue sGlue c d B))) ∧
+    (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      (iknpFamily hash m).SemiHonestWithin (fun n _ => batchOTWorld n (BitString (m n)))
+        (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {1}
+        (iknpEncoding hash m) (WithinIKNPControl hash m {1})
+        (fun k B => εCR k (iknpCRControlProfile kGlue sGlue c d B))) ∧
+      ((iknpFamily hash m).SemiHonestSecure (fun n _ => batchOTWorld n (BitString (m n)))
+          (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {0}
+          (iknpEncoding hash m) ∧
+        (iknpFamily hash m).SemiHonestSecure (fun n _ => batchOTWorld n (BitString (m n)))
+          (fun n _ => batchOTFunctionality (m n) Bool) (fun _ => PMF.pure ()) {1}
+          (iknpEncoding hash m)) ∧
+      ¬ ∀ m' : ℕ → ℕ, PolynomiallyBounded m' →
+        ∃ ε' : ℕ → ControlTime.ControlProfile → ℝ≥0,
+          Game.IndistinguishableWithin
+            (fun (D : CorrelationRobust.Distinguisher m') k =>
+              CorrelationRobust.realGame (CorrelationRobust.atLevel hash k (m' k)) (D k))
+            (fun D k => CorrelationRobust.idealGame (D k))
+            (CorrelationRobust.WithinCRControl m') ε' ∧
+          ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
+            Negligible fun k => ε' k B := by
+  intro m hash εCR
+  have hCR : Game.IndistinguishableWithin
+      (fun (D : CorrelationRobust.Distinguisher m) k =>
+        CorrelationRobust.realGame (CorrelationRobust.atLevel hash k (m k)) (D k))
+      (fun D k => CorrelationRobust.idealGame (D k))
+      (CorrelationRobust.WithinCRControl m) εCR := by
+    intro k _ D _
+    by_cases hk : 1 ≤ k
+    · simp only [εCR, hk, ↓reduceIte]
+      exact (correlationRobust_headHash_one_eq_zero hk (D k)).le
+    · simp only [εCR, hk, ↓reduceIte]
+      exact Game.advantage_le_one _ _
+  have hneg : ∀ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile →
+      Negligible fun k => εCR k B := by
+    intro B _ d
+    exact tendsto_const_nhds.congr'
+      ((Filter.eventually_ge_atTop 1).mono fun k hk => by simp [εCR, hk])
+  obtain ⟨kG1, sG1, c1, d1, hc1, hd1, h1⟩ :=
+    iknpFamily_receiver_indistinguishableWithin_of_controlWithin m
+      (ComputableInPolyTime.headD false)
+  obtain ⟨kG2, sG2, c2, d2, hc2, hd2, h2⟩ :=
+    iknpFamily_receiver_semiHonestWithin_of_controlWithin m (ComputableInPolyTime.headD false)
+  refine ⟨⟨kG1, sG1, c1, d1, hc1, hd1, h1 hCR⟩,
+    ⟨kG2, sG2, c2, d2, hc2, hd2, h2 hCR⟩,
+    iknpSemiHonestSecure_of_controlWithin m (ComputableInPolyTime.headD false) hCR hneg,
+    fun h => CorrelationRobust.not_correlationRobust_headD
+      (CorrelationRobust.of_controlWithin (ComputableInPolyTime.headD false) h)⟩
+
+end IKNPControlAndSeparationTests
 
 /-! ### 4. Concrete empty-coalition bounds, `forgetViews` transfers, and separations -/
 

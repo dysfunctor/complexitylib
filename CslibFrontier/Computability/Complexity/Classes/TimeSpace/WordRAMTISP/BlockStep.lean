@@ -55,10 +55,10 @@ public section
 namespace Cslib.WordRAM
 
 open _root_.Turing _root_.Turing.MultiTapeTM
-open _root_.Turing.MultiTapeTM.ComputableInO (weaken_same)
+open _root_.Turing.MultiTapeTM.ComputableInOWithOutput (weaken_same)
 
 private abbrev TMCompO {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) (encB : β ↪ List Bool)
-    (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInO f encA encB T S
+    (T S : γ → ℕ) : Prop := MultiTapeTM.ComputableInOWithOutput f encA encB T S
 
 private abbrev TMPoly {γ β : Type*} (f : γ → β) (encA : γ ↪ List Bool) (encB : β ↪ List Bool) :
     Prop := MultiTapeTM.ComputableInPolyTime f encA encB
@@ -151,13 +151,14 @@ private theorem computableInO_memTableLookup :
   have hinit0 : TMCompO (fun q : ℕ × List RAMWriteEntry => (q.1, (none : Option ℕ)))
       encIn encSt (fun q => (encIn q).length) (fun q => (encIn q).length) :=
     weaken_same (T' := fun q => (encIn q).length)
-      ((MultiTapeTM.ComputableInO.fst encNat _).prod (MultiTapeTM.ComputableInO.const none))
+      ((MultiTapeTM.ComputableInOWithOutput.fst encNat _).prod
+        (MultiTapeTM.ComputableInOWithOutput.const none))
       8 fun _ => by
         dsimp only [encIn]
         omega
   obtain ⟨d, _, hfold⟩ := listFoldl_inO_of_width (encG := encIn) (encA := encRAMWriteEntry)
     (encS := encSt) (fun q => (q.1, none)) Prod.snd step W
-    (weaken_same hinit0 1 fun _ => by omega) (MultiTapeTM.ComputableInO.snd encNat _)
+    (weaken_same hinit0 1 fun _ => by omega) (MultiTapeTM.ComputableInOWithOutput.snd encNat _)
     hstep 8
     (fun q => by
       dsimp only [W]
@@ -175,7 +176,7 @@ private theorem computableInO_memTableLookup :
     rw [length_encProd, h1, encNat_apply, Nat.size_eq_bits_len]
     dsimp only [W]
     omega
-  exact ⟨d, ((MultiTapeTM.ComputableInO.snd encNat (encOption encNat)).comp_linear
+  exact ⟨d, ((MultiTapeTM.ComputableInOWithOutput.snd encNat (encOption encNat)).comp_linear
     hfold).of_enc_eq fun _ => rfl⟩
 
 /-- Fold state for `prefixLookup`: current index, target index, and captured value. -/
@@ -287,14 +288,14 @@ private theorem computableInO_prefixLookup :
   have hpref := encPrefixLookupQuery_pref_inO
   have hisZero : TMCompO (fun q : PrefixLookupQuery => q.addr == 0) encPrefixLookupQuery encBool
       (fun q => (encPrefixLookupQuery q).length) (fun q => (encPrefixLookupQuery q).length) :=
-    (MultiTapeTM.ComputableInO.natIsZero.comp_linear hadr).of_enc_eq fun _ =>
+    (MultiTapeTM.ComputableInOWithOutput.natIsZero.comp_linear hadr).of_enc_eq fun _ =>
       congrArg encBool (by
         rw [Bool.eq_iff_iff]
         simp)
   have hzero : TMCompO (fun _ : PrefixLookupQuery => (0 : ℕ)) encPrefixLookupQuery encNat
       (fun q => (encPrefixLookupQuery q).length) (fun q => (encPrefixLookupQuery q).length) :=
-    MultiTapeTM.ComputableInO.const 0
-  have hpred0 := MultiTapeTM.ComputableInO.natPred.mono_le (fun _ => le_rfl)
+    MultiTapeTM.ComputableInOWithOutput.const 0
+  have hpred0 := MultiTapeTM.ComputableInOWithOutput.natPred.mono_le (fun _ => le_rfl)
     fun _ => Nat.le_self_pow two_ne_zero _
   have hinit : TMCompO (fun q : PrefixLookupQuery => (⟨0, q.addr - 1, 0⟩ : PrefixLookupState))
       encPrefixLookupQuery encPrefixLookupState
@@ -433,9 +434,9 @@ abbrev simT (D : ℕ) (st : BlockSimState) : ℕ :=
   (encBlockSimState st).length +
     (st.inputPrefix.length + st.memTable.length + 1) * (simWidth st) ^ D
 
-/-- Shorthand for `MultiTapeTM.ComputableInO` under `encBlockSimState` and `simT`. -/
+/-- Shorthand for `MultiTapeTM.ComputableInOWithOutput` under `encBlockSimState` and `simT`. -/
 abbrev SimComp {β : Type} (f : BlockSimState → β) (encB : β ↪ List Bool) (D : ℕ) : Prop :=
-  MultiTapeTM.ComputableInO f encBlockSimState encB (simT D) (simT D)
+  MultiTapeTM.ComputableInOWithOutput f encBlockSimState encB (simT D) (simT D)
 
 /-! ### 3. Quasilinear complexity of `blockSimStep` -/
 

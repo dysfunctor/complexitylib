@@ -17,46 +17,49 @@ import Mathlib.Algebra.Order.Floor.Semiring
 /-!
 # One stage of the hierarchy with detector-chosen multipliers
 
-This file closes the detector interface of `Matrix.copyStage_rates`
+This file closes the detector interface of `Cslib.LogSpaceDerandomization.copyStage_rates`
 [OpenAI2026LogSpace, Section 4.2, Proposition 4.5]. One stage of the correction-and-copy hierarchy
-runs the pilot (`Matrix.pilotMax`) with the column detector
-`Matrix.columnDetector X Y ϕ ρ J K f` as its column number, for retention channels `X`, `Y`
-satisfying `Cslib.Probability.RetentionChannels`. Let `M = M_k` be the final running maximum of the
-detector numbers. Then
+runs the pilot (`Cslib.LogSpaceDerandomization.pilotMax`) with the column detector
+`Cslib.LogSpaceDerandomization.columnDetector X Y ϕ ρ J K f` as its column number, for retention
+channels `X`, `Y` satisfying `Cslib.Probability.RetentionChannels`. Let `M = M_k` be the final
+running maximum of the detector numbers. Then
 
 * the column multiplier of the actual correction is `γ (M y)`, so the cutoffs are
   `φ y t = c t * γ (M y)` for the base cutoff `c t = f Q (t / f)`;
 * the copy weights are `r 0 x = 1` and `r j x = κ (M x)` for `j ≠ 0`
-  (`Matrix.detectorWeight`) [OpenAI2026LogSpace, (4.22)];
-* the overloaded vertices are `O = {x | 1 / 4 < M x}` (`Matrix.overloaded`).
+  (`Cslib.LogSpaceDerandomization.detectorWeight`) [OpenAI2026LogSpace, (4.22)];
+* the overloaded vertices are `O = {x | 1 / 4 < M x}` (`Cslib.LogSpaceDerandomization.overloaded`).
 
 Since `γ` is one through `1 / 2` and `κ` is zero through `1 / 4` and one above `1 / 2`, every
 column is either fully corrected or overloaded with all copies active, and only overloaded vertices
-have active extra copies. The detector lemma (`Matrix.lt_card_of_lt_columnDetector`) gives each
-overloaded column more than `J / (4 C_π f)` entries above `δ₀ f` in some pilot input, and
-incidence counting over the pilot inputs, whose rows sum to at most `1, …, k`, gives
-`m |O| ≤ |A|` once `2 C_π m k (k + 1) ≤ δ₀ J` [OpenAI2026LogSpace, (4.24)]. So the stage has the
-density, intertwining and active-count conclusions of `Matrix.copyStage_rates`
-(`Matrix.detectedStage_rates`), with only the channel properties and deterministic constant
-conditions as hypotheses.
+have active extra copies. The detector lemma
+(`Cslib.LogSpaceDerandomization.lt_card_of_lt_columnDetector`) gives each overloaded column more
+than `J / (4 C_π f)` entries above `δ₀ f` in some pilot input, and incidence counting over the pilot
+inputs, whose rows sum to at most `1, …, k`, gives `m |O| ≤ |A|` once `2 C_π m k (k + 1) ≤ δ₀ J`
+[OpenAI2026LogSpace, (4.24)]. So the stage has the density, intertwining and active-count
+conclusions of `Cslib.LogSpaceDerandomization.copyStage_rates`
+(`Cslib.LogSpaceDerandomization.detectedStage_rates`), with only the channel properties and
+deterministic constant conditions as hypotheses.
 
 The pilot also bounds the column counts of the corrected columns
 [OpenAI2026LogSpace, Lemma 4.3 (3)]: if the pilot multiplier of a column is positive, its pilot
-inputs have at most `R / f` entries at least `δ₁ f` (`Matrix.card_le_of_pilot_pos`), and so do
-the inputs of the actual correction when the final multiplier is positive
-(`Matrix.card_le_of_multiplier_pos`).
+inputs have at most `R / f` entries at least `δ₁ f`
+(`Cslib.LogSpaceDerandomization.card_le_of_pilot_pos`), and so do the inputs of the actual
+correction when the final multiplier is positive
+(`Cslib.LogSpaceDerandomization.card_le_of_multiplier_pos`).
 
 ## Main definitions
 
-* `Matrix.detectorWeight`: the copy weights `r` from the running maximum.
-* `Matrix.overloaded`: the overloaded vertices.
+* `Cslib.LogSpaceDerandomization.detectorWeight`: the copy weights `r` from the running maximum.
+* `Cslib.LogSpaceDerandomization.overloaded`: the overloaded vertices.
 
 ## Main results
 
-* `Matrix.card_overloaded_le`: the incidence bound `m |O| ≤ |A|`.
-* `Matrix.detectedStage_rates`: one stage with detector-chosen multipliers and copies.
-* `Matrix.card_le_of_pilot_pos`, `Matrix.card_le_of_multiplier_pos`: column counts of corrected
-  columns.
+* `Cslib.LogSpaceDerandomization.card_overloaded_le`: the incidence bound `m |O| ≤ |A|`.
+* `Cslib.LogSpaceDerandomization.detectedStage_rates`: one stage with detector-chosen multipliers
+  and copies.
+* `Cslib.LogSpaceDerandomization.card_le_of_pilot_pos`,
+  `Cslib.LogSpaceDerandomization.card_le_of_multiplier_pos`: column counts of corrected columns.
 
 ## References
 
@@ -68,7 +71,8 @@ public section
 
 open Finset Cslib.Probability
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 section Definitions
 
@@ -147,8 +151,9 @@ theorem card_overloaded_le (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar)
   exact_mod_cast le_of_mul_le_mul_right key (by positivity)
 
 /-- **Corrected pilot columns have few large entries** [OpenAI2026LogSpace, Lemma 4.3 (3)]. Under
-the hypotheses of `Matrix.le_columnDetector` with row-sum bound `k`, if `γ` vanishes from `4 / 5`
-on and the pilot multiplier `γ (M_(i+1) y)` of step `i + 1 ≤ k` is positive, then the pilot input
+the hypotheses of `Cslib.LogSpaceDerandomization.le_columnDetector` with row-sum bound `k`, if `γ`
+vanishes from `4 / 5` on and the pilot multiplier `γ (M_(i+1) y)` of step `i + 1 ≤ k` is positive,
+then the pilot input
 of that step has at most `R / f` entries at least `δ₁ f` in column `y`. -/
 theorem card_le_of_pilot_pos (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar) (hf : 0 < f)
     (hcπ : 0 < cπ) (hCpair : 0 ≤ Cpair) {δ₁ : ℝ} (hϕδ : ∀ t, δ₁ ≤ t → ϕ t = 1)
@@ -207,11 +212,12 @@ variable [DecidableEq V] [LinearOrder V] {θ L θ₂ : ℝ} {κ χ : ℝ → ℝ
 /-- **One stage with detector-chosen multipliers and copies**
 [OpenAI2026LogSpace, Proposition 4.5]. Run `k` pilot steps with the column detector, let `M` be
 the final running maximum, correct `C` by `k` steps of the cutoffs `φ y t = c t * γ (M y)`, and
-split the residual `D` with the copy weights `Matrix.detectorWeight κ M` and the overloaded set
-`Matrix.overloaded M`. If the base cutoff satisfies the hypotheses of the factorial truncation
-together with `t - θ₂ f ≤ c t`, `γ` is one through `1 / 2`, `κ` is zero through `1 / 4` and one
-above `1 / 2`, `2 C_π m k (k + 1) ≤ δ₀ J`, and the copy constants are chosen as in
-`Matrix.copyStage_rates`, then the copy step has entries at most `f / q`, intertwines with its
+split the residual `D` with the copy weights `Cslib.LogSpaceDerandomization.detectorWeight κ M` and
+the overloaded set `Cslib.LogSpaceDerandomization.overloaded M`. If the base cutoff satisfies the
+hypotheses of the factorial truncation together with `t - θ₂ f ≤ c t`, `γ` is one through `1 / 2`,
+`κ` is zero through `1 / 4` and one above `1 / 2`, `2 C_π m k (k + 1) ≤ δ₀ J`, and the copy
+constants are chosen as in `Cslib.LogSpaceDerandomization.copyStage_rates`, then the copy step has
+entries at most `f / q`, intertwines with its
 projection, and is supported in at most `2 |A|` copies. -/
 theorem detectedStage_rates (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar)
     (hC : C.IsStrictUpperTriangular) (hC0 : ∀ x y, 0 ≤ C x y) (hCf : ∀ x y, C x y ≤ f)
@@ -273,4 +279,4 @@ theorem detectedStage_rates (hch : RetentionChannels X Y f π cπ Cπ Cpair Cvar
       · simp only [overloaded, mem_filter, mem_univ, true_and]
         linarith
 
-end Matrix
+end Cslib.LogSpaceDerandomization

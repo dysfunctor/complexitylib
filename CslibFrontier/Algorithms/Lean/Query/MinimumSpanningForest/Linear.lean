@@ -28,7 +28,7 @@ every finite multigraph with `m` edges has a comparison program that computes it
 forest with at most `C m` comparisons, for every assignment of distinct weights. Its docstring maps
 the statement to the paper's definition of `T*` (p. 5). The running time of Theorem 1.1 and
 Corollary 4.2, which combines this bound with the separately formalized Pettie–Ramachandran
-Word-RAM algorithm, is not proved here (#8325, #8624).
+Word-RAM algorithm, is not proved here (#8624).
 
 ## Algorithm 2 (p. 25)
 
@@ -465,7 +465,7 @@ How the statement maps to the source:
 `O(m + n)`-time algorithm) combine this bound with the separately formalized
 Pettie–Ramachandran Word-RAM algorithm (JACM 2002, Theorem 5.8, the paper's Theorem 2.6;
 `Cslib.Algorithms.WordRAM.MinimumSpanningForest.optimalMSF_simpleGraph_isMST_spec`). That
-combination is not proved here and stays open in #8325 and #8624. Nothing here is a
+combination is not proved here and stays open in #8624. Nothing here is a
 running-time claim.
 
 The proof assembles Algorithm 2 (`Cslib.Query.linearMsf`): its correctness for every number of

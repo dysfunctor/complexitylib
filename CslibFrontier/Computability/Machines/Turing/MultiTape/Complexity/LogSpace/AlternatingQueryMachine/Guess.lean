@@ -150,41 +150,41 @@ end Turing.AlternatingQueryMachine
 
 namespace Turing.AlternatingQueryMachine
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 open NondeterministicQueryMachine (encReadChoice)
 
 variable {σ : Type} {encS : σ ↪ List Bool} (M : AlternatingQueryMachine σ)
 
 /-- The query of the guessing machine, the query of `M`, within linear space in the state. -/
 theorem guess_query_inSpace
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length) :
-    ComputableInSpace M.guess.query (encGuessState encS) encNat
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length) :
+    ComputableInSpaceWithOutput M.guess.query (encGuessState encS) encNat
       fun p => (encGuessState encS p).length := by
   space [guess]
 
 /-- Whether a state of the guessing machine has halted, within linear space in the state. -/
 theorem guess_halted_inSpace
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length) :
-    ComputableInSpace M.guess.halted (encGuessState encS) encBool
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length) :
+    ComputableInSpaceWithOutput M.guess.halted (encGuessState encS) encBool
       fun p => (encGuessState encS p).length := by
   space [guess]
 
 /-- Whether a state of the guessing machine accepts, within linear space in the state. -/
 theorem guess_accept_inSpace
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length) :
-    ComputableInSpace M.guess.accept (encGuessState encS) encBool
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length) :
+    ComputableInSpaceWithOutput M.guess.accept (encGuessState encS) encBool
       fun p => (encGuessState encS p).length := by
   space [guess]
 
 /-- The step of the guessing machine, from a state, a read and a choice, within linear space in
 the encoded state, read and choice: a guess checked by `M.universal`, or a move of `M`. -/
 theorem guess_next_inSpace
-    (hnext : ComputableInSpace M.next (encProd encS encReadChoice) encS
+    (hnext : ComputableInSpaceWithOutput M.next (encProd encS encReadChoice) encS
       fun p => (encProd encS encReadChoice p).length)
-    (huniversal : ComputableInSpace M.universal encS encBool fun s => (encS s).length) :
-    ComputableInSpace M.guess.next (encProd (encGuessState encS) encReadChoice)
+    (huniversal : ComputableInSpaceWithOutput M.universal encS encBool fun s => (encS s).length) :
+    ComputableInSpaceWithOutput M.guess.next (encProd (encGuessState encS) encReadChoice)
       (encGuessState encS) fun p => (encProd (encGuessState encS) encReadChoice p).length := by
-  refine (by space : ComputableInSpace (fun p : (σ × Option Bool) × Option Bool × Bool =>
+  refine (by space : ComputableInSpaceWithOutput (fun p : (σ × Option Bool) × Option Bool × Bool =>
       if p.1.2.isSome then (M.next (p.1.1, p.2), none)
       else (p.1.1, some (p.2.2 == M.universal p.1.1)))
       (encProd (encGuessState encS) encReadChoice) (encGuessState encS)

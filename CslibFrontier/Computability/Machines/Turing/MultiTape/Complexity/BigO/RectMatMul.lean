@@ -32,7 +32,8 @@ import Mathlib.Tactic.Ring
 # Dense rectangular integer matrix multiplication on multi-tape Turing machines
 
 Realizes exact dense rectangular integer matrix multiplication `(N × D) × (D × N) → (N × N)`
-directly on native multi-tape Turing machines (`Turing.MultiTapeTM.ComputableInO`) in near-quadratic
+directly on native multi-tape Turing machines (`Turing.MultiTapeTM.ComputableInOWithOutput`) in
+near-quadratic
 time `O((N^2 + 1) * (N.size + maxEntryBits + 1)^c)` whenever `(4 * D)^9 ≤ N`, with a total
 schoolbook fallback outside that regime.
 
@@ -47,7 +48,8 @@ schoolbook fallback outside that regime.
 
 ## Multi-tape Turing machine realization
 
-Choosing `m := Nat.clog 4 (max 1 D)` and `L := 10 * m`, we branch via `ComputableInO.ite` on
+Choosing `m := Nat.clog 4 (max 1 D)` and `L := 10 * m`, we branch via `ComputableInOWithOutput.ite`
+on
 `(4 ^ m) ^ 9 ≤ N`:
 1. In the dense Schönhage regime `(4 ^ m) ^ 9 ≤ N` (which includes `(4 * D) ^ 9 ≤ N` for `N ≥ 1`),
    `BigO.RectMatMul.Fast.fastMatMul` runs the 5-stage batched streaming/radix-sort pipeline over
@@ -68,7 +70,8 @@ Choosing `m := Nat.clog 4 (max 1 D)` and `L := 10 * m`, we branch via `Computabl
   matrix-product specification.
 * `Turing.MultiTapeTM.rectMatMulTime_le_of_regime`: simplification of `rectMatMulTime` to
   `O((N^2 + 1) * (N.size + maxEntryBits + 1)^c)` whenever `(4 * D)^9 ≤ N` and `|A|, |B| ≤ N * D`.
-* `Turing.MultiTapeTM.computableInO_rectMatMul`: unconditional native `MultiTapeTM` `ComputableInO`
+* `Turing.MultiTapeTM.computableInO_rectMatMul`: unconditional native `MultiTapeTM`
+  `ComputableInOWithOutput`
   certificate for `rectMatMul`.
 
 ## References
@@ -170,7 +173,7 @@ private theorem schoolSide_query_mem_le (isB : Bool) :
     exact (Nat.size_le_size hle).trans (schoolLen_size_le inp)⟩
 
 private theorem computableInO_schoolSide (isB : Bool) :
-    ∃ d, ComputableInO (fun inp : RectMatMulInput =>
+    ∃ d, ComputableInOWithOutput (fun inp : RectMatMulInput =>
         ((List.range (inp.N * inp.N * inp.D)).map fun t =>
           if isB then (t % inp.D) * inp.N + (t / inp.D % inp.N)
           else (t / inp.D / inp.N) * inp.D + t % inp.D).map
@@ -213,7 +216,7 @@ private theorem computableInO_schoolSide (isB : Bool) :
     · exact (binary_add' (binary_mul' (binary_mod' ht' hD) hN)
         (binary_mod' (binary_div' ht' hD) hN)).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl
   obtain ⟨dq, hq⟩ := computableInO_streamMapWith_box hND ht hq_poly hND_sz ht_len ht_mem
-  have hsrc : ComputableInO (fun inp : RectMatMulInput => if isB then inp.B else inp.A)
+  have hsrc : ComputableInOWithOutput (fun inp : RectMatMulInput => if isB then inp.B else inp.A)
       encRectMatMulInput (encList encIntBin) (schoolBox 1) (schoolBox 1) := by
     cases isB <;> [exact inputA_box; exact inputB_box]
   exact computableInO_listMap_getD_box (0 : ℤ) hsrc hq ⟨10, schoolLen_size_le⟩
@@ -222,7 +225,7 @@ private theorem computableInO_schoolSide (isB : Bool) :
     (schoolSide_query_mem_le isB)
 
 private theorem computableInO_schoolbookProds :
-    ∃ d, ComputableInO schoolbookProds encRectMatMulInput (encList encIntBin)
+    ∃ d, ComputableInOWithOutput schoolbookProds encRectMatMulInput (encList encIntBin)
       (schoolBox d) (schoolBox d) := by
   obtain ⟨dvA, hvA⟩ := computableInO_schoolSide false
   obtain ⟨dvB, hvB⟩ := computableInO_schoolSide true
@@ -235,7 +238,8 @@ private theorem computableInO_schoolbookProds :
     (mem_map_getD_len_le encIntBin 0 (inputSide_mem_len_le true))
 
 private theorem computableInO_schoolbookSum :
-    ∃ d, ComputableInO (fun inp => radixLinearPass inp.D (fun _ => 1) (schoolbookProds inp))
+    ∃ d,
+      ComputableInOWithOutput (fun inp => radixLinearPass inp.D (fun _ => 1) (schoolbookProds inp))
       encRectMatMulInput (encList encIntBin) (schoolBox d) (schoolBox d) := by
   obtain ⟨dp, hp⟩ := computableInO_schoolbookProds
   exact computableInO_chunkSum_box (inputD_box (Lfn := schoolLen) (Wfn := fastWidth)) hp
@@ -254,7 +258,7 @@ private theorem computableInO_schoolbookSum :
           (by dsimp only [fastWidth]; omega))⟩
 
 private theorem computableInO_schoolbookMatMul :
-    ∃ d, ComputableInO schoolbookMatMul encRectMatMulInput (encList encIntBin)
+    ∃ d, ComputableInOWithOutput schoolbookMatMul encRectMatMulInput (encList encIntBin)
       (schoolBox d) (schoolBox d) := by
   obtain ⟨dcs, hsum⟩ := computableInO_schoolbookSum
   obtain ⟨dd0, _, hd0_deg⟩ :=
@@ -365,7 +369,7 @@ computes `rectMatMul` in time and space `O(rectMatMulTime c)` (which simplifies 
 `O((N ^ 2 + 1) * (N.size + maxEntryBits + 1) ^ c)` on all valid inputs satisfying `(4 * D) ^ 9 ≤ N`
 via `rectMatMulTime_le_of_regime`). -/
 theorem computableInO_rectMatMul :
-    ∃ c, ComputableInO rectMatMul encRectMatMulInput (encList encIntBin)
+    ∃ c, ComputableInOWithOutput rectMatMul encRectMatMulInput (encList encIntBin)
       (rectMatMulTime c) (rectMatMulTime c) := by
   obtain ⟨df, hf⟩ := computableInO_fastMatMul
   obtain ⟨ds, hs⟩ := computableInO_schoolbookMatMul

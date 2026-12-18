@@ -233,7 +233,7 @@ theorem two_mul_card_lt (S : κ → Finset ι) {T k : ℕ}
   rw [hv] at hc
   have hr : (graph S).cycleRank + (Fintype.card ι + Fintype.card κ) ≤
       3 * Fintype.card κ + 1 := by
-    rw [Multigraph.cycleRank, hv]
+    rw [(graph S).cycleRank_eq_card_add_one_sub hconn, hv]
     omega
   rw [hv] at hπ
   omega

@@ -24,7 +24,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.Driver
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable (E : ScheduleSearch.Evaluator)
 
@@ -52,7 +52,7 @@ abbrev State := QueryMachine.InputLength.State ⊕ OuterSearch.State E
   encSum QueryMachine.InputLength.encState (OuterSearch.encState E)
 
 /-- Native handoff computes the positive starting guess from the actual measured counter. -/
-theorem resume_inSpace : ComputableInSpace (resume E)
+theorem resume_inSpace : ComputableInSpaceWithOutput (resume E)
     QueryMachine.InputLength.encState (OuterSearch.encState E)
     (fun a => (QueryMachine.InputLength.encState a).length) :=
   budget_comp_linear (g := OuterSearch.initial E)

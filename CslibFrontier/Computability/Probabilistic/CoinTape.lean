@@ -70,9 +70,9 @@ theorem IsPPTOn.exists_coin_machine (h : IsPPTOn input output program) :
       (ProbComp.eval (program a)).map output =
         (BitString.uniformList (c * ((input a).length + 1) ^ d)).map
           (fun coins => machine.runClosedCoins coins (input a)) := by
-  obtain ⟨k, State, hfinite, machine, c, d, hm⟩ := h
+  obtain ⟨k, State, hfinite, machine, c, d, hm⟩ := h.exists_halting_polyClock
   exact ⟨k, State, hfinite, machine, c, d, fun a =>
-    (hm a).trans (machine.eval_runClosed_eq_map_coins _ _)⟩
+    (hm a).1.trans (machine.eval_runClosed_eq_map_coins _ _)⟩
 
 /-- The encoded evaluator accepts arbitrary raw input and coin words and is uniformly
 polynomial time. Its exact realization law applies to encoded inputs at the stated budget. -/

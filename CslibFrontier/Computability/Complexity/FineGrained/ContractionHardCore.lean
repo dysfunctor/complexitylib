@@ -33,7 +33,8 @@ declared vertices, whose constraints have arity `1` or `2` on every input and wh
 partition function is the weighted count of independent sets
 (`Cslib.Complexity.Graph.partitionFunction_hardCoreInstance`). Composing
 `ContractionPartitionFunction.exists_partitionFunctionCounter` with this reduction through
-`Turing.MultiTapeTM.ComputableInO.comp_polyTime` gives the counter and its polynomial space bound.
+`Turing.MultiTapeTM.ComputableInOWithOutput.comp_polyTime` gives the counter and its polynomial
+space bound.
 When `G.induced` has maximum degree at most `Δ`, every variable occurs at most `Δ + 1` times
 (`Cslib.Complexity.Graph.count_vars_hardCoreInstance_le`), so
 `Cslib.Logic.PL.CSP.length_vars_le_mul_numVars` bounds the occurrence count by `(Δ + 1) n` and
@@ -86,7 +87,7 @@ theorem exists_hardCoreCounter (t : ℕ) :
       (∀ G : Graph,
         count G = ∑ I ∈ Finset.univ.filter (fun I : Finset {v // v ∈ G.vertices} =>
           G.induced.IsIndepSet (I : Set {v // v ∈ G.vertices})), t ^ I.card) ∧
-      ComputableInO count encGraph encNat T S ∧
+      ComputableInOWithOutput count encGraph encNat T S ∧
       (∀ G, S G = ((encGraph G).length + 1) ^ b) ∧
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ G : Graph, (∀ v, Nat.card (G.induced.neighborSet v) ≤ Δ) →
         T G ≤ 2 ^ (A * (G.vertices.toFinset.card + 1) /

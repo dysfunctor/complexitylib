@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.LatticeReduction.SampleD
 public import CslibFrontier.Crypto.Computational.LWE.DualRegev
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Basic
 
+import CslibFrontier.Foundations.Analysis.Lattice.Sublattice
 import CslibFrontier.Foundations.Probability.Gaussian.DiscreteTail
 import CslibFrontier.Probability.RejectionSampling
 import CslibFrontier.Probability.StatisticalDistance.Filter
@@ -617,7 +618,7 @@ theorem gpvSamplePreIdeal_closeTo_cosetGaussian {A : Matrix (Fin m) (Fin n) (ZMo
     CloseTo (gpvSamplePreIdeal T s hs t) (gpvCosetGaussian A s hs t)
       (ENNReal.ofReal (1 - ((1 - ε) / (1 + ε)) ^ m)) := by
   let : DiscreteTopology (Submodule.span ℤ (Set.range T.vecs)) :=
-    spanInt_discreteTopology T.linearIndependent
+    ZLattice.discreteTopology_span_int T.linearIndependent
   have hD := sampleD_closeTo_discreteGaussian T.vecs T.linearIndependent s hs ε hε0 hε1 hη
     (-gpvIntToEuclid t)
   have hcast :

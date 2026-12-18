@@ -7,21 +7,25 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.Realization.RWConfined
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.BitSlice
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
-# Overflow-Free Paged Bit-Slice Addressing
+# Overflow-Free Paged Bit-Slice Addressing and Access Wrappers
 
 This module provides overflow-free Word-RAM bit-slice addressing (`PageSliceAddr`,
-`pageSliceWordOff`, `pageSliceBitOff`, `pageSliceAddrProg`) for paged bit arenas whose total bit
-capacity `pageIdx * pageBits + bitInPage` may exceed `2 ^ w` while total word capacity fits in
-`w` bits, feeding `(a.base, (a.wordOff, a.bitOff))` directly into
-`BitPackedArray.readBitSliceGenProg` and `BitPackedArray.writeBitSliceGenProg`.
+`pageSliceWordOff`, `pageSliceBitOff`, `pageSliceAddrProg`) and six-word paged bit-slice
+read/write wrappers (`PageSliceLoc`, `pageSliceLocWords`, `PageSlicePre`, `readPageSliceGenProg`,
+`writePageSliceGenProg`) for paged bit arenas whose total bit capacity
+`pageIdx * pageBits + bitInPage` may exceed `2 ^ w` while total word capacity fits in `w` bits,
+with `RealizesBounded .exact`, `Memory.ValidHistory`, `Memory.FramedTriple`, and
+`Memory.RWConfined` specifications.
 
 ## Main definitions
 
@@ -30,16 +34,28 @@ capacity `pageIdx * pageBits + bitInPage` may exceed `2 ^ w` while total word ca
   projections and validity predicate.
 * `pageSliceWordOff`, `pageSliceBitOff`, `pageSliceAddrProg`: overflow-free `(wOff, bOff)`
   computation for `(pageIdx, pageBits, bitInPage)`.
+* `PageSliceLoc`, `pageSliceLocWords`, `PageSlicePre`, `readPageSliceGenProg`,
+  `writePageSliceGenProg`: six-word paged bit-slice descriptor and `Memory.Prog` read/write
+  wrappers.
 
 ## Main results
 
-* `pageSliceWordOff_eq_div`, `pageSliceBitOff_eq_mod`: exactness of overflow-free addressing.
-* `realizesBounded_pageSliceAddr`: `RealizesBounded .exact` certificate for `pageSliceAddrProg`.
+* `pageSliceWordOff_eq_div`, `pageSliceBitOff_eq_mod`, `pageSliceWordOff_page_le`: exactness and
+  page-bounded monotonicity of overflow-free addressing.
+* `realizesBounded_pageSliceAddr`, `realizesBounded_readPageSliceGen`,
+  `realizesBounded_writePageSliceGen`: `RealizesBounded .exact` compilation certificates.
+* `framedTriple_readPageSliceGen`, `framedTriple_writePageSliceGen`,
+  `validHistory_readPageSliceGen`, `validHistory_writePageSliceGen`,
+  `rwConfined_readPageSliceGenProg`, `rwConfined_writePageSliceGenProg`:
+  constant-cost framed specifications and read/write confinement.
 
 ## Implementation notes
 
 * `framedTriple_pageSliceAddr`: zero-cost `Memory.FramedTriple` specification for
   `pageSliceAddrProg`.
+* `PageSlicePre` retains `Fits w (pageSliceWordOff w d.sPage d.gPage d.bitOff)` so callers without
+  `Memory.WellFormed` can reuse it standalone (inside `RealizesBounded`, `Fits` also follows from
+  the `s.frontier` bound).
 -/
 
 public section
@@ -170,6 +186,23 @@ theorem pageSliceBitOff_eq_mod {w : ℕ} (hw : 0 < w)
   rw [← pageSliceWordOff_mul_add_bitOff w]
   stride_omega [show pageSliceBitOff w pageBits pageIdx bitInPage < w from Nat.mod_lt _ hw]
 
+/-- Monotonicity of `pageSliceWordOff` within a `pageBits`-bit page
+`(instIdx * maxPages + g, bitInPage)` against `((instIdx + 1) * maxPages * pageBits) / w`. -/
+theorem pageSliceWordOff_page_le {w : ℕ} (hw : 0 < w)
+    {pageBits instIdx maxPages g bitInPage : ℕ}
+    (hg : g < maxPages) (hb : bitInPage ≤ pageBits) :
+    pageSliceWordOff w pageBits (instIdx * maxPages + g) bitInPage ≤
+      (((instIdx + 1) * maxPages) * pageBits) / w := by
+  rw [pageSliceWordOff_eq_div hw]
+  refine Nat.div_le_div_right ?_
+  have h1 : (instIdx * maxPages + g) * pageBits + bitInPage ≤
+      (instIdx * maxPages + g + 1) * pageBits := by
+    rw [Nat.add_mul (instIdx * maxPages + g) 1 pageBits, Nat.one_mul]
+    exact Nat.add_le_add_left hb _
+  refine h1.trans (Nat.mul_le_mul_right _ ?_)
+  rw [Nat.add_mul, Nat.one_mul]
+  omega
+
 /-- Overflow-free Word-RAM program computing `PageSliceAddr` from
 `((base, (pageBits, pageIdx)), (bitInPage, (width, w)))`. -/
 @[expose] def pageSliceAddrProg : (ℕ × (ℕ × ℕ)) × (ℕ × (ℕ × ℕ)) → Memory.Prog PageSliceAddr
@@ -266,6 +299,212 @@ theorem realizesBounded_pageSliceAddr :
     | exact har.1
     | exact har.2.1
     | omega
+
+/-! ## Section 2: Paged Bit-Slice Read and Write Wrappers -/
+
+/-- Six-word page-slice location inside a paged bit arena. -/
+structure PageSliceLoc where
+  /-- Base word address of the paged region. -/
+  metaAddr : ℕ
+  /-- Machine word bit-width `w`. -/
+  w : ℕ
+  /-- Page bit capacity `sPage`. -/
+  sPage : ℕ
+  /-- Global page index `gPage`. -/
+  gPage : ℕ
+  /-- Bit offset inside page `gPage`. -/
+  bitOff : ℕ
+  /-- Bit width of the slice (`≤ w`). -/
+  slabW : ℕ
+deriving Repr, DecidableEq
+
+/-- Explicit `6`-word register encoding of `PageSliceLoc`. -/
+word_enc_structure pageSliceLocWords : PageSliceLoc where
+  metaAddr : wordWords, w : wordWords, sPage : wordWords,
+  gPage : wordWords, bitOff : wordWords, slabW : wordWords
+
+/-- Frontier-bounded safety domain for `readPageSliceGenProg` and `writePageSliceGenProg`. -/
+@[expose] def PageSlicePre (w : ℕ) (d : PageSliceLoc) (s : Memory.State) : Prop :=
+  d.w = w ∧ 2 ≤ w ∧ d.slabW ≤ w ∧ Fits w (pageSliceWordOff w d.sPage d.gPage d.bitOff) ∧
+    d.metaAddr + pageSliceWordOff w d.sPage d.gPage d.bitOff + 1 < s.frontier
+
+private theorem pageSlicePre_subgoals {w : ℕ} {d : PageSliceLoc} {s : Memory.State}
+    (h : PageSlicePre w d s) :
+    PageSliceCoordPre w ((d.metaAddr, (d.sPage, d.gPage)), (d.bitOff, (d.slabW, d.w))) s ∧
+      ReadBitSlicePre w
+        ((d.metaAddr, (pageSliceWordOff d.w d.sPage d.gPage d.bitOff,
+          pageSliceBitOff d.w d.sPage d.gPage d.bitOff)), (d.slabW, d.w)) s := by
+  obtain ⟨hwEq, hw2, hslab, hfit, hfr⟩ := h
+  subst hwEq
+  have hw : 0 < d.w := by omega
+  exact ⟨⟨rfl, hw2, hfit⟩,
+    ⟨hw, rfl, hslab, (pageSliceBitOff_eq_mod hw d.sPage d.gPage d.bitOff).symm ▸ Nat.mod_lt _ hw,
+      hfr⟩⟩
+
+/-- Read the `d.slabW`-bit slice at `(d.gPage, d.bitOff)` from paged region `d.metaAddr`. -/
+def readPageSliceGenProg (d : PageSliceLoc) : Memory.Prog ℕ := do
+  let addr ← pageSliceAddrProg ((d.metaAddr, (d.sPage, d.gPage)), (d.bitOff, (d.slabW, d.w)))
+  readBitSliceGenProg ((addr.base, (addr.pageWordOff, addr.bitInPage)), (addr.width, addr.w))
+
+/-- `readPageSliceGenProg` returns the pure `readBitSlice` value at `(d.gPage, d.bitOff)`. -/
+theorem clientResult_readPageSliceGenProg (d : PageSliceLoc) (s : Memory.State) :
+    (Memory.spec 0).clientResult s (readPageSliceGenProg d) =
+      readBitSlice d.metaAddr (pageSliceWordOff d.w d.sPage d.gPage d.bitOff)
+        (pageSliceBitOff d.w d.sPage d.gPage d.bitOff) d.slabW d.w s.mem := by
+  unfold readPageSliceGenProg
+  rw [(Memory.spec 0).clientResult_bind, clientState_pageSliceAddrProg,
+    clientResult_pageSliceAddrProg, clientResult_readBitSliceGenProg]
+
+/-- `readPageSliceGenProg` leaves the memory state unchanged. -/
+theorem clientState_readPageSliceGenProg (d : PageSliceLoc) (s : Memory.State) :
+    (Memory.spec 0).clientState s (readPageSliceGenProg d) = s := by
+  unfold readPageSliceGenProg
+  rw [(Memory.spec 0).clientState_bind, clientState_pageSliceAddrProg,
+    clientResult_pageSliceAddrProg, clientState_readBitSliceGenProg]
+
+/-- `readPageSliceGenProg` issues `2` memory operations. -/
+theorem memoryCost_readPageSliceGenProg (d : PageSliceLoc) (s : Memory.State) :
+    memoryCost (readPageSliceGenProg d) s = 2 := by
+  unfold readPageSliceGenProg
+  rw [memoryCost_bind', clientState_pageSliceAddrProg, clientResult_pageSliceAddrProg,
+    memoryCost_readBitSliceGenProg]
+  rfl
+
+/-- `readPageSliceGenProg` has a valid history whenever both accessed words lie below
+`s.frontier`. -/
+theorem validHistory_readPageSliceGen {w : ℕ} {d : PageSliceLoc} {s : Memory.State}
+    (hw : d.w = w)
+    (hfr : d.metaAddr + pageSliceWordOff w d.sPage d.gPage d.bitOff + 1 < s.frontier) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (readPageSliceGenProg d)) := by
+  subst hw
+  unfold readPageSliceGenProg
+  simp only [pageSliceAddrProg, pure_bind]
+  exact validHistory_readBitSliceGen hfr
+
+/-- `Memory.FramedTriple` specification for `readPageSliceGenProg` (`cost = 2`, frame `∅`). -/
+theorem framedTriple_readPageSliceGen {w : ℕ} {d : PageSliceLoc} {s : Memory.State}
+    (hw : d.w = w)
+    (hfr : d.metaAddr + pageSliceWordOff w d.sPage d.gPage d.bitOff + 1 < s.frontier) :
+    Memory.FramedTriple w s (readPageSliceGenProg d) 2 ∅ fun res s' =>
+      s' = s ∧ res = readBitSlice d.metaAddr (pageSliceWordOff w d.sPage d.gPage d.bitOff)
+        (pageSliceBitOff w d.sPage d.gPage d.bitOff) d.slabW w s.mem := by
+  have hst := clientState_readPageSliceGenProg d s
+  have hres := clientResult_readPageSliceGenProg d s
+  subst hw
+  rw [framedTriple_iff_realization, hst, hres]
+  exact ⟨validHistory_readPageSliceGen rfl hfr, (memoryCost_readPageSliceGenProg d s).le,
+    Memory.Modifies.refl ∅ s, rfl, rfl⟩
+
+/-- Read confinement for `readPageSliceGenProg` on `{metaAddr + wOff, metaAddr + wOff + 1}`. -/
+theorem rwConfined_readPageSliceGenProg {d : PageSliceLoc} {R : Set ℕ} {s : Memory.State}
+    (h0 : d.metaAddr + pageSliceWordOff d.w d.sPage d.gPage d.bitOff ∈ R)
+    (h1 : d.metaAddr + pageSliceWordOff d.w d.sPage d.gPage d.bitOff + 1 ∈ R) :
+    Memory.RWConfined R ∅ s (readPageSliceGenProg d) := by
+  unfold readPageSliceGenProg
+  simp only [pageSliceAddrProg, pure_bind]
+  exact rwConfined_readBitSliceGenProg h0 h1
+
+/-- Frontier-bounded `RealizesBounded .exact` certificate for `readPageSliceGenProg`. -/
+theorem realizesBounded_readPageSliceGen :
+    RealizesBounded .exact readPageSliceGenProg pageSliceLocWords
+      (WordEncoding.encode (α := ℕ)) PageSlicePre (fun _ _ => 0) := by
+  realize [realizesBounded_pageSliceAddr, realizesBounded_readBitSliceGen]
+  all_goals (
+    have hsub := pageSlicePre_subgoals h
+    try rw [clientResult_pageSliceAddrProg]
+    try rw [clientState_pageSliceAddrProg]
+    first | exact hsub.1 | exact hsub.2)
+
+attribute [irreducible] readPageSliceGenProg
+
+/-- Write `d.2` into the `d.1.slabW`-bit slice at `(d.1.gPage, d.1.bitOff)` in `d.1.metaAddr`. -/
+def writePageSliceGenProg (d : PageSliceLoc × ℕ) : Memory.Prog Unit := do
+  let loc := d.1
+  let addr ← pageSliceAddrProg
+    ((loc.metaAddr, (loc.sPage, loc.gPage)), (loc.bitOff, (loc.slabW, loc.w)))
+  writeBitSliceGenProg
+    (((addr.base, (addr.pageWordOff, addr.bitInPage)), (addr.width, addr.w)), d.2)
+
+/-- `writePageSliceGenProg` updates memory via `writeBitSlice` and preserves `s.frontier`. -/
+theorem clientState_writePageSliceGenProg (d : PageSliceLoc × ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (writePageSliceGenProg d) =
+      { mem := writeBitSlice d.1.metaAddr (pageSliceWordOff d.1.w d.1.sPage d.1.gPage d.1.bitOff)
+          (pageSliceBitOff d.1.w d.1.sPage d.1.gPage d.1.bitOff) d.1.slabW d.1.w s.mem d.2
+        frontier := s.frontier } := by
+  unfold writePageSliceGenProg
+  dsimp only
+  rw [(Memory.spec 0).clientState_bind, clientState_pageSliceAddrProg,
+    clientResult_pageSliceAddrProg, clientState_writeBitSliceGenProg]
+
+/-- `writePageSliceGenProg` issues `4` memory operations. -/
+theorem memoryCost_writePageSliceGenProg (d : PageSliceLoc × ℕ) (s : Memory.State) :
+    memoryCost (writePageSliceGenProg d) s = 4 := by
+  unfold writePageSliceGenProg
+  rw [memoryCost_bind', clientState_pageSliceAddrProg, clientResult_pageSliceAddrProg,
+    memoryCost_writeBitSliceGenProg]
+  rfl
+
+/-- `writePageSliceGenProg` has a valid history under `Memory.WellFormed` and slice bounds. -/
+theorem validHistory_writePageSliceGen {w : ℕ} {d : PageSliceLoc × ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (hw : d.1.w = w) (hw_pos : 0 < w) (hslab : d.1.slabW ≤ w)
+    (hfr : d.1.metaAddr + pageSliceWordOff w d.1.sPage d.1.gPage d.1.bitOff + 1 < s.frontier) :
+    (Memory.spec w).ValidHistory s
+      ((Memory.spec w).clientHistory s (writePageSliceGenProg d)) := by
+  rcases d with ⟨loc, val⟩
+  dsimp only at hw hslab hfr
+  subst hw
+  unfold writePageSliceGenProg
+  simp only [pageSliceAddrProg, pure_bind]
+  have hbo : pageSliceBitOff loc.w loc.sPage loc.gPage loc.bitOff < loc.w :=
+    (pageSliceBitOff_eq_mod hw_pos loc.sPage loc.gPage loc.bitOff).symm ▸ Nat.mod_lt _ hw_pos
+  exact validHistory_writeBitSliceGen hwf ⟨hw_pos, rfl, hslab, hbo, hfr⟩
+
+/-- `Memory.FramedTriple` specification for `writePageSliceGenProg` (`cost = 4`, confined to
+`Set.Ico (d.1.metaAddr + wOff) (d.1.metaAddr + wOff + 2)`). -/
+theorem framedTriple_writePageSliceGen {w : ℕ} {d : PageSliceLoc × ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (hw : d.1.w = w) (hw_pos : 0 < w) (hslab : d.1.slabW ≤ w)
+    (hfr : d.1.metaAddr + pageSliceWordOff w d.1.sPage d.1.gPage d.1.bitOff + 1 < s.frontier) :
+    let wOff := pageSliceWordOff w d.1.sPage d.1.gPage d.1.bitOff
+    Memory.FramedTriple w s (writePageSliceGenProg d) 4
+      (Set.Ico (d.1.metaAddr + wOff) (d.1.metaAddr + wOff + 2)) fun _ s' =>
+        s' = ⟨writeBitSlice d.1.metaAddr wOff
+          (pageSliceBitOff w d.1.sPage d.1.gPage d.1.bitOff) d.1.slabW w s.mem d.2,
+          s.frontier⟩ := by
+  rcases d with ⟨loc, val⟩
+  dsimp only at hw hslab hfr ⊢
+  subst hw
+  unfold writePageSliceGenProg
+  simp only [pageSliceAddrProg, pure_bind]
+  have hbo : pageSliceBitOff loc.w loc.sPage loc.gPage loc.bitOff < loc.w :=
+    (pageSliceBitOff_eq_mod hw_pos loc.sPage loc.gPage loc.bitOff).symm ▸ Nat.mod_lt _ hw_pos
+  exact framedTriple_writeBitSliceGen hwf ⟨hw_pos, rfl, hslab, hbo, hfr⟩
+
+/-- Read/write confinement for `writePageSliceGenProg` on
+`{metaAddr + wOff, metaAddr + wOff + 1}`. -/
+theorem rwConfined_writePageSliceGenProg {d : PageSliceLoc × ℕ} {R W : Set ℕ} {s : Memory.State}
+    (h0R : d.1.metaAddr + pageSliceWordOff d.1.w d.1.sPage d.1.gPage d.1.bitOff ∈ R)
+    (h1R : d.1.metaAddr + pageSliceWordOff d.1.w d.1.sPage d.1.gPage d.1.bitOff + 1 ∈ R)
+    (h0W : d.1.metaAddr + pageSliceWordOff d.1.w d.1.sPage d.1.gPage d.1.bitOff ∈ W)
+    (h1W : d.1.metaAddr + pageSliceWordOff d.1.w d.1.sPage d.1.gPage d.1.bitOff + 1 ∈ W) :
+    Memory.RWConfined R W s (writePageSliceGenProg d) := by
+  unfold writePageSliceGenProg
+  simp only [pageSliceAddrProg, pure_bind]
+  exact rwConfined_writeBitSliceGenProg h0R h1R h0W h1W
+
+/-- Frontier-bounded `RealizesBounded .exact` certificate for `writePageSliceGenProg`. -/
+theorem realizesBounded_writePageSliceGen :
+    RealizesBounded .exact writePageSliceGenProg
+      (appendWords pageSliceLocWords wordWords) (WordEncoding.encode (α := Unit))
+      (fun w p s => PageSlicePre w p.1 s) (fun _ _ => 0) := by
+  realize [realizesBounded_pageSliceAddr, realizesBounded_writeBitSliceGen]
+  all_goals (
+    have hsub := pageSlicePre_subgoals h
+    try rw [clientResult_pageSliceAddrProg]
+    try rw [clientState_pageSliceAddrProg]
+    first | exact hsub.1 | exact hsub.2)
+
+attribute [irreducible] writePageSliceGenProg
 
 end Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 

@@ -15,9 +15,7 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
 import CslibFrontier.Probability.Coding.SetSeparator
 import CslibFrontier.Probability.Conditioning.Observation
-import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Symmetry
@@ -692,8 +690,10 @@ theorem length_postMemDiffCode_le {Op : Type*} {Result : Op → Type} {cells w m
       C_A j ≠ (D.runInterval step₀ C_mix ops_B).2 j).card : ℕ) : ℝ)) ≤
       γ * (m : ℝ) * (w : ℝ) := by
     rw [hΔ_eq, Nat.cast_mul, mul_comm]; exact mul_le_mul_of_nonneg_right hΔ_le (Nat.cast_nonneg w)
-  simp only [postMemDiffCode, List.length_append, length_encodeRestr_bool,
-    length_encodeRestr_fin_two_pow, Nat.cast_add]
+  have hlenΔ :
+      ∀ (S : Finset (Fin cells)) (f : Mem cells w), (encodeRestr S f).length = w * S.card :=
+    fun S f => by rw [length_encodeRestr, card_bitVec, ← pow_mul, Nat.clog_pow _ _ Nat.one_lt_two]
+  simp only [postMemDiffCode, List.length_append, length_encodeRestr_bool, hlenΔ, Nat.cast_add]
   linarith [hSB_eq ▸ hSB_cap]
 
 /-- Single-segment probe-capped consistency on `HardKeyValSeed` ([LiLiangYuZhou2023], Definition 4.3

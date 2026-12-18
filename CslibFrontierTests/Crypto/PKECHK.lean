@@ -7,7 +7,8 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler
+import CslibFrontier.Crypto.Computational.Encryption.PublicKeyCPA.Concrete
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.PKE.TagCHK.Concrete
@@ -42,6 +43,11 @@ non-degenerate schemes and boundary cases:
    and its challenge bits are separated with advantage `1` in both `PKE.cpaExperiment` (via
    `unmask`) and `PKE.cpaOracleExperiment` / `oracleUnmask.toTwoStage` (via
    `PKE.cpaOracleExperiment_eq_cpaExperiment`).
+6. **Deterministic CPA-oracle breaks and `parityMask` separation**: exercises
+   `Encryption.not_wordINDCPAOracleOn_of_deterministic` for an arbitrary unconstrained tag
+   function `f : ℕ → List Bool → Bool` (no `IsPPTOn encrypt` or `PKE.Correct` hypothesis),
+   the `parityMaskDecrypt` `some`/`none` length guard, and a concrete `n = 3` (`10 ≤ 3 * 3 + 1`)
+   `pureAdv` non-vacuity witness for `Encryption.advantage_gameOn_parityMask_eq_zero_of_steps_le`.
 -/
 
 set_option linter.privateModule false
@@ -577,3 +583,78 @@ example :
       alt 0 (plaintextTagPKE_correct 0) (halt 0),
     TagPKE.not_indcca2_word_of_vkCollision plaintextTagPKE trivialWordOTS constVK
       plaintextTagPKE_correct haltPoly (Filter.Frequently.of_forall halt)⟩
+
+/-! ### 6. Concrete Deterministic CPA-Oracle Break and `parityMask` Witnesses -/
+
+section PublicKeyCPAConcreteTests
+
+/-- Concrete non-vacuous `parityMask` witness at `n = 3` (`10 ≤ 3 * 3 + 1`):
+- `parityMaskKeyGen 3` supports `[false, false, false, false]` with `parityMaskDecrypt` accepting
+  `1`-bit ciphertexts (`[true]` via `parityMask_correct`) and rejecting `[]` and `[false, false]`
+  (`none`), and
+- `pureAdv` has a concrete `10`-step `choose` realization (`ComputesInTimeOn`) achieving exact
+  equal-length `gameOn` advantage `0` via `advantage_gameOn_parityMask_eq_zero_of_steps_le`. -/
+example :
+    let validEq : ℕ → List Bool → List Bool → List Bool → Bool :=
+      fun _ _ w₀ w₁ => w₀.length == w₁.length
+    let w : Encryption.ChoiceOut (List Bool) := ⟨⟨[false], [true]⟩, []⟩
+    let pureAdv : Encryption.WordAdversary :=
+      { choose := fun _ _ => pure w
+        guess := fun _ _ ct => pure (ct.headD false) }
+    ([false, false, false, false], [false, false, false, false]) ∈
+        (ProbComp.eval (Encryption.parityMaskKeyGen 3)).support ∧
+    Encryption.parityMaskDecrypt 3 [false, false, false, false] [true] = some [true] ∧
+    Encryption.parityMaskDecrypt 3 [false, false, false, false] [] = none ∧
+    Encryption.parityMaskDecrypt 3 [false, false, false, false] [false, false] = none ∧
+    ComputesInTimeOn (Encoding.encProd encUnary Encoding.encBits)
+      (Encryption.encChoiceOut Encoding.encBits) (fun _ => 10)
+      (fun p => pureAdv.choose p.1 p.2) ∧
+    Game.advantage
+        (ProbComp.eval (Encryption.gameOn validEq
+          Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt pureAdv false 3))
+        (ProbComp.eval (Encryption.gameOn validEq
+          Encryption.parityMaskKeyGen Encryption.parityMaskEncrypt pureAdv true 3)) = 0 := by
+  intro validEq w pureAdv
+  have hkeys : ([false, false, false, false], [false, false, false, false]) ∈
+      (ProbComp.eval (Encryption.parityMaskKeyGen 3)).support := by
+    simp only [Encryption.parityMaskKeyGen, BitString.eval_sampleList, BitString.uniformList,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
+      PMF.mem_support_pure_iff]
+    exact ⟨[false, false, false, false],
+      ⟨fun _ => false, by simp [PMF.mem_support_iff], rfl⟩, rfl⟩
+  have hwlen : (10 : ℕ) = (Encryption.encChoiceOut Encoding.encBits w).length + 1 := by decide
+  have hpureComp : ComputesInTimeOn (Encoding.encProd encUnary Encoding.encBits)
+      (Encryption.encChoiceOut Encoding.encBits) (fun _ => 10)
+      (fun p => pureAdv.choose p.1 p.2) := by
+    rw [show (fun _ : ℕ × List Bool => (10 : ℕ)) =
+        fun _ => (Encryption.encChoiceOut Encoding.encBits w).length + 1
+      from funext fun _ => hwlen]
+    exact (Internal.NativeCompiler.const (Encoding.encProd encUnary Encoding.encBits)
+      (Encryption.encChoiceOut Encoding.encBits) w).computableInTimeAndSpace.computesInTimeOn
+  refine ⟨hkeys, ?_, by decide, by decide, hpureComp,
+    Encryption.advantage_gameOn_parityMask_eq_zero_of_steps_le
+      (fun _ w₀ w₁ => w₀.length == w₁.length) pureAdv 3 hpureComp (fun _ _ => by decide)⟩
+  exact Encryption.parityMask_correct 3 _ hkeys true [true] (by
+    simp [Encryption.parityMaskEncrypt, BitString.wordParity])
+
+/-- Asymptotic `not_wordINDCPAOracleOn_of_deterministic` witness for an arbitrary unconstrained
+tag function `f : ℕ → List Bool → Bool` (`encrypt n pk msg := pure (msg ++ [f n pk])`):
+neither `IsPPTOn encrypt` nor `PKE.Correct` is required (so the refutation holds even when `f`
+is noncomputable). -/
+example (f : ℕ → List Bool → Bool) :
+    let encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool) :=
+      fun n pk msg => pure (msg ++ [f n pk])
+    let valid : ℕ → List Bool → List Bool → List Bool → Bool :=
+      fun _ _ w₀ w₁ => w₀.length == w₁.length
+    ¬ Encryption.WordINDCPAOracleOn valid Encryption.parityMaskKeyGen encrypt := by
+  intro encrypt valid
+  refine Encryption.not_wordINDCPAOracleOn_of_deterministic valid Encryption.parityMaskKeyGen
+    encrypt 0 (ComputableInPolyTime.const [false]) (ComputableInPolyTime.const [true])
+    (fun _ _ _ _ => rfl)
+    (fun n _ keys _ => ⟨[false, f n keys.1], by simp [encrypt]⟩)
+    (fun n _ keys _ c₁ hc₁ hc₀ => by
+      simp only [encrypt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hc₁ hc₀
+      subst hc₁
+      simp at hc₀)
+
+end PublicKeyCPAConcreteTests

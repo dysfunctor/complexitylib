@@ -27,7 +27,7 @@ public section
 
 namespace Turing.MultiTapePTM.ConfigurationGraph
 
-open MultiTapeNTM.ConfigurationGraph MultiTapeTM ComputableInSpace Cslib.Turing
+open MultiTapeNTM.ConfigurationGraph MultiTapeTM ComputableInSpaceWithOutput Cslib.Turing
 
 variable {α : Type} {enc : α ↪ List Bool}
 
@@ -36,26 +36,26 @@ covers the four short arguments and the precision in bits, plus a logarithmic po
 read-only input. -/
 theorem saksZhouBaseCounts_inSpace {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM k Bool State) {S B d row col : α × List Bool → ℕ}
-    (hB : ComputableInSpace B (encProd enc encBits) encNat S)
-    (hd : ComputableInSpace d (encProd enc encBits) encNat S)
-    (hr : ComputableInSpace row (encProd enc encBits) encNat S)
-    (hc : ComputableInSpace col (encProd enc encBits) encNat S)
+    (hB : ComputableInSpaceWithOutput B (encProd enc encBits) encNat S)
+    (hd : ComputableInSpaceWithOutput d (encProd enc encBits) encNat S)
+    (hr : ComputableInSpaceWithOutput row (encProd enc encBits) encNat S)
+    (hc : ComputableInSpaceWithOutput col (encProd enc encBits) encNat S)
     (hprec : d ≼ S)
     (hlog : (fun p => Nat.log2 (encProd enc encBits p).length) ≼ S) :
-    ComputableInSpace (fun p =>
+    ComputableInSpaceWithOutput (fun p =>
       if hi : row p < vertexBound (k := k) (B p) then
         if hj : col p < vertexBound (k := k) (B p) then
           saksZhouBaseCounts M (d p) (B p) p.2 ⟨_, hi⟩ ⟨_, hj⟩
         else 0
       else 0) (encProd enc encBits) encNat S := by
   let e := encProd enc encBits
-  have hn : ComputableInSpace (fun p : α × List Bool => p.2.length) e encNat S :=
+  have hn : ComputableInSpaceWithOutput (fun p : α × List Bool => p.2.length) e encNat S :=
     ((computableInLogSpace_bitsLength.comp'
       (ComputableInLogSpace.snd enc encBits)).inSpace_of_length_log ⟨1, fun p => by
         simpa only [one_mul, encBits_apply] using
           length_encNat_le_log2 (length_le_encProd_right enc encBits p)⟩).weaken hlog
   have hi := queryIndex_budget (k := k) hB hr
-  have hread : ComputableInSpace (fun p : ℕ × (α × List Bool) => p.2.2[p.1]?)
+  have hread : ComputableInSpaceWithOutput (fun p : ℕ × (α × List Bool) => p.2.2[p.1]?)
       (encProd encNat e) (encSilentOption encBool)
       (fun p => (encNat p.1).length + Nat.log2 (e p.2).length) :=
     (inputBit encBits).comp_logSpace_context
@@ -77,9 +77,9 @@ theorem saksZhouBaseCounts_inSpace {k : ℕ} {State : Type} [Fintype State]
 from a stored query, the query and a logarithmic input-position counter cover all workspace. -/
 theorem saksZhouBaseCounts_inSpace_context {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM k Bool State) (c clk : ℕ) {row col : α → ℕ}
-    (hr : ComputableInSpace row enc encNat fun a => (enc a).length)
-    (hc : ComputableInSpace col enc encNat fun a => (enc a).length) :
-    ComputableInSpace (fun p : α × List Bool =>
+    (hr : ComputableInSpaceWithOutput row enc encNat fun a => (enc a).length)
+    (hc : ComputableInSpaceWithOutput col enc encNat fun a => (enc a).length) :
+    ComputableInSpaceWithOutput (fun p : α × List Bool =>
       let B := radix (radixExponent State c) p.2.length
       if hi : row p.1 < vertexBound (k := k) B then
         if hj : col p.1 < vertexBound (k := k) B then

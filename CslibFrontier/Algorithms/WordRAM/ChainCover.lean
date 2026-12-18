@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.Lean.MaxFlow.ChainCover
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.Finset
-import CslibFrontier.Computability.WordRAM.Allocation
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
@@ -299,9 +298,9 @@ private theorem exec_posetCoreCode {w : ℕ} (inst : PosetInstance) (hw : Fits w
     simpa only [PosetInstance.wordBound, Nat.mul_assoc] using hw
   have hfit_all : Fits w ((2 + inst.n * inst.n) + 7 * inst.n + 6 * inst.n +
       inst.n * inst.n + 8) := by fits
-  obtain ⟨y₁, he_setup, hb₁, hcsr₁⟩ :=
+  obtain ⟨y₁, he_setup, _, hb₁, hcsr₁⟩ :=
     exec_matrixSetupCode (w := w) (m := inst.n) (r := inst.n) true (fun _ => rfl) inst.lt
-      inst.encode inst.init_mem_n (fun h => by cases h)
+      inst.encode (inst.inputFits_encode hw) inst.init_mem_n (fun h => by cases h)
       (fun u v => inst.init_mem_entry u v) (by simp only [↓reduceIte]; fits)
   have hE_le : (posetSparse inst).numEdges ≤ inst.n * inst.n := inst.toDense.numEdges_toSparse_le
   have hnu_le : (posetSparse inst).maxMatchingCard ≤ inst.n := by

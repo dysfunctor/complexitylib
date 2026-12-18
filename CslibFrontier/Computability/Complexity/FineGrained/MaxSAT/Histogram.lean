@@ -162,13 +162,13 @@ theorem optimumFromCounts_polyTime :
 /-- The complete threshold list is computed at the same contraction rate. The number of queries
 and the materialized answer list contribute only polynomial factors. -/
 theorem exists_thresholdCounts_algorithm :
-    ∃ A d : ℕ, ComputableInO thresholdCounts encInstance (encList encNat)
+    ∃ A d : ℕ, ComputableInOWithOutput thresholdCounts encInstance (encList encNat)
       (fun F => 2 ^ (A * (workSize F + 1) / Nat.sqrt (Nat.log 2 (workSize F + 2))) *
         ((encInstance F).length + 1) ^ d)
       (fun F => ((encInstance F).length + 1) ^ d) := by
   obtain ⟨count, A, e, b, hcount, hc⟩ := exists_thresholdCounter
   rw [funext hcount] at hc
-  obtain ⟨d, hd⟩ := ComputableInO.polynomial_queries
+  obtain ⟨d, hd⟩ := ComputableInOWithOutput.polynomial_queries
     (queries := fun F : Instance => List.range (F.clauses.length + 2))
     (T := fun F => 2 ^ (A * (workSize F + 1) / Nat.sqrt (Nat.log 2 (workSize F + 2))))
     (e := e) (b := b)
@@ -179,7 +179,7 @@ theorem exists_thresholdCounts_algorithm :
 /-- A native algorithm returns all exact score counts, in increasing order from `0` through `m`,
 within the threshold counter's exponential rate and polynomial space. -/
 theorem exists_histogram_algorithm :
-    ∃ A d : ℕ, ComputableInO histogram encInstance (encList encNat)
+    ∃ A d : ℕ, ComputableInOWithOutput histogram encInstance (encList encNat)
       (fun F => 2 ^ (A * (workSize F + 1) / Nat.sqrt (Nat.log 2 (workSize F + 2))) *
         ((encInstance F).length + 1) ^ d)
       (fun F => ((encInstance F).length + 1) ^ d) := by
@@ -192,7 +192,7 @@ theorem exists_histogram_algorithm :
 /-- A native algorithm returns the exact MAX-SAT optimum at the contraction rate, with
 polynomial space. This is uniform in clause width and in the input's declared variable count. -/
 theorem exists_optimum_algorithm :
-    ∃ A d : ℕ, ComputableInO optimum encInstance encNat
+    ∃ A d : ℕ, ComputableInOWithOutput optimum encInstance encNat
       (fun F => 2 ^ (A * (workSize F + 1) / Nat.sqrt (Nat.log 2 (workSize F + 2))) *
         ((encInstance F).length + 1) ^ d)
       (fun F => ((encInstance F).length + 1) ^ d) := by
@@ -228,11 +228,11 @@ theorem sparse_workSize_le {k c : ℕ} (F : SparseInstance k c) :
 
 private theorem sparse_algorithm {β : Type} {enc : β ↪ List Bool} {f : Instance → β}
     {A d : ℕ} (k c : ℕ)
-    (hf : ComputableInO f encInstance enc
+    (hf : ComputableInOWithOutput f encInstance enc
       (fun F => 2 ^ (A * (workSize F + 1) / Nat.sqrt (Nat.log 2 (workSize F + 2))) *
         ((encInstance F).length + 1) ^ d)
       (fun F => ((encInstance F).length + 1) ^ d)) :
-    ComputableInO (fun F : SparseInstance k c => f F.val) (encSparseInstance k c) enc
+    ComputableInOWithOutput (fun F : SparseInstance k c => f F.val) (encSparseInstance k c) enc
       (fun F => 2 ^ (A * (8 * ((k + 1) * c) + 14) * (F.numVars + 1) /
         Nat.sqrt (Nat.log 2 (F.numVars + 2))) * ((encSparseInstance k c F).length + 1) ^ d)
       (fun F => ((encSparseInstance k c F).length + 1) ^ d) :=
@@ -245,7 +245,7 @@ private theorem sparse_algorithm {β : Type} {enc : β ↪ List Bool} {f : Insta
 polynomial space, for fixed width `k` and density `c`. Every one of the `2^n` canonical declared
 assignments is counted, including assignments to unused variables. -/
 theorem exists_sparse_histogram_algorithm (k c : ℕ) :
-    ∃ A d : ℕ, ComputableInO (fun F : SparseInstance k c => histogram F.val)
+    ∃ A d : ℕ, ComputableInOWithOutput (fun F : SparseInstance k c => histogram F.val)
       (encSparseInstance k c) (encList encNat)
       (fun F => 2 ^ (A * (F.numVars + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *
         ((encSparseInstance k c F).length + 1) ^ d)
@@ -256,7 +256,7 @@ theorem exists_sparse_histogram_algorithm (k c : ℕ) :
 /-- The exact ordinary clause-count optimum for sparse MAX-`k`-SAT has the same native rate and
 polynomial workspace. The input may contain duplicate and empty clauses. -/
 theorem exists_sparse_optimum_algorithm (k c : ℕ) :
-    ∃ A d : ℕ, ComputableInO (fun F : SparseInstance k c => optimum F.val)
+    ∃ A d : ℕ, ComputableInOWithOutput (fun F : SparseInstance k c => optimum F.val)
       (encSparseInstance k c) encNat
       (fun F => 2 ^ (A * (F.numVars + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *
         ((encSparseInstance k c F).length + 1) ^ d)

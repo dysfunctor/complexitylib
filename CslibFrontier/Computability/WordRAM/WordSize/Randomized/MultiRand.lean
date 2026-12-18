@@ -45,9 +45,9 @@ open scoped ENNReal
 
 /-! ## Section 1: Layout parameters, decoders, and compilers -/
 
-/-- Capacity multiplier `2 * C + a + 1` passed to `compileCodeWithRand` and `compileRCodeWithRand`
-so `oversampleCode (3 * C) a` and its full-width input/output copy windows fit in the multi-limb
-scratch bank. -/
+/-- Capacity multiplier `2 * C + a + 1` passed to `compileCodeWithRand` (and address-space
+`compileMultiWithRand`) so `oversampleCode (3 * C) a` and its full-width input/output copy windows
+fit in the multi-limb scratch bank. -/
 abbrev oversampleCap (C a : ℕ) : ℕ := 2 * C + a + 1
 
 /-- Physical register count of `compileCodeRand isExact C a`. -/

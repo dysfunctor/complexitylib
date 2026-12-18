@@ -25,7 +25,8 @@ Here `n` is the input length of a prospective reduction, not the number of input
 checker circuit. All divisions in the theorem are natural-number divisions. The existing
 shifted-scale comparison permits a checker smaller than `n`: we take `A = 22 * A₀`, with
 `A₀` from `exists_circuitSatCounter`. This fixed loss is independent of `D`; it avoids needing
-to construct a padded circuit merely to apply a numerical inequality. `ComputableInO` retains
+to construct a padded circuit merely to apply a numerical inequality. `ComputableInOWithOutput`
+retains
 its fixed multiplicative machine constant, so `T` below is a certified asymptotic time bound,
 not an exact number of transitions.
 
@@ -122,7 +123,7 @@ theorem exists_circuitSatCounter_sizeBudget {σ : Signature} [Finite σ.Op]
     (encOp : σ.Op ↪ List Bool) (I : Interpretation σ Bool) :
     ∃ (count T S : (Σ k, Circuit σ k 1) → ℕ) (A e b : ℕ),
       (∀ c, count c = c.2.satCount I) ∧
-      ComputableInO count (Circuit.encCircuit encOp 1) encNat T S ∧
+      ComputableInOWithOutput count (Circuit.encCircuit encOp 1) encNat T S ∧
       (∀ c, S c = ((Circuit.encCircuit encOp 1 c).length + 1) ^ b) ∧
       ∀ D n : ℕ, 1 ≤ n → 8 * A * (D + 1) ≤ Nat.sqrt (Nat.log 2 (n + 2)) →
         ∀ c : Σ k, Circuit σ k 1,

@@ -17,7 +17,6 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Linarith
 
 /-!
 # Internal affine decomposition of `{⊕, ∧, 1}`-programs

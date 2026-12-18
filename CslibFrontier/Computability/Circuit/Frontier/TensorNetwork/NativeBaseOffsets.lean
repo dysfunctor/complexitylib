@@ -24,6 +24,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ForbiddenRows.NativeOffsets
 
+open BitString (zmodEquivFin)
 open WordRAM
 
 private abbrev inputs : Fin 16 → Fin 23 := Fin.castAdd 7
@@ -74,10 +75,10 @@ private theorem visit_exec (space : NativeEntry.Space T n j r w)
     (room : Fits w (base + length (2 ^ j))) (x : Data 23) (cfg : Config T n j base x)
     (v : Fin n) (idx : x.regs cursor = v.val) (graph : Graph A T x.mem)
     (earlier : ∀ u : Fin n, u < v → x.mem (T.offsets + u.val) =
-      (tagNumbers _ (step.geometry.offset u)).val) :
+      (zmodEquivFin _ (step.geometry.offset u)).val) :
     ∃ y, ExecWithin w (visit j) x y (visitTime j) ∧ Config T n j base y ∧
       y.regs cursor = v.val + 1 ∧
-      y.mem (T.offsets + v.val) = (tagNumbers _ (step.geometry.offset v)).val ∧
+      y.mem (T.offsets + v.val) = (zmodEquivFin _ (step.geometry.offset v)).val ∧
       ∀ z, z ≠ T.offsets + v.val → (z < base ∨ base + length (2 ^ j) ≤ z) →
         y.mem z = x.mem z := by
   let len := length (2 ^ j)
@@ -87,7 +88,7 @@ private theorem visit_exec (space : NativeEntry.Space T n j r w)
     ⟨idx, arg 1, arg 2, arg 3, arg 4, arg 5, arg 6, arg 7⟩
   obtain ⟨a, rows, ⟨stored, outside⟩, _⟩ := ExecWithin.rename_post inputs_inj
     (NativeRow.fill_exec space parent v (x.comap inputs) ready (arg 13) room graph
-      (fun u hu => (earlier u hu) ▸ (tagNumbers _ (step.geometry.offset u)).isLt) len le_rfl)
+      (fun u hu => (earlier u hu) ▸ (zmodEquivFin _ (step.geometry.offset u)).isLt) len le_rfl)
   have kept (i : Fin 16) (h : i.val < 8 ∨ 13 ≤ i.val) : a.regs (inputs i) = x.regs (inputs i) :=
     rows.regs_eq (Code.preserves_rename inputs_inj (NativeRow.preserves j len i h))
   let b := a.set searchBase (a.regs scratch)
@@ -116,9 +117,9 @@ private theorem visit_exec (space : NativeEntry.Space T n j r w)
   have cv : c.regs cursor = v.val := (restored 0 (.inl (by decide))).trans idx
   have off : c.regs offsetReg = T.offsets := (restored 5 (.inl (by decide))).trans (arg 5)
   have inc : c.regs one = 1 := (restored 15 (.inr (by decide))).trans (arg 15)
-  have word : c.regs value = (tagNumbers _ (step.geometry.offset v)).val := result
+  have word : c.regs value = (zmodEquivFin _ (step.geometry.offset v)).val := result
   let dest := T.offsets + v.val
-  let y := ((c.set addr dest).write dest (tagNumbers _ (step.geometry.offset v)).val).set cursor
+  let y := ((c.set addr dest).write dest (zmodEquivFin _ (step.geometry.offset v)).val).set cursor
     (v.val + 1)
   have af := space.offsets.of_le (Nat.add_le_add_left v.isLt.le _)
   have vf := space.offsets.of_le (show v.val + 1 ≤ T.offsets + n by have := v.isLt; omega)
@@ -158,7 +159,7 @@ offsets used by this summand. Its clock is linear in the base count at a fixed d
 theorem exec (space : NativeEntry.Space T n j r w) (layout : Layout T n j base)
     (room : Fits w (base + length (2 ^ j))) (mem : ℕ → ℕ) (graph : Graph A T mem) :
     ∃ y, ExecWithin w (code j) (initial T n j base mem) y (n * (visitTime j + 2) + 2) ∧
-      (∀ v : Fin n, y.mem (T.offsets + v.val) = (tagNumbers _ (step.geometry.offset v)).val) ∧
+      (∀ v : Fin n, y.mem (T.offsets + v.val) = (zmodEquivFin _ (step.geometry.offset v)).val) ∧
       ∀ z, (z < T.offsets ∨ T.offsets + n ≤ z) → (z < base ∨ base + length (2 ^ j) ≤ z) →
         y.mem z = mem z := by
   have lo := layout.offsets
@@ -167,7 +168,7 @@ theorem exec (space : NativeEntry.Space T n j r w) (layout : Layout T n j base)
     layout.inverse.trans bound, layout.shifts.trans bound, lo⟩
   let inv (k : ℕ) (x : Data 23) := Config T n j base x ∧ Graph A T x.mem ∧
     (∀ u : Fin n, u.val < k →
-      x.mem (T.offsets + u.val) = (tagNumbers _ (step.geometry.offset u)).val) ∧
+      x.mem (T.offsets + u.val) = (zmodEquivFin _ (step.geometry.offset u)).val) ∧
     ∀ z, (z < T.offsets ∨ T.offsets + n ≤ z) → (z < base ∨ base + length (2 ^ j) ≤ z) →
       x.mem z = mem z
   have start : inv 0 (initial T n j base mem) :=

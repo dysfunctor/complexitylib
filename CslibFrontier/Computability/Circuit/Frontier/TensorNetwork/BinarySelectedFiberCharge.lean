@@ -43,13 +43,13 @@ inductive SelectedShrinks (S : ShrinkGrid K) (port suffix : ℕ) :
       {N : A.Network K} {M : C.Network K}
       {words : PayloadTape (guessRows port suffix (j :: js) n)}
       (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ js.headD port)
-        (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+        (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
       (order : term.order = relativeBundleOrder step.geometry)
       (layout : step.layout = cheaperLayout term.width)
       (grid : S.SelectedGridTerm (step.inputNetwork N) term)
       (stored : ∀ (i : Fin (bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j)))) e,
         ((grid.choice (step.motifAt i)).val e).val =
-          words (Fin.castAdd (guessRows port suffix js _) i) (NativeAdmission.supplyOrder.symm e))
+          words (Fin.castAdd (guessRows port suffix js _) i) (supplyOrder.symm e))
       (later : SelectedShrinks S port suffix rest (step.outputNumbering.network term.network) M
         (words ∘ Fin.natAdd (bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j))))) :
       SelectedShrinks S port suffix (.cons step rest) N M words

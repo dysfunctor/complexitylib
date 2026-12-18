@@ -77,14 +77,23 @@ signcryption and unsigncryption oracles), and ROM EUF-CMA unforgeability are lef
   `Cslib.Crypto.Signcryption.SigncryptROMOneTimeINDCPA`: outsider one-time ROM IND-CPA experiment
   (single challenge ciphertext, no signcryption/unsigncryption oracle) and asymptotic
   indistinguishability definition.
-* `Cslib.Crypto.Signcryption.signcryptToCDHAdversary`: explicit PPT CDH reduction for both `SDSS1`
-  and `SDSS2`.
+* `Cslib.Crypto.Signcryption.signcryptChooseInputLen`,
+  `Cslib.Crypto.Signcryption.signcryptGuessInputLen`: explicit stage-1/stage-2 input-length
+  envelopes for `WordSigncryptAdversary`.
+* `Cslib.Crypto.Signcryption.signcryptToWordCDHAdversary`,
+  `Cslib.Crypto.Signcryption.signcryptToCDHAdversary`: explicit word-level and typed PPT CDH
+  reductions for both `SDSS1` and `SDSS2`.
 
 ## Main results
 
-* `Cslib.Crypto.Signcryption.isPPT_signcryptToCDHAdversary`: uniform strict-PPT certificate for
-  `signcryptToCDHAdversary`.
-* `Cslib.Crypto.Signcryption.advantage_signcryptROMGame_le`: concrete finite-`n` advantage bound.
+* `Cslib.Crypto.Signcryption.isPPT_signcryptToWordCDHAdversary`,
+  `Cslib.Crypto.Signcryption.isPPT_signcryptToCDHAdversary`: uniform strict-PPT certificates for
+  `signcryptToWordCDHAdversary` and `signcryptToCDHAdversary`.
+* `Cslib.Crypto.Signcryption.advantage_signcryptROMGame_cdhWord_le`,
+  `Cslib.Crypto.Signcryption.advantage_signcryptROMGame_le`: concrete finite-`n` word-CDH and
+  typed-CDH advantage bounds.
+* `Cslib.Crypto.Signcryption.exists_signcryptQueryBounds_of_isPPT`: stage query envelope
+  certificate for uniform strict-PPT `WordSigncryptAdversary` instances.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.CDH.signcryptROMOneTimeINDCPA`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.signcryptROMOneTimeINDCPA`: outsider one-time
   ROM IND-CPA security of `SDSS1` and `SDSS2` under `CDH` and `DDH` over a
@@ -279,7 +288,7 @@ private noncomputable def signcryptTwoStageSim (F : PrimeOrderGroupFamily) (v : 
 
 /-- Explicit word-level CDH adversary reducing from outsider one-time ROM IND-CPA of Zheng
 signcryption (`SDSS1` or `SDSS2`) over a `DecodablePrimeOrderGroupFamily`. -/
-private noncomputable def signcryptToWordCDHAdversary (F : DecodablePrimeOrderGroupFamily)
+noncomputable def signcryptToWordCDHAdversary (F : DecodablePrimeOrderGroupFamily)
     (v : Variant) (msgLen : ℕ → ℕ) (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily)
     (n : ℕ) : F.Desc × List Bool × List Bool → ProbComp (List Bool)
   | (d, uWord, yBWord) => do
@@ -565,7 +574,7 @@ private theorem isPPTOn_signcryptTwoStageSim (F : PrimeOrderGroupFamily) (v : Va
 
 /-- `signcryptToWordCDHAdversary` is a uniform strict-PPT word-level CDH adversary whenever
 `msgLen` is computable in unary polynomial time and `A` is uniform strict oracle PPT. -/
-private theorem isPPT_signcryptToWordCDHAdversary (F : DecodablePrimeOrderGroupFamily) (v : Variant)
+theorem isPPT_signcryptToWordCDHAdversary (F : DecodablePrimeOrderGroupFamily) (v : Variant)
     {msgLen : ℕ → ℕ} (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
     {A : WordSigncryptAdversary F.toPrimeOrderGroupFamily} (hA : A.IsPPT) :
     IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits
@@ -2324,13 +2333,12 @@ private theorem advantage_signcryptROMGameD_le (F : DecodablePrimeOrderGroupFami
       simp only [div_eq_mul_inv]
       ring
 
-/-- **Step toward signcryption confidentiality (`#5293`, concrete outsider one-time ROM IND-CPA
-bound):** for Zheng signcryption (`SDSS1` and `SDSS2`), the distinguishing advantage against
-`signcryptROMGame` (single-challenge outsider setting with no signcryption or unsigncryption oracle
-exposed) is bounded by `2 * (Q₁ + Q₂)` times the CDH success probability of
-`signcryptToCDHAdversary`, plus statistical distance terms in `2 ^ (-n)` and the expected inverse
-group order `∑' d, setup n d * (F.order d)⁻¹`. -/
-theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : Variant)
+/-- **Step toward signcryption confidentiality (`#5293`, concrete word-level CDH outsider
+one-time ROM IND-CPA bound):** for Zheng signcryption (`SDSS1` and `SDSS2`), the distinguishing
+advantage against `signcryptROMGame` is bounded by `2 * (Q₁ + Q₂)` times the word-level CDH success
+probability of `signcryptToWordCDHAdversary`, plus statistical distance terms in `2 ^ (-n)` and the
+expected inverse group order `∑' d, setup n d * (F.order d)⁻¹`. -/
+theorem advantage_signcryptROMGame_cdhWord_le (F : DecodablePrimeOrderGroupFamily) (v : Variant)
     (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
     (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily) (n : ℕ) (Q₁ Q₂ : ℕ)
     (hQ₁ : ∀ d ∈ (setup n).support, ∀ yA yB : F.Carrier d,
@@ -2348,8 +2356,8 @@ theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : 
     ((signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A false n).advantage
       (signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A true n) : ℝ≥0∞) ≤
       (2 * (Q₁ + Q₂ : ℕ) : ℝ≥0∞) *
-        (F.toPrimeOrderGroupFamily.cdhGame setup
-          (signcryptToCDHAdversary F v msgLen A) n).succProbability +
+        F.toPrimeOrderGroupFamily.cdhWordGame setup
+          (signcryptToWordCDHAdversary F v msgLen A) n true +
         ((4 * (Q₁ + Q₂) + 10 : ℕ) : ℝ≥0∞) / 2 ^ n +
         (10 : ℝ≥0∞) * ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ := by
   have hsetup0 : signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A false n =
@@ -2382,6 +2390,39 @@ theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : 
           (signcryptToWordCDHAdversary F v msgLen A) n true := by
     simp only [PrimeOrderGroupFamily.cdhWordGame, Game.withSetup, PMF.pure_bind, PMF.bind_apply]
   rw [htsum] at hbnd
+  refine hbnd.trans_eq ?_
+  rw [div_eq_mul_inv]
+  push_cast
+  ring
+
+/-- **Step toward signcryption confidentiality (`#5293`, concrete outsider one-time ROM IND-CPA
+bound):** for Zheng signcryption (`SDSS1` and `SDSS2`), the distinguishing advantage against
+`signcryptROMGame` (single-challenge outsider setting with no signcryption or unsigncryption oracle
+exposed) is bounded by `2 * (Q₁ + Q₂)` times the CDH success probability of
+`signcryptToCDHAdversary`, plus statistical distance terms in `2 ^ (-n)` and the expected inverse
+group order `∑' d, setup n d * (F.order d)⁻¹`. -/
+theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : Variant)
+    (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
+    (A : WordSigncryptAdversary F.toPrimeOrderGroupFamily) (n : ℕ) (Q₁ Q₂ : ℕ)
+    (hQ₁ : ∀ d ∈ (setup n).support, ∀ yA yB : F.Carrier d,
+      (A.choose n ⟨d, F.encode d yA, F.encode d yB⟩).IsQueryBounded Q₁)
+    (hQ₂ : ∀ d ∈ (setup n).support, ∀ (yA yB : F.Carrier d) (sStar rStar : ℕ)
+      (ctStar : List Bool)
+      (oracle : SigncryptOp × List Bool →
+        StateT (RandomOracle.Cache fun _ : SigncryptOp × List Bool => List Bool) PMF (List Bool))
+      choice cache₁,
+      sStar < F.order d → rStar < F.order d → ctStar.length = msgLen n →
+      (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
+        (A.choose n ⟨d, F.encode d yA, F.encode d yB⟩) (fun _ => none)).support →
+      (A.guess ⟨n, ⟨d, F.encode d yA, F.encode d yB⟩,
+        ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded Q₂) :
+    ((signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A false n).advantage
+      (signcryptROMGame F.toPrimeOrderGroupFamily v setup msgLen A true n) : ℝ≥0∞) ≤
+      (2 * (Q₁ + Q₂ : ℕ) : ℝ≥0∞) *
+        (F.toPrimeOrderGroupFamily.cdhGame setup
+          (signcryptToCDHAdversary F v msgLen A) n).succProbability +
+        ((4 * (Q₁ + Q₂) + 10 : ℕ) : ℝ≥0∞) / 2 ^ n +
+        (10 : ℝ≥0∞) * ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ := by
   have hcdh := DecodablePrimeOrderGroupFamily.succProbability_cdhWordGame_le_cdhGame F setup
     (signcryptToWordCDHAdversary F v msgLen A) n
   have hword_le : F.toPrimeOrderGroupFamily.cdhWordGame setup
@@ -2390,107 +2431,173 @@ theorem advantage_signcryptROMGame_le (F : DecodablePrimeOrderGroupFamily) (v : 
         (signcryptToCDHAdversary F v msgLen A) n).succProbability := by
     rw [← Game.coe_succProbability_ennreal]
     exact ENNReal.coe_le_coe.mpr hcdh
-  calc _ ≤ _ := hbnd
-    _ = (2 * (Q₁ + Q₂ : ℕ) : ℝ≥0∞) * F.toPrimeOrderGroupFamily.cdhWordGame setup
-          (signcryptToWordCDHAdversary F v msgLen A) n true +
-          ((4 * (Q₁ + Q₂) + 10 : ℕ) : ℝ≥0∞) / 2 ^ n +
-          (10 : ℝ≥0∞) * ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ := by
-        rw [div_eq_mul_inv]
-        push_cast
-        ring
-    _ ≤ _ := by gcongr
+  exact (advantage_signcryptROMGame_cdhWord_le F v setup msgLen A n Q₁ Q₂ hQ₁ hQ₂).trans
+    (by gcongr)
 
 /-! ### 4. Asymptotic one-time ROM IND-CPA security under CDH and DDH -/
 
+/-- Explicit encoded input-length envelope for stage 1 (`A.choose`) of a `WordSigncryptAdversary`
+given `(secParam, groupDescLen, groupElemLen)`. -/
+@[expose] def signcryptChooseInputLen (n descLen elemLen : ℕ) : ℕ :=
+  2 * n + 1 + (2 * descLen + 1 + (2 * elemLen + 1 + elemLen))
+
+/-- Explicit encoded input-length envelope for stage 2 (`A.guess`) of a `WordSigncryptAdversary`
+given `(secParam, groupDescLen, groupElemLen, orderLen, msgLen, stateLen)`. -/
+@[expose] def signcryptGuessInputLen (n descLen elemLen ordLen msgLen stLen : ℕ) : ℕ :=
+  let ctLen := 2 * msgLen + 1 + (2 * ordLen + 1 + ordLen)
+  2 * n + 1 + (2 * (2 * descLen + 1 + (2 * elemLen + 1 + elemLen)) + 1 + (2 * ctLen + 1 + stLen))
+
+/-- Bound the encoded length of stage-1 (`A.choose`) inputs `(n, ⟨d, yA, yB⟩)` by
+`signcryptChooseInputLen`. -/
+theorem length_encChooseInput_le {F : PrimeOrderGroupFamily} {n descLen elemLen : ℕ}
+    {d : F.Desc} {yA yB : F.Carrier d}
+    (hbD : (F.encDesc d).length ≤ descLen)
+    (hbA : (F.encode d yA).length ≤ elemLen)
+    (hbB : (F.encode d yB).length ≤ elemLen) :
+    ((encProd encUnary (encSigncryptPublicKeys F))
+      (n, ⟨d, F.encode d yA, F.encode d yB⟩)).length ≤
+      signcryptChooseInputLen n descLen elemLen := by
+  enc_len [encSigncryptPublicKeys_apply, signcryptChooseInputLen]
+
+/-- Bound the encoded length of stage-2 (`A.guess`) inputs `⟨n, pks, ⟨ct*, r*, s*⟩, st⟩` by
+`signcryptGuessInputLen`. -/
+theorem length_encGuessInput_le {F : PrimeOrderGroupFamily}
+    {n descLen elemLen ordLen mLen stLen : ℕ} {d : F.Desc} {yA yB : F.Carrier d}
+    {rStar sStar : ℕ} {ctStar st : List Bool}
+    (hbD : (F.encDesc d).length ≤ descLen)
+    (hbA : (F.encode d yA).length ≤ elemLen)
+    (hbB : (F.encode d yB).length ≤ elemLen)
+    (hbO : (encNat (F.order d)).length ≤ ordLen)
+    (hr : rStar ≤ F.order d) (hs : sStar ≤ F.order d)
+    (hct : ctStar.length ≤ mLen) (hst : st.length ≤ stLen) :
+    (encSigncryptGuessInput F ⟨n, ⟨d, F.encode d yA, F.encode d yB⟩,
+      ⟨ctStar, rStar, sStar⟩, st⟩).length ≤
+      signcryptGuessInputLen n descLen elemLen ordLen mLen stLen := by
+  have hbR := (length_encNat_mono hr).trans hbO
+  have hbS := (length_encNat_mono hs).trans hbO
+  enc_len [encSigncryptGuessInput_apply, encSigncryptPublicKeys_apply,
+    encSigncryptCiphertext_apply, signcryptGuessInputLen]
+
+/-- Bound `choice.state.length` by any upper bound on `(encSigncryptChoice choice).length`. -/
+theorem length_state_le_of_encSigncryptChoice_le {choice : SigncryptChoice} {n : ℕ}
+    (h : (encSigncryptChoice choice).length ≤ n) : choice.state.length ≤ n := by
+  have h' : (encBits choice.leftMessage).length * 2 + 1 +
+      ((encBits choice.rightMessage).length * 2 + 1 + (encBits choice.state).length) ≤ n := by
+    simpa [encSigncryptChoice_apply, Cslib.Encoding.length_encProd, Nat.mul_comm] using h
+  change _ + (_ + choice.state.length) ≤ n at h'
+  omega
+
 private theorem exists_signcryptChoose_input_bound (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) {B : ℕ → ℕ} (hBPoly : PolynomiallyBounded B)
-    (hB : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ B n) :
+    {B : ℕ → ℕ} (hBPoly : PolynomiallyBounded B) :
     ∃ E O L₁ : ℕ → ℕ,
       PolynomiallyBounded E ∧ PolynomiallyBounded O ∧ PolynomiallyBounded L₁ ∧
-      (∀ n, ∀ d ∈ (setup n).support, ∀ x : F.Carrier d, (F.encode d x).length ≤ E n) ∧
-      (∀ n, ∀ d ∈ (setup n).support, (encNat (F.order d)).length ≤ O n) ∧
-      (∀ n, ∀ d ∈ (setup n).support, ∀ yA yB : F.Carrier d,
+      (∀ n d, (F.encDesc d).length ≤ B n → ∀ x : F.Carrier d, (F.encode d x).length ≤ E n) ∧
+      (∀ n d, (F.encDesc d).length ≤ B n → (encNat (F.order d)).length ≤ O n) ∧
+      (∀ n d, (F.encDesc d).length ≤ B n → ∀ yA yB : F.Carrier d,
         ((encProd encUnary (encSigncryptPublicKeys F))
           (n, ⟨d, F.encode d yA, F.encode d yB⟩)).length ≤ L₁ n) := by
   obtain ⟨cE, kE, hE⟩ := F.exists_length_encode_le
   obtain ⟨cO, kO, hO⟩ := F.computableInPolyTime_order.polyBounded_length.exists_le
   let E : ℕ → ℕ := fun n => cE * (B n + 1) ^ kE
   let O : ℕ → ℕ := fun n => cO * (B n + 1) ^ kO
-  let L₁ : ℕ → ℕ := fun n => 2 * n + 1 + (2 * B n + 1 + (2 * E n + 1 + E n))
+  let L₁ : ℕ → ℕ := fun n => signcryptChooseInputLen n (B n) (E n)
   have hEPoly : PolynomiallyBounded E := by fun_prop
   have hOPoly : PolynomiallyBounded O := by fun_prop
-  have hL₁Poly : PolynomiallyBounded L₁ := by fun_prop
-  have hEBnd : ∀ n, ∀ d ∈ (setup n).support, ∀ x : F.Carrier d, (F.encode d x).length ≤ E n :=
+  have hL₁Poly : PolynomiallyBounded L₁ := by
+    dsimp only [L₁, signcryptChooseInputLen]
+    fun_prop
+  have hEBnd : ∀ n d, (F.encDesc d).length ≤ B n → ∀ x : F.Carrier d,
+      (F.encode d x).length ≤ E n :=
     fun n d hd x => (hE d x).trans (Nat.mul_le_mul_left cE
-      (Nat.pow_le_pow_left (Nat.add_le_add_right (hB n d hd) 1) kE))
-  have hOBnd : ∀ n, ∀ d ∈ (setup n).support, (encNat (F.order d)).length ≤ O n :=
+      (Nat.pow_le_pow_left (Nat.add_le_add_right hd 1) kE))
+  have hOBnd : ∀ n d, (F.encDesc d).length ≤ B n → (encNat (F.order d)).length ≤ O n :=
     fun n d hd => (hO d).trans (Nat.mul_le_mul_left cO
-      (Nat.pow_le_pow_left (Nat.add_le_add_right (hB n d hd) 1) kO))
-  refine ⟨E, O, L₁, hEPoly, hOPoly, hL₁Poly, hEBnd, hOBnd, ?_⟩
-  intro n d hd yA yB
-  have hbD := hB n d hd
-  have hbA := hEBnd n d hd yA
-  have hbB := hEBnd n d hd yB
-  enc_len [encSigncryptPublicKeys_apply, L₁]
+      (Nat.pow_le_pow_left (Nat.add_le_add_right hd 1) kO))
+  exact ⟨E, O, L₁, hEPoly, hOPoly, hL₁Poly, hEBnd, hOBnd, fun n d hd yA yB =>
+    length_encChooseInput_le hd (hEBnd n d hd yA) (hEBnd n d hd yB)⟩
 
 private theorem exists_signcryptGuess_input_bound (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) {msgLen : ℕ → ℕ}
-    (hmsgLen : ComputableInPolyTime msgLen encUnary encUnary)
+    {msgLen : ℕ → ℕ} (hmsgLen : PolynomiallyBounded msgLen)
     (A : WordSigncryptAdversary F)
     (hA1 : IsOraclePPTOn (encProd encUnary (encSigncryptPublicKeys F)) encSigncryptChoice
       (fun x => A.choose x.1 x.2))
     {B E O L₁ : ℕ → ℕ} (hBPoly : PolynomiallyBounded B) (hEPoly : PolynomiallyBounded E)
     (hOPoly : PolynomiallyBounded O) (hL₁Poly : PolynomiallyBounded L₁)
-    (hB : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ B n)
-    (hE : ∀ n, ∀ d ∈ (setup n).support, ∀ x : F.Carrier d, (F.encode d x).length ≤ E n)
-    (hO : ∀ n, ∀ d ∈ (setup n).support, (encNat (F.order d)).length ≤ O n)
-    (hL₁ : ∀ n, ∀ d ∈ (setup n).support, ∀ yA yB : F.Carrier d,
+    (hE : ∀ n d, (F.encDesc d).length ≤ B n → ∀ x : F.Carrier d, (F.encode d x).length ≤ E n)
+    (hO : ∀ n d, (F.encDesc d).length ≤ B n → (encNat (F.order d)).length ≤ O n)
+    (hL₁ : ∀ n d, (F.encDesc d).length ≤ B n → ∀ yA yB : F.Carrier d,
       ((encProd encUnary (encSigncryptPublicKeys F))
         (n, ⟨d, F.encode d yA, F.encode d yB⟩)).length ≤ L₁ n) :
     ∃ L₂ : ℕ → ℕ, PolynomiallyBounded L₂ ∧
-      ∀ n, ∀ d ∈ (setup n).support, ∀ (yA yB : F.Carrier d) (sStar rStar : ℕ)
+      ∀ n d, (F.encDesc d).length ≤ B n → ∀ (yA yB : F.Carrier d) (sStar rStar : ℕ)
         (ctStar : List Bool)
         (oracle : SigncryptOp × List Bool →
           StateT (RandomOracle.Cache fun _ : SigncryptOp × List Bool => List Bool) PMF (List Bool))
         choice cache₁,
-        sStar < F.order d → rStar < F.order d → ctStar.length = msgLen n →
+        sStar ≤ F.order d → rStar ≤ F.order d → ctStar.length = msgLen n →
         (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
           (A.choose n ⟨d, F.encode d yA, F.encode d yB⟩) (fun _ => none)).support →
         (encSigncryptGuessInput F ⟨n, ⟨d, F.encode d yA, F.encode d yB⟩,
           ⟨ctStar, rStar, sStar⟩, choice.state⟩).length ≤ L₂ n := by
-  obtain ⟨cM, kM, hM⟩ := hmsgLen.polyBounded_length.exists_le
+  obtain ⟨cM, kM, hM⟩ := Cslib.polynomiallyBounded_iff_le.mp hmsgLen
   obtain ⟨cS, kS, hS⟩ := hA1.length_le
   let M_len : ℕ → ℕ := fun n => cM * (n + 1) ^ kM
   let S_len : ℕ → ℕ := fun n => cS * (L₁ n + 1) ^ kS
-  let Ct_len : ℕ → ℕ := fun n => 2 * M_len n + 1 + (2 * O n + 1 + O n)
-  let L₂ : ℕ → ℕ := fun n =>
-    2 * n + 1 + (2 * (2 * B n + 1 + (2 * E n + 1 + E n)) + 1 + (2 * Ct_len n + 1 + S_len n))
+  let L₂ : ℕ → ℕ := fun n => signcryptGuessInputLen n (B n) (E n) (O n) (M_len n) (S_len n)
   have hMPoly : PolynomiallyBounded M_len := by fun_prop
   have hSPoly : PolynomiallyBounded S_len := by fun_prop
-  have hCtPoly : PolynomiallyBounded Ct_len := by fun_prop
-  have hL₂Poly : PolynomiallyBounded L₂ := by fun_prop
-  refine ⟨L₂, hL₂Poly, ?_⟩
-  intro n d hd yA yB sStar rStar ctStar oracle choice cache₁ hs hr hct hsup
-  have hmsg : msgLen n ≤ M_len n := by
-    simpa [_root_.Turing.MultiTapeTM.encUnary_apply, List.length_replicate, M_len] using hM n
+  have hL₂Poly : PolynomiallyBounded L₂ := by
+    dsimp only [L₂, signcryptGuessInputLen]
+    fun_prop
+  refine ⟨L₂, hL₂Poly, fun n d hd yA yB sStar rStar ctStar oracle choice cache₁ hs hr hct hsup =>
+    ?_⟩
+  have hmsg : msgLen n ≤ M_len n := hM n
   have hch := hS (n, ⟨d, F.encode d yA, F.encode d yB⟩) _ oracle (fun _ => none) cache₁ choice hsup
   have hch' : (encSigncryptChoice choice).length ≤ S_len n :=
     hch.trans (Nat.mul_le_mul_left cS
       (Nat.pow_le_pow_left (Nat.add_le_add_right (hL₁ n d hd yA yB) 1) kS))
-  have hstate : choice.state.length ≤ S_len n := by
-    have hch'' : (encBits choice.leftMessage).length * 2 + 1 +
-        ((encBits choice.rightMessage).length * 2 + 1 +
-          (encBits choice.state).length) ≤ S_len n := by
-      simpa [encSigncryptChoice_apply, Cslib.Encoding.length_encProd, Nat.mul_comm] using hch'
-    change _ + (_ + choice.state.length) ≤ S_len n at hch''
-    omega
-  have hbD := hB n d hd
-  have hbA := hE n d hd yA
-  have hbB := hE n d hd yB
-  have hbR := (length_encNat_mono hr.le).trans (hO n d hd)
-  have hbS := (length_encNat_mono hs.le).trans (hO n d hd)
-  enc_len [encSigncryptGuessInput_apply, encSigncryptPublicKeys_apply,
-    encSigncryptCiphertext_apply, L₂, Ct_len]
+  have hstate : choice.state.length ≤ S_len n := length_state_le_of_encSigncryptChoice_le hch'
+  exact length_encGuessInput_le hd (hE n d hd yA) (hE n d hd yB) (hO n d hd) hr hs
+    (hct.le.trans hmsg) hstate
+
+/-- Extract polynomial stage-1 and stage-2 random-oracle query envelopes `(Q₁, Q₂)` for any
+uniform strict oracle-PPT adversary `A` whenever `msgLen` is polynomially bounded and group
+descriptions have length at most `B n`. -/
+theorem exists_signcryptQueryBounds_of_isPPT (F : PrimeOrderGroupFamily)
+    {msgLen : ℕ → ℕ} (hmsgLen : PolynomiallyBounded msgLen)
+    {B : ℕ → ℕ} (hBPoly : PolynomiallyBounded B)
+    {A : WordSigncryptAdversary F} (hA : A.IsPPT) :
+    ∃ Q₁ Q₂ : ℕ → ℕ, PolynomiallyBounded Q₁ ∧ PolynomiallyBounded Q₂ ∧
+      (∀ n d, (F.encDesc d).length ≤ B n → ∀ yA yB : F.Carrier d,
+        (A.choose n ⟨d, F.encode d yA, F.encode d yB⟩).IsQueryBounded (Q₁ n)) ∧
+      (∀ n d, (F.encDesc d).length ≤ B n → ∀ (yA yB : F.Carrier d) (sStar rStar : ℕ)
+        (ctStar : List Bool)
+        (oracle : SigncryptOp × List Bool →
+          StateT (RandomOracle.Cache fun _ : SigncryptOp × List Bool => List Bool) PMF (List Bool))
+        choice cache₁,
+        sStar ≤ F.order d → rStar ≤ F.order d → ctStar.length = msgLen n →
+        (choice, cache₁) ∈ (ProbOracleComp.runWith oracle
+          (A.choose n ⟨d, F.encode d yA, F.encode d yB⟩) (fun _ => none)).support →
+        (A.guess ⟨n, ⟨d, F.encode d yA, F.encode d yB⟩,
+          ⟨ctStar, rStar, sStar⟩, choice.state⟩).IsQueryBounded (Q₂ n)) := by
+  obtain ⟨E, O, L₁, hEPoly, hOPoly, hL₁Poly, hE, hO, hL₁⟩ :=
+    exists_signcryptChoose_input_bound F hBPoly
+  obtain ⟨L₂, hL₂Poly, hL₂⟩ := exists_signcryptGuess_input_bound F
+    hmsgLen A hA.1 hBPoly hEPoly hOPoly hL₁Poly hE hO hL₁
+  obtain ⟨c₁, d₁, hq₁⟩ := hA.1.query_bounds
+  obtain ⟨c₂, d₂, hq₂⟩ := hA.2.query_bounds
+  let Q₁ : ℕ → ℕ := fun n => c₁ * (L₁ n + 1) ^ d₁
+  let Q₂ : ℕ → ℕ := fun n => c₂ * (L₂ n + 1) ^ d₂
+  have hQ₁Poly : PolynomiallyBounded Q₁ := by fun_prop
+  have hQ₂Poly : PolynomiallyBounded Q₂ := by fun_prop
+  refine ⟨Q₁, Q₂, hQ₁Poly, hQ₂Poly, fun n d hd yA yB => ?_,
+    fun n d hd yA yB sStar rStar ctStar oracle choice cache₁ hs hr hct hsup => ?_⟩
+  · exact (hq₁ _).1.mono (Nat.mul_le_mul_left c₁
+      (Nat.pow_le_pow_left (Nat.add_le_add_right (hL₁ n d hd yA yB) 1) d₁))
+  · exact (hq₂ _).1.mono (Nat.mul_le_mul_left c₂
+      (Nat.pow_le_pow_left
+        (Nat.add_le_add_right (hL₂ n d hd yA yB sStar rStar ctStar oracle choice cache₁ hs hr hct
+          hsup) 1) d₂))
 
 private theorem signcryptROMOneTimeINDCPA_of_cdh_bound (F : DecodablePrimeOrderGroupFamily)
     (v : Variant) (setup : ℕ → PMF F.Desc) (msgLen : ℕ → ℕ)
@@ -2515,10 +2622,7 @@ private theorem signcryptROMOneTimeINDCPA_of_cdh_bound (F : DecodablePrimeOrderG
     intro n
     have hconc := advantage_signcryptROMGame_le F v setup msgLen A n (Q₁ n) (Q₂ n)
       (fun d hd => (hQ n d hd).choose_bound) (fun d hd => (hQ n d hd).guess_bound)
-    have hinvNe : ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-      ne_top_of_le_ne_top (by simp)
-        (tsum_le_tsum fun d => mul_le_of_le_one_right zero_le
-          (ENNReal.inv_le_one.mpr (by exact_mod_cast (F.prime_order d).one_le)))
+    have hinvNe := F.toPrimeOrderGroupFamily.expected_inv_order_ne_top (setup n)
     have h2Ne : ((2 : ℝ≥0) ^ n) ≠ 0 := pow_ne_zero _ two_ne_zero
     have hrhs : (rhs n : ℝ≥0∞) =
         (2 * (Q₁ n + Q₂ n : ℕ) : ℝ≥0∞) *
@@ -2554,28 +2658,14 @@ theorem DecodablePrimeOrderGroupFamily.CDH.signcryptROMOneTimeINDCPA
     (hB : ∀ n, ∀ d ∈ (setup n).support, (F.encDesc d).length ≤ B n) :
     SigncryptROMOneTimeINDCPA F.toPrimeOrderGroupFamily v setup msgLen := by
   intro A hA
-  obtain ⟨E, O, L₁, hEPoly, hOPoly, hL₁Poly, hE, hO, hL₁⟩ :=
-    exists_signcryptChoose_input_bound F.toPrimeOrderGroupFamily setup hBPoly hB
-  obtain ⟨L₂, hL₂Poly, hL₂⟩ := exists_signcryptGuess_input_bound F.toPrimeOrderGroupFamily setup
-    hmsgLen A hA.1 hBPoly hEPoly hOPoly hL₁Poly hB hE hO hL₁
-  obtain ⟨c₁, d₁, hq₁⟩ := hA.1.query_bounds
-  obtain ⟨c₂, d₂, hq₂⟩ := hA.2.query_bounds
-  let Q₁ : ℕ → ℕ := fun n => c₁ * (L₁ n + 1) ^ d₁
-  let Q₂ : ℕ → ℕ := fun n => c₂ * (L₂ n + 1) ^ d₂
-  have hQ₁Poly : PolynomiallyBounded Q₁ := by fun_prop
-  have hQ₂Poly : PolynomiallyBounded Q₂ := by fun_prop
+  obtain ⟨Q₁, Q₂, hQ₁Poly, hQ₂Poly, hq₁, hq₂⟩ := exists_signcryptQueryBounds_of_isPPT
+    F.toPrimeOrderGroupFamily hmsgLen.polynomiallyBounded hBPoly hA
   have hCDHAdv := hCDH (signcryptToCDHAdversary F v msgLen A)
     (isPPT_signcryptToCDHAdversary F v hmsgLen hA)
-  refine signcryptROMOneTimeINDCPA_of_cdh_bound F v setup msgLen A hCDHAdv Q₁ Q₂
-    hQ₁Poly hQ₂Poly hCDH.negligible_expected_inv_order fun n d hd => ⟨?_, ?_⟩
-  · intro yA yB
-    exact (hq₁ _).1.mono (Nat.mul_le_mul_left c₁
-      (Nat.pow_le_pow_left (Nat.add_le_add_right (hL₁ n d hd yA yB) 1) d₁))
-  · intro yA yB sStar rStar ctStar oracle choice cache₁ hs hr hct hsup
-    exact (hq₂ _).1.mono (Nat.mul_le_mul_left c₂
-      (Nat.pow_le_pow_left
-        (Nat.add_le_add_right (hL₂ n d hd yA yB sStar rStar ctStar oracle choice cache₁ hs hr hct
-          hsup) 1) d₂))
+  exact signcryptROMOneTimeINDCPA_of_cdh_bound F v setup msgLen A hCDHAdv Q₁ Q₂
+    hQ₁Poly hQ₂Poly hCDH.negligible_expected_inv_order fun n d hd =>
+      ⟨hq₁ n d (hB n d hd),
+        fun yA yB s r ct o ch c₁ hs hr => hq₂ n d (hB n d hd) yA yB s r ct o ch c₁ hs.le hr.le⟩
 
 /-- **Step toward signcryption confidentiality (`#5293`, asymptotic DDH outsider one-time ROM
 IND-CPA security):** since `DDH` implies `CDH` (`PrimeOrderGroupFamily.DDH.toCDH`), `DDH`

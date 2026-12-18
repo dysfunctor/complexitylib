@@ -7,10 +7,12 @@ Authors: Anthropic, PBC, Aviv Bar Natan
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.NetworkTensor
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
 public import CslibFrontier.Foundations.Data.MvPolynomial.SetMultilinearProjection
+public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.BorderCover
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Convexity
 import CslibFrontier.Foundations.Analysis.Normed.Module.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Hubs
@@ -38,7 +40,8 @@ Lemma E.4 of [AnthropicVPVNP2026], also proving the exact-size claim of
   (balanced products).
 * `Flat.sum_pair_add_add_swap`, `Flat.lower_numbers`: numerical inequalities for Proposition E.5.
 * `Flat.coveredBy_hubTensor`, `Flat.networkTensor_coveredBy_hubTensor`,
-  `Flat.networkPolynomial_size_ge`: hub-tensor covering and Proposition E.5.
+  `Flat.networkTensor_borderCoveredBy_hubTensor`, `Flat.networkPolynomial_size_ge`: hub-tensor
+  covering (exact and approximate) and Proposition E.5.
 
 ## References
 
@@ -353,6 +356,31 @@ theorem networkTensor_coveredBy_hubTensor {K : Type} [CommSemiring K] {I : Type}
       fun S : balancedSets k => hubTensor K ℓ s π S (o₁ S) (o₂ S) := by
   have h := coveredBy_hubTensor hP hk π o₁ o₂
   rwa [← congrArg (networkTensor K k ℓ).withEntry (funext networkTensor_entry)] at h
+
+/-- **A small approximating circuit for `f_{k,ℓ}` border-covers `T_{k,ℓ}` by two-hub tensors**
+([AnthropicVPVNP2026], §N.2, p. 62, toward Theorem N.5). The source truncates functionals
+after applying Lemma E.4. Here truncating the circuit constants to
+Laurent polynomials (`ApproximatedWithin.exists_laurentPolynomial`), applying Lemma E.4
+(`coveredBy_hubTensor`) over `K[ε, ε⁻¹]`, and clearing denominators
+(`exists_borderCoveredBy_of_coveredBy_laurentPolynomial`) gives a border cover of `T_{k,ℓ}` by the
+hub tensors of the balanced sets. -/
+theorem networkTensor_borderCoveredBy_hubTensor {K : Type} [CommRing K] {I : Type} [Fintype I]
+    [DecidableEq I] {ℓ s : ℕ} (hP : ApproximatedWithin (networkPolynomial K k ℓ) s) (hk : 2 ≤ k)
+    (π : (Σ _ : Pair k, Bool) → I) (o₁ o₂ : Finset (Fin k) → I) :
+    ∃ D : ℕ, (push π (networkTensor K k ℓ)).BorderCoveredBy D
+      fun S : balancedSets k => hubTensor K ℓ s π S (o₁ S) (o₂ S) := by
+  obtain ⟨Q, hQ, hQf⟩ := hP.exists_laurentPolynomial
+  refine exists_borderCoveredBy_of_coveredBy_laurentPolynomial (v := fun x =>
+    Q.coeff (blockMonomial Prod.fst univ (BlockChoice.ofProd univ (assemble fun e d =>
+      (BitString.equivFin ℓ).symm (x (π ⟨e, d⟩) ⟨⟨e, d⟩, rfl⟩))))) (fun x i hi => ?_)
+    ?_
+  · have h := hQf (blockMonomial Prod.fst univ (BlockChoice.ofProd univ (assemble fun e d =>
+      (BitString.equivFin ℓ).symm (x (π ⟨e, d⟩) ⟨⟨e, d⟩, rfl⟩)))) i hi
+    rw [coeff_map, RingTheory.LaurentSeries.coeff_ofLaurentPolynomial] at h
+    exact h.trans (if_congr Iff.rfl
+      (networkTensor_entry (fun a => x (π a) ⟨a, rfl⟩)).symm rfl)
+  · simpa only [hubTensor, mapEntries_mul, mapEntries_prod, mapEntries_wire] using!
+      coveredBy_hubTensor hQ hk π o₁ o₂
 
 /-! ### Proposition E.5 -/
 

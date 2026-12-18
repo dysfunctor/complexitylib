@@ -18,7 +18,6 @@ import Mathlib.LinearAlgebra.Matrix.SchurComplement
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.Tactic.LinearCombination
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

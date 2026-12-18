@@ -23,9 +23,10 @@ Each iteration performs one load and advances the address and remaining count.
 
 ## Main results
 
-* `code_exec`: the exact clock is five ticks per cell and two ticks to finish.
-* `load_at`: one load from the modeled prefix state returns the original word.
-  Locating that state in a full trace is a separate step.
+* `code_exec`: the exact clock is five ticks per cell and two ticks to finish, with every prefix
+  register state and read stream cell fitting in `w` bits.
+* `load_at`: one load from the modeled prefix state returns the original word and keeps all
+  registers within `w` bits. Locating that state in a full trace is a separate step.
 * `afterReads_mem`: the pass preserves memory.
 -/
 
@@ -102,38 +103,108 @@ private theorem loop_exec (w n : ℕ) (x : Data 5) (hone : x.regs one = 1)
     rw [show 5 * (n + 1) + 2 = 3 + (5 * n + 2) + 2 by omega]
     exact .loop_iter hl hb hr
 
-/-- The complete native pass costs five instructions per reserved cell and two to finish. -/
-theorem code_exec (w base count : ℕ) (m : ℕ → ℕ) (hfit : Fits w (base + count)) :
-    Exec w code (initial base count m) (afterReads count (initial base count m)) (5 * count + 2) :=
-  loop_exec w count _ rfl rfl rfl hfit
-
 private theorem prefix_fields (n : ℕ) (x : Data 5) :
-    (afterReads n x).regs cursor = x.regs cursor + n ∧ (afterReads n x).mem = x.mem := by
+    (afterReads n x).regs cursor = x.regs cursor + n ∧
+    (afterReads n x).regs remaining = x.regs remaining - n ∧
+    (afterReads n x).regs one = x.regs one ∧
+    (afterReads n x).regs zero = x.regs zero ∧
+    (afterReads n x).mem = x.mem := by
   induction n generalizing x with
   | zero => simp [afterReads]
   | succ n ih =>
-    obtain ⟨ha, hm⟩ := ih (stepData x)
-    obtain ⟨ha', _, _, _, hm'⟩ := step_fields x
-    refine ⟨?_, hm.trans hm'⟩
-    change (afterReads n (stepData x)).regs cursor = _
-    rw [ha, ha']
-    omega
+    obtain ⟨ha, hr, h₁, h₀, hm⟩ := ih (stepData x)
+    obtain ⟨ha', hr', h₁', h₀', hm'⟩ := step_fields x
+    refine ⟨?_, ?_, h₁.trans h₁', h₀.trans h₀', hm.trans hm'⟩
+    · change (afterReads n (stepData x)).regs cursor = _
+      rw [ha, ha']
+      omega
+    · change (afterReads n (stepData x)).regs remaining = _
+      rw [hr, hr']
+      omega
 
-/-- The load at each loop prefix reads that cell of the original reserved output memory. -/
-theorem load_at (w base count : ℕ) (m : ℕ → ℕ) (i : Fin count) :
+private theorem afterReads_regs_fit (w n : ℕ) (x : Data 5)
+    (hregs : ∀ r, Fits w (x.regs r)) (hfit : Fits w (x.regs cursor + n))
+    (hmem : ∀ i < n, Fits w (x.mem (x.regs cursor + i))) :
+    ∀ k ≤ n, ∀ r, Fits w ((afterReads k x).regs r) := by
+  induction n generalizing x with
+  | zero =>
+    intro k hk r
+    obtain rfl : k = 0 := by omega
+    exact hregs r
+  | succ n ih =>
+    intro k hk r
+    rcases k with _ | k
+    · exact hregs r
+    · have hregs' : ∀ r', Fits w ((stepData x).regs r') := by
+        intro r'
+        match r' with
+        | 0 | 1 | 2 | 3 | 4 =>
+          wram_simp [stepData]
+          first
+          | exact (hregs remaining).of_le (Nat.sub_le _ _)
+          | exact hregs _
+          | simpa using hmem 0 (by omega)
+          | fits
+      have hstep := step_fields x
+      have hmem' : ∀ i < n, Fits w ((stepData x).mem ((stepData x).regs cursor + i)) := by
+        intro i hi
+        rw [hstep.2.2.2.2, hstep.1, show x.regs cursor + 1 + i = x.regs cursor + (i + 1) by omega]
+        exact hmem (i + 1) (by omega)
+      exact ih (stepData x) hregs' (hstep.1.symm ▸ by fits) hmem' k (by omega) r
+
+/-- The complete native pass costs five instructions per reserved cell and two to finish, keeping
+every prefix register state and every read stream cell within `w` bits. -/
+theorem code_exec (w base count : ℕ) (m : ℕ → ℕ) (h1 : Fits w 1)
+    (hfit : Fits w (base + count)) (hmem : ∀ i < count, Fits w (m (base + i))) :
+    let y := afterReads count (initial base count m)
+    Exec w code (initial base count m) y (5 * count + 2) ∧
+      (∀ k ≤ count, ∀ r, Fits w ((afterReads k (initial base count m)).regs r)) ∧
+      ∀ i < count, Fits w (y.mem (base + i)) := by
+  have hregs : ∀ r, Fits w ((initial base count m).regs r) := by
+    intro r
+    match r with
+    | 0 | 1 | 2 | 3 | 4 =>
+      dsimp [initial]
+      first | exact h1 | exact fits_zero w | fits
+  refine ⟨loop_exec w count _ rfl rfl rfl hfit,
+    afterReads_regs_fit w count _ hregs hfit hmem, ?_⟩
+  intro i hi
+  rw [(prefix_fields count (initial base count m)).2.2.2.2]
+  exact hmem i hi
+
+/-- The load at each loop prefix reads that cell of the original reserved output memory and keeps
+every register within `w` bits. -/
+theorem load_at (w base count : ℕ) (m : ℕ → ℕ) (i : Fin count)
+    (haddr : Fits w (base + i.val)) (hrem : Fits w (count - i.val))
+    (hword : Fits w (m (base + i.val))) :
     let x := afterReads i.val (initial base count m)
     ∃ y, Exec w (.op (.load word cursor) : Code .exact 5) x y 1 ∧
-      y.regs word = m (base + i.val) := by
+      y.regs word = m (base + i.val) ∧ ∀ r, Fits w (y.regs r) := by
   let x := afterReads i.val (initial base count m)
-  obtain ⟨ha, hm⟩ := prefix_fields i.val (initial base count m)
-  exact ⟨x.set word (x.mem (x.regs cursor)), Exec.load,
-    by
-      simp only [x, Data.set_regs, Function.update_self, ha, hm]
-      rfl⟩
+  obtain ⟨ha, hr, h₁, h₀, hm⟩ := prefix_fields i.val (initial base count m)
+  refine ⟨x.set word (x.mem (x.regs cursor)), Exec.load, ?_, ?_⟩
+  · simp only [x, Data.set_regs, Function.update_self, ha, hm]
+    rfl
+  · intro r
+    have hi := i.isLt
+    match r with
+    | 0 | 1 | 2 | 3 | 4 =>
+      wram_simp [x, ha, hr, h₁, h₀, hm]
+      dsimp [initial, cursor, remaining, one, zero]
+      first | exact haddr | exact hrem | exact hword | exact fits_zero w | fits
 
 /-- The final read pass leaves memory unchanged. -/
 theorem afterReads_mem (base count : ℕ) (m : ℕ → ℕ) :
     (afterReads count (initial base count m)).mem = m :=
-  (prefix_fields count (initial base count m)).2
+  (prefix_fields count (initial base count m)).2.2.2.2
+
+-- Tight boundary for `load_at`: `base + i = 3` and `count - i = 1` fit in 2 bits while
+-- `base + count = 4` does not.
+private example :
+    ¬Fits 2 (2 + 2) ∧
+      ∃ y, Exec 2 (.op (.load word cursor) : Code .exact 5)
+        (afterReads 1 (initial 2 2 (fun a => a % 4))) y 1 ∧
+        y.regs word = 3 ∧ ∀ r, Fits 2 (y.regs r) :=
+  ⟨by decide, load_at 2 2 2 (fun a => a % 4) ⟨1, by decide⟩ (by decide) (by decide) (by decide)⟩
 
 end Cslib.WordRAM.RegisterTrace.Jobs.Writer.FinalRead

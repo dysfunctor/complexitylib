@@ -12,7 +12,6 @@ import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmented
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagWireClock
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 
-import all CslibFrontier.Computability.WordRAM.Trace.BatcherDescriptor
 
 /-!
 # Advice-slice locality for `augmentedDagSlice`
@@ -40,12 +39,11 @@ whenever `2 ≤ t`.
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler
 
-open PairSweep.DescriptorRelocation (comparator)
-
 open Circuits Circuits.Boolean Circuits.Boolean.WireExpr Circuits.Boolean.Dag
 open BitonicSort (arity arity_eq_two_pow sortTraceSize)
 open Jobs PublicCount
 open Circuit (argSlots)
+open bitonicSortTraceCircuit (comparator)
 
 private theorem dagRelabel_mk (f : ℕ → ℕ) (op : Circuits.Boolean.Op) (args : List ℕ) :
     dagRelabel f (op, args) = (op, args.map f) := rfl

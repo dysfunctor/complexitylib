@@ -7,11 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.PreparedNativeGraph
-import all CslibFrontier.Computability.WordRAM.Trace.PreparedNativeGraph
+public import CslibFrontier.Computability.WordRAM.Trace.NativePublicGraph
+public import CslibFrontier.Computability.WordRAM.Trace.PackedPublicCount
 import all CslibFrontier.Computability.WordRAM.Trace.ChunkProcessor
 import all CslibFrontier.Computability.WordRAM.Trace.NativePublicGraph
-import all CslibFrontier.Computability.WordRAM.Trace.PreparedGraphCheckers
 import all CslibFrontier.Computability.WordRAM.Trace.PackedPublicCount
 
 /-!
@@ -59,8 +58,7 @@ rectangle fills the rest of the full reservation. -/
   let h := src + (processorSlotPrefix processor width).length
   let b := h + (delimit (eDesc checker)).length
   let N := nativeLayout c b
-  let P := preparedCheckerLayout c h b width
-  let k := Prepared.words c P
+  let k := checkerWordCount c width
   ⟨src, h, b, N.pins, N.pins + k * width, k, R - k⟩
 
 /-- The public processor budget counts precisely the checker rows and the private chunks. -/

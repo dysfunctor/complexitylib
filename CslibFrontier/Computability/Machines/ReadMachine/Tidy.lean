@@ -40,7 +40,7 @@ namespace Turing
 
 namespace ReadMachine
 
-open MultiTapeTM MultiTapeTM.ComputableInO
+open MultiTapeTM MultiTapeTM.ComputableInOWithOutput
 
 /-! ### Computing within fixed budgets -/
 
@@ -51,52 +51,54 @@ variable {γ β δ : Type} {encIn : γ ↪ List Bool} {encB : β ↪ List Bool} 
 
 /-- Composition within the budgets. -/
 theorem budget_comp {f : γ → β} {g : β → δ} {Tg Sg : β → ℕ}
-    (hg : ComputableInO g encB encD Tg Sg) (hf : ComputableInO f encIn encB Bt Bs)
+    (hg : ComputableInOWithOutput g encB encD Tg Sg)
+      (hf : ComputableInOWithOutput f encIn encB Bt Bs)
     (hT : (fun x => Tg (f x)) ≼ Bt) (hS : (fun x => Sg (f x)) ≼ Bs) :
-    ComputableInO (fun x => g (f x)) encIn encD Bt Bs :=
+    ComputableInOWithOutput (fun x => g (f x)) encIn encD Bt Bs :=
   (hg.comp hf).weaken (.add (.refl _) hT) (.add (.refl _) hS)
 
 /-- Composition with a map computed in linear time and space, within the budgets. -/
 theorem budget_comp_linear {f : γ → β} {g : β → δ}
-    (hg : ComputableInO g encB encD (fun b => (encB b).length) fun b => (encB b).length)
-    (hf : ComputableInO f encIn encB Bt Bs) (hst : Bs ≼ Bt) :
-    ComputableInO (fun x => g (f x)) encIn encD Bt Bs :=
+    (hg : ComputableInOWithOutput g encB encD (fun b => (encB b).length) fun b => (encB b).length)
+    (hf : ComputableInOWithOutput f encIn encB Bt Bs) (hst : Bs ≼ Bt) :
+    ComputableInOWithOutput (fun x => g (f x)) encIn encD Bt Bs :=
   budget_comp hg hf (BigOLe.trans hf.length_le hst) hf.length_le
 
 /-- Pairs within the budgets. -/
-theorem budget_prod {f : γ → β} {g : γ → δ} (hf : ComputableInO f encIn encB Bt Bs)
-    (hg : ComputableInO g encIn encD Bt Bs) :
-    ComputableInO (fun x => (f x, g x)) encIn (encProd encB encD) Bt Bs :=
+theorem budget_prod {f : γ → β} {g : γ → δ} (hf : ComputableInOWithOutput f encIn encB Bt Bs)
+    (hg : ComputableInOWithOutput g encIn encD Bt Bs) :
+    ComputableInOWithOutput (fun x => (f x, g x)) encIn (encProd encB encD) Bt Bs :=
   (hf.prod hg).weaken (.add (.refl _) (.refl _)) (.add (.refl _) (.refl _))
 
 /-- Conditionals within the budgets. -/
 theorem budget_ite {c : γ → Bool} {f g : γ → β}
-    (hc : ComputableInO c encIn encBool Bt Bs) (hf : ComputableInO f encIn encB Bt Bs)
-    (hg : ComputableInO g encIn encB Bt Bs) :
-    ComputableInO (fun x => if c x then f x else g x) encIn encB Bt Bs :=
+    (hc : ComputableInOWithOutput c encIn encBool Bt Bs)
+      (hf : ComputableInOWithOutput f encIn encB Bt Bs)
+    (hg : ComputableInOWithOutput g encIn encB Bt Bs) :
+    ComputableInOWithOutput (fun x => if c x then f x else g x) encIn encB Bt Bs :=
   (hc.ite hf hg).weaken (.add (.refl _) (.ite _ (.refl _) (.refl _)))
     (.add (.refl _) (.ite _ (.refl _) (.refl _)))
 
 /-- A constant within the budgets. -/
 theorem budget_const (b : β) (hl : (fun x => (encIn x).length) ≼ Bs) (hst : Bs ≼ Bt) :
-    ComputableInO (fun _ : γ => b) encIn encB Bt Bs :=
+    ComputableInOWithOutput (fun _ : γ => b) encIn encB Bt Bs :=
   (const b).weaken (hl.trans hst) hl
 
 /-- A function of finitely many values, within the budgets. -/
 theorem budget_finite {f : γ → β} [Finite β] (g : β → δ)
-    (hf : ComputableInO f encIn encB Bt Bs) (hst : Bs ≼ Bt) :
-    ComputableInO (fun x => g (f x)) encIn encD Bt Bs :=
+    (hf : ComputableInOWithOutput f encIn encB Bt Bs) (hst : Bs ≼ Bt) :
+    ComputableInOWithOutput (fun x => g (f x)) encIn encD Bt Bs :=
   budget_comp_linear (ComputableInDegree.of_finite g).inO_one hf hst
 
 /-- Pairing a state with the bit `false`, within any space budget at least the encoded pair
 length. -/
 theorem pairFalse_inSpace {α : Type} {enc : α ↪ List Bool} {B : α × Bool → ℕ}
     (hB : ∀ x, (encProd enc encBool (x, false)).length ≤ B (x, false)) :
-    ComputableInSpace (fun x : α => (x, false)) enc (encProd enc encBool)
+    ComputableInSpaceWithOutput (fun x : α => (x, false)) enc (encProd enc encBool)
       fun x => B (x, false) :=
-  (ComputableInSpace.budget_prod
-    (ComputableInSpace.of_inO (.of_linear (.of_eq (f := id) fun _ => rfl)))
-    (ComputableInSpace.budget_const (encB := encBool) false)).weaken
+  (ComputableInSpaceWithOutput.budget_prod
+    (ComputableInSpaceWithOutput.of_inO (.of_linear (.of_eq (f := id) fun _ => rfl)))
+    (ComputableInSpaceWithOutput.budget_const (encB := encBool) false)).weaken
       (.of_le fun x => by
         have := hB x
         simp only [length_encProd] at this ⊢
@@ -106,9 +108,9 @@ theorem pairFalse_inSpace {α : Type} {enc : α ↪ List Bool} {B : α × Bool �
 step. -/
 theorem comp_pairFalse_inSpace {α : Type} {enc : α ↪ List Bool} {B : α × Bool → ℕ}
     (hB : ∀ x, (encProd enc encBool (x, false)).length ≤ B (x, false)) {f : α × Bool → β}
-    (h : ComputableInSpace f (encProd enc encBool) encB B) :
-    ComputableInSpace (fun x : α => f (x, false)) enc encB fun x => B (x, false) :=
-  ComputableInSpace.budget_comp h (pairFalse_inSpace hB) (.refl _)
+    (h : ComputableInSpaceWithOutput f (encProd enc encBool) encB B) :
+    ComputableInSpaceWithOutput (fun x : α => f (x, false)) enc encB fun x => B (x, false) :=
+  ComputableInSpaceWithOutput.budget_comp h (pairFalse_inSpace hB) (.refl _)
 
 end Budget
 
@@ -145,11 +147,11 @@ theorem inLen_le_timeB (p : (σ × ℕ) × Option Bool) : inLen encS p ≤ timeB
 
 /-- The projections of the input are within the budgets. -/
 theorem budget_proj :
-    ComputableInO (fun p : (σ × ℕ) × Option Bool => p.1.1) (encStepIn encS) encS
+    ComputableInOWithOutput (fun p : (σ × ℕ) × Option Bool => p.1.1) (encStepIn encS) encS
       (timeB encS T S) (spaceB encS S) ∧
-    ComputableInO (fun p : (σ × ℕ) × Option Bool => p.1.2) (encStepIn encS) encNat
+    ComputableInOWithOutput (fun p : (σ × ℕ) × Option Bool => p.1.2) (encStepIn encS) encNat
       (timeB encS T S) (spaceB encS S) ∧
-    ComputableInO (fun p : (σ × ℕ) × Option Bool => p.2) (encStepIn encS)
+    ComputableInOWithOutput (fun p : (σ × ℕ) × Option Bool => p.2) (encStepIn encS)
       (encSilentOption encBool) (timeB encS T S) (spaceB encS S) := by
   have h₁ := fst (encProd encS encNat) (encSilentOption encBool)
   refine ⟨(fst' h₁).weaken (.of_le inLen_le_timeB)
@@ -192,9 +194,9 @@ theorem inLen_le (p : (σ × ℕ) × Option Bool) :
 
 /-- **The simulating step machine has a resource certificate**, if the halting test, address and
 step have plain resource certificates with the given state bounds. -/
-theorem toStepMachine_resourceCertificate (hhalt : ComputableInO m.halt encS encBool T S)
-    (haddr : ComputableInO m.addr encS (encSilentOption encNat) T S)
-    (hstep : ComputableInO (fun p : σ × Bool => m.step p.1 p.2) (encProd encS encBool)
+theorem toStepMachine_resourceCertificate (hhalt : ComputableInOWithOutput m.halt encS encBool T S)
+    (haddr : ComputableInOWithOutput m.addr encS (encSilentOption encNat) T S)
+    (hstep : ComputableInOWithOutput (fun p : σ × Bool => m.step p.1 p.2) (encProd encS encBool)
       (encProd encS encBits) (fun p => T p.1) fun p => S p.1) :
     (m.toStepMachine).ResourceCertificate (encProd encS encNat)
       (stateT encS T S) (stateS encS S) where
@@ -221,7 +223,7 @@ theorem toStepMachine_resourceCertificate (hhalt : ComputableInO m.halt encS enc
     have hS : (fun p : (σ × ℕ) × Option Bool => S p.1.1) ≼ spaceB encS S := .of_le fun p => by
       simp [spaceB]
     have hA := budget_comp haddr hq hT hS
-    have hisNone : ComputableInO (fun o : Option ℕ => o.isNone)
+    have hisNone : ComputableInOWithOutput (fun o : Option ℕ => o.isNone)
         (encSilentOption encNat) encBool (fun o => (encSilentOption encNat o).length)
         (fun o => (encSilentOption encNat o).length) := by
       refine ((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
@@ -234,7 +236,7 @@ theorem toStepMachine_resourceCertificate (hhalt : ComputableInO m.halt encS enc
     have hA₁ := budget_comp natSucc hgetD (sq_bigOLe hgetD.length_le)
       (.add hgetD.length_le (.const 1 _))
     have hpair := budget_prod hpos hA₁
-    have he := budget_comp (ComputableInO.eq encNat) hpair
+    have he := budget_comp (ComputableInOWithOutput.eq encNat) hpair
       ((BigOLe.of_le fun p => by simp only [length_encProd]; nlinarith).trans
         (sq_bigOLe hpair.length_le)) hpair.length_le
     have hl := budget_comp natLt hpair (sq_bigOLe hpair.length_le)
@@ -281,9 +283,9 @@ theorem toStepMachine_resourceCertificate (hhalt : ComputableInO m.halt encS enc
 test, address and step are computable within the space bound `S` of the states. The time bound
 collects the time bounds of the three certificates. -/
 theorem exists_toStepMachine_resourceCertificate
-    (hhalt : ComputableInSpace m.halt encS encBool S)
-    (haddr : ComputableInSpace m.addr encS (encSilentOption encNat) S)
-    (hstep : ComputableInSpace (fun p : σ × Bool => m.step p.1 p.2) (encProd encS encBool)
+    (hhalt : ComputableInSpaceWithOutput m.halt encS encBool S)
+    (haddr : ComputableInSpaceWithOutput m.addr encS (encSilentOption encNat) S)
+    (hstep : ComputableInSpaceWithOutput (fun p : σ × Bool => m.step p.1 p.2) (encProd encS encBool)
       (encProd encS encBits) fun p => S p.1) :
     ∃ T, (m.toStepMachine).ResourceCertificate (encProd encS encNat)
       (stateT encS T S) (stateS encS S) := by

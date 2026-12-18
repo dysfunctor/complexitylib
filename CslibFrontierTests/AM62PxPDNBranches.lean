@@ -352,15 +352,24 @@ theorem cap_block_bounds {P : RLCBox} {t : List BranchEntry} (hP : (P, t) ∈ ca
     {e : BranchEntry} (he : e ∈ t) {ω : ℝ} (h0 : 0 < ω) (hω : e.band.Mem ω) :
     e.z.Holds (drivingPointImpedance (seriesRLC P.R₁ P.L₂ P.C₁).toSystem (ω * I)) ∧
       e.y.Holds (drivingPointAdmittance (seriesRLC P.R₁ P.L₂ P.C₁).toSystem (ω * I)) := by
-  have hpos : 0 < P.L₂ ∧ 0 < P.C₁ ∧ P.R₁ = P.R₂ ∧ P.C₁ = P.C₂ ∧ P.L₁ ≤ P.L₂ := by
+  have hpos : 0 < P.R₁ ∧ 0 < P.L₂ ∧ 0 < P.C₁ ∧ P.R₁ = P.R₂ ∧ P.C₁ = P.C₂ ∧ P.L₁ ≤ P.L₂ := by
     simp only [capTables, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hP
     rcases hP with ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide +kernel
-  obtain ⟨hL, hC, hR, hC', hLL⟩ := hpos
+  obtain ⟨hRpos, hL, hC, hR, hC', hLL⟩ := hpos
   have hs : (ω : ℂ) * I ≠ 0 := mul_ne_zero (by exact_mod_cast h0.ne') I_ne_zero
+  have hpole : (P.L₂ : ℂ) * P.C₁ * ((ω : ℂ) * I) ^ 2 + P.R₁ * P.C₁ * ((ω : ℂ) * I) + 1 ≠ 0 := by
+    intro h0'
+    have him := congrArg Complex.im h0'
+    simp only [Complex.add_im, Complex.mul_im, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
+      Complex.I_re, Complex.I_im, Complex.one_im, Complex.zero_im, sq, Complex.ratCast_re,
+      Complex.ratCast_im, mul_zero, mul_one, zero_mul, sub_zero, add_zero, zero_add] at him
+    have hpos_im : (0 : ℝ) < P.R₁ * P.C₁ * ω :=
+      mul_pos (mul_pos (by exact_mod_cast hRpos) (by exact_mod_cast hC)) h0
+    linarith
   have hm : P.Mem P.R₁ P.L₂ P.C₁ := by
     refine ⟨⟨⟨le_rfl, by rw [hR]⟩, ⟨by exact_mod_cast hLL, le_rfl⟩⟩, ⟨le_rfl, by rw [hC']⟩⟩
-  rw [drivingPointImpedance_seriesRLC _ _ _ hL.ne' hC.ne' hs,
-    drivingPointAdmittance_seriesRLC _ _ _ hL.ne' hC.ne' hs]
+  rw [drivingPointImpedance_seriesRLC _ _ _ hL.ne' hC.ne' hs hpole,
+    drivingPointAdmittance_seriesRLC _ _ _ hL.ne' hC.ne' hs hpole]
   exact cap_bounds hP he hm h0 hω
 
 /-! ### Signs -/
@@ -493,10 +502,10 @@ theorem lossless_inductive_above :
   obtain ⟨-, -, -, -, -, h⟩ := foster_check
   exact bankSusceptance_neg (by simp [losslessBank]) h
 
-/-- **The susceptance is that of the branch blocks**: at every `ω > 0`, the admittances of the
-blocks `seriesRL 0 L` and `seriesRLC 0 L C` (the blocks of `lumpGroups` with zero resistance) add
-up to `i B (ω)`. -/
-theorem lossless_admittance {ω : ℝ} (h0 : 0 < ω) :
+/-- **The susceptance is that of the branch blocks**: at every `ω > 0` away from the four
+self-resonance poles (`ω² ∉ poles`), the admittances of the blocks `seriesRL 0 L` and
+`seriesRLC 0 L C` (the blocks of `lumpGroups` with zero resistance) add up to `i B (ω)`. -/
+theorem lossless_admittance {ω : ℝ} (h0 : 0 < ω) (hpole : ∀ u ∈ poles, ω ^ 2 ≠ (u : ℝ)) :
     drivingPointAdmittance (seriesRL 0 (23 / 10000000000)).toSystem (ω * I) +
       drivingPointAdmittance (seriesRLC 0 (1 / 800000000) (9 / 500000)).toSystem (ω * I) +
       drivingPointAdmittance (seriesRLC 0 (23 / 10000000000) (99 / 50000000)).toSystem (ω * I) +
@@ -504,23 +513,63 @@ theorem lossless_admittance {ω : ℝ} (h0 : 0 < ω) :
       drivingPointAdmittance (seriesRLC 0 (1 / 2500000000) (9 / 20000000)).toSystem (ω * I) =
       bankSusceptance losslessBank ω * I := by
   have hs : (ω : ℂ) * I ≠ 0 := mul_ne_zero (by exact_mod_cast h0.ne') I_ne_zero
-  rw [drivingPointAdmittance_seriesRL _ _ (by norm_num),
-    drivingPointAdmittance_seriesRLC _ _ _ (by norm_num) (by norm_num) hs,
-    drivingPointAdmittance_seriesRLC _ _ _ (by norm_num) (by norm_num) hs,
-    drivingPointAdmittance_seriesRLC _ _ _ (by norm_num) (by norm_num) hs,
-    drivingPointAdmittance_seriesRLC _ _ _ (by norm_num) (by norm_num) hs]
-  have e1 := LosslessBranch.inv_impedance_mul_I (b := .inductor (23 / 10000000000)) rfl ω
-  have e2 := LosslessBranch.inv_impedance_mul_I
-    (b := .seriesLC (1 / 800000000) (9 / 500000)) (by decide +kernel) ω
-  have e3 := LosslessBranch.inv_impedance_mul_I
-    (b := .seriesLC (23 / 10000000000) (99 / 50000000)) (by decide +kernel) ω
-  have e4 := LosslessBranch.inv_impedance_mul_I
-    (b := .seriesLC (21 / 160000000000) (9 / 625000)) (by decide +kernel) ω
-  have e5 := LosslessBranch.inv_impedance_mul_I
-    (b := .seriesLC (1 / 2500000000) (9 / 20000000)) (by decide +kernel) ω
-  simp only [LosslessBranch.impedance] at e1 e2 e3 e4 e5
-  simp only [Rat.cast_zero]
-  rw [e1, e2, e3, e4, e5]
+  have hRL : ((23 / 10000000000 : ℚ) : ℂ) * ((ω : ℂ) * I) + ((0 : ℚ) : ℂ) ≠ 0 := by
+    rw [Rat.cast_zero, add_zero]
+    exact mul_ne_zero (by norm_num) hs
+  have hsq : ((ω : ℂ) * I) ^ 2 = -((ω ^ 2 : ℝ) : ℂ) := by
+    rw [mul_pow, Complex.I_sq]
+    push_cast
+    ring
+  have hbr (L C : ℚ) (hL : L ≠ 0) (hC : C ≠ 0) (hne : ω ^ 2 ≠ ((1 / (L * C) : ℚ) : ℝ)) :
+      drivingPointAdmittance (seriesRLC 0 L C).toSystem (ω * I) =
+        (LosslessBranch.seriesLC L C).susceptance ω * I := by
+    have hL' : (L : ℝ) ≠ 0 := by exact_mod_cast hL
+    have hC' : (C : ℝ) ≠ 0 := by exact_mod_cast hC
+    have h1 : (1 : ℝ) - (L : ℝ) * C * ω ^ 2 ≠ 0 := by
+      intro hEq
+      apply hne
+      push_cast
+      rw [eq_div_iff (mul_ne_zero hL' hC')]
+      linarith
+    have hp : (L : ℂ) * C * ((ω : ℂ) * I) ^ 2 + ((0 : ℚ) : ℂ) * C * ((ω : ℂ) * I) + 1 ≠ 0 := by
+      rw [hsq, Rat.cast_zero, zero_mul, zero_mul, add_zero]
+      have heq : (L : ℂ) * C * -((ω ^ 2 : ℝ) : ℂ) + 1 = ((1 - (L : ℝ) * C * ω ^ 2 : ℝ) : ℂ) := by
+        push_cast
+        ring
+      rw [heq]
+      exact_mod_cast h1
+    have hZ : (LosslessBranch.seriesLC L C).impedance ((ω : ℂ) * I) ≠ 0 := by
+      rw [LosslessBranch.impedance, seriesRLCImpedance_mul_I _ _ hC' h0.ne']
+      intro hEq
+      have him := congrArg Complex.im hEq
+      simp only [Complex.zero_im] at him
+      have hCω : (C : ℝ) * ω ≠ 0 := mul_ne_zero hC' h0.ne'
+      have h2 := congrArg (· * ((C : ℝ) * ω)) him
+      simp only [sub_mul, div_mul_cancel₀ _ hCω, zero_mul] at h2
+      exact h1 (by nlinarith)
+    rw [drivingPointAdmittance_seriesRLC _ _ _ hL hC hs hp]
+    simpa [LosslessBranch.impedance] using LosslessBranch.inv_impedance_mul_I
+      (b := .seriesLC L C) (by simp [LosslessBranch.capNonzero, hC]) h0.ne' hZ
+  have hZ1 : (LosslessBranch.inductor (23 / 10000000000)).impedance ((ω : ℂ) * I) ≠ 0 := by
+    rw [LosslessBranch.impedance, seriesRLImpedance_mul_I]
+    intro hEq
+    have him := congrArg Complex.im hEq
+    simp only [Complex.zero_im] at him
+    have : (0 : ℝ) < (23 / 10000000000 : ℚ) * ω := by positivity
+    linarith
+  have e1 := LosslessBranch.inv_impedance_mul_I (b := .inductor (23 / 10000000000)) rfl h0.ne' hZ1
+  simp only [LosslessBranch.impedance] at e1
+  have hne_of (L C u : ℚ) (hu : u ∈ poles) (heq : (1 / (L * C) : ℚ) = u) :
+      ω ^ 2 ≠ ((1 / (L * C) : ℚ) : ℝ) := heq ▸ hpole u hu
+  rw [drivingPointAdmittance_seriesRL _ _ (by norm_num) hRL, Rat.cast_zero, e1,
+    hbr (1 / 800000000) (9 / 500000) (by norm_num) (by norm_num)
+      (hne_of _ _ (400000000000000 / 9) (by simp [poles]) (by norm_num)),
+    hbr (23 / 10000000000) (99 / 50000000) (by norm_num) (by norm_num)
+      (hne_of _ _ (500000000000000000 / 2277) (by simp [poles]) (by norm_num)),
+    hbr (21 / 160000000000) (9 / 625000) (by norm_num) (by norm_num)
+      (hne_of _ _ (100000000000000000 / 189) (by simp [poles]) (by norm_num)),
+    hbr (1 / 2500000000) (9 / 20000000) (by norm_num) (by norm_num)
+      (hne_of _ _ (50000000000000000 / 9) (by simp [poles]) (by norm_num))]
   simp only [bankSusceptance, losslessBank, List.map_cons, List.map_nil, List.sum_cons,
     List.sum_nil]
   push_cast

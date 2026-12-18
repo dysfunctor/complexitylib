@@ -70,9 +70,12 @@ proves it semi-honest secure from the asymptotic correlation-robustness assumpti
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.iknp_output_of_mem_support`: correctness.
-* `Cslib.Crypto.Protocols.MPC.idealJoint_iknp_sender`,
+* `Cslib.Crypto.Protocols.MPC.realJoint_iknp_sender`,
+  `Cslib.Crypto.Protocols.MPC.idealJoint_iknp_sender`,
   `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage_iknp_sender`: perfect privacy against the
   sender.
+* `Cslib.Crypto.Protocols.MPC.realJoint_iknp_univ`: the real joint distribution when both parties
+  are corrupted.
 * `Cslib.Crypto.Protocols.MPC.realJoint_iknp_receiver_bind`,
   `Cslib.Crypto.Protocols.MPC.idealJoint_iknp_receiver_bind`: against the receiver, the real and
   the ideal joint distribution, tested by `D`, are the correlation-robustness games of
@@ -500,5 +503,27 @@ theorem semiHonestAdvantage_iknp_receiver [Fintype L] (H : Fin m → BitString �
       CorrelationRobust.advantage H (iknpReduction H x D) := by
   rw [semiHonestAdvantage, idealJoint_iknp_receiver_bind, realJoint_iknp_receiver_bind,
     Game.advantage_comm]
+
+/-- The real joint distribution when both parties are corrupted (`Finset.univ`). -/
+theorem realJoint_iknp_univ (H : Fin m → BitString κ → L)
+    (x : (i : Fin 2) → (batchOTSpec m L).Query () i) :
+    (iknpProtocol H).realJoint (batchOTWorld κ (BitString m)) Finset.univ x =
+      (ProbComp.eval (sampleIKNPCoins κ m)).map fun c =>
+        (Finset.univ.restrict fun i => Fin.cases
+          (motive := fun i =>
+            PartyView ((batchOTSpec m L).Query ()) (IKNPCoins κ m) (iknpSchedule κ m L) i)
+          (iknpSenderView (x 0) c.1 fun col => iknpColumns (x 1) c.2 col (c.1 col))
+          (fun j => Fin.cases
+            (motive := fun j =>
+              PartyView ((batchOTSpec m L).Query ()) (IKNPCoins κ m) (iknpSchedule κ m L) j.succ)
+            (iknpReceiverView (x 1) c.2
+              fun k b => x 0 k b + if b = x 1 k then H k (c.2 k) else H k (c.2 k + c.1))
+            (fun k => k.elim0) j) i,
+         batchOTAnswer x) := by
+  rw [Protocol.realJoint, evalWith_iknp, PMF.map_comp]
+  refine congrArg (PMF.map · _) (funext fun c => Prod.ext (funext fun ⟨i, hi⟩ => ?_) rfl)
+  fin_cases i
+  · exact iknpReceived_zero H x c
+  · exact iknpReceived_one H x c
 
 end Cslib.Crypto.Protocols.MPC

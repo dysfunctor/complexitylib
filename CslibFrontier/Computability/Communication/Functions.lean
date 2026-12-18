@@ -207,6 +207,25 @@ theorem ecomplexityFun_decide_le (hn : 0 < n) :
     exact absurd h' (by decide)
   · rw [card_image_of_injective _ fun x y h => congrArg Prod.fst h, card_univ, BitString.card]
 
+/-- The anti-diagonal `{ (g, -g) | g ∈ s }` is a fooling set for addition in any additive
+group `G`. -/
+theorem isFoolingSet_add {G : Type*} [AddGroup G] [DecidableEq G] (s : Finset G) :
+    IsFoolingSet (fun a b : G => a + b) 0 (s.image fun g : G => (g, -g)) := by
+  simp only [IsFoolingSet, mem_image]
+  refine ⟨?_, ?_⟩
+  · rintro _ ⟨g, -, rfl⟩
+    exact add_neg_cancel g
+  · rintro _ ⟨g, -, rfl⟩ _ ⟨g', -, rfl⟩ h _
+    have hg : g = g' := by simpa [add_eq_zero_iff_eq_neg, neg_neg] using h
+    rw [hg]
+
+/-- The pair `{(false, true), (true, false)}` is a 2-element fooling set for 2-party Boolean
+`AND` with value `false`. -/
+theorem isFoolingSet_boolAnd :
+    IsFoolingSet (fun a b : Bool => a && b) false {(false, true), (true, false)} := by
+  simp only [IsFoolingSet, mem_insert, mem_singleton, forall_eq_or_imp, forall_eq]
+  decide
+
 /-! ### Inner product -/
 
 /-- **The inner product needs more than `2 ^ k` leaves**: a protocol computing the inner product

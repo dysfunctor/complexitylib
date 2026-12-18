@@ -24,9 +24,9 @@ native-machine bounds, including encoded output size, not exact transition count
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.ofFn`, `.pi`: construct fixed finite families with
+* `Turing.MultiTapeTM.ComputableInOWithOutput.ofFn`, `.pi`: construct fixed finite families with
   arbitrary component bounds.
-* `Turing.MultiTapeTM.ComputableInO.pi_apply`, `.pi_gather`, `.pi_update`: linear fixed
+* `Turing.MultiTapeTM.ComputableInOWithOutput.pi_apply`, `.pi_gather`, `.pi_update`: linear fixed
   tuple selection, gathering (including repeated indices), and update.
 
 ## References
@@ -38,14 +38,14 @@ cslib `crypto` branch at `5ff69ca93402e7c947208dc56396d6d86203ccd8`.
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 variable {α Index Value : Type} {input : α ↪ List Bool} {enc : Value ↪ List Bool}
 
 /-- Construct a fixed-length list, charging each computation and retention of the input. -/
 theorem ofFn {count : ℕ} {values : α → Fin count → Value} {T S : Fin count → α → ℕ}
-    (hvalues : ∀ i, ComputableInO (fun a => values a i) input enc (T i) (S i)) :
-    ComputableInO (fun a => List.ofFn (values a)) input (encList enc)
+    (hvalues : ∀ i, ComputableInOWithOutput (fun a => values a i) input enc (T i) (S i)) :
+    ComputableInOWithOutput (fun a => List.ofFn (values a)) input (encList enc)
       (fun a => (input a).length + ∑ i, T i a)
       (fun a => (input a).length + ∑ i, S i a) := by
   induction count with
@@ -57,8 +57,8 @@ theorem ofFn {count : ℕ} {values : α → Fin count → Value} {T S : Fin coun
 
 /-- Construct a finite tuple from arbitrary resource certificates for its entries. -/
 theorem pi [Fintype Index] {values : α → Index → Value} {T S : Index → α → ℕ}
-    (hvalues : ∀ i, ComputableInO (fun a => values a i) input enc (T i) (S i)) :
-    ComputableInO values input (encPi enc)
+    (hvalues : ∀ i, ComputableInOWithOutput (fun a => values a i) input enc (T i) (S i)) :
+    ComputableInOWithOutput values input (encPi enc)
       (fun a => (input a).length + ∑ i, T i a)
       (fun a => (input a).length + ∑ i, S i a) := by
   have h := (ofFn (fun i => hvalues ((Fintype.equivFin Index).symm i))).of_enc_eq
@@ -81,7 +81,7 @@ private theorem getD_fixed (fallback : Value) (n : ℕ) :
 /-- Read a fixed tuple entry without assuming that the value type is inhabited. -/
 @[fun_prop]
 theorem pi_apply [Fintype Index] (enc : Value ↪ List Bool) (i : Index) :
-    ComputableInO (fun values : Index → Value => values i) (encPi enc) enc
+    ComputableInOWithOutput (fun values : Index → Value => values i) (encPi enc) enc
       (fun values => (encPi enc values).length) (fun values => (encPi enc values).length) := by
   classical
   cases isEmpty_or_nonempty Value with
@@ -98,7 +98,7 @@ theorem pi_apply [Fintype Index] (enc : Value ↪ List Bool) (i : Index) :
 /-- Gather fixed entries into a fixed tuple; the map need not be injective. -/
 theorem pi_gather {Target : Type} [Fintype Index] [Fintype Target]
     (enc : Value ↪ List Bool) (indices : Target → Index) :
-    ComputableInO (fun values : Index → Value => values ∘ indices)
+    ComputableInOWithOutput (fun values : Index → Value => values ∘ indices)
       (encPi enc) (encPi enc)
       (fun values => (encPi enc values).length) (fun values => (encPi enc values).length) := by
   have h := pi (fun i => pi_apply enc (indices i))
@@ -108,11 +108,11 @@ theorem pi_gather {Target : Type} [Fintype Index] [Fintype Target]
 /-- Replace one fixed entry of a stored tuple with a stored value, preserving all other entries. -/
 @[fun_prop]
 theorem pi_update [Fintype Index] [DecidableEq Index] (enc : Value ↪ List Bool) (i : Index) :
-    ComputableInO (fun p : (Index → Value) × Value => Function.update p.1 i p.2)
+    ComputableInOWithOutput (fun p : (Index → Value) × Value => Function.update p.1 i p.2)
       (encProd (encPi enc) enc) (encPi enc)
       (fun p => (encProd (encPi enc) enc p).length)
       (fun p => (encProd (encPi enc) enc p).length) := by
-  have h : ∀ j, ComputableInO
+  have h : ∀ j, ComputableInOWithOutput
       (fun p : (Index → Value) × Value => Function.update p.1 i p.2 j)
       (encProd (encPi enc) enc) enc
       (fun p => (encProd (encPi enc) enc p).length)
@@ -126,4 +126,4 @@ theorem pi_update [Fintype Index] [DecidableEq Index] (enc : Value ↪ List Bool
   apply (pi h).mono (Fintype.card Index + 1) <;> intro p <;>
     simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul] <;> nlinarith
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

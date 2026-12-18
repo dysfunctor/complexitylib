@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!

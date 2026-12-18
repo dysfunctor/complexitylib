@@ -66,13 +66,15 @@ abbrev jucIdealMachine (m κ : ℕ) (C : Finset (Fin 2)) :
       (execSpec 2 (SubSessionInput (Fin m) SigInput) SigOutput (JucRoutedQ m) JucRoutedR) :=
   execMachine (fsig.multiSession (Fin m)).toProtocol (jucSigSim m) κ C
 
-private theorem multi_onInput_run (m : ℕ) (i : Fin 2) (req : SubSessionInput (Fin m) SigInput)
+/-- Party-input handler reduction for `fsig.multiSession (Fin m)`. -/
+theorem multi_onInput_run (m : ℕ) (i : Fin 2) (req : SubSessionInput (Fin m) SigInput)
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((fsig.multiSession (Fin m)).onInput i req).run t = pure (jucMultiInput i req t) := by
   unfold jucMultiInput jucCopy
   simp only [IdealFunctionality.multiSession, lazySessionStep, StateT.run]
   cases t.sessions req.ssid <;> rfl
 
+/-- Backdoor-query handler reduction for `fsig.multiSession (Fin m)`. -/
 private theorem multi_onBackdoor_run (m : ℕ) (req : SubSessionBackdoor (Fin m) SigBackQ)
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((fsig.multiSession (Fin m)).onBackdoor req).run t =
@@ -85,7 +87,8 @@ private theorem multi_onBackdoor_run (m : ℕ) (req : SubSessionBackdoor (Fin m)
   simp only [IdealFunctionality.multiSession, lazySessionStep, StateT.run]
   cases t.sessions req.ssid <;> rfl
 
-private theorem multi_router_net (m κ : ℕ) (C : Finset (Fin 2)) (q : JucIdealQ m)
+/-- Network-step reduction for `corruptRouter C ((fsig.multiSession (Fin m)).toProtocol κ C)`. -/
+theorem multi_router_net (m κ : ℕ) (C : Finset (Fin 2)) (q : JucIdealQ m)
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((corruptRouter C ((fsig.multiSession (Fin m)).toProtocol κ C)).handle (.inr q)).run t =
       pure (jucMultiNet C q t) := by

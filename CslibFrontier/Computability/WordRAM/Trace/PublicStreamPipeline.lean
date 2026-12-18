@@ -164,7 +164,8 @@ theorem exec_of_phases (w n source stride input base t : ℕ) (m : ℕ → ℕ) 
   have h₂ : ExecWithin w (FinalRead.code.rename readBank) b result (5 * bitCount w n t + 2) :=
     ExecWithin.rename readBank.injective (by
       rw [hb]
-      exact (FinalRead.code_exec _ _ _ _ hfit).within)
+      exact (FinalRead.loop_exec w (bitCount w n t)
+        (FinalRead.initial base (bitCount w n t) written.mem) rfl rfl rfl hfit).within)
   refine ⟨result, h₀.seq (h₁.seq h₂), ?_, FinalRead.afterReads_mem _ _ _⟩
   have hf := frame readBank writeBank (fun i j => Ne.symm (write_read j i)) b read
   have hw : b.comap writeBank = written := Data.comap_extend writeBank.injective _ _
@@ -225,7 +226,12 @@ theorem observed_pipeline (emit : EventOutput.Family) (addr : AddressFamily) (se
   have hbit : result.mem (base + i.val) = (writer w n t js i).toNat := by
     rw [hmem]
     exact hout i
-  obtain ⟨loaded, hload, hval⟩ := FinalRead.load_at w base _ result.mem i
+  have hc : Fits w (base + StreamPipeline.bitCount w n t) :=
+    hfit.of_le (Nat.add_le_add_left (le_max_right ..) _)
+  obtain ⟨loaded, hload, hval, _⟩ := FinalRead.load_at w base _ result.mem i
+    (hc.of_le (by omega)) (hc.of_le (by omega)) (by
+      rw [hbit]
+      exact hthree.of_le (by cases writer w n t js i <;> decide))
   exact ⟨hbit, loaded, hload, hval.trans hbit⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicCount

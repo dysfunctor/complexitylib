@@ -253,13 +253,13 @@ example {k : ℕ} {State α : Type} [Finite State] (ntm : MultiTapeNTM k Bool St
 /-! ### Explicit-time verifier round-trip at linear time -/
 
 private theorem computableInO_linear_unary (c : ℕ) :
-    ComputableInO (fun x : List Bool => c * x.length + c) encBits encUnary
+    ComputableInOWithOutput (fun x : List Bool => c * x.length + c) encBits encUnary
       (fun x => x.length) (fun x => x.length) := by
   induction c with
-  | zero => simpa using ComputableInO.const (encIn := encBits) (encMid := encUnary) 0
+  | zero => simpa using ComputableInOWithOutput.const (encIn := encBits) (encMid := encUnary) 0
   | succ c ih =>
-    have hstep := ComputableInO.lengthUnary.append
-      (ComputableInO.const (encIn := encBits) (encMid := encUnary) 1)
+    have hstep := ComputableInOWithOutput.lengthUnary.append
+      (ComputableInOWithOutput.const (encIn := encBits) (encMid := encUnary) 1)
       (g := fun x : List Bool => x.length + 1) (encOut := encUnary)
       fun x => by simp [encUnary_apply, List.replicate_add]
     have h := ih.append hstep (g := fun x : List Bool => (c + 1) * x.length + (c + 1))
@@ -273,9 +273,10 @@ example {A B : Set (List Bool)} (hA : A ∈ DTIME encBits fun n => n)
     (hB : B ∈ NTIME encBits fun n => n) :
     A ∈ NTIME encBits (fun n => n) ∧ B ∈ NTIME encBits (fun n => n) := by
   constructor
-  · have hV := (computableInO_indicator_of_mem_DTIME hA).comp (ComputableInO.fst encBits encBits)
+  · have hV :=
+      (computableInO_indicator_of_mem_DTIME hA).comp (ComputableInOWithOutput.fst encBits encBits)
     have h := setOf_exists_mem_NTIME (ℓ := fun _ => 0) (t := fun n => n) (C := 6)
-      (ComputableInO.const (encIn := encBits) (encMid := encUnary) 0) hV fun x w hw => by
+      (ComputableInOWithOutput.const (encIn := encBits) (encMid := encUnary) 0) hV fun x w hw => by
         simp only [List.length_eq_zero_iff] at hw; subst hw
         simp only [encBits_apply, encProd_apply, List.length_append, length_delimit,
           List.length_nil]

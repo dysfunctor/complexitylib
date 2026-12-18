@@ -25,7 +25,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.ConcreteSupplier
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace Cslib.TreeEval.Ary.Packed
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput Cslib.TreeEval.Ary.Packed
 open scoped ImplicitPath InitialVector NodeReply QueryGate QueryReplay.Interpolation
   QueryReplay.GateVector QueryReplay.GateReply RawController RawController.Query
 
@@ -83,13 +83,14 @@ enc_structure encContext : Context where
   else .inl ⟨0, []⟩
 
 /-- Node argument extraction is native in actual request storage. -/
-theorem nodeArgs_inSpace : ComputableInSpace nodeArgs encArgs NodeReply.encArgs
+theorem nodeArgs_inSpace : ComputableInSpaceWithOutput nodeArgs encArgs NodeReply.encArgs
     (fun a => (encArgs a).length) := by
   unfold encArgs
   space [nodeArgs]
 
 /-- Gate argument extraction performs only binary products and retains the actual point. -/
-theorem gateArgs_inSpace : ComputableInSpace gateArgs encArgs QueryReplay.GateReply.encArgs
+theorem gateArgs_inSpace :
+    ComputableInSpaceWithOutput gateArgs encArgs QueryReplay.GateReply.encArgs
     (fun a => (encArgs a).length) := by
   unfold encArgs
   space [gateArgs]
@@ -98,7 +99,7 @@ variable [Finite Q]
 
 /-- Request dispatch and concrete supplier initialization use native linear local space. -/
 theorem start_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (start M e) encArgs QueryReplay.GateReply.encState
+    ComputableInSpaceWithOutput (start M e) encArgs QueryReplay.GateReply.encState
       (fun a => (encArgs a).length) := by
   have := budget_comp_linear (NodeReply.reply_inSpace M e) nodeArgs_inSpace
   have := budget_comp_linear (QueryReplay.GateReply.initial_inSpace M e) gateArgs_inSpace

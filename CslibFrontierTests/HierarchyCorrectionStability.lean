@@ -9,8 +9,8 @@ import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyCorrectionSt
 
 /-! A nonzero actual incoming-normalized request responds to its pilot multiplier. -/
 set_option linter.privateModule false
-open Finset Cslib Matrix Matrix.HierarchyParams
-open Matrix.HierarchyParams.H4RankEnvironment
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.LogSpaceDerandomization.HierarchyParams
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 noncomputable section
 attribute [local instance] Classical.propDecidable
 local instance : Fact (Nat.Prime 5) := ⟨by decide⟩

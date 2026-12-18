@@ -174,13 +174,14 @@ theorem exists_normalizeDeclaredLeafCertificate_bounds
     (NativeCertificate.ofPolyTime ComputableInPolyTime.binary_shiftRight).time
       (h x, shiftAmount NOf x) ≤ _; omega
 
-/-- Split `ComputableInO` time and polynomial-workspace bound for `normalizeDeclaredLeaf`. -/
+/-- Split `ComputableInOWithOutput` time and polynomial-workspace bound for `normalizeDeclaredLeaf`.
+-/
 theorem computableInO_normalizeDeclaredLeaf
     (hNOf : ComputableInPolyTime NOf encP encUnary) {h : P × CNF ℕ → ℕ}
     (cLeaf : NativeCertificate h (encProd encP encCNF) encNat)
     (hSpace : PolyBounded (fun x : P × CNF ℕ => (encProd encP encCNF x).length) cLeaf.space) :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO (normalizeDeclaredLeaf NOf h) (encProd encP encCNF) encNat
+      ComputableInOWithOutput (normalizeDeclaredLeaf NOf h) (encProd encP encCNF) encNat
         (fun x => cLeaf.time x + poly (encProd encP encCNF x).length)
         (fun x => poly (encProd encP encCNF x).length) := by
   obtain ⟨poly, hpoly, hS, hT⟩ := exists_normalizeDeclaredLeafCertificate_bounds hNOf cLeaf hSpace
@@ -245,7 +246,8 @@ theorem exists_sparseCNFLeafCertificate_bounds (k N₀ : ℕ)
         poly (encProd encP encCNF x).length + R x by dsimp only [poly]; omega)
     dsimp only [poly] at hmul ⊢; omega
 
-/-- **Split `ComputableInO` time and polynomial-workspace bound for `sparseCNFLeafCounter`.** -/
+/-- **Split `ComputableInOWithOutput` time and polynomial-workspace bound for
+`sparseCNFLeafCounter`.** -/
 theorem computableInO_sparseCNFLeafCounter (k N₀ : ℕ)
     (hNOf : ComputableInPolyTime NOf encP encUnary) (hBOf : ComputableInPolyTime BOf encP encUnary)
     {polyCounter : ℕ × List (List (List ℕ)) → ℕ}
@@ -254,7 +256,7 @@ theorem computableInO_sparseCNFLeafCounter (k N₀ : ℕ)
     ∃ poly qInit polySys : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
       Cslib.PolynomiallyBounded qInit ∧ Cslib.PolynomiallyBounded polySys ∧
       ∀ R, ValidPolyTimeBound encP NOf BOf k N₀ cPoly polySys R →
-        ComputableInO (sparseCNFLeafCounter NOf BOf k N₀ polyCounter)
+        ComputableInOWithOutput (sparseCNFLeafCounter NOf BOf k N₀ polyCounter)
           (encProd encP encCNF) encNat (sparseCNFTimeBound encP NOf BOf k N₀ poly qInit R)
           (fun x => poly (encProd encP encCNF x).length) := by
   obtain ⟨poly, qInit, polySys, hpoly, hqInit, hpolySys, hS, hT⟩ :=

@@ -22,6 +22,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.SeedEnumeration
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
@@ -201,7 +202,7 @@ private theorem mem_PWithOracle_of_queryList_majority {α : Type} {enc : α ↪ 
     change BitString.listStrictMajority
       (List.mapM (m := Id) (fun w => decide (w ∈ O)) (queryList x)) = decider x
     rw [hmapM_id, hdec x]
-  exact ⟨decider, ⟨prog, hprog_ppt, hprog_eq⟩, hA⟩
+  exact ⟨decider, ⟨prog, hprog_ppt.isOraclePolyTimeOn, hprog_eq⟩, hA⟩
 
 open Classical in
 /-- Pointwise discrepancy bound for the greedy Nisan–Wigderson generator against a `P/poly`

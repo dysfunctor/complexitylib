@@ -24,7 +24,6 @@ import Mathlib.Data.Fintype.Card
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Dual.Lemmas
 import Mathlib.LinearAlgebra.FreeModule.Finite.Basic
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

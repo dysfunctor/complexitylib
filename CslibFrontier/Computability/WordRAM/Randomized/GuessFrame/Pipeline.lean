@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.Resolve
+public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Probability.PMF.Map
@@ -24,7 +24,7 @@ public section
 
 namespace Cslib.WordRAM
 
-open Cslib.Probability RegisterTrace.BinaryChoice
+open Cslib.Probability
 
 private theorem bool_toNat_injective : Function.Injective Bool.toNat := by
   intro a b h

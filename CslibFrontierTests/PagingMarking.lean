@@ -19,8 +19,9 @@ import Mathlib.Tactic.NormNum
 
 Covers kernel-checked rational expected costs for randomized marking and Partition across warmup,
 empty intermediate blocks, cyclic nemesis comparisons against LRU, strict `k = 2, n = 4`
-separation between Partition and Marking, non-lazy offline schedule admissibility, deterministic
-embedding (`ofDetStrategy`), and tight `H_k` / `2 H_k` competitiveness instantiations.
+separation between Partition and Marking, offline schedules that evict several pages on a miss or
+prefetch, deterministic embedding (`ofDetStrategy`), and tight `H_k` / `2 H_k` competitiveness
+instantiations.
 -/
 
 set_option linter.privateModule false
@@ -35,7 +36,7 @@ private theorem ofReal_div_nat (a b : ℕ) (hb : 0 < b) :
   have hb' : (0 : ℝ) < b := Nat.cast_pos.mpr hb
   rw [ENNReal.ofReal_div_of_pos hb', ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
 
-private theorem nonLazyValidSchedule :
+private theorem multiEvictionValidSchedule :
     (problem ℕ 2).ValidSchedule ({0, 1} : Finset ℕ) [2, 0] [{2}, {2, 0}] := by
   refine ⟨?_, ?_, trivial⟩
   · simp [ValidStep]
@@ -106,7 +107,7 @@ example :
   · rw [hlru01, hreal, ← ENNReal.ofReal_natCast 5]
     exact (ENNReal.ofReal_lt_ofReal_iff (by norm_num)).mpr (by norm_num)
 
--- Non-lazy offline schedules and deterministic embedding (`ofDetStrategy`).
+-- Offline schedules evicting several pages on a miss, and the `ofDetStrategy` embedding.
 example (k : ℕ) (hk : 0 < k) :
     (markingStrategy 2 (by omega)).expectedCost ({0, 1} : Finset ℕ) [2, 0] ≤
         2 * ENNReal.ofReal (harmonic 2) * (problem ℕ 2).scheduleCost ({0, 1} : Finset ℕ)
@@ -116,9 +117,26 @@ example (k : ℕ) (hk : 0 < k) :
       (lruStrategy (α := ℕ) 2 (by omega)).cost ({0, 1} : Finset ℕ) [2, 0, 1] ∧
     (BehavioralStrategy.ofDetStrategy (lruStrategy (α := ℕ) k hk)).IsCompetitive k (0 : ℕ) := by
   have hv : ValidCache 2 ({0, 1} : Finset ℕ) := by simp [ValidCache]
-  exact ⟨markingStrategy_expectedCost_le (by omega) hv nonLazyValidSchedule,
+  exact ⟨markingStrategy_expectedCost_le (by omega) hv multiEvictionValidSchedule,
     BehavioralStrategy.expectedCost_ofDetStrategy (lruStrategy (α := ℕ) 2 (by omega)) hv [2, 0, 1],
     (BehavioralStrategy.isCompetitive_ofDetStrategy_iff _ k 0).mpr (lruStrategy_isCompetitive k hk)⟩
+
+-- Loading page `1` while serving page `0` is a prefetching step but not a demand-paging step.
+example :
+    (prefetchProblem ℕ 2).ValidSchedule ∅ [0, 1] [{0, 1}, {0, 1}] ∧
+      (prefetchProblem ℕ 2).scheduleCost ∅ [0, 1] [{0, 1}, {0, 1}] = 2 ∧
+      ¬ (problem ℕ 2).ValidSchedule ∅ [0, 1] [{0, 1}, {0, 1}] := by
+  simp only [Problem.ValidSchedule, ValidStep]
+  decide
+
+-- Marking's ratio holds against offline schedules that prefetch.
+example {k : ℕ} (hk : 0 < k) {s₀ : Finset ℕ} (hs₀ : ValidCache k s₀) {reqs : List ℕ}
+    {offStates : List (Finset ℕ)}
+    (hv : (prefetchProblem ℕ k).ValidSchedule s₀ reqs offStates) :
+    (markingStrategy k hk).expectedCost s₀ reqs ≤
+      2 * ENNReal.ofReal (harmonic k) * (prefetchProblem ℕ k).scheduleCost s₀ reqs offStates := by
+  obtain ⟨states, hstates, hcost⟩ := exists_validSchedule_scheduleCost_le hs₀ hv
+  exact (markingStrategy_expectedCost_le hk hs₀ hstates).trans (by gcongr)
 
 example :
     (markingStrategy (α := ℕ) 2 (by omega)).IsCompetitive 3 0 ∧
@@ -216,7 +234,7 @@ example :
       ENNReal.ofReal (harmonic 2) * (problem ℕ 2).scheduleCost ({0, 1} : Finset ℕ)
         [2, 0] [{2}, {2, 0}] := by
   have hv2 : ValidCache 2 ({0, 1} : Finset ℕ) := by simp [ValidCache]
-  refine ⟨?_, ?_, ?_, partitionStrategy_expectedCost_le (by omega) hv2 nonLazyValidSchedule⟩
+  refine ⟨?_, ?_, ?_, partitionStrategy_expectedCost_le (by omega) hv2 multiEvictionValidSchedule⟩
   · simp [partExpectedCost, stepPartCost, blocksMissProb, tailHitProb, stepPartTracker,
       initPartTracker, dropZeroQuota, blocksPages, lastQuota, lastQuotaFrom]
     norm_num

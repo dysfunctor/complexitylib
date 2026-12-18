@@ -119,7 +119,7 @@ theorem exactBounds {f : α → β} {t s : α → ℕ}
 
 /-- Independent asymptotic time/workspace bounds normalize without an output-length premise. -/
 theorem bigO {f : α → β} {T S : α → ℕ}
-    (h : ComputableInBigO f encIn encMid T S) :
+    (h : ComputableInO f encIn encMid T S) :
     ∃ c, ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State),
       ∀ a, tm.ComputesTidilyInTimeAndSpace (encIn a) (encMid (f a)) (c * (T a + 1))
         (c * (S a + 1)) := by
@@ -129,7 +129,7 @@ theorem bigO {f : α → β} {T S : α → ℕ}
 
 /-- Normalize charged bounds, retaining their existing encoded-output bound. -/
 theorem inO {f : α → β} {T S : α → ℕ}
-    (h : ComputableInO f encIn encMid T S) :
+    (h : ComputableInOWithOutput f encIn encMid T S) :
     ∃ c, (∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State),
       ∀ a, tm.ComputesTidilyInTimeAndSpace (encIn a) (encMid (f a)) (c * (T a + 1))
         (c * (S a + 1))) ∧ ∀ a, (encMid (f a)).length ≤ c * (S a + 1) := by

@@ -27,7 +27,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.HierarchyChannels
 
-open Finset Matrix Cslib.Probability
+open Finset Matrix Cslib.LogSpaceDerandomization Cslib.Probability
 
 -- Both parameters execute using natural arithmetic: these checks do not evaluate a real ceiling.
 /-- info: [2, 11, 17, 2, 2] -/
@@ -127,7 +127,8 @@ end CslibFrontierTests.HierarchyChannels
 
 namespace CslibFrontierTests.HierarchyAccess
 
-open Matrix Matrix.HierarchyParams Matrix.HierarchyParams.HierarchyTask
+open Matrix Cslib.LogSpaceDerandomization Cslib.LogSpaceDerandomization.HierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.HierarchyTask
 
 private def source : CorrectionRowTask.Channel ℕ (List ℕ) := ⟨0, 1, [7]⟩
 private noncomputable def midpoint : CorrectionRowTask.Channel ℕ (List ℕ) := ⟨1, 1 / 2, [8]⟩
@@ -186,7 +187,8 @@ end CslibFrontierTests.HierarchyAccess
 
 namespace CslibFrontierTests.HierarchyRankEnvironment
 
-open Finset Matrix Matrix.HierarchyParams Cslib Cslib.Probability RotationMap
+open Finset Matrix Cslib.LogSpaceDerandomization Cslib.LogSpaceDerandomization.HierarchyParams Cslib
+  Cslib.Probability RotationMap
 open H4RankEnvironment
 open scoped BigOperators
 

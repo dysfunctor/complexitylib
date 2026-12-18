@@ -12,7 +12,6 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Nat.Log
 public import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -68,7 +67,7 @@ open scoped BigOperators
 @[expose] def hrL (ℓ : ℕ) : ℕ := Nat.log 2 ℓ
 
 /-- `M(k, ℓ) = L(ℓ) + k + 12`. -/
-@[expose] def hrM (k ℓ : ℕ) : ℕ := hrL ℓ + k + 12
+@[expose, scoped grind =] def hrM (k ℓ : ℕ) : ℕ := hrL ℓ + k + 12
 
 /-- `B(k, ℓ) = ⌊log_2 M(k, ℓ)⌋`. -/
 @[expose] def hrB (k ℓ : ℕ) : ℕ := Nat.log 2 (hrM k ℓ)
@@ -77,7 +76,10 @@ open scoped BigOperators
 @[expose] def hrR (k ℓ : ℕ) : ℕ := 24 * ℓ * (hrM k ℓ + hrB k ℓ)
 
 /-- Field extension degree `b_k(ℓ) = k(k - 1)/2 + 2 + ⌈log_2 r_k(ℓ)⌉`. -/
-@[expose] def hrBits (k ℓ : ℕ) : ℕ := k * (k - 1) / 2 + 2 + Nat.clog 2 (hrR k ℓ)
+@[expose, scoped grind =] def hrBits (k ℓ : ℕ) : ℕ := k * (k - 1) / 2 + 2 + Nat.clog 2 (hrR k ℓ)
+
+/-- The field extension degree `hrBits k ℓ` is always at least `2`. -/
+theorem hrBits_ge_two (k ℓ : ℕ) : 2 ≤ hrBits k ℓ := by grind
 
 /-- Finite field order `q_k(ℓ) = 2^{b_k(ℓ)}`. -/
 @[expose] def hrQ (k ℓ : ℕ) : ℕ := 2 ^ hrBits k ℓ
@@ -108,7 +110,7 @@ open scoped BigOperators
 `Fin (hrD k ℓ) → Fin (hrQ k ℓ)`) at a field point `x : Fin (hrQ k ℓ)`. -/
 @[expose] noncomputable def hrPolyEval (k ℓ : ℕ) (P : Fin (hrD k ℓ) → Fin (hrQ k ℓ))
     (x : Fin (hrQ k ℓ)) : Fin (hrQ k ℓ) :=
-  let e := gf2Equiv (hrBits k ℓ) (by unfold hrBits; omega)
+  let e := gf2Equiv (hrBits k ℓ) (by grind)
   e.symm (∑ j : Fin (hrD k ℓ), e (P j) * (e x) ^ j.val)
 
 /-- Canonical column point in `Fin (hrQ k ℓ)` (exact embedding `i ↦ i` when `m_k(ℓ) < q_k(ℓ)`). -/
@@ -120,11 +122,25 @@ open scoped BigOperators
     Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ)) :=
   Finset.univ.image (fun i : Fin (hrCol k ℓ) => (i, hrPolyEval k ℓ P (hrColElem k ℓ i)))
 
+/-- Membership characterization for the polynomial graph `hrGraph k ℓ P`. -/
+@[simp]
+theorem mem_hrGraph {k ℓ : ℕ} {P : Fin (hrD k ℓ) → Fin (hrQ k ℓ)}
+    {p : Fin (hrCol k ℓ) × Fin (hrQ k ℓ)} :
+    p ∈ hrGraph k ℓ P ↔ hrPolyEval k ℓ P (hrColElem k ℓ p.1) = p.2 := by
+  simp only [hrGraph, Finset.mem_image, Finset.mem_univ, true_and, Prod.ext_iff, exists_eq_left]
+
 /-- Embed `z ⊆ Fin m × Fin q` into `Fin N` via `(i, j) ↦ i * q + j`, padding all dummy
 coordinates `≥ m * q` with `0` (exact injection whenever `m * q ≤ N`). -/
 @[expose] def padToN {m q : ℕ} (N : ℕ) (z : Finset (Fin m × Fin q)) : Finset (Fin N) :=
   Finset.univ.filter (fun idx : Fin N =>
     ∃ (i : Fin m) (j : Fin q), (i, j) ∈ z ∧ i.val * q + j.val = idx.val)
+
+/-- Membership characterization for the padded subset `padToN N z`. -/
+@[simp]
+theorem mem_padToN {m q N : ℕ} {z : Finset (Fin m × Fin q)} {idx : Fin N} :
+    idx ∈ padToN N z ↔
+      ∃ (i : Fin m) (j : Fin q), (i, j) ∈ z ∧ i.val * q + j.val = idx.val := by
+  simp only [padToN, Finset.mem_filter, Finset.mem_univ, true_and]
 
 /-- Uniform probability of an event over `P ~ Unif(P_k)`. -/
 @[expose] noncomputable def hrPolyProb (k ℓ : ℕ)
@@ -136,81 +152,63 @@ coordinates `≥ m * q` with `0` (exact injection whenever `m * q ≤ N`). -/
 /-! ### Uniform polynomial-graph probability basics -/
 
 /-- The finite field order `hrQ k ℓ = 2^{hrBits k ℓ}` is strictly positive. -/
-theorem hrQ_pos (k ℓ : ℕ) : 0 < hrQ k ℓ := by
-  unfold hrQ
-  positivity
+theorem hrQ_pos (k ℓ : ℕ) : 0 < hrQ k ℓ :=
+  Nat.pow_pos (by norm_num)
 
 /-- Uniform polynomial event probability is nonnegative. -/
 theorem hrPolyProb_nonneg (k ℓ : ℕ) (E : (Fin (hrD k ℓ) → Fin (hrQ k ℓ)) → Prop) :
     0 ≤ hrPolyProb k ℓ E := by
   classical
-  unfold hrPolyProb
-  apply div_nonneg
-  · refine Finset.sum_nonneg fun P _ => ?_
-    split_ifs <;> norm_num
-  · positivity
+  exact div_nonneg (Finset.sum_nonneg fun P _ => by split_ifs <;> norm_num) (by positivity)
+
+/-- Pointwise equivalence congruence for `hrPolyProb`. -/
+theorem hrPolyProb_congr (k ℓ : ℕ) {E₁ E₂ : (Fin (hrD k ℓ) → Fin (hrQ k ℓ)) → Prop}
+    (h : ∀ P, E₁ P ↔ E₂ P) :
+    hrPolyProb k ℓ E₁ = hrPolyProb k ℓ E₂ :=
+  congrArg (hrPolyProb k ℓ) (funext fun P => propext (h P))
 
 /-- Monotonicity of uniform polynomial event probability under implication. -/
 theorem hrPolyProb_mono (k ℓ : ℕ) {E₁ E₂ : (Fin (hrD k ℓ) → Fin (hrQ k ℓ)) → Prop}
     (h : ∀ P, E₁ P → E₂ P) :
     hrPolyProb k ℓ E₁ ≤ hrPolyProb k ℓ E₂ := by
   classical
-  unfold hrPolyProb
-  apply div_le_div_of_nonneg_right _ (by positivity)
-  refine Finset.sum_le_sum fun P _ => ?_
-  by_cases h1 : E₁ P
-  · simp only [h1, h P h1, ↓reduceIte, le_refl]
-  · simp only [h1, ↓reduceIte]
-    split_ifs <;> norm_num
+  refine div_le_div_of_nonneg_right (Finset.sum_le_sum fun P _ => ?_) (by positivity)
+  split_ifs <;> first | exact le_rfl | exact zero_le_one | exact absurd (h P ‹_›) ‹_›
 
 /-- Uniform probability of `False` is `0`. -/
+@[simp]
 theorem hrPolyProb_false (k ℓ : ℕ) : hrPolyProb k ℓ (fun _ => False) = 0 := by
-  classical
-  unfold hrPolyProb
-  simp only [↓reduceIte, Finset.sum_const_zero, zero_div]
+  simp only [hrPolyProb, ↓reduceIte, Finset.sum_const_zero, zero_div]
 
 /-- Uniform probability of `True` is `1`. -/
+@[simp]
 theorem hrPolyProb_true (k ℓ : ℕ) : hrPolyProb k ℓ (fun _ => True) = 1 := by
-  classical
-  unfold hrPolyProb
-  simp only [↓reduceIte, Finset.sum_const, Finset.card_univ, Fintype.card_pi,
+  have hpos : (0 : ℝ) < (hrQ k ℓ : ℝ) := Nat.cast_pos.mpr (hrQ_pos k ℓ)
+  simp only [hrPolyProb, ↓reduceIte, Finset.sum_const, Finset.card_univ, Fintype.card_pi,
     Fintype.card_fin, Finset.prod_const, nsmul_eq_mul, mul_one, Nat.cast_pow]
-  have hpos : (0 : ℝ) < (hrQ k ℓ : ℝ) ^ (hrD k ℓ) := by
-    have : (0 : ℝ) < (hrQ k ℓ : ℝ) := Nat.cast_pos.mpr (hrQ_pos k ℓ)
-    positivity
-  exact div_self (ne_of_gt hpos)
+  exact div_self (by positivity)
 
 /-- Binary union bound under uniform polynomial probability. -/
 theorem hrPolyProb_or_le (k ℓ : ℕ) (E₁ E₂ : (Fin (hrD k ℓ) → Fin (hrQ k ℓ)) → Prop) :
     hrPolyProb k ℓ (fun P => E₁ P ∨ E₂ P) ≤ hrPolyProb k ℓ E₁ + hrPolyProb k ℓ E₂ := by
   classical
-  unfold hrPolyProb
-  rw [← add_div]
-  apply div_le_div_of_nonneg_right _ (by positivity)
-  rw [← Finset.sum_add_distrib]
-  refine Finset.sum_le_sum fun P _ => ?_
-  by_cases h1 : E₁ P <;> by_cases h2 : E₂ P
-  · simp only [h1, h2, or_self, ↓reduceIte]; norm_num
-  · simp only [h1, h2, or_false, ↓reduceIte, add_zero, le_refl]
-  · simp only [h1, h2, or_true, ↓reduceIte, zero_add, le_refl]
-  · simp only [h1, h2, or_self, ↓reduceIte, add_zero, le_refl]
+  rw [hrPolyProb, hrPolyProb, hrPolyProb, ← add_div, ← Finset.sum_add_distrib]
+  refine div_le_div_of_nonneg_right (Finset.sum_le_sum fun P _ => ?_) (by positivity)
+  by_cases h1 : E₁ P <;> by_cases h2 : E₂ P <;> simp [h1, h2]
 
 /-- Finite union bound over a `Finset α` under uniform polynomial probability. -/
 theorem hrPolyProb_exists_finset_le {α : Type*} (k ℓ : ℕ) (s : Finset α)
     (E : α → (Fin (hrD k ℓ) → Fin (hrQ k ℓ)) → Prop) :
     hrPolyProb k ℓ (fun P => ∃ a ∈ s, E a P) ≤ ∑ a ∈ s, hrPolyProb k ℓ (E a) := by
   classical
-  unfold hrPolyProb
-  rw [← Finset.sum_div, Finset.sum_comm]
+  simp only [hrPolyProb, ← Finset.sum_div]
+  rw [Finset.sum_comm]
   refine div_le_div_of_nonneg_right (Finset.sum_le_sum fun P _ => ?_) (by positivity)
-  by_cases h : ∃ a ∈ s, E a P
+  split_ifs with h
   · obtain ⟨a₀, ha₀, hE⟩ := h
-    simp only [show ∃ a ∈ s, E a P from ⟨a₀, ha₀, hE⟩, ↓reduceIte]
-    have hle := Finset.single_le_sum
-      (f := fun a => open Classical in if E a P then (1 : ℝ) else 0)
-      (fun a _ => by split_ifs <;> norm_num) ha₀
-    simpa only [hE, ↓reduceIte] using hle
-  · simp only [h, ↓reduceIte]
-    exact Finset.sum_nonneg fun a _ => by split_ifs <;> norm_num
+    simpa only [hE, ↓reduceIte] using
+      Finset.single_le_sum (f := fun a => if E a P then (1 : ℝ) else 0)
+        (fun a _ => by split_ifs <;> norm_num) ha₀
+  · exact Finset.sum_nonneg fun a _ => by split_ifs <;> norm_num
 
 end Cslib.Circuits.Monotone.RealWPluck

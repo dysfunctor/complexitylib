@@ -302,8 +302,9 @@ theorem card_le_of_isTester_uniform [Nonempty α] (hα : Even (Fintype.card α))
   rw [hm]
   cast_linarith
 
-/-- **Birthday lower bound**: distinguishing uniform from distributions at distance `1 / 2` (such as
-uniform distributions on half of the domain) requires `4 n ≤ 13 k²` samples. -/
+/-- **Birthday lower bound**: on a domain of even size `n`, distinguishing uniform from
+distributions at distance `1 / 2` (such as uniform distributions on half of the domain) with `k`
+samples requires `4 n ≤ 13 k²`. -/
 theorem four_mul_card_le_of_isTester_uniform [Nonempty α] (hα : Even (Fintype.card α)) {k : ℕ}
     {T : (Fin k → α) → PMF Bool} (hT : IsTester T {uniformOfFintype α} (1 / 2)) :
     4 * Fintype.card α ≤ 13 * k ^ 2 := by

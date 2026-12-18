@@ -50,8 +50,9 @@ along a route made of outward chords. This is original geometric infrastructure.
 This original geometric criterion supports simplicity proofs for future ordered local
 patch assembly. It is sufficient, not necessary: closed routes and routes with vertical
 segments need not satisfy the premise. A route always has at least one segment.
-Global assembly/contact/parity and the HT/query/source objectives remain open under
-[#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
+The global objectives of #3091 are complete: polygonal Hanani–Tutte is
+`Cslib.Complexity.Graph.PolygonalDrawing.HasRegularContacts.exists_embedding_of_evenCrossings`
+and the planar Boolean CSP dichotomy is `Cslib.Complexity.OrderedPolygonalCSPSAT.dichotomy`.
 -/
 
 public section

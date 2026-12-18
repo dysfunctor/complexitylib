@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeBinaryPrimitives
 public import CslibFrontier.Foundations.Data.Nat.BinarySize
 import Mathlib.Data.Nat.Size
-import Mathlib.Tactic.Linarith
 
 /-!
 # Direct binary powers with unary exponents

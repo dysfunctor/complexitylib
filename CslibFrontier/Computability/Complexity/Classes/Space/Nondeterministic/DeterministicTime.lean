@@ -76,8 +76,8 @@ theorem RecognizesInSpace.mem_DTIME {s : ℕ → ℕ}
     (g := fun views => views.any acceptingView)
     (ComputableInPolyTime.anyWithInput ComputableInPolyTime.id'
       (computableInPolyTime_acceptingView.comp (ComputableInPolyTime.snd _ _)))
-  exact ⟨c, 1, 0, fun n => 2 ^ (c * (Nat.log2 n + s n + 1)), decidableInTimeAndSpace_iff.mpr
-    ⟨_, hc.mono (fun _ => by simp) fun _ => le_rfl,
+  exact ⟨c, 1, 0, decidableInTimeAndSpace_iff.mpr
+    ⟨_, hc.mono (fun _ => by simp) fun _ => by simp,
       fun a => (h a).2.trans (any_acceptingView_reachableViews_iff (h a).1).symm⟩⟩
 
 end Turing.MultiTapeNTM

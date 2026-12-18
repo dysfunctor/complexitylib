@@ -37,11 +37,11 @@ Framed-list and option rules infer the payload encoding from the representation 
 * `Turing.MultiTapeTM.ComputableInDegree.natSucc`: binary successor with degrees one.
 * `Turing.MultiTapeTM.computableInDegree_add`, `Turing.MultiTapeTM.computableInDegree_mul`:
   plain binary addition (quadratic) and multiplication (cubic).
-* `Turing.MultiTapeTM.ComputableInO.comp_enc`: reuse a bit-word computation on encoded
+* `Turing.MultiTapeTM.ComputableInOWithOutput.comp_enc`: reuse a bit-word computation on encoded
   instances, with bounds evaluated on their encodings.
-* `Turing.MultiTapeTM.ComputableInO.lengthUnary`: compute bit-word length in unary within
+* `Turing.MultiTapeTM.ComputableInOWithOutput.lengthUnary`: compute bit-word length in unary within
   linear time and space.
-* `Turing.MultiTapeTM.ComputableInO.unary_two_pow`: compute `2 ^ n` from unary `n` within
+* `Turing.MultiTapeTM.ComputableInOWithOutput.unary_two_pow`: compute `2 ^ n` from unary `n` within
   time `O((n + 1) * 2 ^ n)` and space `O(2 ^ n)`.
 * `Turing.MultiTapeTM.ComputableInDegree.comp_le`, `.prod_le`, `.ite_le`: plain composition,
   pairing, and branching at requested degrees, retaining output-size bounds.
@@ -105,14 +105,15 @@ end ComputableInDegree
 binary encoding. -/
 theorem computableInDegree_add :
     ComputableInDegree (fun p : ℕ × ℕ => p.1 + p.2) (encProd encNat encNat) encNat 2 1 :=
-  ComputableInO.natAdd.computableInDegree
+  ComputableInOWithOutput.natAdd.computableInDegree
     ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ (by decide)
 
 /-- **Multiplication is computable in cubic time and space**, with linear output length, in the
 binary encoding. -/
 theorem computableInDegree_mul :
     ComputableInDegree (fun p : ℕ × ℕ => p.1 * p.2) (encProd encNat encNat) encNat 3 1 :=
-  ComputableInO.natMul.computableInDegree ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩ (by decide)
+  ComputableInOWithOutput.natMul.computableInDegree ⟨1, fun _ => by simp⟩ ⟨1, fun _ => by simp⟩
+    (by decide)
 
 attribute [fun_prop] ComputableInDegree.const ComputableInDegree.fst
   ComputableInDegree.snd ComputableInDegree.comp ComputableInDegree.prod
@@ -225,20 +226,21 @@ theorem ite_le {α β : Type*} {encIn : α ↪ List Bool} {encOut : β ↪ List 
 
 end ComputableInDegree
 
-namespace ComputableInO
+namespace ComputableInOWithOutput
 
 variable {α β : Type} {encOut : β ↪ List Bool}
 
 /-- A function of bit words computed within given bounds is computed by the same machine on encoded
 instances. -/
 theorem comp_enc {f : List Bool → β} {T S : List Bool → ℕ}
-    (h : ComputableInO f encBits encOut T S) (enc : α ↪ List Bool) :
-    ComputableInO (fun a => f (enc a)) enc encOut (fun a => T (enc a)) fun a => S (enc a) :=
+    (h : ComputableInOWithOutput f encBits encOut T S) (enc : α ↪ List Bool) :
+    ComputableInOWithOutput (fun a => f (enc a)) enc encOut (fun a => T (enc a)) fun a =>
+      S (enc a) :=
   h.of_encIn_eq enc fun _ => rfl
 
 /-- The length of a bit word in unary, within linear time and space, by the streaming machine of
 `Turing.MultiTapeTM.ComputableInTimeAndSpace.length_bits`. -/
-theorem lengthUnary : ComputableInO (fun l : List Bool => l.length) encBits encUnary
+theorem lengthUnary : ComputableInOWithOutput (fun l : List Bool => l.length) encBits encUnary
     (fun l => l.length) fun l => l.length :=
   .of_bounds ComputableInTimeAndSpace.length_bits 8
     (fun l => by omega) (fun _ => Nat.zero_le _)
@@ -251,9 +253,9 @@ private theorem foldl_double (n m : ℕ) :
 
 /-- **`2 ^ n` in unary**, by doubling `n` times, within time `O((n + 1) * 2 ^ n)` and space
 `O(2 ^ n)`. -/
-theorem unary_two_pow : ComputableInO (fun n : ℕ => 2 ^ n) encUnary encUnary
+theorem unary_two_pow : ComputableInOWithOutput (fun n : ℕ => 2 ^ n) encUnary encUnary
     (fun n => (n + 1) * 2 ^ n) fun n => 2 ^ n := by
-  have hstep : ComputableInO (fun p : ℕ × Bool => p.1 + p.1) (encProd encUnary encBool)
+  have hstep : ComputableInOWithOutput (fun p : ℕ × Bool => p.1 + p.1) (encProd encUnary encBool)
       encUnary (fun p => (encProd encUnary encBool p).length)
       fun p => (encProd encUnary encBool p).length :=
     (ComputableInDegree.unaryAdd (ComputableInDegree.fst encUnary encBool)
@@ -286,6 +288,6 @@ theorem unary_two_pow : ComputableInO (fun n : ℕ => 2 ^ n) encUnary encUnary
     enc_len
   · rw [foldl_double, one_mul]
 
-end ComputableInO
+end ComputableInOWithOutput
 
 end Turing.MultiTapeTM

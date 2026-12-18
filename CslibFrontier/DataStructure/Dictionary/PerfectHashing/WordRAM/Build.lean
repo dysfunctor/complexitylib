@@ -1469,12 +1469,13 @@ at `[outBase, outBase + wordSize)` (`wordSize ≤ 28 * n + 6`) in expected
 def buildCode : Code .exact rBuild :=
   .seq buildInitCode (.seq topLevelPhaseCode buildBucketsCode)
 
-/-- **Compositional `ExecCodeDist` certificate for `buildCode`**: on any duplicate-free `w₀`-bit
-key array `keys` of length `n` stored at `[inBase, inBase + n)` disjoint from
-`[outBase, outBase + buildSpace n)` (`buildSpace n = 41 * n + 9`) with `0 < w₀` and `2 * w₀ ≤ w`,
-`buildCode` terminates into a distribution `μ` in expected `≤ buildExpectedTime n = 1328 * n + 214`
-instructions such that every supported output `y ∈ μ.support` preserves `bBase = outBase` and all
-memory outside `[outBase, outBase + buildSpace n)`, and stores a `Table.Valid` FKS table at
+/-- **Compositional `ExecCodeDist` certificate for `buildCode`**: from any `w`-bounded state `x`
+holding a duplicate-free `w₀`-bit key array `keys` of length `n` at `[inBase, inBase + n)` disjoint
+from `[outBase, outBase + buildSpace n)` (`buildSpace n = 41 * n + 9`) with `0 < w₀` and
+`2 * w₀ ≤ w`, `buildCode` terminates into a distribution `μ` in expected
+`≤ buildExpectedTime n = 1328 * n + 214` instructions such that every supported output
+`y ∈ μ.support` is `w`-bounded, preserves `bBase = outBase` and all memory outside
+`[outBase, outBase + buildSpace n)`, and stores a `Table.Valid` FKS table at
 `[outBase, outBase + T.wordSize keys)` with `T.wordSize keys ≤ spaceBound n = 28 * n + 6`. -/
 theorem buildCode_execCodeDist {w w₀ inBase outBase : ℕ}
     (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
@@ -1482,12 +1483,13 @@ theorem buildCode_execCodeDist {w w₀ inBase outBase : ℕ}
     (hfit_in : Fits w (inBase + keys.length))
     (hfit_out : Fits w (outBase + buildSpace keys.length))
     (hdisj : inBase + keys.length ≤ outBase ∨ outBase + buildSpace keys.length ≤ inBase)
-    {x : Data rBuild}
+    {x : Data rBuild} (hbdd : x.Bounded w)
     (hkeys : ∀ i (hi : i < keys.length), x.mem (inBase + i) = keys[i].val)
     (hin : x.regs bIn = inBase) (hn : x.regs bN = keys.length)
     (hw0 : x.regs bW0 = w₀) (hbase : x.regs bBase = outBase) :
     ∃ μ, ExecCodeDist w buildCode x μ (buildExpectedTime keys.length) ∧
       ∀ y ∈ μ.support,
+        y.Bounded w ∧
         y.regs bBase = outBase ∧
         (∃ T : Table w₀,
           T.Valid keys ∧
@@ -1525,16 +1527,20 @@ theorem buildCode_execCodeDist {w w₀ inBase outBase : ℕ}
       ((hufr a (by wram_omega) (by wram_omega)).trans
         (h1fr a (by wram_omega) (by wram_omega)))⟩
   choose! μ₂ hμ₂ hμ₂_supp using hstage2
-  refine ⟨μ₁.bind μ₂, ((ExecCodeDist.of_execWithin hu₁).seq_pure
-    (ExecCodeDist.seq_const hμ₁ hμ₂ (fun _ _ => le_rfl))).mono (by
-      exact_mod_cast (show (32 * keys.length + 46) + ((224 * keys.length + 94) +
-        (1072 * keys.length + 74)) ≤ buildExpectedTime keys.length by wram_omega)),
-    fun y hy => by supp_cases hy with ⟨u, hu, hyu⟩; exact hμ₂_supp u hu y hyu⟩
+  have hdist : ExecCodeDist w buildCode x (μ₁.bind μ₂) (buildExpectedTime keys.length) :=
+    ((ExecCodeDist.of_execWithin hu₁).seq_pure
+      (ExecCodeDist.seq_const hμ₁ hμ₂ (fun _ _ => le_rfl))).mono (by
+        exact_mod_cast (show (32 * keys.length + 46) + ((224 * keys.length + 94) +
+          (1072 * keys.length + 74)) ≤ buildExpectedTime keys.length by wram_omega))
+  refine ⟨μ₁.bind μ₂, hdist, fun y hy => ?_⟩
+  have hybdd : y.Bounded w := hdist.bounded hbdd y hy
+  supp_cases hy with ⟨u, hu, hyu⟩
+  exact ⟨hybdd, hμ₂_supp u hu y hyu⟩
 
 private theorem buildCode_halts_of_execCodeDist {B : Basis} {c : Code B rBuild}
     {w w₀ outBase n : ℕ} {keys : List (Fin (2 ^ w₀))} {x : Data rBuild} {μ : PMF (Data rBuild)}
     (hdist : ExecCodeDist w c x μ (buildExpectedTime n))
-    (hsupp : ∀ y ∈ μ.support, y.regs bBase = outBase ∧
+    (hsupp : ∀ y ∈ μ.support, y.Bounded w ∧ y.regs bBase = outBase ∧
       (∃ T : Table w₀, T.Valid keys ∧ T.topBits = topBits w₀ keys.length ∧
         T.wordSize keys ≤ spaceBound keys.length ∧ T.StoredAt keys outBase y.mem) ∧
       (∀ a, a < outBase ∨ outBase + buildSpace keys.length ≤ a → y.mem a = x.mem a)) :
@@ -1543,26 +1549,28 @@ private theorem buildCode_halts_of_execCodeDist {B : Basis} {c : Code B rBuild}
     AlmostSurelyHalts w (c.program bBase) ⟨0, x⟩ ∧
     (∀ y : Data rBuild,
       μ y ≤ ⨆ T_hor : ℕ, evalRand w (c.program bBase) T_hor ⟨0, x⟩ (.halted outBase y)) ∧
-    ∀ y ∈ μ.support, y.regs bBase = outBase ∧
+    ∀ y ∈ μ.support, y.Bounded w ∧ y.regs bBase = outBase ∧
       (∃ T : Table w₀, T.Valid keys ∧ T.topBits = topBits w₀ keys.length ∧
         T.wordSize keys ≤ spaceBound keys.length ∧ T.StoredAt keys outBase y.mem) ∧
       (∀ a, a < outBase ∨ outBase + buildSpace keys.length ≤ a → y.mem a = x.mem a) := by
   obtain ⟨hexp, hff, hash, hhalt⟩ := hdist.program_halts bBase
   refine ⟨by simpa [Nat.cast_add, Nat.cast_one] using hexp, hff, hash (by simp), fun y => ?_, hsupp⟩
   by_cases hy : y ∈ μ.support
-  · simpa only [(hsupp y hy).1] using hhalt y
+  · obtain ⟨_, hbase, _⟩ := hsupp y hy
+    simpa only [hbase] using hhalt y
   · simp [(PMF.apply_eq_zero_iff _ _).mpr hy]
 
-/-- **Compiled flat randomized Word-RAM FKS builder (`Basis.exact`)**: `buildCode.program bBase`
-halts almost surely without faulting in expected `≤ buildExpectedTime n + 1 = 1328 * n + 215`
-instructions, returning `outBase` with a valid FKS table at `[outBase, outBase + wordSize)`. -/
+/-- **Compiled flat randomized Word-RAM FKS builder (`Basis.exact`)**: from any `w`-bounded state
+`x`, `buildCode.program bBase` halts almost surely without faulting in expected
+`≤ buildExpectedTime n + 1 = 1328 * n + 215` instructions, returning `outBase` with a `w`-bounded
+state holding a valid FKS table at `[outBase, outBase + wordSize)`. -/
 theorem buildCode_program_halts {w w₀ inBase outBase : ℕ}
     (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
     {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup)
     (hfit_in : Fits w (inBase + keys.length))
     (hfit_out : Fits w (outBase + buildSpace keys.length))
     (hdisj : inBase + keys.length ≤ outBase ∨ outBase + buildSpace keys.length ≤ inBase)
-    {x : Data rBuild}
+    {x : Data rBuild} (hbdd : x.Bounded w)
     (hkeys : ∀ i (hi : i < keys.length), x.mem (inBase + i) = keys[i].val)
     (hin : x.regs bIn = inBase) (hn : x.regs bN = keys.length)
     (hw0 : x.regs bW0 = w₀) (hbase : x.regs bBase = outBase) :
@@ -1574,24 +1582,25 @@ theorem buildCode_program_halts {w w₀ inBase outBase : ℕ}
       (∀ y : Data rBuild,
         μ y ≤ ⨆ T_hor : ℕ,
           evalRand w (buildCode.program bBase) T_hor ⟨0, x⟩ (.halted outBase y)) ∧
-      ∀ y ∈ μ.support, y.regs bBase = outBase ∧
+      ∀ y ∈ μ.support, y.Bounded w ∧ y.regs bBase = outBase ∧
         (∃ T : Table w₀, T.Valid keys ∧ T.topBits = topBits w₀ keys.length ∧
           T.wordSize keys ≤ spaceBound keys.length ∧ T.StoredAt keys outBase y.mem) ∧
         (∀ a, a < outBase ∨ outBase + buildSpace keys.length ≤ a → y.mem a = x.mem a) := by
   obtain ⟨μ, hdist, hsupp⟩ :=
-    buildCode_execCodeDist hw₀ hw hnd hfit_in hfit_out hdisj hkeys hin hn hw0 hbase
+    buildCode_execCodeDist hw₀ hw hnd hfit_in hfit_out hdisj hbdd hkeys hin hn hw0 hbase
   exact ⟨μ, buildCode_halts_of_execCodeDist hdist hsupp⟩
 
-/-- **Compiled flat randomized Word-RAM FKS builder (`Basis.standard`)**: lifting `buildCode` via
-`Code.mapSimulates .exactStandard` preserves the exact expected time (`≤ 1328 * n + 215`),
-fault-freedom, almost-sure halting, and valid FKS table output distribution. -/
+/-- **Compiled flat randomized Word-RAM FKS builder (`Basis.standard`)**: from any `w`-bounded
+state `x`, lifting `buildCode` via `Code.mapSimulates .exactStandard` preserves the exact expected
+time (`≤ 1328 * n + 215`), fault-freedom, almost-sure halting, `w`-boundedness, and valid FKS
+table output distribution. -/
 theorem buildCode_toStandard_program_halts {w w₀ inBase outBase : ℕ}
     (hw₀ : 0 < w₀) (hw : 2 * w₀ ≤ w)
     {keys : List (Fin (2 ^ w₀))} (hnd : keys.Nodup)
     (hfit_in : Fits w (inBase + keys.length))
     (hfit_out : Fits w (outBase + buildSpace keys.length))
     (hdisj : inBase + keys.length ≤ outBase ∨ outBase + buildSpace keys.length ≤ inBase)
-    {x : Data rBuild}
+    {x : Data rBuild} (hbdd : x.Bounded w)
     (hkeys : ∀ i (hi : i < keys.length), x.mem (inBase + i) = keys[i].val)
     (hin : x.regs bIn = inBase) (hn : x.regs bN = keys.length)
     (hw0 : x.regs bW0 = w₀) (hbase : x.regs bBase = outBase) :
@@ -1604,12 +1613,12 @@ theorem buildCode_toStandard_program_halts {w w₀ inBase outBase : ℕ}
         μ y ≤ ⨆ T_hor : ℕ,
           evalRand w ((buildCode.mapSimulates .exactStandard).program bBase) T_hor ⟨0, x⟩
             (.halted outBase y)) ∧
-      ∀ y ∈ μ.support, y.regs bBase = outBase ∧
+      ∀ y ∈ μ.support, y.Bounded w ∧ y.regs bBase = outBase ∧
         (∃ T : Table w₀, T.Valid keys ∧ T.topBits = topBits w₀ keys.length ∧
           T.wordSize keys ≤ spaceBound keys.length ∧ T.StoredAt keys outBase y.mem) ∧
         (∀ a, a < outBase ∨ outBase + buildSpace keys.length ≤ a → y.mem a = x.mem a) := by
   obtain ⟨μ, hdist, hsupp⟩ :=
-    buildCode_execCodeDist hw₀ hw hnd hfit_in hfit_out hdisj hkeys hin hn hw0 hbase
+    buildCode_execCodeDist hw₀ hw hnd hfit_in hfit_out hdisj hbdd hkeys hin hn hw0 hbase
   exact ⟨μ, buildCode_halts_of_execCodeDist (hdist.mapSimulates .exactStandard) hsupp⟩
 
 /-- **End-to-end build-then-lookup bridge**: building an FKS table from a `w`-bounded state `x` via
@@ -1639,10 +1648,9 @@ theorem build_then_lookup {w w₀ inBase outBase : ℕ}
         (∃ z, ExecWithin w (lookupCode.mapSimulates .exactStandard) dq z lookupTime ∧
           z.mem = y.mem ∧ z.regs regOut = if key ∈ keySet keys then 1 else 0) := by
   obtain ⟨μ, hdist, hsupp⟩ :=
-    buildCode_execCodeDist hw₀ hw hnd hfit_in hfit_out hdisj hkeys hin hn hw0 hbase
+    buildCode_execCodeDist hw₀ hw hnd hfit_in hfit_out hdisj hbdd hkeys hin hn hw0 hbase
   refine ⟨μ, hdist, hdist.mapSimulates .exactStandard, fun y hy key hkey => ?_⟩
-  obtain ⟨_, ⟨T, hvalid, _, hws, hst⟩, _⟩ := hsupp y hy
-  have hybdd : y.Bounded w := hdist.bounded hbdd y hy
+  obtain ⟨hybdd, _, ⟨T, hvalid, _, hws, hst⟩, _⟩ := hsupp y hy
   have hdqbdd : (⟨encode outBase (.member key), y.mem⟩ : Data rLookup).Bounded w := by
     refine ⟨fun i => ?_, hybdd.2⟩
     dsimp only [encode]

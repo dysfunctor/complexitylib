@@ -378,10 +378,15 @@ private theorem isSimpleCycle_of_strat_halfCycleGame {σ : Fin 2 → Edge 2} {u 
     | cons e rest ih => exact ⟨hp.1.1, ih e.target hp.2⟩
   exact ⟨hw u c hc.1, hc.2⟩
 
+/-- Even on a positive-mean cycle, a zero denominator is not a winning threshold. -/
+example (p : ℤ) : ¬ ∃ σ, Player0WinsThreshold halfCycleGame p 0 σ ⟨0, by omega⟩ := by
+  rintro ⟨σ, hq, _⟩
+  exact lt_irrefl 0 hq
+
 example : leastProgressMeasure (thresholdGame halfCycleGame 1 2) ⟨0, by omega⟩ ≠ ⊤ := by
   refine (player0WinsThreshold_iff_leastProgressMeasure_ne_top halfCycleGame 1 2 (by omega)
-    ⟨0, by omega⟩).mp ⟨fun _ => ⟨⟨0, by omega⟩, 0⟩, fun u hu => by simp [halfCycleGame] at hu,
-      fun pwalk c _ hc => ?_⟩
+    ⟨0, by omega⟩).mp ⟨fun _ => ⟨⟨0, by omega⟩, 0⟩, by decide,
+      fun u hu => by simp [halfCycleGame] at hu, fun pwalk c _ hc => ?_⟩
   have hcm := karpMinCycleMean_le_cycleMean halfCycleGame (by omega) _ c
     (isSimpleCycle_of_strat_halfCycleGame hc)
   rw [halfCycleGame_karp_eq] at hcm
@@ -391,7 +396,7 @@ example : leastProgressMeasure (thresholdGame halfCycleGame 1 2) ⟨0, by omega�
 example : leastProgressMeasure (thresholdGame halfCycleGame 1 1) ⟨0, by omega⟩ = ⊤ := by
   by_contra hne
   rcases (player0WinsThreshold_iff_leastProgressMeasure_ne_top halfCycleGame 1 1 (by omega)
-    ⟨0, by omega⟩).mpr hne with ⟨σ, _, hwin⟩
+    ⟨0, by omega⟩).mpr hne with ⟨σ, _, _, hwin⟩
   have hc_strat : IsStratSimpleCycle halfCycleGame σ ⟨0, by omega⟩ halfCycle :=
     ⟨⟨⟨by simp [halfCycleGame], fun h => by simp [halfCycleGame] at h⟩,
       ⟨⟨by simp [halfCycleGame], fun h => by simp [halfCycleGame] at h⟩, trivial⟩⟩,

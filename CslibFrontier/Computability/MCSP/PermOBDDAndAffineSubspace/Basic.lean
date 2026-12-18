@@ -87,7 +87,7 @@ Boolean function `f : BooleanFunction n`. -/
 
 /-- **Unknown-Order 1-Pass Layered OBDD Width MCSP (`PermOBDDWidthMCSP`)**: instances `(n, T, w)`
 for which some variable permutation `π : Equiv.Perm (Fin n)` admits a canonical
-`ReadOnceProgram n (Fin w) Bool` computing `x ↦ T (x ∘ π)` (after Friedman–Supowit 1990 and
+`ReadOnceProgram n (Fin w) Bool` computing `x ↦ T (x ∘ π.symm)` (after Friedman–Supowit 1990 and
 Sieling–Wegener 1993). -/
 @[expose] def PermOBDDWidthMCSP : Set MCSP.Instance :=
   {x | ∃ (π : Equiv.Perm (Fin x.arity)) (P : ReadOnceProgram x.arity (Fin x.threshold) Bool),

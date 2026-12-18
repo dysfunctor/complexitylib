@@ -982,12 +982,13 @@ theorem exists_modLeveledGame_replay_bound_of_bounded_domains :
       (TG SG : (ℕ × List Bool × List Bool) × List Bool → ℕ)
       (tK sK tE sE tCh sCh tGu sGu : ℕ → ℕ),
     let m := fun n => (⟨n, i n, D n, C n, qK n, qE n⟩ : ModLeveledPrimitiveParameters)
-    ComputableInO (fun x => evalK x.1 x.2) (encProd encUnary encBits) (encProd encBits encBits)
+    ComputableInOWithOutput (fun x => evalK x.1 x.2) (encProd encUnary encBits)
+      (encProd encBits encBits)
       TK SK →
-    ComputableInO (fun x => evalE x.1 x.2) encBitEncryptionSeed encBits TE SE →
-    ComputableInO (fun x => evalCh x.1 x.2) encChooseCoinsInput
+    ComputableInOWithOutput (fun x => evalE x.1 x.2) encBitEncryptionSeed encBits TE SE →
+    ComputableInOWithOutput (fun x => evalCh x.1 x.2) encChooseCoinsInput
       (Encryption.encChoiceOut encBool) TC SC →
-    ComputableInO (fun x => evalGu x.1 x.2) encGuessCoinsInput encBool TG SG →
+    ComputableInOWithOutput (fun x => evalGu x.1 x.2) encGuessCoinsInput encBool TG SG →
     (∀ n, ProbComp.eval (E.keyGen n) = (BitString.uniformList (qK n)).map (evalK n)) →
     (∀ n (seed : List Bool), seed.length = qK n →
       TK (n, seed) ≤ tK n ∧ SK (n, seed) ≤ sK n) →
@@ -995,7 +996,7 @@ theorem exists_modLeveledGame_replay_bound_of_bounded_domains :
       (V n) (tCh n) (tE n) (tGu n) evalCh evalE TC TE TG) →
     (∀ n, ModLeveledGuessInput.ComponentBounds E adv (m n) (K n) (L n) (qCh n) (qGu n)
       (V n) (sCh n) (sE n) (sGu n) evalCh evalE SC SE SG) →
-    ∀ world, ComputableInO (fun a : ModLeveledAllocatedTape i D C qK qE qCh qGu =>
+    ∀ world, ComputableInOWithOutput (fun a : ModLeveledAllocatedTape i D C qK qE qCh qGu =>
       modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world a.n a.tape)
       (encModLeveledAllocatedTape i D C qK qE qCh qGu) encBool
       (fun a => allocatedCost F true (m a.n) (qCh a.n) (qGu a.n) (K a.n) (L a.n) (V a.n)
@@ -1082,12 +1083,13 @@ theorem exists_modLeveledGame_replay_bound :
       (TG SG : (ℕ × List Bool × List Bool) × List Bool → ℕ)
       (tK sK tE sE tCh sCh tGu sGu : ℕ → ℕ),
     let m := fun n => (⟨n, i n, D n, C n, qK n, qE n⟩ : ModLeveledPrimitiveParameters)
-    ComputableInO (fun x => evalK x.1 x.2) (encProd encUnary encBits) (encProd encBits encBits)
+    ComputableInOWithOutput (fun x => evalK x.1 x.2) (encProd encUnary encBits)
+      (encProd encBits encBits)
       TK SK →
-    ComputableInO (fun x => evalE x.1 x.2) encBitEncryptionSeed encBits TE SE →
-    ComputableInO (fun x => evalCh x.1 x.2) encChooseCoinsInput
+    ComputableInOWithOutput (fun x => evalE x.1 x.2) encBitEncryptionSeed encBits TE SE →
+    ComputableInOWithOutput (fun x => evalCh x.1 x.2) encChooseCoinsInput
       (Encryption.encChoiceOut encBool) TC SC →
-    ComputableInO (fun x => evalGu x.1 x.2) encGuessCoinsInput encBool TG SG →
+    ComputableInOWithOutput (fun x => evalGu x.1 x.2) encGuessCoinsInput encBool TG SG →
     (∀ world (a : ModLeveledAllocatedTape i D C qK qE qCh qGu),
       ∀ call ∈ replayCalls evalK evalE evalCh world (toReplay a),
       GameCall.outputBound evalK evalE evalCh (K a.n) (C a.n) (L a.n) (V a.n) call) →
@@ -1097,7 +1099,7 @@ theorem exists_modLeveledGame_replay_bound :
         GameCall.ceiling (tK a.n) (tE a.n) (tCh a.n) (tGu a.n) call ∧
       GameCall.charge SK SE SC SG call ≤
         GameCall.ceiling (sK a.n) (sE a.n) (sCh a.n) (sGu a.n) call) →
-    ∀ world, ComputableInO (fun a : ModLeveledAllocatedTape i D C qK qE qCh qGu =>
+    ∀ world, ComputableInOWithOutput (fun a : ModLeveledAllocatedTape i D C qK qE qCh qGu =>
       modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world a.n a.tape)
       (encModLeveledAllocatedTape i D C qK qE qCh qGu) encBool
       (fun a => allocatedCost F true (m a.n) (qCh a.n) (qGu a.n) (K a.n) (L a.n) (V a.n)
@@ -1147,9 +1149,9 @@ private theorem exists_paid_of_run
     {evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool}
     {evalGu : (ℕ × List Bool × List Bool) → List Bool → Bool}
     {i D C qK qE qCh qGu tp sp T S : ℕ → ℕ}
-    (prep : ComputableInO (sampleInput i D C qK qE qCh qGu) encUnary
+    (prep : ComputableInOWithOutput (sampleInput i D C qK qE qCh qGu) encUnary
       encModLeveledSamplerInput tp sp)
-    (hr : ∀ world, ComputableInO (fun a : ModLeveledAllocatedTape i D C qK qE qCh qGu =>
+    (hr : ∀ world, ComputableInOWithOutput (fun a : ModLeveledAllocatedTape i D C qK qE qCh qGu =>
       modLeveledGameCoins evalK evalE evalCh evalGu i D C qK qE qCh qGu world a.n a.tape)
       (encModLeveledAllocatedTape i D C qK qE qCh qGu) encBool (fun a => T a.n) (fun a => S a.n))
     (law : ∀ world n, ProbComp.eval (Encryption.game E.keyGen E.encrypt
@@ -1207,13 +1209,15 @@ theorem exists_modLeveledGameMachine_of_bounded_domains :
       (TG SG : (ℕ × List Bool × List Bool) × List Bool → ℕ)
       (tK sK tE sE tCh sCh tGu sGu tp sp : ℕ → ℕ),
     let m := fun n => (⟨n, i n, D n, C n, qK n, qE n⟩ : ModLeveledPrimitiveParameters)
-    ComputableInO (sampleInput i D C qK qE qCh qGu) encUnary encModLeveledSamplerInput tp sp →
-    ComputableInO (fun x => evalK x.1 x.2) (encProd encUnary encBits) (encProd encBits encBits)
+    ComputableInOWithOutput
+      (sampleInput i D C qK qE qCh qGu) encUnary encModLeveledSamplerInput tp sp →
+    ComputableInOWithOutput (fun x => evalK x.1 x.2) (encProd encUnary encBits)
+      (encProd encBits encBits)
       TK SK →
-    ComputableInO (fun x => evalE x.1 x.2) encBitEncryptionSeed encBits TE SE →
-    ComputableInO (fun x => evalCh x.1 x.2) encChooseCoinsInput
+    ComputableInOWithOutput (fun x => evalE x.1 x.2) encBitEncryptionSeed encBits TE SE →
+    ComputableInOWithOutput (fun x => evalCh x.1 x.2) encChooseCoinsInput
       (Encryption.encChoiceOut encBool) TC SC →
-    ComputableInO (fun x => evalGu x.1 x.2) encGuessCoinsInput encBool TG SG →
+    ComputableInOWithOutput (fun x => evalGu x.1 x.2) encGuessCoinsInput encBool TG SG →
     (∀ n, ProbComp.eval (E.keyGen n) = (BitString.uniformList (qK n)).map (evalK n)) →
     (∀ n (seed : List Bool), seed.length = qK n →
       TK (n, seed) ≤ tK n ∧ SK (n, seed) ≤ sK n) →
@@ -1277,13 +1281,15 @@ theorem exists_modLeveledGameMachine_of_component_clocks :
       (TG SG : (ℕ × List Bool × List Bool) × List Bool → ℕ)
       (tK sK tE sE tCh sCh tGu sGu tp sp : ℕ → ℕ),
     let m := fun n => (⟨n, i n, D n, C n, qK n, qE n⟩ : ModLeveledPrimitiveParameters)
-    ComputableInO (sampleInput i D C qK qE qCh qGu) encUnary encModLeveledSamplerInput tp sp →
-    ComputableInO (fun x => evalK x.1 x.2) (encProd encUnary encBits) (encProd encBits encBits)
+    ComputableInOWithOutput
+      (sampleInput i D C qK qE qCh qGu) encUnary encModLeveledSamplerInput tp sp →
+    ComputableInOWithOutput (fun x => evalK x.1 x.2) (encProd encUnary encBits)
+      (encProd encBits encBits)
       TK SK →
-    ComputableInO (fun x => evalE x.1 x.2) encBitEncryptionSeed encBits TE SE →
-    ComputableInO (fun x => evalCh x.1 x.2) encChooseCoinsInput
+    ComputableInOWithOutput (fun x => evalE x.1 x.2) encBitEncryptionSeed encBits TE SE →
+    ComputableInOWithOutput (fun x => evalCh x.1 x.2) encChooseCoinsInput
       (Encryption.encChoiceOut encBool) TC SC →
-    ComputableInO (fun x => evalGu x.1 x.2) encGuessCoinsInput encBool TG SG →
+    ComputableInOWithOutput (fun x => evalGu x.1 x.2) encGuessCoinsInput encBool TG SG →
     (∀ world (a : ModLeveledAllocatedTape i D C qK qE qCh qGu),
       ∀ call ∈ replayCalls evalK evalE evalCh world (ModLeveledAllocatedTape.toReplay a),
       GameCall.outputBound evalK evalE evalCh (K a.n) (C a.n) (L a.n) (V a.n) call) →

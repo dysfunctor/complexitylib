@@ -98,7 +98,7 @@ theorem encInstance_apply (x : Instance) :
   rfl
 
 /-- The table of an instance is no longer than its encoding. -/
-private theorem two_pow_le_length_encInstance (x : Instance) :
+theorem two_pow_le_length_encInstance (x : Instance) :
     2 ^ x.arity ≤ (encInstance x).length := by enc_len [encInstance_apply, List.length_ofFn]
 
 /-- The number of gates a certificate for `t` samples on `n` inputs may describe: the threshold

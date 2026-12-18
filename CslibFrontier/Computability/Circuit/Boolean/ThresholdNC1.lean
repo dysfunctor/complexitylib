@@ -309,7 +309,7 @@ theorem mem_NC_succ_of_threshold_fanInAtMost {L : Language Bool} {i c : ℕ} {s 
     L ∈ NC (i + 1) := by
   obtain ⟨e, he⟩ := PolynomiallyBounded.exists_clog_le_mul_log
     (s := fun n => F n + 1) (by fun_prop)
-  refine ⟨c * (23 * e + 2), fun n =>
+  refine PolylogDepth.mem_iff.2 ⟨c * (23 * e + 2), fun n =>
       s n * (4 + F n + 40 * F n * Nat.clog 2 (F n + 1) +
         Nat.clog 2 (F n + 1) * (20 * Nat.clog 2 (F n + 1) + 6)),
     by fun_prop, fun n => ?_⟩

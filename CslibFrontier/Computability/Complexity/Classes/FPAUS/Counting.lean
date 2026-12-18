@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Complexity.Classes.FPAUS.SelfReducible
 public import CslibFrontier.Computability.Complexity.Classes.FPRAS
 public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Languages.Probabilistic.Concentration
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
@@ -57,6 +57,8 @@ with probability one, matching the exactness forced by relative error
 
 ## Main definitions
 
+* `Cslib.Complexity.SelfReducible.State`, `Cslib.Complexity.SelfReducible.encState`: the estimator
+  state and its encoding.
 * `Cslib.Complexity.SelfReducible.estimate`: the sampling-to-counting estimator.
 
 ## Main results
@@ -78,7 +80,7 @@ namespace Cslib.Complexity.SelfReducible
 
 open Cslib.Probability Turing.MultiTapeTM
 
-variable {α : Type} {enc : α ↪ List Bool} {W : α → Finset (List Bool)}
+variable {α : Type}
 
 /-! ### The estimator -/
 
@@ -99,32 +101,44 @@ theorem startsWith_eq_true_iff (b : Bool) (o : Option (List Bool)) :
     startsWith b o = true ↔ ∃ w, o = some w ∧ w.head? = some b := by
   rcases o with _ | ⟨_ | ⟨c, w⟩⟩ <;> cases b <;> simp [startsWith]
 
-/-- The estimator state: the current instance, and the numerator and denominator of the running
-ratio. -/
-abbrev State (α : Type) := α × ℕ × ℕ
+/-- The estimator state: the current reduced instance, and the numerator and denominator of the
+running ratio. -/
+structure State (α : Type) where
+  /-- Current reduced instance `y`. -/
+  inst : α
+  /-- Numerator `num` of the running ratio. -/
+  num : ℕ
+  /-- Denominator `den` of the running ratio. -/
+  den : ℕ
+
+/-- Encoding of `SelfReducible.State α` matching `encProd enc (encProd encNat encNat)`: the current
+reduced instance framed before the binary numerator and denominator. -/
+enc_structure encState (enc : α ↪ List Bool) : State α where
+  inst : enc, num : encNat, den : encNat
+
+variable {enc : α ↪ List Bool} {W : α → Finset (List Bool)}
 
 /-- One deterministic update from the counts `c₀`, `c₁` of the two first bits among `N` samples:
 descend to the child with the larger count `c`, and multiply the ratio by `N / c`. -/
 def next (R : SelfReducible enc W) (N : ℕ) (s : State α) (c₀ c₁ : ℕ) : State α :=
-  let ⟨y, num, den⟩ := s
-  (R.child y (decide (c₀ < c₁)), num * N, den * max (max c₀ c₁) 1)
+  ⟨R.child s.inst (decide (c₀ < c₁)), s.num * N, s.den * max (max c₀ c₁) 1⟩
 
 /-- One level of the estimator: count the samples beginning with each bit, then update. The
 sampler is called on the current instance with accuracy `q = M`. -/
 noncomputable def step (R : SelfReducible enc W) (S : α → ℕ → ProbComp (Option (List Bool)))
     (ℓ p t : ℕ) (s : State α) : ProbComp (State α) := do
   let c₀ ← OracleComp.countTrue (sampleCount ℓ p t)
-    (startsWith false <$> S s.1 (tolerance ℓ p))
+    (startsWith false <$> S s.inst (tolerance ℓ p))
   (R.next (sampleCount ℓ p t) s c₀) <$> OracleComp.countTrue (sampleCount ℓ p t)
-    (startsWith true <$> S s.1 (tolerance ℓ p))
+    (startsWith true <$> S s.inst (tolerance ℓ p))
 
 /-- **The sampling-to-counting estimator** with relative error `1 / p` and failure probability
-`2 ^ (-t)`: run `len x` levels from `(x, 1, 1)`, then return the ratio `num / den`, with the
+`2 ^ (-t)`: run `len x` levels from `⟨x, 1, 1⟩`, then return the ratio `num / den`, with the
 numerator replaced by `0` when the final instance has no witness. -/
 noncomputable def estimate (R : SelfReducible enc W) (S : α → ℕ → ProbComp (Option (List Bool)))
     (x : α) (p t : ℕ) : ProbComp (ℕ × ℕ) :=
-  (fun s : State α => let ⟨y, num, den⟩ := s; (if [] ∈ W y then num else 0, den)) <$>
-    OracleComp.iterate (R.len x) (R.step S (R.len x) p t) (x, 1, 1)
+  (fun s : State α => (if [] ∈ W s.inst then s.num else 0, s.den)) <$>
+    OracleComp.iterate (R.len x) (R.step S (R.len x) p t) ⟨x, 1, 1⟩
 
 /-! ### One level -/
 
@@ -208,10 +222,10 @@ variable (R : SelfReducible enc W)
 levels down, the current count is positive, and `num * |W y| / den` is within factor
 `(1 - θ) ^ i` of `|W x|` in both directions, with `θ = 8 / M`. -/
 private def Good (x : α) (p i : ℕ) (s : State α) : Prop :=
-  R.len s.1 + i = R.len x ∧ 0 < s.2.2 ∧ 0 < (W s.1).card ∧
-    (1 - 8 / (tolerance (R.len x) p : ℝ)) ^ i * s.2.2 * (W x).card ≤
-      s.2.1 * (W s.1).card ∧
-    (1 - 8 / (tolerance (R.len x) p : ℝ)) ^ i * (s.2.1 * (W s.1).card) ≤ s.2.2 * (W x).card
+  R.len s.inst + i = R.len x ∧ 0 < s.den ∧ 0 < (W s.inst).card ∧
+    (1 - 8 / (tolerance (R.len x) p : ℝ)) ^ i * s.den * (W x).card ≤
+      s.num * (W s.inst).card ∧
+    (1 - 8 / (tolerance (R.len x) p : ℝ)) ^ i * (s.num * (W s.inst).card) ≤ s.den * (W x).card
 
 private theorem sixteen_le_tolerance (ℓ p : ℕ) : 16 ≤ tolerance ℓ p :=
   (Nat.le_mul_of_pos_right 16 (Nat.succ_pos ℓ)).trans (Nat.le_mul_of_pos_right _ (Nat.succ_pos p))
@@ -219,38 +233,39 @@ private theorem sixteen_le_tolerance (ℓ p : ℕ) : 16 ≤ tolerance ℓ p :=
 /-- The invariant survives one deterministic update when the chosen child's count `a` and the
 sample count `c` satisfy the two relative bounds. -/
 private theorem good_update {x : α} {p i : ℕ} {s : State α} (hs : R.Good x p i s)
-    (hlen : 0 < R.len s.1) (b : Bool) {N c : ℕ} (hc : 0 < c) (ha : 0 < (W (R.child s.1 b)).card)
-    (hlo : (1 - 8 / (tolerance (R.len x) p : ℝ)) * N * (W (R.child s.1 b)).card ≤
-      c * (W s.1).card)
-    (hhi : (1 - 8 / (tolerance (R.len x) p : ℝ)) * c * (W s.1).card ≤
-      N * (W (R.child s.1 b)).card) :
-    R.Good x p (i + 1) (R.child s.1 b, s.2.1 * N, s.2.2 * c) := by
+    (hlen : 0 < R.len s.inst) (b : Bool) {N c : ℕ} (hc : 0 < c)
+    (ha : 0 < (W (R.child s.inst b)).card)
+    (hlo : (1 - 8 / (tolerance (R.len x) p : ℝ)) * N * (W (R.child s.inst b)).card ≤
+      c * (W s.inst).card)
+    (hhi : (1 - 8 / (tolerance (R.len x) p : ℝ)) * c * (W s.inst).card ≤
+      N * (W (R.child s.inst b)).card) :
+    R.Good x p (i + 1) ⟨R.child s.inst b, s.num * N, s.den * c⟩ := by
   obtain ⟨hl, hden, hW, h4, h5⟩ := hs
   set θ := 8 / (tolerance (R.len x) p : ℝ)
   have hM : (16 : ℝ) ≤ tolerance (R.len x) p := by exact_mod_cast sixteen_le_tolerance _ _
   have hθ : 0 ≤ 1 - θ := by rw [sub_nonneg, div_le_one (by linarith only [hM])]; linarith only [hM]
   have hpow : 0 ≤ (1 - θ) ^ i := pow_nonneg hθ i
-  refine ⟨by rw [R.len_child s.1 hlen b]; omega, Nat.mul_pos hden hc, ha, ?_, ?_⟩
+  refine ⟨by rw [R.len_child s.inst hlen b]; omega, Nat.mul_pos hden hc, ha, ?_, ?_⟩
   · push_cast
-    calc (1 - θ) ^ (i + 1) * (s.2.2 * c) * (W x).card
-        = c * ((1 - θ) ^ i * s.2.2 * (W x).card) * (1 - θ) := by ring
-      _ ≤ c * (s.2.1 * (W s.1).card) * (1 - θ) := by gcongr
-      _ = s.2.1 * ((1 - θ) * c * (W s.1).card) := by ring
-      _ ≤ s.2.1 * (N * (W (R.child s.1 b)).card) := by gcongr
-      _ = s.2.1 * N * (W (R.child s.1 b)).card := by ring
+    calc (1 - θ) ^ (i + 1) * (s.den * c) * (W x).card
+        = c * ((1 - θ) ^ i * s.den * (W x).card) * (1 - θ) := by ring
+      _ ≤ c * (s.num * (W s.inst).card) * (1 - θ) := by gcongr
+      _ = s.num * ((1 - θ) * c * (W s.inst).card) := by ring
+      _ ≤ s.num * (N * (W (R.child s.inst b)).card) := by gcongr
+      _ = s.num * N * (W (R.child s.inst b)).card := by ring
   · push_cast
-    calc (1 - θ) ^ (i + 1) * (s.2.1 * N * (W (R.child s.1 b)).card)
-        = (1 - θ) ^ i * s.2.1 * ((1 - θ) * N * (W (R.child s.1 b)).card) := by ring
-      _ ≤ (1 - θ) ^ i * s.2.1 * (c * (W s.1).card) := by gcongr
-      _ = c * ((1 - θ) ^ i * (s.2.1 * (W s.1).card)) := by ring
-      _ ≤ c * (s.2.2 * (W x).card) := by gcongr
-      _ = s.2.2 * c * (W x).card := by ring
+    calc (1 - θ) ^ (i + 1) * (s.num * N * (W (R.child s.inst b)).card)
+        = (1 - θ) ^ i * s.num * ((1 - θ) * N * (W (R.child s.inst b)).card) := by ring
+      _ ≤ (1 - θ) ^ i * s.num * (c * (W s.inst).card) := by gcongr
+      _ = c * ((1 - θ) ^ i * (s.num * (W s.inst).card)) := by ring
+      _ ≤ c * (s.den * (W x).card) := by gcongr
+      _ = s.den * c * (W x).card := by ring
 
 /-- One level preserves the invariant when both empirical frequencies are `1 / M`-accurate and
 the sampler is `1 / M`-close to uniform at the current instance. -/
 private theorem good_next {x : α} {p t i : ℕ} {s : State α} (hi : i < R.len x)
     (hs : R.Good x p i s) {μ : ProbComp (Option (List Bool))}
-    (hμ : Probability.CloseTo (ProbComp.eval μ) (uniformWitness (W s.1))
+    (hμ : Probability.CloseTo (ProbComp.eval μ) (uniformWitness (W s.inst))
       (ENNReal.ofReal (1 / (tolerance (R.len x) p : ℝ))))
     {c₀ c₁ : ℕ}
     (h₀ : |(c₀ : ℝ) / (sampleCount (R.len x) p t : ℕ) -
@@ -258,7 +273,7 @@ private theorem good_next {x : α} {p t i : ℕ} {s : State α} (hi : i < R.len 
     (h₁ : |(c₁ : ℝ) / (sampleCount (R.len x) p t : ℕ) -
       (ProbComp.eval (startsWith true <$> μ) true).toReal| < 1 / (tolerance (R.len x) p : ℝ)) :
     R.Good x p (i + 1) (R.next (sampleCount (R.len x) p t) s c₀ c₁) := by
-  have hlen : 0 < R.len s.1 := by have := hs.1; omega
+  have hlen : 0 < R.len s.inst := by have := hs.1; omega
   have hW := hs.2.2.1
   have hN : 0 < sampleCount (R.len x) p t := by simp only [sampleCount, tolerance]; positivity
   have hsplit := R.card_eq_add hlen
@@ -288,14 +303,14 @@ theorem mem_support_step {S : α → ℕ → ProbComp (Option (List Bool))} {ℓ
 a `1 / M`-close sampler at the current instance. -/
 private theorem step_failure {S : α → ℕ → ProbComp (Option (List Bool))} {x : α} {p t i : ℕ}
     (hi : i < R.len x) {s : State α} (hs : R.Good x p i s)
-    (hS : Probability.CloseTo (ProbComp.eval (S s.1 (tolerance (R.len x) p)))
-      (uniformWitness (W s.1)) (ENNReal.ofReal (1 / (tolerance (R.len x) p : ℝ)))) :
+    (hS : Probability.CloseTo (ProbComp.eval (S s.inst (tolerance (R.len x) p)))
+      (uniformWitness (W s.inst)) (ENNReal.ofReal (1 / (tolerance (R.len x) p : ℝ)))) :
     ((ProbComp.eval (R.step S (R.len x) p t s)).toOuterMeasure
       {s' | ¬ R.Good x p (i + 1) s'}).toReal ≤ 2 * (1 / 2 : ℝ) ^ (t + R.len x + 1) := by
   set M := tolerance (R.len x) p with hM_def
   set N := sampleCount (R.len x) p t with hN_def
   have hMpos : 0 < M := by rw [hM_def]; unfold tolerance; positivity
-  set μ := S s.1 M
+  set μ := S s.inst M
   set bad : Bool → Set ℕ := fun b => {c | 1 / (M : ℝ) ≤
     |(c : ℝ) / (N : ℕ) - (ProbComp.eval (startsWith b <$> μ) true).toReal|}
   have hbadE (b : Bool) :
@@ -325,9 +340,9 @@ private theorem step_failure {S : α → ℕ → ProbComp (Option (List Bool))} 
 /-- At the last level the invariant gives the accuracy guarantee. -/
 private theorem approxWithin_of_good {x : α} {p : ℕ} (hp : 0 < p) {s : State α}
     (hs : R.Good x p (R.len x) s) :
-    ApproxWithin (W x).card p (if [] ∈ W s.1 then s.2.1 else 0) s.2.2 := by
+    ApproxWithin (W x).card p (if [] ∈ W s.inst then s.num else 0) s.den := by
   obtain ⟨hl, hden, hW, h4, h5⟩ := hs
-  have hlen : R.len s.1 = 0 := by omega
+  have hlen : R.len s.inst = 0 := by omega
   rw [R.eq_singleton_nil hlen hW] at h4 h5 ⊢
   simp only [Finset.mem_singleton, ↓reduceIte, Finset.card_singleton, Nat.cast_one,
     mul_one] at h4 h5 ⊢
@@ -336,8 +351,8 @@ private theorem approxWithin_of_good {x : α} {p : ℕ} (hp : 0 < p) {s : State 
   set C : ℝ := ((W x).card : ℝ)
   set K := (1 - 8 / (tolerance ℓ p : ℝ)) ^ ℓ with hK_def
   have hpR : (0 : ℝ) < p := mod_cast hp
-  have hdenR : (0 : ℝ) < s.2.2 := mod_cast hden
-  have hnum : (0 : ℝ) ≤ s.2.1 := Nat.cast_nonneg _
+  have hdenR : (0 : ℝ) < s.den := mod_cast hden
+  have hnum : (0 : ℝ) ≤ s.num := Nat.cast_nonneg _
   have hθ : 8 / (tolerance ℓ p : ℝ) = 1 / (2 * (ℓ + 1) * (p + 1)) := by
     unfold tolerance; push_cast; field_simp; ring
   have hθ1 : 1 / (2 * ((ℓ : ℝ) + 1) * (p + 1)) ≤ 1 :=
@@ -359,15 +374,15 @@ private theorem approxWithin_of_good {x : α} {p : ℕ} (hp : 0 < p) {s : State 
   · rw [div_sub' hdenR.ne', div_le_div_iff₀ hdenR hpR]
     have hm1 := mul_le_mul_of_nonneg_right h5 (by positivity : (0 : ℝ) ≤ p + 1)
     have hm2 := mul_le_mul_of_nonneg_left hKp hnum
-    linarith only [hm1, hm2, show (s.2.1 : ℝ) * (K * (p + 1)) = K * s.2.1 * (p + 1) by ring,
-      show (s.2.2 : ℝ) * C * (p + 1) = C * s.2.2 * p + C * s.2.2 by ring]
+    linarith only [hm1, hm2, show (s.num : ℝ) * (K * (p + 1)) = K * s.num * (p + 1) by ring,
+      show (s.den : ℝ) * C * (p + 1) = C * s.den * p + C * s.den by ring]
   · rw [sub_div' hdenR.ne', div_le_div_iff₀ hdenR hpR]
     have hm1 := mul_le_mul_of_nonneg_right h4 hpR.le
     have hm2 := mul_le_mul_of_nonneg_left
       (show (1 - K) * p ≤ 1 by linarith only [hKp, hK1])
       (mul_nonneg (Nat.cast_nonneg (W x).card) hdenR.le)
-    linarith only [hm1, hm2, show (C * s.2.2 - s.2.1) * p =
-      C * s.2.2 * ((1 - K) * p) + (K * s.2.2 * C * p - s.2.1 * p) by ring]
+    linarith only [hm1, hm2, show (C * s.den - s.num) * p =
+      C * s.den * ((1 - K) * p) + (K * s.den * C * p - s.num * p) by ring]
 
 /-! ### Accuracy -/
 
@@ -383,12 +398,12 @@ theorem estimate_eq_zero (S : α → ℕ → ProbComp (Option (List Bool))) {x :
     ∀ out ∈ (ProbComp.eval (R.estimate S x p t)).support, out.1 = 0 ∧ 0 < out.2 := by
   rw [estimate, ProbComp.eval_map, PMF.support_map, Set.forall_mem_image]
   intro s hs
-  obtain ⟨-, hW, hden⟩ := ProbComp.iterate_invariant (R.len x) (R.step S (R.len x) p t) (x, 1, 1)
-    (fun i s => R.len s.1 + i = R.len x ∧ (W s.1).card = 0 ∧ 0 < s.2.2)
+  obtain ⟨-, hW, hden⟩ := ProbComp.iterate_invariant (R.len x) (R.step S (R.len x) p t) ⟨x, 1, 1⟩
+    (fun i s => R.len s.inst + i = R.len x ∧ (W s.inst).card = 0 ∧ 0 < s.den)
     ⟨rfl, hx, Nat.one_pos⟩ (fun i hi s ⟨hl, hW, hden⟩ s' hs' => by
       obtain ⟨c₀, c₁, -, -, rfl⟩ := R.mem_support_step hs'
-      have hlen : 0 < R.len s.1 := by omega
-      exact ⟨by rw [next, R.len_child s.1 hlen]; omega,
+      have hlen : 0 < R.len s.inst := by omega
+      exact ⟨by rw [next, R.len_child s.inst hlen]; omega,
         R.card_child_eq_zero hlen hW _, Nat.mul_pos hden (by omega)⟩) s hs
   exact ⟨by simp [Finset.card_eq_zero.mp hW], hden⟩
 
@@ -409,10 +424,10 @@ theorem approxWithin_estimate {S : α → ℕ → ProbComp (Option (List Bool))}
   set ℓ := R.len x
   set M := tolerance ℓ p
   have hMpos : 0 < M := by unfold M tolerance; positivity
-  have hfail := ProbComp.iterate_failure_toReal_le_mul ℓ (R.step S ℓ p t) (x, 1, 1)
+  have hfail := ProbComp.iterate_failure_toReal_le_mul ℓ (R.step S ℓ p t) ⟨x, 1, 1⟩
     (R.Good x p) ⟨by simp, Nat.one_pos, hx, by simp, by simp⟩ (by positivity)
     (fun i hi s hs => R.step_failure hi hs
-      ((hS s.1 M).mono (ENNReal.ofReal_le_ofReal (half_pow_le_inv M hMpos))))
+      ((hS s.inst M).mono (ENNReal.ofReal_le_ofReal (half_pow_le_inv M hMpos))))
   have hℓ : (ℓ : ℝ) * (2 * (1 / 2 : ℝ) ^ (t + ℓ + 1)) ≤ (1 / 2 : ℝ) ^ t := by
     have h2 : (ℓ : ℝ) * (1 / 2 : ℝ) ^ ℓ ≤ 1 := by
       rw [one_div_pow, mul_one_div, div_le_one (by positivity)]
@@ -422,8 +437,8 @@ theorem approxWithin_estimate {S : α → ℕ → ProbComp (Option (List Bool))}
       _ ≤ (1 / 2 : ℝ) ^ t * 1 := by gcongr
       _ = (1 / 2 : ℝ) ^ t := mul_one _
   rw [estimate, ProbComp.eval_map, PMF.toOuterMeasure_map_apply]
-  set μ := ProbComp.eval (OracleComp.iterate ℓ (R.step S ℓ p t) (x, 1, 1))
-  set good := (fun s : State α => (if [] ∈ W s.1 then s.2.1 else 0, s.2.2)) ⁻¹'
+  set μ := ProbComp.eval (OracleComp.iterate ℓ (R.step S ℓ p t) ⟨x, 1, 1⟩)
+  set good := (fun s : State α => (if [] ∈ W s.inst then s.num else 0, s.den)) ⁻¹'
     {out | ApproxWithin (W x).card p out.1 out.2}
   have hbad := (PMF.toOuterMeasure_toReal_mono μ (s := goodᶜ) (t := {s | ¬ R.Good x p ℓ s})
     fun _ hs hg => hs (R.approxWithin_of_good hp hg)).trans (hfail.trans hℓ)

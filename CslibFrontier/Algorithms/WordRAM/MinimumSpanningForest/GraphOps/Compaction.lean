@@ -210,10 +210,9 @@ private theorem contractEdgesProg_word_spec {w n n' : ℕ} {d : ContractEdgesArg
       d.edgeBase + 4 * j + 3 < s.frontier ∧
       d.compBase + s.mem (d.edgeBase + 4 * j) < s.frontier ∧
       d.compBase + s.mem (d.edgeBase + 4 * j + 1) < s.frontier := fun j hj => by
-    have hj' : j < es.length := hm ▸ hj
-    obtain ⟨hu, hv, _, _⟩ := hin j hj'
-    have := (es[j]'hj').u.isLt
-    have := (es[j]'hj').v.isLt
+    obtain ⟨hu, hv, _, _⟩ := hin j (hm ▸ hj)
+    have := (es[j]'(hm ▸ hj)).u.isLt
+    have := (es[j]'(hm ▸ hj)).v.isLt
     exact ⟨by omega, by rw [hu]; omega, by rw [hv]; omega⟩
   have hft_it := contractEdges_loop_spec hwf (hm ▸ hfit) hbounds
   rw [hm] at hft_it
@@ -330,12 +329,9 @@ private theorem compactMark_spec {w n edgeBase markBase : ℕ}
       Memory.WellFormed w t)
     ⟨⟨rfl, fun x => .inl (hinit x), fun x =>
       ⟨fun h => by rw [hinit x] at h; omega, fun ⟨_, h, _⟩ => absurd h (Nat.not_lt_zero _)⟩⟩, hwf⟩
-    (fun k hk t ⟨⟨htfr, h01, hmark⟩, hwt⟩ ⟨_, hframe⟩ => by
-      obtain ⟨hu, hv, _, _⟩ :=
-        (hin.congr fun a _ ha => hframe a (by omega) (by region_omega)) k hk
+    (fun k hk t ⟨⟨htfr, h01, hmark⟩, hwt⟩ hmod => by
+      obtain ⟨hu, hv, _, _⟩ := hin.of_modifies_Ico hmod (by omega) (by omega) k hk
       let ek := es[k]'hk
-      have hu_lt := ek.u.isLt
-      have hv_lt := ek.v.isLt
       refine Memory.FramedTriple.wellFormed hwt ?_
       unfold compactMarkBody
       framed_walk
@@ -345,17 +341,16 @@ private theorem compactMark_spec {w n edgeBase markBase : ℕ}
       have hup (x : Fin n) : Function.update (Function.update t.mem (markBase + ek.u.val) 1)
           (markBase + ek.v.val) 1 (markBase + x.val) =
           if x = ek.v ∨ x = ek.u then 1 else t.mem (markBase + x.val) := by
-        rw [Function.update_apply, Function.update_apply]
-        simp only [Nat.add_left_cancel_iff, Fin.val_inj]
+        simp only [Function.update_apply, Nat.add_left_cancel_iff, Fin.val_inj]
         by_cases hxv : x = ek.v <;> by_cases hxu : x = ek.u <;> simp [hxv, hxu]
       refine ⟨htfr, fun x => by rw [hup x]; split <;> [exact .inr rfl; exact h01 x], fun x => ?_⟩
       rw [hup x]
       split_ifs with hor
       · exact iff_of_true rfl ⟨k, Nat.lt_succ_self k, hk, hor.elim (· ▸ .inr rfl) (· ▸ .inl rfl)⟩
       · exact (hmark x).trans ⟨fun ⟨i, hi, hl, h⟩ => ⟨i, Nat.lt_succ_of_lt hi, hl, h⟩,
-          fun ⟨i, hi, hl, h⟩ => (Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hi)).elim
-            (⟨i, ·, hl, h⟩) fun hki => by
-              subst hki; exact absurd (h.elim (fun h => .inr h.symm) (fun h => .inl h.symm)) hor⟩)
+          fun ⟨i, hi, hl, h⟩ => ⟨i, Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) fun hki => by
+            subst hki
+            exact hor (h.elim (fun h => .inr h.symm) (fun h => .inl h.symm)), hl, h⟩⟩)
     fun _ h _ => h
   obtain ⟨_, s', -, hs', hft', -, ⟨hfr, h01_end, hmark_end⟩, hwf'⟩ := hft.exists_eq
   subst hs'
@@ -395,7 +390,7 @@ private theorem realizes_compactAssignStep : Realizes .exact
     obtain ⟨h16, hk, hc, hm⟩ := h
     have hfront := hmem.frontier_fits
     have hm_read := hmem.mem_fits (d.1 + d.2.k)
-    first | exact h16.of_le (by decide) | fits
+    fits
 
 private theorem compactAssign_spec {w n markBase : ℕ} {s : Memory.State}
     (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
@@ -471,11 +466,11 @@ private theorem compactAssign_spec {w n markBase : ℕ} {s : Memory.State}
   obtain ⟨hv, hm, hmod, ⟨hfr, active, hres_eq, hnd_act, _, hact_iff, hvals_act, _⟩, hwf'⟩ :=
     framedTriple_iff_realization.mp (hft.wellFormed hwf)
   have hact_len : active.length ≤ n := by simpa only [Fintype.card_fin] using hnd_act.length_le_card
-  have hres1 :
-      ((Memory.spec 0).clientResult s (iterate compactAssignStep markBase n ⟨0, 0⟩)).k = n := by
-    rw [hres_eq]
+  have hres1 : ((Memory.spec 0).clientResult s
+      (iterate compactAssignStep markBase n ⟨0, 0⟩)).k = n := congrArg AssignPos.k hres_eq
   have hres2 : ((Memory.spec 0).clientResult s
-      (iterate compactAssignStep markBase n ⟨0, 0⟩)).count = active.length := by rw [hres_eq]
+      (iterate compactAssignStep markBase n ⟨0, 0⟩)).count = active.length :=
+    congrArg AssignPos.count hres_eq
   exact ⟨hsafe,
     framedTriple_iff_realization.mpr ⟨hv, hm, hmod, rfl, rfl, hfr, hwf', hres1, by omega⟩,
     hres1, by omega, fun y => active[y.val]'(hres2 ▸ y.isLt),
@@ -525,40 +520,29 @@ private theorem compactVerticesProg_word_spec {w n edgeBase : ℕ} {es : List (I
           (∀ y : Fin res.numVertices, s'.mem (res.liftBase + (lift y).val) = y.val) ∧
           (∀ y : Fin res.numVertices, ∃ e ∈ esOut, e.u = y ∨ e.v = y) ∧
           esOut.map (fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩) = es := by
-  let m := es.length
-  let markBase := s.frontier
-  let s₁ : Memory.State := ⟨s.mem, markBase + n⟩
+  let m := es.length; let markBase := s.frontier; let s₁ : Memory.State := ⟨s.mem, markBase + n⟩
+  let s₂ := (Memory.spec 0).clientState s₁ (fillConstProg markBase 0 n)
+  let s₃ := (Memory.spec 0).clientState s₂ (forRangeProg compactMarkBody ⟨edgeBase, markBase⟩ m)
+  let resA := (Memory.spec 0).clientResult s₃ (iterate compactAssignStep markBase n ⟨0, 0⟩)
+  let s₄ := (Memory.spec 0).clientState s₃ (iterate compactAssignStep markBase n ⟨0, 0⟩)
   have hwf₁ : Memory.WellFormed w s₁ := ⟨by dsimp only [s₁, markBase]; fits, hwf.mem_fits⟩
-  obtain ⟨_, s₂, -, hs2_def, hft_fill, hmod_fill, hfr_fill, hwf₂, hvals_fill⟩ :=
+  obtain ⟨_, _, -, rfl, hft_fill, hmod_fill, hfr_fill, hwf₂, hvals_fill⟩ :=
     (fillConstProg_spec (base := markBase) (val := 0) (count := n) hwf₁
       (by fits) (by fits) le_rfl).exists_eq
-  subst s₂
   have hin_s2 := hin.of_modifies_Ico (s := s₁) hmod_fill hin_lt
     (by dsimp only [s₁, markBase]; omega)
   obtain ⟨hft_mark_raw, _, hmark_iff⟩ := compactMark_spec h16 hwf₂ hin_s2
     hin_lt (by rw [hfr_fill]) (fun x => hvals_fill x.val x.isLt)
-  obtain ⟨_, s₃, -, hs3_def, hft_mark, hmod_mark, -, hfr_mark, hwf₃⟩ := hft_mark_raw.exists_eq
-  subst s₃
-  have hs3_fr : ((Memory.spec 0).clientState
-      ((Memory.spec 0).clientState s₁ (fillConstProg markBase 0 n))
-      (forRangeProg compactMarkBody ⟨edgeBase, markBase⟩ es.length)).frontier = markBase + n :=
-    hfr_mark.trans hfr_fill
+  obtain ⟨_, _, -, rfl, hft_mark, hmod_mark, -, hfr_mark, hwf₃⟩ := hft_mark_raw.exists_eq
+  have hs3_fr : s₃.frontier = markBase + n := hfr_mark.trans hfr_fill
   have hin_s3 := hin_s2.of_modifies_Ico hmod_mark hin_lt
     (by rw [hfr_fill]; dsimp only [s₁, markBase]; omega)
   obtain ⟨hsafe_ass, hft_ass_raw, _, hca_le, lift, hlift_inj, hlift_mem, hlift_cov, hlift_val⟩ :=
     compactAssign_spec (markBase := markBase) (n := n) h16 hwf₃ (by fits) (by rw [hs3_fr])
-  obtain ⟨resA, s₄, hresA_def, hs4_def, hft_ass, hmod_ass, -, -, hfr_ass, hwf₄, _, _⟩ :=
-    hft_ass_raw.exists_eq
-  subst s₄
-  subst resA
-  have hs4_fr := hfr_ass.trans hs3_fr
+  obtain ⟨_, _, rfl, rfl, hft_ass, hmod_ass, -, -, hfr_ass, hwf₄, _, _⟩ := hft_ass_raw.exists_eq
+  have hs4_fr : s₄.frontier = markBase + n := hfr_ass.trans hs3_fr
   have hin_s4 := hin_s3.of_modifies_Ico hmod_ass hin_lt (by rw [hs3_fr]; omega)
   refine ⟨hsafe_ass, hs4_fr, hin_s4, ?_⟩
-  let s₃ := (Memory.spec 0).clientState
-    ((Memory.spec 0).clientState s₁ (fillConstProg markBase 0 n))
-    (forRangeProg compactMarkBody ⟨edgeBase, markBase⟩ m)
-  let resA := (Memory.spec 0).clientResult s₃ (iterate compactAssignStep markBase n ⟨0, 0⟩)
-  let s₄ := (Memory.spec 0).clientState s₃ (iterate compactAssignStep markBase n ⟨0, 0⟩)
   let compFn : Fin n → ℕ := fun x => s₄.mem (markBase + x.val)
   have hcomp_lt : ∀ e ∈ es, compFn e.u < resA.count ∧ compFn e.v < resA.count := fun e he => by
     obtain ⟨yu, hyu⟩ := hlift_cov e.u ((hmark_iff e.u).mpr ⟨e, he, .inl rfl⟩)
@@ -569,7 +553,7 @@ private theorem compactVerticesProg_word_spec {w n edgeBase : ℕ} {es : List (I
       hout_mem, hel_out⟩ :=
     (contractEdgesProg_spec h16 hwf₄ hin_s4 (by rw [hs4_fr]; omega)
       (fun _ => rfl) (by rw [hs4_fr]) hcomp_lt
-      (by rw [hs4_fr]; exact hfit.of_le (by dsimp only [markBase]; omega))).exists_eq
+      (by rw [hs4_fr]; dsimp only [markBase]; fits)).exists_eq
   apply Memory.FramedTriple.drop_fresh
   unfold compactVerticesProg
   framed_triple
@@ -589,17 +573,15 @@ private theorem compactVerticesProg_word_spec {w n edgeBase : ℕ} {es : List (I
   · refine List.ext_getElem (by simp [hlen_out]) fun i hi₁ hi₂ => ?_
     have hi_out : i < esOut.length := by simpa using hi₁
     obtain ⟨hu, hv, hw, hid⟩ := hel_out i hi₂ hi_out
-    obtain ⟨yu, hyu⟩ :=
-      hlift_cov _ ((hmark_iff _).mpr ⟨es[i]'hi₂, List.getElem_mem hi₂, .inl rfl⟩)
-    obtain ⟨yv, hyv⟩ :=
-      hlift_cov _ ((hmark_iff _).mpr ⟨es[i]'hi₂, List.getElem_mem hi₂, .inr rfl⟩)
-    have hu_fin : lift (esOut[i]'hi_out).u = (es[i]'hi₂).u :=
-      (Fin.ext (hu.trans (by rw [← hyu, hlift_val yu])) : (esOut[i]'hi_out).u = yu) ▸ hyu
-    have hv_fin : lift (esOut[i]'hi_out).v = (es[i]'hi₂).v :=
-      (Fin.ext (hv.trans (by rw [← hyv, hlift_val yv])) : (esOut[i]'hi_out).v = yv) ▸ hyv
-    cases h_es : es[i]'hi₂
-    rw [h_es] at hu_fin hv_fin hw hid
-    simp [hu_fin, hv_fin, hw, hid]
+    have hlift_eq (x : Fin n) (y : Fin resA.count) (hx : y.val = s₄.mem (markBase + x.val))
+        (ha : ∃ e ∈ es, e.u = x ∨ e.v = x) : lift y = x := by
+      obtain ⟨z, rfl⟩ := hlift_cov x ((hmark_iff x).mpr ha)
+      have hz : y = z := Fin.ext (by rw [hx, hlift_val z])
+      rw [hz]
+    simp only [List.getElem_map]
+    exact IndexedEdge.ext
+      (hlift_eq _ _ hu ⟨es[i]'hi₂, List.getElem_mem hi₂, .inl rfl⟩)
+      (hlift_eq _ _ hv ⟨es[i]'hi₂, List.getElem_mem hi₂, .inr rfl⟩) hw hid
 
 /-- Uniform `Realizes .exact` certificate for `compactVerticesProg` with `work = 0`. -/
 theorem realizes_compactVerticesProg :
@@ -645,20 +627,13 @@ theorem realizes_compactVerticesProg :
   refine hraw.consequence (fun w g s _ hmem ⟨h16, hin_lt, hfit, hedges⟩ => ?_) (fun _ _ => le_rfl)
   obtain ⟨es, hlen, hin⟩ := exists_indexedEdges_of_mem_lt hedges
   obtain ⟨hsafe_a, hs4_fr, hs4_in, _⟩ := compactVerticesProg_word_spec h16 hmem
-    hin (by rw [hlen]; exact hin_lt) (by rw [hlen]; exact hfit)
-  let s₁ : Memory.State := ⟨s.mem, s.frontier + g.numVertices⟩
-  let s₂ := (Memory.spec 0).clientState s₁ (fillConstProg s.frontier 0 g.numVertices)
-  let s₃ := (Memory.spec 0).clientState s₂
-    (forRangeProg compactMarkBody ⟨g.edgeBase, s.frontier⟩ g.numEdges)
-  let s₄ := (Memory.spec 0).clientState s₃
-    (iterate compactAssignStep s.frontier g.numVertices ⟨0, 0⟩)
-  have hs4_fr' : s₄.frontier = s.frontier + g.numVertices := by simpa [hlen] using hs4_fr
-  have hs4_in' : HoldsIndexedEdges g.edgeBase es s₄.mem := by simpa [hlen] using hs4_in
-  refine ⟨h16, hfit, by simpa [hlen] using hsafe_a, hs4_fr', fun j hj => ?_⟩
-  obtain ⟨hu, hv, _, _⟩ := hs4_in' j (hlen.symm ▸ hj)
-  exact ⟨by rw [hs4_fr']; omega,
-    by rw [hs4_fr']; exact Nat.add_lt_add_left (hu ▸ (es[j]'(hlen.symm ▸ hj)).u.isLt) _,
-    by rw [hs4_fr']; exact Nat.add_lt_add_left (hv ▸ (es[j]'(hlen.symm ▸ hj)).v.isLt) _⟩
+    hin (hlen ▸ hin_lt) (hlen ▸ hfit)
+  rw [hlen] at hsafe_a hs4_fr hs4_in
+  refine ⟨h16, hfit, hsafe_a, hs4_fr, fun j hj => ?_⟩
+  obtain ⟨hu, hv, _, _⟩ := hs4_in j (hlen.symm ▸ hj)
+  exact ⟨by rw [hs4_fr]; omega,
+    by rw [hs4_fr]; exact Nat.add_lt_add_left (hu ▸ (es[j]'(hlen.symm ▸ hj)).u.isLt) _,
+    by rw [hs4_fr]; exact Nat.add_lt_add_left (hv ▸ (es[j]'(hlen.symm ▸ hj)).v.isLt) _⟩
 
 /-- Framed specification for `compactVerticesProg`: removes isolated vertices from `es`,
 returning `res = ⟨edgeBase, numVertices, liftBase⟩` with an injective vertex embedding `lift`,
@@ -686,35 +661,41 @@ theorem compactVerticesProg_spec {w n edgeBase : ℕ} {es : List (IndexedEdge n)
           esOut.map (fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩) = es :=
   (compactVerticesProg_word_spec h16 hwf hin hin_lt hfit).2.2.2
 
+/-- Contracting a mapped `IndexedEdge` list commutes with `IndexedEdge.toWeighted`. -/
+theorem contractEdgeList_map_toWeighted {n₁ n₂ : ℕ} (f : Fin n₁ → Fin n₂)
+    (es : List (IndexedEdge n₁)) :
+    contractEdgeList f (es.map IndexedEdge.toWeighted) =
+      (es.map fun e => (⟨f e.u, f e.v, e.weight, e.id⟩ : IndexedEdge n₂)).map
+        IndexedEdge.toWeighted := by
+  simp only [contractEdgeList, List.map_map, Function.comp_def, contractEdge,
+    IndexedEdge.toWeighted]
+
+/-- `edgeEnds` of `es.map IndexedEdge.toWeighted` reads the endpoints of `es[i]`. -/
+@[simp]
+theorem edgeEnds_map_toWeighted {n : ℕ} (es : List (IndexedEdge n))
+    (i : Fin (es.map IndexedEdge.toWeighted).length) :
+    edgeEnds (es.map IndexedEdge.toWeighted) i =
+      s((es[i.val]'(by simpa only [List.length_map] using i.isLt)).u,
+        (es[i.val]'(by simpa only [List.length_map] using i.isLt)).v) := by
+  simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted_u, IndexedEdge.toWeighted_v]
+
 /-- Vertex compaction preserves graph simplicity (`IsSimple`). -/
 theorem compactVertices_isSimple {nOut n : ℕ} {lift : Fin nOut → Fin n}
     {esOut : List (IndexedEdge nOut)} {es : List (IndexedEdge n)}
     (hes : esOut.map (fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩) = es)
     (hsimp : IsSimple (edgeEnds (es.map IndexedEdge.toWeighted))) :
     IsSimple (edgeEnds (esOut.map IndexedEdge.toWeighted)) := by
-  have hlen_es : es.length = esOut.length := by rw [← hes, List.length_map]
-  have hget : ∀ k (hk1 : k < esOut.length) (hk2 : k < es.length),
-      (es[k]'hk2).u = lift (esOut[k]'hk1).u ∧ (es[k]'hk2).v = lift (esOut[k]'hk1).v := by
-    intro k hk1 hk2
-    have h := congrArg (fun l => l[k]?) hes
-    simp only [List.getElem?_map, List.getElem?_eq_getElem hk1, List.getElem?_eq_getElem hk2,
-      Option.map_some, Option.some.injEq] at h
-    exact ⟨congrArg IndexedEdge.u h.symm, congrArg IndexedEdge.v h.symm⟩
+  subst hes
   rw [isSimple_iff] at hsimp ⊢
   refine ⟨fun i hdiag => ?_, fun i₁ i₂ hij => ?_⟩
-  · have hi_out : i.val < esOut.length := by simpa only [List.length_map] using i.isLt
-    obtain ⟨hu, hv⟩ := hget i.val hi_out (hlen_es ▸ hi_out)
-    refine hsimp.1 ⟨i.val, by simpa [hlen_es]⟩ ?_
-    simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted, Sym2.mk_isDiag_iff] at hdiag ⊢
-    rw [hu, hv, hdiag]
-  · have hi₁ : i₁.val < esOut.length := by simpa only [List.length_map] using i₁.isLt
-    have hi₂ : i₂.val < esOut.length := by simpa only [List.length_map] using i₂.isLt
-    obtain ⟨hu₁, hv₁⟩ := hget i₁.val hi₁ (hlen_es ▸ hi₁)
-    obtain ⟨hu₂, hv₂⟩ := hget i₂.val hi₂ (hlen_es ▸ hi₂)
-    have hij_es : edgeEnds (es.map IndexedEdge.toWeighted) ⟨i₁.val, by simpa [hlen_es]⟩ =
-        edgeEnds (es.map IndexedEdge.toWeighted) ⟨i₂.val, by simpa [hlen_es]⟩ := by
-      simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted] at hij ⊢
-      rw [hu₁, hv₁, hu₂, hv₂]
+  · have h := hsimp.1 ⟨i.val, by simpa using i.isLt⟩
+    simp only [edgeEnds_map_toWeighted, List.getElem_map, Sym2.mk_isDiag_iff] at h hdiag
+    exact h (congrArg lift hdiag)
+  · have hij_es : edgeEnds ((esOut.map fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩).map
+        IndexedEdge.toWeighted) ⟨i₁.val, by simpa using i₁.isLt⟩ =
+        edgeEnds ((esOut.map fun e => ⟨lift e.u, lift e.v, e.weight, e.id⟩).map
+        IndexedEdge.toWeighted) ⟨i₂.val, by simpa using i₂.isLt⟩ := by
+      simp only [edgeEnds_map_toWeighted, List.getElem_map] at hij ⊢
       exact congrArg (Sym2.map lift) hij
     exact Fin.ext (Fin.mk.inj (hsimp.2 hij_es))
 
@@ -728,10 +709,7 @@ theorem compactVertices_isMinSpanningForest {nOut n : ℕ}
     (hL : IsMinSpanningForest (esOut.map IndexedEdge.toWeighted) L_out) :
     IsMinSpanningForest (es.map IndexedEdge.toWeighted) (contractEdgeList lift L_out) := by
   have hcon_es : contractEdgeList lift (esOut.map IndexedEdge.toWeighted) =
-      es.map IndexedEdge.toWeighted := by
-    rw [← hes]
-    simp only [contractEdgeList, List.map_map, Function.comp_def, contractEdge,
-      IndexedEdge.toWeighted]
+      es.map IndexedEdge.toWeighted := by rw [contractEdgeList_map_toWeighted, hes]
   have hpart_con_eq : ∀ L₁ L₂ : List (WeightedEdge nOut ℕ),
       edgePartition L₁ = edgePartition L₂ →
       edgePartition (contractEdgeList lift L₁) = edgePartition (contractEdgeList lift L₂) := by
@@ -743,8 +721,8 @@ theorem compactVertices_isMinSpanningForest {nOut n : ℕ}
       · obtain ⟨y, rfl⟩ := hv
         rw [edgePartition_contractEdgeList_rel_inj hlift L₁ x y,
           edgePartition_contractEdgeList_rel_inj hlift L₂ x y, heq]
-      · have hsym : ∀ (p : DisjointSet.Partition n) a b, p.rel a b = p.rel b a :=
-          fun p a b => Bool.eq_iff_iff.mpr ⟨p.symm, p.symm⟩
+      · have hsym (p : DisjointSet.Partition n) a b : p.rel a b = p.rel b a :=
+          Bool.eq_iff_iff.mpr ⟨p.symm, p.symm⟩
         have hn : ∀ y : Fin nOut, lift y ≠ v := fun y hy => hv ⟨y, hy⟩
         rw [hsym _ (lift x) v, hsym _ (lift x) v,
           edgePartition_contractEdgeList_rel_of_not_mem lift L₁ hn,
@@ -754,15 +732,13 @@ theorem compactVertices_isMinSpanningForest {nOut n : ℕ}
         edgePartition_contractEdgeList_rel_of_not_mem lift L₂ hn]
   rw [isMinSpanningForest_iff_threshold_partition] at hL ⊢
   refine ⟨⟨by rcases hL.1.1 with ⟨L', hperm, hsub⟩
-              rw [← hcon_es]
-              exact ⟨L'.map (contractEdge lift), hperm.map _, hsub.map _⟩,
+              exact hcon_es ▸ ⟨L'.map (contractEdge lift), hperm.map _, hsub.map _⟩,
     (isAcyclic_contractEdgeList_iff_of_injective hlift L_out).mpr hL.1.2.1,
     hcon_es ▸ hpart_con_eq L_out (esOut.map IndexedEdge.toWeighted) hL.1.2.2⟩, fun t => by
       have hfilt (M : List (WeightedEdge nOut ℕ)) :
           (contractEdgeList lift M).filter (fun e => decide (e.weight ≤ t)) =
           contractEdgeList lift (M.filter fun e => decide (e.weight ≤ t)) := by
-        simp only [contractEdgeList, List.filter_map]
-        rfl
+        simp only [contractEdgeList, List.filter_map]; rfl
       rw [← hcon_es, hfilt, hfilt]
       exact hpart_con_eq _ _ (hL.2 t)⟩
 

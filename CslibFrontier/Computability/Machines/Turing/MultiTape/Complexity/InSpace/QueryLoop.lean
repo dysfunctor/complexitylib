@@ -13,9 +13,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 /-!
 # Loops that read their input, within space
 
-`Turing.MultiTapeTM.ComputableInSpace` does not charge the read-only input, but the loops of
-`Turing.MultiTapeTM.ComputableInSpace.iterate` and
-`Turing.MultiTapeTM.ComputableInSpace.iterateUntil` take a step function of the state alone, so a
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput` does not charge the read-only input, but the loops
+of
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.iterate` and
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.iterateUntil` take a step function of the state
+alone, so a
 round cannot look at the input. The loop of this module can: a round reads the input bit at a
 position computed from the state (`Turing.MultiTapeTM.queryRound`), and the loop runs until a test
 on the state holds. It is computable within the space of the start state and of the states it
@@ -29,8 +31,10 @@ indexed by a variant that decreases in every round, in the style of a total-corr
 invariant bounds the states and determines the result at the first state where the test holds.
 
 The result is the final state and is charged to the budget, so the rule composes with the other
-budget rules of `ComputableInSpace` and with the `space` tactic. A budget logarithmic in the length
-of the input gives logarithmic space (`Turing.MultiTapeTM.ComputableInSpace.computableInLogSpace`).
+budget rules of `ComputableInSpaceWithOutput` and with the `space` tactic. A budget logarithmic in
+the length
+of the input gives logarithmic space
+(`Turing.MultiTapeTM.ComputableInSpaceWithOutput.computableInLogSpace`).
 
 ## Main definitions
 
@@ -38,11 +42,13 @@ of the input gives logarithmic space (`Turing.MultiTapeTM.ComputableInSpace.comp
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.queryLoop`: iterating a round that reads the input until a
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.queryLoop`: iterating a round that reads the input
+  until a
   test holds, within the space of the states plus the logarithm of the length of the input.
-* `Turing.MultiTapeTM.ComputableInSpace.queryLoop_of_invariant`: the same from an invariant with a
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.queryLoop_of_invariant`: the same from an
+  invariant with a
   decreasing variant, which gives termination, the bound on the states and the result.
-* `Turing.MultiTapeTM.ComputableInSpace.computableInLogSpace`: a logarithmic budget gives
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.computableInLogSpace`: a logarithmic budget gives
   logarithmic space.
 -/
 
@@ -57,15 +63,14 @@ end of `w`, and move to `next`. -/
 @[expose] def queryRound (query : σ → ℕ) (next : σ × Option Bool → σ) (w : List Bool) (s : σ) : σ :=
   next (s, w[query s]?)
 
-namespace ComputableInSpace
+namespace ComputableInSpaceWithOutput
 
 /-- A budget logarithmic in the length of the encoded input gives logarithmic space: the same
 machine, without the bound on the length of the value. -/
 theorem computableInLogSpace {f : α → β}
-    (h : ComputableInSpace f enc encB fun a => Nat.log2 (enc a).length) :
+    (h : ComputableInSpaceWithOutput f enc encB fun a => Nat.log2 (enc a).length) :
     ComputableInLogSpace f enc encB :=
-  let ⟨t, c, h, _⟩ := h
-  ⟨t, c, h⟩
+  h.computableInSpace
 
 /-- The query machine of a loop: its rounds are the steps, it halts at the test, emits nothing
 before, and then emits the encoded state. -/
@@ -98,16 +103,16 @@ encoded state, and the states of the loop have encodings of length `O(S + log n)
 length `n`, then the final state is computable within space `O(S + log n)`. The number of rounds
 `n a`, the first at which the test holds, need not be computable, and the input is not charged. -/
 theorem queryLoop {start : α → σ} {query : σ → ℕ} {next : σ × Option Bool → σ} {done : σ → Bool}
-    {n S : α → ℕ} (hstart : ComputableInSpace start enc encS S)
-    (hquery : ComputableInSpace query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace next (QueryMachine.encStateRead encS) encS
+    {n S : α → ℕ} (hstart : ComputableInSpaceWithOutput start enc encS S)
+    (hquery : ComputableInSpaceWithOutput query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput next (QueryMachine.encStateRead encS) encS
       fun p => (QueryMachine.encStateRead encS p).length)
-    (hdone : ComputableInSpace done encS encBool fun s => (encS s).length)
+    (hdone : ComputableInSpaceWithOutput done encS encBool fun s => (encS s).length)
     (hn : ∀ a, done ((queryRound query next (enc a))^[n a] (start a)) = true)
     (hlt : ∀ a, ∀ j < n a, done ((queryRound query next (enc a))^[j] (start a)) = false)
     (hsize : ∃ c, ∀ a, ∀ j ≤ n a, (encS ((queryRound query next (enc a))^[j] (start a))).length ≤
       c * (S a + Nat.log2 (enc a).length + 1)) :
-    ComputableInSpace (fun a => (queryRound query next (enc a))^[n a] (start a)) enc encS
+    ComputableInSpaceWithOutput (fun a => (queryRound query next (enc a))^[n a] (start a)) enc encS
       fun a => S a + Nat.log2 (enc a).length := by
   rcases isEmpty_or_nonempty α with hα | ⟨⟨a₀⟩⟩
   · exact (hstart.of_enc_eq fun a => isEmptyElim a).mono_le fun a => isEmptyElim a
@@ -131,24 +136,25 @@ theorem queryLoop {start : α → σ} {query : σ → ℕ} {next : σ × Option 
     fun a => (hc a (n a) le_rfl).trans (Nat.mul_le_mul_right _ (le_max_right d c))⟩
 
 /-- **A loop that reads the input, from an invariant with a variant.** As
-`Turing.MultiTapeTM.ComputableInSpace.queryLoop`, with the number of rounds and the bound on the
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.queryLoop`, with the number of rounds and the bound
+on the
 iterates replaced by an invariant `Inv a m s` of the states `s` on the input `a`, indexed by a
 variant `m`: it holds at the start, a round from a state where the test fails keeps it with a
 smaller variant, it bounds the encoded state by `O(S + log n)`, and where the test holds it
 determines the state as `f a`. Then `f` is computable within space `O(S + log n)`. -/
 theorem queryLoop_of_invariant {start : α → σ} {query : σ → ℕ} {next : σ × Option Bool → σ}
     {done : σ → Bool} {S : α → ℕ} {f : α → σ} (Inv : α → ℕ → σ → Prop)
-    (hstart : ComputableInSpace start enc encS S)
-    (hquery : ComputableInSpace query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace next (QueryMachine.encStateRead encS) encS
+    (hstart : ComputableInSpaceWithOutput start enc encS S)
+    (hquery : ComputableInSpaceWithOutput query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput next (QueryMachine.encStateRead encS) encS
       fun p => (QueryMachine.encStateRead encS p).length)
-    (hdone : ComputableInSpace done encS encBool fun s => (encS s).length)
+    (hdone : ComputableInSpaceWithOutput done encS encBool fun s => (encS s).length)
     (hinit : ∀ a, ∃ m, Inv a m (start a))
     (hround : ∀ a m s, Inv a m s → done s = false →
       ∃ m' < m, Inv a m' (queryRound query next (enc a) s))
     (hf : ∀ a m s, Inv a m s → done s = true → s = f a)
     (hsize : ∃ c, ∀ a m s, Inv a m s → (encS s).length ≤ c * (S a + Nat.log2 (enc a).length + 1)) :
-    ComputableInSpace f enc encS fun a => S a + Nat.log2 (enc a).length := by
+    ComputableInSpaceWithOutput f enc encS fun a => S a + Nat.log2 (enc a).length := by
   -- from a state satisfying the invariant, the test holds after at most the variant many rounds
   have hhalt (a : α) (m : ℕ) : ∀ s, Inv a m s →
       ∃ N, done ((queryRound query next (enc a))^[N] s) = true := by
@@ -186,6 +192,6 @@ theorem queryLoop_of_invariant {start : α → σ} {query : σ → ℕ} {next : 
   · obtain ⟨m, hm⟩ := hinv a _ le_rfl
     rw [hf a m _ hm (Nat.find_spec (hex a))]
 
-end ComputableInSpace
+end ComputableInSpaceWithOutput
 
 end Turing.MultiTapeTM

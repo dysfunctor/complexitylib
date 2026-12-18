@@ -65,7 +65,8 @@ Word-RAM decision procedures, `Complexity.P MCSP.encInstance` memberships, and c
   lowest-bit `𝔽₂` pivot linear independence.
 * `PermOBDDAndAffineSubspace.LinearJuntaDecider`: `O((n + 1) * 2 ^ n)` in-place FWHT + `𝔽₂`
   pivot Word-RAM decider (`linearJuntaFWHTCode_exec`).
-* `PermOBDDAndAffineSubspace.ComplexityAndKt`: assembled Word-RAM decider theorems (`*_answers`,
+* `PermOBDDAndAffineSubspace.ComplexityAndKt`: assembled Word-RAM decider theorems
+  (`*_decidesInTime`,
   `affineSubspaceMCSP_uniformLinearTime`), Cook–Reckhow `Complexity.P` transfers, and constructive
   `levinKt` upper bounds.
 

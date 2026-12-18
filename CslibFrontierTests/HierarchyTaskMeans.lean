@@ -20,7 +20,7 @@ the rank bound derived from the regular hierarchy parameters.
 
 namespace CslibFrontierTests.HierarchyTaskMeans
 
-open Finset Matrix
+open Finset Matrix Cslib.LogSpaceDerandomization
 open scoped BigOperators
 
 private abbrev full {α : Type*} (_ : α) (_ : Fin 3) : Prop := True

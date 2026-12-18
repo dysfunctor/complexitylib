@@ -262,7 +262,7 @@ private theorem computableInPolyTime_badCheck :
 
 private theorem exists_computableInO_certLen :
     ∃ (K : ℕ) (S : List Bool → ℕ),
-      ComputableInO (fun z : List Bool => 3 * (descBudgetDecoder.decode z).budget + 1)
+      ComputableInOWithOutput (fun z : List Bool => 3 * (descBudgetDecoder.decode z).budget + 1)
         encBits encUnary (fun z => 2 ^ (K * z.length)) S := by
   let Ψ : List Bool × ℕ → ℕ := fun p =>
     min p.2 (3 * (descBudgetDecoder.decode p.1).budget + 1)
@@ -676,7 +676,7 @@ private theorem exists_desc_decider_of_mem_E {A : Set (List Bool)} (hA : A ∈ E
     ∃ (d : Desc) (c₁ c₂ k : ℕ),
       (∀ z t, runBool d z t = some true → z ∈ A) ∧
       (∀ z ∈ A, ∀ t, c₁ * 2 ^ (k * z.length) + c₂ ≤ t → runBool d z t = some true) := by
-  obtain ⟨k, c₁, c₂, s, hdec⟩ := mem_E_iff.mp hA
+  obtain ⟨k, c₁, c₂, hdec⟩ := mem_E_iff.mp hA
   obtain ⟨f, ⟨m, State, hfin, tm, htm⟩, hf⟩ := decidableInTimeAndSpace_iff.mp hdec
   let _ : Fintype State := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding

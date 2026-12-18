@@ -495,7 +495,7 @@ For each `D`, on `m ≤ D n` the same time is
 `(n + m) ^ O_k(1) · 2 ^ O_{k,D}(boundedDensityExponent n)`. The degree does not depend on `D`. -/
 theorem exists_theorem11Counter_boundedDensity (k : ℕ) :
     ∃ (count : ℕ × CNF ℕ → ℕ) (T S : ℕ × CNF ℕ → ℕ) (C e a b : ℕ),
-      ComputableInO count (encProd encUnary encCNF) encNat T S ∧
+      ComputableInOWithOutput count (encProd encUnary encCNF) encNat T S ∧
       (∀ x, count x = if validDeclaredInput k x.1 x.2 then
         x.2.modelCountOn (Finset.range x.1) else 0) ∧
       (∀ x, 20 ≤ x.1 → validDeclaredInput k x.1 x.2 = true →
@@ -515,15 +515,15 @@ theorem exists_theorem11Counter_boundedDensity (k : ℕ) :
   obtain ⟨dM, _, hM⟩ := binary_mul.exists_degree
   let encIn := encProd encUnary encCNF
   let raw (x : ℕ × CNF ℕ) : ℕ := countC x.2
-  have hraw : ComputableInO raw encIn encNat
+  have hraw : ComputableInOWithOutput raw encIn encNat
       (fun x => (encIn x).length +
         2 ^ (AC * (x.2.vars.length + 1) / Nat.sqrt (Nat.log 2 (x.2.vars.length + 2))) *
           ((encCNF x.2).length + 1) ^ eC)
       (fun x => (encIn x).length + ((encCNF x.2).length + 1) ^ bC) :=
-    hC.comp (ComputableInO.snd encUnary encCNF)
+    hC.comp (ComputableInOWithOutput.snd encUnary encCNF)
   let clause (x : ℕ × CNF ℕ) : ℕ := declaredShift x * raw x
   have hpair := hS.inO.prod hraw
-  have hclause : ComputableInO clause encIn encNat
+  have hclause : ComputableInOWithOutput clause encIn encNat
       (fun x => clauseTimeExpr AC eC dS dM raw x)
       (fun x => clauseSpaceExpr dS bC dM raw x) := by
     simpa only [clause, clauseTimeExpr, clauseSpaceExpr, guardLen, encIn,
@@ -534,7 +534,7 @@ theorem exists_theorem11Counter_boundedDensity (k : ℕ) :
     guardLen x ^ dG + if clauseNetworkBranch k x then clauseTimeExpr AC eC dS dM raw x else T11 x
   let S (x : ℕ × CNF ℕ) : ℕ :=
     guardLen x ^ dG + if clauseNetworkBranch k x then clauseSpaceExpr dS bC dM raw x else S11 x
-  have hcomp : ComputableInO count encIn encNat T S := by
+  have hcomp : ComputableInOWithOutput count encIn encNat T S := by
     simpa only [count, T, S, guardLen, clauseTimeExpr, clauseSpaceExpr, encIn,
       Function.comp_def] using (hG.inO).ite hclause h11
   let E0 : ℕ := room k dG dS eC bC dM e11 a11 b11
@@ -567,10 +567,11 @@ theorem exists_theorem11Counter_boundedDensity (k : ℕ) :
         exact (branchSpace_le (fun _ => rfl) (fun _ => rfl) hcountC hspace11 rfl rfl x hv h2).trans
           (le_mul_of_one_le_left (Nat.zero_le _) haS)⟩
 
-/-- Concrete counts, and the `D = 1` time bound on a one-clause formula. The `ComputableInO`
+/-- Concrete counts, and the `D = 1` time bound on a one-clause formula. The
+`ComputableInOWithOutput`
 conjunct is the machine. `n` is the unary declared count. -/
 private example :
-    ∃ count T S, ComputableInO count (encProd encUnary encCNF) encNat T S ∧
+    ∃ count T S, ComputableInOWithOutput count (encProd encUnary encCNF) encNat T S ∧
       count (20, []) = 2 ^ 20 ∧ count (20, [[]]) = 0 ∧
         count (20, [[(20, true)]]) = 0 ∧
         ∃ e C', (T (20, [[(0, true)]]) : ℝ) ≤ ((20 + 1 + 1 : ℕ) : ℝ) ^ e *

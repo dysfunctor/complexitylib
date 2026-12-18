@@ -167,7 +167,7 @@ is computable in time $O(2^{C m(a)} \cdot (|a| + 1)^D)$, reduces $A$ to $B$, and
 instance $a$ to one with parameter $\mu_B(f(a)) \le c \cdot m(a) \log_2 m(a) + c$, then a
 $2^{o(\mu_B)}$-time decider for $B$ yields a $2^{o(m \log m)}$-time decider for $A$. -/
 theorem DecidableInSubexpTime.of_expReduction {f : α → β} {m : α → ℕ}
-    (hf : ∃ C D : ℕ, ComputableInO f encA encB
+    (hf : ∃ C D : ℕ, ComputableInOWithOutput f encA encB
       (fun a => 2 ^ (C * m a) * ((encA a).length + 1) ^ D)
       (fun a => 2 ^ (C * m a) * ((encA a).length + 1) ^ D))
     (hfA : ∀ a, a ∈ A ↔ f a ∈ B) {c : ℕ}

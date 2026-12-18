@@ -73,11 +73,6 @@ private theorem rel_of_indexedEdge {n : ℕ} {es : List (IndexedEdge n)}
   (rel_edgePartition_iff_eqvGen (es.map IndexedEdge.toWeighted) e.u e.v).mpr
     (.rel _ _ ⟨e.toWeighted, List.mem_map.mpr ⟨e, he, rfl⟩, rfl, rfl⟩)
 
-private theorem fillConst_fr {w : ℕ} (b v c : ℕ) {s : Memory.State} (hw : Memory.WellFormed w s)
-    (hv : Fits w v) (hc : Fits w c) (hle : b + c ≤ s.frontier) :
-    ((Memory.spec 0).clientState s (fillConstProg b v c)).frontier = s.frontier :=
-  (framedTriple_iff_realization.mp (fillConstProg_spec hw hv hc hle)).2.2.2.1
-
 /-! ## Internal Potential and BFS Steps -/
 
 private noncomputable def ccPot {n : ℕ} (offBase compBase queueBase cid head : ℕ)
@@ -90,26 +85,11 @@ private theorem ccPot_zero {n offBase adjBase compBase queueBase : ℕ}
     (hcsr : HoldsUndirCSR offBase adjBase es mem)
     (hinit : ∀ u : Fin n, mem (compBase + u.val) = n) :
     ccPot (n := n) offBase compBase queueBase 0 0 mem = 4 * n + 8 * es.length := by
-  have hsum : ∀ k ≤ n, (∀ j < k, mem (offBase + j) ≤ mem (offBase + j + 1)) →
-      mem offBase ≤ mem (offBase + k) ∧
-      (∑ i ∈ Finset.range k, (mem (offBase + i + 1) - mem (offBase + i))) =
-        mem (offBase + k) - mem offBase := by
-    intro k hk hmono
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      obtain ⟨h0, hsum_k⟩ := ih (by omega) fun j hj => hmono j (by omega)
-      have hk_le := hmono k (Nat.lt_succ_self k)
-      rw [Finset.sum_range_succ, hsum_k, show offBase + (k + 1) = offBase + k + 1 by omega]
-      exact ⟨by omega, by omega⟩
-  have hdeg := (hsum n (le_refl n) fun j hj => hcsr.off_mono ⟨j, hj⟩).2
-  rw [← Fin.sum_univ_eq_sum_range (fun i => mem (offBase + i + 1) - mem (offBase + i)) n,
-    hcsr.off_zero, hcsr.off_end, Nat.sub_zero] at hdeg
   have hcongr : ccPot (n := n) offBase compBase queueBase 0 0 mem =
       ∑ u : Fin n, (4 + 4 * (mem (offBase + u.val + 1) - mem (offBase + u.val))) :=
     Finset.sum_congr rfl fun u _ => by simp [hinit u]
   rw [hcongr, Finset.sum_add_distrib, Finset.sum_const, Finset.card_fin, smul_eq_mul,
-    ← Finset.mul_sum, hdeg]; omega
+    ← Finset.mul_sum, hcsr.sum_deg]; omega
 
 private theorem ccPot_step_pop {n offBase compBase queueBase cid head : ℕ}
     {m₁ m₂ : ℕ → ℕ} (u : Fin n) (hoff : ∀ j ≤ n, m₂ (offBase + j) = m₁ (offBase + j))
@@ -209,6 +189,11 @@ private structure BfsInv {n : ℕ} (compBase queueBase cid : ℕ)
   comp_cid : ∀ x : Fin n, t.mem (compBase + x.val) = cid ↔ x ∈ q
   q_rel : ∀ x ∈ q, (edgePartition (es.map IndexedEdge.toWeighted)).rel r x = true
 
+private theorem BfsInv.length_le {n compBase queueBase cid : ℕ} {es : List (IndexedEdge n)}
+    {r : Fin n} {q : List (Fin n)} {t : Memory.State}
+    (hb : BfsInv compBase queueBase cid es r q t) : q.length ≤ n := by
+  simpa only [Fintype.card_fin] using hb.nd.length_le_card
+
 private theorem BfsInv.push {n compBase queueBase cid : ℕ} {es : List (IndexedEdge n)}
     {r v : Fin n} {q : List (Fin n)} {t : Memory.State}
     (hb : BfsInv compBase queueBase cid es r q t)
@@ -227,34 +212,27 @@ private theorem BfsInv.push {n compBase queueBase cid : ℕ} {es : List (Indexed
   let t' : Memory.State :=
     ⟨Function.update (Function.update t.mem (compBase + v.val) cid) (queueBase + q.length) v.val,
       t.frontier⟩
-  have hne : ∀ {x : Fin n}, x ≠ v → compBase + x.val ≠ compBase + v.val :=
-    fun h hx => h (Fin.ext (by omega))
   have ht_c : ∀ x : Fin n,
       t'.mem (compBase + x.val) = if x = v then cid else t.mem (compBase + x.val) := fun x => by
-    dsimp only [t']; split_ifs with hxv
-    · subst hxv; update_simp
-    · have := hne hxv; update_simp
-  refine ⟨hv_not_q, hq_len, fun x => ?_, ⟨List.nodup_append.mpr ⟨hb.nd, List.nodup_singleton v,
-      fun a ha b hb' => by
-        simp only [List.mem_singleton] at hb'; subst hb'; rintro rfl; exact hv_not_q ha⟩,
-    fun i hi => ?_, fun x => ?_, fun x => ?_, fun x hx => ?_⟩⟩
-  · rw [ht_c x]; split_ifs with hxv
-    · subst hxv; have : ¬t.mem (compBase + x.val) < cid := by omega
-      exact ⟨⟨fun h => by omega, fun h => absurd h this⟩, fun h => absurd h this⟩
-    · exact ⟨Iff.rfl, fun _ => rfl⟩
-  · dsimp only [t']; simp only [List.length_append, List.length_singleton] at hi
-    by_cases hi_old : i < q.length
-    · rw [List.getElem_append_left hi_old]; update_simp; exact hb.q_mem i hi_old
-    · obtain rfl : i = q.length := by omega
-      rw [List.getElem_append_right (le_refl _)]
-      simp only [Nat.sub_self, List.getElem_singleton, Function.update_self]
-  · rw [ht_c x]; split_ifs <;> [exact .inr (le_refl _); exact hb.comp_range x]
-  · rw [ht_c x]; split_ifs with hxv
-    · subst hxv; simp
-    · simp only [List.mem_append, List.mem_singleton, hxv, or_false]; exact hb.comp_cid x
-  · rcases List.mem_append.mp hx with hx | hx
-    · exact hb.q_rel x hx
-    · simp only [List.mem_singleton] at hx; subst hx; exact hrel_rv
+    dsimp only [t']; rw [Function.update_of_ne (by omega), Function.update_apply]
+    simp only [Nat.add_left_cancel_iff, Fin.val_inj]
+  refine ⟨hv_not_q, hq_len, fun x => by
+      rw [ht_c x]; split_ifs with hxv
+      · subst hxv; exact ⟨⟨by omega, by omega⟩, by omega⟩
+      · exact ⟨Iff.rfl, fun _ => rfl⟩,
+    ⟨List.nodup_append.mpr ⟨hb.nd, List.nodup_singleton v, fun a ha _ hb' h =>
+      hv_not_q (List.mem_singleton.mp hb' ▸ h ▸ ha)⟩,
+    fun i hi => ?_,
+    fun x => by rw [ht_c x]; split_ifs <;> [exact .inr le_rfl; exact hb.comp_range x],
+    fun x => by rw [ht_c x]; split_ifs with hxv <;> simp [hxv, hb.comp_cid x],
+    fun x hx => (List.mem_append.mp hx).elim (hb.q_rel x) fun h =>
+      List.mem_singleton.mp h ▸ hrel_rv⟩⟩
+  dsimp only [t']; simp only [List.length_append, List.length_singleton] at hi
+  by_cases hi_old : i < q.length
+  · rw [List.getElem_append_left hi_old]; update_simp; exact hb.q_mem i hi_old
+  · obtain rfl : i = q.length := by omega
+    rw [List.getElem_append_right le_rfl]
+    simp only [Nat.sub_self, List.getElem_singleton, Function.update_self]
 
 private theorem ccRelax_spec {w n offBase adjBase compBase queueBase cid startJ endJ : ℕ}
     {es : List (IndexedEdge n)} {r u : Fin n} {q₀ : List (Fin n)} {s : Memory.State}
@@ -302,8 +280,7 @@ private theorem ccRelax_spec {w n offBase adjBase compBase queueBase cid startJ 
         subst st
         have hframe : ∀ a < compBase, t.mem a = s.mem a := fun a ha =>
           hmod a (by omega) (by region_omega)
-        have hcsr_t : HoldsUndirCSR offBase adjBase es t.mem :=
-          hcsr.congr (fun a _ ha => hframe a (by omega)) (fun a _ ha => hframe a (by omega))
+        have hcsr_t := hcsr.of_eq_below hframe (by omega) (by omega)
         have hs1 : t.mem (offBase + u.val) = startJ := by rw [hframe _ (by omega), hslice_start]
         have hs2 : t.mem (offBase + u.val + 1) = endJ := by rw [hframe _ (by omega), hslice_end]
         obtain ⟨eIdx, x, hx, -, h_uv⟩ := hcsr_t.slot u (p := startJ + k) (by rw [hs1]; omega)
@@ -315,15 +292,12 @@ private theorem ccRelax_spec {w n offBase adjBase compBase queueBase cid startJ 
           · exact rel_of_indexedEdge _ (List.getElem_mem eIdx.isLt)
           · exact (edgePartition _).symm (rel_of_indexedEdge _ (List.getElem_mem eIdx.isLt))
         have hrel_rv := (edgePartition _).trans hr_rel hrel_uv
-        have hq_len_le : q.length ≤ n := by simpa only [Fintype.card_fin] using hb.nd.length_le_card
-        have hnb_eq : t.mem (adjBase + 2 * (startJ + k)) = v.val := rfl
-        have hu_lt := u.isLt
+        have hq_len_le : q.length ≤ n := hb.length_le
         have hq_lt : t.mem (compBase + t.mem (adjBase + 2 * (startJ + k))) = n → q.length < n :=
           fun hcv => (hb.push hcomp_lt hcid_lt hcv hrel_rv).2.1
-        refine ⟨by
-          dsimp only [ccRelaxStepSafe]
-          exact ⟨h16, by fits, by fits, by fits, by omega, by omega,
-            fun hcv => ⟨by fits, by omega⟩⟩, ?_⟩
+        refine ⟨by dsimp only [ccRelaxStepSafe]
+                   exact ⟨h16, by fits, by fits, by fits, by omega, by omega,
+                     fun hcv => ⟨by fits, by omega⟩⟩, ?_⟩
         unfold ccRelaxStep
         framed_walk
         · rename_i hcv; dsimp only
@@ -333,15 +307,14 @@ private theorem ccRelax_spec {w n offBase adjBase compBase queueBase cid startJ 
             q ++ [v], by simp only [List.length_append, List.length_singleton, Nat.add_assoc],
             hsub.trans (List.sublist_append_left q [v]), hb', fun p' hp' => ?_⟩
           by_cases hp : p' = k
-          · subst hp
-            exact ⟨v, by update_simp, List.mem_append.mpr (.inr (List.mem_singleton.mpr rfl))⟩
+          · subst hp; exact ⟨v, by update_simp, List.mem_append_right _ (List.mem_singleton_self _)⟩
           · obtain ⟨v', hv', hv'_q⟩ := hvis_prev p' (by omega)
-            exact ⟨v', by update_simp; exact hv', List.mem_append.mpr (.inl hv'_q)⟩
+            exact ⟨v', by update_simp; exact hv', List.mem_append_left _ hv'_q⟩
         · rename_i hcv
           refine ⟨htfr, hold_comp, hold_q, q, by simp only [Nat.add_assoc], hsub, hb,
             fun p' hp' => ?_⟩
           by_cases hp : p' = k
-          · subst hp; refine ⟨v, hnb_eq, ?_⟩
+          · subst hp; refine ⟨v, rfl, ?_⟩
             rcases hb.comp_range v with h_n | h_le
             · exact absurd h_n hcv
             · rcases Nat.lt_or_eq_of_le h_le with hlt_cid | h_eq_cid
@@ -357,12 +330,10 @@ private theorem ccRelax_spec {w n offBase adjBase compBase queueBase cid startJ 
   have hcsr' := hcsr.of_modifies_Ico hmod (by omega) (by omega) (by omega) (by omega)
   have hs_end : ((Memory.spec 0).clientState s
       (iterate ccRelaxStep cfg (endJ - startJ) ⟨startJ, q₀.length⟩)).mem (offBase + u.val) =
-      startJ :=
-    (hmod.mem_eq_of_not_mem (by omega) (by simp only [S, Set.mem_Ico]; omega)).trans hslice_start
+      startJ := (hmod.mem_eq_of_not_mem (by omega) (by region_omega)).trans hslice_start
   have he_end : ((Memory.spec 0).clientState s
       (iterate ccRelaxStep cfg (endJ - startJ) ⟨startJ, q₀.length⟩)).mem (offBase + u.val + 1) =
-      endJ :=
-    (hmod.mem_eq_of_not_mem (by omega) (by simp only [S, Set.mem_Ico]; omega)).trans hslice_end
+      endJ := (hmod.mem_eq_of_not_mem (by omega) (by region_omega)).trans hslice_end
   refine ⟨hsafe, framedTriple_iff_realization.mpr ⟨hv, hm, hmod, hfr, hwf'⟩,
     by rw [hst_end]; dsimp only; omega, hold_comp, hold_q, q₁, hsub₁, by rw [hst_end], hb₁,
     fun e he => ?_⟩
@@ -459,7 +430,7 @@ private theorem ccBfsStep_spec {w n offBase adjBase compBase queueBase cid head 
   let u := q₀[head]'hhead_lt
   let startJ := s.mem (offBase + u.val); let endJ := s.mem (offBase + u.val + 1)
   have hu_mem : s.mem (queueBase + head) = u.val := hb₀.q_mem head hhead_lt
-  have hq_len_le : q₀.length ≤ n := by simpa only [Fintype.card_fin] using hb₀.nd.length_le_card
+  have hq_len_le : q₀.length ≤ n := hb₀.length_le
   have hle_slice : startJ ≤ endJ := hcsr.off_mono u
   have hend_le : endJ ≤ 2 * es.length := hcsr.offset_le_end (u.val + 1) u.isLt
   have hu_cid : s.mem (compBase + u.val) = cid := (hb₀.comp_cid u).mpr (List.getElem_mem hhead_lt)
@@ -475,7 +446,7 @@ private theorem ccBfsStep_spec {w n offBase adjBase compBase queueBase cid head 
   have hu_lt := u.isLt
   have hsafe : ccBfsStepSafe w (cfg, ⟨head, q₀.length⟩) s := by
     dsimp only [ccBfsStepSafe, cfg]
-    refine ⟨h16, hfit_n1.of_le (by omega), by omega, by rw [hu_mem]; omega,
+    refine ⟨h16, by fits, by omega, by rw [hu_mem]; omega,
       by rw [hu_mem]; exact hle_slice, by simpa only [hu_mem] using hsafe_it⟩
   obtain ⟨hvh, hcost, -, hres, hst⟩ := (framedTriple_iff_realization (w := w) (s := s)
     (p := ccBfsStep (cfg, ⟨head, q₀.length⟩)) (c := 2 + 4 * (endJ - startJ) + 1)
@@ -502,8 +473,7 @@ private theorem ccBfsStep_spec {w n offBase adjBase compBase queueBase cid head 
     · exact fun h => h.elim .inl fun ⟨i, hi, heq⟩ =>
         .inr ⟨i, by omega, (hold_q i (by omega)).trans heq⟩
   have hpot := ccPot_step_pop (offBase := offBase) u
-    (fun j hj => hmod_it.mem_eq_of_not_mem (by omega)
-      (by simp only [Set.mem_Ico, not_and, not_lt]; omega))
+    (fun j hj => hmod_it.mem_eq_of_not_mem (by omega) (by region_omega))
     hpop_old (.inr ⟨head, Nat.lt_succ_self head, (hold_q head hhead_lt).trans hu_mem⟩) hother
   refine ⟨hsafe, hvh, ?_, by rw [hres], by rw [hst]; exact hmod_it, by rw [hst]; exact hfr_it,
     by rw [hst]; exact hwf', fun x => by rw [hst]; exact hold_comp x,
@@ -547,9 +517,9 @@ private theorem ccBfs_spec {w n offBase adjBase compBase queueBase cid : ℕ}
       fun x => (hcomp_range x).elim .inl (fun h => .inr h.le),
       fun x => ⟨fun _ => by rcases hcomp_range x with h | h <;> omega, by simp⟩, by simp⟩
   obtain ⟨_, _, hs₀_hold, hbf₀⟩ := hbf_s.push hcomp_lt hcid_lt hr_unvis ((edgePartition _).refl r)
-  have hwf₀ : Memory.WellFormed w s₀ := ⟨hwf.frontier_fits, fun a => by
-    simp only [s₀, mem₁, Function.update_apply]
-    split_ifs <;> fits⟩
+  have hwf₀ : Memory.WellFormed w s₀ :=
+    (hwf.step (o := .write (compBase + r.val) cid) ⟨by omega, by fits⟩).step
+      (o := .write queueBase r.val) ⟨by dsimp only [Memory.step]; omega, by fits⟩
   have hs₀_frame : ∀ a < compBase, s₀.mem a = s.mem a := fun a ha => by
     update_simp [s₀, mem₁, r.isLt]
   let inv (st : BfsPos) (t : Memory.State) : Prop :=
@@ -563,9 +533,8 @@ private theorem ccBfs_spec {w n offBase adjBase compBase queueBase cid : ℕ}
   let pot (st : BfsPos) (t : Memory.State) : ℕ :=
     ccPot (n := n) offBase compBase queueBase cid st.edgePos t.mem
   have hzero : ∀ st t, inv st t → rank st t = 0 → ¬(st.edgePos < st.tail) :=
-    fun st t ⟨_, _, _, _, q, hlen, _, _, hb, _⟩ hr0 => by
-      have : q.length ≤ n := by simpa only [Fintype.card_fin] using hb.nd.length_le_card
-      exact Nat.not_lt.mpr (hlen ▸ this.trans (Nat.sub_eq_zero_iff_le.mp hr0))
+    fun st t ⟨_, _, _, _, q, hlen, _, _, hb, _⟩ hr0 =>
+      Nat.not_lt.mpr (hlen ▸ hb.length_le.trans (Nat.sub_eq_zero_iff_le.mp hr0))
   have hinv0 : inv ⟨0, 1⟩ s₀ := ⟨rfl, hwf₀, hs₀_frame, hs₀_hold, [r], rfl, Nat.zero_le 1,
     Nat.one_pos, hbf₀, List.mem_singleton.mpr rfl, fun _ h _ => absurd h (Nat.not_lt_zero _)⟩
   obtain ⟨hsafe, hv, hstop, inv_end, hmod, hcost_pot⟩ :=
@@ -574,8 +543,7 @@ private theorem ccBfs_spec {w n offBase adjBase compBase queueBase cid : ℕ}
       (fun ⟨head, tail⟩ t ⟨htfr, hwt, hframe, hold, q, hlen, hle, hpos, hb, hr_q, hneigh⟩ hg => by
         obtain rfl : tail = q.length := hlen
         dsimp only at hg hneigh
-        have hcsr_t : HoldsUndirCSR offBase adjBase es t.mem :=
-          hcsr.congr (fun a _ ha => hframe a (by omega)) (fun a _ ha => hframe a (by omega))
+        have hcsr_t := hcsr.of_eq_below hframe (by omega) (by omega)
         have hcomp_old_t : ∀ x : Fin n, t.mem (compBase + x.val) < cid →
             ∀ y : Fin n, (edgePartition (es.map IndexedEdge.toWeighted)).rel x y = true →
               t.mem (compBase + y.val) = t.mem (compBase + x.val) := fun x hx y hxy => by
@@ -588,10 +556,10 @@ private theorem ccBfs_spec {w n offBase adjBase compBase queueBase cid : ℕ}
             hcid_lt hb hg hcomp_old_t
         have hmod_S : Memory.Modifies S t ((Memory.spec 0).clientState t
             (ccBfsStep (cfg, ⟨head, q.length⟩))) := by rwa [htfr] at hmod'
-        have hq_le : q.length ≤ n := by simpa only [Fintype.card_fin] using hb.nd.length_le_card
+        have hq_le : q.length ≤ n := hb.length_le
         exact ⟨hsafe, hvh, by dsimp only [pot]; rw [hres1]; exact hcost_pot, hmod_S,
           ⟨hfr'.trans htfr, hwt', fun a ha => (hmod_S.mem_eq_of_not_mem (by rw [htfr]; omega)
-              (by simp only [S, Set.mem_Ico, not_and, not_lt]; omega)).trans (hframe a ha),
+              (by region_omega)).trans (hframe a ha),
             hold.trans hold', q', hres2, by rw [hres1]; have := hsub'.length_le; omega,
             lt_of_lt_of_le hpos hsub'.length_le, hb', hsub'.subset hr_q, fun i hi hiq' e he => by
               have hi_le : i ≤ head := Nat.lt_succ_iff.mp (by rwa [hres1] at hi)
@@ -700,7 +668,6 @@ private theorem realizes_ccOuterStep : Realizes .exact
     obtain ⟨h16, hv, hcid, hlt, hbr⟩ := h
     have hfront := hmem.frontier_fits
     first
-    | exact h16.of_le (by decide)
     | fits
     | exact fun _ => whileSafe_imp _ _ (fun _ => Iff.rfl) (fun _ => rfl)
         (fun _ _ _ hs => hs) (hbr hc).2
@@ -742,9 +709,7 @@ private theorem ccOuter_spec {w n offBase adjBase compBase queueBase : ℕ}
       ⟨rfl, hwf, 0, rfl, le_rfl, fun x => .inl (hinit x), fun _ h => absurd h (Nat.not_lt_zero _),
         fun _ h => absurd h (Nat.not_lt_zero _), fun _ h => absurd h (Nat.not_lt_zero _)⟩ ?_ ?_)
   · rintro k hk _ t ⟨htfr, hwt, cid, rfl, hcid_le, hcr, hvis, hsurj, hconn⟩ hm
-    have hcsr_t : HoldsUndirCSR offBase adjBase es t.mem :=
-      hcsr.congr (fun a _ ha => hm.mem_eq_of_not_mem (by omega) (by region_omega))
-        (fun a _ ha => hm.mem_eq_of_not_mem (by omega) (by region_omega))
+    have hcsr_t := hcsr.of_modifies_Ico hm (by omega) (by omega) (by omega) (by omega)
     have hconn' : ∀ x : Fin n, t.mem (compBase + x.val) < cid →
         ∀ y : Fin n, (edgePartition (es.map IndexedEdge.toWeighted)).rel x y = true →
           t.mem (compBase + y.val) = t.mem (compBase + x.val) := fun x hx y hxy =>
@@ -763,13 +728,11 @@ private theorem ccOuter_spec {w n offBase adjBase compBase queueBase : ℕ}
             r' = (Memory.spec 0).clientResult s₀ bwProg ∧
               t' = (Memory.spec 0).clientState s₀ bwProg :=
         framedTriple_iff_realization.mpr ⟨hv_bw, le_rfl, hmod_bw, rfl, rfl⟩
-      have hsafe : ccOuterStepSafe w (cfg, ⟨k, cid⟩) t := by
-        dsimp only [ccOuterStepSafe, cfg]
-        exact ⟨h16, by fits, by fits, by rw [htfr]; omega,
-          fun _ => ⟨by rw [htfr]; omega, hsafe_bw⟩⟩
-      refine ⟨hsafe, 3 + memoryCost bwProg s₀, ?_⟩
+      refine ⟨by dsimp only [ccOuterStepSafe, cfg]
+                 exact ⟨h16, by fits, by fits, by rw [htfr]; omega,
+                   fun _ => ⟨by rw [htfr]; omega, hsafe_bw⟩⟩, 3 + memoryCost bwProg s₀, ?_⟩
       unfold ccOuterStep; dsimp only [cfg]
-      framed_triple
+      framed_walk [hcv]
       refine ⟨⟨hfr_bw.trans htfr, hwf', cid + 1, rfl, by omega, hcr', fun x hx => ?_,
         fun c hc => ?_, fun x hx y => ?_⟩, by
           dsimp only [s₀, mem₁, bwProg, pot, r] at hm_pot ⊢; omega⟩
@@ -794,14 +757,12 @@ private theorem ccOuter_spec {w n offBase adjBase compBase queueBase : ℕ}
           exact ⟨fun hxy => (hrel' y).mpr ((edgePartition _).trans hrx hxy),
             fun hy => (edgePartition _).trans ((edgePartition _).symm hrx) ((hrel' y).mp hy)⟩
     · have hc_lt : t.mem (compBase + k) < cid := (hcr ⟨k, hk⟩).elim (fun h => absurd h hcv) id
-      have hsafe : ccOuterStepSafe w (cfg, ⟨k, cid⟩) t := by
-        dsimp only [ccOuterStepSafe, cfg]
-        exact ⟨h16, hfit_n1.of_le (by omega), hfit_n1.of_le (by omega), by rw [htfr]; omega,
-          fun h => absurd h hcv⟩
-      refine ⟨hsafe, 1, ?_⟩
+      refine ⟨by dsimp only [ccOuterStepSafe, cfg]
+                 exact ⟨h16, by fits, by fits, by rw [htfr]; omega, fun h => absurd h hcv⟩, 1, ?_⟩
       unfold ccOuterStep; dsimp only [cfg]
-      refine .read_bind (by omega) (.ite (fun h => absurd h hcv) fun _ => .pure ⟨⟨htfr, hwt,
-        cid, rfl, by omega, hcr, fun x hx => ?_, hsurj, hconn⟩, by dsimp only [pot]; omega⟩)
+      framed_walk [hcv]
+      refine ⟨⟨htfr, hwt, cid, rfl, by omega, hcr, fun x hx => ?_, hsurj, hconn⟩,
+        by dsimp only [pot]; omega⟩
       by_cases hxk : x.val < k
       · exact hvis x hxk
       · exact (Fin.ext (by dsimp only; omega) : x = ⟨k, hk⟩) ▸ hc_lt
@@ -830,12 +791,14 @@ private theorem connectedComponentsProg_word_spec {w n edgeBase : ℕ}
     (hfit : Fits w (s.frontier + (4 * n + 4 * es.length + 1))) :
     let m := es.length; let csrOff := s.frontier; let csrAdj := csrOff + (n + 1)
     let compBase := csrOff + (2 * n + 4 * m + 1); let queueBase := compBase + n
-    let s₁ : Memory.State := ⟨((Memory.spec 0).clientState s (buildUndirCSR ⟨n, m, edgeBase⟩)).mem,
-      compBase + n⟩
+    let csrRes := (Memory.spec 0).clientResult s (buildUndirCSR ⟨n, m, edgeBase⟩)
+    let s_csr := (Memory.spec 0).clientState s (buildUndirCSR ⟨n, m, edgeBase⟩)
+    let s₁ : Memory.State := ⟨s_csr.mem, compBase + n⟩
     let s₂ := (Memory.spec 0).clientState s₁ (fillConstProg compBase n n)
     let s₃ : Memory.State := ⟨s₂.mem, queueBase + n⟩
-    iterationSafe ccOuterStep ccOuterStepSafe w
-      ⟨csrOff, csrAdj, compBase, queueBase, n⟩ n ⟨0, 0⟩ s₃ ∧
+    (csrRes = ⟨csrOff, csrAdj⟩ ∧ s_csr.frontier = compBase ∧ s₂.frontier = compBase + n ∧
+      iterationSafe ccOuterStep ccOuterStepSafe w
+        ⟨csrOff, csrAdj, compBase, queueBase, n⟩ n ⟨0, 0⟩ s₃) ∧
     Memory.FramedTriple w s (connectedComponentsProg ⟨n, m, edgeBase⟩) (24 * m + 13 * n + 8) ∅
       fun res s' =>
         res.compBase = compBase ∧
@@ -860,26 +823,30 @@ private theorem connectedComponentsProg_word_spec {w n edgeBase : ℕ}
   let s₁ : Memory.State := ⟨s_csr.mem, compBase + n⟩
   obtain ⟨_, s₂, -, hs2_def, hft_fill, hmod_fill, hfr_fill, hwf₂, hvals_fill⟩ :=
     (fillConstProg_spec (base := compBase) (val := n) (count := n) (s := s₁)
-      ⟨by dsimp only [s₁, compBase, csrOff]; fits, hwf_csr.mem_fits⟩ (by fits) (by fits)
-      (le_refl _)).exists_eq
+      ⟨by
+        dsimp only [s₁, compBase, csrOff]
+        fits, hwf_csr.mem_fits⟩ (by fits) (by fits) (le_refl _)).exists_eq
   let s₃ : Memory.State := ⟨s₂.mem, queueBase + n⟩
   rw [hcsr_off, hcsr_adj] at hcsr_holds
   have hcsr_3 := hcsr_holds.of_modifies_Ico (s := s₁) hmod_fill
-    (by dsimp only [compBase, csrOff]; omega) (by dsimp only [compBase, csrAdj, csrOff]; omega)
-    (by dsimp only [s₁, compBase, csrOff]; omega)
-    (by dsimp only [s₁, compBase, csrAdj, csrOff]; omega)
+    (by omega) (by omega) (by wram_omega) (by wram_omega)
   obtain ⟨hsafe_out, hft_out_raw⟩ := ccOuter_spec (s := s₃) h16
-    ⟨by dsimp only [s₃, queueBase, compBase, csrOff]; fits, hwf₂.mem_fits⟩ (by fits)
-    (by fits) hcsr_3 (by omega)
-    (by dsimp only [compBase, csrAdj, csrOff]; omega) le_rfl le_rfl
-    (fun u => hvals_fill u.val u.isLt)
+    ⟨by
+      dsimp only [s₃, queueBase, compBase, csrOff]
+      fits, hwf₂.mem_fits⟩ (by fits) (by fits) hcsr_3 (by omega)
+    (by omega) le_rfl le_rfl (fun u => hvals_fill u.val u.isLt)
   obtain ⟨res_o, s', -, -, hft_out, -, hfr_o, hwf_o, _, hcid_o, hvis_o, hsurj_o, hconn_o⟩ :=
     hft_out_raw.exists_eq
-  refine ⟨by
-    rw [hscsr_def]
-    change iterationSafe ccOuterStep ccOuterStepSafe w _ _ _
-      ⟨((Memory.spec 0).clientState s₁ _).mem, queueBase + n⟩
-    rwa [hs2_def], ?_⟩
+  refine ⟨⟨by
+      rw [hcsr_def]
+      cases csr
+      exact congrArg₂ UndirCSR.mk hcsr_off hcsr_adj,
+    hscsr_def.symm ▸ hcfr,
+    hscsr_def.symm ▸ (congrArg Memory.State.frontier hs2_def).trans hfr_fill,
+    by rw [hscsr_def]
+       change iterationSafe ccOuterStep ccOuterStepSafe w _ _ _
+         ⟨((Memory.spec 0).clientState s₁ _).mem, queueBase + n⟩
+       rwa [hs2_def]⟩, ?_⟩
   have hnum_comps : res_o.cid = (edgePartition (es.map IndexedEdge.toWeighted)).numComponents := by
     let p := edgePartition (es.map IndexedEdge.toWeighted)
     let f : Fin res_o.cid → Finset (Fin n) :=
@@ -898,51 +865,17 @@ private theorem connectedComponentsProg_word_spec {w n edgeBase : ℕ}
         DisjointSet.Partition.classOf_eq_iff.mpr ((hconn_o _ r).mp
           (Classical.choose_spec (hsurj_o _ (hvis_o r))))⟩
   dsimp only [s₁, s₃, compBase, queueBase, csrOff] at hft_fill hft_out hfr_fill
-  have hfit_c1 : Fits w (s_csr.frontier + n) := by rw [hcfr]; fits
-  have hfit_c2 : Fits w (s₂.frontier + n) := by rw [hfr_fill]; fits
+  have hfit_c1 : Fits w (s_csr.frontier + n) := hcfr.symm ▸ (by fits)
+  have hfit_c2 : Fits w (s₂.frontier + n) := hfr_fill.symm ▸ (by fits)
   rw [← hfr_fill] at hft_out
   rw [← hcfr] at hft_fill hft_out
   clear hft_out_raw
-  suffices hmain : Memory.FramedTriple w s (connectedComponentsProg ⟨n, m, edgeBase⟩)
-      ((16 * m + 5 * n + 6) + ((n + ((7 * n + 8 * m) + 0 + 1)) + 1)) (∅ ∪ Set.Ici s.frontier)
-      fun res s' =>
-        res.compBase = compBase ∧ res.numComps ≤ n ∧
-        s'.frontier = s.frontier + (4 * n + 4 * m + 1) ∧ Memory.WellFormed w s' ∧
-        (∀ u : Fin n, s'.mem (res.compBase + u.val) < res.numComps) ∧
-        (∀ c : Fin res.numComps, ∃ u : Fin n, s'.mem (res.compBase + u.val) = c.val) ∧
-        (∀ x y : Fin n, s'.mem (res.compBase + x.val) = s'.mem (res.compBase + y.val) ↔
-          (edgePartition (es.map IndexedEdge.toWeighted)).rel x y = true) ∧
-        res.numComps = (edgePartition (es.map IndexedEdge.toWeighted)).numComponents from
-    hmain.drop_fresh.mono (by omega) fun _ _ => id
+  apply Memory.FramedTriple.drop_fresh
   unfold connectedComponentsProg
-  dsimp only
-  framed_triple [hcsr_off, hcsr_adj, hfit_c1, hfit_c2]
-  exact ⟨hcfr, hcid_o, by rw [hfr_o]; dsimp only [queueBase, compBase, csrOff, s₃]; omega, hwf_o,
-    by rw [hcfr]; exact hvis_o, fun c => by rw [hcfr]; exact hsurj_o c.val c.isLt,
-    fun x y => by rw [hcfr]; exact hconn_o x y, hnum_comps⟩
-
-private theorem buildUndirCSR_cs {w : ℕ} {g : GraphSlice} {s : Memory.State}
-    (h16 : Fits w 16) (hwf : Memory.WellFormed w s)
-    (hlt : g.edgeBase + 4 * g.numEdges ≤ s.frontier)
-    (hfit : Fits w (s.frontier + (2 * g.numVertices + 4 * g.numEdges + 1)))
-    (hedges : ∀ j < g.numEdges, s.mem (g.edgeBase + 4 * j) < g.numVertices ∧
-      s.mem (g.edgeBase + 4 * j + 1) < g.numVertices) :
-    ((Memory.spec 0).clientResult s (buildUndirCSR g) =
-      ⟨s.frontier, s.frontier + (g.numVertices + 1)⟩) ∧
-    ((Memory.spec 0).clientState s (buildUndirCSR g)).frontier =
-      s.frontier + (2 * g.numVertices + 4 * g.numEdges + 1) ∧
-    Memory.WellFormed w ((Memory.spec 0).clientState s (buildUndirCSR g)) := by
-  obtain ⟨es, hlen, hin⟩ := exists_indexedEdges_of_mem_lt hedges
-  obtain ⟨_, _, _, ho, ha, hfr, hwf_c, _⟩ := framedTriple_iff_realization.mp
-    (buildUndirCSR_spec h16 hwf hin (by rw [hlen]; exact hlt) (by rw [hlen]; exact hfit))
-  have hes_g : (⟨g.numVertices, es.length, g.edgeBase⟩ : GraphSlice) = g := by simp [hlen]
-  rw [hes_g] at ho ha hfr hwf_c
-  rw [hlen] at hfr
-  refine ⟨?_, hfr, hwf_c⟩
-  cases hres : (Memory.spec 0).clientResult s (buildUndirCSR g)
-  rw [hres] at ho ha
-  dsimp only at ho ha
-  exact congrArg₂ UndirCSR.mk ho ha
+  framed_walk [hcsr_off, hcsr_adj, hfit_c1, hfit_c2]
+  exact ⟨hcfr, hcid_o, by wram_omega [hfr_o], hwf_o,
+    hcfr.symm ▸ hvis_o, fun c => hcfr.symm ▸ hsurj_o c.val c.isLt,
+    fun x y => hcfr.symm ▸ hconn_o x y, hnum_comps⟩
 
 /-- Uniform `Realizes .exact` certificate for `connectedComponentsProg` with `work = 0`. -/
 theorem realizes_connectedComponentsProg :
@@ -955,18 +888,21 @@ theorem realizes_connectedComponentsProg :
       (fun _ _ => 0) := by
   have hraw : Realizes .exact connectedComponentsProg WordEncoding.encode WordEncoding.encode
       (fun w g s =>
-        let csrOff := s.frontier
-        let csrAdj := csrOff + (g.numVertices + 1)
+        let csrOff := s.frontier; let csrAdj := csrOff + (g.numVertices + 1)
         let compBase := csrOff + (2 * g.numVertices + 4 * g.numEdges + 1)
         let queueBase := compBase + g.numVertices
-        let s₁ : Memory.State := ⟨((Memory.spec 0).clientState s (buildUndirCSR g)).mem,
-          compBase + g.numVertices⟩
-        let s₃ : Memory.State := ⟨((Memory.spec 0).clientState s₁
-          (fillConstProg compBase g.numVertices g.numVertices)).mem, queueBase + g.numVertices⟩
+        let csrRes := (Memory.spec 0).clientResult s (buildUndirCSR g)
+        let s_csr := (Memory.spec 0).clientState s (buildUndirCSR g)
+        let s₁ : Memory.State := ⟨s_csr.mem, compBase + g.numVertices⟩
+        let s₂ :=
+          (Memory.spec 0).clientState s₁ (fillConstProg compBase g.numVertices g.numVertices)
+        let s₃ : Memory.State := ⟨s₂.mem, queueBase + g.numVertices⟩
         Fits w 16 ∧ g.edgeBase + 4 * g.numEdges ≤ s.frontier ∧
         Fits w (s.frontier + (4 * g.numVertices + 4 * g.numEdges + 1)) ∧
         (∀ j < g.numEdges, s.mem (g.edgeBase + 4 * j) < g.numVertices ∧
           s.mem (g.edgeBase + 4 * j + 1) < g.numVertices) ∧
+        csrRes = ⟨csrOff, csrAdj⟩ ∧ s_csr.frontier = compBase ∧
+        s₂.frontier = compBase + g.numVertices ∧
         iterationSafe ccOuterStep ccOuterStepSafe w
           ⟨csrOff, csrAdj, compBase, queueBase, g.numVertices⟩ g.numVertices ⟨0, 0⟩ s₃)
       (fun _ _ => 0) := by
@@ -974,29 +910,17 @@ theorem realizes_connectedComponentsProg :
     realize [realizes_buildUndirCSR, realizes_allocBlockDirty, realizes_fillConstProg,
       realizes_ccOuterStep]
     all_goals
-      rcases h with ⟨h16, hlt, hfit, hedges, hsafe⟩
+      rcases h with ⟨h16, hlt, hfit, hedges, hcsr_r, hcsr_f, hfc_f, hsafe⟩
       first
-      | fits
-      | exact hlt
-      | exact hedges
+      | fits | exact hlt | exact hedges
       | (rw [Memory.clientResult_allocBlockDirty, Memory.clientState_allocBlockDirty]; done)
-      | (have hc := buildUndirCSR_cs h16 hmem hlt (by fits) hedges
-         rw [hc.1, Memory.clientResult_allocBlockDirty, Memory.clientState_allocBlockDirty,
-           hc.2.1, Memory.clientResult_allocBlockDirty, Memory.clientState_allocBlockDirty]
-         have hwf1 : Memory.WellFormed w
-             ⟨((Memory.spec 0).clientState s (buildUndirCSR d)).mem,
-              s.frontier + (2 * d.numVertices + 4 * d.numEdges + 1) + d.numVertices⟩ :=
-           ⟨by dsimp only; exact hfit.of_le (by omega), hc.2.2.mem_fits⟩
-         have hfr2 := fillConst_fr _ d.numVertices d.numVertices hwf1
-           (hfit.of_le (by omega)) (hfit.of_le (by omega)) (le_refl _)
-         rw [hfr2]
+      | (rw [hcsr_r, Memory.clientResult_allocBlockDirty, Memory.clientState_allocBlockDirty,
+          hcsr_f, Memory.clientResult_allocBlockDirty, Memory.clientState_allocBlockDirty, hfc_f]
          exact iterationSafe_imp hsafe (fun _ => rfl) (fun _ _ hs => hs))
-  refine hraw.consequence (fun w g s _ hmem ⟨h16, hin_lt, hfit, hedges⟩ => ?_)
-    (fun _ _ => le_rfl)
+  refine hraw.consequence (fun w g s _ hmem ⟨h16, hin_lt, hfit, hedges⟩ => ?_) (fun _ _ => le_rfl)
   obtain ⟨es, hlen, hin⟩ := exists_indexedEdges_of_mem_lt hedges
-  have hsafe := (connectedComponentsProg_word_spec h16 hmem hin
-    (by rw [hlen]; exact hin_lt) (by rw [hlen]; exact hfit)).1
-  exact ⟨h16, hin_lt, hfit, hedges, by simpa [hlen] using hsafe⟩
+  have hw := (connectedComponentsProg_word_spec h16 hmem hin (hlen ▸ hin_lt) (hlen ▸ hfit)).1
+  exact ⟨h16, hin_lt, hfit, hedges, by simpa [hlen] using hw⟩
 
 /-- Framed specification for `connectedComponentsProg`: labels every vertex `u : Fin n` with its
 component ID in `[0, res.numComps)` matching `(edgePartition (es.map IndexedEdge.toWeighted))`,

@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.Lean.SetCover.Greedy
 public import CslibFrontier.GameTheory.Mechanism.Frugality
 public import Mathlib.Data.Finset.Sort
 import CslibFrontier.Foundations.Data.List.ArgMin
-import Mathlib.Data.List.MinMax
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -236,21 +235,20 @@ private theorem mem_greedyLoop_of_le_of_subset {S : N → Finset M} {w : N → �
 /-- **Bundle-and-cost monotonicity of `SetCover.greedy`** ([BlumrosenNisan2007], Exercise 11.9(b),
 p. 299). -/
 theorem mem_greedy_of_le_of_subset {S : N → Finset M} {w : N → ℝ} {J : List N} {U : Finset M}
-    (hnd : J.Nodup) {i : N} {S' : Finset M} {c' : ℝ}
+    {i : N} {S' : Finset M} {c' : ℝ}
     (hc' : 0 ≤ c') (hle : c' ≤ w i) (hsub : S i ⊆ S')
     (hi : i ∈ greedy S w J U) :
     i ∈ greedy (Function.update S i S') (Function.update w i c') J U :=
-  let _ := hnd
   mem_greedyLoop_of_le_of_subset hc' hle hsub hi
 
 /-- **Cost monotonicity of `SetCover.greedy`** ([BlumrosenNisan2007], Exercise 11.9(b), p. 299):
 for fixed bundles `S`, lowering supplier `i`'s nonnegative bid preserves winning. -/
 theorem mem_greedy_of_le {S : N → Finset M} {w : N → ℝ} {J : List N} {U : Finset M}
-    (hnd : J.Nodup) {i : N} {c' : ℝ} (hc' : 0 ≤ c') (hle : c' ≤ w i)
+    {i : N} {c' : ℝ} (hc' : 0 ≤ c') (hle : c' ≤ w i)
     (hi : i ∈ greedy S w J U) :
     i ∈ greedy S (Function.update w i c') J U := by
   simpa only [Function.update_eq_self] using
-    mem_greedy_of_le_of_subset hnd hc' hle Finset.Subset.rfl hi
+    mem_greedy_of_le_of_subset hc' hle Finset.Subset.rfl hi
 
 end Monotonicity
 
@@ -733,15 +731,16 @@ theorem greedyProcurementMechanism_cost_le_harmonic_mul (S : N → Finset M) (U 
     (Finset.mem_filter.mp hC).2
 
 /-- **`(1 + log |U|)` cost approximation of `greedyProcurementMechanism`** ([BlumrosenNisan2007],
-Exercise 11.9(a)–(b), p. 299), reusing `SetCover.sum_greedy_le_one_add_log_mul`. -/
+Exercise 11.9(a)–(b), p. 299) on a nonempty ground set `U`, reusing
+`SetCover.sum_greedy_le_one_add_log_mul`. -/
 theorem greedyProcurementMechanism_cost_le_one_add_log_mul (S : N → Finset M) (U : Finset M)
-    (hcov : ∀ a ∈ U, ∃ i : N, a ∈ S i) {b : N → ℝ} (hb : 0 ≤ b)
+    (hU : U.Nonempty) (hcov : ∀ a ∈ U, ∃ i : N, a ∈ S i) {b : N → ℝ} (hb : 0 ≤ b)
     {C : Finset N} (hC : C ∈ setCoverFamily S U) :
     ∑ i ∈ (greedyProcurementMechanism S U hcov).alloc b, b i ≤
       (1 + Real.log U.card) * ∑ j ∈ C, b j := by
   change ∑ i ∈ (greedy S b (supplierList N) U).toFinset, b i ≤ _
   rw [List.sum_toFinset b nodup_greedy]
-  exact sum_greedy_le_one_add_log_mul (d := U.card) (fun j _ => hb j)
+  exact sum_greedy_le_one_add_log_mul hU.card_pos (fun j _ => hb j)
     (fun j _ => mem_supplierList j) (Finset.mem_filter.mp hC).2
     (fun _ _ => Finset.card_le_card Finset.inter_subset_right)
 

@@ -104,10 +104,6 @@ section Runs
 
 variable {a b B : ℕ}
 
-private theorem encProd_unary (a b : ℕ) :
-    encProd encUnary encUnary (a, b) = delimit (List.replicate a true) ++ List.replicate b true :=
-  rfl
-
 private theorem length_input (a b : ℕ) :
     (encProd encUnary encUnary (a, b)).length = 2 * a + 1 + b := by
   simp [length_delimit]
@@ -441,7 +437,7 @@ theorem unaryToBinary {f : γ → ℕ} (hf : ComputableInLogSpace f encIn encUna
 /-- A logspace-computed unary natural can be stored in binary within logarithmic workspace,
 including its encoded output. Its unary length is polynomial in the encoded input length. -/
 theorem unaryToBinary_inSpace {f : γ → ℕ} (hf : ComputableInLogSpace f encIn encUnary) :
-    ComputableInSpace f encIn encNat (fun a => Nat.log2 (encIn a).length) := by
+    ComputableInSpaceWithOutput f encIn encNat (fun a => Nat.log2 (encIn a).length) := by
   obtain ⟨A, D, h⟩ := hf.polyBounded_length.exists_le
   apply (unaryToBinary hf).inSpace_of_length_log
   refine ⟨Nat.size A + 2 * D + 1, fun a => length_encNat_le_of_le_mul_pow ?_⟩

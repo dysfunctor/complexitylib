@@ -83,8 +83,8 @@ theorem exec_neighbors {w n q a : ℕ} {keys : Fin n → ℕ} (p : NodeParameter
     ⟨hxq, hxt, hx.count_eq, rfl, rfl⟩
   have htable (i : Fin n) : (v.comap neighborBank).mem (a + 18 + i.val * 2) = keys i :=
     (congrFun (hfv.1.trans hfu.1) _).trans (hkeys i)
-  obtain ⟨he, hm⟩ := NeighborProgram.exec (v.comap neighborBank) hn (upperRank_le _ _)
-    hq (p.count_fit hn hs hk hnB hlarge) ha
+  obtain ⟨he, hm, _⟩ := NeighborProgram.exec (v.comap neighborBank) hn (upperRank_le _ _)
+    hq (p.count_fit hn hs hk hnB hlarge) ha (by fits)
     (fun i hi => (htable ⟨i, hi⟩) ▸ hk ⟨i, hi⟩)
     hinputs.1 hinputs.2.1 hinputs.2.2.1 hinputs.2.2.2.1 hinputs.2.2.2.2
   let z := NeighborProgram.result (v.comap neighborBank) q n (sketchRank w keys q) (a + 18) 2

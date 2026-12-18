@@ -52,8 +52,10 @@ register_result "symmetric-algebra-congruences-and-loops" where
     arXiv:1201.0557v3 (https://arxiv.org/pdf/1201.0557v3.pdf, SHA-256 f367c162, §1.2 pp. 4–5 & \
     §3.1 pp. 14–15). Springer 1981 print and ITCS 2012 paginations were not inspected."
   scope := "For idempotent universal algebras SymAlg α equipped with symmetric \
-    (permutation-invariant) operations of every positive arity r > 0 (the width-1 CSP \
-    polymorphism algebras of Kun et al. Theorem 1.2 item 5), proves the maximal-congruence \
+    (permutation-invariant) operations of every positive arity r > 0 (by Kun et al. \
+    Theorem 1.2, items 5 and 6, the idempotent polymorphism algebras of CSPs decided by the basic \
+    LP relaxation; that theorem also lists width 1 as equivalent, which is false, since width 1 \
+    needs totally symmetric polymorphisms), proves the maximal-congruence \
     characterization of nontrivial simple quotients \
     (isSimple_quotAlg_iff_isMaxCong, matching Burris–Sankappanavar Ch. II Theorem 8.9 under the \
     nontrivial-simple convention), existence of maximal congruences on finite nontrivial SymAlgs \
@@ -92,8 +94,8 @@ register_result "symmetric-algebra-absorption-theorem" where
     2.1–2.2 & Thm 2.3 pp. 7–8, §2.2 Thm 2.11 pp. 11–12) and KunODonnellTamakiYoshidaZhou2012 \
     (https://www.cs.cmu.edu/~odonnell/papers/width1.pdf, SHA-256 4b3c515b, §1.1 Thm 1.2 p. 3 & \
     §2.3 pp. 5–6). ITCS 2012 proceedings pagination was not inspected."
-  scope := "Specialized to finite idempotent symmetric-operation algebras SymAlg (width-1 / \
-    basic-LP polymorphism algebras rather than arbitrary locally finite Taylor varieties as in \
+  scope := "Specialized to finite idempotent symmetric-operation algebras SymAlg (basic-LP \
+    polymorphism algebras rather than arbitrary locally finite Taylor varieties as in \
     full Barto–Kozik Theorem 2.3 / Theorem 2.11; the converse direction of Theorem 2.3 is not \
     formalized). Proves the SymAlg-specific sharpening that every left center of a left-total \
     subalgebra relation into a binary-absorption-free algebra is ternary absorbing \

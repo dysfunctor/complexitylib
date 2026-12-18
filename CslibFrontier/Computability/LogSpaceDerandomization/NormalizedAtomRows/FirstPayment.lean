@@ -33,7 +33,8 @@ compression and norm APIs; the finite payment is original.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability NormalizedMoments
 open scoped BigOperators
@@ -144,9 +145,10 @@ theorem incomingMomentBudget_le_payment {q : ℕ}
   congr! 8 <;> ext y <;> simp
 
 end
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.RowCompression
 variable {P J : ℕ} [Fact P.Prime]
@@ -308,4 +310,4 @@ theorem actualEstimatedFirstSignal_noise_le_dyadic
     ss sm st kb Kc cutoff CB hCB hcut raw prep maximum steps G hG second initial hz i).trans
       (by convert hp using 1; ring)
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

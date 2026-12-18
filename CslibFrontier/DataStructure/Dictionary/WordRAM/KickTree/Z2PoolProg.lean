@@ -35,8 +35,11 @@ frontier precondition `SlotRouterPre`, and the width-free Word-RAM subroutines
   `SlotRouterCtx.z2Cap`, `SlotRouterCtx.offReg`, `SlotRouterCtx.z2PoolCfg`,
   `SlotRouterCtx.sPrefRegion`: derived Zone-1/Zone-2 capacities, auxiliary region offsets, and
   `IntrusiveDListPool.DListPoolConfig` view.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.z2SlotSPrefAt`: pure bit-packed reader for
-  `AuxRegion 23` storing per-slot preferred intra-cubby indices `sPref`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bWrapAt`,
+  `Cslib.DataStructure.Dictionary.WordRAM.KickTree.z2SlotFcAt`,
+  `Cslib.DataStructure.Dictionary.WordRAM.KickTree.z2SlotSPrefAt`: pure bit-packed readers for
+  `AuxRegions 4, 7, 23` storing per-slot wrap flags `bWrap`, Zone-2 owning cubby `fc`, and
+  preferred intra-cubby indices `sPref`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.SlotRouterEnv`, `SlotRouterPre`: word-size
   safety envelope and frontier allocation precondition.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.Z2PushInput`, `z2PushInputWords`: compact
@@ -174,6 +177,14 @@ instance : WordEncoding SlotRouterCtx := ⟨8, slotRouterCtxWords⟩
 @[expose] def SlotRouterCtx.sPrefRegion (rc : SlotRouterCtx) : Set ℕ :=
   Set.Ico (rc.base + rc.offReg 23)
     (rc.base + rc.offReg 23 + packedWords rc.z2Cap (6 * rc.ell) rc.w)
+
+/-- Read the 1-bit wrap flag `bWrap` of physical slot `slot` (`AuxRegion 4`). -/
+abbrev bWrapAt (rc : SlotRouterCtx) (mem : ℕ → ℕ) (slot : ℕ) : ℕ :=
+  readPacked (rc.base + rc.offReg 4) 1 rc.w mem slot
+
+/-- Read the owning cubby index `fc` of Zone-2 slot `z2Idx` (`AuxRegion 7`). -/
+abbrev z2SlotFcAt (rc : SlotRouterCtx) (mem : ℕ → ℕ) (z2Idx : ℕ) : ℕ :=
+  readPacked (rc.base + rc.offReg 7) rc.ptrB rc.w mem z2Idx
 
 /-- Read the preferred intra-cubby slot `sPref` of Zone-2 slot `z2Idx` (`AuxRegion 23`). -/
 abbrev z2SlotSPrefAt (rc : SlotRouterCtx) (mem : ℕ → ℕ) (z2Idx : ℕ) : ℕ :=

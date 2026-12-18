@@ -88,7 +88,8 @@ theorem deduplicate_exec {w base keyBits : ℕ} (xs : List ℕ) (x : Data 16)
       (by change u.regs len = _; omega) rfl
       (by change xs.length + xs.length + base = _; omega)
       (by change xs.length + xs.length + base + xs.length = _; omega)
-      hum hsorted (by rcases hptr with hptr | hptr <;> omega)
+      hum hsorted (fun val hval => hwords val (hp.mem_iff.mp hval))
+      (by rcases hptr with hptr | hptr <;> omega)
       (by rw [hlen]; fits) (by fits)
   refine ⟨y, rs, ?_, hyout, hyrk,
     by simpa only [hlen, show base + 2 * xs.length + xs.length = base + 3 * xs.length by omega]

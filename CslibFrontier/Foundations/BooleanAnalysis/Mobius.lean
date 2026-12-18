@@ -10,7 +10,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.LinearAlgebra.Pi
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Boolean Möbius reconstruction

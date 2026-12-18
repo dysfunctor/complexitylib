@@ -22,6 +22,7 @@ output is the exact placement record used by the stable preimage sort.
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable
 
+open BitString (zmodEquivFin)
 open Algorithms.WordRAM WordRAM WordRAM.Realization DataStructure
 
 /-- Bases of the four input arrays. Entries in the two arc arrays are indexed in
@@ -52,7 +53,7 @@ theorem Allocated.mono {T : Tables} {n d lo hi : ℕ} (h : T.Allocated n d lo)
 /-- Physical contents of the four input arrays for the selected shrinking layout. -/
 structure Holds (mem : ℕ → ℕ) : Prop where
   color (x : Fin n) : mem (T.colors + x.val) = (step.geometry.color x).val
-  offset (x : Fin n) : mem (T.offsets + x.val) = (tagNumbers _ (step.geometry.offset x)).val
+  offset (x : Fin n) : mem (T.offsets + x.val) = (zmodEquivFin _ (step.geometry.offset x)).val
   target (x : Fin n) (i : Fin (2 ^ j)) :
     mem (T.targets + (x.val * 2 ^ j + i.val)) = (A.base (x, i)).1.val
   shift (x : Fin n) (i : Fin (2 ^ j)) :

@@ -25,7 +25,7 @@ public section
 
 namespace Turing.DoubleCounting.SourceRoundLoop
 
-open Cslib.DoubleCounting MultiTapeTM ComputableInSpace NondeterministicQueryMachine
+open Cslib.DoubleCounting MultiTapeTM ComputableInSpaceWithOutput NondeterministicQueryMachine
 
 variable {κ τ μ : Type}
 
@@ -36,18 +36,20 @@ variable {κ τ μ : Type}
 open scoped SourceRound in
 /-- Read the round arguments in workspace linear in the suspended loop registers. -/
 theorem roundContext_inSpace (size source : κ → ℕ) (encContext : κ ↪ List Bool)
-    (hsize : ComputableInSpace size encContext encNat (fun c => (encContext c).length))
-    (hsource : ComputableInSpace source encContext encNat (fun c => (encContext c).length)) :
-    ComputableInSpace (roundContext size source) (encRegisters encContext)
+    (hsize : ComputableInSpaceWithOutput size encContext encNat (fun c => (encContext c).length))
+    (hsource :
+      ComputableInSpaceWithOutput source encContext encNat (fun c => (encContext c).length)) :
+    ComputableInSpaceWithOutput (roundContext size source) (encRegisters encContext)
       SourceRound.encContext (fun r => (encRegisters encContext r).length) := by
   space [roundContext]
 
 /-- Prepare the source-round entry in workspace linear in the suspended loop registers. -/
 theorem roundEntry_inSpace (size source : κ → ℕ) (encContext : κ ↪ List Bool)
     (encCallee : τ ↪ List Bool)
-    (hsize : ComputableInSpace size encContext encNat (fun c => (encContext c).length))
-    (hsource : ComputableInSpace source encContext encNat (fun c => (encContext c).length)) :
-    ComputableInSpace (fun r => SourceRound.entry (roundContext size source r))
+    (hsize : ComputableInSpaceWithOutput size encContext encNat (fun c => (encContext c).length))
+    (hsource :
+      ComputableInSpaceWithOutput source encContext encNat (fun c => (encContext c).length)) :
+    ComputableInSpaceWithOutput (fun r => SourceRound.entry (roundContext size source r))
       (encRegisters encContext) (SourceRound.encMachineState τ encCallee)
       (fun r => (encRegisters encContext r).length) :=
   budget_comp_linear (SourceRound.entry_inSpace encCallee)
@@ -56,9 +58,10 @@ theorem roundEntry_inSpace (size source : κ → ℕ) (encContext : κ ↪ List 
 /-- Initialize the loop from a context and fuel produced under a shared space budget. -/
 theorem start_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     (encContext : κ ↪ List Bool) {context : α → κ} {fuel : α → ℕ}
-    (hcontext : ComputableInSpace context enc encContext S)
-    (hfuel : ComputableInSpace fuel enc encNat S) :
-    ComputableInSpace (fun a => start (context a) (fuel a)) enc (encRegisters encContext) S := by
+    (hcontext : ComputableInSpaceWithOutput context enc encContext S)
+    (hfuel : ComputableInSpaceWithOutput fuel enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => start (context a) (fuel a)) enc
+      (encRegisters encContext) S := by
   space [start]
 
 /-- Reachable scalar loop boundaries have the original context and polynomial count and sum. -/
@@ -251,29 +254,33 @@ theorem withSourceRound_exists_routines {α : Type} (enc : α ↪ List Bool) (S 
     (encContext : κ ↪ List Bool) (encCallee : τ ↪ List Bool) (encMember : μ ↪ List Bool)
     (member : NondeterministicQueryMachine μ) (memberStart : Registers κ → μ)
     (memberReply : μ → Option Bool) (contextOf : α → κ) (limitOf : α → ℕ)
-    (hregisters : ComputableInSpace (fun a => start (contextOf a) (limitOf a))
+    (hregisters : ComputableInSpaceWithOutput (fun a => start (contextOf a) (limitOf a))
       enc (encRegisters encContext) S)
     (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hsize : ComputableInSpace size encContext encNat (fun c => (encContext c).length))
-    (hsource : ComputableInSpace source encContext encNat (fun c => (encContext c).length))
-    (hcalleeStart : ComputableInSpace
+    (hsize : ComputableInSpaceWithOutput size encContext encNat (fun c => (encContext c).length))
+    (hsource :
+      ComputableInSpaceWithOutput source encContext encNat (fun c => (encContext c).length))
+    (hcalleeStart : ComputableInSpaceWithOutput
       (fun q : SourceRound.State => calleeStart q.context (SourceRound.request q))
       SourceRound.encState encCallee (fun q => (SourceRound.encState q).length))
-    (hcalleeReply : ComputableInSpace calleeReply encCallee (encSilentOption encBool)
+    (hcalleeReply : ComputableInSpaceWithOutput calleeReply encCallee (encSilentOption encBool)
       (fun t => (encCallee t).length))
-    (hcalleeQuery : ComputableInSpace callee.query encCallee encNat (fun t => (encCallee t).length))
-    (hcalleeHalt : ComputableInSpace callee.halted encCallee encBool
+    (hcalleeQuery :
+      ComputableInSpaceWithOutput callee.query encCallee encNat (fun t => (encCallee t).length))
+    (hcalleeHalt : ComputableInSpaceWithOutput callee.halted encCallee encBool
       (fun t => (encCallee t).length))
-    (hcalleeNext : ComputableInSpace callee.next (encProd encCallee encReadChoice)
+    (hcalleeNext : ComputableInSpaceWithOutput callee.next (encProd encCallee encReadChoice)
       encCallee (fun p => (encProd encCallee encReadChoice p).length))
-    (hmemberStart : ComputableInSpace memberStart (encRegisters encContext) encMember
+    (hmemberStart : ComputableInSpaceWithOutput memberStart (encRegisters encContext) encMember
       (fun r => (encRegisters encContext r).length))
-    (hmemberReply : ComputableInSpace memberReply encMember (encSilentOption encBool)
+    (hmemberReply : ComputableInSpaceWithOutput memberReply encMember (encSilentOption encBool)
       (fun s => (encMember s).length))
-    (hmemberQuery : ComputableInSpace member.query encMember encNat (fun s => (encMember s).length))
-    (hmemberHalt : ComputableInSpace member.halted encMember encBool
+    (hmemberQuery :
+      ComputableInSpaceWithOutput member.query encMember encNat (fun s => (encMember s).length))
+    (hmemberHalt : ComputableInSpaceWithOutput member.halted encMember encBool
       (fun s => (encMember s).length))
-    (hmemberNext : ComputableInSpace member.next (encProd encMember encReadChoice) encMember
+    (hmemberNext :
+      ComputableInSpaceWithOutput member.next (encProd encMember encReadChoice) encMember
       (fun p => (encProd encMember encReadChoice p).length))
     (hstates : ∃ c, ∀ a bits, (encState encContext (SourceRound.encMachineState τ encCallee)
       encMember ((withSourceRound size source callee calleeStart calleeReply

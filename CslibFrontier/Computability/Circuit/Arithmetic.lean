@@ -34,7 +34,8 @@ exactly the additions and multiplications.
 
 ## Main definitions
 
-* `Cslib.Circuits.affineSignature`, `Cslib.Circuits.affineInterpretation`: the affine basis.
+* `Cslib.Circuits.AffineOp`, `Cslib.Circuits.affineSignature`,
+  `Cslib.Circuits.affineInterpretation`: the affine basis.
 * `Cslib.Circuits.ArithOp`, `Cslib.Circuits.ArithOp.arity`,
   `Cslib.Circuits.arithSignature`, `Cslib.Circuits.arithInterpretation`: the arithmetic basis.
 * `Cslib.Circuits.arithInterpretationWith`: interpret the constant symbols in another carrier.
@@ -62,20 +63,30 @@ universe u
 
 variable (F : Type u)
 
-/-- The *affine basis* over `F`: an operation of arity `k` is a vector of `k` coefficients and a
-constant. -/
-abbrev affineSignature : Signature.{u} where
-  Op := Σ k : ℕ, (Fin k → F) × F
-  Arity o := o.1
+/-- An operation of the affine basis over `F`: an arity `arity`, linear coefficients `coeffs` on
+each input wire, and an additive constant `const`, representing the affine map
+`x ↦ ∑ i, coeffs i * x i + const`. -/
+structure AffineOp : Type u where
+  /-- The number of inputs (fan-in) of the operation. -/
+  arity : ℕ
+  /-- The linear coefficient on each input wire. -/
+  coeffs : Fin arity → F
+  /-- The additive constant term. -/
+  const : F
 
-/-- An affine operation with coefficients `a` and constant `b` computes
-`x ↦ ∑ i, a i * x i + b`. -/
-def affineInterpretation [Semiring F] : Interpretation (affineSignature F) F
-  | ⟨_, a, b⟩, x => ∑ i, a i * x i + b
+/-- The *affine basis* over `F`: an operation of arity `k` is an `AffineOp F` with `k` coefficients
+and an additive constant. -/
+abbrev affineSignature : Signature.{u} where
+  Op := AffineOp F
+  Arity := AffineOp.arity
+
+/-- An affine operation computes `x ↦ ∑ i, op.coeffs i * x i + op.const`. -/
+def affineInterpretation [Semiring F] : Interpretation (affineSignature F) F :=
+  fun op x => ∑ i, op.coeffs i * x i + op.const
 
 /-- An affine operation with arity `k`, coefficients `a` and constant `b`. -/
-@[simp] theorem affineInterpretation_apply [Semiring F] (k : ℕ) (a : Fin k → F) (b : F)
-    (x : Fin k → F) : affineInterpretation F ⟨k, a, b⟩ x = ∑ i, a i * x i + b :=
+@[simp, scoped grind =] theorem affineInterpretation_apply [Semiring F] (k : ℕ) (a : Fin k → F)
+    (b : F) (x : Fin k → F) : affineInterpretation F ⟨k, a, b⟩ x = ∑ i, a i * x i + b :=
   rfl
 
 /-- The operations of the arithmetic basis. -/
@@ -115,16 +126,19 @@ def arithInterpretation [Semiring F] : Interpretation (arithSignature F) F :=
 variable {F}
 
 /-- Evaluating `.add` under `arithInterpretationWith` adds the two arguments. -/
-@[simp] theorem arithInterpretationWith_add {R : Type*} [Add R] [Mul R] (constant : F → R)
-    (x : Fin 2 → R) : arithInterpretationWith F constant .add x = x 0 + x 1 := rfl
+@[simp, scoped grind =] theorem arithInterpretationWith_add {R : Type*} [Add R] [Mul R]
+    (constant : F → R) (x : Fin 2 → R) :
+    arithInterpretationWith F constant .add x = x 0 + x 1 := rfl
 
 /-- Evaluating `.mul` under `arithInterpretationWith` multiplies the two arguments. -/
-@[simp] theorem arithInterpretationWith_mul {R : Type*} [Add R] [Mul R] (constant : F → R)
-    (x : Fin 2 → R) : arithInterpretationWith F constant .mul x = x 0 * x 1 := rfl
+@[simp, scoped grind =] theorem arithInterpretationWith_mul {R : Type*} [Add R] [Mul R]
+    (constant : F → R) (x : Fin 2 → R) :
+    arithInterpretationWith F constant .mul x = x 0 * x 1 := rfl
 
 /-- Evaluating `.const c` under `arithInterpretationWith` applies `constant` to `c`. -/
-@[simp] theorem arithInterpretationWith_const {R : Type*} [Add R] [Mul R] (constant : F → R)
-    (c : F) (x : Fin 0 → R) : arithInterpretationWith F constant (.const c) x = constant c := rfl
+@[simp, scoped grind =] theorem arithInterpretationWith_const {R : Type*} [Add R] [Mul R]
+    (constant : F → R) (c : F) (x : Fin 0 → R) :
+    arithInterpretationWith F constant (.const c) x = constant c := rfl
 
 /-- Multiplications cost one; additions and constants are free. Multiplication by a scalar
 still costs one. -/

@@ -39,16 +39,16 @@ theorem DTIME_eq_const_of_isLittleO {p : ℕ → ℕ}
     (hp : (fun n : ℕ => (p n : ℝ)) =o[Filter.atTop] (fun n : ℕ => (n : ℝ))) :
     DTIME encBits p = DTIME encBits (fun _ => 1) := by
   apply Set.Subset.antisymm
-  · rintro L ⟨a, b, s, hL⟩
+  · rintro L ⟨a, b, hL⟩
     have hp' : (fun n : ℕ => ((a * p n + b : ℕ) : ℝ)) =o[Filter.atTop]
         (fun n : ℕ => (n : ℝ)) := by
       simpa only [Nat.cast_add, Nat.cast_mul] using
         (hp.const_mul_left (a : ℝ)).add
           (Asymptotics.isLittleO_const_id_atTop (b : ℝ)).natCast_atTop
     change ComputableInTimeAndSpace (indicator L) encBits encBool
-      (fun x => a * p x.length + b) (fun x => s x.length) at hL
+      (fun x => a * p x.length + b) (fun x => a * p x.length + b) at hL
     obtain ⟨C, hC⟩ := ComputableInTimeAndSpace.exists_const_time_of_isLittleO hL hp'
-    refine ⟨0, C, s, ?_⟩
+    refine mem_DTIME_iff_exists_space.mpr ⟨0, C, fun n => a * p n + b, ?_⟩
     simpa only [DecidableInTimeAndSpace, encBits_apply, encBool, Nat.zero_mul, Nat.zero_add]
       using hC
   · exact DTIME_mono_of_le_mul_add (C := 1) fun _ => by omega

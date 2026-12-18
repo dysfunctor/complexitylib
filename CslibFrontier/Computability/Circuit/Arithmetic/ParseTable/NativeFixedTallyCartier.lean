@@ -881,21 +881,14 @@ private theorem exec_cartierStage2 {rPipe w R : ℕ} (pinsGuess : List GuessFram
   have hMem : z.mem = y1.mem := hy1aMem
   obtain ⟨hGuessLaw0, hGuessDepth0⟩ := GuessFrame.Loop.law_and_depth pinsGuess z hy1aLen
     (hFit6.of_le (by decide))
-    (by rw [hTbl]; exact hFitEnd.of_le (by omega))
     (by rw [hBase]; exact hFitEnd)
     (by rw [hTbl, hBase]; exact hTblSep)
     (by rw [hTbl, hMem]; exact hGuessTbl)
-    (by
-      intro s hs
-      obtain ⟨hlt, hle⟩ := hRead s hs
-      rw [hBase, hMem]
-      exact ⟨hlt.ne, hFitEnd.of_le (by omega), hFit6.of_le (hle.trans (by decide))⟩)
   have hMemLawEq : GuessFrame.memoryLaw pinsGuess
       (Function.update z.mem (z.regs GuessFrame.Loop.base) pinsGuess.length)
       (z.regs GuessFrame.Loop.base + 1) = ν.map frame := by
-    rw [hBase, hMem, GuessFrame.memoryLaw_installPrefix 11 _ _ _ (fun s hs => .inl (hRead s hs).1),
-      GuessFrame.choiceLaw_eq_uniform, PMF.map_comp]
-    rfl
+    rw [hBase, hMem,
+      GuessFrame.memoryLaw_eq_map_installPrefix 11 _ _ _ (fun s hs => .inl (hRead s hs).1)]
   have hGuessRen0 := (hGuessLaw0.congr_law hMemLawEq).withSupport.rename hbankGuess
   have hGuessRen : ExecRandLaw w (GuessFrame.Loop.code.rename (cartierBankGuess rPipe)) y1a
       (fun y2 => y2.mem ∈ (ν.map frame).support ∧ y2.regs (cartierCfgReg rPipe) = cfgPtr)

@@ -91,7 +91,7 @@ BOTH:
 namespace Cslib.Circuits.Boolean
 
 open Cslib.Circuits Cslib.Complexity
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ### 1. Semi-unbounded negation-normal circuits and `L`-uniform `SACⁱ` -/
 
@@ -1581,22 +1581,22 @@ end NativePda
 concrete native `PdaRoutines` via `PushdownPassCompiler`. -/
 private theorem exists_pdaRoutines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     (M : PushdownQueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
     (hnext : ∀ (top : Option EvalStackSym) (b : Bool),
-      ComputableInSpace (fun p : σ × Option Bool => M.next (p.1, p.2, top, b))
+      ComputableInSpaceWithOutput (fun p : σ × Option Bool => M.next (p.1, p.2, top, b))
         (encProd encS (encOption encBool)) encS
         fun p => (encProd encS (encOption encBool) p).length)
-    (hpdaNext : ComputableInSpace M.pdaNext encS encPdaNext fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+    (hpdaNext : ComputableInSpaceWithOutput M.pdaNext encS encPdaNext fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
     (start : α → σ) (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hstart : ComputableInSpace start enc encS S)
+    (hstart : ComputableInSpaceWithOutput start enc encS S)
     (hsize : ∃ c, ∀ a s st, M.Reachable (enc a) (start a) s st → (encS s).length ≤ c * S a) :
     Nonempty (PdaRoutines M start enc S) := by
   classical
   obtain ⟨cS, hS⟩ := hsize
-  have hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length := by
+  have hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length := by
     space [PushdownQueryMachine.halted]
-  have hflag : ComputableInSpace (fun p : PassState σ => pdaFlagWord (M.pdaNext p.state))
+  have hflag : ComputableInSpaceWithOutput (fun p : PassState σ => pdaFlagWord (M.pdaNext p.state))
       (encPass encS) encBits fun p => (encPass encS p).length := by
     space
   let spec : Turing.QueryMachine.PassMachineSpec (Option EvalStackSym × Bool) enc encS start S := {
@@ -1842,14 +1842,14 @@ private theorem recomputePda_replay_block {σ : Type} (M : PushdownQueryMachine 
 
 private theorem recomputePda_next_inSpace {σ : Type} {encS : σ ↪ List Bool}
     (M : PushdownQueryMachine σ) (d : Desc)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
     (hnext : ∀ (top : Option EvalStackSym) (b : Bool),
-      ComputableInSpace (fun p : σ × Option Bool => M.next (p.1, p.2, top, b))
+      ComputableInSpaceWithOutput (fun p : σ × Option Bool => M.next (p.1, p.2, top, b))
         (encProd encS (encOption encBool)) encS
         fun p => (encProd encS (encOption encBool) p).length)
-    (hpdaNext : ComputableInSpace M.pdaNext encS encPdaNext fun s => (encS s).length)
+    (hpdaNext : ComputableInSpaceWithOutput M.pdaNext encS encPdaNext fun s => (encS s).length)
     (top : Option EvalStackSym) (b : Bool) :
-    ComputableInSpace (fun p : RecomputePdaState σ × Option Bool =>
+    ComputableInSpaceWithOutput (fun p : RecomputePdaState σ × Option Bool =>
         (recomputePda M d).next (p.1, p.2, top, b))
       (encProd (eRecomputePda σ encS) (encOption encBool)) (eRecomputePda σ encS)
       fun p => (encProd (eRecomputePda σ encS) (encOption encBool) p).length := by
@@ -1858,7 +1858,7 @@ private theorem recomputePda_next_inSpace {σ : Type} {encS : σ ↪ List Bool}
   have hcfg := eRecomputePda_cfg_budget σ encS hp
   have hcount := eRecomputePda_count_budget σ encS hp
   have hfound := eRecomputePda_found_budget σ encS hp
-  have hans : ComputableInSpace (fun q : RecomputePdaState σ × Option Bool => q.1.answer)
+  have hans : ComputableInSpaceWithOutput (fun q : RecomputePdaState σ × Option Bool => q.1.answer)
       (encProd (eRecomputePda σ encS) (encOption encBool)) (encOption encBool)
       (fun q => (encProd (eRecomputePda σ encS) (encOption encBool) q).length) := by
     space [RecomputePdaState.answer]
@@ -1866,11 +1866,11 @@ private theorem recomputePda_next_inSpace {σ : Type} {encS : σ ↪ List Bool}
   have hstep := budget_comp_linear (of_inO stepWith_inO)
     (budget_prod (budget_prod (budget_const d) hcfg)
       (nuSym_budget (eCfg_inputPos_budget hcfg) (snd (eRecomputePda σ encS) (encOption encBool))))
-  have hnz : ComputableInSpace (fun q : RecomputePdaState σ × Option Bool =>
+  have hnz : ComputableInSpaceWithOutput (fun q : RecomputePdaState σ × Option Bool =>
       decide ((stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2)).2 ≠ some 0)) _ encBool _ :=
-    (budget_boolNot (budget_comp_linear (of_inO (ComputableInO.eq eSym))
+    (budget_boolNot (budget_comp_linear (of_inO (ComputableInOWithOutput.eq eSym))
       (budget_prod hstep.snd' (budget_const (some 0))))).of_enc_eq fun _ => by simp
-  have htick : ComputableInSpace (fun q : RecomputePdaState σ × Option Bool =>
+  have htick : ComputableInSpaceWithOutput (fun q : RecomputePdaState σ × Option Bool =>
       NondeterministicQueryMachine.tickOpt (q.1.count, q.1.found)
         (stepWith d q.1.cfg (nuSym q.1.cfg.inputPos q.2)).2)
       _ (encProd encNat encBool) _ :=
@@ -2015,16 +2015,16 @@ belongs to `LogCFL encBits`. -/
 private theorem mem_LogCFL_of_pushdownQueryMachine_recompute {β σ : Type}
     {encB : β ↪ List Bool} {encS : σ ↪ List Bool}
     (M : PushdownQueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
     (hnext : ∀ (top : Option EvalStackSym) (b : Bool),
-      ComputableInSpace (fun p : σ × Option Bool => M.next (p.1, p.2, top, b))
+      ComputableInSpaceWithOutput (fun p : σ × Option Bool => M.next (p.1, p.2, top, b))
         (encProd encS (encOption encBool)) encS
         fun p => (encProd encS (encOption encBool) p).length)
-    (hpdaNext : ComputableInSpace M.pdaNext encS encPdaNext fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+    (hpdaNext : ComputableInSpaceWithOutput M.pdaNext encS encPdaNext fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
     {f : List Bool → β} (hf : ComputableInLogSpace f encBits encB)
     (start : List Bool → σ)
-    (hstart : ComputableInSpace start encBits encS fun x => Nat.log2 x.length + 1)
+    (hstart : ComputableInSpaceWithOutput start encBits encS fun x => Nat.log2 x.length + 1)
     (hinit : ∀ x, M.pdaNext (start x) = .stay)
     (hvp : ∀ x, M.ValidPop (encB (f x)) (start x))
     (hsize : ∃ c, ∀ x s st, M.Reachable (encB (f x)) (start x) s st →
@@ -2318,17 +2318,19 @@ private theorem sacEval_validPop (input : List Bool) (start : SacEvalState) :
   | cons _ _ => exact List.cons_ne_nil _ _
 
 private theorem sacEvalQuery_inSpace :
-    ComputableInSpace sacEvalMachine.query eSacEval encNat fun s => (eSacEval s).length := by
+    ComputableInSpaceWithOutput sacEvalMachine.query eSacEval encNat fun s => (eSacEval s).length :=
+      by
   refine dispatch (List.range 11) 11 sacPhaseQuery (fun k hk => ?_) (by space)
   have hle : k ≤ 11 := by
     simp only [List.mem_cons, List.mem_range] at hk
     omega
-  change ComputableInSpace (fun s => sacPhaseQuery k s) _ _ _
+  change ComputableInSpaceWithOutput (fun s => sacPhaseQuery k s) _ _ _
   interval_cases k <;> simp only [sacPhaseQuery, sacGateBit] <;> space
 
 private theorem sacPhaseStep_inSpace {k : ℕ} (hk : k ≤ 15) (top : Option EvalStackSym)
     (choice : Bool) :
-    ComputableInSpace (fun p : SacEvalState × Option Bool => sacPhaseStep k p.1 p.2 top choice)
+    ComputableInSpaceWithOutput
+      (fun p : SacEvalState × Option Bool => sacPhaseStep k p.1 p.2 top choice)
       (encProd eSacEval (encOption encBool)) eSacEval
       fun p => (encProd eSacEval (encOption encBool) p).length := by
   by_cases hk13 : k < 13
@@ -2344,7 +2346,8 @@ private theorem sacPhaseStep_inSpace {k : ℕ} (hk : k ≤ 15) (top : Option Eva
       space
 
 private theorem sacEvalNext_inSpace (top : Option EvalStackSym) (b : Bool) :
-    ComputableInSpace (fun p : SacEvalState × Option Bool => sacEvalMachine.next (p.1, p.2, top, b))
+    ComputableInSpaceWithOutput
+      (fun p : SacEvalState × Option Bool => sacEvalMachine.next (p.1, p.2, top, b))
       (encProd eSacEval (encOption encBool)) eSacEval
       fun p => (encProd eSacEval (encOption encBool) p).length :=
   dispatch (List.range 15) 15
@@ -2353,8 +2356,9 @@ private theorem sacEvalNext_inSpace (top : Option EvalStackSym) (b : Bool) :
       top b) (by space)
 
 private theorem sacEvalStart_inSpace (c : ℕ) :
-    ComputableInSpace (sacEvalStart c) encBits eSacEval fun x => Nat.log2 x.length + 1 := by
-  have : ComputableInSpace (fun x : List Bool => x.length) encBits encNat
+    ComputableInSpaceWithOutput (sacEvalStart c) encBits eSacEval fun x => Nat.log2 x.length + 1 :=
+      by
+  have : ComputableInSpaceWithOutput (fun x : List Bool => x.length) encBits encNat
       fun x => Nat.log2 x.length + 1 := inputLength_inSpace encBits
   space [sacEvalStart]
 
@@ -5182,8 +5186,8 @@ private theorem LogspaceUniformSAC_one_subset_LogCFL : LogspaceUniformSAC 1 ⊆ 
     change sacWireVal (C x.length) x ((C x.length).outputs 0).toNat = L.slice x.length bx at hcomp
     rw [hcomp, Language.slice_eq_true_iff, hof]
   rw [← hlang]
-  have hid : ComputableInSpace (fun s : SacEvalState => s) eSacEval eSacEval
-      fun s => (eSacEval s).length := of_inO (ComputableInO.of_eq fun _ => rfl)
+  have hid : ComputableInSpaceWithOutput (fun s : SacEvalState => s) eSacEval eSacEval
+      fun s => (eSacEval s).length := of_inO (ComputableInOWithOutput.of_eq fun _ => rfl)
   exact mem_LogCFL_of_pushdownQueryMachine_recompute sacEvalMachine sacEvalQuery_inSpace
     sacEvalNext_inSpace (eSacEval_pending_budget hid) (eSacEval_accFlag_budget hid)
     hf (sacEvalStart c) (sacEvalStart_inSpace c) (fun _ => rfl)

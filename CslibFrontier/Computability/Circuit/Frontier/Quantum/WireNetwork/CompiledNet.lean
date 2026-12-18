@@ -18,14 +18,14 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.CutRankSubmodularity
 # Packaged compiled wire-segment tensor networks for quantum circuits
 
 Packages the degree-`d` (`d ∈ {3, 4}`) compiled wire-segment multigraph (`CompiledQuantumNet`)
-together with its vertex-count, component cycle-rank, and single-cut correlation / sign-rank /
-fidelity / output-support bounds (`exists_compiledQuantumNet`,
-`CompiledQuantumNet.cutRank_linBlockMatrix_le`).
+together with its vertex count, bounds on `connectedRankOn` for closed sets,
+and single-cut correlation, sign-rank, fidelity and output-support bounds
+(`exists_compiledQuantumNet`, `CompiledQuantumNet.cutRank_linBlockMatrix_le`).
 
 ## Main definitions
 
 * `Cslib.Circuits.Frontier.CompiledQuantumNet`: packaged finite degree-`d` wire network compiled
-  from `C : Quantum.Circuit N` together with its component cycle-rank and single-cut bounds.
+  from `C : Quantum.Circuit N` together with its closed-set and single-cut bounds.
 
 ## Main results
 
@@ -47,7 +47,9 @@ open scoped Finset Kronecker
 open Classical in
 /-- Packaged finite degree-`d` wire-segment multigraph compiled from `C : Quantum.Circuit N`
 with data qubits `e : Fin n ↪ Fin N` and extra tracked qubit `q_extra : Fin N`, bundling the
-vertex bound, component cycle-rank inequalities, and single-cut rank/correlation/fidelity bounds. -/
+vertex bound, closed-set inequalities and single-cut rank/correlation/fidelity bounds.
+The leaf inequalities use `connectedRankOn` on closed sets with at least as many edges as vertices
+minus one. On a single connected component this term equals its cycle rank. -/
 structure CompiledQuantumNet {n N : ℕ} (d : ℕ) (e : Fin n ↪ Fin N) (q_extra : Fin N)
     (C : Quantum.Circuit N) where
   /-- Vertex type of the compiled wire network. -/
@@ -70,15 +72,18 @@ structure CompiledQuantumNet {n N : ℕ} (d : ℕ) (e : Fin n ↪ Fin N) (q_extr
   leaf2n : Fin (2 * n) ↪ V
   leaf2n_inl : ∀ i : Fin n, leaf2n (inl2n n i) = leafIn i
   leaf2n_inr : ∀ j : Fin n, leaf2n (inr2n n j) = leafOut j
-  cycleRank_leafIn_le : ∀ Comp : Set V, G.edgeCut Comp = ∅ →
+  /-- The connected rank expression plus the number of input leaves in a closed set. -/
+  connectedRankOn_leafIn_le : ∀ Comp : Set V, G.edgeCut Comp = ∅ →
     Comp.ncard ≤ (G.touching Comp).ncard + 1 →
-    G.cycleRankOn Comp + {i : Fin n | leafIn i ∈ Comp}.ncard ≤ twoQubitCount C + 1
-  cycleRank_leafOut_le : ∀ Comp : Set V, G.edgeCut Comp = ∅ →
+    G.connectedRankOn Comp + {i : Fin n | leafIn i ∈ Comp}.ncard ≤ twoQubitCount C + 1
+  /-- The corresponding bound counting output leaves. -/
+  connectedRankOn_leafOut_le : ∀ Comp : Set V, G.edgeCut Comp = ∅ →
     Comp.ncard ≤ (G.touching Comp).ncard + 1 →
-    G.cycleRankOn Comp + {i : Fin n | leafOut i ∈ Comp}.ncard ≤ twoQubitCount C + 1
-  cycleRank_leaf2n_le : ∀ Comp : Set V, G.edgeCut Comp = ∅ →
+    G.connectedRankOn Comp + {i : Fin n | leafOut i ∈ Comp}.ncard ≤ twoQubitCount C + 1
+  /-- Counting both kinds of leaves doubles the rank term and the bound. -/
+  connectedRankOn_leaf2n_le : ∀ Comp : Set V, G.edgeCut Comp = ∅ →
     Comp.ncard ≤ (G.touching Comp).ncard + 1 →
-    2 * G.cycleRankOn Comp + {k : Fin (2 * n) | leaf2n k ∈ Comp}.ncard ≤
+    2 * G.connectedRankOn Comp + {k : Fin (2 * n) | leaf2n k ∈ Comp}.ncard ≤
       2 * (twoQubitCount C + 1)
   sq_quantumCorrelation_mul_le : ∀ (x₀ : Fin N → Bool) (Q : Matrix (Fin n) (Fin n) (ZMod 2))
     (P : Set V),
@@ -172,15 +177,15 @@ theorem exists_compiledQuantumNet {n N d : ℕ} (hd : d = 3 ∨ d = 4)
     leaf2n_inr := fun j =>
       (dite_eq_right (by omega : ¬ n + j.val < n)).trans
         (congrArg leafOut (Fin.ext (by simp [inr2n])))
-    cycleRank_leafIn_le := fun Comp hcut hconn => by
+    connectedRankOn_leafIn_le := fun Comp hcut hcard => by
       have := hcard_le Comp leafIn fun _ h => h
-      have := hG_ρ Comp hcut hconn
+      have := hG_ρ Comp hcut hcard
       omega
-    cycleRank_leafOut_le := fun Comp hcut hconn => by
+    connectedRankOn_leafOut_le := fun Comp hcut hcard => by
       have := hout_le Comp hcut
-      have := hG_ρ Comp hcut hconn
+      have := hG_ρ Comp hcut hcard
       omega
-    cycleRank_leaf2n_le := fun Comp hcut hconn => by
+    connectedRankOn_leaf2n_le := fun Comp hcut hcard => by
       have hsub2n : {k : Fin (2 * n) | leaf2n k ∈ Comp} ⊆
           inl2n n '' {i | leafIn i ∈ Comp} ∪ inr2n n '' {j | leafOut j ∈ Comp} := fun k hk => by
         change (if hk : k.val < n then leafIn ⟨k.val, hk⟩ else leafOut ⟨k.val - n, _⟩) ∈ Comp at hk
@@ -203,7 +208,7 @@ theorem exists_compiledQuantumNet {n N d : ℕ} (hd : d = 3 ∨ d = 4)
           _ ≤ 2 * {q : ↥Aset | inVert q ∈ Comp}.ncard := by
               rw [two_mul]
               exact add_le_add (hcard_le Comp leafIn fun _ h => h) (hout_le Comp hcut)
-      have := hG_ρ Comp hcut hconn
+      have := hG_ρ Comp hcut hcard
       omega
     sq_quantumCorrelation_mul_le := fun x₀ Q P =>
       sq_quantumCorrelation_mul_le_of_capped (x₀ := x₀) heA hqA hsplit G inVert outVert F

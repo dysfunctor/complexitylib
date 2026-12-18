@@ -20,7 +20,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinato
 machines in time `2 ^ (δ * n)` times a polynomial, for every `δ > 0`. Its consequence `not_ETH`
 passes through `Cslib.Complexity.DecidableInTimeO`, which forgets the work space of the decider.
 Here the decider is rebuilt from the native model counter
-`Cslib.Complexity.CountingNativeEndpoint.exists_modelCounter`, whose `ComputableInO` contract
+`Cslib.Complexity.CountingNativeEndpoint.exists_modelCounter`, whose `ComputableInOWithOutput`
+contract
 keeps the polynomial work space, composed with the polynomial-time width check and the test
 `0 < count`. Because the work space is polynomial,
 `Cslib.WordRAM.uniformDecidableInTimeLogWord_of_decidableInTimeAndSpace` carries the decider to
@@ -60,7 +61,7 @@ theorem exists_decidableInTimeAndSpace_KSAT (k : ℕ) :
   obtain ⟨c₀, -, hlen⟩ := id hcount
   obtain ⟨dw, _, hw⟩ := (computableInPolyTime_all_length_le k).exists_degree
   obtain ⟨dp, _, hp⟩ := ComputableInPolyTime.binary_pos.exists_degree
-  obtain ⟨c, htm, -⟩ := hw.inO.ite (hp.inO.comp hcount) (ComputableInO.const false)
+  obtain ⟨c, htm, -⟩ := hw.inO.ite (hp.inO.comp hcount) (ComputableInOWithOutput.const false)
   set E := dw + e + b + b * dp + 1
   set F := 4 + (2 * c₀ + 1) ^ dp
   have hbound (φ : CNF ℕ) {M B : ℕ} (hM : ((encCNF φ).length + 1) ^ E ≤ M) (hB : B ≤ M) :

@@ -13,7 +13,6 @@ import Mathlib.Tactic.Linarith
 import CslibFrontier.Foundations.Algebra.Polynomial.HerglotzPartialFraction
 import Mathlib.Tactic.NormNum
 import CslibFrontier.Foundations.Algebra.Polynomial.RealStableBarrier
-import Mathlib.Tactic.Ring
 
 /-!
 # Real-stable polynomial, Herglotz partial fraction, and barrier tests

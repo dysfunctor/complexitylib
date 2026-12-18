@@ -66,7 +66,7 @@ modulo `p`. -/
 def spmvTime (n m : ℕ) : ℕ := 19 * m + 14 * n + 12
 
 /-- Closed-form upper instruction bound (`O((n + 1)(n + m) + (n + 1) log p)`) for the
-deterministic single-projection two-pass `O(n + m)`-space Krylov step (including header decoding
+deterministic single-projection Krylov step (including header decoding
 and output-list packing). -/
 @[expose]
 def projectedKrylovStepTime (n m p : ℕ) : ℕ :=

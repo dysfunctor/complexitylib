@@ -16,12 +16,12 @@ import CslibFrontier.Computability.Kolmogorov.Uncomputability
 # Chaitin's incompleteness theorem for plain Kolmogorov complexity
 
 A statement `n ≤ C(x)` ("`x` has complexity at least `n`") is true for infinitely many `n`,
-because the complexity is unbounded. Chaitin's incompleteness theorem says that every computably
-enumerable collection of such statements that contains only true ones has bounded `n`. More
-precisely, the bound is the complexity of a code semi-deciding the collection plus a constant
-[Chaitin][Chaitin1974], [Li and Vitányi, Chapter 2][LiVitanyi2019]. The proof is Berry's paradox:
-the program "the first `x` in the collection with `n` above my own length" would describe, with
-`|p|` bits, an object of complexity above `|p| + O(1)`.
+because the complexity is unbounded on an infinite type. Chaitin's incompleteness theorem says that
+every computably enumerable collection of such statements that contains only true ones has bounded
+`n`. More precisely, the bound is the complexity of a code semi-deciding the collection plus a
+constant [Chaitin][Chaitin1974], [Li and Vitányi, Chapter 2][LiVitanyi2019]. The proof is Berry's
+paradox: the program "the first `x` in the collection with `n` above my own length" would describe,
+with `|p|` bits, an object of complexity above `|p| + O(1)`.
 
 Formal systems are represented by r.e. sets, not by a logic. A *theory* is an r.e. predicate
 `T : σ → Prop` on a `Primcodable` type of sentences, with a computable `read : σ → Option (α × ℕ)`
@@ -55,8 +55,8 @@ write `C`; this file has no prefix-free version.
 * `Cslib.Kolmogorov.DescriptionMethod.MinorizesPartrec.exists_forall_le_of_rePred`,
   `Cslib.Kolmogorov.DescriptionMethod.MinorizesPartrec.exists_forall_le_of_rePred_of_read`: an
   r.e. sound collection, or theory, proves only boundedly many lower bounds.
-* `Cslib.Kolmogorov.DescriptionMethod.MinorizesPartrec.exists_notMem_of_rePred`: some true
-  statement `n ≤ C(x)` is missing from every r.e. sound collection.
+* `Cslib.Kolmogorov.DescriptionMethod.MinorizesPartrec.exists_notMem_of_rePred`: for
+  infinite `α`, every r.e. sound collection misses some true statement `n ≤ C(x)`.
 * `Cslib.Kolmogorov.DescriptionMethod.MinorizesPartrec.finite_of_rePred`: an r.e. set on which a
   computable `ℓ` with finite sublevel sets is a lower bound for the complexity is finite.
 * `Cslib.Kolmogorov.DescriptionMethod.infinite_setOf_length_le_ecomplexity`,
@@ -274,8 +274,8 @@ theorem MinorizesPartrec.exists_forall_le_of_rePred
   obtain ⟨e, he⟩ := rePred_iff_exists_code.mp hS
   exact ⟨_, hc e S he hsound⟩
 
-/-- **Incompleteness.** Every r.e. set of true statements `n ≤ C_U(x)` misses one: some `x` has
-complexity at least `n` without `(x, n)` belonging to the set. -/
+/-- **Incompleteness.** For infinite `α`, every r.e. set of true statements `n ≤ C_U(x)` misses
+one: some `x` has complexity at least `n` without `(x, n)` belonging to the set. -/
 theorem MinorizesPartrec.exists_notMem_of_rePred [Infinite α]
     {U : DescriptionMethod α} (hU : U.MinorizesPartrec) {S : Set (α × ℕ)}
     (hS : REPred (· ∈ S)) (hsound : ∀ x n, (x, n) ∈ S → (n : ℕ∞) ≤ U.ecomplexity x) :

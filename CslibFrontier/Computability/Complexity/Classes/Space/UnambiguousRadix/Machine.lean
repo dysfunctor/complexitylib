@@ -64,7 +64,7 @@ public section
 
 namespace Cslib.Complexity.UnambiguousRadix
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open _root_.Turing.MultiTapeNTM _root_.Turing.MultiTapeNTM.ConfigurationGraph
 open _root_.Turing.DoubleCounting _root_.Turing.QueryMachine.Subdivision
 open Cslib.Code.JustesenFamily Cslib.DoubleCounting Cslib.LayeredDigraph.Subdivision
@@ -278,14 +278,14 @@ attribute [local fun_prop] STCON.encLayeredParameters_source_budget
 
 /-- Computing the layered start and sink root IDs takes linear space in the encoded parameters. -/
 theorem radixEndpointIDs_inSpace :
-    ComputableInSpace radixEndpointIDs (encProd STCON.encLayeredParameters encNat)
+    ComputableInSpaceWithOutput radixEndpointIDs (encProd STCON.encLayeredParameters encNat)
       (encProd encNat encNat)
       (fun p => (encProd STCON.encLayeredParameters encNat p).length) := by
   let E := encProd STCON.encLayeredParameters encNat
-  have := budget_comp_linear rootID_inSpace (by space : ComputableInSpace
+  have := budget_comp_linear rootID_inSpace (by space : ComputableInSpaceWithOutput
     (fun p : STCON.LayeredParameters × ℕ => (p.1.source, p.2)) E (encProd encNat encNat)
     fun p => (E p).length)
-  have := budget_comp_linear rootID_inSpace (by space : ComputableInSpace
+  have := budget_comp_linear rootID_inSpace (by space : ComputableInSpaceWithOutput
     (fun p : STCON.LayeredParameters × ℕ => ((p.1.width - 1) + p.1.width * (p.1.width - 1), p.2))
     E (encProd encNat encNat) fun p => (E p).length)
   space [radixEndpointIDs]
@@ -584,62 +584,71 @@ mismatched branch halts immediately in `rejectRadixState` without advancing the 
 /-- Linear-space computability certificates for a deterministic `QueryMachine`. -/
 private structure QueryMachinePartsInSpace {σ : Type}
     (M : QueryMachine σ) (enc : σ ↪ List Bool) : Prop where
-  query : ComputableInSpace M.query enc encNat (fun s => (enc s).length)
-  next : ComputableInSpace M.next (QueryMachine.encStateRead enc) enc
+  query : ComputableInSpaceWithOutput M.query enc encNat (fun s => (enc s).length)
+  next : ComputableInSpaceWithOutput M.next (QueryMachine.encStateRead enc) enc
     (fun p => (QueryMachine.encStateRead enc p).length)
-  halted : ComputableInSpace M.halted enc encBool (fun s => (enc s).length)
+  halted : ComputableInSpaceWithOutput M.halted enc encBool (fun s => (enc s).length)
 
 /-- Linear-space computability certificates for a `NondeterministicQueryMachine` with reply map. -/
 private structure NondeterministicPartsInSpace {σ ρ : Type}
     (M : NondeterministicQueryMachine σ) (enc : σ ↪ List Bool)
     (reply : σ → ρ) (encReply : ρ ↪ List Bool) : Prop where
-  query : ComputableInSpace M.query enc encNat (fun s => (enc s).length)
-  next : ComputableInSpace M.next (encProd enc NondeterministicQueryMachine.encReadChoice) enc
+  query : ComputableInSpaceWithOutput M.query enc encNat (fun s => (enc s).length)
+  next :
+    ComputableInSpaceWithOutput M.next (encProd enc NondeterministicQueryMachine.encReadChoice) enc
     (fun p => (encProd enc NondeterministicQueryMachine.encReadChoice p).length)
-  halted : ComputableInSpace M.halted enc encBool (fun s => (enc s).length)
-  reply : ComputableInSpace reply enc encReply (fun s => (enc s).length)
+  halted : ComputableInSpaceWithOutput M.halted enc encBool (fun s => (enc s).length)
+  reply : ComputableInSpaceWithOutput reply enc encReply (fun s => (enc s).length)
 
 /-- Linear-space computability certificates for all four observation and transition components
 of `unambiguousRadixScheduler ntm`. -/
 structure SchedulerPartsInSpace (ntm : MultiTapeNTM k Bool State) : Prop where
   /-- The query-index map runs in linear space in the encoded state. -/
   query :
-    ComputableInSpace (unambiguousRadixScheduler ntm).query encUnambiguousRadixState encNat
+    ComputableInSpaceWithOutput
+      (unambiguousRadixScheduler ntm).query encUnambiguousRadixState encNat
       (fun st => (encUnambiguousRadixState st).length)
   /-- The transition map runs in linear space in the encoded state and read/choice pair. -/
   next :
-    ComputableInSpace (unambiguousRadixScheduler ntm).next encUnambiguousRadixStep
+    ComputableInSpaceWithOutput (unambiguousRadixScheduler ntm).next encUnambiguousRadixStep
       encUnambiguousRadixState (fun p => (encUnambiguousRadixStep p).length)
   /-- The halting predicate runs in linear space in the encoded state. -/
   halted :
-    ComputableInSpace (unambiguousRadixScheduler ntm).halted encUnambiguousRadixState encBool
+    ComputableInSpaceWithOutput
+      (unambiguousRadixScheduler ntm).halted encUnambiguousRadixState encBool
       (fun st => (encUnambiguousRadixState st).length)
   /-- The acceptance predicate runs in linear space in the encoded state. -/
   accept :
-    ComputableInSpace (unambiguousRadixScheduler ntm).accept encUnambiguousRadixState encBool
+    ComputableInSpaceWithOutput
+      (unambiguousRadixScheduler ntm).accept encUnambiguousRadixState encBool
       (fun st => (encUnambiguousRadixState st).length)
 
 @[local fun_prop]
 private theorem modeIsAccept_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
-    {m : α → TargetMode} (hm : ComputableInSpace m enc encTargetMode S) :
-    ComputableInSpace (fun a => m a == .accept) enc encBool S :=
+    {m : α → TargetMode} (hm : ComputableInSpaceWithOutput m enc encTargetMode S) :
+    ComputableInSpaceWithOutput (fun a => m a == .accept) enc encBool S :=
   hm.of_enc_eq fun a => by cases m a <;> rfl
 
 private theorem modeLayeredEdgeQuery_inSpace (ntm : MultiTapeNTM k Bool State) :
-    ComputableInSpace (modeLayeredEdgeQuery ntm) encModeLayeredQuery encBool
+    ComputableInSpaceWithOutput (modeLayeredEdgeQuery ntm) encModeLayeredQuery encBool
       (fun q => (encModeLayeredQuery q).length) := by
   let S (q : ModeLayeredQuery) := (encModeLayeredQuery q).length
-  have hB : ComputableInSpace ModeLayeredQuery.radix encModeLayeredQuery encNat S := by space
-  have hn : ComputableInSpace ModeLayeredQuery.inputLength encModeLayeredQuery encNat S := by space
-  have hu : ComputableInSpace ModeLayeredQuery.fromLabel encModeLayeredQuery encNat S := by space
-  have hv : ComputableInSpace ModeLayeredQuery.toLabel encModeLayeredQuery encNat S := by space
-  have hs : ComputableInSpace ModeLayeredQuery.symbol encModeLayeredQuery (encOption encBool) S :=
+  have hB : ComputableInSpaceWithOutput ModeLayeredQuery.radix encModeLayeredQuery encNat S :=
+    by space
+  have hn : ComputableInSpaceWithOutput ModeLayeredQuery.inputLength encModeLayeredQuery encNat S :=
+    by space
+  have hu : ComputableInSpaceWithOutput ModeLayeredQuery.fromLabel encModeLayeredQuery encNat S :=
+    by space
+  have hv : ComputableInSpaceWithOutput ModeLayeredQuery.toLabel encModeLayeredQuery encNat S :=
+    by space
+  have hs :
+    ComputableInSpaceWithOutput ModeLayeredQuery.symbol encModeLayeredQuery (encOption encBool) S :=
     by space
   have := vertexBound_budget (k := k) hB
   have := edgeWithSymbol_budget ntm hB hn hu hv hs
   have hb := bad_budget (k := k) (State := State) hB hn hu
   have ho := overflow_budget ntm hB hn hu hs
-  have : ComputableInSpace (fun q : ModeLayeredQuery =>
+  have : ComputableInSpaceWithOutput (fun q : ModeLayeredQuery =>
         match q.mode with
         | .overflow => overflow ntm q.radix q.inputLength q.fromLabel q.symbol
         | .accept => bad (k := k) (State := State) q.radix q.inputLength q.fromLabel)
@@ -669,7 +678,7 @@ private theorem modeWeightedSubdivisionCallback_parts_inSpace
       ((STCON.encSeedSearchParameters_search_length_le _).trans
         (STCON.encJustesenSubdivisionContext_parameters_length_le ctx)))
   let encCtxIdx := encProd enc encNat
-  have hctxIdx : ComputableInSpace
+  have hctxIdx : ComputableInSpaceWithOutput
       (fun p : STCON.JustesenSubdivisionContext × ℕ => (p.1.field, p.2))
       encCtxIdx (encProd encFieldContext encNat) (fun p => (encCtxIdx p).length) := by space
   have hbit := budget_comp_linear fieldContext_indexedBit_inSpace
@@ -776,9 +785,9 @@ private theorem modeSourceLoop_parts_inSpace
   exact ⟨hqL, hnL, hhL, hrL⟩
 
 private theorem radixSetupOfParameters_inSpace :
-    ComputableInSpace radixSetupOfParameters STCON.encSeedSearchParameters
+    ComputableInSpaceWithOutput radixSetupOfParameters STCON.encSeedSearchParameters
       STCON.encSeedSearchSetup (fun p => (STCON.encSeedSearchParameters p).length) := by
-  have := budget_comp_linear radixEndpointIDs_inSpace (by space : ComputableInSpace
+  have := budget_comp_linear radixEndpointIDs_inSpace (by space : ComputableInSpaceWithOutput
     (fun p : STCON.SeedSearchParameters => (p.graph, p.search.subdivision.chainBound))
     STCON.encSeedSearchParameters (encProd STCON.encLayeredParameters encNat)
     fun p => (STCON.encSeedSearchParameters p).length)
@@ -786,8 +795,9 @@ private theorem radixSetupOfParameters_inSpace :
 
 private theorem enterRadixRound_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     (ntm : MultiTapeNTM k Bool State) {n B : α → ℕ} (mode : TargetMode)
-    (hn : ComputableInSpace n enc encNat S) (hB : ComputableInSpace B enc encNat S) :
-    ComputableInSpace (fun a => enterRadixRound ntm (n a) (B a) mode)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+      (hB : ComputableInSpaceWithOutput B enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => enterRadixRound ntm (n a) (B a) mode)
       enc encUnambiguousRadixState S := by
   have hN := vertexBound_budget (k := k) hB
   have hW := budget_natSucc hN
@@ -807,7 +817,8 @@ private theorem enterRadixRound_budget {α : Type} {enc : α ↪ List Bool} {S :
 
 private theorem unambiguousRadixScheduler_query_inSpace
     (ntm : MultiTapeNTM k Bool State) :
-    ComputableInSpace (unambiguousRadixScheduler ntm).query encUnambiguousRadixState encNat
+    ComputableInSpaceWithOutput
+      (unambiguousRadixScheduler ntm).query encUnambiguousRadixState encNat
       (fun st => (encUnambiguousRadixState st).length) := by
   obtain ⟨hqOv, _, _, _⟩ := modeSourceLoop_parts_inSpace ntm .overflow
   obtain ⟨hqAc, _, _, _⟩ := modeSourceLoop_parts_inSpace ntm .accept
@@ -838,7 +849,7 @@ private theorem unambiguousRadixScheduler_query_inSpace
 attribute [local fun_prop] STCON.SeedSchedulerMachine.encAnswer_reachable_budget in
 private theorem unambiguousRadixScheduler_next_inSpace
     (ntm : MultiTapeNTM k Bool State) :
-    ComputableInSpace (unambiguousRadixScheduler ntm).next encUnambiguousRadixStep
+    ComputableInSpaceWithOutput (unambiguousRadixScheduler ntm).next encUnambiguousRadixStep
       encUnambiguousRadixState (fun p => (encUnambiguousRadixStep p).length) := by
   let encStep := encUnambiguousRadixStep
   -- Inner seed-scheduler observation and transition certificates for both sink modes.
@@ -852,12 +863,12 @@ private theorem unambiguousRadixScheduler_next_inSpace
       dummySetup (modeSeedSchedulerScan ntm .overflow)
       (fun r => STCON.justesenSourceLoopEntryOfRequest r ⟨0, 0, []⟩) SourceRoundLoop.reply hqOv
   -- Extract the joined inner reply and reachable bit, and certify all three round-entry branches.
-  have hjoin : ComputableInSpace
+  have hjoin : ComputableInSpaceWithOutput
       (fun p : UnambiguousRadixState × Option Bool × Bool =>
         (STCON.SeedSchedulerMachine.reply p.1.scheduler).join)
       encStep (encOption STCON.SeedSchedulerMachine.encAnswer) (fun p => (encStep p).length) := by
     space [Option.join, Option.bind]
-  have : ComputableInSpace
+  have : ComputableInSpaceWithOutput
       (fun p : UnambiguousRadixState × Option Bool × Bool =>
         (STCON.SeedSchedulerMachine.reply p.1.scheduler).join.elim false (·.reachable))
       encStep encBool (fun p => (encStep p).length) := by space
@@ -869,7 +880,7 @@ private theorem unambiguousRadixScheduler_next_inSpace
   have := enterRadixRound_budget (enc := encStep) (S := fun p => (encStep p).length) ntm .accept
     (n := fun p => p.1.inputLength) (B := fun p => p.1.radix) (by space) (by space)
   -- Wire the live inner-step transitions for both modes into a flat `if`-chain for `space`.
-  have hctx : ComputableInSpace
+  have hctx : ComputableInSpaceWithOutput
       (fun p : UnambiguousRadixState × Option Bool × Bool => (p.1.scheduler, p.1.field, p.2))
       encStep (encProd (STCON.SeedSchedulerMachine.encState STCON.encJustesenSourceLoopState)
         (encProd encFieldContext NondeterministicQueryMachine.encReadChoice))

@@ -27,15 +27,20 @@ mean-prefix estimate, compression or the recursive estimator.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.correctionIter`: actual correction at any iteration.
-* `Matrix.HierarchyParams.correctionInput`: its next raw input.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.correctionIter`: actual correction at any
+  iteration.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.correctionInput`: its next raw input.
 
 ## Main results
 
-* `Matrix.HierarchyParams.isCorrectionSeq_correctionIter`: the concrete sequence contract.
-* `Matrix.HierarchyParams.correctionIter_mul_bin_bounds`: true product entry and row mass.
-* `Matrix.HierarchyParams.correctionIter_mul_bin_omission_le`: actual product omission.
-* `Matrix.HierarchyParams.sum_correctionIter_mul_bin_omission_norm_le`: scheduled omission sum.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.isCorrectionSeq_correctionIter`: the concrete
+  sequence contract.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.correctionIter_mul_bin_bounds`: true product entry
+  and row mass.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.correctionIter_mul_bin_omission_le`: actual product
+  omission.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.sum_correctionIter_mul_bin_omission_norm_le`:
+  scheduled omission sum.
 -/
 
 public section
@@ -43,9 +48,11 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams
+open Matrix
 
-variable {q cπ Cπ Cpair Cvar : ℝ} (P : Matrix.HierarchyParams q cπ Cπ Cpair Cvar)
+variable {q cπ Cπ Cpair Cvar : ℝ} (P : Cslib.LogSpaceDerandomization.HierarchyParams q cπ Cπ Cpair
+  Cvar)
   {V ι κ : Type*} [Fintype V] [Fintype ι] [Fintype κ]
   (X : ι → V → Prop) (Y : κ → V → Prop)
   [∀ s v, Decidable (X s v)] [∀ t v, Decidable (Y t v)]
@@ -174,4 +181,4 @@ theorem sum_correctionIter_mul_bin_omission_norm_le {Γ Υ : Type*}
     (fun h hh => (hmass h hh).1) (fun h hh => (hmass h hh).2.1)
     (fun h hh => (hmass h hh).2.2)
 
-end Matrix.HierarchyParams
+end Cslib.LogSpaceDerandomization.HierarchyParams

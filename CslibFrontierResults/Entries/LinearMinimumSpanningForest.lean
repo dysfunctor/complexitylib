@@ -35,7 +35,8 @@ register_result "khanna-putterman-song-linear-msf-comparisons" where
     tie-breaking corollary is registered. The word-sized natural-weight Word-RAM composition \
     (combining this bound with \
     Cslib.Algorithms.WordRAM.MinimumSpanningForest.optimalMSF_simpleGraph_isMST_spec in \
-    Algorithms.WordRAM.MinimumSpanningForest.LinearTime) remains unregistered because its \
-    Program .standard statement assumes word-sized natural weights (Fits w e.weight) rather than \
-    an opaque-key comparison-only interface; the comparison-only Theorem 1.1 / Corollary 4.2 \
-    running-time objective (and Remark 2.7's pointer-machine realization) stays open in #8624."
+    Algorithms.WordRAM.MinimumSpanningForest.LinearTime) and that driver theorem itself remain \
+    unregistered because their Program .standard statements assume word-sized natural weights \
+    (Fits w e.weight) rather than an opaque-key comparison-only interface; the comparison-only \
+    Theorem 1.1 / Corollary 4.2 running-time objective (and Remark 2.7's pointer-machine \
+    realization) stays open in #8624."

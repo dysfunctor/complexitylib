@@ -168,7 +168,7 @@ end Writer
 
 section Space
 
-open ComputableInSpace Tableau
+open ComputableInSpaceWithOutput Tableau
 
 variable {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
   (tm : MultiTapeTM k Bool State) (C d : ℕ)
@@ -178,38 +178,38 @@ section Components
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 /-- Evaluating the fixed polynomial tableau time bound preserves a space budget. -/
-theorem timeBound_inSpace {n : α → ℕ} (hn : ComputableInSpace n encIn encNat Bs) :
-    ComputableInSpace (fun x => timeBound C d (n x)) encIn encNat Bs := by
+theorem timeBound_inSpace {n : α → ℕ} (hn : ComputableInSpaceWithOutput n encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => timeBound C d (n x)) encIn encNat Bs := by
   space [timeBound]
 
 omit [DecidableEq State] in
 /-- Computing the tableau gate count preserves a space budget. -/
-theorem numGates_inSpace {T : α → ℕ} (hT : ComputableInSpace T encIn encNat Bs) :
-    ComputableInSpace (fun x => numGates k State (T x)) encIn encNat Bs :=
+theorem numGates_inSpace {T : α → ℕ} (hT : ComputableInSpaceWithOutput T encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => numGates k State (T x)) encIn encNat Bs :=
   budget_natAdd (budget_const 2) (budget_natMul (budget_natAdd hT (budget_const 1))
     (blockSize_inSpace (k := k) (State := State) hT))
 
 /-- The end of a gate list, a framed wire number and a fixed suffix preserve a space budget: the
 shape of the trailer emitted by the tableau writers after their gates. -/
 theorem trailerWire_inSpace (suffix : List Bool) {w : α → ℕ}
-    (hw : ComputableInSpace w encIn encNat Bs) :
-    ComputableInSpace (fun x => [true, false] ++
+    (hw : ComputableInSpaceWithOutput w encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => [true, false] ++
       doubled (Cslib.Encoding.delimit (encNat (w x))) ++ suffix) encIn encBits Bs := by
   have _ := budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-    (budget_comp_linear (ComputableInSpace.delimit encNat) hw)
+    (budget_comp_linear (ComputableInSpaceWithOutput.delimit encNat) hw)
   space
 
-private theorem gateChunk_inSpace {n i : α → ℕ} (hn : ComputableInSpace n encIn encNat Bs)
-    (hi : ComputableInSpace i encIn encNat Bs) :
-    ComputableInSpace (fun x => gateChunk tm C d (n x) (i x)) encIn encBits Bs :=
+private theorem gateChunk_inSpace {n i : α → ℕ} (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hi : ComputableInSpaceWithOutput i encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => gateChunk tm C d (n x) (i x)) encIn encBits Bs :=
   (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
     (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-      (budget_comp_linear (ComputableInSpace.delimit encGate)
+      (budget_comp_linear (ComputableInSpaceWithOutput.delimit encGate)
         (gateCode_inSpace tm hn (timeBound_inSpace C d hn) hi)))).of_enc_eq fun _ => rfl
 
 omit [DecidableEq State] in
-private theorem trailer_inSpace {n : α → ℕ} (hn : ComputableInSpace n encIn encNat Bs) :
-    ComputableInSpace (fun x => trailer k State C d (n x)) encIn encBits Bs :=
+private theorem trailer_inSpace {n : α → ℕ} (hn : ComputableInSpaceWithOutput n encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => trailer k State C d (n x)) encIn encBits Bs :=
   trailerWire_inSpace [false]
     (outWire_inSpace (k := k) (State := State) (timeBound_inSpace C d hn) hn)
 
@@ -229,7 +229,7 @@ theorem computableInLogSpace_tableauInstance :
     .of_le_linear 2 0 fun p => by
       simp only [length_encProd, encBool_apply, wBudget]
       enc_len [encNat_apply, zero_add, add_zero, Order.add_one_le_iff]
-  have hs := (ComputableInSpace.fst encNat3 encBool).weaken hin
+  have hs := (ComputableInSpaceWithOutput.fst encNat3 encBool).weaken hin
   have hn := fst' (snd' hs)
   have hi := snd' (snd' hs)
   exact (tableauSpec tm C d).computableInLogSpace (tableauSpec_output tm C d)

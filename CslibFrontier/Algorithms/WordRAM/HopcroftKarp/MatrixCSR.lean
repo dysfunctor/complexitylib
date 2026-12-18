@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Layout
 import CslibFrontier.Algorithms.WordRAM.HopcroftKarp.Internal
 import CslibFrontier.Computability.WordRAM.ListArray
-import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
 
@@ -34,7 +33,8 @@ antichain (`CslibFrontier.Algorithms.WordRAM.ChainCover`).
 
 * `Cslib.Algorithms.WordRAM.HopcroftKarp.exec_buildCSRCode`: matrix-to-CSR conversion in
   `O(1 + m + m r)` instructions.
-* `Cslib.Algorithms.WordRAM.HopcroftKarp.exec_matrixSetupCode`: shared dense and square poset setup.
+* `Cslib.Algorithms.WordRAM.HopcroftKarp.exec_matrixSetupCode`: shared dense and square poset setup,
+  requiring `InputFits w input` and certifying `y.Bounded w`.
 -/
 
 public section
@@ -221,9 +221,11 @@ def matrixSetupCode (isSquare : Bool) : Code .standard 34 :=
       (buildCSRCode (if isSquare then 2 else 3)))
 
 /-- Shared header-read and matrix-to-CSR conversion for dense (`isSquare = false`, header `[m, r]`)
-and square poset (`isSquare = true`, header `[n]`) encodings. -/
+and square poset (`isSquare = true`, header `[n]`) encodings, requiring `InputFits w input` and
+certifying `y.Bounded w`. -/
 theorem exec_matrixSetupCode {w m r : ℕ} (isSquare : Bool) (hsq : isSquare = true → m = r)
     (G : Fin m × Fin r → Bool) (input : List ℕ)
+    (hin : InputFits w input)
     (hm : (Data.init input : Data 34).mem 1 = m)
     (hr : isSquare = false → (Data.init input : Data 34).mem 2 = r)
     (hmat : ∀ (u : Fin m) (v : Fin r),
@@ -232,8 +234,10 @@ theorem exec_matrixSetupCode {w m r : ℕ} (isSquare : Bool) (hsq : isSquare = t
     (hfit : Fits w ((if isSquare then 2 else 3) + m * r + 7 * m + 5 * r + m * r + 8)) :
     ∃ y, ExecWithin w (matrixSetupCode isSquare) (Data.init input) y
         (9 * m * r + 8 * m + (if isSquare then 33 else 35)) ∧
+      y.Bounded w ∧
       BaseRegs ⟨m, r, exactBipAdj G⟩ ((if isSquare then 2 else 3) + m * r) y ∧
       CSRMem ⟨m, r, exactBipAdj G⟩ ((if isSquare then 2 else 3) + m * r) y.mem := by
+  refine WP.exists_execWithin (WP.bounded (Data.Bounded.init hin) ?_)
   cases isSquare with
   | true =>
     obtain rfl := hsq rfl
@@ -241,12 +245,12 @@ theorem exec_matrixSetupCode {w m r : ℕ} (isSquare : Bool) (hsq : isSquare = t
     wram_exec * [hm]
     wram_call (exec_buildCSRCode (matBase := 2) (bOff := 2 + m * m) G _ ..) framed
       with v y ⟨hb, hc⟩
-    exact ⟨le_rfl, hb, hc⟩
+    exact fun hbound => ⟨le_rfl, hbound, hb, hc⟩
   | false =>
     simp only [matrixSetupCode, Bool.false_eq_true, ↓reduceIte] at hmat hfit ⊢
     wram_exec * [hm, hr rfl]
     wram_call (exec_buildCSRCode (matBase := 3) (bOff := 3 + m * r) G _ ..) framed
       with v y ⟨hb, hc⟩
-    exact ⟨le_rfl, hb, hc⟩
+    exact fun hbound => ⟨le_rfl, hbound, hb, hc⟩
 
 end Cslib.Algorithms.WordRAM.HopcroftKarp

@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Calculus.Deriv.Basic
+public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Tactic.Linarith
@@ -35,8 +37,8 @@ index types `ι`:
 * Eigenvalue `log det` trace inequalities and strict concavity
   (`Matrix.PosDef.log_det_le_trace_sub_card`, `Matrix.PosDef.log_det_eq_trace_sub_card_iff`,
   `Matrix.PosDef.log_det_sub_log_det_le_trace`,
-  `Matrix.PosDef.log_det_sub_log_det_eq_trace_iff`, `Matrix.PosDef.log_det_concave`,
-  `Matrix.PosDef.log_det_strictConcave`).
+  `Matrix.PosDef.log_det_sub_log_det_eq_trace_iff`, `Matrix.PosDef.log_det_le_of_le`,
+  `Matrix.PosDef.log_det_concave`, `Matrix.PosDef.log_det_strictConcave`).
 -/
 
 open Finset Filter Topology
@@ -340,6 +342,25 @@ theorem PosDef.log_det_sub_log_det_eq_trace_iff {A B : Matrix ι ι ℝ}
       _ = B := by rw [← Matrix.mul_assoc, mul_nonsing_inv A hA.det_pos.ne'.isUnit, Matrix.one_mul]
   · rintro rfl
     rw [nonsing_inv_mul _ hA.det_pos.ne'.isUnit, Matrix.trace_one, sub_self, sub_self]
+
+/-- Loewner monotonicity of `log det` on real positive-definite matrices: if `A.PosDef` and
+`A ≤ B`, then `Real.log A.det ≤ Real.log B.det`. -/
+theorem PosDef.log_det_le_of_le {A B : Matrix ι ι ℝ} (hA : A.PosDef) (hAB : A ≤ B) :
+    Real.log A.det ≤ Real.log B.det := by
+  have hBA : (B - A).PosSemidef := Matrix.le_iff.mp hAB
+  have hB : B.PosDef := by
+    have hEq : B = A + (B - A) := (add_sub_cancel A B).symm
+    rw [hEq]
+    exact hA.add_posSemidef hBA
+  have hrel := hB.log_det_sub_log_det_le_trace hA
+  have htr_nonneg : 0 ≤ (B⁻¹ * (B - A)).trace := hB.inv.posSemidef.trace_mul_nonneg hBA
+  have htr : (B⁻¹ * A).trace ≤ Fintype.card ι := by
+    have h1 : (B⁻¹ * B).trace = Fintype.card ι := by
+      rw [nonsing_inv_mul B hB.det_pos.ne'.isUnit, Matrix.trace_one]
+    have h2 : (B⁻¹ * (B - A)).trace = (B⁻¹ * B).trace - (B⁻¹ * A).trace := by
+      rw [Matrix.mul_sub, Matrix.trace_sub]
+    linarith
+  linarith
 
 /-- Trace identity `s tr (M⁻¹ A) + t tr (M⁻¹ B) = |ι|` for `M = s • A + t • B ≻ 0`. -/
 private theorem trace_inv_convex_combo {A B : Matrix ι ι ℝ} {s t : ℝ}

@@ -103,37 +103,44 @@ theorem susceptance_ratCast (b : LosslessBranch) (ω : ℚ) :
     b.susceptance ω = b.susceptanceAt ω := by
   cases b <;> simp [susceptance, susceptanceAt]
 
-/-- The admittance of a purely reactive value `i X` is `i (-1 / X)` (both `0` for `X = 0`). -/
-private theorem inv_mk_zero (X : ℝ) : (⟨0, X⟩ : ℂ)⁻¹ = ((-1 / X : ℝ) : ℂ) * I := by
-  rcases eq_or_ne X 0 with h | h
-  · subst h; apply Complex.ext <;> simp
-  · apply Complex.ext <;> simp [Complex.inv_re, Complex.inv_im, Complex.normSq_mk]
-    field_simp
+/-- The admittance of a nonzero purely reactive value `i X` is `i (-1 / X)`. -/
+private theorem inv_mk_zero {X : ℝ} (hX : X ≠ 0) : (⟨0, X⟩ : ℂ)⁻¹ = ((-1 / X : ℝ) : ℂ) * I := by
+  apply Complex.ext <;> simp [Complex.inv_re, Complex.inv_im, Complex.normSq_mk]
+  field_simp
 
 /-- The capacitance of a series L–C branch is nonzero (an inductor has none). -/
 @[expose] def capNonzero : LosslessBranch → Bool
   | inductor _ => true
   | seriesLC _ C => C != 0
 
-/-- **The admittance is `i B (ω)`**: `1 / Z (i ω) = B (ω) i` at every real `ω`, for a branch with
-nonzero capacitance (both sides are the junk value `0` at a pole). -/
-theorem inv_impedance_mul_I {b : LosslessBranch} (hb : b.capNonzero = true) (ω : ℝ) :
+/-- **The admittance is `i B (ω)`**: `1 / Z (i ω) = B (ω) i` at every nonzero real `ω` where the
+branch impedance is nonzero (away from its pole), for a branch with nonzero capacitance. -/
+theorem inv_impedance_mul_I {b : LosslessBranch} (hb : b.capNonzero = true) {ω : ℝ} (hω : ω ≠ 0)
+    (hZ : b.impedance (ω * I) ≠ 0) :
     (b.impedance (ω * I))⁻¹ = b.susceptance ω * I := by
   cases b with
   | inductor L =>
-    rw [impedance, seriesRLImpedance_mul_I, susceptance, inv_mk_zero]
+    rw [impedance, seriesRLImpedance_mul_I] at hZ ⊢
+    have hLω : (L : ℝ) * ω ≠ 0 := fun h0 => hZ (Complex.ext rfl (by simpa using h0))
+    rw [susceptance, inv_mk_zero hLω]
   | seriesLC L C =>
     simp only [capNonzero, bne_iff_ne, ne_eq] at hb
     have hC : (C : ℝ) ≠ 0 := by exact_mod_cast hb
-    rw [impedance, seriesRLCImpedance_mul_I, susceptance, inv_mk_zero]
+    rw [impedance, seriesRLCImpedance_mul_I _ _ hC hω] at hZ ⊢
+    have hX : (L : ℝ) * ω - 1 / (C * ω) ≠ 0 := fun h0 => hZ (Complex.ext rfl (by simpa using h0))
+    rw [susceptance, inv_mk_zero hX]
     congr 2
-    rcases eq_or_ne ω 0 with h | h
-    · subst h; simp
-    · have hCω : (C : ℝ) * ω ≠ 0 := mul_ne_zero hC h
-      rw [show (L : ℝ) * ω - 1 / (C * ω) = (L * C * ω ^ 2 - 1) / (C * ω) by field_simp,
-        div_div_eq_mul_div, show (1 : ℝ) - L * C * ω ^ 2 = -(L * C * ω ^ 2 - 1) by ring,
-        div_neg]
-      ring
+    have hCω : (C : ℝ) * ω ≠ 0 := mul_ne_zero hC hω
+    have hden : (1 : ℝ) - L * C * ω ^ 2 ≠ 0 := by
+      intro h0
+      apply hX
+      have hrew : (L : ℝ) * ω - 1 / (C * ω) = -(1 - L * C * ω ^ 2) / (C * ω) := by
+        field_simp
+        ring
+      rw [hrew, h0, neg_zero, zero_div]
+    rw [div_eq_div_iff hX hden]
+    field_simp [hCω]
+    ring
 
 /-- **No pole in the gap**: `L > 0`, and for a series L–C branch `C > 0` with the resonance
 `1 / (L C)` at or above `uHi` or at or below `uLo`. -/

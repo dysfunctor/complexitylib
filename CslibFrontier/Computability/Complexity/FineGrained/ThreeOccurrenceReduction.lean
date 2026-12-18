@@ -329,10 +329,10 @@ theorem guardOccurrenceCounter_pos_iff_mem_kSAT {k : ℕ} (hk : 2 ≤ k) {f : CN
       false_and]
 
 private theorem exists_computableInO_guardOccurrenceCounter_resources (k : ℕ)
-    {f : CNF ℕ → ℕ} {tf sf : CNF ℕ → ℕ} (hf : ComputableInO f encCNF encNat tf sf) :
+    {f : CNF ℕ → ℕ} {tf sf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf sf) :
     ∃ d l : ℕ, (∀ ψ : CNF ℕ, (encCNF (toThreeOccurrenceDense ψ)).length ≤
       l * (((encCNF ψ).length + 1) ^ d + 1)) ∧
-      ComputableInO (guardOccurrenceCounter k f) encCNF encNat
+      ComputableInOWithOutput (guardOccurrenceCounter k f) encCNF encNat
       (fun ψ => ((encCNF ψ).length + 1) ^ d +
         if (ψ.all fun c => decide (c.length ≤ k)) then
           ((encCNF ψ).length + 1) ^ d + tf (toThreeOccurrenceDense ψ)
@@ -443,14 +443,14 @@ private theorem guardOccurrenceCounter_time_bound (k d l : ℕ) {tf : CNF ℕ �
     linarith
 
 private theorem exists_computableInO_guardOccurrenceCounter_aux (k : ℕ)
-    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInO f encCNF encNat tf tf)
+    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf tf)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
     (ht : ∀ ψ : CNF ℕ, (∀ d ∈ ψ, d.length ≤ k) →
       (tf (toThreeOccurrenceDense ψ) : ℝ) ≤
         c * (2 ^ (δ * (toThreeOccurrenceDense ψ).numVars) *
           ((encCNF (toThreeOccurrenceDense ψ)).length + 1) ^ e) + c) :
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (guardOccurrenceCounter k f) encCNF encNat T T ∧
+      ComputableInOWithOutput (guardOccurrenceCounter k f) encCNF encNat T T ∧
       ∀ ψ : CNF ℕ, (T ψ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((k * δ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ E) + C₀ := by
   obtain ⟨d, l, hl, h⟩ := exists_computableInO_guardOccurrenceCounter_resources k hf
@@ -460,19 +460,20 @@ private theorem exists_computableInO_guardOccurrenceCounter_aux (k : ℕ)
 /-- **From variable-exponential occurrence-3 counting to clause-exponential leaf counting (promised
 runtime).**
 If `2 ≤ k` and `f : CNF ℕ → ℕ` has a combined time-and-space certificate
-`ComputableInO f encCNF encNat tf tf` whose time and space `tf χ` satisfy
+`ComputableInOWithOutput f encCNF encNat tf tf` whose time and space `tf χ` satisfy
 `(tf χ : ℝ) ≤ c * (2 ^ (δ * χ.numVars) * (|encCNF χ| + 1) ^ e) + c` on every dense formula `χ` of
 width `≤ k` and variable occurrence `≤ 3`, then `guardOccurrenceCounter k f` has a combined
-time-and-space certificate `ComputableInO (guardOccurrenceCounter k f) encCNF encNat T T` with
+time-and-space certificate `ComputableInOWithOutput (guardOccurrenceCounter k f) encCNF encNat T T`
+with
 `(T ψ : ℝ) ≤ C₀ * (2 ^ ((k * δ) * ψ.length) * (|encCNF ψ| + 1) ^ E) + C₀` for all `ψ : CNF ℕ`. -/
 theorem exists_computableInO_guardOccurrenceCounter_of_promise {k : ℕ} (hk : 2 ≤ k)
-    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInO f encCNF encNat tf tf)
+    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf tf)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
     (ht : ∀ χ : CNF ℕ, (∀ d ∈ χ, d.length ≤ k) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars →
       (tf χ : ℝ) ≤ c * (2 ^ (δ * χ.numVars) * ((encCNF χ).length + 1) ^ e) + c) :
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (guardOccurrenceCounter k f) encCNF encNat T T ∧
+      ComputableInOWithOutput (guardOccurrenceCounter k f) encCNF encNat T T ∧
       ∀ ψ : CNF ℕ, (T ψ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((k * δ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ E) + C₀ :=
   exists_computableInO_guardOccurrenceCounter_aux k hf hδ fun ψ hψ =>
@@ -480,16 +481,17 @@ theorem exists_computableInO_guardOccurrenceCounter_of_promise {k : ℕ} (hk : 2
       (count_vars_toThreeOccurrenceDense_le ψ) (vars_toThreeOccurrenceDense_eq_range_numVars ψ)
 
 /-- **From variable-exponential occurrence-3 counting to clause-exponential leaf counting.**
-If `f : CNF ℕ → ℕ` has a combined time-and-space certificate `ComputableInO f encCNF encNat tf tf`
+If `f : CNF ℕ → ℕ` has a combined time-and-space certificate
+`ComputableInOWithOutput f encCNF encNat tf tf`
 with `(tf χ : ℝ) ≤ c * (2 ^ (δ * χ.numVars) * (|encCNF χ| + 1) ^ e) + c` for all `χ : CNF ℕ`, then
 `guardOccurrenceCounter k f` has a combined time-and-space certificate
-`ComputableInO (guardOccurrenceCounter k f) encCNF encNat T T` with
+`ComputableInOWithOutput (guardOccurrenceCounter k f) encCNF encNat T T` with
 `(T ψ : ℝ) ≤ C₀ * (2 ^ ((k * δ) * ψ.length) * (|encCNF ψ| + 1) ^ E) + C₀` for all `ψ : CNF ℕ`. -/
 theorem exists_computableInO_guardOccurrenceCounter (k : ℕ) {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ}
-    (hf : ComputableInO f encCNF encNat tf tf) {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
+    (hf : ComputableInOWithOutput f encCNF encNat tf tf) {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
     (ht : ∀ χ : CNF ℕ, (tf χ : ℝ) ≤ c * (2 ^ (δ * χ.numVars) * ((encCNF χ).length + 1) ^ e) + c) :
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (guardOccurrenceCounter k f) encCNF encNat T T ∧
+      ComputableInOWithOutput (guardOccurrenceCounter k f) encCNF encNat T T ∧
       ∀ ψ : CNF ℕ, (T ψ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((k * δ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ E) + C₀ :=
   exists_computableInO_guardOccurrenceCounter_aux k hf hδ fun ψ _ => ht (toThreeOccurrenceDense ψ)
@@ -500,7 +502,7 @@ occurrence-`≤ 3` promise. The result is total, including the zero output on re
 The compiler output, its retained input, and the leaf output are charged by the native composition
 rules. All parameters and polynomial constants are fixed before choosing the resulting machine. -/
 theorem exists_computableInO_guardOccurrenceCounter_polySpace_of_promise {k : ℕ} (hk : 2 ≤ k)
-    {f : CNF ℕ → ℕ} {tf sf : CNF ℕ → ℕ} (hf : ComputableInO f encCNF encNat tf sf)
+    {f : CNF ℕ → ℕ} {tf sf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf sf)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e a b : ℕ}
     (ht : ∀ χ : CNF ℕ, (∀ d ∈ χ, d.length ≤ k) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars →
@@ -508,7 +510,7 @@ theorem exists_computableInO_guardOccurrenceCounter_polySpace_of_promise {k : �
     (hs : ∀ χ : CNF ℕ, (∀ d ∈ χ, d.length ≤ k) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars → sf χ ≤ a * ((encCNF χ).length + 1) ^ b) :
     ∃ T S : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (guardOccurrenceCounter k f) encCNF encNat T S ∧
+      ComputableInOWithOutput (guardOccurrenceCounter k f) encCNF encNat T S ∧
       PolyBounded (fun ψ : CNF ℕ => (encCNF ψ).length) S ∧
       ∀ ψ : CNF ℕ, (T ψ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((k * δ) * ψ.length) * (((encCNF ψ).length : ℝ) + 1) ^ E) + C₀ := by
@@ -537,7 +539,8 @@ variable {M K : ℕ} (hM : 1 ≤ M) (hK : 1 ≤ K)
 include hM hK in
 /-- **Counting sparsification from a dense 3-occurrence model counter (promised runtime).**
 Under `CountingTreeBound`, given `2 ≤ k ≤ K` and a total model counter `f : CNF ℕ → ℕ` with a
-combined time-and-space certificate `ComputableInO f encCNF encNat tf tf` that on every dense
+combined time-and-space certificate `ComputableInOWithOutput f encCNF encNat tf tf` that on every
+dense
 formula `χ` of width `≤ k` and variable occurrence `≤ 3` computes `χ.modelCount` and satisfies
 `(tf χ : ℝ) ≤ c * (2 ^ (δ * χ.numVars) * (|encCNF χ| + 1) ^ e) + c`, the search
 `search M K k B (guardOccurrenceCounter k f)` computes `φ.modelCount` on every formula `φ` of width
@@ -546,7 +549,7 @@ formula `χ` of width `≤ k` and variable occurrence `≤ 3` computes `χ.model
 theorem exists_computableInO_search_threeOccurrence_of_promise
     (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hk2 : 2 ≤ k) (hkK : k ≤ K)
     (hTB : CountingTreeBound M K B L_coeff hM hK)
-    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInO f encCNF encNat tf tf)
+    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf tf)
     (hf_eq : ∀ χ : CNF ℕ, (∀ c ∈ χ, c.length ≤ k) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars → f χ = χ.modelCount)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
@@ -556,7 +559,7 @@ theorem exists_computableInO_search_threeOccurrence_of_promise
     (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) →
       search M K k B (guardOccurrenceCounter k f) φ = φ.modelCount) ∧
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (search M K k B (guardOccurrenceCounter k f)) encCNF encNat T T ∧
+      ComputableInOWithOutput (search M K k B (guardOccurrenceCounter k f)) encCNF encNat T T ∧
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * (k * δ)) * φ.numVars) *
           (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ := by
@@ -572,14 +575,15 @@ include hM hK in
 /-- **Counting sparsification from a dense 3-occurrence model counter.**
 Under `CountingTreeBound`, given `2 ≤ k ≤ K` and a total model counter `f : CNF ℕ → ℕ` that
 computes `χ.modelCount` on every dense formula `χ` of width `≤ k` and variable occurrence `≤ 3` and
-has a combined time-and-space certificate `ComputableInO f encCNF encNat tf tf` with global bound
+has a combined time-and-space certificate `ComputableInOWithOutput f encCNF encNat tf tf` with
+global bound
 `(tf χ : ℝ) ≤ c * (2 ^ (δ * χ.numVars) * (|encCNF χ| + 1) ^ e) + c`, the search
 `search M K k B (guardOccurrenceCounter k f)` computes `φ.modelCount` on every formula `φ` of width
 `≤ k` and has a combined time-and-space certificate with fixed-parameter transfer bound
 `O(2 ^ ((1 / B + occBound K M * (k * δ)) * φ.numVars) * (|encCNF φ| + 1) ^ E)`. -/
 theorem exists_computableInO_search_of_threeOccurrence_counter (hM2 : 2 ≤ M) {k B L_coeff : ℕ}
     (hk2 : 2 ≤ k) (hkK : k ≤ K) (hTB : CountingTreeBound M K B L_coeff hM hK)
-    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInO f encCNF encNat tf tf)
+    {f : CNF ℕ → ℕ} {tf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf tf)
     (hf_eq : ∀ χ : CNF ℕ, (∀ c ∈ χ, c.length ≤ k) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars → f χ = χ.modelCount)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
@@ -587,7 +591,7 @@ theorem exists_computableInO_search_of_threeOccurrence_counter (hM2 : 2 ≤ M) {
     (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) →
       search M K k B (guardOccurrenceCounter k f) φ = φ.modelCount) ∧
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (search M K k B (guardOccurrenceCounter k f)) encCNF encNat T T ∧
+      ComputableInOWithOutput (search M K k B (guardOccurrenceCounter k f)) encCNF encNat T T ∧
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * (k * δ)) * φ.numVars) *
           (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ :=
@@ -604,7 +608,7 @@ supply a counter or establish uniformity for runtime parameter choices. -/
 theorem exists_computableInO_search_threeOccurrence_polySpace_of_promise
     (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hk2 : 2 ≤ k) (hkK : k ≤ K)
     (hTB : CountingTreeBound M K B L_coeff hM hK)
-    {f : CNF ℕ → ℕ} {tf sf : CNF ℕ → ℕ} (hf : ComputableInO f encCNF encNat tf sf)
+    {f : CNF ℕ → ℕ} {tf sf : CNF ℕ → ℕ} (hf : ComputableInOWithOutput f encCNF encNat tf sf)
     (hf_eq : ∀ χ : CNF ℕ, (∀ c ∈ χ, c.length ≤ k) → (∀ v, χ.vars.count v ≤ 3) →
       χ.vars.toFinset = Finset.range χ.numVars → f χ = χ.modelCount)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e a b : ℕ}
@@ -616,7 +620,7 @@ theorem exists_computableInO_search_threeOccurrence_polySpace_of_promise
     (∀ φ : CNF ℕ, search M K k B (guardOccurrenceCounter k f) φ =
       if (φ.all fun c => decide (c.length ≤ k)) then φ.modelCount else 0) ∧
     ∃ T S : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (search M K k B (guardOccurrenceCounter k f)) encCNF encNat T S ∧
+      ComputableInOWithOutput (search M K k B (guardOccurrenceCounter k f)) encCNF encNat T S ∧
       PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) S ∧
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * (k * δ)) * φ.numVars) *

@@ -88,7 +88,7 @@ cited theorem is claimed) instantiating `CslibFrontier.Crypto.Protocols.UC.Concr
   and trigger `FlagBad` with probability `1`), so statistical until-bad transfers are stated here
   over general resource predicates `(Within, WithinD, mapRes)` rather than unqualified
   `ucWithinCalls`. Computational polynomial-time execution and the full honest-server Gap-CDH /
-  OMDH reductions after `.deliverToServer` remain open in `#8377`, `#5293`, #6043, and #11047.
+  OMDH reductions after `.deliverToServer` remain open in `#8377`, `#5293`, and `#11047`.
 
 ## References
 

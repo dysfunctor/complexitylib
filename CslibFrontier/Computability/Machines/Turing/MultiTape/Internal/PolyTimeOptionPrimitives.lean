@@ -51,9 +51,8 @@ theorem optionIsSome {value : α → Option β}
 theorem optionIsNone {value : α → Option β}
     (hvalue : ComputableInPolyTime value encA (encSilentOption encB)) :
     ComputableInPolyTime (fun a => (value a).isNone) encA encBool :=
-  (bool_not.comp (optionIsSome hvalue)).of_enc_eq fun a => by
-    dsimp only [Function.comp_apply]
-    cases value a <;> rfl
+  (OptionEncoding.isNone (enc₁ := encB) (enc := encSilentOption encB)).computableInPolyTime.comp
+    hvalue
 
 /-- Branch on a computed option, charging its full value and any captured original input. -/
 @[fun_prop]
@@ -86,7 +85,7 @@ theorem optionElimWithInput {γ : Type} {encC : γ ↪ List Bool}
         (fun a => (value a).elim (Sn a) (fun b => Sb (a, b))) :=
       (hSn.add (hSb.comp hp)).mono fun a => by
         cases value a <;> simp
-    exact (ComputableInO.optionElimWithInput hv hn hb).computableInPolyTime
+    exact (ComputableInOWithOutput.optionElimWithInput hv hn hb).computableInPolyTime
       ((((PolyBounded.const 2).mul hTv).add .self).add hTbranch)
       ((((PolyBounded.const 2).mul hSv).add .self).add hSbranch)
 

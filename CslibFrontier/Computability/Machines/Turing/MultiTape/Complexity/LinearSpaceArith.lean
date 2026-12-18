@@ -17,7 +17,8 @@ public import Mathlib.Data.Nat.Size
 
 The facts here bound lengths of arithmetic outputs and identify successor iteration, for clients
 with fixed workspace budgets. The certificate of binary addition,
-`Turing.MultiTapeTM.ComputableInO.natAdd`, is in `Internal/BinaryAddition`, which this file
+`Turing.MultiTapeTM.ComputableInOWithOutput.natAdd`, is in `Internal/BinaryAddition`, which this
+file
 publicly imports: it is the linear zip-transducer certificate, weakened to time quadratic in the
 encoded input length and linear charged workspace.
 
@@ -55,11 +56,11 @@ theorem length_encNat_mul_le (a b : ℕ) :
   rw [pow_add]
   exact Nat.mul_lt_mul'' (Nat.lt_size_self a) (Nat.lt_size_self b)
 
-namespace ComputableInO
+namespace ComputableInOWithOutput
 
 theorem iterate_succ_eq (k n : ℕ) : (· + 1)^[k] n = n + k := by simp
 
-end ComputableInO
+end ComputableInOWithOutput
 
 
 end Turing.MultiTapeTM

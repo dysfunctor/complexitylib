@@ -52,60 +52,6 @@ private theorem of_computesTidily {Operation α β : Type} [DecidableEq Operatio
   exact ((h a) []).halted oracle s (machine.initialConfig (input a))
     (Cfg.init_eq_wordsCfg machine.initial (input a)) (fun _ => rfl)
 
-private theorem runOracleConfigFrom_ofClosed {k : ℕ} {State Operation : Type}
-    [DecidableEq Operation] (machine : MultiTapePTM k Bool State) (fuel : ℕ) {x : List Bool}
-    (ch : Operation → Channel Bool) (cfg : Config k Bool State Empty x) :
-    (ofClosed (Operation := Operation) machine).runOracleConfigFrom fuel
-        { tapes := cfg.tapes, channels := ch } =
-      (fun final => { tapes := final.tapes, channels := ch }) <$>
-        ProbOracleComp.sample (machine.runClosedConfigFrom fuel cfg) := by
-  let embed (c : Config k Bool State Empty x) : Config k Bool State Operation x :=
-    { tapes := c.tapes, channels := ch }
-  have hsim := MultiTapeMachine.runConfigFrom_map machine
-    (ofClosed (Operation := Operation) machine)
-    (fun choices => choices <$> ProbOracleComp.sample
-      (spec := fun _ : Operation × List Bool => List Bool) (ProbComp.uniform Bool))
-    (fun choices => choices <$> ProbOracleComp.sample (ProbComp.uniform Bool))
-    (fun oracle _ => oracle.elim) (fun op word => ProbOracleComp.query (op, word)) embed
-    (fun c => by
-      cases hs : c.tapes.state with
-      | none => simp [MultiTapeMachine.runConfigFrom, embed, hs]
-      | some state =>
-        have hanswer : c.answerSymbols = Empty.elim := funext fun oracle => oracle.elim
-        dsimp only [embed]
-        simp only [MultiTapeMachine.runConfigFrom, hs, hanswer, bind_map_left, map_bind]
-        congr 1 with bit : 1
-        cases htr : machine.tr state c.tapes.inputSymbol c.tapes.workTapeSymbols Empty.elim bit with
-        | step action symbol move =>
-          simp only [ofClosed, htr, map_pure]
-          congr 1
-          refine Config.ext rfl (funext fun op => ?_)
-          cases hop : ch op
-          simp [Config.step, hop]
-        | query oracle next => exact oracle.elim)
-  change MultiTapeMachine.runConfigFrom (ofClosed (Operation := Operation) machine) _ _ fuel
-    (embed cfg) = _
-  rw [hsim]
-  simp only [runClosedConfigFrom, MultiTapePTM.runConfigFrom, ProbOracleComp.sample,
-    OracleComp.substitute_eq_interpret, OracleComp.interpret_map,
-    MultiTapeMachine.interpret_runConfigFrom]
-  congr 2 with oracle : 1
-  exact oracle.elim
-
-private theorem runWith_runOracleConfigFrom_ofClosed {k : ℕ} {State Operation OracleState : Type}
-    [DecidableEq Operation] (machine : MultiTapePTM k Bool State)
-    (oracle : Operation × List Bool → StateT OracleState PMF (List Bool))
-    (fuel : ℕ) {x : List Bool} (ch : Operation → Channel Bool)
-    (cfg : Config k Bool State Empty x) (s : OracleState) :
-    ProbOracleComp.runWith oracle
-        ((ofClosed (Operation := Operation) machine).runOracleConfigFrom fuel
-          { tapes := cfg.tapes, channels := ch }) s =
-      (ProbComp.eval (machine.runClosedConfigFrom fuel cfg)).map
-        (fun final => ({ tapes := final.tapes, channels := ch }, s)) := by
-  rw [runOracleConfigFrom_ofClosed, ProbOracleComp.runWith_map, ProbOracleComp.runWith_sample,
-    PMF.map_comp]
-  rfl
-
 private theorem ofClosed_spec {k : ℕ} {State Operation α β : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {output : β ↪ List Bool} {t : α → ℕ} {program : α → ProbComp β}
     (machine : MultiTapePTM k Bool State)
@@ -378,14 +324,9 @@ theorem mono (h : ComputesOracleInTimeOn input output t₁ program) (hle : ∀ a
   obtain ⟨hops, k, Control, hfinite, machine, hmachine⟩ := h
   refine ⟨hops, k, Control, hfinite, machine, fun a State oracle s => ?_⟩
   obtain ⟨hlaw, hhalt⟩ := hmachine a State oracle s
-  have hcfg := run_interpret_runOracleConfigFrom_eq_of_halted machine oracle
-    (machine.initialConfig (input a)) (hle a) s hhalt
-  refine ⟨?_, ?_⟩
-  · rw [hlaw, runOracle_eq_map, runOracle_eq_map, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_map, hcfg]
-  · intro final hfinal
-    rw [hcfg] at hfinal
-    exact hhalt final hfinal
+  refine ⟨hlaw.trans (run_interpret_runOracle_eq_of_halted machine oracle (input a) (hle a) s
+    hhalt).symm, fun final hfinal => hhalt final ?_⟩
+  rwa [run_interpret_runOracleConfigFrom_eq_of_halted machine oracle _ (hle a) s hhalt] at hfinal
 
 /-- Equality of the complete joint output/state semantics preserves halting oracle realization. -/
 theorem congr (h : ComputesOracleInTimeOn input output t program)
@@ -678,8 +619,11 @@ theorem isOraclePPTOn (ht : PolyBounded (fun a => (input a).length) t)
     IsOraclePPTOn input output program := by
   obtain ⟨c, d, hle⟩ := ht.exists_le
   obtain ⟨hops, k, Control, hfinite, machine, hmachine⟩ := h.mono hle
-  exact ⟨hops, k, Control, hfinite, machine, c, d,
-    fun a State oracle s => (hmachine a State oracle s).1⟩
+  let _ := hops
+  let _ := hfinite
+  refine IsOraclePPTOn.of_halting_clock machine
+    (polynomiallyBounded_iff_le.mpr ⟨c, d, fun _ => le_rfl⟩) fun a State oracle s => ?_
+  simpa only [ProbOracleComp.runWith_map] using hmachine a State oracle s
 
 end ComputesOracleInTimeOn
 
@@ -881,8 +825,9 @@ theorem ComputesOracleInTimeOn.condFalse {Operation α : Type} [DecidableEq Oper
   cases cond a <;> simp [notYes, Functor.map_map]
 
 /-- **Uniform strict oracle PPT is equivalent to halting oracle realization under a polynomially
-bounded step schedule.** The forward direction normalizes any `IsOraclePPTOn` witness via
-`IsOraclePPTOn.oraclePhase`; the backward direction pads via `ComputesOracleInTimeOn.mono`. -/
+bounded step schedule.** The forward direction extracts the halting witness directly via
+`IsOraclePPTOn.exists_halting_polyClock`; the backward direction pads via
+`ComputesOracleInTimeOn.mono`. -/
 theorem isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn
     {Operation α β : Type} [DecidableEq Operation]
     {input : α ↪ List Bool} {output : β ↪ List Bool}
@@ -892,11 +837,12 @@ theorem isOraclePPTOn_iff_exists_polyBounded_computesOracleInTimeOn
         ComputesOracleInTimeOn input output t program := by
   constructor
   · intro h
-    obtain ⟨hops, k, Control, hfinite, machine, c, d, htidy⟩ := h.oraclePhase
-    exact ⟨fun a => c * ((input a).length + 1) ^ d,
+    have hops : Finite Operation := h.finite_operations
+    obtain ⟨k, Control, hfinite, machine, c, d, hrun⟩ := h.exists_halting_polyClock
+    refine ⟨fun a => c * ((input a).length + 1) ^ d,
       PolyBounded.of_forall_le c d (fun _ => le_rfl),
-      @of_computesTidily Operation α β _ hops input output _ program
-        k Control hfinite machine htidy⟩
+      hops, k, Control, hfinite, machine, fun a State oracle s => ?_⟩
+    simpa only [ProbOracleComp.runWith_map] using hrun a State oracle s
   · rintro ⟨t, ht, hcomp⟩
     exact hcomp.isOraclePPTOn ht
 

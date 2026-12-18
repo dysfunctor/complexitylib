@@ -96,7 +96,7 @@ differences are conventions of this library:
   `CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel/Concrete.lean`).
 
 Multi-message, multi-session, and adaptive-corruption channel functionalities and push-based
-extensions are tracked in #8377; computational polynomial-time realizations are tracked in #6043.
+extensions are tracked in #8377; computational polynomial-time realizations are tracked in #11047.
 
 Basic slot and input-step invariants (`AuthSlot.submit_cases`, `AuthSlot.release_msg`,
 `AuthSlot.eq_of_read`, `AuthState.input_facts`) are proved alongside `fauth`; each functionality

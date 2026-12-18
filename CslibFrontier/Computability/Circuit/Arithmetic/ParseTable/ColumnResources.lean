@@ -68,12 +68,4 @@ theorem column_grid_power_widths {E : Type*} [Field E] [Finite E] {p : ℕ}
   exact (evaluationField_card_bounds E p _).2.trans <|
     Nat.mul_le_mul hK (hW.trans (Nat.mul_le_mul hV (Nat.le_pow_clog Nat.one_lt_two _)))
 
-
-open MvPolynomial Turing.MultiTapeTM.Universal.Signed
-
-universe v
-
-variable {A : Type v} {Q β k : Type*} [Fintype A] [Fintype Q] [Field k] [Finite k]
-  {p n s h b : ℕ} [Fact p.Prime] [CharP k p] [Algebra (ZMod p) k]
-
 end Cslib.Circuits.Arithmetic.ParseTable

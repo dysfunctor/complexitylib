@@ -35,7 +35,7 @@ namespace Cslib.TreeEval
 
 namespace Reader
 
-open Turing MultiTapeTM ComputableInSpace
+open Turing MultiTapeTM ComputableInSpaceWithOutput
 
 /-! ### Half of a weight, over a counter -/
 
@@ -173,19 +173,19 @@ private theorem length_halfStep_le (p k o : ℕ) (x : List ℕ) (j : ℕ) :
       omega
 
 private theorem halfStep_inSpace :
-    ComputableInSpace halfStep encHalf encHalf fun s => (encHalf s).length + 1 := by
+    ComputableInSpaceWithOutput halfStep encHalf encHalf fun s => (encHalf s).length + 1 := by
   have : (fun s => (encHalf s).length) ≼ fun s => (encHalf s).length + 1 :=
     .of_le fun _ => by omega
   space [halfStep, mulMod, chi, addMod, negMod]
 
 /-- **Half of a weight**, from `(((p, k, o), x), n)`. -/
 private theorem half_inSpace :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun h : HalfInput => (halfStep^[h.len] ⟨h.ctx, ⟨0, 1 % h.ctx.params.modulus⟩⟩).acc.prod)
       encHalfIn encNat fun h => 256 * ((encHalfIn h).length + h.len + 1) := by
   have : (fun h => (encHalfIn h).length) ≼ fun h => 64 * ((encHalfIn h).length + h.len + 1) :=
     .of_le fun _ => by omega
-  have hinit : ComputableInSpace
+  have hinit : ComputableInSpaceWithOutput
       (fun h : HalfInput => (⟨h.ctx, ⟨0, 1 % h.ctx.params.modulus⟩⟩ : HalfState))
       encHalfIn encHalf fun h => 64 * ((encHalfIn h).length + h.len + 1) := by space
   have hlen (h : HalfInput) (j : ℕ) (hj : j ≤ h.len) :
@@ -245,7 +245,7 @@ abbrev encWeightIn : (ℕ × ℕ × ℕ) × List ℕ × List ℕ ↪ List Bool :
   encProd encNat3 (encProd (encList encNat) (encList encNat))
 
 private theorem weight_inSpace_struct :
-    ComputableInSpace (fun w : WeightInput =>
+    ComputableInSpaceWithOutput (fun w : WeightInput =>
         weight w.params.modulus w.params.bitLen w.params.key w.regs.lo w.regs.hi)
       encWeightInput encNat fun w => 64 * ((encWeightInput w).length + w.params.bitLen + 1) := by
   have : (fun w => (encWeightInput w).length) ≼ fun w => 64 *
@@ -253,12 +253,12 @@ private theorem weight_inSpace_struct :
     .of_le fun _ => by omega
   have hℓle : (fun w : WeightInput => w.params.bitLen) ≼
       fun w => 64 * ((encWeightInput w).length + w.params.bitLen + 1) := .of_le fun _ => by omega
-  have hlo₀ : ComputableInSpace
+  have hlo₀ : ComputableInSpaceWithOutput
       (fun w : WeightInput =>
         (⟨⟨⟨w.params.modulus, w.params.key, 0⟩, w.regs.lo⟩, w.params.bitLen⟩ : HalfInput))
       encWeightInput encHalfIn fun w => 64 * ((encWeightInput w).length + w.params.bitLen + 1) := by
     space
-  have hhi₀ : ComputableInSpace
+  have hhi₀ : ComputableInSpaceWithOutput
       (fun w : WeightInput =>
         (⟨⟨⟨w.params.modulus, w.params.key, w.params.bitLen⟩, w.regs.hi⟩, w.params.bitLen⟩ :
           HalfInput))
@@ -268,7 +268,7 @@ private theorem weight_inSpace_struct :
     (.const_mul 256 (((length_le hlo₀).add hℓle).add (.const 1 _)))
   have := budget_comp half_inSpace hhi₀
     (.const_mul 256 (((length_le hhi₀).add hℓle).add (.const 1 _)))
-  exact (by space [mulMod] : ComputableInSpace (fun w : WeightInput =>
+  exact (by space [mulMod] : ComputableInSpaceWithOutput (fun w : WeightInput =>
       mulMod w.params.modulus
         (halfStep^[w.params.bitLen] ⟨⟨⟨w.params.modulus, w.params.key, 0⟩, w.regs.lo⟩,
           ⟨0, 1 % w.params.modulus⟩⟩).acc.prod
@@ -279,7 +279,7 @@ private theorem weight_inSpace_struct :
 
 /-- **The weight**, `weight p ℓ k x y` from `((p, ℓ, k), x, y)`. -/
 theorem weight_inSpace :
-    ComputableInSpace (fun w : (ℕ × ℕ × ℕ) × List ℕ × List ℕ =>
+    ComputableInSpaceWithOutput (fun w : (ℕ × ℕ × ℕ) × List ℕ × List ℕ =>
         weight w.1.1 w.1.2.1 w.1.2.2 w.2.1 w.2.2)
       encWeightIn encNat fun w => 64 * ((encWeightIn w).length + w.1.2.1 + 1) := by
   let e : (ℕ × ℕ × ℕ) × List ℕ × List ℕ → WeightInput :=
@@ -287,7 +287,8 @@ theorem weight_inSpace :
   have henc (w : (ℕ × ℕ × ℕ) × List ℕ × List ℕ) : encWeightIn w = encWeightInput (e w) := by
     simp only [e, encWeightIn, encNat3, encWeightInput_apply, encWeightInputFields, encProd_apply,
       encWeightParams_apply, encWeightParamsFields, encWeightRegs_apply, encWeightRegsFields]
-  have h := ComputableInSpace.of_encIn_eq (encIn' := encWeightIn) e weight_inSpace_struct henc
+  have h :=
+    ComputableInSpaceWithOutput.of_encIn_eq (encIn' := encWeightIn) e weight_inSpace_struct henc
   exact h.mono_le fun w => by rw [← henc w]
 
 end Reader

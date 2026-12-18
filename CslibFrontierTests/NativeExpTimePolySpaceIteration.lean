@@ -25,7 +25,7 @@ namespace CslibFrontierTests.NativeExpTimePolySpaceIteration
 private def countCertificate : NativeCertificate List.length encBits encNat where
   time w := w.length
   space w := w.length
-  computes := ComputableInO.lengthNat
+  computes := ComputableInOWithOutput.lengthNat
 
 private def copyCertificate : NativeCertificate (fun w : List Bool => w) encBits encBits :=
   .ofTimeAndSpace computableInTimeAndSpace_id
@@ -89,7 +89,8 @@ example : List.reverse^[3] [true, false, false] = [false, false, true] := by dec
 example : List.reverse^[2] [true, false] = [true, false] := by decide
 
 -- The same deterministic machine has exponential time and polynomial workspace on runtime words.
-example : ∃ e : ℕ, ComputableInO (fun w : List Bool => List.reverse^[w.length] w) encBits encBits
+example : ∃ e : ℕ,
+    ComputableInOWithOutput (fun w : List Bool => List.reverse^[w.length] w) encBits encBits
     (fun w => 2 ^ w.length * (w.length + 1) ^ e) (fun w => (w.length + 1) ^ e) :=
   iteration_bound.computableInO
 

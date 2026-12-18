@@ -19,16 +19,16 @@ import Mathlib.Tactic.TypeStar
 # Asymptotic composition with explicit intermediate storage
 
 The same realizing machine is normalized within the internal construction proof. Composition
-first accounts for the stored intermediate word explicitly in `ComputableInBigO`. The charged
-`ComputableInO` rule then absorbs that word using its separate output-growth bound.
+first accounts for the stored intermediate word explicitly in `ComputableInO`. The charged
+`ComputableInOWithOutput` rule then absorbs that word using its separate output-growth bound.
 The independent time and space functions are retained.
 Adapted from #869 by worker-claude-tidyspike-c4b0c164.
 
 ## Main results
 
-* `ComputableInBigO.comp`: materializing composition with explicit intermediate storage.
-* `ComputableInO.comp`: absorb intermediate storage using the output-growth bound.
-* `ComputableInO.ite`: pay for the test and the branch actually taken.
+* `ComputableInO.comp`: materializing composition with explicit intermediate storage.
+* `ComputableInOWithOutput.comp`: absorb intermediate storage using the output-growth bound.
+* `ComputableInOWithOutput.ite`: pay for the test and the branch actually taken.
 -/
 
 public section
@@ -41,10 +41,10 @@ variable {α β γ : Type*} {encIn : α ↪ List Bool} {encMid : β ↪ List Boo
 /-- Materializing composition stores the inner encoded output on a work tape. Its length is
 charged explicitly to workspace; no output-growth hypothesis is needed. The copying time is
 already bounded by the inner runtime. This is not the recomputing small-space composition rule. -/
-theorem ComputableInBigO.comp {f : β → γ} {g : α → β} {T₁ S₁ : α → ℕ} {T₂ S₂ : β → ℕ}
-    (hf : ComputableInBigO f encMid encOut T₂ S₂)
-    (hg : ComputableInBigO g encIn encMid T₁ S₁) :
-    ComputableInBigO (f ∘ g) encIn encOut (fun a => T₁ a + T₂ (g a))
+theorem ComputableInO.comp {f : β → γ} {g : α → β} {T₁ S₁ : α → ℕ} {T₂ S₂ : β → ℕ}
+    (hf : ComputableInO f encMid encOut T₂ S₂)
+    (hg : ComputableInO g encIn encMid T₁ S₁) :
+    ComputableInO (f ∘ g) encIn encOut (fun a => T₁ a + T₂ (g a))
       (fun a => S₁ a + S₂ (g a) + (encMid (g a)).length) := by
   obtain ⟨c₁, k₁, Q₁, _, tm₁, h₁⟩ := Internal.NormalForm.bigO hg
   obtain ⟨c₂, k₂, Q₂, _, tm₂, h₂⟩ := Internal.NormalForm.bigO hf
@@ -74,9 +74,9 @@ theorem ComputableInBigO.comp {f : β → γ} {g : α → β} {T₁ S₁ : α �
 
 end Turing.MultiTapeTM
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
-attribute [fun_prop] ComputableInO
+attribute [fun_prop] ComputableInOWithOutput
 
 variable {α β γ : Type*} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool}
   {encOut : γ ↪ List Bool}
@@ -84,24 +84,26 @@ variable {α β γ : Type*} {encIn : α ↪ List Bool} {encMid : β ↪ List Boo
 /-- Composition absorbs the stored intermediate word using the inner output-growth bound,
 retaining time `O(T₁ a + T₂ (g a))` and space `O(S₁ a + S₂ (g a))`. -/
 theorem comp {f : β → γ} {g : α → β} {T₁ S₁ : α → ℕ} {T₂ S₂ : β → ℕ}
-    (hf : ComputableInO f encMid encOut T₂ S₂) (hg : ComputableInO g encIn encMid T₁ S₁) :
-    ComputableInO (f ∘ g) encIn encOut (fun a => T₁ a + T₂ (g a))
+    (hf : ComputableInOWithOutput f encMid encOut T₂ S₂)
+      (hg : ComputableInOWithOutput g encIn encMid T₁ S₁) :
+    ComputableInOWithOutput (f ∘ g) encIn encOut (fun a => T₁ a + T₂ (g a))
       (fun a => S₁ a + S₂ (g a)) := by
   have hspace : (fun a => S₁ a + S₂ (g a) + (encMid (g a)).length) ≼
       (fun a => S₁ a + S₂ (g a)) :=
     BigOLe.add (.refl _)
       ((show (fun a => (encMid (g a)).length) ≼ S₁ from hg.length_le).trans_le
         fun _ => Nat.le_add_right _ _)
-  exact ((hf.computableInBigO.comp hg.computableInBigO).weaken (.refl _) hspace).with_output_bound
+  exact ((hf.computableInO.comp hg.computableInO).weaken (.refl _) hspace).with_output_bound
     ((show (fun a => (encOut (f a)).length) ≼ S₂ from hf.length_le).comp g |>.trans_le
       fun _ => Nat.le_add_left _ _)
 
 /-- **Case distinction** within the bounds of the test plus those of the branch taken, through the
 explicit-bound case-distinction combinator. -/
 theorem ite {encC : Bool ↪ List Bool} {c : α → Bool} {f g : α → β}
-    {Tc Tf Tg Sc Sf Sg : α → ℕ} (hc : ComputableInO c encIn encC Tc Sc)
-    (hf : ComputableInO f encIn encMid Tf Sf) (hg : ComputableInO g encIn encMid Tg Sg) :
-    ComputableInO (fun x => if c x then f x else g x) encIn encMid
+    {Tc Tf Tg Sc Sf Sg : α → ℕ} (hc : ComputableInOWithOutput c encIn encC Tc Sc)
+    (hf : ComputableInOWithOutput f encIn encMid Tf Sf)
+      (hg : ComputableInOWithOutput g encIn encMid Tg Sg) :
+    ComputableInOWithOutput (fun x => if c x then f x else g x) encIn encMid
       (fun x => Tc x + if c x then Tf x else Tg x)
       (fun x => Sc x + if c x then Sf x else Sg x) := by
   obtain ⟨c₀, ⟨k₀, Q₀, _, tm₀, h₀⟩, -⟩ := Internal.NormalForm.inO hc
@@ -135,4 +137,4 @@ theorem ite {encC : Bool ↪ List Bool} {c : α → Bool} {f g : α → β}
     · exact key c₁ 0 _ _ _ (by have := l₁ x; omega) (by omega)
     · exact key c₂ 0 _ _ _ (by have := l₂ x; omega) (by omega)
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

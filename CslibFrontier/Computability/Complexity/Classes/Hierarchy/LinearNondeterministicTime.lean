@@ -32,17 +32,19 @@ transcript `τ` of length `≤ T`, and checks `τ` in `O(|raw| + D · |τ| + (T 
 with **zero `log T` factor** via three linear-time streaming checks:
 
 1. **Control, table, and output check (`checkCtrl`):** a single
-   `ComputableInO.streamFold_pair_final` pass over `τ` verifying initial state, canonical
+   `ComputableInOWithOutput.streamFold_pair_final` pass over `τ` verifying initial state, canonical
    first-match transition lookup `d.table.find?`, binary symbol range `{none, some 0, some 1}`,
    tape-count arity, `OutputSummary` acceptance `[eBit true]`, and halting.
-2. **Input-tape check (`checkInTape`):** `ComputableInO.streamFold` extracts the flat 4-bit stream
+2. **Input-tape check (`checkInTape`):** `ComputableInOWithOutput.streamFold` extracts the flat
+4-bit stream
    of `(expectedRead, inputMove)` operations, stripped of framing by a 2-state transducer and
    verified by a native 1-work-tape machine (`OneWorkTape.Seg`) that copies the input word onto
    cells `1 .. |raw|` and tracks the left sentinel with a 1-bit control flag in `O(|raw| + |τ|)`
    time.
-3. **Work-tape checks (`checkAllWorkTapes`):** `ComputableInO.iterate` loops over
+3. **Work-tape checks (`checkAllWorkTapes`):** `ComputableInOWithOutput.iterate` loops over
    `j = 0 .. d.tapes - 1`, extracting each flat 6-bit stream of `(expectedRead, writeAct, headMove)`
-   ops via `ComputableInO.streamFold` and replaying it directly on a native 1-work-tape machine in
+   ops via `ComputableInOWithOutput.streamFold` and replaying it directly on a native 1-work-tape
+   machine in
    `O(|τ|)` time.
 
 With fourth-root scaling `f m = ⌊(g (m - 1)) ^ (1/4)⌋ + 1` (computed in unary via filtering
@@ -67,7 +69,8 @@ The proof is organized into five cohesive submodules under
 * `TapeReplay`: native 1-work-tape replay checkers (`simWorkTape_inO`, `simInTape_inO`).
 * `Transcript`: transition-index transcript verifier (`validTranscript`) and its soundness and
   completeness with respect to `Universal.simulate`.
-* `TranscriptComplexity`: zero-`log T` `ComputableInO` certificate (`validTranscript_inO`).
+* `TranscriptComplexity`: zero-`log T` `ComputableInOWithOutput` certificate
+  (`validTranscript_inO`).
 * `LazyDiagonal`: fourth-root scaling, diagonal language `linLazyLanguage`, lower bound
   `∉ NTIME encBits id`, and upper bound `∈ NTIME encBits (fun n => n * g n)`.
 

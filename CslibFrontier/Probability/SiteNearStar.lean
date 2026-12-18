@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.SiteCentering
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.ColumnRank
 
 /-!
 # The exterior near-star estimate from two-line prices
@@ -48,11 +49,11 @@ theorem val_columns_le_sum_budget {N b : ℕ} (A : Matrix (Fin b) (Fin N) K)
     rw [hy, Logistic.scaledMeasure_real_Ioi one_pos, div_one] at h
     simpa [F, Real.sigmoid, neg_sub] using h
   have hle (s : ℝ) : R s ≤ ∑ i, Real.sigmoid (θ i - s) := by
-    have h := rankLoss_nonneg V.toDimCalculus (fun i => F i s) (fun i r => A r i)
-    change 0 ≤ ∑ i, V.toDimCalculus.dim (F i s) -
-      V.toDimCalculus.dim (PPExpr.addImg _ (fun i => PPExpr.atom (lower lab s i)) _) at h
+    have h := dim_addImg_zero_le_sum V.toDimCalculus (fun i => F i s) (fun i r => A r i)
+    change V.toDimCalculus.dim (PPExpr.addImg _ (fun i => PPExpr.atom (lower lab s i)) _) ≤
+      ∑ i, V.toDimCalculus.dim (F i s) at h
     have hm : Matrix.of (fun r i => A r i) = A := by ext; rfl
-    simpa only [R, hF, V.dim_addImg_atom, hm, sub_nonneg] using h
+    simpa only [R, hF, V.dim_addImg_atom, hm] using h
   have hR : Antitone R := fun s t hst => V.rank_mono_bias _ _ _
     fun i => ⟨rfl, by simp only [lower]; linarith⟩
   have hlim := V.tendsto_recovery_of_tendsto_rootVal (colSub A) lab (hp.tendsto_rootVal_sub V _ _)
@@ -162,7 +163,7 @@ theorem exists_vandermonde_near_star [Infinite K] [CompleteCAT0Space Z]
   have hlevels : (N : ℝ) ≤ 2 ^ (Nat.log 2 N + 1) := by
     exact_mod_cast (Nat.lt_pow_succ_log_self (by decide : 1 < 2) N).le
   obtain ⟨t, ht, hbound⟩ := V.exists_vandermonde_deficit_le_of_site_prices reflect hNb hb hq
-    (by omega) hlevels y hbar θ hpos href hy hp
+    hlevels y hbar θ hpos href hy hp
   exact ⟨t, ht, sub_nonneg.mpr (V.val_columns_le_sum_budget _ _ θ
     (iSup_colSub_vandMat t ht (by omega)) (fun i => hy (slots i).1) hp),
     hbound.trans (dyadic_deficit_bound hN (by omega) hq hM)⟩

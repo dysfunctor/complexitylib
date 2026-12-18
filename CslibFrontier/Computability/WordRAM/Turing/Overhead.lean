@@ -192,14 +192,14 @@ theorem Program.ComputesInTime.computableInO_of_width
     {p : Program B r} {encode : ℕ → α → List ℕ} {time : α → ℕ → ℕ}
     {allowed : α → ℕ → Prop} {f : α → ℕ}
     (h : p.ComputesInTime encode time allowed f) {width steps Tw Sw Te Se Ts Ss : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
     (hallowed : ∀ a, allowed a (width a))
     (hfits : ∀ a, InputFits (width a) (encode (width a) a))
-    (hencode : Turing.MultiTapeTM.ComputableInO (fun a => encode (width a) a) encIn
+    (hencode : Turing.MultiTapeTM.ComputableInOWithOutput (fun a => encode (width a) a) encIn
       (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
     (htime : ∀ a, time a (width a) ≤ steps a) :
-    Turing.MultiTapeTM.ComputableInO f encIn encNat
+    Turing.MultiTapeTM.ComputableInOWithOutput f encIn encNat
       (fun a => (encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
         (((encode (width a) a).length + steps a + 1) * (width a + 1)) ^ max 3 d)
       (fun a => (encIn a).length + Sw a + Se a + Ss a +
@@ -297,14 +297,14 @@ theorem Program.ComputesInTime.computableInO_of_width_additive
     {p : Program .additive r} {encode : ℕ → α → List ℕ} {time : α → ℕ → ℕ}
     {allowed : α → ℕ → Prop} {f : α → ℕ}
     (h : p.ComputesInTime encode time allowed f) {width steps Tw Sw Te Se Ts Ss : α → ℕ}
-    (hwidth : Turing.MultiTapeTM.ComputableInO width encIn encUnary Tw Sw)
+    (hwidth : Turing.MultiTapeTM.ComputableInOWithOutput width encIn encUnary Tw Sw)
     (hallowed : ∀ a, allowed a (width a))
     (hfits : ∀ a, InputFits (width a) (encode (width a) a))
-    (hencode : Turing.MultiTapeTM.ComputableInO (fun a => encode (width a) a) encIn
+    (hencode : Turing.MultiTapeTM.ComputableInOWithOutput (fun a => encode (width a) a) encIn
       (encList encNat) Te Se)
-    (hsteps : Turing.MultiTapeTM.ComputableInO steps encIn encNat Ts Ss)
+    (hsteps : Turing.MultiTapeTM.ComputableInOWithOutput steps encIn encNat Ts Ss)
     (htime : ∀ a, time a (width a) ≤ steps a) :
-    Turing.MultiTapeTM.ComputableInO f encIn encNat
+    Turing.MultiTapeTM.ComputableInOWithOutput f encIn encNat
       (fun a => (encIn a).length + Tw a + Te a + Ts a + (steps a + 1) *
         (((encode (width a) a).length + steps a + 1) * (width a + 1)) ^ 3)
       (fun a => (encIn a).length + Sw a + Se a + Ss a +

@@ -14,7 +14,6 @@ import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
-import Mathlib.Data.List.OfFn
 
 /-!
 # In-place parent-table accumulation pass (`parentPassProg`)
@@ -149,12 +148,6 @@ private def parentPassBody (p : ParentPassArgs × ℕ) : Memory.Prog Unit := do
 def parentPassProg (args : ParentPassArgs) : Memory.Prog Unit :=
   forRangeProg parentPassBody args args.tblPLen
 
-/-- A represented list outside the modified set survives a `Memory.Modifies` frame. -/
-private theorem holdsIn_of_modifies {base : ℕ} {xs : List ℕ} {S : Set ℕ} {s t : Memory.State}
-    (h : HoldsIn base xs s) (hmod : Memory.Modifies S s t)
-    (hS : ∀ a, base ≤ a → a < base + xs.length → a ∉ S) : HoldsIn base xs t :=
-  ⟨h.1.trans hmod.1, h.2.frame fun a h1 h2 => hmod.2 a (by have := h.1; omega) (hS a h1 h2)⟩
-
 /-- Correctness, outside-table framing, and memory-cost bound for `parentPassProg`. -/
 theorem parentPassProg_spec {w : ℕ} (args : ParentPassArgs)
     {LB LP oldL bestL : List ℕ} {capO capB : ℕ} {s : Memory.State}
@@ -186,9 +179,9 @@ theorem parentPassProg_spec {w : ℕ} (args : ParentPassArgs)
       HoldsIn args.tblPPtr (parentPassPrefix LB LP oldL bestL k) t)
     ⟨rfl, by rwa [parentPassPrefix_zero]⟩
     (fun k hk t ⟨hfr, hcur_st⟩ hmod => by
-      have hLB_st := holdsIn_of_modifies hLB hmod fun _ _ _ => by region_omega
-      have hLP_st := holdsIn_of_modifies hLP hmod fun _ _ _ => by region_omega
-      have hbest_st := holdsIn_of_modifies hbest hmod fun _ _ _ => by region_omega
+      have hLB_st := hLB.of_modifies hmod fun _ _ _ => by region_omega
+      have hLP_st := hLP.of_modifies hmod fun _ _ _ => by region_omega
+      have hbest_st := hbest.of_modifies hmod fun _ _ _ => by region_omega
       obtain ⟨hv_rk, hst_rk, hr_rk, hc_rk⟩ :=
         restrictMaskProg_spec (w := w) ⟨args.bagBPtr, args.bagBLen, args.bagPPtr, args.bagPLen, k⟩
           hLB_st hlenB hLP_st hlenP
@@ -204,8 +197,8 @@ theorem parentPassProg_spec {w : ℕ} (args : ParentPassArgs)
       have holdVal_eq : t.mem (args.tblPPtr + k) = oldL[k] := by
         simpa [parentPassPrefix] using hcur_st.get k hcur_pfx_lt
       have hbestVal_eq : t.mem (args.bestPtr + restrictMask LB LP k) =
-          bestL.getD (restrictMask LB LP k) 0 := by
-        simp [hbest_st.get _ hrk_lt, List.getD_eq_getElem?_getD, hrk_lt]
+          bestL.getD (restrictMask LB LP k) 0 :=
+        hbest_st.getD _ hrk_lt 0
       have hnew_fit : Fits w (t.mem (args.tblPPtr + k) +
           t.mem (args.bestPtr + restrictMask LB LP k)) := by
         rw [holdVal_eq, hbest_st.get _ hrk_lt]

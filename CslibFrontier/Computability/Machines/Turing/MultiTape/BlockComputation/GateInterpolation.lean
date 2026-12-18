@@ -29,7 +29,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Interpolation
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 open Cslib.TreeEval.Ary.Packed
 
 variable {k s : ℕ} {Q : Type}
@@ -94,7 +94,7 @@ variable [Finite Q]
 
 open scoped QueryGate Supplier in
 /-- Actual interpolation parameters initialize their caller state in native linear space. -/
-theorem initial_inSpace : ComputableInSpace (initial (k := k) (Q := Q))
+theorem initial_inSpace : ComputableInSpaceWithOutput (initial (k := k) (Q := Q))
     (QueryGate.encParams encContext) encState
       (fun a => (QueryGate.encParams encContext a).length) := by
   unfold encState QueryGate.encMachineState
@@ -103,7 +103,7 @@ theorem initial_inSpace : ComputableInSpace (initial (k := k) (Q := Q))
 open scoped QueryGate Supplier SupplierChunk in
 /-- Preparing each table request uses native space linear in the actual caller storage. -/
 theorem start_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (start (k := k) e) (QueryGate.encState encContext)
+    ComputableInSpaceWithOutput (start (k := k) e) (QueryGate.encState encContext)
       SupplierChunk.encState (fun a => (QueryGate.encState encContext a).length) := by
   have := SupplierChunk.prepare_inSpace (k := k) e
   space [start]

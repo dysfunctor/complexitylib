@@ -12,7 +12,6 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 import all CslibFrontier.Computability.WordRAM.Trace.StreamTape
 import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriter
-import all CslibFrontier.Computability.WordRAM.Trace.StreamRecord
 import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
 
@@ -63,7 +62,7 @@ private theorem dispatch_core_params (x : Data 19) (r : Reg)
     (core (dispatchData x)).regs r = (core x).regs r := by
   have hb : (core (openData x)).regs r = (core x).regs r := by
     rw [coreOpen]
-    rcases hr with rfl | rfl | rfl | rfl <;> apply beginData_fixed <;> decide
+    rcases hr with rfl | rfl | rfl | rfl <;> apply beginData_reg <;> decide
   have hd : (core (bitData x)).regs r = (core x).regs r := by
     rw [coreBit]
     rcases hr with rfl | rfl | rfl | rfl <;> wram_simp [appendData]
@@ -236,15 +235,6 @@ private theorem tape_profile {n top : ℕ} (k : ℕ) (x : Data 23)
 
 open TapeReg
 
-private theorem tapeData_one (k : ℕ) (x : Data 23) : (tapeData k x).regs TapeReg.one =
-    x.regs TapeReg.one := by
-  induction k generalizing x with
-  | zero => rfl
-  | succ k ih =>
-    rw [tapeData, ih]
-    have h := afterDispatch_reg x (i := TapeReg.one) (by decide)
-    wram_simp [tapeStep, readPairData, h]
-
 private theorem initial_params (n b a t : ℕ) (m : ℕ → ℕ) :
     Params n ((initialTape n b a t m).comap tapeBank) := by
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -264,8 +254,11 @@ private theorem initial_shape (n b a t : ℕ) (m : ℕ → ℕ) (h : headerWidth
 /-- The physical writer reaches the bounded arithmetic regime at every initialized tape
 prefix. A single bound on the output reservation and the separate input span suffice. -/
 theorem initialTape_prefix (w n b a t : ℕ) (m : ℕ → ℕ) (hn : 4096 ≤ n)
-    (hsep : a + 2 * t ≤ b) (hfit : Fits w (b + (t + 2) * (n / 8) + 1))
-    (i : ℕ) (hi : i < t) : TapeBounds w (headerWidth n) (tapeData i (initialTape n b a t m)) := by
+    (hfit : Fits w (b + (t + 2) * (n / 8) + 1))
+    (i : ℕ) (hi : i < t) :
+    let state := tapeData i (initialTape n b a t m)
+    HandlerBounds w ((readPairData state).comap tapeBank) ∧
+      state.regs (tapeBank (bank Reg.width)) ≤ headerWidth n := by
   let x := initialTape n b a t m
   let state := tapeData i x
   let fed := (readPairData state).comap tapeBank
@@ -288,16 +281,7 @@ theorem initialTape_prefix (w n b a t : ℕ) (m : ℕ → ℕ) (hn : 4096 ≤ n)
     have := hsf.limit
     omega
   have hcap : n.sqrt ≤ n / 8 := by omega
-  have hsize : t ≤ (t + 2) * (n / 8) := by
-    have hc : 1 ≤ n / 8 := by omega
-    exact (show t ≤ (t + 2) * 1 by simp).trans (Nat.mul_le_mul_left _ hc)
-  obtain ⟨haddr, hremain, hzero⟩ := tapeData_counters i x
-  have ha : state.regs address = a + 2 * i := haddr
-  have hc : state.regs remaining = t - i := hremain
-  have h1 : state.regs TapeReg.one = 1 := tapeData_one i x
-  have h0 : state.regs TapeReg.zero = 0 := hzero
-  change TapeBounds w (headerWidth n) state
-  refine ⟨by omega, hfit.of_le (by omega), hfit.of_le (by omega), h1, h0, ?_, ?_⟩
+  constructor
   · refine ⟨hsf.cursor, ?_, ?_, ?_, ?_, ?_, hpf.one, hpf.zero, hpf.two, hpf.three⟩
     · change 1 + (core fed).regs Reg.width ≤ (core fed).regs Reg.largest
       rw [hpf.width, hpf.largest]
@@ -313,7 +297,7 @@ theorem initialTape_prefix (w n b a t : ℕ) (m : ℕ → ℕ) (hn : 4096 ≤ n)
       rw [hpf.width]
       have := hsf.header
       exact hfit.of_le (by omega)
-  · exact hpf.width.le
+  · exact hps.width.le
 
 /-- The initialized fixed command writer has a linear native clock, with a single capacity
 bound and no separately supplied prefix invariants. -/
@@ -324,7 +308,9 @@ theorem writeTapeCode_initialized (w n b a t : ℕ) (m : ℕ → ℕ) (dst : Fin
     let output := tapeData t x
     ExecWithin w (writeTapeCode dst) x (output.set dst (tapeVerdict output))
       ((6 * headerWidth n + 23) * t + 6) :=
-  writeTapeCode_exec w (headerWidth n) t _ dst hw rfl rfl
-    (initialTape_prefix w n b a t m hn hsep hfit)
+  writeTapeCode_exec w (headerWidth n) t _ dst hw rfl (fun _ => rfl) rfl
+    (fun _ => hfit.of_le (show a + 2 * t ≤ _ by omega))
+    (fun i hi => (initialTape_prefix w n b a t m hn hfit i hi).1)
+    (fun i hi => (initialTape_prefix w n b a t m hn hfit i hi).2)
 
 end Cslib.WordRAM.RegisterTrace.Jobs.Writer

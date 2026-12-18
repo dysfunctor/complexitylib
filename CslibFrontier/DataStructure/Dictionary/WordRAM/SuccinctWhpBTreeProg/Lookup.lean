@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Pre
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.LocateHit
 import CslibFrontier.Tactic.Realize
 
@@ -87,9 +86,8 @@ theorem btreeLookupLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w 
       rw [hst, hres0]
       exact Memory.RWConfined.pure _
     refine ⟨hrw'.clientState_eq_of_empty (w := 0), ?_, ?_, hrw'⟩
-    · unfold btreeLookupLayoutProg
-      rw [clientResult_bind, hst, hres0, hmap0]
-      rfl
+    · simp only [btreeLookupLayoutProg, clientResult_bind, hst, hres0, hmap0, pure_bind,
+        ↓reduceIte, StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
     · unfold btreeLookupLayoutProg
       rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres0]
       simpa [memoryCost_pure] using hmc
@@ -97,14 +95,12 @@ theorem btreeLookupLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w 
       unfold btreeLookupLayoutProg
       refine Memory.RWConfined.bind_same hrw ?_
       rw [hst, hres1]
-      simp only [pure_bind]
-      rw [ite_eq_right Nat.one_ne_zero]
+      simp only [pure_bind, Nat.one_ne_zero, ↓reduceIte]
       exact Memory.RWConfined.bind_same (rwConfined_laneGetGenProg _ _ _ _)
         (Memory.RWConfined.pure _)
     refine ⟨hrw'.clientState_eq_of_empty (w := 0), ?_, ?_, hrw'⟩
-    · unfold btreeLookupLayoutProg
-      rw [clientResult_bind, hst, hres1, hmap1]
-      simp [laneGetGenProg_eq_pure, StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
+    · simp [btreeLookupLayoutProg, clientResult_bind, hst, hres1, hmap1, laneGetGenProg_eq_pure,
+        StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
     · unfold btreeLookupLayoutProg
       rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hst, hres1]
       simpa [laneGetGenProg_eq_pure, memoryCost_pure] using hmc
@@ -116,36 +112,26 @@ theorem framedTriple_btreeLookupLayout {r : BTreeSliceRef} {B : BTreePoolBounds}
     Memory.FramedTriple w s (btreeLookupLayoutProg (r, q)) 262 ∅
       fun res t => res = (match mf q with | some v => (1, v) | none => (0, 0)) ∧ t = s := by
   obtain ⟨hst, hres, hmc, hrw⟩ := btreeLookupLayoutProg_spec hv hrep hvalid hq
-  refine framedTriple_iff_realization.mpr
-    ⟨Memory.rwConfined_readOnly_validHistory hrw (hv.ownedSet_lt_frontier hfr),
-     hmc, ?_, hres, hst⟩
-  rw [hst]
-  exact Memory.Modifies.refl ∅ s
+  exact Memory.FramedTriple.of_readOnly
+    (Memory.rwConfined_readOnly_validHistory hrw (hv.ownedSet_lt_frontier hfr)) hst hres hmc
 
 theorem realizesBounded_btreeLookupLayout :
     RealizesBounded .exact btreeLookupLayoutProg
       (encode (α := BTreeSliceRef × ℕ)) (encode (α := ℕ × ℕ))
       BTreeLayoutQueryPre (fun _ _ => 0) := by
   unfold btreeLookupLayoutProg
-  realize [realizesBounded_btreeLocateHitLayout, realizesBounded_laneGetGen]
+  realize [realizesBounded_btreeLocateHitLayout, realizesBounded_laneGetGen] cases ⟨r, q⟩
   all_goals
-    rcases d with ⟨r, q⟩
-    dsimp only [BTreeLayoutQueryPre] at h
     obtain ⟨B, sl, mf, hv, hrep, hvalid, hq⟩ := h
     rcases hv.hwEq with rfl
-    have hw := hv.w_pos
     try first
-      | exact Nat.one_lt_two_pow hw.ne'
-      | exact ⟨B, sl, mf, hv, hrep, hvalid, hq⟩
-  · have h2v := hv.h2val
-    have ht := hv.htMin
-    nlinarith
-  · obtain ⟨_, _, _, hres⟩ := btreeLocateHitLayoutProg_spec hv hrep hvalid hq (s := s)
-    rcases hres with ⟨hres0, _⟩ | ⟨leafIdx, rank, hres1, _, hrc, hcnt_le, _⟩
-    · simp_all
-    · simp only [hres1] at *
-      exact ((Nat.mul_le_mul_right _ (hrc.le.trans (by omega : metaCount _ ≤ 2 * r.tMin))).trans_lt
-        hv.h2val).trans Nat.lt_two_pow_self
+      | exact hv.one_lt_pow_w
+      | exact hv.wValLane_lt
+  obtain ⟨_, _, _, hres⟩ := btreeLocateHitLayoutProg_spec hv hrep hvalid hq (s := s)
+  rcases hres with ⟨hres0, _⟩ | ⟨leafIdx, rank, hres1, _, hrc, hcnt_le, _⟩
+  · simp_all
+  · simp only [hres1] at *
+    exact (hv.mul_val_lt (by omega)).trans Nat.lt_two_pow_self
 
 /-- Parameter-free `btreeLookup` (`d = (((cp, base), sIdx), q)`), returning `(1, val)` on hit or
 `(0, 0)` on miss. -/
@@ -177,17 +163,6 @@ theorem btreeLookupGenProg_spec {c U V w n_max base sIdx insCount q : ℕ}
   exact ⟨hst, hres, hmc, fun ⟨_, hf⟩ =>
     Memory.rwConfined_readOnly_validHistory hrw (hr_val.ownedSet_lt_frontier (hend.trans hf))⟩
 
-private theorem BTreeQueryGenPre.toGenAndLayout {w base sIdx q : ℕ} {cp : WhpCoreParams}
-    {s : Memory.State} (h : BTreeQueryGenPre w (((cp, base), sIdx), q) s) :
-    (WhpLargeEnvGen w cp base ∧ sIdx < 3 * wpM cp) ∧
-    BTreeLayoutQueryPre w
-      ((Memory.spec 0).clientResult s (whpBTreeSliceRefProg ((cp, base), sIdx)), q)
-      ((Memory.spec 0).clientState s (whpBTreeSliceRefProg ((cp, base), sIdx))) := by
-  rw [whpBTreeSliceRefProg_eq_pure, StateTransitionSpec.clientState_pure (D := Memory.spec 0),
-    StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
-  obtain ⟨h1, h2, h3⟩ := h.toLayout
-  exact ⟨⟨h1, h2⟩, h3⟩
-
 private theorem realizesBounded_btreeLookupGen :
     RealizesBounded .exact btreeLookupGenProg
       (encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
@@ -196,11 +171,11 @@ private theorem realizesBounded_btreeLookupGen :
       (fun _ _ => 0) := by
   unfold btreeLookupGenProg
   realize [realizesBounded_whpBTreeSliceRef, realizesBounded_btreeLookupLayout]
+    cases ⟨⟨⟨cp, base⟩, sIdx⟩, q⟩
   all_goals
-    rcases d with ⟨⟨⟨cp, base⟩, sIdx⟩, q⟩
-    dsimp only
-    have hl := BTreeQueryGenPre.toGenAndLayout h
-    first | exact hl.1.1 | exact hl.1.2 | exact hl.2
+    obtain ⟨h1, h2, h3⟩ := h.toLayout
+    try rw [clientState_whpBTreeSliceRefProg, clientResult_whpBTreeSliceRefProg]
+    first | exact h1 | exact h2 | exact h3
 
 theorem realizes_btreeLookupGen :
     Realizes .exact btreeLookupGenProg

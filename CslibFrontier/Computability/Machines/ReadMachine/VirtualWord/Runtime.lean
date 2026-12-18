@@ -34,7 +34,7 @@ public section
 
 namespace Turing.VirtualWord.Runtime
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 @[expose] section
 
@@ -183,52 +183,55 @@ theorem output (d : Data) (x : List Bool) :
     decode_encData, Option.getD_some]
 
 /-- Header decoding has native space linear in the actual header, even for noncanonical bits. -/
-theorem decode_inSpace : ComputableInSpace decode encBits encData (fun w => w.length) := by
-  have hu : ComputableInSpace undelimit encBits encBits (fun w => w.length) :=
+theorem decode_inSpace : ComputableInSpaceWithOutput decode encBits encData (fun w => w.length) :=
+    by
+  have hu : ComputableInSpaceWithOutput undelimit encBits encBits (fun w => w.length) :=
     of_inO (.of_linear (.of_undelimit fun _ => rfl))
-  have hd : ComputableInSpace dropDelimited encBits encBits (fun w => w.length) :=
+  have hd : ComputableInSpaceWithOutput dropDelimited encBits encBits (fun w => w.length) :=
     of_inO (.of_linear (.of_dropDelimited fun _ => rfl))
-  have hn : ComputableInSpace ofBits encBits encNat (fun w => w.length) :=
-    of_inO ComputableInO.bitsToNat
+  have hn : ComputableInSpaceWithOutput ofBits encBits encNat (fun w => w.length) :=
+    of_inO ComputableInOWithOutput.bitsToNat
   exact encData_mk_budget (budget_comp_linear hn hu) (budget_comp_linear hu hd)
     (budget_comp_linear hn (budget_comp_linear hd hd))
 
 /-- Decoding the reversed retained header is linear in the encoded runtime state. -/
-theorem header_inSpace : ComputableInSpace (fun s : State => decode s.header.reverse)
+theorem header_inSpace : ComputableInSpaceWithOutput (fun s : State => decode s.header.reverse)
     encState encData (fun s => (encState s).length) := by
-  have : ComputableInSpace decode encBits encData (fun w => (encBits w).length) := decode_inSpace
+  have : ComputableInSpaceWithOutput decode encBits encData (fun w => (encBits w).length) :=
+    decode_inSpace
   space
 
 /-- The runtime address is added to the original-word offset only after initialization. -/
-theorem query_inSpace : ComputableInSpace machine.query encState encNat
+theorem query_inSpace : ComputableInSpaceWithOutput machine.query encState encNat
     (fun s => (encState s).length) := by
   have := header_inSpace
   space [machine]
 
 /-- Halting depends only on the fetched-bit flag. -/
-theorem halted_inSpace : ComputableInSpace machine.halted encState encBool
+theorem halted_inSpace : ComputableInSpaceWithOutput machine.halted encState encBool
     (fun s => (encState s).length) := by
   space [machine]
 
 /-- Header loading and the single original-input read use space linear in compact state. -/
-theorem next_inSpace : ComputableInSpace machine.next
+theorem next_inSpace : ComputableInSpaceWithOutput machine.next
     (encProd encState (encSilentOption encBool)) encState
     (fun p => (encProd encState (encSilentOption encBool) p).length) := by
-  have hcons : ComputableInSpace
+  have hcons : ComputableInSpaceWithOutput
       (fun p : State × Option Bool => p.2.getD false :: p.1.header)
       (encProd encState (encSilentOption encBool)) encBits
       (fun p => (encProd encState (encSilentOption encBool) p).length) :=
-    (by space : ComputableInSpace (fun p : State × Option Bool => [p.2.getD false] ++ p.1.header)
+    (by space :
+      ComputableInSpaceWithOutput (fun p : State × Option Bool => [p.2.getD false] ++ p.1.header)
       (encProd encState (encSilentOption encBool)) encBits _).of_enc_eq fun _ => rfl
   space [machine]
 
 /-- No output is accumulated while scanning. -/
-theorem emit_inSpace : ComputableInSpace machine.emit
+theorem emit_inSpace : ComputableInSpaceWithOutput machine.emit
     (encProd encState (encSilentOption encBool)) encBits
     (fun p => (encProd encState (encSilentOption encBool) p).length) := budget_const []
 
 /-- The final answer uses the existing native selector certificate. -/
-theorem finish_inSpace : ComputableInSpace machine.finish encState encBits
+theorem finish_inSpace : ComputableInSpaceWithOutput machine.finish encState encBits
     (fun s => (encState s).length) := by
   have := header_inSpace
   have := answer_inSpace

@@ -12,7 +12,6 @@ public import Mathlib.InformationTheory.Coding.Kraft
 public import Mathlib.InformationTheory.Coding.KraftMcMillan
 
 import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!

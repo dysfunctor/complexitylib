@@ -200,12 +200,12 @@ private theorem checkSmallBiasShifts_cert_aux :
     testFn (by polytime) (.of_eq fun _ => rfl) (by polytime) htest
     fun _ => rfl
 
-/-- Native `ComputableInO` certificate for `checkSmallBiasShifts`. -/
+/-- Native `ComputableInOWithOutput` certificate for `checkSmallBiasShifts`. -/
 theorem checkSmallBiasShifts_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
       let encQ := encProd (encProd encUnary (encProd encUnary (encProd encNat encNat)))
         (encList encBits)
-      ComputableInO (fun ((ell, d, maxBiasNum, maxBiasDen), shifts) =>
+      ComputableInOWithOutput (fun ((ell, d, maxBiasNum, maxBiasDen), shifts) =>
           checkSmallBiasShifts ell d maxBiasNum maxBiasDen shifts) encQ encBool
         (fun q => let ((ell, _), _) := q; (2 ^ ell + 1) * pT (encQ q).length)
         (fun q => pS (encQ q).length) := by
@@ -334,11 +334,11 @@ private theorem checkLocalCodeDistance_cert_aux :
     testFn (by polytime) (.of_eq fun _ => rfl) (by polytime) htest
     fun _ => rfl
 
-/-- Native `ComputableInO` certificate for `checkLocalCodeDistance`. -/
+/-- Native `ComputableInOWithOutput` certificate for `checkLocalCodeDistance`. -/
 theorem checkLocalCodeDistance_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
       let encQ := encProd encLocalCodeParams (encList encBits)
-      ComputableInO (fun ((c, d, minDist), H0) =>
+      ComputableInOWithOutput (fun ((c, d, minDist), H0) =>
           checkLocalCodeDistance c d minDist H0) encQ encBool
         (fun q => let ((_, d, _), _) := q; (2 ^ d + 1) * pT (encQ q).length)
         (fun q => pS (encQ q).length) := by
@@ -401,11 +401,11 @@ theorem findSmallBiasShifts_cert {α : Type} {encIn : α ↪ List Bool}
       (.of_eq fun _ => rfl) fun _ => Nat.le_add_left 1 _⟩
   exact ⟨_, h.congr fun _ => rfl⟩
 
-/-- Native `ComputableInO` certificate for `findSmallBiasShifts`. -/
+/-- Native `ComputableInOWithOutput` certificate for `findSmallBiasShifts`. -/
 theorem findSmallBiasShifts_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
       let encH := encProd encUnary (encProd encUnary (encProd encNat encNat))
-      ComputableInO
+      ComputableInOWithOutput
         (fun (ell, d, maxBiasNum, maxBiasDen) => findSmallBiasShifts ell d maxBiasNum maxBiasDen)
         encH (encList encBits)
         (fun p => let (ell, d, _, _) := p; (2 ^ (d * ell) + 1) * (2 ^ ell + 1) * pT (encH p).length)
@@ -467,11 +467,11 @@ theorem findLocalCheckMatrix_cert {α : Type} {encIn : α ↪ List Bool}
       (.of_eq fun _ => rfl) fun _ => Nat.le_add_left 1 _⟩
   exact ⟨_, h.congr fun _ => rfl⟩
 
-/-- Native `ComputableInO` certificate for `findLocalCheckMatrix`. -/
+/-- Native `ComputableInOWithOutput` certificate for `findLocalCheckMatrix`. -/
 theorem findLocalCheckMatrix_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
       let encH := encLocalCodeParams
-      ComputableInO (fun (c, d, minDist) => findLocalCheckMatrix c d minDist)
+      ComputableInOWithOutput (fun (c, d, minDist) => findLocalCheckMatrix c d minDist)
         encH (encList encBits)
         (fun p => let (c, d, _) := p; (2 ^ (c * d) + 1) * (2 ^ d + 1) * pT (encH p).length)
         (fun p => pS (encH p).length) := by

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.CrossingNeighborhoods
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import Mathlib.Analysis.Normed.Affine.AddTorsor
+import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Data.Finset.DenselyOrdered
 
 /-!

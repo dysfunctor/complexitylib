@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.BagOps
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Radix
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.WramOmega
 
@@ -70,10 +71,6 @@ private theorem holdsIn_encode {q cur : ℕ} {ct : ConstraintTable q} {s : Memor
   rw [List.length_append, ← Nat.add_assoc] at htbl
   exact ⟨hsl, htl, hscope, htbl⟩
 
-private theorem length_encode {q : ℕ} (ct : ConstraintTable q) :
-    ct.encode.length = 2 + ct.scope.length + ct.table.length := by
-  simp only [ConstraintTable.encode, List.length_append, List.length_cons, List.length_nil]
-
 /-- Specification of a read-only scan over serialized constraint tables: if each step on a table
 `ct` advances the cursor past `ct`, keeps the flag exactly when `P ct` holds, and costs at most
 `c ct`, then the scan returns `1` iff every table satisfies `P`, within cost `(cs.map c).sum`. -/
@@ -112,7 +109,7 @@ private theorem scanConstraints_spec {δ : Type} {w q n ptr : ℕ}
   | nil => exact fun _ _ _ => ⟨validHistory_pure w s _, rfl, by simp [iterate, memoryCost_pure]⟩
   | cons ct rest ih =>
     intro cur ok hcur
-    rw [List.flatMap_cons, HoldsIn.append_iff, length_encode, ← Nat.add_assoc,
+    rw [List.flatMap_cons, HoldsIn.append_iff, ConstraintTable.length_encode, ← Nat.add_assoc,
       ← Nat.add_assoc] at hcur
     obtain ⟨hv, hst, hres, hc⟩ := hstep ct cur ok hcur.1
     obtain ⟨hv', hres', hc'⟩ := ih _ (if P ct then ok else 0) hcur.2
@@ -153,10 +150,10 @@ private theorem scanConstraints_iterationSafe {δ : Type} {w q n ptr : ℕ}
   cases rem with
   | nil => exact absurd hrem (Nat.succ_ne_zero j).symm
   | cons ct rest =>
-    rw [List.flatMap_cons, HoldsIn.append_iff, length_encode, ← Nat.add_assoc,
+    rw [List.flatMap_cons, HoldsIn.append_iff, ConstraintTable.length_encode, ← Nat.add_assoc,
       ← Nat.add_assoc] at hcur
-    rw [List.flatMap_cons, List.length_append, length_encode, ← Nat.add_assoc, ← Nat.add_assoc,
-      ← Nat.add_assoc] at hfit
+    rw [List.flatMap_cons, List.length_append, ConstraintTable.length_encode, ← Nat.add_assoc,
+      ← Nat.add_assoc, ← Nat.add_assoc] at hfit
     obtain ⟨hsafe, hst, hcur', hfd'⟩ :=
       hstep ct st t hfd hcur.1 (hfit.of_le (Nat.le_add_right _ _))
     refine ⟨hsafe, rest, Nat.succ_inj.1 hrem, hfd', ?_, ?_⟩
@@ -197,26 +194,15 @@ private theorem checkLeafStep_spec {w q : ℕ} (hq : 0 < q) {ct : ConstraintTabl
         if !decide (ct.scope = []) || ct.eval (fun _ => 0) then ok else 0⟩ ∧
     memoryCost (checkLeafStep ((), ⟨cur, ok⟩)) s ≤ 3 := by
   obtain ⟨hm_sl, hm_tl, -, htbl_h⟩ := holdsIn_encode hct
-  have htl_pos : 0 < ct.table.length := by
-    rw [ct.table_len]
-    exact Nat.one_le_pow _ _ hq
+  have htl_pos : 0 < ct.table.length := ct.table_len ▸ Nat.one_le_pow _ _ hq
   have hm_t0 : s.mem (cur + 2 + ct.scope.length) = ct.table[0] := htbl_h.get 0 htl_pos
-  have hr_s (x : ℕ) : (Memory.spec 0).clientState s (Memory.read x) = s := rfl
-  have hr_r (x : ℕ) : (Memory.spec 0).clientResult s (Memory.read x) = s.mem x := rfl
-  refine ⟨?_, rfl, ?_, ?_⟩
-  · unfold checkLeafStep
-    dsimp only
-    refine validHistory_read_bind (by have := htbl_h.1; omega) ?_
-    rw [hm_sl]
-    refine validHistory_read_bind (by have := htbl_h.1; omega) ?_
-    rw [hm_tl]
-    exact validHistory_read_bind (by have := htbl_h.1; omega) (validHistory_pure w s _)
-  · unfold checkLeafStep
-    dsimp only
-    rw [StateTransitionSpec.clientResult_bind, hr_s, hr_r, hm_sl,
-      StateTransitionSpec.clientResult_bind, hr_s, hr_r, hm_tl,
-      StateTransitionSpec.clientResult_bind, hr_s, hr_r, hm_t0]
-    change SubScanState.mk _ (if _ then _ else _) = SubScanState.mk _ (if _ then _ else _)
+  have hfr := htbl_h.1
+  have hft : Memory.FramedTriple w s (checkLeafStep ((), ⟨cur, ok⟩)) 3 ∅ fun r t =>
+      r = ⟨cur + 2 + ct.scope.length + ct.table.length,
+        if !decide (ct.scope = []) || ct.eval (fun _ => 0) then ok else 0⟩ ∧ t = s := by
+    unfold checkLeafStep
+    framed_triple [hm_sl, hm_tl, hm_t0]
+    refine ⟨congrArg (SubScanState.mk _) ?_, rfl⟩
     by_cases hnil : ct.scope = []
     · have heval : ct.eval (fun _ => 0) = decide (ct.table[0] = 1) := by
         refine Bool.eq_iff_iff.2 ?_
@@ -225,11 +211,8 @@ private theorem checkLeafStep_spec {w q : ℕ} (hq : 0 < q) {ct : ConstraintTabl
       simp only [hnil, List.length_nil, heval, decide_true, Bool.not_true, Bool.false_or,
         decide_eq_true_eq, ↓reduceIte]
     · simp [hnil]
-  · unfold checkLeafStep
-    dsimp only
-    rw [memoryCost_bind', memoryCost_read, hr_s, hr_r, hm_sl,
-      memoryCost_bind', memoryCost_read, hr_s, hr_r, hm_tl,
-      memoryCost_bind', memoryCost_read, hr_s, hr_r, memoryCost_pure]
+  obtain ⟨hv, hc, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨hv, hst, hres, hc⟩
 
 /-- Memory validity, read-only behavior, and cost bound for `checkLeafConstraintsProg`. -/
 theorem checkLeafConstraintsProg_spec {w q : ℕ} (hq : 0 < q) (args : ℕ × ℕ)
@@ -345,19 +328,14 @@ private theorem checkIntroStep_eval (e : IntroConsEnv) (st : SubScanState) (t : 
     let ok' := if isSub = 1 ∧ hasV = 1 then (if sat = 1 then st.found else 0) else st.found
     (Memory.spec 0).clientState t (checkIntroStep (e, st)) = t ∧
     (Memory.spec 0).clientResult t (checkIntroStep (e, st)) = ⟨tblPtr + tblLen, ok'⟩ := by
-  have hr_st (x : ℕ) : (Memory.spec 0).clientState t (Memory.read x) = t := rfl
-  have hr_res (x : ℕ) : (Memory.spec 0).clientResult t (Memory.read x) = t.mem x := rfl
   unfold checkIntroStep
   dsimp only
-  rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind, hr_st, hr_res,
-    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind, hr_st, hr_res,
+  rw [clientState_bind_read, clientResult_bind_read, clientState_bind_read, clientResult_bind_read,
     StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-    subsetBagProg_state,
+    subsetBagProg_state, StateTransitionSpec.clientState_bind,
+    StateTransitionSpec.clientResult_bind, bagMemProg_state,
     StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-    bagMemProg_state,
-    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind,
-    radixProjProg_state,
-    StateTransitionSpec.clientState_bind, StateTransitionSpec.clientResult_bind, hr_st, hr_res]
+    radixProjProg_state, clientState_bind_read, clientResult_bind_read]
   exact ⟨rfl, rfl⟩
 
 /-- `checkIntroConstraintsProg` is read-only and leaves memory unchanged. -/
@@ -387,66 +365,40 @@ private theorem checkIntroStep_spec {w : ℕ} (e : IntroConsEnv) (hq : 0 < e.q) 
     memoryCost (checkIntroStep (e, ⟨cur, ok⟩)) s ≤
       3 + ct.scope.length * (2 * e.bagLen + 3) := by
   obtain ⟨hm_sl, hm_tl, hscope_h, htbl_h⟩ := holdsIn_encode hct
-  obtain ⟨hv_sub, hst_sub, hr_sub, hc_sub⟩ :=
-    subsetBagProg_spec (w := w) ⟨cur + 2, ct.scope.length, e.bagPtr, e.bagLen⟩
-      hscope_h rfl hLB hLB_len
-  obtain ⟨hv_bm, hst_bm, hr_bm, hc_bm⟩ :=
-    bagMemProg_spec (w := w) ⟨e.v, cur + 2, ct.scope.length⟩ hscope_h rfl
-  obtain ⟨hv_rp, hst_rp, hr_rp, hc_rp⟩ :=
-    radixProjProg_spec (w := w)
-      ⟨e.q, e.bagPtr, e.bagLen, e.m, 0, 0, 0, cur + 2, ct.scope.length⟩
-      hLB hLB_len hscope_h rfl
-  simp only [radixProjAssign, Nat.zero_ne_one, ↓reduceIte] at hr_rp hc_rp
+  have hsub := subsetBagProg_framed (w := w)
+    ⟨cur + 2, ct.scope.length, e.bagPtr, e.bagLen⟩ hscope_h rfl hLB hLB_len
+  have hbm := bagMemProg_framed (w := w) ⟨e.v, cur + 2, ct.scope.length⟩ hscope_h rfl
+  have hrp := radixProjProg_framed (w := w)
+    ⟨e.q, e.bagPtr, e.bagLen, e.m, 0, 0, 0, cur + 2, ct.scope.length⟩
+    hLB hLB_len hscope_h rfl
+  simp only [radixProjAssign_noUpd] at hrp
   set idx := toRadix e.q ct.scope (ofRadix e.q LB e.m) with hidx
-  have hidx_lt : idx < ct.table.length := by
-    rw [ct.table_len]
-    exact toRadix_lt hq _ _
-  have hm_sat : s.mem (cur + 2 + ct.scope.length + idx) = ct.table[idx] :=
-    htbl_h.get idx hidx_lt
-  obtain ⟨hst_step, hres_step⟩ := checkIntroStep_eval e ⟨cur, ok⟩ s
-  have hr_s (x : ℕ) : (Memory.spec 0).clientState s (Memory.read x) = s := rfl
-  have hr_r (x : ℕ) : (Memory.spec 0).clientResult s (Memory.read x) = s.mem x := rfl
-  refine ⟨?_, hst_step, ?_, ?_⟩
-  · unfold checkIntroStep
-    dsimp only
-    refine validHistory_read_bind (by have := htbl_h.1; omega) ?_
-    rw [hm_sl]
-    refine validHistory_read_bind (by have := htbl_h.1; omega) ?_
-    rw [hm_tl]
-    refine validHistory_bind_step hv_sub ?_
-    rw [hst_sub, hr_sub]
-    refine validHistory_bind_step hv_bm ?_
-    rw [hst_bm, hr_bm]
-    refine validHistory_bind_step hv_rp ?_
-    rw [hst_rp, hr_rp]
-    exact validHistory_read_bind (by have := htbl_h.1; omega) (validHistory_pure w s _)
-  · rw [hres_step]
-    dsimp only
-    rw [hm_sl, hm_tl, hr_sub, hr_bm, hr_rp, hm_sat]
+  have hidx_lt : idx < ct.table.length := ct.table_len ▸ toRadix_lt hq _ _
+  have hm_sat : s.mem (cur + 2 + ct.scope.length + idx) = ct.table[idx] := htbl_h.get idx hidx_lt
+  have hfr := htbl_h.1
+  have hring :
+      ct.scope.length * (e.bagLen + 1) + ct.scope.length + ct.scope.length * (e.bagLen + 1) =
+        ct.scope.length * (2 * e.bagLen + 3) := by
+    simp only [Nat.mul_add, Nat.mul_one, Nat.two_mul]
+    omega
+  have hft : Memory.FramedTriple w s (checkIntroStep (e, ⟨cur, ok⟩))
+      (3 + ct.scope.length * (2 * e.bagLen + 3)) ∅ fun r t =>
+        r = ⟨cur + 2 + ct.scope.length + ct.table.length,
+          if !(decide (ct.scope.toFinset ⊆ LB.toFinset) && decide (e.v ∈ ct.scope)) ||
+              ct.eval (ofRadix e.q LB e.m)
+            then ok else 0⟩ ∧ t = s := by
+    unfold checkIntroStep
+    framed_triple [hm_sl, hm_tl, hm_sat]
+    refine ⟨congrArg (SubScanState.mk _) ?_, rfl⟩
     have heval_eq : ct.eval (ofRadix e.q LB e.m) = decide (ct.table[idx] = 1) := by
       refine Bool.eq_iff_iff.2 ?_
       simp [ConstraintTable.eval, ← hidx, List.getD_eq_getElem?_getD,
         List.getElem?_eq_getElem hidx_lt]
     rw [heval_eq, ← memBag_eq_decide]
-    change SubScanState.mk _ (if _ then _ else _) = SubScanState.mk _ (if _ then _ else _)
     cases decide (ct.scope.toFinset ⊆ LB.toFinset) <;> cases memBag e.v ct.scope <;>
       by_cases ht1 : ct.table[idx] = 1 <;> simp [ht1]
-  · dsimp only at hc_sub hc_bm hc_rp
-    unfold checkIntroStep
-    dsimp only
-    rw [memoryCost_bind', memoryCost_read, hr_s, hr_r, hm_sl,
-      memoryCost_bind', memoryCost_read, hr_s, hr_r, hm_tl,
-      memoryCost_bind', hst_sub, hr_sub,
-      memoryCost_bind', hst_bm, hr_bm,
-      memoryCost_bind', hst_rp, hr_rp,
-      memoryCost_bind', memoryCost_read, hr_s, hr_r, memoryCost_pure]
-    have hring :
-        ct.scope.length * (e.bagLen + 1) + ct.scope.length +
-          ct.scope.length * (e.bagLen + 1) =
-        ct.scope.length * (2 * e.bagLen + 3) := by
-      simp only [Nat.mul_add, Nat.mul_one, Nat.two_mul]
-      omega
-    omega
+  obtain ⟨hv, hc, -, hres, hst⟩ := framedTriple_iff_realization.mp hft
+  exact ⟨hv, hst, hres, hc⟩
 
 /-- Memory validity, functional correctness, and cost bound for `checkIntroConstraintsProg`. -/
 theorem checkIntroConstraintsProg_spec {w : ℕ} (args : IntroConsArgs) (hq : 0 < args.q)

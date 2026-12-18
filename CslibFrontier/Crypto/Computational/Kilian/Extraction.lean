@@ -434,7 +434,6 @@ private enc_structure encKilianStage1 (enc : α ↪ List Bool) : KilianStage1 α
   cm : (encKilianCommitment enc),
   coin : encBits
 
-attribute [local irreducible] IsPPTOn in
 private theorem isPPTOn_kilianPlantedRun {V : PCPVerifier α} {enc : α ↪ List Bool}
     {P : KilianProver α}
     (hV : V.PolyTime enc)
@@ -448,7 +447,6 @@ private theorem isPPTOn_kilianPlantedRun {V : PCPVerifier α} {enc : α ↪ List
     computableInPolyTime_listSet (by realize_ppt) (by realize_ppt) (by realize_ppt)
   realize_ppt [kilianPlantedRun]
 
-attribute [local irreducible] IsPPTOn in
 private theorem isPPTOn_kilianCollectRuns {V : PCPVerifier α} {enc : α ↪ List Bool} {c : ℕ}
     {P : KilianProver α} {T : ℕ → ℕ}
     (hV : V.PolyTime enc)

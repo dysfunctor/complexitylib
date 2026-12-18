@@ -480,10 +480,10 @@ private theorem comparisonRequest_polyTime :
     token.getLeft?.map fun term => ⟨term, true⟩
   have hstrict : ComputableInPolyTime readStrict strictTail
       (encSilentOption encFormulaComparisonRequest) :=
-    (ComputableInO.getLeft?_deg encBits connectives).computableInPolyTime
+    (ComputableInOWithOutput.getLeft?_deg encBits connectives).computableInPolyTime
       |>.optionMapWithInput (f := fun _ term => FormulaComparisonRequest.mk term true)
         (hlt.comp (snd strictTail encBits))
-  have hright := (ComputableInO.getRight?_deg encBits strictTail).computableInPolyTime
+  have hright := (ComputableInOWithOutput.getRight?_deg encBits strictTail).computableInPolyTime
     |>.optionElimWithInput (body := fun _ payload => readStrict payload) (const none)
       (hstrict.comp (snd comparisonTail strictTail))
   let readComparison (token : List Bool ⊕ List Bool ⊕ Unit ⊕ Unit ⊕ Unit) :
@@ -491,11 +491,11 @@ private theorem comparisonRequest_polyTime :
     token.getLeft?.elim (token.getRight?.elim none readStrict) (fun term => some ⟨term, false⟩)
   have hcompare : ComputableInPolyTime readComparison comparisonTail
       (encSilentOption encFormulaComparisonRequest) :=
-    (ComputableInO.getLeft?_deg encBits strictTail).computableInPolyTime
+    (ComputableInOWithOutput.getLeft?_deg encBits strictTail).computableInPolyTime
       |>.optionElimWithInput
         (body := fun _ term => some (FormulaComparisonRequest.mk term false)) hright
         ((optionSome encFormulaComparisonRequest).comp (heq.comp (snd comparisonTail encBits)))
-  have h := (ComputableInO.getRight?_deg encUnit comparisonTail).computableInPolyTime
+  have h := (ComputableInOWithOutput.getRight?_deg encUnit comparisonTail).computableInPolyTime
     |>.optionElimWithInput (body := fun _ payload => readComparison payload) (const none)
       (hcompare.comp (snd encFormulaToken comparisonTail))
   apply h.of_enc_eq

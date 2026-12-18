@@ -43,6 +43,8 @@ batching (`queryNetAll`), and closed-evaluation wiring lemmas for composed UC pr
 * `Cslib.Crypto.Protocols.UC.closeEval_toProtocol_inl`,
   `Cslib.Crypto.Protocols.UC.closeEval_toProtocol_inr`: closed single-step evaluation of
   `IdealFunctionality.toProtocol` on party inputs and backdoor queries.
+* `Cslib.Crypto.Protocols.UC.runFrom_liftParty_bind_of_pure`: evaluates a pure `liftParty` bind
+  continuation via `Machine.runFrom_bind`.
 * `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_queryParty`,
   `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_toProtocol_queryParty_pure`: an honest party
   query `queryParty i x` (`i ∉ C`) against `corruptRouter C P` evaluates `P`'s party handler
@@ -230,6 +232,17 @@ theorem closeEval_toProtocol_inr (F : IdealFunctionality n In Out NetQ NetR) (κ
     Machine.closeEval (((F.toProtocol κ C).handle (.inr q)).run s) =
       ((F.onBackdoor q).run s).eval :=
   Machine.closeEval_sample ((F.onBackdoor q).run s)
+
+/-- Library infrastructure (no cited result): if a party-port program prefix `p` evaluates
+purely to `(a, s')` against a protocol-interface machine `R`, then `liftParty (p >>= k)`
+continues from `s'` with `k a`. -/
+theorem runFrom_liftParty_bind_of_pure {n : ℕ} {In Out NetQ NetR α β : Type}
+    (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    {p : ProbOracleComp (partySpec n In Out) α}
+    (k : α → ProbOracleComp (partySpec n In Out) β) {s s' : R.State} {a : α}
+    (hp : R.runFrom (liftParty p) s = pure (a, s')) :
+    R.runFrom (liftParty (p >>= k)) s = R.runFrom (liftParty (k a)) s' := by
+  rw [liftParty_bind, Machine.runFrom_bind, hp, pure_bind]
 
 /-- Running an honest party query `queryParty i x` (`i ∉ C`) against `corruptRouter C P`
 evaluates `P`'s party-port handler on `(.inl (i, x))`. -/

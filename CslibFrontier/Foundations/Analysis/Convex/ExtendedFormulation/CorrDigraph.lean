@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Stab
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.TourSplit
 public import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Tactic.FinIndex
-import Mathlib.Tactic.FinCases
 
 /-!
 # Directed Hamiltonian gadget for the correlation polytope

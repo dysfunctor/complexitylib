@@ -90,7 +90,7 @@ structure Rows {K : Type} {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r
   motif : ∀ i, mem (a.desc + i.val * 4 + 2) =
     (arcNumber n _ _ (step.motifArc (step.motifAt i))).val
   supply : ∀ i (col : Fin 8), mem (a.desc + a.motifs * 4 + i.val * 8 + col.val) =
-    width (step.motifAt i) (NativeAdmission.supplyOrder col)
+    width (step.motifAt i) (supplyOrder col)
   demand : NativeGraphAdmission.DemandImage
     (fun i : Fin (bundleCount n j r * (3 * quarter (2 ^ j))) =>
       (relativeBundleOrder step.geometry).demandAt (step.inputNetwork network).width

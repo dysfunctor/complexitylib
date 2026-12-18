@@ -54,8 +54,8 @@ theorem relativeArcNumber_word {n j r : ℕ} (lane : BitString r)
     (a : Fin n × Fin (2 ^ j)) (mask slot tag rest) :
     (relativeArcNumber n j r lane (a, mask, slot, tag, rest)).val =
       relativeWord j r (finProdFinEquiv a) (BitString.equivFin _ mask) slot
-        (tagNumbers _ tag) (BitString.equivFin _ rest) (BitString.equivFin _ lane) := by
-  let sh := (tagVector (tagBits (2 ^ j))).symm tag
+        (BitString.zmodEquivFin _ tag) (BitString.equivFin _ rest) (BitString.equivFin _ lane) := by
+  let sh := (BitString.toZModSpace (Fin (tagBits (2 ^ j)))).symm tag
   change (BitString.equivFin _ (Fin.append mask (Fin.append ((BitString.equivFin j).symm slot)
       (Fin.append sh (rest + lane))))).val + 2 ^ shrinkBits j r * (finProdFinEquiv a).val = _
   simp only [appendValue, Equiv.apply_symm_apply, BitString.val_equivFin_add]

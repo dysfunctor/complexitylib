@@ -76,8 +76,9 @@ warrant-based proxy signature scheme (`Cslib.Crypto.Protocols.ProxySignature`).
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.proxyVerifyWord_honest`,
   `eval_proxyVerifyROM_honest_eq_one`: honest completeness of word delegation and proxy signing.
-* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.exists_closeTo_wordProxyWarrantEufCmaGame`:
-  reduction of native forgers to call-bounded typed-game forgers with sampling slack.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.exists_closeTo_wordProxyWarrantEufCmaGame`,
+  `closeTo_wordProxyWarrantEufCmaGame_of_savedWordReplay`: reduction of native forgers to
+  call-bounded typed-game forgers with sampling slack.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.succProbability_originalSignerCancellation_eq_one`,
   `not_proxyProtected_kpw97`: KPW97 fails proxy protection against dishonest original signers.
 
@@ -923,6 +924,48 @@ private theorem closeTo_eufCmaGame_proxyWarrantNativeROMScheme (d : F.Desc) (n m
             return verified.1 &&
               !(forged.2.2.contains (decodeWordProxySig.decode forged.1.2).warrant)
 
+/-- Concrete fixed-parameter statistical transport from `wordProxyWarrantEufCmaGame` to
+`typedProxyWarrantEufCmaGame` for any native word forger realized by `savedRawWordReplay` on
+generated keys. -/
+theorem closeTo_wordProxyWarrantEufCmaGame_of_savedWordReplay (d : F.Desc) (n m : ℕ)
+    {k : ℕ} {Control : Type} (machine : _root_.Turing.MultiTapePTM k Bool Control Bool)
+    (c e keyC keyD : ℕ) (adv : List Bool → FunctionOracleComp Bool (List Bool × List Bool))
+    (hrun : ∀ keys ∈ (ProbComp.eval (F.proxyWarrantNativeKeyGen n d)).support,
+      ∀ (Store : Type) (h : Bool × List Bool → StateT Store PMF (List Bool)) (s : Store),
+        ProbOracleComp.runWith h ((encProd encBits encBits) <$> adv keys.1) s =
+          (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
+            ProbOracleComp.runWith h
+              (savedRawWordReplay machine (fun op word => ProbOracleComp.query (op, word))
+                c e keyC keyD (n, keys.1, coins)) s) :
+    CloseTo
+      (wordProxyWarrantEufCmaGame (encBitString m) (F.proxyWarrantNativeROMScheme n d m) adv)
+      (typedProxyWarrantEufCmaGame (F.proxyWarrantWordROMScheme d m)
+        (F.proxyWarrantDecodedForger d (savedCoinForger machine (encBitString m) c e keyC keyD n)))
+      ((savedCoinBudget c e keyC keyD n + 2 : ℕ) * (1 / 2 ^ n : ℝ≥0)) := by
+  let A := savedCoinForger machine (encBitString m) c e keyC keyD n
+  have hworld :
+      wordProxyWarrantEufCmaGame (encBitString m) (F.proxyWarrantNativeROMScheme n d m) adv =
+        typedProxyWarrantEufCmaGame (F.proxyWarrantNativeROMScheme n d m) A := by
+    rw [typedProxyWarrantEufCmaGame_eq_worldGame]
+    unfold wordProxyWarrantEufCmaGame worldGame proxyWarrantNativeROMScheme
+      proxyWarrantEncodedROMScheme
+    refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
+    refine eval_worldRealize_eq_bind _ keys.1 keys.2 _ _ _ (fun Store handler s => ?_) _
+    have heq := congrArg (PMF.map (Prod.map (Decoder.bits.pair Decoder.bits).decode id))
+      (hrun keys hkeys Store
+        (fun req => interpret handler (wordQuery (encBitString m) req.1 req.2)) s)
+    simp only [PMF.map_bind, ← ProbOracleComp.runWith_map, Functor.map_map,
+      (Decoder.bits.pair Decoder.bits).decode_enc, id_map'] at heq
+    rw [run_interpret_routeWordProgram, heq]
+    refine PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
+    dsimp only [A, savedCoinForger, savedWordReplay]
+    rw [savedRawWordReplay_eq_interpret machine (wordQuery (encBitString m))]
+    simp only [ProbOracleComp.runWith_eq_run_interpret, liftOracleForger, interpret_map,
+      interpret_sumHandler_savedRawWordReplay, interpret_interpret, ProbOracleComp.interpret_query]
+  rw [hworld]
+  exact F.closeTo_eufCmaGame_proxyWarrantNativeROMScheme d n m A
+    (callBounded_savedCoinForger machine _ c e keyC keyD n)
+
 /-- Convert any native oracle-PPT forger into a call-bounded typed-game forger with uniform
 polynomial query budget and `(budget + 2) / 2 ^ n` statistical closeness. -/
 theorem exists_closeTo_wordProxyWarrantEufCmaGame
@@ -950,29 +993,17 @@ theorem exists_closeTo_wordProxyWarrantEufCmaGame
     (show PolynomiallyBounded fun n =>
         genC * ((encProd encUnary F.encDesc (n, description n)).length + 1) ^ genD by
       simp only [length_encProd, encUnary_apply, List.length_replicate]; fun_prop)
-  obtain ⟨k, Control, hfinite, machine, c, e, hefficient, hrun⟩ :=
-    exists_savedCoinForger (gen := fun n => F.proxyWarrantNativeKeyGen n (description n))
-      (keyC := keyC) (keyD := keyD)
-      (fun n keys hkeys => (length_le_encProd_left encBits encBits keys).trans
-        ((hgenLength (n, description n) keys hkeys).trans (hinputBound n)))
-      hprogram
-  refine ⟨k, Control, hfinite, machine, c, e, keyC, keyD, hefficient, fun n => ?_⟩
-  let A := savedCoinForger machine (encBitString (width n)) c e keyC keyD n
+  obtain ⟨k, Control, hfinite, machine, c, e, _, _, hrun⟩ :=
+    hprogram.exists_savedCoins_of_length_le keyC keyD
+  refine ⟨k, Control, hfinite, machine, c, e, keyC, keyD,
+    isOraclePPTOn_savedWordReplay machine c e keyC keyD, fun n => ?_⟩
   refine ⟨callBounded_savedCoinForger machine (encBitString (width n)) c e keyC keyD n, ?_⟩
-  have hworld :
-      wordProxyWarrantEufCmaGame (encBitString (width n))
-          (F.proxyWarrantNativeROMScheme n (description n) (width n)) (program n) =
-        typedProxyWarrantEufCmaGame (F.proxyWarrantNativeROMScheme n (description n) (width n))
-          A := by
-    rw [typedProxyWarrantEufCmaGame_eq_worldGame]
-    unfold wordProxyWarrantEufCmaGame worldGame proxyWarrantNativeROMScheme
-      proxyWarrantEncodedROMScheme
-    refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-    exact eval_worldRealize_eq_bind _ keys.1 keys.2 _ _ _
-      (hrun n keys hkeys (BitString (width n)) (encBitString (width n))) _
-  rw [hworld]
-  exact F.closeTo_eufCmaGame_proxyWarrantNativeROMScheme (description n) n (width n) A
-    (callBounded_savedCoinForger machine _ c e keyC keyD n)
+  refine F.closeTo_wordProxyWarrantEufCmaGame_of_savedWordReplay (description n) n (width n)
+    machine c e keyC keyD (program n) fun keys hkeys Store h s => ?_
+  have hkeylen : keys.1.length ≤ keyC * (n + 1) ^ keyD :=
+    (length_le_encProd_left encBits encBits keys).trans
+      ((hgenLength (n, description n) keys hkeys).trans (hinputBound n))
+  simpa only [savedRawWordReplay, ite_eq_left hkeylen] using hrun n keys.1 hkeylen Store h s
 
 /-! ### Rogue-original-signer attack refuting KPW97 proxy protection -/
 

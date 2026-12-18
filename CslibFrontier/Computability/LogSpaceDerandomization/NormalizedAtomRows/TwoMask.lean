@@ -23,9 +23,11 @@ compression and norm proof patterns are adapted from Samuel Schlesinger.
 -/
 
 public section
-open Matrix.FourthRootHierarchyParams Matrix.HierarchyParams.H4RankEnvironment
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Cslib.RowCompression
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -78,16 +80,18 @@ theorem actual_two_mask_clipped_split
     simpa only [twoSignalTarget, Fin.isValue, ↓reduceIte, one_ne_zero, hy, hz σ x y hy,
       sub_self, abs_zero, min_eq_right (by norm_num : (0 : ℝ) ≤ 1), mul_zero, add_zero] using hh
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
 
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Cslib.RowCompression
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
 open scoped BigOperators
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
 
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Cslib.RowCompression
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -152,9 +156,10 @@ theorem actual_two_mask_row_max
     abs_of_nonneg (div_nonneg (abs_nonneg (_ : ℝ)) hd1), abs_abs] using
     actual_two_mask_clipped_split s t Ls La Lt D sourceSuffix suffix k G q hG ζ F hz σ x y
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Cslib.RowCompression
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -192,9 +197,11 @@ the second is absolute and usage-only. No rarity factor is applied to either. -/
       twoMaskMean s t Ls La Lt D sourceSuffix suffix (actualPrefix Δ raw i) x y ν| /
       (if ν = 0 then 1 + G x y / rate k else 1))
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompression
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 open Classical in
@@ -223,9 +230,11 @@ theorem integrated_two_mask_noise
     (mul_nonneg (hε 1) (by norm_num : (0 : ℝ) ≤ 7 / 9)) (hh 0) (hh 1)
   convert hsum using 1; ring
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompression
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 open Classical in
@@ -314,4 +323,4 @@ theorem integrated_two_mask_envelope_capacity
       hzbudget)
 
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

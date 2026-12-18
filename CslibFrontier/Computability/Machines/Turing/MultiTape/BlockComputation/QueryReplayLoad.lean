@@ -25,7 +25,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Load
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k : ℕ} {Q : Type}
 
@@ -85,10 +85,10 @@ enc_structure encArgs : Args k Q where
 
 /-- All initialization is charged to actual encoded arguments. The certificate is uniform in
 input length, block width and both binary parts of the signed origin. -/
-theorem load_inSpace : ComputableInSpace (load (k := k) (Q := Q)) encArgs encConfig
+theorem load_inSpace : ComputableInSpaceWithOutput (load (k := k) (Q := Q)) encArgs encConfig
     (fun a => (encArgs a).length) := by
   classical
-  have hheads : ComputableInSpace
+  have hheads : ComputableInSpaceWithOutput
       (fun a : Args k Q => fun h : Fin k =>
         let (_, residues, _, _) := a.raw
         a.width + residues (some h) % a.width)

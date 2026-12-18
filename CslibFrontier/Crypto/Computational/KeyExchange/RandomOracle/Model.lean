@@ -140,7 +140,7 @@ abbrev partyStep (P : ROMKeyAgreement Query Digest Msg Key) (party : Bool) :
       ProbOracleComp (ROSpec Query Digest) (Msg × P.partyState b))
     party P.aliceStep P.bobStep
 
-private theorem partyStep_bounded (P : ROMKeyAgreement Query Digest Msg Key)
+theorem partyStep_bounded (P : ROMKeyAgreement Query Digest Msg Key)
     (party : Bool) (r : Fin P.rounds) (s : P.partyState party) (pref : List Msg)
     (hsp : P.speaker r = party) :
     (P.partyStep party r s pref).IsQueryBounded (P.stepBound r) := by
@@ -872,7 +872,9 @@ private theorem eve_fiber_decomp (P : ROMKeyAgreement Query Digest Msg Key)
     exact Finset.sum_eq_zero fun H _ => by
       simp [show eveCache H T ≠ E from fun h => hv ((heve H T E).mp h).1]
 
-private theorem eve_fiber_recovery_le (P : ROMKeyAgreement Query Digest Msg Key)
+/-- Per-fiber key-recovery inequality on `(T, E)`: Alice-Bob agreement on `(T, E)` is bounded by
+Eve's posterior recovery plus the real and independent intersection probabilities. -/
+theorem eve_fiber_recovery_le (P : ROMKeyAgreement Query Digest Msg Key)
     [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest]
     [DecidableEq Msg] [Fintype P.StateA] [DecidableEq P.StateA] [Fintype P.StateB] [DecidableEq Key]
     (T : Fin P.rounds → Msg) (E : ROCache Query Digest) :
@@ -910,6 +912,27 @@ private theorem eve_fiber_recovery_le (P : ROMKeyAgreement Query Digest Msg Key)
     simp [alicePosteriorKeyProb, indepIntersectionCondProb, show (∑ a', w a') =
       aliceIndepTotal P E T from rfl, ha0, w, p, ← Finset.sum_mul, mul_comm]
 
+/-- Rewrites `P.agreementProb` as a full-space sum over `fullPrefixLaw P P.rounds le_rfl`. -/
+theorem agreementProb_eq_fullPrefixLaw_sum (P : ROMKeyAgreement Query Digest Msg Key)
+    [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    [Fintype Msg] [Fintype P.StateA] [Fintype P.StateB] [DecidableEq Key] :
+    let μ := fullPrefixLaw P P.rounds le_rfl
+    P.agreementProb = ∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
+      PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
+      let (H, T, vA, vB) := x
+      (μ (H, T, vA, vB)).toReal *
+        if P.aliceKey vA.lastState (List.ofFn T) = P.bobKey vB.lastState (List.ofFn T)
+        then 1 else 0 := by
+  classical
+  intro μ
+  have hmap : μ.map Prod.snd = jointFullLaw P := by
+    simp only [μ, fullPrefixLaw, jointFullLaw, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    exact congr_arg _ (funext fun H => PMF.map_id _)
+  rw [agreementProb, ← hmap, PMF.toOuterMeasure_map_apply,
+    Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
+  exact Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ => by
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq]; split_ifs <;> simp
+
 /-- **Key-Recovery Inequality** (intermediate step toward issue #13735;
 [ImpagliazzoRudich1989], [BarakMahmoody2009]): for any eavesdropper producing a deterministic cache
 `eveCache H T` determined by `(T, H)` via `eveCache H T = E ↔ eveValid T E ∧ roAgreesCache H E`,
@@ -940,19 +963,8 @@ theorem eve_key_recovery_ge (P : ROMKeyAgreement Query Digest Msg Key)
     prEve ≥ P.agreementProb - prIntReal - prIntIndep := by
   classical
   intro μ prEve prIntReal prIntIndep
-  have hagr : P.agreementProb = ∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
-      PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
-      let (H, T, vA, vB) := x
-      (μ (H, T, vA, vB)).toReal *
-        if P.aliceKey vA.lastState (List.ofFn T) = P.bobKey vB.lastState (List.ofFn T)
-        then 1 else 0 := by
-    have hmap : μ.map Prod.snd = jointFullLaw P := by
-      simp only [μ, fullPrefixLaw, jointFullLaw, PMF.map_bind, PMF.map_comp, Function.comp_def]
-      exact congr_arg _ (funext fun H => PMF.map_id _)
-    rw [agreementProb, ← hmap, PMF.toOuterMeasure_map_apply,
-      Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
-    exact Finset.sum_congr rfl fun ⟨_, _, _, _⟩ _ => by
-      simp only [Set.mem_preimage, Set.mem_ofPred_eq]; split_ifs <;> simp
+  have hagr := agreementProb_eq_fullPrefixLaw_sum P
+  dsimp only [μ] at hagr
   have htotal : P.agreementProb ≤ prEve + prIntReal + prIntIndep := by
     rw [hagr]
     dsimp only [prEve, prIntReal, prIntIndep]

@@ -27,25 +27,27 @@ large binary counts never cause a list of that length to be allocated.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.listReverse`: reverse a framed list.
-* `Turing.MultiTapeTM.ComputableInSpace.listDrop`, `.listTake`: slice with a binary counter.
-* `Turing.MultiTapeTM.ComputableInSpace.bitsDrop`, `.bitsGetD`, `.bitsReverse`: the same for a
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.listReverse`: reverse a framed list.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.listDrop`, `.listTake`: slice with a binary
+  counter.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.bitsDrop`, `.bitsGetD`, `.bitsReverse`: the same
+  for a
   plain bit word, and reading one of its bits.
-* `Turing.MultiTapeTM.ComputableInSpace.natShiftRight`: right shift by a binary offset.
-* `Turing.MultiTapeTM.ComputableInSpace.budget_natModTwoPow`: keep a binary-counted number
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.natShiftRight`: right shift by a binary offset.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_natModTwoPow`: keep a binary-counted number
   of low bits.
-* `Turing.MultiTapeTM.ComputableInSpace.budget_listDrop`, `.budget_listTake`,
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_listDrop`, `.budget_listTake`,
   `.budget_bitsLength`, `.budget_bitsGetD`, `.budget_bitsReverse`: `@[fun_prop]` rules for framed
   list slicing and plain bit-word length, indexing and reversal within a fixed budget.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Reverse a framed list in native space linear in its actual encoded storage. -/
 theorem listReverse {α : Type} (enc : α ↪ List Bool) :
-    ComputableInSpace List.reverse (encList enc) (encList enc)
+    ComputableInSpaceWithOutput List.reverse (encList enc) (encList enc)
       (fun l => (encList enc l).length) := by
   have hstate (l : List α) (i : ℕ) (_hi : i ≤ l.length) :
       (encList enc ((l.take i).foldl (fun acc a => a :: acc) [])).length ≤
@@ -59,7 +61,7 @@ theorem listReverse {α : Type} (enc : α ↪ List Bool) :
     have ha := length_le_encList_of_mem enc (List.getElem_mem hi)
     have hs := hstate l i hi.le
     enc_len
-  have hfold := ComputableInSpace.foldl (encL := encList enc)
+  have hfold := ComputableInSpaceWithOutput.foldl (encL := encList enc)
     (of_inO ComputableInDegree.id'.inO_one)
     (budget_const (Bs := fun l => (encList enc l).length) ([] : List α))
     (budget_cons (snd (encList enc) enc) (fst (encList enc) enc)) hspace hstate
@@ -68,10 +70,10 @@ theorem listReverse {α : Type} (enc : α ↪ List Bool) :
 
 /-- Drop a binary-counted prefix without allocating storage according to its numeric length. -/
 theorem listDrop {α : Type} (enc : α ↪ List Bool) :
-    ComputableInSpace (fun q : List α × ℕ => q.1.drop q.2)
+    ComputableInSpaceWithOutput (fun q : List α × ℕ => q.1.drop q.2)
       (encProd (encList enc) encNat) (encList enc)
       (fun q => (encProd (encList enc) encNat q).length) := by
-  have htail : ComputableInSpace List.tail (encList enc) (encList enc)
+  have htail : ComputableInSpaceWithOutput List.tail (encList enc) (encList enc)
       (fun l => (encList enc l).length) :=
     of_inO (.of_linear (ListEncoding.tail (enc₁ := enc)))
   have hlen (q : List α × ℕ) (k : ℕ) :
@@ -89,7 +91,7 @@ theorem listDrop {α : Type} (enc : α ↪ List Bool) :
 
 /-- Take a binary-counted prefix using space linear in the actual framed list and counter. -/
 theorem listTake {α : Type} (enc : α ↪ List Bool) :
-    ComputableInSpace (fun q : List α × ℕ => q.1.take q.2)
+    ComputableInSpaceWithOutput (fun q : List α × ℕ => q.1.take q.2)
       (encProd (encList enc) encNat) (encList enc)
       (fun q => (encProd (encList enc) encNat q).length) := by
   have hl := fst (encList enc) encNat
@@ -103,9 +105,9 @@ theorem listTake {α : Type} (enc : α ↪ List Bool) :
   rw [← List.reverse_take, List.reverse_reverse]
 
 /-- Drop a binary-counted prefix of a bit word in space linear in the word and counter. -/
-theorem bitsDrop : ComputableInSpace (fun p : List Bool × ℕ => p.1.drop p.2)
+theorem bitsDrop : ComputableInSpaceWithOutput (fun p : List Bool × ℕ => p.1.drop p.2)
     (encProd encBits encNat) encBits (fun p => (encProd encBits encNat p).length) := by
-  have htail : ComputableInSpace List.tail encBits encBits (fun w => w.length) :=
+  have htail : ComputableInSpaceWithOutput List.tail encBits encBits (fun w => w.length) :=
     of_inO (.of_linear (ListEncoding.tail encBool))
   have h := iterate (snd encBits encNat) (fst encBits encNat) htail
     (Q := fun p => p.1.length) (B := fun p => p.1.length)
@@ -118,7 +120,7 @@ theorem bitsDrop : ComputableInSpace (fun p : List Bool × ℕ => p.1.drop p.2)
 /-- Right shift a binary natural in space linear in the value and the binary offset.
 The drop count is capped at the value's bit length. The suffix is already the canonical
 encoding, including the empty word for zero. -/
-theorem natShiftRight : ComputableInSpace (fun p : ℕ × ℕ => p.1 >>> p.2)
+theorem natShiftRight : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => p.1 >>> p.2)
     (encProd encNat encNat) encNat (fun p => (encProd encNat encNat p).length) := by
   have hv := fst encNat encNat
   have ho := snd encNat encNat
@@ -133,9 +135,9 @@ theorem natShiftRight : ComputableInSpace (fun p : ℕ × ℕ => p.1 >>> p.2)
 /-- Keep the low `d` bits of a binary natural within the budget of the two arguments.
 Capping `d` at the actual binary length of the value bounds the temporary modulus. -/
 theorem budget_natModTwoPow {α : Type} {encIn : α ↪ List Bool} {B : α → ℕ}
-    {z d : α → ℕ} (hz : ComputableInSpace z encIn encNat B)
-    (hd : ComputableInSpace d encIn encNat B) :
-    ComputableInSpace (fun x => z x % 2 ^ d x) encIn encNat B := by
+    {z d : α → ℕ} (hz : ComputableInSpaceWithOutput z encIn encNat B)
+    (hd : ComputableInSpaceWithOutput d encIn encNat B) :
+    ComputableInSpaceWithOutput (fun x => z x % 2 ^ d x) encIn encNat B := by
   have hc := budget_natMin hd (budget_comp_linear natSize hz)
   have hb : (fun x => min (d x) (z x).size) ≼ fun x => (encNat (z x)).length :=
     .of_le fun x => (min_le_right ..).trans_eq (length_encNat_eq_size _).symm
@@ -148,13 +150,13 @@ theorem budget_natModTwoPow {α : Type} {encIn : α ↪ List Bool} {B : α → �
 
 /-- Read the bit of a bit word at a binary index, or `fallback` beyond its end, in space linear in
 the word and index. -/
-theorem bitsGetD (fallback : Bool) : ComputableInSpace
+theorem bitsGetD (fallback : Bool) : ComputableInSpaceWithOutput
     (fun p : List Bool × ℕ => p.1.getD p.2 fallback) (encProd encBits encNat) encBool
     (fun p => (encProd encBits encNat p).length) := by
-  have hhead : ComputableInSpace (fun w : List Bool => w.headD fallback) encBits encBool
+  have hhead : ComputableInSpaceWithOutput (fun w : List Bool => w.headD fallback) encBits encBool
       (fun w => w.length) := of_inO (.of_linear (ListEncoding.headD fallback))
   -- Check the length before dropping, since an out-of-range binary index can be very large.
-  have hlen := budget_comp_linear (of_inO ComputableInO.lengthNat) (fst encBits encNat)
+  have hlen := budget_comp_linear (of_inO ComputableInOWithOutput.lengthNat) (fst encBits encNat)
   have hin := budget_natLt (snd encBits encNat) hlen
   have hread := budget_comp_linear hhead bitsDrop
   refine (budget_ite hin hread (budget_const fallback)).of_enc_eq fun p => ?_
@@ -169,42 +171,46 @@ theorem bitsGetD (fallback : Bool) : ComputableInSpace
 @[fun_prop]
 theorem budget_listDrop {α β : Type} {encIn : α ↪ List Bool} {enc : β ↪ List Bool} {Bs : α → ℕ}
     {l : α → List β} {n : α → ℕ}
-    (hl : ComputableInSpace l encIn (encList enc) Bs) (hn : ComputableInSpace n encIn encNat Bs) :
-    ComputableInSpace (fun x => (l x).drop (n x)) encIn (encList enc) Bs :=
+    (hl : ComputableInSpaceWithOutput l encIn (encList enc) Bs)
+      (hn : ComputableInSpaceWithOutput n encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => (l x).drop (n x)) encIn (encList enc) Bs :=
   budget_comp_linear (listDrop enc) (budget_prod hl hn)
 
 /-- Taking a binary-counted prefix of a framed list within the budget. -/
 @[fun_prop]
 theorem budget_listTake {α β : Type} {encIn : α ↪ List Bool} {enc : β ↪ List Bool} {Bs : α → ℕ}
     {l : α → List β} {n : α → ℕ}
-    (hl : ComputableInSpace l encIn (encList enc) Bs) (hn : ComputableInSpace n encIn encNat Bs) :
-    ComputableInSpace (fun x => (l x).take (n x)) encIn (encList enc) Bs :=
+    (hl : ComputableInSpaceWithOutput l encIn (encList enc) Bs)
+      (hn : ComputableInSpaceWithOutput n encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => (l x).take (n x)) encIn (encList enc) Bs :=
   budget_comp_linear (listTake enc) (budget_prod hl hn)
 
 /-- Length of a bit word as a binary natural, within the budget. -/
 @[fun_prop high]
 theorem budget_bitsLength {α : Type*} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {w : α → List Bool} (hw : ComputableInSpace w encIn encBits Bs) :
-    ComputableInSpace (fun x => (w x).length) encIn encNat Bs :=
-  budget_comp_linear ((of_inO ComputableInO.lengthNat).of_enc_eq fun _ => rfl) hw
+    {w : α → List Bool} (hw : ComputableInSpaceWithOutput w encIn encBits Bs) :
+    ComputableInSpaceWithOutput (fun x => (w x).length) encIn encNat Bs :=
+  budget_comp_linear ((of_inO ComputableInOWithOutput.lengthNat).of_enc_eq fun _ => rfl) hw
 
 /-- Reading a bit of a bit word at a binary index within the budget. -/
 @[fun_prop]
 theorem budget_bitsGetD {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     (fallback : Bool) {w : α → List Bool} {i : α → ℕ}
-    (hw : ComputableInSpace w encIn encBits Bs) (hi : ComputableInSpace i encIn encNat Bs) :
-    ComputableInSpace (fun x => (w x).getD (i x) fallback) encIn encBool Bs :=
+    (hw : ComputableInSpaceWithOutput w encIn encBits Bs)
+      (hi : ComputableInSpaceWithOutput i encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => (w x).getD (i x) fallback) encIn encBool Bs :=
   budget_comp_linear (bitsGetD fallback) (budget_prod hw hi)
 
 /-- Reverse a bit word in space linear in its length. -/
-theorem bitsReverse : ComputableInSpace List.reverse encBits encBits (fun w => w.length) :=
+theorem bitsReverse :
+    ComputableInSpaceWithOutput List.reverse encBits encBits (fun w => w.length) :=
   of_inO ComputableInDegree.bitsReverse.inO_one
 
 /-- Reversing a bit word within the budget. -/
 @[fun_prop]
 theorem budget_bitsReverse {α : Type*} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {w : α → List Bool} (hw : ComputableInSpace w encIn encBits Bs) :
-    ComputableInSpace (fun x => (w x).reverse) encIn encBits Bs :=
+    {w : α → List Bool} (hw : ComputableInSpaceWithOutput w encIn encBits Bs) :
+    ComputableInSpaceWithOutput (fun x => (w x).reverse) encIn encBits Bs :=
   budget_comp_linear bitsReverse hw
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

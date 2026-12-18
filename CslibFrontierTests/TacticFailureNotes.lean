@@ -91,22 +91,23 @@ example (r : List Bool → ℕ) (g : List Bool → ℕ → Bool)
 /-! ### `space` -/
 
 /--
-error: `fun_prop` was unable to prove `ComputableInSpace (fun n => n) encNat encNat S`
+error: `fun_prop` was unable to prove `ComputableInSpaceWithOutput (fun n => n) encNat encNat S`
 
 Issues:
   Failed to prove necessary assumption `(fun a => (encNat a).length) ≼ S` when applying theorem
-    `Turing.MultiTapeTM.ComputableInSpace.budget_id`.
+    `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_id`.
 
-Note: space composes `@[fun_prop]` rules for `ComputableInSpace` within the goal's budget. Supply a
+Note: space composes `@[fun_prop]` rules for `ComputableInSpaceWithOutput` within the goal's budget.
+Supply a
   certificate for each local routine, unfold a program definition with `space [f]`, and supply a
   nontrivial input-length allowance `(fun a => (encIn a).length) ≼ S` as a hypothesis.
 -/
 #guard_msgs (whitespace := lax) in
-example (S : ℕ → ℕ) : ComputableInSpace (fun n : ℕ => n) encNat encNat S := by
+example (S : ℕ → ℕ) : ComputableInSpaceWithOutput (fun n : ℕ => n) encNat encNat S := by
   space
 
 example (S : ℕ → ℕ) (hS : (fun n => (encNat n).length) ≼ S) :
-    ComputableInSpace (fun n : ℕ => n) encNat encNat S := by
+    ComputableInSpaceWithOutput (fun n : ℕ => n) encNat encNat S := by
   space
 
 /-! ### `fo_qf`, `fo_iso_closed` and `fo_definable` -/

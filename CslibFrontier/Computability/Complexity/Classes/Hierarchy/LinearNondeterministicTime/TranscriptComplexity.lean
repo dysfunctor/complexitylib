@@ -27,19 +27,22 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Linear-time `ComputableInO` certificate for transcript verification
+# Linear-time `ComputableInOWithOutput` certificate for transcript verification
 
 Proves that `validTranscript` runs in time and space
 `O(|raw| + (|eDesc d| + 1) * |rawτ| + (T + 1) * (|eDesc d| + 1) ^ d_tr)` with **no `log T` factor**
 and zero dependence on dishonest frame lengths:
 
 1. `checkCtrl_inO`: folds `ctrlStep` over the decoded frames via
-   `ComputableInO.streamFold_pair_final`, bounding intermediate `CtrlState` encodings uniformly by
+   `ComputableInOWithOutput.streamFold_pair_final`, bounding intermediate `CtrlState` encodings
+   uniformly by
    `O(|eDesc d| + listMax List.length τ)`.
-2. `checkInTape_inO`: streams 4-bit `InOp`s via `ComputableInO.streamFold` and pipes them into
+2. `checkInTape_inO`: streams 4-bit `InOp`s via `ComputableInOWithOutput.streamFold` and pipes them
+into
    `simInTape_inO`.
 3. `checkAllWorkTapes_inO`: iterates `workLoopStep` across `j = 0 .. d.tapes - 1` using
-   `ComputableInO.iterate`, with each round streaming 6-bit `WorkOp`s into `simWorkTape_inO`.
+   `ComputableInOWithOutput.iterate`, with each round streaming 6-bit `WorkOp`s into
+   `simWorkTape_inO`.
 4. `validTranscript_inO`: runs `checkMaxFrameLen` and the length guard `τ.length ≤ T` up front so
    the three streaming passes only execute when every frame has length `≤ |eDesc d| + 1` and
    `τ.length ≤ T`.
@@ -52,7 +55,7 @@ and zero dependence on dishonest frame lengths:
 
 ## Main results
 
-* `Cslib.Complexity.LinearNTIME.validTranscript_inO`: full `ComputableInO` certificate for
+* `Cslib.Complexity.LinearNTIME.validTranscript_inO`: full `ComputableInOWithOutput` certificate for
   `validTranscript` with zero `log T` overhead.
 
 ## Implementation notes
@@ -303,7 +306,7 @@ private lemma ctrlState_stream_len_le {C_tr : ℕ} (hC_tr : C_tr = Nat.card Outp
   enc_len [encCtrlState_apply, encCtrlStateFields, hd] at hst_len ⊢
 
 private lemma checkCtrl_inO :
-    ∃ d₁ : ℕ, ComputableInO (fun p : Desc × List (List Bool) => checkCtrl p.1 p.2)
+    ∃ d₁ : ℕ, ComputableInOWithOutput (fun p : Desc × List (List Bool) => checkCtrl p.1 p.2)
       (encProd eDesc (encList encBits)) encBool
       (fun p => (encProd eDesc (encList encBits) p).length +
         (p.2.length + 1) * ((eDesc p.1).length + listMax List.length p.2 + 1) ^ d₁)
@@ -314,7 +317,7 @@ private lemma checkCtrl_inO :
     8 * (encCtrlState q.1).length + 8 * (eDesc q.1.desc).length +
       listMax List.length q.2 + 4 * C_tr + 16
   -- Phase 1: stream-fold `ctrlStep` across the transcript frames.
-  obtain ⟨d, hfold⟩ := ComputableInO.streamFold_pair_final (finish := id)
+  obtain ⟨d, hfold⟩ := ComputableInOWithOutput.streamFold_pair_final (finish := id)
     computableInPolyTime_ctrlStep (ComputableInPolyTime.of_eq fun _ => rfl) (lMax := lMax)
     (fun q j _ => ctrlState_stream_len_le hC_tr q j)
     (fun q j hj => by
@@ -324,31 +327,31 @@ private lemma checkCtrl_inO :
   -- Phase 2: build the initial `CtrlState` and check the final accepting predicate.
   let mkInit (p : Desc × List (List Bool)) : CtrlState × List (List Bool) :=
     (⟨p.1, some p.1.q₀, .empty, true⟩, p.2)
-  have hinit : ComputableInO mkInit (encProd eDesc (encList encBits))
+  have hinit : ComputableInOWithOutput mkInit (encProd eDesc (encList encBits))
       (encProd encCtrlState (encList encBits))
       (fun p => (encProd eDesc (encList encBits) p).length)
       (fun p => (encProd eDesc (encList encBits) p).length) := by
-    have hd := ComputableInO.fst eDesc (encList encBits)
-    have hτ := ComputableInO.snd eDesc (encList encBits)
-    have hq0 : ComputableInO (fun p : Desc × List (List Bool) => some p.1.q₀)
+    have hd := ComputableInOWithOutput.fst eDesc (encList encBits)
+    have hτ := ComputableInOWithOutput.snd eDesc (encList encBits)
+    have hq0 : ComputableInOWithOutput (fun p : Desc × List (List Bool) => some p.1.q₀)
         (encProd eDesc (encList encBits)) eSym
         (fun p => (encProd eDesc (encList encBits) p).length)
         (fun p => (encProd eDesc (encList encBits) p).length) :=
       (((ComputableInDegree.optionSome (enc₁ := encUnary) (enc := eSym)).inO_one.comp_linear
-        ((ComputableInO.of_linear
+        ((ComputableInOWithOutput.of_linear
           (by degree : ComputableInDegree Desc.q₀ eDesc encUnary 1 1)).comp_linear
           hd)).mono 4 (fun _ => by omega) (fun _ => by omega))
-    have hcs : ComputableInO
+    have hcs : ComputableInOWithOutput
         (fun p : Desc × List (List Bool) => (⟨p.1, some p.1.q₀, .empty, true⟩ : CtrlState))
         (encProd eDesc (encList encBits)) encCtrlState
         (fun p => (encProd eDesc (encList encBits) p).length)
         (fun p => (encProd eDesc (encList encBits) p).length) :=
       (encCtrlState_mk_inO hd hq0
-        (ComputableInO.const (encMid := encFinite OutputSummary) OutputSummary.empty)
-        (ComputableInO.const (encMid := encBool) true)).mono 8
+        (ComputableInOWithOutput.const (encMid := encFinite OutputSummary) OutputSummary.empty)
+        (ComputableInOWithOutput.const (encMid := encBool) true)).mono 8
         (fun _ => by omega) (fun _ => by omega)
     exact (hcs.prod hτ).mono 2 (fun _ => by omega) (fun _ => by omega)
-  have hfin_check : ComputableInO
+  have hfin_check : ComputableInOWithOutput
       (fun s : CtrlState => s.ok && s.state.isNone && decide (s.track = .accept))
       encCtrlState encBool (fun s => (encCtrlState s).length)
       (fun s => (encCtrlState s).length) := by
@@ -428,7 +431,7 @@ private lemma stream_lMax16_bounds {d L A len N M : ℕ}
     Nat.one_le_pow d 16 (by decide), by ring⟩
 
 private lemma checkInTape_inO :
-    ∃ d₂ : ℕ, ComputableInO (fun p : InTapeCheckIn => checkInTape p.desc p.rawIn p.trace)
+    ∃ d₂ : ℕ, ComputableInOWithOutput (fun p : InTapeCheckIn => checkInTape p.desc p.rawIn p.trace)
       encInTapeCheckIn encBool
       (fun p => (encInTapeCheckIn p).length +
         (p.trace.length + 1) * ((eDesc p.desc).length + listMax List.length p.trace + 1) ^ d₂)
@@ -491,7 +494,7 @@ private lemma computableInPolyTime_workOpOfFrame :
   (computableInPolyTime_encWorkOp.comp computableInPolyTime_workSymAct).of_enc_eq fun _ => rfl
 
 private lemma checkWorkTapeAt_inO :
-    ∃ d₃ : ℕ, ComputableInO (fun p : DescTape × List (List Bool) =>
+    ∃ d₃ : ℕ, ComputableInOWithOutput (fun p : DescTape × List (List Bool) =>
         checkWorkTapeAt p.1.desc p.1.tapeIdx p.2)
       (encProd encDescTape (encList encBits)) encBool
       (fun p => (encProd encDescTape (encList encBits) p).length +
@@ -528,7 +531,7 @@ private lemma checkWorkTapeAt_inO :
     omega
 
 private lemma workLoopStep_inO :
-    ∃ d : ℕ, ComputableInO workLoopStep encWorkLoopState encWorkLoopState
+    ∃ d : ℕ, ComputableInOWithOutput workLoopStep encWorkLoopState encWorkLoopState
       (fun s => (encWorkLoopState s).length +
         (s.trace.length + 1) *
           ((eDesc s.desc).length + s.tapeIdx + listMax List.length s.trace + 1) ^ d)
@@ -536,7 +539,8 @@ private lemma workLoopStep_inO :
         (s.trace.length + 1) *
           ((eDesc s.desc).length + s.tapeIdx + listMax List.length s.trace + 1) ^ d) := by
   obtain ⟨d, hW⟩ := checkWorkTapeAt_inO
-  have hj1 : ComputableInO (fun s : WorkLoopState => s.tapeIdx + 1) encWorkLoopState encUnary
+  have hj1 :
+    ComputableInOWithOutput (fun s : WorkLoopState => s.tapeIdx + 1) encWorkLoopState encUnary
       (fun s => (encWorkLoopState s).length) (fun s => (encWorkLoopState s).length) :=
     ((ComputableInDegree.unary_succ.inO_one).comp_linear encWorkLoopState_tapeIdx_inO).mono 4
       (fun _ => by omega) (fun _ => by omega)
@@ -545,7 +549,7 @@ private lemma workLoopStep_inO :
     (T' := fun s => (encWorkLoopState s).length) (S' := fun s => (encWorkLoopState s).length)
     8 (fun _ => by omega) (fun _ => by omega))
   refine ⟨d, ((encWorkLoopState_mk_inO encWorkLoopState_desc_inO encWorkLoopState_trace_inO hj1
-    (encWorkLoopState_ok_inO.ite hchk (ComputableInO.const false))).of_enc_eq
+    (encWorkLoopState_ok_inO.ite hchk (ComputableInOWithOutput.const false))).of_enc_eq
     (g := workLoopStep) fun _ => rfl).mono 16 (fun s => ?_) (fun s => ?_)⟩
   all_goals
     have hlen_arg : (encProd encDescTape (encList encBits) (⟨s.desc, s.tapeIdx⟩, s.trace)).length ≤
@@ -555,24 +559,25 @@ private lemma workLoopStep_inO :
     split_ifs <;> omega
 
 private lemma checkAllWorkTapes_tapes_bin_inO :
-    ComputableInO (fun p : Desc × List (List Bool) => p.1.tapes)
+    ComputableInOWithOutput (fun p : Desc × List (List Bool) => p.1.tapes)
       (encProd eDesc (encList encBits)) encNat
       (fun p => ((eDesc p.1).length + 1) * ((encProd eDesc (encList encBits) p).length + 1))
       (fun p => (encProd eDesc (encList encBits) p).length) := by
-  have hn_unary : ComputableInO (fun p : Desc × List (List Bool) => p.1.tapes)
+  have hn_unary : ComputableInOWithOutput (fun p : Desc × List (List Bool) => p.1.tapes)
       (encProd eDesc (encList encBits)) encUnary
       (fun p => (encProd eDesc (encList encBits) p).length)
       (fun p => (encProd eDesc (encList encBits) p).length) :=
-    ((ComputableInO.of_linear
+    ((ComputableInOWithOutput.of_linear
       (by degree : ComputableInDegree Desc.tapes eDesc encUnary 1 1)).comp_linear
-      (ComputableInO.fst eDesc (encList encBits))).mono 4
+      (ComputableInOWithOutput.fst eDesc (encList encBits))).mono 4
       (fun _ => by omega) (fun _ => by omega)
-  have hlen_nat : ComputableInO (fun p : Desc × List (List Bool) => p.1.tapes)
+  have hlen_nat : ComputableInOWithOutput (fun p : Desc × List (List Bool) => p.1.tapes)
       (encProd eDesc (encList encBits)) encNat
       (fun p => (encProd eDesc (encList encBits) p).length)
       (fun p => (encProd eDesc (encList encBits) p).length) :=
-    ((ComputableInO.lengthNat.comp_linear
-      ((ComputableInO.of_eq (encIn := encUnary) (encMid := encBits) fun _ => rfl).comp_linear
+    ((ComputableInOWithOutput.lengthNat.comp_linear
+      ((ComputableInOWithOutput.of_eq (encIn := encUnary) (encMid := encBits) fun _ =>
+        rfl).comp_linear
         hn_unary)).of_enc_eq fun p => by simp).mono 4
       (fun _ => by omega) (fun _ => by omega)
   refine hlen_nat.mono 2 (fun p => ?_) (fun _ => by omega)
@@ -582,18 +587,19 @@ private lemma checkAllWorkTapes_tapes_bin_inO :
   omega
 
 private lemma workLoopInit_inO :
-    ComputableInO
+    ComputableInOWithOutput
       (fun p : Desc × List (List Bool) => (⟨p.1, p.2, 0, true⟩ : WorkLoopState))
       (encProd eDesc (encList encBits)) encWorkLoopState
       (fun p => (encProd eDesc (encList encBits) p).length)
       (fun p => (encProd eDesc (encList encBits) p).length) :=
-  (encWorkLoopState_mk_inO (ComputableInO.fst eDesc (encList encBits))
-    (ComputableInO.snd eDesc (encList encBits))
-    (ComputableInO.const (encMid := encUnary) 0) (ComputableInO.const true)).mono 8
+  (encWorkLoopState_mk_inO (ComputableInOWithOutput.fst eDesc (encList encBits))
+    (ComputableInOWithOutput.snd eDesc (encList encBits))
+    (ComputableInOWithOutput.const (encMid := encUnary) 0)
+      (ComputableInOWithOutput.const true)).mono 8
     (fun _ => by omega) (fun _ => by omega)
 
 private lemma checkAllWorkTapes_inO :
-    ∃ d₃ : ℕ, ComputableInO (fun p : Desc × List (List Bool) => checkAllWorkTapes p.1 p.2)
+    ∃ d₃ : ℕ, ComputableInOWithOutput (fun p : Desc × List (List Bool) => checkAllWorkTapes p.1 p.2)
       (encProd eDesc (encList encBits)) encBool
       (fun p => ((eDesc p.1).length + 1) *
         ((encProd eDesc (encList encBits) p).length +
@@ -630,7 +636,7 @@ private lemma checkAllWorkTapes_inO :
     dsimp only [R, B] at hlenB ⊢
     omega
   -- Phase 2: iterate `workLoopStep` `p.1.tapes` times and simplify the aggregated bounds.
-  have hit := ComputableInO.iterate checkAllWorkTapes_tapes_bin_inO workLoopInit_inO hstep
+  have hit := ComputableInOWithOutput.iterate checkAllWorkTapes_tapes_bin_inO workLoopInit_inO hstep
     (R := R) (Q := R) (B := B) hRQ hRQ hB_bound
   refine ⟨max d 2, ((encWorkLoopState_ok_inO.comp_linear hit).of_enc_eq fun _ => rfl).mono
     (2 ^ d + 64) (fun p => ?_) (fun p => ?_)⟩
@@ -808,12 +814,12 @@ private lemma validTranscript_core_bounds {d₁ d₂ d₃ : ℕ}
   rw [hXeq]
   exact Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
 
-/-- Full `ComputableInO` certificate for `validTranscript`: runs in time
+/-- Full `ComputableInOWithOutput` certificate for `validTranscript`: runs in time
 `O(|raw| + (|eDesc d| + 1) * |rawτ| + (T + 1) * (|eDesc d| + 1) ^ d_tr)` with **no `log T` factor**
 and zero dependence on dishonest frame lengths. -/
 lemma validTranscript_inO :
     ∃ d_tr : ℕ, 1 ≤ d_tr ∧
-      ComputableInO (fun p : ValidTranscriptIn =>
+      ComputableInOWithOutput (fun p : ValidTranscriptIn =>
           validTranscript p.desc p.rawIn p.budget p.rawTrace)
         encValidTranscriptIn encBool
         (fun p => (encValidTranscriptIn p).length +
@@ -827,7 +833,7 @@ lemma validTranscript_inO :
   obtain ⟨d₃, hWork⟩ := checkAllWorkTapes_inO
   -- Phase 1: build the linear-time pre-checks (frame splitting, width cap, length guard).
   let toL {β : Type} {e : β ↪ List Bool} {f : ValidTranscriptIn → β} {T S}
-      (h : ComputableInO f encValidTranscriptIn e T S) (c : ℕ)
+      (h : ComputableInOWithOutput f encValidTranscriptIn e T S) (c : ℕ)
       (hT : ∀ p, T p ≤ c * ((encValidTranscriptIn p).length + 1) := by exact fun _ => by omega)
       (hS : ∀ p, S p ≤ c * ((encValidTranscriptIn p).length + 1) := by exact fun _ => by omega) :=
     h.mono (T' := fun p => (encValidTranscriptIn p).length)
@@ -836,23 +842,24 @@ lemma validTranscript_inO :
     (computableInDegree_frames.inO_one.comp_linear encValidTranscriptIn_rawTrace_inO) 2
   have hcap := toL (f := fun p => (eDesc p.desc).length + 1)
     (ComputableInDegree.unary_succ.inO_one.comp_linear
-      (ComputableInO.lengthUnary.comp_linear ((ComputableInO.of_eq (encIn := eDesc)
+      (ComputableInOWithOutput.lengthUnary.comp_linear
+        ((ComputableInOWithOutput.of_eq (encIn := eDesc)
         (encMid := encBits) fun _ => rfl).comp_linear encValidTranscriptIn_desc_inO))) 8
   have hτBits := toL (f := fun p => encList encBits (frames p.rawTrace))
-    ((ComputableInO.of_eq (encIn := encList encBits) (encMid := encBits)
+    ((ComputableInOWithOutput.of_eq (encIn := encList encBits) (encMid := encBits)
       fun _ => rfl).comp_linear hτ) 2
   have hmax := toL (checkMaxFrameLen_inO.comp_linear (hcap.prod hτBits)).not' 16
-  have hτlen := toL ((ComputableInO.listLengthBin encBits).comp_linear hτ) 2
-  have hlen_le := toL (((ComputableInO.of_linear ComputableInDegree.natLe).comp_linear
+  have hτlen := toL ((ComputableInOWithOutput.listLengthBin encBits).comp_linear hτ) 2
+  have hlen_le := toL (((ComputableInOWithOutput.of_linear ComputableInDegree.natLe).comp_linear
     (hτlen.prod encValidTranscriptIn_budget_inO)).not') 8
   have hdτ := toL (encValidTranscriptIn_desc_inO.prod hτ) 4
   have hdrawτ := toL (encInTapeCheckIn_mk_inO encValidTranscriptIn_desc_inO
     encValidTranscriptIn_rawIn_inO hτ) 8
   -- Phase 2: compose the guarded decision tree and bound time/space in every branch.
-  have hfull := hmax.ite (ComputableInO.const false)
-    (hlen_le.ite (ComputableInO.const false)
-      ((hCtrl.comp hdτ).not'.ite (ComputableInO.const false)
-        ((hIn.comp hdrawτ).not'.ite (ComputableInO.const false) (hWork.comp hdτ))))
+  have hfull := hmax.ite (ComputableInOWithOutput.const false)
+    (hlen_le.ite (ComputableInOWithOutput.const false)
+      ((hCtrl.comp hdτ).not'.ite (ComputableInOWithOutput.const false)
+        ((hIn.comp hdrawτ).not'.ite (ComputableInOWithOutput.const false) (hWork.comp hdτ))))
   let d_tr := transcriptDeg d₁ d₂ d₃
   have hd_ge2 : 2 ≤ d_tr := Nat.succ_le_succ ((le_max_right _ _).trans (le_max_right _ _))
   refine ⟨d_tr, Nat.succ_pos _,

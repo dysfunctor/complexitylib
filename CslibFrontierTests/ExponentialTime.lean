@@ -41,9 +41,9 @@ example : ∃ L ∈ ENP encBits, L ∉ P encBits :=
 
 /-- Writing `2 ^ |x|` in unary takes time `O(2 ^ (2 * |x|))`. -/
 theorem computableInO_two_pow_length :
-    ComputableInO (fun x : List Bool => 2 ^ x.length) encBits encUnary
+    ComputableInOWithOutput (fun x : List Bool => 2 ^ x.length) encBits encUnary
       (fun x => 2 ^ (2 * (encBits x).length)) (fun x => 2 ^ (2 * (encBits x).length)) := by
-  refine (ComputableInO.unary_two_pow.comp ComputableInO.lengthUnary).mono 2
+  refine (ComputableInOWithOutput.unary_two_pow.comp ComputableInOWithOutput.lengthUnary).mono 2
     (fun x => ?_) (fun x => ?_)
   all_goals
     have h₁ : x.length + 1 ≤ 2 ^ x.length := Nat.lt_two_pow_self

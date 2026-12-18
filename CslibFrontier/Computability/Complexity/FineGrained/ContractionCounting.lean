@@ -218,7 +218,7 @@ space, where `m` is the number of clauses and `n` the number of variables. -/
 theorem exists_modelCounter (k : ℕ) :
     ∃ (count : CNF ℕ → ℕ) (A e b : ℕ),
       (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → count φ = φ.modelCount) ∧
-      ComputableInO count encCNF encNat
+      ComputableInOWithOutput count encCNF encNat
         (fun φ => 2 ^ (A * (φ.length + 1) / Nat.sqrt (Nat.log 2 (φ.numVars + 2))) *
           ((encCNF φ).length + 1) ^ e)
         (fun φ => ((encCNF φ).length + 1) ^ b) := by
@@ -237,7 +237,7 @@ so it stays `O(N / √log N)` for formulas with many clauses on few variables. -
 theorem exists_modelCounter_occurrences (k : ℕ) :
     ∃ (count : CNF ℕ → ℕ) (A e b : ℕ),
       (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → count φ = φ.modelCount) ∧
-      ComputableInO count encCNF encNat
+      ComputableInOWithOutput count encCNF encNat
         (fun φ => 2 ^ (A * (φ.vars.length + 1) / Nat.sqrt (Nat.log 2 (φ.vars.length + 2))) *
           ((encCNF φ).length + 1) ^ e)
         (fun φ => ((encCNF φ).length + 1) ^ b) := by
@@ -256,7 +256,7 @@ depends on `D`. -/
 theorem exists_modelCounter_fixedDensity (k : ℕ) :
     ∃ (count : CNF ℕ → ℕ) (T S : CNF ℕ → ℕ) (e b : ℕ),
       (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → count φ = φ.modelCount) ∧
-      ComputableInO count encCNF encNat T S ∧
+      ComputableInOWithOutput count encCNF encNat T S ∧
       (∀ φ, S φ = ((encCNF φ).length + 1) ^ b) ∧
       ∀ D : ℕ, ∃ A : ℕ, ∀ φ : CNF ℕ, φ.length ≤ D * φ.numVars →
         T φ ≤ 2 ^ (A * (φ.numVars + 1) / Nat.sqrt (Nat.log 2 (φ.numVars + 2))) *

@@ -90,11 +90,6 @@ private theorem input_unary {j : ℕ} (hj : j < k) :
   rw [List.getElem?_append_right (by rw [length_delimit]; omega)]
   simp [length_delimit, hj]
 
-private theorem input_after :
-    (delimit w ++ List.replicate k true)[2 * w.length + 1 + k]? = none := by
-  rw [List.getElem?_eq_none]
-  rw [length_input]
-
 end Input
 
 /-- Emitting the defined entries of `v` at the indices below `N` gives the first `N` entries. -/

@@ -15,7 +15,6 @@ import Mathlib.Analysis.Calculus.FDeriv.Prod
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Checked witnesses for proper scoring rules and Hanson's LMSR

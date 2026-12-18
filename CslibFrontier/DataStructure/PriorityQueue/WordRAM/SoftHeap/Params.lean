@@ -15,10 +15,7 @@ public import Mathlib.Data.Rat.Floor
 public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Data.Rat.Lemmas
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -77,6 +74,17 @@ namespace Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
 @[expose] def shFuelBound (r maxItems : ℕ) : ℕ :=
   (50 * r + 100) * (maxItems + 1)
 
+/-- Linear capacity lower bound on `shFuelBound`:
+`100 * (maxItems + 1) ≤ shFuelBound r maxItems`. -/
+theorem mul_le_shFuelBound (r maxItems : ℕ) :
+    100 * (maxItems + 1) ≤ shFuelBound r maxItems :=
+  Nat.mul_le_mul_right _ (by omega)
+
+/-- Linear rank-threshold lower bound on `shFuelBound`: `50 * r + 100 ≤ shFuelBound r maxItems`. -/
+theorem rank_le_shFuelBound (r maxItems : ℕ) :
+    50 * r + 100 ≤ shFuelBound r maxItems :=
+  Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+
 /-- Lower-bound exponent check for `rankThresholdForEps`: `12 / ε ≤ 2 ^ rankThresholdForEps ε`. -/
 theorem twelve_div_le_two_pow_rankThresholdForEps (ε : ℚ) :
     12 / ε ≤ (2 ^ rankThresholdForEps ε : ℚ) :=
@@ -93,7 +101,8 @@ theorem targetSize_pos (r k : ℕ) : 0 < targetSize r k := by
   split_ifs <;> positivity
 
 /-- Target size equals `1` for all ranks at most `r`. -/
-@[simp] theorem targetSize_le_threshold {r k : ℕ} (hk : k ≤ r) : targetSize r k = 1 := by
+@[simp] theorem targetSize_le_threshold {r k : ℕ} (hk : k ≤ r) :
+    targetSize r k = 1 := by
   simp [targetSize, hk]
 
 /-- Recurrence for `targetSize r (k + 1)`. -/
@@ -103,13 +112,12 @@ theorem targetSize_succ (r k : ℕ) :
       else if (k + 1 - r) % 2 = 1 then targetSize r k + targetSize r k
       else targetSize r k := by
   by_cases hk : k + 1 ≤ r
-  · simp [targetSize, hk]
+  · simp [hk]
   · by_cases hkr : k = r
     · subst hkr
       simp [targetSize]
-    · have hne : ¬ (k ≤ r) := by omega
-      by_cases hmod : (k + 1 - r) % 2 = 1 <;>
-        simp only [targetSize, hk, hne, hmod, ↓reduceIte]
+    · by_cases hmod : (k + 1 - r) % 2 = 1 <;>
+        simp only [targetSize, hk, show ¬k ≤ r by omega, hmod, ↓reduceIte]
       · rw [show (k + 1 - r + 1) / 2 = (k - r + 1) / 2 + 1 by omega, Nat.pow_succ, Nat.mul_two]
       · rw [show (k + 1 - r + 1) / 2 = (k - r + 1) / 2 by omega]
 
@@ -154,16 +162,12 @@ theorem rank_le_targetSize_add (r k : ℕ) : k ≤ targetSize r k + r := by
 @[simp] theorem sizeCap_eq_one_of_le {r k : ℕ} (hk : k ≤ r) : sizeCap r k = 1 := by
   induction k with
   | zero => rfl
-  | succ k ih =>
-    rw [sizeCap, targetSize_le_threshold hk, ih (by omega)]
+  | succ k ih => rw [sizeCap, targetSize_le_threshold hk, ih (by omega)]
 
 private theorem sizeCap_even_odd_le (r t : ℕ) :
     sizeCap r (r + 2 * t) ≤ 4 * 2 ^ t ∧ sizeCap r (r + 2 * t + 1) ≤ 6 * 2 ^ t := by
   induction t with
-  | zero =>
-    simp only [Nat.mul_zero, Nat.add_zero, Nat.pow_zero, Nat.mul_one, sizeCap,
-      targetSize_odd_step r 0, sizeCap_eq_one_of_le le_rfl]
-    omega
+  | zero => simp [sizeCap, targetSize_odd_step r 0]
   | succ t ih =>
     have h1 : r + 2 * (t + 1) = (r + 2 * t + 1) + 1 := by omega
     have hpos := Nat.two_pow_pos t
@@ -176,8 +180,7 @@ private theorem sizeCap_even_odd_le (r t : ℕ) :
 
 private theorem sizeCap_le_four_mul_targetSize (r k : ℕ) : sizeCap r k ≤ 4 * targetSize r k := by
   by_cases hk : k ≤ r
-  · rw [sizeCap_eq_one_of_le hk, targetSize_le_threshold hk]
-    omega
+  · simp [hk]
   · rcases Nat.even_or_odd (k - r) with ⟨t, ht⟩ | ⟨t, ht⟩
     · rw [show k = r + 2 * t by omega, targetSize_even_step]
       exact (sizeCap_even_odd_le r t).1

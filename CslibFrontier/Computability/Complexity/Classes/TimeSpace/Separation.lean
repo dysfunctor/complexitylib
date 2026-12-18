@@ -145,35 +145,35 @@ private lemma vPadLook_eq_inputSymbol (y : List Bool) (padLen q : ℕ) :
       · simp only [h1, h2, decide_false, Bool.false_eq_true, ↓reduceIte,
           show padLen - (q - ((delimit y).map eBit).length) = 0 by rw [List.length_map]; omega]; rfl
 
-/-- `ComputableInO` certificate for the virtual-padding oracle `vPadLook`. -/
+/-- `ComputableInOWithOutput` certificate for the virtual-padding oracle `vPadLook`. -/
 private theorem vPadLook_inO :
-    ComputableInO vPadLook (encProd encVPadParam encNat) eSym
+    ComputableInOWithOutput vPadLook (encProd encVPadParam encNat) eSym
       (fun x => ((encList encUnary x.1.1).length + 1) * ((encNat x.2).length + 1) ^ 2 +
         (encProd encVPadParam encNat x).length)
       (fun x => (encProd encVPadParam encNat x).length) := by
   have hle_of {f : VPadParam × ℕ → ℕ}
-      (hf : ComputableInO f (encProd encVPadParam encNat) encNat
+      (hf : ComputableInOWithOutput f (encProd encVPadParam encNat) encNat
         (fun x => (encProd encVPadParam encNat x).length)
         (fun x => (encProd encVPadParam encNat x).length)) :
-      ComputableInO (fun x : VPadParam × ℕ => decide (x.2 ≤ f x))
+      ComputableInOWithOutput (fun x : VPadParam × ℕ => decide (x.2 ≤ f x))
         (encProd encVPadParam encNat) encBool
         (fun x => (encProd encVPadParam encNat x).length)
         (fun x => (encProd encVPadParam encNat x).length) :=
-    ((ComputableInO.of_linear ComputableInDegree.natLe).comp_linear
-      ((ComputableInO.snd encVPadParam encNat).prod hf)).mono 8 (fun _ => by enc_len)
+    ((ComputableInOWithOutput.of_linear ComputableInDegree.natLe).comp_linear
+      ((ComputableInOWithOutput.snd encVPadParam encNat).prod hf)).mono 8 (fun _ => by enc_len)
       (fun _ => by enc_len)
-  have hsym : ComputableInO (fun x : VPadParam × ℕ => inputSymbol x.1.1 x.2)
+  have hsym : ComputableInOWithOutput (fun x : VPadParam × ℕ => inputSymbol x.1.1 x.2)
       (encProd encVPadParam encNat) eSym
       (fun x => ((encList encUnary x.1.1).length + 1) * ((encNat x.2).length + 1) ^ 2 +
         (encProd encVPadParam encNat x).length)
       (fun x => (encProd encVPadParam encNat x).length) :=
-    (inputSymbol_stream_inO.comp (((ComputableInO.fst encVPadParam encNat).fst').prod
-      (ComputableInO.snd encVPadParam encNat))).mono 8 (fun _ => by dsimp only; omega)
+    (inputSymbol_stream_inO.comp (((ComputableInOWithOutput.fst encVPadParam encNat).fst').prod
+      (ComputableInOWithOutput.snd encVPadParam encNat))).mono 8 (fun _ => by dsimp only; omega)
       (fun _ => by enc_len)
-  have hfst := ComputableInO.fst encVPadParam encNat
+  have hfst := ComputableInOWithOutput.fst encVPadParam encNat
   refine (((hle_of hfst.snd'.fst').ite hsym
-    ((hle_of hfst.snd'.snd').ite (ComputableInO.const (some (eBit false)))
-      (ComputableInO.const none))).mono 8 (fun _ => by split_ifs <;> omega)
+    ((hle_of hfst.snd'.snd').ite (ComputableInOWithOutput.const (some (eBit false)))
+      (ComputableInOWithOutput.const none))).mono 8 (fun _ => by split_ifs <;> omega)
     (fun _ => by split_ifs <;> omega)).of_enc_eq fun _ => rfl
 
 /-- `n ↦ (2 * n + 1) + c * (n + 1) ^ k + c` is binary polynomial-time computable. -/
@@ -195,28 +195,30 @@ private theorem computableInPolyTime_padTotalLen (c k : ℕ) :
 
 /-- Computing `P y` in linear time and space `O(|y|)`. -/
 private theorem vPadParam_inO (c k : ℕ) :
-    ComputableInO
+    ComputableInOWithOutput
       (fun y : List Bool =>
         ((delimit y).map eBit,
           ((delimit y).length, (delimit y).length + (c * (y.length + 1) ^ k + c))))
       encBits encVPadParam (fun y => y.length) (fun y => y.length) := by
-  have hfr : ComputableInO delimit encBits encBits (fun y => y.length) (fun y => y.length) :=
-    (ComputableInO.delimit' (ComputableInO.of_eq fun _ => rfl)).mono 4
+  have hfr :
+    ComputableInOWithOutput delimit encBits encBits (fun y => y.length) (fun y => y.length) :=
+    (ComputableInOWithOutput.delimit' (ComputableInOWithOutput.of_eq fun _ => rfl)).mono 4
       (fun _ => by simp only [encBits_apply]; omega)
       (fun _ => by simp only [encBits_apply]; omega)
-  have hfy : ComputableInO (fun y : List Bool => (delimit y).map eBit) encBits (encList encUnary)
+  have hfy :
+    ComputableInOWithOutput (fun y : List Bool => (delimit y).map eBit) encBits (encList encUnary)
       (fun y => y.length) (fun y => y.length) :=
     (computableInO_map_eBit.comp_linear hfr).mono 4
       (fun _ => by omega) (fun _ => by omega)
-  have hlen1 : ComputableInO (fun y : List Bool => (delimit y).length) encBits encNat
+  have hlen1 : ComputableInOWithOutput (fun y : List Bool => (delimit y).length) encBits encNat
       (fun y => y.length) (fun y => y.length) :=
-    (((computableInPolyTime_padTotalLen 0 0).nat_inO.comp ComputableInO.lengthNat).mono 4
+    (((computableInPolyTime_padTotalLen 0 0).nat_inO.comp ComputableInOWithOutput.lengthNat).mono 4
       (fun _ => by omega) (fun _ => by omega)).of_enc_eq fun y => by
       simp only [Function.comp_apply, length_delimit, zero_mul, add_zero]
-  have hlen2 : ComputableInO
+  have hlen2 : ComputableInOWithOutput
       (fun y : List Bool => (delimit y).length + (c * (y.length + 1) ^ k + c)) encBits encNat
       (fun y => y.length) (fun y => y.length) :=
-    (((computableInPolyTime_padTotalLen c k).nat_inO.comp ComputableInO.lengthNat).mono 4
+    (((computableInPolyTime_padTotalLen c k).nat_inO.comp ComputableInOWithOutput.lengthNat).mono 4
       (fun _ => by omega) (fun _ => by omega)).of_enc_eq fun y => by
       simp only [Function.comp_apply, length_delimit, Nat.add_assoc]
   exact (hfy.prod (hlen1.prod hlen2)).mono 4 (fun _ => by omega) (fun _ => by omega)
@@ -335,9 +337,12 @@ theorem NTIME_succ_pow_subset_SigmaTwoTIME_of_NTIME_id_subset_TISP
   obtain ⟨V, c, hV, hc⟩ := exists_verifier_of_mem_NTIME hA
   let BA : Set (List Bool) := {x | ∃ w : List Bool, w.length = x.length ∧ V (undelimit x, w) = true}
   have hBA_NTIME : BA ∈ NTIME encBits id := by
-    have hV' := hV.comp_linear ((ComputableInO.undelimit' (ComputableInO.fst encBits encBits)).prod
-      (ComputableInO.snd encBits encBits))
-    exact setOf_exists_mem_NTIME (t := id) (C := 10) ComputableInO.lengthUnary hV' fun x w hw => by
+    have hV' :=
+      hV.comp_linear
+      ((ComputableInOWithOutput.undelimit' (ComputableInOWithOutput.fst encBits encBits)).prod
+      (ComputableInOWithOutput.snd encBits encBits))
+    exact setOf_exists_mem_NTIME (t := id) (C := 10) ComputableInOWithOutput.lengthUnary hV'
+      fun x w hw => by
       have := length_undelimit_le x
       enc_len [id_eq] at hw ⊢
   obtain ⟨cM, ⟨numTapes, State, hfin, M, hM⟩, -⟩ := mem_TISP_iff_computableInO.mp (hN hBA_NTIME)

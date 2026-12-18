@@ -433,7 +433,7 @@ theorem mem_MA_of_adviceProver {verifier : α → FunctionOracleComp Unit Bool}
       (∀ h q, (G (w, (h, q))).length ≤ ρ.eval (enc a).length) ∧
       2 / 3 ≤ acceptProb (verifier a) (Prover.ofHistoryFun fun h q => G (w, (h, q)))) :
     A ∈ MA enc := by
-  obtain ⟨_, k, Control, hfin, M, c, d, hreal⟩ := hppt
+  obtain ⟨k, Control, hfin, M, c, d, hreal⟩ := hppt.exists_halting_polyClock
   have := hfin
   obtain ⟨N, hNdef⟩ : ∃ N : Polynomial ℕ, N = 2 * ℓ + 1 := ⟨_, rfl⟩
   obtain ⟨T, hTdef⟩ : ∃ T : Polynomial ℕ, T = Polynomial.C c * (Polynomial.X + 1) ^ d :=
@@ -456,7 +456,8 @@ theorem mem_MA_of_adviceProver {verifier : α → FunctionOracleComp Unit Bool}
         ((Finset.univ.filter fun r : Fin (T.eval (enc a).length) → Bool =>
           V (a, List.ofFn y ++ List.ofFn r) = true).card : ENNReal) /
           (2 ^ T.eval (enc a).length : ℕ) := by
-    have h := acceptProb_ofHistoryFun M (fun S oracle s => hreal a S oracle s)
+    have h := acceptProb_ofHistoryFun M
+      (fun S oracle s => by simpa only [ProbOracleComp.runWith_map] using (hreal a S oracle s).1)
       (fun h q => (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length))
     rw [← hT a] at h
     simpa only [hVeval, decide_eq_true_eq] using h

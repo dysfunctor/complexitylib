@@ -66,13 +66,15 @@ example :
 
 section SeedDigitsAndRank
 
-open Cslib.Reachability.Hoza.SeedRank Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Cslib.Reachability.Hoza.SeedRank Turing.MultiTapeTM
+    Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 private def maskCode (enabled : Bool) (j : ℕ) : Bool :=
   enabled && !(decide (j = 1))
 
 private theorem maskCode_inSpace :
-    ComputableInSpace (fun p : Bool × ℕ => maskCode p.1 p.2) (encProd encBool encNat) encBool
+    ComputableInSpaceWithOutput (fun p : Bool × ℕ => maskCode p.1 p.2)
+      (encProd encBool encNat) encBool
       (fun p => (encProd encBool encNat p).length) :=
   budget_boolAnd (fst encBool encNat)
     (budget_boolNot (budget_natEq (snd encBool encNat) (budget_const 1)))
@@ -82,7 +84,7 @@ example : ((SeedDigits.machine maskCode true).run [true, true, true] 4).accumula
   rfl
 
 example :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun seed =>
         scaleAccumulatedWeight 12 (SeedDigits.maskedPrefix (maskCode true) seed seed.length))
       encBits encNat List.length := by

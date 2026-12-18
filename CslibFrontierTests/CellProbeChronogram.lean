@@ -38,7 +38,7 @@ open Cslib Cslib.CellProbe Finset
 
 /-- Operations on three 1-bit cells: write a bit, or copy one cell into another. -/
 inductive TOp : Type where
-  | write (i : Fin 3) (v : Fin 2)
+  | write (i : Fin 3) (v : BitVec 1)
   | copy (src dst : Fin 3)
   deriving DecidableEq
 

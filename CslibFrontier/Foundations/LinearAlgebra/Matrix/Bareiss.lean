@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 public import Mathlib.LinearAlgebra.Matrix.Echelon.Pivot
 public import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.DotProductSpan
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.JacobiMinors
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.LinearAlgebra.Matrix.AbsoluteValue
 import Mathlib.LinearAlgebra.Matrix.SchurComplement
@@ -23,9 +25,9 @@ This module develops the pure matrix theory behind fraction-free (Bareiss / Edmo
 elimination and reduced row echelon form over fields and the integers:
 
 * Bordering determinants (`Matrix.border`) satisfy the Schur-complement expansion
-  `Matrix.det_border`, yielding both the 2×2 Sylvester / Desnanot–Jacobi identity
-  (`Matrix.det_mul_det_fromBlocks_fin2`) and the upward Gauss–Jordan minor identity
-  (`Matrix.det_mul_det_border_updateCol`).
+  `Matrix.det_border`, yielding the upward Gauss–Jordan minor identity
+  (`Matrix.det_mul_det_border_updateCol`); the 2×2 Sylvester / Desnanot–Jacobi block identity
+  lives in `Cslib.ForMathlib.Matrix.det_sylvesterMinorMatrix_fin_two` (`JacobiMinors.lean`).
 * For a matrix `A : Matrix (Fin m) (Fin n) R` and pivot selections `S : Fin k → Fin m`,
   `C : Fin k → Fin n`, `Matrix.bareissMatrix A S C` stores the exact `k × k` minor determinants on
   pivoted rows `S a` and `(k + 1) × (k + 1)` minor determinants on unpivoted rows.
@@ -91,27 +93,6 @@ private theorem det_mul_inv_mulVec_apply {ι : Type*} [Fintype ι] [DecidableEq 
     (hA : A.det ≠ 0) (b : ι → K) (a : ι) : A.det * (A⁻¹ *ᵥ b) a = (A.updateCol a b).det := by
   rw [← cramer_apply, ← det_smul_inv_mulVec_eq_cramer A b (isUnit_iff_ne_zero.mpr hA)]
   rfl
-
-/-- **Sylvester / Desnanot–Jacobi 2×2 determinant identity**: multiplying a `(k + 2) × (k + 2)`
-block matrix determinant by its invertible `k × k` leading principal minor equals the 2×2
-determinant of its `(k + 1) × (k + 1)` bordered minors. -/
-theorem det_mul_det_fromBlocks_fin2 {A : Matrix (Fin k) (Fin k) K} (hA : A.det ≠ 0)
-    (b₀ b₁ c₀ c₁ : Fin k → K) (d₀₀ d₀₁ d₁₀ d₁₁ : K) :
-    A.det *
-        (fromBlocks A
-          (of fun i (j : Fin 2) => if j = 0 then b₀ i else b₁ i)
-          (of fun (i : Fin 2) j => if i = 0 then c₀ j else c₁ j)
-          ![![d₀₀, d₀₁], ![d₁₀, d₁₁]]).det =
-      (border A b₀ c₀ d₀₀).det * (border A b₁ c₁ d₁₁).det -
-        (border A b₀ c₁ d₁₀).det * (border A b₁ c₀ d₀₁).det := by
-  let _ : Invertible A := invertibleOfIsUnitDet A (isUnit_iff_ne_zero.mpr hA)
-  set D : Matrix (Fin 2) (Fin 2) K := ![![d₀₀, d₀₁], ![d₁₀, d₁₁]]
-  rw [det_fromBlocks₁₁, invOf_eq_nonsing_inv, det_fin_two, Matrix.mul_assoc]
-  simp only [det_border hA]
-  -- entry `(u, v)` of the Schur complement `D - C * (A⁻¹ * B)` is `D u v - C u ⬝ᵥ (A⁻¹ *ᵥ B v)`
-  change A.det * (A.det * ((d₀₀ - c₀ ⬝ᵥ (A⁻¹ *ᵥ b₀)) * (d₁₁ - c₁ ⬝ᵥ (A⁻¹ *ᵥ b₁)) -
-    (d₀₁ - c₀ ⬝ᵥ (A⁻¹ *ᵥ b₁)) * (d₁₀ - c₁ ⬝ᵥ (A⁻¹ *ᵥ b₀)))) = _
-  ring
 
 /-- **Cramer–Jordan upward elimination minor identity**: updating column `a` of an invertible
 `(k + 1) × (k + 1)` bordered matrix `M = border A b₁ c d₁` by `(b₂, d₂)` satisfies the
@@ -291,7 +272,8 @@ private theorem snoc_snoc_finSumFinEquiv {α : Type*} (f : Fin k → α) (x y : 
   · fin_cases u <;> simp [Fin.snoc]
 
 /-- The minor on rows `S, p, i` and columns `C, q, j` is the determinant of the block matrix with
-leading block `A.submatrix S C` appearing in `det_mul_det_fromBlocks_fin2`. -/
+leading block `A.submatrix S C` appearing in
+`Cslib.ForMathlib.Matrix.det_sylvesterMinorMatrix_fin_two`. -/
 private theorem det_snoc_snoc_eq_det_fromBlocks {R : Type*} [CommRing R]
     (A : Matrix (Fin m) (Fin n) R) (S : Fin k → Fin m) (C : Fin k → Fin n) (p i : Fin m)
     (q j : Fin n) :
@@ -299,7 +281,7 @@ private theorem det_snoc_snoc_eq_det_fromBlocks {R : Type*} [CommRing R]
       (fromBlocks (A.submatrix S C)
         (of fun u (v : Fin 2) => if v = 0 then A (S u) q else A (S u) j)
         (of fun (u : Fin 2) v => if u = 0 then A p (C v) else A i (C v))
-        ![![A p q, A p j], ![A i q, A i j]]).det := by
+        !![A p q, A p j; A i q, A i j]).det := by
   rw [← det_submatrix_equiv_self (finSumFinEquiv (m := k) (n := 2))]
   congr 1
   ext u v
@@ -341,16 +323,19 @@ theorem pivotDet_mul_bareissMatrix_snoc {K : Type*} [Field K] (A : Matrix (Fin m
       det_mul_det_border_updateCol hΔ _ _ _ hM, submatrix_update_col, submatrix_update_col,
       det_snoc_eq_det_border A S C p q, det_snoc_eq_det_border A S C p j]
     ring
-  · -- an unpivoted row: the Sylvester identity `det_mul_det_fromBlocks_fin2`
+  · -- an unpivoted row: the 2×2 Sylvester identity `det_sylvesterMinorMatrix_fin_two`
     have hi : ∀ a : Fin k, S a ≠ i := not_exists.1 hrow
     have hi' : ∀ x, (Fin.snoc S p : Fin (k + 1) → Fin m) x ≠ i :=
       Fin.lastCases (by simpa using hne.symm) fun x => by simpa using hi x
     rw [bareissMatrix_nonPivot A (Fin.snoc C q) hi' j, bareissMatrix_nonPivot A C hp q,
       bareissMatrix_nonPivot A C hi j, bareissMatrix_nonPivot A C hi q,
       bareissMatrix_nonPivot A C hp j, det_snoc_snoc_eq_det_fromBlocks, pivotDet,
-      det_mul_det_fromBlocks_fin2 hΔ, det_snoc_eq_det_border A S C p q,
-      det_snoc_eq_det_border A S C i j, det_snoc_eq_det_border A S C i q,
-      det_snoc_eq_det_border A S C p j]
+      Cslib.ForMathlib.Matrix.det_sylvesterMinorMatrix_fin_two,
+      det_snoc_eq_det_border A S C p q, det_snoc_eq_det_border A S C i j,
+      det_snoc_eq_det_border A S C i q, det_snoc_eq_det_border A S C p j]
+    dsimp only [border]
+    congr 1
+    rw [mul_comm]
 
 /-- Over `ℤ`, every Bareiss–Jordan update identity holds identically, giving exact divisibility by
 `pivotDet A S C`. -/
@@ -547,24 +532,16 @@ theorem rank_rrefOfBareiss (hΔ : pivotDet A S C ≠ 0) : (rrefOfBareiss A S C).
   exact congrArg (fun s : Submodule K (Fin n → K) => Module.finrank K s)
     (span_row_rrefOfBareiss hΔ)
 
-/-- A vector orthogonal to every member of a family is orthogonal to its span. -/
-private theorem dotProduct_eq_zero_of_mem_span {ι : Type*} {M : ι → Fin n → K} {v : Fin n → K}
-    (hv : ∀ i, M i ⬝ᵥ v = 0) {w : Fin n → K} (hw : w ∈ Submodule.span K (Set.range M)) :
-    w ⬝ᵥ v = 0 := by
-  induction hw using Submodule.span_induction with
-  | mem x hx => obtain ⟨i, rfl⟩ := hx; exact hv i
-  | zero => exact zero_dotProduct v
-  | add x y _ _ hx hy => rw [add_dotProduct, hx, hy, add_zero]
-  | smul c x _ hx => rw [smul_dotProduct, hx, smul_zero]
-
 /-- `rrefOfBareiss` has the exact same kernel as `A`. -/
 theorem ker_mulVecLin_rrefOfBareiss (hΔ : pivotDet A S C ≠ 0) :
     LinearMap.ker (rrefOfBareiss A S C).mulVecLin = LinearMap.ker A.mulVecLin := by
   ext v
   simp only [LinearMap.mem_ker, mulVecLin_apply, funext_iff, mulVec, Pi.zero_apply]
   have hspan := span_row_rrefOfBareiss hΔ
-  exact ⟨fun hv i => dotProduct_eq_zero_of_mem_span hv (hspan.ge (subset_span ⟨i, rfl⟩)),
-    fun hv i => dotProduct_eq_zero_of_mem_span hv (hspan.le (subset_span ⟨i, rfl⟩))⟩
+  exact ⟨fun hv i => Cslib.ForMathlib.dotProduct_eq_zero_of_mem_span_left
+      (Set.forall_mem_range.2 hv) (hspan.ge (subset_span ⟨i, rfl⟩)),
+    fun hv i => Cslib.ForMathlib.dotProduct_eq_zero_of_mem_span_left
+      (Set.forall_mem_range.2 hv) (hspan.le (subset_span ⟨i, rfl⟩))⟩
 
 /-- The selected pivot rows `A ∘ S` are linearly independent whenever `pivotDet A S C ≠ 0`. -/
 theorem linearIndependent_row_of_pivotDet_ne_zero (hΔ : pivotDet A S C ≠ 0) :
@@ -792,9 +769,10 @@ theorem mulVec_solveVec_eq_iff_exists_mulVec_eq {A : Matrix (Fin m) (Fin n) K}
   ext i
   have hi : A i ∈ span K (Set.range fun a : Fin k => A (S a)) :=
     (span_rowBasis_eq_of_bareiss_terminal hΔ hterm).ge (subset_span ⟨i, rfl⟩)
-  have hdot := dotProduct_eq_zero_of_mem_span (v := x - solveVec A S C (A *ᵥ x)) (fun a => by
-    rw [dotProduct_sub]
-    exact sub_eq_zero.2 (mulVec_solveVec_pivot hΔ (A *ᵥ x) a).symm) hi
+  have hdot := Cslib.ForMathlib.dotProduct_eq_zero_of_mem_span_left
+    (v := x - solveVec A S C (A *ᵥ x)) (Set.forall_mem_range.2 fun a => by
+      rw [dotProduct_sub]
+      exact sub_eq_zero.2 (mulVec_solveVec_pivot hΔ (A *ᵥ x) a).symm) hi
   rw [dotProduct_sub] at hdot
   exact (sub_eq_zero.mp hdot).symm
 

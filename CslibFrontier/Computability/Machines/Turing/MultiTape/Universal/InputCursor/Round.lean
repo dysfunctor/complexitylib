@@ -44,7 +44,7 @@ private theorem clear_register (V N : Fin K) (hVN : V ≠ N) (v n x : List Bool)
   by_cases hi : i = N <;> simp [registers, Function.update_apply, hi, hVN.symm]
 
 private theorem write_register {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {f : α → β} (hf : ComputableInSpace f encA encB fun a => (encA a).length) :
+    {f : α → β} (hf : ComputableInSpaceWithOutput f encA encB fun a => (encA a).length) :
     ∃ k, ∀ K ≥ k, ∀ V N : Fin K, V ≠ N →
       ∃ (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S) (c : ℕ),
         ∀ a x p, ∃ t, TransformsWordsAt tm x p p (singletonWord V (encA a))
@@ -115,7 +115,7 @@ theorem exists_round :
           ((step d x (run d x j)).2.elim [] (fun n => delimit (encUnary n)))
           t (c * spaceWeight d x (j + 1)) := by
   obtain ⟨kc, hcap⟩ := write_register capacity_space
-  obtain ⟨ku, hup⟩ := ComputableInSpace.exists_replaceWork update_space emit_space
+  obtain ⟨ku, hup⟩ := ComputableInSpaceWithOutput.exists_replaceWork update_space emit_space
   obtain ⟨km, hmove⟩ := write_register move_space
   obtain ⟨kf, hflag⟩ := write_register continue_space
   refine ⟨kc + ku + km + kf + 2, fun K hK V N F hVN hVF hNF => ?_⟩

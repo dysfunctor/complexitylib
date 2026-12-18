@@ -37,9 +37,11 @@ Restricted Isometry Property (RIP) threshold and greedy iterative sparse recover
    `{0, β, -β}` vertices ([CaiZhang2014], Lemma 1.1).
 3. **Sharp `δ_{2s} < 1 / √2` robust NSP and Basis Pursuit recovery:** `ℓ₂`-robust NSP
    (`cai_zhang_rip_robustNSP`) via skew polarization at `c = √2 - 1`, yielding exact uniform Basis
-   Pursuit recovery (`cai_zhang_exact_basisPursuit`) and instance-optimal stable/noisy `ℓ₂` and `ℓ₁`
-   recovery (`cai_zhang_noisy_basisPursuit_l2`), formalizing the `t = 2` case of [CaiZhang2014],
-   Theorem 2.1.
+   Pursuit recovery (`cai_zhang_exact_basisPursuit`), the noiseless `t = 2` case of [CaiZhang2014],
+   Theorem 2.1, and instance-optimal stable/noisy `ℓ₂` and `ℓ₁` recovery
+   (`cai_zhang_noisy_basisPursuit_l2`). The noisy result is after that theorem and is not its
+   `t = 2` case: it has the same threshold but different error constants, and only the `ℓ₂`
+   constraint with radius equal to the noise bound.
 4. **Exact `δ_{2s} = 1 / √2` and `1 / √2 + ε` counterexamples:** explicit `(4s - 1) × (4s)`
    Helmert-coupled matrices (`daviesGribonvalMatrix`, `daviesGribonvalShifted`) demonstrating
    non-unique Basis Pursuit recovery at exact `δ_{2s} = 1 / √2`
@@ -84,9 +86,10 @@ Restricted Isometry Property (RIP) threshold and greedy iterative sparse recover
 * `Cslib.CompressedSensing.exists_sparse_polytope_convex_comb`: sparse polytope decomposition
   ([CaiZhang2014], Lemma 1.1).
 * `Cslib.CompressedSensing.cai_zhang_rip_robustNSP`,
-  `Cslib.CompressedSensing.cai_zhang_exact_basisPursuit`,
-  `Cslib.CompressedSensing.cai_zhang_noisy_basisPursuit_l2`: sharp `δ_{2s} < 1 / √2` robust NSP
-  and Basis Pursuit recovery ([CaiZhang2014], Theorem 2.1, `t = 2`).
+  `Cslib.CompressedSensing.cai_zhang_exact_basisPursuit`: sharp `δ_{2s} < 1 / √2` robust NSP, and
+  the exact Basis Pursuit recovery it implies ([CaiZhang2014], Theorem 2.1, noiseless, `t = 2`).
+* `Cslib.CompressedSensing.cai_zhang_noisy_basisPursuit_l2`: stable and noisy Basis Pursuit
+  recovery for `δ_{2s} < 1 / √2`, after [CaiZhang2014], Theorem 2.1, with different error constants.
 * `Cslib.CompressedSensing.daviesGribonvalMatrix_sharp_failure`,
   `Cslib.CompressedSensing.daviesGribonvalPerturbed_strict_failure`: exact `1 / √2` and
   `1 / √2 + ε` sharpness counterexamples ([DaviesGribonval2009], [CaiZhang2014], Theorem 2.2).
@@ -1087,8 +1090,9 @@ private lemma cai_zhang_tail_split {N s : ℕ} (hs : 1 ≤ s) (v : Fin N → ℝ
     linarith [l2NormSq_nonneg h₁]
   exact ⟨hD₁_lt, hh₂_l1, hh₂_linf, hv_eq, hx₀_le⟩
 
-/-- **Sharp `δ_{2s} < 1 / √2` `ℓ₂`-robust NSP theorem** ([CaiZhang2014], Theorem 2.1, `t = 2`),
-holding for all `s : ℕ`. -/
+/-- A step towards recovery at the `t = 2` threshold of [CaiZhang2014], Theorem 2.1, which states
+recovery bounds and not a null space property: **`ℓ₂`-robust NSP for `δ_{2s} < 1 / √2`**, holding
+for all `s : ℕ`. -/
 theorem cai_zhang_rip_robustNSP {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ} {δ : ℝ}
     (hrip : HasRIP A (2 * s) δ) (hδ : δ < 1 / Real.sqrt 2) :
     HasRobustNSP A s (caiZhangRho δ) (caiZhangTau δ) := by
@@ -1146,8 +1150,15 @@ theorem cai_zhang_exact_basisPursuit {m N s : ℕ} {A : Matrix (Fin m) (Fin N) �
   ((hasNullSpaceProperty_iff_basisPursuit_unique A).mp
     (cai_zhang_rip_robustNSP hrip hδ).toL1RobustNSP.toNullSpaceProperty x hx).2 xHat hsol
 
-/-- **Sharp `δ_{2s} < 1 / √2` stable and noisy Basis Pursuit `ℓ₂` and `ℓ₁` recovery**
-([CaiZhang2014], Theorem 2.1, `t = 2`; `s ≥ 1`). -/
+/-- A recovery bound after [CaiZhang2014], Theorem 2.1, and not that theorem: stable and noisy Basis
+Pursuit `ℓ₂` and `ℓ₁` recovery for `s ≥ 1` at its `t = 2` threshold `δ_{2s} < 1 / √2`, with
+different error constants.
+
+The constants here come from the robust null space property (`cai_zhang_rip_robustNSP`). In the `ℓ₂`
+bound, compared with the source's at constraint radius `η = ε`, the coefficient of `ε` is larger by
+the factor `(1 + ρ) * (2 + ρ) / √2`, `ρ = caiZhangRho δ`, and the coefficient of
+`bestSparseErrL1 s x` is smaller at `δ = 0` but larger near `1 / √2`. The source also allows `η ≥ ε`
+and covers the Dantzig selector constraint; neither is stated here. It has no `ℓ₁` bound. -/
 theorem cai_zhang_noisy_basisPursuit_l2 {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ} {δ ε : ℝ}
     (hs : 1 ≤ s) (hrip : HasRIP A (2 * s) δ) (hδ : δ < 1 / Real.sqrt 2)
     {x xHat : Fin N → ℝ} {y : Fin m → ℝ}

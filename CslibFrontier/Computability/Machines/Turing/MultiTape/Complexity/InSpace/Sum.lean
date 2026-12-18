@@ -18,28 +18,29 @@ Each injection prepends a single bit to the computed payload.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.budget_sumInl` and
-  `Turing.MultiTapeTM.ComputableInSpace.budget_sumInr`: workspace certificates for the injections.
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_sumInl` and
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_sumInr`: workspace certificates for the
+  injections.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
 
 /-- Attach the left tag to a value computed within the supplied budget. -/
 @[fun_prop]
-theorem budget_sumInl {S : α → ℕ} {f : α → β} (hf : ComputableInSpace f encA encB S) :
-    ComputableInSpace (fun a => (Sum.inl (f a) : β ⊕ γ)) encA (encSum encB encC) S :=
+theorem budget_sumInl {S : α → ℕ} {f : α → β} (hf : ComputableInSpaceWithOutput f encA encB S) :
+    ComputableInSpaceWithOutput (fun a => (Sum.inl (f a) : β ⊕ γ)) encA (encSum encB encC) S :=
   (((constZero [false]).append hf (encB := encBits) fun _ => rfl).mono_le fun _ =>
     (Nat.zero_add _).le)
 
 /-- Attach the right tag to a value computed within the supplied budget. -/
 @[fun_prop]
-theorem budget_sumInr {S : α → ℕ} {f : α → γ} (hf : ComputableInSpace f encA encC S) :
-    ComputableInSpace (fun a => (Sum.inr (f a) : β ⊕ γ)) encA (encSum encB encC) S :=
+theorem budget_sumInr {S : α → ℕ} {f : α → γ} (hf : ComputableInSpaceWithOutput f encA encC S) :
+    ComputableInSpaceWithOutput (fun a => (Sum.inr (f a) : β ⊕ γ)) encA (encSum encB encC) S :=
   (((constZero [true]).append hf (encB := encBits) fun _ => rfl).mono_le fun _ =>
     (Nat.zero_add _).le)
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

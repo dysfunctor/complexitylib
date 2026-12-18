@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPayloadWords
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkNetworkTerms
 
 /-!
@@ -68,7 +69,7 @@ theorem decodeGuesses_read (O : G.BundleOrder) (w : Dart X T L d → ℕ)
     (z : G.Motif → Demand → Fin (S.resolution + 1)) (num : Fin count ≃ G.Motif)
     (row : S.WordAssignments O w z num) (i : Fin count) (e : Supply) :
     (((S.decodeGuesses O w z num row) (num i)).val e).val =
-      (row i).val (NativeAdmission.supplyOrder.symm e) := by
+      (row i).val (supplyOrder.symm e) := by
   unfold decodeGuesses
   rw [Equiv.piCongr_apply_apply]
   rfl
@@ -101,7 +102,7 @@ theorem physical_children_words_widthOnly {K X T L : Type} [Field K] [AddGroup T
         (∀ row, ∃ term : G.PackedTerm N (layout row) (2 ^ j) pad,
           child row = term.network ∧ term.order = O ∧ layout row = cheaperLayout term.width ∧
           ∃ data : S.SelectedGridTerm N term, ∀ i e,
-            ((data.choice (num i)).val e).val = (row i).val (NativeAdmission.supplyOrder.symm e)) ∧
+            ((data.choice (num i)).val e).val = (row i).val (supplyOrder.symm e)) ∧
         (∀ row, (child row).energy ≤ ρ * N.energy +
           C * (Fintype.card (OldPosition X T L d) : ℝ) ^ 2) ∧
         (∀ W, (∀ e, N.width e ≤ W) → ∀ row e,

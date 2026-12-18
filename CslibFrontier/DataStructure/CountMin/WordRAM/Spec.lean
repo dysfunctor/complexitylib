@@ -106,8 +106,7 @@ private theorem impl_span_exec {w base d w₀ M : ℕ} [NeZero d]
   · exact hv
   · exact ha
 
-private theorem impl_setup_exec {w base d w₀ M : ℕ} (hM : M ≤ w₀)
-    (hfit : Fits w (base + sketchSpace d M)) {x₁ : Data rCM}
+private theorem impl_setup_exec {w base d w₀ M : ℕ} (hM : M ≤ w₀) {x₁ : Data rCM}
     (hbdd₁ : x₁.Bounded w) (hb₁ : x₁.regs subroutineCode.baseReg = base)
     (hfr₁ : x₁.regs subroutineCode.frontierReg = base + sketchSpace d M)
     (hpar₁ : ∀ j : Fin 3, x₁.regs (subroutineCode.initParams j) = (![d, w₀, M] : Fin 3 → ℕ) j)
@@ -116,10 +115,10 @@ private theorem impl_setup_exec {w base d w₀ M : ℕ} (hM : M ≤ w₀)
       y.regs subroutineCode.frontierReg = base + sketchSpace d M ∧
       Rep base d w₀ M w hM (SketchState.empty d w₀ M) y ∧
       0 ≤ 0 ∧ Modifies (Block.mk base (sketchSpace d M)).footprint x₁.mem y.mem := by
-  obtain ⟨y, he, hb, hfr, -, -, -, hd_m, hw0_m, hM_m, hrest, hmod⟩ :=
-    initSetupCode_exec hfit hb₁ hfr₁ (hpar₁ 0) (hpar₁ 1) (hpar₁ 2)
+  obtain ⟨y, he, hybdd, hb, hfr, -, -, -, hd_m, hw0_m, hM_m, hrest, hmod⟩ :=
+    initSetupCode_exec hbdd₁ hb₁ hfr₁ (hpar₁ 0) (hpar₁ 1) (hpar₁ 2)
   refine ⟨y, he.within, hfr, ?_, le_rfl, hmod⟩
-  refine ⟨he.within.bounded hbdd₁, hb, hd_m, hw0_m, hM_m, fun r => ?_, fun r j => ?_,
+  refine ⟨hybdd, hb, hd_m, hw0_m, hM_m, fun r => ?_, fun r j => ?_,
     by simp [SketchState.empty, fits_zero]⟩
   · rw [hrest _ (by unfold seedAddr; omega), hzero _ (seedAddr_mem_footprint r.isLt)]
     rfl
@@ -151,7 +150,7 @@ def impl {w base d w₀ M : ℕ} [NeZero d]
     (incCur_eval := fun h1 hfit_inc => by exact impl_incCur_eval h1 hfit_inc)
     (span_exec := fun _ hfr hpar => by exact impl_span_exec hfit hfr hpar)
     (setup_exec := fun hbdd₁ hb₁ hfr₁ hpar₁ hzero => by
-      exact impl_setup_exec hM hfit hbdd₁ hb₁ hfr₁ hpar₁ hzero)
+      exact impl_setup_exec hM hbdd₁ hb₁ hfr₁ hpar₁ hzero)
     (step_exec := fun o hr hv harg => by
       obtain ⟨y, n, he, hn, hdec, hrep, hmod⟩ := opCode_spec hw₀ hM hw hfit o hr hv harg
       exact ⟨y, n, he, hdec, hrep, hmod, by omega⟩)

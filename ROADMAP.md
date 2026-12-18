@@ -40,10 +40,9 @@ One end-to-end client guides the interfaces; building a complete verified operat
 Priorities live in this list and in the tiers of [#897](https://github.com/cslib-community/cslib-frontier/issues/897).
 
 1. [Completeness of oblivious transfer](roadmap/cryptography.md#cryptographic-landmarks) ([#1212](https://github.com/cslib-community/cslib-frontier/issues/1212))
-2. [Håstad's optimal MAX-E3SAT hardness](roadmap/complexity.md#approximation-and-pcp) ([#8364](https://github.com/cslib-community/cslib-frontier/issues/8364))
-3. [The Kabanets–Impagliazzo theorem](roadmap/circuits.md) ([#891](https://github.com/cslib-community/cslib-frontier/issues/891))
-4. [MIP = NEXP](roadmap/complexity.md#interactive-proofs) ([#892](https://github.com/cslib-community/cslib-frontier/issues/892))
-5. [Regev's worst-case to average-case reduction](roadmap/cryptography.md#cryptographic-landmarks) ([#1213](https://github.com/cslib-community/cslib-frontier/issues/1213))
+2. [The Kabanets–Impagliazzo theorem](roadmap/circuits.md) ([#891](https://github.com/cslib-community/cslib-frontier/issues/891))
+3. [MIP = NEXP](roadmap/complexity.md#interactive-proofs) ([#892](https://github.com/cslib-community/cslib-frontier/issues/892))
+4. [Regev's worst-case to average-case reduction](roadmap/cryptography.md#cryptographic-landmarks) ([#1213](https://github.com/cslib-community/cslib-frontier/issues/1213))
 
 ### Optional landmark projects
 

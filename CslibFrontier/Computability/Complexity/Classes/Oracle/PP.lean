@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP
 public import CslibFrontier.Computability.Complexity.Classes.Toda
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
 import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
@@ -217,9 +218,10 @@ theorem PWithSharpPOracle_subset_PWithPPOracle : PWithSharpPOracle enc ⊆ PWith
         (by realize_ppt) (by realize_ppt)
       simp only [bitQuery, OracleComp.interpret_map]
       realize_ppt
-    have h := hcert.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
+    have h := hcert.isOraclePPTOn.interpret_preprocess_open (operationEncoding := encFinEnum Unit)
       (handler := fun _ q => OracleComp.interpret ProbOracleComp.query (bitQuery r q))
       (prepare := id) ComputableInPolyTime.id' (by realize_ppt)
+    refine IsOraclePPTOn.isOraclePolyTimeOn ?_
     convert h using 2 with a
     simp only [id, OracleComp.interpret_interpret, ProbOracleComp.interpret_query]
   · -- the bits answered by the handler

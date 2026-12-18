@@ -788,7 +788,8 @@ namespace BipartitePerfectMatching
 input length `N = n * n`, monotone circuit depth is `Ω(n) = Ω(√N)`, dominating every
 polylogarithmic bound `c * (⌊log₂ N⌋ + 1) ^ i`. -/
 theorem notMem_MonotoneNC (i : ℕ) : BipartitePerfectMatching ∉ MonotoneNC i := by
-  rintro ⟨c, _, _, hall⟩
+  intro hmem
+  obtain ⟨c, _, _, hall⟩ := Boolean.PolylogDepth.mem_iff.1 hmem
   have hpoly : PolynomiallyBounded fun t => (2 ^ 13 * c * 2 ^ i + 2 ^ 14) * (t + 1) ^ i := by
     fun_prop
   obtain ⟨t, ht⟩ := hpoly.eventually_lt_two_pow.exists

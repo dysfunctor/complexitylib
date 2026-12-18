@@ -15,7 +15,6 @@ import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Data.Fintype.Pi
 import Mathlib.MeasureTheory.Constructions.Pi
 import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

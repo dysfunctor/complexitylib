@@ -644,11 +644,11 @@ theorem notMem_NC_one_of_bipartiteProjDim (K : Type*) [DivisionRing K]
     languageOfBipartiteFamily G ∉ TC0 ∧
     languageOfBipartiteFamily G ∉ ACC0 := by
   have hnot_NC1 : languageOfBipartiteFamily G ∉ NC 1 := by
-    rintro ⟨c, s, -, hC⟩
+    intro hmem
+    obtain ⟨c, s, -, hC⟩ := PolylogDepth.mem_iff.1 hmem
     let k_exp : ℕ := 3 * c + 3
     obtain ⟨m, hgt, hm4⟩ := ((hlb k_exp).and_eventually (Filter.eventually_ge_atTop 4)).exists
     obtain ⟨C, hComp, hCd, -⟩ := hC (2 * m)
-    dsimp only at hCd
     rw [pow_one] at hCd
     -- Step 1: Unfold the `NC 1` circuit into a logarithmic-depth NNF formula and branching program.
     let F₁ : Formula Boolean.signature (m + m) :=

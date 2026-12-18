@@ -13,7 +13,6 @@ public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!

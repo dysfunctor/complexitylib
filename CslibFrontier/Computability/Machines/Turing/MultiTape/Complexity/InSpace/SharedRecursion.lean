@@ -20,22 +20,24 @@ returned value, and with the new state:
 
 `body : ((φ × Option β) × σ) × α → ((φ × φ) ⊕ β) × σ`.
 
-`Turing.MultiTapeTM.ComputableInSpace.recWithState` runs such a body on a stack of frames. A
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWithState` runs such a body on a stack of frames.
+A
 waiting frame does not hold the state, so the space is that of the frames saved along one chain
 of calls plus that of the state, once: a potential `need` charges a saved frame and a constant at
 each call, and covers the budget of the body. It is the case of
-`Turing.MultiTapeTM.ComputableInSpace.recWithRuns` in which the body does not read the waiting
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWithRuns` in which the body does not read the
+waiting
 frames.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.recWithState`: the value and the final state of a
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWithState`: the value and the final state of a
   recursion over a shared state, within the space of the deepest chain of saved frames.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {α φ β σ : Type} {encA : α ↪ List Bool} {encF : φ ↪ List Bool}
   {encB : β ↪ List Bool} {encS : σ ↪ List Bool}
@@ -61,8 +63,8 @@ theorem recWithState {body : ((φ × Option β) × σ) × α → ((φ × φ) ⊕
     {S B : α → ℕ} {T : ((φ × Option β) × σ) × α → ℕ}
     (val : α → (φ × Option β) × σ → β × σ) (rank need : α → (φ × Option β) × σ → ℕ)
     (Reach : α → (φ × Option β) × σ → Prop)
-    (hinit : ComputableInSpace init encA (encProd encF encS) S)
-    (hbody : ComputableInSpace body
+    (hinit : ComputableInSpaceWithOutput init encA (encProd encF encS) S)
+    (hbody : ComputableInSpaceWithOutput body
       (encProd (encProd (encProd encF (encSilentOption encB)) encS) encA)
       (encProd (encSum (encProd encF encF) encB) encS) T)
     (hstart : ∀ a, Reach a (((init a).1, none), (init a).2))
@@ -78,7 +80,7 @@ theorem recWithState {body : ((φ × Option β) × σ) × α → ((φ × φ) ⊕
     (hret : ∀ a c v s, Reach a c → body (c, a) = (.inr v, s) → val a c = (v, s))
     (hneed : ∀ a c, Reach a c → T (c, a) ≤ need a c)
     (hB : ∀ a, need a (((init a).1, none), (init a).2) ≤ B a) :
-    ComputableInSpace (fun a => val a (((init a).1, none), (init a).2)) encA
+    ComputableInSpaceWithOutput (fun a => val a (((init a).1, none), (init a).2)) encA
       (encProd encB encS) fun a => S a + B a + Nat.log2 (encA a).length := by
   have hruns (a : α) (N : ℕ) : ∀ c l, rank a c = N → Reach a c →
       Runs (fun p => body ((p.1.1.1, p.1.2), p.2)) (fun p => T ((p.1.1.1, p.1.2), p.2)) encF a l c
@@ -97,4 +99,4 @@ theorem recWithState {body : ((φ × Option β) × σ) × α → ((φ × φ) ⊕
   exact recWithRuns_proj (proj := fun q => (q.1.1, q.2)) (by fun_prop) hinit hbody
     fun a => (hruns a _ _ [] rfl (hstart a)).mono (hB a)
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

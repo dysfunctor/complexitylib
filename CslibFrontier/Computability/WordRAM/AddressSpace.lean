@@ -77,6 +77,10 @@ This module is original infrastructure for tracking issue `#13293`, consumed by 
   `Cslib.WordRAM.AddressSpace.pop?_push?`, `Cslib.WordRAM.AddressSpace.read?_slice`:
   read-after-write, read-after-push, push-then-pop cancellation when `mem frontier = 0`, and slice
   read agreement.
+* `Cslib.WordRAM.AddressSpace.slice_eq_dropBank`,
+  `Cslib.WordRAM.AddressSpace.slice_prependBank_of_le`,
+  `Cslib.WordRAM.AddressSpace.slice_prependBank_right`: identities relating `slice` to `dropBank`
+  and `prependBank`.
 -/
 
 public section
@@ -519,6 +523,46 @@ returning `none` when `t.frontier ≤ base + i`. -/
 theorem read?_slice {t : AddressSpace} {base len i : ℕ} (hi : i < len) :
     (t.slice base len).read? i = t.read? (base + i) := by
   by_cases h : base + i < t.frontier <;> simp [read?, slice, hi, h] <;> omega
+
+/-- Slicing the suffix of `b` starting at `r` of length `b.frontier - r` agrees with `dropBank r b`
+when `b` is zero at and above its frontier (both are empty when `b.frontier ≤ r`). -/
+theorem slice_eq_dropBank (r : ℕ) {b : AddressSpace}
+    (hzero : ∀ a, b.frontier ≤ a → b.mem a = 0) :
+    b.slice r (b.frontier - r) = dropBank r b := by
+  refine ext_of_zero_above (fun i hi => ?_) (fun i hi => ?_) rfl (Nat.min_self _) (fun i hi => ?_)
+  · dsimp only [slice] at hi ⊢
+    exact ite_eq_right (by omega)
+  · dsimp only [dropBank] at hi ⊢
+    exact hzero (i + r) (by omega)
+  · dsimp only [slice, dropBank] at hi ⊢
+    rw [ite_eq_left ⟨by omega, by omega⟩, Nat.add_comm]
+
+/-- Slicing a range `[base, base + len)` contained in the `r`-cell prefix of `prependBank pre b`
+extracts the corresponding entries of `pre`, zero-filled at and above `len`. -/
+theorem slice_prependBank_of_le {r base len : ℕ} (pre : Fin r → ℕ) (b : AddressSpace)
+    (hle : base + len ≤ r) :
+    (prependBank pre b).slice base len =
+      ⟨b.width, len, fun i => if h : i < len then pre ⟨base + i, by omega⟩ else 0⟩ := by
+  refine AddressSpace.ext rfl ?_ (funext fun i => ?_)
+  · dsimp only [slice, prependBank]
+    omega
+  · by_cases hi : i < len
+    · simp [slice, prependBank, prependMem, hi, show base + i < r by omega,
+        show base + i < b.frontier + r by omega]
+    · simp [slice, hi]
+
+/-- Slicing the shifted suffix `[r, r + b.frontier)` of `prependBank pre b` recovers `b` when `b` is
+zero at and above its frontier. -/
+theorem slice_prependBank_right {r : ℕ} (pre : Fin r → ℕ) {b : AddressSpace}
+    (hzero : ∀ a, b.frontier ≤ a → b.mem a = 0) :
+    (prependBank pre b).slice r b.frontier = b := by
+  have hz : ∀ a, (prependBank pre b).frontier ≤ a → (prependBank pre b).mem a = 0 := by
+    intro a ha
+    dsimp only [prependBank, prependMem] at ha ⊢
+    rw [dite_eq_right (by omega)]
+    exact hzero (a - r) (by omega)
+  have hf : (prependBank pre b).frontier - r = b.frontier := Nat.add_sub_cancel _ _
+  simpa only [hf] using (slice_eq_dropBank r hz).trans (dropBank_prependBank pre b)
 
 end AddressSpace
 

@@ -78,7 +78,7 @@ theorem natBitwise (op : Bool → Bool → Bool) :
   have hraw := (bitwiseZip op).computableInDegree
     (f := fun p : ℕ × ℕ => (bitwiseZip op).run () p.1.bits p.2.bits)
     (enc₁ := encNat) (enc₂ := encNat) (encOut := encBits) (fun _ => rfl)
-  have hnormalize := ComputableInO.bitsToNat.computableInDegree (d := 1) (e := 1)
+  have hnormalize := ComputableInOWithOutput.bitsToNat.computableInDegree (d := 1) (e := 1)
     DegreeBounded.self DegreeBounded.self le_rfl
   refine ((hnormalize.comp hraw).mono (d' := 1) (e' := 1)).of_enc_eq fun p => ?_
   change encNat (Nat.bitwise op p.1 p.2) =
@@ -101,7 +101,7 @@ theorem natXor :
 
 /-- Convert a unary input to binary in linear time and space. -/
 theorem unaryToNat : ComputableInDegree (fun n : ℕ => n) encUnary encNat 1 1 :=
-  ComputableInO.unaryToNat.computableInDegree
+  ComputableInOWithOutput.unaryToNat.computableInDegree
     ⟨1, fun _ => by simp [encUnary_apply]⟩ ⟨1, fun _ => by simp [encUnary_apply]⟩ le_rfl
 
 /-- Compare in binary before writing the smaller number in unary. -/
@@ -125,7 +125,7 @@ theorem binaryMinUnary :
     have h : p.1 ≤ (encProd encUnary encNat p).length := by enc_len [encUnary_apply]
     simp only [pow_one]
     omega
-  exact (ComputableInO.natToUnary.comp hm.inO_one).computableInDegree hb hb le_rfl
+  exact (ComputableInOWithOutput.natToUnary.comp hm.inO_one).computableInDegree hb hb le_rfl
 
 private theorem natBitsLinear : ComputableInDegree Nat.bits encNat encBits 1 1 :=
   of_eq fun _ => rfl
@@ -135,7 +135,7 @@ theorem natShiftRight :
     ComputableInDegree (fun p : ℕ × ℕ => p.1 >>> p.2) (encProd encNat encNat) encNat 1 1 := by
   have hx := natBitsLinear.comp (fst encNat encNat)
   have hsize : ComputableInDegree List.length encBits encUnary 1 1 :=
-    ComputableInO.lengthUnary.computableInDegree
+    ComputableInOWithOutput.lengthUnary.computableInDegree
       DegreeBounded.self DegreeBounded.self le_rfl
   have hcap := binaryMinUnary.comp ((hsize.comp hx).prod (snd encNat encNat))
   refine ((bitsDrop.comp (hx.prod hcap)).mono (d' := 1) (e' := 1)).of_enc_eq fun p => ?_

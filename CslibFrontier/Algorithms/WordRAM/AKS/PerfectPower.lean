@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 public import CslibFrontier.Algorithms.WordRAM.NatLog
@@ -160,7 +159,7 @@ theorem exec {w : ℕ} (x : Data 14) (hn : 2 ≤ x.regs n)
       with y₂ ⟨⟨hy₂lo, hy₂n, hy₂k, hy₂o, hy₂t, hy₂m⟩, hout₂⟩
     wram_simp [hb, hy₁n] at hy₂lo hy₂n hy₂k hy₂o hy₂t
     wram_call (NatNthRoot.CapPow.exec (w := w)) renamed
-      [hy₂lo, hy₂k, hy₂n, ha1]
+      [hy₂lo, hy₂k, hy₂n, ha1, hfit.of_le (by nlinarith : a ≤ N * N + 2 * N + 2)]
       with y₃ ⟨⟨-, hpeq, -, hy₃k, hy₃n, hy₃o, hy₃m⟩, hout₃⟩
     wram_simp [hy₂lo, hy₂k, hy₂n] at hpeq hy₃k hy₃n hy₃o
     have hy₃p : y₃.regs p = a ^ b := hpeq hale

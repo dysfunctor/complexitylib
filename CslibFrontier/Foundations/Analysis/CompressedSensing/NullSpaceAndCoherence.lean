@@ -33,10 +33,12 @@ compressed sensing on `Fin N → ℝ`:
    bounds for quadratically constrained Basis Pursuit ([CohenDahmenDeVore2009],
    [FoucartRauhut2013]).
 3. **Mutual coherence (`mutualCoherence`), Gershgorin RIP bridge (`HasRIP`), and exact
-   `2 s μ(A) < 1 + μ(A)` recovery:** uniform Basis Pursuit and `s`-step Orthogonal Matching
-   Pursuit (`ompRun`) recovery ([DonohoElad2003], [GribonvalNielsen2003], [Tropp2004],
-   [FoucartRauhut2013]), paired with the `(2s - 1) × (2s)` regular-simplex frame
-   (`simplexSensingMatrix s`) meeting `2 s = 1 + μ(A)⁻¹` where both Basis Pursuit and OMP fail.
+   `2 s μ(A) < 1 + μ(A)` recovery:** for matrices `A` with unit-norm columns (`HasUnitCols A`),
+   the RIP bridge and uniform Basis Pursuit and `s`-step Orthogonal Matching Pursuit (`ompRun`)
+   recovery ([DonohoElad2003], [GribonvalNielsen2003], [Tropp2004], [FoucartRauhut2013]), paired
+   with the `(2s - 1) × (2s)` regular-simplex frame (`simplexSensingMatrix s`) meeting
+   `2 s = 1 + μ(A)⁻¹` where both Basis Pursuit and OMP fail. The definition of
+   `mutualCoherence` is normalized and covers any nonzero columns; these theorems do not.
 
 ## Design notes
 
@@ -67,7 +69,8 @@ compressed sensing on `Fin N → ℝ`:
 
 ## Main results
 
-* `Cslib.CompressedSensing.l2Norm_compl_topSupport_le`: Stechkin sharp `1 / (2 √s)` tail bound.
+* `Cslib.CompressedSensing.l2Norm_compl_topSupport_le`: Stechkin sharp `1 / (2 √s)` tail bound
+  for `s ≥ 1`.
 * `Cslib.CompressedSensing.exists_shell_partition_l2_sum_le`: shell-partitioning `ℓ₂`-to-`ℓ₁`
   inequalities.
 * `Cslib.CompressedSensing.hasNullSpaceProperty_iff_basisPursuit_unique`: exact NSP equivalence
@@ -75,15 +78,15 @@ compressed sensing on `Fin N → ℝ`:
 * `Cslib.CompressedSensing.HasL1RobustNSP.noisy_recovery_l1`,
   `Cslib.CompressedSensing.HasRobustNSP.noisy_recovery_l1`,
   `Cslib.CompressedSensing.HasRobustNSP.noisy_recovery_l2`: instance-optimal stable and noisy
-  `ℓ₁`/`ℓ₂` recovery under robust NSP ([FoucartRauhut2013]).
+  `ℓ₁`/`ℓ₂` recovery under robust NSP, with `s ≥ 1` for the `ℓ₂` bound ([FoucartRauhut2013]).
 * `Cslib.CompressedSensing.hasRIP_of_mutualCoherence`: Gershgorin coherence-to-RIP bridge
-  ([FoucartRauhut2013]).
+  for unit-norm columns ([FoucartRauhut2013]).
 * `Cslib.CompressedSensing.hasL1RobustNSP_of_mutualCoherence`,
   `Cslib.CompressedSensing.basisPursuit_unique_of_mutualCoherence`: coherence-to-robust-NSP and
-  unique Basis Pursuit recovery under `2 s μ(A) < 1 + μ(A)` ([DonohoElad2003],
-  [GribonvalNielsen2003]).
-* `Cslib.CompressedSensing.ompRun_exact_recovery`: exact `s`-step OMP recovery under
-  `2 s μ(A) < 1 + μ(A)` ([Tropp2004]).
+  unique Basis Pursuit recovery for unit-norm columns under `2 s μ(A) < 1 + μ(A)`
+  ([DonohoElad2003], [GribonvalNielsen2003]).
+* `Cslib.CompressedSensing.ompRun_exact_recovery`: exact `s`-step OMP recovery for
+  unit-norm columns under `2 s μ(A) < 1 + μ(A)` ([Tropp2004]).
 * `Cslib.CompressedSensing.simplexSensingMatrix_hasUnitCols`,
   `Cslib.CompressedSensing.mutualCoherence_simplexSensingMatrix`,
   `Cslib.CompressedSensing.simplexSensingMatrix_sharp_failure`: unit-column property, exact
@@ -441,7 +444,8 @@ theorem topSupport_spec {N : ℕ} (s : ℕ) (x : Fin N → ℝ) :
         l2Norm (restrictSupport S x) ≤ l2Norm (restrictSupport (topSupport s x) x) :=
   (exists_topSupport s x).choose_spec
 
-/-- **Stechkin sharp `1 / (2 √s)` tail bound** outside `topSupport s v` ([FoucartRauhut2013]). -/
+/-- **Stechkin sharp `1 / (2 √s)` tail bound** outside `topSupport s v`, for `s ≥ 1`
+([FoucartRauhut2013]). -/
 theorem l2Norm_compl_topSupport_le {N s : ℕ} (hs : 1 ≤ s) (v : Fin N → ℝ) :
     l2Norm (restrictSupport (topSupport s v)ᶜ v) ≤ l1Norm v / (2 * Real.sqrt s) := by
   obtain ⟨hTcard, hdom, _, _⟩ := topSupport_spec s v
@@ -555,7 +559,8 @@ private lemma finCons_mono {α : Type*} [DecidableEq α] {L' : ℕ}
       simp only [Fin.cons_succ] at hi hj
       exact hPmono k₁' k₂' (by simp only [Fin.val_succ] at hlt_k; omega) i hi j hj
 
-/-- Recursive ordered partition of a finset `R` into nonincreasing shells of size at most `s`. -/
+/-- Recursive ordered partition of a finset `R` into nonincreasing shells of size at most `s`, for
+`s ≥ 1`. -/
 private lemma exists_ordered_shells {N s : ℕ} (hs : 1 ≤ s) (v : Fin N → ℝ)
     (R : Finset (Fin N)) :
     ∃ (L : ℕ) (P : Fin L → Finset (Fin N)),
@@ -950,8 +955,8 @@ theorem HasRobustNSP.noisy_recovery_l1 {m N s : ℕ} {A : Matrix (Fin m) (Fin N)
   have heq : 4 * (τ * Real.sqrt s) / (1 - ρ) * ε = 4 * τ * Real.sqrt s / (1 - ρ) * ε := by ring
   linarith
 
-/-- **Instance-optimal `ℓ₁/ℓ₂` stable and noisy `ℓ₂` recovery under `HasRobustNSP`**
-([CohenDahmenDeVore2009], [FoucartRauhut2013]). -/
+/-- **Instance-optimal `ℓ₁/ℓ₂` stable and noisy `ℓ₂` recovery under `HasRobustNSP`**, for
+`s ≥ 1` ([CohenDahmenDeVore2009], [FoucartRauhut2013]). -/
 theorem HasRobustNSP.noisy_recovery_l2 {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     {ρ τ ε : ℝ} (hs : 1 ≤ s) (hnsp : HasRobustNSP A s ρ τ) {x xHat : Fin N → ℝ} {y : Fin m → ℝ}
     (hx : l2Norm (A.mulVec x - y) ≤ ε) (hsol : IsNoisyBasisPursuitSol A y ε xHat) :
@@ -1178,8 +1183,9 @@ private lemma sum_erase_add_sq_eq {N : ℕ} (S : Finset (Fin N)) (x : Fin N → 
         rw [hSnorm]
         sum_ring
 
-/-- **Gershgorin coherence-to-RIP bridge** ([FoucartRauhut2013]): `HasRIP A s ((s - 1) * μ(A))`
-for every `s ≥ 1`. -/
+/-- **Gershgorin coherence-to-RIP bridge** ([FoucartRauhut2013]): if `A` has unit-norm columns
+(`HasUnitCols A`), then `HasRIP A s ((s - 1) * μ(A))` for every `s ≥ 1`. Nonzero columns do not
+suffice, although `mutualCoherence` is defined for them: `A = (2)` fails at `s = 1`. -/
 theorem hasRIP_of_mutualCoherence {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A) (hs : 1 ≤ s) :
     HasRIP A s (((s : ℝ) - 1) * (mutualCoherence A).toReal) := by
@@ -1259,8 +1265,9 @@ private lemma abs_entry_le_of_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (F
     rw [hid]; exact abs_sub _ _
   linarith
 
-/-- **Donoho–Elad / Gribonval–Nielsen coherence-to-robust-NSP theorem** ([DonohoElad2003],
-[GribonvalNielsen2003], [FoucartRauhut2013]). -/
+/-- **Donoho–Elad / Gribonval–Nielsen coherence-to-robust-NSP theorem** for `A` with unit-norm
+columns (`HasUnitCols A`) and `2 s μ(A) < 1 + μ(A)` ([DonohoElad2003], [GribonvalNielsen2003],
+[FoucartRauhut2013]). -/
 theorem hasL1RobustNSP_of_mutualCoherence {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A)
     (hμ : 2 * (s : ℝ≥0∞) * mutualCoherence A < 1 + mutualCoherence A) :
@@ -1297,8 +1304,8 @@ theorem hasL1RobustNSP_of_mutualCoherence {m N s : ℕ} {A : Matrix (Fin m) (Fin
       (s : ℝ) * μ * l1Norm (restrictSupport Sᶜ v) + (s : ℝ) * l2Norm (A.mulVec v))
   simpa only [add_div, mul_div_right_comm] using hdiv
 
-/-- Unique exact Basis Pursuit recovery of all `s`-sparse vectors under `2 s μ(A) < 1 + μ(A)`
-([DonohoElad2003], [GribonvalNielsen2003]). -/
+/-- Unique exact Basis Pursuit recovery of all `s`-sparse vectors for `A` with unit-norm columns
+(`HasUnitCols A`) and `2 s μ(A) < 1 + μ(A)` ([DonohoElad2003], [GribonvalNielsen2003]). -/
 theorem basisPursuit_unique_of_mutualCoherence {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A)
     (hμ : 2 * (s : ℝ≥0∞) * mutualCoherence A < 1 + mutualCoherence A)
@@ -1547,7 +1554,9 @@ private lemma mulVec_eq_of_normalEq_on_support {m N : ℕ} (A : Matrix (Fin m) (
   rw [Matrix.mulVec_sub] at h0
   exact (sub_eq_zero.mp h0).symm
 
-/-- **Tropp (2004) exact OMP recovery theorem** under `2 * s * μ(A) < 1 + μ(A)` ([Tropp2004]). -/
+/-- **Tropp (2004) exact OMP recovery theorem** for `A` with unit-norm columns (`HasUnitCols A`) and
+`2 * s * μ(A) < 1 + μ(A)` ([Tropp2004]). Nonzero columns do not suffice, because `ompStep` compares
+unnormalized correlations `|⟨a_j, r⟩|`, which favor long columns. -/
 theorem ompRun_exact_recovery {m N s : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A)
     (hμ : 2 * (s : ℝ≥0∞) * mutualCoherence A < 1 + mutualCoherence A)

@@ -13,9 +13,7 @@ import CslibFrontier.Algorithms.WordRAM.DFS.ForwardDFS
 import CslibFrontier.Algorithms.WordRAM.DFS.Transpose
 import CslibFrontier.Algorithms.WordRAM.DFS.Kosaraju
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.List.GetD
 
 /-!
@@ -162,28 +160,12 @@ successors of `0, …, n - 1` in successor-list order. -/
 /-- Linear word-size envelope `16 * (n + m + 1)` covering the input and the scratch layout. -/
 @[expose] def wordBound (G : Graph) : ℕ := 16 * (G.n + G.m + 1)
 
-private theorem length_flatMap_take {N : ℕ} (adj : Fin N → List (Fin N)) (u : ℕ) :
-    (((List.finRange N).take u).flatMap fun v => (adj v).map Fin.val).length =
-      csrOffset adj u := by
-  simp [csrOffset, List.length_flatMap]
-
-private theorem length_arcs (G : Graph) :
-    ((List.finRange G.n).flatMap fun v => (G.adj v).map Fin.val).length = G.m := by
-  have h := length_flatMap_take G.adj G.n
-  rwa [List.take_of_length_le (by simp)] at h
-
-private theorem getElem?_arcs {N : ℕ} (adj : Fin N → List (Fin N)) (u : Fin N) (k : ℕ)
-    (hk : k < (adj u).length) :
-    ((List.finRange N).flatMap fun v => (adj v).map Fin.val)[csrOffset adj u.val + k]? =
-      some ((adj u)[k]).val := by
-  have hsplit : List.finRange N =
-      (List.finRange N).take u.val ++ u :: (List.finRange N).drop (u.val + 1) := by
-    rw [← List.singleton_append, ← List.append_assoc, ← List.take_succ_finRange u.isLt,
-      List.take_append_drop]
-  rw [hsplit, List.flatMap_append, List.flatMap_cons,
-    List.getElem?_append_right (by rw [length_flatMap_take]; omega), length_flatMap_take,
-    Nat.add_sub_cancel_left, List.getElem?_append_left (by simpa using hk)]
-  simp [hk]
+/-- Two size words, one offset per vertex and a final offset, then one word per arc. -/
+theorem length_encodeCSR (G : Graph) : G.encodeCSR.length = 2 + (G.n + 1) + G.m := by
+  simp only [encodeCSR, List.length_cons, List.length_append, List.length_map, List.length_range,
+    List.length_flatMap, m, csrOffset,
+    List.take_of_length_le (by simp : (List.finRange G.n).length ≤ G.n)]
+  omega
 
 /-- The CSR input encoding installs `G.adj` as a CSR graph at `kOffAddr 3`. -/
 theorem csrAt_init (G : Graph) :
@@ -199,8 +181,19 @@ theorem csrAt_init (G : Graph) :
     rw [hadr, Data.init_mem_succ, List.getD_eq_getElem?_getD]
     simp only [encodeCSR, List.getElem?_cons_succ]
     rw [List.getElem?_append_right (by rw [hoffs]; omega), hoffs, Nat.add_sub_cancel_left,
-      getElem?_arcs G.adj u k hk]
+      getElem?_csrOffset G.adj (fun _ => Fin.val) u k hk]
     rfl
+
+/-- The size words bound every offset and every vertex identifier in the CSR encoding. -/
+theorem le_of_mem_encodeCSR (G : Graph) {v : ℕ} (hv : v ∈ G.encodeCSR) :
+    v ≤ max G.n G.m := by
+  simp only [encodeCSR, List.mem_cons, List.mem_append, List.mem_map, List.mem_range,
+    List.mem_flatMap] at hv
+  rcases hv with rfl | rfl | ⟨a, ha, rfl⟩ | ⟨u, -, e, -, rfl⟩
+  · exact le_max_left ..
+  · exact le_max_right ..
+  · exact (csrOffset_mono G.adj (Nat.le_of_lt_succ ha)).trans (le_max_right ..)
+  · exact e.isLt.le.trans (le_max_left ..)
 
 /-- Every word of `G.encodeCSR`, and its length, fits any word width admitting
 `G.wordBound`. -/
@@ -208,16 +201,10 @@ theorem inputFits_encodeCSR (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     InputFits w G.encodeCSR := by
   unfold wordBound at hfit
   refine ⟨?_, fun v hv => ?_⟩
-  · simp only [encodeCSR, List.length_cons, List.length_append, List.length_map,
-      List.length_range, length_arcs]
+  · rw [length_encodeCSR]
     fits
-  · simp only [encodeCSR, List.mem_cons, List.mem_append, List.mem_map, List.mem_range,
-      List.mem_flatMap] at hv
-    rcases hv with rfl | rfl | ⟨a, ha, rfl⟩ | ⟨u, -, e, -, rfl⟩
-    · fits
-    · fits
-    · have := csrOffset_mono G.adj (by omega : a ≤ G.n); unfold m at hfit; fits
-    · have := e.isLt; fits
+  · have := G.le_of_mem_encodeCSR hv
+    fits
 
 end Graph
 

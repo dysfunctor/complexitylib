@@ -196,11 +196,12 @@ private theorem otherEnd_notMem {I : Finset V} (hI : ∀ e, ¬(G.src e ∈ I ∧
 
 variable (G)
 
-/-- `m` is a *median* at `v` of the keys of the neighbours of `v`: of the edges at `v`, at most
+/-- `m` is a *median* of the neighbour keys at a finite-degree vertex `v`: at most
 as many lead to keys above `m` as to keys at most `m`, and at most as many lead to keys below `m`
 as to keys at least `m`. -/
 def IsMedianAt {α : Type*} [LinearOrder α] (key : V → α) (v : V) (m : α) : Prop :=
-  {e ∈ G.incidenceSet v | m < key (G.otherEnd v e)}.ncard ≤
+  (G.incidenceSet v).Finite ∧
+    {e ∈ G.incidenceSet v | m < key (G.otherEnd v e)}.ncard ≤
       {e ∈ G.incidenceSet v | key (G.otherEnd v e) ≤ m}.ncard ∧
     {e ∈ G.incidenceSet v | key (G.otherEnd v e) < m}.ncard ≤
       {e ∈ G.incidenceSet v | m ≤ key (G.otherEnd v e)}.ncard
@@ -226,7 +227,7 @@ private theorem ncard_edgeCut_threshold_inter_le [Finite E] {α : Type*} [Linear
       refine and_congr_right fun hi => ?_ <;>
       rw [mem_edgeCut_iff_otherEnd hi, mem_ofPred_eq, mem_ofPred_eq, hκ e hi] <;> tauto
   rw [hcut key' hfix, hcut key fun _ _ => rfl]
-  obtain ⟨h₁, h₂⟩ := hmed
+  obtain ⟨_, h₁, h₂⟩ := hmed
   -- The median sides with the larger of `A` and `B`.
   have hBA (hv' : key' v < t) : B.ncard ≤ A.ncard :=
     (ncard_le_ncard (s := B) (t := {e ∈ G.incidenceSet v | key' v < key (G.otherEnd v e)})
@@ -267,7 +268,8 @@ theorem isMedianAt_median3 {α : Type*} [LinearOrder α] (key : V → α) {v : V
       Finset.sum_insert (by simp [h12]), Finset.sum_singleton, add_assoc]
   obtain ⟨h₁, h₂⟩ := two_le_median3 (key (G.otherEnd v e₀)) (key (G.otherEnd v e₁))
     (key (G.otherEnd v e₂))
-  refine ⟨?_, ?_⟩ <;> rw [hcount, hcount] <;> simp only [← not_le] <;> split_ifs at h₁ h₂ ⊢ <;>
+  refine ⟨by rw [hv]; simp, ?_⟩
+  constructor <;> rw [hcount, hcount] <;> simp only [← not_le] <;> split_ifs at h₁ h₂ ⊢ <;>
     omega
 
 end Multigraph

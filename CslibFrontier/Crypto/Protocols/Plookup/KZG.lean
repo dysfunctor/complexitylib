@@ -82,11 +82,12 @@ boundaries:
   scope). The escape-probability bound fixes the trapdoor `τ` and bounds only the event that the
   extractor fails; it is not a computational reduction to `q`-SDH.
 * The soundness experiment (`plookupKZG_cheat_prob_le_add_extractWin_prob`) is a game-level bound
-  over a uniform trapdoor in the same known-polynomial model. A `PlookupKZGProver` is an arbitrary
-  function of the structured reference string, with no efficiency requirement, and the theorem
-  bounds the cheating probability by the probability of the extraction event
-  `plookupKZGExtractWin`; it does not bound that event by a `q`-SDH advantage, which needs a
-  word-level strict-PPT realization of the extractor (#13158).
+  over a uniform trapdoor in the same known-polynomial model: `PlookupKZGProver` is an unbounded
+  deterministic function of the full bilateral `KZGSRS` (no efficiency requirement), bounding the
+  cheating probability by `plookupKZGExtractWin` rather than a `q`-SDH advantage. See
+  `CslibFrontier.Crypto.Protocols.Plookup.AGM` for the distinct interactive uniform strict-PPT
+  reduction to `BonehBoyenSig.QSDHHard` over asymmetric single-point `PlookupKZGPublicInput`
+  against `PlookupKZGAlgebraicProver` (#13158).
 * The computational reduction (`negligible_plookupKZGTranscriptBindGame_of_qsdhHard`) proves
   evaluation binding for the ten-slot KZG opening transcript on `QSDHInput P` (powers `[τ^i]₀` and
   `[τ]₁`); interactive Fiat–Shamir compilation and zero-knowledge blinding are out of scope.

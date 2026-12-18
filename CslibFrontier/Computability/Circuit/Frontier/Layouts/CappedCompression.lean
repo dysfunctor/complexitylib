@@ -388,9 +388,28 @@ private theorem external_bound [Finite V] [Finite E] {d : ℕ} (c : CappedCompre
   have hle : Nat.card c.external ≤ Nat.card E := Finite.card_subtype_le _
   omega
 
+private theorem quotient_connected (c : CompressionBlocks G d)
+    (hconn : G.toSimpleGraph.Connected) : c.quotient.toSimpleGraph.Connected := by
+  obtain ⟨v⟩ := hconn.nonempty
+  have : Nonempty c.blocks := ⟨c.blockOf v⟩
+  constructor
+  intro A B
+  apply SimpleGraph.ConnectedComponent.exact
+  change A ∈ c.quotient.component B
+  by_contra ha
+  obtain ⟨u, hu⟩ := List.exists_mem_of_ne_nil _ (c.ne_nil _ A.property)
+  obtain ⟨z, hz⟩ := List.exists_mem_of_ne_nil _ (c.ne_nil _ B.property)
+  have h := Multigraph.edgeCut_nonempty hconn
+    (S := c.blockOf ⁻¹' c.quotient.component B) (u := z) (v := u)
+    (by rw [mem_preimage, c.mem_iff_blockOf_eq.mp hz]; exact c.quotient.mem_component_self B)
+    (by rwa [mem_preimage, c.mem_iff_blockOf_eq.mp hu])
+  rw [c.edgeCut_preimage, c.quotient.edgeCut_component, image_empty] at h
+  exact not_nonempty_empty h
+
 /-- Contracting connected blocks never increases the cycle rank, even with loops. -/
 private theorem quotient_cycleRank_le [Finite V] [Finite E] {d : ℕ}
-    (c : CappedCompression G w d M) : c.quotient.cycleRank ≤ G.cycleRank := by
+    (c : CappedCompression G w d M) (hconn : G.toSimpleGraph.Connected) :
+    c.quotient.cycleRank ≤ G.cycleRank := by
   have h := c.external_bound (fun _ => 1) fun B => by
     have hb := (G.induce {v | v ∈ B.val}).card_le_card_add_one_of_connected
       (c.connected B.val B.property)
@@ -398,7 +417,8 @@ private theorem quotient_cycleRank_le [Finite V] [Finite E] {d : ℕ}
     exact hb
   simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one,
     ← Nat.card_eq_fintype_card] at h
-  unfold cycleRank
+  rw [c.quotient.cycleRank_eq_card_add_one_sub
+    (quotient_connected c.toCompressionBlocks hconn), G.cycleRank_eq_card_add_one_sub hconn]
   omega
 
 /-- Partition `c.blocks` by quotient degree `0, 1, 2, 3`, and relate `2 * |c.external|` to the
@@ -451,7 +471,7 @@ theorem card_deg_three_le_of_connected [Finite V] [Finite E]
       2 * G.cycleRank +
         (Finset.univ.filter fun B : c.blocks => (c.quotient.incidenceSet B).ncard = 1).card := by
   classical
-  have hint := c.quotient_cycleRank_le
+  have hint := c.quotient_cycleRank_le hconn
   unfold cycleRank at hint ⊢
   obtain ⟨hcard, htotal, hdeg⟩ := c.degree_partition_identities
   by_cases two : 1 < Nat.card c.blocks
@@ -460,24 +480,6 @@ theorem card_deg_three_le_of_connected [Finite V] [Finite E]
     fun B => (c.incidenceSet_quotient_nonempty hconn two B).ncard_pos
   simp only [hpos, Finset.filter_true, Finset.card_univ, ← Nat.card_eq_fintype_card] at hcard
   omega
-
-private theorem quotient_connected (c : CompressionBlocks G d)
-    (hconn : G.toSimpleGraph.Connected) : c.quotient.toSimpleGraph.Connected := by
-  obtain ⟨v⟩ := hconn.nonempty
-  have : Nonempty c.blocks := ⟨c.blockOf v⟩
-  constructor
-  intro A B
-  apply SimpleGraph.ConnectedComponent.exact
-  change A ∈ c.quotient.component B
-  by_contra ha
-  obtain ⟨u, hu⟩ := List.exists_mem_of_ne_nil _ (c.ne_nil _ A.property)
-  obtain ⟨z, hz⟩ := List.exists_mem_of_ne_nil _ (c.ne_nil _ B.property)
-  have h := Multigraph.edgeCut_nonempty hconn
-    (S := c.blockOf ⁻¹' c.quotient.component B) (u := z) (v := u)
-    (by rw [mem_preimage, c.mem_iff_blockOf_eq.mp hz]; exact c.quotient.mem_component_self B)
-    (by rwa [mem_preimage, c.mem_iff_blockOf_eq.mp hu])
-  rw [c.edgeCut_preimage, c.quotient.edgeCut_component, image_empty] at h
-  exact not_nonempty_empty h
 
 /-- **Compression preserving individual marks.** A connected subcubic graph admits a
 connected quotient of order at most twice the cycle rank plus eight times the mark count,
@@ -491,7 +493,8 @@ theorem exists_unit_quotient [Fintype V] [Finite E] (hconn : G.toSimpleGraph.Con
       Nat.card c.blocks ≤ max 1 (2 * G.cycleRank + 8 * ∑ v, w v) := by
   classical
   obtain ⟨c, hc⟩ := exists_saturated hdeg hw
-  refine ⟨c, quotient_connected c.toCompressionBlocks hconn, c.quotient_cycleRank_le, ?_⟩
+  refine ⟨c, quotient_connected c.toCompressionBlocks hconn,
+    c.quotient_cycleRank_le hconn, ?_⟩
   by_cases two : 1 < Nat.card c.blocks
   case neg => omega
   have hpos : ∀ B : c.blocks, 0 < (c.quotient.incidenceSet B).ncard :=

@@ -469,7 +469,7 @@ private theorem exec_slots {p n links : ℕ} (e : Fin links × Fin 2 → Slot p 
   have hr : ExecRand w code (initial src links base n mem) m :=
     loop_exec q (pairsOf e) rfl hsep hfit hin
   have hd : AtDepth links m := (PackedWords.orderedBits_depth links).map obs
-  refine ⟨⟨m, hr, PackedWords.orderedBits_map_bounded links obs, ?_, ?_⟩,
+  refine ⟨⟨m, hr, PackedWords.depth_bounded hd, ?_, ?_⟩,
     hr.codeComp_eq.symm ▸ hd⟩
   · intro z hz
     obtain ⟨bits, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz

@@ -224,14 +224,14 @@ theorem computableInPolyTime_padDeclaredVars :
 `encDeclaredCNF` running in time `2 ^ E p.numVars * (|p| + 1) ^ e` and polynomial space. -/
 theorem declaredCounter_of_modelCounter {k : ℕ} {countCNF : CNF ℕ → ℕ} {T₀ S₀ : CNF ℕ → ℕ}
     {E : ℕ → ℕ} {e₀ b₀ : ℕ}
-    (hcount : ComputableInO countCNF encCNF encNat T₀ S₀)
+    (hcount : ComputableInOWithOutput countCNF encCNF encNat T₀ S₀)
     (hspec : ∀ φ : CNF ℕ, (∀ cl ∈ φ, cl.length ≤ max k 2) → countCNF φ = φ.modelCount)
     (hT₀ : ∀ φ, T₀ φ ≤ 2 ^ E φ.numVars * ((encCNF φ).length + 1) ^ e₀)
     (hS₀ : ∀ φ, S₀ φ ≤ ((encCNF φ).length + 1) ^ b₀) :
     ∃ (countDecl : DeclaredCNF → ℕ) (e b : ℕ),
       (∀ p : DeclaredCNF, CNF.validDeclaredInput k p.numVars p.formula = true →
         countDecl p = p.formula.modelCountOn (Finset.range p.numVars)) ∧
-      ComputableInO countDecl encDeclaredCNF encNat
+      ComputableInOWithOutput countDecl encDeclaredCNF encNat
         (fun p => 2 ^ E p.numVars * ((encDeclaredCNF p).length + 1) ^ e)
         (fun p => ((encDeclaredCNF p).length + 1) ^ b) := by
   have : ComputableInPolyTime
@@ -267,7 +267,7 @@ polynomial-time compilation `g : α → DeclaredCNF` and guard `valid : α → B
 theorem transfer_declaredCounter {α : Type} {encA : α ↪ List Bool} (k : ℕ)
     {countDecl : DeclaredCNF → ℕ} {T₀ S₀ : DeclaredCNF → ℕ} {E : ℕ → ℕ} (hE : Monotone E)
     {e₀ b₀ : ℕ}
-    (hcount : ComputableInO countDecl encDeclaredCNF encNat T₀ S₀)
+    (hcount : ComputableInOWithOutput countDecl encDeclaredCNF encNat T₀ S₀)
     (hspec : ∀ p : DeclaredCNF, CNF.validDeclaredInput k p.numVars p.formula = true →
       countDecl p = p.formula.modelCountOn (Finset.range p.numVars))
     (hT₀ : ∀ p, T₀ p ≤ 2 ^ E p.numVars * ((encDeclaredCNF p).length + 1) ^ e₀)
@@ -281,7 +281,7 @@ theorem transfer_declaredCounter {α : Type} {encA : α ↪ List Bool} (k : ℕ)
     ∃ (count : α → ℕ) (e b : ℕ),
       (∀ x, count x =
         if valid x then (g x).formula.modelCountOn (Finset.range (g x).numVars) else 0) ∧
-      ComputableInO count encA encNat
+      ComputableInOWithOutput count encA encNat
         (fun x => 2 ^ E (C * μ x + D) * ((encA x).length + 1) ^ e)
         (fun x => ((encA x).length + 1) ^ b) := by
   set g' : α → DeclaredCNF := fun x => if valid x then g x else ⟨0, [[]]⟩
@@ -316,7 +316,7 @@ counter with monotone exponent `E` yields an independent-set counter in time
 theorem exists_indepSetCounter_of_declaredCounter
     {countDecl : DeclaredCNF → ℕ} {T₀ S₀ : DeclaredCNF → ℕ} {E : ℕ → ℕ} (hE : Monotone E)
     {e₀ b₀ : ℕ}
-    (hcount : ComputableInO countDecl encDeclaredCNF encNat T₀ S₀)
+    (hcount : ComputableInOWithOutput countDecl encDeclaredCNF encNat T₀ S₀)
     (hspec : ∀ p : DeclaredCNF, CNF.validDeclaredInput 2 p.numVars p.formula = true →
       countDecl p = p.formula.modelCountOn (Finset.range p.numVars))
     (hT₀ : ∀ p, T₀ p ≤ 2 ^ E p.numVars * ((encDeclaredCNF p).length + 1) ^ e₀)
@@ -325,7 +325,7 @@ theorem exists_indepSetCounter_of_declaredCounter
       (∀ G : Graph, count G =
         Nat.card {S : Finset {v : ℕ // v ∈ G.vertices} //
           G.induced.IsIndepSet (S : Set {v : ℕ // v ∈ G.vertices})}) ∧
-      ComputableInO count encGraph encNat
+      ComputableInOWithOutput count encGraph encNat
         (fun G => 2 ^ E G.vertices.toFinset.card * ((encGraph G).length + 1) ^ e)
         (fun G => ((encGraph G).length + 1) ^ b) := by
   have hg : ComputableInPolyTime
@@ -354,14 +354,14 @@ theorem exists_indepSetCounter_of_declaredCounter
 theorem exists_coloringCounter_of_declaredCounter (q : ℕ)
     {countDecl : DeclaredCNF → ℕ} {T₀ S₀ : DeclaredCNF → ℕ} {E : ℕ → ℕ} (hE : Monotone E)
     {e₀ b₀ : ℕ}
-    (hcount : ComputableInO countDecl encDeclaredCNF encNat T₀ S₀)
+    (hcount : ComputableInOWithOutput countDecl encDeclaredCNF encNat T₀ S₀)
     (hspec : ∀ p : DeclaredCNF, CNF.validDeclaredInput (max q 2) p.numVars p.formula = true →
       countDecl p = p.formula.modelCountOn (Finset.range p.numVars))
     (hT₀ : ∀ p, T₀ p ≤ 2 ^ E p.numVars * ((encDeclaredCNF p).length + 1) ^ e₀)
     (hS₀ : ∀ p, S₀ p ≤ ((encDeclaredCNF p).length + 1) ^ b₀) :
     ∃ (count : Graph → ℕ) (e b : ℕ),
       (∀ G : Graph, count G = Nat.card (G.induced.Coloring (Fin q))) ∧
-      ComputableInO count encGraph encNat
+      ComputableInOWithOutput count encGraph encNat
         (fun G => 2 ^ E (q * G.vertices.toFinset.card) * ((encGraph G).length + 1) ^ e)
         (fun G => ((encGraph G).length + 1) ^ b) := by
   have hg : ComputableInPolyTime
@@ -403,14 +403,14 @@ general graphs in time `2 ^ E (7 * (|V| + |E|) + 1) * (|G| + 1) ^ e` and polynom
 theorem exists_perfectMatchingCounter_of_declaredCounter
     {countDecl : DeclaredCNF → ℕ} {T₀ S₀ : DeclaredCNF → ℕ} {E : ℕ → ℕ} (hE : Monotone E)
     {e₀ b₀ : ℕ}
-    (hcount : ComputableInO countDecl encDeclaredCNF encNat T₀ S₀)
+    (hcount : ComputableInOWithOutput countDecl encDeclaredCNF encNat T₀ S₀)
     (hspec : ∀ p : DeclaredCNF, CNF.validDeclaredInput 3 p.numVars p.formula = true →
       countDecl p = p.formula.modelCountOn (Finset.range p.numVars))
     (hT₀ : ∀ p, T₀ p ≤ 2 ^ E p.numVars * ((encDeclaredCNF p).length + 1) ^ e₀)
     (hS₀ : ∀ p, S₀ p ≤ ((encDeclaredCNF p).length + 1) ^ b₀) :
     ∃ (count : Graph → ℕ) (e b : ℕ),
       (∀ G : Graph, count G = Nat.card {M : G.induced.Subgraph // M.IsPerfectMatching}) ∧
-      ComputableInO count encGraph encNat
+      ComputableInOWithOutput count encGraph encNat
         (fun G => 2 ^ E (7 * (G.vertices.toFinset.card + G.edgeList.length) + 1) *
           ((encGraph G).length + 1) ^ e)
         (fun G => ((encGraph G).length + 1) ^ b) := by
@@ -440,7 +440,7 @@ theorem exists_oneHotCSPCounter_of_declaredCounter {Rel : Type} (encRel : Rel �
       ComputableInPolyTime (fun R : Rel => sem R ts) encRel encBool)
     {countDecl : DeclaredCNF → ℕ} {T₀ S₀ : DeclaredCNF → ℕ} {E : ℕ → ℕ} (hE : Monotone E)
     {e₀ b₀ : ℕ}
-    (hcount : ComputableInO countDecl encDeclaredCNF encNat T₀ S₀)
+    (hcount : ComputableInOWithOutput countDecl encDeclaredCNF encNat T₀ S₀)
     (hspec : ∀ p : DeclaredCNF,
       CNF.validDeclaredInput (max q (max k 2)) p.numVars p.formula = true →
       countDecl p = p.formula.modelCountOn (Finset.range p.numVars))
@@ -450,7 +450,7 @@ theorem exists_oneHotCSPCounter_of_declaredCounter {Rel : Type} (encRel : Rel �
     ∃ (count : DeclaredCSP Rel → ℕ) (e b : ℕ),
       (∀ x, count x = if CSP.validDeclaredCSP k x.numVars x.formula then
         x.formula.modelCountOn sem (Finset.range x.numVars) else 0) ∧
-      ComputableInO count (encDeclaredCSP encRel) encNat
+      ComputableInOWithOutput count (encDeclaredCSP encRel) encNat
         (fun x => 2 ^ E (q * x.numVars) * ((encDeclaredCSP encRel x).length + 1) ^ e)
         (fun x => ((encDeclaredCSP encRel x).length + 1) ^ b) := by
   let : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
@@ -474,7 +474,7 @@ size `≤ k` in time `2 ^ E x.ground.toFinset.card * (|x| + 1) ^ e` and polynomi
 theorem exists_setSplittingCounter_of_declaredCounter (k : ℕ)
     {countDecl : DeclaredCNF → ℕ} {T₀ S₀ : DeclaredCNF → ℕ} {E : ℕ → ℕ} (hE : Monotone E)
     {e₀ b₀ : ℕ}
-    (hcount : ComputableInO countDecl encDeclaredCNF encNat T₀ S₀)
+    (hcount : ComputableInOWithOutput countDecl encDeclaredCNF encNat T₀ S₀)
     (hspec : ∀ p : DeclaredCNF, CNF.validDeclaredInput k p.numVars p.formula = true →
       countDecl p = p.formula.modelCountOn (Finset.range p.numVars))
     (hT₀ : ∀ p, T₀ p ≤ 2 ^ E p.numVars * ((encDeclaredCNF p).length + 1) ^ e₀)
@@ -482,7 +482,7 @@ theorem exists_setSplittingCounter_of_declaredCounter (k : ℕ)
     ∃ (count : SetSplittingInstance → ℕ) (e b : ℕ),
       (∀ x : SetSplittingInstance,
         count x = if x.maxSetSizeBool k then x.count else 0) ∧
-      ComputableInO count encSetSplitting encNat
+      ComputableInOWithOutput count encSetSplitting encNat
         (fun x => 2 ^ E x.ground.toFinset.card * ((encSetSplitting x).length + 1) ^ e)
         (fun x => ((encSetSplitting x).length + 1) ^ b) := by
   obtain ⟨count, e, b, hcspec, hcinO⟩ :=
@@ -507,7 +507,7 @@ theorem exists_setSplittingCounter_of_declaredCounter (k : ℕ)
 theorem exists_localMapPreimageCounter_of_declaredCounter (k : ℕ)
     {countDecl : DeclaredCNF → ℕ} {T₀ S₀ : DeclaredCNF → ℕ} {E : ℕ → ℕ} (hE : Monotone E)
     {e₀ b₀ : ℕ}
-    (hcount : ComputableInO countDecl encDeclaredCNF encNat T₀ S₀)
+    (hcount : ComputableInOWithOutput countDecl encDeclaredCNF encNat T₀ S₀)
     (hspec : ∀ p : DeclaredCNF, CNF.validDeclaredInput k p.numVars p.formula = true →
       countDecl p = p.formula.modelCountOn (Finset.range p.numVars))
     (hT₀ : ∀ p, T₀ p ≤ 2 ^ E p.numVars * ((encDeclaredCNF p).length + 1) ^ e₀)
@@ -515,7 +515,7 @@ theorem exists_localMapPreimageCounter_of_declaredCounter (k : ℕ)
     ∃ (count : LocalMap × List Bool → ℕ) (e b : ℕ),
       (∀ q : LocalMap × List Bool,
         count q = if q.1.Valid k then q.1.preimageCount q.2 else 0) ∧
-      ComputableInO count encLocalMapQuery encNat
+      ComputableInOWithOutput count encLocalMapQuery encNat
         (fun q => 2 ^ E q.1.numVars * ((encLocalMapQuery q).length + 1) ^ e)
         (fun q => ((encLocalMapQuery q).length + 1) ^ b) := by
   have hv : ComputableInPolyTime (fun q : LocalMap × List Bool => q.1.Valid k)

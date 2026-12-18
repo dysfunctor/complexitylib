@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.CellProbe.Chronogram
-public import CslibFrontier.Computability.CellProbe.Defs
+public import CslibFrontier.Computability.CellProbe.Scheme
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Tauto

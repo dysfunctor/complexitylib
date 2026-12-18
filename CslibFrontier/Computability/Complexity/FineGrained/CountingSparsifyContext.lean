@@ -109,8 +109,8 @@ theorem exists_computableInO_stepWith
     (hθ : ComputableInPolyTime (fun x : C × ℕ × ℕ => decide (θ x.1 x.2.1 ≤ x.2.2))
       (encProd encC (encProd encUnary encUnary)) encBool) (K : ℕ)
     {g : C × CNF ℕ → ℕ} {t s : C × CNF ℕ → ℕ}
-    (hg : ComputableInO g (encProd encC encCNF) encNat t s) :
-    ∃ d, ComputableInO (stepWith θ K g) (encProd encC encState) (encProd encC encState)
+    (hg : ComputableInOWithOutput g (encProd encC encCNF) encNat t s) :
+    ∃ d, ComputableInOWithOutput (stepWith θ K g) (encProd encC encState) (encProd encC encState)
       (fun x => ((encProd encC encState x).length + 1) ^ d +
         if x.2.stack.isEmpty = false ∧ isSparse (θ x.1) K (x.2.stack.headD []) = true then
           t (x.1, x.2.stack.headD []) +

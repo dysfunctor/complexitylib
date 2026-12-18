@@ -27,7 +27,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.InitialVector
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 open scoped InitialChunk
 
 variable {k s : ℕ} {Q : Type}
@@ -108,7 +108,7 @@ private theorem iterate_buildStep (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (
     rfl
 
 private theorem buildStep_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (buildStep M e) encBuildState encBuildState
+    ComputableInSpaceWithOutput (buildStep M e) encBuildState encBuildState
       (fun a => (encBuildState a).length) := by
   have := InitialChunk.chunk_inSpace M e
   space [buildStep]
@@ -116,12 +116,12 @@ private theorem buildStep_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 /-- Initial vector construction is native and linear in actual binary capacity storage.
 The constant may depend on the fixed machine/control prefix, never on runtime lengths. -/
 theorem values_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (values M e) encArgs (encList encNat)
+    ComputableInSpaceWithOutput (values M e) encArgs (encList encNat)
       (fun a => (encArgs a).length) := by
   let H := (InitialChunk.headerWord M e).length
-  have hn : ComputableInSpace (fun a : Args => min a.length a.limit.size) encArgs encNat
+  have hn : ComputableInSpaceWithOutput (fun a : Args => min a.length a.limit.size) encArgs encNat
       fun a => (encArgs a).length := by space
-  have hinit : ComputableInSpace (fun a : Args => (⟨a.chunkWidth, 0, []⟩ : BuildState))
+  have hinit : ComputableInSpaceWithOutput (fun a : Args => (⟨a.chunkWidth, 0, []⟩ : BuildState))
       encArgs encBuildState fun a => (encArgs a).length := by space
   have hstates (a : Args) (i : ℕ) (hi : i ≤ min a.length a.limit.size) :
       (encBuildState ((buildStep M e)^[i] ⟨a.chunkWidth, 0, []⟩)).length ≤
@@ -137,7 +137,7 @@ theorem values_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     simp only [encBuildState_apply, encArgs_apply, encArgsFields, length_encProd,
       List.length_ofFn] at *
     nlinarith
-  have hrun := ComputableInSpace.iterate
+  have hrun := ComputableInSpaceWithOutput.iterate
     (n := fun a : Args => min a.length a.limit.size)
     (init := fun a : Args => (⟨a.chunkWidth, 0, []⟩ : BuildState)) (step := buildStep M e)
     hn hinit (buildStep_inSpace M e) hstates hstates

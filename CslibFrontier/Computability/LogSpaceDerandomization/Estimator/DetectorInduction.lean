@@ -25,7 +25,8 @@ A detector is the conditional mean of the trials that its scores give.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation NormalizedMoments
 open scoped BigOperators
@@ -239,4 +240,4 @@ theorem detector_step {pad : ℕ} {ζ η : ℝ} (hyp : StepHyp pad ζ η p B e�
   rw [← mul_assoc]
   exact mul_payUnit_le hCb0 hA
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

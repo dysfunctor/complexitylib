@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.SharpP.Metric
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.SharpP.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -80,8 +81,9 @@ theorem MetricReducible.polyTimeOracleProgram {f : α → Y} {g : β → ℕ}
   have hpost' : ComputableInPolyTime (fun q : α × List Bool => post (q.1, ofBits q.2))
       (encProd encA encBits) encY := by polytime
   refine ⟨fun a => (fun bits => post (a, ofBits bits)) <$> readBitsProgram req count a,
-    by simpa only [OracleComp.interpret_map] using
-      (isOraclePPTOn_readBitsProgram hreq hcount).map_with hpost',
+    Probability.IsOraclePPTOn.isOraclePolyTimeOn <| by
+      simpa only [OracleComp.interpret_map] using
+        (isOraclePPTOn_readBitsProgram hreq hcount).map_with hpost',
     fun A hA => funext fun a => ?_⟩
   rw [OracleComp.interpret_map, interpret_readBitsProgram, hfg a]
   change post (a, ofBits (List.ofFn _)) = _

@@ -141,7 +141,7 @@ theorem exists_computableInO_modSum {encC : C ↪ List Bool}
     (hpos : ∀ c, 0 < modulus c) (hr : ∀ c i, i < count c → r (c, i) < modulus c)
     (R Q : C → ℕ) (hR : ∀ c i, i < count c → cr.time (c, i) ≤ R c)
     (hQ : ∀ c i, i < count c → cr.space (c, i) ≤ Q c) :
-    ∃ a d : ℕ, ComputableInO (modSum r modulus count) encC encNat
+    ∃ a d : ℕ, ComputableInOWithOutput (modSum r modulus count) encC encNat
       (fun c => (count c + 1) * (a * ((encC c).length + 1) ^ d + R c))
       (fun c => a * ((encC c).length + 1) ^ d + Q c) := by
   -- The polynomial-time pieces of a round.
@@ -226,8 +226,8 @@ theorem exists_computableInO_modSum {encC : C ↪ List Bool}
   have hrun := IndexFold.computableInO (NativeCertificate.ofPolyTime hcount)
     (NativeCertificate.ofPolyTime hinit) cstep (fun c => U c + R c) (fun c => U c + Q c) B
     (fun c j hj => (hround c j hj).1) (fun c j hj => (hround c j hj).2) hacc_len
-  have hout := (ComputableInO.snd encC encNat).comp_linear
-    ((ComputableInO.snd encNat (encProd encC encNat)).comp_linear hrun)
+  have hout := (ComputableInOWithOutput.snd encC encNat).comp_linear
+    ((ComputableInOWithOutput.snd encNat (encProd encC encNat)).comp_linear hrun)
   -- Collect the polynomial overhead.
   let V : C → ℕ := fun c => pK (L c) + (L c + pI (L c)) + 2 * (2 * lk c + 1 + B c) +
     2 * (lk c + 1) ^ 2 + (lk c + 1) + lk c + U c

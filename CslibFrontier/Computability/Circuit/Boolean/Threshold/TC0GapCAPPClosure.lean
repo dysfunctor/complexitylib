@@ -138,7 +138,7 @@ namespace Cslib.Circuits.Boolean.Threshold
 open Turing.MultiTapeTM Cslib.Complexity Cslib.Circuits.Boolean Filter
 open scoped Finset
 
-attribute [local irreducible] ComputableInO
+attribute [local irreducible] ComputableInOWithOutput
 
 /-! ### Public CAPP definitions -/
 
@@ -152,7 +152,7 @@ acceptance probability `≥ 2 / 3` from those with acceptance probability `≤ 1
   ∀ (k r : ℕ), 1 ≤ r →
     ∃ (dec : (Σ n, Circuit Unbounded.extSignature n 1) → Bool)
       (T S : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ) (C₀ : ℕ),
-      ComputableInO dec (Unbounded.encExtCircuit 1) encBool T S ∧
+      ComputableInOWithOutput dec (Unbounded.encExtCircuit 1) encBool T S ∧
       ∀ c, c.2.depth ≤ d → (Unbounded.encExtCircuit 1 c).length ≤ (c.1 + 1) ^ k →
         (2 * 2 ^ c.1 ≤ 3 * c.2.satCount (Unbounded.extInterpretation majority) → dec c = true) ∧
         (3 * c.2.satCount (Unbounded.extInterpretation majority) ≤ 2 ^ c.1 → dec c = false) ∧
@@ -183,7 +183,7 @@ bootstrapping via elementary independent majority repetition and padding. Boundi
     ∀ r : ℕ, 1 ≤ r →
       ∃ (dec : (Σ m, Circuit Unbounded.extSignature m 1) → Bool)
         (T S : (Σ m, Circuit Unbounded.extSignature m 1) → ℕ) (C₀ : ℕ),
-        ComputableInO dec (Unbounded.encExtCircuit 1) encBool T S ∧
+        ComputableInOWithOutput dec (Unbounded.encExtCircuit 1) encBool T S ∧
         ∀ c, M₀ ≤ c.1 → c.2.depth ≤ d →
           (c.2.size : ℝ) ≤ (c.1 : ℝ) ^ (1 + α) →
           (c.2.totalFanIn : ℝ) ≤ (c.1 : ℝ) ^ (1 + α) →
@@ -1182,8 +1182,8 @@ private theorem mem_NTIME_subexp_of_two_gapCAPP_deciders
     (hc₂_arity : ∀ p, (c₂Fn p).1 ≤ (16 * C_m) * ((enc p.1).length + 1) ^ d_m)
     {dec₁ dec₂ : (Σ n, Circuit Unbounded.extSignature n 1) → Bool}
     {T₁ S₁ T₂ S₂ : (Σ n, Circuit Unbounded.extSignature n 1) → ℕ} {C₁ C₂ : ℕ}
-    (hdec₁O : ComputableInO dec₁ (Unbounded.encExtCircuit 1) encBool T₁ S₁)
-    (hdec₂O : ComputableInO dec₂ (Unbounded.encExtCircuit 1) encBool T₂ S₂)
+    (hdec₁O : ComputableInOWithOutput dec₁ (Unbounded.encExtCircuit 1) encBool T₁ S₁)
+    (hdec₂O : ComputableInOWithOutput dec₂ (Unbounded.encExtCircuit 1) encBool T₂ S₂)
     (hT₁_le : ∀ p, T₁ (c₁Fn p) ≤ C₁ * 2 ^ r.nthRoot (c₁Fn p).1 + C₁)
     (hT₂_le : ∀ p, T₂ (c₂Fn p) ≤ C₂ * 2 ^ r.nthRoot (c₂Fn p).1 + C₂) :
     {a : α | ∃ w : List Bool, w.length = ℓ_raw a ∧
@@ -1197,8 +1197,9 @@ private theorem mem_NTIME_subexp_of_two_gapCAPP_deciders
   obtain ⟨Tc2, _, hTc2, _, hc2O⟩ := hc₂_poly.exists_computableInO
   let V_mid : α × List Bool → Bool := fun z =>
     if ok z = true then (if dec₁ (c₁Fn z) = true then false else dec₂ (c₂Fn z)) else false
-  have hVmid_O := (hokO.ite ((hdec₁O.comp hc1O).ite (ComputableInO.const false) (hdec₂O.comp hc2O))
-    (ComputableInO.const false)).of_enc_eq (g := V_mid) fun _ => rfl
+  have hVmid_O :=
+    (hokO.ite ((hdec₁O.comp hc1O).ite (ComputableInOWithOutput.const false) (hdec₂O.comp hc2O))
+    (ComputableInOWithOutput.const false)).of_enc_eq (g := V_mid) fun _ => rfl
   let ovRaw : α × List Bool → ℕ := fun z =>
     (enc z.1).length + Tℓ z.1 + Tok z + Tc1 z + Tc2 z + (encProd enc encBits z).length
   obtain ⟨Cℓ, dℓ, hTℓ_le⟩ := hTℓ.exists_le

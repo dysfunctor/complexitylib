@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.CellProbe.Defs
+public import CslibFrontier.Computability.CellProbe.Basic
 public import CslibFrontier.Computability.CellProbe.DecisionTree
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Algebra.Field.ZMod
@@ -166,7 +166,7 @@ theorem allPossibleCells_pure (a : α) : (pure a : ProbeTree S w α).allPossible
 @[simp]
 theorem allPossibleCells_read (i : Fin S) :
     (read i : ProbeTree S w _).allPossibleCells = {i} := by
-  change insert i (Finset.univ.biUnion fun _ : Fin (2 ^ w) => (∅ : Finset (Fin S))) = {i}
+  change insert i (Finset.univ.biUnion fun _ : BitVec w => (∅ : Finset (Fin S))) = {i}
   ext x
   simp
 
@@ -304,20 +304,20 @@ theorem card_allPossibleCells_le (t : ProbeTree S w α) :
     cases q with
     | read i =>
       change (insert i
-          (Finset.univ.biUnion fun v : Fin (2 ^ w) => allPossibleCells (cont v))).card ≤
-        adaptiveCellCap w (Finset.univ.sup (fun v : Fin (2 ^ w) => depth (cont v)) + 1)
-      set d := Finset.univ.sup fun v : Fin (2 ^ w) => depth (cont v)
+          (Finset.univ.biUnion fun v : BitVec w => allPossibleCells (cont v))).card ≤
+        adaptiveCellCap w (Finset.univ.sup (fun v : BitVec w => depth (cont v)) + 1)
+      set d := Finset.univ.sup fun v : BitVec w => depth (cont v)
       rw [adaptiveCellCap]
       have hins := Finset.card_insert_le i
-        (Finset.univ.biUnion fun v : Fin (2 ^ w) => allPossibleCells (cont v))
-      have hbi : (Finset.univ.biUnion fun v : Fin (2 ^ w) => allPossibleCells (cont v)).card ≤
-          ∑ v : Fin (2 ^ w), (allPossibleCells (cont v)).card := Finset.card_biUnion_le
-      have hsum : (∑ v : Fin (2 ^ w), (allPossibleCells (cont v)).card) ≤
-          ∑ _v : Fin (2 ^ w), adaptiveCellCap w d := by
+        (Finset.univ.biUnion fun v : BitVec w => allPossibleCells (cont v))
+      have hbi : (Finset.univ.biUnion fun v : BitVec w => allPossibleCells (cont v)).card ≤
+          ∑ v : BitVec w, (allPossibleCells (cont v)).card := Finset.card_biUnion_le
+      have hsum : (∑ v : BitVec w, (allPossibleCells (cont v)).card) ≤
+          ∑ _v : BitVec w, adaptiveCellCap w d := by
         refine Finset.sum_le_sum fun v _ => ?_
         exact (ih v).trans (adaptiveCellCap_mono w
-          (Finset.le_sup (f := fun u : Fin (2 ^ w) => depth (cont u)) (Finset.mem_univ v)))
-      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] at hsum
+          (Finset.le_sup (f := fun u : BitVec w => depth (cont u)) (Finset.mem_univ v)))
+      simp only [Finset.sum_const, Finset.card_univ, card_bitVec, smul_eq_mul] at hsum
       omega
     | write i v =>
       change (insert i (allPossibleCells (cont PUnit.unit))).card ≤
@@ -334,7 +334,7 @@ theorem card_allPossibleCells_le (t : ProbeTree S w α) :
 /-- Non-adaptively read a fixed `t`-tuple of cells `c : Fin t → Fin S` and return their `w`-bit
 words. -/
 @[expose] def readTuple {S w : ℕ} : ∀ {t : ℕ}, (Fin t → Fin S) →
-    ProbeTree S w (Fin t → Fin (2 ^ w))
+    ProbeTree S w (Fin t → BitVec w)
   | 0, _ => pure Fin.elim0
   | _ + 1, c => do
       let v ← read (c 0)
@@ -363,21 +363,21 @@ theorem depth_readTuple {S w : ℕ} : ∀ {t : ℕ} (c : Fin t → Fin S),
     (readTuple c : ProbeTree S w _).depth = t
   | 0, _ => rfl
   | t + 1, c => by
-    change Finset.univ.sup (fun v : Fin (2 ^ w) =>
+    change Finset.univ.sup (fun v : BitVec w =>
       depth ((readTuple (w := w) fun i => c i.succ) >>=
-        fun rest => pure (Fin.cons (α := fun _ => Fin (2 ^ w)) v rest))) + 1 = t + 1
-    have hsub : ∀ v : Fin (2 ^ w),
+        fun rest => pure (Fin.cons (α := fun _ => BitVec w) v rest))) + 1 = t + 1
+    have hsub : ∀ v : BitVec w,
         depth ((readTuple (w := w) fun i => c i.succ) >>=
-          fun rest => pure (Fin.cons (α := fun _ => Fin (2 ^ w)) v rest)) = t := by
+          fun rest => pure (Fin.cons (α := fun _ => BitVec w) v rest)) = t := by
       intro v
       have hmap : ((readTuple (w := w) fun i => c i.succ) >>=
-            fun rest => pure (Fin.cons (α := fun _ => Fin (2 ^ w)) v rest)) =
-          (Fin.cons (α := fun _ => Fin (2 ^ w)) v <$> readTuple (w := w) (fun i => c i.succ)) := by
+            fun rest => pure (Fin.cons (α := fun _ => BitVec w) v rest)) =
+          (Fin.cons (α := fun _ => BitVec w) v <$> readTuple (w := w) (fun i => c i.succ)) := by
         rw [bind_pure_comp]
       rw [hmap, depth_map, depth_readTuple]
     simp only [hsub]
-    have hne : (Finset.univ : Finset (Fin (2 ^ w))).Nonempty :=
-      ⟨⟨0, Nat.two_pow_pos w⟩, Finset.mem_univ _⟩
+    have hne : (Finset.univ : Finset (BitVec w)).Nonempty :=
+      ⟨0, Finset.mem_univ _⟩
     rw [Finset.sup_const hne]
 
 theorem isReadOnly_readTuple {S w : ℕ} : ∀ {t : ℕ} (c : Fin t → Fin S),
@@ -393,14 +393,14 @@ theorem allPossibleCells_readTuple {S w : ℕ} : ∀ {t : ℕ} (c : Fin t → Fi
     ext x
     simp [readTuple]
   | t + 1, c => by
-    have hbind : ∀ v : Fin (2 ^ w),
+    have hbind : ∀ v : BitVec w,
         allPossibleCells ((readTuple (w := w) fun i => c i.succ) >>=
-          fun rest => pure (Fin.cons (α := fun _ => Fin (2 ^ w)) v rest)) =
+          fun rest => pure (Fin.cons (α := fun _ => BitVec w) v rest)) =
           allPossibleCells (readTuple (w := w) fun i => c i.succ) := fun v => by
       rw [bind_pure_comp, allPossibleCells_map]
-    change insert (c 0) (Finset.univ.biUnion fun v : Fin (2 ^ w) =>
+    change insert (c 0) (Finset.univ.biUnion fun v : BitVec w =>
       allPossibleCells ((readTuple (w := w) fun i => c i.succ) >>=
-        fun rest => pure (Fin.cons (α := fun _ => Fin (2 ^ w)) v rest))) =
+        fun rest => pure (Fin.cons (α := fun _ => BitVec w) v rest))) =
       Finset.univ.image c
     simp only [hbind, allPossibleCells_readTuple]
     ext x
@@ -465,7 +465,7 @@ at most `t` cells (independent of cell contents). -/
 
 /-- Pad a `StaticScheme` from `S` cells to `S'` cells (`S ≤ S'`). -/
 @[expose] def padCells (h : S ≤ S') (P : StaticScheme D Q A S w) : StaticScheme D Q A S' w where
-  encode d := padMem h (P.encode d)
+  encode d := padMem (P.encode d)
   query q := (P.query q).padCells h
 
 theorem padCells_solves (h : S ≤ S') {P : StaticScheme D Q A S w} {f : D → Q → A}
@@ -483,14 +483,16 @@ end StaticScheme
 
 /-- A non-adaptive `t`-probe static cell-probe scheme with `S` cells of `w`-bit words: each query
 `q` probes a fixed `t`-tuple of cells `cells q : Fin t → Fin S` and applies an arbitrary post-
-processing decoder `decode q`. -/
+processing decoder `decode q`. Repeated probes can pad shorter tuples when `0 < S`.
+If `S = 0`, `t > 0`, and `Q` is nonempty, no address tuple exists, even though
+`StaticScheme.IsNonAdaptive` permits a constant query using the empty support. -/
 structure NonAdaptiveStaticScheme (D Q A : Type) (S w t : ℕ) where
   /-- Preprocessing function mapping each database to `S` cells of `w`-bit words. -/
   encode : D → Mem S w
   /-- Fixed `t` cell addresses read on query `q`. -/
   cells : Q → Fin t → Fin S
   /-- Arbitrary decoding function mapping the `t` read words to the query answer. -/
-  decode : Q → (Fin t → Fin (2 ^ w)) → A
+  decode : Q → (Fin t → BitVec w) → A
 
 namespace NonAdaptiveStaticScheme
 
@@ -630,15 +632,15 @@ private theorem exists_tuple_covering_finset {S t : ℕ} (hSt : 0 < S ∨ t = 0)
 `cells q : Fin t → Fin S` and decoder `decode q` whenever `0 < S ∨ t = 0`. -/
 theorem exists_tuple_factor_of_isWordLocal {S w t : ℕ} {Q A : Type}
     (hSt : 0 < S ∨ t = 0) {G : Mem S w → (Q → A)} (hG : IsWordLocal G t) :
-    ∃ (cells : Q → Fin t → Fin S) (decode : Q → (Fin t → Fin (2 ^ w)) → A),
+    ∃ (cells : Q → Fin t → Fin S) (decode : Q → (Fin t → BitVec w) → A),
       ∀ m q, decode q (fun i => m (cells q i)) = G m q := by
   classical
-  have hq : ∀ q : Q, ∃ (c : Fin t → Fin S) (dec : (Fin t → Fin (2 ^ w)) → A),
+  have hq : ∀ q : Q, ∃ (c : Fin t → Fin S) (dec : (Fin t → BitVec w) → A),
       ∀ m : Mem S w, dec (fun i => m (c i)) = G m q := by
     intro q
     obtain ⟨I, hI, hdep⟩ := hG q
     obtain ⟨c, hc⟩ := exists_tuple_covering_finset hSt I hI
-    let dec : (Fin t → Fin (2 ^ w)) → A := fun vals =>
+    let dec : (Fin t → BitVec w) → A := fun vals =>
       if hex : ∃ m : Mem S w, (fun i => m (c i)) = vals then
         G (Classical.choose hex) q
       else
@@ -877,7 +879,7 @@ theorem card_resolvedQueries_lt_of_isKSurjective {D : Type} {N S w t K : ℕ}
   by_contra hge
   push Not at hge
   obtain ⟨J, hJsub, hJcard⟩ := Finset.exists_subset_card_eq hge
-  let phi : ((i : C) → Fin (2 ^ w)) → (J → Bool) := fun snap q =>
+  let phi : ((i : C) → BitVec w) → (J → Bool) := fun snap q =>
     P.decode q.val (fun k => snap ⟨P.cells q.val k, (Finset.mem_filter.mp (hJsub q.property)).2 k⟩)
   have hsurj : Function.Surjective phi := by
     intro target
@@ -886,9 +888,9 @@ theorem card_resolvedQueries_lt_of_isKSurjective {D : Type} {N S w t K : ℕ}
     funext q
     rw [← hd q, ← hsol d q.val]
     rfl
-  have hcard_le : Fintype.card (J → Bool) ≤ Fintype.card ((i : C) → Fin (2 ^ w)) :=
+  have hcard_le : Fintype.card (J → Bool) ≤ Fintype.card ((i : C) → BitVec w) :=
     Fintype.card_le_of_surjective phi hsurj
-  simp only [Fintype.card_pi, Fintype.card_bool, Fintype.card_fin, Finset.prod_const,
+  simp only [Fintype.card_pi, Fintype.card_bool, card_bitVec, Finset.prod_const,
     Finset.card_univ, Fintype.card_coe, hJcard] at hcard_le
   rw [← pow_mul, Nat.mul_comm w C.card] at hcard_le
   have hlt : 2 ^ (C.card * w) < 2 ^ K := Nat.pow_lt_pow_right one_lt_two hCw
@@ -1012,7 +1014,7 @@ private theorem card_le_card_cells_of_isKSurjective
     J.card ≤ (J.biUnion fun q => {P.cells q ⟨0, by decide⟩, P.cells q ⟨1, by decide⟩}).card := by
   classical
   set U := J.biUnion fun q => {P.cells q ⟨0, by decide⟩, P.cells q ⟨1, by decide⟩}
-  let phi : ((i : U) → Fin (2 ^ 1)) → (J → Bool) := fun snap q =>
+  let phi : ((i : U) → BitVec 1) → (J → Bool) := fun snap q =>
     P.decode q.val (fun k => snap ⟨P.cells q.val k, by
       refine Finset.mem_biUnion.mpr ⟨q.val, q.property, ?_⟩
       fin_cases k <;> simp⟩)
@@ -1023,9 +1025,9 @@ private theorem card_le_card_cells_of_isKSurjective
     funext q
     rw [← hd q, ← hsol d q.val]
     rfl
-  have hcard : Fintype.card (J → Bool) ≤ Fintype.card ((i : U) → Fin (2 ^ 1)) :=
+  have hcard : Fintype.card (J → Bool) ≤ Fintype.card ((i : U) → BitVec 1) :=
     Fintype.card_le_of_surjective phi hsurj
-  simp only [Fintype.card_pi, Fintype.card_bool, Fintype.card_fin, Finset.prod_const,
+  simp only [Fintype.card_pi, Fintype.card_bool, card_bitVec, Finset.prod_const,
     Finset.card_univ, Fintype.card_coe, pow_one] at hcard
   exact (Nat.pow_le_pow_iff_right one_lt_two).mp hcard
 

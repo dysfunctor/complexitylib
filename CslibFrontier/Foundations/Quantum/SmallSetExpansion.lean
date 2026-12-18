@@ -16,7 +16,6 @@ import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
 /-!

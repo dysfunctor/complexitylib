@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotRowStability
+import Mathlib.Tactic.Positivity
 
 /-!
 # Transporting the actual detector payment to score row moments
@@ -19,9 +20,9 @@ These original finite contracts do not allocate recursive calls or bound paramet
 
 ## Main results
 
-* `Matrix.HierarchyParams.PilotRowRecipe.sourceDetector_sum_moment`:
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowRecipe.sourceDetector_sum_moment`:
   source-dependent score payment.
-* `Matrix.HierarchyParams.PilotRowRecipe.sourceDetector_row_moment_transport`:
+* `HierarchyParams.PilotRowRecipe.sourceDetector_row_moment_transport`:
   full-product payment.
 -/
 public section
@@ -29,7 +30,8 @@ noncomputable section
 open Finset Cslib
 open scoped BigOperators
 
-namespace Matrix.HierarchyParams.PilotRowRecipe
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowRecipe
+open Matrix
 variable {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
   {V ι κ : Type*} [Fintype V] [Fintype ι] [Fintype κ]
   (X : ι → V → Prop) (Y : κ → V → Prop)
@@ -147,4 +149,4 @@ theorem detector_row_moment_transport {Ω : Type*} [Fintype Ω]
         (fun p x y => A p.1 (terminalCoord p) x y - B p.1 (terminalCoord p) x y) :=
   sourceDetector_row_moment_transport P X Y Xs Z hN hu hv hπ hY (fun σ _ => A σ) (fun σ _ => B σ)
 
-end Matrix.HierarchyParams.PilotRowRecipe
+end Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowRecipe

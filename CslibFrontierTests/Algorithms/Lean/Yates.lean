@@ -87,6 +87,8 @@ example : natEx2.FitsWidth 7 := by decide +kernel
 
 /-- Unsigned fast zeta Word-RAM program on `n = 2`, `n = 3`, and boundary `n = 0`. -/
 example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
+    prog.ComputesListInTime (fun _ I => I.encode) (fun I _ => C * ((I.n + 1) * 2 ^ I.n))
+      NatInstance.FitsWidth (fun I => (zeta I.entries).toList) ∧
     (∃ t₂, ExecutesList 7 prog (State.init natEx2.encode) [1, 3, 4, 10] t₂ ∧ t₂ ≤ C * 12) ∧
     (∃ t₃, ExecutesList 8 prog (State.init natEx3.encode) [1, 2, 2, 4, 2, 4, 4, 8] t₃ ∧
       t₃ ≤ C * 32) ∧
@@ -98,7 +100,7 @@ example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ p
   obtain ⟨t₂, he₂, hl₂⟩ := hprog natEx2 7 hf₂ (natEx2.inputFits hf₂)
   obtain ⟨t₃, he₃, hl₃⟩ := hprog natEx3 8 hf₃ (natEx3.inputFits hf₃)
   obtain ⟨t₀, he₀, hl₀⟩ := hprog natEx0 7 hf₀ (natEx0.inputFits hf₀)
-  exact ⟨r, C, prog, hnw, hrf,
+  exact ⟨r, C, prog, hnw, hrf, hprog,
     ⟨t₂, (show (zeta natEx2.entries).toList = [1, 3, 4, 10] by decide +kernel) ▸ he₂,
       by simpa [natEx2] using hl₂⟩,
     ⟨t₃, (show (zeta natEx3.entries).toList = [1, 2, 2, 4, 2, 4, 4, 8] by decide +kernel) ▸ he₃,
@@ -118,6 +120,9 @@ example : intEx2.FitsWidth 8 := by decide +kernel
 
 /-- Signed fast zeta Word-RAM program on mixed-sign `n = 2` and boundary `n = 0`. -/
 example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
+    prog.ComputesListInTime (fun _ I => I.encode) (fun I _ => C * ((I.n + 1) * 2 ^ I.n))
+      IntInstance.FitsWidth
+      (fun I => (zeta I.entries).toList.map Signed.encode) ∧
     (∃ t₂, ExecutesList 8 prog (State.init intEx2.encode)
       ([1, -1, 4, 6].map Signed.encode) t₂ ∧ t₂ ≤ C * 12) ∧
     (∃ t₀, ExecutesList 8 prog (State.init intEx0.encode) [Signed.encode (-5)] t₀ ∧ t₀ ≤ C) := by
@@ -126,7 +131,7 @@ example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ p
   have hf₀ : intEx0.FitsWidth 8 := by decide +kernel
   obtain ⟨t₂, he₂, hl₂⟩ := hprog intEx2 8 hf₂ (intEx2.inputFits hf₂)
   obtain ⟨t₀, he₀, hl₀⟩ := hprog intEx0 8 hf₀ (intEx0.inputFits hf₀)
-  exact ⟨r, C, prog, hnw, hrf,
+  exact ⟨r, C, prog, hnw, hrf, hprog,
     ⟨t₂, (show (zeta intEx2.entries).toList = [(1 : ℤ), -1, 4, 6] by decide +kernel) ▸ he₂,
       by simpa [intEx2] using hl₂⟩,
     ⟨t₀, (show (zeta intEx0.entries).toList.map Signed.encode = [Signed.encode (-5)] by
@@ -135,6 +140,9 @@ example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ p
 
 /-- Signed fast Möbius Word-RAM program on mixed-sign `n = 2` and boundary `n = 0`. -/
 example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ prog.IsRandFree ∧
+    prog.ComputesListInTime (fun _ I => I.encode) (fun I _ => C * ((I.n + 1) * 2 ^ I.n))
+      IntInstance.FitsWidth
+      (fun I => (mobius I.entries).toList.map Signed.encode) ∧
     (∃ t₂, ExecutesList 8 prog (State.init intEx2.encode)
       ([1, -3, 2, 4].map Signed.encode) t₂ ∧ t₂ ≤ C * 12) ∧
     (∃ t₀, ExecutesList 8 prog (State.init intEx0.encode) [Signed.encode (-5)] t₀ ∧ t₀ ≤ C) := by
@@ -143,7 +151,7 @@ example : ∃ r C : ℕ, ∃ prog : Program .standard r, ¬prog.ReadsWidth ∧ p
   have hf₀ : intEx0.FitsWidth 8 := by decide +kernel
   obtain ⟨t₂, he₂, hl₂⟩ := hprog intEx2 8 hf₂ (intEx2.inputFits hf₂)
   obtain ⟨t₀, he₀, hl₀⟩ := hprog intEx0 8 hf₀ (intEx0.inputFits hf₀)
-  exact ⟨r, C, prog, hnw, hrf,
+  exact ⟨r, C, prog, hnw, hrf, hprog,
     ⟨t₂, (show (mobius intEx2.entries).toList = [(1 : ℤ), -3, 2, 4] by decide +kernel) ▸ he₂,
       by simpa [intEx2] using hl₂⟩,
     ⟨t₀, (show (mobius intEx0.entries).toList.map Signed.encode = [Signed.encode (-5)] by

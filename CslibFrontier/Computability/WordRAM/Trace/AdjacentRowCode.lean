@@ -7,13 +7,23 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.BatcherEqualityTail
+public import CslibFrontier.Computability.Circuit.Boolean.EqualityCode
+public import CslibFrontier.Computability.Circuit.Encoding.Combinators
 public import CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
-import all CslibFrontier.Computability.WordRAM.Trace.BatcherEqualityTail
+-- The gate numbering proof unfolds the private pin arithmetic of the row formula.
 import all CslibFrontier.Computability.WordRAM.Trace.AdjacentCircuit
 
 /-!
 # Exact local gate order for sorted adjacent-row probe predicates
+
+A `Fragment` records the emitted gates and the only output wire. The compiler
+`compile` shifts the circuit of a scalar formula past an earlier block of gates.
+The plan `row` computes the corresponding list and output by arithmetic on indices.
+
+## Main results
+
+* `shiftCode_eq_compile` identifies the shifted code, including its singleton output list.
+* `row_exact` computes the fragment of the adjacent-row predicate at any offset.
 -/
 
 public section
@@ -21,7 +31,6 @@ public section
 namespace Cslib.WordRAM.Probe.AdjacentCode
 
 open Circuits Circuits.Boolean
-open RegisterTrace.Compiler.PairSweep.DescriptorRelocation
 
 /-- The Boolean operations and wire references of one straight-line fragment. -/
 structure Fragment where
@@ -37,25 +46,27 @@ private def codeFragment (code : List (Circuits.Boolean.Op × List ℕ) × List 
 def compile {n : ℕ} (f : Formula signature n) (offset : ℕ) : Fragment :=
   codeFragment (Circuit.shiftCode n offset f.toCircuit.code)
 
-private theorem shiftWire_twice (n p q : ℕ) :
-    Circuit.shiftCodeWire n p ∘ Circuit.shiftCodeWire n q = Circuit.shiftCodeWire n (q + p) := by
+private theorem shift_zero (n : ℕ) : Circuit.shiftCodeWire n 0 = id := by
   funext i
-  by_cases h : i < n
-  · simp [Circuit.shiftCodeWire, h]
-  · have h' : ¬ i + q < n := by omega
-    simp [Circuit.shiftCodeWire, h, h', Nat.add_assoc]
+  simp [Circuit.shiftCodeWire]
 
 private theorem once {n : ℕ} (f : Formula signature n) :
     f.toCircuit.code.2 = [(f.toCircuit.outputs 0).toNat] := by
   simp [Circuit.code, List.ofFn_succ]
 
+/-- A shifted scalar circuit has the compiled gates and exactly one output wire. -/
+theorem shiftCode_eq_compile {n : ℕ} (f : Formula signature n) (off : ℕ) :
+    Circuit.shiftCode n off f.toCircuit.code =
+      ((compile f off).gates, [(compile f off).output]) := by
+  simp [compile, codeFragment, Circuit.shiftCode, once]
+
 /-- Append a gate after the gates of its operand fragments. -/
-def binary (op : Circuits.Boolean.Op) (frontier : ℕ) (a b : Fragment) : Fragment :=
+@[expose] def binary (op : Circuits.Boolean.Op) (frontier : ℕ) (a b : Fragment) : Fragment :=
   ⟨a.gates ++ b.gates ++ [(op, [a.output, b.output])],
     frontier + a.gates.length + b.gates.length⟩
 
 /-- Append a negation after its operand fragment. -/
-def negate (frontier : ℕ) (a : Fragment) : Fragment :=
+@[expose] def negate (frontier : ℕ) (a : Fragment) : Fragment :=
   ⟨a.gates ++ [(.not, [a.output])], frontier + a.gates.length⟩
 
 private theorem binary_raw {n : ℕ} (op : Circuits.Boolean.Op)
@@ -65,92 +76,83 @@ private theorem binary_raw {n : ℕ} (op : Circuits.Boolean.Op)
         [(op, [(a.toCircuit.outputs 0).toNat,
           Circuit.shiftCodeWire n a.toCircuit.code.1.length (b.toCircuit.outputs 0).toNat])],
         [n + a.toCircuit.code.1.length + b.toCircuit.code.1.length]) := by
-  have hzero : Circuit.shiftCodeWire n 0 = id := by
-    funext i
-    by_cases hi : i < n <;> simp [Circuit.shiftCodeWire, hi]
   cases op
   · simp at h
   · simp at h
   all_goals
     simp [Formula.gate₂, Formula.toCircuit, Circuit.code_comp, Circuit.code_pi,
-      Circuit.code_oneGate, List.ofFn_succ, Circuit.appendCodes, Circuit.appendCode, hzero,
+      Circuit.code_oneGate, List.ofFn_succ, Circuit.appendCodes, Circuit.appendCode, shift_zero,
       Circuit.compCode, Circuit.compCodeWire, once, List.getD_eq_getElem?_getD, Nat.add_assoc]
 
 private theorem negate_raw {n : ℕ} (f : Formula signature n) :
     f.not.toCircuit.code =
       (f.toCircuit.code.1 ++ [(.not, [(f.toCircuit.outputs 0).toNat])],
         [n + f.toCircuit.code.1.length]) := by
-  have hzero : Circuit.shiftCodeWire n 0 = id := by
-    funext i
-    by_cases hi : i < n <;> simp [Circuit.shiftCodeWire, hi]
   simp [Formula.not, Formula.toCircuit, Circuit.code_comp, Circuit.code_pi,
-    Circuit.code_oneGate, List.ofFn_succ, Circuit.appendCodes, Circuit.appendCode, hzero,
+    Circuit.code_oneGate, List.ofFn_succ, Circuit.appendCodes, Circuit.appendCode, shift_zero,
     Circuit.compCode, Circuit.compCodeWire, once, List.getD_eq_getElem?_getD]
 
 /-- The scalar fragment schedule preserves the original left-to-right gate order. -/
-theorem compile_binary {n : ℕ} (op : Circuits.Boolean.Op) (h : signature.Arity op = 2)
+private theorem compile_binary {n : ℕ} (op : Circuits.Boolean.Op) (h : signature.Arity op = 2)
     (a b : Formula signature n) (off : ℕ) :
     compile (Formula.gate₂ op h a b) off =
       binary op (n + off) (compile a off) (compile b (off + (compile a off).gates.length)) := by
   have hs (i : ℕ) :
       Circuit.shiftCodeWire n off (Circuit.shiftCodeWire n a.toCircuit.code.1.length i) =
         Circuit.shiftCodeWire n (off + a.toCircuit.code.1.length) i := by
-    simpa only [Function.comp_apply, Nat.add_comm off] using
-      congrFun (shiftWire_twice n off a.toCircuit.code.1.length) i
+    simp only [Circuit.shiftCodeWire]; split_ifs <;> omega
   have hg (i : ℕ) : Circuit.shiftCodeWire n off (n + i) = n + (off + i) := by
     simp [Circuit.shiftCodeWire, show ¬ n + i < n by omega, Nat.add_assoc, Nat.add_comm i off]
   simp [compile, binary_raw, binary, codeFragment, Circuit.shiftCode, Circuit.appendCode,
     List.map_map, once, Function.comp_def, hs, hg, Nat.add_assoc]
 
 /-- Negation appends one gate after the exact operand fragment. -/
-theorem compile_not {n : ℕ} (f : Formula signature n) (off : ℕ) :
+private theorem compile_not {n : ℕ} (f : Formula signature n) (off : ℕ) :
     compile f.not off = negate (n + off) (compile f off) := by
   have hshift (i : ℕ) : ¬ n + i < n := by omega
   simp [compile, negate, negate_raw, Circuit.shiftCode, codeFragment, once,
     Circuit.shiftCodeWire, hshift, Nat.add_left_comm, Nat.add_comm, Nat.add_assoc]
 
-/-- Equality scanners have the same forward and reverse gate order at every frontier. -/
-theorem compile_equalBits {n k : ℕ} (a b : Fin k → Fin n) (off : ℕ) :
+/-- Shift the equality scanner to start at wire `n + off`. -/
+private theorem compile_equalBits {n k : ℕ} (a b : Fin k → Fin n) (off : ℕ) :
     compile (Formula.equalBits a b) off =
-      ⟨EqualityTail.gates (n + off) (fun i => (a i).val) (fun i => (b i).val),
+      ⟨EqualBitsCode.gates (n + off) (fun i => (a i).val) (fun i => (b i).val),
         n + off + 6 * k⟩ := by
   have hg (j : ℕ) : Circuit.shiftCodeWire n off (n + j) = n + off + j := by
     simp [Circuit.shiftCodeWire, show ¬ n + j < n by omega, Nat.add_right_comm]
   have hf (f : Fin k → Fin n) (i : Fin k) :
       Circuit.shiftCodeWire n off (f i).val = (f i).val := by
     simp [Circuit.shiftCodeWire, (f i).isLt]
-  have hgate := EqualityTail.gates_map (fun i => (a i).val) (fun i => (b i).val)
-    (Circuit.shiftCodeWire n off) hg
+  have hgate := EqualBitsCode.map_gates (fun i => (a i).val) (fun i => (b i).val)
+    (Circuit.shiftCodeWire n off) fun j _ => hg j
   have ha : (Circuit.shiftCodeWire n off ∘ fun i => (a i).val) = (fun i => (a i).val) :=
     funext (hf a)
   have hb : (Circuit.shiftCodeWire n off ∘ fun i => (b i).val) = (fun i => (b i).val) :=
     funext (hf b)
   rw [ha, hb] at hgate
-  change (EqualityTail.gates n (fun i => (a i).val) (fun i => (b i).val)).map
-    (fun g => (g.1, g.2.map (Circuit.shiftCodeWire n off))) = _ at hgate
-  simp [compile, codeFragment, Circuit.shiftCode, EqualityTail.equalBits_code, hg, hgate]
+  simp [compile, codeFragment, Circuit.shiftCode, Formula.code_toCircuit_equalBits, hg, hgate]
 
 /-- A scalar schedule parameterized by its first available gate wire. -/
 abbrev Plan := ℕ → Fragment
 
 /-- Designate one input number without producing any gates. -/
-def input (i : ℕ) : Plan := fun _ => ⟨[], i⟩
+@[expose] def input (i : ℕ) : Plan := fun _ => ⟨[], i⟩
 
 /-- Compare two intervals of input bits, in order. -/
-def compare (k left right : ℕ) : Plan := fun frontier =>
-  ⟨EqualityTail.gates frontier (fun i : Fin k => left + i.val) (fun i => right + i.val),
+@[expose] def compare (k left right : ℕ) : Plan := fun frontier =>
+  ⟨EqualBitsCode.gates frontier (fun i : Fin k => left + i.val) (fun i => right + i.val),
     frontier + 6 * k⟩
 
 /-- Emit two fragments consecutively and combine their designated outputs. -/
-def join (op : Circuits.Boolean.Op) (a b : Plan) : Plan := fun frontier =>
+@[expose] def join (op : Circuits.Boolean.Op) (a b : Plan) : Plan := fun frontier =>
   let A := a frontier
   binary op frontier A (b (frontier + A.gates.length))
 
 /-- Emit a negation of the preceding fragment. -/
-def neg (a : Plan) : Plan := fun frontier => negate frontier (a frontier)
+@[expose] def neg (a : Plan) : Plan := fun frontier => negate frontier (a frontier)
 
 /-- Per-row gate schedule for the original adjacent-row predicate. -/
-def row (a w i : ℕ) : Plan :=
+@[expose] def row (a w i : ℕ) : Plan :=
   let r := (a + (w + w)) + 1
   let here := r * i
   let before := r * (i - 1)
@@ -204,14 +206,9 @@ private theorem init_val {n : ℕ} (a w : ℕ) (i : Fin n) (j : Fin w) :
   simp [initPin, rowPin, finProdFinEquiv_apply_val, -Fin.natAdd_eq_addNat]
   omega
 
-/-- The original adjacency formula for one sorted probe row. -/
-def rowFormula {n : ℕ} (a w : ℕ) (i : Fin n) :
-    Formula signature (n * ((a + (w + w)) + 1)) := rowCheck a w i
-
 /-- The exact numbered gates of an individual sorted probe check. -/
 theorem row_exact {n : ℕ} (a w : ℕ) (i : Fin n) (off : ℕ) :
-    compile (rowFormula a w i) off = row a w i.val (n * ((a + (w + w)) + 1) + off) := by
-  unfold rowFormula
+    compile (rowCheck a w i) off = row a w i.val (n * ((a + (w + w)) + 1) + off) := by
   by_cases h : 0 < i.val
   · simp only [rowCheck, dite_eq_left h, row, show i.val ≠ 0 by omega, ite_false]
     have ht (j : ℕ) := (compile_input (rowPin a w i 0) j).trans

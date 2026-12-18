@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmented
 import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
 import CslibFrontier.Foundations.Data.List.Counting
-import all CslibFrontier.Computability.WordRAM.Trace.BatcherDescriptor
 
 /-!
 # Predecessor search and fanout bounds for circuit DAGs
@@ -34,7 +33,7 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler
 open Circuits Circuits.Boolean Circuits.Boolean.WireExpr Circuits.Boolean.Dag
 open BitonicSort (arity mergeTraceSize sortTraceSize)
 open Jobs PublicCount
-open PairSweep.DescriptorRelocation (comparator)
+open bitonicSortTraceCircuit (comparator)
 
 /-- A valid cache records the sum of argument counts of the gates at each node. -/
 theorem cacheArity {D : AugDag} {K : DagCache} (h : K.Valid D) (j : ℕ) :

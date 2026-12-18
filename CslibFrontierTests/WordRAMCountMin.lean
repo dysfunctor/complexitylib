@@ -247,4 +247,22 @@ example :
     (by decide) (by decide) (by decide) hfit).2
   exact ⟨hEq, hPr, hInit⟩
 
+-- Boundary witness: `initSetupCode_exec` at `d = 0` (where `sketchSpace 0 M = 3` drops `M`),
+-- verifying `x.Bounded 8` guarantees `y.Bounded 8` and stores header `[0, 6, 3]`.
+example :
+    let x : Data rCM :=
+      { regs := fun i =>
+          if i = rBase then 0 else if i = rFrontier then 3
+          else if i = rKey then 0 else if i = rVal then 6
+          else if i = rAns then 3 else 0
+        mem := fun _ => 0 }
+    ∃ y, Exec 8 initSetupCode x y 6 ∧ y.Bounded 8 ∧
+      y.mem 0 = 0 ∧ y.mem 1 = 6 ∧ y.mem 2 = 3 := by
+  intro x
+  have hbdd : x.Bounded 8 := ⟨fun i => by fin_cases i <;> decide, fun _ => fits_zero 8⟩
+  obtain ⟨y, he, hybdd, -, -, -, -, -, hd, hw0, hM, -, -⟩ :=
+    initSetupCode_exec (base := 0) (d := 0) (w₀ := 6) (M := 3) (w := 8) hbdd
+      (by decide) (by decide) (by decide) (by decide) (by decide)
+  exact ⟨y, he, hybdd, hd, hw0, hM⟩
+
 end CslibFrontierTests.WordRAMCountMin

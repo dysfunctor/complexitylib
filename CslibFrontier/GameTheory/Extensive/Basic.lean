@@ -700,7 +700,8 @@ theorem ExtensiveTree.evalMixed_def [Fintype ι] [DecidableEq ι] [∀ i, Fintyp
       ∑ s : (∀ i, PureStrategy H Act i), (∏ i, μ i (s i)) * T.evalPure s j := by
   rw [ExtensiveTree.evalMixed]
 
-private theorem sum_terminal_leaf [∀ i h, Fintype (Act i h)] (w : ι → ℝ)
+/-- A sum over the terminal paths of a leaf is the summand's value at the one path `.leaf`. -/
+theorem sum_terminal_leaf [∀ i h, Fintype (Act i h)] (w : ι → ℝ)
     (f : Terminal (@ExtensiveTree.leaf ι H Act w) → ℝ) :
     (∑ z, f z) = f .leaf := by
   let e : PUnit.{max u v 1 + 1} ≃ Terminal (@ExtensiveTree.leaf ι H Act w) :=
@@ -710,7 +711,9 @@ private theorem sum_terminal_leaf [∀ i h, Fintype (Act i h)] (w : ι → ℝ)
       right_inv := fun | .leaf => rfl }
   simpa [e] using (e.sum_comp f).symm
 
-private theorem sum_terminal_chance [∀ i h, Fintype (Act i h)] {C : Type} [Fintype C]
+/-- A sum over the terminal paths of a chance node is a double sum over its outcomes and the
+terminal paths of each subtree. -/
+theorem sum_terminal_chance [∀ i h, Fintype (Act i h)] {C : Type} [Fintype C]
     {prob : C → ℝ} {hprob : IsMixedStrategy prob} {next : C → ExtensiveTree ι H Act}
     (f : Terminal (ExtensiveTree.chance prob hprob next) → ℝ) :
     (∑ z, f z) = ∑ c : C, ∑ sub : Terminal (next c), f (.chance c sub) := by
@@ -723,7 +726,9 @@ private theorem sum_terminal_chance [∀ i h, Fintype (Act i h)] {C : Type} [Fin
       right_inv := fun | .chance _ _ => rfl }
   exact (e.sum_comp f).symm.trans (Fintype.sum_sigma _)
 
-private theorem sum_terminal_decision [∀ i h, Fintype (Act i h)] (i : ι) (h : H i)
+/-- A sum over the terminal paths of a decision node is a double sum over its actions and the
+terminal paths of each subtree. -/
+theorem sum_terminal_decision [∀ i h, Fintype (Act i h)] (i : ι) (h : H i)
     (next : Act i h → ExtensiveTree ι H Act)
     (f : Terminal (.decision i h next) → ℝ) :
     (∑ z, f z) = ∑ a : Act i h, ∑ sub : Terminal (next a), f (.decision a sub) := by

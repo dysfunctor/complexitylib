@@ -130,6 +130,18 @@ theorem lastCol_succ (F : Formula n) : (lastCol F).val + 1 = columns F := by
   rw [lastCol_val, columns_eq]
   omega
 
+/-- The final column is at or after every indexed relay column. -/
+theorem column_le_lastCol (F : Formula n) (j : Fin (columns F)) :
+    j.val ≤ (lastCol F).val := by
+  have hj := j.isLt
+  have last := lastCol_succ F
+  omega
+
+/-- The final column is traversed downward. -/
+theorem lastCol_even (F : Formula n) : (lastCol F).val % 2 = 0 := by
+  rw [lastCol_val]
+  omega
+
 /-- The last column outputs the signed-variable lane order. -/
 theorem orderAt_lastCol (F : Formula n) : orderAt F ((lastCol F).val + 1) = grouped F := by
   rw [lastCol_succ, final_order]

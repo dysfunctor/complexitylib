@@ -20,14 +20,15 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Tight streaming list-pass combinators in `ComputableInO`
+# Tight streaming list-pass combinators in `ComputableInOWithOutput`
 
 Single-pass streaming list operations built on
 `Turing.MultiTapeTM.ComputableInTimeAndSpace.streamFold_pair_list`. Unlike the general fold-based
 combinators in `Complexity.BigO.Lists` (whose time is quadratic in the list length when an
 accumulator grows with the list), these list-producing combinators stream emitted framed elements
 directly to the output tape in time `O(|encList L| + (|L| + 1) * (maxElemLen + 1) ^ d)` (and
-`ComputableInO.streamAnyWith` composes `streamFilterWith` with `not' ∘ isEmpty'`, materializing
+`ComputableInOWithOutput.streamAnyWith` composes `streamFilterWith` with `not' ∘ isEmpty'`,
+materializing
 the filtered list in workspace).
 
 ## Main definitions
@@ -39,14 +40,17 @@ the filtered list in workspace).
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.streamFold`: single-pass streaming fold in `ComputableInO`
+* `Turing.MultiTapeTM.ComputableInOWithOutput.streamFold`: single-pass streaming fold in
+  `ComputableInOWithOutput`
   with affine-shift absorption on the state/element size bound.
-* `Turing.MultiTapeTM.ComputableInO.streamFold_const`: streaming fold from a fixed initial state.
-* `Turing.MultiTapeTM.ComputableInO.streamMap`: streaming `List.map`.
-* `Turing.MultiTapeTM.ComputableInO.streamFilterWith`: streaming parameterized `List.filter`.
-* `Turing.MultiTapeTM.ComputableInO.streamAnyWith`: streaming parameterized `List.any`.
-* `Turing.MultiTapeTM.ComputableInO.streamEvens`: streaming `streamEvens`.
-* `Turing.MultiTapeTM.ComputableInO.streamPairAdjacentWith`: streaming parameterized
+* `Turing.MultiTapeTM.ComputableInOWithOutput.streamFold_const`: streaming fold from a fixed initial
+  state.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.streamMap`: streaming `List.map`.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.streamFilterWith`: streaming parameterized
+  `List.filter`.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.streamAnyWith`: streaming parameterized `List.any`.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.streamEvens`: streaming `streamEvens`.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.streamPairAdjacentWith`: streaming parameterized
   `pairAdjacent`.
 -/
 
@@ -110,9 +114,9 @@ private theorem pow_affine_le (k m d : ℕ) :
   calc (k * (m + 1) + 1) ^ d ≤ ((k + 1) * (m + 1)) ^ d := Nat.pow_le_pow_left (by nlinarith) d
     _ = (k + 1) ^ d * (m + 1) ^ d := Nat.mul_pow _ _ _
 
-namespace ComputableInO
+namespace ComputableInOWithOutput
 
-/-- Single-pass streaming fold in `ComputableInO` over a framed pair-encoded list
+/-- Single-pass streaming fold in `ComputableInOWithOutput` over a framed pair-encoded list
 `(init x, elems x)` with polynomial-time `next`/`emit` callbacks, an affine-bounded per-round
 state/element size bound `k * (lMax x + 1)`, and an output-length bound `B`. -/
 theorem streamFold {α σ β γ : Type}
@@ -130,7 +134,7 @@ theorem streamFold {α σ β γ : Type}
       (encS (streamState (init x) next (elems x) j)).length ≤ k * (lMax x + 1))
     (hA : ∀ x j (hj : j < (elems x).length), (encA (elems x)[j]).length ≤ k * (lMax x + 1))
     (hl : (fun x => (encList encB (g x)).length) ≼ B) :
-    ∃ d, ComputableInO g encIn (encList encB)
+    ∃ d, ComputableInOWithOutput g encIn (encList encB)
       (fun x => (encIn x).length + ((elems x).length + 1) * (lMax x + 1) ^ d)
       (fun x => (lMax x + 1) ^ d + B x) := by
   obtain ⟨c, d, hf⟩ := ComputableInTimeAndSpace.streamFold_pair_list init elems hL hnext hemit hg
@@ -138,7 +142,7 @@ theorem streamFold {α σ β γ : Type}
   have hpow : (fun x => (k * (lMax x + 1) + 1) ^ d) ≼ fun x => (lMax x + 1) ^ d :=
     ⟨(k + 1) ^ d, fun x =>
       (pow_affine_le k (lMax x) d).trans (Nat.mul_le_mul_left _ (Nat.le_succ _))⟩
-  refine ⟨d, (ComputableInBigO.of_bounds hf ?_ ?_).with_output_bound
+  refine ⟨d, (ComputableInO.of_bounds hf ?_ ?_).with_output_bound
     (hl.trans_le fun _ => Nat.le_add_left _ _)⟩
   · refine .const_mul c (.add (.add (.of_le fun _ => Nat.le_add_right _ _) ?_) (.const 1 _))
     exact (hpow.mul_left (fun x => (elems x).length + 1) fun _ =>
@@ -146,7 +150,8 @@ theorem streamFold {α σ β γ : Type}
   · exact .const_mul c (.add (hpow.trans_le fun _ => Nat.le_add_right _ _) (.const 1 _))
 
 /-- Single-pass streaming fold on `List α` starting from a fixed state `s₀ : σ`, absorbing the
-constant `(encS s₀).length` and the affine factor `k` into the `ComputableInO` constant. -/
+constant `(encS s₀).length` and the affine factor `k` into the `ComputableInOWithOutput` constant.
+-/
 theorem streamFold_const {α σ β : Type}
     {encA : α ↪ List Bool} {encS : σ ↪ List Bool} {encB : β ↪ List Bool}
     (s₀ : σ) {next : σ × α → σ} {emit : σ × α → List β} {g : List α → List β}
@@ -160,7 +165,7 @@ theorem streamFold_const {α σ β : Type}
     (hA : ∀ (L : List α) j (hj : j < L.length),
       (encA L[j]).length ≤ k * (lMax L + 1))
     (hl : (fun L : List α => (encList encB (g L)).length) ≼ B) :
-    ∃ d, ComputableInO g (encList encA) (encList encB)
+    ∃ d, ComputableInOWithOutput g (encList encA) (encList encB)
       (fun L => (encList encA L).length + (L.length + 1) * (lMax L + 1) ^ d)
       (fun L => (encList encA L).length + (lMax L + 1) ^ d + B L) := by
   let encIn : List α ↪ List Bool :=
@@ -168,9 +173,10 @@ theorem streamFold_const {α σ β : Type}
       fun _ _ h => (Prod.mk.inj ((encStreamInput encS encA).injective h)).2⟩
   obtain ⟨d, hsf⟩ := streamFold (encIn := encIn) (fun _ => s₀) id (fun _ => rfl)
     hnext hemit hg k hS hA hl
-  have hwrap : ComputableInO id (encList encA) encIn
+  have hwrap : ComputableInOWithOutput id (encList encA) encIn
       (fun L => (encList encA L).length) (fun L => (encList encA L).length) :=
-    (((ComputableInO.constZero s₀).prod ComputableInO.id').weaken (by bigO) (by bigO)).of_enc_eq
+    (((ComputableInOWithOutput.constZero s₀).prod ComputableInOWithOutput.id').weaken (by bigO)
+      (by bigO)).of_enc_eq
       fun _ => rfl
   refine ⟨d, (hsf.comp hwrap).mono (2 * (encS s₀).length + 3) (fun L => ?_) (fun L => ?_)⟩
   · change (encList encA L).length + ((encStreamInput encS encA (s₀, L)).length +
@@ -182,11 +188,11 @@ theorem streamFold_const {α σ β : Type}
   · dsimp only [id_eq]
     exact (by omega : _ ≤ _ + 1).trans (Nat.le_mul_of_pos_left _ (by omega))
 
-/-- Streaming `List.map` in `ComputableInO`: runs in time and space
+/-- Streaming `List.map` in `ComputableInOWithOutput`: runs in time and space
 `O(|encList L| + (|L| + 1) * (maxElemLen + 1) ^ d)`. -/
 theorem streamMap {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : α → β} (hf : ComputableInPolyTime f encA encB) :
-    ∃ d, ComputableInO (List.map f) (encList encA) (encList encB)
+    ∃ d, ComputableInOWithOutput (List.map f) (encList encA) (encList encB)
       (fun L => (encList encA L).length +
         (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ d)
       (fun L => (encList encA L).length +
@@ -221,12 +227,13 @@ theorem streamMap {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List B
       (by omega : 1 ≤ listMax (fun a => (encA a).length) L + 1) (le_max_right d d_out))
     omega
 
-/-- Streaming parameterized `List.filter` in `ComputableInO`: filters `L` by `p (par, ·)` in
+/-- Streaming parameterized `List.filter` in `ComputableInOWithOutput`: filters `L` by `p (par, ·)`
+in
 time `O(|encList L| + (|L| + 1) * (|encP par| + maxElemLen + 1) ^ d)` and space
 `O(|encList L| + (|encP par| + maxElemLen + 1) ^ d)`. -/
 theorem streamFilterWith {π α : Type} {encP : π ↪ List Bool} {encA : α ↪ List Bool}
     {p : π × α → Bool} (hp : ComputableInPolyTime p (encProd encP encA) encBool) :
-    ∃ d, ComputableInO (fun q : π × List α => q.2.filter fun a => p (q.1, a))
+    ∃ d, ComputableInOWithOutput (fun q : π × List α => q.2.filter fun a => p (q.1, a))
       (encStreamInput encP encA) (encList encA)
       (fun q => (encList encA q.2).length + (q.2.length + 1) *
         ((encP q.1).length + listMax (fun a => (encA a).length) q.2 + 1) ^ d)
@@ -267,19 +274,21 @@ theorem streamFilterWith {π α : Type} {encP : π ↪ List Bool} {encA : α ↪
       (le_max_left d 1)
     omega
 
-/-- Streaming parameterized `List.any` in `ComputableInO`: tests whether any element of `L`
+/-- Streaming parameterized `List.any` in `ComputableInOWithOutput`: tests whether any element of
+`L`
 satisfies `p (par, ·)` in time `O(|encList L| + (|L| + 1) * (|encP par| + maxElemLen + 1) ^ d)` and
 space `O(|encList L| + (|encP par| + maxElemLen + 1) ^ d)`. -/
 theorem streamAnyWith {π α : Type} {encP : π ↪ List Bool} {encA : α ↪ List Bool}
     {p : π × α → Bool} (hp : ComputableInPolyTime p (encProd encP encA) encBool) :
-    ∃ d, ComputableInO (fun q : π × List α => q.2.any fun a => p (q.1, a))
+    ∃ d, ComputableInOWithOutput (fun q : π × List α => q.2.any fun a => p (q.1, a))
       (encStreamInput encP encA) encBool
       (fun q => (encList encA q.2).length + (q.2.length + 1) *
         ((encP q.1).length + listMax (fun a => (encA a).length) q.2 + 1) ^ d)
       (fun q => (encList encA q.2).length +
         ((encP q.1).length + listMax (fun a => (encA a).length) q.2 + 1) ^ d) := by
   obtain ⟨d, hfilt⟩ := streamFilterWith hp
-  refine ⟨d, ((ComputableInO.not' (ComputableInO.isEmpty' hfilt)).of_enc_eq fun q =>
+  refine
+    ⟨d, ((ComputableInOWithOutput.not' (ComputableInOWithOutput.isEmpty' hfilt)).of_enc_eq fun q =>
       congrArg encBool ?_).mono 2 (fun q => ?_) (fun q => ?_)⟩
   · cases h : q.2.any fun a => p (q.1, a)
     · simp [List.filter_eq_nil_iff.2 fun a ha => by simpa using List.any_eq_false.1 h a ha]
@@ -292,11 +301,14 @@ theorem streamAnyWith {π α : Type} {encP : π ↪ List Bool} {encA : α ↪ Li
   · have := length_encList_sublist encA (List.filter_sublist (l := q.2) (p := fun a => p (q.1, a)))
     omega
 
-/-- Streaming `streamEvens` (keeping elements at even indices) in `ComputableInO`: runs in time
+/-- Streaming `streamEvens` (keeping elements at even indices) in `ComputableInOWithOutput`: runs in
+time
 `O(|encList L| + (|L| + 1) * (maxElemLen + 1) ^ d)` and space
 `O(|encList L| + (maxElemLen + 1) ^ d)`. -/
 theorem streamEvens {α : Type} (encA : α ↪ List Bool) :
-    ∃ d, ComputableInO (Turing.MultiTapeTM.streamEvens (α := α)) (encList encA) (encList encA)
+    ∃ d,
+      ComputableInOWithOutput (Turing.MultiTapeTM.streamEvens (α := α)) (encList encA)
+      (encList encA)
       (fun L => (encList encA L).length +
         (L.length + 1) * (listMax (fun a => (encA a).length) L + 1) ^ d)
       (fun L => (encList encA L).length +
@@ -370,7 +382,8 @@ private theorem pairAdjacent_mem_args {α β : Type*} {f : α → α → β} :
     · obtain ⟨x, hx, y, hy, rfl⟩ := hm b hb
       exact ⟨x, by simp [hx], y, by simp [hy], rfl⟩
 
-/-- Streaming parameterized `pairAdjacent` in `ComputableInO`: combines consecutive disjoint pairs
+/-- Streaming parameterized `pairAdjacent` in `ComputableInOWithOutput`: combines consecutive
+disjoint pairs
 `(a, b)` of `L` via `f par a b` in time and space
 `O(|encStreamInput encP encA (par, L)| + (|L| + 1) * (|encP par| + maxElemLen + 1) ^ d)`. -/
 theorem streamPairAdjacentWith {π α β : Type}
@@ -378,7 +391,7 @@ theorem streamPairAdjacentWith {π α β : Type}
     {f : π → α → α → β}
     (hf : ComputableInPolyTime (fun q : (π × α) × α => f q.1.1 q.1.2 q.2)
       (encProd (encProd encP encA) encA) encB) :
-    ∃ d, ComputableInO (fun q : π × List α => pairAdjacent (f q.1) q.2)
+    ∃ d, ComputableInOWithOutput (fun q : π × List α => pairAdjacent (f q.1) q.2)
       (encStreamInput encP encA) (encList encB)
       (fun q => (encStreamInput encP encA q).length + (q.2.length + 1) *
         ((encP q.1).length + listMax (fun a => (encA a).length) q.2 + 1) ^ d)
@@ -420,10 +433,10 @@ theorem streamPairAdjacentWith {π α β : Type}
       have := le_listMax (f := fun a => (encA a).length) (List.getElem_mem hj)
       dsimp only [M]; omega)
     hout
-  have hwrap : ComputableInO id (encStreamInput encP encA) encWrap
+  have hwrap : ComputableInOWithOutput id (encStreamInput encP encA) encWrap
       (fun q => (encStreamInput encP encA q).length)
       (fun q => (encStreamInput encP encA q).length) :=
-    (ComputableInO.mono (by fun_prop : ComputableInO
+    (ComputableInOWithOutput.mono (by fun_prop : ComputableInOWithOutput
         (fun q : π × List α => ((q.1, (none : Option α)), q.2))
         (encStreamInput encP encA) (encStreamInput encS encA) _ _)
       3 (fun q => by dsimp only [encStreamInput, encS]; enc_len)
@@ -442,6 +455,6 @@ theorem streamPairAdjacentWith {π α β : Type}
       (by omega : 1 ≤ M q + 1) (le_max_right d d_out))
     dsimp only [M, id_eq] at hp1 hp2 ⊢; omega
 
-end ComputableInO
+end ComputableInOWithOutput
 
 end Turing.MultiTapeTM

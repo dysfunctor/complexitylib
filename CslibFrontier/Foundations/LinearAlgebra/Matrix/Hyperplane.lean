@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
 public import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

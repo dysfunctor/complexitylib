@@ -339,7 +339,7 @@ stream for fixed parameters. Preprocessing is polynomial in the supplied paramet
 oversized or extra coordinates. Thereafter the cost per input bit is polynomial only in the
 width and binary modulus length. The framed parameters precede the coefficient list. -/
 theorem exists_computableInO_evalTableMLEMod :
-    ∃ e d, ComputableInO
+    ∃ e d, ComputableInOWithOutput
       (fun x : TablePoint × List ℕ => evalTableMLEMod x.1.modulus x.1.width x.2 x.1.point)
       (encProd encTablePoint encNatList) encNat
       (fun x => ((encTablePoint x.1).length + 1) ^ e +
@@ -348,12 +348,12 @@ theorem exists_computableInO_evalTableMLEMod :
         (x.1.width + Nat.log2 x.1.modulus + 8) ^ d) := by
   let D (p : Scan × List Bool) := listMax
     (fun i => (encScan ((p.2.take i).foldl step p.1)).length) (List.range (p.2.length + 1))
-  obtain ⟨d, hscan⟩ := ComputableInO.foldl_bits_pair_of_polyTime step_pt D
+  obtain ⟨d, hscan⟩ := ComputableInOWithOutput.foldl_bits_pair_of_polyTime step_pt D
     (fun p i hi => le_listMax (f := fun j => (encScan ((p.2.take j).foldl step p.1)).length)
       (List.mem_range.mpr (Nat.lt_succ_of_le hi)))
   obtain ⟨e, _, hinit⟩ := init_pt.exists_degree
-  have hinit' := hinit.inO.comp (ComputableInO.fst encTablePoint encNatList)
-  have htable := (ComputableInO.snd encTablePoint encNatList).of_enc_eq
+  have hinit' := hinit.inO.comp (ComputableInOWithOutput.fst encTablePoint encNatList)
+  have htable := (ComputableInOWithOutput.snd encTablePoint encNatList).of_enc_eq
     (encC := encBits) (g := fun x : TablePoint × List ℕ => encNatList x.2) fun _ => rfl
   have hrun := encScan_total_inO.comp_linear (hscan.comp (hinit'.prod htable))
   have hD (q : TablePoint) (w : List Bool) :

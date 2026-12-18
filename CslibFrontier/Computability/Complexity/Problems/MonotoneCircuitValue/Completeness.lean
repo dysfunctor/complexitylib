@@ -66,7 +66,7 @@ public section
 
 namespace Cslib.Complexity.MonotoneCircuitValue
 
-open Turing MultiTapeTM Circuits Circuits.Boolean ComputableInSpace CircuitValue
+open Turing MultiTapeTM Circuits Circuits.Boolean ComputableInSpaceWithOutput CircuitValue
 
 /-! ### The translated gates in the De Morgan basis -/
 
@@ -97,14 +97,14 @@ variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 /-- Computing a rail wire `Monotone.railWire c w` preserves a space budget. -/
 private theorem railWire_inSpace (c : Bool)
-    {w : α → ℕ} (hw : ComputableInSpace w encIn encNat Bs) :
-    ComputableInSpace (fun x => Monotone.railWire c (w x)) encIn encNat Bs := by
+    {w : α → ℕ} (hw : ComputableInSpaceWithOutput w encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => Monotone.railWire c (w x)) encIn encNat Bs := by
   space [Monotone.railWire]
 
 /-- **The translated gates within a budget**, from a gate within the budget. -/
 private theorem dualGateDM_inSpace (b : Bool) {g : α → Boolean.Op × List ℕ}
-    (hg : ComputableInSpace g encIn encGate Bs) :
-    ComputableInSpace (fun x => dualGateDM b (g x)) encIn encGate Bs := by
+    (hg : ComputableInSpaceWithOutput g encIn encGate Bs) :
+    ComputableInSpaceWithOutput (fun x => dualGateDM b (g x)) encIn encGate Bs := by
   have h₀ (l : List ℕ) : l.getD 0 0 = l.headD 0 := by cases l <;> rfl
   have h₁ (l : List ℕ) : l.getD 1 0 = l.tail.headD 0 := by rcases l with _ | ⟨_, _ | _⟩ <;> rfl
   simp only [dualGateDM, Monotone.railWire, h₀, h₁]
@@ -207,20 +207,20 @@ section Space
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 private theorem dualChunk_inSpace {n j : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hj : ComputableInSpace j encIn encNat Bs) :
-    ComputableInSpace (fun x => dualChunk tm C d (n x) (j x)) encIn encBits Bs := by
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hj : ComputableInSpaceWithOutput j encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => dualChunk tm C d (n x) (j x)) encIn encBits Bs := by
   have hg := Tableau.gateCode_inSpace tm hn (timeBound_inSpace C d hn) hj
   have hrail (b : Bool) := budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
     (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-      (budget_comp_linear (ComputableInSpace.delimit encGate) (dualGateDM_inSpace b hg)))
+      (budget_comp_linear (ComputableInSpaceWithOutput.delimit encGate) (dualGateDM_inSpace b hg)))
   have := hrail true
   have := hrail false
   space [dualChunk]
 
 private theorem dualTrailer_inSpace {n : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs) :
-    ComputableInSpace (fun x => (dualSpec tm C d).trailer (n x)) encIn encBits Bs :=
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => (dualSpec tm C d).trailer (n x)) encIn encBits Bs :=
   trailerWire_inSpace [false, true] (railWire_inSpace true
     (Tableau.outWire_inSpace (k := k) (State := State) (timeBound_inSpace C d hn) hn))
 
@@ -234,7 +234,7 @@ theorem computableInLogSpace_dualTableauInstance :
     .of_le_linear 2 0 fun p => by
       simp only [length_encProd, encBool_apply, wBudget]
       enc_len [encNat_apply, zero_add, add_zero, Order.add_one_le_iff]
-  have hs := (ComputableInSpace.fst encNat3 encBool).weaken hin
+  have hs := (ComputableInSpaceWithOutput.fst encNat3 encBool).weaken hin
   have hn := fst' (snd' hs)
   have hi := snd' (snd' hs)
   exact (dualSpec tm C d).computableInLogSpace

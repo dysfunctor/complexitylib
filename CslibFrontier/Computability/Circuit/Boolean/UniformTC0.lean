@@ -12,8 +12,10 @@ public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Circuit.WireNumber
+public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 import CslibFrontier.Computability.Circuit.Boolean.ThresholdNC1
 import CslibFrontier.Computability.Circuit.FanIn

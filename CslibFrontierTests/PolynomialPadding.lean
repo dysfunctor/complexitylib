@@ -34,7 +34,7 @@ private def roundedSquarePad (x : List Bool) : List Bool :=
 
 /-- The certified cubic writer keeps its exact output length and decodes without reading padding. -/
 example :
-    ComputableInO cubePad encBits encBits (fun x => (x.length + 1) ^ 6)
+    ComputableInOWithOutput cubePad encBits encBits (fun x => (x.length + 1) ^ 6)
       (fun x => (x.length + 1) ^ 3) ∧
     (cubePad [true, false]).length = 32 ∧
     undelimit (cubePad [true, false]) = [true, false] :=
@@ -52,7 +52,7 @@ example :
 /-- The rounded quadratic padding writer has a cubic runtime, and its concrete output still
 passes the same quadratic padding guard and recovers the original word. -/
 example :
-    ComputableInO roundedSquarePad encBits encBits (fun x => (x.length + 1) ^ 3)
+    ComputableInOWithOutput roundedSquarePad encBits encBits (fun x => (x.length + 1) ^ 3)
       (fun x => (x.length + 1) ^ 2) ∧
     (roundedSquarePad [true, false]).length = 21 ∧
     undelimit (roundedSquarePad [true, false]) = [true, false] ∧
@@ -64,9 +64,9 @@ example :
 /-- Binary-to-unary conversion has linear time and space bounds, including the zero and nonzero
 output encodings. -/
 theorem binaryToUnary_bound_and_values :
-    ComputableInO (fun n : ℕ => n) encNat encUnary (fun n => n) (fun n => n) ∧
+    ComputableInOWithOutput (fun n : ℕ => n) encNat encUnary (fun n => n) (fun n => n) ∧
     encUnary 0 = [] ∧ encUnary 4 = [true, true, true, true] :=
-  ⟨ComputableInO.natToUnary, rfl, rfl⟩
+  ⟨ComputableInOWithOutput.natToUnary, rfl, rfl⟩
 
 open Cslib.Complexity in
 /-- The translation lemma along the padding function `2 * n + 1`: a collapse from quadratic to

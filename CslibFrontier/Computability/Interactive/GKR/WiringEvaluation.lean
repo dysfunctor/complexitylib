@@ -203,7 +203,8 @@ that length. The boolean wiring program is the one supplied by log-space uniform
 theorem computableInO_evalWiringByEnumeration (hu : LayeredCircuit.IsLogSpaceUniform encI C)
     (hw : ComputableInLogSpace wiring (encWiringQuery I encI encUnary) encBool) :
     ∃ P : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧
-      ComputableInO (evalWiringByEnumeration C wiring) (encWiringMLEQuery I encI encUnary) encNat
+      ComputableInOWithOutput (evalWiringByEnumeration C wiring)
+        (encWiringMLEQuery I encI encUnary) encNat
         (fun q => ((C q.index).wiringTripleCount q.layer + 1) *
           P ((encWiringMLEQuery I encI encUnary q).length))
         (fun q => P ((encWiringMLEQuery I encI encUnary q).length)) := by

@@ -278,7 +278,7 @@ noncomputable def visitCertificate {body : CallbackInput β → β}
     (cb : NativeCertificate body (encCallbackInput encB) encB) :
     NativeCertificate (visit body) (encStreamState encB) (encStreamAcc encB) :=
   ((NativeCertificate.linear ((encStreamAcc_toParams_inO encB).comp_linear
-    (ComputableInO.snd encNat (encStreamAcc encB)))).prod
+    (ComputableInOWithOutput.snd encNat (encStreamAcc encB)))).prod
       (cb.comp (NativeCertificate.ofPolyTime prepare_polyTime))).post
     (encStreamAcc_mk_deg encB).inO_one
 

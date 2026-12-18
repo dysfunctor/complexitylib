@@ -7,7 +7,7 @@ Authors: Karn Seth, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.Encryption.CBCMode.Uniform
+import CslibFrontier.Crypto.Computational.Encryption.CBCMode.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.NonceCTR.Concrete
 import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE.Concrete
 import CslibFrontier.Crypto.Computational.EvenMansour.Concrete
@@ -15,7 +15,6 @@ import CslibFrontier.Crypto.Computational.LubyRackoff
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.BlockCipher.CBCMAC
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontierTests.Crypto.CTRModeUniform
@@ -986,186 +985,168 @@ example {family : List Bool → List Bool → List Bool} (hfamily : Pseudorandom
 
 /-! ### Insecurity of random-IV CBC with the identity block cipher -/
 
-/-- The identity `BlockCipher` (`keyLen = id`, `blockLen = id`, `encrypt _ _ x = x`,
-`decrypt _ _ y = y`), which has super-polynomial block space `2 ^ n` (`Negligible (2 ^ n)⁻¹`) but
-is not a `PRP`. -/
-def idBlockCipher : BlockCipher where
-  keyLen := id
-  blockLen := id
-  keyLen_polyTime := ComputableInPolyTime.id'
-  blockLen_polyTime := ComputableInPolyTime.id'
-  encrypt _ _ x := x
-  decrypt _ _ y := y
-  encrypt_polyTime := by polytime
-  decrypt_polyTime := by polytime
-  length_encrypt _ _ _ _ hx := hx
-  length_decrypt _ _ _ _ hy := hy
-  decrypt_encrypt _ _ _ _ _ := rfl
-  encrypt_decrypt _ _ _ _ _ := rfl
-
-/-- Two-block CPA distinguisher against random-IV CBC with `idBlockCipher`: submit
-`(0ⁿ ++ 0ⁿ, 0ⁿ ++ 1ⁿ)` and test whether the two ciphertext blocks `c₁` and `c₂` after the IV are
-equal. Under `E(k, x) = x`, `0ⁿ ++ 0ⁿ` always gives `c₁ = iv = c₂`, whereas `0ⁿ ++ 1ⁿ` gives
-`c₁ = iv` and `c₂ = iv ⊕ 1ⁿ ≠ c₁` for every `n ≥ 1`. -/
-def twoBlockIdAttack : OracleDistinguisher :=
-  fun n _ =>
-    (fun reply => (reply.drop n).take n == reply.drop (2 * n)) <$>
-      (List.take (3 * n) <$> ProbOracleComp.query
-        ((), encProd encBits encBits
-          (List.replicate (2 * n) false,
-           List.replicate n false ++ List.replicate n true)))
-
-theorem isOraclePPT_twoBlockIdAttack : IsOraclePPT encBool twoBlockIdAttack := by
-  have hrequest : ComputableInPolyTime
-      (fun p : ℕ × List Bool =>
-        encProd encBits encBits
-          (List.replicate (2 * p.1) false,
-           List.replicate p.1 false ++ List.replicate p.1 true))
-      (encProd encUnary encBits) encBits := by
-    polytime
-  have hlimit : ComputableInPolyTime (fun p : ℕ × List Bool => 3 * p.1)
-      (encProd encUnary encBits) encUnary := by
-    polytime
-  have hout : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool =>
-        (p.2.drop p.1.1).take p.1.1 == p.2.drop (2 * p.1.1))
-      (encProd (encProd encUnary encBits) encBits) encBool := by
-    polytime
-  unfold twoBlockIdAttack
-  exact ((IsOraclePPTOn.query_take () hrequest hlimit).map_with hout).isOraclePPT
-
-private theorem zipWith_xor_replicate_false :
-    ∀ (u : List Bool) {n : ℕ}, u.length = n → List.zipWith xor u (List.replicate n false) = u
-  | [], 0, _ => rfl
-  | b :: u, n + 1, h => by
-    simp only [List.length_cons, Nat.add_right_cancel_iff] at h
-    simp [List.replicate_succ, zipWith_xor_replicate_false u h]
-
-private theorem ne_zipWith_xor_replicate_true {u : List Bool} {n : ℕ} (hn : 0 < n)
-    (hu : u.length = n) : u ≠ List.zipWith xor u (List.replicate n true) := by
-  cases u with
-  | nil => simp at hu; omega
-  | cons b u =>
-    cases n with
-    | zero => omega
-    | succ n =>
-      intro heq
-      have hhead := congrArg List.head? heq
-      cases b <;> simp [List.replicate_succ] at hhead
-
-private theorem listRows_two_blocks {n : ℕ} {b₁ b₂ : List Bool} (hb₁ : b₁.length = n)
-    (hb₂ : b₂.length = n) :
-    BitString.listRows 2 n (b₁ ++ b₂) = [b₁, b₂] := by
-  have h1 : BitString.listRows 1 n b₂ = [b₂] := by
-    simpa [BitString.listRows] using BitString.listRows_succ_append 0 n hb₂ []
-  rw [BitString.listRows_succ_append 1 n hb₁ b₂, h1]
-
-private theorem eval_cpaGame_id_twoBlockIdAttack {n : ℕ} (hn : 0 < n) (bit : Bool) :
-    ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-        (cbcWordEncrypt fun _ x => x) twoBlockIdAttack bit n) =
-      PMF.pure (!bit) := by
-  have hvalid : blockPairValid n (List.replicate (2 * n) false)
-      (List.replicate n false ++ List.replicate n true) = true := by
-    simp [blockPairValid, Nat.two_mul, Nat.add_mod_right]
-  let test (ct : List Bool) : Bool :=
-    ((ct.take (3 * n)).drop n).take n == (ct.take (3 * n)).drop (2 * n)
-  let msg : List Bool :=
-    if bit then List.replicate n false ++ List.replicate n true
-    else List.replicate (2 * n) false
-  have hbody_indep (k : List Bool) :
-      cbcWordBody (fun _ x => x) n k = cbcWordBody (fun _ x => x) n [] := rfl
-  have hgame : ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-        (cbcWordEncrypt fun _ x => x) twoBlockIdAttack bit n) =
-      (BitString.uniformList n).bind fun iv =>
-        PMF.pure (test (iv ++ cbcWordBody (fun _ x => x) n [] iv msg)) := by
-    simp only [symmetricCPAGameOn, symmetricCPAReplyOn, twoBlockIdAttack, encProd_apply,
-      encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append, hvalid, ↓reduceIte,
-      ProbOracleComp.run_map, ProbOracleComp.run_query, cbcWordEncrypt, ivModeEncrypt,
-      hbody_indep, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-      BitString.eval_sampleList, PMF.bind_const, Function.comp_def, ← PMF.bind_pure_comp,
-      PMF.bind_bind, PMF.pure_bind, test, msg]
-  rw [hgame]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure (!bit)) fun iv hiv => ?_).trans
-    (PMF.bind_const _ _)
-  congr 1
-  have hivLen : iv.length = n := BitString.length_of_mem_support_uniformList hiv
-  have hdiv : 2 * n / n = 2 := Nat.mul_div_cancel 2 hn
-  cases bit
-  · have hm₀ : List.replicate (2 * n) false =
-        List.replicate n false ++ List.replicate n false := by
-      rw [Nat.two_mul, List.replicate_add]
-    have hrows : BitString.listRows ((List.replicate (2 * n) false).length / n) n
-        (List.replicate (2 * n) false) = [List.replicate n false, List.replicate n false] := by
-      rw [List.length_replicate, hdiv, hm₀]
-      exact listRows_two_blocks List.length_replicate List.length_replicate
-    have hbody : cbcWordBody (fun _ x => x) n [] iv (List.replicate (2 * n) false) = iv ++ iv := by
-      unfold cbcWordBody
-      rw [hrows]
-      simp only [List.foldl_cons, List.foldl_nil, zipWith_xor_replicate_false iv hivLen,
-        List.take_of_length_le hivLen.le, List.nil_append]
-    have htake3 : (iv ++ (iv ++ iv)).take (3 * n) = iv ++ (iv ++ iv) :=
-      List.take_of_length_le (by simp [hivLen]; omega)
-    have hdrop2 : (iv ++ (iv ++ iv)).drop (2 * n) = iv := by
-      rw [Nat.two_mul, ← List.drop_drop, ← hivLen, List.drop_left, List.drop_left]
-    have hdrop1 : ((iv ++ (iv ++ iv)).drop n).take n = iv := by
-      rw [← hivLen, List.drop_left, List.take_left]
-    dsimp only [test, msg]
-    rw [ite_eq_right Bool.false_ne_true, hbody, htake3, hdrop1, hdrop2]
-    simp
-  · have hlen₁ : (List.replicate n false ++ List.replicate n true).length = 2 * n := by
-      simp [Nat.two_mul]
-    have hrows : BitString.listRows
-        ((List.replicate n false ++ List.replicate n true).length / n) n
-        (List.replicate n false ++ List.replicate n true) =
-        [List.replicate n false, List.replicate n true] := by
-      rw [hlen₁, hdiv]
-      exact listRows_two_blocks List.length_replicate List.length_replicate
-    set c₂ := List.zipWith xor iv (List.replicate n true)
-    have hc₂Len : c₂.length = n := by simp [c₂, hivLen]
-    have hbody : cbcWordBody (fun _ x => x) n [] iv
-        (List.replicate n false ++ List.replicate n true) = iv ++ c₂ := by
-      unfold cbcWordBody
-      rw [hrows]
-      simp only [List.foldl_cons, List.foldl_nil, c₂, zipWith_xor_replicate_false iv hivLen,
-        List.take_of_length_le hivLen.le, List.take_of_length_le hc₂Len.le, List.nil_append]
-    have htake3 : (iv ++ (iv ++ c₂)).take (3 * n) = iv ++ (iv ++ c₂) :=
-      List.take_of_length_le (by simp [hivLen, hc₂Len]; omega)
-    have hdrop2 : (iv ++ (iv ++ c₂)).drop (2 * n) = c₂ := by
-      rw [Nat.two_mul, ← List.drop_drop, ← hivLen, List.drop_left, List.drop_left]
-    have hdrop1 : ((iv ++ (iv ++ c₂)).drop n).take n = iv := by
-      rw [← hivLen, List.drop_left, List.take_left]
-    dsimp only [test, msg]
-    rw [ite_eq_left rfl, hbody, htake3, hdrop1, hdrop2]
-    exact beq_eq_false_iff_ne.mpr (ne_zipWith_xor_replicate_true hn hivLen)
-
-/-- **Non-vacuity of the `BlockCipher.PRP` hypothesis:** with `idBlockCipher` (`encrypt _ _ x = x`),
-random-IV CBC mode `idBlockCipher.cbcEncrypt` is **not** CPA-secure (`twoBlockIdAttack` achieves
-advantage `1` for every `n ≥ 1`). -/
+/-- **Non-vacuity of the `BlockCipher.PRP` hypothesis:** with `cbcIdBlockCipher`
+(`encrypt _ _ x = x`), random-IV CBC mode `cbcIdBlockCipher.cbcEncrypt` is **not** CPA-secure
+(`cbcTwoBlockIdWordAttack` achieves advantage `1` for every `n ≥ 1`). -/
 theorem not_indcpa_cbcEncrypt_idBlockCipher :
-    ¬ SymmetricINDCPAOn (fun n => blockPairValid (idBlockCipher.blockLen n))
-      (fun n => BitString.sampleList (idBlockCipher.keyLen n)) idBlockCipher.cbcEncrypt := by
+    ¬ SymmetricINDCPAOn (fun n => blockPairValid (cbcIdBlockCipher.blockLen n))
+      (fun n => BitString.sampleList (cbcIdBlockCipher.keyLen n))
+      cbcIdBlockCipher.cbcEncrypt := by
   intro hsec
-  have hneg := (hsec twoBlockIdAttack isOraclePPT_twoBlockIdAttack).shift 1
-  have hadv (n : ℕ) : Game.advantage
-      (ProbComp.eval (symmetricCPAGameOn (fun m => blockPairValid (idBlockCipher.blockLen m))
-        (fun m => BitString.sampleList (idBlockCipher.keyLen m))
-        idBlockCipher.cbcEncrypt twoBlockIdAttack false (n + 1)))
-      (ProbComp.eval (symmetricCPAGameOn (fun m => blockPairValid (idBlockCipher.blockLen m))
-        (fun m => BitString.sampleList (idBlockCipher.keyLen m))
-        idBlockCipher.cbcEncrypt twoBlockIdAttack true (n + 1))) = 1 := by
-    change Game.advantage
-      (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-        (cbcWordEncrypt fun _ x => x) twoBlockIdAttack false (n + 1)))
-      (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
-        (cbcWordEncrypt fun _ x => x) twoBlockIdAttack true (n + 1))) = 1
-    rw [eval_cpaGame_id_twoBlockIdAttack (Nat.succ_pos n) false,
-      eval_cpaGame_id_twoBlockIdAttack (Nat.succ_pos n) true]
-    simp [Game.succProbability]
-  exact not_negligible_const (c := 1) one_ne_zero (by simpa only [hadv] using hneg)
+  have hneg := (hsec cbcTwoBlockIdWordAttack isOraclePPT_cbcTwoBlockIdWordAttack).shift 1
+  exact not_negligible_const (c := 1) one_ne_zero
+    (by simpa only [advantage_cbcEncrypt_cbcIdBlockCipher_eq_one] using hneg)
 
 end CslibFrontierTests.Crypto.CBCModeUniform
 
 end CBCModeUniformSection
+
+/-! ## CBCModeConcrete -/
+
+section CBCModeConcreteSection
+
+namespace CslibFrontierTests.Crypto.CBCModeConcrete
+
+open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open scoped ENNReal NNReal
+
+example :
+    Game.advantage
+      (cbcCpaGame (fun f : BitString 4 → BitString 4 => f) 2 false
+        (cbcTwoBlockIdBlockAdversary 4))
+      (cbcCpaGame (fun f : BitString 4 → BitString 4 => f) 2 true
+        (cbcTwoBlockIdBlockAdversary 4)) ≤ 2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) ∧
+    Game.advantage
+      (cbcCpaGame (fun π : Equiv.Perm (BitString 4) => ⇑π) 2 false
+        (cbcTwoBlockIdBlockAdversary 4))
+      (cbcCpaGame (fun π : Equiv.Perm (BitString 4) => ⇑π) 2 true
+        (cbcTwoBlockIdBlockAdversary 4)) ≤ 4 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) ∧
+    4 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) < 1 :=
+  ⟨cbcRandomFunction_indistinguishableWithin (fun _ => 2) 4 2 cbcTwoBlockIdBlockAdversary
+      (isCostBounded_cbcTwoBlockIdBlockAdversary 3),
+   cbcRandomPermutation_indistinguishableWithin (fun _ => 2) 4 2 cbcTwoBlockIdBlockAdversary
+      (isCostBounded_cbcTwoBlockIdBlockAdversary 3),
+   by rw [← NNReal.coe_lt_coe]; norm_num [Nat.choose]⟩
+
+example {Key : ℕ → Type} [∀ n, Fintype (Key n)] [∀ n, Nonempty (Key n)]
+    (F : (n : ℕ) → Key n → BitString n → BitString n)
+    (hPRF : ∀ n K (R : PRF.Adversary (BitString n) (BitString n)),
+      ProbOracleComp.IsQueryBounded R K →
+      Game.advantage (ProbComp.eval (PRF.realExperiment (F n) R))
+        (ProbComp.eval (PRF.idealExperiment R)) ≤ (1 / 8 : ℝ≥0)) :
+    Game.advantage
+      (cbcCpaGame (F 4) 2 false (cbcTwoBlockIdBlockAdversary 4))
+      (cbcCpaGame (F 4) 2 true (cbcTwoBlockIdBlockAdversary 4)) ≤
+      2 * (1 / 8 : ℝ≥0) + 2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) ∧
+    2 * (1 / 8 : ℝ≥0) + 2 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) < 1 :=
+  ⟨cbcCpaGame_prf_indistinguishableWithin F (fun _ => 2) hPRF 4 2
+      cbcTwoBlockIdBlockAdversary (isCostBounded_cbcTwoBlockIdBlockAdversary 3),
+   by rw [← NNReal.coe_lt_coe]; norm_num [Nat.choose]⟩
+
+example {Key : ℕ → Type} [∀ n, Fintype (Key n)] [∀ n, Nonempty (Key n)]
+    (E : (n : ℕ) → Key n → Equiv.Perm (BitString n))
+    (hPRP : ∀ n K (R : PRF.Adversary (BitString n) (BitString n)),
+      ProbOracleComp.IsQueryBounded R K →
+      Game.advantage (ProbComp.eval (PRP.realExperiment (E n) R))
+        (ProbComp.eval (PRP.idealExperiment R)) ≤ (1 / 8 : ℝ≥0)) :
+    Game.advantage
+      (cbcCpaGame (fun k => ⇑(E 4 k)) 2 false (cbcTwoBlockIdBlockAdversary 4))
+      (cbcCpaGame (fun k => ⇑(E 4 k)) 2 true (cbcTwoBlockIdBlockAdversary 4)) ≤
+      2 * (1 / 8 : ℝ≥0) + 4 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) ∧
+    2 * (1 / 8 : ℝ≥0) + 4 * (((2 : ℕ).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) < 1 :=
+  ⟨cbcCpaGame_prp_indistinguishableWithin E (fun _ => 2) hPRP 4 2
+      cbcTwoBlockIdBlockAdversary (isCostBounded_cbcTwoBlockIdBlockAdversary 3),
+   by rw [← NNReal.coe_lt_coe]; norm_num [Nat.choose]⟩
+
+example :
+    blockPairValid 16 (List.replicate 16 false) (List.replicate 16 false) = true ∧
+    (encProd encBits encBits (List.replicate 16 false, List.replicate 16 false)).length = 49 ∧
+    cbcCollisionError (2 * 49) 16 ≤ 2 * (((2 * 49 : ℕ) : ℝ≥0) ^ 2 / (2 : ℝ≥0) ^ 16) ∧
+    cbcConcreteError (1 / 8) 2 49 16 < 1 :=
+  ⟨by decide, by decide, cbcCollisionError_le_two_mul_sq (2 * 49) 16,
+   cbcConcreteError_lt_one_of_bounds (Q := 2) (L := 49) (w := 16) (by norm_num) (by decide)⟩
+
+example
+    (hPRP : Game.IndistinguishableWithin
+      (fun A m => ProbComp.eval
+        (CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.prpRealGame A m))
+      (fun A m => ProbComp.eval
+        (prpIdealGame CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.blockLen A m))
+      Game.WithinQueries (fun _ _ => 1 / 8))
+    (adversary : OracleDistinguisher) (hadv : CBCWithinQueries 16 (2, 49) adversary) :
+    Game.advantage
+      (ProbComp.eval (symmetricCPAGameOn
+        (fun m => blockPairValid
+          (CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.blockLen m))
+        (fun m => BitString.sampleList
+          (CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.keyLen m))
+        CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.cbcEncrypt adversary false 16))
+      (ProbComp.eval (symmetricCPAGameOn
+        (fun m => blockPairValid
+          (CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.blockLen m))
+        (fun m => BitString.sampleList
+          (CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.keyLen m))
+        CslibFrontierTests.Crypto.CBCModeUniform.revXorCipher.cbcEncrypt adversary true 16)) ≤
+      cbcConcreteError (1 / 8) 2 49 16 ∧
+    cbcConcreteError (1 / 8) 2 49 16 < 1 :=
+  ⟨by simpa [CBCModeUniform.revXorCipher] using
+      CBCModeUniform.revXorCipher.cbcEncrypt_indistinguishableWithin_queries
+        hPRP 16 (2, 49) adversary hadv,
+   cbcConcreteError_lt_one_of_bounds (Q := 2) (L := 49) (w := 16) (by norm_num) (by decide)⟩
+
+example :
+    (¬ Game.IndistinguishableWithin
+        (fun A m => cbcCpaGame (fun (_ : Unit) (x : BitString m) => x) 2 false (A m))
+        (fun A m => cbcCpaGame (fun (_ : Unit) (x : BitString m) => x) 2 true (A m))
+        (CBCBlockWithin (fun _ => 2)) (fun _ _ => 1 / 2)) ∧
+    (¬ Game.IndistinguishableWithin
+        (fun A m => cbcCpaGame (fun (_ : Unit) => ⇑(Equiv.refl (BitString m))) 1 false (A m))
+        (fun A m => cbcCpaGame (fun (_ : Unit) => ⇑(Equiv.refl (BitString m))) 1 true (A m))
+        (CBCBlockWithin (fun _ => 1)) (fun _ _ => 0)) ∧
+    (¬ Game.IndistinguishableWithin
+        (fun A m => ProbComp.eval (symmetricCPAGameOn
+          (fun k => blockPairValid (cbcIdBlockCipher.blockLen k))
+          (fun k => BitString.sampleList (cbcIdBlockCipher.keyLen k))
+          cbcIdBlockCipher.cbcEncrypt A false m))
+        (fun A m => ProbComp.eval (symmetricCPAGameOn
+          (fun k => blockPairValid (cbcIdBlockCipher.blockLen k))
+          (fun k => BitString.sampleList (cbcIdBlockCipher.keyLen k))
+          cbcIdBlockCipher.cbcEncrypt A true m))
+        CBCWithinQueries (fun _ _ => 1 / 2)) ∧
+    (¬ Game.IndistinguishableWithin
+        (fun A m => ProbComp.eval (symmetricCPAGameOn
+          (fun k => blockPairValid (cbcIdBlockCipher.blockLen k))
+          (fun k => BitString.sampleList (cbcIdBlockCipher.keyLen k))
+          cbcIdBlockCipher.cbcEncrypt A false m))
+        (fun A m => ProbComp.eval (symmetricCPAGameOn
+          (fun k => blockPairValid (cbcIdBlockCipher.blockLen k))
+          (fun k => BitString.sampleList (cbcIdBlockCipher.keyLen k))
+          cbcIdBlockCipher.cbcEncrypt A true m))
+        CBCWithinQueries (fun _ _ => 1 / 4)) :=
+  ⟨Game.IndistinguishableWithin.not_of_lt 1 2 cbcTwoBlockIdBlockAdversary
+      (isCostBounded_cbcTwoBlockIdBlockAdversary 0)
+      ((advantage_cbcCpaGame_id_eq_one 0).symm ▸ (by norm_num : (1 / 2 : ℝ≥0) < 1)),
+   Game.IndistinguishableWithin.not_of_lt 1 2 (cbcIVCollisionBlockAdversary 1)
+      (isCostBounded_cbcIVCollisionBlockAdversary 1 0)
+      ((advantage_cbcCpaGame_ivCollision_eq (fun _ : Unit => Equiv.refl (BitString 1)) 1).symm ▸
+        (by
+          rw [pow_one, tsub_tsub_cancel_of_le (inv_le_one_of_one_le₀ (by norm_num))]
+          positivity)),
+   Game.IndistinguishableWithin.not_of_lt 1 (1, 7) cbcTwoBlockIdWordAttack
+      (cbcWithinQueries_twoBlockIdWordAttack 1)
+      ((advantage_cbcEncrypt_cbcIdBlockCipher_eq_one 0).symm ▸ (by norm_num : (1 / 2 : ℝ≥0) < 1)),
+   Game.IndistinguishableWithin.not_of_lt 1 (2, 4) (cbcTwoQueryCollisionAttack cbcIdBlockCipher)
+      (cbcWithinQueries_twoQueryCollisionAttack cbcIdBlockCipher 1)
+      (lt_of_lt_of_le (by rw [← NNReal.coe_lt_coe]; simp [cbcIdBlockCipher]; norm_num)
+        (inv_two_pow_le_advantage_cbcTwoQueryCollisionAttack cbcIdBlockCipher (n := 1)
+          (by decide)))⟩
+
+example : IsOraclePPT encBool (cbcTwoQueryCollisionAttack cbcIdBlockCipher) :=
+  isOraclePPT_cbcTwoQueryCollisionAttack cbcIdBlockCipher
+
+end CslibFrontierTests.Crypto.CBCModeConcrete
+
+end CBCModeConcreteSection
 
 /-! ## ConcreteNonceCtrRealIdeal -/
 

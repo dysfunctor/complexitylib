@@ -40,6 +40,9 @@ structure CompressionBlocks (G : Multigraph V E) (d : ℕ) where
   nodup : ∀ B ∈ blocks, B.Nodup
   /-- Blocks are nonempty. -/
   ne_nil : ∀ B ∈ blocks, B ≠ []
+  /-- Every block has finite boundary, even if the graph contains infinitely many
+  edges internal to a block. -/
+  finite_edgeCut : ∀ B ∈ blocks, (G.edgeCut {v | v ∈ B}).Finite
   /-- At most `d` edges leave a block. -/
   ncard_edgeCut_le : ∀ B ∈ blocks, (G.edgeCut {v | v ∈ B}).ncard ≤ d
 
@@ -56,6 +59,7 @@ def singletons [Fintype V] [DecidableEq V] [Finite E] (hG : G.MaxDegreeLE d) :
   eq_of_mem := by simp
   nodup := by simp
   ne_nil := by simp
+  finite_edgeCut := fun _ _ => Set.toFinite _
   ncard_edgeCut_le := by
     simp only [Finset.mem_image, Finset.mem_univ, true_and, forall_exists_index,
       forall_apply_eq_imp_iff, List.mem_singleton]
@@ -132,6 +136,14 @@ def merge [DecidableEq V] {B B' : List V} (hB : B ∈ c.blocks) (hB' : B' ∈ c.
     rintro C (rfl | ⟨-, -, hC⟩)
     · exact List.append_ne_nil_of_left_ne_nil (c.ne_nil B hB) _
     · exact c.ne_nil C hC
+  finite_edgeCut := by
+    simp only [Finset.mem_insert, Finset.mem_erase]
+    rintro C (rfl | ⟨-, -, hC⟩)
+    · refine ((c.finite_edgeCut B hB).union (c.finite_edgeCut B' hB')).subset ?_
+      intro e
+      simp only [Set.mem_union, mem_edgeCut, Set.mem_ofPred_eq, List.mem_append]
+      tauto
+    · exact c.finite_edgeCut C hC
   ncard_edgeCut_le := by
     simp only [Finset.mem_insert, Finset.mem_erase]
     rintro C (rfl | ⟨-, -, hC⟩)

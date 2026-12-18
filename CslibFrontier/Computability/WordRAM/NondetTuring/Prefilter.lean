@@ -34,7 +34,8 @@ complete `delimit u` blocks, each of payload length at most `maxBits`.
 * `Cslib.WordRAM.prefilterFrames_encList`: completeness on valid `encList encBits L`.
 * `Cslib.WordRAM.prefilterFrames_sound`: soundness on arbitrary bitstrings.
 * `Cslib.WordRAM.frameCheckStep_polyTime`: polynomial-time step transition.
-* `Cslib.WordRAM.computableInO_prefilterFrames`: quasilinear `MultiTapeTM.ComputableInO` bound on
+* `Cslib.WordRAM.computableInO_prefilterFrames`: quasilinear `MultiTapeTM.ComputableInOWithOutput`
+  bound on
   `(maxBits, maxCount, raw)`.
 -/
 
@@ -283,10 +284,10 @@ private theorem frameCheckStep_foldl_encLen_le (mb mc : ℕ) (l : List Bool) :
   dsimp only [frameCheckInit] at hl h1 h2 ⊢
   omega
 
-/-- Quasilinear `MultiTapeTM.ComputableInO` bound for `prefilterFrames` on
+/-- Quasilinear `MultiTapeTM.ComputableInOWithOutput` bound for `prefilterFrames` on
 `(maxBits, maxCount, raw)`. -/
 public theorem computableInO_prefilterFrames :
-    ∃ d : ℕ, MultiTapeTM.ComputableInO
+    ∃ d : ℕ, MultiTapeTM.ComputableInOWithOutput
       (fun q : (ℕ × ℕ) × List Bool => prefilterFrames q.1.1 q.1.2 q.2)
       (encProd (encProd encNat encNat) encBits) encBool
       (fun q => (encProd (encProd encNat encNat) encBits q).length +
@@ -299,7 +300,7 @@ public theorem computableInO_prefilterFrames :
       (encProd encFrameCheckState encNat) encFrameCheckState := by
     open MultiTapeTM.ComputableInPolyTime in
     exact frameCheckStep_polyTime.comp ((fst _ _).prod (decide_eq' (snd _ _) (const 1)))
-  obtain ⟨df, hf⟩ := MultiTapeTM.ComputableInO.listFoldl natStep hnatStep
+  obtain ⟨df, hf⟩ := MultiTapeTM.ComputableInOWithOutput.listFoldl natStep hnatStep
   have hfold_eq : ∀ (s₀ : FrameCheckState) (raw : List Bool),
       (raw.map Bool.toNat).foldl (fun s a => natStep (s, a)) s₀ = raw.foldl frameCheckStep s₀ := by
     intro s₀ raw
@@ -314,17 +315,19 @@ public theorem computableInO_prefilterFrames :
       (decide_eq' (encFrameCheckState_curLen_polyTime id') (const 0))
   obtain ⟨dfin, _, hfin_deg⟩ := hfin.exists_degree
   let encIn := encProd (encProd encNat encNat) encBits
-  have h1 := MultiTapeTM.ComputableInO.fst (encProd encNat encNat) encBits
-  have hinit : MultiTapeTM.ComputableInO (fun q : (ℕ × ℕ) × List Bool => frameCheckInit q.1.1 q.1.2)
+  have h1 := MultiTapeTM.ComputableInOWithOutput.fst (encProd encNat encNat) encBits
+  have hinit :
+    MultiTapeTM.ComputableInOWithOutput (fun q : (ℕ × ℕ) × List Bool => frameCheckInit q.1.1 q.1.2)
       encIn encFrameCheckState (fun q => (encIn q).length) (fun q => (encIn q).length) :=
-    (encFrameCheckState_mk_inO (MultiTapeTM.ComputableInO.const true)
-      (MultiTapeTM.ComputableInO.const false) (MultiTapeTM.ComputableInO.const 0)
-      (MultiTapeTM.ComputableInO.const 0)
-      ((MultiTapeTM.ComputableInO.fst encNat encNat).comp_linear h1)
-      ((MultiTapeTM.ComputableInO.snd encNat encNat).comp_linear h1)).weaken_same
+    (encFrameCheckState_mk_inO (MultiTapeTM.ComputableInOWithOutput.const true)
+      (MultiTapeTM.ComputableInOWithOutput.const false)
+        (MultiTapeTM.ComputableInOWithOutput.const 0)
+      (MultiTapeTM.ComputableInOWithOutput.const 0)
+      ((MultiTapeTM.ComputableInOWithOutput.fst encNat encNat).comp_linear h1)
+      ((MultiTapeTM.ComputableInOWithOutput.snd encNat encNat).comp_linear h1)).weaken_same
       32 fun _ => by dsimp only [encIn]; omega
-  have hnats := MultiTapeTM.ComputableInO.bitsToNats.comp_linear
-    (MultiTapeTM.ComputableInO.snd (encProd encNat encNat) encBits)
+  have hnats := MultiTapeTM.ComputableInOWithOutput.bitsToNats.comp_linear
+    (MultiTapeTM.ComputableInOWithOutput.snd (encProd encNat encNat) encBits)
   let D := max df dfin + 2
   refine ⟨D, ((hfin_deg.inO.comp (hf.comp (hinit.prod hnats))).of_enc_eq fun q =>
     congrArg encBool (by

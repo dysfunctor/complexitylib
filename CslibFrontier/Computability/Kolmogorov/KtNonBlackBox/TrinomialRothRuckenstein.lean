@@ -49,7 +49,8 @@ executable encoding/decoding bridge to `Cslib.ListCode`.
 * `Cslib.Kolmogorov.KtNonBlackBox.computableInPolyTime_rsHadamardDecodeWord`: polynomial-time
   list decoding when `(r_tr, Qsize) = (3 ^ t, 2 ^ (2 * 3 ^ t))`.
 * `Cslib.Kolmogorov.KtNonBlackBox.listDecodes_rsHadamardListCode`: Sudan + Roth–Ruckenstein
-  list decoding up to relative Hamming distance `1 / 2 - 1 / M`.
+  list decoding up to relative Hamming distance `1 / 2 - 1 / M`, for `2 ≤ M` and a field of size
+  `2 ^ (2 * 3 ^ t) ≥ 16 * max 1 (k_rs - 1) * M ^ 4`.
 -/
 
 @[expose] public section
@@ -2128,7 +2129,8 @@ private theorem exists_rsHadamardDecode_eq_of_agree {t k_rs M : ℕ}
   rfl
 
 /-- **Concatenated RS ∘ Hadamard list decoding theorem** for `rsHadamardListCode t k_rs M` at
-relative Hamming distance `1 / 2 - 1 / M`. -/
+relative Hamming distance `1 / 2 - 1 / M`, for `2 ≤ M` and a field `TrinomialField t` of size
+`2 ^ (2 * 3 ^ t) ≥ 16 * max 1 (k_rs - 1) * M ^ 4`. -/
 theorem listDecodes_rsHadamardListCode {t k_rs M : ℕ} (hM : 2 ≤ M)
     (hQ_large : 16 * max 1 (k_rs - 1) * M ^ 4 ≤ 2 ^ (2 * 3 ^ t)) :
     (rsHadamardListCode t k_rs M).ListDecodes (1 / 2 - 1 / (M : ℝ)) := by

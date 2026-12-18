@@ -27,10 +27,12 @@ to the algebraic and `MonotoneSpanProgram` core in
 This module proves the general combinatorial Pólya subset/violation lemmas, the field-agnostic
 minimal-violation kernel-polynomial rejection step, real Birkhoff matrix nonsingularity, and the
 exact `MonotoneSpanProgram` acceptance characterization over `ℝ`. Because Tassa's scheme operates
-over a finite prime field `GF(p)`, the results here are intermediate steps toward #10772 (not a
-registered cited headline); finite-field prime-threshold determinant bounds, `AccessScheme` / `PMF`
-privacy bridges, and sharing/reconstruction efficiency certificates follow in the next layers of
-#10772.
+over a finite prime field `GF(p)`, the results here are intermediate steps (not a registered cited
+headline); finite-field prime-threshold determinant bounds and `AccessScheme` / `PMF` privacy
+bridges are in
+`CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.PrimeField`,
+and sharing/reconstruction efficiency certificates in
+`CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.Efficiency`.
 
 ## Main definitions
 

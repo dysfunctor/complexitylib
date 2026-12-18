@@ -286,8 +286,8 @@ section Count
 
 /-- The packed graph contraction with the zero exterior weight vanishes. -/
 private theorem packedGraphContraction_zero {a o : ℕ} (c : Circuit signature a o)
-    (program : Desc) (width base gateSource tagBase : ℕ) (rest : ℕ → ℕ) (x : BitString a) :
-    packedGraphContraction c program width base gateSource tagBase rest x (fun _ => 0) = 0 := by
+    (program : Desc) (width base : ℕ) (rest : ℕ → ℕ) (x : BitString a) :
+    packedGraphContraction c program width base rest x (fun _ => 0) = 0 := by
   unfold packedGraphContraction
   simp
 
@@ -303,7 +303,7 @@ theorem packedAugmentedOutputCount_eq_sum_pinned (emit : EventOutput.Family)
     (p : List (Instruction .exact r)) (s : Registers r)
     (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
     (dst : Fin 23) (h : WriterFits r (w + 1) n t)
-    (program : Desc) (width base gateSource tagBase : ℕ) (rest : ℕ → ℕ)
+    (program : Desc) (width base : ℕ) (rest : ℕ → ℕ)
     (xs : Fin t → BinaryChoice.Slot (w + 1))
     (y : BitString (t * rowWidth r (busWidth r (w + 1) s.pc t)))
     (f : BitString (StreamPipeline.bitCount (w + 1) n t) → ℤ) (ht : 0 < t) :
@@ -311,13 +311,13 @@ theorem packedAugmentedOutputCount_eq_sum_pinned (emit : EventOutput.Family)
     let spec := augmentedExteriorSpec w n t s
     let pins := augmentedReadOutputIndex r (w + 1) n t
     packedAugmentedOutputCount emit addr sel cmp family alu w n t p s advice dst h
-        program width base gateSource tagBase rest xs y f =
+        program width base rest xs y f =
       ∑ slots : Fin (writerTicks (w + 1) n t) → BinaryChoice.Slot (w + 1),
         ∑ ys : WriterRows (w + 1) n t, ∑ bs : BitString (StreamPipeline.bitCount (w + 1) n t),
           let x := Fin.append (Fin.append (graphInput s xs y)
             (graphInput (writerInitial r (w + 1) n t) slots ys)) bs
           if spec.InputPinned x then
-            packedGraphContraction G program width base gateSource tagBase rest x fun out =>
+            packedGraphContraction G program width base rest x fun out =>
               if spec.OutputPinned pins out then f (out ∘ pins) else 0
           else 0 := by
   intro G spec pins
@@ -333,7 +333,7 @@ theorem packedAugmentedOutputCount_eq_sum_pinned (emit : EventOutput.Family)
   · have hzero : exteriorWeight s y (writerInitial r (w + 1) n t) ys f = fun _ => 0 :=
       funext fun out => by rw [exteriorWeight_eq w n t s ht, ite_eq_right (mt hiff.mpr hpin)]
     rw [hzero]
-    exact packedGraphContraction_zero _ _ _ _ _ _ _ _
+    exact packedGraphContraction_zero _ _ _ _ _ _
 
 /-- Every tuple of `m + k` entries is a concatenation. -/
 private theorem exists_append {α : Type*} {m k : ℕ} (x : Fin (m + k) → α) :
@@ -427,7 +427,7 @@ theorem sum_packedAugmentedOutputCount_eq_pinned (emit : EventOutput.Family)
     (p : List (Instruction .exact r)) (s : Registers r)
     (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
     (dst : Fin 23) (h : WriterFits r (w + 1) n t)
-    (program : Desc) (width base gateSource tagBase : ℕ) (rest : ℕ → ℕ)
+    (program : Desc) (width base : ℕ) (rest : ℕ → ℕ)
     (f : BitString (StreamPipeline.bitCount (w + 1) n t) → ℤ) (ht : 0 < t) :
     let G := augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst h
     let spec := augmentedExteriorSpec w n t s
@@ -435,16 +435,16 @@ theorem sum_packedAugmentedOutputCount_eq_pinned (emit : EventOutput.Family)
     (∑ xs : Fin t → BinaryChoice.Slot (w + 1),
       ∑ y : BitString (t * rowWidth r (busWidth r (w + 1) s.pc t)),
         packedAugmentedOutputCount emit addr sel cmp family alu w n t p s advice dst h
-          program width base gateSource tagBase rest xs y f) =
+          program width base rest xs y f) =
       ∑ x, if spec.InputPinned x then
-        packedGraphContraction G program width base gateSource tagBase rest x fun out =>
+        packedGraphContraction G program width base rest x fun out =>
           if spec.OutputPinned pins out then f (out ∘ pins) else 0
       else 0 := by
   intro G spec pins
   rw [sum_augmented_inputPinned]
   exact Finset.sum_congr rfl fun xs _ => Finset.sum_congr rfl fun y _ =>
     packedAugmentedOutputCount_eq_sum_pinned emit addr sel cmp family alu w n t p s advice dst h
-      program width base gateSource tagBase rest xs y f ht
+      program width base rest xs y f ht
 
 end Count
 

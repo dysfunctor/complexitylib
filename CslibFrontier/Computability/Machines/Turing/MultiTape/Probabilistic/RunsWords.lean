@@ -17,7 +17,6 @@ public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -30,8 +29,6 @@ oracle state.
 
 ## Main definitions
 
-* `Turing.MultiTapePTM.runOracleConfigFrom`: clocked configuration run with fair coins and named
-  word queries.
 * `Turing.MultiTapePTM.RunsWords`: word-configuration phase specification preserving external
   oracle state and empty query buffers.
 * `Turing.MultiTapePTM.ComputesTidily`: tidy computation from blank work tapes to blank work tapes.
@@ -49,8 +46,6 @@ oracle state.
   deterministic first-step dispatch into a state-mapped submachine.
 * `Turing.MultiTapePTM.ComputesTidily.length_output_le`: any supported output of a tidy run has
   length at most the step budget.
-* `Turing.MultiTapePTM.runOracleConfigFrom_empty`: an oracle run with an `Empty` operation type
-  samples its closed run.
 * `Turing.MultiTapePTM.runsWords_closed_halted`: every supported outcome of a closed `RunsWords`
   phase halts when its clock expires.
 * `Turing.MultiTapePTM.ComputesTidily.closed_halted`: closed halting bound from `ComputesTidily`.
@@ -81,72 +76,6 @@ theorem wordsCfg_injective {q : Option State} {ws₁ ws₂ : Fin k → List Symb
     ws₁ = ws₂ ∧ e₁ = e₂ := by
   refine ⟨funext fun i => tapeOfList_injective (congrFun (congrArg Cfg.workTapes h) i), ?_⟩
   exact List.append_cancel_left (congrArg Cfg.output h)
-
-/-- Retain the complete configuration of an open fair-coin run with external word queries. -/
-noncomputable def runOracleConfigFrom (machine : MultiTapePTM k Symbol State Operation)
-    (fuel : ℕ) (cfg : Config k Symbol State Operation input) :
-    ProbOracleComp (fun _ : Operation × List Symbol => List Symbol)
-      (Config k Symbol State Operation input) :=
-  machine.runConfigFrom (ProbOracleComp.sample (ProbComp.uniform Bool))
-    (fun op word => ProbOracleComp.query (op, word)) fuel cfg
-
-/-- `runOracle` is the output projection of `runOracleConfigFrom` from the initial configuration. -/
-theorem runOracle_eq_map (machine : MultiTapePTM k Symbol State Operation) (fuel : ℕ)
-    (input : List Symbol) :
-    machine.runOracle fuel input =
-      (fun final => final.tapes.output) <$>
-        machine.runOracleConfigFrom fuel (machine.initialConfig input) := rfl
-
-omit [DecidableEq Operation] in
-/-- Drawing one fair bit in `ProbOracleComp` leaves the external oracle state unchanged. -/
-theorem run_interpret_sample_uniform_bool
-    (oracle : Operation × List Symbol → StateT OracleState PMF (List Symbol)) (s : OracleState) :
-    ProbOracleComp.runWith oracle (ProbOracleComp.sample (ProbComp.uniform Bool)) s =
-      (PMF.uniformOfFintype Bool).map (fun bit => (bit, s)) := by
-  simp only [ProbOracleComp.runWith_sample, ProbComp.eval_uniform]
-
-/-- Padding a halted oracle run preserves the joint configuration and external state
-distribution. -/
-theorem run_interpret_runOracleConfigFrom_add_of_halted
-    (machine : MultiTapePTM k Symbol State Operation)
-    (oracle : Operation × List Symbol → StateT OracleState PMF (List Symbol))
-    (cfg : Config k Symbol State Operation input) (fuel padding : ℕ) (s : OracleState)
-    (hhalt : ∀ final ∈ (ProbOracleComp.runWith oracle (machine.runOracleConfigFrom fuel cfg)
-        s).support,
-      final.1.tapes.state = none) :
-    ProbOracleComp.runWith oracle (machine.runOracleConfigFrom (fuel + padding) cfg) s =
-      ProbOracleComp.runWith oracle (machine.runOracleConfigFrom fuel cfg) s := by
-  simp only [ProbOracleComp.runWith_eq_run_interpret] at hhalt ⊢
-  exact MultiTapeMachine.run_interpret_runConfigFrom_add_of_halted machine _ _ _ cfg fuel padding
-    s hhalt
-
-/-- Any larger clock gives the same joint configuration and external state distribution after a
-halting bound. -/
-theorem run_interpret_runOracleConfigFrom_eq_of_halted
-    (machine : MultiTapePTM k Symbol State Operation)
-    (oracle : Operation × List Symbol → StateT OracleState PMF (List Symbol))
-    (cfg : Config k Symbol State Operation input) {fuel larger : ℕ} (hle : fuel ≤ larger)
-    (s : OracleState)
-    (hhalt : ∀ final ∈ (ProbOracleComp.runWith oracle (machine.runOracleConfigFrom fuel cfg)
-        s).support,
-      final.1.tapes.state = none) :
-    ProbOracleComp.runWith oracle (machine.runOracleConfigFrom larger cfg) s =
-      ProbOracleComp.runWith oracle (machine.runOracleConfigFrom fuel cfg) s := by
-  simpa only [Nat.add_sub_of_le hle] using
-    run_interpret_runOracleConfigFrom_add_of_halted machine oracle cfg fuel (larger - fuel) s hhalt
-
-/-- A deterministic machine embedded in `MultiTapePTM` preserves channels and external state. -/
-theorem run_interpret_runOracleConfigFrom_ofDeterministic
-    (machine : MultiTapeTM k Symbol State)
-    (oracle : Operation × List Symbol → StateT OracleState PMF (List Symbol))
-    (fuel : ℕ) (cfg : Config k Symbol State Operation input) (s : OracleState) :
-    ProbOracleComp.runWith oracle ((ofDeterministic machine).runOracleConfigFrom fuel cfg) s =
-      PMF.pure ({ cfg with tapes := machine.runFrom cfg.tapes fuel }, s) := by
-  rw [ProbOracleComp.runWith_eq_run_interpret]
-  apply run_interpret_runConfigFrom_ofDeterministic machine _ _ _ (PMF.uniformOfFintype Bool)
-    (fun state => ?_) fuel cfg s
-  rw [← ProbOracleComp.runWith_eq_run_interpret]
-  exact run_interpret_sample_uniform_bool oracle state
 
 /-- Sequencing law for `runOracleConfigFrom` when both phases halt on all supported paths. -/
 theorem run_interpret_runOracleConfigFrom_seq
@@ -723,15 +652,6 @@ theorem length_output_le (h : machine.ComputesTidily x time program)
   (h []).length_emit_le oracle s hw
 
 end ComputesTidily
-
-/-- Running an oracle configuration with an `Empty` operation signature samples its closed run. -/
-theorem runOracleConfigFrom_empty (M : MultiTapePTM k Symbol State) (fuel : ℕ)
-    (cfg : Config k Symbol State Empty input) :
-    M.runOracleConfigFrom fuel cfg = ProbOracleComp.sample (M.runClosedConfigFrom fuel cfg) := by
-  simp only [runOracleConfigFrom, runClosedConfigFrom, runConfigFrom, ProbOracleComp.sample,
-    OracleComp.substitute_eq_interpret, MultiTapeMachine.interpret_runConfigFrom]
-  congr 2 with op : 1
-  exact op.elim
 
 /-- Every supported outcome of a closed word phase has halted when its clock expires. -/
 theorem runsWords_closed_halted {x : List Bool} {ws₀ : Fin k → List Bool} {out₀ : List Bool}

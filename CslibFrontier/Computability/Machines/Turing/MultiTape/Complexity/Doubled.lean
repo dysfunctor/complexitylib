@@ -81,8 +81,8 @@ private theorem doubledTransducer_run (l : List Bool) :
 
 /-- Doubling the bits with framing markers uses linear work space. -/
 theorem doubled_inSpace :
-    ComputableInSpace doubled encBits encBits fun l => (encBits l).length :=
-  ComputableInSpace.of_inO (.of_linear
+    ComputableInSpaceWithOutput doubled encBits encBits fun l => (encBits l).length :=
+  ComputableInSpaceWithOutput.of_inO (.of_linear
     (ComputableInDegree.of_transducer doubledTransducer fun l =>
       (doubledTransducer_run l).symm))
 

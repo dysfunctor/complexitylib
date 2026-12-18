@@ -16,26 +16,30 @@ import CslibFrontier.Tactic.Space
 /-!
 # Iterating until a test holds, within space
 
-`Turing.MultiTapeTM.ComputableInSpace.iterate` runs a step a computed number of times, and charges
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.iterate` runs a step a computed number of times, and
+charges
 the binary counter. A simulation whose running time is not computable needs a loop that stops when
 a test on the state holds instead. Such a loop is computable within the space of the start, of the
 rounds and of the states, whatever the number of rounds.
 
-The loop runs on options: a round (`Turing.MultiTapeTM.ComputableInSpace.untilStep`) takes a step
+The loop runs on options: a round (`Turing.MultiTapeTM.ComputableInSpaceWithOutput.untilStep`) takes
+a step
 unless the test holds, and then returns `none`, whose encoding is empty. The machine is
 `Turing.MultiTapeTM.iterateWhile`, which repeats a round until the empty word.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.iterateWhileSome`: iterating a round on options until it
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.iterateWhileSome`: iterating a round on options
+  until it
   returns `none`.
-* `Turing.MultiTapeTM.ComputableInSpace.iterateUntil`: iterating a step until a test holds, within
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.iterateUntil`: iterating a step until a test
+  holds, within
   the space of the start, of the rounds and of the states.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 open BigOLe
 
@@ -65,11 +69,12 @@ private theorem iterate_untilStep (step : β → β) (done : β → Bool) (b : �
 
 /-- A round of the loop is computable within the space of the step and of the test. -/
 private theorem untilStep_inSpace {step : β → β} {done : β → Bool} {Ss Sd : β → ℕ}
-    (hstep : ComputableInSpace step encB encB Ss)
-    (hdone : ComputableInSpace done encB encBool Sd) :
-    ComputableInSpace (untilStep step done) (encSilentOption encB) (encSilentOption encB)
+    (hstep : ComputableInSpaceWithOutput step encB encB Ss)
+    (hdone : ComputableInSpaceWithOutput done encB encBool Sd) :
+    ComputableInSpaceWithOutput (untilStep step done) (encSilentOption encB) (encSilentOption encB)
       fun o => (encSilentOption encB o).length + Ss (o.getD default) + Sd (o.getD default) := by
-  have hget : ComputableInSpace (fun o : Option β => o.getD default) (encSilentOption encB) encB
+  have hget :
+    ComputableInSpaceWithOutput (fun o : Option β => o.getD default) (encSilentOption encB) encB
       fun o => (encSilentOption encB o).length + Ss (o.getD default) + Sd (o.getD default) := by
     space
   have _ := budget_comp hdone hget (.of_le fun _ => by omega)
@@ -82,21 +87,22 @@ end Round
 computation within space `O(s + L)`. -/
 private theorem of_tidy_space {γ δ : Type} {encC : γ ↪ List Bool} {encD : δ ↪ List Bool} {g : γ → δ}
     {t s : γ → ℕ} (h : ComputableTidilyInTimeAndSpace g encC encD t s) (L : γ → ℕ)
-    (hl : ∀ a, (encD (g a)).length ≤ L a) : ComputableInSpace g encC encD fun a => s a + L a :=
+    (hl : ∀ a, (encD (g a)).length ≤ L a) : ComputableInSpaceWithOutput g encC encD fun a =>
+      s a + L a :=
   ⟨t, 1, (h.mono (fun _ => le_rfl) fun _ => by dsimp only; omega).computableInTimeAndSpace,
     fun a => (hl a).trans (by dsimp only; omega)⟩
 
 /-- **Iterating a round on options until it returns `none`**, within the space of the start, of
 the rounds and of the states. The number of rounds `r x` need not be computable. -/
 theorem iterateWhileSome {f : Option β → Option β} {Sf : Option β → ℕ}
-    (hf : ComputableInSpace f (encSilentOption encB) (encSilentOption encB) Sf)
+    (hf : ComputableInSpaceWithOutput f (encSilentOption encB) (encSilentOption encB) Sf)
     (hnone : f none = none)
     {start : α → Option β} {Si : α → ℕ}
-    (hstart : ComputableInSpace start encIn (encSilentOption encB) Si) {r Q B : α → ℕ}
+    (hstart : ComputableInSpaceWithOutput start encIn (encSilentOption encB) Si) {r Q B : α → ℕ}
     (hr : ∀ x, f^[r x + 1] (start x) = none) (hlt : ∀ x, ∀ j ≤ r x, f^[j] (start x) ≠ none)
     (hspace : ∀ x, ∀ j ≤ r x, Sf (f^[j] (start x)) ≤ Q x)
     (hstate : ∀ x, ∀ j ≤ r x, (encSilentOption encB (f^[j] (start x))).length ≤ B x) :
-    ComputableInSpace (fun x => f^[r x] (start x)) encIn (encSilentOption encB)
+    ComputableInSpaceWithOutput (fun x => f^[r x] (start x)) encIn (encSilentOption encB)
       fun x => Si x + Q x + B x := by
   classical
   obtain ⟨T, c, ⟨k, St, hSt, tm, htm⟩, -⟩ := Internal.NormalForm.space hf
@@ -130,7 +136,8 @@ theorem iterateWhileSome {f : Option β → Option β} {Sf : Option β → ℕ}
   have hloop := of_tidy_space hW (fun d => (Finset.Iic (rd d)).sup fun n => (encP (F^[n] d)).length)
     fun d => Finset.le_sup (f := fun n => (encP (F^[n] d)).length) (Finset.mem_Iic.mpr le_rfl)
   have hPs (x : α) : P (start x) := ⟨r x + 1, hr x⟩
-  have hstart' : ComputableInSpace (fun x => (⟨start x, hPs x⟩ : {o // P o})) encIn encP Si :=
+  have hstart' :
+    ComputableInSpaceWithOutput (fun x => (⟨start x, hPs x⟩ : {o // P o})) encIn encP Si :=
     hstart.of_enc_eq fun _ => rfl
   have hrx (x : α) : rd ⟨start x, hPs x⟩ = r x := by
     refine le_antisymm (Nat.find_min' _ (hr x)) ?_
@@ -164,14 +171,15 @@ the states. The number of steps `n x`, the first at which the test holds, need n
 computable. -/
 theorem iterateUntil {init : α → β} {step : β → β} {done : β → Bool} {n : α → ℕ}
     {Si Q B : α → ℕ} {Ss Sd : β → ℕ}
-    (hinit : ComputableInSpace init encIn encB Si)
-    (hstep : ComputableInSpace step encB encB Ss)
-    (hdone : ComputableInSpace done encB encBool Sd)
+    (hinit : ComputableInSpaceWithOutput init encIn encB Si)
+    (hstep : ComputableInSpaceWithOutput step encB encB Ss)
+    (hdone : ComputableInSpaceWithOutput done encB encBool Sd)
     (hn : ∀ x, done (step^[n x] (init x)) = true)
     (hlt : ∀ x, ∀ j < n x, done (step^[j] (init x)) = false)
     (hspace : ∀ x, ∀ j ≤ n x, Ss (step^[j] (init x)) + Sd (step^[j] (init x)) ≤ Q x)
     (hstate : ∀ x, ∀ j ≤ n x, (encB (step^[j] (init x))).length ≤ B x) :
-    ComputableInSpace (fun x => step^[n x] (init x)) encIn encB fun x => Si x + Q x + B x := by
+    ComputableInSpaceWithOutput (fun x => step^[n x] (init x)) encIn encB fun x =>
+      Si x + Q x + B x := by
   rcases isEmpty_or_nonempty α with hα | ⟨⟨x₀⟩⟩
   · exact (hinit.of_enc_eq (g := fun x => step^[n x] (init x)) fun x => isEmptyElim x).weaken
       ⟨0, fun x => isEmptyElim x⟩
@@ -199,4 +207,4 @@ theorem iterateUntil {init : α → β} {step : β → β} {done : β → Bool} 
   · rw [hit x le_rfl]; rfl
   · dsimp only; omega
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

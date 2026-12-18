@@ -54,7 +54,8 @@ copied each round; this bound does not implement the buffered Hennie–Stearns s
 
 ## Main results
 
-* `Turing.MultiTapeTM.Universal.step_inO`: a step is computable (`Turing.MultiTapeTM.ComputableInO`)
+* `Turing.MultiTapeTM.Universal.step_inO`: a step is computable
+  (`Turing.MultiTapeTM.ComputableInOWithOutput`)
   within the time `stepTime` and linear space.
 * `Turing.MultiTapeTM.Universal.stepWith_inO`, `.applyTapes_inO`, `.reads_inO`, `.moveInput_inO`:
   its parts.
@@ -75,7 +76,7 @@ enc_structure eTape : Tape where head : encIntUnary, left : (encList eSym), righ
 enc_structure eCfg : SCfg where state : eSym, inputPos : encNat, workTapes : (encList eTape)
 
 /-- The state of a configuration, in linear time. -/
-public lemma state_inO : ComputableInO SCfg.state eCfg eSym (fun c => (eCfg c).length)
+public lemma state_inO : ComputableInOWithOutput SCfg.state eCfg eSym (fun c => (eCfg c).length)
     fun c => (eCfg c).length :=
   .of_linear (.of_undelimit fun c => by simp [eCfg_apply])
 
@@ -212,16 +213,16 @@ lemma length_encList_map_read_le (ts : List Tape) :
 
 /-! ### All work tapes -/
 
-open ComputableInO
+open ComputableInOWithOutput
 
 /-- Applying actions to the work tapes, within time the number of work tapes times the length of
 the arguments, and linear space. -/
 public theorem applyTapes_inO :
-    ComputableInO (Function.uncurry applyTapes)
+    ComputableInOWithOutput (Function.uncurry applyTapes)
       (encProd (encList eTape) (encList eTA)) (encList eTape)
       (fun p => (p.1.length + 1) * ((encProd (encList eTape) (encList eTA) p).length + 1))
       fun p => (encProd (encList eTape) (encList eTA) p).length := by
-  have hzip := ComputableInO.zipFold applyOne_deg.inO_one 4 fun _ ts as i => by
+  have hzip := ComputableInOWithOutput.zipFold applyOne_deg.inO_one 4 fun _ ts as i => by
     have h₁ := length_applyTapes (ts.take i) as
     have h₂ := length_encList_take_le eTape ts i
     rw [zipFold_applyOne]
@@ -236,7 +237,7 @@ public theorem applyTapes_inO :
 /-- The symbols under the heads of the work tapes, within time the number of work tapes times
 their length, and linear space. -/
 public theorem reads_inO :
-    ComputableInO (fun ts : List Tape => ts.map Tape.read) (encList eTape) (encList eSym)
+    ComputableInOWithOutput (fun ts : List Tape => ts.map Tape.read) (encList eTape) (encList eSym)
       (fun ts => (ts.length + 1) * ((encList eTape ts).length + 1))
       fun ts => (encList eTape ts).length := by
   refine ((mapWith (encP := encUnit) (f := fun p : Unit × Tape => p.2.read)
@@ -257,7 +258,7 @@ public theorem reads_inO :
 
 /-- Moving the input head, charging binary arithmetic only to the encoded position length. -/
 public theorem moveInput_inO :
-    ComputableInO (fun q : ℕ × Option ℕ × SignType => moveInput q.1 q.2.1 q.2.2)
+    ComputableInOWithOutput (fun q : ℕ × Option ℕ × SignType => moveInput q.1 q.2.1 q.2.2)
       (encProd encNat (encProd eSym encSign)) encNat
       (fun q => (encProd encNat (encProd eSym encSign) q).length +
         ((encNat q.1).length + 1) ^ 2)
@@ -269,10 +270,10 @@ public theorem moveInput_inO :
     (encMid := encBool) fun m : SignType => decide (m = s)).inO_one.comp_linear hm
   have hright := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun b : Bool × Bool => b.1 || b.2).inO_one.comp_linear
-      ((ComputableInO.natIsZero.comp_linear hp).prod
+      ((ComputableInOWithOutput.natIsZero.comp_linear hp).prod
         ((ComputableInDegree.isSome encUnary).inO_one.comp_linear ha))
-  refine (((hsign .zero).ite hp ((hsign .neg).ite (ComputableInO.natPred.comp hp)
-    (hright.ite (ComputableInO.natSucc.comp hp) hp))).mono 8 (fun q => ?_)
+  refine (((hsign .zero).ite hp ((hsign .neg).ite (ComputableInOWithOutput.natPred.comp hp)
+    (hright.ite (ComputableInOWithOutput.natSucc.comp hp) hp))).mono 8 (fun q => ?_)
     fun q => ?_).of_enc_eq fun ⟨p, a, m⟩ => ?_
   on_goal 3 => rcases m with _ | _ | _ <;> simp [moveInput]
   all_goals
@@ -347,7 +348,7 @@ lemma le_wTime (c : WCtx) : (eWCtx c).length + 1 ≤ wTime c := by
 
 section Rules
 
-attribute [local fun_prop] ComputableInO.optionElimWithInput
+attribute [local fun_prop] ComputableInOWithOutput.optionElimWithInput
 
 variable {γ : Type} {encIn : γ ↪ List Bool} {T S T₁ S₁ T₂ S₂ T₃ S₃ : γ → ℕ}
 
@@ -357,15 +358,16 @@ attribute [local fun_prop] reads_inO moveInput_inO applyTapes_inO
 length times the combined length of the entry and the key. -/
 @[local fun_prop]
 public lemma find_inO {k : γ → Key} {t : γ → List (Key × Act)}
-    (hk : ComputableInO k encIn eKey T₁ S₁)
-    (ht : ComputableInO t encIn (encList (encProd eKey eAct)) T₂ S₂) :
-    ComputableInO (fun x => (t x).find? (·.1 = k x)) encIn (encSilentOption (encProd eKey eAct))
+    (hk : ComputableInOWithOutput k encIn eKey T₁ S₁)
+    (ht : ComputableInOWithOutput t encIn (encList (encProd eKey eAct)) T₂ S₂) :
+    ComputableInOWithOutput (fun x => (t x).find? (·.1 = k x)) encIn
+      (encSilentOption (encProd eKey eAct))
       (fun x => (encIn x).length + T₁ x + T₂ x + ((t x).length + 1) *
         ((encList (encProd eKey eAct) (t x)).length + 1) *
           ((encList (encProd eKey eAct) (t x)).length + (eKey (k x)).length + 1))
       fun x => (encIn x).length + S₁ x + S₂ x + (eKey (k x)).length +
         (encList (encProd eKey eAct) (t x)).length := by
-  have htest := (ComputableInO.eq eKey).comp ((snd eKey (encProd eKey eAct)).fst'.prod
+  have htest := (ComputableInOWithOutput.eq eKey).comp ((snd eKey (encProd eKey eAct)).fst'.prod
     (fst eKey (encProd eKey eAct)))
   refine (findWith htest hk ht).mono 64 (fun x => ?_) fun x => ?_
   all_goals
@@ -411,7 +413,7 @@ local macro "ctx_len" : tactic => `(tactic|
 /-- One step of the simulation without the input, within the time `wTime` and linear space. The
 machine is assembled from the definition of `stepWith`, and its bounds are checked once. -/
 public theorem stepWith_inO :
-    ComputableInO (fun c : WCtx => stepWith c.desc c.cfg c.sym) eWCtx (encProd eCfg eSym)
+    ComputableInOWithOutput (fun c : WCtx => stepWith c.desc c.cfg c.sym) eWCtx (encProd eCfg eSym)
       wTime fun c => (eWCtx c).length := by
   unfold stepWith
   option_match_to_elim
@@ -477,7 +479,7 @@ attribute [local fun_prop] inputSymbol_stream_inO
 /-- One step of the simulation, on contexts, within the time `stepTime` and linear space: the
 symbol under the input head, and the step without the input. -/
 public theorem step_inO :
-    ComputableInO (fun c : Ctx => step c.desc c.input c.cfg) eCtx (encProd eCfg eSym)
+    ComputableInOWithOutput (fun c : Ctx => step c.desc c.input c.cfg) eCtx (encProd eCfg eSym)
       stepTime fun c => (eCtx c).length := by
   refine ((stepWith_inO.comp (g := fun c : Ctx =>
     ((c.desc, c.cfg), inputSymbol c.input c.cfg.inputPos)) (by fun_prop)).mono 32

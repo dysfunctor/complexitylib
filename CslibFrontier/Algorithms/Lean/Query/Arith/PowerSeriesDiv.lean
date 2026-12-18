@@ -30,15 +30,21 @@ truncated power series division in `Cslib`'s arithmetic query monad
 correctness and query-count bounds for concrete instantiations via `Cslib.Query.fftMul` and
 `Cslib.Query.Karatsuba.mulFit`.
 
-The truncated multiplication specification `Cslib.Query.IsTruncMulProg K` quantifies only over
+The truncated multiplication specification `Cslib.Query.TruncMulCorrect K` quantifies only over
 dyadic exponents `k ≤ K` actually invoked by `newtonInvProg` and `divSeriesProg` at precision
 `2 ^ K`, so finite-ring NTT instantiations (such as `ZMod p`, where principal `2 ^ (k + 1)`-th
 roots of unity exist only up to a finite power of two) satisfy the specification without requiring
 roots of unity of unbounded order.
 
+`TruncMulCorrect` constrains only the value returned under the honest oracle. A program can
+compute an entire Cauchy product inside `pure` and issue zero queries. All bounds below count
+only `ArithQuery` calls, including for FFT and Karatsuba. Interpreting a generic bound as a count
+of ring operations would require a separate proof that every operation is issued as a query,
+for example by realizing the multiplier in a restricted arithmetic syntax.
+
 ## Main definitions
 
-* `Cslib.Query.IsTruncMulProg`: precision-bounded (`k ≤ K`) specification of a dyadic truncated
+* `Cslib.Query.TruncMulCorrect`: precision-bounded (`k ≤ K`) specification of a dyadic truncated
   polynomial multiplier.
 * `Cslib.Query.newtonInvProg`: Newton–Raphson power series inversion to precision `2 ^ K`
   using only `[Zero α] [One α]`.
@@ -51,10 +57,10 @@ roots of unity of unbounded order.
 
 * `Cslib.Query.eval_newtonInvProg_eq`, `Cslib.Query.eval_divSeriesProg_eq`:
   correctness of `newtonInvProg` and `divSeriesProg` under `Cslib.Query.ArithQuery.honest`
-  for any multiplier satisfying `IsTruncMulProg K`.
-* `Cslib.Query.isTruncMulProg_fftTruncMul`, `Cslib.Query.isTruncMulProg_karatsubaTruncMul`:
+  for any multiplier satisfying `TruncMulCorrect K`.
+* `Cslib.Query.truncMulCorrect_fftTruncMul`, `Cslib.Query.truncMulCorrect_karatsubaTruncMul`:
   `fftTruncMul` (under finite-precision root and length-inverse hypotheses for `k ≤ K`) and
-  `karatsubaTruncMul` (over every commutative ring) satisfy `IsTruncMulProg K`.
+  `karatsubaTruncMul` (over every commutative ring) satisfy `TruncMulCorrect K`.
 * `Cslib.Query.eval_divSeriesFFT_eq`, `Cslib.Query.eval_divSeriesKaratsuba_eq`:
   end-to-end correctness of `divSeriesProg` instantiated with `fftTruncMul` and
   `karatsubaTruncMul`.
@@ -72,12 +78,13 @@ public section
 
 namespace Cslib.Query
 
-/-- Specification that a family of arithmetic-query programs `mulPow2 k` computes the low `2 ^ k`
+/-- Extensional correctness only, with no restriction on arithmetic inside `pure`.
+The arithmetic-query programs `mulPow2 k` compute the low `2 ^ k`
 coefficients of the Cauchy product of two inputs under `Cslib.Query.ArithQuery.honest` for every
 dyadic exponent `k ≤ K`. Restricting to `k ≤ K` allows finite-ring NTT instantiations (such as
 `ZMod p`), where principal `2 ^ (k + 1)`-th roots of unity exist only up to a finite power of
 two. -/
-@[expose] def IsTruncMulProg {α : Type} [CommRing α] (K : ℕ)
+@[expose] def TruncMulCorrect {α : Type} [CommRing α] (K : ℕ)
     (mulPow2 : (k : ℕ) → (Fin (2 ^ k) → α) → (Fin (2 ^ k) → α) →
       Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ k) → α)) : Prop :=
   ∀ (k : ℕ), k ≤ K → ∀ (a b : Fin (2 ^ k) → α) (i : Fin (2 ^ k)),
@@ -139,7 +146,7 @@ coefficients `< 2 ^ K` whenever `constantCoeff φSeries = 1`. -/
 theorem eval_newtonInvProg_eq {α : Type} [CommRing α]
     {mulPow2 : (k : ℕ) → (Fin (2 ^ k) → α) → (Fin (2 ^ k) → α) →
       Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ k) → α)}
-    {K : ℕ} (hmul : IsTruncMulProg K mulPow2) {φSeries : _root_.PowerSeries α}
+    {K : ℕ} (hmul : TruncMulCorrect K mulPow2) {φSeries : _root_.PowerSeries α}
     (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1)
     (φ : Fin (2 ^ K) → α)
     (hφ : ∀ i : Fin (2 ^ K), φ i = _root_.PowerSeries.coeff i.val φSeries)
@@ -290,7 +297,7 @@ theorem eval_newtonInvProg_eq {α : Type} [CommRing α]
 theorem eval_divSeriesProg_eq {α : Type} [CommRing α]
     {mulPow2 : (k : ℕ) → (Fin (2 ^ k) → α) → (Fin (2 ^ k) → α) →
       Cslib.FreeM (Cslib.Query.ArithQuery α) (Fin (2 ^ k) → α)}
-    {K : ℕ} (hmul : IsTruncMulProg K mulPow2) {ψSeries φSeries : _root_.PowerSeries α}
+    {K : ℕ} (hmul : TruncMulCorrect K mulPow2) {ψSeries φSeries : _root_.PowerSeries α}
     (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1)
     (ψ φ : Fin (2 ^ K) → α)
     (hψ : ∀ i : Fin (2 ^ K), ψ i = _root_.PowerSeries.coeff i.val ψSeries)
@@ -415,12 +422,12 @@ private lemma coeff_mul_ofCoeffList_ofFn {α : Type} [CommRing α] {k : ℕ}
   have hij : i.val - j.val < 2 ^ k := by have := i.isLt; omega
   rw [coeff_ofCoeffList_ofFn, dite_eq_left hj, coeff_ofCoeffList_ofFn, dite_eq_left hij]
 
-/-- `fftTruncMul ω nInv` satisfies `IsTruncMulProg K` over any commutative ring supplying
+/-- `fftTruncMul ω nInv` satisfies `TruncMulCorrect K` over any commutative ring supplying
 principal `2 ^ (k + 1)`-th roots of unity and length inverses for all `k ≤ K`. -/
-theorem isTruncMulProg_fftTruncMul {α : Type} [CommRing α] {K : ℕ} {ω nInv : ℕ → α}
+theorem truncMulCorrect_fftTruncMul {α : Type} [CommRing α] {K : ℕ} {ω nInv : ℕ → α}
     (hω : ∀ k ≤ K, (ω k) ^ 2 ^ k = -1)
     (hnInv : ∀ k ≤ K, nInv k * 2 ^ (k + 1) = 1) :
-    IsTruncMulProg K (fftTruncMul ω nInv) := by
+    TruncMulCorrect K (fftTruncMul ω nInv) := by
   intro k hk a b i
   simp only [fftTruncMul, Cslib.FreeM.eval_bind, Cslib.FreeM.eval_pure]
   let p : Polynomial α := Polynomial.ofCoeffList (List.ofFn a)
@@ -442,10 +449,10 @@ theorem isTruncMulProg_fftTruncMul {α : Type} [CommRing α] {K : ℕ} {ω nInv 
   rw [hp_pad, hq_pad, eval_fftMul_coeff (hω k hk) (hnInv k hk) hpq]
   exact coeff_mul_ofCoeffList_ofFn a b i
 
-/-- `karatsubaTruncMul` satisfies `IsTruncMulProg K` over every commutative ring and every
+/-- `karatsubaTruncMul` satisfies `TruncMulCorrect K` over every commutative ring and every
 precision `K`. -/
-theorem isTruncMulProg_karatsubaTruncMul {α : Type} [CommRing α] (K : ℕ) :
-    IsTruncMulProg K (karatsubaTruncMul (α := α)) := by
+theorem truncMulCorrect_karatsubaTruncMul {α : Type} [CommRing α] (K : ℕ) :
+    TruncMulCorrect K (karatsubaTruncMul (α := α)) := by
   intro k _ a b i
   simp only [karatsubaTruncMul, Cslib.FreeM.eval_bind, Cslib.FreeM.eval_pure]
   rw [← Polynomial.coeff_ofCoeffList, Karatsuba.ofCoeffList_eval_mulFit,
@@ -468,7 +475,7 @@ theorem eval_divSeriesFFT_eq {α : Type} [CommRing α] {ω nInv : ℕ → α}
     (i : Fin (2 ^ K)) :
     ((divSeriesProg (fftTruncMul ω nInv) K ψ φ).eval Cslib.Query.ArithQuery.honest) i =
       _root_.PowerSeries.coeff i.val (ψSeries * _root_.PowerSeries.invOfUnit φSeries 1) :=
-  eval_divSeriesProg_eq (isTruncMulProg_fftTruncMul hω hnInv) hφ₀ ψ φ hψ hφ i
+  eval_divSeriesProg_eq (truncMulCorrect_fftTruncMul hω hnInv) hφ₀ ψ φ hψ hφ i
 
 /-- End-to-end correctness of `divSeriesProg karatsubaTruncMul` under `ArithQuery.honest` over
 every commutative ring. -/
@@ -481,7 +488,7 @@ theorem eval_divSeriesKaratsuba_eq {α : Type} [CommRing α]
     (i : Fin (2 ^ K)) :
     ((divSeriesProg karatsubaTruncMul K ψ φ).eval Cslib.Query.ArithQuery.honest) i =
       _root_.PowerSeries.coeff i.val (ψSeries * _root_.PowerSeries.invOfUnit φSeries 1) :=
-  eval_divSeriesProg_eq (isTruncMulProg_karatsubaTruncMul K) hφ₀ ψ φ hψ hφ i
+  eval_divSeriesProg_eq (truncMulCorrect_karatsubaTruncMul K) hφ₀ ψ φ hψ hφ i
 
 /-- Query-count bound for `divSeriesProg (fftTruncMul ω nInv)`: at most
 `56 * 2 ^ K * (K + 1) + 2 ^ K` (`O(N log N)`) queries under every oracle. -/

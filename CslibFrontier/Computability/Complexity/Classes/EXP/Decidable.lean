@@ -36,7 +36,7 @@ variable {α : Type*} {enc : α ↪ List Bool} {A : Set α}
 
 /-- **Problems decidable within a time bound are decidable.** -/
 theorem isDecidable_of_mem_DTIME {t : ℕ → ℕ} (hA : A ∈ DTIME enc t) : IsDecidable A enc :=
-  let ⟨_, _, _, h⟩ := hA
+  let ⟨_, _, h⟩ := hA
   ⟨_, _, h⟩
 
 /-- **Problems in `EXP` are decidable.** -/

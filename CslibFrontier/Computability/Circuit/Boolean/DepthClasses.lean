@@ -19,7 +19,8 @@ the Boolean basis `I` of polynomially bounded size and depth `O((log n) ^ i)`, w
 envelope `c (⌊log₂ n⌋ + 1) ^ i`. Over the De Morgan basis of fan-in two this is **NCⁱ**, over the
 unbounded fan-in basis **ACⁱ**, with majority gates **TCⁱ**, and with `MOD_q` gates **ACⁱ[q]**
 [Arora and Barak, Section 6.7][AroraBarak09], [Vollmer, Chapter 4][Vollmer1999]. For `i = 0` these
-are the constant-depth classes (`polylogDepth_zero`). Every hierarchy is monotone in `i`
+are the constant-depth classes (`polylogDepth_zero`), and for `i = 1` the `+ 1` shift drops out
+(`polylogDepth_one_eq_depthClass_log`). Every hierarchy is monotone in `i`
 (`PolylogDepth.mono_exponent`), and a meaning-preserving map of bases embeds the classes
 (`PolylogDepth.mono`), so `NCⁱ ⊆ ACⁱ ⊆ TCⁱ` and `ACⁱ ⊆ ACⁱ[q]`. These classes are nonuniform.
 
@@ -32,6 +33,8 @@ are the constant-depth classes (`polylogDepth_zero`). Every hierarchy is monoton
 
 * `Cslib.Circuits.Boolean.NC_subset_AC`, `AC_subset_TC`, `AC_subset_ACMod`: the inclusions.
 * `Cslib.Circuits.Boolean.AC_zero`, `TC_zero`, `ACMod_zero`: the constant-depth classes.
+* `Cslib.Circuits.Boolean.polylogDepth_one_eq_depthClass_log`: `PolylogDepth I 1` coincides with
+  `DepthClass I (Nat.log 2)`.
 * `Cslib.Circuits.Boolean.NC_subset_PPoly`: **NCⁱ ⊆ P/poly**.
 
 ## References
@@ -55,6 +58,14 @@ namespace PolylogDepth
 
 variable {I : Interpretation σ Bool} {i j : ℕ}
 
+/-- Membership in `PolylogDepth I i`: since `(⌊log₂ n⌋ + 1) ^ i ≥ 1` at every length, the
+depth bound is equivalently `C.depth ≤ c * (⌊log₂ n⌋ + 1) ^ i`. -/
+theorem mem_iff {L : Language Bool} :
+    L ∈ PolylogDepth I i ↔ ∃ (c : ℕ) (s : ℕ → ℕ), PolynomiallyBounded s ∧ ∀ n,
+      ∃ C : Circuit σ n 1, C.Computes I (single (L.slice n)) ∧
+        C.depth ≤ c * (Nat.log 2 n + 1) ^ i ∧ C.size ≤ s n :=
+  DepthClass.mem_iff_mul fun _ => Nat.one_le_pow _ _ (Nat.succ_pos _)
+
 /-- The hierarchy is monotone in the exponent. -/
 theorem mono_exponent (hij : i ≤ j) : PolylogDepth I i ⊆ PolylogDepth I j :=
   DepthClass.mono_depth fun _ => Nat.pow_le_pow_right (by omega) hij
@@ -69,6 +80,11 @@ end PolylogDepth
 /-- For exponent zero, polynomial size and constant depth. -/
 theorem polylogDepth_zero (I : Interpretation σ Bool) : PolylogDepth I 0 = ConstDepth I := by
   simp only [PolylogDepth, pow_zero, ConstDepth]
+
+/-- Depth `O(log n)` without the `+ 1` shift coincides with `PolylogDepth I 1`. -/
+theorem polylogDepth_one_eq_depthClass_log (I : Interpretation σ Bool) :
+    PolylogDepth I 1 = DepthClass I (Nat.log 2) := by
+  simpa only [PolylogDepth, pow_one] using DepthClass.eq_add_one I (Nat.log 2)
 
 /-- **NCⁱ**: polynomial size and depth `O((log n) ^ i)` over the De Morgan basis of fan-in two. -/
 def NC (i : ℕ) : Set (Language Bool) :=

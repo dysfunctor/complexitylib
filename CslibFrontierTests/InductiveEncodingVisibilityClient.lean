@@ -16,10 +16,10 @@ open Turing.MultiTapeTM CslibFrontierTests.InductiveEncodingVisibility
 -- Independent field bounds are retained after import.
 example {α : Type} {enc : α ↪ List Bool}
     {f : α → ℕ} {g : α → List Bool} {h : α → Bool} {S₀ S₁ S₂ : α → ℕ}
-    (hf : ComputableInSpace f enc encUnary S₀)
-    (hg : ComputableInSpace g enc encBits S₁)
-    (hh : ComputableInSpace h enc encBool S₂) :
-    ComputableInSpace (fun a => Message.triple (f a) (g a) (h a)) enc eMessage
+    (hf : ComputableInSpaceWithOutput f enc encUnary S₀)
+    (hg : ComputableInSpaceWithOutput g enc encBits S₁)
+    (hh : ComputableInSpaceWithOutput h enc encBool S₂) :
+    ComputableInSpaceWithOutput (fun a => Message.triple (f a) (g a) (h a)) enc eMessage
       (fun a => S₀ a + (S₁ a + S₂ a)) := by
   fun_prop
 
@@ -47,9 +47,9 @@ example : ComputableInPolyTime (fun p : Unit × Message => eMessage_triple_field
     (ComputableInDegree.snd encUnit eMessage).computableInPolyTime
 
 -- Both output-degree zero matchers and optional projections use the shared linear lift.
-example : ComputableInSpace eMessage_triple_matches eMessage encBool
+example : ComputableInSpaceWithOutput eMessage_triple_matches eMessage encBool
     (fun v => (eMessage v).length) := by fun_prop
-example : ComputableInO eMessage_triple_field2? eMessage (encSilentOption encBool)
+example : ComputableInOWithOutput eMessage_triple_field2? eMessage (encSilentOption encBool)
     (fun v => (eMessage v).length) (fun v => (eMessage v).length) := by fun_prop
 example : ComputableInPolyTime eMessage_triple_matches eMessage encBool := by fun_prop
 

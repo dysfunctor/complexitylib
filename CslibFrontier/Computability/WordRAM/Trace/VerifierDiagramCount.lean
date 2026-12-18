@@ -21,6 +21,8 @@ so those rows leave every signed product unchanged.
 
 public section
 
+open Turing.SignedReplay.PrivateBatch (privateWeight)
+
 namespace Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
 
 open Circuits Circuits.Boolean Jobs Jobs.Writer BinaryChoice PublicControl RowAdjacency
@@ -44,11 +46,11 @@ theorem exists_packedAugmented_publicCount_blank (d : Desc) :
         (∀ pc : ℕ, let f := fields p[pc]?
           Fits (w + 1) f.first ∧ Fits (w + 1) f.second ∧ Fits (w + 1) f.third) →
         (∀ i, Fits (w + 1) (s.regs i)) → (∀ e ∈ advice, e.1.val < 2 ^ (w + 1)) →
-        ∀ (base gateSource tagBase : ℕ) (rest : ℕ → ℕ),
+        ∀ (base : ℕ) (rest : ℕ → ℕ),
         (∑ xs : Fin t → Slot (w + 1),
           ∑ y : BitString (t * rowWidth r (busWidth r (w + 1) s.pc t)),
             packedAugmentedOutputCount emit addr sel cmp family alu w n t p s advice dst h
-              checker n base gateSource tagBase rest xs y
+              checker n base rest xs y
               (streamProcessorWeight processor (w + 1) n t)) =
           ((OracleComp.interpret (spec := unifSpec) answers
               (nativeJobs (w + 1) p t (.running (s.attach (Probe.adviceMemory advice))))).map

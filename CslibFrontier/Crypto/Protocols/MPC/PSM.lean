@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.BranchingProgram.MonoidProgram
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
+public import CslibFrontier.Crypto.Protocols.MPC.TwoParty
 public import Cslib.Crypto.Protocols.PerfectSecrecy.Basic
 public import Mathlib.Algebra.Field.Defs
 public import Mathlib.Algebra.GroupWithZero.Units.Fintype
@@ -100,18 +101,6 @@ open Cslib.BranchingPrograms Cslib.Circuits.Boolean
 open Cslib.Crypto.Protocols.PerfectSecrecy
 open Cslib.Probability Cslib.Probability.PMF
 open scoped ENNReal
-
-/-! ### 0. Two-Party Dependent Tuple Family -/
-
-/-- Dependent two-party family assigning `A` to party `0` and `B` to party `1`. -/
-@[expose] def psmPairType.{u} (A B : Type u) : Fin 2 → Type u
-  | ⟨0, _⟩ => A
-  | ⟨1, _⟩ => B
-
-/-- Dependent two-party tuple indexed by `Fin 2`. -/
-@[expose] def psmPair.{u} {A B : Type u} (a : A) (b : B) : ∀ i : Fin 2, psmPairType A B i
-  | ⟨0, _⟩ => a
-  | ⟨1, _⟩ => b
 
 /-! ### 1. Private Simultaneous Messages (PSM) Model and Privacy Equivalences -/
 
@@ -372,7 +361,7 @@ permuted row `z ↦ mask z ⊕ f (x, π⁻¹ z)` (alphabet `Y → Bool` of size 
 `mask (π y)`. -/
 @[expose] noncomputable def fknTruthTablePSM.{u} {X Y : Type u} [Fintype Y] [DecidableEq Y]
     (f : X × Y → Bool) :
-    PSMScheme (Fin 2) (psmPairType X Y) (psmPairType (Y → Bool) (Y × Bool))
+    PSMScheme (Fin 2) (TwoPartyFamily X Y) (TwoPartyFamily (Y → Bool) (Y × Bool))
       (Equiv.Perm Y × (Y → Bool)) Bool where
   randDist := PMF.uniformOfFintype (Equiv.Perm Y × (Y → Bool))
   enc
@@ -392,9 +381,9 @@ theorem fknTruthTablePSM_correct.{u} {X Y : Type u} [Fintype Y] [DecidableEq Y]
 
 private noncomputable def fknTruthTableSim.{u} (Y : Type u) [Fintype Y] [DecidableEq Y]
     [Nonempty Y] (out : Bool) :
-    PMF (∀ i : Fin 2, psmPairType (Y → Bool) (Y × Bool) i) :=
+    PMF (∀ i : Fin 2, TwoPartyFamily (Y → Bool) (Y × Bool) i) :=
   (PMF.uniformOfFintype (Y × (Y → Bool))).map
-    (fun zT => psmPair zT.2 (zT.1, xor (zT.2 zT.1) out))
+    (fun zT => twoPartyTuple zT.2 (zT.1, xor (zT.2 zT.1) out))
 
 private theorem fknTruthTable_evalPerm_uniform {Y : Type*} [Fintype Y] [DecidableEq Y]
     [Nonempty Y] (y : Y) :
@@ -426,7 +415,7 @@ theorem fknTruthTablePSM_private.{u} {X Y : Type u} [Fintype Y] [DecidableEq Y] 
     cases mask z <;> cases f (x, π.symm z) <;> rfl)
   let e : Equiv.Perm Y × (Y → Bool) ≃ Equiv.Perm Y × (Y → Bool) := hinv.toPerm
   have hcomp : (fknTruthTablePSM f).msg xy =
-      (fun zT : Y × (Y → Bool) => psmPair zT.2 (zT.1, xor (zT.2 zT.1) (f (x, y)))) ∘
+      (fun zT : Y × (Y → Bool) => twoPartyTuple zT.2 (zT.1, xor (zT.2 zT.1) (f (x, y)))) ∘
         (fun rm : Equiv.Perm Y × (Y → Bool) => (rm.1 y, rm.2)) ∘ e := by
     funext ⟨π, mask⟩ ⟨i, hi⟩
     match i, hi with

@@ -55,13 +55,14 @@ namespace Diagonal
 its first argument times the total length, so the constant `[eBit true]` is put first. (The
 quadratic `Cslib.Complexity.Diagonal.computableInO_verdict` puts the result first.) -/
 theorem computableInO_verdict_linear :
-    ComputableInO verdict eOut encBool (fun r => (eOut r).length) fun r => (eOut r).length := by
-  have heq := (ComputableInO.eq (encList encUnary)).comp
-    ((ComputableInO.const (encMid := encList encUnary) [eBit true]).prod
-      (ComputableInO.fst (encList encUnary) encBool))
+    ComputableInOWithOutput verdict eOut encBool (fun r => (eOut r).length) fun r =>
+      (eOut r).length := by
+  have heq := (ComputableInOWithOutput.eq (encList encUnary)).comp
+    ((ComputableInOWithOutput.const (encMid := encList encUnary) [eBit true]).prod
+      (ComputableInOWithOutput.fst (encList encUnary) encBool))
   have hfin := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun q : Bool × Bool => !(q.1 && q.2)).inO_one
-  refine ((hfin.comp ((ComputableInO.snd (encList encUnary) encBool).prod heq)).mono 64
+  refine ((hfin.comp ((ComputableInOWithOutput.snd (encList encUnary) encBool).prod heq)).mono 64
     (fun r => ?_) fun r => ?_).of_enc_eq fun r => ?_
   rotate_left 2
   · simp only [verdict, Function.comp_apply, encBool_apply, List.cons.injEq, and_true]
@@ -127,11 +128,11 @@ space `O(n + T n + (ℓ n + 1) ^ k * (J n + 1) * (log (J n + 1) + 1))` on inputs
 charges the comparison with the cutoff, decoding, the symbols, the clock, the `O(t log t)`
 universal run and the test. -/
 theorem exists_computableInO_cutDiagonal : ∃ k, ∀ {ℓ J T : ℕ → ℕ},
-    ComputableInO (fun x : List Bool => ℓ x.length) encBits encNat (fun x => T x.length)
+    ComputableInOWithOutput (fun x : List Bool => ℓ x.length) encBits encNat (fun x => T x.length)
       (fun x => T x.length) →
-    ComputableInO (fun x : List Bool => J x.length) encBits encNat (fun x => T x.length)
+    ComputableInOWithOutput (fun x : List Bool => J x.length) encBits encNat (fun x => T x.length)
       (fun x => T x.length) →
-    ComputableInO (cutDiagonal ℓ J) encBits encBool
+    ComputableInOWithOutput (cutDiagonal ℓ J) encBits encBool
       (fun x => x.length + T x.length + (ℓ x.length + 1) ^ k *
         ((J x.length + 1) * (Nat.log 2 (J x.length + 1) + 1)))
       fun x => x.length + T x.length + (ℓ x.length + 1) ^ k *
@@ -140,17 +141,18 @@ theorem exists_computableInO_cutDiagonal : ∃ k, ∀ {ℓ J T : ℕ → ℕ},
   obtain ⟨ce, hce⟩ := hdec.2
   obtain ⟨K, hK⟩ := cutoffBounds_aux 6 dd ed ce (by norm_num)
   refine ⟨dd + ed * 6 + 1, fun {ℓ J T} hℓ hJ => ?_⟩
-  have hu : ComputableInO undelimit encBits encBits (fun x => x.length) fun x => x.length :=
-    ComputableInO.of_linear (.of_undelimit fun _ => rfl)
+  have hu : ComputableInOWithOutput undelimit encBits encBits (fun x => x.length) fun x =>
+    x.length :=
+    ComputableInOWithOutput.of_linear (.of_undelimit fun _ => rfl)
   have hdesc := hdec.inO.comp hu
   have hsym := Universal.computableInO_map_eBit
   have hU := computableInO_universal_nlogn.comp (hdesc.prod (hsym.prod hJ))
-  have hlen : ComputableInO (fun x : List Bool => (undelimit x).length) encBits encNat
-      (fun x => x.length) fun x => x.length := (ComputableInO.lengthNat).comp_linear hu
+  have hlen : ComputableInOWithOutput (fun x : List Bool => (undelimit x).length) encBits encNat
+      (fun x => x.length) fun x => x.length := (ComputableInOWithOutput.lengthNat).comp_linear hu
   have hlt := (ComputableInPolyTime.natPair_inO ComputableInPolyTime.binary_lt).comp
     (hlen.prod hℓ)
   have h := hlt.ite (computableInO_verdict_linear.comp hU)
-    (ComputableInO.const (encMid := encBool) false)
+    (ComputableInOWithOutput.const (encMid := encBool) false)
   obtain ⟨cO, hcO⟩ := hU.length_le
   have hbound (x : List Bool) (hs : (undelimit x).length < ℓ x.length) :
       x.length + ((undelimit x).length + 1) ^ dd + (x.length + T x.length) +
@@ -196,9 +198,9 @@ theorem exists_computableInO_cutDiagonal : ∃ k, ∀ {ℓ J T : ℕ → ℕ},
 `O(n + T n + (ℓ n + 1) ^ k * (J n + 1) * (log (J n + 1) + 1))`, for an absolute constant `k`, when
 the cutoff and the clock are computed within time and space `O(T n)`. -/
 private theorem exists_setOf_cutDiagonal_mem_DTIME : ∃ k, ∀ {ℓ J T : ℕ → ℕ},
-    ComputableInO (fun x : List Bool => ℓ x.length) encBits encNat (fun x => T x.length)
+    ComputableInOWithOutput (fun x : List Bool => ℓ x.length) encBits encNat (fun x => T x.length)
       (fun x => T x.length) →
-    ComputableInO (fun x : List Bool => J x.length) encBits encNat (fun x => T x.length)
+    ComputableInOWithOutput (fun x : List Bool => J x.length) encBits encNat (fun x => T x.length)
       (fun x => T x.length) →
     {x | cutDiagonal ℓ J x = true} ∈ DTIME encBits fun n =>
       n + T n + (ℓ n + 1) ^ k * ((J n + 1) * (Nat.log 2 (J n + 1) + 1)) := by
@@ -211,9 +213,9 @@ private theorem exists_setOf_cutDiagonal_mem_DTIME : ∃ k, ∀ {ℓ J T : ℕ �
 clock dominates every `c * f n + c` at infinitely many lengths, and `n + T n` plus the cost of the
 universal run is eventually at most `g n`, then `DTIME g ⊄ DTIME f`. -/
 private theorem exists_DTIME_not_subset_DTIME_of_cutoff : ∃ k, ∀ {f g ℓ J T : ℕ → ℕ},
-    ComputableInO (fun x : List Bool => ℓ x.length) encBits encNat (fun x => T x.length)
+    ComputableInOWithOutput (fun x : List Bool => ℓ x.length) encBits encNat (fun x => T x.length)
       (fun x => T x.length) →
-    ComputableInO (fun x : List Bool => J x.length) encBits encNat (fun x => T x.length)
+    ComputableInOWithOutput (fun x : List Bool => J x.length) encBits encNat (fun x => T x.length)
       (fun x => T x.length) →
     (∀ L, ∀ᶠ n in atTop, L < ℓ n) → (∀ c, ∃ᶠ n in atTop, c * f n + c ≤ J n) →
     (∀ᶠ n in atTop, T n ≤ g n) →
@@ -240,9 +242,9 @@ strictly contained in every `DTIME g` with
 [Arora and Barak, Theorem 3.1][AroraBarak09]. The clock is priced separately, as part of `T`:
 it need not be time-constructible. -/
 theorem exists_DTIME_ssubset_DTIME_of_cutoff : ∃ k, ∀ {f g ℓ J T : ℕ → ℕ},
-    ComputableInO (fun x : List Bool => ℓ x.length) encBits encNat (fun x => T x.length)
+    ComputableInOWithOutput (fun x : List Bool => ℓ x.length) encBits encNat (fun x => T x.length)
       (fun x => T x.length) →
-    ComputableInO (fun x : List Bool => J x.length) encBits encNat (fun x => T x.length)
+    ComputableInOWithOutput (fun x : List Bool => J x.length) encBits encNat (fun x => T x.length)
       (fun x => T x.length) →
     (∀ L, ∀ᶠ n in atTop, L < ℓ n) → (∀ c, ∀ᶠ n in atTop, c * f n + c ≤ J n) →
     (∀ᶠ n in atTop, T n ≤ g n) →

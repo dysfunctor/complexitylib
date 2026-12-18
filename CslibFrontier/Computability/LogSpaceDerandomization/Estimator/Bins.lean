@@ -39,9 +39,11 @@ tail of small entries add up to the matrix.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Finset Cslib Cslib.RowCompression Matrix.FourthRootHierarchyParams.NormalizedRow
+open Finset Cslib Cslib.RowCompression
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
 private theorem cutoff_mem (t : ℝ) : cutoff t ∈ Set.Icc 0 1 :=
@@ -190,4 +192,4 @@ theorem exists_bin_rowFunction {ζ : ℝ} (hζ : 0 < ζ) (pad : ℕ) : ∃ L : �
     _ ≤ 16 ^ pad * 16⁻¹ ^ l := mul_le_mul_of_nonneg_left
         (pow_le_pow_of_le_one (by norm_num) (by norm_num) hl) (by positivity)
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

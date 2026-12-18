@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram
+public import Mathlib.Algebra.Polynomial.Degree.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
@@ -36,16 +37,18 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileCond
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileInput
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
+import Mathlib.Algebra.Polynomial.Eval.Degree
+import Mathlib.Tactic.FinCases
 
 /-!
 # Clean-space catalytic step machines and catalytic counter programs
 
 This module provides two reusable abstractions compiling directly into native deterministic
-catalytic multi-tape Turing machines (`Cslib.Complexity.CatalyticStep.CSPACE` and
-`Cslib.Complexity.CatalyticStep.CL`). These are not the `Cslib.Complexity.CSPACE`/`CL` of
-`CatalyticSpace.lean`: unlike `Cslib.Complexity.CSPACE`, they impose no addressability bound
-`c ≤ 2 ^ s`, and the two models are not unified (#12546).
+catalytic multi-tape Turing machines (`Cslib.Complexity.CSPACE` and `Cslib.Complexity.CL`,
+defined in `CslibFrontier.Computability.Complexity.Classes.CatalyticSpace` with the `c ≤ 2 ^ s`
+addressability bound).
 
 1. **`Cslib.Complexity.CatalyticStepMachine`**: an abstract two-way machine with clean state `σ`
    whose macro-step inspects `(state, inSym, catSym)` and either halts with a Boolean answer or
@@ -210,61 +213,66 @@ inductive StepAction (σ : Type*) : Type _ where
     6 + (encS s).length
   simp only [List.length_append, List.length_cons, List.length_nil]
 
-/-! ### `ComputableInSpace` combinators for `StepInput` and `StepAction` -/
+/-! ### `ComputableInSpaceWithOutput` combinators for `StepInput` and `StepAction` -/
 
 private theorem stepInput_bits {σ : Type} (encS : σ ↪ List Bool) :
-    ComputableInSpace (fun x : StepInput σ => encStepInput encS x)
+    ComputableInSpaceWithOutput (fun x : StepInput σ => encStepInput encS x)
       (encStepInput encS) encBits fun x => (encStepInput encS x).length :=
-  (ComputableInSpace.of_inO (ComputableInO.id' (encMid := encStepInput encS))).of_enc_eq
+  (ComputableInSpaceWithOutput.of_inO
+    (ComputableInOWithOutput.id' (encMid := encStepInput encS))).of_enc_eq
     fun _ => rfl
 
 private theorem stepInput_bit_inSpace {σ : Type} (encS : σ ↪ List Bool) (k : ℕ) :
-    ComputableInSpace (fun x : StepInput σ => (encStepInput encS x).getD k false)
+    ComputableInSpaceWithOutput (fun x : StepInput σ => (encStepInput encS x).getD k false)
       (encStepInput encS) encBool fun x => (encStepInput encS x).length :=
-  ComputableInSpace.budget_comp_linear (ComputableInSpace.bitsGetD false)
-    (ComputableInSpace.budget_prod (stepInput_bits encS) (ComputableInSpace.budget_const k))
+  ComputableInSpaceWithOutput.budget_comp_linear (ComputableInSpaceWithOutput.bitsGetD false)
+    (ComputableInSpaceWithOutput.budget_prod (stepInput_bits encS)
+      (ComputableInSpaceWithOutput.budget_const k))
 
 /-- Extract `StepInput.state` in linear space. -/
 theorem computableInSpace_stepInput_state {σ : Type} (encS : σ ↪ List Bool) :
-    ComputableInSpace (fun x : StepInput σ => x.state)
+    ComputableInSpaceWithOutput (fun x : StepInput σ => x.state)
       (encStepInput encS) encS fun x => (encStepInput encS x).length := by
-  refine (ComputableInSpace.budget_comp_linear ComputableInSpace.bitsDrop
-    (ComputableInSpace.budget_prod (stepInput_bits encS)
-      (ComputableInSpace.budget_const 4))).of_enc_eq fun x => ?_
+  refine (ComputableInSpaceWithOutput.budget_comp_linear ComputableInSpaceWithOutput.bitsDrop
+    (ComputableInSpaceWithOutput.budget_prod (stepInput_bits encS)
+      (ComputableInSpaceWithOutput.budget_const 4))).of_enc_eq fun x => ?_
   simp [encBits_apply, encStepInput, headerBits]
 
 /-- Extract `StepInput.inSym` in linear space. -/
 theorem computableInSpace_stepInput_inSym {σ : Type} (encS : σ ↪ List Bool) :
-    ComputableInSpace (fun x : StepInput σ => x.inSym)
+    ComputableInSpaceWithOutput (fun x : StepInput σ => x.inSym)
       (encStepInput encS) (encOption encBool) fun x => (encStepInput encS x).length := by
   have h0 := stepInput_bit_inSpace encS 0
   have h1 := stepInput_bit_inSpace encS 1
-  refine (ComputableInSpace.budget_ite h0 (ComputableInSpace.budget_optionSome h1)
-    (ComputableInSpace.budget_const none)).of_enc_eq fun x => ?_
+  refine
+    (ComputableInSpaceWithOutput.budget_ite h0 (ComputableInSpaceWithOutput.budget_optionSome h1)
+    (ComputableInSpaceWithOutput.budget_const none)).of_enc_eq fun x => ?_
   rcases x with ⟨s, _ | b, c⟩ <;> simp [encStepInput, headerBits, optBit0, optBit1]
 
 /-- Extract `StepInput.catSym` in linear space. -/
 theorem computableInSpace_stepInput_catSym {σ : Type} (encS : σ ↪ List Bool) :
-    ComputableInSpace (fun x : StepInput σ => x.catSym)
+    ComputableInSpaceWithOutput (fun x : StepInput σ => x.catSym)
       (encStepInput encS) (encOption encBool) fun x => (encStepInput encS x).length := by
   have h2 := stepInput_bit_inSpace encS 2
   have h3 := stepInput_bit_inSpace encS 3
-  refine (ComputableInSpace.budget_ite h2 (ComputableInSpace.budget_optionSome h3)
-    (ComputableInSpace.budget_const none)).of_enc_eq fun x => ?_
+  refine
+    (ComputableInSpaceWithOutput.budget_ite h2 (ComputableInSpaceWithOutput.budget_optionSome h3)
+    (ComputableInSpaceWithOutput.budget_const none)).of_enc_eq fun x => ?_
   rcases x with ⟨s, i, _ | b⟩ <;> simp [encStepInput, headerBits, optBit0, optBit1]
 
 private theorem append_constBits_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    (pfx : List Bool) {f : α → List Bool} (hf : ComputableInSpace f encIn encBits Bs) :
-    ComputableInSpace (fun a => pfx ++ f a) encIn encBits Bs := by
-  refine ((ComputableInSpace.constZero pfx).append hf (encB := encBits) fun _ => rfl).mono_le
+    (pfx : List Bool) {f : α → List Bool} (hf : ComputableInSpaceWithOutput f encIn encBits Bs) :
+    ComputableInSpaceWithOutput (fun a => pfx ++ f a) encIn encBits Bs := by
+  refine
+    ((ComputableInSpaceWithOutput.constZero pfx).append hf (encB := encBits) fun _ => rfl).mono_le
     fun a => ?_
   simp
 
 /-- Construct `StepAction.halt` in linear space. -/
 theorem computableInSpace_stepAction_halt {α σ : Type} {encIn : α ↪ List Bool}
     (encS : σ ↪ List Bool) {Bs : α → ℕ} {f : α → Bool}
-    (hf : ComputableInSpace f encIn encBool Bs) :
-    ComputableInSpace (fun a => StepAction.halt (σ := σ) (f a))
+    (hf : ComputableInSpaceWithOutput f encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun a => StepAction.halt (σ := σ) (f a))
       encIn (encStepAction encS) Bs := by
   refine (append_constBits_inSpace [false]
     (hf.of_enc_eq (encC := encBits) (g := fun a => [f a]) fun _ => rfl)).of_enc_eq fun a => ?_
@@ -273,9 +281,9 @@ theorem computableInSpace_stepAction_halt {α σ : Type} {encIn : α ↪ List Bo
 /-- Construct `StepAction.cont` with constant directions and constant flip flag in linear space. -/
 theorem computableInSpace_stepAction_cont_const {α σ : Type} {encIn : α ↪ List Bool}
     (encS : σ ↪ List Bool) {Bs : α → ℕ} {f : α → σ}
-    (hf : ComputableInSpace f encIn encS Bs)
+    (hf : ComputableInSpaceWithOutput f encIn encS Bs)
     (idir : StepDir) (flip : Bool) (cdir : StepDir) :
-    ComputableInSpace (fun a => StepAction.cont (f a) idir flip cdir)
+    ComputableInSpaceWithOutput (fun a => StepAction.cont (f a) idir flip cdir)
       encIn (encStepAction encS) Bs := by
   refine (append_constBits_inSpace
     [true, idir.bit0, idir.bit1, flip, cdir.bit0, cdir.bit1]
@@ -286,25 +294,25 @@ theorem computableInSpace_stepAction_cont_const {α σ : Type} {encIn : α ↪ L
 /-- Construct `StepAction.cont` with dynamic directions and flip flag in linear space. -/
 theorem computableInSpace_stepAction_cont {α σ : Type} {encIn : α ↪ List Bool}
     (encS : σ ↪ List Bool) {Bs : α → ℕ} {f : α → σ}
-    (hf : ComputableInSpace f encIn encS Bs)
+    (hf : ComputableInSpaceWithOutput f encIn encS Bs)
     {idir cdir : α → StepDir} {flip : α → Bool}
-    (hid0 : ComputableInSpace (fun a => (idir a).bit0) encIn encBool Bs)
-    (hid1 : ComputableInSpace (fun a => (idir a).bit1) encIn encBool Bs)
-    (hflip : ComputableInSpace flip encIn encBool Bs)
-    (hcd0 : ComputableInSpace (fun a => (cdir a).bit0) encIn encBool Bs)
-    (hcd1 : ComputableInSpace (fun a => (cdir a).bit1) encIn encBool Bs) :
-    ComputableInSpace (fun a => StepAction.cont (f a) (idir a) (flip a) (cdir a))
+    (hid0 : ComputableInSpaceWithOutput (fun a => (idir a).bit0) encIn encBool Bs)
+    (hid1 : ComputableInSpaceWithOutput (fun a => (idir a).bit1) encIn encBool Bs)
+    (hflip : ComputableInSpaceWithOutput flip encIn encBool Bs)
+    (hcd0 : ComputableInSpaceWithOutput (fun a => (cdir a).bit0) encIn encBool Bs)
+    (hcd1 : ComputableInSpaceWithOutput (fun a => (cdir a).bit1) encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun a => StepAction.cont (f a) (idir a) (flip a) (cdir a))
       encIn (encStepAction encS) Bs := by
-  have boolBits {g : α → Bool} (hg : ComputableInSpace g encIn encBool Bs) :
-      ComputableInSpace (fun a => [g a]) encIn encBits Bs :=
+  have boolBits {g : α → Bool} (hg : ComputableInSpaceWithOutput g encIn encBool Bs) :
+      ComputableInSpaceWithOutput (fun a => [g a]) encIn encBits Bs :=
     hg.of_enc_eq fun _ => rfl
-  have hcat {g h : α → List Bool} (hg : ComputableInSpace g encIn encBits Bs)
-      (hh : ComputableInSpace h encIn encBits Bs) :
-      ComputableInSpace (fun a => g a ++ h a) encIn encBits Bs :=
+  have hcat {g h : α → List Bool} (hg : ComputableInSpaceWithOutput g encIn encBits Bs)
+      (hh : ComputableInSpaceWithOutput h encIn encBits Bs) :
+      ComputableInSpaceWithOutput (fun a => g a ++ h a) encIn encBits Bs :=
     (hg.append hh fun _ => rfl).weaken ⟨2, fun a => by dsimp only; omega⟩
-  have htail : ComputableInSpace (fun a => encS (f a)) encIn encBits Bs :=
+  have htail : ComputableInSpaceWithOutput (fun a => encS (f a)) encIn encBits Bs :=
     hf.of_enc_eq fun _ => rfl
-  have h6 := hcat (boolBits (ComputableInSpace.budget_const true))
+  have h6 := hcat (boolBits (ComputableInSpaceWithOutput.budget_const true))
     (hcat (boolBits hid0) (hcat (boolBits hid1) (hcat (boolBits hflip)
       (hcat (boolBits hcd0) (hcat (boolBits hcd1) htail)))))
   refine h6.of_enc_eq fun a => ?_
@@ -313,13 +321,13 @@ theorem computableInSpace_stepAction_cont {α σ : Type} {encIn : α ↪ List Bo
 /-- Evaluate a fixed natural-number polynomial on a space-bounded natural-number output within
 the same space budget `Bs`. -/
 theorem budget_polyEval {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    (p : Polynomial ℕ) {f : α → ℕ} (hf : ComputableInSpace f encIn encNat Bs) :
-    ComputableInSpace (fun x => p.eval (f x)) encIn encNat Bs := by
-  have hsum : ∀ k : ℕ, ComputableInSpace
+    (p : Polynomial ℕ) {f : α → ℕ} (hf : ComputableInSpaceWithOutput f encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => p.eval (f x)) encIn encNat Bs := by
+  have hsum : ∀ k : ℕ, ComputableInSpaceWithOutput
       (fun x => ∑ i ∈ Finset.range k, p.coeff i * f x ^ i) encIn encNat Bs := by
     intro k
     induction k with
-    | zero => simpa using (by space : ComputableInSpace (fun _ => 0) encIn encNat Bs)
+    | zero => simpa using (by space : ComputableInSpaceWithOutput (fun _ => 0) encIn encNat Bs)
     | succ k ih =>
       simp only [Finset.sum_range_succ]
       space
@@ -1272,14 +1280,9 @@ private theorem stepMachine_isBinaryCatalytic_all {σ : Type}
   intro t
   induction t with
   | zero =>
-    intro ht
-    refine ⟨(hpos 0 ht).1, (hpos 0 ht).2, fun z => ?_⟩
-    simp only [Function.iterate_zero_apply, CatalyticStepMachine.initCfg, catalyticTape]
-    split_ifs with h1 h2 h2
-    · rw [List.getElem?_eq_getElem (by omega)]; rfl
-    · omega
-    · rw [List.getElem?_eq_none (by omega)]
-    · rfl
+    intro _
+    simpa only [Function.iterate_zero_apply, CatalyticStepMachine.initCfg, ← hlen] using
+      isBinaryCatalytic_catalyticTape τ
   | succ t ih =>
     intro ht
     have hprev := ih (by omega)
@@ -1680,7 +1683,7 @@ deciding `A` while restoring the catalytic tape identically, then a single finit
 only on `M` and `hstep`). -/
 theorem CatalyticStepMachine.exists_decider_in_time_and_space {α σ : Type} {enc : α ↪ List Bool}
     {encS : σ ↪ List Bool} (M : CatalyticStepMachine σ) {A : Set α}
-    (hstep : ComputableInSpace M.step (encStepInput encS) (encStepAction encS)
+    (hstep : ComputableInSpaceWithOutput M.step (encStepInput encS) (encStepAction encS)
       fun x => (encStepInput encS x).length)
     (L c : ℕ → ℕ) :
     ∃ (D C0 C1 C2 K : ℕ) (State : Type) (_ : Finite State)
@@ -1809,14 +1812,16 @@ theorem CatalyticStepMachine.exists_decider_in_time_and_space {α σ : Type} {en
     rw [← hinit_eq, hFull.run_eq]; simp [loopCfg, w, catCfg, Cfg.withState, hout]
 
 /-- **Compiling a `CatalyticStepMachine` into `CSPACE`**: if `M.step` runs in space linear in
-`encStepInput`, reachable states have encodings of length `≤ L |enc a|`, catalytic head stays in
+`encStepInput`, the catalyst length satisfies `c n ≤ 2 ^ (D₀ * (L n + 1))` for some `D₀`,
+reachable states have encodings of length `≤ L |enc a|`, catalytic head stays in
 `[-1, c |enc a|]`, and `M` halts deciding `A` while restoring the catalytic tape identically, then
 `A ∈ CSPACE enc (fun n => D * (L n + 1)) c` for an explicit constant `D`. -/
 theorem CatalyticStepMachine.mem_CSPACE {α σ : Type} {enc : α ↪ List Bool}
     {encS : σ ↪ List Bool} (M : CatalyticStepMachine σ) {A : Set α}
-    (hstep : ComputableInSpace M.step (encStepInput encS) (encStepAction encS)
+    (hstep : ComputableInSpaceWithOutput M.step (encStepInput encS) (encStepAction encS)
       fun x => (encStepInput encS x).length)
     (L c : ℕ → ℕ)
+    (haddr : ∃ D₀ : ℕ, ∀ n, c n ≤ 2 ^ (D₀ * (L n + 1)))
     (hrun : ∀ (a : α) (τ : List Bool), τ.length = c (enc a).length →
       ∃ T,
         (∀ t < T, ∃ st, ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).state = some st ∧
@@ -1830,18 +1835,22 @@ theorem CatalyticStepMachine.mem_CSPACE {α σ : Type} {enc : α ↪ List Bool}
         ((M.macroStep (enc a))^[T] (M.initCfg (enc a) τ)).out =
           some (open scoped Classical in decide (a ∈ A))) :
     ∃ D : ℕ, A ∈ CSPACE enc (fun n => D * (L n + 1)) c := by
+  obtain ⟨D₀, hD₀⟩ := haddr
   obtain ⟨D, _, _, _, K, State, hFin, tm, htm⟩ :=
     M.exists_decider_in_time_and_space (A := A) hstep L c
-  refine ⟨D, K, State, hFin, tm, fun a τ hlen => ?_⟩
+  refine ⟨max D D₀, fun n => (hD₀ n).trans (Nat.pow_le_pow_right (by omega)
+      (Nat.mul_le_mul_right _ (le_max_right D D₀))),
+    K, State, hFin, tm, fun a τ hlen => ?_⟩
   obtain ⟨T, hpre, hpos, hhalt, hrest, hout⟩ := hrun a τ hlen
   obtain ⟨hclean, hcat, Ttm, _, hTtm⟩ := htm a τ hlen T hpre hpos hhalt hrest hout
-  exact ⟨hclean, hcat, Ttm, hTtm⟩
+  exact ⟨fun t i => (hclean t i).trans (Nat.mul_le_mul_right _ (le_max_left D D₀)),
+    hcat, Ttm, hTtm⟩
 
 /-- Logarithmic-space corollary: `CatalyticStepMachine` with `O(log n)` state length and
 polynomial catalytic tape length places `A ∈ CL enc`. -/
 theorem CatalyticStepMachine.mem_CL {α σ : Type} {enc : α ↪ List Bool}
     {encS : σ ↪ List Bool} (M : CatalyticStepMachine σ) {A : Set α}
-    (hstep : ComputableInSpace M.step (encStepInput encS) (encStepAction encS)
+    (hstep : ComputableInSpaceWithOutput M.step (encStepInput encS) (encStepAction encS)
       fun x => (encStepInput encS x).length)
     (cL : ℕ) (p : Polynomial ℕ)
     (hrun : ∀ (a : α) (τ : List Bool), τ.length = p.eval (enc a).length →
@@ -1857,8 +1866,20 @@ theorem CatalyticStepMachine.mem_CL {α σ : Type} {enc : α ↪ List Bool}
         ((M.macroStep (enc a))^[T] (M.initCfg (enc a) τ)).out =
           some (open scoped Classical in decide (a ∈ A))) :
     A ∈ CL enc := by
-  obtain ⟨D, hA⟩ := M.mem_CSPACE hstep (fun n => cL * (Nat.log2 n + 1)) (fun n => p.eval n) hrun
-  refine ⟨D * (cL + 1), p, CSPACE_mono_space (fun n => ?_) hA⟩
+  obtain ⟨d₀, hd₀⟩ := (Cslib.PolynomiallyBounded.polynomial_eval p).exists_clog_le_mul_log
+  have haddr : ∃ D₀ : ℕ, ∀ n, p.eval n ≤ 2 ^ (D₀ * ((cL + 1) * (Nat.log2 n + 1) + 1)) :=
+    ⟨d₀, fun n => by
+      have hpow : p.eval n ≤ 2 ^ (d₀ * (Nat.log2 n + 1)) := by
+        rw [Nat.log2_eq_log_two]
+        exact (Nat.clog_le_iff_le_pow one_lt_two).1 (hd₀ n)
+      exact hpow.trans (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left d₀ (by nlinarith)))⟩
+  obtain ⟨D, hA⟩ := M.mem_CSPACE hstep (fun n => (cL + 1) * (Nat.log2 n + 1))
+    (fun n => p.eval n) haddr fun a τ hτ => by
+      obtain ⟨T, hpre, hpos, hhalt, hrest, hout⟩ := hrun a τ hτ
+      refine ⟨T, fun t ht => ?_, hpos, hhalt, hrest, hout⟩
+      obtain ⟨st, hst, hout_t, hlen⟩ := hpre t ht
+      exact ⟨st, hst, hout_t, hlen.trans (Nat.mul_le_mul_right _ (Nat.le_succ cL))⟩
+  refine ⟨D * (cL + 2), p, CSPACE_mono_space (fun n => ?_) hA⟩
   nlinarith
 
 /-! ### Catalytic counter programs with random access to input and catalytic tapes -/
@@ -2146,7 +2167,7 @@ structure CatSimState : Type where
   step x := (P.instr x.state.label).simStep x
 
 private theorem catSimState_pair_inSpace :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun x : StepInput CatSimState =>
         ((x.state.label, x.state.regs), (x.state.inOff, x.state.catOff)))
       (encStepInput encCatSimState)
@@ -2155,14 +2176,14 @@ private theorem catSimState_pair_inSpace :
   (computableInSpace_stepInput_state encCatSimState).of_enc_eq fun _ => rfl
 
 private theorem catSimState_fields_inSpace :
-    ComputableInSpace (fun x : StepInput CatSimState => x.state.label)
+    ComputableInSpaceWithOutput (fun x : StepInput CatSimState => x.state.label)
       (encStepInput encCatSimState) encNat (fun x => (encStepInput encCatSimState x).length) ∧
-    ComputableInSpace (fun x : StepInput CatSimState => x.state.regs)
+    ComputableInSpaceWithOutput (fun x : StepInput CatSimState => x.state.regs)
       (encStepInput encCatSimState) (encList encNat)
       (fun x => (encStepInput encCatSimState x).length) ∧
-    ComputableInSpace (fun x : StepInput CatSimState => x.state.inOff)
+    ComputableInSpaceWithOutput (fun x : StepInput CatSimState => x.state.inOff)
       (encStepInput encCatSimState) encNat (fun x => (encStepInput encCatSimState x).length) ∧
-    ComputableInSpace (fun x : StepInput CatSimState => x.state.catOff)
+    ComputableInSpaceWithOutput (fun x : StepInput CatSimState => x.state.catOff)
       (encStepInput encCatSimState) encNat (fun x => (encStepInput encCatSimState x).length) :=
   ⟨catSimState_pair_inSpace.fst'.fst', catSimState_pair_inSpace.fst'.snd',
     catSimState_pair_inSpace.snd'.fst', catSimState_pair_inSpace.snd'.snd'⟩
@@ -2170,27 +2191,28 @@ private theorem catSimState_fields_inSpace :
 @[local fun_prop]
 private theorem mkCatSimState_inSpace {lbl inO catO : StepInput CatSimState → ℕ}
     {rg : StepInput CatSimState → List ℕ}
-    (hl : ComputableInSpace lbl (encStepInput encCatSimState) encNat
+    (hl : ComputableInSpaceWithOutput lbl (encStepInput encCatSimState) encNat
       fun x => (encStepInput encCatSimState x).length)
-    (hr : ComputableInSpace rg (encStepInput encCatSimState) (encList encNat)
+    (hr : ComputableInSpaceWithOutput rg (encStepInput encCatSimState) (encList encNat)
       fun x => (encStepInput encCatSimState x).length)
-    (hi : ComputableInSpace inO (encStepInput encCatSimState) encNat
+    (hi : ComputableInSpaceWithOutput inO (encStepInput encCatSimState) encNat
       fun x => (encStepInput encCatSimState x).length)
-    (hc : ComputableInSpace catO (encStepInput encCatSimState) encNat
+    (hc : ComputableInSpaceWithOutput catO (encStepInput encCatSimState) encNat
       fun x => (encStepInput encCatSimState x).length) :
-    ComputableInSpace (fun x => (⟨lbl x, rg x, inO x, catO x⟩ : CatSimState))
+    ComputableInSpaceWithOutput (fun x => (⟨lbl x, rg x, inO x, catO x⟩ : CatSimState))
       (encStepInput encCatSimState) encCatSimState
       fun x => (encStepInput encCatSimState x).length :=
-  ((ComputableInSpace.budget_prod (ComputableInSpace.budget_prod hl hr)
-    (ComputableInSpace.budget_prod hi hc)).of_enc_eq fun _ => rfl)
+  ((ComputableInSpaceWithOutput.budget_prod (ComputableInSpaceWithOutput.budget_prod hl hr)
+    (ComputableInSpaceWithOutput.budget_prod hi hc)).of_enc_eq fun _ => rfl)
 
 attribute [local fun_prop] computableInSpace_stepAction_cont_const computableInSpace_stepAction_halt
 
 private theorem catInstr_simStep_inSpace (ins : CatInstr) :
-    ComputableInSpace ins.simStep (encStepInput encCatSimState) (encStepAction encCatSimState)
+    ComputableInSpaceWithOutput ins.simStep (encStepInput encCatSimState)
+      (encStepAction encCatSimState)
       fun x => (encStepInput encCatSimState x).length := by
   let InS {β : Type} (f : StepInput CatSimState → β) (encB : β ↪ List Bool) :=
-    ComputableInSpace f (encStepInput encCatSimState) encB
+    ComputableInSpaceWithOutput f (encStepInput encCatSimState) encB
       fun x => (encStepInput encCatSimState x).length
   obtain ⟨hl, hr, hi, hc⟩ := catSimState_fields_inSpace
   have hinSym : InS (fun x => x.inSym) (encOption encBool) :=
@@ -2198,7 +2220,7 @@ private theorem catInstr_simStep_inSpace (ins : CatInstr) :
   have hcatSym : InS (fun x => x.catSym) (encOption encBool) :=
     computableInSpace_stepInput_catSym encCatSimState
   have evalE (e : CounterProgram.Expr) : InS (fun x => e.eval x.state.regs) encNat :=
-    ComputableInSpace.budget_comp_lin (CounterProgram.Expr.eval_inSpace e) (.refl _) hr
+    ComputableInSpaceWithOutput.budget_comp_lin (CounterProgram.Expr.eval_inSpace e) (.refl _) hr
   have readBranch {symFn : StepInput CatSimState → Option Bool}
       (hsym : InS symFn (encOption encBool)) (onT onF onN : ℕ) :
       InS (fun x => match symFn x with | some true => onT | some false => onF | none => onN)
@@ -2241,9 +2263,9 @@ private theorem catInstr_simStep_inSpace (ins : CatInstr) :
   | halt accept => space [CatInstr.simStep]
 
 private theorem toStepMachine_step_inSpace (P : CatalyticCounterProgram) :
-    ComputableInSpace P.toStepMachine.step (encStepInput encCatSimState)
+    ComputableInSpaceWithOutput P.toStepMachine.step (encStepInput encCatSimState)
       (encStepAction encCatSimState) fun x => (encStepInput encCatSimState x).length :=
-  ComputableInSpace.dispatch P.code (.halt false) (fun ins x => ins.simStep x)
+  ComputableInSpaceWithOutput.dispatch P.code (.halt false) (fun ins x => ins.simStep x)
     (fun ins _ => catInstr_simStep_inSpace ins) catSimState_fields_inSpace.1
 
 private theorem inputSymAt_succ {w : List Bool} {i : ℕ} (hi : i ≤ w.length) :

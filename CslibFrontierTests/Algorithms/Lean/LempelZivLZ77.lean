@@ -8,7 +8,6 @@ module
 
 public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ77Count
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -140,7 +139,7 @@ example (x : List Bool) (hx : x.length = 256) :
     rw [show (8 : ℝ) = 2 ^ (3 : ℕ) by norm_num, Real.logb_two_pow]
     norm_num
   have hε : DistinctParsing.epsilon 2 256 < 1 := by
-    rw [DistinctParsing.epsilon_def, Nat.cast_ofNat, h8, h3]
+    rw [DistinctParsing.epsilon_def, ite_eq_left (by omega), Nat.cast_ofNat, h8, h3]
     norm_num
   have h := complexity_le_div (by rw [Fintype.card_bool]) x (by omega)
     (by rw [Fintype.card_bool, hx]; exact hε)

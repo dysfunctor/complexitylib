@@ -189,7 +189,7 @@ example : ∃ A : Set (List Bool), A ∉ EXP encBits ∧
       _ ≤ 2 ^ (c + 1) * 2 ^ n ^ d := Nat.mul_le_mul_right _ hc
       _ = 2 ^ (n ^ d + c + 1) := by rw [← pow_add]; ring_nf
       _ ≤ 2 ^ 2 ^ n := Nat.pow_le_pow_right (by norm_num) hn.le
-  · obtain ⟨c₁, c₂, s, k, State, hfin, tm, htm⟩ :=
+  · obtain ⟨c₁, c₂, k, State, hfin, tm, htm⟩ :=
       setOf_timeDiagonal_mem_DTIME timeConstructible_two_pow_two_pow
     obtain ⟨State', hfin', tm', hcomp, hsupp⟩ := HeadCounter.exists_fixed_support_computes tm
     exact ⟨_, State', hfin', tm', fun x => hcomp _ _ (htm x).1, hsupp⟩

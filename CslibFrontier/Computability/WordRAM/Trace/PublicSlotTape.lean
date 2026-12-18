@@ -119,7 +119,8 @@ theorem observed_install (emit : EventOutput.Family) (addr : AddressFamily) (sel
   let source := commandSource r w t output
   let result := SlotInstaller.afterSlots t (SlotInstaller.initial source input t (outputWidth w) m)
   have hstride : 3 ≤ outputWidth w := by unfold outputWidth; omega
-  refine ⟨result, SlotInstaller.code_exec w source input t (outputWidth w) m hthree hstride
+  refine ⟨result, SlotInstaller.loop_exec w t
+    (SlotInstaller.initial source input t (outputWidth w) m) rfl rfl rfl hthree hstride
     (hfit.of_le (hsep.trans (Nat.le_add_right ..))) hfit, ?_, fun a ha =>
       SlotInstaller.mem_outside source input t (outputWidth w) m a ha⟩
   rw [physicalSlots_eq_events]

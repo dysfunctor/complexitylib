@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.CircuitCount
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.ModulusCounter
 public import Mathlib.Data.FinEnum
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import Cslib.Computability.Circuit.Boolean.Synthesis
 
 /-!

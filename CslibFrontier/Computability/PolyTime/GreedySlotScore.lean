@@ -26,10 +26,11 @@ one slot at a time over `K = r ^ Q` candidates per slot. Executing `bestVariable
 This umbrella module re-exports `GreedySlotScore.ClearedScore` (radix-`r` candidate codec and
 cleared-integer potential arithmetic) and `GreedySlotScore.SlotStep` (schedule encodings,
 polynomial-time score evaluation, and streaming `IndexFold.run` candidate selection), and proves
-the live-state bit-length bound, uniform `NativeCertificate`, `ComputableInO`, and
+the live-state bit-length bound, uniform `NativeCertificate`, `ComputableInOWithOutput`, and
 `ComputableInPolySpace` theorems for `streamBestSlotLabel`.
 
-Encoded `ComputableInPolyTime`, `NativeCertificate`, `ComputableInO`, and `ComputableInPolySpace`
+Encoded `ComputableInPolyTime`, `NativeCertificate`, `ComputableInOWithOutput`, and
+`ComputableInPolySpace`
 results in `Cslib.BalancedSchedules` govern the concrete list/integer algorithms (`decodeLabelWord`,
 `clearedJointScore`, `updateSlotSchedules`, `readSlotSchedule`, `streamBestSlotLabel`,
 `streamBestSlotCertificate`), while `labelWordEquiv`, `wordToSchedule`, `scheduleToWord`,
@@ -250,7 +251,7 @@ theorem streamBestSlotCertificate_bounds :
 workspace. -/
 theorem computableInO_streamBestSlotLabel :
     ∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun a : StreamSlotIn =>
           streamBestSlotLabel a.params.numVars a.params.wordLen a.params.alphabetSize
             a.params.degreeCap a.params.edges a.scheds a.slot)

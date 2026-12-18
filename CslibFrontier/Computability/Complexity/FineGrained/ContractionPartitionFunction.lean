@@ -210,7 +210,7 @@ theorem exists_partitionFunctionCounter (encRel : Rel ↪ List Bool) (k W : ℕ)
     ∃ (count : CSP Rel ℕ → ℕ) (A e b : ℕ),
       (∀ F : CSP Rel ℕ, (∀ c ∈ F, 1 ≤ c.scope.length ∧ c.scope.length ≤ k) →
         count F = F.partitionFunction wt) ∧
-      ComputableInO count (encCSP encRel encNat) encNat
+      ComputableInOWithOutput count (encCSP encRel encNat) encNat
         (fun F => 2 ^ (A * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *
           ((encCSP encRel encNat F).length + 1) ^ e)
         (fun F => ((encCSP encRel encNat F).length + 1) ^ b) := by
@@ -249,7 +249,7 @@ theorem exists_partitionFunctionCounter_boundedDegree (encRel : Rel ↪ List Boo
     ∃ (count : CSP Rel ℕ → ℕ) (T S : CSP Rel ℕ → ℕ) (e b : ℕ),
       (∀ F : CSP Rel ℕ, (∀ c ∈ F, 1 ≤ c.scope.length ∧ c.scope.length ≤ k) →
         count F = F.partitionFunction wt) ∧
-      ComputableInO count (encCSP encRel encNat) encNat T S ∧
+      ComputableInOWithOutput count (encCSP encRel encNat) encNat T S ∧
       (∀ F, S F = ((encCSP encRel encNat F).length + 1) ^ b) ∧
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ F : CSP Rel ℕ, (∀ v, F.vars.count v ≤ Δ) →
         T F ≤ 2 ^ (A * (F.numVars + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *
@@ -269,7 +269,7 @@ theorem exists_partitionFunctionCounter_of_finite [Finite Rel] (encRel : Rel ↪
     ∃ (count : CSP Rel ℕ → ℕ) (T S : CSP Rel ℕ → ℕ) (e b : ℕ),
       (∀ F : CSP Rel ℕ, (∀ c ∈ F, 1 ≤ c.scope.length ∧ c.scope.length ≤ k) →
         count F = F.partitionFunction wt) ∧
-      ComputableInO count (encCSP encRel encNat) encNat T S ∧
+      ComputableInOWithOutput count (encCSP encRel encNat) encNat T S ∧
       (∀ F, S F = ((encCSP encRel encNat F).length + 1) ^ b) ∧
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ F : CSP Rel ℕ, (∀ v, F.vars.count v ≤ Δ) →
         T F ≤ 2 ^ (A * (F.numVars + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *
@@ -292,7 +292,7 @@ theorem exists_hardCoreCounter (t : ℕ) :
       (∀ (n : ℕ) (E : List (ℕ × ℕ)), (∀ x ∈ E, x.1 < n ∧ x.2 < n) →
         count (CSP.hardCore n E) =
           ∑ I ∈ (Finset.range n).powerset with ∀ x ∈ E, ¬(x.1 ∈ I ∧ x.2 ∈ I), t ^ I.card) ∧
-      ComputableInO count (encCSP encBool encNat) encNat T S ∧
+      ComputableInOWithOutput count (encCSP encBool encNat) encNat T S ∧
       (∀ F, S F = ((encCSP encBool encNat F).length + 1) ^ b) ∧
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ (n : ℕ) (E : List (ℕ × ℕ)), (∀ x ∈ E, x.1 < n ∧ x.2 < n) →
         (∀ v, (E.flatMap fun x => [x.1, x.2]).count v ≤ Δ) →

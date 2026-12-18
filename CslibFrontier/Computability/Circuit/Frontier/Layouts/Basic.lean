@@ -166,7 +166,8 @@ theorem LayoutBound.mono {d : ℕ} {A A' : ℝ} (h : LayoutBound d A) (hAA' : A 
 theorem LayoutBound.of_natLog {d D : ℕ} {A : ℝ}
     (h : ∀ η > 0, ∃ C : ℝ, ∀ (V E : Type) [Finite V] [Finite E] (G : Multigraph V E),
       G.toSimpleGraph.Connected → G.Loopless → G.MaxDegreeLE d →
-        ∃ π : Layout V, (G.width π : ℝ) ≤ (A + η) * G.cycleRank + D * Nat.log 2 (Nat.card V) + C) :
+        ∃ π : Layout V, (G.width π : ℝ) ≤
+          (A + η) * G.cycleRank + D * Nat.log 2 (Nat.card V) + C) :
     LayoutBound d A := by
   intro η hη
   obtain ⟨C, hC⟩ := h η hη

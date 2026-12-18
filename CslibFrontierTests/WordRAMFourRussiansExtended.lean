@@ -308,16 +308,22 @@ private theorem exec_mixed_client {F : MixedOpFamily}
     (mkBank_rep L Lc Lf w) haw hscr hdis hd henv (by simpa only [hrk, hrx] using hi)
   exact ⟨y, hy, hym, hyd⟩
 
+-- One width-independent compatible program, tested against every two-bit population count.
 example :
-    ∃ (c r : ℕ) (p : Program .standard r) (t : ℕ),
-      2 ≤ c ∧ t ≤ 2 ^ (c * 3) ∧ Executes (c * 3) p (.init [2, 3]) 2 t := by
-  obtain ⟨c, hc2, r, p, _, hrun⟩ :=
+    ∃ (c r : ℕ) (p : Program .standard r), 2 ≤ c ∧ ¬p.ReadsWidth ∧
+      (∀ k (x : Fin (2 ^ k)), ∃ t ≤ 2 ^ (c * (k + 1)),
+        Executes (c * (k + 1)) p (.init [k, x.val]) (popcountBitOp k x) t) ∧
+      ∀ x : Fin 4, ∃ t ≤ 2 ^ (c * 3),
+        Executes (c * 3) p (.init [2, x.val]) (![0, 1, 1, 2] x) t := by
+  obtain ⟨c, hc2, r, p, hnw, hrun⟩ :=
     popcountBitOp_nonAdaptiveFriendly.toLookupTableFriendly.toLookupTableCompatible
-  obtain ⟨t, ht, hex⟩ := hrun 2 ⟨3, by decide⟩
-  have hpop : popcountBitOp 2 ⟨3, by decide⟩ = 2 := by
+  refine ⟨c, r, p, hc2, hnw, hrun, ?_⟩
+  intro x
+  have hpop : ∀ y : Fin 4, popcountBitOp 2 y = ![0, 1, 1, 2] y := by
     simp only [popcountBitOp]
     decide
-  exact ⟨c, r, p, t, hc2, ht, hpop ▸ hex⟩
+  rw [← hpop x]
+  exact hrun 2 x
 
 example :
     let L := Classical.choice (sampleMixedFamily.exists_lowering StorageBackend.wordAligned

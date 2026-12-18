@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeLayoutScore
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMotifOrder
 
 /-!
@@ -33,7 +34,7 @@ theorem native_layout_exec {w base W : ℕ} (width : step.geometry.Motif → Sup
     let count := bundleCount n j r * (3 * quarter (2 ^ j))
     x.regs 0 = base → x.regs 1 = count →
     (∀ (i : Fin count) (h : Fin 8), x.mem (base + 8 * i.val + h.val) =
-      width (step.motifAt i) (NativeAdmission.supplyOrder h)) →
+      width (step.motifAt i) (supplyOrder h)) →
     (∀ m e, width m e ≤ W) → Fits w (base + 8 * count) → Fits w 20 →
     Fits w (count * (41 * W ^ 2)) →
     ∃ y, ExecWithin w NativeLayout.code x y (51 * count + 9) ∧ y.mem = x.mem ∧

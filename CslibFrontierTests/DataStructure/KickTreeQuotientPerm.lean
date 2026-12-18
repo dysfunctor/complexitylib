@@ -134,6 +134,8 @@ theorem caseB_oddSuffix_roundtrip (rFull : QuotientPermRounds 4 3 0 8) :
 /-- Concrete evaluation of `fullQuotBits` and `mul_fullQuotBits_le_clog_choose` at `n = 0`,
 `U < n`, `U = n = 8` (`fullQuotBits 8 8 = 0`), and `U = 8, n = 4` (`fullQuotBits 8 4 = 1`). -/
 example :
+    fullQuotBits 100 0 = 7 ∧
+    fullQuotBits 5 8 = 0 ∧
     0 * fullQuotBits 100 0 ≤ Nat.clog 2 ((100 : ℕ).choose 0) + 2 * 0 ∧
     fullQuotBits 8 8 = 0 ∧
     fullQuotBits 8 4 = 1 ∧

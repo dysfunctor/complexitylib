@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 
 /-!
 # Composition of deterministic oracle functions
@@ -41,7 +42,8 @@ theorem comp {f : β → γ} {g : α → β}
   obtain ⟨first, hfirst, hfirst_eq⟩ := hg
   obtain ⟨second, hsecond, hsecond_eq⟩ := hf
   refine ⟨fun a => first a >>= second, ?_, fun a => ?_⟩
-  · simpa only [OracleComp.interpret_bind] using hfirst.bind hsecond
+  · refine IsOraclePPTOn.isOraclePolyTimeOn ?_
+    simpa only [OracleComp.interpret_bind] using hfirst.isOraclePPTOn.bind hsecond.isOraclePPTOn
   · simp only [OracleComp.interpret_bind, hfirst_eq, hsecond_eq]
     rfl
 

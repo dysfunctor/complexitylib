@@ -309,7 +309,7 @@ time `2 ^ O(n)`: every loop runs over at most `p ^ O(1)` elements for the paddin
 is found among `2 ^ (w + 1) ≤ 2 p + 2` codes, and `gL` is called on words of length at most
 `⌊log₂ p⌋`. -/
 theorem computableInPolyTime_paddedProgram (M : ℕ) {gL : List Bool → Bool} {k : ℕ}
-    (hgL : ComputableInO gL encBits encBool (fun y => 2 ^ (k * y.length))
+    (hgL : ComputableInOWithOutput gL encBits encBool (fun y => 2 ^ (k * y.length))
       fun y => 2 ^ (k * y.length)) :
     ComputableInPolyTime (paddedProgram M gL) (encProd encBits encUnary) encBool := by
   have hb : ComputableInPolyTime (fun x => blockLength M (padLength x))
@@ -330,7 +330,7 @@ theorem computableInPolyTime_paddedProgram (M : ℕ) {gL : List Bool → Bool} {
       (fun x => BitString.enumList (M * blockLength M (padLength x)))
       (encProd encBits encUnary) (encList encBits) :=
     bitsEnumList_of_polyBounded hMb (by growth_poly)
-  have htest := ComputableInO.computableInPolyTime_take
+  have htest := ComputableInOWithOutput.computableInPolyTime_take
     (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left k h)) hgL
     hMb (by growth_poly)
   have hpts : ComputableInPolyTime

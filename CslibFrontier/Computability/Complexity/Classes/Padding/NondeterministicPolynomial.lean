@@ -119,16 +119,17 @@ theorem polynomialPadded_mem_NTIME {A : Set (List Bool)} {b k : ℕ} (hb : 2 ≤
       (Lc := fun m => 2 ^ (b * k * Nat.size (m + 1) + (c + 1))) hc hL
   rw [hset]
   -- the certificate length and the verifier, as plain computations
-  have hlen := ComputableInO.lengthNat.comp ComputableInO.undelimit
+  have hlen := ComputableInOWithOutput.lengthNat.comp ComputableInOWithOutput.undelimit
   have hℓ := (computableInO_polynomialPaddingGuard (k + 1)).ite
     ((computableInO_unary_roundedPower (k := b * k) (Nat.one_le_iff_ne_zero.mpr
       (Nat.mul_ne_zero (by omega) (by omega))) (c + 1)).comp hlen)
-    (ComputableInO.const (encIn := encBits) (encMid := encUnary) 0)
-  have hpair := (ComputableInO.undelimit.comp (ComputableInO.fst encBits encBits)).prod
-    (ComputableInO.snd encBits encBits)
+    (ComputableInOWithOutput.const (encIn := encBits) (encMid := encUnary) 0)
+  have hpair :=
+    (ComputableInOWithOutput.undelimit.comp (ComputableInOWithOutput.fst encBits encBits)).prod
+    (ComputableInOWithOutput.snd encBits encBits)
   have hV' := ((computableInO_polynomialPaddingGuard (k + 1)).comp
-    (ComputableInO.fst encBits encBits)).ite (hV.comp hpair)
-      (ComputableInO.const (encIn := encProd encBits encBits) (encMid := encBool) false)
+    (ComputableInOWithOutput.fst encBits encBits)).ite (hV.comp hpair)
+      (ComputableInOWithOutput.const (encIn := encProd encBits encBits) (encMid := encBool) false)
   refine setOf_exists_mem_NTIME (ℓ := ℓ) (V := V') hℓ hV'
     (C := 40 + 8 * 2 ^ (b * k + (c + 1))) fun x w hw => ?_
   -- the bound
@@ -208,9 +209,10 @@ theorem mem_NTIME_of_polynomialPadded_mem {A : Set (List Bool)} {a k : ℕ} (ha 
   rw [hset]
   -- the certificate length and the verifier, as plain computations
   have hℓ := (computableInO_unary_roundedPower (k := a * (k + 1)) (Nat.one_le_iff_ne_zero.mpr
-    (Nat.mul_ne_zero (by omega) (by omega))) s).comp ComputableInO.lengthNat
+    (Nat.mul_ne_zero (by omega) (by omega))) s).comp ComputableInOWithOutput.lengthNat
   have hpair := ((computableInO_roundedPolynomialPadding (k := k + 1) (by omega)).comp
-    (ComputableInO.fst encBits encBits)).prod (ComputableInO.snd encBits encBits)
+    (ComputableInOWithOutput.fst encBits encBits)).prod
+      (ComputableInOWithOutput.snd encBits encBits)
   refine setOf_exists_mem_NTIME (ℓ := ℓ) (V := V') hℓ (hV.comp hpair)
     (C := 20 + 4 * 2 ^ (k + 1) + 4 * 2 ^ (a * (k + 1) + s)) fun y w hw => ?_
   -- the bound

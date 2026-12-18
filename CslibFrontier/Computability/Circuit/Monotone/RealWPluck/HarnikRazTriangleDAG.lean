@@ -85,12 +85,7 @@ theorem hrYesSet_nonempty (ℓ : ℕ) : (hrYesSet ℓ).Nonempty := by
 theorem hrNoSet_nonempty {ℓ : ℕ} (hℓ : 1 ≤ ℓ) : (hrNoSet ℓ).Nonempty := by
   classical
   refine ⟨∅, Finset.mem_filter.mpr ⟨Finset.mem_univ ∅, fun P hsub => ?_⟩⟩
-  have hcard_pos : 0 < (hrGraph 2 ℓ P).card := by
-    rw [hrGraph_card]
-    unfold hrCol hrBits
-    positivity
-  obtain ⟨e, he⟩ := padToN_nonempty (m := hrCol 2 ℓ) (q := hrQ 2 ℓ) (N := hrN 2 ℓ)
-    le_rfl (Finset.card_pos.mp hcard_pos)
+  obtain ⟨e, he⟩ := padToN_hrGraph_nonempty (k := 2) (by norm_num) hℓ le_rfl P
   exact Finset.notMem_empty e (hsub he)
 
 /-- No YES input in `hrYesSet ℓ` is a subset of any NO input in `hrNoSet ℓ`. -/
@@ -110,9 +105,7 @@ theorem harnikRaz_triangleDAG_size_lb {N S : ℕ} (hN : hrN 2 10 ≤ N)
     (1 - ((hrQ 2 ℓ : ℝ) ^ (hrD 2 ℓ))⁻¹) * (4 : ℝ) ^ ℓ ≤ (S : ℝ) := by
   classical
   intro ℓ
-  have hmax : max 10 2 = 10 := by decide
-  have hN' : hrN 2 (max 10 2) ≤ N := by rwa [hmax]
-  have hℓ_ge : max 10 2 ≤ ℓ := (hrEll_spec le_rfl hN').left
+  have hℓ_ge : max 10 2 ≤ ℓ := (hrEll_spec le_rfl (by rwa [show max 10 2 = 10 by decide])).left
   have hYes : (hrYesSet ℓ).Nonempty := hrYesSet_nonempty ℓ
   obtain ⟨C, hC_sep⟩ := triangleDAG_to_circuit T
   let τ : ℝ := (hrYesSet ℓ).inf' hYes C.eval
@@ -120,44 +113,26 @@ theorem harnikRaz_triangleDAG_size_lb {N S : ℕ} (hN : hrN 2 10 ≤ N)
   have hN_ℓ : hrN 2 (max 10 2) ≤ hrN 2 ℓ := hrN_mono_from le_rfl le_rfl hℓ_ge
   have hEll_eq : hrEll 2 (hrN 2 ℓ) = ℓ := hrEll_hrN le_rfl hℓ_ge
   have hP1 :
-      hrPolyProb 2 ℓ (fun P => τ ≤ C.eval (padToN (hrN 2 ℓ) (hrGraph 2 ℓ P))) = 1 := by
-    have hev :
-        (fun P => τ ≤ C.eval (padToN (hrN 2 ℓ) (hrGraph 2 ℓ P))) = (fun _ => True) := by
-      ext P
-      refine ⟨fun _ => trivial, fun _ => ?_⟩
-      exact Finset.inf'_le C.eval (Finset.mem_image.mpr ⟨P, Finset.mem_univ P, rfl⟩)
-    rw [hev, hrPolyProb_true]
+      hrPolyProb 2 ℓ (fun P => τ ≤ C.eval (padToN (hrN 2 ℓ) (hrGraph 2 ℓ P))) = 1 :=
+    (hrPolyProb_congr 2 ℓ fun P => ⟨fun _ => trivial, fun _ =>
+      Finset.inf'_le C.eval (Finset.mem_image.mpr ⟨P, Finset.mem_univ P, rfl⟩)⟩).trans
+      (hrPolyProb_true 2 ℓ)
   have hY_le :
       bernProb Finset.univ ((1 : ℝ) / 4)
         (fun Y : Finset (Fin (hrCol 2 ℓ) × Fin (hrQ 2 ℓ)) =>
           τ ≤ C.eval (padToN (hrN 2 ℓ) Y)) ≤
       ((hrQ 2 ℓ : ℝ) ^ (hrD 2 ℓ))⁻¹ := by
-    have himp : ∀ Y : Finset (Fin (hrCol 2 ℓ) × Fin (hrQ 2 ℓ)),
-        τ ≤ C.eval (padToN (hrN 2 ℓ) Y) →
-        ∃ P : Fin (hrD 2 ℓ) → Fin (hrQ 2 ℓ), hrGraph 2 ℓ P ⊆ Y := by
-      intro Y hτ
-      have hnotNo : padToN (hrN 2 ℓ) Y ∉ hrNoSet ℓ := by
-        intro hmem
-        have hlt := hC_sep x₀ hx₀ (padToN (hrN 2 ℓ) Y) hmem
-        linarith only [hτ, hx₀_eq, hlt]
-      unfold hrNoSet at hnotNo
-      rw [Finset.mem_filter] at hnotNo
-      have hex : ∃ P : Fin (hrD 2 ℓ) → Fin (hrQ 2 ℓ),
-          padToN (hrN 2 ℓ) (hrGraph 2 ℓ P) ⊆ padToN (hrN 2 ℓ) Y := by
-        by_contra hall
-        apply hnotNo
-        refine ⟨Finset.mem_univ _, fun P hsub => hall ⟨P, hsub⟩⟩
-      rcases hex with ⟨P, hsub⟩
-      exact ⟨P, (padToN_subset_iff (hrQ_pos 2 ℓ) le_rfl _ _).mp hsub⟩
-    exact (bernProb_mono (by norm_num) (by norm_num) fun Y _ => himp Y).trans
-      (hrP2_no_sound le_rfl (by omega : 10 ≤ ℓ)).left
+    refine (bernProb_mono (by norm_num) (by norm_num) fun Y _ hτ => ?_).trans
+      (hrP2_no_sound le_rfl (by omega : 10 ≤ ℓ)).1
+    have hnotNo : padToN (hrN 2 ℓ) Y ∉ hrNoSet ℓ := fun hmem => by
+      linarith only [hτ, hx₀_eq, hC_sep x₀ hx₀ (padToN (hrN 2 ℓ) Y) hmem]
+    simp only [hrNoSet, Finset.mem_filter, Finset.mem_univ, true_and, not_forall,
+      not_not] at hnotNo
+    rcases hnotNo with ⟨P, hsub⟩
+    exact ⟨P, (padToN_subset_iff (hrQ_pos 2 ℓ) le_rfl _ _).mp hsub⟩
   have hadv := harnikRaz_pointwise_advantage_kary (k := 2) (N := hrN 2 ℓ) le_rfl hN_ℓ C τ
   rw [hEll_eq] at hadv
-  have hle : 1 - ((hrQ 2 ℓ : ℝ) ^ (hrD 2 ℓ))⁻¹ ≤ (S : ℝ) * ((4 : ℝ) ^ ℓ)⁻¹ := by
-    linarith only [hadv, hP1, hY_le]
-  have hpos : (0 : ℝ) < (4 : ℝ) ^ ℓ := by positivity
-  have hmul := mul_le_mul_of_nonneg_right hle (le_of_lt hpos)
-  rwa [mul_assoc, inv_mul_cancel₀ (ne_of_gt hpos), mul_one] at hmul
+  exact (le_mul_inv_iff₀ (by positivity)).mp (by linarith only [hadv, hP1, hY_le])
 
 /-- **Asymptotic Exponentially Sharp Triangle-DAG Lower Bound on the Harnik–Raz Family**
 [HarnikRaz2000], [HrubesPudlak2018], [CavalarKumarRossman2022].
@@ -172,35 +147,20 @@ theorem harnikRaz_triangleDAG_asymptotic_lb {ε : ℝ} (hε : 0 < ε) :
           Real.logb 2
             ((minTriangleDAGSize (hrYesSet (hrEll 2 N)) (hrNoSet (hrEll 2 N))).toNat : ℝ) := by
   let δ : ℝ := 1 - (2 : ℝ) ^ (-(20 : ℤ))
-  have hδ_pos : 0 < δ := by
-    dsimp only [δ]
-    norm_num
-  have hasymp := harnikRaz_asymptotic_kary_lb.right δ ε hδ_pos hε
-  have hN_ge : ∀ᶠ N : ℕ in Filter.atTop, hrN 2 10 ≤ N := Filter.eventually_ge_atTop _
-  filter_upwards [hasymp, hN_ge] with N hNa hN
+  have hδ_pos : 0 < δ := by norm_num [δ]
+  filter_upwards [harnikRaz_asymptotic_kary_lb.2 δ ε hδ_pos hε,
+    Filter.eventually_ge_atTop (hrN 2 10)] with N hNa hN
   set ℓ := hrEll 2 N
-  have hmax : max 10 2 = 10 := by decide
-  have hℓ_ge : max 10 2 ≤ ℓ := (hrEll_spec le_rfl (by rwa [hmax])).left
-  have hYes : (hrYesSet ℓ).Nonempty := hrYesSet_nonempty ℓ
-  have hNo : (hrNoSet ℓ).Nonempty := hrNoSet_nonempty (by omega)
-  have hSep : ∀ x ∈ hrYesSet ℓ, ∀ y ∈ hrNoSet ℓ, ¬ x ⊆ y :=
-    fun _ hx _ hy => hrYesSet_not_subset_hrNoSet ℓ hx hy
+  have hℓ_ge : max 10 2 ≤ ℓ := (hrEll_spec le_rfl (by rwa [show max 10 2 = 10 by decide])).left
   have hfin : minTriangleDAGSize (hrYesSet ℓ) (hrNoSet ℓ) ≠ ⊤ :=
-    minTriangleDAGSize_ne_top_of_not_subset hYes hNo hSep
+    minTriangleDAGSize_ne_top_of_not_subset (hrYesSet_nonempty ℓ) (hrNoSet_nonempty (by omega))
+      (fun _ hx _ hy => hrYesSet_not_subset_hrNoSet ℓ hx hy)
   obtain ⟨T_min⟩ := nonempty_triangleDAG_minSize hfin
-  have hlb1 := harnikRaz_triangleDAG_size_lb hN T_min
-  have h20 := (hrP2_no_sound le_rfl (by omega : 10 ≤ ℓ)).right
+  have h20 := (hrP2_no_sound le_rfl (by omega : 10 ≤ ℓ)).2
   have hlb2 :
-      δ * (4 : ℝ) ^ ℓ ≤ ((minTriangleDAGSize (hrYesSet ℓ) (hrNoSet ℓ)).toNat : ℝ) := by
-    have h1 : δ * (4 : ℝ) ^ ℓ ≤ (1 - ((hrQ 2 ℓ : ℝ) ^ (hrD 2 ℓ))⁻¹) * (4 : ℝ) ^ ℓ :=
-      mul_le_mul_of_nonneg_right (by dsimp only [δ]; linarith only [h20]) (by positivity)
-    exact le_trans h1 hlb1
-  have hlog_mono :
-      Real.logb 2 (δ * (4 : ℝ) ^ ℓ) ≤
-        Real.logb 2 ((minTriangleDAGSize (hrYesSet ℓ) (hrNoSet ℓ)).toNat : ℝ) := by
-    unfold Real.logb
-    exact div_le_div_of_nonneg_right (Real.log_le_log (by positivity) hlb2)
-      (le_of_lt (Real.log_pos (by norm_num)))
-  exact ⟨hfin, le_trans hNa.left hlog_mono⟩
+      δ * (4 : ℝ) ^ ℓ ≤ ((minTriangleDAGSize (hrYesSet ℓ) (hrNoSet ℓ)).toNat : ℝ) :=
+    (mul_le_mul_of_nonneg_right (by dsimp only [δ]; linarith only [h20]) (by positivity)).trans
+      (harnikRaz_triangleDAG_size_lb hN T_min)
+  exact ⟨hfin, hNa.1.trans (Real.logb_le_logb_of_le one_lt_two (by positivity) hlb2)⟩
 
 end Cslib.Circuits.Monotone.RealWPluck

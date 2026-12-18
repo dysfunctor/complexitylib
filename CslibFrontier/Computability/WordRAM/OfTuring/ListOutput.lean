@@ -63,7 +63,7 @@ memory past all visited work-tape cells, keeping every operation inside `Basis.a
   machine with polynomial workspace and polynomial output length to a single fixed
   `Program .additive r` satisfying `Program.ComputesListInTime` at logarithmic word width with
   linear-in-input-length setup overhead `C * T a + C * |encIn a| + C`.
-* `Cslib.WordRAM.computesListInTime_of_computableInO_polySpace`: lifts any `ComputableInO`
+* `Cslib.WordRAM.computesListInTime_of_computableInO_polySpace`: lifts any `ComputableInOWithOutput`
   certificate with polynomial workspace to a single fixed `Program .additive r` satisfying
   `Program.ComputesListInTime` at logarithmic word width with linear-in-input-length setup
   overhead `C * T a + C * |encIn a| + C`.
@@ -583,15 +583,15 @@ theorem computesListInTime_of_computableInTimeAndSpace {α β : Type*} {f : α �
   change setupCost K D e n + (2 * K + 13 + T a * (stepCost K M + 2)) + 2 ≤ C * T a + C * n + C
   omega
 
-/-- **Space-bounded `ComputableInO` transducers on the word RAM.** If `f` is computable in
-`Turing.MultiTapeTM.ComputableInO f encIn encOut T S` with polynomial space
+/-- **Space-bounded `ComputableInOWithOutput` transducers on the word RAM.** If `f` is computable in
+`Turing.MultiTapeTM.ComputableInOWithOutput f encIn encOut T S` with polynomial space
 `S a ≤ D * (|encIn a| + 1) ^ e`, then one fixed program over `Basis.additive`, run on
 `(encIn a).map Bool.toNat`, returns `(encOut (f a)).map Bool.toNat` as a length-prefixed array
 within `C * T a + C * |encIn a| + C` instructions at every word size `w ≥ logWidth k' |encIn a|`,
 for constants `C` and `k' > 0`. -/
 theorem computesListInTime_of_computableInO_polySpace {α β : Type*} {f : α → β}
     {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {T S : α → ℕ}
-    (hc : Turing.MultiTapeTM.ComputableInO f encIn encOut T S) {D e : ℕ}
+    (hc : Turing.MultiTapeTM.ComputableInOWithOutput f encIn encOut T S) {D e : ℕ}
     (hS : ∀ a, S a ≤ D * ((encIn a).length + 1) ^ e) :
     ∃ (C k' r : ℕ) (p : Program .additive r), 0 < k' ∧
       p.ComputesListInTime (fun _ a => (encIn a).map Bool.toNat)

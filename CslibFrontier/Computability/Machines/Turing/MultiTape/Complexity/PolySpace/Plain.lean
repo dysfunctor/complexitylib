@@ -20,7 +20,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 
 `Turing.MultiTapeTM.ComputableInPolySpace`, computability within polynomial space by any machine,
 has direct plain closure rules — identity, composition, pairing, conditionals and binary-counted
-iteration — proved directly via `Turing.MultiTapeTM.ComputableInSpace` without routing through
+iteration — proved directly via `Turing.MultiTapeTM.ComputableInSpaceWithOutput` without routing
+through
 tidy computability. The certificates and the inclusion of polynomial time
 (`Turing.MultiTapeTM.ComputableInPolySpace.of_polyTime`) are in
 `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic`.
@@ -108,7 +109,7 @@ theorem iterate [Inhabited β] {n : α → ℕ} {init : α → β} {step : β �
   obtain ⟨Ss, hSs, hsS⟩ := hstep.exists_inSpace
   obtain ⟨cs, ds, hSs_le⟩ := hSs.exists_le
   exact of_inSpace (by growth_poly)
-    (ComputableInSpace.iterate hnS hiS hsS
+    (ComputableInSpaceWithOutput.iterate hnS hiS hsS
       (Q := fun a => cs * (B a + 1) ^ ds)
       (fun a k hk => (hSs_le _).trans (Nat.mul_le_mul_left cs
         (Nat.pow_le_pow_left (Nat.add_le_add_right (hstate a k hk) 1) ds)))

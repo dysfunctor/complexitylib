@@ -130,7 +130,7 @@ def mapSpecOf (copies : ℕ) (z : Demand → Fin (S.resolution + 1)) (pay : Supp
 
 variable (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
   (grid : S.SelectedGridTerm (step.inputNetwork N) term)
   {k : ℕ} {scalar : Fin k → K} (idx : K → ℕ) (hidx : ∀ i, idx (scalar i) = i.val)
   (bank : (step.preparedTerm N term S grid).ScalarBank v scalar)
@@ -166,9 +166,9 @@ end MapSpec
 
 variable {N N' : A.Network K}
   {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
   {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
   (grid : S.SelectedGridTerm (step.inputNetwork N) term)
   (grid' : S.SelectedGridTerm (step.inputNetwork N') term')
   (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)

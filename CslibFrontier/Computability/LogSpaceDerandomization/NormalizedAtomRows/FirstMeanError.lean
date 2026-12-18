@@ -20,7 +20,8 @@ The first-prefix pattern is adapted from Samuel Schlesinger's compression API.
 -/
 public section
 noncomputable section
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
 open Finset Cslib Cslib.Probability Cslib.RowCompression
 open scoped BigOperators
 attribute [local instance] Classical.propDecidable
@@ -99,4 +100,4 @@ theorem actualEstimatedResidual_first_mean_le
     (fun k _ _ => steps k) (s.input children) s.terminalExponent ζ s.residual q second
     j x y (s.residual_nonneg x y) (s.mean_sub_le children j x y)
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

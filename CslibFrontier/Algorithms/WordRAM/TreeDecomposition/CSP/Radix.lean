@@ -36,9 +36,11 @@ single variable `updVar ↦ updVal`.
 
 * `Cslib.Algorithms.WordRAM.TreeDecomposition.radixProjProg_state`,
   `Cslib.Algorithms.WordRAM.TreeDecomposition.radixProjProg_result_lt`,
+  `Cslib.Algorithms.WordRAM.TreeDecomposition.radixProjProg_framed`,
   `Cslib.Algorithms.WordRAM.TreeDecomposition.radixProjProg_spec`,
   `Cslib.Algorithms.WordRAM.TreeDecomposition.radixProjProg_realizes`: read-only preservation,
-  range bound, functional specification, and exact-basis realization of `radixProjProg`.
+  range bound, framed triple, functional specification, and exact-basis realization of
+  `radixProjProg`.
 -/
 
 public section
@@ -129,9 +131,7 @@ private theorem lookupRadixProg_realizes :
         ⟨⟨hq, h1, hfm.of_le hm_div, hfq.of_le (Nat.mod_lt _ hq).le⟩, rfl, hm_div⟩⟩
   unfold lookupRadixProg
   realize [hfold]
-  all_goals
-    obtain ⟨hq, h1, hfq, hfm, hfb⟩ := h
-    assumption
+  all_goals first | exact h.1 | exact h.2.1 | exact h.2.2.1 | exact h.2.2.2.1 | exact h.2.2.2.2
 
 /-! ### General Horner radix projection (`radixProjProg`) -/
 
@@ -170,6 +170,20 @@ instance : WordEncoding RadixProjArgs := ⟨9, encRadixProjArgs⟩
   else
     ofRadix args.q srcL args.srcM
 
+/-- `radixProjAssign` with override disabled (`hasUpd = 0`) is plain `ofRadix`. -/
+@[simp]
+theorem radixProjAssign_noUpd (q srcPtr srcLen srcM updVar updVal dstPtr dstLen : ℕ)
+    (srcL : List ℕ) :
+    radixProjAssign ⟨q, srcPtr, srcLen, srcM, updVar, updVal, 0, dstPtr, dstLen⟩ srcL =
+      ofRadix q srcL srcM := rfl
+
+/-- `radixProjAssign` with override enabled (`hasUpd = 1`) updates `updVar ↦ updVal`. -/
+@[simp]
+theorem radixProjAssign_upd (q srcPtr srcLen srcM updVar updVal dstPtr dstLen : ℕ)
+    (srcL : List ℕ) :
+    radixProjAssign ⟨q, srcPtr, srcLen, srcM, updVar, updVal, 1, dstPtr, dstLen⟩ srcL =
+      Function.update (ofRadix q srcL srcM) updVar updVal := rfl
+
 private def radixProjBody (p : (RadixProjArgs × ℕ) × ℕ) : Memory.Prog ℕ := do
   let ((a, k), acc) := p
   let idx := a.dstLen - 1 - k
@@ -200,11 +214,10 @@ private theorem radixProjBody_eval (a : RadixProjArgs) (k acc : ℕ) (t : Memory
 /-- One Horner step `v % q + q * acc` stays below the next power of `q`. -/
 private theorem horner_step_lt {q acc k : ℕ} (hq : 0 < q) (hacc : acc < q ^ k) (v : ℕ) :
     v % q + q * acc < q ^ (k + 1) := by
-  have hmod : v % q < q := Nat.mod_lt v hq
-  have hmul : q * (acc + 1) ≤ q * q ^ k := Nat.mul_le_mul_left q hacc
+  have hmod := Nat.mod_lt v hq
+  have hmul := Nat.mul_le_mul_left q hacc
   rw [Nat.pow_succ, Nat.mul_comm (q ^ k) q]
-  rw [Nat.mul_add, Nat.mul_one] at hmul
-  omega
+  grind
 
 /-- `radixProjProg` is read-only and leaves memory unchanged. -/
 theorem radixProjProg_state (args : RadixProjArgs) (s : Memory.State) :
@@ -221,6 +234,36 @@ theorem radixProjProg_result_lt {args : RadixProjArgs} (hq : 0 < args.q)
       rw [(radixProjBody_eval args k acc t).2]
       exact horner_step_lt hq hacc _
 
+/-- Framed-triple specification for `radixProjProg`: read-only Horner projection in
+`≤ args.dstLen * (args.srcLen + 1)` memory operations. -/
+theorem radixProjProg_framed {w : ℕ} (args : RadixProjArgs)
+    {srcL dstL : List ℕ} {s : Memory.State}
+    (hsrc : HoldsIn args.srcPtr srcL s) (hsrc_len : srcL.length = args.srcLen)
+    (hdst : HoldsIn args.dstPtr dstL s) (hdst_len : dstL.length = args.dstLen) :
+    Memory.FramedTriple w s (radixProjProg args) (args.dstLen * (args.srcLen + 1)) ∅
+      fun r t => r = toRadix args.q dstL (radixProjAssign args srcL) ∧ t = s := by
+  have hdf := hdst.1
+  exact (forRangeFoldProg_framed_triple (w := w) (s := s) (c := args.srcLen + 1) (S := ∅)
+    (fun k acc t => t = s ∧
+      acc = toRadix args.q (dstL.drop (args.dstLen - k)) (radixProjAssign args srcL))
+    ⟨rfl, by simp [← hdst_len]⟩
+    (fun k hk acc t ⟨ht, hacc⟩ _ => by
+      subst t
+      have := lookupRadixProg_spec (w := w)
+        ⟨args.q, args.srcPtr, args.srcLen, args.srcM,
+          s.mem (args.dstPtr + (args.dstLen - 1 - k))⟩ hsrc hsrc_len
+      unfold radixProjBody
+      framed_triple
+      refine ⟨rfl, ?_⟩
+      dsimp only
+      rw [hacc, hdst.get _ (by omega), show args.dstLen - (k + 1) = args.dstLen - 1 - k by omega,
+        List.drop_eq_getElem_cons (i := args.dstLen - 1 - k) (by omega),
+        show args.dstLen - 1 - k + 1 = args.dstLen - k by omega, toRadix_cons]
+      simp only [radixProjAssign]
+      grind)
+    fun acc t ⟨ht, hacc⟩ _ => ⟨by rwa [Nat.sub_self, List.drop_zero] at hacc, ht⟩).mono
+    (Nat.mul_comm _ _).le fun _ _ => id
+
 /-- Memory validity, functional correctness, and cost bound for `radixProjProg`. -/
 theorem radixProjProg_spec {w : ℕ} (args : RadixProjArgs)
     {srcL dstL : List ℕ} {s : Memory.State}
@@ -231,32 +274,9 @@ theorem radixProjProg_spec {w : ℕ} (args : RadixProjArgs)
     (Memory.spec 0).clientResult s (radixProjProg args) =
       toRadix args.q dstL (radixProjAssign args srcL) ∧
     memoryCost (radixProjProg args) s ≤ args.dstLen * (args.srcLen + 1) := by
-  have hdf := hdst.1
-  have hft : Memory.FramedTriple w s (radixProjProg args) (args.dstLen * (args.srcLen + 1)) ∅
-      fun r _ => r = toRadix args.q dstL (radixProjAssign args srcL) :=
-    (forRangeFoldProg_framed_triple (w := w) (s := s) (c := args.srcLen + 1) (S := ∅)
-      (fun k acc t => t = s ∧
-        acc = toRadix args.q (dstL.drop (args.dstLen - k)) (radixProjAssign args srcL))
-      ⟨rfl, by simp [← hdst_len]⟩
-      (fun k hk acc t ⟨ht, hacc⟩ _ => by
-        subst t
-        have := lookupRadixProg_spec (w := w)
-          ⟨args.q, args.srcPtr, args.srcLen, args.srcM,
-            s.mem (args.dstPtr + (args.dstLen - 1 - k))⟩ hsrc hsrc_len
-        unfold radixProjBody
-        framed_triple
-        refine ⟨rfl, ?_⟩
-        dsimp only
-        rw [hacc, hdst.get _ (by omega), show args.dstLen - (k + 1) = args.dstLen - 1 - k by omega,
-          List.drop_eq_getElem_cons (i := args.dstLen - 1 - k) (by omega),
-          show args.dstLen - 1 - k + 1 = args.dstLen - k by omega, toRadix_cons]
-        unfold radixProjAssign
-        by_cases h1 : args.hasUpd = 1 <;>
-          by_cases h2 : dstL[args.dstLen - 1 - k] = args.updVar <;> simp [h1, h2])
-      fun acc t ⟨_, hacc⟩ _ => by rwa [Nat.sub_self, List.drop_zero] at hacc).mono
-      (by rw [Nat.mul_comm]) fun _ _ => id
-  obtain ⟨hv, hc, -, hres⟩ := framedTriple_iff_realization.mp hft
-  exact ⟨hv, radixProjProg_state args s, hres, hc⟩
+  obtain ⟨hv, hc, -, hres, hst⟩ :=
+    framedTriple_iff_realization.mp (radixProjProg_framed args hsrc hsrc_len hdst hdst_len)
+  exact ⟨hv, hst, hres, hc⟩
 
 /-- Exact-basis Word-RAM realization certificate for `radixProjProg`. -/
 theorem radixProjProg_realizes :

@@ -29,7 +29,8 @@ import CslibFrontier.Tactic.PolyTime
 
 This module proves deterministic subexponential-savings exact `#FormulaSAT`, `FormulaSAT`, and
 `Formula-CAPP` algorithms for subcubic-size De Morgan formulas on native multi-tape Turing machines
-(`Turing.MultiTapeTM.ComputableInO`) up to leaf size `L ≤ n ^ (3 - 16 / q)` (`q ≥ 17`). This is a
+(`Turing.MultiTapeTM.ComputableInOWithOutput`) up to leaf size `L ≤ n ^ (3 - 16 / q)` (`q ≥ 17`).
+This is a
 clean-room formalization inspired by A. Tal, *#SAT Algorithms from Shrinkage* (ECCC Report
 TR15-114, 2015; primary PDF not consulted), proved directly via black-box Håstad shrinkage
 (`Cslib.Circuits.Formula.Hastad.expected_formulaSize_restrict_le`) and McDiarmid's inequality
@@ -52,7 +53,8 @@ TR15-114, 2015; primary PDF not consulted), proved directly via black-box Håsta
    `Γ = 2 - 1 / (2 q)` expectation; McDiarmid's inequality bounds the bad-assignment fraction by
    `2 ^ (-2 m)`.
 5. **Streaming `MultiTapeTM` execution & radix-sort deduplication**: iterating
-   `Nat.log 2 (n + 4)` rounds via `ComputableInO.iterate` reduces every surviving good branch to
+   `Nat.log 2 (n + 4)` rounds via `ComputableInOWithOutput.iterate` reduces every surviving good
+   branch to
    leaf size `≤ M = ⌊n ^ (1 - 10 / q)⌋` on `m = (Nat.nthRoot q n) ^ 2` renamed variables; LSB radix
    sort and run-length deduplication collapse the `≤ 2 ^ (n - m)` leaves to at most
    `(2 m + 5) ^ (2 M + 1)` distinct formulas, each counted once on `{0, 1} ^ m` in total time and
@@ -185,7 +187,7 @@ private theorem computableInO_talSharpSAT {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
         ((C_nat : ℝ) / 2 - 1 / 2) * (1 / (2 ^ talA n : ℝ)) ^ ((2 : ℝ) - 1 / (2 * q : ℝ)) *
           (G.leafSize : ℝ) + 3)
     (hN₀ : ∀ n ≥ N₀, TalParamsOK q C_nat n) :
-    ∃ e : ℕ, ComputableInO (talSharpSAT q C_nat N₀) encDeMorganFormula encNat
+    ∃ e : ℕ, ComputableInOWithOutput (talSharpSAT q C_nat N₀) encDeMorganFormula encNat
       (fun x => 2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e)
       (fun x => 2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e) := by
   let encX := encDeMorganFormula
@@ -205,10 +207,10 @@ private theorem computableInO_talSharpSAT {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
   let Biter : (Σ n, Formula signature n) → ℕ := fun x =>
     listMax (fun k => (encRoundState ((shrinkRound q C_nat)^[k] (talInitState x))).length)
       (List.range (Nat.log 2 (x.1 + 4) + 1))
-  have co_stT : ComputableInO
+  have co_stT : ComputableInOWithOutput
       (fun x => (shrinkRound q C_nat)^[Nat.log 2 (x.1 + 4)] (talInitState x))
       encX encRoundState _ _ :=
-    (ComputableInO.iterate io_Tmax io_st0 io_sr (R := Riter) (Q := Riter) (B := Biter)
+    (ComputableInOWithOutput.iterate io_Tmax io_st0 io_sr (R := Riter) (Q := Riter) (B := Biter)
       (fun x _ hk => le_listMax
         (f := fun k => talSrCost q C_nat dSR ((shrinkRound q C_nat)^[k] (talInitState x)))
         (List.mem_range.2 (Nat.lt_succ_of_le hk)))
@@ -223,9 +225,9 @@ private theorem computableInO_talSharpSAT {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
   obtain ⟨dBK, io_bKey_raw⟩ := pt_bKey.exists_computableInO_pow
   let dFP := max dM dBK
   have liftFP {f : (Σ n, Formula signature n) → ℕ} {d : ℕ} (hd : d ≤ dFP)
-      (hf : ComputableInO f encX encUnary (fun x => ((encX x).length + 1) ^ d)
+      (hf : ComputableInOWithOutput f encX encUnary (fun x => ((encX x).length + 1) ^ d)
         (fun x => ((encX x).length + 1) ^ d)) :
-      ComputableInO f encX encUnary (fun x => ((encX x).length + 1) ^ dFP)
+      ComputableInOWithOutput f encX encUnary (fun x => ((encX x).length + 1) ^ dFP)
         (fun x => ((encX x).length + 1) ^ dFP) :=
     have hle : ∀ x, ((encX x).length + 1) ^ d ≤ 1 * (((encX x).length + 1) ^ dFP + 1) := fun x =>
       (Nat.pow_le_pow_right (show 0 < (encX x).length + 1 by omega) hd).trans (by omega)
@@ -234,8 +236,8 @@ private theorem computableInO_talSharpSAT {q C_nat N₀ : ℕ} (hq : 17 ≤ q)
   have io_bKey := liftFP (le_max_right dM dBK) io_bKey_raw
   obtain ⟨dFin, io_fin⟩ := computableInO_talFinalStage
   have co_main := io_fin.comp (encFinalIn_mk_inO io_m io_bKey co_stT)
-  have co_all : ComputableInO (talSharpSAT q C_nat N₀) encX encNat _ _ :=
-    (io_notGuard.ite (ComputableInO.constZero 0)
+  have co_all : ComputableInOWithOutput (talSharpSAT q C_nat N₀) encX encNat _ _ :=
+    (io_notGuard.ite (ComputableInOWithOutput.constZero 0)
       (io_isSmall.ite co_small co_main)).of_enc_eq fun x => congrArg encNat (by
         unfold talSharpSAT talInitState; dsimp only [Function.comp_apply]
         simp only [decide_eq_true_eq])
@@ -302,7 +304,7 @@ private theorem exists_talSharpSAT_instance {q : ℕ} (hq : 17 ≤ q) :
         talSharpSAT q C_nat N₀ x =
           #{a : BitString x.1 | x.2.eval interpretation a = true}) ∧
       (∀ x : Σ n, Formula signature n, talSharpSAT q C_nat N₀ x ≤ 2 ^ x.1) ∧
-      ComputableInO (talSharpSAT q C_nat N₀) encDeMorganFormula encNat
+      ComputableInOWithOutput (talSharpSAT q C_nat N₀) encDeMorganFormula encNat
         (fun x => 2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e)
         (fun x => 2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e) := by
   obtain ⟨C_nat, _, hC⟩ := exists_tal_hastad_shrinkage_const (q := q) (by omega)
@@ -321,13 +323,13 @@ native multi-tape Turing machines**: for every integer `q ≥ 17`, there exist a
 1. on every De Morgan formula `x = ⟨n, F⟩` satisfying `subcubicFormulaGuard q x`
    (`17 ≤ q ∧ F.leafSize ^ q ≤ n ^ (3 * q - 16)`), `f x` equals the exact number of satisfying
    assignments `#{a : BitString x.1 | x.2.eval interpretation a = true}`;
-2. `f` is computable in native `Turing.MultiTapeTM.ComputableInO` time and space
+2. `f` is computable in native `Turing.MultiTapeTM.ComputableInOWithOutput` time and space
    `O(2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e)`. -/
 theorem exists_subcubic_formulaSharpSAT_native {q : ℕ} (hq : 17 ≤ q) :
     ∃ (f : (Σ n, Formula signature n) → ℕ) (e : ℕ),
       (∀ x : Σ n, Formula signature n, subcubicFormulaGuard q x →
         f x = #{a : BitString x.1 | x.2.eval interpretation a = true}) ∧
-      ComputableInO f encDeMorganFormula encNat
+      ComputableInOWithOutput f encDeMorganFormula encNat
         (fun x => 2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e)
         (fun x => 2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e) := by
   obtain ⟨C_nat, N₀, e, heq, _, hio⟩ := exists_talSharpSAT_instance hq
@@ -346,7 +348,7 @@ theorem decidableInTimeO_subcubicFormulaSAT {q : ℕ} (hq : 17 ≤ q) :
   obtain ⟨dAnd, io_and⟩ := ComputableInPolyTime.bool_and.exists_computableInO_pow
   let g : (Σ n, Formula signature n) → Bool := fun x =>
     talGuardBool q x && decide (0 < talSharpSAT q C_nat N₀ x)
-  have hdec : ComputableInO g encDeMorganFormula encBool
+  have hdec : ComputableInOWithOutput g encDeMorganFormula encBool
       (fun x => 2 ^ (x.1 - Nat.nthRoot q x.1) *
         ((encDeMorganFormula x).length + 1) ^ (e + dG + dP + dAnd + 2))
       (fun x => 2 ^ (x.1 - Nat.nthRoot q x.1) *
@@ -404,13 +406,13 @@ Turing machines**: for every integer `q ≥ 17`, there exist an algorithm
 1. on every De Morgan formula `x = ⟨n, F⟩` satisfying `subcubicFormulaGuard q x`, `g x` equals the
    exact rational acceptance probability
    `(#{a : BitString x.1 | x.2.eval interpretation a = true} : ℚ) / (2 ^ x.1 : ℚ)`;
-2. `g` is computable in native `Turing.MultiTapeTM.ComputableInO` time and space
+2. `g` is computable in native `Turing.MultiTapeTM.ComputableInOWithOutput` time and space
    `O(2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e)` on `encRat`. -/
 theorem exists_subcubic_formulaCAPP_native {q : ℕ} (hq : 17 ≤ q) :
     ∃ (g : (Σ n, Formula signature n) → ℚ) (e : ℕ),
       (∀ x : Σ n, Formula signature n, subcubicFormulaGuard q x →
         g x = (#{a : BitString x.1 | x.2.eval interpretation a = true} : ℚ) / (2 ^ x.1 : ℚ)) ∧
-      ComputableInO g encDeMorganFormula encRat
+      ComputableInOWithOutput g encDeMorganFormula encRat
         (fun x => 2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e)
         (fun x => 2 ^ (x.1 - Nat.nthRoot q x.1) * ((encDeMorganFormula x).length + 1) ^ e) := by
   obtain ⟨C_nat, N₀, e, heq, hle_pow, hio⟩ := exists_talSharpSAT_instance hq

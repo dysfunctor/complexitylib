@@ -101,25 +101,23 @@ vector assignment `v : V → F`. -/
     [InnerProductSpace ℝ F] (ends : ι → V × V) (w : ι → ℝ) (v : V → F) : ℝ :=
   sdpValue ends w v / ∑ e, w e
 
-/-- Any bipartition cuts at most fraction `1` of the total weight when weights are nonnegative. -/
+/-- Any bipartition cuts at most fraction `1` of the total weight when weights are nonnegative and
+total weight is positive. -/
 theorem cutFraction_le_one {ι V : Type*} [Fintype ι] (ends : ι → V × V) {w : ι → ℝ}
-    (hw : ∀ e, 0 ≤ w e) (side : V → Bool) :
+    (hw : ∀ e, 0 ≤ w e) (hsum : 0 < ∑ e, w e) (side : V → Bool) :
     cutFraction ends w side ≤ 1 := by
-  rw [cutFraction]
-  rcases eq_or_lt_of_le (Finset.sum_nonneg fun e _ => hw e) with h0 | hpos
-  · rw [← h0, div_zero]
-    exact zero_le_one
-  · rw [div_le_one hpos, cutValue]
-    exact Finset.sum_le_sum fun e _ => by split_ifs <;> [exact le_rfl; exact hw e]
+  rw [cutFraction, div_le_one hsum, cutValue]
+  exact Finset.sum_le_sum fun e _ => by split_ifs <;> [exact le_rfl; exact hw e]
 
-/-- For any finite weighted multigraph with nonnegative weights, `cutFraction` is bounded above by
+/-- For any finite weighted multigraph with positive total weight, `cutFraction` is bounded above by
 `maxCutOpt`. -/
 theorem cutFraction_le_maxCutOpt {ι V : Type*} [Fintype ι] (ends : ι → V × V) {w : ι → ℝ}
-    (hw : ∀ e, 0 ≤ w e) (side : V → Bool) :
+    (hsum : 0 < ∑ e, w e) (side : V → Bool) :
     cutFraction ends w side ≤ maxCutOpt ends w := by
-  refine le_csSup ⟨1, ?_⟩ ⟨side, rfl⟩
+  refine le_csSup ⟨(∑ e, max (w e) 0) / ∑ e, w e, ?_⟩ ⟨side, rfl⟩
   rintro _ ⟨s, rfl⟩
-  exact cutFraction_le_one ends hw s
+  refine div_le_div_of_nonneg_right (Finset.sum_le_sum fun e _ => ?_) hsum.le
+  split_ifs <;> [exact le_max_left _ _; exact le_max_right _ _]
 
 /-- A proper 2-coloring cuts fraction `1` of the edges. -/
 theorem cutFraction_eq_one_of_forall_ne {ι V : Type*} [Fintype ι] (ends : ι → V × V) {w : ι → ℝ}

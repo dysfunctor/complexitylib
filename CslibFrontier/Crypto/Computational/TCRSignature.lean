@@ -1032,7 +1032,7 @@ theorem exists_reduction_indexedEufCmaGame_le (S : SignatureScheme) (H : KeyedHa
         Game.succProbability (ProbComp.eval (S.eufOneTimeGame otForger (otsParam H n))) +
           Game.succProbability
             (ProbComp.eval (targetCollisionGame H.keyLen H.eval (fun _ _ => true) tcrAdv n)) := by
-  obtain ⟨_, k, Control, hfinite, machine, c, d, hmachine⟩ := hadversary.on
+  obtain ⟨k, Control, hfinite, machine, c, d, hmachine⟩ := hadversary.on.exists_halting_polyClock
   obtain ⟨_, _, sigBound, hsigBoundPoly, _, hsigBoundLe⟩ := exists_ots_bounds S H
   exact ⟨oneTimeForger H sigBound machine c d,
     tcrAdversary S H machine c d,
@@ -1040,8 +1040,8 @@ theorem exists_reduction_indexedEufCmaGame_le (S : SignatureScheme) (H : KeyedHa
     isPPT_tcrAdversary S H machine c d,
     succProbability_indexedEufCmaGame_le_of_machine S H sigBound hsigBoundLe adversary
       machine c d fun input State oracle s => by
-        simpa only [← ProbOracleComp.runWith_eq_run_interpret] using
-          hmachine input State oracle s⟩
+        simpa only [← ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_map] using
+          (hmachine input State oracle s).1⟩
 
 end Reductions
 

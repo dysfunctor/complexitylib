@@ -81,7 +81,8 @@ example : ((step mass (fun n => n))^[4] ⟨4, [], 2⟩).prefix =
     [true, true, false, false] := by decide
 
 -- A finite machine realizes the runtime decoder with the original input's exponent.
-example : ∃ d : ℕ, ComputableInO (fun n : ℕ => decode (mass n) n [] (n / 2)) encUnary encBits
+example : ∃ d : ℕ,
+    ComputableInOWithOutput (fun n : ℕ => decode (mass n) n [] (n / 2)) encUnary encBits
     (fun n => 2 ^ n * (n + 1) ^ d) (fun n => (n + 1) ^ d) := by
   simpa only [encUnary_apply, List.length_replicate] using decoder_bound.computableInO
 

@@ -39,6 +39,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.Space
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Unconditional separations around `PolyL` and completeness of `CVP` for `L`-uniform `NC`
@@ -906,19 +907,20 @@ private theorem expPadded_mem_P_of_mem_DTIME {A : Set (List Bool)} {d : ℕ}
     · have : 1 ≤ 2 ^ (m ^ d) := Nat.one_le_two_pow
       omega
     · simp only [hN, true_and, Nat.le_log_iff_pow_le one_lt_two hN.ne']
-  have hguard : ComputableInO
+  have hguard : ComputableInOWithOutput
       (fun y : List Bool => decide (2 ^ ((undelimit y).length ^ d) ≤ y.length))
       encBits encBool (fun y => y.length) (fun y => y.length) := by
     have hcomp := (hguardPoly.natPair_inO.comp
-      ((ComputableInO.lengthNat.comp ComputableInO.undelimit).prod
-        ComputableInO.lengthNat)).of_enc_eq
+      ((ComputableInOWithOutput.lengthNat.comp ComputableInOWithOutput.undelimit).prod
+        ComputableInOWithOutput.lengthNat)).of_enc_eq
       (encOut := encBool)
       (g := fun y : List Bool => decide (2 ^ ((undelimit y).length ^ d) ≤ y.length))
       fun y => congrArg encBool (hguardEq (undelimit y).length y.length).symm
     refine hcomp.mono 5 (fun y => ?_) (fun y => ?_)
     all_goals have := length_undelimit_le y; simp only [Function.comp_apply]; omega
-  have hdec := hguard.ite ((computableInO_indicator_of_mem_DTIME hA).comp ComputableInO.undelimit)
-    (ComputableInO.const (encIn := encBits) (encMid := encBool) false)
+  have hdec :=
+    hguard.ite ((computableInO_indicator_of_mem_DTIME hA).comp ComputableInOWithOutput.undelimit)
+    (ComputableInOWithOutput.const (encIn := encBits) (encMid := encBool) false)
   have hset : expPadded A d =
       {y | (if decide (2 ^ ((undelimit y).length ^ d) ≤ y.length)
         then indicator A (undelimit y) else false) = true} := by
@@ -1090,11 +1092,12 @@ private def rewriteQueryMachine : QueryMachine RewriteState where
 @[local fun_prop]
 private theorem prefixWireBit_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {rLen n i : α → ℕ} {b : α → Bool}
-    (hr : ComputableInSpace rLen encIn encNat Bs)
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hi : ComputableInSpace i encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encBool Bs) :
-    ComputableInSpace (fun x => prefixWireBit (rLen x) (n x) (i x) (b x)) encIn encNat Bs := by
+    (hr : ComputableInSpaceWithOutput rLen encIn encNat Bs)
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hi : ComputableInSpaceWithOutput i encIn encNat Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encBool Bs) :
+    ComputableInSpaceWithOutput
+      (fun x => prefixWireBit (rLen x) (n x) (i x) (b x)) encIn encNat Bs := by
   space [prefixWireBit]
 
 private theorem encRewriteInput_eq (p : RewriteInput) :
@@ -1414,13 +1417,15 @@ private def rewriteGateSteps (gs : List (Op × List ℕ)) : ℕ :=
   (gs.map fun g => 2 * (encGate g).length + 3).sum
 
 private theorem rewriteStart_inSpace :
-    ComputableInSpace rewriteStart encRewriteInput encRewriteState
+    ComputableInSpaceWithOutput rewriteStart encRewriteInput encRewriteState
       (fun p => Nat.log2 (encRewriteInput p).length + 1) := by
-  have _ : ComputableInSpace (fun p : RewriteInput => p.val.numInputs) encRewriteInput encNat
+  have _ :
+    ComputableInSpaceWithOutput (fun p : RewriteInput => p.val.numInputs) encRewriteInput encNat
       (fun p => Nat.log2 (encRewriteInput p).length + 1) :=
     (ComputableInLogSpace.unaryToBinary_inSpace
       (encRewriteRaw_numInputs_logSpace.restrict _)).mono_le fun _ => Nat.le_succ _
-  have _ : ComputableInSpace (fun p : RewriteInput => p.val.prefixBits.length) encRewriteInput
+  have _ :
+    ComputableInSpaceWithOutput (fun p : RewriteInput => p.val.prefixBits.length) encRewriteInput
       encNat (fun p => Nat.log2 (encRewriteInput p).length + 1) :=
     (ComputableInLogSpace.unaryToBinary_inSpace
       (ComputableInLogSpace.bitsLength.comp
@@ -1561,11 +1566,11 @@ private theorem computableInLogSpace_rewriteGatesBody :
     · exact hnh t hlt
     · rw [Nat.le_antisymm (Nat.le_of_lt_succ ht) (Nat.le_of_not_lt hlt), hst]
       rfl
-  have _ := ComputableInSpace.of_inO Internal.DecoderWords.undelimit_degree.inO_one
-  have _ := ComputableInSpace.of_inO Internal.DecoderWords.dropDelimited_degree.inO_one
-  have _ := (ComputableInSpace.budget_comp_linear doubled_inSpace
-    (ComputableInSpace.delimit encGate)).budget_comp_linear
-    (by space [mkRewrittenGate] : ComputableInSpace
+  have _ := ComputableInSpaceWithOutput.of_inO Internal.DecoderWords.undelimit_degree.inO_one
+  have _ := ComputableInSpaceWithOutput.of_inO Internal.DecoderWords.dropDelimited_degree.inO_one
+  have _ := (ComputableInSpaceWithOutput.budget_comp_linear doubled_inSpace
+    (ComputableInSpaceWithOutput.delimit encGate)).budget_comp_linear
+    (by space [mkRewrittenGate] : ComputableInSpaceWithOutput
       (fun p : RewriteState × Option Bool =>
         mkRewrittenGate p.1.opNat p.1.w0 (prefixWireBit p.1.rLen p.1.n p.1.w1 (p.2.getD false)))
       (QueryMachine.encStateRead encRewriteState) encGate
@@ -1683,7 +1688,7 @@ private theorem computableInLogSpace_prefixOutWire
       List.length_replicate, Nat.add_mul, Nat.mul_assoc]
     omega
   refine (comp_logSpace_of_length_log htuple hlen_log
-    (by space : ComputableInSpace
+    (by space : ComputableInSpaceWithOutput
       (fun q : ℕ × ℕ × ℕ × Bool => prefixWireBit q.1 q.2.1 q.2.2.1 q.2.2.2)
       (encProd encNat (encProd encNat (encProd encNat encBool))) encNat
       (fun q => (encProd encNat (encProd encNat (encProd encNat encBool)) q).length))).congr_fun

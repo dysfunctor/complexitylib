@@ -25,7 +25,8 @@ Defines:
 * `Cslib.Circuits.LinearSize`, `Cslib.Circuits.BoundedTreewidthLinearSize`, and
   `Cslib.Circuits.DuffinSeriesParallelLinearSize`: linear-size circuit classes (the last using
   Duffin two-terminal series-parallel gate graphs `SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`,
-  distinct from Valiant's level-labeled series-parallel VSP class tracked in #15901).
+  distinct from Valiant's level-labeled series-parallel VSP class in
+  `CslibFrontier.Computability.Circuit.ValiantSeriesParallel`).
 * `Cslib.Circuits.linearSize_deMorgan_subset_fullBinary`: embedding of De Morgan linear-size
   circuits into the full binary basis `fullSignature 2 Bool` via
   `fullInterpretation_simulatesWithCost`.
@@ -37,8 +38,8 @@ Defines:
 undirected `SimpleGraph.treewidth` and preserves `SimpleGraph.IsSeriesParallel`, so lower bounds
 against `gateGraph`-based classes are at least as strong as lower bounds against the full
 input+gate undirected graph. Moreover, `DuffinSeriesParallelLinearSize` uses Duffin-TTSP graphs
-(`treewidth ≤ 2`), which is strictly narrower than Valiant's level-labeled series-parallel (VSP)
-circuit class (#15901).
+(`treewidth ≤ 2`), which is incomparable with Valiant's level-labeled series-parallel (VSP)
+circuit class (`Cslib.Circuits.ValiantSPLinearSize`).
 
 ## Main definitions
 
@@ -99,8 +100,8 @@ that every slice `L.slice n` is computed by a circuit of size at most `c * (n + 
 
 /-- Languages decidable by linear-size `σ`-circuits whose gate-dependency graph `gateGraph C`
 (gates only, inputs excluded) is a Duffin two-terminal series-parallel (TTSP) subgraph
-(`SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`; strictly narrower than Valiant's level-labeled
-VSP circuit class tracked in #15901). -/
+(`SimpleGraph.IsSeriesParallel`, `treewidth ≤ 2`; distinct from Valiant's level-labeled VSP
+circuit class `ValiantSPLinearSize`). -/
 @[expose] def DuffinSeriesParallelLinearSize {σ : Signature} (I : Interpretation σ Bool) :
     Set (Language Bool) :=
   {L | ∃ c : ℕ, ∀ n, ∃ C : Circuit σ n 1,

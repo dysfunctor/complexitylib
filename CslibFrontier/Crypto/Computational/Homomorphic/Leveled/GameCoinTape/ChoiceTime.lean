@@ -91,11 +91,12 @@ The clock of a key generation occurs linearly per row and peak workspace occurs 
 public theorem exists_link_time_bound :
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧ Monotone P ∧
       ∀ (evalK : ℕ → List Bool → List Bool × List Bool) (T S : ℕ × List Bool → ℕ),
-      ComputableInO (fun p => evalK p.1 p.2) (encProd encUnary encBits)
+      ComputableInOWithOutput (fun p => evalK p.1 p.2) (encProd encUnary encBits)
         (encProd encBits encBits) T S →
       let K := fun j : ModLeveledChoiceJob => listMax
         (fun w => (encProd encBits encBits (evalK j.primitive.n w)).length) j.linkSeeds
-      ComputableInO (fun j : ModLeveledChoiceJob => Scheme.chooseModLinkCoins evalK j.primitive.n
+      ComputableInOWithOutput
+        (fun j : ModLeveledChoiceJob => Scheme.chooseModLinkCoins evalK j.primitive.n
         j.primitive.indexCoins j.primitive.keyCoins j.primitive.depth j.primitive.capacity j.pk
         j.seed) encModLeveledChoiceJob (Encryption.encChoiceOut encBool)
         (fun j => P ((encModLeveledChoiceJob j).length + K j) + (j.linkSeeds.length + 1) *
@@ -129,8 +130,8 @@ public theorem exists_link_time_bound :
     dsimp only [F, post]
     gcongr
   intro evalK T S heval
-  have hresult := ComputableInO.ite htdeg.inO (hlink evalK T S heval)
-    (ComputableInO.const (encIn := encModLeveledChoiceJob)
+  have hresult := ComputableInOWithOutput.ite htdeg.inO (hlink evalK T S heval)
+    (ComputableInOWithOutput.const (encIn := encModLeveledChoiceJob)
       (encMid := Encryption.encChoiceOut encBool) Scheme.rejectLinkChoice)
   let K := fun j : ModLeveledChoiceJob => listMax
     (fun w => (encProd encBits encBits (evalK j.primitive.n w)).length) j.linkSeeds
@@ -251,11 +252,11 @@ private theorem selectorTag_poly : ComputableInPolyTime selectorTag encModLevele
     (encProd encBool encBool) := by
   realize_ppt [selectorTag]
 
-private theorem tag_linear (a b : Bool) : ComputableInO (tagLeveledChoice a b)
+private theorem tag_linear (a b : Bool) : ComputableInOWithOutput (tagLeveledChoice a b)
     (Encryption.encChoiceOut encBool) (Encryption.encChoiceOut encBool)
     (fun x => (Encryption.encChoiceOut encBool x).length)
     (fun x => (Encryption.encChoiceOut encBool x).length) := by
-  have htag := (ComputableInO.const (encIn := Encryption.encChoiceOut encBool)
+  have htag := (ComputableInOWithOutput.const (encIn := Encryption.encChoiceOut encBool)
     (encMid := encBits) [a, b]).append (g := fun x : Encryption.ChoiceOut Bool => a :: b :: x.state)
     (encOut := encBits) (Encryption.encChoiceOut_state_inO encBool) (fun _ => rfl)
   refine (Encryption.encChoiceOut_mk_inO encBool
@@ -265,11 +266,11 @@ private theorem tag_linear (a b : Bool) : ComputableInO (tagLeveledChoice a b)
   · dsimp
     omega
 
-private theorem swap_linear : ComputableInO swapLeveledChoice
+private theorem swap_linear : ComputableInOWithOutput swapLeveledChoice
     (Encryption.encChoiceOut encBool) (Encryption.encChoiceOut encBool)
     (fun x => (Encryption.encChoiceOut encBool x).length)
     (fun x => (Encryption.encChoiceOut encBool x).length) := by
-  have hu := ComputableInO.of_eq (encIn := Encryption.encChoiceOut encBool)
+  have hu := ComputableInOWithOutput.of_eq (encIn := Encryption.encChoiceOut encBool)
     (encMid := encProd (encProd encBool encBool) encBits)
     (f := fun x : Encryption.ChoiceOut Bool => ((x.msg₀, x.msg₁), x.state)) fun _ => rfl
   exact (((hu.fst'.snd'.prod hu.fst'.fst').prod hu.snd').mono 3
@@ -314,15 +315,16 @@ theorem exists_choose_dispatch_bound :
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
       (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (TL SL : ModLeveledChoiceJob → ℕ) (TZ SZ : ChoiceInput → ℕ),
-    ComputableInO (fun j : ModLeveledChoiceJob => Scheme.chooseModLinkCoins evalK j.primitive.n
+    ComputableInOWithOutput
+      (fun j : ModLeveledChoiceJob => Scheme.chooseModLinkCoins evalK j.primitive.n
       j.primitive.indexCoins j.primitive.keyCoins j.primitive.depth j.primitive.capacity
       j.pk j.seed)
       encModLeveledChoiceJob (Encryption.encChoiceOut encBool) TL SL →
-    ComputableInO (fun x : ChoiceInput => zeroLinkChooseCoins evalK evalE evalCh
+    ComputableInOWithOutput (fun x : ChoiceInput => zeroLinkChooseCoins evalK evalE evalCh
       x.parameters.primitive.n x.parameters.primitive.depth x.parameters.primitive.capacity
       x.parameters.primitive.keyCoins x.parameters.primitive.encCoins x.targetKey x.tape)
       encModLeveledChoiceReplay (Encryption.encChoiceOut encBool) TZ SZ →
-    ComputableInO (fun x : ChoiceInput =>
+    ComputableInOWithOutput (fun x : ChoiceInput =>
         x.parameters.choose evalK evalE evalCh x.targetKey x.tape)
       encModLeveledChoiceReplay (Encryption.encChoiceOut encBool)
       (fun x => (encModLeveledChoiceReplay x).length +
@@ -348,8 +350,8 @@ theorem exists_choose_dispatch_bound :
   have hi := encModLeveledPrimitiveParameters_indexCoins_inO.comp_linear hp
   have hpk := encModLeveledChoiceReplay_targetKey_inO
   have ht := encModLeveledChoiceReplay_tape_inO
-  have htake := ComputableInO.of_linear ComputableInDegree.bitsTake
-  have hdrop := ComputableInO.of_linear ComputableInDegree.bitsDrop
+  have htake := ComputableInOWithOutput.of_linear ComputableInDegree.bitsTake
+  have hdrop := ComputableInOWithOutput.of_linear ComputableInDegree.bitsDrop
   have hrem := hdrop.comp_linear (ht.prod hi)
   have hrest := hdrop.comp_linear (hrem.prod hi)
   have hselector := encModLeveledSelectorInput_mk_inO hp (htake.comp_linear (ht.prod hi))
@@ -359,13 +361,14 @@ theorem exists_choose_dispatch_bound :
     (htake.comp_linear (hrem.prod (hwd.inO.comp hp))))
   have hzero := hz.comp (encModLeveledChoiceReplay_mk_inO hm hpk
     (hdrop.comp_linear (hrest.prod hi)))
-  have hreject := ComputableInO.const (encIn := encModLeveledChoiceReplay)
+  have hreject := ComputableInOWithOutput.const (encIn := encModLeveledChoiceReplay)
     (encMid := Encryption.encChoiceOut encBool) rejectLeveledChoice
-  have hzeroSide := ComputableInO.ite htag.snd' hreject ((tag_linear true false).comp_linear hzero)
-  have hlinkSide := ComputableInO.ite htag.snd'
+  have hzeroSide :=
+    ComputableInOWithOutput.ite htag.snd' hreject ((tag_linear true false).comp_linear hzero)
+  have hlinkSide := ComputableInOWithOutput.ite htag.snd'
     ((tag_linear false true).comp_linear (swap_linear.comp_linear hlink))
     ((tag_linear false false).comp_linear hlink)
-  have hraw := ComputableInO.ite htag.fst' hzeroSide hlinkSide
+  have hraw := ComputableInOWithOutput.ite htag.fst' hzeroSide hlinkSide
   have hwle (x : ChoiceInput) :
       ((encModLeveledPrimitiveParameters x.parameters.primitive).length + 1) ^ d ≤
         ((encModLeveledSelectorInput (selectorInput x)).length + 1) ^ d := by
@@ -445,9 +448,9 @@ private theorem ModLeveledGameParameters.exists_zeroChoice_comp :
       (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
       (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (TA SA : ModLeveledChoiceJob → ℕ) (TC SC : (ℕ × List Bool) × List Bool → ℕ),
-      ComputableInO (fun j => j.zeroArtifact evalK evalE) encModLeveledChoiceJob
+      ComputableInOWithOutput (fun j => j.zeroArtifact evalK evalE) encModLeveledChoiceJob
         (encProd encUnary encPublicKey) TA SA →
-      ComputableInO (fun x => evalCh x.1 x.2) encChooseCoinsInput
+      ComputableInOWithOutput (fun x => evalCh x.1 x.2) encChooseCoinsInput
         (Encryption.encChoiceOut encBool) TC SC →
       let cost := fun x : ModLeveledGameParameters.ChoiceInput =>
         (encModLeveledChoiceReplay x).length +
@@ -456,7 +459,8 @@ private theorem ModLeveledGameParameters.exists_zeroChoice_comp :
         x.parameters.zeroChoiceJob x.targetKey x.tape
       let arg := fun x : ModLeveledGameParameters.ChoiceInput =>
         x.parameters.zeroChoiceArg evalK evalE x.targetKey x.tape
-      ComputableInO (fun x => zeroLinkChooseCoins evalK evalE evalCh x.parameters.primitive.n
+      ComputableInOWithOutput
+        (fun x => zeroLinkChooseCoins evalK evalE evalCh x.parameters.primitive.n
         x.parameters.primitive.depth x.parameters.primitive.capacity
         x.parameters.primitive.keyCoins x.parameters.primitive.encCoins x.targetKey x.tape)
         encModLeveledChoiceReplay (Encryption.encChoiceOut encBool)
@@ -471,8 +475,8 @@ private theorem ModLeveledGameParameters.exists_zeroChoice_comp :
   have hp := encModLeveledGameParameters_primitive_inO.comp_linear
     encModLeveledChoiceReplay_parameters_inO
   have harg := encModLeveledChoiceReplay_tape_inO.prod (hcut.inO.comp hp)
-  have htake := (ComputableInO.of_linear ComputableInDegree.bitsTake).comp_linear harg
-  have hdrop := (ComputableInO.of_linear ComputableInDegree.bitsDrop).comp_linear harg
+  have htake := (ComputableInOWithOutput.of_linear ComputableInDegree.bitsTake).comp_linear harg
+  have hdrop := (ComputableInOWithOutput.of_linear ComputableInDegree.bitsDrop).comp_linear harg
   have hj := encModLeveledChoiceJob_mk_inO hp encModLeveledChoiceReplay_targetKey_inO htake
   have hencoded := ha.of_enc_eq (encC := encProd encUnary encBits)
     (g := fun j => ((j.zeroArtifact evalK evalE).1, encPublicKey (j.zeroArtifact evalK evalE).2))
@@ -532,17 +536,19 @@ theorem exists_zeroLinkChoose_time_bound :
         (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
         (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
         (TC SC : (ℕ × List Bool) × List Bool → ℕ),
-      ComputableInO (fun x => evalK x.1 x.2) (encProd encUnary encBits) (encProd encBits encBits)
+      ComputableInOWithOutput (fun x => evalK x.1 x.2) (encProd encUnary encBits)
+        (encProd encBits encBits)
         TK SK →
-      ComputableInO (fun x => evalE x.1 x.2) encBitEncryptionSeed encBits TE SE →
-      ComputableInO (fun x => evalCh x.1 x.2) encChooseCoinsInput
+      ComputableInOWithOutput (fun x => evalE x.1 x.2) encBitEncryptionSeed encBits TE SE →
+      ComputableInOWithOutput (fun x => evalCh x.1 x.2) encChooseCoinsInput
         (Encryption.encChoiceOut encBool) TC SC →
       let job := fun x : ModLeveledGameParameters.ChoiceInput =>
         x.parameters.zeroChoiceJob x.targetKey x.tape
       let arg := fun x : ModLeveledGameParameters.ChoiceInput =>
         x.parameters.zeroChoiceArg evalK evalE x.targetKey x.tape
       let prep := fun x => (encModLeveledChoiceReplay x).length + P ((job x).zeroSize evalK evalE)
-      ComputableInO (fun x => zeroLinkChooseCoins evalK evalE evalCh x.parameters.primitive.n
+      ComputableInOWithOutput
+        (fun x => zeroLinkChooseCoins evalK evalE evalCh x.parameters.primitive.n
         x.parameters.primitive.depth x.parameters.primitive.capacity
         x.parameters.primitive.keyCoins x.parameters.primitive.encCoins x.targetKey x.tape)
         encModLeveledChoiceReplay (Encryption.encChoiceOut encBool)
@@ -922,12 +928,13 @@ theorem exists_choiceCost :
       (evalCh : (ℕ × List Bool) → List Bool → Encryption.ChoiceOut Bool)
       (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
       (TC SC : (ℕ × List Bool) × List Bool → ℕ),
-    ComputableInO (fun a => evalK a.1 a.2) (encProd encUnary encBits) (encProd encBits encBits)
+    ComputableInOWithOutput (fun a => evalK a.1 a.2) (encProd encUnary encBits)
+      (encProd encBits encBits)
       TK SK →
-    ComputableInO (fun a => evalE a.1 a.2) encBitEncryptionSeed encBits TE SE →
-    ComputableInO (fun a => evalCh a.1 a.2) encChooseCoinsInput
+    ComputableInOWithOutput (fun a => evalE a.1 a.2) encBitEncryptionSeed encBits TE SE →
+    ComputableInOWithOutput (fun a => evalCh a.1 a.2) encChooseCoinsInput
       (Encryption.encChoiceOut encBool) TC SC →
-    ComputableInO (fun x : ChoiceInput =>
+    ComputableInOWithOutput (fun x : ChoiceInput =>
         x.parameters.choose evalK evalE evalCh x.targetKey x.tape)
       encModLeveledChoiceReplay (Encryption.encChoiceOut encBool)
       (choiceCost P Q R true evalK evalE TK TE TC)

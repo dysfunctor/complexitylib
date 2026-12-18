@@ -20,7 +20,7 @@ open Cslib Cslib.Complexity Turing Turing.MultiTapeTM
 private def oddOnes (word : List Bool) : Bool := word.foldl (fun b x => b ^^ x) false
 
 private theorem computableInLogSpace_oddOnes : ComputableInLogSpace oddOnes encBits encBool := by
-  obtain ⟨c, h, -⟩ := ComputableInO.foldl_bits_finite encBool (fun b x => b ^^ x) false
+  obtain ⟨c, h, -⟩ := ComputableInOWithOutput.foldl_bits_finite encBool (fun b x => b ^^ x) false
   exact ⟨_, c, h.mono (fun _ => le_rfl) fun _ =>
     by simpa using Nat.le_mul_of_pos_right c (Nat.succ_pos _)⟩
 

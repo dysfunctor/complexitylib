@@ -29,7 +29,7 @@ search certificate applies to request layouts with different key and description
 
 namespace Turing.MultiTapeTM.Universal
 
-open Cslib.Encoding ComputableInO
+open Cslib.Encoding ComputableInOWithOutput
 
 /-- The selected action of the first row matching the transition key, if there is one. -/
 @[expose] public def lookupAction (r : Desc × Key) : Option Act :=
@@ -52,9 +52,11 @@ public theorem lookupAction_clip (d : Desc) (q : ℕ) (input : Option ℕ)
 first-hit lookup. The projection certificates charge the lengths of their encoded outputs,
 including any framing added by the key projection. -/
 public theorem lookupAction_inO {α : Type} {enc : α ↪ List Bool} {desc : α → Desc} {key : α → Key}
-    (hdesc : ComputableInO desc enc eDesc (fun r => (enc r).length) (fun r => (enc r).length))
-    (hkey : ComputableInO key enc eKey (fun r => (enc r).length) (fun r => (enc r).length)) :
-    ComputableInO (fun r => lookupAction (desc r, key r)) enc (encOption eAct)
+    (hdesc :
+      ComputableInOWithOutput desc enc eDesc (fun r => (enc r).length) (fun r => (enc r).length))
+    (hkey :
+      ComputableInOWithOutput key enc eKey (fun r => (enc r).length) (fun r => (enc r).length)) :
+    ComputableInOWithOutput (fun r => lookupAction (desc r, key r)) enc (encOption eAct)
       (fun r => ((enc r).length + 1) ^ 3) (fun r => (enc r).length) := by
   have htable := eDesc_table_inO.comp_linear hdesc
   have hmap := optionMap_linear (ComputableInDegree.snd eKey eAct)

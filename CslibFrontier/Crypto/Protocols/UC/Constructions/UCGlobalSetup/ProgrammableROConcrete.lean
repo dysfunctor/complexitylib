@@ -16,7 +16,6 @@ import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Concrete Call Budgets, Local Realization, and Authenticated Separations for `ProgrammableRO`
@@ -128,6 +127,11 @@ open Cslib.Probability
 open Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
+attribute [local uc_norm]
+  Cslib.ProbOracleComp.simulate_pure Cslib.ProbOracleComp.simulate_bind
+  Cslib.ProbOracleComp.simulate_map Cslib.ProbOracleComp.simulate_query
+  Cslib.ProbOracleComp.simulate_sample
+
 /-! ### Part 1: Tight Call Budgets for `ProgrammableRO.resource` -/
 
 section ResourceBudgets
@@ -142,6 +146,18 @@ write (since `.program` draws no private coins). -/
   | (_, .read _ _) => 1
   | (_, .program _) => 0
 
+omit [DecidableEq Sid] [DecidableEq X] [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)] in
+/-- `.read` requests have read-cost `1`. -/
+@[simp, scoped grind =]
+theorem progROReadCost_read (c : Caller (Position Sid n)) (i : Sid) (x : X) :
+    progROReadCost V (c, .read i x) = 1 := rfl
+
+omit [DecidableEq Sid] [DecidableEq X] [∀ x, Fintype (V x)] [∀ x, Nonempty (V x)] in
+/-- `.program` requests have read-cost `0`. -/
+@[simp, scoped grind =]
+theorem progROReadCost_program (c : Caller (Position Sid n)) (w : Writes V) :
+    progROReadCost V (c, .program w) = 0 := rfl
+
 /-- Any `.program` batch write on `ProgrammableRO.resource` incurs `0` calls for an arbitrary
 coin-cost function `cost : ℕ ⊕ Empty → ℕ`, regardless of batch size `w.length`. -/
 theorem resource_handle_isCostBounded_program
@@ -149,7 +165,7 @@ theorem resource_handle_isCostBounded_program
     (c : Caller (Position Sid n)) (w : Writes V) (s : State Sid V) :
     OracleComp.IsCostBounded cost
       (((resource n Sid V κ).handle (c, .program w)).run s) 0 := by
-  dsimp only [resource, StateT.run]
+  rw [resource_handle_program]
   exact OracleComp.IsCostBounded.pure _ 0
 
 /-- Tight factor-`1` coin-call bound under `Machine.runFrom` for programs bounded by `m` `.read`
@@ -174,12 +190,8 @@ theorem resource_run_isQueryBounded_of_readCost (κ : ℕ) {α : Type}
     (prog : ProbOracleComp (Stamped (Position Sid n) (Reply Sid V)) α) {m : ℕ}
     (hm : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (progROReadCost V)) prog m) :
     OracleComp.IsQueryBounded ((resource n Sid V κ).run prog) m := by
-  rw [Machine.run, Machine.link]
   refine Machine.isQueryBounded_closeProgram ?_
-  change OracleComp.IsQueryBounded
-    (ProbOracleComp.sample (pure empty) >>= fun s =>
-      Prod.fst <$> (resource n Sid V κ).runFrom prog s) m
-  erw [ProbOracleComp.sample_pure, pure_bind]
+  uc_norm [Machine.link]
   exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
     (resource_runFrom_isQueryBounded_of_readCost V κ prog hm empty)
 
@@ -190,7 +202,7 @@ theorem resource_run_isQueryBounded (κ : ℕ) {α : Type}
     (hm : OracleComp.IsQueryBounded prog m) :
     OracleComp.IsQueryBounded ((resource n Sid V κ).run prog) m :=
   resource_run_isQueryBounded_of_readCost V κ prog
-    (hm.of_le fun q => by rcases q with _ | ⟨_, _ | _⟩ <;> simp [progROReadCost])
+    (hm.of_le fun q => by rcases q with _ | ⟨_, _ | _⟩ <;> simp)
 
 /-- Programs making zero private samples and zero `.read` queries incur `0` cost under
 `ProgrammableRO.resource` for an arbitrary coin-cost function `cost : ℕ ⊕ Empty → ℕ`, even across
@@ -292,26 +304,19 @@ theorem eval_exec_localProgROProto {AdvQ AdvR : Type}
     (exec (localProgROProto X Val) A C Z κ z).eval =
       (exec (indepTypedROFunc X Val).toProtocol A C Z κ z).eval := by
   refine eval_exec_eq_of_protocol_represent (localProgROProto X Val)
-    (indepTypedROFunc X Val).toProtocol A C Z κ z Prod.snd ?_ fun q s => ?_
-  · dsimp only [localProgROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
+    (indepTypedROFunc X Val).toProtocol A C Z κ z Prod.snd
+    (by uc_norm [localProgROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
       Machine.comp, localProgROFront, localProgROSetup, indepTypedROFunc,
-      IdealFunctionality.toProtocol]
-    simp only [pure_bind, ProbComp.eval_pure, PMF.pure_map]
-  · rcases q with ⟨i, x⟩ | _
-    · dsimp only [localProgROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
-        Machine.comp, localProgROFront, localProgROSetup, indepTypedROFunc,
-        IdealFunctionality.toProtocol, protocolSpec, StateT.run, StateT.lift, StateT.map]
-      simp only [Machine.runFrom_map, Machine.runFrom_query, ProbOracleComp.sample_map,
-        bind_pure_comp, Functor.map_map, Machine.closeEval_map, Machine.closeEval_sample,
-        PMF.map_comp]
-      erw [Machine.closeEval_sample]
-      rfl
-    · dsimp only [localProgROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
-        Machine.comp, localProgROFront, indepTypedROFunc, IdealFunctionality.toProtocol,
-        StateT.run]
-      erw [Machine.runFrom_pure, ProbOracleComp.sample_pure]
-      simp only [Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
-      rfl
+      IdealFunctionality.toProtocol]) fun q s => ?_
+  rcases q with ⟨i, x⟩ | _
+  · uc_norm [localProgROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
+      Machine.comp, localProgROFront, localProgROSetup, indepTypedROFunc,
+      IdealFunctionality.toProtocol, protocolSpec, StateT.run, StateT.lift, StateT.map,
+      Equiv.prodAssoc_apply]
+  · uc_norm [localProgROProto, HybridFunctionality.close, HybridFunctionality.toMachine,
+      Machine.comp, localProgROFront, indepTypedROFunc, IdealFunctionality.toProtocol,
+      Equiv.prodAssoc_apply]
+    uc_norm [StateT.run]
 
 /-- Premise-free `0`-error concrete emulation of `indepTypedROFunc` by `localProgROProto` on any
 concrete profile `p`. -/
@@ -383,23 +388,19 @@ theorem localProgROProto_drift_advantage_le [DecidableEq Val] {AdvQ AdvR : Type}
     refine Machine.closeTo_eval_run (localProgROSetup X Val κ C)
       (localProgRODriftSetup X Val x₀ v₀ v₁ κ C) Eq budget (Fintype.card Val : ℝ≥0∞)⁻¹ prog
       (fun k₁ k₂ hk => by
-        dsimp only [localProgROSetup, localProgRODriftSetup]
-        erw [ProbComp.eval_pure, PMF.pure_bind, PMF.pure_bind]
-        simpa [budget, empty] using hk empty empty rfl)
+        uc_norm [localProgROSetup, localProgRODriftSetup]
+        simpa [budget] using hk empty empty rfl)
       (fun q s₁ s₂ k₁ k₂ hEq hk => ?_)
     subst hEq
-    dsimp only [localProgROSetup, localProgRODriftSetup, StateT.run, read]
+    change State (X := X) Unit (fun _ => Val) at s₁
     cases hcx : s₁.cells () q with
     | some v =>
-      simp only [Option.some_ne_none, false_and, ↓reduceIte, ProbOracleComp.sample_pure,
-        Machine.closeEval_pure, pure_bind]
-      erw [PMF.pure_bind, PMF.pure_bind]
+      uc_norm [localProgROSetup, localProgRODriftSetup, StateT.run, read_hit () q s₁ v hcx, hcx,
+        Option.some_ne_none, false_and, ↓reduceIte]
       exact hk v s₁ s₁ rfl
     | none =>
-      erw [bind_map_left]
-      simp only [Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_bind,
+      uc_norm [localProgROSetup, localProgRODriftSetup, StateT.run, read_miss () q s₁ hcx,
         ProbComp.eval_uniform]
-      erw [PMF.bind_map, PMF.bind_bind]
       by_cases hqx : q = x₀
       · subst hqx
         have hsum : (∑' v : Val, (PMF.uniformOfFintype Val) v *
@@ -411,15 +412,16 @@ theorem localProgROProto_drift_advantage_le [DecidableEq Val] {AdvQ AdvR : Type}
         by_cases hv : v = v₀
         · simp only [hv, ↓reduceIte]
           exact Game.closeTo_iff_advantage_le.mpr (Game.advantage_le_one _ _)
-        · simp only [hv, and_false, ↓reduceIte, ProbComp.eval_pure]
-          erw [PMF.pure_bind]
+        · uc_norm [hv, and_false, ↓reduceIte]
           change CloseTo (k₁ (v, _)) (k₂ (v, _)) 0
-          exact (hk v _ _ rfl).mono (le_of_eq (by simp [budget]))
+          exact (hk v (commit (X := X) (V := fun _ => Val) () [⟨q, v⟩] s₁) _ rfl).mono
+            (le_of_eq (by simp [budget]))
       · refine CloseTo.bind_right (PMF.uniformOfFintype Val) fun v _ => ?_
-        simp only [hqx, false_and, and_false, ↓reduceIte, ProbComp.eval_pure]
-        erw [PMF.pure_bind]
+        uc_norm [hqx, false_and, and_false, ↓reduceIte]
         change CloseTo (k₁ (v, _)) (k₂ (v, _)) (budget s₁)
-        exact (hk v _ _ rfl).mono (le_of_eq (by simp [budget, Function.update_of_ne (Ne.symm hqx)]))
+        exact (hk v (commit (X := X) (V := fun _ => Val) () [⟨q, v⟩] s₁) _ rfl).mono
+          (le_of_eq (by simp [budget, List.dlookup_cons_ne []
+            (⟨q, v⟩ : Sigma fun _ : X => Val) (Ne.symm hqx)]))
   rw [localProgROProto, localProgRODriftProto,
     HybridFunctionality.advantage_close (localProgROFront X Val)
       (localProgROSetup X Val) (localProgRODriftSetup X Val x₀ v₀ v₁) A C Z κ z,
@@ -450,21 +452,12 @@ theorem localProgROProto_drift_ssp_within_one_eq_zero [DecidableEq Val]
     (localProgROSetup X Val κ C) (localProgRODriftSetup X Val x₀ v₀ v₁ κ C)
     empty empty rfl rfl (fun x => ?_) hprog
   · rw [heq, Game.advantage_self]
-  · dsimp only [localProgROSetup, localProgRODriftSetup, StateT.run, read, empty]
-    simp only [Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_bind,
-      ProbComp.eval_uniform, PMF.map_comp, PMF.bind_map, PMF.map_bind]
-    have hlhs : PMF.map (Prod.fst ∘ fun v : Val =>
-        (v, ({ cells := (Function.update (fun _ _ => none) ()
-          (Function.update (fun _ => none) x (some v))) } :
-          State (X := X) Unit (fun _ => Val)))) (PMF.uniformOfFintype Val) =
-        PMF.uniformOfFintype Val := PMF.map_id _
-    rw [hlhs]
-    symm
-    refine (congrArg (fun g => (PMF.uniformOfFintype Val).bind g) (funext fun v => ?_)).trans
-      (PMF.bind_pure _)
-    by_cases hv : x = x₀ ∧ v = v₀
-    · simp [hv, commit, patch, ProbComp.eval_pure, PMF.pure_map]
-    · simp [hv, ProbComp.eval_pure, PMF.pure_map]
+  · uc_norm [localProgROSetup, localProgRODriftSetup, StateT.run, read_miss () x empty rfl,
+      ProbComp.eval_uniform]
+    refine (PMF.map_id _).trans (Eq.symm ?_)
+    refine (congrArg (PMF.bind _) (funext fun v => ?_)).trans (PMF.bind_pure _)
+    by_cases hv : x = x₀ ∧ v = v₀ <;>
+      uc_norm [hv, empty_cells, and_self, and_false, ↓reduceIte]
 
 /-- Minimal `2`-query distinguisher on `1`-party plain UC querying party `(0, x₀)` twice and
 checking whether both digests agree. -/
@@ -479,12 +472,10 @@ omit [DecidableEq X] [Fintype Val] [Nonempty Val] in
 theorem localProgRODriftCheckEnv_isQueryBounded [DecidableEq Val] {AdvQ AdvR : Type}
     (x₀ : X) (κ : ℕ) (z : List Bool) :
     OracleComp.IsQueryBounded
-      (localProgRODriftCheckEnv X Val (AdvQ := AdvQ) (AdvR := AdvR) x₀ κ z) 2 := by
-  refine ((OracleComp.IsCostBounded.query _).bind fun _ =>
+      (localProgRODriftCheckEnv X Val (AdvQ := AdvQ) (AdvR := AdvR) x₀ κ z) 2 :=
+  ((OracleComp.IsCostBounded.query _).bind fun _ =>
     (OracleComp.IsCostBounded.query _).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono ?_
-  dsimp [Sum.elim]
-  omega
+      OracleComp.IsCostBounded.pure _ 0).mono (by decide)
 
 omit [DecidableEq X] [Fintype Val] [Nonempty Val] in
 private theorem eval_exec_localProgROFront_close_check [DecidableEq Val] {AdvQ AdvR : Type}
@@ -495,48 +486,29 @@ private theorem eval_exec_localProgROFront_close_check [DecidableEq Val] {AdvQ A
       (Machine.closeEval (((R κ ∅).handle x₀).run s₀)).bind fun y =>
         (Machine.closeEval (((R κ ∅).handle x₀).run y.2)).map fun y' =>
           decide (y.1 = y'.1) := by
-  let M := execMachine ((localProgROFront X Val).close R) A κ ∅
   have hhandle (sA : (liftAdversary (A κ ∅)).State) (st : (R κ ∅).State) :
-      Machine.closeEval ((M.handle (.inl ((0 : Fin 1), x₀))).run (sA, (PUnit.unit, st))) =
+      Machine.closeEval (((execMachine ((localProgROFront X Val).close R) A κ ∅).handle
+          (.inl ((0 : Fin 1), x₀))).run (sA, (PUnit.unit, st))) =
         (Machine.closeEval (((R κ ∅).handle x₀).run st)).map
           fun y => (some y.1, (sA, (PUnit.unit, y.2))) := by
-    change Machine.closeEval (((execMachine ((localProgROFront X Val).close R) A κ ∅).handle
-      (.inl ((0 : Fin 1), x₀))).run (sA, (PUnit.unit, st))) = _
-    erw [execMachine_handle_inl_of_notMem _ A κ ∅ (Finset.notMem_empty 0)]
-    dsimp only [HybridFunctionality.close]
-    erw [Machine.closeEval_map, Machine.closeEval_comp_handle]
-    dsimp only [HybridFunctionality.toMachine, localProgROFront, protocolSpec, StateT.run,
-      StateT.lift]
-    erw [Machine.runFrom_bind, Machine.runFrom_map, Machine.runFrom_query, Machine.closeEval_bind]
-    simp only [Machine.runFrom_pure, Machine.closeEval_map, Machine.closeEval_pure]
-    erw [PMF.map_bind, PMF.bind_bind]
-    simp only [PMF.pure_bind]
-    erw [PMF.bind_map]
-    dsimp only [corruptRouter, Machine.comp]
-    refine (congrArg (PMF.bind _) (funext fun a => PMF.pure_map _ _)).trans ?_
-    erw [PMF.bind_pure_comp]
-    rfl
-  rw [exec, Machine.eval_run_eq_bind_closeEval]
-  have hinit : M.init.eval =
+    uc_norm [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+      HybridFunctionality.close, HybridFunctionality.toMachine, localProgROFront, protocolSpec,
+      Finset.notMem_empty, ↓reduceIte, Equiv.prodAssoc_apply]
+    uc_norm [StateT.run, Equiv.prodAssoc_apply]
+  have hinit : (execMachine ((localProgROFront X Val).close R) A κ ∅).init.eval =
       (liftAdversary (A κ ∅)).init.eval.bind fun sA =>
-        PMF.pure ((sA, (PUnit.unit, s₀)) : M.State) := by
-    dsimp only [M, execMachine, Machine.comp, corruptRouter, HybridFunctionality.close,
-      HybridFunctionality.toMachine, localProgROFront]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, hinitR, PMF.pure_bind]
-  change M.init.eval.bind _ = _
-  rw [hinit]
-  erw [PMF.bind_bind]
+        PMF.pure ((sA, (PUnit.unit, s₀)) :
+          (execMachine ((localProgROFront X Val).close R) A κ ∅).State) := by
+    uc_norm [execMachine, Machine.comp, corruptRouter, HybridFunctionality.close,
+      HybridFunctionality.toMachine, localProgROFront, hinitR]
+  rw [exec, Machine.eval_run_eq_bind_closeEval]
+  uc_norm [hinit]
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun sA _ => ?_).trans (PMF.bind_const _ _)
-  erw [PMF.pure_bind]
-  dsimp only [localProgRODriftCheckEnv]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, hhandle sA s₀,
-    PMF.map_bind, PMF.bind_map]
+  uc_norm [localProgRODriftCheckEnv, hhandle]
   refine congrArg (PMF.bind _) (funext fun y => ?_)
-  erw [Function.comp_apply, Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-    hhandle sA y.2, PMF.map_bind, PMF.bind_map]
-  simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  erw [PMF.bind_pure_comp]
-  simp only [Option.some.injEq]
+  refine (congrArg (fun p => p.bind fun a => PMF.pure (decide (some y.1 = a.1)))
+    (hhandle sA y.2)).trans ?_
+  uc_norm [Option.some.injEq]
 
 /-- Exact sharpness witness at `2` queries: `localProgRODriftCheckEnv x₀` achieves exact advantage
 `(Fintype.card Val : ℝ≥0)⁻¹` separating `localProgROProto` from `localProgRODriftProto x₀ v₀ v₁`
@@ -547,40 +519,34 @@ theorem localProgROProto_drift_advantage_eq [DecidableEq Val] {AdvQ AdvR : Type}
     advantage (localProgROProto X Val) (localProgRODriftProto X Val x₀ v₀ v₁) A S ∅
         (localProgRODriftCheckEnv X Val x₀) κ z =
       (Fintype.card Val : ℝ≥0)⁻¹ := by
-  have hread0 :
-      read (V := fun _ => Val) () x₀ empty =
-        (fun v => (v, ({ cells := (Function.update (fun _ _ => none) ()
-            (Function.update (fun _ => none) x₀ (some v))) } :
-            State (X := X) Unit (fun _ => Val)))) <$> ProbComp.uniform Val := by
-    simp [read, empty]
   have heq1 : (exec (localProgROProto X Val) A ∅ (localProgRODriftCheckEnv X Val x₀) κ z).eval =
       PMF.pure true := by
     rw [localProgROProto,
       eval_exec_localProgROFront_close_check X Val (localProgROSetup X Val) κ rfl]
-    dsimp only [localProgROSetup, StateT.run]
-    rw [hread0, Machine.closeEval_sample, ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map]
-    refine (Probability.PMF.bind_congr_on_support _ _ _ fun v _ => ?_).trans
-      (PMF.bind_const _ _)
-    dsimp only [Function.comp_def]
-    erw [read_hit (V := fun _ => Val) () x₀ _ v (by simp)]
-    simp [ProbOracleComp.sample_pure, Machine.closeEval_pure]
+    uc_norm [localProgROSetup, StateT.run, read_miss () x₀ empty rfl, ProbComp.eval_uniform]
+    refine (Probability.PMF.bind_congr_on_support _ _ _ fun v _ => ?_).trans (PMF.bind_const _ _)
+    have hhit : (commit (X := X) (V := fun _ => Val) () [⟨x₀, v⟩] empty).cells () x₀ = some v := by
+      simp
+    uc_norm [read_hit (V := fun _ => Val) () x₀ _ v hhit]
   have heq2 : (exec (localProgRODriftProto X Val x₀ v₀ v₁) S ∅
         (localProgRODriftCheckEnv X Val x₀) κ z).eval =
       (Probability.PMF.uniformOfFintype Val).map fun v => !decide (v = v₀) := by
     rw [localProgRODriftProto,
       eval_exec_localProgROFront_close_check X Val (localProgRODriftSetup X Val x₀ v₀ v₁) κ rfl]
-    dsimp only [localProgRODriftSetup, StateT.run]
-    rw [hread0]
-    erw [bind_map_left]
-    rw [Machine.closeEval_sample, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_bind]
+    uc_norm [localProgRODriftSetup, StateT.run, read_miss () x₀ empty rfl, ProbComp.eval_uniform]
     congr 1 with v : 1
     by_cases hvv : v = v₀
-    · simp only [empty, hvv, and_self, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind, commit, patch]
-      erw [read_hit (V := fun _ => Val) () x₀ _ v₁ (by simp)]
-      simp [ProbOracleComp.sample_pure, Machine.closeEval_pure, hv.symm]
-    · simp only [empty, hvv, and_false, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
-      erw [read_hit (V := fun _ => Val) () x₀ _ v (by simp)]
-      simp [hvv, ProbOracleComp.sample_pure, Machine.closeEval_pure]
+    · subst hvv
+      have hhit : (commit (X := X) (V := fun _ => Val) () [⟨x₀, v₁⟩]
+          (commit () [⟨x₀, v⟩] empty)).cells () x₀ = some v₁ := by simp
+      uc_norm [empty_cells, and_self, ↓reduceIte, read_hit (V := fun _ => Val) () x₀ _ v₁ hhit,
+        hhit, Option.some_ne_none, false_and, hv.symm]
+      simp
+    · have hhit : (commit (X := X) (V := fun _ => Val) () [⟨x₀, v⟩] empty).cells () x₀ = some v :=
+        by simp
+      uc_norm [hvv, empty_cells, and_self, and_false, false_and, ↓reduceIte,
+        read_hit (V := fun _ => Val) () x₀ _ v hhit, hhit, Option.some_ne_none]
+      simp [hvv]
   rw [advantage, heq1, heq2, Game.advantage_pure_true_left, Game.failProbability]
   have hfalse :
       ((Probability.PMF.uniformOfFintype Val).map fun v => !decide (v = v₀)) false =
@@ -656,75 +622,6 @@ def progROReinstallProto (X Val : Type) (t : Sid) (D : Set (Position Sid n))
           return (cond (ok : Bool) (some (v : Val)) none, s)
       | .inr _ => fun s => pure ((), s) }
 
-private theorem simulate_inside_read_pure {n : ℕ} {X Val : Type}
-    (t : Sid) (D : Set (Position Sid n)) (i : Fin n) (ht : (⟨t, some i⟩ : Position Sid n) ∈ D)
-    (x : X) (s : Unit) :
-    ProbOracleComp.simulate (fun r => ProbOracleComp.query (inside D r))
-      (do
-        let v ← ProbOracleComp.query (spec := Inside D (Reply Sid (fun _ : X => Val)))
-          (⟨⟨t, some i⟩, ht⟩, .read t x)
-        return (some (v : Val), s)) =
-    (do
-      let v ← ProbOracleComp.query
-        (spec := Stamped (Position Sid n) (Reply Sid (fun _ : X => Val)))
-        (.component ⟨t, some i⟩, .read t x)
-      return (some (v : Val), s)) := by
-  erw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-  exact congrArg (Bind.bind _) (funext fun _ => ProbOracleComp.simulate_pure _ _)
-
-private theorem closeEval_reinstall_body_eq_reader [DecidableEq Sid] [DecidableEq X]
-    [Fintype Val] [Nonempty Val] (t : Sid) (κ : ℕ) (i : Fin n) (x : X)
-    (s : State (X := X) Sid (fun _ => Val)) :
-    Machine.closeEval ((resource n Sid (fun _ => Val) κ).runFrom (do
-      let v ← ProbOracleComp.query
-        (spec := Stamped (Position Sid n) (Reply Sid (fun _ : X => Val)))
-        (.component ⟨t, some i⟩, .read t x)
-      let ok ← ProbOracleComp.query
-        (spec := Stamped (Position Sid n) (Reply Sid (fun _ : X => Val)))
-        (.component ⟨t, none⟩, .program [⟨x, (v : Val)⟩])
-      return (cond (ok : Bool) (some (v : Val)) none, ())) s) =
-    Machine.closeEval ((resource n Sid (fun _ => Val) κ).runFrom (do
-      let v ← ProbOracleComp.query
-        (spec := Stamped (Position Sid n) (Reply Sid (fun _ : X => Val)))
-        (.component ⟨t, some i⟩, .read t x)
-      return (some (v : Val), ())) s) := by
-  erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query]
-  rw [Machine.closeEval_bind, Machine.closeEval_bind]
-  dsimp only [resource, StateT.run]
-  erw [Machine.closeEval_sample]
-  cases h : s.cells t x with
-  | some w =>
-    rw [read_hit t x s w h]
-    erw [ProbComp.eval_pure, PMF.pure_bind, PMF.pure_bind]
-    erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-      Machine.runFrom_pure, Machine.closeEval_pure, Machine.closeEval_pure, PMF.pure_bind]
-    have hc : commit (X := X) (V := fun _ => Val) t [⟨x, w⟩] s = s := by
-      simp [commit, patch, ← h, Function.update_eq_self]
-    simp only [program, hc, Bool.cond_true]
-    erw [Machine.runFrom_pure, Machine.closeEval_pure]
-  | none =>
-    have hr := congrArg ProbComp.eval (read_program_eq_sample (n := n) (V := fun _ => Val) t x s h)
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_map, program] at hr
-    have hread_eq :
-        (read (X := X) (V := fun _ => Val) t x s).eval =
-          (ProbComp.uniform Val).eval.map
-            fun v => (v, commit (X := X) (V := fun _ => Val) t [⟨x, v⟩] s) := by
-      simp [read, h, commit, patch]
-    rw [← hread_eq] at hr
-    conv_lhs =>
-      arg 2; ext y
-      erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-        Machine.closeEval_pure, PMF.pure_bind]
-      simp only [program, Bool.cond_true]
-      erw [Machine.runFrom_pure, Machine.closeEval_pure]
-    conv_rhs =>
-      arg 2; ext y
-      erw [Machine.runFrom_pure, Machine.closeEval_pure]
-    have hmap := congrArg (PMF.map fun r : Val × State (X := X) Sid (fun _ => Val) =>
-      ((some r.1, ()), r.2)) hr
-    simp only [PMF.map_bind, PMF.pure_map] at hmap
-    exact hmap
-
 private theorem closeEval_reinstall_comp_handle [DecidableEq Sid] [DecidableEq X]
     [Fintype Val] [Nonempty Val] (t : Sid) (D : Set (Position Sid n))
     (ht_ctrl : (⟨t, none⟩ : Position Sid n) ∈ D)
@@ -750,25 +647,24 @@ private theorem closeEval_reinstall_comp_handle [DecidableEq Sid] [DecidableEq X
       Machine.closeEval ((resource n Sid (fun _ => Val) κ).runFrom
         ((bindTarget (B := Stamped (Position Sid n) (Reply Sid (fun _ : X => Val))) (inside D)
           (progROReaderProto X Val t D ht_party) κ C).handle (.inl (i, x)) ()) s) := by
-    dsimp only [bindTarget, progROReinstallProto, progROReaderProto, inside, StateT.run]
-    erw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      simulate_inside_read_pure t D i (ht_party i) x ()]
-    conv_lhs =>
-      arg 1; arg 2; arg 2; ext v; erw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-      arg 2; ext ok; erw [ProbOracleComp.simulate_pure]
-    exact closeEval_reinstall_body_eq_reader (Val := Val) t κ i x s
-  erw [Machine.closeEval_comp_handle, Machine.closeEval_comp_handle]
+    have hmap := congrArg (fun p => p.eval.map fun r => ((some r.1, ()), r.2))
+      (read_bind_commit_self (X := X) (V := fun _ => Val) t x s)
+    uc_norm at hmap
+    uc_norm [bindTarget, progROReinstallProto, progROReaderProto, inside, StateT.run,
+      Bool.cond_true]
+    exact hmap
   rcases q with ⟨⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨⟩⟩⟩ | g
   · by_cases hi : i ∈ C
-    · uc_norm [shareRight, routeCorrupt, StateT.run, hi]
-    · simp only [shareRight, routeCorrupt, hi, ↓reduceIte]
+    · uc_norm [Machine.comp, shareRight, routeCorrupt, StateT.run, hi]
+    · uc_norm [Machine.comp, shareRight, routeCorrupt, hi, ↓reduceIte, Equiv.prodAssoc_apply]
+      uc_norm [StateT.run, Equiv.prodAssoc_apply]
       exact congrArg (PMF.map _) (hpair i x)
   · by_cases hi : i ∈ C
-    · simp only [shareRight, routeCorrupt, routeNet, hi, ↓reduceIte]
-      erw [StateT.run_map, StateT.run_map, Machine.runFrom_map, Machine.runFrom_map,
-        Machine.closeEval_map, Machine.closeEval_map, hpair i x]
-      rfl
-    · uc_norm [shareRight, routeCorrupt, routeNet, StateT.run, hi]
+    · uc_norm [Machine.comp, shareRight, routeCorrupt, routeNet, hi, ↓reduceIte,
+        Equiv.prodAssoc_apply]
+      uc_norm [StateT.run, Equiv.prodAssoc_apply]
+      exact congrArg (PMF.map _) (hpair i x)
+    · uc_norm [Machine.comp, shareRight, routeCorrupt, routeNet, StateT.run, hi]
   · rfl
   · rfl
 
@@ -840,9 +736,13 @@ theorem progROReinstall_compose [DecidableEq Sid] [DecidableEq X]
           (inside E) ρ)
         (bindTarget (B := Stamped (Position Sid n) (Reply Sid (fun _ : X => Val)))
           (inside D) π) := by
-    unfold GlobalPort.compose
-    erw [bindTarget_gCompose, bindOuter_comp, bindTarget_comp]
-    rfl
+    let R := Stamped (Position Sid n) (Reply Sid (fun _ : X => Val))
+    refine (bindTarget_gCompose (B := R) (inside (D ∪ E)) _ _).trans ?_
+    exact congrArg₂ gCompose
+      (bindOuter_comp (D := R) (inside (D ∪ E)) (Prod.map (Set.inclusion Set.subset_union_right) id)
+        ρ)
+      (bindTarget_comp (B := R) (inside (D ∪ E))
+        (Prod.map (Set.inclusion Set.subset_union_left) id) π)
   have heval (π : GlobalProtocol n X Val Unit Unit (Inside D (Reply Sid (fun _ : X => Val)))) :
       (GlobalExec (resource n Sid (fun _ => Val))
         (bindTarget (inside (D ∪ E)) (GlobalPort.compose ρ π)) (routeAccess A) C
@@ -898,43 +798,6 @@ def progRODerangeProgProto (X Val : Type) (t : Sid) (D : Set (Position Sid 1))
     GlobalProtocol 1 X Val Unit Unit (Inside D (Reply Sid (fun _ : X => Val))) :=
   progROOverwriteProto X Val t D ht_ctrl ht_party (fun v => pure (f v))
 
-private theorem simulate_inside_overwrite {X Val : Type}
-    (t : Sid) (D : Set (Position Sid 1))
-    (ht_ctrl : (⟨t, none⟩ : Position Sid 1) ∈ D)
-    (ht_party : (⟨t, some 0⟩ : Position Sid 1) ∈ D)
-    (next : Val → ProbComp Val) (x : X) (s : Unit) :
-    ProbOracleComp.simulate (fun r => ProbOracleComp.query (inside D r))
-      (do
-        let v ← ProbOracleComp.query (spec := Inside D (Reply Sid (fun _ : X => Val)))
-          (⟨⟨t, some 0⟩, ht_party⟩, .read t x)
-        let v' ← ProbOracleComp.sample (next (v : Val))
-        let _ ← ProbOracleComp.query (spec := Inside D (Reply Sid (fun _ : X => Val)))
-          (⟨⟨t, none⟩, ht_ctrl⟩, .program [⟨x, v'⟩])
-        return (some (v : Val), s)) =
-    (do
-      let v ← ProbOracleComp.query
-        (spec := Stamped (Position Sid 1) (Reply Sid (fun _ : X => Val)))
-        (.component ⟨t, some 0⟩, .read t x)
-      let v' ← ProbOracleComp.sample (next (v : Val))
-      let _ ← ProbOracleComp.query
-        (spec := Stamped (Position Sid 1) (Reply Sid (fun _ : X => Val)))
-        (.component ⟨t, none⟩, .program [⟨x, v'⟩])
-      return (some (v : Val), s)) := by
-  erw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-  refine congrArg (Bind.bind _) (funext fun _ => ?_)
-  erw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
-  refine congrArg (Bind.bind _) (funext fun _ => ?_)
-  erw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-  exact congrArg (Bind.bind _) (funext fun _ => ProbOracleComp.simulate_pure _ _)
-
-private theorem read_empty_map_fst {X Val : Type} [DecidableEq Sid] [DecidableEq X]
-    [Fintype Val] [Nonempty Val] (u : Sid) (x : X) :
-    (read (X := X) (V := fun _ : X => Val) u x empty).eval.map Prod.fst =
-      Probability.PMF.uniformOfFintype Val := by
-  dsimp only [read, empty]
-  rw [ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp]
-  exact PMF.map_id _
-
 private theorem reader_handle_fst {X Val : Type} [DecidableEq Sid] [DecidableEq X]
     [Fintype Val] [Nonempty Val] (t : Sid) (D : Set (Position Sid 1))
     (ht_party : ∀ i : Fin 1, (⟨t, some i⟩ : Position Sid 1) ∈ D)
@@ -944,15 +807,8 @@ private theorem reader_handle_fst {X Val : Type} [DecidableEq Sid] [DecidableEq 
         (inside D) (progROReaderProto X Val t D ht_party) κ C).handle (.inl (i, x))).run ())
       empty)).map (Prod.fst ∘ Prod.fst) =
       (Probability.PMF.uniformOfFintype Val).map some := by
-  dsimp only [bindTarget, progROReaderProto, inside, StateT.run]
-  erw [simulate_inside_read_pure t D i (ht_party i) x ()]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
-  simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.map_bind, PMF.pure_map,
-    Function.comp_def]
-  dsimp only [resource, StateT.run]
-  erw [Machine.closeEval_sample]
-  rw [← read_empty_map_fst (X := X) (Val := Val) t x, PMF.map_comp]
-  exact bind_pure_comp (some ∘ Prod.fst) (read (X := X) (V := fun _ : X => Val) t x empty).eval
+  uc_norm [bindTarget, progROReaderProto, inside, StateT.run, read_miss t x empty rfl,
+    ProbComp.eval_uniform]
 
 private theorem bindTarget_pure_net_fst {X Val : Type} [DecidableEq Sid] [DecidableEq X]
     [Fintype Val] [Nonempty Val] (D : Set (Position Sid 1))
@@ -966,10 +822,15 @@ private theorem bindTarget_pure_net_fst {X Val : Type} [DecidableEq Sid] [Decida
     (Machine.closeEval ((resource 1 Sid (fun _ => Val) κ).runFrom
       (((bindTarget (B := Stamped (Position Sid 1) (Reply Sid (fun _ : X => Val)))
         (inside D) π₂ κ C).handle (.inr u)).run s₂₀) empty)).map (Prod.fst ∘ Prod.fst) := by
-  dsimp only [bindTarget, StateT.run] at hnet₁ hnet₂ ⊢
-  erw [hnet₁ u, hnet₂ u, ProbOracleComp.simulate_pure, ProbOracleComp.simulate_pure,
-    Machine.runFrom_pure, Machine.runFrom_pure, Machine.closeEval_pure, Machine.closeEval_pure,
-    PMF.pure_map, PMF.pure_map]
+  have hsim {π : GlobalProtocol 1 X Val Unit Unit (Inside D (Reply Sid (fun _ : X => Val)))}
+      {s₀ : (π κ C).State} (hnet : ((π κ C).handle (.inr u)).run s₀ = pure ((), s₀)) :
+      (((bindTarget (B := Stamped (Position Sid 1) (Reply Sid (fun _ : X => Val)))
+        (inside D) π κ C).handle (.inr u)).run s₀) = pure ((), s₀) :=
+    (congrArg (ProbOracleComp.simulate (fun x =>
+      ProbOracleComp.query (spec := Stamped (Position Sid 1) (Reply Sid (fun _ : X => Val)))
+        (inside D x))) hnet).trans (ProbOracleComp.simulate_pure _ _)
+  rw [hsim (hnet₁ u), hsim (hnet₂ u)]
+  uc_norm
 
 /-- Query minimality (`q = 1`, including private coins): against `gDummyAdversary` and `resource`,
 every `1`-query environment gets `0` advantage between `progROReaderProto` and
@@ -995,13 +856,8 @@ theorem progRO_auth_indep_within_one_eq_zero {X Val : Type} [DecidableEq Sid] [D
         (GSpec := Inside D (Reply Sid (fun _ : X => Val))))
       C κ () empty (fun _ => rfl) (fun _ => rfl) u) Z z hZ
   rw [reader_handle_fst]
-  dsimp only [bindTarget, IdealFunctionality.toGlobalProtocol, indepTypedROFunc, StateT.run]
-  erw [ProbOracleComp.simulate_sample, Machine.runFrom_sample, Machine.closeEval_map,
-    Machine.closeEval_sample]
-  simp only [PMF.map_comp, Function.comp_def, ProbComp.eval_map]
-  change PMF.map some (PMF.uniformOfFintype Val) =
-    PMF.map (some ∘ Prod.fst) (read (X := X) (V := fun _ : X => Val) () x empty).eval
-  rw [← PMF.map_comp, read_empty_map_fst]
+  uc_norm [bindTarget, IdealFunctionality.toGlobalProtocol, indepTypedROFunc, StateT.run,
+    read_miss () x empty rfl, ProbComp.eval_uniform]
 
 private theorem progRO_auth_overwrite_within_one_eq_zero {X Val : Type} [DecidableEq Sid]
     [DecidableEq X] [Fintype Val] [Nonempty Val] (t : Sid) (D : Set (Position Sid 1))
@@ -1022,28 +878,8 @@ private theorem progRO_auth_overwrite_within_one_eq_zero {X Val : Type} [Decidab
       (progROOverwriteProto X Val t D ht_ctrl ht_party next)
       C κ () () (fun _ => rfl) (fun _ => rfl) u) Z z hZ
   rw [reader_handle_fst]
-  dsimp only [bindTarget, progROOverwriteProto, inside, StateT.run]
-  erw [simulate_inside_overwrite t D ht_ctrl ht_party next x (),
-    Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-    Machine.closeEval_sample, PMF.map_bind]
-  have hconst (y : Val × State (X := X) Sid (fun _ => Val)) :
-      (Machine.closeEval ((resource 1 Sid (fun _ => Val) κ).runFrom (do
-        let v' ← ProbOracleComp.sample (next y.1)
-        let _ ← ProbOracleComp.query
-          (spec := Stamped (Position Sid 1) (Reply Sid (fun _ : X => Val)))
-          (.component ⟨t, none⟩, .program [⟨x, v'⟩])
-        return (some y.1, ())) y.2)).map (Prod.fst ∘ Prod.fst) = PMF.pure (some y.1) := by
-    erw [Machine.runFrom_bind, Machine.runFrom_sample, Machine.closeEval_bind,
-      Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map, PMF.map_bind]
-    drop_uniform with v'
-    dsimp only [Function.comp_def]
-    erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, PMF.map_bind]
-    drop_uniform with a
-    erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  symm
-  refine (congrArg (PMF.bind _) (funext hconst)).trans ?_
-  rw [← read_empty_map_fst (X := X) (Val := Val) t x, PMF.map_comp]
-  exact bind_pure_comp (some ∘ Prod.fst) (read (X := X) (V := fun _ : X => Val) t x empty).eval
+  uc_norm [bindTarget, progROOverwriteProto, inside, StateT.run, read_miss t x empty rfl,
+    ProbComp.eval_uniform, PMF.bind_const]
 
 /-- Query minimality (`q = 1`, including private coins): every `1`-query environment gets `0`
 advantage between `progROReaderProto` and `progROFreshProgProto` against `gDummyAdversary` at
@@ -1100,11 +936,9 @@ private theorem progROMismatchAuthEnv_polyBounded {X Val : Type} [DecidableEq Va
       (Polynomial.C 2) := by
   intro κ z
   rw [Polynomial.eval_C]
-  refine ((OracleComp.IsCostBounded.query _).bind fun _ =>
+  exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
     (OracleComp.IsCostBounded.query _).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono ?_
-  dsimp [Sum.elim]
-  omega
+      OracleComp.IsCostBounded.pure _ 0).mono (by decide)
 
 /-- Canonical `2`-query global-setup distinguisher (stamped caller interface): queries honest
 party `(0, x₀)`, then reads `(t, x₀)` via `.environment`, and compares the outputs. -/
@@ -1138,11 +972,7 @@ private theorem progROMismatchEnv_eq {X Val : Type} [DecidableEq Val] (t : Sid) 
           Stamped (Position Sid 1) (Reply Sid (fun _ : X => Val)))
         (.inr (.environment, .read t x₀))
       return decide (@Eq (Option Val) r₁ (some r₂)) := by
-  dsimp only [progROMismatchEnv, bindEnv, progROMismatchAuthEnv, rename]
-  erw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-  refine congrArg (Bind.bind _) (funext fun r₁ => ?_)
-  erw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-  exact congrArg (Bind.bind _) (funext fun r₂ => ProbOracleComp.simulate_pure _ _)
+  uc_norm [progROMismatchEnv, bindEnv, progROMismatchAuthEnv, rename, onRight]
 
 private theorem link_gLiftAdversary_mismatch_env {X Val : Type} [DecidableEq Val] (t : Sid) (x₀ : X)
     {AdvQ AdvR : Type}
@@ -1154,16 +984,7 @@ private theorem link_gLiftAdversary_mismatch_env {X Val : Type} [DecidableEq Val
   rw [progROMismatchEnv_eq]
   dsimp only [Machine.link]
   refine congrArg (Bind.bind _) (funext fun sA => ?_)
-  erw [Machine.runFrom_bind, Machine.runFrom_query]
-  change Prod.fst <$> ((ProbOracleComp.query _ >>= fun a => pure (a, sA)) >>= _) = _
-  erw [bind_assoc, map_bind]
-  refine congrArg (Bind.bind _) (funext fun r₁ => ?_)
-  erw [pure_bind, Machine.runFrom_bind, Machine.runFrom_query]
-  change Prod.fst <$> ((ProbOracleComp.query _ >>= fun a => pure (a, sA)) >>= _) = _
-  erw [bind_assoc, map_bind]
-  refine congrArg (Bind.bind _) (funext fun r₂ => ?_)
-  erw [pure_bind, Machine.runFrom_pure]
-  rfl
+  uc_norm [gLiftAdversary, Machine.liftRight, Machine.liftLeft]
 
 private theorem eval_gExec_mismatch_env {X Val : Type} [DecidableEq Sid] [DecidableEq X]
     [Fintype Val] [Nonempty Val] [DecidableEq Val] (t : Sid) (x₀ : X) {AdvQ AdvR : Type}
@@ -1179,46 +1000,15 @@ private theorem eval_gExec_mismatch_env {X Val : Type} [DecidableEq Sid] [Decida
             fun r => decide (y.1.1 = some r.1) := by
   let M := (shareRight (routeCorrupt ∅ (π κ ∅))).comp (resource 1 Sid (fun _ => Val) κ)
   have hinit : M.init.eval = PMF.pure (sπ₀, empty) := by
-    dsimp only [M, Machine.comp, shareRight, routeCorrupt, resource]
-    erw [hi, pure_bind, ProbComp.eval_pure]
-  have h1 :
-      Machine.closeEval ((M.handle (.inl (.inl ((0 : Fin 1), x₀)))).run (sπ₀, empty)) =
-        (Machine.closeEval ((resource 1 Sid (fun _ => Val) κ).runFrom
-          ((π κ ∅).handle (.inl ((0 : Fin 1), x₀)) sπ₀) empty)).map
-            fun y => (y.1.1, (y.1.2, y.2)) := by
-    dsimp only [M]
-    erw [Machine.closeEval_comp_handle]
-    dsimp only [shareRight, routeCorrupt]
-    simp only [Finset.notMem_empty, ↓reduceIte]
-    rfl
-  have h2 (sπ : (π κ ∅).State) (sG : State (X := X) Sid (fun _ => Val)) :
-      Machine.closeEval ((M.handle (.inr (.environment, .read t x₀))).run (sπ, sG)) =
-        (read (X := X) (V := fun _ : X => Val) t x₀ sG).eval.map fun r => (r.1, (sπ, r.2)) := by
-    dsimp only [M]
-    erw [Machine.closeEval_comp_handle]
-    dsimp only [shareRight, StateT.lift, StateT.run]
-    conv_lhs => erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
-    dsimp only [resource, StateT.run]
-    simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.map_bind, PMF.pure_map]
-    erw [Machine.closeEval_sample]
-    exact (bind_pure_comp (m := PMF) (fun r => (r.1, (sπ, r.2)))
-      (read (X := X) (V := fun _ : X => Val) t x₀ sG).eval)
+    uc_norm [M, Machine.comp, shareRight, routeCorrupt, hi]
   rw [gExec_eq_gExec_dummy, gExec_dummyAdversary, ← Machine.run_comp]
   change (M.run (gAbsorbAdversary ∅ A (progROMismatchEnv X Val t x₀) κ z)).eval = _
-  rw [gAbsorbAdversary, link_gLiftAdversary_mismatch_env, Machine.eval_run_eq_bind_closeEval]
-  erw [hinit, PMF.pure_bind, Machine.runFrom_bind, Machine.runFrom_sample]
-  erw [Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map,
-    PMF.map_bind]
-  drop_uniform with u
-  dsimp only [Function.comp_def]
-  rw [progROMismatchEnv_eq]
-  erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, h1, PMF.map_bind,
-    PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun y => ?_)
-  erw [Function.comp_apply, Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-    h2 y.1.2 y.2, PMF.map_bind, PMF.bind_map]
-  simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  rfl
+  rw [gAbsorbAdversary, link_gLiftAdversary_mismatch_env]
+  uc_norm [PMF.bind_const]
+  rw [Machine.eval_run_of_init_pure M _ hinit, progROMismatchEnv_eq]
+  uc_norm [M, Machine.comp, shareRight, routeCorrupt, Finset.notMem_empty, ↓reduceIte,
+    Equiv.prodAssoc_apply]
+  uc_norm [StateT.run, Equiv.prodAssoc_apply]
 
 private theorem eval_gExec_reader_mismatch {X Val : Type} [DecidableEq Sid] [DecidableEq X]
     [Fintype Val] [Nonempty Val] [DecidableEq Val] (t : Sid) (x₀ : X)
@@ -1232,23 +1022,10 @@ private theorem eval_gExec_reader_mismatch {X Val : Type} [DecidableEq Sid] [Dec
         (progROMismatchEnv X Val t x₀) κ z).eval =
       PMF.pure true := by
   rw [eval_gExec_mismatch_env t x₀ _ A κ z () rfl]
-  dsimp only [bindTarget, progROReaderProto, inside, StateT.run]
-  erw [simulate_inside_read_pure t D 0 (ht_party 0) x₀ (),
-    Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind]
-  dsimp only [resource, StateT.run]
-  erw [Machine.closeEval_sample]
-  simp only [Machine.runFrom_pure, Machine.closeEval_pure, PMF.bind_bind, PMF.pure_bind]
+  uc_norm [bindTarget, progROReaderProto, inside, StateT.run]
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun (v, s') hh => ?_).trans
     (PMF.bind_const _ _)
-  have hcell : s'.cells t x₀ = some v := by
-    dsimp only [read, empty] at hh
-    erw [ProbComp.eval_map, PMF.mem_support_map_iff] at hh
-    obtain ⟨_, _, eq⟩ := hh
-    cases eq
-    simp only [Function.update_self]
-    rfl
-  rw [read_hit t x₀ s' v hcell]
-  simp
+  uc_norm [read_hit t x₀ s' v (cells_self_of_mem_support_read_eval hh)]
 
 private noncomputable def coinEqPMF (Val : Type) [Fintype Val] [Nonempty Val] [DecidableEq Val] :
     PMF Bool :=
@@ -1282,25 +1059,12 @@ theorem gAdvantage_progROReader_indepTypedRO_eq {X Val : Type} [DecidableEq Sid]
           (GSpec := Inside D (Reply Sid (fun _ : X => Val)))))
         A S ∅ (progROMismatchEnv X Val t x₀) κ z =
       1 - (Fintype.card Val : ℝ≥0)⁻¹ := by
-  rw [gAdvantage, eval_gExec_reader_mismatch, eval_gExec_mismatch_env t x₀ _ S κ z empty rfl]
-  dsimp only [bindTarget, IdealFunctionality.toGlobalProtocol, indepTypedROFunc, StateT.run]
-  erw [ProbOracleComp.simulate_sample, Machine.runFrom_sample, Machine.closeEval_map,
-    Machine.closeEval_sample, PMF.bind_map]
-  dsimp only [Function.comp_def]
-  have hdist :
-      ((ProbComp.eval ((fun res => (some res.1, res.2)) <$>
-        read (X := X) (V := fun _ : X => Val) () x₀ empty)).bind fun y =>
-          (read (X := X) (V := fun _ : X => Val) t x₀ empty).eval.map
-            fun r => decide (y.1 = some r.1)) =
-        coinEqPMF Val := by
-    rw [ProbComp.eval_map, PMF.bind_map]
-    dsimp only [Function.comp_def, read, empty]
-    rw [ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun v₁ => ?_)
-    dsimp only [Function.comp_def]
-    rw [ProbComp.eval_map, ProbComp.eval_uniform, PMF.map_comp]
-    simp only [Function.comp_def, Option.some.injEq]
-  erw [hdist, advantage_pure_true_coinEq]
+  rw [gAdvantage, eval_gExec_reader_mismatch, eval_gExec_mismatch_env t x₀ _ S κ z empty rfl,
+    ← advantage_pure_true_coinEq Val]
+  congr 1
+  uc_norm [bindTarget, IdealFunctionality.toGlobalProtocol, indepTypedROFunc, StateT.run,
+    read_miss () x₀ empty rfl, read_miss t x₀ empty rfl, ProbComp.eval_uniform,
+    Option.some.injEq, coinEqPMF]
 
 private theorem eval_gExec_overwrite_mismatch {X Val : Type} [DecidableEq Sid] [DecidableEq X]
     [Fintype Val] [Nonempty Val] [DecidableEq Val] (t : Sid) (x₀ : X)
@@ -1318,38 +1082,13 @@ private theorem eval_gExec_overwrite_mismatch {X Val : Type} [DecidableEq Sid] [
       (Probability.PMF.uniformOfFintype Val).bind fun v₁ =>
         (next v₁).eval.map fun v₂ => decide (v₁ = v₂) := by
   rw [eval_gExec_mismatch_env t x₀ _ S κ z () rfl]
-  dsimp only [bindTarget, progROOverwriteProto, inside, StateT.run]
-  erw [simulate_inside_overwrite t D ht_ctrl ht_party next x₀ (),
-    Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-    Machine.closeEval_sample, PMF.bind_bind]
-  have hinner (y : Val × State (X := X) Sid (fun _ => Val)) :
-      (Machine.closeEval ((resource 1 Sid (fun _ => Val) κ).runFrom (do
-        let v' ← ProbOracleComp.sample (next y.1)
-        let _ ← ProbOracleComp.query
-          (spec := Stamped (Position Sid 1) (Reply Sid (fun _ : X => Val)))
-          (.component ⟨t, none⟩, .program [⟨x₀, v'⟩])
-        return (some y.1, ())) y.2)).bind
-        (fun res => (read (X := X) (V := fun _ : X => Val) t x₀ res.2).eval.map
-          fun r => decide (res.1.1 = some r.1)) =
-      (next y.1).eval.map fun v₂ => decide (y.1 = v₂) := by
-    erw [Machine.runFrom_bind, Machine.runFrom_sample, Machine.closeEval_bind,
-      Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map, PMF.bind_bind]
-    refine (congrArg (PMF.bind (next y.1).eval) (funext fun v₂ => ?_)).trans
-      (PMF.bind_pure_comp _ _)
-    dsimp only [Function.comp_apply]
-    erw [PMF.pure_bind]
-    dsimp only [Function.comp_apply]
-    have hinst := read_installed (n := 1) (V := fun _ : X => Val) t x₀ v₂ [] [] y.2
-      (fun _ h => absurd h List.not_mem_nil)
-    dsimp only [List.nil_append, program] at hinst
-    erw [hinst]
-    simp [ProbComp.eval_pure]
-  conv_lhs =>
-    arg 2; ext y
-    erw [hinner y]
-  dsimp only [read, empty]
-  erw [ProbComp.eval_map, ProbComp.eval_uniform, PMF.bind_map]
-  rfl
+  uc_norm [bindTarget, progROOverwriteProto, inside, StateT.run, read_miss t x₀ empty rfl,
+    ProbComp.eval_uniform]
+  congr 1 with v₁ : 1
+  congr 1 with v₂ : 1
+  have hhit : (commit (X := X) (V := fun _ => Val) t [⟨x₀, v₂⟩]
+      (commit t [⟨x₀, v₁⟩] empty)).cells t x₀ = some v₂ := by simp
+  uc_norm [read_hit (V := fun _ => Val) t x₀ _ v₂ hhit, Option.some.injEq]
 
 /-- Exact `2`-query active-programming separation (`= 1 - |Val|⁻¹`): `progROMismatchEnv`
 achieves exact advantage `1 - (Fintype.card Val : ℝ≥0)⁻¹` between `progROReaderProto` and
@@ -1419,11 +1158,16 @@ private theorem not_authEmulatesWithin_of_mismatch {X Val : Type} [DecidableEq S
     (progROMismatchAuthEnv_polyBounded (X := X) (Val := Val)
       (AdvQ := RoutedNetQ 1 X Unit) (AdvR := RoutedNetR Val Unit) t x₀)
   have hle := ha ∅ _ (Polynomial.C 2) hZ κ []
-  erw [bindEnv_comp] at hle
-  change gAdvantage (resource 1 Sid (fun _ => Val))
-    (bindTarget (inside D) π) (bindTarget (inside D) φ)
-    (gDummyAdversary 1 _ _ _) (routeAccess S) ∅ (progROMismatchEnv X Val t x₀) κ [] ≤ _ at hle
-  rw [hadv (routeAccess S)] at hle
+  have hZeq : bindEnv (B := Stamped (Position Sid 1) (Reply Sid (fun _ : X => Val)))
+      (install (outside D Position.party ∅))
+      (bindEnv (B := Inside (outside D Position.party ∅) (Reply Sid (fun _ : X => Val)))
+        (Prod.mk ⟨.environment, trivial⟩)
+        (progROMismatchAuthEnv X Val t x₀
+          (AdvQ := RoutedNetQ 1 X Unit) (AdvR := RoutedNetR Val Unit))) =
+      progROMismatchEnv X Val t x₀ :=
+    bindEnv_comp (B := Stamped (Position Sid 1) (Reply Sid (fun _ : X => Val)))
+      (install (outside D Position.party ∅)) (Prod.mk ⟨.environment, trivial⟩) _
+  rw [hZeq, hadv (routeAccess S)] at hle
   exact not_lt_of_ge hle hlt
 
 /-- Refutes `AuthEmulatesWithin` between `progROReaderProto` and `indepTypedROFunc` whenever
@@ -1465,7 +1209,12 @@ theorem not_gIndistinguishableWithin_progROReader_indepTypedRO {X Val : Type} [D
   intro hInd
   have hle := hInd κ 2 (progROMismatchTest X Val t x₀) (progROMismatchTest_withinCalls t x₀ κ)
   dsimp only [gDummyGame, gGame, progROMismatchTest] at hle
-  erw [← gAdvantage, gAdvantage_progROReader_indepTypedRO_eq] at hle
+  change gAdvantage (resource 1 Sid (fun _ => Val))
+    (bindTarget (inside D) (progROReaderProto X Val t D ht_party))
+    (bindTarget (inside D) ((indepTypedROFunc X Val).toGlobalProtocol
+      (GSpec := Inside D (Reply Sid (fun _ : X => Val)))))
+    (gDummyAdversary 1 _ _ _) S ∅ (progROMismatchEnv X Val t x₀) κ [] ≤ _ at hle
+  rw [gAdvantage_progROReader_indepTypedRO_eq] at hle
   exact not_lt_of_ge hle hlt
 
 /-- Refutes `AuthEmulatesWithin` (`progROReaderProto` realizing `progROFreshProgProto`) whenever

@@ -366,7 +366,7 @@ theorem exists_signedPartitionFunctionCounter_of_weightBits :
         (∀ c ∈ F, ∀ w : List Bool, w.length = c.scope.length →
           (wt c.rel w).natAbs.size ≤ (F.vars.length + 1) ^ d) →
         counter F = F.partitionFunction wt) ∧
-      ComputableInO counter (encCSP encRel encNat) encIntBin
+      ComputableInOWithOutput counter (encCSP encRel encNat) encIntBin
         (fun F => 2 ^ (A * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2))) *
           ((encCSP encRel encNat F).length + 1) ^ e)
         (fun F => ((encCSP encRel encNat F).length + 1) ^ b) := by
@@ -389,7 +389,7 @@ theorem exists_signedPartitionFunctionCounter_boundedDegree_of_weightBits :
         (∀ c ∈ F, ∀ w : List Bool, w.length = c.scope.length →
           (wt c.rel w).natAbs.size ≤ (F.vars.length + 1) ^ d) →
         counter F = F.partitionFunction wt) ∧
-      ComputableInO counter (encCSP encRel encNat) encIntBin T S ∧
+      ComputableInOWithOutput counter (encCSP encRel encNat) encIntBin T S ∧
       (∀ F, S F = ((encCSP encRel encNat F).length + 1) ^ b) ∧
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ F : CSP Rel ℕ, (∀ v, F.vars.count v ≤ Δ) →
         T F ≤ 2 ^ (A * (F.numVars + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *
@@ -412,7 +412,7 @@ theorem exists_signedPartitionFunctionCounter_of_finite [Finite Rel]
     ∃ (counter : CSP Rel ℕ → ℤ) (T S : CSP Rel ℕ → ℕ) (e b : ℕ),
       (∀ F : CSP Rel ℕ, (∀ c ∈ F, 1 ≤ c.scope.length ∧ c.scope.length ≤ k) →
         counter F = F.partitionFunction wt) ∧
-      ComputableInO counter (encCSP encRel encNat) encIntBin T S ∧
+      ComputableInOWithOutput counter (encCSP encRel encNat) encIntBin T S ∧
       (∀ F, S F = ((encCSP encRel encNat F).length + 1) ^ b) ∧
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ F : CSP Rel ℕ, (∀ v, F.vars.count v ≤ Δ) →
         T F ≤ 2 ^ (A * (F.numVars + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *

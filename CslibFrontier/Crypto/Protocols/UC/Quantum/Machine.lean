@@ -834,7 +834,7 @@ theorem simulate_wireMap_refl {ι W β : Type} {L Q : ι → Type}
 
 /-- **Moving fresh wires**: moving the wires of `WZ ⊕ O` along a bijection that fixes `WZ` keeps
 `ρ` on `WZ` and the fresh wires in `|0⟩`. -/
-private theorem relabelState_zeroExtend {WZ O O' : Type} [Wires WZ] [Wires O] [Wires O']
+theorem relabelState_zeroExtend {WZ O O' : Type} [Wires WZ] [Wires O] [Wires O']
     (F : WZ ⊕ O ≃ WZ ⊕ O') (hF : ∀ w, F (.inl w) = .inl w)
     (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     relabelState F (zeroExtend ρ (Wires.card O)) = zeroExtend ρ (Wires.card O') := by
@@ -912,7 +912,7 @@ variable {Ref : Type} [Fintype Ref] [DecidableEq Ref]
 
 /-- **The closed device does not see a bijection of its wires**: running a program renamed along
 `f : V ≃ V'` from the moved state has the output law of running the program. -/
-private theorem runWith_closedHandler_wireMap_fst {V V' : Type} [Wires V] [Wires V'] {α : Type}
+theorem runWith_closedHandler_wireMap_fst {V V' : Type} [Wires V] [Wires V'] {α : Type}
     (f : V ≃ V') (p : ProbOracleComp (QPorts V (fun _ : Empty => Empty) OracleSpec.empty) α)
     (s : DeviceState (Wires.card V) Ref Unit) :
     (ProbOracleComp.runWith (closedHandler V')
@@ -1040,7 +1040,7 @@ as a call against a classical machine does (`QMachine.isQueryBounded_host_runFro
 section Budgets
 
 /-- Renaming wires makes one call per call. -/
-private theorem isQueryBounded_wireMap_call {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V')
+theorem isQueryBounded_wireMap_call {ι : Type} {L Q : ι → Type} {V V' : Type} (f : V ↪ V')
     (q : QOp V ⊕ (Σ g : ι, L g ↪ V)) :
     OracleComp.IsQueryBounded (wireMap (L := L) (Q := Q) f q) 1 := by
   rcases q with op | ⟨g, e⟩ <;> exact OracleComp.IsCostBounded.query _

@@ -33,6 +33,7 @@ computability or Turing-machine dependencies.
 
 * `ZLattice.mem_intLatticeReal_iff`: membership in `intLatticeReal` characterizes integer reals.
 * `ZLattice.covolume_intLatticeReal`: `intLatticeReal` has unit Lebesgue covolume.
+* `ZLattice.dualSubmodule_intLatticeReal`: `intLatticeReal` is self-dual.
 * `ZLattice.one_le_norm_of_mem_dualSubmodule_intLatticeReal`: every nonzero dual vector of
   `intLatticeReal` has norm at least `1`.
 * `ZLattice.discreteGaussianInt_apply`: pointwise mass formula for `discreteGaussianInt`.
@@ -88,6 +89,17 @@ theorem covolume_intLatticeReal :
     simp [ZSpan.fundamentalDomain]
   rw [hdom, MeasureTheory.measureReal_def, Real.volume_Ico]
   simp
+
+/-- The standard integer lattice `ℤ ⊂ ℝ` is self-dual. -/
+theorem dualSubmodule_intLatticeReal :
+    LinearMap.BilinForm.dualSubmodule (innerₗ ℝ) intLatticeReal = intLatticeReal := by
+  ext y
+  rw [LinearMap.BilinForm.mem_dualSubmodule, mem_intLatticeReal_iff]
+  refine ⟨fun hy ↦ ?_, fun ⟨m, hm⟩ x hx ↦ ?_⟩
+  · obtain ⟨n, hn⟩ := Submodule.mem_one.1 (hy 1 ((mem_intLatticeReal_iff 1).2 ⟨1, by simp⟩))
+    exact ⟨n, by simpa using hn⟩
+  · obtain ⟨n, rfl⟩ := (mem_intLatticeReal_iff x).1 hx
+    exact Submodule.mem_one.2 ⟨m * n, by simp [← hm, mul_comm]⟩
 
 /-- Every nonzero vector in the dual lattice of `intLatticeReal = ℤ ⊂ ℝ` has norm at least `1`. -/
 theorem one_le_norm_of_mem_dualSubmodule_intLatticeReal

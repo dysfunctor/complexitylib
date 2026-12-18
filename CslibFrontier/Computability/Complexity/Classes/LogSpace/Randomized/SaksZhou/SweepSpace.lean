@@ -29,7 +29,7 @@ public section
 
 namespace Cslib.Probability.SaksZhou
 
-open Turing.MultiTapeTM ComputableInSpace
+open Turing.MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Starting block, position, column, current vertex, candidate, residual and hits, in
 that order. All fields are binary naturals, with each left component framed. -/
@@ -64,21 +64,24 @@ Requests outside the matrix have value zero, including queries for marker column
 variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 
 /-- Initialize a sweep within the workspace available for the binary width and source. -/
-theorem sweepStart_inSpace {n src : α → ℕ} (hn : ComputableInSpace n enc encNat S)
-    (hs : ComputableInSpace src enc encNat S) :
-    ComputableInSpace (fun a => sweepStart (n a) (src a)) enc encSweepState S := by
+theorem sweepStart_inSpace {n src : α → ℕ} (hn : ComputableInSpaceWithOutput n enc encNat S)
+    (hs : ComputableInSpaceWithOutput src enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => sweepStart (n a) (src a)) enc encSweepState S := by
   space [sweepStart]
 
 /-- A sweep update fits a common workspace for its registers, binary numerical parameters,
 and the current pseudorandom letter. -/
 theorem sweepUpdate_inSpace {n len scale src dst ans : α → ℕ}
     {letter : α → ℕ → ℕ → ℕ} {state : α → SweepState}
-    (hn : ComputableInSpace n enc encNat S) (hl : ComputableInSpace len enc encNat S)
-    (hm : ComputableInSpace scale enc encNat S) (hs : ComputableInSpace src enc encNat S)
-    (hd : ComputableInSpace dst enc encNat S) (ha : ComputableInSpace ans enc encNat S)
-    (hr : ComputableInSpace state enc encSweepState S)
-    (hlet : ComputableInSpace (fun a => letter a (state a).x (state a).t) enc encNat S) :
-    ComputableInSpace (fun a => sweepUpdate (n a) (len a) (scale a) (src a) (dst a)
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+      (hl : ComputableInSpaceWithOutput len enc encNat S)
+    (hm : ComputableInSpaceWithOutput scale enc encNat S)
+      (hs : ComputableInSpaceWithOutput src enc encNat S)
+    (hd : ComputableInSpaceWithOutput dst enc encNat S)
+      (ha : ComputableInSpaceWithOutput ans enc encNat S)
+    (hr : ComputableInSpaceWithOutput state enc encSweepState S)
+    (hlet : ComputableInSpaceWithOutput (fun a => letter a (state a).x (state a).t) enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => sweepUpdate (n a) (len a) (scale a) (src a) (dst a)
       (letter a) (state a) (ans a)) enc encSweepState S := by
   space [sweepUpdate]
 
@@ -97,21 +100,24 @@ abbrev SweepInput (α : Type) := (NestedLoop.Frame SweepJob SweepState × Option
 hit count, while the letter selector acts on the saved sweep position. -/
 theorem sweepLoop_body_inSpace {S : SweepInput α → ℕ} {n steps starts scale : α → ℕ}
     {letter : α → ℕ → ℕ → ℕ} {base : α → SweepJob → ℕ} {roundValue : α → ℕ → ℕ → ℕ}
-    (hconfig : ComputableInSpace (Prod.fst : SweepInput α → _)
+    (hconfig : ComputableInSpaceWithOutput (Prod.fst : SweepInput α → _)
       (encSweepInput enc) (encProd encSweepFrame (encSilentOption encNat)) S)
-    (hn : ComputableInSpace (fun p : SweepInput α => n p.2) (encSweepInput enc) encNat S)
-    (hl : ComputableInSpace (fun p : SweepInput α => steps p.2) (encSweepInput enc) encNat S)
-    (hst : ComputableInSpace (fun p : SweepInput α => starts p.2) (encSweepInput enc) encNat S)
-    (hm : ComputableInSpace (fun p : SweepInput α => scale p.2) (encSweepInput enc) encNat S)
-    (hletter : ComputableInSpace (fun ((f, _), a) => letter a f.reg.x f.reg.t)
+    (hn : ComputableInSpaceWithOutput (fun p : SweepInput α => n p.2) (encSweepInput enc) encNat S)
+    (hl :
+      ComputableInSpaceWithOutput (fun p : SweepInput α => steps p.2) (encSweepInput enc) encNat S)
+    (hst :
+      ComputableInSpaceWithOutput (fun p : SweepInput α => starts p.2) (encSweepInput enc) encNat S)
+    (hm :
+      ComputableInSpaceWithOutput (fun p : SweepInput α => scale p.2) (encSweepInput enc) encNat S)
+    (hletter : ComputableInSpaceWithOutput (fun ((f, _), a) => letter a f.reg.x f.reg.t)
       (encSweepInput enc) encNat S)
-    (hbase : ComputableInSpace (fun ((f, _), a) =>
+    (hbase : ComputableInSpaceWithOutput (fun ((f, _), a) =>
       if f.job.row < n a ∧ f.job.column < n a then base a f.job else 0)
       (encSweepInput enc) encNat S)
-    (hround : ∀ hits, ComputableInSpace hits (encSweepInput enc) encNat S →
-      ComputableInSpace (fun p : SweepInput α => roundValue p.2 p.1.fst.level (hits p))
+    (hround : ∀ hits, ComputableInSpaceWithOutput hits (encSweepInput enc) encNat S →
+      ComputableInSpaceWithOutput (fun p : SweepInput α => roundValue p.2 p.1.fst.level (hits p))
         (encSweepInput enc) encNat S) :
-    ComputableInSpace (sweepLoop n steps starts scale letter base roundValue).body
+    ComputableInSpaceWithOutput (sweepLoop n steps starts scale letter base roundValue).body
       (encSweepInput enc) (NestedLoop.encBodyOutput encSweepJob encSweepState encNat) S := by
   have hframe := hconfig.fst'
   have hopt := hconfig.snd'
@@ -119,7 +125,7 @@ theorem sweepLoop_body_inSpace {S : SweepInput α → ℕ} {n steps starts scale
   have hjob := NestedLoop.encFrame_job_budget _ _ _ _ hframe
   have hleft := NestedLoop.encFrame_remaining_budget _ _ _ _ hframe
   have hreg := NestedLoop.encFrame_reg_budget _ _ _ _ hframe
-  have hvalid : ComputableInSpace (fun p : SweepInput α =>
+  have hvalid : ComputableInSpaceWithOutput (fun p : SweepInput α =>
       decide (p.1.1.job.row < n p.2 ∧ p.1.1.job.column < n p.2)) (encSweepInput enc) encBool S := by
     space
   have hnext := budget_ite (budget_optionIsSome hopt)
@@ -127,7 +133,8 @@ theorem sweepLoop_body_inSpace {S : SweepInput α → ℕ} {n steps starts scale
       (budget_optionGetD 0 hopt) hreg hletter) hreg
   have hspawn := NestedLoop.encFrame_mk_budget _ _ _ _ (budget_natPred hd)
     (encSweepJob_mk_budget (encSweepState_current_budget hnext) (encSweepState_j_budget hnext))
-    (by space : ComputableInSpace (fun p : SweepInput α => starts p.2 * ((n p.2 + 2) * steps p.2
+    (by space :
+      ComputableInSpaceWithOutput (fun p : SweepInput α => starts p.2 * ((n p.2 + 2) * steps p.2
       + 1)) (encSweepInput enc) encNat S)
     (sweepStart_inSpace hn (encSweepState_current_budget hnext))
   have hsave := NestedLoop.encFrame_mk_budget _ _ _ _ hd hjob (budget_natPred hleft) hnext
@@ -214,13 +221,15 @@ theorem sweepLoop_inSpace {D S G answerBits n steps starts scale : α → ℕ}
     (hanswer : ∀ a d j, d ≤ D a → j.row ≤ n a + 1 → j.column ≤ n a + 1 →
       (encNat ((sweepLoop n steps starts scale letter base roundValue).run a d j)).length ≤
         answerBits a)
-    (hinit : ComputableInSpace (fun a =>
+    (hinit : ComputableInSpaceWithOutput (fun a =>
       (sweepLoop n steps starts scale letter base roundValue).entry a (D a) (root a))
       enc encSweepFrame S)
-    (hbody : ComputableInSpace (sweepLoop n steps starts scale letter base roundValue).body
+    (hbody :
+      ComputableInSpaceWithOutput (sweepLoop n steps starts scale letter base roundValue).body
       (encSweepInput enc) (NestedLoop.encBodyOutput encSweepJob encSweepState encNat)
       fun p => (encProd encSweepFrame (encSilentOption encNat) p.1).length + G p.2) :
-    ComputableInSpace (fun a => (sweepLoop n steps starts scale letter base roundValue).run a
+    ComputableInSpaceWithOutput
+      (fun a => (sweepLoop n steps starts scale letter base roundValue).run a
       (D a) (root a)) enc encNat fun a =>
         let total := starts a * ((n a + 2) * steps a + 1)
         let F := sweepFrameBits (D a) (n a) (starts a) total

@@ -8,15 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.KZG
+public import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial.Modular
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Crypto.Computational.BonehBoyenSig.QSDH
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
@@ -356,7 +356,10 @@ private theorem ofNatCoeffList_polyProd_negModNat (q : ℕ) [NeZero q] (pts : Li
     map_one, mul_zero, add_zero, mul_one, List.map_map, Function.comp_def,
     PrimeOrderGroupFamily.negModNat_natCast, map_neg, sub_eq_add_neg]
 
-private theorem polyDivLinear_negModNat_spec {q : ℕ} [Fact (Nat.Prime q)] (z : ℕ)
+/-- Synthetic-division specification for `BonehBoyenSig.polyDivLinear` at
+`PrimeOrderGroupFamily.negModNat q z`: when `q` is prime, the quotient represents `kzgQuotient`
+at `(z : ZMod q)` and the remainder casts to the evaluation at `(z : ZMod q)`. -/
+theorem polyDivLinear_negModNat_spec {q : ℕ} [Fact (Nat.Prime q)] (z : ℕ)
     (coeffs : List ℕ) :
     let res := BonehBoyenSig.polyDivLinear q (PrimeOrderGroupFamily.negModNat q z) coeffs
     ofNatCoeffList q res.1 = kzgQuotient (ofNatCoeffList q coeffs) (z : ZMod q) ∧

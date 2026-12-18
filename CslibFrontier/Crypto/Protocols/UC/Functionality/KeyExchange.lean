@@ -66,7 +66,7 @@ not that definition. The differences are conventions of this library:
   `secParam`, stored at initialization. Delivery is adversary-scheduled (no built-in liveness).
 
 Multi-session and adaptive-corruption key exchange and push-based extensions are tracked in #8377;
-computational key-exchange realizations and polynomial-time certificates are tracked in #6043.
+computational key-exchange realizations and polynomial-time certificates are tracked in #11047.
 
 Nothing is proved about the functionality here. It is given by its two step functions on the
 state, and it is the ideal key source of the one-time-pad secure channel of

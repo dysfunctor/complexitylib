@@ -31,7 +31,7 @@ operations of every positive arity (`SymAlg`) [Barto and Kozik][BartoKozik2012].
 
 For arbitrary Taylor varieties, a proper linked subdirect subuniverse yields an absorbing
 subuniverse of some positive arity [Barto and Kozik][BartoKozik2012]. In the variety of `SymAlg`s
-(corresponding to width-`1` / basic-LP polymorphism algebras
+(corresponding to basic-LP polymorphism algebras
 [Kun et al.][KunODonnellTamakiYoshidaZhou2012]), the
 binary symmetric operation `SymAlg.op2` sharpens the absorbing arities to `2` and `3`: starting
 from a complete binary-tree term of arity `2 ^ |α|` and iterating a `(k ↦ k - 1)` arity-reduction
@@ -650,8 +650,9 @@ theorem relPow_mono_of_refl {α : Type*} {R : SetRel α α} (hrefl : ∀ a, (a, 
 def IsSubdirect {α : Type u} {β : Type v} (R : Set (α × β)) : Prop :=
   (∀ a : α, ∃ b : β, (a, b) ∈ R) ∧ (∀ b : β, ∃ a : α, (a, b) ∈ R)
 
-/-- A binary relation `R ⊆ α × β` is linked if some positive relational power of `R.comp R.inv`
-equals `Set.univ` [Barto and Kozik][BartoKozik2012]. -/
+/-- For a finite left carrier, linkedness is witnessed by one positive power of `R.comp R.inv`
+covering every pair [Barto and Kozik][BartoKozik2012]. On an infinite left carrier this
+uniform diameter condition could be stronger than connectivity. -/
 def IsLinked {α : Type u} {β : Type v} (R : Set (α × β)) : Prop :=
   ∃ d : ℕ, 0 < d ∧ relPow (SetRel.comp R (SetRel.inv R)) d = Set.univ
 

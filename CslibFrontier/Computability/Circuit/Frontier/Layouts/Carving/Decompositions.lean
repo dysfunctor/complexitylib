@@ -84,6 +84,8 @@ structure SubcubicLeafTree (α : Type*) (ι : Type*) where
   tree : SimpleGraph ι
   /-- The graph is a tree. -/
   isTree : tree.IsTree
+  /-- A degree bound expressed with `ncard` requires finite neighborhoods. -/
+  finite_neighbors : ∀ t : ι, (tree.neighborSet t).Finite
   /-- Every node has degree at most `3`. -/
   degree_le_three : ∀ t : ι, (tree.neighborSet t).ncard ≤ 3
   /-- Bijection between `α` and the nodes of degree at most `1`. -/
@@ -107,18 +109,23 @@ theorem cutSet_compl_of_adj {u v : ι} (huv : D.tree.Adj u v) :
 theorem finite [Finite ι] (D : SubcubicLeafTree α ι) : Finite α :=
   Finite.of_equiv {t : ι // (D.tree.neighborSet t).ncard ≤ 1} D.leaf.symm
 
+private theorem neighborSet_comap_symm (e : ι ≃ κ) (k : κ) :
+    (D.tree.comap e.symm).neighborSet k = e '' D.tree.neighborSet (e.symm k) := by
+  ext x
+  simp only [SimpleGraph.mem_neighborSet, SimpleGraph.comap_adj]
+  exact ⟨fun hx => ⟨e.symm x, hx, e.apply_symm_apply x⟩, by rintro ⟨y, hy, rfl⟩; simpa using hy⟩
+
 private theorem ncard_neighborSet_comap_symm (e : ι ≃ κ) (k : κ) :
     ((D.tree.comap e.symm).neighborSet k).ncard = (D.tree.neighborSet (e.symm k)).ncard := by
-  have h : (D.tree.comap e.symm).neighborSet k = e '' D.tree.neighborSet (e.symm k) := by
-    ext x
-    simp only [SimpleGraph.mem_neighborSet, SimpleGraph.comap_adj]
-    exact ⟨fun hx => ⟨e.symm x, hx, e.apply_symm_apply x⟩, by rintro ⟨y, hy, rfl⟩; simpa using hy⟩
-  rw [h, ncard_image_of_injective _ e.injective]
+  rw [D.neighborSet_comap_symm, ncard_image_of_injective _ e.injective]
 
 /-- Transport a `SubcubicLeafTree` along an equivalence of index types. -/
 def reindex (e : ι ≃ κ) : SubcubicLeafTree α κ where
   tree := D.tree.comap e.symm
   isTree := (SimpleGraph.Iso.comap e.symm D.tree).symm.isTree_iff.1 D.isTree
+  finite_neighbors k := by
+    rw [D.neighborSet_comap_symm]
+    exact (D.finite_neighbors _).image e
   degree_le_three k := (D.ncard_neighborSet_comap_symm e k).trans_le (D.degree_le_three _)
   leaf := D.leaf.trans
     { toFun := fun t => ⟨e t.val, by
@@ -573,6 +580,7 @@ theorem exists_subcubicLeafTree_of_binTree (t : BinTree α) (hp : t.IsPartition 
   let D : SubcubicLeafTree α t.Node :=
     { tree := T
       isTree := hT
+      finite_neighbors := fun _ => Set.toFinite _
       degree_le_three := fun z => by rw [hdeg z]; split_ifs <;> omega
       leaf := (Equiv.ofBijective _ hlbl).symm.trans (Equiv.ofBijective _ hidx) }
   have hcut (u v : t.Node) : D.cutSet u v = t.leafLabel '' (t.leafToNode ⁻¹' hT.treeSide u v) := by
@@ -709,7 +717,8 @@ bijection with `V`. -/
 structure CarvingDecomposition (_G : Multigraph V E) (ι : Type*) extends SubcubicLeafTree V ι
 
 /-- Width of a carving decomposition on finitely many tree nodes. -/
-noncomputable def CarvingDecomposition.width {G : Multigraph V E} [Fintype ι]
+@[nolint unusedArguments]
+noncomputable def CarvingDecomposition.width {G : Multigraph V E} [Finite E] [Fintype ι]
     (D : G.CarvingDecomposition ι) : ℕ :=
   D.toSubcubicLeafTree.costWidth fun S => (G.edgeCut S).ncard
 
@@ -718,27 +727,30 @@ def CarvingDecomposition.reindex {G : Multigraph V E} (D : G.CarvingDecompositio
     G.CarvingDecomposition κ :=
   ⟨D.toSubcubicLeafTree.reindex e⟩
 
-@[simp] theorem CarvingDecomposition.width_reindex {G : Multigraph V E} [Fintype ι] [Fintype κ]
+@[simp] theorem CarvingDecomposition.width_reindex {G : Multigraph V E} [Finite E]
+    [Fintype ι] [Fintype κ]
     (D : G.CarvingDecomposition ι) (e : ι ≃ κ) :
     (D.reindex e).width = D.width :=
   D.toSubcubicLeafTree.costWidth_reindex e _
 
 /-- Extended carving-width of `G`: minimum width over `Fin n`-indexed carving decompositions, or
 `⊤` when none exists (i.e. when `V` is empty or infinite). -/
-noncomputable def ecarvingWidth (G : Multigraph V E) : ℕ∞ :=
+noncomputable def ecarvingWidth [Finite E] (G : Multigraph V E) : ℕ∞ :=
   ⨅ D : (Σ n : ℕ, G.CarvingDecomposition (Fin n)), (D.2.width : ℕ∞)
 
-/-- Carving-width of `G`: minimum width of a finite carving decomposition (`0` when `|V| ≤ 1`). -/
-noncomputable def carvingWidth (G : Multigraph V E) : ℕ :=
+/-- Carving-width of a finite graph. By convention the empty vertex set has width zero.
+Use `ecarvingWidth` to distinguish absence of a finite decomposition from zero width. -/
+@[nolint unusedArguments]
+noncomputable def carvingWidth [Finite V] [Finite E] (G : Multigraph V E) : ℕ :=
   G.ecarvingWidth.toNat
 
-theorem ecarvingWidth_le_width (G : Multigraph V E) [Fintype ι]
+theorem ecarvingWidth_le_width [Finite E] (G : Multigraph V E) [Fintype ι]
     (D : G.CarvingDecomposition ι) : G.ecarvingWidth ≤ D.width := by
   refine (iInf_le _ ⟨_, D.reindex (Fintype.equivFin ι)⟩).trans_eq ?_
   simp
 
 /-- Bound `G.carvingWidth` from a `BinTree V` partitioning `Set.univ`. -/
-theorem carvingWidth_le_of_binTree (G : Multigraph V E) {t : BinTree V}
+theorem carvingWidth_le_of_binTree [Finite V] [Finite E] (G : Multigraph V E) {t : BinTree V}
     (hp : t.IsPartition Set.univ) {k : ℕ} (hk : ∀ S, t.IsSubtreeSet S → (G.edgeCut S).ncard ≤ k) :
     G.carvingWidth ≤ k := by
   obtain ⟨ι, hfin, D, hD⟩ := t.exists_subcubicLeafTree_of_binTree hp
@@ -754,7 +766,7 @@ theorem carvingWidth_le_of_binTree (G : Multigraph V E) {t : BinTree V}
     (G.ecarvingWidth_le_width Dc).trans (ENat.natCast_le_natCast.mpr hw)
   exact ENat.toNat_le_of_le_natCast he
 
-theorem ecarvingWidth_ne_top (G : Multigraph V E) [Finite V] [Nonempty V] :
+theorem ecarvingWidth_ne_top (G : Multigraph V E) [Finite V] [Finite E] [Nonempty V] :
     G.ecarvingWidth ≠ ⊤ := by
   have hv : (Set.univ : Set V).Finite := Set.finite_univ
   cases h : BinTree.ofSet (Set.univ : Set V) hv with
@@ -771,7 +783,7 @@ theorem ecarvingWidth_ne_top (G : Multigraph V E) [Finite V] [Nonempty V] :
 
 /-- Every nonempty finite multigraph admits a `BinTree V` partitioning `Set.univ` of maximum cut
 at most `G.carvingWidth`. -/
-theorem exists_binTree_carvingWidth (G : Multigraph V E) [Finite V] [Nonempty V] :
+theorem exists_binTree_carvingWidth (G : Multigraph V E) [Finite V] [Finite E] [Nonempty V] :
     ∃ t : BinTree V, t.IsPartition Set.univ ∧
       ∀ S, t.IsSubtreeSet S → (G.edgeCut S).ncard ≤ G.carvingWidth := by
   have hne := G.ecarvingWidth_ne_top
@@ -833,8 +845,10 @@ when `E` is empty or infinite. -/
 noncomputable def ebranchwidth (G : Multigraph V E) : ℕ∞ :=
   ⨅ D : (Σ n : ℕ, G.BranchDecomposition (Fin n)), (D.2.width : ℕ∞)
 
-/-- Branchwidth of `G`: minimum width of a finite branch decomposition (`0` when `|E| ≤ 1`). -/
-noncomputable def branchwidth (G : Multigraph V E) : ℕ :=
+/-- Branchwidth of a finite-edge graph. By convention the empty edge set has width zero.
+Use `ebranchwidth` to distinguish absence of a finite decomposition from zero width. -/
+@[nolint unusedArguments]
+noncomputable def branchwidth [Finite E] (G : Multigraph V E) : ℕ :=
   G.ebranchwidth.toNat
 
 theorem ebranchwidth_le_width (G : Multigraph V E) [Fintype ι]
@@ -843,7 +857,7 @@ theorem ebranchwidth_le_width (G : Multigraph V E) [Fintype ι]
   simp
 
 /-- Bound `G.branchwidth` from a `BinTree E` partitioning `Set.univ`. -/
-theorem branchwidth_le_of_binTree (G : Multigraph V E) {t : BinTree E}
+theorem branchwidth_le_of_binTree [Finite E] (G : Multigraph V E) {t : BinTree E}
     (hp : t.IsPartition Set.univ) {k : ℕ} (hk : ∀ A, t.IsSubtreeSet A → (G.middleSet A).ncard ≤ k) :
     G.branchwidth ≤ k := by
   obtain ⟨ι, hfin, D, hD⟩ := t.exists_subcubicLeafTree_of_binTree hp

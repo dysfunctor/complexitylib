@@ -13,7 +13,6 @@ import all CslibFrontier.Computability.WordRAM.Trace.PairSweep
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepCircuit
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepMatching
 import all CslibFrontier.Computability.WordRAM.Trace.CanonicalConsumer
-import all CslibFrontier.Computability.WordRAM.Trace.GraphPinTags
 import Mathlib.Tactic.FinCases
 
 /-!

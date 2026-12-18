@@ -23,7 +23,8 @@ every `h` of a finite family `𝓗` (the histories) declare a set `bad h i` of a
 for each `i`. Some schedule `ρ` simultaneously keeps, for every `h ∈ 𝓗`, the number of `i ∈ I` with
 `ρ i ∈ bad h i` at most `(log #𝓗 + #I * B / T) / log 2`.
 
-This is a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026], tracked in #8325: the
+This is a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026]
+(`Cslib.Query.exists_msf_program_countQueries_le`): the
 counting form of the paper's Lemma 3.11 (§3.4, p. 21), abstracted from the certificate procedure.
 The source's proof draws `ρ` uniformly and bounds `𝔼 2 ^ X_h(ρ)`. Here the expectation is a finite
 double count over all `T ^ #I` schedules: `∑_ρ 2 ^ X_h(ρ) = ∏_i (T + #(bad h i)) ≤ (T + B) ^ #I`, so

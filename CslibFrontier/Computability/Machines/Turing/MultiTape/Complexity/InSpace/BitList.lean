@@ -21,10 +21,10 @@ This permits state-returning serializers to supply raw words to runtime codecs.
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Remove list framing in work space linear in the actual framed input. -/
-theorem listToBits : ComputableInSpace (fun l : List Bool => l) (encList encBool) encBits
+theorem listToBits : ComputableInSpaceWithOutput (fun l : List Bool => l) (encList encBool) encBits
     (fun l => (encList encBool l).length) :=
   ((budget_id (enc := encBits) (.refl _)).comp_logSpace ComputableInLogSpace.listToBits).weaken
     (.of_le_linear 2 0 fun l => by
@@ -33,4 +33,4 @@ theorem listToBits : ComputableInSpace (fun l : List Bool => l) (encList encBool
       simp only [encBits_apply]
       omega)
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

@@ -24,7 +24,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.SpacePebblingWords
 
 open Cslib Cslib.Pebbling Cslib.Pebbling.Descending Turing.MultiTapeTM
-  Turing.MultiTapeTM.ComputableInSpace
+  Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- The path dependency map: index `i` has the single child `i - 1`, for every parameter. -/
 private def pathChild (_ : ℕ) (i : ℕ) (_ : Fin 1) : ℕ := i - 1
@@ -54,13 +54,13 @@ example : wordStep (ready (pathChild 0)) 3 [false, false, false] [true, true, fa
 
 /-- The child of the path map, in space linear in its arguments. -/
 private theorem pathChild_inSpace (a : Fin 1) :
-    ComputableInSpace (fun (p, i) => pathChild p i a) (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput (fun (p, i) => pathChild p i a) (encProd encNat encNat) encNat
       fun q => (encProd encNat encNat q).length :=
   budget_natPred (snd _ _)
 
 /-- A pebble bound one above the parameter, in space linear in it. -/
 private theorem succ_inSpace :
-    ComputableInSpace (fun p : ℕ => p + 1) encNat encNat fun p => (encNat p).length :=
+    ComputableInSpaceWithOutput (fun p : ℕ => p + 1) encNat encNat fun p => (encNat p).length :=
   budget_natSucc (budget_id (.refl _))
 
 /-- The space of a move on the path map with the parameter `p`, on the words `u` and `v`. -/
@@ -71,24 +71,28 @@ private def moveSpace : ℕ × List Bool × List Bool → ℕ := fun (p, u, v) =
 /-- Savitch's midpoint recursion decides reachability along moves on the path map, in the space of
 its frames plus that of one move test on words of the given width. -/
 example {γ : Type} {encIn : γ ↪ List Bool} {par width depth : γ → ℕ} {src dst : γ → List Bool}
-    {S : γ → ℕ} (hp : ComputableInSpace par encIn encNat S)
-    (hw : ComputableInSpace width encIn encUnary S) (hd : ComputableInSpace depth encIn encNat S)
-    (hu : ComputableInSpace src encIn encBits S) (hv : ComputableInSpace dst encIn encBits S)
+    {S : γ → ℕ} (hp : ComputableInSpaceWithOutput par encIn encNat S)
+    (hw : ComputableInSpaceWithOutput width encIn encUnary S)
+      (hd : ComputableInSpaceWithOutput depth encIn encNat S)
+    (hu : ComputableInSpaceWithOutput src encIn encBits S)
+      (hv : ComputableInSpaceWithOutput dst encIn encBits S)
     (hlen : ∀ x, (src x).length = width x ∧ (dst x).length = width x) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun x => Reachability.reach (wordStep (ready (pathChild (par x))) (par x + 1))
         (width x) (depth x) (src x) (dst x))
       encIn encBool fun x => S x + (depth x + 1) * (width x + Nat.log2 (depth x) + 1) +
         (6 * width x + 3 + (encIn x).length + S x +
           Reachability.edgeMax moveSpace (par x) (width x)) + Nat.log2 (encIn x).length := by
   let encQ := encProd (encProd encBits encBits) encIn
-  have hidQ : ComputableInSpace (fun q : (List Bool × List Bool) × γ => q) encQ encQ
+  have hidQ : ComputableInSpaceWithOutput (fun q : (List Bool × List Bool) × γ => q) encQ encQ
       fun q => (encQ q).length + S q.2 := budget_id (.of_le fun _ => Nat.le_add_right _ _)
-  have hpq : ComputableInSpace (fun q : (List Bool × List Bool) × γ => par q.2) encQ encNat
+  have hpq :
+    ComputableInSpaceWithOutput (fun q : (List Bool × List Bool) × γ => par q.2) encQ encNat
       fun q => (encQ q).length + S q.2 := hp.comp (snd' (budget_id (.refl _)))
   have hctx := (wordStep_inSpace pathChild_inSpace succ_inSpace).comp
     (budget_prod hpq (budget_prod (fst' (fst' hidQ)) (snd' (fst' hidQ))))
-  refine ComputableInSpace.reach (edge := fun x => wordStep (ready (pathChild (par x))) (par x + 1))
+  refine ComputableInSpaceWithOutput.reach
+    (edge := fun x => wordStep (ready (pathChild (par x))) (par x + 1))
     hw hd hu hv hctx (fun x a b ha hb => ?_) hlen
   have h₁ := Reachability.le_edgeMax moveSpace (par x) ha hb
   have h₂ : moveSpace (par x, a, b) =

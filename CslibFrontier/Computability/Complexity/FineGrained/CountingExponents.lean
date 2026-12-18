@@ -297,7 +297,7 @@ theorem SharpSAT_computableInExpTime_one :
   have hround (φ : CNF ℕ) (m : ℕ) (hm : m ≤ rounds φ) :
       ((encState ((BruteForceCount.step)^[m] (init φ))).length + 1) ^ ds ≤ R φ :=
     Nat.pow_le_pow_left (Nat.add_le_add_right (hstate φ m hm) 1) ds
-  have hit := ComputableInO.iterate hn.inO hi.inO hs.inO hround hround hstate
+  have hit := ComputableInOWithOutput.iterate hn.inO hi.inO hs.inO hround hround hstate
   obtain ⟨da, _, ha⟩ := (show ComputableInPolyTime State.acc encState encNat by
     fun_prop).exists_degree
   have hcountO := (ha.inO.comp hit).of_enc_eq (g := SharpSAT) fun φ =>

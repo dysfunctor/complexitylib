@@ -11,7 +11,6 @@ public import CslibFrontier.GameTheory.Market.Core
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Positivity
 
 /-!
 # Arrow–Debreu production economies and the First Welfare Theorem

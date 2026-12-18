@@ -326,6 +326,14 @@ public theorem coinStore_isPPT : coinStore.IsPPT coinPartyPort unitPort :=
 public theorem coinStore_toProtocol_isPPT : coinStore.toProtocol.IsPPT coinPartyPort unitPort :=
   coinStore_isPPT.toProtocol
 
+-- `IdealFunctionality.PPTCertificate.toProtocol` preserves `cert.stateCodec` definitionally and
+-- realizes `IdealFunctionality.IsPPT.toProtocol`.
+example :
+    coinStoreCert.toProtocol.codec = (fun _ _ => bitsWordCodec) ∧
+      (⟨coinStoreCert.toProtocol⟩ : coinStore.toProtocol.IsPPT coinPartyPort unitPort) =
+        coinStore_toProtocol_isPPT :=
+  ⟨rfl, rfl⟩
+
 /-- The dummy adversary forwarding `Unit / Unit` is strict PPT. -/
 theorem dummyAdversary_isPPT : (dummyAdversary 2 Unit Unit).IsPPT unitPort unitPort :=
   Adversary.isPPT_dummyAdversary 2 unitPort

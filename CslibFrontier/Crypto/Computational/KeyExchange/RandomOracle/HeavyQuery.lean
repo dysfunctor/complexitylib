@@ -38,9 +38,10 @@ across arbitrary rounds.
 * `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.heavyQueryEve_expected_queries_le`,
   `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.heavyQueryEve_expected_queries_quad`:
   expected-query upper bounds for `heavyQueryEve`.
-* `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.heavyQueryEve_markov_tail`,
+* `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.eveCache_markov_tail`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.heavyQueryEve_markov_tail`,
   `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.truncated_eve_recovery_loss_le`:
-  Markov tail bound and truncation loss for budget-capped execution.
+  Markov tail and truncation loss bounds for budget-capped execution.
 * `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.heavyQueryPick_valid_no_heavy`:
   round-halting no-heavy-query property.
 * `Cslib.Crypto.KeyExchange.RandomOracle.ROMKeyAgreement.heavyQueryEve_indep_intersection_le`:
@@ -124,6 +125,48 @@ theorem heavyQueryEve_expected_queries_quad (P : ROMKeyAgreement Query Digest Ms
   refine (heavyQueryEve_expected_queries_le P δ hδ).trans_eq ?_
   simp only [δ]; field_simp
 
+/-- Generic Markov tail bound for any deterministic cache `eveCache H T` whose expected support
+size under `fullPrefixLaw P P.rounds le_rfl` is at most `B`. -/
+theorem eveCache_markov_tail (P : ROMKeyAgreement Query Digest Msg Key)
+    [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    [Fintype Msg] [Fintype P.StateA] [Fintype P.StateB]
+    (eveCache : (Query → Digest) → (Fin P.rounds → Msg) → ROCache Query Digest)
+    (Q_max : ℕ) (hQ : 0 < Q_max) (B : ℝ)
+    (hexp : (∑ x : (Query → Digest) × (Fin P.rounds → Msg) ×
+        PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl,
+        let (H, T, _, _) := x
+        (fullPrefixLaw P P.rounds le_rfl x).toReal * ((roCacheDom (eveCache H T)).card : ℝ)) ≤ B) :
+    let μ := fullPrefixLaw P P.rounds le_rfl
+    (μ.toOuterMeasure
+      {x : (Query → Digest) × (Fin P.rounds → Msg) ×
+          PartyRun P false P.rounds le_rfl × PartyRun P true P.rounds le_rfl |
+        let (H, T, _, _) := x
+        Q_max < (roCacheDom (eveCache H T)).card}).toReal ≤
+      B / (Q_max : ℝ) := by
+  intro μ
+  have hQR : (0 : ℝ) < Q_max := Nat.cast_pos.mpr hQ
+  have hmarkov : (Q_max : ℝ≥0∞) * μ.toOuterMeasure
+        {x | let (H, T, _, _) := x; Q_max < (roCacheDom (eveCache H T)).card} ≤
+      ∑ x, μ x * ((roCacheDom (eveCache x.1 x.2.1)).card : ℝ≥0∞) := by
+    calc (Q_max : ℝ≥0∞) * μ.toOuterMeasure
+          {x | let (H, T, _, _) := x; Q_max < (roCacheDom (eveCache H T)).card}
+        ≤ (Q_max : ℝ≥0∞) * μ.toOuterMeasure
+            {x | (Q_max : ℝ≥0∞) ≤ ((roCacheDom (eveCache x.1 x.2.1)).card : ℝ≥0∞)} :=
+          mul_le_mul_of_nonneg_left
+            (μ.toOuterMeasure.mono fun _ hx =>
+              show (Q_max : ℝ≥0∞) ≤ ((roCacheDom _).card : ℝ≥0∞) from
+                Nat.cast_le.mpr (Nat.le_of_lt hx)) zero_le
+      _ ≤ ∑' x, μ x * ((roCacheDom (eveCache x.1 x.2.1)).card : ℝ≥0∞) :=
+          Cslib.Probability.PMF.mul_toOuterMeasure_le_tsum μ
+            (fun x => ((roCacheDom (eveCache x.1 x.2.1)).card : ℝ≥0∞)) Q_max
+      _ = ∑ x, μ x * ((roCacheDom (eveCache x.1 x.2.1)).card : ℝ≥0∞) := tsum_fintype _
+  have hne : ∑ x, μ x * ((roCacheDom (eveCache x.1 x.2.1)).card : ℝ≥0∞) ≠ ⊤ :=
+    ENNReal.sum_ne_top.mpr fun _ _ =>
+      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (ENNReal.natCast_ne_top _)
+  ennreal_to_real at hmarkov
+  rw [le_div_iff₀ hQR, mul_comm]
+  exact hmarkov.trans hexp
+
 /-- Markov tail bound: probability that `heavyQueryEve δ` exceeds `Q_max` queries is at most
 `P.totalBudget / (δ * Q_max)`. -/
 theorem heavyQueryEve_markov_tail (P : ROMKeyAgreement Query Digest Msg Key)
@@ -137,32 +180,12 @@ theorem heavyQueryEve_markov_tail (P : ROMKeyAgreement Query Digest Msg Key)
         let (H, T, _, _) := x
         Q_max < (roCacheDom (heavyQueryEve P δ H T)).card}).toReal ≤
       (P.totalBudget : ℝ) / (δ * (Q_max : ℝ)) := by
-  intro μ
-  have hQR : (0 : ℝ) < Q_max := Nat.cast_pos.mpr hQ
-  have hmarkov : (Q_max : ℝ≥0∞) * μ.toOuterMeasure
-        {x | let (H, T, _, _) := x; Q_max < (roCacheDom (heavyQueryEve P δ H T)).card} ≤
-      ∑ x, μ x * ((roCacheDom (heavyQueryEve P δ x.1 x.2.1)).card : ℝ≥0∞) := by
-    calc (Q_max : ℝ≥0∞) * μ.toOuterMeasure
-          {x | let (H, T, _, _) := x; Q_max < (roCacheDom (heavyQueryEve P δ H T)).card}
-        ≤ (Q_max : ℝ≥0∞) * μ.toOuterMeasure
-            {x | (Q_max : ℝ≥0∞) ≤ ((roCacheDom (heavyQueryEve P δ x.1 x.2.1)).card : ℝ≥0∞)} :=
-          mul_le_mul_of_nonneg_left
-            (μ.toOuterMeasure.mono fun _ hx =>
-              show (Q_max : ℝ≥0∞) ≤ ((roCacheDom _).card : ℝ≥0∞) from
-                Nat.cast_le.mpr (Nat.le_of_lt hx)) zero_le
-      _ ≤ ∑' x, μ x * ((roCacheDom (heavyQueryEve P δ x.1 x.2.1)).card : ℝ≥0∞) :=
-          Cslib.Probability.PMF.mul_toOuterMeasure_le_tsum μ
-            (fun x => ((roCacheDom (heavyQueryEve P δ x.1 x.2.1)).card : ℝ≥0∞)) Q_max
-      _ = ∑ x, μ x * ((roCacheDom (heavyQueryEve P δ x.1 x.2.1)).card : ℝ≥0∞) := tsum_fintype _
-  have hne : ∑ x, μ x * ((roCacheDom (heavyQueryEve P δ x.1 x.2.1)).card : ℝ≥0∞) ≠ ⊤ :=
-    ENNReal.sum_ne_top.mpr fun _ _ =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (ENNReal.natCast_ne_top _)
-  ennreal_to_real at hmarkov
-  rw [← div_div, le_div_iff₀ hQR, mul_comm]
-  exact hmarkov.trans (heavyQueryEve_expected_queries_le P δ hδ)
+  rw [← div_div]
+  exact eveCache_markov_tail P (heavyQueryEve P δ) Q_max hQ _
+    (heavyQueryEve_expected_queries_le P δ hδ)
 
 /-- Posterior key probability always lies in `[0, 1]`. -/
-private theorem alicePosteriorKeyProb_bounds (P : ROMKeyAgreement Query Digest Msg Key)
+theorem alicePosteriorKeyProb_bounds (P : ROMKeyAgreement Query Digest Msg Key)
     [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest] [DecidableEq Digest]
     [DecidableEq Msg] [Fintype P.StateA] [DecidableEq P.StateA] [DecidableEq Key]
     (E : ROCache Query Digest) (T : Fin P.rounds → Msg) (k : Key) :

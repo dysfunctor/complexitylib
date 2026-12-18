@@ -10,8 +10,8 @@ import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.Sh
 /-! Behavioral regressions for actual uncentered normalization: full-rank off-usage
 sensitivity and the obstruction to allowing arbitrary common first loss. -/
 
-open Finset Cslib Matrix Cslib.RowCompression
-open Matrix.FourthRootHierarchyParams.NormalizedRow
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 namespace NormalizedAtomRowsTests
 

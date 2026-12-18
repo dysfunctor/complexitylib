@@ -8,12 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.StreamRecord
-public import CslibFrontier.Computability.WordRAM.Trace.StreamReadback
-import all CslibFrontier.Computability.WordRAM.Trace.StreamReadback
-import all CslibFrontier.Computability.WordRAM.Trace.StreamRecord
-import all CslibFrontier.Computability.WordRAM.Trace.StreamWriter
-import all CslibFrontier.Computability.WordRAM.Trace.JobChunks
-import all CslibFrontier.Computability.WordRAM.Trace.JobIssuance
 
 /-!
 # Native writer memory agrees with the public job stream
@@ -32,14 +26,8 @@ namespace Cslib.WordRAM.RegisterTrace.Jobs.Writer
 
 open Reg
 
-private theorem record_param (bits : List Bool) (x : Data 12) {i : Reg}
-    (hi : i = chunk ∨ i = width ∨ i = largest ∨ i = one) :
-    (recordData bits x).regs i = x.regs i := by
-  rcases hi with rfl | rfl | rfl | rfl <;>
-    rw [recordData, closeData_reg, payloadData_reg, beginData_fixed] <;> decide
-
 /-- The resulting physical state after all the native handlers. -/
-def streamData : List (List Bool) → Data 12 → Data 12
+@[expose] def streamData : List (List Bool) → Data 12 → Data 12
   | [], x => x
   | j :: js, x => streamData js (recordData j x)
 
@@ -85,9 +73,9 @@ private theorem streamData_mem_from (js cur : List (List Bool)) (base : ℕ) (x 
       putBits_pad _ _ _ _ _ hzero] using hmem
   | cons j js ih =>
     let y := recordData j x
-    have hw : y.regs width = x.regs width := record_param j x (.inr (.inl rfl))
-    have ha : y.regs largest = x.regs largest := record_param j x (.inr (.inr (.inl rfl)))
-    have hc : y.regs chunk = x.regs chunk := record_param j x (.inl rfl)
+    have hw : y.regs width = x.regs width := recordData_reg j x (.inr (.inl rfl))
+    have ha : y.regs largest = x.regs largest := recordData_reg j x (.inr (.inr (.inl rfl)))
+    have hc : y.regs chunk = x.regs chunk := recordData_reg j x (.inl rfl)
     have hhead := hj j (by simp)
     have htail : ∀ j ∈ js, 1 + y.regs width + j.length ≤ y.regs largest := by
       rw [hw, ha]
@@ -148,7 +136,7 @@ private theorem streamData_mem_from (js cur : List (List Bool)) (base : ℕ) (x 
       simpa only [hw, hc, ha] using hh
 
 /-- Supply the public chunk dimensions and first output address to the writer bank. -/
-def initialWriter (n base : ℕ) (m : ℕ → ℕ) : Data 12 :=
+@[expose] def initialWriter (n base : ℕ) (m : ℕ → ℕ) : Data 12 :=
   ⟨![base, base + n / 8, n / 8, 1 + headerWidth n + n.sqrt, headerWidth n, 0,
     0, 0, 0, 1, 0, 0], m⟩
 
@@ -168,7 +156,7 @@ theorem streamData_mem (n base : ℕ) (hn : 4096 ≤ n) (js : List (List Bool))
       change 1 + headerWidth n + j.length ≤ 1 + headerWidth n + n.sqrt
       have := hj j hj'
       omega)
-    (by simp only [initialWriter, records, putBits_empty])
+    (by simp only [initialWriter, records, putBits_nil])
   have hw : (initialWriter n base m).regs width = headerWidth n := rfl
   have hc : (initialWriter n base m).regs chunk = n / 8 := rfl
   have hb : (initialWriter n base m).regs largest = 1 + headerWidth n + n.sqrt := rfl

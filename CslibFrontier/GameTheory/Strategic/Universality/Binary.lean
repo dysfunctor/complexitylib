@@ -11,7 +11,6 @@ public import CslibFrontier.GameTheory.Strategic.Universality.SimplexGame
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Rename
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Binary games with prescribed indifference equations

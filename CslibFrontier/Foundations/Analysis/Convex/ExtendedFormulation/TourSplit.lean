@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Reduction
 public import Mathlib.Combinatorics.SimpleGraph.Basic
-import Mathlib.Tactic.FinCases
 
 /-!
 # TSP polytopes and directed-to-undirected tour splits

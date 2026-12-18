@@ -341,7 +341,10 @@ theorem negligible_advantage_opeOTHybridSenderPrivacy (F : PrimeOrderGroupFamily
 
 /-! ### Section 2: Unconditional statistical local `≤ k`-row receiver privacy and boundary -/
 
-private theorem closeTo_project_replicate_sampleExp (F : PrimeOrderGroupFamily) (n : ℕ)
+/-- Projecting `OracleComp.replicate m (F.sampleExp n d)` modulo `F.order d` onto any index subset
+`I : Finset (Fin m)` is within statistical distance `I.card / 2 ^ n` of exact uniform on
+`I → ZMod (F.order d)`. -/
+theorem closeTo_project_replicate_sampleExp (F : PrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) {m : ℕ} (I : Finset (Fin m)) :
     CloseTo
       ((ProbComp.eval (OracleComp.replicate m (F.sampleExp n d))).map fun l (i : I) =>
@@ -390,7 +393,9 @@ private theorem map_swap_uniform_prod {I : Type*} [Fintype I] [DecidableEq I]
       right_inv := fun f => funext fun i => by cases h : b i <;> simp [h] }
   relabel_uniform e
 
-private theorem opeChaffTable_restrict_eq_bind (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+/-- Decomposition of the restricted `I`-coordinate view of `opeReceiverPrepare` into independent
+secret-polynomial sampling, chaff sampling, and swap-bit sampling. -/
+theorem opeChaffTable_restrict_eq_bind (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     {k α : ℕ} {pts : List ℕ} (I : Finset (Fin pts.length)) :
     let q := F.order d
     let combine (v u : I → ZMod q) (bits : List Bool) : I → ZMod q × ZMod q :=
@@ -818,7 +823,9 @@ every uniform strict-PPT `OPEExpSenderAdversary` has negligible advantage betwee
   Game.Indistinguishable (opeExpSenderRealGame F setup dP k dR m)
     (opeExpSenderIdealGame F setup dP k dR m) OPEExpSenderAdversary.IsPPT
 
-private def opeExpEmbedDDHPairs (F : PrimeOrderGroupFamily) (d : F.Desc)
+/-- Embed `m` word-encoded DDH pairs into plain-model OT ciphertext pairs by encrypting the chosen
+branch honestly under `rᵢ • g` and shifting the unchosen branch ciphertext using `(vᵢ, wᵢ)`. -/
+def opeExpEmbedDDHPairs (F : PrimeOrderGroupFamily) (d : F.Desc)
     (ch : OPEExpSenderChoice) (rTail tChosen : List ℕ)
     (ddhWords : List (List Bool × List Bool)) : List OPEExpOTPair :=
   let gW := F.encode d (F.generator d)
@@ -834,7 +841,7 @@ private def opeExpEmbedDDHPairs (F : PrimeOrderGroupFamily) (d : F.Desc)
 /-- Reduction from plain-model exponent-domain OPE sender privacy to single-secret Multi-DDH (I):
 given `(u, [(v₀, w₀), …, (v_{m-1}, w_{m-1})])`, encrypts each chosen branch honestly and embeds
 `(vᵢ, wᵢ - rᵢ • vᵢ)` as the ElGamal pad on each unchosen branch. -/
-noncomputable def opeExpToSingleSecretMultiDDH (F : PrimeOrderGroupFamily)
+@[expose] noncomputable def opeExpToSingleSecretMultiDDH (F : PrimeOrderGroupFamily)
     (dP k dR m : ℕ → ℕ) (A : OPEExpSenderAdversary F) : F.SingleSecretMultiDDHDistinguisher :=
   fun n d u ddhPairs => do
     let ch ← A.choose n d
@@ -849,7 +856,7 @@ noncomputable def opeExpToSingleSecretMultiDDH (F : PrimeOrderGroupFamily)
 /-- Direct executable PPT reduction from plain-model exponent-domain OPE sender privacy to
 `PrimeOrderGroupFamily.DDH`, obtained by composing `opeExpToSingleSecretMultiDDH` with
 `PrimeOrderGroupFamily.singleSecretMultiDDHToDDHDistinguisher`. -/
-noncomputable def opeExpToDDHDistinguisher (F : PrimeOrderGroupFamily)
+@[expose] noncomputable def opeExpToDDHDistinguisher (F : PrimeOrderGroupFamily)
     (dP k dR m : ℕ → ℕ) (A : OPEExpSenderAdversary F) : F.DDHDistinguisher :=
   F.singleSecretMultiDDHToDDHDistinguisher m (opeExpToSingleSecretMultiDDH F dP k dR m A)
 
@@ -859,8 +866,10 @@ attribute [local fun_prop]
   Cslib.Crypto.PrimeOrderGroupFamily.encSingleSecretMultiDDHInput_leftPublic_polyTime
   Cslib.Crypto.PrimeOrderGroupFamily.encSingleSecretMultiDDHInput_pairs_polyTime
 
-@[local fun_prop]
-private theorem computableInPolyTime_opeExpValid {dP k m : ℕ → ℕ}
+/-- `OPEExpValid` is computable in polynomial time whenever the degree and row-count schedules
+are computable in unary polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_opeExpValid {dP k m : ℕ → ℕ}
     (hdP : ComputableInPolyTime dP encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hm : ComputableInPolyTime m encUnary encUnary) {α : Type} {enc : α ↪ List Bool}
@@ -873,8 +882,9 @@ private theorem computableInPolyTime_opeExpValid {dP k m : ℕ → ℕ}
     ComputableInPolyTime.listToBits.comp (by realize_ppt)
   realize_ppt [OPEExpValid]
 
-@[local fun_prop]
-private theorem computableInPolyTime_opeExpEmbedDDHPairs {F : PrimeOrderGroupFamily} {α : Type}
+/-- `opeExpEmbedDDHPairs` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_opeExpEmbedDDHPairs {F : PrimeOrderGroupFamily} {α : Type}
     {enc : α ↪ List Bool} {d : α → F.Desc} {ch : α → OPEExpSenderChoice}
     {rTail tChosen : α → List ℕ} {ddhWords : α → List (List Bool × List Bool)}
     (hd : ComputableInPolyTime d enc F.encDesc)

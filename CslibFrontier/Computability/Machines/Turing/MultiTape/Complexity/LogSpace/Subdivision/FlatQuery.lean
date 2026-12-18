@@ -32,7 +32,7 @@ public section
 namespace Turing.QueryMachine.Subdivision
 
 open Cslib.LayeredDigraph.Subdivision
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Row-major numbering of all subdivision slots, including unused positions. -/
 abbrev flatIndex (n bound : ℕ) : Vertex (Fin n) bound ≃ Fin (n * (bound + 1)) :=
@@ -48,7 +48,7 @@ theorem rootID_eq_flatIndex {n : ℕ} (label : Fin n) (bound : ℕ) :
 
 /-- Computing a root ID takes linear space in the binary label and chain bound. -/
 theorem rootID_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => rootID p.1 p.2) (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => rootID p.1 p.2) (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length) := by
   space [rootID]
 
@@ -85,7 +85,7 @@ theorem decodeFlatQuery_flatIndex {n : ℕ} (ctx : Context) (bound : ℕ)
 
 /-- Decoding fits in linear space in the retained context and binary request. -/
 theorem decodeFlatQuery_inSpace (encContext : Context ↪ List Bool) :
-    ComputableInSpace decodeFlatQuery (encFlatQuery encContext) (encQuery encContext)
+    ComputableInSpaceWithOutput decodeFlatQuery (encFlatQuery encContext) (encQuery encContext)
       (fun q => (encFlatQuery encContext q).length) := by
   space [decodeFlatQuery]
 
@@ -97,7 +97,8 @@ theorem decodeFlatQuery_inSpace (encContext : Context ↪ List Bool) :
 /-- Entering the callback takes linear workspace in the encoded flat request. -/
 theorem flatCallbackStart_inSpace {τ : Type} (encContext : Context ↪ List Bool)
     (encT : τ ↪ List Bool) :
-    ComputableInSpace flatCallbackStart (encFlatQuery encContext) (encCallback encContext encT)
+    ComputableInSpaceWithOutput flatCallbackStart (encFlatQuery encContext)
+      (encCallback encContext encT)
       (fun q => (encFlatQuery encContext q).length) := by
   have := decodeFlatQuery_inSpace encContext
   unfold encCallback encCaller

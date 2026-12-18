@@ -37,6 +37,8 @@ polynomial-time certificate uses that bound on intermediate states.
 ## Main results
 
 * `Cslib.Crypto.length_cascadeFamily`: the output retains the key width.
+* `Cslib.Crypto.cascadeFamily_nil` and `Cslib.Crypto.cascadeFamily_oneBlock`: empty and
+  single-block evaluation identities.
 * `Cslib.Crypto.cascadeFamily_append`: continue from the tag of an aligned prefix to evaluate
   the suffix, ignoring incomplete trailing bits. See equation (6.16), printed p. 230.
 * `Cslib.Crypto.computableInPolyTime_cascadeFamily`: polynomial-time evaluation.
@@ -77,6 +79,19 @@ theorem length_cascadeFamily {inLen : ℕ → ℕ} {family : List Bool → List 
 theorem cascadeFamily_nil (inLen : ℕ → ℕ) (family : List Bool → List Bool → List Bool)
     (key : List Bool) : cascadeFamily inLen family key [] = key := by
   simp [cascadeFamily, BitString.listRows]
+
+/-- On a single complete block of width `inLen key.length` (`0 < inLen key.length`), the cascade
+reduces to a single evaluation of the base function. -/
+theorem cascadeFamily_oneBlock {inLen : ℕ → ℕ}
+    {family : List Bool → List Bool → List Bool} {key block : List Bool}
+    (hwidth : 0 < inLen key.length) (hblock : block.length = inLen key.length) :
+    cascadeFamily inLen family key block = family key block := by
+  have hrows : BitString.listRows 1 (inLen key.length) block = [block] := by
+    simpa [BitString.listRows] using BitString.listRows_succ_append 0 _ hblock []
+  rw [cascadeFamily]
+  dsimp only
+  rw [hblock, Nat.div_self hwidth, hrows]
+  rfl
 
 /-- The tag of an aligned prefix is the key for its suffix. The evaluator ignores incomplete
 trailing bits of the suffix on both sides. For whole blocks this gives the cascade extension

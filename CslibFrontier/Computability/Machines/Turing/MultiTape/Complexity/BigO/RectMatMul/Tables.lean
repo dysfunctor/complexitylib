@@ -27,6 +27,7 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -493,7 +494,7 @@ private theorem computableInO_maskScan_raw (emitIdx : Bool) :
     let Wst (q : MaskScanState × List ℕ) :=
       q.1.L + q.1.m + (encNat q.1.K0sq).length + (encNat q.1.cnt).length +
         q.2.length.size + listMax (fun a => (encNat a).length) q.2
-    ∃ d, ComputableInO (fun q : MaskScanState × List ℕ =>
+    ∃ d, ComputableInOWithOutput (fun q : MaskScanState × List ℕ =>
         maskScan emitIdx q.1.L q.1.m q.1.K0sq q.1.cnt q.2)
       (encStreamInput encMaskScanState encNat) (encList encNat)
       (fun q => (encStreamInput encMaskScanState encNat q).length +
@@ -510,7 +511,7 @@ private theorem computableInO_maskScan_raw (emitIdx : Bool) :
   let Wst (q : MaskScanState × List ℕ) :=
     q.1.L + q.1.m + (encNat q.1.K0sq).length + (encNat q.1.cnt).length +
       q.2.length.size + listMax (fun a => (encNat a).length) q.2
-  exact ComputableInO.streamFold (encIn := encStreamInput encMaskScanState encNat)
+  exact ComputableInOWithOutput.streamFold (encIn := encStreamInput encMaskScanState encNat)
     (init := Prod.fst) (elems := Prod.snd) (fun _ => rfl) hnext hemit
     (fun ⟨⟨L, m, K0sq, cnt⟩, xs⟩ => hloop L m K0sq cnt xs) (lMax := Wst)
     (B := fun q => (q.2.length + 1) * (Wst q + 1)) 12
@@ -543,16 +544,16 @@ private theorem computableInO_maskScan_raw (emitIdx : Bool) :
 /-- Realizes `maskScan` in `linearPolyBox` native `MultiTapeTM` time and space. -/
 theorem computableInO_maskScan_box {ι : Type} {encIn : ι ↪ List Bool}
     {N W Lfn mFn K0sqFn : ι → ℕ} {dP dR : ℕ} (emitIdx : Bool) {xsFn : ι → List ℕ}
-    (hL : ComputableInO Lfn encIn encUnary
+    (hL : ComputableInOWithOutput Lfn encIn encUnary
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dP)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dP))
-    (hm : ComputableInO mFn encIn encUnary
+    (hm : ComputableInOWithOutput mFn encIn encUnary
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dP)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dP))
-    (hK : ComputableInO K0sqFn encIn encNat
+    (hK : ComputableInOWithOutput K0sqFn encIn encNat
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dP)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dP))
-    (hxs : ComputableInO xsFn encIn (encList encNat)
+    (hxs : ComputableInOWithOutput xsFn encIn (encList encNat)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dR)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dR))
     (hNsz : (fun x => (N x).size) ≼ W)
@@ -560,7 +561,7 @@ theorem computableInO_maskScan_box {ι : Type} {encIn : ι ↪ List Bool}
     (hK_W : (fun x => (encNat (K0sqFn x)).length) ≼ W)
     (hxs_len : (fun x => (xsFn x).length) ≼ N)
     (hxs_mem : ∃ c, ∀ x, ∀ a ∈ xsFn x, (encNat a).length ≤ c * (W x + 1)) :
-    ∃ d, ComputableInO (fun x => maskScan emitIdx (Lfn x) (mFn x) (K0sqFn x) 0 (xsFn x))
+    ∃ d, ComputableInOWithOutput (fun x => maskScan emitIdx (Lfn x) (mFn x) (K0sqFn x) 0 (xsFn x))
       encIn (encList encNat)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) d) := by
@@ -575,7 +576,7 @@ theorem computableInO_maskScan_box {ι : Type} {encIn : ι ↪ List Bool}
   have hmax := BigOLe.listMax_of_mem_le hcX
   have hWst : (fun x => Lfn x + mFn x + (encNat (K0sqFn x)).length + (encNat 0).length +
       (xsFn x).length.size + listMax (fun a => (encNat a).length) (xsFn x)) ≼ W := by bigO
-  have hinit_box : ComputableInO (fun x => (⟨Lfn x, mFn x, K0sqFn x, 0⟩ : MaskScanState))
+  have hinit_box : ComputableInOWithOutput (fun x => (⟨Lfn x, mFn x, K0sqFn x, 0⟩ : MaskScanState))
       encIn encMaskScanState
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dP)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) dP) := by

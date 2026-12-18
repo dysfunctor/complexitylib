@@ -29,7 +29,7 @@ public section
 
 namespace Turing.MultiTapePTM.ConfigurationGraph
 
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace Cslib.Probability.SaksZhou
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput Cslib.Probability.SaksZhou
 open Turing.MultiTapeNTM.ConfigurationGraph
 open scoped Turing.MultiTapeTM
 
@@ -45,12 +45,13 @@ private theorem log_input_le (a : Input) : Nat.log2 (encInput a).length ≤ inpu
   log2_length_encProd_le encSaksZhouEntry encBits a
 
 private theorem onContext {γ : Type} {eg : γ ↪ List Bool} {f : Input → γ}
-    (h : ComputableInSpace f encInput eg inputBudget) :
-    ComputableInSpace (fun p : SweepInput Input => f p.2) (encSweepInput encInput) eg bodyBudget :=
+    (h : ComputableInSpaceWithOutput f encInput eg inputBudget) :
+    ComputableInSpaceWithOutput (fun p : SweepInput Input => f p.2)
+      (encSweepInput encInput) eg bodyBudget :=
   h.comp_logSpace_context (.snd _ _) (.of_le fun _ => Nat.le_add_left ..) log_input_le
 
 private theorem config_inSpace :
-    ComputableInSpace (Prod.fst : SweepInput Input → _) (encSweepInput encInput) encConfig
+    ComputableInSpaceWithOutput (Prod.fst : SweepInput Input → _) (encSweepInput encInput) encConfig
       bodyBudget :=
   ((ComputableInLogSpace.fst encConfig encInput).inSpace_context
     (.of_le fun _ => Nat.le_add_right ..)).mono_le fun p =>
@@ -59,21 +60,21 @@ private theorem config_inSpace :
 variable {k : ℕ} {State : Type} [Fintype State] (M : MultiTapePTM k Bool State) (c clk : ℕ)
 
 private theorem size_on_input :
-    ComputableInSpace (fun p : Input => saksZhouSweepSize k State c clk p.2.length)
+    ComputableInSpaceWithOutput (fun p : Input => saksZhouSweepSize k State c clk p.2.length)
       encInput encSaksZhouSweepSize inputBudget :=
   (saksZhouSweepSize_inSpace_context encSaksZhouEntry k State c clk).mono_le fun p => by
     dsimp only [inputBudget]
     omega
 
 private theorem entry_on_input :
-    ComputableInSpace (Prod.fst : Input → _) encInput encSaksZhouEntry inputBudget :=
+    ComputableInSpaceWithOutput (Prod.fst : Input → _) encInput encSaksZhouEntry inputBudget :=
   ((ComputableInLogSpace.fst encSaksZhouEntry encBits).inSpace_context
     (.of_le fun _ => Nat.le_add_right ..)).mono_le fun p => by
       simp only [inputBudget, encBits_apply]
       omega
 
 private theorem base_on_frame :
-    ComputableInSpace (fun ((f, _), p) =>
+    ComputableInSpaceWithOutput (fun ((f, _), p) =>
       let B := radix (radixExponent State c) p.2.length
       let n := vertexBound (k := k) B
       if f.job.row < n ∧ f.job.column < n then
@@ -96,7 +97,7 @@ private theorem base_on_frame :
   split_ifs <;> simp_all [saksZhouBaseCounts]
 
 private theorem body_inSpace :
-    ComputableInSpace (saksZhouEntryLoop M c clk).body (encSweepInput encInput)
+    ComputableInSpaceWithOutput (saksZhouEntryLoop M c clk).body (encSweepInput encInput)
       (NestedLoop.encBodyOutput encSweepJob encSweepState encNat) bodyBudget := by
   have sizes := onContext (size_on_input (k := k) (State := State) c clk)
   have hd := encSaksZhouSweepSize_precision_budget sizes
@@ -178,7 +179,8 @@ private theorem entryBudget_le {α : Type} (clk : ℕ)
 /-- The native read-only-word evaluator computes the seeded matrix entry using the space of
 the stored entry query and the Saks–Zhou three-halves logarithmic workspace. -/
 theorem saksZhouEntryValue_inSpace :
-    ComputableInSpace (saksZhouEntryValue M c clk) (encProd encSaksZhouEntry encBits) encNat
+    ComputableInSpaceWithOutput (saksZhouEntryValue M c clk)
+      (encProd encSaksZhouEntry encBits) encNat
       (fun p => (encSaksZhouEntry p.1).length + saksZhouSpace p.2.length) := by
   let z (p : Input) := saksZhouSweepSize k State c clk p.2.length
   let root (p : Input) : SweepJob :=
@@ -186,14 +188,14 @@ theorem saksZhouEntryValue_inSpace :
   let A (p : Input) := (encNat (z p).denominator).length
   have sizes := size_on_input (k := k) (State := State) c clk
   have hn := encSaksZhouSweepSize_vertices_budget sizes
-  have hroot : ComputableInSpace root encInput encSweepJob inputBudget := by
+  have hroot : ComputableInSpaceWithOutput root encInput encSweepJob inputBudget := by
     have := entry_on_input
     space [root, z]
   have hi := NestedLoop.encFrame_mk_budget SweepJob SweepState encSweepJob encSweepState
     (encSaksZhouSweepSize_levels_budget sizes) hroot (encSaksZhouSweepSize_rounds_budget sizes)
     (sweepStart_inSpace hn (encSweepJob_row_budget hroot))
   dsimp only [saksZhouSweepSize, root, z] at hi
-  have hinit : ComputableInSpace (fun p : Input =>
+  have hinit : ComputableInSpaceWithOutput (fun p : Input =>
       (saksZhouEntryLoop M c clk).entry p (z p).levels (root p)) encInput encSweepFrame
       inputBudget := by
     dsimp only [saksZhouEntryLoop, nisanSweepLoop, NestedLoop.entry, sweepLoop,

@@ -37,7 +37,7 @@ variable {K Y : Type} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq 
 measured on arbitrary nonempty local configurations inside the original hull. -/
 theorem delta_image_sub_le_sum_local {C : Set E} (hC : Convex ℝ C) (e : E → Y)
     (he : ∀ x ∈ C, ∀ y ∈ C, dist (e x) (e y) = dist x y) {A : Finset E}
-    (hA : A.Nonempty) (hAC : (A : Set E) ⊆ C) {ι : Type*} (F : Finset ι)
+    (hAC : (A : Set E) ⊆ C) {ι : Type*} (F : Finset ι)
     (z : ι → E) (R : ι → Finset E) (hn : ∀ i ∈ F, (R i).Nonempty)
     (hs : ∀ i ∈ F, (R i : Set E) ⊆ convexHull ℝ (A : Set E)) :
     S.delta (F.image (e ∘ z)) - S.delta (A.image e) ≤
@@ -46,7 +46,7 @@ theorem delta_image_sub_le_sum_local {C : Set E} (hC : Convex ℝ C) (e : E → 
   -- Adjoin all the local configurations for free, then insert the new sites one by one.
   let B := (F.biUnion R ∪ A).image e
   have price : S.delta B = S.delta (A.image e) := by
-    refine S.delta_image_union_eq_of_subset_hull hC e he hA hAC _ ?_
+    refine S.delta_image_union_eq_of_subset_hull hC e he hAC _ ?_
     intro x hx
     obtain ⟨i, hi, hx⟩ := mem_biUnion.mp hx
     exact hs i hi hx
@@ -96,7 +96,7 @@ theorem delta_radial_sub_le_sum {k : ℕ} {C : Set (EuclideanSpace ℝ (Fin k))}
       div_mul_cancel₀ _ ht.ne', add_comm]
   have hcA : (A : Set _) ⊆ C := by
     simpa [A, Set.subset_def] using hC₀
-  have hmain := S.delta_image_sub_le_sum_local hC e he (hV.image (t • ·)) hcA V
+  have hmain := S.delta_image_sub_le_sum_local hC e he hcA V
     (fun v => (t + h) • v) R (fun v _ => (hV.image _).image _) hs
   simpa only [A, R, image_insert, image_image, Function.comp_def, add_smul] using hmain
 

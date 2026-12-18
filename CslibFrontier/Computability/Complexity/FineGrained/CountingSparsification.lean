@@ -63,13 +63,15 @@ an explicit integer parameter budget. Under `CountingTreeBound`, running `step M
 `Sparsify.rounds B φ = 2 ^ (n / B + 2)` steps (the round count shared with `Sparsify`) visits
 every leaf of the counting-sparsification tree and returns `φ.modelCount`
 (`CountingSparsify.search_eq_modelCount`). Given a total leaf routine `g`
-with `hg : ComputableInO g encCNF encNat t t` and a global bound `ht` holding for every
+with `hg : ComputableInOWithOutput g encCNF encNat t t` and a global bound `ht` holding for every
 `ψ : CNF ℕ` (`(t ψ : ℝ) ≤ c * (2 ^ (δ * ψ.length) * (|encCNF ψ| + 1) ^ e) + c`),
 `CountingSparsify.exists_computableInO_search` yields a combined time-and-space certificate
-`ComputableInO (search M K k B g) encCNF encNat T T` with the fixed-parameter library-adaptation
+`ComputableInOWithOutput (search M K k B g) encCNF encNat T T` with the fixed-parameter
+library-adaptation
 transfer bound `T φ ≤ C₀ * (2 ^ ((1 / B + occBound K M * δ) * n) * (|encCNF φ| + 1) ^ E) + C₀`.
 The independent-space extension `CountingSparsify.exists_computableInO_search_polySpace` instead
-starts from one total certificate `ComputableInO g encCNF encNat t s`, with separate quantitative
+starts from one total certificate `ComputableInOWithOutput g encCNF encNat t s`, with separate
+quantitative
 promises for sparse width-`≤ k` leaf inputs. It preserves this exponential time envelope and gives
 polynomial workspace in the full `encCNF` length. Initialization, every traversal prefix including
 the terminal state, the binary clock, retained declared variables, and the final output are charged.
@@ -105,7 +107,8 @@ parameter uniformity and the native subexponential counting endpoint remain sepa
   for exact model counting and for detecting satisfiability by testing the result for positivity.
 * `Cslib.Complexity.CountingSparsify.searchDeclaredWith_pos_iff_of_normalized`: search
   positivity is a satisfiability test when the leaf routine only detects satisfiability.
-* `Cslib.Complexity.CountingSparsify.exists_computableInO_search`: native `ComputableInO ... T T`
+* `Cslib.Complexity.CountingSparsify.exists_computableInO_search`: native
+  `ComputableInOWithOutput ... T T`
   time-and-space transfer certificate for `CountingSparsify.search`.
 * `Cslib.Complexity.CountingSparsify.exists_computableInO_search_polySpace`: the same time envelope
   with independent polynomial workspace, from separately promised leaf time and workspace.
@@ -879,7 +882,7 @@ private theorem exists_computableInO_search_resources (hM2 : 2 ≤ M)
     {k B L_coeff : ℕ} (hkK : k ≤ K)
     (hTB : CountingTreeBound M K B L_coeff hM hK)
     {g : CNF ℕ → ℕ} {t u Q : CNF ℕ → ℕ}
-    (hg : ComputableInO g encCNF encNat t u)
+    (hg : ComputableInOWithOutput g encCNF encNat t u)
     (hg_le : ∀ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ k) →
       isSparse (countingThreshold M) K ψ = true → g ψ ≤ 2 ^ ψ.numVars)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
@@ -890,7 +893,7 @@ private theorem exists_computableInO_search_resources (hM2 : 2 ≤ M)
       isSparse (countingThreshold M) K ψ = true →
       ψ.length ≤ occBound K M * φ.numVars + 1 →
       (encCNF ψ).length ≤ nodeBound K L_coeff φ → u ψ ≤ Q φ) :
-    ∃ d dn di C₀ E : ℕ, ComputableInO (search M K k B g) encCNF encNat
+    ∃ d dn di C₀ E : ℕ, ComputableInOWithOutput (search M K k B g) encCNF encNat
       (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
         (rounds B φ + 1) * ((2 * (2 * stateBound K L_coeff φ + 1) ^ d +
           stateBound K L_coeff φ + ((encNat (rounds B φ)).length + 1) ^ 2) +
@@ -947,23 +950,24 @@ private theorem exists_computableInO_search_resources (hM2 : 2 ≤ M)
 
 include hM hK in
 /-- **The time and space of the counting-sparsification search.** Given a total leaf routine `g`
-with `hg : ComputableInO g encCNF encNat t t` whose time and space `t ψ` satisfy the global bound
+with `hg : ComputableInOWithOutput g encCNF encNat t t` whose time and space `t ψ` satisfy the
+global bound
 `ht` (`O(2 ^ (δ * ψ.length) * (|encCNF ψ| + 1) ^ e)`) for every `ψ : CNF ℕ`, and whose output is at
 most `2 ^ ψ.numVars` on sparse width-`≤ k` formulas, `search M K k B g` has a combined
-time-and-space certificate `ComputableInO (search M K k B g) encCNF encNat T T` with the
+time-and-space certificate `ComputableInOWithOutput (search M K k B g) encCNF encNat T T` with the
 fixed-parameter transfer bound
 `T φ ≤ C₀ * (2 ^ ((1 / B + occBound K M * δ) * φ.numVars) * (|encCNF φ| + 1) ^ E) + C₀` (a library
 adaptation of the leaf-to-root runtime assembly, without an independent polynomial-space
 certificate). -/
 theorem exists_computableInO_search (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k ≤ K)
     (hTB : CountingTreeBound M K B L_coeff hM hK)
-    {g : CNF ℕ → ℕ} {t : CNF ℕ → ℕ} (hg : ComputableInO g encCNF encNat t t)
+    {g : CNF ℕ → ℕ} {t : CNF ℕ → ℕ} (hg : ComputableInOWithOutput g encCNF encNat t t)
     (hg_le : ∀ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ k) →
       isSparse (countingThreshold M) K ψ = true → g ψ ≤ 2 ^ ψ.numVars)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e : ℕ}
     (ht : ∀ ψ : CNF ℕ, (t ψ : ℝ) ≤ c * (2 ^ (δ * ψ.length) * ((encCNF ψ).length + 1) ^ e) + c) :
     ∃ T : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (search M K k B g) encCNF encNat T T ∧
+      ComputableInOWithOutput (search M K k B g) encCNF encNat T T ∧
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * δ) * φ.numVars) *
           (((encCNF φ).length : ℝ) + 1) ^ E) + C₀ := by
@@ -995,7 +999,7 @@ of the exponential number of rounds and leaf time. This resource transfer does n
 leaf counter or provide a uniform machine for runtime choices of these parameters. -/
 theorem exists_computableInO_search_polySpace (hM2 : 2 ≤ M) {k B L_coeff : ℕ} (hkK : k ≤ K)
     (hTB : CountingTreeBound M K B L_coeff hM hK)
-    {g : CNF ℕ → ℕ} {t s : CNF ℕ → ℕ} (hg : ComputableInO g encCNF encNat t s)
+    {g : CNF ℕ → ℕ} {t s : CNF ℕ → ℕ} (hg : ComputableInOWithOutput g encCNF encNat t s)
     (hg_le : ∀ ψ : CNF ℕ, (∀ c ∈ ψ, c.length ≤ k) →
       isSparse (countingThreshold M) K ψ = true → g ψ ≤ 2 ^ ψ.numVars)
     {δ : ℝ} (hδ : 0 ≤ δ) {c e a b : ℕ}
@@ -1005,7 +1009,7 @@ theorem exists_computableInO_search_polySpace (hM2 : 2 ≤ M) {k B L_coeff : ℕ
     (hs : ∀ ψ : CNF ℕ, (∀ C ∈ ψ, C.length ≤ k) →
       isSparse (countingThreshold M) K ψ = true → s ψ ≤ a * ((encCNF ψ).length + 1) ^ b) :
     ∃ T S : CNF ℕ → ℕ, ∃ C₀ E : ℕ,
-      ComputableInO (search M K k B g) encCNF encNat T S ∧
+      ComputableInOWithOutput (search M K k B g) encCNF encNat T S ∧
       PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) S ∧
       ∀ φ : CNF ℕ, (T φ : ℝ) ≤
         C₀ * ((2 : ℝ) ^ ((1 / B + occBound K M * δ) * φ.numVars) *

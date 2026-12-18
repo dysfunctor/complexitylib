@@ -59,13 +59,14 @@ example : Nat.log 2 (2 ^ 320) = 320 := Nat.log_pow Nat.one_lt_two 320
 set_option exponentiation.threshold 512 in
 /-- **The `n ^ Ω(log n)` bound instantiated** at `⌊log₂ n⌋ = 320` on an actual monotone circuit
 computing perfect matching: it has more than `2 ^ ((320 / 16) ^ 2) = 2 ^ 400` gates. -/
-example {n : ℕ} (hn : Nat.log 2 n = 320) : ∃ C : Circuit Monotone.signature (n * n) 1,
-    C.Computes Monotone.interpretation (single (bipartitePerfectMatching n)) ∧
+example {n : ℕ} (hn : Nat.log 2 n = 320) : (∃ C : Circuit Monotone.signature (n * n) 1,
+    C.Computes Monotone.interpretation (single (bipartitePerfectMatching n))) ∧
+    ∀ C : Circuit Monotone.signature (n * n) 1,
+      C.Computes Monotone.interpretation (single (bipartitePerfectMatching n)) →
       2 ^ 400 < C.size := by
   obtain ⟨F, hF⟩ :=
     Monotone.exists_computes_of_monotone (monotone_bipartitePerfectMatching (n := n))
-  refine ⟨F.toCircuit, hF.toCircuit, ?_⟩
-  simpa [hn] using Monotone.two_pow_sq_lt_size_of_computes_bipartitePerfectMatching hn.ge
-    hF.toCircuit
+  refine ⟨⟨F.toCircuit, hF.toCircuit⟩, fun D hD => ?_⟩
+  simpa [hn] using Monotone.two_pow_sq_lt_size_of_computes_bipartitePerfectMatching hn.ge hD
 
 end CslibFrontierTests.MonotoneBipartiteMatchingRazborov

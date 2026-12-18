@@ -115,7 +115,7 @@ invariants. **Realization of `foprf` by the Hashed-DH protocol `oprfReal` (defin
 corruption set.** The simulator and UC emulation proofs across all four static corruption sets
 `C ⊆ {0, 1}` are tracked as a concrete next step in #8377
 (https://github.com/cslib-community/cslib-frontier/issues/8377#issuecomment-7379845332), with
-computational reductions and polynomial-time execution tracked in #5293 and #6043. The call budgets
+computational reductions and polynomial-time execution tracked in #5293 and #11047. The call budgets
 `foprf_isBounded` and `foprf_polyBounded` feed the call-bounded UC execution and composition
 interfaces of `CslibFrontier/Crypto/Protocols/UC/Execution.lean` and
 `CslibFrontier/Crypto/Protocols/UC/Composition.lean`.

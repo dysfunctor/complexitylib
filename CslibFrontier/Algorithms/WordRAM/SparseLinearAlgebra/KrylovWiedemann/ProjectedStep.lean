@@ -18,7 +18,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import Mathlib.Tactic.Ring
 
 /-!
-# Deterministic Single-Projection Krylov Step on Word-RAM (`O(n + m)` Space)
+# Deterministic Single-Projection Krylov Step on Word-RAM
 
 This module implements and certifies the **deterministic single-projection Krylov step**
 (`projectedKrylovStepCode`, `projectedKrylovStepProgram`), modeled after the scalar
@@ -26,8 +26,8 @@ coordinate-recurrence pass of [Wiedemann1986] using Berlekamp–Massey synthesis
 [Berlekamp1968]).
 
 This is an intermediate deterministic step taking a caller-supplied projection vector `u` and
-certifying solution (`status = 1`) or kernel (`status = 2`) recovery only when `u` satisfies
-`IsKrylovSeparating` — it is **not** Wiedemann's randomized sparse linear solver (random
+checking the candidate. Status `1` certifies a solution, `2` a nonzero kernel vector, and
+`0` gives no certificate. Wiedemann's randomized solver remains open (random
 projection sampling, probabilistic success analysis over general `GF(q)`, and singular/nonsquare
 preconditioners are not formalized here; tracked in #13029).
 
@@ -36,12 +36,11 @@ preconditioners are not formalized here; tracked in #13029).
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepVec`,
   `projectedKrylovStepStatus`,
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepOutput`:
-  candidate vector/status helpers and canonical `< p` output word list
-  `[status, x_0, …, x_{n-1}]`.
+  candidate vector/status helpers and output list `[status, x_0, …, x_{n-1}]` with each `x_i < p`.
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepCode`,
   `projectedKrylovStepProgram`: structured and flat `Program .standard 32` realizations running
-  from `State.init` in `O((n + 1)(n + m) + (n + 1) log p)` instructions and `10 * n + 24`
-  scratch words.
+  from `State.init` in `O((n + 1)(n + m) + (n + 1) log p)` instructions. The structured code
+  leaves final memory unchanged outside `10 * n + 24` cells starting at `CSR.dbase`.
 
 ## Intermediate deterministic step (not a Wiedemann headline; #13029)
 
@@ -60,7 +59,7 @@ preconditioners are not formalized here; tracked in #13029).
 
 ## Implementation notes
 
-* The algorithm executes in three passes over `10 * n + 24` scratch words above `CSR.dbase`:
+* The layout reserves `10 * n + 24` cells starting at `CSR.dbase` for three stages:
   1. Generate `2 * n` scalar projections `u ⬝ᵥ (A^k *ᵥ b)` using ping-pong buffers
      (`wiedemannPass1Body`).
   2. Synthesize the reversed scalar minimal polynomial via `berlekampMasseyCode`.
@@ -376,7 +375,7 @@ def projectedKrylovStepCode : Code .standard 32 :=
 /-- Compiled deterministic flat `WordRAM` program for the single-projection two-pass Krylov step
 (after [Wiedemann1986], taking a caller-supplied projection vector rather than sampling random
 projections; randomized Wiedemann is tracked in #13029), halting with the base address of the
-length-prefixed canonical output list in `rOut`. -/
+length-prefixed output list in `rOut`. -/
 @[expose] def projectedKrylovStepProgram : Program .standard 32 :=
   projectedKrylovStepCode.program rOut
 
@@ -925,16 +924,15 @@ private theorem wiedemannStreamCore_exec {w : ℕ} (S : SparseModPSystem) [Fact 
     by_cases hc0 : h.coeff 0 = 0 <;>
       simpa [projectedKrylovStepStatus, projectedKrylovStepVec, uVec, h, hc0] using hy_st
 
-/-- **Deterministic Single-Projection Krylov Step (`O(n + m)` Space,
-`O((n + 1)(n + m) + (n + 1) log p)` Time).** This is a deterministic step modeled after the
+/-- **Deterministic Single-Projection Krylov Step
+(`O((n + 1)(n + m) + (n + 1) log p)` Time).** This is a deterministic step modeled after the
 scalar-recurrence pass of [Wiedemann1986], not Wiedemann's randomized sparse linear solver
 (randomized projection sampling is tracked in #13029): it takes a caller-supplied projection vector
-`u` and certifies recovery (`status = 1`) only when `IsUnit S.toMatrix.det` and
-`IsKrylovSeparating S.toMatrix S.toRhs u` hold (universally non-vacuous by
-`exists_isKrylovSeparating`). Starts from standard `Data.init (encodeProjectedKrylovInput S u)`
+`u`. If the matrix is invertible and the projection is Krylov-separating, the step returns
+status `1`. Starting from `Data.init (encodeProjectedKrylovInput S u)`
 under word-width bounds `Fits w (p^2 + p + 4)` and `Fits w (CSR.dbase n rows + 10 * n + 24)`,
-preserves CSR input `[0, dbase)`, touches at most `10 * S.dim + 24` scratch words, packs the
-canonical `< p` length-prefixed output list `projectedKrylovStepOutput S u` at `rOut`, and
+the step leaves final memory unchanged outside `[dbase, dbase + 10 * S.dim + 24)`, packs the
+length-prefixed output list `projectedKrylovStepOutput S u` at `rOut`, and
 unconditionally verifies `A *ᵥ x = b` on `status = 1` and `z ≠ 0 ∧ A *ᵥ z = 0` on `status = 2`. -/
 theorem projectedKrylovStepCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
     (u : Fin S.dim → ℕ) (hcan : S.IsCanonical) (hu_lt : ∀ i : Fin S.dim, u i < S.modulus)
@@ -975,7 +973,7 @@ theorem projectedKrylovStepCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.mo
 Deterministic step after [Wiedemann1986] (not Wiedemann's randomized solver; tracked in #13029):
 halts within `projectedKrylovStepTime n m p + 1 = O((n + 1)(n + m) + (n + 1) log p)` instructions
 (including the final `halt`) returning `projectedKrylovStepOutput S u` for the caller-supplied
-projection `u` as a length-prefixed canonical `< p` array. -/
+projection `u` as a length-prefixed list. Only the vector entries must be below `p`. -/
 theorem projectedKrylovStepProgram_executesList {w : ℕ} (S : SparseModPSystem)
     [Fact S.modulus.Prime] (u : Fin S.dim → ℕ) (hcan : S.IsCanonical)
     (hu_lt : ∀ i : Fin S.dim, u i < S.modulus)
@@ -996,10 +994,10 @@ theorem projectedKrylovStepProgram_executesList {w : ℕ} (S : SparseModPSystem)
 
 /-- Deterministic step (not Wiedemann's randomized solver; tracked in #13029): fixed-program
 `Program.ComputesListInTime` certificate for `projectedKrylovStepProgram` on caller-supplied
-`ProjectedSparseSystem` inputs (`O((n + 1)(n + m) + (n + 1) log p)` time, `O(n + m)` space).
-Recovery (`status = 1` or `2`) is certified only when the caller-supplied projection `inst.proj`
-satisfies `IsKrylovSeparating` (`projectedKrylovStepOutput_status_eq_one_of_isKrylovSeparating`,
-`projectedKrylovStepOutput_status_eq_two_of_isKrylovSeparating`). -/
+`ProjectedSparseSystem` inputs (`O((n + 1)(n + m) + (n + 1) log p)` time).
+For a Krylov-separating projection, invertibility guarantees status `1` and a zero constant
+coefficient of `minpolyVec` guarantees status `2`. The reported witnesses are valid for any
+projection. -/
 theorem projectedKrylovStepProgram_computesListInTime :
     projectedKrylovStepProgram.ComputesListInTime
       (fun _ (inst : ProjectedSparseSystem) => encodeProjectedKrylovInput inst.system inst.proj)

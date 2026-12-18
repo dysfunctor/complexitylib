@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -30,7 +29,7 @@ public section
 
 namespace Cslib.TreeEval.Ary.Packed.RawController.Output
 
-open Turing MultiTapeTM ComputableInSpace Cslib.BitString
+open Turing MultiTapeTM ComputableInSpaceWithOutput Cslib.BitString
 
 /-- Runtime dimensions and target register for decoding a raw packed register. -/
 @[ext]
@@ -136,26 +135,27 @@ private theorem count_le_encoding (q : Args) : count q ≤ (encList encNat q.ban
   · simp [count, h]
 
 private theorem valid_inSpace :
-    ComputableInSpace valid encArgs encBool (fun q => (encArgs q).length) := by
-  have : ComputableInSpace (fun q : Args => q.bank.all fun v => decide (q.params.modulus ≤ v))
+    ComputableInSpaceWithOutput valid encArgs encBool (fun q => (encArgs q).length) := by
+  have :
+    ComputableInSpaceWithOutput (fun q : Args => q.bank.all fun v => decide (q.params.modulus ≤ v))
       encArgs encBool (fun q => (encArgs q).length) :=
     budget_comp_linear bankPadding_inSpace
-      (by space : ComputableInSpace (fun q : Args => (q.params.modulus, q.bank))
+      (by space : ComputableInSpaceWithOutput (fun q : Args => (q.params.modulus, q.bank))
         encArgs (encProd encNat (encList encNat)) fun q => (encArgs q).length)
   space [valid]
 
 private theorem step_inSpace :
-    ComputableInSpace step encWork encWork (fun s => (encWork s).length) := by
+    ComputableInSpaceWithOutput step encWork encWork (fun s => (encWork s).length) := by
   space [step, bit]
 
 /-- Uniform native work space is linear in the actual binary arguments, including the output
 word. No finite lookup on banks and no list of bit indices is used by the certificate. -/
 theorem decode_inSpace :
-    ComputableInSpace decode encArgs (encList encBool) (fun q => (encArgs q).length) := by
-  have hn : ComputableInSpace count encArgs encNat (fun q => (encArgs q).length) := by
+    ComputableInSpaceWithOutput decode encArgs (encList encBool) (fun q => (encArgs q).length) := by
+  have hn : ComputableInSpaceWithOutput count encArgs encNat (fun q => (encArgs q).length) := by
     have := valid_inSpace
     space [count]
-  have hinit : ComputableInSpace (fun q : Args => (⟨q, 0, []⟩ : Work)) encArgs encWork
+  have hinit : ComputableInSpaceWithOutput (fun q : Args => (⟨q, 0, []⟩ : Work)) encArgs encWork
       (fun q => (encArgs q).length) := by space
   have hstate (q : Args) (i : ℕ) (hi : i ≤ count q) :
       (encWork (step^[i] ⟨q, 0, []⟩)).length ≤ 16 * ((encArgs q).length + 1) := by
@@ -169,7 +169,7 @@ theorem decode_inSpace :
     simp only [encWork_apply, encWorkFields, length_encProd, Nat.zero_add, List.nil_append] at ⊢
     rw [hout]
     omega
-  have hloop := ComputableInSpace.iterate hn hinit step_inSpace
+  have hloop := ComputableInSpaceWithOutput.iterate hn hinit step_inSpace
     (Q := fun q => 16 * ((encArgs q).length + 1))
     (B := fun q => 16 * ((encArgs q).length + 1)) hstate hstate
   refine (encWork_out_budget hloop).weaken ?_ |>.of_enc_eq ?_

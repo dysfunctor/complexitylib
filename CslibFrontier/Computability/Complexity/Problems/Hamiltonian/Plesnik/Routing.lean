@@ -411,6 +411,10 @@ inductive ColumnPiece (A : Type*) where
   | .straight lane => [lane]
   | .crossing lower upper => [lower, upper]
 
+/-- Every column piece occupies at least one lane on entry. -/
+theorem ColumnPiece.before_length_pos (p : ColumnPiece A) : 0 < p.before.length := by
+  cases p <;> simp [ColumnPiece.before]
+
 /-- The lane order on exit from a piece. -/
 @[expose] def ColumnPiece.after : ColumnPiece A → List A
   | .straight lane => [lane]

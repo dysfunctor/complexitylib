@@ -27,7 +27,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Load.Label
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {k s : ℕ} {Q : Type}
 
@@ -60,13 +60,14 @@ open scoped QueryReplay.Load in
 /-- Parsing, validation and replay initialization all use native space linear in the actual
 encoded arguments. The certificate is uniform in all numeric metadata and label contents. -/
 theorem load_inSpace (e : Q ≃ Fin s) :
-    ComputableInSpace (load (k := k) e) encArgs (encSilentOption (encConfig (k := k) (Q := Q)))
+    ComputableInSpaceWithOutput (load (k := k) e) encArgs
+      (encSilentOption (encConfig (k := k) (Q := Q)))
       (fun a => (encArgs a).length) := by
   classical
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
   have := Encoding.NativeChecked.parse_inSpace (k := k) e
   have := QueryReplay.Load.load_inSpace (k := k) (Q := Q)
-  refine (by space : ComputableInSpace (fun a : Args =>
+  refine (by space : ComputableInSpaceWithOutput (fun a : Args =>
       let p := Encoding.NativeChecked.parse e (a.blockWidth, a.word)
       if p.isSome then some (QueryReplay.Load.load ⟨a.inputLength, a.blockWidth,
         ⟨a.origins.1, a.origins.2⟩, p.getD empty⟩) else none)

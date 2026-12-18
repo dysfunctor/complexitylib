@@ -164,10 +164,10 @@ private theorem boruvka_selected_extends_msf {n : ℕ} {es : List (IndexedEdge n
         rcases hinc with h1 | h2
         · refine ⟨x, (es[idx.val]).v, ?_, rfl, fun heq => hne (h1.trans heq.symm)⟩
           change edgeEnds (es.map IndexedEdge.toWeighted) ⟨idx.val, _⟩ = _
-          simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted, h1]
+          simp only [edgeEnds_map_toWeighted, h1]
         · refine ⟨x, (es[idx.val]).u, ?_, rfl, fun heq => hne (heq.trans h2.symm)⟩
           change edgeEnds (es.map IndexedEdge.toWeighted) ⟨idx.val, _⟩ = _
-          simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted, h2, Sym2.eq_swap])
+          simp only [edgeEnds_map_toWeighted, h2, Sym2.eq_swap])
       fun f _ hfcut => by
         obtain ⟨a, b, hab, ha, hb⟩ := Graph.mem_edgeCut_iff.1 hfcut
         simp only [Set.mem_singleton_iff] at ha hb; subst a
@@ -177,13 +177,12 @@ private theorem boruvka_selected_extends_msf {n : ℕ} {es : List (IndexedEdge n
             wt ⟨idx.val, by simp only [esW, List.length_map]; exact idx.isLt⟩ ≤ wt f :=
           (hbest jf hne_f hinc_f).elim
             (fun h => (Prod.Lex.toLex_lt_toLex.mpr (.inl (by
-              simpa only [esW, List.getElem_map, IndexedEdge.toWeighted] using h))).le)
+              simpa only [esW, List.getElem_map, IndexedEdge.toWeighted_weight] using h))).le)
             fun ⟨h1, h2⟩ => Prod.Lex.toLex_le_toLex.mpr (.inr ⟨by
-              simpa only [esW, List.getElem_map, IndexedEdge.toWeighted] using h1, h2⟩)
+              simpa only [esW, List.getElem_map, IndexedEdge.toWeighted_weight] using h1, h2⟩)
         change edgeEnds (es.map IndexedEdge.toWeighted) f = s(x, b) at hab
-        simp only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted] at hab
-        change s((es[jf.val]).u, (es[jf.val]).v) = s(x, b) at hab
-        rcases Sym2.eq_iff.mp hab with ⟨h1, h2⟩ | ⟨h1, h2⟩
+        rw [edgeEnds_map_toWeighted, Sym2.eq_iff] at hab
+        rcases hab with ⟨h1, h2⟩ | ⟨h1, h2⟩
         · exact hbest_f (fun heq => hb (h1.symm.trans (heq.trans h2)).symm) (.inl h1)
         · exact hbest_f (fun heq => hb (h2.symm.trans (heq.symm.trans h1)).symm) (.inr h2)
   have hm : ((selIdxs.map fun i => es[i.val]).map IndexedEdge.toWeighted).Subperm
@@ -192,15 +191,14 @@ private theorem boruvka_selected_extends_msf {n : ℕ} {es : List (IndexedEdge n
         idxW.map (fun i : Fin esW.length => esW[i.val]) from by
       simp only [idxW, esW, List.map_map, Function.comp_def, List.getElem_map]]
     exact List.subperm_map (fun i : Fin esW.length => esW[i.val]) (List.subperm_of_subset
-      (show idxW.Nodup from
-        hnd.map fun _ _ h => Fin.ext (congrArg (Fin.val : Fin esW.length → ℕ) h)) hsub_W)
+      (hnd.map fun _ _ h => Fin.ext (Fin.mk.inj h)) hsub_W)
   exact exists_extend_isMinSpanningForest_of_subperm_msfEdges esW _ hm
 
 private theorem isSimple_indexed_ne {n : ℕ} {es : List (IndexedEdge n)}
     (hs : IsSimple (edgeEnds (es.map IndexedEdge.toWeighted))) {j : ℕ} (hj : j < es.length) :
     (es[j]'hj).u ≠ (es[j]'hj).v := by
   have hno := ((isSimple_iff _).mp hs).1 ⟨j, by rw [List.length_map]; exact hj⟩
-  simpa only [edgeEnds, List.getElem_map, IndexedEdge.toWeighted, Sym2.mk_isDiag_iff] using hno
+  simpa only [edgeEnds_map_toWeighted, Sym2.mk_isDiag_iff] using hno
 
 private theorem compFn_eq_of_mem_sel {n nComp : ℕ} {es : List (IndexedEdge n)}
     {selIdxs : List (Fin es.length)} {compFn : Fin n → Fin nComp}
@@ -259,18 +257,11 @@ theorem boruvkaStepProg_lift_msf {n nComp nOut : ℕ}
       (.rel _ _ ⟨e.toWeighted, List.mem_map.mpr ⟨e, he_sel, rfl⟩, rfl, rfl⟩)))
   have hL_con_msf : IsMinSpanningForest (contractEdgeList compFn (es.map IndexedEdge.toWeighted))
       (contractEdgeList compFn (L_orig.map IndexedEdge.toWeighted)) := by
-    rw [show contractEdgeList compFn (es.map IndexedEdge.toWeighted) =
-        esCon.map IndexedEdge.toWeighted from by
-      rw [← hes_con]; simp only [contractEdgeList, List.map_map, Function.comp_def, contractEdge,
-        IndexedEdge.toWeighted],
-      show contractEdgeList compFn (L_orig.map IndexedEdge.toWeighted) =
-        (L_out.map clift).map IndexedEdge.toWeighted from by
-      rw [← hL_orig_map]; simp only [contractEdgeList, List.map_map, Function.comp_def,
-        contractEdge, IndexedEdge.toWeighted]]
+    rw [contractEdgeList_map_toWeighted, hes_con, contractEdgeList_map_toWeighted,
+      show L_orig.map _ = L_out.map clift from hL_orig_map]
     refine isMinSpanningForest_of_dedupSimpleEdges _ _ (hdedup_eq ▸ ?_)
-    simpa only [clift, contractEdgeList, List.map_map, Function.comp_def, contractEdge,
-      IndexedEdge.toWeighted] using compactVertices_isMinSpanningForest hlift_inj
-        hes_compact hL_msf
+    simpa only [clift, contractEdgeList_map_toWeighted] using
+      compactVertices_isMinSpanningForest hlift_inj hes_compact hL_msf
   obtain ⟨F_ext, hmsf_ext⟩ := hsel_ext
   refine ⟨L_orig, hsel_sub.append_of_disjoint hL_orig_sub hdisj, by
     simpa only [remapper, clift, List.map_map, Function.comp_def] using
@@ -514,8 +505,7 @@ theorem boruvkaShrinkProg_spec {w n nComp edgeBase compBase : ℕ}
       esOut, List.ext_getElem (by simp only [List.length_map, hlen_con]) fun i hi₁ hi₂ => by
         obtain ⟨hu, hv, hw, hid⟩ := hel_con i (by simpa only [List.length_map] using hi₁) hi₂
         simp only [List.getElem_map]
-        exact congr (congr (congr (congrArg IndexedEdge.mk (Fin.ext hu.symm)) (Fin.ext hv.symm))
-          hw.symm) hid.symm,
+        exact IndexedEdge.ext (Fin.ext hu.symm) (Fin.ext hv.symm) hw.symm hid.symm,
       hded_sub, hded_eq, hded_simp, hlift_inj, hlen_out.trans hlen_ded, hout_holds,
       hout_cover, hes_compact⟩
   · rw [hlen_con, hlen_ded]

@@ -30,7 +30,8 @@ import Mathlib.Tactic.Ring
 
 `ComputableInPolyTime` certificates for the canonical `FormulaToken → NnfTok` translator,
 small-subformula canonicalizer, macro-tree decomposition, and integer conditional-expectation
-chooser, together with native `ComputableInO` bounds for `dedupSorted`, `bruteForceWeighted`,
+chooser, together with native `ComputableInOWithOutput` bounds for `dedupSorted`,
+`bruteForceWeighted`,
 `shrinkRound`, and `talFinalStage`.
 
 ## Main results
@@ -39,7 +40,8 @@ chooser, together with native `ComputableInO` bounds for `dedupSorted`, `bruteFo
   `pt_talGuardBool`, `pt_buildMinNnfTable_talK`, `pt_leafCountToks`, `pt_talM`: native
   polynomial-time certificates for the front-end token and canonicalizer stages.
 * `computableInO_bruteForceWeighted`, `computableInO_shrinkRound`,
-  `computableInO_talFinalStage`: native `MultiTapeTM` streaming `ComputableInO` bounds for the
+  `computableInO_talFinalStage`: native `MultiTapeTM` streaming `ComputableInOWithOutput` bounds for
+  the
   shrinking rounds and final stage.
 -/
 
@@ -1603,7 +1605,7 @@ private theorem pt_weightedToKeyTok :
   have _ := pt_toksKey
   polytime
 
-/-! ### Streaming `MultiTapeTM` complexity certificates (`ComputableInO`) -/
+/-! ### Streaming `MultiTapeTM` complexity certificates (`ComputableInOWithOutput`) -/
 
 private theorem flatMap_iterate_inv {α : Type*} (step : α → List α) (P : α → Prop)
     (hlen : ∀ q, (step q).length ≤ 2) (hpres : ∀ q, P q → ∀ r ∈ step q, P r)
@@ -1655,8 +1657,10 @@ private theorem linearPolyBox_exp_le {ι : Type*} {E N W : ι → ℕ} {d₁ d�
 
 private theorem toBox0 {ι α : Type} {encIn : ι ↪ List Bool} {encOut : α ↪ List Bool}
     {N W : ι → ℕ} {f : ι → α}
-    (hf : ComputableInO f encIn encOut (fun x => (encIn x).length) (fun x => (encIn x).length)) :
-    ComputableInO f encIn encOut
+    (hf :
+      ComputableInOWithOutput f encIn encOut (fun x => (encIn x).length)
+      (fun x => (encIn x).length)) :
+    ComputableInOWithOutput f encIn encOut
       (fun x => linearPolyBox (encIn x).length (N x) (W x) 0)
       (fun x => linearPolyBox (encIn x).length (N x) (W x) 0) :=
   hf.weaken BigOLe.linearPolyBox_base BigOLe.linearPolyBox_base
@@ -1664,10 +1668,10 @@ private theorem toBox0 {ι α : Type} {encIn : ι ↪ List Bool} {encOut : α �
 private theorem collapse_pow_box {ι α : Type}
     {encIn : ι ↪ List Bool} {encOut : α ↪ List Bool}
     {E N S : ι → ℕ} {k d : ℕ} {f : ι → α}
-    (hf : ComputableInO f encIn encOut
+    (hf : ComputableInOWithOutput f encIn encOut
       (fun x => linearPolyBox (E x) (N x) ((S x + 1) ^ k) d)
       (fun x => linearPolyBox (E x) (N x) ((S x + 1) ^ k) d)) :
-    ComputableInO f encIn encOut
+    ComputableInOWithOutput f encIn encOut
       (fun x => linearPolyBox (E x) (N x) (S x) (k * d))
       (fun x => linearPolyBox (E x) (N x) (S x) (k * d)) :=
   let h := BigOLe.linearPolyBox_of_pow_width BigOLe.linearPolyBox_base (BigOLe.refl N)
@@ -1677,16 +1681,16 @@ private theorem collapse_pow_box {ι α : Type}
 private theorem computableInO_comp_box {ι α β : Type}
     {encIn : ι ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {E N W : ι → ℕ} {N₂ W₂ : α → ℕ} {d₁ d₂ : ℕ} {g : ι → α} {h : α → β}
-    (hg : ComputableInO g encIn encA
+    (hg : ComputableInOWithOutput g encIn encA
       (fun x => linearPolyBox (E x) (N x) (W x) d₁)
       (fun x => linearPolyBox (E x) (N x) (W x) d₁))
-    (hh : ComputableInO h encA encB
+    (hh : ComputableInOWithOutput h encA encB
       (fun a => linearPolyBox (encA a).length (N₂ a) (W₂ a) d₂)
       (fun a => linearPolyBox (encA a).length (N₂ a) (W₂ a) d₂))
     (hEg : (fun x => (encA (g x)).length) ≼
       fun x => linearPolyBox (E x) (N x) (W x) (max (max d₁ d₂) 1))
     (hN : (fun x => N₂ (g x)) ≼ N) (hW : (fun x => W₂ (g x)) ≼ W) :
-    ComputableInO (fun x => h (g x)) encIn encB
+    ComputableInOWithOutput (fun x => h (g x)) encIn encB
       (fun x => linearPolyBox (E x) (N x) (W x) (max (max d₁ d₂) 1))
       (fun x => linearPolyBox (E x) (N x) (W x) (max (max d₁ d₂) 1)) :=
   let D := max (max d₁ d₂) 1
@@ -1827,7 +1831,7 @@ private theorem dedupStream_state_bounds (L : List KeyTok) :
       simp [encOption_none]
 
 private theorem computableInO_dedupSorted :
-    ∃ d, ComputableInO dedupSorted
+    ∃ d, ComputableInOWithOutput dedupSorted
       (encList (encProd encBits encNnfToks)) (encList (encProd encNnfToks encNat))
       (fun L => linearPolyBox (encList (encProd encBits encNnfToks) L).length L.length
         (L.length.size + listMax (fun p => (encProd encBits encNnfToks p).length) L) d)
@@ -1836,7 +1840,8 @@ private theorem computableInO_dedupSorted :
   let encKT := encProd encBits encNnfToks
   let W : List KeyTok → ℕ := fun L => L.length.size + listMax (fun p => (encKT p).length) L
   obtain ⟨dm, hmap⟩ := computableInO_streamMap_box
-    (toBox0 (N := List.length) (W := W) ComputableInO.id') (optionSome encKT) (BigOLe.refl _)
+    (toBox0 (N := List.length) (W := W) ComputableInOWithOutput.id') (optionSome encKT)
+      (BigOLe.refl _)
     ⟨1, fun L a ha => by
       have := le_listMax (f := fun p => (encKT p).length) ha
       dsimp only [W]; omega⟩
@@ -1916,7 +1921,7 @@ private theorem branchWeightedPass_enc_bound (L : List WeightedNode) (M k : ℕ)
   nlinarith
 
 private theorem computableInO_bruteForceWeighted_box :
-    ∃ d, ComputableInO (fun p : ℕ × List WeightedNode => bruteForceWeighted p.1 p.2)
+    ∃ d, ComputableInOWithOutput (fun p : ℕ × List WeightedNode => bruteForceWeighted p.1 p.2)
       (encProd encNat (encList encWeightedNode)) encNat
       (fun p => linearPolyBox (encProd encNat (encList encWeightedNode) p).length
         (p.2.length * 2 ^ p.1)
@@ -1942,8 +1947,8 @@ private theorem computableInO_bruteForceWeighted_box :
     nlinarith
   have hS_W : S ≼ W := BigOLe.of_le fun p => (Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _)
   obtain ⟨d1, hiter⟩ := computableInO_iterFlatMap_box (N := N) (W := W)
-    (toBox0 (ComputableInO.fst encNat (encList encWeightedNode)))
-    (toBox0 (ComputableInO.snd encNat (encList encWeightedNode)))
+    (toBox0 (ComputableInOWithOutput.fst encNat (encList encWeightedNode)))
+    (toBox0 (ComputableInOWithOutput.snd encNat (encList encWeightedNode)))
     pt_branchWeightedStep
     ((BigOLe.of_le fun p => by dsimp only [S]; omega).trans hS_W)
     ⟨2400, fun p k hk => ⟨(hinv p k hk).1.trans (by omega), (hinv p k hk).2⟩⟩
@@ -1968,7 +1973,7 @@ private theorem computableInO_bruteForceWeighted_box :
       split_ifs
       · exact (encWeightedNode_weight_length_le q).trans ((hinv p p.1 le_rfl).2 q hq)
       · simp [encNat_apply]⟩
-  have hsum' : ComputableInO (fun p : ℕ × List WeightedNode => bruteForceWeighted p.1 p.2)
+  have hsum' : ComputableInOWithOutput (fun p : ℕ × List WeightedNode => bruteForceWeighted p.1 p.2)
       (encProd encNat (encList encWeightedNode)) encNat
       (fun p => linearPolyBox (encProd encNat (encList encWeightedNode) p).length (N p) (W p) d3)
       (fun p => linearPolyBox (encProd encNat (encList encWeightedNode) p).length (N p) (W p) d3) :=
@@ -1976,7 +1981,7 @@ private theorem computableInO_bruteForceWeighted_box :
   exact ⟨_, collapse_pow_box hsum'⟩
 
 theorem computableInO_bruteForceWeighted :
-    ∃ d, ComputableInO (fun p : ℕ × List WeightedNode => bruteForceWeighted p.1 p.2)
+    ∃ d, ComputableInOWithOutput (fun p : ℕ × List WeightedNode => bruteForceWeighted p.1 p.2)
       (encProd encNat (encList encWeightedNode)) encNat
       (fun p => (encProd encNat (encList encWeightedNode) p).length +
         (p.1 + 1) * (p.2.length * 2 ^ p.1 + 1) *
@@ -2085,7 +2090,7 @@ private theorem heavyStage_bounds :
   exact (hm r hr).2
 
 private theorem computableInO_heavyStage :
-    ∃ D, ComputableInO heavyStage encHeavyStageIn (encList encFormulaNode)
+    ∃ D, ComputableInOWithOutput heavyStage encHeavyStageIn (encList encFormulaNode)
       (fun p => linearPolyBox (encHeavyStageIn p).length (p.nodes.length * 2 ^ p.hCnt)
         (p.hCnt + p.dMax + listMax (fun r => (encFormulaNode r).length) p.nodes) D)
       (fun p => linearPolyBox (encHeavyStageIn p).length (p.nodes.length * 2 ^ p.hCnt)
@@ -2095,7 +2100,7 @@ private theorem computableInO_heavyStage :
   let S (p : HeavyStageIn) := p.hCnt + p.dMax + listMax (fun r => (encFormulaNode r).length) p.nodes
   let W (p : HeavyStageIn) := (S p + 1) ^ d
   have hS_W : S ≼ W := BigOLe.of_le fun p => (Nat.le_succ _).trans (Nat.le_self_pow (by omega) _)
-  have hpar : ComputableInO (fun p : HeavyStageIn => (⟨p.hCnt, p.dMax⟩ : HeavyPar))
+  have hpar : ComputableInOWithOutput (fun p : HeavyStageIn => (⟨p.hCnt, p.dMax⟩ : HeavyPar))
       encHeavyStageIn encHeavyPar
       (fun p => linearPolyBox (encHeavyStageIn p).length (N p) (W p) 0)
       (fun p => linearPolyBox (encHeavyStageIn p).length (N p) (W p) 0) :=
@@ -2124,7 +2129,7 @@ private theorem computableInO_heavyStage :
       (encHeavyNode_toks_polyTime id'))
     (BigOLe.of_le fun p => (hiter_enc p p.hCnt le_rfl).1)
     ⟨c, fun p q hq => ((hiter_enc p p.hCnt le_rfl).2 q hq).1⟩
-  have hproj' : ComputableInO heavyStage encHeavyStageIn (encList encFormulaNode)
+  have hproj' : ComputableInOWithOutput heavyStage encHeavyStageIn (encList encFormulaNode)
       (fun p => linearPolyBox (encHeavyStageIn p).length (N p) (W p) dm)
       (fun p => linearPolyBox (encHeavyStageIn p).length (N p) (W p) dm) :=
     hproj.of_enc_eq fun _ => rfl
@@ -2261,16 +2266,16 @@ private theorem fixStage_bounds :
       (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ _)) 1))
 
 private theorem liftFixParam {α : Type} {enc : α ↪ List Bool} {f : FixParam → α}
-    (hf : ComputableInO f encFixParam enc
+    (hf : ComputableInOWithOutput f encFixParam enc
       (fun q => (encFixParam q).length) (fun q => (encFixParam q).length)) :
-    ComputableInO (fun p : FixStageIn => f p.param) encFixStageIn enc
+    ComputableInOWithOutput (fun p : FixStageIn => f p.param) encFixStageIn enc
       (fun p => (encFixStageIn p).length) (fun p => (encFixStageIn p).length) :=
   (hf.comp encFixStageIn_param_inO).weaken
     ⟨2, fun p => by dsimp only; have := encFixStageIn_param_length_le p; omega⟩
     ⟨2, fun p => by dsimp only; have := encFixStageIn_param_length_le p; omega⟩
 
 private theorem computableInO_fixStage :
-    ∃ D, ComputableInO fixStage encFixStageIn (encList encFormulaNode)
+    ∃ D, ComputableInOWithOutput fixStage encFixStageIn (encList encFormulaNode)
       (fun p => linearPolyBox (encFixStageIn p).length (p.nodes.length * 2 ^ p.param.fCnt)
         ((encFixParam p.param).length +
           listMax (fun r => (encFormulaNode r).length) p.nodes) D)
@@ -2283,7 +2288,7 @@ private theorem computableInO_fixStage :
     (encFixParam p.param).length + listMax (fun r => (encFormulaNode r).length) p.nodes
   let W (p : FixStageIn) := (S p + 1) ^ d
   have hS_W : S ≼ W := BigOLe.of_le fun p => (Nat.le_succ _).trans (Nat.le_self_pow (by omega) _)
-  have hdp : ComputableInO
+  have hdp : ComputableInOWithOutput
       (fun p : FixStageIn => (⟨p.param.env, p.param.bX, p.param.mLo⟩ : DecompPar))
       encFixStageIn encDecompPar
       (fun p => linearPolyBox (encFixStageIn p).length (N p) (W p) 0)
@@ -2324,7 +2329,7 @@ private theorem computableInO_fixStage :
       (fun p : FixStageIn => (encRoundEnv p.param.env).length) ≼ S).trans hS_W)
     (BigOLe.of_le fun p => (hiter_enc p p.param.fCnt le_rfl).1)
     ⟨c, fun p q hq => (hiter_enc p p.param.fCnt le_rfl).2 q hq⟩
-  have hreass' : ComputableInO fixStage encFixStageIn (encList encFormulaNode)
+  have hreass' : ComputableInOWithOutput fixStage encFixStageIn (encList encFormulaNode)
       (fun p => linearPolyBox (encFixStageIn p).length (N p) (W p) dr)
       (fun p => linearPolyBox (encFixStageIn p).length (N p) (W p) dr) :=
     hreass.of_enc_eq fun _ => rfl
@@ -2474,14 +2479,14 @@ private theorem shrinkRoundElse_size_invs (q C_nat : ℕ) (hq : 1 ≤ q) :
     by simpa only [badW, List.length_map, W, roundElseWork] using Nat.le_add_left _ _⟩
 
 private theorem co_roundHdr :
-    ComputableInO roundHdr encRoundState encRoundHdr
+    ComputableInOWithOutput roundHdr encRoundState encRoundHdr
       (fun st => (encRoundState st).length) (fun st => (encRoundState st).length) :=
   (encRoundHdr_mk_inO encRoundState_env_inO encRoundState_nCur_inO
     encRoundState_lCur_inO).weaken
     ⟨3, fun _ => by dsimp only; omega⟩ ⟨3, fun _ => by dsimp only; omega⟩
 
 private theorem computableInO_roundReassembled (q C_nat : ℕ) (hq : 1 ≤ q) :
-    ∃ D, ComputableInO (roundReassembled q C_nat) encRoundState (encList encFormulaNode)
+    ∃ D, ComputableInOWithOutput (roundReassembled q C_nat) encRoundState (encList encFormulaNode)
       (fun st => linearPolyBox (encRoundState st).length (roundElseWork q C_nat st)
         (roundElseWidth st) D)
       (fun st => linearPolyBox (encRoundState st).length (roundElseWork q C_nat st)
@@ -2505,7 +2510,7 @@ private theorem computableInO_roundReassembled (q C_nat : ℕ) (hq : 1 ≤ q) :
   obtain ⟨d3, co_fpar⟩ := computableInO_comp_polyTime_box
     (toBox0 (N := N) (W := P) co_roundHdr) pt_fixPar hHdr_P
   let dHIn := max (max d1 d2) 1
-  have co_hsIn : ComputableInO
+  have co_hsIn : ComputableInOWithOutput
       (fun st : RoundState => (⟨st.nCur / 10, 10 * st.lCur / st.nCur, st.good⟩ : HeavyStageIn))
       encRoundState encHeavyStageIn
       (fun st => linearPolyBox (E st) (N st) (P st) dHIn)
@@ -2532,7 +2537,7 @@ private theorem computableInO_roundReassembled (q C_nat : ℕ) (hq : 1 ≤ q) :
         (fun st => st.nCur / 10 + 10 * st.lCur / st.nCur +
           listMax (fun r => (encFormulaNode r).length) st.good) ≼ roundElseWidth).trans hS_P)
   let dFIn := max (max d3 (max (max dHIn dHS) 1)) 1
-  have co_fsIn : ComputableInO (fun st : RoundState =>
+  have co_fsIn : ComputableInOWithOutput (fun st : RoundState =>
       (⟨⟨st.env, roundBX q C_nat (roundHdr st),
           (st.nCur - st.nCur / 10) / (2 * 2 ^ talA st.env.n),
           (st.nCur - st.nCur / 10) - (st.nCur - st.nCur / 10) / (2 * 2 ^ talA st.env.n)⟩,
@@ -2557,7 +2562,7 @@ private theorem computableInO_roundReassembled (q C_nat : ℕ) (hq : 1 ≤ q) :
   exact ⟨_, collapse_pow_box (co_reass.of_enc_eq fun _ => rfl)⟩
 
 private theorem computableInO_shrinkRoundElse (q C_nat : ℕ) (hq : 1 ≤ q) :
-    ∃ D, ComputableInO (shrinkRoundElse q C_nat) encRoundState encRoundState
+    ∃ D, ComputableInOWithOutput (shrinkRoundElse q C_nat) encRoundState encRoundState
       (fun st => linearPolyBox (encRoundState st).length (roundElseWork q C_nat st)
         (roundElseWidth st) D)
       (fun st => linearPolyBox (encRoundState st).length (roundElseWork q C_nat st)
@@ -2574,7 +2579,8 @@ private theorem computableInO_shrinkRoundElse (q C_nat : ℕ) (hq : 1 ≤ q) :
     BigOLe.of_le fun st => (Nat.le_succ _).trans (Nat.le_self_pow (by omega) _)
   have hHdr_P : (fun st => (encRoundHdr (roundHdr st)).length) ≼ P :=
     (BigOLe.of_le fun st => by dsimp only [roundElseWidth]; omega).trans hS_P
-  have co_reass : ComputableInO (roundReassembled q C_nat) encRoundState (encList encFormulaNode)
+  have co_reass :
+    ComputableInOWithOutput (roundReassembled q C_nat) encRoundState (encList encFormulaNode)
       (fun st => linearPolyBox (E st) (N st) (P st) dRe)
       (fun st => linearPolyBox (E st) (N st) (P st) dRe) :=
     let h := BigOLe.of_le fun st =>
@@ -2638,7 +2644,7 @@ private theorem computableInO_shrinkRoundElse (q C_nat : ℕ) (hq : 1 ≤ q) :
   exact ⟨_, collapse_pow_box co_else⟩
 
 theorem computableInO_shrinkRound (q C_nat : ℕ) (hq : 1 ≤ q) :
-    ∃ D, ComputableInO (shrinkRound q C_nat) encRoundState encRoundState
+    ∃ D, ComputableInOWithOutput (shrinkRound q C_nat) encRoundState encRoundState
       (fun st => (encRoundState st).length +
         (roundWork q C_nat st + 1) *
           ((encRoundHdr (roundHdr st)).length +
@@ -2652,8 +2658,8 @@ theorem computableInO_shrinkRound (q C_nat : ℕ) (hq : 1 ≤ q) :
   obtain ⟨pt_stop, _, _, _, _, _, _⟩ := pt_roundHdrParams q C_nat hq
   obtain ⟨dStop, io_stop⟩ := pt_stop.exists_computableInO_pow
   obtain ⟨dElse, io_else⟩ := computableInO_shrinkRoundElse q C_nat hq
-  have co_ite : ComputableInO (shrinkRound q C_nat) encRoundState encRoundState _ _ :=
-    ((io_stop.comp co_roundHdr).ite (ComputableInO.of_eq fun _ => rfl) io_else).of_enc_eq
+  have co_ite : ComputableInOWithOutput (shrinkRound q C_nat) encRoundState encRoundState _ _ :=
+    ((io_stop.comp co_roundHdr).ite (ComputableInOWithOutput.of_eq fun _ => rfl) io_else).of_enc_eq
       fun _ => rfl
   let D := dStop + dElse
   refine ⟨D, co_ite.weaken ⟨4, fun st => ?_⟩ ⟨4, fun st => ?_⟩⟩
@@ -2811,16 +2817,16 @@ private theorem talFinalStage_size_invs :
     ⟨cK, hsort_el⟩, hsort_sz, huniq_sz, ⟨_, huniq_el⟩, ⟨_, hwU_el⟩, hfSat_sz⟩
 
 private theorem liftFinalState {α : Type} {enc : α ↪ List Bool} {f : RoundState → α}
-    (hf : ComputableInO f encRoundState enc
+    (hf : ComputableInOWithOutput f encRoundState enc
       (fun st => (encRoundState st).length) (fun st => (encRoundState st).length)) :
-    ComputableInO (fun p : FinalIn => f p.state) encFinalIn enc
+    ComputableInOWithOutput (fun p : FinalIn => f p.state) encFinalIn enc
       (fun p => (encFinalIn p).length) (fun p => (encFinalIn p).length) :=
   (hf.comp encFinalIn_state_inO).weaken
     ⟨2, fun p => by dsimp only; have := encFinalIn_state_length_le p; omega⟩
     ⟨2, fun p => by dsimp only; have := encFinalIn_state_length_le p; omega⟩
 
 private theorem computableInO_talFinalUniq :
-    ∃ D, ComputableInO (fun p : FinalIn => talFinalUniq p.m p.bKey p.state)
+    ∃ D, ComputableInOWithOutput (fun p : FinalIn => talFinalUniq p.m p.bKey p.state)
       encFinalIn (encList (encProd encNnfToks encNat))
       (fun p => linearPolyBox (encFinalIn p).length (p.state.good.length * 2 ^ (p.state.nCur - p.m))
         (p.m + p.bKey + p.state.nCur + p.state.good.length.size +
@@ -2880,7 +2886,7 @@ private theorem computableInO_talFinalUniq :
   have co_uniq := computableInO_comp_box co_sorted io_ded
     (BigOLe.encList_linearPolyBox (encProd encBits encNnfToks) hsort_N ⟨cS, hsort_el⟩ (by omega))
     hsort_N ((hsort_sz.trans hS_P).add (BigOLe.listMax_of_mem_le hsort_el))
-  have co_uniq' : ComputableInO (fun p : FinalIn => talFinalUniq p.m p.bKey p.state)
+  have co_uniq' : ComputableInOWithOutput (fun p : FinalIn => talFinalUniq p.m p.bKey p.state)
       encFinalIn (encList (encProd encNnfToks encNat))
       (fun p => linearPolyBox (E p) (N p) (P p) (max (max dRS dDed) 1))
       (fun p => linearPolyBox (E p) (N p) (P p) (max (max dRS dDed) 1)) :=
@@ -2888,7 +2894,9 @@ private theorem computableInO_talFinalUniq :
   exact ⟨_, collapse_pow_box co_uniq'⟩
 
 theorem computableInO_talFinalStage :
-    ∃ D, ComputableInO (fun p : FinalIn => talFinalStage p.m p.bKey p.state) encFinalIn encNat
+    ∃ D,
+      ComputableInOWithOutput
+      (fun p : FinalIn => talFinalStage p.m p.bKey p.state) encFinalIn encNat
       (fun p =>
         let L_len := p.state.good.length * 2 ^ (p.state.nCur - p.m)
         let U_len := (talFinalUniq p.m p.bKey p.state).length
@@ -2913,7 +2921,7 @@ theorem computableInO_talFinalStage :
     listMax (fun r => (encFormulaNode r).length) p.state.good + (encNat p.state.bad).length
   let P (p : FinalIn) := (S p + 1) ^ Dk
   have hS_P : S ≼ P := BigOLe.of_le fun p => (Nat.le_succ _).trans (Nat.le_self_pow (by omega) _)
-  have co_uniq : ComputableInO (fun p : FinalIn => talFinalUniq p.m p.bKey p.state)
+  have co_uniq : ComputableInOWithOutput (fun p : FinalIn => talFinalUniq p.m p.bKey p.state)
       encFinalIn (encList (encProd encNnfToks encNat))
       (fun p => linearPolyBox (E p) (N p) (P p) dU)
       (fun p => linearPolyBox (E p) (N p) (P p) dU) :=
@@ -2962,7 +2970,7 @@ theorem computableInO_talFinalStage :
             (fun p : FinalIn => (encNat p.state.bad).length) ≼ S)).const_mul 2).add
           (hfSat_sz.add (BigOLe.const 1 S))).trans hS_P)
       exact BigOLe.of_le fun _ => by dsimp only; enc_len)
-  have co_tot' : ComputableInO (fun p : FinalIn => talFinalStage p.m p.bKey p.state)
+  have co_tot' : ComputableInOWithOutput (fun p : FinalIn => talFinalStage p.m p.bKey p.state)
       encFinalIn encNat
       (fun p => linearPolyBox (E p) (N p) (P p) dAdd)
       (fun p => linearPolyBox (E p) (N p) (P p) dAdd) :=

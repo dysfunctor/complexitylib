@@ -23,27 +23,33 @@ roles there are `2 ^ 8` steps, so the division is a shift.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.H4RankEnvironment.Letter`: a step and a wrap vector in the box.
-* `Matrix.HierarchyParams.H4RankEnvironment.letterEquiv`: the explicit numbering of the letters.
-* `Matrix.HierarchyParams.H4RankEnvironment.wordOfNat`,
-  `Matrix.HierarchyParams.H4RankEnvironment.numberedWord`: the word of a number.
-* `Matrix.HierarchyParams.H4RankEnvironment.pairMove`: the environment moved by a word.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.Letter`: a step and a wrap vector
+  in the box.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.letterEquiv`: the explicit
+  numbering of the letters.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.wordOfNat`,
+  `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.numberedWord`: the word of a
+  number.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.pairMove`: the environment moved
+  by a word.
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.ofFn_wordEquiv`: the words are in bijection with the
-  numbers.
-* `Matrix.HierarchyParams.H4RankEnvironment.conditionalWalk_graph_eq_sum`: the walk as a sum over
-  numbers.
-* `Matrix.HierarchyParams.H4RankEnvironment.conditionalWalk_graph_eq_sum_shift`: for three roles,
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ofFn_wordEquiv`: the words are in
+  bijection with the numbers.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.conditionalWalk_graph_eq_sum`:
+  the walk as a sum over numbers.
+* `HierarchyParams.H4RankEnvironment.conditionalWalk_graph_eq_sum_shift`: for three roles,
   the sum is divided by a power of two.
 -/
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Finset Cslib Cslib.Probability RotationMap Matrix Matrix.HierarchyParams
+open Finset Cslib Cslib.Probability RotationMap Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
 open scoped BigOperators
 
 variable {P J : ℕ} {V : Type*}
@@ -229,4 +235,4 @@ theorem conditionalWalk_graph_eq_sum_shift [Fact P.Prime] (s t : Fin 3) (hst : s
       rw [show (4 * (((3 : ℕ) : ℝ) + 1) * 4 ^ 2) = 2 ^ 8 by norm_num, ← pow_mul]; ring]
   rfl
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

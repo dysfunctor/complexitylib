@@ -18,6 +18,8 @@ import all CslibFrontier.Computability.WordRAM.Trace.PublicWriterOutputs
 
 public section
 
+open Turing.SignedReplay.PrivateBatch (privateWeight)
+
 namespace Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
 
 open Circuits Circuits.Boolean Jobs Jobs.Writer BinaryChoice PublicControl RowAdjacency
@@ -54,7 +56,7 @@ noncomputable def packedAugmentedOutputCount
     (p : List (Instruction .exact r)) (s : Registers r)
     (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
     (dst : Fin 23) (h : WriterFits r (w + 1) n t)
-    (program : Desc) (width base gateSource tagBase : ℕ) (rest : ℕ → ℕ)
+    (program : Desc) (width base : ℕ) (rest : ℕ → ℕ)
     (xs : Fin t → Slot (w + 1)) (y : BitString (t * rowWidth r (busWidth r (w + 1) s.pc t)))
     (f : BitString (StreamPipeline.bitCount (w + 1) n t) → ℤ) : ℤ := by
   let W := w + 1
@@ -63,7 +65,7 @@ noncomputable def packedAugmentedOutputCount
   let G := augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst h
   exact ∑ slots : Fin u → Slot W, ∑ ys : WriterRows W n t,
     ∑ bs : BitString (StreamPipeline.bitCount W n t),
-      packedGraphContraction G program width base gateSource tagBase rest
+      packedGraphContraction G program width base rest
         (Fin.append (Fin.append (graphInput s xs y) (graphInput start slots ys)) bs)
         (exteriorWeight s y start ys f)
 
@@ -76,18 +78,18 @@ theorem exists_packedAugmentedOutputCount :
         {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (s : Registers r)
         (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
         (dst : Fin 23) (h : WriterFits r (w + 1) n t)
-        (width base gateSource tagBase : ℕ) (rest : ℕ → ℕ)
+        (width base : ℕ) (rest : ℕ → ℕ)
         (xs : Fin t → Slot (w + 1))
         (y : BitString (t * rowWidth r (busWidth r (w + 1) s.pc t)))
         (f : BitString (StreamPipeline.bitCount (w + 1) n t) → ℤ),
         24 ≤ width → 2 * ((delimit (eDesc program)).length + 1) ≤ width →
         packedAugmentedOutputCount emit addr sel cmp family alu w n t p s advice dst h
-          program width base gateSource tagBase rest xs y f =
+          program width base rest xs y f =
           augmentedOutputCount emit addr sel cmp family alu w n t p s advice dst h xs y f := by
   obtain ⟨program, hp, hc⟩ := exists_packedGraphContraction
   refine ⟨program, hp, ?_⟩
   classical
-  intro emit addr sel cmp family alu r w n t p s advice dst h width base source tags rest xs y f
+  intro emit addr sel cmp family alu r w n t p s advice dst h width base rest xs y f
     hn hfits
   unfold packedAugmentedOutputCount augmentedOutputCount
   dsimp only
@@ -99,7 +101,7 @@ theorem exists_packedAugmentedOutputCount :
   let original := graphCircuit emit addr sel cmp family alu W p t s advice
   let aux := writerClock emit addr sel cmp family alu W n t dst
   have hpoint (slots : Fin u → Slot W) (ys : WriterRows W n t) (bs : BitString L) :
-      packedGraphContraction G program width base source tags rest
+      packedGraphContraction G program width base rest
           (Fin.append (Fin.append (graphInput s xs y) (graphInput start slots ys)) bs)
           (exteriorWeight s y start ys f) =
         if (∃ z, observed emit addr sel cmp family alu W p t s advice xs y = some z ∧
@@ -109,7 +111,7 @@ theorem exists_packedAugmentedOutputCount :
             (Fin.append (Fin.append (graphInput s xs y) (graphInput start slots ys)) bs)
             (augmentedReadOutputIndex r W n t i))
         else 0 := by
-    rw [hc _ width base source tags rest _ _ hn hfits]
+    rw [hc _ width base rest _ _ hn hfits]
     let inp := Fin.append (Fin.append (graphInput s xs y) (graphInput start slots ys)) bs
     have hkeep : (G.eval interpretation inp ∘ Fin.castSucc) =
         Fin.append (Fin.append (original.eval interpretation (graphInput s xs y))
@@ -162,7 +164,7 @@ theorem exists_packedAugmentedOutputCount :
 /-- Evaluate all reserved chunk processors from the fixed stream copy wires. -/
 def streamProcessorWeight (processor : Desc) (w n t : ℕ)
     (bits : BitString (StreamPipeline.bitCount w n t)) : ℤ :=
-  ((blocks (n / 8) (processorCount w n t) (List.ofFn bits)).map
+  (((List.replicate (processorCount w n t) (n / 8)).splitLengths (List.ofFn bits)).map
     (Signed.universalCount ∘ processorWord processor n)).prod
 
 /-- Keep the counting property of the chosen processor alongside the public sum.
@@ -182,11 +184,11 @@ theorem exists_packedAugmented_with_processor (d : Desc) :
         (∀ pc : ℕ, let f := fields p[pc]?
           Fits (w + 1) f.first ∧ Fits (w + 1) f.second ∧ Fits (w + 1) f.third) →
         (∀ i, Fits (w + 1) (s.regs i)) → (∀ e ∈ advice, e.1.val < 2 ^ (w + 1)) →
-        ∀ (base gateSource tagBase : ℕ) (rest : ℕ → ℕ),
+        ∀ (base : ℕ) (rest : ℕ → ℕ),
         (∑ xs : Fin t → Slot (w + 1),
           ∑ y : BitString (t * rowWidth r (busWidth r (w + 1) s.pc t)),
             packedAugmentedOutputCount emit addr sel cmp family alu w n t p s advice dst h
-              checker n base gateSource tagBase rest xs y
+              checker n base rest xs y
               (streamProcessorWeight processor (w + 1) n t)) =
           ((OracleComp.interpret (spec := unifSpec) answers
               (nativeJobs (w + 1) p t (.running (s.attach (Probe.adviceMemory advice))))).map
@@ -199,7 +201,7 @@ theorem exists_packedAugmented_with_processor (d : Desc) :
     have hP : P ≤ n := (le_max_right ..).trans ((le_max_right ..).trans hn)
     exact ⟨(le_max_left ..).trans hn, fun bits hb => (hprivate n hP bits hb).2⟩
   intro emit addr sel cmp family alu r w n t p s advice dst h hn hw hwfields hpfields hs ha
-    base gateSource tagBase rest
+    base rest
   let W := w + 1
   have hn' : 4096 ≤ n := (le_max_left ..).trans hn
   have hhead : 2 * (head + 1) ≤ n := (le_max_left ..).trans ((le_max_right ..).trans hn)
@@ -209,7 +211,7 @@ theorem exists_packedAugmented_with_processor (d : Desc) :
     advice ha hn' hw (Signed.universalCount ∘ processorWord processor n)
     (fun bits hb => (hprivate n hP bits hb).2))
   refine Finset.sum_congr rfl fun xs _ => Finset.sum_congr rfl fun y _ => ?_
-  rw [hgraph emit addr sel cmp family alu w n t p s advice dst h n base gateSource tagBase
+  rw [hgraph emit addr sel cmp family alu w n t p s advice dst h n base
     rest xs y f (by omega) hhead,
     augmentedOutputCount_eq emit addr sel cmp family alu w n t p s advice dst h
       (writer_fields_fit dst hwfields) (writer_initial_fit hn' hw h) xs y f hn' hw]

@@ -69,7 +69,7 @@ IDENTITY = ("-c", "user.name=validate-bump",
             "-c", "user.email=validate-bump@users.noreply.github.com")
 # The merge drivers `.gitattributes` names. GitHub ignores custom drivers, so each of these, and
 # any other driver the checkout configures, is pinned to Git's own three-way text merge.
-ATTRIBUTE_DRIVERS = ("leanagg", "bibkeys", "sourcesmd")
+ATTRIBUTE_DRIVERS = ("leanagg", "bibkeys", "sourcesmd", "assumptionsmd", "witnessesjson")
 TEXT_MERGE = "git merge-file %A %O %B"
 
 

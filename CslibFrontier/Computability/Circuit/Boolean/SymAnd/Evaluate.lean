@@ -32,7 +32,7 @@ version of 31 July 2012): a `SYM ∘ AND` circuit with `s` AND gates on `n` inpu
 all `2 ^ n` inputs in `(2 ^ n + poly(s)) · poly(n)` time, given a `poly(s)`-time evaluator for its
 symmetric gate. This file formalizes the source's first proof (dynamic programming, after
 Björklund), both as a pure Lean algorithm (`multiplicity`, `truthTable`) and on multi-tape Turing
-machines (`Turing.MultiTapeTM.ComputableInO`).
+machines (`Turing.MultiTapeTM.ComputableInOWithOutput`).
 
 Let `f S` be the number of AND gates reading exactly the positions `S` (`gateMultiplicity`). The
 number of AND gates satisfied by the input with true positions `T` is
@@ -86,7 +86,8 @@ number of AND gates satisfied by the input with true positions `T` is
   evaluation of `SymAndInstance.countList` in time and space
   `O((2 ^ n + (|enc x| + 1) ^ c) * (n + 1) ^ c)`.
 * `Cslib.Circuits.Boolean.SymAnd.computableInO_truthTableList_of_computableInO`: Williams's
-  Evaluation Lemma on multi-tape Turing machines, parametric in a `ComputableInO` evaluator `out`.
+  Evaluation Lemma on multi-tape Turing machines, parametric in a `ComputableInOWithOutput`
+  evaluator `out`.
 * `Cslib.Circuits.Boolean.SymAnd.computableInO_truthTableList`: Williams's Evaluation Lemma for any
   polynomial-time symmetric gate evaluator `out`, in time and space
   `O((2 ^ n + (|enc x| + 1) ^ c) * (n + 1) ^ c)`.
@@ -313,13 +314,13 @@ private theorem length_of_mem_allMasks {n : ℕ} {bs : List Bool} (hbs : bs ∈ 
   exact length_lowBits n j
 
 private theorem computableInO_n_nat :
-    ComputableInO (fun x : SymAndInstance => x.n) encSymAndInstance encNat
+    ComputableInOWithOutput (fun x : SymAndInstance => x.n) encSymAndInstance encNat
       (fun x => (encSymAndInstance x).length) (fun x => (encSymAndInstance x).length) :=
-  (ComputableInO.unaryToNat.mono_le (fun _ => by simp [encUnary_apply])
+  (ComputableInOWithOutput.unaryToNat.mono_le (fun _ => by simp [encUnary_apply])
     (fun _ => by simp [encUnary_apply])).comp_linear encSymAndInstance_n_inO
 
 private theorem computableInO_allMasks_inst :
-    ∃ d, ComputableInO (fun x : SymAndInstance => allMasks x.n) encSymAndInstance
+    ∃ d, ComputableInOWithOutput (fun x : SymAndInstance => allMasks x.n) encSymAndInstance
       (encList encBits)
       (fun x => (encSymAndInstance x).length + 2 ^ x.n * (x.n + 1) ^ d)
       (fun x => (encSymAndInstance x).length + 2 ^ x.n * (x.n + 1) ^ d) := by
@@ -567,9 +568,9 @@ private theorem symBox_log_le {r k c : ℕ} (hrc : k + r ≤ c) (hkc : k + 1 ≤
     _ ≤ 2 * 3 ^ (k + 1) * 2 ^ k * symBox c F x := Nat.mul_le_mul_left _ hbox
 
 private theorem symBox_zero_weaken {α : Type} {f : SymAndInstance → α} {encOut : α ↪ List Bool}
-    {c : ℕ} (h : ComputableInO f encSymAndInstance encOut
+    {c : ℕ} (h : ComputableInOWithOutput f encSymAndInstance encOut
       (symBox c fun _ => 0) (symBox c fun _ => 0)) :
-    ComputableInO f encSymAndInstance encOut
+    ComputableInOWithOutput f encSymAndInstance encOut
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c) :=
   h.weaken
@@ -597,8 +598,8 @@ private theorem symBox_stream_work {entries width : SymAndInstance → ℕ} {k e
 private theorem symBox_stream_comp {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {src : SymAndInstance → List α} {pass : List α → β} {width space : List α → ℕ} {d c k : ℕ}
     {T S : ℕ → ℕ}
-    (hsrc : ComputableInO src encSymAndInstance (encList encA) (symBox c T) (symBox c S))
-    (hpass : ComputableInO pass (encList encA) encB
+    (hsrc : ComputableInOWithOutput src encSymAndInstance (encList encA) (symBox c T) (symBox c S))
+    (hpass : ComputableInOWithOutput pass (encList encA) encB
       (fun l => (encList encA l).length + (l.length + 1) * (width l + 1) ^ d) space)
     (hspace : ∀ l, space l ≤ (encList encA l).length +
       (l.length + 1) * (width l + 1) ^ d + (l.length + 1) * (width l + 1))
@@ -606,7 +607,7 @@ private theorem symBox_stream_comp {α β : Type} {encA : α ↪ List Bool} {enc
     (hlen : ∀ x, (src x).length + 1 ≤ 2 * (2 ^ x.n + ((encSymAndInstance x).length + 1)))
     (hwidth : ∀ x, width (src x) + 1 ≤
       k * (x.n + 1) * (Nat.log2 ((encSymAndInstance x).length + 1) + 2)) :
-    ∃ C, ComputableInO (fun x => pass (src x)) encSymAndInstance encB
+    ∃ C, ComputableInOWithOutput (fun x => pass (src x)) encSymAndInstance encB
       (symBox C T) (symBox C S) := by
   let C := c + 2 * (d + 1) + 1
   have hwork (G : ℕ → ℕ) (e : ℕ) (he : e ≤ d + 1) :=
@@ -637,11 +638,11 @@ private theorem fst_length_mem_taggedMasks {x : SymAndInstance} {p : List Bool �
 -- Radix sorting on the `x.n` key bits via `computableInO_radixSortLSB_box` stays inside `symBox`.
 private theorem symBox_arity_radixSort {α : Type} {enc : α ↪ List Bool}
     {L : SymAndInstance → List (List Bool × α)} {c : ℕ} {T S : ℕ → ℕ}
-    (hL : ComputableInO L encSymAndInstance (encList (encProd encBits enc))
+    (hL : ComputableInOWithOutput L encSymAndInstance (encList (encProd encBits enc))
       (symBox c T) (symBox c S))
     (hlen : ∀ x, (L x).length + 1 ≤ 2 * (2 ^ x.n + ((encSymAndInstance x).length + 1)))
     (hitem : ∀ x, ∀ p ∈ L x, (encProd encBits enc p).length ≤ 2 * x.n + 8) :
-    ∃ C, ComputableInO (fun x => radixSortLSB x.n (L x)) encSymAndInstance
+    ∃ C, ComputableInOWithOutput (fun x => radixSortLSB x.n (L x)) encSymAndInstance
       (encList (encProd encBits enc)) (symBox C T) (symBox C S) := by
   let N (x : SymAndInstance) := 2 ^ x.n + ((encSymAndInstance x).length + 1)
   have henc (G : ℕ → ℕ) := BigOLe.of_le (enc_le_symBox (by omega : 1 ≤ max c 1) G)
@@ -667,7 +668,7 @@ private theorem symBox_arity_radixSort {α : Type} {enc : α ↪ List Bool}
   exact ⟨C, hsort.weaken (hweaken T) (hweaken S)⟩
 
 private theorem computableInO_countMasks :
-    ∃ c, ComputableInO countMasks encSymAndInstance (encList encNat)
+    ∃ c, ComputableInOWithOutput countMasks encSymAndInstance (encList encNat)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c) := by
   have hnorm : ComputableInPolyTime (fun x : SymAndInstance => (normGates x).map (·, false))
@@ -684,7 +685,7 @@ private theorem computableInO_countMasks :
       mapWith hbody (by fun_prop) (by fun_prop)
   obtain ⟨d₁, _, hdeg₁⟩ := hnorm.exists_degree
   obtain ⟨d_masks, hmasks⟩ := computableInO_allMasks_inst
-  obtain ⟨d_map, hmap_pair⟩ := ComputableInO.streamMap
+  obtain ⟨d_map, hmap_pair⟩ := ComputableInOWithOutput.streamMap
     (f := fun bs : List Bool => (bs, true)) ((id' (encIn := encBits)).prod (const true))
   have hmask := (BigOLe.of_le (enc_le_symBox (le_max_right d_masks 1) (fun _ => 0))).add
     (BigOLe.of_le (two_pow_mul_n_le_symBox (le_max_left d_masks 1) (fun _ => 0)))
@@ -695,12 +696,13 @@ private theorem computableInO_countMasks :
         listMax_le fun _ hbs => (length_of_mem_allMasks hbs).le
       nlinarith)
   let c := max d₁ c_r
-  have htagged : ComputableInO taggedMasks encSymAndInstance (encList (encProd encBits encBool))
+  have htagged :
+    ComputableInOWithOutput taggedMasks encSymAndInstance (encList (encProd encBits encBool))
       (symBox c fun _ => 0) (symBox c fun _ => 0) := by
     have hl := BigOLe.of_le (A_pow_le_symBox (le_max_left d₁ c_r) (fun _ => 0))
     have hr := BigOLe.of_le (symBox_mono (le_max_right d₁ c_r)
       (F₁ := fun _ => 0) (F₂ := fun _ => 0) (fun _ => le_rfl))
-    exact ((ComputableInO.of_linear
+    exact ((ComputableInOWithOutput.of_linear
       (ComputableInDegree.listAppend (encProd encBits encBool))).comp_linear
       (hdeg₁.inO.prod hright)).weaken (hl.add hr) (hl.add hr)
   have hM : ∀ x : SymAndInstance, ∀ p ∈ taggedMasks x,
@@ -719,7 +721,7 @@ private theorem computableInO_countMasks :
   obtain ⟨c_s, hsort⟩ := symBox_arity_radixSort htagged (fun x => (hlen_tag x).trans (by omega)) hM
   let width (l : List (List Bool × Bool)) :=
     Nat.log2 (l.length + 1) + listMax (fun p => (encProd encBits encBool p).length) l + 8
-  obtain ⟨d, hfold⟩ := ComputableInO.streamFold_const (encA := encProd encBits encBool)
+  obtain ⟨d, hfold⟩ := ComputableInOWithOutput.streamFold_const (encA := encProd encBits encBool)
     (encS := encNat) (encB := encNat) 0 (by fun_prop) (by fun_prop) (g := countEmitted 0)
     (countEmitted_streamEmit 0)
     (lMax := width) (B := fun l => (l.length + 1) * (width l + 1)) 1
@@ -947,30 +949,30 @@ private theorem yatesStep_iter_mem_le (x : SymAndInstance) (i : ℕ) :
       _ = 2 ^ (i + 1) * x.gates.length := by ring
 
 private theorem computableInO_yatesZeta :
-    ∃ c, ComputableInO (fun x : SymAndInstance => yatesZeta x.n (countMasks x))
+    ∃ c, ComputableInOWithOutput (fun x : SymAndInstance => yatesZeta x.n (countMasks x))
       encSymAndInstance (encList encNat)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c) := by
-  obtain ⟨d_ev, hev⟩ := ComputableInO.streamEvens encNat
-  obtain ⟨d_po, hpo0⟩ := ComputableInO.streamPairAdjacentWith
+  obtain ⟨d_ev, hev⟩ := ComputableInOWithOutput.streamEvens encNat
+  obtain ⟨d_po, hpo0⟩ := ComputableInOWithOutput.streamPairAdjacentWith
     (encP := encUnit) (encA := encNat) (encB := encNat)
     (f := fun (_ : Unit) x y => x + y) (by fun_prop)
-  have hpo : ComputableInO passOddsAdd (encList encNat) (encList encNat)
+  have hpo : ComputableInOWithOutput passOddsAdd (encList encNat) (encList encNat)
       (fun L => (encList encNat L).length +
         (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ d_po)
       (fun L => (encList encNat L).length +
         (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ d_po) := by
-    have hwrap := (ComputableInO.constZero (encMid := encUnit) ()).prod
-      (ComputableInO.id' (encMid := encList encNat))
+    have hwrap := (ComputableInOWithOutput.constZero (encMid := encUnit) ()).prod
+      (ComputableInOWithOutput.id' (encMid := encList encNat))
     refine (hpo0.comp hwrap).mono 3 (fun L => ?_) (fun L => ?_) <;>
     · enc_len [encStreamInput, encUnit_apply, zero_add]
   let D_st := max d_ev (max d_po 1)
-  have hyst : ComputableInO yatesStep (encList encNat) (encList encNat)
+  have hyst : ComputableInOWithOutput yatesStep (encList encNat) (encList encNat)
       (fun L => (encList encNat L).length +
         (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ D_st)
       (fun L => (encList encNat L).length +
         (L.length + 1) * (listMax (fun v => (encNat v).length) L + 1) ^ D_st) := by
-    refine ((ComputableInO.of_linear (ComputableInDegree.listAppend encNat)).comp_linear
+    refine ((ComputableInOWithOutput.of_linear (ComputableInDegree.listAppend encNat)).comp_linear
       (hev.prod hpo)).weaken ⟨2, fun L => ?_⟩ ⟨2, fun L => ?_⟩ <;>
     · dsimp only
       set m := listMax (fun v => (encNat v).length) L + 1
@@ -1009,7 +1011,7 @@ private theorem computableInO_yatesZeta :
     have h2 := length_yatesStep_iter_two_pow (countMasks_length x) hk
     have hm := Nat.mul_le_mul_left (2 ^ x.n + 1) (Nat.pow_le_pow_left (hmax_k x k hk) D_st)
     dsimp only [R_y]; rw [h2]; omega
-  have hit := ComputableInO.iterate computableInO_n_nat hcm hyst
+  have hit := ComputableInOWithOutput.iterate computableInO_n_nat hcm hyst
     (R := R_y) (Q := R_y) (B := fun x => 2 ^ x.n * (2 * W x + 1)) hstep_R hstep_R henc_k
   let C_y := max c_cm (2 * D_st + 3)
   have hwork : (fun x => (2 ^ x.n + 1) * W x ^ (D_st + 1)) ≼ symBox C_y (fun _ => 0) :=
@@ -1117,12 +1119,12 @@ private theorem truthTableList_eq_gatherByKey (x : SymAndInstance) (out : ℕ �
   simp [hfind]
 
 private theorem computableInO_gates_len :
-    ComputableInO (fun x : SymAndInstance => x.gates.length) encSymAndInstance encNat
+    ComputableInOWithOutput (fun x : SymAndInstance => x.gates.length) encSymAndInstance encNat
       (fun x => (encSymAndInstance x).length) (fun x => (encSymAndInstance x).length) :=
-  (ComputableInO.listLengthBin encBits).comp_linear encSymAndInstance_gates_inO
+  (ComputableInOWithOutput.listLengthBin encBits).comp_linear encSymAndInstance_gates_inO
 
 private theorem computableInO_size_gates :
-    ∃ c, ComputableInO (fun x : SymAndInstance => Nat.size x.gates.length)
+    ∃ c, ComputableInOWithOutput (fun x : SymAndInstance => Nat.size x.gates.length)
       encSymAndInstance encNat
       (fun x => ((encSymAndInstance x).length + 1) ^ c)
       (fun x => ((encSymAndInstance x).length + 1) ^ c) := by
@@ -1136,25 +1138,26 @@ private theorem computableInO_size_gates :
 
 private theorem computableInO_tabulateOut {out : ℕ → Bool} {T S : ℕ → ℕ}
     (hT_mono : Monotone T) (hS_mono : Monotone S)
-    (hout : ComputableInO out encNat encBool T S) :
-    ∃ c, ComputableInO (fun x : SymAndInstance => tabulateOut out x.gates.length)
+    (hout : ComputableInOWithOutput out encNat encBool T S) :
+    ∃ c, ComputableInOWithOutput (fun x : SymAndInstance => tabulateOut out x.gates.length)
       encSymAndInstance (encList (encProd encNat encBool))
       (fun x => ((encSymAndInstance x).length + 1) ^ c * (T x.gates.length + 1))
       (fun x => ((encSymAndInstance x).length + 1) ^ c * (S x.gates.length + 1)) := by
   let encE := encProd encNat encBool
-  have hfst := ComputableInO.fst encNat (encList encE)
-  have hcons : ComputableInO (fun p : ℕ × List (ℕ × Bool) => (p.1, out p.1) :: p.2)
+  have hfst := ComputableInOWithOutput.fst encNat (encList encE)
+  have hcons : ComputableInOWithOutput (fun p : ℕ × List (ℕ × Bool) => (p.1, out p.1) :: p.2)
       (encProd encNat (encList encE)) (encList encE)
       (fun p => (encProd encNat (encList encE) p).length + T p.1)
       (fun p => (encProd encNat (encList encE) p).length + S p.1) :=
-    ((ComputableInO.of_linear (ComputableInDegree.cons encE)).comp_linear
-      ((hfst.prod (hout.comp hfst)).prod (ComputableInO.snd encNat (encList encE)))).mono 4
+    ((ComputableInOWithOutput.of_linear (ComputableInDegree.cons encE)).comp_linear
+      ((hfst.prod (hout.comp hfst)).prod (ComputableInOWithOutput.snd encNat (encList encE)))).mono
+        4
       (fun _ => by omega) (fun _ => by omega)
-  have hstep : ComputableInO (tabulateStep out)
+  have hstep : ComputableInOWithOutput (tabulateStep out)
       (encProd encNat (encList encE)) (encProd encNat (encList encE))
       (fun p => (encProd encNat (encList encE) p).length + ((encNat p.1).length + 1) ^ 2 + T p.1)
       (fun p => (encProd encNat (encList encE) p).length + ((encNat p.1).length + 1) ^ 2 + S p.1) :=
-    ((ComputableInO.natSucc.comp hfst).prod hcons).mono 2 (fun _ => by omega) (fun p => by
+    ((ComputableInOWithOutput.natSucc.comp hfst).prod hcons).mono 2 (fun _ => by omega) (fun p => by
       have : (encNat p.1).length + 1 ≤ ((encNat p.1).length + 1) ^ 2 :=
         Nat.le_self_pow (by decide) _
       omega)
@@ -1181,8 +1184,9 @@ private theorem computableInO_tabulateOut {out : ℕ → Bool} {T S : ℕ → �
     have hA_sq : A ≤ A ^ 2 := Nat.le_self_pow (by decide) A
     rw [length_encProd, hf, hl]
     nlinarith
-  have hit := ComputableInO.iterate computableInO_gates_len
-    (ComputableInO.const (encIn := encSymAndInstance) (encMid := encProd encNat (encList encE))
+  have hit := ComputableInOWithOutput.iterate computableInO_gates_len
+    (ComputableInOWithOutput.const (encIn := encSymAndInstance)
+      (encMid := encProd encNat (encList encE))
       ((0 : ℕ), ([] : List (ℕ × Bool)))) hstep
     (R := fun x => 15 * ((encSymAndInstance x).length + 1) ^ 2 + T x.gates.length)
     (Q := fun x => 15 * ((encSymAndInstance x).length + 1) ^ 2 + S x.gates.length)
@@ -1193,7 +1197,7 @@ private theorem computableInO_tabulateOut {out : ℕ → Bool} {T S : ℕ → �
       rw [(tabulateStep_iter out k).1]
       linarith [hstep_enc_le x k hk, Nat.pow_le_pow_left (hk_len x hk) 2, hS_mono hk])
     hstep_enc_le
-  have htab : ComputableInO (fun x : SymAndInstance => tabulateOut out x.gates.length)
+  have htab : ComputableInOWithOutput (fun x : SymAndInstance => tabulateOut out x.gates.length)
       encSymAndInstance (encList encE) _ _ :=
     (hcons.comp hit).of_enc_eq fun x => congrArg (encList encE) <| by
       simp only [Function.comp_apply, tabulateOut, (tabulateStep_iter out x.gates.length).1]
@@ -1245,8 +1249,10 @@ and space
 `O((2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c * (S x.gates.length + 1)) * (x.n + 1) ^ c)`. -/
 theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S : ℕ → ℕ}
     (hT_mono : Monotone T) (hS_mono : Monotone S)
-    (hout : ComputableInO out encNat encBool T S) :
-    ∃ c, ComputableInO (fun x : SymAndInstance => x.truthTableList out) encSymAndInstance encBits
+    (hout : ComputableInOWithOutput out encNat encBool T S) :
+    ∃ c,
+      ComputableInOWithOutput
+      (fun x : SymAndInstance => x.truthTableList out) encSymAndInstance encBits
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c * (T x.gates.length + 1)) *
         (x.n + 1) ^ c)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c * (S x.gates.length + 1)) *
@@ -1305,7 +1311,8 @@ theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S 
       (BigOLe.of_le (A_pow_le_symBox (by omega : c_sz ≤ C) G))).add
       (BigOLe.of_le (A_pow_mul_le_symBox (by omega : c_tab ≤ C) G))).add
       (BigOLe.of_le (symBox_zero_le_symBox (by omega : c_y ≤ C) G))).add (hwork G)
-  have hbits := ((ComputableInO.of_linear ComputableInDegree.listToBits).comp_linear hgather).weaken
+  have hbits :=
+    ((ComputableInOWithOutput.of_linear ComputableInDegree.listToBits).comp_linear hgather).weaken
     (hbound T) ((BigOLe.of_le fun x => Nat.add_le_add_left
       ((Nat.le_succ _).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))) _).trans (hbound S))
   exact ⟨C, hbits.of_enc_eq fun x => congrArg encBits (truthTableList_eq_gatherByKey x out).symm⟩
@@ -1316,7 +1323,9 @@ across all `2 ^ x.n` inputs runs in time and space
 `O((2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)`. -/
 theorem computableInO_truthTableList {out : ℕ → Bool}
     (hout : ComputableInPolyTime out encNat encBool) :
-    ∃ c, ComputableInO (fun x : SymAndInstance => x.truthTableList out) encSymAndInstance encBits
+    ∃ c,
+      ComputableInOWithOutput
+      (fun x : SymAndInstance => x.truthTableList out) encSymAndInstance encBits
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c) := by
   obtain ⟨d, _, hdeg⟩ := hout.exists_degree
@@ -1352,7 +1361,7 @@ theorem computableInO_truthTableList {out : ℕ → Bool}
 all `2 ^ x.n` inputs (`SymAndInstance.countList`, independent of any symmetric output gate `out`)
 runs in time and space `O((2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)`. -/
 theorem computableInO_countList :
-    ∃ c, ComputableInO SymAndInstance.countList encSymAndInstance (encList encNat)
+    ∃ c, ComputableInOWithOutput SymAndInstance.countList encSymAndInstance (encList encNat)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c) := by
   obtain ⟨c, hc⟩ := computableInO_yatesZeta

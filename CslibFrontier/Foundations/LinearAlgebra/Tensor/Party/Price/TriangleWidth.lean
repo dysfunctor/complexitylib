@@ -151,7 +151,7 @@ the price of the original finite configuration. -/
 theorem delta_image_union_eq_of_subset_hull (S : SpectralSpace K Y) {E : Type*}
     [NormedAddCommGroup E] [NormedSpace ℝ E] [DecidableEq E] {C : Set E} (hC : Convex ℝ C)
     (e : E → Y) (he : ∀ x ∈ C, ∀ y ∈ C, dist (e x) (e y) = dist x y) {A : Finset E}
-    (hA : A.Nonempty) (hAC : (A : Set E) ⊆ C) (R : Finset E)
+    (hAC : (A : Set E) ⊆ C) (R : Finset E)
     (hR : (R : Set E) ⊆ convexHull ℝ (A : Set E)) :
     S.delta ((R ∪ A).image e) = S.delta (A.image e) := by
   induction R using Finset.induction_on with
@@ -164,16 +164,16 @@ theorem delta_image_union_eq_of_subset_hull (S : SpectralSpace K Y) {E : Type*}
       rw [coe_union]
       exact Set.union_subset (hsmall.trans (convexHull_min hAC hC)) hAC
     rw [insert_union, image_insert, S.delta_insert_eq_of_mem_convexHull hC e he
-      (hA.mono subset_union_right) hRC (convexHull_mono hh (hR (mem_insert_self ..))), ih hsmall]
+      hRC (convexHull_mono hh (hR (mem_insert_self ..))), ih hsmall]
 
 /-- Diagonal price on an isometric flat is monotone under convex-hull containment. -/
 theorem delta_image_le_of_subset_convexHull (S : SpectralSpace K Y) {E : Type*}
     [NormedAddCommGroup E] [NormedSpace ℝ E] (e : E → Y) (he : Isometry e)
-    {A B : Finset E} (hB : B.Nonempty)
+    {A B : Finset E}
     (h : (A : Set E) ⊆ convexHull ℝ (B : Set E)) : S.delta (A.image e) ≤ S.delta (B.image e) := by
   classical
   exact (S.delta_mono (image_subset_image (subset_union_left (s₂ := B)))).trans_eq
     (S.delta_image_union_eq_of_subset_hull (C := Set.univ) convex_univ e
-      (fun _ _ _ _ => he.dist_eq ..) hB (Set.subset_univ _) A h)
+      (fun _ _ _ _ => he.dist_eq ..) (Set.subset_univ _) A h)
 
 end Cslib.PartyTensor.SpectralSpace

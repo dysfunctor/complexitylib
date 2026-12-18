@@ -25,7 +25,6 @@ public section
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
 open Cslib.WordRAM Cslib.Probability Turing.MultiTapeTM
-open Cslib.WordRAM.RegisterTrace.BinaryChoice
 
 /-- The entry read from the caller's boxed words and the ordered geometric guess bits. -/
 @[expose] def TorusEntryAddresses.entry {c I M A : ℕ} (addr : TorusEntryAddresses c I M A)

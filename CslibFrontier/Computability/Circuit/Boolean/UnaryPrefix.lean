@@ -307,16 +307,23 @@ values from zero upwards. Each cursor row includes positions zero through the in
     (BitString.blocksEquiv.symm mark))
 
 /-- The packed-input verifier accepts a unique cursor witness exactly when the concatenated
-unary fields are a prefix of the input. The bound counts all gates, including constants. -/
+unary fields are a prefix of the input. The final equivalence identifies every cursor row
+with the corresponding cumulative length. The bound counts all gates, including constants. -/
 theorem exists_packed_verifier (n s : ℕ) :
     ∃ c : Circuit (fullSignature 2 Bool) (n + (s * (n + 2) + (s + 1) * (n + 1))) 1,
       c.size ≤ 2 * (n + 1) + 1 +
         (s * ((n + 1) * (n + 2) * (2 * (2 * n + 3) + 2) + 2) + 1) + 1 ∧
       ∀ (x : BitString n) (f : Fin s → Option (Fin (n + 1))),
-        ((∃ mark, c.eval fullInterpretation (pack x f mark) 0 = true) →
+        (((∃ mark, c.eval fullInterpretation (pack x f mark) 0 = true) →
           (List.ofFn f).flatMap emit <+: List.ofFn x) ∧
         ((List.ofFn f).flatMap emit <+: List.ofFn x →
-          ∃! mark, c.eval fullInterpretation (pack x f mark) 0 = true) := by
+          ∃! mark, c.eval fullInterpretation (pack x f mark) 0 = true)) ∧
+        ∀ mark, c.eval fullInterpretation (pack x f mark) 0 = true ↔
+          ∃ e : Fin (s + 1) → Fin (n + 1),
+            (e 0 = 0 ∧ ∀ i,
+              (e i.succ).val = (e i.castSucc).val + (emit (f i)).length ∧
+              emit (f i) <+: (List.ofFn x).drop (e i.castSucc).val) ∧
+            ∀ i j, mark i j = true ↔ j = e i := by
   obtain ⟨c, hsize, hc⟩ := exists_verifier (packedWires n s)
   refine ⟨c, hsize, fun x f => ?_⟩
   have hread (mark : Fin (s + 1) → Fin (n + 1) → Bool) :
@@ -337,6 +344,7 @@ theorem exists_packed_verifier (n s : ℕ) :
     rfl
   have htrace := trace_exists (List.ofFn x) List.length_ofFn f 0
   simp only [Fin.val_zero, List.drop_zero] at htrace
+  refine ⟨?_, fun mark => (hspec mark).trans (marked_iff _ _ _)⟩
   constructor
   · rintro ⟨mark, hm⟩
     obtain ⟨e, he, _⟩ := (marked_iff _ _ _).mp ((hspec mark).mp hm)

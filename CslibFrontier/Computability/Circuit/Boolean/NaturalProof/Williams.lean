@@ -223,7 +223,7 @@ theorem truthTableLanguage_singletonSchedule_mem_PWithAdvice_one
     have hg_take : ComputableInPolyTime
         (fun q : (List Bool × List Bool) × List Bool => g (q.2.take (Nat.log 2 q.1.2.length)))
         (encProd encP encBits) encBool :=
-      ComputableInO.computableInPolyTime_take
+      ComputableInOWithOutput.computableInPolyTime_take
         (fun _ _ h => Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_left k_L h)) hgO hm
         ⟨fun len => (len + 1) ^ k_L, by fun_prop, fun p => by
           dsimp only; rw [Nat.mul_comm k_L, pow_mul]; exact Nat.pow_le_pow_left (hTlen p) k_L⟩

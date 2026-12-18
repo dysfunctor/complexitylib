@@ -107,7 +107,7 @@ moments, recursive estimator budgets or a native class endpoint.
 
 For the actual hierarchy decoder, import
 [NormalizedAtomRows/Sharp](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/Sharp.lean)
-and open `Matrix.FourthRootHierarchyParams.NormalizedRow`. `output HP ζ d v r` uses the
+and open `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow`. `output HP ζ d v r` uses the
 actual bounded atom cutoff, core rank gate and `clip (v / ζ)`.
 `exists_rowFunction` shows that it is a `Cslib.RowCompression.RowFunction`, and
 `RowFunction.sharp_compression` bounds the fourth-root error of the compressed row by the raw
@@ -138,7 +138,7 @@ reserve choices still need their own proofs; these comparisons do not establish 
 
 For actual heavy-first-overflow input tails, import
 [NormalizedAtomRows/ClippedTail](../../CslibFrontier/Computability/LogSpaceDerandomization/NormalizedAtomRows/ClippedTail.lean)
-and open `Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments`.
+and open `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments`.
 `integrated_actual_clipped_tail_capacity` uses the actual first-overflow masks at any
 capacity sequence dominating `2^(64*dyadicSlack)`. Supply nonnegative genuine row mass,
 a deterministic clipped conditional-mean envelope and noise-max fourth moments. The first

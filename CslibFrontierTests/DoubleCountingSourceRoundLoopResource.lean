@@ -16,14 +16,14 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.DoubleCountingSourceRoundLoopResource
 
-open Turing MultiTapeTM ComputableInSpace NondeterministicQueryMachine
+open Turing MultiTapeTM ComputableInSpaceWithOutput NondeterministicQueryMachine
 open Turing.DoubleCounting
 open Turing.DoubleCounting.SourceRoundLoop
 
 /-- The caller retains its counter and supplies a continuation for each verdict branch. -/
 example :
     let E := encProd encNat (encSilentOption encVerdict)
-    ComputableInSpace (fun p : ℕ × Option Cslib.DoubleCounting.ControllerVerdict =>
+    ComputableInSpaceWithOutput (fun p : ℕ × Option Cslib.DoubleCounting.ControllerVerdict =>
       match p.2 with
       | none => none
       | some (.bad radius) => some (p.1 + radius)
@@ -58,7 +58,7 @@ private def scan :=
   withSourceRound oneVertex source callback entry (fun _ => some true) () 1
     callback memberEntry (fun _ => some false)
 
-example : ComputableInSpace
+example : ComputableInSpaceWithOutput
     (fun r => Turing.DoubleCounting.SourceRound.entry (roundContext oneVertex source r))
     (encRegisters encUnit) (Turing.DoubleCounting.SourceRound.encMachineState Unit encUnit)
     (fun r => (encRegisters encUnit r).length) :=
@@ -96,7 +96,7 @@ private theorem nativeRoutines :
   refine withSourceRound_exists_routines oneVertex source callback entry (fun _ => some true)
     () 1 encBits nativeBudget encUnit encUnit encUnit callback memberEntry (fun _ => some false)
     (fun _ => ()) (fun _ => 1)
-    (ComputableInSpace.budget_const (start () 1)) ?_
+    (ComputableInSpaceWithOutput.budget_const (start () 1)) ?_
     (budget_const 1) (budget_const 0)
     (budget_const ()) (budget_const (some true)) (budget_const 0)
     (budget_const true) (budget_const ()) (budget_const ())
@@ -171,7 +171,7 @@ example (bits : List Bool) :
     (start true 1) [] bits
 
 example :
-    ComputableInSpace (retainedRoundEntry (τ := Option Bool) retainedSize retainedSource)
+    ComputableInSpaceWithOutput (retainedRoundEntry (τ := Option Bool) retainedSize retainedSource)
       (encRegisters encBool)
       (encProd encBool (SourceRound.encMachineState (Option Bool) (encSilentOption encBool)))
       (fun r => (encRegisters encBool r).length) :=
@@ -185,7 +185,7 @@ example :
     let encStep := encProd encRound encReadChoice
     let round := retainedRound retainedSize retainedSource optionalCallback retainedStart id
       (start false 1)
-    ComputableInSpace round.next encStep encRound (fun p => (encStep p).length) := by
+    ComputableInSpaceWithOutput round.next encStep encRound (fun p => (encStep p).length) := by
   dsimp only
   refine retainedRound_next_inSpace retainedSize retainedSource optionalCallback retainedStart id
     (start false 1) encBool (encSilentOption encBool) ?_ ?_ ?_ ?_

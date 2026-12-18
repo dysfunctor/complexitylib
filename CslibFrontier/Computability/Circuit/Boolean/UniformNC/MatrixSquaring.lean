@@ -96,7 +96,7 @@ public section
 namespace Cslib.Circuits.Boolean.MatrixSquaring
 
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity.CircuitValue
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ### Layout geometry -/
 
@@ -838,14 +838,14 @@ variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 /-- Computing `roundCount (V x) = Nat.size (V x)` preserves a space budget. -/
 @[local fun_prop]
-theorem roundCount_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => roundCount (V x)) encIn encNat Bs := by
+theorem roundCount_inSpace {V : α → ℕ} (hV : ComputableInSpaceWithOutput V encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => roundCount (V x)) encIn encNat Bs := by
   space [roundCount]
 
 /-- Computing `leafCount (V x) = 2 ^ Nat.size (V x)` preserves a space budget covering `V x`. -/
 @[local fun_prop]
-theorem leafCount_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => leafCount (V x)) encIn encNat Bs := by
+theorem leafCount_inSpace {V : α → ℕ} (hV : ComputableInSpaceWithOutput V encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => leafCount (V x)) encIn encNat Bs := by
   have hr := roundCount_inSpace hV
   refine budget_natPow_variable (budget_const 2) hr ?_
   obtain ⟨c, hc⟩ := hV.length_le
@@ -862,50 +862,53 @@ theorem leafCount_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNa
 
 /-- Computing `treeSize (V x)` preserves a space budget. -/
 @[local fun_prop]
-private theorem treeSize_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => treeSize (V x)) encIn encNat Bs := by
+private theorem treeSize_inSpace {V : α → ℕ} (hV : ComputableInSpaceWithOutput V encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => treeSize (V x)) encIn encNat Bs := by
   space [treeSize]
 
 /-- Computing `roundSize (V x)` preserves a space budget. -/
 @[local fun_prop]
-private theorem roundSize_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => roundSize (V x)) encIn encNat Bs := by
+private theorem roundSize_inSpace {V : α → ℕ} (hV : ComputableInSpaceWithOutput V encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => roundSize (V x)) encIn encNat Bs := by
   space [roundSize]
 
 /-- Computing `numGates (V x)` preserves a space budget. -/
-theorem numGates_inSpace {V : α → ℕ} (hV : ComputableInSpace V encIn encNat Bs) :
-    ComputableInSpace (fun x => numGates (V x)) encIn encNat Bs := by
+theorem numGates_inSpace {V : α → ℕ} (hV : ComputableInSpaceWithOutput V encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => numGates (V x)) encIn encNat Bs := by
   space [numGates]
 
 /-- Computing `matWire (n x) (V x) (t x) (u x) (v x)` preserves a space budget. -/
 @[local fun_prop]
 theorem matWire_inSpace {n V t u v : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hV : ComputableInSpace V encIn encNat Bs)
-    (ht : ComputableInSpace t encIn encNat Bs)
-    (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) :
-    ComputableInSpace (fun x => matWire (n x) (V x) (t x) (u x) (v x)) encIn encNat Bs := by
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hV : ComputableInSpaceWithOutput V encIn encNat Bs)
+    (ht : ComputableInSpaceWithOutput t encIn encNat Bs)
+    (hu : ComputableInSpaceWithOutput u encIn encNat Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => matWire (n x) (V x) (t x) (u x) (v x)) encIn encNat Bs :=
+      by
   space [matWire, matGateIdx, baseGateIdx, treeGateIdx]
 
 /-- Computing `inputQueryGate` in `encGate` preserves a space budget. -/
 theorem inputQueryGate_inSpace {n q : α → ℕ} {e0 e1 eNone : α → Bool}
-    (hn : ComputableInSpace n encIn encNat Bs) (hq : ComputableInSpace q encIn encNat Bs)
-    (he0 : ComputableInSpace e0 encIn encBool Bs) (he1 : ComputableInSpace e1 encIn encBool Bs)
-    (heNone : ComputableInSpace eNone encIn encBool Bs) :
-    ComputableInSpace (fun x => inputQueryGate (n x) (q x) (e0 x) (e1 x) (eNone x))
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+      (hq : ComputableInSpaceWithOutput q encIn encNat Bs)
+    (he0 : ComputableInSpaceWithOutput e0 encIn encBool Bs)
+      (he1 : ComputableInSpaceWithOutput e1 encIn encBool Bs)
+    (heNone : ComputableInSpaceWithOutput eNone encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun x => inputQueryGate (n x) (q x) (e0 x) (e1 x) (eNone x))
       encIn encGate Bs := by
   space [inputQueryGate]
 
 /-- **Linear-workspace certificate for `gateCode`**: whenever `n`, `V`, `i`, and the base edge-gate
 generator are computable within budget `Bs`, `gateCode` is computable within budget `Bs`. -/
 theorem gateCode_inSpace {n V i : α → ℕ} {baseGate : ℕ → ℕ → ℕ → Op × List ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hV : ComputableInSpace V encIn encNat Bs)
-    (hi : ComputableInSpace i encIn encNat Bs)
-    (hbase : ComputableInSpace (fun x => baseGate (n x) (i x / V x) (i x % V x))
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hV : ComputableInSpaceWithOutput V encIn encNat Bs)
+    (hi : ComputableInSpaceWithOutput i encIn encNat Bs)
+    (hbase : ComputableInSpaceWithOutput (fun x => baseGate (n x) (i x / V x) (i x % V x))
       encIn encGate Bs) :
-    ComputableInSpace (fun x => gateCode (n x) (V x) (baseGate (n x)) (i x))
+    ComputableInSpaceWithOutput (fun x => gateCode (n x) (V x) (baseGate (n x)) (i x))
       encIn encGate Bs := by
   space [gateCode]
 
@@ -914,11 +917,11 @@ theorem gateCode_inSpace {n V i : α → ℕ} {baseGate : ℕ → ℕ → ℕ �
 /-- Extracting `(n, i)` from a `WriterSpec.encStepIn` input within the writer's space budget
 `wBudget p.1`. -/
 theorem encStepIn_pair_inSpace :
-    ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2)
+    ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2)
       WriterSpec.encStepIn (encProd encNat encNat) (fun p => wBudget p.1) := by
   have hin : (fun p : (ℕ × ℕ × ℕ) × Bool => (encProd encNat3 encBool p).length) ≼
       fun p => wBudget p.1 := .of_le_linear 2 0 fun p => by enc_len [wBudget]
-  exact snd' ((ComputableInSpace.fst encNat3 encBool).weaken hin)
+  exact snd' ((ComputableInSpaceWithOutput.fst encNat3 encBool).weaken hin)
 
 /-- **Signature-polymorphic logspace uniformity from chunk emitters**: if a family of single-output
 circuits `C n` over any gate signature `(σ', encOp')` has serialized gate list `gs n` whose
@@ -933,24 +936,25 @@ theorem computableInLogSpace_encCircuit_of_chunks {σ' : Signature}
     (hchunks : ∀ n, ((List.range (numC n)).map (chunkFn n)).flatten =
       ((gs n).map fun g => doubled (Cslib.Encoding.delimit (Circuit.encGate encOp' g))).flatten)
     (hpoly : PolynomiallyBounded numC)
-    (hnumC : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => numC p.1.2.1)
+    (hnumC : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => numC p.1.2.1)
       WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hchunk : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => chunkFn p.1.2.1 p.1.2.2)
+    (hchunk : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => chunkFn p.1.2.1 p.1.2.2)
       WriterSpec.encStepIn encBits fun p => wBudget p.1)
-    (houtW : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => outW p.1.2.1)
+    (houtW : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => outW p.1.2.1)
       WriterSpec.encStepIn encNat fun p => wBudget p.1) :
     ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit σ' n 1))
       encUnary (Circuit.encCircuit encOp' 1) := by
   have hweaken : ∀ {β : Type} {encB : β ↪ List Bool} {f : (ℕ × ℕ × ℕ) × Bool → β},
-      ComputableInSpace f WriterSpec.encStepIn encB (fun p => wBudget p.1) →
-      ComputableInSpace f WriterSpec.encStepIn encB fun p => (WriterSpec.encStepIn p).length :=
+      ComputableInSpaceWithOutput f WriterSpec.encStepIn encB (fun p => wBudget p.1) →
+      ComputableInSpaceWithOutput f WriterSpec.encStepIn encB fun p =>
+        (WriterSpec.encStepIn p).length :=
     fun hf => hf.weaken (.of_le fun p => by enc_len [wBudget, WriterSpec.encStepIn])
-  have hnumC' := budget_comp_linear (hweaken hnumC) (by space : ComputableInSpace
+  have hnumC' := budget_comp_linear (hweaken hnumC) (by space : ComputableInSpaceWithOutput
     (fun n : ℕ => ((0, n, 0), false)) encNat WriterSpec.encStepIn fun n => (encNat n).length)
-  have hchunk' := budget_comp_linear (hweaken hchunk) (by space : ComputableInSpace
+  have hchunk' := budget_comp_linear (hweaken hchunk) (by space : ComputableInSpaceWithOutput
     (fun p : ℕ × ℕ => ((0, p.1, p.2), false)) (encProd encNat encNat) WriterSpec.encStepIn
     fun p => (encProd encNat encNat p).length)
-  have houtW' := budget_comp_linear (hweaken houtW) (by space : ComputableInSpace
+  have houtW' := budget_comp_linear (hweaken houtW) (by space : ComputableInSpaceWithOutput
     (fun n : ℕ => ((0, n, 0), false)) encNat WriterSpec.encStepIn fun n => (encNat n).length)
   have hchunks' (n : ℕ) : ((List.range (numC n)).map (chunkFn n)).flatten ++ [false] =
       Cslib.Encoding.delimit (encList (Circuit.encGate encOp') (gs n)) := by
@@ -969,20 +973,21 @@ theorem computableInLogSpace_encCircuit (C : ∀ n, Circuit signature n 1)
     (numG : ℕ → ℕ) (gCode : ℕ → ℕ → Op × List ℕ) (outW : ℕ → ℕ)
     (hcode : ∀ n, (C n).code = ((List.range (numG n)).map (gCode n), [outW n]))
     (hpoly : PolynomiallyBounded numG)
-    (hnumG : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => numG p.1.2.1)
+    (hnumG : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => numG p.1.2.1)
       WriterSpec.encStepIn encNat fun p => wBudget p.1)
-    (hgCode : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => gCode p.1.2.1 p.1.2.2)
+    (hgCode : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => gCode p.1.2.1 p.1.2.2)
       WriterSpec.encStepIn encGate fun p => wBudget p.1)
-    (houtW : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => outW p.1.2.1)
+    (houtW : ComputableInSpaceWithOutput (fun p : (ℕ × ℕ × ℕ) × Bool => outW p.1.2.1)
       WriterSpec.encStepIn encNat fun p => wBudget p.1) :
     ComputableInLogSpace (fun n => (⟨n, C n⟩ : Σ n, Circuit signature n 1))
       encUnary (encCircuit 1) := by
-  have hchunk : ComputableInSpace
+  have hchunk : ComputableInSpaceWithOutput
       (fun p : (ℕ × ℕ × ℕ) × Bool =>
         doubled (Cslib.Encoding.delimit (Circuit.encGate encOp (gCode p.1.2.1 p.1.2.2))))
       WriterSpec.encStepIn encBits fun p => wBudget p.1 :=
     (budget_comp_linear Turing.MultiTapeTM.doubled_inSpace
-      (budget_comp_linear (ComputableInSpace.delimit encGate) hgCode)).of_enc_eq fun _ => rfl
+      (budget_comp_linear (ComputableInSpaceWithOutput.delimit encGate) hgCode)).of_enc_eq fun _ =>
+        rfl
   have hchunks : ∀ n,
       ((List.range (numG n)).map fun i =>
         doubled (Cslib.Encoding.delimit (Circuit.encGate encOp (gCode n i)))).flatten =

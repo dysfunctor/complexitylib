@@ -20,23 +20,30 @@ channels need no identifier.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.H4RankEnvironment.channelWord`: a channel moved by a word.
-* `Matrix.HierarchyParams.H4RankEnvironment.ChannelFits`: a word fits a channel at an identifier.
-* `Matrix.HierarchyParams.H4RankEnvironment.PairFits`: a word fits a pair of identifiers.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.channelWord`: a channel moved by
+  a word.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.ChannelFits`: a word fits a
+  channel at an identifier.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.PairFits`: a word fits a pair of
+  identifiers.
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.wordMove_apply`: a word moves every channel on its own.
-* `Matrix.HierarchyParams.H4RankEnvironment.wordFits_iff`: a word fits if it fits every channel.
-* `Matrix.HierarchyParams.H4RankEnvironment.wordFits_pair_iff`: the parts of the source, of the
-  terminal and of the other channels.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.wordMove_apply`: a word moves
+  every channel on its own.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.wordFits_iff`: a word fits if it
+  fits every channel.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.wordFits_pair_iff`: the parts of
+  the source, of the terminal and of the other channels.
 -/
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Finset Cslib Cslib.Probability RotationMap Matrix Matrix.HierarchyParams
+open Finset Cslib Cslib.Probability RotationMap Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
 
 variable {P J : ℕ}
 
@@ -159,4 +166,4 @@ theorem wordFits_pair_iff [Fact P.Prime] {s t : Fin J} (hst : s ≠ t) (Ls Lt : 
         simpa [pairSide, pairId, hjs] using ht
       · simpa [pairSide, pairId, hjs, hjt] using h j hjs hjt
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

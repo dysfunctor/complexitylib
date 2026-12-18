@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Rational.MatrixEval.Defs
 public import CslibFrontier.Computability.Circuit.Rational.Eval
+import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
 # Exact matrix evaluation and consequences of hitting lists
@@ -108,7 +109,7 @@ theorem Hits.nonzero_iff {n s : ℕ} {H : Output n} (hH : Hits s H)
     (f : Formula n) (hf : f.nodeCount ≤ s) :
     Nonzero f ↔ ∃ X ∈ H.tuples, ∃ v, Evaluates f X v ∧ IsUnit v := by
   have : NeZero H.dimension := ⟨H.dimension_pos.ne'⟩
-  exact ⟨fun h => hH f hf h.admissible h,
+  exact ⟨hH f hf,
     fun ⟨X, _, v, he, hu⟩ => ⟨H.dimension, H.dimension_pos, X, v, he, hu.ne_zero⟩⟩
 
 /-- At any defined point, either the value of `f` or the value of `f + 1` is nonzero. -/
@@ -128,11 +129,11 @@ theorem Hits.admissible_iff {n s : ℕ} {H : Output n} (hH : Hits (s + 2) H)
     Admissible f ↔ ∃ X ∈ H.tuples, ∃ v, Evaluates f X v := by
   refine ⟨fun ha => ?_, fun ⟨X, _, v, he⟩ => ⟨H.dimension, H.dimension_pos, X, v, he⟩⟩
   rcases admissible_nonzero_or_add_one f ha with hn | hn
-  · obtain ⟨X, hX, v, he, _⟩ := hH f (by lia) ha hn
+  · obtain ⟨X, hX, v, he, _⟩ := hH f (by lia) hn
     exact ⟨X, hX, v, he⟩
   · have hsize : (Formula.add f (.const 1)).nodeCount ≤ s + 2 := by
       simp only [nodeCount_add, nodeCount_const]; omega
-    obtain ⟨X, hX, v, he, _⟩ := hH (.add f (.const 1)) hsize hn.admissible hn
+    obtain ⟨X, hX, v, he, _⟩ := hH (.add f (.const 1)) hsize hn
     obtain ⟨a, _, hleft, _⟩ := eval_add_iff.mp he
     exact ⟨X, hX, a, hleft⟩
 

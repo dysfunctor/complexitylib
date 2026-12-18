@@ -719,10 +719,10 @@ private theorem framePrepareContract_exec {w sb wb db k t : ℕ} {W : Fin k → 
   have hwEnd : Fits w (wb + k * k) := by fits
   obtain ⟨x_cp, e_cp, hmat_cp, hmod_cp, hwb_cp, hdb_cp, hstr_cp, hk_cp, ht_cp⟩ :=
     ksCopyCode_exec (W := W) hsb hwb hrem hdisj h1 hwEnd hmat
-  obtain ⟨x_deg, e_deg, hws_deg, hmod_deg, hwb_deg, hdb_deg, hstr_deg, hk_deg,
+  obtain ⟨x_deg, e_deg, hws_deg, hmod_deg, hwb_deg, hdb_deg, hstr_deg, _, hk_deg,
       ht_deg, htot_deg, _⟩ :=
     computeDegreesAndTotalAt_exec hr24 hwb_cp (hdb_cp.trans hdb) (hstr_cp.trans hstr)
-      (hk_cp.trans hk) (le_refl k) (Or.inl hwd.le) h1 hwEnd hdEnd htot hmat_cp
+      (hk_cp.trans hk) (le_refl k) (Or.inl hwd.le) h1 hwEnd hdEnd (by fits) htot hmat_cp
   exact ⟨x_deg, e_cp.seq e_deg,
     ⟨hwb_deg, hdb_deg, hstr_deg, hk_deg, ht_deg.trans (ht_cp.trans ht), htot_deg,
       le_refl k, Or.inl hwd.le, hwEnd, hdEnd, htot, hws_deg⟩,

@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphColumn
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphJacobian
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
@@ -18,7 +18,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 This step of Sections 17–19 of [OpenAI2026HamiltonianPermanent] gives a binary
 layout for the chart, compressed rows, displacement and field multiplication
 data. Its length is polynomial in the number of parameters, basis dimension
-and binary length of the prime. The Frobenius bound is in the same parameters.
+and binary length of the prime.
+
+## Main results
+
+* `length_encBasisField_le_card_width` bounds one field word by five times the ceiling
+  of the binary logarithm of the field size.
+* `length_basisArithmeticAdvice_le` accounts for the multiplication table.
+* `length_encGraphEvaluatorAdvice_le` includes the cost of framing the rows and displacement.
 -/
 
 public noncomputable section
@@ -88,7 +95,7 @@ enc_structure encGraphCutAdvice (e : E ↪ List Bool) : GraphCutAdvice I E where
 /-- Encode the chart index, compressed rows and displacement in that order.
 The chart index is encoded as the empty word or one tag followed by a fixed-width index. -/
 enc_structure encGraphEvaluatorAdvice (e : E ↪ List Bool) : GraphEvaluatorAdvice I E where
-  chart : (encOption (Cslib.Encoding.encFintype I)),
+  chart : (encSilentOption (Cslib.Encoding.encFintype I)),
   rows : (encPi (Index := I) (encGraphCutAdvice (I := I) e)),
   displacement : (encPi (Index := I) e)
 
@@ -110,7 +117,7 @@ theorem length_encGraphEvaluatorAdvice_le (e : E ↪ List Bool) (a : GraphEvalua
     have ho := he r.offset
     dsimp only
     omega
-  have hj : (encOption (Cslib.Encoding.encFintype I) a.chart).length ≤
+  have hj : (encSilentOption (Cslib.Encoding.encFintype I) a.chart).length ≤
       Nat.clog 2 (Fintype.card I) + 1 := by
     cases a.chart <;> simp [Cslib.Encoding.length_encFintype]
   have hr := length_encPi_le (encGraphCutAdvice e) a.rows (fun i => hrow (a.rows i))

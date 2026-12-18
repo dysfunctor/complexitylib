@@ -169,13 +169,13 @@ private theorem length_encNat_sq_le (W : ℕ) : (encNat ((W + 1) ^ 2)).length �
 
 /-- The simulation runs within time polynomial in the description, the input and the
 certificate. -/
-private theorem exists_computableInO_accepts : ∃ D, ComputableInO
+private theorem exists_computableInO_accepts : ∃ D, ComputableInOWithOutput
     (fun q : List Bool × List Bool × List Bool => accepts q.1 q.2.1 q.2.2)
     (encProd encBits (encProd encBits encBits)) encBool (accBound D) (accBound D) := by
   obtain ⟨D, h⟩ := Diagonal.exists_computableInO_lazyAccepts
     (fun y v => ((delimit y ++ v).length + 1) ^ 2) 0
     (timeConstructible_succ_sq.computableInO.comp
-      ((ComputableInO.snd encBits (encProd encBits encBits)).of_enc_eq fun _ => rfl))
+      ((ComputableInOWithOutput.snd encBits (encProd encBits encBits)).of_enc_eq fun _ => rfl))
     (fun y v => by
       have := length_encNat_sq_le (delimit y ++ v).length
       enc_len at this ⊢)
@@ -187,7 +187,7 @@ private theorem exists_computableInO_accepts : ∃ D, ComputableInO
 /-- The brute force at the end of an interval runs within time exponential in the description,
 the input and the certificate length. The certificate length is first written in unary, and every
 certificate of that length is tried with the polynomial-time simulation. -/
-private theorem exists_computableInO_brute (k : ℕ) : ∃ K, ComputableInO
+private theorem exists_computableInO_brute (k : ℕ) : ∃ K, ComputableInOWithOutput
     (fun q : List Bool × List Bool =>
       (Cslib.BitString.enumList (certLen k q.2.length)).any (accepts q.1 q.2))
     (encProd encBits encBits) encBool
@@ -206,7 +206,7 @@ private theorem exists_computableInO_brute (k : ℕ) : ∃ K, ComputableInO
   obtain ⟨C, hcl⟩ := (by fun_prop : ComputableInPolyTime
     (fun q : List Bool × List Bool => (k + 1) * (q.2.length + 1)) encQ encUnary)
     |>.exists_computableInO_unary_two_pow
-  have h := hsearch.comp ((ComputableInO.of_eq (f := fun q : List Bool × List Bool => q)
+  have h := hsearch.comp ((ComputableInOWithOutput.of_eq (f := fun q : List Bool × List Bool => q)
     (encIn := encQ) (encMid := encQ) fun _ => rfl).prod hcl)
   -- the bounds
   refine ⟨3 * K₀ + 4, (h.mono (C + 3) (fun q => ?_) fun q => ?_).of_enc_eq fun _ => rfl⟩
@@ -249,7 +249,7 @@ private theorem horizon_le (k C : ℕ) (x : List Bool) :
 plus the cost of the branch taken: the simulation, or the brute force at the end of an interval. -/
 private theorem exists_computableInO_verifier (k : ℕ) :
     ∃ (D K : ℕ) (S : List Bool × List Bool → ℕ),
-    ComputableInO (verifier k) (encProd encBits encBits) encBool
+    ComputableInOWithOutput (verifier k) (encProd encBits encBits) encBool
       (fun p => cheap k p + if Diagonal.shortDesc (undelimit p.1) then
         (cheap k p + if Nat.size (p.1.length + 1) ≤ horizon k (2 * (undelimit p.1).length + 1) then
           cheap k p + accBound D (undelimit (undelimit p.1), p.1 ++ [false], p.2)
@@ -263,7 +263,7 @@ private theorem exists_computableInO_verifier (k : ℕ) :
   obtain ⟨CE, hE₀⟩ := (by fun_prop : ComputableInPolyTime
     (fun z : List Bool => (k + 2) * (z.length + 1)) encBits encUnary)
     |>.exists_computableInO_unary_two_pow
-  have hE := hE₀.comp (by fun_prop : ComputableInO (fun p : List Bool × List Bool =>
+  have hE := hE₀.comp (by fun_prop : ComputableInOWithOutput (fun p : List Bool × List Bool =>
     delimit (undelimit p.1)) (encProd encBits encBits) encBits _ _)
   -- the numeric facts about the tests
   have hfacts (p : List Bool × List Bool) : (encProd encBits encBits p).length + 1 ≤ cheap k p ∧

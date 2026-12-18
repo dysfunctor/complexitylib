@@ -10,15 +10,13 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sum
+import CslibFrontier.Foundations.Data.ENat.IInf
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -49,9 +47,11 @@ fan-in-2 XOR circuits over `ZMod 2`.
 
 ## Main results
 
-* Attainment and non-vacuity lemmas for the `sInf`/`sSup` invariants (`matroidGirth_mem_of_pos`,
-  `depth2WireComplexity_exists`, `depth3WireComplexity_exists`, `matroidBranchWidth_exists`,
-  `gvRateHalf_mem_Icc`).
+* `ℕ∞` girth characterizations (`matroidGirth_eq_top_iff`, `matroidGirth_mem_of_pos`,
+  `matroidGirth_le`, `le_matroidGirth_iff`, `matroidGirth_le_add_one`), basic weight helpers
+  (`hammingWeight_le_card`, `hammingWeight_single`), and attainment / non-vacuity lemmas for the
+  `sInf`/`sSup` invariants (`depth2WireComplexity_exists`, `depth3WireComplexity_exists`,
+  `matroidBranchWidth_exists`, `gvRateHalf_mem_Icc`).
 
 ## References
 
@@ -89,6 +89,24 @@ theorem hammingWeight_eq_card_filter {n : ℕ} {F : Type*} [Zero F] [DecidableEq
     (v : Fin n → F) :
     hammingWeight v = (Finset.univ.filter (fun i : Fin n => v i ≠ 0)).card := by
   rw [hammingWeight_eq_hammingNorm, hammingNorm]
+
+/-- The Hamming weight of a vector in `Fin n → F` is at most `n`. -/
+theorem hammingWeight_le_card {n : ℕ} {F : Type*} [Zero F] (v : Fin n → F) :
+    hammingWeight v ≤ n := by
+  classical
+  unfold hammingWeight
+  simpa using (Finset.card_filter_le (Finset.univ : Finset (Fin n)) (fun i => v i ≠ 0))
+
+/-- A standard basis vector `Pi.single j 1` has Hamming weight `1`. -/
+theorem hammingWeight_single {n : ℕ} {F : Type*} [Zero F] [One F] [NeZero (1 : F)] (j : Fin n) :
+    hammingWeight (Pi.single j (1 : F)) = 1 := by
+  classical
+  unfold hammingWeight
+  have h :
+      Finset.univ.filter (fun i : Fin n => (Pi.single j (1 : F) : Fin n → F) i ≠ 0) = {j} := by
+    ext i
+    simp [Pi.single_apply, NeZero.ne]
+  rw [h, Finset.card_singleton]
 
 /-- Number of nonzero entries `‖M‖₀` of a matrix `M : Matrix (Fin m) (Fin n) F`. -/
 @[expose] noncomputable def matrixNNZ {m n : ℕ} {F : Type*} [Zero F]
@@ -136,34 +154,73 @@ theorem matrixNNZ_eq_card_filter {m n : ℕ} {F : Type*} [Zero F] [DecidableEq F
   zero_mem' _ _ := rfl
   smul_mem' c _ ha i hi := by simp [ha i hi]
 
-/-- Primal girth `g(M_M) = min_{x ≠ 0} (wt(x) + wt(M x))` of the systematic matroid `M_M`. -/
+/-- Primal girth `g(M_M) = min_{x ≠ 0} (wt(x) + wt(M x))` of the systematic matroid `M_M`,
+valued in `ℕ∞` (`⊤` when `n = 0`, where no nonzero vector `x : Fin n → F` exists). -/
 @[expose] noncomputable def matroidGirth {m n : ℕ} {F : Type*} [Field F]
-    (M : Matrix (Fin m) (Fin n) F) : ℕ :=
-  sInf { k : ℕ | ∃ x : Fin n → F, x ≠ 0 ∧ hammingWeight x + hammingWeight (M.mulVec x) = k }
+    (M : Matrix (Fin m) (Fin n) F) : ℕ∞ :=
+  ⨅ x : { x : Fin n → F // x ≠ 0 },
+    ((hammingWeight x.val + hammingWeight (M.mulVec x.val) : ℕ) : ℕ∞)
 
-/-- Dual girth (cogirth) `g*(M_M) = g(M_{Mᵀ}) = min_{c ≠ 0} (wt(c) + wt(Mᵀ c))`. -/
+/-- Dual girth (cogirth) `g*(M_M) = g(M_{Mᵀ}) = min_{c ≠ 0} (wt(c) + wt(Mᵀ c))`, valued in `ℕ∞`
+(`⊤` when `m = 0`). -/
 @[expose] noncomputable def matroidCogirth {m n : ℕ} {F : Type*} [Field F]
-    (M : Matrix (Fin m) (Fin n) F) : ℕ :=
+    (M : Matrix (Fin m) (Fin n) F) : ℕ∞ :=
   matroidGirth M.transpose
+
+/-- `matroidGirth M = ⊤` iff `n = 0` (when no nonzero vector `x : Fin n → F` exists). -/
+@[simp] theorem matroidGirth_eq_top_iff {m n : ℕ} {F : Type*} [Field F]
+    (M : Matrix (Fin m) (Fin n) F) :
+    matroidGirth M = ⊤ ↔ n = 0 := by
+  rw [← not_iff_not, ← ne_eq, matroidGirth, ENat.iInf_subtype_natCast_ne_top_iff
+    (d := fun x => hammingWeight x + hammingWeight (M.mulVec x))]
+  constructor
+  · rintro ⟨x, hx⟩ rfl
+    exact hx (Subsingleton.elim x 0)
+  · intro hn
+    refine ⟨Pi.single ⟨0, Nat.pos_of_ne_zero hn⟩ 1, fun h => ?_⟩
+    have h0 := congr_fun h ⟨0, Nat.pos_of_ne_zero hn⟩
+    simp only [Pi.single_eq_same, Pi.zero_apply, one_ne_zero] at h0
 
 /-- Attainment of `matroidGirth` whenever `1 ≤ n`. -/
 theorem matroidGirth_mem_of_pos {m n : ℕ} {F : Type*} [Field F] (hn : 1 ≤ n)
     (M : Matrix (Fin m) (Fin n) F) :
-    ∃ x : Fin n → F, x ≠ 0 ∧ hammingWeight x + hammingWeight (M.mulVec x) = matroidGirth M := by
-  let e₀ : Fin n → F := fun j => if j = ⟨0, hn⟩ then 1 else 0
-  have he₀ : e₀ ≠ 0 := fun h => by
-    have := congr_fun h ⟨0, hn⟩
-    simp only [e₀, ↓reduceIte, Pi.zero_apply, one_ne_zero] at this
-  have hne : { k : ℕ | ∃ x : Fin n → F, x ≠ 0 ∧
-      hammingWeight x + hammingWeight (M.mulVec x) = k }.Nonempty :=
-    ⟨hammingWeight e₀ + hammingWeight (M.mulVec e₀), e₀, he₀, rfl⟩
-  exact Nat.sInf_mem hne
+    ∃ x : Fin n → F, x ≠ 0 ∧
+      ((hammingWeight x + hammingWeight (M.mulVec x) : ℕ) : ℕ∞) = matroidGirth M := by
+  have hfin : matroidGirth M ≠ ⊤ := mt (matroidGirth_eq_top_iff M).mp (by omega)
+  exact ENat.exists_eq_iInf_subtype_natCast
+    (d := fun x => hammingWeight x + hammingWeight (M.mulVec x))
+    ((ENat.iInf_subtype_natCast_ne_top_iff
+      (d := fun x => hammingWeight x + hammingWeight (M.mulVec x))).mp hfin)
 
 /-- Every nonzero vector upper-bounds `matroidGirth`. -/
 theorem matroidGirth_le {m n : ℕ} {F : Type*} [Field F]
     (M : Matrix (Fin m) (Fin n) F) {x : Fin n → F} (hx : x ≠ 0) :
-    matroidGirth M ≤ hammingWeight x + hammingWeight (M.mulVec x) :=
-  Nat.sInf_le ⟨x, hx, rfl⟩
+    matroidGirth M ≤ ((hammingWeight x + hammingWeight (M.mulVec x) : ℕ) : ℕ∞) :=
+  ENat.iInf_subtype_natCast_le
+    (d := fun x => hammingWeight x + hammingWeight (M.mulVec x)) hx
+
+/-- Lower bounds on `matroidGirth M` are lower bounds on `wt(x) + wt(M x)` for all `x ≠ 0`. -/
+theorem le_matroidGirth_iff {m n : ℕ} {F : Type*} [Field F]
+    {M : Matrix (Fin m) (Fin n) F} {k : ℕ∞} :
+    k ≤ matroidGirth M ↔
+      ∀ x : Fin n → F, x ≠ 0 →
+        k ≤ ((hammingWeight x + hammingWeight (M.mulVec x) : ℕ) : ℕ∞) :=
+  ENat.le_iInf_subtype_natCast_iff
+    (d := fun x => hammingWeight x + hammingWeight (M.mulVec x))
+
+/-- Whenever `1 ≤ n`, the primal girth of `M ∈ F^{m × n}` is at most `m + 1`. -/
+theorem matroidGirth_le_add_one {m n : ℕ} {F : Type*} [Field F]
+    (hn : 1 ≤ n) (M : Matrix (Fin m) (Fin n) F) :
+    matroidGirth M ≤ ((m + 1 : ℕ) : ℕ∞) := by
+  let j0 : Fin n := ⟨0, hn⟩
+  let x : Fin n → F := Pi.single j0 (1 : F)
+  have hx : x ≠ 0 := fun h => by
+    have h0 := congr_fun h j0
+    simp only [x, Pi.single_eq_same, Pi.zero_apply, one_ne_zero] at h0
+  have h1 := matroidGirth_le M hx
+  have h2 : hammingWeight x = 1 := hammingWeight_single j0
+  have h3 : hammingWeight (M.mulVec x) ≤ m := hammingWeight_le_card (M.mulVec x)
+  exact h1.trans (Nat.cast_le.mpr (by omega))
 
 /-- Column-matroid rank `r(A)` of a subset `A ⊆ Fin m ⊕ Fin n` in `H_M = [-I_m | M]`. -/
 @[expose] noncomputable def matroidColRank {m n : ℕ} {F : Type*} [Field F]

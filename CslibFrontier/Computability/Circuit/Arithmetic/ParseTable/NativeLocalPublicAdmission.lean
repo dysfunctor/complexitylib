@@ -201,7 +201,7 @@ theorem length_iterationLayoutStages (T : BlockTables K D) (r shapes : ℕ) :
 def StageRows (stages : List (ℕ × ℕ)) (W : ℕ) (expected : List Bool) (mem : ℕ → ℕ) : Prop :=
   ∃ widths : (m : Fin stages.length) → Fin stages[m.val].2 → Supply → ℕ,
     (∀ (m : Fin stages.length) (i : Fin stages[m.val].2) (j : Fin 8),
-      mem (stages[m.val].1 + 8 * i.val + j.val) = widths m i (NativeAdmission.supplyOrder j)) ∧
+      mem (stages[m.val].1 + 8 * i.val + j.val) = widths m i (supplyOrder j)) ∧
     (∀ m i e, widths m i e ≤ W) ∧
     List.ofFn (fun m : Fin stages.length => cheaperLayout (widths m)) = expected
 
@@ -218,7 +218,7 @@ private theorem stageRows_nil (W : ℕ) (mem : ℕ → ℕ) : StageRows [] W [] 
 private theorem stageRows_cons {wb motifs W : ℕ} {rest : List (ℕ × ℕ)} {b : Bool} {bs : List Bool}
     {mem : ℕ → ℕ} (w0 : Fin motifs → Supply → ℕ)
     (hMem0 : ∀ (i : Fin motifs) (j : Fin 8),
-      mem (wb + 8 * i.val + j.val) = w0 i (NativeAdmission.supplyOrder j))
+      mem (wb + 8 * i.val + j.val) = w0 i (supplyOrder j))
     (hBnd0 : ∀ i e, w0 i e ≤ W) (hLay0 : cheaperLayout w0 = b)
     (hRest : StageRows rest W bs mem) :
     StageRows ((wb, motifs) :: rest) W (b :: bs) mem := by
@@ -276,7 +276,7 @@ private theorem retained_stageRows [Field K] (S : ShrinkGrid K) (port suffix : �
         (col : Fin 8),
         mem ((arena n j (laneBits port suffix js) (2 ^ js.headD port) c.base).desc +
           (arena n j (laneBits port suffix js) (2 ^ js.headD port) c.base).motifs * 4 +
-          8 * i.val + col.val) = w0 i (NativeAdmission.supplyOrder col) := fun i col => by
+          8 * i.val + col.val) = w0 i (supplyOrder col) := fun i col => by
       simpa only [Nat.mul_comm 8 i.val] using hRows.supply i col
     have hLay0 : cheaperLayout w0 = step.layout :=
       (cheaperLayout_comp_equiv step.motifAt term.width).trans hLay.symm

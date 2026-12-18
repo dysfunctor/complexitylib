@@ -12,7 +12,6 @@ public import CslibFrontier.GameTheory.MixedStrategy
 public import CslibFrontier.GameTheory.Strategic.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
 
 /-!
 # Finite extensive games of perfect information and Zermelo's theorem

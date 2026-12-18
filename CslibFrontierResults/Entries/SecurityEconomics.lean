@@ -54,6 +54,10 @@ register_result "varian-system-reliability-equilibria-and-welfare" where
     [Nontrivial ι] (|ι| ≥ 2) for the [0, inf_i xBar i] continuum, since |ι| = 1 admits only \
     xBar i₀; Fact 5 is proved on equilibrium system reliability prob (totalEffort _) and \
     prob (weakestLink _) across sub-populations S ⊆ T via SystemReliabilitySpec.restrict. \
+    SystemReliabilitySpec places no condition on prob: the pure-Nash results for Facts 1, 2, 3, \
+    5, 7, and 8 assume prob strictly concave on [0, ∞) and positive valuations, Fact 5 also \
+    prob nondecreasing, and exists_eq_single_of_isPureNash_bestShotGame prob strictly \
+    concave and positive unit costs. \
     Original robust ((∑ i, c_i) / c_min) / |ι| Price-of-Anarchy bounds are kept separate from \
     this entry. Sequential two-player moves (§8, Facts 10–12, pp. 11–13), adversaries (§9, \
     pp. 13–14), combined sum-of-efforts and weakest-link technologies (§10, pp. 14–15), and \

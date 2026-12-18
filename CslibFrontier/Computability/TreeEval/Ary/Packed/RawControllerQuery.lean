@@ -39,7 +39,7 @@ public section
 
 namespace Cslib.TreeEval.Ary.Packed.RawController.Query
 
-open Turing MultiTapeTM ComputableInSpace
+open Turing MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Reader and packing context, with one runtime raw configuration. -/
 structure Context (γ : Type) where
@@ -189,20 +189,20 @@ theorem runFrom_requested (initial : Context γ) (N : QueryMachine τ)
 
 private theorem request_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (start : RequestArgs γ → τ)
-    (hstart : ComputableInSpace start (encRequestArgs encG) encT
+    (hstart : ComputableInSpaceWithOutput start (encRequestArgs encG) encT
       (fun q => (encRequestArgs encG q).length)) :
-    ComputableInSpace (request start) (encContext encG) (encSilentOption encT)
+    ComputableInSpaceWithOutput (request start) (encContext encG) (encSilentOption encT)
       (fun q => (encContext encG q).length) := by
-  have := budget_comp_linear need_inSpace (by space : ComputableInSpace
+  have := budget_comp_linear need_inSpace (by space : ComputableInSpaceWithOutput
     (fun q : Context γ => (q.params, q.state)) (encContext encG) encFullState
     fun q => (encContext encG q).length)
   space [request, Option.map]
 
 private theorem advance_inSpace (encG : γ ↪ List Bool) :
-    ComputableInSpace (fun a : Context γ × Reply => advance a.1 a.2)
+    ComputableInSpaceWithOutput (fun a : Context γ × Reply => advance a.1 a.2)
       (encProd (encContext encG) encReply) (encContext encG)
       (fun a => (encProd (encContext encG) encReply a).length) := by
-  have := budget_comp_linear stepState_inSpace (by space : ComputableInSpace
+  have := budget_comp_linear stepState_inSpace (by space : ComputableInSpaceWithOutput
     (fun a : Context γ × Reply => ((a.1.params, a.1.state), a.2))
     (encProd (encContext encG) encReply) encStepArgs
     fun a => (encProd (encContext encG) encReply a).length)
@@ -210,24 +210,25 @@ private theorem advance_inSpace (encG : γ ↪ List Bool) :
 
 private theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (answer : τ → Reply)
-    (hanswer : ComputableInSpace answer encT encReply (fun t => (encT t).length)) :
-    ComputableInSpace (fun a : Context γ × τ => resume answer a.1 a.2)
+    (hanswer : ComputableInSpaceWithOutput answer encT encReply (fun t => (encT t).length)) :
+    ComputableInSpaceWithOutput (fun a : Context γ × τ => resume answer a.1 a.2)
       (encProd (encContext encG) encT) (encContext encG)
       (fun a => (encProd (encContext encG) encT a).length) := by
   have := advance_inSpace encG
   space [resume]
 
 private theorem caller_next_inSpace (encG : γ ↪ List Bool) (initial : Context γ) :
-    ComputableInSpace (caller initial).next (encProd (encContext encG) (encSilentOption encBool))
+    ComputableInSpaceWithOutput (caller initial).next
+      (encProd (encContext encG) (encSilentOption encBool))
       (encContext encG)
       (fun a => (encProd (encContext encG) (encSilentOption encBool) a).length) := by
   have := advance_inSpace encG
   space [caller]
 
 private theorem caller_halted_inSpace (encG : γ ↪ List Bool) (initial : Context γ) :
-    ComputableInSpace (caller initial).halted (encContext encG) encBool
+    ComputableInSpaceWithOutput (caller initial).halted (encContext encG) encBool
       (fun q => (encContext encG q).length) :=
-  (budget_comp_linear halted_inSpace (by space : ComputableInSpace
+  (budget_comp_linear halted_inSpace (by space : ComputableInSpaceWithOutput
     (fun q : Context γ => (q.params, q.state)) (encContext encG) encFullState
     fun q => (encContext encG q).length)).of_enc_eq fun _ => rfl
 
@@ -235,10 +236,11 @@ private theorem caller_halted_inSpace (encG : γ ↪ List Bool) (initial : Conte
 theorem machine_query_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (initial : Context γ) (N : QueryMachine τ)
     (start : RequestArgs γ → τ) (answer : τ → Reply)
-    (hquery : ComputableInSpace N.query encT encNat (fun t => (encT t).length))
-    (hstart : ComputableInSpace start (encRequestArgs encG) encT
+    (hquery : ComputableInSpaceWithOutput N.query encT encNat (fun t => (encT t).length))
+    (hstart : ComputableInSpaceWithOutput start (encRequestArgs encG) encT
       (fun q => (encRequestArgs encG q).length)) :
-    ComputableInSpace (machine initial N start answer).query (encMachineState encG encT) encNat
+    ComputableInSpaceWithOutput (machine initial N start answer).query
+      (encMachineState encG encT) encNat
       (fun q => (encMachineState encG encT q).length) :=
   QueryMachine.withCalls_query_inSpace _ _ _ _ _ _
     (budget_const 0) hquery (request_inSpace encG encT start hstart)
@@ -247,13 +249,13 @@ theorem machine_query_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool
 theorem machine_next_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (initial : Context γ) (N : QueryMachine τ)
     (start : RequestArgs γ → τ) (answer : τ → Reply)
-    (hnext : ComputableInSpace N.next (encProd encT (encSilentOption encBool)) encT
+    (hnext : ComputableInSpaceWithOutput N.next (encProd encT (encSilentOption encBool)) encT
       (fun q => (encProd encT (encSilentOption encBool) q).length))
-    (hhalt : ComputableInSpace N.halted encT encBool (fun t => (encT t).length))
-    (hstart : ComputableInSpace start (encRequestArgs encG) encT
+    (hhalt : ComputableInSpaceWithOutput N.halted encT encBool (fun t => (encT t).length))
+    (hstart : ComputableInSpaceWithOutput start (encRequestArgs encG) encT
       (fun q => (encRequestArgs encG q).length))
-    (hanswer : ComputableInSpace answer encT encReply (fun t => (encT t).length)) :
-    ComputableInSpace (machine initial N start answer).next
+    (hanswer : ComputableInSpaceWithOutput answer encT encReply (fun t => (encT t).length)) :
+    ComputableInSpaceWithOutput (machine initial N start answer).next
       (encProd (encMachineState encG encT) (encSilentOption encBool)) (encMachineState encG encT)
       (fun q => (encProd (encMachineState encG encT) (encSilentOption encBool) q).length) :=
   QueryMachine.withCalls_next_inSpace _ _ _ _ _ _ (caller_next_inSpace encG initial)
@@ -263,9 +265,9 @@ theorem machine_next_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
 theorem machine_emit_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (initial : Context γ) (N : QueryMachine τ)
     (start : RequestArgs γ → τ) (answer : τ → Reply)
-    (hstart : ComputableInSpace start (encRequestArgs encG) encT
+    (hstart : ComputableInSpaceWithOutput start (encRequestArgs encG) encT
       (fun q => (encRequestArgs encG q).length)) :
-    ComputableInSpace (machine initial N start answer).emit
+    ComputableInSpaceWithOutput (machine initial N start answer).emit
       (encProd (encMachineState encG encT) (encSilentOption encBool)) encBits
       (fun q => (encProd (encMachineState encG encT) (encSilentOption encBool) q).length) :=
   QueryMachine.withCalls_emit_inSpace _ _ _ _ _ _ (budget_const [])
@@ -275,7 +277,8 @@ theorem machine_emit_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
 theorem machine_halted_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (initial : Context γ) (N : QueryMachine τ)
     (start : RequestArgs γ → τ) (answer : τ → Reply) :
-    ComputableInSpace (machine initial N start answer).halted (encMachineState encG encT) encBool
+    ComputableInSpaceWithOutput (machine initial N start answer).halted
+      (encMachineState encG encT) encBool
       (fun q => (encMachineState encG encT q).length) :=
   QueryMachine.withCalls_halted_inSpace _ _ _ _ _ _ (caller_halted_inSpace encG initial)
 
@@ -283,7 +286,8 @@ theorem machine_halted_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Boo
 theorem machine_finish_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (initial : Context γ) (N : QueryMachine τ)
     (start : RequestArgs γ → τ) (answer : τ → Reply) :
-    ComputableInSpace (machine initial N start answer).finish (encMachineState encG encT) encBits
+    ComputableInSpaceWithOutput (machine initial N start answer).finish
+      (encMachineState encG encT) encBits
       (fun q => (encMachineState encG encT q).length) :=
   QueryMachine.withCalls_finish_inSpace _ _ _ _ _ _ (budget_const [])
 

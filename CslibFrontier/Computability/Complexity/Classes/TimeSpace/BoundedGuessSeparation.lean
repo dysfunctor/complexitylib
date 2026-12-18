@@ -30,7 +30,7 @@ import Mathlib.Data.Set.Finite.List
 
 Combining Williams's square-root-space simulation of deterministic time
 (`Turing.MultiTapePTM.BlockComputation.Driver.computableInSpace_decision`, [Williams2025]) with
-space-reusing block enumeration (`Turing.MultiTapeTM.ComputableInSpace.anyWith` and
+space-reusing block enumeration (`Turing.MultiTapeTM.ComputableInSpaceWithOutput.anyWith` and
 `.majorityWith`) collapses both bounded-guess alternating time
 (`Cslib.Complexity.SigmaKTIMEGUESS`) and bounded-randomness probabilistic time
 (`Cslib.Complexity.BPTIMERAND`) into deterministic space, and separates both strictly from
@@ -172,19 +172,21 @@ private theorem log2_le_sqrt_max_mul_log2_succ (n t : ℕ) :
 /-- A space-constructible `g` evaluated at `|enc a|` runs in space `g |enc a|`. -/
 private theorem computableInSpace_of_spaceConstructible {α : Type} (enc : α ↪ List Bool)
     {g : ℕ → ℕ} (hg : SpaceConstructible g) :
-    ComputableInSpace (fun a : α => g (enc a).length) enc encNat fun a => g (enc a).length :=
+    ComputableInSpaceWithOutput (fun a : α => g (enc a).length) enc encNat fun a =>
+      g (enc a).length :=
   let ⟨_, hO⟩ := hg.computableInO
-  (ComputableInSpace.of_inO hO).of_encIn_eq enc fun _ => rfl
+  (ComputableInSpaceWithOutput.of_inO hO).of_encIn_eq enc fun _ => rfl
 
 /-- Form a fixed-width little-endian bit word in raw `encBits` encoding within a budget covering
 its width. -/
 @[local fun_prop]
 private theorem budget_lowBits_bits {α : Type} {enc : α ↪ List Bool} {width value budget : α → ℕ}
-    (hw : ComputableInSpace width enc encNat budget)
-    (hv : ComputableInSpace value enc encNat budget) (hWidth : width ≼ budget) :
-    ComputableInSpace (fun x => Cslib.BitString.lowBits (width x) (value x)) enc encBits budget :=
-  ComputableInSpace.budget_comp_linear ComputableInSpace.listToBits
-    (ComputableInSpace.budget_lowBits hw hv hWidth)
+    (hw : ComputableInSpaceWithOutput width enc encNat budget)
+    (hv : ComputableInSpaceWithOutput value enc encNat budget) (hWidth : width ≼ budget) :
+    ComputableInSpaceWithOutput
+      (fun x => Cslib.BitString.lowBits (width x) (value x)) enc encBits budget :=
+  ComputableInSpaceWithOutput.budget_comp_linear ComputableInSpaceWithOutput.listToBits
+    (ComputableInSpaceWithOutput.budget_lowBits hw hv hWidth)
 
 /-- Williams's square-root-space simulation for a verifier `V` clocked by the instance length
 `|enc p.1|` rather than the pair length `|encProd enc encBits p|`. -/
@@ -194,7 +196,7 @@ private theorem verifier_inSpace {α : Type} (enc : α ↪ List Bool) {t : ℕ �
       DecidableInTimeAndSpace {p : α × List Bool | V p = true} (encProd enc encBits)
         (fun p => c₁ * t (enc p.1).length + c₂)
         (fun p => s (encProd enc encBits p).length)) :
-    ComputableInSpace V (encProd enc encBits) encBool fun p =>
+    ComputableInSpaceWithOutput V (encProd enc encBits) encBool fun p =>
       let x := max (encProd enc encBits p).length (t (enc p.1).length)
       Nat.sqrt (x * (Nat.log2 x + 1)) := by
   classical
@@ -290,27 +292,28 @@ private theorem guardedVerifier_inSpace {α : Type} (enc : α ↪ List Bool) (k 
       DecidableInTimeAndSpace {p : α × List Bool | V p = true} (encProd enc encBits)
         (fun p => c₁ * t (enc p.1).length + c₂)
         (fun p => s (encProd enc encBits p).length)) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : List Bool × α =>
         if p.1.length = k * g (enc p.2).length then V (p.2, p.1) else false)
       (encProd encBits enc) encBool
       fun p => (encBits p.1).length + collapseBudget t g (enc p.2).length := by
   let B (p : List Bool × α) : ℕ := (encBits p.1).length + collapseBudget t g (enc p.2).length
-  have hctx : ComputableInSpace.CoversContext encBits enc B :=
+  have hctx : ComputableInSpaceWithOutput.CoversContext encBits enc B :=
     .of_le fun _ => by dsimp only [B, collapseBudget]; omega
   have hV_flip := (verifier_inSpace enc hV).comp_logSpace
     (encIn := encProd encBits enc) (f := fun p : List Bool × α => (p.2, p.1)) (by logspace)
-  have _ : ComputableInSpace (fun p : List Bool × α => p.1.length)
+  have _ : ComputableInSpaceWithOutput (fun p : List Bool × α => p.1.length)
       (encProd encBits enc) encNat B :=
-    ComputableInSpace.budget_comp_linear
-      ((ComputableInSpace.inputLength encBits).mono_le fun w => Nat.log2_le_self _)
-      (ComputableInSpace.budget_registers hctx)
-  have _ := ComputableInSpace.budget_ofInput (computableInSpace_of_spaceConstructible enc hg) hctx
+    ComputableInSpaceWithOutput.budget_comp_linear
+      ((ComputableInSpaceWithOutput.inputLength encBits).mono_le fun w => Nat.log2_le_self _)
+      (ComputableInSpaceWithOutput.budget_registers hctx)
+  have _ :=
+    ComputableInSpaceWithOutput.budget_ofInput (computableInSpace_of_spaceConstructible enc hg) hctx
     (.of_le fun _ => by dsimp only [B, collapseBudget]; omega)
-  have hcond : ComputableInSpace
+  have hcond : ComputableInSpaceWithOutput
       (fun p : List Bool × α => decide (p.1.length = k * g (enc p.2).length))
       (encProd encBits enc) encBool B := by space
-  refine ((hcond.ite hV_flip (ComputableInSpace.constZero false)).of_enc_eq fun p => by
+  refine ((hcond.ite hV_flip (ComputableInSpaceWithOutput.constZero false)).of_enc_eq fun p => by
     by_cases h : p.1.length = k * g (enc p.2).length <;> simp [h]).weaken
     ⟨2 * k + 12, fun p => ?_⟩
   have hlogp := log2_length_encProd_le encBits enc p
@@ -382,10 +385,10 @@ private theorem evalAlt_inSpace {α : Type} (enc : α ↪ List Bool) {g : ℕ �
     (hg : SpaceConstructible g) {S : α → ℕ}
     (hS : ∀ a, g (enc a).length + Nat.log2 (enc a).length ≤ S a)
     {F : List Bool × α → Bool}
-    (hF : ComputableInSpace F (encProd encBits enc) encBool
+    (hF : ComputableInSpaceWithOutput F (encProd encBits enc) encBool
       fun p => (encBits p.1).length + S p.2) :
     ∀ (j : ℕ) (pol : Bool),
-      ComputableInSpace
+      ComputableInSpaceWithOutput
         (fun p : List Bool × α =>
           evalAlt pol j (fun w => F (w, p.2)) (g (enc p.2).length) p.1)
         (encProd encBits enc) encBool
@@ -398,21 +401,24 @@ private theorem evalAlt_inSpace {α : Type} (enc : α ↪ List Bool) {g : ℕ �
     have hlogCtx (p : List Bool × α) : Nat.log2 (encCtx p).length ≤ 3 * (SCtx p + 1) := by
       have := log2_length_encProd_le encBits enc p; have := hS p.2
       dsimp only [encCtx, SCtx]; omega
-    have hctx : ComputableInSpace.CoversContext encBits enc SCtx :=
+    have hctx : ComputableInSpaceWithOutput.CoversContext encBits enc SCtx :=
       .of_le fun p => by have := hS p.2; dsimp only [SCtx]; omega
-    have hctxQ : ComputableInSpace.CoversContext encNat encCtx SQ :=
+    have hctxQ : ComputableInSpaceWithOutput.CoversContext encNat encCtx SQ :=
       ⟨3, fun q => by have := hlogCtx q.2; dsimp only [SQ]; omega⟩
     have hg_le : (fun p : List Bool × α => g (enc p.2).length) ≼ SCtx :=
       .of_le fun p => by have := hS p.2; dsimp only [SCtx]; omega
-    have hg_ctx := ComputableInSpace.budget_ofInput
+    have hg_ctx := ComputableInSpaceWithOutput.budget_ofInput
       (computableInSpace_of_spaceConstructible enc hg) hctx hg_le
-    have hm := ComputableInSpace.budget_twoPow hg_ctx hg_le
-    have _ := ComputableInSpace.budget_ofInput (ComputableInSpace.budget_registers hctx) hctxQ
+    have hm := ComputableInSpaceWithOutput.budget_twoPow hg_ctx hg_le
+    have _ :=
+      ComputableInSpaceWithOutput.budget_ofInput
+      (ComputableInSpaceWithOutput.budget_registers hctx) hctxQ
       (.of_le fun _ => Nat.le_add_left _ _)
-    have _ := ComputableInSpace.budget_ofInput hg_ctx hctxQ (.of_le fun _ => Nat.le_add_left _ _)
+    have _ :=
+      ComputableInSpaceWithOutput.budget_ofInput hg_ctx hctxQ (.of_le fun _ => Nat.le_add_left _ _)
     have _ : (fun q : ℕ × (List Bool × α) => g (enc q.2.2).length) ≼ SQ :=
       .of_le fun q => by have := hS q.2.2; dsimp only [SQ, SCtx]; omega
-    have hconcat : ComputableInSpace
+    have hconcat : ComputableInSpaceWithOutput
         (fun q : ℕ × (List Bool × α) =>
           q.2.1 ++ Cslib.BitString.lowBits (g (enc q.2.2).length) q.1)
         (encProd encNat encCtx) encBits SQ := by space
@@ -420,13 +426,14 @@ private theorem evalAlt_inSpace {α : Type} (enc : α ↪ List Bool) {g : ℕ �
       (f := fun r : List Bool × (List Bool × α) => (r.1, r.2.2))
       (S := fun p => 3 * (SCtx p + 1)) (by logspace)
       (.of_le fun _ => by dsimp only [SCtx]; omega) hlogCtx
-    have hbody := ComputableInSpace.budget_let (S := fun p => 3 * (SCtx p + 1)) hconcat hinner hctxQ
+    have hbody :=
+      ComputableInSpaceWithOutput.budget_let (S := fun p => 3 * (SCtx p + 1)) hconcat hinner hctxQ
       ⟨3, fun _ => by dsimp only [SQ]; omega⟩
     have hwk : (fun p : List Bool × α => SCtx p + Nat.log2 (encCtx p).length) ≼ SCtx :=
       ⟨4, fun p => by have := hlogCtx p; dsimp only; omega⟩
     cases pol
-    · exact ((ComputableInSpace.budget_boolNot
-        (hm.anyWith (ComputableInSpace.budget_boolNot hbody))).of_enc_eq
+    · exact ((ComputableInSpaceWithOutput.budget_boolNot
+        (hm.anyWith (ComputableInSpaceWithOutput.budget_boolNot hbody))).of_enc_eq
         fun p => by simp [evalAlt]).weaken hwk
     · exact ((hm.anyWith hbody).of_enc_eq fun p => by simp [evalAlt]).weaken hwk
 
@@ -445,7 +452,7 @@ theorem SigmaKTIMEGUESS_subset_DSPACE {α : Type} (enc : α ↪ List Bool) (k : 
     if p.1.length = k * g (enc p.2).length then V (p.2, p.1) else false
   have heval := evalAlt_inSpace enc hg (S := S) (fun _ => by dsimp only [S, collapseBudget]; omega)
     (guardedVerifier_inSpace enc k hg hV) k true
-  have hdec : ComputableInSpace
+  have hdec : ComputableInSpaceWithOutput
       (fun a : α => evalAlt true k (fun w => F (w, a)) (g (enc a).length) []) enc encBool S :=
     (heval.comp_logSpace (f := fun a : α => ([], a)) (by logspace)).weaken
       ⟨2, fun _ => by dsimp only [S, collapseBudget]; enc_len⟩
@@ -469,26 +476,26 @@ private theorem majorityAcceptCount_inSpace {α : Type} (enc : α ↪ List Bool)
       DecidableInTimeAndSpace {p : α × List Bool | V p = true} (encProd enc encBits)
         (fun p => c₁ * t (enc p.1).length + c₂)
         (fun p => s (encProd enc encBits p).length)) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun a : α => decide (2 ^ r (enc a).length < 2 * acceptCount V a (r (enc a).length)))
       enc encBool (fun a => collapseBudget t r (enc a).length) := by
   let S (a : α) : ℕ := collapseBudget t r (enc a).length
   let SQ (q : ℕ × α) : ℕ := (encNat q.1).length + S q.2
   have hS (a : α) : r (enc a).length + Nat.log2 (enc a).length ≤ S a := by
     dsimp only [S, collapseBudget]; omega
-  have hctx : ComputableInSpace.CoversContext encNat enc SQ :=
+  have hctx : ComputableInSpaceWithOutput.CoversContext encNat enc SQ :=
     .of_le fun q => by have := hS q.2; dsimp only [SQ]; omega
   have hr_le : (fun a : α => r (enc a).length) ≼ S := .of_le fun a => by have := hS a; omega
-  have hm := ComputableInSpace.budget_twoPow
+  have hm := ComputableInSpaceWithOutput.budget_twoPow
     ((computableInSpace_of_spaceConstructible enc hr).weaken hr_le) hr_le
   have hrQ : (fun q : ℕ × α => r (enc q.2).length) ≼ SQ :=
     .of_le fun q => by have := hS q.2; dsimp only [SQ]; omega
-  have _ := ComputableInSpace.budget_ofInput
+  have _ := ComputableInSpaceWithOutput.budget_ofInput
     (computableInSpace_of_spaceConstructible enc hr) hctx hrQ
-  have hlow : ComputableInSpace
+  have hlow : ComputableInSpaceWithOutput
       (fun q : ℕ × α => Cslib.BitString.lowBits (r (enc q.2).length) q.1)
       (encProd encNat enc) encBits SQ := by space
-  have hp := ComputableInSpace.budget_let hlow (guardedVerifier_inSpace enc 1 hr hV) hctx
+  have hp := ComputableInSpaceWithOutput.budget_let hlow (guardedVerifier_inSpace enc 1 hr hV) hctx
     (.of_le fun _ => Nat.le_add_left _ _)
   refine ((hm.majorityWith hp).weaken
     ⟨2, fun a => by have := hS a; dsimp only [S] at this ⊢; omega⟩).of_enc_eq fun a => ?_
@@ -566,25 +573,28 @@ private theorem mem_DSPACE_id_of_eq_of_length_ge {A B : Set (List Bool)} {N₀ :
       fun x hx => Set.mem_iUnion.mpr ⟨⟨x.length, hx.1⟩, rfl⟩
   let L : List (List Bool) := hfin.toFinset.toList
   have hL_inSpace : ∀ M : List (List Bool),
-      ComputableInSpace (fun x : List Bool => decide (x ∈ M)) encBits encBool
+      ComputableInSpaceWithOutput (fun x : List Bool => decide (x ∈ M)) encBits encBool
         (fun x => x.length) := by
     intro M
     have _ : (fun x : List Bool => (encBits x).length) ≼ fun x => x.length := .of_le fun _ => le_rfl
     induction M with
     | nil =>
-      change ComputableInSpace (fun _ : List Bool => false) encBits encBool (fun x => x.length)
+      change ComputableInSpaceWithOutput (fun _ : List Bool => false) encBits encBool
+        (fun x => x.length)
       space
     | cons w ws ih =>
-      have : ComputableInSpace (fun x : List Bool => decide (x = w) || decide (x ∈ ws))
+      have : ComputableInSpaceWithOutput (fun x : List Bool => decide (x = w) || decide (x ∈ ws))
           encBits encBool (fun x => x.length) := by space
       exact this.of_enc_eq fun x => by simp only [List.mem_cons, Bool.decide_or]
-  have _ : ComputableInSpace (fun x : List Bool => x.length) encBits encNat (fun x => x.length) :=
-    (ComputableInSpace.inputLength encBits).mono_le fun x => Nat.log2_le_self x.length
+  have _ :
+    ComputableInSpaceWithOutput (fun x : List Bool => x.length) encBits encNat
+    (fun x => x.length) :=
+    (ComputableInSpaceWithOutput.inputLength encBits).mono_le fun x => Nat.log2_le_self x.length
   have _ := hL_inSpace L
-  have _ : ComputableInSpace (indicator B) encBits encBool (fun x => x.length) :=
+  have _ : ComputableInSpaceWithOutput (indicator B) encBits encBool (fun x => x.length) :=
     let ⟨_, hO⟩ := computableInO_indicator_of_mem_DSPACE hB
-    ComputableInSpace.of_inO hO
-  have hdecA : ComputableInSpace
+    ComputableInSpaceWithOutput.of_inO hO
+  have hdecA : ComputableInSpaceWithOutput
       (fun x : List Bool => if x.length < N₀ then decide (x ∈ L) else indicator B x)
       encBits encBool (fun x => x.length) := by space
   have hset : A = {x | (if x.length < N₀ then decide (x ∈ L) else indicator B x) = true} := by

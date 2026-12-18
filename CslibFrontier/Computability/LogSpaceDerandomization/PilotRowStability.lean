@@ -31,23 +31,27 @@ of correction stability; they do not construct approximate recursive child calls
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.PilotRowRecipe.sourceDetector`:
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowRecipe.sourceDetector`:
   retains integrated source dependencies.
 
 ## Main results
 
-* `Matrix.HierarchyParams.PilotRowRecipe.score_row_moment`: explicit width/rate payment.
-* `Matrix.HierarchyParams.PilotRowRecipe.sourceDetector_moment`:
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowRecipe.score_row_moment`: explicit
+  width/rate payment.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowRecipe.sourceDetector_moment`:
   conditional Jensen and finite maxima.
-* `Matrix.HierarchyParams.PilotRowRecipe.maximum_row_moment`: both actual child payments.
-* `Matrix.FourthRootHierarchyParams.pilot_score_stability_constants`: fixed-HP constants.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowRecipe.maximum_row_moment`: both actual
+  child payments.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.pilot_score_stability_constants`:
+  fixed-HP constants.
 -/
 public section
 noncomputable section
 open Finset Cslib
 open scoped BigOperators
 
-namespace Matrix.HierarchyParams.PilotRowRecipe
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowRecipe
+open Matrix
 variable {q cπ Cπ Cpair Cvar : ℝ} (P : HierarchyParams q cπ Cπ Cpair Cvar)
   {V ι κ : Type*} [Fintype V] [Fintype ι] [Fintype κ]
   (X : ι → V → Prop) (Y : κ → V → Prop)
@@ -207,9 +211,10 @@ theorem detector_row_moment {Ω : Type*} [Fintype Ω]
   exact expect_le_expect fun σ _ => sum_le_sum fun _a _ => sum_le_sum fun y _ =>
     detector_moment P (rankSource σ) (rankTerminal σ) (A σ) (B σ) y
 
-end Matrix.HierarchyParams.PilotRowRecipe
+end Cslib.LogSpaceDerandomization.HierarchyParams.PilotRowRecipe
 
-namespace Matrix.FourthRootHierarchyParams
+namespace Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+open Matrix
 /-- Score constants are selected at fixed hierarchy parameters, before rates, widths,
 rank masks or signed raw children. The original ϕ and ρ are retained. -/
 theorem pilot_score_stability_constants (HP : FourthRootHierarchyParams 16 1 16 32 8) :
@@ -221,4 +226,4 @@ theorem pilot_score_stability_constants (HP : FourthRootHierarchyParams 16 1 16 
   refine ⟨4 * Lϕ, 4 * Lρ, by positivity, by positivity, ?_, ?_⟩
   · exact abs_sub_le_four_mul_root_lipschitz (fun z => ⟨HP.ϕ_nonneg z, HP.ϕ_le_one z⟩) hϕ
   · exact abs_sub_le_four_mul_root_lipschitz (fun z => ⟨HP.ρ_nonneg z, HP.ρ_le_one z⟩) hρ
-end Matrix.FourthRootHierarchyParams
+end Cslib.LogSpaceDerandomization.FourthRootHierarchyParams

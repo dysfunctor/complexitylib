@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Context
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Child
-import Mathlib.Tactic.FinCases
 
 /-!
 # Attaching a fresh leaf inside a linked context

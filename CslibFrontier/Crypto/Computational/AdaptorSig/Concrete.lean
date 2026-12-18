@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.SchnorrSignature.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
@@ -167,36 +168,6 @@ private theorem uniform_bitString_verify_le (d : F.Desc) (m : ℕ) (α : ZMod (F
     rw [hzero]
     exact zero_le
 
-private theorem runWith_zeroQuery_state_eq_aux {ι : Type} {spec : ι → Type}
-    {State : Type} (handler : (q : ι) → StateT State PMF (spec q))
-    {α : Type} {prog : ProbOracleComp spec α} {n : ℕ} (h : prog.IsQueryBounded n)
-    (s : State) {res : α × State}
-    (hres : res ∈ (ProbOracleComp.runWith handler prog s).support) (hn : n = 0) :
-    res.2 = s := by
-  induction h generalizing s res with
-  | pure a n =>
-    rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hres
-    exact (Prod.mk.inj hres).2
-  | liftBind q cont m hcost ih =>
-    rcases q with k | j
-    · rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hres
-      obtain ⟨a, ha_inl, ha⟩ := hres
-      simp only [ProbOracleComp.runWith, OracleComp.runWith_query, OracleComp.sumHandler,
-        PMF.mem_support_map_iff] at ha_inl
-      obtain ⟨_, -, hbEq⟩ := ha_inl
-      have hs : a.2 = s := (Prod.mk.inj hbEq).2.symm
-      rw [hs] at ha
-      exact ih a.1 s ha (by simpa using hn)
-    · simp at hn
-
-private theorem runWith_zeroQuery_state_eq {ι : Type} {spec : ι → Type}
-    {State : Type} (handler : (q : ι) → StateT State PMF (spec q))
-    {α : Type} {prog : ProbOracleComp spec α} (hzero : prog.IsQueryBounded 0)
-    (s : State) {res : α × State}
-    (hres : res ∈ (ProbOracleComp.runWith handler prog s).support) :
-    res.2 = s :=
-  runWith_zeroQuery_state_eq_aux handler hzero s hres rfl
-
 private theorem succProbability_eq_one_of_support {g : Game}
     (hsupp : ∀ b ∈ g.support, b = true) : Game.succProbability g = 1 := by
   have hf0 : g false = 0 :=
@@ -315,7 +286,8 @@ theorem succProbability_knownWitnessPreSigEufCmaGame_zeroQuery_le
         let (msg, stmt, wit, preSig) ← forger (d, F.encode d (α • F.generator d))
         return (msg, encAdaptorTriple (stmt, wit, preSig))).IsQueryBounded 0 :=
       ((hzero _).bind fun _ => .pure _ 0).mono (by simp)
-    have hst : (pairs, cache) = ([], []) := runWith_zeroQuery_state_eq _ hprog ([], []) hres
+    have hst : (pairs, cache) = ([], []) :=
+      ProbOracleComp.snd_eq_of_mem_support_runWith_zero _ hprog ([], []) hres
     rcases Prod.mk.inj hst with ⟨rfl, rfl⟩
     dsimp only
     set dec := (Decoder.bits.pair (Decoder.bits.pair Decoder.bits)).decode out.2
@@ -563,7 +535,8 @@ theorem succProbability_witnessFreeAdaptGame_zeroQuery_le
     refine F.succProbability_bind_uniformZMod_le_inv_add _ fun α hα => ?_
     refine Probability.PMF.bind_apply_le_on_support _ fun tStar _ => ?_
     refine Probability.PMF.bind_apply_le_on_support _ fun ⟨⟨msg, ps, sig⟩, cache⟩ hres => ?_
-    have hcache : cache = [] := runWith_zeroQuery_state_eq _ (hzero _ _) [] hres
+    have hcache : cache = [] :=
+      ProbOracleComp.snd_eq_of_mem_support_runWith_zero _ (hzero _ _) [] hres
     rw [hcache]
     dsimp only
     exact F.roWordReply_schnorrPreVerify_bind_le d m α hα hm

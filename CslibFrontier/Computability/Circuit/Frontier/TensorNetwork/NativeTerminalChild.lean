@@ -34,7 +34,7 @@ theorem exists_builder : ∃ (k₁ k₂ C : ℕ) (program : Code .exact (Registe
       {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
       (step : ShrinkVertexStep A B) {K : Type} [CommSemiring K] (N : A.Network K)
       (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-        (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+        (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
       (T : Tables) (mem : ℕ → ℕ),
       let nodes := n * 2 ^ tagBits (2 ^ j)
       let v := nodes * 2 ^ r

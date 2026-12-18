@@ -295,7 +295,7 @@ private theorem evalWith_yaoSteps [Fintype K] [Nonempty K] (C : Circuit σ (n₀
   simp only [pmf_norm, Steps.evalWith_done, batchOTWorld]; rfl
 
 /-- Independent coin sampling draws the garbler's coins. -/
-private theorem eval_pi_yaoSampleCoins [Fintype K] [Nonempty K] (C : Circuit σ (n₀ + n₁) m)
+theorem eval_pi_yaoSampleCoins [Fintype K] [Nonempty K] (C : Circuit σ (n₀ + n₁) m)
     (I : Interpretation σ Bool) (F : K → T → K × Bool) (tw : Slot C.topology → T) :
     ProbComp.eval (OracleComp.pi (yaoProtocol C I F tw).sampleCoins) =
       (ProbComp.eval (sampleGarblerCoins C K)).map (yaoCoins C) := by

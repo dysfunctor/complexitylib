@@ -95,10 +95,10 @@ within `2 / 2 ^ n`. -/
 private theorem advantage_roundGame_ddhOTProb_sender_le (F : PrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc)
     (S₂ : (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
-      (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+      (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : S₂ {0} = F.ddhOTSenderSimProb n d)
     (c : RoundChallenge (spec₁ := otSpec (F.Carrier d)) (fun _ => ddhOTSchedule (F.Carrier d))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)))
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool)))
     (hc : c.coalition = {0}) :
     Game.advantage
         (roundGame (fun op J q =>
@@ -148,14 +148,14 @@ theorem advantage_setup_composedProtocol_maskedOT_ddhOTProb_garbler_le
       (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     {n : ℕ} (hn : 0 < n)
     (x : F.Desc → (i : Fin 2) → Input (c n) i)
     (D : (d : F.Desc) → ((i : ({0} : Finset (Fin 2))) → PartyView (Input (c n))
         (Schedule.ComposedCoins
           (fun _ => Schedule.ComposedCoins
             (fun _ => Schedule.ComposedCoins
-              (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+              (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
               (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
             (fun _ => Unit) (seqBatchOTSchedule (c n).evaluatorLen (List Bool)))
           Coins (schedule (c n)))

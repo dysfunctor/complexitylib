@@ -34,7 +34,7 @@ classes beyond `P`.
 ## Main results
 
 * `Cslib.WordRAM.Program.ComputesInTime.computableInO_bits`: the simulation as a
-  `ComputableInO` bound depending only on the input length.
+  `ComputableInOWithOutput` bound depending only on the input length.
 * `Cslib.WordRAM.Program.ComputesInTime.mem_FTIME`: word-RAM time gives function time.
 * `Cslib.WordRAM.Program.DecidesInTime.mem_DTIME`: word-RAM decision time gives `DTIME`.
 
@@ -59,7 +59,7 @@ theorem Program.ComputesInTime.computableInO_bits (hk : 1 ≤ k) {p : Program .a
     (h : p.ComputesInTime (fun _ a => (encIn a).map Bool.toNat) (fun a _ => T (encIn a).length)
       (fun a w => logWidth k (encIn a).length ≤ w) f)
     (hT : (fun a => T (encIn a).length) ∈ FTIME encIn encNat t) :
-    ∃ S : ℕ → ℕ, Turing.MultiTapeTM.ComputableInO f encIn encNat
+    ∃ S : ℕ → ℕ, Turing.MultiTapeTM.ComputableInOWithOutput f encIn encNat
       (fun a => t (encIn a).length + ((encIn a).length + T (encIn a).length + 1) ^ 4 *
         (k * (Nat.size (encIn a).length + 1) + 1) ^ 3)
       (fun a => S (encIn a).length) := by
@@ -130,7 +130,8 @@ theorem Program.DecidesInTime.mem_DTIME (hk : 1 ≤ k) {p : Program .additive r}
     A ∈ DTIME encIn (fun n => t n + (n + T n + 1) ^ 4 * (k * (Nat.size n + 1) + 1) ^ 3) := by
   classical
   obtain ⟨S, hO⟩ := h.computesInTime.computableInO_bits hk hT
-  have hone : Turing.MultiTapeTM.ComputableInO (fun v : ℕ => decide (v = 1)) encNat encBool
+  have hone :
+    Turing.MultiTapeTM.ComputableInOWithOutput (fun v : ℕ => decide (v = 1)) encNat encBool
       (fun v => (encNat v).length) (fun v => (encNat v).length) :=
     ((ComputableInDegree.natEq).comp
       ((ComputableInDegree.of_eq (f := fun v : ℕ => v) (encIn := encNat) (encMid := encNat)

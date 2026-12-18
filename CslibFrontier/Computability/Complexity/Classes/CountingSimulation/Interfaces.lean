@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.Data.Nat.CeilDiv
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Nat.Sqrt
 import CslibFrontier.Foundations.Data.Nat.Power
-import Mathlib.Tactic.Linarith
 
 /-!
 # Interfaces of the deterministic counting simulation

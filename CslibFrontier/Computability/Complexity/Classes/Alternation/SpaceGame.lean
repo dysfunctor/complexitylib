@@ -193,7 +193,7 @@ theorem mem_APSPACE_of_wins {A : Set α} {I : α → List Bool} {U : List Bool �
 section EXP
 
 open Circuits Circuits.Boolean Circuits.Boolean.Tableau Circuits.Boolean.Tableau.ValueGame
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 /-- The time bound `c₁ * 2 ^ m + c₂` is at most `2 ^ (m + c₁ + c₂ + n)`. -/
 private theorem two_pow_bound (c₁ c₂ m n : ℕ) :
@@ -206,7 +206,7 @@ private theorem two_pow_bound (c₁ c₂ m n : ℕ) :
 played in alternating polynomial space. -/
 theorem EXP_subset_APSPACE : EXP enc ⊆ APSPACE enc := by
   intro A hA
-  obtain ⟨d, c₁, c₂, s, k, State, hfin, tm, htm⟩ := mem_EXP_iff.mp hA
+  obtain ⟨d, c₁, c₂, k, State, hfin, tm, htm⟩ := mem_EXP_iff.mp hA
   have := Fintype.ofFinite State
   classical
   set n : α → ℕ := fun a => (enc a).length
@@ -216,17 +216,17 @@ theorem EXP_subset_APSPACE : EXP enc ⊆ APSPACE enc := by
   set M : α → ℕ := fun a => n a + numGates k State (T a)
   set Bs : α → ℕ := fun a => n a + E a
   have hin : (fun a => (enc a).length) ≼ Bs := .of_le fun a => by simp [Bs, n]
-  have hx : ComputableInSpace (fun a => enc a) enc (encList encBool) Bs :=
+  have hx : ComputableInSpaceWithOutput (fun a => enc a) enc (encList encBool) Bs :=
     ((budget_comp_linear (of_inO ComputableInDegree.bitsToList.inO_one)
       ((of_inO ComputableInDegree.id'.inO_one).of_enc_eq
         (encB := encBits) (g := fun a => enc a) fun _ => rfl)).weaken hin)
-  have hn : ComputableInSpace n enc encNat Bs := budget_length hx
-  have hE : ComputableInSpace E enc encNat Bs := by space
-  have hT : ComputableInSpace T enc encNat Bs :=
+  have hn : ComputableInSpaceWithOutput n enc encNat Bs := budget_length hx
+  have hE : ComputableInSpaceWithOutput E enc encNat Bs := by space
+  have hT : ComputableInSpaceWithOutput T enc encNat Bs :=
     budget_natPow_constBase 2 hE (.of_le fun a => by simp [Bs])
-  have hN : ComputableInSpace N enc encNat Bs :=
+  have hN : ComputableInSpaceWithOutput N enc encNat Bs :=
     outWire_inSpace (k := k) (State := State) hT hn
-  have hM : ComputableInSpace M enc encNat Bs := by
+  have hM : ComputableInSpaceWithOutput M enc encNat Bs := by
     have := blockSize_inSpace (k := k) (State := State) hT
     dsimp only [M, numGates]
     fun_prop

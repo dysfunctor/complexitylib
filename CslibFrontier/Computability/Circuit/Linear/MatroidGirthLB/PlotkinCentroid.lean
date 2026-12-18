@@ -20,9 +20,10 @@ import Mathlib.Tactic.Ring
 /-!
 # Plotkin–Centroid Branch-Width Lower Bound
 
-Proves that any binary systematic matroid `M([-I_m | M])` over `ZMod 2` with primal girth
-`g(M_M)` and dual girth `g*(M_M)` satisfying `d = min(g, g*) ≥ 3` and `m + n ≥ 3` has branch-width
-at least `min(⌈(m + n) / 3⌉, d - 2 + (d mod 2)) + 1`.
+Proves that any binary systematic matroid `M([-I_m | M])` over `ZMod 2` with `1 ≤ m + n` and
+primal girth `g(M_M)` and dual girth `g*(M_M)` satisfying `d = min(g, g*) ≥ 3` (which implies
+`2 ≤ m`, `2 ≤ n`, and finite girths) has branch-width at least
+`min(⌈(m + n) / 3⌉, d - 2 + (d mod 2)) + 1`.
 
 The proof combines:
 1. A centroid-rotation and subtree-descent argument on any optimal valid `BranchTree`
@@ -37,7 +38,7 @@ The proof combines:
 ## Main results
 
 * `Cslib.Circuits.Linear.MatroidGirthLB.plotkin_centroid_branchwidth_bound`: Theorem 5.1,
-  establishing `min ((m + n + 2) / 3) (d - 2 + d % 2) ≤ matroidBranchWidth M - 1`.
+  establishing `min ((m + n + 2) / 3) (d - 2 + d % 2) + 1 ≤ matroidBranchWidth M`.
 
 ## References
 
@@ -362,7 +363,7 @@ private lemma hammingWeight_neg {m : ℕ} {F : Type*} [Ring F] (c : Fin m → F)
 private lemma primalCode_minWeight {m n : ℕ} {F : Type*} [Field F]
     (M : Matrix (Fin m) (Fin n) F) {v : Fin m ⊕ Fin n → F}
     (hv : v ∈ primalCode M) (hne : v ≠ 0) :
-    matroidGirth M ≤ codeWeight v := by
+    matroidGirth M ≤ (codeWeight v : ℕ∞) := by
   rcases hv with ⟨x, rfl⟩
   have hx : x ≠ 0 := by
     intro h0
@@ -372,14 +373,14 @@ private lemma primalCode_minWeight {m n : ℕ} {F : Type*} [Field F]
   have hw : codeWeight (Sum.elim (M.mulVec x) x) =
       hammingWeight x + hammingWeight (M.mulVec x) := by
     rw [codeWeight_sum_elim, add_comm]
-  change matroidGirth M ≤ codeWeight (Sum.elim (M.mulVec x) x)
+  change matroidGirth M ≤ (codeWeight (Sum.elim (M.mulVec x) x) : ℕ∞)
   rw [hw]
   exact matroidGirth_le M hx
 
 private lemma dualCode_minWeight {m n : ℕ} {F : Type*} [Field F]
     (M : Matrix (Fin m) (Fin n) F) {v : Fin m ⊕ Fin n → F}
     (hv : v ∈ dualCode M) (hne : v ≠ 0) :
-    matroidCogirth M ≤ codeWeight v := by
+    matroidCogirth M ≤ (codeWeight v : ℕ∞) := by
   rcases hv with ⟨c, rfl⟩
   have hc : c ≠ 0 := by
     intro h0
@@ -389,7 +390,7 @@ private lemma dualCode_minWeight {m n : ℕ} {F : Type*} [Field F]
   have hw : codeWeight (Sum.elim (-c) (M.transpose.mulVec c)) =
       hammingWeight c + hammingWeight (M.transpose.mulVec c) := by
     rw [codeWeight_sum_elim, hammingWeight_neg]
-  change matroidCogirth M ≤ codeWeight (Sum.elim (-c) (M.transpose.mulVec c))
+  change matroidCogirth M ≤ (codeWeight (Sum.elim (-c) (M.transpose.mulVec c)) : ℕ∞)
   rw [hw]
   exact matroidGirth_le M.transpose hc
 
@@ -616,49 +617,58 @@ private lemma plotkin_nat_arith (d L k : ℕ) (hd : 3 ≤ d) (hL1 : d + 1 ≤ L)
 /-! ## Main Theorem -/
 
 /-- **Theorem 5.1 (Plotkin–Centroid Branch-Width Lower Bound):** For any binary matrix
-`M ∈ (ZMod 2)^{m × n}` with `m ≥ 1`, `n ≥ 1`, `m + n ≥ 3`, and
-`d = min(g(M_M), g*(M_M)) ≥ 3`, the branch-width of the systematic matroid `M([-I_m | M])` obeys
-`min(⌈(m + n) / 3⌉, d - 2 + (d mod 2)) ≤ bw(M_M) - 1`. -/
+`M ∈ (ZMod 2)^{m × n}` with `1 ≤ m + n` and `d = min(g(M_M), g*(M_M)) ≥ 3` (which implies
+`2 ≤ m`, `2 ≤ n`, and finite primal and dual girths), the branch-width of the systematic
+matroid `M([-I_m | M])` obeys `min(⌈(m + n) / 3⌉, d - 2 + (d mod 2)) + 1 ≤ bw(M_M)`. -/
 theorem plotkin_centroid_branchwidth_bound {m n : ℕ}
-    (hm : 1 ≤ m) (hn : 1 ≤ n) (hN : 3 ≤ m + n) (M : Matrix (Fin m) (Fin n) (ZMod 2))
+    (hmn : 1 ≤ m + n) (M : Matrix (Fin m) (Fin n) (ZMod 2))
     (hd : 3 ≤ min (matroidGirth M) (matroidCogirth M)) :
-    let d := min (matroidGirth M) (matroidCogirth M)
-    min ((m + n + 2) / 3) (d - 2 + d % 2) ≤ matroidBranchWidth M - 1 := by
+    let d := (min (matroidGirth M) (matroidCogirth M)).toNat
+    min ((m + n + 2) / 3) (d - 2 + d % 2) + 1 ≤ matroidBranchWidth M := by
   dsimp only
-  set d := min (matroidGirth M) (matroidCogirth M)
-  have hd_g : d ≤ matroidGirth M := min_le_left _ _
-  have hd_gs : d ≤ matroidCogirth M := min_le_right _ _
-  obtain ⟨t, ht_valid, ht_w⟩ := matroidBranchWidth_exists (add_le_add hm hn) M
-  have hcardE : Fintype.card (Fin m ⊕ Fin n) = m + n := by
-    simp only [Fintype.card_sum, Fintype.card_fin]
-  have hsym : ∀ A, matroidConnectivity M A = matroidConnectivity M Aᶜ :=
-    fun A => (matroid_cut_rank_identities M A).1
+  have hge_g : (3 : ℕ∞) ≤ matroidGirth M := hd.trans (min_le_left _ _)
+  have hge_gs : (3 : ℕ∞) ≤ matroidCogirth M := hd.trans (min_le_right _ _)
+  have hm1 : 1 ≤ m := by
+    by_contra h
+    have : 3 ≤ m + 1 := Nat.cast_le.mp (hge_g.trans (matroidGirth_le_add_one (by omega) M))
+    omega
+  have hn : 2 ≤ n := by
+    have : 3 ≤ n + 1 :=
+      Nat.cast_le.mp (hge_gs.trans (matroidGirth_le_add_one hm1 M.transpose))
+    omega
+  have hm : 2 ≤ m := by
+    have : 3 ≤ m + 1 := Nat.cast_le.mp (hge_g.trans (matroidGirth_le_add_one (by omega) M))
+    omega
+  have hfin : min (matroidGirth M) (matroidCogirth M) ≠ ⊤ :=
+    ne_top_of_le_ne_top (mt (matroidGirth_eq_top_iff M).mp (by omega)) (min_le_left _ _)
+  set d := (min (matroidGirth M) (matroidCogirth M)).toNat
+  have hd_eq : (d : ℕ∞) = min (matroidGirth M) (matroidCogirth M) := ENat.natCast_toNat hfin
+  have hd3 : 3 ≤ d := Nat.cast_le.mp (hd_eq.symm ▸ hd)
+  obtain ⟨t, ht_valid, ht_w⟩ := matroidBranchWidth_exists (by omega : 2 ≤ m + n) M
+  have hcardE : Fintype.card (Fin m ⊕ Fin n) = m + n := by simp
   obtain ⟨S, hS_nd, hS_w, hS_lo, _⟩ :=
-    exists_centroid_subtree_aux (matroidConnectivity M) hsym (by omega)
+    exists_centroid_subtree_aux (matroidConnectivity M)
+      (fun A => (matroid_cut_rank_identities M A).1) (by omega)
       (branchTreeMeasure t) t ht_valid (le_refl _)
   rw [hcardE] at hS_lo
   have hmin_primal : ∀ A (v : Fin m ⊕ Fin n → ZMod 2),
       v ∈ primalCode M ⊓ supportedOn A → v ≠ 0 → d ≤ codeWeight v :=
-    fun _ v hv hne => le_trans hd_g (primalCode_minWeight M hv.1 hne)
+    fun _ v hv hne =>
+      Nat.cast_le.mp ((hd_eq ▸ min_le_left _ _).trans (primalCode_minWeight M hv.1 hne))
   have hmin_dual : ∀ A (v : Fin m ⊕ Fin n → ZMod 2),
       v ∈ dualCode M ⊓ supportedOn A → v ≠ 0 → d ≤ codeWeight v :=
-    fun _ v hv hne => le_trans hd_gs (dualCode_minWeight M hv.1 hne)
+    fun _ v hv hne =>
+      Nat.cast_le.mp ((hd_eq ▸ min_le_right _ _).trans (dualCode_minWeight M hv.1 hne))
   have hconn_eq_card : ∀ B : Finset (Fin m ⊕ Fin n), B.card < d →
-      matroidConnectivity M B = B.card := by
-    intro B hB
-    have hk1 := finrank_eq_zero_of_card_lt_minWeight B d (primalCode M ⊓ supportedOn B)
-      inf_le_right (hmin_primal B) hB
-    have hk2 := finrank_eq_zero_of_card_lt_minWeight B d (dualCode M ⊓ supportedOn B)
-      inf_le_right (hmin_dual B) hB
-    have hcr := (matroid_cut_rank_identities M B).2.2
+      matroidConnectivity M B = B.card := fun B hB => by
+    have := finrank_eq_zero_of_card_lt_minWeight B d _ inf_le_right (hmin_primal B) hB
+    have := finrank_eq_zero_of_card_lt_minWeight B d _ inf_le_right (hmin_dual B) hB
+    have := (matroid_cut_rank_identities M B).2.2
     omega
-  suffices hbound : min ((m + n + 2) / 3) (d - 2 + d % 2) + 1 ≤
-      t.width (matroidConnectivity M) by
-    omega
+  rw [← ht_w]
   by_cases hsmall : S.leaves.card ≤ d - 2
-  · have hconn := hconn_eq_card S.leaves (by omega)
-    have hwS := branchTree_conn_le_width (matroidConnectivity M) S
-    have hmin_le : min ((m + n + 2) / 3) (d - 2 + d % 2) ≤ (m + n + 2) / 3 := min_le_left _ _
+  · have := hconn_eq_card S.leaves (by omega)
+    have := branchTree_conn_le_width (matroidConnectivity M) S
     omega
   · obtain ⟨Se, _, hSe_w, hSe_lo, hSe_hi⟩ :=
       exists_bounded_subtree (matroidConnectivity M) d (by omega) S hS_nd (by omega)
@@ -683,18 +693,9 @@ theorem plotkin_centroid_branchwidth_bound {m n : ℕ}
               have horth := primalCode_dualCode_orthogonal M (h1.2 hf1).1 (h2.2 hf2).1
               have hdot : dotProduct (fun i => if i ∈ A then (1 : ZMod 2) else 0)
                   (fun i => if i ∈ A then (1 : ZMod 2) else 0) = (d : ZMod 2) := by
-                simp only [dotProduct]
-                have hterm : ∀ i, (if i ∈ A then (1 : ZMod 2) else 0) *
-                    (if i ∈ A then (1 : ZMod 2) else 0) = if i ∈ A then 1 else 0 :=
-                  fun i => by by_cases hi : i ∈ A <;> simp [hi]
-                simp_rw [hterm]
-                simp only [Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter]
-                rw [← hL_eq, hL2]
-              rw [hdot] at horth
-              have hne0 : (d : ZMod 2) ≠ 0 := by
-                rw [Ne, ZMod.natCast_eq_zero_iff]
-                omega
-              exact hne0 horth
+                simp only [dotProduct, mul_boole, ← ite_and, and_self, Finset.sum_boole,
+                  Finset.filter_mem_eq_inter, Finset.univ_inter, ← hL_eq, hL2]
+              exact mt (ZMod.natCast_eq_zero_iff d 2).mp (by omega) (hdot ▸ horth)
             omega
           · omega
         · have hp1 := linear_plotkin_bound_zmod2 A d (primalCode M ⊓ supportedOn A)
@@ -704,17 +705,13 @@ theorem plotkin_centroid_branchwidth_bound {m n : ℕ}
           rw [← hL_eq] at hp1 hp2
           set k₁ := Module.finrank (ZMod 2) ↥(primalCode M ⊓ supportedOn A)
           set k₂ := Module.finrank (ZMod 2) ↥(dualCode M ⊓ supportedOn A)
-          set k := max k₁ k₂ with hk_eq
-          have hpk : 2 ^ k * (2 * d - L) ≤ 2 * d := by
-            rw [hk_eq]
+          have hpk : 2 ^ max k₁ k₂ * (2 * d - L) ≤ 2 * d := by
             rcases le_total k₁ k₂ with h | h
-            · simpa only [max_eq_right h] using hp2
-            · simpa only [max_eq_left h] using hp1
-          have harith := plotkin_nat_arith d L k hd (by omega) hSe_hi hpk
+            · rwa [max_eq_right h]
+            · rwa [max_eq_left h]
+          have := plotkin_nat_arith d L (max k₁ k₂) hd3 (by omega) hSe_hi hpk
           omega
-    have hwSe : matroidConnectivity M A + 1 ≤ Se.width (matroidConnectivity M) :=
-      hA_eq ▸ branchTree_conn_le_width (matroidConnectivity M) Se
-    have hmin_le : min ((m + n + 2) / 3) (d - 2 + d % 2) ≤ d - 2 + d % 2 := min_le_right _ _
+    have := hA_eq ▸ branchTree_conn_le_width (matroidConnectivity M) Se
     omega
 
 end Cslib.Circuits.Linear.MatroidGirthLB

@@ -177,9 +177,21 @@ extracts a decomposition over any commutative semiring. Each
 [nonscalar multiplication](../../CslibFrontier/Computability/Circuit/Arithmetic/NonscalarCost.lean)
 contributes at most two products, one for each way of taking a left-linear part from one input
 and a right-linear part from the other. Scalar inputs contribute none. Over a nontrivial
-commutative ring, `omega_eq_rankExponent` identifies the exponents and
+commutative semiring, `omega_eq_rankExponent` identifies the exponents and
 `ComputesMatMul.rpow_omega_le_two_mul_nonscalarMulCost` gives
 `n^(omega K) ≤ 2 * C.nonscalarMulCost` at every size.
+
+**When can a formal circuit beat the cubic exponent?** Exactly when `1` has an additive
+inverse in the nontrivial commutative semiring (`omega_eq_three_iff`). That inverse gives
+subtraction, so Strassen’s seven bilinear products for side two suffice
+(`rank_seven_mm_two_iff`). Otherwise every decomposition of a rectangular matrix product
+needs all `p * q * r` terms (`mul_mul_le_of_rank_mm`). Even with zero divisors, multiplying
+the coefficient identities together selects one term for each of the `p * q * r` nonzero
+entries with a product that has no additive inverse. Reusing a term would let us exchange
+one leg between the two entries to get a summand of a zero entry, which has an additive inverse.
+Consequently the formal circuit needs at least `n³ / 2` nonscalar multiplications.
+This conclusion uses equality of formal polynomials. Agreement on the values of all inputs
+alone does not provide that hypothesis.
 
 **Building tensor restrictions.** A shape `X` gives a basis `X p` at each party. A
 [local program](../../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/LocalMap.lean)
@@ -217,8 +229,9 @@ of a rectangular product carry the row, inner and column indices. A common label
 supplies all three exactly when the tensor has a rank decomposition of length `m`.
 [Perimeter](../../CslibFrontier/Computability/Circuit/Arithmetic/MatrixMultiplication/Perimeter.lean)
 bounds the perimeter of any spectral point by the product of the circuit exponent and
-the shared-label exponent over a nontrivial commutative ring. Over a field, this leads to
-two further results.
+the shared-label exponent over any commutative semiring. The existence of the spectral
+point itself guarantees that the semiring is nontrivial. Over a field, this leads to two
+further results.
 
 - For a compatible `SpectralSpace`, `perimeter_le_omega_mul_delta` bounds the perimeter of
   three sites by `omega K` times their shared-bit price. This includes coincident sites.
@@ -691,7 +704,7 @@ To place a language in `BQP` with phase gates:
 
 The [checked client](../../CslibFrontierTests/QuantumRealEncoding.lean) does this for the first-bit language. It also checks that the real simulation maps `|1 0⟩` to `|1 1⟩`, which records `S|1⟩ = i|1⟩`. Build it with `lake build CslibFrontierTests.QuantumRealEncoding`.
 
-The parameterized time classes add an explicit gate bound. In each row below there exist natural constants `c1,c2` and one uniform family whose circuit at **every** length n has at most `c1*t(n)+c2` gates. Acceptance conditions apply to encoded instances; they do not impose a language specification on bitstrings outside the encoding's image.
+The parameterized time classes refine `UniformCircuitFamily` with `t`-time uniformity (`UniformCircuitFamily.IsTimeUniform`). In each row below there is one polynomial-time uniform family whose ancilla count `F.width n - n` (in unary) and gate-code list `F.gates n` (in `encList encGateCode`) are each computable from `1^n` in deterministic time `c1*t(n)+c2` (`FTIME`), which automatically implies a gate-count bound `(F.gates n).length ≤ c1*t(n)+c2`. Acceptance conditions apply to encoded instances; they do not impose a language specification on bitstrings outside the encoding's image.
 
 | Class | Acceptance on an encoded instance |
 |---|---|

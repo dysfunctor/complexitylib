@@ -18,7 +18,8 @@ import all CslibFrontier.Computability.WordRAM.Trace.CheckerSlots
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmented
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagBuildPolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagSliceLocality
-import all CslibFrontier.Computability.WordRAM.Trace.GraphPinTags
+import CslibFrontier.Computability.WordRAM.Trace.CanonicalConsumer
+import CslibFrontier.Computability.WordRAM.Trace.CheckerWords
 import all CslibFrontier.Computability.WordRAM.Trace.JobWordEmitter
 import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords.PackedGraph
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleDiagram
@@ -486,9 +487,9 @@ private theorem checkerSlots_literal_getElem? {α : Type} (checker : Desc) (n : 
   · split <;> rfl
 
 private theorem checkerLiteral_eq_closed {a o : ℕ} (C : Cslib.Circuits.Circuit signature a o)
-    (checker : Desc) (n ops tags row col : ℕ)
+    (checker : Desc) (n row col : ℕ)
     (hrow : row < (a + C.size + o + (orderedConsumers C).length) ⌈/⌉ (n / 24)) :
-    checkerLiteral C checker n ops tags (row, col) =
+    checkerLiteral C checker n (row, col) =
       let headLen := (Encoding.delimit (eDesc checker)).length
       let cap := n / 24
       if col < headLen then (Encoding.delimit (eDesc checker)).getD col false
@@ -497,14 +498,14 @@ private theorem checkerLiteral_eq_closed {a o : ℕ} (C : Cslib.Circuits.Circuit
         let localIdx := off / 12
         let f := off % 12
         let v := row * cap + localIdx
-        if h : localIdx < cap ∧ v < (TagTape.circuitLayout C ops tags).count then
+        if h : localIdx < cap ∧ v < checkerVertexCount C then
           if f = 0 then true
-          else if f ≤ 8 then (TagTape.circuitKind C ops tags ⟨v, h.2⟩).mask.testBit (f - 1)
+          else if f ≤ 8 then (circuitKind C ⟨v, h.2⟩).mask.testBit (f - 1)
           else false
         else false := by
   unfold checkerLiteral checkerWords
   dsimp only
-  set recs := checkerRecords C ops tags
+  set recs := checkerRecords C
   have hrow' : row < (vertexBatches n recs).length := by
     rwa [vertexBatches_length, checkerRecords_length]
   rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem hrow',
@@ -519,10 +520,9 @@ private theorem checkerLiteral_eq_closed {a o : ℕ} (C : Cslib.Circuits.Circuit
     have hvalid :
         off / 12 < ((recs.drop (row * (n / 24))).take (n / 24)).length ↔
           off / 12 < n / 24 ∧ row * (n / 24) + off / 12 <
-            (TagTape.circuitLayout C ops tags).count := by
+            checkerVertexCount C := by
       rw [List.length_take, List.length_drop, Nat.lt_min, Nat.lt_sub_iff_add_lt',
         checkerRecords_length]
-      rfl
     split
     next h =>
       rw [dite_eq_left (hvalid.mp h), List.getElem_take, List.getElem_drop]
@@ -530,13 +530,13 @@ private theorem checkerLiteral_eq_closed {a o : ℕ} (C : Cslib.Circuits.Circuit
     next h => rw [dite_eq_right (mt hvalid.mpr h)]
 
 private theorem circuitKind_eq_closed {a o : ℕ} (C : Cslib.Circuits.Circuit signature a o)
-    (ops tags : ℕ) (v : Fin (TagTape.circuitLayout C ops tags).count) :
-    (TagTape.circuitKind C ops tags v).mask =
+    (v : Fin (checkerVertexCount C)) :
+    (circuitKind C v).mask =
       if h1 : v.val < a then 165
       else if h2 : v.val < a + C.size then opMask (C.program.lines ⟨v.val - a, by omega⟩).op
       else if v.val < a + C.size + o then 153
       else 129 := by
-  unfold TagTape.circuitKind
+  unfold circuitKind
   split_ifs <;> rfl
 
 private theorem rectanglePin_eq_closed {a o R n : ℕ} (C : Cslib.Circuits.Circuit signature a o)
@@ -959,9 +959,9 @@ private theorem evalAugBand5_eq (emit : EventOutput.Family) (addr : PublicWiring
     rw [rectanglePin_eq_closed C checker processor src (augmentedExteriorSpec w n t s)
       (by omega) hh hR (⟨row, hrowLt⟩, ⟨col, hcolLt⟩)]
     change _ = (Option.getD _ (rectangleLiteral checker processor J.checkerCount
-      N.opcodes N.tags C (⟨row, hrowLt⟩, ⟨col, hcolLt⟩))).toNat
+      C (⟨row, hrowLt⟩, ⟨col, hcolLt⟩))).toNat
     unfold rectangleLiteral
-    rw [ite_eq_left hRowChk, checkerLiteral_eq_closed C checker n N.opcodes N.tags row col
+    rw [ite_eq_left hRowChk, checkerLiteral_eq_closed C checker n row col
       hRowChk]
     by_cases hH : col < headLen
     · rw [ite_eq_left hH, ite_eq_left hH, ite_eq_left hH, Option.getD_none]
@@ -987,7 +987,7 @@ private theorem evalAugBand5_eq (emit : EventOutput.Family) (addr : PublicWiring
         (if h : localIdx < n / 24 ∧ v < G.wireCount + G.count then
           if f = 0 then true
           else if f ≤ 8 then
-            (TagTape.circuitKind C N.opcodes N.tags ⟨v, h.2⟩).mask.testBit (f - 1)
+            (circuitKind C ⟨v, h.2⟩).mask.testBit (f - 1)
           else false
         else false)).toNat
       by_cases hOk : localIdx < n / 24 ∧ v < G.wireCount + G.count
@@ -999,7 +999,7 @@ private theorem evalAugBand5_eq (emit : EventOutput.Family) (addr : PublicWiring
           · rw [ite_eq_left hf0, ite_eq_left hf0]
             rfl
           · rw [ite_eq_right hf0, ite_eq_right hf0, ite_eq_left hf8, ite_eq_left hf8,
-              circuitKind_eq_closed C N.opcodes N.tags ⟨v, hOk.2⟩]
+              circuitKind_eq_closed C ⟨v, hOk.2⟩]
             apply congrArg (fun m : ℕ => (m.testBit (f - 1)).toNat)
             change _ = if h1 : v < augInputCount r (w + 1) n t s.pc then 165
               else if h2 : v < augInputCount r (w + 1) n t s.pc + C.size then

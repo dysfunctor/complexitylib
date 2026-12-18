@@ -29,7 +29,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.NormalizePoint
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Reduce every explicitly stored coordinate to its canonical residue. -/
 @[expose] def normalize (p : ℕ) (point : List ℕ) : List ℕ := point.map (fun v => v % p)
@@ -80,7 +80,8 @@ private theorem length_enc_normalize_le (p : ℕ) (point : List ℕ) :
 
 /-- Native reduction uses space linear in actual modulus and point storage. -/
 theorem normalize_inSpace :
-    ComputableInSpace (fun a : Args => normalize a.modulus a.point) encArgs (encList encNat)
+    ComputableInSpaceWithOutput (fun a : Args => normalize a.modulus a.point) encArgs
+      (encList encNat)
       (fun a => (encArgs a).length) := by
   have hstates (a : Args) (i : ℕ) (_hi : i ≤ a.point.length) :
       (encList encNat ((a.point.take i).foldl (fun acc v => acc ++ [v % a.modulus]) [])).length ≤
@@ -98,7 +99,7 @@ theorem normalize_inSpace :
     have hs := hstates a i hi.le
     have hv := length_le_encList_of_mem encNat (List.getElem_mem hi)
     enc_len [encArgs_apply, encArgsFields] at *
-  have hfold := ComputableInSpace.foldlWith
+  have hfold := ComputableInSpaceWithOutput.foldlWith
     (encIn := encArgs) (encP := encNat) (encA := encNat) (encL := encList encNat)
     (encB := encList encNat) (par := fun a : Args => a.modulus) (list := fun a : Args => a.point)
     (init := fun _ : Args => ([] : List ℕ))

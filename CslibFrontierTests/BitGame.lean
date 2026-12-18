@@ -11,8 +11,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.B
 /-!
 # Loops that stop on a test, and games of single-bit moves, within space
 
-Client checks for `Turing.MultiTapeTM.ComputableInSpace.iterateUntil`, whose number of rounds may
-be exponential in the input, and for `Turing.MultiTapeTM.ComputableInSpace.bitGame_value`, on the
+Client checks for `Turing.MultiTapeTM.ComputableInSpaceWithOutput.iterateUntil`, whose number of
+rounds may
+be exponential in the input, and for `Turing.MultiTapeTM.ComputableInSpaceWithOutput.bitGame_value`,
+on the
 game in which the players alternately choose `n` bits and the last bit decides.
 -/
 
@@ -22,14 +24,16 @@ open Cslib Cslib.Complexity Turing.MultiTapeTM BigOLe
 
 /-- Counting down from `n` takes `n` steps, exponentially many in the binary input. -/
 theorem countdown_inSpace :
-    ComputableInSpace (fun n : ℕ => (· - 1)^[n] n) encNat encNat
+    ComputableInSpaceWithOutput (fun n : ℕ => (· - 1)^[n] n) encNat encNat
       fun n => (encNat n).length := by
   have hit (n j : ℕ) : (· - 1)^[j] n = n - j := by
     induction j with
     | zero => rfl
     | succ j ih => rw [Function.iterate_succ_apply', ih]; omega
-  refine (ComputableInSpace.iterateUntil (n := fun n => n) (ComputableInSpace.budget_id (.refl _))
-    ComputableInSpace.natPred ComputableInSpace.natIsZero
+  refine
+    (ComputableInSpaceWithOutput.iterateUntil (n := fun n => n)
+    (ComputableInSpaceWithOutput.budget_id (.refl _))
+    ComputableInSpaceWithOutput.natPred ComputableInSpaceWithOutput.natIsZero
     (Q := fun n => 2 * (encNat n).length + 1) (B := fun n => (encNat n).length)
     (fun n => by simp [hit]) (fun n j hj => by simp [hit]; omega)
     (fun n j _ => ?_) (fun n j _ => ?_)).weaken ⟨4, fun n => by dsimp only; omega⟩
@@ -62,23 +66,24 @@ example : lastBit 3 = true := by decide
 
 /-- The game is evaluated within space linear in `n`, although its tree has `2 ^ n` leaves. -/
 theorem lastBit_inSpace :
-    ComputableInSpace lastBit encNat encBool fun n => n + (encNat n).length := by
+    ComputableInSpaceWithOutput lastBit encNat encBool fun n => n + (encNat n).length := by
   set S : ℕ × List Bool → ℕ := fun p => (encProd encNat encBits p).length
-  have hid := ComputableInSpace.budget_id (enc := encProd encNat encBits) (S := S) (.refl _)
-  have hbits : ComputableInSpace (fun l : List Bool => l) encBits (encList encBool)
+  have hid :=
+    ComputableInSpaceWithOutput.budget_id (enc := encProd encNat encBits) (S := S) (.refl _)
+  have hbits : ComputableInSpaceWithOutput (fun l : List Bool => l) encBits (encList encBool)
       fun l => (encBits l).length :=
-    ComputableInSpace.of_inO ComputableInDegree.bitsToList.inO_one
-  have hu := ComputableInSpace.budget_comp_linear hbits hid.snd'
-  have hlen := ComputableInSpace.budget_length hu
-  have hL : ComputableInSpace leaf (encProd encNat encBits) encBool S :=
-    ComputableInSpace.budget_natEq hlen hid.fst'
-  have hV : ComputableInSpace last (encProd encNat encBits) encBool S :=
-    ComputableInSpace.budget_headD false hu
-  have hP : ComputableInSpace even (encProd encNat encBits) encBool S :=
-    ComputableInSpace.budget_natEq
-      (ComputableInSpace.budget_natMod hlen (ComputableInSpace.budget_const 2))
-      (ComputableInSpace.budget_const 0)
-  refine (ComputableInSpace.bitGame_value hL hV hP (m := fun n => n)
+    ComputableInSpaceWithOutput.of_inO ComputableInDegree.bitsToList.inO_one
+  have hu := ComputableInSpaceWithOutput.budget_comp_linear hbits hid.snd'
+  have hlen := ComputableInSpaceWithOutput.budget_length hu
+  have hL : ComputableInSpaceWithOutput leaf (encProd encNat encBits) encBool S :=
+    ComputableInSpaceWithOutput.budget_natEq hlen hid.fst'
+  have hV : ComputableInSpaceWithOutput last (encProd encNat encBits) encBool S :=
+    ComputableInSpaceWithOutput.budget_headD false hu
+  have hP : ComputableInSpaceWithOutput even (encProd encNat encBits) encBool S :=
+    ComputableInSpaceWithOutput.budget_natEq
+      (ComputableInSpaceWithOutput.budget_natMod hlen (ComputableInSpaceWithOutput.budget_const 2))
+      (ComputableInSpaceWithOutput.budget_const 0)
+  refine (ComputableInSpaceWithOutput.bitGame_value hL hV hP (m := fun n => n)
     (Q := fun n => 3 * (2 * (encNat n).length + 1 + n))
     (fun n u hu => by simp [leaf, hu]) fun n u hu => ?_).weaken
       ⟨8, fun n => by

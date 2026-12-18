@@ -123,12 +123,10 @@ private theorem computable_verify {cfg : SigmaZKParams W X T E Z}
 private theorem isPPTOn_simComp {simComp : ℕ → X → E → ProbComp (T × Z)}
     (hsim : SigmaProtocol.Simulator.IsPPT (sigmaZKEncoding encX encT encE encZ) simComp) :
     IsPPTOn (encProd encUnary (encProd encX encE)) (encProd encT encZ)
-      (fun p => simComp p.1 p.2.1 p.2.2) := by
-  obtain ⟨k, State, hfin, machine, c, d, hm⟩ := hsim
-  refine ⟨k, State, hfin, machine, c, d, fun p => ?_⟩
-  have hp := hm ⟨p.1, p.2.1, p.2.2⟩
-  rw [ProbComp.eval_map, PMF.map_comp] at hp
-  exact hp
+      (fun p => simComp p.1 p.2.1 p.2.2) :=
+  hsim.congr_enc (fun p => ⟨p.1, p.2.1, p.2.2⟩) (fun _ => rfl) fun p => by
+    rw [ProbComp.eval_map, PMF.map_comp]
+    rfl
 
 private noncomputable def mkSimBounds {cfg : SigmaZKParams W X T E Z}
     {simComp : ℕ → X → E → ProbComp (T × Z)} (decX : Decoder encX) (decW : Decoder encW)

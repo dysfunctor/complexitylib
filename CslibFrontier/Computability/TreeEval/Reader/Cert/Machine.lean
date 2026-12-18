@@ -41,33 +41,33 @@ namespace Cslib.TreeEval
 
 namespace Reader
 
-open Turing MultiTapeTM ComputableInSpace Iter
+open Turing MultiTapeTM ComputableInSpaceWithOutput Iter
 
 /-- The tuple with the bit `false`, as an input of a step. -/
 theorem pairFalse_inSpace :
-    ComputableInSpace (fun x : Tuple => (x, false)) encTuple encStepInT
+    ComputableInSpaceWithOutput (fun x : Tuple => (x, false)) encTuple encStepInT
       fun x => stepBudget (x, false) :=
-  (budget_prod (of_inO (ComputableInO.of_eq (f := id) fun _ => rfl))
+  (budget_prod (of_inO (ComputableInOWithOutput.of_eq (f := id) fun _ => rfl))
     (budget_const (encB := encBool) false)).weaken
     (.of_le fun x => by
       enc_len [stepBudget, encStepInT, List.length_singleton])
 
 /-- A function of the tuple with the bit `false` within the budget of the step. -/
 private theorem onTuple {β : Type} {encB : β ↪ List Bool} {f : Tuple × Bool → β}
-    (h : ComputableInSpace f encStepInT encB stepBudget) :
-    ComputableInSpace (fun x : Tuple => f (x, false)) encTuple encB
+    (h : ComputableInSpaceWithOutput f encStepInT encB stepBudget) :
+    ComputableInSpaceWithOutput (fun x : Tuple => f (x, false)) encTuple encB
       fun x => stepBudget (x, false) :=
   budget_comp h pairFalse_inSpace (.refl _)
 
 /-- **The halting test** on tuples. -/
 private theorem haltT_inSpace :
-    ComputableInSpace haltT encTuple encBool fun x => stepBudget (x, false) :=
+    ComputableInSpaceWithOutput haltT encTuple encBool fun x => stepBudget (x, false) :=
   onTuple (budget_finite (encC := encBool) (fun t : Fin 7 => decide (t = 6)) tag_inSpace)
 
 /-- The offset of the node at the path of a stack. -/
 private theorem offsetT_inSpace {st : Tuple × Bool → List Frame}
-    (hst : ComputableInSpace st encStepInT (encList encFrame) stepBudget) :
-    ComputableInSpace (fun y => offsetT y.1 (st y)) encStepInT encNat stepBudget := by
+    (hst : ComputableInSpaceWithOutput st encStepInT (encList encFrame) stepBudget) :
+    ComputableInSpaceWithOutput (fun y => offsetT y.1 (st y)) encStepInT encNat stepBudget := by
   have hdirs := budget_comp dirs_inSpace hst (.const_mul 64 ((length_le hst).add (.const 1 _)))
   have harg := budget_prod (budget_prod ell_inSpace height_inSpace) hdirs
   have hpo := budget_comp pathOffset_inSpace harg (.const_mul (2 ^ 30)
@@ -78,7 +78,8 @@ private theorem offsetT_inSpace {st : Tuple × Bool → List Frame}
 
 /-- **The address** on tuples. -/
 private theorem addrT_inSpace :
-    ComputableInSpace addrT encTuple (encSilentOption encNat) fun x => stepBudget (x, false) := by
+    ComputableInSpaceWithOutput addrT encTuple (encSilentOption encNat) fun x =>
+      stepBudget (x, false) := by
   refine onTuple (f := fun y => addrT y.1) ?_
   have := len_le_stepBudget
   have := @offsetT_inSpace
@@ -93,17 +94,19 @@ private theorem stepBudget_bool (x : Tuple) (b : Bool) : stepBudget (x, b) = ste
     (x, false) := by
   simp [stepBudget, encBool_apply]
 
-private theorem halt_inSpace : ComputableInSpace machine.halt encState encBool stateBudget :=
+private theorem halt_inSpace :
+    ComputableInSpaceWithOutput machine.halt encState encBool stateBudget :=
   (haltT_inSpace.of_encIn_eq State.toTuple fun _ => rfl).of_enc_eq fun s => by
     rw [haltT_toTuple]
 
-private theorem addr_inSpace : ComputableInSpace machine.addr encState (encSilentOption encNat)
+private theorem addr_inSpace :
+    ComputableInSpaceWithOutput machine.addr encState (encSilentOption encNat)
     stateBudget :=
   (addrT_inSpace.of_encIn_eq State.toTuple fun _ => rfl).of_enc_eq fun s => by
     rw [addrT_toTuple]; rfl
 
 private theorem step_inSpace :
-    ComputableInSpace (fun p : State × Bool => machine.step p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : State × Bool => machine.step p.1 p.2)
       (encProd encState encBool) (encProd encState encBits) fun p => stateBudget p.1 := by
   have h := stepT_inSpace.of_encIn_eq (fun p : State × Bool => (p.1.toTuple, p.2)) fun p => by
     rw [encProd_apply, encProd_apply, encState_apply]

@@ -1057,7 +1057,7 @@ theorem PWithOracle_subset_BQPPoly {A : Set (List Bool)} (hA : A ∈ BQPPoly) :
     PWithOracle A encBits ⊆ BQPPoly := by
   classical
   rintro L ⟨f, ⟨prog, hcert, hprog⟩, hfL⟩
-  obtain ⟨k, Control, hfin, M, c, d, hM⟩ := hcert.exists_run_pure_false
+  obtain ⟨k, Control, hfin, M, c, d, hM⟩ := hcert.isOraclePPTOn.exists_run_pure_false
   set T : ℕ → ℕ := fun n => c * (n + 1) ^ d
   have hT_pt : ComputableInPolyTime T encUnary encUnary := by dsimp only [T]; fun_prop
   set g : List Bool → Bool := fun w => decide (w ∈ A)

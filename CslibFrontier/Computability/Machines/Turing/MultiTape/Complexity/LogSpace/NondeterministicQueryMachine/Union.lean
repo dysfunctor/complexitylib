@@ -41,7 +41,7 @@ selection, so its parts are computable in linear space when those of `M` and `N`
 
 namespace Turing.NondeterministicQueryMachine
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 /-- The state of the union of two machines: the states of both, and which one runs (`none` before
 the first choice, `some false` for the first machine and `some true` for the second). -/
@@ -139,32 +139,36 @@ section Certificates
 variable {encS : σ ↪ List Bool} {encT : τ ↪ List Bool}
 
 theorem union_query_inSpace
-    (hM : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hN : ComputableInSpace N.query encT encNat fun s => (encT s).length) :
-    ComputableInSpace (union M N).query (eUnion σ τ encS encT) encNat
+    (hM : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hN : ComputableInSpaceWithOutput N.query encT encNat fun s => (encT s).length) :
+    ComputableInSpaceWithOutput (union M N).query (eUnion σ τ encS encT) encNat
       fun s => (eUnion σ τ encS encT s).length := by
   space [union]
 
 theorem union_halted_inSpace
-    (hM : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (hN : ComputableInSpace N.halted encT encBool fun s => (encT s).length) :
-    ComputableInSpace (union M N).halted (eUnion σ τ encS encT) encBool
+    (hM : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (hN : ComputableInSpaceWithOutput N.halted encT encBool fun s => (encT s).length) :
+    ComputableInSpaceWithOutput (union M N).halted (eUnion σ τ encS encT) encBool
       fun s => (eUnion σ τ encS encT s).length := by
   space [union]
 
 theorem union_accept_inSpace
-    (hM : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
-    (hN : ComputableInSpace N.accept encT encBool fun s => (encT s).length) :
-    ComputableInSpace (union M N).accept (eUnion σ τ encS encT) encBool
+    (hM : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
+    (hN : ComputableInSpaceWithOutput N.accept encT encBool fun s => (encT s).length) :
+    ComputableInSpaceWithOutput (union M N).accept (eUnion σ τ encS encT) encBool
       fun s => (eUnion σ τ encS encT s).length := by
   space [union]
 
 theorem union_next_inSpace
-    (hM : ComputableInSpace M.next (encProd encS (encProd (encSilentOption encBool) encBool)) encS
+    (hM :
+      ComputableInSpaceWithOutput M.next
+      (encProd encS (encProd (encSilentOption encBool) encBool)) encS
       fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
-    (hN : ComputableInSpace N.next (encProd encT (encProd (encSilentOption encBool) encBool)) encT
+    (hN :
+      ComputableInSpaceWithOutput N.next
+      (encProd encT (encProd (encSilentOption encBool) encBool)) encT
       fun p => (encProd encT (encProd (encSilentOption encBool) encBool) p).length) :
-    ComputableInSpace (union M N).next
+    ComputableInSpaceWithOutput (union M N).next
       (encProd (eUnion σ τ encS encT) (encProd (encSilentOption encBool) encBool))
         (eUnion σ τ encS encT)
       fun p => (encProd (eUnion σ τ encS encT) (encProd (encSilentOption encBool) encBool)

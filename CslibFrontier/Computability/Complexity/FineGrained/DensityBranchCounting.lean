@@ -173,7 +173,7 @@ private theorem two_pow_le_of_le_threshold (A₁ : ℕ) {φ : CNF ℕ}
 private theorem exists_contractionCounter (k : ℕ) :
     ∃ (count : CNF ℕ → ℕ) (A e b : ℕ),
       (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → count φ = φ.modelCount) ∧
-      ComputableInO count encCNF encNat
+      ComputableInOWithOutput count encCNF encNat
         (fun φ => 2 ^ (A * φ.length / Nat.sqrt (Nat.log 2 (φ.numVars + 2))) *
           ((encCNF φ).length + 1) ^ e)
         (fun φ => ((encCNF φ).length + 1) ^ b) := by
@@ -209,7 +209,7 @@ The machine, `T`, `S` and the constants `A`, `e`, `b` are fixed before `D`; only
 theorem exists_modelCounter (k : ℕ) :
     ∃ (count : CNF ℕ → ℕ) (T S : CNF ℕ → ℕ) (A e b : ℕ),
       (∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → count φ = φ.modelCount) ∧
-      ComputableInO count encCNF encNat T S ∧
+      ComputableInOWithOutput count encCNF encNat T S ∧
       (∀ φ, S φ = ((encCNF φ).length + 1) ^ b) ∧
       (∀ φ, T φ ≤ ⌈(2 : ℝ) ^ ((A : ℝ) * sharpCountingExponent φ.numVars)⌉₊ *
         ((encCNF φ).length + 1) ^ e) ∧

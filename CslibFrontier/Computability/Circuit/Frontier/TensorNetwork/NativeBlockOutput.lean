@@ -68,10 +68,10 @@ private theorem tape_bounds (hist : ShrinkVertexHistory port suffix js A Z)
     rw [List.length_cons, pow_succ, Nat.mul_assoc]
     refine ⟨fun e => (surviving e).trans later, fun a => ?_⟩
     refine Fin.addCases (fun b c => ?_) (fun b c => (guesses b c).trans later) a
-    have eq := head b (NativeAdmission.supplyOrder c)
+    have eq := head b (supplyOrder c)
     rw [Equiv.symm_apply_apply] at eq
     have cap := NativeGraphAdmission.selected_supply_le step N term grid bounded
-      (step.motifAt b) (NativeAdmission.supplyOrder c)
+      (step.motifAt b) (supplyOrder c)
     rw [grid.width_eq] at cap
     have one := Nat.pow_pos (Nat.succ_pos S.fieldFactor) (n := js.length)
     have room := ((Nat.le_succ W).trans grow).trans (Nat.le_mul_of_pos_left _ one)

@@ -13,7 +13,7 @@ register_result "registry-fixture" where
   title := "Parameterized mapping"
   topic := "regression fixture"
   sources := [{ paper := AroraBarak09, theorem := "Fixture only", locator := unverified }]
-  theorems := [Turing.MultiTapeTM.ComputableInSpace.mapWith]
+  theorems := [Turing.MultiTapeTM.ComputableInSpaceWithOutput.mapWith]
   scope := "A checked existing theorem used to exercise registry elaboration."
 
 /-- error: result ID must contain lowercase letters, digits or hyphens -/
@@ -31,16 +31,16 @@ register_result "registry-fixture" where
   title := "Duplicate"
   topic := "regression fixture"
   sources := [{ paper := AroraBarak09, theorem := unverified, locator := unverified }]
-  theorems := [Turing.MultiTapeTM.ComputableInSpace.mapWith]
+  theorems := [Turing.MultiTapeTM.ComputableInSpaceWithOutput.mapWith]
   scope := "Rejected."
 
-/-- error: duplicate registered theorem: Turing.MultiTapeTM.ComputableInSpace.mapWith -/
+/-- error: duplicate registered theorem: Turing.MultiTapeTM.ComputableInSpaceWithOutput.mapWith -/
 #guard_msgs in
 register_result "registry-duplicate" where
   title := "Duplicate theorem"
   topic := "regression fixture"
   sources := [{ paper := AroraBarak09, theorem := unverified, locator := unverified }]
-  theorems := [Turing.MultiTapeTM.ComputableInSpace.mapWith]
+  theorems := [Turing.MultiTapeTM.ComputableInSpaceWithOutput.mapWith]
   scope := "Rejected."
 
 /-- error: Unknown constant `Missing.registryTheorem` -/
@@ -78,7 +78,7 @@ register_result "registry-original-fixture" where
   original := true
   sources := []
   theorems := [Nat.add_comm]
-  corollaries := [Turing.MultiTapeTM.ComputableInSpace.mapWith]
+  corollaries := [Turing.MultiTapeTM.ComputableInSpaceWithOutput.mapWith]
   review := .agentReviewed
   reviewNote := "Fixture check by test suite."
   scope := "Exercises original := true, cross-module corollaries, review and reviewNote."

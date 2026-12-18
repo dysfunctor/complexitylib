@@ -60,10 +60,9 @@ def retry(request):
         try:
             return request()
         except urllib.error.HTTPError as e:
-            if e.code in (400, 401, 404):
+            if e.code in (400, 401, 404) or attempt == 5:
                 raise
-            if attempt == 5:
-                raise
+            e.close()
             print(f"github: retrying after {e}", file=sys.stderr, flush=True)
             time.sleep(5 * (attempt + 1))
         except (urllib.error.URLError, http.client.HTTPException, OSError,
@@ -150,6 +149,7 @@ def load_previous(source: str) -> list[dict]:
                     return json.load(r)
             except urllib.error.HTTPError as e:
                 if e.code == 404:
+                    e.close()
                     return []
                 raise
 

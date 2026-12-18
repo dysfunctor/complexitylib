@@ -30,7 +30,7 @@ variable {K : Type} [Field K] {n j r out : ℕ}
   {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
   (step : ShrinkVertexStep A B) (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
   (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
 
 /-- Every present immediate prepared record from the selected shrinking term
@@ -44,7 +44,7 @@ theorem prepareWord_width_le {maximum : ℕ} (hWidth : ∀ e, N.width e ≤ maxi
     ((step.prepareWord N term v S grid hidden bits key).getD ⟨0, Fin.elim0⟩).1 ≤
       S.kernelFactor (2 ^ j) * (maximum + 1) := by
   let network := step.inputNetwork N
-  let kernel := S.kernelWidths term.order network.width grid.direction grid.choice grid.fits
+  let kernel := S.kernelWidths term.order network.width grid.direction grid.choice
     step.layout out
   have hInput (a) : network.width a + 1 ≤ maximum + 1 :=
     Nat.add_le_add_right (hWidth _) 1

@@ -26,8 +26,8 @@ import Mathlib.Tactic.FinCases
 This module proves Helly-number-2 and diagonal fixed-point lemmas for ternary term absorption,
 together with subdirect-product decomposition theorems for finite `(2, 3)`-absorption-free
 idempotent algebras with symmetric operations of every positive arity (`SymAlg`, corresponding to
-width-1 constraint-satisfaction polymorphism clones
-[Kun et al., Section 1, Theorem 2][KunODonnellTamakiYoshidaZhou2012]).
+polymorphism clones of constraint-satisfaction templates decided by the basic linear-programming
+relaxation [Kun et al., Theorem 1.2, items 5 and 6][KunODonnellTamakiYoshidaZhou2012]).
 
 Combining the linked subdirect absorption theorem `subdirect_linked_eq_univ`
 ([Barto and Kozik, Section 2.1, Theorem 2.3 and Section 2.2, Theorem 2.11][BartoKozik2012]), left

@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshShapeLookup
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRegionAdmission
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRefreshScore
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeRegionAdmission
 import CslibFrontier.Computability.WordRAM.PreservesMask
-import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -20,6 +20,11 @@ import Mathlib.Tactic.FinCases
 
 The program reads the computed copy count, derives each direction from the old width row,
 selects the corresponding public bound, and then checks the private words and energy.
+
+## Main results
+
+* `exec` bounds the instruction count, proves that memory is preserved and characterizes
+  the verdict by `LegalRaw` under the stated memory and word-size assumptions.
 -/
 
 public section
@@ -37,6 +42,7 @@ private abbrev scanHead : Fin 32 := 18
 private abbrev scanLimit : Fin 32 := 19
 private abbrev copies : Fin 32 := 30
 private abbrev power : Fin 32 := 31
+/-- Register containing the binary acceptance flag. -/
 abbrev result : Fin 32 := 25
 
 private def setup : Code .exact 32 := ram_exact[
@@ -48,11 +54,13 @@ private def lookup (n B : ℕ) (table : (RefreshTie (Fin n) → Fin (B + 1)) →
   NativeShapeLookup.code (B + 1) (2 * (n * n))
     (fun row => table (row ∘ tieOrder n))
 
+/-- Query the public table, scale its entry and run the region checker. -/
 def code (n B : ℕ) (table : (RefreshTie (Fin n) → Fin (B + 1)) → ℕ) : Code .exact 32 :=
   .seq setup (.seq ((lookup n B table).rename query)
     (.seq cap (NativeRegionAdmission.code.rename checker)))
 
-def initial (oldBase oc oldLimit rawBase rc mass neg pos allowance copyAddr s : ℕ)
+/-- Reserve the lookup bank and initialize the region checker and copy-count address. -/
+@[expose] def initial (oldBase oc oldLimit rawBase rc mass neg pos allowance copyAddr s : ℕ)
     (mem : ℕ → ℕ) : Data 32 :=
   ⟨Fin.append (![oldBase, 0, 1, 0, 0, 0] : Fin 6 → ℕ)
     (Fin.append (NativeRegionAdmission.initial oldBase oc oldLimit rawBase rc 0 0 mass neg pos
@@ -66,12 +74,9 @@ def initial (oldBase oc oldLimit rawBase rc mass neg pos allowance copyAddr s : 
 structure Capacity (w n edges degree B s C u oldBase rawBase W maxBound : ℕ) (rate : ℚ) : Prop where
   spanOld : Fits w (oldBase + 2 * (n * n))
   spanRaw : Fits w (rawBase + n * edges)
-  oldWidth : Fits w W
-  digits : Fits w (B + 1)
-  shape : Fits w maxBound
+  digits : B + 1 ≤ 2 ^ w
   width : Fits w (u * s + u * maxBound)
   oldScore : Fits w ((2 * (n * n)) * W ^ 2)
-  rawScore : Fits w ((n * edges) * (u * s + u * maxBound) ^ 2)
   left : Fits w ((degree * rate.den) * ((n * edges) * (u * s + u * maxBound) ^ 2) +
     n * (-rate.num).toNat * ((2 * (n * n)) * W ^ 2))
   right : Fits w ((n * rate.num.toNat) * ((2 * (n * n)) * W ^ 2) + n * rate.den * C)
@@ -85,8 +90,7 @@ theorem Capacity.mono {w n edges degree B s C u U oldBase oldEnd rawBase rawEnd 
   have score := Nat.mul_le_mul_left (n * edges) (Nat.pow_le_pow_left width 2)
   exact ⟨room.spanOld.of_le (Nat.add_le_add_right co _),
     room.spanRaw.of_le (Nat.add_le_add_right cr _),
-    room.oldWidth, room.digits, room.shape, room.width.of_le width, room.oldScore,
-    room.rawScore.of_le score,
+    room.digits, room.width.of_le width, room.oldScore,
     room.left.of_le (Nat.add_le_add_right (Nat.mul_le_mul_left _ score) _), room.right⟩
 
 /-- Decide legality using the copy-count cell and the old and private rows in one memory. -/
@@ -129,8 +133,12 @@ theorem exec {D : Type} [Fintype D] (n degree B s C : ℕ) (hn : 0 < n) (hd : 0 
   have atPtr : a.regs 0 = oldBase := openRun.regs_eq (by decide)
   have hOne : a.regs 2 = 1 := openRun.regs_eq (by decide)
   have pos : 0 < h := Nat.mul_pos (by rw [show u = _ from copyAt]; exact Nat.zero_lt_succ _) hs
+  have fitCopies : 0 < u := Nat.pos_of_mul_pos_right pos
+  have fitTable : Fits w (readTable digits) := room.width.of_le <|
+    (le_sup (f := table) (mem_univ _)).trans <|
+      (Nat.le_mul_of_pos_left _ fitCopies).trans (Nat.le_add_left ..)
   have scan := NativeShapeLookup.exec readTable digits (a.comap query) atPtr ha hOne pos
-    room.spanOld room.digits (fun z => room.shape.of_le (le_sup (f := table) (mem_univ _))) (by
+    room.spanOld room.digits fitTable (by
       intro j
       have srcAt := oldReads (order.symm j)
       rw [show tieOrder n (order.symm j) = j from order.apply_symm_apply j] at srcAt
@@ -139,17 +147,12 @@ theorem exec {D : Type} [Fintype D] (n degree B s C : ℕ) (hn : 0 < n) (hd : 0 
       change _ / (WireEnergyGrid.copies (univ.sup src) B s * s) + 1 = _ / (u * s) + 1
       rw [show u = _ from copyAt])
   obtain ⟨b, lookupRun, ⟨bm, choice⟩, keep⟩ := ExecWithin.rename_post
-    (show Function.Injective query from fun _ _ eq =>
-      Fin.ext (congrArg (fun z : Fin 32 => z.val) eq))
-    scan
+    (by fin_index) scan
   have sameDir : digits ∘ order = dir := funext fun i => congrArg dir (order.symm_apply_apply i)
   change b.regs bound = table (digits ∘ order) at choice
   rw [sameDir] at choice
   have upper (i : Fin 32) (hi : 6 ≤ i.val := by decide) : b.regs i = a.regs i :=
-    keep i fun j eq => by
-      have val := congrArg Fin.val eq
-      change j.val = i.val at val
-      omega
+    keep i fun j eq => by fin_index
   have ub := (upper copies).trans ua
   have lit := le_sup (f := table) (mem_univ dir)
   have limLe := Nat.mul_le_mul_left u lit
@@ -165,28 +168,18 @@ theorem exec {D : Type} [Fintype D] (n degree B s C : ℕ) (hn : 0 < n) (hd : 0 
     apply Data.ext _ shared
     funext j
     by_cases d : checker j = scanLimit
-    · have je : j = 13 := Fin.ext (by
-        have eq := congrArg Fin.val d
-        change 6 + j.val = 19 at eq
-        omega)
+    · have je : j = 13 := by fin_index [scanLimit]
       subst j
       exact value
     have ck := store.regs_eq (Code.preserves_of_preservesAllPred
       (P := fun l => l ≠ scanLimit) (by decide) _ d)
-    have copy := ck.trans (upper (checker j) (by change 6 ≤ 6 + j.val; omega))
+    have copy := ck.trans (upper (checker j) (by fin_index))
     by_cases h₀ : checker j = scanHead
-    · have je : j = 12 := Fin.ext (by
-        have eq := congrArg Fin.val h₀
-        change 6 + j.val = 18 at eq
-        omega)
+    · have je : j = 12 := by fin_index [scanHead]
       subst j
       exact copy.trans sa
     have other : checker j ≠ head ∧ checker j ≠ copies := by
-      constructor <;> intro eq <;> have m := congrArg Fin.val eq
-      · change 6 + j.val = 1 at m
-        omega
-      · change 6 + j.val = 30 at m
-        omega
+      constructor <;> fin_index [checker, head, copies]
     have orig := openRun.regs_eq (Code.preserves_of_preservesAllPred
       (P := fun l => l ≠ scanHead ∧ l ≠ head ∧ l ≠ copies) (by decide) _ ⟨h₀, other⟩)
     refine (copy.trans orig).trans ?_
@@ -198,8 +191,7 @@ theorem exec {D : Type} [Fintype D] (n degree B s C : ℕ) (hn : 0 < n) (hd : 0 
   change ∃ y, ExecWithin w NativeRegionAdmission.code (region mem) y _ ∧ _ at validation
   rw [← init] at validation
   obtain ⟨y, check, ⟨ym, correct, bit⟩, _⟩ := ExecWithin.rename_post
-    (show Function.Injective checker from fun _ _ eq =>
-      Fin.ext (Nat.add_left_cancel (congrArg (fun z : Fin 32 => z.val) eq))) validation
+    (by fin_index) validation
   exact ⟨y, (openRun.seq (lookupRun.seq (store.seq check))).mono (by
     dsimp only [time, oc, rc]; omega),
     ym, correct, bit⟩

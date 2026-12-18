@@ -7,7 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.WordRAM.FourRussians.ExpandResizable
+import CslibFrontier.Computability.WordRAM.FourRussians.Expand
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 import CslibFrontier.Init
@@ -18,19 +18,17 @@ set_option linter.privateModule false
 section WordRAMFourRussiansExpandSection
 
 /-!
-# Four-Russians `Expand` and `ExpandResizable` Regression & Concrete Execution Tests
+# Four-Russians `Expand` Regression & Concrete Execution Tests
 
 Non-vacuous unit tests exercising `expandCode` macro expansion (`ExecBounded` with `y ≠ x`),
 `clearRangeCode` / `clearScratchCode` register zeroing with live-register preservation,
-`shiftAddr` / `memInsert` disjoint table insertion and concrete `DemonicGrow`, `expandRCode`,
-`RCode.IsShrinkFree`, and `ofProgramCode` execution.
+`shiftAddr` / `memInsert` disjoint table insertion, and `ofProgramCode` execution.
 -/
 
 
 namespace CslibFrontierTests.WordRAMFourRussiansExpand
 
 open Cslib.WordRAM
-open Cslib.WordRAM.Resizable
 open Cslib.WordRAM.FourRussians
 
 /-! ## `shiftAddr`, `memInsert`, and `clearScratchCode` -/
@@ -47,32 +45,6 @@ example :
   · decide
   · simpa [tab] using memInsert_tab tab mem (base := 4) (len := 8) (a := 5) (by omega) (by omega)
   · simpa [mem] using memInsert_shiftAddr 4 8 tab mem 4
-
-example :
-    let tabMem : ℕ → ℕ := fun a => a + 100
-    let mem : ℕ → ℕ := fun a => if a < 1 then 7 else 0
-    let mem' : ℕ → ℕ := memInsert 0 4 tabMem (fun a => if a = 1 then 42 else mem a)
-    ∃ mem₀, DemonicGrow 8 1 1 mem mem₀ ∧ memInsert 0 4 tabMem mem₀ = mem' ∧ mem₀ 1 = 42 := by
-  intro tabMem mem mem'
-  have hsa : shiftAddr 0 4 1 = 5 := by decide
-  have hgrow : DemonicGrow 8 (shiftAddr 0 4 1) 1 (memInsert 0 4 tabMem mem) mem' := by
-    rw [hsa]
-    refine ⟨fun a ha => ?_, fun a hlo hhi => ?_, fun a ha => ?_⟩
-    · by_cases hlt : a < 4
-      · simp [memInsert, mem', hlt]
-      · have ha' : a = 4 := by omega
-        subst ha'
-        simp [memInsert, mem', mem]
-    · have ha' : a = 5 := by omega
-      subst ha'
-      simp [memInsert, mem', Fits]
-    · have hne : a - 4 ≠ 1 := by omega
-      have hne0 : a - 4 ≠ 0 := by omega
-      simp [memInsert, mem', mem, show ¬a < 4 by omega, hne, hne0]
-  obtain ⟨mem₀, hg, heq⟩ := demonicGrow_memInsert (Nat.zero_le 1) hgrow
-  refine ⟨mem₀, hg, heq, ?_⟩
-  have h5 := congrFun heq 5
-  simpa [memInsert, mem'] using h5
 
 example :
     let x : Data 2 := ⟨![11, 22], fun _ => 0⟩
@@ -280,20 +252,6 @@ example :
     (by decide) le_rfl le_rfl (by decide) h2bd h2e
   exact ⟨⟨y, hy.toExecWithin, hreg⟩, ⟨y2, hy2, hreg2⟩, ofProgramCode_not_readsWidth (by decide),
     ofProgramCode_not_readsWidth (by decide)⟩
-
-/-! ## Exposed `RCode.IsShrinkFree` and `expandRCode` -/
-
-example : RCode.IsShrinkFree (r := 2) (B := .standard) (.seq (.op (.const 0 1)) (.grow 1)) := by
-  simp [RCode.IsShrinkFree]
-
-example : ¬RCode.IsShrinkFree (r := 2) (B := .standard) (.seq (.op (.const 0 1)) .shrink) := by
-  simp [RCode.IsShrinkFree]
-
-example : expandRCode (B := .standard) (B' := .standard) (r := 2) (r' := 3)
-    (fun o => .op (o.rename (Fin.castAdd 1))) (Fin.castAdd 1)
-    (.seq (.op (.const 0 1)) (.grow 1)) =
-    .seq (.op (.const (Fin.castAdd 1 0) 1)) (.grow (Fin.castAdd 1 1)) :=
-  rfl
 
 end CslibFrontierTests.WordRAMFourRussiansExpand
 

@@ -35,7 +35,7 @@ public section
 
 namespace Cslib.Complexity.STCON
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Prepare the pending call to the original adjacency machine using row-major vertex
 labels. The scan may retain additional data alongside the layered graph parameters. -/
@@ -69,9 +69,10 @@ open scoped QueryMachine.Subdivision in
 subdivision request when the graph parameters can be projected in linear workspace. -/
 theorem subdivisionLayeredCall_inSpace {Context : Type} (encContext : Context ↪ List Bool)
     (graph : Context → LayeredParameters)
-    (hgraph : ComputableInSpace graph encContext encLayeredParameters
+    (hgraph : ComputableInSpaceWithOutput graph encContext encLayeredParameters
       (fun ctx => (encContext ctx).length)) :
-    ComputableInSpace (subdivisionLayeredCall graph) (QueryMachine.Subdivision.encQuery encContext)
+    ComputableInSpaceWithOutput (subdivisionLayeredCall graph)
+      (QueryMachine.Subdivision.encQuery encContext)
       encLayeredCallback (fun q => (QueryMachine.Subdivision.encQuery encContext q).length) := by
   unfold encLayeredCallback
   space [subdivisionLayeredCall]

@@ -61,6 +61,8 @@ encryption-query preservation theorems.
   `Cslib.Crypto.SymmetricCipher.isQueryBounded_ccaToCIAdversary_of_isEncryptionQueryBounded`,
   `isQueryBounded_ccaToCIHiddenBitAdversary_of_isEncryptionQueryBounded`:
   encryption-query count preservation for every Theorem 9.1 reduction.
+* `Cslib.Crypto.AEWithinQueries`, `Cslib.Crypto.aeWithinQueries_of_withinQueries`: separate
+  encryption/decryption query budgets `(Qe, Qd)` for `CCAAdversary` on empty auxiliary input.
 
 ## Implementation notes
 
@@ -623,3 +625,21 @@ theorem isQueryBounded_ccaToCIHiddenBitAdversary (ctBound Qd : ℕ → ℕ)
     (isEncryptionQueryBounded_of_isQueryBounded hq)
 
 end Cslib.Crypto.SymmetricCipher
+
+namespace Cslib.Crypto
+
+/-- Separate encryption-query (`r.1`) and decryption-query (`r.2`) budgets for a `CCAAdversary` on
+empty auxiliary input at security parameter `n`. -/
+def AEWithinQueries (n : ℕ) (r : ℕ × ℕ) (adversary : CCAAdversary) : Prop :=
+  SymmetricCipher.IsEncryptionQueryBounded (adversary n []) r.1 ∧
+    SymmetricCipher.IsDecryptionQueryBounded (adversary n []) r.2
+
+/-- Every total `q`-query bound `(adversary n []).IsQueryBounded q` implies
+`AEWithinQueries n (q, q)` (in particular for `Game.WithinQueries n q adversary`). -/
+theorem aeWithinQueries_of_withinQueries {n q : ℕ} {adversary : CCAAdversary}
+    (hq : (adversary n []).IsQueryBounded q) :
+    AEWithinQueries n (q, q) adversary :=
+  ⟨SymmetricCipher.isEncryptionQueryBounded_of_isQueryBounded hq,
+   SymmetricCipher.isDecryptionQueryBounded_of_isQueryBounded hq⟩
+
+end Cslib.Crypto

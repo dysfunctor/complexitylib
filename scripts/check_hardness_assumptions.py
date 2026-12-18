@@ -89,16 +89,23 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+from assumptions_format import (  # noqa: E402
+    CODE,
+    HEADER,
+    INVENTORY_REL,
+    STATUSES,
+    cells,
+    is_separator_line,
+    parse_row_cells,
+)
 import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
 import results_registry as rr  # noqa: E402
 
-INVENTORY = ROOT / "manual/programs-crypto-and-probability/assumptions.md"
+INVENTORY = ROOT / INVENTORY_REL
 BASELINE = ROOT / "scripts/hardness_assumptions_baseline.json"
 BIBLIOGRAPHY = ROOT / "references.bib"
 UPSTREAM_BUILD = ROOT / ".lake/packages/cslib/.lake/build/lib/lean"
-HEADER = ["Assumption", "Status", "Source definition", "Deviations or relation", "Nonvacuity"]
-STATUSES = ("standard", "novel", "vocabulary")
 SECTIONS = ("docstrings", "locators", "headlines")
 NOVEL = "novel to this library"
 UNVERIFIED = "locator not verified"
@@ -120,7 +127,6 @@ _IDENT_UNDERSCORE_RIGHT_RE = re.compile(r"^_+[A-Za-z0-9]")
 _UNVERIFIED_BARE_LEFT_RE = re.compile(r"(?:(?:^|[(\[,;:—–]|\s-)\s*|\.\s+)[*_`]*$")
 _UNVERIFIED_BARE_RIGHT_RE = re.compile(r"^[*_`]*\s*(?:[)\],;—–]|\.(?!\w)|-\s|$)")
 UPDATE = "python3 scripts/check_hardness_assumptions.py --update-baseline"
-CODE = re.compile(r"`([^`]+)`")
 SOURCES_TARGET_RE = re.compile(
     r"^(?!//|/|[a-zA-Z][a-zA-Z0-9+.-]*:)(?:(?:\.\.?|[A-Za-z0-9._-]+)/)*sources\.md(?:#[^\s]*)?$"
 )
@@ -152,20 +158,6 @@ class Reading:
     summary: dict = field(default_factory=dict)
 
 
-def cells(line: str) -> list[str]:
-    """The cells of a Markdown table row, splitting at `|` outside code spans."""
-    out, current, code = [], "", False
-    for ch in line.strip().strip("|"):
-        if ch == "`":
-            code = not code
-        if ch == "|" and not code:
-            out.append(current.strip())
-            current = ""
-        else:
-            current += ch
-    return out + [current.strip()]
-
-
 def parse_inventory(text: str) -> tuple[list[Row], list[str]]:
     """The rows of every table with the inventory header, and the format errors."""
     rows, errors, in_table = [], [], False
@@ -177,21 +169,14 @@ def parse_inventory(text: str) -> tuple[list[Row], list[str]]:
         if row == HEADER:
             in_table = True
             continue
-        if not in_table or set(line.replace("|", "").strip()) <= set("-: "):
+        if not in_table or is_separator_line(line):
             continue
-        if len(row) != len(HEADER):
-            errors.append(f"line {number}: expected {len(HEADER)} cells, found {len(row)}")
+        try:
+            name, status, source, relation, nonvacuity = parse_row_cells(line)
+        except ValueError as err:
+            errors.append(f"line {number}: {err}")
             continue
-        names = CODE.findall(row[0])
-        status = row[1].strip().lower()
-        if len(names) != 1:
-            errors.append(f"line {number}: the first cell names one declaration in backticks")
-            continue
-        if status not in STATUSES:
-            errors.append(f"line {number}: status {row[1]!r} is not one of {', '.join(STATUSES)}")
-            continue
-        name = names[0] if names[0].startswith("Cslib.") else "Cslib.Crypto." + names[0]
-        rows.append(Row(name, status, row[2], row[3], row[4], number))
+        rows.append(Row(name, status, source, relation, nonvacuity, number))
     return rows, errors
 
 

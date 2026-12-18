@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # Exponential time

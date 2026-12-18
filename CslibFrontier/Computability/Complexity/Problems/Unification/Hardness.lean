@@ -16,14 +16,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
 
 /-!
-# Logspace P-hardness of finite first-order unifiability
+# Logspace P-hardness of finite and unrestricted first-order unifiability
 
 The reduction from false monotone circuit value uses one binary constructor and two constants.
 Each wire has two endpoint variables. Equality of two terms built with the constructor forces
 their corresponding arguments equal. At AND gates the two inputs connect the endpoints through
 a middle variable. At OR gates either input connects them directly. A true output forces the
-two constants to coincide. For a false output, expanding the references to later wires gives
-a substitution by finite terms.
+two constants to coincide, even if a variable may stand for an infinite tree. For a false
+output, expanding the references to later wires gives a substitution by finite terms.
+Thus the reduction never produces an equation with only infinite solutions.
 
 The construction adapts the lower-bound argument of Dwork, Kanellakis and Mitchell.
 They use simple DAGs, in which only leaves may be shared. Here a deterministic multitape
@@ -39,10 +40,16 @@ a slot for every gate argument lets the construction handle arbitrary fan-out.
 ## Main results
 
 * `Cslib.Complexity.Unification.isUnifier_packEquations_iff` preserves every unifier.
-* `Cslib.Complexity.Unification.mcvToUnification_mem_unifiable_iff` proves correctness on terms.
+* `Cslib.Complexity.Unification.mcvToUnification_output_false_of_eval_eq` extends the clash
+  argument to evaluations where equal pair values force equal argument values.
+* `Cslib.Complexity.Unification.mcvToUnification_mem_iff` proves correctness for every
+  language between finite and unrestricted unifiability.
+  `Cslib.Complexity.Unification.mcvToUnification_mem_unifiable_iff` is the finite case.
 * `Cslib.Complexity.Unification.computableInLogSpace_mcvToUnification` gives the space bound.
+* `Cslib.Complexity.Unification.logSpaceHard_of_subset` proves P-hardness for every
+  such language.
 * `Cslib.Complexity.Unification.logSpaceReducible_compl_monotoneCircuitValue` and
-  `Cslib.Complexity.Unification.logSpaceHard` give the reduction and P-hardness.
+  `Cslib.Complexity.Unification.logSpaceHard` give the finite reduction and P-hardness.
 
 ## References
 
@@ -87,15 +94,22 @@ private theorem subst_pack (σ : α → language.Term β) (ts : List (language.T
   | nil => exact const_subst σ false
   | cons t ts ih => simp [pack, subst_pair, ih]
 
-private theorem pack_map_eq_iff {l : List α} {f g : α → language.Term β} :
-    pack (l.map f) = pack (l.map g) ↔ ∀ a ∈ l, f a = g a := by
+private theorem eval_eq_of_pack_map_eq {γ : Type*} (eval : language.Term β → γ)
+    (hpair : ∀ {ts us : Fin 2 → language.Term β},
+      eval (.func Symbol.pair ts) = eval (.func Symbol.pair us) →
+      ∀ k, eval (ts k) = eval (us k))
+    {l : List α} {f g : α → language.Term β}
+    (h : eval (pack (l.map f)) = eval (pack (l.map g))) :
+    ∀ a ∈ l, eval (f a) = eval (g a) := by
   induction l with
   | nil => simp
-  | cons a l ih =>
-    simp only [List.map_cons, pack, List.forall_mem_cons, ← ih]
-    refine ⟨fun h => ?_, fun h => congrArg₂ pair h.1 h.2⟩
-    have hargs := eq_of_heq (Language.Term.func.inj h).2.2
-    exact ⟨congrFun hargs 0, congrFun hargs 1⟩
+  | cons a l ih => exact List.forall_mem_cons.mpr ⟨hpair h 0, ih (hpair h 1)⟩
+
+private theorem subst_pair_inj (σ : α → language.Term β) {ts us : Fin 2 → language.Term α}
+    (h : (Language.Term.func Symbol.pair ts).subst σ =
+      (Language.Term.func Symbol.pair us).subst σ) (k : Fin 2) :
+    (ts k).subst σ = (us k).subst σ :=
+  congrFun (eq_of_heq (Language.Term.func.inj h).2.2) k
 
 /-- Combine the two columns of a system of equations into a single equation by
 nesting each column under the binary constructor, ending in the first constant. -/
@@ -107,8 +121,11 @@ def packEquations (es : List (language.Term α × language.Term α)) :
 theorem isUnifier_packEquations_iff (σ : α → language.Term β)
     (es : List (language.Term α × language.Term α)) :
     IsUnifier σ (packEquations es).lhs (packEquations es).rhs ↔ IsUnifierList σ es := by
-  simp only [packEquations, IsUnifier, subst_pack, List.map_map, pack_map_eq_iff,
-    Function.comp_apply, IsUnifierList]
+  constructor
+  · exact eval_eq_of_pack_map_eq (·.subst σ) (subst_pair_inj σ)
+  · intro h
+    simp only [packEquations, IsUnifier, subst_pack, List.map_map]
+    exact congrArg pack (List.map_congr_left h)
 
 end
 
@@ -234,11 +251,11 @@ private def eqs (x : MonotoneCircuitValueInstance) : List (Term × Term) :=
   (List.range (total x)).flatMap (wireEqs x)
 
 -- A wire contributes two defining equations and, when seeded, equality of its endpoints.
-private theorem unifies_eqs_iff (x : MonotoneCircuitValueInstance) (σ : ℕ → Term) :
-    IsUnifierList σ (eqs x) ↔ ∀ i < total x,
-      (∀ b, (wireTerm i b).subst σ = (rightSide x i b).subst σ) ∧
-      (seedTest x i = true → (wireTerm i false).subst σ = (wireTerm i true).subst σ) := by
-  simp only [IsUnifierList, eqs, List.forall_mem_flatMap, List.mem_range]
+private theorem eval_eqs_iff {β : Type*} (x : MonotoneCircuitValueInstance) (eval : Term → β) :
+    (∀ p ∈ eqs x, eval p.1 = eval p.2) ↔ ∀ i < total x,
+      (∀ b, eval (wireTerm i b) = eval (rightSide x i b)) ∧
+      (seedTest x i = true → eval (wireTerm i false) = eval (wireTerm i true)) := by
+  simp only [eqs, List.forall_mem_flatMap, List.mem_range]
   refine forall_congr' fun i => forall_congr' fun _ => ?_
   cases hs : seedTest x i <;> simp [wireEqs, hs, Bool.forall_bool, and_assoc]
 
@@ -280,7 +297,7 @@ private theorem witness_wireTerm (x : MonotoneCircuitValueInstance) (i : ℕ) (s
 private theorem rightSide_witness (x : MonotoneCircuitValueInstance) (i : ℕ) (side : Bool) :
     (rightSide x i side).subst (witness x) = value x i side := by
   rw [rightSide, subst_pack, value, List.map_map]
-  refine pack_map_eq_iff.mpr fun k _ => ?_
+  refine congrArg pack (List.map_congr_left fun k _ => ?_)
   simp only [Function.comp_apply]
   cases port x i k side with
   | const b => exact const_subst _ b
@@ -290,7 +307,7 @@ private theorem value_eq_of_true (x : MonotoneCircuitValueInstance)
     (hf : x.trace (x.circuit.outputs 0).toNat = false) (i : ℕ) (hi : x.trace i = true) :
     value x i false = value x i true := by
   rw [value, value]
-  refine pack_map_eq_iff.mpr fun k _ => ?_
+  refine congrArg pack (List.map_congr_left fun k _ => ?_)
   have hne : i ≠ (x.circuit.outputs 0).toNat := fun he => by simp [he, hf] at hi
   by_cases hlast : k = 2 * x.gateList.length
   · simp [port, hlast, hne]
@@ -311,7 +328,7 @@ private theorem value_eq_of_true (x : MonotoneCircuitValueInstance)
 
 private theorem witness_unifies (x : MonotoneCircuitValueInstance)
     (hf : x.trace (x.circuit.outputs 0).toNat = false) : IsUnifierList (witness x) (eqs x) := by
-  rw [unifies_eqs_iff]
+  refine (eval_eqs_iff x (·.subst (witness x))).mpr ?_
   intro i hi
   simp only [witness_wireTerm, rightSide_witness]
   constructor
@@ -326,39 +343,46 @@ private theorem witness_unifies (x : MonotoneCircuitValueInstance)
 
 /-! ### A true output forces a clash -/
 
-private theorem unifier_port_eq (x : MonotoneCircuitValueInstance) (σ : ℕ → Term)
-    (hσ : IsUnifierList σ (eqs x)) (i k : ℕ) (hi : i < total x) (hk : k < ports x)
-    (he : (wireTerm i false).subst σ = (wireTerm i true).subst σ) :
-    (port x i k false).term.subst σ = (port x i k true).term.subst σ := by
-  have hwire := ((unifies_eqs_iff x σ).mp hσ i hi).1
+section
+
+variable {β : Type*} {x : MonotoneCircuitValueInstance} {eval : Term → β}
+  (hpair : ∀ {ts us : Fin 2 → Term},
+    eval (.func Symbol.pair ts) = eval (.func Symbol.pair us) →
+    ∀ k, eval (ts k) = eval (us k))
+
+include hpair
+
+private theorem eval_port_eq (hsol : ∀ p ∈ eqs x, eval p.1 = eval p.2)
+    (i k : ℕ) (hi : i < total x) (hk : k < ports x)
+    (he : eval (wireTerm i false) = eval (wireTerm i true)) :
+    eval (port x i k false).term = eval (port x i k true).term := by
+  have hwire := ((eval_eqs_iff x eval).mp hsol i hi).1
   have hpacked := (hwire false).symm.trans (he.trans (hwire true))
-  simp only [rightSide, subst_pack, List.map_map] at hpacked
-  exact pack_map_eq_iff.mp hpacked k (List.mem_range.mpr hk)
+  exact eval_eq_of_pack_map_eq eval hpair hpacked k (List.mem_range.mpr hk)
 
 -- Equality on input k forces equality along its half of the chain for AND,
 -- or directly between the endpoints for OR.
-private theorem unifier_gate_port (x : MonotoneCircuitValueInstance) (σ : ℕ → Term)
-    (hσ : IsUnifierList σ (eqs x)) (j k : ℕ)
-    (hj : j < x.gateList.length) (hk : k < 2)
+private theorem eval_gate_port (hsol : ∀ p ∈ eqs x, eval p.1 = eval p.2)
+    (j k : ℕ) (hj : j < x.gateList.length) (hk : k < 2)
     (ho : (gateAt x j).1 = .and ∨ (gateAt x j).1 = .or)
-    (hs : (wireTerm (arg (gateAt x j) k) false).subst σ =
-      (wireTerm (arg (gateAt x j) k) true).subst σ) :
-    σ (variableId (x.arity + j) (gateTag (gateAt x j).1 k false)) =
-      σ (variableId (x.arity + j) (gateTag (gateAt x j).1 k true)) := by
+    (hs : eval (wireTerm (arg (gateAt x j) k) false) =
+      eval (wireTerm (arg (gateAt x j) k) true)) :
+    eval (.var (variableId (x.arity + j) (gateTag (gateAt x j).1 k false))) =
+      eval (.var (variableId (x.arity + j) (gateTag (gateAt x j).1 k true))) := by
   have hi := gateArg_lt x j k hj hk ho
   have hw : x.arity + j < total x := Nat.add_lt_add_left hj _
   have hd : (2 * j + k) / 2 = j := by omega
   have hm : (2 * j + k) % 2 = k := by omega
   have hn : 2 * j + k < 2 * x.gateList.length := by omega
-  have h := unifier_port_eq x σ hσ _ (2 * j + k) (hi.trans hw) (Nat.lt_succ_of_lt hn) hs
-  simpa [port, hn.ne, hd, hm, hi, hw, ho, Slot.term, Language.Term.subst] using h
+  have h := eval_port_eq hpair hsol _ (2 * j + k) (hi.trans hw) (Nat.lt_succ_of_lt hn) hs
+  simpa [port, hn.ne, hd, hm, hi, hw, ho, Slot.term] using h
 
-private theorem unifier_eq_of_true (x : MonotoneCircuitValueInstance) (σ : ℕ → Term)
-    (hσ : IsUnifierList σ (eqs x)) (i : ℕ) (hi : i < total x) (ht : x.trace i = true) :
-    (wireTerm i false).subst σ = (wireTerm i true).subst σ := by
+private theorem eval_eq_of_true (hsol : ∀ p ∈ eqs x, eval p.1 = eval p.2)
+    (i : ℕ) (hi : i < total x) (ht : x.trace i = true) :
+    eval (wireTerm i false) = eval (wireTerm i true) := by
   induction i using Nat.strong_induction_on with
   | ind i ih =>
-    have hseed := ((unifies_eqs_iff x σ).mp hσ i hi).2
+    have hseed := ((eval_eqs_iff x eval).mp hsol i hi).2
     by_cases hi₀ : i < x.arity
     · apply hseed
       simpa only [seedTest, hi₀, ite_true, trace_input _ _ hi₀] using ht
@@ -369,7 +393,7 @@ private theorem unifier_eq_of_true (x : MonotoneCircuitValueInstance) (σ : ℕ 
           (hg : (gateAt x j).1 = .and ∨ (gateAt x j).1 = .or)
           (htr : x.trace (arg (gateAt x j) k) = true) :=
         have hlt := gateArg_lt x j k hj hk hg
-        unifier_gate_port x σ hσ j k hj hk hg (ih _ hlt (hlt.trans hi) htr)
+        eval_gate_port hpair hsol j k hj hk hg (ih _ hlt (hlt.trans hi) htr)
       cases hg : (gateAt x j).1 with
       | const b =>
         apply hseed
@@ -386,40 +410,62 @@ private theorem unifier_eq_of_true (x : MonotoneCircuitValueInstance) (σ : ℕ 
         -- Either input alone identifies the two endpoints.
         simp only [codeValue, hg, Bool.or_eq_true] at hgate
         rcases hgate with hleft | hright
-        · simpa [hg, gateTag, wireTerm, Language.Term.subst] using
-            propagate 0 (by decide) (.inr hg) hleft
-        · simpa [hg, gateTag, wireTerm, Language.Term.subst] using
-            propagate 1 (by decide) (.inr hg) hright
+        · simpa [hg, gateTag, wireTerm] using propagate 0 (by decide) (.inr hg) hleft
+        · simpa [hg, gateTag, wireTerm] using propagate 1 (by decide) (.inr hg) hright
 
-private theorem unifies_iff (x : MonotoneCircuitValueInstance) :
-    (∃ σ : ℕ → Term, IsUnifierList σ (eqs x)) ↔ x ∈ MonotoneCircuitValueᶜ := by
-  have ho : x.trace (x.circuit.outputs 0).toNat =
-      x.circuit.eval Monotone.interpretation x.input 0 := x.trace_toNat _
-  change _ ↔ ¬ x.circuit.eval Monotone.interpretation x.input 0 = true
-  rw [← ho]
-  constructor
-  · rintro ⟨σ, hσ⟩ htrue
-    have hi : (x.circuit.outputs 0).toNat < total x := by
-      rw [total, gateList_length]
-      exact (x.circuit.outputs 0).toNat_lt
-    have he := unifier_eq_of_true x σ hσ _ hi htrue
-    have ha := unifier_port_eq x σ hσ _ (2 * x.gateList.length) hi (Nat.lt_succ_self _) he
-    have clash : (constant false : Term) = constant true := by
-      simpa [port, Slot.term, const_subst] using ha
-    cases (Language.Term.func.inj clash).2.1
-  · intro h
-    exact ⟨_, witness_unifies x (Bool.eq_false_iff.mpr h)⟩
+end
 
 /-- Turn a monotone circuit and its input into one equation between finite terms.
 The two columns of the wire equations form the left and right terms. -/
 def mcvToUnification (x : MonotoneCircuitValueInstance) : UnificationInstance language ℕ :=
   packEquations (eqs x)
 
-/-- The equation is unifiable exactly when the monotone circuit outputs false. -/
+/-- An evaluation that solves the circuit equation forces a false output if it distinguishes
+the constants and equal pair values imply equal values of corresponding arguments.
+The values can be infinite trees. -/
+theorem mcvToUnification_output_false_of_eval_eq {β : Type*} (x : MonotoneCircuitValueInstance)
+    (eval : Term → β) (hpair : ∀ {ts us : Fin 2 → Term},
+      eval (.func Symbol.pair ts) = eval (.func Symbol.pair us) →
+      ∀ k, eval (ts k) = eval (us k))
+    (hne : eval (.func Symbol.zero Fin.elim0) ≠ eval (.func Symbol.one Fin.elim0))
+    (h : eval (mcvToUnification x).lhs = eval (mcvToUnification x).rhs) :
+    x ∉ MonotoneCircuitValue := by
+  intro htrue
+  have hsol := eval_eq_of_pack_map_eq eval hpair h
+  have hi : (x.circuit.outputs 0).toNat < total x := by
+    rw [total, gateList_length]
+    exact (x.circuit.outputs 0).toNat_lt
+  have he := eval_eq_of_true hpair hsol _ hi ((x.trace_toNat _).trans htrue)
+  have ha := eval_port_eq hpair hsol _ (2 * x.gateList.length) hi (Nat.lt_succ_self _) he
+  apply hne
+  simpa [port, Slot.term, constant] using ha
+
+open scoped InfiniteTerm in
+/-- A false output gives a finite solution. A true output rules out even an infinite
+solution. Thus every language between finite and unrestricted unifiability agrees
+on the equations produced by the reduction. -/
+theorem mcvToUnification_mem_iff {S : Set (UnificationInstance language ℕ)}
+    (hfin : Unifiable language ℕ ⊆ S) (hinf : S ⊆ UnrestrictedUnifiable language ℕ)
+    (x : MonotoneCircuitValueInstance) : mcvToUnification x ∈ S ↔ x ∉ MonotoneCircuitValue := by
+  constructor
+  · intro h
+    obtain ⟨σ, eq⟩ := hinf h
+    apply mcvToUnification_output_false_of_eval_eq x (·.realize σ) _ _ eq
+    · intro _ _ hpair
+      obtain ⟨_, _, args⟩ := InfiniteTerm.func_inj hpair
+      exact args
+    · intro clash
+      cases eq_of_heq (InfiniteTerm.func_inj clash).1
+  · intro h
+    apply hfin
+    refine ⟨witness x, (isUnifier_packEquations_iff _ (eqs x)).mpr (witness_unifies x ?_)⟩
+    rw [trace_toNat]
+    exact Bool.eq_false_iff.mpr h
+
+/-- The equation has a finite unifier exactly when the monotone circuit outputs false. -/
 theorem mcvToUnification_mem_unifiable_iff (x : MonotoneCircuitValueInstance) :
-    mcvToUnification x ∈ Unifiable language ℕ ↔ x ∉ MonotoneCircuitValue := by
-  simp only [Unifiable, Set.mem_ofPred_eq, mcvToUnification, isUnifier_packEquations_iff]
-  exact unifies_iff x
+    mcvToUnification x ∈ Unifiable language ℕ ↔ x ∉ MonotoneCircuitValue :=
+  mcvToUnification_mem_iff (Set.Subset.refl _) unifiable_subset_unrestrictedUnifiable x
 
 /-! ### Prefix encoding -/
 
@@ -567,20 +613,35 @@ theorem computableInLogSpace_mcvToUnification :
 
 end Space
 
+private theorem reduction {S : Set (UnificationInstance language ℕ)}
+    (hfin : Unifiable language ℕ ⊆ S) (hinf : S ⊆ UnrestrictedUnifiable language ℕ) :
+    LogSpaceReducible encMonotoneCircuitValue (encUnificationInstance language ℕ symbolCode)
+      MonotoneCircuitValueᶜ S :=
+  ⟨mcvToUnification, computableInLogSpace_mcvToUnification,
+    fun x => (mcvToUnification_mem_iff hfin hinf x).symm⟩
+
 /-- Monotone circuits with false output reduce to unifiability of finite terms. -/
 theorem logSpaceReducible_compl_monotoneCircuitValue :
     LogSpaceReducible encMonotoneCircuitValue (encUnificationInstance language ℕ symbolCode)
       MonotoneCircuitValueᶜ (Unifiable language ℕ) :=
-  ⟨mcvToUnification, computableInLogSpace_mcvToUnification,
-    fun x => (mcvToUnification_mem_unifiable_iff x).symm⟩
+  reduction (Set.Subset.refl _) unifiable_subset_unrestrictedUnifiable
+
+/-- Any language that accepts every finitely solvable equation and rejects every
+equation with no solution even in infinite trees is P-hard. It may answer either way
+when all solutions require an infinite tree. As in [DworkKanellakisMitchell1984],
+Theorem 2, p. 45, one construction serves both problems. -/
+theorem logSpaceHard_of_subset {S : Set (UnificationInstance language ℕ)}
+    (hfin : Unifiable language ℕ ⊆ S) (hinf : S ⊆ UnrestrictedUnifiable language ℕ) :
+    LogSpaceHard @P (encUnificationInstance language ℕ symbolCode) S :=
+  LogSpaceHard.trans
+    (HardUnder.compl (fun _ _ h => h.compl) (fun _ _ hA => compl_mem_P hA)
+      MonotoneCircuitValue.logSpaceHard) (reduction hfin hinf)
 
 /-- Finite first-order unifiability is P-hard under deterministic logspace many-one
 reductions, even with just one binary constructor and two constants. -/
 theorem logSpaceHard :
     LogSpaceHard @P (encUnificationInstance language ℕ symbolCode) (Unifiable language ℕ) :=
-  LogSpaceHard.trans
-    (HardUnder.compl (fun _ _ h => h.compl) (fun _ _ hA => compl_mem_P hA)
-      MonotoneCircuitValue.logSpaceHard) logSpaceReducible_compl_monotoneCircuitValue
+  logSpaceHard_of_subset (Set.Subset.refl _) unifiable_subset_unrestrictedUnifiable
 
 /-- A variable can be unified with a constant. -/
 private example : ⟨.var 0, constant true⟩ ∈ Unifiable language ℕ :=
@@ -597,12 +658,11 @@ private example : ⟨constant false, constant true⟩ ∉ Unifiable language ℕ
   rw [const_subst, const_subst] at hσ
   cases (Language.Term.func.inj hσ).2.1
 
-/-- The occurs check rules out the cyclic equation `x = pair x x`. -/
-private example : ⟨.var 0, pair (.var 0) (.var 0)⟩ ∉ Unifiable language ℕ := by
-  rintro ⟨σ, hσ⟩
-  let t : Term := pair (.var 0) (.var 0)
-  have hx : 0 ∈ termVars t := Set.mem_iUnion.mpr ⟨(0 : Fin 2), rfl⟩
-  have hlt := termSize_lt_termSize_subst_of_mem_termVars_of_not_isVar (σ := σ) hx rfl
-  exact hlt.ne (congrArg termSize hσ)
+/-- The occurs check rules out `x = pair x x`, which the full infinite binary tree solves.
+Thus the two bounds in `logSpaceHard_of_subset` differ even for this signature. -/
+private example : ⟨.var 0, pair (.var 0) (.var 0)⟩ ∈
+    UnrestrictedUnifiable language ℕ \ Unifiable language ℕ := by
+  simpa only [pair, Matrix.vec_single_eq_const, Matrix.vecCons_const] using
+    cyclic_mem_unrestrictedUnifiable_diff_unifiable (L := language) Symbol.pair 0
 
 end Cslib.Complexity.Unification

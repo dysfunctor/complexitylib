@@ -24,7 +24,7 @@ without requiring `Polynomial` bounds) and explicit distinguishing error surface
 All theorems are original library infrastructure in the **statistical, call-bounded port model**
 (#6043, #11047):
 * Participants have unbounded local computation; computational polynomial-time execution and runtime
-  UC bounds remain open in #6043 and #11047.
+  UC bounds remain open in #11047.
 * Corruptions are static (`C : Finset (Fin n)`), protocols have a fixed party count `n` and fixed
   single-session structure sharing one global setup `G : GlobalSetup GSpec`, and communication is
   pull-only.

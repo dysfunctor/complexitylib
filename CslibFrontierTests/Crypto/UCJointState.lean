@@ -7,7 +7,6 @@ Authors: Karn Seth
 import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
 import CslibFrontier.Crypto.Protocols.UC.JointState
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Tactic.Negligible
 import CslibFrontierTests.Crypto.UCMultiSession
 
 /-! # Joint-state UC witness tests -/

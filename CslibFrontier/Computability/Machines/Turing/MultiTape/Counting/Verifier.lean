@@ -49,13 +49,13 @@ variable {α : Type}
 
 private theorem polynomial_clock {β γ : Type} {f : β → γ} {input : β ↪ List Bool}
     {output : γ ↪ List Bool} (hf : ComputableInPolyTime f input output) :
-    ∃ P : Polynomial ℕ, ComputableInBigO f input output
+    ∃ P : Polynomial ℕ, ComputableInO f input output
       (fun x => P.eval (input x).length) (fun x => P.eval (input x).length) := by
   obtain ⟨c, d, h⟩ := computableInPolyTime_exists_timeAndSpace hf
   refine ⟨C c * (X + 1) ^ d, 1, h.mono (fun x => ?_) (fun x => ?_)⟩ <;> simp
 
 private theorem prepare_clock (enc : α ↪ List Bool) (p : Polynomial ℕ) :
-    ∃ P : Polynomial ℕ, ComputableInBigO (fun a => p.eval (enc a).length) enc encUnary
+    ∃ P : Polynomial ℕ, ComputableInO (fun a => p.eval (enc a).length) enc encUnary
       (fun a => P.eval (enc a).length) (fun a => P.eval (enc a).length) :=
   polynomial_clock ((ComputableInPolyTime.unary_eval p).comp
     (ComputableInPolyTime.encoding_length enc))

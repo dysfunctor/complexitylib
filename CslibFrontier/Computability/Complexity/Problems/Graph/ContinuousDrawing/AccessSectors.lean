@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDr
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 import CslibFrontier.Foundations.Topology.FirstContact
 import Mathlib.Analysis.Normed.Affine.AddTorsor
+import Mathlib.Topology.Algebra.Affine
 import Mathlib.Topology.Subpath
 
 /-!

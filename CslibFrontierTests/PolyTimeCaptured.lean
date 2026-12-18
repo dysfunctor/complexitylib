@@ -508,10 +508,11 @@ example : ComputableInPolyTime
   fun_prop
 
 -- Negative guard: `sumElimWithInput` must not conflate `encNat` and `encUnary` summand encodings.
-example (f : ℕ → ℕ) (_hf : ComputableInPolyTime f encUnary encNat) : True := by
+example (f : ℕ → ℕ) (hf : ComputableInPolyTime f encUnary encNat) :
+    ComputableInPolyTime (Sum.elim f id) (encSum encUnary encNat) encNat := by
   fail_if_success
-    exact (by fun_prop : ComputableInPolyTime (Sum.elim f id) (encSum encNat encNat) encNat)
-  trivial
+    have : ComputableInPolyTime (Sum.elim f id) (encSum encNat encNat) encNat := by fun_prop
+  fun_prop
 
 -- Nested `Sum.elim` with local branch certificates and conditionals closes under `polytime`.
 example (h : ℕ × Bool → ℕ) (hh : ComputableInPolyTime h (encProd encUnary encBool) encUnary) :

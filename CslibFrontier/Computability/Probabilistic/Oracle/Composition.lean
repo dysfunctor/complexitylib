@@ -264,25 +264,31 @@ theorem IsPPTOn.isOraclePPTOn [Finite Operation] {program : α → ProbComp γ}
     (h : IsPPTOn input output program) :
     IsOraclePPTOn (Operation := Operation) input output
       (fun a => ProbOracleComp.sample (program a)) := by
-  obtain ⟨k, Control, hfinite, machine, c, d, h⟩ := h
-  refine ⟨inferInstance, k, Control, hfinite, ofClosed machine, c, d,
-    fun a State oracle s => ?_⟩
-  rw [run_interpret_runOracle_ofClosed, ← h a, ← ProbOracleComp.sample_map,
-    ProbOracleComp.runWith_sample, ProbComp.eval_map]
+  obtain ⟨k, Control, hfinite, machine, c, d, h⟩ := h.exists_halting_polyClock
+  let _ := hfinite
+  refine IsOraclePPTOn.of_halting_clock (ofClosed machine)
+    (polynomiallyBounded_iff_le.mpr ⟨c, d, fun _ => le_rfl⟩) fun a State oracle s => ?_
+  obtain ⟨hout, hhalt⟩ := h a
+  refine ⟨?_, ?_⟩
+  · rw [run_interpret_runOracle_ofClosed, ← hout, ProbOracleComp.runWith_sample, PMF.map_comp,
+      PMF.map_comp]
+    rfl
+  · intro final hfinal
+    change final ∈ (ProbOracleComp.runWith oracle
+      ((ofClosed (Operation := Operation) machine).runOracleConfigFrom
+        (c * ((input a).length + 1) ^ d)
+        { tapes := (machine.initialConfig (input a)).tapes, channels := fun _ => {} }) s).support
+      at hfinal
+    rw [runWith_runOracleConfigFrom_ofClosed] at hfinal
+    obtain ⟨cfg, hcfg, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfinal
+    exact hhalt cfg hcfg
 
-/-- A sampled closed program certified without external channels is closed strict PPT: the
-realizing machine has no channels, so it is a closed machine with the same output law. -/
+/-- A sampled closed program certified without external channels is closed strict PPT: `IsPPTOn`
+is the `Operation = Empty` specialization of `IsOraclePPTOn`. -/
 theorem IsOraclePPTOn.isPPTOn {program : α → ProbComp γ}
     (h : IsOraclePPTOn (Operation := Empty) input output
       (fun a => ProbOracleComp.sample (program a))) :
-    IsPPTOn input output program := by
-  obtain ⟨_, k, Control, hfinite, machine, c, d, h⟩ := h
-  refine ⟨k, Control, hfinite, machine, c, d, fun a => ?_⟩
-  have h := congrArg (PMF.map Prod.fst) (h a Unit (fun q => q.1.elim) ())
-  rw [← ProbOracleComp.sample_map, ProbOracleComp.runWith_sample,
-    runOracle_eq_sample_runClosed, ProbOracleComp.runWith_sample,
-    PMF.map_comp, PMF.map_comp, ProbComp.eval_map] at h
-  have hid : (Prod.fst ∘ fun word : List Bool => (word, ())) = id := rfl
-  rwa [hid, PMF.map_id, PMF.map_id] at h
+    IsPPTOn input output program :=
+  isPPTOn_iff_isOraclePPTOn_empty.mpr h
 
 end Cslib.Probability

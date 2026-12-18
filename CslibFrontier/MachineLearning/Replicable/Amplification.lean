@@ -427,8 +427,8 @@ exist thresholds `a, b : ℝ` and `k, N ≥ 1` such that `amplifyFinite A a b k 
 `ρ`-replicable** and `(good, β)`-accurate on `𝒟`. -/
 theorem exists_amplifyFinite [Fintype α] [Nonempty α] [LinearOrder α]
     (A : Algorithm X Ω α m) {𝒟 : Set (PMF X)} {good : PMF X → Set α} {β₀ ρ β : ℝ}
-    (hacc : IsAccurateFor A 𝒟 good β₀) (_hβ₀_nonneg : 0 ≤ β₀)
-    (hβ₀ : β₀ < 1 / ((Fintype.card α : ℝ) + 1)) (hρ : 0 < ρ) (hβ : 0 < β) :
+    (hacc : IsAccurateFor A 𝒟 good β₀) (hβ₀ : β₀ < 1 / ((Fintype.card α : ℝ) + 1))
+    (hρ : 0 < ρ) (hβ : 0 < β) :
     ∃ (a b : ℝ) (k N : ℕ) (_ : NeZero k) (_ : NeZero N),
       IsReplicable (amplifyFinite A a b k N) ρ ∧
       IsAccurateFor (amplifyFinite A a b k N) 𝒟 good β := by

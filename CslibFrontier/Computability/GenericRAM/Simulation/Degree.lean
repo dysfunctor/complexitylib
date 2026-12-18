@@ -247,7 +247,7 @@ theorem pcEquals_hasDegree (enc : M.Encoding) (c : NativeCertificate s ei (encod
   have heq : (⟨fun p : ℕ × ℕ => ((encNat p.1).length + 1) *
       ((encNat p.1).length + (encNat p.2).length + 1),
     fun p : ℕ × ℕ => (encProd encNat encNat p).length,
-    ComputableInO.eq encNat⟩ : NativeCertificate (fun p : ℕ × ℕ => decide (p.1 = p.2))
+    ComputableInOWithOutput.eq encNat⟩ : NativeCertificate (fun p : ℕ × ℕ => decide (p.1 = p.2))
       (encProd encNat encNat) encBool).HasDegree D := by
     refine hasDegree_of_space_linear _ (DegreeBounded.mono_deg ⟨1, fun p => ?_⟩ hD)
       ⟨1, fun p => by simp⟩ (by omega)
@@ -276,8 +276,10 @@ theorem stepCertificate_hasDegree (enc : M.Encoding) (N : M.NativePrimitives enc
     (p : Program M r) (hN : N.HasDegree D) (hD : 3 ≤ D) :
     (stepCertificate enc N p).HasDegree D := by
   have h1 : 1 ≤ D := by omega
-  have hcfg := linear_hasDegree (ComputableInO.fst enc.config (encoding (M := M) (r := r) enc)) h1
-  have hst := linear_hasDegree (ComputableInO.snd enc.config (encoding (M := M) (r := r) enc)) h1
+  have hcfg :=
+    linear_hasDegree (ComputableInOWithOutput.fst enc.config (encoding (M := M) (r := r) enc)) h1
+  have hst :=
+    linear_hasDegree (ComputableInOWithOutput.snd enc.config (encoding (M := M) (r := r) enc)) h1
   exact branch_hasDegree _ _ _
     (comp_hasDegree _ _ hN.validPC
       (prod_hasDegree _ _ hcfg (fst_hasDegree _ (Native.fields_hasDegree enc _ hst))))
@@ -295,11 +297,12 @@ theorem roundCertificate_hasDegree (enc : M.Encoding) (N : M.NativePrimitives en
   have hres : (stepResultCertificate enc N p).HasDegree D :=
     (option_hasDegree _ _ _
       (comp_hasDegree _ _ hcont (snd_hasDegree _ (linear_hasDegree
-        (ComputableInO.of_eq (f := fun x : M.Config × Result M r => x) fun _ => rfl) h1)))
+        (ComputableInOWithOutput.of_eq (f := fun x : M.Config × Result M r => x) fun _ => rfl) h1)))
       (snd_hasDegree _ (linear_hasDegree _ h1))
       (comp_hasDegree _ _ (stepCertificate_hasDegree enc N p hN hD)
         (prod_hasDegree _ _ (fst_hasDegree _ (fst_hasDegree _ (linear_hasDegree
-          (ComputableInO.of_eq (f := fun x : (M.Config × Result M r) × FiniteState M r => x)
+          (ComputableInOWithOutput.of_eq
+            (f := fun x : (M.Config × Result M r) × FiniteState M r => x)
             fun _ => rfl) h1)))
           (snd_hasDegree _ (linear_hasDegree _ h1)))) h1).of_eq _ rfl rfl
       fun q => (stepResult_eq q.1 p q.2).symm
@@ -384,7 +387,7 @@ theorem transport_inO_of_hasDegree (enc : M.Encoding) (N : M.NativePrimitives en
     {B : α → ℕ}
     (hOutLen : ∀ a, ∀ j ≤ steps a,
       (resultEncoding enc (run (cfg a) p j (initState a))).length ≤ B a) :
-    ComputableInO f ei enc.value
+    ComputableInOWithOutput f ei enc.value
       (fun a => cSteps.time a + cCfg.time a + cInit.time a +
         (runInputEncoding enc (steps a, (cfg a, initState a))).length +
         (steps a + 1) * ((2 * (enc.config (cfg a)).length + B a + 2) ^ D +

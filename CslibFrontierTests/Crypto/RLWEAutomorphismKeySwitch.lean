@@ -7,7 +7,8 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision
+import CslibFrontier.Crypto.Computational.RLWE.SearchToDecision.Efficient
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -358,5 +359,109 @@ example :
   have hne := hζ.pow_ne_one_of_pos_of_lt (by norm_num) (by norm_num : 2 < 2 * 2 ^ 1)
   have hbad : ∀ x : ZMod 2, x ^ (2 * 2 ^ 1) = 1 → x ^ 2 = 1 := by decide
   exact hne (hbad ζ hpow)
+
+/-- Direct computable checks for native RLWE residue encodings, root/exponent search, and
+block indexing at `d = 4, q = 17`. -/
+example :
+    let B : Fin 1 → Ciphertext 4 17 :=
+      fun _ => ⟨Negacyclic.ofCoeffs ![1, 2, 3, 4], Negacyclic.ofCoeffs ![5, 6, 7, 8]⟩
+    decodeRLWEBatchResidues 1 4 (encodeRLWEBatch B) =
+      ([[1, 2, 3, 4]], [[5, 6, 7, 8]]) ∧
+    findNegacyclicRoot 4 17 = 2 ∧
+    findGaloisK 4 0 1 = 3 ∧
+    (rlweBlockEquiv 4 17 2 1 (⟨1, by decide⟩, ⟨5, by decide⟩, ⟨1, by decide⟩, ⟨0, by decide⟩)).val =
+      45 := by
+  refine ⟨?_, by decide, by decide, ?_⟩
+  · rw [decodeRLWEBatchResidues_encodeRLWEBatch]
+    decide
+  · rw [rlweBlockEquiv_val]
+    decide
+
+/-- Non-vacuous concrete witness for `rlwe_searchToDecision_word_concrete` at `d = 4` (`m = 2`),
+`q = 17`, `n_samp = 1`, `N = 10 ^ 16`, `width = 128`: the advice-free word-level solver achieves a
+strictly positive (`≥ 1 / 16`) search success probability against `witnessDist`. -/
+example :
+    let adv : List Bool → ProbComp Bool := fun w =>
+      let p := decodeRLWEBatchResidues 1 (2 ^ 2) w
+      pure (decide (p.1.headD [] = [0, 0, 0, 0] ∧
+        ((p.2.headD []).headD 0 : ZMod 17) ∈ witnessTernarySet))
+    (1 / 16 : ℝ) ≤
+      (Game.succProbability
+        (rlweSearchGame (2 ^ 2) (rlweS2DSamples (2 ^ 2) 17 (10 ^ 16) 1) 17
+          (iidPolyLaw 2 witnessTernaryPMF)
+          (reduceRLWESearchToDecisionWord (2 ^ 2) 17 1 (10 ^ 16) 128 adv)) : ℝ) := by
+  intro adv
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  have hχ : IsGaloisInvariant (iidPolyLaw 2 witnessTernaryPMF) :=
+    isGaloisInvariant_of_iid_symm witnessTernaryPMF witnessTernaryPMF_symm
+  have hD : ∀ B : Fin 1 → Ciphertext (2 ^ 2) 17,
+      (witnessDist B).eval = (adv (encodeRLWEBatch B)).eval := by
+    intro B
+    have hdec := decodeRLWEBatchResidues_encodeRLWEBatch B
+    have hmask : (polyResidues (B 0).mask.coeffs = [0, 0, 0, 0]) ↔ (B 0).mask = 0 := by
+      constructor
+      · intro h
+        ext i
+        have hi := congrArg (fun l => l.getD i.val 0) h
+        have hv : ((B 0).mask.coeffs i).val = 0 := by
+          fin_cases i <;> simpa [polyResidues] using hi
+        exact ZMod.val_injective 17 (by simpa using hv)
+      · intro h
+        simp [h, polyResidues]
+    have hbody : (((polyResidues (B 0).body.coeffs).headD 0 : ℕ) : ZMod 17) =
+        (B 0).body.coeffs 0 := by
+      simp [polyResidues]
+    simp only [adv, hdec, witnessDist, witnessDistPred, ProbComp.eval_pure]
+    simp only [List.ofFn_succ, Fin.isValue, List.ofFn_zero, List.headD_cons]
+    simp only [hmask, hbody]
+  have hconc := rlwe_searchToDecision_word_concrete (m := 2) (q := 17) (n_samp := 1)
+    (by decide) (iidPolyLaw 2 witnessTernaryPMF) hχ witnessDist adv hD
+    (ε := 1 / 120000) (by norm_num) witnessDist_advantage_ge (10 ^ 16) 128
+  have hexp : Real.exp (-(10 ^ 16 : ℝ) * ((1 / 120000 : ℝ) / (2 ^ 2 : ℝ)) ^ 2 / 2) ≤
+      1 / 5001 := by
+    calc Real.exp (-(10 ^ 16 : ℝ) * ((1 / 120000 : ℝ) / (2 ^ 2 : ℝ)) ^ 2 / 2)
+        ≤ Real.exp (-(5000 : ℝ)) := Real.exp_le_exp.mpr (by norm_num)
+      _ = (Real.exp 5000)⁻¹ := Real.exp_neg 5000
+      _ ≤ (5001 : ℝ)⁻¹ := inv_anti₀ (by norm_num) (by linarith [Real.add_one_le_exp (5000 : ℝ)])
+      _ = 1 / 5001 := (one_div _).symm
+  have htw : (1 : ℝ) / 2 ^ 128 ≤ 1 / 10 ^ 30 := by
+    norm_num
+  nlinarith
+
+/-- Nonvacuity witness for `SearchRLWE`: at constant `(d = 1, n_samp = 1, q = 2)` with zero noise
+`PMF.pure 0`, a constant zero-secret PPT word solver succeeds with probability at least `1 / 2` in
+`rlweSearchGame`, refuting `SearchRLWE`. -/
+private theorem not_searchRLWE_const :
+    ¬ SearchRLWE (fun _ => 1) (fun _ => 1) (fun _ => 2) (fun _ => PMF.pure 0) := by
+  intro hsearch
+  let target : List Bool := PrimeLWE.encZModVec 1 2 (0 : Fin 1 → ZMod 2)
+  let adv : ℕ → List Bool → ProbComp (List Bool) := fun _ _ => pure target
+  have hadvDet : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ × List Bool => target)
+      (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits)
+      Turing.MultiTapeTM.encBits :=
+    Turing.MultiTapeTM.ComputableInPolyTime.const target
+  have hnegl := hsearch adv hadvDet.isPPTOn.isPPT
+  have hle : ∀ κ : ℕ, (2⁻¹ : ℝ≥0) ≤
+      Game.succProbability (rlweSearchGame 1 1 2 (PMF.pure 0) (adv κ)) := by
+    intro κ
+    have hcard : Fintype.card (Negacyclic (ZMod 2) 1) = 2 := by
+      rw [Fintype.card_congr (Negacyclic.coeffsEquiv (R := ZMod 2) (n := 1))]
+      simp
+    have hzero : (rlweBatchLaw (d := 1) (q := 2) 1 (PMF.pure 0) 0).bind (fun P =>
+        (ProbComp.eval (adv κ (encodeRLWEBatch P))).bind fun guessWord =>
+          PMF.pure (decide (guessWord = PrimeLWE.encZModVec 1 2
+            (0 : Negacyclic (ZMod 2) 1).coeffs))) true = 1 := by
+      simp [adv, target]
+    have hmem : (2⁻¹ : ENNReal) ≤ rlweSearchGame 1 1 2 (PMF.pure 0) (adv κ) true := by
+      rw [rlweSearchGame]
+      simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+      rw [PMF.bind_apply]
+      refine le_trans ?_ (le_tsum _ (0 : Negacyclic (ZMod 2) 1))
+      rw [hzero, mul_one, PMF.uniformOfFintype_apply, hcard]
+      norm_num
+    rw [← ENNReal.coe_toNNReal (PMF.apply_ne_top _ true)] at hmem
+    exact ENNReal.coe_le_coe.mp (by simpa [Game.succProbability] using hmem)
+  exact Cslib.Crypto.not_negligible_of_eventually_ge (by positivity : (2⁻¹ : ℝ≥0) ≠ 0)
+    (Filter.Eventually.of_forall hle) hnegl
 
 end SearchToDecision

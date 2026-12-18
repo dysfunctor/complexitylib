@@ -268,7 +268,7 @@ theorem passState_eq (i : ℕ) :
 
 section Parts
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 
 variable {τ : Type}
 
@@ -281,8 +281,8 @@ enc_structure encPass (encS : τ ↪ List Bool) : PassState τ where
 variable {σ' : Type} {M' : QueryMachine σ'} {encS' : σ' ↪ List Bool}
 
 theorem passNext_inSpace
-    (hquery : ComputableInSpace M'.query encS' encNat fun s => (encS' s).length) :
-    ComputableInSpace (passNext M') (encProd (encPass encS') encBool) (encPass encS')
+    (hquery : ComputableInSpaceWithOutput M'.query encS' encNat fun s => (encS' s).length) :
+    ComputableInSpaceWithOutput (passNext M') (encProd (encPass encS') encBool) (encPass encS')
       fun p => (encProd (encPass encS') encBool p).length := by
   have hq1 := fst (encPass encS') encBool
   have hs := encPass_state_budget encS' hq1
@@ -294,10 +294,10 @@ theorem passNext_inSpace
       (budget_optionSome hb) hfd)
 
 theorem passEmit_inSpace
-    (hemit : ComputableInSpace M'.emit (encStateRead encS') encBits
+    (hemit : ComputableInSpaceWithOutput M'.emit (encStateRead encS') encBits
       fun p => (encStateRead encS' p).length)
-    (hhalted : ComputableInSpace M'.halted encS' encBool fun s => (encS' s).length) :
-    ComputableInSpace (passEmit M') (encPass encS') encBits
+    (hhalted : ComputableInSpaceWithOutput M'.halted encS' encBool fun s => (encS' s).length) :
+    ComputableInSpaceWithOutput (passEmit M') (encPass encS') encBits
       fun q => (encPass encS' q).length :=
   budget_ite (budget_comp_linear hhalted (.of_inO (encPass_state_inO encS')))
     (budget_const [])
@@ -305,10 +305,10 @@ theorem passEmit_inSpace
       (budget_prod (.of_inO (encPass_state_inO encS')) (.of_inO (encPass_fetched_inO encS'))))
 
 theorem passEnd_inSpace
-    (hnext : ComputableInSpace M'.next (encStateRead encS') encS'
+    (hnext : ComputableInSpaceWithOutput M'.next (encStateRead encS') encS'
       fun p => (encStateRead encS' p).length)
-    (hhalted : ComputableInSpace M'.halted encS' encBool fun s => (encS' s).length) :
-    ComputableInSpace (passEnd M') (encPass encS') (encPass encS')
+    (hhalted : ComputableInSpaceWithOutput M'.halted encS' encBool fun s => (encS' s).length) :
+    ComputableInSpaceWithOutput (passEnd M') (encPass encS') (encPass encS')
       fun q => (encPass encS' q).length :=
   encPass_mk_budget encS'
     (budget_ite (budget_comp_linear hhalted (.of_inO (encPass_state_inO encS')))
@@ -318,15 +318,15 @@ theorem passEnd_inSpace
     (budget_const 0) (budget_const none)
 
 theorem passCont_inSpace
-    (hhalted : ComputableInSpace M'.halted encS' encBool fun s => (encS' s).length) :
-    ComputableInSpace (passCont M') (encPass encS') encBool
+    (hhalted : ComputableInSpaceWithOutput M'.halted encS' encBool fun s => (encS' s).length) :
+    ComputableInSpaceWithOutput (passCont M') (encPass encS') encBool
       fun q => (encPass encS' q).length :=
   budget_finite (encC := encBool) not
     (budget_comp_linear hhalted (.of_inO (encPass_state_inO encS')))
 
 theorem passFinish_inSpace
-    (hfinish : ComputableInSpace M'.finish encS' encBits fun s => (encS' s).length) :
-    ComputableInSpace (passFinish M') (encPass encS') encBits
+    (hfinish : ComputableInSpaceWithOutput M'.finish encS' encBits fun s => (encS' s).length) :
+    ComputableInSpaceWithOutput (passFinish M') (encPass encS') encBits
       fun q => (encPass encS' q).length :=
   budget_comp_linear (f := PassState.state) hfinish (.of_inO (encPass_state_inO encS'))
 
@@ -353,15 +353,15 @@ within space linear in the encoded state, then `f` is computable within space `O
 is not charged, so `S` may be much smaller than the length of the input. -/
 theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool}
     {encOut : β ↪ List Bool} {σ : Type} {encS : σ ↪ List Bool} (M : QueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next (encStateRead encS) encS
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput M.next (encStateRead encS) encS
       fun p => (encStateRead encS p).length)
-    (hemit : ComputableInSpace M.emit (encStateRead encS) encBits
+    (hemit : ComputableInSpaceWithOutput M.emit (encStateRead encS) encBits
       fun p => (encStateRead encS p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (hfinish : ComputableInSpace M.finish encS encBits fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (hfinish : ComputableInSpaceWithOutput M.finish encS encBits fun s => (encS s).length)
     {start : α → σ} {f : α → β} (time S : α → ℕ)
-    (hinit : ComputableInSpace start enc encS S)
+    (hinit : ComputableInSpaceWithOutput start enc encS S)
     (hhalt : ∀ a, M.halted (M.runFrom (enc a) (start a) (time a)) = true)
     (hf : ∀ a, encOut (f a) = M.outputFrom (enc a) (start a) (time a))
     (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
@@ -392,9 +392,9 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool}
       rw [(started a).run_eq_of_le _ (hhalt' a) h.le]
       exact hS a _ (hle a)
   -- the parts of the simulation
-  have hinitial : ComputableInSpace initial enc (encPass encS) S :=
-    encPass_mk_budget encS hinit (ComputableInSpace.budget_const 0)
-      (ComputableInSpace.budget_const none)
+  have hinitial : ComputableInSpaceWithOutput initial enc (encPass encS) S :=
+    encPass_mk_budget encS hinit (ComputableInSpaceWithOutput.budget_const 0)
+      (ComputableInSpaceWithOutput.budget_const none)
   obtain ⟨_, cI, hI, -⟩ := hinitial
   obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
     (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
@@ -548,13 +548,13 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool}
 /-- The fixed-start case of `computableInSpaceFrom` uses the machine's own initial state. -/
 theorem computableInSpace {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
     {σ : Type} {encS : σ ↪ List Bool} (M : QueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next (encStateRead encS) encS
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput M.next (encStateRead encS) encS
       fun p => (encStateRead encS p).length)
-    (hemit : ComputableInSpace M.emit (encStateRead encS) encBits
+    (hemit : ComputableInSpaceWithOutput M.emit (encStateRead encS) encBits
       fun p => (encStateRead encS p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (hfinish : ComputableInSpace M.finish encS encBits fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (hfinish : ComputableInSpaceWithOutput M.finish encS encBits fun s => (encS s).length)
     {f : α → β} (time : α → ℕ)
     (hhalt : ∀ a, M.halted (M.run (enc a) (time a)) = true)
     (hf : ∀ a, encOut (f a) = M.output (enc a) (time a))
@@ -562,7 +562,7 @@ theorem computableInSpace {α β : Type} {enc : α ↪ List Bool} {encOut : β �
     (hsize : ∃ c, ∀ a, ∀ t ≤ time a, (encS (M.run (enc a) t)).length ≤ c * S a) :
     ∃ t c, ComputableInTimeAndSpace f enc encOut t fun a => c * S a :=
   M.computableInSpaceFrom hquery hnext hemit hhalted hfinish time S
-    (ComputableInSpace.budget_const M.init) hhalt hf hlog hsize
+    (ComputableInSpaceWithOutput.budget_const M.init) hhalt hf hlog hsize
 
 /-- **Query machines run in logarithmic space.** Let a query machine halt on every encoded input
 `enc a` by step `time a`, with output `encOut (f a)`. If its states along these runs
@@ -571,13 +571,13 @@ emission, halting test and final word are computable within space linear in the 
 state, then `f` is computable in logarithmic space. -/
 theorem computableInLogSpace {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}
     {σ : Type} {encS : σ ↪ List Bool} (M : QueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next (encStateRead encS) encS
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput M.next (encStateRead encS) encS
       fun p => (encStateRead encS p).length)
-    (hemit : ComputableInSpace M.emit (encStateRead encS) encBits
+    (hemit : ComputableInSpaceWithOutput M.emit (encStateRead encS) encBits
       fun p => (encStateRead encS p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (hfinish : ComputableInSpace M.finish encS encBits fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (hfinish : ComputableInSpaceWithOutput M.finish encS encBits fun s => (encS s).length)
     {f : α → β} (time : α → ℕ)
     (hhalt : ∀ a, M.halted (M.run (enc a) (time a)) = true)
     (hf : ∀ a, encOut (f a) = M.output (enc a) (time a))

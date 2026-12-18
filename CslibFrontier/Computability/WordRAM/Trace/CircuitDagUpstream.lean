@@ -200,7 +200,8 @@ theorem terminalPortWith_eq {D : Dag WireExpr SubstExpr F}
     u = Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.upstream L (circuitConsumerMemory C L
       ((finCongr hcount).trans (consumerOrder C)) rest) w L.count := by
   have htot : K.arity i + K.outputCount i = L.count := by
-    rw [hcount, ← consumerCount_eq_length hC, consumerCount_eq D, (hK i).2.2, (hK i).2.1,
+    rw [hcount, ← consumerCount_eq_length_orderedConsumers hC.code,
+      consumerCount_eq D, (hK i).2.2, (hK i).2.1,
       Circuit.length_argSlots, dagArity]
   rw [terminalPortWith, htot] at hu
   exact upstreamWith_eq hD hB hK hC hcount rest le_rfl hu
@@ -256,8 +257,8 @@ theorem pairWordsWith_eq {D : Dag WireExpr SubstExpr F}
   set order : Fin L.count ≃ CircuitConsumer C :=
     (finCongr hcount).trans (consumerOrder C)
   have hk' : k < (orderedConsumers C).length := hcount ▸ hk
-  rw [pairWordsWith_fst hD hK hi, consumerAt_eq hD hC ⟨k, hk'⟩,
-    consumerWire_eq hD hC ⟨k, hk'⟩] at hvec
+  rw [pairWordsWith_fst hD hK hi, consumerAt_eq_rawConsumer hD hC.code ⟨k, hk'⟩,
+    consumerWire_eq_circuitWire hD hC.code ⟨k, hk'⟩] at hvec
   dsimp only [Option.bind_eq_bind, Option.bind_some] at hvec
   obtain ⟨u, hup, hvec⟩ := Option.bind_eq_some_iff.mp hvec
   rw [← Option.some.inj hvec]

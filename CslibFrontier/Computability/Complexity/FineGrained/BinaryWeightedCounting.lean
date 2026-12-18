@@ -206,7 +206,7 @@ theorem exists_partitionFunctionCounter :
         (cspNetwork k wt F).2.binaryTableBound ≤
           D * ((cspNetwork k wt F).2.numEdges + 1) ^ d →
         counter F = F.partitionFunction wt) ∧
-      ComputableInO counter (encCSP encRel encNat) encNat
+      ComputableInOWithOutput counter (encCSP encRel encNat) encNat
         (fun F => 2 ^ (A * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2))) *
           ((encCSP encRel encNat F).length + 1) ^ e)
         (fun F => ((encCSP encRel encNat F).length + 1) ^ b) := by
@@ -227,7 +227,7 @@ theorem exists_partitionFunctionCounter_boundedDegree :
         (cspNetwork k wt F).2.binaryTableBound ≤
           D * ((cspNetwork k wt F).2.numEdges + 1) ^ d →
         counter F = F.partitionFunction wt) ∧
-      ComputableInO counter (encCSP encRel encNat) encNat T S ∧
+      ComputableInOWithOutput counter (encCSP encRel encNat) encNat T S ∧
       (∀ F, S F = ((encCSP encRel encNat F).length + 1) ^ b) ∧
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ F : CSP Rel ℕ, (∀ v, F.vars.count v ≤ Δ) →
         T F ≤ 2 ^ (A * (F.numVars + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *
@@ -254,7 +254,7 @@ theorem exists_partitionFunctionCounter_of_weightBits :
         (∀ c ∈ F, ∀ w : List Bool, w.length = c.scope.length →
           (wt c.rel w).size ≤ (F.vars.length + 1) ^ d) →
         counter F = F.partitionFunction wt) ∧
-      ComputableInO counter (encCSP encRel encNat) encNat
+      ComputableInOWithOutput counter (encCSP encRel encNat) encNat
         (fun F => 2 ^ (A * (F.vars.length + 1) / Nat.sqrt (Nat.log 2 (F.vars.length + 2))) *
           ((encCSP encRel encNat F).length + 1) ^ e)
         (fun F => ((encCSP encRel encNat F).length + 1) ^ b) := by
@@ -271,7 +271,7 @@ theorem exists_partitionFunctionCounter_boundedDegree_of_weightBits :
         (∀ c ∈ F, ∀ w : List Bool, w.length = c.scope.length →
           (wt c.rel w).size ≤ (F.vars.length + 1) ^ d) →
         counter F = F.partitionFunction wt) ∧
-      ComputableInO counter (encCSP encRel encNat) encNat T S ∧
+      ComputableInOWithOutput counter (encCSP encRel encNat) encNat T S ∧
       (∀ F, S F = ((encCSP encRel encNat F).length + 1) ^ b) ∧
       ∀ Δ : ℕ, ∃ A : ℕ, ∀ F : CSP Rel ℕ, (∀ v, F.vars.count v ≤ Δ) →
         T F ≤ 2 ^ (A * (F.numVars + 1) / Nat.sqrt (Nat.log 2 (F.numVars + 2))) *

@@ -45,7 +45,7 @@ selection, Horner or seed composition, which remain open under #6747.
 public section
 namespace Turing.BinaryField
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace Cslib
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput Cslib
 
 /-- Candidate and divisor codes for a binary-polynomial trial. -/
 structure DivisorInput where
@@ -58,22 +58,22 @@ structure DivisorInput where
 enc_structure encDivisorInput : DivisorInput where candidate : encNat, divisor : encNat
 
 private theorem binaryLog_inSpace :
-    ComputableInSpace (Nat.log 2) encNat encNat (fun n => (encNat n).length) := by
+    ComputableInSpaceWithOutput (Nat.log 2) encNat encNat (fun n => (encNat n).length) := by
   refine (budget_natPred natSize).of_enc_eq fun n => congrArg encNat ?_
   simp only [← Nat.log2_eq_log_two, Nat.log2_eq_size_sub_one]
 
 private theorem coefficientBits_inSpace :
-    ComputableInSpace Nat.bits encNat encCoefficients (fun n => (encNat n).length) := by
-  have hbits : ComputableInSpace Nat.bits encNat encBits (fun n => (encNat n).length) :=
-    of_inO (ComputableInO.of_eq fun _ => rfl)
+    ComputableInSpaceWithOutput Nat.bits encNat encCoefficients (fun n => (encNat n).length) := by
+  have hbits : ComputableInSpaceWithOutput Nat.bits encNat encBits (fun n => (encNat n).length) :=
+    of_inO (ComputableInOWithOutput.of_eq fun _ => rfl)
   exact budget_comp_linear (g := fun w : List Bool => w)
     (of_inO ComputableInDegree.bitsToList.inO_one) hbits
 
 private theorem any_inSpace :
-    ComputableInSpace (fun w : List Bool => w.any id) encCoefficients encBool
+    ComputableInSpaceWithOutput (fun w : List Bool => w.any id) encCoefficients encBool
       (fun w => (encCoefficients w).length) := by
   obtain ⟨t, c, h⟩ := ComputableInLogSpace.bitsAny id
-  have hraw : ComputableInSpace (fun w : List Bool => w.any id) encBits encBool
+  have hraw : ComputableInSpaceWithOutput (fun w : List Bool => w.any id) encBits encBool
       (fun w => (encBits w).length) := by
     refine ⟨t, c + 1, h.mono (fun _ => le_rfl) (fun w => ?_), fun w => ?_⟩
     · have := Nat.log2_le_self w.length
@@ -86,16 +86,17 @@ private theorem any_inSpace :
 /-- The exact original divisor-pass predicate, in native work space linear in the two binary
 codes. Live lengths, decoded coefficient words and the complete remainder callee are charged. -/
 theorem divisorPasses_inSpace :
-    ComputableInSpace (fun p : DivisorInput => divisorPasses p.candidate p.divisor)
+    ComputableInSpaceWithOutput (fun p : DivisorInput => divisorPasses p.candidate p.divisor)
       encDivisorInput encBool (fun p => (encDivisorInput p).length) := by
   have _ := binaryLog_inSpace
   have _ := coefficientBits_inSpace
   have _ := any_inSpace
-  have _ : ComputableInSpace (fun p : DivisorInput => modBits p.divisor.bits p.candidate.bits)
+  have _ :
+    ComputableInSpaceWithOutput (fun p : DivisorInput => modBits p.divisor.bits p.candidate.bits)
       encDivisorInput encCoefficients (fun p => (encDivisorInput p).length) :=
     budget_comp_linear (g := fun p : RemainderInput => modBits p.modulus p.dividend)
       modBits_inSpace (by
-        space : ComputableInSpace (fun p : DivisorInput =>
+        space : ComputableInSpaceWithOutput (fun p : DivisorInput =>
           (⟨p.divisor.bits, p.candidate.bits⟩ : RemainderInput))
           encDivisorInput encRemainderInput fun p => (encDivisorInput p).length)
   space [divisorPasses]
@@ -123,10 +124,10 @@ enc_structure encTrialState : TrialState where
 
 /-- Native step space includes the retained candidate and the entire divisor-test callee. -/
 theorem trialStep_inSpace :
-    ComputableInSpace trialStep encTrialState encTrialState
+    ComputableInSpaceWithOutput trialStep encTrialState encTrialState
       (fun s => (encTrialState s).length) := by
-  have hid : ComputableInSpace (fun s : TrialState => s) encTrialState encTrialState
-      (fun s => (encTrialState s).length) := of_inO ComputableInO.id'
+  have hid : ComputableInSpaceWithOutput (fun s : TrialState => s) encTrialState encTrialState
+      (fun s => (encTrialState s).length) := of_inO ComputableInOWithOutput.id'
   have hm := encTrialState_candidate_budget hid
   have hd := encTrialState_divisor_budget hid
   have hg := encTrialState_good_budget hid
@@ -177,7 +178,7 @@ theorem trialRun_good_iff (p : TrialInput) :
 The cursor is at most first + count at every prefix; the step certificate includes binary
 length processing and polynomial-remainder workspace. Running time is left existential. -/
 theorem trialRun_inSpace :
-    ComputableInSpace trialRun encTrialInput encTrialState
+    ComputableInSpaceWithOutput trialRun encTrialInput encTrialState
       (fun p => (encTrialInput p).length) := by
   apply budget_iterate (n := TrialInput.count) (init := fun p => ⟨p.candidate, p.first, true⟩)
     (by space) (by space) trialStep_inSpace (B := fun p => 16 * ((encTrialInput p).length + 1))
@@ -202,9 +203,9 @@ theorem trialRun_isIrreducibleCode (m : ℕ) :
 implementation by counted trial division. Both live binary lengths and every remainder call
 are included; no unary candidate, divisor list or multiplication table is materialized. -/
 theorem isIrreducibleCode_inSpace :
-    ComputableInSpace isIrreducibleCode encNat encBool (fun m => (encNat m).length) := by
+    ComputableInSpaceWithOutput isIrreducibleCode encNat encBool (fun m => (encNat m).length) := by
   have _ := trialRun_inSpace
-  refine (show ComputableInSpace (fun m => decide (2 ≤ m) && (trialRun ⟨m, 0, m⟩).good)
+  refine (show ComputableInSpaceWithOutput (fun m => decide (2 ≤ m) && (trialRun ⟨m, 0, m⟩).good)
       encNat encBool fun m => (encNat m).length by space).of_enc_eq fun m => ?_
   rw [trialRun_isIrreducibleCode]
 

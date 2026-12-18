@@ -26,7 +26,7 @@ public section
 
 namespace Turing.MultiTapePTM.ConfigurationGraph
 
-open MultiTapeNTM.ConfigurationGraph MultiTapeTM ComputableInSpace Cslib.Turing
+open MultiTapeNTM.ConfigurationGraph MultiTapeTM ComputableInSpaceWithOutput Cslib.Turing
 
 /-- Binary dimensions used by every job of the same matrix sweep. -/
 structure SaksZhouSweepSize where
@@ -71,9 +71,10 @@ enc_structure encSaksZhouSweepSize : SaksZhouSweepSize where
 /-- All sweep parameters fit in logarithmic workspace on the read-only word, including the
 binary counters for all starting blocks and all iterations of the sweep. -/
 theorem saksZhouSweepSize_inSpace (k : ℕ) (State : Type) [Fintype State] (c clk : ℕ) :
-    ComputableInSpace (fun w : List Bool => saksZhouSweepSize k State c clk w.length)
+    ComputableInSpaceWithOutput (fun w : List Bool => saksZhouSweepSize k State c clk w.length)
       encBits encSaksZhouSweepSize (fun w => Nat.log2 w.length) := by
-  have hn : ComputableInSpace List.length encBits encNat (fun w => Nat.log2 w.length) := by
+  have hn : ComputableInSpaceWithOutput List.length encBits encNat (fun w => Nat.log2 w.length) :=
+    by
     simpa only [encBits_apply] using computableInLogSpace_bitsLength.inSpace_of_length_log
       ⟨1, fun w => by
         simpa only [one_mul, encBits_apply] using length_encNat_le_log2 (le_refl w.length)⟩
@@ -101,7 +102,8 @@ theorem saksZhouSweepSize_inSpace (k : ℕ) (State : Type) [Fintype State] (c cl
 workspace in the word length. -/
 theorem saksZhouSweepSize_inSpace_context {α : Type} (enc : α ↪ List Bool)
     (k : ℕ) (State : Type) [Fintype State] (c clk : ℕ) :
-    ComputableInSpace (fun p : α × List Bool => saksZhouSweepSize k State c clk p.2.length)
+    ComputableInSpaceWithOutput
+      (fun p : α × List Bool => saksZhouSweepSize k State c clk p.2.length)
       (encProd enc encBits) encSaksZhouSweepSize fun p => (enc p.1).length + Nat.log2 p.2.length :=
   (saksZhouSweepSize_inSpace k State c clk).comp_logSpace_context
     (S := fun w => Nat.log2 w.length) (ComputableInLogSpace.snd enc encBits)

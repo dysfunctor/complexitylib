@@ -37,7 +37,8 @@ solution with zero input.
 **Tellegen's theorem** (`Netlist.sum_branchVoltage_mul_eq_zero`): for any potentials `φ` and any
 branch quantities `j` that satisfy KCL, `Σ_b (φ_pos - φ_neg) j_b = 0`. Only the two Kirchhoff
 laws are used, so `φ` and `j` may come from different solutions, at different frequencies, and
-`j` may be the conjugate of a current vector.
+`j` may be the conjugate of a current vector. Evaluating on uniform potential `1` gives KCL at the
+ground node for any well-formed netlist (`Netlist.sum_incidence_zero_mul`).
 
 For a netlist of resistors, capacitors and inductors with positive values (`Netlist.isRLC`), the
 theorem applied to `c.withPorts ports` and the conjugate currents gives the **energy identity**
@@ -68,7 +69,8 @@ reactance theorem and of the other necessity results of cslib-community/cslib-fr
 
 * `Cslib.Electrical.Netlist.IsPhasor.isTrajectoryOn`: phasor solutions are exponential circuit
   trajectories.
-* `Cslib.Electrical.Netlist.sum_branchVoltage_mul_eq_zero`: Tellegen's theorem.
+* `Cslib.Electrical.Netlist.sum_branchVoltage_mul_eq_zero`: Tellegen's theorem;
+  `Cslib.Electrical.Netlist.sum_incidence_zero_mul`: KCL at the ground node.
 * `Cslib.Electrical.Netlist.IsPhasor.sum_port_mul_conj`: the energy identity.
 * `Cslib.Electrical.Netlist.IsPhasor.re_sum_port_mul_conj`: its real part.
 * `Cslib.Electrical.Netlist.PhasorPortBehavior.re_sum_mul_conj_nonneg`: passivity;
@@ -256,6 +258,26 @@ theorem sum_branchVoltage_mul_eq_zero {K : Type*} [DivisionRing K] (φ : Fin c.n
         simp only [Branch.incidence]
         split_ifs <;> simp
     _ = 0 := by rw [hj k, mul_zero]
+
+private theorem potential_one {K : Type*} [Zero K] [One K] {n k : ℕ} (hk : k ≤ n) :
+    potential (fun _ : Fin n => (1 : K)) k = if k = 0 then 0 else 1 := by
+  unfold potential
+  split_ifs <;> first | rfl | omega
+
+/-- **KCL at the ground node**: in a well-formed netlist, the branch quantities at the ground node
+sum to zero as a consequence of KCL at every non-ground node. -/
+theorem sum_incidence_zero_mul {c : Netlist} {K : Type*} [DivisionRing K]
+    (hck : ∀ b : Fin c.branches.length,
+      (c.branches.get b).pos ≤ c.nodes ∧ (c.branches.get b).neg ≤ c.nodes)
+    {i : Fin c.branches.length → K}
+    (hkcl : ∀ k : Fin c.nodes, ∑ b, ((c.branches.get b).incidence (k + 1) : K) * i b = 0) :
+    ∑ b, ((c.branches.get b).incidence 0 : K) * i b = 0 := by
+  have h := c.sum_branchVoltage_mul_eq_zero (fun _ => (1 : K)) i hkcl
+  rw [← neg_eq_zero, ← h, ← Finset.sum_neg_distrib]
+  refine Finset.sum_congr rfl fun b _ => ?_
+  obtain ⟨hp, hn⟩ := hck b
+  simp only [branchVoltage, potential_one hp, potential_one hn, Branch.incidence]
+  split_ifs <;> simp
 
 end Netlist
 

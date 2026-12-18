@@ -63,9 +63,10 @@ Because marking tosses a fresh uniform coin at unboundedly many evictions, it is
    probability with zero residual charge and charges at most `harmonic k` per clean request, giving
    `E[MARK] ≤ H_k · #clean` across both completed and incomplete phases.
 3. **Two-window offline lower bound (`cleanCount_le_two_mul_scheduleCost`):**
-   Direct backward induction over arbitrary (not necessarily lazy) valid offline schedules
-   `(problem α k).ValidSchedule s₀ reqs offStates` tracks the fault set `B` since the start of the
-   current phase, proving `#clean ≤ 2 · OPT` without reducing to lazy schedules.
+   Direct backward induction over arbitrary demand-paging offline schedules
+   `(problem α k).ValidSchedule s₀ reqs offStates`, which may evict several pages on a miss, tracks
+   the fault set `B` since the start of the current phase, proving `#clean ≤ 2 · OPT`. Offline
+   schedules that prefetch reduce to these by `exists_validSchedule_scheduleCost_le`.
 
 ## Main definitions
 

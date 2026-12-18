@@ -24,7 +24,8 @@ quantitative child budgets still need recursive proofs; this is no native or cla
 * `rawIncomingNormalized_noise_le_lower`: actual walk noise with the input premise discharged.
 -/
 public section
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 open Finset Cslib Cslib.Probability
 open scoped BigOperators
 noncomputable section
@@ -260,4 +261,4 @@ theorem rawIncomingNormalized_noise_le_lower {k : ℕ}
         (by rw [pow_mul]; positivity)))
 
 end
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

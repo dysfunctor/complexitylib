@@ -53,12 +53,16 @@ variable {α : Type*}
 /-- Detach the leftmost key of the nonempty tree `.node a l r`, returning it with the rest. -/
 def splitMin (a : α) : BinaryTree α → BinaryTree α → α × BinaryTree α
   | .nil, r => (a, r)
-  | .node b ll lr, r => ((splitMin b ll lr).1, .node a (splitMin b ll lr).2 r)
+  | .node b ll lr, r =>
+    let result := splitMin b ll lr
+    (result.1, .node a result.2 r)
 
 /-- Join the subtrees of a deleted node, promoting the leftmost key of the right subtree. -/
 def glue (l : BinaryTree α) : BinaryTree α → BinaryTree α
   | .nil => l
-  | .node b rl rr => .node (splitMin b rl rr).1 l (splitMin b rl rr).2
+  | .node b rl rr =>
+    let result := splitMin b rl rr
+    .node result.1 l result.2
 
 private theorem height_splitMin_le (a : α) (l r : BinaryTree α) :
     (splitMin a l r).2.height ≤ (BinaryTree.node a l r).height := by

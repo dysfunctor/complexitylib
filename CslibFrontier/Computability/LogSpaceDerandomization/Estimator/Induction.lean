@@ -34,7 +34,8 @@ fixed before the matrix, the field and the budget.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation
 
@@ -163,4 +164,4 @@ theorem exists_trusted : ∃ (pad ζBits ηBits : ℕ) (Cb : ℝ) (A₀ : ℕ),
         · exact reward_step hyp hκ (hCb16.trans hCb4) hA₃ hv hk
             fun l hl z => hrew l (hv.fits.mono hl) z
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

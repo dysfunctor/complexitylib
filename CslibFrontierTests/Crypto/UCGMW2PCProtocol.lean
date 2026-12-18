@@ -9,6 +9,8 @@ module
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Completeness
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.SimBothHonest
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 
@@ -789,5 +791,166 @@ private example :
       (maliciousGMWAuthHonestEnv_isQueryBounded 2 1 1 andCircuit xTrue 0 0 [])
       (by norm_num),
     not_realizes_maliciousGMWAuth_wrongSFE andCircuit gFalse xTrue 0 hne⟩
+
+private example (C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature (2 * 1) (2 * 1)) :
+    let _ : Finite (BoundedAuthState 2 4) := finite_boundedAuthState 2 4
+    let _ : Nonempty (BoundedAuthState 2 4) := nonempty_boundedAuthState 2 4
+    let M := gmwCapVal 2 1 1 C
+    let _ : Finite (BoundedAuthState 2 M) := finite_boundedAuthState 2 M
+    let _ : Nonempty (BoundedAuthState 2 M) := nonempty_boundedAuthState 2 M
+    (Probability.IsPPTOn (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+      (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+      (IdealFunctionality.wordStep (authGMWPartyPort 2)
+        (WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (BoundedAuthState 2 4)))
+        fun q => (fAuthGMWBounded 2 4).onInput q.1 q.2)) ∧
+    (Probability.IsPPTOn (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+      (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+      (IdealFunctionality.wordStep (authGMWBackPort 2)
+        (WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (BoundedAuthState 2 4)))
+        (fAuthGMWBounded 2 4).onBackdoor)) ∧
+    (let codec := fun _ _ => WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (Fin 2 → Bool))
+     let iI := WordInterface.net (authGMWPartyPort 2)
+     let iE := WordInterface.protocol (sfePartyPort 2 1 1)
+       (WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.unit)
+     Probability.IsOraclePPTOn
+       (Probability.encHandlerCall (encPPTParam 2) (Turing.MultiTapeTM.encFinite iE.Channel)
+         Cslib.Encoding.encBits)
+       (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+       fun x => wordHandle (maliciousGMWAuthHybrid 2 1 1 C) iI iE codec x.1 x.2.1 x.2.2) ∧
+    (let codec := fun _ _ =>
+       WordCodec.ofDecoder (Turing.MultiTapeTM.Decoder.finite (BoundedAuthState 2 M))
+     let iI := WordInterface.net (gmwAuthIdealNetPort 2 1 1)
+     let iE := WordInterface.net (gmwAuthRealNetPort 2 1 1)
+     Probability.IsOraclePPTOn
+       (Probability.encHandlerCall (encPPTParam 2) (Turing.MultiTapeTM.encFinite iE.Channel)
+         Cslib.Encoding.encBits)
+       (Cslib.Encoding.encProd Cslib.Encoding.encBits Cslib.Encoding.encBits)
+       fun x =>
+         wordHandle (maliciousGMWAuthSim 2 1 1 C) iI iE codec x.1 x.2.1 x.2.2) :=
+  let _ : Finite (BoundedAuthState 2 4) := finite_boundedAuthState 2 4
+  let _ : Nonempty (BoundedAuthState 2 4) := nonempty_boundedAuthState 2 4
+  let M := gmwCapVal 2 1 1 C
+  let _ : Finite (BoundedAuthState 2 M) := finite_boundedAuthState 2 M
+  let _ : Nonempty (BoundedAuthState 2 M) := nonempty_boundedAuthState 2 M
+  ⟨fAuthGMWBounded_onInput_isPPT 2 4, fAuthGMWBounded_onBackdoor_isPPT 2 4,
+    maliciousGMWAuthHybrid_handle_isOraclePPT 2 1 1 C,
+    maliciousGMWAuthSim_handle_isOraclePPT 2 1 1 C⟩
+
+-- Temporary `module` usability clients for the exports of `MaliciousGMW.Certificates` and
+-- `MaliciousGMW.Realize` that have no library client yet.
+private example
+    (C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature (2 * 1) (2 * 1))
+    {Z : Environment 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
+      (GMWAuthRealQ 2 1) (GMWAuthRealR 2 1)}
+    (hZ : Z.IsPPT (sfePartyPort 2 1 1) (gmwAuthRealNetPort 2 1 1)) :
+    Adversary.IsPPT (maliciousGMWAuthSim 2 1 1 C) (gmwAuthIdealNetPort 2 1 1)
+      (gmwAuthRealNetPort 2 1 1) ∧
+    Computational.EmulatesOn (sfePartyPort 2 1 1) (gmwAuthRealNetPort 2 1 1)
+      (maliciousGMWAuthSource 2 1 1 _ _) (maliciousGMWAuthTarget 2 1 1 _ _)
+      (maliciousGMWAuthProtocol 2 1 1 C)
+      (fsfe (MPC.circuitFunctionality 2 1 1 C)).toProtocol ∧
+    Computational.EmulatesOn (sfePartyPort 2 1 1) (gmwAuthRealNetPort 2 1 1)
+      (maliciousGMWAuthSource 2 1 1 _ _) (maliciousGMWAuthTarget 2 1 1 _ _)
+      (maliciousGMWAuthBoundedProtocol 2 1 1 C)
+      (fsfe (MPC.circuitFunctionality 2 1 1 C)).toProtocol ∧
+    Computational.EmulatesOn (sfePartyPort 2 1 1) (gmwAuthRealNetPort 2 1 1)
+      (maliciousGMWAuthExecCutSource 2 1 1 (gmwAuthRealNetPort 2 1 1))
+      (maliciousGMWAuthExecCutTarget 2 1 1 C (gmwAuthRealNetPort 2 1 1))
+      (maliciousGMWAuthProtocol 2 1 1 C)
+      (fsfe (MPC.circuitFunctionality 2 1 1 C)).toProtocol ∧
+    Cslib.Probability.IsPPT Turing.MultiTapeTM.encBool (fun κ z =>
+      exec (maliciousGMWAuthProtocol 2 1 1 C) (dummyAdversary 2 _ _) ∅ Z κ z) ∧
+    Cslib.Probability.IsPPT Turing.MultiTapeTM.encBool (fun κ z =>
+      exec (fsfe (MPC.circuitFunctionality 2 1 1 C)).toProtocol
+        (compSim (maliciousGMWAuthSim 2 1 1 C) (dummyAdversary 2 _ _)) ∅ Z κ z) :=
+  let ctl := gmwAuthRealNetPort 2 1 1
+  let hA : (maliciousGMWAuthExecCutSource 2 1 1 ctl).Eligible ctl (dummyAdversary 2 _ _) :=
+    ⟨Adversary.isPPT_dummyAdversary 2 ctl, Machine.isReplyBounded_id (WordInterface.net ctl)⟩
+  ⟨maliciousGMWAuthSim_isPPT 2 1 1 C,
+    maliciousGMWAuth_emulatesOn 2 1 1 C ctl,
+    maliciousGMWAuthBounded_emulatesOn 2 1 1 C ctl,
+    maliciousGMWAuth_emulatesOn_execCut 2 1 1 C ctl,
+    isPPT_real_exec_maliciousGMWAuth 2 1 1 C ctl hA ∅ ⟨hZ, trivial⟩,
+    isPPT_ideal_exec_maliciousGMWAuth 2 1 1 C ctl hA ∅ ⟨hZ, trivial⟩⟩
+
+private example :
+    (fAuthGMWBounded 2 4).IsPPT (authGMWPartyPort 2) (authGMWBackPort 2) ∧
+    (maliciousGMWAuthHybrid 2 1 1 andCircuit).IsPPT (sfePartyPort 2 1 1)
+      (WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.unit)
+      (authGMWPartyPort 2) ∧
+    Machine.IsReplyBounded (maliciousGMWAuthHybrid 2 1 1 andCircuit)
+      (WordInterface.net (authGMWPartyPort 2))
+      (WordInterface.protocol (sfePartyPort 2 1 1)
+        (WordPort.ofDecoder Turing.MultiTapeTM.Decoder.unit Turing.MultiTapeTM.Decoder.unit)) :=
+  ⟨fAuthGMWBounded_isPPT 2 4, maliciousGMWAuthHybrid_isPPT 2 1 1 andCircuit,
+    maliciousGMWAuthHybrid_isReplyBounded 2 1 1 andCircuit⟩
+
+/-- Smoke test for both-honest exact simulation of `authGMW2Protocol`: bounded simulator, zero
+UC advantage, and non-vacuous concrete execution distribution matching `fAuthGMW`. -/
+private example :
+    let cap : ℕ → ℕ := fun _ => 1
+    let Z : Environment 2 (AuthGMWInput 2) AuthGMWOutput AGMWRealQ AGMWRealR := fun _ _ => do
+      let _ ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _)
+        (.inl ((0 : Fin 2), .commitInput 0 0 true))
+      let r ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _)
+        (.inl ((0 : Fin 2), .queryWire 0))
+      pure (r == some .wireReady)
+    (authGMW2Sim cap).PolyBounded 3 ∧
+      UC.advantage (authGMW2Protocol cap) (fAuthGMW 2 cap).toProtocol
+        (dummyAdversary 2 _ _) (authGMW2Sim cap) ∅ Z 0 [] = 0 ∧
+      (exec (authGMW2Protocol cap) (dummyAdversary 2 _ _) ∅ Z 0 []).eval = PMF.pure false := by
+  intro cap Z
+  have hEq :
+      (exec (authGMW2Protocol cap) (dummyAdversary 2 _ _) ∅ Z 0 []).eval =
+        (exec (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) ∅ Z 0 []).eval :=
+    eval_exec_authGMW2_bothHonest cap 0 (Finset.notMem_empty 0) (Finset.notMem_empty 1) Z []
+  refine ⟨authGMW2Sim_polyBounded cap, ?_, ?_⟩
+  · rw [UC.advantage, hEq, Game.advantage_self]
+  · rw [hEq]
+    dsimp only [exec]
+    rw [Machine.eval_run_eq_bind_closeEval]
+    let mkSt (sS : AGMWSimState) (sF : AuthGMWState 2) :
+        (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) 0 ∅).State := (sS, sF)
+    have hinit :
+        (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) 0 ∅).init.eval =
+          PMF.pure (mkSt (AGMWSimState.init 1 ∅) { cap := 1 }) := by
+      dsimp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+        authGMW2Sim, fAuthGMW, IdealFunctionality.toProtocol, cap, mkSt]
+      simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    have hstep (i : Fin 2) (x : AuthGMWInput 2) (sS : AGMWSimState) (sF : AuthGMWState 2) :
+        Machine.closeEval (((execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) 0 ∅).handle
+          (.inl (i, x))).run (mkSt sS sF)) =
+          PMF.pure ((sF.onInput i x).1, mkSt sS (sF.onInput i x).2) := by
+      refine (closeEval_authGMW2Ideal_party cap 0 ∅ i x sS sF).trans ?_
+      rw [ite_eq_right (Finset.notMem_empty i)]
+      rfl
+    rw [hinit, PMF.pure_bind, Machine.closeEval_runFrom]
+    dsimp only [Z]
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep, PMF.pure_bind,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hstep, PMF.pure_bind,
+      ProbOracleComp.runWith_pure, PMF.pure_map]
+    simp [AuthGMWState.onInput]
+
+/-- Smoke test for `authGMW2HonestEnv` and `eval_exec_authGMW2HonestEnv`: verifies threshold
+completeness (`6 ≤ cap κ`), ideal-world agreement via `authGMW2Sim`, and `0` UC advantage on
+concrete honest executions at `cap := fun _ => 6`. -/
+private example :
+    let cap : ℕ → ℕ := fun _ => 6
+    (exec (authGMW2Protocol cap) (dummyAdversary 2 _ _) ∅
+        (authGMW2HonestEnv true true) 0 []).eval = PMF.pure true ∧
+      (exec (authGMW2Protocol cap) (dummyAdversary 2 _ _) ∅
+          (authGMW2HonestEnv true false) 0 [false]).eval = PMF.pure true ∧
+      (exec (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) ∅
+          (authGMW2HonestEnv false true) 0 []).eval = PMF.pure true ∧
+      UC.advantage (authGMW2Protocol cap) (fAuthGMW 2 cap).toProtocol
+        (dummyAdversary 2 _ _) (authGMW2Sim cap) ∅ (authGMW2HonestEnv false false) 0 [] = 0 := by
+  intro cap
+  refine ⟨eval_exec_authGMW2HonestEnv cap 0 (by decide) true true [],
+    eval_exec_authGMW2HonestEnv cap 0 (by decide) true false [false], ?_, ?_⟩
+  · rw [← eval_exec_authGMW2_bothHonest cap 0 (Finset.notMem_empty 0) (Finset.notMem_empty 1)
+      (authGMW2HonestEnv false true) []]
+    exact eval_exec_authGMW2HonestEnv cap 0 (by decide) false true []
+  · rw [UC.advantage, eval_exec_authGMW2_bothHonest cap 0 (Finset.notMem_empty 0)
+      (Finset.notMem_empty 1) (authGMW2HonestEnv false false) [], Game.advantage_self]
 
 end CslibFrontierTests.Crypto.OTCompletenessConcrete

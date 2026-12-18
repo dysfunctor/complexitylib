@@ -202,15 +202,18 @@ noncomputable def randomizedComplexityOn [Finite ι] (ε : ℝ≥0) (P : Set (ι
     (f : (ι → Bool) → β) : ℕ :=
   ((DecisionTree.randomizedCost ι β).simplexComplexity ε (fun x z => x ∈ P → z = f x)).toNat
 
-/-- The distributional complexity `D^ν_ε(f|_P)` on a promise domain `P`. Finiteness of `ι`
-ensures the underlying `ℕ∞` complexity is finite, so `ENat.toNat` is lossless. -/
+/-- Distributional complexity with joint error `Pr_ν[x ∈ P ∧ t.eval x ≠ f x] ≤ ε`.
+Mass outside the promise counts as success. To measure error on the promise alone, supply
+a distribution supported on `P`. Finiteness of `ι` makes `ENat.toNat` lossless. -/
 @[expose, nolint unusedArguments]
 noncomputable def distributionalComplexityOn [Finite ι] (ε : ℝ≥0) (ν : StdSimplex ℝ (ι → Bool))
     (P : Set (ι → Bool)) (f : (ι → Bool) → β) : ℕ :=
   ((DecisionTree.randomizedCost ι β).simplexDistributionalComplexity ε ν
     (fun x z => x ∈ P → z = f x)).toNat
 
-/-- Expected error of a deterministic tree on distribution `ν`, restricted to promise inputs `P`. -/
+/-- Joint probability under `ν` of a promise input and an incorrect answer. There is no
+division by `ν(P)`. In particular, if `ν(P) ≤ ε`, every constant tree satisfies the bound.
+See `distributionalErrorOn_eq_of_support_subset` for distributions supported on `P`. -/
 @[expose] noncomputable def distributionalErrorOn (t : DecisionTree ι β)
     (ν : StdSimplex ℝ (ι → Bool)) (P : Set (ι → Bool)) (f : (ι → Bool) → β) : ℝ :=
   StdSimplex.errorProb (fun x => x ∈ P → t.eval x = f x) ν

@@ -290,10 +290,18 @@ private theorem anonKEGame_xorKeyGuesser (n : ℕ) :
 example : ¬ KeyExchange.xorKeyExchange.AnonKESecure KeyExchange.encXorTranscript
     fun _ => encBits := by
   intro h
-  have hneg := h xorKeyGuesser isPPT_xorKeyGuesser
+  have hneg := h.2 xorKeyGuesser isPPT_xorKeyGuesser
   simp only [Game.succProbability, anonKEGame_xorKeyGuesser, PMF.pure_apply, ite_true,
     ENNReal.toNNReal_one] at hneg
   exact not_negligible_const one_ne_zero hneg
+
+-- Empty guess spaces invalidate a security claim even outside the transcript support.
+example {T : Type} {K : T → Type} [∀ t, DecidableEq (K t)]
+    (protocol : KeyExchange T K) (encT : T ↪ List Bool) (encK : (t : T) → K t ↪ List Bool)
+    (t : T) (empty : IsEmpty (K t)) : ¬ protocol.AnonKESecure encT encK := by
+  rintro ⟨⟨A, _⟩, _⟩
+  obtain ⟨k, _⟩ := (ProbComp.eval (A 0 t)).support_nonempty
+  exact empty.false k
 
 /- ### Satisfying instance: half-leaking protocol -/
 
@@ -306,6 +314,10 @@ private noncomputable def halfLeakKE :
 
 private theorem halfLeakKE_anonKESecure :
     halfLeakKE.AnonKESecure encBits fun _ => encProd encBits encBits := by
+  refine ⟨⟨fun _ _ => pure ([], []), ?_⟩, ?_⟩
+  · refine (ComputableInPolyTime.const (encProd encBits encBits ([], []))).isPPTOn.congr
+      fun _ => ?_
+    simp only [ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map]
   intro A _
   refine negligible_of_le negligible_one_div_two_pow fun n => ?_
   have hle : halfLeakKE.anonKEGame A n true ≤ (((1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ENNReal) := by

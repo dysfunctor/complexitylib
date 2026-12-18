@@ -267,22 +267,24 @@ copying the instance next to the moves on a work tape, since the input head is s
 the statement only applies to time bounds `t n ≥ n` up to constants. -/
 theorem mem_ATIME_of_alternation {L : α → ℕ} {V : α × List Bool → Bool} {t : ℕ → ℕ}
     {TL SL : α → ℕ} {TV SV : α × List Bool → ℕ} {C : ℕ}
-    (hL : ComputableInO L enc encUnary TL SL)
-    (hV : ComputableInO V (encProd enc encBits) encBool TV SV)
+    (hL : ComputableInOWithOutput L enc encUnary TL SL)
+    (hV : ComputableInOWithOutput V (encProd enc encBits) encBool TV SV)
     (hA : ∀ a, a ∈ A ↔ Alternation true (List.replicate (L a) 1) fun z => V (a, z) = true)
     (hTL : ∀ a, (enc a).length + L a + TL a ≤ C * t (enc a).length + C)
     (hTV : ∀ a z, z.length = L a → TV (a, z) ≤ C * t (enc a).length + C) :
     A ∈ ATIME enc t := by
-  have hg : ComputableInO (fun a => (L a, a)) enc (encProd encUnary enc)
+  have hg : ComputableInOWithOutput (fun a => (L a, a)) enc (encProd encUnary enc)
       (fun a => TL a + (enc a).length) (fun a => SL a + (enc a).length) :=
-    hL.prod ComputableInO.id'
-  have hV' : ComputableInO (fun x : List Bool × α => V (x.2, x.1)) (encProd encBits enc) encBool
+    hL.prod ComputableInOWithOutput.id'
+  have hV' :
+    ComputableInOWithOutput (fun x : List Bool × α => V (x.2, x.1)) (encProd encBits enc) encBool
       (fun x => (encProd encBits enc x).length + (encProd encBits enc x).length + TV (x.2, x.1))
       (fun x => (encProd encBits enc x).length + (encProd encBits enc x).length +
         SV (x.2, x.1)) :=
-    hV.comp' ((ComputableInO.snd encBits enc).prod (ComputableInO.fst encBits enc))
-  obtain ⟨cg, k₁, S₁, _, Tg, hTg⟩ := Internal.NormalForm.bigO hg.computableInBigO
-  obtain ⟨cv, k₂, S₂, _, Tv, hTv⟩ := Internal.NormalForm.bigO hV'.computableInBigO
+    hV.comp'
+      ((ComputableInOWithOutput.snd encBits enc).prod (ComputableInOWithOutput.fst encBits enc))
+  obtain ⟨cg, k₁, S₁, _, Tg, hTg⟩ := Internal.NormalForm.bigO hg.computableInO
+  obtain ⟨cv, k₂, S₂, _, Tv, hTv⟩ := Internal.NormalForm.bigO hV'.computableInO
   obtain ⟨k, State, hfin, atm, hatm⟩ :=
     decidableInTime_guessVerify (A := A) (L := L) (W := fun x => V (x.2, x.1))
       (tg := fun a => cg * (TL a + (enc a).length + 1))

@@ -146,11 +146,11 @@ The sender's pads are drawn by `samplePads n d`. -/
     (samplePads : (n : ℕ) → (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d))
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
       (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool)))
-      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))))
     (n : ℕ) (d : F.Desc) :
     ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
@@ -172,16 +172,16 @@ and its guessing stage simulates the rest of the masked transfer and runs the gi
     (samplePads : (n : ℕ) → (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d))
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
       (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool)))
-      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))))
     (n : ℕ) (d : F.Desc) :
     ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
       (fun _ => ddhOTSchedule (F.Carrier d))
-      (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))) :=
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))) :=
   E n d >>= Sum.elim (fun b => pure (Sum.inl b)) fun c =>
     composeRoundEnvProg (maskedOT (F.kdfMask H d) (F.kdfMask H d) (samplePads n d))
       (otWorld (F.Carrier d))
@@ -215,12 +215,12 @@ theorem advantage_bind_padHiding_le_kdf (setup : ℕ → PMF F.Desc)
       (Cslib.BitString.sampleList (msgLen n)))
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hH : ∀ d ∈ (setup n).support, ∀ r : F.Carrier d, (H (d, F.encode d r)).length = msgLen n)
     (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
       (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool)))
-      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))))
     (hE : ∀ d ∈ (setup n).support, ∀ c, Sum.inr c ∈ (ProbComp.eval (E n d)).support →
       c.coalition = ({1} : Finset (Fin 2)) ∧
@@ -281,12 +281,12 @@ theorem advantage_bind_padTransfer_le_ddh (setup : ℕ → PMF F.Desc)
     (samplePads : (n : ℕ) → (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d)) (n : ℕ)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : ∀ d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
     (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
       (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool)))
-      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))))
     (hE : ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support →
       c.coalition = ({1} : Finset (Fin 2))) :
@@ -372,7 +372,7 @@ structure MaskedOTDDHProbRoundEnv where
   the corrupted receiver's composed view tuple, and both parties' outputs. -/
   guess : (n : ℕ) → (d : F.Desc) → List Bool →
     ((i : ({1} : Finset (Fin 2))) → PartyView (OTIn (List Bool))
-        (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
         (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
           (maskedOTSchedule (F.Carrier d) (List Bool))) i) ×
@@ -386,7 +386,7 @@ variable {F} in
     ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
       (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool)))
-      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))) :=
   (Sum.map id fun ch =>
     { op := ()
@@ -418,10 +418,10 @@ receiver view `v₁` of `maskedOT` and its simulated receiver view `v_ddh` of `d
 private def composeReceiverView (d : F.Desc)
     (v₁ : PartyView (OTIn (List Bool)) (MaskedOTCoins (F.Carrier d))
       (maskedOTSchedule (F.Carrier d) (List Bool)) 1)
-    (v_ddh : PartyView (OTIn (F.Carrier d)) (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+    (v_ddh : PartyView (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool))
       (ddhOTSchedule (F.Carrier d)) 1) :
     PartyView (OTIn (List Bool))
-      (Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))
       (Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool))) 1 :=
@@ -448,7 +448,7 @@ private def MaskedOTDDHProbRoundEnv.toReceiverRoundEnv (E : F.MaskedOTDDHProbRou
     ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
       (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool)))
-      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))) :=
   (Sum.elim Sum.inl fun ch =>
     if ch.coalition = ({1} : Finset (Fin 2)) then
@@ -474,7 +474,7 @@ private theorem MaskedOTDDHProbRoundEnv.roundChallenge_eq (E : F.MaskedOTDDHProb
          else pure false } : RoundChallenge (spec₁ := otSpec (List Bool))
       (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool)))
-      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))) =
     { op := ()
       coalition := {1}
@@ -490,7 +490,7 @@ private theorem MaskedOTDDHProbRoundEnv.roundChallenge_eq (E : F.MaskedOTDDHProb
            else pure false } : RoundChallenge (spec₁ := otSpec (List Bool))
         (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
           (maskedOTSchedule (F.Carrier d) (List Bool)))
-        (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+        (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
           (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool)))) =
       { op := ()
         coalition := {1}
@@ -509,7 +509,7 @@ private theorem MaskedOTDDHProbRoundEnv.eval_toRoundEnv_bind {β : Type}
     (f : Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
       (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool)))
-      (fun _ => Schedule.ComposedCoins (fun _ => DDHOTCoinsWith DDHOTSenderBitCoins (List Bool))
+      (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         (MaskedOTCoins (F.Carrier d)) (maskedOTSchedule (F.Carrier d) (List Bool))) → PMF β)
     (hf : ∀ ch : MaskedOTChallengeChoice, ch.coalition ≠ ({1} : Finset (Fin 2)) →
       f (Sum.inr
@@ -610,7 +610,7 @@ private theorem eval_roundEnvToKDFDistinguisher_padHidingEnv_eq
     (samplePads : (n : ℕ) → (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d))
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (E : F.MaskedOTDDHProbRoundEnv) (k : F.KDFInput) :
     ProbComp.eval (F.roundEnvToKDFDistinguisher H
       (F.padHidingEnv H samplePads S₂ E.toRoundEnv) k.secParam k.groupParameters
@@ -636,7 +636,7 @@ theorem isPPT_padHidingEnv {H : F.Desc × List Bool → List Bool}
     (samplePads : (n : ℕ) → (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d))
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : SimulatorFamily.IsPPT (P := F.ddhOTProbFamily) F.ddhOTEncoding
       (fun n d => S₂ n d {1}))
     {E : F.MaskedOTDDHProbRoundEnv} (hE : E.IsPPT) :
@@ -706,7 +706,7 @@ theorem SecureKDF.negligible_bind_padHiding {F : PrimeOrderGroupFamily}
       (Cslib.BitString.sampleList (msgLen n)))
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : SimulatorFamily.IsPPT (P := F.ddhOTProbFamily) F.ddhOTEncoding
       (fun n d => S₂ n d {1}))
     (hH_len : ∀ n, ∀ d ∈ (setup n).support, ∀ r : F.Carrier d,
@@ -779,7 +779,7 @@ private theorem eval_roundEnvToDDHDistinguisher_padTransferEnv_eq
     (samplePads : (n : ℕ) → (d : F.Desc) → ProbComp (F.Carrier d × F.Carrier d))
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (E : F.MaskedOTDDHProbRoundEnv) (x : F.DDHInput) :
     ProbComp.eval (F.roundEnvToDDHDistinguisher
       (F.padTransferEnv H samplePads S₂ E.toRoundEnv) x.secParam x.groupParameters
@@ -808,7 +808,7 @@ theorem isPPT_padTransferEnv {H : F.Desc × List Bool → List Bool}
       fun p => (fun r => (F.encode p.2 r.1, F.encode p.2 r.2)) <$> samplePads p.1 p.2)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     {E : F.MaskedOTDDHProbRoundEnv} (hE : E.IsPPT) :
     (F.roundEnvToDDHDistinguisher (F.padTransferEnv H samplePads S₂ E.toRoundEnv)).IsPPT := by
   let encP := encProd F.encDDHInput encMaskedOTChallengeChoice
@@ -913,7 +913,7 @@ theorem DDH.negligible_bind_padTransfer {F : PrimeOrderGroupFamily}
       fun p => (fun r => (F.encode p.2 r.1, F.encode p.2 r.2)) <$> samplePads p.1 p.2)
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d)
     {E : F.MaskedOTDDHProbRoundEnv} (hE_ppt : E.IsPPT) :
     Negligible fun n =>
@@ -937,7 +937,7 @@ theorem DDH.negligible_bind_padTransfer {F : PrimeOrderGroupFamily}
       (W : (op : Unit) → (J : Finset (Fin 2)) →
         ((i : Fin 2) → OTIn (F.Carrier d) i) →
         PMF (((i : J) → PartyView (OTIn (F.Carrier d))
-            (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) i) ×
+            (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (ddhOTSchedule (F.Carrier d)) i) ×
           ((i : Fin 2) → OTOut (F.Carrier d) i))),
       (ProbComp.eval (E.toRoundEnv n d)).bind (Sum.elim PMF.pure fun c =>
         (composeRoundEnv (maskedOT (F.kdfMask H d) (F.kdfMask H d) (samplePads n d))
@@ -978,7 +978,7 @@ private example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
       (Cslib.BitString.sampleList 1))
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
-        (DDHOTCoinsWith DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+        (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
     (hS₂ : ∀ n d, S₂ n d {1} = F.ddhOTReceiverSimProb n d) :
     let H : F.Desc × List Bool → List Bool := fun p => [p.2.headD false]
     let E : F.MaskedOTDDHProbRoundEnv :=

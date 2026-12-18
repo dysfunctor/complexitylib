@@ -23,7 +23,8 @@ Let `A` be a finite family of vectors `κ → β`, compared on a finset `I` of `
 `t > 0`. Some set `S ⊆ I` of at most `⌈2 t log #A⌉` coordinates has the following property: any two
 vectors of `A` that agree on `S` differ in at most `M / t` coordinates of `I`.
 
-This is a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026], tracked in #8325: the
+This is a step in the proof of Theorem 4.1 of [KhannaPuttermanSong2026]
+(`Cslib.Query.exists_msf_program_countQueries_le`): the
 counting form of the paper's Claim 3.12 (§3.5, p. 22), abstracted from the estimation of preferred
 actions. The source samples `k` coordinates independently and uniformly and takes a union bound over
 pairs. Here the sample is a sequence in `I ^ k`, and the union bound is a count. For a pair `(a, b)`

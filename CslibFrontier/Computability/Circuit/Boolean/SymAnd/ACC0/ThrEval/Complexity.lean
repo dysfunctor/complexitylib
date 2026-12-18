@@ -23,7 +23,8 @@ import Mathlib.Tactic.Ring
 /-!
 # Brute-force fallback certificate and Williams regime complexity reduction
 
-Proves the native `MultiTapeTM` `ComputableInO` certificate for `bruteEval` and establishes that
+Proves the native `MultiTapeTM` `ComputableInOWithOutput` certificate for `bruteEval` and
+establishes that
 the combined regime-test plus fast/brute-force runtime collapses to `O(symAndThrEvalTime c)` via
 `rectMatMulTime_le_of_regime` inside Williams's rectangular matrix-multiplication regime.
 
@@ -104,7 +105,7 @@ private theorem bruteEval_cost_le (dm ds : ℕ) (x : SymAndThrInstance) :
   omega
 
 theorem computableInO_bruteEval :
-    ∃ d, ComputableInO bruteEval encSymAndThrInstance (encList encNat)
+    ∃ d, ComputableInOWithOutput bruteEval encSymAndThrInstance (encList encNat)
       (fun x => (2 ^ x.n + 1) * ((encSymAndThrInstance x).length + x.n + 1) ^ d)
       (fun x => (2 ^ x.n + 1) * ((encSymAndThrInstance x).length + x.n + 1) ^ d) := by
   obtain ⟨dm, hm⟩ := computableInO_allMasks
@@ -460,7 +461,7 @@ private theorem symAndThr_combined_bound_fast {dr df c_rm db c : ℕ}
     have hns := Nat.size_le_self x.n
     have hMs : x.gates.length.size ≤ (fastLen x).size := by
       rw [← evalParams_M x]
-      exact Nat.size_le_size (fastLen_dom x).2.2.2.2.1
+      exact Nat.size_le_size (fastLen_dom x).M_le
     dsimp only [metaW, fastWidth] at hfw' ⊢
     omega
   have hpow_le (k : ℕ) (hk : 3 * k ≤ c) : (61 * P ^ 3) ^ k ≤ 65 ^ c * P ^ c := by

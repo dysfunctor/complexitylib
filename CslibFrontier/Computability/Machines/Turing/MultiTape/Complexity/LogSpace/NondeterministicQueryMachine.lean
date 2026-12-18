@@ -420,22 +420,22 @@ open MultiTapeTM
 /-- Fixing the native choice preserves linear-space computability of the transition routine. -/
 theorem next_withChoice_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
-    (hnext : ComputableInSpace M.next
+    (hnext : ComputableInSpaceWithOutput M.next
       (encProd encS (encProd (encSilentOption encBool) encBool)) encS
       fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
     (choice : Bool) :
-    ComputableInSpace (M.withChoice choice).next
+    ComputableInSpaceWithOutput (M.withChoice choice).next
       (encProd encS (encSilentOption encBool)) encS
       fun p => (encProd encS (encSilentOption encBool) p).length := by
-  apply ComputableInSpace.budget_comp_linear hnext
+  apply ComputableInSpaceWithOutput.budget_comp_linear hnext
   space
 
 /-- The input-scan callback is the deterministic one and does not depend on the choice. -/
 theorem passNext_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
     (choice : Bool) :
-    ComputableInSpace (QueryMachine.Simulation.passNext (M.withChoice choice))
+    ComputableInSpaceWithOutput (QueryMachine.Simulation.passNext (M.withChoice choice))
       (encProd (QueryMachine.Simulation.encPass encS) encBool)
       (QueryMachine.Simulation.encPass encS)
       fun p => (encProd (QueryMachine.Simulation.encPass encS) encBool p).length :=
@@ -444,12 +444,12 @@ theorem passNext_inSpace {σ : Type} {encS : σ ↪ List Bool}
 /-- Either end-of-pass routine is computable in space linear in the encoded pass state. -/
 theorem passEnd_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
-    (hnext : ComputableInSpace M.next
+    (hnext : ComputableInSpaceWithOutput M.next
       (encProd encS (encProd (encSilentOption encBool) encBool)) encS
       fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
     (choice : Bool) :
-    ComputableInSpace (QueryMachine.Simulation.passEnd (M.withChoice choice))
+    ComputableInSpaceWithOutput (QueryMachine.Simulation.passEnd (M.withChoice choice))
       (QueryMachine.Simulation.encPass encS) (QueryMachine.Simulation.encPass encS)
       fun p => (QueryMachine.Simulation.encPass encS p).length :=
   QueryMachine.Simulation.passEnd_inSpace (next_withChoice_inSpace hnext choice) hhalted
@@ -457,9 +457,9 @@ theorem passEnd_inSpace {σ : Type} {encS : σ ↪ List Bool}
 /-- The pass continuation test is computable in linear space. -/
 theorem passCont_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
     (choice : Bool) :
-    ComputableInSpace (QueryMachine.Simulation.passCont (M.withChoice choice))
+    ComputableInSpaceWithOutput (QueryMachine.Simulation.passCont (M.withChoice choice))
       (QueryMachine.Simulation.encPass encS) encBool
       fun p => (QueryMachine.Simulation.encPass encS p).length :=
   QueryMachine.Simulation.passCont_inSpace hhalted
@@ -467,9 +467,9 @@ theorem passCont_inSpace {σ : Type} {encS : σ ↪ List Bool}
 /-- The finalizer emits exactly the acceptance bit, with linear-space computation. -/
 theorem passFinish_inSpace {σ : Type} {encS : σ ↪ List Bool}
     {M : NondeterministicQueryMachine σ}
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
     (choice : Bool) :
-    ComputableInSpace (QueryMachine.Simulation.passFinish (M.withChoice choice))
+    ComputableInSpaceWithOutput (QueryMachine.Simulation.passFinish (M.withChoice choice))
       (QueryMachine.Simulation.encPass encS) encBits
       fun p => (QueryMachine.Simulation.encPass encS p).length :=
   QueryMachine.Simulation.passFinish_inSpace (haccept.of_enc_eq fun _ => rfl)

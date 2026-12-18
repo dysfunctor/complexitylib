@@ -33,19 +33,21 @@ frames of the encoding in linear time, and clamping a count into range is quadra
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.decodeStackTape`, `.decodeBiTape`, `.decodeTapes`: decoding
+* `Turing.MultiTapeTM.ComputableInOWithOutput.decodeStackTape`, `.decodeBiTape`, `.decodeTapes`:
+  decoding
   tapes within quadratic time and linear space.
-* `Turing.MultiTapeTM.ComputableInO.decodeFiniteCfg`: decoding a finite configuration within
+* `Turing.MultiTapeTM.ComputableInOWithOutput.decodeFiniteCfg`: decoding a finite configuration
+  within
   quadratic time and space.
-* `Turing.MultiTapeTM.ComputableInO.length_encFiniteCfg_decodeFiniteCfg_le`: a decoded
+* `Turing.MultiTapeTM.ComputableInOWithOutput.length_encFiniteCfg_decodeFiniteCfg_le`: a decoded
   configuration is encoded by a word of linear length.
-* `Turing.MultiTapeTM.ComputableInO.decodeView`: reading the view of a code
+* `Turing.MultiTapeTM.ComputableInOWithOutput.decodeView`: reading the view of a code
   (`Turing.MultiTapeNTM.decodeView`) within quadratic time and space.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 open Cslib.Turing
 
@@ -58,7 +60,7 @@ private theorem length_dropDelimited_iterate_le (n : ℕ) (w : List Bool) :
 
 /-- Dropping a fixed number of frames is linear. -/
 private theorem dropDelimited_iterate (n : ℕ) :
-    ComputableInO (dropDelimited^[n]) encBits encBits (fun w => (encBits w).length)
+    ComputableInOWithOutput (dropDelimited^[n]) encBits encBits (fun w => (encBits w).length)
       fun w => (encBits w).length := by
   induction n with
   | zero => exact id'
@@ -68,11 +70,11 @@ private theorem dropDelimited_iterate (n : ℕ) :
 its input. -/
 private theorem comp_shrink {β : Type} {enc : β ↪ List Bool} {f : List Bool → β}
     {g : List Bool → List Bool}
-    (hf : ComputableInO f encBits enc (fun w => (w.length + 1) ^ 2) fun w => w.length)
-    (hg : ComputableInO g encBits encBits (fun w => (encBits w).length)
+    (hf : ComputableInOWithOutput f encBits enc (fun w => (w.length + 1) ^ 2) fun w => w.length)
+    (hg : ComputableInOWithOutput g encBits encBits (fun w => (encBits w).length)
       fun w => (encBits w).length)
     (hle : ∀ w, (g w).length ≤ w.length) :
-    ComputableInO (fun w => f (g w)) encBits enc (fun w => (w.length + 1) ^ 2)
+    ComputableInOWithOutput (fun w => f (g w)) encBits enc (fun w => (w.length + 1) ^ 2)
       fun w => w.length :=
   (hf.comp hg).mono 2 (fun w => by
       have h := Nat.pow_le_pow_left (Nat.succ_le_succ (hle w)) 2
@@ -83,11 +85,12 @@ private theorem comp_shrink {β : Type} {enc : β ↪ List Bool} {f : List Bool 
 
 /-- The minimum of two linear unary counts, within quadratic time and space. -/
 private theorem unaryMin {a b : List Bool → ℕ}
-    (ha : ComputableInO a encBits encUnary (fun w => (encBits w).length)
+    (ha : ComputableInOWithOutput a encBits encUnary (fun w => (encBits w).length)
       fun w => (encBits w).length)
-    (hb : ComputableInO b encBits encUnary (fun w => (encBits w).length)
+    (hb : ComputableInOWithOutput b encBits encUnary (fun w => (encBits w).length)
       fun w => (encBits w).length) :
-    ComputableInO (fun w => min (a w) (b w)) encBits encUnary (fun w => (w.length + 1) ^ 2)
+    ComputableInOWithOutput (fun w => min (a w) (b w)) encBits encUnary
+      (fun w => (w.length + 1) ^ 2)
       fun w => (w.length + 1) ^ 2 := by
   obtain ⟨c, hc⟩ := (ha.prod hb).length_le
   have h := ComputableInDegree.unary_min.inO.comp (ha.prod hb)
@@ -118,7 +121,7 @@ private theorem length_foldl_stackStep_le (bits : List Bool)
     omega
 
 /-- Emitting the bits of the framed cells, reversed, is linear. -/
-private theorem cellsReversed : ComputableInO
+private theorem cellsReversed : ComputableInOWithOutput
     (fun w => (cellsTransducer.run cellsTransducer.q₀ w).reverse) encBits encBits
     (fun w => (encBits w).length) fun w => (encBits w).length :=
   (of_linear ComputableInDegree.bitsReverse).comp_linear
@@ -131,7 +134,7 @@ private theorem stackStep_eq (cell : Option Bool) (tape : StackTape Bool) (bit :
   rcases cell with _ | _ <;> rcases bit with _ | _ <;> rfl
 
 /-- A step of the stack-tape fold is linear: it branches on its finite part. -/
-private theorem stackStepO : ComputableInO
+private theorem stackStepO : ComputableInOWithOutput
     (fun p : (Option Bool × StackTape Bool) × Bool => stackStep p.1 p.2)
     (encProd (encProd (encSilentOption encBool) (encStackTape encBool)) encBool)
     (encProd (encSilentOption encBool) (encStackTape encBool))
@@ -143,7 +146,8 @@ private theorem stackStepO : ComputableInO
   have hcell := fst' (fst' hid)
   have htape := snd' (fst' hid)
   have hbit := snd' hid
-  have hlist : ComputableInO (fun p : (Option Bool × StackTape Bool) × Bool => p.1.2.toList)
+  have hlist :
+    ComputableInOWithOutput (fun p : (Option Bool × StackTape Bool) × Bool => p.1.2.toList)
       (encProd (encProd (encSilentOption encBool) (encStackTape encBool)) encBool)
       (encList (encSilentOption encBool)) _ _ := htape.of_enc_eq fun _ => rfl
   have hnew := hbit.ite hcell (const none)
@@ -165,7 +169,7 @@ private theorem stackStepO : ComputableInO
     split_ifs <;> omega
 
 /-- **Decoding a stack tape within quadratic time and linear space.** -/
-theorem decodeStackTape : ComputableInO MultiTapeTM.decodeStackTape encBits
+theorem decodeStackTape : ComputableInOWithOutput MultiTapeTM.decodeStackTape encBits
     (encStackTape encBool) (fun w => (w.length + 1) ^ 2) fun w => w.length := by
   obtain ⟨c, hc⟩ := cellsReversed.length_le
   set L := (encProd (encSilentOption encBool) (encStackTape encBool) (none, .nil)).length with hL
@@ -207,7 +211,8 @@ theorem decodeStackTape : ComputableInO MultiTapeTM.decodeStackTape encBits
     nlinarith
 
 /-- Decoding a cell is linear. -/
-private theorem decodeCellO : ComputableInO MultiTapeTM.decodeCell encBits (encSilentOption encBool)
+private theorem decodeCellO :
+    ComputableInOWithOutput MultiTapeTM.decodeCell encBits (encSilentOption encBool)
     (fun w => (encBits w).length) fun w => (encBits w).length := by
   have hc := (ComputableInDegree.isEmpty (enc₁ := encBool) (enc := encBits)).inO_one
   have hg := (ComputableInDegree.optionSome (enc₁ := encBool)
@@ -219,9 +224,9 @@ private theorem decodeCellO : ComputableInO MultiTapeTM.decodeCell encBits (encS
     fun _ => by split_ifs <;> omega
 
 /-- **Decoding a two-sided tape within quadratic time and linear space.** -/
-theorem decodeBiTape : ComputableInO MultiTapeTM.decodeBiTape encBits (encBiTape encBool)
+theorem decodeBiTape : ComputableInOWithOutput MultiTapeTM.decodeBiTape encBits (encBiTape encBool)
     (fun w => (w.length + 1) ^ 2) fun w => w.length := by
-  have hcell : ComputableInO (fun w => MultiTapeTM.decodeCell (undelimit w)) encBits
+  have hcell : ComputableInOWithOutput (fun w => MultiTapeTM.decodeCell (undelimit w)) encBits
       (encSilentOption encBool) (fun w => (w.length + 1) ^ 2) fun w => w.length :=
     (decodeCellO.comp_linear (undelimit' id')).mono_le
       (fun w => by simp only [encBits_apply]; nlinarith)
@@ -235,7 +240,7 @@ theorem decodeBiTape : ComputableInO MultiTapeTM.decodeBiTape encBits (encBiTape
     fun _ => by omega
 
 /-- **Decoding a fixed finite family of tapes within quadratic time and linear space.** -/
-theorem decodeTapes (k : ℕ) : ComputableInO (MultiTapeTM.decodeTapes k) encBits
+theorem decodeTapes (k : ℕ) : ComputableInOWithOutput (MultiTapeTM.decodeTapes k) encBits
     (encPi (encBiTape encBool)) (fun w => (w.length + 1) ^ 2) fun w => w.length := by
   have h := pi (Index := Fin k) (values := MultiTapeTM.decodeTapes k) fun i =>
     comp_shrink (f := MultiTapeTM.decodeBiTape)
@@ -252,7 +257,8 @@ variable {k : ℕ} {State : Type} [Finite State]
 
 /-- **Decoding a finite configuration within quadratic time and space.** -/
 theorem decodeFiniteCfg :
-    ComputableInO (MultiTapeTM.decodeFiniteCfg (k := k) (State := State)) encBits encFiniteCfg
+    ComputableInOWithOutput
+      (MultiTapeTM.decodeFiniteCfg (k := k) (State := State)) encBits encFiniteCfg
       (fun w => (w.length + 1) ^ 2) fun w => (w.length + 1) ^ 2 := by
   have hstate := (unaryMin (bitsLengthUnary' (undelimit' (dropDelimited' id')))
     (const (Nat.card (Option State) - 1))).of_enc_eq (encC := encFinite (Option State))
@@ -295,12 +301,13 @@ private theorem length_undelimit_tail_le (code : List Bool) :
   (length_undelimit_le _).trans (by simp only [List.length_tail]; omega)
 
 /-- **Reading the view of a code within quadratic time and space.** -/
-theorem decodeView : ComputableInO (MultiTapeNTM.decodeView (k := k) (State := State)) encBits
+theorem decodeView :
+    ComputableInOWithOutput (MultiTapeNTM.decodeView (k := k) (State := State)) encBits
     (encSilentOption encFiniteCfg) (fun code => (code.length + 1) ^ 2)
     fun code => (code.length + 1) ^ 2 := by
   have hc := (ComputableInDegree.headD (enc₁ := encBool) (enc := encBits) true).inO_one
   have htail := (ComputableInDegree.tail (enc₁ := encBool) (enc := encBits)).inO_one
-  have hcfg : ComputableInO
+  have hcfg : ComputableInOWithOutput
       (fun code => MultiTapeTM.decodeFiniteCfg (k := k) (State := State) (undelimit code.tail))
       encBits encFiniteCfg (fun code => (code.length + 1) ^ 2)
       fun code => (code.length + 1) ^ 2 :=
@@ -335,4 +342,4 @@ theorem length_encOption_decodeView_le : ∃ c, ∀ code : List Bool,
     simp only [encSilentOption_some, List.length_cons]
     nlinarith
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

@@ -70,7 +70,8 @@ a `D`-bit binary active-step clock and tests three conditions at each `(B, D)`:
 Under `RunsInSpace w S` and `RunsInTime w T`, radix overflow cannot occur from round `4 * S + 1` on,
 and no active walk of length `2 ^ D - 1` can exceed `T` (nor can `2 ^ D` exceed `vertexBound B`, by
 pigeonhole cycle-pumping against `RunsInTime w T`). Thus `D ≤ min (Nat.log2 T + 2) W` throughout
-the run, keeping every frame of `Turing.MultiTapeTM.ComputableInSpace.reach` within `O(W)` bits and
+the run, keeping every frame of `Turing.MultiTapeTM.ComputableInSpaceWithOutput.reach` within `O(W)`
+bits and
 the entire recursion stack within `O(W * (Nat.log2 T + 1))` bits.
 
 Combining `NTISP_subset_DSPACE_mul_log` with the deterministic space hierarchy theorem
@@ -639,24 +640,27 @@ private enc_structure encSearch : SearchState where
 
 section Round
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 private theorem budget_bitsTakeUnary {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {u : α → List Bool} {w : α → ℕ}
-    (hu : ComputableInSpace u enc encBits S) (hw : ComputableInSpace w enc encUnary S) :
-    ComputableInSpace (fun a => (u a).take (w a)) enc encBits S :=
+    (hu : ComputableInSpaceWithOutput u enc encBits S)
+      (hw : ComputableInSpaceWithOutput w enc encUnary S) :
+    ComputableInSpaceWithOutput (fun a => (u a).take (w a)) enc encBits S :=
   budget_comp_linear (of_inO ComputableInDegree.bitsTake.inO_one) (budget_prod hu hw)
 
 private theorem budget_bitsDropUnary {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {u : α → List Bool} {w : α → ℕ}
-    (hu : ComputableInSpace u enc encBits S) (hw : ComputableInSpace w enc encUnary S) :
-    ComputableInSpace (fun a => (u a).drop (w a)) enc encBits S :=
+    (hu : ComputableInSpaceWithOutput u enc encBits S)
+      (hw : ComputableInSpaceWithOutput w enc encUnary S) :
+    ComputableInSpaceWithOutput (fun a => (u a).drop (w a)) enc encBits S :=
   budget_comp_linear (of_inO ComputableInDegree.bitsDrop.inO_one) (budget_prod hu hw)
 
 private theorem budget_unaryAdd {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {x y : α → ℕ}
-    (hx : ComputableInSpace x enc encUnary S) (hy : ComputableInSpace y enc encUnary S) :
-    ComputableInSpace (fun a => x a + y a) enc encUnary S :=
+    (hx : ComputableInSpaceWithOutput x enc encUnary S)
+      (hy : ComputableInSpaceWithOutput y enc encUnary S) :
+    ComputableInSpaceWithOutput (fun a => x a + y a) enc encUnary S :=
   (budget_bitsAppend
     (hx.of_enc_eq (encC := encBits) (g := fun a => List.replicate (x a) true) fun _ => rfl)
     (hy.of_enc_eq (encC := encBits) (g := fun a => List.replicate (y a) true) fun _ => rfl)
@@ -674,7 +678,7 @@ private abbrev encEdgeRegisters : (List Bool × List Bool) × SearchState ↪ Li
   encProd (encProd encBits encBits) encSearch
 
 private theorem inputEdge_inSpace (checkOv checkTo : Bool) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun q : ((List Bool × List Bool) × SearchState) × α =>
         inputEdge ntm checkOv checkTo q.1.2.radix (enc q.2) q.1.1.1 q.1.1.2)
       (encProd encEdgeRegisters enc) encBool
@@ -682,7 +686,7 @@ private theorem inputEdge_inSpace (checkOv checkTo : Bool) :
   have hreg := budget_registers (encR := encEdgeRegisters) (encA := enc) (.refl _)
   have hn := budget_inputLength (encR := encEdgeRegisters) (encA := enc) (.refl _)
   have hB := encSearch_radix_budget hreg.snd'
-  have hWu : ComputableInSpace
+  have hWu : ComputableInSpaceWithOutput
       (fun q : ((List Bool × List Bool) × SearchState) × α => vertexWidth k q.1.2.radix)
       (encProd encEdgeRegisters enc) encUnary
       fun q => (encEdgeRegisters q.1).length + Nat.log2 (enc q.2).length :=
@@ -698,7 +702,7 @@ private theorem inputEdge_inSpace (checkOv checkTo : Bool) :
     (budget_boolNot (budget_natEq (readRegisters_budget (k := k) hB huId .control)
       (budget_const (stateCode (none : Option State)))))
   have hcnt := budget_natEq (budget_ofBits hvDrop) (budget_natSucc (budget_ofBits huDrop))
-  have htarg : ComputableInSpace
+  have htarg : ComputableInSpaceWithOutput
       (fun q : ((List Bool × List Bool) × SearchState) × α =>
         clockedTarget ntm checkOv checkTo q.1.2.radix (enc q.2).length
           (enc q.2)[queryIndex (k := k) q.1.2.radix
@@ -721,7 +725,7 @@ private abbrev roundBudget (p : SearchState × α) : ℕ :=
     (vertexWidth k p.1.radix + p.1.depth + (encSearch p.1).length + Nat.log2 (enc p.2).length + 1)
 
 private theorem clockedSinkReach_inSpace (checkOv checkTo : Bool) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : SearchState × α =>
         clockedSinkReach ntm checkOv checkTo p.1.radix p.1.depth (enc p.2))
       (encProd encSearch enc) encBool (roundBudget (k := k) enc) := by
@@ -739,7 +743,7 @@ private theorem clockedSinkReach_inSpace (checkOv checkTo : Bool) :
     ((budget_comp_linear natSize hN).of_enc_eq
       (g := fun p : SearchState × α => vertexWidth k p.1.radix) fun _ => rfl)
     (startID_budget ntm hB)
-  have hsrc : ComputableInSpace
+  have hsrc : ComputableInSpaceWithOutput
       (fun p : SearchState × α => packWord k p.1.radix p.1.depth (startID ntm p.1.radix) 0)
       (encProd encSearch enc) encBits S :=
     (budget_bitsAppend
@@ -775,7 +779,7 @@ private noncomputable def search (p : SearchState × α) : Option SearchState :=
       some (clockedSinkReach ntm false false p.1.radix p.1.depth (enc p.2))⟩
 
 private theorem search_inSpace :
-    ComputableInSpace (search ntm enc) (encProd encSearch enc)
+    ComputableInSpaceWithOutput (search ntm enc) (encProd encSearch enc)
       (encOption encSearch) (roundBudget (k := k) enc) := by
   have hreg := budget_registers (encR := encSearch) (encA := enc) (Bs := roundBudget (k := k) enc)
     (.of_le fun p => by dsimp only [roundBudget]; nlinarith)
@@ -965,12 +969,12 @@ theorem exists_decidableInTimeAndSpace_mul_log {α : Type} {enc : α ↪ List Bo
       fun a => c * ((S a + Nat.log2 (enc a).length + 1) * (Nat.log2 (T a) + 1)) := by
   classical
   let : Fintype State := Fintype.ofFinite State
-  open MultiTapeTM ConfigurationGraph ComputableInSpace in
+  open MultiTapeTM ConfigurationGraph ComputableInSpaceWithOutput in
   let r (a : α) (m : ℕ) : SearchState :=
     (searchStep ntm enc a)^[m] (searchInit (State := State) enc a)
   have hex_halt := exists_search_halts ntm enc hA
   let stop (a : α) : ℕ := Nat.find (hex_halt a)
-  have hinit : ComputableInSpace (searchInit (State := State) enc) enc encSearch
+  have hinit : ComputableInSpaceWithOutput (searchInit (State := State) enc) enc encSearch
       fun a => Nat.log2 (enc a).length :=
     (encSearch_mk_budget
       (budget_natMul (budget_natAdd (inputLength enc) (budget_const 2)) (budget_const _))

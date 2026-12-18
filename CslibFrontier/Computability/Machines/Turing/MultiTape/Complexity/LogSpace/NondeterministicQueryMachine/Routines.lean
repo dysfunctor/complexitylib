@@ -92,14 +92,14 @@ structure Routines {α σ : Type} (M : NondeterministicQueryMachine σ) (start :
 concrete finite native routines. -/
 theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
     (M : NondeterministicQueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hnext : ComputableInSpaceWithOutput M.next
       (encProd encS encReadChoice) encS
       fun p => (encProd encS encReadChoice p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
     (start : α → σ) (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hstart : ComputableInSpace start enc encS S)
+    (hstart : ComputableInSpaceWithOutput start enc encS S)
     (hsize : ∃ c, ∀ a choices,
       (encS ((M.withInit (start a)).run (enc a) choices)).length ≤ c * S a) :
     Nonempty (Routines M start enc S) := by
@@ -108,13 +108,13 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
   have hS1 (a : α) : 1 ≤ S a := (Nat.le_add_left _ _).trans (hlog a)
   have hreach (a : α) (s : σ) (hs : (M.withInit (start a)).Reachable (enc a) s) :
       (encS s).length ≤ cS * S a := by obtain ⟨coins, rfl⟩ := hs; exact hS a coins
-  have hstart' : ComputableInSpace (fun a => (⟨start a, 0, none⟩ : PassState σ)) enc
+  have hstart' : ComputableInSpaceWithOutput (fun a => (⟨start a, 0, none⟩ : PassState σ)) enc
       (encPass encS) S :=
     encPass_mk_budget encS hstart (.budget_const 0) (.budget_const none)
-  have frame : ComputableInSpace id (encPass encS) (encDelimited (encPass encS))
+  have frame : ComputableInSpaceWithOutput id (encPass encS) (encDelimited (encPass encS))
       (fun s => (encPass encS s).length) :=
     .of_inO (.of_linear (.of_delimit fun _ => rfl))
-  have unframe : ComputableInSpace id (encDelimited (encPass encS)) (encPass encS)
+  have unframe : ComputableInSpaceWithOutput id (encDelimited (encPass encS)) (encPass encS)
       (fun s => (encDelimited (encPass encS) s).length) :=
     .of_inO (.of_linear (.of_undelimit fun _ => by simp))
   -- The initializer reads the physical input. Each later callback reads the designated state tape.
@@ -123,7 +123,8 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
   obtain ⟨kN, makeN⟩ := (frame.budget_comp_linear (passNext_inSpace hquery false)).exists_writeWork
   choose kPN makePN using fun b => (frame.budget_comp_linear
     ((passEnd_inSpace hnext hhalted b).budget_comp_linear unframe)).exists_writeWork
-  obtain ⟨kC, makeC⟩ := ((ComputableInSpace.of_inO (.of_linear linear_flagWord)).budget_comp_linear
+  obtain ⟨kC, makeC⟩ :=
+    ((ComputableInSpaceWithOutput.of_inO (.of_linear linear_flagWord)).budget_comp_linear
     ((passCont_inSpace hhalted false).budget_comp_linear unframe)).exists_writeWork
   obtain ⟨kF, makeF⟩ :=
     ((passFinish_inSpace haccept false).budget_comp_linear unframe).exists_emitWork

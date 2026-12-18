@@ -20,7 +20,7 @@ the depth is `Θ(log n)`, so that a recursion which stores a value at every leve
 
 namespace CslibFrontierTests.CatalyticNestedEquality
 
-open Turing MultiTapeTM ComputableInSpace Cslib.Catalytic
+open Turing MultiTapeTM ComputableInSpaceWithOutput Cslib.Catalytic
 
 /-- The value of a node of the equality tree over a word. -/
 def value (w : List Bool) (k : ℕ) : ℕ :=
@@ -40,15 +40,18 @@ def leave (q : (Bool × ℕ) × List Bool) : ℕ := q.1.2 / 2
 def branch (q : (Bool × ℕ) × List Bool) : ℕ := if q.1.1 then q.1.2 else 0
 
 /-- The equality tree over a word of length `n` is evaluated in space `O(log n)`. -/
-example : ComputableInSpace (fun w => value w 1) encBits encNat
+example : ComputableInSpaceWithOutput (fun w => value w 1) encBits encNat
     fun w => Nat.log2 w.length := by
   let S (w : List Bool) : ℕ := Nat.log2 w.length + 3
-  have hlog : ComputableInSpace (fun w : List Bool => Nat.log2 w.length + 1) encBits encNat S :=
+  have hlog :
+    ComputableInSpaceWithOutput (fun w : List Bool => Nat.log2 w.length + 1) encBits encNat S :=
     budget_natSucc (log2BitsLength.mono_le fun w => by dsimp only [S, encBits_apply]; omega)
   have hctx {ρ : Type} (encR : ρ ↪ List Bool) : CoversContext encR encBits
       fun q : ρ × List Bool => (encR q.1).length + S q.2 :=
     .of_le fun q => by dsimp only [S, encBits_apply]; omega
-  have hN : ComputableInSpace (fun q : ℕ × List Bool => q.2.length) (encProd encNat encBits) encNat
+  have hN :
+    ComputableInSpaceWithOutput (fun q : ℕ × List Bool => q.2.length)
+    (encProd encNat encBits) encNat
       fun q => (encNat q.1).length + S q.2 :=
     budget_inputLength (hctx encNat)
   have hk := budget_registers (hctx encNat)

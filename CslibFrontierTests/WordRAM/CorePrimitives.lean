@@ -30,6 +30,7 @@ import CslibFrontier.Computability.WordRAM.RepeatEach
 import CslibFrontier.Computability.WordRAM.ScratchInput.BitFrameLoop
 import CslibFrontier.Computability.WordRAM.Structured.FastEval
 meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
+import CslibFrontier.Computability.WordRAM.Trace.RectangularWireGather
 import CslibFrontier.Init
 
 set_option linter.hashCommand false
@@ -759,6 +760,35 @@ example :
   decide
 
 end CslibFrontierTests.WordRAMRegisterLoad
+
+/-! ## WordRAMRectangularWireGather -/
+
+namespace CslibFrontierTests.WordRAMRectangularWireGather
+
+open Cslib.WordRAM
+
+example :
+    let L : RectangularWireGather.Layout := ⟨0, 3, 2, 2, 8⟩
+    let mem (a : ℕ) := a % 5
+    ∃ y, Exec 4 RectangularWireGather.code (RectangularWireGather.initial L mem) y 46 ∧
+      y.mem 8 = 0 ∧ y.mem 9 = 1 ∧ y.mem 10 = 3 ∧ y.mem 11 = 4 ∧
+      (∀ r, Fits 4 (y.regs r)) ∧ ∀ i < 4, Fits 4 (y.mem (8 + i)) := by
+  let L : RectangularWireGather.Layout := ⟨0, 3, 2, 2, 8⟩
+  let mem (a : ℕ) := a % 5
+  obtain ⟨y, he, hImg, _, hRegs, hOut⟩ := RectangularWireGather.code_exec 4 L mem
+    (Or.inr (by decide)) (by decide) (by decide) (by decide) (by decide)
+    (fun i hi => by
+      dsimp [L, RectangularWireGather.count] at hi
+      match i with
+      | 0 | 1 | 2 | 3 => decide
+      | _ + 4 => omega)
+  refine ⟨y, he, ?_, ?_, ?_, ?_, hRegs, hOut⟩
+  · simpa [L, mem, RectangularWireGather.sourceAt] using hImg 0 (by decide)
+  · simpa [L, mem, RectangularWireGather.sourceAt] using hImg 1 (by decide)
+  · simpa [L, mem, RectangularWireGather.sourceAt] using hImg 2 (by decide)
+  · simpa [L, mem, RectangularWireGather.sourceAt] using hImg 3 (by decide)
+
+end CslibFrontierTests.WordRAMRectangularWireGather
 
 /-! ## WordRAMStructuredRename -/
 

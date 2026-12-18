@@ -33,7 +33,7 @@ public section
 
 namespace Turing.MultiTapeTM
 
-open CallStack ComputableInSpace
+open CallStack ComputableInSpaceWithOutput
 
 /-- The framed parameters and frame, followed by the optional returned value. -/
 abbrev encProcViewInput {Par Z β : Type} (ep : Par ↪ List Bool) (ez : Z ↪ List Bool)
@@ -59,8 +59,8 @@ structure RawProc {Par Q β R : Type} (encP : Par ↪ List Bool) (encQ : Q ↪ L
   view : Par × (Z × Option β) → (Z × Q) ⊕ R
   /-- The frames that may be saved at a request. -/
   Saves : Par → Z → Q → Prop
-  start_space : ComputableInSpace start encP enc fun p => (encP p).length
-  view_space : ComputableInSpace view (encProcViewInput encP enc encB)
+  start_space : ComputableInSpaceWithOutput start encP enc fun p => (encP p).length
+  view_space : ComputableInSpaceWithOutput view (encProcViewInput encP enc encB)
     (encProcViewOutput enc encQ encR) fun p => (encProcViewInput encP enc encB p).length
 
 variable {Par Q β R σ : Type} {encP : Par ↪ List Bool} {encQ : Q ↪ List Bool}
@@ -78,7 +78,7 @@ theorem again_eq (k : RawProc encP encQ encB encR) (x : Par) (z : Option k.Z) (o
   cases z <;> rfl
 
 theorem again_space (k : RawProc encP encQ encB encR) :
-    ComputableInSpace (fun p : (Par × Option β) × Option k.Z => again k p.1.1 p.2 p.1.2)
+    ComputableInSpaceWithOutput (fun p : (Par × Option β) × Option k.Z => again k p.1.1 p.2 p.1.2)
       (encProd (encProd encP (encSilentOption encB)) (encSilentOption k.enc))
       (encProcViewOutput k.enc encQ encR)
       fun p =>

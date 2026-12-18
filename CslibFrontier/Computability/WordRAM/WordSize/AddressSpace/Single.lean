@@ -7,8 +7,10 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.WordRAM.AddressSpace.StepSim
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Single
+import CslibFrontier.Computability.WordRAM.AddressSpace.CodeMacro
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Computability.WordRAM.WordSize.AddressSpace.Common
 import CslibFrontier.Tactic.Fits
@@ -29,9 +31,11 @@ Every flat data step (const, copy, ALU, load, and store) delegates directly to `
 stores lift through `Code.ofCode` using their `canWrite` witness, loads from possibly read-only
 ports lift through `Code.ofCodeReadOnly` using `compileOpSingle_storeFree`, and register-only
 operations lift port-free through `Code.ofCodeRegOnly` at `L = 0`. Growth and shrink delegate to
-`WordSize.AddressSpace.growWordCode` and `shrinkWordCode`. A `compileRand` hook delegates
-`Atom.rand` translation and is irrelevant to `CodeExecPeak`; `compileSingle` forwards `rand` to
-`asSingleReg`-renamed `Atom.rand`.
+`WordSize.AddressSpace.growWordCode` and `shrinkWordCode`. Lowering is routed through
+`CodeMacro.compileCode` with `CondLowering.direct`: `compileSingleWithRand` takes a pluggable
+`Atom.rand` hook, and `compileSingle` forwards `rand` to `asSingleReg`-renamed `Atom.rand`,
+yielding a strict (`q = 0`), single-`rand` `SubprogSim` certificate (`compileSingleSubprogSim`)
+covering both deterministic and randomized runs.
 
 ## Main definitions
 
@@ -41,16 +45,20 @@ operations lift port-free through `Code.ofCodeRegOnly` at `L = 0`. Growth and sh
 * `Cslib.WordRAM.WordSize.AddressSpace.ASSingleScratchZero`: canonical zero-scratch predicate
   preserved by every compiled atom and re-established after scratch-using atoms by a `13`-step
   port-free clearing epilogue.
-* `Cslib.WordRAM.WordSize.AddressSpace.ASSingleRel`: simulation invariant relating `w₁`-bounded
-  source data and `w₂`-bounded target data across all ports.
+* `Cslib.WordRAM.WordSize.AddressSpace.ASSingleRel`, `ASSingleSimRel`, `ASSingleBlockRel`:
+  simulation invariants relating `w₁`-bounded source data and `w₂`-bounded target data across all
+  ports, together with zero-scratch, unused-slot, and below-`baseOf` header framing and the abstract
+  block-level relation backing `compileSingleSubprogSim`.
 * `Cslib.WordRAM.WordSize.AddressSpace.compileSingleWithRand`, `compileSingle`: structured growing
   compiler with pluggable `rand` hook and its `rand`-forwarding specialization.
+* `Cslib.WordRAM.WordSize.AddressSpace.compileSingleSubprogSim`: strict (`q = 0`, `cExit = 0`)
+  `SubprogSim` certificate for `compileSingle` inside any enclosing flat program (with entry lemma
+  `compileSingleSubprogSim_rel_entry`).
 
 ## Main results
 
-* `Cslib.WordRAM.WordSize.AddressSpace.compileSingleWithRand_execPeak`,
-  `compileSingle_execPeak`: deterministic `CodeExecPeak` simulation with exact per-run packed peaks,
-  global per-port ceiling bounds, and preserved `< baseOf t` backgrounds.
+* `Cslib.WordRAM.WordSize.AddressSpace.compileSingleSubprogSim_isSingleRand`:
+  `StepSimCore.IsSingleRand` witness for `compileSingleSubprogSim`.
 -/
 
 public section
@@ -169,6 +177,21 @@ structure ASSingleRel {ι : Type*} (r k w₁ w₂ : ℕ) (portIdx : ι → Fin k
   packed : ∀ t, PackedMem (baseOf t) (src.addressSpaces t).frontier w₁ w₂
     (src.addressSpaces t).mem (tgt.addressSpaces t).mem
 
+/-- Step-boundary simulation invariant for `compileSingleSubprogSim`, pairing `ASSingleRel` with
+canonical zeroed scratch registers, framed unused `asSingleSizeReg` slots (`unusedOf`), and
+preserved per-port header cells strictly below `baseOf` (`hdrOf`). -/
+structure ASSingleSimRel {ι : Type*} (r k w₁ w₂ : ℕ) (portIdx : ι → Fin k) (baseOf : ι → ℕ)
+    (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ)
+    (src : AddressSpace.Data ι r) (tgt : AddressSpace.Data ι (asSingleRegs r k)) : Prop where
+  /-- Core register, width, frontier, and packed-memory relation. -/
+  rel : ASSingleRel r k w₁ w₂ portIdx baseOf src tgt
+  /-- Base-anchor and resize scratch registers are zero. -/
+  scratch_zero : ASSingleScratchZero r k tgt
+  /-- Logical-frontier slots outside `Set.range portIdx` match `unusedOf`. -/
+  unused_eq : ∀ j : Fin k, j ∉ Set.range portIdx → tgt.regs (asSingleSizeReg r k j) = unusedOf j
+  /-- Target memory cells strictly below `baseOf p` match `hdrOf p`. -/
+  hdr_eq : ∀ p a, a < baseOf p → (tgt.addressSpaces p).mem a = hdrOf p a
+
 private theorem size_ne_embed {r k : ℕ} (q : Fin k) (i : Fin (singleRegs r)) :
     asSingleSizeReg r k q ≠ asSingleEmbed r k i := fun h => by
   have hv := congrArg Fin.val h
@@ -230,33 +253,36 @@ private theorem asSingleRel_set_reg {r k w₁ w₂ v : ℕ} {portIdx : ι → Fi
   size_eq t := (Function.update_of_ne (size_ne_embed _ _) _ _).trans (hrel.size_eq t)
   packed := hrel.packed
 
+private theorem asSingleScratchZero_set_reg {r k : ℕ}
+    {x : AddressSpace.Data ι (asSingleRegs r k)} (h : ASSingleScratchZero r k x)
+    (d : Fin r) (v : ℕ) :
+    ASSingleScratchZero r k (x.set (asSingleReg r k d) v) :=
+  ⟨(Function.update_of_ne (fun he : asSingleBaseReg r k = asSingleReg r k d =>
+      not_isKept_base r k (he.symm ▸ isKept_reg r k d)) _ _).trans h.1,
+    fun m => (Function.update_of_ne (fun he : asSingleResizeMap r k m = asSingleReg r k d =>
+      not_isKept_resize r k m (he.symm ▸ isKept_reg r k d)) _ _).trans (h.2 m)⟩
+
 /-! ## Compiler definition -/
+
+private def compileSingleOp (isExact : Bool) {r k : ℕ} (portIdx : ι → Fin k) (baseOf : ι → ℕ)
+    (o : AddressSpace.Op σ (wordBasis isExact) r) :
+    AddressSpace.Code σ .exact (asSingleRegs r k) :=
+  compilePortOp (singleLayout r k) (compileOpSingle isExact) (clearASSingleScratch r k)
+    (fun d s => .op (.copy (asSingleReg r k d) s))
+    (fun d s => .op (.copy (asSingleReg r k d) s)) portIdx baseOf o
+
+private def singleMacro (isExact : Bool) {r k : ℕ} (portIdx : ι → Fin k) (baseOf : ι → ℕ)
+    (compileRand : Fin r → Fin r → AddressSpace.Code σ .exact (asSingleRegs r k)) :
+    CodeMacro σ (wordBasis isExact) r σ .exact (asSingleRegs r k) :=
+  ⟨compileSingleOp isExact portIdx baseOf, compileRand, .direct (Cond.rename (asSingleReg r k))⟩
 
 /-- Compile structured address-space code over `wordBasis isExact` to exact-basis target code at
 wider width `w₂ ≥ w₁`, threading `Atom.rand` through `compileRand`. -/
 def compileSingleWithRand (isExact : Bool) {r k : ℕ} (portIdx : ι → Fin k)
     (baseOf : ι → ℕ)
     (compileRand : Fin r → Fin r → AddressSpace.Code σ .exact (asSingleRegs r k)) :
-    AddressSpace.Code σ (wordBasis isExact) r → AddressSpace.Code σ .exact (asSingleRegs r k)
-  | Cslib.Program.Code.skip => .skip
-  | Cslib.Program.Code.op (.op o) =>
-    compilePortOp (singleLayout r k) (compileOpSingle isExact) (clearASSingleScratch r k)
-      (fun d s => .op (.copy (asSingleReg r k d) s))
-      (fun d s => .op (.copy (asSingleReg r k d) s)) portIdx baseOf o
-  | Cslib.Program.Code.op (.rand d s) => compileRand d s
-  | Cslib.Program.Code.seq c₁ c₂ =>
-    .seq (compileSingleWithRand isExact portIdx baseOf compileRand c₁)
-      (compileSingleWithRand isExact portIdx baseOf compileRand c₂)
-  | Cslib.Program.Code.branch cd p q =>
-    .branch (cd.rename (asSingleReg r k))
-      (compileSingleWithRand isExact portIdx baseOf compileRand p)
-      (compileSingleWithRand isExact portIdx baseOf compileRand q)
-  | Cslib.Program.Code.loop cd body =>
-    .loop (cd.rename (asSingleReg r k))
-      (compileSingleWithRand isExact portIdx baseOf compileRand body)
-  | Cslib.Program.Code.loopUntil cd body =>
-    .loopUntil (cd.rename (asSingleReg r k))
-      (compileSingleWithRand isExact portIdx baseOf compileRand body)
+    AddressSpace.Code σ (wordBasis isExact) r → AddressSpace.Code σ .exact (asSingleRegs r k) :=
+  (singleMacro isExact portIdx baseOf compileRand).compileCode
 
 /-- Wrapper instantiating `compileSingleWithRand` by forwarding `Atom.rand` through `asSingleReg`,
 matching single-word randomized simulation when `w₁ ≤ w₂` (faulting under `CodeExecPeak`). -/
@@ -272,14 +298,14 @@ matching single-word randomized simulation when `w₁ ≤ w₂` (faulting under 
     (baseOf : ι → ℕ)
     (f : Fin r → Fin r → AddressSpace.Code σ .exact (asSingleRegs r k)) :
     compileSingleWithRand isExact portIdx baseOf f .skip = .skip := by
-  rw [compileSingleWithRand]
+  rw [compileSingleWithRand, CodeMacro.compileCode]
 
 /-- Equation lemma for `compileSingleWithRand` on `Code.rand`. -/
 @[simp] theorem compileSingleWithRand_rand (isExact : Bool) {r k : ℕ} (portIdx : ι → Fin k)
     (baseOf : ι → ℕ)
     (f : Fin r → Fin r → AddressSpace.Code σ .exact (asSingleRegs r k)) (d s : Fin r) :
     compileSingleWithRand isExact portIdx baseOf f (.rand d s) = f d s := by
-  rw [compileSingleWithRand]
+  rw [compileSingleWithRand, CodeMacro.compileCode, singleMacro]
 
 /-- Equation lemma for `compileSingleWithRand` on `Code.seq`. -/
 @[simp] theorem compileSingleWithRand_seq (isExact : Bool) {r k : ℕ} (portIdx : ι → Fin k)
@@ -289,7 +315,7 @@ matching single-word randomized simulation when `w₁ ≤ w₂` (faulting under 
     compileSingleWithRand isExact portIdx baseOf f (.seq c₁ c₂) =
       .seq (compileSingleWithRand isExact portIdx baseOf f c₁)
         (compileSingleWithRand isExact portIdx baseOf f c₂) := by
-  rw [compileSingleWithRand]
+  rw [compileSingleWithRand, CodeMacro.compileCode]
 
 /-- Equation lemma for `compileSingleWithRand` on `Code.branch`. -/
 @[simp] theorem compileSingleWithRand_branch (isExact : Bool) {r k : ℕ} (portIdx : ι → Fin k)
@@ -300,7 +326,7 @@ matching single-word randomized simulation when `w₁ ≤ w₂` (faulting under 
       .branch (cd.rename (asSingleReg r k))
         (compileSingleWithRand isExact portIdx baseOf f p)
         (compileSingleWithRand isExact portIdx baseOf f q) := by
-  rw [compileSingleWithRand]
+  rw [compileSingleWithRand, CodeMacro.compileCode, singleMacro]
 
 /-- Equation lemma for `compileSingleWithRand` on `Code.loop`. -/
 @[simp] theorem compileSingleWithRand_loop (isExact : Bool) {r k : ℕ} (portIdx : ι → Fin k)
@@ -310,7 +336,7 @@ matching single-word randomized simulation when `w₁ ≤ w₂` (faulting under 
     compileSingleWithRand isExact portIdx baseOf f (.loop cd body) =
       .loop (cd.rename (asSingleReg r k))
         (compileSingleWithRand isExact portIdx baseOf f body) := by
-  rw [compileSingleWithRand]
+  rw [compileSingleWithRand, CodeMacro.compileCode, singleMacro]
 
 /-- Equation lemma for `compileSingleWithRand` on `Code.loopUntil`. -/
 @[simp] theorem compileSingleWithRand_loopUntil (isExact : Bool) {r k : ℕ} (portIdx : ι → Fin k)
@@ -320,7 +346,7 @@ matching single-word randomized simulation when `w₁ ≤ w₂` (faulting under 
     compileSingleWithRand isExact portIdx baseOf f (.loopUntil cd body) =
       .loopUntil (cd.rename (asSingleReg r k))
         (compileSingleWithRand isExact portIdx baseOf f body) := by
-  rw [compileSingleWithRand]
+  rw [compileSingleWithRand, CodeMacro.compileCode, singleMacro]
 
 /-! ## Simulation helpers and per-atom correctness -/
 
@@ -380,122 +406,169 @@ private theorem copyKept_exec [DecidableEq ι] {r k w₁ w₂ v : ℕ} {portIdx 
     (d := asSingleReg r k d) (s := s)).mono (fun _ pk ⟨hz, hpk⟩ => hz ▸
     ⟨⟨src.set d v, _, hp, asSingleRel_set_reg hle hrel d hv,
       fun p => (hpk p).trans (hrel.frontier_eq p)⟩,
-      fun ⟨hb, hm⟩ => ⟨(Function.update_of_ne (fun h : asSingleBaseReg r k = asSingleReg r k d =>
-          not_isKept_base r k (h.symm ▸ isKept_reg r k d)) _ _).trans hb,
-        fun m => (Function.update_of_ne (fun h : asSingleResizeMap r k m = asSingleReg r k d =>
-          not_isKept_resize r k m (h.symm ▸ isKept_reg r k d)) _ _).trans (hm m)⟩,
+      fun h => asSingleScratchZero_set_reg h d v,
       fun j _ => Function.update_of_ne (size_ne_embed j _) _ _,
       fun _ _ _ => rfl⟩) (by decide)
 
-/-- Deterministic `CodeExecPeak` simulation of `compileSingleWithRand` for `w₁ ≤ w₂` and `0 < w₂`
-(valid for any `compileRand`, as `CodeExecPeak` executes no `rand` atoms). Each target per-port
-peak equals `baseOf p + packedWords (pk₁ p) w₁ w₂` for some reachable source peak `pk₁` and is
-bounded by the global ceiling `baseOf p + packedWords (S_peak p) w₁ w₂`; background cells below
-`baseOf p`, scratch zeroing, and unused `sizeReg` slots are preserved. -/
-theorem compileSingleWithRand_execPeak {isExact : Bool} [DecidableEq ι] {r k w₁ w₂ T : ℕ}
-    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx)
-    (baseOf : ι → ℕ)
-    (compileRand : Fin r → Fin r → AddressSpace.Code σ .exact (asSingleRegs r k))
+private theorem compileSingleOp_exec {isExact : Bool} [DecidableEq ι] {r k w₁ w₂ : ℕ}
+    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx) (baseOf : ι → ℕ)
     (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂) {S_peak : ι → ℕ}
     (hfitEnd : ∀ p, Fits w₂ (baseOf p + packedWords (S_peak p) w₁ w₂))
-    {c : AddressSpace.Code σ (wordBasis isExact) r}
-    {src : AddressSpace.Data ι r} {tgt : AddressSpace.Data ι (asSingleRegs r k)}
+    {o : AddressSpace.Op σ (wordBasis isExact) r}
+    {src src' : AddressSpace.Data ι r} {tgt : AddressSpace.Data ι (asSingleRegs r k)}
     {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
     (hrel : ASSingleRel r k w₁ w₂ portIdx baseOf src tgt)
-    (h : CodeExecPeak w₁ c src post T)
-    (hpeak : ∀ y pk, post y pk → y.Bounded w₁ → ∀ p, pk p ≤ S_peak p) :
-    CodeExecPeak w₂ (compileSingleWithRand isExact portIdx baseOf compileRand c) tgt
-      (fun z pk₂ =>
-        (∃ y pk₁, post y pk₁ ∧ ASSingleRel r k w₁ w₂ portIdx baseOf y z ∧
-          ∀ p, pk₂ p = baseOf p + packedWords (pk₁ p) w₁ w₂) ∧
-        (∀ p, pk₂ p ≤ baseOf p + packedWords (S_peak p) w₁ w₂) ∧
-        (ASSingleScratchZero r k tgt → ASSingleScratchZero r k z) ∧
-        (∀ j : Fin k, j ∉ Set.range portIdx →
-          z.regs (asSingleSizeReg r k j) = tgt.regs (asSingleSizeReg r k j)) ∧
-        ∀ p a, a < baseOf p → (z.addressSpaces p).mem a = (tgt.addressSpaces p).mem a)
-      (asSingleStepFactor * T) := by
-  suffices hsuff : CodeExecPeak w₂
-      (compileSingleWithRand isExact portIdx baseOf compileRand c) tgt
-      (SSimPost r k w₁ w₂ portIdx baseOf tgt post) (asSingleStepFactor * T) from
-    hsuff.mono (fun _ _ ⟨⟨y, pk₁, hp, hr, hpk⟩, rest⟩ => ⟨⟨y, pk₁, hp, hr, hpk⟩,
-      fun p => (hpk p).le.trans (Nat.add_le_add_left
-        (packedWords_mono (hpeak y pk₁ hp hr.src_bounded p) le_rfl) _), rest⟩) le_rfl
-  dsimp only [asSingleStepFactor]
-  induction h generalizing tgt with
-  | skip hp => exact compileSingleWithRand_skip .. ▸ .skip (sim_refl hrel hrel.frontier_eq hp)
-  | op he hp =>
-    rw [compileSingleWithRand, Nat.mul_one]
-    exact compilePortOp_exec (C := 1) hpInj hw₂ (by omega) (@singleRegRel_congr r k)
-      (fun fo _ => singleFlatOpSim hw₂ hle fo) (fun _ _ => compileOpSingle_storeFree trivial)
-      clearASSingleScratch_exec le_rfl (by decide) (fun _ _ _ => copyKept_exec hle hrel)
-      (fun d t _ _ hfitE hfitS hpush hp' => by
-        have hcpy := hrel.size_eq t ▸ CodeExecPeak.copy (σ := σ) (B := .exact) (w := w₂)
-          (x := tgt) (d := asSingleReg r k d) (s := asSingleSizeReg r k (portIdx t))
-        exact (withClear_exec
-          (growPort_exec (C := 1) hpInj (by omega) (@singleRegRel_congr r k) hcpy
-            (singleRel_iff.mp (asSingleRel_set_reg hle hrel d (by fits))) rfl
-            (fun q => Function.update_of_ne (size_ne_embed q _) _ _)
-            hfitE (hfitS.mono hle) hpush hp')
-          clearASSingleScratch_exec).mono_bound (by decide))
-      hfitEnd (singleRel_iff.mp hrel)
-      (hpeak _ _ hp (AddressSpace.Op.eval_bounded hrel.src_bounded he)) he hp
-  | seq _ h₂ ih₁ ih₂ =>
-    rw [compileSingleWithRand_seq, Nat.mul_add]
-    exact (ih₁ hrel (peak_le_left_of_seq h₂ hpeak)).seq
-      (sim_join hpeak fun y pk hy hk _ hr => ih₂ y pk hy hr hk)
-  | branch_pos hc _ ih =>
-    rw [compileSingleWithRand_branch]
-    exact ((ih hrel hpeak).branch_pos ((asSingleCond_holds hrel _).mpr hc)).mono_bound (by omega)
-  | branch_neg hc _ ih =>
-    rw [compileSingleWithRand_branch]
-    exact ((ih hrel hpeak).branch_neg (mt (asSingleCond_holds hrel _).mp hc)).mono_bound (by omega)
-  | loop_exit hc hp =>
-    rw [compileSingleWithRand_loop]
-    exact (CodeExecPeak.loop_exit (mt (asSingleCond_holds hrel _).mp hc)
-      (sim_refl hrel hrel.frontier_eq hp)).mono_bound (by decide)
-  | loop_iter hc _ hl ihb ihl =>
-    rw [compileSingleWithRand_loop]
-    exact ((ihb hrel (peak_le_left_of_seq hl hpeak)).loop_iter ((asSingleCond_holds hrel _).mpr hc)
-      (sim_join hpeak fun y pk hy hk _ hr =>
-        compileSingleWithRand_loop .. ▸ ihl y pk hy hr hk)).mono_bound (by omega)
-  | loopUntil_exit hc hp =>
-    rw [compileSingleWithRand_loopUntil]
-    exact (CodeExecPeak.loopUntil_exit ((asSingleCond_holds hrel _).mpr hc)
-      (sim_refl hrel hrel.frontier_eq hp)).mono_bound (by decide)
-  | loopUntil_iter hc _ hl ihb ihl =>
-    rw [compileSingleWithRand_loopUntil]
-    exact ((ihb hrel (peak_le_left_of_seq hl hpeak)).loopUntil_iter
-      (mt (asSingleCond_holds hrel _).mp hc)
-      (sim_join hpeak fun y pk hy hk _ hr =>
-        compileSingleWithRand_loopUntil .. ▸ ihl y pk hy hr hk)).mono_bound (by omega)
-  | mono _ hpost hb ih =>
-    exact (ih hrel fun y pk hp => hpeak y pk (hpost y pk hp)).mono
-      (fun _ _ ⟨⟨y, pk₁, hp, hr, hpk⟩, rest⟩ => ⟨⟨y, pk₁, hpost y pk₁ hp, hr, hpk⟩, rest⟩)
-      (Nat.mul_le_mul_left _ hb)
+    (hS : ∀ p, max (src.addressSpaces p).frontier (src'.addressSpaces p).frontier ≤ S_peak p)
+    (he : o.eval w₁ src = some src')
+    (hp : post src' (fun p =>
+      max (src.addressSpaces p).frontier (src'.addressSpaces p).frontier)) :
+    CodeExecPeak w₂ (compileSingleOp isExact portIdx baseOf o) tgt
+      (SSimPost r k w₁ w₂ portIdx baseOf tgt post) asSingleStepFactor :=
+  compilePortOp_exec (C := 1) hpInj hw₂ (by omega) (@singleRegRel_congr r k)
+    (fun fo _ => singleFlatOpSim hw₂ hle fo) (fun _ _ => compileOpSingle_storeFree trivial)
+    clearASSingleScratch_exec le_rfl (by decide) (fun _ _ _ => copyKept_exec hle hrel)
+    (fun d t _ _ hfitE hfitS hpush hp' => by
+      have hcpy := hrel.size_eq t ▸ CodeExecPeak.copy (σ := σ) (B := .exact) (w := w₂)
+        (x := tgt) (d := asSingleReg r k d) (s := asSingleSizeReg r k (portIdx t))
+      exact (withClear_exec
+        (growPort_exec (C := 1) hpInj (by omega) (@singleRegRel_congr r k) hcpy
+          (singleRel_iff.mp (asSingleRel_set_reg hle hrel d (by fits))) rfl
+          (fun q => Function.update_of_ne (size_ne_embed q _) _ _)
+          hfitE (hfitS.mono hle) hpush hp')
+        clearASSingleScratch_exec).mono_bound (by decide))
+    hfitEnd (singleRel_iff.mp hrel) hS he hp
 
-/-- Deterministic `CodeExecPeak` simulation of `compileSingle` for `w₁ ≤ w₂` and `0 < w₂`. -/
-theorem compileSingle_execPeak {isExact : Bool} [DecidableEq ι] {r k w₁ w₂ T : ℕ}
-    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx)
-    (baseOf : ι → ℕ)
-    (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂) {S_peak : ι → ℕ}
-    (hfitEnd : ∀ p, Fits w₂ (baseOf p + packedWords (S_peak p) w₁ w₂))
-    {c : AddressSpace.Code σ (wordBasis isExact) r}
-    {src : AddressSpace.Data ι r} {tgt : AddressSpace.Data ι (asSingleRegs r k)}
-    {post : AddressSpace.Data ι r → (ι → ℕ) → Prop}
-    (hrel : ASSingleRel r k w₁ w₂ portIdx baseOf src tgt)
-    (h : CodeExecPeak w₁ c src post T)
-    (hpeak : ∀ y pk, post y pk → y.Bounded w₁ → ∀ p, pk p ≤ S_peak p) :
-    CodeExecPeak w₂ (compileSingle isExact portIdx baseOf c) tgt
-      (fun z pk₂ =>
-        (∃ y pk₁, post y pk₁ ∧ ASSingleRel r k w₁ w₂ portIdx baseOf y z ∧
-          ∀ p, pk₂ p = baseOf p + packedWords (pk₁ p) w₁ w₂) ∧
-        (∀ p, pk₂ p ≤ baseOf p + packedWords (S_peak p) w₁ w₂) ∧
-        (ASSingleScratchZero r k tgt → ASSingleScratchZero r k z) ∧
-        (∀ j : Fin k, j ∉ Set.range portIdx →
-          z.regs (asSingleSizeReg r k j) = tgt.regs (asSingleSizeReg r k j)) ∧
-        ∀ p a, a < baseOf p → (z.addressSpaces p).mem a = (tgt.addressSpaces p).mem a)
-      (asSingleStepFactor * T) :=
-  compileSingleWithRand_execPeak hpInj baseOf _ hw₂ hle hfitEnd hrel h hpeak
+/-! ## Step-by-step `SubprogSim` certificate -/
+
+private theorem singleMacro_singleRand {isExact : Bool} [DecidableEq ι] {r k w₁ w₂ : ℕ}
+    (portIdx : ι → Fin k) (baseOf : ι → ℕ) (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ)
+    (hle : w₁ ≤ w₂) :
+    (singleMacro (σ := σ) isExact portIdx baseOf
+      (fun d s => .rand (asSingleReg r k d) (asSingleReg r k s))).SingleRand w₁ w₂
+      (ASSingleSimRel r k w₁ w₂ portIdx baseOf hdrOf unusedOf)
+      (fun pk => ∀ p, Fits w₂ (baseOf p + packedWords (pk p) w₁ w₂))
+      (fun pk p => baseOf p + packedWords (pk p) w₁ w₂) asSingleStepFactor := by
+  rintro dst src x₁ x₂ _ pc₂ ⟨hrel, hscr, hunused, hhdr⟩ hfit _ hp
+  have hfr : frontierOf (⟨pc₂, x₂⟩ : AddressSpace.State ι _) ≤
+      fun p => baseOf p + packedWords (x₁.addressSpaces p).frontier w₁ w₂ :=
+    fun p => (hrel.frontier_eq p).le
+  have hreg := hrel.reg_eq src
+  exact ⟨⟨pc₂, x₂⟩, 0, asSingleReg r k dst, asSingleReg r k src, .refl hfr, hp.head,
+    hreg, hreg.symm ▸ hfit.mono hle, fun j =>
+      ⟨x₂.set (asSingleReg r k dst) j.val, 0, by decide, .refl hfr,
+        asSingleRel_set_reg hle hrel dst (by fits),
+        asSingleScratchZero_set_reg hscr dst j.val,
+        fun q hq => (Function.update_of_ne (size_ne_embed q _) _ _).trans (hunused q hq),
+        hhdr⟩⟩
+
+private def singleMacroSound {isExact : Bool} [DecidableEq ι] {r k w₁ w₂ : ℕ}
+    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx) (baseOf : ι → ℕ)
+    (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ) (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂) :
+    (singleMacro (σ := σ) isExact portIdx baseOf
+      (fun d s => .rand (asSingleReg r k d) (asSingleReg r k s))).Sound w₁ w₂ where
+  dataRel := ASSingleSimRel r k w₁ w₂ portIdx baseOf hdrOf unusedOf
+  opOk _ := True
+  randOk := True
+  peakOk pk := ∀ p, Fits w₂ (baseOf p + packedWords (pk p) w₁ w₂)
+  peakOk_anti h hg p := fits_packed_mono (hg p) (h p)
+  peakMap pk p := baseOf p + packedWords (pk p) w₁ w₂
+  peakMap_mono _ _ h p := Nat.add_le_add_left (packedWords_mono (h p) le_rfl) _
+  c := asSingleStepFactor
+  c_pos := by decide
+  q := 0
+  q_lt_one := zero_lt_one
+  frontier_le h p := (h.rel.frontier_eq p).le
+  op_size_pos _ := by
+    refine compilePortOp_size_pos _ _ _ _ _ _ _ (fun _ _ => ?_) _
+    exact Nat.zero_lt_one
+  op_sound {_ _ y₁ _} _ h he hok :=
+    (compileSingleOp_exec hpInj baseOf hw₂ hle hok h.rel (fun _ => le_rfl) he
+      (post := fun y pk => y = y₁ ∧ pk = _) ⟨rfl, rfl⟩).mono
+      (fun _ _ ⟨⟨_, _, ⟨rfl, rfl⟩, hr, hpk⟩, hclr, hout, hbg⟩ =>
+        ⟨⟨hr, hclr h.scratch_zero, fun j hj => (hout j hj).trans (h.unused_eq j hj),
+          fun p a ha => (hbg p a ha).trans (h.hdr_eq p a ha)⟩, fun p => (hpk p).le⟩) le_rfl
+  rand_sound _ {_ _ _ _ _ _} hrel hfit hok hp :=
+    CodeMacro.SingleRand.geomExec
+      (dataRel := ASSingleSimRel r k w₁ w₂ portIdx baseOf hdrOf unusedOf)
+      (peakOk := fun pk => ∀ p, Fits w₂ (baseOf p + packedWords (pk p) w₁ w₂))
+      (peakMap := fun pk p => baseOf p + packedWords (pk p) w₁ w₂)
+      (c := asSingleStepFactor)
+      (fun {_ _ _ _ _ _} hr =>
+        singleMacro_singleRand (σ := σ) (isExact := isExact) portIdx baseOf hdrOf unusedOf hle hr)
+      hrel hfit hok hp
+  condSound := .direct fun h => asSingleCond_holds h.rel _
+
+/-- Abstract block-level simulation relation backing `compileSingleSubprogSim`; introduce entry
+pairs with `compileSingleSubprogSim_rel_entry`. -/
+def ASSingleBlockRel {isExact : Bool} [DecidableEq ι] {r k w₁ w₂ : ℕ}
+    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx) (baseOf : ι → ℕ)
+    (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ) (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂)
+    (code : AddressSpace.Code σ (wordBasis isExact) r) (pc₂ : ℕ)
+    (s₁ : AddressSpace.State ι r) (s₂ : AddressSpace.State ι (asSingleRegs r k)) : Prop :=
+  (singleMacroSound (isExact := isExact) (σ := σ) hpInj baseOf hdrOf unusedOf hw₂ hle).BlockRel
+    code pc₂ s₁ s₂
+
+/-- Strict (`q = 0`, `c = asSingleStepFactor`, `cExit = 0`) `SubprogSim` certificate for
+`compileSingle` placed at any address `pc₂` of an enclosing flat program `p₂`, covering both
+deterministic and randomized execution for `0 < w₂` and `w₁ ≤ w₂`. -/
+@[expose] def compileSingleSubprogSim {isExact : Bool} [DecidableEq ι] {r k w₁ w₂ pc₂ : ℕ}
+    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx) (baseOf : ι → ℕ)
+    (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ) (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂)
+    {code : AddressSpace.Code σ (wordBasis isExact) r}
+    {p₂ : AddressSpace.Program σ .exact (asSingleRegs r k)}
+    (hp₂ : Cslib.Program.Contains p₂ pc₂
+      ((compileSingle isExact portIdx baseOf code).assemble pc₂)) :
+    SubprogSim w₁ w₂ code.program p₂
+      (pc₂ + (compileSingle isExact portIdx baseOf code).size) where
+  Rel := ASSingleBlockRel hpInj baseOf hdrOf unusedOf hw₂ hle code pc₂
+  peakOk pk := ∀ p, Fits w₂ (baseOf p + packedWords (pk p) w₁ w₂)
+  peakOk_anti h hg p := by exact fits_packed_mono (hg p) (h p)
+  peakMap pk p := baseOf p + packedWords (pk p) w₁ w₂
+  peakMap_mono _ _ h p := Nat.add_le_add_left (packedWords_mono (h p) le_rfl) _
+  c := asSingleStepFactor
+  c_pos := by decide
+  q := 0
+  q_lt_one := zero_lt_one
+  frontier_le := by
+    exact ((singleMacroSound hpInj baseOf hdrOf unusedOf hw₂ hle).toSubprogSim
+      hp₂ (fun _ _ => trivial) (fun _ _ _ => trivial)).frontier_le
+  det_step := by
+    exact ((singleMacroSound hpInj baseOf hdrOf unusedOf hw₂ hle).toSubprogSim
+      hp₂ (fun _ _ => trivial) (fun _ _ _ => trivial)).det_step
+  rand_step := by
+    exact ((singleMacroSound hpInj baseOf hdrOf unusedOf hw₂ hle).toSubprogSim
+      hp₂ (fun _ _ => trivial) (fun _ _ _ => trivial)).rand_step
+  cExit := 0
+  ExitRel := ASSingleSimRel r k w₁ w₂ portIdx baseOf hdrOf unusedOf
+  exit_step := by
+    exact ((singleMacroSound hpInj baseOf hdrOf unusedOf hw₂ hle).toSubprogSim
+      hp₂ (fun _ _ => trivial) (fun _ _ _ => trivial)).exit_step
+
+/-- Establish `ASSingleBlockRel` (the `Rel` field of `compileSingleSubprogSim`) at block entry
+`⟨0, x₁⟩` and `⟨pc₂, x₂⟩` from `ASSingleSimRel`. -/
+theorem compileSingleSubprogSim_rel_entry {isExact : Bool} [DecidableEq ι] {r k w₁ w₂ pc₂ : ℕ}
+    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx) (baseOf : ι → ℕ)
+    (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ) (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂)
+    {code : AddressSpace.Code σ (wordBasis isExact) r}
+    {x₁ : AddressSpace.Data ι r} {x₂ : AddressSpace.Data ι (asSingleRegs r k)}
+    (hdata : ASSingleSimRel r k w₁ w₂ portIdx baseOf hdrOf unusedOf x₁ x₂) :
+    ASSingleBlockRel hpInj baseOf hdrOf unusedOf hw₂ hle code pc₂ ⟨0, x₁⟩ ⟨pc₂, x₂⟩ :=
+  (singleMacroSound hpInj baseOf hdrOf unusedOf hw₂ hle).blockRel_entry hdata
+
+/-- `compileSingleSubprogSim` lowers every non-faulting `Instr.rand` to a single target
+`Instr.rand` with the same bound. -/
+theorem compileSingleSubprogSim_isSingleRand {isExact : Bool} [DecidableEq ι] {r k w₁ w₂ pc₂ : ℕ}
+    {portIdx : ι → Fin k} (hpInj : Function.Injective portIdx) (baseOf : ι → ℕ)
+    (hdrOf : ι → ℕ → ℕ) (unusedOf : Fin k → ℕ) (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂)
+    {code : AddressSpace.Code σ (wordBasis isExact) r}
+    {p₂ : AddressSpace.Program σ .exact (asSingleRegs r k)}
+    (hp₂ : Cslib.Program.Contains p₂ pc₂
+      ((compileSingle isExact portIdx baseOf code).assemble pc₂)) :
+    (compileSingleSubprogSim hpInj baseOf hdrOf unusedOf hw₂ hle hp₂).IsSingleRand :=
+  (singleMacroSound hpInj baseOf hdrOf unusedOf hw₂ hle).toSubprogSim_isSingleRand
+    hp₂ (fun _ _ => trivial) (fun _ _ _ => trivial)
+    (fun {_ _ _ _ _ _} hr =>
+      singleMacro_singleRand (σ := σ) (isExact := isExact) portIdx baseOf hdrOf unusedOf hle hr)
 
 /-! ## Boundary and non-vacuity witness -/
 
@@ -591,26 +664,45 @@ private theorem exCode_exec : CodeExecPeak 3 exCode exSrc exPost 7 := by
     ⟨rfl, rfl, rfl, rfl, (hpk false).le, (hpk true).le⟩) le_rfl
 
 -- Non-vacuity: `k = 2` with a read-only input, a cross-boundary load of `6` (`w₁ = 3 < w₂ = 4`),
--- `grow`/`store`/`addressSpaceLen`/`addressSpaceWidth`/`shrink` on a `.full` state port with a
--- preserved header word at `0 < baseOf true = 1`, and canonical scratch zeroing.
-private example : CodeExecPeak 4 (compileSingle true exPortIdx exBaseOf exCode) exTgt
-    (fun z pk => z.Bounded 4 ∧ z.regs (asSingleReg 3 2 0) = 6 ∧ z.regs (asSingleReg 3 2 1) = 1 ∧
-      z.regs (asSingleReg 3 2 2) = 3 ∧
-      (z.addressSpaces true).frontier = 1 ∧ (z.addressSpaces true).mem 0 = 15 ∧
-      ASSingleScratchZero 3 2 z ∧ pk false ≤ 2 ∧ pk true ≤ 2) 497 := by
+-- `grow`/`store`/`addressSpaceLen`/`addressSpaceWidth`/`shrink` on a `.full` state port, checking
+-- `IsSingleRand`, bounded final store, final frontier, preserved header word at
+-- `0 < baseOf true = 1`, and packed peak bounds via `compileSingleSubprogSim`.
+private example :
+    let p₂ := (compileSingle true exPortIdx exBaseOf exCode).program
+    let hp₂ : Cslib.Program.Contains p₂ 0
+      ((compileSingle true exPortIdx exBaseOf exCode).assemble 0) := ⟨[], [.halt], rfl, rfl⟩
+    let S := compileSingleSubprogSim (w₁ := 3) (w₂ := 4)
+      (show Function.Injective exPortIdx by decide) exBaseOf
+      (fun p => (exTgt.addressSpaces p).mem) (fun _ => 0) (by decide) (by decide) hp₂
+    S.IsSingleRand ∧
+      HaltsPeak 4 p₂ ⟨0, exTgt⟩
+        (fun fin pk => fin.Bounded ∧ (fin true).frontier = 1 ∧ (fin true).mem 0 = 15 ∧
+          pk false ≤ 2 ∧ pk true ≤ 2) 498 := by
+  intro p₂ hp₂ S
   have hinj : Function.Injective exPortIdx := by decide
-  have hfit : ∀ p : Bool, Fits 4 (exBaseOf p + packedWords (cond p 1 2) 3 4) := by decide
   have hsz : ASSingleScratchZero 3 2 exTgt := ⟨by decide, fun m => by fin_cases m <;> decide⟩
-  refine (compileSingle_execPeak (S_peak := fun p => cond p 1 2) hinj exBaseOf
-    (by decide) (by decide) hfit exRel exCode_exec
-    (fun _ _ hp _ p => match p with
-      | false => hp.2.2.2.2.1
-      | true => hp.2.2.2.2.2)).mono ?_ le_rfl
-  rintro z pk ⟨⟨y, _, ⟨hy0, hy1, hy2, hyf, _, _⟩, hrz, _⟩, hpk, hclr, _, hbg⟩
-  refine ⟨hrz.tgt_bounded, (hrz.reg_eq 0).trans hy0, (hrz.reg_eq 1).trans hy1,
-    (hrz.reg_eq 2).trans hy2,
-    (hrz.frontier_eq true).trans (by simp [exBaseOf, hyf]),
-    hbg true 0 (by decide), hclr hsz, hpk false, hpk true⟩
+  have hdata : ASSingleSimRel 3 2 3 4 exPortIdx exBaseOf
+      (fun p => (exTgt.addressSpaces p).mem) (fun _ => 0) exSrc exTgt :=
+    ⟨exRel, hsz, fun j hj => absurd (match j with | 0 => ⟨false, rfl⟩ | 1 => ⟨true, rfl⟩) hj,
+      fun _ _ _ => rfl⟩
+  refine ⟨compileSingleSubprogSim_isSingleRand hinj exBaseOf _ _ (by decide) (by decide) hp₂, ?_⟩
+  refine S.haltsPeak_cont (T_cont := 1)
+    (compileSingleSubprogSim_rel_entry hinj exBaseOf _ _ (by decide) (by decide) hdata)
+    exCode_exec.program_halts (fun _ _ ⟨_, _, _, _, _, _, hf, ht⟩ p => by
+      cases p
+      · exact fits_packed_mono (by decide : Fits 4 (0 + packedWords 2 3 4)) hf
+      · exact fits_packed_mono (by decide : Fits 4 (1 + packedWords 1 3 4)) ht) ?_
+  rintro _ _ pk₁ _ ⟨_, has, _, _, _, hyf, hf, ht⟩ hex _ hend hsub
+  have hpf : S.peakMap pk₁ false ≤ 2 :=
+    (Nat.add_le_add_left (packedWords_mono (w₁ := 3) (w₂ := 4) hf le_rfl) 0).trans (by decide)
+  have hpt : S.peakMap pk₁ true ≤ 2 :=
+    (Nat.add_le_add_left (packedWords_mono (w₁ := 3) (w₂ := 4) ht le_rfl) 1).trans (by decide)
+  exact .halt (by simp [p₂, AddressSpace.Code.program])
+    ⟨hex.rel.tgt_bounded.2,
+      (hex.rel.frontier_eq true).trans (by simp [exBaseOf, ← has, hyf]),
+      hex.hdr_eq true 0 (by decide),
+      max_le ((hsub false).trans hpf) ((hend false).trans ((hsub false).trans hpf)),
+      max_le ((hsub true).trans hpt) ((hend true).trans ((hsub true).trans hpt))⟩
 
 end Examples
 

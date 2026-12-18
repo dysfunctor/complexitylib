@@ -55,9 +55,10 @@ gadget (`Cslib.Logic.PL.CSP.toCNFBounded`) to establish:
 **Scope and distinction from `[Hastad2001]` Theorem 6.5.** `GapMaxExactThreeSAT (1 - δ) (7 / 8 + ε)`
 has *imperfect completeness* `1 - δ < 1` and requires three distinct variables per clause
 (`CNF.IsExactThreeDistinct`); it sits alongside `Cslib.Complexity.GapExactThreeSAT s` (which fixes
-completeness `1` and permits repeated literals in a clause). Håstad's stronger hardness for
-*satisfiable* E3-CNF formulas (`[Hastad2001]` Theorem 6.5, author PDF p. 42) uses a different PCP
-test and is not formalized here (see issue #886).
+completeness `1` and permits repeated literals in a clause). For Håstad's stronger hardness for
+*satisfiable* E3-CNF formulas (`[Hastad2001]` Theorem 6.5, author PDF pp. 42–49), see
+`Cslib.Complexity.GapMaxExactThreeSAT_one_npHard` in
+`CslibFrontier.Computability.PCP.Approximation.Hastad.PerfectSatHardness`.
 
 ## Main definitions
 
@@ -350,8 +351,9 @@ theorem GapLin_npHard_of_lt {δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε) (h : 1 /
 distinguishing E3-CNF formulas with three distinct variables per clause of value at least `1 - δ`
 from those of value at most `7 / 8 + ε` is NP-hard.
 
-This theorem has imperfect completeness `1 - δ < 1`; it does not establish `[Hastad2001]`
-Theorem 6.5 (perfect completeness `1` vs `7 / 8 + ε`). -/
+This theorem has imperfect completeness `1 - δ < 1`; for `[Hastad2001]` Theorem 6.5 (perfect
+completeness `1` vs `7 / 8 + ε`), see `Cslib.Complexity.GapMaxExactThreeSAT_one_npHard` in
+`CslibFrontier.Computability.PCP.Approximation.Hastad.PerfectSatHardness`. -/
 theorem GapMaxExactThreeSAT_npHard {δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε)
     (h : 7 / 8 + ε < 1 - δ) :
     PromiseProblem.NPHard encCNF (GapMaxExactThreeSAT (1 - δ) (7 / 8 + ε)) := by

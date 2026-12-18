@@ -213,10 +213,11 @@ private def BitQuery.partialBit (q : BitQuery) (j : ℕ) : Bool :=
 
 @[local fun_prop]
 private theorem budget_boolXor {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {a b : α → Bool}
-    (ha : ComputableInSpace a enc encBool S) (hb : ComputableInSpace b enc encBool S) :
-    ComputableInSpace (fun x => a x ^^ b x) enc encBool S :=
-  ComputableInSpace.budget_finite (fun p : Bool × Bool => p.1 ^^ p.2)
-    (ComputableInSpace.budget_prod ha hb)
+    (ha : ComputableInSpaceWithOutput a enc encBool S)
+      (hb : ComputableInSpaceWithOutput b enc encBool S) :
+    ComputableInSpaceWithOutput (fun x => a x ^^ b x) enc encBool S :=
+  ComputableInSpaceWithOutput.budget_finite (fun p : Bool × Bool => p.1 ^^ p.2)
+    (ComputableInSpaceWithOutput.budget_prod ha hb)
 
 /-- A round of the column loop: add the term of the next column, or stop after the last. -/
 private def bitStep (r : BitReg) (q : BitQuery) : Option BitReg :=
@@ -224,10 +225,12 @@ private def bitStep (r : BitReg) (q : BitQuery) : Option BitReg :=
 
 /-- One output bit by the column loop, in space linear in the query. -/
 private theorem partialBit_inSpace :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun q : BitQuery => toeplitzHashBitNat q.args.n q.args.z q.args.o q.args.x q.i)
       encBitQuery encBool fun q => (encBitQuery q).length := by
-  refine (encBitReg_b_budget (ComputableInSpace.loopWith (encA := encBitQuery) (encR := encBitReg)
+  refine
+    (encBitReg_b_budget
+    (ComputableInSpaceWithOutput.loopWith (encA := encBitQuery) (encR := encBitReg)
     (step := fun p => bitStep p.1 p.2) (S := fun q => (encBitQuery q).length)
     (init := fun q => ⟨0, q.args.z.testBit (q.args.o + (q.args.n + q.args.n - 1) + q.i)⟩)
     (B := fun q => 8 * (encBitQuery q).length + 16)
@@ -269,9 +272,9 @@ seed bits of `z` and the bits of `x` from the input. The registers hold two coun
 one bit, and the bits appended so far, which are a prefix of the result and so no longer than
 `z`. -/
 theorem computableInSpace_toeplitzHashNat :
-    ComputableInSpace (fun q : ToeplitzHashArgs => toeplitzHashNat q.n q.z q.o q.x)
+    ComputableInSpaceWithOutput (fun q : ToeplitzHashArgs => toeplitzHashNat q.n q.z q.o q.x)
       encToeplitzHashArgs encNat fun q => (encToeplitzHashArgs q).length := by
-  refine ((encHashReg_acc_budget (ComputableInSpace.loopWith (encA := encToeplitzHashArgs)
+  refine ((encHashReg_acc_budget (ComputableInSpaceWithOutput.loopWith (encA := encToeplitzHashArgs)
     (encR := encHashReg) (step := fun p => hashStep p.1 p.2)
     (S := fun q => (encToeplitzHashArgs q).length) (init := fun q => ⟨q.n, 0⟩)
     (T := fun p => (encProd encHashReg encToeplitzHashArgs p).length)
@@ -279,7 +282,7 @@ theorem computableInSpace_toeplitzHashNat :
     (fun q j => ⟨q.n - j, toeplitzHashNat q.n q.z q.o q.x / 2 ^ (q.n - j)⟩) (fun q => q.n)
     (by space)
     (by
-      have := ComputableInSpace.budget_comp_linear
+      have := ComputableInSpaceWithOutput.budget_comp_linear
         (encIn := encProd encHashReg encToeplitzHashArgs)
         (Bs := fun p => (encProd encHashReg encToeplitzHashArgs p).length)
         (f := fun p : HashReg × ToeplitzHashArgs => BitQuery.mk p.2 (p.1.i - 1))
@@ -310,10 +313,12 @@ theorem computableInSpace_toeplitzHashNat :
 /-- The packed Toeplitz hash `toeplitzHashNat n z o x` within the caller's budget. -/
 @[fun_prop]
 theorem budget_toeplitzHashNat {α : Type} {enc : α ↪ List Bool} {S n z o x : α → ℕ}
-    (hn : ComputableInSpace n enc encNat S) (hz : ComputableInSpace z enc encNat S)
-    (ho : ComputableInSpace o enc encNat S) (hx : ComputableInSpace x enc encNat S) :
-    ComputableInSpace (fun a => toeplitzHashNat (n a) (z a) (o a) (x a)) enc encNat S :=
-  ComputableInSpace.budget_comp_linear
+    (hn : ComputableInSpaceWithOutput n enc encNat S)
+      (hz : ComputableInSpaceWithOutput z enc encNat S)
+    (ho : ComputableInSpaceWithOutput o enc encNat S)
+      (hx : ComputableInSpaceWithOutput x enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => toeplitzHashNat (n a) (z a) (o a) (x a)) enc encNat S :=
+  ComputableInSpaceWithOutput.budget_comp_linear
     (f := fun a => (⟨n a, z a, o a, x a⟩ : ToeplitzHashArgs))
     (g := fun q : ToeplitzHashArgs => toeplitzHashNat q.n q.z q.o q.x)
     computableInSpace_toeplitzHashNat (encToeplitzHashArgs_mk_budget hn hz ho hx)

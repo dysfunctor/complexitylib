@@ -30,12 +30,12 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
 
 local notation "k" => tagBits (2 ^ j)
 local notation "G" => ShrinkVertexStep.geometry step
-local notation "pad" => cyclicTag (tagNumbers k)
+local notation "pad" => cyclicTag (BitString.zmodEquivFin k)
 local notation "Id" => Geometry.PaddedSlot G (ShrinkVertexStep.layout step) out
 
 /-- The order on this term's actual physical identifiers. -/
 @[instance_reducible] def slotOrder : LinearOrder Id :=
-  (G).compactIdentifierOrder supplyNumbers step.layout out (Nat.two_pow_pos j)
+  (G).compactIdentifierOrder supplyNumbers step.layout out
 
 /-- The actual endpoint and local rank in the direction chosen for the scan. -/
 def rankedEndpoint (outgoing : Bool) : Id ≃
@@ -71,9 +71,9 @@ theorem rankedEndpoint_lt (outgoing : Bool) (a b : Id)
       (step.rankedEndpoint outgoing i.val).2 = ref (move i) :=
     step.rankedEndpoint_ref outgoing v i
   rw [show a = aa.val from rfl, show b = bb.val from rfl, rank aa, rank bb, ref.lt_iff_lt]
-  change ((G).compactIdentifierKey supplyNumbers step.layout out (Nat.two_pow_pos j)
+  change ((G).compactIdentifierKey supplyNumbers step.layout out
       ((G).shiftSlot (-laneCoord v) a) : Fin _) <
-    (G).compactIdentifierKey supplyNumbers step.layout out (Nat.two_pow_pos j)
+    (G).compactIdentifierKey supplyNumbers step.layout out
       ((G).shiftSlot (-laneCoord v) b) ↔ _
   unfold childSlotKey slotReference
   rw [← same]

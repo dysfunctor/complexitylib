@@ -124,9 +124,9 @@ def HaloDart (O : step.geometry.BundleOrder) (x : Fin (n * 2 ^ tagBits (2 ^ j)) 
 selected supply widths of the motif owning its slot. Padding slots have width zero. -/
 theorem outputWidth_eq {N N' : A.Network K}
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (e : Arc (n * 2 ^ tagBits (2 ^ j)) out r)
     (h : ∀ s m i, step.outputNumbering.edges.symm e = .inl ⟨s, m, i⟩ →
       term.width m = term'.width m) :
@@ -143,9 +143,9 @@ theorem outputWidth_eq {N N' : A.Network K}
 motif owning its slot. -/
 theorem outputWidth_eq_of_choice {N N' : A.Network K}
     {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     (data : S.SelectedGridTerm (step.inputNetwork N) term)
     (data' : S.SelectedGridTerm (step.inputNetwork N') term')
     (e : Arc (n * 2 ^ tagBits (2 ^ j)) out r)
@@ -162,17 +162,17 @@ theorem outputWidth_eq_of_choice {N N' : A.Network K}
 row, two selections whose rows agree at a motif have the same numerical payload there. -/
 theorem choice_val_eq_of_row {N N' : A.Network K}
     {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     (data : S.SelectedGridTerm (step.inputNetwork N) term)
     (data' : S.SelectedGridTerm (step.inputNetwork N') term') {R : ℕ}
     (row : Fin (bundleCount n j r * (3 * quarter (2 ^ j))) → Fin R)
     (words words' : PayloadTape R)
     (stored : ∀ i e, ((data.choice (step.motifAt i)).val e).val =
-      words (row i) (NativeAdmission.supplyOrder.symm e))
+      words (row i) (supplyOrder.symm e))
     (stored' : ∀ i e, ((data'.choice (step.motifAt i)).val e).val =
-      words' (row i) (NativeAdmission.supplyOrder.symm e))
+      words' (row i) (supplyOrder.symm e))
     (m : step.geometry.Motif) (hrow : words (row (step.motifAt.symm m)) =
       words' (row (step.motifAt.symm m))) (p : Supply) :
     ((data.choice m).val p).val = ((data'.choice m).val p).val := by

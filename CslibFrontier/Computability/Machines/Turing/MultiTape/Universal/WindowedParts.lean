@@ -41,7 +41,7 @@ public section
 
 namespace Turing.MultiTapeTM.Universal.Windowed
 
-open ComputableInO
+open ComputableInOWithOutput
 
 /-! ### Sizes -/
 
@@ -81,7 +81,7 @@ private lemma length_encList_zipWith_le {α β γ : Type} {encA : α ↪ List Bo
 /-! ### Cutting and pasting a window -/
 
 /-- Cutting a window, in linear time. -/
-private lemma cut_inO : ComputableInO (fun q : ℕ × Tape => cut q.1 q.2)
+private lemma cut_inO : ComputableInOWithOutput (fun q : ℕ × Tape => cut q.1 q.2)
     (encProd encUnary eTape) eTape (fun q => (encProd encUnary eTape q).length)
     fun q => (encProd encUnary eTape q).length := by
   unfold cut
@@ -89,7 +89,7 @@ private lemma cut_inO : ComputableInO (fun q : ℕ × Tape => cut q.1 q.2)
     enc_len [eTape_apply]
 
 /-- Pasting a window back, in linear time. -/
-private lemma paste_inO : ComputableInO (fun q : ℕ × Tape × Tape => paste q.1 q.2.1 q.2.2)
+private lemma paste_inO : ComputableInOWithOutput (fun q : ℕ × Tape × Tape => paste q.1 q.2.1 q.2.2)
     (encProd encUnary (encProd eTape eTape)) eTape
     (fun q => (encProd encUnary (encProd eTape eTape) q).length)
     fun q => (encProd encUnary (encProd eTape eTape) q).length := by
@@ -103,11 +103,12 @@ private lemma paste_inO : ComputableInO (fun q : ℕ × Tape × Tape => paste q.
 
 /-- **Cutting windows** of radius `r`, in time linear in the encoded windows for each window. -/
 theorem extract_inO :
-    ComputableInO (fun p : ℕ × Win => extract p.1 p.2) (encProd encUnary eWin) eWin
+    ComputableInOWithOutput (fun p : ℕ × Win => extract p.1 p.2) (encProd encUnary eWin) eWin
       (fun p => (p.2.tapes.length + 1) * ((encProd encUnary eWin p).length + 1))
       (fun p => (p.2.tapes.length + 1) * ((encProd encUnary eWin p).length + 1)) := by
   have hw := snd encUnary eWin
-  have hmap := ComputableInO.mapWith (encP := encUnary) (enc := eTape) (encB := eTape) cut_inO
+  have hmap :=
+    ComputableInOWithOutput.mapWith (encP := encUnary) (enc := eTape) (encB := eTape) cut_inO
     (fst encUnary eWin) (eWin_tapes_inO.comp_linear hw)
   refine ((eWin_mk_inO (eWin_state_inO.comp_linear hw) hmap).of_enc_eq
     (g := fun p : ℕ × Win => extract p.1 p.2) fun _ => rfl).mono 8 (fun p => ?_) fun p => ?_
@@ -135,7 +136,7 @@ private lemma zipFold_pasteOne (r : ℕ) (outer rest : List Tape) :
   | cons t outer ih => cases rest <;> simp [zipFold, pasteOne, ih]
 
 attribute [local fun_prop] paste_inO in
-private lemma pasteOne_inO : ComputableInO (fun q : ℕ × Tape × Option Tape =>
+private lemma pasteOne_inO : ComputableInOWithOutput (fun q : ℕ × Tape × Option Tape =>
     pasteOne q.1 q.2.1 q.2.2) (encProd encUnary (encProd eTape (encSilentOption eTape)))
     (encSilentOption eTape)
     (fun q => (encProd encUnary (encProd eTape (encSilentOption eTape)) q).length)
@@ -154,12 +155,12 @@ private lemma pasteOne_inO : ComputableInO (fun q : ℕ × Tape × Option Tape =
 
 /-- **Pasting windows back**, in time linear in the encoded windows for each window. -/
 theorem restore_inO :
-    ComputableInO (fun p : ℕ × Win × Win => restore p.1 p.2.1 p.2.2)
+    ComputableInOWithOutput (fun p : ℕ × Win × Win => restore p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd eWin eWin)) eWin
       (fun p => (p.2.1.tapes.length + 1) * ((encProd encUnary (encProd eWin eWin) p).length + 1))
       (fun p =>
         (p.2.1.tapes.length + 1) * ((encProd encUnary (encProd eWin eWin) p).length + 1)) := by
-  have hzip := ComputableInO.zipFold pasteOne_inO 2 fun r o w i => by
+  have hzip := ComputableInOWithOutput.zipFold pasteOne_inO 2 fun r o w i => by
     have h₁ := length_encList_zipWith_le (length_eTape_paste_le r) (o.take i) w
     have h₂ := length_encList_take_le eTape o i
     rw [zipFold_pasteOne]
@@ -181,7 +182,7 @@ theorem restore_inO :
 
 /-- The first half of a number of steps, in unary, in linear time. -/
 theorem firstHalf_inO :
-    ComputableInO firstHalf encUnary encUnary (fun n => (encUnary n).length)
+    ComputableInOWithOutput firstHalf encUnary encUnary (fun n => (encUnary n).length)
       (fun n => (encUnary n).length) :=
   ((computableInO_unary_div_const one_le_two).comp ComputableInDegree.unary_succ.inO_one).mono 4
     (fun n => by simp; omega) (fun n => by simp; omega) |>.of_enc_eq fun n =>
@@ -205,17 +206,17 @@ private lemma length_inSym_le (c : Option ℕ) : (eSym (inSym c)).length ≤ (eS
   rcases c with _ | _ | v <;> simp [inSym]
 
 /-- Whether a coded input cell is the left end, in quadratic time. -/
-private lemma isEnd_inO : ComputableInO (fun c : Option ℕ => decide (c = some 0)) eSym
+private lemma isEnd_inO : ComputableInOWithOutput (fun c : Option ℕ => decide (c = some 0)) eSym
     encBool (fun c => ((eSym c).length + 1) ^ 2) fun c => (eSym c).length := by
-  refine ((ComputableInO.eq eSym).comp ((of_linear (.of_eq fun _ => rfl) :
-    ComputableInO (fun c : Option ℕ => c) eSym eSym _ _).prod
+  refine ((ComputableInOWithOutput.eq eSym).comp ((of_linear (.of_eq fun _ => rfl) :
+    ComputableInOWithOutput (fun c : Option ℕ => c) eSym eSym _ _).prod
       (const (some 0)))).mono 8 (fun c => ?_) fun c => ?_ <;>
   · simp only [length_encProd, encSilentOption_some, encUnary_apply, List.length_cons,
       List.length_replicate]
     nlinarith
 
 /-- `Turing.MultiTapeTM.Universal.Windowed.inPos`, in quadratic time. -/
-private lemma inPos_inO : ComputableInO inPos eSym encNat
+private lemma inPos_inO : ComputableInOWithOutput inPos eSym encNat
     (fun c => ((eSym c).length + 1) ^ 2) fun c => (eSym c).length := by
   refine ((isEnd_inO.ite (const 0) (const 1)).of_enc_eq (g := inPos)
     fun c => by rw [inPos_eq]).mono 4 (fun c => ?_) fun c => ?_ <;>
@@ -223,7 +224,7 @@ private lemma inPos_inO : ComputableInO inPos eSym encNat
     split_ifs <;> omega
 
 /-- `Turing.MultiTapeTM.Universal.Windowed.inSym`, in quadratic time. -/
-private lemma inSym_inO : ComputableInO inSym eSym eSym
+private lemma inSym_inO : ComputableInOWithOutput inSym eSym eSym
     (fun c => ((eSym c).length + 1) ^ 2) fun c => (eSym c).length := by
   have hsome := (ComputableInDegree.optionSome (enc₁ := encUnary) (enc := eSym)).inO_one
     |>.comp_linear (ComputableInDegree.unary_pred.inO_one.comp_linear
@@ -259,7 +260,7 @@ private lemma moveIn_eq (t : Tape) (p p' : ℕ) : moveIn t p p' =
   simp only [moveIn, decide_eq_true_eq]
 
 /-- Reassembling the windowed configuration after a step, in quadratic time. -/
-private lemma wFin_inO : ComputableInO wFin
+private lemma wFin_inO : ComputableInOWithOutput wFin
     (encProd (encProd eTape encNat) (encProd eCfg eSym)) (encProd eWin eSym)
     (fun y => ((encProd (encProd eTape encNat) (encProd eCfg eSym) y).length + 1) ^ 2)
     fun y => (encProd (encProd eTape encNat) (encProd eCfg eSym) y).length := by
@@ -271,9 +272,9 @@ private lemma wFin_inO : ComputableInO wFin
     (g := fun y : (Tape × ℕ) × SCfg × Option ℕ => (y.2.1.state, y.2.1.inputPos, y.2.1.workTapes))
     fun _ => rfl
   have hp' := hf.snd'.fst'
-  have hsucc := ComputableInO.natSucc
-  have hc₁ := (ComputableInO.eq encNat).comp (hp'.prod (hsucc.comp hp))
-  have hc₂ := (ComputableInO.eq encNat).comp ((hsucc.comp hp').prod hp)
+  have hsucc := ComputableInOWithOutput.natSucc
+  have hc₁ := (ComputableInOWithOutput.eq encNat).comp (hp'.prod (hsucc.comp hp))
+  have hc₂ := (ComputableInOWithOutput.eq encNat).comp ((hsucc.comp hp').prod hp)
   have hmv := hc₁.ite (Universal.movePos_deg.inO_one.comp_linear ht)
     (hc₂.ite (Universal.moveNeg_deg.inO_one.comp_linear ht) ht)
   have hlist := (ComputableInDegree.cons eTape).inO_one.comp_linear
@@ -339,7 +340,7 @@ private lemma wTime_wCtx_le (x : Desc × Win) :
 
 /-- The arguments of the reassembly: the input window, its coded position and the result of the
 step, in cubic time and linear space. -/
-private lemma wArgs_inO : ComputableInO
+private lemma wArgs_inO : ComputableInOWithOutput
     (fun x : Desc × Win => ((wHead x, inPos (wHead x).read),
       stepWith (wCtx x).1.1 (wCtx x).1.2 (wCtx x).2))
     (encProd eDesc eWin) (encProd (encProd eTape encNat) (encProd eCfg eSym))
@@ -377,7 +378,8 @@ private lemma wArgs_inO : ComputableInO
 
 /-- **A windowed step**, in time cubic in the encoded description and windows. -/
 theorem wstep_inO :
-    ComputableInO (fun p : Desc × Win => wstep p.1 p.2) (encProd eDesc eWin) (encProd eWin eSym)
+    ComputableInOWithOutput (fun p : Desc × Win => wstep p.1 p.2) (encProd eDesc eWin)
+      (encProd eWin eSym)
       (fun p => ((encProd eDesc eWin p).length + 1) ^ 3)
       (fun p => ((encProd eDesc eWin p).length + 1) ^ 3) := by
   obtain ⟨c, hc⟩ := wArgs_inO.length_le

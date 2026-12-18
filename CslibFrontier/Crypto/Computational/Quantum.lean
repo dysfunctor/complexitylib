@@ -20,10 +20,11 @@ An empty output therefore rejects. `distinguishingGame` first samples the challe
 that test.
 
 `ComputationallyIndistinguishable` requires negligible advantage for every such native family.
-Generation is polynomial in the security parameter and challenge length. When both ensembles have
-a common polynomial support-length bound, `ComputationallyIndistinguishable.of_within` converts
-concrete qubit/gate/query/exact-description bounds into this asymptotic statement using the
-existing game theorem.
+Generation is polynomial in the security parameter and challenge length. `IndistinguishableWithin`
+bundles the common support-length contract `SupportsLength` for both ensembles with the concrete
+qubit/gate/query/exact-description game bound against `Game.WithinOracleCircuits`, and
+`ComputationallyIndistinguishable.of_within` converts those concrete bounds into the asymptotic
+statement whenever the length bound is polynomial.
 
 This is a no-advice, no-useful-oracle native submodel of the quantum attackers described in
 [Boneh et al.][BonehEtAl2012], §2.1, p. 7. The exact generated gate set, zero initialization and
@@ -38,8 +39,8 @@ The packaging and resource bridge are original formalization infrastructure.
 * `Cslib.Crypto.NativeQuantum.ComputationallyIndistinguishable`: negligible native quantum
   distinguishing advantage.
 * `Cslib.Crypto.NativeQuantum.SupportsLength`: a common support-length contract.
-* `Cslib.Crypto.NativeQuantum.IndistinguishableWithin`: concrete security with explicit input and
-  circuit-resource bounds.
+* `Cslib.Crypto.NativeQuantum.IndistinguishableWithin`: concrete security requiring both ensembles
+  to satisfy `SupportsLength` at `L` and bounding advantage against `Game.WithinOracleCircuits L`.
 
 ## Main results
 
@@ -98,20 +99,15 @@ def SupportsLengthAt (X : ℕ → PMF (List Bool)) (L : ℕ → ℕ) (n : ℕ) :
 def SupportsLength (X : ℕ → PMF (List Bool)) (L : ℕ → ℕ) : Prop :=
   ∀ n, SupportsLengthAt X L n
 
-/-- At parameter `n`, both ensembles fit the declared input-length cap and every circuit generated
-for a shorter input fits the separate qubit, elementary-gate, query and exact encoded-description
-budgets. -/
-@[expose]
-def Within (X Y : ℕ → PMF (List Bool)) (L : ℕ → ℕ) (n : ℕ)
-    (budget : OracleCircuit.Resources) (family : UniformOracleCircuitFamily) : Prop :=
-  SupportsLengthAt X L n ∧ SupportsLengthAt Y L n ∧
-    Game.WithinOracleCircuits L n budget family
-
-/-- A concrete resource-indexed advantage bound for native quantum tests of two ensembles. -/
+/-- Both ensembles satisfy the declared challenge-length cap `L`, and every native uniform quantum
+test whose generated circuits for inputs up to `L n` fit the four resource budgets has
+distinguishing advantage at most `ε n budget`. -/
 @[expose]
 def IndistinguishableWithin (X Y : ℕ → PMF (List Bool)) (L : ℕ → ℕ)
     (ε : ℕ → OracleCircuit.Resources → ℝ≥0) : Prop :=
-  Game.IndistinguishableWithin (distinguishingGame X) (distinguishingGame Y) (Within X Y L) ε
+  SupportsLength X L ∧ SupportsLength Y L ∧
+    Game.IndistinguishableWithin (distinguishingGame X) (distinguishingGame Y)
+      (Game.WithinOracleCircuits L) ε
 
 /-- Two word ensembles are computationally indistinguishable for native uniform quantum tests
 with zero-initialized quantum input and no useful oracle. Circuit generation is polynomial in the
@@ -146,20 +142,17 @@ theorem ComputationallyIndistinguishable.trans {X Y Z : ℕ → PMF (List Bool)}
   Game.Indistinguishable.trans hXY hYZ
 
 /-- Concrete bounds negligible along every componentwise polynomial resource schedule imply
-native quantum computational indistinguishability, provided both ensembles have the same
-polynomial support-length cap. -/
+native quantum computational indistinguishability when the declared challenge-length cap is
+polynomially bounded. -/
 theorem ComputationallyIndistinguishable.of_within
     {X Y : ℕ → PMF (List Bool)} {L : ℕ → ℕ}
     {ε : ℕ → OracleCircuit.Resources → ℝ≥0}
-    (h : IndistinguishableWithin X Y L ε) (hX : SupportsLength X L)
-    (hY : SupportsLength Y L) (hL : PolynomiallyBounded L)
+    (h : IndistinguishableWithin X Y L ε) (hL : PolynomiallyBounded L)
     (hneg : ∀ qubits gates queries descriptionBits : ℕ → ℕ,
       PolynomiallyBounded qubits → PolynomiallyBounded gates → PolynomiallyBounded queries →
       PolynomiallyBounded descriptionBits →
       Negligible (fun n => ε n ⟨qubits n, gates n, queries n, descriptionBits n⟩)) :
-    ComputationallyIndistinguishable X Y := by
-  apply Game.Indistinguishable.of_uniformOracleCircuits hL _ hneg
-  intro n budget family hfamily
-  exact h n budget family ⟨hX n, hY n, hfamily⟩
+    ComputationallyIndistinguishable X Y :=
+  Game.Indistinguishable.of_uniformOracleCircuits hL h.2.2 hneg
 
 end Cslib.Crypto.NativeQuantum

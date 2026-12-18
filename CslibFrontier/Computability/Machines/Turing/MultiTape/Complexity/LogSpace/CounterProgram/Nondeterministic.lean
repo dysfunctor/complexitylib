@@ -238,17 +238,18 @@ theorem instr_of_accepts {choices : List Bool}
 
 section LogSpace
 
-open MultiTapeTM ComputableInSpace Simulation
+open MultiTapeTM ComputableInSpaceWithOutput Simulation
 
 /-- Overwriting register `0` by a choice is computed in linear space. -/
 private theorem withChoice_inSpace :
-    ComputableInSpace (fun q : Config × Bool => withChoice q.1 q.2)
+    ComputableInSpaceWithOutput (fun q : Config × Bool => withChoice q.1 q.2)
       (encProd encConfig encBool) encConfig fun q => (encProd encConfig encBool q).length := by
   space [withChoice]
 
 /-- The transition of the nondeterministic query machine is computed in linear space. -/
 private theorem next_inSpace :
-    ComputableInSpace (fun p : Config × Option Bool × Bool => withChoice (P.exec p.1 p.2.1)
+    ComputableInSpaceWithOutput
+      (fun p : Config × Option Bool × Bool => withChoice (P.exec p.1 p.2.1)
       p.2.2) (encProd encConfig (encProd (encSilentOption encBool) encBool)) encConfig
       fun p => (encProd encConfig (encProd (encSilentOption encBool) encBool) p).length := by
   have := exec_inSpace (P := P)
@@ -257,7 +258,7 @@ private theorem next_inSpace :
 
 /-- The acceptance test of the nondeterministic query machine is computed in linear space. -/
 private theorem accept_inSpace :
-    ComputableInSpace P.toNondeterministicQueryMachine.accept encConfig encBool
+    ComputableInSpaceWithOutput P.toNondeterministicQueryMachine.accept encConfig encBool
       fun s => (encConfig s).length :=
   dispatch P.code (.halt []) (fun i _ => decide (i.finish = [true]))
     (fun _ _ => budget_const _) (encConfig_label_budget (budget_id (.refl _)))
@@ -296,7 +297,7 @@ theorem exists_decidesInLogSpace (P : CounterProgram) {α : Type} {enc : α ↪ 
     (hA : ∀ a, a ∈ A ↔ P.toNondeterministicQueryMachine.Accepts (enc a)) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (ntm : MultiTapeNTM k Bool State) (c : ℕ),
       ntm.DecidesInSpace enc A fun a => c * (Nat.log2 (enc a).length + 1) := by
-  have hnext : ComputableInSpace P.toNondeterministicQueryMachine.next
+  have hnext : ComputableInSpaceWithOutput P.toNondeterministicQueryMachine.next
       (encProd encConfig (encProd (encSilentOption encBool) encBool)) encConfig
       fun p => (encProd encConfig (encProd (encSilentOption encBool) encBool) p).length :=
     next_inSpace (P := P)
@@ -304,7 +305,7 @@ theorem exists_decidesInLogSpace (P : CounterProgram) {α : Type} {enc : α ↪ 
     (query_inSpace (P := P)) hnext (halted_inSpace (P := P))
     (accept_inSpace (P := P)) (fun _ => P.toNondeterministicQueryMachine.init) time hhalt hA
     (fun a => Nat.log2 (enc a).length + 1) (fun _ => le_rfl)
-    (ComputableInSpace.budget_const _)
+    (ComputableInSpaceWithOutput.budget_const _)
     ⟨2 * (encNat P.maxLabel).length + 1 + P.registers * (2 * d + 3), fun a choices => ?_⟩
   have hinit : P.init.label ≤ P.maxLabel ∧ P.init.regs.length = P.registers :=
     ⟨Nat.zero_le _, List.length_replicate⟩

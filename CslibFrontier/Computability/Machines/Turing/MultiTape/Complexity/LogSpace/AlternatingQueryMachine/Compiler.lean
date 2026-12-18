@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.AlternatingNative.Resources
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.AlternatingNative.Rounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
-import CslibFrontier.Tactic.EncLen
 
 /-!
 # Compiling alternating query machines into alternating Turing machines
@@ -51,7 +50,7 @@ public section
 
 namespace Turing.AlternatingQueryMachine
 
-open MultiTapeTM ComputableInSpace NondeterministicQueryMachine
+open MultiTapeTM ComputableInSpaceWithOutput NondeterministicQueryMachine
 
 variable {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
 
@@ -155,18 +154,20 @@ with every branch halting, the problem of whether `M` accepts from `start a`
 kept on the work tapes, never in finite control, and the input is read in place; the bound `time`
 is used only in the proof. -/
 theorem exists_decidesInSpace (M : AlternatingQueryMachine σ)
-    (hquery : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hnext : ComputableInSpace M.next (encProd encS NondeterministicQueryMachine.encReadChoice) encS
+    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hnext :
+      ComputableInSpaceWithOutput M.next
+      (encProd encS NondeterministicQueryMachine.encReadChoice) encS
       fun p => (encProd encS NondeterministicQueryMachine.encReadChoice p).length)
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length)
-    (haccept : ComputableInSpace M.accept encS encBool fun s => (encS s).length)
-    (huniversal : ComputableInSpace M.universal encS encBool fun s => (encS s).length)
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
+    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
+    (huniversal : ComputableInSpaceWithOutput M.universal encS encBool fun s => (encS s).length)
     (start : α → σ) (time : α → ℕ)
     (hhalt : ∀ a (choices : List Bool), time a ≤ choices.length →
       M.halted (M.replay (enc a) choices (start a)) = true)
     {A : Set α} (hcorrect : ∀ a, a ∈ A ↔ M.AcceptsFrom (enc a) (start a))
     (S : α → ℕ) (hlog : ∀ a, Nat.log2 (enc a).length + 1 ≤ S a)
-    (hstart : ComputableInSpace start enc encS S)
+    (hstart : ComputableInSpaceWithOutput start enc encS S)
     (hsize : ∃ c, ∀ a (choices : List Bool),
       (encS (M.replay (enc a) choices (start a))).length ≤ c * S a) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (atm : MultiTapeATM k Bool State) (c : ℕ),

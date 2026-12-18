@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 
@@ -19,8 +20,9 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 # Bounded-query oracle classes and `P^{NP[O(log n)]}`
 
 `f` is computable in polynomial time relative to `A` with `r` requests
-(`Cslib.Complexity.ComputableInPolyTimeWithOracleQueries`) when it has the certificate of
-`Cslib.Complexity.ComputableInPolyTimeWithOracle` and the program, run against the oracle
+(`Cslib.Complexity.ComputableInPolyTimeWithOracleQueries`) when it has an `IsOraclePPTOn`
+certificate (equivalent to `Cslib.Complexity.IsOraclePolyTimeOn` via
+`Cslib.Complexity.isOraclePolyTimeOn_iff_isOraclePPTOn`) and the program, run against the oracle
 language `A`, makes at most `r n` requests on instances of encoded length `n`
 (`Cslib.OracleComp.queriesWith`). The requests are counted against `A` itself, as in the usual
 definition of a machine with oracle `A` making a bounded number of queries; the certificate's
@@ -118,7 +120,7 @@ theorem computableInPolyTimeWithOracle {f : α → β}
     (h : ComputableInPolyTimeWithOracleQueries A r f input middle) :
     ComputableInPolyTimeWithOracle A f input middle :=
   let ⟨program, hprogram, heq⟩ := h
-  ⟨program, hprogram, fun a => (heq a).1⟩
+  ⟨program, hprogram.isOraclePolyTimeOn, fun a => (heq a).1⟩
 
 /-- Weakening the bound on the requests. -/
 theorem mono {f : α → β} (h : ComputableInPolyTimeWithOracleQueries A r f input middle)

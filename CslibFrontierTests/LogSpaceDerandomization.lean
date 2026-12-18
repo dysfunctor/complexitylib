@@ -141,7 +141,8 @@ end Section_EstimatorSchedule
 namespace Section_EstimatorTruth
 namespace CslibFrontierTests.EstimatorTruth
 
-open Finset Matrix Matrix.HierarchyParams.H4RankEnvironment Cslib.Probability
+open Finset Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment Cslib.Probability
 
 private local instance : Fact (Nat.Prime 3) := ⟨by decide⟩
 
@@ -191,7 +192,7 @@ example : (base HP).stage 3 0 0 1 = 1 ∧ (base HP).stage 3 0 0 2 = 0 := by
         ((base HP).embed 3 0 h ⟨1, by simp [base, HierarchyBase.size]⟩)
     rw [extendBlock_apply_apply ((base HP).embed 3 0 h).injective
       ((base HP).embed 3 0 h).injective] at he
-    rw [HierarchyBase.exact, Matrix.hierarchy_zero] at he
+    rw [HierarchyBase.exact, Cslib.LogSpaceDerandomization.hierarchy_zero] at he
     change (base HP).stage 3 0 ((0 : ℕ) : ZMod 3) ((1 : ℕ) : ZMod 3) =
       (if (0 : ℕ) = 0 ∧ (1 : ℕ) = 1 then 1 else 0) at he
     simpa using he
@@ -600,7 +601,7 @@ end Section_EstimatorPrecision
 namespace Section_FactorialTruncation
 namespace CslibFrontierTests.FactorialTruncation
 
-open Matrix
+open Matrix Cslib.LogSpaceDerandomization
 
 /-- A walk on three time layers: from `0` to `1` and from `1` to `2`, each with probability
 `1 / 2`. Its entries are at most `f = 1 / 2`. -/

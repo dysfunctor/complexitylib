@@ -126,13 +126,13 @@ private theorem exists_artifact_time_bound :
     ∃ P : ℕ → ℕ, PolynomiallyBounded P ∧
       ∀ (evalE : (ℕ × List Bool × Bool) → List Bool → List Bool)
         (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ),
-      ComputableInO (fun p => evalE p.1 p.2) encBitEncryptionSeed encBits TE SE →
+      ComputableInOWithOutput (fun p => evalE p.1 p.2) encBitEncryptionSeed encBits TE SE →
       ∀ R Q L W : ModLinkGuessJob → ℕ,
       (∀ j, ∀ k ∈ keys (Scheme.linkStateDecoder.decode j.saved), k.2.length ≤ W j) →
       (∀ j, ∀ call ∈ j.encryptionCalls, TE call ≤ R j) →
       (∀ j, ∀ call ∈ j.encryptionCalls, SE call ≤ Q j) →
       (∀ j, ∀ call ∈ j.encryptionCalls, (evalE call.1 call.2).length ≤ L j) →
-      ComputableInO (artifact evalE) encModLinkGuessJob encPublicKey
+      ComputableInOWithOutput (artifact evalE) encModLinkGuessJob encPublicKey
         (fun j => P (encModLinkGuessJob j).length * (L j + 1) +
           countBound (Scheme.linkStateDecoder.decode j.saved) (W j) * R j)
         (fun j => P (encModLinkGuessJob j).length * (L j + 1) + Q j) := by
@@ -329,12 +329,13 @@ private theorem exists_dispatch_time_bound :
         (TA SA : ModLinkGuessJob → ℕ)
         (TG SG : (ℕ × List Bool × List Bool) × List Bool → ℕ)
         (TH SH : Bool → ModLeveledGuessTestInput → ℕ),
-      ComputableInO (ModLinkGuessJob.artifact evalE) encModLinkGuessJob encPublicKey TA SA →
-      ComputableInO (fun p => evalGu p.1 p.2) encGuessCoinsInput encBool TG SG →
-      (∀ bit, ComputableInO (fun p : ModLeveledGuessTestInput =>
+      ComputableInOWithOutput
+        (ModLinkGuessJob.artifact evalE) encModLinkGuessJob encPublicKey TA SA →
+      ComputableInOWithOutput (fun p => evalGu p.1 p.2) encGuessCoinsInput encBool TG SG →
+      (∀ bit, ComputableInOWithOutput (fun p : ModLeveledGuessTestInput =>
         publicKeyGameCoins evalCh evalE evalGu bit p.chooseCoins p.encCoins p.instanceArg p.tape)
         encModLeveledGuessTestInput encBool (TH bit) (SH bit)) →
-      ComputableInO (fun x : ModLeveledGuessInput =>
+      ComputableInOWithOutput (fun x : ModLeveledGuessInput =>
         x.parameters.guess evalCh evalE evalGu x.state x.challenge x.tape)
         encModLeveledGuessReplay encBool
         (cost P TA TG TH evalE) (cost P SA SG SH evalE) := by
@@ -350,9 +351,10 @@ private theorem exists_dispatch_time_bound :
   have hqe := encModLeveledPrimitiveParameters_encCoins_inO.comp_linear hp
   have hch := encModLeveledGameParameters_chooseCoins_inO.comp_linear hm
   have hgu := encModLeveledGameParameters_guessCoins_inO.comp_linear hm
-  have hhead := ComputableInO.of_linear
+  have hhead := ComputableInOWithOutput.of_linear
     (ComputableInDegree.headD (enc₁ := encBool) (enc := encBits) true)
-  have htail := ComputableInO.of_linear (ComputableInDegree.tail (enc₁ := encBool) (enc := encBits))
+  have htail :=
+    ComputableInOWithOutput.of_linear (ComputableInDegree.tail (enc₁ := encBool) (enc := encBits))
   have hstate := encModLeveledGuessReplay_state_inO
   have hfirst := hhead.comp_linear hstate
   have htail1 := htail.comp_linear hstate
@@ -360,16 +362,17 @@ private theorem exists_dispatch_time_bound :
   have hsaved := htail.comp_linear htail1
   have hct := encModLeveledGuessReplay_challenge_inO
   have htape := encModLeveledGuessReplay_tape_inO
-  have htake := ComputableInO.of_linear ComputableInDegree.bitsTake
-  have hdrop := ComputableInO.of_linear ComputableInDegree.bitsDrop
+  have htake := ComputableInOWithOutput.of_linear ComputableInDegree.bitsTake
+  have hdrop := ComputableInOWithOutput.of_linear ComputableInDegree.bitsDrop
   have hlc := hl'.comp (hp.prod hsaved)
   have hjob := encModLinkGuessJob_mk_inO hp hsaved hct (htake.comp_linear (htape.prod hlc.snd'))
   have harg := encModLeveledGuessTestInput_mk_inO (hn.prod (hart.comp hjob)) hch hqe
     (hdrop.comp_linear (htape.prod hlc.snd'))
-  have htag := (ComputableInO.constZero (encMid := encBits) [false]).append (encOut := encBits)
+  have htag :=
+    (ComputableInOWithOutput.constZero (encMid := encBits) [false]).append (encOut := encBits)
     (g := fun x : ModLeveledGuessInput => false :: x.challenge) hct (fun _ => rfl)
   have hdirect := hg.comp ((hn.prod (hsaved.prod htag)).prod (htake.comp_linear (htape.prod hgu)))
-  have hfalse := ComputableInO.constZero
+  have hfalse := ComputableInOWithOutput.constZero
     (encIn := encModLeveledGuessReplay) (encMid := encBool) false
   have hlink (bit : Bool) := hlc.fst'.ite ((htest bit).comp harg) hfalse
   have hall := hfirst.ite (hsecond.ite hfalse hdirect) (hsecond.ite (hlink true) (hlink false))
@@ -433,11 +436,11 @@ theorem exists_guess_time_bound :
         (TC SC : (ℕ × List Bool) × List Bool → ℕ)
         (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
         (TG SG : (ℕ × List Bool × List Bool) × List Bool → ℕ),
-      ComputableInO (fun p => evalCh p.1 p.2) encChooseCoinsInput
+      ComputableInOWithOutput (fun p => evalCh p.1 p.2) encChooseCoinsInput
         (Encryption.encChoiceOut encBool) TC SC →
-      ComputableInO (fun p => evalE p.1 p.2) encBitEncryptionSeed encBits TE SE →
-      ComputableInO (fun p => evalGu p.1 p.2) encGuessCoinsInput encBool TG SG →
-      ComputableInO (fun x : ModLeveledGuessInput =>
+      ComputableInOWithOutput (fun p => evalE p.1 p.2) encBitEncryptionSeed encBits TE SE →
+      ComputableInOWithOutput (fun p => evalGu p.1 p.2) encGuessCoinsInput encBool TG SG →
+      ComputableInOWithOutput (fun x : ModLeveledGuessInput =>
         x.parameters.guess evalCh evalE evalGu x.state x.challenge x.tape)
         encModLeveledGuessReplay encBool
         (componentCost P D true evalCh evalE TC TE TG)
@@ -1105,13 +1108,14 @@ theorem exists_replayCost :
       (TK SK : ℕ × List Bool → ℕ) (TE SE : (ℕ × List Bool × Bool) × List Bool → ℕ)
       (TC SC : (ℕ × List Bool) × List Bool → ℕ)
       (TG SG : (ℕ × List Bool × List Bool) × List Bool → ℕ),
-    ComputableInO (fun a => evalK a.1 a.2) (encProd encUnary encBits) (encProd encBits encBits)
+    ComputableInOWithOutput (fun a => evalK a.1 a.2) (encProd encUnary encBits)
+      (encProd encBits encBits)
       TK SK →
-    ComputableInO (fun a => evalE a.1 a.2) encBitEncryptionSeed encBits TE SE →
-    ComputableInO (fun a => evalCh a.1 a.2) encChooseCoinsInput
+    ComputableInOWithOutput (fun a => evalE a.1 a.2) encBitEncryptionSeed encBits TE SE →
+    ComputableInOWithOutput (fun a => evalCh a.1 a.2) encChooseCoinsInput
       (Encryption.encChoiceOut encBool) TC SC →
-    ComputableInO (fun a => evalGu a.1 a.2) encGuessCoinsInput encBool TG SG →
-    ∀ world, ComputableInO (fun x : ModLeveledGameParameters × List Bool =>
+    ComputableInOWithOutput (fun a => evalGu a.1 a.2) encGuessCoinsInput encBool TG SG →
+    ∀ world, ComputableInOWithOutput (fun x : ModLeveledGameParameters × List Bool =>
       x.1.replay evalK evalE evalCh evalGu world x.2) encModLeveledReplay encBool
       (replayCost evalK evalE evalCh TK TE (choiceCost P Q R true evalK evalE TK TE TC)
         (ModLeveledGuessInput.componentCost U W true evalCh evalE TC TE TG) world)

@@ -156,20 +156,20 @@ noncomputable def diodeConductance (is nvt gmin v : ℝ) : ℝ :=
   (if -3 * nvt ≤ v then is / nvt * exp (v / nvt) else 3 * is * (3 * nvt / exp 1) ^ 3 / v ^ 4) +
     gmin
 
-theorem hasDerivAt_shockley (is nvt v : ℝ) :
+/-- The derivative of the Shockley law, `IS / NV · exp (v / NV)`, for `NV ≠ 0`. -/
+theorem hasDerivAt_shockley (is : ℝ) {nvt : ℝ} (hnvt : nvt ≠ 0) (v : ℝ) :
     HasDerivAt (shockley is nvt) (is / nvt * exp (v / nvt)) v := by
   have h : HasDerivAt (fun x => is * (exp (x / nvt) - 1)) (is * (exp (v / nvt) * (1 / nvt))) v :=
     ((((hasDerivAt_id' v).div_const nvt).exp).sub_const 1).const_mul is
-  exact h.congr_deriv (by ring)
+  exact h.congr_deriv (by field_simp [hnvt])
 
-/-- The second derivative of the Shockley law, `IS / NV² · exp (v / NV)`. -/
-theorem hasDerivAt_shockleyConductance (is nvt v : ℝ) :
+/-- The second derivative of the Shockley law, `IS / NV² · exp (v / NV)`, for `NV ≠ 0`. -/
+theorem hasDerivAt_shockleyConductance (is : ℝ) {nvt : ℝ} (hnvt : nvt ≠ 0) (v : ℝ) :
     HasDerivAt (fun x => is / nvt * exp (x / nvt)) (is / nvt ^ 2 * exp (v / nvt)) v := by
   have h : HasDerivAt (fun x => is / nvt * exp (x / nvt))
       (is / nvt * (exp (v / nvt) * (1 / nvt))) v :=
     (((hasDerivAt_id' v).div_const nvt).exp).const_mul (is / nvt)
-  convert h using 1
-  ring
+  exact h.congr_deriv (by field_simp [hnvt])
 
 theorem hasDerivAt_diodeReverse (is nvt : ℝ) {v : ℝ} (hv : v ≠ 0) :
     HasDerivAt (diodeReverse is nvt) (3 * is * (3 * nvt / exp 1) ^ 3 / v ^ 4) v := by
@@ -223,7 +223,7 @@ theorem hasDerivAt_diodeCurrent (is gmin : ℝ) {nvt : ℝ} (hnvt : 0 < nvt) (v 
     · subst hv
       rw [ite_eq_left le_rfl]
       refine hasDerivAt_of_Iic_Ici ((hasDerivAt_diodeReverse is nvt (by linarith)).congr_deriv
-        (diodeReverse_slope_eq is hnvt.ne')) (hasDerivAt_shockley is nvt _) ?_ ?_
+        (diodeReverse_slope_eq is hnvt.ne')) (hasDerivAt_shockley is hnvt.ne' _) ?_ ?_
       · intro x hx
         rcases hx.lt_or_eq with hx | rfl
         · rw [ite_eq_right (not_le.2 hx)]
@@ -231,7 +231,7 @@ theorem hasDerivAt_diodeCurrent (is gmin : ℝ) {nvt : ℝ} (hnvt : 0 < nvt) (v 
       · intro x hx
         rw [ite_eq_left hx]
     · rw [ite_eq_left hv.le]
-      refine (hasDerivAt_shockley is nvt v).congr_of_eventuallyEq ?_
+      refine (hasDerivAt_shockley is hnvt.ne' v).congr_of_eventuallyEq ?_
       filter_upwards [Ioi_mem_nhds hv] with x hx
       rw [ite_eq_left (le_of_lt hx)]
   have h := key.add ((hasDerivAt_id' v).const_mul gmin)

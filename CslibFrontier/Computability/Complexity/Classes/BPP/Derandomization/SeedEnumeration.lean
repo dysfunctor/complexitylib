@@ -174,7 +174,7 @@ theorem exists_computableInO_seedDecider {V : α × List Bool → Bool}
       (encProd (encProd enc encUnary) encBits) encBits)
     (hgen' : ∀ x z, z.length = seed x → gen' (x, 2 ^ seed x) z = gen x z)
     (hseed : ComputableInPolyTime seed enc encUnary) :
-    ∃ C D : ℕ, ComputableInO (seedDecider V gen seed) enc encBool
+    ∃ C D : ℕ, ComputableInOWithOutput (seedDecider V gen seed) enc encBool
       (fun x => C * 2 ^ (D * seed x) * ((enc x).length + 1) ^ D)
       (fun x => C * 2 ^ (D * seed x) * ((enc x).length + 1) ^ D) := by
   -- the decider on padded instances `(x, N)`, with seeds of `⌊log₂ N⌋` bits

@@ -111,50 +111,34 @@ private theorem joinFillProg_spec {w : ℕ} (counting : Bool) (a : JoinFillArgs)
   let targetTbl := dpInstTree counting a.q cs vars (.join left right)
   have htarget_len : targetTbl.length = a.tblLen := by
     simp [targetTbl, bagList, hlBag_len, htblLen]
-  let stepCost := a.rBagLen * (a.lBagLen + 1) + 3
-  obtain ⟨hv, hfr, hp, htbl, hc⟩ :=
-    tableFillProg_spec joinFillStep a a.tblPtr a.tblLen stepCost targetTbl s
-      (fun _ => True) trivial htarget_len htbl_hi fun k t hk_le _ hfr_t hp_t _ => by
-    let m := a.tblLen - (k + 1)
-    have hm_lt : m < a.tblLen := by omega
-    have hlBag_t := hlBag.mono (F := a.tblPtr) (hlBag_len ▸ hlBag_hi) hp_t
-    have hrBag_t := hrBag.mono (F := a.tblPtr) (hrBag_len ▸ hrBag_hi) hp_t
-    have hlTbl_t := hlTbl.mono (F := a.tblPtr)
-      (by rw [length_dpInstTree, hlBag_len, ← htblLen]; exact hlTbl_hi) hp_t
-    have hrTbl_t := hrTbl.mono (F := a.tblPtr)
-      (by rw [length_dpInstTree, hrBag_len]; exact hrTbl_hi) hp_t
-    obtain ⟨hv_rp, hst_rp, hr_rp, hc_rp⟩ :=
-      radixProjProg_spec (w := w)
-        ⟨a.q, a.lBagPtr, a.lBagLen, m, 0, 0, 0, a.rBagPtr, a.rBagLen⟩
-        hlBag_t hlBag_len hrBag_t hrBag_len
-    simp only [radixProjAssign, Nat.zero_ne_one, ↓reduceIte] at hr_rp hc_rp
-    let mr := toRadix a.q (bagList right) (ofRadix a.q (bagList left) m)
-    have hmr_lt : mr < a.q ^ a.rBagLen := hrBag_len ▸ toRadix_lt hq _ _
-    have hm_lv : t.mem (a.lTblPtr + m) = (dpInstTree counting a.q cs vars left).getD m 0 :=
-      (hlTbl_t.get m (by rw [length_dpInstTree, hlBag_len, ← htblLen]; omega)).trans
-        (List.getElem_eq_getD 0)
-    have hm_rv : t.mem (a.rTblPtr + mr) = (dpInstTree counting a.q cs vars right).getD mr 0 :=
-      (hrTbl_t.get mr (by rw [length_dpInstTree, hrBag_len]; omega)).trans
-        (List.getElem_eq_getD 0)
-    let entryVal := targetTbl[m]'(htarget_len ▸ hm_lt)
-    have hprod_eq : t.mem (a.lTblPtr + m) * t.mem (a.rTblPtr + mr) = entryVal := by
-      rw [hm_lv, hm_rv]
-      simp only [entryVal, targetTbl, dpInstTree, mr, List.getElem_ofFn]
-    have hprod_fit : Fits w (t.mem (a.lTblPtr + m) * t.mem (a.rTblPtr + mr)) :=
-      hprod_eq ▸ hfit_cap.of_le
-        (mem_dpInstTree_le counting cs vars (.join left right) _ (List.getElem_mem _))
-    have hrp := Memory.FramedTriple.of_readOnly hv_rp hst_rp hr_rp hc_rp
-    obtain ⟨hv, hc, -, -, hr, hst⟩ :=
-      Memory.FramedTriple.realization_of_frontier_eq (show Memory.FramedTriple w t
-        (joinFillStep (a, m)) (a.rBagLen * (a.lBagLen + 1) + 3) Set.univ
-        fun r t' => t'.frontier = t.frontier ∧ r = m + 1 ∧
-          t' = ⟨Function.update t.mem (a.tblPtr + m) entryVal, t.frontier⟩ by
-        unfold joinFillStep
-        framed_walk
-        exact ⟨rfl, rfl, by rw [hprod_eq]⟩)
-    exact ⟨hv, hst, hr, trivial, hc⟩
-  exact framedTriple_iff_realization.mpr
-    ⟨hv, hc, ⟨hfr.ge, fun x _ hx => hp.2.2 x (Nat.lt_of_not_ge hx)⟩, hfr, htbl⟩
+  refine tableFillProg_framed joinFillStep a a.tblPtr a.tblLen _ targetTbl s
+    htarget_len htbl_hi fun m hm_lt t hfr_t hp_t _ => ?_
+  have hlBag_t := hlBag.mono (F := a.tblPtr) (hlBag_len ▸ hlBag_hi) hp_t
+  have hrBag_t := hrBag.mono (F := a.tblPtr) (hrBag_len ▸ hrBag_hi) hp_t
+  have hlTbl_t := hlTbl.mono (F := a.tblPtr)
+    (by rw [length_dpInstTree, hlBag_len, ← htblLen]; exact hlTbl_hi) hp_t
+  have hrTbl_t := hrTbl.mono (F := a.tblPtr)
+    (by rw [length_dpInstTree, hrBag_len]; exact hrTbl_hi) hp_t
+  have hrp := radixProjProg_framed (w := w)
+    ⟨a.q, a.lBagPtr, a.lBagLen, m, 0, 0, 0, a.rBagPtr, a.rBagLen⟩
+    hlBag_t hlBag_len hrBag_t hrBag_len
+  simp only [radixProjAssign_noUpd] at hrp
+  let mr := toRadix a.q (bagList right) (ofRadix a.q (bagList left) m)
+  have hmr_lt : mr < a.q ^ a.rBagLen := hrBag_len ▸ toRadix_lt hq _ _
+  have hm_lv : t.mem (a.lTblPtr + m) = (dpInstTree counting a.q cs vars left).getD m 0 :=
+    hlTbl_t.getD m (by rw [length_dpInstTree, hlBag_len, ← htblLen]; exact hm_lt) 0
+  have hm_rv : t.mem (a.rTblPtr + mr) = (dpInstTree counting a.q cs vars right).getD mr 0 :=
+    hrTbl_t.getD mr (by rw [length_dpInstTree, hrBag_len]; exact hmr_lt) 0
+  have hprod_eq : t.mem (a.lTblPtr + m) * t.mem (a.rTblPtr + mr) =
+      targetTbl[m]'(htarget_len ▸ hm_lt) := by
+    rw [hm_lv, hm_rv]
+    simp only [targetTbl, dpInstTree, mr, List.getElem_ofFn]
+  have hprod_fit : Fits w (t.mem (a.lTblPtr + m) * t.mem (a.rTblPtr + mr)) :=
+    hprod_eq ▸ hfit_cap.of_le
+      (mem_dpInstTree_le counting cs vars (.join left right) _ (List.getElem_mem _))
+  unfold joinFillStep
+  framed_walk
+  exact ⟨rfl, by rw [hprod_eq]⟩
 
 private theorem joinFillProg_realizes :
     Realizes .exact joinFillProg WordEncoding.encode WordEncoding.encode
@@ -260,46 +244,33 @@ theorem joinNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : JoinNodeArgs)
   let lBagPtr := s.mem a.dLeft
   let lBagLen := (bagList left).length
   let lTblLen := a.q ^ lBagLen
-  have hft : Memory.FramedTriple w s (joinNodeProg a)
-      (12 + lTblLen * ((bagList right).length * (lBagLen + 1) + 3))
-      (Set.Ico a.dCur (a.dCur + 4)) fun _ sEnd =>
-        sEnd.frontier ≤ s.frontier + lTblLen ∧
-        NodeDescAt F_lo counting a.q cs vars (.join left right) a.dCur sEnd := by
-    let s₁ : Memory.State := ⟨s.mem, s.frontier + lTblLen⟩
-    have hp₁ : PreservesBelow s.frontier s s₁ := preservesBelow_allocDirty s lTblLen
-    obtain ⟨_, s₂, -, -, hjf_eq, hmod_fill, hs₂_fr, htbl_fill⟩ :=
-      (joinFillProg_spec (w := w) counting
-        ⟨a.q, lBagPtr, lBagLen, s.mem (a.dLeft + 2), s.mem a.dRight, (bagList right).length,
-          s.mem (a.dRight + 2), s.frontier, lTblLen⟩ hq
-        (hleft.bag_holds.mono_frontier hp₁) rfl hleft.bag_holds.1
-        (hleft.tbl_holds.mono_frontier hp₁)
-        (by simpa only [length_dpInstTree] using hleft.tbl_holds.1)
-        (hright.bag_holds.mono_frontier hp₁) rfl hright.bag_holds.1
-        (hright.tbl_holds.mono_frontier hp₁)
-        (by simpa only [length_dpInstTree] using hright.tbl_holds.1)
-        rfl le_rfl hfit_cap).exists_eq
-    dsimp only [s₁] at hs₂_fr
-    have hlBag_s₂ : HoldsIn lBagPtr (bagList left) s₂ :=
-      ⟨by have := hleft.bag_holds.1; omega,
-        hleft.bag_holds.2.frame fun x _ hhi =>
-          hmod_fill.2 x (by have := hleft.bag_holds.1; dsimp only [s₁]; omega)
-            (by have := hleft.bag_holds.1; region_omega)⟩
-    obtain ⟨_, sEnd, -, -, hwd_eq, hmod_wd, hfr_wd, hm0, hm1, hm2, hm3⟩ :=
-      (writeDescProg_framed (w := w) (s := s₂) ⟨a.dCur, lBagPtr, lBagLen, s.frontier, lTblLen⟩
-        (by dsimp only [s₁]; omega) (by dsimp only; fits [hleft.bag_holds.1])
-        (by dsimp only; fits [hleft.bag_holds.1]) (by dsimp only; fits)
-        (by dsimp only [lTblLen, lBagLen]; fits)).exists_eq
-    dsimp only at hfr_wd hm0 hm1 hm2 hm3
-    have hframe_wd : FrameOutsideRange a.dCur (a.dCur + 4) s₂ sEnd :=
-      ⟨hmod_wd.1, fun x hx hout => hmod_wd.2 x hx (by simp; omega)⟩
-    apply Memory.FramedTriple.drop_fresh
-    unfold joinNodeProg
-    framed_triple [hleft.bag_len, hleft.tbl_len, hright.bag_len, hfit_peak]
-    exact ⟨by rw [hfr_wd, hs₂_fr], hdCur, hm0 ▸ hleft.bag_lo, hm1,
-      hm0 ▸ hlBag_s₂.frame_outsideRange (.inr (le_trans hdCur hleft.bag_lo)) hframe_wd,
-      hm2 ▸ hFlo, hm3, hm2 ▸ htbl_fill.frame_outsideRange (.inr (le_trans hdCur hFlo)) hframe_wd⟩
-  obtain ⟨hv, hc, hm, hfr, hdesc⟩ := framedTriple_iff_realization.mp hft
-  exact ⟨hv, hfr, ⟨hm.1, fun x hx hout => hm.2 x hx (by simp; omega)⟩, hdesc, hc⟩
+  refine nodeHandler_of_framedTriple (Memory.FramedTriple.drop_fresh ?_)
+  let s₁ : Memory.State := ⟨s.mem, s.frontier + lTblLen⟩
+  have hp₁ : PreservesBelow s.frontier s s₁ := preservesBelow_allocDirty s lTblLen
+  obtain ⟨_, s₂, -, -, hjf_eq, hmod_fill, hs₂_fr, htbl_fill⟩ :=
+    (joinFillProg_spec (w := w) counting
+      ⟨a.q, lBagPtr, lBagLen, s.mem (a.dLeft + 2), s.mem a.dRight, (bagList right).length,
+        s.mem (a.dRight + 2), s.frontier, lTblLen⟩ hq
+      (hleft.bag_holds.mono_frontier hp₁) rfl hleft.bag_end_le
+      (hleft.tbl_holds.mono_frontier hp₁) hleft.tbl_end_le
+      (hright.bag_holds.mono_frontier hp₁) rfl hright.bag_end_le
+      (hright.tbl_holds.mono_frontier hp₁) hright.tbl_end_le
+      rfl le_rfl hfit_cap).exists_eq
+  dsimp only [s₁] at hs₂_fr
+  have hlBag_s₂ : HoldsIn lBagPtr (bagList left) s₂ :=
+    (hleft.bag_holds.mono_frontier hp₁).of_modifies_Ici hleft.bag_end_le hmod_fill
+  obtain ⟨_, sEnd, -, -, hwd_eq, -, hfr_wd, hdesc⟩ :=
+    (writeDescProg_nodeDescAt (w := w) (F_lo := F_lo) (counting := counting) (q := a.q)
+      (cs := cs) (vars := vars) (S := .join left right) (dCur := a.dCur) (bagPtr := lBagPtr)
+      (tblPtr := s.frontier) (s := s₂)
+      hdCur hleft.bag_lo hlBag_s₂ hFlo htbl_fill
+      (by fits [hleft.bag_end_le]) (by dsimp only [bagList]; fits [hleft.bag_end_le])
+      (by fits) (by dsimp only [bagList]; fits)).exists_eq
+  unfold joinNodeProg
+  framed_triple [hleft.bag_len, hleft.tbl_len, hright.bag_len, hfit_peak]
+  · exact ⟨by rw [hfr_wd, hs₂_fr], hdesc⟩
+  · dsimp only [lBagLen, lTblLen]
+    omega
 
 /-- Exact-basis Word-RAM realization certificate for `joinNodeProg`. -/
 theorem joinNodeProg_realizes :
@@ -327,9 +298,7 @@ theorem joinNodeProg_realizes :
     try rw [hl.bag_len]
     try rw [hl.tbl_len]
     try rw [hr.bag_len]
-  all_goals try fits [hl.bag_holds.1, hr.bag_holds.1,
-    length_dpInstTree counting d.q cs vars left ▸ hl.tbl_holds.1,
-    length_dpInstTree counting d.q cs vars right ▸ hr.tbl_holds.1]
+  all_goals try fits [hl.bag_end_le, hr.bag_end_le, hl.tbl_end_le, hr.tbl_end_le]
   let lTblLen := d.q ^ (bagList left).length
   let s₁ := (Memory.spec 0).clientState s (Memory.allocDirty lTblLen)
   have hp₁ : PreservesBelow s.frontier s s₁ := preservesBelow_allocDirty s lTblLen
@@ -340,9 +309,7 @@ theorem joinNodeProg_realizes :
     · simpa [lCap, rCap] using hfit_cap
     · simpa only [lCap, rCap, ↓reduceIte, ← Nat.pow_add, activeForgetCount] using hfit_cap
   exact ⟨dpInstTree counting d.q cs vars left, dpInstTree counting d.q cs vars right,
-    lCap, rCap,
-    length_dpInstTree counting d.q cs vars left ▸ hl.tbl_holds.1,
-    length_dpInstTree counting d.q cs vars right ▸ hr.tbl_holds.1,
+    lCap, rCap, hl.tbl_end_le, hr.tbl_end_le,
     hl.tbl_holds.mono_frontier hp₁, length_dpInstTree _ _ _ _ _,
     mem_dpInstTree_le counting cs vars left,
     hr.tbl_holds.mono_frontier hp₁, length_dpInstTree _ _ _ _ _,

@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagBuilder
-public import CslibFrontier.Computability.WordRAM.Trace.BatcherDescriptor
-import all CslibFrontier.Computability.WordRAM.Trace.BatcherDescriptor
+public import CslibFrontier.Computability.Circuit.Boolean.Sorting.LayerEncoding
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSortTrace
 public import CslibFrontier.Computability.Circuit.Boolean.Sorting.LayerWireExpr
 public import CslibFrontier.Computability.Circuit.Boolean.BatchLookup
@@ -41,8 +40,7 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler
 
 open Circuits Circuits.Boolean Jobs
 open BitonicSort (arity mergeTraceSize sortTraceSize)
-open bitonicSortTraceCircuit (halves layer unlayer unhalves)
-open PairSweep.DescriptorRelocation (comparator)
+open bitonicSortTraceCircuit (comparator halves layer unlayer unhalves)
 open WireExpr (idE shiftE affine digits cond divE modE)
 
 /-! ### Parallel code identity for `bitonicSortTraceCircuit.halves` -/

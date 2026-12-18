@@ -27,7 +27,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Discard a binary-counted number of schedule rows using fixed-radix division. -/
 @[expose] def suffix (k : ℕ) (a : ℕ × ℕ) : ℕ :=
@@ -52,9 +52,9 @@ theorem suffix_le (k σ i : ℕ) : suffix k (σ, i) ≤ σ := by
 /-- Native suffix extraction uses space linear in actual binary schedule and interval storage. -/
 @[local fun_prop]
 theorem suffix_inSpace (k : ℕ) :
-    ComputableInSpace (suffix k) (encProd encNat encNat) encNat
+    ComputableInSpaceWithOutput (suffix k) (encProd encNat encNat) encNat
       (fun a => (encProd encNat encNat a).length) := by
-  have hnext : ComputableInSpace (fun n : ℕ => n / 3 ^ (k + 1)) encNat encNat
+  have hnext : ComputableInSpaceWithOutput (fun n : ℕ => n / 3 ^ (k + 1)) encNat encNat
       (fun n => (encNat n).length) := by space
   have hstates (a : ℕ × ℕ) (j : ℕ) (_hj : j ≤ a.2) :
       (encNat ((fun n : ℕ => n / 3 ^ (k + 1))^[j] a.1)).length ≤
@@ -69,7 +69,7 @@ theorem suffix_inSpace (k : ℕ) :
 
 /-- A fixed-column direction reader is native and charges actual binary input storage. -/
 theorem row_inSpace (k c : ℕ) :
-    ComputableInSpace (row k c) (encProd encNat encNat) (encFinite SignType)
+    ComputableInSpaceWithOutput (row k c) (encProd encNat encNat) (encFinite SignType)
       (fun a => (encProd encNat encNat a).length) :=
   budget_finite (encC := encFinite SignType) signEquiv.symm
     (budget_finMod (by decide : 0 < 3) (by space))
@@ -81,7 +81,7 @@ theorem row_inSpace (k c : ℕ) :
 /-- The finite head family is fixed by the simulated machine, so its native space constant
 is independent of the runtime schedule and interval. -/
 theorem fullrow_inSpace (k : ℕ) :
-    ComputableInSpace (fullrow k) (encProd encNat encNat) (encPi (encFinite SignType))
+    ComputableInSpaceWithOutput (fullrow k) (encProd encNat encNat) (encPi (encFinite SignType))
       (fun a => (encProd encNat encNat a).length) :=
   pi_linear fun head => row_inSpace k ((finSuccEquiv k).symm head)
 

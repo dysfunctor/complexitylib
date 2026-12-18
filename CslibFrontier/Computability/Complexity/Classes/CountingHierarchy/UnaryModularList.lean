@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Arithmetic
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
@@ -92,7 +93,7 @@ theorem unaryModularList_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
   have hstep : IsOraclePPTOn callEncoding stateEncoding (fun q : α × (ℕ × List ℕ) =>
       OracleComp.interpret ProbOracleComp.query (body q.1 q.2)) := by
     simp only [body, OracleComp.interpret_map]
-    exact hprogram.map_with hpost
+    exact hprogram.isOraclePPTOn.map_with hpost
   have hcanonical : ComputableInPolyTime
       (fun w => (count w, List.replicate (count w) (modulus w))) enc stateEncoding := by polytime
   have hpreserve (w : α) (i : ℕ) (s : ℕ × List ℕ) (_hi : i < count w)
@@ -128,7 +129,8 @@ theorem unaryModularList_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (fun w i s => s.1 = i ∧ s.2.length = i ∧ ∀ v ∈ s.2, v < modulus w)
     (fun _ => ⟨rfl, rfl, by simp⟩) hpreserve hcanonical.polyBounded_length hbound).1
   refine ⟨A, hA, (fun w => Prod.snd <$> OracleComp.iterate (count w) (body w) (0, [])), ?_, ?_⟩
-  · simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
+  · refine IsOraclePPTOn.isOraclePolyTimeOn ?_
+    simp only [OracleComp.interpret_map, OracleComp.interpret_iterate]
     exact hloop.map (ComputableInPolyTime.snd encNat (encList encNat))
   · intro w
     rw [OracleComp.interpret_map]

@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Algorithms.WordRAM.XORSATDense
-import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.Notation
 meta import CslibFrontier.Algorithms.WordRAM.XORSATDense
@@ -177,15 +176,18 @@ example {w b n : ℕ} (W : List ℕ) (x : Data 16)
     omega
   exact ⟨y, he, hok, hframe 14 (hout 14 (by decide)), hframe 15 (hout 15 (by decide)), hfr⟩
 
-/-- Client check across the `module` boundary: one elimination pass in a caller-given window. -/
+/-- Client check across the `module` boundary: one elimination pass in a caller-given window,
+requiring `Fits w (y.regs 5)` and certifying `Fits w (z.regs 5)`. -/
 example {w n b : ℕ} (W : List ℕ) (y : Data 14) (hm : y.regs 1 = W.length) (hbase : y.regs 2 = b)
     (hone : y.regs 3 = 1) (hmfit : Fits w (b + W.length)) (hn : Fits w (2 ^ (n + 1) - 1))
+    (hcfit : Fits w (y.regs 5))
     (hmem : ∀ j < W.length, y.mem (b + j) = W.getD j 0) (hWlt : ∀ x ∈ W, x < 2 ^ (n + 1))
     (hpv : y.regs 10 < 2 ^ (n + 1)) :
     ∃ z, ExecWithin w elimPass y z (14 * W.length + 3) ∧
+      Fits w (z.regs 5) ∧
       ∀ j < W.length, z.mem (b + j) = elimWord (y.regs 5) (y.regs 10) (W.getD j 0) := by
-  obtain ⟨z, hz, -, hrow, -⟩ := exec_elimPass W y hm hbase hone hmfit hn hmem hWlt hpv
-  exact ⟨z, hz, hrow⟩
+  obtain ⟨z, hz, -, hzf, hrow, -⟩ := exec_elimPass W y hm hbase hone hmfit hn hcfit hmem hWlt hpv
+  exact ⟨z, hz, hzf, hrow⟩
 
 -- one pass at column `0` with pivot word `3` over the cells `5, 6, 7` (holding `5, 6, 7`)
 #guard (elimPass.eval 8 4 ⟨fun i => if i = 1 then 3 else if i = 2 then 5 else if i = 3 then 1

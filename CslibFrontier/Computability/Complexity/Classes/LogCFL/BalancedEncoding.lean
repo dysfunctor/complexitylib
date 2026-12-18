@@ -20,7 +20,7 @@ import Mathlib.Tactic.Ring
 
 This module provides pure binary-natural arithmetic routines matching the `Fin N` gate indexing
 `Cslib.Circuits.Boolean.balancedGateEquivFin S R` of `BalancedCircuit.lean`, together with native
-`ComputableInSpace` certificates linear in the encoded query parameters:
+`ComputableInSpaceWithOutput` certificates linear in the encoded query parameters:
 
 * `gateLayer`: layer index of gate `g < balancedGateCount S R`.
 * `gateKindTag`, `gateChild1`, `gateChild2`: gate kind (`0` = true leaf, `1` = unary AND,
@@ -38,7 +38,7 @@ namespace Cslib.Complexity.LogCFL.BalancedEncoding
 
 open Cslib.Circuits.Boolean
 open _root_.Turing _root_.Turing.AuxPDA _root_.Turing.AuxPDA.SurfaceRadix
-open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ### Exact block offsets and mixed-radix packing for `balancedGateEquivFin` -/
 
@@ -864,128 +864,136 @@ theorem balancedCircuitFin_layerSummary_zero {S : ℕ} {start : Fin S} {accept :
 
 end Agreement
 
-/-! ### Native `ComputableInSpace` certificates -/
+/-! ### Native `ComputableInSpaceWithOutput` certificates -/
 
 section InSpace
 
 variable {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
 
 @[local fun_prop]
-private theorem bS2_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => bS2 (S x)) encIn encNat Bs := by
+private theorem bS2_inSpace {S : α → ℕ} (hS : ComputableInSpaceWithOutput S encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => bS2 (S x)) encIn encNat Bs := by
   space [bS2]
 
 @[local fun_prop]
-private theorem bS4_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => bS4 (S x)) encIn encNat Bs := by
+private theorem bS4_inSpace {S : α → ℕ} (hS : ComputableInSpaceWithOutput S encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => bS4 (S x)) encIn encNat Bs := by
   space [bS4]
 
 @[local fun_prop]
-private theorem bS5_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => bS5 (S x)) encIn encNat Bs := by
+private theorem bS5_inSpace {S : α → ℕ} (hS : ComputableInSpaceWithOutput S encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => bS5 (S x)) encIn encNat Bs := by
   space [bS5]
 
 @[local fun_prop]
-private theorem bS6_inSpace {S : α → ℕ} (hS : ComputableInSpace S encIn encNat Bs) :
-    ComputableInSpace (fun x => bS6 (S x)) encIn encNat Bs := by
+private theorem bS6_inSpace {S : α → ℕ} (hS : ComputableInSpaceWithOutput S encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => bS6 (S x)) encIn encNat Bs := by
   space [bS6]
 
 @[local fun_prop]
 theorem bOffOrQ_inSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => bOffOrQ (S x) (R x)) encIn encNat Bs := by
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+      (hR : ComputableInSpaceWithOutput R encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => bOffOrQ (S x) (R x)) encIn encNat Bs := by
   space [bOffOrQ]
 
 @[local fun_prop]
 theorem bOffAndPPlug_inSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => bOffAndPPlug (S x) (R x)) encIn encNat Bs := by
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+      (hR : ComputableInSpaceWithOutput R encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => bOffAndPPlug (S x) (R x)) encIn encNat Bs := by
   space [bOffAndPPlug]
 
 @[local fun_prop]
 theorem bOffAndQComp_inSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => bOffAndQComp (S x) (R x)) encIn encNat Bs := by
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+      (hR : ComputableInSpaceWithOutput R encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => bOffAndQComp (S x) (R x)) encIn encNat Bs := by
   space [bOffAndQComp]
 
 @[local fun_prop]
 theorem bOffAndQLeft_inSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => bOffAndQLeft (S x) (R x)) encIn encNat Bs := by
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+      (hR : ComputableInSpaceWithOutput R encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => bOffAndQLeft (S x) (R x)) encIn encNat Bs := by
   space [bOffAndQLeft]
 
 @[local fun_prop]
 theorem bOffAndQRight_inSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => bOffAndQRight (S x) (R x)) encIn encNat Bs := by
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+      (hR : ComputableInSpaceWithOutput R encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => bOffAndQRight (S x) (R x)) encIn encNat Bs := by
   space [bOffAndQRight]
 
 @[local fun_prop]
 theorem bOffAndAccept_inSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => bOffAndAccept (S x) (R x)) encIn encNat Bs := by
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+      (hR : ComputableInSpaceWithOutput R encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => bOffAndAccept (S x) (R x)) encIn encNat Bs := by
   space [bOffAndAccept]
 
 @[local fun_prop]
 theorem bOffOutput_inSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => bOffOutput (S x) (R x)) encIn encNat Bs := by
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+      (hR : ComputableInSpaceWithOutput R encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => bOffOutput (S x) (R x)) encIn encNat Bs := by
   space [bOffOutput]
 
 theorem balancedGateCount_inSpace {S R : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs) (hR : ComputableInSpace R encIn encNat Bs) :
-    ComputableInSpace (fun x => balancedGateCount (S x) (R x)) encIn encNat Bs :=
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+      (hR : ComputableInSpaceWithOutput R encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => balancedGateCount (S x) (R x)) encIn encNat Bs :=
   (budget_natSucc (bOffOutput_inSpace hS hR)).of_enc_eq fun _ => rfl
 
 theorem gateLayer_inSpace {S R g : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encNat Bs)
-    (hg : ComputableInSpace g encIn encNat Bs) :
-    ComputableInSpace (fun x => gateLayer (S x) (R x) (g x)) encIn encNat Bs := by
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+    (hR : ComputableInSpaceWithOutput R encIn encNat Bs)
+    (hg : ComputableInSpaceWithOutput g encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => gateLayer (S x) (R x) (g x)) encIn encNat Bs := by
   space [gateLayer, bOffOrP]
 
 theorem gateKindTag_inSpace {S R g : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encNat Bs)
-    (hg : ComputableInSpace g encIn encNat Bs) :
-    ComputableInSpace (fun x => gateKindTag (S x) (R x) (g x)) encIn encNat Bs := by
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+    (hR : ComputableInSpaceWithOutput R encIn encNat Bs)
+    (hg : ComputableInSpaceWithOutput g encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => gateKindTag (S x) (R x) (g x)) encIn encNat Bs := by
   space [gateKindTag]
 
 theorem gateChild1_inSpace {S R st g : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encNat Bs)
-    (hst : ComputableInSpace st encIn encNat Bs)
-    (hg : ComputableInSpace g encIn encNat Bs) :
-    ComputableInSpace (fun x => gateChild1 (S x) (R x) (st x) (g x)) encIn encNat Bs := by
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+    (hR : ComputableInSpaceWithOutput R encIn encNat Bs)
+    (hst : ComputableInSpaceWithOutput st encIn encNat Bs)
+    (hg : ComputableInSpaceWithOutput g encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => gateChild1 (S x) (R x) (st x) (g x)) encIn encNat Bs := by
   space [gateChild1, encOrP, bOffOrP, pack2]
 
 theorem gateChild2_inSpace {S R g : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encNat Bs)
-    (hg : ComputableInSpace g encIn encNat Bs) :
-    ComputableInSpace (fun x => gateChild2 (S x) (R x) (g x)) encIn encNat Bs := by
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+    (hR : ComputableInSpaceWithOutput R encIn encNat Bs)
+    (hg : ComputableInSpaceWithOutput g encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => gateChild2 (S x) (R x) (g x)) encIn encNat Bs := by
   space [gateChild2, bOffOrP]
 
 attribute [local fun_prop] surfQueryIdx_inSpace acceptSurfBool_inSpace
 
 theorem orChildQuery1_inSpace {k : ℕ} {StackSym State' : Type}
     [Fintype StackSym] [Fintype State'] (cSpace : ℕ) {S R n g : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encNat Bs)
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hg : ComputableInSpace g encIn encNat Bs) :
-    ComputableInSpace (fun x =>
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+    (hR : ComputableInSpaceWithOutput R encIn encNat Bs)
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hg : ComputableInSpaceWithOutput g encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x =>
       orChildQuery1 (k := k) (StackSym := StackSym) (State' := State')
         (S x) (R x) (n x) (cSpace * (Nat.log2 (n x) + 1)) (g x)) encIn encNat Bs := by
   space [orChildQuery1, bOffOrP]
 
 theorem orChildQuery2_inSpace {k : ℕ} {StackSym State' : Type}
     [Fintype StackSym] [Fintype State'] (cSpace : ℕ) {S R n g : α → ℕ}
-    (hS : ComputableInSpace S encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encNat Bs)
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hg : ComputableInSpace g encIn encNat Bs) :
-    ComputableInSpace (fun x =>
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+    (hR : ComputableInSpaceWithOutput R encIn encNat Bs)
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hg : ComputableInSpaceWithOutput g encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x =>
       orChildQuery2 (k := k) (StackSym := StackSym) (State' := State')
         (S x) (R x) (n x) (cSpace * (Nat.log2 (n x) + 1)) (g x)) encIn encNat Bs := by
   space [orChildQuery2]
@@ -994,11 +1002,11 @@ theorem orChildQuery2_inSpace {k : ℕ} {StackSym State' : Type}
 private theorem staySurfBool_dyn_inSpace {k : ℕ} {StackSym State' : Type}
     [Fintype StackSym] [Fintype State']
     (M' : AuxPDA k Bool StackSym State') (cSpace : ℕ) {n u v : α → ℕ} {b1 : α → Bool}
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hu : ComputableInSpace u encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs)
-    (hb1 : ComputableInSpace b1 encIn encBool Bs) :
-    ComputableInSpace (fun x =>
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hu : ComputableInSpaceWithOutput u encIn encNat Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encNat Bs)
+    (hb1 : ComputableInSpaceWithOutput b1 encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun x =>
       staySurfBool M' (n x) (cSpace * (Nat.log2 (n x) + 1)) (u x) (v x) (b1 x))
       encIn encBool Bs :=
   (budget_ite hb1
@@ -1010,14 +1018,14 @@ private theorem staySurfBool_dyn_inSpace {k : ℕ} {StackSym State' : Type}
 private theorem pushPopSurfBool_dyn_inSpace {k : ℕ} {StackSym State' : Type}
     [Fintype StackSym] [Fintype State']
     (M' : AuxPDA k Bool StackSym State') (cSpace : ℕ) {n u x' y v : α → ℕ} {b1 b2 : α → Bool}
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hu : ComputableInSpace u encIn encNat Bs)
-    (hx : ComputableInSpace x' encIn encNat Bs)
-    (hy : ComputableInSpace y encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs)
-    (hb1 : ComputableInSpace b1 encIn encBool Bs)
-    (hb2 : ComputableInSpace b2 encIn encBool Bs) :
-    ComputableInSpace (fun a =>
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hu : ComputableInSpaceWithOutput u encIn encNat Bs)
+    (hx : ComputableInSpaceWithOutput x' encIn encNat Bs)
+    (hy : ComputableInSpaceWithOutput y encIn encNat Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encNat Bs)
+    (hb1 : ComputableInSpaceWithOutput b1 encIn encBool Bs)
+    (hb2 : ComputableInSpaceWithOutput b2 encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun a =>
       pushPopSurfBool M' (n a) (cSpace * (Nat.log2 (n a) + 1))
         (u a) (x' a) (y a) (v a) (b1 a) (b2 a))
       encIn encBool Bs :=
@@ -1033,14 +1041,14 @@ private theorem pushPopSurfBool_dyn_inSpace {k : ℕ} {StackSym State' : Type}
 theorem orChildBool_inSpace {k : ℕ} {StackSym State' : Type}
     [Fintype StackSym] [Fintype State']
     (M' : AuxPDA k Bool StackSym State') (cSpace : ℕ) {S R n g c : α → ℕ} {b1 b2 : α → Bool}
-    (hS : ComputableInSpace S encIn encNat Bs)
-    (hR : ComputableInSpace R encIn encNat Bs)
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hg : ComputableInSpace g encIn encNat Bs)
-    (hc : ComputableInSpace c encIn encNat Bs)
-    (hb1 : ComputableInSpace b1 encIn encBool Bs)
-    (hb2 : ComputableInSpace b2 encIn encBool Bs) :
-    ComputableInSpace (fun x =>
+    (hS : ComputableInSpaceWithOutput S encIn encNat Bs)
+    (hR : ComputableInSpaceWithOutput R encIn encNat Bs)
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hg : ComputableInSpaceWithOutput g encIn encNat Bs)
+    (hc : ComputableInSpaceWithOutput c encIn encNat Bs)
+    (hb1 : ComputableInSpaceWithOutput b1 encIn encBool Bs)
+    (hb2 : ComputableInSpaceWithOutput b2 encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun x =>
       orChildBool M' (S x) (R x) (n x) (cSpace * (Nat.log2 (n x) + 1))
         (g x) (c x) (b1 x) (b2 x))
       encIn encBool Bs := by

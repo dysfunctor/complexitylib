@@ -82,7 +82,7 @@ variable {K : Type} [Field K] {n j r out : ℕ}
   {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
   (step : ShrinkVertexStep A B) (N : A.Network K)
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
   (S : ShrinkGrid K) (grid : S.SelectedGridTerm (step.inputNetwork N) term)
   (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
   (h : step.PreparedHidden N term v)
@@ -91,7 +91,7 @@ variable {K : Type} [Field K] {n j r out : ℕ}
   (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v))
   (e : Incident m.party) (i : Fin (keptCount (2 ^ j) out step.layout e.val))
 
-local notation "next" => cyclicTag (tagNumbers (tagBits (2 ^ j)))
+local notation "next" => cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))
 local notation "site" => step.outputNumbering.nodes.symm v
 local notation "piece" => step.geometry.mapPiece next site m e i
 local notation "widths" =>

@@ -1,12 +1,13 @@
 /-
 Copyright (c) 2026 Abdulrahman Diaa. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Abdulrahman Diaa
+Authors: Abdulrahman Diaa, Phillipp Schoppmann
 -/
 
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity.Concrete
 import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Regularity
 import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word
 import CslibFrontier.Tactic.RealizePPT
@@ -41,6 +42,12 @@ import Mathlib.Tactic.FinCases
    poly-time `encodeWordVK` mapping 1-bit `vk`s into valid 2-bit tags; checks word-level and CHK
    decryption correctness, challenge-tag oracle query rejection, zero/wrong-length tag rejection,
    and valid-tag wrong-length ciphertext rejection (`wordDecrypt_of_length_ne`).
+6. **Concrete trapdoor regularity bounds, recovery, and lower-bound witnesses
+   (`LWE.Trapdoor.Regularity.Concrete`)**: checks `trapdoorPublicWord` length/uniformity at
+   `(n, mbar, w) = (2, 42, 14)` alongside `lhlBound 2 42 14 = 7 / 64 < 1`, finite-control and
+   asymptotic `ComputationallyIndistinguishable` recovery on `n = 2, w = κ + 12, mbar = 4 * κ + 25`,
+   and concrete parameter/noise refutations (`1 - 1 / 16 = 15 / 16`, `1 - 1 / 4 = 3 / 4`,
+   `1 - 2 / 4 = 1 / 2`, `1 - 3 / 8 = 5 / 8`, and `1 - 3 / 4 = 1 / 4`).
 -/
 
 set_option linter.privateModule false
@@ -226,6 +233,15 @@ private theorem lhlParams_valid {trapS : ProbComp (Matrix (Fin 42) (Fin 2 × Fin
     dsimp only [lhlParams]
     norm_num
 
+private theorem lhlBound_2_42_14 : (lhlBound 2 42 14 : ℝ) = 7 / 64 := by
+  simp only [lhlBound, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_ofNat,
+    Real.coe_sqrt, NNReal.coe_pow]
+  have hsq : Real.sqrt ((2 : ℝ) ^ (14 * 2) / (2 : ℝ) ^ 42) = 1 / 128 := by
+    rw [show (2 : ℝ) ^ (14 * 2) / (2 : ℝ) ^ 42 = (1 / 128 : ℝ) ^ 2 by norm_num,
+      Real.sqrt_sq (by norm_num)]
+  rw [hsq]
+  norm_num
+
 /-- Concrete LHL-discharged regime check: at `n = 2`, `w = 14`, `mbar = 42`, `B_R = 1`, `B_e = 1`,
 `B₁ = 2000`, both binary and centered-binomial (`η = 1`) trapdoor samplers satisfy `Valid 1`,
 `CloseTo (lhlReal _) uniform (lhlBound 2 42 14)`, and the total non-LWE statistical error is
@@ -242,14 +258,6 @@ example :
       7 / 32 + 1176 / 4001 ∧
     (2 * (lhlBound 2 42 14 : ℝ) +
       ((((Fintype.card (Fin 2 × Fin 14) * 42 : ℕ) : ℝ≥0) / (2 * 2000 + 1) : ℝ≥0) : ℝ)) < 1 := by
-  have hlhl : (lhlBound 2 42 14 : ℝ) = 7 / 64 := by
-    simp only [lhlBound, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_ofNat,
-      Real.coe_sqrt, NNReal.coe_pow]
-    have hsq : Real.sqrt ((2 : ℝ) ^ (14 * 2) / (2 : ℝ) ^ 42) = 1 / 128 := by
-      rw [show (2 : ℝ) ^ (14 * 2) / (2 : ℝ) ^ 42 = (1 / 128 : ℝ) ^ 2 by norm_num,
-        Real.sqrt_sq (by norm_num)]
-    rw [hsq]
-    norm_num
   have hsm : ((((Fintype.card (Fin 2 × Fin 14) * 42 : ℕ) : ℝ≥0) / (2 * 2000 + 1) : ℝ≥0) : ℝ) =
       1176 / 4001 := by
     simp only [Fintype.card_prod, Fintype.card_fin, NNReal.coe_div, NNReal.coe_add, NNReal.coe_mul,
@@ -259,7 +267,7 @@ example :
     lhlParams_valid fun R hR => (mem_support_sampleTrapdoorMatrix_iff 42 2 14 1 R).mp hR,
     closeTo_lhlReal_of_binaryTrapdoor _ rfl,
     closeTo_lhlReal_of_sampleTrapdoorMatrix _ le_rfl rfl, ?_, ?_⟩ <;>
-  · rw [hlhl, hsm]
+  · rw [lhlBound_2_42_14, hsm]
     norm_num
 
 /-! ### Word-level MP12 non-vacuity and boundary witnesses -/
@@ -445,3 +453,245 @@ example :
     wordDecrypt_of_isValidTagWord_eq_false _ _ _ _ _ _ 0 [] [] [false, false] [] (by decide),
     wordDecrypt_of_isValidTagWord_eq_false _ _ _ _ _ _ 0 [] [] [true] [] (by decide),
     wordDecrypt_of_length_ne _ _ _ _ _ _ 0 [] [] [true, false] [] (by decide)⟩
+
+/-- Concrete trapdoor regularity packaging checks: `lhlBound 2 42 14 = 7 / 64 < 1`,
+`trapdoorPublicWord` length/uniformity, unbounded/finite-control `Game.IndistinguishableWithin`
+bounds, and asymptotic uniform strict-PPT `ComputationallyIndistinguishable` recovery. -/
+example (A : Matrix (Fin 2) (Fin 42 ⊕ (Fin 2 × Fin 14)) (ZMod (2 ^ 14))) :
+    (lhlBound 2 42 14 = 7 / 64 ∧ (lhlBound 2 42 14 : ℝ≥0) < 1) ∧
+    (trapdoorPublicWord A).length = 1960 ∧
+    (PMF.uniformOfFintype
+        (Matrix (Fin 2) (Fin 42 ⊕ (Fin 2 × Fin 14)) (ZMod (2 ^ 14)))).map
+        trapdoorPublicWord = BitString.uniformList 1960 ∧
+    Game.IndistinguishableWithin
+      (fun (D : ∀ κ, (Matrix (Fin 2) (Fin (4 * κ + 25)) (ZMod (2 ^ (κ + 12))) ×
+            Matrix (Fin 2) (Fin 2 × Fin (κ + 12)) (ZMod (2 ^ (κ + 12)))) → Game) κ =>
+        (mulTrapdoorLaw 2 (4 * κ + 25) (κ + 12)
+          (sampleBinaryTrapdoor (4 * κ + 25) 2 (κ + 12))).bind (D κ))
+      (fun D κ => (PMF.uniformOfFintype _).bind (D κ))
+      (fun (_ : ℕ) (_ : Unit) _ => True)
+      (fun κ _ => lhlBound 2 (4 * κ + 25) (κ + 12)) ∧
+    Game.IndistinguishableWithin
+      (fun (D : ∀ κ, (Matrix (Fin 2) (Fin (4 * κ + 25)) (ZMod (2 ^ (κ + 12))) ×
+            Matrix (Fin 2) (Fin 2 × Fin (κ + 12)) (ZMod (2 ^ (κ + 12)))) → Game) κ =>
+        (mulTrapdoorLaw 2 (4 * κ + 25) (κ + 12)
+          (sampleTrapdoorMatrix (4 * κ + 25) 2 (κ + 12) 1)).bind (D κ))
+      (fun D κ => (PMF.uniformOfFintype _).bind (D κ))
+      (fun (_ : ℕ) (_ : Unit) _ => True)
+      (fun κ _ => lhlBound 2 (4 * κ + 25) (κ + 12)) ∧
+    Game.IndistinguishableWithin
+      (fun (D : ∀ κ, Matrix (Fin 2) (Fin (4 * κ + 25) ⊕ (Fin 2 × Fin (κ + 12)))
+            (ZMod (2 ^ (κ + 12))) → Game) κ =>
+        ((ProbComp.eval (genTrap 2 (4 * κ + 25) (κ + 12) 1 1)).map Prod.fst).bind (D κ))
+      (fun D κ => (ProbComp.eval (genTrapIdeal 2 (4 * κ + 25) (κ + 12) 1)).bind (D κ))
+      (fun (_ : ℕ) (_ : Unit) _ => True)
+      (fun κ _ => lhlBound 2 (4 * κ + 25) (κ + 12)) ∧
+    Game.IndistinguishableWithin
+      (fun (D : Cslib.Crypto.Distinguisher) κ =>
+        distinguishingGame
+          (mulTrapdoorWordLaw 2 (4 * κ + 25) (κ + 12)
+            (sampleBinaryTrapdoor (4 * κ + 25) 2 (κ + 12))) (D κ))
+      (fun (D : Cslib.Crypto.Distinguisher) κ =>
+        distinguishingGame (BitString.uniformList (2 * ((4 * κ + 25) + 2 * (κ + 12)) * (κ + 12)))
+          (D κ))
+      WithinDistinguisherControl (fun κ _ => lhlBound 2 (4 * κ + 25) (κ + 12)) ∧
+    Game.IndistinguishableWithin
+      (fun (D : Cslib.Crypto.Distinguisher) κ =>
+        distinguishingGame
+          (mulTrapdoorWordLaw 2 (4 * κ + 25) (κ + 12)
+            (sampleTrapdoorMatrix (4 * κ + 25) 2 (κ + 12) 1)) (D κ))
+      (fun (D : Cslib.Crypto.Distinguisher) κ =>
+        distinguishingGame (BitString.uniformList (2 * ((4 * κ + 25) + 2 * (κ + 12)) * (κ + 12)))
+          (D κ))
+      WithinDistinguisherControl (fun κ _ => lhlBound 2 (4 * κ + 25) (κ + 12)) ∧
+    Game.IndistinguishableWithin
+      (fun (D : Cslib.Crypto.Distinguisher) κ =>
+        distinguishingGame (genTrapPublicWordLaw 2 (4 * κ + 25) (κ + 12) 1 1) (D κ))
+      (fun (D : Cslib.Crypto.Distinguisher) κ =>
+        distinguishingGame (BitString.uniformList (2 * ((4 * κ + 25) + 2 * (κ + 12)) * (κ + 12)))
+          (D κ))
+      WithinDistinguisherControl (fun κ _ => lhlBound 2 (4 * κ + 25) (κ + 12)) ∧
+    ComputationallyIndistinguishable
+      (fun κ =>
+        mulTrapdoorWordLaw 2 (4 * κ + 25) (κ + 12)
+          (sampleBinaryTrapdoor (4 * κ + 25) 2 (κ + 12)))
+      (fun κ => BitString.uniformList (2 * ((4 * κ + 25) + 2 * (κ + 12)) * (κ + 12))) ∧
+    ComputationallyIndistinguishable
+      (fun κ =>
+        mulTrapdoorWordLaw 2 (4 * κ + 25) (κ + 12)
+          (sampleTrapdoorMatrix (4 * κ + 25) 2 (κ + 12) 1))
+      (fun κ => BitString.uniformList (2 * ((4 * κ + 25) + 2 * (κ + 12)) * (κ + 12))) ∧
+    ComputationallyIndistinguishable
+      (fun κ => genTrapPublicWordLaw 2 (4 * κ + 25) (κ + 12) 1 1)
+      (fun κ => BitString.uniformList (2 * ((4 * κ + 25) + 2 * (κ + 12)) * (κ + 12))) := by
+  have hcount : PolynomiallyBounded (fun κ => 2 * (κ + 12)) :=
+    ⟨2, Filter.eventually_atTop.mpr ⟨24, fun κ hκ => by nlinarith⟩⟩
+  have hmargin : ∀ᶠ κ in Filter.atTop, (κ + 12) * 2 + 2 * κ ≤ 4 * κ + 25 :=
+    Filter.Eventually.of_forall fun κ => by omega
+  have hη : ∀ᶠ (_ : ℕ) in Filter.atTop, 1 ≤ 1 := Filter.Eventually.of_forall fun _ => le_rfl
+  refine ⟨⟨NNReal.coe_injective (by simpa using lhlBound_2_42_14),
+      NNReal.coe_lt_coe.mp (by rw [lhlBound_2_42_14]; norm_num)⟩,
+    by rw [length_trapdoorPublicWord A],
+    by simpa using map_trapdoorPublicWord_uniform 2 42 14,
+    indistinguishableWithin_mulBinaryTrapdoor (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12),
+    indistinguishableWithin_mulSampleTrapdoorMatrix (fun _ => 2) (fun κ => 4 * κ + 25)
+      (fun κ => κ + 12) (fun _ => 1) (fun _ => le_rfl),
+    indistinguishableWithin_genTrap (fun _ => 2) (fun κ => 4 * κ + 25) (fun κ => κ + 12)
+      (fun _ => 1) (fun _ => 1) (fun _ => le_rfl),
+    indistinguishableWithin_mulBinaryTrapdoorWord_control (fun _ => 2) (fun κ => 4 * κ + 25)
+      (fun κ => κ + 12),
+    indistinguishableWithin_mulSampleTrapdoorWord_control (fun _ => 2) (fun κ => 4 * κ + 25)
+      (fun κ => κ + 12) (fun _ => 1) (fun _ => le_rfl),
+    indistinguishableWithin_genTrapWord_control (fun _ => 2) (fun κ => 4 * κ + 25)
+      (fun κ => κ + 12) (fun _ => 1) (fun _ => 1) (fun _ => le_rfl),
+    computationallyIndistinguishable_mulBinaryTrapdoorWord hcount hmargin,
+    computationallyIndistinguishable_mulSampleTrapdoorWord hcount hmargin hη,
+    computationallyIndistinguishable_genTrapWord (fun _ => 1) hcount hmargin hη⟩
+
+/-- Concrete lower-bound and boundary refutation witnesses for trapdoor regularity: zero-noise
+right-block collapse (`15 / 16` and `3 / 4` even under `w * n + 2 * κ ≤ mbar`), parameterized
+column-range deficiency (`1 / 2` and `5 / 8`), and uniform strict-PPT `(n, mbar) = (1, 1)`
+refutations (`1 / 2` binary, `1 / 4` and `5 / 8` centered binomial). -/
+example :
+    ((15 / 16 : ℝ≥0) ≤
+        Game.advantage
+          (((ProbComp.eval (genTrap 1 1 2 0 1)).map Prod.fst).bind (genTrapRightBlockDist 1 1 2 1))
+          ((ProbComp.eval (genTrapIdeal 1 1 2 1)).bind (genTrapRightBlockDist 1 1 2 1))) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun (D : ∀ _ : ℕ, Matrix (Fin 1) (Fin 1 ⊕ (Fin 1 × Fin 2)) (ZMod (2 ^ 2)) → Game) k =>
+          ((ProbComp.eval (genTrap 1 1 2 0 1)).map Prod.fst).bind (D k))
+        (fun D k => (ProbComp.eval (genTrapIdeal 1 1 2 1)).bind (D k))
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 7 / 8) ∧
+    IsPPT encBool (genTrapTagOneWordDist (fun _ => 2)) ∧
+    ((3 / 4 : ℝ≥0) ≤
+        Game.advantage
+          (distinguishingGame (genTrapPublicWordLaw 1 4 2 0 1)
+            (genTrapTagOneWordDist (fun _ => 2) 0))
+          (distinguishingGame (BitString.uniformList (1 * (4 + 1 * 2) * 2))
+            (genTrapTagOneWordDist (fun _ => 2) 0))) ∧
+    (∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ ε : ℕ → ControlTime.ControlProfile → ℝ≥0, ε 0 B ≤ 1 / 2 →
+        ¬ Game.IndistinguishableWithin
+            (fun (D : Cslib.Crypto.Distinguisher) k =>
+              distinguishingGame (genTrapPublicWordLaw 1 (2 * k + 4) 2 0 1) (D k))
+            (fun (D : Cslib.Crypto.Distinguisher) k =>
+              distinguishingGame (BitString.uniformList (1 * ((2 * k + 4) + 1 * 2) * 2)) (D k))
+            WithinDistinguisherControl ε) ∧
+    ¬ ComputationallyIndistinguishable
+        (fun κ => genTrapPublicWordLaw 1 (2 * κ + 4) 2 0 1)
+        (fun κ => BitString.uniformList (1 * ((2 * κ + 4) + 1 * 2) * 2)) ∧
+    ((1 / 2 : ℝ≥0) ≤
+        Game.advantage
+          ((mulTrapdoorLaw 1 1 2 (sampleBinaryTrapdoor 1 1 2)).bind
+            (binaryTrapdoorRangeDist 1 1 2 Nat.one_pos (by decide)))
+          ((PMF.uniformOfFintype _).bind
+            (binaryTrapdoorRangeDist 1 1 2 Nat.one_pos (by decide)))) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun (D : ∀ _ : ℕ, (Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 2)) ×
+              Matrix (Fin 1) (Fin 1 × Fin 2) (ZMod (2 ^ 2))) → Game) k =>
+          (mulTrapdoorLaw 1 1 2 (sampleBinaryTrapdoor 1 1 2)).bind (D k))
+        (fun D k => (PMF.uniformOfFintype _).bind (D k))
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 1 / 4) ∧
+    ((5 / 8 : ℝ≥0) ≤
+        Game.advantage
+          (((ProbComp.eval (genTrap 1 1 3 1 1)).map Prod.fst).bind
+            (genTrapRangeDist 1 1 3 1 Nat.one_pos (by decide) 1))
+          ((ProbComp.eval (genTrapIdeal 1 1 3 1)).bind
+            (genTrapRangeDist 1 1 3 1 Nat.one_pos (by decide) 1))) ∧
+    ¬ Game.IndistinguishableWithin
+        (fun (D : ∀ _ : ℕ, Matrix (Fin 1) (Fin 1 ⊕ (Fin 1 × Fin 3)) (ZMod (2 ^ 3)) → Game) k =>
+          ((ProbComp.eval (genTrap 1 1 3 1 1)).map Prod.fst).bind (D k))
+        (fun D k => (ProbComp.eval (genTrapIdeal 1 1 3 1)).bind (D k))
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 1 / 2) ∧
+    IsPPT encBool binaryTrapdoorFixedRangeDist ∧
+    ((1 / 2 : ℝ≥0) ≤
+        Game.advantage
+          (distinguishingGame (mulTrapdoorWordLaw 1 1 2 (sampleBinaryTrapdoor 1 1 2))
+            (binaryTrapdoorFixedRangeDist 0))
+          (distinguishingGame (BitString.uniformList (1 * (1 + 1 * 2) * 2))
+            (binaryTrapdoorFixedRangeDist 0))) ∧
+    (∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ ε : ℕ → ControlTime.ControlProfile → ℝ≥0, ε 0 B ≤ 1 / 4 →
+        ¬ Game.IndistinguishableWithin
+            (fun (D : Cslib.Crypto.Distinguisher) k =>
+              distinguishingGame (mulTrapdoorWordLaw 1 1 2 (sampleBinaryTrapdoor 1 1 2)) (D k))
+            (fun (D : Cslib.Crypto.Distinguisher) k =>
+              distinguishingGame (BitString.uniformList (1 * (1 + 1 * 2) * 2)) (D k))
+            WithinDistinguisherControl ε) ∧
+    ¬ ComputationallyIndistinguishable
+        (fun _ => mulTrapdoorWordLaw 1 1 2 (sampleBinaryTrapdoor 1 1 2))
+        (fun _ => BitString.uniformList (1 * (1 + 1 * 2) * 2)) ∧
+    IsPPT encBool genTrapFixedRangeDist ∧
+    ((1 / 4 : ℝ≥0) ≤
+        Game.advantage
+          (distinguishingGame (genTrapPublicWordLaw 1 1 2 1 1)
+            (genTrapFixedRangeDist 0))
+          (distinguishingGame (BitString.uniformList (1 * (1 + 1 * 2) * 2))
+            (genTrapFixedRangeDist 0))) ∧
+    ((5 / 8 : ℝ≥0) ≤
+        Game.advantage
+          (distinguishingGame (genTrapPublicWordLaw 1 1 3 1 1)
+            (genTrapFixedRangeDist 0))
+          (distinguishingGame (BitString.uniformList (1 * (1 + 1 * 3) * 3))
+            (genTrapFixedRangeDist 0))) ∧
+    (∃ B : ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ ε : ℕ → ControlTime.ControlProfile → ℝ≥0, ε 0 B ≤ 1 / 8 →
+        ¬ Game.IndistinguishableWithin
+            (fun (D : Cslib.Crypto.Distinguisher) k =>
+              distinguishingGame (genTrapPublicWordLaw 1 1 2 1 1) (D k))
+            (fun (D : Cslib.Crypto.Distinguisher) k =>
+              distinguishingGame (BitString.uniformList (1 * (1 + 1 * 2) * 2)) (D k))
+            WithinDistinguisherControl ε) ∧
+    ¬ ComputationallyIndistinguishable
+        (fun _ => genTrapPublicWordLaw 1 1 2 1 1)
+        (fun _ => BitString.uniformList (1 * (1 + 1 * 2) * 2)) := by
+  have h2 : ComputableInPolyTime (fun _ : ℕ => 2) encUnary encUnary := by realize_ppt
+  obtain ⟨B0, hB0poly, hB0⟩ := exists_controlProfile_not_genTrap_controlWithin_of_zero h2
+  obtain ⟨B1, hB1poly, hB1⟩ := exists_controlProfile_not_binaryTrapdoor_controlWithin_oneCol
+  obtain ⟨B2, hB2poly, hB2⟩ := exists_controlProfile_not_genTrap_controlWithin_oneCol
+  have hsub {a b c : ℝ≥0} (hb : (b : ℝ) ≤ a) (heq : (a : ℝ) - b = c) : c = a - b :=
+    Eq.symm (NNReal.coe_injective (by
+      rw [NNReal.coe_sub (NNReal.coe_le_coe.mp hb)]
+      exact heq))
+  have hlt {a b c : ℝ≥0} (hb : (b : ℝ) ≤ a) (hclt : (c : ℝ) < a - b) : c < a - b :=
+    NNReal.coe_lt_coe.mp (by
+      rw [NNReal.coe_sub (NNReal.coe_le_coe.mp hb)]
+      exact hclt)
+  refine ⟨?_, ?_, isPPT_genTrapTagOneWordDist h2, ?_,
+    ⟨B0, hB0poly, fun ε hε =>
+      hB0 0 (le_refl 1) (Or.inl rfl) (lt_of_le_of_lt hε (hlt (by norm_num) (by norm_num)))⟩,
+    not_computationallyIndistinguishable_genTrapWord_of_zero
+      (Filter.Eventually.of_forall fun _ => ⟨le_rfl, by decide, Or.inl rfl⟩).frequently,
+    ?_, ?_, ?_, ?_,
+    isPPT_binaryTrapdoorFixedRangeDist, ?_,
+    ⟨B1, hB1poly, fun ε hε => hB1 0 (lt_of_le_of_lt hε (hlt (by norm_num) (by norm_num)))⟩,
+    not_computationallyIndistinguishable_binaryTrapdoorWord_oneCol
+      (Filter.Eventually.of_forall fun _ => le_rfl).frequently,
+    isPPT_genTrapFixedRangeDist, ?_, ?_,
+    ⟨B2, hB2poly, fun ε hε => hB2 0 (lt_of_le_of_lt hε (hlt (by norm_num) (by norm_num)))⟩,
+    not_computationallyIndistinguishable_genTrapWord_oneCol
+      (Filter.Eventually.of_forall fun _ => le_rfl).frequently⟩
+  · have h := one_sub_le_advantage_genTrapRightBlockDist (n := 1) (mbar := 1) (w := 2) (η := 0)
+      (Or.inl rfl) 1
+    exact le_trans (le_of_eq (hsub (by norm_num) (by norm_num))) h
+  · exact not_genTrap_indistinguishableWithin_of_zero (n := fun _ => 1) (mbar := fun _ => 1)
+      (w := fun _ => 2) (η := fun _ => 0) (H := fun _ => 1) 0 (Or.inl rfl)
+      (hlt (by norm_num) (by norm_num))
+  · have h := one_sub_le_advantage_genTrapTagOneWordDist (n := fun _ => 1)
+      (mbar := fun κ => 2 * κ + 4) (w := fun _ => 2) (η := fun _ => 0) 0 (le_refl 1)
+      (Or.inl rfl)
+    exact le_trans (le_of_eq (hsub (by norm_num) (by norm_num))) h
+  · have h := one_sub_le_advantage_binaryTrapdoorRangeDist 1 1 2 Nat.one_pos (by decide)
+    exact le_trans (le_of_eq (hsub (by norm_num) (by norm_num))) h
+  · exact not_mulBinaryTrapdoor_indistinguishableWithin_range (n := fun _ => 1)
+      (mbar := fun _ => 1) (w := fun _ => 2) 0 (hlt (by norm_num) (by norm_num))
+  · have h := one_sub_le_advantage_genTrapRangeDist 1 1 3 1 Nat.one_pos (by decide) 1
+    exact le_trans (le_of_eq (hsub (by norm_num) (by norm_num))) h
+  · exact not_genTrap_indistinguishableWithin_range (n := fun _ => 1) (mbar := fun _ => 1)
+      (w := fun _ => 3) (η := fun _ => 1) (H := fun _ => 1) 0 (hlt (by norm_num) (by norm_num))
+  · have h := one_sub_le_advantage_binaryTrapdoorFixedRangeDist (w := fun _ => 2) 0
+    exact le_trans (le_of_eq (hsub (by norm_num) (by norm_num))) h
+  · have h := one_sub_le_advantage_genTrapFixedRangeDist (w := fun _ => 2) 0
+    exact le_trans (le_of_eq (hsub (by norm_num) (by norm_num))) h
+  · have h := one_sub_le_advantage_genTrapFixedRangeDist (w := fun _ => 3) 0
+    exact le_trans (le_of_eq (hsub (by norm_num) (by norm_num))) h

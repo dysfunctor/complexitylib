@@ -931,7 +931,8 @@ theorem eformulaDepth_majority_le :
 /-- **Majority lies in non-uniform monotone `NC¹` (`mNC¹`)** [Valiant1984Majority]. -/
 theorem majority_mem_MonotoneNC_one : Language.ofSlices majority ∈ MonotoneNC 1 := by
   obtain ⟨C, C', hmaj⟩ := exists_monotoneFormula_majority
-  refine ⟨2 * C', fun n => 2 * C * (n + 1) ^ 6, by fun_prop, fun n => ?_⟩
+  refine Boolean.PolylogDepth.mem_iff.2
+    ⟨2 * C', fun n => 2 * C * (n + 1) ^ 6, by fun_prop, fun n => ?_⟩
   obtain ⟨F, hFcomp, -, hFsize, hFdepth⟩ := hmaj n
   refine ⟨F.toCircuit, Language.slice_ofSlices majority n ▸ hFcomp.toCircuit, ?_, ?_⟩
   · have hlog : Nat.log 2 (n + 1) + 1 ≤ 2 * (Nat.log 2 n + 1) := by

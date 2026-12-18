@@ -28,6 +28,7 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -35,7 +36,8 @@ import Mathlib.Tactic.Ring
 # Five-stage batched Schönhage `MultiTapeTM` algorithm for rectangular matrix multiplication
 
 Implements `fastMatMul` realizing `Schonhage.DenseRect` on native multi-tape Turing machines
-(`Turing.MultiTapeTM.ComputableInO`) inside the `fastBox` complexity envelope, proves exact
+(`Turing.MultiTapeTM.ComputableInOWithOutput`) inside the `fastBox` complexity envelope, proves
+exact
 agreement `fastMatMul_eq_rectMatMul`, and proves `fastLen_le_of_regime` bounding the dense-regime
 work by `O((N^2 + |A| + |B| + 1) * fastWidth)`.
 
@@ -52,7 +54,8 @@ Consumed by `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Bi
 * `Turing.MultiTapeTM.fastMatMul_eq_rectMatMul`: exact functional agreement with `rectMatMul`.
 * `Turing.MultiTapeTM.fastLen_le_of_regime`: near-quadratic length bound in the dense regime
   `(4 ^ Nat.clog 4 (max 1 D)) ^ 9 ≤ N`.
-* `Turing.MultiTapeTM.computableInO_fastMatMul`: native `MultiTapeTM` `ComputableInO` certificate
+* `Turing.MultiTapeTM.computableInO_fastMatMul`: native `MultiTapeTM` `ComputableInOWithOutput`
+  certificate
   for `fastMatMul` in the `fastBox` envelope.
 -/
 
@@ -320,28 +323,28 @@ abbrev fastBox (d : ℕ) (inp : RectMatMulInput) : ℕ :=
 
 /-- Linear-box projection for `RectMatMulInput.N`. -/
 theorem inputN_box {Lfn Wfn : RectMatMulInput → ℕ} :
-    ComputableInO RectMatMulInput.N encRectMatMulInput encNat
+    ComputableInOWithOutput RectMatMulInput.N encRectMatMulInput encNat
       (fun inp => linearPolyBox (encRectMatMulInput inp).length (Lfn inp) (Wfn inp) 1)
       (fun inp => linearPolyBox (encRectMatMulInput inp).length (Lfn inp) (Wfn inp) 1) :=
   encRectMatMulInput_N_inO.weaken BigOLe.linearPolyBox_base BigOLe.linearPolyBox_base
 
 /-- Linear-box projection for `RectMatMulInput.D`. -/
 theorem inputD_box {Lfn Wfn : RectMatMulInput → ℕ} :
-    ComputableInO RectMatMulInput.D encRectMatMulInput encNat
+    ComputableInOWithOutput RectMatMulInput.D encRectMatMulInput encNat
       (fun inp => linearPolyBox (encRectMatMulInput inp).length (Lfn inp) (Wfn inp) 1)
       (fun inp => linearPolyBox (encRectMatMulInput inp).length (Lfn inp) (Wfn inp) 1) :=
   encRectMatMulInput_D_inO.weaken BigOLe.linearPolyBox_base BigOLe.linearPolyBox_base
 
 /-- Linear-box projection for `RectMatMulInput.A`. -/
 theorem inputA_box {Lfn Wfn : RectMatMulInput → ℕ} :
-    ComputableInO RectMatMulInput.A encRectMatMulInput (encList encIntBin)
+    ComputableInOWithOutput RectMatMulInput.A encRectMatMulInput (encList encIntBin)
       (fun inp => linearPolyBox (encRectMatMulInput inp).length (Lfn inp) (Wfn inp) 1)
       (fun inp => linearPolyBox (encRectMatMulInput inp).length (Lfn inp) (Wfn inp) 1) :=
   encRectMatMulInput_A_inO.weaken BigOLe.linearPolyBox_base BigOLe.linearPolyBox_base
 
 /-- Linear-box projection for `RectMatMulInput.B`. -/
 theorem inputB_box {Lfn Wfn : RectMatMulInput → ℕ} :
-    ComputableInO RectMatMulInput.B encRectMatMulInput (encList encIntBin)
+    ComputableInOWithOutput RectMatMulInput.B encRectMatMulInput (encList encIntBin)
       (fun inp => linearPolyBox (encRectMatMulInput inp).length (Lfn inp) (Wfn inp) 1)
       (fun inp => linearPolyBox (encRectMatMulInput inp).length (Lfn inp) (Wfn inp) 1) :=
   encRectMatMulInput_B_inO.weaken BigOLe.linearPolyBox_base BigOLe.linearPolyBox_base
@@ -427,7 +430,7 @@ private theorem fastLen_size_le (inp : RectMatMulInput) :
   omega
 
 private theorem fastParams_proj_box :
-    ∃ d, ComputableInO (fun inp : RectMatMulInput => fastParamsOf inp.N inp.D)
+    ∃ d, ComputableInOWithOutput (fun inp : RectMatMulInput => fastParamsOf inp.N inp.D)
       encRectMatMulInput encFastParams (fastBox d) (fastBox d) := by
   obtain ⟨dp, _, hpdeg⟩ := polyTime_fastParamsOf.exists_degree
   exact ⟨max (max 1 dp) 1, computableInO_comp_polyBox (computableInO_prod_box inputN_box inputD_box)
@@ -475,7 +478,7 @@ private theorem fast_N2_le (inp : RectMatMulInput) :
   omega
 
 private theorem computableInO_maskTable_stage (emitIdx : Bool) :
-    ∃ d, ComputableInO (fun inp =>
+    ∃ d, ComputableInOWithOutput (fun inp =>
         let p := fastParamsOf inp.N inp.D
         maskScan emitIdx p.L p.m p.K0sq 0 (List.range p.pow2))
       encRectMatMulInput (encList encNat) (fastBox d) (fastBox d) := by
@@ -535,7 +538,7 @@ private theorem maskTable_mem_len_le (emitIdx : Bool) :
 private theorem computableInO_fastRange_of_poly {f : FastParams → ℕ}
     (hf : ComputableInPolyTime f encFastParams encNat)
     (hle : ∀ inp, f (fastParamsOf inp.N inp.D) ≤ fastLen inp) :
-    ∃ d, ComputableInO (fun inp => List.range (f (fastParamsOf inp.N inp.D)))
+    ∃ d, ComputableInOWithOutput (fun inp => List.range (f (fastParamsOf inp.N inp.D)))
       encRectMatMulInput (encList encNat) (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := fastParams_proj_box
   obtain ⟨df, _, hf_deg⟩ := hf.exists_degree
@@ -560,7 +563,7 @@ private theorem fastRange_mem_len_le (f : FastParams → ℕ)
       (fastLen_size_le inp)⟩
 
 private theorem computableInO_fastIdxQ :
-    ∃ d, ComputableInO fastIdxQ encRectMatMulInput (encList (encProd encNat encNat))
+    ∃ d, ComputableInOWithOutput fastIdxQ encRectMatMulInput (encList (encProd encNat encNat))
       (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := fastParams_proj_box
   obtain ⟨dlook, hlook⟩ := computableInO_maskTable_stage false
@@ -608,14 +611,16 @@ private theorem bandQueryAddr_len_le (rightSide : Bool) (inp : RectMatMulInput) 
         ((Nat.size_mul_le inp.N inp.D).trans (by dsimp only [fastWidth]; omega))
 
 private theorem computableInO_fastFlatBand (rightSide : Bool) :
-    ∃ d, ComputableInO (fastFlatBand rightSide) encRectMatMulInput (encList encIntBin)
+    ∃ d, ComputableInOWithOutput (fastFlatBand rightSide) encRectMatMulInput (encList encIntBin)
       (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := fastParams_proj_box
   obtain ⟨dziq, hziq⟩ := computableInO_fastIdxQ
-  have hsrc : ComputableInO (fun inp : RectMatMulInput => if rightSide then inp.B else inp.A)
+  have hsrc :
+    ComputableInOWithOutput (fun inp : RectMatMulInput => if rightSide then inp.B else inp.A)
       encRectMatMulInput (encList encIntBin) (fastBox 1) (fastBox 1) := by
     cases rightSide <;> [exact inputA_box; exact inputB_box]
-  have hPS := computableInO_prod_box hP ((ComputableInO.listLengthBin encIntBin).comp_linear hsrc)
+  have hPS :=
+    computableInO_prod_box hP ((ComputableInOWithOutput.listLengthBin encIntBin).comp_linear hsrc)
   have hsrc_sz : (fun inp => (encNat (if rightSide then inp.B else inp.A).length).length) ≼
       fastWidth :=
     ⟨1, fun inp => by
@@ -653,7 +658,7 @@ private theorem fastFlatBand_mem_bits_le (rightSide : Bool) (inp : RectMatMulInp
   exact inputSide_getD_bits_le rightSide inp addr
 
 private theorem fastParams_L_bin_box :
-    ∃ d, ComputableInO (fun inp : RectMatMulInput => (fastParamsOf inp.N inp.D).L)
+    ∃ d, ComputableInOWithOutput (fun inp : RectMatMulInput => (fastParamsOf inp.N inp.D).L)
       encRectMatMulInput encNat (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := fastParams_proj_box
   obtain ⟨dLb, _, hLb_deg⟩ :=
@@ -665,7 +670,7 @@ private theorem fastParams_L_O :
   ⟨10, fun inp => by have := clog4_max_le_size inp.D; dsimp only [fastParamsOf, fastWidth]; omega⟩
 
 private theorem computableInO_fastEncBand (rightSide : Bool) :
-    ∃ d, ComputableInO (fastEncBand rightSide) encRectMatMulInput (encList encIntBin)
+    ∃ d, ComputableInOWithOutput (fastEncBand rightSide) encRectMatMulInput (encList encIntBin)
       (fastBox d) (fastBox d) := by
   obtain ⟨dL, hL_bin⟩ := fastParams_L_bin_box
   obtain ⟨df, hf⟩ := computableInO_fastFlatBand rightSide
@@ -706,7 +711,7 @@ private theorem fastEncBand_length_le (rightSide : Bool) :
         Nat.sub_self, pow_zero, one_mul, mul_comm]).trans (BigOLe.of_le fast_pow10_T_le)
 
 private theorem computableInO_fastLeafSide (isB : Bool) :
-    ∃ d, ComputableInO (fun inp =>
+    ∃ d, ComputableInOWithOutput (fun inp =>
         let p := fastParamsOf inp.N inp.D
         ((List.range (p.pow10 * (p.T * p.T))).map fun idx =>
           (if isB then (idx / p.pow10) % p.T else (idx / p.pow10) / p.T) +
@@ -748,7 +753,7 @@ private theorem computableInO_fastLeafSide (isB : Bool) :
     ((BigOLe.of_le fun _ => by simp).trans hpr_len) hqE_mem
 
 private theorem computableInO_fastLeafProd :
-    ∃ d, ComputableInO fastLeafProd encRectMatMulInput (encList encIntBin)
+    ∃ d, ComputableInOWithOutput fastLeafProd encRectMatMulInput (encList encIntBin)
       (fastBox d) (fastBox d) := by
   obtain ⟨dvA, hvA⟩ := computableInO_fastLeafSide false
   obtain ⟨dvB, hvB⟩ := computableInO_fastLeafSide true
@@ -771,7 +776,7 @@ private theorem fastLeafProd_mem_size_le :
   exact (Int.size_natAbs_mul_le a b).trans (by nlinarith)
 
 private theorem computableInO_fastOutMasks :
-    ∃ d, ComputableInO (fun inp : RectMatMulInput =>
+    ∃ d, ComputableInOWithOutput (fun inp : RectMatMulInput =>
         let p := fastParamsOf inp.N inp.D
         ((List.range (p.N * p.N)).map fun idx =>
           (((idx / p.N) / p.N0v) % p.K0v) * p.K0v + (((idx % p.N) / p.N0v) % p.K0v)).map
@@ -804,7 +809,7 @@ private theorem computableInO_fastOutMasks :
       exact (Nat.size_le.mpr hlt).trans (by dsimp only [fastWidth]; omega)⟩
 
 private theorem computableInO_fastOutAddrs :
-    ∃ d, ComputableInO fastOutAddrs encRectMatMulInput (encList encNat)
+    ∃ d, ComputableInOWithOutput fastOutAddrs encRectMatMulInput (encList encNat)
       (fastBox d) (fastBox d) := by
   obtain ⟨dp, hP⟩ := fastParams_proj_box
   obtain ⟨dor, hor⟩ := computableInO_fastRange_of_poly (f := fun p => p.N * p.N)
@@ -867,7 +872,9 @@ private theorem fastLeafProd_length (inp : RectMatMulInput) :
   rfl
 
 private theorem computableInO_fastDecode :
-    ∃ d, ComputableInO (fun inp => decodeBandC (fastParamsOf inp.N inp.D).L (fastLeafProd inp))
+    ∃ d,
+      ComputableInOWithOutput
+      (fun inp => decodeBandC (fastParamsOf inp.N inp.D).L (fastLeafProd inp))
       encRectMatMulInput (encList encIntBin) (fastBox d) (fastBox d) := by
   obtain ⟨dL, hL_bin⟩ := fastParams_L_bin_box
   obtain ⟨dlp, hlp⟩ := computableInO_fastLeafProd
@@ -878,9 +885,10 @@ private theorem computableInO_fastDecode :
     (fun t _ s _ => abs_chiCoeff_le_one t s) hL_bin hlp fastLeafProd_length
     (BigOLe.of_le fast_pow10_T2_le) fastParams_L_O fastLeafProd_mem_size_le
 
-/-- Native `MultiTapeTM` `ComputableInO` certificate for `fastMatMul` in the `fastBox` envelope. -/
+/-- Native `MultiTapeTM` `ComputableInOWithOutput` certificate for `fastMatMul` in the `fastBox`
+envelope. -/
 theorem computableInO_fastMatMul :
-    ∃ d, ComputableInO fastMatMul encRectMatMulInput (encList encIntBin)
+    ∃ d, ComputableInOWithOutput fastMatMul encRectMatMulInput (encList encIntBin)
       (fastBox d) (fastBox d) := by
   obtain ⟨ddec, hdec⟩ := computableInO_fastDecode
   obtain ⟨doa, hoa⟩ := computableInO_fastOutAddrs

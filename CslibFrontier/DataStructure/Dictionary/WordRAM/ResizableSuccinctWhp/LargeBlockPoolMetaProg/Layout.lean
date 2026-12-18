@@ -17,7 +17,6 @@ public import CslibFrontier.DataStructure.Memory.PackedRecord
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.GlueVector
 import CslibFrontier.Foundations.Data.Nat.Div
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith

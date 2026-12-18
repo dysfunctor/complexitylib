@@ -902,12 +902,12 @@ theorem advantage_bhOTP_withWriteOnce_ge_half (F : DecodablePrimeOrderGroupFamil
 /-- Concrete impossibility in `AdaptiveEmulatesWithin`:
 `(bhOTPChannel F d).withWriteOnce .nonErasing` cannot adaptively emulate
 `(fsmtGroupAdaptive F d).withWriteOnce .nonErasing` with any concrete error satisfying
-`ε 1 (Polynomial.C 11) κ < 1 - (M : ℝ≥0)⁻¹` (for `2 ≤ M ≤ F.order (d κ)`). The guard `2 ≤ M`
-excludes `M = 1`, where the error bound `< 0` is unsatisfiable. -/
+`ε 1 (Polynomial.C 11) κ < 1 - (M : ℝ≥0)⁻¹` (for `M ≤ F.order (d κ)`). At `M = 1` the error
+bound `< 0` is unsatisfiable, so the statement has content only for `M ≥ 2`. -/
 theorem not_adaptiveEmulatesWithin_bhOTP_withWriteOnce_of_bound
     (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (g : Polynomial ℕ)
     (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) {M : ℕ+} (κ : ℕ)
-    (_hM : 2 ≤ (M : ℕ)) (hMq : (M : ℕ) ≤ F.order (d κ))
+    (hMq : (M : ℕ) ≤ F.order (d κ))
     (hε : ε 1 (Polynomial.C 11) κ < 1 - ((M : ℕ) : ℝ≥0)⁻¹) :
     ¬ AdaptiveEmulatesWithin .adaptive
         ((bhOTPChannel F d).withWriteOnce .nonErasing)
@@ -936,7 +936,7 @@ theorem not_adaptiveEmulatesWithin_bhOTP_withWriteOnce (F : DecodablePrimeOrderG
     rw [← NNReal.coe_inj]
     push_cast
     norm_num
-  exact not_adaptiveEmulatesWithin_bhOTP_withWriteOnce_of_bound F d g ε (M := 2) κ le_rfl
+  exact not_adaptiveEmulatesWithin_bhOTP_withWriteOnce_of_bound F d g ε (M := 2) κ
     (Nat.Prime.two_le (F.prime_order (d κ))) hε'
 
 /-- Original result in this library's model: asymptotic impossibility showing

@@ -33,8 +33,8 @@ The operational runner built on this vocabulary lives in
 `CslibFrontier.Crypto.Protocols.UC.PushExecution`. A three-node, sufficient-fuel, output-law
 pull-to-push bridge from `Cslib.Crypto.Protocols.UC.exec` lives in
 `CslibFrontier.Crypto.Protocols.UC.PushProperties`; relating arbitrary push systems, converse
-simulation, timing, and general computational polynomial-time UC execution remain open under
-`#6043`.
+simulation, timing, and general computational polynomial-time UC execution remain open (`#8377`,
+`#11047`).
 
 ## Main definitions
 

@@ -9,8 +9,11 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.P
-public import CslibFrontier.Computability.Probabilistic.Oracle
-public import CslibFrontier.Languages.Probabilistic.QueriesWith
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Program
+public import CslibFrontier.Languages.Probabilistic.QueriesWith.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
 
 /-!
 # Polynomial time relative to an oracle language
@@ -23,17 +26,21 @@ whose later requests may depend on earlier replies. Run against `A`, it returns
 
 `f` is computable in polynomial time relative to `A`
 (`Cslib.Complexity.ComputableInPolyTimeWithOracle`) when one deterministic program computes `f`
-against `A` and the program is strict oracle PPT (`Cslib.Probability.IsOraclePPTOn`) with one
-channel: one finite-control machine, under one polynomial clock in the encoded input length,
-reproduces the program's complete interaction with every stateful oracle. This is the oracle
-Turing machine of [Arora and Barak, Section 3.4][AroraBarak09] on the common machine
-(`Turing.MultiTapeMachine` with oracle channels): each request symbol is written onto the query
-buffer at the cost of one instruction, submitting a request costs one instruction, and the reply
-bit is the first cell of the answer tape, read by the answer head with no further instruction.
-The oracle's own computation is not charged. The certificate quantifies over every handler, not
-only language oracles, so the program, not the oracle, determines which requests are made; the
-machine's clock also bounds their number and length
-(`Cslib.Probability.IsOraclePPTOn.query_bounds`).
+against `A` and is realized in deterministic polynomial time (`Cslib.Complexity.IsOraclePolyTimeOn`)
+with one channel: one finite-control deterministic oracle machine
+(`Turing.MultiTapeMachine ... Id`), under one polynomial clock in the encoded input length,
+reproduces the program's complete tree of requests and outputs. This is the oracle Turing machine of
+[Arora and Barak, Section 3.4][AroraBarak09] on the common machine (`Turing.MultiTapeMachine` with
+oracle channels): each request symbol is written onto the query buffer at the cost of one
+instruction, submitting a request costs one instruction, and the reply bit is the first cell of the
+answer tape, read by the answer head with no further instruction. The oracle's own computation is
+not charged. Because the machine reproduces the `OracleComp` tree itself, the clock directly bounds
+the number of requests, the length of every request, and the length of the encoded output
+(`Cslib.Complexity.IsOraclePolyTimeOn.query_bounds`,
+`Cslib.Complexity.IsOraclePolyTimeOn.length_le`). The bridge to probabilistic oracle
+certificates (`Cslib.Probability.IsOraclePPTOn`) is proved in
+`CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic`, keeping this core module
+free of `PMF` and probabilistic machines.
 
 The classes relativize `P` and `NP` by this one substitution: `PWithOracle A enc` and
 `NPWithOracle A enc` are `Cslib.Complexity.P` and `Cslib.Complexity.NP` with
@@ -48,14 +55,16 @@ polynomial-time oracle program whose function against every admissible oracle la
 given specification.
 
 For a deterministic program and an answer function, `OracleComp.queriesWith`
-(`CslibFrontier/Languages/Probabilistic/QueriesWith.lean`) lists the requests made. Only their
-answers
-matter (`OracleComp.interpret_id_congr`), which is the locality on which oracle constructions rest.
+(`CslibFrontier/Languages/Probabilistic/QueriesWith/Basic.lean`) lists the requests made. Only their
+answers matter (`OracleComp.interpret_id_congr`), which is the locality on which oracle
+constructions rest.
 
 ## Main definitions
 
 * `Cslib.Complexity.WordQueryComp`: deterministic programs making word requests.
 * `Cslib.Complexity.languageOracle`: the replies of an oracle language.
+* `Cslib.Complexity.IsOraclePolyTimeOn`: realization of a deterministic oracle program by a
+  deterministic oracle machine under a strict polynomial clock.
 * `Cslib.Complexity.ComputableInPolyTimeWithOracle`: polynomial time relative to an oracle.
 * `Cslib.Complexity.PolyTimeOracleProgram`: one polynomial-time oracle program satisfying a
   specification across every admissible oracle language.
@@ -64,7 +73,10 @@ matter (`OracleComp.interpret_id_congr`), which is the locality on which oracle 
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInPolyTime.computableInPolyTimeWithOracle`: polynomial time
+* `Cslib.Complexity.IsOraclePolyTimeOn.query_bounds`,
+  `Cslib.Complexity.IsOraclePolyTimeOn.length_le`: polynomial bounds on requests and outputs.
+* `Turing.MultiTapeTM.ComputableInPolyTime.isOraclePolyTimeOn`,
+  `Turing.MultiTapeTM.ComputableInPolyTime.computableInPolyTimeWithOracle`: polynomial time
   is polynomial time relative to every oracle.
 * `Cslib.Complexity.PolyTimeOracleProgram.of_polyTime`,
   `Cslib.Complexity.PolyTimeOracleProgram.exists_computableInPolyTimeWithOracle`,
@@ -82,7 +94,7 @@ namespace Cslib
 
 namespace Complexity
 
-open Probability Turing.MultiTapeTM
+open Turing.MultiTapeTM
 
 variable {Operation α β : Type}
 
@@ -98,6 +110,7 @@ noncomputable def languageOracle (A : Set (List Bool)) (q : Operation × List Bo
   [decide (q.2 ∈ A)]
 
 open Classical in
+@[scoped grind =]
 theorem languageOracle_apply (A : Set (List Bool)) (q : Operation × List Bool) :
     languageOracle A q = [decide (q.2 ∈ A)] := rfl
 
@@ -112,15 +125,113 @@ theorem interpret_languageOracle_congr {A B : Set (List Bool)} (program : WordQu
   OracleComp.interpret_id_congr _ _ program fun q hq =>
     congrArg (· :: []) (decide_eq_decide.mpr (h q hq))
 
+/-- One finite deterministic oracle machine (`Turing.MultiTapeMachine ... Id`) and polynomial clock
+realize the deterministic word-query program `program` as an `OracleComp` tree. The oracle's own
+computation is external; request construction and reply access are ordinary machine work. -/
+@[fun_prop]
+def IsOraclePolyTimeOn {Operation α β : Type} [DecidableEq Operation]
+    (input : α ↪ List Bool) (output : β ↪ List Bool)
+    (program : α → WordQueryComp Operation β) : Prop :=
+  Finite Operation ∧ ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
+    (machine : Turing.MultiTapeMachine k Bool Control Operation Id) (c d : ℕ),
+    ∀ a, output <$> program a =
+      machine.run pure (fun op word => OracleComp.query (op, word))
+        (c * ((input a).length + 1) ^ d) (input a)
+
+namespace IsOraclePolyTimeOn
+
+variable [DecidableEq Operation] {input : α ↪ List Bool} {output : β ↪ List Bool}
+
+/-- A fixed finite-control deterministic oracle machine and polynomial clock supply a certificate
+directly. -/
+theorem of_machine [Finite Operation] {k : ℕ} {Control : Type} [Finite Control]
+    (machine : Turing.MultiTapeMachine k Bool Control Operation Id) (c d : ℕ) :
+    IsOraclePolyTimeOn input encBits
+      (fun a => machine.run pure (fun op word => OracleComp.query (op, word))
+        (c * ((input a).length + 1) ^ d) (input a)) := by
+  refine ⟨inferInstance, k, Control, inferInstance, machine, c, d, fun a => ?_⟩
+  simp only [coe_encBits, id_map]
+
+/-- Finiteness of the operation names is part of the certificate. -/
+theorem finite_operations {program : α → WordQueryComp Operation β}
+    (h : IsOraclePolyTimeOn input output program) : Finite Operation := h.1
+
+/-- A program returning its declared encoding has the same deterministic oracle-polynomial-time
+certificates. -/
+theorem iff_encoded {program : α → WordQueryComp Operation β} :
+    IsOraclePolyTimeOn input output program ↔
+      IsOraclePolyTimeOn input encBits (fun a => output <$> program a) := by
+  simp only [IsOraclePolyTimeOn, coe_encBits, id_map]
+
+/-- Every encoded output has polynomial length, under every stateless answer function. -/
+theorem length_le {program : α → WordQueryComp Operation β}
+    (h : IsOraclePolyTimeOn input output program) :
+    ∃ c d : ℕ, ∀ a (answer : Operation × List Bool → List Bool),
+      (output (OracleComp.interpret (m := Id) answer (program a))).length ≤
+        c * ((input a).length + 1) ^ d := by
+  obtain ⟨_, k, Control, _, machine, c, d, hrun⟩ := h
+  refine ⟨c, d, fun a answer => ?_⟩
+  have h1 : output (OracleComp.interpret (m := Id) answer (program a)) =
+      OracleComp.interpret (m := Id) answer
+        (machine.run pure (fun op word => OracleComp.query (op, word))
+          (c * ((input a).length + 1) ^ d) (input a)) := by
+    rw [← hrun a, OracleComp.interpret_map]
+    rfl
+  rw [h1]
+  have hb := Turing.MultiTapeMachine.length_output_interpret_runConfigFrom_le machine id answer
+    (c * ((input a).length + 1) ^ d) (machine.initialConfig (input a))
+  rw [Turing.MultiTapeMachine.run, Turing.MultiTapeMachine.runFrom, OracleComp.interpret_map]
+  simp only [Turing.MultiTapeMachine.initialConfig, Turing.Cfg.init, List.length_nil,
+    Nat.zero_add] at hb
+  exact hb
+
+/-- The clock polynomially bounds both the number and length of all oracle requests, under every
+answer function. -/
+theorem query_bounds {program : α → WordQueryComp Operation β}
+    (h : IsOraclePolyTimeOn input output program) :
+    ∃ c d : ℕ, ∀ a (answer : Operation × List Bool → List Bool),
+      (OracleComp.queriesWith answer (program a)).length ≤ c * ((input a).length + 1) ^ d ∧
+      ∀ q ∈ OracleComp.queriesWith answer (program a),
+        q.2.length ≤ c * ((input a).length + 1) ^ d := by
+  obtain ⟨_, k, Control, _, machine, c, d, hrun⟩ := h
+  refine ⟨c, d, fun a answer => ?_⟩
+  have hq : OracleComp.queriesWith answer (program a) =
+      OracleComp.queriesWith answer (machine.runConfigFrom pure
+        (fun op word => OracleComp.query (op, word))
+        (c * ((input a).length + 1) ^ d) (machine.initialConfig (input a))) := by
+    rw [← OracleComp.queriesWith_map answer output (program a), hrun a]
+    simp only [Turing.MultiTapeMachine.run, Turing.MultiTapeMachine.runFrom,
+      OracleComp.queriesWith_map]
+  rw [hq]
+  refine ⟨Turing.MultiTapeMachine.length_queriesWith_runConfigFrom_le machine id answer _ _,
+    fun q hmem => ?_⟩
+  simpa using Turing.MultiTapeMachine.length_le_of_mem_queriesWith_runConfigFrom machine id answer
+    _ _ 0 (by simp [Turing.MultiTapeMachine.initialConfig]) q hmem
+
+end IsOraclePolyTimeOn
+
+/-- A deterministic polynomial-time computation makes no oracle requests, so it is
+oracle-polynomial-time on any finite channel set. -/
+@[fun_prop]
+theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.isOraclePolyTimeOn
+    [DecidableEq Operation] [Finite Operation]
+    {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
+    (h : ComputableInPolyTime f input output) :
+    IsOraclePolyTimeOn (Operation := Operation) input output (fun a => pure (f a)) := by
+  obtain ⟨c, d, k, State, hfinite, machine, hmachine⟩ := Internal.NormalForm.polyTime h
+  refine ⟨inferInstance, k, State, hfinite,
+    Turing.MultiTapeMachine.ofDeterministic machine, c, d, fun a => ?_⟩
+  rw [map_pure, Turing.MultiTapeMachine.run_ofDeterministic, (hmachine a).runFrom_initCfg.2]
+
 /-- `f` is computable in polynomial time relative to the oracle language `A`: a deterministic
-word-query program computes `f` against `A`, and one finite machine under one polynomial clock
-realizes the program against every stateful oracle, charging request construction and reply
-access. This is the oracle Turing machine of [Arora and Barak, Section 3.4][AroraBarak09]. -/
+word-query program computes `f` against `A`, and one finite deterministic oracle machine under one
+polynomial clock realizes the program, charging request construction and reply access. This is the
+oracle Turing machine of [Arora and Barak, Section 3.4][AroraBarak09]. -/
 @[fun_prop]
 def ComputableInPolyTimeWithOracle (A : Set (List Bool)) (f : α → β) (input : α ↪ List Bool)
     (output : β ↪ List Bool) : Prop :=
   ∃ program : α → WordQueryComp Unit β,
-    IsOraclePPTOn input output (fun a => OracleComp.interpret ProbOracleComp.query (program a)) ∧
+    IsOraclePolyTimeOn input output program ∧
       ∀ a, OracleComp.interpret (m := Id) (languageOracle A) (program a) = f a
 
 /-- A polynomial-time computation makes no request, so it is polynomial time relative to every
@@ -129,8 +240,8 @@ oracle. -/
 theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.computableInPolyTimeWithOracle
     {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
     (h : ComputableInPolyTime f input output) (A : Set (List Bool)) :
-    ComputableInPolyTimeWithOracle A f input output := by
-  exact ⟨fun a => pure (f a), h.isOraclePPTOn, fun _ => rfl⟩
+    ComputableInPolyTimeWithOracle A f input output :=
+  ⟨fun a => pure (f a), h.isOraclePolyTimeOn, fun _ => rfl⟩
 
 /-- One deterministic polynomial-time oracle program whose function against every oracle language
 satisfying `Admissible` satisfies `Spec`. The program is fixed before the oracle language, so
@@ -138,7 +249,7 @@ answers on words unconstrained by `Admissible` may be arbitrary. -/
 def PolyTimeOracleProgram (input : α ↪ List Bool) (output : β ↪ List Bool)
     (Admissible : Set (List Bool) → Prop) (Spec : (α → β) → Prop) : Prop :=
   ∃ program : α → WordQueryComp Unit β,
-    IsOraclePPTOn input output (fun a => OracleComp.interpret ProbOracleComp.query (program a)) ∧
+    IsOraclePolyTimeOn input output program ∧
       ∀ A : Set (List Bool), Admissible A →
         Spec (fun a => OracleComp.interpret (m := Id) (languageOracle A) (program a))
 
@@ -157,7 +268,7 @@ theorem PolyTimeOracleProgram.of_polyTime {g : α → β} {input : α ↪ List B
     {output : β ↪ List Bool} {Admissible : Set (List Bool) → Prop} {Spec : (α → β) → Prop}
     (hg : ComputableInPolyTime g input output) (hSpec : ∀ A, Admissible A → Spec g) :
     PolyTimeOracleProgram input output Admissible Spec :=
-  ⟨fun a => pure (g a), hg.isOraclePPTOn, hSpec⟩
+  ⟨fun a => pure (g a), hg.isOraclePolyTimeOn, hSpec⟩
 
 /-- Evaluating a `PolyTimeOracleProgram` against any admissible oracle language `A` yields a
 function computable in polynomial time relative to `A` satisfying `Spec`. -/

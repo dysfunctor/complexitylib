@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Tabulating a polynomial-time callback in quasi-linear time
 
-`ComputableInBigO.tabulate`: for an emitter `emit : P × ℕ → List Bool` computable in polynomial
+`ComputableInO.tabulate`: for an emitter `emit : P × ℕ → List Bool` computable in polynomial
 time, the word `emit (p, lo) ++ emit (p, lo + 1) ++ ⋯ ++ emit (p, lo + k - 1) ++ finish` is
 computable within time `(k + 1) · Y ^ D` and workspace `Y ^ D`, where `Y = |p| + log (lo + k) + 1`
 and `D` depends only on `emit`. The count `k` is given in unary; each block is written to the output
@@ -29,7 +29,7 @@ once and never copied, so the cost is quasi-linear in the number of blocks when 
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInBigO.tabulate`.
+* `Turing.MultiTapeTM.ComputableInO.tabulate`.
 -/
 
 public section
@@ -71,12 +71,12 @@ private theorem pow_le (p : P) {m n Y d D : ℕ} (h : m ≤ n)
     _ = 3 ^ d * Y ^ d := Nat.mul_pow _ _ _
     _ ≤ 3 ^ d * Y ^ D := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hY1 hd)
 
-/-- The time arithmetic of `ComputableInBigO.tabulate`. -/
+/-- The time arithmetic of `ComputableInO.tabulate`. -/
 private theorem key (a M k Y Z t : ℕ) (hYZ : Y ≤ Z) (ht : t ≤ k * (M * Z)) :
     a + t + 2 * Y + 1 ≤ (a + M + 10) * ((k + 1) * Z + 1) := by
   nlinarith [Nat.zero_le (a * ((k + 1) * Z)), Nat.zero_le (M * Z)]
 
-/-- The space arithmetic of `ComputableInBigO.tabulate`. -/
+/-- The space arithmetic of `ComputableInO.tabulate`. -/
 private theorem space_le (M Y Z : ℕ) (hYZ : Y ≤ Z) : M * Z + 2 * Y + 1 ≤ (M + 3) * (Z + 1) := by
   nlinarith
 
@@ -90,9 +90,9 @@ computable within time `(k + 1) · Y ^ D` and workspace `Y ^ D`, with
 unary; each block is written once to the output and never copied, so the workspace grows only
 polylogarithmically in `lo + k` (as `(|p| + log (lo + k) + 1) ^ D`), not linearly with `k` or with
 the output length. -/
-theorem ComputableInBigO.tabulate {emit : P × ℕ → List Bool}
+theorem ComputableInO.tabulate {emit : P × ℕ → List Bool}
     (hemit : ComputableInPolyTime emit (encProd encP encNat) encBits) (finish : List Bool) :
-    ∃ D, ComputableInBigO
+    ∃ D, ComputableInO
       (fun q : (P × ℕ) × ℕ =>
         (List.range q.2).flatMap (fun r => emit (q.1.1, q.1.2 + r)) ++ finish)
       (encProd (encProd encP encNat) encUnary) encBits
@@ -143,7 +143,7 @@ theorem ComputableInBigO.tabulate {emit : P × ℕ → List Bool}
       (List.range x.2).flatMap (fun r => emit (x.1.1, x.1.2 + r)) ++ finish := by
     simp [iterate_succ_snd, List.flatMap_def]
   simp only [he] at h
-  refine ⟨D, ComputableInBigO.of_bounds h ⟨k * (cF + M + 10), fun x => ?_⟩
+  refine ⟨D, ComputableInO.of_bounds h ⟨k * (cF + M + 10), fun x => ?_⟩
     ⟨k * (M + 3), fun x => ?_⟩⟩
   · rw [Nat.mul_assoc]
     refine Nat.mul_le_mul_left _ (key _ _ _ _ _ _ (hYD x) ?_)

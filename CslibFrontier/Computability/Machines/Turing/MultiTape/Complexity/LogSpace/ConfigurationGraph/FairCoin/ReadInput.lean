@@ -134,14 +134,14 @@ theorem reachesOut_coinCountProgram (machine : MultiTapePTM k Bool State)
 /-- The concrete reader's query-index routine has a native linear-space certificate in its
 binary label-and-register encoding, rather than the length of the original input word. -/
 theorem coinCountProgram_query_inSpace (machine : MultiTapePTM k Bool State) (D : ℕ) :
-    ComputableInSpace (coinCountProgram machine D).query Simulation.encConfig encNat
+    ComputableInSpaceWithOutput (coinCountProgram machine D).query Simulation.encConfig encNat
       (fun s => (Simulation.encConfig s).length) :=
   (Simulation.query_inSpace (P := coinCountProgram machine D))
 
 /-- The concrete reader's register-update routine has a native linear-space certificate in the
 binary register state together with the one optional input bit returned by the native query. -/
 theorem coinCountProgram_exec_inSpace (machine : MultiTapePTM k Bool State) (D : ℕ) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun p : Config × Option Bool => (coinCountProgram machine D).exec p.1 p.2)
       Simulation.encConfigRead Simulation.encConfig
       (fun p => (Simulation.encConfigRead p).length) :=

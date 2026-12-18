@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifInput
+public import CslibFrontier.Foundations.Data.BitString.TapeField
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorPayloadRead
 
 /-!
@@ -22,7 +22,7 @@ used by the native job frame. Packing fixed words introduces no new choices.
 
 namespace Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
 
-open Finset
+open Finset BitString.TapeField
 
 /-- The physical layout of a collection of record words. -/
 structure FieldTape (A : Type) (n : ℕ) where
@@ -64,28 +64,30 @@ def pack (words : (a : A) → BitString (layout.width a)) : BitString layout.ext
 
 /-- The native physical read of a numbered slice gives its literal packed word. -/
 theorem read_numberedSlice (words : (a : A) → BitString (layout.width a)) (i : Fin n) :
-    (layout.numberedSlice i).read (layout.pack words) = words (layout.order.symm i) := by
+    BitString.sliceBits (layout.pack words) (layout.numberedSlice i).start (layout.lengths i) =
+      words (layout.order.symm i) := by
   have h : (sliceFields layout.lengths) (layout.pack words) =
       fun i => words (layout.order.symm i) := (sliceFields layout.lengths).apply_symm_apply _
   funext j
+  rw [BitString.sliceBits_apply_of_lt _ j
+    ((Nat.add_lt_add_left j.isLt _).trans_le (layout.numberedSlice i).endpoint)]
   exact (sliceFields_apply layout.lengths _ i j).symm.trans
     (congrFun (congrFun h i) j)
 
 /-- Every actual record recovers precisely the word used to fill the tape. -/
 theorem read_slice (words : (a : A) → BitString (layout.width a)) (a : A) :
-    (layout.slice a).read (layout.pack words) = words a := by
+    BitString.sliceBits (layout.pack words) (layout.slice a).start (layout.width a) = words a := by
   obtain ⟨i, rfl⟩ := layout.order.symm.surjective a
-  funext j
-  refine Eq.trans ?_ (congrFun (layout.read_numberedSlice words i) j)
-  apply congrArg (layout.pack words)
-  exact Fin.ext (by simp [slice_start, numberedSlice])
+  simpa only [slice_start, Equiv.apply_symm_apply, numberedSlice, lengths] using
+    layout.read_numberedSlice words i
 
 /-- Packing does not add a private choice beyond the original family of words. -/
 theorem pack_injective : Function.Injective layout.pack := by
   intro left right equal
   funext a
   exact (layout.read_slice left a).symm.trans
-    ((congrArg (layout.slice a).read equal).trans (layout.read_slice right a))
+    ((congrArg (fun x => BitString.sliceBits x (layout.slice a).start (layout.width a)) equal).trans
+      (layout.read_slice right a))
 
 /-- Every literal of the tape's extent is the packing of a family of field words. -/
 theorem pack_surjective :

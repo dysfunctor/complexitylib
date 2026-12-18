@@ -10,16 +10,20 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphPoint
 public import CslibFrontier.Foundations.RingTheory.DominantComponent
 import CslibFrontier.Foundations.RingTheory.AffinePointHeight
-import CslibFrontier.Foundations.RingTheory.FiniteGeometricPoints
 import CslibFrontier.Foundations.RingTheory.MvPolynomial.ProjectiveChartBasis
 import Mathlib.RingTheory.AlgebraicIndependent.TranscendenceBasis
 
 /-!
 # Deformation of the compactified parse-table graph
 
-Each graph chart contains a full set of independent affine coordinates. When cuts
-through a chosen point isolate finitely many geometric points, their linear deformation
-therefore gives a curve through that point with transcendental time.
+Each graph chart contains a full set of independent affine coordinates. If the cuts through
+a chosen point give a finite quotient, their linear deformation gives a curve through
+that point with transcendental time.
+
+## Main results
+
+* `algebraicIndependent_graphChartCoord` gives the independent chart coordinates.
+* `hasDominantCurve_of_finite_graph_cuts` extracts the time-dominant component.
 -/
 
 public section
@@ -90,19 +94,5 @@ theorem hasDominantCurve_of_finite_graph_cuts
   simpa only [ENat.card_eq_coe_fintype_card] using
     Ideal.card_le_height_of_algebraicIndependent (algebraicIndependent_graphChartCoord k m s n j)
       (RingHom.ker P.toRingHom)
-
-/-- Through a rational graph point on a finite cut intersection there is a component
-of the deformed graph which dominates the time line and has transcendence degree one. -/
-theorem exists_curve_of_graph_cuts {K : Type*} [Field K] [Algebra k K] [IsAlgClosed K]
-    (j : Option (Param m s n)) (ξ : (graphChartEval k m s n j).range →ₐ[k] k)
-    (D : Param m s n → (graphChartEval k m s n j).range) (v : Param m s n → k)
-    (hD : ∀ i, ξ (D i) = 0)
-    (hfin : {g : (graphChartEval k m s n j).range →ₐ[k] K | ∀ i, g (D i) = 0}.Finite) :
-    let R := ↥(graphChartEval k m s n j).range
-    let f (i : Param m s n) : Polynomial R := Polynomial.C (D i) +
-      Polynomial.X * Polynomial.C (graphChartCoord k m s n j i - algebraMap k R (v i))
-    Polynomial.HasDominantCurve k f (RingHom.ker ξ.toRingHom) := by
-  exact hasDominantCurve_of_finite_graph_cuts j ξ D v hD
-    (Ideal.finite_quotient_of_finite_geometric_fiber D hfin)
 
 end Cslib.Circuits.Arithmetic.ParseTable

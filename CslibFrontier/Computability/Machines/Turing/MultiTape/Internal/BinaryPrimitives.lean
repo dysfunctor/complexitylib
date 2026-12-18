@@ -20,21 +20,22 @@ transducer certificates `computableInTimeAndSpace_succ`, `computableInTimeAndSpa
 
 ## Main results
 
-* `ComputableInO.natSucc`, `ComputableInO.natPred`: binary counters within the quadratic clock
+* `ComputableInOWithOutput.natSucc`, `ComputableInOWithOutput.natPred`: binary counters within the
+  quadratic clock
   and linear charged workspace used by their clients.
-* `ComputableInO.natIsZero`: linear zero testing.
+* `ComputableInOWithOutput.natIsZero`: linear zero testing.
 -/
 
 public section
 namespace Turing.MultiTapeTM
 
-namespace ComputableInO
+namespace ComputableInOWithOutput
 
 /-- Binary successor within the quadratic clock and linear charged workspace used by its
 clients, weakened from the linear-time, zero-work-space transducer certificate
 `computableInTimeAndSpace_succ`. -/
 theorem natSucc :
-    ComputableInO (· + 1) encNat encNat (fun n => ((encNat n).length + 1) ^ 2)
+    ComputableInOWithOutput (· + 1) encNat encNat (fun n => ((encNat n).length + 1) ^ 2)
       (fun n => (encNat n).length + 1) :=
   (of_linear .natSucc).mono_le (fun n => by simp only [encNat_apply]; nlinarith) fun _ => by omega
 
@@ -42,16 +43,16 @@ theorem natSucc :
 clients, weakened from the linear-time, zero-work-space transducer certificate
 `computableInTimeAndSpace_pred`. -/
 theorem natPred :
-    ComputableInO (· - 1) encNat encNat (fun n => ((encNat n).length + 1) ^ 2)
+    ComputableInOWithOutput (· - 1) encNat encNat (fun n => ((encNat n).length + 1) ^ 2)
       (fun n => (encNat n).length + 1) :=
   (of_linear .natPred).mono_le (fun n => by simp only [encNat_apply]; nlinarith) fun _ => by omega
 
 /-- Zero testing is linear in both resources, weakened from the transducer certificate
 `computableInTimeAndSpace_isZero`; the output charge remains explicit. -/
 theorem natIsZero :
-    ComputableInO (fun n => decide (n = 0)) encNat encBool
+    ComputableInOWithOutput (fun n => decide (n = 0)) encNat encBool
       (fun n => (encNat n).length) (fun n => (encNat n).length) :=
   of_linear .natIsZero
 
-end ComputableInO
+end ComputableInOWithOutput
 end Turing.MultiTapeTM

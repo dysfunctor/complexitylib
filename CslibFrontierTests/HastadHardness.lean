@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.Approximation.Hastad.Hardness
+import CslibFrontier.Computability.PCP.Approximation.Hastad.PerfectSatHardness
+import CslibFrontier.Computability.PCP.Approximation.Johnson
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -26,7 +28,10 @@ resulting gap problems:
   `GapMaxExactThreeSAT (31 / 32) (29 / 32)` (meeting the exact `1 / 2` and `7 / 8` boundaries);
 * concrete instantiations of `GapExactThreeLin_npHard`, `GapLin_npHard_of_lt`,
   `GapMaxExactThreeSAT_npHard`, `P_eq_NP_of_maxExactThreeLin_approx`, and
-  `P_eq_NP_of_maxExactThreeSAT_approx`.
+  `P_eq_NP_of_maxExactThreeSAT_approx`;
+* concrete boundary and sharpness checks for Håstad Theorem 6.5 (model boundary between
+  `GapExactThreeSAT` and `GapMaxExactThreeSAT` via `contradiction`, and sharpness of `7 / 8 < ρ`
+  via Johnson's algorithm `exists_polyTime_maxExactThreeSAT_approx`).
 -/
 
 set_option linter.privateModule false
@@ -246,5 +251,36 @@ example {A : CNF ℕ → List ℕ}
         φ.length - φ.countUnsat (fun v => decide (v ∈ A φ))) :
     P encCNF = NP encCNF :=
   P_eq_NP_of_maxExactThreeSAT_approx (ρ := 15 / 16) (by norm_num) hA happrox encCNF
+
+/-! ### Håstad Theorem 6.5 (perfect-completeness MAX-E3SAT) boundary checks -/
+
+/-- Model-boundary separation between `GapExactThreeSAT` (repeated literals allowed) and
+`GapMaxExactThreeSAT` (three distinct variables per clause): `GapExactThreeSAT.contradiction` lies
+in `(GapExactThreeSAT (7 / 8 + 1 / 16)).no` (value `1 / 2`) but outside
+`(GapMaxExactThreeSAT 1 (7 / 8 + 1 / 16)).no`. -/
+example :
+    GapExactThreeSAT.contradiction ∈ (GapExactThreeSAT (7 / 8 + 1 / 16)).no ∧
+      GapExactThreeSAT.contradiction ∉ (GapMaxExactThreeSAT 1 (7 / 8 + 1 / 16)).no := by
+  refine ⟨(mem_no_GapExactThreeSAT (by norm_num)).2 ⟨by decide, ?_⟩, fun h => ?_⟩
+  · rw [GapExactThreeSAT.unsatVal_contradiction]
+    norm_num
+  · have hdist := ((mem_no_GapMaxExactThreeSAT (by norm_num)).1 h).1
+    have h0 : [(0, true), (0, true), (0, true)] ∈ GapExactThreeSAT.contradiction := by
+      simp [GapExactThreeSAT.contradiction]
+    exact absurd (hdist _ h0) (by decide)
+
+/-- Sharpness of `7 / 8 < ρ` and non-vacuity of the algorithm class in
+`P_eq_NP_of_satisfiable_maxExactThreeSAT_approx`: Johnson's polynomial-time algorithm achieves the
+exact `ρ = 7 / 8` clause bound on every satisfiable `CNF.IsExactThreeDistinct` formula. -/
+example :
+    ∃ A : CNF ℕ → List ℕ, ComputableInPolyTime A encCNF (encList encNat) ∧
+      ∀ φ : CNF ℕ, φ.IsExactThreeDistinct → φ.Satisfiable →
+        (7 / 8 : ℝ) * φ.length ≤
+          φ.length - φ.countUnsat (fun v => decide (v ∈ A φ)) := by
+  obtain ⟨A, hA, happrox⟩ := exists_polyTime_maxExactThreeSAT_approx
+  refine ⟨A, hA, fun φ hdist _ => ?_⟩
+  have h8 : (8 : ℝ) * φ.countUnsat (fun v => decide (v ∈ A φ)) ≤ φ.length := by
+    exact_mod_cast (happrox φ hdist).1
+  linarith
 
 end CslibFrontierTests.HastadHardness

@@ -96,10 +96,10 @@ local notation "rows" => (M * cutsPer + V * gap)
 /-- The fixed linear scan produces exactly one complete record for every child arc. -/
 theorem exec {K : Type} [CommSemiring K] (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     {w wb table dst : ℕ} (mem : ℕ → ℕ)
     (supplies : ∀ (i : Fin M) (c : Fin 8), mem (wb + (i.val * 8 + c.val)) =
-      term.width (step.motifAt i) (NativeAdmission.supplyOrder c))
+      term.width (step.motifAt i) (supplyOrder c))
     (countsAt : ∀ c : Fin 8, mem (table + step.layout.toNat * 8 + c.val) = cols c)
     (oldEnd : wb + M * 8 ≤ dst) (tableEnd : table + step.layout.toNat * 8 + 8 ≤ dst)
     (space : Fits w (dst + rows * 6)) (perFit : Fits w cutsPer)
@@ -139,7 +139,7 @@ theorem exec {K : Type} [CommSemiring K] (N : A.Network K)
           params _ (by decide) (by decide), params _ (by decide) (by decide),
           params _ (by decide) (by decide)⟩
       have supply (t : Fin M) (c : Fin 8) : b.mem (wb + (t.val * 8 + c.val)) =
-          term.width (step.motifAt t) (NativeAdmission.supplyOrder c) := by
+          term.width (step.motifAt t) (supplyOrder c) := by
         apply (congrFun data _).trans ((frame _ (.inl ?_)).trans (supplies t c))
         have := t.isLt; have := c.isLt; omega
       have publicCount (c : Fin 8) : b.mem (table + step.layout.toNat * 8 + c.val) = cols c := by

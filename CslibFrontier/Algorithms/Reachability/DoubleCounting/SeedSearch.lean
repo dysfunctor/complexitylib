@@ -47,7 +47,7 @@ client verifies these bounds for the native binary encoding. The source list spe
 traversal.
 The actual replay callback in the [checked client][client] is proof-level enumeration.
 Native loop/state bounds, binary choice lowering, callbacks and first-halting composition
-remain in #6747. Validate this client with
+are completed in `Cslib.Complexity.NL_eq_UL`. Validate this client with
 `scripts/build.sh CslibFrontierTests.IsolationSeedSearch --wfail --iofail`.
 
 [client]: https://github.com/cslib-community/cslib-frontier/blob/e2e7346ce2b373cb8557c04ff0d4e24b21ded9c4/CslibFrontierTests/IsolationSeedSearch.lean

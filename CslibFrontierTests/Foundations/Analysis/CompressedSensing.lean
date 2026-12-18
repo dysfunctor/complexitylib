@@ -15,7 +15,6 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import CslibFrontier.Foundations.Analysis.CompressedSensing.SharpRIPAndIterativeRecovery
 import CslibFrontier.Init
-import Mathlib.Tactic.Positivity
 import CslibFrontier.Foundations.Analysis.CompressedSensing.WelchAndDeVoreCoherence
 import Mathlib.Data.Nat.Prime.Basic
 

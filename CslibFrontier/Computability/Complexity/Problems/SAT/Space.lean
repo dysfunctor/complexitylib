@@ -135,7 +135,7 @@ theorem computableInPolySpace_numVars :
 such that `SharpSAT` is computable in space `S`. -/
 theorem exists_computableInSpace_numVars :
     ∃ S, PolyBounded (fun φ => (encCNF φ).length) S ∧
-      ComputableInSpace SharpSAT encCNF encNat S :=
+      ComputableInSpaceWithOutput SharpSAT encCNF encNat S :=
   computableInPolySpace_numVars.exists_inSpace
 
 end SharpSAT

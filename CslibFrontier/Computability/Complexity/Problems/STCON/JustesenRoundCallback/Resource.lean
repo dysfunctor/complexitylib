@@ -39,7 +39,7 @@ public section
 
 namespace Cslib.Complexity.STCON
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open _root_.Turing.DoubleCounting _root_.Turing.NondeterministicQueryMachine
 
 /-- Use the existing edge and membership state encodings with a single dispatch tag. -/
@@ -53,10 +53,10 @@ theorem justesenRoundCallback_parts_inSpace {k : ℕ} {State : Type} [Fintype St
     let M := justesenRoundCallback ntm c
     let E := encJustesenRoundCallbackState
     let encStep := encProd E encReadChoice
-    ComputableInSpace M.query E encNat (fun s => (E s).length) ∧
-      ComputableInSpace M.next encStep E (fun p => (encStep p).length) ∧
-      ComputableInSpace M.halted E encBool (fun s => (E s).length) ∧
-      ComputableInSpace justesenRoundCallbackReply E (encSilentOption encBool)
+    ComputableInSpaceWithOutput M.query E encNat (fun s => (E s).length) ∧
+      ComputableInSpaceWithOutput M.next encStep E (fun p => (encStep p).length) ∧
+      ComputableInSpaceWithOutput M.halted E encBool (fun s => (E s).length) ∧
+      ComputableInSpaceWithOutput justesenRoundCallbackReply E (encSilentOption encBool)
         (fun s => (E s).length) := by
   intro M E encStep
   obtain ⟨heq, hen, heh, her⟩ := justesenWeightedSubdivisionChoice_parts_inSpace ntm
@@ -71,12 +71,12 @@ attribute [local fun_prop] justesenRoundMembershipStart_budget in
 scalar round state. The request is read from the existing round state encoding. -/
 theorem justesenRoundCallbackStart_inSpace :
     let E := encProd encJustesenSubdivisionContext SourceRound.encState
-    ComputableInSpace (fun p : JustesenSubdivisionContext × SourceRound.State =>
+    ComputableInSpaceWithOutput (fun p : JustesenSubdivisionContext × SourceRound.State =>
       justesenRoundCallbackStart p.1 p.2.context (SourceRound.request p.2))
       E encJustesenRoundCallbackState (fun p => (E p).length) := by
   intro E
   have := justesenSubdivisionEdgeStart_inSpace
-  refine (by space [encJustesenRoundCallbackState] : ComputableInSpace
+  refine (by space [encJustesenRoundCallbackState] : ComputableInSpaceWithOutput
     (fun p : JustesenSubdivisionContext × SourceRound.State =>
       p.2.predecessor.elim (Sum.inr (justesenRoundMembershipStart p.1 p.2.context p.2.cursor))
         fun q =>

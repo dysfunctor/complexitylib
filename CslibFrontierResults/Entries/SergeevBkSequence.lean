@@ -66,4 +66,4 @@ register_result "sergeev-explicit-bk-sequence-polytime" where
     arithmetic operations for the discrete logarithm, whereas \
     computableInPolyTime_dlogFiveModTwoPow and computableInPolyTime_sergeevBkSequence certify \
     polynomial bit time on a multi-tape Turing machine (a separate explicit O(r^2) \
-    arithmetic-operation count is left open in #7625)."
+    arithmetic-operation count is left open in the Sergeev program, #7622)."

@@ -40,9 +40,12 @@ H4 specialization; compression and norm proof patterns are adapted from Samuel S
 -/
 
 public section
-open Matrix.FourthRootHierarchyParams Matrix.HierarchyParams.H4RankEnvironment
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompression
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+  Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams Cslib.RowCompression
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 open Classical in
@@ -95,9 +98,11 @@ lemma request_genuineMean_eq {q : ℕ} (HP : FourthRootHierarchyParams 16 1 16 3
   simp only [genuineMean, rowSliceMean, CorrectionRowTask.Channel.retains, channels,
     hs, ht, semanticSide_grid, hr.2.1, hr.2.2]
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Matrix Matrix.HierarchyParams Cslib.RowCompression Cslib.Probability
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.LogSpaceDerandomization.HierarchyParams
+  Cslib.RowCompression Cslib.Probability
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 open Classical in
@@ -122,9 +127,10 @@ lemma genuineNormalizedRecipe_eq_request {q : ℕ}
   congr 1
   ext z
   simp
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Matrix Cslib.RowCompression Cslib.Probability
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression Cslib.Probability
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -393,9 +399,10 @@ theorem actual_normalized_fourth_moment_capacity
       simp only [actualNormalizedCapacity, hy, ↓reduceIte, stateRootError, truth, Yt, Ya, le_refl]
     · simp only [ite_eq_right hy, abs_zero, abs_nonneg]
   exact hrestrict.trans hout
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Cslib Cslib.RowCompression Matrix
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Cslib Cslib.RowCompression Matrix Cslib.LogSpaceDerandomization
 open Classical in
 /-- K is fixed with the hierarchy, before the environment, width and horizon.
 The prefactor is part of the actual compression schedule. -/
@@ -417,9 +424,10 @@ open Classical in
     (raw : Environment P J → ZMod P → ZMod P → Fin 2 → ℝ)
     (σ : Environment P J) (x y : ZMod P) : ℝ :=
   actualNormalizedCapacity HP ζ η t Lt D suffix k m (compatibleCapacity HP.K m) Δ raw σ x y
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Matrix Cslib.RowCompression Cslib.Probability
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression Cslib.Probability
 open scoped BigOperators
 open Classical in
 /-- Actual normalized-output fourth moment for arbitrary fixed hierarchy K.
@@ -461,4 +469,4 @@ theorem actual_normalized_fourth_moment_compatible
     m hm => hbound P J s t hst Ls Lt D hD sourceSuffix suffix H k hk hLt G hG hmass N u ε hNu hε
     m hm (compatibleCapacity HP.K m) (fun i _ => (compatibleCapacity_bounds HP.K m i).1)
     (fun i _ => (compatibleCapacity_bounds HP.K m i).2)⟩
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

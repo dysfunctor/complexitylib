@@ -23,20 +23,22 @@ knowing the identifiers.
 
 ## Main definitions
 
-* `Matrix.HierarchyParams.H4RankEnvironment.wordMove`: the environment
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.wordMove`: the environment
   moved by a word with wraps.
 
 ## Main results
 
-* `Matrix.HierarchyParams.H4RankEnvironment.conditionalWalk_graph`: the walk as an average over
-  words of sums over wraps.
+* `Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.conditionalWalk_graph`: the walk
+  as an average over words of sums over wraps.
 -/
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
-open Finset Cslib Cslib.Probability RotationMap Matrix Matrix.HierarchyParams
+open Finset Cslib Cslib.Probability RotationMap Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
 open scoped BigOperators
 
 variable {P J : ℕ} {V : Type*}
@@ -85,4 +87,4 @@ theorem conditionalWalk_graph (s t : Fin J) (hst : s ≠ t) (Ls Lt : ℕ) [NeZer
   · have hm : σ ∉ ({σ | X s Ls a σ x ∧ Y t Lt b σ z} : Finset (Environment P J)) := by simpa using h
     rw [conditionalWalk, dite_eq_right hm, ite_eq_right h]
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

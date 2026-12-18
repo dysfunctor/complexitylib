@@ -30,6 +30,8 @@ reserved private chunks, with a bit budget linear in the circuit dimensions.
 
 public section
 
+open Turing.SignedReplay.PrivateBatch (privateWeight)
+
 namespace Cslib.WordRAM.RegisterTrace.Compiler.PublicCount
 
 open Circuits Circuits.Boolean BinaryChoice Jobs PublicWiring OutputBuses PublicControl
@@ -77,7 +79,8 @@ theorem sum_observed_chunks (d : Desc) (emit : EventOutput.Family) (addr : Addre
     (∑ xs : Fin t → Slot w, ∑ y : BitString (t * rowWidth r (busWidth r w s.pc t)),
       ((observed emit addr sel cmp family alu w p t s advice xs y).bind
         (JobPath.accepted n.sqrt)).elim 0 fun js =>
-          ((blocks (n / 8) (processorCount w n t) (List.ofFn (writer w n t js))).map count).prod) =
+          (((List.replicate (processorCount w n t) (n / 8)).splitLengths
+            (List.ofFn (writer w n t js))).map count).prod) =
     ((OracleComp.interpret (spec := unifSpec) answers
       (nativeJobs w p t (.running (s.attach (Probe.adviceMemory advice))))).map
         (fun out => (out.bind (JobPath.accepted n.sqrt)).elim 0 (privateWeight n d))).sum := by
@@ -108,8 +111,7 @@ open scoped Nat in
 /-- Number of packed public checker and reserved private chunk words. -/
 def packedProcessorCount {inputs outputs : ℕ} (c : Circuit signature inputs outputs)
     (w width t : ℕ) : ℕ :=
-  ((inputs + c.size + outputs + (orderedConsumers c).length) ⌈/⌉ (width / 24)) +
-    processorCount w width t
+  checkerWordCount c width + processorCount w width t
 
 /-- The allocated checker and private processor bits are linear in the actual circuit
 dimensions, the expanded public clock charge and one processor width. -/
@@ -117,9 +119,7 @@ theorem packedProcessorCount_volume {inputs outputs : ℕ}
     (c : Circuit signature inputs outputs) (w width t : ℕ) (hw : 24 ≤ width) :
     packedProcessorCount c w width t * width ≤
       141 * (inputs + c.size + outputs) + 30 * (w + 1) * t + 49 * width := by
-  have hl := length_orderedConsumers_le c
-  have hcheck := packed_allocation_le (inputs + c.size + outputs + (orderedConsumers c).length)
-    width hw
+  have hcheck := checkerWordCount_volume c width hw
   let cap := width / 8
   let charge := 2 * (w + 1) * t
   have hmul : processorCount w width t * cap ≤ charge + cap :=

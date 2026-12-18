@@ -8,36 +8,39 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace.RegisterReduce
-public import CslibFrontier.DataStructure.WordRAM.AddressSpace.StateTransition
-import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
+public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Sim
 import CslibFrontier.Tactic.Fits
+import Mathlib.Tactic.FinCases
 
 /-!
 # Deterministic 2-register reduction for three-address-space data structures
 
 This module lifts the generic `r`-to-`2` memory-parking compiler from
 `CslibFrontier.Computability.WordRAM.AddressSpace.RegisterReduce` to three-address-space code
-bundles (`DSCode`) and deterministic certificates (`StateTransitionImpl`), uniformly over
-`resizeMode : ResizeMode`. The `r` virtual registers are parked in cells `[0, r)` of the persistent
-`.state` bank and cleared to `0` at the end of every initialization and operation call, so every
-subsequent call starts with zeroed virtual registers and `.input`/`.output` banks (including their
-cell widths and encoders/decoders) remain completely unchanged.
+bundles (`DSCode`), shared simulation certificates (`DSSim`), and deterministic certificates
+(`StateTransitionImpl`), uniformly over `resizeMode : ResizeMode`. The `r` virtual registers are
+parked in cells `[0, r)` of the persistent `.state` bank and cleared to `0` at the end of every
+initialization and operation call, so every subsequent call starts with zeroed virtual registers and
+`.input`/`.output` banks (including their cell widths and encoders/decoders) remain completely
+unchanged.
 
-For `.full` resizable `.state` banks, `reduceDSCodeGrow` and `reduceStateTransitionGrow` prepend
-`growZeroPrefix` to `initCode`, allocating the `r` zeroed prefix cells on entry and restoring the
-source `initFrontier` (whether `0` or positive) at additive initialization cost `growZeroCost r`.
-All constructions apply uniformly for every `r : ℕ`, including `r = 0`, whenever `B` simulates
-`exactAdditive`, every operation of `B` has arity at most `2`, and `w ≤ stateWidth`.
+For `.full` resizable `.state` banks, `reduceDSCodeGrow`, `reduceGrowDSSim`, and
+`reduceStateTransitionGrow` prepend `growZeroPrefix` to `initCode`, allocating the `r` zeroed prefix
+cells on entry and restoring the source `initFrontier` (whether `0` or positive) at additive
+initialization cost `growZeroCost r`. All constructions apply uniformly for every `r : ℕ`, including
+`r = 0`, whenever `B` simulates `exactAdditive`, every operation of `B` has arity at most `2`, and
+`w ≤ stateWidth`.
 
 ## Main definitions
 
 * `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.HasZeroPrefix`: invariant asserting that
   a `.state` bank begins with `r` allocated zeroed cells.
-* `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.prependStore`: prepends `r` zeroed cells
-  onto the `.state` bank of a three-address-space store.
 * `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.reduceDSCode`,
   `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.reduceDSCodeGrow`: `r`-to-`2` structured
   code reductions, parameterized by `resizeMode` and with entry prefix growth for `.full`.
+* `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.reduceDSSim`,
+  `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.reduceGrowDSSim`: computable strict
+  (`q = 0`) `DSSim` certificates backing both deterministic and randomized `r`-to-`2` reductions.
 * `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.reduceStateTransition`,
   `Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce.reduceStateTransitionGrow`: computable
   `r`-to-`2` deterministic `StateTransitionImpl` reductions adding `r` to resting and peak `.state`
@@ -71,7 +74,7 @@ universe u v z
 
 /-- Prepend `r` zeroed parked-register cells onto the `.state` bank of `st`, leaving `.input` and
 `.output` unchanged. -/
-@[expose] def prependStore (r : ℕ) (st : AddressSpaceStore ThreeAddressSpacePort) :
+private def prependStore (r : ℕ) (st : AddressSpaceStore ThreeAddressSpacePort) :
     AddressSpaceStore ThreeAddressSpacePort :=
   Function.update st .state (prependBank (fun _ : Fin r => 0) (st .state))
 
@@ -93,14 +96,14 @@ theorem HasZeroPrefix.bounded {r : ℕ} {b : WordRAM.AddressSpace}
   h.prependBank_dropBank ▸ hb.prependBank (fun _ => fits_zero _)
 
 /-- Prepending `r` zeros to a zero-filled bank increases its frontier by `r`. -/
-theorem prependBank_zeroAddressSpace (r width frontier : ℕ) :
+private theorem prependBank_zeroAddressSpace (r width frontier : ℕ) :
     prependBank (fun _ : Fin r => 0) (zeroAddressSpace width frontier) =
       zeroAddressSpace width (frontier + r) :=
   WordRAM.AddressSpace.ext rfl rfl
     (funext fun _ => by simp [prependBank, prependMem, zeroAddressSpace])
 
 /-- `prependStore` acts solely on the `.state` argument of `callStore`. -/
-theorem prependStore_callStore (r : ℕ) (state input : WordRAM.AddressSpace)
+private theorem prependStore_callStore (r : ℕ) (state input : WordRAM.AddressSpace)
     (outWidth outLen : ℕ) :
     prependStore r (callStore state input outWidth outLen) =
       callStore (prependBank (fun _ : Fin r => 0) state) input outWidth outLen := by
@@ -108,12 +111,12 @@ theorem prependStore_callStore (r : ℕ) (state input : WordRAM.AddressSpace)
   cases p <;> simp [prependStore, callStore, threeAddressSpaceStore, packDSStore]
 
 /-- Embedding a zero-register initial state matches `Data.init` on `prependStore`. -/
-theorem emb_init_eq (r : ℕ) (st : AddressSpaceStore ThreeAddressSpacePort) :
+private theorem emb_init_eq (r : ℕ) (st : AddressSpaceStore ThreeAddressSpacePort) :
     emb .state (Data.init (r := r) st) = Data.init (prependStore r st) :=
   Data.ext (funext fun j => by fin_cases j <;> rfl) rfl
 
 /-- Shifting a `threeAddressSpacePeak` at `.state` adds `r` only to its `.state` component. -/
-theorem shiftPeak_threeAddressSpacePeak (r statePeak inLen outLen : ℕ) :
+private theorem shiftPeak_threeAddressSpacePeak (r statePeak inLen outLen : ℕ) :
     shiftPeak r .state (threeAddressSpacePeak statePeak inLen outLen) =
       threeAddressSpacePeak (statePeak + r) inLen outLen := by
   funext p
@@ -176,99 +179,159 @@ theorem reduceDSCodeGrow_not_readsWidth {B : Basis} {r : ℕ}
     · exact hr (.inl hc)
   · exact hr (.inr ho)
 
-/-! ## Deterministic `StateTransitionImpl` reduction -/
+/-! ## `DSSim` certificates and deterministic `StateTransitionImpl` reduction -/
 
-private theorem compileWithClear_call_execPeak {resizeMode : ResizeMode} {B : Basis}
-    {r w L n outWidth outLen : ℕ} (φ : exactAdditive.Simulates B)
+private theorem shiftPeak_callStore_le (r : ℕ) {st inp : WordRAM.AddressSpace}
+    {outW outL pk₁ : ℕ} (hfr : st.frontier ≤ pk₁) :
+    shiftPeak r .state (fun t => (callStore st inp outW outL t).frontier) ≤
+      threeAddressSpacePeak (pk₁ + r) inp.frontier outL := by
+  rw [← shiftPeak_threeAddressSpacePeak]
+  refine shiftPeak_mono fun p => ?_
+  cases p <;> simp [callStore, threeAddressSpaceStore, packDSStore, zeroAddressSpace,
+    threeAddressSpacePeak, hfr]
+
+private theorem reduce_exit_post {r : ℕ}
+    {fin₁ fin₂ : AddressSpaceStore ThreeAddressSpacePort}
+    (h : fin₂ = Function.update fin₁ .state (prependBank (fun _ : Fin r => 0) (fin₁ .state))) :
+    HasZeroPrefix r (fin₂ .state) ∧ dropBank r (fin₂ .state) = fin₁ .state ∧
+      fin₂ .output = fin₁ .output := by
+  subst h
+  exact ⟨by simpa using hasZeroPrefix_prependBank_zero r (fin₁ .state), by simp, by simp⟩
+
+private theorem reduce_call_sim {resizeMode : ResizeMode} {B : Basis}
+    {r w outW outL pk₁ : ℕ} (φ : exactAdditive.Simulates B)
     (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     {c : Code (ThreeAddressSpaceSig (.readWrite resizeMode)) B r}
-    {st inp : WordRAM.AddressSpace} {y : Data ThreeAddressSpacePort r}
-    (hfit : Fits w (L + r)) (hwid : w ≤ st.width)
-    (hc : CodeExecPeak w c (.init (callStore st inp outWidth outLen))
-      (fun z peak => z = y ∧ ∀ p, peak p ≤ threeAddressSpacePeak L inp.frontier outLen p) n) :
-    CodeExecPeak w (compileWithClear .state rfl φ c)
-      (.init (callStore (prependBank (fun _ : Fin r => 0) st) inp outWidth outLen))
-      (fun z peak => z = embCleared .state y ∧
-        ∀ p, peak p ≤ threeAddressSpacePeak (L + r) inp.frontier outLen p)
-      (dilation * n + clearCost r) := by
-  have h := compileWithClear_execPeak .state rfl φ hArity hfit
-    (fun _ => fits_zero w) hwid hc (fun _ _ hp => hp.2 .state)
-  rw [emb_init_eq, prependStore_callStore] at h
-  refine h.mono (fun _ _ ⟨_, pk, ⟨hy, hpk⟩, hz, hpk'⟩ => ⟨hy ▸ hz, fun p => ?_⟩) le_rfl
-  rw [hpk', ← shiftPeak_threeAddressSpacePeak]
-  exact shiftPeak_mono hpk p
+    {st₁ st₂ inp : WordRAM.AddressSpace}
+    (hwid : w ≤ st₁.width) (hfr : st₁.frontier ≤ pk₁) (hfit : Fits w (pk₁ + r))
+    (hst₂ : prependBank (fun _ : Fin r => 0) st₁ = st₂) :
+    ∃ W : WrappedSim w w c.program (compileWithClear .state rfl φ c).program
+      (.init (callStore st₁ inp outW outL)) (.init (callStore st₂ inp outW outL)),
+      W.sim.c ≤ dilation ∧ W.cPre + W.sim.cHalt ≤ clearCost r + 1 ∧ W.sim.q ≤ 0 ∧
+      W.sim.peakOk (threeAddressSpacePeak pk₁ inp.frontier outL) ∧
+      (W.pkPre ⊔ W.sim.peakMap (threeAddressSpacePeak pk₁ inp.frontier outL)) ≤
+        threeAddressSpacePeak (pk₁ + r) inp.frontier outL ∧
+      ∀ fin₁ fin₂, W.sim.ExitRel fin₁ fin₂ →
+        HasZeroPrefix r (fin₂ .state) ∧ dropBank r (fin₂ .state) = fin₁ .state ∧
+        fin₂ .output = fin₁ .output := by
+  have hinit : (⟨0, emb .state (Data.init (r := r) (callStore st₁ inp outW outL))⟩ :
+      State ThreeAddressSpacePort 2) = .init (callStore st₂ inp outW outL) := by
+    rw [emb_init_eq, prependStore_callStore, hst₂]
+    rfl
+  rw [← hinit]
+  refine ⟨compileWithClearWrappedSim w .state rfl φ hArity c ⟨fun _ => fits_zero w, hwid⟩,
+    le_rfl, (Nat.zero_add _).le, le_rfl, hfit,
+    sup_le (fun p => (embWith_frontier ..).le.trans (shiftPeak_callStore_le r hfr p))
+      (shiftPeak_threeAddressSpacePeak ..).le,
+    fun _ _ => reduce_exit_post⟩
+
+private theorem reduceGrow_init_sim {B : Basis}
+    {r w stateWidth outW initFr initPk initOutL : ℕ} {initIn : WordRAM.AddressSpace}
+    (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
+    {P : DSCode .full B r} (hwid : w ≤ stateWidth)
+    (hfr : initFr ≤ initPk) (hfit : Fits w (initPk + r)) :
+    ∃ W : WrappedSim w w P.initProg (reduceDSCodeGrow φ P).initProg
+      (.init (callStore (zeroAddressSpace stateWidth initFr) initIn outW initOutL))
+      (.init (callStore (zeroAddressSpace stateWidth initFr) initIn outW initOutL)),
+      W.sim.c ≤ dilation ∧ W.cPre + W.sim.cHalt ≤ growZeroCost r + clearCost r + 1 ∧
+      W.sim.q ≤ 0 ∧
+      W.sim.peakOk (threeAddressSpacePeak initPk initIn.frontier initOutL) ∧
+      (W.pkPre ⊔ W.sim.peakMap (threeAddressSpacePeak initPk initIn.frontier initOutL)) ≤
+        threeAddressSpacePeak (initPk + r) initIn.frontier initOutL ∧
+      ∀ fin₁ fin₂, W.sim.ExitRel fin₁ fin₂ →
+        HasZeroPrefix r (fin₂ .state) ∧ dropBank r (fin₂ .state) = fin₁ .state ∧
+        fin₂ .output = fin₁ .output := by
+  let st := callStore (zeroAddressSpace stateWidth initFr) initIn outW initOutL
+  exact ⟨prependGrowWrappedSim w ThreeAddressSpacePort.state rfl φ hArity P.initCode st
+      (fun _ _ => rfl) (fun _ => show Fits w (initFr + r) by fits) hwid,
+    le_rfl, (Nat.add_assoc ..).ge, le_rfl, hfit,
+    sup_le (shiftPeak_callStore_le (st := zeroAddressSpace stateWidth initFr) r hfr)
+      (shiftPeak_threeAddressSpacePeak ..).le,
+    fun _ _ => reduce_exit_post⟩
+
+/-- Computable strict (`qInit = 0`, `qOp = 0`) `DSSim` certificate reducing `P` from `r` CPU
+registers to `2` via `reduceDSCode`, uniformly over `resizeMode`. Parks virtual registers in
+`[0, r)` of `.state` (`stateInv := HasZeroPrefix r`, `decodeState := dropBank r`,
+`spaceMap := (· + r)`), shifts `initFrontier` and `initPeak` by `+ r`, uses dilation `dilation`
+and additive overhead `clearCost r` on both initialization and operations, and leaves `.input` and
+`.output` unchanged. -/
+@[expose] def reduceDSSim {resizeMode : ResizeMode} {B : Basis} {r w stateWidth : ℕ}
+    (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
+    (hwid : w ≤ stateWidth) (P : DSCode resizeMode B r)
+    (outWidth initFrontier initPeak initOutLen : ℕ) (initInput : WordRAM.AddressSpace) :
+    DSSim w w stateWidth stateWidth outWidth outWidth P (reduceDSCode φ P)
+      initFrontier initPeak initOutLen initInput where
+  spaceMap := (· + r)
+  spaceMap_mono _ _ h := Nat.add_le_add_right h r
+  initFr₂ := initFrontier + r
+  initPk₂ := initPeak + r
+  initIn₂ := initInput
+  initIn₂_bounded := id
+  mapOpIn inp _ := inp
+  mapOpIn_bounded := id
+  outLenMap := id
+  decodeOut _ := id
+  stateInv := HasZeroPrefix r
+  decodeState := dropBank r
+  state_bounded hzp hb hw := ⟨hzp.bounded hb, hw⟩
+  state_frontier_le hzp := (Nat.sub_add_cancel hzp.1).ge
+  cInit := dilation
+  ovInit := clearCost r
+  qInit := 0
+  qInit_lt_one := zero_lt_one
+  cOp := dilation
+  ovOp := clearCost r
+  qOp := 0
+  qOp_lt_one := zero_lt_one
+  opCallOk _ _ _ _ := True
+  init_sim _ hfr hfit _ := by
+    exact reduce_call_sim φ hArity hwid hfr hfit (prependBank_zeroAddressSpace r _ _)
+  op_sim hzp _ hw hfr _ _ hfit _ := by
+    exact reduce_call_sim φ hArity (hw.symm ▸ hwid) hfr hfit hzp.prependBank_dropBank
+
+/-- Variant of `reduceDSSim` for `.full` resizable `.state` banks that allocates the `r` zeroed
+prefix cells on entry via `growZeroPrefix`, restoring `initFr₂ := initFrontier` at additive
+initialization overhead `ovInit := growZeroCost r + clearCost r` while reusing `reduceDSSim`'s
+operation simulation. -/
+@[expose] def reduceGrowDSSim {B : Basis} {r w stateWidth : ℕ}
+    (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
+    (hwid : w ≤ stateWidth) (P : DSCode .full B r)
+    (outWidth initFrontier initPeak initOutLen : ℕ) (initInput : WordRAM.AddressSpace) :
+    DSSim w w stateWidth stateWidth outWidth outWidth P (reduceDSCodeGrow φ P)
+      initFrontier initPeak initOutLen initInput :=
+  { reduceDSSim φ hArity hwid P outWidth initFrontier initPeak initOutLen initInput with
+    initFr₂ := initFrontier
+    ovInit := growZeroCost r + clearCost r
+    init_sim := fun _ hfr hfit _ => by exact reduceGrow_init_sim φ hArity hwid hfr hfit }
 
 /-- Reduce a deterministic `StateTransitionImpl` from `r` CPU registers to `2`, uniformly over
-`resizeMode`. Shifts `spaceBound`, `peakSpaceBound`, `initFrontier`, and `initPeak` by `+ r`,
-scales `initPotential` and `potential` by `dilation`, sets `initTime := dilation * C.initTime +
-clearCost r` and `charge s o := dilation * C.charge s o + clearCost r`, and preserves all `.input`
-and `.output` fields (and their cell widths) verbatim. -/
+`resizeMode`, via `reduceDSSim` and `DSSim.liftDet`. Shifts `spaceBound`, `peakSpaceBound`,
+`initFrontier`, and `initPeak` by `+ r`, scales `initPotential` and `potential` by `dilation`, sets
+`initTime := dilation * C.initTime + clearCost r` and
+`charge s o := dilation * C.charge s o + clearCost r`, and preserves all `.input` and `.output`
+fields (and their cell widths) definitionally. -/
 @[expose] def reduceStateTransition {resizeMode : ResizeMode} {B : Basis} {r w stateWidth : ℕ}
     {P : DSCode resizeMode B r} {D : StateTransitionSpec.{u, v, z}} {s₀ : D.State}
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     (hwid : w ≤ stateWidth) (C : StateTransitionImpl P D w stateWidth s₀) :
-    StateTransitionImpl (reduceDSCode φ P) D w stateWidth s₀ where
-  spaceBound s := C.spaceBound s + r
-  peakSpaceBound s o := C.peakSpaceBound s o + r
-  initFrontier := C.initFrontier + r
-  initPeak := C.initPeak + r
-  initTime := dilation * C.initTime + clearCost r
-  initPotential := dilation * C.initPotential
-  charge s o := dilation * C.charge s o + clearCost r
-  rep s st' := HasZeroPrefix r st' ∧ C.rep s (dropBank r st')
-  potential st' := dilation * C.potential (dropBank r st')
-  outWidth := C.outWidth
-  initInput := C.initInput
-  initOutLen := C.initOutLen
-  encodeOp := C.encodeOp
-  outLen := C.outLen
-  decodeOp := C.decodeOp
-  initInput_bounded := C.initInput_bounded
-  encodeOp_bounded := C.encodeOp_bounded
-  bounded := fun ⟨hzp, hrep⟩ => ⟨hzp.bounded (C.bounded hrep).1, (C.bounded hrep).2⟩
-  frontier_le := fun ⟨_, hrep⟩ => Nat.sub_le_iff_le_add.mp (C.frontier_le hrep)
-  init_exec hfit := by
-    obtain ⟨y, he, hrep, hpot⟩ := C.init_exec (by fits)
-    have he' := compileWithClear_call_execPeak φ hArity hfit hwid he
-    rw [prependBank_zeroAddressSpace] at he'
-    refine ⟨embCleared .state y, he', ⟨?_, ?_⟩, ?_⟩
-    · simpa [embCleared, emb, AddressSpace.Data.init] using
-        hasZeroPrefix_prependBank_zero r (y.addressSpaces .state)
-    · simpa [embCleared, emb, AddressSpace.Data.init] using hrep
-    · simpa [embCleared, emb, AddressSpace.Data.init] using Nat.mul_le_mul_left dilation hpot
-  step_exec o hr hv hfit := by
-    obtain ⟨hzp, hrep⟩ := hr
-    obtain ⟨y, s', a, n, he, hstep, hdec, hrep', hpot⟩ := C.step_exec o hrep hv (by fits)
-    have he' := compileWithClear_call_execPeak φ hArity hfit ((C.bounded hrep).2.symm ▸ hwid) he
-    rw [hzp.prependBank_dropBank] at he'
-    refine ⟨embCleared .state y, s', a, dilation * n + clearCost r, he', hstep, ?_, ⟨?_, ?_⟩, ?_⟩
-    · simpa [embCleared, emb, embWith_ne, AddressSpace.Data.init] using hdec
-    · simpa [embCleared, emb, AddressSpace.Data.init] using
-        hasZeroPrefix_prependBank_zero r (y.addressSpaces .state)
-    · simpa [embCleared, emb, AddressSpace.Data.init] using hrep'
-    · simp only [embCleared, emb, embWith_park, dropBank_prependBank, AddressSpace.Data.init]
-      have hm := Nat.mul_le_mul_left dilation hpot
-      rw [Nat.mul_add, Nat.mul_add] at hm
-      omega
+    StateTransitionImpl (reduceDSCode φ P) D w stateWidth s₀ :=
+  (reduceDSSim φ hArity hwid P C.outWidth C.initFrontier C.initPeak C.initOutLen
+    C.initInput).liftDet C
+    (fun h => h.of_le (Nat.le_add_right _ _))
+    (fun _ _ _ _ _ h => ⟨h.of_le (Nat.le_add_right _ _), trivial⟩)
 
 /-- Variant of `reduceStateTransition` for `.full` resizable `.state` banks that allocates the `r`
 zeroed prefix cells on entry via `growZeroPrefix`, restoring `initFrontier := C.initFrontier` at
-initialization time `growZeroCost r + (dilation * C.initTime + clearCost r)`. -/
+initialization time `dilation * C.initTime + (growZeroCost r + clearCost r)`. -/
 @[expose] def reduceStateTransitionGrow {B : Basis} {r w stateWidth : ℕ}
     {P : DSCode .full B r} {D : StateTransitionSpec.{u, v, z}} {s₀ : D.State}
     (φ : exactAdditive.Simulates B) (hArity : ∀ f : B.Op, B.Arity f ≤ 2)
     (hwid : w ≤ stateWidth) (C : StateTransitionImpl P D w stateWidth s₀) :
     StateTransitionImpl (reduceDSCodeGrow φ P) D w stateWidth s₀ :=
-  let R := reduceStateTransition φ hArity hwid C
-  { R with
-    initFrontier := C.initFrontier
-    initTime := growZeroCost r + (dilation * C.initTime + clearCost r)
-    init_exec hfit := by
-      obtain ⟨y, he, hrep, hpot⟩ := R.init_exec hfit
-      obtain ⟨_, _, ⟨_, hpk⟩, hle⟩ := he.init_le_peak.exists_post
-      have hfr : C.initFrontier + r ≤ R.initPeak := (hle .state).trans (hpk .state)
-      exact ⟨y, CodeExecPeak.seq_eq_le
-        (growZeroPrefix_callStore_execPeak C.initInput (fun _ => by fits)) he, hrep, hpot⟩ }
+  (reduceGrowDSSim φ hArity hwid P C.outWidth C.initFrontier C.initPeak C.initOutLen
+    C.initInput).liftDet C
+    (fun h => h.of_le (Nat.le_add_right _ _))
+    (fun _ _ _ _ _ h => ⟨h.of_le (Nat.le_add_right _ _), trivial⟩)
 
 end Cslib.DataStructure.WordRAM.AddressSpace.RegisterReduce
 

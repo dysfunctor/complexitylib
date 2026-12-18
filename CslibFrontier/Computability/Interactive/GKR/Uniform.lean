@@ -458,18 +458,18 @@ section Space
 
 @[fun_prop]
 theorem computableInSpace_subModNat {γ : Type} {encIn : γ ↪ List Bool} {S p a b : γ → ℕ}
-    (hp : ComputableInSpace p encIn encNat S)
-    (ha : ComputableInSpace a encIn encNat S)
-    (hb : ComputableInSpace b encIn encNat S) :
-    ComputableInSpace (fun x => subModNat (p x) (a x) (b x)) encIn encNat S := by
+    (hp : ComputableInSpaceWithOutput p encIn encNat S)
+    (ha : ComputableInSpaceWithOutput a encIn encNat S)
+    (hb : ComputableInSpaceWithOutput b encIn encNat S) :
+    ComputableInSpaceWithOutput (fun x => subModNat (p x) (a x) (b x)) encIn encNat S := by
   space [subModNat]
 
 @[fun_prop]
 theorem computableInSpace_litFactorNat {γ : Type} {encIn : γ ↪ List Bool} {S p r : γ → ℕ}
-    {b : γ → Bool} (hp : ComputableInSpace p encIn encNat S)
-    (hb : ComputableInSpace b encIn encBool S)
-    (hr : ComputableInSpace r encIn encNat S) :
-    ComputableInSpace (fun x => litFactorNat (p x) (b x) (r x)) encIn encNat S := by
+    {b : γ → Bool} (hp : ComputableInSpaceWithOutput p encIn encNat S)
+    (hb : ComputableInSpaceWithOutput b encIn encBool S)
+    (hr : ComputableInSpaceWithOutput r encIn encNat S) :
+    ComputableInSpaceWithOutput (fun x => litFactorNat (p x) (b x) (r x)) encIn encNat S := by
   space [litFactorNat]
 
 end Space

@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryLaneSplit
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshRouting
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkNextBase
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryShrinkIdentifierOrder
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGreedyPlacement
 
 /-!
 # Numbered shrinking levels with a flat binary lane
@@ -60,12 +61,12 @@ theorem renumber_route {X D : Type} {n d r : ℕ} (nodes : X ≃ Fin n)
 
 /-- Join the old base number and the tag number in the new base. -/
 def packedNumbers (n k : ℕ) : (Fin n × (Fin k → ZMod 2)) ≃ Fin (n * 2 ^ k) :=
-  ((Equiv.refl _).prodCongr (tagNumbers k)).trans finProdFinEquiv
+  ((Equiv.refl _).prodCongr (BitString.zmodEquivFin k)).trans finProdFinEquiv
 
 /-- Tag displacement of an old directed arc, extracted from its numbered lane. -/
 def Level.tagShift {n j r : ℕ} (A : Level n (2 ^ j)
     ((2 * 2 ^ j + 1) + (j + (tagBits (2 ^ j) + r)))) (a : Fin n × Fin (2 ^ j)) :=
-  tagVector (tagBits (2 ^ j)) (fstBits (sndBits (sndBits (A.shift a))))
+  toZModSpace (Fin (tagBits (2 ^ j))) (fstBits (sndBits (sndBits (A.shift a))))
 
 /-- Concrete shrinking geometry. Both label tables are fixed before choosing a
 layout, a summand, or any field widths. -/
@@ -87,8 +88,8 @@ private theorem nextLevel {n d k r : ℕ}
       (Equiv.refl (BitString r))
     ∃ next : Level (n * 2 ^ k) out r, ∀ dart,
       next.route (ids dart) =
-        ids (G.inBaseCoordinates commute first (cyclicTag (tagNumbers k)) dart) := by
-  let next := cyclicTag (tagNumbers k)
+        ids (G.inBaseCoordinates commute first (cyclicTag (BitString.zmodEquivFin k)) dart) := by
+  let next := cyclicTag (BitString.zmodEquivFin k)
   let B := G.newBase (out := out) commute first next
   let δ := G.newShift (out := out) commute first next
   have proper := G.newBase_loopless (out := out) commute first next (cyclicTag_ne size _) real
@@ -108,36 +109,31 @@ theorem Level.canonical_shrink {n j r : ℕ} (supply : Fin 8 ≃ Supply)
     ∃ commute : ∀ a g t, G.rest a (g + t) = G.rest a g + t,
       (∀ a g, G.move (a, read g) = (A.base a, read (g + A.shift a))) ∧
       ∀ first out,
-        letI := G.compactIdentifierOrder supply first out (Nat.two_pow_pos j)
+        letI := G.compactIdentifierOrder supply first out
         let ids := ((packedNumbers n k).prodCongr (Equiv.refl (Fin out))).prodCongr
           (Equiv.refl (BitString r))
         ∃ next : Level (n * 2 ^ k) out r, ∀ dart,
           next.route (ids dart) =
-            ids (G.inBaseCoordinates commute first (cyclicTag (tagNumbers k))
+            ids (G.inBaseCoordinates commute first (cyclicTag (BitString.zmodEquivFin k))
               dart) := by
   intro d k read G
   let rest (a : Fin n × Fin d) := sndBits (sndBits (sndBits (A.shift a)))
   have commute (a) (g t : BitString r) : G.rest a (g + t) = G.rest a g + t :=
     add_right_comm g t (rest a)
-  refine ⟨commute, fun a g => (shrink_route A.base A.shift a g).symm, fun first out => ?_⟩
+  refine ⟨commute, fun a g => (split_add_eq_oldDartRoute A.base A.shift a g).symm,
+    fun first out => ?_⟩
   have hd : 0 < d := Nat.two_pow_pos j
   have size : 2 ≤ 2 ^ k := by
     have cap := tagBits_capacity d
     have width : 0 < 2 * d * ((d + 1) + (d + 1) ^ 2) := by positivity
     exact (Nat.succ_le_succ width).trans cap
-  obtain ⟨unary, binary⟩ := baseOffset_separates A.base A.loopless A.tagShift (tagBits_capacity d)
   have real (a : G.PhysicalSlot first out) :
-      packedBase (G.slotEnd first true a) ≠ packedBase (G.slotEnd first false a) := by
-    refine G.slotEnd_ne_of_injective first ?_ a
-    intro m
-    refine G.roleSite_injective A.tagShift (fun _ _ => rfl) unary binary ?_ first m
-    intro t
-    funext i
-    change t i + t i = 0
-    rw [← two_mul, show (2 : ZMod 2) = 0 by decide, zero_mul]
+      packedBase (G.slotEnd first true a) ≠ packedBase (G.slotEnd first false a) :=
+    translatedGeometry_slotEnd_ne A.base A.loopless A.tagShift (tagBits_capacity d) _ _ _ first
+      out a
   with_reducible
     exact @nextLevel n d k r G commute first out
-      (G.compactIdentifierOrder supply first out (Nat.two_pow_pos j)) size real
+      (G.compactIdentifierOrder supply first out) size real
 
 open PortRefresh RotationMap
 

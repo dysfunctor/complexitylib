@@ -30,10 +30,10 @@ example : (-7 : ℤ) * 3 = -21 ∧ (0 : ℤ) * (-3) = 0 := by decide
 example {k : ℕ} {Control Operation α : Type} [Finite Control] [Finite Operation]
     [DecidableEq Operation] (machine : MultiTapePTM k Bool Control Operation)
     {input : α ↪ List Bool} {g : List Bool → Bool} {Tg Sg : List Bool → ℕ}
-    (hg : ComputableInO g encBits encBool Tg Sg) (hSg : PolyBounded List.length Sg)
+    (hg : ComputableInOWithOutput g encBits encBool Tg Sg) (hSg : PolyBounded List.length Sg)
     (c d : ℕ) :
     ∃ T S, PolyBounded (fun a => (input a).length) S ∧
-      ComputableInO (fun a => OracleComp.interpret (m := Id) (fun q => [g q.2])
+      ComputableInOWithOutput (fun a => OracleComp.interpret (m := Id) (fun q => [g q.2])
         (machine.run (pure false) (fun op word => OracleComp.query (op, word))
           (c * ((input a).length + 1) ^ d) (input a))) input encBits T S :=
   machine.exists_computableInO_run hg hSg c d
@@ -42,9 +42,9 @@ example {k : ℕ} {Control Operation α : Type} [Finite Control] [Finite Operati
 example {k : ℕ} {Control Operation : Type} [Finite Control] [Finite Operation]
     [DecidableEq Operation] (machine : MultiTapePTM k Bool Control Operation)
     {g : List Bool → Bool} {Tg Sg : List Bool → ℕ}
-    (hg : ComputableInO g encBits encBool Tg Sg) (hSg : PolyBounded List.length Sg) :
+    (hg : ComputableInOWithOutput g encBits encBool Tg Sg) (hSg : PolyBounded List.length Sg) :
     ∃ T S, PolyBounded List.length S ∧
-      ComputableInO (fun word => OracleComp.interpret (m := Id) (fun q => [g q.2])
+      ComputableInOWithOutput (fun word => OracleComp.interpret (m := Id) (fun q => [g q.2])
         (machine.run (pure false) (fun op word => OracleComp.query (op, word))
           0 word)) encBits encBits T S := by
   simpa [encBits_apply] using

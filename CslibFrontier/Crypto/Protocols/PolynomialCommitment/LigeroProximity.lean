@@ -20,7 +20,8 @@ import Mathlib.Algebra.Polynomial.OfFn
 # Ligero interleaved proximity and evaluation soundness against arbitrary provers
 
 `CslibFrontier.Crypto.Protocols.PolynomialCommitment.Basic` formalizes single-column consistency of
-the Ligero matrix-code check (`LigeroMatrixIOP.columnReduction_sound`) only for the honest claim
+the Ligero matrix-code check (`LigeroMatrixIOP.columnReduction_honestResponse_sound`) only for the
+honest claim
 `v = ligeroRowComb r U`, leaving cheating prover responses `v ≠ ligeroRowComb r U` and proximity of
 `M` to an interleaved code unbounded. This module closes both gaps by connecting `LigeroMatrixIOP`'s
 generator-matrix operations (`ligeroRowComb`, `ligeroColumnCheck`, `ligeroEval`, `ligeroEvalCheck`)
@@ -498,9 +499,9 @@ theorem toOuterMeasure_ligeroEvalCheck_false_le {F : Type} [CommRing F] [Decidab
       rw [ligeroRowComb_mul, Matrix.vecMul_eq_sum_smul_swap b M,
         Matrix.vecMul_eq_sum_smul_swap b (U * G)]
       exact (hammingDist_sum_smul_le b (Function.swap M) (Function.swap (U * G))).trans hclose
-    have htri := hammingDist_triangle (v ᵥ* G) (b ᵥ* M) (ligeroRowComb b U ᵥ* G)
-    rw [hammingDist_comm (v ᵥ* G) (b ᵥ* M)] at htri
-    omega
+    rw [hammingDist_comm]
+    exact ForMathlib.lt_hammingDist_of_add_lt (two_mul e ▸ hgt.trans_eq (hammingDist_comm _ _))
+      ((hammingDist_comm _ _).trans_le hclose_row)
   by_cases hvw : v ⬝ᵥ c = w
   · have hv : v ≠ ligeroRowComb b U := fun hEq => hfalse (by rw [ligeroEval, ← hEq, hvw])
     refine ((PMF.uniformOfFintype (Fin q → Fin n)).toOuterMeasure.mono fun Q hQ => ?_).trans

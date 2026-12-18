@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
 public import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 public import Mathlib.Analysis.Convex.Hull
 public import Mathlib.Analysis.Normed.Algebra.Spectrum
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonsingularInverse
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.LinearAlgebra.Matrix.Integer
@@ -154,25 +155,13 @@ theorem dotProduct_mulVec_pow_le {Φ P : Matrix n n ℝ} {ρ : ℝ}
 
 /-! ### Coercivity of quadratic forms -/
 
-/-- `|xᵀ P x| ≤ ‖P‖ (x ⬝ᵥ x)`, for the `ℓ²` operator norm of `P`. -/
-private theorem abs_dotProduct_mulVec_le (P : Matrix n n ℝ) (x : n → ℝ) :
-    |x ⬝ᵥ P *ᵥ x| ≤ ‖toEuclideanCLM (𝕜 := ℝ) P‖ * (x ⬝ᵥ x) := by
-  have h := abs_real_inner_le_norm (WithLp.toLp 2 x) (toEuclideanCLM (𝕜 := ℝ) P (WithLp.toLp 2 x))
-  rw [inner_toEuclideanCLM] at h
-  simp only at h
-  calc |x ⬝ᵥ P *ᵥ x| ≤ ‖WithLp.toLp 2 x‖ * ‖toEuclideanCLM (𝕜 := ℝ) P (WithLp.toLp 2 x)‖ := h
-    _ ≤ ‖WithLp.toLp 2 x‖ * (‖toEuclideanCLM (𝕜 := ℝ) P‖ * ‖WithLp.toLp 2 x‖) :=
-        mul_le_mul_of_nonneg_left ((toEuclideanCLM (𝕜 := ℝ) P).le_opNorm _) (norm_nonneg _)
-    _ = ‖toEuclideanCLM (𝕜 := ℝ) P‖ * ‖WithLp.toLp 2 x‖ ^ 2 := by ring
-    _ = _ := by rw [norm_toLp_sq]
-
 omit [DecidableEq n] in
 /-- An upper coercivity constant: `xᵀ P x ≤ M (x ⬝ᵥ x)` for some `M > 0`. -/
 private theorem exists_pos_dotProduct_mulVec_le_mul (P : Matrix n n ℝ) :
     ∃ M > 0, ∀ y : n → ℝ, y ⬝ᵥ P *ᵥ y ≤ M * (y ⬝ᵥ y) := by
   classical
   exact ⟨‖toEuclideanCLM (𝕜 := ℝ) P‖ + 1, by positivity, fun y =>
-    (le_abs_self _).trans <| (abs_dotProduct_mulVec_le P y).trans <|
+    (le_abs_self _).trans <| (abs_quad_le_opNorm_mul_dotProduct P y).trans <|
       mul_le_mul_of_nonneg_right (le_add_of_nonneg_right zero_le_one)
         (by rw [← norm_toLp_sq]; positivity)⟩
 
@@ -544,7 +533,7 @@ private theorem pow_mul_neg_le_norm_mul_norm_sq {Φ P : Matrix n n ℝ} {μ : �
       ‖toEuclideanCLM (𝕜 := ℝ) P‖ * ‖WithLp.toLp 2 (Φ ^ k *ᵥ x₀)‖ ^ 2 := by
   rw [norm_toLp_sq]
   have h1 := dotProduct_mulVec_pow_le h x₀ k
-  have h2 := neg_le_of_abs_le (abs_dotProduct_mulVec_le P (Φ ^ k *ᵥ x₀))
+  have h2 := neg_le_of_abs_le (abs_quad_le_opNorm_mul_dotProduct P (Φ ^ k *ᵥ x₀))
   linarith
 
 /-- **Geometric growth.** If `μ ≥ 0`, `x₀ᵀ P x₀ < 0` and `μ ^ 2 • P - Φᵀ * P * Φ ⪰ 0`, then

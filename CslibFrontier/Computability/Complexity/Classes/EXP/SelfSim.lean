@@ -71,7 +71,7 @@ theorem exists_desc_of_mem_E {α : Type} {enc : α ↪ List Bool} {A : Set α} (
       (∀ a, a ∈ A ↔ g a = true) ∧
       ∀ n (a : α), (enc a).length ≤ n →
         universal (d, (enc a).map eBit, c₁ * (2 ^ n) ^ k + c₂) = ([eBit (g a)], true) := by
-  obtain ⟨k, c₁, c₂, _, hdec⟩ := mem_E_iff.mp hA
+  obtain ⟨k, c₁, c₂, hdec⟩ := mem_E_iff.mp hA
   obtain ⟨g, ⟨_, State, _, tm, htm⟩, hg⟩ := decidableInTimeAndSpace_iff.mp hdec
   have := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
@@ -93,7 +93,7 @@ theorem exists_desc_of_mem_EXP {α : Type} {enc : α ↪ List Bool} {A : Set α}
       (∀ a, a ∈ A ↔ g a = true) ∧
       ∀ {K : ℕ}, k ≤ K → ∀ n ≥ 1, ∀ (a : α), (enc a).length ≤ n →
         universal (d, (enc a).map eBit, c₁ * 2 ^ n ^ K + c₂) = ([eBit (g a)], true) := by
-  obtain ⟨k, c₁, c₂, _, hdec⟩ := mem_EXP_iff.mp hA
+  obtain ⟨k, c₁, c₂, hdec⟩ := mem_EXP_iff.mp hA
   obtain ⟨g, ⟨_, State, _, tm, htm⟩, hg⟩ := decidableInTimeAndSpace_iff.mp hdec
   have := Fintype.ofFinite State
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding

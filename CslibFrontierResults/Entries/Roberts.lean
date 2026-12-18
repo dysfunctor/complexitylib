@@ -29,9 +29,11 @@ register_result "nrtv-taxation-principle" where
     payment on every `v ∈ V i` and maximized at `M.outcome (update b i v)` over the induced range \
     `(fun v' => M.outcome (update b i v')) '' V i`. No running-time claim is made. Note: the \
     necessity half of Theorem 9.29 (WMON, §9.5.2, p. 227) is in the same module as a separate \
-    unregistered step (`IsDSICOn.isWeaklyMonotoneOn`); the Saks–Yu sufficiency half on convex \
-    domains remains open. `isImplementableOn_iff_isCyclicallyMonotoneOn` gives an exact \
-    characterization via cyclic monotonicity for arbitrary domains and outcome types."
+    unregistered step (`IsDSICOn.isWeaklyMonotoneOn`); the Saks–Yu sufficiency half, on convex \
+    domains with finitely many outcomes, is `IsWeaklyMonotoneOn.isImplementableOn` in \
+    `CslibFrontier.GameTheory.Mechanism.SaksYu`, also unregistered. \
+    `isImplementableOn_iff_isCyclicallyMonotoneOn` gives an exact characterization via cyclic \
+    monotonicity for arbitrary domains and outcome types."
 
 register_result "nrtv-weighted-groves-dsic" where
   title := "Weighted Groves (weighted VCG) mechanisms are dominant-strategy incentive compatible"

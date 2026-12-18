@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
 public import CslibFrontier.Computability.WordRAM.Randomized.Structured
-public import CslibFrontier.Computability.WordRAM.Trace.BinaryContinuationCount
-import all CslibFrontier.Computability.WordRAM.Trace.BinaryContinuationCount
+public import CslibFrontier.Computability.WordRAM.Randomized.SampleBits
+public import CslibFrontier.Computability.WordRAM.Trace.BinaryPathCount
+import CslibFrontier.Languages.Probabilistic.QueriesWith
 import all CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
 import all CslibFrontier.Computability.WordRAM.Randomized.Structured
 
@@ -380,7 +381,9 @@ theorem nativeJobs_sum_uniform_prefix {B : Basis} {α : Type} {M : Type*}
   simp only [← bind_pure_comp, bind_assoc, pure_bind, OracleComp.interpret_bind,
     List.bind_eq_flatMap, List.flatMap_def, List.map_flatten, List.map_map,
     List.sum_flatten, Function.comp_def]
-  rw [List.map_congr_left fun a ha => hTail a (interpret_mem_support hd a ha)]
-  exact sum_uniform_prefix hd hlaw hc weight
+  rw [List.map_congr_left fun a ha =>
+    hTail a (OracleComp.interpret_list_mem_supportWith (fun _ _ _ => trivial) ha)]
+  exact hd.sum_map_interpret_eq_sum
+    (fun a => by rw [hlaw, PMF.uniformOfFintype_apply, hc, Nat.cast_pow, Nat.cast_ofNat]) weight
 
 end Cslib.WordRAM.RegisterTrace.BinaryChoice

@@ -46,7 +46,8 @@ Checked concrete instances exercising the nonatomic selfish routing developments
 * **Capacity augmentation and concave Pigou bound**: `2r` augmentation and `speedup 2` hold on
   polynomial Pigou networks (`x ^ 4`) while failing in unweighted atomic congestion games
   (`972 > 128`); for affine latencies `(5/4) r` suffices (`δ = 1/4`) whereas `δ = 1/8 < 1/4` fails
-  on Pigou (`7/8 < 1`); `Real.sqrt` belongs to `concaveLatencies`, so its price of anarchy is at
+  on Pigou (`7/8 < 1`); for general latencies no factor below `1 / δ` suffices at rate `1 + δ`;
+  `Real.sqrt` belongs to `concaveLatencies`, so its price of anarchy is at
   most `4/3` (with `pigouRatio Real.sqrt 1 (4/9) = 27/23 ≤ 4/3`).
 * **Online no-regret routing**: on `pigouNetwork (fun x => x) 1`, a two-day flow sequence with
   average external regret `1/8` has time average `![3/4, 1/4]`, which is `(1/8)`-Wardrop (actual
@@ -436,6 +437,28 @@ example :
     hf98,
     by rw [pigouNetwork_cost]; norm_num,
     by rw [pigouNetwork_cost, pigouNetwork_cost]; norm_num⟩
+
+/-- No factor `β < 1 / δ` can replace `1 / δ` in `IsWardrop.cost_le_inv_mul_of_scaleRate`, already
+on the Pigou networks with latencies `x ^ d` and `1`. -/
+example {δ β : ℝ} (hδ : 0 < δ) (hβ : β < 1 / δ) :
+    ∃ (d : ℕ) (f g : Fin 2 → ℝ), (pigouNetwork (fun x : ℝ => x ^ d) 1).IsWardrop f ∧
+      ((pigouNetwork (fun x : ℝ => x ^ d) 1).scaleRate (1 + δ)).IsFeasible g ∧
+      β * (pigouNetwork (fun x : ℝ => x ^ d) 1).cost g <
+        (pigouNetwork (fun x : ℝ => x ^ d) 1).cost f := by
+  rcases le_or_gt β 0 with hβ0 | hβ0
+  · obtain ⟨d, f, g, hf, hcf, hg, -⟩ :=
+      exists_pigouNetwork_pow_isWardrop_scaleRate_cost_lt hδ one_pos
+    have h0 : 0 ≤ (pigouNetwork (fun x : ℝ => x ^ d) 1).cost g := by
+      have := hg.1 0
+      have := hg.1 1
+      rw [pigouNetwork_cost]
+      positivity
+    exact ⟨d, f, g, hf, hg, by nlinarith⟩
+  · have hε : 0 < 1 / β - δ := sub_pos.2 ((lt_one_div hδ hβ0).2 hβ)
+    obtain ⟨d, f, g, hf, hcf, hg, hcg⟩ :=
+      exists_pigouNetwork_pow_isWardrop_scaleRate_cost_lt hδ hε
+    refine ⟨d, f, g, hf, hg, ?_⟩
+    rwa [hcf, ← lt_div_iff₀' hβ0, ← add_sub_cancel δ (1 / β)]
 
 /-- `Real.sqrt` belongs to `concaveLatencies`, so any Wardrop flow on `pigouNetwork Real.sqrt 1`
 costs at most `4/3` times any feasible flow; at `x = 4/9` its Pigou ratio is `27/23 ≤ 4/3`. -/

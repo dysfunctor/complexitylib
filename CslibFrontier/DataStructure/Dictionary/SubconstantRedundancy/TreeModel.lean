@@ -111,6 +111,7 @@ open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Cslib.Probability
 open Finset
+open scoped TreeSchedule TreeSchedule.SeedAssignment
 
 namespace TreeSchedule
 
@@ -153,16 +154,6 @@ theorem exists_hasBadSeedOn_of_not_allGoodSeeds {seeds : P.SeedAssignment}
   by_contra hno
   exact hnot_good ⟨hcard', fun ℓ hℓ w => by by_contra hn; exact hno ⟨ℓ, hℓ, w, hn⟩⟩
 
-private theorem mem_insert_iff_or_eq {α : Type*} [DecidableEq α] (x : α) (S : Finset α) :
-    ∀ y, (y ∈ Insert.insert x S ↔ y ∈ S) ∨ y = x := fun y =>
-  if hyx : y = x then Or.inr hyx
-  else Or.inl ⟨fun hm => (mem_insert.mp hm).resolve_left hyx, mem_insert_of_mem⟩
-
-private theorem mem_erase_iff_or_eq {α : Type*} [DecidableEq α] (z : α) (S : Finset α) :
-    ∀ y, (y ∈ S.erase z ↔ y ∈ S) ∨ y = z := fun y =>
-  if hyz : y = z then Or.inr hyz
-  else Or.inl ⟨mem_of_mem_erase, fun hm => mem_erase.mpr ⟨hyz, hm⟩⟩
-
 section DeleteSplice
 
 variable {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
@@ -174,8 +165,8 @@ private theorem deletePrefixPost_storeLvl_bounds (hwf : st.WellFormedPadded sche
     {w : Fin P.paddedUniv} (hw : w ∈ (P.paddedDom d).erase y) :
     1 ≤ storeLvl_mid w ∧ storeLvl_mid w ≤ P.depth := by
   by_cases hle : storeLvl w ≤ m
-  · have := hpost.storeLvl_le_bounds w hw hle; omega
-  · rw [hpost.storeLvl_gt_eq w hw (by omega)]; exact hwf.storeLvl_bounds w (mem_of_mem_erase hw)
+  · exact ⟨(hpost.storeLvl_le_bounds w hw hle).1, (hpost.storeLvl_le_bounds w hw hle).2.trans hm⟩
+  · exact hpost.storeLvl_gt_eq w hw (not_le.mp hle) ▸ hwf.storeLvl_bounds w (mem_of_mem_erase hw)
 
 private theorem preSpliceValid_deleteMem_le_one (hwf : st.WellFormedPadded scheme d storeLvl)
     {z : Fin P.paddedUniv} {ℓ₀ : ℕ} (hnot2 : ¬ 2 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ P.depth)
@@ -225,8 +216,8 @@ private theorem preSpliceValid_of_deletePrefix (hwf : st.WellFormedPadded scheme
       ¬ P.InSubtree ℓ₀ u₀ j w → (∀ hlt : j < ℓ₀, w ≠ P.ancestorAt hlt.le u₀) →
       st.seeds.activeAt ((P.paddedDom d).erase k) j hj w =
         st.seeds.activeAt (P.paddedDom d) j hj w :=
-    fun {_} hk {_} hj w hsub hanc => st.seeds.activeAt_eq_of_off_subtree_diff hℓ₀
-      (fun x => (mem_erase_iff_or_eq _ _ x).elim Or.inl fun h => Or.inr (h ▸ hk)) hj w hsub hanc
+    fun {k} hk {_} hj w hsub hanc => st.seeds.activeAt_eq_of_off_subtree_diff hℓ₀
+      (fun x => by grind) hj w hsub hanc
   have hzy_off : ∀ {j} (hj : j ≤ P.depth) {w : Fin (P.numNodes j)},
       ¬ P.InSubtree ℓ₀ u₀ j w → (∀ hlt : j < ℓ₀, w ≠ P.ancestorAt hlt.le u₀) →
       ∀ {x}, st.seeds.nodeAt j hj x = w → x ≠ z ∧ x ≠ y_del :=
@@ -389,18 +380,10 @@ private theorem deletePreMid_spec_pop (hwf : st.WellFormedPadded scheme d storeL
       absurd (mem_filter.mp (mem_of_mem_erase hm)).2 (not_le.mpr hsly₀_lt)
     have hset_eq : ((st.seeds.activeAt ((P.paddedDom d).erase z) ℓ₀ hℓ₀ u₀).filter
         fun w => ℓ₀ ≤ sl₁ w) = Insert.insert y₀ (F_old.erase z) := Finset.ext fun w => by
-      simp only [F_old, sl₁, mem_insert, mem_erase, mem_filter, SeedAssignment.mem_activeAt_iff]
-      rcases eq_or_ne w z with rfl | hwz
-      · simp [Ne.symm hyz]
-      · rcases eq_or_ne w y₀ with rfl | hwy
-        · simp [hyz, hy₀_in, hny₀]
-        · have hge_iff : ℓ₀ ≤ sl_mid w ↔ ℓ₀ ≤ storeLvl w :=
-            not_lt.symm.trans ((not_congr (hpost.storeLvl_iff hwf hwy hm_lt0).2).trans not_lt)
-          simp [hwz, hwy, hge_iff]
-    rw [hset_eq, card_insert_of_notMem hy_not_F, card_erase_of_mem hz_F]
-    have hcard_old : F_old.card = P.nLow ℓ₀ := subtree_stored_card_eq_nLow hwf h2₀ hℓ₀ u₀
-    have hpos_old : 1 ≤ F_old.card := Finset.card_pos.mpr ⟨z, hz_F⟩
-    omega
+      have := fun hwy => (hpost.storeLvl_iff hwf (w := w) hwy hm_lt0).2
+      dsimp only [F_old, sl₁]; grind
+    rw [hset_eq, card_insert_of_notMem hy_not_F, card_erase_add_one hz_F,
+      subtree_stored_card_eq_nLow hwf h2₀ hℓ₀ u₀]
   refine ⟨sl₁, deletePreMidSpec_of_post h2₀ hℓ₀ _ rfl
     (preSpliceValid_of_deletePrefix hwf h2₀ hℓ₀ hu₀ hny₀ hpost
       (fun w hw => by
@@ -409,17 +392,9 @@ private theorem deletePreMid_spec_pop (hwf : st.WellFormedPadded scheme d storeL
         · simp [sl₁, hwz, hℓ₀, Nat.one_le_of_lt h2₀]
         · simp only [sl₁, Function.update_of_ne hwz, Function.update_of_ne hwy]
           exact deletePrefixPost_storeLvl_bounds hwf hpost (mem_erase.mpr ⟨hwy, hwS⟩))
-      (fun w hw => by
-        rcases eq_or_ne w z with rfl | hwz
-        · exact Function.update_self ..
-        · have hw_not : w ∉ P.paddedDom d := fun hm => hw (mem_erase.mpr ⟨hwz, hm⟩)
-          have hwy : w ≠ y₀ := fun h => hw_not (h ▸ hy₀_in)
-          simp only [sl₁, Function.update_of_ne hwz, Function.update_of_ne hwy]
-          exact hpost.storeLvl_outside w fun hm => hw_not (mem_of_mem_erase hm))
-      hsub₁
-      (fun w hwz hwy => by simp only [sl₁, Function.update_of_ne hwz, Function.update_of_ne hwy])
-      (fun j _ hjm => by
-        simp only [sl₁, Function.update_of_ne hyz, Function.update_self, hsl_mid_z]; omega))
+      (fun w hw => by have := hpost.storeLvl_outside w; dsimp only [sl₁]; grind)
+      hsub₁ (fun w hwz hwy => by dsimp only [sl₁]; grind)
+      (fun j _ hjm => by dsimp only [sl₁]; grind))
     hpost⟩
 
 private theorem deletePreMid_spec_inWait (hwf : st.WellFormedPadded scheme d storeLvl)
@@ -454,12 +429,8 @@ private theorem deletePreMid_spec_inWait (hwf : st.WellFormedPadded scheme d sto
         fun w => ℓ₀ ≤ sl₁ w) =
         (st.seeds.activeAt (P.paddedDom d) ℓ₀ hℓ₀ u₀).filter fun w => ℓ₀ ≤ storeLvl w :=
       Finset.ext fun w => by
-        simp only [mem_filter, SeedAssignment.mem_activeAt_iff, mem_erase]
-        rcases eq_or_ne w z with rfl | hwz
-        · simp [show ¬ ℓ₀ ≤ storeLvl w by omega]
-        · have hge_iff : ℓ₀ ≤ sl₁ w ↔ ℓ₀ ≤ storeLvl w :=
-            not_lt.symm.trans ((not_congr (hpost.storeLvl_iff hwf hwz hm_lt0).2).trans not_lt)
-          simp [hwz, hge_iff]
+        have := fun hwz => (hpost.storeLvl_iff hwf (w := w) hwz hm_lt0).2
+        grind
     rw [hset_eq]; exact subtree_stored_card_eq_nLow hwf h2₀ hℓ₀ u₀
   exact ⟨sl₁, deletePreMidSpec_of_post h2₀ hℓ₀ z_id_prev rfl
     (preSpliceValid_of_deletePrefix (storeLvl₁ := sl₁) hwf h2₀ hℓ₀ hu₀ hu₀ hpost
@@ -674,7 +645,7 @@ noncomputable def rawInsertFresh (hcr : P.ConcentrationReady)
         st.normalInsertFresh hwf x v hx_fresh hgood'
       else
         let rep := localizedSeedRepair hcr hwf.goodSeeds hcard'
-          (mem_insert_iff_or_eq x S_cur) hgood'
+          (fun y => by grind) hgood'
         st.rehashSubtreeInsert hwf x hx_fresh v rep.level_le
           (st.seeds.nodeAt rep.level rep.level_le x) rfl rep.seeds' rep.outside_eq rep.good_new
     else st) (st.rawQuery scheme)
@@ -701,7 +672,7 @@ theorem wellFormedPadded_rawInsertFresh (hcr : P.ConcentrationReady)
   let S' := Insert.insert x (P.paddedDom d)
   have h_wf : ∃ sl, st.WellFormedPadded scheme d sl ∧
       x ∉ P.paddedDom d ∧ (P.nLow 0 ≤ #S' ∧ #S' ≤ P.nHigh 0) := ⟨storeLvl, hwf, hx_fresh, hcard'⟩
-  unfold rawInsertFresh; rw [hd_eq]; dsimp only
+  dsimp only [rawInsertFresh]; rw [hd_eq]
   rw [dite_eq_left h_wf]
   have ⟨hwf₀, hx₀, hcard₀⟩ := Classical.choose_spec h_wf
   by_cases hgood' : st.seeds.AllGoodSeeds S'
@@ -710,8 +681,8 @@ theorem wellFormedPadded_rawInsertFresh (hcr : P.ConcentrationReady)
       Or.inl (st.seeds_normalInsertFresh hwf₀ x v hx₀ hgood'),
       _, st.wellFormedPadded_normalInsertFresh hwf₀ x v hx₀ hgood'⟩
   · rw [dite_eq_right hgood']
-    let rep := localizedSeedRepair hcr hwf₀.goodSeeds hcard₀
-      (mem_insert_iff_or_eq x (P.paddedDom d)) hgood'
+    let rep := localizedSeedRepair (z := x) hcr hwf₀.goodSeeds hcard₀
+      (fun y => by dsimp only [S']; grind) hgood'
     exact localizedUpdate_of_splice rep
       (st.rehashSubtreeInsert_spec hwf₀ x hx₀ v rep.level_le _ rfl
         rep.seeds' rep.outside_eq rep.good_new)
@@ -736,8 +707,7 @@ noncomputable def rawDeleteMem (hcr : P.ConcentrationReady)
     else if h_wf : ∃ storeLvl, st.WellFormedPadded scheme d_cur storeLvl ∧
         z ∈ S_cur ∧ (P.nLow 0 ≤ #S' ∧ #S' ≤ P.nHigh 0) then
       have ⟨hwf, hz, hcard'⟩ := Classical.choose_spec h_wf
-      let rep := localizedSeedRepair hcr hwf.goodSeeds hcard'
-        (mem_erase_iff_or_eq z S_cur) hgood'
+      let rep := localizedSeedRepair hcr hwf.goodSeeds hcard' (fun y => by grind) hgood'
       st.rehashSubtreeDelete hwf z hz rep.level_le
         (st.seeds.nodeAt rep.level rep.level_le z) rfl rep.seeds' rep.outside_eq rep.good_new
     else st) (st.rawQuery scheme)
@@ -762,7 +732,7 @@ theorem wellFormedPadded_rawDeleteMem (hcr : P.ConcentrationReady)
       st'.WellFormedPadded scheme (Function.update d z none) storeLvl' := by
   have hd_eq : st.rawQuery scheme = d := funext (st.rawQuery_eq hwf)
   let S' := (P.paddedDom d).erase z
-  unfold rawDeleteMem; rw [hd_eq]; dsimp only
+  dsimp only [rawDeleteMem]; rw [hd_eq]
   by_cases hgood' : st.seeds.AllGoodSeeds S'
   · rw [dite_eq_left hgood']
     obtain ⟨hsc, hsd, sl', hwf'⟩ := wellFormedPadded_normalDeleteMem hwf hz hgood'
@@ -772,8 +742,8 @@ theorem wellFormedPadded_rawDeleteMem (hcr : P.ConcentrationReady)
         z ∈ P.paddedDom d ∧ (P.nLow 0 ≤ #S' ∧ #S' ≤ P.nHigh 0) := ⟨storeLvl, hwf, hz, hcard'⟩
     rw [dite_eq_left h_wf]
     have ⟨hwf₀, hz₀, hcard₀⟩ := Classical.choose_spec h_wf
-    let rep := localizedSeedRepair hcr hwf₀.goodSeeds hcard₀
-      (mem_erase_iff_or_eq z (P.paddedDom d)) hgood'
+    let rep := localizedSeedRepair (z := z) hcr hwf₀.goodSeeds hcard₀
+      (fun y => by dsimp only [S']; grind) hgood'
     exact localizedUpdate_of_splice rep
       (st.rehashSubtreeDelete_spec hwf₀ z hz₀ rep.level_le _ rfl
         rep.seeds' rep.outside_eq rep.good_new)
@@ -782,37 +752,17 @@ theorem WellFormedPadded.withSentCount
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     {st : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
     (hwf : st.WellFormedPadded scheme d storeLvl) (sc : ℕ) :
-    ({ st with sentCount := sc } : P.TreeState).WellFormedPadded scheme d storeLvl := by
-  let st' : P.TreeState := { st with sentCount := sc }
-  have hsd : st'.seeds = st.seeds := st.seeds_withSentCount sc
-  have hdom_q (ℓ : ℕ) (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) :
-      st'.nodeDom ℓ h1 hℓ u = st.nodeDom ℓ h1 hℓ u ∧
-        ∀ k, st'.nodeQuery scheme ℓ h1 hℓ u k = st.nodeQuery scheme ℓ h1 hℓ u k := by
-    obtain rfl | h2 : ℓ = 1 ∨ 2 ≤ ℓ := by omega
-    · exact ⟨by rw [nodeDom_one, nodeDom_one], fun _ => by rw [nodeQuery_one, nodeQuery_one]⟩
-    · obtain hlt | rfl := hℓ.lt_or_eq
-      · refine ⟨by rw [nodeDom_inner st' h1 h2 hlt hℓ, nodeDom_inner st h1 h2 hlt hℓ], fun _ => ?_⟩
-        rw [nodeQuery_inner _ st' h1 h2 hlt hℓ, nodeQuery_inner _ st h1 h2 hlt hℓ]
-      · exact ⟨by rw [nodeDom_depth, nodeDom_depth],
-          fun _ => by rw [nodeQuery_depth, nodeQuery_depth]⟩
-  have hw (ℓ : ℕ) (h2 : 2 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) :
-      st'.nodeWait ℓ h2 hℓ u = st.nodeWait ℓ h2 hℓ u := by
-    obtain hlt | rfl := hℓ.lt_or_eq
-    · rw [nodeWait_inner st' h2 hlt hℓ, nodeWait_inner st h2 hlt hℓ]
-    · rw [nodeWait_depth, nodeWait_depth]
-  refine
-    { goodSeeds := hsd ▸ hwf.goodSeeds
-      storeLvl_bounds := hwf.storeLvl_bounds
-      storeLvl_outside := hwf.storeLvl_outside
-      dom_eq := fun ℓ h1 hℓ u => by rw [(hdom_q ℓ h1 hℓ u).1, hsd, hwf.dom_eq]
-      query_eq_of_storeLvl := fun ℓ h1 hℓ u x vx hdx hnx hsl => by
-        rw [(hdom_q ℓ h1 hℓ u).2, hsd]
-        exact hwf.query_eq_of_storeLvl ℓ h1 hℓ u x vx hdx (hsd ▸ hnx) hsl
-      inner_full := hwf.inner_full
-      wait_dom_eq := fun ℓ h2 hℓ u => by rw [hw, hsd, hwf.wait_dom_eq]
-      wait_lookup_eq := fun ℓ h2 hℓ u x hx hsl => by
-        rw [hw, hsd]
-        exact hwf.wait_lookup_eq ℓ h2 hℓ u x (hsd ▸ hx) hsl }
+    ({ st with sentCount := sc } : P.TreeState).WellFormedPadded scheme d storeLvl :=
+  { goodSeeds := by simpa using hwf.goodSeeds
+    storeLvl_bounds := hwf.storeLvl_bounds
+    storeLvl_outside := hwf.storeLvl_outside
+    dom_eq := fun ℓ h1 hℓ u => by simpa using hwf.dom_eq ℓ h1 hℓ u
+    query_eq_of_storeLvl := fun ℓ h1 hℓ u x vx hdx hnx hsl => by
+      simpa using hwf.query_eq_of_storeLvl ℓ h1 hℓ u x vx hdx (by simpa using hnx) hsl
+    inner_full := hwf.inner_full
+    wait_dom_eq := fun ℓ h2 hℓ u => by simpa using hwf.wait_dom_eq ℓ h2 hℓ u
+    wait_lookup_eq := fun ℓ h2 hℓ u x hx hsl => by
+      simpa using hwf.wait_lookup_eq ℓ h2 hℓ u x (by simpa using hx) hsl }
 
 end TreeState
 
@@ -856,16 +806,13 @@ private theorem MatchesExternal.update_real {P : TreeSchedule} {d : P.PaddedDict
     (hhi : #(P.paddedDom (Function.update d (P.embedReal u) o)) ≤ P.cap) :
     P.MatchesExternal (Function.update d (P.embedReal u) o) sc
       (Function.update dict u (o.map Fin.val)) :=
-  { sentCount_le := hm.sentCount_le
-    card_lo := hlo
-    card_hi := hhi
+  { sentCount_le := hm.sentCount_le, card_lo := hlo, card_hi := hhi
     real_eq := fun u' => by
       rcases eq_or_ne u' u with rfl | hu
       · simp
       · simp [hu, P.embedReal_injective.ne hu, hm.real_eq u']
     sentinel_eq := fun y hy => by
-      have hne : y ≠ P.embedReal u := fun h => by subst h; exact absurd u.isLt (not_lt.mpr hy)
-      rw [Function.update_of_ne hne, hm.sentinel_eq y hy] }
+      rw [Function.update_of_ne (by intro h; subst h; have := u.isLt; grind), hm.sentinel_eq y hy] }
 
 theorem MatchesExternal.overwrite {P : TreeSchedule} {d : P.PaddedDict} {sc : ℕ}
     {dict : Dictionary.State P.univ} (hm : P.MatchesExternal d sc dict)
@@ -883,24 +830,23 @@ theorem MatchesExternal.insert_fresh_lt {P : TreeSchedule} {d : P.PaddedDict} {s
     P.MatchesExternal (Function.update d (P.embedReal u) (some v)) sc
       (Function.update dict u (some v.val)) := by
   have hdom' : #(P.paddedDom (Function.update d (P.embedReal u) (some v))) = P.cap := by
-    rw [P.paddedDom_update_some, card_insert_of_notMem hx_fresh]
-    have := hm.card_lo; have := P.two_le_cap; omega
-  exact hm.update_real u (some v) (by rw [hdom']; omega) (by rw [hdom'])
+    rw [P.paddedDom_update_some, card_insert_of_notMem hx_fresh]; have := hm.card_lo; omega
+  exact hm.update_real u (some v) (by omega) (by omega)
 
 /-- Under `MatchesExternal d sc dict`, sentinel key `i` lies in `paddedDom d` iff `i.val < sc`. -/
 theorem MatchesExternal.sentinelKey_mem_paddedDom_iff {P : TreeSchedule}
     {d : P.PaddedDict} {sc : ℕ} {dict : Dictionary.State P.univ}
     (hm : P.MatchesExternal d sc dict) (i : Fin P.cap) :
     P.sentinelKey i ∈ P.paddedDom d ↔ i.val < sc := by
-  rw [P.mem_paddedDom_iff, hm.sentinel_eq _ (by dsimp only [sentinelKey]; omega)]
-  by_cases hlt : i.val < sc <;> simp [sentinelKey, hlt]
+  rw [P.mem_paddedDom_iff, hm.sentinel_eq _ (by grind)]
+  by_cases hlt : i.val < sc <;> simp [hlt]
 
 /-- Erasing a member from a size-`P.cap` padded domain keeps cardinality in `[nLow 0, nHigh 0]`. -/
 theorem card_erase_bounds_of_eq_cap {P : TreeSchedule} {S : Finset (Fin P.paddedUniv)}
     {z : Fin P.paddedUniv} (hz : z ∈ S) (hcard : #S = P.cap) :
     P.nLow 0 ≤ #(S.erase z) ∧ #(S.erase z) ≤ P.nHigh 0 := by
-  rw [card_erase_of_mem hz, hcard, P.nLow_zero_eq, P.nHigh_zero_eq]
-  exact ⟨le_rfl, by omega⟩
+  rw [card_erase_of_mem hz]
+  grind
 
 /-- Inserting a fresh key into a padded domain of size `P.cap - 1` keeps cardinality in
 `[nLow 0, nHigh 0]`. -/
@@ -908,8 +854,8 @@ theorem card_insert_bounds_of_eq_pred_cap {P : TreeSchedule}
     {S : Finset (Fin P.paddedUniv)} {x : Fin P.paddedUniv}
     (hx_fresh : x ∉ S) (hcard : #S = P.cap - 1) :
     P.nLow 0 ≤ #(Insert.insert x S) ∧ #(Insert.insert x S) ≤ P.nHigh 0 := by
-  rw [card_insert_of_notMem hx_fresh, hcard, P.nLow_zero_eq, P.nHigh_zero_eq]
-  have := P.two_le_cap; exact ⟨by omega, by omega⟩
+  rw [card_insert_of_notMem hx_fresh]
+  grind
 
 private theorem MatchesExternal.pop_sentinel {P : TreeSchedule} {d : P.PaddedDict} {sc : ℕ}
     {dict : Dictionary.State P.univ} (hm : P.MatchesExternal d sc dict)
@@ -924,18 +870,15 @@ private theorem MatchesExternal.pop_sentinel {P : TreeSchedule} {d : P.PaddedDic
   have hdom₁ : #(P.paddedDom (Function.update d s_last none)) = P.cap - 1 := by
     rw [P.paddedDom_update_none, card_erase_of_mem hs_mem, hcard_d]
   refine ⟨
-    { sentCount_le := by omega
-      card_lo := by rw [hdom₁]
-      card_hi := by rw [hdom₁]; omega
+    { sentCount_le := by omega, card_lo := by omega, card_hi := by omega
       real_eq := fun u' => by
         rw [Function.update_of_ne (P.embedReal_ne_sentinelKey u' _), hm.real_eq u']
       sentinel_eq := fun y hy => by
-        by_cases hys : y = s_last
-        · subst hys
-          rw [Function.update_self, ite_eq_right (by dsimp only [s_last, sentinelKey]; omega)]
+        rcases eq_or_ne y s_last with rfl | hys
+        · rw [Function.update_self, ite_eq_right (by dsimp only [s_last]; grind)]
         · rw [Function.update_of_ne hys, hm.sentinel_eq y hy]
-          have hs_val_ne : y.val ≠ P.univ + (sc - 1) := fun hv =>
-            hys (Fin.ext (by dsimp only [s_last, sentinelKey]; omega))
+          have : y.val ≠ P.univ + (sc - 1) := fun hv =>
+            hys (Fin.ext (by dsimp only [s_last]; grind))
           split_ifs <;> first | rfl | omega }, hdom₁⟩
 
 theorem MatchesExternal.insert_fresh_full {P : TreeSchedule} {d : P.PaddedDict} {sc : ℕ}
@@ -947,9 +890,7 @@ theorem MatchesExternal.insert_fresh_full {P : TreeSchedule} {d : P.PaddedDict} 
       (sc - 1) (Function.update dict u (some v.val)) := by
   intro s_last
   obtain ⟨hm₁, hdom₁⟩ := hm.pop_sentinel hnot_lt hsc
-  have hx_fresh₁ : P.embedReal u ∉ P.paddedDom (Function.update d s_last none) := by
-    rw [P.paddedDom_update_none, mem_erase]; exact fun h => hx_fresh h.2
-  exact hm₁.insert_fresh_lt hx_fresh₁ (by rw [hdom₁]; have := P.two_le_cap; omega) v
+  exact hm₁.insert_fresh_lt (by grind) (by grind) v
 
 theorem MatchesExternal.delete_ge {P : TreeSchedule} {d : P.PaddedDict} {sc : ℕ}
     {dict : Dictionary.State P.univ} (hm : P.MatchesExternal d sc dict)
@@ -957,10 +898,9 @@ theorem MatchesExternal.delete_ge {P : TreeSchedule} {d : P.PaddedDict} {sc : �
     (hge_cap : P.cap ≤ #(P.paddedDom d)) :
     P.MatchesExternal (Function.update d (P.embedReal u) none) sc
       (Function.update dict u none) := by
-  have hcard_d : #(P.paddedDom d) = P.cap := by have := hm.card_hi; omega
   have hdom' : #(P.paddedDom (Function.update d (P.embedReal u) none)) = P.cap - 1 := by
-    rw [P.paddedDom_update_none, card_erase_of_mem hx_dom, hcard_d]
-  exact hm.update_real u none (by rw [hdom']) (by rw [hdom']; omega)
+    rw [P.paddedDom_update_none, card_erase_of_mem hx_dom]; have := hm.card_hi; omega
+  exact hm.update_real u none (by omega) (by omega)
 
 private theorem MatchesExternal.push_sentinel {P : TreeSchedule} {d : P.PaddedDict} {sc : ℕ}
     {dict : Dictionary.State P.univ} (hm : P.MatchesExternal d sc dict)
@@ -973,21 +913,16 @@ private theorem MatchesExternal.push_sentinel {P : TreeSchedule} {d : P.PaddedDi
   have hs_fresh : s_new ∉ P.paddedDom d :=
     mt (hm.sentinelKey_mem_paddedDom_iff ⟨sc, hsc_lt⟩).mp (by dsimp; omega)
   have hdom₁ : #(P.paddedDom (Function.update d s_new (some ⟨0, P.val_pos⟩))) = P.cap := by
-    rw [P.paddedDom_update_some, card_insert_of_notMem hs_fresh, hcard_d]
-    have := P.two_le_cap; omega
+    rw [P.paddedDom_update_some, card_insert_of_notMem hs_fresh]; grind
   refine ⟨
-    { sentCount_le := by omega
-      card_lo := by rw [hdom₁]; omega
-      card_hi := by rw [hdom₁]
+    { sentCount_le := by omega, card_lo := by omega, card_hi := by omega
       real_eq := fun u' => by
         rw [Function.update_of_ne (P.embedReal_ne_sentinelKey u' _), hm.real_eq u']
       sentinel_eq := fun y hy => by
-        by_cases hys : y = s_new
-        · subst hys
-          rw [Function.update_self, ite_eq_left (by dsimp only [s_new, sentinelKey]; omega)]
+        rcases eq_or_ne y s_new with rfl | hys
+        · rw [Function.update_self, ite_eq_left (by dsimp only [s_new]; grind)]
         · rw [Function.update_of_ne hys, hm.sentinel_eq y hy]
-          have hs_val_ne : y.val ≠ P.univ + sc := fun hv =>
-            hys (Fin.ext (by dsimp only [s_new, sentinelKey]; omega))
+          have : y.val ≠ P.univ + sc := fun hv => hys (Fin.ext (by dsimp only [s_new]; grind))
           split_ifs <;> first | rfl | omega }, hdom₁⟩
 
 theorem MatchesExternal.delete_lt {P : TreeSchedule} {d : P.PaddedDict} {sc : ℕ}
@@ -1000,9 +935,7 @@ theorem MatchesExternal.delete_lt {P : TreeSchedule} {d : P.PaddedDict} {sc : �
       (sc + 1) (Function.update dict u none) := by
   intro s_new
   obtain ⟨hm₁, hdom₁⟩ := hm.push_sentinel hnot_ge hsc_lt
-  have hx_dom₁ : P.embedReal u ∈ P.paddedDom (Function.update d s_new (some ⟨0, P.val_pos⟩)) :=
-    P.paddedDom_update_some d s_new _ ▸ mem_insert_of_mem hx_dom
-  exact hm₁.delete_ge hx_dom₁ (by rw [hdom₁])
+  exact hm₁.delete_ge (by grind) (by omega)
 
 namespace TreeState
 

@@ -8,6 +8,7 @@ Authors: Samuel Schlesinger, Aviv Bar Natan, Christian Reitwiessner, Edward Lock
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.AutonneTakagi
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Compound
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.GaussJordan
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTranspose
@@ -40,6 +41,9 @@ Consolidated concrete executable (`decide`) and boundary/counterexample checks f
   `[Finite m]` are required for finite spiky decompositions (non-unital zero multiplication and
   infinite block-diagonal Sylvester–Hadamard), plus an exact `M.spikyRank = 1` witness on
   `Fin 2 × ℕ`.
+- `Matrix.AutonneTakagi`: explicit `2 × 2` Autonne–Takagi factorization of `!![0, 1; 1, 0]`,
+  `exists_takagi` on non-Hermitian symmetric `!![0, I; I, 0]`, zero-matrix and `Fin 0`
+  boundaries, and negative witness for Hermitian non-symmetric `!![1, I; -I, 1]`.
 -/
 
 set_option linter.privateModule false
@@ -341,7 +345,8 @@ open scoped MatrixOrder
 exact minimax ratio `optQuadRatio Φ id = 1` and `minQuadSpecCorr Φ id = 1`. -/
 example :
     let boolFeature : Bool → (Fin 2 → ℝ) := fun b => ![1, signVal b]
-    optQuadRatio boolFeature id = 1 ∧ minQuadSpecCorr boolFeature id = 1 := by
+    HasQuadPTF boolFeature id ∧
+      optQuadRatio boolFeature id = 1 ∧ minQuadSpecCorr boolFeature id = 1 := by
   intro boolFeature
   let P : _root_.Matrix (Fin 2) (Fin 2) ℝ := vecMulVec ![1, 1] ![1, 1]
   let Q : _root_.Matrix (Fin 2) (Fin 2) ℝ := vecMulVec ![1, -1] ![1, -1]
@@ -371,7 +376,9 @@ example :
     intro b
     cases b <;> simp [P, Q, boolFeature, dotProduct, mulVec, Fin.sum_univ_two]
   obtain ⟨cert⟩ := quadPTFCert_of_loewner hB.1 hB.2 hm hr
-  have hopt_le : optQuadRatio boolFeature id ≤ 1 := optQuadRatio_le_of_cert le_rfl ⟨cert⟩
+  have hhas : HasQuadPTF boolFeature id := ⟨1, le_rfl, ⟨cert⟩⟩
+  have hopt_le : optQuadRatio boolFeature id ≤ 1 :=
+    optQuadRatio_le_of_cert le_rfl ⟨cert⟩
   have hle_opt : 1 ≤ optQuadRatio boolFeature id :=
     le_optQuadRatio ⟨1, le_rfl, ⟨cert⟩⟩ fun _ hρ _ => hρ
   have hmin_ge : 1 ≤ minQuadSpecCorr boolFeature id := by
@@ -379,7 +386,7 @@ example :
     rw [heq]
     simpa using weak_duality_quadPTF cert μ₀
   have hmin_le : minQuadSpecCorr boolFeature id ≤ 1 := (minQuadSpecCorr_mem_Icc _ _).2
-  exact ⟨le_antisymm hopt_le hle_opt, le_antisymm hmin_le hmin_ge⟩
+  exact ⟨hhas, le_antisymm hopt_le hle_opt, le_antisymm hmin_le hmin_ge⟩
 
 /-- Negative witness: `id : Bool → Bool` over constant `Φ _ _ = 1` has zero signed correlation
 under uniform `μ`, so `¬ HasQuadPTF (fun _ _ => 1) id`. -/
@@ -461,5 +468,154 @@ example :
   exact le_antisymm hle hpos
 
 end SpikyRank
+
+section AutonneTakagi
+
+open _root_.Matrix
+
+/-- Concrete `2 × 2` Autonne–Takagi witness for the swap matrix `A = !![0, 1; 1, 0]` with explicit
+unitary `U = (1 / √2) • !![1, I; 1, -I]` and Takagi values `d = ![1, 1]`, checking `A.IsSymm`,
+unitarity of `U`, factorization `A = U * diagonal d * Uᵀ`, Frobenius norm squared `2`,
+`A.traceNorm = 2`, `‖A.det‖ = 1`, `A.rank = 2`, and `(A * Aᴴ * A).traceNorm = 2`. -/
+example :
+    let A : _root_.Matrix (Fin 2) (Fin 2) ℂ := !![(0 : ℂ), 1; 1, 0]
+    let U : _root_.Matrix (Fin 2) (Fin 2) ℂ :=
+      ((Real.sqrt 2)⁻¹ : ℂ) • !![(1 : ℂ), Complex.I; 1, -Complex.I]
+    let d : Fin 2 → ℝ := ![1, 1]
+    A.IsSymm ∧
+    U ∈ unitaryGroup (Fin 2) ℂ ∧
+    A = U * _root_.Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ ∧
+    ∑ i, ∑ j, ‖A i j‖ ^ 2 = 2 ∧
+    A.traceNorm = 2 ∧
+    ‖A.det‖ = 1 ∧
+    A.rank = 2 ∧
+    (A * Aᴴ * A).traceNorm = 2 := by
+  intro A U d
+  have hSymm : A.IsSymm := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> rfl
+  have hsq2 : (((Real.sqrt 2 : ℝ) : ℂ)⁻¹) ^ 2 = 1 / 2 := by
+    rw [inv_pow, ← Complex.ofReal_pow, Real.sq_sqrt (by norm_num)]
+    norm_num
+  have hU : U ∈ unitaryGroup (Fin 2) ℂ := by
+    rw [_root_.Matrix.mem_unitaryGroup_iff]
+    ext i j
+    fin_cases i <;> fin_cases j <;>
+      simp [U, _root_.Matrix.mul_apply, _root_.Matrix.star_apply, Fin.sum_univ_two,
+        ← Complex.ofReal_inv] <;>
+      ring_nf <;>
+      norm_num [hsq2]
+  have hEq : A = U * _root_.Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ := by
+    ext i j
+    fin_cases i <;> fin_cases j <;>
+      simp [A, U, d, _root_.Matrix.mul_apply, _root_.Matrix.vecMul_diagonal, Fin.sum_univ_two,
+        ← Complex.ofReal_inv] <;>
+      ring_nf <;>
+      norm_num [hsq2]
+  have hd : ∀ i, 0 ≤ d i := fun i => by fin_cases i <;> norm_num [d]
+  have hFrob : ∑ i, ∑ j, ‖A i j‖ ^ 2 = 2 := by
+    rw [← _root_.Matrix.takagi_sum_sq_eq_frobenius hU hEq]
+    norm_num [d, Fin.sum_univ_two]
+  have hTrNorm : A.traceNorm = 2 := by
+    rw [_root_.Matrix.takagi_traceNorm_eq_sum hU hd hEq]
+    norm_num [d, Fin.sum_univ_two]
+  have hDet : ‖A.det‖ = 1 := by
+    rw [_root_.Matrix.takagi_norm_det hU hd hEq]
+    simp [d, Fin.prod_univ_two]
+  have hRank : A.rank = 2 := by
+    rw [_root_.Matrix.takagi_rank hU hd hEq]
+    have hfilt : (Finset.univ.filter fun i : Fin 2 => 0 < d i) = Finset.univ := by
+      ext i
+      fin_cases i <;> simp [d]
+    rw [hfilt, Finset.card_fin]
+  have hSch3 : (A * Aᴴ * A).traceNorm = 2 := by
+    rw [_root_.Matrix.takagi_traceNorm_mul_conjTranspose_mul hU hd hEq]
+    norm_num [d, Fin.sum_univ_two]
+  exact ⟨hSymm, hU, hEq, hFrob, hTrNorm, hDet, hRank, hSch3⟩
+
+/-- Non-Hermitian complex symmetric matrix `B = !![0, I; I, 0]`: `B.IsSymm` holds,
+`¬ B.IsHermitian`, and `Matrix.IsSymm.exists_takagi` yields a unitary `U` and Takagi values `d`
+with `d 0 = 1 ∧ d 1 = 1`, `B.traceNorm = 2`, `B.rank = 2`, `‖B.det‖ = 1`, and
+`∑ i, ∑ j, ‖B i j‖ ^ 2 = 2`. -/
+example :
+    let B : _root_.Matrix (Fin 2) (Fin 2) ℂ := !![(0 : ℂ), Complex.I; Complex.I, 0]
+    B.IsSymm ∧ ¬ B.IsHermitian ∧
+    (∃ U ∈ unitaryGroup (Fin 2) ℂ, ∃ d : Fin 2 → ℝ,
+      B = U * _root_.Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ ∧ d 0 = 1 ∧ d 1 = 1) ∧
+    B.traceNorm = 2 ∧ B.rank = 2 ∧ ‖B.det‖ = 1 ∧ ∑ i, ∑ j, ‖B i j‖ ^ 2 = 2 := by
+  intro B
+  have hSymm : B.IsSymm := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> rfl
+  have hNotHerm : ¬ B.IsHermitian := by
+    intro hH
+    have h01 := congrArg Complex.im (hH.apply 0 1)
+    norm_num [B] at h01
+  have hdet : ‖B.det‖ = 1 := by simp [B, _root_.Matrix.det_fin_two]
+  have hfrob : ∑ i, ∑ j, ‖B i j‖ ^ 2 = 2 := by norm_num [B, Fin.sum_univ_two]
+  obtain ⟨U, d, hU, hd, hB⟩ := hSymm.exists_takagi
+  have hprod : d 0 * d 1 = 1 := by
+    simpa [Fin.prod_univ_two, hdet] using (_root_.Matrix.takagi_norm_det hU hd hB).symm
+  have hsq : d 0 ^ 2 + d 1 ^ 2 = 2 := by
+    simpa [Fin.sum_univ_two] using (_root_.Matrix.takagi_sum_sq_eq_frobenius hU hB).trans hfrob
+  have hdiff : (d 0 - d 1) ^ 2 = 0 := by
+    calc
+      (d 0 - d 1) ^ 2 = d 0 ^ 2 + d 1 ^ 2 - 2 * (d 0 * d 1) := by ring
+      _ = 0 := by rw [hsq, hprod]; norm_num
+  have heq : d 0 = d 1 := sub_eq_zero.mp (sq_eq_zero_iff.mp hdiff)
+  have hsq1 : d 0 ^ 2 = 1 := by
+    calc
+      d 0 ^ 2 = d 0 * d 1 := by rw [pow_two, ← heq]
+      _ = 1 := hprod
+  have hd0 : d 0 = 1 := by
+    rcases sq_eq_one_iff.mp hsq1 with h | h
+    · exact h
+    · exact absurd (h ▸ hd 0) (by norm_num)
+  have hd1 : d 1 = 1 := heq.symm.trans hd0
+  have hTrNorm : B.traceNorm = 2 := by
+    rw [_root_.Matrix.takagi_traceNorm_eq_sum hU hd hB, Fin.sum_univ_two, hd0, hd1]
+    norm_num
+  have hRank : B.rank = 2 := by
+    rw [_root_.Matrix.takagi_rank hU hd hB]
+    have hfilt : (Finset.univ.filter fun i : Fin 2 => 0 < d i) = Finset.univ := by
+      ext i
+      fin_cases i <;> simp [hd0, hd1]
+    rw [hfilt, Finset.card_fin]
+  exact ⟨hSymm, hNotHerm, ⟨U, hU, d, hB, hd0, hd1⟩, hTrNorm, hRank, hdet, hfrob⟩
+
+/-- Negative and boundary witnesses: Hermitian non-symmetric `!![1, I; -I, 1]` fails `IsSymm` and
+admits no Autonne–Takagi factorization, the zero matrix `0 : Matrix (Fin 2) (Fin 2) ℂ` has rank
+`0`, trace norm `0`, and determinant `0`, and `Matrix.IsSymm.exists_takagi` holds on `Fin 0`. -/
+example :
+    let C : _root_.Matrix (Fin 2) (Fin 2) ℂ := !![(1 : ℂ), Complex.I; -Complex.I, 1]
+    let Z : _root_.Matrix (Fin 2) (Fin 2) ℂ := 0
+    C.IsHermitian ∧ ¬ C.IsSymm ∧
+    (¬ ∃ U ∈ unitaryGroup (Fin 2) ℂ, ∃ d : Fin 2 → ℝ,
+      C = U * _root_.Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ) ∧
+    Z.IsSymm ∧ Z.rank = 0 ∧ Z.traceNorm = 0 ∧ ‖Z.det‖ = 0 ∧
+    (∃ (U : _root_.Matrix (Fin 0) (Fin 0) ℂ) (d : Fin 0 → ℝ),
+      U ∈ unitaryGroup (Fin 0) ℂ ∧ (∀ i : Fin 0, 0 ≤ d i) ∧
+      (0 : _root_.Matrix (Fin 0) (Fin 0) ℂ) =
+        U * _root_.Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ) := by
+  intro C Z
+  have hCH : C.IsHermitian := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> simp [C]
+  have hCS : ¬ C.IsSymm := by
+    intro hS
+    have h01 := congrArg Complex.im (hS.apply 0 1)
+    norm_num [C] at h01
+  have hCno : ¬ ∃ U ∈ unitaryGroup (Fin 2) ℂ, ∃ d : Fin 2 → ℝ,
+      C = U * _root_.Matrix.diagonal (fun i => (d i : ℂ)) * Uᵀ := by
+    rintro ⟨U, d, _, hEq⟩
+    apply hCS
+    rw [hEq, _root_.Matrix.IsSymm, _root_.Matrix.transpose_mul, _root_.Matrix.transpose_mul,
+      _root_.Matrix.transpose_transpose, _root_.Matrix.diagonal_transpose, _root_.Matrix.mul_assoc]
+  have hZ : Z.IsSymm := by ext i j; simp [Z]
+  have hFin0 := (_root_.Matrix.IsSymm.ext (A := (0 : _root_.Matrix (Fin 0) (Fin 0) ℂ))
+    fun i => Fin.elim0 i).exists_takagi
+  exact ⟨hCH, hCS, hCno, hZ, by simp [Z], _root_.Matrix.traceNorm_zero, by simp [Z], hFin0⟩
+
+end AutonneTakagi
 
 end CslibFrontierTests.Foundations.LinearAlgebra.MatrixBoundaries

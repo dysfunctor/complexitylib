@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Foundations.Data.BitString.Counter
-import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.WordRAM.Notation
@@ -409,19 +408,22 @@ column `c` and the word `pv` from registers `1`, `2`, `3`, `5` and `10` (`exec_e
 def elimPass : Code .standard 14 := .seq (ram[ rK ← #0 ]) (.loop (.lt rK rM) elimBody)
 
 /-- **One elimination pass in a caller-given memory window.** Let the caller's state `y` hold `m`
-in register `1`, a base address `b` in register `2`, `1` in register `3`, a column `c` in
-register `5` and a word `pv < 2 ^ (n + 1)` in register `10`, with the word `W[j] < 2 ^ (n + 1)` at
-address `b + j` for `j < m`. Memory outside this window and the other registers are arbitrary. At
-every width `w` at which `b + m` and `2 ^ (n + 1) - 1` fit, `elimPass` replaces cell `b + j` by
-`elimWord c pv W[j]` within `14 m + 3` instructions, preserves registers `0` to `5`, and preserves
-every memory cell outside `[b, b + m)`. -/
+in register `1`, a base address `b` in register `2`, `1` in register `3`, a `w`-fitting column `c`
+in register `5` (`Fits w (y.regs 5)`) and a word `pv < 2 ^ (n + 1)` in register `10`, with the word
+`W[j] < 2 ^ (n + 1)` at address `b + j` for `j < m`. Memory outside this window and the other
+registers are arbitrary. At every width `w` at which `b + m`, `2 ^ (n + 1) - 1`, and `c` fit,
+`elimPass` replaces cell `b + j` by `elimWord c pv W[j]` within `14 m + 3` instructions, preserves
+registers `0` to `5` (certifying `Fits w (z.regs 5)`), and preserves every memory cell outside
+`[b, b + m)`. -/
 theorem exec_elimPass {w n b : ℕ} (W : List ℕ) (y : Data 14)
     (hm : y.regs 1 = W.length) (hbase : y.regs 2 = b) (hone : y.regs 3 = 1)
     (hmfit : Fits w (b + W.length)) (hn : Fits w (2 ^ (n + 1) - 1))
+    (hcfit : Fits w (y.regs 5))
     (hmem : ∀ j < W.length, y.mem (b + j) = W.getD j 0)
     (hWlt : ∀ x ∈ W, x < 2 ^ (n + 1)) (hpv : y.regs 10 < 2 ^ (n + 1)) :
     ∃ z, ExecWithin w elimPass y z (14 * W.length + 3) ∧
       (∀ i : Fin 14, i.val < 6 → z.regs i = y.regs i) ∧
+      Fits w (z.regs 5) ∧
       (∀ j < W.length, z.mem (b + j) = elimWord (y.regs 5) (y.regs 10) (W.getD j 0)) ∧
       ∀ a, (a < b ∨ b + W.length ≤ a) → z.mem a = y.mem a := by
   have hWfit : ∀ x ∈ W, Fits w x := fun x hx => by have := hWlt x hx; fits
@@ -464,6 +466,7 @@ theorem exec_elimPass {w n b : ℕ} (W : List ℕ) (y : Data 14)
   · intro v m _ hzm
     refine ⟨by omega,
       fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) | wram_simp,
+      hcfit,
       fun j hj => ?_, fun a ha => ?_⟩
     · rw [hzm]
       simp only [mem, show b ≤ b + j ∧ b + j < b + W.length from ⟨by omega, by omega⟩, and_self,
@@ -490,8 +493,9 @@ private theorem exec_colBody {w n b : ℕ} (W : List ℕ) (y : Data 14)
   wram_call (exec_search W y hm hbase hone hzero hmfit hmem hWfit) framed
     with v₁ m₁ ⟨hm₁, -, hp₁⟩
   have hpv : v₁ rPiv < 2 ^ (n + 1) := by rw [hp₁]; exact pivotWord_lt (Nat.two_pow_pos _) hWlt
+  have hc' : Fits w (y.regs 5) := hc.of_le (Nat.le_succ _)
   wram_call (exec_elimPass (n := n) (b := b) W _ ..) framed
-    [hm, hbase, hone, hmfit, hn, hm₁, hmem, hWlt, hpv]
+    [hm, hbase, hone, hmfit, hn, hc', hm₁, hmem, hWlt, hpv]
     with v₂ m₂ ⟨-, hm₂, hf₂⟩
   wram_exec * [hone]
   refine ⟨fun i hi => by fin_cases i <;> first | exact absurd hi (by decide) | wram_simp,

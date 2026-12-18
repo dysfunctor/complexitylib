@@ -49,10 +49,12 @@ first coordinates. -/
   ∀ a ∈ T, ∀ b ∈ T, a.fst = b.fst → a.snd = b.snd
 
 /-- The empty set is valid. -/
+@[simp]
 theorem isValid_empty {m q : ℕ} : IsValid (∅ : Finset (Fin m × Fin q)) := fun a ha =>
   absurd ha (Finset.notMem_empty a)
 
 /-- Every singleton set is valid. -/
+@[simp]
 theorem isValid_singleton {m q : ℕ} (e : Fin m × Fin q) :
     IsValid ({e} : Finset (Fin m × Fin q)) := by
   intro a ha b hb _
@@ -64,30 +66,17 @@ theorem isValid_subset {m q : ℕ} {T₁ T₂ : Finset (Fin m × Fin q)}
   fun a ha b hb hfst => h₂ a (hsub ha) b (hsub hb) hfst
 
 /-- Every polynomial graph `hrGraph k ℓ P` is valid. -/
+@[simp]
 theorem isValid_hrGraph (k ℓ : ℕ) (P : Fin (hrD k ℓ) → Fin (hrQ k ℓ)) :
-    IsValid (hrGraph k ℓ P) := by
-  intro a ha b hb hfst
-  unfold hrGraph at ha hb
-  rcases Finset.mem_image.mp ha with ⟨i, _, rfl⟩
-  rcases Finset.mem_image.mp hb with ⟨j, _, rfl⟩
-  dsimp only at hfst ⊢
-  rw [hfst]
+    IsValid (hrGraph k ℓ P) := fun _ ha _ hb hfst => by
+  simp only [mem_hrGraph] at ha hb
+  rw [← ha, ← hb, hfst]
 
 /-- `T ⊆ hrGraph k ℓ P` iff `P` evaluates to `a.snd` on `hrColElem k ℓ a.fst` for all `a ∈ T`. -/
 theorem subset_hrGraph_iff (k ℓ : ℕ) (P : Fin (hrD k ℓ) → Fin (hrQ k ℓ))
     (T : Finset (Fin (hrCol k ℓ) × Fin (hrQ k ℓ))) :
     T ⊆ hrGraph k ℓ P ↔ ∀ a ∈ T, hrPolyEval k ℓ P (hrColElem k ℓ a.fst) = a.snd := by
-  constructor
-  · intro hsub a ha
-    have hmem := hsub ha
-    unfold hrGraph at hmem
-    rcases Finset.mem_image.mp hmem with ⟨i, _, hi⟩
-    have h1 : i = a.fst := (Prod.mk.inj hi).left
-    have h2 : hrPolyEval k ℓ P (hrColElem k ℓ i) = a.snd := (Prod.mk.inj hi).right
-    rwa [← h1]
-  · intro hall a ha
-    unfold hrGraph
-    exact Finset.mem_image.mpr ⟨a.fst, Finset.mem_univ _, Prod.ext rfl (hall a ha)⟩
+  simp only [Finset.subset_iff, mem_hrGraph]
 
 /-- Exact `d_k`-wise independence of polynomial graphs: for any valid `T` with `|T| ≤ hrD k ℓ`
 and `hrCol k ℓ ≤ hrQ k ℓ`, `hrPolyProb k ℓ (fun P => T ⊆ hrGraph k ℓ P) = (hrQ k ℓ ^ |T|)⁻¹`. -/
@@ -96,7 +85,7 @@ theorem hrPolyProb_subset_hrGraph {k ℓ : ℕ} (hmq : hrCol k ℓ ≤ hrQ k ℓ
     (hT : IsValid T) (hcard : T.card ≤ hrD k ℓ) :
     hrPolyProb k ℓ (fun P => T ⊆ hrGraph k ℓ P) = ((hrQ k ℓ : ℝ) ^ T.card)⁻¹ := by
   classical
-  let e : Fin (hrQ k ℓ) ≃ _ := gf2Equiv (hrBits k ℓ) (by unfold hrBits; omega)
+  let e : Fin (hrQ k ℓ) ≃ _ := gf2Equiv (hrBits k ℓ) (by grind)
   let _ : Fintype (GaloisField 2 (hrBits k ℓ)) := Fintype.ofEquiv (Fin (hrQ k ℓ)) e
   have hcol_inj : Function.Injective (hrColElem k ℓ) := fun i j hij => Fin.ext <| by
     simpa only [hrColElem, Nat.mod_eq_of_lt (lt_of_lt_of_le i.isLt hmq),

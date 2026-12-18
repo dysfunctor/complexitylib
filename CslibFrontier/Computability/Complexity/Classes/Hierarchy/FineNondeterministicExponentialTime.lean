@@ -34,7 +34,8 @@ has an `8 k + 16` gap in the exponent because it runs the quadratic universal si
 the simulator with the `O(t log t)` windowed universal machine
 (`Turing.MultiTapeTM.Universal.computableInO_universal_nlogn`), choosing certificates of length
 `certLen e m = 2 ^ (m - e * Nat.size (m + 1))` (computed in unary in `O(2 ^ n)` time via
-`ComputableInO.unary_two_pow`), and testing the horizon `horizon c P = 2 ^ (P + c)` without
+`ComputableInOWithOutput.unary_two_pow`), and testing the horizon `horizon c P = 2 ^ (P + c)`
+without
 writing it in unary (`Nat.size m ≤ 2 ^ r ↔ Nat.size (Nat.size m - 1) ≤ r`) narrows the gap to a
 fixed polynomial factor:
 
@@ -207,14 +208,14 @@ private theorem computableInPolyTime_horizonTest (c shift : ℕ) :
     exact decide_eq_decide.mpr
       (size_le_two_pow_iff (x.length + shift) (2 * (undelimit x).length + 1 + c))
 
-attribute [local irreducible] ComputableInO in
+attribute [local irreducible] ComputableInOWithOutput in
 /-- **Fast `lazyAccepts` simulation** via the `O(t log t)` windowed universal machine: on input
 `(code, y, v)`, the simulation runs in time `O(|enc| + (|code| + 1)^dd + (|y| + 1)^db +
 ((|code| + 1)^ed + 1)^6 * (budget e y v + 1) * (log₂ (budget e y v + 1) + 1))`, with no quadratic
 dependence on `|v|`. -/
 private theorem exists_computableInO_fineAccepts :
     ∃ (dd ed : ℕ), ∀ e : ℕ, ∃ (db : ℕ),
-      ComputableInO
+      ComputableInOWithOutput
         (fun q : List Bool × List Bool × List Bool =>
           Diagonal.lazyAccepts (budget e) q.1 q.2.1 q.2.2)
         Diagonal.encLazyAcceptsInput encBool
@@ -229,9 +230,10 @@ private theorem exists_computableInO_fineAccepts :
   obtain ⟨dd, ed, hwin⟩ := exists_computableInO_windowedLazyAccepts
   refine ⟨dd, ed, fun e => ?_⟩
   obtain ⟨db, hacc⟩ := hwin e
-  have hfst := ComputableInO.fst encBits (encProd encBits encBits)
-  have hsnd := ComputableInO.snd encBits (encProd encBits encBits)
-  have hmap := (hfst.prod ((ComputableInO.fst encBits encBits).comp_linear hsnd)).prod hsnd
+  have hfst := ComputableInOWithOutput.fst encBits (encProd encBits encBits)
+  have hsnd := ComputableInOWithOutput.snd encBits (encProd encBits encBits)
+  have hmap :=
+    (hfst.prod ((ComputableInOWithOutput.fst encBits encBits).comp_linear hsnd)).prod hsnd
   refine ⟨db, ((hacc.comp hmap).mono 6 (fun q => ?_) (fun q => ?_)).of_enc_eq fun _ => rfl⟩
   all_goals
     have hlen : (encWindowedInput ((q.1, q.2.1), q.2)).length ≤
@@ -278,7 +280,7 @@ private theorem computableInPolyTime_capBudget (e : ℕ) :
     · rw [Nat.min_eq_left (of_decide_eq_true h)]
     · rw [Nat.min_eq_right (Nat.le_of_not_le (of_decide_eq_false (Bool.eq_false_iff.2 h)))]
 
-attribute [local irreducible] ComputableInO Universal.decodeDesc Universal.eDesc in
+attribute [local irreducible] ComputableInOWithOutput Universal.decodeDesc Universal.eDesc in
 private theorem computableInPolyTime_capTest (e : ℕ) :
     ComputableInPolyTime (capTest e)
       (encProd (encProd (encProd encBits encBits) encUnary) encBits) encBool := by
@@ -344,13 +346,13 @@ private theorem computableInPolyTime_capTest (e : ℕ) :
       fun b : Bool => !b).computableInPolyTime
   exact hnot_poly.comp (hv_poly.comp hU_poly)
 
-attribute [local irreducible] ComputableInO Universal.decodeDesc Universal.eDesc in
+attribute [local irreducible] ComputableInOWithOutput Universal.decodeDesc Universal.eDesc in
 /-- Exhaustive search at the end of an interval runs in time
 `2 ^ (K * (|enc q| + certLen e |q.2|))`, using `capTest e` so the search predicate is
 polynomial-time in the supplied unary certificate length `u` (and agrees with `budget e` when
 `u = certLen e |q.2|`). -/
 private theorem exists_computableInO_fineBrute (e : ℕ) :
-    ∃ K, ComputableInO
+    ∃ K, ComputableInOWithOutput
       (fun q : List Bool × List Bool =>
         (Cslib.BitString.enumList (certLen e q.2.length)).any
           (Diagonal.lazyAccepts (budget e) q.1 q.2))
@@ -369,7 +371,8 @@ private theorem exists_computableInO_fineBrute (e : ℕ) :
       q.2.length - e * Nat.size (q.2.length + 1)) encQ encUnary :=
     hExp0.comp (ComputableInPolyTime.snd encBits encBits)
   obtain ⟨C, hcl⟩ := hExp.exists_computableInO_unary_two_pow
-  have hpair := (ComputableInO.of_eq (f := fun q : List Bool × List Bool => q) (encIn := encQ)
+  have hpair :=
+    (ComputableInOWithOutput.of_eq (f := fun q : List Bool × List Bool => q) (encIn := encQ)
     (encMid := encQ) fun _ => rfl).prod hcl
   have h := hsearch.comp hpair
   refine ⟨3 * K₀ + 4, (h.mono (C + 3) (fun q => ?_) (fun q => ?_)).of_enc_eq fun q => ?_⟩
@@ -420,16 +423,17 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
   set dt := max d1 d2
   let Ctest : List Bool × List Bool → ℕ := fun p =>
     (encProd encBits encBits p).length + (p.1.length + 1) ^ dt + 1
-  have hfst := ComputableInO.fst encBits encBits
+  have hfst := ComputableInOWithOutput.fst encBits encBits
   have hleft (p : List Bool × List Bool) : p.1.length ≤ (encProd encBits encBits p).length := by
     simpa only [encBits_apply] using length_le_encProd_left encBits encBits p
-  have hc₀ : ComputableInO (fun p : List Bool × List Bool => Diagonal.shortDesc (undelimit p.1))
+  have hc₀ :
+    ComputableInOWithOutput (fun p : List Bool × List Bool => Diagonal.shortDesc (undelimit p.1))
       (encProd encBits encBits) encBool Ctest (fun p => 3 * Ctest p) := by
-    have hunf : ComputableInO (fun p : List Bool × List Bool => undelimit p.1)
+    have hunf : ComputableInOWithOutput (fun p : List Bool × List Bool => undelimit p.1)
         (encProd encBits encBits) encBits
         (fun p => (encProd encBits encBits p).length)
         (fun p => (encProd encBits encBits p).length) := by
-      refine ((ComputableInO.of_linear (.of_undelimit fun _ => rfl)).comp hfst).mono 2
+      refine ((ComputableInOWithOutput.of_linear (.of_undelimit fun _ => rfl)).comp hfst).mono 2
         (fun p => ?_) (fun p => ?_)
       all_goals
         have := hleft p
@@ -442,7 +446,8 @@ theorem exists_fineExpLazyDiagonal_mem_NTIME :
       omega
   have hmono_dt {f : List Bool → Bool} {d k : ℕ} (hd : d ≤ dt)
       (hf : ComputableInDegree f encBits encBool d k) :
-      ComputableInO (fun p : List Bool × List Bool => f p.1) (encProd encBits encBits) encBool
+      ComputableInOWithOutput (fun p : List Bool × List Bool => f p.1)
+        (encProd encBits encBits) encBool
         Ctest (fun p => (encProd encBits encBits p).length + (p.1.length + 1) ^ d) := by
     refine (hf.inO.comp hfst).mono_time 1 fun p => ?_
     have hpow : (p.1.length + 1) ^ d ≤ (p.1.length + 1) ^ dt :=

@@ -163,30 +163,29 @@ import check_encoding_readability as cer  # noqa: E402
 import check_hardness_assumptions as cha  # noqa: E402
 import check_security_premises as csp  # noqa: E402
 import lean_outputs as lo  # noqa: E402
+from reduction_witnesses_format import (  # noqa: E402
+    BASELINE_REL,
+    CONSUMERS,
+    EQUALITY_MODULE,
+    FIELDS,
+    INSTANCE,
+    KINDS,
+    OPTIONAL,
+    SCOPE,
+    TAGS,
+    VIA,
+    VIA_FIELDS,
+    baseline_text,
+    valid_entry,
+)
 
-BASELINE = ROOT / "scripts/reduction_witnesses_baseline.json"
+BASELINE = ROOT / BASELINE_REL
 # A change to the checker or its baseline covers every module, so that its own CI run shows
 # whether the whole library still matches.
 CHECKER_FILES = frozenset({csp.TOOL, "scripts/check_reduction_witnesses.py",
-                           "scripts/reduction_witnesses_baseline.json"})
+                           "scripts/reduction_witnesses_format.py", BASELINE_REL})
 UPDATE = "python3 scripts/check_reduction_witnesses.py --update-baseline"
 RULE = "AGENTS.md, Security theorems"
-KINDS = ("gap", "via_certified_program", "exempt")
-VIA = "via_certified_program"
-# The declarations that a `via_certified_program` entry names.
-VIA_FIELDS = ("program", "certificate", "equality", "headline")
-# The file that holds the equality, when it is not the entry's `module`.
-EQUALITY_MODULE = "equality_module"
-# An entry whose equality holds only at the headline's instance: `"scope": "instance"`, with the
-# reduction's consumers outside its module pinned by name, each with one of `TAGS`.
-SCOPE, INSTANCE, CONSUMERS = "scope", "instance", "consumers"
-TAGS = ("headline", "concrete", "reduction")
-# The fields of an entry of each kind, in the order they are written; `EQUALITY_MODULE` is
-# optional, and so are `SCOPE` and `CONSUMERS`, which come together.
-FIELDS = {"gap": ("module", "kind", "why"), "exempt": ("module", "kind", "why"),
-          VIA: ("module", "kind", "program", "certificate", "equality", EQUALITY_MODULE,
-                "headline", SCOPE, CONSUMERS, "why")}
-OPTIONAL = frozenset({EQUALITY_MODULE, SCOPE, CONSUMERS})
 
 
 @dataclass(frozen=True)
@@ -299,23 +298,6 @@ def uncertified(reductions: dict[str, Reduction]) -> dict[str, Reduction]:
     return {name: r for name, r in reductions.items() if not r.certificate}
 
 
-def valid_entry(value: object) -> bool:
-    """Whether a baseline value has the fields of its kind, the optional ones aside, as strings,
-    a `via_certified_program` entry names its four declarations, and an entry scoped to one
-    instance has `"scope": "instance"` with its consumers, an object from names to `TAGS`."""
-    if not isinstance(value, dict) or value.get("kind") not in KINDS:
-        return False
-    fields = set(FIELDS[value["kind"]])
-    consumers = value.get(CONSUMERS, {})
-    return (fields - OPTIONAL <= set(value) <= fields
-            and (SCOPE in value) == (CONSUMERS in value)
-            and all(isinstance(v, str) for f, v in value.items() if f != CONSUMERS)
-            and all(value[f].strip() for f in (*VIA_FIELDS, EQUALITY_MODULE) if f in value)
-            and value.get(SCOPE, INSTANCE) == INSTANCE
-            and isinstance(consumers, dict)
-            and all(isinstance(n, str) and n.strip() and t in TAGS for n, t in consumers.items()))
-
-
 def _parse_baseline(text: str, label: str) -> dict[str, dict]:
     data = json.loads(text)
     if not (isinstance(data, dict) and all(valid_entry(v) for v in data.values())):
@@ -370,18 +352,6 @@ def check_gap_ratchet(
             "non-reduction"
         )
     return errors
-
-
-def baseline_text(entries: dict[str, dict]) -> str:
-    """One entry per line, grouped by module, so concurrent edits rarely touch the same lines."""
-    order = sorted(entries, key=lambda n: (entries[n]["module"], n))
-    def value(entry: dict, f: str) -> object:
-        return dict(sorted(entry[f].items())) if f == CONSUMERS else entry[f]
-    lines = [f" {json.dumps(n, ensure_ascii=False)}: "
-             + json.dumps({f: value(entries[n], f) for f in FIELDS[entries[n]["kind"]]
-                           if f in entries[n]}, ensure_ascii=False)
-             for n in order]
-    return "{\n" + ",\n".join(lines) + ("\n" if lines else "") + "}\n"
 
 
 def tracked_definitions(checks: dict[str, ViaCheck]) -> dict[str, str]:

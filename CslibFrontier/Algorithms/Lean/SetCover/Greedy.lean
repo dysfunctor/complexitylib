@@ -57,8 +57,8 @@ one inequality against an arbitrary fractional cover, so no linear-programming A
 against the fractional optimum (`sum_greedy_le_harmonic_mul_fractional`), hence against every
 cover (`sum_greedy_le_harmonic_mul`, [WilliamsonShmoys2011], Theorem 1.12 with `g = d`); taking
 `d = |U|` gives the `H_n` guarantee of [WilliamsonShmoys2011], Theorem 1.11
-(`sum_greedy_le_harmonic_card_mul`). Over `ℝ`, Mathlib's `harmonic_le_one_add_log` gives
-`cost ≤ (1 + log d) · w(C)` (`sum_greedy_le_one_add_log_mul`).
+(`sum_greedy_le_harmonic_card_mul`). Over `ℝ`, for `1 ≤ d`, Mathlib's `harmonic_le_one_add_log`
+gives `cost ≤ (1 + log d) · w(C)` (`sum_greedy_le_one_add_log_mul`).
 
 Earlier greedy analyses for unweighted set cover are due to Johnson and Lovász; see
 [WilliamsonShmoys2011], Chapter 1, Chapter Notes.
@@ -358,16 +358,17 @@ theorem sum_greedy_le_harmonic_card_mul {U : Finset α} {C : Finset ι}
 
 end Cost
 
-/-- **The logarithmic guarantee**: over `ℝ`, if the candidates `C` cover `U` and each of their
-sets meets `U` in at most `d` elements, the greedy cover costs at most `(1 + log d)` times the cost
-of `C`, by `harmonic_le_one_add_log`. -/
+/-- **The logarithmic guarantee**: over `ℝ`, if `1 ≤ d`, the candidates `C` cover `U`, and each of
+their sets meets `U` in at most `d` elements, the greedy cover costs at most `(1 + log d)` times
+the cost of `C`, by `harmonic_le_one_add_log`. -/
 theorem sum_greedy_le_one_add_log_mul {S : ι → Finset α} {w : ι → ℝ}
-    {J : List ι} {U : Finset α} {C : Finset ι} {d : ℕ} (hw : ∀ j ∈ J, 0 ≤ w j)
+    {J : List ι} {U : Finset α} {C : Finset ι} {d : ℕ} (hd1 : 1 ≤ d) (hw : ∀ j ∈ J, 0 ≤ w j)
     (hCJ : ∀ j ∈ C, j ∈ J) (hcov : ∀ a ∈ U, ∃ j ∈ C, a ∈ S j)
     (hd : ∀ j ∈ C, (S j ∩ U).card ≤ d) :
-    ((greedy S w J U).map w).sum ≤ (1 + Real.log d) * ∑ j ∈ C, w j :=
-  (sum_greedy_le_harmonic_mul hw hCJ hcov hd).trans
-    (mul_le_mul_of_nonneg_right (harmonic_le_one_add_log d)
+    ((greedy S w J U).map w).sum ≤ (1 + Real.log d) * ∑ j ∈ C, w j := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.one_le_iff_ne_zero.mp hd1)
+  exact (sum_greedy_le_harmonic_mul hw hCJ hcov hd).trans
+    (mul_le_mul_of_nonneg_right (harmonic_le_one_add_log (m + 1))
       (Finset.sum_nonneg fun j hj => hw j (hCJ j hj)))
 
 end Cslib.Algorithms.Lean.SetCover

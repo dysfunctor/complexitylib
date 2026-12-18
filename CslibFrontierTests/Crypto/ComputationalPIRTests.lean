@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Crypto.Protocols.PIR.Computational.EpochPIR
 import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliFamily
 import CslibFrontier.Crypto.Protocols.PIR.Computational.GoldwasserMicaliRecursiveFamily
 import CslibFrontier.Crypto.Protocols.PIR.Computational.LWEFamily
@@ -19,7 +20,9 @@ import CslibFrontier.Init
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.RealizePPT
+import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum.Prime
+import Mathlib.Tactic.Ring
 
 /-!
 # Computational PIR scheme and preprocessing tests
@@ -797,3 +800,287 @@ private theorem biasedPiano_not_indistinguishable_lt_quarter :
 end CslibFrontierTests.Crypto.ConcretePirPreprocessing
 
 end ConcretePirPreprocessingSection
+
+/-! ## ComputationalPIREpochPIR -/
+
+section ComputationalPIREpochPIRSection
+
+namespace CslibFrontierTests.Crypto.ComputationalPIREpochPIR
+
+open scoped BigOperators
+open Cslib Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.CoeffExpansion
+open Cslib.Crypto.Protocols.PIR.Computational
+
+/-- Concrete signed EpochPIR witness secret `s_int = ![1, -1, 1, 0] ∈ Negacyclic ℤ 4`
+(`B_s = 1`, `‖s_int‖₁ = 3`). -/
+private def epWitnessSInt : Negacyclic ℤ 4 := Negacyclic.ofCoeffs ![1, -1, 1, 0]
+
+/-- Concrete RLWE secret key `z_int ∈ Negacyclic ℤ 8` (`B_z = 1`). -/
+private def epWitnessZInt : Negacyclic ℤ 8 :=
+  Negacyclic.ofCoeffs ![1, 0, -1, 0, 0, 1, 0, 0]
+
+/-- Concrete RLWE secret key `z ∈ Negacyclic (ZMod 65537) 8`. -/
+private def epWitnessZ : Negacyclic (ZMod 65537) 8 := castPoly epWitnessZInt
+
+/-- Concrete `2 × 8 × 4` partitioned database `D` over `ZMod 2` (`B = 2, d' = 8, m_col = 4`). -/
+private def epWitnessD : Fin 2 → Fin 8 → Fin 4 → ZMod 2 :=
+  fun b i t => (((b.val + 1) * (i.val + 1) + t.val) : ZMod 2)
+
+/-- Concrete `2 × 8 × 4` SimplePIR hint table `H` over `ZMod 32` (`q = 32`). -/
+private def epWitnessH : Fin 2 → Fin 8 → Fin 4 → ZMod 32 :=
+  fun b i t => (((3 * b.val + 5 * i.val + 7 * t.val + 1) % 32 : ℕ) : ZMod 32)
+
+/-- Concrete nonzero LWE query noise `e_k` for each epoch query `k : Fin 4` (`‖D *ᵥ e_k‖_∞ ≤ 1`). -/
+private def epWitnessEK : Fin 4 → Fin 4 → ℤ := fun k t => if t = k then 1 else 0
+
+/-- Concrete initial `CoeffExpansion.expand` noise `e_0 ∈ Negacyclic ℤ 8` (`B_0 = 1`). -/
+private def epWitnessE0 : Negacyclic ℤ 8 := Negacyclic.ofCoeffs ![1, 0, -1, 0, 1, 0, -1, 0]
+
+/-- Concrete `CoeffExpansion.expand` mask `a_s ∈ Negacyclic (ZMod 65537) 8`. -/
+private def epWitnessMask : Negacyclic (ZMod 65537) 8 :=
+  Negacyclic.ofCoeffs ![17, 43, 91, 128, 5, 77, 199, 211]
+
+/-- Concrete `CoeffExpansion` Galois KSK masks for `m = 2, m' = 3, b_dec = 2, ℓ = 9, Q = 65537`. -/
+private def epWitnessKskA : Fin 2 → Fin 9 → Negacyclic (ZMod 65537) 8 :=
+  fun r j => Negacyclic.ofCoeffs fun i =>
+    (((r.val + 1) * 13 + j.val * 7 + i.val * 5 + 1 : ℕ) : ZMod 65537)
+
+/-- Concrete noiseless (`B_ksk = 0`) `ExpandKey 2 3 65537 9` for the end-to-end witness. -/
+private def epWitnessKskClean : ExpandKey 2 3 65537 9 where
+  keys r :=
+    let hk : Odd (2 ^ 3 / 2 ^ r.val + 1) :=
+      odd_two_pow_div_add_one (Nat.lt_of_lt_of_le r.isLt (by decide))
+    ⟨fun j =>
+      ⟨epWitnessKskA r j, epWitnessKskA r j * epWitnessZ +
+        (2 ^ (j.val * 2) : ZMod 65537) • galoisAutomorph (2 ^ 3 / 2 ^ r.val + 1) hk epWitnessZ⟩⟩
+
+/-- Concrete packed `ct_s` encrypting `padSecret epWitnessSInt` under `epWitnessZ` with noise
+`epWitnessE0`. -/
+private def epWitnessCtS : Ciphertext 8 65537 where
+  mask := epWitnessMask
+  body := epWitnessMask * epWitnessZ +
+    queryScale (32 / 2 ^ 1) 65537 2 • castPoly (padSecret (m := 2) (m' := 3) epWitnessSInt) +
+      castPoly epWitnessE0
+
+/-- Concrete nonzero RGSW noise (`B_rgsw = 1`) for `cmuxRowSelect`. -/
+private def epWitnessRgswE : Fin 9 → Negacyclic ℤ 8 :=
+  fun j => Negacyclic.ofCoeffs fun i => if i.val = j.val % 8 then (-1) ^ j.val else 0
+
+/-- Concrete RGSW mask polynomial vector for `cmuxRowSelect`. -/
+private def epWitnessRgswA (tag : ℕ) : Fin 9 → Negacyclic (ZMod 65537) 8 := fun j =>
+  Negacyclic.ofCoeffs fun i => ((tag * 19 + j.val * 11 + i.val * 3 + 2 : ℕ) : ZMod 65537)
+
+/-- Concrete target schedule `(bStar_k, lStar_k, jStar_k)` across all `4` epoch queries. -/
+private def epWitnessSchedule : Fin 4 → Fin 2 × Fin 8 × Fin 4
+  | 0 => (0, 3, 2) | 1 => (1, 5, 0) | 2 => (0, 7, 3) | 3 => (1, 1, 1)
+
+private theorem epWitness_hm : (2 : ℕ) ≤ 3 := by decide
+
+private theorem epWitness_hksk :
+    IsExpandKey epWitness_hm 2 epWitnessZ epWitnessKskClean 0 := fun r => by
+  refine ⟨fun _ => 0, fun j => ?_, fun _ i => by simp⟩
+  simp only [epWitnessKskClean, stepAutomorph, Ciphertext.phase, map_zero, add_zero]
+  ring
+
+private theorem epWitness_hct_s :
+    epWitnessCtS.phase epWitnessZ =
+      queryScale (32 / 2 ^ 1) 65537 2 • castPoly (padSecret (m := 2) (m' := 3) epWitnessSInt) +
+        castPoly epWitnessE0 := by
+  simp only [epWitnessCtS, Ciphertext.phase]
+  ring
+
+private theorem epWitness_he_De (k : Fin 4) (b : Fin 2) (i : Fin 8) :
+    |∑ t : Fin 4, ((epWitnessD b i t).val : ℤ) * epWitnessEK k t| ≤ (1 : ℕ) := by
+  fin_cases k <;> fin_cases b <;> fin_cases i <;> decide
+
+/-- Concrete non-vacuity witness for composed `EpochPIR[Col, cmuxRowSelector]` correctness
+(`d = 4, d' = 8, B = 2, m_col = 4, r = 1, q = 32, p = 2, Q = 65537`, signed secret `s_int`):
+`epochPIR_colSelect_phase_and_noise_le` feeds `cmuxRowSelector_deterministic_correct`, which
+retrieves `D bStar lStar jStar` at all `4` epoch queries. -/
+example (k : Fin 4) :
+    let (bStar, lStar, jStar) := epWitnessSchedule k
+    let sel : Fin 1 → RGSWCiphertext 8 65537 9 := fun _ =>
+      rgswEncrypt 2 epWitnessZ (if bStar.val.testBit 0 then 1 else 0)
+        (epWitnessRgswA (2 * k.val + 1)) (epWitnessRgswA (2 * k.val + 2))
+        epWitnessRgswE epWitnessRgswE
+    let C_mono : RGSWCiphertext 8 65537 9 :=
+      rgswEncrypt 2 epWitnessZ (Negacyclic.negacyclicMonomial (2 * 8 - lStar.val))
+        (epWitnessRgswA (2 * k.val + 10)) (epWitnessRgswA (2 * k.val + 11))
+        epWitnessRgswE epWitnessRgswE
+    let W := fun b : Fin 2 =>
+      hintProduct (expand (by decide : 2 ≤ 3) 2 epWitnessKskClean epWitnessCtS)
+        (roundHint 1 32 epWitnessH) b k
+    let ans := roundAns 1 32
+      (epochAnswer 32 2 epWitnessSInt epWitnessD epWitnessH (epWitnessEK k) jStar k)
+    let C := fun b : Fin 2 => colSelect (ans b) (W b)
+    cmuxRowDecode (by decide) epWitnessZ (cmuxRowSelect 1 2 9 16384 8192 sel C_mono C) =
+      epWitnessD bStar lStar jStar := by
+  have hm : (2 : ℕ) ≤ 3 := by decide
+  dsimp only
+  let bStar := (epWitnessSchedule k).1
+  let lStar := (epWitnessSchedule k).2.1
+  let jStar := (epWitnessSchedule k).2.2
+  have hC := epochPIR_colSelect_phase_and_noise_le (B := 2) (m_col := 4) (q := 32) (r := 1)
+    (p := 2) (B_ksk := 0) (B_0 := 1) (B_s := 1) (B_De := 1) hm (by decide) (by decide)
+    (by decide) (by decide) epWitnessZ epWitnessSInt (fun j => by fin_cases j <;> decide)
+    epWitnessKskClean epWitness_hksk epWitnessCtS epWitnessE0 epWitness_hct_s
+    (fun i => by fin_cases i <;> decide) epWitnessD epWitnessH k jStar (epWitnessEK k)
+    (epWitness_he_De k) (by decide)
+  choose e_Col hC_ph hC_bd using hC
+  have hs_l1 : (∑ t : Fin 4, (epWitnessSInt.coeffs t).natAbs) = 3 := by decide
+  have hrgsw_bd : ∀ (j : Fin 9) (i : Fin 8), |(epWitnessRgswE j).coeffs i| ≤ (1 : ℕ) :=
+    fun j i => by fin_cases j <;> fin_cases i <;> decide
+  let sel : Fin 1 → RGSWCiphertext 8 65537 9 := fun _ =>
+    rgswEncrypt 2 epWitnessZ (if bStar.val.testBit 0 then 1 else 0)
+      (epWitnessRgswA (2 * k.val + 1)) (epWitnessRgswA (2 * k.val + 2))
+      epWitnessRgswE epWitnessRgswE
+  let C_mono : RGSWCiphertext 8 65537 9 :=
+    rgswEncrypt 2 epWitnessZ (Negacyclic.negacyclicMonomial (2 * 8 - lStar.val))
+      (epWitnessRgswA (2 * k.val + 10)) (epWitnessRgswA (2 * k.val + 11))
+      epWitnessRgswE epWitnessRgswE
+  let C : Fin 2 → Ciphertext 8 65537 := fun b =>
+    colSelect (roundAns 1 32
+        (epochAnswer 32 2 epWitnessSInt epWitnessD epWitnessH (epWitnessEK k) jStar k) b)
+      (hintProduct (expand hm 2 epWitnessKskClean epWitnessCtS) (roundHint 1 32 epWitnessH) b k)
+  have hdet := cmuxRowSelector_deterministic_correct (d' := 8) (Q := 65537) (p := 2) (v := 1)
+    (bDec := 2) (ℓ := 9) (qA := 16384) (qB := 8192) (B_rgsw := 1) (B_z := 1)
+    (B_in := colSelectNoiseBound 16 65537 (hintRoundingNoiseBound 1 1 3)
+      (hintProductNoiseBound 4 8 16 65537 1 (4 * 1 + 3 * (9 * 8 * (2 ^ 2 - 1) * 0))))
+    (by decide) (by decide) (by decide) epWitnessZInt (fun i => by fin_cases i <;> decide)
+    bStar lStar sel (fun _ => epWitnessRgswE) (fun _ => epWitnessRgswE)
+    (fun lvl => by
+      fin_cases lvl
+      exact isRGSW_rgswEncrypt _ _ _ _ _ _ _)
+    (fun _ => hrgsw_bd) (fun _ => hrgsw_bd) C_mono epWitnessRgswE epWitnessRgswE
+    (isRGSW_rgswEncrypt _ _ _ _ _ _ _) hrgsw_bd hrgsw_bd
+    C (Negacyclic.ofCoeffs fun i => epWitnessD bStar i jStar) (e_Col bStar) (hC_ph bStar)
+    (fun i => by simpa [hs_l1] using hC_bd bStar i) (by decide)
+  simpa [bStar, lStar, jStar, sel, C_mono, C, epWitnessZ] using hdet
+
+private theorem mem_support_cmuxRowSelector_query {m' v Q p bDec ℓ qA qB : ℕ} [NeZero Q]
+    (zSamp eSamp : ProbComp (Negacyclic ℤ (2 ^ m'))) (z_int : Negacyclic ℤ (2 ^ m'))
+    (bStar : Fin (2 ^ v)) (lStar : Fin (2 ^ m'))
+    (a0_s a1_s : Fin v → Fin ℓ → Negacyclic (ZMod Q) (2 ^ m'))
+    (e0_s e1_s : Fin v → Fin ℓ → Negacyclic ℤ (2 ^ m'))
+    (he0_s : ∀ lvl j, e0_s lvl j ∈ (ProbComp.eval eSamp).support)
+    (he1_s : ∀ lvl j, e1_s lvl j ∈ (ProbComp.eval eSamp).support)
+    (a0_m a1_m : Fin ℓ → Negacyclic (ZMod Q) (2 ^ m'))
+    (e0_m e1_m : Fin ℓ → Negacyclic ℤ (2 ^ m'))
+    (he0_m : ∀ j, e0_m j ∈ (ProbComp.eval eSamp).support)
+    (he1_m : ∀ j, e1_m j ∈ (ProbComp.eval eSamp).support) :
+    ((fun lvl : Fin v => rgswEncrypt bDec (castPoly (q := Q) z_int)
+        (if bStar.val.testBit lvl.val then 1 else 0)
+        (a0_s lvl) (a1_s lvl) (e0_s lvl) (e1_s lvl)),
+      rgswEncrypt bDec (castPoly (q := Q) z_int)
+        (Negacyclic.negacyclicMonomial (2 * 2 ^ m' - lStar.val)) a0_m a1_m e0_m e1_m) ∈
+      (ProbComp.eval ((cmuxRowSelector m' v Q p bDec ℓ qA qB zSamp eSamp).query
+        z_int () (bStar, lStar))).support := by
+  change _ ∈ (ProbComp.eval (do
+    let z : Negacyclic (ZMod Q) (2 ^ m') := castPoly (q := Q) z_int
+    let sel ← OracleComp.pi fun lvl : Fin v => do
+      let a0 ← ProbComp.uniform (Fin ℓ → Negacyclic (ZMod Q) (2 ^ m'))
+      let a1 ← ProbComp.uniform (Fin ℓ → Negacyclic (ZMod Q) (2 ^ m'))
+      let e0 ← OracleComp.replicateFin ℓ eSamp
+      let e1 ← OracleComp.replicateFin ℓ eSamp
+      return rgswEncrypt bDec z (if bStar.val.testBit lvl.val then 1 else 0) a0 a1 e0 e1
+    let a0_m' ← ProbComp.uniform (Fin ℓ → Negacyclic (ZMod Q) (2 ^ m'))
+    let a1_m' ← ProbComp.uniform (Fin ℓ → Negacyclic (ZMod Q) (2 ^ m'))
+    let e0_m' ← OracleComp.replicateFin ℓ eSamp
+    let e1_m' ← OracleComp.replicateFin ℓ eSamp
+    let C_mono := rgswEncrypt bDec z (Negacyclic.negacyclicMonomial (2 * 2 ^ m' - lStar.val))
+      a0_m' a1_m' e0_m' e1_m'
+    return (sel, C_mono))).support
+  rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
+  refine ⟨fun lvl => rgswEncrypt bDec (castPoly (q := Q) z_int)
+    (if bStar.val.testBit lvl.val then 1 else 0) (a0_s lvl) (a1_s lvl) (e0_s lvl) (e1_s lvl),
+    ?_, ?_⟩
+  · rw [ProbComp.mem_support_pi_iff]
+    intro lvl
+    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    refine ⟨a0_s lvl, by simp, ?_⟩
+    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    refine ⟨a1_s lvl, by simp, ?_⟩
+    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    refine ⟨e0_s lvl, (ProbComp.mem_support_replicateFin_iff _ _ _).mpr (he0_s lvl), ?_⟩
+    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    refine ⟨e1_s lvl, (ProbComp.mem_support_replicateFin_iff _ _ _).mpr (he1_s lvl), ?_⟩
+    simp
+  · rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    refine ⟨a0_m, by simp, ?_⟩
+    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    refine ⟨a1_m, by simp, ?_⟩
+    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    refine ⟨e0_m, (ProbComp.mem_support_replicateFin_iff _ _ _).mpr he0_m, ?_⟩
+    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    refine ⟨e1_m, (ProbComp.mem_support_replicateFin_iff _ _ _).mpr he1_m, ?_⟩
+    simp
+
+private def epWitnessPureSel (k : Fin 4) : Fin 1 → RGSWCiphertext (2 ^ 3) 65537 9 :=
+  fun lvl => rgswEncrypt 2 (castPoly (q := 65537) epWitnessZInt)
+    (if (epWitnessSchedule k).1.val.testBit lvl.val then 1 else 0)
+    (epWitnessRgswA (2 * k.val + 1)) (epWitnessRgswA (2 * k.val + 2))
+    (fun _ => epWitnessE0) (fun _ => epWitnessE0)
+
+private def epWitnessPureCMono (k : Fin 4) : RGSWCiphertext (2 ^ 3) 65537 9 :=
+  rgswEncrypt 2 (castPoly (q := 65537) epWitnessZInt)
+    (Negacyclic.negacyclicMonomial (2 * 2 ^ 3 - (epWitnessSchedule k).2.1.val))
+    (epWitnessRgswA (2 * k.val + 10)) (epWitnessRgswA (2 * k.val + 11))
+    (fun _ => epWitnessE0) (fun _ => epWitnessE0)
+
+/-- Direct instantiation of `epochPIR_cmux_correct` with point-mass samplers `pure epWitnessZInt`
+and `pure epWitnessE0` across all `4` epoch queries, witnessing its support premises without a
+separate `hη_le` hypothesis. -/
+example (k : Fin 4) :
+    let bStar := (epWitnessSchedule k).1
+    let lStar := (epWitnessSchedule k).2.1
+    let jStar := (epWitnessSchedule k).2.2
+    let zSamp : ProbComp (Negacyclic ℤ (2 ^ 3)) := pure epWitnessZInt
+    let eSamp : ProbComp (Negacyclic ℤ (2 ^ 3)) := pure epWitnessE0
+    let Row := cmuxRowSelector 3 1 65537 2 2 9 16384 8192 zSamp eSamp
+    let W := fun b : Fin (2 ^ 1) =>
+      hintProduct (expand epWitness_hm 2 epWitnessKskClean epWitnessCtS)
+        (roundHint 1 32 epWitnessH) b k
+    let ans' := roundAns 1 32
+      (epochAnswer 32 2 epWitnessSInt epWitnessD epWitnessH (epWitnessEK k) jStar k)
+    Row.decode epWitnessZInt (bStar, lStar)
+        (Row.select () (epWitnessPureSel k, epWitnessPureCMono k)
+          fun b => colSelect (ans' b) (W b)) =
+      epWitnessD bStar lStar jStar := by
+  intro bStar lStar jStar zSamp eSamp Row W ans'
+  have hsk : (epWitnessZInt, ()) ∈ (ProbComp.eval
+      ((cmuxRowSelector 3 1 65537 2 2 9 16384 8192 zSamp eSamp).keyGen)).support := by
+    change (epWitnessZInt, ()) ∈ (ProbComp.eval (do
+      let z_int ← zSamp
+      return (z_int, ()))).support
+    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    exact ⟨epWitnessZInt, by simp [zSamp], by simp⟩
+  have hq_row := mem_support_cmuxRowSelector_query (m' := 3) (v := 1) (Q := 65537) (p := 2)
+    (bDec := 2) (ℓ := 9) (qA := 16384) (qB := 8192) zSamp eSamp epWitnessZInt bStar lStar
+    (fun _ => epWitnessRgswA (2 * k.val + 1)) (fun _ => epWitnessRgswA (2 * k.val + 2))
+    (fun _ _ => epWitnessE0) (fun _ _ => epWitnessE0)
+    (fun _ _ => by simp only [eSamp, ProbComp.eval_pure, PMF.mem_support_pure_iff])
+    (fun _ _ => by simp only [eSamp, ProbComp.eval_pure, PMF.mem_support_pure_iff])
+    (epWitnessRgswA (2 * k.val + 10)) (epWitnessRgswA (2 * k.val + 11))
+    (fun _ => epWitnessE0) (fun _ => epWitnessE0)
+    (fun _ => by simp only [eSamp, ProbComp.eval_pure, PMF.mem_support_pure_iff])
+    (fun _ => by simp only [eSamp, ProbComp.eval_pure, PMF.mem_support_pure_iff])
+  exact epochPIR_cmux_correct (m := 2) (m' := 3) (v := 1) (m_col := 4) (Q := 65537)
+    (q := 32) (r := 1) (p := 2) (b_dec := 2) (ℓ := 9) (qA := 16384) (qB := 8192) (B_rgsw := 1)
+    (B_z := 1) (B_ksk := 0) (B_0 := 1) (B_s := 1) (B_De := 1) epWitness_hm (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) zSamp eSamp
+    (fun _ hz i => by
+      simp only [zSamp, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hz
+      subst hz
+      fin_cases i <;> decide)
+    (fun _ he i => by
+      simp only [eSamp, ProbComp.eval_pure, PMF.mem_support_pure_iff] at he
+      subst he
+      fin_cases i <;> decide)
+    epWitnessSInt (fun j => by fin_cases j <;> decide) (by decide) epWitnessZInt hsk
+    epWitnessKskClean epWitness_hksk epWitnessCtS epWitnessE0 epWitness_hct_s
+    (fun i => by fin_cases i <;> decide) epWitnessD epWitnessH k bStar lStar jStar
+    (epWitnessEK k) (epWitness_he_De k) _ hq_row
+
+end CslibFrontierTests.Crypto.ComputationalPIREpochPIR
+
+end ComputationalPIREpochPIRSection

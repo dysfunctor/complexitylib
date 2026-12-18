@@ -12,9 +12,9 @@ uncentered output after a real increment from zero row and default. These determ
 fixtures do not instantiate every stochastic hypothesis of the moment theorem. -/
 
 namespace NormalizedAtomCapacityTests
-open Matrix.FourthRootHierarchyParams.NormalizedRow
-open Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Finset Cslib Matrix Cslib.RowCompression
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
 open scoped BigOperators
 open Classical in
 private lemma unit_rank_zero (HP : FourthRootHierarchyParams 16 1 16 32 8)
@@ -77,8 +77,8 @@ theorem compatible_zero_start_nonzero_output (HP : FourthRootHierarchyParams 16 
 end NormalizedAtomCapacityTests
 
 namespace NormalizedAtomCapacityTests
-open Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
-open Cslib Cslib.RowCompression Matrix
+open Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Cslib Cslib.RowCompression Matrix Cslib.LogSpaceDerandomization
 open Classical in
 /-- Raising K preserves the hierarchy contracts: the gate requirement is a lower bound. -/
 private def raiseRank (HP : FourthRootHierarchyParams 16 1 16 32 8) (K : ℕ) (hK : HP.K ≤ K) :
@@ -96,7 +96,8 @@ theorem large_rank_regression : ∃ HP : FourthRootHierarchyParams 16 1 16 32 8,
       let w : Unit → Fin 2 → ℝ := fun _ ν => if ν = 0 then 1 else ζ * (3 / 4)
       let a := iterate Finset.univ (compatibleCapacity HP.K 1) (fun _ => HP.K) (fun _ => scale / 2)
         (fun _ => w) (⟨0, 0⟩ : State Unit) 1
-      0 < a.defaultValue ∧ 0 < Matrix.FourthRootHierarchyParams.NormalizedRow.output HP ζ
+      0 < a.defaultValue ∧ 0 <
+          Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.output HP ζ
         (a.row () 0) (a.row () 1)
         (firstRank Finset.univ HP.K a.defaultValue a.row) := by
   obtain ⟨HP⟩ := FourthRootHierarchyParams.nonempty (by norm_num : (0 : ℝ)<16) (by norm_num : (0

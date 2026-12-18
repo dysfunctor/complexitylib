@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
 import Mathlib.Data.List.TakeDrop
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Zify
 
 /-!
 # The level-zero connector order (L2)

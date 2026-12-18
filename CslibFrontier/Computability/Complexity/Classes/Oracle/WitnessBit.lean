@@ -91,7 +91,7 @@ prepared variable has witness bit `true` form a problem in `E ^ NP`: prepare, th
 self-reduction against the oracle `encCNF '' SAT`, which is in `NP`. -/
 theorem preimage_witnessBit_mem_ENP {α : Type} {enc : α ↪ List Bool} {prepare : α → CNF ℕ × ℕ}
     {S : α → ℕ} {d : ℕ}
-    (hprepare : ComputableInO prepare enc (encProd encCNF encNat)
+    (hprepare : ComputableInOWithOutput prepare enc (encProd encCNF encNat)
       (fun a => 2 ^ (d * (enc a).length)) S) :
     {a | SAT.witnessBit (prepare a) = true} ∈ ENP enc :=
   mem_ENP.mpr ⟨encCNF '' SAT, image_SAT_mem_NP,
@@ -108,7 +108,7 @@ bit `true` form a problem in `E ^ NP`. -/
 theorem preimage_witnessBit_mem_ENP_of_computableInO_pad {α : Type} {enc : α ↪ List Bool}
     {prepare : α → CNF ℕ × ℕ} {ν S : α → ℕ} {a b C D : ℕ}
     (hν : ∀ x, ν x ≤ a * (enc x).length + b)
-    (hpad : ComputableInO prepare enc (encProd encCNF encNat)
+    (hpad : ComputableInOWithOutput prepare enc (encProd encCNF encNat)
       (fun x => C * 2 ^ (D * ν x) * ((enc x).length + 1) ^ D) S) :
     {x | SAT.witnessBit (prepare x) = true} ∈ ENP enc := by
   have hT (x : α) : C * 2 ^ (D * ν x) * ((enc x).length + 1) ^ D ≤

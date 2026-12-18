@@ -209,6 +209,26 @@ theorem wordRAM_zmod2_square_checks :
     (by decide) hw_ok (T := T) (verifyTime_square_eq 4 2).le
   exact ⟨hhalt, hcalls, hbits, hcomp (by decide), hbad⟩
 
+/-- Direct witness for `mulVecCode_spec` at width `w = 4` (`q = 2`) with explicit `hv_fit`
+bounds on the input vector slice, alongside `¬Fits 4 17` showing an oversized entry whose residue
+`17 % 2 = 1` would fit is excluded. -/
+example :
+    let x : Data 28 :=
+      ⟨fun r => if r = Reg.one then 1 else if r = Reg.qReg then 2
+        else if r = Reg.vecPtr then 4 else if r = Reg.outPtr then 6
+        else if r = Reg.rowsReg ∨ r = Reg.colsReg then 2 else 0,
+       fun a => if a = 0 ∨ a = 2 ∨ a = 3 ∨ a = 4 ∨ a = 5 then 1 else 0⟩
+    (∃ y, ExecWithin 4 mulVecCode x y 72 ∧
+      VecAt y.mem 6 (A2 *ᵥ readVec 2 x.mem 4 2)) ∧ ¬Fits 4 17 := by
+  intro x
+  obtain ⟨y, hy, hvec, -⟩ :=
+    mulVecCode_spec (w := 4) (q := 2) (mBase := 0) (vBase := 4) (oBase := 6) A2 x
+      rfl rfl rfl rfl rfl rfl rfl rfl
+      (fun i j => by fin_cases i <;> fin_cases j <;> decide)
+      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+      (fun j hj => by interval_cases j <;> decide)
+  exact ⟨⟨y, hy, hvec⟩, by decide⟩
+
 /-- Rectangular `2 × 3` by `3 × 2` soundness over `ZMod 5` at width `w = 8`. -/
 example :
     let T := verifyTime 3 2 3 2

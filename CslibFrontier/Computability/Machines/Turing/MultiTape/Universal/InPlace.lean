@@ -77,10 +77,10 @@ lemma doubledT_run (w : List Bool) : doubledT.run () w = doubled w := by
   | cons b w ih => exact congrArg (true :: b :: ·) ih
 
 /-- A function computed by a transducer is computed in the space of its output. -/
-public theorem ComputableInO.of_transducer {Q : Type} [Finite Q] (τ : Transducer Bool Q)
+public theorem ComputableInOWithOutput.of_transducer {Q : Type} [Finite Q] (τ : Transducer Bool Q)
     {α β : Type} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool} {f : α → β}
     (hf : ∀ a, encOut (f a) = τ.run τ.q₀ (encIn a)) :
-    ComputableInO f encIn encOut (fun a => (encIn a).length)
+    ComputableInOWithOutput f encIn encOut (fun a => (encIn a).length)
       fun a => (encOut (f a)).length :=
   .of_bounds (τ.computableInTimeAndSpace hf) 8 (fun a => by omega)
     (fun _ => Nat.zero_le _) (fun a => by omega)
@@ -388,10 +388,10 @@ public theorem eOut_universal (d : Desc) (x : List ℕ) (t : ℕ) :
 
 /-! ### The parts of the fold, within bounds in the length of the state -/
 
-open ComputableInO
+open ComputableInOWithOutput
 
 /-- A round of the countdown. -/
-public lemma foldNext_inO : ComputableInO foldNext (encProd eSt encBool) eSt
+public lemma foldNext_inO : ComputableInOWithOutput foldNext (encProd eSt encBool) eSt
     (fun p => ((encProd eSt encBool p).length + 1) ^ 2)
     fun p => (encProd eSt encBool p).length + 1 := by
   have hs := fst eSt encBool
@@ -399,11 +399,11 @@ public lemma foldNext_inO : ComputableInO foldNext (encProd eSt encBool) eSt
   have hr := eSt_stepsLeft_inO.comp_linear hs
   have hk := eSt_countdown_inO.comp_linear hs
   have hcur := eSt_cur_inO.comp_linear hs
-  have hk1 := (ComputableInO.eq encNat).comp (hk.prod (const (encMid := encNat) 1))
+  have hk1 := (ComputableInOWithOutput.eq encNat).comp (hk.prod (const (encMid := encNat) 1))
   have hsucc := (of_linear (.of_cons_true (f := (· + 1)) (encIn := encUnary) (encMid := encUnary)
     fun n => rfl)).comp_linear hcur
   have hdigit := eSt_mk_inO hsim hr hk (hk1.ite hsucc hcur)
-  have hend := eSt_mk_inO hsim hr (ComputableInO.natPred.comp hk) hcur
+  have hend := eSt_mk_inO hsim hr (ComputableInOWithOutput.natPred.comp hk) hcur
   refine (((snd eSt encBool).ite hdigit hend).of_enc_eq (g := foldNext) fun p => ?_).mono 100
     (fun p => ?_) fun p => ?_
   · obtain ⟨⟨sim, r, k, cur⟩, b⟩ := p
@@ -444,25 +444,25 @@ lemma wTime_le (s : St) : wTime ((s.desc, s.cfg), symAt s) ≤ 9 * ((eSt s).leng
   nlinarith [Nat.le_self_pow (show 2 ≠ 0 by decide) ((eSt s).length + 1)]
 
 /-- The step at the end of a pass. -/
-public lemma stepAt_inO : ComputableInO stepAt eSt (encProd eCfg eSym)
+public lemma stepAt_inO : ComputableInOWithOutput stepAt eSt (encProd eCfg eSym)
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
   have hsim := eSt_toSimState_inO
   have hcfg := eSimState_cfg_inO.comp_linear hsim
   have hpos := eCfg_inputPos_inO.comp_linear hcfg
   have hor := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
     (encMid := encBool) fun b : Bool × Bool => b.1 || !b.2).inO_one.comp_linear
-      ((ComputableInO.natIsZero.comp_linear hpos).prod
-        (ComputableInO.natIsZero.comp_linear eSt_countdown_inO))
-  have hsym : ComputableInO symAt eSt eSym _ _ :=
+      ((ComputableInOWithOutput.natIsZero.comp_linear hpos).prod
+        (ComputableInOWithOutput.natIsZero.comp_linear eSt_countdown_inO))
+  have hsym : ComputableInOWithOutput symAt eSt eSym _ _ :=
     (hor.ite (const none) ((ComputableInDegree.optionSome (enc₁ := encUnary)
       (enc := eSym)).inO_one.comp_linear eSt_cur_inO)).of_enc_eq fun s => by
         simp only [symAt, Function.comp_apply]
         split_ifs <;> simp_all
   -- bridge for #862: tidy client of the plain `stepWith_inO`
-  have hctx : ComputableInO (fun s : St => ((s.desc, s.cfg), symAt s)) eSt eWCtx _ _ :=
+  have hctx : ComputableInOWithOutput (fun s : St => ((s.desc, s.cfg), symAt s)) eSt eWCtx _ _ :=
     (hsim.prod hsym).of_enc_eq fun _ => rfl
   have hstep := stepWith_inO.comp hctx
-  refine (((ComputableInO.natIsZero.comp_linear eSt_stepsLeft_inO).ite
+  refine (((ComputableInOWithOutput.natIsZero.comp_linear eSt_stepsLeft_inO).ite
     (hcfg.prod (const (encMid := eSym) none)) hstep).of_enc_eq (g := stepAt)
     fun s => ?_).mono 100 (fun s => ?_) fun s => ?_
   · simp only [stepAt, Function.comp_apply]
@@ -475,12 +475,12 @@ public lemma stepAt_inO : ComputableInO stepAt eSt (encProd eCfg eSym)
     split_ifs <;> linarith
 
 /-- The end of a pass. -/
-public lemma foldEnd_inO : ComputableInO foldEnd eSt eSt
+public lemma foldEnd_inO : ComputableInOWithOutput foldEnd eSt eSt
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
   have hd := eSimState_desc_inO.comp_linear eSt_toSimState_inO
   have hc := stepAt_inO.fst'
   have hpos := eCfg_inputPos_inO.comp_linear hc
-  have hr := ComputableInO.natPred.comp eSt_stepsLeft_inO
+  have hr := ComputableInOWithOutput.natPred.comp eSt_stepsLeft_inO
   refine ((eSt_mk_inO (eSimState_mk_inO hd hc) hr hpos
     (const (encMid := encUnary) 0)).of_enc_eq (g := foldEnd) fun _ => rfl).mono 100
     (fun s => ?_) fun s => ?_
@@ -493,13 +493,13 @@ public lemma foldEnd_inO : ComputableInO foldEnd eSt eSt
     nlinarith
 
 /-- What a pass emits. -/
-public lemma foldEmit_inO : ComputableInO foldEmit eSt encBits
+public lemma foldEmit_inO : ComputableInOWithOutput foldEmit eSt encBits
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
   have ho := stepAt_inO.snd'
   have hsome := (ComputableInDegree.isSome encUnary).inO_one.comp_linear ho
   have hn := (ComputableInDegree.getD (enc₁ := encUnary) (enc := eSym) 0).inO_one.comp_linear
     ho
-  have hdbl : ComputableInO (fun n => doubled (delimit (encUnary n))) encUnary encBits
+  have hdbl : ComputableInOWithOutput (fun n => doubled (delimit (encUnary n))) encUnary encBits
       (fun n => (encUnary n).length) fun n => (encUnary n).length :=
     (of_linear (ComputableInDegree.of_transducer doubledT (f := doubled) (encIn := encBits)
       (encMid := encBits) fun w => (doubledT_run w).symm)).comp_linear
@@ -514,17 +514,17 @@ public lemma foldEmit_inO : ComputableInO foldEmit eSt encBits
     split_ifs <;> nlinarith
 
 /-- Whether another pass follows. -/
-public lemma foldCont_inO : ComputableInO foldCont eSt encBool
+public lemma foldCont_inO : ComputableInOWithOutput foldCont eSt encBool
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
   refine (((ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
     fun b : Bool => !b).inO_one.comp_linear
-      (ComputableInO.natIsZero.comp_linear eSt_stepsLeft_inO)).of_enc_eq
+      (ComputableInOWithOutput.natIsZero.comp_linear eSt_stepsLeft_inO)).of_enc_eq
     (g := foldCont) fun s => by simp [foldCont]).mono 1 (fun s => ?_) fun s => ?_ <;>
   · have hL : (eSt s).length + 1 ≤ ((eSt s).length + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
     omega
 
 /-- Whether the simulated machine has halted. -/
-public lemma foldFinish_inO : ComputableInO foldFinish eSt eHalted
+public lemma foldFinish_inO : ComputableInOWithOutput foldFinish eSt eHalted
     (fun s => ((eSt s).length + 1) ^ 3) fun s => (eSt s).length + 1 := by
   have hc := eSimState_cfg_inO.comp_linear eSt_toSimState_inO
   refine (((ComputableInDegree.of_finite (encIn := encBool) (encMid := eHalted)
@@ -585,10 +585,10 @@ public lemma extractT_run_delimit (w u v : List Bool) :
   simp only [show extractT.q₀ = .descMarker from rfl, h₁, h₂, h₃]
 
 /-- The initial state, in the space of the description and the number of steps. -/
-public lemma foldInit_inO : ComputableInO foldInit eIn eSt
+public lemma foldInit_inO : ComputableInOWithOutput foldInit eIn eSt
     (fun i => (eIn i).length + ((encProd eDesc encNat (i.1, i.2.2)).length + 1) ^ 2)
     fun i => (encProd eDesc encNat (i.1, i.2.2)).length + 1 := by
-  have hext := ComputableInO.of_transducer extractT (f := fun i : Desc × List ℕ × ℕ =>
+  have hext := ComputableInOWithOutput.of_transducer extractT (f := fun i : Desc × List ℕ × ℕ =>
     (i.1, i.2.2)) (encIn := eIn) (encOut := encProd eDesc encNat)
     fun i => (extractT_run_delimit (eDesc i.1) (encList encUnary i.2.1) (encNat i.2.2)).symm
   have hd := fst eDesc encNat

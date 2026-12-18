@@ -178,7 +178,7 @@ example :
 example :
     ∃ (count : (Σ n, Circuit ternarySig n 1) → ℕ) (A e b : ℕ),
       count ⟨5, sampleTernaryCircuit⟩ = 16 ∧
-      ComputableInO count (Circuit.encCircuit encTernaryOp 1) encNat
+      ComputableInOWithOutput count (Circuit.encCircuit encTernaryOp 1) encNat
         (fun c => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale c.2.size)⌉₊ *
           ((Circuit.encCircuit encTernaryOp 1 c).length + 1) ^ e)
         (fun c => ((Circuit.encCircuit encTernaryOp 1 c).length + 1) ^ b) := by
@@ -191,7 +191,7 @@ example :
 example :
     ∃ (count : (Σ n, Circuit Boolean.signature n 1) → ℕ) (A e b : ℕ),
       count ⟨2, unsatDeMorgan⟩ = 0 ∧
-      ComputableInO count (Boolean.encCircuit 1) encNat
+      ComputableInOWithOutput count (Boolean.encCircuit 1) encNat
         (fun c => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale c.2.size)⌉₊ *
           ((Boolean.encCircuit 1 c).length + 1) ^ e)
         (fun c => ((Boolean.encCircuit 1 c).length + 1) ^ b) := by
@@ -203,7 +203,7 @@ example :
 example :
     ∃ (count : (Σ n, Circuit Boolean.signature n 1) → ℕ) (A e b : ℕ),
       count ⟨2, unsatDeMorgan⟩ = 0 ∧
-      ComputableInO count (Boolean.encCircuit 1) encNat
+      ComputableInOWithOutput count (Boolean.encCircuit 1) encNat
         (fun c => ⌈(2 : ℝ) ^ ((A : ℝ) * interpolationScale c.1)⌉₊ *
           ((Boolean.encCircuit 1 c).length + 1) ^ e)
         (fun c => ((Boolean.encCircuit 1 c).length + 1) ^ b) := by

@@ -27,10 +27,11 @@ The true contributions of the lines of a raw row add up to the matrix of the tas
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation
-  Matrix.FourthRootHierarchyParams.NormalizedRow
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 
 variable {P : ℕ} [Fact P.Prime]
@@ -308,10 +309,12 @@ private theorem matrix_eq (hb : τ.kind ≠ .bin) (x y : ZMod P) :
       resid_eq]
     rw [Matrix.add_apply, Matrix.sub_apply, Matrix.mul_apply]
     ring
-  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn, Matrix.pilotInput]
+  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn,
+      Cslib.LogSpaceDerandomization.pilotInput]
     rw [← HierarchyBase.pilotE, pilotE_zero]
     simp
-  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn, Matrix.pilotInput,
+  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn,
+      Cslib.LogSpaceDerandomization.pilotInput,
       RowKind.leftMatrix]
     rw [← HierarchyBase.pilotE, Matrix.add_apply, Matrix.mul_apply, sub_zero]
   · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.corrIn,
@@ -321,10 +324,12 @@ private theorem matrix_eq (hb : τ.kind ≠ .bin) (x y : ZMod P) :
   · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.corrIn,
       HierarchyParams.correctionInput, RowKind.leftMatrix]
     rw [← HierarchyBase.corrE, Matrix.add_apply, Matrix.mul_apply, sub_zero]
-  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn, Matrix.pilotInput]
+  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn,
+      Cslib.LogSpaceDerandomization.pilotInput]
     rw [← HierarchyBase.pilotE, pilotE_zero]
     simp
-  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn, Matrix.pilotInput,
+  · simp only [RowTask.matrix, RowTask.leftKind, HierarchyBase.pilotIn,
+      Cslib.LogSpaceDerandomization.pilotInput,
       RowKind.leftMatrix]
     rw [← HierarchyBase.pilotE, Matrix.add_apply, Matrix.mul_apply, sub_zero]
 
@@ -604,4 +609,4 @@ theorem exists_copyBin_of_neg_mem_lineSet {τ : RowTask P HP} (h : LineIx.neg �
   rcases mem_lineSet_cases h with h | ⟨_, _, h, _⟩ | ⟨_, _, _, _, h, _⟩ | ⟨j, -, hj⟩ |
     ⟨_, _, h, _⟩ | ⟨_, _, _, h, _⟩ <;> first | exact ⟨j, hj⟩ | cases h
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

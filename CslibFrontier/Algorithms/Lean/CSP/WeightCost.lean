@@ -13,15 +13,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.TreeEval.Ary.IterativeEncoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Foundations.Data.List.SumBounds
-import CslibFrontier.Foundations.Data.Nat.BinarySize
-import Mathlib.Algebra.BigOperators.Group.List.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Nat.Size
-import Mathlib.Data.Rat.Lemmas
+import CslibFrontier.Foundations.Data.Rat.Basic
 import Mathlib.Tactic.Ring
 
 /-!
@@ -322,48 +315,18 @@ end FiniteFieldCost
 
 section RationalCost
 
-private theorem natAbs_num_divInt_le (a : ℤ) {b : ℕ} (hb : 0 < b) :
-    (Rat.divInt a b).num.natAbs ≤ a.natAbs := by
-  rcases eq_or_ne a 0 with rfl | ha
-  · simp
-  · exact Nat.le_of_dvd (Int.natAbs_pos.mpr ha)
-      (Int.natAbs_dvd_natAbs.mpr (Rat.num_dvd a (by omega)))
-
-private theorem den_divInt_le (a : ℤ) {b : ℕ} (hb : 0 < b) :
-    (Rat.divInt a b).den ≤ b :=
-  Nat.le_of_dvd hb (Int.ofNat_dvd.mp (Rat.den_dvd a b))
-
 /-- Reduced rational multiplication bounds: `|(a * b).num| ≤ |a.num| * |b.num|` and
 `(a * b).den ≤ a.den * b.den`. -/
 theorem rat_mul_bounds (a b : ℚ) :
-    (a * b).num.natAbs ≤ a.num.natAbs * b.num.natAbs ∧ (a * b).den ≤ a.den * b.den := by
-  have hden_pos : 0 < a.den * b.den := Nat.mul_pos a.pos b.pos
-  have heq : a * b = Rat.divInt (a.num * b.num) (a.den * b.den) := by
-    conv_lhs => rw [← Rat.num_div_den a, ← Rat.num_div_den b]
-    rw [div_mul_div_comm, ← Int.cast_mul, ← Nat.cast_mul, Rat.divInt_eq_div]
-    norm_cast
-  rw [heq]
-  exact ⟨by simpa [Int.natAbs_mul] using natAbs_num_divInt_le (a.num * b.num) hden_pos,
-    den_divInt_le _ hden_pos⟩
+    (a * b).num.natAbs ≤ a.num.natAbs * b.num.natAbs ∧ (a * b).den ≤ a.den * b.den :=
+  ⟨Rat.natAbs_num_mul_le a b, Rat.den_mul_le a b⟩
 
 /-- Reduced rational addition bounds: `|(a + b).num| ≤ |a.num| * b.den + |b.num| * a.den` and
 `(a + b).den ≤ a.den * b.den`. -/
 theorem rat_add_bounds (a b : ℚ) :
     (a + b).num.natAbs ≤ a.num.natAbs * b.den + b.num.natAbs * a.den ∧
-      (a + b).den ≤ a.den * b.den := by
-  have hden_pos : 0 < a.den * b.den := Nat.mul_pos a.pos b.pos
-  have ha0 : (a.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr a.den_nz
-  have hb0 : (b.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr b.den_nz
-  have heq : a + b = Rat.divInt (a.num * b.den + b.num * a.den) (a.den * b.den) := by
-    conv_lhs => rw [← Rat.num_div_den a, ← Rat.num_div_den b]
-    rw [div_add_div _ _ ha0 hb0, Rat.divInt_eq_div]
-    push_cast
-    rw [mul_comm (b.num : ℚ) (a.den : ℚ)]
-  rw [heq]
-  have hnum : (a.num * (b.den : ℤ) + b.num * (a.den : ℤ)).natAbs ≤
-      a.num.natAbs * b.den + b.num.natAbs * a.den :=
-    (Int.natAbs_add_le _ _).trans_eq (by simp [Int.natAbs_mul])
-  exact ⟨le_trans (natAbs_num_divInt_le _ hden_pos) hnum, den_divInt_le _ hden_pos⟩
+      (a + b).den ≤ a.den * b.den :=
+  ⟨Rat.natAbs_num_add_le a b, Rat.den_add_le a b⟩
 
 /-- Height and denominator bounds for a rational list product. -/
 theorem rat_list_prod_bounds {A B : ℕ} :
@@ -612,10 +575,11 @@ theorem rat_cleared_result_bounds {V : Type*} [DecidableEq V] {d W D : ℕ}
   have hPle : P ≤ D ^ factorsℤ.length := by
     rw [← hlen]
     exact List.prod_le_pow_length denoms D hDle
-  rw [← Int.cast_natCast P, ← Rat.divInt_eq_div]
-  exact ⟨le_trans (natAbs_num_divInt_le z hPpos)
+  rw [← Int.cast_natCast P]
+  exact ⟨le_trans (Rat.natAbs_num_intCast_div_le z P)
       (natAbs_result_eliminateOrder_le hd hW factorsℤ declared order hWle),
-    le_trans (den_divInt_le z hPpos) hPle⟩
+    le_trans (by simpa only [Int.natAbs_natCast] using
+      Rat.den_intCast_div_le z (Int.ofNat_ne_zero.mpr hPpos.ne')) hPle⟩
 
 /-- Under cleared denominators, the `encRat` bit length of the final contraction result is linear
 in `order.length` and `factorsℤ.length`. -/

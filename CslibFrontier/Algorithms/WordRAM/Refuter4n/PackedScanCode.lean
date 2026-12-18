@@ -193,12 +193,12 @@ def freshEqnCode : Code .standard 32 :=
 /-- **The fresh equation name on the memory image.** With the base address `b`, the name bound
 `N` and the number `E` of equation words in `Reg.base`, `Reg.argN` and `Reg.numE`, for the image
 of `P` at `b` with `E` word-sized equation words, `freshEqnCode` leaves `pFreshEqn N E P` in
-`Reg.wQ` within `13 E + 12` instructions, at every width `w ≥ N + 2` at which
-`b + 5 + 3 N + E + 1` fits. It keeps the memory and every register from `14` on except
+`Reg.wQ` within `13 E + 12` instructions, at every width `w` at which `b + 5 + 3 N + E + 1`
+fits. It keeps the memory and every register from `14` on except
 `Reg.passBase` and `Reg.passLen`. -/
 theorem exec_freshEqnCode {w b N E n : ℕ} {P : PackedState} (x : Data 32)
     (hb : x.regs Reg.base = b) (hN : x.regs Reg.argN = N) (hE : x.regs Reg.numE = E)
-    (_hw : N + 2 ≤ w) (haddr : Fits w (b + 5 + 3 * N + E + 1)) (hI : Stored ⟨b, N, E, n⟩ P x.mem)
+    (haddr : Fits w (b + 5 + 3 * N + E + 1)) (hI : Stored ⟨b, N, E, n⟩ P x.mem)
     (hel : P.eqnRows.length = E) (heq : ∀ e < E, Fits w (P.eqnRows.getD e 0)) :
     ∃ y, ExecWithin w freshEqnCode x y (13 * E + 12) ∧ y.mem = x.mem ∧
       y.regs Reg.wQ = pFreshEqn N E P ∧

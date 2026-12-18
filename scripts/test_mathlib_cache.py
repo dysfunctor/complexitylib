@@ -72,7 +72,7 @@ class MathlibCacheTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="mathlib-cache-retry-")
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.log = self.root / "events.jsonl"
         self.artifacts = self.root / "archives"
         bin_dir = self.root / "bin"

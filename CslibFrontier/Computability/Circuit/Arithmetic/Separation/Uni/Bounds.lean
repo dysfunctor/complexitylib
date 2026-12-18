@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.LenU
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.Top
 import Mathlib.Algebra.Order.Group.Unbundled.Int
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # The universal automaton: bounds for the time

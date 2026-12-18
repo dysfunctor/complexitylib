@@ -499,18 +499,22 @@ private theorem degInnerLoop_exec {w wb db str k : ℕ} {W : Fin k → Fin k →
     exact ⟨by omega, by rw [hqval1, prefixSum_full]; rfl, hqmem⟩
 
 /-- `computeDegreesAndTotal` initializes `D[0..k)` and `totS` in `6 * k ^ 2 + 12 * k + 6`
-instructions while modifying only `Finset.Ico db (db + k)`. -/
+instructions while modifying only `Finset.Ico db (db + k)`, assuming the stride `str` fits in `w`
+bits (including at `k = 0`, where `wb + str * k = wb` does not bound `str`) and certifying
+`Fits w (y.regs stride)`. -/
 theorem computeDegreesAndTotal_exec {w wb db str k : ℕ} {W : Fin k → Fin k → ℕ} {x : Data 16}
     (hwBase : x.regs wBase = wb) (hdBase : x.regs dBase = db)
     (hstride : x.regs stride = str) (hactiveK : x.regs activeK = k)
     (hstr : k ≤ str) (hdisj : wb + str * k ≤ db ∨ db + k ≤ wb)
     (h1 : Fits w 1) (hwEnd : Fits w (wb + str * k)) (hdEnd : Fits w (db + k))
+    (hstrFit : Fits w str)
     (htot : Fits w (totalDoubledWeight W)) (hmat : HoldsMatrix x.mem wb str W) :
     ∃ y, ExecWithin w computeDegreesAndTotal x y (6 * k ^ 2 + 12 * k + 6) ∧
       HoldsWorkspace y.mem wb db str W ∧
       Modifies (Finset.Ico db (db + k)) x.mem y.mem ∧
       y.regs zero = 0 ∧ y.regs one = 1 ∧
       y.regs wBase = wb ∧ y.regs dBase = db ∧ y.regs stride = str ∧
+      Fits w (y.regs stride) ∧
       y.regs activeK = k ∧ y.regs targetT = x.regs targetT ∧
       y.regs totS = totalDoubledWeight W := by
   let P (u_val : ℕ) (y : Data 16) : Prop :=
@@ -545,7 +549,7 @@ theorem computeDegreesAndTotal_exec {w wb db str k : ℕ} {W : Fin k → Fin k �
     · rfl
   · intro _ _ _ ⟨hytot, hymat, hymod, hydeg⟩
     refine ⟨?_, ⟨hymat, fun a => hydeg a a.isLt⟩, hymod, hwBase, hdBase, hstride,
-      by rw [hytot, prefixSum_full]; rfl⟩
+      hstride.symm ▸ hstrFit, by rw [hytot, prefixSum_full]; rfl⟩
     ring_nf
     omega
 
@@ -986,7 +990,9 @@ theorem vScan_exec {w wb db str k r_val : ℕ} {W : Fin k → Fin k → ℕ}
 
 /-! #### Execution of `phaseADegrees`, `phaseAPtrs`, and `mergeLoop` -/
 
-/-- Deterministic execution of `phaseADegrees` updating `totS`, `W[u, v]`, `D[u]`, and `D[v]`. -/
+/-- Deterministic execution of `phaseADegrees` updating `totS`, `W[u, v]`, `D[u]`, and `D[v]`,
+requiring `Fits w (wb + u.val * str + v.val)` and certifying that the written matrix address
+`wb + u.val * str + v.val` fits in `w` bits. -/
 theorem phaseADegrees_exec {w wb db str m : ℕ}
     {W : Fin (m + 1) → Fin (m + 1) → ℕ} {u v : Fin (m + 1)} {x : Data 16}
     (hW : IsMultigraph W) (huv : u ≠ v)
@@ -997,10 +1003,12 @@ theorem phaseADegrees_exec {w wb db str m : ℕ}
     (huReg : x.regs uReg = u.val) (hvReg : x.regs vReg = v.val)
     (ha2 : x.regs addr2 = wb + u.val * str + v.val) (hv1 : x.regs val1 = W u v)
     (hstr : m + 1 ≤ str) (hdisj : wb + str * (m + 1) ≤ db ∨ db + (m + 1) ≤ wb)
+    (ha2Fit : Fits w (wb + u.val * str + v.val))
     (hdEnd : Fits w (db + (m + 1))) (htot : Fits w (totalDoubledWeight W))
     (hws : HoldsWorkspace x.mem wb db str W) :
     ∃ y, ExecWithin w phaseADegrees x y 12 ∧
       Modifies (workspaceFootprint wb db str (m + 1)) x.mem y.mem ∧
+      Fits w (wb + u.val * str + v.val) ∧
       (∀ i : Fin (m + 1), y.mem (db + i.val) = rowDeg (mergePair W u v) i) ∧
       (∀ i j : Fin (m + 1),
         y.mem (wb + i.val * str + j.val) = if i = u ∧ j = v then 0 else W i j) ∧
@@ -1028,7 +1036,7 @@ theorem phaseADegrees_exec {w wb db str m : ℕ}
   wram_exec * [phaseADegrees,
     h0, htotS, hv1, ha2, hdBase, huReg, hvReg, hdu_ne, hdv_ne, hdu_mem, hdv_mem,
     hS2_eq, hdu_new_eq]
-  refine ⟨?_, ?_, ?_,
+  refine ⟨?_, ha2Fit, ?_, ?_,
     by wram_simp [h0], by wram_simp [h1], by wram_simp [hwBase], by wram_simp [hdBase],
     by wram_simp [hstride], by wram_simp [hactiveK], by wram_simp, by wram_simp,
     by wram_simp [huReg], by wram_simp [hvReg]⟩
@@ -1315,8 +1323,9 @@ theorem postRandStep_exec {w wb db str m t r_val : ℕ}
     hstr hwEnd hdEnd htot (hm1 ▸ hws.1))
     with y2 ⟨hm2, h2_0, h2_1, h2_wb, h2_db, h2_str, h2_k, h2_t, h2_tot, h2_u, h2_v, h2_a2, h2_v1⟩
   wram_call (phaseADegrees_exec hW huv h2_0 h2_1 h2_wb h2_db h2_str h2_k h2_tot h2_u h2_v
-    h2_a2 h2_v1 hstr hdisj hdEnd htot (hm2.trans hm1 ▸ hws))
-    with y3 ⟨hmod3, h3_deg, h3_mat, h3_0, h3_1, h3_wb, h3_db, h3_str, h3_k, h3_t, h3_tot,
+    h2_a2 h2_v1 hstr hdisj (hwEnd.of_le (matAddr_lt_end hstr u v).le) hdEnd htot
+    (hm2.trans hm1 ▸ hws))
+    with y3 ⟨hmod3, _, h3_deg, h3_mat, h3_0, h3_1, h3_wb, h3_db, h3_str, h3_k, h3_t, h3_tot,
       h3_u, h3_v⟩
   wram_call (phaseAPtrs_exec hW ⟨h3_0, h3_1, h3_wb, h3_db, h3_str, h3_k, by regs_frame⟩
       h3_u h3_v hstr hdisj hwEnd h3_deg h3_mat)
@@ -1602,7 +1611,8 @@ def contractDownToAt {r : ℕ} (hr : 16 ≤ r) : Code .standard r :=
   contractDownTo.rename (Fin.castLE hr)
 
 /-- Specification of `computeDegreesAndTotalAt hr` on any `r`-register file (`16 ≤ r`), preserving
-all caller registers with index `≥ 16`. -/
+all caller registers with index `≥ 16` and certifying `Fits w` on the stride register (including at
+`k = 0`). -/
 theorem computeDegreesAndTotalAt_exec {r w wb db str k : ℕ} (hr : 16 ≤ r)
     {W : Fin k → Fin k → ℕ} {x : Data r}
     (hwBase : x.regs (Fin.castLE hr wBase) = wb)
@@ -1611,6 +1621,7 @@ theorem computeDegreesAndTotalAt_exec {r w wb db str k : ℕ} (hr : 16 ≤ r)
     (hactiveK : x.regs (Fin.castLE hr activeK) = k)
     (hstr : k ≤ str) (hdisj : wb + str * k ≤ db ∨ db + k ≤ wb)
     (h1 : Fits w 1) (hwEnd : Fits w (wb + str * k)) (hdEnd : Fits w (db + k))
+    (hstrFit : Fits w str)
     (htot : Fits w (totalDoubledWeight W)) (hmat : HoldsMatrix x.mem wb str W) :
     ∃ y : Data r, ExecWithin w (computeDegreesAndTotalAt hr) x y (6 * k ^ 2 + 12 * k + 6) ∧
       HoldsWorkspace y.mem wb db str W ∧
@@ -1618,15 +1629,17 @@ theorem computeDegreesAndTotalAt_exec {r w wb db str k : ℕ} (hr : 16 ≤ r)
       y.regs (Fin.castLE hr wBase) = wb ∧
       y.regs (Fin.castLE hr dBase) = db ∧
       y.regs (Fin.castLE hr stride) = str ∧
+      Fits w (y.regs (Fin.castLE hr stride)) ∧
       y.regs (Fin.castLE hr activeK) = k ∧
       y.regs (Fin.castLE hr targetT) = x.regs (Fin.castLE hr targetT) ∧
       y.regs (Fin.castLE hr totS) = totalDoubledWeight W ∧
       ∀ j : Fin r, 16 ≤ j.val → y.regs j = x.regs j := by
-  obtain ⟨y, hy, ⟨hws, hmod, _, _, hwb, hdb, hstr, hk, ht, htot⟩, hframe⟩ :=
+  obtain ⟨y, hy, ⟨hws, hmod, _, _, hwb, hdb, hstr, hstrFit', hk, ht, htot⟩, hframe⟩ :=
     ExecWithin.rename_post (Fin.castLE_injective hr)
       (computeDegreesAndTotal_exec (x := x.comap (Fin.castLE hr))
-        hwBase hdBase hstride hactiveK hstr hdisj h1 hwEnd hdEnd htot hmat)
-  refine ⟨y, hy, hws, hmod, hwb, hdb, hstr, hk, ht, htot, fun j hj => hframe j fun i hi => ?_⟩
+        hwBase hdBase hstride hactiveK hstr hdisj h1 hwEnd hdEnd hstrFit htot hmat)
+  refine ⟨y, hy, hws, hmod, hwb, hdb, hstr, hstrFit', hk, ht, htot,
+    fun j hj => hframe j fun i hi => ?_⟩
   have := congrArg Fin.val hi; change i.val = j.val at this; omega
 
 /-- `contractDownToAt hr` simulates `k - t` contractions of `Lean.Karger.spec` on any `r`-register

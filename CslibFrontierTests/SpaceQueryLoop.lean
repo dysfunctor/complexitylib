@@ -13,7 +13,8 @@ import CslibFrontier.Tactic.Space
 # A loop over the input, certified without declaring a query machine
 
 Counting the ones of a word in binary, and deciding whether they are the majority, in logarithmic
-space: the loop is `Turing.MultiTapeTM.ComputableInSpace.queryLoop_of_invariant`, its round is
+space: the loop is `Turing.MultiTapeTM.ComputableInSpaceWithOutput.queryLoop_of_invariant`, its
+round is
 certified by `space`, and the only hand-written parts are the invariant of the scan and the size of
 its state.
 -/
@@ -39,15 +40,16 @@ def next (p : Scan × Option Bool) : Scan :=
   if p.2.isSome then ⟨p.1.pos + 1, p.1.ones + (if p.2.getD false then 1 else 0), false⟩
   else ⟨p.1.pos, p.1.ones, true⟩
 
-theorem next_inSpace : ComputableInSpace next (QueryMachine.encStateRead encScan) encScan
+theorem next_inSpace : ComputableInSpaceWithOutput next (QueryMachine.encStateRead encScan) encScan
     fun p => (QueryMachine.encStateRead encScan p).length := by
   space [next]
 
-theorem pos_inSpace : ComputableInSpace Scan.pos encScan encNat fun s => (encScan s).length := by
+theorem pos_inSpace : ComputableInSpaceWithOutput Scan.pos encScan encNat fun s =>
+    (encScan s).length := by
   space
 
 theorem finished_inSpace :
-    ComputableInSpace Scan.finished encScan encBool fun s => (encScan s).length := by
+    ComputableInSpaceWithOutput Scan.finished encScan encBool fun s => (encScan s).length := by
   space
 
 /-- The invariant of the scan on `w`: the ones before the position are counted, the scan
@@ -86,11 +88,11 @@ theorem length_encScan_le {n : ℕ} {s : Scan} (hp : s.pos ≤ n) (ho : s.ones �
   omega
 
 /-- The final state of the scan, in logarithmic space. -/
-theorem scan_inSpace : ComputableInSpace
+theorem scan_inSpace : ComputableInSpaceWithOutput
     (fun w : List Bool => (⟨w.length, w.count true, true⟩ : Scan)) encBits encScan
     fun w => 0 + Nat.log2 w.length := by
-  refine ComputableInSpace.queryLoop_of_invariant (start := fun _ => ⟨0, 0, false⟩)
-    (fun w m s => Inv w m s) (ComputableInSpace.constZero _) pos_inSpace next_inSpace
+  refine ComputableInSpaceWithOutput.queryLoop_of_invariant (start := fun _ => ⟨0, 0, false⟩)
+    (fun w m s => Inv w m s) (ComputableInSpaceWithOutput.constZero _) pos_inSpace next_inSpace
     finished_inSpace (fun w => ⟨w.length + 1, by simp [Inv]⟩)
     (fun w m s h hf => inv_round h hf) (fun w m s h hf => ?_) ⟨7, fun w m s h => ?_⟩
   · obtain ⟨-, hones, hfin, -⟩ := h
@@ -104,15 +106,17 @@ theorem scan_inSpace : ComputableInSpace
       (((List.take_sublist _ w).count_le true).trans List.count_le_length))
 
 /-- **The number of ones of a word**, in binary, is computable within logarithmic space. -/
-theorem count_inSpace : ComputableInSpace (fun w : List Bool => w.count true) encBits encNat
+theorem count_inSpace :
+    ComputableInSpaceWithOutput (fun w : List Bool => w.count true) encBits encNat
     fun w => Nat.log2 w.length :=
   (encScan_ones_budget scan_inSpace).mono_le fun w => by omega
 
 /-- Majority is decided within logarithmic space. -/
 theorem majority_inSpace :
-    ComputableInSpace (fun w : List Bool => decide (w.length < 2 * w.count true)) encBits encBool
+    ComputableInSpaceWithOutput
+      (fun w : List Bool => decide (w.length < 2 * w.count true)) encBits encBool
       fun w => Nat.log2 w.length := by
-  have hlen : ComputableInSpace (fun w : List Bool => w.length) encBits encNat
+  have hlen : ComputableInSpaceWithOutput (fun w : List Bool => w.length) encBits encNat
       fun w => Nat.log2 w.length :=
     (encScan_pos_budget scan_inSpace).mono_le fun w => by omega
   have hcount := count_inSpace

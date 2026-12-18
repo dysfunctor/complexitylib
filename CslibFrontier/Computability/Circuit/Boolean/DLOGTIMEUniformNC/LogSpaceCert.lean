@@ -64,7 +64,7 @@ public section
 namespace Cslib.Circuits.Boolean.DLOGTIMEUniformNC
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean
-open Cslib.Complexity Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Cslib.Complexity Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-! ### Part 1: Block-parameter bounds for `L`-uniform extended circuits -/
 
@@ -215,11 +215,12 @@ private theorem sourceHasEdge_eq_code {n : ℕ} (C : Circuit Unbounded.extSignat
   split_ifs <;> rfl
 
 private theorem rAndPow_inSpace :
-    ComputableInSpace (fun m : ℕ => (max 3 m.size, 2 ^ max 3 m.size))
+    ComputableInSpaceWithOutput (fun m : ℕ => (max 3 m.size, 2 ^ max 3 m.size))
       encNat (encProd encNat encNat) fun m => (encNat m).length := by
-  have hsz : ComputableInSpace Nat.size encNat encNat fun m => (encNat m).length := natSize
+  have hsz : ComputableInSpaceWithOutput Nat.size encNat encNat fun m => (encNat m).length :=
+    natSize
   have hpow := budget_twoPow hsz (.of_le fun m => by simp only [length_encNat_eq_size, le_rfl])
-  refine (show ComputableInSpace
+  refine (show ComputableInSpaceWithOutput
       (fun m : ℕ => (if 3 < m.size then m.size else 3, if 8 < 2 ^ m.size then 2 ^ m.size else 8))
       encNat (encProd encNat encNat) fun m => (encNat m).length by space).of_enc_eq fun m => ?_
   rw [← two_pow_max_three_size]
@@ -253,24 +254,24 @@ private def geomOutOf (mode : ExtGateMode) (p : (ℕ × ℕ) × (ℕ × ℕ)) : 
   ⟨n, r, powR, g, loc, idx0 / powR, idx0 % powR⟩
 
 private theorem geomOutOf_inSpace (mode : ExtGateMode) :
-    ComputableInSpace (geomOutOf mode)
+    ComputableInSpaceWithOutput (geomOutOf mode)
       (encProd (encProd encNat encNat) (encProd encNat encNat)) encGeomOut
       fun p => (encProd (encProd encNat encNat) (encProd encNat encNat) p).length := by
   space [geomOutOf, stagePow]
 
 private theorem opNatToKind_inSpace :
-    ComputableInSpace (fun k : ℕ => if k = 0 then 0 else (k - 1) % 3 + 1)
+    ComputableInSpaceWithOutput (fun k : ℕ => if k = 0 then 0 else (k - 1) % 3 + 1)
       encNat encNat fun k => (encNat k).length := by
   space
 
 private theorem optEqNat_inSpace :
-    ComputableInSpace (fun p : Option ℕ × ℕ => p.1.isSome && decide (p.1.getD 0 = p.2))
+    ComputableInSpaceWithOutput (fun p : Option ℕ × ℕ => p.1.isSome && decide (p.1.getD 0 = p.2))
       (encProd (encOption encNat) encNat) encBool
       fun p => (encProd (encOption encNat) encNat p).length := by
   space
 
 private theorem blockGateFromParts_inSpace (mode : ExtGateMode) :
-    ComputableInSpace (fun p : GeomOut × (ℕ × Bool) =>
+    ComputableInSpaceWithOutput (fun p : GeomOut × (ℕ × Bool) =>
         blockGatePow mode p.1.n p.1.r p.1.powR p.1.g p.2.1 p.2.2 p.1.loc)
       (encProd encGeomOut (encProd encNat encBool)) encGate
       fun p => (encProd encGeomOut (encProd encNat encBool) p).length :=
@@ -278,7 +279,8 @@ private theorem blockGateFromParts_inSpace (mode : ExtGateMode) :
     (by space)
 
 private theorem mapWirePow_out_inSpace (mode : ExtGateMode) :
-    ComputableInSpace (fun p : (ℕ × (ℕ × ℕ)) × ℕ => mapWirePow mode p.1.1 p.1.2.1 p.1.2.2 p.2)
+    ComputableInSpaceWithOutput
+      (fun p : (ℕ × (ℕ × ℕ)) × ℕ => mapWirePow mode p.1.1 p.1.2.1 p.1.2.2 p.2)
       (encProd (encProd encNat (encProd encNat encNat)) encNat) encNat
       fun p => (encProd (encProd encNat (encProd encNat encNat)) encNat p).length := by
   space [mapWirePow, stagePow]
@@ -339,7 +341,7 @@ private theorem totalGates_logSpace (mode : ExtGateMode)
         K * (Nat.log2 (encUnary n).length + 1))
     {A e : ℕ} (hpowR_poly : ∀ n, 2 ^ logSpaceParam C n ≤ 16 * (A + 1) * (n + 1) ^ e) :
     ComputableInLogSpace (fun n => totalGates mode (logSpaceParam C n)) encUnary encUnary := by
-  have htotal_inSpace : ComputableInSpace
+  have htotal_inSpace : ComputableInSpaceWithOutput
       (fun q : ℕ × ℕ => q.2 * (4 * stagePow mode q.2))
       (encProd encNat encNat) encNat fun q => (encProd encNat encNat q).length := by
     space [stagePow]
@@ -480,7 +482,7 @@ private theorem geomProj_logSpace {geomFn : ℕ × ℕ → GeomOut} {proj : Geom
     (hgeom : ComputableInLogSpace geomFn (encProd encUnary encUnary) encGeomOut)
     (hgeom_len : ∃ K, ∀ p,
       (encGeomOut (geomFn p)).length ≤ K * (Nat.log2 (encProd encUnary encUnary p).length + 1))
-    (hproj : ComputableInSpace proj encGeomOut encNat fun x => (encGeomOut x).length) :
+    (hproj : ComputableInSpaceWithOutput proj encGeomOut encNat fun x => (encGeomOut x).length) :
     ComputableInLogSpace (fun p => proj (geomFn p)) (encProd encUnary encUnary) encNat ∧
     (∃ K, ∀ p, (encNat (proj (geomFn p))).length ≤
       K * (Nat.log2 (encProd encUnary encUnary p).length + 1)) :=

@@ -83,12 +83,15 @@ example : (∃ s, (CNF.cliqueColoring vertices 1025 1024).RefutableInSize s) ∧
 
 /-- A monotone circuit computing `1025`-clique separates the graphs with a `1025`-clique from the
 `1024`-colourable graphs, and the separator bound applies to it. -/
-example : ∃ C : Circuit Monotone.signature (edgeCount vertices) 1,
-    Separates 1025 1024 (fun x => C.eval Monotone.interpretation x 0) ∧ 64 ^ 16 < C.size := by
+example : (∃ C : Circuit Monotone.signature (edgeCount vertices) 1,
+    Separates 1025 1024 (fun x => C.eval Monotone.interpretation x 0)) ∧
+    ∀ C : Circuit Monotone.signature (edgeCount vertices) 1,
+      Separates 1025 1024 (fun x => C.eval Monotone.interpretation x 0) →
+      64 ^ 16 < C.size := by
   obtain ⟨C, hC⟩ := Monotone.exists_computes_clique vertices 1025
   have hsep := Monotone.separates_of_computes_clique (r := 1024) (by norm_num) hC
-  exact ⟨C, hsep, Monotone.pow_lt_size_of_separates (k := 1025) (by norm_num) (by norm_num)
-    le_rfl hsep⟩
+  refine ⟨⟨C, hsep⟩, fun D hD => ?_⟩
+  exact Monotone.pow_lt_size_of_separates (k := 1025) (by norm_num) (by norm_num) le_rfl hD
 
 /-- `⌊√2⌋ = 1`. -/
 private theorem sqrt_two : Nat.sqrt 2 = 1 := (Nat.eq_sqrt.2 ⟨by norm_num, by norm_num⟩).symm
@@ -109,13 +112,17 @@ example : (∃ s, (CNF.cliqueColoring 16 2 1).RefutableInSize s) ∧
 
 /-- A monotone circuit detecting triangles on four vertices separates the graphs with a triangle
 from the `2`-colourable graphs, so it has at least `C(4, 2) - 1 = 5` gates. -/
-example : ∃ C : Circuit Monotone.signature (edgeCount 4) 1,
-    Separates 3 2 (fun x => C.eval Monotone.interpretation x 0) ∧ 5 ≤ C.size := by
+example : (∃ C : Circuit Monotone.signature (edgeCount 4) 1,
+    Separates 3 2 (fun x => C.eval Monotone.interpretation x 0)) ∧
+    ∀ C : Circuit Monotone.signature (edgeCount 4) 1,
+      Separates 3 2 (fun x => C.eval Monotone.interpretation x 0) →
+      5 ≤ C.size := by
   obtain ⟨C, hC⟩ := Monotone.exists_computes_clique 4 3
   have hsep := Monotone.separates_of_computes_clique (r := 2) (by norm_num) hC
+  refine ⟨⟨C, hsep⟩, fun D hD => ?_⟩
   have edges := Monotone.edgeCount_le_succ_size_of_separates (k := 3) (by norm_num) (by norm_num)
-    hsep
+    hD
   have hcount : edgeCount 4 = 6 := by rw [edgeCount_eq_choose]; decide
-  exact ⟨C, hsep, by omega⟩
+  omega
 
 end CslibFrontierTests.ProofComplexity.CliqueColoring

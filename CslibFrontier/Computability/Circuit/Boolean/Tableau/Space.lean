@@ -37,7 +37,7 @@ tableau, used to write the circuit down in logarithmic space.
 
 namespace Cslib.Circuits.Boolean.Tableau
 
-open Turing MultiTapeTM ComputableInSpace
+open Turing MultiTapeTM ComputableInSpaceWithOutput
 
 /-! ### The layout in normal form -/
 
@@ -175,45 +175,45 @@ private theorem colWidth_pos : 0 < colWidth k := by simp only [colWidth]; omega
 
 section Layout
 
-variable {T : α → ℕ} (hT : ComputableInSpace T encIn encNat Bs)
+variable {T : α → ℕ} (hT : ComputableInSpaceWithOutput T encIn encNat Bs)
 include hT
 
 omit [DecidableEq State] in
 @[local fun_prop]
 private theorem numCols_inSpace :
-    ComputableInSpace (fun x => numCols (T x)) encIn encNat Bs :=
+    ComputableInSpaceWithOutput (fun x => numCols (T x)) encIn encNat Bs :=
   budget_natAdd (budget_natMul (budget_const 2) hT) (budget_const 1)
 
 omit [DecidableEq State] in
 @[local fun_prop]
 private theorem globStart_inSpace :
-    ComputableInSpace (fun x => globStart k (T x)) encIn encNat Bs :=
+    ComputableInSpaceWithOutput (fun x => globStart k (T x)) encIn encNat Bs :=
   budget_natMul (numCols_inSpace hT) (budget_const (scanWidth k))
 
 omit [DecidableEq State] in
 /-- Computing `gfStart k State (T x)` within space budget `Bs`. -/
 @[local fun_prop]
 theorem gfStart_inSpace :
-    ComputableInSpace (fun x => gfStart k State (T x)) encIn encNat Bs :=
+    ComputableInSpaceWithOutput (fun x => gfStart k State (T x)) encIn encNat Bs :=
   budget_natAdd (globStart_inSpace (k := k) hT) (budget_const _)
 
 omit [DecidableEq State] in
 @[local fun_prop]
 private theorem colStart_inSpace :
-    ComputableInSpace (fun x => colStart k State (T x)) encIn encNat Bs :=
+    ComputableInSpaceWithOutput (fun x => colStart k State (T x)) encIn encNat Bs :=
   budget_natAdd (gfStart_inSpace (k := k) (State := State) hT) (budget_const _)
 
 omit [DecidableEq State] in
 /-- Computing `blockSize k State (T x)` within space budget `Bs`. -/
 @[local fun_prop]
 theorem blockSize_inSpace :
-    ComputableInSpace (fun x => blockSize k State (T x)) encIn encNat Bs := by
+    ComputableInSpaceWithOutput (fun x => blockSize k State (T x)) encIn encNat Bs := by
   space [blockSize]
 
 omit [DecidableEq State] in
 /-- Computing the output wire `outWire k State (n x) (T x)` within space budget `Bs`. -/
-theorem outWire_inSpace {n : α → ℕ} (hn : ComputableInSpace n encIn encNat Bs) :
-    ComputableInSpace (fun x => outWire k State (n x) (T x)) encIn encNat Bs := by
+theorem outWire_inSpace {n : α → ℕ} (hn : ComputableInSpaceWithOutput n encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => outWire k State (n x) (T x)) encIn encNat Bs := by
   space [outWire, wire, Loc.offset]
 
 /-- Explicit finite enumeration of `ColSel`. -/
@@ -227,8 +227,8 @@ instance : FinEnum Guard :=
 
 omit [DecidableEq State] in
 private theorem regionStart_inSpace {i : α → Fin 4}
-    (hi : ComputableInSpace i encIn (encFinEnum (Fin 4)) Bs) :
-    ComputableInSpace (fun x => regionStart k State (T x) (i x)) encIn encNat Bs := by
+    (hi : ComputableInSpaceWithOutput i encIn (encFinEnum (Fin 4)) Bs) :
+    ComputableInSpaceWithOutput (fun x => regionStart k State (T x) (i x)) encIn encNat Bs := by
   space [regionStart]
 
 end Layout
@@ -237,17 +237,18 @@ attribute [local fun_prop] regionStart_inSpace blockSize_inSpace
 
 section Resolve
 
-variable {n T t c : α → ℕ} (hn : ComputableInSpace n encIn encNat Bs)
-  (hT : ComputableInSpace T encIn encNat Bs)
-  (ht : ComputableInSpace t encIn encNat Bs)
-  (hc : ComputableInSpace c encIn encNat Bs)
+variable {n T t c : α → ℕ} (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+  (hT : ComputableInSpaceWithOutput T encIn encNat Bs)
+  (ht : ComputableInSpaceWithOutput t encIn encNat Bs)
+  (hc : ComputableInSpaceWithOutput c encIn encNat Bs)
 include hn hT ht hc
 
 omit [DecidableEq State] in
 /-- **The wire of a reference**, within a budget. -/
 private theorem resolve_inSpace {r : α → Ref k State}
-    (hr : ComputableInSpace r encIn (encFinite (Ref k State)) Bs) :
-    ComputableInSpace (fun x => (r x).resolve (n x) (T x) (t x) (c x)) encIn encNat Bs := by
+    (hr : ComputableInSpaceWithOutput r encIn (encFinite (Ref k State)) Bs) :
+    ComputableInSpaceWithOutput (fun x => (r x).resolve (n x) (T x) (t x) (c x)) encIn encNat Bs :=
+      by
   have hk := budget_finite (encC := encFinEnum (Fin 4)) Ref.kind hr
   have hg := budget_finite (encC := encFinEnum Guard) Ref.guardOf hr
   have hl := budget_finite (encC := encFinite (Loc k State)) Ref.locOf hr
@@ -287,31 +288,31 @@ private theorem initBit_eq (T c : ℕ) (l : Loc k State) :
 
 section Gate
 
-variable {n T t c : α → ℕ} (hn : ComputableInSpace n encIn encNat Bs)
-  (hT : ComputableInSpace T encIn encNat Bs)
+variable {n T t c : α → ℕ} (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+  (hT : ComputableInSpaceWithOutput T encIn encNat Bs)
 include hn hT
 
 /-- **The gate at a position**, within a budget. -/
-private theorem gateAt_inSpace (ht : ComputableInSpace t encIn encNat Bs)
-    (hc : ComputableInSpace c encIn encNat Bs) {l : α → Loc k State}
-    (hl : ComputableInSpace l encIn (encFinite (Loc k State)) Bs) :
-    ComputableInSpace (fun x => gateAt tm (n x) (T x) (t x) (c x) (l x)) encIn encGate
+private theorem gateAt_inSpace (ht : ComputableInSpaceWithOutput t encIn encNat Bs)
+    (hc : ComputableInSpaceWithOutput c encIn encNat Bs) {l : α → Loc k State}
+    (hl : ComputableInSpaceWithOutput l encIn (encFinite (Loc k State)) Bs) :
+    ComputableInSpaceWithOutput (fun x => gateAt tm (n x) (T x) (t x) (c x) (l x)) encIn encGate
       Bs := by
   simp only [gateAt, initBit_eq, argsOf_eq]
   space
 
 /-- **The gate with a given number**, within a budget covering `n`, `T` and the number. -/
-theorem gateCode_inSpace {g : α → ℕ} (hg : ComputableInSpace g encIn encNat Bs) :
-    ComputableInSpace (fun x => gateCode tm (n x) (T x) (g x)) encIn encGate Bs := by
+theorem gateCode_inSpace {g : α → ℕ} (hg : ComputableInSpaceWithOutput g encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => gateCode tm (n x) (T x) (g x)) encIn encGate Bs := by
   let r (x : α) := (g x - 2) % blockSize k State (T x)
   have hgs := globStart_inSpace (k := k) hT
   have hgf := gfStart_inSpace (k := k) (State := State) hT
   have hcs := colStart_inSpace (k := k) (State := State) hT
-  have hr : ComputableInSpace r encIn encNat Bs := by space
+  have hr : ComputableInSpaceWithOutput r encIn encNat Bs := by space
   have hr₁ := budget_natLt hr hgs
   have hr₂ := budget_natLt hr hgf
   have hr₃ := budget_natLt hr hcs
-  have hcol : ComputableInSpace (fun x =>
+  have hcol : ComputableInSpaceWithOutput (fun x =>
       if r x < globStart k (T x) then r x / scanWidth k
       else if r x < colStart k State (T x) then 0
       else (r x - colStart k State (T x)) / colWidth k) encIn encNat Bs := by space
@@ -329,10 +330,10 @@ theorem gateCode_inSpace {g : α → ℕ} (hg : ComputableInSpace g encIn encNat
       (Loc.col (ColFeat.ofIdx (i.val / 16)) (gadgetB i.val) (gadgetJ i.val) : Loc k State))
     (budget_finMod colWidth_pos (budget_natSub hr hcs))
   have hloc := budget_ite hr₁ hlS (budget_ite hr₂ hlG (budget_ite hr₃ hlF hlC))
-  have hgate := gateAt_inSpace tm hn hT (by space : ComputableInSpace
+  have hgate := gateAt_inSpace tm hn hT (by space : ComputableInSpaceWithOutput
     (fun x => (g x - 2) / blockSize k State (T x)) encIn encNat Bs) hcol hloc
   have hone := budget_finite (encC := encOp) (fun b : Bool => Op.const b)
-    (by space : ComputableInSpace (fun x => decide (g x = 1)) encIn encBool Bs)
+    (by space : ComputableInSpaceWithOutput (fun x => decide (g x = 1)) encIn encBool Bs)
   refine (budget_ite (c := fun x => decide (g x < 2)) (by space)
     (budget_prod hone (budget_const (encB := encList encNat) [])) hgate).of_enc_eq fun x => ?_
   congr 1

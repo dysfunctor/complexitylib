@@ -760,7 +760,9 @@ theorem innerSize_gt_of_threeTensorHard (K : Type*) [Field K]
         _ = δ * (n : ℝ) := by dsimp only [ξ, L_coef]; field_simp; ring
     set α : ℝ := 2 / 3 * threeWayCapCoefficient * (L_coef - 1 - ε)
     have hB_real : (B : ℝ) ≤ (α + 7 * δ) * (n : ℝ) + (4 * (C₀ : ℝ) + 1) := by
-      have hcyc : (G.cycleRank : ℝ) ≤ (L_coef - 1 - ε) * (n : ℝ) + (3 * δ * (n : ℝ) + 1) := by
+      have hcyc :
+          (G.cycleRank : ℝ) ≤ (L_coef - 1 - ε) * (n : ℝ) +
+            (3 * δ * (n : ℝ) + 1) := by
         dsimp only [G, m]
         cast_linarith [Compiler.cycleRank_add_ncard_read_le I Acc hfan (Compiler.connected c),
           hs_le, hm_low]

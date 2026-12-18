@@ -22,7 +22,7 @@ bridges.
 
 * **Statistical, call-bounded port model.** As in `UC.HybridFunctionality` and `UC.Emulation`, all
   participants have unbounded local computation; computational polynomial-time execution is open in
-  #6043. Both `Machine.IsBounded` / `PolyBounded` and `OracleComp.IsQueryBounded` count
+  #11047. Both `Machine.IsBounded` / `PolyBounded` and `OracleComp.IsQueryBounded` count
   **external queries and private random samples** on every execution path. In particular,
   `sspResourceGame` indexes distinguishers by total call count `OracleComp.IsQueryBounded` so that
   it composes directly with `Machine.isQueryBounded_link`.

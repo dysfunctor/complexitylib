@@ -517,7 +517,7 @@ exponent scales linearly in `3 * ((φ.length + r - 1) / r)` with polynomial degr
 of `r`. -/
 theorem exists_computableInO_groupClique :
     ∃ C D : ℕ,
-      ComputableInO (fun p : ℕ × CNF ℕ => groupClique p.1 p.2)
+      ComputableInOWithOutput (fun p : ℕ × CNF ℕ => groupClique p.1 p.2)
         (encProd encUnary encCNF) encCliqueInstance
         (fun p => C * 2 ^ (D * (3 * GroupClique.blockSize p.2 p.1)) *
           ((encProd encUnary encCNF p).length + 1) ^ D)

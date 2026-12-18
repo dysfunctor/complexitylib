@@ -222,12 +222,12 @@ theorem rankMod_zmod_mul_two_pow_le_size [Fact p.Prime] {F : BitString n → ZMo
     _ ≤ ∑ _c : ZMod p, S * 2 ^ n := sum_le_sum fun c _ => herr c
     _ = p * S * 2 ^ n := by rw [sum_const, card_univ, ZMod.card, smul_eq_mul, mul_assoc]
 
-/-- **Size–depth tradeoff for `rankTestZMod`**: if `1 ≤ s`, `100 * s ^ 2 ≤ n + 1`,
+/-- **Size–depth tradeoff for `rankTestZMod`**: if `100 * s ^ 2 ≤ n + 1`,
 `F ∈ rankTestZMod p n ((n + 1) / 2 - s)`, and each indicator of `F` has a depth-`≤ d`, size-`≤ S`
 `AC⁰[p]` circuit, then `2 * 2 ^ r ≤ 5 * p * (n + 1) * S` whenever `1 ≤ r` and
 `((p - 1) * r) ^ d + 2 ≤ 2 * s`. -/
 theorem two_mul_two_pow_le_size_of_mem_rankTestZMod [Fact p.Prime] {s d r S : ℕ}
-    (_hs : 1 ≤ s) (h : 100 * s ^ 2 ≤ n + 1) {F : BitString n → ZMod p}
+    (h : 100 * s ^ 2 ≤ n + 1) {F : BitString n → ZMod p}
     (hF : F ∈ rankTestZMod p n ((n + 1) / 2 - s))
     (hC : ∀ c : ZMod p, ∃ C : Circuit Unbounded.extSignature n 1,
       C.Computes (Unbounded.extInterpretation (modGate p)) (single fun x => decide (F x = c)) ∧
@@ -250,7 +250,7 @@ theorem two_mul_two_pow_le_size_of_mem_rankPropertyZMod [Fact p.Prime] {m d r S 
         C.depth ≤ d ∧ C.size ≤ S) :
     2 * 2 ^ r ≤ 5 * p * (m + 1) * S := by
   obtain ⟨hsq, hgap⟩ := middleSliceGap_bounds hm
-  exact two_mul_two_pow_le_size_of_mem_rankTestZMod (by omega) hsq
+  exact two_mul_two_pow_le_size_of_mem_rankTestZMod hsq
     (rankPropertyZMod_apply p m ▸ hF) hC hr (by omega)
 
 /-! ### Subexponential usefulness against `AC⁰[p]` -/
@@ -541,7 +541,7 @@ theorem synthesis_rankTestZMod_of_oneHot {p N n a : ℕ} [Fact p.Prime]
       obtain ⟨i, l, v, rfl⟩ := mem_entryOneHot.mp hf
       exact Set.mem_iUnion.2 ⟨(i, l), ⟨v, rfl⟩⟩
     · simp only [sum_const, card_univ, Fintype.card_prod, Fintype.card_fin, smul_eq_mul, le_refl]
-  have hgj := synthesis_le_rank_zmod_of_synthesis mat hentries (t := (M + 1) / 2) (by omega)
+  have hgj := synthesis_le_rank_zmod_of_synthesis mat hentries ((M + 1) / 2)
   refine (Synthesis.congr_iff hgj fun x => ?_).mono Set.Subset.rfl Set.Subset.rfl ?_
   · rw [decide_eq_true_iff, rankTestZModBool_eq_true_iff, mem_rankTestZMod, hrank]
     omega

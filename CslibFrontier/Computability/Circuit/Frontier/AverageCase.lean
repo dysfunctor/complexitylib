@@ -69,7 +69,9 @@ universe u v
 
 /-- The *agreement* of two sets of inputs: the fraction of inputs on which membership in `S` and
 membership in `T` agree. -/
-noncomputable def agreement {ι U : Type*} (S T : Set (ι → U)) : ℝ :=
+@[nolint unusedArguments]
+noncomputable def agreement {ι U : Type*} [Finite ι] [Finite U] [Nonempty U]
+    (S T : Set (ι → U)) : ℝ :=
   ({x | x ∈ S ↔ x ∈ T}.ncard : ℝ) / Nat.card (ι → U)
 
 section Correlation
@@ -80,12 +82,13 @@ variable {ι U : Type*}
 
 /-- The *correlation* of two sets of inputs: the fraction of inputs on which membership in `S` and
 membership in `T` agree, minus the fraction on which it differs. -/
-noncomputable def correlation (S T : Set (ι → U)) : ℝ :=
+noncomputable def correlation [Finite ι] [Finite U] [Nonempty U] (S T : Set (ι → U)) : ℝ :=
   agreement S T - agreement S Tᶜ
 
 /-- Complementing the first set negates the correlation. -/
 @[simp]
-theorem correlation_compl_left (S T : Set (ι → U)) : correlation Sᶜ T = -correlation S T := by
+theorem correlation_compl_left [Finite ι] [Finite U] [Nonempty U] (S T : Set (ι → U)) :
+    correlation Sᶜ T = -correlation S T := by
   have hs (A : Set (ι → U)) : {x | x ∈ Sᶜ ↔ x ∈ A} = {x | x ∈ S ↔ x ∈ Aᶜ} :=
     Set.ext fun _ => by simp only [mem_compl_iff, mem_ofPred_eq]; tauto
   rw [correlation, correlation, agreement, agreement, hs T, hs Tᶜ, compl_compl, ← agreement,
@@ -93,7 +96,8 @@ theorem correlation_compl_left (S T : Set (ι → U)) : correlation Sᶜ T = -co
 
 /-- Complementing the second set negates the correlation. -/
 @[simp]
-theorem correlation_compl_right (S T : Set (ι → U)) : correlation S Tᶜ = -correlation S T := by
+theorem correlation_compl_right [Finite ι] [Finite U] [Nonempty U] (S T : Set (ι → U)) :
+    correlation S Tᶜ = -correlation S T := by
   rw [correlation, correlation, compl_compl, neg_sub]
 
 section Finite

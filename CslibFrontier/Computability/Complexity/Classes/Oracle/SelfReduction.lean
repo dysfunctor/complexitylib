@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.NP.SelfReduction
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -181,7 +182,7 @@ theorem computableInPolyTimeWithOracle_selfReduce (A : Set (List Bool)) :
     (count := fun φ => φ.vars.length) (initial := fun _ => [])
     (step := fun φ answers => OracleComp.interpret ProbOracleComp.query
       (searchStepProgram prog φ answers))
-    hcount (ComputableInPolyTime.const []) (isOraclePPTOn_searchStepProgram hprogCert)
+    hcount (ComputableInPolyTime.const []) (isOraclePPTOn_searchStepProgram hprogCert.isOraclePPTOn)
     (fun φ i answers => answers.map Prod.fst = φ.vars.take i) (fun _ => rfl)
     (fun φ i answers hi hinv next hnext => by
       have hlen : answers.length = i := by
@@ -201,6 +202,7 @@ theorem computableInPolyTimeWithOracle_selfReduce (A : Set (List Bool)) :
       simp only [encUnary_apply, List.length_replicate]
       exact (length_encList_le_of_mem_vars hmem).trans (Nat.mul_le_mul_right _ hlen))
   refine ⟨searchProgram prog, ?_, fun φ => interpret_searchProgram hprog φ⟩
+  refine IsOraclePPTOn.isOraclePolyTimeOn ?_
   simpa only [searchProgram, OracleComp.interpret_iterate] using hit.1
 
 open Classical in

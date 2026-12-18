@@ -12,7 +12,6 @@ public import Mathlib.LinearAlgebra.Matrix.Permutation
 import CslibFrontier.Tactic.SumRing
 import Mathlib.LinearAlgebra.Matrix.DotProduct
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Matching-path spectral pencils

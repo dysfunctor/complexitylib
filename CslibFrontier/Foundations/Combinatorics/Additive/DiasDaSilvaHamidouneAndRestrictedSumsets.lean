@@ -8,46 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.CharP.Defs
-public import Mathlib.Algebra.Field.Basic
-public import Mathlib.Algebra.Field.ZMod
-public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Algebra.MvPolynomial.CommRing
-public import Mathlib.Algebra.MvPolynomial.Degrees
-public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Data.Fin.VecNotation
-public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Finset.Image
-public import Mathlib.Data.Finset.Powerset
-public import Mathlib.Data.Finset.Prod
-public import Mathlib.Data.Finsupp.Basic
-public import Mathlib.Data.Fintype.BigOperators
-public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Data.Int.Basic
-public import Mathlib.Data.Nat.Choose.Basic
-public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Prime.Defs
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Data.ZMod.Defs
 public import Mathlib.Order.Interval.Finset.Fin
-public import Mathlib.Order.Interval.Finset.Nat
 
 import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Algebra.Polynomial.Monic
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.Data.Int.Interval
 import Mathlib.Data.Nat.Choose.Dvd
 import Mathlib.Data.Nat.Choose.Multinomial
-import Mathlib.Data.Nat.Prime.Factorial
-import Mathlib.LinearAlgebra.Matrix.Block
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Vandermonde
-import Mathlib.Tactic.Ring
 
 /-!
 # Restricted sumsets: Alon–Nathanson–Ruzsa, Dias da Silva–Hamidoune, Snevily, and Olson
@@ -62,7 +38,7 @@ unit-exact extremals and complete three-tier composite classifications on `ZMod 
    `factorial_mul_coeff_weighted_sum_pow_mul_vandermonde`).
 2. **Erdős–Heilbronn (1964) & all-`k` Dias da Silva–Hamidoune (1994)** across every field of
    prime characteristic `p` (including `ZMod p` and all extensions `𝔽_{p^e}`, even for `|A|, k > p`)
-   and characteristic `0`, plus distinct-weight `k`-fold and binary linear forms
+   and characteristic `0`, plus `k`-fold and binary linear forms with distinct nonzero weights
    (`card_restrictedKSumset_ge_charP`, `card_restrictedKSumset_ge_charZero`,
    `card_restrictedSumset_self_ge_charP`, `card_restrictedSumset_self_ge_charZero`,
    `card_restrictedSumset_ge_of_card_ne_charP`, `card_restrictedSumset_ge_of_card_ne_charZero`,
@@ -1507,8 +1483,9 @@ private theorem coeff_two_var_linear_pow_mul_vandermonde_ne_zero {K : Type*} [Fi
   exact mul_ne_zero (mul_ne_zero (mul_ne_zero (pow_ne_zero _ (by norm_num))
     (pow_ne_zero _ hα)) (pow_ne_zero _ hβ)) hsum0
 
-/-- Sharp binary distinct-weight law: `min(p, 2 |A| - 2)` when `α + β ≠ 0`, and
-`min(p - 1, 2 |A| - 2)` universally (unit-exact for restricted difference sets `A ˆ- A`). -/
+/-- Sharp binary law for distinct nonzero weights `α`, `β` and `2 ≤ |A|`: `min(p, 2 |A| - 2)` when
+`α + β ≠ 0`, and `min(p - 1, 2 |A| - 2)` when `α + β = 0` (unit-exact for restricted difference
+sets `A ˆ- A`). The law fails if one weight is zero, because the sums then form a dilate of `A`. -/
 theorem card_binaryWeightedRestrictedSumset_ge_charP {K : Type*} [Field K] [DecidableEq K] {p : ℕ}
     [Fact p.Prime] [CharP K p] {α β : K} (hα : α ≠ 0) (hβ : β ≠ 0) (hne : α ≠ β)
     {A : Finset K} (hA : 2 ≤ A.card) :

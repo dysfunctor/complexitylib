@@ -111,13 +111,25 @@ theorem advantage_true_false (n : ℕ) :
   simp [Game.failProbability, PMF.pure_apply]
 
 private theorem trueEnsemble_within :
-    IndistinguishableWithin trueEnsemble trueEnsemble (fun _ => 1) (fun _ _ => 0) := by
-  intro n budget family _
-  exact (Game.advantage_self (distinguishingGame trueEnsemble family n)).le
+    IndistinguishableWithin trueEnsemble trueEnsemble (fun _ => 1) (fun _ _ => 0) :=
+  ⟨supportsLength_trueEnsemble, supportsLength_trueEnsemble, fun n _ family _ =>
+    (Game.advantage_self (distinguishingGame trueEnsemble family n)).le⟩
 
--- The resource bridge composes with a concrete zero bound and the checked support-length proof.
+-- The resource bridge composes with a concrete zero bound whose support-length cap is bundled.
 example : ComputationallyIndistinguishable trueEnsemble trueEnsemble :=
-  ComputationallyIndistinguishable.of_within trueEnsemble_within
-    supportsLength_trueEnsemble supportsLength_trueEnsemble (by fun_prop) (by fun_prop)
+  ComputationallyIndistinguishable.of_within trueEnsemble_within (by fun_prop) (by fun_prop)
+
+/-- Exceeding the declared length cap refutes `IndistinguishableWithin` instead of holding
+vacuously. -/
+theorem not_indistinguishableWithin_length_zero :
+    ¬ IndistinguishableWithin (fun _ => PMF.pure [true]) (fun _ => PMF.pure [false])
+      (fun _ => 0) (fun _ _ => 0) := fun h =>
+  absurd (h.1 0 [true] (by simp)) (by decide)
+
+-- Exceeding the length cap on the second ensemble alone also refutes `IndistinguishableWithin`.
+example :
+    ¬ IndistinguishableWithin (fun _ => PMF.pure []) (fun _ => PMF.pure [false])
+      (fun _ => 0) (fun _ _ => 0) := fun h =>
+  absurd (h.2.1 0 [false] (by simp)) (by decide)
 
 end CslibFrontierTests.NativeQuantumIndistinguishability

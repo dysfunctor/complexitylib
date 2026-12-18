@@ -21,7 +21,7 @@ steps exactly when some midpoint is reachable from `u` and reaches `v` within `2
 edge test (`Cslib.Reachability.reach_iff`).
 
 Its space on multi-tape machines, `O((d + 1) * (w + log₂ d + 1))` plus one edge test, is
-`Turing.MultiTapeTM.ComputableInSpace.reach`, and in polynomial space
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.reach`, and in polynomial space
 `Turing.MultiTapeTM.ComputableInPolySpace.reach`.
 
 ## Main definitions

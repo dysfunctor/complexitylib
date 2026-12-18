@@ -29,7 +29,7 @@ public section
 
 namespace Cslib.Reachability.Hoza
 
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 private structure ScaleState where
   remaining : ℕ
@@ -97,17 +97,18 @@ private theorem length_run_le (p : ℕ × ℕ) (j : ℕ) :
   enc_len [encScaleState_apply, encScaleStateFields, encArguments, length_encNat_eq_size]
 
 private theorem advance_inSpace :
-    ComputableInSpace advance encScaleState encScaleState (fun s => (encScaleState s).length) := by
-  change ComputableInSpace (fun s => advance s) encScaleState encScaleState _
+    ComputableInSpaceWithOutput advance encScaleState encScaleState
+      (fun s => (encScaleState s).length) := by
+  change ComputableInSpaceWithOutput (fun s => advance s) encScaleState encScaleState _
   simp only [advance, Nat.dvd_iff_mod_eq_zero]
   space
 
 /-- Compute the exact layer scaling in space linear in the binary layer and accumulator. -/
 theorem scaleAccumulatedWeight_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => scaleAccumulatedWeight p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => scaleAccumulatedWeight p.1 p.2)
       (encProd encNat encNat) encNat (fun p => (encProd encNat encNat p).length) := by
   let : Inhabited ScaleState := ⟨⟨0, 0⟩⟩
-  have hrun : ComputableInSpace (fun p => run p p.1.size) encArguments encScaleState
+  have hrun : ComputableInSpaceWithOutput (fun p => run p p.1.size) encArguments encScaleState
       (fun p => (encArguments p).length) :=
     budget_iterate (n := fun p : ℕ × ℕ => p.1.size) (by space) (by space) advance_inSpace
       (fun p j _ => length_run_le p j) (.of_le_linear 3 3 fun _ => by omega)

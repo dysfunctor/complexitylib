@@ -136,7 +136,7 @@ theorem max_le_two_pow_two_pow (n : ℕ) : max n 2 ≤ 2 ^ 2 ^ n :=
 
 /-- The central theorem returns both the exact padded clock and the full count, before any
 comparison or other postprocessing. -/
-example : ∃ C d : ℕ, ComputableInO
+example : ∃ C d : ℕ, ComputableInOWithOutput
     (fun x : List Bool => (paddedTime (1 * 2 ^ 2 ^ x.length),
       2 ^ paddedTime (1 * 2 ^ 2 ^ x.length))) encBits (encProd encUnary encNat)
     (fun x => 2 ^ (C * 2 ^ 2 ^ x.length / Nat.sqrt (Nat.log 2 (2 ^ 2 ^ x.length))))
@@ -146,7 +146,7 @@ example : ∃ C d : ℕ, ComputableInO
 
 /-- With the toy interfaces and the time-constructible `T n = 2 ^ 2 ^ n ≥ max n 2`, the count at
 the padded clock is computable within time `2 ^ O(T / √(log T))` and space `T ^ O(1)`. -/
-example : ∃ C d : ℕ, ComputableInO
+example : ∃ C d : ℕ, ComputableInOWithOutput
     (fun x : List Bool => 2 ^ paddedTime (1 * 2 ^ 2 ^ x.length)) encBits encNat
     (fun x => 2 ^ (C * 2 ^ 2 ^ x.length / Nat.sqrt (Nat.log 2 (2 ^ 2 ^ x.length))))
     (fun x => (2 ^ 2 ^ x.length) ^ d) :=
@@ -158,7 +158,7 @@ example : ∃ C d : ℕ, ComputableInO
 /-- The strict-majority comparison `2 ^ τ < 2 * count` used for `BPTIME` and `PPTIME` is a
 polynomial-time rule because the padded time is passed in unary. On the toy family every string
 is accepted, so the rule accepts every input. -/
-example : ∃ C d : ℕ, ComputableInO
+example : ∃ C d : ℕ, ComputableInOWithOutput
     (fun x : List Bool => decide (2 ^ paddedTime (1 * 2 ^ 2 ^ x.length) <
       2 * 2 ^ paddedTime (1 * 2 ^ 2 ^ x.length))) encBits encBool
     (fun x => 2 ^ (C * 2 ^ 2 ^ x.length / Nat.sqrt (Nat.log 2 (2 ^ 2 ^ x.length))))

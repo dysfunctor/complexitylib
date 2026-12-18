@@ -9,42 +9,48 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Inclusions
 public import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
+public import CslibFrontier.Computability.Complexity.Classes.Sparse
 public import CslibFrontier.Computability.Complexity.Classes.ZPP
 public import CslibFrontier.Computability.MCSP.NP
-import CslibFrontier.Computability.Circuit.Boolean.Advice
-import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Nondeterministic
+import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.Padding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Complexity.Problems.BoundedHalting
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Structural consequences of the NP-hardness of MCSP
+# Structural consequences of hardness of MCSP
 
-If the Minimum Circuit Size Problem (`Cslib.MCSP`) is `NP`-hard under polynomial-time many-one
-reductions (`Cslib.Complexity.NPHard`), several structural collapses and class separations follow
-[Murray and Williams][MurrayWilliams2017]:
+Murray and Williams [MurrayWilliams2017] derive consequences of polynomial-time many-one
+reductions to the Minimum Circuit Size Problem (`Cslib.MCSP`).
+
+**Circuit and table conventions.** The paper lists AND, OR and NOT gates of fan-in at most two
+and orders inputs lexicographically [Murray and Williams, pp. 2, 7][MurrayWilliams2017].
+Here constant gates are also allowed and count toward circuit size. A constant can therefore
+cost one gate. Truth tables use `BitString.equivFin`, with input bit zero least significant.
+For two inputs the order is `00, 10, 01, 11`. Reversing input wires preserves circuit size.
+
+**Encoding convention.** Each reduction returns a valid `Cslib.MCSP.Instance`. Its encoding
+delimits the full truth table and appends the threshold in binary, least significant bit first
+(the empty suffix represents zero). The paper's binary format recovers the table boundary
+from the total length and requires the first threshold bit to be one [Murray and Williams,
+Section 2, p. 7][MurrayWilliams2017]. The results below use the library encoding throughout.
+They do not prove a reduction between the two string formats.
 
 1. **Collapse of `NEXP` to `EXP` under `EXP ⊆ P/poly`**
-   (`Cslib.Complexity.NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly`,
-   `Cslib.Complexity.EXP_eq_NEXP_of_MCSP_npHard_of_EXP_subset_PPoly`,
-   [Murray and Williams, Section 4.1, Theorem 4.1, p. 13][MurrayWilliams2017]):
-   Murray and Williams state Theorem 4.1 as:
-   > "If every sparse language in `NP` has a polynomial-time reduction to `MCSP`, then
-   > `EXP ⊂ P/poly ⟹ EXP = NEXP`."
-
-   The Lean theorems here assume full `NPHard MCSP.encInstance MCSP` (which implies the hypothesis
-   for every language in `NP`, and in particular every tally/sparse language in `NP`), so they
-   formalize the full-`NPHard` specialization of Theorem 4.1. For any problem `A ∈ NEXP`, a
-   problem `Bpad ∈ NP` decides `A` on exponentially padded instances
-   (`Cslib.Complexity.exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME`), and the `NP`-hardness
-   reduction `R` (applied only to `Bpad`) maps padded instances `z (enc a)` of length
-   `2 ^ poly(|enc a|)` to `MCSP` instances `R (z (enc a))`. Reading the
-   `(R (z (enc a))).table` bit at position `y` defines a problem in `EXP` on pairs `(enc a, y)`,
-   hence in `P/poly` when `EXP ⊆ P/poly`.
+   (`Cslib.Complexity.EXP_eq_NEXP_of_sparseNP_reduces_MCSP_of_EXP_subset_PPoly`,
+   [Murray and Williams, Section 4.1, Theorem 4.1, p. 13][MurrayWilliams2017]).
+   It suffices that every sparse language in `NP` reduces to `MCSP`. For any problem `A ∈ NEXP`,
+   take a language `Bpad ∈ NP` deciding `A` on exponentially padded inputs. Restrict it to words
+   `z x` formed by framing `x` and appending exactly `2 ^ f x.length` ones, where `f n ≥ n`.
+   At most `2 * (n + 1)` such words have length at most `n`, and a polynomial-time test recognizes
+   the required format even on malformed inputs. Apply the reduction `R` to this sparse language.
+   Reading bit `y` of `(R (z (enc a))).table` defines a problem in `EXP` on pairs `(enc a, y)`.
+   This problem reduces in polynomial time to bounded halting on bit strings. The assumption
+   `EXP ⊆ P/poly` gives circuits for bounded halting, and closure under the reduction gives
+   circuits for the bit problem.
    Hardwiring `enc a` into the `P/poly` circuits bounds the circuit complexity of
    `(R (z (enc a))).function` by a fixed polynomial `s_bound |enc a|` on arity `m_bound |enc a|`.
    Consequently, membership of `R (z (enc a))` in `MCSP` depends only on the capped threshold
@@ -86,9 +92,8 @@ reductions (`Cslib.Complexity.NPHard`), several structural collapses and class s
   `Cslib.MCSP.boundedMCSPSearch_eq_true_iff`,
   `Cslib.MCSP.boundedMCSPSearch_ofFn_eq_true_iff`: polynomial-time complexity and correctness of
   bounded circuit search.
-* `Cslib.Complexity.NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly`,
-  `Cslib.Complexity.EXP_eq_NEXP_of_MCSP_npHard_of_EXP_subset_PPoly`: full-`NPHard` specialization
-  of Murray–Williams Theorem 4.1 (`EXP ⊆ P/poly ⟹ EXP = NEXP`).
+* `Cslib.Complexity.EXP_eq_NEXP_of_sparseNP_reduces_MCSP_of_EXP_subset_PPoly`:
+  Murray–Williams Theorem 4.1 under reductions from sparse NP languages.
 * `Cslib.Complexity.not_EXP_subset_NP_inter_PPolyOn_of_MCSP_npHard`,
   `Cslib.Complexity.EXP_ne_NP_inter_PPolyOn_of_MCSP_npHard`: Murray–Williams Theorem 1.6
   (`EXP ≠ NP ∩ P/poly` from `NP`-hardness of `MCSP`).
@@ -108,66 +113,6 @@ reductions (`Cslib.Complexity.NPHard`), several structural collapses and class s
 -/
 
 @[expose] public section
-
-namespace Cslib.Complexity
-
-open Filter _root_.Turing _root_.Turing.MultiTapeTM Circuits Circuits.Boolean
-
-/-! ### Pair decoding and lifting `EXP ⊆ P/poly` to pairs of bitstrings -/
-
-/-- Decode an encoded pair of bitstrings `delimit u ++ v` into `(undelimit w, dropDelimited w)`. -/
-private def decodePair (w : List Bool) : List Bool × List Bool :=
-  (undelimit w, dropDelimited w)
-
-/-- `decodePair` is a left inverse of `encProd encBits encBits`. -/
-private theorem decodePair_encProd (p : List Bool × List Bool) :
-    decodePair (encProd encBits encBits p) = p :=
-  Prod.ext (by simp [decodePair]) (by simp [decodePair])
-
-/-- Re-encoding `decodePair w` increases the word length by at most `1`. -/
-private theorem length_encProd_decodePair_le :
-    ∀ w : List Bool, (encProd encBits encBits (decodePair w)).length ≤ w.length + 1
-  | [] => by simp [decodePair]
-  | [false] => by simp [decodePair]
-  | [true] => by simp [decodePair]
-  | false :: b :: v => by simp [decodePair]
-  | true :: b :: v => by
-    have ih := length_encProd_decodePair_le v
-    enc_len [decodePair, undelimit_true_cons_cons, dropDelimited_true_cons_cons] at ih ⊢
-
-/-- If `EXP encBits ⊆ PPolyOn encBits`, then `EXP` on paired bitstrings `encProd encBits encBits`
-also lies in `PPolyOn (encProd encBits encBits)`. -/
-private theorem EXP_encProd_subset_PPolyOn_of_EXP_subset_PPoly
-    (hEXP : EXP encBits ⊆ PPolyOn encBits) :
-    EXP (encProd encBits encBits) ⊆ PPolyOn (encProd encBits encBits) := by
-  intro L hL
-  obtain ⟨k, hk⟩ := mem_EXP_iff.mp hL
-  have hk' : L ∈ DTIME (encProd encBits encBits) fun m => 2 ^ m ^ (k + 1) :=
-    DTIME_mono_of_eventually_le (eventually_atTop.mpr ⟨1, fun m hm =>
-      Nat.pow_le_pow_right (by norm_num) (Nat.pow_le_pow_right hm (Nat.le_succ k))⟩) hk
-  have hdecO : ComputableInO decodePair encBits (encProd encBits encBits)
-      (fun w => w.length + w.length) (fun w => w.length + w.length) := by
-    unfold decodePair; fun_prop
-  have hpre : decodePair ⁻¹' L ∈ DTIME encBits fun n => 2 ^ (n + 1) ^ (k + 1) := by
-    refine preimage_mem_DTIME (C := 3) hk' hdecO fun w => ?_
-    set n := w.length
-    have h₁ : n + 1 ≤ 2 ^ (n + 1) ^ (k + 1) :=
-      (Nat.le_self_pow (by omega) (n + 1)).trans Nat.lt_two_pow_self.le
-    have h₄ : 2 ^ (encProd encBits encBits (decodePair w)).length ^ (k + 1) ≤
-        2 ^ (n + 1) ^ (k + 1) :=
-      Nat.pow_le_pow_right (by norm_num)
-        (Nat.pow_le_pow_left (length_encProd_decodePair_le w) (k + 1))
-    change n + n + 2 ^ (encProd encBits encBits (decodePair w)).length ^ (k + 1) ≤
-      3 * 2 ^ (n + 1) ^ (k + 1) + 3
-    omega
-  have hpre_PPoly : decodePair ⁻¹' L ∈ PPolyOn encBits :=
-    hEXP (DTIME_two_pow_subset_EXP (by fun_prop) hpre)
-  exact PolyTimeReducible.mem_PPolyOn
-    ⟨encProd encBits encBits, .of_eq fun _ => rfl, fun p => by
-      change p ∈ L ↔ decodePair (encProd encBits encBits p) ∈ L
-      rw [decodePair_encProd]⟩ hpre_PPoly
-
-end Cslib.Complexity
 
 /-! ### Bounded brute-force certificate search for MCSP -/
 
@@ -309,30 +254,69 @@ namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM Circuits Circuits.Boolean MCSP
 
-/-- **Murray–Williams Theorem 4.1 (`NEXP ⊆ EXP`, full-`NPHard` specialization)**
-[Murray and Williams, Section 4.1, Theorem 4.1, p. 13][MurrayWilliams2017]:
-> "If every sparse language in `NP` has a polynomial-time reduction to `MCSP`, then
-> `EXP ⊂ P/poly ⟹ EXP = NEXP`."
+/-- Canonical exponential padding has a sparse, polynomial-time recognizable range.
+Cap the requested suffix length by the input length before writing it in unary. -/
+private theorem canonicalPad_mem_P_inter_SPARSE {f : ℕ → ℕ}
+    (hf : ComputableInPolyTime f encUnary encUnary) (hnf : ∀ n, n ≤ f n) :
+    Set.range (fun x : List Bool => delimit x ++ List.replicate (2 ^ f x.length) true) ∈
+      P encBits ∩ SPARSE encBits := by
+  let z (x : List Bool) := delimit x ++ List.replicate (2 ^ f x.length) true
+  change Set.range z ∈ P encBits ∩ SPARSE encBits
+  constructor
+  · let cap (w : List Bool) := min w.length (2 ^ f (undelimit w).length)
+    have hc : ComputableInPolyTime cap encBits encUnary :=
+      ComputableInPolyTime.binary_min_unary' (by polytime)
+        (ComputableInPolyTime.binary_two_pow.comp (hf.comp (by polytime)))
+    have ht : ComputableInPolyTime (fun w => List.replicate (cap w) true) encBits encBits :=
+      hc.of_enc_eq fun _ => rfl
+    let rebuild (w : List Bool) := delimit (undelimit w) ++ List.replicate (cap w) true
+    have hr : ComputableInPolyTime rebuild encBits encBits := by polytime [rebuild]
+    refine ⟨_, ComputableInPolyTime.decide_eq' hr .id', fun w => ?_⟩
+    rw [decide_eq_true_eq]
+    constructor
+    · rintro ⟨x, rfl⟩
+      simp [rebuild, cap, z]
+    · intro he
+      refine ⟨undelimit w, ?_⟩
+      have hlen := congrArg List.length he
+      simp only [rebuild, List.length_append, length_delimit, List.length_replicate, cap] at hlen
+      have h : 2 ^ f (undelimit w).length ≤ w.length := by lia
+      simpa only [rebuild, cap, min_eq_right h, z] using he
+  · refine ⟨fun n => (n + 1) * 2, by fun_prop, fun n => ?_⟩
+    have hsub : {w ∈ Set.range z | (encBits w).length ≤ n} ⊆
+        ((BitString.shortWords (Nat.log 2 n)).image z : Finset (List Bool)) := by
+      rintro _ ⟨⟨x, rfl⟩, hx⟩
+      refine Finset.mem_image.mpr ⟨x, BitString.mem_shortWords.mpr ?_, rfl⟩
+      simp only [encBits_apply, z, List.length_append, List.length_replicate] at hx
+      exact (hnf _).trans (Nat.le_log_of_pow_le (by decide) ((Nat.le_add_left _ _).trans hx))
+    refine (Set.encard_le_encard hsub).trans ?_
+    rw [Set.encard_coe_eq_coe_finsetCard]
+    refine Nat.cast_le.mpr (Finset.card_image_le.trans ?_)
+    exact (BitString.card_shortWords_lt _).le.trans (by
+      rw [pow_succ]
+      exact Nat.mul_le_mul_right _ (Nat.pow_log_le_add_one 2 n))
 
-This theorem assumes full `NPHard MCSP.encInstance MCSP` (which implies the hypothesis for every
-language in `NP`, and in particular every tally/sparse language in `NP`; the proof applies `hHard`
-only to the padded language `Bpad ∈ NP` given by
-`Cslib.Complexity.exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME`), and shows that if
-`EXP encBits ⊆ PPolyOn encBits` then `NEXP enc ⊆ EXP enc` for every encoding `enc` of
-instances. -/
-theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
-    (hHard : NPHard MCSP.encInstance MCSP) (hEXP : EXP encBits ⊆ PPolyOn encBits)
+/- Reverse inclusion in the proof of Murray–Williams Theorem 4.1.
+[Murray and Williams, Section 4.1, p. 13][MurrayWilliams2017]. If every sparse NP language
+reduces to MCSP and EXP has polynomial-size circuits, then NEXP is contained in EXP.
+The reduction acts on bit strings. The conclusion applies to every instance encoding. -/
+private theorem NEXP_subset_EXP_of_sparseNP_reduces_MCSP_of_EXP_subset_PPoly
+    (hHard : ∀ B ∈ NP encBits ∩ SPARSE encBits,
+      PolyTimeReducible encBits MCSP.encInstance B MCSP)
+    (hEXP : EXP encBits ⊆ PPolyOn encBits)
     {α : Type} (enc : α ↪ List Bool) :
     NEXP enc ⊆ EXP enc := by
   intro A hA
   obtain ⟨k, hk⟩ := mem_NEXP_iff.mp hA
   obtain ⟨Bpad, hBpad, hABpad⟩ := exists_mem_NP_delimit_append_mem_iff_of_mem_NTIME hk
-  obtain ⟨R, hR, hR_iff⟩ := hHard encBits Bpad hBpad
   let f (n : ℕ) : ℕ := n ^ (k + 1) + 1
   have hf : ComputableInPolyTime f encUnary encUnary := by polytime [f]
   have hnf (n : ℕ) : n ≤ f n :=
     (Nat.le_self_pow (by omega) n).trans (Nat.le_succ _)
   let z (x : List Bool) : List Bool := delimit x ++ List.replicate (2 ^ f x.length) true
+  obtain ⟨hzP, hzSparse⟩ := canonicalPad_mem_P_inter_SPARSE hf hnf
+  obtain ⟨R, hR, hR_iff⟩ := hHard (Bpad ∩ Set.range z)
+    ⟨inter_mem_NP hBpad (P_subset_NP hzP), mem_SPARSE_of_subset Set.inter_subset_right hzSparse⟩
   have hR_pair : ComputableInPolyTime
       (fun w : List Bool => (List.ofFn (R w).table, (R w).threshold))
       encBits (encProd encBits encNat) :=
@@ -350,7 +334,8 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     (fun p : List Bool × List Bool => (z p.1, p.2)) ⁻¹' B_bit
   have hL_pad_EXP : L_pad ∈ EXP (encProd encBits encBits) :=
     preimage_pad_prod_id_mem_EXP (enc := encBits) hB_bit hf
-  obtain ⟨M, hM_PPoly, hM⟩ := EXP_encProd_subset_PPolyOn_of_EXP_subset_PPoly hEXP hL_pad_EXP
+  obtain ⟨M, hM_PPoly, hM⟩ :=
+    (BoundedHalting.polyTimeHard_EXP _ _ hL_pad_EXP).mem_PPolyOn (hEXP BoundedHalting.mem_EXP)
   obtain ⟨c_R, d_R, hR_len⟩ := hR.polyBounded_length.exists_le
   simp only [encBits_apply] at hR_len
   obtain ⟨c_M, d_M, hM_size⟩ := polynomiallyBounded_iff_le.mp hM_PPoly
@@ -359,8 +344,6 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
   let g (n : ℕ) : ℕ := certLength (m_bound n) (s_bound n) + n
   have harity (x : List Bool) : (R (z x)).arity ≤ m_bound x.length := by
     set n := x.length
-    have h2_arity : 2 ^ (R (z x)).arity ≤ (MCSP.encInstance (R (z x))).length := by
-      enc_len [MCSP.encInstance_apply, List.length_ofFn]
     have hn_le : n + 1 ≤ 2 ^ f n :=
       (Nat.lt_two_pow_self (n := n)).trans_le (Nat.pow_le_pow_right (by norm_num) (hnf n))
     have hzx_len : (z x).length + 1 ≤ 2 ^ (f n + 2) := by
@@ -369,7 +352,7 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
       omega
     have hpow_le : 2 ^ (R (z x)).arity ≤ 2 ^ m_bound n := by
       calc 2 ^ (R (z x)).arity
-          ≤ (MCSP.encInstance (R (z x))).length := h2_arity
+          ≤ (MCSP.encInstance (R (z x))).length := MCSP.two_pow_le_length_encInstance _
         _ ≤ c_R * ((z x).length + 1) ^ d_R := hR_len (z x)
         _ ≤ 2 ^ c_R * (2 ^ (f n + 2)) ^ d_R :=
             Nat.mul_le_mul Nat.lt_two_pow_self.le (Nat.pow_le_pow_left hzx_len d_R)
@@ -377,22 +360,13 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
     exact (Nat.pow_le_pow_iff_right (by norm_num : 1 < 2)).mp hpow_le
   have hcomp_le (x : List Bool) :
       complexity interpretation (single (R (z x)).function) ≤ s_bound x.length := by
-    let a_frame : Fin (delimit x).length → Bool := fun j => (delimit x)[j]
-    have ha_frame : List.ofFn a_frame = delimit x := List.ofFn_getElem
-    have hslice : (R (z x)).function =
-        fun y => M.slice ((delimit x).length + (R (z x)).arity)
-          (substitute (prependInputs a_frame) y) := by
-      funext y
-      have hMx := hM (x, List.ofFn y)
-      rw [encProd_apply, encBits_apply] at hMx
-      rw [Bool.eq_iff_iff, ← tableValue_ofFn, Language.slice_eq_true_iff,
-        substitute_prependInputs, List.ofFn_fin_append, ha_frame]
-      exact hMx
-    have hc : complexity interpretation (single (R (z x)).function) ≤
-        complexity interpretation (single (M.slice (2 * x.length + 1 + (R (z x)).arity))) + 2 := by
-      have hc₀ := complexity_substitute_le (prependInputs a_frame)
-        (M.slice ((delimit x).length + (R (z x)).arity))
-      rwa [← hslice, length_delimit] at hc₀
+    have hc := complexity_le_of_append_take M (delimit x)
+      (le_refl (R (z x)).arity) (f := (R (z x)).function) fun y => by
+        rw [List.take_of_length_le (by simp), ← tableValue_ofFn]
+        have hMx := hM (x, List.ofFn y)
+        rw [encProd_apply, encBits_apply] at hMx
+        exact hMx
+    rw [length_delimit] at hc
     have hm_le := harity x
     calc complexity interpretation (single (R (z x)).function)
         ≤ complexity interpretation
@@ -442,22 +416,23 @@ theorem NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly
       rcases Nat.eq_zero_or_pos n with h0 | hpos
       · cases k <;> simp [f, h0]
       · exact (Nat.pow_le_pow_right hpos (Nat.le_succ k)).trans (Nat.le_succ _)
-    exact (hpad_iff.trans (hR_iff (z x))).trans hsearch_iff.symm
+    have hr : z x ∈ Bpad ↔ R (z x) ∈ MCSP := by
+      simpa only [Set.mem_inter_iff, Set.mem_range_self, and_true] using hR_iff (z x)
+    exact (hpad_iff.trans hr).trans hsearch_iff.symm
   exact hA_eq ▸ hEXP_pre
 
-/-- **Murray–Williams Theorem 4.1 (`EXP = NEXP`, full-`NPHard` specialization)**
-[Murray and Williams, Section 4.1, Theorem 4.1, p. 13][MurrayWilliams2017]:
-> "If every sparse language in `NP` has a polynomial-time reduction to `MCSP`, then
-> `EXP ⊂ P/poly ⟹ EXP = NEXP`."
-
-This theorem assumes full `NPHard MCSP.encInstance MCSP` (the full-`NPHard` specialization of
-Theorem 4.1) and shows that if `EXP encBits ⊆ PPolyOn encBits` then `EXP enc = NEXP enc` for every
-encoding `enc` of instances. -/
-theorem EXP_eq_NEXP_of_MCSP_npHard_of_EXP_subset_PPoly
-    (hHard : NPHard MCSP.encInstance MCSP) (hEXP : EXP encBits ⊆ PPolyOn encBits)
+/-- **Murray–Williams Theorem 4.1** [Murray and Williams, Section 4.1, p. 13][MurrayWilliams2017].
+If every sparse NP language reduces to MCSP in polynomial time and `EXP ⊆ P/poly`, then
+`EXP = NEXP`. The paper counts members of each length. `SPARSE` counts members up to a length,
+an equivalent convention since summing polynomial bounds preserves polynomial growth. -/
+theorem EXP_eq_NEXP_of_sparseNP_reduces_MCSP_of_EXP_subset_PPoly
+    (hHard : ∀ B ∈ NP encBits ∩ SPARSE encBits,
+      PolyTimeReducible encBits MCSP.encInstance B MCSP)
+    (hEXP : EXP encBits ⊆ PPolyOn encBits)
     {α : Type} (enc : α ↪ List Bool) :
     EXP enc = NEXP enc :=
-  EXP_subset_NEXP.antisymm (NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly hHard hEXP enc)
+  EXP_subset_NEXP.antisymm
+    (NEXP_subset_EXP_of_sparseNP_reduces_MCSP_of_EXP_subset_PPoly hHard hEXP enc)
 
 /-- **Murray–Williams Theorem 1.6 (`EXP ⊈ NP ∩ P/poly`)**
 [Murray and Williams, Section 1, Theorem 1.6, p. 5][MurrayWilliams2017]:
@@ -471,8 +446,9 @@ theorem not_EXP_subset_NP_inter_PPolyOn_of_MCSP_npHard
     ¬ (EXP encBits ⊆ NP encBits ∩ PPolyOn encBits) := by
   intro h
   exact not_NEXP_subset_NP
-    ((NEXP_subset_EXP_of_MCSP_npHard_of_EXP_subset_PPoly hHard (fun _ hA => (h hA).2)
-      encBits).trans fun _ hA => (h hA).1)
+    ((NEXP_subset_EXP_of_sparseNP_reduces_MCSP_of_EXP_subset_PPoly
+      (fun B hB => hHard encBits B hB.1) (fun _ hA => (h hA).2) encBits).trans
+      fun _ hA => (h hA).1)
 
 /-- **Murray–Williams Theorem 1.6 (`EXP ≠ NP ∩ P/poly`)**
 [Murray and Williams, Section 1, Theorem 1.6, p. 5][MurrayWilliams2017]:

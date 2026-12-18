@@ -22,7 +22,7 @@ import CslibFrontier.Probability.PMF.Marginal
 # Generic Seed-Coupled Randomized State-Transition Certificates
 
 Model-independent core shared by seed-coupled randomized data-structure certificates (Cell-Probe,
-fixed-capacity Word-RAM, and Resizable Word-RAM), mirroring the deterministic
+fixed-capacity Word-RAM, and address-space Word-RAM), mirroring the deterministic
 `Cslib.DataStructure.StateTransitionImpl` and `Cslib.DataStructure.Amortized` hierarchy.
 
 ## Main definitions
@@ -71,7 +71,7 @@ structure CoupledState (Seed : Type s) (State : Type u) (Machine : Type w) :
   seed : Seed
   /-- Abstract specification state. -/
   state : State
-  /-- Concrete machine state (such as cell-probe memory, `Data r`, or `RData r`). -/
+  /-- Concrete machine state (such as cell-probe memory, `Data r`, or `WordRAM.AddressSpace`). -/
   data : Machine
 
 namespace CoupledState
@@ -117,7 +117,9 @@ variable {Seed : Type s} {State : Type u}
   | .stateConditional law slack =>
       ∀ st, (∀ t ∈ ν.support, stateOf t = st) → ∀ θ, (ν.map seedOf) θ ≤ slack * law st θ
 
-private theorem Holds.map {α β : Type*} {sc : SeedConstraint Seed State}
+/-- Push `SeedConstraint.Holds` forward along a map `g` that preserves both the seed and abstract
+state projections. -/
+theorem Holds.map {α β : Type*} {sc : SeedConstraint Seed State}
     {seedA : α → Seed} {stateA : α → State} {seedB : β → Seed} {stateB : β → State}
     {ν : PMF α} (g : α → β) (hseed_g : ∀ a, seedB (g a) = seedA a)
     (hstate_g : ∀ a, stateB (g a) = stateA a)

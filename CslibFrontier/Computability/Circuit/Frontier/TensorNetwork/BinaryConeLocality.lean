@@ -60,7 +60,7 @@ theorem eq_of_layout {B₁ B₂ : Level (n * 2 ^ tagBits (2 ^ j)) out r}
   subst h
   have route : B₁.route = B₂.route := by
     let k := tagBits (2 ^ j)
-    let := (A.shrinkGeometry).compactIdentifierOrder supplyNumbers l₁ out (Nat.two_pow_pos j)
+    let := (A.shrinkGeometry).compactIdentifierOrder supplyNumbers l₁ out
     let ids := ((packedNumbers n k).prodCongr (Equiv.refl (Fin out))).prodCongr
       (Equiv.refl (BitString r))
     refine Equiv.ext fun x => ?_

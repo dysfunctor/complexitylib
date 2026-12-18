@@ -58,6 +58,10 @@ discrete-tâtonnement pipeline:
    (`exists_le_tatonnementIter_isWeakApproxEquilibrium`), and transferring back via `η = ε / 3` to
    the original WGS market `M` (`exists_weakApproxEquilibrium_of_wgs_oracle`).
 
+`ExchangeMarket.utility` is an arbitrary function, so assumptions on utilities are hypotheses of the
+theorems. Exercise 6.5, Lemma 6.7 and Theorems 6.9 and 6.10 assume that every utility is nonnegative
+on nonnegative bundles and ray-concave (`IsRayConcave`); Cobb–Douglas utilities satisfy both.
+
 ## Main definitions
 
 * `Cslib.GameTheory.Market.IsApproxDemand`,
@@ -76,7 +80,8 @@ discrete-tâtonnement pipeline:
 ## Main results
 
 * `Cslib.GameTheory.Market.ExchangeMarket.isWeakApproxEquilibrium_of_priceRatio_le`:
-  **Exercise 6.5** (bounded relative price spread implies weak `(1 + ε)`-approximate equilibrium).
+  **Exercise 6.5** (for nonnegative ray-concave utilities, bounded relative price spread implies
+  weak `(1 + ε)`-approximate equilibrium).
 * `Cslib.GameTheory.Market.ExchangeMarket.isApproxDemand_unitRescale_iff`,
   `Cslib.GameTheory.Market.ExchangeMarket.isWeakApproxEquilibrium_unitRescale_iff`,
   `Cslib.GameTheory.Market.isWeakGrossSubstitutes_unitRescale`: **Lemma 6.5** `(i)`–`(iii)`.
@@ -236,9 +241,11 @@ theorem IsWeakApproxEquilibrium.mono {E : ExchangeMarket I G} {μ μ' : ℝ} {p 
     fun g => (hsup g).trans (mul_le_mul_of_nonneg_right hμμ' (E.totalSupply_nonneg g))⟩
 
 /-- **NRTV Exercise 6.5** ([CodenottiVaradarajan2007], p. 158; used in Lemma 6.7, p. 146): if
-`(xHat, pHat)` is a positive competitive equilibrium of `E` (`pHat > 0`), `p > 0`, `0 ≤ ε`, and all
-pairwise relative price ratios satisfy `p j / pHat j ≤ (1 + ε / 3) * (p k / pHat k)`, then `p` is a
-weak `(1 + ε)`-approximate equilibrium of `E` (in fact weak `(1 + ε / 3)`-approximate). -/
+the utilities of `E` are nonnegative and ray-concave (`IsRayConcave`), `(xHat, pHat)` is a positive
+competitive equilibrium of `E` (`pHat > 0`), `p > 0`, `0 ≤ ε`, and all pairwise relative price
+ratios satisfy `p j / pHat j ≤ (1 + ε / 3) * (p k / pHat k)`, then `p` is a weak
+`(1 + ε)`-approximate equilibrium of `E` (in fact weak `(1 + ε / 3)`-approximate). Ray-concavity
+cannot be dropped: a utility may jump just outside the budget set at `pHat`. -/
 theorem isWeakApproxEquilibrium_of_priceRatio_le {xHat : I → G → ℝ} {pHat p : G → ℝ} {ε : ℝ}
     (hray : ∀ i, IsRayConcave (E.utility i))
     (hu_nn : ∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.utility i b)
@@ -1156,11 +1163,12 @@ theorem exists_le_tatonnementIter_sep_lt [Nonempty G] {Z : (G → ℝ) → G →
     (Nat.lt_floor_add_one ((n : ℝ) / μ))
 
 /-- **Theorem 6.9** ([CodenottiVaradarajan2007], Section 6.3.1, p. 147): for a unit-supply WGS
-exchange economy `E` with continuous Marshallian demands `d i`, parameters `0 < η ≤ 1` and
-`0 < ε ≤ 1`, separation constant `δ = tatonnementDelta |G| ε η`, and any starting price vector
-`p₀ ∈ tatonnementBox G η`, projected discrete tâtonnement finds a weak `(1 + ε)`-approximate
-equilibrium of `E.withPhantomTrader η hη0.le` inside `tatonnementOuterBox G η` within `⌊|G| / μ⌋`
-iterations. -/
+exchange economy `E` with nonnegative ray-concave utilities (`IsRayConcave`), whose excess demand
+`Z'`, induced by Marshallian demands `d i`, is continuous, homogeneous of degree `0` and satisfies
+Walras's law, parameters `0 < η ≤ 1` and `0 < ε ≤ 1`, separation constant
+`δ = tatonnementDelta |G| ε η`, and any starting price vector `p₀ ∈ tatonnementBox G η`, projected
+discrete tâtonnement finds a weak `(1 + ε)`-approximate equilibrium of
+`E.withPhantomTrader η hη0.le` inside `tatonnementOuterBox G η` within `⌊|G| / μ⌋` iterations. -/
 theorem exists_le_tatonnementIter_isWeakApproxEquilibrium [Nonempty G]
     {E : ExchangeMarket I G} (hray : ∀ i, IsRayConcave (E.utility i))
     (hu_nn : ∀ i b, (∀ g, 0 ≤ b g) → 0 ≤ E.utility i b)
@@ -1280,12 +1288,14 @@ theorem ExchangeMarket.unitRescale_wgs_transfer
     hcont'⟩
 
 /-- **End-to-end excess-demand oracle guarantee (Theorem 6.10 iteration bound)**
-([CodenottiVaradarajan2007], Section 6.3.1, Theorem 6.10, p. 148): for **any** positively supplied
-WGS exchange economy `E` (`∀ g, 0 < E.totalSupply g`) with continuous single-valued demands `d i`
-and accuracy `0 < ε ≤ 1`, running projected discrete tâtonnement on the rescaled, regularized
-excess-demand oracle with `η = ε / 3` from uniform prices `(fun _ => 1) ∈ Δ` visits within
-`⌊|G| / μ⌋` oracle calls a price vector whose un-rescaled image `(fun g => p_k g / E.totalSupply g)`
-is a weak `(1 + ε)`-approximate equilibrium of the original market `E`. -/
+([CodenottiVaradarajan2007], Section 6.3.1, Theorem 6.10, p. 148): for any positively supplied
+WGS exchange economy `E` (`∀ g, 0 < E.totalSupply g`) with nonnegative ray-concave utilities
+(`IsRayConcave`), whose excess demand `Z`, induced by Marshallian demands `d i`, is continuous,
+homogeneous of degree `0` and satisfies Walras's law, and accuracy `0 < ε ≤ 1`, running projected
+discrete tâtonnement on the rescaled, regularized excess-demand oracle with `η = ε / 3` from uniform
+prices `(fun _ => 1) ∈ Δ` visits within `⌊|G| / μ⌋` oracle calls a price vector whose un-rescaled
+image `(fun g => p_k g / E.totalSupply g)` is a weak `(1 + ε)`-approximate equilibrium of the
+original market `E`. -/
 theorem exists_weakApproxEquilibrium_of_wgs_oracle [Nonempty G]
     {E : ExchangeMarket I G} (hW : ∀ g, 0 < E.totalSupply g)
     (hray : ∀ i, IsRayConcave (E.utility i))

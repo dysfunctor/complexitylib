@@ -7,6 +7,7 @@ Authors: Anthropic, PBC, Aviv Bar Natan
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Computability.Circuit.Arithmetic.GridSum
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.NetworkTensor
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
@@ -15,7 +16,6 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.LowerBound
 import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 import CslibFrontier.Foundations.Analysis.Normed.Module.Basic
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.BorderCover
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
@@ -42,15 +42,20 @@ permanent (Theorem E.11, `Flat.size_gt_of_gridComplete`, `TwoCases.FlatCase.perm
 * `Flat.rename_networkPolynomialOnViews`, `Flat.isAffineProjection_networkPolynomial`,
   `Flat.computedWithin_networkPolynomial`: Lemma E.3.
 * `Flat.not_computedWithin_permFamily`: Theorem E.6.
-* `Flat.networkPolynomial_size_ge_of_sqrt_le`: Proposition E.10.
+* `Flat.networkPolynomial_size_ge_of_sqrt_le`, `Flat.networkPolynomial_approx_size_ge_of_sqrt_le`:
+  Proposition E.10 (exact and approximate).
 * `Flat.exists_two_rpow_lt_of_networkPolynomial`, `Flat.size_gt_of_gridComplete`,
-  `TwoCases.FlatCase.perm_size_gt`: Theorem E.11.
+  `Flat.approx_size_gt_of_gridComplete`, `TwoCases.FlatCase.perm_size_gt`: Theorem E.11 (exact and
+  approximate).
 
 ## References
 
 * [Anthropic, *VP ≠ VNP over every field*, paper and Lean formalization][AnthropicVPVNP2026],
   Corollary E.2 (p. 32), Lemma E.3 (p. 33), Theorem E.6 (p. 35), Lemma E.7 (p. 35), Proposition
-  E.10 (pp. 36–37), Theorem E.11 (p. 37); modules `Nc.CaseI.Hub`, `Paper.Flat`, and `Paper.Rate`
+  E.10 (pp. 36–37), Theorem E.11 (p. 37) and their extension to approximation (§N.2, p. 62).
+  Both network bounds use the printed denominator 16. The source formalization also proves a
+  stronger bound with denominator 14 (§Q.3, p. 68). The view variables pad each row to `k`
+  strings with a zero diagonal. See `rename_networkPolynomialOnViews`.
 -/
 
 /-! ## Cube-facet endpoints and hubs -/
@@ -430,102 +435,97 @@ private theorem rate_numbers {k ℓ c N δ S1 S2 S3 g lg : ℝ} (hk1 : 1 ≤ k) 
   nlinarith [mul_le_mul_of_nonneg_left hℓ (by positivity : (0 : ℝ) ≤ r ^ 4),
     mul_le_mul_of_nonneg_right hr hlog, mul_nonneg hℓ0 (sq_nonneg r), mul_nonneg hℓ0 hr0.le]
 
+/-- Shared proof of Proposition E.10 (exact and approximate): any border cover of `T_{k,ℓ}` by the
+two-hub tensors with hub wire dimension `s ≥ 1` forces `2 ^ (ℓ k^{3/2} / 16) ≤ s`. -/
+private theorem networkPolynomial_size_ge_of_borderCoveredBy {K : Type} [Field K] (hK : FlatCase K)
+    (hk : 2 ≤ k) {ℓ s D : ℕ} (hs : 1 ≤ s) (hℓ : 100 * √k ≤ ℓ)
+    (hcov : (push (Sum.inl : (Σ _ : Pair k, Bool) →
+      (Σ _ : Pair k, Bool) ⊕ (Finset (Fin k) × Bool)) (networkTensor K k ℓ)).BorderCoveredBy D
+      fun S : balancedSets k =>
+        hubTensor K ℓ s Sum.inl S (.inr (S.val, true)) (.inr (S.val, false))) :
+    (2 : ℝ) ^ ((ℓ : ℝ) * (k : ℝ) ^ (3 / 2 : ℝ) / 16) ≤ s := by
+  classical
+  choose! x hx using fun S (hS : S ∈ balancedSets k) => exists_norm_eq_sum_dist_cubeEndPoint_le
+    (by omega) S (mem_balancedSets.1 hS).1 (mem_balancedSets.1 hS).2
+  let pos : (Σ _ : Pair k, Bool) ⊕ (Finset (Fin k) × Bool) → EuclideanSpace ℝ (Fin k) :=
+    Sum.elim (fun a => cubeEndPoint a.1 (bif a.2 then 1 else 0))
+      fun o => if o.2 then x o.1 else -x o.1
+  set δ : ℝ := 1 / (1000 * k) with hδ
+  obtain ⟨F, c, hc, hF, hg⟩ := exists_spectralPoint_cube hK (univ.image pos)
+    (univ.image fun a => pos (.inl a)) (image_subset_iff.2 fun _ _ => mem_image_of_mem _ <| by simp)
+    ⟨_, mem_image_of_mem _ (mem_univ ⟨⟨⟨0, by omega⟩, ⟨1, by omega⟩, Fin.mk_lt_mk.2 one_pos⟩,
+      false⟩)⟩
+    (fun _ hy => let ⟨⟨e, d⟩, _, h⟩ := mem_image.1 hy
+      ⟨e.low, !d, h ▸ by cases d <;> simp [pos, cubeEndPoint]⟩) (by positivity : 0 < δ)
+  let place (z) : univ.image pos := ⟨pos z, mem_image_of_mem _ (mem_univ z)⟩
+  set F' := F.pull place
+  have hF' (a b) : |c * F'.wireExponent a b - dist (pos a) (pos b)| < δ :=
+    F.pull_wireExponent place a b ▸ hF _ _
+  have hg' : c * F'.unitExponent Sum.inl ≤ √k + δ :=
+    (congrArg (c * ·) ((F.pull_unitExponent _ _).trans (F.unitExponent_congr_range _ _
+      (Set.ext fun ⟨_, _⟩ => by simp [place, Subtype.ext_iff])))).trans_le hg
+  have : Nonempty (balancedSets k) := (balancedSets_nonempty hk).coe_sort
+  obtain ⟨A, hA, hmax⟩ := exists_max_image (balancedSets k)
+    (fun S => F' (hubTensor K ℓ s Sum.inl S (.inr (S, true)) (.inr (S, false))))
+    (balancedSets_nonempty hk)
+  have h2 := (F'.apply_le_of_borderCoveredBy Sum.inl (push Sum.inl (networkTensor K k ℓ))
+    (fun _ hq => @Pi.instSubsingleton _ _ fun a => False.elim (hq ⟨a.val, a.property⟩))
+    hcov fun S : balancedSets k => hmax S S.property).trans (mul_le_mul_of_nonneg_right
+    ((Real.rpow_le_rpow (y := (2 : ℝ) ^ k) (Nat.cast_nonneg _)
+      (by exact_mod_cast (Fintype.card_coe _).trans_le (card_balancedSets_le k))
+      (F'.unitExponent_nonneg _)).trans_eq
+      (by rw [← Real.rpow_natCast, ← Real.rpow_mul two_pos.le])) (F'.nonneg _))
+  rw [apply_push_networkTensor, apply_hubTensor F' hs, ← Real.rpow_add two_pos,
+    Real.rpow_le_rpow_left_iff one_lt_two] at h2
+  obtain ⟨hxn, hxs⟩ := hx A hA
+  rw [show (3 / 2 : ℝ) = 1 + 1 / 2 by norm_num, Real.rpow_add' (Nat.cast_nonneg k) (by norm_num),
+    Real.rpow_one, ← Real.sqrt_eq_rpow, ← Real.le_logb_iff_rpow_le one_lt_two (mod_cast hs)]
+  refine rate_numbers (by exact_mod_cast (by omega : 1 ≤ k)) hℓ hc rfl hδ
+    (Real.logb_nonneg one_lt_two (by exact_mod_cast hs)) ?_ ?_ ?_ hg' h2
+  · rw [← sum_pair_one, sum_mul, mul_sum]
+    refine sum_le_sum fun e _ => ?_
+    have h3 : dist (pos (.inl ⟨e, false⟩)) (pos (.inl ⟨e, true⟩)) = 1 := dist_cubeEndPoint e
+    linarith [(abs_lt.1 (hF' (.inl ⟨e, false⟩) (.inl ⟨e, true⟩))).1]
+  · have h3 (e : Pair k) (b : Bool) : c * F'.wireExponent (.inl ⟨e, b⟩)
+        (if e.node b ∈ A then .inr (A, true) else .inr (A, false)) ≤
+        dist (pos (.inl ⟨e, b⟩)) (if e.node b ∈ A then x A else -x A) + δ := by
+      have h4 := (abs_lt.1 (hF' (.inl ⟨e, b⟩)
+        (if e.node b ∈ A then .inr (A, true) else .inr (A, false)))).2
+      split_ifs at h4 ⊢ <;> exact (sub_lt_iff_lt_add'.1 h4).le
+    rw [mul_sum, Fintype.sum_sigma]
+    refine (sum_le_sum fun e _ =>
+      (Fintype.sum_bool _).trans_le (add_le_add (h3 e true) (h3 e false))).trans ?_
+    refine (le_of_eq ?_).trans (add_le_add hxs (le_refl (2 * ((k : ℝ) * (k - 1) / 2) * δ)))
+    have hN : (Fintype.card (Pair k) : ℝ) = k * (k - 1) / 2 := by simpa using sum_pair_one (k := k)
+    simp only [pos, Sum.elim_inl, Bool.cond_true, Bool.cond_false, Pair.node, sum_add_distrib,
+      sum_const, card_univ, nsmul_eq_mul, hN]
+    convert (fun a b c d : ℝ => (by ring : b + c * d + (a + c * d) = a + b + 2 * c * d)) _ _ _ _
+    all_goals exact if_congr Iff.rfl rfl rfl
+  · have h3 : dist (pos (.inr (A, true))) (pos (.inr (A, false))) = 2 * ‖x A‖ := dist_self_neg (x A)
+    have h4 : 2 * (2 / (9 * √k)) = 4 / (9 * √k) := by ring
+    linarith [hxn, (abs_lt.1 (hF' (.inr (A, true)) (.inr (A, false)))).2]
+
 /-- **Lower bound for the network polynomial** (Proposition E.10 of [AnthropicVPVNP2026], p. 36).
 In the flat case, for `k ≥ 2` and `ℓ ≥ 100 √k`, every circuit over `K` for `f_{k,ℓ}` has at least
 `2 ^ (ℓ k^{3/2} / 16)` nodes. -/
 theorem networkPolynomial_size_ge_of_sqrt_le {K : Type} [Field K] (hK : FlatCase K) (hk : 2 ≤ k)
     {ℓ s : ℕ} (hℓ : 100 * √k ≤ ℓ) (hP : ComputedWithin (networkPolynomial K k ℓ) s) :
-    (2 : ℝ) ^ ((ℓ : ℝ) * (k : ℝ) ^ (3 / 2 : ℝ) / 16) ≤ s := by
-  classical
-  have hs : 1 ≤ s := hP.pos
-  -- the hubs `±x S` of the balanced sets `S`
-  choose! x hx using fun S (hS : S ∈ balancedSets k) => exists_norm_eq_sum_dist_cubeEndPoint_le
-    (by omega) S (mem_balancedSets.1 hS).1 (mem_balancedSets.1 hS).2
-  -- the ends at facet centres of the cube, and the hubs; a spectral point by Proposition E.9
-  let pos : (Σ _ : Pair k, Bool) ⊕ (Finset (Fin k) × Bool) → EuclideanSpace ℝ (Fin k) :=
-    Sum.elim (fun a => cubeEndPoint a.1 (bif a.2 then 1 else 0))
-      fun o => if o.2 then x o.1 else -x o.1
-  set δ : ℝ := 1 / (1000 * k) with hδ
-  have hPV : univ.image (fun a => pos (.inl a)) ⊆ univ.image pos :=
-    image_subset_iff.2 fun a _ => mem_image_of_mem _ (mem_univ _)
-  obtain ⟨F, c, hc, hF, hg⟩ := exists_spectralPoint_cube hK _ _ hPV
-    ⟨_, mem_image_of_mem _ (mem_univ ⟨⟨⟨0, by omega⟩, ⟨1, by omega⟩, Fin.mk_lt_mk.2 one_pos⟩,
-      false⟩)⟩
-    (fun y hy => by
-      obtain ⟨⟨e, d⟩, -, rfl⟩ := mem_image.1 hy
-      exact ⟨e.low, !d, by cases d <;> simp [pos, cubeEndPoint]⟩)
-    (by positivity : 0 < δ)
-  -- pulled back to the ends and the hubs as parties
-  let place (z : (Σ _ : Pair k, Bool) ⊕ (Finset (Fin k) × Bool)) : univ.image pos :=
-    ⟨pos z, mem_image_of_mem _ (mem_univ z)⟩
-  set F' := F.pull place
-  have hF' (a b) : |c * F'.wireExponent a b - dist (pos a) (pos b)| < δ :=
-    F.pull_wireExponent place a b ▸ hF _ _
-  have hg' : c * F'.unitExponent Sum.inl ≤ √k + δ := by
-    refine (congrArg (c * ·) ?_).trans_le hg
-    exact (F.pull_unitExponent _ _).trans (F.unitExponent_congr_range _ _
-      (Set.ext fun ⟨_, _⟩ => by simp [place, Subtype.ext_iff]))
-  -- Lemma E.7 with the cover of the network tensor by the hub tensors, with the hubs `(S, true)`
-  -- and `(S, false)`
-  have hcov := networkTensor_coveredBy_hubTensor hP hk Sum.inl (fun S => .inr (S, true))
+    (2 : ℝ) ^ ((ℓ : ℝ) * (k : ℝ) ^ (3 / 2 : ℝ) / 16) ≤ s :=
+  networkPolynomial_size_ge_of_borderCoveredBy hK hk hP.pos hℓ
+    (networkTensor_coveredBy_hubTensor hP hk Sum.inl (fun S => .inr (S, true))
+      fun S => .inr (S, false)).borderCoveredBy
+
+/-- **Lower bound for approximating circuits of the network polynomial** (Appendix N of
+[AnthropicVPVNP2026], Proposition E.10 for approximating circuits). In the flat case, for `k ≥ 2`
+and `ℓ ≥ 100 √k`, every circuit approximating `f_{k,ℓ}` has at least `2 ^ (ℓ k^{3/2} / 16)`
+nodes. -/
+theorem networkPolynomial_approx_size_ge_of_sqrt_le {K : Type} [Field K] (hK : FlatCase K)
+    (hk : 2 ≤ k) {ℓ s : ℕ} (hℓ : 100 * √k ≤ ℓ)
+    (hP : ApproximatedWithin (networkPolynomial K k ℓ) s) :
+    (2 : ℝ) ^ ((ℓ : ℝ) * (k : ℝ) ^ (3 / 2 : ℝ) / 16) ≤ s :=
+  let ⟨_, hcov⟩ := networkTensor_borderCoveredBy_hubTensor hP hk Sum.inl (fun S => .inr (S, true))
     fun S => .inr (S, false)
-  have : Nonempty (balancedSets k) := (balancedSets_nonempty hk).coe_sort
-  obtain ⟨A, hA, hmax⟩ := exists_max_image (balancedSets k)
-    (fun S => F' (hubTensor K ℓ s Sum.inl S (.inr (S, true)) (.inr (S, false))))
-    (balancedSets_nonempty hk)
-  have h1 := F'.apply_le_of_borderCoveredBy Sum.inl (push Sum.inl (networkTensor K k ℓ))
-    (fun q hq => by
-      have : IsEmpty {a // Sum.inl a = q} := ⟨fun a => hq ⟨a.val, a.property⟩⟩
-      exact inferInstanceAs (Subsingleton (∀ a : {a // Sum.inl a = q}, _)))
-    hcov.borderCoveredBy fun S : balancedSets k => hmax S S.property
-  have hcard : (Fintype.card (balancedSets k) : ℝ) ^ F'.unitExponent Sum.inl ≤
-      2 ^ (k * F'.unitExponent Sum.inl) := by
-    rw [Real.rpow_mul two_pos.le, Real.rpow_natCast]
-    exact Real.rpow_le_rpow (Nat.cast_nonneg _)
-      (by exact_mod_cast (Fintype.card_coe _).trans_le (card_balancedSets_le k))
-      (F'.unitExponent_nonneg _)
-  have h2 := h1.trans (mul_le_mul_of_nonneg_right hcard (F'.nonneg _))
-  rw [apply_push_networkTensor, apply_hubTensor F' hs, ← Real.rpow_add two_pos,
-    Real.rpow_le_rpow_left_iff one_lt_two] at h2
-  obtain ⟨hxn, hxs⟩ := hx A hA
-  -- the three estimates of the wire exponents by the distances
-  have hw : (k : ℝ) * (k - 1) / 2 * (1 - δ) ≤
-      c * ∑ e, F'.wireExponent (.inl ⟨e, false⟩) (.inl ⟨e, true⟩) := by
-    rw [← sum_pair_one, sum_mul, mul_sum]
-    refine sum_le_sum fun e _ => ?_
-    have h3 : dist (pos (.inl ⟨e, false⟩)) (pos (.inl ⟨e, true⟩)) = 1 := dist_cubeEndPoint e
-    linarith [(abs_lt.1 (hF' (.inl ⟨e, false⟩) (.inl ⟨e, true⟩))).1]
-  have hh : c * ∑ a, F'.wireExponent (.inl a)
-      (if a.1.node a.2 ∈ A then .inr (A, true) else .inr (A, false)) ≤
-      (k : ℝ) * (k - 1) / 2 - 4 / 81 * k + 2 * ((k : ℝ) * (k - 1) / 2) * δ := by
-    have h3 (a : Σ _ : Pair k, Bool) : c * F'.wireExponent (.inl a)
-        (if a.1.node a.2 ∈ A then .inr (A, true) else .inr (A, false)) ≤
-          dist (pos (.inl a)) (if a.1.node a.2 ∈ A then x A else -x A) + δ := by
-      have h4 := (abs_lt.1 (hF' (.inl a)
-        (if a.1.node a.2 ∈ A then .inr (A, true) else .inr (A, false)))).2
-      split_ifs at h4 ⊢ <;> exact (sub_lt_iff_lt_add'.1 h4).le
-    have hN : (Fintype.card (Pair k) : ℝ) = k * (k - 1) / 2 := by simpa using sum_pair_one (k := k)
-    rw [mul_sum, Fintype.sum_sigma]
-    calc _ ≤ ∑ e : Pair k, ((dist (cubeEndPoint e 0) (if e.low ∈ A then x A else -x A) +
-          dist (cubeEndPoint e 1) (if e.high ∈ A then x A else -x A)) + 2 * δ) :=
-          sum_le_sum fun e _ => by
-            have h5 : c * _ ≤ dist (cubeEndPoint e 0) (if e.low ∈ A then x A else -x A) + δ :=
-              h3 ⟨e, false⟩
-            have h6 : c * _ ≤ dist (cubeEndPoint e 1) (if e.high ∈ A then x A else -x A) + δ :=
-              h3 ⟨e, true⟩
-            rw [Fintype.sum_bool]; linarith
-      _ ≤ _ := by
-          rw [sum_add_distrib, sum_const, card_univ, nsmul_eq_mul, hN]; linarith
-  have hm : c * F'.wireExponent (.inr (A, true)) (.inr (A, false)) ≤ 4 / (9 * √k) + δ := by
-    have h3 : dist (pos (.inr (A, true))) (pos (.inr (A, false))) = 4 / (9 * √k) := by
-      change dist (x A) (-x A) = _
-      rw [dist_self_neg, hxn]; ring
-    linarith [(abs_lt.1 (hF' (.inr (A, true)) (.inr (A, false)))).2]
-  have key := rate_numbers (by exact_mod_cast (by omega : 1 ≤ k)) hℓ hc rfl hδ
-    (Real.logb_nonneg one_lt_two (by exact_mod_cast hs)) hw hh hm hg' h2
-  rwa [show (3 / 2 : ℝ) = 1 + 1 / 2 by norm_num, Real.rpow_add' (Nat.cast_nonneg k) (by norm_num),
-    Real.rpow_one, ← Real.sqrt_eq_rpow,
-    ← Real.le_logb_iff_rpow_le one_lt_two (by exact_mod_cast hs)]
+  networkPolynomial_size_ge_of_borderCoveredBy hK hk hP.pos hℓ hcov
 
 /-! ### Theorem E.11 -/
 
@@ -607,6 +607,19 @@ theorem size_gt_of_gridComplete (κ : ℕ) : ∃ m₀ : ℕ, ∀ (K : Type) [Fie
   obtain ⟨m₀, h⟩ := exists_two_rpow_lt_of_networkPolynomial κ
   exact ⟨m₀, fun K _ hK G hG => h _ fun k ℓ m s hk hℓ hℓk hm hs =>
     networkPolynomial_size_ge_of_sqrt_le hK hk hℓk
+      (hs.of_isAffineProjection (isAffineProjection_networkPolynomial hG hk hℓ hm))⟩
+
+/-- **The flat case for approximating circuits of every family complete for grid sums**
+(Appendix N of [AnthropicVPVNP2026], Theorem E.11 for approximating circuits). There is `m₀`,
+depending only on `κ`, such that in the flat case, for every family `G` complete for grid sums with
+blow-up `κ` and `m ≥ m₀`, every circuit approximating `G.poly m` has more than
+`2 ^ ((log m)^{4/3} / 1600²)` nodes. -/
+theorem approx_size_gt_of_gridComplete (κ : ℕ) : ∃ m₀ : ℕ, ∀ (K : Type) [Field K], FlatCase K →
+    ∀ G : PolynomialFamily K, GridComplete G κ → ∀ m ≥ m₀, ∀ s,
+      ApproximatedWithin (G.poly m) s → (2 : ℝ) ^ (Real.logb 2 m ^ (4 / 3 : ℝ) / 1600 ^ 2) < s := by
+  obtain ⟨m₀, h⟩ := exists_two_rpow_lt_of_networkPolynomial κ
+  exact ⟨m₀, fun K _ hK G hG => h _ fun k ℓ m s hk hℓ hℓk hm hs =>
+    networkPolynomial_approx_size_ge_of_sqrt_le hK hk hℓk
       (hs.of_isAffineProjection (isAffineProjection_networkPolynomial hG hk hℓ hm))⟩
 
 end Cslib.Circuits.Arithmetic.Separation.Flat

@@ -13,7 +13,6 @@ import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-!
 # Vetta's competitive facility location game

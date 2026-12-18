@@ -42,17 +42,18 @@ private theorem zipFold_keep (p : Bool) (l r : List Bool) :
   | nil => rfl
   | cons a l ih => simp [zipFold, ih]
 
-example : ComputableInO
+example : ComputableInOWithOutput
     (fun q : Bool × List Bool × List Bool =>
       zipFold (fun (_ : Bool) (a : Bool) (_ : Option Bool) => some a) q.1 q.2.1 q.2.2)
     (encProd encBool (encProd (encList encBool) (encList encBool))) (encList encBool)
     (fun q => (q.2.1.length + 1) *
       ((encProd encBool (encProd (encList encBool) (encList encBool)) q).length + 1))
     fun q => (encProd encBool (encProd (encList encBool) (encList encBool)) q).length := by
-  refine ComputableInO.zipFold ?_ 1 fun p l r i => ?_
+  refine ComputableInOWithOutput.zipFold ?_ 1 fun p l r i => ?_
   · exact ((ComputableInDegree.optionSome (enc₁ := encBool)
       (enc := encSilentOption encBool)).inO_one.comp_linear
-        (ComputableInO.snd encBool (encProd encBool (encSilentOption encBool))).fst').mono 8
+        (ComputableInOWithOutput.snd encBool (encProd encBool (encSilentOption encBool))).fst').mono
+          8
       (fun q => by simp only [length_encProd]; omega) fun q => by
         simp only [length_encProd]; omega
   · have := length_encList_take_le encBool l i

@@ -125,7 +125,7 @@ example :
       simp [F, Cslib.Circuits.Formula.eval, Cslib.Circuits.arithInterpretationWith]
     rw [hmap]
     exact approximates_map_C _
-  simpa [F, Cslib.Circuits.Formula.size, Fin.sum_univ_two, one_add_one_eq_two] using
+  simpa [F, Fin.sum_univ_two, one_add_one_eq_two] using
     borderDeterminantalComplexity_le_of_approximates_formula F hF
 
 /-- Mulmuley–Sohoni homogeneous padded characterization yields a homogeneous `2 × 2` linear-form

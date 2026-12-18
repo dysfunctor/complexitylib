@@ -21,6 +21,7 @@ Padding preserves the source position and increments only the packed tag at its 
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
+open BitString (zmodEquivFin)
 open Geometry SixPartyLayout
 
 /-- The roles of a surviving supply column repeat with period four in the physical table. -/
@@ -32,9 +33,9 @@ def retainedRole (outgoing : Bool) (col : ℕ) : Site :=
 
 private theorem roles :
     ∀ (first outgoing : Bool) (c : Fin 8),
-      firstGroup (NativeAdmission.supplyOrder c) ≠ first →
+      firstGroup (supplyOrder c) ≠ first →
         retainedRole outgoing c.val = SixPartyLayout.site first
-          ((if outgoing then supplySrc else supplyTgt) (NativeAdmission.supplyOrder c)) := by decide
+          ((if outgoing then supplySrc else supplyTgt) (supplyOrder c)) := by decide
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
     {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
@@ -43,8 +44,8 @@ variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
 reading its supply column, with a common rule for both layouts. -/
 theorem retainedEndpoint (outgoing : Bool) (c : Fin 8) (m : step.geometry.Motif)
     (s : Fin (cutCounts (2 ^ j) out step.layout c)) :
-    let e := NativeAdmission.supplyOrder c
-    step.geometry.paddedEnd (cyclicTag (tagNumbers (tagBits (2 ^ j)))) step.layout outgoing
+    let e := supplyOrder c
+    step.geometry.paddedEnd (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))) step.layout outgoing
       (Sum.inl ⟨e, m, s⟩) = step.geometry.roleSite step.layout m (retainedRole outgoing c.val) := by
   have h := roles step.layout outgoing c (retained s)
   cases outgoing <;> exact congrArg (step.geometry.roleSite step.layout m) h.symm
@@ -60,7 +61,7 @@ theorem paddingEndpoint (outgoing : Bool) (v : Position (Fin n) (Fin (tagBits (2
     let tags := 2 ^ tagBits (2 ^ j)
     let lanes := 2 ^ r
     let word := (step.slotPositionNumber v).val
-    (step.slotPositionNumber (step.geometry.paddedEnd (cyclicTag (tagNumbers (tagBits (2 ^ j))))
+    (step.slotPositionNumber (step.geometry.paddedEnd (cyclicTag (zmodEquivFin (tagBits (2 ^ j))))
         step.layout outgoing (Sum.inr (v, s)))).val =
       if outgoing then word else paddingTarget tags lanes word := by
   cases outgoing with
@@ -70,11 +71,11 @@ theorem paddingEndpoint (outgoing : Bool) (v : Position (Fin n) (Fin (tagBits (2
     let k := tagBits (2 ^ j)
     let tags := 2 ^ k
     let lanes := 2 ^ r
-    let tag := (tagNumbers k t).val
+    let tag := (zmodEquivFin k t).val
     let lane := (BitString.equivFin r g).val
     let packed := tag + tags * x.val
     have gLt : lane < lanes := (BitString.equivFin r g).isLt
-    have tLt : tag < tags := (tagNumbers k t).isLt
+    have tLt : tag < tags := (zmodEquivFin k t).isLt
     have gdiv : (lane + lanes * packed) / lanes = packed := by
       rw [Nat.add_mul_div_left _ _ (Nat.two_pow_pos _), Nat.div_eq_of_lt gLt, Nat.zero_add]
     have gmod : (lane + lanes * packed) % lanes = lane := by simp [Nat.mod_eq_of_lt gLt]
@@ -84,12 +85,12 @@ theorem paddingEndpoint (outgoing : Bool) (v : Position (Fin n) (Fin (tagBits (2
     have tmod : (packed + 1) % tags = (tag + 1) % tags := by
       rw [show packed + 1 = tag + 1 + tags * x.val by dsimp [packed]; omega,
         Nat.add_mul_mod_self_left]
-    have rotated : (tagNumbers k (cyclicTag (tagNumbers k) t)).val = (tag + 1) % tags := by
-      change (tagNumbers k ((tagNumbers k).symm (finRotate tags (tagNumbers k t)))).val = _
+    have rotated : (zmodEquivFin k (cyclicTag (zmodEquivFin k) t)).val = (tag + 1) % tags := by
+      change (zmodEquivFin k ((zmodEquivFin k).symm (finRotate tags (zmodEquivFin k t)))).val = _
       rw [Equiv.apply_symm_apply, finRotate_apply]
       change (tag + 1 % tags) % tags = _
       exact Nat.add_mod_mod ..
-    change lane + lanes * ((tagNumbers k (cyclicTag (tagNumbers k) t)).val + tags * x.val) =
+    change lane + lanes * ((zmodEquivFin k (cyclicTag (zmodEquivFin k) t)).val + tags * x.val) =
       paddingTarget tags lanes (lane + lanes * packed)
     dsimp only [paddingTarget]
     rw [gdiv, gmod, tdiv, tmod, rotated]

@@ -53,7 +53,7 @@ public section
 
 namespace Turing.MultiTapeTM
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 private structure StreamRangeState where
   idx : ℕ
@@ -106,27 +106,29 @@ private theorem srSymbol_read (w : List Bool) (s : StreamRangeState) :
 attribute [local fun_prop] Universal.eCfg_inputPos_budget Universal.eCfg_state_budget
 
 private theorem sr_parts_inSpace (d : Universal.Desc) :
-    ComputableInSpace (srMachine d).query encStreamRangeState encNat
+    ComputableInSpaceWithOutput (srMachine d).query encStreamRangeState encNat
       (fun s => (encStreamRangeState s).length) ∧
-    ComputableInSpace (srMachine d).next (QueryMachine.encStateRead encStreamRangeState)
+    ComputableInSpaceWithOutput (srMachine d).next (QueryMachine.encStateRead encStreamRangeState)
       encStreamRangeState (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) ∧
-    ComputableInSpace (srMachine d).emit (QueryMachine.encStateRead encStreamRangeState) encBits
+    ComputableInSpaceWithOutput (srMachine d).emit
+      (QueryMachine.encStateRead encStreamRangeState) encBits
       (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) ∧
-    ComputableInSpace (srMachine d).halted encStreamRangeState encBool
+    ComputableInSpaceWithOutput (srMachine d).halted encStreamRangeState encBool
       (fun s => (encStreamRangeState s).length) ∧
-    ComputableInSpace (srMachine d).finish encStreamRangeState encBits
+    ComputableInSpaceWithOutput (srMachine d).finish encStreamRangeState encBits
       (fun s => (encStreamRangeState s).length) := by
   obtain ⟨-, hn, he, -, -⟩ := VirtualWord.Native.components_inSpace d
-  have hsym : ComputableInSpace (fun p : StreamRangeState × Option Bool => srSymbol p.fst p.snd)
+  have hsym :
+    ComputableInSpaceWithOutput (fun p : StreamRangeState × Option Bool => srSymbol p.fst p.snd)
       (QueryMachine.encStateRead encStreamRangeState) (encOption encBool)
       (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) := by
     space [srSymbol, srVpos]
-  have hdel : ComputableInSpace
+  have hdel : ComputableInSpaceWithOutput
       (fun p : StreamRangeState × Option Bool => delimit (encNat (p.fst.idx + 1)))
       (QueryMachine.encStateRead encStreamRangeState) encBits
       (fun p => (QueryMachine.encStateRead encStreamRangeState p).length) :=
     budget_comp_linear (f := fun p : StreamRangeState × Option Bool => p.fst.idx + 1)
-      (ComputableInSpace.delimit encNat) (by space)
+      (ComputableInSpaceWithOutput.delimit encNat) (by space)
   exact ⟨by space [srMachine, srQuery, srVpos], by space [srMachine], by space [srMachine],
     by space [srMachine], budget_const []⟩
 
@@ -332,12 +334,13 @@ theorem computableInLogSpace_flatMapRangeBits {α : Type} {encA : α ↪ List Bo
   have hlen_cnt (a : α) {i : ℕ} (hi : i ≤ count a) :
       (encNat i).length ≤ K * (Nat.log2 (encA a).length + 1) :=
     (length_encNat_mono hi).trans (length_encNat_le_of_le_mul_pow (hAc a))
-  have hcount_sp : ComputableInSpace count encA encNat (fun a => Nat.log2 (encA a).length + 1) :=
+  have hcount_sp :
+    ComputableInSpaceWithOutput count encA encNat (fun a => Nat.log2 (encA a).length + 1) :=
     (hcount.inSpace_of_length_log ⟨K, fun a => hlen_cnt a le_rfl⟩).mono_le
       fun _ => Nat.le_succ _
-  have hstart : ComputableInSpace (fun a => srStageState d (encA a) (count a) 0 0)
+  have hstart : ComputableInSpaceWithOutput (fun a => srStageState d (encA a) (count a) 0 0)
       encA encStreamRangeState (fun a => Nat.log2 (encA a).length + 1) := by
-    change ComputableInSpace (fun a => StreamRangeState.mk 0 (count a) (delimit [])
+    change ComputableInSpaceWithOutput (fun a => StreamRangeState.mk 0 (count a) (delimit [])
       (Universal.init d)) encA encStreamRangeState _
     space
   obtain ⟨C_nat, hcfg_nat⟩ := srMachine_cfg_length_le eS tm cf K fun a i => (htm (i, a)).2.2

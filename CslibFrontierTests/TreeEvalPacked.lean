@@ -130,7 +130,7 @@ end Packed
 
 namespace Parameters
 
-open Turing MultiTapeTM ComputableInSpace Cslib.TreeEval.Ary.Packed
+open Turing MultiTapeTM ComputableInSpaceWithOutput Cslib.TreeEval.Ary.Packed
 
 example : chunkWidth 2 5 = 4 ∧ chunkCount 2 5 = 2 ∧
     chunkCount 2 5 * chunkWidth 2 5 - 5 = 3 ∧ gateDegree 2 5 = 60 ∧
@@ -221,11 +221,11 @@ example : params.limit = 2 ∧
     loop.output [true, false] 6 = [] :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, by decide⟩
 
-example : ComputableInSpace loop.next
+example : ComputableInSpaceWithOutput loop.next
     (encProd (encMachineState encUnit encEntry) (encSilentOption encBool))
     (encMachineState encUnit encEntry)
     (fun t => (encProd (encMachineState encUnit encEntry) (encSilentOption encBool) t).length) := by
-  open ComputableInSpace in
+  open ComputableInSpaceWithOutput in
   exact machine_next_inSpace encUnit encEntry params supplier start answer
     (budget_prod (fst' (fst encEntry (encSilentOption encBool)))
       (budget_prod (budget_const true)

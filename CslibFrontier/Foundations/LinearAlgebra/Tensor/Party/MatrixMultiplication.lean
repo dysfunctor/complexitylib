@@ -50,10 +50,14 @@ private def rightIndex (x : (matrixWires K p q r).Index 1) : Fin q × Fin r :=
 private def outputIndex (x : (matrixWires K p q r).Index 2) : Fin p × Fin r :=
   (x 0 ⟨1, by decide⟩, x 2 ⟨1, by decide⟩)
 
-private theorem triangle_entry (x : ∀ i, (matrixWires K p q r).Index i) :
+/-- The three-wire coefficient is the matrix multiplication tensor evaluated at the
+row, inner and column indices visible to the three parties. -/
+theorem matrixWires_entry (x : ∀ i, (matrixWires K p q r).Index i) :
     (matrixWires K p q r).entry x =
-      (Tensor.mm p q r : Tensor K _ _ _) (leftIndex K p q r (x 0))
-        (rightIndex K p q r (x 1)) (outputIndex K p q r (x 2)) := by
+      (Tensor.mm p q r : Tensor K _ _ _)
+        (x 0 0 ⟨0, by decide⟩, x 0 1 ⟨0, by decide⟩)
+        (x 1 1 ⟨1, by decide⟩, x 1 2 ⟨0, by decide⟩)
+        (x 2 0 ⟨1, by decide⟩, x 2 2 ⟨1, by decide⟩) := by
   let source : Fin 3 → Fin 3 := ![0, 0, 1]
   let target : Fin 3 → Fin 3 := ![2, 1, 2]
   let dim : Fin 3 → ℕ := ![p, q, r]
@@ -94,7 +98,7 @@ theorem wires_le_unit_iff_rank_mm {s : ℕ} :
     funext x y z
     let v : ∀ i, (matrixWires K p q r).Index i :=
       Fin.cons (left x) (Fin.cons (right y) (Fin.cons (out z) (fun i => Fin.elim0 i)))
-    have h := (hu v).symm.trans (triangle_entry K p q r v)
+    have h := (hu v).symm.trans (matrixWires_entry K p q r v)
     rw [Tensor.restrict_unit]
     simpa only [Fin.prod_univ_three] using! h
   · rintro ⟨a, b, c, habc⟩
@@ -102,7 +106,7 @@ theorem wires_le_unit_iff_rank_mm {s : ℕ} :
       Fin.cons (fun x => a l (leftIndex K p q r x)) (Fin.cons (fun y => b l (rightIndex K p q r y))
         (Fin.cons (fun z => c (outputIndex K p q r z) l) (fun i => Fin.elim0 i)))
     refine ⟨u, fun x => ?_⟩
-    rw [triangle_entry]
+    rw [matrixWires_entry]
     have hxyz := congr($(habc) (leftIndex K p q r (x 0)) (rightIndex K p q r (x 1))
       (outputIndex K p q r (x 2)))
     simpa only [Tensor.restrict_unit, Fin.prod_univ_three] using! hxyz.symm
@@ -111,7 +115,7 @@ end
 
 namespace SpectralPoint
 
-variable {K : Type*} {I : Type} [CommRing K] [Nontrivial K] [Fintype I] [DecidableEq I]
+variable {K : Type*} {I : Type} [CommSemiring K] [Fintype I] [DecidableEq I]
   (F : SpectralPoint K I)
 
 /-- The value of a rectangular matrix product at a spectral point factors along its
@@ -134,6 +138,7 @@ theorem wireProduct_le_of_rank_mm (a b c : I) {p q r s : ℕ}
       (r : ℝ) ^ F.wireExponent b c ≤ (s : ℝ) ^ F.unitExponent ![a, b, c] := by
   let G := F.pull ![a, b, c]
   have H := G.monotone ((wires_le_unit_iff_rank_mm K p q r).mpr h)
+  have := F.nontrivial
   have hs := (Nat.mul_pos hp hr).trans_le (Tensor.mul_le_of_rank_mm hq h)
   rw [G.apply_matrixWires hp hq hr,
     ← G.congr (antisymmRel_push_id (unit K (Fin 3) s)), G.apply_push_unit id hs] at H
@@ -148,6 +153,7 @@ theorem perimeter_mul_logb_le_of_rank_mm (a b c : I) {n s : ℕ} (hn : 0 < n)
       F.unitExponent ![a, b, c] * Real.logb 2 s := by
   have hn' : 0 < (n : ℝ) := by exact_mod_cast hn
   have hs' : 0 < (s : ℝ) := by
+    have := F.nontrivial
     exact_mod_cast (Nat.mul_pos hn hn).trans_le (Tensor.mul_self_le_of_rank_mm h)
   rw [← Real.logb_rpow_eq_mul_logb_of_pos hn', ← Real.logb_rpow_eq_mul_logb_of_pos hs']
   apply Real.logb_le_logb_of_le (by norm_num) (Real.rpow_pos_of_pos hn' _)

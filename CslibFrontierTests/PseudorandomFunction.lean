@@ -8,7 +8,6 @@ import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.PPT
 
 namespace CslibFrontierTests.PseudorandomFunction
 

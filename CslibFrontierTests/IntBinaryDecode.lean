@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
-import CslibFrontier.Tactic.PolyTime
 
 /-! Total signed binary decoding, noncanonical zero, signed modular reduction boundaries,
 and `fun_prop` polynomial-time synthesis. -/

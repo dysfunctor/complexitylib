@@ -61,7 +61,7 @@ public section
 namespace Cslib.Complexity
 
 open Cslib.Logic.PL Circuits Circuits.Boolean _root_.Turing _root_.Turing.MultiTapeTM
-  MultiTapePTM ComputableInPolyTime
+  ComputableInPolyTime
 
 variable {α : Type} {enc : α ↪ List Bool}
 

@@ -63,24 +63,25 @@ private theorem eventually_log_pow_le_succ (C K : ℕ) :
   omega
 
 private theorem computableInO_log_add_const (m : ℕ) :
-    ComputableInO (fun x : List Bool => Nat.log 2 (x.length + m)) encBits encUnary
+    ComputableInOWithOutput (fun x : List Bool => Nat.log 2 (x.length + m)) encBits encUnary
       (fun x => x.length) (fun x => x.length) := by
   have hadd : ComputableInPolyTime (fun n : ℕ => n + m) encNat encNat :=
     ComputableInPolyTime.binary_add' (by fun_prop) (ComputableInPolyTime.const m)
   obtain ⟨d, _, hdeg⟩ := (ComputableInPolyTime.binary_log_two.comp hadd).exists_degree
   obtain ⟨C, hC⟩ := exists_pow_length_encNat_le d
-  refine (hdeg.inO.comp ComputableInO.lengthNat).mono (C + 4) (fun x => ?_) fun x => ?_
+  refine (hdeg.inO.comp ComputableInOWithOutput.lengthNat).mono (C + 4) (fun x => ?_) fun x => ?_
   all_goals
     have h1 := hC x.length
     clear * - h1; nlinarith
 
 private theorem computableInO_mul_log_add_const (c m : ℕ) :
-    ComputableInO (fun x : List Bool => c * Nat.log 2 (x.length + m)) encBits encUnary
+    ComputableInOWithOutput (fun x : List Bool => c * Nat.log 2 (x.length + m)) encBits encUnary
       (fun x => x.length) (fun x => x.length) := by
   induction c with
   | zero =>
-    have h0 : ComputableInO (fun _ : List Bool => (0 : ℕ)) encBits encUnary
-        (fun x => (encBits x).length) (fun x => (encBits x).length) := ComputableInO.const 0
+    have h0 : ComputableInOWithOutput (fun _ : List Bool => (0 : ℕ)) encBits encUnary
+        (fun x => (encBits x).length) (fun x => (encBits x).length) :=
+          ComputableInOWithOutput.const 0
     exact (h0.of_enc_eq (encC := encUnary) (g := fun x => 0 * Nat.log 2 (x.length + m))
       fun _ => by simp only [Nat.zero_mul]).mono 1
       (T' := fun x => x.length) (S' := fun x => x.length)
@@ -103,13 +104,15 @@ private theorem computableInO_mul_log_add_const (c m : ℕ) :
       clear * - hlog hmul hcm; nlinarith
 
 private theorem computableInO_log_log_add_four :
-    ComputableInO (fun x : List Bool => Nat.log 2 (Nat.log 2 (x.length + 4) + 2)) encBits encUnary
+    ComputableInOWithOutput
+      (fun x : List Bool => Nat.log 2 (Nat.log 2 (x.length + 4) + 2)) encBits encUnary
       (fun x => x.length) (fun x => x.length) := by
   have hadd := ((ComputableInDegree.fst encUnary encUnary).unaryAdd
     (ComputableInDegree.snd encUnary encUnary) le_rfl le_rfl).inO_one
-  have hinner : ComputableInO (fun x : List Bool => Nat.log 2 (x.length + 4) + 2) encBits encUnary
+  have hinner :
+    ComputableInOWithOutput (fun x : List Bool => Nat.log 2 (x.length + 4) + 2) encBits encUnary
       (fun x => x.length) (fun x => x.length) :=
-    (hadd.comp ((computableInO_log_add_const 4).prod (ComputableInO.const 2))).mono 16
+    (hadd.comp ((computableInO_log_add_const 4).prod (ComputableInOWithOutput.const 2))).mono 16
       (fun x => by
         simp only [length_encProd, encUnary_apply, encBits_apply, List.length_replicate]
         have := Nat.log_le_self 2 (x.length + 4); omega)
@@ -294,11 +297,11 @@ theorem DTIME_poly_not_subset_infinitelyOften_DTIMEWithAdvice_log (d c : ℕ) (h
   let α : ℕ → ℕ := fun n => c * Nat.log 2 (n + 2)
   let β : ℕ → ℕ := fun n => Nat.log 2 (Nat.log 2 (n + 4) + 2)
   have hJ_tc : TimeConstructible J := (timeConstructible_succ_pow d).mul_size_succ
-  have hα_inO : ComputableInO (fun x : List Bool => α x.length) encBits encUnary
+  have hα_inO : ComputableInOWithOutput (fun x : List Bool => α x.length) encBits encUnary
       (fun x => x.length + α x.length + β x.length)
       (fun x => x.length + α x.length + β x.length) :=
     (computableInO_mul_log_add_const c 2).mono 1 (fun _ => by omega) (fun _ => by omega)
-  have hβ_inO : ComputableInO (fun x : List Bool => β x.length) encBits encUnary
+  have hβ_inO : ComputableInOWithOutput (fun x : List Bool => β x.length) encBits encUnary
       (fun x => x.length + α x.length + β x.length)
       (fun x => x.length + α x.length + β x.length) :=
     computableInO_log_log_add_four.mono 1 (fun _ => by omega) (fun _ => by omega)

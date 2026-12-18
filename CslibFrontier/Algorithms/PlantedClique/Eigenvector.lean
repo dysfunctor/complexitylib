@@ -236,8 +236,8 @@ theorem recoverEigenvector_eq_of_opNorm_le (G : SimpleGraph (Fin n)) [DecidableR
 
 /-- The exact spectral bound leaves an explicit numerical tolerance: a vector within
 `1 / 64` of either orientation of the chosen unit second eigenvector supports exact rounding and
-degree cleanup. The finite-precision eigensolver is tracked in
-[#6238](https://github.com/cslib-community/cslib-frontier/issues/6238). -/
+degree cleanup. On a separated spectral promise, the finite-precision eigensolver meets this
+tolerance (`Cslib.Algorithms.PlantedClique.approximateSecondEigenvectorInput_close`). -/
 theorem recoverFromApproximateSecondEigenvector_eq
     (G : SimpleGraph (Fin n)) [DecidableRel G.Adj] (S : Finset (Fin n))
     (hk : 6 ≤ S.card) (hsparse : 4096 * S.card ≤ n)

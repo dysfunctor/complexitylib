@@ -532,7 +532,7 @@ theorem emitShrinkHistoryWidth_bounded {S : ShrinkGrid K} {port suffix : ℕ} :
       | some arc => step.emitArcWidth S.resolution S.power arc
           (fun a' => wReg 0 (ShrinkVertexStep.arcNumber _ _ _ a'))
           (fun m sup => rowReg (Fin.castAdd (guessRows port suffix js _) (step.motifAt.symm m))
-            (NativeAdmission.supplyOrder.symm sup)) prog).2, g.Bounded M L B_bits
+            (supplyOrder.symm sup)) prog).2, g.Bounded M L B_bits
     cases decodeArc (n * 2 ^ tagBits (2 ^ j)) (2 ^ js.headD port) (laneBits port suffix js) a with
     | none => exact emitReg_bounded hp (Nat.zero_le _)
     | some arc =>

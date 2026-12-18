@@ -221,6 +221,9 @@ noncomputable def owGame [∀ pk, Fintype (X pk)] [∀ pk, DecidableEq (X pk)]
 /-- One-wayness of a family of trapdoor function schemes ([BonehShoup2023], Section 10.2,
 Attack Game 10.2 and Definition 10.3, p. 401, with Definition 10.4, pp. 402–403): every PPT
 inverter recovers a uniform preimage from `(pk, F(pk, x))` with negligible probability.
+Correctness makes the sampled input the unique preimage on generated keys. A uniform strict PPT
+inverter must exist, even if some public keys never occur. Empty domains at keys with empty
+challenge types (as for RSA with modulus zero) pose no problem.
 
 Deviations from the source: the domain `X pk` and range `Y pk` may depend on the public key
 (the form Section 10.3 names for RSA and does not adopt, pp. 404–405); keys come from any
@@ -232,6 +235,8 @@ PPT machines reading `(1ⁿ, pk, y)` via `encProd encUnary (encTranscript encPK 
 def OneWay [∀ pk, Fintype (X pk)] [∀ pk, DecidableEq (X pk)]
     (T : ℕ → TrapdoorFunction PK SK X Y) (encPK : PK ↪ List Bool)
     (encX : (pk : PK) → X pk ↪ List Bool) (encY : (pk : PK) → Y pk ↪ List Bool) : Prop :=
+  (∀ n, (T n).Correct) ∧
+  (∃ inverter : Inverter PK X Y, inverter.IsPPT encPK encX encY) ∧
   ∀ inverter : Inverter PK X Y, inverter.IsPPT encPK encX encY →
     Negligible fun n => Game.succProbability ((T n).owGame (inverter n))
 
@@ -297,12 +302,16 @@ theorem keyExchange_anonKESecure_iff_oneWay [∀ pk, Fintype (X pk)] [∀ pk, De
     (keyExchange T).AnonKESecure (encTranscript encPK encY) (fun t => encX t.publicKey) ↔
       OneWay T encPK encX encY := by
   constructor
-  · intro h inverter hPPT
+  · rintro ⟨⟨A, hA⟩, h⟩
+    refine ⟨hcorr, ⟨keGuesserToInverter A, isPPT_keGuesserToInverter hA⟩, ?_⟩
+    intro inverter hPPT
     have hgame (n : ℕ) : (T n).owGame (inverter n) =
         (keyExchange T).anonKEGame (inverterToKEGuesser inverter) n :=
       ((hcorr n).anonKEGame_keyExchange (inverterToKEGuesser inverter)).symm
     simpa only [hgame] using h (inverterToKEGuesser inverter) (isPPT_inverterToKEGuesser hPPT)
-  · intro h adversary hPPT
+  · rintro ⟨_, ⟨I, hI⟩, h⟩
+    refine ⟨⟨inverterToKEGuesser I, isPPT_inverterToKEGuesser hI⟩, ?_⟩
+    intro adversary hPPT
     simpa only [fun n => (hcorr n).anonKEGame_keyExchange adversary] using
       h (keGuesserToInverter adversary) (isPPT_keGuesserToInverter hPPT)
 

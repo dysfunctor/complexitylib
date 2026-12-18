@@ -28,10 +28,10 @@ and let `v` be a scaled entry and `r` the `K`-th rank of its row:
 
 Each lemma below is a hypothesis of the atom identities or support bounds; for example
 `Cslib.auxCutoff_eq_one_of_rowCutoff_ne_zero` is the hypothesis of the incoming cap
-(`Matrix.card_filter_correctionAtom_col_ne_zero_lt`) for a main function supported above `ϑ/4`.
-Every positive power of each cutoff is Lipschitz, the auxiliary score jointly in both arguments
-[OpenAI2026LogSpace, Section 5.1: "Products of bounded functions with Lipschitz `s`th roots again
-have Lipschitz `s`th roots"].
+(`Cslib.LogSpaceDerandomization.card_filter_correctionAtom_col_ne_zero_lt`) for a main function
+supported above `ϑ/4`. Every positive power of each cutoff is Lipschitz, the auxiliary score jointly
+in both arguments [OpenAI2026LogSpace, Section 5.1: "Products of bounded functions with Lipschitz
+`s`th roots again have Lipschitz `s`th roots"].
 
 ## Main definitions
 

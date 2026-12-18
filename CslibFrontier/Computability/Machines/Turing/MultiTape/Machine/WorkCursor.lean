@@ -265,7 +265,7 @@ theorem transformsTapes_clearWork (word : List Symbol) :
     simp [Cfg.mapState, wordsCfg]
   · rw [MultiTapeNTM.RunPath.space, Fin.sum_univ_one]
     refine (Finset.card_le_card (t := .Icc (-1 : ℤ) word.length)
-      ((hvisited 0).trans (Finset.union_subset ?_ ?_))).trans (by simp) <;>
+      ((hvisited 0).trans (Finset.union_subset ?_ ?_))).trans (by simp; lia) <;>
       refine Finset.image_subset_iff.mpr fun m _ => Finset.mem_Icc.2 ?_
     · exact Set.Icc_subset_Icc_left (by lia)
         (workTapePos_runFrom_forwardWork (input := input) 1 word out (Nat.zero_le word.length) m)

@@ -20,8 +20,10 @@ environments for their source and terminal seeds; the request support and noise 
 the actual terminal-coordinate split of one environment.
 -/
 public section
-namespace Matrix.HierarchyParams.H4RankEnvironment
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams
 open scoped BigOperators
 noncomputable section
 attribute [local instance] Classical.propDecidable
@@ -116,4 +118,4 @@ theorem selectedIncoming_noise {k : ℕ}
     (polynomialAuxCutoff4 HP.θ) HP.incomingCutoff Kc binCutoff raw prep maximum hNu steps
 
 end
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

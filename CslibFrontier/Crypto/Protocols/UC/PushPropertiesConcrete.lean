@@ -42,7 +42,7 @@ against `Game.IndistinguishableWithin.not_of_lt` and `Game.SuccWithin.not_of_lt`
     to `pushTimeoutGame`'s timeout probability.
 
 All UC pull-to-push bounds remain in the statistical, call-bounded, fixed-node-set port model of
-`PushExecution`, `PushProperties`, and `ConcreteCalls` (`#6043`, `#11047`), disjoint from
+`PushExecution`, `PushProperties`, and `ConcreteCalls` (`#11047`), disjoint from
 `TypedPush` (the positive off-by-one boundary `fuel = 4` vs `fuel = 5` of `2 * bZ * (tA + 1) + 1`
 is checked in `CslibFrontierTests.Crypto.UCPushBridgeFuel`).
 

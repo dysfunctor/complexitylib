@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PolynomialClock
+import Mathlib.Tactic.TypeStar
 
 /-!
 # Intrinsically halting PPT realizations
@@ -76,7 +77,7 @@ namespace Cslib.Probability
 /-- Replace a strict clocked certificate by an intrinsically halting finite realization.
 The new machine and bound are fixed before choosing an input. It halts on every raw word,
 including words outside the declared input encoding. -/
-theorem IsPPTOn.exists_halting_machine {α β : Type} {input : α ↪ List Bool}
+theorem IsPPTOn.exists_halting_machine {α β : Type*} {input : α ↪ List Bool}
     {output : β ↪ List Bool} {program : α → ProbComp β} (h : IsPPTOn input output program) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (machine : Turing.MultiTapePTM k Bool State)
       (c d : ℕ),
@@ -86,9 +87,9 @@ theorem IsPPTOn.exists_halting_machine {α β : Type} {input : α ↪ List Bool}
       ∀ final ∈ (ProbComp.eval (machine.runConfigFrom (ProbComp.uniform Bool) Empty.elim
         (c * (word.length + 1) ^ d) (machine.initialConfig word))).support,
         final.tapes.state = none := by
-  obtain ⟨k, State, hfinite, machine, c, d, hmachine⟩ := h
+  obtain ⟨k, State, hfinite, machine, c, d, hmachine⟩ := h.exists_halting_polyClock
   obtain ⟨k', State', hfinite', target, c', d', htarget⟩ := machine.exists_halting_clock c d
   exact ⟨k', State', hfinite', target, c', d',
-    fun a => (hmachine a).trans (htarget (input a)).1.symm, fun word => (htarget word).2⟩
+    fun a => (hmachine a).1.trans (htarget (input a)).1.symm, fun word => (htarget word).2⟩
 
 end Cslib.Probability

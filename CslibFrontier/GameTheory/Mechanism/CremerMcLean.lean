@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Analysis.Convex.Combination
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

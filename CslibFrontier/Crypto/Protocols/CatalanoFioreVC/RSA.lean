@@ -1150,7 +1150,8 @@ precomputed generators. -/
 y)`, derive `pp = derivePublicParams N y (primes n)`, run `A n pp`, and return `extractRootMod` on
 the adversary's output. The reduction does not inspect `e`, so `pp` is independent of the target
 exponent index. -/
-def positionBindingToRSA (primes : ℕ → List ℕ) (A : PositionBindingAdversary) : RSAInverter :=
+@[expose] def positionBindingToRSA (primes : ℕ → List ℕ) (A : PositionBindingAdversary) :
+    RSAInverter :=
   fun n pk y =>
     (fun eqv => ⟨extractRootMod pk.N y (primes n) eqv.pos eqv.msg₁ eqv.msg₂ eqv.open₁ eqv.open₂,
       extractRootMod_lt y.pos _ _ _ _ _ _ _⟩) <$> A n (derivePublicParams pk.N y (primes n))
@@ -1339,7 +1340,7 @@ theorem positionBinding_of_rsaOneWay {gen : RSAGen} {primes : ℕ → List ℕ}
 /-- Explicit PPT reduction from Catalano–Fiore position binding to Strong RSA: given `(n, (N, a))`,
 derive `pp = derivePublicParams N a (primes n)`, run `A n pp`, and output the extracted root paired
 with the prime exponent `(primes n).getD eqv.pos 0`. -/
-def positionBindingToStrongRSA (primes : ℕ → List ℕ) (A : PositionBindingAdversary) :
+@[expose] def positionBindingToStrongRSA (primes : ℕ → List ℕ) (A : PositionBindingAdversary) :
     StrongRSAAdversary := fun n p =>
   (fun eqv => (extractRootMod p.modulus p.base (primes n) eqv.pos eqv.msg₁ eqv.msg₂
       eqv.open₁ eqv.open₂, (primes n).getD eqv.pos 0)) <$>
@@ -1483,7 +1484,7 @@ theorem isPPT_knownOrderEquivocator {u : ℕ → PublicParams → ℕ}
 
 /-- Correctness of `knownOrderEquivocator` on derived parameters when `0 < N`, `es` is nonempty
 with `1 < es[0]`, `a ^ u ≡ 1 [MOD N]`, and `Nat.Coprime es[0] u`. -/
-private theorem isValid_knownOrderEquivocator {N a u : ℕ} {es : List ℕ}
+theorem isValid_knownOrderEquivocator {N a u : ℕ} {es : List ℕ}
     (hN : 0 < N) (hpos : 0 < es.length) (he1 : 1 < es[0]'hpos)
     (hag : a ^ u ≡ 1 [MOD N]) (hcop : Nat.Coprime (es[0]'hpos) u) :
     Equivocation.isValid (derivePublicParams N a es)

@@ -42,6 +42,8 @@ the `OwnerTemplate` of a cursor-zero owner.
 
 @[expose] public section
 
+open Cslib.BitString.TapeField
+
 namespace Cslib.Circuits.Frontier.ShrinkPacking.Recipe
 
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.Compiler

@@ -25,7 +25,8 @@ Neither test bound has to be polynomial or monotone. The list of all candidates 
 the specification, not stored by the native machine.
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.exists_bits`: streamed existential search with independent
+* `Turing.MultiTapeTM.ComputableInOWithOutput.exists_bits`: streamed existential search with
+  independent
   test-time and test-space bounds, plus polynomial bookkeeping.
 * `Turing.MultiTapeTM.IsComputable.exists_bits`, `Turing.MultiTapeTM.IsComputable.forall_bits`:
   bounded existential and universal search over words of exact unary length preserve
@@ -42,16 +43,16 @@ open Cslib.GenericRAM
 /-- **Bounded existential search.** Uniform bounds on the tests of words of width `n` give a
 single search machine for all contexts and widths. The polynomial overhead includes encoding
 conversion, binary counters, preparation and the retained input. Encoded outputs are charged to
-space, as in `ComputableInO`; this is not a sublinear transducer-space theorem. -/
-theorem ComputableInO.exists_bits {C : Type} {encC : C ↪ List Bool}
+space, as in `ComputableInOWithOutput`; this is not a sublinear transducer-space theorem. -/
+theorem ComputableInOWithOutput.exists_bits {C : Type} {encC : C ↪ List Bool}
     {test : C × List Bool → Bool} {Tf Sf : C × List Bool → ℕ}
-    (hf : ComputableInO test (encProd encC encBits) encBool Tf Sf)
+    (hf : ComputableInOWithOutput test (encProd encC encBits) encBool Tf Sf)
     {T S : C × ℕ → ℕ}
     (hT : ∀ p w, w.length = p.2 → Tf (p.1, w) ≤ T p)
     (hS : ∀ p w, w.length = p.2 → Sf (p.1, w) ≤ S p) :
     ∃ overhead : C × ℕ → ℕ,
       PolyBounded (fun p => (encProd encC encUnary p).length) overhead ∧
-      ComputableInO (fun p => (Cslib.BitString.enumList p.2).any fun w => test (p.1, w))
+      ComputableInOWithOutput (fun p => (Cslib.BitString.enumList p.2).any fun w => test (p.1, w))
         (encProd encC encUnary) encBool
         (fun p => (2 ^ p.2 + 1) * (overhead p + T p)) (fun p => overhead p + S p) := by
   have hconvert : ComputableInPolyTime (fun p : C × List Bool => p)
@@ -97,12 +98,12 @@ theorem IsComputable.exists_bits {C : Type} {encC : C ↪ List Bool}
     IsComputable (fun p : C × ℕ => (Cslib.BitString.enumList p.2).any fun w => test (p.1, w))
       (encProd encC encUnary) encBool := by
   obtain ⟨Tf, Sf, hc⟩ := htest
-  have hcO : ComputableInO test (encProd encC encBits) encBool Tf Sf :=
+  have hcO : ComputableInOWithOutput test (encProd encC encBits) encBool Tf Sf :=
     ⟨1, hc.mono (fun _ => by omega) fun _ => by omega,
       fun x => by cases test x <;> (simp only [encBool_apply, List.length_singleton]; omega)⟩
   let T : C × ℕ → ℕ := fun p => listMax (fun w => Tf (p.1, w)) (Cslib.BitString.enumList p.2)
   let S : C × ℕ → ℕ := fun p => listMax (fun w => Sf (p.1, w)) (Cslib.BitString.enumList p.2)
-  obtain ⟨_, _, _, hsearch, -⟩ := ComputableInO.exists_bits hcO (T := T) (S := S)
+  obtain ⟨_, _, _, hsearch, -⟩ := ComputableInOWithOutput.exists_bits hcO (T := T) (S := S)
     (fun p w hw => le_listMax (f := fun w => Tf (p.1, w)) (Cslib.BitString.mem_enumList.mpr hw))
     (fun p w hw => le_listMax (f := fun w => Sf (p.1, w)) (Cslib.BitString.mem_enumList.mpr hw))
   exact hsearch.isComputable

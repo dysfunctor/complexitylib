@@ -15,7 +15,6 @@ public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.List.ArgMin
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
 /-!

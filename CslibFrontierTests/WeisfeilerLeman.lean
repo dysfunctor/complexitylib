@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Shrikhande
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
 public import CslibFrontierTests.FOPebbleGames
 public import CslibFrontierTests.Foundations.Combinatorics.SimpleGraph.ColorRefinement
@@ -35,6 +36,9 @@ import Mathlib.Data.Fin.Tuple.Reflection
 * **Dimension `k = 0` (`C¹`) and `[Nonempty]` edge-case controls.** At `k = 0`, the unique empty
   tuples on `P₃` and `P₂` agree at round `0` and separate at round `1` by vertex count; on `Empty`
   vs `Unit`, `[Nonempty]` is required for `wlHistogram (k + 1) 0` agreement.
+* **`2`-WL / `C³` equivalence and `3`-WL / `C⁴` separation on `SRG(16, 6, 2, 2)`.** The `4 × 4`
+  rook graph and the Shrikhande graph agree on all `C³` counting-logic sentences yet are separated
+  by `C⁴`.
 -/
 
 public section
@@ -326,5 +330,27 @@ theorem vacuous_empty_graph_wl_counterexample (k : ℕ) :
   rw [card_wlHistogram, card_wlHistogram, Fintype.card_empty, Fintype.card_unit,
     zero_pow (Nat.succ_ne_zero k), one_pow] at hcard
   omega
+
+/-! ### `SRG(16, 6, 2, 2)`: `rookGraph` vs `shrikhandeGraph` in `C³` and `C⁴` -/
+
+/-- `rookGraph` and `shrikhandeGraph` satisfy the same `C³` counting-logic sentences. -/
+theorem rookGraph_realize_countingThree_iff_shrikhandeGraph
+    (φ : FiniteVariable.CountingFormula Language.graph 3) (hφ : φ.freeVars = ∅)
+    (a : Fin 3 → Fin 4 × Fin 4) (b : Fin 3 → ZMod 4 × ZMod 4) :
+    (letI := rookGraph.structure; φ.Realize a) ↔
+      (letI := shrikhandeGraph.structure; φ.Realize b) :=
+  (forall_realize_countingFormula_empty_iff_wlHistogram_eq (G := rookGraph)
+    (H := shrikhandeGraph) (k := 2)).2 rookGraph_wlHistogram_two_eq_shrikhandeGraph φ hφ a b
+
+/-- `C⁴` counting logic separates `rookGraph` from `shrikhandeGraph`. -/
+theorem not_forall_realize_countingFour_rook_shrikhande :
+    ¬ ∀ φ : FiniteVariable.CountingFormula Language.graph 4, φ.freeVars = ∅ →
+      ∀ (a : Fin 4 → Fin 4 × Fin 4) (b : Fin 4 → ZMod 4 × ZMod 4),
+        (letI := rookGraph.structure; φ.Realize a) ↔
+          (letI := shrikhandeGraph.structure; φ.Realize b) := by
+  intro h
+  have hwl := (forall_realize_countingFormula_empty_iff_wlHistogram_eq (G := rookGraph)
+    (H := shrikhandeGraph) (k := 3)).1 h 1
+  exact rookGraph_wlHistogram_three_one_ne_shrikhandeGraph hwl
 
 end Cslib.Tests.WeisfeilerLeman

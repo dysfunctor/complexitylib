@@ -114,7 +114,7 @@ example : ∃ c, ComputableInTimeAndSpace (fun p : ℕ × ℕ => p.1 * p.2) (enc
     encProd encNat encNat (2, 3) = [true, false, true, true, false, true, true] ∧
     encNat (2 * 3) = [false, true, true] ∧
     (encNat (2 * 3)).length ≤ c * ((encProd encNat encNat (2, 3)).length + 1 + 1) := by
-  obtain ⟨c, h, hl⟩ := ComputableInO.natMul
+  obtain ⟨c, h, hl⟩ := ComputableInOWithOutput.natMul
   have h7 : (encProd encNat encNat (2, 3)).length = 7 := rfl
   exact ⟨c, h, by rw [h7]; ring, by rw [h7]; ring, rfl, rfl, hl (2, 3)⟩
 

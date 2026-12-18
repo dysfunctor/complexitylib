@@ -41,6 +41,8 @@ computed within `s` nodes is computed within `1 + 3 (d + 1)² s` nodes
 ## Main results
 
 * `Cslib.Circuits.Circuit.exists_homogeneousComponent`: homogenization of a circuit.
+* `Cslib.Circuits.Circuit.exists_homogeneousComponents`: simultaneous homogenization of all
+  degrees `0, …, d` of every output.
 * `Cslib.Circuits.Circuit.IsSyntacticallyMultilinear.exists_homogeneousComponent`: homogenization
   keeps syntactic multilinearity.
 * `Cslib.Circuits.Arithmetic.ComputedWithin.homogeneousComponent`: the same for `ComputedWithin`.
@@ -410,6 +412,26 @@ theorem Circuit.exists_homogeneousComponent {m : ℕ} (c : Circuit (arithSignatu
         homogeneousComponent d (c.eval (arithInterpretationWith K C) X j) := by
   obtain ⟨g', q, comp, -, hg, -, hcomp, -⟩ := exists_homogenize d c.program
   exact ⟨⟨q, fun j => comp (c.outputs j) (Fin.last d)⟩, hg, fun j => hcomp _ _⟩
+
+/-- **Simultaneous homogenization**, adapting [Strassen, Section 1][Strassen1973b]: an arithmetic
+circuit with `s` gates and `m` outputs gives a single circuit with at most `1 + 3 (d + 1)² s`
+gates outputting the homogeneous components of all degrees `0, …, d` of every output, indexed by
+`finProdFinEquiv (j, e)`. -/
+theorem Circuit.exists_homogeneousComponents {m : ℕ} (c : Circuit (arithSignature K) n m) (d : ℕ) :
+    ∃ c' : Circuit (arithSignature K) n (m * (d + 1)),
+      c'.size ≤ 1 + 3 * (d + 1) ^ 2 * c.size ∧
+      ∀ (j : Fin m) (e : Fin (d + 1)),
+        c'.eval (arithInterpretationWith K C) X (finProdFinEquiv (j, e)) =
+          homogeneousComponent e (c.eval (arithInterpretationWith K C) X j) := by
+  obtain ⟨g', q, comp, -, hg, -, hcomp, -⟩ := exists_homogenize d c.program
+  refine ⟨⟨q, fun p =>
+    let je := finProdFinEquiv.symm p
+    comp (c.outputs je.1) je.2⟩, hg, fun j e => ?_⟩
+  change q.trace (arithInterpretationWith K C) X
+      (comp (c.outputs (finProdFinEquiv.symm (finProdFinEquiv (j, e))).1)
+        (finProdFinEquiv.symm (finProdFinEquiv (j, e))).2) = _
+  rw [Equiv.symm_apply_apply]
+  exact hcomp (c.outputs j) e
 
 /-- **Homogenization keeps syntactic multilinearity.** The circuit of
 `Cslib.Circuits.Circuit.exists_homogeneousComponent` is syntactically multilinear when the original

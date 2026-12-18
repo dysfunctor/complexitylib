@@ -17,17 +17,18 @@ comparison of `RowCompression.RowFunction` applies to it.
 
 ## Main results
 
-* `Matrix.FourthRootHierarchyParams.NormalizedRow.exists_rowFunction`: the normalized output is
-  a row function.
-* `Matrix.FourthRootHierarchyParams.NormalizedRow.exists_copyBin_rowFunction`: so are the outputs
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.exists_rowFunction`: the
+  normalized output is a row function.
+* `FourthRootHierarchyParams.NormalizedRow.exists_copyBin_rowFunction`: so are the outputs
   of the bins of the copies, with one set of constants.
-* `Matrix.FourthRootHierarchyParams.NormalizedRow.fixed_shape`: a fixed shape of the row and a
-  positive denominator encoding.
+* `Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.fixed_shape`: a fixed shape
+  of the row and a positive denominator encoding.
 -/
 
 public section
-namespace Matrix.FourthRootHierarchyParams.NormalizedRow
-open Finset Cslib Matrix Cslib.RowCompression
+namespace Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
+open Matrix
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
 variable (HP : FourthRootHierarchyParams 16 1 16 32 8)
 
 /-- The hierarchy scalar cap is strictly positive. -/
@@ -108,4 +109,4 @@ theorem fixed_shape :
     (min_le_right _ _).trans (by linarith [HP.θ_pos])⟩
 
 
-end Matrix.FourthRootHierarchyParams.NormalizedRow
+end Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow

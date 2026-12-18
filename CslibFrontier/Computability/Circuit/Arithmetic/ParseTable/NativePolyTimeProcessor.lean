@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateWeight
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Counting
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
@@ -35,6 +36,8 @@ Padding to the private clock preserves that count.
 -/
 
 public section
+
+open Turing.SignedReplay.PrivateBatch
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.NativeWeightedBucket
 

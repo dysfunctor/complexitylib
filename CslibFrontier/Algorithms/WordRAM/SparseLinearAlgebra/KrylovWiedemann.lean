@@ -24,7 +24,7 @@ import Mathlib.Tactic.Ring
 
 This module presents finite-field sparse linear algebra on the canonical `Cslib.WordRAM` machine
 model (`Basis.standard`) using compressed-sparse-row (`Cslib.Algorithms.WordRAM.CSR`) matrix
-encodings and `O(n + m)` scratch memory across all prime characteristics `p ≥ 2` (including
+encodings across all prime characteristics `p ≥ 2` (including
 `p = 2`). It re-exports the algebraic primitives (`Algebra`), Word-RAM encodings/decoders
 (`Interface`), and deterministic single-projection step (`ProjectedStep`), and establishes:
 
@@ -35,12 +35,12 @@ encodings and `O(n + m)` scratch memory across all prime characteristics `p ≥ 
    `projectedKrylovStepProgram`, re-exported from `ProjectedStep`) modeled after the scalar
    coordinate-recurrence pass of [Wiedemann1986], using Berlekamp–Massey recurrence synthesis
    ([Massey1969]; [Berlekamp1968]). This is a deterministic step taking a caller-supplied
-   projection vector `u` and certifying solution or kernel recovery only when `u` satisfies
-   `IsKrylovSeparating` — it is **not** Wiedemann's randomized sparse linear solver (random
+   projection vector `u` and checking the candidate before reporting success.
+   Wiedemann's randomized solver remains open (random
    projection sampling, probabilistic success analysis over general `GF(q)`, and
    singular/nonsquare preconditioners are not formalized here; tracked in #13029).
 3. An unconditional deterministic coordinate-adaptive Krylov solver (`adaptiveKrylovCode`,
-   `adaptiveKrylovProgram`) over prime fields `ZMod p` in `O(n + m)` scratch space and
+   `adaptiveKrylovProgram`) over prime fields `ZMod p` in
    `O((d + 1) n (n + m) + (d + 1) log p)` time, where `d = (minpolyVec A b).natDegree ≤ n`.
 
 ## Main definitions
@@ -63,7 +63,7 @@ encodings and `O(n + m)` scratch memory across all prime characteristics `p ≥ 
   `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovVec`,
   `adaptiveKrylovStatus`, `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovOutput`,
   `decodeAdaptiveStatus`, `decodeAdaptiveDeg`, `decodeAdaptiveVec`, `decodeAdaptivePoly`:
-  canonical `< p` output word-list specifications, helper evaluations, and decoders.
+  output lists with canonical residues in the vector and polynomial fields, and their decoders.
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.spmvTime`, `projectedKrylovStepTime`,
   `adaptiveKrylovTime`: closed-form upper `WordRAM` instruction bounds.
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.projectedKrylovStepProgram`,
@@ -92,7 +92,7 @@ encodings and `O(n + m)` scratch memory across all prime characteristics `p ≥ 
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.adaptiveKrylovCode_exec`,
   `adaptiveKrylovProgram_executesList`, `adaptiveKrylovProgram_computesListInTime`: unconditional
   deterministic coordinate-adaptive Krylov solver from `State.init` computing `minpolyVec` and
-  solving every nonsingular system (or certifying a nonzero kernel vector) in `O(n + m)` space and
+  solving every nonsingular system (or certifying a nonzero kernel vector) in
   `O((d + 1) n (n + m) + (d + 1) log p)` instructions.
 * `Cslib.Algorithms.WordRAM.SparseLinearAlgebra.not_readsWidth_adaptiveKrylovProgram`,
   `isRandFree_adaptiveKrylovProgram`, `not_readsWidth_projectedKrylovStepProgram`,
@@ -110,9 +110,9 @@ encodings and `O(n + m)` scratch memory across all prime characteristics `p ≥ 
   `projectedKrylovStepProgram_computesListInTime`: deterministic single-projection step (modeled
   after the scalar-recurrence pass of [Wiedemann1986], not Wiedemann's randomized solver;
   randomized projection sampling is tracked in #13029) running from `State.init` in
-  `O((n + 1)(n + m) + (n + 1) log p)` instructions and `O(n + m)` scratch space, taking a
-  caller-supplied projection vector `u` and certifying recovery only when `IsKrylovSeparating`
-  holds.
+  `O((n + 1)(n + m) + (n + 1) log p)` instructions, taking a
+  caller-supplied projection vector `u`. Status `1` certifies a solution, `2` a nonzero kernel
+  vector, and `0` gives no certificate.
 
 ## Implementation notes
 
@@ -647,7 +647,7 @@ def adaptiveKrylovCode : Code .standard 32 :=
   Code.seq adaptiveKrylovCore packAdaptiveOutput
 
 /-- Compiled flat `WordRAM` program for unconditional deterministic coordinate-adaptive Krylov
-solving, halting with the base address of the length-prefixed canonical output list in `rOut`. -/
+solving, halting with the base address of the length-prefixed output list in `rOut`. -/
 @[expose] def adaptiveKrylovProgram : Program .standard 32 :=
   adaptiveKrylovCode.program rOut
 
@@ -1065,17 +1065,17 @@ private theorem adaptiveKrylovCore_exec {w : ℕ} (S : SparseModPSystem) [Fact S
       simpa only [Bunit, Polynomial.natDegree_one, Nat.sub_zero] using adaptive_time_arith
         (Nat.pos_of_ne_zero hn0) (natDegree_minpolyVec_le _ _) prime_one_le_log2
 
-/-- **Unconditional Deterministic Coordinate-Adaptive Krylov Solver (`O(n + m)` Space,
-`O((d + 1) n (n + m) + (d + 1) log p)` Time, Zero Randomness).** Starts from standard
+/-- **Unconditional Deterministic Coordinate-Adaptive Krylov Solver
+(`O((d + 1) n (n + m) + (d + 1) log p)` Time, Zero Randomness).** Starts from standard
 `Data.init (encodeAdaptiveInput S)` (all registers initially `0`, `mem 0 = input.length`) under
 word-width bounds `Fits w (p^2 + p + 4)` and `Fits w (CSR.dbase n rows + 10 * n + 32)`, computes
 `minpolyVec S.toMatrix S.toRhs` (with exact degree `y.regs rDeg` and canonical `< p` coefficients
 and solution/kernel vector entries) across all prime characteristics `p ≥ 2` (including `p = 2`),
-packs the length-prefixed canonical output list `adaptiveKrylovOutput S` at `rOut`, and solves
+packs the length-prefixed output list `adaptiveKrylovOutput S` at `rOut`, and solves
 every nonsingular sparse system (or returns a certified nonzero kernel vector when
 `(minpolyVec).coeff 0 = 0`) within `adaptiveKrylovTime` instructions
-(`O((n + 1) n (n + m) + (n + 1) log p)` worst-case at `d = n`, trading worst-case time for
-`O(n + m)` space and small-`d` sensitivity). -/
+(`O((n + 1) n (n + m) + (n + 1) log p)` worst-case at `d = n`). Initial and final memories agree
+outside the `10 * n + 32` cells starting at `CSR.dbase`. This does not bound intermediate writes. -/
 theorem adaptiveKrylovCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
     (hcan : S.IsCanonical) (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
     (hspace : Fits w (CSR.dbase S.dim S.rows + 10 * S.dim + 32)) :
@@ -1123,8 +1123,8 @@ theorem adaptiveKrylovCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus
 
 /-- **Compiled Coordinate-Adaptive Krylov Solver (`ExecutesList` from `State.init`).**
 Halts within `adaptiveKrylovTime n m d p + 1 = O((d + 1) n (n + m) + (d + 1) log p)` instructions
-(including the final `halt`) returning `adaptiveKrylovOutput S` as a length-prefixed canonical
-`< p` array. -/
+(including the final `halt`) returning `adaptiveKrylovOutput S` as a length-prefixed list.
+The vector entries and coefficients are below `p`. Status and degree are natural numbers. -/
 theorem adaptiveKrylovProgram_executesList {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prime]
     (hcan : S.IsCanonical) (hmod : Fits w (S.modulus * S.modulus + S.modulus + 4))
     (hspace : Fits w (CSR.dbase S.dim S.rows + 10 * S.dim + 32)) :
@@ -1146,7 +1146,7 @@ theorem adaptiveKrylovProgram_executesList {w : ℕ} (S : SparseModPSystem) [Fac
   rwa [hy_list] at hex
 
 /-- Fixed-program `Program.ComputesListInTime` certificate for unconditional deterministic
-coordinate-adaptive Krylov solving (`O((d + 1) n (n + m) + (d + 1) log p)` time, `O(n + m)` space).
+coordinate-adaptive Krylov solving (`O((d + 1) n (n + m) + (d + 1) log p)` time).
 -/
 theorem adaptiveKrylovProgram_computesListInTime :
     adaptiveKrylovProgram.ComputesListInTime

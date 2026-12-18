@@ -21,10 +21,12 @@ normalized-output certificate is assumed. Lower-child moments and recursive budg
 -/
 
 public section
-namespace Matrix.HierarchyParams.H4RankEnvironment
-open Finset Cslib Cslib.Probability Matrix Matrix.HierarchyParams Cslib.RowCompression
-open Matrix.FourthRootHierarchyParams
-open Matrix.FourthRootHierarchyParams.NormalizedRow
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization
+  Cslib.LogSpaceDerandomization.HierarchyParams Cslib.RowCompression
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
 open scoped BigOperators
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -46,7 +48,8 @@ theorem normalizedRequest_eq_output {V : Type*} [Fintype V] {k : ℕ}
     (σ : Environment P J) (x y : V) :
     normalizedRequest D ident r HP.toHierarchyParams.atomCutoff HP.ρ HP.K raw prep σ x y =
       if r.usage.retains (channels D) σ (ident y) then
-        Matrix.FourthRootHierarchyParams.NormalizedRow.output HP ζ (requestSignals ζ D ident r
+        Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.output HP ζ
+            (requestSignals ζ D ident r
           raw prep σ x y 0)
           (requestSignals ζ D ident r raw prep σ x y 1)
           (firstRank {z | r.terminal.retains (channels D) σ (ident z)} HP.K 0
@@ -55,9 +58,10 @@ theorem normalizedRequest_eq_output {V : Type*} [Fintype V] {k : ℕ}
   rw [normalizedRequest_formula D ident r hr]
   by_cases hy : r.usage.retains (channels D) σ (ident y)
   · simp only [hy, ↓reduceIte, requestSignals, Fin.isValue, one_ne_zero,
-      Matrix.FourthRootHierarchyParams.NormalizedRow.output,
-      Matrix.FourthRootHierarchyParams.NormalizedRow.entryOutput,
-      Matrix.FourthRootHierarchyParams.NormalizedRow.clip, mul_div_cancel_left₀ _ hζ.ne',
+      Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.output,
+      Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.entryOutput,
+      Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow.clip,
+          mul_div_cancel_left₀ _ hζ.ne',
       firstRank, max_eq_right kthLargest_nonneg, rowGate]
   · simp only [hy, ↓reduceIte]
 
@@ -188,4 +192,4 @@ theorem normalizedRequest_sharp_firstOverflow
       (mul_nonneg hCt (sum_nonneg fun i hi => mul_nonneg (by positivity) (hε i (mem_Ico.mp hi).2)))
 
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

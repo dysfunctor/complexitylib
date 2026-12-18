@@ -22,11 +22,13 @@ import CslibFrontier.Tactic.Space
 Savitch's midpoint recursion `Cslib.Reachability.reach edge w d u v` asks whether `v` is reachable
 from `u` within `2 ^ d` steps along edges between words of width `w`. It has depth `d` and a frame
 holds a level and three words, so it runs in space `O((d + 1) * (w + log₂ d + 1))` plus the space
-of one edge test. `Turing.MultiTapeTM.ComputableInSpace.reach` states this for an edge test that
+of one edge test. `Turing.MultiTapeTM.ComputableInSpaceWithOutput.reach` states this for an edge
+test that
 is any certified function of two stored words and the read-only input: the edge test may read the
 input, which is never copied.
 
-The rule is an instance of `Turing.MultiTapeTM.ComputableInSpace.recWith`. A frame is a call
+The rule is an instance of `Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWith`. A frame is a
+call
 with the midpoint and the half being tried; the body answers a fresh call at level `0` with the
 edge test, starts the first half at the word of zeros, moves from a successful first half to the
 second, and from a failed half to the next midpoint by the binary counter
@@ -35,7 +37,8 @@ against `Cslib.Reachability.reach` by the two equations of `recWith`.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.reach`: the midpoint recursion with an edge test of two
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.reach`: the midpoint recursion with an edge test
+  of two
   stored words and the input, within the space of its frames and of one edge test.
 
 ## Implementation notes
@@ -49,7 +52,7 @@ The frames, the body and the value of a frame are private to this module.
 
 namespace Cslib.Reachability.Midpoint
 
-open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 open Cslib.BitString (increment length_increment lsbValue lsbValue_lt lsbValue_increment
   lsbValue_injective lsbValue_replicate_false lsbValue_replicate_true mem_enumList)
 
@@ -329,9 +332,11 @@ variable {encA : α ↪ List Bool} {edge : α → List Bool → List Bool → Bo
 
 /-- The first frame, within the budget of its parts. -/
 theorem start_inSpace {d : α → ℕ} {u v : α → List Bool}
-    (hd : ComputableInSpace d encA encNat S) (hu : ComputableInSpace u encA encBits S)
-    (hv : ComputableInSpace v encA encBits S) :
-    ComputableInSpace (fun a => (⟨d a, u a, v a, [], false⟩ : Frame)) encA encFrame S := by
+    (hd : ComputableInSpaceWithOutput d encA encNat S)
+      (hu : ComputableInSpaceWithOutput u encA encBits S)
+    (hv : ComputableInSpaceWithOutput v encA encBits S) :
+    ComputableInSpaceWithOutput (fun a => (⟨d a, u a, v a, [], false⟩ : Frame)) encA encFrame S :=
+      by
   space
 
 /-- The budget of the body: the frame in control, the width, one edge test on the endpoints of
@@ -345,10 +350,12 @@ abbrev answerBudget (encA : α ↪ List Bool) (S : α → ℕ) (T : (List Bool �
 /-- **The answer of a frame within its budget.** The leaves are the registers, the width, a
 function of the input alone, and the edge test on the endpoints of the frame; `space` composes
 the rest. -/
-theorem answer_inSpace (hw : ComputableInSpace w encA encUnary S)
-    (hedge : ComputableInSpace (fun q : (List Bool × List Bool) × α => edge q.2 q.1.1 q.1.2)
+theorem answer_inSpace (hw : ComputableInSpaceWithOutput w encA encUnary S)
+    (hedge :
+      ComputableInSpaceWithOutput (fun q : (List Bool × List Bool) × α => edge q.2 q.1.1 q.1.2)
       (encProd (encProd encBits encBits) encA) encBool T) :
-    ComputableInSpace (answer edge w) (encProd (encProd encFrame (encSilentOption encBool)) encA)
+    ComputableInSpaceWithOutput (answer edge w)
+      (encProd (encProd encFrame (encSilentOption encBool)) encA)
       (encSum (encProd encFrame encFrame) encBool) (answerBudget encA S T) := by
   let Bs (p : AnswerConfig × α) :=
     answerBudget encA S T ((p.1.frame, p.1.childVal), p.2)
@@ -369,7 +376,7 @@ theorem answer_inSpace (hw : ComputableInSpace w encA encUnary S)
       (encAnswerConfig_frame_logSpace.comp' (.fst _ encA))
   have hedge' := budget_subst hedge (hframe.snd'.fst'.pair hframe.snd'.snd'.fst') hctx
     (.of_le fun p => by dsimp only [Bs, answerBudget]; omega)
-  have hstruct : ComputableInSpace (answerOn edge w) (encProd encAnswerConfig encA)
+  have hstruct : ComputableInSpaceWithOutput (answerOn edge w) (encProd encAnswerConfig encA)
       (encSum (encProd encFrame encFrame) encBool) Bs := by
     space [answerOn]
   exact hstruct.of_encIn_eq
@@ -383,7 +390,7 @@ end Cslib.Reachability.Midpoint
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 open Cslib.Reachability Cslib.Reachability.Midpoint
 
@@ -400,13 +407,16 @@ within `S`, the width in unary. Then Savitch's recursion `Cslib.Reachability.rea
 does not depend on the depth, and the input is read in place. -/
 theorem reach {edge : α → List Bool → List Bool → Bool} {w d : α → ℕ} {u v : α → List Bool}
     {S E : α → ℕ} {T : (List Bool × List Bool) × α → ℕ}
-    (hw : ComputableInSpace w encA encUnary S) (hd : ComputableInSpace d encA encNat S)
-    (hu : ComputableInSpace u encA encBits S) (hv : ComputableInSpace v encA encBits S)
-    (hedge : ComputableInSpace (fun q : (List Bool × List Bool) × α => edge q.2 q.1.1 q.1.2)
+    (hw : ComputableInSpaceWithOutput w encA encUnary S)
+      (hd : ComputableInSpaceWithOutput d encA encNat S)
+    (hu : ComputableInSpaceWithOutput u encA encBits S)
+      (hv : ComputableInSpaceWithOutput v encA encBits S)
+    (hedge :
+      ComputableInSpaceWithOutput (fun q : (List Bool × List Bool) × α => edge q.2 q.1.1 q.1.2)
       (encProd (encProd encBits encBits) encA) encBool T)
     (hT : ∀ a x y, x.length = w a → y.length = w a → T ((x, y), a) ≤ E a)
     (hlen : ∀ a, (u a).length = w a ∧ (v a).length = w a) :
-    ComputableInSpace (fun a => Cslib.Reachability.reach (edge a) (w a) (d a) (u a) (v a))
+    ComputableInSpaceWithOutput (fun a => Cslib.Reachability.reach (edge a) (w a) (d a) (u a) (v a))
       encA encBool fun a =>
         S a + (d a + 1) * (w a + Nat.log2 (d a) + 1) + E a + Nat.log2 (encA a).length := by
   have hbody := answer_inSpace hw hedge
@@ -440,4 +450,4 @@ theorem reach {edge : α → List Bool → List Bool → Bool} {w d : α → ℕ
   dsimp only
   nlinarith
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

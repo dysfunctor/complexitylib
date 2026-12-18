@@ -39,7 +39,7 @@ Closing `F` with a closed resource machine `R κ C : Machine OracleSpec.empty G`
   `(κ, C)`. Because `close` is `Machine.comp`, `R κ C` is initialized before `F.init κ C`.
 * **Call-bounded budgets.** As throughout `CslibFrontier.Crypto.Protocols.UC`, budgets
   (`Machine.IsBounded`, `Protocol.PolyBounded`) count oracle calls and private samples only, leaving
-  local computation unbounded; computational polynomial-time machine execution is open in #6043.
+  local computation unbounded; computational polynomial-time machine execution is open (#11047).
 
 ## Main definitions
 
@@ -137,7 +137,7 @@ functionality and then to a machine recovers `IdealFunctionality.toProtocol`. -/
   rfl
 
 /-- Library infrastructure (no cited result), in this library's call-bounded port model (budgets
-bound oracle call counts only; computational polynomial time is open in #6043): closing a bounded
+bound oracle call counts only; computational polynomial time is open in #11047): closing a bounded
 hybrid functionality with a bounded resource gives a bounded protocol. -/
 theorem HybridFunctionality.close_polyBounded {F : HybridFunctionality n In Out BackQ BackR G}
     {R : ℕ → Finset (Fin n) → Machine OracleSpec.empty G} {p q : Polynomial ℕ}
@@ -177,7 +177,7 @@ theorem HybridFunctionality.advantage_close (F : HybridFunctionality n In Out Ba
     (SSP.advantage_comp _ (routeCorrupt C (F.toMachine κ C)) _ _)
 
 /-- Library infrastructure (no cited result), in this library's call-bounded port model (budgets
-bound oracle call counts only; computational polynomial time is open in #6043): call budget for
+bound oracle call counts only; computational polynomial time is open in #11047): call budget for
 the resource-swap reduction program in `HybridFunctionality.advantage_close`. -/
 theorem HybridFunctionality.isQueryBounded_closeReduction
     {F : HybridFunctionality n In Out BackQ BackR G}

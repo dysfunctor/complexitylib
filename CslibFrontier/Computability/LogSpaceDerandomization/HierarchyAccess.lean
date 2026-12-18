@@ -39,7 +39,8 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Matrix.HierarchyParams.HierarchyTask
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.HierarchyTask
+open Matrix
 
 open CorrectionRowTask
 
@@ -242,4 +243,4 @@ in the supplied residual bin, rather than applied to its conditional mean. -/
   weight x * b * usageRatio channels (endpoint.throughCopy j) r y * child r x y
 
 end Evaluation
-end Matrix.HierarchyParams.HierarchyTask
+end Cslib.LogSpaceDerandomization.HierarchyParams.HierarchyTask

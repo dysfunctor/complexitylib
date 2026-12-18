@@ -1658,7 +1658,7 @@ private theorem computableInPolyTime_truthTableObstruction {L : Language Bool}
       (fun p : ℕ × List Bool => indicator L (p.2.take (min p.1 (Nat.log 2 (p.1 ^ D)))))
       (encProd encUnary encBits) encBool := by
     obtain ⟨T₁, S₁, hT₁, hS₁, htakeO⟩ := htake_poly.exists_computableInO
-    have hcompO := ComputableInO.comp' hindO htakeO
+    have hcompO := ComputableInOWithOutput.comp' hindO htakeO
     refine hcompO.computableInPolyTime ?_ ?_
     · simp only [encBits_apply]
       growth_poly [List.length_take_le]

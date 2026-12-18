@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Outpu
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryTake
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.PPT.Clock
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 
@@ -31,10 +30,9 @@ reached a halting state (`final.tapes.state = none`) on every supported executio
 Requiring actual halting rather than clock-cutoff fuel makes monotonicity in the step schedule
 (`ComputesInTimeOn.mono`) hold unconditionally for arbitrary functions `t₁ ≤ t₂`, without requiring
 `t₂` to be computable, and makes sequential monadic composition (`ComputesInTimeOn.bind`) incur an
-explicit machine-independent step bound `2 * t₁ a + t₂' a + 4`. Together with the clock compiler of
-`CslibFrontier.Computability.Probabilistic.PPT.Clock`, uniform strict polynomial time (`IsPPTOn` and
-`IsPPT`) is equivalent to `ComputesInTimeOn` / `ComputesInTime` under a polynomially bounded step
-schedule (`isPPTOn_iff_exists_polyBounded_computesInTimeOn`,
+explicit machine-independent step bound `2 * t₁ a + t₂' a + 4`. Uniform strict polynomial time
+(`IsPPTOn` and `IsPPT`) is equivalent to `ComputesInTimeOn` / `ComputesInTime` under a polynomially
+bounded step schedule (`isPPTOn_iff_exists_polyBounded_computesInTimeOn`,
 `isPPT_iff_exists_polyBounded_computesInTime`).
 
 ## Main definitions
@@ -196,7 +194,8 @@ theorem isPPTOn (ht : PolyBounded (fun a => (input a).length) t)
     IsPPTOn input output program := by
   obtain ⟨c, d, hle⟩ := ht.exists_le
   obtain ⟨k, State, hfinite, machine, hmachine⟩ := h.mono hle
-  exact ⟨k, State, hfinite, machine, c, d, fun a => (hmachine a).1⟩
+  exact IsPPTOn.of_halting_clock machine (polynomiallyBounded_iff_le.mpr ⟨c, d, fun _ => le_rfl⟩)
+    (fun a => (hmachine a).1) (fun a => (hmachine a).2)
 
 end ComputesInTimeOn
 
@@ -438,8 +437,9 @@ theorem ComputesInTimeOn.prependConst {α β : Type} (encA : α ↪ List Bool)
   rfl
 
 /-- **Uniform strict PPT is equivalent to halting realization under a polynomially bounded step
-schedule.** The forward direction compiles the clocked witness via `IsPPTOn.exists_halting_machine`;
-the backward direction pads the halting schedule via `ComputesInTimeOn.mono`. -/
+schedule.** The forward direction extracts the halting machine and polynomial clock directly via
+`IsPPTOn.exists_halting_polyClock`; the backward direction pads the halting schedule via
+`ComputesInTimeOn.mono`. -/
 theorem isPPTOn_iff_exists_polyBounded_computesInTimeOn {α β : Type}
     {input : α ↪ List Bool} {output : β ↪ List Bool} {program : α → ProbComp β} :
     IsPPTOn input output program ↔
@@ -447,10 +447,10 @@ theorem isPPTOn_iff_exists_polyBounded_computesInTimeOn {α β : Type}
         ComputesInTimeOn input output t program := by
   constructor
   · intro h
-    obtain ⟨k, State, hfinite, machine, c, d, hout, hhalt⟩ := h.exists_halting_machine
+    obtain ⟨k, State, hfinite, machine, c, d, hrun⟩ := h.exists_halting_polyClock
     exact ⟨fun a => c * ((input a).length + 1) ^ d,
       PolyBounded.of_forall_le c d (fun _ => le_rfl),
-      k, State, hfinite, machine, fun a => ⟨hout a, hhalt (input a)⟩⟩
+      k, State, hfinite, machine, hrun⟩
   · rintro ⟨t, ht, hcomp⟩
     exact hcomp.isPPTOn ht
 

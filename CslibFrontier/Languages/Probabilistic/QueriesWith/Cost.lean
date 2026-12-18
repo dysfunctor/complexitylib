@@ -84,7 +84,7 @@ theorem queriesWith_findSomeM?_cons (o : (q : ι) → spec q)
       queriesWith o (match y₁ with | some b => pure (some b) | none => xs.findSomeM? f) =
         if y₂.isSome then [] else queriesWith o (xs.findSomeM? f) := by
     rintro y₁ y₂ rfl
-    grind [queriesWith_pure]
+    grind
   exact hsub _ _ rfl
 
 /-- A search in which no step finds anything makes the requests of all its steps, in order. -/

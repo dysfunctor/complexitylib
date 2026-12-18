@@ -221,7 +221,7 @@ theorem computableInPolyTime_decodeDesc :
 
 /-- Plain linear certificate for coding a bit string as unary symbol numbers. -/
 theorem computableInO_map_eBit :
-    ComputableInO (fun w : List Bool => w.map eBit) encBits (encList encUnary)
+    ComputableInOWithOutput (fun w : List Bool => w.map eBit) encBits (encList encUnary)
       (fun w => (encBits w).length) (fun w => (encBits w).length) :=
   computableInDegree_map_eBit.inO_one
 

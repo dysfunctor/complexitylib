@@ -74,26 +74,26 @@ def binaryCounterScheme : CellProbe.Scheme ModCounterOp ModCounterResult 2 1 whe
   step
     | .insert => do
         let b₀ ← ProbeTree.read 0
-        if b₀.val == 0 then
-          let _ ← ProbeTree.write 0 ⟨1, by decide⟩
+        if b₀.toNat == 0 then
+          let _ ← ProbeTree.write 0 1#1
           return ()
         else
-          let _ ← ProbeTree.write 0 ⟨0, by decide⟩
+          let _ ← ProbeTree.write 0 0#1
           let b₁ ← ProbeTree.read 1
-          let _ ← ProbeTree.write 1 ⟨1 - b₁.val, by omega⟩
+          let _ ← ProbeTree.write 1 (b₁ ^^^ 1#1)
           return ()
     | .query => do
         let b₀ ← ProbeTree.read 0
         let b₁ ← ProbeTree.read 1
-        return ⟨b₀.val + 2 * b₁.val, by omega⟩
+        return ⟨b₀.toNat + 2 * b₁.toNat, by have := b₀.isLt; have := b₁.isLt; omega⟩
 
 -- Non-vacuity of `potential`: on state `s = 1` (`m = ![1, 0]`), `insert` takes `4` actual probes,
 -- strictly exceeding the amortized charge `3`, paid by releasing `1` unit of potential on cell `0`.
-example : (binaryCounterScheme.step .insert).probes ![⟨1, by decide⟩, ⟨0, by decide⟩] = 4 := by
+example : (binaryCounterScheme.step .insert).probes ![1#1, 0#1] = 4 := by
   decide
 
 def binaryCounterRep (s : Fin 4) (m : Mem 2 1) : Prop :=
-  (m 0).val + 2 * (m 1).val = s.val
+  (m 0).toNat + 2 * (m 1).toNat = s.val
 
 def binaryCounterCharge (_ : Fin 4) : ModCounterOp → ℕ
   | .insert => 3
@@ -105,27 +105,27 @@ def binaryCounterImpl :
     (rep := binaryCounterRep)
     (charge := binaryCounterCharge)
     (init_rep := rfl)
-    (potential := fun m => (m 0).val)
+    (potential := fun m => (m 0).toNat)
     (initPotential := 0)
     (init_potential := Nat.le_refl 0)
     (step_exec := by
       intro s m o hr _
       dsimp only [binaryCounterRep] at hr
-      have hb0 : (m 0).val < 2 := (m 0).isLt
-      have hb1 : (m 1).val < 2 := (m 1).isLt
+      have hb0 : (m 0).toNat < 2 := (m 0).isLt
+      have hb1 : (m 1).toNat < 2 := (m 1).isLt
       cases o with
       | insert =>
-        by_cases h0 : (m 0).val = 0
-        · have hcond : ((m 0).val == 0) = true := by simp [h0]
+        by_cases h0 : (m 0).toNat = 0
+        · have hcond : ((m 0).toNat == 0) = true := by simp [h0]
           have hne10 : (1 : Fin 2) ≠ 0 := by decide
           simp only [binaryCounterScheme, ProbeTree.run_bind, ProbeTree.run_read,
             ProbeTree.run_write, ProbeTree.run_pure, ProbeTree.probes_bind, ProbeTree.probes_read,
             ProbeTree.probes_write, ProbeTree.probes_pure, hcond, ↓reduceIte,
             StateTransitionSpec.stepFn, modCounterStep, binaryCounterRep, binaryCounterCharge,
             Function.update_self, Function.update_of_ne hne10]
-          exact ⟨trivial, by omega, by omega⟩
-        · have h1 : (m 0).val = 1 := by omega
-          have hcond : ((m 0).val == 0) = false := by simp [h1]
+          exact ⟨trivial, by bv_omega, by bv_omega⟩
+        · have h1 : (m 0).toNat = 1 := by omega
+          have hcond : ((m 0).toNat == 0) = false := by simp [h1]
           have hne01 : (0 : Fin 2) ≠ 1 := by decide
           have hne10 : (1 : Fin 2) ≠ 0 := by decide
           simp only [binaryCounterScheme, ProbeTree.run_bind, ProbeTree.run_read,
@@ -133,7 +133,10 @@ def binaryCounterImpl :
             ProbeTree.probes_write, ProbeTree.probes_pure, hcond, Bool.false_eq_true, ↓reduceIte,
             StateTransitionSpec.stepFn, modCounterStep, binaryCounterRep, binaryCounterCharge,
             Function.update_self, Function.update_of_ne hne01, Function.update_of_ne hne10]
-          exact ⟨trivial, by omega, by omega⟩
+          have hxor : (m 1 ^^^ 1#1).toNat = 1 - (m 1).toNat := by
+            have hm1 : m 1 = 0#1 ∨ m 1 = 1#1 := by bv_omega
+            rcases hm1 with h | h <;> simp [h]
+          exact ⟨trivial, by rw [hxor]; bv_omega, by bv_omega⟩
       | query =>
         simp only [binaryCounterScheme, ProbeTree.run_bind, ProbeTree.run_read, ProbeTree.run_pure,
           ProbeTree.probes_bind, ProbeTree.probes_read, ProbeTree.probes_pure,
@@ -167,7 +170,7 @@ example :
       DataStructure.Executes (ExecOp binaryCounterScheme) adaptiveClient binaryCounterScheme.init
         2 m' traces ∧
       binaryCounterRep 2 m' ∧
-      DataStructure.total OperationTrace.probes traces + (m' 0).val ≤ 10 := by
+      DataStructure.total OperationTrace.probes traces + (m' 0).toNat ≤ 10 := by
   intro adaptiveClient
   have hv : modCounterSpec.ValidHistory 0 (modCounterSpec.clientHistory 0 adaptiveClient) := by
     trivial
@@ -195,9 +198,9 @@ def directDictScheme : CellProbe.Scheme (Dictionary.Op 4) Dictionary.Op.Result 4
   step
     | .query u => do
         let w ← ProbeTree.read u
-        return if w.val == 0 then none else some (w.val - 1)
+        return if w.toNat == 0 then none else some (w.toNat - 1)
     | .insert u v => do
-        let enc : Fin 4 := if hv : v < 3 then ⟨v + 1, by omega⟩ else ⟨0, by decide⟩
+        let enc : BitVec 2 := if v < 3 then BitVec.ofNat 2 (v + 1) else 0#2
         let _ ← ProbeTree.write u enc
         return ()
 
@@ -205,8 +208,8 @@ def directDictRep (s : Dictionary.State 4) (m : Mem 4 2) : Prop :=
   Dictionary.ValuesBounded 3 s ∧
     ∀ u : Fin 4,
       match s u with
-      | none => (m u).val = 0
-      | some v => (m u).val = v + 1
+      | none => (m u).toNat = 0
+      | some v => (m u).toNat = v + 1
 
 def directDictImpl :
     CellProbe.StateTransitionImpl (Dictionary.spec 4 3 4) directDictScheme (Dictionary.empty 4) :=
@@ -231,12 +234,12 @@ def directDictImpl :
           simp [hmu]
       | insert u v =>
         have hv3 : v < 3 := hval.2
-        simp only [directDictScheme, hv3, ↓reduceDIte, ProbeTree.run_bind, ProbeTree.run_write,
+        simp only [directDictScheme, hv3, ↓reduceIte, ProbeTree.run_bind, ProbeTree.run_write,
           ProbeTree.run_pure, ProbeTree.probes_bind, ProbeTree.probes_write, ProbeTree.probes_pure]
         refine ⟨trivial, ⟨Dictionary.valuesBounded_step_of_valid hvb hval, fun x => ?_⟩, by omega⟩
         by_cases hxu : x = u
         · subst hxu
-          simp
+          simp [Nat.mod_eq_of_lt (show v + 1 < 4 by omega)]
         · simp only [Function.update_of_ne hxu]
           exact hcells x)
 
@@ -323,9 +326,9 @@ def scrambledSlot (θ : Fin 2) (u : Fin 2) : Fin 3 :=
 
 /-- Initial 3-cell 2-bit memory storing `0` in data slots `0, 1` and seed bit `θ` in cell `2`. -/
 def scrambledInitMem (θ : Fin 2) : Mem 3 2
-  | 0 => ⟨0, by decide⟩
-  | 1 => ⟨0, by decide⟩
-  | 2 => ⟨θ.val, by omega⟩
+  | 0 => 0#2
+  | 1 => 0#2
+  | 2 => BitVec.ofNat 2 θ.val
 
 /-- Randomized 2-key dictionary scheme: `init` draws a uniform swap bit `θ ∈ Fin 2` into cell `2`;
 `insert` reads cell `2` and writes `scrambledSlot θ u` (`2` probes); `query` flips a private coin
@@ -337,21 +340,21 @@ noncomputable def scrambledDictScheme :
   step
     | .insert u v => do
         let tag ← RandProbeTree.read 2
-        let slot : Fin 3 := if tag.val == 0 then ⟨u.val, by omega⟩ else ⟨1 - u.val, by omega⟩
-        let enc : Fin 4 := if hv : v < 3 then ⟨v + 1, by omega⟩ else ⟨0, by decide⟩
+        let slot : Fin 3 := if tag.toNat == 0 then ⟨u.val, by omega⟩ else ⟨1 - u.val, by omega⟩
+        let enc : BitVec 2 := if v < 3 then BitVec.ofNat 2 (v + 1) else 0#2
         let _ ← RandProbeTree.write slot enc
         return ()
     | .query u => do
         let coin ← RandProbeTree.sample (ProbComp.unifFin 1)
         let tag ← RandProbeTree.read 2
-        let slot : Fin 3 := if tag.val == 0 then ⟨u.val, by omega⟩ else ⟨1 - u.val, by omega⟩
+        let slot : Fin 3 := if tag.toNat == 0 then ⟨u.val, by omega⟩ else ⟨1 - u.val, by omega⟩
         if coin.val == 0 then
           let w ← RandProbeTree.read slot
-          return if w.val == 0 then none else some (w.val - 1)
+          return if w.toNat == 0 then none else some (w.toNat - 1)
         else
           let _ ← RandProbeTree.read 0
           let w ← RandProbeTree.read slot
-          return if w.val == 0 then none else some (w.val - 1)
+          return if w.toNat == 0 then none else some (w.toNat - 1)
 
 -- `scrambledDictScheme.step (.query 0)` genuinely uses private per-operation coins.
 example : ¬ (scrambledDictScheme.step (.query 0)).IsCoinFree :=
@@ -359,11 +362,11 @@ example : ¬ (scrambledDictScheme.step (.query 0)).IsCoinFree :=
 
 def scrambledDictRep (θ : Fin 2) (s : Dictionary.State 2) (m : Mem 3 2) : Prop :=
   Dictionary.ValuesBounded 3 s ∧
-    (m 2).val = θ.val ∧
+    (m 2).toNat = θ.val ∧
     ∀ u : Fin 2,
       match s u with
-      | none => (m (scrambledSlot θ u)).val = 0
-      | some v => (m (scrambledSlot θ u)).val = v + 1
+      | none => (m (scrambledSlot θ u)).toNat = 0
+      | some v => (m (scrambledSlot θ u)).toNat = v + 1
 
 def scrambledOpCharge : Dictionary.Op 2 → ℕ
   | .insert _ _ => 2
@@ -371,7 +374,8 @@ def scrambledOpCharge : Dictionary.Op 2 → ℕ
 
 private theorem decode_scrambledSlot {θ : Fin 2} {s : Dictionary.State 2} {m : Mem 3 2}
     (hrep : scrambledDictRep θ s m) (u : Fin 2) :
-    (if (m (scrambledSlot θ u)).val == 0 then none else some ((m (scrambledSlot θ u)).val - 1)) =
+    (if (m (scrambledSlot θ u)).toNat == 0 then none
+      else some ((m (scrambledSlot θ u)).toNat - 1)) =
       s u := by
   have hu := hrep.2.2 u
   cases hsu : s u with
@@ -383,14 +387,14 @@ private theorem decode_scrambledSlot {θ : Fin 2} {s : Dictionary.State 2} {m : 
     simp [hu]
 
 private theorem expectedProbes_read_bind {S w : ℕ} {α : Type} (i : Fin S)
-    (k : Fin (2 ^ w) → RandProbeTree S w α) (m : Mem S w) :
+    (k : BitVec w → RandProbeTree S w α) (m : Mem S w) :
     (RandProbeTree.read i >>= k).expectedProbes m = 1 + (k (m i)).expectedProbes m := by
   rw [RandProbeTree.expectedProbes_bind]
   simp only [RandProbeTree.expectedProbes_read, RandProbeTree.run_read, PMF.pure_map]
   rw [tsum_eq_single (m i, m) (fun x hx => by simp [PMF.pure_apply, hx])]
   simp
 
-private theorem expectedProbes_write_bind {S w : ℕ} {α : Type} (i : Fin S) (v : Fin (2 ^ w))
+private theorem expectedProbes_write_bind {S w : ℕ} {α : Type} (i : Fin S) (v : BitVec w)
     (k : PUnit → RandProbeTree S w α) (m : Mem S w) :
     (RandProbeTree.write i v >>= k).expectedProbes m =
       1 + (k PUnit.unit).expectedProbes (Function.update m i v) := by
@@ -420,26 +424,27 @@ noncomputable def scrambledDictImpl :
       · intro p hp
         rw [PMF.mem_support_map_iff] at hp
         obtain ⟨θ, _, rfl⟩ := hp
-        refine ⟨⟨Dictionary.valuesBounded_empty 2 3, rfl, fun u => ?_⟩, Nat.le_refl 0⟩
-        rcases θ with ⟨_ | _ | _, _⟩ <;> rcases u with ⟨_ | _ | _, _⟩ <;> try omega
-        all_goals rfl)
+        refine ⟨⟨Dictionary.valuesBounded_empty 2 3, ?_, fun u => ?_⟩, Nat.le_refl 0⟩
+        · simp [scrambledInitMem, Nat.mod_eq_of_lt (show θ.val < 4 by omega)]
+        · rcases θ with ⟨_ | _ | _, _⟩ <;> rcases u with ⟨_ | _ | _, _⟩ <;> try omega
+          all_goals rfl)
     (step_exec := by
       intro s o ν hval hseed hsupp
       cases o with
       | insert u v =>
         have hv3 : v < 3 := hval.2
-        let enc : Fin 4 := ⟨v + 1, by omega⟩
+        let enc : BitVec 2 := BitVec.ofNat 2 (v + 1)
         let μ_step : Fin 2 × Mem 3 2 → PMF (Fin 2 × Mem 3 2) :=
           fun (θ, m) => PMF.pure (θ, Function.update m (scrambledSlot θ u) enc)
         refine ⟨μ_step, ?_, ?_, ?_⟩
         · rintro ⟨θ, m⟩ hp
           have hrep : scrambledDictRep θ s m := hsupp (θ, m) hp
           have hslot :
-              (if (m 2).val == 0 then (⟨u.val, by omega⟩ : Fin 3) else ⟨1 - u.val, by omega⟩) =
+              (if (m 2).toNat == 0 then (⟨u.val, by omega⟩ : Fin 3) else ⟨1 - u.val, by omega⟩) =
                 scrambledSlot θ u := by
             rw [scrambledSlot, hrep.2.1]
           refine ⟨?_, ?_⟩
-          · simp only [scrambledDictScheme, hv3, ↓reduceDIte, RandProbeTree.run_bind,
+          · simp only [scrambledDictScheme, hv3, ↓reduceIte, RandProbeTree.run_bind,
               RandProbeTree.run_read, RandProbeTree.run_write, RandProbeTree.run_pure,
               PMF.pure_bind, PMF.pure_map, hslot, μ_step, enc]
           · intro q hq
@@ -458,7 +463,7 @@ noncomputable def scrambledDictImpl :
             · dsimp only [StateTransitionSpec.stepFn, Dictionary.step]
               by_cases hxu : x = u
               · subst hxu
-                simp [enc]
+                simp [enc, Nat.mod_eq_of_lt (show v + 1 < 4 by omega)]
               · have hslot_ne : scrambledSlot θ x ≠ scrambledSlot θ u := by
                   have hu : u.val < 2 := u.isLt
                   have hx : x.val < 2 := x.isLt
@@ -482,7 +487,7 @@ noncomputable def scrambledDictImpl :
               ≤ ∑' p : Fin 2 × Mem 3 2, ν p * (2 : ℝ≥0∞) := by
                   refine tsum_le_tsum fun ⟨θ, m⟩ => ?_
                   refine mul_le_mul_right ?_ _
-                  simp only [scrambledDictScheme, hv3, ↓reduceDIte, expectedProbes_read_bind,
+                  simp only [scrambledDictScheme, hv3, ↓reduceIte, expectedProbes_read_bind,
                     expectedProbes_write_bind, RandProbeTree.expectedProbes_pure]
                   norm_num
             _ = (scrambledOpCharge (.insert u v) : ℝ≥0∞) := by
@@ -493,7 +498,7 @@ noncomputable def scrambledDictImpl :
         · rintro ⟨θ, m⟩ hp
           have hrep : scrambledDictRep θ s m := hsupp (θ, m) hp
           have hslot :
-              (if (m 2).val == 0 then (⟨u.val, by omega⟩ : Fin 3) else ⟨1 - u.val, by omega⟩) =
+              (if (m 2).toNat == 0 then (⟨u.val, by omega⟩ : Fin 3) else ⟨1 - u.val, by omega⟩) =
                 scrambledSlot θ u := by
             rw [scrambledSlot, hrep.2.1]
           have hdec := decode_scrambledSlot hrep u

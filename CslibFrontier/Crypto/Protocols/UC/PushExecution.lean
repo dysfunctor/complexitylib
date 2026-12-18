@@ -33,7 +33,7 @@ A three-node, query-bounded, sufficient-fuel pull-to-push bridge proving output-
 equality with `CslibFrontier.Crypto.Protocols.UC.Execution` lives in
 `CslibFrontier.Crypto.Protocols.UC.PushProperties` (`Push.eval_pushExec_ucPushSystem`); arbitrary
 push systems, converse simulation, timing, and computational running-time bounds (rather than
-scheduler steps and oracle call counts) remain open under `#6043`.
+scheduler steps and oracle call counts) remain open (`#8377`, `#11047`).
 
 ## Main definitions
 
@@ -51,7 +51,7 @@ scheduler steps and oracle call counts) remain open under `#6043`.
   `runFrom_iterate_step_succ_of_handle_eq_pure` for deterministic handler steps.
 * `isQueryBounded_step`, `isQueryBounded_iterate_step`, `isQueryBounded_pushRun`: query-count
   budgets for single steps, `fuel`-step runs, and closed push executions of bounded reactive
-  nodes (call-count budgets only; computational polynomial time is open in `#6043`).
+  nodes (call-count budgets only; computational polynomial time is open in `#11047`).
 * `eval_pushRun`, `eval_pushRun_of_init_pure`, `eval_pushRun_zero`: output distribution of
   `pushRun`, specialization to deterministic node initializers, and zero-fuel base case.
 
@@ -120,8 +120,8 @@ convention). The result is the initial node's output bit, or `none` if it has no
 A three-node, query-bounded, sufficient-fuel pull-to-push bridge proving Boolean
 output-distribution equality with `CslibFrontier.Crypto.Protocols.UC.Execution` is proved in
 `CslibFrontier.Crypto.Protocols.UC.PushProperties` (`Push.eval_pushExec_ucPushSystem`); arbitrary
-push systems, converse simulation, timing, and computational running-time bounds remain open under
-`#6043`. -/
+push systems, converse simulation, timing, and computational running-time bounds remain open
+(`#8377`, `#11047`). -/
 @[expose] def pushRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel : ℕ) :
     ProbComp (Option Bool) :=
   TokenState.output <$>
@@ -157,8 +157,8 @@ theorem isQueryBounded_iterate_step (S : PushSystem m Msg) (fuel : ℕ) (ts : To
 
 /-- Library infrastructure (no cited result): when every node of `S` at security parameter `κ` has
 per-activation call budget `t`, a `fuel`-step push run makes at most `m * t + fuel * (m * t + 1)`
-coin draws (toward `#6043`; call-count budgets only, while computational polynomial-time UC
-execution is open in `#6043`). -/
+coin draws (call-count budgets only, while computational polynomial-time UC execution is open in
+`#11047`). -/
 theorem isQueryBounded_pushRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel t : ℕ)
     (h : ∀ j : Fin m, (S.node κ j).IsBounded t) :
     (pushRun S κ z fuel).IsQueryBounded (m * t + fuel * (m * t + 1)) :=

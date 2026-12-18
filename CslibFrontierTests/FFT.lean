@@ -276,18 +276,33 @@ private theorem nttNInv17_mul (k : ℕ) :
     nttNInv17 k * 2 ^ (k + 1) = 1 := by
   rw [nttNInv17, ← mul_pow, show (9 : ZMod 17) * 2 = 1 by decide, one_pow]
 
-/-- Over `ZMod 17`, no element satisfies `ω ^ 2 ^ 4 = -1`, so `IsTruncMulProg` must be bounded to
+-- Extensional correctness does not certify that arithmetic goes through the oracle.
+private def pureTruncMul (k : ℕ) (a b : Fin (2 ^ k) → ℤ) :
+    Cslib.FreeM (Cslib.Query.ArithQuery ℤ) (Fin (2 ^ k) → ℤ) :=
+  pure fun i => ∑ j : Fin (i.val + 1),
+    a ⟨j.val, by have := j.isLt; have := i.isLt; omega⟩ *
+      b ⟨i.val - j.val, by have := i.isLt; omega⟩
+
+example (K : ℕ) : TruncMulCorrect K pureTruncMul ∧
+    ∀ k a b, (pureTruncMul k a b).countQueries ArithQuery.honest = 0 := by
+  constructor
+  · intro k hk a b i
+    simp only [pureTruncMul, Cslib.FreeM.eval_pure]
+  · intro k a b
+    simp only [pureTruncMul, Cslib.FreeM.countQueries_pure]
+
+/-- Over `ZMod 17`, no element satisfies `ω ^ 2 ^ 4 = -1`, so `TruncMulCorrect` must be bounded to
 a finite precision `K` (at most `K = 3` over `ZMod 17`). -/
 example : ¬ ∃ ω : ZMod 17, ω ^ 2 ^ 4 = -1 := by
   decide
 
 /-- External `module` clients can unfold `fftTruncMul` and `karatsubaTruncMul`, discharge
-`IsTruncMulProg K` via `isTruncMulProg_karatsubaTruncMul`, and instantiate
-`eval_divSeriesProg_eq` and `eval_newtonInvProg_eq` without cheating the query model. -/
+`TruncMulCorrect K` via `truncMulCorrect_karatsubaTruncMul`, and instantiate
+`eval_divSeriesProg_eq` and `eval_newtonInvProg_eq` under the honest oracle. -/
 example {α : Type} [CommRing α] (ω nInv : ℕ → α) (K : ℕ) (a b : Fin (2 ^ K) → α)
     {ψSeries φSeries : _root_.PowerSeries α} (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1)
     (i : Fin (2 ^ K)) :
-    IsTruncMulProg K (karatsubaTruncMul (α := α)) ∧
+    TruncMulCorrect K (karatsubaTruncMul (α := α)) ∧
       ((divSeriesProg karatsubaTruncMul K
           (fun j => _root_.PowerSeries.coeff j.val ψSeries)
           (fun j => _root_.PowerSeries.coeff j.val φSeries)).eval
@@ -307,8 +322,8 @@ example {α : Type} [CommRing α] (ω nInv : ℕ → α) (K : ℕ) (a b : Fin (2
         (do
           let prod ← Cslib.Query.Karatsuba.mulFit (2 ^ K) (List.ofFn a) (List.ofFn b)
           return fun j : Fin (2 ^ K) => prod.getD j.val 0) :=
-  ⟨isTruncMulProg_karatsubaTruncMul K,
-    eval_divSeriesProg_eq (isTruncMulProg_karatsubaTruncMul K) hφ₀ _ _
+  ⟨truncMulCorrect_karatsubaTruncMul K,
+    eval_divSeriesProg_eq (truncMulCorrect_karatsubaTruncMul K) hφ₀ _ _
       (fun _ => rfl) (fun _ => rfl) i,
     rfl, rfl⟩
 
@@ -326,11 +341,11 @@ example :
     countQueries_divSeriesKaratsuba_le ArithQuery.honest 2 _ _⟩
 
 /-- Over the finite NTT field `ZMod 17`, `fftTruncMul nttOmega17 nttNInv17` satisfies
-`IsTruncMulProg 3` and instantiates both `eval_divSeriesFFT_eq` and `countQueries_divSeriesFFT_le`
+`TruncMulCorrect 3` and instantiates both `eval_divSeriesFFT_eq` and `countQueries_divSeriesFFT_le`
 at precision `2 ^ 3 = 8`. -/
 example {ψSeries φSeries : _root_.PowerSeries (ZMod 17)}
     (hφ₀ : _root_.PowerSeries.constantCoeff φSeries = 1) (i : Fin (2 ^ 3)) :
-    IsTruncMulProg 3 (fftTruncMul nttOmega17 nttNInv17) ∧
+    TruncMulCorrect 3 (fftTruncMul nttOmega17 nttNInv17) ∧
       ((divSeriesProg (fftTruncMul nttOmega17 nttNInv17) 3
           (fun j => _root_.PowerSeries.coeff j.val ψSeries)
           (fun j => _root_.PowerSeries.coeff j.val φSeries)).eval ArithQuery.honest) i =
@@ -339,7 +354,7 @@ example {ψSeries φSeries : _root_.PowerSeries (ZMod 17)}
           (fun j => _root_.PowerSeries.coeff j.val ψSeries)
           (fun j => _root_.PowerSeries.coeff j.val φSeries)).countQueries ArithQuery.honest ≤
         56 * 2 ^ 3 * (3 + 1) + 2 ^ 3 :=
-  ⟨isTruncMulProg_fftTruncMul (fun _ hk => nttOmega17_pow hk) (fun k _ => nttNInv17_mul k),
+  ⟨truncMulCorrect_fftTruncMul (fun _ hk => nttOmega17_pow hk) (fun k _ => nttNInv17_mul k),
     eval_divSeriesFFT_eq hφ₀ 3 (fun _ hk => nttOmega17_pow hk) (fun k _ => nttNInv17_mul k)
       _ _ (fun _ => rfl) (fun _ => rfl) i,
     countQueries_divSeriesFFT_le ArithQuery.honest nttOmega17 nttNInv17 3 _ _⟩

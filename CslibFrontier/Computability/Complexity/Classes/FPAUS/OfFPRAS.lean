@@ -94,7 +94,7 @@ private structure WalkState (α : Type) where
   running : Bool
 
 /-- The walk state encoding: node, estimate in binary, recorded bits, running flag. -/
-private enc_structure encState (enc : α ↪ List Bool) : WalkState α where
+private enc_structure encWalkState (enc : α ↪ List Bool) : WalkState α where
   node : enc, est : (encProd encNat encNat), bits : encBits, running : encBool
 
 variable {enc : α ↪ List Bool} {W : α → Finset (List Bool)}
@@ -207,7 +207,7 @@ private theorem isPPTOn_walkStep
     {p t m extra : β → ℕ} (hp : ComputableInPolyTime p input encUnary)
     (ht : ComputableInPolyTime t input encUnary) (hm : ComputableInPolyTime m input encUnary)
     (hextra : ComputableInPolyTime extra input encUnary) :
-    IsPPTOn (encProd input (encState enc)) (encState enc)
+    IsPPTOn (encProd input (encWalkState enc)) (encWalkState enc)
       (fun r : β × WalkState α => R.walkStep A (p r.1) (t r.1) (m r.1) (extra r.1) r.2) := by
   unfold walkStep advance
   fun_prop
@@ -271,22 +271,17 @@ private theorem isPPTOn_trial
     IsPPTOn (encLoop enc) (encSilentOption encBits)
       (fun a : (α × ℕ) × (ℕ × ℕ) => R.trial A a.1.1 a.1.2 a.2) := by
   obtain ⟨c, d, hcd⟩ := hA.length_le
+  have _ := R.len_polytime
   have hlen : ComputableInPolyTime (fun a : (α × ℕ) × (ℕ × ℕ) => R.len a.1.1) (encLoop enc)
-      encUnary := R.len_polytime.comp (by fun_prop)
+      encUnary := by polytime
   have hP : ComputableInPolyTime (fun a : (α × ℕ) × (ℕ × ℕ) => counterAccuracy (R.len a.1.1))
-      (encLoop enc) encUnary := by
-    unfold counterAccuracy
-    fun_prop
+      (encLoop enc) encUnary := by polytime [counterAccuracy]
   have hT : ComputableInPolyTime (fun a : (α × ℕ) × (ℕ × ℕ) => precision (R.len a.1.1) a.1.2)
-      (encLoop enc) encUnary := by
-    unfold precision
-    fun_prop
+      (encLoop enc) encUnary := by polytime [precision]
   have hM : ComputableInPolyTime (fun a : (α × ℕ) × (ℕ × ℕ) => damping (R.len a.1.1))
-      (encLoop enc) encUnary := by
-    unfold damping
-    fun_prop
+      (encLoop enc) encUnary := by polytime [damping]
   have hstep := R.isPPTOn_walkStep A hA hP hT hM hT
-  have hloop := IsPPTOn.iterateWith_spec (input := encLoop enc) (stateEncoding := encState enc)
+  have hloop := IsPPTOn.iterateWith_spec (input := encLoop enc) (stateEncoding := encWalkState enc)
     (initial := fun a => ⟨a.1.1, a.2, [], true⟩)
     (step := fun a => R.walkStep A (counterAccuracy (R.len a.1.1)) (precision (R.len a.1.1) a.1.2)
       (damping (R.len a.1.1)) (precision (R.len a.1.1) a.1.2))
@@ -330,14 +325,11 @@ private theorem isPPTOn_trial
         · rw [h]
           omega
         · omega
-      enc_len [encState_apply, encStateFields, List.length_singleton] at hE ⊢)
-  have hfinish : ComputableInPolyTime (walkFinish W) (encState enc) (encSilentOption encBits) := by
-    have hnil : ComputableInPolyTime (fun s : WalkState α => decide ([] ∈ W s.node))
-        (encState enc) encBool := R.nil_mem_polytime.comp (by fun_prop)
-    have hrev : ComputableInPolyTime (fun s : WalkState α => s.bits.reverse)
-        (encState enc) encBits := ComputableInPolyTime.bitsReverse.comp (by fun_prop)
-    unfold walkFinish
-    fun_prop
+      enc_len [encWalkState_apply, encWalkStateFields, List.length_singleton] at hE ⊢)
+  have hfinish :
+      ComputableInPolyTime (walkFinish W) (encWalkState enc) (encSilentOption encBits) := by
+    have _ := R.nil_mem_polytime
+    polytime [walkFinish]
   refine (hloop.1.map hfinish).congr fun a => ?_
   rw [R.trial_eq]
 

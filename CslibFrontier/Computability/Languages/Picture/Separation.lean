@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Languages.Picture.Closure
 public import Mathlib.Algebra.Group.Even
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pigeonhole
-import Mathlib.Tactic.FinCases
 
 /-!
 # Strict Hierarchy and Non-Closure Theorems for Picture Languages
@@ -74,26 +73,6 @@ namespace Cslib.Picture
 
 variable {α : Type u}
 
-private theorem isRecognizable_of_tilingOnNonempty {Γ : Type v} [Finite Γ]
-    (Θ : Set (Tile Γ)) (proj : Γ → α) {L : Set (Picture α)}
-    (hpos : ∀ p : Picture α, p.IsNonempty →
-      ((∃ q : Picture Γ, q.IsLocal Θ ∧ q.map proj = p) ↔ p ∈ L)) :
-    IsRecognizable L :=
-  ({ tiles := Θ, proj := proj } : TilingSystem α Γ).isRecognizable.of_eq_on_isNonempty
-    fun p hp => by simpa [TilingSystem.language, localLanguage] using hpos p hp
-
-private theorem rows_eq_one_of_no_vert_adj {p : Picture α} (hp : p.IsNonempty)
-    (hno : ∀ (r : Fin (p.rows + 1)) (c : Fin (p.cols + 1)),
-      ¬ ((p.window r c).topRight.isSome ∧ (p.window r c).bottomRight.isSome)) :
-    p.rows = 1 := by
-  by_contra h
-  have h2 : 1 < p.rows := by have := hp.1; omega
-  have htr : (p.window ⟨1, by omega⟩ ⟨0, by omega⟩).topRight =
-      some (p.entry ⟨0, hp.1⟩ ⟨0, hp.2⟩) := p.bordered_interior ⟨0, hp.1⟩ ⟨0, hp.2⟩
-  have hbr : (p.window ⟨1, by omega⟩ ⟨0, by omega⟩).bottomRight =
-      some (p.entry ⟨1, h2⟩ ⟨0, hp.2⟩) := p.bordered_interior ⟨1, h2⟩ ⟨0, hp.2⟩
-  exact hno ⟨1, by omega⟩ ⟨0, by omega⟩ ⟨by rw [htr]; rfl, by rw [hbr]; rfl⟩
-
 /-! ### Strict inclusion `LOC ⊊ REC` via even-width pictures -/
 
 /-- The language of nonempty pictures with an even number of columns. -/
@@ -110,18 +89,16 @@ theorem isRecognizable_evenCols (α : Type u) [Finite α] : IsRecognizable (even
     (t.bottomRight = none → ∀ x, t.bottomLeft = some x → x.2 = true) ∧
     (∀ x y, t.topLeft = some x → t.topRight = some y → y.2 = !x.2) ∧
     (∀ x y, t.bottomLeft = some x → t.bottomRight = some y → y.2 = !x.2)
-  refine isRecognizable_of_tilingOnNonempty {t | valid t} Prod.fst fun p hp => ?_
+  refine IsRecognizable.of_tilingOnNonempty {t | valid t} Prod.fst fun p hp => ?_
   constructor
   · rintro ⟨q, hqw, rfl⟩
     obtain ⟨hqr, hqc⟩ : q.IsNonempty := hp
     refine ⟨⟨hqr, hqc⟩, ?_⟩
     have h0 : (q.entry ⟨0, hqr⟩ ⟨0, hqc⟩).2 = false :=
-      (hqw ⟨0, by omega⟩ ⟨0, by omega⟩).2.1 (q.bordered_left ⟨1, by omega⟩) _
-        (q.bordered_interior ⟨0, hqr⟩ ⟨0, hqc⟩)
+      (hqw ⟨0, by omega⟩ ⟨0, by omega⟩).2.1 (by grind) _ (by grind)
     have hstep (c : ℕ) (hc : c + 1 < q.cols) :
         (q.entry ⟨0, hqr⟩ ⟨c + 1, hc⟩).2 = !(q.entry ⟨0, hqr⟩ ⟨c, by omega⟩).2 :=
-      (hqw ⟨0, by omega⟩ ⟨c + 1, by omega⟩).2.2.2.2.2 _ _
-        (q.bordered_interior ⟨0, hqr⟩ ⟨c, by omega⟩) (q.bordered_interior ⟨0, hqr⟩ ⟨c + 1, hc⟩)
+      (hqw ⟨0, by omega⟩ ⟨c + 1, by omega⟩).2.2.2.2.2 _ _ (by grind) (by grind)
     have hparity : ∀ c (hc : c < q.cols),
         (q.entry ⟨0, hqr⟩ ⟨c, hc⟩).2 = decide (c % 2 = 1) := by
       intro c
@@ -130,45 +107,27 @@ theorem isRecognizable_evenCols (α : Type u) [Finite α] : IsRecognizable (even
       | succ c ih =>
         intro hc
         rw [hstep c hc, ih (by omega)]
-        rcases Nat.mod_two_eq_zero_or_one c with hmod | hmod <;> simp [hmod, Nat.add_mod]
+        grind
     have hlast : (q.entry ⟨0, hqr⟩ ⟨q.cols - 1, by omega⟩).2 = true :=
-      (hqw ⟨0, by omega⟩ ⟨q.cols, by omega⟩).2.2.2.1 (q.bordered_right ⟨1, by omega⟩) _
-        (bordered_of_mem q (r := ⟨1, by omega⟩) (c := ⟨q.cols, by omega⟩)
-          Nat.zero_lt_one hqr hqc le_rfl)
+      (hqw ⟨0, by omega⟩ ⟨q.cols, by omega⟩).2.2.2.1 (by grind) _ (by grind)
     have hmod : (q.cols - 1) % 2 = 1 := by
       simpa using (hparity (q.cols - 1) (by omega)).symm.trans hlast
-    exact ⟨q.cols / 2, by simp only [map_cols]; omega⟩
+    exact ⟨q.cols / 2, by grind⟩
   · rintro ⟨⟨hpr, hpc⟩, ⟨k, hk⟩⟩
     let q : Picture Γ :=
       ⟨p.rows, p.cols, p.empty_iff, fun r c => (p.entry r c, decide (c.val % 2 = 1))⟩
     have hqr : q.rows = p.rows := rfl
     have hqc : q.cols = p.cols := rfl
+    have hqe (r : Fin q.rows) (c : Fin q.cols) : (q.entry r c).2 = decide (c.val % 2 = 1) := rfl
     have hpair (i : Fin (p.rows + 2)) (j : Fin (p.cols + 1)) :
         (q.bordered i ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ = none →
           ∀ x, q.bordered i ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩ = some x → x.2 = false) ∧
         (q.bordered i ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩ = none →
           ∀ x, q.bordered i ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ = some x → x.2 = true) ∧
         (∀ x y, q.bordered i ⟨j.val, Nat.lt_succ_of_lt j.isLt⟩ = some x →
-          q.bordered i ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩ = some y → y.2 = !x.2) := by
-      refine ⟨?_, ?_, ?_⟩
-      · intro h1 x h2
-        rw [bordered_eq_none_iff] at h1
-        obtain ⟨hr, hc, rfl⟩ := bordered_eq_some_iff.1 h2
-        dsimp only [q] at h1 hr hc ⊢
-        simp only [decide_eq_false_iff_not]; omega
-      · intro h1 x h2
-        rw [bordered_eq_none_iff] at h1
-        obtain ⟨hr, hc, rfl⟩ := bordered_eq_some_iff.1 h2
-        dsimp only [q] at h1 hr hc ⊢
-        simp only [decide_eq_true_eq]; omega
-      · intro x y h1 h2
-        obtain ⟨hr, hc1, hc2, rfl, rfl⟩ := bordered_pair_horiz h1 h2
-        dsimp only [q] at hr hc1 hc2 ⊢
-        rcases Nat.mod_two_eq_zero_or_one (j.val - 1) with hmod | hmod
-        · have hmod' : j.val % 2 = 1 := by omega
-          simp [hmod, hmod']
-        · have hmod' : j.val % 2 = 0 := by omega
-          simp [hmod, hmod']
+          q.bordered i ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩ = some y → y.2 = !x.2) :=
+      ⟨by grind, by grind, fun x y h1 h2 => by
+        rcases Nat.mod_two_eq_zero_or_one (j.val - 1) with hmod | hmod <;> grind⟩
     refine ⟨q, fun r c => ?_, rfl⟩
     have ht := hpair ⟨r.val, by omega⟩ c
     have hb := hpair ⟨r.val + 1, by omega⟩ c
@@ -178,26 +137,12 @@ private theorem not_isLocalLanguage_of_const_even {a : α} {L : Set (Picture α)
     (h4 : Picture.const 1 4 (by decide) a ∈ L) (h3 : Picture.const 1 3 (by decide) a ∉ L) :
     ¬ IsLocalLanguage L := by
   rintro ⟨Θ, rfl⟩
-  apply h3
-  intro r c
-  have hclt : c.val < 4 := c.isLt
-  by_cases hle : c.val ≤ 2
-  · have hwin : (Picture.const 1 3 (by decide) a).window r c =
-        (Picture.const 1 4 (by decide) a).window r ⟨c.val, by simp only [const_cols]; omega⟩ := by
-      change Fin 2 at r
-      change Fin 4 at c
-      fin_cases r <;> fin_cases c <;>
-        first | (dsimp only at hle; omega) | simp [window, bordered, Picture.const]
-    rw [hwin]
-    exact h4 r ⟨c.val, by simp only [const_cols]; omega⟩
-  · have hwin : (Picture.const 1 3 (by decide) a).window r c =
-        (Picture.const 1 4 (by decide) a).window r ⟨4, by simp⟩ := by
-      change Fin 2 at r
-      change Fin 4 at c
-      fin_cases r <;> fin_cases c <;>
-        first | (dsimp only at hle; omega) | simp [window, bordered, Picture.const]
-    rw [hwin]
-    exact h4 r ⟨4, by simp⟩
+  refine h3 fun r c => ?_
+  let c' : Fin ((Picture.const 1 4 (by decide) a).cols + 1) :=
+    if c.val ≤ 2 then ⟨c.val, by grind⟩ else ⟨4, by grind⟩
+  suffices (Picture.const 1 3 (by decide) a).window r c =
+      (Picture.const 1 4 (by decide) a).window r c' from this ▸ h4 r c'
+  ext1 <;> simp only [window] <;> grind
 
 /-- Over any nonempty alphabet, `evenCols α` is not a local picture language (`∉ LOC`). -/
 theorem not_isLocalLanguage_evenCols (α : Type u) [Nonempty α] :
@@ -242,88 +187,52 @@ theorem exists_isLocalLanguage_not_isLocalLanguage_union (α : Type u) [Nontrivi
     refine IsLocalLanguage.of_eq_on_isNonempty ⟨Θ₁, rfl⟩ fun p hp => ?_
     constructor
     · intro hpw
-      have hrows1 : p.rows = 1 := rows_eq_one_of_no_vert_adj hp fun r c => (hpw r c).1
+      have hrows1 : p.rows = 1 := (rows_eq_one_iff_not_vert_isSome hp).2 fun r c => (hpw r c).1
       have h0 : p.entry ⟨0, by omega⟩ ⟨0, hp.2⟩ = a :=
-        (hpw ⟨0, by omega⟩ ⟨0, by omega⟩).2.1
-          (p.bordered_left ⟨1, by omega⟩) _ (p.bordered_interior ⟨0, hp.1⟩ ⟨0, hp.2⟩)
+        (hpw ⟨0, by omega⟩ ⟨0, by omega⟩).2.1 (by grind) _ (by grind)
       have htail (c : Fin p.cols) (hc : 0 < c.val) : p.entry ⟨0, by omega⟩ c = b :=
         (hpw ⟨0, by omega⟩ ⟨c.val, by omega⟩).2.2
-          (by
-            have h : p.bordered ⟨1, by omega⟩ ⟨c.val, by omega⟩ =
-                some (p.entry ⟨0, hp.1⟩ ⟨c.val - 1, by omega⟩) :=
-              bordered_at rfl (by dsimp only; omega)
-            simpa [window] using congrArg Option.isSome h) _
-          (p.bordered_interior ⟨0, hp.1⟩ c)
+          (Option.isSome_iff_exists.2 ⟨p.entry ⟨0, hp.1⟩ ⟨c.val - 1, by omega⟩, by grind⟩) _
+          (by grind)
       exact ⟨hrows1, hp.2, h0, htail⟩
     · rintro ⟨hr, hc, h0, htail⟩ r c
-      refine ⟨?_, ?_, ?_⟩
-      · rintro ⟨h1, h2⟩
-        obtain ⟨_, hx⟩ := Option.isSome_iff_exists.1 h1
-        obtain ⟨_, hy⟩ := Option.isSome_iff_exists.1 h2
-        dsimp only [window] at hx hy
-        obtain ⟨hr1, hr2, _, _, _⟩ := bordered_pair_vert hx hy
-        omega
-      · intro hbl x hbr
-        rw [window, bordered_eq_none_iff] at hbl
-        dsimp only [window] at hbr
-        obtain ⟨hrb, hcb, rfl⟩ := bordered_eq_some_iff.1 hbr
-        dsimp only at hbl hrb hcb
-        have hc0_val : c.val = 0 := by
-          by_contra hne
-          exact hbl ⟨hrb.1, hrb.2, by omega, by omega⟩
-        have hr0 : (⟨r.val + 1 - 1, by omega⟩ : Fin p.rows) = ⟨0, by omega⟩ :=
-          Fin.ext (by dsimp only; omega)
-        have hc0 : (⟨c.val + 1 - 1, by omega⟩ : Fin p.cols) = ⟨0, hc⟩ :=
-          Fin.ext (by dsimp only; omega)
-        rw [hr0, hc0, h0]
-      · intro h1 x h2
-        obtain ⟨_, hy⟩ := Option.isSome_iff_exists.1 h1
-        dsimp only [window] at hy h2
-        obtain ⟨hrb, hc1, hc2, _, rfl⟩ := bordered_pair_horiz hy h2
-        dsimp only at hrb hc1 hc2
-        have hr0 : (⟨r.val + 1 - 1, by omega⟩ : Fin p.rows) = ⟨0, by omega⟩ :=
-          Fin.ext (by dsimp only; omega)
-        rw [hr0]
-        exact htail ⟨c.val, hc2⟩ hc1
+      refine ⟨(rows_eq_one_iff_not_vert_isSome ⟨by omega, hc⟩).1 hr r c, by grind, ?_⟩
+      intro h1 x h2
+      obtain ⟨_, hy⟩ := Option.isSome_iff_exists.1 h1
+      have := htail ⟨c.val, by grind⟩ (by grind)
+      grind
   have hL₂_local : IsLocalLanguage L₂ := hL₁_local.reverseCols
   refine ⟨L₁, L₂, hL₁_local, hL₂_local, ?_⟩
   rintro ⟨Θ, hEq⟩
   let p₁ : Picture α := ⟨1, 3, by decide, fun _ c => if c.val = 0 then a else b⟩
   let p₂ : Picture α := p₁.reverseCols
   let p₃ : Picture α := ⟨1, 4, by decide, fun _ c => if c.val = 0 ∨ c.val = 3 then a else b⟩
+  have hp₁r : p₁.rows = 1 := rfl
+  have hp₁c : p₁.cols = 3 := rfl
+  have hp₁e (r : Fin p₁.rows) (c : Fin p₁.cols) : p₁.entry r c = if c.val = 0 then a else b := rfl
+  have hp₃r : p₃.rows = 1 := rfl
+  have hp₃c : p₃.cols = 4 := rfl
+  have hp₃e (r : Fin p₃.rows) (c : Fin p₃.cols) :
+      p₃.entry r c = if c.val = 0 ∨ c.val = 3 then a else b := rfl
   have hp₁_mem : p₁ ∈ L₁ :=
     ⟨rfl, Nat.zero_lt_succ 2, rfl, fun c hc => by simp [p₁, Nat.ne_of_gt hc]⟩
   have hp₁ : p₁ ∈ localLanguage Θ := hEq ▸ Or.inl hp₁_mem
   have hp₂ : p₂ ∈ localLanguage Θ := hEq ▸ Or.inr ⟨p₁, hp₁_mem, rfl⟩
   have hp₃ : p₃ ∈ localLanguage Θ := by
     intro r c
-    have hclt : c.val < 5 := c.isLt
     by_cases hle : c.val ≤ 2
-    · have hwin : p₃.window r c = p₁.window r ⟨c.val, by dsimp [p₁]; omega⟩ := by
-        change Fin 2 at r
-        change Fin 5 at c
-        fin_cases r <;> fin_cases c <;> simp [window, bordered, p₃, p₁] at hle ⊢
-      rw [hwin]
-      exact hp₁ r ⟨c.val, by dsimp [p₁]; omega⟩
-    · have hwin : p₃.window r c =
-          p₂.window r ⟨c.val - 1, by dsimp [p₂, p₁, reverseCols]; omega⟩ := by
-        change Fin 2 at r
-        change Fin 5 at c
-        fin_cases r <;> fin_cases c <;>
-          simp [window, bordered, p₃, p₂, p₁, reverseCols] at hle ⊢
-      rw [hwin]
-      exact hp₂ r ⟨c.val - 1, by dsimp [p₂, p₁, reverseCols]; omega⟩
+    · suffices p₃.window r c = p₁.window r ⟨c.val, by grind⟩ from this ▸ hp₁ r ⟨c.val, by grind⟩
+      ext1 <;> simp only [window] <;> grind
+    · suffices p₃.window r c = p₂.window r ⟨c.val - 1, by grind⟩ from
+        this ▸ hp₂ r ⟨c.val - 1, by grind⟩
+      ext1 <;> simp only [window] <;> grind
   rw [hEq] at hp₃
   rcases hp₃ with ⟨_, _, _, htail⟩ | ⟨q, ⟨hr, _, _, htail⟩, hq⟩
   · exact hab (by simpa [p₃] using htail ⟨3, Nat.lt_succ_self 3⟩ (Nat.zero_lt_succ 2))
   · have hcols : q.cols = 4 := congrArg Picture.cols hq
-    have hcell := entry_eq_of_eq hq ⟨0, by simp only [reverseCols_rows, hr]; exact Nat.zero_lt_one⟩
-      ⟨0, by simp only [reverseCols_cols, hcols]; exact Nat.zero_lt_succ 3⟩
-    simp only [reverseCols, p₃] at hcell
-    have hidx : (⟨0, by omega⟩ : Fin q.cols).rev = ⟨3, by omega⟩ :=
-      Fin.ext (by simp only [Fin.val_rev, hcols])
-    rw [hidx] at hcell
-    exact hab (hcell.symm.trans (htail ⟨3, by omega⟩ (by dsimp only; omega)))
+    have hcell := entry_eq_of_eq hq ⟨0, by grind⟩ ⟨0, by grind⟩
+    have := htail ⟨3, by omega⟩ (Nat.zero_lt_succ 2)
+    grind
 
 /-! ### Squares and non-closure of `REC` under complementation -/
 
@@ -355,7 +264,7 @@ theorem isRecognizable_squares (α : Type u) [Finite α] : IsRecognizable (squar
     (∀ x y, t.topLeft = some x → t.bottomRight = some y → x.2 = y.2) ∧
     (t.topRight = none → t.bottomLeft = none → t.bottomRight = none →
       ∀ x, t.topLeft = some x → x.2 = true)
-  refine isRecognizable_of_tilingOnNonempty {t | valid t} Prod.fst fun p hp => ?_
+  refine IsRecognizable.of_tilingOnNonempty {t | valid t} Prod.fst fun p hp => ?_
   constructor
   · rintro ⟨q, hqw, rfl⟩
     obtain ⟨hqr, hqc⟩ : q.IsNonempty := hp
@@ -368,13 +277,12 @@ theorem isRecognizable_squares (α : Type u) [Finite α] : IsRecognizable (squar
         cases c with
         | zero =>
           intro hc
-          simpa using (hqw ⟨0, by omega⟩ ⟨0, by omega⟩).1 (q.bordered_top ⟨0, by omega⟩)
-            (q.bordered_top ⟨1, by omega⟩) (q.bordered_left ⟨1, by omega⟩) _
-            (q.bordered_interior ⟨0, hr⟩ ⟨0, hc⟩)
+          simpa using (hqw ⟨0, by omega⟩ ⟨0, by omega⟩).1
+            (by grind) (by grind) (by grind) _ (by grind)
         | succ c =>
           intro hc
           simpa using (hqw ⟨0, by omega⟩ ⟨c + 1, by omega⟩).2.1
-            (q.bordered_top ⟨c + 1, by omega⟩) (q.bordered_top ⟨c + 2, by omega⟩) _ _
+            (by grind) (by grind) _ _
             (q.bordered_interior ⟨0, hr⟩ ⟨c, by omega⟩) (q.bordered_interior ⟨0, hr⟩ ⟨c + 1, hc⟩)
       | succ r ih =>
         intro hr c
@@ -382,7 +290,7 @@ theorem isRecognizable_squares (α : Type u) [Finite α] : IsRecognizable (squar
         | zero =>
           intro hc
           simpa using (hqw ⟨r + 1, by omega⟩ ⟨0, by omega⟩).2.2.1
-            (q.bordered_left ⟨r + 1, by omega⟩) (q.bordered_left ⟨r + 2, by omega⟩) _ _
+            (by grind) (by grind) _ _
             (q.bordered_interior ⟨r, by omega⟩ ⟨0, hc⟩) (q.bordered_interior ⟨r + 1, hr⟩ ⟨0, hc⟩)
         | succ c =>
           intro hc
@@ -392,47 +300,17 @@ theorem isRecognizable_squares (α : Type u) [Finite α] : IsRecognizable (squar
           rw [← hstep, ih (by omega) c (by omega)]; simp
     have hbr_true : (q.entry ⟨q.rows - 1, by omega⟩ ⟨q.cols - 1, by omega⟩).2 = true :=
       (hqw ⟨q.rows, by omega⟩ ⟨q.cols, by omega⟩).2.2.2.2
-        (q.bordered_right ⟨q.rows, by omega⟩) (q.bordered_bottom ⟨q.cols, by omega⟩)
-        (q.bordered_bottom ⟨q.cols + 1, by omega⟩) _
-        (bordered_of_mem q (r := ⟨q.rows, by omega⟩) (c := ⟨q.cols, by omega⟩)
-          hqr le_rfl hqc le_rfl)
+        (by grind) (by grind) (by grind) _ (by grind)
     have hrc := (hdiag (q.rows - 1) (by omega) (q.cols - 1) (by omega)).symm.trans hbr_true
-    simp only [decide_eq_true_eq] at hrc
-    exact ⟨⟨hqr, hqc⟩, by simp only [map_rows, map_cols]; omega⟩
+    exact ⟨⟨hqr, hqc⟩, by grind⟩
   · rintro ⟨⟨hpr, hpc⟩, hsq⟩
     let q : Picture Γ :=
       ⟨p.rows, p.cols, p.empty_iff, fun r c => (p.entry r c, decide (r.val = c.val))⟩
-    refine ⟨q, fun r c => ⟨?_, ?_, ?_, ?_, ?_⟩, rfl⟩
-    · intro htl htr hbl x hbr
-      simp only [window, bordered_eq_none_iff] at htl htr hbl
-      simp only [window] at hbr
-      obtain ⟨hr, hc, rfl⟩ := bordered_eq_some_iff.1 hbr
-      dsimp only [q] at htl htr hbl hr hc ⊢
-      simp only [decide_eq_true_eq]; omega
-    · intro htl htr x y hbl hbr
-      simp only [window, bordered_eq_none_iff] at htl htr
-      simp only [window] at hbl hbr
-      obtain ⟨hr, hc1, hc2, rfl, rfl⟩ := bordered_pair_horiz hbl hbr
-      dsimp only [q] at htl htr hr hc1 hc2 ⊢
-      simp only [decide_eq_false_iff_not]; omega
-    · intro htl hbl x y htr hbr
-      simp only [window, bordered_eq_none_iff] at htl hbl
-      simp only [window] at htr hbr
-      obtain ⟨hr1, hr2, hc, rfl, rfl⟩ := bordered_pair_vert htr hbr
-      dsimp only [q] at htl hbl hr1 hr2 hc ⊢
-      simp only [decide_eq_false_iff_not]; omega
-    · intro x y htl hbr
-      simp only [window] at htl hbr
-      obtain ⟨hr1, hc1, rfl⟩ := bordered_eq_some_iff.1 htl
-      obtain ⟨hr2, hc2, rfl⟩ := bordered_eq_some_iff.1 hbr
-      dsimp only [q] at hr1 hc1 hr2 hc2 ⊢
-      simp only [decide_eq_decide]; exact ⟨fun h => by omega, fun h => by omega⟩
-    · intro htr hbl hbr x htl
-      simp only [window, bordered_eq_none_iff] at htr hbl hbr
-      simp only [window] at htl
-      obtain ⟨hr, hc, rfl⟩ := bordered_eq_some_iff.1 htl
-      dsimp only [q] at htr hbl hbr hr hc ⊢
-      simp only [decide_eq_true_eq]; omega
+    have hqr : q.rows = p.rows := rfl
+    have hqc : q.cols = p.cols := rfl
+    have hqe (r : Fin q.rows) (c : Fin q.cols) : (q.entry r c).2 = decide (r.val = c.val) := rfl
+    exact ⟨q, fun r c => ⟨by grind, by grind, by grind,
+      fun x y h1 h2 => by by_cases h : r.val = c.val <;> grind, by grind⟩, rfl⟩
 
 /-- Over any alphabet with at least two distinct symbols, `doubleSquare α` is not recognizable
 (`∉ REC`), proved by a pigeonhole seam-splicing argument [GiammarresiRestivo1997]. -/
@@ -489,36 +367,29 @@ theorem not_isRecognizable_doubleSquare (α : Type u) [Nontrivial α] :
       tS.bordered i j =
         (til u).bordered (i.cast (by rw [htil_rows u])) (j.cast (by rw [htil_cols u])) := by
     by_cases hmem : (0 < i.val ∧ i.val ≤ n) ∧ (0 < j.val ∧ j.val ≤ n + n)
-    · rcases hmem with ⟨hr, hc⟩
-      have hru : 0 < i.val ∧ i.val ≤ (til u).rows := by rw [htil_rows u]; exact hr
-      have hcu : 0 < j.val ∧ j.val ≤ (til u).cols := by rw [htil_cols u]; exact hc
-      rw [bordered_of_mem tS hr.1 hr.2 hc.1 hc.2,
-        bordered_of_mem (til u) hru.1 hru.2 hcu.1 hcu.2]
-      exact congrArg some (hcell hr hc)
-    · exact (bordered_eq_none_iff (p := tS) |>.2
-          (fun h => hmem ⟨⟨h.1, h.2.1⟩, ⟨h.2.2.1, h.2.2.2⟩⟩)).trans
-        (bordered_eq_none_iff (p := til u) |>.2 (fun h => by
-          simp only [Fin.val_cast, htil_rows u, htil_cols u] at h
-          exact hmem ⟨⟨h.1, h.2.1⟩, ⟨h.2.2.1, h.2.2.2⟩⟩)).symm
+    · rw [bordered_of_mem tS hmem.1.1 hmem.1.2 hmem.2.1 hmem.2.2,
+        bordered_of_mem (til u) (by rw [Fin.val_cast]; exact hmem.1.1)
+          (by rw [Fin.val_cast, htil_rows u]; exact hmem.1.2)
+          (by rw [Fin.val_cast]; exact hmem.2.1)
+          (by rw [Fin.val_cast, htil_cols u]; exact hmem.2.2)]
+      exact congrArg some ((hcell hmem.1 hmem.2).trans
+        (congrArg₂ (til u).entry (Fin.ext rfl) (Fin.ext rfl)))
+    · rw [bordered_eq_none_iff.2 (by simp only [htSr, htSc]; omega),
+        bordered_eq_none_iff.2 (by simp only [Fin.val_cast, htil_rows u, htil_cols u]; omega)]
   have hborder_left (i : Fin (n + 2)) (j : Fin (n + n + 2)) (hj : j.val ≤ n) :
       tS.bordered i j =
         (til f).bordered (i.cast (by rw [htil_rows f])) (j.cast (by rw [htil_cols f])) :=
-    hborder_side f i j fun _ _ => by
-      have hlt : j.val - 1 < n := by omega
-      simp [tS, hlt]
+    hborder_side f i j fun _ _ => by simp [tS, show j.val - 1 < n by omega]
   have hborder_right (i : Fin (n + 2)) (j : Fin (n + n + 2)) (hj : n + 1 ≤ j.val) :
       tS.bordered i j =
         (til g).bordered (i.cast (by rw [htil_rows g])) (j.cast (by rw [htil_cols g])) :=
-    hborder_side g i j fun _ _ => by
-      have hnlt : ¬ (j.val - 1 < n) := by omega
-      simp [tS, hnlt]
+    hborder_side g i j fun _ _ => by simp [tS, show ¬ (j.val - 1 < n) by omega]
   have hborder_seam (i : Fin (n + 2)) :
       tS.bordered i ⟨n + 1, by omega⟩ =
         (til f).bordered (i.cast (by rw [htil_rows f]))
           (Fin.cast (by rw [htil_cols f]) ⟨n + 1, by omega⟩) :=
     hborder_side f i ⟨n + 1, by omega⟩ fun hr _ => by
-      have hnlt : ¬ (n + 1 - 1 < n) := by omega
-      simp only [tS, hnlt, ↓reduceDIte]
+      simp only [tS, show ¬ (n + 1 - 1 < n) by omega, ↓reduceDIte]
       exact (congrFun hseam ⟨i.val - 1, by omega⟩).symm
   have htS_loc : tS.IsLocal T.tiles := by
     intro r c
@@ -529,30 +400,17 @@ theorem not_isRecognizable_doubleSquare (α : Type u) [Nontrivial α] :
               (til u).bordered (i.cast (by rw [htil_rows u]))
                 (j.cast (by rw [htil_cols u]))) :
         tS.window r c ∈ T.tiles := by
-      have hrl := r.isLt
-      have hcl := c.isLt
-      have hweq : tS.window r c =
-          (til u).window (r.cast (by rw [htil_rows u])) (c.cast (by rw [htil_cols u])) :=
-        Tile.ext
-          ((hb ⟨r.val, by omega⟩ ⟨c.val, by omega⟩ (Or.inl rfl)).trans
-            (congrArg₂ (til u).bordered (Fin.ext rfl) (Fin.ext rfl)))
-          ((hb ⟨r.val, by omega⟩ ⟨c.val + 1, by omega⟩ (Or.inr rfl)).trans
-            (congrArg₂ (til u).bordered (Fin.ext rfl) (Fin.ext rfl)))
-          ((hb ⟨r.val + 1, by omega⟩ ⟨c.val, by omega⟩ (Or.inl rfl)).trans
-            (congrArg₂ (til u).bordered (Fin.ext rfl) (Fin.ext rfl)))
-          ((hb ⟨r.val + 1, by omega⟩ ⟨c.val + 1, by omega⟩ (Or.inr rfl)).trans
-            (congrArg₂ (til u).bordered (Fin.ext rfl) (Fin.ext rfl)))
-      rw [hweq]
-      exact htil_loc u _ _
+      suffices tS.window r c =
+          (til u).window (r.cast (by rw [htil_rows u])) (c.cast (by rw [htil_cols u])) from
+        this ▸ htil_loc u _ _
+      refine Tile.ext ?_ ?_ ?_ ?_ <;> simp only [window] <;>
+        exact (hb _ _ (by dsimp; omega)).trans (congrArg₂ _ (Fin.ext rfl) (Fin.ext rfl))
     by_cases hclt : c.val < n
     · exact hwin_side f fun i j hj => hborder_left i j (by omega)
     · by_cases hceq : c.val = n
-      · exact hwin_side f fun i j hj => by
-          rcases hj with hj | hj
-          · exact hborder_left i j (by omega)
-          · have hj_eq : j = ⟨n + 1, by omega⟩ := Fin.ext (by dsimp only; omega)
-            rw [hj_eq]
-            exact hborder_seam i
+      · exact hwin_side f fun i j hj =>
+          hj.elim (fun h => hborder_left i j (by omega)) fun h =>
+            (Fin.ext (by dsimp only; omega) : j = ⟨n + 1, by omega⟩) ▸ hborder_seam i
       · exact hwin_side g fun i j hj => hborder_right i j (by omega)
   have hcell_til (u : Fin n → Fin n → Bool) (r : Fin n) (c : Fin (n + n)) :
       T.proj ((til u).entry (r.cast (htil_rows u).symm) (c.cast (htil_cols u).symm)) =
@@ -561,11 +419,8 @@ theorem not_isRecognizable_doubleSquare (α : Type u) [Nontrivial α] :
     exact h.trans (congrArg₂ ((sq u).colConcat (sq u) rfl).entry (Fin.ext rfl) (Fin.ext rfl))
   have htS_map : tS.map T.proj = (sq f).colConcat (sq g) rfl := by
     refine ext_nat rfl rfl fun r c hr hc => ?_
-    by_cases hlt : c < n
-    · simp only [Picture.map, tS, hlt, ↓reduceDIte]
-      simpa [colConcat, sq, hlt] using hcell_til f ⟨r, hr⟩ ⟨c, hc⟩
-    · simp only [Picture.map, tS, hlt, ↓reduceDIte]
-      simpa [colConcat, sq, hlt] using hcell_til g ⟨r, hr⟩ ⟨c, hc⟩
+    by_cases hlt : c < n <;> simp only [Picture.map, tS, hlt, ↓reduceDIte] <;>
+      simpa [colConcat, sq, hlt] using hcell_til _ ⟨r, hr⟩ ⟨c, hc⟩
   have hmem : (sq f).colConcat (sq g) rfl ∈ doubleSquare α := by
     rw [← hT, ← htS_map]
     exact ⟨tS, htS_loc, rfl⟩
@@ -692,50 +547,11 @@ private theorem isLocalLanguage_rowEnds (P Q : α → Prop) :
   refine IsLocalLanguage.of_eq_on_isNonempty ⟨Θ, rfl⟩ fun p hp => ?_
   constructor
   · intro hpw
-    have hr1 : p.rows = 1 := rows_eq_one_of_no_vert_adj hp fun r c => (hpw r c).1
-    have hP : P (p.entry ⟨0, hp.1⟩ ⟨0, hp.2⟩) :=
-      (hpw ⟨0, by omega⟩ ⟨0, by omega⟩).2.1 (p.bordered_left ⟨1, by omega⟩) _
-        (p.bordered_interior ⟨0, hp.1⟩ ⟨0, hp.2⟩)
-    have hQ : Q (p.entry ⟨0, hp.1⟩ ⟨p.cols - 1, Nat.sub_lt hp.2 Nat.zero_lt_one⟩) :=
-      (hpw ⟨0, by omega⟩ ⟨p.cols, by omega⟩).2.2 (p.bordered_right ⟨1, by omega⟩) _
-        (bordered_of_mem p (r := ⟨1, by omega⟩) (c := ⟨p.cols, by omega⟩)
-          Nat.zero_lt_one hp.1 hp.2 le_rfl)
-    exact ⟨hp, hr1, hP, hQ⟩
+    exact ⟨hp, (rows_eq_one_iff_not_vert_isSome hp).2 fun r c => (hpw r c).1,
+      (hpw ⟨0, by omega⟩ ⟨0, by omega⟩).2.1 (by grind) _ (by grind),
+      (hpw ⟨0, by omega⟩ ⟨p.cols, by omega⟩).2.2 (by grind) _ (by grind)⟩
   · rintro ⟨⟨hpr, hpc⟩, hr1, hP, hQ⟩ r c
-    refine ⟨?_, ?_, ?_⟩
-    · rintro ⟨h1, h2⟩
-      obtain ⟨_, hx⟩ := Option.isSome_iff_exists.1 h1
-      obtain ⟨_, hy⟩ := Option.isSome_iff_exists.1 h2
-      dsimp only [window] at hx hy
-      obtain ⟨hr1', hr2', _, _, _⟩ := bordered_pair_vert hx hy
-      omega
-    · intro hbl x hbr
-      rw [window, bordered_eq_none_iff] at hbl
-      dsimp only [window] at hbr
-      obtain ⟨hr, hc, rfl⟩ := bordered_eq_some_iff.1 hbr
-      dsimp only at hbl hr hc
-      have hr0 : (⟨r.val + 1 - 1, by omega⟩ : Fin p.rows) = ⟨0, hpr⟩ := Fin.ext (by dsimp; omega)
-      have hc0 : (⟨c.val + 1 - 1, by omega⟩ : Fin p.cols) = ⟨0, hpc⟩ :=
-        Fin.ext (by
-          dsimp
-          by_contra hne
-          exact hbl ⟨hr.1, hr.2, by omega, by omega⟩)
-      rw [hr0, hc0]
-      exact hP
-    · intro hbr x hbl
-      rw [window, bordered_eq_none_iff] at hbr
-      dsimp only [window] at hbl
-      obtain ⟨hr, hc, rfl⟩ := bordered_eq_some_iff.1 hbl
-      dsimp only at hbr hr hc
-      have hr0 : (⟨r.val + 1 - 1, by omega⟩ : Fin p.rows) = ⟨0, hpr⟩ := Fin.ext (by dsimp; omega)
-      have hcl : (⟨c.val - 1, by omega⟩ : Fin p.cols) =
-          ⟨p.cols - 1, Nat.sub_lt hpc Nat.zero_lt_one⟩ :=
-        Fin.ext (by
-          dsimp
-          by_contra hne
-          exact hbr ⟨hr.1, hr.2, by omega, by omega⟩)
-      rw [hr0, hcl]
-      exact hQ
+    exact ⟨(rows_eq_one_iff_not_vert_isSome ⟨hpr, hpc⟩).1 hr1 r c, by grind, by grind⟩
 
 /-- Over any finite alphabet, the complement of `doubleSquare α` in `α⁺⁺` is recognizable
 (`REC`) [GiammarresiRestivo1997]. -/
@@ -825,11 +641,7 @@ theorem isRecognizable_complInNonempty_doubleSquare (α : Type u) [Finite α] :
       · exact ⟨hpne, fun ⟨q, _, hsq, hq⟩ => hne (hq ▸ by simp [hsq, two_mul])⟩
       · refine ⟨hpne, fun ⟨q, _, hsq, hq⟩ => ?_⟩
         subst hq
-        have hc_lt : c < q.cols := by simp only [colConcat_rows, colConcat_cols] at hc; omega
-        exact hab ((by simpa [colConcat, hc_lt] using ha : q.entry r ⟨c, hc_lt⟩ = a).symm.trans
-          (by simpa [colConcat, show ¬ (c + q.rows < q.cols) by omega,
-            show (⟨c + q.rows - q.cols, by omega⟩ : Fin q.cols) = ⟨c, hc_lt⟩ from
-              Fin.ext (by dsimp only; omega)] using hb))
+        exact hab (by grind [Fin.val_cast])
   have hS := isRecognizable_squares α
   have hU := isRecognizable_nonemptyUniv_iff.2 ‹Finite α›
   have hT := (hS.colConcat hU).transpose

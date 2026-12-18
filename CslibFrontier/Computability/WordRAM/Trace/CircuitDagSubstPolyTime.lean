@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagExprPolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
-import all CslibFrontier.Computability.WordRAM.Trace.BatcherEqualityTail
-import all CslibFrontier.Computability.WordRAM.Trace.AdjacentRowCode
+import CslibFrontier.Computability.WordRAM.Trace.AdjacentRowCode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
@@ -1047,12 +1046,8 @@ def sImgStep (toks : List SubstTok) :
     | some (.const _) | some (.bit ..) | some (.adv ..)
     | some (.bitLsb ..) | some (.advLsb ..) => (cs, (0, 0) :: vs)
     | some (.cond R c loSz) =>
-      if R = 0 then
-        (.eval (pos + 1) (min c m) lo hi :: .eval (pos + 1 + loSz) (m - c) lo hi ::
-          .shift c :: .union :: cs, vs)
-      else
-        (.eval (pos + 1) m lo hi :: .eval (pos + 1 + loSz) m lo hi ::
-          .shift c :: .union :: cs, vs)
+      (.eval (pos + 1) (if R = 0 then min c m else m) lo hi ::
+        .eval (pos + 1 + loSz) (m - c) lo hi :: .shift c :: .union :: cs, vs)
     | some (.bind sSz) =>
       (.eval (pos + 1 + sSz) (sRangeRun toks (pos + 1) m) lo hi ::
         .bindLeft (pos + 1) m :: cs, vs)
@@ -1213,19 +1208,13 @@ private theorem sImgStep_polyTime :
             have hR0 := binary_beq' hR (const 0)
             have hp1 := unary_add' (hpos.comp hp) (const 1)
             have hp2 := unary_add' hp1 hloSz
-            exact hR0.ite
-              ((cons' (eSImgCmd_eval_polyTime hp1 (binary_min' hc (hm.comp hp))
+            have hleft := hR0.ite (binary_min' hc (hm.comp hp)) (hm.comp hp)
+            exact (cons' (eSImgCmd_eval_polyTime hp1 hleft (hlo.comp hp) (hhi.comp hp))
+              (cons' (eSImgCmd_eval_polyTime hp2 (binary_sub' (hm.comp hp) hc)
                   (hlo.comp hp) (hhi.comp hp))
-                (cons' (eSImgCmd_eval_polyTime hp2 (binary_sub' (hm.comp hp) hc)
-                    (hlo.comp hp) (hhi.comp hp))
-                  (cons' (eSImgCmd_shift_polyTime hc)
-                    (cons' eSImgCmd_union_polyTime (htl.comp (hq.comp hp)))))).prod
-                (hvs.comp (hq.comp hp)))
-              ((cons' (eSImgCmd_eval_polyTime hp1 (hm.comp hp) (hlo.comp hp) (hhi.comp hp))
-                (cons' (eSImgCmd_eval_polyTime hp2 (hm.comp hp) (hlo.comp hp) (hhi.comp hp))
-                  (cons' (eSImgCmd_shift_polyTime hc)
-                    (cons' eSImgCmd_union_polyTime (htl.comp (hq.comp hp)))))).prod
-                (hvs.comp (hq.comp hp))))
+                (cons' (eSImgCmd_shift_polyTime hc)
+                  (cons' eSImgCmd_union_polyTime (htl.comp (hq.comp hp)))))).prod
+              (hvs.comp (hq.comp hp)))
           (by
             poly_fields ⟨hp, hsSz⟩ from encProd encE encUnary
             have hp1 := unary_add' (hpos.comp hp) (const 1)
@@ -1316,16 +1305,14 @@ private theorem sImgStep_run (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
     have h0 := sub_head hsub
     simp only [substToFlat, List.length_cons, List.length_append] at hlen
     let leftWidth := if R = 0 then min c m else m
-    let rightWidth := if R = 0 then m - c else m
     obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) (sub_left hsub) (by omega) leftWidth lo hi
-      (.eval (pos + 1 + (substToFlat loE).length) rightWidth lo hi :: .shift c :: .union :: cs) vs
+      (.eval (pos + 1 + (substToFlat loE).length) (m - c) lo hi :: .shift c :: .union :: cs) vs
     obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (substToFlat loE).length) (sub_right hsub) (by omega)
-      rightWidth lo hi (.shift c :: .union :: cs) (loE.inputImage leftWidth lo hi :: vs)
+      (m - c) lo hi (.shift c :: .union :: cs) (loE.inputImage leftWidth lo hi :: vs)
     refine ⟨1 + (1 + (s2 + (s1 + 1))), by simp [substToFlat]; omega, ?_⟩
     simp only [Function.iterate_add_apply, Function.iterate_one, sImgStep, h0]
-    cases R <;>
-      simp only [leftWidth, rightWidth, Nat.succ_ne_zero, ↓reduceIte] at hr1 hr2 ⊢ <;>
-      rw [hr1, hr2] <;> simp [SubstExpr.inputImage]
+    rw [hr1, hr2]
+    cases R <;> simp [leftWidth, SubstExpr.inputImage]
   | bind s t ihS ihT =>
     have h0 := sub_head hsub
     simp only [substToFlat, List.length_cons, List.length_append] at hlen
@@ -1382,9 +1369,9 @@ theorem substInputImage_size_le (s : SubstExpr) (m lo hi : ℕ) :
         encList_append, List.length_append, length_delimit]
       omega
     let ml := if R = 0 then min c m else m
-    let mr := if R = 0 then m - c else m
+    let mr := m - c
     have hl : ml.size ≤ m.size := Nat.size_le_size (by unfold ml; split <;> omega)
-    have hr : mr.size ≤ m.size := Nat.size_le_size (by unfold mr; split <;> omega)
+    have hr : mr.size ≤ m.size := Nat.size_le_size (Nat.sub_le m c)
     have ha := ihL ml lo hi
     have hb := ihR mr lo hi
     have hs := size_shiftInterval_le c (right.inputImage mr lo hi)
@@ -1941,27 +1928,27 @@ theorem augFamily_adjacentRow_polyTime {n a w : γ → ℕ}
       encIn eAugFamily :=
   eAugFamily_adjacentRow_polyTime hn ha hw
 
-/-- `EqualityTail.gates` for affine input wire slices `a0 + j` and `b0 + j`. -/
-def equalityTailAffine (frontier a0 b0 k : ℕ) : List (Circuits.Boolean.Op × List ℕ) :=
-  ((List.range k).flatMap fun j => EqualityTail.head (frontier + 5 * j) (a0 + j) (b0 + j)) ++
+/-- `EqualBitsCode.gates` for affine input wire slices `a0 + j` and `b0 + j`. -/
+def equalBitsCodeAffine (frontier a0 b0 k : ℕ) : List (Circuits.Boolean.Op × List ℕ) :=
+  ((List.range k).flatMap fun j => EqualBitsCode.bitTest (frontier + 5 * j) (a0 + j) (b0 + j)) ++
     [(.const true, [])] ++
     ((List.range k).map fun j =>
       (.and, [frontier + 5 * (k - 1 - j) + 4, frontier + 5 * k + j]))
 
-theorem equalityTailAffine_eq (frontier a0 b0 k : ℕ) :
-    equalityTailAffine frontier a0 b0 k =
-      EqualityTail.gates frontier (fun j : Fin k => a0 + j.val) (fun j : Fin k => b0 + j.val) := by
-  unfold equalityTailAffine EqualityTail.gates EqualityTail.heads EqualityTail.joins
+theorem equalBitsCodeAffine_eq (frontier a0 b0 k : ℕ) :
+    equalBitsCodeAffine frontier a0 b0 k =
+      EqualBitsCode.gates frontier (fun j : Fin k => a0 + j.val) (fun j : Fin k => b0 + j.val) := by
+  unfold equalBitsCodeAffine EqualBitsCode.gates EqualBitsCode.bitTests EqualBitsCode.joins
   congr 2
   · rw [List.flatMap_def, List.map_range_eq_ofFn]
   · rw [List.map_range_eq_ofFn]
 
-theorem equalityTailAffine_polyTime {frontier a0 b0 k : γ → ℕ}
+theorem equalBitsCodeAffine_polyTime {frontier a0 b0 k : γ → ℕ}
     (hf : ComputableInPolyTime frontier encIn encNat)
     (ha : ComputableInPolyTime a0 encIn encNat)
     (hb : ComputableInPolyTime b0 encIn encNat)
     (hk : ComputableInPolyTime k encIn encUnary) :
-    ComputableInPolyTime (fun x => equalityTailAffine (frontier x) (a0 x) (b0 x) (k x))
+    ComputableInPolyTime (fun x => equalBitsCodeAffine (frontier x) (a0 x) (b0 x) (k x))
       encIn (encList encGate) := by
   have hrng : ComputableInPolyTime (fun x => List.range (k x)) encIn (encList encUnary) := by
     fun_prop
@@ -1996,25 +1983,25 @@ private def adjacentRowCodeAux (a w t frontier : ℕ) : RawCode :=
   let here := r * t
   let before := r * (t - 1)
   if t = 0 then
-    let firstG := equalityTailAffine frontier (here + a + 1) (here + a + w + 1) w
+    let firstG := equalBitsCodeAffine frontier (here + a + 1) (here + a + w + 1) w
     let firstOut := frontier + 6 * w
     (firstG ++ [(.or, [here, firstOut])], [frontier + (6 * w + 1)])
   else
     let f1 := frontier
-    let same1G := equalityTailAffine f1 (before + 1) (here + 1) a
+    let same1G := equalBitsCodeAffine f1 (before + 1) (here + 1) a
     let same1Out := f1 + 6 * a
     let f2 := f1 + (6 * a + 1)
-    let prevG := equalityTailAffine f2 (here + a + 1) (before + a + 1) w
+    let prevG := equalBitsCodeAffine f2 (here + a + 1) (before + a + 1) w
     let prevOut := f2 + 6 * w
     let f3 := f2 + (6 * w + 1)
     let leftOut := f3
     let f4 := f3 + 1
-    let same2G := equalityTailAffine f4 (before + 1) (here + 1) a
+    let same2G := equalBitsCodeAffine f4 (before + 1) (here + 1) a
     let same2Out := f4 + 6 * a
     let f5 := f4 + (6 * a + 1)
     let negOut := f5
     let f6 := f5 + 1
-    let firstG := equalityTailAffine f6 (here + a + 1) (here + a + w + 1) w
+    let firstG := equalBitsCodeAffine f6 (here + a + 1) (here + a + w + 1) w
     let firstOut := f6 + 6 * w
     let f7 := f6 + (6 * w + 1)
     let rightOut := f7
@@ -2035,11 +2022,11 @@ private theorem adjacentRowCodeAux_eq (a w t frontier : ℕ) :
   split_ifs with ht
   · simp only [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.input,
       Probe.AdjacentCode.compare, List.nil_append, List.length_nil, Nat.add_zero,
-      equalityTailAffine_eq, AugFamily.length_equalityTail_gates]
+      equalBitsCodeAffine_eq, EqualBitsCode.length_gates]
   · simp only [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.neg,
       Probe.AdjacentCode.negate, Probe.AdjacentCode.input, Probe.AdjacentCode.compare,
       List.nil_append, List.length_nil, List.length_append, List.length_singleton,
-      equalityTailAffine_eq, AugFamily.length_equalityTail_gates, List.append_assoc, Nat.add_zero,
+      equalBitsCodeAffine_eq, EqualBitsCode.length_gates, List.append_assoc, Nat.add_zero,
       Nat.add_assoc]
 
 private theorem adjacentRowCodeAux_polyTime {a w t frontier : γ → ℕ}
@@ -2061,10 +2048,10 @@ private theorem adjacentRowCodeAux_polyTime {a w t frontier : γ → ℕ}
       (fun x =>
         let r := (a x + (w x + w x)) + 1
         let here := r * t x
-        let firstG := equalityTailAffine (frontier x) (here + a x + 1) (here + a x + w x + 1) (w x)
+        let firstG := equalBitsCodeAffine (frontier x) (here + a x + 1) (here + a x + w x + 1) (w x)
         (firstG ++ [(.or, [here, frontier x + 6 * w x])], [frontier x + (6 * w x + 1)]))
       encIn encCode := by
-    have hfg := equalityTailAffine_polyTime hf
+    have hfg := equalBitsCodeAffine_polyTime hf
       (binary_add' (binary_add' hhere haB) (const 1))
       (binary_add' (binary_add' (binary_add' hhere haB) hwB) (const 1)) hw
     have hg := append' hfg (cons' (gate_mk_polyTime .or
@@ -2077,15 +2064,15 @@ private theorem adjacentRowCodeAux_polyTime {a w t frontier : γ → ℕ}
         let here := r * t x
         let before := r * (t x - 1)
         let f1 := frontier x
-        let same1G := equalityTailAffine f1 (before + 1) (here + 1) (a x)
+        let same1G := equalBitsCodeAffine f1 (before + 1) (here + 1) (a x)
         let f2 := f1 + (6 * a x + 1)
-        let prevG := equalityTailAffine f2 (here + a x + 1) (before + a x + 1) (w x)
+        let prevG := equalBitsCodeAffine f2 (here + a x + 1) (before + a x + 1) (w x)
         let f3 := f2 + (6 * w x + 1)
         let f4 := f3 + 1
-        let same2G := equalityTailAffine f4 (before + 1) (here + 1) (a x)
+        let same2G := equalBitsCodeAffine f4 (before + 1) (here + 1) (a x)
         let f5 := f4 + (6 * a x + 1)
         let f6 := f5 + 1
-        let firstG := equalityTailAffine f6 (here + a x + 1) (here + a x + w x + 1) (w x)
+        let firstG := equalBitsCodeAffine f6 (here + a x + 1) (here + a x + w x + 1) (w x)
         let f7 := f6 + (6 * w x + 1)
         let f8 := f7 + 1
         let f9 := f8 + 1
@@ -2106,13 +2093,13 @@ private theorem adjacentRowCodeAux_polyTime {a w t frontier : γ → ℕ}
     have hha1 := binary_add' (binary_add' hhere haB) (const 1)
     have hba1 := binary_add' (binary_add' hbefore haB) (const 1)
     have hhaw1 := binary_add' (binary_add' (binary_add' hhere haB) hwB) (const 1)
-    have hs1 := equalityTailAffine_polyTime hf hb1 hh1 ha
-    have hp1 := equalityTailAffine_polyTime hf2 hha1 hba1 hw
+    have hs1 := equalBitsCodeAffine_polyTime hf hb1 hh1 ha
+    have hp1 := equalBitsCodeAffine_polyTime hf2 hha1 hba1 hw
     have hg1 := cons' (gate_mk_polyTime .and
       (cons' (binary_add' hf h6a) (cons' (binary_add' hf2 h6w) (const [])))) (const [])
-    have hs2 := equalityTailAffine_polyTime hf4 hb1 hh1 ha
+    have hs2 := equalBitsCodeAffine_polyTime hf4 hb1 hh1 ha
     have hg2 := cons' (gate_mk_polyTime .not (cons' (binary_add' hf4 h6a) (const []))) (const [])
-    have hfg := equalityTailAffine_polyTime hf6 hha1 hhaw1 hw
+    have hfg := equalBitsCodeAffine_polyTime hf6 hha1 hhaw1 hw
     have hg3 := cons' (gate_mk_polyTime .and
       (cons' hf5 (cons' (binary_add' hf6 h6w) (const [])))) (const [])
     have hg4 := cons' (gate_mk_polyTime .or (cons' hf3 (cons' hf7 (const [])))) (const [])
@@ -2148,7 +2135,7 @@ theorem augFamily_memberCode_polyTime {fam : γ → AugFamily} {t : γ → ℕ}
     [(Circuits.Boolean.Op.const false, [])]).prod (cons' inputs (const []))
   have prev := binary_mul' broadcast (binary_sub' index (const 1))
   have next := binary_mul' broadcast index
-  have link := (equalityTailAffine_polyTime inputs prev next a).prod
+  have link := (equalBitsCodeAffine_polyTime inputs prev next a).prod
     (cons' (binary_add' inputs (binary_mul' (const 6) aB)) (const []))
   have hcases := (eAugFamily_elim_polyTime
     (gates.prod (cons' (binary_add' inputs (const 1)) (const [])))
@@ -2165,7 +2152,7 @@ theorem augFamily_memberCode_polyTime {fam : γ → AugFamily} {t : γ → ℕ}
       Function.comp_apply, AugFamily.memberCode, beq_iff_eq]
     split_ifs with ht0
     · rfl
-    · rw [equalityTailAffine_eq]
+    · rw [equalBitsCodeAffine_eq]
       congr 2
       · funext j; exact Nat.add_comm _ _
       · funext j; exact Nat.add_comm _ _

@@ -7,30 +7,35 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased.Concrete
 public import CslibFrontier.Crypto.Computational.GPVIBE.IBE
+public import CslibFrontier.Crypto.Computational.GPVIBE.WordOracle
 public import CslibFrontier.Crypto.Computational.LWE.Concrete
 public import CslibFrontier.Crypto.Computational.LWE.DualRegev.Security
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 
 /-!
-# Query-Cap Compilation, Conditional LWE Transfers, and Sharpness for `GPVIBE`
+# Concrete Security, Query-Cap Compilation, and Sharpness for `GPVIBE`
 
 Packages the idealized Dual-Regev IBE reduction (`gpvIBE_ideal_ind_id_cpa_advantage_le` in
-`CslibFrontier.Crypto.Computational.GPVIBE.IBE`) with:
+`CslibFrontier.Crypto.Computational.GPVIBE.IBE`) and its uniform strict-PPT word reduction
+(`CslibFrontier.Crypto.Computational.GPVIBE.WordOracle`) with:
 
 * normalized error surface `gpvIBEConcreteError` (`gpvIBE_advantage_le_concreteError`);
-* conditional algebraic transfer helpers bridging `noncomputable` `gpvIBELWEProb` to any
-  `δ`-close computable finite-control `LWE.Distinguisher` (`#13801`);
 * untruncated word-level query-cap compilation (`GPVWordAdversary.toTyped`) from native
   `ComputesOracleInTimeAndQueriesOn` / `ComputesOracleInTimeOn` stage certificates;
+* uniform strict-PPT finite-control (`gpvIBE_advantage_le_of_lweControlWithin`) and asymptotic
+  (`gpvIBE_negligible_of_decisionLWE`) IND-ID-CPA reductions against `(m + 1)`-sample `DecisionLWE`
+  for `GPVWordAdversaryFamily.IsPPT` with `κ`-dependent trapdoor families `{Trapdoor : ℕ → Type}`
+  (`#13801` item 1);
 * explicit sharpness and refutation witnesses for `w = 0` correctness collapse, `kCache`
   self-query collapse, and noiseless `η = 0` (`0`-query and `(1, 0)`-query) IBE breaks.
 
@@ -40,28 +45,27 @@ General `DecisionLWE` finite-control recovery and noiseless-LWE refutations live
 ## Scope and honest security caveats
 
 * `gpvIBEGame` and `gpvIBELWEAdv` (`IBESim.lean`, `IBEEager.lean`) are `noncomputable` `PMF` /
-  `OracleComp` experiments parameterized by an abstract `DualRegev.GPVTrapdoor`. Machine-level
-  PPT realization of `gpvIBELWEAdv` and asymptotic `DecisionLWE` lifting remain deferred in
-  `#13801` alongside `#6861`, `#1213`, and `#640`.
-* Accordingly, `gpvIBELWEProb_le_of_reduction_closeTo_lweControl` and
-  `gpvIBE_advantage_le_of_reduction_closeTo_lweControl` are **conditional algebraic transfer
-  helpers** (not self-contained concrete security reductions) taking a caller-supplied computable
-  `LWE.Distinguisher`, its `LWE.WithinLWEControl` certificate, and a pointwise `CloseTo` distance
-  `δ` to `gpvIBELWEAdv`.
+  `OracleComp` experiments parameterized by an abstract `DualRegev.GPVTrapdoor`. While `#13801`
+  item 1 (PPT realization of the LWE distinguisher `gpvWordLWEDistinguisher` and asymptotic
+  `DecisionLWE` lifting via `gpvIBE_negligible_of_decisionLWE`) is proved here and in
+  `WordOracle.lean`, concrete PPT instantiation of `gpvMPTrapdoorIdeal` and discrete-Gaussian
+  syndrome sampling (`#13801` item 2) remain deferred alongside `#6861`, `#1213`, and `#640`.
+* `gpvIBE_advantage_le_of_lweControlWithin` and `gpvIBE_negligible_of_decisionLWE` construct
+  `gpvWordLWEDistinguisher` directly for any PPT preimage sampler `D_prog` within statistical
+  distance `δ_D` of the ideal preimage law `D`.
 * `advantage_gpvWordAdversary_le_of_computesOracleInTimeAndQueriesOn` and
   `advantage_gpvWordAdversary_le_of_computesOracleInTimeOn` are query-cap compilation lemmas onto
   `gpvIBE_advantage_le_concreteError` leaving `noncomputable` `gpvIBELWEProb` on the right-hand
-  side (not standalone concrete `(t, q, ε)` LWE reductions).
+  side.
 
 ## Main definitions
 
 * `Cslib.Crypto.GPVIBE.gpvIBEConcreteError`: normalized IND-ID-CPA error surface combining
   `ε_keyGen`, `ε_pre`, `ε_syn`, query budgets `(q₁, q₂)`, and `ε_lwe`.
-* `Cslib.Crypto.GPVIBE.encGPVChallenge`: framed `enc_structure` encoding for
-  `GPVIBEChallenge (List Bool)`.
-* `Cslib.Crypto.GPVIBE.GPVWordAdversary`, `Cslib.Crypto.GPVIBE.GPVWordAdversary.toTyped`,
-  `Cslib.Crypto.GPVIBE.gpvChooseInputLen`, `Cslib.Crypto.GPVIBE.gpvGuessInputLen`: untruncated
-  word-stage adversary wrapper and input-length envelopes for `GPVIBE`.
+* `Cslib.Crypto.GPVIBE.gpvChooseInputLen`, `Cslib.Crypto.GPVIBE.gpvGuessInputLen`:
+  word-stage input-length envelopes for `GPVIBE` (alongside `encGPVChallenge`, `GPVWordAdversary`,
+  `GPVWordAdversary.toTyped`, `GPVWordAdversaryFamily`, `GPVWordAdversaryFamily.atParam`, and
+  `gpvWordLWEDistinguisher` re-exported from `WordOracle.lean`).
 * `Cslib.Crypto.GPVIBE.gpvZeroQueryNoiselessAdv`, `Cslib.Crypto.GPVIBE.gpvSelfExtractAdv`,
   `Cslib.Crypto.GPVIBE.gpvOneQueryNoiselessAdv`: explicit sharpness and refutation witnesses.
 
@@ -69,9 +73,9 @@ General `DecisionLWE` finite-control recovery and noiseless-LWE refutations live
 
 * `Cslib.Crypto.GPVIBE.gpvIBE_advantage_le_concreteError`: normalized form of
   `gpvIBE_ideal_ind_id_cpa_advantage_le`.
-* `Cslib.Crypto.GPVIBE.gpvIBELWEProb_le_of_reduction_closeTo_lweControl`,
-  `Cslib.Crypto.GPVIBE.gpvIBE_advantage_le_of_reduction_closeTo_lweControl`: conditional algebraic
-  transfer helpers from a `δ`-close finite-control `LWE.Distinguisher` (`#13801`).
+* `Cslib.Crypto.GPVIBE.gpvIBE_advantage_le_of_lweControlWithin`,
+  `Cslib.Crypto.GPVIBE.gpvIBE_negligible_of_decisionLWE`: uniform strict-PPT concrete finite-control
+  and asymptotic `DecisionLWE` IND-ID-CPA security reductions for `GPVIBE` (`#13801` item 1).
 * `Cslib.Crypto.GPVIBE.advantage_gpvWordAdversary_le_of_computesOracleInTimeAndQueriesOn`,
   `Cslib.Crypto.GPVIBE.advantage_gpvWordAdversary_le_of_computesOracleInTimeOn`: query-cap
   compilation bounds for untruncated `GPVWordAdversary.toTyped`.
@@ -99,7 +103,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.DualRegev Cslib.Crypto.GPVSignature
 open Cslib.Probability Probability.ControlTime Turing.MultiTapeTM
 open scoped NNReal ENNReal _root_.Matrix
 
-/-! ### Normalized Error Surface and Conditional LWE Transfer Helpers (`#13801`) -/
+/-! ### Normalized Error Surface (`#13801`) -/
 
 section ConcreteGPVIBE
 
@@ -135,172 +139,13 @@ theorem gpvIBE_advantage_le_concreteError {n m w η q₁ q₂ : ℕ} {Trapdoor I
   push_cast
   ring
 
-private theorem advantage_gpvLWEReal_realGame_le {n m w η q_1 : ℕ} {ID : Type} [DecidableEq ID]
-    (D : PMF (Fin m → ℤ)) (adv : GPVIBEAdversary n m w ID)
-    (DLWE : LWE.Distinguisher (fun _ => n) (fun _ => m + 1) (fun _ => w))
-    (κ : ℕ) {δ : ℝ≥0}
-    (hclose : ∀ M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)),
-      CloseTo (gpvIBELWEAdv q_1 D adv M)
-        (ProbComp.eval (DLWE κ (fun i j => M i j.succ) (fun i => M i 0))) δ) :
-    Game.advantage
-      ((LWE.publicMatrixLaw n (m + 1) (LWE.noiseLaw w η)).bind (gpvIBELWEAdv q_1 D adv))
-      (LWE.realGame (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
-        (PMF.pi fun _ : Fin (m + 1) => LWE.noiseLaw w η) (DLWE κ)) ≤ δ := by
-  have heq :
-      LWE.realGame (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
-          (PMF.pi fun _ : Fin (m + 1) => LWE.noiseLaw w η) (DLWE κ) =
-        (LWE.publicMatrixLaw n (m + 1) (LWE.noiseLaw w η)).bind fun M =>
-          ProbComp.eval (DLWE κ (fun i j => M i j.succ) (fun i => M i 0)) := by
-    simp only [LWE.realGame, LWE.eval_realExperiment, LWE.publicMatrixLaw,
-      LWE.publicMatrix_eq_augmentedMatrix, PMF.monad_bind_eq_bind, PMF.bind_bind]
-    refine PMF.bind_congr_on_support _ _ _ fun s _ => ?_
-    rw [PMF.bind_comm]
-    refine PMF.bind_congr_on_support _ _ _ fun e _ =>
-      PMF.bind_congr_on_support _ _ _ fun A _ => ?_
-    simp only [PMF.monad_pure_eq_pure, PMF.pure_bind, LWE.augmentedMatrix, Fin.cons_zero,
-      Fin.cons_succ]
-  rw [heq]
-  exact Game.closeTo_iff_advantage_le.mp
-    ((CloseTo.bind_right (LWE.publicMatrixLaw n (m + 1) (LWE.noiseLaw w η))
-      fun M _ => hclose M).mono (by simp))
-
-private theorem advantage_gpvLWEUniform_randomGame_le {n m w q_1 : ℕ} {ID : Type}
-    [DecidableEq ID] (D : PMF (Fin m → ℤ)) (adv : GPVIBEAdversary n m w ID)
-    (DLWE : LWE.Distinguisher (fun _ => n) (fun _ => m + 1) (fun _ => w))
-    (κ : ℕ) {δ : ℝ≥0}
-    (hclose : ∀ M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)),
-      CloseTo (gpvIBELWEAdv q_1 D adv M)
-        (ProbComp.eval (DLWE κ (fun i j => M i j.succ) (fun i => M i 0))) δ) :
-    Game.advantage
-      ((PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)))).bind
-        (gpvIBELWEAdv q_1 D adv))
-      (LWE.randomGame (DLWE κ)) ≤ δ := by
-  have heq :
-      LWE.randomGame (DLWE κ) =
-        (PMF.uniformOfFintype (_root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)))).bind
-          fun M => ProbComp.eval (DLWE κ (fun i j => M i j.succ) (fun i => M i 0)) := by
-    rw [LWE.randomGame, LWE.eval_randomExperiment, ← LWE.uniformOfFintype_augmentedMatrix]
-    simp only [PMF.bind_bind]
-    refine PMF.bind_congr_on_support _ _ _ fun A _ => ?_
-    rw [PMF.bind_map]
-    refine PMF.bind_congr_on_support _ _ _ fun b _ => ?_
-    simp [LWE.augmentedMatrix]
-  rw [heq]
-  exact Game.closeTo_iff_advantage_le.mp
-    ((CloseTo.bind_right (PMF.uniformOfFintype _) fun M _ => hclose M).mono (by simp))
-
-/-- **Conditional algebraic transfer helper (not a self-contained concrete security reduction;
-machine realization of `gpvIBELWEAdv` remains tracked in `#13801`):** transfers a finite-control
-`LWE.WithinLWEControl` bound on any caller-supplied `δ`-close computable `(m + 1)`-sample
-`LWE.Distinguisher` `DLWE` directly to `gpvIBELWEProb η q_1 D adv`. -/
-theorem gpvIBELWEProb_le_of_reduction_closeTo_lweControl {n m w η q_1 : ℕ} {ID : Type}
-    [DecidableEq ID] (D : PMF (Fin m → ℤ)) (adv : GPVIBEAdversary n m w ID)
-    {εLWE : ℕ → ControlProfile → ℝ≥0}
-    (hLWE : Game.IndistinguishableWithin
-      (fun (DLWE : LWE.Distinguisher (fun _ => n) (fun _ => m + 1) (fun _ => w)) κ =>
-        LWE.realGame (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
-          (PMF.pi fun _ : Fin (m + 1) => LWE.noiseLaw w η) (DLWE κ))
-      (fun (DLWE : LWE.Distinguisher (fun _ => n) (fun _ => m + 1) (fun _ => w)) κ =>
-        LWE.randomGame (DLWE κ))
-      (LWE.WithinLWEControl (fun _ => n) (fun _ => m + 1) (fun _ => w)) εLWE)
-    (κ : ℕ) (B : ControlProfile)
-    (DLWE : LWE.Distinguisher (fun _ => n) (fun _ => m + 1) (fun _ => w))
-    (hB : LWE.WithinLWEControl (fun _ => n) (fun _ => m + 1) (fun _ => w) κ B DLWE)
-    {δ : ℝ≥0}
-    (hclose : ∀ M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)),
-      CloseTo (gpvIBELWEAdv q_1 D adv M)
-        (ProbComp.eval (DLWE κ (fun i j => M i j.succ) (fun i => M i 0))) δ) :
-    gpvIBELWEProb η q_1 D adv ≤ εLWE κ B + 2 * δ := by
-  unfold gpvIBELWEProb
-  have h1 := advantage_gpvLWEReal_realGame_le (η := η) D adv DLWE κ hclose
-  have h2 := hLWE κ B DLWE hB
-  have h3 := advantage_gpvLWEUniform_randomGame_le D adv DLWE κ hclose
-  game_trans
-    [LWE.realGame (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
-      (PMF.pi fun _ : Fin (m + 1) => LWE.noiseLaw w η) (DLWE κ),
-     LWE.randomGame (DLWE κ)] using [h1, h2, h3]
-
-/-- **Conditional algebraic transfer helper (not a self-contained concrete security reduction;
-machine realization of `gpvIBELWEAdv` remains tracked in `#13801`):** combines
-`gpvIBE_advantage_le_concreteError` with `gpvIBELWEProb_le_of_reduction_closeTo_lweControl` for a
-caller-supplied `δ`-close finite-control `LWE.Distinguisher` `DLWE`. -/
-theorem gpvIBE_advantage_le_of_reduction_closeTo_lweControl {n m w η q₁ q₂ : ℕ}
-    {Trapdoor ID : Type} [DecidableEq ID] (T : GPVTrapdoor n m w Trapdoor) (D : PMF (Fin m → ℤ))
-    {ε_keyGen ε_pre ε_syn : ℝ≥0}
-    (hkey : CloseTo ((ProbComp.eval T.trapGen).map Prod.fst)
-      (PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))) ε_keyGen)
-    (hpre : ∀ keys ∈ (ProbComp.eval T.trapGen).support,
-      ∀ u ∈ (gpvSyndromeDist D keys.1).support,
-        CloseTo (ProbComp.eval (T.samplePre keys.2 u)) (gpvCondPre D keys.1 u) ε_pre)
-    (hsyn : CloseTo
-      ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
-        (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))).map (A, ·))
-      ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind fun A =>
-        (gpvSyndromeDist D A).map (A, ·)) ε_syn)
-    {εLWE : ℕ → ControlProfile → ℝ≥0}
-    (hLWE : Game.IndistinguishableWithin
-      (fun (DLWE : LWE.Distinguisher (fun _ => n) (fun _ => m + 1) (fun _ => w)) κ =>
-        LWE.realGame (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w)))
-          (PMF.pi fun _ : Fin (m + 1) => LWE.noiseLaw w η) (DLWE κ))
-      (fun (DLWE : LWE.Distinguisher (fun _ => n) (fun _ => m + 1) (fun _ => w)) κ =>
-        LWE.randomGame (DLWE κ))
-      (LWE.WithinLWEControl (fun _ => n) (fun _ => m + 1) (fun _ => w)) εLWE)
-    (κ : ℕ) (B : ControlProfile) (δ : ℝ≥0)
-    (adv : GPVIBEAdversary n m w ID) (hq : adv.QueryBounded q₁ q₂)
-    (DLWE : LWE.Distinguisher (fun _ => n) (fun _ => m + 1) (fun _ => w))
-    (hB : LWE.WithinLWEControl (fun _ => n) (fun _ => m + 1) (fun _ => w) κ B DLWE)
-    (hclose : ∀ M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)),
-      CloseTo (gpvIBELWEAdv q₁ D adv M)
-        (ProbComp.eval (DLWE κ (fun i j => M i j.succ) (fun i => M i 0))) δ) :
-    Game.advantage (gpvIBEGame T η adv false) (gpvIBEGame T η adv true) ≤
-      gpvIBEConcreteError q₁ q₂ ε_keyGen ε_pre ε_syn (εLWE κ B + 2 * δ) := by
-  refine (gpvIBE_advantage_le_concreteError T D adv hq hkey hpre hsyn).trans ?_
-  have hl := gpvIBELWEProb_le_of_reduction_closeTo_lweControl D adv hLWE κ B DLWE hB hclose
-  unfold gpvIBEConcreteError
-  gcongr
-
 /-! ### Untruncated Word-Adversary Query-Cap Compilation -/
-
-/-- Framed encoding of `GPVIBEChallenge (List Bool)` into bit lists via `enc_structure`. -/
-enc_structure encGPVChallenge : GPVIBEChallenge (List Bool) where
-  idStar : encBits, m₀ : encBool, m₁ : encBool, state : encBits
 
 /-- Exact `choose` stage encoded input length (`m * n * w`) over `Cslib.Matrix.encBinary m n w`. -/
 @[expose] def gpvChooseInputLen (n m w : ℕ) : ℕ := m * n * w
 
 /-- Exact `guess` stage encoded input length envelope given saved-state length `≤ LO`. -/
 @[expose] def gpvGuessInputLen (m w LO : ℕ) : ℕ := 2 * LO + 1 + (m + 1) * w
-
-/-- Word-level two-stage oracle adversary over `Operation := Bool` (`false` = `Extract`,
-`true` = `H`) for `GPVIBE`. -/
-structure GPVWordAdversary where
-  /-- Stage 1: given encoded public matrix `A`, query `Extract`/`H` and output a challenge. -/
-  choose : List Bool → FunctionOracleComp Bool (GPVIBEChallenge (List Bool))
-  /-- Stage 2: given `(state, serialized ct)`, query `Extract`/`H` and output a bit. -/
-  guess : List Bool → List Bool → FunctionOracleComp Bool Bool
-
-/-- Compile a `GPVWordAdversary` without state truncation to a typed
-`GPVIBEAdversary n m w (List Bool)` using preimage and digest encoders (`encodePre`, `encodeH`). -/
-@[expose] def GPVWordAdversary.toTyped (n m w : ℕ)
-    (encodePre : (Fin m → ℤ) → List Bool)
-    (encodeH : (Fin n → ZMod (2 ^ w)) → List Bool)
-    (adv : GPVWordAdversary) : GPVIBEAdversary n m w (List Bool) where
-  choose A := ProbOracleComp.simulate
-    (fun (q : Bool × List Bool) =>
-      if q.1 then
-        encodeH <$> ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool)) (Sum.inr q.2)
-      else
-        encodePre <$>
-          ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool)) (Sum.inl q.2))
-    (adv.choose (Cslib.Matrix.toBinary A))
-  guess st ct := ProbOracleComp.simulate
-    (fun (q : Bool × List Bool) =>
-      if q.1 then
-        encodeH <$> ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool)) (Sum.inr q.2)
-      else
-        encodePre <$>
-          ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool)) (Sum.inl q.2))
-    (adv.guess st (DualRegev.serializeCiphertext ct))
 
 private theorem length_gpvGuessInput_le {m w LO : ℕ} {st : List Bool}
     (ct : DualRegev.Ciphertext m w) (hst : st.length ≤ LO) :
@@ -313,33 +158,59 @@ private theorem length_gpvGuessInput_le {m w LO : ℕ} {st : List Bool}
   rw [hlen]
   gcongr
 
-private theorem choose_state_length_le_of_computesOracleInTimeOn {n m w : ℕ}
+private theorem gpvWordOracleStep_isQueryBounded {n m w : ℕ}
     (encodePre : (Fin m → ℤ) → List Bool) (encodeH : (Fin n → ZMod (2 ^ w)) → List Bool)
-    (adv : GPVWordAdversary) {t₁ : ℕ → ℕ}
-    (hChoose : ComputesOracleInTimeOn (Cslib.Matrix.encBinary m n w) encGPVChallenge
-      (fun A => t₁ (Cslib.Matrix.encBinary m n w A).length)
-      (fun A => adv.choose (Cslib.Matrix.encBinary m n w A)))
-    {State : Type}
-    (O : (q : List Bool ⊕ List Bool) → StateT State PMF (GPVIBEOracleSpec n m w (List Bool) q))
-    (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) (s₀ : State)
-    {ch : GPVIBEChallenge (List Bool)} {s₁ : State}
-    (hmem : (ch, s₁) ∈
-      (ProbOracleComp.runWith O ((adv.toTyped n m w encodePre encodeH).choose A) s₀).support) :
-    ch.state.length ≤ stepEnvelope t₁ (gpvChooseInputLen n m w) := by
-  dsimp only [GPVWordAdversary.toTyped] at hmem
-  rw [ProbOracleComp.runWith_simulate] at hmem
-  have hout := hChoose.length_le A (fun q => ProbOracleComp.runWith O (if q.1 then
-    encodeH <$> ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool)) (Sum.inr q.2)
-  else
-    encodePre <$>
-      ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool)) (Sum.inl q.2)))
-    s₀ s₁ hmem
-  have hlenA : (Cslib.Matrix.encBinary m n w A).length ≤ gpvChooseInputLen n m w := by
-    dsimp only [Cslib.Matrix.encBinary, Function.Embedding.coeFn_mk, gpvChooseInputLen]
-    rw [Cslib.Matrix.length_toBinary]
-  have hst : ch.state.length ≤ (encGPVChallenge ch).length := by
-    simpa [encBits] using encGPVChallenge_state_length_le ch
-  exact hst.trans (hout.trans (le_stepEnvelope t₁ hlenA))
+    (q : Bool × List Bool) :
+    ProbOracleComp.IsQueryBounded
+      (if q.1 then encodeH <$> ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool))
+          (Sum.inr q.2)
+       else encodePre <$> ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool))
+          (Sum.inl q.2)) 1 := by
+  cases q.1 <;> exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
+
+private theorem gpvWordTrunc_game_and_lweProb_eq {n m w η q₁ LO : ℕ} {Trapdoor : Type}
+    (T : GPVTrapdoor n m w Trapdoor) (D : PMF (Fin m → ℤ))
+    (encodePre : (Fin m → ℤ) → List Bool) (encodeH : (Fin n → ZMod (2 ^ w)) → List Bool)
+    (adv : GPVWordAdversary)
+    (hchoose : ∀ {State : Type} (oracle : Bool × List Bool → StateT State PMF (List Bool))
+        (s : State) (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
+        {ch : GPVIBEChallenge (List Bool)} {s' : State},
+      (ch, s') ∈ (ProbOracleComp.runWith oracle (adv.choose (Cslib.Matrix.toBinary A)) s).support →
+        (encGPVChallenge ch).length ≤ LO) :
+    let advT := adv.toTyped n m w encodePre encodeH
+    let advTruncT := (GPVWordAdversary.mk adv.choose
+      (fun st ct => adv.guess (st.take LO) ct)).toTyped n m w encodePre encodeH
+    gpvIBEGame T η advT false = gpvIBEGame T η advTruncT false ∧
+      gpvIBEGame T η advT true = gpvIBEGame T η advTruncT true ∧
+      gpvIBELWEProb η q₁ D advT = gpvIBELWEProb η q₁ D advTruncT := by
+  intro advT advTruncT
+  have hlen {State : Type}
+      (O : (q : List Bool ⊕ List Bool) → StateT State PMF (GPVIBEOracleSpec n m w (List Bool) q))
+      (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) (s₀ : State)
+      {ch : GPVIBEChallenge (List Bool)} {s₁ : State}
+      (hmem : (ch, s₁) ∈ (ProbOracleComp.runWith O (advT.choose A) s₀).support) :
+      ch.state.length ≤ LO := by
+    dsimp only [advT, GPVWordAdversary.toTyped] at hmem
+    rw [ProbOracleComp.runWith_simulate] at hmem
+    have hst : ch.state.length ≤ (encGPVChallenge ch).length := by
+      simpa [encBits] using encGPVChallenge_state_length_le ch
+    exact hst.trans (hchoose _ s₀ A hmem)
+  have hgame (bit : Bool) : gpvIBEGame T η advT bit = gpvIBEGame T η advTruncT bit := by
+    unfold gpvIBEGame gpvIBEGameCore
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨A, tr⟩ _ =>
+      PMF.bind_congr_on_support _ _ _ fun ⟨ch, st₁⟩ hmem => ?_
+    dsimp only [advT, advTruncT, GPVWordAdversary.toTyped]
+    rw [List.take_of_length_le (hlen _ A _ hmem)]
+  have hlwe : gpvIBELWEProb η q₁ D advT = gpvIBELWEProb η q₁ D advTruncT := by
+    have hadv : gpvIBELWEAdv q₁ D advT = gpvIBELWEAdv q₁ D advTruncT := funext fun M => by
+      unfold gpvIBELWEAdv gpvIBESimPhase
+      refine PMF.bind_congr_on_support _ _ _ fun bit _ => congrArg (PMF.map fun x => x ^^ bit)
+        (PMF.bind_congr_on_support _ _ _ fun iStar _ =>
+          PMF.bind_congr_on_support _ _ _ fun ⟨ch, st₁⟩ hmem => ?_)
+      dsimp only [advT, advTruncT, GPVWordAdversary.toTyped]
+      rw [List.take_of_length_le (hlen _ _ _ hmem)]
+    simp only [gpvIBELWEProb, hadv]
+  exact ⟨hgame false, hgame true, hlwe⟩
 
 /-- **Query-cap compilation onto `gpvIBE_advantage_le_concreteError` from stage-1
 `ComputesOracleInTimeAndQueriesOn` and a stage-2 oracle query cap:** uses `hChoose.1.length_le` to
@@ -375,42 +246,21 @@ theorem advantage_gpvWordAdversary_le_of_computesOracleInTimeAndQueriesOn
     Game.advantage (gpvIBEGame T η advT false) (gpvIBEGame T η advT true) ≤
       gpvIBEConcreteError Q₁ Q₂ ε_keyGen ε_pre ε_syn (gpvIBELWEProb η Q₁ D advT) := by
   intro I₁ Q₁ LO Q₂ advT
-  let advTrunc : GPVIBEAdversary n m w (List Bool) :=
-    { choose := advT.choose, guess := fun st ct => advT.guess (st.take LO) ct }
-  have hstep : ∀ q : Bool × List Bool, ProbOracleComp.IsQueryBounded
-      (if q.1 then encodeH <$> ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool))
-          (Sum.inr q.2)
-       else encodePre <$> ProbOracleComp.query (spec := GPVIBEOracleSpec n m w (List Bool))
-          (Sum.inl q.2)) 1 := fun ⟨isH, _⟩ => by
-    cases isH <;> exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.IsQueryBounded.query _)
-  have hq : advTrunc.QueryBounded Q₁ Q₂ :=
-    ⟨fun A => ProbOracleComp.IsQueryBounded.simulate hstep ((hChoose.2 A).mono
-        (le_stepEnvelope q₁ (by simp [Cslib.Matrix.encBinary, I₁, gpvChooseInputLen,
-          Cslib.Matrix.length_toBinary]))),
-     fun st ct => ProbOracleComp.IsQueryBounded.simulate hstep
-        ((hGuess (st.take LO) (DualRegev.serializeCiphertext ct)).mono
+  let advTruncT := (GPVWordAdversary.mk adv.choose
+    (fun st ct => adv.guess (st.take LO) ct)).toTyped n m w encodePre encodeH
+  have hq : advTruncT.QueryBounded Q₁ Q₂ :=
+    ⟨fun A => ProbOracleComp.IsQueryBounded.simulate (gpvWordOracleStep_isQueryBounded encodePre
+        encodeH) ((hChoose.2 A).mono (le_stepEnvelope q₁ (by
+          simp [Cslib.Matrix.encBinary, I₁, gpvChooseInputLen, Cslib.Matrix.length_toBinary]))),
+     fun st ct => ProbOracleComp.IsQueryBounded.simulate (gpvWordOracleStep_isQueryBounded encodePre
+        encodeH) ((hGuess (st.take LO) (DualRegev.serializeCiphertext ct)).mono
           (le_stepEnvelope q₂ (length_gpvGuessInput_le ct (List.length_take_le LO st))))⟩
-  have hgame (bit : Bool) : gpvIBEGame T η advT bit = gpvIBEGame T η advTrunc bit := by
-    unfold gpvIBEGame gpvIBEGameCore
-    refine PMF.bind_congr_on_support _ _ _ fun ⟨A, tr⟩ _ =>
-      PMF.bind_congr_on_support _ _ _ fun ⟨⟨idStar, m₀, m₁, st⟩, st₁⟩ hmem => ?_
-    dsimp only [advTrunc]
-    rw [List.take_of_length_le
-      (choose_state_length_le_of_computesOracleInTimeOn encodePre encodeH adv hChoose.1 _ A _ hmem)]
-  have hlwe : gpvIBELWEProb η Q₁ D advT = gpvIBELWEProb η Q₁ D advTrunc := by
-    have hadv : gpvIBELWEAdv Q₁ D advT = gpvIBELWEAdv Q₁ D advTrunc := funext fun M => by
-      unfold gpvIBELWEAdv gpvIBESimPhase
-      refine PMF.bind_congr_on_support _ _ _ fun bit _ => congrArg (PMF.map fun x => x ^^ bit)
-        (PMF.bind_congr_on_support _ _ _ fun iStar _ =>
-          PMF.bind_congr_on_support _ _ _ fun ⟨ch, st₁⟩ hmem => ?_)
-      dsimp only [advTrunc]
-      rw [List.take_of_length_le
-        (choose_state_length_le_of_computesOracleInTimeOn encodePre encodeH adv hChoose.1 _ _ _
-          hmem)]
-    simp only [gpvIBELWEProb, hadv]
-  rw [hgame false, hgame true, hlwe]
-  exact gpvIBE_advantage_le_concreteError T D advTrunc hq hkey hpre hsyn
+  obtain ⟨hgF, hgT, hlwe⟩ := gpvWordTrunc_game_and_lweProb_eq (η := η) (q₁ := Q₁) (LO := LO) T D
+    encodePre encodeH adv fun oracle s A ch s' hsupp => (hChoose.1.length_le A oracle s s'
+      hsupp).trans (le_stepEnvelope t₁ (by simp [Cslib.Matrix.encBinary, I₁, gpvChooseInputLen,
+        Cslib.Matrix.length_toBinary]))
+  rw [hgF, hgT, hlwe]
+  exact gpvIBE_advantage_le_concreteError T D advTruncT hq hkey hpre hsyn
 
 /-- **Query-cap compilation onto `gpvIBE_advantage_le_concreteError` from native
 `ComputesOracleInTimeOn` stage clocks alone:** derives stage query caps via
@@ -671,5 +521,296 @@ theorem not_gpvIBE_indistinguishableWithin_noiseless {n m w : ℕ} {Trapdoor ID 
     (by simpa [advantage_gpvIBEGame_gpvOneQueryNoiselessAdv_eq_one T id₀ hw hinj] using hlt)
 
 end SharpnessAndRefutations
+
+/-! ### Uniform Strict-PPT Word Reduction to `(m + 1)`-Sample `DecisionLWE` (`#13801`) -/
+
+section WordPPTReduction
+
+private theorem closeTo_gpvIBESimHandler1PMF {n m w q₁ : ℕ} {ID : Type} [DecidableEq ID]
+    {D D' : PMF (Fin m → ℤ)} {δ : ℝ≥0} (hD : CloseTo D D' (δ : ℝ≥0∞))
+    (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) (uSlot : Fin n → ZMod (2 ^ w))
+    (iStar : Fin (q₁ + 1)) (req : ID ⊕ ID) (s : GPVIBESimCache n m w ID × Bool) :
+    CloseTo (gpvIBESimHandler1PMF D A uSlot iStar req s)
+      (gpvIBESimHandler1PMF D' A uSlot iStar req s) (δ : ℝ≥0∞) := by
+  rcases s with ⟨cache, ab⟩
+  rcases req with id | id <;> simp only [gpvIBESimHandler1PMF] <;> cases hlk : cache.lookup id with
+  | some val => rcases val with ⟨_, _ | _⟩ <;> exact (CloseTo.refl _).mono zero_le
+  | none => dsimp only; by_cases hlen : cache.length = iStar.val <;>
+      [exact (by simp only [hlen, ↓reduceIte]; exact (CloseTo.refl _).mono zero_le);
+       exact (by simp only [hlen, ↓reduceIte]; exact hD.map _)]
+
+private theorem closeTo_gpvIBESimHandler2PMF {n m w : ℕ} {ID : Type} [DecidableEq ID]
+    {D D' : PMF (Fin m → ℤ)} {δ : ℝ≥0} (hD : CloseTo D D' (δ : ℝ≥0∞))
+    (A : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) (idStar : ID)
+    (req : ID ⊕ ID) (s : GPVIBESimCache n m w ID × Bool) :
+    CloseTo (gpvIBESimHandler2PMF D A idStar req s)
+      (gpvIBESimHandler2PMF D' A idStar req s) (δ : ℝ≥0∞) := by
+  rcases s with ⟨cache, ab⟩
+  rcases req with id | id
+  · simp only [gpvIBESimHandler2PMF]
+    by_cases hid : id = idStar
+    · simp only [hid, ↓reduceIte]; exact (CloseTo.refl _).mono zero_le
+    · simp only [hid, ↓reduceIte]
+      cases hlk : cache.lookup id with
+      | some val => rcases val with ⟨_, _ | _⟩ <;> exact (CloseTo.refl _).mono zero_le
+      | none => exact hD.map _
+  · simp only [gpvIBESimHandler2PMF]
+    cases hlk : cache.lookup id with
+    | some _ => exact (CloseTo.refl _).mono zero_le
+    | none => exact hD.map _
+
+private theorem gpvIBELWEProb_closeTo_le {n m w η q₁ q₂ : ℕ} {ID : Type} [DecidableEq ID]
+    (D D' : PMF (Fin m → ℤ)) (adv : GPVIBEAdversary n m w ID) (hq : adv.QueryBounded q₁ q₂)
+    {δ : ℝ≥0} (hD : CloseTo D D' (δ : ℝ≥0∞)) :
+    gpvIBELWEProb η q₁ D adv ≤
+      gpvIBELWEProb η q₁ D' adv + 2 * ((q₁ + q₂ : ℕ) : ℝ≥0) * δ := by
+  have hadv_close (M : _root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w))) :
+      CloseTo (gpvIBELWEAdv q₁ D adv M) (gpvIBELWEAdv q₁ D' adv M)
+        (((q₁ + q₂ : ℕ) : ℝ≥0∞) * (δ : ℝ≥0∞)) := by
+    unfold gpvIBELWEAdv gpvIBESimPhase
+    simp only [PMF.map_bind]
+    peel_binds bit iStar
+    refine CloseTo.mono ?_ (le_of_eq (show (q₁ : ℝ≥0∞) * (δ : ℝ≥0∞) + (q₂ : ℝ≥0∞) * (δ : ℝ≥0∞) =
+        ((q₁ + q₂ : ℕ) : ℝ≥0∞) * (δ : ℝ≥0∞) by push_cast; ring))
+    refine (ProbOracleComp.closeTo_runWith_of_isQueryBounded
+      (closeTo_gpvIBESimHandler1PMF hD (fun i j => M i.succ j.succ) (fun j => M 0 j.succ) iStar)
+      (hq.1 (fun i j => M i.succ j.succ)) ([], false)).bind fun ⟨ch, cache₁, ab₁⟩ _ => ?_
+    by_cases hcond :
+        (ab₁ || !decide (gpvTargetSlot q₁ (cache₁.map Prod.fst) ch.idStar = iStar)) = true
+    · simp only [hcond, ↓reduceIte]
+      exact (CloseTo.refl _).mono zero_le
+    · simp only [hcond, Bool.false_eq_true, ↓reduceIte, PMF.pure_bind]
+      exact ((ProbOracleComp.closeTo_runWith_of_isQueryBounded
+        (closeTo_gpvIBESimHandler2PMF hD _ ch.idStar) (hq.2 ch.state _) _).map _).map _
+  have hdist (law : PMF (_root_.Matrix (Fin (m + 1)) (Fin (n + 1)) (ZMod (2 ^ w)))) :
+      Game.advantage (law.bind (gpvIBELWEAdv q₁ D adv)) (law.bind (gpvIBELWEAdv q₁ D' adv)) ≤
+        ((q₁ + q₂ : ℕ) : ℝ≥0) * δ := by
+    exact_mod_cast Game.closeTo_iff_coe_advantage_le.mp
+      (CloseTo.bind_right law fun M _ => hadv_close M)
+  unfold gpvIBELWEProb
+  have h1 := hdist (LWE.publicMatrixLaw n (m + 1) (LWE.noiseLaw w η))
+  have h2 := hdist (PMF.uniformOfFintype _)
+  game_trans
+    [(LWE.publicMatrixLaw n (m + 1) (LWE.noiseLaw w η)).bind (gpvIBELWEAdv q₁ D' adv),
+     (PMF.uniformOfFintype _).bind (gpvIBELWEAdv q₁ D' adv)]
+    using [h1, le_rfl, h2]
+
+private theorem gpvIBE_advantage_le_of_lweAdvantage_closeTo {n m w η q₁ q₂ : ℕ} {Trapdoor : Type}
+    (T : GPVTrapdoor n m w Trapdoor) (D : PMF (Fin m → ℤ))
+    (D_prog : ProbComp (List ℤ)) (adv : GPVIBEAdversary n m w (List Bool))
+    (hq : adv.QueryBounded q₁ q₂) {ε_keyGen ε_pre ε_syn δ_D ε_lwe : ℝ≥0}
+    (hkey : CloseTo ((ProbComp.eval T.trapGen).map Prod.fst)
+      (PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))) ε_keyGen)
+    (hpre : ∀ keys ∈ (ProbComp.eval T.trapGen).support, ∀ u ∈ (gpvSyndromeDist D keys.1).support,
+      CloseTo (ProbComp.eval (T.samplePre keys.2 u)) (gpvCondPre D keys.1 u) ε_pre)
+    (hsyn : CloseTo
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind
+        fun A => (PMF.uniformOfFintype (Fin n → ZMod (2 ^ w))).map (A, ·))
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))).bind
+        fun A => (gpvSyndromeDist D A).map (A, ·)) ε_syn)
+    (hD_close : CloseTo D ((ProbComp.eval D_prog).map (gpvVecOfList m)) (δ_D : ℝ≥0∞))
+    (hlwe : ((q₁ + 1 : ℕ) : ℝ≥0) *
+      gpvIBELWEProb η q₁ ((ProbComp.eval D_prog).map (gpvVecOfList m)) adv ≤
+        2 * ((q₁ + 2 : ℕ) : ℝ≥0) * ε_lwe) :
+    Game.advantage (gpvIBEGame T η adv false) (gpvIBEGame T η adv true) ≤
+      2 * ε_keyGen +
+        2 * ((q₁ + q₂ : ℕ) : ℝ≥0) * ε_pre +
+        2 * ((2 * q₁ + q₂ + 2 : ℕ) : ℝ≥0) * ε_syn +
+        4 * ((q₁ + 1 : ℕ) : ℝ≥0) * ((q₁ + q₂ : ℕ) : ℝ≥0) * δ_D +
+        4 * ((q₁ + 2 : ℕ) : ℝ≥0) * ε_lwe := by
+  have hconc := gpvIBE_advantage_le_concreteError (η := η) T D adv hq hkey hpre hsyn
+  have hcloseD := gpvIBELWEProb_closeTo_le (η := η) D
+    ((ProbComp.eval D_prog).map (gpvVecOfList m)) adv hq hD_close
+  have hmain : 2 * ((q₁ + 1 : ℕ) : ℝ≥0) * gpvIBELWEProb η q₁ D adv ≤
+      4 * ((q₁ + 1 : ℕ) : ℝ≥0) * ((q₁ + q₂ : ℕ) : ℝ≥0) * δ_D +
+        4 * ((q₁ + 2 : ℕ) : ℝ≥0) * ε_lwe := by
+    calc 2 * ((q₁ + 1 : ℕ) : ℝ≥0) * gpvIBELWEProb η q₁ D adv
+        ≤ 2 * ((q₁ + 1 : ℕ) : ℝ≥0) *
+            (gpvIBELWEProb η q₁ ((ProbComp.eval D_prog).map (gpvVecOfList m)) adv +
+              2 * ((q₁ + q₂ : ℕ) : ℝ≥0) * δ_D) :=
+          mul_le_mul_of_nonneg_left hcloseD bot_le
+      _ = 2 * (((q₁ + 1 : ℕ) : ℝ≥0) *
+            gpvIBELWEProb η q₁ ((ProbComp.eval D_prog).map (gpvVecOfList m)) adv) +
+            4 * ((q₁ + 1 : ℕ) : ℝ≥0) * ((q₁ + q₂ : ℕ) : ℝ≥0) * δ_D := by ring
+      _ ≤ 2 * (2 * ((q₁ + 2 : ℕ) : ℝ≥0) * ε_lwe) +
+            4 * ((q₁ + 1 : ℕ) : ℝ≥0) * ((q₁ + q₂ : ℕ) : ℝ≥0) * δ_D := by gcongr
+      _ = _ := by ring
+  unfold gpvIBEConcreteError at hconc
+  refine hconc.trans ?_
+  calc 2 * ε_keyGen + 2 * ((q₁ + q₂ : ℕ) : ℝ≥0) * ε_pre +
+          2 * ((2 * q₁ + q₂ + 2 : ℕ) : ℝ≥0) * ε_syn +
+          2 * ((q₁ + 1 : ℕ) : ℝ≥0) * gpvIBELWEProb η q₁ D adv
+      ≤ 2 * ε_keyGen + 2 * ((q₁ + q₂ : ℕ) : ℝ≥0) * ε_pre +
+          2 * ((2 * q₁ + q₂ + 2 : ℕ) : ℝ≥0) * ε_syn +
+          (4 * ((q₁ + 1 : ℕ) : ℝ≥0) * ((q₁ + q₂ : ℕ) : ℝ≥0) * δ_D +
+            4 * ((q₁ + 2 : ℕ) : ℝ≥0) * ε_lwe) := by gcongr
+    _ = _ := by ring
+
+/-- **Concrete finite-control security of `GPVIBE` from `LWE.WithinLWEControl`**:
+for any unary polynomial-time parameters `(n, m, w, q₁)`, PPT integer-list preimage sampler
+`D_prog` within `δ_D κ` of the ideal preimage law `D κ`, and `GPVWordAdversaryFamily.IsPPT`
+adversary `adv` whose typed compilation is `(q₁ κ, q₂ κ)`-query bounded, there exists a single
+polynomially bounded finite-control profile `B` such that `gpvIBEGame` advantage is explicitly
+bounded in terms of `εLWE κ B` and the trapdoor/preimage/syndrome errors. -/
+theorem gpvIBE_advantage_le_of_lweControlWithin {n m w η q₁ q₂ : ℕ → ℕ} {Trapdoor : ℕ → Type}
+    (T : ∀ κ, GPVTrapdoor (n κ) (m κ) (w κ) (Trapdoor κ))
+    (D : ∀ κ, PMF (Fin (m κ) → ℤ)) (D_prog : ℕ → ProbComp (List ℤ))
+    (adv : GPVWordAdversaryFamily)
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hw : ComputableInPolyTime w encUnary encUnary)
+    (hq₁ : ComputableInPolyTime q₁ encUnary encUnary)
+    (hD_ppt : IsPPTOn encUnary (encList encIntBin) D_prog) (hadv : adv.IsPPT)
+    (hq : ∀ κ, ((adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+      (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))).QueryBounded (q₁ κ) (q₂ κ))
+    {ε_keyGen ε_pre ε_syn δ_D : ℕ → ℝ≥0}
+    (hkey : ∀ κ, CloseTo ((ProbComp.eval (T κ).trapGen).map Prod.fst)
+      (PMF.uniformOfFintype (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
+      (ε_keyGen κ))
+    (hpre : ∀ κ, ∀ keys ∈ (ProbComp.eval (T κ).trapGen).support,
+      ∀ u ∈ (gpvSyndromeDist (D κ) keys.1).support,
+        CloseTo (ProbComp.eval ((T κ).samplePre keys.2 u))
+          (gpvCondPre (D κ) keys.1 u) (ε_pre κ))
+    (hsyn : ∀ κ, CloseTo
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)))).bind
+        fun A => (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ))).map (A, ·))
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)))).bind
+        fun A => (gpvSyndromeDist (D κ) A).map (A, ·)) (ε_syn κ))
+    (hD_close : ∀ κ, CloseTo (D κ)
+      ((ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ))) (δ_D κ : ℝ≥0∞))
+    {εLWE : ℕ → ControlProfile → ℝ≥0}
+    (hLWE : Game.IndistinguishableWithin
+      (fun (DLWE : LWE.Distinguisher n (fun κ => m κ + 1) w) κ =>
+        LWE.realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
+          (PMF.pi fun _ : Fin (m κ + 1) => LWE.noiseLaw (w κ) (η κ)) (DLWE κ))
+      (fun (DLWE : LWE.Distinguisher n (fun κ => m κ + 1) w) κ =>
+        LWE.randomGame (DLWE κ))
+      (LWE.WithinLWEControl n (fun κ => m κ + 1) w) εLWE) :
+    ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧ ∀ κ,
+      Game.advantage
+          (gpvIBEGame (T κ) (η κ) ((adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+            (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))) false)
+          (gpvIBEGame (T κ) (η κ) ((adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+            (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))) true) ≤
+        2 * ε_keyGen κ +
+          2 * ((q₁ κ + q₂ κ : ℕ) : ℝ≥0) * ε_pre κ +
+          2 * ((2 * q₁ κ + q₂ κ + 2 : ℕ) : ℝ≥0) * ε_syn κ +
+          4 * ((q₁ κ + 1 : ℕ) : ℝ≥0) * ((q₁ κ + q₂ κ : ℕ) : ℝ≥0) * δ_D κ +
+          4 * ((q₁ κ + 2 : ℕ) : ℝ≥0) * εLWE κ B := by
+  obtain ⟨B, hBpoly, hB⟩ := exists_withinControlProfile_of_isPPTOn
+    (isPPT_gpvWordLWEDistinguisher hn hm hw hq₁ hD_ppt hadv)
+  refine ⟨B, hBpoly, fun κ => ?_⟩
+  have hctrl : LWE.advantage (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
+      (PMF.pi fun _ : Fin (m κ + 1) => LWE.noiseLaw (w κ) (η κ))
+      (gpvWordLWEDistinguisher n m w D_prog q₁ adv κ) ≤ εLWE κ B :=
+    hLWE κ B (gpvWordLWEDistinguisher n m w D_prog q₁ adv) (hB κ)
+  have hlwe : ((q₁ κ + 1 : ℕ) : ℝ≥0) *
+      gpvIBELWEProb (η κ) (q₁ κ) ((ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ)))
+        ((adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+          (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))) ≤
+      2 * ((q₁ κ + 2 : ℕ) : ℝ≥0) * εLWE κ B :=
+    (mul_gpvIBELWEProb_le_advantage n m w η q₁ D_prog adv κ).trans (by gcongr)
+  exact gpvIBE_advantage_le_of_lweAdvantage_closeTo (T κ) (D κ) (D_prog κ) _ (hq κ)
+    (hkey κ) (hpre κ) (hsyn κ) (hD_close κ) hlwe
+
+/-- **Asymptotic IND-ID-CPA security of `GPVIBE` under `DecisionLWE` (`#13801` item 1)**:
+for any unary polynomial-time parameters `(n, m, w)`, PPT integer-list sampler `D_prog` within
+negligible statistical distance `δ_D` of the ideal preimage law `D`, and negligible trapdoor,
+preimage, and syndrome errors, `(m + 1)`-sample `DecisionLWE` implies that every
+`GPVWordAdversaryFamily.IsPPT` adversary has negligible IND-ID-CPA advantage in `gpvIBEGame`. -/
+theorem gpvIBE_negligible_of_decisionLWE {n m w η : ℕ → ℕ} {Trapdoor : ℕ → Type}
+    (T : ∀ κ, GPVTrapdoor (n κ) (m κ) (w κ) (Trapdoor κ))
+    (D : ∀ κ, PMF (Fin (m κ) → ℤ)) (D_prog : ℕ → ProbComp (List ℤ))
+    (hn : ComputableInPolyTime n encUnary encUnary)
+    (hm : ComputableInPolyTime m encUnary encUnary)
+    (hw : ComputableInPolyTime w encUnary encUnary)
+    (hD_ppt : IsPPTOn encUnary (encList encIntBin) D_prog)
+    {ε_keyGen ε_pre ε_syn δ_D : ℕ → ℝ≥0}
+    (hkey : ∀ κ, CloseTo ((ProbComp.eval (T κ).trapGen).map Prod.fst)
+      (PMF.uniformOfFintype (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
+      (ε_keyGen κ))
+    (hpre : ∀ κ, ∀ keys ∈ (ProbComp.eval (T κ).trapGen).support,
+      ∀ u ∈ (gpvSyndromeDist (D κ) keys.1).support,
+        CloseTo (ProbComp.eval ((T κ).samplePre keys.2 u))
+          (gpvCondPre (D κ) keys.1 u) (ε_pre κ))
+    (hsyn : ∀ κ, CloseTo
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)))).bind
+        fun A => (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ))).map (A, ·))
+      ((PMF.uniformOfFintype (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)))).bind
+        fun A => (gpvSyndromeDist (D κ) A).map (A, ·)) (ε_syn κ))
+    (hD_close : ∀ κ, CloseTo (D κ)
+      ((ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ))) (δ_D κ : ℝ≥0∞))
+    (hkey_neg : Negligible ε_keyGen) (hpre_neg : Negligible ε_pre)
+    (hsyn_neg : Negligible ε_syn) (hD_neg : Negligible δ_D)
+    (hLWE : DecisionLWE n (fun κ => m κ + 1) w (fun κ => LWE.noiseLaw (w κ) (η κ))) :
+    ∀ adv : GPVWordAdversaryFamily, adv.IsPPT →
+      Negligible fun κ =>
+        Game.advantage
+          (gpvIBEGame (T κ) (η κ) ((adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+            (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))) false)
+          (gpvIBEGame (T κ) (η κ) ((adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+            (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))) true) := by
+  intro adv hadv
+  obtain ⟨t₁, ht₁_poly, ht₁⟩ := isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mp hadv.1
+  obtain ⟨c₁, d₁, hc₁⟩ := ht₁_poly.exists_le
+  let q₁ : ℕ → ℕ := fun κ => c₁ * (κ + m κ * n κ * w κ + 1) ^ d₁
+  have hq₁_comp : ComputableInPolyTime q₁ encUnary encUnary := by
+    unfold q₁
+    fun_prop
+  obtain ⟨c₂, d₂, hc₂⟩ := hadv.2.query_bounds
+  let q₂ : ℕ → ℕ := fun κ => c₂ * (2 * κ + 2 * q₁ κ + (m κ + 1) * w κ + 4) ^ d₂
+  have hq₂_comp : ComputableInPolyTime q₂ encUnary encUnary := by
+    unfold q₂
+    fun_prop
+  have hq₁_poly := hq₁_comp.polynomiallyBounded
+  have hq₂_poly := hq₂_comp.polynomiallyBounded
+  have hlwe_neg : Negligible fun κ => LWE.advantage _ _
+      (gpvWordLWEDistinguisher n m w D_prog q₁ adv κ) :=
+    hLWE _ (isPPT_gpvWordLWEDistinguisher hn hm hw hq₁_comp hD_ppt hadv)
+  have hbound (κ : ℕ) :
+      Game.advantage
+          (gpvIBEGame (T κ) (η κ) ((adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+            (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))) false)
+          (gpvIBEGame (T κ) (η κ) ((adv.atParam κ).toTyped (n κ) (m κ) (w κ)
+            (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))) true) ≤
+        2 * ε_keyGen κ + 2 * ((q₁ κ + q₂ κ : ℕ) : ℝ≥0) * ε_pre κ +
+          2 * ((2 * q₁ κ + q₂ κ + 2 : ℕ) : ℝ≥0) * ε_syn κ +
+          4 * ((q₁ κ + 1 : ℕ) : ℝ≥0) * ((q₁ κ + q₂ κ : ℕ) : ℝ≥0) * δ_D κ +
+          4 * ((q₁ κ + 2 : ℕ) : ℝ≥0) * LWE.advantage
+            (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
+            (PMF.pi fun _ : Fin (m κ + 1) => LWE.noiseLaw (w κ) (η κ))
+            (gpvWordLWEDistinguisher n m w D_prog q₁ adv κ) := by
+    let advTrunc : GPVIBEAdversary (n κ) (m κ) (w κ) (List Bool) :=
+      (GPVWordAdversary.mk (adv.choose κ)
+        (fun st ct => adv.guess κ (st.take (q₁ κ)) ct)).toTyped (n κ) (m κ) (w κ)
+        (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ))
+    have hqb : advTrunc.QueryBounded (q₁ κ) (q₂ κ) :=
+      ⟨fun A => ProbOracleComp.IsQueryBounded.simulate (gpvWordOracleStep_isQueryBounded _ _)
+          ((ht₁.isQueryBounded κ (Cslib.Matrix.toBinary A)).mono
+            ((hc₁ (κ, (Cslib.Matrix.toBinary A).length)).trans_eq
+              (by rw [Cslib.Matrix.length_toBinary]))),
+       fun st ct => by
+          have hinp_len : (encProd encUnary (encProd encBits encBits)
+              (κ, st.take (q₁ κ), DualRegev.serializeCiphertext ct)).length + 1 ≤
+              2 * κ + 2 * q₁ κ + (m κ + 1) * w κ + 4 := by
+            have := List.length_take_le (q₁ κ) st
+            have : (DualRegev.serializeCiphertext ct).length = (m κ + 1) * w κ := by
+              rw [DualRegev.serializeCiphertext, Cslib.Matrix.length_toBinary, one_mul]
+            enc_len
+          exact ProbOracleComp.IsQueryBounded.simulate (gpvWordOracleStep_isQueryBounded _ _)
+            (((hc₂ _).1).mono (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left hinp_len d₂)))⟩
+    obtain ⟨hgF, hgT, hlwe⟩ := gpvWordTrunc_game_and_lweProb_eq (η := η κ) (q₁ := q₁ κ)
+      (LO := q₁ κ) (T κ) ((ProbComp.eval (D_prog κ)).map (gpvVecOfList (m κ)))
+      (gpvEncodePre (m κ)) (gpvEncodeSyndrome (n κ) (w κ)) (adv.atParam κ) fun _ _ A _ _ hs =>
+        (ht₁.length_le κ _ _ _ _ hs).trans ((hc₁ (κ, (Cslib.Matrix.toBinary A).length)).trans_eq
+          (by simp [q₁, Cslib.Matrix.length_toBinary]))
+    dsimp only [GPVWordAdversaryFamily.atParam] at hgF hgT hlwe ⊢
+    rw [hgF, hgT]
+    exact gpvIBE_advantage_le_of_lweAdvantage_closeTo (T κ) (D κ) (D_prog κ) advTrunc hqb
+      (hkey κ) (hpre κ) (hsyn κ) (hD_close κ)
+      (hlwe ▸ mul_gpvIBELWEProb_le_advantage n m w η q₁ D_prog adv κ)
+  negligible using hbound
+
+end WordPPTReduction
 
 end Cslib.Crypto.GPVIBE

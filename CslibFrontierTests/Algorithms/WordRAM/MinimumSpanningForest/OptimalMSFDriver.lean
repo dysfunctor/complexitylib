@@ -11,7 +11,7 @@ import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction.Thr
 import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.Driver
 
 /-!
-# Tests for Optimal MSF Driver and Theorem 5.8
+# Tests for the Word-Sized Natural-Weight MSF Driver
 
 Exercises `OptimalMSF/Driver.lean` across:
 

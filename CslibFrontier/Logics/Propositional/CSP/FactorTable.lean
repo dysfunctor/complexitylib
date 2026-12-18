@@ -14,7 +14,6 @@ import Mathlib.Algebra.BigOperators.Pi
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Tactic.Linarith
 
 /-!
 # Explicit array factor tables and tensor-network correspondence

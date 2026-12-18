@@ -69,6 +69,7 @@ namespace Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Finset
+open scoped TreeSchedule TreeSchedule.SeedAssignment
 
 namespace TreeSchedule.TreeState
 
@@ -323,12 +324,11 @@ private theorem rehashStoreLvlTwo_ge_iff
     (rehashStoreLvlTwo h2₀ hpre houtside hgood' x < j ↔
       canonicalStoreLvl seeds' (P.paddedDom d) hgood' x < j) := by
   dsimp only [rehashStoreLvlTwo]; rw [dite_eq_left hxA]
-  by_cases hlt_c : canonicalStoreLvl seeds' (P.paddedDom d) hgood' x < ℓ₀
-  · rw [dite_eq_left hlt_c]
-    have hy_lt := (mem_filter.mp ((rehashWaitEquiv h2₀ hpre houtside hgood').symm
+  split_ifs with hlt_c
+  · have := (mem_filter.mp ((rehashWaitEquiv h2₀ hpre houtside hgood').symm
       ⟨x, mem_filter.mpr ⟨hxA, hlt_c⟩⟩).property).2
-    exact ⟨by constructor <;> intro <;> omega, by constructor <;> intro <;> omega⟩
-  · rw [dite_eq_right hlt_c]; exact ⟨Iff.rfl, Iff.rfl⟩
+    grind
+  · exact ⟨Iff.rfl, Iff.rfl⟩
 
 private theorem card_filter_rehashStoreLvlTwo_lt {j : ℕ} (hj_lt : j < ℓ₀) :
     let A₀ := seeds'.activeAt (P.paddedDom d) ℓ₀ hℓ₀ u₀
@@ -340,18 +340,17 @@ private theorem card_filter_rehashStoreLvlTwo_lt {j : ℕ} (hj_lt : j < ℓ₀) 
   have hlt_of : ∀ {x}, x ∈ A₀.filter (fun x => rehashStoreLvlTwo h2₀ hpre houtside hgood' x
       = j) → canonLvl x < ℓ₀ := fun hx => by
     obtain ⟨hxA, hsl⟩ := mem_filter.mp hx
-    by_contra hge
-    dsimp only [rehashStoreLvlTwo] at hsl; dsimp only [canonLvl] at hge
-    rw [dite_eq_left hxA, dite_eq_right hge] at hsl; omega
+    dsimp only [rehashStoreLvlTwo] at hsl; rw [dite_eq_left hxA] at hsl
+    dsimp only [canonLvl]; split_ifs at hsl <;> omega
   refine Finset.card_bij
     (fun x hx => (φ.symm ⟨x, mem_filter.mpr ⟨(mem_filter.mp hx).1, hlt_of hx⟩⟩).val)
     (fun x hx => ?_)
     (fun _ _ _ _ heq => congrArg Subtype.val (φ.symm.injective (Subtype.ext heq)))
     (fun y hy => ?_)
   · obtain ⟨hxA, hsl⟩ := mem_filter.mp hx
-    have hlt_c := hlt_of hx
-    dsimp only [rehashStoreLvlTwo] at hsl; rw [dite_eq_left hxA, dite_eq_left hlt_c] at hsl
-    exact mem_filter.mpr ⟨(mem_filter.mp (φ.symm ⟨x, mem_filter.mpr ⟨hxA, hlt_c⟩⟩).property).1, hsl⟩
+    dsimp only [rehashStoreLvlTwo] at hsl; rw [dite_eq_left hxA, dite_eq_left (hlt_of hx)] at hsl
+    exact mem_filter.mpr
+      ⟨(mem_filter.mp (φ.symm ⟨x, mem_filter.mpr ⟨hxA, hlt_of hx⟩⟩).property).1, hsl⟩
   · obtain ⟨hyA, hsly⟩ := mem_filter.mp hy
     let hyU : y ∈ A₀.filter fun w => storeLvl w < ℓ₀ := mem_filter.mpr ⟨hyA, by omega⟩
     let x_sub := φ ⟨y, hyU⟩
@@ -439,40 +438,6 @@ private theorem validStoreLvl_rehashStoreLvlTwo :
 
 end RehashTwo
 
-private structure NodeAgree
-    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
-    (st₁ st₂ : P.TreeState) {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ P.depth)
-    (v : Fin (P.numNodes j)) : Prop where
-  dom : st₁.nodeDom j hj1 hj v = st₂.nodeDom j hj1 hj v
-  query : ∀ k, st₁.nodeQuery scheme j hj1 hj v k = st₂.nodeQuery scheme j hj1 hj v k
-  wait : ∀ hj2 : 2 ≤ j, st₁.nodeWait j hj2 hj v = st₂.nodeWait j hj2 hj v
-  inner : ∀ (hj2 : 2 ≤ j) (hlt : j < P.depth), st₁.inner j hj2 hlt v = st₂.inner j hj2 hlt v
-
-private theorem nodeAgree_of_eq
-    {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
-    {st₁ st₂ : P.TreeState} {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j))
-    (hrt : ∀ h1 : j = 1, st₁.roots (h1 ▸ v) = st₂.roots (h1 ▸ v))
-    (hin : ∀ (hj2 : 2 ≤ j) (hlt : j < P.depth), st₁.inner j hj2 hlt v = st₂.inner j hj2 hlt v)
-    (hlf : ∀ hd : j = P.depth, st₁.leaves (hd ▸ v) = st₂.leaves (hd ▸ v)) :
-    NodeAgree scheme st₁ st₂ hj1 hj v := by
-  by_cases hj_one : j = 1
-  · subst hj_one; have hr := hrt rfl
-    exact ⟨by rw [nodeDom_one, nodeDom_one, hr],
-      fun k => by rw [nodeQuery_one, nodeQuery_one, hr], fun hj2 => by omega, fun hj2 => by omega⟩
-  · by_cases hlt : j < P.depth
-    · have hi := hin (by omega) hlt
-      exact ⟨by rw [nodeDom_inner _ hj1 (by omega) hlt hj, nodeDom_inner _ hj1 (by omega) hlt hj,
-          hi],
-        fun k => by rw [nodeQuery_inner _ _ hj1 (by omega) hlt hj,
-          nodeQuery_inner _ _ hj1 (by omega) hlt hj, hi],
-        fun hj2 => by rw [nodeWait_inner _ hj2 hlt hj, nodeWait_inner _ hj2 hlt hj, hi],
-        fun _ _ => hi⟩
-    · obtain rfl : j = P.depth := by omega
-      have hl := hlf rfl
-      exact ⟨by rw [nodeDom_depth, nodeDom_depth, hl],
-        fun k => by rw [nodeQuery_depth, nodeQuery_depth, hl],
-        fun _ => by rw [nodeWait_depth, nodeWait_depth, hl], fun _ hlt' => absurd hlt' (by omega)⟩
-
 section RehashOfPre
 
 variable {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
@@ -548,9 +513,9 @@ private theorem rehashSubtreeOfPre_untouched_roots
     (st.rehashSubtreeOfPre hpre seeds' houtside hgood').roots u₁ = st.roots u₁ := by
   have h1₀ := one_le_of_not_inSubtree hnot_sub
   dsimp only [rehashSubtreeOfPre]; rw [dite_eq_right (by omega)]
-  by_cases h1 : ℓ₀ = 1
-  · rw [dite_eq_left h1]; exact ite_eq_right hnot_sub
-  · rw [dite_eq_right h1]; exact ite_eq_right (hnot_anc (by omega))
+  split_ifs with h1
+  · exact ite_eq_right hnot_sub
+  · exact ite_eq_right (hnot_anc (by omega))
 
 private theorem rehashSubtreeOfPre_untouched_inner
     {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hlt : ℓ < P.depth) (v : Fin (P.numNodes ℓ))
@@ -560,9 +525,9 @@ private theorem rehashSubtreeOfPre_untouched_inner
       st.inner ℓ h2 hlt v := by
   have h1₀ := one_le_of_not_inSubtree hnot_sub
   dsimp only [rehashSubtreeOfPre]; rw [dite_eq_right (by omega)]
-  by_cases h1 : ℓ₀ = 1
-  · rw [dite_eq_left h1]; exact ite_eq_right hnot_sub
-  · rw [dite_eq_right h1]; dsimp only; rw [ite_eq_right hnot_sub]
+  split_ifs with h1
+  · exact ite_eq_right hnot_sub
+  · dsimp only; rw [ite_eq_right hnot_sub]
     split_ifs with hlt0 heq
     · exact absurd heq (hnot_anc hlt0)
     · rfl
@@ -575,35 +540,50 @@ private theorem rehashSubtreeOfPre_untouched_leaves
   dsimp only [rehashSubtreeOfPre]; rw [dite_eq_right (by omega)]
   split_ifs <;> simp [hnot_sub]
 
-private theorem rehashSubtreeOfPre_node_inSubtree
-    (h1₀ : 1 ≤ ℓ₀) {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j))
-    (hsub : P.InSubtree ℓ₀ u₀ j v) :
-    NodeAgree scheme (st.rehashSubtreeOfPre hpre seeds' houtside hgood')
-      (P.buildTreeFromSeeds scheme d st.sentCount seeds' hgood') hj1 hj v := by
-  refine nodeAgree_of_eq hj1 hj v ?_ ?_ ?_
-  · rintro rfl
-    have hℓ1 : ℓ₀ = 1 := by have := hsub.1; omega
-    subst hℓ1; dsimp only [rehashSubtreeOfPre]; simp [hsub]
-  · intro _ _
-    dsimp only [rehashSubtreeOfPre]; rw [dite_eq_right (by omega)]
-    by_cases h1 : ℓ₀ = 1 <;> simp [h1, hsub]
-  · rintro rfl
-    dsimp only [rehashSubtreeOfPre]; rw [dite_eq_right (by omega)]
-    by_cases h1 : ℓ₀ = 1 <;> simp [h1, hsub]
+private theorem rehashSubtreeOfPre_inner_inSubtree (h1₀ : 1 ≤ ℓ₀) {j : ℕ} (hj2 : 2 ≤ j)
+    (hlt : j < P.depth) (v : Fin (P.numNodes j)) (hsub : P.InSubtree ℓ₀ u₀ j v) :
+    (st.rehashSubtreeOfPre hpre seeds' houtside hgood').inner j hj2 hlt v =
+      (P.buildTreeFromSeeds scheme d st.sentCount seeds' hgood').inner j hj2 hlt v := by
+  dsimp only [rehashSubtreeOfPre]; rw [dite_eq_right (by omega)]
+  by_cases h1 : ℓ₀ = 1 <;> simp [h1, hsub]
 
-private theorem rehashSubtreeOfPre_node_outside
-    {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j))
-    (hnot_sub : ¬ P.InSubtree ℓ₀ u₀ j v)
-    (hnot_anc : ∀ hlt : j < ℓ₀, v ≠ P.ancestorAt hlt.le u₀) :
-    NodeAgree scheme (st.rehashSubtreeOfPre hpre seeds' houtside hgood') st hj1 hj v := by
-  refine nodeAgree_of_eq hj1 hj v ?_ ?_ ?_
-  · rintro rfl
-    exact st.rehashSubtreeOfPre_untouched_roots hpre seeds' houtside hgood' v hnot_sub hnot_anc
-  · intro hj2 hlt
-    exact st.rehashSubtreeOfPre_untouched_inner hpre seeds' houtside hgood'
-      hj2 hlt v hnot_sub hnot_anc
-  · rintro rfl
-    exact st.rehashSubtreeOfPre_untouched_leaves hpre seeds' houtside hgood' v hnot_sub
+private theorem rehashSubtreeOfPre_node_inSubtree (h1₀ : 1 ≤ ℓ₀) {j : ℕ} (hj1 : 1 ≤ j)
+    (hj : j ≤ P.depth) (v : Fin (P.numNodes j)) (hsub : P.InSubtree ℓ₀ u₀ j v) :
+    let st' := st.rehashSubtreeOfPre hpre seeds' houtside hgood'
+    let st_c := P.buildTreeFromSeeds scheme d st.sentCount seeds' hgood'
+    st'.nodeDom j hj1 hj v = st_c.nodeDom j hj1 hj v ∧
+    (∀ scheme' k, st'.nodeQuery scheme' j hj1 hj v k = st_c.nodeQuery scheme' j hj1 hj v k) ∧
+    (∀ hj2 : 2 ≤ j, st'.nodeWait j hj2 hj v = st_c.nodeWait j hj2 hj v) :=
+  node_congr (st.rehashSubtreeOfPre hpre seeds' houtside hgood')
+    (P.buildTreeFromSeeds scheme d st.sentCount seeds' hgood') hj1 hj v
+    (by
+      rintro rfl
+      obtain rfl : ℓ₀ = 1 := by have := hsub.1; omega
+      simp [rehashSubtreeOfPre, hsub])
+    (fun hj2 hlt => st.rehashSubtreeOfPre_inner_inSubtree hpre seeds' houtside hgood' h1₀
+      hj2 hlt v hsub)
+    (by
+      rintro rfl
+      dsimp only [rehashSubtreeOfPre]
+      rw [dite_eq_right (by omega)]
+      by_cases h1 : ℓ₀ = 1 <;> simp [h1, hsub])
+
+private theorem rehashSubtreeOfPre_node_outside {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ P.depth)
+    (v : Fin (P.numNodes j)) (hns : ¬ P.InSubtree ℓ₀ u₀ j v)
+    (hna : ∀ hlt : j < ℓ₀, v ≠ P.ancestorAt hlt.le u₀) :
+    let st' := st.rehashSubtreeOfPre hpre seeds' houtside hgood'
+    st'.nodeDom j hj1 hj v = st.nodeDom j hj1 hj v ∧
+    (∀ scheme' k, st'.nodeQuery scheme' j hj1 hj v k = st.nodeQuery scheme' j hj1 hj v k) ∧
+    (∀ hj2 : 2 ≤ j, st'.nodeWait j hj2 hj v = st.nodeWait j hj2 hj v) :=
+  node_congr (st.rehashSubtreeOfPre hpre seeds' houtside hgood') st hj1 hj v
+    (by
+      rintro rfl
+      exact st.rehashSubtreeOfPre_untouched_roots hpre seeds' houtside hgood' v hns hna)
+    (fun hj2 hlt => st.rehashSubtreeOfPre_untouched_inner hpre seeds' houtside hgood'
+      hj2 hlt v hns hna)
+    (by
+      rintro rfl
+      exact st.rehashSubtreeOfPre_untouched_leaves hpre seeds' houtside hgood' v hns)
 
 private theorem wellFormedPadded_rehash_pos {storeLvl' : Fin P.paddedUniv → ℕ}
     (h1₀ : 1 ≤ ℓ₀)
@@ -627,85 +607,81 @@ private theorem wellFormedPadded_rehash_pos {storeLvl' : Fin P.paddedUniv → �
   have hwf_c := P.wellFormedPadded_buildTreeFromSeeds scheme d st.sentCount seeds' hgood'
   have hsc := P.seeds_buildTreeFromSeeds scheme d st.sentCount seeds' hgood'
   have hsf := st.seeds_rehashSubtreeOfPre hpre seeds' houtside hgood'
-  have hsub_node := fun {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j))
-      (hsub : P.InSubtree ℓ₀ u₀ j v) =>
+  have hsub_node {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j))
+      (hsub : P.InSubtree ℓ₀ u₀ j v) :=
     st.rehashSubtreeOfPre_node_inSubtree hpre seeds' houtside hgood' h1₀ hj1 hj v hsub
-  have hout_node := fun {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j))
-      (hns : ¬ P.InSubtree ℓ₀ u₀ j v) (hna : ∀ hlt : j < ℓ₀, v ≠ P.ancestorAt hlt.le u₀) =>
+  have hout_node {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ P.depth) (v : Fin (P.numNodes j))
+      (hns : ¬ P.InSubtree ℓ₀ u₀ j v) (hna : ∀ hlt : j < ℓ₀, v ≠ P.ancestorAt hlt.le u₀) :=
     st.rehashSubtreeOfPre_node_outside hpre seeds' houtside hgood' hj1 hj v hns hna
   have tri : ∀ {j : ℕ} (v : Fin (P.numNodes j)), P.InSubtree ℓ₀ u₀ j v ∨
       (∃ hlt : j < ℓ₀, v = P.ancestorAt hlt.le u₀) ∨
-      (¬ P.InSubtree ℓ₀ u₀ j v ∧ ∀ hlt : j < ℓ₀, v ≠ P.ancestorAt hlt.le u₀) := fun v => by
-    by_cases hsub : P.InSubtree ℓ₀ u₀ _ v
-    · exact Or.inl hsub
-    · by_cases hanc_ex : ∃ hlt : _ < ℓ₀, v = P.ancestorAt hlt.le u₀
-      · exact Or.inr (Or.inl hanc_ex)
-      · exact Or.inr (Or.inr ⟨hsub, fun hlt he => hanc_ex ⟨hlt, he⟩⟩)
+      (¬ P.InSubtree ℓ₀ u₀ j v ∧ ∀ hlt : j < ℓ₀, v ≠ P.ancestorAt hlt.le u₀) := fun v => by grind
   exact
     { goodSeeds := by rwa [hsf]
       storeLvl_bounds := hbounds, storeLvl_outside := hstore_out
       dom_eq := fun j hj1 hj v => by
         rw [hsf]
         rcases tri v with hsub | ⟨hlt, rfl⟩ | ⟨hsub, hnot_anc⟩
-        · rw [(hsub_node hj1 hj v hsub).dom, hwf_c.dom_eq j hj1 hj v, hsc]
+        · rw [(hsub_node hj1 hj v hsub).1, hwf_c.dom_eq j hj1 hj v, hsc]
           exact congrArg _ (filter_congr fun x hx => (hsub_iff hj hsub x hx).1.symm)
         · obtain ⟨hvsl', hrt, hin⟩ := hanc (by omega)
-          by_cases hj_one : j = 1
-          · subst hj_one; rw [nodeDom_one, hrt, dom_buildRootOfStoreLvl d seeds' hgood' hvsl']
+          rcases eq_or_ne j 1 with rfl | hj1'
+          · rw [nodeDom_one, hrt, dom_buildRootOfStoreLvl d seeds' hgood' hvsl']
           · rw [nodeDom_inner _ hj1 (by omega) (hlt.trans_le hℓ₀), hin (by omega) hlt _,
               dom_buildInnerOfStoreLvl]
-        · rw [(hout_node hj1 hj v hsub hnot_anc).dom, hpre.dom_eq_off j hj1 hj v hsub hnot_anc]
+        · rw [(hout_node hj1 hj v hsub hnot_anc).1, hpre.dom_eq_off j hj1 hj v hsub hnot_anc]
           exact image_filter_outside_congr houtside hj1 hj v hsub fun x hx => by
             rw [hout_eq hj hsub hnot_anc x hx]
       query_eq_of_storeLvl := fun j hj1 hj v x vx hdx hnx hsl => by
         rw [hsf] at hnx ⊢
         have hx_act : x ∈ seeds'.activeAt (P.paddedDom d) j hj v :=
-          SeedAssignment.mem_activeAt_iff.mpr ⟨(P.mem_paddedDom_iff d x).mpr (by simp [hdx]), hnx⟩
+          SeedAssignment.mem_activeAt_iff.mpr ⟨by simp [hdx], hnx⟩
         rcases tri v with hsub | ⟨hlt, rfl⟩ | ⟨hsub, hnot_anc⟩
-        · rw [(hsub_node hj1 hj v hsub).query]
+        · rw [(hsub_node hj1 hj v hsub).2.1]
           have hq := hwf_c.query_eq_of_storeLvl j hj1 hj v x vx hdx (by rwa [hsc])
             ((hsub_iff hj hsub x hx_act).1.mp hsl)
           rwa [hsc] at hq
         · obtain ⟨hvsl', hrt, hin⟩ := hanc (by omega)
-          by_cases hj_one : j = 1
-          · subst hj_one; rw [nodeQuery_one, hrt]
+          rcases eq_or_ne j 1 with rfl | hj1'
+          · rw [nodeQuery_one, hrt]
             exact query_buildRootOfStoreLvl hgood' hvsl' _ hdx hnx hsl
           · rw [nodeQuery_inner _ _ hj1 (by omega) (hlt.trans_le hℓ₀), hin (by omega) hlt _]
             exact query_buildInnerOfStoreLvl hgood' hvsl' hj1 (by omega) _ _ hdx hnx hsl
-        · rw [(hout_node hj1 hj v hsub hnot_anc).query]
+        · rw [(hout_node hj1 hj v hsub hnot_anc).2.1]
           exact query_eq_outside hpre houtside hj1 hj v hsub hnot_anc hdx hnx
             (hout_eq hj hsub hnot_anc x hx_act ▸ hsl)
       inner_full := fun j hj2 hlt v => by
         rcases tri v with hsub | ⟨hlt0, rfl⟩ | ⟨hsub, hnot_anc⟩
-        · rw [(hsub_node (by omega) hlt.le v hsub).inner hj2 hlt]
+        · rw [st.rehashSubtreeOfPre_inner_inSubtree hpre seeds' houtside hgood' h1₀ hj2 hlt v hsub]
           exact hwf_c.inner_full j hj2 hlt v
         · obtain ⟨_, _, hin⟩ := hanc (by omega)
-          rw [hin hj2 hlt0 hlt]; exact card_dom_buildInnerOfStoreLvl ..
+          rw [hin hj2 hlt0 hlt]
+          exact card_dom_buildInnerOfStoreLvl ..
         · rw [st.rehashSubtreeOfPre_untouched_inner hpre seeds' houtside hgood' hj2 hlt v
             hsub hnot_anc]
           exact hpre.inner_full_off j hj2 hlt v hsub hnot_anc
       wait_dom_eq := fun j hj2 hj v => by
         rw [hsf]
         rcases tri v with hsub | ⟨hlt, rfl⟩ | ⟨hsub, hnot_anc⟩
-        · rw [(hsub_node (by omega) hj v hsub).wait hj2, hwf_c.wait_dom_eq j hj2 hj v, hsc]
+        · rw [(hsub_node (by omega) hj v hsub).2.2 hj2, hwf_c.wait_dom_eq j hj2 hj v, hsc]
           exact congrArg _ (filter_congr fun x hx => (hsub_iff hj hsub x hx).2.symm)
         · obtain ⟨_, _, hin⟩ := hanc (by omega)
           rw [nodeWait_inner _ hj2 (hlt.trans_le hℓ₀), hin hj2 hlt _, wait_dom_buildInnerOfStoreLvl]
-        · rw [(hout_node (by omega) hj v hsub hnot_anc).wait hj2,
+        · rw [(hout_node (by omega) hj v hsub hnot_anc).2.2 hj2,
             hpre.wait_dom_eq_off j hj2 hj v hsub hnot_anc]
           exact image_filter_outside_congr houtside (by omega) hj v hsub fun x hx => by
             rw [hout_eq hj hsub hnot_anc x hx]
       wait_lookup_eq := fun j hj2 hj v x hx hsl => by
         rw [hsf] at hx ⊢
         rcases tri v with hsub | ⟨hlt, rfl⟩ | ⟨hsub, hnot_anc⟩
-        · rw [(hsub_node (by omega) hj v hsub).wait hj2]
+        · rw [(hsub_node (by omega) hj v hsub).2.2 hj2]
           have hw := hwf_c.wait_lookup_eq j hj2 hj v x (by rwa [hsc])
             ((hsub_iff hj hsub x hx).2.mp hsl)
           rwa [hsc] at hw
         · obtain ⟨hvsl', _, hin⟩ := hanc (by omega)
           rw [nodeWait_inner _ hj2 (hlt.trans_le hℓ₀), hin hj2 hlt _]
           exact wait_lookup_buildInnerOfStoreLvl hgood' hvsl' hj2 (hlt.trans_le hℓ₀) _ hx hsl
-        · rw [(hout_node (by omega) hj v hsub hnot_anc).wait hj2]
+        · rw [(hout_node (by omega) hj v hsub hnot_anc).2.2 hj2]
           exact wait_lookup_eq_outside hpre houtside hj2 hj v hsub hnot_anc hx
             (hout_eq hj hsub hnot_anc x hx ▸ hsl) }
 
@@ -792,18 +768,18 @@ theorem PreSpliceValid.of_singleKey_diff
   have hdiff : ∀ y, (y ∈ P.paddedDom d' ↔ y ∈ P.paddedDom d) ∨ st.seeds.nodeAt ℓ₀ hℓ₀ y = u₀ :=
     fun y => (eq_or_ne y q).elim (fun h => Or.inr (h ▸ hu₀)) fun hyq =>
       Or.inl (by simp only [P.mem_paddedDom_iff, hd_eq y hyq])
-  have hfilt_off : ∀ {j : ℕ} (hj : j ≤ P.depth) (w : Fin (P.numNodes j)),
-      ¬ P.InSubtree ℓ₀ u₀ j w → (∀ hlt0 : j < ℓ₀, w ≠ P.ancestorAt hlt0.le u₀) →
-      ∀ (p : ℕ → Prop) [DecidablePred p],
-        ((st.seeds.activeAt (P.paddedDom d') j hj w).filter fun y => p (storeLvl' y)) =
-          (st.seeds.activeAt (P.paddedDom d) j hj w).filter fun y => p (storeLvl y) := by
-    intro j hj w hsub_w hanc p _
+  have hne_q {j : ℕ} (hj : j ≤ P.depth) {w : Fin (P.numNodes j)}
+      (hsub_w : ¬ P.InSubtree ℓ₀ u₀ j w) (hanc : ∀ hlt0 : j < ℓ₀, w ≠ P.ancestorAt hlt0.le u₀)
+      {y : Fin P.paddedUniv} (hny : st.seeds.nodeAt j hj y = w) : y ≠ q :=
+    fun h => st.seeds.nodeAt_ne_of_off_subtree hℓ₀ hu₀ hj hsub_w hanc (h ▸ hny)
+  have hfilt_off {j : ℕ} (hj : j ≤ P.depth) (w : Fin (P.numNodes j))
+      (hsub_w : ¬ P.InSubtree ℓ₀ u₀ j w) (hanc : ∀ hlt0 : j < ℓ₀, w ≠ P.ancestorAt hlt0.le u₀)
+      (p : ℕ → Prop) [DecidablePred p] :
+      ((st.seeds.activeAt (P.paddedDom d') j hj w).filter fun y => p (storeLvl' y)) =
+        (st.seeds.activeAt (P.paddedDom d) j hj w).filter fun y => p (storeLvl y) := by
     rw [st.seeds.activeAt_eq_of_off_subtree_diff hℓ₀ hdiff hj w hsub_w hanc]
-    refine filter_congr fun y hy => ?_
-    have hyq : y ≠ q := fun h =>
-      st.seeds.nodeAt_ne_of_off_subtree hℓ₀ hu₀ hj hsub_w hanc
-        (h ▸ (SeedAssignment.mem_activeAt_iff.mp hy).2)
-    rw [hsl_eq y hyq]
+    exact filter_congr fun y hy => by
+      rw [hsl_eq y (hne_q hj hsub_w hanc (SeedAssignment.mem_activeAt_iff.mp hy).2)]
   exact
     { storeLvl_bounds := fun y hy => by
         rcases eq_or_ne y q with rfl | hyq
@@ -820,20 +796,15 @@ theorem PreSpliceValid.of_singleKey_diff
       dom_eq_off := fun j hj1 hj w hsub_w hanc => by
         rw [hfilt_off hj w hsub_w hanc (· = j), hwf.dom_eq j hj1 hj w]
       query_eq_off := fun j hj1 hj w hsub_w hanc y vy hdy hny hsly => by
-        have hyq : y ≠ q := fun h =>
-          st.seeds.nodeAt_ne_of_off_subtree hℓ₀ hu₀ hj hsub_w hanc (h ▸ hny)
-        rw [hd_eq y hyq] at hdy; rw [hsl_eq y hyq] at hsly
-        exact hwf.query_eq_of_storeLvl j hj1 hj w y vy hdy hny hsly
+        have hyq := hne_q hj hsub_w hanc hny
+        exact hwf.query_eq_of_storeLvl j hj1 hj w y vy (hd_eq y hyq ▸ hdy) hny (hsl_eq y hyq ▸ hsly)
       inner_full_off := fun j hj2 hlt w _ _ => hwf.inner_full j hj2 hlt w
       wait_dom_eq_off := fun j hj2 hj w hsub_w hanc => by
         rw [hfilt_off hj w hsub_w hanc (· < j), hwf.wait_dom_eq j hj2 hj w]
       wait_lookup_eq_off := fun j hj2 hj w hsub_w hanc y hy hsly => by
         rw [st.seeds.activeAt_eq_of_off_subtree_diff hℓ₀ hdiff hj w hsub_w hanc] at hy
-        have hyq : y ≠ q := fun h =>
-          st.seeds.nodeAt_ne_of_off_subtree hℓ₀ hu₀ hj hsub_w hanc
-            (h ▸ (SeedAssignment.mem_activeAt_iff.mp hy).2)
-        rw [hsl_eq y hyq] at hsly
-        exact hwf.wait_lookup_eq j hj2 hj w y hy hsly }
+        exact hwf.wait_lookup_eq j hj2 hj w y hy
+          (hsl_eq y (hne_q hj hsub_w hanc (SeedAssignment.mem_activeAt_iff.mp hy).2) ▸ hsly) }
 
 private theorem PreSpliceValid.of_insertFresh
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
@@ -844,22 +815,17 @@ private theorem PreSpliceValid.of_insertFresh
     (hu₀ : st.seeds.nodeAt ℓ₀ hℓ₀ x = u₀) :
     PreSpliceValid scheme st (Function.update d x (some v)) (Function.update storeLvl x 1)
       ℓ₀ hℓ₀ u₀ := by
-  let d' := Function.update d x (some v)
-  let storeLvl₁ := Function.update storeLvl x 1
-  have hdom' : P.paddedDom d' = Insert.insert x (P.paddedDom d) := P.paddedDom_update_some d x v
   have hvsl := ValidStoreLvl.of_wellFormedPadded hwf
-  have hfilt_ge2 : ∀ {j : ℕ} (hj : j ≤ P.depth) (w : Fin (P.numNodes j))
-      (p : ℕ → Prop) [DecidablePred p], ¬ p 1 →
-      ((st.seeds.activeAt (P.paddedDom d') j hj w).filter fun y => p (storeLvl₁ y)) =
+  have hfilt_ge2 {j : ℕ} (hj : j ≤ P.depth) (w : Fin (P.numNodes j))
+      (p : ℕ → Prop) [DecidablePred p] (hp1 : ¬ p 1) :
+      ((st.seeds.activeAt (P.paddedDom (Function.update d x (some v))) j hj w).filter
+        fun y => p (Function.update storeLvl x 1 y)) =
         (st.seeds.activeAt (P.paddedDom d) j hj w).filter fun y => p (storeLvl y) := by
-    intro j hj w p _ hp1; ext y
-    simp only [mem_filter, SeedAssignment.mem_activeAt_iff, hdom', mem_insert]
-    by_cases hyx : y = x <;> simp [storeLvl₁, hp1, hx_fresh, hyx]
+    ext y; simp only [mem_filter, SeedAssignment.mem_activeAt_iff, P.paddedDom_update_some]
+    grind
   exact PreSpliceValid.of_singleKey_diff hwf hℓ₀ hu₀
-    (fun _ hy => Function.update_of_ne hy _ d)
-    (fun _ hy => Function.update_of_ne hy _ storeLvl)
-    (fun _ => ⟨by simp, by simpa using Nat.one_le_of_lt P.two_le_depth⟩)
-    (fun hx => False.elim (hx (hdom' ▸ mem_insert_self ..)))
+    (fun _ hy => Function.update_of_ne hy _ d) (fun _ hy => Function.update_of_ne hy _ storeLvl)
+    (fun _ => by grind) (fun hx => by grind)
     (fun h2₀ => by
       rw [hfilt_ge2 hℓ₀ u₀ (fun k => ℓ₀ ≤ k) (by omega)]
       exact subtree_stored_card_eq_nLow hwf h2₀ hℓ₀ u₀)

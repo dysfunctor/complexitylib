@@ -23,7 +23,6 @@ import CslibFrontier.Computability.Probabilistic.PPT
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 meta import Lean
 
@@ -323,10 +322,11 @@ example {α : Type} {input : α ↪ List Bool} {left right : α → Prop}
   fun_prop (config := { maxTransitionDepth := 0 })
 
 -- Zero is a valid charged-space envelope, even with unbounded input and nonempty output.
-example : ComputableInSpace (fun _ : List Bool => [true, false]) encBits encBits
+example : ComputableInSpaceWithOutput (fun _ : List Bool => [true, false]) encBits encBits
     (fun _ => 0) :=
-  (ComputableInSpace.constZero (encIn := encBits) (encB := encBits) [true]).append
-    (ComputableInSpace.constZero (encIn := encBits) (encB := encBits) [false]) (fun _ => rfl)
+  (ComputableInSpaceWithOutput.constZero (encIn := encBits) (encB := encBits) [true]).append
+    (ComputableInSpaceWithOutput.constZero (encIn := encBits) (encB := encBits) [false])
+      (fun _ => rfl)
 
 -- Logspace concatenation does not require charging the output against the logarithmic budget.
 example : ComputableInLogSpace (fun w : List Bool => w ++ w) encBits encBits :=

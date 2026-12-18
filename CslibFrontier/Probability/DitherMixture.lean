@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.ShiftMixture
-import CslibFrontier.Foundations.MeasureTheory.Constructions.PiWithDensity
-import CslibFrontier.Foundations.Probability.Gaussian.PiDensity
 import CslibFrontier.Probability.Divergence.HellingerDensity
 
 /-!
@@ -113,69 +111,6 @@ open scoped ENNReal NNReal
 
 variable {T : Type*} [Fintype T] [MeasurableSpace T] [MeasurableSingletonClass T] {d N : ℕ}
 
-/-! ### Densities -/
-
-/-- The density of `gaussianMixture μ c v` with respect to Lebesgue measure. -/
-private noncomputable def mixtureDensity (μ : Measure T) (c : T → Fin d → ℝ) (v : ℝ≥0)
-    (x : Fin d → ℝ) : ℝ :=
-  ∑ t, μ.real {t} * gaussProd (c t) v x
-
-omit [MeasurableSingletonClass T] in
-private theorem mixtureDensity_nonneg (μ : Measure T) (c : T → Fin d → ℝ) (v : ℝ≥0)
-    (x : Fin d → ℝ) : 0 ≤ mixtureDensity μ c v x :=
-  Finset.sum_nonneg fun _ _ => mul_nonneg measureReal_nonneg (gaussProd_nonneg _ _ _)
-
-omit [MeasurableSingletonClass T] in
-private theorem measurable_mixtureDensity (μ : Measure T) (c : T → Fin d → ℝ) (v : ℝ≥0) :
-    Measurable (mixtureDensity μ c v) :=
-  Finset.measurable_sum _ fun t _ => (measurable_gaussProd (c t) v).const_mul _
-
-omit [MeasurableSingletonClass T] in
-private theorem integrable_mixtureDensity (μ : Measure T) (c : T → Fin d → ℝ) (v : ℝ≥0) :
-    Integrable (mixtureDensity μ c v) :=
-  integrable_finsetSum _ fun t _ => (integrable_gaussProd (c t) v).const_mul _
-
-private theorem integral_mixtureDensity (μ : Measure T) [IsProbabilityMeasure μ]
-    (c : T → Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) : ∫ x, mixtureDensity μ c v x = 1 := by
-  unfold mixtureDensity
-  rw [integral_finsetSum _ fun t _ => (integrable_gaussProd (c t) v).const_mul _]
-  simp only [integral_const_mul, integral_gaussProd _ hv, mul_one, sum_measureReal_singleton,
-    Finset.coe_univ, probReal_univ]
-
-/-- The law of a mixture trace has the density `mixtureDensity`. -/
-private theorem gaussianMixture_eq_withDensity (μ : Measure T) [IsFiniteMeasure μ]
-    (c : T → Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
-    gaussianMixture μ c v =
-      volume.withDensity fun x => ENNReal.ofReal (mixtureDensity μ c v x) := by
-  rw [gaussianMixture_eq_sum]
-  ext A hA
-  simp only [FunLike.coe_sum, Finset.sum_apply, smul_apply, pi_gaussianReal_eq_withDensity _ hv,
-    withDensity_apply _ hA, smul_eq_mul]
-  have hm (t : T) := (measurable_gaussProd (c t) v).ennreal_ofReal
-  rw [Finset.sum_congr rfl fun t _ => (lintegral_const_mul _ (hm t)).symm,
-    ← lintegral_finsetSum _ fun t _ => (hm t).const_mul _]
-  refine lintegral_congr fun x => ?_
-  rw [mixtureDensity, ENNReal.ofReal_sum_of_nonneg fun t _ => mul_nonneg measureReal_nonneg
-    (gaussProd_nonneg _ _ _)]
-  refine Finset.sum_congr rfl fun t _ => ?_
-  rw [ENNReal.ofReal_mul measureReal_nonneg, measureReal_def,
-    ENNReal.ofReal_toReal (measure_ne_top _ _)]
-
-/-- The law of `N` independent mixture traces has the product density. -/
-private theorem pi_gaussianMixture_eq_withDensity (μ : Measure T) [IsProbabilityMeasure μ]
-    (c : Fin N → T → Fin d → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
-    Measure.pi (fun j => gaussianMixture μ (c j) v) =
-      volume.withDensity fun y => ENNReal.ofReal (∏ j, mixtureDensity μ (c j) v (y j)) := by
-  have : ∀ j, SigmaFinite (volume.withDensity fun x =>
-      ENNReal.ofReal (mixtureDensity μ (c j) v x)) := fun j => by
-    rw [← gaussianMixture_eq_withDensity _ _ hv]; infer_instance
-  simp only [gaussianMixture_eq_withDensity _ _ hv]
-  rw [Measure.pi_withDensity fun j => (measurable_mixtureDensity μ (c j) v).ennreal_ofReal,
-    ← volume_pi]
-  congr 1
-  funext y
-  rw [ENNReal.ofReal_prod_of_nonneg fun j _ => mixtureDensity_nonneg _ _ _ _]
-
 /-! ### The affinity of one trace -/
 
 omit [MeasurableSingletonClass T] in
@@ -185,7 +120,8 @@ private theorem sum_coupling_le_integral (μ : Measure T) (c₀ c₁ : T → Fin
     (hv : v ≠ 0) {π : T → T → ℝ} (hπ0 : ∀ t t', 0 ≤ π t t')
     (hπ₁ : ∀ t, ∑ t', π t t' = μ.real {t}) (hπ₂ : ∀ t', ∑ t, π t t' = μ.real {t'}) :
     ∑ t, ∑ t', π t t' * Real.exp (-(∑ k, (c₀ t k - c₁ t' k) ^ 2) / (8 * v)) ≤
-      ∫ x, √(mixtureDensity μ c₀ v x) * √(mixtureDensity μ c₁ v x) := by
+      ∫ x, √(mixDensity (fun t => μ.real {t}) c₀ v x) *
+        √(mixDensity (fun t => μ.real {t}) c₁ v x) := by
   have hint (t t' : T) : Integrable fun x => √(gaussProd (c₀ t) v x) * √(gaussProd (c₁ t') v x) :=
     integrable_sqrt_mul_sqrt (gaussProd_nonneg _ _) (gaussProd_nonneg _ _)
       (integrable_gaussProd _ v) (integrable_gaussProd _ v)
@@ -201,21 +137,29 @@ private theorem sum_coupling_le_integral (μ : Measure T) (c₀ c₁ : T → Fin
         refine Finset.sum_congr rfl fun t' _ => ?_
         rw [integral_const_mul]
         exact congrArg _ (integral_sqrt_prod_gaussianPDFReal_mul_sqrt _ _ hv).symm
-    _ ≤ ∫ x, √(mixtureDensity μ c₀ v x) * √(mixtureDensity μ c₁ v x) := by
-      refine integral_mono hsum (integrable_sqrt_mul_sqrt (mixtureDensity_nonneg μ c₀ v)
-        (mixtureDensity_nonneg μ c₁ v) (integrable_mixtureDensity μ c₀ v)
-        (integrable_mixtureDensity μ c₁ v)) fun x => ?_
+    _ ≤ ∫ x, √(mixDensity (fun t => μ.real {t}) c₀ v x) *
+          √(mixDensity (fun t => μ.real {t}) c₁ v x) := by
+      refine integral_mono hsum (integrable_sqrt_mul_sqrt
+        (mixDensity_nonneg (fun _ => measureReal_nonneg) c₀ v)
+        (mixDensity_nonneg (fun _ => measureReal_nonneg) c₁ v)
+        (integrable_mixDensity _ c₀ v) (integrable_mixDensity _ c₁ v)) fun x => ?_
       have key (t t' : T) : π t t' * (√(gaussProd (c₀ t) v x) * √(gaussProd (c₁ t') v x)) =
           √(π t t' * gaussProd (c₀ t) v x) * √(π t t' * gaussProd (c₁ t') v x) := by
         rw [Real.sqrt_mul (hπ0 t t'), Real.sqrt_mul (hπ0 t t')]
         linear_combination (-(√(gaussProd (c₀ t) v x) * √(gaussProd (c₁ t') v x))) *
           Real.mul_self_sqrt (hπ0 t t')
-      have h₀ : ∑ p : T × T, π p.1 p.2 * gaussProd (c₀ p.1) v x = mixtureDensity μ c₀ v x := by
-        rw [Fintype.sum_prod_type, mixtureDensity]
-        exact Finset.sum_congr rfl fun t _ => by dsimp only; rw [← Finset.sum_mul, hπ₁]
-      have h₁ : ∑ p : T × T, π p.1 p.2 * gaussProd (c₁ p.2) v x = mixtureDensity μ c₁ v x := by
-        rw [Fintype.sum_prod_type, Finset.sum_comm, mixtureDensity]
-        exact Finset.sum_congr rfl fun t' _ => by dsimp only; rw [← Finset.sum_mul, hπ₂]
+      have h₀ : ∑ p : T × T, π p.1 p.2 * gaussProd (c₀ p.1) v x =
+          mixDensity (fun t => μ.real {t}) c₀ v x := by
+        rw [Fintype.sum_prod_type, mixDensity]
+        exact Finset.sum_congr rfl fun t _ => by
+          dsimp only
+          rw [← Finset.sum_mul, hπ₁]
+      have h₁ : ∑ p : T × T, π p.1 p.2 * gaussProd (c₁ p.2) v x =
+          mixDensity (fun t => μ.real {t}) c₁ v x := by
+        rw [Fintype.sum_prod_type, Finset.sum_comm, mixDensity]
+        exact Finset.sum_congr rfl fun t' _ => by
+          dsimp only
+          rw [← Finset.sum_mul, hπ₂]
       simp only [key]
       rw [← h₀, ← h₁, ← Fintype.sum_prod_type (f := fun p : T × T =>
         √(π p.1 p.2 * gaussProd (c₀ p.1) v x) * √(π p.1 p.2 * gaussProd (c₁ p.2) v x))]
@@ -278,7 +222,8 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_coupling (μ : Measure T)
     volume_pi]
   -- per trace, the affinity is at least `1 - h`
   have hB (j : Fin N) :
-      1 - h ≤ ∫ x, √(mixtureDensity μ (M₀ j) v x) * √(mixtureDensity μ (M₁ j) v x) := by
+      1 - h ≤ ∫ x, √(mixDensity (fun t => μ.real {t}) (M₀ j) v x) *
+        √(mixDensity (fun t => μ.real {t}) (M₁ j) v x) := by
     refine le_trans ?_ (sum_coupling_le_integral μ _ _ hv0 (hπ j).nonneg (hπ j).sum_right
       (hπ j).sum_left)
     have hπ1 : ∑ t, ∑ t', π j t t' = 1 := by
@@ -291,9 +236,10 @@ theorem abs_measureReal_pi_gaussianMixture_sub_le_of_coupling (μ : Measure T)
     exact div_le_div_of_nonneg_left (Finset.sum_nonneg fun _ _ => sq_nonneg _) (by positivity)
       (by linarith)
   exact abs_measureReal_pi_withDensity_sub_le_of_affinity
-    (q := fun x j => mixtureDensity μ (cond x (M₁ j) (M₀ j)) v)
-    (fun _ _ z => mixtureDensity_nonneg _ _ _ z) (fun _ _ => integrable_mixtureDensity _ _ _)
-    (fun _ _ => integral_mixtureDensity _ _ hv0) hh1 hB hA
+    (q := fun x j => mixDensity (fun t => μ.real {t}) (cond x (M₁ j) (M₀ j)) v)
+    (fun _ _ z => mixDensity_nonneg (fun _ => measureReal_nonneg) _ _ z)
+    (fun _ _ => integrable_mixDensity _ _ _)
+    (fun _ _ => integral_mixDensity (by simp) _ hv0) hh1 hB hA
 
 /-- `1 - exp (-x / c) ≤ min 1 (x / c)`. -/
 private theorem one_sub_exp_neg_div_le_min (x c : ℝ) :

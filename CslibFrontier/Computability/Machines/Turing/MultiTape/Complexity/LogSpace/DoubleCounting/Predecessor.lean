@@ -50,7 +50,7 @@ It does not certify the supplied callbacks' physical time or space without their
 
 public section
 namespace Turing.DoubleCounting.Predecessor
-open Cslib.DoubleCounting MultiTapeTM ComputableInSpace
+open Cslib.DoubleCounting MultiTapeTM ComputableInSpaceWithOutput
 
 /-- Immutable context retained by the predecessor caller. -/
 structure Context where
@@ -238,14 +238,15 @@ theorem length_encState_le {q : State} (hq : Bounded q) :
   enc_len [encState_apply, encStateFields]
 
 /-- Uniform binary initialization copies only the explicit context and adds zero registers. -/
-theorem initial_inSpace : ComputableInSpace initial encContext encState
+theorem initial_inSpace : ComputableInSpaceWithOutput initial encContext encState
     (fun ctx => (encContext ctx).length) := by
   space [initial]
 
 /-- The scalar resume computation uses linear workspace in its binary caller/reply encoding. -/
-theorem advance_inSpace : ComputableInSpace (fun p : State × Option Bool => advance p.1 p.2)
+theorem advance_inSpace :
+    ComputableInSpaceWithOutput (fun p : State × Option Bool => advance p.1 p.2)
     encAdvance encState (fun p => (encAdvance p).length) := by
-  refine (by space : ComputableInSpace (fun p : State × Option Bool =>
+  refine (by space : ComputableInSpaceWithOutput (fun p : State × Option Bool =>
       p.2.elim { p.1 with rejected := true } fun hit =>
         if p.1.memberPhase then
           ⟨p.1.context, p.1.cursor + 1, if hit then p.1.count + 1 else p.1.count, false,
@@ -259,20 +260,22 @@ theorem advance_inSpace : ComputableInSpace (fun p : State × Option Bool => adv
       simp [advance, observe, predecessorStep, hp, pure, bind, Except.pure, Except.bind]
 
 /-- Test the rejection bit or completion of the binary predecessor cursor. -/
-theorem halted_inSpace : ComputableInSpace halted encState encBool
+theorem halted_inSpace : ComputableInSpaceWithOutput halted encState encBool
     (fun q => (encState q).length) := by
   space [halted]
 
 private theorem request_inSpace {τ : Type} (encT : τ ↪ List Bool) (start : State → τ)
-    (hs : ComputableInSpace start encState encT (fun q => (encState q).length)) :
-    ComputableInSpace (request start) encState (encSilentOption encT)
+    (hs : ComputableInSpaceWithOutput start encState encT (fun q => (encState q).length)) :
+    ComputableInSpaceWithOutput (request start) encState (encSilentOption encT)
       (fun q => (encState q).length) := by
   have := halted_inSpace
   space [request]
 
 private theorem resume_inSpace {τ : Type} (encT : τ ↪ List Bool) (answer : τ → Option Bool)
-    (ha : ComputableInSpace answer encT (encSilentOption encBool) (fun t => (encT t).length)) :
-    ComputableInSpace (fun p : State × τ => resume answer p.1 p.2)
+    (ha :
+      ComputableInSpaceWithOutput answer encT (encSilentOption encBool)
+      (fun t => (encT t).length)) :
+    ComputableInSpaceWithOutput (fun p : State × τ => resume answer p.1 p.2)
       (encProd encState encT) encState (fun p => (encProd encState encT p).length) := by
   have := advance_inSpace
   space [resume]
@@ -281,12 +284,14 @@ private theorem resume_inSpace {τ : Type} (encT : τ ↪ List Bool) (answer : �
 extraction are charged. This is a component certificate, not first-halting counting composition. -/
 theorem machine_next_inSpace {τ : Type} (encT : τ ↪ List Bool)
     (ctx : Context) (N : QueryMachine τ) (start : State → τ) (answer : τ → Option Bool)
-    (hn : ComputableInSpace N.next (QueryMachine.encStateRead encT) encT
+    (hn : ComputableInSpaceWithOutput N.next (QueryMachine.encStateRead encT) encT
       (fun p => (QueryMachine.encStateRead encT p).length))
-    (hh : ComputableInSpace N.halted encT encBool (fun t => (encT t).length))
-    (hs : ComputableInSpace start encState encT (fun q => (encState q).length))
-    (ha : ComputableInSpace answer encT (encSilentOption encBool) (fun t => (encT t).length)) :
-    ComputableInSpace (machine ctx N start answer).next
+    (hh : ComputableInSpaceWithOutput N.halted encT encBool (fun t => (encT t).length))
+    (hs : ComputableInSpaceWithOutput start encState encT (fun q => (encState q).length))
+    (ha :
+      ComputableInSpaceWithOutput answer encT (encSilentOption encBool)
+      (fun t => (encT t).length)) :
+    ComputableInSpaceWithOutput (machine ctx N start answer).next
       (QueryMachine.encStateRead (encMachineState encT)) (encMachineState encT)
       (fun p => (QueryMachine.encStateRead (encMachineState encT) p).length) :=
   QueryMachine.withCalls_next_inSpace _ _ _ _ _ _ (fst encState (encSilentOption encBool)) hn hh
@@ -295,9 +300,9 @@ theorem machine_next_inSpace {τ : Type} (encT : τ ↪ List Bool)
 /-- The active callee reads the original input; request construction has its own certificate. -/
 theorem machine_query_inSpace {τ : Type} (encT : τ ↪ List Bool)
     (ctx : Context) (N : QueryMachine τ) (start : State → τ) (answer : τ → Option Bool)
-    (hq : ComputableInSpace N.query encT encNat (fun t => (encT t).length))
-    (hs : ComputableInSpace start encState encT (fun q => (encState q).length)) :
-    ComputableInSpace (machine ctx N start answer).query (encMachineState encT) encNat
+    (hq : ComputableInSpaceWithOutput N.query encT encNat (fun t => (encT t).length))
+    (hs : ComputableInSpaceWithOutput start encState encT (fun q => (encState q).length)) :
+    ComputableInSpaceWithOutput (machine ctx N start answer).query (encMachineState encT) encNat
       (fun q => (encMachineState encT q).length) :=
   QueryMachine.withCalls_query_inSpace _ _ _ _ _ _ (budget_const 0) hq
     (request_inSpace encT start hs)
@@ -305,15 +310,15 @@ theorem machine_query_inSpace {τ : Type} (encT : τ ↪ List Bool)
 /-- The caller halt test charges the binary cursor comparison and rejection bit. -/
 theorem machine_halted_inSpace {τ : Type} (encT : τ ↪ List Bool)
     (ctx : Context) (N : QueryMachine τ) (start : State → τ) (answer : τ → Option Bool) :
-    ComputableInSpace (machine ctx N start answer).halted (encMachineState encT) encBool
+    ComputableInSpaceWithOutput (machine ctx N start answer).halted (encMachineState encT) encBool
       (fun q => (encMachineState encT q).length) :=
   QueryMachine.withCalls_halted_inSpace _ _ _ _ _ _ halted_inSpace
 
 /-- Callee output streams are discarded; the caller never emits an intermediate word. -/
 theorem machine_emit_inSpace {τ : Type} (encT : τ ↪ List Bool)
     (ctx : Context) (N : QueryMachine τ) (start : State → τ) (answer : τ → Option Bool)
-    (hs : ComputableInSpace start encState encT (fun q => (encState q).length)) :
-    ComputableInSpace (machine ctx N start answer).emit
+    (hs : ComputableInSpaceWithOutput start encState encT (fun q => (encState q).length)) :
+    ComputableInSpaceWithOutput (machine ctx N start answer).emit
       (QueryMachine.encStateRead (encMachineState encT)) encBits
       (fun p => (QueryMachine.encStateRead (encMachineState encT) p).length) :=
   QueryMachine.withCalls_emit_inSpace _ _ _ _ _ _ (budget_const [])
@@ -322,7 +327,7 @@ theorem machine_emit_inSpace {τ : Type} (encT : τ ↪ List Bool)
 /-- The result remains in the caller state; there is no final output word to accumulate. -/
 theorem machine_finish_inSpace {τ : Type} (encT : τ ↪ List Bool)
     (ctx : Context) (N : QueryMachine τ) (start : State → τ) (answer : τ → Option Bool) :
-    ComputableInSpace (machine ctx N start answer).finish (encMachineState encT) encBits
+    ComputableInSpaceWithOutput (machine ctx N start answer).finish (encMachineState encT) encBits
       (fun q => (encMachineState encT q).length) :=
   QueryMachine.withCalls_finish_inSpace _ _ _ _ _ _ (budget_const [])
 

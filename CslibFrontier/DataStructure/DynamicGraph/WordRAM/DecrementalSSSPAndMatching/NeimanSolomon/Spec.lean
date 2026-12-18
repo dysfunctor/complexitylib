@@ -16,8 +16,9 @@ import CslibFrontier.Tactic.WramOmega
 
 This module defines the public abstract specification, Word-RAM space/charge bounds, and
 register-level calling convention (`neimanSolomonEncode`, `neimanSolomonArgMatch`,
-`neimanSolomonDecode`) for the deterministic Neiman–Solomon fully dynamic `(3/2)`-approximate
-matching data structure [NeimanSolomon2016].
+`neimanSolomonDecode`) for a deterministic fully dynamic `(3/2)`-approximate matching data
+structure after Neiman and Solomon [NeimanSolomon2016]. Its update charges are amortized; Theorem
+3.2 of that paper bounds each update in the worst case.
 
 ## Main definitions
 

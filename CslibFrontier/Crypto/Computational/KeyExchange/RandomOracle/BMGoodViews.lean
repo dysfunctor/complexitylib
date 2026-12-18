@@ -221,7 +221,7 @@ theorem bmPrefixGoodQueryProb_le_real (P : ROMKeyAgreement Query Digest Msg Key)
   · exact ENNReal.toReal_nonneg
   · exact le_rfl
 
-private theorem partyIndepWeight_nonneg (P : ROMKeyAgreement Query Digest Msg Key)
+theorem partyIndepWeight_nonneg (P : ROMKeyAgreement Query Digest Msg Key)
     (party : Bool) [Fintype Query] [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
     [DecidableEq Digest] [DecidableEq Msg] [DecidableEq (P.partyState party)]
     (k : ℕ) (hk : k ≤ P.rounds) (E : ROCache Query Digest)
@@ -378,7 +378,7 @@ theorem bmGood_side_query_sums_le (P : ROMKeyAgreement Query Digest Msg Key)
 
 /-- Generic non-adjacency bound for `bmGraph_minDegree_ge` on a weighted bipartite graph whose
 missing edges carry a witness query outside `Q`. -/
-private theorem bmGood_nonAdj_le {α β : Type*} [Fintype α] [Fintype β] [DecidableEq Query]
+theorem bmGood_nonAdj_le {α β : Type*} [Fintype α] [Fintype β] [DecidableEq Query]
     (w : α → ℝ) (u : β → ℝ) (hw : ∀ a, 0 ≤ w a) (hu : ∀ b, 0 ≤ u b)
     (qA : α → Finset Query) (qB : β → Finset Query) (Q : Finset Query)
     (Eadj : α → β → Prop) [∀ a b, Decidable (Eadj a b)]

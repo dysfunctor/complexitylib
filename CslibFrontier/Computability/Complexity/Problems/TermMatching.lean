@@ -38,6 +38,8 @@ on the same graph share its validity proof and the terms at its vertices.
 
 ## Main results
 
+* `validWords_mem_NL` and `simpleValidWords_mem_L` check a whole query, including
+  acyclicity of components disjoint from both selected vertices.
 * `nonmatching_mem_NL` and `simpleNonmatching_mem_L` give the two bounds in
   [DworkKanellakisMitchell1984], Theorem 3 (p. 48).
 * `simpleMatching_mem_L` gives the positive case on p. 49.
@@ -306,6 +308,22 @@ private theorem classify (det : Bool) (answer : Prop → Prop)
     exact ⟨⟨hw, b, H.toWellFormed, d⟩, h, H.acyclic⟩
 
 /-! ### Space and circuit bounds -/
+
+-- Asking for either answer leaves exactly the validity conditions.
+private theorem validWords (det : Bool) :
+    encInstance '' {p | p.InBounds ∧ (det → p.graph.Simple) ∧ p.graph.Valid}
+      ∈ spaceClass det encBits := by
+  simpa using classify det (fun _ => True) (Checks.dec (by fun_prop))
+
+/-- Canonical encodings of in-bounds queries on valid DAGs are recognizable in NL. -/
+theorem validWords_mem_NL :
+    encInstance '' {p | p.InBounds ∧ p.graph.Valid} ∈ NL encBits := by
+  simpa [spaceClass] using validWords false
+
+/-- For simple DAGs, the full validity check is in deterministic logspace. -/
+theorem simpleValidWords_mem_L :
+    encInstance '' {p | p.InBounds ∧ p.graph.Simple ∧ p.graph.Valid} ∈ L encBits := by
+  simpa [spaceClass] using validWords true
 
 /-- Theorem 3 of [DworkKanellakisMitchell1984], general case. -/
 theorem nonmatching_mem_NL : nonmatching ∈ NL encBits := by

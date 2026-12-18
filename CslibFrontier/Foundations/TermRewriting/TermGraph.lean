@@ -117,6 +117,14 @@ structure Valid : Prop extends G.WellFormed where
 
 variable {G}
 
+/-- A row with an argument slot must be a function application. -/
+theorem WellFormed.func_of_slot (h : G.WellFormed) {x i : ℕ} (hx : x < G.rows.length)
+    (hi : i < G.arity x) : (G.row x).isVar = false := by
+  apply Bool.eq_false_iff.mpr
+  intro hv
+  rw [h.leaf x hx hv] at hi
+  exact Nat.not_lt_zero _ hi
+
 /-- A well-formed table is acyclic if every argument points to a later row. -/
 theorem WellFormed.valid_of_lt_child (h : G.WellFormed)
     (forward : ∀ x < G.rows.length, ∀ i < G.arity x, x < G.child x i) : G.Valid := by

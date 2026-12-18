@@ -46,6 +46,7 @@ directory-tape tally of `privateWeight n P_loc` on compact `LocalJob` words:
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
+open Turing.SignedReplay.PrivateBatch
 open Turing Turing.MultiTapeTM Universal
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.BinaryChoice
 open Cslib.WordRAM.RegisterTrace.Compiler

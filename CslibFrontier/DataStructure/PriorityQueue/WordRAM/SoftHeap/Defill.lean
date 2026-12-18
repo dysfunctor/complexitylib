@@ -48,6 +48,7 @@ private structure ZipFrame where
 private def zipPlug (f : ZipFrame) (c : SHTree) : SHTree :=
   .node f.id f.rank f.ckey f.items (some c) f.sibling
 
+@[local simp]
 private def zipRebuild (cur : SHTree) : List ZipFrame → SHTree
   | [] => cur
   | f :: ctx => zipRebuild (zipPlug f cur) ctx
@@ -77,7 +78,7 @@ private theorem zipRebuild_countRank (k : ℕ) (cur : SHTree) (ctx : List ZipFra
       cur.countRank k + (ctx.map (fun f =>
         (if f.rank = k then 1 else 0) + f.sibling.elim 0 (SHTree.countRank k))).sum := by
   induction ctx generalizing cur with
-  | nil => simp [zipRebuild]
+  | nil => simp
   | cons f rest ih =>
     rw [zipRebuild, ih (zipPlug f cur)]
     simp only [zipPlug, SHTree.countRank_node, List.map_cons, List.sum_cons, Option.elim_some]
@@ -88,33 +89,23 @@ private theorem zipRebuild_allEntries_perm (cur : SHTree) (ctx : List ZipFrame) 
       ctx.flatMap (fun f => f.items.map (fun it => (it, f.ckey)) ++
         f.sibling.elim [] SHTree.allEntries)) := by
   induction ctx generalizing cur with
-  | nil => simp [zipRebuild]
+  | nil => simp
   | cons f rest ih =>
-    rw [zipRebuild]
     refine (ih (zipPlug f cur)).trans ?_
-    simp only [zipPlug, SHTree.allEntries_node, Option.elim_some, List.flatMap_cons]
-    have hp : (f.items.map (fun it => (it, f.ckey)) ++ cur.allEntries ++
-        f.sibling.elim [] SHTree.allEntries).Perm
-        (cur.allEntries ++ (f.items.map (fun it => (it, f.ckey)) ++
-          f.sibling.elim [] SHTree.allEntries)) := by
-      rw [List.append_assoc]
-      exact List.perm_append_comm_assoc _ _ _
-    exact (List.Perm.append_right _ hp).trans (by simp [List.append_assoc])
+    simp only [zipPlug, SHTree.allEntries_node, Option.elim_some, List.flatMap_cons,
+      List.append_assoc]
+    exact List.perm_append_comm_assoc _ _ _
 
 private theorem zipRebuild_nodeIds_perm (cur : SHTree) (ctx : List ZipFrame) :
     (zipRebuild cur ctx).nodeIds.Perm (cur.nodeIds ++
       ctx.flatMap (fun f => f.id :: f.sibling.elim [] SHTree.nodeIds)) := by
   induction ctx generalizing cur with
-  | nil => simp [zipRebuild]
+  | nil => simp
   | cons f rest ih =>
-    rw [zipRebuild]
     refine (ih (zipPlug f cur)).trans ?_
-    simp only [zipPlug, SHTree.nodeIds_node, Option.elim_some, List.flatMap_cons]
-    have hp : (f.id :: cur.nodeIds ++ f.sibling.elim [] SHTree.nodeIds).Perm
-        (cur.nodeIds ++ (f.id :: f.sibling.elim [] SHTree.nodeIds)) := by
-      have hp1 : ([f.id] ++ cur.nodeIds).Perm (cur.nodeIds ++ [f.id]) := List.perm_append_comm
-      exact (List.Perm.append_right _ hp1).trans (by simp [List.append_assoc])
-    exact (List.Perm.append_right _ hp).trans (by simp [List.append_assoc])
+    simp only [zipPlug, SHTree.nodeIds_node, Option.elim_some, List.flatMap_cons, List.cons_append,
+      List.append_assoc]
+    exact List.perm_middle.symm
 
 private theorem zipRebuild_phi (rt : ℕ) (cur : SHTree) (ctx : List ZipFrame) :
     (zipRebuild cur ctx).phi rt = cur.phi rt + (ctx.map (fun f =>
@@ -122,7 +113,7 @@ private theorem zipRebuild_phi (rt : ℕ) (cur : SHTree) (ctx : List ZipFrame) :
         f.sibling.elim 0 (SHTree.itemPhiSum rt)) +
       30 * ((1 + f.sibling.elim 0 SHTree.nodeCount : ℕ) : ℚ))).sum := by
   induction ctx generalizing cur with
-  | nil => simp [zipRebuild]
+  | nil => simp
   | cons f rest ih =>
     rw [zipRebuild, ih (zipPlug f cur)]
     simp only [zipPlug, SHTree.phi, SHTree.itemPhiSum_node, SHTree.nodeCount_node,
@@ -253,8 +244,8 @@ private def zipPhi (rt : ℕ) (cur : SHTree) (ctx : List ZipFrame) : ℚ :=
 
 private theorem zipPhi_ge_five (rt : ℕ) (cur : SHTree) (ctx : List ZipFrame) :
     5 ≤ zipPhi rt cur ctx := by
-  unfold zipPhi
-  have h1 := (zipRebuild cur ctx).phi_nonneg rt
+  have := (zipRebuild cur ctx).phi_nonneg rt
+  dsimp only [zipPhi]
   cast_linarith
 
 private theorem defillPickChild_spec {rt w itemBase nodeBase : ℕ} {s : Memory.State} {t : SHTree}
@@ -276,21 +267,19 @@ private theorem defillPickChild_spec {rt w itemBase nodeBase : ℕ} {s : Memory.
   cases t with
   | node id rank ck items l r' =>
     rcases ht_mem with ⟨_, _, _, _, _, _, h6, h7, hl, hr⟩
-    dsimp only [SHTree.rootId, SHTree.left, SHTree.right] at *
     have hid_lt : nodeBase + 12 * id + 11 < s.frontier := hn_lt id (by simp)
-    unfold defillPickChild
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    simp +decide only [defillPickChild, SHTree.rootId_node, SHTree.left_node, SHTree.right_node,
+      Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
     cases l with
     | none =>
       cases r' with
       | none => simp at hnonleaf
       | some cr =>
-        have hcr_lt := hn_lt cr.rootId (by simp [SHTree.rootId_mem_nodeIds])
+        have hcr_lt := hn_lt cr.rootId (by simp)
         have hcr_fit : Fits w cr.rootId := hmem.fits_of_lt_frontier (by omega)
         simp only [Option.elim_none, Option.elim_some, ↓reduceIte]
         framed_triple
-        exact ⟨rfl, cr, none, .inr ⟨rfl, rfl⟩, rfl, by update_simp, by simp,
-          fun _ h => by cases h⟩
+        exact ⟨rfl, cr, none, .inr ⟨rfl, rfl⟩, rfl, by update_simp, by simp, fun _ h => nomatch h⟩
     | some cl =>
       have hcl_mem := hl cl rfl
       have hcl_ne := hcl_mem.rootId_ne
@@ -298,12 +287,12 @@ private theorem defillPickChild_spec {rt w itemBase nodeBase : ℕ} {s : Memory.
       | none =>
         simp only [Option.elim_some, Option.elim_none, hcl_ne, ↓reduceIte]
         framed_triple
-        exact ⟨rfl, cl, none, .inl ⟨rfl, rfl⟩, h6, h6, h7, fun _ h => by cases h⟩
+        exact ⟨rfl, cl, none, .inl ⟨rfl, rfl⟩, h6, h6, h7, fun _ h => nomatch h⟩
       | some cr =>
         have hcr_mem := hr cr rfl
         have hcr_ne := hcr_mem.rootId_ne
-        have hcl_lt := hn_lt cl.rootId (by simp [SHTree.rootId_mem_nodeIds])
-        have hcr_lt := hn_lt cr.rootId (by simp [SHTree.rootId_mem_nodeIds])
+        have hcl_lt := hn_lt cl.rootId (by simp)
+        have hcr_lt := hn_lt cr.rootId (by simp)
         have hcl_fit : Fits w cl.rootId := hmem.fits_of_lt_frontier (by omega)
         have hcr_fit : Fits w cr.rootId := hmem.fits_of_lt_frontier (by omega)
         simp only [Option.elim_some, hcl_ne, hcr_ne, ↓reduceIte]
@@ -326,8 +315,8 @@ private theorem ItemListRep.of_mod_nodes {itemBase nodeBase id : ℕ} {m₁ m₂
     ItemListRep itemBase m₂ (m₂ (nodeBase + 12 * id + 4))
       (m₂ (nodeBase + 12 * id + 5)) xs := by
   rw [node_cell_eq_of_mod hmod (by decide) h4, node_cell_eq_of_mod hmod (by decide) h5]
-  exact ItemListRep.congr (fun it hit k hk => by_contra fun hne => by
-    obtain ⟨id', j', hP, hj', heq⟩ := hmod _ (Ne.symm hne)
+  exact ItemListRep.congr (fun it hit k hk => by_contra fun h => by
+    obtain ⟨id', j', hP, hj', heq⟩ := hmod _ (Ne.symm h)
     exact hdisj id' j' hP hj' it hit k hk heq.symm) hrep
 
 private theorem defillSplice_spec {w itemBase nodeBase id₁ id₂ ck₂ : ℕ} {s : Memory.State}
@@ -393,8 +382,7 @@ private theorem defillSplice_spec {w itemBase nodeBase id₁ id₂ ck₂ : ℕ} 
     update_simp [tailMem, hd2 3 (by decide) k hk, hd2 5 (by decide) k hk,
       hd2 4 (by decide) k hk, hd1 0 (by decide) k hk, hd1 3 (by decide) k hk,
       hd1 5 (by decide) k hk]
-  unfold defillSplice
-  simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+  simp +decide only [defillSplice, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
   by_cases h1 : items₁ = []
   · subst h1
     rcases h45₁ with ⟨hcur4, _⟩
@@ -405,13 +393,12 @@ private theorem defillSplice_spec {w itemBase nodeBase id₁ id₂ ck₂ : ℕ} 
       (fun it hit k hk =>
         (Function.update_of_ne (hdisj id₁ (.inl rfl) it hit 4 (by decide) k hk).symm _ _).symm)
       h_app
-  · have hcur4_ne : s.mem (nodeBase + 12 * id₁ + 4) ≠ 0 := fun hz =>
-      h1 ((ItemListRep.head_eq_zero_iff h45₁).mp hz)
+  · have hcur4_ne : s.mem (nodeBase + 12 * id₁ + 4) ≠ 0 :=
+      mt (ItemListRep.head_eq_zero_iff h45₁).mp h1
     rcases ItemListRep.tail_mem h1 h45₁ with ⟨it_last, hit_last, htail_eq, _⟩
     have htail_lt : itemBase + 3 * s.mem (nodeBase + 12 * id₁ + 5) + 2 < s.frontier :=
       htail_eq ▸ hi it_last (List.mem_append_left _ hit_last)
-    have hcur4_f := eq_false hcur4_ne
-    framed_triple [hc0, hc3, hcur4_f]
+    framed_triple [hc0, hc3, eq_false hcur4_ne]
     · exact .inr ⟨it_last, hit_last, by rw [htail_eq]⟩
     · refine htail_post _ ?_
       have hne4 : nodeBase + 12 * id₁ + 4 ≠
@@ -442,31 +429,23 @@ private theorem defillFinish_spec {w nodeBase : ℕ} {s : Memory.State}
           nxt = cId ∧
           s'.mem (nodeBase + 12 * cId + 8) = curId := by
   have hnr_fit : Fits w nr := hnr ▸ hmem.mem_fits _
-  unfold defillFinish
-  simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+  simp +decide only [defillFinish, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
   by_cases hleaf : cLeft = 0 ∧ cRight = 0
-  · have hlc := eq_true hleaf
-    simp only [hlc, ↓reduceIte]
-    framed_triple [h6, h7, hlc, hnr]
-    exact ⟨rfl, rfl, by simp (disch := omega) [Function.update_of_ne], by simp⟩
-  · have hlc := eq_false hleaf
-    simp only [hlc, ↓reduceIte]
-    framed_triple [h6, h7, hlc]
+  · simp only [eq_true hleaf, ↓reduceIte]
+    framed_triple [h6, h7, eq_true hleaf, hnr]
+    exact ⟨rfl, rfl, by update_simp, by simp⟩
+  · simp only [eq_false hleaf, ↓reduceIte]
+    framed_triple [h6, h7, eq_false hleaf]
     exact ⟨rfl, rfl, by simp⟩
 
 private theorem zipCurValid_items_ne_empty_of_not_cond {rt lb : ℕ} {cur : SHTree}
     (hval : ZipCurValid rt lb cur)
     (hnot : ¬ (cur.items.length < targetSize rt cur.rank ∧ (cur.left.isSome ∨ cur.right.isSome))) :
     cur.items ≠ [] ∧
-    (cur.left.isSome ∨ cur.right.isSome → targetSize rt cur.rank ≤ cur.items.length) := by
+    (cur.left.isSome ∨ cur.right.isSome → targetSize rt cur.rank ≤ cur.items.length) :=
   have hpos := targetSize_pos rt cur.rank
-  by_cases hne : cur.items = []
-  · have hch := hval.2.2.2.2.1 hne
-    rw [hne, List.length_nil] at hnot
-    exact absurd ⟨hpos, hch⟩ hnot
-  · refine ⟨hne, fun hch => ?_⟩
-    by_contra hlt
-    exact hnot ⟨Nat.lt_of_not_le hlt, hch⟩
+  ⟨fun hne => hnot ⟨by simp [hne, hpos], hval.2.2.2.2.1 hne⟩,
+    fun hch => by_contra fun hlt => hnot ⟨Nat.lt_of_not_le hlt, hch⟩⟩
 
 private theorem zipFrameRep_replace_cur {rt itemBase nodeBase : ℕ} {mem₁ mem₂ : ℕ → ℕ}
     {c₁ c₂ : SHTree} {f : ZipFrame}
@@ -488,11 +467,7 @@ private theorem zipFrameRep_replace_cur {rt itemBase nodeBase : ℕ} {mem₁ mem
     (hn 6 (by decide)).symm.trans (hid ▸ h6), (hn 7 (by decide)).symm.trans h7, fun c hc => ?_⟩
   refine TreeMemRep.congr
     (fun nid hnid => hnode nid (by simp [hc, hnid]))
-    (fun it hit => hitem it (by
-      simp only [hc, List.mem_append, Option.elim_some]
-      right
-      simpa [SHTree.allItems] using hit))
-    (hsib c hc)
+    (fun it hit => hitem it (by simp [hc, hit])) (hsib c hc)
 
 private theorem ZipFramesRep_replace_cur {rt itemBase nodeBase : ℕ} {mem₁ mem₂ : ℕ → ℕ}
     {c₁ c₂ : SHTree} {ctx : List ZipFrame} {lb : ℕ}
@@ -629,15 +604,13 @@ private structure DefillStepPSRes (rt w itemBase nodeBase : ℕ) (cur c : SHTree
     TreeMemRep rt itemBase nodeBase s₃.mem (.node cur.rootId cur.rank c.ckey (cur.items ++ c.items)
       (some (.node c.rootId c.rank c.ckey [] c.left c.right)) sib)
 
-private theorem defill_cur_items_mem_allEntries (cur : SHTree) {it : SHItem}
-    (hit : it ∈ cur.items) : (it, cur.ckey) ∈ cur.allEntries := by
-  cases cur
-  dsimp only [SHTree.items, SHTree.ckey] at hit ⊢
-  simp [SHTree.allEntries_node, hit]
+private theorem SHTree.mem_allEntries_of_mem_items : ∀ (t : SHTree) {it : SHItem},
+    it ∈ t.items → (it, t.ckey) ∈ t.allEntries
+  | .node .., _, hit => by simp_all
 
-private theorem defill_cur_items_mem_allItems (cur : SHTree) {it : SHItem} (hit : it ∈ cur.items) :
-    it ∈ cur.allItems :=
-  List.mem_map_of_mem (f := Prod.fst) (defill_cur_items_mem_allEntries cur hit)
+private theorem SHTree.mem_allItems_of_mem_items (t : SHTree) {it : SHItem} (hit : it ∈ t.items) :
+    it ∈ t.allItems :=
+  List.mem_map_of_mem (f := Prod.fst) (t.mem_allEntries_of_mem_items hit)
 
 private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SHTree}
     {ctx : List ZipFrame} {s : Memory.State}
@@ -663,9 +636,7 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
       N.nodeIds = cur.rootId :: c.rootId :: restNodes ∧
       N.allItems = (cur.items ++ c.items) ++ restItems := by
     cases c
-    exact ⟨by simp [N, restNodes, SHTree.rootId, SHTree.left, SHTree.right, List.append_assoc],
-      by simp [N, restItems, SHTree.allItems_node, SHTree.items, SHTree.left, SHTree.right,
-        List.append_assoc]⟩
+    exact ⟨by simp [N, restNodes, List.append_assoc], by simp [N, restItems, List.append_assoc]⟩
   obtain ⟨⟨hcur_ne_c, hcur_notin⟩, hc_notin, -⟩ := by
     simpa [hN_nodes, List.nodup_cons, List.mem_cons, not_or] using hNnodes.nodup_iff.mpr hinv.cur_nd
   obtain ⟨hcurcI_nd, -, hcurcI_disj⟩ := List.nodup_append.mp (by
@@ -739,36 +710,36 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
     · exact ⟨c.rootId, 8, .inr ⟨rfl, rfl⟩, by decide, Set.mem_singleton_iff.mp h⟩
   have hfin_data {id j : ℕ} (hj : j < 6) :=
     node_cell_eq_of_mod hmod_fin (id := id) (j := j) (by omega) (by omega)
-  have hfr : s₃.frontier = s.frontier := hfr_fin.trans (hfr_sp.trans hfr_pick)
-  obtain ⟨hv_step, hm_step, -, hres_step, hs_step⟩ := framedTriple_iff_realization.mp (show
+  let S_step : Set ℕ :=
+    {a | (∃ id' j', ((id' = cur.rootId ∧ (j' = 0 ∨ 3 ≤ j' ∧ j' ≤ 7)) ∨
+          (id' = c.rootId ∧ (3 ≤ j' ∧ j' ≤ 5 ∨ j' = 8))) ∧ j' < 12 ∧
+          a = nodeBase + 12 * id' + j') ∨
+         ∃ it ∈ cur.items, a = itemBase + 3 * it.id + 2}
+  obtain ⟨hv_step, hm_step, hfr, hmod_step, hres_step, hs_step⟩ :=
+    FramedTriple.realization_of_frontier_eq (show
       Memory.FramedTriple w s (defillStep ![itemBase, nodeBase, cur.rootId])
         (21 + if c.left.elim 0 SHTree.rootId = 0 ∧ c.right.elim 0 SHTree.rootId = 0 then 5 else 3)
-        Set.univ fun r t => r = r₃ ∧ t = s₃ by
+        S_step fun r t => t.frontier = s.frontier ∧ r = r₃ ∧ t = s₃ by
     clear hpick_raw hsp_raw hfin_raw
     have := hinv.cur_root_lt
     have hcond_t := And.intro hc_cond.1 (hcur_mem.hasChild_iff.mpr hc_cond.2)
-    unfold defillStep
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    simp +decide only [defillStep, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
     framed_triple [hcur_mem.size_eq, hcur_mem.target_eq, hcur_mem.left_eq, hcur_mem.right_eq,
-      hcond_t])
-  have hmod_step : ∀ a, s₃.mem a ≠ s.mem a →
-      a ∈ ({a | (∃ id' j', ((id' = cur.rootId ∧ (j' = 0 ∨ 3 ≤ j' ∧ j' ≤ 7)) ∨
-        (id' = c.rootId ∧ (3 ≤ j' ∧ j' ≤ 5 ∨ j' = 8))) ∧ j' < 12 ∧
-        a = nodeBase + 12 * id' + j') ∨
-        ∃ it ∈ cur.items, a = itemBase + 3 * it.id + 2} : Set ℕ) := fun a ha => by
-    by_cases h32 : s₃.mem a = s₂.mem a
-    · by_cases h21 : s₂.mem a = s₁.mem a
-      · obtain ⟨id', j', hP, hj', rfl⟩ := hmod_pick a (h21 ▸ h32 ▸ ha)
-        exact .inl ⟨id', j', .inl ⟨hP.1, by omega⟩, hj', rfl⟩
-      · rcases hmem_sp a h21 with ((rfl | ⟨h1, h2⟩) | ⟨h1, h2⟩) | h
-        · exact .inl ⟨cur.rootId, 0, .inl ⟨rfl, .inl rfl⟩, by decide, by omega⟩
-        · exact .inl ⟨cur.rootId, a - (nodeBase + 12 * cur.rootId), .inl ⟨rfl, by omega⟩,
-            by omega, by omega⟩
-        · exact .inl ⟨c.rootId, a - (nodeBase + 12 * c.rootId), .inr ⟨rfl, by omega⟩,
-            by omega, by omega⟩
-        · exact .inr h
-    · obtain ⟨id', j', hP, hj', rfl⟩ := hmod_fin a h32
-      exact .inl ⟨id', j', by rcases hP with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> omega, hj', rfl⟩
+      hcond_t]
+    · rintro a (rfl | rfl) <;> exact .inl ⟨cur.rootId, _, .inl ⟨rfl, by omega⟩, by decide, rfl⟩
+    · rintro a (((rfl | ⟨h1, h2⟩) | ⟨h1, h2⟩) | h)
+      · exact .inl ⟨cur.rootId, 0, .inl ⟨rfl, .inl rfl⟩, by decide, by omega⟩
+      · exact .inl ⟨cur.rootId, a - (nodeBase + 12 * cur.rootId), .inl ⟨rfl, by omega⟩,
+          by omega, by omega⟩
+      · exact .inl ⟨c.rootId, a - (nodeBase + 12 * c.rootId), .inr ⟨rfl, by omega⟩,
+          by omega, by omega⟩
+      · exact .inr h
+    · intro a ha
+      split_ifs at ha
+      · rcases ha with rfl | rfl <;>
+          exact .inl ⟨cur.rootId, _, .inl ⟨rfl, by omega⟩, by decide, rfl⟩
+      · exact .inl ⟨c.rootId, 8, .inr ⟨rfl, by omega⟩, by decide, Set.mem_singleton_iff.mp ha⟩)
+  rw [hs_step] at hfr hmod_step
   have hcell {id j : ℕ} (hid : id = cur.rootId ∨ id = c.rootId) (hj : j < 12)
       (hkeep : ¬ ((id = cur.rootId ∧ (j = 0 ∨ 3 ≤ j ∧ j ≤ 7)) ∨
         (id = c.rootId ∧ (3 ≤ j ∧ j ≤ 5 ∨ j = 8)))) :
@@ -820,9 +791,6 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
       ((hcell (.inr rfl) (by decide) (by omega)).trans hc_mem.left_eq)
       ((hcell (.inr rfl) (by decide) (by omega)).trans hc_mem.right_eq)
       (fun T hT => hrest T (.inr (.inl hT))) (fun T hT => hrest T (.inr (.inr hT)))
-  have hleaf_iff : (c.left.elim 0 SHTree.rootId = 0 ∧ c.right.elim 0 SHTree.rootId = 0) ↔
-      ¬ (c.left.isSome ∨ c.right.isSome) := by
-    rw [← hc_mem.hasChild_iff, not_or, not_ne_iff, not_ne_iff]
   refine ⟨c, sib, s₃, hc_val, hsib_val, hNent, hNnodes, hNrank, hNitems, hNphi,
     by
       have := hc_val.2.cap
@@ -830,8 +798,8 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
       rw [← hc_val.1, sizeCap, List.length_append] at *
       omega,
     fun h8 it hit => by
-      have hnil : cur.items = [] := List.eq_nil_of_length_eq_zero (by
-        linarith [hc_cond.1, targetSize_le_threshold h8])
+      have hnil : cur.items = [] :=
+        List.eq_nil_of_length_eq_zero (Nat.lt_one_iff.mp (targetSize_le_threshold h8 ▸ hc_cond.1))
       exact hc_val.2.rank_le_threshold (by omega) it (by rwa [hnil] at hit),
     fun it hit => (List.mem_append.mp hit).elim (fun h1 => (hval.2.2.1 it h1).trans hc_val.2.lb_le)
       (hc_val.2.origKey_le it),
@@ -841,12 +809,12 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
         j', by rcases hP with ⟨_, _⟩ | ⟨_, _⟩ <;> omega, heq⟩)
       (fun ⟨it, hit, heq⟩ => .inr ⟨it, hit, heq⟩),
     hcell (.inl rfl) (by decide) (by omega), fun hlf => ?_, fun hnl => ?_⟩
-  · simp only [hleaf_iff.mpr hlf] at hm_step hfin_post
+  · simp only [hc_mem.isLeaf_iff.mpr hlf] at hm_step hfin_post
     obtain ⟨rfl, h6, h7⟩ := hfin_post
     exact ⟨hm_step, hres_step, (hfin_data (by decide)).trans hs2_c4,
       hcur3 sib none h6 h7 (fun T hT => hrest T (.inl hT)) fun _ h => nomatch h⟩
   · simp only [show ¬(c.left.elim 0 SHTree.rootId = 0 ∧ c.right.elim 0 SHTree.rootId = 0)
-      from fun h => hleaf_iff.mp h hnl, ↓reduceIte] at hm_step hfin_post hmem_fin
+      from fun h => hc_mem.isLeaf_iff.mp h hnl, ↓reduceIte] at hm_step hfin_post hmem_fin
     obtain ⟨rfl, h8⟩ := hfin_post
     have hfin_ne (j : ℕ) (hj : j < 8) :
         s₃.mem (nodeBase + 12 * cur.rootId + j) = s₂.mem (nodeBase + 12 * cur.rootId + j) :=
@@ -860,16 +828,14 @@ private theorem ctx_item_mem_flatMap_allEntries {ctx : List ZipFrame} {it : SHIt
     (hit : it ∈ ctx.flatMap (fun f => f.items ++ f.sibling.elim [] SHTree.allItems)) :
     ∃ ck, (it, ck) ∈ ctx.flatMap (fun g => g.items.map (fun x => (x, g.ckey)) ++
       g.sibling.elim [] SHTree.allEntries) := by
-  simp only [List.mem_flatMap] at hit ⊢
-  rcases hit with ⟨g, hg, hmem_g⟩
-  rcases List.mem_append.mp hmem_g with h1 | h2
-  · exact ⟨g.ckey, g, hg, List.mem_append_left _ (List.mem_map.mpr ⟨it, h1, rfl⟩)⟩
+  simp only [List.mem_flatMap, List.mem_append] at hit ⊢
+  rcases hit with ⟨g, hg, h1 | h2⟩
+  · exact ⟨g.ckey, g, hg, .inl (List.mem_map.mpr ⟨it, h1, rfl⟩)⟩
   · cases hs : g.sibling with
     | none => simp [hs] at h2
     | some sb =>
-      simp only [hs, Option.elim_some, SHTree.allItems, List.mem_map] at h2
-      rcases h2 with ⟨p, hp, rfl⟩
-      exact ⟨p.2, g, hg, List.mem_append_right _ (by simp [hs, hp])⟩
+      obtain ⟨x, hx⟩ : ∃ x, (it, x) ∈ sb.allEntries := by simpa [hs, SHTree.allItems] using h2
+      exact ⟨x, g, hg, .inr (by simp [hs, hx])⟩
 
 private theorem defill_zipFrames_step {rt itemBase nodeBase : ℕ} {t₀ cur cur' : SHTree}
     {ctx : List ZipFrame} {mem₁ mem₂ : ℕ → ℕ} {lb : ℕ}
@@ -897,7 +863,7 @@ private theorem defill_zipFrames_step {rt itemBase nodeBase : ℕ} {t₀ cur cur
         _ hid' _ hid_ctx rfl
     · exact hdisj id (hsub id ((zipRebuild_nodeIds_perm cur ctx).mem_iff.mpr
         (List.mem_append_right _ hid_ctx)))
-        it (hcur_items_sub it (defill_cur_items_mem_allItems cur hit)) j (by omega) 2 (by decide) ha
+        it (hcur_items_sub it (cur.mem_allItems_of_mem_items hit)) j (by omega) 2 (by decide) ha
   · intro it hit_ctx j hj
     by_contra hneq
     obtain ⟨ck, hck⟩ := ctx_item_mem_flatMap_allEntries hit_ctx
@@ -911,7 +877,7 @@ private theorem defill_zipFrames_step {rt itemBase nodeBase : ℕ} {t₀ cur cur
       rw [List.map_append, List.map_append, List.map_map, List.map_map,
         List.nodup_append] at hnd_item
       exact hnd_item.2.2 it'.id
-        (List.mem_map_of_mem (f := SHItem.id ∘ Prod.fst) (defill_cur_items_mem_allEntries cur hit'))
+        (List.mem_map_of_mem (f := SHItem.id ∘ Prod.fst) (cur.mem_allEntries_of_mem_items hit'))
         it.id (List.mem_map.mpr ⟨(it, ck), hck, rfl⟩) (by omega)
 
 /-- A descending `defillStep` re-establishes the zipper invariant once the new cursor `cur''` and
@@ -959,7 +925,7 @@ private theorem defillStep_post_of_replace {rt w itemBase nodeBase : ℕ}
     ⟨hps.fr.ge, fun a _ ha => by_contra fun hne => ha ?_⟩, ?_, ?_⟩
   · rcases hps.frame a hne with ⟨id, hid', j, hj, rfl⟩ | ⟨it, hit, rfl⟩
     · exact .inl ⟨id, hinv.cur_sub id hid', j, hj, rfl⟩
-    · exact .inr ⟨it, hinv.cur_items_sub it (defill_cur_items_mem_allItems cur hit), rfl⟩
+    · exact .inr ⟨it, hinv.cur_items_sub it (cur.mem_allItems_of_mem_items hit), rfl⟩
   · refine ⟨hinv.fits16, hps.wf3, fun id hid' => hps.fr ▸ hinv.node_lt id hid',
       fun it hit => hps.fr ▸ hinv.item_lt it hit, hinv.disj,
       ((hwhole ▸ zipRebuild_rootId X ctx).trans (hid.symm ▸ (zipRebuild_rootId cur ctx).symm)).trans
@@ -985,14 +951,14 @@ private theorem defillStep_post_of_replace {rt w itemBase nodeBase : ℕ}
           (fun ⟨id', hid', _, _, ha⟩ =>
             hold ((by omega : id = id') ▸ zipRebuild_nodeIds_sub cur ctx _ hid'))
           fun ⟨it, hit, ha⟩ => hinv.disj id hid₀ it
-            (hinv.cur_items_sub it (defill_cur_items_mem_allItems cur hit))
+            (hinv.cur_items_sub it (cur.mem_allItems_of_mem_items hit))
             4 (by decide) 2 (by decide) ha).trans (hinv.dead_empty id hid₀ hold)
     · intro p hp
       rcases List.mem_append.mp (hEp.mem_iff.mp (hwhole ▸ hp)) with hX | hF
       · rcases hent p hX with h | ⟨hit, hle⟩
         · exact hinv.entries_mono p (hEp₀.mem_iff.mpr (List.mem_append_left _ h))
         · exact (hinv.entries_mono (p.1, cur.ckey) (hEp₀.mem_iff.mpr
-            (List.mem_append_left _ (defill_cur_items_mem_allEntries cur hit)))).imp
+            (List.mem_append_left _ (cur.mem_allEntries_of_mem_items hit)))).imp
             fun _ h => ⟨h.1, h.2.trans hle⟩
       · exact hinv.entries_mono p (hEp₀.mem_iff.mpr (List.mem_append_right _ hF))
   · simp only [zipPhi, hwhole, zipRebuild_phi]
@@ -1006,8 +972,8 @@ private theorem defillStep_leaf_spec {rt w itemBase nodeBase : ℕ} {t₀ cur c 
     DefillStepPost rt w itemBase nodeBase t₀ cur ctx s := by
   obtain ⟨hm_step, hres, hc4, hX_mem⟩ := hps.leaf hleaf
   obtain ⟨cid, crk, cck, citems, cl, cr⟩ := c
-  obtain ⟨rfl, rfl⟩ : cl = none ∧ cr = none := by simpa [SHTree.left, SHTree.right] using hleaf
-  dsimp only [SHTree.rootId, SHTree.rank, SHTree.ckey, SHTree.items] at hps hres hc4 hX_mem
+  obtain ⟨rfl, rfl⟩ : cl = none ∧ cr = none := by simpa using hleaf
+  simp only [SHTree.rootId_node, SHTree.ckey_node, SHTree.items_node] at hps hres hc4 hX_mem
   -- the leaf `c` is merged into `cur`, freeing node `cid`
   let X : SHTree := .node cur.rootId cur.rank cck (cur.items ++ citems) sib none
   have hphi_drop : X.phi rt + 30 ≤ cur.phi rt := by
@@ -1017,14 +983,13 @@ private theorem defillStep_leaf_spec {rt w itemBase nodeBase : ℕ} {t₀ cur c 
       Option.elim_none, add_zero, hc_rank1, List.length_append]
     have hdrop_pos : (0 : ℚ) ≤ (citems.length : ℚ) * (itemPhi rt crk - itemPhi rt (crk + 1)) := by
       rw [itemPhi_sub_succ]
-      exact mul_nonneg (Nat.cast_nonneg _)
-        (div_nonneg zero_le_one (Nat.cast_nonneg _))
+      positivity
     cast_linarith
   refine defillStep_post_of_replace (X := X) hinv hps rfl hres rfl rfl hps.c_val.2.lb_le
     ?_ ?_ ?_ (fun k => ?_) ?_ hX_mem
     (fun lb hlb hfr => ⟨lb, ⟨hps.cap_sum, hlb.trans hps.c_val.2.lb_le, hps.le_cur', hps.k8_cur',
       fun hnil => absurd (List.append_eq_nil_iff.mp hnil).2 hps.c_val.2.items_ne, hps.sib_val,
-      fun _ h => nomatch h⟩, hfr⟩) ?_
+      fun _ h => nomatch h⟩, hfr⟩) (by cast_linarith)
   · refine List.Subperm.trans ?_ hps.swap_nodeIds.subperm
     simp only [X, SHTree.nodeIds_node, Option.elim_some, Option.elim_none, List.append_nil,
       List.cons_append, List.nil_append]
@@ -1035,17 +1000,16 @@ private theorem defillStep_leaf_spec {rt w itemBase nodeBase : ℕ} {t₀ cur c 
       List.mem_cons, List.mem_append, List.not_mem_nil, or_false, not_or] at h hnot
     obtain rfl : id = cid := by tauto
     exact hc4
-  · exact (by simp [X, SHTree.allItems_node] : X.allItems.Perm _).trans hps.swap_items
+  · exact (by simp [X] : X.allItems.Perm _).trans hps.swap_items
   · rw [← hps.swap_countRank k]
-    simp [X, SHTree.countRank_node]
+    simp [X]
   · intro p hp
     simp only [X, SHTree.allEntries_node, Option.elim_none, List.append_nil, List.map_append,
       List.mem_append, List.mem_map] at hp
     rcases hp with (⟨it, hit, rfl⟩ | ⟨it, hit, rfl⟩) | hp
     · exact Or.inr ⟨hit, hps.c_val.2.lb_le⟩
-    · exact Or.inl (hps.swap_entries.subset (by simp [SHTree.allEntries_node, hit]))
-    · exact Or.inl (hps.swap_entries.subset (by simp [SHTree.allEntries_node, hp]))
-  · cast_linarith
+    · exact Or.inl (hps.swap_entries.subset (by simp [hit]))
+    · exact Or.inl (hps.swap_entries.subset (by simp [hp]))
 
 private theorem defillStep_descend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur c : SHTree}
     {sib : Option SHTree} {ctx : List ZipFrame} {s s₃ : Memory.State}
@@ -1055,8 +1019,8 @@ private theorem defillStep_descend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur
     DefillStepPost rt w itemBase nodeBase t₀ cur ctx s := by
   obtain ⟨hm_step, hres, h3_8, hX_mem⟩ := hps.descend hc_nonleaf
   obtain ⟨cid, crk, cck, citems, cl, cr⟩ := c
-  dsimp only [SHTree.rootId, SHTree.rank, SHTree.ckey, SHTree.items, SHTree.left,
-    SHTree.right] at hps hres h3_8 hX_mem hc_nonleaf
+  simp only [SHTree.rootId_node, SHTree.rank_node, SHTree.ckey_node, SHTree.items_node,
+    SHTree.left_node, SHTree.right_node] at hps hres h3_8 hX_mem hc_nonleaf
   -- `c`'s items move up into `cur`, which becomes a frame above the new cursor `c'`
   let f : ZipFrame := ⟨cur.rootId, cur.rank, cck, cur.items ++ citems, sib⟩
   let c' : SHTree := .node cid crk cck [] cl cr
@@ -1077,7 +1041,7 @@ private theorem defillStep_descend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur
       linarith
     cast_linarith
   have hc'_val : ZipCurValid rt cck c' :=
-    ⟨by simp [c', SHTree.items], le_rfl, by simp [c', SHTree.items], by simp [c', SHTree.items],
+    ⟨by simp [c'], le_rfl, by simp [c'], by simp [c'],
       fun _ => hc_nonleaf, hps.c_val.2.left_valid, hps.c_val.2.right_valid⟩
   have hX_nodes : (zipPlug f c').nodeIds = (SHTree.node cur.rootId cur.rank cur.ckey cur.items
       (some (.node cid crk cck citems cl cr)) sib).nodeIds := by
@@ -1085,24 +1049,22 @@ private theorem defillStep_descend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur
   refine defillStep_post_of_replace (X := zipPlug f c') (cur'' := c') (ctx'' := f :: ctx) hinv
     hps rfl hres rfl rfl hps.c_val.2.lb_le (hX_nodes ▸ hps.swap_nodeIds.subperm)
     (fun id hid hnot => absurd (hX_nodes ▸ hps.swap_nodeIds.mem_iff.mpr hid) hnot) ?_
-    (fun k => ?_) ?_ (hX_mem.left_mem c' rfl) (fun lb hlb hfr => ?_) ?_
-  · exact (by simp [zipPlug, f, c', SHTree.allItems_node] :
-      (zipPlug f c').allItems.Perm _).trans hps.swap_items
+    (fun k => ?_) ?_ (hX_mem.left_mem c' rfl) (fun lb hlb hfr => ?_)
+    (by simp only [List.length_cons]; cast_linarith)
+  · exact (by simp [zipPlug, f, c'] : (zipPlug f c').allItems.Perm _).trans hps.swap_items
   · rw [← hps.swap_countRank k]
-    simp [zipPlug, f, c', SHTree.countRank_node]
+    simp [zipPlug, f, c']
   · intro p hp
     simp only [zipPlug, f, c', SHTree.allEntries_node, Option.elim_some, List.map_nil,
       List.nil_append, List.map_append, List.mem_append, List.mem_map] at hp
     rcases hp with ((⟨it, hit, rfl⟩ | ⟨it, hit, rfl⟩) | hp | hp) | hp
     · exact Or.inr ⟨hit, hps.c_val.2.lb_le⟩
-    · exact Or.inl (hps.swap_entries.subset (by simp [SHTree.allEntries_node, hit]))
-    all_goals exact Or.inl (hps.swap_entries.subset (by simp [SHTree.allEntries_node, hp]))
+    · exact Or.inl (hps.swap_entries.subset (by simp [hit]))
+    all_goals exact Or.inl (hps.swap_entries.subset (by simp [hp]))
   · rcases hX_mem with ⟨hid, h0, h1, h2, h3, h45, h6, h7, -, hr⟩
     exact ⟨cck, hc'_val, h3_8, fun hnil => hps.c_val.2.items_ne (List.append_eq_nil_iff.mp hnil).2,
       hps.cap_sum, hps.le_cur', hps.k8_cur', hps.c_val.1, hps.sib_val,
       ⟨hid, h0, h1, h2, h3, h45, h6, h7, hr⟩, rfl, lb, hlb.trans hps.c_val.2.lb_le, hfr⟩
-  · simp only [List.length_cons]
-    cast_linarith
 
 private theorem defillStep_ascend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SHTree}
     {ctx : List ZipFrame} {s : Memory.State}
@@ -1121,8 +1083,7 @@ private theorem defillStep_ascend_spec {rt w itemBase nodeBase : ℕ} {t₀ cur 
   obtain ⟨hv_step, hcost_le, -, hres_eq, hs_eq⟩ := framedTriple_iff_realization.mp (show
       Memory.FramedTriple w s (defillStep ![itemBase, nodeBase, cur.rootId]) 5 Set.univ
         fun r t => r = s.mem (nodeBase + 12 * cur.rootId + 8) ∧ t = s by
-    unfold defillStep
-    simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
+    simp +decide only [defillStep, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
     framed_triple [hcur_mem.size_eq, hcur_mem.target_eq, hcur_mem.left_eq, hcur_mem.right_eq,
       hcond_f])
   dsimp only [DefillStepPost]
@@ -1296,7 +1257,7 @@ theorem defill_spec {rt w itemBase nodeBase fuel : ℕ} {t₀ : SHTree} {s : Mem
   obtain ⟨hv_defill, hm_defill, hfr_d, hframe_d, hs_defill⟩ := hft_d.realization_of_frontier_eq
   refine ⟨hv_defill, (defillSafe_iff ..).mpr ⟨h16, hsafe_bw⟩, hfr_d, hframe_d, t',
     hdone.rootId, hdone.rank, hdone.valid, by
-      unfold popDeficit
+      dsimp only [popDeficit]
       split_ifs with hch
       · simp [Nat.min_eq_right (hdone.pop hch)]
       · rfl,
@@ -1306,7 +1267,6 @@ theorem defill_spec {rt w itemBase nodeBase fuel : ℕ} {t₀ : SHTree} {s : Mem
       simp only [zipPhi, zipRebuild, List.length_nil, Nat.cast_zero, mul_zero, add_zero] at hphi_bw
       cast_linarith only [hm_defill, hphi_bw]⟩
 
-/-- `SHTree.nodeIds.length = SHTree.nodeCount`. -/
 private theorem SHTree.nodeIds_length (t : SHTree) : t.nodeIds.length = t.nodeCount := by
   induction t using SHTree.ind with
   | node id r ck items l r' ihL ihR =>
@@ -1317,21 +1277,15 @@ private theorem SHTree.itemPhiSum_le (rt : ℕ) (t : SHTree) :
     t.itemPhiSum rt ≤ (2 * (rt : ℚ) + 3) * (t.allEntries.length : ℚ) := by
   induction t using SHTree.ind with
   | node id r ck items l r' ihL ihR =>
-    simp only [SHTree.itemPhiSum_node, SHTree.allEntries_node,
-      List.length_append, List.length_map]
+    simp only [SHTree.itemPhiSum_node, SHTree.allEntries_node, List.length_append, List.length_map]
     have hi : (items.length : ℚ) * itemPhi rt r ≤ (2 * (rt : ℚ) + 3) * (items.length : ℚ) :=
-      (mul_le_mul_of_nonneg_left (itemPhi_le_zero rt r) (Nat.cast_nonneg _)).trans_eq
-        (mul_comm _ _)
+      (mul_le_mul_of_nonneg_left (itemPhi_le_zero rt r) (Nat.cast_nonneg _)).trans_eq (mul_comm ..)
     have hL : l.elim 0 (SHTree.itemPhiSum rt) ≤
         (2 * (rt : ℚ) + 3) * (l.elim [] SHTree.allEntries).length := by
-      cases l with
-      | none => simp
-      | some c => exact ihL c rfl
+      cases l with | none => simp | some c => exact ihL c rfl
     have hR : r'.elim 0 (SHTree.itemPhiSum rt) ≤
         (2 * (rt : ℚ) + 3) * (r'.elim [] SHTree.allEntries).length := by
-      cases r' with
-      | none => simp
-      | some c => exact ihR c rfl
+      cases r' with | none => simp | some c => exact ihR c rfl
     cast_linarith
 
 private theorem tree_phi_le_fuel {rt ic₀ nc₀ maxItems : ℕ} {t : SHTree}
@@ -1350,13 +1304,13 @@ private theorem tree_phi_le_fuel {rt ic₀ nc₀ maxItems : ℕ} {t : SHTree}
     omega
   have hphi_it : t.itemPhiSum rt ≤ (2 * (rt : ℚ) + 3) * (t.allItems.length : ℚ) := by
     simpa [SHTree.allItems] using t.itemPhiSum_le rt
-  unfold SHTree.phi shFuelBound
+  dsimp only [SHTree.phi, shFuelBound]
   cast_nlinarith
 
 /-- Replacing the middle tree `x` of a forest by a tree `x'` whose ids are distinct and among
 those of `x` keeps the forest's ids distinct. -/
-private theorem flatMap_replace_mid_nodup {β : Type} {f : SHTree → List β}
-    {pre suf : List SHTree} {x x' : SHTree} (h : ((pre ++ [x] ++ suf).flatMap f).Nodup)
+private theorem flatMap_replace_mid_nodup {α β : Type*} {f : α → List β}
+    {pre suf : List α} {x x' : α} (h : ((pre ++ [x] ++ suf).flatMap f).Nodup)
     (hnd : (f x').Nodup) (hsub : ∀ a ∈ f x', a ∈ f x) :
     ((pre ++ [x'] ++ suf).flatMap f).Nodup := by
   simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at h ⊢
@@ -1465,11 +1419,10 @@ theorem defill_forest_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase
     by_cases hin : idx ∈ t₀.nodeIds
     · exact hdead' idx hin fun h => hnot (mem_forestNodeIds (by simp) h)
     · rw [hnode (by omega) (by decide) (.inl hin)]
-      refine hids.dead_nodes_empty idx h1 h2 fun h => hnot ?_
-      simp only [forestNodeIds_append, forestNodeIds_cons, forestNodeIds_nil, List.append_nil,
-        List.mem_append] at h ⊢
-      rcases h with (h | h) | h
-      exacts [.inl (.inl h), absurd h hin, .inr h]
+      exact hids.dead_nodes_empty idx h1 h2 fun h => by
+        simp only [forestNodeIds_append, forestNodeIds_cons, forestNodeIds_nil, List.append_nil,
+          List.mem_append] at h hnot
+        tauto
   · simp only [forestEntries_append, forestEntries_cons, forestEntries_nil, List.append_nil,
       List.mem_append] at hp ⊢
     rcases hp with (h | h) | h

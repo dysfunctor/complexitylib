@@ -31,6 +31,8 @@ checker and processor. The proof composes three identities:
 
 public section
 
+open Turing.SignedReplay.PrivateBatch (privateWeight)
+
 namespace Cslib.WordRAM.RegisterTrace.Compiler.VerifierDiagram
 
 open Cslib.Circuits.Arithmetic.ParseTable LinkerWords
@@ -97,8 +99,8 @@ theorem exists_verifierDiagram_publicCount (d : Desc) :
   rw [sum_verifierDiagram_signedContraction_stream (augmentedExteriorSpec w n t s) (w + 1) t hn hh
     hpp _ _ description hcap (augmentedExteriorSpec_output_not_stream w n t s) (hblank n hTn)]
   rw [← sum_packedAugmentedOutputCount_eq_pinned emit addr sel cmp family alu w n t p s advice dst
-    h checker n _ _ _ _ _ ht]
-  exact hcount emit addr sel cmp family alu w n t p s advice dst h hTn hw hwo hpf hs ha _ _ _ _
+    h checker n _ _ _ ht]
+  exact hcount emit addr sel cmp family alu w n t p s advice dst h hTn hw hwo hpf hs ha _ _
 
 end Cslib.WordRAM.Probe.NativeTraceCheck
 

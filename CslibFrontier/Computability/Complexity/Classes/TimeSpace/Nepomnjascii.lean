@@ -51,6 +51,7 @@ import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
 
 /-!
 # `Σ_k TIME` and Nepomnjascii's theorem (`TISP(n ^ k, n ^ (1 - ε)) ⊆ Σ_c TIME(n)`)
@@ -66,7 +67,7 @@ bridges `SigmaKTIME k enc id` to native alternating multitape Turing machines
   `m(n) = ⌊(n + 1) ^ ((q - r) / (2 * q))⌋ + 1` reduces the simulation time from `T(n)` to single
   steps in `D = 2 * q * k + 2 * q + 2` alternating rounds while keeping each existential block
   length `O(m(n) * (s n + log n + 1)) = O(n)` and checking each leaf single-step transition in
-  strictly linear time `O(n)` via `ComputableInO.natToUnary` input lookup.
+  strictly linear time `O(n)` via `ComputableInOWithOutput.natToUnary` input lookup.
 * Consequently, for every `k : ℕ` and real `ε > 0`, there exists a constant `c : ℕ` such that
   `TISP encBits (fun n => (n + 1) ^ k) (fun n => ⌊(n : ℝ) ^ (1 - ε)⌋₊) ⊆ SigmaKTIME c encBits id`
   and hence also `⊆ ATIME encBits id`.
@@ -103,7 +104,7 @@ public section
 namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.Universal
-open _root_.Turing.MultiTapeTM.ComputableInO (bitsEq linPair linAppend)
+open _root_.Turing.MultiTapeTM.ComputableInOWithOutput (bitsEq linPair linAppend)
 
 /-! ### Part 1: `k`-quantifier alternating time classes `SigmaKTIME` and `PiKTIME` -/
 
@@ -124,7 +125,7 @@ def SigmaKTIME (k : ℕ) (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set �
   | 0 => DTIME enc t
   | k + 1 =>
     {A | ∃ (V : α × List Bool → Bool) (c : ℕ),
-      ComputableInO V (encProd enc encBits) encBool
+      ComputableInOWithOutput V (encProd enc encBits) encBool
         (fun x => (encProd enc encBits x).length)
         (fun x => (encProd enc encBits x).length) ∧
       ∀ a L, c * t (enc a).length + c ≤ L →
@@ -139,7 +140,7 @@ def PiKTIME (k : ℕ) (enc : α ↪ List Bool) (t : ℕ → ℕ) : Set (Set α) 
   | 0 => DTIME enc t
   | k + 1 =>
     {A | ∃ (V : α × List Bool → Bool) (c : ℕ),
-      ComputableInO V (encProd enc encBits) encBool
+      ComputableInOWithOutput V (encProd enc encBits) encBool
         (fun x => (encProd enc encBits x).length)
         (fun x => (encProd enc encBits x).length) ∧
       ∀ a L, c * t (enc a).length + c ≤ L →
@@ -158,7 +159,7 @@ theorem PiKTIME_zero {t : ℕ → ℕ} : PiKTIME 0 enc t = DTIME enc t := by
 theorem mem_SigmaKTIME_iff {k : ℕ} (hk : 0 < k) {A : Set α} {t : ℕ → ℕ} :
     A ∈ SigmaKTIME k enc t ↔
       ∃ (V : α × List Bool → Bool) (c : ℕ),
-        ComputableInO V (encProd enc encBits) encBool
+        ComputableInOWithOutput V (encProd enc encBits) encBool
           (fun x => (encProd enc encBits x).length)
           (fun x => (encProd enc encBits x).length) ∧
         ∀ a L, c * t (enc a).length + c ≤ L →
@@ -169,7 +170,7 @@ theorem mem_SigmaKTIME_iff {k : ℕ} (hk : 0 < k) {A : Set α} {t : ℕ → ℕ}
 theorem mem_PiKTIME_iff {k : ℕ} (hk : 0 < k) {A : Set α} {t : ℕ → ℕ} :
     A ∈ PiKTIME k enc t ↔
       ∃ (V : α × List Bool → Bool) (c : ℕ),
-        ComputableInO V (encProd enc encBits) encBool
+        ComputableInOWithOutput V (encProd enc encBits) encBool
           (fun x => (encProd enc encBits x).length)
           (fun x => (encProd enc encBits x).length) ∧
         ∀ a L, c * t (enc a).length + c ≤ L →
@@ -240,7 +241,7 @@ linear clock are truncated via linear saved-coin replay
 (`Turing.MultiTapePTM.computableInDegree_runClosedCoins`) while preserving soundness. -/
 theorem mem_SigmaKTIME_of_honest_time_le {k : ℕ} (hk : 0 < k) {A : Set α} {t : ℕ → ℕ}
     {V : α × List Bool → Bool} {T S : α × List Bool → ℕ} {c K : ℕ}
-    (hV : ComputableInO V (encProd enc encBits) encBool T S)
+    (hV : ComputableInOWithOutput V (encProd enc encBits) encBool T S)
     (hcomplete : ∀ a ∈ A, ∀ L, c * t (enc a).length + c ≤ L →
       Alternation true (List.replicate k L) fun w =>
         V (a, w) = true ∧ T (a, w) ≤ K * (encProd enc encBits (a, w)).length + K)
@@ -262,9 +263,11 @@ theorem SigmaKTIME_two_eq_SigmaTwoTIME {t : ℕ → ℕ} :
   rw [mem_SigmaKTIME_iff (by decide), mem_SigmaTwoTIME_iff]
   constructor
   · rintro ⟨V, c, hV, hA⟩
-    have ha := ComputableInO.fst enc (encProd encBits encBits)
-    have hU := (ComputableInO.fst encBits encBits).comp_linear (ComputableInO.snd enc _)
-    have hV_b := (ComputableInO.snd encBits encBits).comp_linear (ComputableInO.snd enc _)
+    have ha := ComputableInOWithOutput.fst enc (encProd encBits encBits)
+    have hU :=
+      (ComputableInOWithOutput.fst encBits encBits).comp_linear (ComputableInOWithOutput.snd enc _)
+    have hV_b :=
+      (ComputableInOWithOutput.snd encBits encBits).comp_linear (ComputableInOWithOutput.snd enc _)
     have hV' := hV.comp_linear ((ha.prod (hU.bitsAppend' hV_b)).mono
       (T' := fun x => (encProd enc (encProd encBits encBits) x).length)
       (S' := fun x => (encProd enc (encProd encBits encBits) x).length) 4
@@ -273,9 +276,9 @@ theorem SigmaKTIME_two_eq_SigmaTwoTIME {t : ℕ → ℕ} :
     simpa only [List.replicate_succ, List.replicate_zero, alternation_true_cons,
       alternation_false_cons, alternation_nil, List.append_nil] using hA a L hL
   · rintro ⟨V, c, hV, hA⟩
-    have ha := ComputableInO.fst enc encBits
-    have hw := ComputableInO.snd enc encBits
-    have hhalf := (ComputableInO.bitsLengthDivConst Nat.two_pos).comp_linear hw
+    have ha := ComputableInOWithOutput.fst enc encBits
+    have hw := ComputableInOWithOutput.snd enc encBits
+    have hhalf := (ComputableInOWithOutput.bitsLengthDivConst Nat.two_pos).comp_linear hw
     have hV' := hV.comp_linear ((ha.prod ((hw.bitsTake' hhalf).prod (hw.bitsDrop' hhalf))).mono
       (T' := fun x => (encProd enc encBits x).length)
       (S' := fun x => (encProd enc encBits x).length) 8
@@ -310,7 +313,8 @@ private lemma parityBits_cons_cons (start b₁ b₂ : Bool) (w : List Bool) :
   cases start <;> rfl
 
 private lemma parityBits_inO (start : Bool) :
-    ComputableInO (parityBits start) encBits encBits (fun w => w.length) (fun w => w.length) :=
+    ComputableInOWithOutput (parityBits start) encBits encBits (fun w => w.length)
+      (fun w => w.length) :=
   ((ComputableInDegree.of_transducer (parityBitsT start) fun _ => rfl).inO_one).mono 1
     (fun _ => by enc_len)
     (fun _ => by enc_len)
@@ -444,18 +448,21 @@ private lemma alternation_unpackBlocks (q : Bool) (k L : ℕ) (P : List Bool →
     cases q <;> simp [List.replicate_succ, alternation_true_cons, alternation_false_cons]
 
 private lemma unpackBlocks_inO (q : Bool) (k : ℕ) :
-    ComputableInO (fun p : List Bool × ℕ => unpackBlocks q k p.2 p.1)
+    ComputableInOWithOutput (fun p : List Bool × ℕ => unpackBlocks q k p.2 p.1)
       (encProd encBits encUnary) encBits
       (fun p => (encProd encBits encUnary p).length)
       (fun p => (encProd encBits encUnary p).length) := by
   induction k generalizing q with
   | zero =>
-    exact (ComputableInO.const (encIn := encProd encBits encUnary) (encMid := encBits) []).mono 1
+    exact
+      (ComputableInOWithOutput.const (encIn := encProd encBits encUnary)
+      (encMid := encBits) []).mono 1
       (fun _ => by omega) (fun _ => by omega)
   | succ k ih =>
-    have hz := ComputableInO.fst encBits encUnary
-    have hL := ComputableInO.snd encBits encUnary
-    have h2L : ComputableInO (fun p : List Bool × ℕ => 2 * p.2) (encProd encBits encUnary) encUnary
+    have hz := ComputableInOWithOutput.fst encBits encUnary
+    have hL := ComputableInOWithOutput.snd encBits encUnary
+    have h2L :
+      ComputableInOWithOutput (fun p : List Bool × ℕ => 2 * p.2) (encProd encBits encUnary) encUnary
         (fun p => (encProd encBits encUnary p).length)
         (fun p => (encProd encBits encUnary p).length) :=
       (hL.append hL (encOut := encUnary) (g := fun p => 2 * p.2) fun p => by
@@ -471,14 +478,15 @@ theorem SigmaKTIME_id_subset_ATIME {k : ℕ} :
     SigmaKTIME k enc id ⊆ ATIME enc id := by
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · intro A hA
-    have hV : ComputableInO (fun x : α × List Bool => indicator A x.1)
+    have hV : ComputableInOWithOutput (fun x : α × List Bool => indicator A x.1)
         (encProd enc encBits) encBool
         (fun x => (encProd enc encBits x).length)
         (fun x => (encProd enc encBits x).length) :=
-      (computableInO_indicator_of_mem_DTIME hA).comp_linear (ComputableInO.fst enc encBits)
+      (computableInO_indicator_of_mem_DTIME hA).comp_linear
+        (ComputableInOWithOutput.fst enc encBits)
     refine mem_ATIME_of_alternation (L := fun _ => 0)
       (V := fun x => indicator A x.1) (C := 8)
-      (ComputableInO.const (encIn := enc) (encMid := encUnary) 0) hV
+      (ComputableInOWithOutput.const (encIn := enc) (encMid := encUnary) 0) hV
       (fun a => by
         simp only [List.replicate_zero, alternation_nil, indicator]
         split_ifs with ha <;> simp [ha])
@@ -490,15 +498,15 @@ theorem SigmaKTIME_id_subset_ATIME {k : ℕ} :
     obtain ⟨V, c, hV, hA⟩ := (mem_SigmaKTIME_iff hk).mp hA
     let L_blk (a : α) : ℕ := c * (enc a).length + c
     let L_moves (a : α) : ℕ := 2 * k * L_blk a
-    have hL_inO : ComputableInO L_moves enc encUnary
+    have hL_inO : ComputableInOWithOutput L_moves enc encUnary
         (fun a => (enc a).length) (fun a => (enc a).length) :=
-      (ComputableInO.unaryLinearLen enc (2 * k * c)).of_enc_eq fun a =>
+      (ComputableInOWithOutput.unaryLinearLen enc (2 * k * c)).of_enc_eq fun a =>
         congrArg encUnary (by dsimp only [L_moves, L_blk]; ring)
     let eIn := encProd enc encBits
     have h2k : 0 < 2 * k := by omega
-    have ha := ComputableInO.fst enc encBits
-    have hz := ComputableInO.snd enc encBits
-    have hL_div := (ComputableInO.bitsLengthDivConst h2k).comp_linear hz
+    have ha := ComputableInOWithOutput.fst enc encBits
+    have hz := ComputableInOWithOutput.snd enc encBits
+    have hL_div := (ComputableInOWithOutput.bitsLengthDivConst h2k).comp_linear hz
     have hunp := linPair (unpackBlocks_inO true k) hz hL_div
     have hV' := linPair hV ha hunp
     have hL_bound (a : α) : 2 * (enc a).length + 1 + L_moves a ≤
@@ -525,7 +533,7 @@ theorem SigmaKTIME_id_subset_ATIME {k : ℕ} :
     · have := hL_bound a
       enc_len [hz, id_eq]
 
-/-! ### Part 3: Strictly linear single-step simulator via `ComputableInO.natToUnary` -/
+/-! ### Part 3: Strictly linear single-step simulator via `ComputableInOWithOutput.natToUnary` -/
 
 private def fastInputSymbol (p : List Bool × ℕ) : Option ℕ :=
   let idx := if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1
@@ -549,74 +557,78 @@ private lemma fastInputSymbol_eq (x : List Bool) (pos : ℕ) :
     rw [h1, h2]
 
 private lemma fastInputSymbol_inO :
-    ComputableInO fastInputSymbol (encProd encBits encNat) eSym
+    ComputableInOWithOutput fastInputSymbol (encProd encBits encNat) eSym
       (fun p => (encProd encBits encNat p).length)
       (fun p => (encProd encBits encNat p).length) := by
-  have hx := ComputableInO.fst encBits encNat
-  have hpos := ComputableInO.snd encBits encNat
-  have hlen1 : ComputableInO (fun p : List Bool × ℕ => p.1.length + 1) (encProd encBits encNat)
+  have hx := ComputableInOWithOutput.fst encBits encNat
+  have hpos := ComputableInOWithOutput.snd encBits encNat
+  have hlen1 :
+    ComputableInOWithOutput (fun p : List Bool × ℕ => p.1.length + 1) (encProd encBits encNat)
       encNat (fun p => (encProd encBits encNat p).length)
       (fun p => (encProd encBits encNat p).length) :=
-    ((ComputableInO.of_linear ComputableInDegree.natSucc).comp_linear
-      (ComputableInO.lengthNat.comp_linear hx)).mono 4
+    ((ComputableInOWithOutput.of_linear ComputableInDegree.natSucc).comp_linear
+      (ComputableInOWithOutput.lengthNat.comp_linear hx)).mono 4
       (fun _ => by omega) (fun _ => by omega)
-  have hle : ComputableInO (fun p : List Bool × ℕ => decide (p.2 ≤ p.1.length + 1))
+  have hle : ComputableInOWithOutput (fun p : List Bool × ℕ => decide (p.2 ≤ p.1.length + 1))
       (encProd encBits encNat) encBool (fun p => (encProd encBits encNat p).length)
       (fun p => (encProd encBits encNat p).length) := by
-    refine ((ComputableInO.of_linear ComputableInDegree.natLe).comp (hpos.prod hlen1)).mono 16
+    refine
+      ((ComputableInOWithOutput.of_linear ComputableInDegree.natLe).comp (hpos.prod hlen1)).mono 16
       (fun p => ?_) (fun p => ?_)
     all_goals
       have h1 : (encNat (p.1.length + 1)).length ≤ p.1.length + 1 :=
         length_encNat_eq_size _ ▸ Nat.size_le.mpr Nat.lt_two_pow_self
       enc_len
-  have hidx : ComputableInO (fun p : List Bool × ℕ =>
+  have hidx : ComputableInOWithOutput (fun p : List Bool × ℕ =>
       if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1) (encProd encBits encNat) encNat
       (fun p => (encProd encBits encNat p).length)
       (fun p => (encProd encBits encNat p).length) :=
     ((hle.ite hpos hlen1).of_enc_eq fun p => by
       by_cases h : p.2 ≤ p.1.length + 1 <;> simp [h]).mono 8
       (fun _ => by split_ifs <;> omega) (fun _ => by split_ifs <;> omega)
-  have hidx_u : ComputableInO (fun p : List Bool × ℕ =>
+  have hidx_u : ComputableInOWithOutput (fun p : List Bool × ℕ =>
       if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1) (encProd encBits encNat) encUnary
       (fun p => (encProd encBits encNat p).length)
       (fun p => (encProd encBits encNat p).length) := by
-    refine (ComputableInO.natToUnary.comp hidx).mono 8 (fun p => ?_) (fun p => ?_)
+    refine (ComputableInOWithOutput.natToUnary.comp hidx).mono 8 (fun p => ?_) (fun p => ?_)
     all_goals
       have h1 : (if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1) ≤ p.1.length + 1 := by
         split_ifs <;> omega
       enc_len
-  have hidx_bits : ComputableInO (fun p : List Bool × ℕ =>
+  have hidx_bits : ComputableInOWithOutput (fun p : List Bool × ℕ =>
       encUnary (if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1)) (encProd encBits encNat)
       encBits (fun p => (encProd encBits encNat p).length)
       (fun p => (encProd encBits encNat p).length) :=
     hidx_u.of_enc_eq fun _ => rfl
-  have hidx_pred : ComputableInO (fun p : List Bool × ℕ =>
+  have hidx_pred : ComputableInOWithOutput (fun p : List Bool × ℕ =>
       (if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1) - 1) (encProd encBits encNat)
       encUnary (fun p => (encProd encBits encNat p).length)
       (fun p => (encProd encBits encNat p).length) :=
     (linPair ComputableInDegree.bitsDrop.inO_one hidx_bits
-      (ComputableInO.const (encIn := encProd encBits encNat) (encMid := encUnary) 1)).of_enc_eq
+      (ComputableInOWithOutput.const (encIn := encProd encBits encNat)
+        (encMid := encUnary) 1)).of_enc_eq
       fun p => by simp only [encBits_apply, encUnary_apply, List.drop_replicate]
-  have hidx_zero : ComputableInO (fun p : List Bool × ℕ =>
+  have hidx_zero : ComputableInOWithOutput (fun p : List Bool × ℕ =>
       decide ((if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1) = 0))
       (encProd encBits encNat) encBool (fun p => (encProd encBits encNat p).length)
       (fun p => (encProd encBits encNat p).length) :=
     (linPair bitsEq hidx_bits
-      (ComputableInO.const (encIn := encProd encBits encNat) (encMid := encBits) [])).of_enc_eq
+      (ComputableInOWithOutput.const (encIn := encProd encBits encNat)
+        (encMid := encBits) [])).of_enc_eq
       fun p => congrArg encBool (by
         cases (if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1) <;> rfl)
   have hdrop := linPair (ComputableInDegree.dropUnary encUnary).inO_one
     (computableInO_map_eBit.comp_linear hx) hidx_pred
-  have hhead : ComputableInO (fun p : List Bool × ℕ =>
+  have hhead : ComputableInOWithOutput (fun p : List Bool × ℕ =>
       ((p.1.map eBit).drop ((if p.2 ≤ p.1.length + 1 then p.2 else p.1.length + 1) - 1)).head?)
       (encProd encBits encNat) eSym (fun p => (encProd encBits encNat p).length)
       (fun p => (encProd encBits encNat p).length) := by
     have hemp := (ComputableInDegree.listIsEmpty encUnary).inO_one.comp_linear hdrop
     have hsome :=
       (ComputableInDegree.optionSome (enc₁ := encUnary) (enc := eSym)).inO_one.comp_linear
-        ((ComputableInO.headD' (enc := encUnary) 0).comp_linear hdrop)
+        ((ComputableInOWithOutput.headD' (enc := encUnary) 0).comp_linear hdrop)
     have hite := hemp.ite
-      (ComputableInO.const (encIn := encProd encBits encNat) (encMid := eSym) none) hsome
+      (ComputableInOWithOutput.const (encIn := encProd encBits encNat) (encMid := eSym) none) hsome
     exact (hite.of_enc_eq fun p => congrArg eSym (by
       dsimp only [Function.comp_apply]
       have haux : ∀ l : List ℕ, l.head? = if l.isEmpty = true then none else some (l.headD 0) :=
@@ -624,7 +636,7 @@ private lemma fastInputSymbol_inO :
       exact haux _)).mono 4
       (fun _ => by split_ifs <;> omega) (fun _ => by split_ifs <;> omega)
   have hall := hidx_zero.ite
-    (ComputableInO.const (encIn := encProd encBits encNat) (encMid := eSym) none) hhead
+    (ComputableInOWithOutput.const (encIn := encProd encBits encNat) (encMid := eSym) none) hhead
   exact (hall.of_enc_eq (g := fastInputSymbol) fun p => by
     unfold fastInputSymbol
     dsimp only [Function.comp_apply]
@@ -676,10 +688,10 @@ private enc_structure encNepEvalInput : NepEvalInput where
   witness : encBits
 
 private lemma nepEval_inO (rStep : List Bool × List Bool → List Bool)
-    (hrStep : ComputableInO rStep (encProd encBits encBits) encBits
+    (hrStep : ComputableInOWithOutput rStep (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length)
       (fun p => (encProd encBits encBits p).length)) (d : ℕ) :
-    ComputableInO
+    ComputableInOWithOutput
       (fun q : NepEvalInput => nepEval rStep d q.clk q.input q.lo q.hi q.blockLen q.witness)
       encNepEvalInput encBool
       (fun q => (encNepEvalInput q).length)
@@ -697,7 +709,8 @@ private lemma nepEval_inO (rStep : List Bool × List Bool → List Bool)
   | succ d ih =>
     have hL := encNepEvalInput_blockLen_inO
     have hw := encNepEvalInput_witness_inO
-    have h2L : ComputableInO (fun q : NepEvalInput => 2 * q.blockLen) encNepEvalInput encUnary
+    have h2L :
+      ComputableInOWithOutput (fun q : NepEvalInput => 2 * q.blockLen) encNepEvalInput encUnary
         (fun q => (encNepEvalInput q).length) (fun q => (encNepEvalInput q).length) :=
       (hL.append hL (encOut := encUnary) (g := fun q => 2 * q.blockLen) fun q => by
         simp only [encUnary_apply, ← List.replicate_add]
@@ -708,18 +721,18 @@ private lemma nepEval_inO (rStep : List Bool × List Bool → List Bool)
       (linPair ComputableInDegree.bitsDrop.inO_one hw hL) hL
     have hrest := linPair ComputableInDegree.bitsDrop.inO_one hw h2L
     have hE := computableInDegree_frames.inO_one.comp_linear hu.undelimit'
-    have hwhi_sing := linPair (ComputableInO.cons' (enc := encBits)) hwhi
-      (ComputableInO.const (encIn := encNepEvalInput) (encMid := encList encBits) [])
+    have hwhi_sing := linPair (ComputableInOWithOutput.cons' (enc := encBits)) hwhi
+      (ComputableInOWithOutput.const (encIn := encNepEvalInput) (encMid := encList encBits) [])
     have hE_app := (hE.listAppend' hwhi_sing).mono (T' := fun q => (encNepEvalInput q).length)
       (S' := fun q => (encNepEvalInput q).length) 2 (fun _ => by omega) (fun _ => by omega)
-    have hchain := linPair (ComputableInO.cons' (enc := encBits)) hwlo hE_app
+    have hchain := linPair (ComputableInOWithOutput.cons' (enc := encBits)) hwlo hE_app
     have hR := linPair (ComputableInDegree.dropUnary encBits).inO_one hchain
       (leadingTrues_inO.comp_linear hv)
-    have hR_tail := (ComputableInO.tail' (enc := encBits)).comp_linear hR
+    have hR_tail := (ComputableInOWithOutput.tail' (enc := encBits)).comp_linear hR
     have hRt_empty := (ComputableInDegree.listIsEmpty encBits).inO_one.comp_linear hR_tail
-    have hhead1 := (ComputableInO.headD' (enc := encBits) []).comp_linear hR
-    have hhead2 := (ComputableInO.headD' (enc := encBits) []).comp_linear hR_tail
-    have hnext_arg : ComputableInO (fun q : NepEvalInput =>
+    have hhead1 := (ComputableInOWithOutput.headD' (enc := encBits) []).comp_linear hR
+    have hhead2 := (ComputableInOWithOutput.headD' (enc := encBits) []).comp_linear hR_tail
+    have hnext_arg : ComputableInOWithOutput (fun q : NepEvalInput =>
         let R :=
           (q.lo :: (frames (undelimit (q.witness.take q.blockLen)) ++ [q.hi])).drop
           (leadingTrues ((q.witness.drop q.blockLen).take q.blockLen))
@@ -730,7 +743,7 @@ private lemma nepEval_inO (rStep : List Bool × List Bool → List Bool)
         (fun _ => by omega) (fun _ => by omega)
     have hrec := ih.comp_linear hnext_arg
     have hall := hRt_empty.ite
-      (ComputableInO.const (encIn := encNepEvalInput) (encMid := encBool) true) hrec
+      (ComputableInOWithOutput.const (encIn := encNepEvalInput) (encMid := encBool) true) hrec
     exact (hall.of_enc_eq fun _ => rfl).mono 4 (fun _ => by split_ifs <;> omega)
       (fun _ => by split_ifs <;> omega)
 
@@ -1022,21 +1035,21 @@ private def nepTopVerifier (rStep : List Bool × List Bool → List Bool)
 
 /-- Top-level linear-time verifier complexity for `TISP_subset_SigmaKTIME_linear_of_rpow`. -/
 private lemma nepTopVerifier_inO (rStep : List Bool × List Bool → List Bool)
-    (hrStep : ComputableInO rStep (encProd encBits encBits) encBits
+    (hrStep : ComputableInOWithOutput rStep (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length)
       (fun p => (encProd encBits encBits p).length))
     (D k_clk : ℕ) (w₀ accBits : List Bool) :
-    ComputableInO (nepTopVerifier rStep D k_clk w₀ accBits)
+    ComputableInOWithOutput (nepTopVerifier rStep D k_clk w₀ accBits)
       (encProd encBits encBits) encBool
       (fun p => (encProd encBits encBits p).length)
       (fun p => (encProd encBits encBits p).length) := by
   let nBlocks : ℕ := 2 * (D + 1)
   have hnBlocks : 0 < nBlocks := by dsimp only [nBlocks]; omega
   let eP := encProd encBits encBits
-  have hx := ComputableInO.fst encBits encBits
-  have hw := ComputableInO.snd encBits encBits
-  have hL := (ComputableInO.bitsLengthDivConst hnBlocks).comp_linear hw
-  have h2L : ComputableInO (fun p : List Bool × List Bool => 2 * (p.2.length / nBlocks))
+  have hx := ComputableInOWithOutput.fst encBits encBits
+  have hw := ComputableInOWithOutput.snd encBits encBits
+  have hL := (ComputableInOWithOutput.bitsLengthDivConst hnBlocks).comp_linear hw
+  have h2L : ComputableInOWithOutput (fun p : List Bool × List Bool => 2 * (p.2.length / nBlocks))
       eP encUnary (fun p => (eP p).length) (fun p => (eP p).length) :=
     (hL.append hL (encOut := encUnary) (g := fun p => 2 * (p.2.length / nBlocks)) fun p => by
       dsimp only [Function.comp_apply]
@@ -1049,29 +1062,33 @@ private lemma nepTopVerifier_inO (rStep : List Bool × List Bool → List Bool)
   have hrest := linPair ComputableInDegree.bitsDrop.inO_one hw h2L
   have hw_fin := hu₀.undelimit'
   have hE₀ := computableInDegree_frames.inO_one.comp_linear hu₀.dropDelimited'.undelimit'
-  have hw_fin_sing := linPair (ComputableInO.cons' (enc := encBits)) hw_fin
-    (ComputableInO.const (encIn := eP) (encMid := encList encBits) ([] : List (List Bool)))
+  have hw_fin_sing := linPair (ComputableInOWithOutput.cons' (enc := encBits)) hw_fin
+    (ComputableInOWithOutput.const (encIn := eP) (encMid := encList encBits)
+      ([] : List (List Bool)))
   have hE_app := (hE₀.listAppend' hw_fin_sing).mono (T' := fun p => (eP p).length)
     (S' := fun p => (eP p).length) 2 (fun _ => by dsimp only [eP]; omega)
     (fun _ => by dsimp only [eP]; omega)
-  have hchain₀ := linPair (ComputableInO.cons' (enc := encBits))
-    (ComputableInO.const (encIn := eP) (encMid := encBits) w₀) hE_app
+  have hchain₀ := linPair (ComputableInOWithOutput.cons' (enc := encBits))
+    (ComputableInOWithOutput.const (encIn := eP) (encMid := encBits) w₀) hE_app
   have hR₀ := linPair (ComputableInDegree.dropUnary encBits).inO_one hchain₀
     (leadingTrues_inO.comp_linear hv₀)
-  have hR₀_tail := (ComputableInO.tail' (enc := encBits)).comp_linear hR₀
+  have hR₀_tail := (ComputableInOWithOutput.tail' (enc := encBits)).comp_linear hR₀
   have hR₀t_empty := (ComputableInDegree.listIsEmpty encBits).inO_one.comp_linear hR₀_tail
-  have hhead1 := (ComputableInO.headD' (enc := encBits) []).comp_linear hR₀
-  have hhead2 := (ComputableInO.headD' (enc := encBits) []).comp_linear hR₀_tail
-  have hclk := (ComputableInO.repeatPow2 k_clk).comp_linear
-    (linAppend (ComputableInO.const (encIn := eP) (encMid := encBits) [true]) (linAppend hx hw))
+  have hhead1 := (ComputableInOWithOutput.headD' (enc := encBits) []).comp_linear hR₀
+  have hhead2 := (ComputableInOWithOutput.headD' (enc := encBits) []).comp_linear hR₀_tail
+  have hclk := (ComputableInOWithOutput.repeatPow2 k_clk).comp_linear
+    (linAppend (ComputableInOWithOutput.const (encIn := eP) (encMid := encBits) [true])
+      (linAppend hx hw))
   have hacc_chk := linPair bitsEq hw_fin.dropDelimited'
-    (ComputableInO.const (encIn := eP) (encMid := encBits) accBits)
+    (ComputableInOWithOutput.const (encIn := eP) (encMid := encBits) accBits)
   have harg := (encNepEvalInput_mk_inO hclk hx hhead1 hhead2 hL hrest).mono
     (T' := fun p => (eP p).length) (S' := fun p => (eP p).length) 8
     (fun _ => by dsimp only [eP]; omega) (fun _ => by dsimp only [eP]; omega)
   have hrec := (nepEval_inO rStep hrStep D).comp_linear harg
-  have hbr := hR₀t_empty.ite (ComputableInO.const (encIn := eP) (encMid := encBool) true) hrec
-  have hall := (hacc_chk.not').ite (ComputableInO.const (encIn := eP) (encMid := encBool) false) hbr
+  have hbr :=
+    hR₀t_empty.ite (ComputableInOWithOutput.const (encIn := eP) (encMid := encBool) true) hrec
+  have hall :=
+    (hacc_chk.not').ite (ComputableInOWithOutput.const (encIn := eP) (encMid := encBool) false) hbr
   exact (hall.of_enc_eq fun _ => rfl).mono 4 (fun _ => by dsimp only [eP]; split_ifs <;> omega)
     (fun _ => by dsimp only [eP]; split_ifs <;> omega)
 
@@ -1530,7 +1547,7 @@ theorem TISP_subset_SigmaKTIME_linear_of_rpow {t s : ℕ → ℕ} {C k r q : ℕ
     lookStep_inO d fastInputSymbol fastInputSymbol_inO
   let rStep : List Bool × List Bool → List Bool := fun p =>
     (MultiTapePTM.ofDeterministic M_step).runClosedCoins p.1 p.2
-  have hrStep : ComputableInO rStep (encProd encBits encBits) encBits
+  have hrStep : ComputableInOWithOutput rStep (encProd encBits encBits) encBits
       (fun p => (encProd encBits encBits p).length)
       (fun p => (encProd encBits encBits p).length) :=
     (MultiTapePTM.computableInDegree_runClosedCoins (MultiTapePTM.ofDeterministic M_step)).inO_one

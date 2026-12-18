@@ -46,7 +46,8 @@ oracle Turing reductions to targets in `NTIME ∩ coNTIME`:
 1. **Parameterized nondeterministic and co-nondeterministic time:**
    `Cslib.Complexity.NondetDecidableInTimeO`, `CoNondetDecidableInTimeO`,
    `NondetDecidableInExpTime`, `CoNondetDecidableInExpTime`, and `CoNondetDecidableInSubexpTime`,
-   stated on native multi-tape verifier machines (`Turing.MultiTapeTM.ComputableInO`) and bridged
+   stated on native multi-tape verifier machines (`Turing.MultiTapeTM.ComputableInOWithOutput`) and
+   bridged
    to `Cslib.Complexity.NTIME`, `DecidableInTimeO`, and `SolvesWithErrorInTimeO`.
 2. **Hypotheses and deterministic implications:** `NETH` and `NSETH`, with `ETH_of_NETH` and
    `SETH_of_NSETH`.
@@ -173,8 +174,8 @@ a unary witness-length map `ℓ` and a deterministic verifier `V` run jointly wi
 witnesses of length `ℓ a`, and `a ∈ A` iff some length-`ℓ a` witness is accepted. -/
 @[expose] def NondetDecidableInTimeO (A : Set α) (enc : α ↪ List Bool) (T : α → ℝ) : Prop :=
   ∃ (ℓ : α → ℕ) (V : α × List Bool → Bool) (Tℓ Sℓ : α → ℕ) (Tv Sv : α × List Bool → ℕ) (c : ℕ),
-    ComputableInO ℓ enc encUnary Tℓ Sℓ ∧
-    ComputableInO V (encProd enc encBits) encBool Tv Sv ∧
+    ComputableInOWithOutput ℓ enc encUnary Tℓ Sℓ ∧
+    ComputableInOWithOutput V (encProd enc encBits) encBool Tv Sv ∧
     (∀ a w, w.length = ℓ a → ((enc a).length + Tℓ a + Tv (a, w) : ℝ) ≤ c * T a + c) ∧
     (∀ a, a ∈ A ↔ ∃ w : List Bool, w.length = ℓ a ∧ V (a, w) = true)
 
@@ -922,12 +923,12 @@ private theorem validTraceBool_iff (w : List Bool) :
   exact (exists_encTraceList_of_validTraceStep w).1 h0
 
 private theorem computableInO_validTraceBool :
-    ComputableInO validTraceBool encBits encBool
+    ComputableInOWithOutput validTraceBool encBits encBool
       (fun w => w.length) (fun w => w.length) := by
   have ht := validTraceTransducer.computableInTimeAndSpace (encIn := encBits) (encOut := encBool)
     (f := validTraceBool) fun w => by
       rw [validTraceTransducer_run]; rfl
-  exact ComputableInO.of_bounds ht 8 (fun w => by simp; omega) (fun _ => by omega)
+  exact ComputableInOWithOutput.of_bounds ht 8 (fun w => by simp; omega) (fun _ => by omega)
     (fun _ => by simp; omega)
 
 /-- Linear-time total decoding of a raw bit string into a `List TraceToken` (`[]` if invalid). -/
@@ -950,13 +951,13 @@ private theorem parseTrace_encTraceList (ts : List TraceToken) :
   encTraceList_injective (by rw [encTraceList_parseTrace, validTraceBool_encTraceList]; rfl)
 
 private theorem computableInO_parseTrace :
-    ComputableInO parseTrace encBits encTraceEmb
+    ComputableInOWithOutput parseTrace encBits encTraceEmb
       (fun w => w.length) (fun w => w.length) := by
-  have hclean : ComputableInO (fun w : List Bool => if validTraceBool w then w else [])
+  have hclean : ComputableInOWithOutput (fun w : List Bool => if validTraceBool w then w else [])
       encBits encBits (fun w => w.length + if validTraceBool w then w.length else w.length)
       (fun w => w.length + if validTraceBool w then w.length else w.length) :=
-    computableInO_validTraceBool.ite (ComputableInO.id')
-      (ComputableInO.const (encMid := encBits) [])
+    computableInO_validTraceBool.ite (ComputableInOWithOutput.id')
+      (ComputableInOWithOutput.const (encMid := encBits) [])
   refine (hclean.mono 4 (fun w => by split_ifs <;> omega)
     (fun w => by split_ifs <;> omega)).of_enc_eq fun w => ?_
   simpa only [encTraceEmb, Function.Embedding.coeFn_mk, encBits_apply] using
@@ -1026,7 +1027,7 @@ private theorem computableInO_verifyOneToken {kLy kVy kLn kVn : ℕ} {SLy SVy SL
     (requireDet : Bool)
     (tmLy : MultiTapeTM kLy Bool SLy) (tmVy : MultiTapeTM kVy Bool SVy)
     (tmLn : MultiTapeTM kLn Bool SLn) (tmVn : MultiTapeTM kVn Bool SVn) :
-    ComputableInO (verifyOneToken requireDet tmLy tmVy tmLn tmVn) encTraceTokenEmb encBool
+    ComputableInOWithOutput (verifyOneToken requireDet tmLy tmVy tmLn tmVn) encTraceTokenEmb encBool
       (fun t => (encTraceToken t).length) (fun t => (encTraceToken t).length) := by
   have comp1 {γ₁ γ₂ : Type} {enc₁ : γ₁ ↪ List Bool} {enc₂ : γ₂ ↪ List Bool}
       {f : γ₁ → γ₂} {g : TraceToken → γ₁}
@@ -1133,24 +1134,26 @@ private theorem computableInO_verifyTokens {kLy kVy kLn kVn : ℕ} {SLy SVy SLn 
     (requireDet : Bool)
     (tmLy : MultiTapeTM kLy Bool SLy) (tmVy : MultiTapeTM kVy Bool SVy)
     (tmLn : MultiTapeTM kLn Bool SLn) (tmVn : MultiTapeTM kVn Bool SVn) :
-    ComputableInO
+    ComputableInOWithOutput
       (fun ts : List TraceToken => ts.all (verifyOneToken requireDet tmLy tmVy tmLn tmVn))
       encTraceEmb encBool
       (fun ts => (encTraceList ts).length) (fun ts => (encTraceList ts).length) := by
   let v := verifyOneToken requireDet tmLy tmVy tmLn tmVn
-  have hnextO : ComputableInO (fun p : Bool × TraceToken => p.1 && v p.2)
+  have hnextO : ComputableInOWithOutput (fun p : Bool × TraceToken => p.1 && v p.2)
       (encProd encBool encTraceTokenEmb) encBool
       (fun p => (encProd encBool encTraceTokenEmb p).length)
       (fun p => (encProd encBool encTraceTokenEmb p).length) := by
-    have h := (ComputableInO.fst encBool encTraceTokenEmb).and'
+    have h := (ComputableInOWithOutput.fst encBool encTraceTokenEmb).and'
       ((computableInO_verifyOneToken requireDet tmLy tmVy tmLn tmVn).comp_linear
-        (ComputableInO.snd encBool encTraceTokenEmb))
+        (ComputableInOWithOutput.snd encBool encTraceTokenEmb))
     exact h.mono 8 (fun _ => by enc_len) (fun _ => by enc_len)
   obtain ⟨cN, hN_ts, -⟩ := hnextO
-  obtain ⟨cI0, hI_ts, -⟩ := (ComputableInO.const (encIn := encTraceEmb) (encMid := encBool) true)
+  obtain ⟨cI0, hI_ts, -⟩ :=
+    (ComputableInOWithOutput.const (encIn := encTraceEmb) (encMid := encBool) true)
   obtain ⟨cE0, hE_ts, -⟩ :=
-    (ComputableInO.const (encIn := encProd encBool encTraceTokenEmb) (encMid := encUnit) ())
-  obtain ⟨cF0, hF_ts, -⟩ := (@ComputableInO.id' Bool encBool)
+    (ComputableInOWithOutput.const (encIn := encProd encBool encTraceTokenEmb) (encMid := encUnit)
+      ())
+  obtain ⟨cF0, hF_ts, -⟩ := (@ComputableInOWithOutput.id' Bool encBool)
   have hlen_p (b : Bool) (t : TraceToken) :
       (encProd encBool encTraceTokenEmb (b, t)).length = 3 + (encTraceToken t).length := by
     rw [length_encProd, encBool_apply, List.length_singleton]
@@ -1203,7 +1206,7 @@ private theorem computableInO_verifyTokens {kLy kVy kLn kVn : ℕ} {SLy SVy SLn 
   have hmul_bound (x L : ℕ) (hx : x ≤ B_m * (L + 1)) :
       cS * x ≤ (cS * B_m + 1) * (L + 1) := by
     nlinarith [Nat.mul_le_mul_left cS hx]
-  refine ComputableInO.of_bounds hS (cS * B_m + 1) (fun ts => hmul_bound _ _ ?_)
+  refine ComputableInOWithOutput.of_bounds hS (cS * B_m + 1) (fun ts => hmul_bound _ _ ?_)
     (fun ts => hmul_bound _ _ ?_)
     (fun _ => by
       simp only [encBool_apply, List.length_singleton]
@@ -2710,7 +2713,7 @@ private theorem computableInO_traceVerifier {α : Type} {encA : α ↪ List Bool
     (machine : MultiTapePTM k Bool State Unit) (requireDet target : Bool)
     (tmLy : MultiTapeTM kLy Bool SLy) (tmVy : MultiTapeTM kVy Bool SVy)
     (tmLn : MultiTapeTM kLn Bool SLn) (tmVn : MultiTapeTM kVn Bool SVn) :
-    ComputableInO
+    ComputableInOWithOutput
       (fun p : α × List Bool =>
         let tr := undelimit p.2
         let ts := parseTrace tr
@@ -2724,16 +2727,16 @@ private theorem computableInO_traceVerifier {α : Type} {encA : α ↪ List Bool
       (encTraceList (parseTrace (undelimit p.2))).length ≤ (undelimit p.2).length := by
     rw [encTraceList_parseTrace]
     split_ifs <;> simp
-  have htr : ComputableInO (fun p : α × List Bool => undelimit p.2) encP encBits
+  have htr : ComputableInOWithOutput (fun p : α × List Bool => undelimit p.2) encP encBits
       (fun p => (encP p).length) (fun p => (encP p).length) := by
-    refine ((ComputableInO.of_linear Internal.DecoderWords.undelimit_degree).comp_linear
-      (ComputableInO.snd encA encBits)).mono 4 (fun p => ?_) (fun p => ?_)
+    refine ((ComputableInOWithOutput.of_linear Internal.DecoderWords.undelimit_degree).comp_linear
+      (ComputableInOWithOutput.snd encA encBits)).mono 4 (fun p => ?_) (fun p => ?_)
     all_goals
       dsimp only [encP]
       enc_len
   have compHtr {γ : Type} {encC : γ ↪ List Bool} {f : List Bool → γ}
-      (hf : ComputableInO f encBits encC (fun w => w.length) (fun w => w.length)) :
-      ComputableInO (fun p : α × List Bool => f (undelimit p.2)) encP encC
+      (hf : ComputableInOWithOutput f encBits encC (fun w => w.length) (fun w => w.length)) :
+      ComputableInOWithOutput (fun p : α × List Bool => f (undelimit p.2)) encP encC
         (fun p => (encP p).length) (fun p => (encP p).length) := by
     refine (hf.comp_linear htr).mono 4 (fun p => ?_) (fun p => ?_)
     all_goals
@@ -2742,18 +2745,18 @@ private theorem computableInO_traceVerifier {α : Type} {encA : α ↪ List Bool
       enc_len
   have hts := compHtr computableInO_parseTrace
   have hval := compHtr computableInO_validTraceBool
-  have hencA : ComputableInO (fun p : α × List Bool => encA p.1) encP encBits
+  have hencA : ComputableInOWithOutput (fun p : α × List Bool => encA p.1) encP encBits
       (fun p => (encP p).length) (fun p => (encP p).length) := by
-    refine ((ComputableInO.fst encA encBits).of_enc_eq fun _ => rfl).mono 2
+    refine ((ComputableInOWithOutput.fst encA encBits).of_enc_eq fun _ => rfl).mono 2
       (fun p => ?_) (fun p => ?_)
     all_goals
       dsimp only [encP]
       enc_len
-  have hmatch : ComputableInO
+  have hmatch : ComputableInOWithOutput
       (fun p : α × List Bool => traceMatchesMachine machine target (encA p.1)
         (parseTrace (undelimit p.2)))
       encP encBool (fun p => (encP p).length) (fun p => (encP p).length) := by
-    refine ((ComputableInO.of_linear
+    refine ((ComputableInOWithOutput.of_linear
       (OracleTraceSim.computableInDegree_traceMatchesMachine machine target)).comp_linear
       (hts.prod hencA)).mono 8 (fun p => ?_) (fun p => ?_)
     all_goals
@@ -2762,7 +2765,7 @@ private theorem computableInO_traceVerifier {α : Type} {encA : α ↪ List Bool
         hts_len p
       have h2 := length_undelimit_le p.2
       enc_len
-  have htoks : ComputableInO
+  have htoks : ComputableInOWithOutput
       (fun p : α × List Bool =>
         (parseTrace (undelimit p.2)).all (verifyOneToken requireDet tmLy tmVy tmLn tmVn))
       encP encBool (fun p => (encP p).length) (fun p => (encP p).length) := by
@@ -3062,11 +3065,11 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
   obtain ⟨ℓn, Vn, Tℓn, Sℓn, Tvn, Svn, cn, hℓn, hVn, htn, hBn⟩ := hB_no
   obtain ⟨cLy_len, hLy_len⟩ := hℓy.length_le_time
   obtain ⟨cLn_len, hLn_len⟩ := hℓn.length_le_time
-  have hterm {ℓ₀ : β → ℕ} {T₀ S₀ : β → ℕ} (hℓ₀ : ComputableInO ℓ₀ encB encUnary T₀ S₀) :
-      ComputableInO (fun y : β => List.replicate (ℓ₀ y) true ++ [false]) encB encBits
+  have hterm {ℓ₀ : β → ℕ} {T₀ S₀ : β → ℕ} (hℓ₀ : ComputableInOWithOutput ℓ₀ encB encUnary T₀ S₀) :
+      ComputableInOWithOutput (fun y : β => List.replicate (ℓ₀ y) true ++ [false]) encB encBits
         (fun y => (encB y).length + T₀ y) (fun y => (encB y).length + S₀ y) :=
     ((hℓ₀.of_enc_eq (encC := encBits) fun _ => rfl).append
-      (ComputableInO.const (encMid := encBits) ([false] : List Bool)) fun _ => rfl).mono 4
+      (ComputableInOWithOutput.const (encMid := encBits) ([false] : List Bool)) fun _ => rfl).mono 4
       (fun _ => by omega) (fun _ => by omega)
   obtain ⟨cLy, ⟨kLy, SLy, _, tmLy, htmLy⟩, -⟩ := hterm hℓy
   obtain ⟨cVy, ⟨kVy, SVy, _, tmVy, htmVy⟩, -⟩ := hVy
@@ -3220,7 +3223,7 @@ private theorem simulate_oracle_reduction_core {α β : Type} {encA : α ↪ Lis
     rfl
   let M_ℓ := 2 * (2 * C_tr + 1) * 3 ^ e
   refine ⟨max dexp (dExpLen + e) + 1, ℓ, V, _, _, _, _, Cexp + (cExpLen + 2) * M_ℓ + 8,
-    ComputableInO.unary_two_pow.comp hExpFullO,
+    ComputableInOWithOutput.unary_two_pow.comp hExpFullO,
     computableInO_traceVerifier machine requireDet target tmLy tmVy tmLn tmVn,
     fun a w hw => ?_, fun a => ⟨hV_complete a, fun ⟨w, _, hVw⟩ =>
       traceVerifier_sound machine requireDet target ℓy ℓn Vy Vn tmLy tmVy tmLn tmVn

@@ -15,7 +15,6 @@ import Mathlib.Analysis.Normed.Lp.ProdLp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 import Mathlib.Topology.Order.Compact
 
 /-!

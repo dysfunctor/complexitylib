@@ -55,6 +55,8 @@ the history tape.
 
 @[expose] public section
 
+open Cslib.BitString.TapeField
+
 namespace Cslib.Circuits.Frontier.ShrinkPacking.Recipe
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime

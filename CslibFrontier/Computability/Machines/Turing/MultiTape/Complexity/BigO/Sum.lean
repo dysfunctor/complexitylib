@@ -18,9 +18,10 @@ encoded input length, without any finite-domain or inhabitance assumption on eit
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.inl`, `.inr`: linear-time and linear-space tagged sum
+* `Turing.MultiTapeTM.ComputableInOWithOutput.inl`, `.inr`: linear-time and linear-space tagged sum
   injections.
-* `Turing.MultiTapeTM.ComputableInO.getLeft?`, `.getRight?`: linear-time and linear-space tagged
+* `Turing.MultiTapeTM.ComputableInOWithOutput.getLeft?`, `.getRight?`: linear-time and linear-space
+  tagged
   sum projections.
 
 ## References
@@ -30,21 +31,21 @@ Uses Christian Reitwiessner's native degree/resource calculus (`ComputableInDegr
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 variable {α β : Type}
 
 /-- A left sum tag has a direct native linear implementation. -/
 @[fun_prop]
 theorem inl (left : α ↪ List Bool) (right : β ↪ List Bool) :
-    ComputableInO (Sum.inl (α := α) (β := β)) left (encSum left right)
+    ComputableInOWithOutput (Sum.inl (α := α) (β := β)) left (encSum left right)
       (fun a => (left a).length) (fun a => (left a).length) :=
   (ComputableInDegree.inl left right).inO_one
 
 /-- A right sum tag has a direct native linear implementation. -/
 @[fun_prop]
 theorem inr (left : α ↪ List Bool) (right : β ↪ List Bool) :
-    ComputableInO (Sum.inr (α := α) (β := β)) right (encSum left right)
+    ComputableInOWithOutput (Sum.inr (α := α) (β := β)) right (encSum left right)
       (fun a => (right a).length) (fun a => (right a).length) :=
   (ComputableInDegree.inr left right).inO_one
 
@@ -104,7 +105,7 @@ theorem getRight?_deg (left : α ↪ List Bool) (right : β ↪ List Bool) :
 /-- Extracting the left summand as an option has linear time and space bounds. -/
 @[fun_prop]
 theorem getLeft? (left : α ↪ List Bool) (right : β ↪ List Bool) :
-    ComputableInO (Sum.getLeft? (α := α) (β := β))
+    ComputableInOWithOutput (Sum.getLeft? (α := α) (β := β))
       (encSum left right) (encSilentOption left)
       (fun s => (encSum left right s).length) (fun s => (encSum left right s).length) :=
   (getLeft?_deg left right).inO_one
@@ -112,9 +113,9 @@ theorem getLeft? (left : α ↪ List Bool) (right : β ↪ List Bool) :
 /-- Extracting the right summand as an option has linear time and space bounds. -/
 @[fun_prop]
 theorem getRight? (left : α ↪ List Bool) (right : β ↪ List Bool) :
-    ComputableInO (Sum.getRight? (α := α) (β := β))
+    ComputableInOWithOutput (Sum.getRight? (α := α) (β := β))
       (encSum left right) (encSilentOption right)
       (fun s => (encSum left right s).length) (fun s => (encSum left right s).length) :=
   (getRight?_deg left right).inO_one
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

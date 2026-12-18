@@ -64,6 +64,15 @@ theorem openSound_of_optExt {b₁ b₂ : HComState} (hext : OptExt b₁.bits b�
   rw [← hx]; refine xorBits_congr fun id hid => ?_
   rcases Option.isSome_iff_exists.mp (hm id hid) with ⟨a, ha⟩; rw [ha, hext id a ha]
 
+/-- Setting an unused slot `id` extends `bits` under `OptExt` on every bank. -/
+theorem setBit_optExt {h : HComAndState} {i : Fin 2} {id : ℕ} (b : Bool)
+    (hnone : (h.hcom.bank i).bits id = none) (q : Fin 2) :
+    OptExt (h.hcom.bank q).bits ((h.setBit i id b).hcom.bank q).bits := by
+  by_cases hq : q = i
+  · subst hq
+    simpa [HComAndState.setBit] using OptExt.update_of_none hnone b
+  · simpa [HComAndState.setBit, hq] using OptExt.refl _
+
 private theorem split_update_left {α β : Type*} [DecidableEq α] (P : α → Prop) [DecidablePred P]
     (f g : α → β) {x : α} (hx : P x) (v : β) :
     Function.update (fun k => if P k then f k else g k) x v =
@@ -100,6 +109,22 @@ theorem stepInput_commit_eq {h : HComAndState} (i : Fin 2) (id : ℕ) (b : Bool)
   simp only [HComAndState.stepInput, HCom2State.stepInput, HComState.stepSender,
     HComAndState.setBit]
   split_ifs <;> [rfl; exact hcomAnd_ext (fun q => by by_cases hq : q = i <;> simp [hq]) rfl]
+
+/-- Single `commit` step extends `bits` under `OptExt` on every bank. -/
+theorem commit_optExt (h : HComAndState) (i : Fin 2) (id : ℕ) (b : Bool) (q : Fin 2) :
+    OptExt (h.hcom.bank q).bits ((h.stepInput i (.commit id b)).2.hcom.bank q).bits := by
+  rw [stepInput_commit_eq]
+  split_ifs with hc
+  · simp only [Bool.and_eq_true] at hc
+    exact setBit_optExt b (Option.isNone_iff_eq_none.mp hc.2) q
+  · exact OptExt.refl _
+
+/-- `commitListPure` extends `bits` under `OptExt` on every bank. -/
+theorem commitListPure_optExt (i : Fin 2) (slotFn : ℕ → ℕ) (bs : List Bool) :
+    ∀ (n : ℕ) (h : HComAndState) (q : Fin 2),
+      OptExt (h.hcom.bank q).bits ((commitListPure i slotFn bs n h).hcom.bank q).bits
+  | 0, _, _ => OptExt.refl _
+  | n + 1, h, q => (commitListPure_optExt i slotFn bs n h q).trans (commit_optExt _ i _ _ q)
 
 theorem stepInput_openLin_eq (h : HComAndState) (i : Fin 2) (ids : List ℕ) :
     (h.stepInput i (.openLin ids)).2 =

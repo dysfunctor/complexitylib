@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -67,7 +68,8 @@ theorem ComputableInPolyTimeWithOracle.iterate {β γ σ : Type} {encβ : β ↪
   have hstep : IsOraclePPTOn (encProd input encσ) encσ
       (fun pair => OracleComp.interpret ProbOracleComp.query (step pair.1 pair.2)) := by
     simpa only [step, OracleComp.interpret_map] using
-      (hprogCert.preprocess hreq).map_with (f := fun (pair : α × σ) b => upd (pair, b)) hupd
+      (hprogCert.isOraclePPTOn.preprocess hreq).map_with
+        (f := fun (pair : α × σ) b => upd (pair, b)) hupd
   have hit := IsOraclePPTOn.iterateWith_spec (input := input) (stateEncoding := encσ)
     (count := n) (initial := init) (step := fun a s =>
       OracleComp.interpret ProbOracleComp.query (step a s))
@@ -78,7 +80,8 @@ theorem ComputableInPolyTimeWithOracle.iterate {β γ σ : Type} {encβ : β ↪
       exact hpreserve a i s b hi hs)
     hsize hbound
   refine ⟨fun a => OracleComp.iterate (n a) (step a) (init a), ?_, fun a => ?_⟩
-  · simpa only [OracleComp.interpret_iterate] using hit.1
+  · refine IsOraclePPTOn.isOraclePolyTimeOn ?_
+    simpa only [OracleComp.interpret_iterate] using hit.1
   · rw [OracleComp.interpret_id_iterate]
     simp only [step, OracleComp.interpret_map, hprog]
     rfl

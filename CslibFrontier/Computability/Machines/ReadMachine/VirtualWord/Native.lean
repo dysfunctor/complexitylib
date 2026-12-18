@@ -43,7 +43,7 @@ public section
 
 namespace Turing.VirtualWord.Native
 
-open MultiTapeTM MultiTapeTM.Universal ComputableInSpace
+open MultiTapeTM MultiTapeTM.Universal ComputableInSpaceWithOutput
 
 /-- A numbered binary output symbol, with a total default on nonbinary descriptions. -/
 @[expose] def outputBit (n : ℕ) : Bool := n != 0
@@ -118,28 +118,29 @@ theorem output_eq (d : Desc) (x : List Bool) (t : ℕ) :
 /-- All five components of an arbitrary fixed description have native certificates. The
 transition table is a fixed machine constant; it is not an oracle or a substitution premise. -/
 theorem components_inSpace (d : Desc) :
-    ComputableInSpace (machine d).query eCfg encNat (fun s => (eCfg s).length) ∧
-    ComputableInSpace (machine d).next (encProd eCfg (encSilentOption encBool)) eCfg
+    ComputableInSpaceWithOutput (machine d).query eCfg encNat (fun s => (eCfg s).length) ∧
+    ComputableInSpaceWithOutput (machine d).next (encProd eCfg (encSilentOption encBool)) eCfg
       (fun p => (encProd eCfg (encSilentOption encBool) p).length) ∧
-    ComputableInSpace (machine d).emit (encProd eCfg (encSilentOption encBool)) encBits
+    ComputableInSpaceWithOutput (machine d).emit (encProd eCfg (encSilentOption encBool)) encBits
       (fun p => (encProd eCfg (encSilentOption encBool) p).length) ∧
-    ComputableInSpace (machine d).halted eCfg encBool (fun s => (eCfg s).length) ∧
-    ComputableInSpace (machine d).finish eCfg encBits (fun s => (eCfg s).length) := by
+    ComputableInSpaceWithOutput (machine d).halted eCfg encBool (fun s => (eCfg s).length) ∧
+    ComputableInSpaceWithOutput (machine d).finish eCfg encBits (fun s => (eCfg s).length) := by
   have hstep := budget_comp_linear (encIn := encProd eCfg (encSilentOption encBool))
     (Bs := fun p => (encProd eCfg (encSilentOption encBool) p).length)
     (of_inO stepWith_inO) (f := fun p : SCfg × Option Bool => ((d, p.1), input p.1 p.2))
     (by space [input])
-  have hunary : ComputableInSpace (fun n : ℕ => encUnary n) encUnary encBits
+  have hunary : ComputableInSpaceWithOutput (fun n : ℕ => encUnary n) encUnary encBits
       (fun n => (encUnary n).length) :=
     of_inO (.of_eq fun _ => rfl)
   have hempty := budget_comp_linear
     (of_inO (ComputableInDegree.isEmpty (enc₁ := encBool) (enc := encBits)).inO_one) hunary
-  have hbit : ComputableInSpace outputBit encUnary encBool (fun n => (encUnary n).length) :=
+  have hbit :
+    ComputableInSpaceWithOutput outputBit encUnary encBool (fun n => (encUnary n).length) :=
     (budget_finite (encC := encBool) Bool.not hempty).of_enc_eq fun n => by
       cases n <;> simp [outputBit, encUnary_apply]
   have := budget_optionIsSome hstep.snd'
   have := budget_comp_linear hbit (budget_optionGetD 0 hstep.snd')
-  have hemit : ComputableInSpace (fun p : SCfg × Option Bool =>
+  have hemit : ComputableInSpaceWithOutput (fun p : SCfg × Option Bool =>
       if (stepWith d p.1 (input p.1 p.2)).2.isSome then
         [outputBit ((stepWith d p.1 (input p.1 p.2)).2.getD 0)]
       else []) (encProd eCfg (encSilentOption encBool)) encBits

@@ -97,7 +97,7 @@ theorem decide_leaf {k l h C H : ℕ} {p : ℕ → ℕ → Code .exact (Size k l
     have exactRows := (PayloadCodec.ofIndex_read_eq_some idx _ i).mp first
     have stored : StoredGrid S (place i) N (ch i).term c mem :=
       ⟨input.guessesEnd, (ch i).grid, fun row e => ((ch i).physical row).2.2 e |>.trans
-        (congrFun (exactRows row) (NativeAdmission.supplyOrder.symm e))⟩
+        (congrFun (exactRows row) (supplyOrder.symm e))⟩
     have data := ready i first
     obtain ⟨widths, routes⟩ := ((branches i).empty_output t).2 v
     have tail := retained_nil (branches i) (advance S c n j port (port + suffix)) z.mem v

@@ -24,9 +24,10 @@ This module defines encoding-free lattice problem predicates in the same single-
   (general background: [Peikert2016], [Regev2009]).
 
 These are predicates on a single `ℤ`-submodule `L` of a real normed space `E`. They fix no
-encoding of lattices or targets and no running-time bound; structured Turing-machine inputs
-(`BDDInput`, `GapSVPInput`) live alongside their consumer in
-`CslibFrontier/Crypto/Computational/Lattice/GapSVPFromBDD.lean`.
+encoding of lattices or targets and no running-time bound; the structured Turing-machine input
+`BDDInput` lives alongside its consumer in
+`CslibFrontier/Crypto/Computational/Lattice/GapSVPFromBDD.lean`, and `GapSVPInput` in
+`CslibFrontier/Crypto/Computational/Lattice/GapSVPHard.lean`.
 
 ## Main definitions
 

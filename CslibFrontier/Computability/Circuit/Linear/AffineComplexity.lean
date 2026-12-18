@@ -568,7 +568,7 @@ section BaseChange
 variable {R S : Type*} [Semiring R] [Semiring S] {n : ℕ}
 
 private def affineMapHom (φ : R →+* S) : (affineSignature R).Hom (affineSignature S) where
-  toFun o := ⟨o.1, φ ∘ o.2.1, φ o.2.2⟩
+  toFun o := ⟨o.arity, φ ∘ o.coeffs, φ o.const⟩
   arity_eq _ := rfl
 
 private def Program.affineCoeff :
@@ -577,7 +577,7 @@ private def Program.affineCoeff :
   | _, .empty, .gate k, _ => k.elim0
   | _, .gate p _, .input i, j => p.affineCoeff (.input i) j
   | _, .gate p line, .gate k, j =>
-    Fin.lastCases (∑ a, line.op.2.1 a * p.affineCoeff (line.wires a) j)
+    Fin.lastCases (∑ a, line.op.coeffs a * p.affineCoeff (line.wires a) j)
       (fun k' => p.affineCoeff (.gate k') j) k
 
 private def Program.affineConst :
@@ -586,7 +586,7 @@ private def Program.affineConst :
   | _, .empty, .gate k => k.elim0
   | _, .gate p _, .input i => p.affineConst (.input i)
   | _, .gate p line, .gate k =>
-    Fin.lastCases (∑ a, line.op.2.1 a * p.affineConst (line.wires a) + line.op.2.2)
+    Fin.lastCases (∑ a, line.op.coeffs a * p.affineConst (line.wires a) + line.op.const)
       (fun k' => p.affineConst (.gate k')) k
 
 private theorem Program.affineCoeff_castSucc {g : ℕ} (p : Program (affineSignature R) n g)

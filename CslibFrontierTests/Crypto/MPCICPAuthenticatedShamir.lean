@@ -7,14 +7,17 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.MPC.ICPAuthenticatedShamir
-import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Protocols.MPC.ICPAuthenticatedShamir.Concrete
+import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.Tactic.NormNum
 
 /-!
 # Concrete Witnesses for Honest-Dealer ICP-Authenticated Robust Shamir Sharing
 
-Non-redundant finite witnesses for `CslibFrontier/Crypto/Protocols/MPC/ICPAuthenticatedShamir.lean`:
+Non-redundant finite witnesses for
+`CslibFrontier/Crypto/Protocols/MPC/ICPAuthenticatedShamir.lean` and
+`CslibFrontier/Crypto/Protocols/MPC/ICPAuthenticatedShamir/Concrete.lean`:
 
 1. **`icAuthWitness5_forgery_satisfiability_and_rejection` (`ZMod 5`, `n = 3, t = 1`, `C = {0}`):**
    - Honest party acceptance (`icAuthAccepted ... 1 = true` and `2 = true`) alongside a concrete
@@ -25,6 +28,16 @@ Non-redundant finite witnesses for `CslibFrontier/Crypto/Protocols/MPC/ICPAuthen
      supported outcome of `icAuthAuthRun`.
 2. **`icAuthWitness13_sound_lt_one` (`ZMod 13`, `n = 5, t = 2`, `2 * t + 1 ≤ n < 3 * t + 1`):**
    - Evaluates `icAuth_reconstruct_sound_le` to a concrete `< 1` regime (`≤ 6 / 12 = 1 / 2 < 1`).
+3. **Concrete-security amplification, single-forger success probability, threshold breaks, and
+   asymptotics:**
+   - Single-corrupt honest-verifier threshold amplification (`1 / 24` over `ZMod 13`, `n = 5, t = 2`
+     with `C = {0}` vs `1 / 2` worst-case bound) and exact `0` failure for `C = ∅`.
+   - Exact `7 / 16` reconstruction failure probability for `icAuthActiveShiftForgeAdv` over `ZMod 5`
+     (`n = 3, t = 1`), refuting any `Game.SuccWithin` bound `1 / 3` via `Game.SuccWithin.not_of_lt`.
+   - Probability-`1` / advantage-`1` threshold breaks for `t + 1 ≤ |C|` and `n ≤ 2 * t`
+     (`n = 2, t = 1`).
+   - Asymptotic `Game.Indistinguishable` instantiation over `GaloisField 2 (κ + 3)` with
+     `n κ = 2 * κ + 3` and `t κ = κ + 1`.
 -/
 
 set_option linter.privateModule false
@@ -182,5 +195,185 @@ theorem icAuthWitness13_sound_lt_one (C : Finset (Fin 5)) (hC : C.card ≤ 2)
   rw [ZMod.card 13] at h
   change _ ≤ ((2 * (5 - 2) : ℕ) : ℝ) / ((13 : ℝ) - 1) at h
   exact h.trans (by norm_num)
+
+section ConcreteWitnesses
+
+open Cslib Cslib.Crypto
+open scoped NNReal
+
+private def icAuthParamsNoHM : Shamir.Params (ZMod 5) (Fin 2) where
+  threshold := 1
+  threshold_lt_card := by decide
+  point i := ((i.val + 1 : ℕ) : ZMod 5)
+  point_injective := by decide
+  point_nonzero := by decide
+
+/-- Concrete coalition-size amplification (`n = 5, t = 2` over `ZMod 13`, `|C| = 1`): failure
+probability drops by `12x` from `1 / 2` to `1 * 6 / 12 ^ 2 = 1 / 24`. -/
+example :
+    ((icAuthRun icAuthParams13 ({0} : Finset (Fin 5))
+        (icAuthShiftForgeAdv ({0} : Finset (Fin 5)) 0) 0).toOuterMeasure
+        {s' | s' ≠ 0}).toReal ≤ (1 : ℝ) / 24 := by
+  have h := icAuth_reconstruct_sound_choose_le icAuthParams13 (by decide) ({0} : Finset (Fin 5))
+    (by decide) (icAuthShiftForgeAdv ({0} : Finset (Fin 5)) 0) 0
+  rw [ZMod.card 13] at h
+  have hcard : ({0} : Finset (Fin 5)).card = 1 := by decide
+  rw [hcard] at h
+  change _ ≤ ((1 * (5 - 1).choose (2 + 1 - 1) : ℕ) : ℝ) / ((13 : ℝ) - 1) ^ (2 + 1 - 1) at h
+  rw [show (5 - 1 : ℕ).choose (2 + 1 - 1) = 6 by decide] at h
+  exact h.trans (by norm_num)
+
+/-- Concrete empty-coalition soundness (`C = ∅`, `n = 3, t = 1` over `ZMod 5`):
+`icAuthReconstruct_succWithin_of_card` at `c = 0` gives exact `0` failure probability. -/
+example :
+    Game.SuccWithin (icAuthReconstructGame (fun _ => icAuthParams5) (fun _ => (0 : ZMod 5)))
+      (fun _ (_ : Unit) adv => ∀ κ, (adv.corrupt κ).card = 0)
+      (fun _ _ => 0) ∧
+      Game.succProbability (icAuthReconstructGame (fun _ => icAuthParams5) (fun _ => (0 : ZMod 5))
+        (icAuthAbstainAdv (fun _ => ∅)) 0) = 0 := by
+  have hs := icAuthReconstruct_succWithin_of_card
+    (F := fun _ => ZMod 5) (n := fun _ => 3) (fun _ => icAuthParams5)
+    (fun _ (_ : Unit) adv => ∀ κ, (adv.corrupt κ).card = 0)
+    (fun _ => by decide) (fun _ => 0) (fun _ => by decide) (fun _ _ _ hw => hw _)
+    (fun _ => (0 : ZMod 5))
+  have h0 : Game.SuccWithin
+      (icAuthReconstructGame (fun _ => icAuthParams5) (fun _ => (0 : ZMod 5)))
+      (fun _ (_ : Unit) adv => ∀ κ, (adv.corrupt κ).card = 0)
+      (fun _ _ => 0) :=
+    hs.mono fun _ _ => by simp
+  have hp : Game.succProbability (icAuthReconstructGame (fun _ => icAuthParams5)
+      (fun _ => (0 : ZMod 5)) (icAuthAbstainAdv (fun _ => ∅)) 0) = 0 :=
+    le_antisymm (h0 0 () _ fun _ => by simp [icAuthAbstainAdv]) bot_le
+  exact ⟨h0, hp⟩
+
+/-- Single-forger witness over `ZMod 5` (`n = 3, t = 1`, `C = {0}`): `icAuthActiveShiftForgeAdv`
+wins `icAuthReconstructGame` with exact probability `1 - (1 - 1 / 4) ^ 2 = 7 / 16 < 1 / 2`,
+refuting any `Game.SuccWithin` bound `1 / 3` via `Game.SuccWithin.not_of_lt`. -/
+example :
+    Game.succProbability (icAuthReconstructGame (fun _ => icAuthParams5) (fun _ => (0 : ZMod 5))
+        (icAuthActiveShiftForgeAdv (fun _ => {0}) (fun _ => 0)) 0) = (7 : ℝ≥0) / 16 ∧
+      ¬ Game.SuccWithin (icAuthReconstructGame (fun _ => icAuthParams5) (fun _ => (0 : ZMod 5)))
+        (fun _ (_ : Unit) adv => ∀ κ, (adv.corrupt κ).card ≤ 1) (fun _ _ => (1 : ℝ≥0) / 3) := by
+  have heq := succProbability_icAuthReconstructGame_shiftForgeAdv
+    (F := fun _ => ZMod 5) (n := fun _ => 3) (fun _ => icAuthParams5)
+    (fun _ => ({0} : Finset (Fin 3))) (fun _ => 0) (fun _ => (0 : ZMod 5)) 0
+    (by decide) (by decide) (by decide)
+  rw [ZMod.card 5] at heq
+  change Game.succProbability _ = 1 - (1 - ((5 : ℝ≥0) - 1)⁻¹) ^ (3 - 1) at heq
+  have h5_4 : (5 : ℝ≥0) - 1 = 4 := NNReal.coe_inj.mp (by norm_num)
+  have h1_4 : (1 : ℝ≥0) - (4 : ℝ≥0)⁻¹ = 3 / 4 :=
+    NNReal.coe_inj.mp (by
+      rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+      norm_num)
+  have hval : (1 : ℝ≥0) - (1 - ((5 : ℝ≥0) - 1)⁻¹) ^ (3 - 1) = 7 / 16 := by
+    rw [h5_4, h1_4]
+    exact NNReal.coe_inj.mp (by
+      rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+      norm_num)
+  have hexact : Game.succProbability (icAuthReconstructGame (fun _ => icAuthParams5)
+      (fun _ => (0 : ZMod 5)) (icAuthActiveShiftForgeAdv (fun _ => {0}) (fun _ => 0)) 0) =
+      (7 : ℝ≥0) / 16 :=
+    heq.trans hval
+  exact ⟨hexact, Game.SuccWithin.not_of_lt 0 ()
+    (icAuthActiveShiftForgeAdv (fun _ => {0}) (fun _ => 0))
+    (fun _ => by dsimp [icAuthActiveShiftForgeAdv]; decide)
+    (by rw [hexact]; norm_num)⟩
+
+/-- Threshold sharpness breaks (`ZMod 5`):
+- `t + 1 = 2` corrupt parties `{0, 1}` break reconstruction (`= 1`) and privacy (`advantage = 1`).
+- Non-honest-majority `n = 2, t = 1` with `|C| = 1 ≤ t` breaks reconstruction (`= 1`) under
+  `icAuthAbstainAdv` on nonzero secret `s = 1`. -/
+example :
+    ¬ Game.SuccWithin (icAuthReconstructGame (fun _ => icAuthParams5) (fun _ => (0 : ZMod 5)))
+        (fun _ (_ : Unit) adv => ∀ κ, (adv.corrupt κ).card ≤ 2) (fun _ _ => (1 : ℝ≥0) / 2) ∧
+      ¬ Game.IndistinguishableWithin
+        (icAuthPrivacyGame (fun _ => icAuthParams5) (fun _ => (0 : ZMod 5)))
+        (icAuthPrivacyGame (fun _ => icAuthParams5) (fun _ => (1 : ZMod 5)))
+        (fun _ (_ : Unit) adv => ∀ κ, (adv.corrupt κ).card ≤ 2) (fun _ _ => (1 : ℝ≥0) / 2) ∧
+      ¬ Game.SuccWithin (icAuthReconstructGame (fun _ => icAuthParamsNoHM) (fun _ => (1 : ZMod 5)))
+        (fun _ (_ : Unit) adv => ∀ κ, (adv.corrupt κ).card ≤ 1) (fun _ _ => (1 : ℝ≥0) / 2) := by
+  refine ⟨?_, ?_, ?_⟩
+  · refine Game.SuccWithin.not_of_lt 0 ()
+      (icAuthActiveShiftForgeAdv (fun _ => {0, 1}) (fun _ => 0))
+      (fun _ => by dsimp [icAuthActiveShiftForgeAdv]; decide) ?_
+    rw [succProbability_icAuthReconstructGame_shiftForgeAdv_above_threshold
+      (F := fun _ => ZMod 5) (n := fun _ => 3) (fun _ => icAuthParams5)
+      _ _ _ 0 (by decide) (by decide)]
+    norm_num
+  · refine Game.IndistinguishableWithin.not_of_lt 0 ()
+      (icAuthPrivacyReconstructAdv (fun _ => icAuthParams5) (fun _ => {0, 1}) (fun _ => 0))
+      (fun _ => by dsimp [icAuthPrivacyReconstructAdv]; decide) ?_
+    rw [advantage_icAuthPrivacyGame_reconstructAdv
+      (F := fun _ => ZMod 5) (n := fun _ => 3) (fun _ => icAuthParams5)
+      _ _ _ 0 (by decide) (by decide)]
+    norm_num
+  · refine Game.SuccWithin.not_of_lt 0 ()
+      (icAuthAbstainAdv (fun _ => {0}))
+      (fun _ => by dsimp [icAuthAbstainAdv]; decide) ?_
+    rw [succProbability_icAuthReconstructGame_abstainAdv
+      (F := fun _ => ZMod 5) (n := fun _ => 2) (fun _ => icAuthParamsNoHM)
+      _ _ 0 (by decide) (by decide)]
+    norm_num
+
+private noncomputable instance (κ : ℕ) : Fintype (GaloisField 2 (κ + 3)) :=
+  Fintype.ofFinite _
+
+private noncomputable instance (κ : ℕ) : DecidableEq (GaloisField 2 (κ + 3)) :=
+  Classical.decEq _
+
+private lemma two_mul_add_three_lt_two_pow (κ : ℕ) : 2 * κ + 3 ≤ 2 ^ (κ + 3) - 1 := by
+  induction κ with
+  | zero => decide
+  | succ k ih =>
+    have hpow : 2 ^ (k + 1 + 3) = 2 * 2 ^ (k + 3) := by
+      rw [show k + 1 + 3 = (k + 3) + 1 by omega, pow_succ']
+    have hge : 1 ≤ 2 ^ (k + 3) := Nat.one_le_two_pow
+    omega
+
+private noncomputable def icAuthGFParams (κ : ℕ) :
+    Shamir.Params (GaloisField 2 (κ + 3)) (Fin (2 * κ + 3)) where
+  threshold := κ + 1
+  threshold_lt_card := by
+    rw [Fintype.card_fin]
+    omega
+  point i :=
+    ((Fintype.equivFin {x : GaloisField 2 (κ + 3) // x ≠ 0}).symm
+      ⟨i.val, by
+        have hcard : Fintype.card {x : GaloisField 2 (κ + 3) // x ≠ 0} = 2 ^ (κ + 3) - 1 := by
+          rw [Fintype.card_subtype_compl (fun x : GaloisField 2 (κ + 3) => x = 0),
+            Fintype.card_eq_nat_card, GaloisField.card 2 (κ + 3) (by omega),
+            Fintype.card_eq_one_iff.mpr ⟨⟨0, rfl⟩, fun ⟨_, hx⟩ => Subtype.ext hx⟩]
+        rw [hcard]
+        exact Nat.lt_of_lt_of_le i.isLt (two_mul_add_three_lt_two_pow κ)⟩).val
+  point_injective := by
+    intro a b hab
+    have hsub := ((Fintype.equivFin {x : GaloisField 2 (κ + 3) // x ≠ 0}).symm.injective
+      (Subtype.ext hab))
+    exact Fin.ext (Fin.mk.inj hsub)
+  point_nonzero := fun i =>
+    ((Fintype.equivFin {x : GaloisField 2 (κ + 3) // x ≠ 0}).symm _).property
+
+/-- Zero-free-parameter asymptotic reconstruction soundness over `GaloisField 2 (κ + 3)` with
+`n κ = 2 * κ + 3` parties and threshold `t κ = κ + 1`. -/
+example :
+    ∀ s : (∀ κ, GaloisField 2 (κ + 3)),
+      Game.Indistinguishable (icAuthReconstructGame icAuthGFParams s) (fun _ _ => PMF.pure false)
+        (fun adv => ∀ᶠ κ in Filter.atTop, (adv.corrupt κ).card ≤ κ + 1) := by
+  intro s
+  refine icAuthReconstruct_indistinguishable_of_poly icAuthGFParams
+    (fun κ => by simp [icAuthGFParams]; omega)
+    ((PolynomiallyBounded.const 2).mul PolynomiallyBounded.id |>.add (.const 3)) ?_ s
+  refine negligible_of_le (negligible_geometric (by norm_num : ((2 : ℝ≥0)⁻¹) < 1)) fun κ => ?_
+  have hcard : Fintype.card (GaloisField 2 (κ + 3)) = 2 ^ (κ + 3) := by
+    rw [Fintype.card_eq_nat_card, GaloisField.card 2 (κ + 3) (by omega)]
+  have hpow : 1 ≤ 2 ^ κ := Nat.one_le_two_pow
+  have hle : 2 ^ κ + 1 ≤ Fintype.card (GaloisField 2 (κ + 3)) := by
+    rw [hcard]
+    have hmul : 2 ^ (κ + 3) = 8 * 2 ^ κ := by ring
+    omega
+  rw [inv_pow]
+  exact inv_anti₀ (by positivity) (le_tsub_of_add_le_right (by exact_mod_cast hle))
+
+end ConcreteWitnesses
 
 end CslibFrontierTests.Crypto.MPCICPAuthenticatedShamir

@@ -22,7 +22,7 @@ register_result "lexbfs-four-point" where
     { paper := BrandstadtDraganNicolai1997, theorem := "Lemma 2.1(1)",
       locator := "§2, printed pp. 28–30: graph assumptions, LexBFS procedure, (P₁), Lemma 2.1(1)" }
   ]
-  theorems := [Cslib.Algorithms.Lean.LexBFS.isLexBFSOrder_lexBFS]
+  theorems := [Cslib.Algorithms.Lean.LexBFS.hasLexBFSFourPointProperty_lexBFS]
   review := .externalAgentReviewed
   reviewNote := "Independent source check by reviewer-codex-edemaine-11227 at a4824bc on \
     2026-12-05, outside the author's account and implementation context: \
@@ -34,9 +34,9 @@ register_result "lexbfs-four-point" where
     become k > j > i, with the witness before i. Equal-length Boolean labels compare by their \
     first differing adjacency bit, matching the source's descending-number labels; input order \
     chooses a legal tie. On distinct input covering the graph, lexBFS_perm supplies the source's \
-    full vertex ordering. Repeated inputs are a Lean extension. IsLexBFSOrder alone asserts \
-    neither distinctness nor coverage. The converse in Lemma 2.1(2), which assumes a full vertex \
-    ordering and freely chosen ties, is not formalized."
+    full vertex ordering. Repeated inputs are a Lean extension. HasLexBFSFourPointProperty alone \
+    asserts neither distinctness nor coverage. The converse in Lemma 2.1(2), which assumes \
+    a full vertex ordering and freely chosen ties, is not formalized."
 
 register_result "lexbfs-chordal-recognition" where
   title := "Reversed LexBFS yields a perfect elimination order exactly on chordal induced graphs"

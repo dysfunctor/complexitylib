@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.RadixSort.Scan
 public import CslibFrontier.Computability.WordRAM.Compile
 
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
@@ -60,7 +59,7 @@ private theorem pass_exec {w b s d : ℕ} (xs : List ℕ) (x : Data 16)
     (hmem : Block.HoldsList s xs x.mem) (hwords : ∀ v ∈ xs, Fits w v)
     (hdisj : s + xs.length ≤ d ∨ d + xs.length ≤ s)
     (hsfit : Fits w (s + xs.length)) (hdfit : Fits w (d + xs.length))
-    (hbit : Fits w (b + 1)) (h1 : Fits w 1) :
+    (hbit : Fits w (b + 1)) (h2fit : Fits w 2) :
     ∃ y, ExecWithin w pass x y (22 * xs.length + 13) ∧
       Block.HoldsList d (partition b xs) y.mem ∧
       y.regs src = d ∧ y.regs dst = s ∧ y.regs bit = b + 1 ∧
@@ -71,13 +70,15 @@ private theorem pass_exec {w b s d : ℕ} (xs : List ℕ) (x : Data 16)
     (by wram_simp [hn]) (by wram_simp [hs]) (by wram_simp [hd])
     (by wram_simp [hb]) (by wram_simp) (by wram_simp [ho]) (by wram_simp [h2])
     (by wram_simp; rfl) hmem (Block.holdsList_nil _ _) hwords
-    (by simpa using length_select_le b 0 xs) hdisj hsfit hdfit) with y ⟨hym, hysrc, hyout, hyf⟩
+    (by simpa using length_select_le b 0 xs) hdisj hsfit hdfit
+    (by fits) (fits_zero w) h2fit) with y ⟨hym, hysrc, hyout, hyf⟩
   wram_exec *
   wram_call (Scan.exec (s := s) (d := d) (b := b) (t := 1) xs (select b 0 xs) _
     (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by wram_simp)
     (by regs_frame) (by regs_frame) (by wram_simp; exact hyout) hysrc
     (by simpa only [Data.set_mem, List.nil_append] using hym) hwords
-    (by rw [← partition, length_partition]) hdisj hsfit hdfit) with z ⟨hzm, _, _, hzf⟩
+    (by rw [← partition, length_partition]) hdisj hsfit hdfit
+    (by fits) (by fits) h2fit) with z ⟨hzm, _, _, hzf⟩
   wram_exec *
   wram_simp *
   exact ⟨hzm, fun a hnot => (hzf a hnot).trans (hyf a hnot)⟩
@@ -119,7 +120,7 @@ theorem exec {w base keyBits : ℕ} (xs : List ℕ) (x : Data 16)
     wram_call (pass_exec (passes j xs) _ ..)
         [hn, hl, hj, hym, fun v hv => hwords v ((passes_perm _ _).mem_iff.mp hv),
           hl.symm ▸ hdisj, hl.symm ▸ hsfit, hl.symm ▸ hdfit,
-          (by fits : Fits w (j + 1)), (by fits : Fits w 1)]
+          (by fits : Fits w (j + 1)), h2]
       with z ⟨hzm, hzs, hzd, hzb, hzf⟩
     refine ⟨by rw [hl], hzb, ?_, by rw [hzs, passes]; exact hzm, fun a hnot => ?_⟩
     · rw [hzs, hzd]

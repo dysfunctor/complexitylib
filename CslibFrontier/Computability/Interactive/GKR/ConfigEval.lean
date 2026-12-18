@@ -56,7 +56,8 @@ vectors (`exists_computableInO_evalConfigMLEMod`).
   the multilinear extension of the `MatrixPower.table` of `stepMatrix`.
 * `Cslib.Interactive.GKR.ConfigEval.computableInPolyTime_evalConfigMLEMod`: native
   `ComputableInPolyTime` certificate for `evalConfigMLEMod tm`.
-* `Cslib.Interactive.GKR.ConfigEval.exists_computableInO_evalConfigMLEMod`: native `ComputableInO`
+* `Cslib.Interactive.GKR.ConfigEval.exists_computableInO_evalConfigMLEMod`: native
+  `ComputableInOWithOutput`
   certificate with an explicit `poly(|w|, S, log q)` bound on canonical coordinate vectors.
 
 ## References
@@ -815,14 +816,14 @@ private theorem length_encConfigMLEQuery_le (k : ℕ) (State : Type) [Fintype St
   have hB2 : B ≤ B ^ 2 := by nlinarith
   nlinarith
 
-/-- **Polynomial-time `poly(|w|, S, log q)` evaluation certificate (`ComputableInO`)**:
+/-- **Polynomial-time `poly(|w|, S, log q)` evaluation certificate (`ComputableInOWithOutput`)**:
 for every fixed deterministic multi-tape machine `tm`, there is a single multi-tape machine
 computing `evalConfigMLEMod tm` in time and space `O(((encConfigMLEQuery q).length + 1) ^ d)`,
 which is `O((|w| + S + log₂ q + 2) ^ (2 * d))` on every canonical query whose coordinate lists have
 length at most `configBits k State |w| S` and entries at most `q.modulus`. -/
 theorem exists_computableInO_evalConfigMLEMod {k : ℕ} {State : Type} [Fintype State]
     (tm : MultiTapeTM k Bool State) :
-    ∃ d c, ComputableInO (evalConfigMLEMod tm) encConfigMLEQuery encNat
+    ∃ d c, ComputableInOWithOutput (evalConfigMLEMod tm) encConfigMLEQuery encNat
       (fun q => ((encConfigMLEQuery q).length + 1) ^ d)
       (fun q => ((encConfigMLEQuery q).length + 1) ^ d) ∧
     ∀ q, q.u.length ≤ configBits k State q.input.length q.space →

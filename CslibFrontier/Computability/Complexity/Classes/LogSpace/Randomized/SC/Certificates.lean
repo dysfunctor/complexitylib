@@ -20,20 +20,22 @@ import CslibFrontier.Tactic.Space
 import Mathlib.Tactic.Ring
 
 /-!
-# Simultaneous `ComputableInO` and `ComputableInSpace` certificates for `nisanQM`
+# Simultaneous `ComputableInOWithOutput` and `ComputableInSpaceWithOutput` certificates for
+`nisanQM`
 
 Establishes the resource certificates for every component of the flat deterministic `QueryMachine`
 `nisanQM M` defined in `SC.Machine`:
 1. **Scalar transition**: `scalarNext M` runs in workspace `O(|encScalarIn q|)` and hence, via
    `computableInSpace_exists_inO_two_pow`, in simultaneous `2 ^ O(|sc|)` time and `O(|sc|)` space.
-2. **Seed-list coin fold**: `coinBit` folds `toeplitzHashNat` over `hs` via `ComputableInO.foldl`
+2. **Seed-list coin fold**: `coinBit` folds `toeplitzHashNat` over `hs` via
+`ComputableInOWithOutput.foldl`
    in time exponential only in the `O(log m)` scalar/seed bound `coinArgsBound` and space linear
    in `|encList encNat hs| + |encCoinArgs a| + b`.
 3. **Initialization & encoding-length bounds**: `mkNisanStart` runs in `O(log₂ |enc a|)` space
    (`nisanStart_inSpace`), and every `ValidState` has `O(log |w|)`-bit scalars, `O(log |w|)`-bit
    coin arguments, and `O((log |w|)²)`-bit full state (`validState_lengths_le`).
 4. **Query-machine component bundle**: `nisanQM_components_inO` packages simultaneous
-   `ComputableInO` certificates for `query`, `next`, `halted`, and `finish` into
+   `ComputableInOWithOutput` certificates for `query`, `next`, `halted`, and `finish` into
    `NisanQMComponentsInO`.
 
 ## Main definitions
@@ -47,7 +49,8 @@ Establishes the resource certificates for every component of the flat determinis
   `mkNisanStart`.
 * `Cslib.Complexity.NisanSC.validState_lengths_le`: uniform `ValidStateLengths` encoding bounds on
   visited states.
-* `Cslib.Complexity.NisanSC.nisanQM_components_inO`: simultaneous `ComputableInO` certificates for
+* `Cslib.Complexity.NisanSC.nisanQM_components_inO`: simultaneous `ComputableInOWithOutput`
+  certificates for
   all components of `nisanQM M`.
 
 ## Implementation notes
@@ -65,19 +68,20 @@ namespace Cslib.Complexity.NisanSC
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeNTM.ConfigurationGraph
 open Cslib.Probability
 
-/-- Bundled simultaneous `ComputableInO` certificates for all four components (`query`, `next`,
+/-- Bundled simultaneous `ComputableInOWithOutput` certificates for all four components (`query`,
+`next`,
 `halted`, `finish`) of `nisanQM M` with shared exponential constant `K`. -/
 structure NisanQMComponentsInO {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM k Bool State) (K : ℕ) : Prop where
   /-- Simultaneous time-space certificate for `(nisanQM M).query`. -/
   query_inO :
-    ComputableInO (nisanQM M).query encNisanState encNat
+    ComputableInOWithOutput (nisanQM M).query encNisanState encNat
       (fun s => (encNisanState s).length +
         ((encNisanScalars s.sc).length + 2) * 2 ^ (K * (encNisanScalars s.sc).length))
       (fun s => (encNisanState s).length)
   /-- Simultaneous time-space certificate for `(nisanQM M).next`. -/
   next_inO :
-    ComputableInO (nisanQM M).next (QueryMachine.encStateRead encNisanState) encNisanState
+    ComputableInOWithOutput (nisanQM M).next (QueryMachine.encStateRead encNisanState) encNisanState
       (fun p =>
         (p.1.hs.length + 1) *
           ((encNisanState p.1).length + (p.1.coinBound + 2) * 2 ^ (K * p.1.coinBound)) +
@@ -86,11 +90,11 @@ structure NisanQMComponentsInO {k : ℕ} {State : Type} [Fintype State]
       (fun p => (encNisanState p.1).length + p.1.sc.p.b)
   /-- Simultaneous time-space certificate for `(nisanQM M).halted`. -/
   halted_inO :
-    ComputableInO (nisanQM M).halted encNisanState encBool
+    ComputableInOWithOutput (nisanQM M).halted encNisanState encBool
       (fun s => (encNisanState s).length) (fun s => (encNisanState s).length)
   /-- Simultaneous time-space certificate for `(nisanQM M).finish`. -/
   finish_inO :
-    ComputableInO (nisanQM M).finish encNisanState encBits
+    ComputableInOWithOutput (nisanQM M).finish encNisanState encBits
       (fun s => ((encNisanState s).length + 1) ^ 2) (fun s => (encNisanState s).length)
 
 /-! ### 1. Linear slope inequalities for `dLvl` and `b` -/
@@ -121,7 +125,7 @@ theorem b_le_Cb_mul_log2_succ (E_N d n : ℕ) :
 
 section MachineCertificates
 
-attribute [local fun_prop] ComputableInSpace.budget_natLe
+attribute [local fun_prop] ComputableInSpaceWithOutput.budget_natLe
 attribute [local fun_prop] MultiTapePTM.ConfigurationGraph.coinSuccID_budget
 attribute [local fun_prop] bad_budget radix_budget vertexBound_budget startID_budget
   queryIndex_budget
@@ -129,33 +133,33 @@ attribute [local fun_prop] bad_budget radix_budget vertexBound_budget startID_bu
 @[local fun_prop]
 private theorem NisanScalars.fresh_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {p : α → NisanParams} {lvl twoPowLvl hCand phase cur : α → ℕ}
-    (hp : ComputableInSpace p enc encNisanParams S)
-    (hlvl : ComputableInSpace lvl enc encNat S)
-    (h2 : ComputableInSpace twoPowLvl enc encNat S)
-    (hhC : ComputableInSpace hCand enc encNat S)
-    (hph : ComputableInSpace phase enc encNat S)
-    (hcur : ComputableInSpace cur enc encNat S) :
-    ComputableInSpace (fun a => NisanScalars.fresh (p a) (lvl a) (twoPowLvl a) (hCand a)
+    (hp : ComputableInSpaceWithOutput p enc encNisanParams S)
+    (hlvl : ComputableInSpaceWithOutput lvl enc encNat S)
+    (h2 : ComputableInSpaceWithOutput twoPowLvl enc encNat S)
+    (hhC : ComputableInSpaceWithOutput hCand enc encNat S)
+    (hph : ComputableInSpaceWithOutput phase enc encNat S)
+    (hcur : ComputableInSpaceWithOutput cur enc encNat S) :
+    ComputableInSpaceWithOutput (fun a => NisanScalars.fresh (p a) (lvl a) (twoPowLvl a) (hCand a)
       (phase a) (cur a)) enc encNisanScalars S := by
   space [NisanScalars.fresh]
 
 @[local fun_prop]
 private theorem walkLenOf_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
-    {sc : α → NisanScalars} (hsc : ComputableInSpace sc enc encNisanScalars S) :
-    ComputableInSpace (fun a => walkLenOf (sc a)) enc encNat S := by
+    {sc : α → NisanScalars} (hsc : ComputableInSpaceWithOutput sc enc encNisanScalars S) :
+    ComputableInSpaceWithOutput (fun a => walkLenOf (sc a)) enc encNat S := by
   space [walkLenOf]
 
 @[local fun_prop]
 private theorem startVertexOf_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
-    {sc : α → NisanScalars} (hsc : ComputableInSpace sc enc encNisanScalars S) :
-    ComputableInSpace (fun a => startVertexOf (sc a)) enc encNat S := by
+    {sc : α → NisanScalars} (hsc : ComputableInSpaceWithOutput sc enc encNisanScalars S) :
+    ComputableInSpaceWithOutput (fun a => startVertexOf (sc a)) enc encNat S := by
   space [startVertexOf]
 
 @[local fun_prop]
 private theorem walkHitOf_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {k : ℕ} {State : Type} [Fintype State]
-    {sc : α → NisanScalars} (hsc : ComputableInSpace sc enc encNisanScalars S) :
-    ComputableInSpace (fun a => walkHitOf k (State := State) (sc a)) enc encBool S := by
+    {sc : α → NisanScalars} (hsc : ComputableInSpaceWithOutput sc enc encNisanScalars S) :
+    ComputableInSpaceWithOutput (fun a => walkHitOf k (State := State) (sc a)) enc encBool S := by
   space [walkHitOf]
 
 /-- The entire scalar transition `scalarNext M` runs in linear workspace `O(|encScalarIn q|)`
@@ -163,9 +167,9 @@ and hence (by `computableInSpace_exists_inO_two_pow`) in simultaneous `2 ^ O(|sc
 `O(|sc|)` space. -/
 private theorem scalarNext_inSpace {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM k Bool State) :
-    ComputableInSpace (scalarNext M) encScalarIn (encProd encNisanScalars encBool)
+    ComputableInSpaceWithOutput (scalarNext M) encScalarIn (encProd encNisanScalars encBool)
       (fun q => (encScalarIn q).length) := by
-  open ComputableInSpace in
+  open ComputableInSpaceWithOutput in
   unfold scalarNext
   dsimp only
   refine budget_iteProp (by space) (by space)
@@ -197,12 +201,12 @@ private def foldCoinStep (p : FoldCoinState × ℕ) : FoldCoinState :=
     if p.1.r.testBit (p.1.rem - 1) then toeplitzHashNat p.1.b p.2 0 p.1.y else p.1.y⟩
 
 private theorem foldCoinStep_inSpace :
-    ComputableInSpace foldCoinStep (encProd encFoldCoinState encNat) encFoldCoinState
+    ComputableInSpaceWithOutput foldCoinStep (encProd encFoldCoinState encNat) encFoldCoinState
       (fun p => (encProd encFoldCoinState encNat p).length) := by
   space [foldCoinStep]
 
 private theorem coinBit_init_inSpace :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun a : CoinArgs =>
         (⟨a.b, a.r, a.lvl,
           if a.phase = 2 then
@@ -342,11 +346,12 @@ private theorem coinBit_time_bound (p : List ℕ × CoinArgs) (K0 K1 Kb : ℕ) :
       _ = 27 * ((p.1.length + 1) * ((encP p).length + (Mfn + 2) * 2 ^ (K * Mfn))) := by ring
   omega
 
-/-- `coinBit` via `ComputableInO.foldl` over `hs`: time is exponential only in the `O(log m)`
+/-- `coinBit` via `ComputableInOWithOutput.foldl` over `hs`: time is exponential only in the
+`O(log m)`
 scalar/seed size `coinArgsBound` (hence `poly(m)`), and workspace is linear in
 `|encList encNat hs| + |encCoinArgs a| + b` (hence `O(log² m)`). -/
 private theorem coinBit_exists_inO :
-    ∃ K : ℕ, ComputableInO (fun p : List ℕ × CoinArgs => coinBit p.1 p.2)
+    ∃ K : ℕ, ComputableInOWithOutput (fun p : List ℕ × CoinArgs => coinBit p.1 p.2)
       (encProd (encList encNat) encCoinArgs) encBool
       (fun p =>
         (p.1.length + 1) * ((encProd (encList encNat) encCoinArgs p).length +
@@ -355,7 +360,8 @@ private theorem coinBit_exists_inO :
   -- Upgrade the init, fold-step, and bit-extraction space certificates via configuration counting.
   obtain ⟨K1, hstepO⟩ := computableInSpace_exists_inO_two_pow foldCoinStep_inSpace
   obtain ⟨K0, hinitO⟩ := computableInSpace_exists_inO_two_pow coinBit_init_inSpace
-  have hbit_sp : ComputableInSpace (fun s : FoldCoinState => s.y.testBit 0) encFoldCoinState encBool
+  have hbit_sp :
+    ComputableInSpaceWithOutput (fun s : FoldCoinState => s.y.testBit 0) encFoldCoinState encBool
       (fun s => (encFoldCoinState s).length) := by space
   obtain ⟨Kb, hbitO⟩ := computableInSpace_exists_inO_two_pow hbit_sp
   let encP := encProd (encList encNat) encCoinArgs
@@ -368,11 +374,12 @@ private theorem coinBit_exists_inO :
     have h2 : (encNat p.1[i]).length ≤ listMax (fun h => (encNat h).length) p.1 :=
       le_listMax (f := fun h => (encNat h).length) (List.getElem_mem hi)
     enc_len [coinArgsBound]
-  -- Apply `ComputableInO.foldl` over the seed list `p.1`, then compose with bit-0 extraction.
-  have hfold := ComputableInO.foldl (encA := encNat) (encL := encList encNat)
+  -- Apply `ComputableInOWithOutput.foldl` over the seed list `p.1`, then compose with bit-0
+  -- extraction.
+  have hfold := ComputableInOWithOutput.foldl (encA := encNat) (encL := encList encNat)
     (step := fun st h => foldCoinStep (st, h))
-    (ComputableInO.fst (encList encNat) encCoinArgs)
-    (hinitO.comp (ComputableInO.snd (encList encNat) encCoinArgs)) hstepO
+    (ComputableInOWithOutput.fst (encList encNat) encCoinArgs)
+    (hinitO.comp (ComputableInOWithOutput.snd (encList encNat) encCoinArgs)) hstepO
     (R := fun p => (18 * coinArgsBound p.1 p.2 + 2) * 2 ^ (K * coinArgsBound p.1 p.2))
     (Q := fun p => 18 * coinArgsBound p.1 p.2)
     (B := fun p => 8 * ((encCoinArgs p.2).length + p.2.b + 1))
@@ -413,32 +420,32 @@ private theorem coinBit_exists_inO :
 theorem nisanStart_inSpace {α : Type} {enc : α ↪ List Bool}
     {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM k Bool State) (D d : ℕ) :
-    ComputableInSpace (fun a : α => mkNisanStart k M D d (enc a).length) enc encNisanState
+    ComputableInSpaceWithOutput (fun a : α => mkNisanStart k M D d (enc a).length) enc encNisanState
       (fun a => Nat.log2 (enc a).length) := by
-  open ComputableInSpace in
+  open ComputableInSpaceWithOutput in
   let S (a : α) : ℕ := Nat.log2 (enc a).length
   let dLvlFn (a : α) : ℕ := d * (S a + 2) + 1
   let logNFn (a : α) : ℕ := D * Fintype.card (Register k) * (S a + 2)
   let bFn (a : α) : ℕ := 2 * (2 * logNFn a + dLvlFn a + 3)
   -- Compute input length `m` and `⌊log₂ m⌋` in logarithmic space.
-  have hm : ComputableInSpace (fun a : α => (enc a).length) enc encNat S :=
+  have hm : ComputableInSpaceWithOutput (fun a : α => (enc a).length) enc encNat S :=
     ((ComputableInLogSpace.unaryToBinary ComputableInLogSpace.bitsLength).inSpace_of_length_log
       ⟨1, fun w => by
         simpa only [one_mul, encBits_apply] using length_encNat_le_log2 (le_refl w.length)⟩
     ).of_encIn_eq enc fun a => (encBits_apply (enc a)).symm
-  have hℓ : ComputableInSpace S enc encNat S :=
+  have hℓ : ComputableInSpaceWithOutput S enc encNat S :=
     ((ComputableInLogSpace.unaryToBinary
       (ComputableInLogSpace.unaryLog2 ComputableInLogSpace.bitsLength)).inSpace_of_length_log
       ⟨1, fun w => by
         simpa only [one_mul, encBits_apply] using
           length_encNat_le_log2 (Nat.log2_le_self w.length)⟩
     ).of_encIn_eq enc fun a => (encBits_apply (enc a)).symm
-  have hdLvl : ComputableInSpace dLvlFn enc encNat S := by space
-  have hb : ComputableInSpace bFn enc encNat S := by space
+  have hdLvl : ComputableInSpaceWithOutput dLvlFn enc encNat S := by space
+  have hb : ComputableInSpaceWithOutput bFn enc encNat S := by space
   -- Compute `2 ^ e` in `O(S)` space whenever `e ≤ C * (S + 1)`.
-  have h2pow_lin (e : α → ℕ) (he : ComputableInSpace e enc encNat S)
+  have h2pow_lin (e : α → ℕ) (he : ComputableInSpaceWithOutput e enc encNat S)
       (C : ℕ) (hC : ∀ a, e a ≤ C * (S a + 1)) :
-      ComputableInSpace (fun a => 2 ^ e a) enc encNat S :=
+      ComputableInSpaceWithOutput (fun a => 2 ^ e a) enc encNat S :=
     budget_natPow_variable (budget_const 2) he
       ⟨4 * C + 4, fun a => by
         have h2len : (encNat 2).length = 2 := rfl
@@ -460,7 +467,8 @@ theorem nisanStart_inSpace {α : Type} {enc : α ↪ List Bool}
   have h23b := h2pow_lin (fun a => 3 * bFn a - 1) (by space) (3 * Cb)
     fun a => (Nat.sub_le _ 1).trans ((Nat.mul_le_mul_left 3 (hb_le a)).trans_eq (by ring))
   have hp :
-      ComputableInSpace (fun a => mkNisanParams k M D d (enc a).length) enc encNisanParams S :=
+      ComputableInSpaceWithOutput
+        (fun a => mkNisanParams k M D d (enc a).length) enc encNisanParams S :=
     (encNisanParams_mk_budget hm (by space) (by space) (by space) hdLvl h2d hb h2b h22b
       h23b).of_enc_eq fun _ => rfl
   space [mkNisanStart]
@@ -756,7 +764,7 @@ theorem validState_lengths_le (D d : ℕ) :
 
 end StateLengths
 
-/-! ### 4. `nisanQM` component `ComputableInO` certificates -/
+/-! ### 4. `nisanQM` component `ComputableInOWithOutput` certificates -/
 
 /-- Intermediate encoding-length bounds for `(nisanQM M).next` on `p : NisanState × Option Bool`. -/
 private structure NisanStateReadLengths (p : NisanState × Option Bool) : Prop where
@@ -850,13 +858,14 @@ section ComponentCertificates
 variable {k : ℕ} {State : Type} [Fintype State] (M : MultiTapePTM k Bool State)
 
 private theorem nisanQM_finish_inO :
-    ComputableInO (nisanQM M).finish encNisanState encBits
+    ComputableInOWithOutput (nisanQM M).finish encNisanState encBits
       (fun s => ((encNisanState s).length + 1) ^ 2) (fun s => (encNisanState s).length) := by
   have hsc := encNisanState_sc_inO
   have h2b := encNisanParams_twoPowB_inO.comp_linear (encNisanScalars_p_inO.comp_linear hsc)
   have hacc := encNisanScalars_accCnt_inO.comp_linear hsc
-  have hadd := ComputableInO.natAdd.comp (hacc.prod hacc)
-  have hlt := (ComputableInO.of_linear ComputableInDegree.natLt).comp_linear (h2b.prod hadd)
+  have hadd := ComputableInOWithOutput.natAdd.comp (hacc.prod hacc)
+  have hlt :=
+    (ComputableInOWithOutput.of_linear ComputableInDegree.natLt).comp_linear (h2b.prod hadd)
   refine (hlt.of_enc_eq fun _ => rfl).mono 24 (fun s => ?_) (fun s => ?_)
   · have ha : (encNat s.sc.accCnt).length ≤ (encNisanState s).length :=
       (encNisanScalars_accCnt_length_le s.sc).trans (encNisanState_sc_length_le s)
@@ -876,7 +885,8 @@ private theorem nisanQM_finish_inO :
 
 private theorem nisanQM_next_inO :
     ∃ K : ℕ,
-      ComputableInO (nisanQM M).next (QueryMachine.encStateRead encNisanState) encNisanState
+      ComputableInOWithOutput (nisanQM M).next
+        (QueryMachine.encStateRead encNisanState) encNisanState
         (fun p =>
           (p.1.hs.length + 1) *
             ((encNisanState p.1).length + (p.1.coinBound + 2) * 2 ^ (K * p.1.coinBound)) +
@@ -888,26 +898,28 @@ private theorem nisanQM_next_inO :
   obtain ⟨Ks, hscalO⟩ := computableInSpace_exists_inO_two_pow (scalarNext_inSpace M)
   let K := max Kc (2 * Ks + 1)
   let encP := QueryMachine.encStateRead encNisanState
-  have hsP : ComputableInO (fun p : NisanState × Option Bool => p.1) encP encNisanState
+  have hsP : ComputableInOWithOutput (fun p : NisanState × Option Bool => p.1) encP encNisanState
       (fun p => (encP p).length) (fun p => (encP p).length) :=
-    ComputableInO.fst encNisanState (encOption encBool)
-  have hsymP : ComputableInO (fun p : NisanState × Option Bool => p.2) encP (encOption encBool)
+    ComputableInOWithOutput.fst encNisanState (encOption encBool)
+  have hsymP :
+    ComputableInOWithOutput (fun p : NisanState × Option Bool => p.2) encP (encOption encBool)
       (fun p => (encP p).length) (fun p => (encP p).length) :=
-    ComputableInO.snd encNisanState (encOption encBool)
+    ComputableInOWithOutput.snd encNisanState (encOption encBool)
   have hhsP := encNisanState_hs_inO.comp_linear hsP
   have hscP := encNisanState_sc_inO.comp_linear hsP
   have hpP := encNisanScalars_p_inO.comp_linear hscP
-  have hcoinArgsP : ComputableInO (fun p : NisanState × Option Bool => p.1.coinArgs)
+  have hcoinArgsP : ComputableInOWithOutput (fun p : NisanState × Option Bool => p.1.coinArgs)
       encP encCoinArgs (fun p => (encP p).length) (fun p => (encP p).length) :=
     (encCoinArgs_mk_inO (encNisanParams_b_inO.comp_linear hpP)
       (encNisanScalars_lvl_inO.comp_linear hscP) (encNisanScalars_hCand_inO.comp_linear hscP)
       (encNisanScalars_phase_inO.comp_linear hscP) (encNisanScalars_x_inO.comp_linear hscP)
       (encNisanScalars_r_inO.comp_linear hscP)).mono 10 (fun _ => by omega) (fun _ => by omega)
   have hresP := hscalO.comp (encScalarIn_mk_inO hscP hsymP (hcoinO.comp (hhsP.prod hcoinArgsP)))
-  have hconsO : ComputableInO (fun q : ℕ × List ℕ => q.1 :: q.2)
+  have hconsO : ComputableInOWithOutput (fun q : ℕ × List ℕ => q.1 :: q.2)
       (encProd encNat (encList encNat)) (encList encNat)
       (fun q => (encProd encNat (encList encNat) q).length)
-      (fun q => (encProd encNat (encList encNat) q).length) := ComputableInO.of_eq fun _ => rfl
+      (fun q => (encProd encNat (encList encNat) q).length) :=
+        ComputableInOWithOutput.of_eq fun _ => rfl
   have hnextRaw := encNisanState_mk_inO
     (hresP.snd'.ite (hconsO.comp_linear ((encNisanScalars_hCand_inO.comp_linear hscP).prod hhsP))
       hhsP) hresP.fst'
@@ -937,14 +949,16 @@ private theorem nisanQM_next_inO :
     have hcb : p.1.coinArgs.b = p.1.sc.p.b := rfl
     split_ifs <;> omega
 
-/-- Bundled simultaneous `ComputableInO` certificates for `query`, `next`, `halted`, and `finish`
+/-- Bundled simultaneous `ComputableInOWithOutput` certificates for `query`, `next`, `halted`, and
+`finish`
 of `nisanQM M`. -/
 theorem nisanQM_components_inO : ∃ K : ℕ, NisanQMComponentsInO M K := by
-  have hq_sp : ComputableInSpace (fun sc : NisanScalars => queryIndex (k := k) sc.p.B sc.cur)
+  have hq_sp :
+    ComputableInSpaceWithOutput (fun sc : NisanScalars => queryIndex (k := k) sc.p.B sc.cur)
       encNisanScalars encNat (fun sc => (encNisanScalars sc).length) := by
     space
   obtain ⟨Kq, hqO_sc⟩ := computableInSpace_exists_inO_two_pow hq_sp
-  have hqO : ComputableInO (nisanQM M).query encNisanState encNat
+  have hqO : ComputableInOWithOutput (nisanQM M).query encNisanState encNat
       (fun s => (encNisanState s).length +
         ((encNisanScalars s.sc).length + 2) * 2 ^ (Kq * (encNisanScalars s.sc).length))
       (fun s => (encNisanState s).length) :=
@@ -952,10 +966,10 @@ theorem nisanQM_components_inO : ∃ K : ℕ, NisanQMComponentsInO M K := by
       have := encNisanState_sc_length_le s
       omega
   obtain ⟨Kn, hnextO⟩ := nisanQM_next_inO M
-  have hhaltO : ComputableInO (nisanQM M).halted encNisanState encBool
+  have hhaltO : ComputableInOWithOutput (nisanQM M).halted encNisanState encBool
       (fun s => (encNisanState s).length) (fun s => (encNisanState s).length) :=
-    ((ComputableInO.of_linear ComputableInDegree.natLe).comp_linear
-      ((ComputableInO.const 4).prod
+    ((ComputableInOWithOutput.of_linear ComputableInDegree.natLe).comp_linear
+      ((ComputableInOWithOutput.const 4).prod
         (encNisanScalars_phase_inO.comp_linear encNisanState_sc_inO))).mono 4
       (fun _ => by omega) (fun _ => by omega)
   refine ⟨max Kq Kn,

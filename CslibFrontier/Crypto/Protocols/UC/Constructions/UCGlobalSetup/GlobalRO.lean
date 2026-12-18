@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
+public import CslibFrontier.Crypto.Protocols.UC.Norm.Init
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 public import CslibFrontier.Languages.Probabilistic.Memoize
+import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
 
 /-!
 # Shared Non-Programmable Global Random Oracle Setup (`gRO`)
@@ -57,6 +59,18 @@ def gRO (outLen : ℕ → ℕ) : GlobalSetup (netSpec (List Bool) (List Bool)) :
     handle := fun q cache =>
       ProbOracleComp.sample ((memoize (fun _ => BitString.uniformBits (outLen κ)) q).run cache) }
 
+/-- The initial state of `gRO outLen κ` is the empty cache `[]`. -/
+@[simp, scoped grind =, uc_norm]
+theorem gRO_init (outLen : ℕ → ℕ) (κ : ℕ) : (gRO outLen κ).init = pure [] := rfl
+
+/-- Evaluating `(gRO outLen κ).run prog` starts from the empty cache `[]`. -/
+@[simp, scoped grind =, uc_norm]
+theorem gRO_eval_run (outLen : ℕ → ℕ) (κ : ℕ) {α : Type}
+    (prog : ProbOracleComp (netSpec (List Bool) (List Bool)) α) :
+    ((gRO outLen κ).run prog).eval =
+      (Machine.closeEval ((gRO outLen κ).runFrom prog [])).map Prod.fst :=
+  Machine.eval_run_of_init_pure (gRO outLen κ) prog rfl
+
 /-- `gRO outLen κ` makes at most `1` call per activation on every cache state. -/
 theorem gRO_isBounded (outLen : ℕ → ℕ) (κ : ℕ) : (gRO outLen κ).IsBounded 1 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 1, fun q cache => ?_⟩
@@ -66,6 +80,7 @@ theorem gRO_isBounded (outLen : ℕ → ℕ) (κ : ℕ) : (gRO outLen κ).IsBoun
 
 /-- Closed evaluation of one `gRO outLen κ` activation reduces directly to `Cslib.memoize` over
 `BitString.uniformList (outLen κ)`. -/
+@[simp, scoped grind =, uc_norm]
 theorem closeEval_gRO_handle (outLen : ℕ → ℕ) (κ : ℕ) (q : List Bool)
     (cache : List (List Bool × List Bool)) :
     Machine.closeEval (((gRO outLen κ).handle q).run cache) =

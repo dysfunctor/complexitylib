@@ -56,6 +56,8 @@ proceedings version (pp. 263–275), where Propositions 3, 7 and 10 are on pp. 2
 ## Main results
 
 * `Cslib.Privacy.measure_le_of_lintegral_sq_le`: Rényi order 2 to `(ε, δ)`, for measures.
+* `Cslib.Privacy.withDensity_pi_le_of_lintegral_sq_div_le`: Rényi order 2 to `(ε, δ)`, for
+  products of explicit densities (nonnegative numerators, positive references).
 * `Cslib.Privacy.pairwiseClose_pi_gaussianReal`: Gaussian trace laws are pairwise close.
 * `Cslib.Privacy.sum_inv_card_mul_measure_pi_gaussianReal_mem_le`: the guessing bound for a
   uniform secret observed through `N` Gaussian traces.
@@ -118,6 +120,58 @@ theorem measure_le_of_lintegral_sq_le {μ ν : Measure Ω} {f : Ω → ℝ≥0�
         congr 2
         · rw [one_div_div, mul_one_div]
         · exact div_mul_cancel₀ δ (exp_pos D).ne'
+
+/-- `∏ q' · (∏ p / ∏ q')² = ∏ (p² / q')` in `ℝ≥0∞`, for `q' > 0`. -/
+private theorem ofReal_prod_mul_ofReal_div_sq {ι : Type*} [Fintype ι] {p q : ι → ℝ}
+    (hp : ∀ j, 0 ≤ p j) (hq : ∀ j, 0 < q j) :
+    ENNReal.ofReal (∏ j, q j) * ENNReal.ofReal ((∏ j, p j) / ∏ j, q j) ^ 2 =
+      ∏ j, ENNReal.ofReal (p j ^ 2 / q j) := by
+  have hpos : 0 < ∏ j, q j := Finset.prod_pos fun j _ => hq j
+  rw [← ENNReal.ofReal_prod_of_nonneg fun j _ => div_nonneg (sq_nonneg _) (hq j).le,
+    ← ENNReal.ofReal_pow (div_nonneg (Finset.prod_nonneg fun j _ => hp j) hpos.le),
+    ← ENNReal.ofReal_mul hpos.le]
+  congr 1
+  rw [Finset.prod_div_distrib, Finset.prod_pow]
+  field_simp [hpos.ne']
+
+/-- **Product laws from per-observation Rényi order-2 moments.** If finitely many independent
+observations have nonnegative densities `q j` and positive reference densities `q' j` with every
+`∫ (q j)² / q' j ≤ exp c`, then `P B ≤ exp (|ι| · c + log (1 / δ)) · P' B + δ`
+(`measure_le_of_lintegral_sq_le`). -/
+theorem withDensity_pi_le_of_lintegral_sq_div_le {Z ι : Type*} [MeasurableSpace Z] [Fintype ι]
+    {ρ : Measure Z} [SigmaFinite ρ] {q q' : ι → Z → ℝ} (hq : ∀ j z, 0 ≤ q j z)
+    (hq' : ∀ j z, 0 < q' j z) (hqm : ∀ j, Measurable (q j)) (hqm' : ∀ j, Measurable (q' j))
+    {c : ℝ} (hc : ∀ j, ∫⁻ z, ENNReal.ofReal (q j z ^ 2 / q' j z) ∂ρ ≤ ENNReal.ofReal (exp c))
+    {δ : ℝ} (hδ : 0 < δ) (B : Set (ι → Z)) :
+    ((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q j (y j))) B ≤
+      ENNReal.ofReal (exp (Fintype.card ι * c + log (1 / δ))) *
+        ((Measure.pi fun _ => ρ).withDensity fun y => ENNReal.ofReal (∏ j, q' j (y j))) B +
+      ENNReal.ofReal δ := by
+  have hPm : Measurable fun y : ι → Z => ENNReal.ofReal (∏ j, q' j (y j)) :=
+    (Finset.measurable_prod _ fun j _ => (hqm' j).comp (measurable_pi_apply j)).ennreal_ofReal
+  have hhm : Measurable fun y : ι → Z =>
+      ENNReal.ofReal ((∏ j, q j (y j)) / ∏ j, q' j (y j)) :=
+    ((Finset.measurable_prod _ fun j _ => (hqm j).comp (measurable_pi_apply j)).div
+      (Finset.measurable_prod _ fun j _ => (hqm' j).comp (measurable_pi_apply j))).ennreal_ofReal
+  have hpos (y : ι → Z) : 0 < ∏ j, q' j (y j) := Finset.prod_pos fun j _ => hq' j (y j)
+  refine measure_le_of_lintegral_sq_le (f := fun y =>
+    ENNReal.ofReal ((∏ j, q j (y j)) / ∏ j, q' j (y j))) ?_ ?_ hδ
+  · rw [← withDensity_mul _ hPm hhm]
+    congr 1
+    funext y
+    rw [Pi.mul_apply, ← ENNReal.ofReal_mul (hpos y).le, mul_div_cancel₀ _ (hpos y).ne']
+  rw [lintegral_withDensity_eq_lintegral_mul _ hPm (hhm.pow_const 2)]
+  have hpt (y : ι → Z) :=
+    ofReal_prod_mul_ofReal_div_sq (fun j => hq j (y j)) fun j => hq' j (y j)
+  simp only [Pi.mul_apply]
+  rw [lintegral_congr hpt, lintegral_fintype_prod_eq_prod
+    (f := fun j z => ENNReal.ofReal (q j z ^ 2 / q' j z)) fun j =>
+    (((hqm j).pow_const 2).div (hqm' j)).ennreal_ofReal]
+  calc ∏ j, ∫⁻ z, ENNReal.ofReal (q j z ^ 2 / q' j z) ∂ρ
+      ≤ ∏ _j : ι, ENNReal.ofReal (exp c) := Finset.prod_le_prod fun j _ => hc j
+    _ = ENNReal.ofReal (exp (Fintype.card ι * c)) := by
+        rw [Finset.prod_const, Finset.card_univ, ← ENNReal.ofReal_pow (exp_pos _).le,
+          ← exp_natCast_mul]
 
 /-- The law `𝓝(m₀, v)` has a density with respect to `𝓝(m₁, v)` whose second moment is
 `exp ((m₀ - m₁)² / v)`. -/

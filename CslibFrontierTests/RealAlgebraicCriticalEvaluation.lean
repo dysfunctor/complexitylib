@@ -39,7 +39,6 @@ import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValue
 import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.Order.Filter.AtTopBot.Ring
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
 
 /-! # Mixed partials, singular determinants and the actual critical Jacobian -/
 

@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Encoding
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Deterministic public-key encryption is not semantically secure

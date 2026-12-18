@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeColumnGuessCopy
 public import CslibFrontier.Computability.WordRAM.Trace.NativeJobPrefix
 import all CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords
+import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 
 /-! # Exact native guess and copy before a job-bearing column controller -/
@@ -82,8 +83,8 @@ theorem initial_bounded {reserved : ℕ} (D : Stored r dw) (target : Index ι (F
   have hFit : Fits w (base + words h) := hz.of_le (by omega)
   exact initial_bounded_of_layout _ x hx valid hFit hH hb (Nat.zero_lt_of_lt target.2.isLt) hL
 
-open PackedWords (repeated fairBit wordsState wordsLoop_exec wordsState_mem checkedInput install
-  install_injective repeated_eval repeated_depth fairBit_depth fairBit_eval) in
+open PackedWords (orderedBits wordsState wordsLoop_exec wordsState_mem checkedInput install
+  install_injective replicateFin_eval replicateFin_depth orderedBits_depth orderedBits_eval) in
 /-- The actual prefix is one draw over the full raw-array type followed by a
 deterministic check and conditional copy. It leaves the downstream registers
 in place and exposes the real prepared memory for every accepted draw. -/
@@ -110,7 +111,8 @@ theorem exact_prefix {reserved : ℕ} (D : Stored r dw) (param : ι ≃ Fin h)
             (install x.mem base raw) (state raw).1.mem := by
   classical
   intro P start
-  let draw : ProbComp (Raw w h) := repeated (repeated fairBit w) (words h)
+  let draw : ProbComp (Raw w h) :=
+    OracleComp.replicateFin (words h) (orderedBits w)
   let s0 : PackedWords.State := ⟨base, words h, 0, 0, x.mem⟩
   let gd (raw : Raw w h) := (wordsState s0 raw).data w
   let small := NativeColumnGuessCopy.initial h b H L base P x.mem
@@ -128,7 +130,7 @@ theorem exact_prefix {reserved : ℕ} (D : Stored r dw) (param : ι ≃ Fin h)
     · rfl
   have hDraw : ExecRand w PackedWords.code (s0.data w)
       ((fun raw => (gd raw, PackedWords.ticks w (words h))) <$> draw) :=
-    wordsLoop_exec (words h) s0 rfl hFit
+    wordsLoop_exec (words h) s0 le_rfl rfl hFit
   have hRenamed := (hGuessStart.symm ▸ hDraw).rename (Fin.natAdd_injective 8 53)
   let installed (raw : Raw w h) := install x.mem base raw
   let fetched (raw : Raw w h) := (gd raw).extend guessBank prep
@@ -198,10 +200,8 @@ theorem exact_prefix {reserved : ℕ} (D : Stored r dw) (param : ι ≃ Fin h)
     have hRename := (hStart.symm ▸ hSmall).rename (Fin.castAdd_injective 61 q)
     rw [Functor.map_map] at hRename
     exact hRename
-  have hDepth : AtDepth w (repeated fairBit w) := by
-    simpa only [Nat.one_mul] using repeated_depth fairBit_depth w
-  refine ⟨draw, state, hExec, repeated_depth hDepth _, repeated_eval
-    (repeated_eval fairBit_eval w) _, ?_⟩
+  refine ⟨draw, state, hExec, replicateFin_depth (orderedBits_depth w) _,
+    replicateFin_eval (orderedBits_eval w) _, ?_⟩
   intro raw
   have hzero : (fetched raw).regs (guessBank PackedWords.zero) = 0 :=
     (Data.extend_regs_of_eq (Fin.natAdd_injective 8 53) (gd raw) prep _ _ rfl).trans rfl

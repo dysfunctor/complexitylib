@@ -546,7 +546,7 @@ theorem computable_play_map {P : σ → ClockedComp natOracleSpec β} {f : σ �
     Computable (play fun x => f x <$> P x) :=
   (computable_play_bind hP (f := fun x a => pure (f x a))
     (computable_play_pure (hf.comp fst snd))).of_eq fun ⟨⟨_, _⟩, _⟩ => by
-      simp only [play_apply, map_eq_bind_pure_comp, Function.comp_def]
+      simp only [play_apply, ← bind_pure_comp]
 
 theorem computable_play_rfind {p : σ × ℕ → ClockedComp natOracleSpec Bool}
     (hp : Computable (play p)) : Computable (play fun x => rfind fun i => p (x, i)) := by

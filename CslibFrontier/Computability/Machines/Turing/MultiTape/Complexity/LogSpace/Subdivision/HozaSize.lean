@@ -34,7 +34,7 @@ public section
 
 namespace Cslib.Reachability.Hoza
 
-open Turing.MultiTapeTM ComputableInSpace LayeredDigraph.Subdivision Code.JustesenFamily
+open Turing.MultiTapeTM ComputableInSpaceWithOutput LayeredDigraph.Subdivision Code.JustesenFamily
 
 /-- Counts and the common chain bound retained across candidate seeds. -/
 structure SubdivisionSize where
@@ -65,9 +65,9 @@ theorem subdivisionSize_vertexCount (width horizon : ℕ) :
 
 /-- All three size parameters fit in linear workspace in the binary width and horizon. -/
 theorem subdivisionSize_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => subdivisionSize p.1 p.2) (encProd encNat encNat)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => subdivisionSize p.1 p.2) (encProd encNat encNat)
       encSubdivisionSize (fun p => (encProd encNat encNat p).length) := by
-  have hbound : ComputableInSpace (fun p : ℕ × ℕ => generatedWeightBound p.1 p.2)
+  have hbound : ComputableInSpaceWithOutput (fun p : ℕ × ℕ => generatedWeightBound p.1 p.2)
       (encProd encNat encNat) encNat (fun p => (encProd encNat encNat p).length) := by
     have := codeLength_inSpace
     refine budget_natPow_variable (budget_const 6) (by space)
@@ -107,7 +107,7 @@ theorem length_seedSearchSize_seedLimit (width horizon : ℕ) :
 /-- Initializing the sizes uses space linear in the encoded graph dimensions. The seed width
 can be represented in unary within this budget, and the exclusive limit is written in binary. -/
 theorem seedSearchSize_inSpace :
-    ComputableInSpace (fun p : ℕ × ℕ => seedSearchSize p.1 p.2) (encProd encNat encNat)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => seedSearchSize p.1 p.2) (encProd encNat encNat)
       encSeedSearchSize (fun p => (encProd encNat encNat p).length) := by
   exact encSeedSearchSize_mk_budget subdivisionSize_inSpace codeLength_inSpace
     (budget_twoPow codeLength_inSpace (.of_le_linear 268435456 268435456 fun p => by

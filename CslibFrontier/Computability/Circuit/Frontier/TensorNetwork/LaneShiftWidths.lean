@@ -129,9 +129,9 @@ theorem layout_eq_of_rows {out₁ out₂ : ℕ} {B₁ : Level (n * 2 ^ tagBits (
     {B₂ : Level (n * 2 ^ tagBits (2 ^ j)) out₂ r} (s₁ : ShrinkVertexStep A B₁)
     (s₂ : ShrinkVertexStep A B₂) {N₁ N₂ : A.Network K}
     {term₁ : s₁.geometry.PackedTerm (s₁.inputNetwork N₁) s₁.layout out₁
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     {term₂ : s₂.geometry.PackedTerm (s₂.inputNetwork N₂) s₂.layout out₂
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     (h₁ : s₁.layout = cheaperLayout term₁.width) (h₂ : s₂.layout = cheaperLayout term₂.width)
     (R : Equiv.Perm (Fin (bundleCount n j r * (3 * quarter (2 ^ j)))))
     (h : ∀ i, term₂.width (s₂.motifAt i) = term₁.width (s₁.motifAt (R i))) :
@@ -145,9 +145,9 @@ variable [Field K]
 /-- **The output widths of a translated level**, from the payload widths of translated motifs. -/
 theorem outputWidth_shift (step : ShrinkVertexStep A B) (t : BitString r) {N N' : A.Network K}
     {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j))))}
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
     (h : ∀ m, term'.width (step.geometry.shiftMotif t m) = term.width m)
     (a : Arc (n * 2 ^ tagBits (2 ^ j)) out r) :
     WidthNetwork.width (step.outputNumbering.network term'.network) (shiftNum t a) =
@@ -173,9 +173,9 @@ theorem outputWidth_shift_of_rows {B₁ B₂ : Level (n * 2 ^ tagBits (2 ^ j)) o
     (s₁ : ShrinkVertexStep A B₁) (s₂ : ShrinkVertexStep A B₂) (hl : s₁.layout = s₂.layout)
     (t : BitString r) {N₁ N₂ : A.Network K}
     (term₁ : s₁.geometry.PackedTerm (s₁.inputNetwork N₁) s₁.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (term₂ : s₂.geometry.PackedTerm (s₂.inputNetwork N₂) s₂.layout out
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
     (h : ∀ i, term₂.width (s₂.motifAt i) =
       term₁.width (s₁.motifAt (rowShift n j r (3 * quarter (2 ^ j)) t i))) :
     B₁ = B₂ ∧ ∀ a, WidthNetwork.width (s₂.outputNumbering.network term₂.network) (shiftNum t a) =

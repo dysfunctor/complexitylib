@@ -43,7 +43,8 @@ verifier:
   time and space.
 * `Cslib.Complexity.LinearNTIME.checkMaxFrameLen_encList_iff`: characterizes `checkMaxFrameLen`
   on `encList enc l` as a uniform element-length bound.
-* `Cslib.Complexity.LinearNTIME.checkMaxFrameLen_inO`: linear-time `ComputableInO` certificate
+* `Cslib.Complexity.LinearNTIME.checkMaxFrameLen_inO`: linear-time `ComputableInOWithOutput`
+  certificate
   for `checkMaxFrameLen`.
 
 ## Implementation notes
@@ -91,7 +92,7 @@ private lemma stripFramesT_run_encList {α : Type} (encA : α ↪ List Bool) (xs
 /-- Strip delimiters from `encList encA xs`, producing `xs.flatMap encA` in linear time and
 space. -/
 lemma stripFrames_inO {α : Type} (encA : α ↪ List Bool) :
-    ComputableInO (fun xs : List α => xs.flatMap (fun a => encA a)) (encList encA) encBits
+    ComputableInOWithOutput (fun xs : List α => xs.flatMap (fun a => encA a)) (encList encA) encBits
       (fun xs => (encList encA xs).length) (fun xs => (encList encA xs).length) :=
   (ComputableInDegree.of_transducer stripFramesT fun xs =>
     (stripFramesT_run_encList encA xs).symm).inO_one
@@ -452,7 +453,7 @@ end FrameCap
 
 /-- `checkMaxFrameLen` is computable in linear time and space `O(cap + |raw|)`. -/
 theorem checkMaxFrameLen_inO :
-    ComputableInO (fun p : ℕ × List Bool => checkMaxFrameLen p.1 p.2)
+    ComputableInOWithOutput (fun p : ℕ × List Bool => checkMaxFrameLen p.1 p.2)
       (encProd encUnary encBits) encBool
       (fun p => (encProd encUnary encBits p).length)
       (fun p => (encProd encUnary encBits p).length) := by
@@ -511,7 +512,7 @@ theorem checkMaxFrameLen_inO :
       refine (spaceUsedByTape_le_card _ hcells).trans_eq ?_
       simp only [cells, Int.card_Icc]
       omega
-  exact ComputableInO.of_bounds hcomp 8 (fun _ => by enc_len) (fun _ => by enc_len)
+  exact ComputableInOWithOutput.of_bounds hcomp 8 (fun _ => by enc_len) (fun _ => by enc_len)
     (fun _ => by enc_len)
 
 /-! ### Fixed 2-bit codecs and shared expected-symbol mismatch rejection -/

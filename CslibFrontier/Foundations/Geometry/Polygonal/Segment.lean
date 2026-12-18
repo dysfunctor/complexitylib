@@ -68,9 +68,10 @@ uses the real coordinate.
 * `Cslib.Polygonal.Route.IsSimple.reverse`: simplicity, with closed ends admitted, is preserved.
 * `Cslib.Polygonal.Route.reverse_line`: reversal of a single segment is literally a single segment.
 
-This graph-free API supplies source orientation for future reference detour placement.
-The latter and global gluing/parity/HT/query completeness remain open under
-[#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
+This graph-free API supplies source orientation for reference detour placement. The global
+objectives of #3091 are complete: polygonal Hanani–Tutte is
+`Cslib.Complexity.Graph.PolygonalDrawing.HasRegularContacts.exists_embedding_of_evenCrossings`
+and the planar Boolean CSP dichotomy is `Cslib.Complexity.OrderedPolygonalCSPSAT.dichotomy`.
 
 ## Interface laws
 

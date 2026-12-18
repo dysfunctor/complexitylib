@@ -40,6 +40,8 @@ are translated likewise (`Formula.mapOp`), keeping their function, size, leaves 
 * `Cslib.Circuits.Circuit.mapOp_id`, `Cslib.Circuits.Circuit.mapOp_comp`: translation is
   functorial.
 * `Cslib.Circuits.Program.lines_mapOp`: the lines of a translated program are the translated lines.
+* `Cslib.Circuits.Program.mapOp_append`: translating a program extended by `Program.append`
+  translates both parts.
 * `Cslib.Circuits.Program.cost_mapOp`, `Cslib.Circuits.Circuit.depthWith_mapOp`: under weights
   `cost`, the translation costs and is as deep as the original under `cost ∘ φ`.
 * `Cslib.Circuits.Formula.eval_mapOp`, `Cslib.Circuits.Formula.depthWith_mapOp`: a translated
@@ -86,6 +88,16 @@ variable {φ}
 @[simp] theorem Program.mapOp_gate (p : Program σ n g) (line : Line σ n g) :
     (p.gate line).mapOp φ = (p.mapOp φ).gate (line.mapOp φ) :=
   rfl
+
+/-- Translating a program extended by `Program.append` translates both parts along `φ`. -/
+theorem Program.mapOp_append {k g₁ g₂ : ℕ} (p : Program σ n g₁) (feed : Fin k → Wire n g₁)
+    (q : Program σ k g₂) :
+    (p.append feed q).mapOp φ = (p.mapOp φ).append feed (q.mapOp φ) := by
+  induction q with
+  | empty => rfl
+  | gate q line ih =>
+    rw [Program.append, Program.mapOp_gate, ih]
+    rfl
 
 /-- The program of a translated circuit is the translated program. -/
 @[simp] theorem Circuit.mapOp_program (c : Circuit σ n m) :

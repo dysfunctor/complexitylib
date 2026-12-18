@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
-public import Mathlib.Data.ZMod.Defs
+public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Tactic.RealizePPT
 
 /-!

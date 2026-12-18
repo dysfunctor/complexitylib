@@ -21,24 +21,26 @@ stored binary counter enumerates the candidates and tests each one by binary mul
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInSpace.natSqrt`: binary floor square root uses space linear
+* `Turing.MultiTapeTM.ComputableInSpaceWithOutput.natSqrt`: binary floor square root uses space
+  linear
   in the input bit length.
 -/
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- The floor square root of a binary natural is computable in linear space. -/
-public theorem natSqrt : ComputableInSpace Nat.sqrt encNat encNat (fun n => (encNat n).length) := by
+public theorem natSqrt :
+    ComputableInSpaceWithOutput Nat.sqrt encNat encNat (fun n => (encNat n).length) := by
   let test := fun (p : ℕ × ℕ) => !(decide (p.2 < (p.1 + 1) * (p.1 + 1)))
-  have hid : ComputableInSpace id encNat encNat (fun n => (encNat n).length) :=
-    of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
+  have hid : ComputableInSpaceWithOutput id encNat encNat (fun n => (encNat n).length) :=
+    of_inO (ComputableInOWithOutput.of_eq (f := id) fun _ => rfl)
   have hi := budget_natSucc (fst encNat encNat)
-  have htest : ComputableInSpace test (encProd encNat encNat) encBool
+  have htest : ComputableInSpaceWithOutput test (encProd encNat encNat) encBool
       (fun p => (encNat p.1).length + (encNat p.2).length) :=
     (budget_finite (encC := encBool) not (budget_natLt (snd encNat encNat)
       (budget_natMul hi hi))).weaken (.of_le_linear 2 2 fun p => by
         simp only [length_encProd]; omega)
-  have hcount : ComputableInSpace (fun n => (List.range n).countP fun i => test (i, n))
+  have hcount : ComputableInSpaceWithOutput (fun n => (List.range n).countP fun i => test (i, n))
       encNat encNat (fun n => (encNat n).length) :=
     (countWith hid htest).weaken (.of_le_linear 2 0 fun n => by
       have := Nat.log2_le_self (encNat n).length
@@ -59,4 +61,4 @@ public theorem natSqrt : ComputableInSpace Nat.sqrt encNat encNat (fun n => (enc
     refine ⟨⟨j, hj'.trans_le (Nat.sqrt_le_self n)⟩, ?_, rfl⟩
     simp [test, ← Nat.le_sqrt, hj']
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

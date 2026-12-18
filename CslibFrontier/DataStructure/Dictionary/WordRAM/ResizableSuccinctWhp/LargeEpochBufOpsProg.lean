@@ -53,8 +53,9 @@ with named `word_enc_structure` inputs/outputs, `Memory.FramedTriple` specs pres
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufInitEmptyProg_framedTriple`,
-  `realizesBounded_fastBufInitEmpty`: `Memory.FramedTriple` and `RealizesBounded .exact`
-  certificates for `fastBufInitEmptyProg`.
+  `fastBufInitEmptyProg_writes_framedTriple`, `realizesBounded_fastBufInitEmpty`: zeroed-region
+  and raw two-write `Memory.FramedTriple` and `RealizesBounded .exact` certificates for
+  `fastBufInitEmptyProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastBufLookupProg_framedTriple`,
   `realizesBounded_fastBufLookup`: `Memory.FramedTriple` (`S = ∅`) and
   `RealizesBounded .exact` certificates for `fastBufLookupProg`.
@@ -203,6 +204,34 @@ def fastBufInitEmptyProg : ℕ × ℕ → Memory.Prog Unit
     else
       pure ()
 
+/-- Zero-free raw `Memory.FramedTriple` for `fastBufInitEmptyProg` (`cost ≤ 12`,
+`S = (fl.trieL.toBufRt role).hdrSet`), writing `nodeAlloc := 1` and `itemAlloc := 0` without
+requiring zeroed child or metadata regions. -/
+theorem fastBufInitEmptyProg_writes_framedTriple {fl : FastEpochLayout} {w role : ℕ}
+    {s₀ : Memory.State} (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀)
+    (hrole : role < 2) :
+    Memory.FramedTriple w s₀ (fastBufInitEmptyProg (fl.pBase, role)) 12
+      (fl.trieL.toBufRt role).hdrSet fun _ t =>
+        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧ FastLayoutReady w fl t ∧
+        t.mem = Function.update (Function.update s₀.mem
+            ((fl.trieL.toBufRt role).base + (fl.trieL.toBufRt role).hdrNA) 1)
+          ((fl.trieL.toBufRt role).base + (fl.trieL.toBufRt role).hdrIA) 0 := by
+  have hv := hr.1
+  have hbi := (bufInitEmptyRtProg_writes_framedTriple
+    (hv.trie_valid_w role) (trie_inFrontier hv role)).wellFormed hwf
+  have hbi' : Memory.FramedTriple w s₀ (bufInitEmptyRtProg (fl.trieL.toBufRt role)) 2
+      (fl.trieL.toBufRt role).hdrSet fun _ t =>
+        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧
+        t.mem = Function.update (Function.update s₀.mem
+            ((fl.trieL.toBufRt role).base + (fl.trieL.toBufRt role).hdrNA) 1)
+          ((fl.trieL.toBufRt role).base + (fl.trieL.toBufRt role).hdrIA) 0 :=
+    Memory.Triple.mono hbi le_rfl fun _ _ ⟨hm, ⟨ft, hmem⟩, hwt⟩ => ⟨hm, hwt, ft, hmem⟩
+  unfold fastBufInitEmptyProg
+  dsimp only
+  rw [ite_eq_left hrole]
+  exact fast_load_call_ready hr (loadTrieRtProg_framedTriple (role := role) hr)
+    bufInitEmptyRtProg hbi' fun a ha => fl.trie_owns role a (Or.inl (Or.inl (Or.inl ha)))
+
 /-- `Memory.FramedTriple` for `fastBufInitEmptyProg` (`cost ≤ 12`,
 `S = (fl.trieL.toBufRt role).hdrSet`). -/
 theorem fastBufInitEmptyProg_framedTriple {fl : FastEpochLayout} {w role : ℕ} {s₀ : Memory.State}
@@ -217,22 +246,10 @@ theorem fastBufInitEmptyProg_framedTriple {fl : FastEpochLayout} {w role : ℕ} 
           ((fl.trieL.toBufRt role).base + (fl.trieL.toBufRt role).hdrIA) 0 ∧
         (fl.trieL.toBufRt role).MemRep emptyBufTrie t.mem := by
   have hv := hr.1
-  have hbi := (bufInitEmptyRtProg_framedTriple (hv.trie_valid_w role) (trie_inFrontier hv role)
-    hzeroC hzeroM).wellFormed hwf
-  have hbi' : Memory.FramedTriple w s₀ (bufInitEmptyRtProg (fl.trieL.toBufRt role)) 2
-      (fl.trieL.toBufRt role).hdrSet fun _ t =>
-        Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧
-        t.mem = Function.update (Function.update s₀.mem
-            ((fl.trieL.toBufRt role).base + (fl.trieL.toBufRt role).hdrNA) 1)
-          ((fl.trieL.toBufRt role).base + (fl.trieL.toBufRt role).hdrIA) 0 ∧
-        (fl.trieL.toBufRt role).MemRep emptyBufTrie t.mem :=
-    Memory.Triple.mono hbi le_rfl fun _ _ ⟨hm, ⟨ft, hmem, hrep⟩, hwt⟩ =>
-      ⟨hm, hwt, ft, hmem, hrep⟩
-  unfold fastBufInitEmptyProg
-  dsimp only
-  rw [ite_eq_left hrole]
-  exact fast_load_call_ready hr (loadTrieRtProg_framedTriple (role := role) hr)
-    bufInitEmptyRtProg hbi' fun a ha => fl.trie_owns role a (Or.inl (Or.inl (Or.inl ha)))
+  obtain ⟨_, hmem', hrep⟩ := (bufInitEmptyRtProg_framedTriple
+    (hv.trie_valid_w role) (trie_inFrontier hv role) hzeroC hzeroM).post
+  exact (fastBufInitEmptyProg_writes_framedTriple hwf hr hrole).mono le_rfl
+    fun _ t ⟨hwf', hfr', hr', hmem⟩ => ⟨hwf', hfr', hr', hmem, (hmem.trans hmem'.symm) ▸ hrep⟩
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `fastBufInitEmptyProg`. -/
 theorem realizesBounded_fastBufInitEmpty :

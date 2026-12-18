@@ -45,7 +45,7 @@ theorem exists_labeled_builder : ∃ (k₁ k₂ C : ℕ) (program : ℕ → Code
       (step : ShrinkVertexStep A B) (nextStep : ShrinkVertexStep B D)
       {K : Type} [CommSemiring K] (N : A.Network K)
       (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ next)
-        (cyclicTag (tagNumbers (tagBits (2 ^ j))))) (T : Tables) (mem : ℕ → ℕ),
+        (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))) (T : Tables) (mem : ℕ → ℕ),
       let r := shrinkBits next tail
       let out := 2 ^ next
       let nodes := n * 2 ^ tagBits (2 ^ j)

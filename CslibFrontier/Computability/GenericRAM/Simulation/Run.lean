@@ -442,19 +442,19 @@ def constRegsCertificate (enc : M.Encoding) {initRegFn : α → M.Value}
   computes := by
     cases r with
     | zero =>
-      have hc := ComputableInO.const (encIn := ei)
+      have hc := ComputableInOWithOutput.const (encIn := ei)
         (encMid := encPi (Index := Fin 0) enc.value) (fun i : Fin 0 => Fin.elim0 i)
       have heq : (fun a : α => fun _ : Fin 0 => initRegFn a) =
           (fun _ : α => fun i : Fin 0 => (Fin.elim0 i : M.Value)) :=
         funext fun _ => funext fun i => Fin.elim0 i
       simpa only [heq, Fin.sum_univ_zero, Nat.add_zero] using hc
     | succ r =>
-      have hone : ComputableInO (fun v : M.Value => fun _ : Unit => v)
+      have hone : ComputableInOWithOutput (fun v : M.Value => fun _ : Unit => v)
           enc.value (encPi enc.value) (fun v => (enc.value v).length)
           (fun v => (enc.value v).length) := .of_linear (.of_delimit fun v => by
             change delimit (enc.value v) ++ [] = delimit (enc.value v)
             exact List.append_nil _)
-      have hgather := ComputableInO.pi_gather enc.value (fun _ : Fin (r + 1) => ())
+      have hgather := ComputableInOWithOutput.pi_gather enc.value (fun _ : Fin (r + 1) => ())
       have h := (hgather.comp_linear hone).comp_linear initReg.computes
       exact h.mono_le (fun a => by simp only [Fin.sum_univ_succ]; omega)
         (fun a => by simp only [Fin.sum_univ_succ]; omega)
@@ -472,14 +472,14 @@ def initConstCertificate (enc : M.Encoding)
 
 /-- Top-level native certificate for `init` on `(regs, default, memory)`. -/
 theorem init_inO (enc : M.Encoding) :
-    ComputableInO
+    ComputableInOWithOutput
       (fun q : (Fin r → M.Value) × M.Value × SparseMemory M.Address M.Value =>
         init q.1 q.2.1 q.2.2)
       (initEncoding (r := r) enc) (encoding enc)
       (fun q => 4 * (initEncoding (r := r) enc q).length)
       (fun q => 4 * (initEncoding (r := r) enc q).length) := by
   let idInit : NativeCertificate id (initEncoding (r := r) enc) (initEncoding (r := r) enc) :=
-    linear (ComputableInO.of_eq fun _ => rfl)
+    linear (ComputableInOWithOutput.of_eq fun _ => rfl)
   refine (initCertificate enc (fst idInit) (fst (snd idInit))
     (snd (snd idInit))).computes.mono_le ?_ ?_ <;> intro
   · simp [idInit, initCertificate_time]; omega
@@ -493,13 +493,13 @@ def continuingCertificate (enc : M.Encoding) :
       (resultEncoding enc) (encSilentOption (encoding enc)) :=
   let hid : NativeCertificate (id : Result M r → Result M r)
       (resultEncoding enc) (resultEncoding enc) :=
-    linear (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
+    linear (ComputableInOWithOutput.of_eq (f := fun x => x) fun _ => rfl)
   let hleft : NativeCertificate
       (fun p : Result M r × (FiniteState M r ⊕ M.Value) => Sum.getLeft? p.2)
       (encProd (resultEncoding enc) (encSum (encoding enc) enc.value))
       (encSilentOption (encoding enc)) :=
     post (payload (resultEncoding enc) (encSum (encoding enc) enc.value))
-      (ComputableInO.getLeft? (encoding enc) enc.value)
+      (ComputableInOWithOutput.getLeft? (encoding enc) enc.value)
   let hopt := option hid (const none) hleft
   ⟨fun res => (resultEncoding enc res).length,
     fun res => (resultEncoding enc res).length,
@@ -520,13 +520,13 @@ def outputCertificate (enc : M.Encoding) :
       (resultEncoding enc) (encSilentOption enc.value) :=
   let hid : NativeCertificate (id : Result M r → Result M r)
       (resultEncoding enc) (resultEncoding enc) :=
-    linear (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
+    linear (ComputableInOWithOutput.of_eq (f := fun x => x) fun _ => rfl)
   let hright : NativeCertificate
       (fun p : Result M r × (FiniteState M r ⊕ M.Value) => Sum.getRight? p.2)
       (encProd (resultEncoding enc) (encSum (encoding enc) enc.value))
       (encSilentOption enc.value) :=
     post (payload (resultEncoding enc) (encSum (encoding enc) enc.value))
-      (ComputableInO.getRight? (encoding enc) enc.value)
+      (ComputableInOWithOutput.getRight? (encoding enc) enc.value)
   let hopt := option hid (const none) hright
   ⟨fun res => (resultEncoding enc res).length,
     fun res => (resultEncoding enc res).length,
@@ -572,10 +572,11 @@ theorem iterate_round_inl (p : Program M r) (n : ℕ) (k : M.Config) (s : Finite
 def stepResultCertificate (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Program M r) :
     NativeCertificate (fun q : M.Config × Result M r => stepResult q.1 p q.2)
       (loopEncoding enc) (resultEncoding enc) :=
-  let idLoop := linear (ei := loopEncoding enc) (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
+  let idLoop :=
+    linear (ei := loopEncoding enc) (ComputableInOWithOutput.of_eq (f := fun x => x) fun _ => rfl)
   let idBody := linear
     (ei := encProd (loopEncoding enc) (encoding enc))
-    (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
+    (ComputableInOWithOutput.of_eq (f := fun x => x) fun _ => rfl)
   congr
     (option ((continuingCertificate enc).comp (snd idLoop))
       (snd idLoop)
@@ -585,7 +586,8 @@ def stepResultCertificate (enc : M.Encoding) (N : M.NativePrimitives enc) (p : P
 /-- Native certificate for one clocked simulation round on `M.Config × Result M r`. -/
 def roundCertificate (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Program M r) :
     NativeCertificate (round p) (loopEncoding enc) (loopEncoding enc) :=
-  let idLoop := linear (ei := loopEncoding enc) (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
+  let idLoop :=
+    linear (ei := loopEncoding enc) (ComputableInOWithOutput.of_eq (f := fun x => x) fun _ => rfl)
   prod (fst idLoop) (stepResultCertificate enc N p)
 
 /-- Prepare the initial loop state `(k, some (.inl s))` from `(n, (k, s))`. -/
@@ -595,7 +597,7 @@ def initLoopCertificate (enc : M.Encoding) :
         (k, (Option.some (.inl s) : Result M r)))
       (runInputEncoding enc) (loopEncoding enc) :=
   let idIn := linear (ei := runInputEncoding enc)
-    (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
+    (ComputableInOWithOutput.of_eq (f := fun x => x) fun _ => rfl)
   prod (fst (snd idIn)) (some (inl (snd (snd idIn)) enc.value))
 
 /-- Native certificate for clocked multi-step execution `(n, (k, s)) ↦ run k p n s`. -/
@@ -603,7 +605,7 @@ def runCertificate (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Program 
     NativeCertificate (fun ((n, (k, s)) : ℕ × (M.Config × FiniteState M r)) => run k p n s)
       (runInputEncoding enc) (resultEncoding enc) :=
   let idIn := linear (ei := runInputEncoding enc)
-    (ComputableInO.of_eq (f := fun x => x) fun _ => rfl)
+    (ComputableInOWithOutput.of_eq (f := fun x => x) fun _ => rfl)
   congr
     (snd (iterate (fst idIn) (initLoopCertificate enc) (roundCertificate enc N p)))
     (fun q => by simp [iterate_round_inl])
@@ -621,7 +623,7 @@ def runSpace (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Program M r) :
 /-- One finite native machine implements clocked multi-step execution uniformly across step
 budgets, runtime configurations, and finite states. -/
 theorem run_inO (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Program M r) :
-    ComputableInO (fun q : ℕ × (M.Config × FiniteState M r) => run q.2.1 p q.1 q.2.2)
+    ComputableInOWithOutput (fun q : ℕ × (M.Config × FiniteState M r) => run q.2.1 p q.1 q.2.2)
       (runInputEncoding enc) (resultEncoding enc)
       (runTime enc N p) (runSpace enc N p) :=
   (runCertificate enc N p).computes
@@ -638,9 +640,9 @@ def evalCertificate (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Program
 @[simp] theorem evalCertificate_space (enc : M.Encoding) (N : M.NativePrimitives enc)
     (p : Program M r) : (evalCertificate enc N p).space = runSpace enc N p := rfl
 
-/-- Native `ComputableInO` theorem for clocked output evaluation. -/
+/-- Native `ComputableInOWithOutput` theorem for clocked output evaluation. -/
 theorem eval_inO (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Program M r) :
-    ComputableInO (fun q : ℕ × (M.Config × FiniteState M r) => eval q.2.1 p q.1 q.2.2)
+    ComputableInOWithOutput (fun q : ℕ × (M.Config × FiniteState M r) => eval q.2.1 p q.1 q.2.2)
       (runInputEncoding enc) (encSilentOption enc.value)
       (runTime enc N p) (runSpace enc N p) :=
   (evalCertificate enc N p).computes
@@ -701,7 +703,7 @@ def runCertificateOf (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Progra
   (runCertificate enc N p).comp (prod cSteps (prod cCfg cInit))
 
 theorem unoption_inO (ev : M.Value ↪ List Bool) :
-    ComputableInO (fun o : Option M.Value => (encSilentOption ev o).tail)
+    ComputableInOWithOutput (fun o : Option M.Value => (encSilentOption ev o).tail)
       (encSilentOption ev) encBits
       (fun o => (encSilentOption ev o).length) (fun o => (encSilentOption ev o).length) := by
   have hraw : ComputableInDegree (fun o : Option M.Value => encSilentOption ev o)
@@ -751,7 +753,7 @@ def transportCertificate (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Pr
       cSteps.space a + (cCfg.space a + cInit.space a) +
         runSpace enc N p (steps a, (cfg a, initState a)) := rfl
 
-/-- Parameterized `ComputableInO` transport theorem from `GenericRAM.Executes`. -/
+/-- Parameterized `ComputableInOWithOutput` transport theorem from `GenericRAM.Executes`. -/
 theorem transport_inO (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Program M r)
     {f : α → M.Value} {cfg : α → M.Config} {initState : α → FiniteState M r}
     {steps : α → ℕ}
@@ -760,7 +762,7 @@ theorem transport_inO (enc : M.Encoding) (N : M.NativePrimitives enc) (p : Progr
     (cInit : NativeCertificate initState ei (encoding enc))
     (hExec : ∀ a, ∃ m ≤ steps a,
       GenericRAM.Executes (cfg a) p (initState a).denote (f a) m) :
-    ComputableInO f ei enc.value
+    ComputableInOWithOutput f ei enc.value
       (fun a => cSteps.time a + (cCfg.time a + cInit.time a) +
         runTime enc N p (steps a, (cfg a, initState a)))
       (fun a => cSteps.space a + (cCfg.space a + cInit.space a) +
@@ -926,7 +928,7 @@ theorem pcEquals_isPolynomial (enc : M.Encoding) (c : NativeCertificate s ei (en
   have heq : (⟨fun p : ℕ × ℕ => ((encNat p.1).length + 1) *
       ((encNat p.1).length + (encNat p.2).length + 1),
     fun p : ℕ × ℕ => (encProd encNat encNat p).length,
-    ComputableInO.eq encNat⟩ : NativeCertificate _ _ _).IsPolynomial := by
+    ComputableInOWithOutput.eq encNat⟩ : NativeCertificate _ _ _).IsPolynomial := by
     refine ⟨.of_forall_le 1 2 fun p => ?_, .self⟩
     simp only [length_encProd]
     nlinarith

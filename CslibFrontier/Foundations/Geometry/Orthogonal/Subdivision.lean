@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Geometry.Orthogonal
 import CslibFrontier.Foundations.Data.List.Counting
 import Mathlib.Data.List.Nodup
-import Mathlib.Tactic.Abel
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.SplitIfs

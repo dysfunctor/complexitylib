@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSampleBase
-import CslibFrontier.Computability.WordRAM.Randomized.RejectionLoop
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.RealizeRand
 import CslibFrontier.Tactic.StrideOmega
@@ -706,18 +705,6 @@ theorem realizesRand_trialTopRouterRange :
       | exact Nat.le_trans (Nat.add_le_add_left
           (pathMax_le_iff (w := w).mpr fun a s' hsup => (h.2 a s' hsup).2) _) (Nat.le_succ _))
 
-private def TopTrialInv {r : ℕ} (P : TreeSchedule)
-    (n w totalBits streamBase seedBitOff clmulBase scratchBase n_clmul cntBitOff cntBits : ℕ)
-    (frontier oneReg : Fin r) (tmp : Fin (1 + n + 1) → Fin r) (x z' : Data r) : Prop :=
-  z'.regs frontier = x.regs frontier ∧
-  (∀ i, i ≠ frontier → i ≠ oneReg → (∀ j, tmp j ≠ i) → z'.regs i = x.regs i) ∧
-  SeedEvalReady P w totalBits streamBase clmulBase scratchBase n_clmul (memoryState frontier z') ∧
-  (∀ a < scratchBase, z'.mem a = x.mem a) ∧
-  (∀ off width, off < totalBits → width ≤ w →
-    (off + width ≤ seedBitOff ∨ seedBitOff + P.routerSeedBits 0 ≤ off) →
-    (off + width ≤ cntBitOff ∨ cntBitOff + 2 ^ P.branchBits 0 * cntBits ≤ off) →
-    readBitsAt streamBase off width w z'.mem = readBitsAt streamBase off width w x.mem)
-
 private theorem trialTopRouter_step_support {P : TreeSchedule} {r : ℕ}
     {w totalBits streamBase seedBitOff clmulBase scratchBase n_clmul cntBitOff cntBits
       keyStart len : ℕ} {x : Data r} {sz : Memory.State}
@@ -823,205 +810,6 @@ private theorem trialTopRouter_step_support {P : TreeSchedule} {r : ℕ}
         hs1_bits (off + j) (by rcases hob_s with h1 | h2 <;> [left; right] <;> omega)
     exact hsing.trans (hbitsz off width hlt hkw hob_s hob_c)
 
-private theorem trialTopRouter_run_eq {w seedBitOff seedBits : ℕ} (env : TopRouterRangeEnv)
-    (sb : SampleBitEnv) (sz : Memory.State) :
-    ((Memory.spec w).toRandomized.withCoins.run
-      (trialTopRouterRangeGenProg
-        { env := env, sb := sb, seedBitOff := seedBitOff, seedBits := seedBits }) sz) =
-    ((Memory.spec w).toRandomized.withCoins.run
-      (sampleBitsLoop sb seedBits seedBitOff) sz).map fun (_, s₁) =>
-        ((Memory.spec 0).clientResult s₁ (checkTopRouterRangeGenProg env),
-         (Memory.spec 0).clientState s₁ (checkTopRouterRangeGenProg env)) := by
-  dsimp only [trialTopRouterRangeGenProg]
-  rw [RandomizedSpec.run_bind, sampleBitsLoopGenProg_apply]
-  congr 1
-  funext ⟨_, _⟩
-  dsimp only
-  rw [RandomizedSpec.withCoins_run_liftRight, StateTransitionSpec.run_toRandomized]
-  unfold Cslib.DataStructure.eval
-  rw [clientResult_width, clientState_width]
-  rfl
-
-private theorem trialTopRouter_obs_law {P : TreeSchedule} {r n w streamBase
-    seedBitOff n_clmul : ℕ}
-    (tmp : Fin (1 + n + 1) → Fin r) (frontier : Fin r) (env : TopRouterRangeEnv)
-    (sb : SampleBitEnv) (hsb_w : sb.w = w) (hsb_oc : sb.oneConst = 1)
-    (hsb_base : sb.streamBase = streamBase)
-    (hcl : ¬P.usesDoubleTabRouter 0 →
-      effChunkBits n_clmul (trinomialStep (P.routerRightUniv 0) (P.branchBits 0)) ≤ w)
-    (hb_dt : 0 < P.depth → P.usesDoubleTabRouter 0 →
-      FeistelPerm.childRouterCharBits (FeistelPerm.childRouterChars P.epsInv)
-        (P.routerRightUniv 0) ≤ w ∧ P.branchBits 0 ≤ w)
-    {sz : Memory.State} {ν : PMF (Data r)}
-    (hmap : (ν.map fun y : Data r => (fun i : Fin 1 => y.regs (tmp (Fin.castAdd (n + 1) i)),
-      memoryState frontier y)) =
-      ((Memory.spec w).toRandomized.withCoins.run
-        (trialTopRouterRangeGenProg
-          { env := env, sb := sb, seedBitOff := seedBitOff, seedBits := P.routerSeedBits 0 })
-        sz).map fun p => (WordEncoding.encode p.1, p.2))
-    (hsame : ∀ a s₁, (a, s₁) ∈ ((Memory.spec w).toRandomized.withCoins.run
-        (sampleBitsLoopGenProg ((sb, seedBitOff), P.routerSeedBits 0)) sz).support →
-      extractNodeSeed P 0 streamBase seedBitOff n_clmul w
-        ((Memory.spec 0).clientState s₁ (checkTopRouterRangeGenProg env)).mem =
-        extractNodeSeed P 0 streamBase seedBitOff n_clmul w s₁.mem) :
-    ν.map (fun y => extractNodeSeed P 0 streamBase seedBitOff n_clmul w y.mem) =
-      PMF.uniformOfFintype (P.NodeSeed 0) := by
-  have hfc : ν.map (fun y => extractNodeSeed P 0 streamBase seedBitOff n_clmul w y.mem) =
-      (ν.map fun y : Data r => (fun i : Fin 1 => y.regs (tmp (Fin.castAdd (n + 1) i)),
-        memoryState frontier y)).map
-        (fun p : (Fin 1 → ℕ) × Memory.State =>
-          extractNodeSeed P 0 streamBase seedBitOff n_clmul w p.2.mem) := by
-    rw [PMF.map_comp]
-    rfl
-  rw [hfc, hmap, trialTopRouter_run_eq, PMF.map_comp, PMF.map_comp]
-  have hmc :
-      ((Memory.spec w).toRandomized.withCoins.run
-        (sampleBitsLoop sb (P.routerSeedBits 0) seedBitOff) sz).map
-        (fun p : ℕ × Memory.State =>
-          extractNodeSeed P 0 streamBase seedBitOff n_clmul w
-            ((Memory.spec 0).clientState p.2 (checkTopRouterRangeGenProg env)).mem) =
-      ((Memory.spec w).toRandomized.withCoins.run
-        (sampleBitsLoop sb (P.routerSeedBits 0) seedBitOff) sz).map
-        (fun p : ℕ × Memory.State =>
-          extractNodeSeed P 0 streamBase seedBitOff n_clmul w p.2.mem) :=
-    Cslib.Probability.PMF.map_congr_on_support _ _ _ fun ⟨a, s₁⟩ hsup₁ =>
-      hsame a s₁ (by simpa only [sampleBitsLoopGenProg_apply] using hsup₁)
-  change ((Memory.spec w).toRandomized.withCoins.run
-      (sampleBitsLoop sb (P.routerSeedBits 0) seedBitOff) sz).map
-      (fun p : ℕ × Memory.State =>
-        extractNodeSeed P 0 streamBase seedBitOff n_clmul w
-          ((Memory.spec 0).clientState p.2 (checkTopRouterRangeGenProg env)).mem) = _
-  rw [hmc, ← hsb_base]
-  exact sampleNodeSeed_law P hsb_w hsb_oc (fun h => absurd rfl h) (fun _ => hcl) hb_dt
-
-private theorem trialTopRouter_hstep {P : TreeSchedule} {r n C : ℕ}
-    (emitT : Fin r → (Fin (WordEncoding.width TopRouterTrialInput) → Fin r) →
-      (Fin (1 + n + 1) → Fin r) → Code .exact r)
-    (frontier oneReg : Fin r)
-    (src : Fin (WordEncoding.width TopRouterTrialInput) → Fin r)
-    (tmp : Fin (1 + n + 1) → Fin r)
-    (hdisj : ∀ i j, src i ≠ tmp j) (hsf : ∀ i, src i ≠ frontier) (hso : ∀ i, src i ≠ oneReg)
-    (hof : oneReg ≠ frontier) (hto : ∀ j, tmp j ≠ oneReg)
-    (hrun : ∀ (w : ℕ) (d : TopRouterTrialInput) (x : Data r), x.Bounded w →
-      x.regs ∘ src = WordEncoding.encode d → TrialTopRouterRangePre w d (memoryState frontier x) →
-      (Memory.spec w).toRandomized.withCoins.toSpec.DemonicValid (memoryState frontier x)
-        (trialTopRouterRangeGenProg d) →
-      ExecRandLaw w (emitT frontier src tmp) x
-        (fun y => ∀ i, i ≠ frontier → (∀ j, tmp j ≠ i) → y.regs i = x.regs i)
-        (C * (d.seedBits * 7 + topRouterTrialBudget d.env + 1 + 1)) d.seedBits
-        (fun y => (fun i : Fin 1 => y.regs (tmp (Fin.castAdd (n + 1) i)),
-          memoryState frontier y))
-        (((Memory.spec w).toRandomized.withCoins.run
-          (trialTopRouterRangeGenProg d) (memoryState frontier x)).map
-          fun (a, s') => (WordEncoding.encode a, s')))
-    {w totalBits streamBase seedBitOff clmulBase scratchBase n_clmul
-      cntBitOff cntBits keyStart len : ℕ}
-    (hdisj_cl : clmulBase + packedWords (2 ^ (2 * clmulChunkBits n_clmul))
-      (2 * clmulChunkBits n_clmul) w ≤ streamBase)
-    (hdisj_sc : scratchBase ≤ streamBase)
-    (hseed_bd : seedBitOff + P.routerSeedBits 0 ≤ totalBits)
-    (hcb1 : 1 ≤ cntBits) (hcbw : cntBits ≤ w)
-    (hcnt_bd : cntBitOff + 2 ^ P.branchBits 0 * cntBits ≤ totalBits)
-    (hdisj_seed_cnt : seedBitOff + P.routerSeedBits 0 ≤ cntBitOff ∨
-      cntBitOff + 2 ^ P.branchBits 0 * cntBits ≤ seedBitOff)
-    (hlen_lt : len < 2 ^ cntBits) (hkl_le : keyStart + len ≤ P.paddedUniv)
-    (hfit_kl : Fits w (keyStart + len))
-    (x z : Data r) (hzb : z.Bounded w)
-    (hin : x.regs ∘ src = WordEncoding.encode
-      { env := { rp := mkRouterEvalParams P 0 w streamBase seedBitOff clmulBase scratchBase n_clmul
-                 cnt := ⟨w, streamBase, cntBitOff, cntBits, 2 ^ P.branchBits 0⟩
-                 branchBits := P.branchBits 0, maskBranch := 2 ^ P.branchBits 0 - 1
-                 keyStart := keyStart, len := len, nLow1 := P.nLow 1, nHigh1 := P.nHigh 1 }
-        sb := { w := w, streamBase := streamBase, oneConst := 1 }
-        seedBitOff := seedBitOff, seedBits := P.routerSeedBits 0 })
-    (hfrz : z.regs frontier = x.regs frontier)
-    (hregz : ∀ i, i ≠ frontier → i ≠ oneReg → (∀ j, tmp j ≠ i) → z.regs i = x.regs i)
-    (hsrz : SeedEvalReady P w totalBits streamBase clmulBase scratchBase n_clmul
-      (memoryState frontier z))
-    (hlowz : ∀ a < scratchBase, z.mem a = x.mem a)
-    (hbitsz : ∀ off width, off < totalBits → width ≤ w →
-      (off + width ≤ seedBitOff ∨ seedBitOff + P.routerSeedBits 0 ≤ off) →
-      (off + width ≤ cntBitOff ∨ cntBitOff + 2 ^ P.branchBits 0 * cntBits ≤ off) →
-      readBitsAt streamBase off width w z.mem = readBitsAt streamBase off width w x.mem)
-    (hz_one : z.regs oneReg = 1) :
-    let budget := 6 * 2 ^ P.branchBits 0 + len * (routerRoundCostBound P 0 n_clmul + 6)
-    let S_prim : Finset (P.PrimId 0) := Finset.univ.image fun i : Fin len =>
-      FeistelPerm.mixedDomainEquiv (P.branchBits 0) (P.routerRightUniv 0)
-        ⟨keyStart + i.val, P.two_pow_branchBits_mul_routerRightUniv_zero.symm ▸ (by omega)⟩
-    let flagReg : Fin r := tmp (Fin.castAdd (n + 1) 0)
-    let obs : Data r → P.NodeSeed 0 :=
-      fun y => extractNodeSeed P 0 streamBase seedBitOff n_clmul w y.mem
-    let Inv := TopTrialInv P n w totalBits streamBase seedBitOff clmulBase scratchBase n_clmul
-      cntBitOff cntBits frontier oneReg tmp x
-    ∃ ν : PMF (Data r),
-      ExecCodeDist w (emitT frontier src tmp) z ν
-        ((C * (P.routerSeedBits 0 * 7 + budget + 1 + 1) : ℕ) : ℝ≥0∞) ∧
-      ν.map obs = PMF.uniformOfFintype (P.NodeSeed 0) ∧
-      (∀ y ∈ ν.support, y.Bounded w ∧ y.regs oneReg = 1 ∧
-        (y.regs flagReg = 0 ∨ y.regs flagReg = 1) ∧
-        (y.regs flagReg = 1 ↔ obs y ∈ goodNodeSeeds P 0 S_prim) ∧
-        (y.regs flagReg = 0 → Inv y) ∧ (y.regs flagReg = 1 → Inv y)) := by
-  classical
-  intro budget S_prim flagReg obs Inv
-  let env : TopRouterRangeEnv := ⟨mkRouterEvalParams P 0 w streamBase seedBitOff clmulBase
-    scratchBase n_clmul, ⟨w, streamBase, cntBitOff, cntBits, 2 ^ P.branchBits 0⟩,
-    P.branchBits 0, 2 ^ P.branchBits 0 - 1, keyStart, len, P.nLow 1, P.nHigh 1⟩
-  let sb : SampleBitEnv := ⟨streamBase, w, 1⟩
-  let d : TopRouterTrialInput := ⟨env, sb, seedBitOff, P.routerSeedBits 0⟩
-  set sz := memoryState frontier z
-  have hwfz : Memory.WellFormed w sz := wellFormed_memoryState hzb
-  have hchk_sup := trialTopRouter_step_support (x := x) hdisj_cl hdisj_sc hseed_bd hcb1 hcbw
-    hcnt_bd hdisj_seed_cnt hlen_lt hkl_le hfit_kl hsrz hwfz hlowz hbitsz
-  have hlaw_z := hrun w d z hzb (funext fun i =>
-      (hregz (src i) (hsf i) (hso i) (fun j h => (hdisj i j) h.symm)).trans (congrFun hin i))
-    ⟨⟨totalBits, rfl, hseed_bd, hsrz.hfit_tb.of_le hseed_bd, hsrz.hfr_st⟩,
-      fun a s₁ hs => ⟨(hchk_sup a s₁ hs).1, (hchk_sup a s₁ hs).2.2.1⟩⟩
-    (StateTransitionSpec.DemonicValid.bind (sampleBitsLoopGenProg_apply .. ▸
-        (sampleBitsLoop_support (w := w) (env := sb) rfl (P.routerSeedBits 0) seedBitOff sz
-          hwfz hseed_bd hsrz.hfr_st).1)
-      fun a s₁ _ hrun₁ => by
-        rw [RandomizedSpec.demonicValid_liftRight_iff,
-          StateTransitionSpec.toRandomized_demonicValid_iff,
-          (Memory.spec w).demonicValid_iff_validHistory_runClient]
-        exact (hchk_sup a s₁
-          ((Memory.spec w).toRandomized.withCoins.mem_support_run_of_clientRun hrun₁)).2.1)
-  dsimp only [d, env, topRouterTrialBudget] at hlaw_z
-  rw [routerRoundCost_eq_bound] at hlaw_z
-  obtain ⟨ν, hex, hsupp, hmap⟩ := execCodeDist_of_execRandLaw hzb hlaw_z
-  refine ⟨ν, hex, trialTopRouter_obs_law tmp frontier env sb rfl rfl rfl (fun _ =>
-      (effChunkBits_le_clmulChunkBits _ _).trans
-        ((Nat.le_mul_of_pos_left _ (by decide : 0 < 2)).trans_lt hsrz.h2bTri_lt |>.le))
-      (fun _ hdt => ⟨(hsrz.dt_charBits_lt_w hseed_bd hdt).le,
-        (hsrz.branchBits_lt (lt_of_lt_of_le (by decide) P.two_le_depth)).le⟩)
-      hmap fun a s₁ hs₁ => (fun ⟨_, _, _, _, _, _, _, hsame, _⟩ => hsame) (hchk_sup a s₁ hs₁),
-    fun y hy => ?_⟩
-  obtain ⟨hfr_y, hy_b⟩ := hsupp y hy
-  have h0 : (fun i : Fin 1 => y.regs (tmp (Fin.castAdd (n + 1) i)), memoryState frontier y) ∈
-      (ν.map fun y : Data r =>
-        (fun i : Fin 1 => y.regs (tmp (Fin.castAdd (n + 1) i)), memoryState frontier y)).support :=
-    (PMF.mem_support_map_iff _ _ _).mpr ⟨y, hy, rfl⟩
-  rw [hmap, trialTopRouter_run_eq, PMF.map_comp] at h0
-  obtain ⟨⟨a₁, s₁⟩, hsup₁, hpeq⟩ := (PMF.mem_support_map_iff _ _ _).mp h0
-  have hres_eq : y.regs flagReg =
-      (Memory.spec 0).clientResult s₁ (checkTopRouterRangeGenProg env) :=
-    (congrFun (congrArg Prod.fst hpeq) 0).symm
-  have hmem_eq : memoryState frontier y =
-      (Memory.spec 0).clientState s₁ (checkTopRouterRangeGenProg env) :=
-    (congrArg Prod.snd hpeq).symm
-  have heqm : y.mem = _ := congrArg Memory.State.mem hmem_eq
-  obtain ⟨_, _, _, hs2_fr, hs2_rdy, hs2_01, hs2_iff, _, hs2_low, hs2_bits⟩ :=
-    hchk_sup a₁ s₁ (by rwa [sampleBitsLoopGenProg_apply])
-  have hInv_y : Inv y :=
-    ⟨(congrArg Memory.State.frontier hmem_eq).trans (hs2_fr.trans hfrz),
-      fun i hif hio htmp' => (hfr_y i hif htmp').trans (hregz i hif hio htmp'), hmem_eq ▸ hs2_rdy,
-      fun addr hlt => (congrFun heqm addr).trans (hs2_low addr hlt),
-      fun off width hlt hkw hob_s hob_c => heqm ▸ hs2_bits off width hlt hkw hob_s hob_c⟩
-  refine ⟨hy_b, (hfr_y oneReg hof hto).trans hz_one, hres_eq ▸ hs2_01, ?_, fun _ => hInv_y,
-    fun _ => hInv_y⟩
-  dsimp only [obs, env]
-  rw [goodNodeSeeds, Finset.mem_filter, hres_eq, heqm]
-  exact hs2_iff.trans (and_iff_right (Finset.mem_univ _)).symm
-
 /-- Unconditional parameter-free (`¬ReadsWidth`) randomized `Code .standard` rejection sampler
 at level `0`: draws a good top-level node seed `g : P.NodeSeed 0` uniformly from
 `goodNodeSeeds P 0 S_prim` in expected time
@@ -1118,45 +906,42 @@ theorem exists_sampleTopRouterRange_code :
       have hv := congrArg Fin.val ((FeistelPerm.mixedDomainEquiv _ _).injective hij)
       dsimp only at hv
       omega)), Finset.card_fin]
-  have hE : (goodNodeSeeds P 0 S_prim).Nonempty :=
-    goodNodeSeeds_nonempty hcr (Nat.zero_le _) (hcard_S ▸ hlo) (hcard_S ▸ hhi)
-  have hp_half : (1 : ℝ≥0∞) / 2 ≤
-      (PMF.uniformOfFintype (P.NodeSeed 0)).toOuterMeasure {g | g ∈ goodNodeSeeds P 0 S_prim} :=
-    uniform_goodNodeSeeds_ge_half hcr (Nat.zero_le _) (hcard_S ▸ hlo) (hcard_S ▸ hhi)
-  let flagReg : Fin r := tmp (Fin.castAdd (n + 1) 0)
-  let obs : Data r → P.NodeSeed 0 :=
-    fun y => extractNodeSeed P 0 streamBase seedBitOff n_clmul w y.mem
-  let Inv := TopTrialInv P n w totalBits streamBase seedBitOff clmulBase scratchBase n_clmul
-    cntBitOff cntBits frontier oneReg tmp x
-  have hfr_init : ((x.set flagReg 0).set oneReg 1).regs frontier = x.regs frontier := by
-    simp only [Data.set, Function.update]
-    rw [dite_eq_right hof.symm, dite_eq_right (htf _).symm]
-  have hinit_I : Inv ((x.set flagReg 0).set oneReg 1) :=
-    ⟨hfr_init, fun i _ hio htmp' => by
-       simp only [Data.set, Function.update]
-       rw [dite_eq_right hio, dite_eq_right (fun he => htmp' (Fin.castAdd (n + 1) 0) he.symm)],
-     (Memory.State.ext rfl hfr_init :
-       memoryState frontier ((x.set flagReg 0).set oneReg 1) = s₀) ▸ hsr₀,
-     fun _ _ => rfl, fun _ _ _ _ _ _ => rfl⟩
-  obtain ⟨μ, hex_loop, hlaw_loop, hsup_loop⟩ := execCodeDist_rejectionLoop (hto _)
-    (Nat.zero_lt_of_lt hsr₀.h2bTri_lt) hE
-    (fun z hzb ⟨hfrz, hregz, hsrz, hlowz, hbitsz⟩ _ hz_one => by
-      obtain ⟨ν, hex, hobs, hsup⟩ := trialTopRouter_hstep emitT frontier oneReg src tmp hdisj hsf
-        hso hof hto (fun w d x hb hin' hpre hdv => hrun w d x hb hin' hpre hdv) hdisj_cl hdisj_sc
-        hseed_bd hcb1 hcbw hcnt_bd hdisj_seed_cnt hlen_lt hkl_le hfit_kl x z hzb hin hfrz hregz
-        hsrz hlowz hbitsz hz_one
-      exact ⟨ν, hex.mapSimulates .exactStandard, hobs, hsup⟩)
-    hp_half hx_b hinit_I
-  refine ⟨hE, μ, hex_loop, hlaw_loop, fun y hy => ?_⟩
-  obtain ⟨⟨hfr_y, hreg_y, hrdy_y, hlow_y, hbits_y⟩, hyb, _, _⟩ := hsup_loop y hy
-  have hg_y : P.IsGoodNodeSeed 0 (obs y) S_prim := by
-    have hmem_s : obs y ∈ (μ.map obs).support := (PMF.mem_support_map_iff _ _ _).mpr ⟨y, hy, rfl⟩
-    rw [hlaw_loop, PMF.mem_support_iff, PMF.uniformOfFinset_apply] at hmem_s
-    by_contra hn
-    have hn' : obs y ∉ goodNodeSeeds P 0 S_prim := fun hm => hn (Finset.mem_filter.mp hm).2
-    rw [ite_eq_right hn'] at hmem_s
-    exact hmem_s rfl
-  exact ⟨hyb, hfr_y, hreg_y, hrdy_y, hg_y, hlow_y, hbits_y⟩
+  let MemInv : Memory.State → Prop := fun s =>
+    SeedEvalReady P w totalBits streamBase clmulBase scratchBase n_clmul s ∧
+    (∀ a < scratchBase, s.mem a = x.mem a) ∧
+    (∀ off width, off < totalBits → width ≤ w →
+      (off + width ≤ seedBitOff ∨ seedBitOff + P.routerSeedBits 0 ≤ off) →
+      (off + width ≤ cntBitOff ∨ cntBitOff + 2 ^ P.branchBits 0 * cntBits ≤ off) →
+      readBitsAt streamBase off width w s.mem = readBitsAt streamBase off width w x.mem)
+  obtain ⟨hE, μ, hex_loop, hlaw_loop, hsup_loop⟩ := seedSample_rejectionLoop
+    (TrialPre := TrialTopRouterRangePre) (CheckPre := CheckTopRouterRangePre) hcr (Nat.zero_le _)
+    emitT frontier oneReg src tmp hdisj (htf _) hof hso hto d env x hx_b hin rfl
+    (fun _ h1 h2 => ⟨h1, fun a s₁ hs => by
+      refine ⟨(h2 a s₁ hs).1, ?_⟩
+      dsimp only [topRouterTrialBudget, env]
+      rw [routerRoundCost_eq_bound]
+      exact (h2 a s₁ hs).2⟩)
+    (fun x' hxb hin' hpre' hdv => by
+      have hlaw := hrun w d x' hxb hin' hpre' hdv
+      dsimp only [d, env, topRouterTrialBudget] at hlaw
+      rwa [routerRoundCost_eq_bound] at hlaw)
+    hseed_bd (hsr₀.hfit_tb.of_le hseed_bd) hsr₀.hfr_st
+    (fun h => absurd rfl h)
+    (fun _ _ => (effChunkBits_le_clmulChunkBits _ _).trans
+      ((Nat.le_mul_of_pos_left _ (by decide : 0 < 2)).trans_lt hsr₀.h2bTri_lt |>.le))
+    (fun _ _ => (hsr₀.branchBits_lt (lt_of_lt_of_le (by decide) P.two_le_depth)).le)
+    S_prim (hcard_S ▸ hlo) (hcard_S ▸ hhi) MemInv ⟨hsr₀, fun _ _ => rfl, fun _ _ _ _ _ _ => rfl⟩
+    (fun _ hwfz ⟨hsrz, hlowz, hbitsz⟩ hfrz a s₁ hs₁ => by
+      obtain ⟨hp, hv, hm, hs2_fr, hs2_rdy, hs2_01, hs2_iff, hs2_same, hs2_low, hs2_bits⟩ :=
+        trialTopRouter_step_support hdisj_cl hdisj_sc hseed_bd hcb1 hcbw hcnt_bd hdisj_seed_cnt
+          hlen_lt hkl_le hfit_kl hsrz hwfz hlowz hbitsz a s₁ hs₁
+      dsimp only [topRouterTrialBudget, env] at hm
+      rw [routerRoundCost_eq_bound] at hm
+      exact ⟨hp, hv, hm, hs2_fr.trans hfrz, ⟨hs2_rdy, hs2_low, hs2_bits⟩, hs2_01, hs2_iff,
+        hs2_same⟩)
+  exact ⟨hE, μ, hex_loop, hlaw_loop, fun y hy => by
+    obtain ⟨hyb, hfr_y, hreg_y, ⟨hrdy_y, hlow_y, hbits_y⟩, hg_y⟩ := hsup_loop y hy
+    exact ⟨hyb, hfr_y, hreg_y, hrdy_y, hg_y, hlow_y, hbits_y⟩⟩
 
 /-! ## Section 3: Non-Vacuous Concrete Witness -/
 

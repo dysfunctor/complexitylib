@@ -9,413 +9,258 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Signals
-import CslibFrontier.Computability.Complexity.Problems.ThreeExactCoverRegular.Gadgets
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Binary
+import Mathlib.Tactic.Linarith
 
 /-!
-# Cyclic regularization with local decoding
+# Compiling the two modular totals
 
-A variable has a private copy of the cyclic gadget for its occurrence list.
-Tagging internal rows by the variable keeps them disjoint. The external rows
-consist of three copies of each clause. The forward substitution reads just
-one input bit for each column, even at unbounded occurrence counts.
-
-## Main results
-
-* `compile_no` produces simple cubic unsatisfiable systems with local interpretations.
+Attach a vertex to each bit predicate. Local addition preserves a linear lift
+of each flow equation. Two extra rows per digit identify readings of an edge
+at its two endpoints. Summing the equations then cancels all edge terms.
 -/
-
-namespace Cslib.Logic.PL.CoupledFlow.Cyclic
-
-open Finset Cslib.Complexity.ThreeExactCoverRegular
-
-variable {B : Type} {m : ℕ}
-
-private abbrev Column (B : Type) := Σ _ : B, List ℕ
-
-open scoped Classical in
-private noncomputable def occ (f : Fin m → Finset B) (v : B) :=
-  (((univ : Finset (Fin m)).filter fun j => v ∈ f j).image Fin.val).toList
-
-variable (f : Fin m → Finset B)
-
-private theorem bound (v : B) : ∀ j ∈ occ f v, 3 * j + 2 < 3 * m := by
-  intro j hj
-  simp only [occ, mem_toList, mem_image] at hj
-  obtain ⟨i, _, rfl⟩ := hj
-  omega
-
-private theorem occurs (v : B) (j : Fin m) : j.val ∈ occ f v ↔ v ∈ f j := by
-  simp [occ, Fin.val_inj]
-
-private theorem unique_occ (v : B) : (occ f v).Nodup := nodup_toList _
-
-open scoped Classical in
-private noncomputable def block (v : B) := (varGadget (3 * m) (occ f v)).toFinset
-
-variable [Fintype B]
-
-open scoped Classical in
-private noncomputable def columns : Finset (Column B) := univ.sigma (fun v => block f v)
-
-open scoped Classical in
-private theorem size (hf : ∀ j, #(f j) = 3) : #(columns f) = 21 * m := by
-  have he (v : B) : #(block f v) = 7 * ∑ j, if v ∈ f j then 1 else 0 := by
-    rw [block, List.toFinset_card_of_nodup (nodup_varGadget (bound f v)), length_varGadget]
-    rw [occ, length_toList, card_image_of_injective _ Fin.val_injective, card_filter]
-  rw [columns, card_sigma]
-  simp_rw [he, ← mul_sum]
-  rw [sum_comm]
-  simp [hf]
-  omega
-
-private def tag (m : ℕ) (v : B) (i : ℕ) : Option B × ℕ := (if i < 3 * m then none else some v, i)
-
-open scoped Classical in
-private noncomputable def support (m : ℕ) (c : Column B) : Finset (Option B × ℕ) :=
-  c.2.toFinset.image (tag m c.1)
-
-open scoped Classical in
-private theorem uniform {c : Column B} (hc : c ∈ columns f) : #(support m c) = 3 := by
-  have ht := isTriple_of_mem_varGadget (bound f c.1)
-    (List.mem_toFinset.mp (mem_sigma.mp hc).2)
-  rw [support, card_image_of_injective _ (fun _ _ h => congrArg Prod.snd h),
-    List.toFinset_card_of_nodup ht.2, ht.1]
-
-open scoped Classical in
-private theorem simple {c d : Column B} (hc : c ∈ columns f) (hd : d ∈ columns f)
-    (he : support m c = support m d) : c = d := by
-  obtain ⟨v, s⟩ := c
-  obtain ⟨w, t⟩ := d
-  have hs : s ∈ varGadget (3 * m) (occ f v) := List.mem_toFinset.mp (mem_sigma.mp hc).2
-  have ht : t ∈ varGadget (3 * m) (occ f w) := List.mem_toFinset.mp (mem_sigma.mp hd).2
-  have internal : ∃ i ∈ s, 3 * m ≤ i := by
-    obtain ⟨a, b, d, rfl⟩ := List.length_eq_three.mp (isTriple_of_mem_varGadget (bound f v) hs).1
-    exact ⟨b, by simp, second_ge_of_mem_varGadget hs⟩
-  obtain ⟨i, hi, hb⟩ := internal
-  have hh : tag m v i ∈ support m ⟨w, t⟩ := he ▸ mem_image_of_mem _ (List.mem_toFinset.mpr hi)
-  obtain ⟨j, _, hj⟩ := mem_image.mp hh
-  have eji : j = i := congrArg Prod.snd hj
-  subst j
-  have ew : w = v := by simpa [tag, not_lt.mpr hb] using congrArg Prod.fst hj
-  subst w
-  have eq := congrArg (Finset.image Prod.snd) he
-  simp only [support, image_image, Function.comp_def, tag, image_id'] at eq
-  have est := varGadget_ext (bound f v) hs ht (fun u => by
-    simpa using (show u ∈ s.toFinset ↔ u ∈ t.toFinset from eq ▸ Iff.rfl))
-  rw [est]
-
-open scoped Classical in
-private noncomputable def line (l : Option B × ℕ) := (columns f).filter fun c => l ∈ support m c
-
-open scoped Classical in
-omit [Fintype B] in
-private theorem incident (l : Option B × ℕ) (v : B) (t : List ℕ) :
-    l ∈ support m ⟨v, t⟩ ↔ tag m v l.2 = l ∧ l.2 ∈ t := by
-  constructor
-  · intro h
-    obtain ⟨i, hi, e⟩ := mem_image.mp h
-    have : i = l.2 := congrArg Prod.snd e
-    subst i
-    exact ⟨e, List.mem_toFinset.mp hi⟩
-  · rintro ⟨e, ht⟩
-    exact mem_image.mpr ⟨l.2, List.mem_toFinset.mpr ht, e⟩
-
-open scoped Classical in
-private noncomputable def part (v : B) (a : Column B → Bool) :=
-  (block f v).filter (fun t => a ⟨v, t⟩)
-
-private def count (s : Finset (List ℕ)) (i : ℕ) := #(s.filter (i ∈ ·))
-
-private theorem list_count (s : List (List ℕ)) (h : s.Nodup) (i : ℕ) :
-    count s.toFinset i = s.countP (fun t => decide (i ∈ t)) := by
-  rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (h.filter _),
-    List.toFinset_filter]
-  simp [count]
-
-open scoped Classical in
-private theorem tally_line (a : Column B → Bool) (l : Option B × ℕ) :
-    tally (line f l) a =
-    ∑ v, if tag m v l.2 = l then count (part f v a) l.2 else 0 := by
-  rw [tally, line, filter_filter, card_filter, columns, sum_sigma]
-  refine sum_congr rfl fun v _ => ?_
-  by_cases e : tag m v l.2 = l
-  · simp only [incident, e, true_and, ite_true, count, part, filter_filter, card_filter]
-    exact sum_congr rfl fun t _ => by simp only [and_comm]
-  · simp [incident, e]
-
-open scoped Classical in
-private theorem tally_internal (a : Column B → Bool) (v : B) (i : ℕ) :
-    tally (line f (some v, 3 * m + i)) a = count (part f v a) (3 * m + i) := by
-  rw [tally_line]
-  simp [tag]
-
-open scoped Classical in
-omit [Fintype B] in
-private theorem external (j : Fin m) (c : Fin 3) (v : B) :
-    count (block f v) (3 * j.val + c.val) = if v ∈ f j then 1 else 0 := by
-  rw [block, list_count _ (nodup_varGadget (bound f v))]
-  split
-  · rename_i h
-    exact countP_varGadget_clause (unique_occ f v) (bound f v) ((occurs f v j).mpr h) c.isLt
-  · rename_i h
-    apply countP_varGadget_lt (by omega)
-    intro k hk d hd e
-    have eq : k = j.val := by omega
-    exact h ((occurs f v j).mp (eq ▸ hk))
-
-open scoped Classical in
-private theorem tally_external (a : Column B → Bool) (j : Fin m) (c : Fin 3) :
-    tally (line f (none, 3 * j.val + c.val)) a =
-      ∑ v ∈ f j, count (part f v a) (3 * j.val + c.val) := by
-  rw [tally_line]
-  simp only [tag, show 3 * j.val + c.val < 3 * m by omega, ite_true]
-  symm
-  apply sum_subset (subset_univ _)
-  intro v _ hv
-  have hb : count (part f v a) (3 * j.val + c.val) ≤ count (block f v) (3 * j.val + c.val) :=
-    card_le_card (filter_subset_filter _ (filter_subset _ _))
-  rw [external, ite_eq_right hv] at hb
-  exact Nat.eq_zero_of_le_zero hb
-
-end Cslib.Logic.PL.CoupledFlow.Cyclic
-
-namespace Cslib.Logic.PL.CoupledFlow.Cyclic
-
-open Finset Cslib.Complexity.ThreeExactCoverRegular
-
-variable {B : Type} {m : ℕ} (f : Fin m → Finset B)
-
-private inductive Active : Option B × ℕ → Prop
-  | outer (j : Fin m) (c : Fin 3) : Active (none, 3 * j.val + c.val)
-  | inner (v : B) (t : ℕ) (h : t < 6 * (occ f v).length) : Active (some v, 3 * m + t)
-
-open scoped Classical in
-private noncomputable def lift (b : B → Bool) (x : Column B) : Bool :=
-  if b x.1 then decide (x.2 ∈ gadgetTrue (3 * m) (occ f x.1))
-  else decide (x.2 ∈ gadgetFalse (3 * m) (occ f x.1))
-
-open scoped Classical in
-private theorem lifted (b : B → Bool) (v : B) : part f v (lift f b) =
-    if b v then (gadgetTrue (3 * m) (occ f v)).toFinset
-    else (gadgetFalse (3 * m) (occ f v)).toFinset := by
-  ext t
-  cases h : b v
-  · simpa [part, lift, h, block] using
-      (show t ∈ gadgetFalse (3 * m) (occ f v) → t ∈ varGadget (3 * m) (occ f v)
-        from gadgetFalse_subset)
-  · simpa [part, lift, h, block] using
-      (show t ∈ gadgetTrue (3 * m) (occ f v) → t ∈ varGadget (3 * m) (occ f v)
-        from gadgetTrue_subset)
-
-variable [Fintype B]
-
-open scoped Classical in
-private theorem active_of_mem {x : Column B} (hx : x ∈ columns f)
-    {l : Option B × ℕ} (hl : l ∈ support m x) : Active f l := by
-  obtain ⟨v, t⟩ := x
-  obtain ⟨i, hi, rfl⟩ := mem_image.mp hl
-  have ht : t ∈ varGadget (3 * m) (occ f v) := List.mem_toFinset.mp (mem_sigma.mp hx).2
-  have hu := mem_flatten_varGadget (List.mem_flatten.mpr ⟨t, ht, List.mem_toFinset.mp hi⟩)
-  change Active f (tag m v i)
-  rcases hu with ⟨j, hj, c, hc, rfl⟩ | ⟨h₁, h₂⟩
-  · have := bound f v j hj
-    simpa [tag, show 3 * j + c < 3 * m by omega] using
-      (Active.outer (f := f) (⟨j, by omega⟩ : Fin m) ⟨c, hc⟩)
-  · simpa [tag, not_lt.mpr h₁, Nat.add_sub_of_le h₁] using
-      Active.inner (f := f) v (i - 3 * m) (by omega)
-
-open scoped Classical in
-private theorem regular (hf : ∀ j, #(f j) = 3) {l} (hl : Active f l) : #(line f l) = 3 := by
-  have h : #(line f l) = tally (line f l) (fun _ => true) := by simp [tally]
-  rw [h]
-  cases hl with
-  | outer j c =>
-    rw [tally_external]
-    have eq (v) (hv : v ∈ f j) : count (part f v fun _ => true) (3 * j.val + c.val) = 1 := by
-      simpa [part, hv] using external f j c v
-    rw [sum_congr rfl eq]
-    simp [hf]
-  | inner v i hi =>
-    rw [tally_internal]
-    simp only [part, filter_true, block]
-    rw [list_count _ (nodup_varGadget (bound f v))]
-    exact countP_varGadget_internal (bound f v) hi
-
-open scoped Classical in
-private theorem inner_one (b : B → Bool) (v : B) (t : ℕ) (h : t < 6 * (occ f v).length) :
-    tally (line f (some v, 3 * m + t)) (lift f b) = 1 := by
-  rw [tally_internal, lifted]
-  split
-  · rw [list_count _ (nodup_gadgetTrue _ _)]
-    exact countP_gadgetTrue_internal (bound f v) h
-  · rw [list_count _ (nodup_gadgetFalse _ _)]
-    exact countP_gadgetFalse_internal h
-
-open scoped Classical in
-private theorem outer_count (b : B → Bool) (j : Fin m) (c : Fin 3) :
-    tally (line f (none, 3 * j.val + c.val)) (lift f b) = tally (f j) b := by
-  rw [tally_external, tally, card_filter]
-  refine sum_congr rfl fun v hv => ?_
-  rw [lifted]
-  split
-  · rw [list_count _ (nodup_gadgetTrue _ _)]
-    exact countP_gadgetTrue_clause (unique_occ f v) (bound f v) ((occurs f v j).mpr hv) c.isLt
-  · rw [list_count _ (nodup_gadgetFalse _ _)]
-    exact countP_gadgetFalse_lt (by omega)
-
-open scoped Classical in
-/-- Cyclic forcing applies with no bound on the number of occurrences. -/
-private theorem decode (a : Column B → Bool) (h : ∀ l, Active f l → tally (line f l) a = 1) :
-    ∃ b, ∀ j, tally (f j) b = 1 := by
-  have step (v : B) : ∃ bit : Bool, ∀ j : Fin m, v ∈ f j →
-      count (part f v a) (3 * j.val + 0) = if bit then 1 else 0 := by
-    have sub (s) (hs : s ∈ part f v a) : s ∈ varGadget (3 * m) (occ f v) :=
-      List.mem_toFinset.mp (mem_filter.mp hs).1
-    have hi (t : ℕ) (ht : t < 6 * (occ f v).length) :
-        count ((part f v a).filter (· ∈ varGadget (3 * m) (occ f v))) (3 * m + t) = 1 := by
-      rw [filter_true_of_mem sub, ← tally_internal]
-      exact h _ (.inner v t ht)
-    have hg := varGadget_forcing (unique_occ f v) (bound f v) (D := part f v a) hi
-    rw [filter_true_of_mem sub] at hg
-    rcases hg with hon | hoff
-    · exact ⟨true, fun j hj => hon _ ((occurs f v j).mpr hj) 0 (by decide)⟩
-    · exact ⟨false, fun j hj => hoff _ ((occurs f v j).mpr hj) 0 (by decide)⟩
-  choose b hb using step
-  refine ⟨b, fun j => ?_⟩
-  have he := h _ (.outer j 0)
-  rw [tally_external] at he
-  refine Eq.trans ?_ he
-  rw [tally, card_filter]
-  exact sum_congr rfl fun v hv => (hb v j hv).symm
-
-end Cslib.Logic.PL.CoupledFlow.Cyclic
 
 namespace Cslib.Logic.PL.CoupledFlow
 
-open Finset Cyclic Local
+open Finset
 
-variable {I J : Type} [Fintype I]
+variable {U Ω : Type}
 
-variable {L k q m : ℕ}
+/-- A Boolean observation at one vertex. -/
+public abbrev Atom (U Ω : Type) := U × (Ω → Prop)
 
-/-- A one-owner interpretation of every column, valid on locally consistent rows. -/
-public structure Encoding (M : View (V L) (State L k q)) (H : I → Finset J) where
-  /-- The unique vertex whose observations determine the column. -/
-  owner : I → V L
-  /-- Column values under an arbitrary pair of flow labelings. -/
-  bits : State L k q → I → Bool
-  local_eq : ∀ i w w', M.see (owner i) w = M.see (owner i) w' → bits w i = bits w' i
-  correct : ∀ l, (incidentAt H l).Nonempty → ∀ w,
-    (∀ i ∈ incidentAt H l, M.good (owner i) w) → tally (incidentAt H l) (bits w) = 1
-
-section
-variable {B : Type} [Fintype B] (f : Fin m → Finset B)
+variable (M : View U Ω)
 
 open scoped Classical in
-private noncomputable def hyper (x : ↥(columns f)) := support m x.val
+/-- Interpret a column at the view of its owner. -/
+@[expose] public noncomputable def observe (w : Ω) (b : Atom U Ω) : Bool :=
+  decide (b.2 (M.see b.1 w))
+
+/-- The row has one selected column when its owners are good. Repeated
+occurrences get separate ports during regularization. -/
+@[expose] public def Legal (t : Fin 3 → Atom U Ω) :=
+  ∀ w, (∀ i, M.good (t i).1 w) →
+    (observe M w (t 0)).toNat + (observe M w (t 1)).toNat + (observe M w (t 2)).toNat = 1
+
+/-- Resource bound for a family of legal ternary equations entailing a
+property of real column values once false indicators are zero. -/
+public abbrev Enforce := Forces (Legal M) (fun a => ∀ v, a (v, fun _ => False) = 0)
+
+variable {M} {n : ℕ}
 
 open scoped Classical in
-private theorem image_line (l : Option B × ℕ) :
-    (incidentAt (hyper f) l).image Subtype.val = line f l := by
-  ext x
-  rw [mem_image, line, mem_filter]
-  constructor
-  · rintro ⟨i, hi, rfl⟩
-    exact ⟨i.property, (at_iff (H := hyper f)).mp hi⟩
-  · rintro ⟨hx, hl⟩
-    exact ⟨⟨x, hx⟩, at_iff.mpr hl, rfl⟩
+private theorem batch {ι : Type} (s : Finset ι) (cost : ι → ℕ)
+    (P : ι → (Atom U Ω → ℝ) → Prop)
+    (h : ∀ i ∈ s, Enforce M (cost i) (P i)) :
+    Enforce M (∑ i ∈ s, cost i) (fun a => ∀ i ∈ s, P i a) := by
+  induction s using Finset.induction_on with
+  | empty => exact ⟨∅, by simp⟩
+  | @insert i s hi ih =>
+    rw [sum_insert hi]
+    refine ((h i (by simp)).pair (ih fun j hj => h j (mem_insert_of_mem hj))).imp le_rfl ?_
+    intro a _ ha
+    simpa only [forall_mem_insert] using ha
+
+private def views (M : View U Ω) (v : U) : Set Ω := {u | ∃ w, M.good v w ∧ M.see v w = u}
 
 open scoped Classical in
-private theorem tally_eq (l : Option B × ℕ) (a : Column B → Bool) :
-    tally (incidentAt (hyper f) l) (fun x => a x.val) = tally (line f l) a := by
-  rw [← image_line]
-  unfold tally
-  rw [filter_image, card_image_of_injective _ Subtype.val_injective]
+private theorem liftAt (v : U) {P : Binary.Val Ω → Prop} (h : Binary.Force (views M v) n P) :
+    Enforce M n (fun a => P (fun p => a (v, p))) := by
+  obtain ⟨F, hf, hl, he⟩ := h
+  let tag (t : Fin 3 → Ω → Prop) (j : Fin 3) : Atom U Ω := (v, t j)
+  refine ⟨F.image tag, card_image_le.trans hf, ?_, ?_⟩
+  · intro t ht w hw
+    obtain ⟨u, hu, rfl⟩ := mem_image.mp ht
+    exact hl u hu _ ⟨w, hw 0, rfl⟩
+  · intro a z ha
+    exact he _ (z v) fun t ht => ha _ (mem_image_of_mem tag ht)
 
 open scoped Classical in
-private theorem live (l : Option B × ℕ) (h : (incidentAt (hyper f) l).Nonempty) : Active f l := by
-  obtain ⟨i, hi⟩ := h
-  exact active_of_mem f i.property ((at_iff (H := hyper f)).mp hi)
+private theorem copyBit (v u : U) (x y : Ω → Prop)
+    (same : ∀ w, x (M.see v w) ↔ y (M.see u w)) :
+    Enforce M 2 (fun a => a (v, x) = a (u, y)) := by
+  let c : Atom U Ω := (v, fun w => ¬ x w)
+  let z : Atom U Ω := (v, fun _ => False)
+  let t (i : Atom U Ω) : Fin 3 → Atom U Ω := fun j => if j = 0 then i else if j = 1 then c else z
+  refine ⟨{t (v, x), t (u, y)}, (card_insert_le _ _).trans (by simp), ?_, ?_⟩
+  · intro b hb w _
+    rcases mem_insert.mp hb with rfl | h
+    · by_cases e : x (M.see v w) <;> simp [observe, t, c, z, e]
+    · rw [mem_singleton.mp h]
+      by_cases e : y (M.see u w) <;> simp [observe, t, c, z, same w, e]
+  · intro a _ ha
+    have e := ha (t (v, x)) (by simp)
+    have f := ha (t (u, y)) (by simp)
+    exact add_right_cancel (add_right_cancel (e.trans f.symm))
+
+private theorem copyWord (n : ℕ) (v u : U) (x y : Ω → ℕ)
+    (same : ∀ w, x (M.see v w) = y (M.see u w)) :
+    Enforce M (2 * n) (fun a =>
+      Binary.read n x (fun p => a (v, p)) = Binary.read n y (fun p => a (u, p))) := by
+  induction n generalizing x y with
+  | zero => exact ⟨∅, by simp [Binary.read]⟩
+  | succ n ih =>
+    have b := copyBit (M := M) v u (fun w => x w % 2 = 1) (fun w => y w % 2 = 1)
+      (fun w => by rw [same w])
+    have h := ih (fun w => x w / 2) (fun w => y w / 2) (fun w => by rw [same w])
+    refine (b.pair h).imp (by omega) ?_
+    rintro a _ ⟨e, f⟩
+    rw [Binary.read, Binary.read, e, f]
+
+variable [Fintype U] {r : ℕ}
+
+private noncomputable def digitValue (n : ℕ) (u : U) (x : Ω → ZMod r)
+    (a : Atom U Ω → ℝ) : ℝ :=
+  Binary.read n (fun w => (x w).val) fun p => a (u, p)
 
 open scoped Classical in
-private theorem cubic (hf : ∀ j, #(f j) = 3) : Cubic (hyper f) := by
-  refine ⟨fun x y h => Subtype.ext (simple f x.property y.property h),
-    fun x => uniform f x.property, fun l h => ?_⟩
-  have he := regular f hf (live f l h)
-  rwa [← image_line, card_image_of_injective _ Subtype.val_injective] at he
+private theorem matchEdges (n : ℕ) (E : U → U → Prop) (x : Ω → U → U → ZMod r)
+    (he : ∀ i j w, x (M.see i w) i j = x (M.see j w) i j) :
+    Enforce M ((∑ i, #{j | E i j}) * (2 * n)) (fun a =>
+      ∀ i j, E i j → digitValue n i (fun w => x w i j) a =
+        digitValue n j (fun w => x w i j) a) := by
+  let P (i j : U) (a : Atom U Ω → ℝ) := digitValue n i (fun w => x w i j) a =
+    digitValue n j (fun w => x w i j) a
+  let out (i : U) := univ.filter (E i)
+  have h (i : U) : Enforce M (#(out i) * (2 * n)) (fun a => ∀ j ∈ out i, P i j a) := by
+    have t := batch (M := M) (out i) (fun _ => 2 * n) (P i) (fun j _ =>
+      copyWord n i j (fun w => (x w i j).val) (fun w => (x w i j).val)
+        (fun w => by rw [he i j w]))
+    simpa using t
+  refine (batch univ (fun i => #(out i) * (2 * n))
+    (fun i a => ∀ j ∈ out i, P i j a) (fun i _ => h i)).imp (by rw [sum_mul]) ?_
+  exact fun a _ ha i j hij => ha i (mem_univ _) j (mem_filter.mpr ⟨mem_univ _, hij⟩)
 
 open scoped Classical in
-private theorem no_cover (hf : ∀ j, #(f j) = 3) (hn : ∀ b, (∀ j, tally (f j) b = 1) → False) :
-    ¬ ∃ a, Cover (hyper f) a := by
-  rintro ⟨a, ha⟩
-  let b (c : Column B) := if h : c ∈ columns f then a ⟨c, h⟩ else false
-  obtain ⟨σ, hσ⟩ := decode f b (by
-    intro l hl
-    have he := regular f hf hl
-    rw [← image_line, card_image_of_injective _ Subtype.val_injective] at he
-    rw [← tally_eq]
-    simpa [b] using ha l (card_pos.mp (by omega)))
-  exact hn σ hσ
+private theorem sumLinear {I : Type} (f : U → (I → ℝ) → ℝ)
+    (h : ∀ v, LinearZ (f v)) : LinearZ (fun x => ∑ v, f v x) := by
+  suffices ∀ s : Finset U, LinearZ (fun x => ∑ v ∈ s, f v x) from this univ
+  intro s
+  induction s using Finset.induction_on with
+  | empty => simpa using (LinearZ.zero (I := I))
+  | @insert v s hv ih => simpa only [sum_insert hv] using (h v).add ih
 
 open scoped Classical in
-private theorem represents (j : Fin m) (c : Fin 3) (v : B) (hv : v ∈ f j) :
-    ∃ i ∈ incidentAt (hyper f) (none, 3 * j.val + c.val), i.val.1 = v := by
-  have he := external f j c v
-  rw [ite_eq_left hv] at he
-  unfold count at he
-  obtain ⟨t, ht⟩ := card_pos.mp (by omega : 0 < #((block f v).filter (3 * j.val + c.val ∈ ·)))
-  obtain ⟨hb, hi⟩ := mem_filter.mp ht
-  refine ⟨⟨⟨v, t⟩, mem_sigma.mpr ⟨mem_univ _, hb⟩⟩, at_iff.mpr ?_, rfl⟩
-  exact (incident _ v t).mpr ⟨by simp [tag, show 3 * j.val + c.val < 3 * m by omega], hi⟩
-
-end
-
-variable [NeZero q]
-local notation "W" => State L k q
-local notation "B₀" => Bit (V L) W
-
-open scoped Classical in
-private noncomputable def compile (M : View (V L) W) (f : Fin m → Finset B₀)
-    (hf : ∀ j, Legal M (f j)) : Encoding M (hyper f) where
-  owner i := Local.owner i.val.1
-  bits w i := lift f (readBit M w) i.val
-  local_eq i w w' he := by
-    simp only [Local.owner] at he
-    simp [lift, readBit, he]
-  correct l hl w hw := by
-    rw [tally_eq]
-    cases live f l hl with
-    | inner v t h => exact inner_one f _ v t h
-    | outer j c =>
-      rw [outer_count]
-      apply (hf j).2
-      intro v hv
-      obtain ⟨i, hi, rfl⟩ := represents f j c v hv
-      exact hw i hi
-
-/-- Upper bound on columns after cyclic regularization. -/
-@[expose] public def budget (L q : ℕ) [NeZero q] :=
-  21 * (Fintype.card (V L) * (25 * cost (ZMod 2) + 25 * cost (ZMod q)))
+private theorem localTotals (n : ℕ) (hr : 2 * r < 2 ^ n) (hr1 : 1 < r)
+    (E : U → U → Prop) (x : Ω → U → U → ZMod r) (s : U → Ω → Prop) (o : U)
+    (h : ∀ i w, w ∈ views M i →
+      (∑ j with E i j, x w i j) = (∑ j with E j i, x w j i) +
+        (if s i w then 1 else 0) + ((if i = o then 1 else 0 : ℕ) : ZMod r)) :
+    ∃ f : (Atom U Ω → ℝ) → ℝ, LinearZ f ∧
+      Enforce M ((2 * (∑ i, #{j | E i j}) + Fintype.card U * 10) * (128 * (n + 1)))
+        (fun a => (∑ i, ∑ j with E i j, digitValue n i (fun w => x w i j) a) -
+          (∑ i, ∑ j with E j i, digitValue n i (fun w => x w j i) a) -
+          (∑ i, a (i, s i)) - 1 = (r : ℝ) * f a) := by
+  let out i := univ.filter (E i)
+  let inc i := univ.filter (fun j => E j i)
+  let cost i := (#(out i) + #(inc i) + 10) * (128 * (n + 1))
+  choose f hf ht using fun i => Binary.read_balance (views M i) hr1 n hr (out i) (inc i)
+    (fun j w => x w i j) (fun j w => x w j i) (s i) (if i = o then 1 else 0)
+    (by split <;> decide) (h i)
+  let g (i : U) (a : Atom U Ω → ℝ) := f i (fun p => a (i, p))
+  have hg (i : U) : LinearZ (g i) := (hf i).pull (fun p => some (i, p))
+  refine ⟨_, sumLinear g hg, ?_⟩
+  have bal : (∑ i, #(inc i)) = ∑ i, #(out i) := by
+    simp only [inc, out, card_filter]
+    rw [sum_comm]
+  have budget : (∑ i, cost i) = (2 * (∑ i, #{j | E i j}) + Fintype.card U * 10) *
+      (128 * (n + 1)) := by
+    simp only [cost, ← sum_mul, sum_add_distrib, bal, sum_const, card_univ, smul_eq_mul,
+      two_mul, out]
+  rw [← budget]
+  refine (batch (M := M) univ cost _ (fun i _ => liftAt i (ht i))).imp le_rfl ?_
+  intro a _ ha
+  have he := sum_congr (s₁ := univ) rfl ha
+  simpa only [out, inc, sum_sub_distrib, ← mul_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero,
+    sum_ite_eq', mem_univ, ite_true, digitValue, g] using he
 
 open scoped Classical in
-public theorem compile_no (p : Switch k → V L) (sink : V L) (hp : Function.Injective p)
-    (hq : k < q) :
-    ∃ (I J : Type) (_ : Fintype I) (H : I → Finset J),
-      Fintype.card I ≤ budget L q ∧ Cubic H ∧ (¬ ∃ a, Cover H a) ∧
-      Nonempty (Encoding (view p sink q) H) := by
-  obtain ⟨F, hF, hl, hn⟩ := raw_no (q := q) p sink hp hq
-  let e := (Fintype.equivFin ↥F).symm
-  let f (i) := (e i).val
-  have hf (i) : Legal (view p sink q) (f i) := hl _ (e i).property
-  have ht (i) := (hf i).1
-  refine ⟨↥(columns f), Option B₀ × ℕ, inferInstance, hyper f, ?_, cubic f ht,
-    no_cover f ht ?_, ⟨compile _ f hf⟩⟩
-  · rw [Fintype.card_coe, size f ht, Fintype.card_coe]
-    exact Nat.mul_le_mul_left _ hF
-  · intro b hb
-    apply hn b
-    intro s hs
-    obtain ⟨i, he⟩ := e.surjective ⟨s, hs⟩
-    simpa [f, he] using hb i
+/-- Both sides of a directed edge are read at their respective endpoints.
+Imposing consistency and adding up the local equations leaves a single
+integer linear form times the modulus. -/
+private theorem total (n : ℕ) (hr : 2 * r < 2 ^ n) (hr1 : 1 < r)
+    (E : U → U → Prop) (x : Ω → U → U → ZMod r) (s : U → Ω → Prop) (o : U)
+    (he : ∀ i j w, x (M.see i w) i j = x (M.see j w) i j)
+    (h : ∀ i w, w ∈ views M i →
+      (∑ j with E i j, x w i j) = (∑ j with E j i, x w j i) +
+        (if s i w then 1 else 0) + ((if i = o then 1 else 0 : ℕ) : ZMod r)) :
+    ∃ f : (Atom U Ω → ℝ) → ℝ, LinearZ f ∧
+      Enforce M (((2 * (∑ i, #{j | E i j}) + Fintype.card U * 10) * (128 * (n + 1))) +
+        (∑ i, #{j | E i j}) * (2 * n))
+        (fun a => (∑ i, a (i, s i)) + 1 = (r : ℝ) * f a) := by
+  obtain ⟨f, hf, ht⟩ := localTotals n hr hr1 E x s o h
+  refine ⟨_, hf.neg, (ht.pair (matchEdges n E x he)).imp le_rfl ?_⟩
+  rintro a _ ⟨ha, hm⟩
+  have cancel : (∑ i, ∑ j with E i j, digitValue n i (fun w => x w i j) a) =
+      (∑ i, ∑ j with E j i, digitValue n i (fun w => x w j i) a) := by
+    simp only [sum_filter]
+    rw [sum_comm]
+    refine sum_congr rfl fun j _ => sum_congr rfl fun i _ => ?_
+    split
+    · exact hm i j (by assumption)
+    · rfl
+  rw [cancel, sub_self] at ha
+  linarith
+
+end Cslib.Logic.PL.CoupledFlow
+
+namespace Cslib.Logic.PL.CoupledFlow
+
+open Finset
+
+variable {L : Board} {k q r : ℕ} (p : Switch k ≃ V L) (o : V L)
+
+private def switchOn (v : V L) (w : State L k q) := p.symm v ∈ w.s
+
+private theorem localCharge (s : Setting k) (t : ℕ) (ht : -(t : ZMod r) = 1) (v : V L) :
+    charge p o r t s v = (if p.symm v ∈ s then 1 else 0) +
+      ((if v = o then 1 else 0 : ℕ) : ZMod r) := by
+  unfold charge
+  rw [sum_eq_single (p.symm v)]
+  · by_cases hv : v = o <;> simp [pt, hv, sub_eq_add_neg, ht]
+  · intro j _ hj
+    have ne : v ≠ p j := fun h => hj (p.eq_symm_apply.mpr h.symm)
+    simp [pt, ne]
+  · simp
+
+open scoped Classical in
+private theorem filteredDiv (v : V L) {x : Flow L (ZMod r)} (hx : Valid x) :
+    div x v = (∑ j with L.edge v j, x v j) - ∑ j with L.edge j v, x j v := by
+  rw [div, sum_sub_distrib]
+  congr 1
+  · exact (sum_subset (filter_subset _ _) fun j _ hj =>
+      hx v j (by simpa using hj)).symm
+  · exact (sum_subset (filter_subset _ _) fun j _ hj =>
+      hx j v (by simpa using hj)).symm
+
+open scoped Classical in
+/-- A common word length n suffices for both modular layers. -/
+public theorem force_layer {d n : ℕ} (size : L.size = 96 * d)
+    (edges : (∑ i : V L, #{j | L.edge i j}) ≤ 10000 * d)
+    (hr : 2 * r < 2 ^ n) (hr1 : 1 < r) (t : ℕ) (ht : -(t : ZMod r) = 1)
+    (x : State L k q → Flow L (ZMod r))
+    (seen : ∀ i w, x ((view p o q).see i w) = mask i (x w))
+    (valid : ∀ i w, (view p o q).good i w →
+      Valid (x w) ∧ div (x w) i = charge p o r t w.s i) :
+    ∃ f : (Atom (V L) (State L k q) → ℝ) → ℝ, LinearZ f ∧
+      Enforce (view p o q) (3000000 * d * (n + 1))
+        (fun a => (∑ i, a (i, fun w => p.symm i ∈ w.s)) + 1 = (r : ℝ) * f a) := by
+  have he (i j : V L) (w : State L k q) :
+      x ((view p o q).see i w) i j = x ((view p o q).see j w) i j := by
+    simp [seen, mask]
+  have h (i : V L) (w : State L k q) (hw : w ∈ views (view p o q) i) :
+      (∑ j with L.edge i j, x w i j) = (∑ j with L.edge j i, x w j i) +
+        (if switchOn p i w then 1 else 0) + ((if i = o then 1 else 0 : ℕ) : ZMod r) := by
+    obtain ⟨z, hz, rfl⟩ := hw
+    obtain ⟨hv, hd⟩ := valid i z hz
+    rw [filteredDiv i hv, localCharge p o _ t ht, sub_eq_iff_eq_add] at hd
+    rw [seen]
+    simpa [mask, switchOn, view, add_comm, add_left_comm, add_assoc] using hd
+  obtain ⟨f, hf, H⟩ := total n hr hr1 L.edge x (switchOn p) o he (by simpa using h)
+  refine ⟨f, hf, H.imp ?_ fun _ _ ha => ha⟩
+  rw [show Fintype.card (V L) = 96 * d by simp [V, size]]
+  calc
+    _ ≤ (2 * (10000 * d) + 96 * d * 10) * (128 * (n + 1)) + (10000 * d) * (2 * n) := by gcongr
+    _ ≤ _ := by nlinarith
 
 end Cslib.Logic.PL.CoupledFlow

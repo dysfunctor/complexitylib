@@ -27,10 +27,11 @@ If the invariant holds at all smaller budgets, it holds for the tables at the bu
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
+open Matrix
 
 open Finset Cslib Cslib.Probability Cslib.LogSpaceEstimation Cslib.RowCompression
-  Matrix.FourthRootHierarchyParams.NormalizedRow NormalizedMoments
+  Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow NormalizedMoments
 open scoped BigOperators
 
 variable (HP : FourthRootHierarchyParams 16 1 16 32 8)
@@ -165,7 +166,7 @@ theorem exists_taskTable_error {e g η₀ T R₀ L ζ scale η : ℝ} (hs : 0 < 
     (lineSet p.roof p.pad τ) (lineOf B p.roof E τ) (prepTrue B τ) (prepEst E τ) er e'
     (card_offset_le E _ _) (fun ix _ => line_sign E ix)
     (fun ix _ σ x y => line_truth_mem hg E ix σ x y)
-    (fun ix _ m σ x y => line_est_mem hg (hyp.shaped m) ix σ x y)
+    (fun ix _ m σ x y => line_est_mem (hyp.shaped m) ix σ x y)
     (fun ix _ σ x y => line_est_zero hyp.row_zero ix σ x y)
     (sum_account hg E (by rw [hpad]; exact hd))
     (fun ix hix x y => abs_account_le hg (by rw [hpad]; exact hd) E hix x y)
@@ -480,4 +481,4 @@ theorem exists_row_step : ∃ (pad ζBits ηBits : ℕ) (C : ℝ),
           (Lγ * (2 * HP.k)) ^ 4 * payUnit p.A Cb M τ.rank τ.frame.a τ.frame.u ^ 4)) := by gcongr
     _ = _ := by ring
 
-end Matrix.HierarchyParams.H4RankEnvironment
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

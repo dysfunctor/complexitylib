@@ -16,6 +16,7 @@ import Mathlib.Data.Fintype.Option
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Order.SuccPred.Int
 
 /-!
 # A stored prefix before the read-only input

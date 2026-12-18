@@ -190,7 +190,7 @@ private theorem mem_yesSet_iff (s₁ : ℕ → ℕ) (x : List Bool) :
 /-- A polynomial-time function is computable within a fixed power of its input length. -/
 private theorem inO_of_polyTime {α β : Type} {f : α → β} {encIn : α ↪ List Bool}
     {encOut : β ↪ List Bool} (h : ComputableInPolyTime f encIn encOut) :
-    ∃ d, ComputableInO f encIn encOut (fun a => ((encIn a).length + 1) ^ d)
+    ∃ d, ComputableInOWithOutput f encIn encOut (fun a => ((encIn a).length + 1) ^ d)
       (fun a => ((encIn a).length + 1) ^ d) :=
   let ⟨d, _, h⟩ := h.exists_degree
   ⟨d, h.inO⟩
@@ -227,9 +227,9 @@ private def stateBound (q : State × List Bool) : ℕ :=
     2 * Nat.size (q.1.next + q.2.length) + 5
 
 /-- **The stream of the verifier**, within `|x| · stateBound^d` steps. -/
-private theorem run_inO : ∃ d, ComputableInO run (encProd encState encBits) encState
+private theorem run_inO : ∃ d, ComputableInOWithOutput run (encProd encState encBits) encState
     (fun q => (q.2.length + 1) * (stateBound q + 1) ^ d) (fun q => (stateBound q + 1) ^ d) := by
-  obtain ⟨d, h⟩ := ComputableInO.foldl_bits_pair_of_polyTime polyTime_step stateBound
+  obtain ⟨d, h⟩ := ComputableInOWithOutput.foldl_bits_pair_of_polyTime polyTime_step stateBound
     (fun q i hi => by
       rw [foldl_step]
       have := Nat.size_le_size (show q.1.next + (q.2.take i).length ≤ q.1.next + q.2.length by
@@ -289,9 +289,9 @@ theorem exists_yesSet_mem_NTIME_polylog {s₁ : ℕ → ℕ}
     obtain ⟨dR, hR⟩ := run_inO
     obtain ⟨dF, hF⟩ := inO_of_polyTime polyTime_final
     obtain ⟨c, e, hc⟩ := phi_le hs₁
-    have hlen := ComputableInO.lengthNat
-    have hfst := ComputableInO.fst encBits encBits
-    have hsnd := ComputableInO.snd encBits encBits
+    have hlen := ComputableInOWithOutput.lengthNat
+    have hfst := ComputableInOWithOutput.fst encBits encBits
+    have hsnd := ComputableInOWithOutput.snd encBits encBits
     have hℓ := hG.comp hlen
     have hV := hF.comp (hR.comp ((hI.comp ((hlen.comp hfst).prod hsnd)).prod hfst))
     have hset : (yesSet s₁ : Set (List Bool)) =

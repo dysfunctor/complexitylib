@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Algebra.Order.Ring.Pow
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -88,34 +86,34 @@ private theorem self_le_two_pow_pred {k : ℕ} (hk : 1 ≤ k) : k ≤ 2 ^ (k - 1
 
 private theorem hrR_lt_pow {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
     hrR k ℓ < 2 ^ (hrL ℓ + hrB k ℓ + 7) := by
-  have h10 : 10 ≤ ℓ := le_trans (le_max_left 10 k) hℓ
   have hL3 : 3 ≤ hrL ℓ := Nat.le_log_of_pow_le (by norm_num) (by omega)
-  have hM17 : 17 ≤ hrM k ℓ := by unfold hrM; omega
-  have hB4 : 4 ≤ hrB k ℓ := Nat.le_log_of_pow_le (by norm_num) (by omega)
+  have hB4 : 4 ≤ hrB k ℓ := Nat.le_log_of_pow_le (by norm_num) (by grind)
   have hM_lt : hrM k ℓ < 2 ^ (hrB k ℓ + 1) := Nat.lt_pow_succ_log_self (by norm_num) (hrM k ℓ)
   have hB_lt : 2 * hrB k ℓ < 2 ^ hrB k ℓ := two_mul_lt_two_pow hB4
   have h24 : 24 * (hrM k ℓ + hrB k ℓ) < 2 ^ (hrB k ℓ + 6) := by
-    have h1 : 2 ^ (hrB k ℓ + 1) = 2 * 2 ^ hrB k ℓ := by ring
-    have h6 : 2 ^ (hrB k ℓ + 6) = 64 * 2 ^ hrB k ℓ := by ring
+    rw [show 2 ^ (hrB k ℓ + 1) = 2 * 2 ^ hrB k ℓ by ring] at hM_lt
+    rw [show 2 ^ (hrB k ℓ + 6) = 64 * 2 ^ hrB k ℓ by ring]
     omega
-  rw [show hrR k ℓ = ℓ * (24 * (hrM k ℓ + hrB k ℓ)) by unfold hrR; ring]
-  unfold hrL; nat_log
+  rw [show hrR k ℓ = ℓ * (24 * (hrM k ℓ + hrB k ℓ)) by rw [hrR]; ring, hrL]
+  nat_log
 
 /-- Lower bound `2 ≤ hrR k ℓ` for `ℓ ≥ 1`. -/
 theorem hrR_ge_two {k ℓ : ℕ} (hℓ : 1 ≤ ℓ) : 2 ≤ hrR k ℓ := by
-  unfold hrR hrM; nlinarith only [hℓ]
+  rw [hrR, hrM]; nlinarith only [hℓ]
+
+scoped grind_pattern hrR_ge_two => hrR k ℓ
 
 /-- Upper bound on the field extension degree `hrBits k ℓ`. -/
 theorem hrBits_le_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
     hrBits k ℓ ≤ k * (k - 1) / 2 + hrL ℓ + hrB k ℓ + 9 := by
-  have hclog : Nat.clog 2 (hrR k ℓ) ≤ hrL ℓ + hrB k ℓ + 7 :=
-    (Nat.clog_le_iff_le_pow (by norm_num)).mpr (le_of_lt (hrR_lt_pow hk hℓ))
-  unfold hrBits; omega
+  have hclog := (Nat.clog_le_iff_le_pow (by norm_num)).mpr (hrR_lt_pow hk hℓ).le
+  grind
 
 /-- Lower bound `4 * 2^{k(k-1)/2} * hrR k ℓ ≤ hrQ k ℓ`. -/
 theorem hrQ_ge_four_mul {k ℓ : ℕ} :
     4 * 2 ^ (k * (k - 1) / 2) * hrR k ℓ ≤ hrQ k ℓ := by
-  unfold hrQ hrBits; nat_log
+  rw [hrQ, hrBits]
+  nat_log
 
 /-- Lower bound `8 * hrR k ℓ ≤ hrQ k ℓ` for `k ≥ 2`. -/
 theorem hrQ_ge_eight_mul_hrR {k ℓ : ℕ} (hk : 2 ≤ k) :
@@ -123,32 +121,36 @@ theorem hrQ_ge_eight_mul_hrR {k ℓ : ℕ} (hk : 2 ≤ k) :
   have h1 : 1 ≤ k * (k - 1) / 2 := by
     have : 2 ≤ k * (k - 1) := Nat.mul_le_mul hk (by omega : 1 ≤ k - 1)
     nat_log
-  unfold hrQ hrBits; nat_log
+  rw [hrQ, hrBits]
+  nat_log
+
+/-- Spread-to-field ratio upper bound `hrR k ℓ / hrQ k ℓ ≤ 1 / 8` for `k ≥ 2`. -/
+theorem hrR_div_hrQ_le_eighth {k ℓ : ℕ} (hk : 2 ≤ k) :
+    (hrR k ℓ : ℝ) / (hrQ k ℓ : ℝ) ≤ (1 : ℝ) / 8 := by
+  rw [div_le_iff₀ (Nat.cast_pos.mpr (hrQ_pos k ℓ))]
+  have hnat : (8 * hrR k ℓ : ℝ) ≤ (hrQ k ℓ : ℝ) := by
+    exact_mod_cast hrQ_ge_eight_mul_hrR (ℓ := ℓ) hk
+  linarith
 
 /-- Spread-lemma parameter inequality `(P1)` for `k ≥ 2` and `ℓ ≥ max 10 k`. -/
 theorem hrP1 {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
     24 * (Nat.log 2 (2 ^ (k + 1) * ℓ ^ 2 * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ) + 1) ≤ hrR k ℓ := by
   have h10 : 10 ≤ ℓ := le_trans (le_max_left 10 k) hℓ
   have hkℓ : k ≤ ℓ := le_trans (le_max_right 10 k) hℓ
-  have hL_lt_ℓ : hrL ℓ < ℓ := by unfold hrL; nat_log
+  have hL_lt_ℓ : Nat.log 2 ℓ < ℓ := by nat_log
   have hR_lt := hrR_lt_pow hk hℓ
+  rw [hrL] at hR_lt
   have hlog :
       Nat.log 2 (2 ^ (k + 1) * ℓ ^ 2 * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ) <
         ℓ * (hrM k ℓ + hrB k ℓ) := by
     have hexp :
-        k + 1 + (hrL ℓ + 1) * 2 + (k + 1 + (hrL ℓ + hrB k ℓ + 7)) * ℓ ≤
+        k + 1 + (Nat.log 2 ℓ + 1) * 2 + (k + 1 + (Nat.log 2 ℓ + hrB k ℓ + 7)) * ℓ ≤
           ℓ * (hrM k ℓ + hrB k ℓ) := by
-      unfold hrM
-      have : ℓ * (hrL ℓ + k + 12 + hrB k ℓ) =
-          (k + 1 + (hrL ℓ + hrB k ℓ + 7)) * ℓ + 4 * ℓ := by ring
-      omega
-    have hR0 : 0 < hrR k ℓ := by have := hrR_ge_two (k := k) (by omega : 1 ≤ ℓ); omega
-    unfold hrL at hexp hR_lt
+      rw [hrM, hrL]
+      nlinarith only [h10, hkℓ, hL_lt_ℓ]
+    have hR0 : 0 < hrR k ℓ := by grind
     nat_log
-  unfold hrR
-  calc 24 * (Nat.log 2 (2 ^ (k + 1) * ℓ ^ 2 * (2 ^ (k + 1) * hrR k ℓ) ^ ℓ) + 1)
-      ≤ 24 * (ℓ * (hrM k ℓ + hrB k ℓ)) := Nat.mul_le_mul_left 24 hlog
-    _ = 24 * ℓ * (hrM k ℓ + hrB k ℓ) := by ring
+  exact (Nat.mul_le_mul_left 24 hlog).trans_eq (by rw [hrR]; ring)
 
 /-- Column count strictly fits inside the finite field order: `hrCol k ℓ < hrQ k ℓ`. -/
 theorem hrCol_lt_hrQ {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
@@ -156,43 +158,35 @@ theorem hrCol_lt_hrQ {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
   have h10 : 10 ≤ ℓ := le_trans (le_max_left 10 k) hℓ
   set t := k * (k - 1) / 2
   have hk_le_pow : k ≤ 2 ^ t := by
-    have ht_ge : k - 1 ≤ t := by
-      have hmul : 2 * (k - 1) ≤ k * (k - 1) := Nat.mul_le_mul_right (k - 1) hk
-      exact (Nat.le_div_iff_mul_le (by norm_num)).mpr (by linarith)
-    exact le_trans (self_le_two_pow_pred (by omega)) (Nat.pow_le_pow_right (by norm_num) ht_ge)
+    have ht_ge : k - 1 ≤ t :=
+      (Nat.le_div_iff_mul_le (by norm_num)).mpr
+        (by have := Nat.mul_le_mul_right (k - 1) hk; linarith)
+    exact (self_le_two_pow_pred (by omega)).trans (Nat.pow_le_pow_right (by norm_num) ht_ge)
   have hkb : k * hrBits k ℓ < 96 * 2 ^ t * (hrM k ℓ + hrB k ℓ) := by
-    have h1 : k * hrBits k ℓ ≤ k * t + k * (hrL ℓ + hrB k ℓ + 9) :=
-      calc k * hrBits k ℓ ≤ k * (t + hrL ℓ + hrB k ℓ + 9) :=
-            Nat.mul_le_mul_left k (hrBits_le_bound hk hℓ)
-        _ = k * t + k * (hrL ℓ + hrB k ℓ + 9) := by ring
+    have h1 : k * hrBits k ℓ ≤ k * t + k * (hrL ℓ + hrB k ℓ + 9) := by
+      rw [← mul_add]
+      exact Nat.mul_le_mul_left k (by have := hrBits_le_bound hk hℓ; omega)
     have h2 : k * t < k * 2 ^ t := Nat.mul_lt_mul_of_pos_left Nat.lt_two_pow_self (by omega)
     have h3 : k * (hrL ℓ + hrB k ℓ + 9) ≤ 2 ^ t * (hrL ℓ + hrB k ℓ + 9) :=
       Nat.mul_le_mul_right _ hk_le_pow
     have h4 : k * 2 ^ t + 2 ^ t * (hrL ℓ + hrB k ℓ + 9) ≤ 2 ^ t * (hrM k ℓ + hrB k ℓ) := by
-      unfold hrM
-      rw [show k * 2 ^ t + 2 ^ t * (hrL ℓ + hrB k ℓ + 9) =
-          2 ^ t * (hrL ℓ + k + 9 + hrB k ℓ) by ring]
-      exact Nat.mul_le_mul_left _ (by omega)
-    have h5 : 2 ^ t * (hrM k ℓ + hrB k ℓ) ≤ 96 * 2 ^ t * (hrM k ℓ + hrB k ℓ) :=
-      calc 2 ^ t * (hrM k ℓ + hrB k ℓ) = 1 * (2 ^ t * (hrM k ℓ + hrB k ℓ)) := by ring
-        _ ≤ 96 * (2 ^ t * (hrM k ℓ + hrB k ℓ)) := Nat.mul_le_mul_right _ (by norm_num)
-        _ = 96 * 2 ^ t * (hrM k ℓ + hrB k ℓ) := by ring
-    omega
+      have hMB : hrL ℓ + k + 9 + hrB k ℓ ≤ hrM k ℓ + hrB k ℓ := by grind
+      have := Nat.mul_le_mul_left (2 ^ t) hMB
+      linarith
+    nlinarith only [h1, h2, h3, h4]
   have hq : ℓ * (96 * 2 ^ t * (hrM k ℓ + hrB k ℓ)) ≤ hrQ k ℓ := by
     have h := hrQ_ge_four_mul (k := k) (ℓ := ℓ)
-    unfold hrR at h
+    rw [hrR] at h
     linarith only [h]
-  rw [show hrCol k ℓ = ℓ * (k * hrBits k ℓ) by unfold hrCol; ring]
-  exact lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_left hkb (by omega)) hq
+  rw [show hrCol k ℓ = ℓ * (k * hrBits k ℓ) by rw [hrCol]; ring]
+  exact (Nat.mul_lt_mul_of_pos_left hkb (by omega)).trans_le hq
 
 /-- Every polynomial graph `hrGraph k ℓ P` has exact cardinality `hrCol k ℓ`. -/
+@[simp]
 theorem hrGraph_card (k ℓ : ℕ) (P : Fin (hrD k ℓ) → Fin (hrQ k ℓ)) :
     (hrGraph k ℓ P).card = hrCol k ℓ := by
-  unfold hrGraph
-  rw [Finset.card_image_of_injective]
-  · simp only [Finset.card_univ, Fintype.card_fin]
-  · intro i j hij
-    exact (Prod.mk.inj hij).left
+  rw [hrGraph, Finset.card_image_of_injective _ fun _ _ hij => (Prod.mk.inj hij).left,
+    Finset.card_univ, Fintype.card_fin]
 
 /-- NO-soundness `(P2)`: a `Ber(1/4)` grid contains some polynomial graph with probability
 at most `q_k^{-d_k} ≤ 2^{-20}` for `k ≥ 2` and `ℓ ≥ 10`. -/
@@ -202,7 +196,6 @@ theorem hrP2_no_sound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : 10 ≤ ℓ) :
         ∃ P : Fin (hrD k ℓ) → Fin (hrQ k ℓ), hrGraph k ℓ P ⊆ Y) ≤
       ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ ∧
     ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ ≤ (2 : ℝ) ^ (-(20 : ℤ)) := by
-  have h10 : 10 ≤ ℓ := hℓ
   constructor
   · calc bernProb Finset.univ ((1 : ℝ) / 4)
           (fun Y => ∃ P : Fin (hrD k ℓ) → Fin (hrQ k ℓ), hrGraph k ℓ P ⊆ Y)
@@ -218,84 +211,63 @@ theorem hrP2_no_sound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : 10 ≤ ℓ) :
             Finset.prod_const, nsmul_eq_mul, Nat.cast_pow]
       _ = ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ := by
           have hq_eq : (hrQ k ℓ : ℝ) ^ (hrD k ℓ) = (2 : ℝ) ^ (hrCol k ℓ) := by
-            unfold hrQ hrD hrCol
-            rw [Nat.cast_pow, Nat.cast_ofNat, ← pow_mul]
-            congr 1; ring
+            rw [hrQ, hrD, hrCol, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul, mul_comm]
           have h4_eq : ((1 : ℝ) / 4) ^ hrCol k ℓ = (((2 : ℝ) ^ (hrCol k ℓ)) ^ 2)⁻¹ := by
             rw [one_div, inv_pow, ← pow_mul, mul_comm, pow_mul]; norm_num
           rw [hq_eq, h4_eq]
-          have hpos : (2 : ℝ) ^ hrCol k ℓ ≠ 0 := by positivity
-          field_simp [hpos]
-  · have hb2 : 2 ≤ hrBits k ℓ := by unfold hrBits; omega
-    have hexp : 20 ≤ hrBits k ℓ * hrD k ℓ := by
-      unfold hrD
-      calc 20 ≤ 2 * (2 * 10) := by norm_num
-        _ ≤ hrBits k ℓ * (k * ℓ) := Nat.mul_le_mul hb2 (Nat.mul_le_mul hk h10)
+          field_simp [show (2 : ℝ) ^ hrCol k ℓ ≠ 0 by positivity]
+  · have hexp : 20 ≤ hrBits k ℓ * hrD k ℓ := by
+      rw [hrD]
+      exact le_trans (by norm_num) (Nat.mul_le_mul (hrBits_ge_two k ℓ) (Nat.mul_le_mul hk hℓ))
     have hpow : (2 : ℝ) ^ (20 : ℕ) ≤ (hrQ k ℓ : ℝ) ^ (hrD k ℓ) := by
-      unfold hrQ
-      rw [Nat.cast_pow, Nat.cast_ofNat, ← pow_mul]
+      rw [hrQ, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul]
       exact pow_le_pow_right₀ (by norm_num) hexp
-    have hinv : ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))⁻¹ ≤ ((2 : ℝ) ^ (20 : ℕ))⁻¹ :=
-      inv_anti₀ (by positivity) hpow
     rw [zpow_neg]
-    exact_mod_cast hinv
+    exact_mod_cast inv_anti₀ (by positivity) hpow
 
 /-- Strict monotonicity and factor-4 step growth `hrN k ℓ < hrN k (ℓ + 1) < 4 * hrN k ℓ`. -/
 theorem hrN_step_bounds {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
     hrN k ℓ < hrN k (ℓ + 1) ∧ hrN k (ℓ + 1) < 4 * hrN k ℓ := by
   have h10 : 10 ≤ ℓ := le_trans (le_max_left 10 k) hℓ
   have hL_mono : hrL ℓ ≤ hrL (ℓ + 1) := Nat.log_mono_right (Nat.le_succ ℓ)
-  have hM_mono : hrM k ℓ ≤ hrM k (ℓ + 1) := by unfold hrM; omega
-  have hB_mono : hrB k ℓ ≤ hrB k (ℓ + 1) := Nat.log_mono_right hM_mono
+  have hB_mono : hrB k ℓ ≤ hrB k (ℓ + 1) := Nat.log_mono_right (by grind)
   have hR_mono : hrR k ℓ ≤ hrR k (ℓ + 1) :=
-    Nat.mul_le_mul (Nat.mul_le_mul_left 24 (Nat.le_succ ℓ)) (Nat.add_le_add hM_mono hB_mono)
+    Nat.mul_le_mul (Nat.mul_le_mul_left 24 (Nat.le_succ ℓ)) (by grind)
   have hb_mono : hrBits k ℓ ≤ hrBits k (ℓ + 1) :=
     Nat.add_le_add_left (Nat.clog_mono_right 2 hR_mono) _
   have hq_mono : hrQ k ℓ ≤ hrQ k (ℓ + 1) := Nat.pow_le_pow_right (by norm_num) hb_mono
-  have hb_pos : 0 < hrBits k ℓ := by unfold hrBits; omega
-  have hcol_lt : hrCol k ℓ < hrCol k (ℓ + 1) := by
-    unfold hrCol
-    calc k * ℓ * hrBits k ℓ
-        < k * (ℓ + 1) * hrBits k ℓ :=
-          Nat.mul_lt_mul_of_pos_right
-            (Nat.mul_lt_mul_of_pos_left (Nat.lt_succ_self ℓ) (by omega)) hb_pos
-      _ ≤ k * (ℓ + 1) * hrBits k (ℓ + 1) := Nat.mul_le_mul_left _ hb_mono
   constructor
-  · unfold hrN
-    calc hrCol k ℓ * hrQ k ℓ
-        < hrCol k (ℓ + 1) * hrQ k ℓ := Nat.mul_lt_mul_of_pos_right hcol_lt (hrQ_pos k ℓ)
-      _ ≤ hrCol k (ℓ + 1) * hrQ k (ℓ + 1) := Nat.mul_le_mul_left _ hq_mono
-  · have hL_up : hrL (ℓ + 1) ≤ hrL ℓ + 1 := by
-      unfold hrL
-      nat_log
-    have hM_up : hrM k (ℓ + 1) ≤ hrM k ℓ + 1 := by unfold hrM; omega
+  · have hcol_lt : hrCol k ℓ < hrCol k (ℓ + 1) :=
+      (Nat.mul_lt_mul_of_pos_right
+        (Nat.mul_lt_mul_of_pos_left (Nat.lt_succ_self ℓ) (by omega)) (by grind)).trans_le
+        (Nat.mul_le_mul_left _ hb_mono)
+    exact (Nat.mul_lt_mul_of_pos_right hcol_lt (hrQ_pos k ℓ)).trans_le
+      (Nat.mul_le_mul_left _ hq_mono)
+  · have hL_up : hrL (ℓ + 1) ≤ hrL ℓ + 1 := by rw [hrL, hrL]; nat_log
     have hM_pos : 17 ≤ hrM k ℓ := by
-      have hL3 : 3 ≤ hrL ℓ := Nat.le_log_of_pow_le (by norm_num) (by omega)
-      unfold hrM; omega
+      have : 3 ≤ hrL ℓ := Nat.le_log_of_pow_le (by norm_num) (by omega)
+      grind
     have hB_up : hrB k (ℓ + 1) ≤ hrB k ℓ + 1 := by
-      unfold hrB
-      nat_log
+      have : hrM k (ℓ + 1) ≤ hrM k ℓ + 1 := by grind
+      rw [hrB, hrB]; nat_log
     have hB4 : 4 ≤ hrB k ℓ := Nat.le_log_of_pow_le (by norm_num) (by omega)
     have hR_up : hrR k (ℓ + 1) ≤ 2 * hrR k ℓ := by
-      unfold hrR
+      rw [hrR, hrR]
       have hMB : 21 ≤ hrM k ℓ + hrB k ℓ := by omega
-      have hMB_up : hrM k (ℓ + 1) + hrB k (ℓ + 1) ≤ hrM k ℓ + hrB k ℓ + 2 := by omega
+      have hMB_up : hrM k (ℓ + 1) + hrB k (ℓ + 1) ≤ hrM k ℓ + hrB k ℓ + 2 := by grind
       nlinarith only [h10, hMB, hMB_up]
     have hclog_up : Nat.clog 2 (hrR k (ℓ + 1)) ≤ Nat.clog 2 (hrR k ℓ) + 1 := by nat_log
-    have hb_up : hrBits k (ℓ + 1) ≤ hrBits k ℓ + 1 := by unfold hrBits; omega
-    have hq_up : hrQ k (ℓ + 1) ≤ 2 * hrQ k ℓ := by
-      unfold hrQ
-      nat_log
+    have hb_up : hrBits k (ℓ + 1) ≤ hrBits k ℓ + 1 := by grind
+    have hq_up : hrQ k (ℓ + 1) ≤ 2 * hrQ k ℓ := by rw [hrQ, hrQ]; nat_log
     have hb3 : 3 ≤ hrBits k ℓ := by
       have h2le : 2 ≤ k * (k - 1) :=
-        calc 2 = 2 * 1 := by norm_num
-          _ ≤ k * (k - 1) := Nat.mul_le_mul hk (by omega)
+        le_trans (by norm_num) (Nat.mul_le_mul hk (by omega : 1 ≤ k - 1))
       have h1le : 1 ≤ k * (k - 1) / 2 := (Nat.le_div_iff_mul_le (by norm_num)).mpr (by omega)
-      unfold hrBits; omega
+      grind
     have hmul_strict : (ℓ + 1) * (hrBits k ℓ + 1) < 2 * (ℓ * hrBits k ℓ) := by
       nlinarith only [h10, hb3]
     have hkq_pos : 0 < k * hrQ k ℓ := Nat.mul_pos (by omega) (hrQ_pos k ℓ)
-    unfold hrN hrCol
+    rw [hrN, hrN, hrCol, hrCol]
     calc k * (ℓ + 1) * hrBits k (ℓ + 1) * hrQ k (ℓ + 1)
         ≤ k * (ℓ + 1) * (hrBits k ℓ + 1) * (2 * hrQ k ℓ) :=
           Nat.mul_le_mul (Nat.mul_le_mul_left _ hb_up) hq_up
@@ -327,23 +299,18 @@ theorem prop_hr_parameters_sound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k �
 /-- Quadratic lower bound `(ℓ + 1)^2 ≤ hrN k ℓ` for `k ≥ 2` and `ℓ ≥ 1`. -/
 theorem hrN_ge_sq_succ {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : 1 ≤ ℓ) :
     (ℓ + 1) ^ 2 ≤ hrN k ℓ := by
-  have hb2 : 2 ≤ hrBits k ℓ := by unfold hrBits; omega
   have hcol : 4 * ℓ ≤ hrCol k ℓ := by
-    unfold hrCol
-    calc 4 * ℓ = 2 * ℓ * 2 := by ring
-      _ ≤ k * ℓ * hrBits k ℓ := Nat.mul_le_mul (Nat.mul_le_mul_right ℓ hk) hb2
+    rw [hrCol]
+    have := Nat.mul_le_mul (Nat.mul_le_mul_right ℓ hk) (hrBits_ge_two k ℓ)
+    linarith
   have hR_ge : ℓ ≤ hrR k ℓ := by
-    unfold hrR hrM
-    calc ℓ = 1 * ℓ * 1 := by ring
-      _ ≤ 24 * ℓ * (hrL ℓ + k + 12 + hrB k ℓ) :=
-          Nat.mul_le_mul (Nat.mul_le_mul_right ℓ (by norm_num)) (by omega)
+    have hM : 12 ≤ hrM k ℓ := by grind
+    rw [hrR]
+    nlinarith only [hℓ, hM]
   have hq_ge : ℓ ≤ hrQ k ℓ := by
-    have hpow : 1 ≤ 2 ^ (k * (k - 1) / 2) := Nat.one_le_pow _ _ (by norm_num)
-    exact le_trans
-      (calc ℓ = 1 * 1 * ℓ := by ring
-        _ ≤ 4 * 2 ^ (k * (k - 1) / 2) * hrR k ℓ :=
-            Nat.mul_le_mul (Nat.mul_le_mul (by norm_num) hpow) hR_ge)
-      hrQ_ge_four_mul
+    have hpow : 1 ≤ 2 ^ (k * (k - 1) / 2) := Nat.one_le_two_pow
+    have h4 := hrQ_ge_four_mul (k := k) (ℓ := ℓ)
+    nlinarith only [hpow, hR_ge, h4]
   exact le_trans (by nlinarith only [hℓ] : (ℓ + 1) ^ 2 ≤ 4 * ℓ * ℓ)
     (Nat.mul_le_mul hcol hq_ge)
 
@@ -359,15 +326,13 @@ theorem hrN_strictMono_from {k ℓ₁ ℓ₂ : ℕ} (hk : 2 ≤ k) (hℓ₁ : ma
   | zero => omega
   | succ m ih =>
     rcases Nat.lt_succ_iff_lt_or_eq.mp hlt with hlt' | rfl
-    · exact lt_trans (ih hlt') (hrN_step_bounds hk (le_trans hℓ₁ (le_of_lt hlt'))).left
+    · exact (ih hlt').trans (hrN_step_bounds hk (hℓ₁.trans hlt'.le)).left
     · exact (hrN_step_bounds hk hℓ₁).left
 
 /-- Weak monotonicity of `hrN k` on `[max 10 k, ∞)`. -/
 theorem hrN_mono_from {k ℓ₁ ℓ₂ : ℕ} (hk : 2 ≤ k) (hℓ₁ : max 10 k ≤ ℓ₁) (hle : ℓ₁ ≤ ℓ₂) :
-    hrN k ℓ₁ ≤ hrN k ℓ₂ := by
-  rcases eq_or_lt_of_le hle with rfl | hlt
-  · exact le_rfl
-  · exact le_of_lt (hrN_strictMono_from hk hℓ₁ hlt)
+    hrN k ℓ₁ ≤ hrN k ℓ₂ :=
+  hle.eq_or_lt.elim (fun h => h ▸ le_rfl) fun hlt => (hrN_strictMono_from hk hℓ₁ hlt).le
 
 /-- Specification of `hrEll k N`: `max 10 k ≤ hrEll k N` and
 `hrN k (hrEll k N) ≤ N < hrN k (hrEll k N + 1)`. -/
@@ -375,31 +340,40 @@ theorem hrEll_spec {k N : ℕ} (hk : 2 ≤ k) (hN : hrN k (max 10 k) ≤ N) :
     max 10 k ≤ hrEll k N ∧ hrN k (hrEll k N) ≤ N ∧ N < hrN k (hrEll k N + 1) := by
   set s := (Finset.Icc (max 10 k) N).filter (fun ℓ => hrN k ℓ ≤ N)
   have hmem0 : max 10 k ∈ s :=
-    Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨le_rfl, le_trans (hrN_ge_self hk (by omega)) hN⟩, hN⟩
+    Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨le_rfl, (hrN_ge_self hk (by omega)).trans hN⟩, hN⟩
   have hEq : hrEll k N = s.sup id := by
-    unfold hrEll; simp only [hk, hN, and_self, ↓reduceIte]; rfl
+    simp only [hrEll, hk, hN, and_self, ↓reduceIte, s]
   obtain ⟨m, hm, hmeq⟩ := Finset.exists_mem_eq_sup s ⟨max 10 k, hmem0⟩ id
   rw [id_eq] at hmeq
   have hmem' := Finset.mem_filter.mp ((hEq.trans hmeq).symm ▸ hm)
   have hge : max 10 k ≤ hrEll k N := (Finset.mem_Icc.mp hmem'.left).left
-  refine ⟨hge, hmem'.right, ?_⟩
-  by_contra hnot
-  have hleN : hrN k (hrEll k N + 1) ≤ N := Nat.le_of_not_lt hnot
+  refine ⟨hge, hmem'.right, Nat.lt_of_not_ge fun hleN => ?_⟩
   have hmem_succ : hrEll k N + 1 ∈ s :=
     Finset.mem_filter.mpr
-      ⟨Finset.mem_Icc.mpr ⟨by omega, le_trans (hrN_ge_self hk (by omega)) hleN⟩, hleN⟩
+      ⟨Finset.mem_Icc.mpr ⟨by omega, (hrN_ge_self hk (by omega)).trans hleN⟩, hleN⟩
   have hsup_le : hrEll k N + 1 ≤ hrEll k N := by
-    rw [hEq] at hmem_succ ⊢; exact Finset.le_sup (f := id) hmem_succ
+    rw [hEq] at hmem_succ ⊢
+    exact Finset.le_sup (f := id) hmem_succ
   omega
+
+/-- Any `m ≥ max 10 k` with `hrN k m ≤ N` lower-bounds `hrEll k N`. -/
+theorem hrEll_ge_of_hrN_le {k m N : ℕ} (hk : 2 ≤ k) (hm : max 10 k ≤ m)
+    (hN : hrN k m ≤ N) : m ≤ hrEll k N := by
+  have hbase : hrN k (max 10 k) ≤ N := (hrN_mono_from hk le_rfl hm).trans hN
+  have hmem : m ∈ (Finset.Icc (max 10 k) N).filter (fun ℓ => hrN k ℓ ≤ N) :=
+    Finset.mem_filter.mpr
+      ⟨Finset.mem_Icc.mpr ⟨hm, (hrN_ge_self hk (by omega)).trans hN⟩, hN⟩
+  have hEq : hrEll k N = ((Finset.Icc (max 10 k) N).filter (fun ℓ => hrN k ℓ ≤ N)).sup id := by
+    simp only [hrEll, hk, hbase, and_self, ↓reduceIte]
+  exact hEq ▸ Finset.le_sup (f := id) hmem
 
 /-- Left inverse property `hrEll k (hrN k ℓ) = ℓ` for `ℓ ≥ max 10 k`. -/
 theorem hrEll_hrN {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k ≤ ℓ) :
     hrEll k (hrN k ℓ) = ℓ := by
-  obtain ⟨hge, hle, hlt⟩ := hrEll_spec hk (hrN_mono_from hk le_rfl hℓ)
-  by_contra hne
-  rcases lt_or_gt_of_ne hne with h1 | h2
-  · have h3 := hrN_mono_from hk (by omega) (by omega : hrEll k (hrN k ℓ) + 1 ≤ ℓ); omega
-  · have h3 := hrN_strictMono_from hk hℓ h2; omega
+  have hge : ℓ ≤ hrEll k (hrN k ℓ) := hrEll_ge_of_hrN_le hk hℓ le_rfl
+  have hle : hrN k (hrEll k (hrN k ℓ)) ≤ hrN k ℓ :=
+    (hrEll_spec hk (hrN_mono_from hk le_rfl hℓ)).2.1
+  exact le_antisymm (le_of_not_gt fun hlt => (hrN_strictMono_from hk hℓ hlt).not_ge hle) hge
 
 private theorem prod_idx_lt {m q : ℕ} (i : Fin m) (j : Fin q) :
     i.val * q + j.val < m * q := by
@@ -418,24 +392,26 @@ theorem mem_padToN_iff_lt {m q N : ℕ} (hq : 0 < q) (z : Finset (Fin m × Fin q
     idx ∈ padToN N z ↔
       (⟨idx.val / q, Nat.div_lt_of_lt_mul (by rw [mul_comm]; exact hidx)⟩,
        ⟨idx.val % q, Nat.mod_lt _ hq⟩) ∈ z := by
-  unfold padToN; rw [Finset.mem_filter]
+  rw [mem_padToN]
   constructor
-  · rintro ⟨_, i, j, hij, heq⟩
+  · rintro ⟨i, j, hij, heq⟩
     have hdm := prod_idx_div_mod hq i j
     rw [heq] at hdm
-    rwa [show (⟨idx.val / q, Nat.div_lt_of_lt_mul (by rw [mul_comm]; exact hidx)⟩ : Fin m) = i from
-      Fin.ext hdm.left, show (⟨idx.val % q, Nat.mod_lt _ hq⟩ : Fin q) = j from Fin.ext hdm.right]
+    have hi : (⟨idx.val / q, Nat.div_lt_of_lt_mul (by rw [mul_comm]; exact hidx)⟩ : Fin m) = i :=
+      Fin.ext hdm.left
+    have hj : (⟨idx.val % q, Nat.mod_lt _ hq⟩ : Fin q) = j := Fin.ext hdm.right
+    rwa [hi, hj]
   · intro hmem
-    refine ⟨Finset.mem_univ idx, _, _, hmem, ?_⟩
-    dsimp only; rw [mul_comm (idx.val / q) q]; exact Nat.div_add_mod idx.val q
+    exact ⟨_, _, hmem, by rw [mul_comm (idx.val / q) q]; exact Nat.div_add_mod idx.val q⟩
 
 /-- Dummy coordinates `idx ≥ m * q` never belong to `padToN N z`. -/
 theorem not_mem_padToN_of_ge {m q N : ℕ} (z : Finset (Fin m × Fin q))
     (idx : Fin N) (hidx : m * q ≤ idx.val) :
     idx ∉ padToN N z := by
-  unfold padToN; rw [Finset.mem_filter]
-  rintro ⟨_, i, j, _, heq⟩
-  have hlt := prod_idx_lt i j; omega
+  rw [mem_padToN]
+  rintro ⟨i, j, _, heq⟩
+  have := prod_idx_lt i j
+  omega
 
 /-- `padToN N` reflects and preserves subset inclusion whenever `m * q ≤ N` and `0 < q`. -/
 theorem padToN_subset_iff {m q N : ℕ} (hq : 0 < q) (hN : m * q ≤ N)
@@ -444,25 +420,33 @@ theorem padToN_subset_iff {m q N : ℕ} (hq : 0 < q) (hN : m * q ≤ N)
   constructor
   · intro hsub p hp
     have hlt := prod_idx_lt p.fst p.snd
-    let idx : Fin N := ⟨p.fst.val * q + p.snd.val, lt_of_lt_of_le hlt hN⟩
-    have hB : idx ∈ padToN N B :=
-      hsub (Finset.mem_filter.mpr ⟨Finset.mem_univ _, p.fst, p.snd, hp, rfl⟩)
+    let idx : Fin N := ⟨p.fst.val * q + p.snd.val, hlt.trans_le hN⟩
+    have hB : idx ∈ padToN N B := hsub (mem_padToN.mpr ⟨p.fst, p.snd, hp, rfl⟩)
     rw [mem_padToN_iff_lt hq B idx hlt] at hB
     have hdm := prod_idx_div_mod hq p.fst p.snd
-    have hp_eq : (⟨idx.val / q, Nat.div_lt_of_lt_mul (by rw [mul_comm]; exact hlt)⟩,
-        ⟨idx.val % q, Nat.mod_lt _ hq⟩) = p :=
-      Prod.ext (Fin.ext hdm.left) (Fin.ext hdm.right)
-    rwa [hp_eq] at hB
+    rwa [show (⟨idx.val / q, Nat.div_lt_of_lt_mul (by rw [mul_comm]; exact hlt)⟩,
+        ⟨idx.val % q, Nat.mod_lt _ hq⟩) = p from
+      Prod.ext (Fin.ext hdm.left) (Fin.ext hdm.right)] at hB
   · intro hsub idx hidx
-    rcases Finset.mem_filter.mp hidx with ⟨_, i, j, hij, heq⟩
-    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, i, j, hsub hij, heq⟩
+    rcases mem_padToN.mp hidx with ⟨i, j, hij, heq⟩
+    exact mem_padToN.mpr ⟨i, j, hsub hij, heq⟩
 
 /-- `padToN N` preserves nonemptiness whenever `m * q ≤ N`. -/
 theorem padToN_nonempty {m q N : ℕ} (hN : m * q ≤ N)
     {A : Finset (Fin m × Fin q)} (hA : A.Nonempty) :
     (padToN N A).Nonempty := by
   rcases hA with ⟨p, hp⟩
-  exact ⟨⟨p.fst.val * q + p.snd.val, lt_of_lt_of_le (prod_idx_lt p.fst p.snd) hN⟩,
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, p.fst, p.snd, hp, rfl⟩⟩
+  exact ⟨⟨p.fst.val * q + p.snd.val, (prod_idx_lt p.fst p.snd).trans_le hN⟩,
+    mem_padToN.mpr ⟨p.fst, p.snd, hp, rfl⟩⟩
+
+/-- Every padded polynomial graph `padToN N (hrGraph k ℓ P)` is nonempty for `k, ℓ ≥ 1` and
+`hrN k ℓ ≤ N`. -/
+theorem padToN_hrGraph_nonempty {k ℓ N : ℕ} (hk : 1 ≤ k) (hℓ : 1 ≤ ℓ) (hN : hrN k ℓ ≤ N)
+    (P : Fin (hrD k ℓ) → Fin (hrQ k ℓ)) :
+    (padToN N (hrGraph k ℓ P)).Nonempty := by
+  refine padToN_nonempty hN (Finset.card_pos.mp ?_)
+  rw [hrGraph_card, hrCol]
+  have : 0 < hrBits k ℓ := by grind
+  positivity
 
 end Cslib.Circuits.Monotone.RealWPluck

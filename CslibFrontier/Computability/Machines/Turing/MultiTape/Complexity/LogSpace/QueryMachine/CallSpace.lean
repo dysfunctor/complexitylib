@@ -24,7 +24,7 @@ public section
 
 namespace Turing.QueryMachine
 
-open MultiTapeTM MultiTapeTM.ComputableInSpace
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
 
 variable {σ τ : Type} (M : QueryMachine σ) (N : QueryMachine τ)
   (request : σ → Option τ) (resume : σ → τ → σ)
@@ -48,54 +48,54 @@ theorem withCalls_encoding_inr_length (s : σ) (t : τ) :
 
 /-- The composite halt test uses only the caller's halt test. -/
 theorem withCalls_halted_inSpace
-    (hhalted : ComputableInSpace M.halted encS encBool fun s => (encS s).length) :
-    ComputableInSpace (M.withCalls N request resume).halted
+    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length) :
+    ComputableInSpaceWithOutput (M.withCalls N request resume).halted
       (encWithCalls encS encT) encBool
       (fun s => (encWithCalls encS encT s).length) := by
   space [withCalls]
 
 /-- Only the caller contributes the final output word. -/
 theorem withCalls_finish_inSpace
-    (hfinish : ComputableInSpace M.finish encS encBits fun s => (encS s).length) :
-    ComputableInSpace (M.withCalls N request resume).finish
+    (hfinish : ComputableInSpaceWithOutput M.finish encS encBits fun s => (encS s).length) :
+    ComputableInSpaceWithOutput (M.withCalls N request resume).finish
       (encWithCalls encS encT) encBits
       (fun s => (encWithCalls encS encT s).length) := by
   space [withCalls]
 
 /-- A call queries the original input through its active machine, without copying that input. -/
 theorem withCalls_query_inSpace
-    (hqueryM : ComputableInSpace M.query encS encNat fun s => (encS s).length)
-    (hqueryN : ComputableInSpace N.query encT encNat fun t => (encT t).length)
-    (hrequest : ComputableInSpace request encS (encSilentOption encT)
+    (hqueryM : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hqueryN : ComputableInSpaceWithOutput N.query encT encNat fun t => (encT t).length)
+    (hrequest : ComputableInSpaceWithOutput request encS (encSilentOption encT)
       fun s => (encS s).length) :
-    ComputableInSpace (M.withCalls N request resume).query
+    ComputableInSpaceWithOutput (M.withCalls N request resume).query
       (encWithCalls encS encT) encNat
       (fun s => (encWithCalls encS encT s).length) := by
   space [withCalls]
 
 /-- The callee output stream is discarded, so only ordinary caller steps emit. -/
 theorem withCalls_emit_inSpace
-    (hemit : ComputableInSpace M.emit (encStateRead encS) encBits
+    (hemit : ComputableInSpaceWithOutput M.emit (encStateRead encS) encBits
       fun p => (encStateRead encS p).length)
-    (hrequest : ComputableInSpace request encS (encSilentOption encT)
+    (hrequest : ComputableInSpaceWithOutput request encS (encSilentOption encT)
       fun s => (encS s).length) :
-    ComputableInSpace (M.withCalls N request resume).emit
+    ComputableInSpaceWithOutput (M.withCalls N request resume).emit
       (encStateRead (encWithCalls encS encT)) encBits
       (fun p => (encStateRead (encWithCalls encS encT) p).length) := by
   space [withCalls]
 
 /-- Entering, running and returning from a call preserve linear compact-state space. -/
 theorem withCalls_next_inSpace
-    (hnextM : ComputableInSpace M.next (encStateRead encS) encS
+    (hnextM : ComputableInSpaceWithOutput M.next (encStateRead encS) encS
       fun p => (encStateRead encS p).length)
-    (hnextN : ComputableInSpace N.next (encStateRead encT) encT
+    (hnextN : ComputableInSpaceWithOutput N.next (encStateRead encT) encT
       fun p => (encStateRead encT p).length)
-    (hhaltedN : ComputableInSpace N.halted encT encBool fun t => (encT t).length)
-    (hrequest : ComputableInSpace request encS (encSilentOption encT)
+    (hhaltedN : ComputableInSpaceWithOutput N.halted encT encBool fun t => (encT t).length)
+    (hrequest : ComputableInSpaceWithOutput request encS (encSilentOption encT)
       fun s => (encS s).length)
-    (hresume : ComputableInSpace (fun p : σ × τ => resume p.1 p.2)
+    (hresume : ComputableInSpaceWithOutput (fun p : σ × τ => resume p.1 p.2)
       (encProd encS encT) encS fun p => (encProd encS encT p).length) :
-    ComputableInSpace (M.withCalls N request resume).next
+    ComputableInSpaceWithOutput (M.withCalls N request resume).next
       (encStateRead (encWithCalls encS encT)) (encWithCalls encS encT)
       (fun p => (encStateRead (encWithCalls encS encT) p).length) := by
   space [withCalls]

@@ -30,7 +30,7 @@ def bundleNumber (n j r : ℕ) :
     Bundle (Fin n) (Fin (tagBits (2 ^ j)) → ZMod 2) (BitString r) (2 ^ j) ≃
       Fin ((n * 2 ^ j * 2 ^ tagBits (2 ^ j)) * 2 ^ r) :=
   (Equiv.prodAssoc _ _ _).symm.trans
-    (((finProdFinEquiv.prodCongr (tagNumbers _)).trans finProdFinEquiv).prodCongr
+    (((finProdFinEquiv.prodCongr (zmodEquivFin _)).trans finProdFinEquiv).prodCongr
       (equivFin r) |>.trans finProdFinEquiv)
 
 /-- The tag and residual lane occupy the low digits of the bundle number. -/
@@ -70,18 +70,18 @@ def arcRecord (a : Fin n × Fin (2 ^ j)) (b : BitString (shrinkBits j r)) : Bool
   let dest := (A.base a).1
   arcBundleWord j r v.val a.2.val (equivFin _ b).val dest.val (equivFin _ (A.shift a)).val
     (step.geometry.color v).val (step.geometry.color dest).val
-    (tagNumbers _ (step.geometry.offset v)).val (tagNumbers _ (step.geometry.offset dest)).val
+    (zmodEquivFin _ (step.geometry.offset v)).val (zmodEquivFin _ (step.geometry.offset dest)).val
 
 private theorem thin_word (a : Fin n × Fin (2 ^ j)) (b : BitString (shrinkBits j r)) :
     (bundleNumber n j r (step.geometry.key (splitDart a b))).val =
       thinBundleWord j r a.1.val (equivFin _ b).val
-        (tagNumbers _ (step.geometry.offset a.1)).val := by
+        (zmodEquivFin _ (step.geometry.offset a.1)).val := by
   obtain ⟨_, slot, tag, rest⟩ := bundle_coordinates b (step.geometry.color a.1)
   change (readShrinkLane j r b).2.1.val = _ at slot
-  change (tagNumbers _ (readShrinkLane j r b).2.2.1).val = _ at tag
+  change (zmodEquivFin _ (readShrinkLane j r b).2.2.1).val = _ at tag
   change (equivFin _ (readShrinkLane j r b).2.2.2).val = _ at rest
   change packBundle _ _ _ (readShrinkLane j r b).2.1.val
-    (tagNumbers _ ((readShrinkLane j r b).2.2.1 + step.geometry.offset a.1)).val
+    (zmodEquivFin _ ((readShrinkLane j r b).2.2.1 + step.geometry.offset a.1)).val
     (equivFin _ (readShrinkLane j r b).2.2.2).val = _
   rw [tag_encode_add, slot, tag, rest]
   rfl
@@ -92,9 +92,9 @@ private theorem heavy_word (a : Fin n × Fin (2 ^ j)) (b : BitString (shrinkBits
         (window (equivFin _ b).val (2 * 2 ^ j + 1 + j) (tagBits (2 ^ j)))
         (window (equivFin _ b).val (2 * 2 ^ j + 1 + j + tagBits (2 ^ j)) r) := by
   obtain ⟨_, _, tag, rest⟩ := bundle_coordinates b 0
-  change (tagNumbers _ (readShrinkLane j r b).2.2.1).val = _ at tag
+  change (zmodEquivFin _ (readShrinkLane j r b).2.2.1).val = _ at tag
   change (equivFin _ (readShrinkLane j r b).2.2.2).val = _ at rest
-  change packBundle _ _ _ _ (tagNumbers _ (readShrinkLane j r b).2.2.1).val
+  change packBundle _ _ _ _ (zmodEquivFin _ (readShrinkLane j r b).2.2.1).val
     (equivFin _ (readShrinkLane j r b).2.2.2).val = _
   rw [tag, rest]
   rfl

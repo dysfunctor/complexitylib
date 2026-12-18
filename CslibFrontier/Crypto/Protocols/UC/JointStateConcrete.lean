@@ -28,7 +28,7 @@ error `ε_joint` (no `m` factor) evaluated at the absorbed call budget.
 All theorems are steps toward Theorem 1 of [CanettiRabin2003] in the **statistical, call-bounded
 port model** (#6043, #11047):
 * Participants have unbounded local computation; computational polynomial-time execution and runtime
-  UC bounds remain open in #6043 and #11047.
+  UC bounds remain open in #11047.
 * Corruptions are static (`C : Finset (Fin n)`), protocols have a fixed party count `n` and fixed
   session count `m`, and communication is pull-only without automatic session-ID adversary
   notifications (`JointState` module documentation).

@@ -10,7 +10,6 @@ module
 -- vendored: the append identity lives in `Encodings.List` for plain encoding clients.
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Primitives
-import Mathlib.Tactic.Linarith
 import CslibFrontier.Tactic.EncLen
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearCodecPrimitives

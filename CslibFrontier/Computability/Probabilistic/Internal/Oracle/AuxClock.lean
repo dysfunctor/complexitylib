@@ -386,7 +386,7 @@ theorem IsOraclePPTOn.isOraclePPTWithAux_take
     (h : IsOraclePPTOn (encProd input encBits) output (fun (a, z) => program a z)) (c d : ℕ) :
     IsOraclePPTWithAux input output
       (fun a z => program a (z.take (c * ((input a).length + 1) ^ d))) := by
-  have hops := h.1
+  have hops := h.finite_operations
   let limitFn (u : List Bool) : ℕ := 2 * u.length + 1 + c * (u.length + 1) ^ d
   have hlimit : ComputableInPolyTime limitFn encBits encUnary := by
     dsimp only [limitFn]

@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.Driver
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 
 register_result "gallager-humblet-spira-blue-rule-mst-uniqueness" where
@@ -37,35 +36,3 @@ register_result "gallager-humblet-spira-blue-rule-mst-uniqueness" where
     cut-MOE belongs to every MST and that the MST is unique (Property 2), bridged to sequential \
     Kruskal in Algorithms.Lean.Kruskal.SimpleGraph.kruskalGraph_isMST. The asynchronous \
     message-passing GHS protocol and its 5 N log₂ N + 2 E message bound remain open in #7508."
-
-register_result "pettie-ramachandran-optimal-mst-wordram" where
-  title := "Optimal deterministic minimum spanning tree on the word RAM"
-  topic := "graph algorithms"
-  sources := [
-    { paper := PettieRamachandran2002,
-      theorem := "Proposition 5.1 and Theorem 5.8",
-      locator := "JACM 49(1), §2, p. 18 and §5.1, pp. 25–27" }
-  ]
-  theorems := [
-    Cslib.Algorithms.WordRAM.MinimumSpanningForest.optimalMSF_simpleGraph_isMST_spec
-  ]
-  scope := "One deterministic, width-blind (¬prog.ReadsWidth), random-free (prog.IsRandFree) \
-    standard-basis Word-RAM program (Cslib.WordRAM.Basis.standard) independent of the word \
-    width w. Given a connected undirected simple graph G : SimpleGraph (Fin n) with \
-    m = G.edgeFinset.card edges and word-representable natural weights wt : Sym2 (Fin n) → ℕ \
-    (allowing ties) encoded via Kruskal.encode (graphEdges G wt), for every word width w \
-    satisfying Fits w (optimalMSFWordBound n m) (logarithmic width suffices for the workspace \
-    threshold, with the additional Fits w condition for edge weights, and any larger width is \
-    allowed), ExecutesList halts in at most C * (optDepthMN m n + 1) instructions and outputs \
-    Kruskal.encodeEdges msfEs certifying both IsMinSpanningForest (graphEdges G wt) msfEs \
-    (canonical, loop-free, duplicate-free edges of G with exact weights and length n - 1) and \
-    SimpleGraph.IsMST G wt (toSimpleGraph msfEs), where optDepthMN m n agrees with \
-    exact-(m, n) decision-tree depth via optDepthMN_eq_exact. The companion raw-multigraph \
-    driver theorem optimalMSF_wordRAM_spec outputs a minimum spanning forest in \
-    C * (optDepthMN m n + m + n + 1) instructions (covering m > n.choose 2 saturation and \
-    isolated vertices). Unlike the paper's distinct real weights, Lean uses word-representable \
-    natural weights with ties and an additive + 1 small-input term; the downstream word-sized \
-    natural-weight Word-RAM linear-time composition in \
-    Algorithms.WordRAM.MinimumSpanningForest.LinearTime remains unregistered toward #8624, while \
-    the comparison-only opaque-key Theorem 1.1 / Corollary 4.2 objective and Section 6's \
-    pointer-machine realization remain open in #8624."

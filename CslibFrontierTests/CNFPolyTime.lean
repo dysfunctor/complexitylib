@@ -372,19 +372,20 @@ example :
     List.all_eq_true.mpr fun r hr => decide_eq_true ((hwt r hr).elim (fun h => nomatch h) id)
   simp only [guardedTwoVarCount, hlen', hall, and_self, ↓reduceIte]
 
--- Concrete NativeCertificate instantiation for ComputableInO and ComputableInPolySpace bounds.
+-- Concrete NativeCertificate instantiation for ComputableInOWithOutput and ComputableInPolySpace
+-- bounds.
 private noncomputable def zeroCountCert :
     NativeCertificate (fun _ : List (List Bool) => 0) (encList encBits) encNat :=
   NativeCertificate.const 0
 
 -- Compositional fun_prop check for candidate decoding + mod-2 row materialization, plus
--- ComputableInO and ComputableInPolySpace bounds.
+-- ComputableInOWithOutput and ComputableInPolySpace bounds.
 example :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × ℕ => materializeTestRow p.1.1 (decodeTestTuple p.1.1 p.1.2 p.2))
       (encProd (encProd encUnary encUnary) encNat) encBits ∧
     (∃ poly : ℕ → ℕ, Cslib.PolynomiallyBounded poly ∧
-      ComputableInO
+      ComputableInOWithOutput
         (fun a : ℕ × ℕ × List (List Bool) => selectBestTestRow (fun _ => 0) a.1 a.2.1 a.2.2)
         encSelectBestIn encBits
         (fun a => (candidateTupleCount a.1 a.2.1 + 1) *

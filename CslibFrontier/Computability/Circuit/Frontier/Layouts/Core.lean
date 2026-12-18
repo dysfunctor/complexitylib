@@ -127,7 +127,8 @@ theorem Saturated.card_blocks_le_card_external (hc : c.Saturated)
 /-- **The density of the core.** A saturated compression with budget `d` of a connected
 multigraph into at least two blocks has at most `3 d / (2d - 3)` times the cycle rank of the
 multigraph external edges: `(2d - 3) |E(core)| ≤ 3 d β₁`. -/
-theorem Saturated.mul_card_external_le (hc : c.Saturated) (hG : G.toSimpleGraph.Connected)
+theorem Saturated.mul_card_external_le [Finite V] (hc : c.Saturated)
+    (hG : G.toSimpleGraph.Connected)
     (two : 1 < Nat.card c.blocks) :
     (2 * d - 3) * Nat.card c.external ≤ 3 * d * G.cycleRank := by
   classical
@@ -138,7 +139,9 @@ theorem Saturated.mul_card_external_le (hc : c.Saturated) (hG : G.toSimpleGraph.
   rw [← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card] at hdens
   have hcard := c.card_add_card_external_le
   have hconn := G.card_le_card_add_one_of_connected hG
-  have hβ : Nat.card E + 1 ≤ G.cycleRank + Nat.card V := by grind [cycleRank]
+  have hβ : Nat.card E + 1 ≤ G.cycleRank + Nat.card V := by
+    rw [G.cycleRank_eq_card_add_one_sub hG]
+    omega
   -- Some block of the core has between three and `d` edges, so `d = k + 3`.
   obtain ⟨k, rfl⟩ : ∃ k, d = k + 3 := by
     obtain ⟨B⟩ := (Nat.card_pos_iff.mp (by omega : 0 < Nat.card c.blocks)).1

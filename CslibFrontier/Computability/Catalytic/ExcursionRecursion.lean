@@ -25,7 +25,7 @@ memory, but only its phase and its local value.
 
 `Cslib.Catalytic.ExcursionRecursion.Program.Computes.inSpace` is the space bound: the shared
 cursor and memory, once, and a constant number of bits per level. It is an instance of
-`Turing.MultiTapeTM.ComputableInSpace.recWithState`.
+`Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWithState`.
 
 ## Main definitions
 
@@ -52,7 +52,7 @@ public section
 
 namespace Cslib.Catalytic.ExcursionRecursion
 
-open Turing MultiTapeTM ComputableInSpace
+open Turing MultiTapeTM ComputableInSpaceWithOutput
 
 variable {α κ χ L β : Type} {m : ℕ}
 
@@ -140,22 +140,22 @@ registers of a visit are the phase, the visited value, the memory and the local 
 structure Program.InSpace (encA : α ↪ List Bool) (encK : κ ↪ List Bool) (encC : χ ↪ List Bool)
     (encB : β ↪ List Bool) (S : α → ℕ) : Prop where
   /-- The values at the leaves. -/
-  leaf : ComputableInSpace R.leaf (encProd encK encA) (encSilentOption encB)
+  leaf : ComputableInSpaceWithOutput R.leaf (encProd encK encA) (encSilentOption encB)
     fun q => (encK q.1).length + S q.2
   /-- The moves to an endpoint. -/
-  enter : ComputableInSpace R.enter (encProd (encEndpoint encK) encA) encK
+  enter : ComputableInSpaceWithOutput R.enter (encProd (encEndpoint encK) encA) encK
     fun q => (encEndpoint encK q.1).length + S q.2
   /-- The moves back from an endpoint. -/
-  leave : ComputableInSpace R.leave (encProd (encEndpoint encK) encA) encK
+  leave : ComputableInSpaceWithOutput R.leave (encProd (encEndpoint encK) encA) encK
     fun q => (encEndpoint encK q.1).length + S q.2
   /-- The visits. -/
-  step : ComputableInSpace R.step
+  step : ComputableInSpaceWithOutput R.step
     (encProd (encProd (encProd (encFinite (Fin (m + 1))) encB) (encProd encC (encFinite L))) encA)
     (encProd encC (encFinite L)) fun q =>
       (encProd (encProd (encFinite (Fin (m + 1))) encB) (encProd encC (encFinite L)) q.1).length +
         S q.2
   /-- The values of inner nodes. -/
-  out : ComputableInSpace R.out (encProd (encProd encK (encFinite L)) encA) encB
+  out : ComputableInSpaceWithOutput R.out (encProd (encProd encK (encFinite L)) encA) encB
     fun q => (encProd encK (encFinite L) q.1).length + S q.2
 
 variable (encK encC encB) in
@@ -164,7 +164,7 @@ private noncomputable abbrev encControl : (Frame L m × Option β) × κ × χ �
   encProd (encProd (encFinite (Frame L m)) (encSilentOption encB)) (encProd encK encC)
 
 private theorem body_inSpace (h : R.InSpace encA encK encC encB S) :
-    ComputableInSpace (R.body v₀) (encProd (encControl encK encC encB) encA)
+    ComputableInSpaceWithOutput (R.body v₀) (encProd (encControl encK encC encB) encA)
       (encProd (encSum (encProd (encFinite (Frame L m)) (encFinite (Frame L m))) encB)
         (encProd encK encC))
       fun x => (encControl (L := L) (m := m) encK encC encB x.1).length + S x.2 +
@@ -181,11 +181,11 @@ private theorem body_inSpace (h : R.InSpace encA encK encC encB S) :
   have ho := hreg.fst'.snd'
   have hk := hreg.snd'.fst'
   have hc := hreg.snd'.snd'
-  have hnode : ComputableInSpace R.node _ encK Bs :=
+  have hnode : ComputableInSpaceWithOutput R.node _ encK Bs :=
     (budget_let (budget_prod (budget_finite (encC := encBool)
       (fun f : Frame L m => R.side (f.getD (0, R.loc)).1) hf) hk) h.leave hctx hS).of_enc_eq
       fun ⟨⟨⟨_, _⟩, _, _⟩, _⟩ => rfl
-  have hafter : ComputableInSpace (R.after v₀) _ (encProd encC (encFinite L)) Bs :=
+  have hafter : ComputableInSpaceWithOutput (R.after v₀) _ (encProd encC (encFinite L)) Bs :=
     (budget_let (budget_prod
       (budget_prod (budget_finite (encC := encFinite (Fin (m + 1)))
         (fun f : Frame L m => (f.getD (0, R.loc)).1) hf) (budget_optionGetD v₀ ho))
@@ -372,12 +372,13 @@ theorem Program.Computes.inSpace {value : α → κ → β} {height : α → κ 
     {ValidK : α → κ → Prop} {ValidC : α → χ → Prop}
     (h : R.Computes value height ValidK ValidC) (hR : R.InSpace encA encK encC encB S)
     {k₀ : α → κ} {c₀ : α → χ} {G : α → ℕ}
-    (hk₀ : ComputableInSpace k₀ encA encK S) (hc₀ : ComputableInSpace c₀ encA encC S)
+    (hk₀ : ComputableInSpaceWithOutput k₀ encA encK S)
+      (hc₀ : ComputableInSpaceWithOutput c₀ encA encC S)
     (hValidK : ∀ a, ValidK a (k₀ a)) (hValidC : ∀ a, ValidC a (c₀ a))
     (hlenK : ∀ a k, ValidK a k → (encK k).length ≤ G a)
     (hlenC : ∀ a c, ValidC a c → (encC c).length ≤ G a)
     (hlenB : ∀ a k, ValidK a k → (encB (value a k)).length ≤ G a) :
-    ComputableInSpace (fun a => value a (k₀ a)) encA encB fun a =>
+    ComputableInSpaceWithOutput (fun a => value a (k₀ a)) encA encB fun a =>
       S a + G a + height a (k₀ a) + Nat.log2 (encA a).length := by
   rcases isEmpty_or_nonempty α with hα | ⟨⟨a₀⟩⟩
   · exact (hk₀.of_enc_eq fun a => isEmptyElim a).mono_le fun a => isEmptyElim a

@@ -34,7 +34,7 @@ def inputNetwork : step.geometry.InputNetwork K :=
 
 variable [CommSemiring K]
   (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
-    (cyclicTag (tagNumbers (tagBits (2 ^ j)))))
+    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))))
   (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
 
 /-- Arguments of an original coefficient on the numbered darts before this step. -/
@@ -52,7 +52,7 @@ def packedArguments
     (bits : (e : Arc (n * 2 ^ tagBits (2 ^ j)) out r) →
       BitString ((step.outputNumbering.network term.network).width e))
     (e : step.geometry.IncidentSlots (first := step.layout) (out := out)
-      (cyclicTag (tagNumbers (tagBits (2 ^ j)))) (step.outputNumbering.nodes.symm v)) :
+      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) (step.outputNumbering.nodes.symm v)) :
     BitString (step.geometry.paddedWidth term.width e.val) :=
   ((Equiv.piCongrLeft' (fun e => BitString (term.network.width e))
     step.outputNumbering.edges).symm bits) e.val
@@ -65,7 +65,7 @@ noncomputable def termEvaluation :
     (fun a y m => partyMaps term.order (step.inputNetwork N).width term.width
       term.entry (extendArgs a) m.motif m.party
         (step.geometry.localMapInput term.width term.kept_pos
-          (cyclicTag (tagNumbers (tagBits (2 ^ j)))) _
+          (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) _
           (step.packedArguments term v bits) y m))
   correct v bits := by
     let physical := step.outputNumbering.nodes.symm v
@@ -80,7 +80,7 @@ noncomputable def termEvaluation :
       partyMaps term.order (step.inputNetwork N).width term.width term.entry
         (extendArgs a) m.motif m.party
         (step.geometry.localMapInput term.width term.kept_pos
-          (cyclicTag (tagNumbers (tagBits (2 ^ j)))) physical args y m)
+          (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) physical args y m)
     have hOld (a y u) : (step.geometry.inputTensor (step.inputNetwork N) u.val) (a u) =
         old a y u := rfl
     have physicalTensor : (step.outputNumbering.network term.network).tensor v bits =

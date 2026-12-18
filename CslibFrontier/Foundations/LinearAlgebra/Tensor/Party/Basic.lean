@@ -59,6 +59,8 @@ of size `r` and the wire `wire K n p q` of dimension `n` between two parties.
   `Cslib.PartyTensor.CoveredBy.mono`, `Cslib.PartyTensor.CoveredBy.mul`,
   `Cslib.PartyTensor.CoveredBy.push`, `Cslib.PartyTensor.CoveredBy.mapEntries`:
   covers compose and are compatible with the operations.
+* `Cslib.PartyTensor.push_coveredBy_iff`: a cover after regrouping legs splits into a cover
+  before regrouping. Each regrouped term is a restriction of its supplier.
 * `Cslib.PartyTensor.CoveredBy.exists_entry_ne_zero`: a cover of a tensor with a nonzero entry
   has a member with a nonzero entry.
 * `Cslib.PartyTensor.exists_push_entry_ne_zero_iff`: a push-forward has a nonzero entry exactly
@@ -398,6 +400,26 @@ theorem CoveredBy.push (π : J → I) {s : PartyTensor K J} {b : κ → PartyTen
   refine ⟨fun k => (L k).push π, fun x => ?_⟩
   rw [push_entry, hL]
   exact Finset.sum_congr rfl fun k _ => (LocalMap.eval_push π (L k) (b k).entry x).symm
+
+/-- A cover of a push-forward splits into a cover on the original parties whose terms,
+pushed forward separately, are restrictions of the corresponding suppliers. The placement
+may merge parties or leave some fibers empty.
+
+The forward direction isolates the step before applying a retraction in
+[AnthropicVPVNP2026], module `Paper.Extension`, proof of `prop_extend_cover`, lines 48–62.
+Here we reuse the same local maps and also give the converse. -/
+theorem push_coveredBy_iff {π : J → I} {s : PartyTensor K J} {b : κ → PartyTensor K I} :
+    (push π s).CoveredBy b ↔
+      ∃ c : κ → PartyTensor K J, s.CoveredBy c ∧ ∀ k, push π (c k) ≤ b k := by
+  constructor
+  · rintro ⟨L, hL⟩
+    let e : (∀ j, s.Index j) ≃ (∀ q, (push π s).Index q) :=
+      Equiv.piCongrFiberwise (f := π) fun _ => Equiv.refl _
+    let v k := (L k).eval (b k).entry
+    exact ⟨fun k => s.withEntry (v k ∘ e), CoveredBy.withEntry s _ (fun x => hL (e x)),
+      fun k => ⟨L k, funext fun y => congrArg (v k) (e.apply_symm_apply y).symm⟩⟩
+  · rintro ⟨c, hc, hr⟩
+    exact (hc.push π).mono hr
 
 end Cover
 

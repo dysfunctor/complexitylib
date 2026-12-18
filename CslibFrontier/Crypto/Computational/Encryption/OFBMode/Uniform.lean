@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream.Reduction
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.Encryption.OFBMode
 import CslibFrontier.Tactic.EncLen
@@ -51,8 +52,9 @@ previous one, keeping at most `n` bits of the reply.
   Here every whole-block length is admitted, which implies the statement for every `ℓ`.
 * **Two fixed-bit distinguishers.** As for `prfCipher`, the bound uses the PRF advantages of
   `ofbToPrfDistinguisher adversary false` and `ofbToPrfDistinguisher adversary true`. Its collision
-  term is `2 (Q L) (Q L + L) / 2 ^ n` for `Q` requests of at most `L` bits, from the typed bound
-  `K (K + ℓ) / 2 ^ n` with `K = Q L` blocks in total and at most `ℓ = L` per request.
+  term is `2 (Q B) (Q B + B) / 2 ^ n` for `Q` requests whose left messages have at most `B` blocks,
+  from the typed bound `K (K + ℓ) / 2 ^ n` with `K = Q B` blocks in total and at most `ℓ = B` per
+  request.
 
 ## Main definitions
 
@@ -334,42 +336,44 @@ private theorem run_ofbKeystreamQueries_randomFunction {n : ℕ} (f : BitString 
   rw [run_ofbKeystreamQueries, iterate_randomFunction_ofFn, List.nil_append]
 
 /-- Against the random-function oracle of any table `f`, `ofbToPrfDistinguisher adversary bit` has
-the law of `ofbReduction ℓ bit (blockModeWordAdversary adversary n)` run against `f`, when requests
-have at most `ℓ` bits. This single identity covers both `prfIdealGame` (uniform `f`) and
+the law of `ofbReduction B bit (blockModeWordAdversary adversary n)` run against `f`, when left
+messages have at most `B` blocks. This single identity covers both `prfIdealGame` (uniform `f`) and
 `prfRealGame` for any length-preserving family via `randomFunctionOracle_keyed`. -/
 private theorem eval_run_ofbToPrfDistinguisher (adversary : OracleDistinguisher) (bit : Bool)
-    {n ℓ : ℕ} (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ)
+    {n B : ℕ} (hB : (adversary n []).QueriesSatisfy fun request =>
+      (undelimit request.2).length / n ≤ B)
     (f : BitString n → BitString n) :
     ProbComp.eval (((ofbToPrfDistinguisher adversary bit) n []).run
         fun request => pure (randomFunctionOracle n f request.2)) =
       ProbComp.eval
-        ((ofbReduction ℓ bit (blockModeWordAdversary adversary n)).run fun x => pure (f x)) :=
+        ((ofbReduction B bit (blockModeWordAdversary adversary n)).run fun x => pure (f x)) :=
   eval_run_ivStreamToPrfDistinguisher
     (keystreamBlocks := fun iv blocks => ofbChain f iv blocks)
     (fun iv blocks => length_ofbChain f iv blocks)
     (fun iv blocks => run_ofbChainQueries f iv blocks)
-    (run_ofbKeystreamQueries_randomFunction f) adversary bit hℓ
+    (run_ofbKeystreamQueries_randomFunction f) adversary bit hB
 
-/-- Against a uniform random function, the reduction for an adversary whose requests have at most
-`ℓ` bits is the typed OFB reduction for the block-mode adversary. -/
+/-- Against a uniform random function, the reduction for an adversary whose left messages have at
+most `B` blocks is the typed OFB reduction for the block-mode adversary. -/
 private theorem eval_prfIdealGame_ofbToPrfDistinguisher (adversary : OracleDistinguisher)
-    (bit : Bool) {n ℓ : ℕ}
-    (hℓ : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ ℓ) :
+    (bit : Bool) {n B : ℕ}
+    (hB : (adversary n []).QueriesSatisfy fun request => (undelimit request.2).length / n ≤ B) :
     ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary bit) n) =
       ProbComp.eval (PRF.idealExperiment
-        (ofbReduction ℓ bit (blockModeWordAdversary adversary n))) := by
+        (ofbReduction B bit (blockModeWordAdversary adversary n))) := by
   simp only [prfIdealGame, id_eq, PRF.idealExperiment, ProbComp.eval_bind]
-  exact congrArg _ (funext fun f => eval_run_ofbToPrfDistinguisher adversary bit hℓ f)
+  exact congrArg _ (funext fun f => eval_run_ofbToPrfDistinguisher adversary bit hB f)
 
 /-- **Concrete CPA bound for OFB mode**, after [BonehShoup2023], Exercise 5.15(b), which asks for
 CPA security and states no concrete bound. At parameter `n`, an adversary making at most `Q`
-requests of at most `L` bits has CPA advantage against `ofbWordEncrypt family` at most the PRF
-advantages of `ofbToPrfDistinguisher adversary false` and `ofbToPrfDistinguisher adversary true`
-plus `2 (Q L) (Q L + L) / 2 ^ n`, from the typed chain-collision bound. -/
+requests whose left messages have at most `B` blocks has CPA advantage against
+`ofbWordEncrypt family` at most the PRF advantages of `ofbToPrfDistinguisher adversary false` and
+`ofbToPrfDistinguisher adversary true` plus `2 (Q B) (Q B + B) / 2 ^ n`, from the typed
+chain-collision bound. -/
 theorem advantage_ofbWordCPAGame_le {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (adversary : OracleDistinguisher) {n Q L : ℕ} (hQ : (adversary n []).IsQueryBounded Q)
-    (hL : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ L) :
+    (adversary : OracleDistinguisher) {n Q B : ℕ} (hQ : (adversary n []).IsQueryBounded Q)
+    (hB : (adversary n []).QueriesSatisfy fun request => (undelimit request.2).length / n ≤ B) :
     (Game.advantage
       (ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
         (ofbWordEncrypt family) adversary false n))
@@ -381,17 +385,17 @@ theorem advantage_ofbWordCPAGame_le {family : List Bool → List Bool → List B
       (Game.advantage
         (ProbComp.eval (prfRealGame id family (ofbToPrfDistinguisher adversary true) n))
         (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary true) n)) : ℝ) +
-      2 * ((Q : ℝ) * L) * ((Q : ℝ) * L + L) / 2 ^ n := by
+      2 * ((Q : ℝ) * B) * ((Q : ℝ) * B + B) / 2 ^ n := by
   rw [← eval_prfRealGame_ofbToPrfDistinguisher hlen adversary false n,
     ← eval_prfRealGame_ofbToPrfDistinguisher hlen adversary true n]
-  have hcost := isCostBounded_blockModeWordAdversary hQ L
-  have h₀ := advantage_idealExperiment_ofbReduction_le L false hcost
-  have h₁ := advantage_idealExperiment_ofbReduction_le L true hcost
-  rw [← eval_prfIdealGame_ofbToPrfDistinguisher adversary false hL] at h₀
-  rw [← eval_prfIdealGame_ofbToPrfDistinguisher adversary true hL] at h₁
+  have hcost := isCostBounded_blockModeWordAdversary hQ B
+  have h₀ := advantage_idealExperiment_ofbReduction_le B false hcost
+  have h₁ := advantage_idealExperiment_ofbReduction_le B true hcost
+  rw [← eval_prfIdealGame_ofbToPrfDistinguisher adversary false hB] at h₀
+  rw [← eval_prfIdealGame_ofbToPrfDistinguisher adversary true hB] at h₁
   refine (advantage_le_four _
     (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary false) n))
-    (ProbComp.eval (blockModeIdealExperiment L (blockModeWordAdversary adversary n)))
+    (ProbComp.eval (blockModeIdealExperiment B (blockModeWordAdversary adversary n)))
     (ProbComp.eval (prfIdealGame id id (ofbToPrfDistinguisher adversary true) n)) _).trans ?_
   rw [Nat.cast_mul] at h₀ h₁
   ring_nf at h₀ h₁ ⊢
@@ -410,8 +414,11 @@ theorem PseudorandomFunction.indcpa_ofbWordEncrypt {family : List Bool → List 
   let P : ℕ → ℕ := fun n => c * (n + 2) ^ d
   have hq (n : ℕ) : (adversary n []).IsQueryBounded (P n) := by
     simpa only [P, List.length_nil, Nat.add_zero] using (hbounds n []).1
-  have hl (n : ℕ) : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ P n := by
-    simpa only [P, List.length_nil, Nat.add_zero] using (hbounds n []).2
+  have hl (n : ℕ) : (adversary n []).QueriesSatisfy fun request =>
+      (undelimit request.2).length / n ≤ P n := by
+    have hbit : (adversary n []).QueriesSatisfy fun request => request.2.length ≤ P n := by
+      simpa only [P, List.length_nil, Nat.add_zero] using (hbounds n []).2
+    exact hbit.mono fun _ h => (Nat.div_le_self _ _).trans ((length_undelimit_le _).trans h)
   have hprf₀ := hprf.secure (ofbToPrfDistinguisher adversary false)
     (isOraclePPT_ofbToPrfDistinguisher hadversary false)
   have hprf₁ := hprf.secure (ofbToPrfDistinguisher adversary true)

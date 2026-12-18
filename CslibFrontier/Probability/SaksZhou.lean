@@ -351,7 +351,7 @@ Under the hypotheses of `dens_snapIter_ne_le`, the pairs `(y, z)` for which some
 `M̂_{n₂} - M ^ (n₁ ^ n₂)` has absolute sum greater than `(∑_{k < n₂} n₁ ^ k) w 2 ^ (1 - d)` have
 density at most `n₂ (ε + w ^ 2 (2 ^ d ε + 2 ^ (-d)))`. Only the probability statement of
 Lemma A.4 is formalized: `pow` is an arbitrary function, and the space clause is left to the
-space-bounded realization ([#474](https://github.com/cslib-community/cslib-frontier/issues/474)).
+space-bounded realization ([#9624](https://github.com/cslib-community/cslib-frontier/issues/9624)).
 -/
 theorem dens_snapIter_far_le {Ω : Type*} [Fintype Ω] (d n₁ n₂ : ℕ)
     (pow : Matrix ι ι ℝ → Ω → Matrix ι ι ℝ) {M : Matrix ι ι ℝ} {ε : ℝ}

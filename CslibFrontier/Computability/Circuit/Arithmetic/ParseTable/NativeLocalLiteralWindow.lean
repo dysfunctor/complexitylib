@@ -146,7 +146,7 @@ theorem pinnedDiagram_literal_processorRow (spec : ExteriorSpec a o) (hn : 4096 
       exact hc.not_gt (liftSlots_row_lt hR _)
   rw [pinnedDiagram_literal, hpinNone, Option.getD_none]
   change rectangleLiteral checker processor (rectangle C checker processor src n R).checkerCount
-    _ _ C c = _
+    C c = _
   exact ite_eq_right (Nat.not_lt.mpr hc)
 
 end ProcessorRows

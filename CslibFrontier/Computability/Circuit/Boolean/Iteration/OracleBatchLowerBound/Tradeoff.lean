@@ -98,7 +98,8 @@ and `⌈log₂ m⌉ ≤ n`. -/
 private theorem finite_lower_bound_simplified {n k r S Q : ℕ}
     (hk : 1 ≤ k) (hkN : k < 2 ^ n) (hr : 1 ≤ r) (hm : r * k ≤ 2 ^ n)
     (advice : Equiv.Perm (Fin (2 ^ n)) → BitString S)
-    (alg : BitString S → (Fin k ↪ Fin (2 ^ n)) → QueryTree (2 ^ n) (Fin k → Fin (2 ^ n)) Q)
+    (alg : BitString S → (Fin k ↪ Fin (2 ^ n)) →
+      QueryTree (Fin (2 ^ n)) (Fin (2 ^ n)) (Fin k → Fin (2 ^ n)) Q)
     (halg : ∀ π B j, (alg (advice π) B).eval π j = π.symm (B j)) :
     ((r * k : ℕ) : ℝ) *
       (Real.logb 2 ((r : ℝ) / (4 * Real.exp 1)) -
@@ -168,7 +169,8 @@ theorem oracle_batch_inversion_tradeoff {n k S Q : ℕ} {ε : ℝ}
     (hk_pos : 1 ≤ k) (hk_le : (k : ℝ) ≤ (2 : ℝ) ^ ((1 - 2 * ε) * (n : ℝ)))
     (hQ_le : (Q : ℝ) ≤ (ε / (32 * Real.exp 1)) * (2 : ℝ) ^ ((1 - ε) * (n : ℝ)))
     (advice : Equiv.Perm (Fin (2 ^ n)) → BitString S)
-    (alg : BitString S → (Fin k ↪ Fin (2 ^ n)) → QueryTree (2 ^ n) (Fin k → Fin (2 ^ n)) Q)
+    (alg : BitString S → (Fin k ↪ Fin (2 ^ n)) →
+      QueryTree (Fin (2 ^ n)) (Fin (2 ^ n)) (Fin k → Fin (2 ^ n)) Q)
     (halg : ∀ π B j, (alg (advice π) B).eval π j = π.symm (B j)) :
     (3 * ε / 16) * (n : ℝ) * (2 : ℝ) ^ n ≤ (S : ℝ) + 1 ∨
       (1 ≤ Q ∧ (ε ^ 2 / 8) * (k : ℝ) * (n : ℝ) * (2 : ℝ) ^ n ≤ ((S : ℝ) + 1) * (Q : ℝ)) := by

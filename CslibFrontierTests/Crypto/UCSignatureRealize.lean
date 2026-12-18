@@ -69,10 +69,11 @@ example (S : WordSignatureScheme)
           (ProbOracleComp.query q)
       have hget (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ) :
           IsOraclePPTOn (Operation := (WordInterface.exec sigPartyPort sigRealNetPort).Channel)
-            encEnvParam ((WordInterface.exec sigPartyPort sigRealNetPort).reply q) (get q) := by
-        exact (WordInterface.exec sigPartyPort sigRealNetPort).isOraclePPTOn_lowerWith_query
-          (query := fun _ : EnvParam => q) (limit := EnvParam.replyBound) (.const _) (.const _)
-          (by fun_prop)
+            encEnvParam ((WordInterface.exec sigPartyPort sigRealNetPort).reply q) (get q) :=
+        IsOraclePPTOn.iff_encoded.mpr <|
+          (WordInterface.exec sigPartyPort sigRealNetPort).isOraclePPTOn_lowerWith_query
+            (query := fun _ : EnvParam => q) (limit := EnvParam.replyBound) (.const _) (.const _)
+            (by fun_prop)
       have hthen (q : (Fin 2 × SigInput) ⊕ RoutedNetQ 2 SigInput SigNetQ)
           {rest : EnvParam →
             FunctionOracleComp (WordInterface.exec sigPartyPort sigRealNetPort).Channel Bool}

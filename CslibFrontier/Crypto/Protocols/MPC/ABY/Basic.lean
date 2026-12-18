@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Primitives.Garbling.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
+public import CslibFrontier.Crypto.Protocols.MPC.TwoParty
 public import CslibFrontier.Foundations.Data.BitString.ZModPow2
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
@@ -179,15 +180,15 @@ theorem activeLabels_uniform {k : ℕ} {L : Type} [Fintype L] [Nonempty L] (x : 
 /-- Per-party view of a `YShare k L`: party `0` holds `YGarblerShare k L` and party `1` holds
 active wire labels `Fin k → L × Bool`. -/
 @[expose, reducible] def YaoPartyType (k : ℕ) (L : Type) : Fin 2 → Type :=
-  Fin.cases (YGarblerShare k L) (fun _ => Fin k → L × Bool)
+  TwoPartyFamily (YGarblerShare k L) (Fin k → L × Bool)
 
 /-- Standard two-party coin family: party `0` draws from `C` and party `1` uses `Unit`. -/
 @[expose, reducible] def TwoPartyCoins (C : Type) : Fin 2 → Type :=
-  Fin.cases C (fun _ => Unit)
+  TwoPartyFamily C Unit
 
 /-- Package party `0`'s coin `c₀ : C` and party `1`'s trivial coin `()` into `TwoPartyCoins C`. -/
 @[expose] def twoPartyCoinsOf {C : Type} (c₀ : C) (i : Fin 2) : TwoPartyCoins C i :=
-  Fin.cases c₀ (fun _ => ()) i
+  twoPartyTuple c₀ () i
 
 /-- Standard two-party coin sampler: `P₀` samples uniformly from `C`, `P₁` uses `()`. -/
 @[expose] noncomputable def sampleTwoPartyCoins (C : Type) [Fintype C] [Nonempty C] (i : Fin 2) :

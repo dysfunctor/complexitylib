@@ -95,7 +95,7 @@ The reduction emits canonical framed triples, while its equivalence holds for ev
 word interpreted by the documented total decoders. -/
 theorem boundedHalting_polyTimeReducible :
     PolyTimeReducible encBits encBits BoundedHalting BoundedTermination := by
-  obtain ⟨k, c₁, c₂, s, hdec⟩ :=
+  obtain ⟨k, c₁, c₂, hdec⟩ :=
     mem_E_iff.mp (compl_mem_E BoundedHalting.mem_E)
   obtain ⟨g, ⟨kt, State, hfin, tm, htm⟩, hg⟩ :=
     decidableInTimeAndSpace_iff.mp hdec

@@ -58,6 +58,13 @@ import lines as sets and writes them in that order:
 `git config merge.leanagg.driver 'python3 scripts/resolve_aggregate_conflict.py %O %A %B'`.
 Without it, git merges them as text; regenerate them with `lake exe mk_all` rather than trusting a
 hand or `merge=union` merge.
+The [assumptions inventory](manual/programs-crypto-and-probability/assumptions.md) and the
+reduction-witness baseline (`scripts/reduction_witnesses_baseline.json`) also have opt-in
+entry-wise drivers (`assumptionsmd` and `witnessesjson`), which merge non-conflicting additions,
+edits and deletions and fail closed on conflicts or malformed schema:
+`git config merge.assumptionsmd.driver 'python3 scripts/resolve_assumptions_conflict.py --driver %O %A %B'`
+and
+`git config merge.witnessesjson.driver 'python3 scripts/resolve_witnesses_conflict.py --driver %O %A %B'`.
 
 Develop against representative clients and state the public contract: model or encodings,
 mathematical behavior, and resource or security claim. Test automation on ordinary expressions,
@@ -162,7 +169,7 @@ Do not introduce tuple type synonyms such as
 `Set (List (ℕ × ℕ) × ℕ × ℕ)` or `Set (Graph × ℕ)`. Named fields document the mathematical
 components in `doc-gen4`, enable dot-notation, and eliminate positional projections before they
 start, while `enc_structure` supplies the embedding and its `fun_prop` projection and constructor
-certificates across degree, `ComputableInO`, `ComputableInSpace` and `ComputableInPolyTime`. Keep
+certificates across degree, `ComputableInOWithOutput`, `ComputableInSpaceWithOutput` and `ComputableInPolyTime`. Keep
 ordinary `Prod` (`×`) for generic binary combinators, Cartesian products and uncurried
 multi-argument inputs such as an NP verifier `Instance × List Bool → Bool`.
 
@@ -217,7 +224,7 @@ module's statements with a documented, reducible `abbrev`, give domain encodings
 declare field-tuple structure encodings with `enc_structure`, and keep unary versus binary,
 representations and framing visible in the name or its docstring. For example, the query-machine
 certificates take
-`ComputableInSpace M.next (encStateRead encS) encS fun p => (encStateRead encS p).length`
+`ComputableInSpaceWithOutput M.next (encStateRead encS) encS fun p => (encStateRead encS p).length`
 rather than restating `encProd encS (encOption encBool)` twice; `encStateRead` is documented as a
 state paired with the bit read, with the state framed. Because the name is reducible, the
 statement is definitionally unchanged, and `enc_len`, `fun_prop` and the combinators' simp lemmas
@@ -608,7 +615,9 @@ The manuals' pages fall into three groups.
   [results inventory](results/README.md). A PR that changes a fact a registry records updates
   the registry in the same change.
 - **Procedure pages** are updated only when a procedure or role changes: `manual/workflows/` and
-  `README.md`, `BUILD.md`, `COMMANDS.md`, `MAINTAINING.md` and `AGENT_OPERATORS.md` in `manual/`.
+  `README.md`, `canonical-spines.md`, `BUILD.md`, `COMMANDS.md`, `MAINTAINING.md` and
+  `AGENT_OPERATORS.md` in `manual/` (`canonical-spines.md` is a non-exhaustive starting-point index
+  whose linked Lean files and docstrings remain authoritative if they move ahead).
   A PR that changes a build or validation command, a development or review procedure, or an agent
   role, delegation or handoff rule updates the page that describes it in the same change.
 - **Reference chapters** are frozen: `manual/index.md`, `manual/model-map.md` and every other page

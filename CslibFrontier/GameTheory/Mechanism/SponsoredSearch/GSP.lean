@@ -67,8 +67,9 @@ running-time claim is made.
 * `Cslib.GameTheory.SponsoredSearch.isGSPEquilibrium_iff`: exact characterization of tie-robust
   GSP equilibria by four deviation inequalities (move up, move down, drop out, enter)
   ([LahaiePennockSaberiVohra2007], base case of Exercise 28.4(a), p. 715).
-* `Cslib.GameTheory.SponsoredSearch.isGSPEquilibrium_of_isLocallyEnvyFree`: nonnegative
-  assortative bids with locally envy-free GSP payments form a tie-robust equilibrium.
+* `Cslib.GameTheory.SponsoredSearch.isGSPEquilibrium_of_isLocallyEnvyFree`: under
+  strictly decreasing positive CTRs, nonnegative assortative bids with locally envy-free GSP
+  payments form a tie-robust equilibrium.
 * `Cslib.GameTheory.SponsoredSearch.gspSlotPrice_minEnvyFreeBid`: the GSP slot payments under
   `minEnvyFreeBid` equal `minEnvyFreePrice`.
 * `Cslib.GameTheory.SponsoredSearch.isGSPEquilibrium_minEnvyFreeBid`: for every assortative
@@ -461,8 +462,11 @@ theorem isGSPEquilibrium_iff {μ : Fin k → ℝ} (hμ_nonneg : ∀ i, 0 ≤ μ 
       · rw [gspUtility_of_not_mem_range μ v b σ hx]
 
 /-- **Locally envy-free strengthens Nash (unit-weight)** ([LahaiePennockSaberiVohra2007], §28.3.2
-& Exercise 28.4(a), p. 715): any nonnegative assortative bid profile whose GSP slot payments are
-locally envy-free is a tie-robust full-information GSP Nash equilibrium. -/
+& Exercise 28.4(a), p. 715): under strictly decreasing positive CTRs `μ`, any nonnegative
+assortative bid profile whose GSP slot payments are locally envy-free is a tie-robust
+full-information GSP Nash equilibrium. Strictness cannot be weakened to `Antitone μ`: across
+equal CTRs local envy-freeness does not order the values, so its adjacent-slot conditions need not
+rule out a profitable move up several slots. -/
 theorem isGSPEquilibrium_of_isLocallyEnvyFree {μ : Fin k → ℝ} (hμ : StrictAnti μ)
     (hμ_pos : ∀ i, 0 < μ i) {v b : ι → ℝ} (hb : ∀ j, 0 ≤ b j) {σ : Fin k ↪ ι}
     (hσ : IsAssortative b σ) (hlef : IsLocallyEnvyFree μ v σ (gspSlotPrice μ b σ)) :

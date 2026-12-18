@@ -39,8 +39,10 @@ privacy bridges for Tassa's Birkhoff-interpolation hierarchical secret-sharing s
   vanishing Shannon mutual information (`birkhoffMSP_mutualInfo_eq_zero_of_not_polya`, also
   requiring no injectivity assumption on `pt`).
 * **Out of scope here:** Computable modular sharing (`ComputableInPolyTime`) and elimination-based
-  reconstruction circuit bounds follow in the next layer of #10772 (no registered cited headline
-  is claimed here; references are plain-prose without verified primary-source locators).
+  reconstruction circuit bounds are in
+  `CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.Efficiency`
+  (no registered cited headline is claimed here; references are plain-prose without verified
+  primary-source locators).
 
 ## Main definitions
 

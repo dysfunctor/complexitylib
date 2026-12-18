@@ -33,7 +33,7 @@ local notation "V" => (n * 2 ^ tagBits (2 ^ j)) * 2 ^ r
 
 /-- Subdivision counts in the physical eight-column supply order. -/
 def cutCounts (d out : ℕ) (first : Bool) (c : Fin 8) : ℕ :=
-  keptCount d out first (NativeAdmission.supplyOrder c)
+  keptCount d out first (supplyOrder c)
 
 local notation "cols" => cutCounts (2 ^ j) out step.layout
 local notation "gap" => out - physicalDegree (2 ^ j) out step.layout
@@ -48,7 +48,7 @@ def retainedCoordinates :
       left_inv := by rintro ⟨i, c, s⟩; simp
       right_inv := by rintro ⟨c, m, s⟩; simp }
   reorder.trans (Equiv.sigmaCongrLeft (β := fun e => step.geometry.Motif ×
-    Fin (keptCount (2 ^ j) out step.layout e)) NativeAdmission.supplyOrder)
+    Fin (keptCount (2 ^ j) out step.layout e)) supplyOrder)
 
 /-- Dense index of a physical position, using the numbered child vertex and remaining lane. -/
 def slotPositionNumber :=
@@ -64,12 +64,12 @@ def slotRow : Fin (M * (∑ c, cols c) + V * gap) ≃ step.geometry.PaddedSlot s
 
 /-- The row for one retained subdivision is obtained by one public column prefix. -/
 theorem slotRow_retained (i : Fin M) (c : Fin 8) (s : Fin (cols c)) :
-    (step.slotRow.symm (.inl ⟨NativeAdmission.supplyOrder c, step.motifAt i, s⟩)).val =
+    (step.slotRow.symm (.inl ⟨supplyOrder c, step.motifAt i, s⟩)).val =
       i.val * (∑ a, cols a) + bitOffset cols c.val + s.val := by
   let t : Fin (∑ a, cols a) := finSigmaFinEquiv ⟨c, s⟩
   let a := finProdFinEquiv (i, t)
   have id : step.slotRow (Fin.castAdd (V * gap) a) =
-      .inl ⟨NativeAdmission.supplyOrder c, step.motifAt i, s⟩ := by
+      .inl ⟨supplyOrder c, step.motifAt i, s⟩ := by
     simp only [slotRow, retainedCoordinates, Equiv.trans_apply,
       finSumFinEquiv_symm_apply_castAdd, Equiv.sumCongr_apply, Equiv.coe_trans,
       Equiv.prodCongr_apply, Equiv.coe_refl, Sum.map_inl, Function.comp_apply,

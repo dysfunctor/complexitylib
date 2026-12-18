@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.KernelVector
 public import CslibFrontier.Foundations.Data.Code.HintDecoding
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Circuits for Reed–Solomon decoding with a hint

@@ -43,7 +43,7 @@ private theorem twoStage_factor :
   ((weightedRev_factor _ _).comp (weightedRev_factor _ _)).mono fun w => by
     simp only [List.length_reverse, le_rfl]
 
-example : ∃ e : ℕ, ComputableInO
+example : ∃ e : ℕ, ComputableInOWithOutput
     (fun w : List Bool => (Option.some true).elim w.reverse
       fun b => (IndexFold.run (List.reverse ∘ Prod.snd) 2 (w, b).1).2)
     encBits encBits (fun w => 2 ^ w.length * (w.length + 1) ^ e)
@@ -74,7 +74,7 @@ example : ∃ e : ℕ, ComputableInO
 
 example : (List.reverse ∘ List.reverse) [true, false, false] = [true, false, false] := by decide
 example : (IndexFold.run (List.reverse ∘ Prod.snd) 3 [true, false]).2 = [false, true] := by decide
-example : ∃ e : ℕ, ComputableInO (List.reverse ∘ List.reverse) encBits encBits
+example : ∃ e : ℕ, ComputableInOWithOutput (List.reverse ∘ List.reverse) encBits encBits
     (fun w => (2 ^ w.length + 2 ^ (2 * w.length)) * (w.length + 1) ^ e)
     (fun w => (w.length + 1) ^ e) := twoStage_factor.computableInO
 example : ComputableInPolySpace (List.reverse ∘ List.reverse) encBits encBits :=

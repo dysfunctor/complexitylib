@@ -201,17 +201,17 @@ private theorem encDDHInput_ddhInputEquiv (x : F.DDHInput) :
 the two input encodings agree. -/
 theorem isPPT_toCyclicGroupFamily_iff (distinguisher : F.DDHDistinguisher) :
     CyclicGroupFamily.DDHDistinguisher.IsPPT (F := F.toCyclicGroupFamily) distinguisher ↔
-      distinguisher.IsPPT := by
-  constructor
-  · rintro ⟨k, State, hfin, machine, c, e, h⟩
-    refine ⟨k, State, hfin, machine, c, e, fun a => ?_⟩
-    rw [← F.encDDHInput_ddhInputEquiv a]
-    exact h (F.ddhInputEquiv a)
-  · rintro ⟨k, State, hfin, machine, c, e, h⟩
-    refine ⟨k, State, hfin, machine, c, e, fun a => ?_⟩
-    obtain ⟨a, rfl⟩ := F.ddhInputEquiv.surjective a
-    rw [F.encDDHInput_ddhInputEquiv a]
-    exact h a
+      distinguisher.IsPPT :=
+  ⟨fun h => h.congr_enc F.ddhInputEquiv (fun a => (F.encDDHInput_ddhInputEquiv a).symm)
+      (fun _ => rfl),
+    fun h => h.congr_enc F.ddhInputEquiv.symm
+      (fun a => by
+        obtain ⟨a, rfl⟩ := F.ddhInputEquiv.surjective a
+        simpa only [Equiv.symm_apply_apply] using F.encDDHInput_ddhInputEquiv a)
+      (fun a => by
+        obtain ⟨a, rfl⟩ := F.ddhInputEquiv.surjective a
+        rw [Equiv.symm_apply_apply]
+        rfl)⟩
 
 /-- On a prime-order family the DDH assumption over cyclic group families is the prime-order
 one. -/

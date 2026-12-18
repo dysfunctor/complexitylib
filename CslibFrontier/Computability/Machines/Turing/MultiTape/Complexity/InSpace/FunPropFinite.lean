@@ -50,7 +50,7 @@ adds them when a first search without them fails; a direct `fun_prop` client can
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 attribute [fun_prop] budget_finite budget_finMod
 
@@ -60,16 +60,17 @@ variable {α β γ : Type} {encIn : α ↪ List Bool} {encB : β ↪ List Bool} 
 /-- A conditional on a decidable proposition, within the budget. -/
 @[fun_prop]
 theorem budget_iteProp {p : α → Prop} [DecidablePred p] {f g : α → β}
-    (hc : ComputableInSpace (fun x => decide (p x)) encIn encBool Bs)
-    (hf : ComputableInSpace f encIn encB Bs) (hg : ComputableInSpace g encIn encB Bs) :
-    ComputableInSpace (fun x => if p x then f x else g x) encIn encB Bs :=
+    (hc : ComputableInSpaceWithOutput (fun x => decide (p x)) encIn encBool Bs)
+    (hf : ComputableInSpaceWithOutput f encIn encB Bs)
+      (hg : ComputableInSpaceWithOutput g encIn encB Bs) :
+    ComputableInSpaceWithOutput (fun x => if p x then f x else g x) encIn encB Bs :=
   (budget_ite hc hf hg).of_enc_eq fun x => by simp only [decide_eq_true_eq]
 
 /-- The negation of a decidable proposition, within the budget. This covers `≠` conditions. -/
 @[fun_prop]
 theorem budget_decideNot {p : α → Prop} [DecidablePred p]
-    (hp : ComputableInSpace (fun x => decide (p x)) encIn encBool Bs) :
-    ComputableInSpace (fun x => decide ¬p x) encIn encBool Bs :=
+    (hp : ComputableInSpaceWithOutput (fun x => decide (p x)) encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun x => decide ¬p x) encIn encBool Bs :=
   (budget_finite (encC := encBool) (fun b : Bool => !b) hp).of_enc_eq fun x => by
     simp only [decide_not]
 
@@ -77,42 +78,43 @@ theorem budget_decideNot {p : α → Prop} [DecidablePred p]
 compared, in space linear in them. The type need not be finite. -/
 @[fun_prop]
 theorem budget_decideEq [DecidableEq β] {f g : α → β}
-    (hf : ComputableInSpace f encIn encB Bs) (hg : ComputableInSpace g encIn encB Bs) :
-    ComputableInSpace (fun x => decide (f x = g x)) encIn encBool Bs :=
-  budget_comp_linear (of_inO (ComputableInO.eq encB)) (budget_prod hf hg)
+    (hf : ComputableInSpaceWithOutput f encIn encB Bs)
+      (hg : ComputableInSpaceWithOutput g encIn encB Bs) :
+    ComputableInSpaceWithOutput (fun x => decide (f x = g x)) encIn encBool Bs :=
+  budget_comp_linear (of_inO (ComputableInOWithOutput.eq encB)) (budget_prod hf hg)
 
 /-- The negation of a Boolean, within the budget. -/
 @[fun_prop]
-theorem budget_boolNot {a : α → Bool} (ha : ComputableInSpace a encIn encBool Bs) :
-    ComputableInSpace (fun x => !a x) encIn encBool Bs :=
+theorem budget_boolNot {a : α → Bool} (ha : ComputableInSpaceWithOutput a encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun x => !a x) encIn encBool Bs :=
   budget_finite (fun b : Bool => !b) ha
 
 /-- The conjunction of two Booleans, within the budget. -/
 @[fun_prop]
-theorem budget_boolAnd {a b : α → Bool} (ha : ComputableInSpace a encIn encBool Bs)
-    (hb : ComputableInSpace b encIn encBool Bs) :
-    ComputableInSpace (fun x => a x && b x) encIn encBool Bs :=
+theorem budget_boolAnd {a b : α → Bool} (ha : ComputableInSpaceWithOutput a encIn encBool Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun x => a x && b x) encIn encBool Bs :=
   budget_finite (fun p : Bool × Bool => p.1 && p.2) (budget_prod ha hb)
 
 /-- The disjunction of two Booleans, within the budget. -/
 @[fun_prop]
-theorem budget_boolOr {a b : α → Bool} (ha : ComputableInSpace a encIn encBool Bs)
-    (hb : ComputableInSpace b encIn encBool Bs) :
-    ComputableInSpace (fun x => a x || b x) encIn encBool Bs :=
+theorem budget_boolOr {a b : α → Bool} (ha : ComputableInSpaceWithOutput a encIn encBool Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun x => a x || b x) encIn encBool Bs :=
   budget_finite (fun p : Bool × Bool => p.1 || p.2) (budget_prod ha hb)
 
 /-- Whether an option is `none`, within the budget. -/
 @[fun_prop]
 theorem budget_optionIsNone {o : α → Option β}
-    (ho : ComputableInSpace o encIn (encSilentOption encB) Bs) :
-    ComputableInSpace (fun x => (o x).isNone) encIn encBool Bs :=
+    (ho : ComputableInSpaceWithOutput o encIn (encSilentOption encB) Bs) :
+    ComputableInSpaceWithOutput (fun x => (o x).isNone) encIn encBool Bs :=
   (budget_boolNot (budget_optionIsSome ho)).of_enc_eq fun x => by cases o x <;> rfl
 
 /-- The maximum of two binary naturals, within the budget. -/
 @[fun_prop]
-theorem budget_natMax {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => max (a x) (b x)) encIn encNat Bs :=
+theorem budget_natMax {a b : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => max (a x) (b x)) encIn encNat Bs :=
   (budget_ite (budget_natLt ha hb) hb ha).of_enc_eq fun x => congrArg encNat <| by
     simp only [decide_eq_true_eq]
     split_ifs <;> omega
@@ -120,55 +122,56 @@ theorem budget_natMax {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat 
 /-- Concatenating two bit words within the budget. -/
 @[fun_prop high]
 theorem budget_bitsAppend {f g : α → List Bool}
-    (hf : ComputableInSpace f encIn encBits Bs) (hg : ComputableInSpace g encIn encBits Bs) :
-    ComputableInSpace (fun x => f x ++ g x) encIn encBits Bs :=
+    (hf : ComputableInSpaceWithOutput f encIn encBits Bs)
+      (hg : ComputableInSpaceWithOutput g encIn encBits Bs) :
+    ComputableInSpaceWithOutput (fun x => f x ++ g x) encIn encBits Bs :=
   (hf.append hg (encD := encBits) fun _ => rfl).weaken (.add (.refl _) (.refl _))
 
 /-- Concatenating two framed lists within the budget. -/
 @[fun_prop]
 theorem budget_listAppend {f g : α → List β}
-    (hf : ComputableInSpace f encIn (encList encB) Bs)
-    (hg : ComputableInSpace g encIn (encList encB) Bs) :
-    ComputableInSpace (fun x => f x ++ g x) encIn (encList encB) Bs :=
+    (hf : ComputableInSpaceWithOutput f encIn (encList encB) Bs)
+    (hg : ComputableInSpaceWithOutput g encIn (encList encB) Bs) :
+    ComputableInSpaceWithOutput (fun x => f x ++ g x) encIn (encList encB) Bs :=
   (hf.append hg (encD := encList encB) fun _ => encList_append ..).weaken (.add (.refl _) (.refl _))
 
 /-- A function of a value of a finite type, through the canonical encoding of the value. -/
 @[fun_prop]
 theorem budget_finite_encFinite {f : α → β} [Finite β] (g : β → γ)
-    (hf : ComputableInSpace f encIn (encFinite β) Bs) :
-    ComputableInSpace (fun x => g (f x)) encIn encC Bs :=
+    (hf : ComputableInSpaceWithOutput f encIn (encFinite β) Bs) :
+    ComputableInSpaceWithOutput (fun x => g (f x)) encIn encC Bs :=
   budget_finite g hf
 
 /-- Equality of two values of a finite type, through the canonical encoding of the type. Not
 registered with `fun_prop`; `space` tries it after the registered rules. -/
 theorem budget_decideEq_encFinite [Finite β] [DecidableEq β] {f g : α → β}
-    (hf : ComputableInSpace f encIn (encFinite β) Bs)
-    (hg : ComputableInSpace g encIn (encFinite β) Bs) :
-    ComputableInSpace (fun x => decide (f x = g x)) encIn encBool Bs :=
+    (hf : ComputableInSpaceWithOutput f encIn (encFinite β) Bs)
+    (hg : ComputableInSpaceWithOutput g encIn (encFinite β) Bs) :
+    ComputableInSpaceWithOutput (fun x => decide (f x = g x)) encIn encBool Bs :=
   budget_decideEq hf hg
 
 /-- The conjunction of two decidable propositions, within the budget. Not registered with
 `fun_prop`; `space` tries it after the registered rules. -/
 theorem budget_decideAnd {p q : α → Prop} [DecidablePred p] [DecidablePred q]
-    (hp : ComputableInSpace (fun x => decide (p x)) encIn encBool Bs)
-    (hq : ComputableInSpace (fun x => decide (q x)) encIn encBool Bs) :
-    ComputableInSpace (fun x => decide (p x ∧ q x)) encIn encBool Bs :=
+    (hp : ComputableInSpaceWithOutput (fun x => decide (p x)) encIn encBool Bs)
+    (hq : ComputableInSpaceWithOutput (fun x => decide (q x)) encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun x => decide (p x ∧ q x)) encIn encBool Bs :=
   (budget_boolAnd hp hq).of_enc_eq fun x => by simp only [Bool.decide_and]
 
 /-- The disjunction of two decidable propositions, within the budget. Not registered with
 `fun_prop`; `space` tries it after the registered rules. -/
 theorem budget_decideOr {p q : α → Prop} [DecidablePred p] [DecidablePred q]
-    (hp : ComputableInSpace (fun x => decide (p x)) encIn encBool Bs)
-    (hq : ComputableInSpace (fun x => decide (q x)) encIn encBool Bs) :
-    ComputableInSpace (fun x => decide (p x ∨ q x)) encIn encBool Bs :=
+    (hp : ComputableInSpaceWithOutput (fun x => decide (p x)) encIn encBool Bs)
+    (hq : ComputableInSpaceWithOutput (fun x => decide (q x)) encIn encBool Bs) :
+    ComputableInSpaceWithOutput (fun x => decide (p x ∨ q x)) encIn encBool Bs :=
   (budget_boolOr hp hq).of_enc_eq fun x => by simp only [Bool.decide_or]
 
 /-- The comparison `≤` of numbers, within the budget. Not registered with `fun_prop`; `space`
 tries it after the registered rules. -/
-theorem budget_natLe {a b : α → ℕ} (ha : ComputableInSpace a encIn encNat Bs)
-    (hb : ComputableInSpace b encIn encNat Bs) :
-    ComputableInSpace (fun x => decide (a x ≤ b x)) encIn encBool Bs :=
+theorem budget_natLe {a b : α → ℕ} (ha : ComputableInSpaceWithOutput a encIn encNat Bs)
+    (hb : ComputableInSpaceWithOutput b encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => decide (a x ≤ b x)) encIn encBool Bs :=
   (budget_boolNot (budget_natLt hb ha)).of_enc_eq fun x => by
     simp only [← Nat.not_lt, decide_not]
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput

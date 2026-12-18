@@ -38,6 +38,8 @@ bounded cache for every query still to come. Private samples use none.
 * `Cslib.ProbOracleComp.map_fst_runWith_of_isQueryBounded_zero`: projecting the return value of a
   `0`-query program gives the same output distribution across arbitrary stateful oracles and state
   types.
+* `Cslib.ProbOracleComp.snd_eq_of_mem_support_runWith_zero`: a `0`-query program leaves the
+  initial oracle state unchanged on every support element of `runWith`.
 -/
 
 public section
@@ -162,5 +164,18 @@ theorem map_fst_runWith_of_isQueryBounded_zero {σ₁ σ₂ : Type}
   rw [hro oracle₁ s₁, hro oracle₂ s₂, OracleComp.evalWith_eq_interpret,
     OracleComp.evalWith_eq_interpret]
   exact OracleComp.QueriesSatisfy.interpret_congr hsat fun q hq => by cases q <;> simp_all
+
+/-- A `0`-query program preserves the initial oracle state across every support element of
+`runWith`. -/
+theorem snd_eq_of_mem_support_runWith_zero {State : Type}
+    (oracle : (q : Query) → StateT State PMF (spec q))
+    {program : ProbOracleComp spec α} (h : program.IsQueryBounded 0) (s : State)
+    {res : α × State} (hm : res ∈ (ProbOracleComp.runWith oracle program s).support) :
+    res.2 = s := by
+  rw [ProbOracleComp.runWith_eq_run_interpret] at hm
+  exact (ProbOracleComp.IsQueryBounded.run_interpret_invariant oracle (fun r s' => r = 0 ∧ s' = s)
+    (fun r _ ⟨hr, _⟩ => absurd hr (Nat.succ_ne_zero r))
+    (fun rem _ _ ⟨hr, _⟩ => absurd hr (Nat.succ_ne_zero rem))
+    h ⟨rfl, rfl⟩ res.1 res.2 hm).2
 
 end Cslib.ProbOracleComp

@@ -93,8 +93,8 @@ theorem exists_computableInO_searchStep {σ ν γ : Type} {encS : σ ↪ List Bo
     (htop : ComputableInPolyTime top encS encN)
     (hexpand : ComputableInPolyTime expand encS encS)
     (hrecord : ComputableInPolyTime record (encProd encS encG) encS)
-    (hg : ComputableInO g encN encG t s) :
-    ∃ d, ComputableInO
+    (hg : ComputableInOWithOutput g encN encG t s) :
+    ∃ d, ComputableInOWithOutput
       (fun x => if done x then x else if isLeaf x then record (x, g (top x)) else expand x)
       encS encS
       (searchStepCost encS encG done isLeaf top g d t)
@@ -163,7 +163,7 @@ theorem exists_computableInO_searchIterate
     {t s : ν → ℕ} {Valid : α → Prop} {B R Q : α → ℕ}
     (hrounds : ComputableInPolyTime rounds encA encNat)
     (hinit : ComputableInPolyTime init encA encS)
-    (hstep : ComputableInO step encS encS
+    (hstep : ComputableInOWithOutput step encS encS
       (searchStepCost encS encG done isLeaf top g d t)
       (searchStepCost encS encG done isLeaf top g d s))
     (hstate : ∀ x, Valid x → ∀ i ≤ rounds x, (encS (step^[i] (init x))).length ≤ B x)
@@ -177,7 +177,7 @@ theorem exists_computableInO_searchIterate
       let st := step^[i] (init x)
       done st = false ∧ isLeaf st = true → s (top st) ≤ Q x) :
     ∃ dn di, ∃ T S : α → ℕ,
-      ComputableInO (fun x => step^[rounds x] (init x)) encA encS T S ∧
+      ComputableInOWithOutput (fun x => step^[rounds x] (init x)) encA encS T S ∧
       (∀ x, Valid x → T x ≤ ((encA x).length + 1) ^ dn + ((encA x).length + 1) ^ di +
         (rounds x + 1) * ((2 * (2 * B x + 1) ^ d + B x +
           ((encNat (rounds x)).length + 1) ^ 2) + R x)) ∧
@@ -191,7 +191,7 @@ theorem exists_computableInO_searchIterate
     let cost (v : ν → ℕ) (x : α) (i : ℕ) := searchStepCost encS encG done isLeaf top g d v (run x i)
     let maxCost (v : ν → ℕ) (x : α) := (Finset.Iic (rounds x)).sup (cost v x)
     let maxLen (x : α) := (Finset.Iic (rounds x)).sup fun i => (encS (run x i)).length
-    have hloop := ComputableInO.iterate hn.inO hi.inO hstep
+    have hloop := ComputableInOWithOutput.iterate hn.inO hi.inO hstep
       (R := maxCost t) (Q := maxCost s) (B := maxLen)
       (fun x i hi => Finset.le_sup (f := cost t x) (Finset.mem_Iic.mpr hi))
       (fun x i hi => Finset.le_sup (f := cost s x) (Finset.mem_Iic.mpr hi))

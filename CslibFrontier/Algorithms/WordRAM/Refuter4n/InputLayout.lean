@@ -16,6 +16,7 @@ import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Tactic.UpdateSimp
+import Mathlib.Tactic.IntervalCases
 import Mathlib.Algebra.Ring.GeomSum
 
 /-!

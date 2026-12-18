@@ -1016,11 +1016,11 @@ private theorem andConsistent_stepBackdoor {s : HComAndState} (hc : AndConsisten
   cases q with
   | hcom bq =>
     exact ⟨fun ids v hv => by
-        simpa only [HComAndState.stepBackdoor, HComState.allCommitted, hcom2_stepBackdoor_bits,
-          hcom2_stepBackdoor_opened] using hc.1 ids v
-            (by simpa [HComAndState.stepBackdoor, hcom2_stepBackdoor_opened] using hv),
+        simpa only [HComState.allCommitted, HComAndState.stepBackdoor_bits,
+          HComAndState.stepBackdoor_opened] using hc.1 ids v
+            (by simpa [HComAndState.stepBackdoor_opened] using hv),
       fun idA idB idD hs => by
-        simpa only [HComAndState.stepBackdoor, hcom2_stepBackdoor_bits] using
+        simpa only [HComAndState.stepBackdoor_bits] using
           hc.2 idA idB idD (by simpa [HComAndState.stepBackdoor] using hs)⟩
   | queryAnd _ _ =>
     dsimp only [HComAndState.stepBackdoor]

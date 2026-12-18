@@ -24,36 +24,42 @@ ordered set `V 0`. Stage `l + 1` lives on a finite linearly ordered set `V (l + 
 with the copies `Lex (V l × Fin (m + 1))` by an equivalence `e l` that reflects the order
 [OpenAI2026LogSpace, Section 4.5: `V_(l+1) = V_l × {0, …, D₀ - 1}`, ordered by parent and then
 copy symbol]. Taking the family as a parameter lets a client choose identifiers, for instance
-numbers in radix `D₀`, on which its channels act. The transition matrices `Matrix.hierarchy` are
-`C_0 = S` and `C_(l+1) = C⁺_l` transported by `e l`, where `C⁺_l` is the next matrix of the stage
-at rate `f_l = q⁻¹ ^ l` with that stage's retention channels `X l`, `Y l`. The detectors are exact
-expectations over the channel seeds, so the hierarchy, its corrections
-(`Matrix.hierarchyCorrection`), its projections (`Matrix.hierarchyProj`) and the transported
-rewards are deterministic functions of `S`, the parameters and the channel laws: no event over
-the seeds has to be excluded, and the channel interface is the only probabilistic input.
+numbers in radix `D₀`, on which its channels act. The transition matrices
+`Cslib.LogSpaceDerandomization.hierarchy` are `C_0 = S` and `C_(l+1) = C⁺_l` transported by `e l`,
+where `C⁺_l` is the next matrix of the stage at rate `f_l = q⁻¹ ^ l` with that stage's retention
+channels `X l`, `Y l`. The detectors are exact expectations over the channel seeds, so the
+hierarchy, its corrections (`Cslib.LogSpaceDerandomization.hierarchyCorrection`), its projections
+(`Cslib.LogSpaceDerandomization.hierarchyProj`) and the transported rewards are deterministic
+functions of `S`, the parameters and the channel laws: no event over the seeds has to be excluded,
+and the channel interface is the only probabilistic input.
 
-**The stage bound** (`Matrix.sub_hierarchyReward_le`). Let `q = 2 ^ (c + 1)`, let the channels
-of every stage `l'` before `l` satisfy `Cslib.Probability.RetentionChannels` at rate `q⁻¹ ^ l'` with
-the bundled constants, and let `(1 - S) p = e₀` with `0 ≤ p ≤ 1`. Then at the all-primary copy
-`Matrix.primaryCopy P e x l` of a base vertex `x`,
+**The stage bound** (`Cslib.LogSpaceDerandomization.sub_hierarchyReward_le`). Let `q = 2 ^ (c + 1)`,
+let the channels of every stage `l'` before `l` satisfy `Cslib.Probability.RetentionChannels` at
+rate `q⁻¹ ^ l'` with the bundled constants, and let `(1 - S) p = e₀` with `0 ≤ p ≤ 1`. Then at the
+all-primary copy `Cslib.LogSpaceDerandomization.primaryCopy P e x l` of a base vertex `x`,
 
 `0 ≤ p x - W_l (x̄_l) ≤ |V 0| (2 ^ c)⁻¹ ^ l`,
 
-where `W_l = B_l e₀` is the transported reward (`Matrix.rewardTransport`). Along the way, every
-stage is strictly upper triangular, nonnegative and substochastic with entries at most `q⁻¹ ^ l`
-(`Matrix.hierarchy_invariant`), and its active vertices at most double from stage to stage.
+where `W_l = B_l e₀` is the transported reward (`Cslib.LogSpaceDerandomization.rewardTransport`).
+Along the way, every stage is strictly upper triangular, nonnegative and substochastic with entries
+at most `q⁻¹ ^ l` (`Cslib.LogSpaceDerandomization.hierarchy_invariant`), and its active vertices at
+most double from stage to stage.
 
 ## Main definitions
 
-* `Matrix.hierarchy`, `Matrix.hierarchyCorrection`, `Matrix.hierarchyProj`: the stages.
-* `Matrix.primaryCopy`: the all-primary copy of a base vertex.
-* `Matrix.radixCopyEquiv`: radix identifiers for copies, reusing `finProdFinEquiv`.
+* `Cslib.LogSpaceDerandomization.hierarchy`, `Cslib.LogSpaceDerandomization.hierarchyCorrection`,
+  `Cslib.LogSpaceDerandomization.hierarchyProj`: the stages.
+* `Cslib.LogSpaceDerandomization.primaryCopy`: the all-primary copy of a base vertex.
+* `Cslib.LogSpaceDerandomization.radixCopyEquiv`: radix identifiers for copies, reusing
+  `finProdFinEquiv`.
 
 ## Main results
 
-* `Matrix.hierarchy_invariant`: every stage is a valid input of the next one.
-* `Matrix.radixCopyEquiv_lt`: the radix identification reflects the parent-then-copy order.
-* `Matrix.sub_hierarchyReward_le`: the stage bound `0 ≤ p x - W_l (x̄_l) ≤ |V 0| (2 ^ c)⁻¹ ^ l`.
+* `Cslib.LogSpaceDerandomization.hierarchy_invariant`: every stage is a valid input of the next one.
+* `Cslib.LogSpaceDerandomization.radixCopyEquiv_lt`: the radix identification reflects the
+  parent-then-copy order.
+* `Cslib.LogSpaceDerandomization.sub_hierarchyReward_le`: the stage bound
+  `0 ≤ p x - W_l (x̄_l) ≤ |V 0| (2 ^ c)⁻¹ ^ l`.
 
 ## References
 
@@ -65,7 +71,8 @@ public section
 
 open Finset Cslib.Probability
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 /-- **Radix identifiers for copies**: `Fin (n (m + 1) ^ (l + 1))` as the copies of
 `Fin (n (m + 1) ^ l)`, where the number `y + (m + 1) x` is the copy `y` of the parent `x`. This is
@@ -262,7 +269,7 @@ theorem sub_hierarchyReward_le {c : ℕ} (hq : q = 2 ^ (c + 1)) (x : V 0) :
     · exact (hcover (e l' b) (e l' a) hb).2
 
 /-- **The rewards of stage `l` are in the unit interval**, at every vertex, under the assumptions
-of `Matrix.sub_hierarchyReward_le` and for a nonnegative `e₀`. -/
+of `Cslib.LogSpaceDerandomization.sub_hierarchyReward_le` and for a nonnegative `e₀`. -/
 theorem hierarchyReward_mem_Icc (hq : 0 < q) (he₀ : 0 ≤ e₀) (a : V l) :
     (rewardTransport (hierarchyProj P e X Y S) (hierarchyCorrection P e X Y S) l *ᵥ e₀) a ∈
       Set.Icc 0 1 := by
@@ -279,4 +286,4 @@ theorem hierarchyReward_mem_Icc (hq : 0 < q) (he₀ : 0 ≤ e₀) (a : V l) :
 
 end Reward
 
-end Matrix
+end Cslib.LogSpaceDerandomization

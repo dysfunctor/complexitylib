@@ -145,7 +145,8 @@ theorem acceptSet_fiber_card {β K m : ℕ} (hm : 0 < m) (r : Fin m) :
         Nat.mul_add_mod, Nat.mod_eq_of_lt r.isLt]
     · simp only [Nat.mul_add_div hm, Nat.div_eq_of_lt r.isLt, add_zero]
 
-private theorem acceptSet_card {β K m : ℕ} (hm : 0 < m) :
+/-- Exact cardinality of `acceptSet β K m` for positive modulus `m`: `(β ^ K / m) * m`. -/
+theorem acceptSet_card {β K m : ℕ} (hm : 0 < m) :
     (acceptSet β K m).card = (β ^ K / m) * m := by
   have hpart := Finset.card_eq_sum_card_fiberwise (s := acceptSet β K m) (t := Finset.univ)
     (f := fun x : Fin (β ^ K) => (⟨x.val % m, Nat.mod_lt x.val hm⟩ : Fin m))

@@ -32,7 +32,7 @@ def linearDegreeViews (degree : Term) : MacroM (Term × Term × Term) := do
   -- `Degree.Bounds` and `InSpace` (and their private closures) into every generator caller's
   -- meta/IR trace; each generator's own `public import`s supply these constants at expansion time.
   let inOOne := mkCIdent `Turing.MultiTapeTM.ComputableInDegree.inO_one
-  let ofInO := mkCIdent `Turing.MultiTapeTM.ComputableInSpace.of_inO
+  let ofInO := mkCIdent `Turing.MultiTapeTM.ComputableInSpaceWithOutput.of_inO
   let polyTime := mkCIdent `Turing.MultiTapeTM.ComputableInDegree.computableInPolyTime
   let linear ← `($inOOne $degree)
   let space ← `($ofInO $linear)

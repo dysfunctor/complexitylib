@@ -29,8 +29,9 @@ is adapted from Samuel Schlesinger's polynomial atom rows.
 -/
 
 public section
-namespace Matrix.FourthRootHierarchyParams.NormalizedRow
-open Finset Cslib Matrix Cslib.RowCompression
+namespace Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow
+open Matrix
+open Finset Cslib Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
 open scoped BigOperators
 variable (HP : FourthRootHierarchyParams 16 1 16 32 8)
 
@@ -302,4 +303,4 @@ lemma default_zero {ι : Type*} (s : Finset ι) (a : State ι) (scale : ℝ) :
 
 
 
-end Matrix.FourthRootHierarchyParams.NormalizedRow
+end Cslib.LogSpaceDerandomization.FourthRootHierarchyParams.NormalizedRow

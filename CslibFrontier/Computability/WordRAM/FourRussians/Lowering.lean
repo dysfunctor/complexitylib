@@ -36,8 +36,11 @@ compiling mixed compatible and friendly bit operations into bounded lookup table
 * `Cslib.WordRAM.FourRussians.LookupTableFriendly.toLookupTableCompatible`: reduces every
   friendly bit operation to a compatible one.
 * `Cslib.WordRAM.FourRussians.MixedOpFamily.exists_lowering`,
-  `Cslib.WordRAM.FourRussians.MixedOpFamily.exists_lowering_widthOne`: lowers mixed op families to
-  table lookups plus width-independent code.
+  `Cslib.WordRAM.FourRussians.MixedOpFamily.exists_lowering_widthOne`,
+  `Cslib.WordRAM.FourRussians.MixedOpFamily.exists_lowering_wordAligned`,
+  `Cslib.WordRAM.FourRussians.MixedOpFamily.exists_lowering_widthOne_wordAligned`: lowers mixed op
+  families to table lookups plus width-independent code, with store-free emitted code over
+  `StorageBackend.wordAligned`.
 * `Cslib.WordRAM.FourRussians.two_pow_logWidth_rpow_le`,
   `Cslib.WordRAM.FourRussians.bound_of_logWidth`: subpolynomial table-size and
   build-time bounds under `L ≤ logWidth Cw M`.
@@ -58,6 +61,11 @@ private theorem clearMappedCode_not_readsWidth {N : ℕ} :
     ∀ {m : ℕ} (f : Fin m → Fin N), ¬(clearMappedCode f).ReadsWidth
   | 0, _ => id
   | _ + 1, _ => not_or.mpr ⟨clearMappedCode_not_readsWidth _, id⟩
+
+private theorem clearMappedCode_storeFree {N : ℕ} :
+    ∀ {m : ℕ} (f : Fin m → Fin N), (clearMappedCode f).StoreFree
+  | 0, _ => trivial
+  | _ + 1, _ => ⟨clearMappedCode_storeFree _, trivial⟩
 
 private theorem clearMappedCode_execBounded {N w L : ℕ} :
     ∀ {m : ℕ} (f : Fin m → Fin N) (d : Data N),
@@ -1056,6 +1064,29 @@ private theorem mixedFriendlyCompileOp_not_readsWidth {S : StorageBackend} (E : 
       Basis.ReadsWidth] using ho
     | inr u => exact not_or.mpr ⟨E.not_readsWidth _ _ _ _ _ _, clearMappedCode_not_readsWidth _⟩
 
+private theorem expandCode_storeFree {B B' : Basis} {r r' : ℕ}
+    {compileOp : Op B r → Code B' r'} {liftReg : Fin r → Fin r'}
+    (hOp : ∀ o, (compileOp o).StoreFree) (c : Code B r) :
+    (expandCode compileOp liftReg c).StoreFree := by
+  induction c with
+  | skip | rand _ _ => trivial
+  | op o => exact hOp o
+  | seq _ _ ih₁ ih₂ | branch _ _ _ ih₁ ih₂ => exact ⟨ih₁, ih₂⟩
+  | loop _ _ ih | loopUntil _ _ ih => exact ih
+
+private theorem mixedFriendlyCompileOp_storeFree {S : StorageBackend} (E : LookupEmitter S)
+    (hE : ∀ {r'} lay fr rk rx dst scr, (E.emit (r := r') lay fr rk rx dst scr).StoreFree)
+    {qTab r nReg qF : ℕ} (env : Fin (4 * qTab + 1) → Fin r)
+    (tableIdx : Fin qF → Fin qTab) (regMap : Fin nReg → Fin r) (scrE : Fin E.nScr → Fin r)
+    {opsF : Fin qF → BitOp} (o : Op (extendBitOps .standard opsF (fun _ => none)) nReg) :
+    (mixedFriendlyCompileOp E env tableIdx regMap scrE o).StoreFree := by
+  cases o with
+  | const | copy | load | store => trivial
+  | alu f _ _ =>
+    cases f with
+    | inl _ => trivial
+    | inr _ => exact ⟨hE _ _ _ _ _ _, clearMappedCode_storeFree _⟩
+
 private theorem scr_split_prop {r rMax E_nScr nReg : ℕ} (scr : Fin (rMax + E_nScr) → Fin r)
     (hle : nReg ≤ rMax) (hscr : Function.Injective scr) :
     Function.Injective (fun a : Fin nReg => scr ⟨a.val, by omega⟩) ∧
@@ -1464,6 +1495,18 @@ private theorem mixedEmitOp_not_readsWidth {S : StorageBackend} (E : LookupEmitt
         ⟨expandCode_not_readsWidth (mixedFriendlyCompileOp_not_readsWidth E env _ _ _) (hcodeF _),
           id⟩⟩⟩⟩⟩
 
+private theorem mixedEmitOp_storeFree {S : StorageBackend} (E : LookupEmitter S)
+    (hE : ∀ {r'} lay fr rk rx dst scr, (E.emit (r := r') lay fr rk rx dst scr).StoreFree)
+    {F : MixedOpFamily} (P : MixedPlan F) {r' : ℕ} (env : Fin (4 * P.qTab + 1) → Fin r')
+    (i : Fin (F.qCompat + F.qFriendly)) (rk rx dst : Fin r')
+    (scr : Fin (P.rMax + E.nScr) → Fin r') :
+    (mixedEmitOp E P env i rk rx dst scr).StoreFree := by
+  dsimp only [mixedEmitOp, mixedFriendlyBodyCode]
+  split_ifs
+  · exact hE _ _ _ _ _ _
+  · exact ⟨clearMappedCode_storeFree _, clearMappedCode_storeFree _, trivial, trivial,
+      expandCode_storeFree (mixedFriendlyCompileOp_storeFree E hE env _ _ _) _, trivial⟩
+
 private theorem mixed_subCap_cMax_bound {F : MixedOpFamily} (P : MixedPlan F)
     {aMax cMax r w Lc Lf : ℕ} (haMax : 1 ≤ aMax) (h2c : 2 * cMax ≤ r)
     (hLc : cMax * (Lc + 1) < w) (hLf : aMax * Lf ≤ w)
@@ -1609,8 +1652,8 @@ private theorem mixed_slack_lt {qC qF qTab cMax : ℕ} (sF : Fin qF → ℕ) (qF
     simp only [Sum.elim_inr]
     nlinarith
 
-private theorem MixedOpFamily.exists_lowering_aux (F : MixedOpFamily) (S : StorageBackend)
-    {ε : ℝ} (hε : 0 < ε) (aF : Fin F.qFriendly → ℕ)
+private theorem MixedOpFamily.exists_lowering_aux (F : MixedOpFamily) {S : StorageBackend}
+    (E : LookupEmitter S) {ε : ℝ} (hε : 0 < ε) (aF : Fin F.qFriendly → ℕ)
     (qF : Fin F.qFriendly → ℕ) (opsF : ∀ j, Fin (qF j) → BitOp)
     (hopsF : ∀ j i, LookupTableCompatible (opsF j i))
     (hstepF : ∀ j r, 1 ≤ r → ∃ s T w₀ nReg, ∃ (srcL srcX dst : Fin nReg)
@@ -1619,7 +1662,9 @@ private theorem MixedOpFamily.exists_lowering_aux (F : MixedOpFamily) (S : Stora
         ∀ L w (x : Fin (2 ^ L)) (d : Data nReg), max (aF j * L) w₀ ≤ w → d.Bounded w →
           d.regs srcL = L → d.regs srcX = x.val →
           ∃ y, ExecWithin w (capBitOps (L / r + s) code) d y T ∧ y.regs dst = F.friendly j L x) :
-    ∃ L : MixedLowering F S ε, L.aMax = max 1 (Finset.univ.sup aF) := by
+    ∃ L : MixedLowering F S ε, L.aMax = max 1 (Finset.univ.sup aF) ∧
+      ((∀ {r} lay fr rk rx dst scr, (E.emit (r := r) lay fr rk rx dst scr).StoreFree) →
+        ∀ {r} env i rk rx dst scr, (L.emitOp (r := r) env i rk rx dst scr).StoreFree) := by
   let aMax := max 1 (Finset.univ.sup aF)
   choose cC hcC using F.compat_ok
   choose cFOp hcFOp using hopsF
@@ -1627,7 +1672,6 @@ private theorem MixedOpFamily.exists_lowering_aux (F : MixedOpFamily) (S : Stora
   obtain ⟨r, hr1, h2c, hLr⟩ := mixed_div_bound cMax hε
   choose sF TF w0F nRegF srcLF srcXF dstF codeF hsrcF hregF hnwF hrunF using fun j => hstepF j r hr1
   let rMax := Finset.sup Finset.univ nRegF
-  let E := Classical.choice S.exists_lookupEmitter
   let qTab := Fintype.card (Fin F.qCompat ⊕ Σ j : Fin F.qFriendly, Fin (qF j))
   let equiv := Fintype.equivFin (Fin F.qCompat ⊕ Σ j : Fin F.qFriendly, Fin (qF j))
   let P : MixedPlan F := ⟨qF, opsF, sF, nRegF, srcLF, srcXF, dstF, codeF, rMax,
@@ -1651,7 +1695,7 @@ private theorem MixedOpFamily.exists_lowering_aux (F : MixedOpFamily) (S : Stora
       (fun _ _ _ _ => by simp [mixedSubCap, P]) hLr,
     fun env i rk rx dst scr => mixedEmitOp_not_readsWidth E P env i rk rx dst scr hnwF,
     fun {r' w Lc Lf} bank env i rk rx dst scr d v hops hcaps hok hrep haw hscr hdis hd henv
-        he => ?_⟩, rfl⟩
+        he => ?_⟩, rfl, fun hE {_} => mixedEmitOp_storeFree E hE P⟩
   by_cases hi : i.val < F.qCompat
   · obtain ⟨y, hy, hym, hyd, hyp⟩ := mixed_emit_compat E P bank env i hi rk rx dst
       scr d v hops hcaps hok hrep hscr hdis hd henv he
@@ -1669,7 +1713,8 @@ width-independent emitter `emitOp` with table-size bound
 theorem MixedOpFamily.exists_lowering (F : MixedOpFamily) (S : StorageBackend) {ε : ℝ}
     (hε : 0 < ε) : Nonempty (MixedLowering F S ε) := by
   choose aF _ qF opsF hopsF hstepF using F.friendly_ok
-  obtain ⟨L, _⟩ := F.exists_lowering_aux S hε aF qF opsF hopsF hstepF
+  obtain ⟨L, _, _⟩ :=
+    F.exists_lowering_aux (Classical.choice S.exists_lookupEmitter) hε aF qF opsF hopsF hstepF
   exact ⟨L⟩
 
 /-- Companion to `MixedOpFamily.exists_lowering` returning `L.aMax = 1` when every friendly op
@@ -1680,9 +1725,32 @@ theorem MixedOpFamily.exists_lowering_widthOne (F : MixedOpFamily) (S : StorageB
   choose qF opsF hopsF hstepF using hfull
   have haOne : max 1 (Finset.univ.sup (fun _ : Fin F.qFriendly => 1)) = 1 :=
     Nat.le_antisymm (max_le le_rfl (Finset.sup_le fun _ _ => le_rfl)) (le_max_left _ _)
-  obtain ⟨L, ha⟩ := F.exists_lowering_aux S hε (fun _ => 1) qF opsF hopsF
-    (fun j r hr => by simpa [Nat.one_mul] using hstepF j r hr)
+  obtain ⟨L, ha, _⟩ := F.exists_lowering_aux (Classical.choice S.exists_lookupEmitter) hε
+    (fun _ => 1) qF opsF hopsF (fun j r hr => by simpa [Nat.one_mul] using hstepF j r hr)
   exact ⟨L, ha.trans haOne⟩
+
+/-- Lowers a `MixedOpFamily` over `StorageBackend.wordAligned` into a `MixedLowering` whose emitted
+operation code contains no `Op.store`. -/
+theorem MixedOpFamily.exists_lowering_wordAligned (F : MixedOpFamily) {ε : ℝ} (hε : 0 < ε) :
+    ∃ L : MixedLowering F StorageBackend.wordAligned ε,
+      ∀ {r} env i rk rx dst scr, (L.emitOp (r := r) env i rk rx dst scr).StoreFree := by
+  choose aF _ qF opsF hopsF hstepF using F.friendly_ok
+  obtain ⟨L, _, hsf⟩ :=
+    F.exists_lowering_aux LookupEmitter.wordAligned hε aF qF opsF hopsF hstepF
+  exact ⟨L, hsf LookupEmitter.wordAligned_storeFree⟩
+
+/-- Companion to `MixedOpFamily.exists_lowering_wordAligned` returning `L.aMax = 1` when every
+friendly operation satisfies `FullWordFriendly`, allowing exact `L = w`. -/
+theorem MixedOpFamily.exists_lowering_widthOne_wordAligned (F : MixedOpFamily)
+    (hfull : ∀ j, FullWordFriendly (F.friendly j)) {ε : ℝ} (hε : 0 < ε) :
+    ∃ L : MixedLowering F StorageBackend.wordAligned ε, L.aMax = 1 ∧
+      ∀ {r} env i rk rx dst scr, (L.emitOp (r := r) env i rk rx dst scr).StoreFree := by
+  choose qF opsF hopsF hstepF using hfull
+  have haOne : max 1 (Finset.univ.sup (fun _ : Fin F.qFriendly => 1)) = 1 :=
+    Nat.le_antisymm (max_le le_rfl (Finset.sup_le fun _ _ => le_rfl)) (le_max_left _ _)
+  obtain ⟨L, ha, hsf⟩ := F.exists_lowering_aux LookupEmitter.wordAligned hε
+    (fun _ => 1) qF opsF hopsF (fun j r hr => by simpa [Nat.one_mul] using hstepF j r hr)
+  exact ⟨L, ha.trans haOne, hsf LookupEmitter.wordAligned_storeFree⟩
 
 /-- Bound `1 + 2 ^ ((min δ 1 / max Cw 1) * L)` by `3 * (max M 1) ^ δ` when `L ≤ logWidth Cw M`. -/
 theorem two_pow_logWidth_rpow_le {L Cw M : ℕ} {δ : ℝ} (hδ : 0 < δ)

@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 
 /-!
 # Canonical ordered first-order model checking in constant depth

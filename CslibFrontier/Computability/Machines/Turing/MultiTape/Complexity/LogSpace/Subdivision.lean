@@ -62,7 +62,7 @@ public section
 namespace Turing.QueryMachine.Subdivision
 
 open Cslib Cslib.LayeredDigraph.Subdivision
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpace
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Coordinates of a subdivision edge, together with its dimensions/seed context. -/
 structure Query (Context : Type) where
@@ -138,7 +138,7 @@ abbrev encCallback := QueryMachine.encWithCalls (encCaller encContext) encT
 
 /-- Decoding the returned Boolean uses linear native workspace in the callback state. -/
 theorem callbackVerdict_inSpace :
-    ComputableInSpace callbackVerdict (encCallback encContext encT) encBool
+    ComputableInSpaceWithOutput callbackVerdict (encCallback encContext encT) encBool
       (fun s => (encCallback encContext encT s).length) :=
   sumElim (sumElim (budget_const false) (budget_id (.refl _))) (budget_const false)
 
@@ -183,11 +183,11 @@ theorem callback_first_halt (N : QueryMachine τ) (baseRequest : Query Context �
 @[local fun_prop]
 private theorem edgeQuery_budget {α : Type} {encA : α ↪ List Bool} {S : α → ℕ}
     {q : α → Query Context} {weight : α → ℕ} {edge : α → Bool}
-    (hq : ComputableInSpace q encA (encQuery encContext) S)
-    (hw : ComputableInSpace weight encA encNat S)
-    (he : ComputableInSpace edge encA encBool S) :
-    ComputableInSpace (fun a => edgeQuery (q a) (weight a) (edge a)) encA encBool S :=
-  (by space : ComputableInSpace (fun a =>
+    (hq : ComputableInSpaceWithOutput q encA (encQuery encContext) S)
+    (hw : ComputableInSpaceWithOutput weight encA encNat S)
+    (he : ComputableInSpaceWithOutput edge encA encBool S) :
+    ComputableInSpaceWithOutput (fun a => edgeQuery (q a) (weight a) (edge a)) encA encBool S :=
+  (by space : ComputableInSpaceWithOutput (fun a =>
     (decide ((q a).fromLabel = (q a).toLabel) && decide ((q a).toOffset = (q a).fromOffset + 1) &&
       decide ((q a).toOffset ≤ weight a)) ||
     (decide ((q a).fromOffset = weight a) && decide ((q a).toOffset = 0) && edge a))
@@ -198,30 +198,30 @@ workspace, relative to the native weight routine and original-edge callee. The c
 emissions and finish routine are discarded by the state-returning call and need no bounds. -/
 theorem callback_parts_inSpace (N : QueryMachine τ) (baseRequest : Query Context → τ)
     (weight : Query Context → ℕ) (answer : τ → Bool)
-    (hr : ComputableInSpace baseRequest (encQuery encContext) encT
+    (hr : ComputableInSpaceWithOutput baseRequest (encQuery encContext) encT
       (fun q => (encQuery encContext q).length))
-    (hw : ComputableInSpace weight (encQuery encContext) encNat
+    (hw : ComputableInSpaceWithOutput weight (encQuery encContext) encNat
       (fun q => (encQuery encContext q).length))
-    (ha : ComputableInSpace answer encT encBool (fun t => (encT t).length))
-    (hnq : ComputableInSpace N.query encT encNat (fun t => (encT t).length))
-    (hnn : ComputableInSpace N.next (QueryMachine.encStateRead encT) encT
+    (ha : ComputableInSpaceWithOutput answer encT encBool (fun t => (encT t).length))
+    (hnq : ComputableInSpaceWithOutput N.query encT encNat (fun t => (encT t).length))
+    (hnn : ComputableInSpaceWithOutput N.next (QueryMachine.encStateRead encT) encT
       (fun p => (QueryMachine.encStateRead encT p).length))
-    (hnh : ComputableInSpace N.halted encT encBool (fun t => (encT t).length)) :
-    ComputableInSpace (callback N baseRequest weight answer).query
+    (hnh : ComputableInSpaceWithOutput N.halted encT encBool (fun t => (encT t).length)) :
+    ComputableInSpaceWithOutput (callback N baseRequest weight answer).query
       (encCallback encContext encT) encNat (fun s => (encCallback encContext encT s).length) ∧
-    ComputableInSpace (callback N baseRequest weight answer).next
+    ComputableInSpaceWithOutput (callback N baseRequest weight answer).next
       (QueryMachine.encStateRead (encCallback encContext encT)) (encCallback encContext encT)
       (fun p => (QueryMachine.encStateRead (encCallback encContext encT) p).length) ∧
-    ComputableInSpace (callback N baseRequest weight answer).halted
+    ComputableInSpaceWithOutput (callback N baseRequest weight answer).halted
       (encCallback encContext encT) encBool (fun s => (encCallback encContext encT s).length) ∧
-    ComputableInSpace (callback N baseRequest weight answer).emit
+    ComputableInSpaceWithOutput (callback N baseRequest weight answer).emit
       (QueryMachine.encStateRead (encCallback encContext encT)) encBits
       (fun p => (QueryMachine.encStateRead (encCallback encContext encT) p).length) ∧
-    ComputableInSpace (callback N baseRequest weight answer).finish
+    ComputableInSpaceWithOutput (callback N baseRequest weight answer).finish
       (encCallback encContext encT) encBits (fun s => (encCallback encContext encT s).length) := by
   let M := caller (Context := Context)
   let encS := encCaller encContext
-  have hreq : ComputableInSpace (request baseRequest) encS (encSilentOption encT)
+  have hreq : ComputableInSpaceWithOutput (request baseRequest) encS (encSilentOption encT)
       (fun s => (encS s).length) := by space [request]
   exact ⟨QueryMachine.withCalls_query_inSpace M N _ _ encS encT (by space [M, caller]) hnq hreq,
     QueryMachine.withCalls_next_inSpace M N _ _ encS encT (by space [M, caller])

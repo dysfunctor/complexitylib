@@ -116,7 +116,8 @@ private theorem declaredProbe_poly : ComputableInPolyTime declaredProbe encInput
 
 -- One total diagnostic machine is given an exponential time allowance and polynomial workspace.
 -- Normalization still charges the intermediate declared-count output in its workspace.
-example : ∃ d e, ComputableInO (normalizeDeclaredLeaf Prod.snd declaredProbe) encInput encNat
+example : ∃ d e,
+    ComputableInOWithOutput (normalizeDeclaredLeaf Prod.snd declaredProbe) encInput encNat
       (fun x => 2 ^ x.1.2 * ((encInput x).length + 1) ^ d +
         ((encInput x).length + (encNat (declaredProbe x)).length + 1) ^ e)
       (fun x => ((encInput x).length + 1) ^ d +
@@ -206,7 +207,7 @@ example :
 
 -- One whole-search machine sees both budgets and arbitrarily large unary declared sizes.
 -- An exponential leaf-time allowance still produces polynomial whole-search workspace.
-example : ∃ d c e, ComputableInO
+example : ∃ d c e, ComputableInOWithOutput
       (fun x : Bool × ℕ × CNF ℕ =>
         searchDeclaredWith Prod.snd varyingM varyingB 2 2 occurringProbe (x.1, x.2.1) x.2.2)
       (encProd encBool (encProd encUnary encCNF)) encNat

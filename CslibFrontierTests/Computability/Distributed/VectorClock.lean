@@ -26,7 +26,13 @@ open scoped Cslib.Distributed.VectorClock
 
 /-! ### Executable causal well-formedness validation (`IsValidSteps`) -/
 
--- Future/self receive (`sIdx ≥ i`), wrong destination, and duplicate receive are rejected.
+-- Receive from an actual future send, then reorder the steps to make the same delivery valid.
+example : Execution.IsValidSteps ([.recv 1 1, .send 0 1] : List (Step (Fin 3))) = false := by
+  decide
+example : Execution.IsValidSteps ([.send 0 1, .recv 1 0] : List (Step (Fin 3))) = true := by
+  decide
+
+-- Self-reference, wrong destination and duplicate receive are rejected.
 example : Execution.IsValidSteps ([.recv (0 : Fin 3) 0] : List (Step (Fin 3))) = false := by decide
 example : Execution.IsValidSteps ([.send (0 : Fin 3) 1, .recv 2 0] : List (Step (Fin 3))) = false :=
   by decide

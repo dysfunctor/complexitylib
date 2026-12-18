@@ -983,7 +983,7 @@ theorem dtBuildAndSearchProg_spec {w baseFront mask e : ℕ}
       s.mem (env.bufA.edgeU + j) = (maskEdgePairs env.r0 mask)[j].1.val ∧
       s.mem (env.bufA.edgeV + j) = (maskEdgePairs env.r0 mask)[j].2.val)
     (hmask_ep : ∀ j (hj : j < (maskEdgePairs env.r0 mask).length), s.mem (env.bufA.edgePair + j) =
-      pairIdx (maskEdgePairs env.r0 mask)[j].1.val (maskEdgePairs env.r0 mask)[j].2.val) :
+      Nat.pairIdx (maskEdgePairs env.r0 mask)[j].1.val (maskEdgePairs env.r0 mask)[j].2.val) :
     let maxNumSkels := (e.choose 2) ^ (2 ^ env.maxD - 1)
     let S := {a | (env.bufB.allPairA ≤ a ∧ a < baseFront) ∨
       a = env.bufA.tableBase + mask ∨ s.frontier ≤ a}

@@ -44,7 +44,7 @@ degree `d` and width at most `W` over any field of characteristic zero.
    with `exists_computableInO_genROABPHittingSet` at `(d, W, n - 1)`. Because raising a
    quasipolynomial bound `(n + d + W + 2) ^ (C₁ * (Nat.clog 2 d + 1))` to any constant polynomial
    degree `D` remains `(n + d + W + 2) ^ (C * (Nat.clog 2 d + 1))`, the composed generator runs in
-   native multi-tape `ComputableInO` time, workspace, and encoded output length
+   native multi-tape `ComputableInOWithOutput` time, workspace, and encoded output length
    `(n + d + W + 2) ^ (C * (Nat.clog 2 d + 1))` (and hence
    `(n * d * W + 2) ^ (2 * C * (Nat.clog 2 d + 1))` for `1 ≤ n, d, W` via
    `additive_quasipoly_le_mul`).
@@ -263,8 +263,8 @@ private theorem computableInPolyTime_mapGenSuperdiagTuple :
 private theorem exists_computableInO_comp_polyTime
     {α β γ : Type*} {encIn : α ↪ List Bool} {encMid : β ↪ List Bool} {encOut : γ ↪ List Bool}
     {g : α → β} {h : β → γ} {B : α → ℕ} (hB : ∀ a, 1 ≤ B a)
-    (hg : ComputableInO g encIn encMid B B) (hh : ComputableInPolyTime h encMid encOut) :
-    ∃ D : ℕ, ComputableInO (h ∘ g) encIn encOut
+    (hg : ComputableInOWithOutput g encIn encMid B B) (hh : ComputableInPolyTime h encMid encOut) :
+    ∃ D : ℕ, ComputableInOWithOutput (h ∘ g) encIn encOut
       (fun a => B a ^ D) (fun a => B a ^ D) := by
   obtain ⟨c, hl⟩ := hg.length_le
   obtain ⟨D, hhO⟩ := hh.exists_computableInO_pow
@@ -292,12 +292,12 @@ private theorem exists_computableInO_comp_polyTime
 
 /-- **Native multi-tape quasipolynomial time, workspace, and output-length certificate for
 `genNoncommABPHittingSet`:** on unary `(n, d, W)`, `genNoncommABPHittingSet n d W` (with
-binary-encoded integer matrix entries) is computable in `ComputableInO` time and space
+binary-encoded integer matrix entries) is computable in `ComputableInOWithOutput` time and space
 `O((n + d + W + 2) ^ (C * (Nat.clog 2 d + 1)))` for an absolute constant `C`. For positive
 parameters `1 ≤ n, d, W`, `additive_quasipoly_le_mul (n := d) (w := W) (δ := n)` bounds this by
 `(n * d * W + 2) ^ (2 * C * (Nat.clog 2 d + 1))`. -/
 theorem exists_computableInO_genNoncommABPHittingSet :
-    ∃ C : ℕ, ComputableInO
+    ∃ C : ℕ, ComputableInOWithOutput
       (fun q : ℕ × ℕ × ℕ => let (n, d, W) := q; genNoncommABPHittingSet n d W)
       encNoncommABPParams encNatMatrixTupleList
       (fun q => let (n, d, W) := q; (n + d + W + 2) ^ (C * (Nat.clog 2 d + 1)))
@@ -307,9 +307,9 @@ theorem exists_computableInO_genNoncommABPHittingSet :
     (fun q : ℕ × ℕ × ℕ => (q.2.1, q.2.2, q.1 - 1))
     encNoncommABPParams encROABPParams).exists_computableInO_pow
   have hnd :=
-    (by fun_prop : ComputableInO (fun q : ℕ × ℕ × ℕ => (q.1, q.2.1))
+    (by fun_prop : ComputableInOWithOutput (fun q : ℕ × ℕ × ℕ => (q.1, q.2.1))
       encNoncommABPParams (encProd encUnary encUnary) _ _)
-  have hstage1 : ComputableInO
+  have hstage1 : ComputableInOWithOutput
       (fun q : ℕ × ℕ × ℕ => ((q.1, q.2.1), genROABPHittingSet q.2.1 q.2.2 (q.1 - 1)))
       encNoncommABPParams (encProd (encProd encUnary encUnary) encNatPointList)
       (fun q => (q.1 + q.2.1 + q.2.2 + 2) ^ ((C₀ + 2 * dp + 2) * (Nat.clog 2 q.2.1 + 1)))

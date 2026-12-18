@@ -11,11 +11,8 @@ public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.PackedGraph
 public import CslibFrontier.Computability.WordRAM.Trace.PackedPinRecord
 public import CslibFrontier.Computability.WordRAM.Trace.PreparedPublicRectangle
 public import CslibFrontier.Probability.PMF.Uniform
-import all CslibFrontier.Computability.WordRAM.Trace.GraphPinTags
 import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords.PackedGraph
 import all CslibFrontier.Computability.WordRAM.Trace.NativePublicGraph
-import all CslibFrontier.Computability.WordRAM.Trace.PreparedGraphCheckers
-import all CslibFrontier.Computability.WordRAM.Trace.PreparedNativeGraph
 
 /-! # Native linking of the generated public checker rectangle -/
 
@@ -32,8 +29,8 @@ open scoped Nat
 
 /-- The checker's literal template before the exterior and linker bits are supplied. -/
 def checkerLiteral {n o : ℕ} (C : Circuit signature n o) (checker : Desc)
-    (width gateSource tagBase : ℕ) (s : ℕ × ℕ) : Bool :=
-  let records := checkerRecords C gateSource tagBase
+    (width : ℕ) (s : ℕ × ℕ) : Bool :=
+  let records := checkerRecords C
   ((((checkerWords checker width records).map
     (List.map (Sum.elim id (fun _ => false))))[s.1]?).bind
     (fun word => word[s.2]?)).getD false
@@ -55,7 +52,7 @@ def writtenCheckerDiagram {n o : ℕ} (C : Circuit signature n o)
   let m := circuitConsumerMemory C G (consumerOrder C) after
   let h := circuitConsumerMemory_valid C G (consumerOrder C) after le_rfl
   exact LinkerWords.packedDiagram G m h checker width hn hh fun s =>
-    checkerLiteral C checker width N.opcodes N.tags (s.1.val, s.2.val)
+    checkerLiteral C checker width (s.1.val, s.2.val)
 
 end Cslib.WordRAM.Probe.NativeTraceCheck
 

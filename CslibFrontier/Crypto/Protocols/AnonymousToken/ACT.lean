@@ -194,8 +194,12 @@ structure SpendReply (T : Types) where
 /-- Abstract Anonymous Credit Token (ACT) scheme over carrier types `T`, supporting optional public
 verifiability, per-spend challenge binding, and split spend verification / refund issuance. -/
 structure Scheme (T : Types) where
-  /-- Maximum representable credit balance `C_max` (for example, `2^64 - 1` or `2^L - 1`). -/
+  /-- Maximum representable credit balance `C_max`, satisfying `1 ≤ C_max` (for example,
+  `2^64 - 1` or `2^L - 1`). -/
   maxCredit : ℕ
+  /-- The maximum credit balance is at least `1`, ensuring the issuable range
+  `0 < c₀ ≤ maxCredit` is nonempty. -/
+  maxCredit_pos : 1 ≤ maxCredit
   /-- Generate `(pk, vk, sk)`. -/
   keyGen : ProbComp (KeyTriple T.PK T.VK T.SK)
   /-- Client generates a one-shot issuance state and request for initial credits `c₀` under
@@ -744,14 +748,18 @@ captures efficient adversaries), so it neither follows from nor implies a standa
 assumption here (concrete protocol reductions remain open under #7068), while `.pub` implies
 `.priv` via `challengeBinding_priv_of_pub`. Plausible: trivially satisfied by an always-rejecting
 scheme (`verifySpend := fun _ _ _ _ => none`) and falsified on challenge-ignoring schemes
-(`malleableActScheme` in `CslibFrontierTests.Crypto.AnonymousTokenGames`). -/
+(`malleableActScheme` in `CslibFrontierTests.Crypto.AnonymousTokenGames`).
+
+The class must contain an admissible adversary. An adversary family outputs a context, a challenge
+and a spend request at every `n`, so a single `n` where one of these types is empty leaves no
+adversary families; the property then fails instead of holding for every scheme family. -/
 def ChallengeBinding {T : ℕ → Types}
     [∀ n, DecidableEq (T n).Context] [∀ n, DecidableEq (T n).Challenge]
     [∀ n, DecidableEq (T n).Nullifier]
     (F : ∀ n, Scheme (T n)) (mode : VerifiabilityMode)
     {Adversary : Type*} (toAdv : Adversary → ∀ n, ChalBindAdversary (T n))
     (Admissible : Adversary → Prop) : Prop :=
-  Game.Indistinguishable
+  (∃ A, Admissible A) ∧ Game.Indistinguishable
     (fun A n => ProbComp.eval (chalBindExperiment (F n) mode (toAdv A n)))
     (fun _ _ => PMF.pure false)
     Admissible
@@ -772,9 +780,9 @@ theorem challengeBinding_priv_of_pub {T : ℕ → Types}
       ∀ n, toAdv B n = liftPrivChalBindAdversary (toAdv A n))
     (hpub : ChallengeBinding F .pub toAdv Admissible) :
     ChallengeBinding F .priv toAdv Admissible := by
-  intro A hA
+  refine ⟨hpub.1, fun A hA => ?_⟩
   rcases hlift A hA with ⟨B, hB, hEq⟩
-  refine (hpub B hB).congr fun n => ?_
+  refine (hpub.2 B hB).congr fun n => ?_
   dsimp only
   rw [hEq n]
   rfl

@@ -31,6 +31,8 @@ lowering on the standard Word RAM within certified frontier-bounded instruction 
 
 ## Main results
 
+* `Cslib.WordRAM.FourRussians.BankSpec.extraWords_le_buildTime`: total runtime extra words are
+  bounded by `BankSpec.buildTime`.
 * `Cslib.WordRAM.FourRussians.BankSpec.bank_ok`: Layout-B bank well-formedness under `Fits w` and
   per-table capacity bounds.
 * `Cslib.WordRAM.FourRussians.buildBankCode_not_readsWidth`,
@@ -162,6 +164,21 @@ theorem scrSlice_le_extraWords (Lc Lf : ℕ) {t : Fin qTab} {k : ℕ} (hk : k �
       (Finset.le_sup (f := fun s : Fin qTab => 2 ^ (B.cMax * (B.cap Lc Lf s + 1)))
         (Finset.mem_univ t))
   exact ⟨hle, Nat.add_le_add_left hle _⟩
+
+/-- Total runtime extra words never exceed the table-construction instruction bound `buildTime`. -/
+theorem extraWords_le_buildTime (Lc Lf : ℕ) : B.extraWords Lc Lf ≤ B.buildTime Lc Lf := by
+  let S := ∑ t : Fin qTab, 2 ^ (B.cap Lc Lf t + 1) * 2 ^ (B.cMax * (B.cap Lc Lf t + 1))
+  have htab : B.tableWords Lc Lf ≤ S :=
+    Finset.sum_le_sum fun t _ => Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
+  have hscr : B.scrWords Lc Lf ≤ S :=
+    Finset.sup_le fun t _ => (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)).trans
+      (Finset.single_le_sum (f := fun s : Fin qTab =>
+        2 ^ (B.cap Lc Lf s + 1) * 2 ^ (B.cMax * (B.cap Lc Lf s + 1)))
+        (fun _ _ => Nat.zero_le _) (Finset.mem_univ t))
+  have h2S : 2 * S ≤ B.buildCostConst * S :=
+    Nat.mul_le_mul_right S (Nat.le_trans (by decide : 2 ≤ 96) (Nat.le_add_left 96 _))
+  dsimp only [extraWords, buildTime, S] at h2S ⊢
+  omega
 
 theorem bank_ok (tabBase w Lc Lf : ℕ) (hfit : Fits w (tabBase + B.tableWords Lc Lf))
     (hcap : ∀ t, B.cMax * (B.cap Lc Lf t + 1) ≤ w) :

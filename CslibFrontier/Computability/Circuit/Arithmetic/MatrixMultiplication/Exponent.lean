@@ -488,11 +488,6 @@ private theorem HasCircuit.congr {n n' s : ℕ} (h : n = n') (hC : HasCircuit (K
     HasCircuit (K := K) n' s :=
   h ▸ hC
 
-private theorem HasCircuit.mono {n s s' : ℕ} (hC : HasCircuit (K := K) n s) (h : s ≤ s') :
-    HasCircuit (K := K) n s' :=
-  let ⟨C, hC, hs⟩ := hC
-  ⟨C, hC, hs.trans h⟩
-
 /-- The inputs of the `ν`-th block product, encoded from the inputs of the `v m × v m`
 multiplication: the entries of `encode α ν A` followed by those of `encode β ν B`. -/
 private def encInputs (α β : Matrix (Fin r) (Fin v × Fin v) K) (ν : Fin r)

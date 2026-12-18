@@ -21,7 +21,7 @@ set_option linter.privateModule false
 /-! ## Machines/Turing/MultiTape/BitGameEnc.lean -/
 
 section
-namespace Turing.MultiTapeTM.ComputableInSpace
+namespace Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 example (move : Bool) (ret : Option Bool) :
     encGameFrame ⟨move, ret⟩ = encProd encBool (encSilentOption encBool) (move, ret) := rfl
@@ -36,7 +36,7 @@ example (move : Bool) (ret : Option Bool) (moves : List Bool) (u : Unit) :
       encProd (encProd (encProd encBool (encSilentOption encBool)) (encList encBool)) encUnit
         (((move, ret), moves), u) := rfl
 
-end Turing.MultiTapeTM.ComputableInSpace
+end Turing.MultiTapeTM.ComputableInSpaceWithOutput
 end
 
 /-! ## Machines/Turing/MultiTape/CountingCheckerRuntime.lean -/

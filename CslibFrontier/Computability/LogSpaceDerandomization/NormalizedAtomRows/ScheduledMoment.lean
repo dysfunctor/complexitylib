@@ -40,9 +40,11 @@ and the bound has no power of the rate of the task.
 
 public section
 
-namespace Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments
+open Matrix
 
-open Finset Cslib Cslib.Probability Matrix Cslib.RowCompression Cslib.LogSpaceEstimation
+open Finset Cslib Cslib.Probability Matrix Cslib.LogSpaceDerandomization Cslib.RowCompression
+  Cslib.LogSpaceEstimation
 
 variable {P J : ℕ} [Fact P.Prime]
 
@@ -265,8 +267,8 @@ theorem rowFunction_scheduled_moment {e g η₀ T R₀ L ζ scale τ Mass : ℝ}
     (fun j σ x y hy => by
       rw [hprefix]
       exact slackPrefix_zero_off W' l M c {()} (fun _ => 0) (fun _ m σ x y => ζ * A m σ x y)
-        (dyadicSlack n j) σ x y hy)
+        (dyadicSlack n j) σ x y (Or.inr hy))
   refine hout.trans_eq ?_
   ring
 
-end Matrix.HierarchyParams.H4RankEnvironment.NormalizedMoments
+end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment.NormalizedMoments

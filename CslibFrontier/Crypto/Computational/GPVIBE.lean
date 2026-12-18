@@ -28,7 +28,7 @@ Gentry–Peikert–Vaikuntanathan Dual-Regev IBE construction ([GentryPeikertVai
   (`gpvIBE_correct`), and idealized concrete adaptive ROM IND-ID-CPA step
   (`gpvIBE_ideal_ind_id_cpa_advantage_le`).
 
-PPT word-level `IsOraclePPT` / `IsPPT` realization, concrete `gpvMPTrapdoorIdeal` instantiation,
-and primary-source verification / `CslibFrontierResults/` registration remain tracked in #13801
-alongside #6861, #1213, and #640.
+Concrete `gpvMPTrapdoorIdeal` instantiation (#13801 item 2) and primary-source verification /
+`CslibFrontierResults/` registration (#13801 item 3) remain tracked in #13801 alongside
+#6861, #1213, and #640.
 -/

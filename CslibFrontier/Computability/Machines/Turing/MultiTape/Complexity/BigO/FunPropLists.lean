@@ -19,14 +19,17 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.B
 /-!
 # `fun_prop` rules for list, option, number and test operations
 
-These rules assemble `Turing.MultiTapeTM.ComputableInO` certificates with explicit time and
+These rules assemble `Turing.MultiTapeTM.ComputableInOWithOutput` certificates with explicit time
+and
 charged-space bounds. `fun_prop` composes the primitives through
-`Turing.MultiTapeTM.ComputableInO.comp'`; `Turing.MultiTapeTM.ComputableInO.mono` then compares
+`Turing.MultiTapeTM.ComputableInOWithOutput.comp'`;
+`Turing.MultiTapeTM.ComputableInOWithOutput.mono` then compares
 the assembled bounds with the client's target bounds.
 
 The list, option, bit-word and unary-number primitives are linear in their encoded arguments.
 Captured framing, option-to-list and unary-length rules compose linearly via
-`Turing.MultiTapeTM.ComputableInO.comp_linear`, preserving the inner computation's bounds without
+`Turing.MultiTapeTM.ComputableInOWithOutput.comp_linear`, preserving the inner computation's bounds
+without
 adding an output-length term. The registered binary `natSucc` and `natPred` certificates instead
 have quadratic time and linear charged space. General equality `eq'` adds its explicit
 product-of-lengths time charge and encoded-pair space charge; clients enable it locally. Tests
@@ -37,23 +40,29 @@ encoding.
 
 ## Main results
 
-* `Turing.MultiTapeTM.ComputableInO.take'`, `.drop'`: prefixes and suffixes of a list, with a unary
+* `Turing.MultiTapeTM.ComputableInOWithOutput.take'`, `.drop'`: prefixes and suffixes of a list,
+  with a unary
   count.
-* `Turing.MultiTapeTM.ComputableInO.listAppend'`, `.delimit'`, `.undelimit'`, `.dropDelimited'`,
+* `Turing.MultiTapeTM.ComputableInOWithOutput.listAppend'`, `.delimit'`, `.undelimit'`,
+  `.dropDelimited'`,
   `.bitsAppend'`, `.bitsTake'`, `.bitsDrop'`: list concatenation, framing and bit-string
   concatenation and cuts preserving producer bounds.
-* `Turing.MultiTapeTM.ComputableInO.optionToList`, `.optionToList'`: option-to-list conversion
+* `Turing.MultiTapeTM.ComputableInOWithOutput.optionToList`, `.optionToList'`: option-to-list
+  conversion
   without assuming an inhabited payload type.
-* `Turing.MultiTapeTM.ComputableInO.bitsLengthUnary'`: unary length of a computed bit string.
-* `Turing.MultiTapeTM.ComputableInO.not'`, `.and'`, `.or'`: Boolean connectives.
-* `Turing.MultiTapeTM.ComputableInO.decideEq'`, `.natIsZero'`: tests against a constant.
-* `Turing.MultiTapeTM.ComputableInO.eq'`: equality of computed values, enabled locally by a client.
-* `Turing.MultiTapeTM.ComputableInO.iteDecide`: case distinction on a decidable proposition.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.bitsLengthUnary'`: unary length of a computed bit
+  string.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.not'`, `.and'`, `.or'`: Boolean connectives.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.decideEq'`, `.natIsZero'`: tests against a constant.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.eq'`: equality of computed values, enabled locally by
+  a client.
+* `Turing.MultiTapeTM.ComputableInOWithOutput.iteDecide`: case distinction on a decidable
+  proposition.
 -/
 
 public section
 
-namespace Turing.MultiTapeTM.ComputableInO
+namespace Turing.MultiTapeTM.ComputableInOWithOutput
 
 variable {α γ : Type} {enc : α ↪ List Bool} {encIn : γ ↪ List Bool}
   {T S T₁ S₁ T₂ S₂ T₃ S₃ : γ → ℕ}
@@ -61,7 +70,7 @@ variable {α γ : Type} {enc : α ↪ List Bool} {encIn : γ ↪ List Bool}
 /-- The linear primitive `h` as a `fun_prop` rule. -/
 local macro "linear_rule " n:ident " : " f:term " from " e₁:term " to " e₂:term " := " h:term :
     command =>
-  `(@[fun_prop] theorem $n : ComputableInO $f $e₁ $e₂
+  `(@[fun_prop] theorem $n : ComputableInOWithOutput $f $e₁ $e₂
       (fun a => ($e₁ a).length) fun a => ($e₁ a).length := ComputableInDegree.inO_one $h)
 
 linear_rule cons' : (fun p : α × List α => p.1 :: p.2) from (encProd enc (encList enc))
@@ -74,82 +83,84 @@ linear_rule tail' : (fun l : List α => l.tail) from (encList enc) to (encList e
 /-- Whether a computed list is empty. The list is a premise since a Boolean does not determine its
 encoding. -/
 @[fun_prop]
-theorem isEmpty' {l : γ → List α} (hl : ComputableInO l encIn (encList enc) T₁ S₁) :
-    ComputableInO (fun x => (l x).isEmpty) encIn encBool
+theorem isEmpty' {l : γ → List α} (hl : ComputableInOWithOutput l encIn (encList enc) T₁ S₁) :
+    ComputableInOWithOutput (fun x => (l x).isEmpty) encIn encBool
       (fun x => T₁ x + (encList enc (l x)).length) fun x => S₁ x + (encList enc (l x)).length :=
-  ComputableInO.comp' (ComputableInDegree.listIsEmpty enc).inO_one hl
+  ComputableInOWithOutput.comp' (ComputableInDegree.listIsEmpty enc).inO_one hl
 
 @[fun_prop]
-theorem headD' (d : α) : ComputableInO (fun l : List α => l.headD d) (encList enc) enc
+theorem headD' (d : α) : ComputableInOWithOutput (fun l : List α => l.headD d) (encList enc) enc
     (fun l => (encList enc l).length) fun l => (encList enc l).length :=
   (ComputableInDegree.listHeadD enc d).inO_one
 
 @[fun_prop]
-theorem some' : ComputableInO (fun a : α => some a) enc (encSilentOption enc)
+theorem some' : ComputableInOWithOutput (fun a : α => some a) enc (encSilentOption enc)
     (fun a => (enc a).length) fun a => (enc a).length :=
   (ComputableInDegree.optionSome (enc₁ := enc) (enc := encSilentOption enc)).inO_one
 
 @[fun_prop]
-theorem unarySucc' : ComputableInO (fun n : ℕ => n + 1) encUnary encUnary
+theorem unarySucc' : ComputableInOWithOutput (fun n : ℕ => n + 1) encUnary encUnary
     (fun n => (encUnary n).length) fun n => (encUnary n).length :=
   ComputableInDegree.unary_succ.inO_one
 
 @[fun_prop]
-theorem unaryPred' : ComputableInO (fun n : ℕ => n - 1) encUnary encUnary
+theorem unaryPred' : ComputableInOWithOutput (fun n : ℕ => n - 1) encUnary encUnary
     (fun n => (encUnary n).length) fun n => (encUnary n).length :=
   ComputableInDegree.unary_pred.inO_one
 
 /-- The first `n x` elements of `l x`, with the count in unary. -/
 @[fun_prop]
-theorem take' {l : γ → List α} {n : γ → ℕ} (hl : ComputableInO l encIn (encList enc) T₁ S₁)
-    (hn : ComputableInO n encIn encUnary T₂ S₂) :
-    ComputableInO (fun x => (l x).take (n x)) encIn (encList enc)
+theorem take' {l : γ → List α} {n : γ → ℕ}
+    (hl : ComputableInOWithOutput l encIn (encList enc) T₁ S₁)
+    (hn : ComputableInOWithOutput n encIn encUnary T₂ S₂) :
+    ComputableInOWithOutput (fun x => (l x).take (n x)) encIn (encList enc)
       (fun x => T₁ x + T₂ x + (encProd (encList enc) encUnary (l x, n x)).length)
       fun x => S₁ x + S₂ x + (encProd (encList enc) encUnary (l x, n x)).length :=
-  ComputableInO.comp' (f := fun p : List α × ℕ => p.1.take p.2)
+  ComputableInOWithOutput.comp' (f := fun p : List α × ℕ => p.1.take p.2)
     (ComputableInDegree.takeUnary enc).inO_one (hl.prod hn)
 
 /-- All but the first `n x` elements of `l x`, with the count in unary. -/
 @[fun_prop]
-theorem drop' {l : γ → List α} {n : γ → ℕ} (hl : ComputableInO l encIn (encList enc) T₁ S₁)
-    (hn : ComputableInO n encIn encUnary T₂ S₂) :
-    ComputableInO (fun x => (l x).drop (n x)) encIn (encList enc)
+theorem drop' {l : γ → List α} {n : γ → ℕ}
+    (hl : ComputableInOWithOutput l encIn (encList enc) T₁ S₁)
+    (hn : ComputableInOWithOutput n encIn encUnary T₂ S₂) :
+    ComputableInOWithOutput (fun x => (l x).drop (n x)) encIn (encList enc)
       (fun x => T₁ x + T₂ x + (encProd (encList enc) encUnary (l x, n x)).length)
       fun x => S₁ x + S₂ x + (encProd (encList enc) encUnary (l x, n x)).length :=
-  ComputableInO.comp' (f := fun p : List α × ℕ => p.1.drop p.2)
+  ComputableInOWithOutput.comp' (f := fun p : List α × ℕ => p.1.drop p.2)
     (ComputableInDegree.dropUnary enc).inO_one (hl.prod hn)
 
 attribute [fun_prop] natSucc natPred
 
 /-- The negation of a computed Boolean. -/
 @[fun_prop]
-theorem not' {b : γ → Bool} (hb : ComputableInO b encIn encBool T S) :
-    ComputableInO (fun x => !b x) encIn encBool T S :=
+theorem not' {b : γ → Bool} (hb : ComputableInOWithOutput b encIn encBool T S) :
+    ComputableInOWithOutput (fun x => !b x) encIn encBool T S :=
   (ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool) not).inO_one.comp_linear hb
 
 /-- The conjunction of two computed Booleans. -/
 @[fun_prop]
-theorem and' {a b : γ → Bool} (ha : ComputableInO a encIn encBool T₁ S₁)
-    (hb : ComputableInO b encIn encBool T₂ S₂) :
-    ComputableInO (fun x => a x && b x) encIn encBool (fun x => T₁ x + T₂ x)
+theorem and' {a b : γ → Bool} (ha : ComputableInOWithOutput a encIn encBool T₁ S₁)
+    (hb : ComputableInOWithOutput b encIn encBool T₂ S₂) :
+    ComputableInOWithOutput (fun x => a x && b x) encIn encBool (fun x => T₁ x + T₂ x)
       fun x => S₁ x + S₂ x :=
   (ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
     fun q : Bool × Bool => q.1 && q.2).inO_one.comp_linear (ha.prod hb)
 
 /-- The disjunction of two computed Booleans. -/
 @[fun_prop]
-theorem or' {a b : γ → Bool} (ha : ComputableInO a encIn encBool T₁ S₁)
-    (hb : ComputableInO b encIn encBool T₂ S₂) :
-    ComputableInO (fun x => a x || b x) encIn encBool (fun x => T₁ x + T₂ x)
+theorem or' {a b : γ → Bool} (ha : ComputableInOWithOutput a encIn encBool T₁ S₁)
+    (hb : ComputableInOWithOutput b encIn encBool T₂ S₂) :
+    ComputableInOWithOutput (fun x => a x || b x) encIn encBool (fun x => T₁ x + T₂ x)
       fun x => S₁ x + S₂ x :=
   (ComputableInDegree.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
     fun q : Bool × Bool => q.1 || q.2).inO_one.comp_linear (ha.prod hb)
 
 /-- Whether two computed values agree. This is not a global `fun_prop` rule, since it would also
 apply to tests against a constant, which have cheaper rules; a client enables it locally. -/
-theorem eq' [DecidableEq α] {a b : γ → α} (ha : ComputableInO a encIn enc T₁ S₁)
-    (hb : ComputableInO b encIn enc T₂ S₂) :
-    ComputableInO (fun x => decide (a x = b x)) encIn encBool
+theorem eq' [DecidableEq α] {a b : γ → α} (ha : ComputableInOWithOutput a encIn enc T₁ S₁)
+    (hb : ComputableInOWithOutput b encIn enc T₂ S₂) :
+    ComputableInOWithOutput (fun x => decide (a x = b x)) encIn encBool
       (fun x => T₁ x + T₂ x +
         ((enc (a x)).length + 1) * ((enc (a x)).length + (enc (b x)).length + 1))
       fun x => S₁ x + S₂ x + (encProd enc enc (a x, b x)).length :=
@@ -157,18 +168,20 @@ theorem eq' [DecidableEq α] {a b : γ → α} (ha : ComputableInO a encIn enc T
 
 /-- Whether a computed option is empty, within the bounds of the option. -/
 @[fun_prop]
-theorem optionIsNone {o : γ → Option α} (h : ComputableInO o encIn (encSilentOption enc) T S) :
-    ComputableInO (fun x => (o x).isNone) encIn encBool T S :=
+theorem optionIsNone {o : γ → Option α}
+    (h : ComputableInOWithOutput o encIn (encSilentOption enc) T S) :
+    ComputableInOWithOutput (fun x => (o x).isNone) encIn encBool T S :=
   (not' h.optionIsSome).of_enc_eq fun x => by cases o x <;> rfl
 
 /-- Convert an option to a zero- or one-element list in linear time and space, without assuming `α`
 is inhabited. -/
-theorem optionToList : ComputableInO (Option.toList (α := α)) (encSilentOption enc) (encList enc)
+theorem optionToList :
+    ComputableInOWithOutput (Option.toList (α := α)) (encSilentOption enc) (encList enc)
     (fun o => (encSilentOption enc o).length) fun o => (encSilentOption enc o).length := by
   rcases isEmpty_or_nonempty α with h | h
   · exact (const []).of_enc_eq fun | none => rfl | some a => isEmptyElim a
   · obtain ⟨d⟩ := h
-    have hsingle : ComputableInO (fun a : α => [a]) enc (encList enc)
+    have hsingle : ComputableInOWithOutput (fun a : α => [a]) enc (encList enc)
         (fun a => (enc a).length) fun a => (enc a).length :=
       of_linear (.of_delimit fun _ => by rw [encList_cons, encList_nil, List.append_nil])
     refine (((optionIsSome id').ite (hsingle.comp_linear (optionGetD d id'))
@@ -177,89 +190,93 @@ theorem optionToList : ComputableInO (Option.toList (α := α)) (encSilentOption
 
 /-- Convert a computed option to a zero- or one-element list, within the bounds of the option. -/
 @[fun_prop]
-theorem optionToList' {o : γ → Option α} (h : ComputableInO o encIn (encSilentOption enc) T S) :
-    ComputableInO (fun x => (o x).toList) encIn (encList enc) T S :=
+theorem optionToList' {o : γ → Option α}
+    (h : ComputableInOWithOutput o encIn (encSilentOption enc) T S) :
+    ComputableInOWithOutput (fun x => (o x).toList) encIn (encList enc) T S :=
   optionToList.comp_linear h
 
 /-- Concatenate two computed framed lists, adding their bounds. -/
 @[fun_prop]
-theorem listAppend' {u v : γ → List α} (hu : ComputableInO u encIn (encList enc) T₁ S₁)
-    (hv : ComputableInO v encIn (encList enc) T₂ S₂) :
-    ComputableInO (fun x => u x ++ v x) encIn (encList enc) (fun x => T₁ x + T₂ x)
+theorem listAppend' {u v : γ → List α} (hu : ComputableInOWithOutput u encIn (encList enc) T₁ S₁)
+    (hv : ComputableInOWithOutput v encIn (encList enc) T₂ S₂) :
+    ComputableInOWithOutput (fun x => u x ++ v x) encIn (encList enc) (fun x => T₁ x + T₂ x)
       fun x => S₁ x + S₂ x :=
   (ComputableInDegree.listAppend enc).inO_one.comp_linear (hu.prod hv)
 
 /-- Frame a computed bit string, within its bounds. -/
 @[fun_prop]
-theorem delimit' {w : γ → List Bool} (hw : ComputableInO w encIn encBits T S) :
-    ComputableInO (fun x => delimit (w x)) encIn encBits T S :=
+theorem delimit' {w : γ → List Bool} (hw : ComputableInOWithOutput w encIn encBits T S) :
+    ComputableInOWithOutput (fun x => delimit (w x)) encIn encBits T S :=
   (of_linear (ComputableInDegree.of_delimit (encIn := encBits) (encMid := encBits)
     fun _ => rfl)).comp_linear hw
 
 /-- Read the first framed word of a computed bit string, within its bounds. -/
 @[fun_prop]
-theorem undelimit' {w : γ → List Bool} (hw : ComputableInO w encIn encBits T S) :
-    ComputableInO (fun x => undelimit (w x)) encIn encBits T S :=
+theorem undelimit' {w : γ → List Bool} (hw : ComputableInOWithOutput w encIn encBits T S) :
+    ComputableInOWithOutput (fun x => undelimit (w x)) encIn encBits T S :=
   (of_linear (ComputableInDegree.of_undelimit (encIn := encBits) (encMid := encBits)
     fun _ => rfl)).comp_linear hw
 
 /-- Drop the first framed word of a computed bit string, within its bounds. -/
 @[fun_prop]
-theorem dropDelimited' {w : γ → List Bool} (hw : ComputableInO w encIn encBits T S) :
-    ComputableInO (fun x => dropDelimited (w x)) encIn encBits T S :=
+theorem dropDelimited' {w : γ → List Bool} (hw : ComputableInOWithOutput w encIn encBits T S) :
+    ComputableInOWithOutput (fun x => dropDelimited (w x)) encIn encBits T S :=
   (of_linear (ComputableInDegree.of_dropDelimited (encIn := encBits) (encMid := encBits)
     fun _ => rfl)).comp_linear hw
 
 /-- Concatenate two computed bit strings, adding their bounds. -/
 @[fun_prop]
-theorem bitsAppend' {u v : γ → List Bool} (hu : ComputableInO u encIn encBits T₁ S₁)
-    (hv : ComputableInO v encIn encBits T₂ S₂) :
-    ComputableInO (fun x => u x ++ v x) encIn encBits (fun x => T₁ x + T₂ x)
+theorem bitsAppend' {u v : γ → List Bool} (hu : ComputableInOWithOutput u encIn encBits T₁ S₁)
+    (hv : ComputableInOWithOutput v encIn encBits T₂ S₂) :
+    ComputableInOWithOutput (fun x => u x ++ v x) encIn encBits (fun x => T₁ x + T₂ x)
       fun x => S₁ x + S₂ x :=
   hu.append hv fun _ => rfl
 
 /-- Take a unary number of bits from a computed bit string, adding the bounds. -/
 @[fun_prop]
-theorem bitsTake' {w : γ → List Bool} {n : γ → ℕ} (hw : ComputableInO w encIn encBits T₁ S₁)
-    (hn : ComputableInO n encIn encUnary T₂ S₂) :
-    ComputableInO (fun x => (w x).take (n x)) encIn encBits
+theorem bitsTake' {w : γ → List Bool} {n : γ → ℕ}
+    (hw : ComputableInOWithOutput w encIn encBits T₁ S₁)
+    (hn : ComputableInOWithOutput n encIn encUnary T₂ S₂) :
+    ComputableInOWithOutput (fun x => (w x).take (n x)) encIn encBits
       (fun x => T₁ x + T₂ x) fun x => S₁ x + S₂ x :=
   ComputableInDegree.bitsTake.inO_one.comp_linear (hw.prod hn)
 
 /-- Drop a unary number of bits from a computed bit string, adding the bounds. -/
 @[fun_prop]
-theorem bitsDrop' {w : γ → List Bool} {n : γ → ℕ} (hw : ComputableInO w encIn encBits T₁ S₁)
-    (hn : ComputableInO n encIn encUnary T₂ S₂) :
-    ComputableInO (fun x => (w x).drop (n x)) encIn encBits
+theorem bitsDrop' {w : γ → List Bool} {n : γ → ℕ}
+    (hw : ComputableInOWithOutput w encIn encBits T₁ S₁)
+    (hn : ComputableInOWithOutput n encIn encUnary T₂ S₂) :
+    ComputableInOWithOutput (fun x => (w x).drop (n x)) encIn encBits
       (fun x => T₁ x + T₂ x) fun x => S₁ x + S₂ x :=
   ComputableInDegree.bitsDrop.inO_one.comp_linear (hw.prod hn)
 
 /-- The unary length of a computed bit string, within its bounds. -/
 @[fun_prop]
-theorem bitsLengthUnary' {w : γ → List Bool} (hw : ComputableInO w encIn encBits T S) :
-    ComputableInO (fun x => (w x).length) encIn encUnary T S :=
+theorem bitsLengthUnary' {w : γ → List Bool} (hw : ComputableInOWithOutput w encIn encBits T S) :
+    ComputableInOWithOutput (fun x => (w x).length) encIn encUnary T S :=
   lengthUnary.comp_linear hw
 
 /-- Whether a computed value of a finite type equals a fixed value. -/
 @[fun_prop]
 theorem decideEq' [Finite α] [DecidableEq α] (c : α) {v : γ → α}
-    (hv : ComputableInO v encIn enc T S) :
-    ComputableInO (fun x => decide (v x = c)) encIn encBool T S :=
+    (hv : ComputableInOWithOutput v encIn enc T S) :
+    ComputableInOWithOutput (fun x => decide (v x = c)) encIn encBool T S :=
   (ComputableInDegree.of_finite (encIn := enc) (encMid := encBool)
     fun a => decide (a = c)).inO_one.comp_linear hv
 
 /-- Whether a computed binary number is zero. -/
 @[fun_prop]
-theorem natIsZero' {n : γ → ℕ} (hn : ComputableInO n encIn encNat T S) :
-    ComputableInO (fun x => decide (n x = 0)) encIn encBool T S :=
+theorem natIsZero' {n : γ → ℕ} (hn : ComputableInOWithOutput n encIn encNat T S) :
+    ComputableInOWithOutput (fun x => decide (n x = 0)) encIn encBool T S :=
   natIsZero.comp_linear hn
 
 /-- Case distinction on a decidable proposition, through its computed `decide`. -/
 @[fun_prop]
 theorem iteDecide {β : Type} {encOut : β ↪ List Bool} {c : γ → Prop} [DecidablePred c]
-    {f g : γ → β} (hc : ComputableInO (fun x => decide (c x)) encIn encBool T₁ S₁)
-    (hf : ComputableInO f encIn encOut T₂ S₂) (hg : ComputableInO g encIn encOut T₃ S₃) :
-    ComputableInO (fun x => if c x then f x else g x) encIn encOut
+    {f g : γ → β} (hc : ComputableInOWithOutput (fun x => decide (c x)) encIn encBool T₁ S₁)
+    (hf : ComputableInOWithOutput f encIn encOut T₂ S₂)
+      (hg : ComputableInOWithOutput g encIn encOut T₃ S₃) :
+    ComputableInOWithOutput (fun x => if c x then f x else g x) encIn encOut
       (fun x => T₁ x + if decide (c x) then T₂ x else T₃ x)
       fun x => S₁ x + if decide (c x) then S₂ x else S₃ x :=
   (hc.ite hf hg).of_enc_eq fun x => by simp only [decide_eq_true_eq]
@@ -267,4 +284,4 @@ theorem iteDecide {β : Type} {encOut : β ↪ List Bool} {c : γ → Prop} [Dec
 -- Registered again so that a Boolean condition is tried here before `iteDecide`.
 attribute [fun_prop] ite
 
-end Turing.MultiTapeTM.ComputableInO
+end Turing.MultiTapeTM.ComputableInOWithOutput

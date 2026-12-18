@@ -25,10 +25,9 @@ De Morgan circuits augmented with black-box `n`-to-`n` permutation oracle gates.
 The development is organized into four submodules, all re-exported here:
 
 * `CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.QueryTree`:
-  deterministic adaptive oracle decision trees (`QueryTree`, `QueryTree.eval`, `QueryTree.queries`,
-  `QueryTree.weaken`, `QueryTree.card_queries_le`, `QueryTree.eval_weaken`), the bitwise-complement
-  involution `bitFlipPerm`, and the factorial-iteration identities
-  `perm_iterate_factorial_sub_one` and `perm_bitString_iterate_factorial_sub_one`.
+  re-exports `Cslib.QueryTree` and provides the bitwise-complement involution `bitFlipPerm`
+  together with the factorial-iteration identities `perm_iterate_factorial_sub_one` and
+  `perm_bitString_iterate_factorial_sub_one`.
 * `CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.FiniteBound`:
   the prefix-free multi-batch compression codec, cross-batch double counting, and the exact finite
   lower bound `oracle_batch_inversion_finite_lower_bound`.

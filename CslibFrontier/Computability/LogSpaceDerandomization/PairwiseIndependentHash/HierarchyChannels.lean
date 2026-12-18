@@ -18,9 +18,9 @@ import Mathlib.NumberTheory.Bertrand
 /-!
 # Affine channels for every stage of the hierarchy
 
-The stage bound `Matrix.sub_hierarchyReward_le` of the correction-and-copy hierarchy needs
-retention channels at every rate `q⁻¹ ^ l`, `q = 2 ^ H`, with constants that do not depend on the
-stage. This file supplies them with the affine channels over prime fields
+The stage bound `Cslib.LogSpaceDerandomization.sub_hierarchyReward_le` of the correction-and-copy
+hierarchy needs retention channels at every rate `q⁻¹ ^ l`, `q = 2 ^ H`, with constants that do not
+depend on the stage. This file supplies them with the affine channels over prime fields
 (`Cslib.Probability.retentionChannels_affineRetains`), following the OpenAI preprint (2026-09-23),
 Sections 2–3 [OpenAI2026LogSpace]: stage `l` hashes numerical identifiers into a prime field
 `𝔽_(P_l)` with `P_l ≥ 2 ^ l` larger than every identifier, and retains at side
@@ -29,14 +29,14 @@ channels, `c_π = 1`, `C_π = C_pair = 2 ^ H` and `C_var = 4`, at every stage
 (`Cslib.Probability.retentionChannels_stageChannel`).
 
 With these channels the stage bound holds without any channel hypothesis
-(`Matrix.sub_hierarchyReward_le_affine`). For radix identifiers, stage `l` is
+(`Cslib.LogSpaceDerandomization.sub_hierarchyReward_le_affine`). For radix identifiers, stage `l` is
 `Fin (n (m + 1) ^ l)`, where the copy `y` of the parent `x` is the number `y + (m + 1) x`
-(`Matrix.radixCopyEquiv`) [OpenAI2026LogSpace, Section 4.5: appending a radix-`D₀` digit]. This
-gives a fully concrete instance of the hierarchy and its bound
-(`Matrix.sub_hierarchyReward_le_radix`). This instantiates the reduced algebraic-stage bound;
-the preprint's full threshold ladder and later-estimation root/complement regularity for `Q`
-and the cutoffs remain separate requirements. The modulus is the least prime at least
-`max (2 ^ l) (M l)`, obtained by computable natural-number search. Bertrand's postulate gives
+(`Cslib.LogSpaceDerandomization.radixCopyEquiv`) [OpenAI2026LogSpace, Section 4.5: appending a
+radix-`D₀` digit]. This gives a fully concrete instance of the hierarchy and its bound
+(`Cslib.LogSpaceDerandomization.sub_hierarchyReward_le_radix`). This instantiates the reduced
+algebraic-stage bound; the preprint's full threshold ladder and later-estimation root/complement
+regularity for `Q` and the cutoffs remain separate requirements. The modulus is the least prime at
+least `max (2 ^ l) (M l)`, obtained by computable natural-number search. Bertrand's postulate gives
 `P_l ≤ 2 * max (2 ^ l) (M l)`, hence explicit logarithm and binary-length bounds. The side is
 computed by natural ceiling division and proved equal to the real-ceiling formula above.
 These arithmetic definitions and value bounds do not certify a machine-space implementation.
@@ -56,8 +56,10 @@ These arithmetic definitions and value bounds do not certify a machine-space imp
 * `Cslib.Probability.stageModulus_le_two_mul`, `Cslib.Probability.log2_stageModulus_le`,
   `Cslib.Probability.size_stageModulus_le`: quantitative modulus and binary-length bounds.
 * `Cslib.Probability.stageSide_eq_ceil`: the exact real-ceiling identity for the computable side.
-* `Matrix.sub_hierarchyReward_le_affine`: the stage bound with these channels.
-* `Matrix.sub_hierarchyReward_le_radix`: the stage bound on radix identifiers.
+* `Cslib.LogSpaceDerandomization.sub_hierarchyReward_le_affine`: the stage bound with these
+  channels.
+* `Cslib.LogSpaceDerandomization.sub_hierarchyReward_le_radix`: the stage bound on radix
+  identifiers.
 
 ## References
 
@@ -184,7 +186,8 @@ theorem retentionChannels_stageChannel {V : ℕ → Type*} {ident : ∀ l, V l �
 
 end Cslib.Probability
 
-namespace Matrix
+namespace Cslib.LogSpaceDerandomization
+open Matrix
 
 open Cslib.Probability
 
@@ -238,4 +241,4 @@ theorem sub_hierarchyReward_le_radix {c n : ℕ}
     (fun _ v => v.isLt) hS hS0 hS1 hp hp0 hp1 x l
   simpa using h
 
-end Matrix
+end Cslib.LogSpaceDerandomization

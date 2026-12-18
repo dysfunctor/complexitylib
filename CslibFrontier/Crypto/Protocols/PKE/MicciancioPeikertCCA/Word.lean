@@ -828,27 +828,7 @@ private theorem eval_sampleList_matrix (rows cols w : ℕ) :
     ProbComp.eval (BitString.sampleList (rows * cols * w)) =
       (PMF.uniformOfFintype (_root_.Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w)))).map
         Cslib.Matrix.toBinary := by
-  rw [BitString.eval_sampleList, BitString.uniformList]
-  let e : _root_.Matrix (Fin rows) (Fin cols) (ZMod (2 ^ w)) ≃
-      (Fin (rows * cols * w) → Bool) :=
-    { toFun := fun A idx => (Cslib.Matrix.toBinary A)[idx.val]'(by
-        rw [Cslib.Matrix.length_toBinary]; exact idx.isLt)
-      invFun := fun f => Cslib.Matrix.ofBinary rows cols w (List.ofFn f)
-      left_inv := fun A => by
-        dsimp only
-        have h : List.ofFn (fun idx : Fin (rows * cols * w) =>
-            (Cslib.Matrix.toBinary A)[idx.val]'(by
-              rw [Cslib.Matrix.length_toBinary]; exact idx.isLt)) =
-            Cslib.Matrix.toBinary A :=
-          List.ext_getElem (by simp) fun i _ _ => by simp
-        rw [h, Cslib.Matrix.ofBinary_toBinary]
-      right_inv := fun f => by
-        funext idx
-        have h : Cslib.Matrix.toBinary (Cslib.Matrix.ofBinary rows cols w (List.ofFn f)) =
-            List.ofFn f := Cslib.Matrix.toBinary_ofBinary (by simp)
-        simp [h] }
-  relabel_uniform ← e with A
-  exact List.ext_getElem (by simp) fun i _ _ => by simp [e]
+  rw [BitString.eval_sampleList, LWE.map_toBinary_matrix_uniform]
 
 private theorem eval_sampleList_vec (n w : ℕ) :
     ProbComp.eval (BitString.sampleList (n * w)) =

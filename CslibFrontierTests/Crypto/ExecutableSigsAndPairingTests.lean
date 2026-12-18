@@ -7,8 +7,11 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.BBSPlusSig
+import CslibFrontier.Crypto.Computational.BBSPlusSig.Concrete
 import CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure
+import CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure.Concrete
 import CslibFrontier.Crypto.Computational.BBSSig
 import CslibFrontier.Crypto.Computational.BonehBoyenSig
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
@@ -18,6 +21,7 @@ import CslibFrontier.Crypto.Protocols.BlindSchnorr
 import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
 import CslibFrontier.Init
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontierTests.Crypto.Pairing
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
@@ -200,6 +204,204 @@ theorem negative_boundary_witnesses_decide :
       Verify zeroParams7 pk7 m7 ⟨0, 4, 1⟩ := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
+section ConcreteExamples
+
+open Cslib Cslib.Crypto Cslib.Crypto.BonehBoyenSig Cslib.Probability
+open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
+open Turing.MultiTapeTM
+open scoped NNReal
+
+example :
+    ((10 : ℝ≥0) * (1 / 512 : ℝ≥0) + (9 : ℝ≥0) * (1009 : ℝ≥0)⁻¹ + bbsConcreteSlack 2 1 16) < 1 := by
+  norm_num [bbsConcreteSlack]
+
+private def bbsEchoForger : Forger := fun _ inp => pure (inp, inp)
+
+private theorem isPPT_bbsEchoForger : IsOraclePPT (encProd encBits encBits) bbsEchoForger :=
+  ((ComputableInPolyTime.snd encUnary encBits).prod
+    (ComputableInPolyTime.snd encUnary encBits)).isPPTOn.isOraclePPTOn
+
+private abbrev zmod7DecodableFields : DecodablePrimeOrderGroupFamily where
+  Desc := Unit
+  encDesc := encUnit
+  order _ := 7
+  prime_order _ := by decide
+  Carrier _ := ZMod 7
+  generator _ := 1
+  card_carrier _ := Nat.card_zmod 7
+  generator_ne_zero _ := by decide
+  encode _ x := x.val.bits
+  encode_injective _ _ _ h := ZMod.val_injective 7 (encNat.injective h)
+  add p := primeAdd (d7, p.2)
+  add_encode _ x y := primeFields.add_encode d7 x y
+  smul p := primeSMul (d7, p.2)
+  smul_encode _ a x := primeFields.smul_encode d7 a x
+  decode _ := primeDecode d7
+  decode_encode _ x := primeDecode_encode d7 x
+  encode_eq_of_decode_eq_some h := primeEncode_eq_of_decode_eq_some h
+  computableInPolyTime_order := ComputableInPolyTime.const 7
+  computableInPolyTime_generator := ComputableInPolyTime.const ((1 : ZMod 7).val.bits)
+  computableInPolyTime_add :=
+    primeFields.computableInPolyTime_add.comp
+      ((ComputableInPolyTime.const d7).prod (ComputableInPolyTime.snd _ _))
+  computableInPolyTime_smul :=
+    primeFields.computableInPolyTime_smul.comp
+      ((ComputableInPolyTime.const d7).prod (ComputableInPolyTime.snd _ _))
+  computableInPolyTime_isElem :=
+    primeDecodableFields.computableInPolyTime_isElem.comp
+      ((ComputableInPolyTime.const d7).prod (ComputableInPolyTime.snd _ _))
+
+private abbrev zmod7DecodablePairing : DecodablePairingGroupFamily :=
+  DecodablePairingGroupFamily.ofDecodable zmod7DecodableFields
+    zmod7DecodableFields.self zmod7DecodableFields.self
+    (fun _ => LinearMap.mul (ZMod 7) (ZMod 7))
+    (fun _ => by simp [zmod7DecodableFields, PrimeOrderGroupFamily.self])
+    (fun p => primePairEncoded (d7, p.2))
+    (fun _ u v => by
+      simp [primePairEncoded, zmod7DecodableFields, PrimeOrderGroupFamily.self,
+        ofBits_bits, ZMod.val_mul])
+    (primeDecodablePairing.computableInPolyTime_pairEncoded.comp
+      ((ComputableInPolyTime.const d7).prod (ComputableInPolyTime.snd _ _)))
+
+example (n : ℕ) :
+    let setup : ℕ → PMF Unit := fun _ => PMF.pure ()
+    let qMax := Probability.ControlTime.stepEnvelope (fun _ => 0) (bbsPKUpper 3 3 0 0 2 0)
+    Game.succProbability (bbsVectorEufCmaGame zmod7DecodablePairing setup 2 bbsEchoForger n) ≤
+      ((4 * qMax + 6 : ℕ) : ℝ≥0) *
+        Game.succProbability (qsdhGame zmod7DecodablePairing.toPairingGroupFamily
+          (fun _ => qMax + 1) setup
+          (bbsToQSDHAdversary zmod7DecodablePairing 2 bbsEchoForger) n) +
+      ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0) *
+        Game.succProbability (qsdhGame zmod7DecodablePairing.toPairingGroupFamily (fun _ => 0)
+          setup (qsdhGuessGen zmod7DecodablePairing.toPairingGroupFamily) n) +
+      bbsConcreteSlack 2 qMax n :=
+  succProbability_bbsVectorEufCmaGame_le_of_queryBounded zmod7DecodablePairing
+    (fun _ => PMF.pure ()) 2 n (c₀ := 3) (c₁ := 3) (d₀ := 0) (d₁ := 0) (L := 0)
+    (fun _ _ u => by
+      simp only [pow_zero, mul_one]
+      fin_cases u <;> decide)
+    (fun _ _ u => by
+      simp only [pow_zero, mul_one]
+      fin_cases u <;> decide)
+    (fun _ _ => by simp [zmod7DecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+      zmod7DecodableFields, encUnit])
+    (fun _ => 0) bbsEchoForger fun _ _ => OracleComp.IsCostBounded.pure _ 0
+
+example (n : ℕ) :
+    ∃ t : ℕ → ℕ → ℕ, PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry t) ∧
+      let setup : ℕ → PMF Unit := fun _ => PMF.pure ()
+      let qMax := Probability.ControlTime.stepEnvelope (t n) (bbsPKUpper 3 3 0 0 2 0)
+      Game.succProbability (bbsVectorEufCmaGame zmod7DecodablePairing setup 2 bbsEchoForger n) ≤
+        ((4 * qMax + 6 : ℕ) : ℝ≥0) *
+          Game.succProbability (qsdhGame zmod7DecodablePairing.toPairingGroupFamily
+            (fun _ => qMax + 1) setup
+            (bbsToQSDHAdversary zmod7DecodablePairing 2 bbsEchoForger) n) +
+        ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0) *
+          Game.succProbability (qsdhGame zmod7DecodablePairing.toPairingGroupFamily (fun _ => 0)
+            setup (qsdhGuessGen zmod7DecodablePairing.toPairingGroupFamily) n) +
+        bbsConcreteSlack 2 qMax n := by
+  obtain ⟨t, ht, hcomp⟩ :=
+    isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mp isPPT_bbsEchoForger
+  refine ⟨t, ht, ?_⟩
+  exact succProbability_bbsVectorEufCmaGame_le_of_computesOracleInTime zmod7DecodablePairing
+    (fun _ => PMF.pure ()) 2 n (c₀ := 3) (c₁ := 3) (d₀ := 0) (d₁ := 0) (L := 0)
+    (fun _ _ u => by
+      simp only [pow_zero, mul_one]
+      fin_cases u <;> decide)
+    (fun _ _ u => by
+      simp only [pow_zero, mul_one]
+      fin_cases u <;> decide)
+    (fun _ _ => by simp [zmod7DecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+      zmod7DecodableFields, encUnit])
+    hcomp
+
+example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (r : ℕ)
+    (hdescBound : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
+      ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ upper n)
+    (ε : (ℕ → ℕ) → ℕ → Probability.ControlTime.ControlProfile → ℝ≥0)
+    (hQSDH : ∀ deg, PolynomiallyBounded deg →
+      Game.SuccWithin (qsdhGame P.toPairingGroupFamily deg setup)
+        (WithinQSDHControl P.toPairingGroupFamily) (ε deg))
+    (hneg : ∀ deg, PolynomiallyBounded deg → ∀ B,
+      PolynomiallyBounded B.profile → Negligible fun n => ε deg n B) :
+    (∃ B : Probability.ControlTime.ControlProfile, PolynomiallyBounded B.profile ∧
+      ∀ n, WithinQSDHControl P.toPairingGroupFamily n B
+        (bbsToQSDHAdversary P r bbsEchoForger)) ∧
+    Negligible fun n =>
+      Game.succProbability (bbsVectorEufCmaGame P setup r bbsEchoForger n) :=
+  ⟨exists_withinQSDHControl_bbsToQSDHAdversary P r bbsEchoForger isPPT_bbsEchoForger,
+    bbsVectorEufCma_of_qsdhControlWithin P setup r hdescBound ε hQSDH hneg bbsEchoForger
+      isPPT_bbsEchoForger⟩
+
+example :
+    (¬ Game.SuccWithin (bbsVectorEufCmaGame primeDecodablePairing (fun _ => PMF.pure d7) 2)
+      Game.WithinAllQueries (fun _ _ => (1 / 64 : ℝ≥0))) ∧
+    (∃ A : Forger, IsOraclePPT (encProd encBits encBits) A ∧
+      ¬ Negligible fun n =>
+        Game.succProbability
+          (bbsVectorEufCmaGame primeDecodablePairing (fun _ => PMF.pure d7) 2 A n)) := by
+  refine ⟨?_, not_bbsVectorEufCma_of_const_setup primeDecodablePairing d7 2⟩
+  refine not_bbsVectorEufCma_succWithin_of_zeroKeyGuess primeDecodablePairing
+    (fun _ => PMF.pure d7) 2 (n₀ := 4) (res₀ := 0)
+    (isQueryBounded_bbsZeroKeyGuessForger 2 4) (ε := fun _ _ => (1 / 64 : ℝ≥0)) ?_
+  have hguess :
+      Game.succProbability (qsdhGame primeDecodablePairing.toPairingGroupFamily (fun _ => 0)
+        (fun _ => PMF.pure d7) (qsdhGuessGen primeDecodablePairing.toPairingGroupFamily) 4) =
+        (7 : ℝ≥0)⁻¹ := by
+    rw [← ENNReal.coe_inj, Game.coe_succProbability_ennreal,
+      qsdhGame_qsdhGuessGen_apply_true, tsum_eq_single d7]
+    · simp [primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+        primeDecodableFields, primeFields, d7, ENNReal.coe_inv]
+    · intro d' hd'
+      simp [hd']
+  rw [hguess]
+  norm_num
+
+example (setup : ℕ → PMF PrimeDesc) :
+    (¬ Game.SuccWithin (bbsVectorEufCmaGame zmod7DecodablePairing (fun _ => PMF.pure ()) 2)
+      Game.WithinAllQueries (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+    IsOraclePPT (encProd encBits encBits)
+      (bbsZeroQueryDLogForger zmod7DecodablePairing.toPairingGroupFamily PartialDecoder.unit 2
+        fun _ w => ofBits w) ∧
+    (∃ A : Forger, IsOraclePPT (encProd encBits encBits) A ∧
+      ¬ Negligible fun n =>
+        Game.succProbability (bbsVectorEufCmaGame primeDecodablePairing setup 2 A n)) := by
+  let solveU : Unit → List Bool → ℕ := fun _ w => ofBits w
+  have hpolyU : ComputableInPolyTime (fun p : Unit × List Bool => solveU p.1 p.2)
+      (encProd encUnit encBits) encNat :=
+    Decoder.nat.computableInPolyTime.comp (ComputableInPolyTime.snd encUnit encBits)
+  have hsolveU : ∀ d ∈ (PMF.pure ()).support,
+      ∀ x : ZMod (zmod7DecodablePairing.G₀.order d),
+        (solveU d (zmod7DecodablePairing.G₁.encode d
+          (x • zmod7DecodablePairing.G₁.generator d)) :
+          ZMod (zmod7DecodablePairing.G₀.order d)) = x := by
+    intro d _ x
+    simp [solveU, zmod7DecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+      zmod7DecodableFields, PrimeOrderGroupFamily.self, ofBits_bits]
+  let solveP : PrimeDesc → List Bool → ℕ := fun _ w => ofBits w
+  have hpolyP : ComputableInPolyTime (fun p : PrimeDesc × List Bool => solveP p.1 p.2)
+      (encProd encPrime encBits) encNat :=
+    Decoder.nat.computableInPolyTime.comp (ComputableInPolyTime.snd encPrime encBits)
+  have hsolveP : ∀ n, ∀ d ∈ (setup n).support,
+      ∀ x : ZMod (primeDecodablePairing.G₀.order d),
+        (solveP d (primeDecodablePairing.G₁.encode d
+          (x • primeDecodablePairing.G₁.generator d)) :
+          ZMod (primeDecodablePairing.G₀.order d)) = x := by
+    intro _ d _ x
+    have : NeZero d.val := ⟨d.property.ne_zero⟩
+    simp [solveP, primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+      primeDecodableFields, primeFields, PrimeOrderGroupFamily.self, ofBits_bits]
+  exact ⟨not_bbsVectorEufCma_succWithin_of_zeroQueryDLog zmod7DecodablePairing PartialDecoder.unit
+      (fun _ => PMF.pure ()) 2 solveU (n₀ := 0) (res₀ := 0)
+      (isQueryBounded_bbsZeroQueryDLogForger zmod7DecodablePairing.toPairingGroupFamily
+        PartialDecoder.unit 2 solveU 0)
+      hsolveU (by norm_num),
+    isOraclePPT_bbsZeroQueryDLogForger zmod7DecodablePairing.toPairingGroupFamily
+      PartialDecoder.unit 2 solveU hpolyU,
+    not_bbsVectorEufCma_of_zeroQueryDLog primeDecodablePairing setup 2 solveP hpolyP hsolveP⟩
+
+end ConcreteExamples
+
 end CslibFrontierTests.Crypto.BBSPlusSig
 
 end BBSPlusSigSection
@@ -364,6 +566,125 @@ theorem bbsPlusSD_zero_h0_breaks_specialHVZK :
     have := congrArg (fun x => x.1.blindedA) hpair
     simpa [zeroH0Params7] using this
   exact hAne hAeq.symm
+
+section ConcreteExamples
+
+open Cslib Cslib.Crypto
+
+example :
+    nizkZKError 2 4 (10007 : ℝ≥0)⁻¹ < 1 := by
+  norm_num [nizkZKError]
+
+example :
+    let ι7 := Function.Embedding.refl (ZMod 7)
+    let w₂ : Witness (ZMod 7) 7 2 := ⟨signVal params7 3 ![2, 6] 5 4, ![2, 6]⟩
+    Game.IndistinguishableWithin
+      ((sigmaProtocol params7 D0 ι7).interactiveHVZKRealGame (bbsSDSampleCommit params7 D0)
+        stmt7D0 w7)
+      ((sigmaProtocol params7 D0 ι7).interactiveHVZKSimGame (bbsSDSimComp params7 D0 ι7)
+        stmt7D0)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+    Game.IndistinguishableWithin
+      ((sigmaProtocol params7 D0 ι7).interactiveHVZKRealGame (bbsSDSampleCommit params7 D0)
+        stmt7D0 w7)
+      ((sigmaProtocol params7 D0 ι7).interactiveHVZKRealGame (bbsSDSampleCommit params7 D0)
+        stmt7D0 w₂)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  let ι7 := Function.Embedding.refl (ZMod 7)
+  let w₂ : Witness (ZMod 7) 7 2 := ⟨signVal params7 3 ![2, 6] 5 4, ![2, 6]⟩
+  ⟨bbsSD_hvzk_indistinguishableWithin params7 D0 ι7 (ZMod.card 7) (by decide)
+      (by decide +kernel : Rel params7 D0 w7 stmt7D0) _,
+    bbsSD_unlinkable_indistinguishableWithin params7 D0 ι7 (ZMod.card 7) (by decide)
+      (by decide +kernel : Rel params7 D0 w7 stmt7D0)
+      (by decide +kernel : Rel params7 D0 w₂ stmt7D0) _⟩
+
+example :
+    let ι7 := Function.Embedding.refl (ZMod 7)
+    let w₁ : Witness (ZMod 7) 7 2 := ⟨signVal zeroH0Params7 3 ![2, 5] 2 1, ![2, 5]⟩
+    let w₂ : Witness (ZMod 7) 7 2 := ⟨signVal zeroH0Params7 3 ![2, 6] 2 1, ![2, 6]⟩
+    (¬ Game.IndistinguishableWithin
+      ((sigmaProtocol zeroH0Params7 D0 ι7).interactiveHVZKRealGame
+        (bbsSDSampleCommit zeroH0Params7 D0) stmt7D0 w₁)
+      ((sigmaProtocol zeroH0Params7 D0 ι7).interactiveHVZKRealGame
+        (bbsSDSampleCommit zeroH0Params7 D0) stmt7D0 w₂)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0))) ∧
+    ((6 / 7 : ℝ≥0) ≤ Game.advantage
+      ((sigmaProtocol zeroH0Params7 D0 ι7).interactiveHVZKRealGame
+        (bbsSDSampleCommit zeroH0Params7 D0) stmt7D0 w₁
+        (bbsSDZeroH0Distinguisher zeroH0Params7 D0 ι7 w₁.sig.A) 0)
+      ((sigmaProtocol zeroH0Params7 D0 ι7).interactiveHVZKSimGame
+        (bbsSDSimComp zeroH0Params7 D0 ι7) stmt7D0
+        (bbsSDZeroH0Distinguisher zeroH0Params7 D0 ι7 w₁.sig.A) 0)) := by
+  let ι7 := Function.Embedding.refl (ZMod 7)
+  let w₁ : Witness (ZMod 7) 7 2 := ⟨signVal zeroH0Params7 3 ![2, 5] 2 1, ![2, 5]⟩
+  let w₂ : Witness (ZMod 7) 7 2 := ⟨signVal zeroH0Params7 3 ![2, 6] 2 1, ![2, 6]⟩
+  have hAne : w₁.sig.A ≠ w₂.sig.A := by decide +kernel
+  refine ⟨not_bbsSD_unlinkable_of_h0_eq_zero zeroH0Params7 D0 ι7 rfl stmt7D0 w₁ w₂ hAne
+      (n₀ := 0) (res₀ := ()) trivial (by norm_num), ?_⟩
+  have hinv := advantage_bbsSDZeroH0Distinguisher_hvzk_eq zeroH0Params7 D0 ι7 rfl stmt7D0 w₁ 0
+  have hnum : (6 / 7 : ℝ≥0) ≤ 1 - (Fintype.card (ZMod 7) : ℝ≥0)⁻¹ := by
+    rw [ZMod.card, Nat.cast_ofNat, show (1 : ℝ≥0) = 6 / 7 + (7 : ℝ≥0)⁻¹ by norm_num,
+      add_tsub_cancel_right]
+  exact hnum.trans_eq hinv.symm
+
+private def paramsFake (p : ℕ) : Params (ZMod p) (ZMod p × ZMod p) (ZMod p × ZMod p) p 2 :=
+  ⟨1, 0, ![0, 0], (1, 0), LinearMap.lsmul (ZMod p) (ZMod p × ZMod p)⟩
+
+private def stmtFalse (p : ℕ) : Statement (ZMod p × ZMod p) p D0 :=
+  ⟨(0, 1), fun _ => 0⟩
+
+example :
+    let ι1 : Unit ↪ ZMod 7 := ⟨fun _ => 0, fun _ _ _ => rfl⟩
+    Game.succProbability ((sigmaProtocol (paramsFake 7) D0 ι1).soundGame (stmtFalse 7)
+      (bbsSDSingleChallengeProver (paramsFake 7) D0 ι1 (stmtFalse 7) ()) 0) = 1 ∧
+    ¬ Game.SuccWithin ((sigmaProtocol (paramsFake 7) D0 ι1).soundGame (stmtFalse 7))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  let ι1 : Unit ↪ ZMod 7 := ⟨fun _ => 0, fun _ _ _ => rfl⟩
+  have hcard : Fintype.card Unit = 1 := Fintype.card_unit
+  exact ⟨succProbability_bbsSD_soundGame_singleChallenge_eq_one (paramsFake 7) D0 ι1
+      (stmtFalse 7) () hcard 0,
+    not_bbsSD_soundGame_succWithin_of_fixed (paramsFake 7) D0 ι1 (stmtFalse 7) () hcard
+      (n₀ := 0) (r₀ := ()) trivial (by norm_num)⟩
+
+example :
+    let valid7 : Witness (ZMod 7) 7 2 → Statement (ZMod 7) 7 D0 → Bool :=
+      fun w s => decide (SelectiveDisclosure.Rel params7 D0 w s)
+    let ι7 := Function.Embedding.refl (ZMod 7)
+    Game.IndistinguishableWithin
+      (fun dist n => (sigmaProtocol params7 D0 ι7).fiatShamirNIZKRealGame valid7 (dist n))
+      (fun dist n => fiatShamirNIZKSimGame (simulate params7 D0 ι7) valid7 (dist n))
+      (WithinNIZKCalls (fun _ => Witness (ZMod 7) 7 2) (fun _ => Statement (ZMod 7) 7 D0)
+        (fun _ => Commitment (ZMod 7) (ZMod 7)) (fun _ => ZMod 7) (fun _ => Response 7 D0))
+      (fun _ res => nizkZKError res.1 res.2 (7 : ℝ≥0)⁻¹) :=
+  bbsSD_nizk_zk_withinQueries (fun _ => params7) (fun _ => D0)
+    (fun _ => Function.Embedding.refl (ZMod 7)) (fun _ => ZMod.card 7) (fun _ => by decide)
+    (fun _ w s => decide (SelectiveDisclosure.Rel params7 D0 w s))
+    (fun _ _ _ h => of_decide_eq_true h)
+
+example {q : ℕ → ℕ} [∀ n, Fact (Nat.Prime (q n))]
+    (C : ℕ → Type) [∀ n, Fintype (C n)] [∀ n, Nonempty (C n)]
+    (ι : ∀ n, C n ↪ ZMod (q n)) (hq : Negligible fun n => (q n : ℝ≥0)⁻¹) :
+    let paramsZ : ∀ n, Params (ZMod (q n)) (ZMod (q n)) (ZMod (q n)) (q n) 2 :=
+      fun n => ⟨1, 1, ![0, 0], 1, LinearMap.mul (ZMod (q n)) (ZMod (q n))⟩
+    let validZ : ∀ n, Witness (ZMod (q n)) (q n) 2 → Statement (ZMod (q n)) (q n) D0 → Bool :=
+      fun n w s => decide (SelectiveDisclosure.Rel (paramsZ n) D0 w s)
+    Game.Indistinguishable
+      (fun dist n => (sigmaProtocol (paramsZ n) D0 (ι n)).fiatShamirNIZKRealGame (validZ n)
+        (dist n))
+      (fun dist n => fiatShamirNIZKSimGame (simulate (paramsZ n) D0 (ι n)) (validZ n) (dist n))
+      fun dist => ∃ Qp Qro : ℕ → ℕ, PolynomiallyBounded Qp ∧ PolynomiallyBounded Qro ∧
+        ∀ n, WithinNIZKCalls (fun m => Witness (ZMod (q m)) (q m) 2)
+          (fun m => Statement (ZMod (q m)) (q m) D0)
+          (fun m => Commitment (ZMod (q m)) (ZMod (q m))) C (fun m => Response (q m) D0)
+          n (Qp n, Qro n) dist :=
+  bbsSD_nizk_zk_queryBounded
+    (fun n => ⟨1, 1, ![0, 0], 1, LinearMap.mul (ZMod (q n)) (ZMod (q n))⟩)
+    (fun _ => D0) ι (fun n => ZMod.card (q n)) (fun _ => one_ne_zero)
+    (fun n w s => decide (SelectiveDisclosure.Rel
+      ⟨1, 1, ![0, 0], 1, LinearMap.mul (ZMod (q n)) (ZMod (q n))⟩ D0 w s))
+    (fun _ _ _ h => of_decide_eq_true h) hq
+
+end ConcreteExamples
 
 end CslibFrontierTests.Crypto.BBSPlusSelectiveDisclosure
 
@@ -972,8 +1293,8 @@ example :
   obtain ⟨kGlue, sGlue, c, dGlue, _, _, hmap⟩ :=
     primeFields.exists_withinControlProfile_dlChameleonToDLAdversary
   refine ⟨fun h => ?_, fun h => ?_, fun h => ?_,
-    B, dlChameleonToDLControlProfile kGlue sGlue c dGlue B,
-    hB, polynomiallyBounded_dlChameleonToDLSteps hB, hwB, fun n => hmap n B p7InputCollider (hwB n)⟩
+    B, keepPrepPostControlProfile kGlue sGlue c dGlue B,
+    hB, polynomiallyBounded_keepPrepPostSteps hB, hwB, fun n => hmap n B p7InputCollider (hwB n)⟩
   · have he := congrArg (fun q => (Cslib.ProbComp.eval q) ⟨[], [], [true], [false, true]⟩) h
     simp [p7InputCollider] at he
   · have he := congrArg (fun q => (Cslib.ProbComp.eval q) ⟨[], [], [true], []⟩) h

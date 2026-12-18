@@ -94,7 +94,7 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
   let tokens := suffix eT.getId "_tokens"
   let applied (id : Ident) : Term := Syntax.mkApp id (ps.map (⟨·.raw⟩))
   let ref (s : String) := applied (suffix eT.getId s)
-  let computableInO := tmConst `ComputableInO
+  let computableInO := tmConst `ComputableInOWithOutput
   let encBits := encConst `encBits
   -- Constructor equations and native assembly: frame the scalar token once, then copy children.
   let mut rests : Array Term := #[payloadEncs.back!]
@@ -137,24 +137,25 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
     for j in [0:xs.size] do
       rb := rb.push (← `(bracketedBinder| ($(hn j) :
         $computableInO $(fn j) $encoder $(fieldEncs[j]!) $(tn j) $(sn j))))
-    let mut htoken : Term ← `($(tmConst `ComputableInO.const) ())
+    let mut htoken : Term ← `($(tmConst `ComputableInOWithOutput.const) ())
     if !scalarIndices.isEmpty then
       htoken := hn scalarIndices.back!
       for j in scalarIndices.pop.reverse do
-        htoken ← `($(tmConst `ComputableInO.prod) $(hn j) $htoken)
+        htoken ← `($(tmConst `ComputableInOWithOutput.prod) $(hn j) $htoken)
     if i + 1 < n then
-      htoken ← `($(tmConst `ComputableInO.comp_linear)
-        ($(tmConst `ComputableInO.inl) $(payloadEncs[i]!) $(rests[i + 1]!)) $htoken)
+      htoken ← `($(tmConst `ComputableInOWithOutput.comp_linear)
+        ($(tmConst `ComputableInOWithOutput.inl) $(payloadEncs[i]!) $(rests[i + 1]!)) $htoken)
     for j in (List.range i).reverse do
-      htoken ← `($(tmConst `ComputableInO.comp_linear)
-        ($(tmConst `ComputableInO.inr) $(payloadEncs[j]!) $(rests[j + 1]!)) $htoken)
-    htoken ← `($(tmConst `ComputableInO.comp_linear)
+      htoken ← `($(tmConst `ComputableInOWithOutput.comp_linear)
+        ($(tmConst `ComputableInOWithOutput.inr) $(payloadEncs[j]!) $(rests[j + 1]!)) $htoken)
+    htoken ← `($(tmConst `ComputableInOWithOutput.comp_linear)
       ($(tmConst `ComputableInDegree.of_delimit)
         (f := fun token => $(encConst `delimit) ($(ref "TokenEncoding") token))
         (encIn := $(ref "TokenEncoding")) (encMid := $encBits) (fun _ => rfl)).inO_one $htoken)
-    let mut htail : Term ← `($(tmConst `ComputableInO.const) ([] : List Bool) (encMid := $encBits))
+    let mut htail :
+      Term ← `($(tmConst `ComputableInOWithOutput.const) ([] : List Bool) (encMid := $encBits))
     for j in childIndices.reverse do
-      htail ← `($(tmConst `ComputableInO.append) $(hn j) $htail (encOut := $encBits)
+      htail ← `($(tmConst `ComputableInOWithOutput.append) $(hn j) $htail (encOut := $encBits)
         (fun _ => rfl))
     let computedArgs ← (Array.range xs.size).mapM fun j => `($(fn j) a)
     let computed := Syntax.mkApp ctor computedArgs
@@ -168,7 +169,7 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
         {$gamma : Type} {$encoder : $gamma ↪ List Bool} $rb* :
         $computableInO (fun a => ($computed : $T)) $encoder $(applied eT)
           (fun a => $sumT) (fun a => $sumS) := by
-      exact ($(tmConst `ComputableInO.append) $htoken $htail (fun a => by
+      exact ($(tmConst `ComputableInOWithOutput.append) $htoken $htail (fun a => by
         simp only [$equation:ident, $(tmConst `encBits_apply):ident, Function.comp_apply] <;>
           rfl)).mono_le
         (fun a => by omega)
@@ -239,19 +240,19 @@ private def elabRecursiveConstructors (spec : RecursiveSpec) : CommandElabM Unit
       sb := sb.push (← `(bracketedBinder| {$(sn j) : $gamma → ℕ}))
     for j in [0:xs.size] do
       sb := sb.push (← `(bracketedBinder| ($(hn j) :
-        $(tmConst `ComputableInSpace) $(fn j) $encoder $(fieldEncs[j]!) $(sn j))))
+        $(tmConst `ComputableInSpaceWithOutput) $(fn j) $encoder $(fieldEncs[j]!) $(sn j))))
       unpack := unpack.push (← `(tactic| obtain ⟨$(tn j), $(hn j)⟩ := $(hn j).exists_inO))
     if unpack.isEmpty then unpack := #[← `(tactic| skip)]
     let hs : Array Term := (Array.range xs.size).map fun j => hn j
     elabCommand (← `(@[scoped fun_prop] public theorem
         $(suffix eT.getId s!"_{cs[i]!.getId}_inSpace"):ident $params*
         {$gamma : Type} {$encoder : $gamma ↪ List Bool} $sb* :
-        $(tmConst `ComputableInSpace) (fun a => ($computed : $T)) $encoder $(applied eT)
+        $(tmConst `ComputableInSpaceWithOutput) (fun a => ($computed : $T)) $encoder $(applied eT)
           (fun a => $sumS) := by
       $unpack:tactic*
       have ho : $computableInO (fun a : $gamma => ($computed : $T)) $encoder $(applied eT)
           (fun a => $sumT) (fun a => $sumS) := $inORef $hs*
-      exact $(tmConst `ComputableInSpace.of_inO) ho))
+      exact $(tmConst `ComputableInSpaceWithOutput.of_inO) ho))
     let mut pb : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
     let mut clocks : TSyntaxArray `tactic := #[]
     let dn (j : Nat) := binder (Name.mkSimple s!"d{j}")

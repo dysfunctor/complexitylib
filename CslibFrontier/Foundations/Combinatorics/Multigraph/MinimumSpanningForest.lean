@@ -31,10 +31,11 @@ the edges of `F` of weight at most `w e` join its ends (`Cslib.Multigraph.Suppor
 The module proves, in this setting, the standard facts of §2 of
 [Khanna, Putterman and Song][KhannaPuttermanSong2026] (the paper's Facts 2.2–2.4, p. 11, and
 Fact 2.5, p. 12) and the filtering identity behind line 8 of their Algorithm 2 (§4, p. 25). These
-are steps in the proof of their Theorem 4.1 (§4, p. 25), tracked in #8325, and the paper's numbers
-are kept as pointers. Distinct weights are assumed, as in the paper, through `Function.Injective w`,
-and only where needed: the cut and cycle properties, threshold connectivity and the first filtering
-lemma hold for all weights.
+are steps in the proof of their Theorem 4.1 (§4, p. 25), proved as
+`Cslib.Query.exists_msf_program_countQueries_le`, and the paper's numbers are kept as pointers.
+Distinct weights are assumed, as in the paper, through `Function.Injective w`, and only where
+needed: the cut and cycle properties, threshold connectivity and the first filtering lemma hold
+for all weights.
 
 The contraction property is stated without changing the vertex type: contracting a set `C` of
 edges is the vertex map `q` that identifies exactly the vertices joined by `C`, and the contracted

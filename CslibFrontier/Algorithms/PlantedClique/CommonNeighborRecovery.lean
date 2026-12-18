@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.PlantedClique.Final
 public import CslibFrontier.Probability.PlantedClique.CommonNeighborSize
 import CslibFrontier.Probability.PMF.EventBind
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!

@@ -12,7 +12,6 @@ public import CslibFrontier.Algorithms.Lean.StableMatching.Basic
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Dynamics.PeriodicPts.Defs
 import CslibFrontier.Foundations.Combinatorics.FunctionalGraph
-import Mathlib.Data.Set.Finite.Basic
 
 /-!
 # Gale's top trading cycles
@@ -29,13 +28,14 @@ notion (`inCore_ttc`): the test module `CslibFrontierTests.HousingMarket` exhibi
 market with a second allocation in the core, so uniqueness is stated for the strict core only.
 
 While agents remain, every remaining agent points to the owner of its favourite remaining house,
-`topChoice R i`. Each agent has one outgoing pointer, so the pointer graph has a cycle; the
-agents on its cycles (`cycleAgents R`, the periodic points of `topChoice R`) receive the houses they
-point to and leave with their houses. `ttcRounds k R` runs at most `k` such rounds starting from
-the remaining agents `R`; every round removes at least one agent (`card_sdiff_cycleAgents_lt`), so
-`n` rounds suffice and `ttc` is `ttcRounds n univ`. All cycles of a round are removed together, as
-in [SchummerVohra2007], Definition 10.5; removing them one at a time yields the same allocation,
-which is not stated here.
+`topChoice R i`. Each agent has one outgoing pointer, so the pointer graph has a cycle; any
+cycle-selection rule (`CycleSelector`) removes a nonempty `topChoice`-closed subset of the cycle
+agents `cycleAgents R` (the periodic points of `topChoice R`) in each round, assigning each removed
+agent the house it points to. Every round removes at least one agent, so `n` rounds suffice.
+Simultaneous TTC (`allCyclesSelector`, `ttcRounds`, `ttc`) removes all cycles of a round together,
+as in [SchummerVohra2007], Definition 10.5; any `CycleSelector` produces an allocation in the strict
+core (`CycleSelector.inStrictCore_ttc`) and hence yields the same allocation `I.ttc`
+(`CycleSelector.ttc_eq_ttc`).
 
 `ttcPrice h` is the number of agents present in the round in which house `h` leaves. These prices
 decrease from round to round, every agent receives a house of the same price as its own, and at
@@ -45,13 +45,22 @@ these prices TTC is a competitive allocation (`isCompetitive_ttc`).
 
 * `Instance.topChoice`: an agent's favourite house among the remaining ones.
 * `Instance.cycleAgents`: the agents on cycles of the pointer map.
-* `Instance.ttcRounds`, `Instance.ttc`: rounds of TTC and the TTC allocation.
+* `Instance.cyclePerm`: the allocation trading along any `topChoice`-closed subset of
+  `I.cycleAgents R` and leaving all other agents with their endowments.
+* `Instance.CycleSelector`, `Instance.allCyclesSelector`: a rule choosing a nonempty
+  `topChoice`-closed subset of `I.cycleAgents R` in every nonempty submarket `R`, and the
+  simultaneous all-cycles selector.
+* `Instance.CycleSelector.ttcRounds`, `Instance.CycleSelector.ttc`: rounds and full allocation of
+  TTC driven by a `CycleSelector`.
+* `Instance.ttcRounds`, `Instance.ttc`: rounds of simultaneous TTC and the TTC allocation.
 * `Instance.ttcPriceRounds`, `Instance.ttcPrice`: the round size at which a house leaves.
 
 ## Main results
 
 * `Instance.mem_cycleAgents`, `Instance.cycleAgents_nonempty`: the agents removed in a round are
   the periodic points of the pointer map, and some agent is removed.
+* `Instance.CycleSelector.inStrictCore_ttc`, `Instance.CycleSelector.ttc_eq_ttc`: any
+  `CycleSelector` execution lies in the strict core and equals `I.ttc`.
 * `Instance.inStrictCore_ttc`, `Instance.inCore_ttc`, `Instance.isIndividuallyRational_ttc`,
   `Instance.isParetoEfficient_ttc`: the TTC allocation is in the strict core, hence in the core,
   individually rational and Pareto efficient.
@@ -97,14 +106,6 @@ variable {n : ℕ} (I : Instance n)
 after following at most `n` pointers. -/
 @[expose] def cycleAgents (R : Finset (Fin n)) : Finset (Fin n) :=
   R.filter fun i => ∃ k : Fin n, (I.topChoice R)^[k.val + 1] i = i
-
-/-- At most `k` rounds of top trading cycles on the remaining agents `R`: each agent on a cycle of
-the pointer map receives the house it points to, and the rest continue with the remaining
-houses. Agents outside `R` keep their own houses. -/
-@[expose] def ttcRounds : ℕ → Finset (Fin n) → Fin n → Fin n
-  | 0, _, i => i
-  | k + 1, R, i =>
-    if i ∈ I.cycleAgents R then I.topChoice R i else ttcRounds k (R \ I.cycleAgents R) i
 
 /-- The number of remaining agents in the round, among at most `k` rounds started from `R`, in
 which house `h` leaves (`0` if it does not leave). -/
@@ -179,15 +180,219 @@ theorem card_sdiff_cycleAgents_lt {R : Finset (Fin n)} (hR : R.Nonempty) :
     (R \ I.cycleAgents R).card < R.card :=
   Finset.card_lt_card (Finset.sdiff_ssubset (cycleAgents_subset R) (cycleAgents_nonempty hR))
 
-/-! ### Rounds -/
+/-! ### Cycle permutations and cycle-selection rules -/
+
+/-- An allocation that maps a finite set `C` into itself maps it onto itself, so it sends no agent
+outside `C` into `C`. -/
+theorem mem_of_apply_mem {C : Finset (Fin n)} (ν : Allocation n)
+    (hC : ∀ b ∈ C, ν b ∈ C) {a : Fin n} (ha : ν a ∈ C) : a ∈ C := by
+  obtain ⟨b, hb, hba⟩ := ((Set.Finite.injOn_iff_bijOn_of_mapsTo (Finset.finite_toSet C) hC).1
+    ν.injective.injOn).surjOn (Finset.mem_coe.2 ha)
+  exact ν.injective hba ▸ hb
+
+variable (I)
+
+/-- Reallocation that trades along a `topChoice`-closed subset `C ⊆ I.cycleAgents R` and fixes all
+agents outside `C`. -/
+@[expose] def cyclePerm {R C : Finset (Fin n)} (hC : C ⊆ I.cycleAgents R)
+    (hclosed : ∀ a ∈ C, I.topChoice R a ∈ C) : Allocation n :=
+  StableMatching.permOfInjective (fun a => if a ∈ C then I.topChoice R a else a) <| by
+    intro a b hab
+    dsimp only at hab
+    split_ifs at hab with ha hb hb
+    · exact I.topChoice_injOn_cycleAgents R (hC ha) (hC hb) hab
+    · exact absurd (hab ▸ hclosed a ha) hb
+    · exact absurd (hab ▸ hclosed b hb) ha
+    · exact hab
+
+theorem cyclePerm_apply_of_mem {R C : Finset (Fin n)} (hC : C ⊆ I.cycleAgents R)
+    (hclosed : ∀ a ∈ C, I.topChoice R a ∈ C) {a : Fin n} (ha : a ∈ C) :
+    I.cyclePerm hC hclosed a = I.topChoice R a :=
+  ite_eq_left ha
+
+theorem cyclePerm_apply_of_notMem {R C : Finset (Fin n)} (hC : C ⊆ I.cycleAgents R)
+    (hclosed : ∀ a ∈ C, I.topChoice R a ∈ C) {a : Fin n} (ha : a ∉ C) :
+    I.cyclePerm hC hclosed a = a :=
+  ite_eq_right ha
+
+/-- A rule selecting, in every nonempty remaining submarket `R`, a nonempty subset of
+`I.cycleAgents R` closed under `I.topChoice R` (for example, a single directed cycle or all
+simultaneous cycles). -/
+structure CycleSelector where
+  /-- Agents on cycles selected to trade and exit from submarket `R`. -/
+  select : Finset (Fin n) → Finset (Fin n)
+  select_subset_cycleAgents : ∀ {R : Finset (Fin n)}, R.Nonempty → select R ⊆ I.cycleAgents R
+  select_nonempty : ∀ {R : Finset (Fin n)}, R.Nonempty → (select R).Nonempty
+  topChoice_mem_select :
+    ∀ {R : Finset (Fin n)} {i : Fin n}, R.Nonempty → i ∈ select R →
+      I.topChoice R i ∈ select R
+
+namespace CycleSelector
+
+variable {I} (sel : I.CycleSelector)
+
+theorem select_subset {R : Finset (Fin n)} (hR : R.Nonempty) : sel.select R ⊆ R :=
+  (sel.select_subset_cycleAgents hR).trans (I.cycleAgents_subset R)
+
+theorem topChoice_injOn_select {R : Finset (Fin n)} (hR : R.Nonempty) :
+    Set.InjOn (I.topChoice R) (sel.select R) :=
+  (I.topChoice_injOn_cycleAgents R).mono (sel.select_subset_cycleAgents hR)
+
+theorem card_sdiff_select_lt {R : Finset (Fin n)} (hR : R.Nonempty) :
+    (R \ sel.select R).card < R.card :=
+  Finset.card_lt_card (Finset.sdiff_ssubset (sel.select_subset hR) (sel.select_nonempty hR))
+
+private theorem card_sdiff_select_le {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k + 1)
+    (hR : R.Nonempty) : (R \ sel.select R).card ≤ k := by
+  have := sel.card_sdiff_select_lt hR
+  omega
+
+/-- At most `k` steps of TTC driven by `sel` on remaining submarket `R`. -/
+@[expose] def ttcRounds : ℕ → Finset (Fin n) → Fin n → Fin n
+  | 0, _, i => i
+  | k + 1, R, i =>
+    if R.Nonempty then
+      if i ∈ sel.select R then I.topChoice R i else ttcRounds k (R \ sel.select R) i
+    else i
+
+theorem ttcRounds_succ_of_mem {k : ℕ} {R : Finset (Fin n)} (hR : R.Nonempty) {i : Fin n}
+    (hi : i ∈ sel.select R) : sel.ttcRounds (k + 1) R i = I.topChoice R i := by
+  rw [ttcRounds, ite_eq_left hR, ite_eq_left hi]
+
+theorem ttcRounds_succ_of_notMem {k : ℕ} {R : Finset (Fin n)} (hR : R.Nonempty) {i : Fin n}
+    (hi : i ∉ sel.select R) :
+    sel.ttcRounds (k + 1) R i = sel.ttcRounds k (R \ sel.select R) i := by
+  rw [ttcRounds, ite_eq_left hR, ite_eq_right hi]
+
+theorem ttcRounds_of_notMem {k : ℕ} {R : Finset (Fin n)} {i : Fin n} (hi : i ∉ R) :
+    sel.ttcRounds k R i = i := by
+  induction k generalizing R with
+  | zero => rfl
+  | succ k ih =>
+    by_cases hR : R.Nonempty
+    · rw [sel.ttcRounds_succ_of_notMem hR fun h => hi (sel.select_subset hR h)]
+      exact ih fun h => hi (Finset.sdiff_subset h)
+    · rw [ttcRounds, ite_eq_right hR]
+
+theorem ttcRounds_mem {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k) {i : Fin n} (hi : i ∈ R) :
+    sel.ttcRounds k R i ∈ R := by
+  induction k generalizing R with
+  | zero => simp_all
+  | succ k ih =>
+    have hR : R.Nonempty := ⟨i, hi⟩
+    by_cases hiS : i ∈ sel.select R
+    · simpa only [sel.ttcRounds_succ_of_mem hR hiS] using I.topChoice_mem hR i
+    · simpa only [sel.ttcRounds_succ_of_notMem hR hiS] using Finset.sdiff_subset
+        (ih (sel.card_sdiff_select_le hk hR) (Finset.mem_sdiff.2 ⟨hi, hiS⟩))
+
+theorem ttcRounds_injOn {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k) :
+    Set.InjOn (sel.ttcRounds k R) R := by
+  induction k generalizing R with
+  | zero => simp_all
+  | succ k ih =>
+    intro a ha b hb hab
+    have hR : R.Nonempty := ⟨a, ha⟩
+    have hk' := sel.card_sdiff_select_le hk hR
+    have hmem {x : Fin n} (hx : x ∈ R) (hxC : x ∉ sel.select R) :
+        sel.ttcRounds k (R \ sel.select R) x ∉ sel.select R :=
+      (Finset.mem_sdiff.1 (sel.ttcRounds_mem hk' (Finset.mem_sdiff.2 ⟨hx, hxC⟩))).2
+    rw [ttcRounds, ttcRounds, ite_eq_left hR, ite_eq_left hR] at hab
+    split_ifs at hab with hCa hCb hCb
+    · exact sel.topChoice_injOn_select hR hCa hCb hab
+    · exact absurd (hab ▸ sel.topChoice_mem_select hR hCa) (hmem hb hCb)
+    · exact absurd (hab ▸ sel.topChoice_mem_select hR hCb) (hmem ha hCa)
+    · exact ih hk' (Finset.mem_sdiff.2 ⟨ha, hCa⟩) (Finset.mem_sdiff.2 ⟨hb, hCb⟩) hab
+
+theorem ttcRounds_injective {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k) :
+    Injective (sel.ttcRounds k R) := by
+  intro a b hab
+  by_cases ha : a ∈ R <;> by_cases hb : b ∈ R
+  · exact sel.ttcRounds_injOn hk ha hb hab
+  · exact absurd ((sel.ttcRounds_of_notMem hb ▸ hab) ▸ sel.ttcRounds_mem hk ha) hb
+  · exact absurd ((sel.ttcRounds_of_notMem ha ▸ hab.symm) ▸ sel.ttcRounds_mem hk hb) ha
+  · rwa [sel.ttcRounds_of_notMem ha, sel.ttcRounds_of_notMem hb] at hab
+
+/-- The full allocation computed by `n` steps of `sel` starting from `Finset.univ`. -/
+@[expose] def ttc : Allocation n :=
+  StableMatching.permOfInjective (sel.ttcRounds n Finset.univ)
+    (sel.ttcRounds_injective (by rw [Finset.card_univ, Fintype.card_fin]))
+
+@[simp] theorem ttc_apply (i : Fin n) : sel.ttc i = sel.ttcRounds n Finset.univ i := rfl
+
+private theorem eq_ttcRounds_of_le {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k)
+    (ν : Allocation n) (S : Finset (Fin n)) (hSR : S ⊆ R) (hS : ∀ i ∈ S, ν i ∈ S)
+    (hle : ∀ i ∈ S, I.rank i (ν i) ≤ I.rank i (sel.ttcRounds k R i)) :
+    ∀ i ∈ S, ν i = sel.ttcRounds k R i := by
+  induction k generalizing R S with
+  | zero => simp_all
+  | succ k ih =>
+    intro i hi
+    have hR : R.Nonempty := ⟨i, hSR hi⟩
+    set C := sel.select R
+    have hC (a : Fin n) (ha : a ∈ S) (haC : a ∈ C) : ν a = I.topChoice R a :=
+      I.rank_injective a <| le_antisymm (sel.ttcRounds_succ_of_mem hR haC ▸ hle a ha)
+        (rank_topChoice_le (hSR (hS a ha)) a)
+    by_cases hiC : i ∈ C
+    · rw [hC i hi hiC, sel.ttcRounds_succ_of_mem hR hiC]
+    rw [sel.ttcRounds_succ_of_notMem hR hiC]
+    have hmaps : ∀ a ∈ S ∩ C, ν a ∈ S ∩ C := fun a ha => by
+      obtain ⟨haS, haC⟩ := Finset.mem_inter.1 ha
+      exact Finset.mem_inter.2 ⟨hS a haS, hC a haS haC ▸ sel.topChoice_mem_select hR haC⟩
+    refine ih (sel.card_sdiff_select_le hk hR) (S \ C) (Finset.sdiff_subset_sdiff hSR le_rfl)
+      (fun a ha => ?_) (fun a ha => ?_) i (Finset.mem_sdiff.2 ⟨hi, hiC⟩)
+    · obtain ⟨haS, haC⟩ := Finset.mem_sdiff.1 ha
+      exact Finset.mem_sdiff.2 ⟨hS a haS, fun hνC =>
+        haC (Finset.mem_inter.1 (mem_of_apply_mem ν hmaps (Finset.mem_inter.2 ⟨hS a haS, hνC⟩))).2⟩
+    · exact sel.ttcRounds_succ_of_notMem hR (Finset.mem_sdiff.1 ha).2 ▸
+        hle a (Finset.sdiff_subset ha)
+
+/-- Any `CycleSelector` execution produces an allocation in the strict core. -/
+theorem inStrictCore_ttc : I.InStrictCore sel.ttc := by
+  rintro S ⟨ν, hS, hle, i, hi, hlt⟩
+  exact lt_irrefl _ (sel.eq_ttcRounds_of_le (by simp) ν S (Finset.subset_univ S) hS hle i hi ▸ hlt)
+
+end CycleSelector
+
+/-! ### Simultaneous TTC rounds -/
+
+/-- The canonical `CycleSelector` removing all simultaneous top-trading cycles `I.cycleAgents R`
+in each round. -/
+@[expose] def allCyclesSelector : I.CycleSelector where
+  select := I.cycleAgents
+  select_subset_cycleAgents _ := Finset.Subset.rfl
+  select_nonempty hR := I.cycleAgents_nonempty hR
+  topChoice_mem_select _ hi := I.topChoice_mem_cycleAgents hi
+
+/-- At most `k` rounds of simultaneous top trading cycles on the remaining agents `R`: each agent
+on a cycle of the pointer map receives the house it points to, and the rest continue with the
+remaining houses. Agents outside `R` keep their own houses. -/
+@[expose] def ttcRounds (k : ℕ) (R : Finset (Fin n)) (i : Fin n) : Fin n :=
+  I.allCyclesSelector.ttcRounds k R i
+
+/-- The top trading cycles allocation: `n` rounds of TTC starting from all agents. -/
+@[expose] def ttc : Allocation n :=
+  I.allCyclesSelector.ttc
+
+theorem ttc_apply (i : Fin n) : I.ttc i = I.ttcRounds n Finset.univ i := rfl
+
+variable {I}
+
+/-- Agents that are no longer present keep their own houses. -/
+theorem ttcRounds_of_notMem {k : ℕ} {R : Finset (Fin n)} {i : Fin n} (hi : i ∉ R) :
+    I.ttcRounds k R i = i :=
+  I.allCyclesSelector.ttcRounds_of_notMem hi
 
 theorem ttcRounds_succ_of_mem {k : ℕ} {R : Finset (Fin n)} {i : Fin n}
     (hi : i ∈ I.cycleAgents R) : I.ttcRounds (k + 1) R i = I.topChoice R i :=
-  ite_eq_left hi
+  I.allCyclesSelector.ttcRounds_succ_of_mem ⟨i, cycleAgents_subset R hi⟩ hi
 
 theorem ttcRounds_succ_of_notMem {k : ℕ} {R : Finset (Fin n)} {i : Fin n}
-    (hi : i ∉ I.cycleAgents R) : I.ttcRounds (k + 1) R i = I.ttcRounds k (R \ I.cycleAgents R) i :=
-  ite_eq_right hi
+    (hi : i ∉ I.cycleAgents R) :
+    I.ttcRounds (k + 1) R i = I.ttcRounds k (R \ I.cycleAgents R) i := by
+  by_cases hR : R.Nonempty
+  · exact I.allCyclesSelector.ttcRounds_succ_of_notMem hR hi
+  · rw [Finset.not_nonempty_iff_eq_empty.1 hR, Finset.empty_sdiff,
+      ttcRounds_of_notMem (Finset.notMem_empty i), ttcRounds_of_notMem (Finset.notMem_empty i)]
 
 theorem ttcPriceRounds_succ_of_mem {k : ℕ} {R : Finset (Fin n)} {h : Fin n}
     (hh : h ∈ I.cycleAgents R) : I.ttcPriceRounds (k + 1) R h = R.card :=
@@ -198,130 +403,26 @@ theorem ttcPriceRounds_succ_of_notMem {k : ℕ} {R : Finset (Fin n)} {h : Fin n}
     I.ttcPriceRounds (k + 1) R h = I.ttcPriceRounds k (R \ I.cycleAgents R) h :=
   ite_eq_right hh
 
-/-- With `R.card ≤ k + 1` and `R` nonempty, the next round starts with at most `k` agents. -/
-private theorem card_sdiff_cycleAgents_le {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k + 1)
-    (hR : R.Nonempty) : (R \ I.cycleAgents R).card ≤ k := by
-  have := card_sdiff_cycleAgents_lt (I := I) hR
-  omega
-
-/-- Agents that are no longer present keep their own houses. -/
-theorem ttcRounds_of_notMem {k : ℕ} {R : Finset (Fin n)} {i : Fin n} (hi : i ∉ R) :
-    I.ttcRounds k R i = i := by
-  induction k generalizing R with
-  | zero => rfl
-  | succ k ih =>
-    rw [ttcRounds_succ_of_notMem fun h => hi (cycleAgents_subset R h)]
-    exact ih fun h => hi (Finset.sdiff_subset h)
-
 theorem ttcRounds_mem {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k) {i : Fin n} (hi : i ∈ R) :
-    I.ttcRounds k R i ∈ R := by
-  induction k generalizing R with
-  | zero => simp_all
-  | succ k ih =>
-    have hR : R.Nonempty := ⟨i, hi⟩
-    by_cases hC : i ∈ I.cycleAgents R
-    · exact ttcRounds_succ_of_mem hC ▸ topChoice_mem hR i
-    · exact ttcRounds_succ_of_notMem hC ▸ Finset.sdiff_subset
-        (ih (card_sdiff_cycleAgents_le hk hR) (Finset.mem_sdiff.2 ⟨hi, hC⟩))
+    I.ttcRounds k R i ∈ R :=
+  I.allCyclesSelector.ttcRounds_mem hk hi
 
 theorem ttcRounds_injOn {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k) :
-    Set.InjOn (I.ttcRounds k R) R := by
-  induction k generalizing R with
-  | zero => simp_all
-  | succ k ih =>
-    intro a ha b hb hab
-    have hk' := card_sdiff_cycleAgents_le (I := I) hk ⟨a, ha⟩
-    have hmem {x : Fin n} (hx : x ∈ R) (hxC : x ∉ I.cycleAgents R) :
-        I.ttcRounds k (R \ I.cycleAgents R) x ∉ I.cycleAgents R :=
-      (Finset.mem_sdiff.1 (ttcRounds_mem hk' (Finset.mem_sdiff.2 ⟨hx, hxC⟩))).2
-    rw [ttcRounds, ttcRounds] at hab
-    split_ifs at hab with hCa hCb hCb
-    · exact topChoice_injOn_cycleAgents R hCa hCb hab
-    · exact absurd (hab ▸ topChoice_mem_cycleAgents hCa) (hmem hb hCb)
-    · exact absurd (hab ▸ topChoice_mem_cycleAgents hCb) (hmem ha hCa)
-    · exact ih hk' (Finset.mem_sdiff.2 ⟨ha, hCa⟩) (Finset.mem_sdiff.2 ⟨hb, hCb⟩) hab
+    Set.InjOn (I.ttcRounds k R) R :=
+  I.allCyclesSelector.ttcRounds_injOn hk
 
 variable (I)
 
 theorem ttcRounds_injective {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k) :
-    Injective (I.ttcRounds k R) := by
-  intro a b hab
-  by_cases ha : a ∈ R <;> by_cases hb : b ∈ R
-  · exact ttcRounds_injOn hk ha hb hab
-  · exact absurd (hab.trans (ttcRounds_of_notMem hb) ▸ ttcRounds_mem hk ha) hb
-  · exact absurd (hab.symm.trans (ttcRounds_of_notMem ha) ▸ ttcRounds_mem hk hb) ha
-  · rwa [ttcRounds_of_notMem ha, ttcRounds_of_notMem hb] at hab
-
-/-- The top trading cycles allocation: `n` rounds of TTC starting from all agents. -/
-@[expose] def ttc : Allocation n :=
-  StableMatching.permOfInjective (I.ttcRounds n Finset.univ)
-    (I.ttcRounds_injective (by rw [Finset.card_univ, Fintype.card_fin]))
-
-theorem ttc_apply (i : Fin n) : I.ttc i = I.ttcRounds n Finset.univ i := rfl
-
-variable {I}
+    Injective (I.ttcRounds k R) :=
+  I.allCyclesSelector.ttcRounds_injective hk
 
 /-! ### The strict core -/
 
-/-- An allocation that maps a finite set `C` into itself maps it onto itself, so it sends no agent
-outside `C` into `C`. -/
-theorem mem_of_apply_mem {C : Finset (Fin n)} (ν : Allocation n)
-    (hC : ∀ b ∈ C, ν b ∈ C) {a : Fin n} (ha : ν a ∈ C) : a ∈ C := by
-  obtain ⟨b, hb, hba⟩ := ((Set.Finite.injOn_iff_bijOn_of_mapsTo (Finset.finite_toSet C) hC).1
-    ν.injective.injOn).surjOn (Finset.mem_coe.2 ha)
-  exact ν.injective hba ▸ hb
-
-/-- In a submarket `R` run for enough rounds under a step rule `rounds` that removes a subset
-`select R` shrinking `R` and closed under `I.topChoice R`, if a reallocation `ν` within `S ⊆ R`
-gives every member of `S` a house it weakly prefers to `rounds k R`, then `ν` agrees with
-`rounds k R` on `S`. -/
-theorem eq_ttcRounds_of_le {select : Finset (Fin n) → Finset (Fin n)}
-    {rounds : ℕ → Finset (Fin n) → Fin n → Fin n}
-    (hcard : ∀ {R : Finset (Fin n)}, R.Nonempty → (R \ select R).card < R.card)
-    (hclosed : ∀ {R : Finset (Fin n)} {i : Fin n}, R.Nonempty → i ∈ select R →
-      I.topChoice R i ∈ select R)
-    (hmem : ∀ {k : ℕ} {R : Finset (Fin n)} {i : Fin n}, R.Nonempty → i ∈ select R →
-      rounds (k + 1) R i = I.topChoice R i)
-    (hnotMem : ∀ {k : ℕ} {R : Finset (Fin n)} {i : Fin n}, R.Nonempty → i ∉ select R →
-      rounds (k + 1) R i = rounds k (R \ select R) i)
-    {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤ k)
-    (ν : Allocation n) (S : Finset (Fin n)) (hSR : S ⊆ R) (hS : ∀ i ∈ S, ν i ∈ S)
-    (hle : ∀ i ∈ S, I.rank i (ν i) ≤ I.rank i (rounds k R i)) :
-    ∀ i ∈ S, ν i = rounds k R i := by
-  induction k generalizing R S with
-  | zero => simp_all
-  | succ k ih =>
-    intro i hi
-    have hR : R.Nonempty := ⟨i, hSR hi⟩
-    have hk' : (R \ select R).card ≤ k := Nat.lt_succ_iff.1 ((hcard hR).trans_le hk)
-    set C := select R
-    have hC (a : Fin n) (ha : a ∈ S) (haC : a ∈ C) : ν a = I.topChoice R a :=
-      I.rank_injective a <| le_antisymm (hmem hR haC ▸ hle a ha)
-        (rank_topChoice_le (hSR (hS a ha)) a)
-    by_cases hiC : i ∈ C
-    · rw [hC i hi hiC, hmem hR hiC]
-    rw [hnotMem hR hiC]
-    have hmaps : ∀ a ∈ S ∩ C, ν a ∈ S ∩ C := fun a ha => by
-      obtain ⟨haS, haC⟩ := Finset.mem_inter.1 ha
-      exact Finset.mem_inter.2 ⟨hS a haS, hC a haS haC ▸ hclosed hR haC⟩
-    refine ih hk' (S \ C) (Finset.sdiff_subset_sdiff hSR le_rfl) (fun a ha => ?_)
-      (fun a ha => ?_) i (Finset.mem_sdiff.2 ⟨hi, hiC⟩)
-    · obtain ⟨haS, haC⟩ := Finset.mem_sdiff.1 ha
-      exact Finset.mem_sdiff.2 ⟨hS a haS, fun hνC =>
-        haC (Finset.mem_inter.1 (mem_of_apply_mem ν hmaps (Finset.mem_inter.2 ⟨hS a haS, hνC⟩))).2⟩
-    · exact hnotMem hR (Finset.mem_sdiff.1 ha).2 ▸ hle a (Finset.sdiff_subset ha)
-
-variable (I)
-
 /-- The TTC allocation is in the strict core: no coalition weakly blocks it
 ([RothPostlewaite1977]; [SchummerVohra2007], Theorem 10.6). -/
-theorem inStrictCore_ttc : I.InStrictCore I.ttc := by
-  rintro S ⟨ν, hS, hle, i, hi, hlt⟩
-  have heq := eq_ttcRounds_of_le (select := I.cycleAgents) (rounds := I.ttcRounds)
-    (fun hR => I.card_sdiff_cycleAgents_lt hR) (fun _ ha => topChoice_mem_cycleAgents ha)
-    (fun _ ha => ttcRounds_succ_of_mem ha) (fun _ ha => ttcRounds_succ_of_notMem ha)
-    (by simp) ν S (Finset.subset_univ S) hS hle i hi
-  exact lt_irrefl _ (ttc_apply I i ▸ heq ▸ hlt)
+theorem inStrictCore_ttc : I.InStrictCore I.ttc :=
+  I.allCyclesSelector.inStrictCore_ttc
 
 /-- The TTC allocation is in the core ([ShapleyScarf1974]; the existence half of
 [Roughgarden2013CS364A], Lecture 9, Theorem 3.2). That theorem also claims uniqueness for this
@@ -346,21 +447,12 @@ private theorem eq_ttcRounds_of_inStrictCore {μ : Allocation n} (hμ : I.InStri
   | zero => simp_all
   | succ k ih =>
     intro i hi
-    have hk' := card_sdiff_cycleAgents_le (I := I) hk ⟨i, hi⟩
+    have hk' := I.allCyclesSelector.card_sdiff_select_le hk ⟨i, hi⟩
     set C := I.cycleAgents R
-    -- the agents on cycles can trade along them: `ν` follows the pointers on `C`
-    classical
-    let g : Fin n → Fin n := fun a => if a ∈ C then I.topChoice R a else a
-    have hg : Injective g := fun a b hab => by
-      simp only [g] at hab
-      split_ifs at hab with ha hb hb
-      · exact topChoice_injOn_cycleAgents R ha hb hab
-      · exact absurd (hab ▸ topChoice_mem_cycleAgents ha) hb
-      · exact absurd (hab ▸ topChoice_mem_cycleAgents hb) ha
-      · exact hab
-    let ν : Allocation n := StableMatching.permOfInjective g hg
-    have hνC : ∀ a ∈ C, ν a = I.topChoice R a := fun _ ha => ite_eq_left ha
-    -- so, unless `C` weakly blocks `μ`, every agent on a cycle gets its favourite house in `R`
+    let ν : Allocation n :=
+      I.cyclePerm (R := R) (C := C) Finset.Subset.rfl fun _ ha => topChoice_mem_cycleAgents ha
+    have hνC : ∀ a ∈ C, ν a = I.topChoice R a := fun _ ha => I.cyclePerm_apply_of_mem _ _ ha
+    -- unless `C` weakly blocks `μ`, every agent on a cycle gets its favourite house in `R`
     have hμC : ∀ a ∈ C, μ a = I.topChoice R a := fun a ha => by
       have hle : ∀ b ∈ C, I.rank b (I.topChoice R b) ≤ I.rank b (μ b) :=
         fun b hb => rank_topChoice_le (hR b (cycleAgents_subset R hb)) b
@@ -384,6 +476,11 @@ theorem InStrictCore.eq_ttc {μ : Allocation n} (hμ : I.InStrictCore μ) : μ =
   rw [ttc_apply, eq_ttcRounds_of_inStrictCore hμ (k := n) (by simp)
     (fun _ _ => Finset.mem_univ _) i (Finset.mem_univ i)]
 
+/-- **Cycle-selection order independence of TTC**: any `CycleSelector` execution yields the unique
+strict-core allocation `I.ttc`. -/
+theorem CycleSelector.ttc_eq_ttc (sel : I.CycleSelector) : sel.ttc = I.ttc :=
+  sel.inStrictCore_ttc.eq_ttc
+
 variable (I)
 
 /-- The strict core consists of the TTC allocation alone. Uniqueness needs weak blocking: the
@@ -405,7 +502,7 @@ theorem rank_ttcRounds_le_of_iterate {k : ℕ} {R : Finset (Fin n)} (hk : R.card
   | zero => simp_all
   | succ k ih =>
     have hR : R.Nonempty := ⟨h, hh⟩
-    have hk' := card_sdiff_cycleAgents_le (I := I) hk hR
+    have hk' := I.allCyclesSelector.card_sdiff_select_le hk hR
     by_cases hiC : i ∈ I.cycleAgents R
     · rw [ttcRounds_succ_of_mem hiC]
       exact rank_topChoice_le hh i
@@ -444,7 +541,8 @@ theorem ttcPriceRounds_ttcRounds {k : ℕ} {R : Finset (Fin n)} (hk : R.card ≤
   induction k generalizing R with
   | zero => simp_all
   | succ k ih =>
-    have hk' := card_sdiff_cycleAgents_le (I := I) hk ⟨i, hi⟩
+    have hk' : (R \ I.cycleAgents R).card ≤ k :=
+      I.allCyclesSelector.card_sdiff_select_le hk ⟨i, hi⟩
     by_cases hiC : i ∈ I.cycleAgents R
     · rw [ttcRounds_succ_of_mem hiC, ttcPriceRounds_succ_of_mem (topChoice_mem_cycleAgents hiC),
         ttcPriceRounds_succ_of_mem hiC]
@@ -463,7 +561,7 @@ theorem rank_ttcRounds_le_of_ttcPriceRounds_le {k : ℕ} {R : Finset (Fin n)} (h
   | zero => simp_all
   | succ k ih =>
     have hR : R.Nonempty := ⟨i, hi⟩
-    have hk' := card_sdiff_cycleAgents_le (I := I) hk hR
+    have hk' := I.allCyclesSelector.card_sdiff_select_le hk hR
     by_cases hiC : i ∈ I.cycleAgents R
     · exact ttcRounds_succ_of_mem hiC ▸ rank_topChoice_le hh i
     rw [ttcPriceRounds_succ_of_notMem hiC] at hp

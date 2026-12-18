@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Analysis.Fourier.GowersNorm
 import Mathlib.Analysis.Complex.Exponential
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 

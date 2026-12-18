@@ -12,6 +12,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Basic
 public import Mathlib.Data.List.Lex
 public import Mathlib.Data.List.MinMax
 public import Mathlib.Data.List.Perm.Basic
+public import Mathlib.Logic.Function.Iterate
 
 /-!
 # Lexicographic breadth-first search
@@ -29,7 +30,7 @@ given by the Boolean function `adj`.
 
 Every LexBFS order has the *four-point property* of Brandstädt, Dragan and Nicolai
 [BrandstadtDraganNicolai1997, Lemma 2.1(1), pp. 29–30]
-(`Cslib.Algorithms.Lean.LexBFS.IsLexBFSOrder`): if
+(`Cslib.Algorithms.Lean.LexBFS.HasLexBFSFourPointProperty`): if
 `a` comes before `b`, `b` before `c`, `a` is adjacent to `c` but not to `b`, then some `d` before
 `a` is adjacent to `b` but not to `c`. When `b` was chosen while `c` was still unvisited, the label
 of `b` was at least that of `c`, although they differ at `a` in favor of `c`; so they differ
@@ -47,7 +48,8 @@ and preserves multiplicities; chordal recognition requires a list of distinct ve
 * `Cslib.Algorithms.Lean.LexBFS.label`: the label of a vertex after a list of visited vertices.
 * `Cslib.Algorithms.Lean.LexBFS.select`: the first vertex of largest label in a nonempty list.
 * `Cslib.Algorithms.Lean.LexBFS.lexBFS`: lexicographic breadth-first search.
-* `Cslib.Algorithms.Lean.LexBFS.IsLexBFSOrder`: the four-point property of a vertex order.
+* `Cslib.Algorithms.Lean.LexBFS.HasLexBFSFourPointProperty`: the four-point property on a list.
+* `Cslib.Algorithms.Lean.LexBFS.IsLexBFSOrder`: a complete order with this property.
 
 ## Main results
 
@@ -55,7 +57,8 @@ and preserves multiplicities; chordal recognition requires a list of distinct ve
   as often as it is listed.
 * `Cslib.Algorithms.Lean.LexBFS.label_le_lexBFS`: when a vertex is visited, its label is at least
   the label of every vertex visited later.
-* `Cslib.Algorithms.Lean.LexBFS.isLexBFSOrder_lexBFS`: LexBFS orders have the four-point property.
+* `Cslib.Algorithms.Lean.LexBFS.hasLexBFSFourPointProperty_lexBFS`: the four-point property.
+* `Cslib.Algorithms.Lean.LexBFS.isLexBFSOrder_lexBFS`: full orders from complete inputs.
 
 ## References
 
@@ -111,6 +114,34 @@ private def lexBFSAux (adj : α → α → Bool) : ℕ → List α → List α �
 vertices in visiting order. -/
 def lexBFS (adj : α → α → Bool) (vs : List α) : List α :=
   lexBFSAux adj vs.length [] vs
+
+/-- Iterating the LexBFS update on distinct vertices computes the search and exhausts the input. -/
+theorem iterate_eq_lexBFS {σ : Type*} (adj : α → α → Bool)
+    (state : List α → List α → σ) (step : σ → σ)
+    (hcons : ∀ vis r rs, (r :: rs).Nodup →
+      step (state vis (r :: rs)) =
+        state (vis ++ [select adj vis r rs]) ((r :: rs).erase (select adj vis r rs)))
+    {vs : List α} (hvs : vs.Nodup) :
+    step^[vs.length] (state [] vs) = state (lexBFS adj vs) [] := by
+  have haux : ∀ fuel vis rem, rem.Nodup → rem.length = fuel →
+      step^[fuel] (state vis rem) = state (lexBFSAux adj fuel vis rem) [] := by
+    intro fuel
+    induction fuel with
+    | zero =>
+      intro vis rem _ hlen
+      obtain rfl : rem = [] := List.eq_nil_of_length_eq_zero (by omega)
+      rfl
+    | succ fuel ih =>
+      intro vis rem hnd hlen
+      cases rem with
+      | nil => simp at hlen
+      | cons r rs =>
+        rw [Function.iterate_succ_apply, hcons vis r rs hnd, lexBFSAux]
+        apply ih _ _ (hnd.erase _)
+        rw [List.length_erase_of_mem (select_mem adj vis r rs)]
+        simp only [List.length_cons] at hlen ⊢
+        omega
+  exact haux vs.length [] vs hvs rfl
 
 /-- The search extends the visited list by a permutation of the unvisited vertices. -/
 private theorem exists_lexBFSAux_eq (adj : α → α → Bool) (fuel : ℕ) (vis rem : List α)
@@ -206,16 +237,20 @@ but not to `σ[k]`. This predicate requires neither distinctness nor coverage of
 LexBFS implies this property [BrandstadtDraganNicolai1997, Lemma 2.1(1), pp. 29–30]. The converse
 in part (2) concerns orderings of the entire vertex set and allows ties to be chosen freely;
 it is not proved here for the deterministic input-order tie rule. -/
-@[expose] def IsLexBFSOrder (G : SimpleGraph α) (σ : List α) : Prop :=
+@[expose] def HasLexBFSFourPointProperty (G : SimpleGraph α) (σ : List α) : Prop :=
   ∀ i j k (hk : k < σ.length) (hij : i < j) (hjk : j < k),
     G.Adj σ[i] σ[k] → ¬G.Adj σ[i] σ[j] →
       ∃ l, ∃ hli : l < i, G.Adj σ[l] σ[j] ∧ ¬G.Adj σ[l] σ[k]
 
+/-- A visiting order of every vertex exactly once, satisfying the four-point condition. -/
+@[expose] def IsLexBFSOrder (G : SimpleGraph α) (σ : List α) : Prop :=
+  σ.Nodup ∧ (∀ v, v ∈ σ) ∧ HasLexBFSFourPointProperty G σ
+
 /-- **LexBFS orders have the four-point property.** Boolean adjacency need agree with the graph
 only on pairs of input vertices [BrandstadtDraganNicolai1997, Lemma 2.1(1), pp. 29–30]. -/
-theorem isLexBFSOrder_lexBFS {G : SimpleGraph α} {adj : α → α → Bool}
+theorem hasLexBFSFourPointProperty_lexBFS {G : SimpleGraph α} {adj : α → α → Bool}
     (vs : List α) (hadj : ∀ u ∈ vs, ∀ v ∈ vs, adj u v = true ↔ G.Adj u v) :
-    IsLexBFSOrder G (lexBFS adj vs) := by
+    HasLexBFSFourPointProperty G (lexBFS adj vs) := by
   intro i j k hk hij hjk hac hab
   set σ := lexBFS adj vs
   have hmem (t : ℕ) (ht : t < σ.length) : σ[t] ∈ vs :=
@@ -251,5 +286,12 @@ theorem isLexBFSOrder_lexBFS {G : SimpleGraph α} {adj : α → α → Bool}
     simpa only [List.getElem_map, List.getElem_take] using (Bool.lt_iff.mp hlt).2
   · apply (hfalse l k (by omega) hk).mp
     simpa only [List.getElem_map, List.getElem_take] using (Bool.lt_iff.mp hlt).1
+
+/-- Searching a complete, duplicate-free input produces a LexBFS order of the graph. -/
+theorem isLexBFSOrder_lexBFS {G : SimpleGraph α} {adj : α → α → Bool}
+    (vs : List α) (hadj : ∀ u ∈ vs, ∀ v ∈ vs, adj u v = true ↔ G.Adj u v)
+    (hnd : vs.Nodup) (hall : ∀ v, v ∈ vs) : IsLexBFSOrder G (lexBFS adj vs) :=
+  ⟨nodup_lexBFS hnd, fun v => mem_lexBFS.mpr (hall v),
+    hasLexBFSFourPointProperty_lexBFS vs hadj⟩
 
 end Cslib.Algorithms.Lean.LexBFS

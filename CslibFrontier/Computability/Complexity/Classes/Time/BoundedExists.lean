@@ -27,7 +27,7 @@ import CslibFrontier.Tactic.NatLog
 A test `f` that is computable in polynomial time can be tried on every word of length `ℓ x`,
 for `ℓ` computable in polynomial time, within time `2 ^ O(|x| + ℓ x)`
 (`Cslib.Complexity.exists_computableInO_any_enumList`). The candidates are streamed in place by
-`Turing.MultiTapeTM.ComputableInO.exists_bits`, with independent time and space bounds.
+`Turing.MultiTapeTM.ComputableInOWithOutput.exists_bits`, with independent time and space bounds.
 Every polynomial in the cost is absorbed by the exponential, so the exponent is linear in
 `|x| + ℓ x`, with a constant
 that depends on the test.
@@ -57,11 +57,12 @@ then whether some word of length `ℓ x` passes `f` with `x` is computable withi
 and visits every candidate once. -/
 theorem exists_computableInO_any_enumList {β : Type} {encB : β ↪ List Bool}
     {f : β × List Bool → Bool} {Tf Sf : β × List Bool → ℕ}
-    (hf : ComputableInO f (encProd encB encBits) encBool Tf Sf)
+    (hf : ComputableInOWithOutput f (encProd encB encBits) encBool Tf Sf)
     (hTf : PolyBounded (fun q => (encProd encB encBits q).length) Tf)
     (hSf : PolyBounded (fun q => (encProd encB encBits q).length) Sf)
     {ℓ : β → ℕ} (hℓ : ComputableInPolyTime ℓ encB encUnary) :
-    ∃ K, ComputableInO (fun x => (Cslib.BitString.enumList (ℓ x)).any fun w => f (x, w)) encB
+    ∃ K,
+      ComputableInOWithOutput (fun x => (Cslib.BitString.enumList (ℓ x)).any fun w => f (x, w)) encB
       encBool (fun x => 2 ^ (K * ((encB x).length + ℓ x)))
       (fun x => 2 ^ (K * ((encB x).length + ℓ x))) := by
   let size := fun p : β × ℕ => (encProd encB encUnary p).length

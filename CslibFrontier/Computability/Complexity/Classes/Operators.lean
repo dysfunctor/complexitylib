@@ -113,6 +113,7 @@ bounded error by membership in a problem in `P`. -/
 theorem BPOp_P : BPOp enc (P (encProd enc encBits)) = BPP enc := by
   classical
   ext L
+  rw [mem_BPP]
   constructor
   · rintro ⟨p, L', ⟨f, hf, hL'⟩, h⟩
     refine ⟨p, f, hf, ?_⟩

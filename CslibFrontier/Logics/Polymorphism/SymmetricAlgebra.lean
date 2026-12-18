@@ -28,12 +28,19 @@ subalgebras, homomorphisms, finite and indexed products, congruences, quotient a
 congruences, directed-cycle diagonal (loop) existence, and absence of nontrivial finite quasigroups.
 
 In the algebraic theory of constraint satisfaction problems, a finite relational template admits
-symmetric (hence idempotent on cores) polymorphisms of every positive arity if and only if it has
-width `1` and its satisfiability is decided by the basic linear-programming relaxation
-[Kun et al.][KunODonnellTamakiYoshidaZhou2012]. Such polymorphism algebras
-serve as the basic algebraic layer for absorption, smooth digraph loop lemmas, and subdirect
-decomposition [Barto and Kozik][BartoKozik2012]; the congruence,
-quotient, and simple-quotient constructions follow standard universal algebra
+symmetric polymorphisms of every positive arity if and only if its satisfiability is decided by the
+basic linear-programming relaxation [Kun et al.][KunODonnellTamakiYoshidaZhou2012],
+[Barto, Krokhin, and Willard, Theorem 58][BartoKrokhinWillard2017]; on a core they can be taken
+idempotent. Width `1` is a strictly stronger condition: it holds if and only if the template has
+totally symmetric polymorphisms, whose value depends only on the set of arguments, of every positive
+arity [Barto, Krokhin, and Willard, Theorem 57][BartoKrokhinWillard2017]. For example, Kun's
+template on `{-1, 0, 1}` with the relations `x + y + z ≥ 1` and `x + y + z ≤ -1` has symmetric
+polymorphisms of every positive arity but no totally symmetric polymorphism of arity `3`, so the
+equivalence with width `1` in Theorem 1.2 of Kun et al. is false.
+
+Such polymorphism algebras serve as the basic algebraic layer for absorption, smooth digraph loop
+lemmas, and subdirect decomposition [Barto and Kozik][BartoKozik2012]; the congruence, quotient, and
+simple-quotient constructions follow standard universal algebra
 [Burris and Sankappanavar][BurrisSankappanavar1981].
 
 ## Main definitions
@@ -78,6 +85,8 @@ quotient, and simple-quotient constructions follow standard universal algebra
 
 * [L. Barto and M. Kozik, *Absorbing Subalgebras, Cyclic Terms, and the Constraint Satisfaction
   Problem*][BartoKozik2012]
+* [L. Barto, A. Krokhin, and R. Willard, *Polymorphisms, and How to Use
+  Them*][BartoKrokhinWillard2017]
 * [S. Burris and H. P. Sankappanavar, *A Course in Universal Algebra*][BurrisSankappanavar1981]
 * [G. Kun, R. O'Donnell, S. Tamaki, Y. Yoshida, and Y. Zhou, *Linear Programming, Width-1 CSPs,
   and Robust Satisfaction*][KunODonnellTamakiYoshidaZhou2012]

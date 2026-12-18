@@ -56,7 +56,7 @@ multi-tape Turing machine via `Program.ComputesInTime.exists_computableInO_pow_o
 `Basis.standard.nativePrimitives`, and unpacking the Word-RAM result word `2 * pointWord x + 1` into
 `List Bool`, yields one deterministic multi-tape Turing machine that:
 
-* computes the witness string in `ComputableInO` time and space
+* computes the witness string in `ComputableInOWithOutput` time and space
   `O((|encRefuterInput a| + 2 ^ a.dim) ^ E)` on every input `a : RefuterInstance`, refuting every
   circuit `C` with `C.program.cost binaryB2Cost + 9 * d < 4 * n` whenever `f n` is a `d`-affine
   disperser (`exists_turing_refuter_of_computableInPolyTime`);
@@ -78,7 +78,7 @@ Instantiating at `Cslib.AffineDisperser.explicitDisperser` and
 ## Main results
 
 * `Cslib.Algorithms.WordRAM.Refuter4n.exists_turing_refuter_of_computableInPolyTime`: uniform
-  `ComputableInO` multi-tape Turing-machine refuter for any polynomial-time family `f`.
+  `ComputableInOWithOutput` multi-tape Turing-machine refuter for any polynomial-time family `f`.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exists_poly_turing_refuter_of_computableInPolyTime`:
   deterministic multi-tape Turing-machine refuter in explicit `K * (n + 2 ^ d) ^ E` time and space.
 * `Cslib.Algorithms.WordRAM.Refuter4n.exists_poly_turing_refuter_explicitDisperser`,
@@ -321,7 +321,7 @@ private theorem runEnd_le_linear {n : ℕ} (C : Circuit (fullSignature 2 Bool) n
 private theorem refuter_wordRAM_transport_inO {r : ℕ} {f : ∀ n, BooleanFunction n}
     (ev : FramedEvaluator f r) (hspace : PolynomiallyBounded ev.space)
     (hcost : PolynomiallyBounded ev.cost) :
-    ∃ E₁, ComputableInO
+    ∃ E₁, ComputableInOWithOutput
       (fun a : RefuterInstance => resultWord (refuteSearch a.circuit (f a.arity) a.dim))
       encRefuterInput encNat
       (fun a => ((encRefuterInput a).length + 2 ^ a.dim) ^ E₁)
@@ -367,7 +367,7 @@ private theorem refuter_wordRAM_transport_inO {r : ℕ} {f : ∀ n, BooleanFunct
 
 /-! ### Headline Turing-machine refuter theorems -/
 
-/-- **Uniform deterministic multi-tape Turing-machine refuter (`ComputableInO`).**
+/-- **Uniform deterministic multi-tape Turing-machine refuter (`ComputableInOWithOutput`).**
 For any polynomial-time Boolean function family `f : ∀ n, BooleanFunction n`, there exist an
 exponent `E` and a function `w : RefuterInstance → List Bool` computable by a single deterministic
 multi-tape Turing machine in time and space `O((|encRefuterInput a| + 2 ^ a.dim) ^ E)` on every
@@ -379,7 +379,7 @@ theorem exists_turing_refuter_of_computableInPolyTime
     (hf : ComputableInPolyTime
       (fun x : List Bool => f x.length (BitString.ofList x.length x)) encBits encBool) :
     ∃ (E : ℕ) (w : RefuterInstance → List Bool),
-      ComputableInO w encRefuterInput encBits
+      ComputableInOWithOutput w encRefuterInput encBits
         (fun a => ((encRefuterInput a).length + 2 ^ a.dim) ^ E)
         (fun a => ((encRefuterInput a).length + 2 ^ a.dim) ^ E) ∧
       ∀ {n d : ℕ}, IsAffineDisperser (f n) d → ∀ (C : Circuit (fullSignature 2 Bool) n 1),

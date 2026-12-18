@@ -432,7 +432,7 @@ theorem exists_real_exp_bound_countSparsePolySystem {ι : Type} {encI : ι ↪ L
         (NativeCertificate.ofPolyTime computableInPolyTime_toBranchInput)).time (mk x) : ℝ) ≤
         (C_f : ℝ) * ((encI x).length + 1 : ℝ) ^ d_f * (2 : ℝ) ^ E x) :
     ∃ e : ℕ, ∃ S : ι → ℕ, PolyBounded (fun x => (encI x).length) S ∧
-      ComputableInO (fun x => countSparsePolySystem N₀_top N₀_branch branchEval (mk x))
+      ComputableInOWithOutput (fun x => countSparsePolySystem N₀_top N₀_branch branchEval (mk x))
         encI encNat (fun x => ((encI x).length + 1) ^ e * ⌈(2 : ℝ) ^ E x⌉₊) S := by
   let cMk := NativeCertificate.ofPolyTime hmk
   have hcMk := NativeCertificate.ofPolyTime_isPolynomial hmk

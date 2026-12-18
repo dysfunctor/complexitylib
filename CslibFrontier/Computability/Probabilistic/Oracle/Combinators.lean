@@ -95,8 +95,9 @@ theorem IsOraclePPTOn.sumElimSnd {Op α β γ δ : Type} [DecidableEq Op]
     IsOraclePPTOn (encProd ea (encSum eb ec)) ed
       (fun z => z.2.elim (fun b => onLeft (z.1, b)) fun c => onRight (z.1, c)) := by
   rcases isEmpty_or_nonempty β with hβ | ⟨⟨db⟩⟩ <;> rcases isEmpty_or_nonempty γ with hγ | ⟨⟨dc⟩⟩
-  · obtain ⟨hops, k, Control, hfin, machine, c, d, _⟩ := hL
-    exact ⟨hops, k, Control, hfin, machine, c, d, fun ⟨_, v⟩ => v.elim isEmptyElim isEmptyElim⟩
+  · exact hL.congr_enc (fun ⟨_, v⟩ => v.elim isEmptyElim isEmptyElim)
+      (fun ⟨_, v⟩ => v.elim isEmptyElim isEmptyElim)
+      (fun ⟨_, v⟩ => v.elim isEmptyElim isEmptyElim)
   · exact (hR.preprocess ((ComputableInPolyTime.fst ea _).prod
       ((ComputableInPolyTime.sumElim (ComputableInPolyTime.const dc)
         ComputableInPolyTime.id').comp (ComputableInPolyTime.snd ea _)))).of_eq

@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.Space
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Uniform De Morgan circuits for exact integer matrix powering
@@ -78,7 +79,7 @@ namespace Cslib.Circuits.Boolean.IntMatPow
 
 open Cslib.Circuits Cslib.Circuits.Circuit Cslib.Circuits.Boolean
 open Cslib.Circuits.Boolean.MatrixSquaring
-open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Well-formedness hypothesis for a depth-1 two-bit base matrix gate specification on `n` inputs
 and `V` vertices (`b ∈ {0, 1}`). -/
@@ -839,22 +840,24 @@ private theorem linearSpaceCode_powChain :
 
 /-- Computing `totalGates (V x) (T x)` preserves a space budget. -/
 theorem totalGates_inSpace {V T : α → ℕ}
-    (hV : ComputableInSpace V encIn encNat Bs) (hT : ComputableInSpace T encIn encNat Bs) :
-    ComputableInSpace (fun x => totalGates (V x) (T x)) encIn encNat Bs := by
+    (hV : ComputableInSpaceWithOutput V encIn encNat Bs)
+      (hT : ComputableInSpaceWithOutput T encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => totalGates (V x) (T x)) encIn encNat Bs := by
   obtain ⟨sPow, hsPow, hsPowEq⟩ := linearSpaceCode_powChain.size_inSpace
   obtain ⟨sSum, hsSum, hsSumEq⟩ := Modular.linearSpaceCode_sumWords.size_inSpace
   have h1 := budget_comp_linear hsPow (budget_prod hV hT)
   have h2 := budget_comp_linear hsSum (budget_prod hV (budget_natAdd hT (budget_const 1)))
-  refine (by space : ComputableInSpace
+  refine (by space : ComputableInSpaceWithOutput
       (fun x => 2 + 2 * V x * V x + sPow (V x, T x) + sSum (V x, T x + 1) + 1)
       encIn encNat Bs).of_enc_eq fun x => by
     simp only [totalGates, hsPowEq (V x, T x) trivial, hsSumEq (V x, T x + 1) trivial]
 
 /-- Computing `outWire (n x) (V x) (T x)` preserves a space budget. -/
 theorem outWire_inSpace {n V T : α → ℕ}
-    (hn : ComputableInSpace n encIn encNat Bs)
-    (hV : ComputableInSpace V encIn encNat Bs) (hT : ComputableInSpace T encIn encNat Bs) :
-    ComputableInSpace (fun x => outWire (n x) (V x) (T x)) encIn encNat Bs := by
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hV : ComputableInSpaceWithOutput V encIn encNat Bs)
+      (hT : ComputableInSpaceWithOutput T encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => outWire (n x) (V x) (T x)) encIn encNat Bs := by
   have := totalGates_inSpace hV hT
   space [outWire]
 
@@ -995,15 +998,17 @@ matrix bit-gate generator, and the row-acceptance predicate are computable withi
 `gateCode` is computable within budget `Bs`. -/
 theorem gateCode_inSpace {n V T start i : α → ℕ}
     {baseBitGate : ℕ → ℕ → ℕ → ℕ → Op × List ℕ} {acceptRow : ℕ → ℕ → Bool}
-    (hn : ComputableInSpace n encIn encNat Bs) (hV : ComputableInSpace V encIn encNat Bs)
-    (hT : ComputableInSpace T encIn encNat Bs) (hstart : ComputableInSpace start encIn encNat Bs)
-    (hi : ComputableInSpace i encIn encNat Bs)
-    (hbase : ComputableInSpace
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+      (hV : ComputableInSpaceWithOutput V encIn encNat Bs)
+    (hT : ComputableInSpaceWithOutput T encIn encNat Bs)
+      (hstart : ComputableInSpaceWithOutput start encIn encNat Bs)
+    (hi : ComputableInSpaceWithOutput i encIn encNat Bs)
+    (hbase : ComputableInSpaceWithOutput
       (fun x => baseBitGate (n x) ((i x - 2) / 2 / V x) ((i x - 2) / 2 % V x) ((i x - 2) % 2))
       encIn encGate Bs)
-    (hacc : ∀ {j}, ComputableInSpace j encIn encNat Bs →
-      ComputableInSpace (fun x => acceptRow (n x) (j x)) encIn encBool Bs) :
-    ComputableInSpace
+    (hacc : ∀ {j}, ComputableInSpaceWithOutput j encIn encNat Bs →
+      ComputableInSpaceWithOutput (fun x => acceptRow (n x) (j x)) encIn encBool Bs) :
+    ComputableInSpaceWithOutput
       (fun x => gateCode (n x) (V x) (T x) (baseBitGate (n x)) (acceptRow (n x)) (start x) (i x))
       encIn encGate Bs := by
   obtain ⟨_, _, ⟨sPow, hsPow, hsPowEq⟩, ⟨gPow, hgPow, hgPowEq⟩, ⟨oPow, hoPow, hoPowEq⟩⟩ :=
@@ -1014,11 +1019,12 @@ theorem gateCode_inSpace {n V T start i : α → ℕ}
   have hVW := budget_prod hV (budget_natAdd hT (budget_const 1))
   have hsP := budget_comp_linear hsPow hVT
   have hsS := budget_comp_linear hsSum hVW
-  have hbaseLen : ComputableInSpace (fun x => 2 + 2 * V x * V x) encIn encNat Bs := by space
+  have hbaseLen : ComputableInSpaceWithOutput (fun x => 2 + 2 * V x * V x) encIn encNat Bs :=
+    by space
   have hidx := budget_natSub hi hbaseLen
   have hgetD (g : α → Option (Op × List ℕ))
-      (hg : ComputableInSpace g encIn (encSilentOption encGate) Bs) :
-      ComputableInSpace (fun x => (g x).getD (Op.const false, [])) encIn encGate Bs :=
+      (hg : ComputableInSpaceWithOutput g encIn (encSilentOption encGate) Bs) :
+      ComputableInSpaceWithOutput (fun x => (g x).getD (Op.const false, [])) encIn encGate Bs :=
     (budget_comp_linear (optionElim (Op.const false, []) (of_inO ComputableInDegree.id'.inO_one))
       hg).of_enc_eq fun x => by cases g x <;> rfl
   have hpowG := hgetD _ (budget_comp_linear hgPow (budget_prod hVT hidx))
@@ -1032,20 +1038,20 @@ theorem gateCode_inSpace {n V T start i : α → ℕ}
           2 + (start x * V x + w / (T x + 1)) * (T x + 1) + w % (T x + 1)
         else 0)
     else n x + (2 + 2 * V x * V x) + sPow (V x, T x) + (w - V x * (T x + 1))
-  have hrowWire : ∀ {w : α → ℕ}, ComputableInSpace w encIn encNat Bs →
-      ComputableInSpace (fun x => rowWire x (w x)) encIn encNat Bs := fun {w} hw => by
-    have hW : ComputableInSpace (fun x => T x + 1) encIn encNat Bs := by space
-    have hsel_t : ComputableInSpace
+  have hrowWire : ∀ {w : α → ℕ}, ComputableInSpaceWithOutput w encIn encNat Bs →
+      ComputableInSpaceWithOutput (fun x => rowWire x (w x)) encIn encNat Bs := fun {w} hw => by
+    have hW : ComputableInSpaceWithOutput (fun x => T x + 1) encIn encNat Bs := by space
+    have hsel_t : ComputableInSpaceWithOutput
         (fun x => 2 + (start x * V x + w x / (T x + 1)) * (T x + 1) + w x % (T x + 1))
         encIn encNat Bs := by space
-    have hsel : ComputableInSpace
+    have hsel : ComputableInSpaceWithOutput
         (fun x => if start x < V x ∧ acceptRow (n x) (w x / (T x + 1)) then
           2 + (start x * V x + w x / (T x + 1)) * (T x + 1) + w x % (T x + 1) else 0)
         encIn encNat Bs :=
       (budget_ite (budget_boolAnd (budget_natLt hstart hV) (hacc (budget_natDiv hw hW)))
         hsel_t (budget_const 0)).of_enc_eq fun _ => by
         simp only [Bool.and_eq_true, decide_eq_true_eq]
-    have hfb : ComputableInSpace
+    have hfb : ComputableInSpaceWithOutput
         (fun x => n x + (2 + 2 * V x * V x) + sPow (V x, T x) + (w x - V x * (T x + 1)))
         encIn encNat Bs := by space
     exact (budget_ite (budget_natLt hw (budget_natMul hV hW))
@@ -1056,10 +1062,10 @@ theorem gateCode_inSpace {n V T start i : α → ℕ}
     have ho0 := budget_comp_linear hoSum (budget_prod hVW (budget_natSub hT (budget_const 1)))
     have ho1 := budget_comp_linear hoSum (budget_prod hVW hT)
     exact budget_prod (budget_const (encB := encOp) Op.or)
-      (budget_cons (by space : ComputableInSpace
+      (budget_cons (by space : ComputableInSpaceWithOutput
         (fun x => n x + (2 + 2 * V x * V x) + sPow (V x, T x) +
           (oSum ((V x, T x + 1), T x - 1) - V x * (T x + 1))) encIn encNat Bs)
-        (budget_cons (by space : ComputableInSpace
+        (budget_cons (by space : ComputableInSpaceWithOutput
           (fun x => n x + (2 + 2 * V x * V x) + sPow (V x, T x) +
             (oSum ((V x, T x + 1), T x) - V x * (T x + 1))) encIn encNat Bs)
           (budget_const [])))

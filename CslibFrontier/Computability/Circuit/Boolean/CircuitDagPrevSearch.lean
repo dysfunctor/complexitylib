@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPrevConsumer
 import CslibFrontier.Foundations.Data.List.RowMajor
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Previous and last consumer search on a `Dag`

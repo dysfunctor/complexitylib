@@ -142,8 +142,7 @@ theorem eval_augmentedWriterCheck {a w d u n base : ℕ}
         (commandMemory src zs (adviceMemory advice)) = some mem ∧
         ∀ i : Fin n, mem (base + i) = (ys i).toNat := by
   intro dst
-  have he := eval_augmentedReadCheck_of_replay advice hfit (prefixRows src zs xs) ys
-  dsimp only at he
+  have he := eval_augmentedReadCheck advice dst (prefixRows src zs xs) ys
   simp only [augmentedWriterCheck, Circuit.eval_comp, eval_substituteCircuit, eval_commandPins]
   rw [he, prefixRows_probes, replayMemory_append, replay_commandWrites, Option.bind_some]
 

@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.DataStructure.PrefixSums.CellProbe.InformationTransfer
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Tests for Cell-Probe Information Transfer and Pătraşcu–Demaine `Ω(log n)` Lower Bounds
@@ -28,10 +27,10 @@ private def sumFirstCells (n w : ℕ) : (k : ℕ) → k ≤ n → ProbeTree n w 
   | 0, _ => pure 0
   | k + 1, hk =>
     sumFirstCells n w k (Nat.le_of_succ_le hk) >>= fun acc =>
-      (fun v : Fin (2 ^ w) => acc + (v.val : ZMod (2 ^ w))) <$> ProbeTree.read ⟨k, hk⟩
+      (fun v : BitVec w => acc + (v.toNat : ZMod (2 ^ w))) <$> ProbeTree.read ⟨k, hk⟩
 
 private theorem run_sumFirstCells {n w : ℕ} (m : Mem n w) {s : List (ZMod (2 ^ w))}
-    (hlen : s.length = n) (hrep : ∀ i : Fin n, s.getD i.val 0 = ((m i).val : ZMod (2 ^ w))) :
+    (hlen : s.length = n) (hrep : ∀ i : Fin n, s.getD i.val 0 = ((m i).toNat : ZMod (2 ^ w))) :
     ∀ (k : ℕ) (hk : k ≤ n),
       (sumFirstCells n w k hk).run m = ((s.take k).sum, m) ∧
       (sumFirstCells n w k hk).probes m = k
@@ -59,9 +58,8 @@ private def directArrayScheme (n w : ℕ) :
     | .add pos δ =>
       if h : pos < n then
         ProbeTree.read ⟨pos, h⟩ >>= fun cur =>
-          let nextVal : ZMod (2 ^ w) := (cur.val : ZMod (2 ^ w)) + δ
-          haveI : NeZero (2 ^ w) := ⟨Nat.pos_iff_ne_zero.mp (Nat.two_pow_pos w)⟩
-          (fun _ => ()) <$> ProbeTree.write ⟨pos, h⟩ ⟨nextVal.val, ZMod.val_lt nextVal⟩
+          let nextVal : ZMod (2 ^ w) := (cur.toNat : ZMod (2 ^ w)) + δ
+          (fun _ => ()) <$> ProbeTree.write ⟨pos, h⟩ (BitVec.ofNat w nextVal.val)
       else
         pure ()
     | .sum len => sumFirstCells n w (min len n) (Nat.min_le_right len n)
@@ -73,7 +71,7 @@ private def directArrayImpl (n w : ℕ) :
       (PrefixSums.spec (ZMod (2 ^ w))) (directArrayScheme n w) (List.replicate n 0) :=
   haveI : NeZero (2 ^ w) := ⟨Nat.pos_iff_ne_zero.mp (Nat.two_pow_pos w)⟩
   Cslib.DataStructure.CellProbe.StateTransitionImpl.ofFn
-    (fun s m => s.length = n ∧ ∀ i : Fin n, s.getD i.val 0 = ((m i).val : ZMod (2 ^ w)))
+    (fun s m => s.length = n ∧ ∀ i : Fin n, s.getD i.val 0 = ((m i).toNat : ZMod (2 ^ w)))
     (fun _ o => match o with | .add _ _ => 2 | .sum _ => n)
     ⟨List.length_replicate, fun i => by
       simp [directArrayScheme, zeroMem, List.getD_eq_getElem?_getD, i.isLt]⟩
@@ -92,7 +90,8 @@ private def directArrayImpl (n w : ℕ) :
           by_cases hi : i.val = pos
           · have hfin : i = ⟨pos, hpos⟩ := Fin.ext hi
             subst hfin
-            simp only [↓reduceIte, Function.update_self, ZMod.natCast_zmod_val, hrep ⟨pos, hpos⟩]
+            simp only [↓reduceIte, Function.update_self, BitVec.toNat_ofNat,
+              Nat.mod_eq_of_lt (ZMod.val_lt _), ZMod.natCast_zmod_val, hrep ⟨pos, hpos⟩]
           · have hfin : i ≠ ⟨pos, hpos⟩ := fun h => hi (congrArg Fin.val h)
             simp only [hi, ↓reduceIte, Function.update_of_ne hfin, hrep i]
         · simp only [ProbeTree.run_pure, ProbeTree.probes_pure]

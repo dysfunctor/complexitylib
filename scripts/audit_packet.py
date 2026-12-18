@@ -1166,7 +1166,7 @@ def _binder_role_hint(binder: dict) -> str:
     names = binder.get("names", [])
     if binder["kind"] == "instance":
         return "typeclass constraint"
-    if re.search(r"\b(?:IsPPT|IsOraclePPT|IsQPT|ComputableInPolyTime|ComputableInO|InClass)\b", btype):
+    if re.search(r"\b(?:IsPPT|IsOraclePPT|IsQPT|ComputableInPolyTime|ComputableInO|ComputableInOWithOutput|ComputableInSpace|ComputableInSpaceWithOutput|InClass)\b", btype):
         return "candidate (ii) adversary/efficiency membership"
     if re.search(r"\b(?:DDH|CDH|GapCDH|LWE|SIS|RSA|DCR|OneWay|Secure|Robust|Factoring|Indistinguishable|PRF|PRG|PRP)\b", btype):
         return "candidate (i) hardness/security assumption — verify in assumptions.md"
@@ -1180,7 +1180,7 @@ def _binder_role_hint(binder: dict) -> str:
 
 
 def _premise_role_hint(prem: str) -> str:
-    if re.search(r"\b(?:IsPPT|IsOraclePPT|IsQPT|ComputableInPolyTime|ComputableInO)\b", prem):
+    if re.search(r"\b(?:IsPPT|IsOraclePPT|IsQPT|ComputableInPolyTime|ComputableInO|ComputableInOWithOutput|ComputableInSpace|ComputableInSpaceWithOutput)\b", prem):
         return "candidate (ii) adversary/efficiency membership"
     if re.search(r"\b(?:DDH|CDH|GapCDH|LWE|SIS|RSA|DCR|OneWay|Secure|Robust|Factoring|Indistinguishable|PRF|PRG|PRP)\b", prem):
         return "candidate (i) hardness/security assumption — verify in assumptions.md"

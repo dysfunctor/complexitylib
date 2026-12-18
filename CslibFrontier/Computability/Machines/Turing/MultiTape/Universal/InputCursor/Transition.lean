@@ -83,60 +83,64 @@ def emit (r : Request) : List Bool :=
   let ctx := requestCtx r
   (stepWith ctx.desc ctx.cfg ctx.sym).2.elim [] fun n => delimit (encUnary n)
 
-open ComputableInSpace
+open ComputableInSpaceWithOutput
 
 private theorem resetHead_space :
-    ComputableInSpace resetHead eCfg eCfg fun c => (eCfg c).length := by
+    ComputableInSpaceWithOutput resetHead eCfg eCfg fun c => (eCfg c).length := by
   space [resetHead]
 
 private theorem store_cache {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → Cache}
-    (hf : ComputableInSpace f enc eCache S) : ComputableInSpace f enc eStored S :=
+    (hf : ComputableInSpaceWithOutput f enc eCache S) :
+      ComputableInSpaceWithOutput f enc eStored S :=
   budget_comp_linear (g := id) (of_inO (.of_linear (ComputableInDegree.of_delimit (f := id)
     (encIn := eCache) (encMid := eStored) fun _ => rfl))) hf
 
 /-- Initializing the cached frame from the raw description takes linear work space. -/
-theorem initCache_space : ComputableInSpace initCache eDesc eStored fun d => (eDesc d).length :=
+theorem initCache_space : ComputableInSpaceWithOutput initCache eDesc eStored fun d =>
+    (eDesc d).length :=
   store_cache <| by
     have := (of_inO init_inO).weaken linear_succ
     have := resetHead_space
     space [initCache]
 
-private theorem unpack_cache : ComputableInSpace id eStored eCache fun c => (eStored c).length :=
+private theorem unpack_cache : ComputableInSpaceWithOutput id eStored eCache fun c =>
+    (eStored c).length :=
   of_inO (.of_linear (ComputableInDegree.of_undelimit (f := id) fun _ => by simp))
 
 /-- The reader capacity is one more than the description length, on a unary work tape. -/
 theorem capacity_space :
-    ComputableInSpace (fun c : Cache => descLen c.desc + 1) eStored encUnary
+    ComputableInSpaceWithOutput (fun c : Cache => descLen c.desc + 1) eStored encUnary
       fun c => (eStored c).length := by
   have hd := eCache_desc_budget unpack_cache
-  have hl := budget_comp_linear (of_inO (ComputableInO.lengthUnary.comp_enc eDesc)) hd
-  exact budget_comp_linear (of_inO ComputableInO.unarySucc') hl
+  have hl := budget_comp_linear (of_inO (ComputableInOWithOutput.lengthUnary.comp_enc eDesc)) hd
+  exact budget_comp_linear (of_inO ComputableInOWithOutput.unarySucc') hl
 
 /-- Recover the pending physical direction from a stored cache. -/
-theorem move_space : ComputableInSpace Cache.move eStored encSign fun c => (eStored c).length :=
+theorem move_space : ComputableInSpaceWithOutput Cache.move eStored encSign fun c =>
+    (eStored c).length :=
   eCache_move_budget unpack_cache
 
 /-- The loop runs precisely while the source control state is present. -/
 theorem continue_space :
-    ComputableInSpace (fun c : Cache => c.cfg.state.isSome) eStored encBool
+    ComputableInSpaceWithOutput (fun c : Cache => c.cfg.state.isSome) eStored encBool
       fun c => (eStored c).length :=
   budget_optionIsSome (eCfg_state_budget (eCache_cfg_budget unpack_cache))
 
 private theorem ctx_space :
-    ComputableInSpace requestCtx eRequest eWCtx fun r => (eRequest r).length := by
-  have := of_inO (ComputableInO.isLeft_deg eSym eSym).inO_one
-  have := of_inO (ComputableInO.getLeft? eSym eSym)
+    ComputableInSpaceWithOutput requestCtx eRequest eWCtx fun r => (eRequest r).length := by
+  have := of_inO (ComputableInOWithOutput.isLeft_deg eSym eSym).inO_one
+  have := of_inO (ComputableInOWithOutput.getLeft? eSym eSym)
   space [requestCtx]
 
 private theorem result_space :
-    ComputableInSpace (fun r : Request =>
+    ComputableInSpaceWithOutput (fun r : Request =>
       stepWith (requestCtx r).desc (requestCtx r).cfg (requestCtx r).sym)
       eRequest (encProd eCfg eSym) fun r => (eRequest r).length :=
   budget_comp_linear (of_inO stepWith_inO) ctx_space
 
 /-- Updating the state and pending movement takes linear space in the request word. -/
 theorem update_space :
-    ComputableInSpace update eRequest eStored fun r => (eRequest r).length :=
+    ComputableInSpaceWithOutput update eRequest eStored fun r => (eRequest r).length :=
   store_cache <| by
     have := ctx_space
     have := result_space
@@ -144,7 +148,8 @@ theorem update_space :
     space [update, markerMove]
 
 /-- Emitting the optional result as a framed unary token takes linear work space. -/
-theorem emit_space : ComputableInSpace emit eRequest encBits fun r => (eRequest r).length := by
+theorem emit_space : ComputableInSpaceWithOutput emit eRequest encBits fun r =>
+    (eRequest r).length := by
   have ho := result_space.snd'
   have hframe := budget_comp_linear (of_inO (.of_linear (ComputableInDegree.of_delimit
     (f := fun n => delimit (encUnary n)) (encIn := encUnary) (encMid := encBits) fun _ => rfl)))

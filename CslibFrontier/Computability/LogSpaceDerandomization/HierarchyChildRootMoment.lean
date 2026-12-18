@@ -20,7 +20,8 @@ public section
 open Finset Cslib
 open scoped BigOperators
 noncomputable section
-namespace Matrix.HierarchyParams.HierarchyTask
+namespace Cslib.LogSpaceDerandomization.HierarchyParams.HierarchyTask
+open Matrix
 attribute [local instance] Classical.propDecidable
 
 private lemma add_fourth_le {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
@@ -322,4 +323,4 @@ theorem conditionalChildCost_le_of_root_budgets
   rw [← mul_expect, ← mul_assoc]
   exact (mul_le_mul_of_nonneg_left hmean hs).trans (mul_div_one_add_le hs hδ)
 
-end Matrix.HierarchyParams.HierarchyTask
+end Cslib.LogSpaceDerandomization.HierarchyParams.HierarchyTask

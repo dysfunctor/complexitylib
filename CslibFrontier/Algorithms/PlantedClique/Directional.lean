@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.PlantedClique.Indicator
 public import CslibFrontier.Probability.PlantedClique.Directional
 public import Mathlib.Analysis.CStarAlgebra.Matrix
-import Mathlib.Tactic.Linarith
 
 /-!
 # Noise applied to the normalized clique indicator

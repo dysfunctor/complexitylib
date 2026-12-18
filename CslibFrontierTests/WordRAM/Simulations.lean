@@ -413,7 +413,7 @@ example : ∃ (C k' r : ℕ) (p : Program .additive r), 0 < k' ∧
       (fun b w => logWidth k' b.length ≤ w)
       (fun b => b.map Bool.toNat) :=
   computesListInTime_of_computableInO_polySpace
-    (MultiTapeTM.ComputableInO.id' (encMid := MultiTapeTM.encBits)) (D := 1) (e := 1)
+    (MultiTapeTM.ComputableInOWithOutput.id' (encMid := MultiTapeTM.encBits)) (D := 1) (e := 1)
     fun b => by simp
 
 end CslibFrontierTests.WordRAMOfTuringListOutput
@@ -937,7 +937,7 @@ open Cslib.WordRAM Cslib.WordRAM.HPV Cslib.Complexity Turing.MultiTapeTM
 
 example :
     ∃ evalTM : List Bool × ℕ → HPVRet,
-      ComputableInSpace evalTM (encProd encBits encNat) encHPVRet
+      ComputableInSpaceWithOutput evalTM (encProd encBits encNat) encHPVRet
         (fun q => hpvBudgetMax q.2 * (logWidth 1 q.1.length + Nat.log2 (q.2 + 2) + 1) + 1) ∧
       (evalTM ([true, false], 2)).ok = true ∧
       (evalTM ([true, false], 2)).endCPU.toCPU 1 = .halted 2 := by

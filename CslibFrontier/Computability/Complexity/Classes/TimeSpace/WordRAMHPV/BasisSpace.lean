@@ -28,7 +28,7 @@ certifies all four canonical Word-RAM bases (`standard`, `exact`, `arithmetic`, 
 
 * `Cslib.WordRAM.HPV.interpChecked`: word-width-checked basis operation evaluation.
 * `Cslib.WordRAM.HPV.LinearSpaceBasis`: bases whose checked single-instruction operations run in
-  linear `Turing.MultiTapeTM.ComputableInSpace` workspace.
+  linear `Turing.MultiTapeTM.ComputableInSpaceWithOutput` workspace.
 
 ## Main results
 
@@ -42,7 +42,7 @@ certifies all four canonical Word-RAM bases (`standard`, `exact`, `arithmetic`, 
 
 namespace Cslib.WordRAM.HPV
 
-open Cslib.WordRAM Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
+open Cslib.WordRAM Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpaceWithOutput
 
 /-- Word-width-checked basis operation: returns `some v` iff `B.interp w f args = some v` and
 `v < 2 ^ w` (`none` on undefined operation or word overflow). -/
@@ -55,7 +55,7 @@ def interpChecked (B : Basis) (w : ℕ) (f : B.Op) (args : List ℕ) : Option �
 multi-tape Turing machine within workspace `O(w + |encList encNat args|)`. -/
 def LinearSpaceBasis (B : Basis) : Prop :=
   ∀ f : B.Op,
-    ComputableInSpace (fun q : ℕ × List ℕ => interpChecked B q.1 f q.2)
+    ComputableInSpaceWithOutput (fun q : ℕ × List ℕ => interpChecked B q.1 f q.2)
       (encProd encNat (encList encNat)) (encOption encNat)
       (fun q => q.1 + (encList encNat q.2).length)
 
@@ -138,23 +138,23 @@ private theorem bitOpEval_eq (op : Bool → Bool → Bool) (h00 : op false false
     rw [hx, hy, h00]
 
 private theorem bitOpStep_inSpace (op : Bool → Bool → Bool) :
-    ComputableInSpace (bitOpStep op)
+    ComputableInSpaceWithOutput (bitOpStep op)
       (encProd (encProd encNat encNat) (encProd encNat encNat))
       (encProd (encProd encNat encNat) (encProd encNat encNat))
       (fun s => (encProd (encProd encNat encNat) (encProd encNat encNat) s).length) := by
-  have hop : ComputableInSpace (fun s : (ℕ × ℕ) × (ℕ × ℕ) =>
+  have hop : ComputableInSpaceWithOutput (fun s : (ℕ × ℕ) × (ℕ × ℕ) =>
       op (decide (s.1.1 % 2 = 1)) (decide (s.1.2 % 2 = 1)))
       (encProd (encProd encNat encNat) (encProd encNat encNat)) encBool
       (fun s => (encProd (encProd encNat encNat) (encProd encNat encNat) s).length) :=
     budget_finite (encC := encBool) (fun p : Bool × Bool => op p.1 p.2)
-      (by space : ComputableInSpace
+      (by space : ComputableInSpaceWithOutput
         (fun s : (ℕ × ℕ) × (ℕ × ℕ) => (decide (s.1.1 % 2 = 1), decide (s.1.2 % 2 = 1)))
         (encProd (encProd encNat encNat) (encProd encNat encNat)) (encProd encBool encBool)
         (fun s => (encProd (encProd encNat encNat) (encProd encNat encNat) s).length))
   space [bitOpStep]
 
 private theorem bitOpEval_inSpace (op : Bool → Bool → Bool) :
-    ComputableInSpace (fun p : ℕ × ℕ => bitOpEval op p.1 p.2)
+    ComputableInSpaceWithOutput (fun p : ℕ × ℕ => bitOpEval op p.1 p.2)
       (encProd encNat encNat) encNat
       (fun p => (encProd encNat encNat p).length) := by
   let encS := encProd (encProd encNat encNat) (encProd encNat encNat)
@@ -185,24 +185,24 @@ private theorem encBasisArg_dominates :
 
 @[local fun_prop]
 private theorem checkFits_inSpace {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
-    {w v : α → ℕ} (hw : ComputableInSpace w encIn encNat Bs)
-    (hv : ComputableInSpace v encIn encNat Bs) :
-    ComputableInSpace (fun x => if v x < 2 ^ w x then some (v x) else none)
+    {w v : α → ℕ} (hw : ComputableInSpaceWithOutput w encIn encNat Bs)
+    (hv : ComputableInSpaceWithOutput v encIn encNat Bs) :
+    ComputableInSpaceWithOutput (fun x => if v x < 2 ^ w x then some (v x) else none)
       encIn (encOption encNat) Bs := by
   have _ := natSize
-  refine (show ComputableInSpace (fun x => if (v x).size ≤ w x then some (v x) else none)
+  refine (show ComputableInSpaceWithOutput (fun x => if (v x).size ≤ w x then some (v x) else none)
       encIn (encOption encNat) Bs by space).of_enc_eq fun x => ?_
   simp only [Nat.size_le]
 
 private theorem binOpChecked_inSpace (op : BinOp) :
-    ComputableInSpace
+    ComputableInSpaceWithOutput
       (fun q : ℕ × List ℕ =>
         let v := op.eval (q.2.getD 0 0) (q.2.getD 1 0)
         if v < 2 ^ q.1 then some v else none)
       (encProd encNat (encList encNat)) (encOption encNat)
       (fun q => q.1 + (encList encNat q.2).length) := by
   have hdom := encBasisArg_dominates
-  have hp : ComputableInSpace (fun q : ℕ × List ℕ => (q.2.getD 0 0, q.2.getD 1 0))
+  have hp : ComputableInSpaceWithOutput (fun q : ℕ × List ℕ => (q.2.getD 0 0, q.2.getD 1 0))
       (encProd encNat (encList encNat)) (encProd encNat encNat)
       (fun q => q.1 + (encList encNat q.2).length) := by space
   cases op with
@@ -221,11 +221,11 @@ private theorem binOpChecked_inSpace (op : BinOp) :
       simp [BinOp.eval, bitOpEval_eq xor rfl _ _ (· ^^^ ·) (Nat.testBit_xor _ _)]
   | shiftLeft =>
     let Bs := fun q : ℕ × List ℕ => q.1 + (encList encNat q.2).length
-    have hpow : ComputableInSpace
+    have hpow : ComputableInSpaceWithOutput
         (fun q : ℕ × List ℕ => 2 ^ (if q.2.getD 1 0 < q.1 then q.2.getD 1 0 else 0))
         (encProd encNat (encList encNat)) encNat Bs :=
       budget_twoPow (by space) (.of_le fun q => by dsimp only [Bs]; split_ifs <;> omega)
-    refine (show ComputableInSpace (fun q : ℕ × List ℕ =>
+    refine (show ComputableInSpaceWithOutput (fun q : ℕ × List ℕ =>
         if q.2.getD 0 0 = 0 then some 0
         else if q.2.getD 1 0 < q.1 then
           let v := q.2.getD 0 0 * 2 ^ (if q.2.getD 1 0 < q.1 then q.2.getD 1 0 else 0)

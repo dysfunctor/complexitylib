@@ -17,8 +17,6 @@ import Mathlib.Data.Int.GCD
 import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.RingTheory.RootsOfUnity.Complex
 import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!

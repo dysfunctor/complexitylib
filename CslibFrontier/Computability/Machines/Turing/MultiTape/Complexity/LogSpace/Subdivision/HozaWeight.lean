@@ -29,7 +29,7 @@ public section
 
 namespace Turing.QueryMachine.Subdivision
 
-open MultiTapeTM ComputableInSpace
+open MultiTapeTM ComputableInSpaceWithOutput
 open Cslib Cslib.Reachability.Hoza Cslib.Code.JustesenFamily
 
 variable {Context : Type}
@@ -65,18 +65,19 @@ The bound on the numeric seed width charges the accumulator even when the encode
 rank is short. -/
 theorem sourceWeight_inSpace [Inhabited Context] (encContext : Context ↪ List Bool)
     (width rank seedWidth : Context → ℕ) (code : Context × ℕ → ℕ → Bool)
-    (hw : ComputableInSpace width encContext encNat (fun c => (encContext c).length))
-    (hr : ComputableInSpace rank encContext encNat (fun c => (encContext c).length))
-    (hs : ComputableInSpace seedWidth encContext encNat (fun c => (encContext c).length))
+    (hw : ComputableInSpaceWithOutput width encContext encNat (fun c => (encContext c).length))
+    (hr : ComputableInSpaceWithOutput rank encContext encNat (fun c => (encContext c).length))
+    (hs : ComputableInSpaceWithOutput seedWidth encContext encNat (fun c => (encContext c).length))
     (hsize : seedWidth ≼ fun c => (encContext c).length)
     (hc : let encCode := encProd (encProd encContext encNat) encNat
-      ComputableInSpace (fun p : (Context × ℕ) × ℕ => code p.1 p.2)
+      ComputableInSpaceWithOutput (fun p : (Context × ℕ) × ℕ => code p.1 p.2)
         encCode encBool (fun p => (encCode p).length)) :
-    ComputableInSpace (sourceWeight width rank seedWidth code) (encQuery encContext) encNat
+    ComputableInSpaceWithOutput (sourceWeight width rank seedWidth code)
+      (encQuery encContext) encNat
       (fun q => (encQuery encContext q).length) := by
   let encQ := encQuery encContext
   let encCodeContext := encProd encContext encNat
-  have hreq : ComputableInSpace (weightRequest width rank seedWidth) encQ
+  have hreq : ComputableInSpaceWithOutput (weightRequest width rank seedWidth) encQ
       (SeedRank.encWeightRequest encCodeContext) (fun q => (encQ q).length) := by
     space [weightRequest]
   have hctx := encQuery_context_budget encContext

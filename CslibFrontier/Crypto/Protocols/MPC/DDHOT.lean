@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
+public import CslibFrontier.Crypto.Protocols.MPC.TwoParty
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform.Translate
@@ -200,14 +201,9 @@ two encryption coins `(rᵢ, sᵢ)` for each branch `i ∈ {0, 1}`. -/
   coinS₁ : ZMod q
 deriving DecidableEq
 
-/-- Per-party random coin types parameterized by sender coin type `C₀` and receiver coin type
-`C₁`. -/
-abbrev DDHOTCoinsWith (C₀ C₁ : Type) : Fin 2 → Type :=
-  fun i => Fin.cases (motive := fun _ => Type) C₀ (fun _ => C₁) i
-
 /-- Per-party random coin types for `ddhOTProtocol`. -/
 abbrev DDHOTCoins (q : ℕ) : Fin 2 → Type :=
-  DDHOTCoinsWith (DDHOTSenderCoins q) (ZMod q)
+  TwoPartyFamily (DDHOTSenderCoins q) (ZMod q)
 
 /-- Sample the sender's five exponents uniformly from `ZMod q`. -/
 @[expose] noncomputable def sampleDDHOTSenderCoins (q : ℕ) [NeZero q] :
@@ -218,11 +214,6 @@ abbrev DDHOTCoins (q : ℕ) : Fin 2 → Type :=
   let r₁ ← ProbComp.uniform (ZMod q)
   let s₁ ← ProbComp.uniform (ZMod q)
   return ⟨a, r₀, s₀, r₁, s₁⟩
-
-/-- Pair of sender and receiver coins as a dependent tuple over `Fin 2`. -/
-private def ddhOTCoinsWith {C₀ C₁ : Type} (c₀ : C₀) (c₁ : C₁) :
-    (i : Fin 2) → DDHOTCoinsWith C₀ C₁ i :=
-  fun i => Fin.cases (motive := fun i => DDHOTCoinsWith C₀ C₁ i) c₀ (fun _ => c₁) i
 
 /-- Three-message point-to-point schedule for the DDH OT protocol: sender to receiver (`G`),
 receiver to sender (`G × G`), and sender to receiver (`(G × G) × (G × G)`). -/
@@ -289,7 +280,7 @@ private theorem unchosen_branch_eq {q : ℕ} [Module (ZMod q) G] (g m : G) (a b 
 
 /-- Final local state type at the end of `ddhOTSchedule G`, parameterized by coin types `C₀, C₁`. -/
 abbrev DDHOTFinalWith (G C₀ C₁ : Type) (i : Fin 2) : Type :=
-  (((OTIn G i × DDHOTCoinsWith C₀ C₁ i) ×
+  (((OTIn G i × TwoPartyFamily C₀ C₁ i) ×
     (Round.message (spec := noOracleSpec) 0 1 G).Received i) ×
     (Round.message (spec := noOracleSpec) 1 0 (G × G)).Received i) ×
     (Round.message (spec := noOracleSpec) 0 1 ((G × G) × (G × G))).Received i
@@ -394,8 +385,8 @@ encrypts each branch with its own coins `(rᵢ, sᵢ)`; the module docstring lis
 @[expose] noncomputable def ddhOTProtocolWith (g : G) (q : ℕ) [Module (ZMod q) G]
     {C₀ C₁ : Type} (sample₀ : ProbComp C₀) (sample₁ : ProbComp C₁)
     (proj₀ : C₀ → DDHOTSenderCoins q) (proj₁ : C₁ → ZMod q) :
-    Protocol 2 noOracleSpec (ddhOTSchedule G) (OTIn G) (DDHOTCoinsWith C₀ C₁) (OTOut G) where
-  sampleCoins i := Fin.cases (motive := fun i => ProbComp (DDHOTCoinsWith C₀ C₁ i))
+    Protocol 2 noOracleSpec (ddhOTSchedule G) (OTIn G) (TwoPartyFamily C₀ C₁) (OTOut G) where
+  sampleCoins i := Fin.cases (motive := fun i => ProbComp (TwoPartyFamily C₀ C₁ i))
     sample₀ (fun _ => sample₁) i
   steps :=
     .message (fun (_, raw₀) => (proj₀ raw₀).exponent • g)
@@ -415,7 +406,7 @@ noncomputable abbrev ddhOTProtocol (g : G) (q : ℕ) [NeZero q] [Module (ZMod q)
 /-- The sender's `PartyView` from its input `x₀`, coin object `raw₀`, and received Round 2 message
 `w`. -/
 @[expose] def ddhOTSenderViewWith {C₀ C₁ : Type} (x₀ : G × G) (raw₀ : C₀) (w : G × G) :
-    PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) 0 where
+    PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) 0 where
   input := x₀
   coins := raw₀
   received := (fun h => absurd h (by decide), (fun _ => w, (fun h => absurd h (by decide), ())))
@@ -429,7 +420,7 @@ abbrev ddhOTSenderView {q : ℕ} (x₀ : G × G) (c₀ : DDHOTSenderCoins q) (w 
 Round 3 reply `reply`. -/
 @[expose] def ddhOTReceiverViewWith {C₀ C₁ : Type} (σ : Bool) (raw₁ : C₁) (u : G)
     (reply : (G × G) × (G × G)) :
-    PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) 1 where
+    PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) 1 where
   input := σ
   coins := raw₁
   received := (fun _ => u, (fun h => absurd h (by decide), (fun _ => reply, ())))
@@ -446,16 +437,16 @@ the sender's reply equals `ddhOTSenderReplyUnchecked`. -/
 @[expose] def ddhOTViewsWith {q : ℕ} [Module (ZMod q) G] {C₀ C₁ : Type} (g : G)
     (proj₀ : C₀ → DDHOTSenderCoins q) (proj₁ : C₁ → ZMod q) (x : (i : Fin 2) → OTIn G i)
     (raw₀ : C₀) (raw₁ : C₁) :
-    (i : Fin 2) → PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) i :=
+    (i : Fin 2) → PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) i :=
   let c₀ := proj₀ raw₀
   let b := proj₁ raw₁
   let u := c₀.exponent • g
   let w := ddhOTReceiverMsg g (x 1) b u
   fun i => Fin.cases
-    (motive := fun i => PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) i)
+    (motive := fun i => PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) i)
     (ddhOTSenderViewWith (x 0) raw₀ w)
     (Fin.cases
-      (motive := fun j => PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) j.succ)
+      (motive := fun j => PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) j.succ)
       (ddhOTReceiverViewWith (x 1) raw₁ u (ddhOTSenderReplyUnchecked g (x 0) c₀ w))
       fun k => k.elim0) i
 
@@ -468,7 +459,7 @@ abbrev ddhOTViews {q : ℕ} [Module (ZMod q) G] (g : G) (x : (i : Fin 2) → OTI
 /-- Received transcript tuple in a run of `ddhOTProtocolWith` from initial local states `st`. -/
 private def ddhOTReceivedWith {q : ℕ} [Module (ZMod q) G] {C₀ C₁ : Type} (g : G)
     (proj₀ : C₀ → DDHOTSenderCoins q) (proj₁ : C₁ → ZMod q)
-    (st : (i : Fin 2) → OTIn G i × DDHOTCoinsWith C₀ C₁ i) (i : Fin 2) :
+    (st : (i : Fin 2) → OTIn G i × TwoPartyFamily C₀ C₁ i) (i : Fin 2) :
     (ddhOTSchedule G).Received i :=
   let (m, raw₀) := st 0
   let (σ, raw₁) := st 1
@@ -482,7 +473,7 @@ private def ddhOTReceivedWith {q : ℕ} [Module (ZMod q) G] {C₀ C₁ : Type} (
 private theorem evalWith_ddhOTSteps (g : G) (q : ℕ) [Module (ZMod q) G]
     {C₀ C₁ : Type} (sample₀ : ProbComp C₀) (sample₁ : ProbComp C₁)
     (proj₀ : C₀ → DDHOTSenderCoins q) (proj₁ : C₁ → ZMod q)
-    (st : (i : Fin 2) → OTIn G i × DDHOTCoinsWith C₀ C₁ i) :
+    (st : (i : Fin 2) → OTIn G i × TwoPartyFamily C₀ C₁ i) :
     (ddhOTProtocolWith g q sample₀ sample₁ proj₀ proj₁).steps.evalWith noOracleWorld st =
       PMF.pure (ddhOTReceivedWith g proj₀ proj₁ st) := by
   simp only [ddhOTProtocolWith, Steps.evalWith_message, Steps.evalWith_done, PMF.pure_map]; rfl
@@ -494,19 +485,19 @@ private theorem eval_pi_ddhOTSampleCoins (g : G) (q : ℕ) [Module (ZMod q) G]
     ProbComp.eval
         (OracleComp.pi (ddhOTProtocolWith g q sample₀ sample₁ proj₀ proj₁).sampleCoins) =
       (ProbComp.eval sample₀).bind fun raw₀ =>
-        (ProbComp.eval sample₁).map fun raw₁ => ddhOTCoinsWith raw₀ raw₁ := by
+        (ProbComp.eval sample₁).map fun raw₁ => twoPartyTuple raw₀ raw₁ := by
   simp only [ddhOTProtocolWith, OracleComp.pi_succ, OracleComp.pi_zero, pmf_norm]
   refine congrArg (PMF.bind _) (funext fun raw₀ => congrArg (PMF.bind _) (funext fun raw₁ =>
-    congrArg PMF.pure (funext (β := DDHOTCoinsWith C₀ C₁) fun i => ?_)))
+    congrArg PMF.pure (funext (β := TwoPartyFamily C₀ C₁) fun i => ?_)))
   fin_cases i <;> rfl
 
 /-- Receiver's view in a run with coins `(raw₀, raw₁)`. -/
 private theorem ddhOTReceivedWith_one {q : ℕ} [Module (ZMod q) G] {C₀ C₁ : Type} (g : G)
     (proj₀ : C₀ → DDHOTSenderCoins q) (proj₁ : C₁ → ZMod q)
     (x : (i : Fin 2) → OTIn G i) (raw₀ : C₀) (raw₁ : C₁) :
-    (⟨x 1, ddhOTCoinsWith raw₀ raw₁ 1,
-      ddhOTReceivedWith g proj₀ proj₁ (fun i => (x i, ddhOTCoinsWith raw₀ raw₁ i)) 1⟩ :
-        PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) 1) =
+    (⟨x 1, twoPartyTuple raw₀ raw₁ 1,
+      ddhOTReceivedWith g proj₀ proj₁ (fun i => (x i, twoPartyTuple raw₀ raw₁ i)) 1⟩ :
+        PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) 1) =
       let u := (proj₀ raw₀).exponent • g
       let w := ddhOTReceiverMsg g (x 1) (proj₁ raw₁) u
       ddhOTReceiverViewWith (x 1) raw₁ u (ddhOTSenderReply g (x 0) (proj₀ raw₀) w) := by
@@ -518,9 +509,9 @@ private theorem ddhOTReceivedWith_one {q : ℕ} [Module (ZMod q) G] {C₀ C₁ :
 private theorem ddhOTReceivedWith_zero {q : ℕ} [Module (ZMod q) G] {C₀ C₁ : Type} (g : G)
     (proj₀ : C₀ → DDHOTSenderCoins q) (proj₁ : C₁ → ZMod q)
     (x : (i : Fin 2) → OTIn G i) (raw₀ : C₀) (raw₁ : C₁) :
-    (⟨x 0, ddhOTCoinsWith raw₀ raw₁ 0,
-      ddhOTReceivedWith g proj₀ proj₁ (fun i => (x i, ddhOTCoinsWith raw₀ raw₁ i)) 0⟩ :
-        PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) 0) =
+    (⟨x 0, twoPartyTuple raw₀ raw₁ 0,
+      ddhOTReceivedWith g proj₀ proj₁ (fun i => (x i, twoPartyTuple raw₀ raw₁ i)) 0⟩ :
+        PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) 0) =
       ddhOTSenderViewWith (x 0) raw₀
         (ddhOTReceiverMsg g (x 1) (proj₁ raw₁) ((proj₀ raw₀).exponent • g)) := by
   exact PartyView.ext rfl rfl (Prod.ext (Round.received_message_eq_of_ne (by decide) _ _)
@@ -535,8 +526,8 @@ private theorem outputOfView_ddhOT_one (g : G) (q : ℕ) [Module (ZMod q) G]
     (proj₀ : C₀ → DDHOTSenderCoins q) (proj₁ : C₁ → ZMod q)
     (x : (i : Fin 2) → OTIn G i) (raw₀ : C₀) (raw₁ : C₁) :
     (ddhOTProtocolWith g q sample₀ sample₁ proj₀ proj₁).outputOfView 1
-        ⟨x 1, ddhOTCoinsWith raw₀ raw₁ 1,
-          ddhOTReceivedWith g proj₀ proj₁ (fun i => (x i, ddhOTCoinsWith raw₀ raw₁ i)) 1⟩ =
+        ⟨x 1, twoPartyTuple raw₀ raw₁ 1,
+          ddhOTReceivedWith g proj₀ proj₁ (fun i => (x i, twoPartyTuple raw₀ raw₁ i)) 1⟩ =
       otOutputs x 1 := by
   let c := proj₀ raw₀
   let σ : Bool := x 1
@@ -582,7 +573,7 @@ theorem ddhOTProtocolWith_output_of_mem_support (g : G) (q : ℕ) [Module (ZMod 
     {C₀ C₁ : Type} {sample₀ : ProbComp C₀} {sample₁ : ProbComp C₁}
     {proj₀ : C₀ → DDHOTSenderCoins q} {proj₁ : C₁ → ZMod q}
     (x : (i : Fin 2) → OTIn G i)
-    {r : ((i : Fin 2) → PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) i) ×
+    {r : ((i : Fin 2) → PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) i) ×
       ((i : Fin 2) → OTOut G i)}
     (hr : r ∈
       ((ddhOTProtocolWith g q sample₀ sample₁ proj₀ proj₁).evalWith noOracleWorld x).support) :
@@ -599,7 +590,7 @@ Round 2 message `(b • g, (proj₀ raw₀).exponent • g - b • g)`. -/
     (proj₀ : C₀ → DDHOTSenderCoins q) (raw₀ : C₀) (b : ZMod q)
     (xI : (i : ({0} : Finset (Fin 2))) → OTIn G i) :
     (i : ({0} : Finset (Fin 2))) →
-      PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) i :=
+      PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) i :=
   let u := (proj₀ raw₀).exponent • g
   let v := b • g
   singletonView (ddhOTSenderViewWith (xI ⟨0, Finset.mem_singleton_self 0⟩) raw₀ (v, u - v))
@@ -691,7 +682,7 @@ encrypts the chosen branch with `b := proj₁ raw₁`, records `raw₁` unreduce
 @[expose] def ddhOTReductionWithCoinsOf {q : ℕ} [Module (ZMod q) G] {C₀ C₁ : Type} (g : G)
     (proj₁ : C₁ → ZMod q) (x : (i : Fin 2) → OTIn G i)
     (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) i) ×
+        PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) i) ×
       ((i : Fin 2) → OTOut G i) → ProbComp Bool)
     (raw₁ : C₁) (r s : ZMod q) (u u' w_ddh : G) : ProbComp Bool :=
   let b := proj₁ raw₁
@@ -720,7 +711,7 @@ abbrev ddhOTReductionWithCoins {q : ℕ} [Module (ZMod q) G] (g : G)
     {C₀ C₁ : Type} (sample₁ : ProbComp C₁) (proj₁ : C₁ → ZMod q)
     (x : (i : Fin 2) → OTIn G i)
     (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) i) ×
+        PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) i) ×
       ((i : Fin 2) → OTOut G i) → ProbComp Bool)
     (u u' w_ddh : G) : ProbComp Bool := do
   let raw₁ ← sample₁
@@ -785,7 +776,7 @@ theorem real_receiver_eq_ddhRealExperiment_of (g : G) (q : ℕ) [NeZero q] [Modu
     {C₀ C₁ : Type} (sample₁ : ProbComp C₁) (proj₁ : C₁ → ZMod q)
     (x : (i : Fin 2) → OTIn G i)
     (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) i) ×
+        PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) i) ×
       ((i : Fin 2) → OTOut G i) → ProbComp Bool) :
     (do
       let c₀ ← ProbComp.eval (sampleDDHOTSenderCoins q)
@@ -827,7 +818,7 @@ via `proj₁`) and exponents `a, r, s, k, c`: given choice bit `σ` and ideal ou
     (xI : (i : ({1} : Finset (Fin 2))) → OTIn G i)
     (yI : (i : ({1} : Finset (Fin 2))) → OTOut G i) :
     (i : ({1} : Finset (Fin 2))) →
-      PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) i :=
+      PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) i :=
   let b := proj₁ raw₁
   let σ : Bool := xI ⟨1, Finset.mem_singleton_self 1⟩
   let m_σ : G := yI ⟨1, Finset.mem_singleton_self 1⟩
@@ -851,7 +842,7 @@ projection `proj₁`: draws `raw₁ ← sample₁` and uniform `a, r, s, k, c : 
 `ddhOTReceiverSimWithCoinsOf`. -/
 @[expose] noncomputable def ddhOTReceiverSimOf (g : G) (q : ℕ) [NeZero q] [Module (ZMod q) G]
     {C₀ C₁ : Type} (sample₁ : ProbComp C₁) (proj₁ : C₁ → ZMod q) :
-    CoalitionSimulator (ddhOTSchedule G) (OTIn G) (DDHOTCoinsWith C₀ C₁) (OTOut G) {1} :=
+    CoalitionSimulator (ddhOTSchedule G) (OTIn G) (TwoPartyFamily C₀ C₁) (OTOut G) {1} :=
   fun xI yI => do
     let a ← ProbComp.uniform (ZMod q)
     let raw₁ ← sample₁
@@ -875,7 +866,7 @@ theorem ideal_receiver_eq_ddhRandomExperiment_of (g : G) (q : ℕ) [NeZero q] [M
     {C₀ C₁ : Type} (sample₁ : ProbComp C₁) (proj₁ : C₁ → ZMod q)
     (x : (i : Fin 2) → OTIn G i)
     (D : ((i : ({1} : Finset (Fin 2))) →
-        PartyView (OTIn G) (DDHOTCoinsWith C₀ C₁) (ddhOTSchedule G) i) ×
+        PartyView (OTIn G) (TwoPartyFamily C₀ C₁) (ddhOTSchedule G) i) ×
       ((i : Fin 2) → OTOut G i) → ProbComp Bool) :
     ProbComp.eval (idealJoint (otFunctionality G) {1}
         (ddhOTReceiverSimOf g q sample₁ proj₁) x >>= D) =
