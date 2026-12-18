@@ -1275,10 +1275,8 @@ private theorem pickPairWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       encIn encNat := by
   unfold pickPairWord
   poly_fields ⟨h0, h1, h2, h3⟩ := htup
-  exact ite_decide (binary_beq' hq (const 0)) h0
-    (ite_decide (binary_beq' hq (const 1)) h1
-      (ite_decide (binary_beq' hq (const 2)) h2 h3)) |>.of_enc_eq fun x => by
-    apply congrArg encNat; simp
+  exact ite_decide (binary_eq' hq (const 0)) h0
+    (ite_decide (binary_eq' hq (const 1)) h1 (ite_decide (binary_eq' hq (const 2)) h2 h3))
 
 private theorem packedAddress_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {n head v f : γ → ℕ}
@@ -1314,10 +1312,7 @@ private theorem counterSpan_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => counterSpan (m x) (s x) (n x))
       encIn encNat := by
   unfold counterSpan
-  have hs1 := binary_add' hs (const 1)
-  have hn1 := binary_add' hn (const 1)
-  exact binary_add' (binary_mul' hs1 hm)
-    (binary_mul' hs1 (binary_mul' hn1 (binary_mul' hn1 (binary_mul' hs1 hs1))))
+  fun_prop
 
 private theorem selectParity_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {a : γ → ℕ} {slot : γ → ℕ × ℕ}
@@ -1325,12 +1320,8 @@ private theorem selectParity_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hslot : Turing.MultiTapeTM.ComputableInPolyTime slot encIn (encProd encNat encNat)) :
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun x => if a x % 2 = 0 then (slot x).1 else (slot x).2) encIn encNat :=
-  ((binary_beq' (binary_mod' ha (const 2)) (const 0)).ite
-    ((fst encNat encNat).comp hslot) ((snd encNat encNat).comp hslot)).of_enc_eq fun x => by
-      apply congrArg encNat
-      by_cases hp : a x % 2 = 0
-      · simp [hp]
-      · simp [hp, beq_false_of_ne hp]
+  ite_decide (binary_eq' (binary_mod' ha (const 2)) (const 0))
+    ((fst encNat encNat).comp hslot) ((snd encNat encNat).comp hslot)
 
 private theorem evalAugBand1_polyTime (emit : EventOutput.Family)
     (addr : PublicWiring.AddressFamily) (sel : PublicWiring.SelectFamily)
@@ -1403,29 +1394,8 @@ private theorem evalAugBand2_polyTime (r : ℕ)
     (binary_add' (binary_add' hinp hC) houtIdx) (const 10)
   have hs1 := (binary_add' hChk (binary_div' hi hq8)).prod
     (processorSlotAddrFastBits_polyTime hprocLen hn (binary_mod' hi hq8))
-  have hslot : Turing.MultiTapeTM.ComputableInPolyTime
-      (fun z =>
-        let W := (x z).w + 1
-        let i := (a z - 8 * Lcount z) / 4
-        if (a z / 2) % 2 = 0 then
-          let o1 := (x z).t * ((r + 2) * 1)
-          let f1 := (x z).t * outputWidth W
-          let u := writerTicks W (x z).n (x z).t
-          let o2 := u * ((40 + 2) * 1)
-          let f2 := u * outputWidth W
-          PackedAddress.address (x z).n (chkLen z)
-            (inputs z + Csize z + ((o1 + f1 + 1) + (o2 + f2) + i)) 10
-        else
-          (checkerCount z + i / ((x z).n / 8),
-            processorSlotAddrFastBits (procLen z) (x z).n (i % ((x z).n / 8))))
-      encIn (encProd encNat encNat) :=
-    ((binary_beq' (binary_mod' (binary_div' ha (const 2)) (const 2)) (const 0)).ite hs0 hs1
-      |>.of_enc_eq fun z => by
-        apply congrArg (encProd encNat encNat)
-        by_cases hp : (a z / 2) % 2 = 0
-        · simp [hp]
-        · simp [hp, beq_false_of_ne hp])
-  exact selectParity_polyTime ha hslot
+  have hfirst := binary_eq' (binary_mod' (binary_div' ha (const 2)) (const 2)) (const 0)
+  exact selectParity_polyTime ha (ite_decide hfirst hs0 hs1)
 
 private theorem evalAugBand3_polyTime (emit : EventOutput.Family)
     (addr : PublicWiring.AddressFamily) (sel : PublicWiring.SelectFamily)

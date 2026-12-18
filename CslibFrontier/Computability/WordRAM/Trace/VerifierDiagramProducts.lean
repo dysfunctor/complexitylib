@@ -165,22 +165,23 @@ private theorem blocks_ofFn (k m : ℕ) (bits : Fin (m * k) → Bool) :
 
 end Templates
 
-section Cells
+section Diagram
 
 variable {a o : ℕ} {C : Circuit signature a o} {checker processor : Desc} {src n R count : ℕ}
+  (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
+  (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
+  (hp : 16 * (eDesc processor).length + 64 ≤ n)
+  (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
+  (description : ℕ → ℕ)
+  (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
+  (τ : BitString (Fintype.card (spec.Site (a + C.size))))
+  (β : BitString (2 * (consumerLayout C (nativeLayout C
+    (rectangle C checker processor src n R).circuitBase).consumers).count + count * (n / 8)))
 
 /-- The port labelling read off the verifier diagram: each raw port of the canonical graph
 reads the word bit at its packed incidence slot. It ranges over the summation variable of
 `packedGraphContraction`. -/
-noncomputable def verifierPorts (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
-    (τ : BitString (Fintype.card (spec.Site (a + C.size))))
-    (β : BitString (2 * (consumerLayout C (nativeLayout C
-      (rectangle C checker processor src n R).circuitBase).consumers).count + count * (n / 8))) :
+noncomputable def verifierPorts :
     PortAssignment C := fun v k =>
   let s := liftSlots ((Nat.le_add_right ..).trans hcap)
     (packedIncidenceSlot checker n _ (by omega) hh (v, k))
@@ -188,12 +189,7 @@ noncomputable def verifierPorts (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
 
 /-- Every linked cell of the rectangle diagram is a packed incidence slot or the private end
 of a stream link. -/
-private theorem rectangleDiagram_endpoint_cases (hn : 4096 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
+private theorem rectangleDiagram_endpoint_cases
     (u : Fin (2 * (consumerLayout C (nativeLayout C
       (rectangle C checker processor src n R).circuitBase).consumers).count + count * (n / 8)))
     (j : Fin 2) :
@@ -221,12 +217,7 @@ private theorem rectangleDiagram_endpoint_cases (hn : 4096 ≤ n)
 
 /-- The private end of a stream link sits in the private row of its chunk, at the slot
 address of its bit. -/
-private theorem rectangleDiagram_target (hn : 4096 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
+private theorem rectangleDiagram_target
     (i : Fin (count * (n / 8))) :
     let D := rectangleDiagram C checker processor src n R count hn hh hp pins hpin description hcap
     (D.endpoint (Fin.natAdd _ i, 1)).1.val =
@@ -239,12 +230,7 @@ private theorem rectangleDiagram_target (hn : 4096 ≤ n)
   exact ⟨rfl, rfl⟩
 
 /-- The checker end of a stream link is the copy port of its output vertex. -/
-private theorem rectangleDiagram_source (hn : 4096 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
+private theorem rectangleDiagram_source
     (i : Fin (count * (n / 8))) :
     let D := rectangleDiagram C checker processor src n R count hn hh hp pins hpin description hcap
     D.endpoint (Fin.natAdd _ i, 0) = liftSlots ((Nat.le_add_right ..).trans hcap)
@@ -271,15 +257,7 @@ private theorem rectangleExteriorSites_incidence (spec : ExteriorSpec a o) (hn :
 
 /-- A cell that is neither a packed incidence slot nor the private end of a stream link
 reads the rectangle's literal template. -/
-private theorem verifierDiagram_word_plain (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
-    (τ : BitString (Fintype.card (spec.Site (a + C.size))))
-    (β : BitString (2 * (consumerLayout C (nativeLayout C
-      (rectangle C checker processor src n R).circuitBase).consumers).count + count * (n / 8)))
+private theorem verifierDiagram_word_plain
     (s : LinkerWords.Slot R n)
     (hs1 : ∀ q, s ≠ liftSlots ((Nat.le_add_right ..).trans hcap)
       (packedIncidenceSlot checker n (a + C.size + o + (orderedConsumers C).length)
@@ -316,15 +294,7 @@ private theorem verifierDiagram_word_plain (spec : ExteriorSpec a o) (hn : 4096 
   rfl
 
 /-- The private end of a stream link reads the copy port of its output vertex. -/
-private theorem verifierDiagram_word_target (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
-    (τ : BitString (Fintype.card (spec.Site (a + C.size))))
-    (β : BitString (2 * (consumerLayout C (nativeLayout C
-      (rectangle C checker processor src n R).circuitBase).consumers).count + count * (n / 8)))
+private theorem verifierDiagram_word_target
     (i : Fin (count * (n / 8))) :
     let D := rectangleDiagram C checker processor src n R count hn hh hp pins hpin description hcap
     LinkerWords.word (verifierDiagram spec hn hh hp pins hpin description hcap τ) β
@@ -344,11 +314,7 @@ private theorem verifierDiagram_word_target (spec : ExteriorSpec a o) (hn : 4096
   rw [rectangleDiagram_source hn hh hp pins hpin description hcap i] at h0
   exact h1.trans h0.symm
 
-end Cells
-
-section RowWords
-
-variable {a o : ℕ} {C : Circuit signature a o} {checker processor : Desc} {src n R count : ℕ}
+/-! ### Row words -/
 
 /-- The packed checker words have the full processor width. -/
 private theorem length_mem_checkerWords {α : Type} (program : Desc) (width : ℕ)
@@ -361,15 +327,7 @@ private theorem length_mem_checkerWords {α : Type} (program : Desc) (width : �
 
 /-- The `x`-th checker row of the verifier diagram is the `x`-th packed checker template,
 evaluated at the port labelling `verifierPorts`. -/
-private theorem verifierDiagram_checkerRow (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
-    (τ : BitString (Fintype.card (spec.Site (a + C.size))))
-    (β : BitString (2 * (consumerLayout C (nativeLayout C
-      (rectangle C checker processor src n R).circuitBase).consumers).count + count * (n / 8))) :
+private theorem verifierDiagram_checkerRow :
     let words := checkerWords checker n (checkerRecords C)
     ∀ (x : ℕ) (hx : x < words.length) (hxR : x < R),
       List.ofFn (LinkerWords.word (verifierDiagram spec hn hh hp pins hpin description hcap τ) β
@@ -437,15 +395,7 @@ private theorem verifierDiagram_checkerRow (spec : ExteriorSpec a o) (hn : 4096 
 
 /-- All rows after the checker use the same processor template. A data slot reads its
 linked output while the chunk index is in range, and reads false on padding rows. -/
-private theorem verifierDiagram_processorRow (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
-    (τ : BitString (Fintype.card (spec.Site (a + C.size))))
-    (β : BitString (2 * (consumerLayout C (nativeLayout C
-      (rectangle C checker processor src n R).circuitBase).consumers).count + count * (n / 8)))
+private theorem verifierDiagram_processorRow
     (x : ℕ) (hxR : (rectangle C checker processor src n R).checkerCount + x < R) :
     List.ofFn (LinkerWords.word (verifierDiagram spec hn hh hp pins hpin description hcap τ) β
         ⟨_, hxR⟩) =
@@ -511,11 +461,7 @@ private theorem verifierDiagram_processorRow (spec : ExteriorSpec a o) (hn : 409
     rw [Sum.elim_inr, dite_eq_right hx]
     rfl
 
-end RowWords
-
-section Products
-
-variable {a o : ℕ} {C : Circuit signature a o} {checker processor : Desc} {src n R count : ℕ}
+/-! ### Row products -/
 
 /-- **Row products of the verifier diagram.** For fixed exterior bits `τ` and link bits `β`,
 the signed product over all rows of the verifier diagram splits into three factors.
@@ -525,15 +471,7 @@ the signed product over all rows of the verifier diagram splits into three facto
 * The `c`-th private row is the processor word of chunk `c`. Its bits are the copy ports of the
   linked outputs under `ℓ`.
 * Every remaining row is the processor word of an all-false chunk. -/
-theorem prod_verifierDiagram_rows (spec : ExteriorSpec a o) (hn : 4096 ≤ n)
-    (hh : 2 * ((delimit (eDesc checker)).length + 1) ≤ n)
-    (hp : 16 * (eDesc processor).length + 64 ≤ n)
-    (pins : Fin (count * (n / 8)) → Fin o) (hpin : Function.Injective pins)
-    (description : ℕ → ℕ)
-    (hcap : (rectangle C checker processor src n R).checkerCount + count ≤ R)
-    (τ : BitString (Fintype.card (spec.Site (a + C.size))))
-    (β : BitString (2 * (consumerLayout C (nativeLayout C
-      (rectangle C checker processor src n R).circuitBase).consumers).count + count * (n / 8))) :
+theorem prod_verifierDiagram_rows :
     let J := rectangle C checker processor src n R
     let ℓ := verifierPorts spec hn hh hp pins hpin description hcap τ β
     ∏ q : Fin R, Signed.universalCount (List.ofFn
@@ -597,7 +535,7 @@ private theorem streamProcessorWeight_eq_prod (processor : Desc) (w n t : ℕ)
   rw [blocks_ofFn, List.map_ofFn, List.prod_ofFn]
   simp only [Function.comp_apply]
 
-end Products
+end Diagram
 
 end Cslib.WordRAM.Probe.NativeTraceCheck
 

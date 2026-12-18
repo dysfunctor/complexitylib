@@ -1408,18 +1408,19 @@ private theorem record_bounds {c : GatherCfg} (twoPow : c.twoPowR = 2 ^ c.rVal)
     omega
   exact ⟨hk, hi, by omega⟩
 
-private theorem stepEmitPre_exec
-    {w hdr0 baseTbl0 bRemV arCur : ℕ}
-    {gcfg : GatherCfg} {wcfg : WindowCfg}
-    {argTbl gateTbl : List (ℕ × ℕ)} {prefBits : List Bool}
-    {baseEntries : Fin gcfg.outB → BaseEntry}
-    {baseObjs : Fin gcfg.outB → LocalJobBase}
-    {seeds : Fin gcfg.outB → List (ℕ × ℕ)}
-    {haloEntries : Fin gcfg.outB → List (ℕ × ℕ × ℕ)}
-    {recvEntries : Fin gcfg.outB → List (ℕ × ℕ)}
-    {wps : Fin gcfg.outB → BitString gcfg.rVal → List (Option FreeWindowParams)}
-    {claims : Fin gcfg.outB → BitString gcfg.rVal → List ℕ}
-    {dirBits payBits : ℕ → List Bool} {wFn stFn : ℕ → ℕ}
+variable {w hdr0 lamIdx baseTbl0 : ℕ}
+  {gcfg : GatherCfg} {wcfg : WindowCfg}
+  {argTbl gateTbl : List (ℕ × ℕ)} {prefBits : List Bool}
+  {baseEntries : Fin gcfg.outB → BaseEntry}
+  {baseObjs : Fin gcfg.outB → LocalJobBase}
+  {seeds : Fin gcfg.outB → List (ℕ × ℕ)}
+  {haloEntries : Fin gcfg.outB → List (ℕ × ℕ × ℕ)}
+  {recvEntries : Fin gcfg.outB → List (ℕ × ℕ)}
+  {wps : Fin gcfg.outB → BitString gcfg.rVal → List (Option FreeWindowParams)}
+  {claims : Fin gcfg.outB → BitString gcfg.rVal → List ℕ}
+  {dirBits payBits : ℕ → List Bool} {wFn stFn : ℕ → ℕ}
+
+private theorem stepEmitPre_exec {bRemV arCur : ℕ}
     {mem0 : ℕ → ℕ}
     (spec : GatherSpec w hdr0 baseTbl0 gcfg wcfg argTbl gateTbl prefBits baseEntries baseObjs
       seeds haloEntries recvEntries wps claims dirBits payBits wFn stFn mem0)
@@ -1613,18 +1614,7 @@ private theorem mkStoredBounded {w out0 recsBase arenaBase stride idx arCur cA0 
   · exact ⟨by dsimp; rw [hy11, hy10], by dsimp; rw [hy10]; exact hFitEnd.of_le (by omega),
       fun i => by dsimp; rw [hy10]; exact hRecvBits i⟩
 
-private theorem stepEmitHaloRecv_exec
-    {w hdr0 baseTbl0 bRemV arPre : ℕ}
-    {gcfg : GatherCfg} {wcfg : WindowCfg}
-    {argTbl gateTbl : List (ℕ × ℕ)} {prefBits : List Bool}
-    {baseEntries : Fin gcfg.outB → BaseEntry}
-    {baseObjs : Fin gcfg.outB → LocalJobBase}
-    {seeds : Fin gcfg.outB → List (ℕ × ℕ)}
-    {haloEntries : Fin gcfg.outB → List (ℕ × ℕ × ℕ)}
-    {recvEntries : Fin gcfg.outB → List (ℕ × ℕ)}
-    {wps : Fin gcfg.outB → BitString gcfg.rVal → List (Option FreeWindowParams)}
-    {claims : Fin gcfg.outB → BitString gcfg.rVal → List ℕ}
-    {dirBits payBits : ℕ → List Bool} {wFn stFn : ℕ → ℕ}
+private theorem stepEmitHaloRecv_exec {bRemV arPre : ℕ}
     {mem0 : ℕ → ℕ}
     (spec : GatherSpec w hdr0 baseTbl0 gcfg wcfg argTbl gateTbl prefBits baseEntries baseObjs
       seeds haloEntries recvEntries wps claims dirBits payBits wFn stFn mem0)
@@ -1761,18 +1751,7 @@ private theorem stepEmitHaloRecv_exec
   · intro a h6 h7 h10 h11 ha
     exact (hFr5' a h10 h11 (by omega)).trans (hFr4 a h6 h7 (by omega))
 
-private theorem innerBody_exec
-    {w hdr0 baseTbl0 bRemV arCur : ℕ}
-    {gcfg : GatherCfg} {wcfg : WindowCfg}
-    {argTbl gateTbl : List (ℕ × ℕ)} {prefBits : List Bool}
-    {baseEntries : Fin gcfg.outB → BaseEntry}
-    {baseObjs : Fin gcfg.outB → LocalJobBase}
-    {seeds : Fin gcfg.outB → List (ℕ × ℕ)}
-    {haloEntries : Fin gcfg.outB → List (ℕ × ℕ × ℕ)}
-    {recvEntries : Fin gcfg.outB → List (ℕ × ℕ)}
-    {wps : Fin gcfg.outB → BitString gcfg.rVal → List (Option FreeWindowParams)}
-    {claims : Fin gcfg.outB → BitString gcfg.rVal → List ℕ}
-    {dirBits payBits : ℕ → List Bool} {wFn stFn : ℕ → ℕ}
+private theorem innerBody_exec {bRemV arCur : ℕ}
     {mem0 : ℕ → ℕ}
     (spec : GatherSpec w hdr0 baseTbl0 gcfg wcfg argTbl gateTbl prefBits baseEntries baseObjs
       seeds haloEntries recvEntries wps claims dirBits payBits wFn stFn mem0)
@@ -1975,18 +1954,7 @@ def totalTicks (gcfg : GatherCfg) (wcfg : WindowCfg) (prefLen : ℕ)
           ⟨bIdx, hb⟩)).sum
     else 0).sum
 
-private theorem innerLoop_exec
-    {w hdr0 baseTbl0 bRemV : ℕ}
-    {gcfg : GatherCfg} {wcfg : WindowCfg}
-    {argTbl gateTbl : List (ℕ × ℕ)} {prefBits : List Bool}
-    {baseEntries : Fin gcfg.outB → BaseEntry}
-    {baseObjs : Fin gcfg.outB → LocalJobBase}
-    {seeds : Fin gcfg.outB → List (ℕ × ℕ)}
-    {haloEntries : Fin gcfg.outB → List (ℕ × ℕ × ℕ)}
-    {recvEntries : Fin gcfg.outB → List (ℕ × ℕ)}
-    {wps : Fin gcfg.outB → BitString gcfg.rVal → List (Option FreeWindowParams)}
-    {claims : Fin gcfg.outB → BitString gcfg.rVal → List ℕ}
-    {dirBits payBits : ℕ → List Bool} {wFn stFn : ℕ → ℕ}
+private theorem innerLoop_exec {bRemV : ℕ}
     {mem0 : ℕ → ℕ}
     (spec : GatherSpec w hdr0 baseTbl0 gcfg wcfg argTbl gateTbl prefBits baseEntries baseObjs
       seeds haloEntries recvEntries wps claims dirBits payBits wFn stFn mem0)
@@ -2091,17 +2059,6 @@ private theorem innerLoop_exec
       exact (hFrRAbv a (by rw [Nat.add_assoc]; exact ha)).trans (hFr1Abv a (by omega))
 
 private theorem outerBody_exec
-    {w hdr0 baseTbl0 : ℕ}
-    {gcfg : GatherCfg} {wcfg : WindowCfg}
-    {argTbl gateTbl : List (ℕ × ℕ)} {prefBits : List Bool}
-    {baseEntries : Fin gcfg.outB → BaseEntry}
-    {baseObjs : Fin gcfg.outB → LocalJobBase}
-    {seeds : Fin gcfg.outB → List (ℕ × ℕ)}
-    {haloEntries : Fin gcfg.outB → List (ℕ × ℕ × ℕ)}
-    {recvEntries : Fin gcfg.outB → List (ℕ × ℕ)}
-    {wps : Fin gcfg.outB → BitString gcfg.rVal → List (Option FreeWindowParams)}
-    {claims : Fin gcfg.outB → BitString gcfg.rVal → List ℕ}
-    {dirBits payBits : ℕ → List Bool} {wFn stFn : ℕ → ℕ}
     {mem0 : ℕ → ℕ}
     (spec : GatherSpec w hdr0 baseTbl0 gcfg wcfg argTbl gateTbl prefBits baseEntries baseObjs
       seeds haloEntries recvEntries wps claims dirBits payBits wFn stFn mem0)
@@ -2169,17 +2126,7 @@ private theorem outerBody_exec
 `LocalDirectoryGather.code` populates `SegmentIssuer.Stored` for all `J = gcfg.outB * gcfg.twoPowR`
 jobs at `[gcfg.recsBase, gcfg.recsBase + 12 * J)`, leaving `< gcfg.outFrame` and
 `[gcfg.arenaBase + totalArena, ∞)` untouched. -/
-theorem exec {w hdr0 lamIdx baseTbl0 : ℕ}
-    {gcfg : GatherCfg} {wcfg : WindowCfg}
-    {argTbl gateTbl : List (ℕ × ℕ)} {prefBits : List Bool}
-    {baseEntries : Fin gcfg.outB → BaseEntry}
-    {baseObjs : Fin gcfg.outB → LocalJobBase}
-    {seeds : Fin gcfg.outB → List (ℕ × ℕ)}
-    {haloEntries : Fin gcfg.outB → List (ℕ × ℕ × ℕ)}
-    {recvEntries : Fin gcfg.outB → List (ℕ × ℕ)}
-    {wps : Fin gcfg.outB → BitString gcfg.rVal → List (Option FreeWindowParams)}
-    {claims : Fin gcfg.outB → BitString gcfg.rVal → List ℕ}
-    {dirBits payBits : ℕ → List Bool} {wFn stFn : ℕ → ℕ}
+theorem exec
     (x : Data 48)
     (hHdr : x.regs hdrBase = hdr0) (hLam : x.regs basePtr = lamIdx)
     (hLayout : x.mem (gcfg.layoutTblPtr + lamIdx) = baseTbl0)

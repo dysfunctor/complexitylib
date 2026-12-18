@@ -495,12 +495,12 @@ def augmentedFreeOutputEquiv {r : ℕ} (w n t : ℕ) (s : Registers r) :
     { toFun := fun idx =>
         ⟨⟨augFreeOutputAt r W n t idx.val, by
             have hlt : idx.val < f1 + f2 := idx.isLt
-            unfold augFreeOutputAt
+            dsimp only [augFreeOutputAt]
             dsimp only [W, o1, f1, o2, f2, u, b, tot] at hlt ⊢
             split_ifs <;> omega⟩,
           (hiff _).mpr (by
             have hlt : idx.val < f1 + f2 := idx.isLt
-            unfold augFreeOutputAt
+            dsimp only [augFreeOutputAt]
             dsimp only [W, o1, f1, o2, f2, u, b, tot] at hlt ⊢
             split_ifs
             · left; omega
@@ -514,13 +514,13 @@ def augmentedFreeOutputEquiv {r : ℕ} (w n t : ℕ) (s : Registers r) :
       left_inv := fun idx => by
         apply Fin.ext
         have hlt : idx.val < f1 + f2 := idx.isLt
-        unfold augFreeOutputAt
+        dsimp only [augFreeOutputAt]
         dsimp only [W, o1, f1, o2, f2, u, b, tot] at hlt ⊢
         split_ifs <;> omega
       right_inv := fun ⟨y, hy⟩ => by
         apply Subtype.ext; apply Fin.ext
         have h := (hiff y).mp hy
-        unfold augFreeOutputAt
+        dsimp only [augFreeOutputAt]
         dsimp only [W, o1, f1, o2, f2, u, b, tot] at h ⊢
         split_ifs <;> omega }
 
@@ -1250,20 +1250,6 @@ theorem evalClockInputPin_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bo
             simp [h0, hbeq]
         · simp [h2]
 
-private theorem clockInputWidths_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
-    {W pc t : γ → ℕ}
-    (hW : Turing.MultiTapeTM.ComputableInPolyTime W encIn encUnary)
-    (hpc : Turing.MultiTapeTM.ComputableInPolyTime pc encIn encNat)
-    (ht : Turing.MultiTapeTM.ComputableInPolyTime t encIn encNat) :
-    let k x := busWidth r (W x) (pc x) (t x)
-    Turing.MultiTapeTM.ComputableInPolyTime k encIn encNat ∧
-      Turing.MultiTapeTM.ComputableInPolyTime
-        (fun x => clockWidth (rowWidth r (k x)) (W x + 1) (t x)) encIn encNat := by
-  have hk := unary_to_binary.comp (busWidth_polyTime (const r) hW hpc ht)
-  have hrow := binary_mul' (const (r + 2)) hk
-  exact ⟨hk, binary_add' (binary_add' hrow (binary_mul' ht hrow))
-    (binary_mul' ht (binary_add' (unary_to_binary.comp hW) (const 1)))⟩
-
 /-- A clock contributes a block of pinned bits followed by the free event outputs. -/
 theorem clockOutputWidths_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     {W t : γ → ℕ} (hW : Turing.MultiTapeTM.ComputableInPolyTime W encIn encNat)
@@ -1271,6 +1257,9 @@ theorem clockOutputWidths_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bo
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => t x * ((r + 2) * 1)) encIn encNat ∧
       Turing.MultiTapeTM.ComputableInPolyTime (fun x => t x * outputWidth (W x)) encIn encNat :=
   ⟨binary_mul' ht (const ((r + 2) * 1)), binary_mul' ht (outputWidth_polyTime hW)⟩
+
+attribute [local fun_prop] writerTicks_polyTime bitCount_polyTime busWidth_polyTime
+  outputWidth_polyTime writerStartRow_polyTime evalClockInputPin_polyTime
 
 theorem evalAugInputPin_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     {w n t pc i : γ → ℕ} {origStartRow : γ → List ℕ}
@@ -1283,17 +1272,13 @@ theorem evalAugInputPin_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun x => evalAugInputPin r (w x + 1) (n x) (t x) (pc x) (origStartRow x) (i x))
       encIn (encOption encBool) := by
-  unfold evalAugInputPin
+  dsimp only [evalAugInputPin, clockWidth, rowWidth]
   have hWU := unary_add' hw (const 1)
   have hW := unary_to_binary.comp hWU
   have hu := writerTicks_polyTime hW hn ht
-  obtain ⟨hk1, hw1⟩ := clockInputWidths_polyTime r hWU hpc ht
-  obtain ⟨hk2, hw2⟩ := clockInputWidths_polyTime 40 hWU (const 0) hu
-  exact ite_decide (binary_lt' hi hw1) (evalClockInputPin_polyTime r hk1 ht hstart hi)
-    (ite_decide (binary_lt' hi (binary_add' hw1 hw2))
-      (evalClockInputPin_polyTime 40 hk2 hu (writerStartRow_polyTime r hW hn ht)
-        (binary_sub' hi hw1))
-      (const (encOut := encOption encBool) none))
+  have hk1 := unary_to_binary.comp (busWidth_polyTime (const r) hWU hpc ht)
+  have hk2 := unary_to_binary.comp (busWidth_polyTime (const 40) hWU (const 0) hu)
+  fun_prop
 
 theorem evalAugOutputPin_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     {w n t j : γ → ℕ} (hw : Turing.MultiTapeTM.ComputableInPolyTime w encIn encUnary)
@@ -1302,22 +1287,11 @@ theorem evalAugOutputPin_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Boo
     (hj : Turing.MultiTapeTM.ComputableInPolyTime j encIn encNat) :
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun x => evalAugOutputPin r (w x + 1) (n x) (t x) (j x)) encIn (encOption encBool) := by
-  unfold evalAugOutputPin
+  dsimp only [evalAugOutputPin]
   have hW := unary_to_binary.comp (unary_add' hw (const 1))
-  obtain ⟨ho1, hf1⟩ := clockOutputWidths_polyTime r hW ht
-  obtain ⟨ho2, hf2⟩ := clockOutputWidths_polyTime 40 hW (writerTicks_polyTime hW hn ht)
-  have hb := bitCount_polyTime hW hn ht
-  have ha1 := binary_add' ho1 hf1
-  have ha2 := binary_add' ha1 (const 1)
-  have ha3 := binary_add' ha2 ho2
-  have ha4 := binary_add' ha2 (binary_add' ho2 hf2)
-  have ha5 := binary_add' ha4 hb
-  exact ite_decide (binary_lt' hj ho1) (const (some true))
-    (ite_decide (binary_lt' hj ha1) (const none)
-      (ite_decide (binary_lt' hj ha2) (const (some true))
-        (ite_decide (binary_lt' hj ha3) (const (some true))
-          (ite_decide (binary_lt' hj ha4) (const none)
-            (ite_decide (binary_lt' hj ha5) (const (some false)) (const (some true)))))))
+  have hu := writerTicks_polyTime hW hn ht
+  have hf := outputWidth_polyTime hW
+  fun_prop
 
 /-- The 8-bit truth-table mask of a Boolean gate opcode `op`. -/
 def opMask (op : Circuits.Boolean.Op) : ℕ := (Kind.gate op).mask
@@ -1336,9 +1310,7 @@ theorem clockFreeInputCount_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List 
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => clockFreeInputCount r (k x) (S x) (T x))
       encIn encNat := by
   unfold clockFreeInputCount
-  exact binary_add'
-    (binary_mul' (binary_sub' hT (const 1)) (binary_mul' (const (r + 2)) hk))
-    (binary_add' (binary_mul' (const r) hk) (binary_mul' hT hS))
+  fun_prop
 
 theorem clockFreeInputAt_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     {k T idx : γ → ℕ} (hk : Turing.MultiTapeTM.ComputableInPolyTime k encIn encNat)
@@ -1347,12 +1319,9 @@ theorem clockFreeInputAt_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Boo
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => clockFreeInputAt r (k x) (T x) (idx x))
       encIn encNat := by
   unfold clockFreeInputAt
-  have hrowW := binary_mul' (const (r + 2)) hk
-  have hbound := binary_mul' (binary_sub' hT (const 1)) hrowW
-  exact ite_decide (binary_lt' hidx hbound)
-    (binary_add' hrowW hidx)
-    (binary_add' (binary_add' (binary_mul' hT hrowW) (binary_mul' (const 2) hk))
-      (binary_sub' hidx hbound))
+  fun_prop
+
+attribute [local fun_prop] clockFreeInputCount_polyTime clockFreeInputAt_polyTime
 
 theorem augFreeInputCount_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     {w n t pc : γ → ℕ} (hw : Turing.MultiTapeTM.ComputableInPolyTime w encIn encUnary)
@@ -1365,13 +1334,9 @@ theorem augFreeInputCount_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bo
   have hWU := unary_add' hw (const 1)
   have hW := unary_to_binary.comp hWU
   have hu := writerTicks_polyTime hW hn ht
-  obtain ⟨hk1, -⟩ := clockInputWidths_polyTime r hWU hpc ht
-  obtain ⟨hk2, -⟩ := clockInputWidths_polyTime 40 hWU (const 0) hu
-  have hS := binary_add' hW (const 1)
-  have hb := bitCount_polyTime hW hn ht
-  exact binary_add' (binary_add'
-    (clockFreeInputCount_polyTime r hk1 hS ht)
-    (clockFreeInputCount_polyTime 40 hk2 hS hu)) hb
+  have hk1 := unary_to_binary.comp (busWidth_polyTime (const r) hWU hpc ht)
+  have hk2 := unary_to_binary.comp (busWidth_polyTime (const 40) hWU (const 0) hu)
+  fun_prop
 
 theorem augFreeInputAt_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     {w n t pc idx : γ → ℕ} (hw : Turing.MultiTapeTM.ComputableInPolyTime w encIn encUnary)
@@ -1381,21 +1346,13 @@ theorem augFreeInputAt_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     (hidx : Turing.MultiTapeTM.ComputableInPolyTime idx encIn encNat) :
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun x => augFreeInputAt r (w x + 1) (n x) (t x) (pc x) (idx x)) encIn encNat := by
-  unfold augFreeInputAt
+  dsimp only [augFreeInputAt, clockWidth, rowWidth]
   have hWU := unary_add' hw (const 1)
   have hW := unary_to_binary.comp hWU
   have hu := writerTicks_polyTime hW hn ht
-  obtain ⟨hk1, hw1⟩ := clockInputWidths_polyTime r hWU hpc ht
-  obtain ⟨hk2, hw2⟩ := clockInputWidths_polyTime 40 hWU (const 0) hu
-  have hS := binary_add' hW (const 1)
-  have hc1 := clockFreeInputCount_polyTime r hk1 hS ht
-  have hc2 := clockFreeInputCount_polyTime 40 hk2 hS hu
-  exact ite_decide (binary_lt' hidx hc1)
-    (clockFreeInputAt_polyTime r hk1 ht hidx)
-    (ite_decide (binary_lt' hidx (binary_add' hc1 hc2))
-      (binary_add' hw1
-        (clockFreeInputAt_polyTime 40 hk2 hu (binary_sub' hidx hc1)))
-      (binary_add' (binary_add' hw1 hw2) (binary_sub' hidx (binary_add' hc1 hc2))))
+  have hk1 := unary_to_binary.comp (busWidth_polyTime (const r) hWU hpc ht)
+  have hk2 := unary_to_binary.comp (busWidth_polyTime (const 40) hWU (const 0) hu)
+  fun_prop
 
 theorem augFreeOutputCount_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {w n t : γ → ℕ} (hw : Turing.MultiTapeTM.ComputableInPolyTime w encIn encUnary)
@@ -1405,9 +1362,7 @@ theorem augFreeOutputCount_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       encIn encNat := by
   unfold augFreeOutputCount
   have hW := unary_to_binary.comp (unary_add' hw (const 1))
-  have how := outputWidth_polyTime hW
-  have hu := writerTicks_polyTime hW hn ht
-  exact binary_add' (binary_mul' ht how) (binary_mul' hu how)
+  fun_prop
 
 theorem augFreeOutputAt_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     {w n t idx : γ → ℕ} (hw : Turing.MultiTapeTM.ComputableInPolyTime w encIn encUnary)
@@ -1416,14 +1371,9 @@ theorem augFreeOutputAt_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool
     (hidx : Turing.MultiTapeTM.ComputableInPolyTime idx encIn encNat) :
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun x => augFreeOutputAt r (w x + 1) (n x) (t x) (idx x)) encIn encNat := by
-  unfold augFreeOutputAt
+  dsimp only [augFreeOutputAt]
   have hW := unary_to_binary.comp (unary_add' hw (const 1))
-  obtain ⟨ho1, hf1⟩ := clockOutputWidths_polyTime r hW ht
-  obtain ⟨ho2, -⟩ := clockOutputWidths_polyTime 40 hW (writerTicks_polyTime hW hn ht)
-  exact ite_decide (binary_lt' hidx hf1)
-    (binary_add' ho1 hidx)
-    (binary_add' (binary_add' (binary_add' (binary_add' ho1 hf1) (const 1)) ho2)
-      (binary_sub' hidx hf1))
+  fun_prop
 
 theorem augInputCount_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     {w n t pc : γ → ℕ}
@@ -1433,14 +1383,13 @@ theorem augInputCount_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     (hpc : Turing.MultiTapeTM.ComputableInPolyTime pc encIn encNat) :
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun x => augInputCount r (w x + 1) (n x) (t x) (pc x)) encIn encNat := by
-  unfold augInputCount
+  unfold augInputCount clockWidth rowWidth
   have hWU := unary_add' hw (const 1)
   have hW := unary_to_binary.comp hWU
   have hu := writerTicks_polyTime hW hn ht
-  obtain ⟨-, hw1⟩ := clockInputWidths_polyTime r hWU hpc ht
-  obtain ⟨-, hw2⟩ := clockInputWidths_polyTime 40 hWU (const 0) hu
-  have hb := bitCount_polyTime hW hn ht
-  exact binary_add' (binary_add' hw1 hw2) hb
+  have hk1 := unary_to_binary.comp (busWidth_polyTime (const r) hWU hpc ht)
+  have hk2 := unary_to_binary.comp (busWidth_polyTime (const 40) hWU (const 0) hu)
+  fun_prop
 
 theorem augFreeSiteCount_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
     {w n t pc Csize : γ → ℕ} (hw : Turing.MultiTapeTM.ComputableInPolyTime w encIn encUnary)
