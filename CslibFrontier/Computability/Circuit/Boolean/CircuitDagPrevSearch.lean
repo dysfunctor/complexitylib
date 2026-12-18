@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPrevConsumer
+import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Tactic.IntervalCases
 
@@ -686,20 +687,17 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
           have hAa := arity_eq_argWires_length hK a
           dsimp +instances only [DagNode.inputs] at hsup ⊢
           simp only [DagNode.eval, argWires_dagParallelCode]
-          have hAmap := mapInputs a (n + p) (dagParLeft n p) steps fun u => by
-            unfold dagParLeft; split_ifs with hun
+          have hAmap := mapInputs a (n + p) (shiftCodeWire n p) steps fun u => by
+            unfold shiftCodeWire; split_ifs with hun
             · simp [han, hun, show u < n + p by omega]
-            · simp [han, hun]
+            · simp [han, hun, show ¬ u + p < n + p by omega]
           have hBmap := mapInputs b (n + p)
-              (shiftCodeWire (n + p) (D.code a).1.length ∘ dagParRight n p)
+              (shiftCodeWire (n + p) (D.code a).1.length ∘ shiftCodeWire 0 n)
               (.shift n :: steps) fun u => by
-            simp only [Function.comp_apply]
-            rw [evalPred_shift]; unfold dagParRight shiftCodeWire; split_ifs with hup hsh
-            · simp [hbp, hup]
-            · omega
-            · omega
-            · simp [hbp, hup,
-                show ¬ n + p + (u - p) + (D.code a).1.length < n + p by omega]
+            by_cases hup : u < p
+            · simp [shiftCodeWire, hbp, hup, Nat.add_comm u n]
+            · simp [shiftCodeWire, hbp, hup, show ¬ u + n < n + p by omega,
+                show ¬ u + n + (D.code a).1.length < n + p by omega]
           have hsupA : ∀ u < D.inputs a,
               D.evalPred K outFuel steps target u = true → lo ≤ u ∧ u < min hiB n := by
             intro u hu hP
@@ -1184,7 +1182,7 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
           refine sound_right hAppLen (fun h => hw.not_gt (hAppB.1 w h)) ?_
             (hopPrev rem (L.2.length + R.2.length + (w - (n + L.1.length + R.1.length))) _)
           intro u _
-          rw [compCodeWire_eq_iff_of_le hAppB hw, hAppSize, hAppOutLen, ← Nat.add_assoc]
+          rw [compCodeWire_eq_iff_of_le hAppB.2 hw, hAppSize, hAppOutLen, ← Nat.add_assoc]
         rw [ite_eq_right h1]
         have hw : w < n + (Circuit.appendCode n L R).1.length := by omega
         -- A gate of the right half can only occur on that side.
@@ -1439,8 +1437,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
           have hAa := arity_eq_argWires_length hK a
           simp only [DagNode.eval, argWires_dagParallelCode, hAa, (hK a).1]
           -- Inputs and gates on the same side use the same child search.
-          rw [dagParLeft_eq_shiftCodeWire]
-          let right := shiftCodeWire (n + p) (D.code a).1.length ∘ dagParRight n p
+          let right := shiftCodeWire (n + p) (D.code a).1.length ∘ shiftCodeWire 0 n
           have leftSearch (u : ℕ) (hw : (w < n ∧ u = w) ∨
               (n + p ≤ w ∧ w < n + p + (D.code a).1.length ∧ u = w - p)) :
               (D.argPrevDesc K D.allGates outFuel budget fuel rem a u
@@ -1454,7 +1451,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
               omega
             · intro hm
               obtain ⟨x, _, he⟩ := List.mem_map.mp hm
-              simp only [right, Function.comp_apply, shift_dagParRight_eq_iff] at he
+              simp only [right, Function.comp_apply, shiftCodeWire_parallelRight_eq_iff] at he
               omega
           have rightSearch (v : ℕ) (hw : (n ≤ w ∧ w < n + p ∧ v = w - n) ∨
               (n + p + (D.code a).1.length ≤ w ∧ v = w - n - (D.code a).1.length)) :=
@@ -1466,7 +1463,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
                 rw [shiftCodeWire_eq_iff] at he
                 omega)
               (fun x _ => by
-                simp only [right, Function.comp_apply, shift_dagParRight_eq_iff]
+                simp only [right, Function.comp_apply, shiftCodeWire_parallelRight_eq_iff]
                 omega)
               (ih rem b hb v _)
           by_cases hw : w < n
@@ -1594,7 +1591,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
             refine sound_right rfl (fun hw => ?_) ?_ (ih rem d hd
               ((D.code c).2.length + (w - (n + (D.code c).1.length))) _)
             · exact (Nat.not_lt.mpr hge) (hBc.1 w hw)
-            · exact fun _ _ => compCodeWire_eq_iff_of_le hBc hge
+            · exact fun _ _ => compCodeWire_eq_iff_of_le hBc.2 hge
           · rw [ite_eq_right hge]
             rw [listPrevIdx_append]
             by_cases hk : k ≤ (argWires (D.code c)).length

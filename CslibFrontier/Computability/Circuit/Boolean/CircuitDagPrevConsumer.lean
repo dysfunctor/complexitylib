@@ -128,11 +128,10 @@ theorem argWires_appendCode (n : ℕ) (c d : List (Op × List ℕ) × List ℕ) 
 
 theorem argWires_dagParallelCode (n p : ℕ) (a b : List (Op × List ℕ) × List ℕ) :
     argWires (parallelCode n p a b) =
-      (argWires a).map (dagParLeft n p) ++
-        (argWires b).map (shiftCodeWire (n + p) a.1.length ∘ dagParRight n p) := by
-  rw [dagParallelCode_eq, argWires_appendCode, argWires_map_dagRelabel, argWires_map_dagRelabel,
-    List.length_map, List.map_map]
-  rfl
+      (argWires a).map (shiftCodeWire n p) ++
+        (argWires b).map (shiftCodeWire (n + p) a.1.length ∘ shiftCodeWire 0 n) := by
+  rw [parallelCode_eq_shift, argWires_appendCode]
+  simp only [shiftCode, argWires, List.length_map, List.flatMap_map, List.map_flatMap, List.map_map]
 
 theorem argWires_replicateCode (n k : ℕ) (c : List (Op × List ℕ) × List ℕ) :
     argWires (Circuit.replicateCode n k c) =
@@ -527,13 +526,13 @@ theorem allGates_spec {D : Dag W S F}
         intro w hw
         simp only [DagNode.allGatesStep, Bool.and_eq_true] at h
         obtain ⟨han, hbp⟩ := hPar i n p a b hx
-        simp only [DagNode.eval, dagParallelCode_eq, Circuit.appendCode, List.mem_append,
-          List.mem_map, DagNode.inputs] at hw ⊢
+        simp only [DagNode.eval, parallelCode_eq_shift, shiftCode, Circuit.appendCode,
+          List.mem_append, List.mem_map, DagNode.inputs] at hw ⊢
         rcases hw with ⟨u, hu, rfl⟩ | ⟨u, ⟨v, hv, rfl⟩, rfl⟩
         · have := han ▸ ih' a (by simp [DagNode.children]) h.1 u hu
-          simp [dagParLeft, show ¬ u < n by omega]
+          simpa [shiftCodeWire, show ¬ u < n by omega] using this
         · have := hbp ▸ ih' b (by simp [DagNode.children]) h.2 v hv
-          simp [dagParRight, shiftCodeWire, show ¬ v < p by omega]; omega
+          simp [shiftCodeWire, show ¬ v + n < n + p by omega]; omega
       | wire | subst =>
         simp only [DagNode.allGatesStep, beq_iff_eq] at h
         subst h
@@ -774,110 +773,6 @@ def outPreimagesDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bo
         let outs := if k = 1 then K.outputCount i else K.outputCount op
         some ((List.range outs).filter fun o => D.outDesc K (fuel + 1) i o == some w)
 
-theorem shiftCodeWire_eq_iff {n off u w : ℕ} :
-    shiftCodeWire n off u = w ↔
-      (w < n ∧ u = w) ∨ (n + off ≤ w ∧ n ≤ u ∧ u = w - off) := by
-  unfold shiftCodeWire
-  split_ifs with hu <;> omega
-
-/-- A shifted output is either an unchanged input or a translated gate wire. -/
-theorem map_shiftCodeWire_eq_some {n off w : ℕ} {o : Option ℕ} :
-    o.map (shiftCodeWire n off) = some w ↔
-      (w < n ∧ o = some w) ∨ (n + off ≤ w ∧ o = some (w - off)) := by
-  cases o with
-  | none => simp
-  | some v => simp only [Option.map_some, Option.some.injEq, shiftCodeWire_eq_iff]; omega
-
-/-- Split the preimage of an output wire of an append into the two local preimages. -/
-theorem appendCode_output_iff {n i w : ℕ} {l r : List (Op × List ℕ) × List ℕ} :
-    (i < (Circuit.appendCode n l r).2.length ∧ (Circuit.appendCode n l r).2[i]? = some w) ↔
-      (i < l.2.length ∧ l.2[i]? = some w) ∨
-        ∃ j, (j < r.2.length ∧ (r.2[j]?).map (shiftCodeWire n l.1.length) = some w) ∧
-          l.2.length + j = i := by
-  rw [length_appendCode_outputs, getElem?_appendCode_snd]
-  split
-  · next hi =>
-    constructor
-    · exact fun h => Or.inl ⟨hi, h.2⟩
-    · rintro (⟨_, h⟩ | ⟨_, _, he⟩)
-      · exact ⟨by omega, h⟩
-      · omega
-  · next hi =>
-    constructor
-    · exact fun h => Or.inr ⟨i - l.2.length, ⟨by omega, h.2⟩, by omega⟩
-    · rintro (⟨h, _⟩ | ⟨j, ⟨hj, he⟩, rfl⟩)
-      · omega
-      · rw [Nat.add_sub_cancel_left]
-        exact ⟨by omega, he⟩
-
-theorem compCodeWire_eq_iff_of_lt {n i w : ℕ} {c : List (Op × List ℕ) × List ℕ}
-    (hw : w < n + c.1.length) :
-    compCodeWire n c i = w ↔ i < c.2.length ∧ c.2[i]? = some w := by
-  unfold compCodeWire
-  split
-  · next hi => simp [hi, List.getD_eq_getElem?_getD]
-  · omega
-
-theorem compCodeWire_eq_iff_of_le {n i w : ℕ} {c : List (Op × List ℕ) × List ℕ}
-    (hb : CodeBounded n c) (hw : n + c.1.length ≤ w) :
-    compCodeWire n c i = w ↔ i = c.2.length + (w - (n + c.1.length)) := by
-  unfold compCodeWire
-  split
-  · next hi =>
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-    have := hb.2 _ (List.getElem_mem hi)
-    omega
-  · omega
-
-theorem dagParLeft_eq_shiftCodeWire (n p : ℕ) :
-    dagParLeft n p = shiftCodeWire n p := by
-  funext i
-  unfold dagParLeft shiftCodeWire
-  split <;> omega
-
-theorem shift_dagParRight_eq_iff {n p sa u w : ℕ} :
-    shiftCodeWire (n + p) sa (dagParRight n p u) = w ↔
-      (n ≤ w ∧ w < n + p ∧ u = w - n) ∨ (n + p + sa ≤ w ∧ p ≤ u ∧ u = w - (n + sa)) := by
-  unfold shiftCodeWire dagParRight
-  split_ifs <;> omega
-
-private theorem map_dagParRight_eq_some {n p sa w : ℕ} {o : Option ℕ} :
-    o.map (shiftCodeWire (n + p) sa ∘ dagParRight n p) = some w ↔
-      (n ≤ w ∧ w < n + p ∧ o = some (w - n)) ∨
-      (n + p + sa ≤ w ∧ o = some (w - (n + sa))) := by
-  cases o with
-  | none => simp
-  | some v =>
-    simp only [Option.map_some, Option.some.injEq, Function.comp_apply, shift_dagParRight_eq_iff]
-    omega
-
-theorem replicateWire_eq_iff {n sc k q u w : ℕ} (hq : q < k) (hu : u < n + sc) :
-    replicateWire n sc k q u = w ↔
-      (w < k * n ∧ 0 < n ∧ q = w / n ∧ u = w % n) ∨
-      (k * n ≤ w ∧ 0 < sc ∧ q = (w - k * n) / sc ∧ u = n + (w - k * n) % sc) := by
-  constructor
-  · rintro rfl
-    unfold replicateWire
-    split_ifs with h
-    · have bit := Nat.zero_lt_of_lt h
-      refine Or.inl ⟨?_, bit, ?_⟩
-      · rw [Nat.mul_comm q]
-        exact Nat.mul_add_lt_mul_of_lt_of_lt hq h
-      · rw [eq_comm (a := q), eq_comm (a := u), Nat.div_mod_unique bit]
-        exact ⟨by ac_rfl, h⟩
-    · have slot : u - n < sc := by omega
-      rw [Nat.add_assoc]
-      refine Or.inr ⟨Nat.le_add_right _ _, Nat.zero_lt_of_lt slot, ?_⟩
-      rw [Nat.add_sub_cancel_left]
-      have parts : (q * sc + (u - n)) / sc = q ∧ (q * sc + (u - n)) % sc = u - n :=
-        (Nat.div_mod_unique (Nat.zero_lt_of_lt slot)).mpr ⟨by ac_rfl, slot⟩
-      rw [parts.1, parts.2, Nat.add_sub_of_le (le_of_not_gt h)]
-      exact ⟨rfl, rfl⟩
-  · rintro (⟨_, hn, rfl, rfl⟩ | ⟨hw, _, rfl, rfl⟩)
-    · rw [replicateWire, ite_eq_left (Nat.mod_lt _ hn), Nat.div_add_mod']
-    · rw [replicateWire, ite_eq_right (Nat.not_lt_of_le (Nat.le_add_right _ _)),
-        Nat.add_sub_cancel_left, Nat.add_assoc, Nat.div_add_mod', Nat.add_sub_of_le hw]
-
 private theorem outPreimagesCollect_spec {P : ℕ → ℕ → Prop}
     {f : ℕ → Option (List ℕ)} (hf : ∀ o os, f o = some os → ∀ x, x ∈ os ↔ P o x) :
     ∀ (l : List ℕ) (res : List ℕ),
@@ -1016,9 +911,9 @@ theorem outPreimagesDesc_spec {D : Dag WireExpr SubstExpr F}
         have ha := hlt a (by simp [DagNode.children])
         have hb := hlt b (by simp [DagNode.children])
         simp only [outPreimagesDesc, hx, (hK a).1, (hK a).2.1] at hres
-        simp only [DagNode.eval, dagParallelCode_eq, appendCode_output_iff, List.length_map,
-          List.getElem?_map, Option.map_map, dagParLeft_eq_shiftCodeWire]
-        simp only [map_dagParRight_eq_some, map_shiftCodeWire_eq_some]
+        simp only [DagNode.eval, parallelCode_eq_shift, shiftCode, appendCode_output_iff,
+          List.length_map, List.getElem?_map, Option.map_map]
+        simp only [map_shiftCodeWire_parallelRight_eq_some, map_shiftCodeWire_eq_some]
         split_ifs at hres with h1 h2 h3
         · have h2 : ¬ n + p ≤ w := by omega
           have h3 : ¬ n + p + (D.code a).1.length ≤ w := by omega
@@ -1090,7 +985,7 @@ theorem outPreimagesDesc_spec {D : Dag WireExpr SubstExpr F}
         simp only [DagNode.eval, length_compCode_outputs, getElem?_compCode_snd]
         split_ifs at hres with hge hag
         · simp only [ih d hd _ os hres, Option.map_eq_some_iff,
-            compCodeWire_eq_iff_of_le hBc hge, exists_eq_right]
+            compCodeWire_eq_iff_of_le hBc.2 hge, exists_eq_right]
         · simp only [Option.some.injEq] at hres
           subst os
           simp only [List.not_mem_nil, false_iff, not_and, Option.map_eq_some_iff]

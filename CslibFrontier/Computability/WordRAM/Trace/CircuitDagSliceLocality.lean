@@ -42,7 +42,7 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler
 open Circuits Circuits.Boolean Circuits.Boolean.WireExpr Circuits.Boolean.Dag
 open BitonicSort (arity arity_eq_two_pow sortTraceSize)
 open Jobs PublicCount
-open Circuit (argSlots)
+open Circuit (argSlots shiftCodeWire)
 open bitonicSortTraceCircuit (comparator)
 
 private theorem dagRelabel_mk (f : ℕ → ℕ) (op : Circuits.Boolean.Op) (args : List ℕ) :
@@ -601,15 +601,13 @@ private theorem buildSortTraceAux_step_leafSpec {D : AugDag}
     rw [hD.code_eq hxIn, DagNode.eval, Boolean.compCode, Circuit.compCode, hHsGates, h2N]
     rfl
   have hParHGates : (D.code parH).1 =
-      (D.code sT).1.map (dagRelabel (dagParLeft N N)) ++
+      (D.code sT).1.map (dagRelabel (shiftCodeWire N N)) ++
       (D.code sF).1.map (dagRelabel
-        (Circuit.shiftCodeWire (N + N) (D.code sT).1.length ∘ dagParRight N N)) := by
-    rw [hD.code_eq hxParH, DagNode.eval, dagParallelCode_eq, Boolean.appendCode, Circuit.appendCode,
-      List.length_map, List.map_map]
-    dsimp only
-    congr 1
-    refine List.map_congr_left fun g _ => ?_
-    cases g; simp [dagRelabel, List.map_map]
+        (Circuit.shiftCodeWire (N + N) (D.code sT).1.length ∘ shiftCodeWire 0 N)) := by
+    rw [hD.code_eq hxParH, DagNode.eval, parallelCode_eq_shift, Boolean.appendCode]
+    simp only [Circuit.appendCode, Circuit.shiftCode, List.length_map, List.map_map,
+      Function.comp_def]
+    rfl
   have hSTlen : K.size sT = (D.code sT).1.length := (hK sT).1
   have hSFlen : K.size sF = (D.code sF).1.length := (hK sF).1
   have hSXlen : K.size sX = (D.code sX).1.length := (hK sX).1
@@ -624,9 +622,9 @@ private theorem buildSortTraceAux_step_leafSpec {D : AugDag}
   have hSXa : K.arity sX = (argWires (D.code sX)).length := by
     rw [cacheArity hK sX, length_argWires]
   have hSXargW : argWires (D.code sX) =
-      (argWires (D.code sT)).map (dagParLeft N N) ++
+      (argWires (D.code sT)).map (shiftCodeWire N N) ++
       (argWires (D.code sF)).map (Circuit.shiftCodeWire (N + N) (D.code sT).1.length ∘
-        dagParRight N N) ++
+        shiftCodeWire 0 N) ++
       (argWires (D.code par)).map (Circuit.compCodeWire (N + N) (D.code hs)) := by
     rw [show argWires (D.code sX) = argWires ((D.code sX).1, []) from rfl, hSXGates,
       argWires_append_fst, hParHGates, argWires_append_fst, argWires_map_dagRelabel,
@@ -655,11 +653,11 @@ private theorem buildSortTraceAux_step_leafSpec {D : AugDag}
     q < 2 ^ (d - 1) ∧ 2 * q * r ≤ u ∧ u < (2 * q + 2) * r
   let count := countSortLeaves (sortTraceChildren D)
   have left (weight : ℕ → ℕ) {i u v : ℕ} (hi : i < weight sT) (hu : u < N + N)
-      (he : dagParLeft N N v = u)
+      (he : shiftCodeWire N N v = u)
       (child : v < 2 ^ (d' + 1) * r → covers (d' + 1) (count weight (d' + 1) sT (i + 1)) v) :
       covers (d' + 2) (count weight (d' + 2) sX (i + 1)) u := by
-    have hv : v < N := by unfold dagParLeft at he; split at he <;> omega
-    have heq : u = v := by simpa [dagParLeft, hv] using he.symm
+    have hv : v < N := by unfold shiftCodeWire at he; split at he <;> omega
+    have heq : u = v := by simpa [shiftCodeWire, hv] using he.symm
     have h := child (by rwa [hpow1])
     dsimp only [covers, count] at h ⊢
     rw [countSortLeaves, hpar, heq]
@@ -672,11 +670,11 @@ private theorem buildSortTraceAux_step_leafSpec {D : AugDag}
   have right (weight : ℕ → ℕ) (spec : LeafCountSpec (d' + 1) (weight sF)
       (count weight (d' + 1) sF)) {i u v : ℕ} (hlo : weight sT ≤ i)
       (hi : i < weight sT + weight sF) (hu : u < N + N)
-      (he : (Circuit.shiftCodeWire (N + N) (D.code sT).1.length ∘ dagParRight N N) v = u)
+      (he : (Circuit.shiftCodeWire (N + N) (D.code sT).1.length ∘ shiftCodeWire 0 N) v = u)
       (child : v < 2 ^ (d' + 1) * r →
         covers (d' + 1) (count weight (d' + 1) sF (i - weight sT + 1)) v) :
       covers (d' + 2) (count weight (d' + 2) sX (i + 1)) u := by
-    simp only [Function.comp_apply, Circuit.shiftCodeWire, dagParRight] at he
+    simp only [Function.comp_apply, shiftCodeWire] at he
     have hv : v < N ∧ u = N + v := by split_ifs at he <;> omega
     have h := child (by rw [hpow1]; exact hv.1)
     have hpos := spec.pos (i - weight sT + 1) (by omega)
@@ -748,7 +746,7 @@ private theorem buildSortTraceAux_step_leafSpec {D : AugDag}
             (by simp only [List.length_append, List.length_map, ← hSTa]; omega),
           List.getElem?_append_left (by simp only [List.length_map, ← hSTa]; omega),
           List.getElem?_map, hkEq]
-        simp [dagParLeft, huLtN]
+        simp [shiftCodeWire, huLtN]
       · unfold findLeafForArg countSortLeaves; rw [hpar]; dsimp only
         simp only [show k + 1 ≤ K.arity sT by omega, ↓reduceIte]
         exact hkLeaf
@@ -769,12 +767,10 @@ private theorem buildSortTraceAux_step_leafSpec {D : AugDag}
             (by simp only [List.length_append, List.length_map, ← hSTa, ← hSFa]; omega),
           List.getElem?_append_right (by simp only [List.length_map, ← hSTa]; omega),
           List.getElem?_map,
-          show K.arity sT + k' - ((argWires (D.code sT)).map (dagParLeft N N)).length = k'
+          show K.arity sT + k' - ((argWires (D.code sT)).map (shiftCodeWire N N)).length = k'
             by simp only [List.length_map, ← hSTa]; omega,
           hk'Eq]
-        simp only [Option.map_some, Function.comp_apply, Circuit.shiftCodeWire, dagParRight,
-          hu'LtN, ↓reduceIte, show N + (u - N) < N + N by omega, Option.some.injEq]
-        omega
+        simp [shiftCodeWire, Nat.sub_add_cancel (show N ≤ u by omega), show u < N + N by omega]
       · unfold findLeafForArg countSortLeaves; rw [hpar]; dsimp only
         simp only [show ¬ K.arity sT + k' + 1 ≤ K.arity sT by omega,
           show K.arity sT + k' + 1 ≤ K.arity sT + K.arity sF by omega, ↓reduceIte,

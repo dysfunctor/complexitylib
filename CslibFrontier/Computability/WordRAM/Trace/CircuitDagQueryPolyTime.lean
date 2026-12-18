@@ -143,25 +143,6 @@ theorem replicateWire_polyTime {n sc k q w : γ → ℕ}
     (binary_add' (binary_mul' hq hn) hw)
     (binary_add' (binary_add' (binary_mul' hk hn) (binary_mul' hq hsc)) (binary_sub' hw hn))
 
-theorem dagParLeft_polyTime {n p w : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hp : ComputableInPolyTime p encIn encNat)
-    (hw : ComputableInPolyTime w encIn encNat) :
-    ComputableInPolyTime (fun x => dagParLeft (n x) (p x) (w x)) encIn encNat := by
-  unfold dagParLeft
-  exact ite_decide (binary_lt' hw hn) hw
-    (binary_add' (binary_add' hn hp) (binary_sub' hw hn))
-
-theorem dagParRight_polyTime {n p w : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hp : ComputableInPolyTime p encIn encNat)
-    (hw : ComputableInPolyTime w encIn encNat) :
-    ComputableInPolyTime (fun x => dagParRight (n x) (p x) (w x)) encIn encNat := by
-  unfold dagParRight
-  exact ite_decide (binary_lt' hw hp)
-    (binary_add' hn hw)
-    (binary_add' (binary_add' hn hp) (binary_sub' hw hp))
-
 private theorem dagSlotShift_apply (s g a : ℕ) : dagSlotShift s (g, a) = (g + s, a) := rfl
 
 theorem dagSlotShift_polyTime {off : γ → ℕ} {p : γ → ℕ × ℕ}
@@ -1522,8 +1503,8 @@ def outRunStep (par : (AugDag × DagCache) × ℕ) (st : OutState) : OutState :=
     match k with
     | .shift n off => outRetWire wireCap (Circuit.shiftCodeWire n off w) ks
     | .rep n sc k' q => outRetWire wireCap (Circuit.replicateWire n sc k' q w) ks
-    | .parL n p => outRetWire wireCap (dagParLeft n p w) ks
-    | .parR n p sa => outRetWire wireCap (Circuit.shiftCodeWire (n + p) sa (dagParRight n p w)) ks
+    | .parL n p => outRetWire wireCap (shiftCodeWire n p w) ks
+    | .parR n p sa => outRetWire wireCap (Circuit.shiftCodeWire (n + p) sa (shiftCodeWire 0 n w)) ks
     | .compC f c n sc mc =>
       if w < mc then
         if w ≤ wireCap then .call f c w ks else .fail
@@ -1967,14 +1948,14 @@ theorem outRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     | parallel n p a b =>
       by_cases hoa : o < K.outputCount a
       · refine OutReturns.map hOutLt (ih a (by simp [DagNode.children]) o (.parL n p :: ks) ho)
-          (dagParLeft n p) ?_ (extra := 1) ?_ ?_ ?_
+          (shiftCodeWire n p) ?_ (extra := 1) ?_ ?_ ?_
         · simp only [Dag.outDesc, hx, dagAppendOut, hoa, ↓reduceIte]
         · rw [hSteps, dagOutStepsStep]; omega
         · simp [outRunStep, ho, hx, hoa]
         · exact fun w _ hw => ⟨1, le_rfl, by simp [outRunStep, outRetWire, hw]⟩
       · refine OutReturns.map hOutLt
           (ih b (by simp [DagNode.children]) (o - K.outputCount a) (.parR n p (K.size a) :: ks)
-            (by omega)) (fun w => Circuit.shiftCodeWire (n + p) (K.size a) (dagParRight n p w))
+            (by omega)) (fun w => Circuit.shiftCodeWire (n + p) (K.size a) (shiftCodeWire 0 n w))
           ?_ (extra := 1) ?_ ?_ ?_
         · simp only [Dag.outDesc, hx, dagAppendOut, hoa, ↓reduceIte, Option.map_map]; rfl
         · rw [hSteps, dagOutStepsStep]; omega
@@ -2286,14 +2267,14 @@ private theorem outRunStep_ret_polyTime :
         (by
           poly_fields ⟨hp, hpay⟩ from encProd encW (encProd encNat encNat)
           exact outRetWire_polyTime (hcap2.comp hp)
-            (dagParLeft_polyTime (fst' hpay) (snd' hpay) (hw.comp hp)) (htl.comp hp))
+            (shiftCodeWire_polyTime (fst' hpay) (snd' hpay) (hw.comp hp)) (htl.comp hp))
         -- parR
         (by
           poly_fields ⟨hp, hn, hpp, hsa⟩ from
             encProd encW (encProd encNat (encProd encNat encNat))
           exact outRetWire_polyTime (hcap2.comp hp)
             (shiftCodeWire_polyTime (binary_add' hn hpp) hsa
-              (dagParRight_polyTime hn hpp (hw.comp hp)))
+              (shiftCodeWire_polyTime (const 0) hn (hw.comp hp)))
             (htl.comp hp))
         -- compC
         (by
@@ -3229,7 +3210,7 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
       by_cases hga : g < K.size a
       · simp only [gateDescStep, hx, hga, ↓reduceIte]
         refine GateDescResult.relabel hD hB hK hi hInpSizeCap
-          (ih a (by simp [DagNode.children]) g (.parL n p :: ks)) (dagParLeft n p)
+          (ih a (by simp [DagNode.children]) g (.parL n p :: ks)) (shiftCodeWire n p)
           ?_ (cost := 1) ?_ ?_
         · simp only [Dag.gateDesc, hx, dagAppendGate, hga, ↓reduceIte]
         · rw [hSteps, dagOutStepsStep]; omega
@@ -3237,7 +3218,7 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
       · simp only [gateDescStep, hx, hga, ↓reduceIte]
         refine GateDescResult.relabel hD hB hK hi hInpSizeCap
           (ih b (by simp [DagNode.children]) (g - K.size a) (.parR n p (K.size a) :: ks))
-          (fun w => Circuit.shiftCodeWire (n + p) (K.size a) (dagParRight n p w))
+          (fun w => Circuit.shiftCodeWire (n + p) (K.size a) (shiftCodeWire 0 n w))
           ?_ (cost := 1) ?_ ?_
         · simp only [Dag.gateDesc, hx, dagAppendGate, hga, ↓reduceIte, Option.map_map]
           congr 1
