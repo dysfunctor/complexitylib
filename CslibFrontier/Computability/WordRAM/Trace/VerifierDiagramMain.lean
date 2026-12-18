@@ -33,18 +33,6 @@ public section
 
 open Turing.SignedReplay.PrivateBatch (privateWeight)
 
-namespace Cslib.WordRAM.RegisterTrace.Compiler.VerifierDiagram
-
-open Cslib.Circuits.Arithmetic.ParseTable LinkerWords
-
-section Padding
-
-variable {K L m p n : ℕ}
-
-end Padding
-
-end Cslib.WordRAM.RegisterTrace.Compiler.VerifierDiagram
-
 namespace Cslib.WordRAM.Probe.NativeTraceCheck
 
 open Circuits.Arithmetic.ParseTable

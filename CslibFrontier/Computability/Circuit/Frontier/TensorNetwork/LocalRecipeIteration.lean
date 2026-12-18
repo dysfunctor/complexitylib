@@ -156,12 +156,6 @@ def addrOrder (orders : StageOrders) (history : BlockVertexHistory ports hn nl s
 
 end BlockVertexHistory
 
-namespace BlockTables.VertexIteration
-
-variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {B : BlockTables K D}
-
-end BlockTables.VertexIteration
-
 namespace NativeOwnerSchedule.SelectedShrinks
 
 variable {K : Type} [Field K] {S : ShrinkGrid K} {port suffix : ℕ} {k : ℕ} {scalar : Fin k → K}

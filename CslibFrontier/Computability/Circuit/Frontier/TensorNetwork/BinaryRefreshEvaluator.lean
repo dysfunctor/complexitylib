@@ -40,9 +40,3 @@ abbrev IncidentArguments :=
   BundlePlan.PortArguments t ((output L ports hn nl slots).nodes.symm v)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
-
-namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
-
-open Compressor Finset PortRefresh RotationMap
-
-end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

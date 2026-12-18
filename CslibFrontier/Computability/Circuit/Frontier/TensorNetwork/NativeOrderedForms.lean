@@ -96,11 +96,3 @@ theorem pieceBank (k j : ℕ) {G : α → Tables} {n r base wb : α → ℕ} (hg
   layout_arithmetic
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.RegisterForms
-
-namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.LayoutForms
-
-open WordRAM ShrinkVertexStep Geometry LayoutExpression Cslib.Algorithms.WordRAM
-
-variable {α : Type} {d : ℕ} {env : α → Fin d → ℕ}
-
-end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.LayoutForms

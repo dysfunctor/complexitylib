@@ -19,10 +19,6 @@ amplification controls all the local resources.
 
 @[expose] public section
 
-namespace Cslib.Circuits.Frontier.Compressor.KernelWidthHistory
-
-end Cslib.Circuits.Frontier.Compressor.KernelWidthHistory
-
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables
 
 open Compressor Finset

@@ -81,11 +81,3 @@ theorem dartBank (k j out : ℕ) (flag : Bool) {G : α → Tables}
     layout_arithmetic
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.RegisterForms
-
-namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.LayoutForms
-
-open WordRAM Geometry ShrinkVertexStep LayoutExpression
-
-variable {α : Type} {d : ℕ} {env : α → Fin d → ℕ}
-
-end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock.LayoutForms

@@ -71,30 +71,4 @@ theorem requestAccepts_eq {tapes : ℕ} {Q : Type} [Fintype Q] (e : Q ↪ ℕ)
   rw [tag, runWord_desc_of_halted e tm halt (le_refl _)]
   simp only [Option.some.injEq]
 
-section Prepared
-
-open WordRAM WordRAM.RegisterTrace WordRAM.RegisterTrace.Compiler
-open Butterfly Butterfly.Clock Butterfly.Layers Butterfly.NativeWeightedBucket
-open Butterfly.Chronological.Fetch SixPartyLayout.NativeMotifInput ShrinkVertexStep
-open Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked (program BorderBucketBounds)
-
-variable {h d low t k w : ℕ} {K W E : Type} [Field K]
-  (hh : 2 ≤ h) (hd : 2 ≤ d)
-  (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-  (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-  (cover : advice.length + t ≤ 2 ^ (h + low))
-  (start : RowAdjacency.Row 115 k)
-  {src dst : E → W} {M : WidthNetwork src dst K}
-  {place : NumberedPosition h h → W} {records : RecordFamily W}
-
-variable (eval : PreparedContraction (paddedButterflyPhysicalNetwork hh hd
-    (Clock.literals h low t advice) (Clock.length_literals advice cover) cmp control alu
-    (Memory.ordinary program) start (fun a => (BucketTerminal.haltOne a : K)))
-    M place records.Address)
-  (ports : OriginalPortRecords eval) (v : W) (hidden : eval.Hidden v)
-  (edgeBits : (e : E) → BitString (M.width e))
-  {count : ℕ} (order : records.Address v ≃ Fin count)
-
-end Prepared
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.NativeRetainedOldFactors

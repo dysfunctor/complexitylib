@@ -222,32 +222,3 @@ theorem exists_local_border_bucket_bounds_mul (amplification lanes kernelGain th
   · omega
 
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked
-
-namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
-
-open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.Compiler
-open Butterfly Butterfly.Clock Butterfly.Layers Butterfly.NativeWeightedBucket
-open Butterfly.Chronological.Fetch Turing.MultiTapeTM
-open SixPartyLayout.NativeMotifInput ShrinkVertexStep
-open Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked
-
-section Machine
-
-variable {n R h d low t k w fieldGain recordCap : ℕ} {K W E : Type} [Field K]
-  (hh : 2 ≤ h) (hd : 2 ≤ d)
-  (cmp : RowAdjacency.Family) (control : PublicControl.Family) (alu : ExactArithmetic.Family)
-  (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-  (cover : advice.length + t ≤ 2 ^ (h + low))
-  (start : RowAdjacency.Row 115 k)
-  {src dst : E → W} {M : WidthNetwork src dst K} {place : NumberedPosition h h → W}
-  {records : RecordFamily W}
-
-end Machine
-
-namespace BlockTables
-
-open Filter Real
-
-end BlockTables
-
-end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

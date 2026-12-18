@@ -33,12 +33,4 @@ structure OwnedEvaluation {V E W F K : Type} {src dst : E → V} {src' dst' : F 
   /-- The actual old tensors recover the exact coefficient of the selected child. -/
   correct : ∀ v bits, read v (fun u => N.tensor u.val) bits = M.tensor v bits
 
-namespace OwnedEvaluation
-
-variable {V E W F U H K : Type} {src dst : E → V} {src' dst' : F → W} {src'' dst'' : H → U}
-  {N : WidthNetwork src dst K} {M : WidthNetwork src' dst' K}
-  {T : WidthNetwork src'' dst'' K} {first : V → W} {last : W → U}
-
-end OwnedEvaluation
-
 end Cslib.Circuits.Frontier.ShrinkPacking

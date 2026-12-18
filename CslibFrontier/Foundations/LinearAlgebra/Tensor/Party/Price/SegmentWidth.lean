@@ -76,9 +76,3 @@ theorem meanWidth_eq_dist_of_subset_segment {V : Finset (EuclideanSpace ℝ (Fin
   field_simp
 
 end Cslib.DiagonalRate
-
-namespace Cslib.PartyTensor.SpectralSpace
-
-variable {K Y : Type} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq Y]
-
-end Cslib.PartyTensor.SpectralSpace

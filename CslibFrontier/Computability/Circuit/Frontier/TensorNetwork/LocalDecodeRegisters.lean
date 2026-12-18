@@ -35,10 +35,6 @@ width is determined by its dependencies, and every dependency is computed before
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking
 
-namespace Recipe
-
-end Recipe
-
 namespace BinaryLane
 
 open NativeOwnerSchedule PlacementTable.NativeBlock
@@ -61,14 +57,6 @@ theorem deps_word {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
 end VertexIteration
 
 open VertexIteration
-
-section Layouts
-
-variable {k n : ℕ} (L : Level n T.degree (T.inputLanes r k))
-
-variable {L}
-
-end Layouts
 
 section Family
 

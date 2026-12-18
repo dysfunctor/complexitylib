@@ -101,12 +101,6 @@ theorem retainedBucketLiterals_literalAdvice {h low t w m : ℕ} (hm : m ≤ 2 ^
 
 end Window
 
-section Ranges
-
-variable {p n links s : ℕ} (w k : ℕ) (D : Diagram p n links) (ν : Param (n * 2) s n →₀ ℕ)
-
-end Ranges
-
 end Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked
 
 namespace Cslib.WordRAM.Probe.NativeTraceCheck

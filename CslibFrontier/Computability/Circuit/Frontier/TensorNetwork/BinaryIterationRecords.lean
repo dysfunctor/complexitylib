@@ -32,13 +32,4 @@ def recordGrowth := max 2 (max B.fieldGrowth
   ((refreshRecordCount (2 ^ B.port) B.degree (Fintype.card D) + 1) *
     prefixRecordFactor B.port B.degrees))
 
-namespace VertexIteration
-
-variable {B}
-
-variable {r t n : ℕ} {L : Level n B.degree (B.inputLanes r t)}
-    {F : Level (B.outputBases t n) B.degree r} (history : VertexIteration B r t L F)
-
-end VertexIteration
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.BlockTables

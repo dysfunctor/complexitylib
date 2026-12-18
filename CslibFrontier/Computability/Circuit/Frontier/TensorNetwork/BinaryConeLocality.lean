@@ -107,12 +107,6 @@ theorem eq_of_layouts {js : List ℕ} {n : ℕ}
 
 end ShrinkVertexHistory
 
-namespace ShrinkVertexHistory
-
-variable {port suffix : ℕ}
-
-end ShrinkVertexHistory
-
 namespace BlockVertexHistory
 
 variable {D : Type} {port d₀ pad suffix n : ℕ}
@@ -182,33 +176,3 @@ end VertexIteration
 end BlockTables
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
-
-namespace Cslib.Circuits.Frontier.ShrinkPacking.Geometry
-
-open SixPartyLayout
-
-variable {X T L : Type} {d : ℕ} [AddGroup T] {G : Geometry X T L d}
-    [Fintype X] [Fintype T] [Fintype L] [DecidableEq X] [DecidableEq T] [DecidableEq L]
-    {R : Type} [CommSemiring R]
-
-end Cslib.Circuits.Frontier.ShrinkPacking.Geometry
-
-namespace Cslib.Circuits.Frontier.ShrinkPacking.ShrinkGrid
-
-open Geometry SixPartyLayout
-
-variable {K : Type} [Field K] (S : ShrinkGrid K)
-
-variable {X T L : Type} [AddGroup T] {d : ℕ} {G : Geometry X T L d}
-    [Fintype X] [Fintype T] [Fintype L] [DecidableEq X] [DecidableEq T] [DecidableEq L]
-
-end Cslib.Circuits.Frontier.ShrinkPacking.ShrinkGrid
-
-namespace Cslib.Circuits.Frontier.PortRefresh.BundlePlan
-
-open Finset PartyTensor RotationMap ShrinkPacking
-
-variable {X D K : Type} [Fintype X] [DecidableEq X] [Fintype D] [DecidableEq D] [Field K]
-  {n pad : ℕ} {P : BundlePlan X n} {G : RotationMap (Fin n) D}
-
-end Cslib.Circuits.Frontier.PortRefresh.BundlePlan

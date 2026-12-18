@@ -19,17 +19,6 @@ therefore names the original prepared contraction's scalar references.
 
 @[expose] public section
 
-namespace Cslib.RotationMap.PortTemplate
-
-open Cslib.WordRAM PartyTensor Cslib.Circuits.Frontier.SixPartyLayout
-open Cslib.Circuits.Frontier.PortRefresh
-
-variable {n : ℕ} {D K : Type} {G : RotationMap (Fin n) D}
-  {old : RefreshTie (Fin n) → ℕ} {announced : Fin n × D → ℕ}
-  (T : G.PortTemplate old announced K)
-
-end Cslib.RotationMap.PortTemplate
-
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
 
 open PartyTensor PortRefresh RotationMap

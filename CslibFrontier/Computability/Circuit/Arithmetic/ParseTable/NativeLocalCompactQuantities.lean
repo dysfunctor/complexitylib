@@ -815,17 +815,6 @@ private theorem emitShrinkHistoryWidth_spec {port suffix : ℕ} :
   | _ :: _, _, _, _, .cons _ rest, _, _, s + 1, a, _, _, _ =>
     emitShrinkHistoryWidth_spec rest ..
 
-section ShrinkWidth
-
-variable {port suffix : ℕ} {js : List ℕ} {n : ℕ}
-  {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-  {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-  (hist : ShrinkVertexHistory port suffix js A C) (res power s a : ℕ)
-  (wReg : ℕ → ℕ → ℕ) (rowReg : Fin (guessRows port suffix js n) → Fin 8 → ℕ)
-  (prog : List CompactReg)
-
-end ShrinkWidth
-
 theorem emitShrinkHistoryWidth_sound {S : ShrinkGrid K} {port suffix : ℕ} :
     ∀ {js : List ℕ} {n : ℕ}
       {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
@@ -966,14 +955,6 @@ private theorem VertexIteration.emitPosWidth_spec :
           RefreshNumbering.emitRestoredArcWidth_lt ..,
           (RefreshNumbering.emitRestoredArcWidth_length_le ..).trans (by omega)⟩
     · exact emitPosWidth_spec rest ..
-
-section PosWidth
-
-variable {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}
-  {F : Level (T.outputBases k n) T.degree r} (history : VertexIteration T r k L F)
-  (b s a : ℕ) (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg)
-
-end PosWidth
 
 theorem VertexIteration.emitPosWidth_sound :
     ∀ {k n : ℕ} {L : Level n T.degree (T.inputLanes r k)}

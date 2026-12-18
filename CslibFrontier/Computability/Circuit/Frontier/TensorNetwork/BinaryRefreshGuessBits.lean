@@ -28,15 +28,3 @@ def bitFields {Q : Type} {count : ℕ} (order : Q ≃ Fin count) (b : ℕ) :
     (Equiv.arrowCongr finProdFinEquiv (Equiv.refl Bool))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.SelectionDecoder
-
-namespace Cslib.Circuits.Frontier.PortRefresh.BundlePlan.NativeRefreshDecoder
-
-open RotationMap ShrinkPacking Finset NativeRegionAdmission
-
-variable {X D K I : Type} [Fintype D] [Field K] {n B s degree C R : ℕ} {rate : ℚ}
-  {G : RotationMap (Fin n) D} {P : BundlePlan X n}
-  {S : (z : RefreshTie (Fin n) → Fin (B + 1)) → RefreshTable G (fun a => s * (z a).val) K}
-
-open SelectionDecoder
-
-end Cslib.Circuits.Frontier.PortRefresh.BundlePlan.NativeRefreshDecoder

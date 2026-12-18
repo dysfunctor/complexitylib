@@ -269,14 +269,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 
 open WidthNetwork NativeOwnerSchedule RefreshNumbering PortRefresh
 
-namespace RefreshNumbering
-
-variable {K D : Type} [Field K] {n p r d₀ pad : ℕ} (L : Level n (2 ^ p) (p + r))
-  {ports : RotationMap (Fin (2 ^ p)) D} (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v)
-  (slots : Slot D pad ≃ Fin d₀)
-
-end RefreshNumbering
-
 namespace BlockTables
 
 variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {B : BlockTables K D}
@@ -357,13 +349,5 @@ def need : {js : List ℕ} → {n : ℕ} → {A : Level n (2 ^ js.headD port) (l
       (step.inputNumbering.edges a)}
 
 end ShrinkVertexHistory
-
-namespace NativeOwnerSchedule.SelectedShrinks
-
-open Geometry SixPartyLayout ShrinkVertexStep
-
-variable {K : Type} [Field K] {S : ShrinkGrid K} {port suffix : ℕ}
-
-end NativeOwnerSchedule.SelectedShrinks
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

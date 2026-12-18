@@ -68,20 +68,3 @@ theorem packedProcessorCount_eq_rectangle (checker processor : Desc) (src width 
   rfl
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
-
-namespace Cslib.WordRAM.Probe.NativeTraceCheck
-
-open Circuits Circuits.Boolean Turing.MultiTapeTM Turing.MultiTapeTM.Universal
-open RegisterTrace.Compiler.PairSweep RegisterTrace.Jobs
-
-end Cslib.WordRAM.Probe.NativeTraceCheck
-
-namespace Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
-
-open Circuits Circuits.Boolean Turing.MultiTapeTM Turing.MultiTapeTM.Universal
-open Jobs Jobs.CheckerPins ConsumerIngress
-open scoped Nat
-
-variable {n o : ℕ} (c : Circuit signature n o)
-
-end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

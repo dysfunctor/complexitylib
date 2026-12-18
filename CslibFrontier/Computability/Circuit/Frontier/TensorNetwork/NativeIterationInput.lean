@@ -42,10 +42,4 @@ structure FrameLayout.WordLimits (s : FrameLayout) (T : BlockTables K D) (i t : 
     (2 ^ shrinkBits (T.degrees.headD T.port) (laneBits T.port s.suffix T.degrees.tail))
   tagFit : Fits w (2 ^ tagBits T.degree)
 
-namespace Stage
-
-variable {i t : Params} {w low : ℕ} {e : D ≃ Fin (Fintype.card D)} {rom mem : ℕ → ℕ}
-
-end Stage
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock

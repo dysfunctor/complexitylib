@@ -34,9 +34,6 @@ namespace SortedMemoryStartup
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.Compiler
 open Butterfly Butterfly.Clock Butterfly.Layers Butterfly.NativeWeightedBucket
 
-namespace Carry
-
-end Carry
 namespace Bank
 
 private abbrev edge : Fin 26 := 14

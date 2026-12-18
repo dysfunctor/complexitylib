@@ -27,10 +27,6 @@ variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] {T : BlockTables K D
 /-- Fixed register-bank size including the two graph relabeling passes. -/
 abbrev rowSize (i t : Params) (T : BlockTables K D) := (registers i t T.degrees.tail + 93 + 14) + 50
 
-namespace Stage
-
-end Stage
-
 /-- Successive selected stages represent the same network on both sides of each handoff. -/
 def Adjacent : List (Stage T v) → Prop
   | [] | [_] => True

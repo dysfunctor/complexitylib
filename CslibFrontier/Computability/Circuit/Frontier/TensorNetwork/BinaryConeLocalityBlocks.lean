@@ -25,34 +25,6 @@ widths outside the region of a port, and so for one whole selected block.
 
 @[expose] public section
 
-namespace Cslib.Circuits.Frontier.ShrinkPacking
-
-namespace WidthNetwork
-
-variable {V E V' E' K : Type} {src dst : E → V}
-
-end WidthNetwork
-
-namespace BinaryLane.ShrinkVertexStep
-
-open Geometry SixPartyLayout WidthNetwork
-
-variable {K : Type} [Field K] (S : ShrinkGrid K) {n j r out : ℕ}
-  {A : Level n (2 ^ j) (shrinkBits j r)} {B : Level (n * 2 ^ tagBits (2 ^ j)) out r}
-  (step : ShrinkVertexStep A B)
-
-end BinaryLane.ShrinkVertexStep
-
-namespace BinaryLane.NativeOwnerSchedule.SelectedShrinks
-
-open Geometry SixPartyLayout WidthNetwork
-
-variable {K : Type} [Field K] {S : ShrinkGrid K} {port suffix : ℕ}
-
-end BinaryLane.NativeOwnerSchedule.SelectedShrinks
-
-end Cslib.Circuits.Frontier.ShrinkPacking
-
 namespace Cslib.Circuits.Frontier.PortRefresh.BundlePlan
 
 open Finset PartyTensor RotationMap ShrinkPacking
@@ -87,16 +59,6 @@ theorem blockWidth_eq {P P' : BundlePlan X n} (hbase : P.base = P'.base)
   · exact (hw k _).2
 
 end Cslib.Circuits.Frontier.PortRefresh.BundlePlan
-
-namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
-
-open PortRefresh RotationMap WidthNetwork
-
-variable {K D : Type} [Field K] {n p r d₀ pad : ℕ}
-  (L : Level n (2 ^ p) (p + r)) {ports : RotationMap (Fin (2 ^ p)) D} (hn : 2 ≤ 2 ^ p)
-  (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-
-end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 

@@ -188,10 +188,6 @@ theorem card_wiringRecords_freeWord {p n links free s : ℕ} (F : FreeDiagram p 
 
 end Evaluation
 
-section Clock
-
-end Clock
-
 section Butterfly
 
 theorem freeDiagram_start_bounded {w s n p links free : ℕ} (F : FreeDiagram p n links free)

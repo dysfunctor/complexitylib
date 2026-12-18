@@ -143,14 +143,3 @@ theorem original_arrival (u : NumberedPosition n (p + r)) (k : Fin (2 ^ p))
 variable [Fintype D] [DecidableEq D]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
-
-
-namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.OriginalPortRecords
-
-variable {n degree lanes : ℕ} {K W E : Type} [CommSemiring K]
-  {A : Level n degree lanes} {N : A.Network K}
-  {src dst : E → W} {M : WidthNetwork src dst K}
-  {place : NumberedPosition n lanes → W} {records : RecordFamily W}
-  {eval : PreparedContraction N M place records.Address}
-
-end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.OriginalPortRecords

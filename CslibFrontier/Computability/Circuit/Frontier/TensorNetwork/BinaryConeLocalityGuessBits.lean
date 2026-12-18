@@ -72,12 +72,6 @@ theorem ncard_rows_le : ∀ {js : List ℕ} {n : ℕ}
 
 end ShrinkVertexHistory
 
-namespace NativeOwnerSchedule.SelectedShrinks
-
-variable {K : Type} [Field K] {S : ShrinkGrid K} {port suffix : ℕ}
-
-end NativeOwnerSchedule.SelectedShrinks
-
 namespace PlacementTable.NativeBlock
 
 open BlockTables NativeOwnerSchedule

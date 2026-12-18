@@ -393,12 +393,6 @@ open NativeRetainedOldFactors (retainedBucketLiterals)
 
 namespace BlockTables
 
-section Shift
-
-variable {K D : Type} [Field K] [Fintype D] [DecidableEq D] (T : BlockTables K D)
-
-end Shift
-
 /-! ### The owners of a decoded summand from the seeds -/
 
 section Family

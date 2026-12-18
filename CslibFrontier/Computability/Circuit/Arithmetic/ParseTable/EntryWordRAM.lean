@@ -40,19 +40,6 @@ theorem exists_timeSpace_bound {T S : ℕ → ℕ} (hT : PolynomiallyBounded T)
   exact ⟨c, d, fun {n limit} hn => max_le_iff.mp
     ((h n).trans (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.succ_le_succ hn) d)))⟩
 
-namespace ParseTable
-
-open CartierRow MvPolynomial
-
-variable {k : Type*} [Field k] [Finite k] {p a b : ℕ} [Fact p.Prime] [CharP k p]
-  [Algebra (ZMod p) k]
-
-
-
-variable {m n s : ℕ} [Fintype (DegreeIndex m n)]
-
-end ParseTable
-
 end Cslib.Circuits.Arithmetic
 
 end

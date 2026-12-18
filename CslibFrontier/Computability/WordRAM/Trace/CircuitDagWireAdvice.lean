@@ -247,11 +247,3 @@ private theorem eval_adviceSubstExpr {a w : ℕ} (advice : List (Fin (2 ^ a) × 
   · rfl
 
 end Cslib.WordRAM.RegisterTrace.Compiler.DagWires
-
-namespace Cslib.Circuits.Boolean.Dag
-
-open WireExpr Cslib.WordRAM RegisterTrace.Compiler.DagWires
-
-variable {F : Type} [DagCodeFamily F] {D : Dag WireExpr SubstExpr F} {i : ℕ}
-
-end Cslib.Circuits.Boolean.Dag

@@ -117,11 +117,4 @@ open Algorithms.WordRAM WordRAM WordRAM.Realization DataStructure
 def positionNumber (n r : ℕ) : Fin n × BitString r ≃ Fin (n * 2 ^ r) :=
   ((Equiv.refl (Fin n)).prodCongr (BitString.equivFin r)).trans finProdFinEquiv
 
-namespace ShrinkVertexStep
-
-variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
-  {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
-
-end ShrinkVertexStep
-
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

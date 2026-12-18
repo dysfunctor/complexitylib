@@ -35,10 +35,6 @@ quantities keying the leaf agree; the registers hold these quantities.
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking
 
-namespace Recipe
-
-end Recipe
-
 namespace BinaryLane
 
 open Recipe NativeOwnerSchedule PlacementTable.NativeBlock
