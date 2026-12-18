@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.Trace.RowAdjacency
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -137,15 +136,6 @@ theorem address_correct (f : AddressFamily) {r k : ℕ} (L : ℕ) (y : Row r k) 
 /-- Prepare an entire clock of ROM requests, one generated address block per slot. -/
 def addresses (f : AddressFamily) (L k t : ℕ) : Circuit signature (t * (2 * k)) (t * pcBits L) :=
   (f.circuitry (L,k)).replicate t
-
-/-- Gate-code generation for the whole address bank. -/
-theorem addresses_uniform (f : AddressFamily) :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => (addresses f p.1.1 p.1.2 p.2).code)
-      (encProd (encProd encNat encUnary) encUnary) encCode := by
-  have hp := fst params encUnary
-  have hk := (snd encNat encUnary).comp hp
-  exact Circuit.computableInPolyTime_code_replicate (unary_to_binary.comp (unary_mul' (const 2) hk))
-    (snd params encUnary) (f.uniform.comp hp)
 
 /-- Attach the generated address bank to one shared ROM and all of its request outputs. -/
 @[expose] def fetchRows (f : AddressFamily) {r : ℕ} (w k t : ℕ) (p : List (Instruction .exact r)) :
@@ -358,69 +348,6 @@ theorem comparison_uniform (sel : SelectFamily) (cmp : RowAdjacency.Family) :
       (encProd encUnary encUnary) encCode := sel.uniform.comp ((const (encOut := encNat) 0).prod hk)
   exact Circuit.computableInPolyTime_code_comp (unary_to_binary.comp (unary_mul' (const 13) hk))
     cmp.uniform hsel
-
-private theorem rowPins_val (q n t : ℕ) (i : Fin (t * (q + n))) :
-    (rowPins q n t i).val = if i.val % (q + n) < q then
-      i.val % (q + n) + q * (i.val / (q + n))
-    else t * q + ((i.val % (q + n) - q) + n * (i.val / (q + n))) := by
-  have hd : ((finProdFinEquiv.symm i).1 : ℕ) = i.val / (q + n) := rfl
-  have hm : ((finProdFinEquiv.symm i).2 : ℕ) = i.val % (q + n) := rfl
-  rw [← hd, ← hm]
-  obtain ⟨⟨a,b⟩,rfl⟩ := finProdFinEquiv.surjective i
-  simp only [rowPins, Equiv.symm_apply_apply]
-  refine Fin.addCases (fun l => ?_) (fun h => ?_) b <;>
-    simp [finProdFinEquiv_apply_val]
-
-/-- Native generation of every fetched/auxiliary interleaving wire. -/
-theorem rowPins_uniform {α : Type} {enc : α ↪ List Bool} {q n t : α → ℕ}
-    (hq : ComputableInPolyTime q enc encUnary) (hn : ComputableInPolyTime n enc encUnary)
-    (ht : ComputableInPolyTime t enc encUnary) :
-    ComputableInPolyTime (fun p => (Circuit.wiring signature (rowPins (q p) (n p) (t p))).code)
-      enc encCode := by
-  have hm := unary_mul' ht (unary_add' hq hn)
-  apply Circuit.computableInPolyTime_code_wiring hm
-  let ei := Circuit.encWithFinUnary enc (fun p => t p * (q p + n p))
-  have hp := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
-  have hi := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
-  have ha := hq.comp hp
-  have hb := hn.comp hp
-  have hc := ht.comp hp
-  have hm := unary_mod' hi (unary_add' ha hb)
-  have hd := unary_div' hi (unary_add' ha hb)
-  simp only [rowPins_val]
-  exact unary_to_binary.comp (ite_decide (unary_lt' hm ha) (unary_add' hm (unary_mul' ha hd))
-    (unary_add' (unary_mul' hc ha) (unary_add' (unary_sub' hm ha) (unary_mul' hb hd))))
-
-/-- Generate all gates and interleaving wire numbers joining a shared program fetch to the
-replicated datapath. Both producer gate codes can be supplied as uniform input functions. -/
-theorem afterFetch_uniform {α : Type} {enc : α ↪ List Bool} {a q n m t : α → ℕ}
-    {rom : (p : α) → Circuit signature (t p * a p) (t p * q p)}
-    {c : (p : α) → Circuit signature (q p + n p) (m p)}
-    (ha : ComputableInPolyTime a enc encUnary) (hq : ComputableInPolyTime q enc encUnary)
-    (hn : ComputableInPolyTime n enc encUnary) (ht : ComputableInPolyTime t enc encUnary)
-    (hr : ComputableInPolyTime (fun p => (rom p).code) enc encCode)
-    (hc : ComputableInPolyTime (fun p => (c p).code) enc encCode) :
-    ComputableInPolyTime (fun p => (afterFetch (t p) (rom p) (c p)).code) enc encCode := by
-  have hta := unary_mul' ht ha
-  have htn := unary_mul' ht hn
-  have htotal := unary_to_binary.comp (unary_add' hta htn)
-  have left : ComputableInPolyTime (fun p => (Circuit.wiring signature
-      (Fin.castAdd (t p * n p) : Fin (t p * a p) → _)).code) enc encCode := by
-    apply Circuit.computableInPolyTime_code_wiring hta
-    exact Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := _))
-  have right : ComputableInPolyTime (fun p => (Circuit.wiring signature
-      (Fin.natAdd (t p * a p) : Fin (t p * n p) → _)).code) enc encCode := by
-    apply Circuit.computableInPolyTime_code_wiring htn
-    let ei := Circuit.encWithFinUnary enc (fun p => t p * n p)
-    have hp := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
-    have hi := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
-    exact unary_to_binary.comp (unary_add' (hta.comp hp) hi)
-  unfold afterFetch
-  exact Circuit.computableInPolyTime_code_comp htotal
-    (Circuit.computableInPolyTime_code_replicate (unary_to_binary.comp (unary_add' hq hn)) ht hc)
-    (Circuit.computableInPolyTime_code_comp htotal (rowPins_uniform hq hn ht)
-      (Circuit.computableInPolyTime_code_append htotal
-        (Circuit.computableInPolyTime_code_comp htotal hr left) right))
 
 /-- Address selection, one shared instruction table, and the complete running datapath. -/
 @[expose] def fetchActions (addr : AddressFamily) (family : PublicControl.Family)

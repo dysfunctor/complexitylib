@@ -397,27 +397,6 @@ theorem size_joint (family : Family) (alu : ExactArithmetic.Family) (r w : ℕ) 
     (joint family alu r w).size = (family.circuitry r w).size + (alu.circuitry r w).size := by
   simp [joint]
 
-/-- Native polynomial-time generation of the actual joined circuit, including the wire
-indices that project out the choice and load inputs for the arithmetic datapath. -/
-theorem joint_uniform (family : Family) (alu : ExactArithmetic.Family) :
-    ComputableInPolyTime (fun q : ℕ × ℕ => (joint family alu q.1 q.2).code)
-      (encProd encUnary encUnary) encCode := by
-  let n := fun q : ℕ × ℕ => aluWidth q.2 + (q.1 * q.2 + (q.2 + 1))
-  let m := fun q : ℕ × ℕ => aluWidth q.2 + q.1 * q.2
-  have hn : ComputableInPolyTime n (encProd encUnary encUnary) encUnary := by
-    unfold n aluWidth; fun_prop
-  have hm : ComputableInPolyTime m (encProd encUnary encUnary) encUnary := by
-    unfold m aluWidth; fun_prop
-  have hval (r w : ℕ) (i : Fin (aluWidth w + r * w)) : (aluPins r w i).val = i.val := by
-    refine Fin.addCases (fun a => ?_) (fun b => ?_) i <;> simp [aluPins]
-  unfold joint
-  apply Circuit.computableInPolyTime_code_append (unary_to_binary.comp hn) family.uniform
-  apply Circuit.computableInPolyTime_code_comp (unary_to_binary.comp hn) alu.uniform
-  apply Circuit.computableInPolyTime_code_wiring hm
-  simp only [hval]
-  exact Circuit.computableInPolyTime_withFinUnary_val_binary
-    (id' (encIn := Circuit.encWithFinUnary (encProd encUnary encUnary) m))
-
 /-- Read the control packet and the arithmetic writeback from the joined output buses. -/
 @[expose] def outputEvent {r w : ℕ} (s : Registers r) (q : Fin (2 ^ w))
     (out : BitString ((4 + ((w + 1) + ((w + 1) + (w + 1)))) + (r * w + 1))) :

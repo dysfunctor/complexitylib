@@ -293,23 +293,6 @@ def comparisonBank (sel : SelectFamily) (cmp : RowAdjacency.Family) (r w k : ℕ
     Circuit signature (actionWidth r w + (rowWidth r k + (rowWidth r k + (w + 1)))) ((r + 2) * 1) :=
   ((comparison sel cmp r k).replicate (r + 2)).comp (allInputs r w k)
 
-/-- Native uniformity includes the raw comparison-input wiring, selectors and checks. -/
-theorem comparisonBank_uniform (sel : SelectFamily) (cmp : RowAdjacency.Family)
-    {α : Type} {enc : α ↪ List Bool} {r w k : α → ℕ}
-    (hr : ComputableInPolyTime r enc encUnary) (hw : ComputableInPolyTime w enc encUnary)
-    (hk : ComputableInPolyTime k enc encUnary) :
-    ComputableInPolyTime (fun x => (comparisonBank sel cmp (r x) (w x) (k x)).code)
-      enc encCode := by
-  unfold comparisonBank
-  apply Circuit.computableInPolyTime_code_comp
-    (unary_to_binary.comp (show ComputableInPolyTime (fun x => actionWidth (r x) (w x) +
-      (rowWidth (r x) (k x) + (rowWidth (r x) (k x) + (w x + 1)))) enc encUnary by
-        unfold actionWidth packetWidth rowWidth; fun_prop))
-    _ (allInputs_uniform hr hw hk)
-  exact Circuit.computableInPolyTime_code_replicate
-    (unary_to_binary.comp (unary_mul' (const 13) hk))
-    (unary_add' hr (const 2)) ((comparison_uniform sel cmp).comp (hr.prod hk))
-
 /-- All wiring across the columns costs two additional gates per row. -/
 theorem size_comparisonBank (sel : SelectFamily) (cmp : RowAdjacency.Family) (r w k : ℕ) :
     (comparisonBank sel cmp r w k).size = 2 + (r + 2) * (comparison sel cmp r k).size := by

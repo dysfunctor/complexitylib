@@ -199,28 +199,6 @@ private def emitRow (emit : Family) (r w k : ℕ) :
     Circuit signature (actionWidth r w + auxWidth r w k) (outputWidth w) :=
   (emit.circuitry w k).comp (Circuit.wiring signature (emitterPins r w k))
 
-private theorem emitRow_uniform (emit : Family) {α : Type} {enc : α ↪ List Bool} {r w k : α → ℕ}
-    (hr : ComputableInPolyTime r enc encUnary) (hw : ComputableInPolyTime w enc encUnary)
-    (hk : ComputableInPolyTime k enc encUnary) :
-    ComputableInPolyTime (fun x => (emitRow emit (r x) (w x) (k x)).code) enc encCode := by
-  have ha : ComputableInPolyTime (fun x => actionWidth (r x) (w x)) enc encUnary := by
-    unfold actionWidth packetWidth; fun_prop
-  have haux : ComputableInPolyTime (fun x => auxWidth (r x) (w x) (k x)) enc encUnary := by
-    unfold auxWidth rowWidth; fun_prop
-  have ho : ComputableInPolyTime (fun x => k x + packetWidth (w x)) enc encUnary := by
-    unfold packetWidth; fun_prop
-  unfold emitRow
-  apply Circuit.computableInPolyTime_code_comp (unary_to_binary.comp (unary_add' ha haux))
-    (emit.uniform.comp (hw.prod hk))
-  apply Circuit.computableInPolyTime_code_wiring ho
-  let ei := Circuit.encWithFinUnary enc (fun x => k x + packetWidth (w x))
-  have hx := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
-  have hi := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
-  have hk' := hk.comp hx
-  simp only [emitterPins_val]
-  exact unary_to_binary.comp (ite_decide (unary_lt' hi hk')
-    (unary_add' (ha.comp hx) hi) (unary_sub' hi hk'))
-
 private theorem eval_emitRow (emit : Family) {r w k : ℕ} (out : BitString (actionWidth r w))
     (prior next : Row r k) (slot : Slot w) :
     List.ofFn ((emitRow emit r w k).eval interpretation (comparisonRow out prior next slot)) =
@@ -254,32 +232,6 @@ def bindEvents (emit : Family) (sel : SelectFamily) (cmp : RowAdjacency.Family) 
     Circuit signature (clockWidth (rowWidth r k) (w + 1) t)
       (t * ((r + 2) * 1) + t * outputWidth w) :=
   bindEvents emit sel cmp r w k t (actionClock addr family alu w k t h p)
-
-/-- Generating the event-output clock requires just the one shared action producer. -/
-theorem bindEvents_uniform (emit : Family) (sel : SelectFamily) (cmp : RowAdjacency.Family)
-    {α : Type} {enc : α ↪ List Bool} {r w k t : α → ℕ}
-    {run : (x : α) → Circuit signature (clockWidth (rowWidth (r x) (k x)) (w x + 1) (t x))
-      (t x * actionWidth (r x) (w x))}
-    (hr : ComputableInPolyTime r enc encUnary) (hw : ComputableInPolyTime w enc encUnary)
-    (hk : ComputableInPolyTime k enc encUnary) (ht : ComputableInPolyTime t enc encUnary)
-    (hact : ComputableInPolyTime (fun x => (run x).code) enc encCode) :
-    ComputableInPolyTime (fun x => (bindEvents emit sel cmp (r x) (w x) (k x) (t x) (run x)).code)
-      enc encCode := by
-  have hd := unary_mul' (unary_add' hr (const 2)) hk
-  have hs := unary_add' hw (const 1)
-  have hn := unary_add' (unary_add' hd (unary_mul' ht hd)) (unary_mul' ht hs)
-  have ha : ComputableInPolyTime (fun x => actionWidth (r x) (w x)) enc encUnary := by
-    unfold actionWidth packetWidth; fun_prop
-  have hx := unary_add' hd (unary_add' hd hs)
-  have hrow := unary_to_binary.comp (unary_add' ha hx)
-  unfold bindEvents
-  exact Circuit.computableInPolyTime_code_comp (unary_to_binary.comp hn)
-    (Circuit.computableInPolyTime_code_append
-      (unary_to_binary.comp (unary_mul' ht (unary_add' ha hx)))
-      (Circuit.computableInPolyTime_code_replicate hrow ht
-        (comparisonBank_uniform sel cmp hr hw hk))
-      (Circuit.computableInPolyTime_code_replicate hrow ht (emitRow_uniform emit hr hw hk)))
-    (join_uniform hn ht ha hx hact (rowAux_uniform hd hs ht))
 
 /-- The comparison-output prefix is precisely the original public state check. -/
 theorem eval_circuitry_checks (emit : Family) (addr : AddressFamily) (sel : SelectFamily)
@@ -361,36 +313,6 @@ def checkMemory {n checks t w : ℕ}
   ((Circuit.id signature (checks + t * outputWidth w)).append
     ((Probe.adviceTraceCheck (w + 1) w t advice).comp
       (Circuit.wiring signature (probePins checks t w)))).comp out
-
-/-- Generate the memory verdict and all original outputs using just one copy of the
-clock and the exact fixed-advice memory compiler. -/
-theorem checkMemory_uniform {α : Type} {enc : α ↪ List Bool} {n checks t w : α → ℕ}
-    {advice : (x : α) → List (Fin (2 ^ (w x + 1)) × Fin (2 ^ w x))}
-    {out : (x : α) → Circuit signature (n x) (checks x + t x * outputWidth (w x))}
-    (hn : ComputableInPolyTime n enc encNat) (hp : ComputableInPolyTime checks enc encUnary)
-    (ht : ComputableInPolyTime t enc encUnary) (hw : ComputableInPolyTime w enc encUnary)
-    (hadvice : ComputableInPolyTime (fun x => (advice x).map fun p => (p.1.val, p.2.val))
-      enc (encList (encProd encNat encNat)))
-    (hout : ComputableInPolyTime (fun x => (out x).code) enc encCode) :
-    ComputableInPolyTime (fun x => (checkMemory (advice x) (out x)).code) enc encCode := by
-  have ha := unary_add' hw (const 1)
-  have hprobe := unary_add' (unary_add' ha hw) (const 1)
-  have hslot := unary_add' hprobe (const 3)
-  have hwidth := unary_add' hp (unary_mul' ht hslot)
-  have hb := unary_to_binary.comp hwidth
-  unfold checkMemory
-  apply Circuit.computableInPolyTime_code_comp hn _ hout
-  apply Circuit.computableInPolyTime_code_append hb (Circuit.computableInPolyTime_code_id hwidth)
-  apply Circuit.computableInPolyTime_code_comp hb
-    (Probe.adviceTraceCheck_uniform ha hw ht hadvice)
-  apply Circuit.computableInPolyTime_code_wiring (unary_mul' ht hprobe)
-  let ei := Circuit.encWithFinUnary enc (fun x => t x * probeWidth (w x))
-  have hx := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
-  have i := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
-  have s := hprobe.comp hx
-  simp only [probePins_val]
-  exact unary_to_binary.comp (unary_add' (hp.comp hx)
-    (unary_add' (unary_mod' i s) (unary_mul' (hslot.comp hx) (unary_div' i s))))
 
 /-- The leading clock outputs are preserved verbatim. -/
 theorem eval_checkMemory_outputs {n checks t w : ℕ}

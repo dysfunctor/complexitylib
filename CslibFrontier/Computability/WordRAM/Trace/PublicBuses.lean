@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.PublicWiring
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
 # Physical buses for the shared-fetch public circuit
@@ -30,7 +27,6 @@ public section
 namespace Cslib.WordRAM.RegisterTrace.Compiler.PublicBuses
 
 open Circuits Circuits.Boolean BinaryChoice Jobs RowAdjacency PublicWiring
-open Turing.MultiTapeTM ComputableInPolyTime
 
 private def headerPins (r k : ℕ) : Fin (2 * k) → Fin ((r + 2) * k) :=
   Fin.castLE (Nat.mul_le_mul_right k (by omega))
@@ -121,66 +117,6 @@ theorem eval_prepare {r w k t : ℕ} (h : w ≤ k) (ys : Fin t → Row r k) (xs 
     simp only [Circuit.eval_wiring, block_rowBits_symm, regPins_eval, slotBits,
       BitString.block_blocksEquiv_symm]
 
-private theorem regPins_val (r w k : ℕ) (h : w ≤ k) (i : Fin (r * w)) :
-    (regPins r w k h i).val = i.val % w + k * (i.val / w + 2) := rfl
-
-private theorem header_uniform {α : Type} {enc : α ↪ List Bool} {r k : α → ℕ}
-    (hk : ComputableInPolyTime k enc encUnary) :
-    ComputableInPolyTime (fun a => (Circuit.wiring signature (headerPins (r a) (k a))).code)
-      enc encCode := by
-  apply Circuit.computableInPolyTime_code_wiring (unary_mul' (const 2) hk)
-  exact Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := _))
-
-private theorem regs_uniform {α : Type} {enc : α ↪ List Bool} {r w k : α → ℕ}
-    (hr : ComputableInPolyTime r enc encUnary) (hw : ComputableInPolyTime w enc encUnary)
-    (hk : ComputableInPolyTime k enc encUnary) (h : ∀ a, w a ≤ k a) :
-    ComputableInPolyTime (fun a => (Circuit.wiring signature
-      (regPins (r a) (w a) (k a) (h a))).code) enc encCode := by
-  apply Circuit.computableInPolyTime_code_wiring (unary_mul' hr hw)
-  let ei := Circuit.encWithFinUnary enc (fun a => r a * w a)
-  have hp := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
-  have hi := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
-  have hv := hw.comp hp
-  have hk' := hk.comp hp
-  simp only [regPins_val]
-  exact unary_to_binary.comp (unary_add' (unary_mod' hi hv)
-    (unary_mul' hk' (unary_add' (unary_div' hi hv) (const 2))))
-
-/-- Native uniform gate-code generation for projection and alignment of every public input
-row, including the complete address and low-register buses. -/
-theorem prepare_uniform {α : Type} {enc : α ↪ List Bool} {r w k t : α → ℕ}
-    (hr : ComputableInPolyTime r enc encUnary) (hw : ComputableInPolyTime w enc encUnary)
-    (hk : ComputableInPolyTime k enc encUnary) (ht : ComputableInPolyTime t enc encUnary)
-    (h : ∀ a, w a ≤ k a) :
-    ComputableInPolyTime (fun a => (prepare (r a) (w a) (k a) (t a) (h a)).code) enc encCode := by
-  let n := fun a => (r a + 2) * k a
-  have hn : ComputableInPolyTime n enc encUnary := unary_mul' (unary_add' hr (const 2)) hk
-  have htn := unary_mul' ht hn
-  have htw := unary_mul' ht (unary_add' hw (const 1))
-  have htotal := unary_to_binary.comp (unary_add' htn htw)
-  have left : ComputableInPolyTime (fun a => (Circuit.wiring signature
-      (Fin.castAdd (t a * (w a + 1)) : Fin (t a * n a) → _)).code) enc encCode := by
-    apply Circuit.computableInPolyTime_code_wiring htn
-    exact Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := _))
-  have right : ComputableInPolyTime (fun a => (Circuit.wiring signature
-      (Fin.natAdd (t a * n a) : Fin (t a * (w a + 1)) → _)).code) enc encCode := by
-    apply Circuit.computableInPolyTime_code_wiring htw
-    let ei := Circuit.encWithFinUnary enc (fun a => t a * (w a + 1))
-    have hp := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
-    have hi := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
-    exact unary_to_binary.comp (unary_add' (htn.comp hp) hi)
-  have he := Circuit.computableInPolyTime_code_replicate (unary_to_binary.comp hn) ht
-    (header_uniform (r := r) hk)
-  have hv := Circuit.computableInPolyTime_code_replicate (unary_to_binary.comp hn) ht
-    (regs_uniform hr hw hk h)
-  unfold prepare
-  exact Circuit.computableInPolyTime_code_append htotal
-    (Circuit.computableInPolyTime_code_comp htotal he left)
-    (Circuit.computableInPolyTime_code_comp htotal
-      (rowPins_uniform (unary_mul' hr hw) (unary_add' hw (const 1)) ht)
-      (Circuit.computableInPolyTime_code_append htotal
-        (Circuit.computableInPolyTime_code_comp htotal hv left) right))
-
 /-- The shared frontend now consumes ordinary packed predecessor words and raw public slots. -/
 @[expose] def fromRows (addr : AddressFamily) (family : PublicControl.Family)
     (alu : ExactArithmetic.Family)
@@ -260,33 +196,6 @@ theorem eval_shiftRows {r k w t : ℕ} (start : Row r k) (ys : Fin t → Row r k
       Fin.append v x ∘ Fin.natAdd _ = x := by funext i; simp
   simp only [shiftRows, Circuit.eval_append, Circuit.eval_comp, Circuit.eval_wiring, hf, hr,
     prefix_eval]
-
-/-- Generate every wire index in the chronological predecessor shift. -/
-theorem shiftRows_uniform {α : Type} {enc : α ↪ List Bool} {D S t : α → ℕ}
-    (hd : ComputableInPolyTime D enc encUnary) (hs : ComputableInPolyTime S enc encUnary)
-    (ht : ComputableInPolyTime t enc encUnary) :
-    ComputableInPolyTime (fun a => (shiftRows (D a) (S a) (t a)).code) enc encCode := by
-  have htd := unary_mul' ht hd
-  have hall := unary_add' hd htd
-  have hts := unary_mul' ht hs
-  have hin := unary_to_binary.comp (unary_add' hall hts)
-  have hp : ComputableInPolyTime
-      (fun a => (Circuit.wiring signature (prefixPins (D a) (t a))).code) enc encCode := by
-    apply Circuit.computableInPolyTime_code_wiring htd
-    exact Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := _))
-  have left : ComputableInPolyTime (fun a => (Circuit.wiring signature
-      (Fin.castAdd (t a * S a) : Fin (D a + t a * D a) → _)).code) enc encCode := by
-    apply Circuit.computableInPolyTime_code_wiring hall
-    exact Circuit.computableInPolyTime_withFinUnary_val_binary (id' (encIn := _))
-  have right : ComputableInPolyTime (fun a => (Circuit.wiring signature
-      (Fin.natAdd (D a + t a * D a) : Fin (t a * S a) → _)).code) enc encCode := by
-    apply Circuit.computableInPolyTime_code_wiring hts
-    let ei := Circuit.encWithFinUnary enc (fun a => t a * S a)
-    have ha := Circuit.computableInPolyTime_withFinUnary_fst (id' (encIn := ei))
-    have hi := Circuit.computableInPolyTime_withFinUnary_val (id' (encIn := ei))
-    exact unary_to_binary.comp (unary_add' (hall.comp ha) hi)
-  exact Circuit.computableInPolyTime_code_append hin
-    (Circuit.computableInPolyTime_code_comp hin hp left) right
 
 /-- The full action computation starts from one initial state, one guessed successor row
 per clock tick, and the public slots; predecessor rows are never supplied twice. -/
