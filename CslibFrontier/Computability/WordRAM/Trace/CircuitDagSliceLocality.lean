@@ -401,247 +401,6 @@ private theorem LeafCountSpec.step {D : AugDag} {w : ℕ → ℕ} {d node l r : 
     dsimp only [count]
     omega
 
-/-! ### Pure `DagState` builders (`PureBuilder`) -/
-
-private def dummyState (m : ℕ) : DagState :=
-  ⟨List.replicate m (.wire 0 0 idE)⟩
-
--- The appended nodes and the returned indices depend on the initial node list
--- only through its length. In particular the prefix can contain either advice slice.
-private def PureBuilder {α : Type} (F : DagState → DagState × α) : Prop :=
-  ∃ (tail : ℕ → List AugNode) (ret : ℕ → α),
-    ∀ s : DagState, F s = (⟨s.nodes ++ tail s.nodes.length⟩, ret s.nodes.length)
-
-private theorem PureBuilder.extends {α : Type} {F : DagState → DagState × α}
-    (hF : PureBuilder F) (s : DagState) : s.Extends (F s).1 := by
-  obtain ⟨tF, rF, hFeq⟩ := hF
-  rw [hFeq s]
-  exact ⟨by simp, fun i hi => by simp [List.getElem?_append_left hi]⟩
-
-private theorem PureBuilder.inDag {α : Type} {F : DagState → DagState × α}
-    (hF : PureBuilder F) {s t : DagState} {x : α} {D : AugDag}
-    (heq : F s = (t, x)) (ht : t.InDag D) : s.InDag D :=
-  (hF.extends s).inDag (by rw [heq]; exact ht)
-
--- A dummy prefix of the same length gives canonical witnesses for both functions.
-private theorem pureBuilder_of_eq {α : Type} {F : DagState → DagState × α}
-    (h : ∀ s : DagState, F s =
-      (⟨s.nodes ++ ((F (dummyState s.nodes.length)).1.nodes.drop s.nodes.length)⟩,
-        (F (dummyState s.nodes.length)).2)) :
-    PureBuilder F :=
-  ⟨fun m => (F (dummyState m)).1.nodes.drop m, fun m => (F (dummyState m)).2, h⟩
-
-private theorem drop_replicate_append (m : ℕ) (x : AugNode) (l : List AugNode) :
-    (List.replicate m x ++ l).drop m = l :=
-  List.drop_left' (List.length_replicate ..)
-
-private theorem pureBuilder_buildLayer (r n cmp : ℕ) :
-    PureBuilder (fun s => s.buildLayer r n cmp) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildLayer, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildHalves (a b n r l rt : ℕ) :
-    PureBuilder (fun s => s.buildHalves a b n r l rt) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildHalves, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildChain (inp a b n m r fst snd : ℕ) :
-    PureBuilder (fun s => s.buildChain inp a b n m r fst snd) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildChain, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildSortTraceAux (r cmpT cmpF : ℕ) :
-    ∀ d, PureBuilder (fun s => DagState.buildSortTraceAux r cmpT cmpF d s)
-  | 0 => by
-    refine pureBuilder_of_eq fun s => ?_
-    simp only [DagState.buildSortTraceAux, DagState.push, dummyState,
-      List.length_replicate, drop_replicate_append]
-  | d + 1 => by
-    obtain ⟨tail, ret, ih⟩ := pureBuilder_buildSortTraceAux r cmpT cmpF d
-    -- Choose the suffix and return functions uniformly in the child indices,
-    -- so every level can use the same equations for its layers, halves and chains.
-    choose tLayer rLayer hLayer using pureBuilder_buildLayer
-    choose tHalves rHalves hHalves using pureBuilder_buildHalves
-    choose tChain rChain hChain using pureBuilder_buildChain
-    refine pureBuilder_of_eq fun s => ?_
-    simp only [DagState.buildSortTraceAux, ih, hLayer, hHalves, hChain, dummyState,
-      List.append_assoc, List.length_append, List.length_replicate, drop_replicate_append]
-
-private theorem pureBuilder_buildSortTrace {k r : ℕ} (key : Fin k → Fin r) (d : ℕ) :
-    PureBuilder (fun s => s.buildSortTrace key d) := by
-  choose tail ret hsort using pureBuilder_buildSortTraceAux
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildSortTrace, hsort, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildTraceCheck (d a w : ℕ) :
-    PureBuilder (fun s => s.buildTraceCheck d a w) := by
-  choose tSort rSort hSort using @pureBuilder_buildSortTrace
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildTraceCheck, DagState.buildBitonicSort, hSort, DagState.push, dummyState,
-    List.append_assoc, List.length_append, List.length_cons, List.length_nil,
-    List.length_replicate, drop_replicate_append]
-
-private theorem pureBuilder_buildUnlayer (r n sw : ℕ) :
-    PureBuilder (fun s => s.buildUnlayer r n sw) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildUnlayer, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildUnhalves (a b n r l rt : ℕ) :
-    PureBuilder (fun s => s.buildUnhalves a b n r l rt) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildUnhalves, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildUnchain (a b n r fst snd : ℕ) :
-    PureBuilder (fun s => s.buildUnchain a b n r fst snd) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildUnchain, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildUnsortAux (r sw : ℕ) :
-    ∀ d, PureBuilder (fun s => DagState.buildUnsortAux r sw d s)
-  | 0 => by
-    refine pureBuilder_of_eq fun s => ?_
-    simp only [DagState.buildUnsortAux, DagState.push, dummyState,
-      List.length_replicate, drop_replicate_append]
-  | d + 1 => by
-    obtain ⟨tail, ret, ih⟩ := pureBuilder_buildUnsortAux r sw d
-    choose tUnlayer rUnlayer hUnlayer using pureBuilder_buildUnlayer
-    choose tUnhalves rUnhalves hUnhalves using pureBuilder_buildUnhalves
-    choose tUnchain rUnchain hUnchain using pureBuilder_buildUnchain
-    refine pureBuilder_of_eq fun s => ?_
-    simp only [DagState.buildUnsortAux, ih, hUnlayer, hUnhalves, hUnchain, dummyState,
-      List.append_assoc, List.length_append, List.length_replicate, drop_replicate_append]
-
-private theorem pureBuilder_buildUnsort (width d : ℕ) :
-    PureBuilder (fun s => s.buildUnsort width d) := by
-  choose tail ret hsort using pureBuilder_buildUnsortAux
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildUnsort, hsort, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildBroadcast (count k width : ℕ) :
-    PureBuilder (fun s => s.buildBroadcast count k width) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildBroadcast, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildRouteValues (k d width : ℕ) :
-    PureBuilder (fun s => s.buildRouteValues k d width) := by
-  choose tSort rSort hSort using @pureBuilder_buildSortTrace
-  choose tBroadcast rBroadcast hBroadcast using pureBuilder_buildBroadcast
-  choose tUnsort rUnsort hUnsort using pureBuilder_buildUnsort
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildRouteValues, hSort, hBroadcast, hUnsort, DagState.push, dummyState,
-    List.append_assoc, List.length_append, List.length_cons, List.length_nil,
-    List.length_replicate, drop_replicate_append]
-
-private theorem pureBuilder_buildShiftRows (D S t : ℕ) :
-    PureBuilder (fun s => s.buildShiftRows D S t) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildShiftRows, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildJoin (n t a b l r : ℕ) :
-    PureBuilder (fun s => s.buildJoin n t a b l r) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildJoin, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildPrepare (r w k t : ℕ) :
-    PureBuilder (fun s => s.buildPrepare r w k t) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildPrepare, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildFetchRowsRaw (w k ticks : ℕ) (L : ClockLeaves) :
-    PureBuilder (fun s => s.buildFetchRowsRaw w k ticks L) := by
-  choose tRoute rRoute hRoute using pureBuilder_buildRouteValues
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildFetchRowsRaw, DagState.buildFetchRaw, DagState.buildCompactLookupRaw,
-    DagState.buildInstructionDecoder, hRoute, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildJointRaw (r w : ℕ) (L : ClockLeaves) :
-    PureBuilder (fun s => s.buildJointRaw r w L) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildJointRaw, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildAfterFetch (a q n t rom c : ℕ) :
-    PureBuilder (fun s => s.buildAfterFetch a q n t rom c) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildAfterFetch, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildActionClockRaw (r w k t : ℕ) (L : ClockLeaves) :
-    PureBuilder (fun s => s.buildActionClockRaw r w k t L) := by
-  choose tShift rShift hShift using pureBuilder_buildShiftRows
-  choose tPrep rPrep hPrep using pureBuilder_buildPrepare
-  choose tFetch rFetch hFetch using pureBuilder_buildFetchRowsRaw
-  choose tJoint rJoint hJoint using pureBuilder_buildJointRaw
-  choose tAfter rAfter hAfter using pureBuilder_buildAfterFetch
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildActionClockRaw, hShift, hPrep, hFetch, hJoint, hAfter, DagState.push,
-    dummyState, List.append_assoc, List.length_append, List.length_cons, List.length_nil,
-    List.length_replicate, drop_replicate_append]
-
-private theorem pureBuilder_buildRowAux (D S t : ℕ) :
-    PureBuilder (fun s => s.buildRowAux D S t) := by
-  choose tShift rShift hShift using pureBuilder_buildShiftRows
-  choose tJoin rJoin hJoin using pureBuilder_buildJoin
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildRowAux, hShift, hJoin, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildEventCircuitryRaw (r w k t : ℕ) (L : ClockLeaves) :
-    PureBuilder (fun s => s.buildEventCircuitryRaw r w k t L) := by
-  choose tClock rClock hClock using pureBuilder_buildActionClockRaw
-  choose tRow rRow hRow using pureBuilder_buildRowAux
-  choose tJoin rJoin hJoin using pureBuilder_buildJoin
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildEventCircuitryRaw, hClock, hRow, hJoin, DagState.buildComparisonBankRaw,
-    DagState.buildEmitRowRaw, DagState.push, dummyState, List.append_assoc, List.length_append,
-    List.length_cons, List.length_nil, List.length_replicate, drop_replicate_append]
-
-private theorem pureBuilder_buildClockOutputs (x y n orig writ : ℕ) :
-    PureBuilder (fun s => s.buildClockOutputs x y n orig writ) := by
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildClockOutputs, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
-private theorem pureBuilder_buildAugmentedWriterCheck {a w : ℕ} (d u n : ℕ)
-    (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))) (srcE : WireExpr) (base : ℕ) :
-    PureBuilder (fun s => s.buildAugmentedWriterCheck d u n advice srcE base) := by
-  choose tTrace rTrace hTrace using pureBuilder_buildTraceCheck
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [DagState.buildAugmentedWriterCheck, DagState.buildAugmentedReadCheck,
-    DagState.buildAdviceTraceCheck, hTrace, DagState.push, dummyState, List.append_assoc,
-    List.length_append, List.length_cons, List.length_nil, List.length_replicate,
-    drop_replicate_append]
-
 private theorem buildSortTraceAux_one_code_eq {D : AugDag} (hD : D.ChildrenEarlier)
     {k r cmpT cmpF : ℕ} {key : Fin k → Fin r} {st : DagState}
     (hT : D.code cmpT = (comparator key true).code)
@@ -1203,14 +962,13 @@ private def augTailBuilder (writL : ClockLeaves) (r w n t pc adviceLen origClock
 private theorem pureBuilder_augTail (writL : ClockLeaves)
     (r w n t pc adviceLen origClock idOut0 pins0 subIdx : ℕ) :
     PureBuilder (augTailBuilder writL r w n t pc adviceLen origClock idOut0 pins0 subIdx) := by
-  choose tTrace rTrace hTrace using pureBuilder_buildTraceCheck
-  choose tEvent rEvent hEvent using pureBuilder_buildEventCircuitryRaw
-  choose tClock rClock hClock using pureBuilder_buildClockOutputs
-  choose tWriter rWriter hWriter using @pureBuilder_buildAugmentedWriterCheck
-  refine pureBuilder_of_eq fun s => ?_
-  simp only [augTailBuilder, hTrace, hEvent, hClock, hWriter, DagState.push, dummyState,
-    List.append_assoc, List.length_append, List.length_cons, List.length_nil,
-    List.length_replicate, drop_replicate_append]
+  choose tTrace rTrace hTrace using PureBuilder.buildTraceCheck
+  choose tEvent rEvent hEvent using PureBuilder.buildEventCircuitryRaw
+  choose tClock rClock hClock using PureBuilder.buildClockOutputs
+  choose tWriter rWriter hWriter using @PureBuilder.buildAugmentedWriterCheck
+  refine PureBuilder.of_eq fun s => ?_
+  simp [augTailBuilder, hTrace, hEvent, hClock, hWriter, DagState.push,
+    List.drop_left' (List.length_replicate ..)]
 
 /-- Any two `buildAugmentedGraphRaw` calls differing only in their advice slice produce DAGs with
 identical `nodes.length`, `root`, `subIdx`, `cache`, `allGates`, identical nodes at all
@@ -1549,7 +1307,7 @@ private theorem buildTraceCheck_sort {D : AugDag} {s4 s5 : DagState} {d W tcN : 
   dsimp only at hr5
   obtain ⟨hInSt3, hxProj, hxSrt, hxPin, hxMid, -, -, -, hxTc⟩ :=
     dag_pushes hIn5 [ht4, ht5, ht6, ht7, ht8, ht9, ht10, hr5]
-  have hInSt2 := (pureBuilder_buildSortTraceAux ..).inDag ht3 hInSt3
+  have hInSt2 := (PureBuilder.buildSortTraceAux ..).inDag ht3 hInSt3
   obtain ⟨-, hxCmpT, hxCmpF⟩ := dag_pushes hInSt2 [ht1, ht2]
   exact ⟨st2, st3, cmpT, cmpF, mT, mF, stN, sF, adjN, midN, pinN, srtN, projN, ht3,
     hInSt3, hxCmpT, hxCmpF, hxTc, hxMid, hxPin, hxSrt, hxProj⟩
@@ -1729,17 +1487,17 @@ private theorem augmentedDagSlice_decomp
   have hre : D.root = rootN := by rw [hDraw]; rfl
   rw [← hre] at hxRoot
   obtain ⟨hIn22, hxChkW, hxAppW⟩ := dag_pushes hIn24 [hr23, hr24]
-  have hIn21 := (pureBuilder_buildAugmentedWriterCheck ..).inDag hr22 hIn22
+  have hIn21 := (PureBuilder.buildAugmentedWriterCheck ..).inDag hr22 hIn22
   obtain ⟨hIn10, hxCa1, hxLeft1, hxNa1, hxRight1, hxApp1, hxCa2, hxMid1, hxNa2, hxClkOut,
     hxIdOutW, hxWIn⟩ :=
     dag_pushes hIn21 [hr11, hr12, hr13, hr14, hr15, hr16, hr17, hr18, hr19, hr20, hr21]
-  have hIn9 := (pureBuilder_buildEventCircuitryRaw ..).inDag hr10 hIn10
+  have hIn9 := (PureBuilder.buildEventCircuitryRaw ..).inDag hr10 hIn10
   obtain ⟨hIn5, hxAtc, hxChk0, hxApp0, hxOrig⟩ := dag_pushes hIn9 [hr6, hr7, hr8, hr9]
   refine ⟨⟨s4, s5, tcN, hr5, ?_, hIn5⟩, ?_⟩
   · rw [← hatcNIdx, ← hsubNIdx]
     exact hxAtc
   intro ht
-  have hIn4 := (pureBuilder_buildTraceCheck ..).inDag hr5 hIn5
+  have hIn4 := (PureBuilder.buildTraceCheck ..).inDag hr5 hIn5
   obtain ⟨hIn1, hxIdOut0, hxPins0, hxSub⟩ := dag_pushes hIn4 [hr2, hr3, hr4]
   obtain ⟨st2, st3, cmpT, cmpF, mT, mF, stN, sF, adjN, midN, pinN, srtN, projN, ht3,
     hInSt3, hxCmpT, hxCmpF, hxTc, hxMid, hxPin, hxSrt, hxProj⟩ := buildTraceCheck_sort hr5 hIn5

@@ -291,7 +291,7 @@ private theorem compactLookupSubstExprRaw_row_hit (w ticks progLen : ℕ)
 theorem buildCompactLookupRaw_extends (s : DagState) (w ticks : ℕ) (L : ClockLeaves) :
     s.Extends (s.buildCompactLookupRaw w ticks L).1 := by
   dsimp only [DagState.buildCompactLookupRaw]
-  exact (DagState.push_extends _ _).trans ((buildRouteValues_extends _ _ _ _).trans
+  exact (DagState.push_extends _ _).trans (((PureBuilder.buildRouteValues ..).extends _).trans
     ((DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
       (DagState.push_extends _ _))))
 
@@ -323,7 +323,7 @@ theorem buildCompactLookupRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (
   rcases hr5 : s4.push (.comp (ticks * k) outw inner) with ⟨s5, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5] at hIn ⊢
   obtain ⟨hIn2, h3x, h4x, h5x⟩ := dag_pushes hIn [hr3, hr4, hr5]
-  have hIn1 : s1.InDag D := (buildRouteValues_extends ..).inDag (by rw [hr2]; exact hIn2)
+  have hIn1 : s1.InDag D := (PureBuilder.buildRouteValues ..).inDag hr2 hIn2
   obtain ⟨-, h1x⟩ := hIn1.of_push hr1
   have hAGrt : AllGatesTrue D rt := by
     have h := buildRouteValues_allGates hD hB hK hd (by rw [hr2]; exact hIn2); rwa [hr2] at h
@@ -417,7 +417,7 @@ theorem buildAdviceTraceCheckSlice_extends (s : DagState) (a w n adviceLen base 
     s.Extends
       (sliceState (s.buildAdviceTraceCheckSlice a w n adviceLen base addrsSlice valsSlice)) := by
   dsimp only [DagState.buildAdviceTraceCheckSlice]
-  exact (DagState.push_extends _ _).trans ((buildTraceCheck_extends _ _ _ _).trans
+  exact (DagState.push_extends _ _).trans (((PureBuilder.buildTraceCheck ..).extends _).trans
     (DagState.push_extends _ _))
 
 theorem buildAdviceTraceCheckSlice_invariants {D : AugDag}
@@ -444,7 +444,7 @@ theorem buildAdviceTraceCheckSlice_invariants {D : AugDag}
   rcases hr3 : s2.push (.comp inp tc sub) with ⟨s3, idx⟩
   simp only [hr1, hr2, hr3] at hIn ⊢
   obtain ⟨hIn2, h3x⟩ := hIn.of_push hr3
-  have hIn1 : s1.InDag D := (buildTraceCheck_extends ..).inDag (by rw [hr2]; exact hIn2)
+  have hIn1 : s1.InDag D := (PureBuilder.buildTraceCheck ..).inDag hr2 hIn2
   obtain ⟨-, h1x⟩ := hIn1.of_push hr1
   have hAGtc : AllGatesTrue D tc := by
     have h := buildTraceCheck_allGates hD hB hK hd (by rw [hr2]; exact hIn2); rwa [hr2] at h
@@ -747,7 +747,7 @@ private theorem search_advice_rows {D : AugDag} (hD : D.ChildrenEarlier)
   dsimp only at build
   obtain ⟨h₂, hcomp⟩ := hIn.of_push build
   have htIn : (s₁.buildTraceCheck d a w).1.InDag D := by rw [ht]; exact h₂
-  obtain ⟨-, hsub⟩ := ((buildTraceCheck_extends ..).inDag htIn).of_push hs
+  obtain ⟨-, hsub⟩ := (((PureBuilder.buildTraceCheck ..).extends _).inDag htIn).of_push hs
   have search := buildTraceCheck_argPrevPred hD hB hK hd htIn
   rw [ht] at search
   refine search_comp_subst hD hK hcomp hsub (Nat.mul_pos (by simp) (by omega)) hf ?_
@@ -970,13 +970,6 @@ private theorem fanout_commandExpr (a w d u : ℕ) (srcE : WireExpr) :
   simp only [DagWires.commandExpr, SubstExpr.fanout, WireExpr.fanout]
   split_ifs <;> omega
 
-theorem buildAugmentedWriterCheck_extends (s : DagState) {a w : ℕ} (d u n : ℕ)
-    (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))) (srcE : WireExpr) (base : ℕ) :
-    s.Extends (s.buildAugmentedWriterCheck d u n advice srcE base).1 := by
-  dsimp only [DagState.buildAugmentedWriterCheck]
-  exact (DagState.push_extends _ _).trans ((buildAugmentedReadCheck_extends _ _ _ _ _).trans
-    (DagState.push_extends _ _))
-
 theorem buildAugmentedWriterCheck_nil_invariants {D : AugDag}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget a w d_cmd u n base : ℕ} {srcE : WireExpr}
@@ -1093,12 +1086,6 @@ private theorem argPrevOk_comp_mul {D : AugDag} (hD : D.ChildrenEarlier) (hB : D
   have h1 : Cd ≤ Bc * Cd := by simpa using Nat.mul_le_mul_right Cd hBc
   omega
 
-theorem buildShiftRows_extends (s : DagState) (D S t : ℕ) :
-    s.Extends (s.buildShiftRows D S t).1 := by
-  dsimp only [DagState.buildShiftRows]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
-
 theorem buildShiftRows_invariants {Dg : AugDag} (hD : Dg.ChildrenEarlier) (hB : Dg.WiresBounded)
     {K : DagCache} (hK : K.Valid Dg) {budget D S t : ℕ} {st : DagState}
     (hIn : (st.buildShiftRows D S t).1.InDag Dg) :
@@ -1123,12 +1110,6 @@ theorem buildShiftRows_invariants {Dg : AugDag} (hD : Dg.ChildrenEarlier) (hB : 
   have hA3 : ArgPrevOk Dg K budget left 3 := argPrevOk_comp_mul hD hB hK h3x le_rfl hP2 hA2 hA1
   have hA4 : ArgPrevOk Dg K budget right 1 := argPrevOk_wire h4x
   exact ⟨outPreBound_append hD h5x hP3 hP4, argPrevOk_append hD h5x hA3 hA4⟩
-
-theorem buildPrepare_extends (s : DagState) (r w k t : ℕ) :
-    s.Extends (s.buildPrepare r w k t).1 := by
-  dsimp only [DagState.buildPrepare]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
 
 theorem buildPrepare_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget r w k t : ℕ} {st : DagState}
@@ -1265,12 +1246,6 @@ theorem buildFetchRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
     (argPrevOk_comp_mul hD hB hK h4x le_rfl hCL.2.1 hCL.2.2 hArep).mono
       (by change 1 + 1 * 6 + (R * (10 * d * d + 58 * d + 4 * v + 19) + 5) ≤ _; omega)⟩
 
-theorem buildFetchRowsRaw_extends (s : DagState) (w k ticks : ℕ) (L : ClockLeaves) :
-    s.Extends (s.buildFetchRowsRaw w k ticks L).1 := by
-  dsimp only [DagState.buildFetchRowsRaw]
-  exact (DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
-    ((buildFetchRaw_extends _ _ _ _).trans (DagState.push_extends _ _)))
-
 theorem buildFetchRowsRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget w k ticks : ℕ} {L : ClockLeaves} {st : DagState}
     (hbg : 1 ≤ budget) (hticks : 1 ≤ ticks)
@@ -1308,12 +1283,6 @@ theorem buildFetchRowsRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB :
     (argPrevOk_comp_mul hD hB hK h4x (le_max_left _ _) hPrep hArep hFt.2).mono
       (by change 1 + Bad * Cft + 2 ≤ Bad * Cft + 3; omega)⟩
 
-theorem buildJointRaw_extends (s : DagState) (r w : ℕ) (L : ClockLeaves) :
-    s.Extends (s.buildJointRaw r w L).1 := by
-  dsimp only [DagState.buildJointRaw]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
-
 theorem buildJointRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget r w : ℕ} {L : ClockLeaves} {st : DagState}
     (hIn : (st.buildJointRaw r w L).1.InDag D) :
@@ -1342,12 +1311,6 @@ theorem buildJointRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
   have hA3 : ArgPrevOk D K budget pins 1 := argPrevOk_wire h3x
   have hA4 : ArgPrevOk D K budget right 3 := argPrevOk_comp_mul hD hB hK h4x le_rfl hP3 hA3 hA2
   exact ⟨outPreBound_append hD h5x hP1 hP4, argPrevOk_append hD h5x hA1 hA4⟩
-
-theorem buildAfterFetch_extends (s : DagState) (a q n t rom c : ℕ) :
-    s.Extends (s.buildAfterFetch a q n t rom c).1 := by
-  dsimp only [DagState.buildAfterFetch]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
 
 theorem buildAfterFetch_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget a q n t rom c Brom Crom Bc Cc : ℕ} {st : DagState}
@@ -1399,12 +1362,6 @@ theorem buildAfterFetch_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D
   exact ⟨outPreBound_comp_mul hD h8x hBmidPos hP6 hP7,
     argPrevOk_comp_mul hD hB hK h8x hBmidPos hP6 hA6 hA7⟩
 
-theorem buildJoin_extends (s : DagState) (n t a b l r : ℕ) :
-    s.Extends (s.buildJoin n t a b l r).1 := by
-  dsimp only [DagState.buildJoin]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
-
 theorem buildJoin_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget n t a b l r Bl Cl Br Cr : ℕ} {st : DagState}
     (ha : 0 < a) (hb : 0 < b) (hBlPos : 1 ≤ Bl + Br)
@@ -1430,15 +1387,6 @@ theorem buildJoin_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wires
   exact ⟨outPreBound_comp_mul hD h3x hBlPos hP1 hP2,
     (argPrevOk_comp_mul hD hB hK h3x hBlPos hP1 hA1 hA2).mono (by omega)⟩
 
-theorem buildRowAux_extends (s : DagState) (Dw S t : ℕ) :
-    s.Extends (s.buildRowAux Dw S t).1 := by
-  dsimp only [DagState.buildRowAux]
-  exact (buildShiftRows_extends _ _ _ _).trans ((DagState.push_extends _ _).trans
-    ((DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
-      ((DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
-        ((DagState.push_extends _ _).trans ((buildJoin_extends _ _ _ _ _ _ _).trans
-          (buildJoin_extends _ _ _ _ _ _ _))))))))
-
 theorem buildRowAux_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget Dw S t : ℕ} {st : DagState}
     (hDw : 0 < Dw) (hS : 0 < S)
@@ -1460,8 +1408,8 @@ theorem buildRowAux_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
   rcases hr8 : s7.buildJoin inp t Dw S next slots with ⟨s8, ns⟩
   rcases hr9 : s8.buildJoin inp t Dw (Dw + S) prior ns with ⟨s9, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9] at hIn ⊢
-  have hIn8 : s8.InDag D := (buildJoin_extends ..).inDag (by rw [hr9]; exact hIn)
-  have hIn7 : s7.InDag D := (buildJoin_extends ..).inDag (by rw [hr8]; exact hIn8)
+  have hIn8 : s8.InDag D := (PureBuilder.buildJoin ..).inDag hr9 hIn
+  have hIn7 : s7.InDag D := (PureBuilder.buildJoin ..).inDag hr8 hIn8
   obtain ⟨hIn1, h2x, h3x, h4x, h5x, h6x, h7x⟩ := dag_pushes hIn7 [hr2, hr3, hr4, hr5, hr6, hr7]
   have hSh := buildShiftRows_invariants hD hB hK (budget := budget) (by rw [hr1]; exact hIn1)
   rw [hr1] at hSh; dsimp only at hSh
@@ -1596,14 +1544,6 @@ theorem actionClockOutPreBound_pos (L : ClockLeaves) (r w : ℕ) :
     1 ≤ actionClockOutPreBound L r w := by
   simp [actionClockOutPreBound, Nat.one_le_iff_ne_zero]
 
-theorem buildActionClockRaw_extends (s : DagState) (r w k t : ℕ) (L : ClockLeaves) :
-    s.Extends (s.buildActionClockRaw r w k t L).1 := by
-  dsimp only [DagState.buildActionClockRaw]
-  exact (buildShiftRows_extends _ _ _ _).trans ((buildPrepare_extends _ _ _ _ _).trans
-    ((buildFetchRowsRaw_extends _ _ _ _ _).trans ((buildJointRaw_extends _ _ _ _).trans
-      ((buildAfterFetch_extends _ _ _ _ _ _ _).trans ((DagState.push_extends _ _).trans
-        (DagState.push_extends _ _))))))
-
 theorem buildActionClockRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget r w k t : ℕ} {L : ClockLeaves} {st : DagState}
     (hbg : 1 ≤ budget) (hr : 0 < r) (hw : 0 < w) (hk : 0 < k) (ht : 1 ≤ t)
@@ -1627,10 +1567,10 @@ theorem buildActionClockRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB
   rcases hr7 : s6.push (.comp inp fromR sh) with ⟨s7, idx⟩
   simp only [hr6, hr7] at hIn ⊢
   obtain ⟨hIn5, h6x, h7x⟩ := dag_pushes hIn [hr6, hr7]
-  have hIn4 : s4.InDag D := (buildAfterFetch_extends ..).inDag (by rw [hr5]; exact hIn5)
-  have hIn3 : s3.InDag D := (buildJointRaw_extends ..).inDag (by rw [hr4]; exact hIn4)
-  have hIn2 : s2.InDag D := (buildFetchRowsRaw_extends ..).inDag (by rw [hr3]; exact hIn3)
-  have hIn1 : s1.InDag D := (buildPrepare_extends ..).inDag (by rw [hr2]; exact hIn2)
+  have hIn4 : s4.InDag D := (PureBuilder.buildAfterFetch ..).inDag hr5 hIn5
+  have hIn3 : s3.InDag D := (PureBuilder.buildJointRaw ..).inDag hr4 hIn4
+  have hIn2 : s2.InDag D := (PureBuilder.buildFetchRowsRaw ..).inDag hr3 hIn3
+  have hIn1 : s1.InDag D := (PureBuilder.buildPrepare ..).inDag hr2 hIn2
   have hSh := buildShiftRows_invariants hD hB hK (budget := budget) (by rw [hr1]; exact hIn1)
   rw [hr1] at hSh; dsimp only at hSh
   have hPr := buildPrepare_invariants hD hB hK (budget := budget) hr hw hk (by rw [hr2]; exact hIn2)
@@ -1686,15 +1626,6 @@ theorem eventCircuitryOutPreBound_pos (L : ClockLeaves) (r w k : ℕ) :
     1 ≤ eventCircuitryOutPreBound L r w k := by
   simp [eventCircuitryOutPreBound, Nat.one_le_iff_ne_zero]
 
-theorem buildEventCircuitryRaw_extends (s : DagState) (r w k t : ℕ) (L : ClockLeaves) :
-    s.Extends (s.buildEventCircuitryRaw r w k t L).1 := by
-  dsimp only [DagState.buildEventCircuitryRaw]
-  exact (buildActionClockRaw_extends _ _ _ _ _ _).trans ((buildRowAux_extends _ _ _ _).trans
-    ((buildJoin_extends _ _ _ _ _ _ _).trans ((buildComparisonBankRaw_extends _ _ _ _ _).trans
-      ((DagState.push_extends _ _).trans ((buildEmitRowRaw_extends _ _ _ _ _).trans
-        ((DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
-          (DagState.push_extends _ _))))))))
-
 theorem buildEventCircuitryRaw_invariants {D : AugDag}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget r w k t : ℕ} {L : ClockLeaves} {st : DagState}
@@ -1722,8 +1653,8 @@ theorem buildEventCircuitryRaw_invariants {D : AugDag}
   have hIn5 : s5.InDag D := (buildEmitRowRaw_extends ..).inDag (by rw [hr6]; exact hIn6)
   obtain ⟨hIn4, h5x⟩ := hIn5.of_push hr5
   have hIn3 : s3.InDag D := (buildComparisonBankRaw_extends ..).inDag (by rw [hr4]; exact hIn4)
-  have hIn2 : s2.InDag D := (buildJoin_extends ..).inDag (by rw [hr3]; exact hIn3)
-  have hIn1 : s1.InDag D := (buildRowAux_extends ..).inDag (by rw [hr2]; exact hIn2)
+  have hIn2 : s2.InDag D := (PureBuilder.buildJoin ..).inDag hr3 hIn3
+  have hIn1 : s1.InDag D := (PureBuilder.buildRowAux ..).inDag hr2 hIn2
   have hAct := buildActionClockRaw_invariants hD hB hK hbg hr hw hk ht (by rw [hr1]; exact hIn1)
   rw [hr1] at hAct; dsimp only at hAct
   have hDwPos : 0 < Dw := Nat.mul_pos (by omega) hk
@@ -1821,12 +1752,6 @@ theorem buildCheckMemorySlice_invariants {D : AugDag} (hD : D.ChildrenEarlier) (
     (argPrevOk_append hD h5x hA1 hA4).mono (by omega)
   exact ⟨outPreBound_comp_mul hD h6x hBoutPos hBout hP5,
     argPrevOk_comp_mul hD hB hK h6x hBoutPos hBout hCout hA5⟩
-
-theorem buildClockOutputs_extends (s : DagState) (x y n orig writ : ℕ) :
-    s.Extends (s.buildClockOutputs x y n orig writ).1 := by
-  dsimp only [DagState.buildClockOutputs]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
 
 theorem buildClockOutputs_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget x y n orig writ Bo Co Bw Cw : ℕ} {st : DagState}
@@ -1986,10 +1911,10 @@ theorem buildAugmentedGraphRaw_invariants {origL writL : ClockLeaves}
   set D := s10.toDag root
   have hIn10 : s10.InDag D := ⟨le_rfl, fun _ _ => rfl⟩
   obtain ⟨hIn7, h8x, h9x, h10x⟩ := dag_pushes hIn10 [hr8, hr9, hr10]
-  have hIn6 : s6.InDag D := (buildAugmentedWriterCheck_extends ..).inDag (by rw [hr7]; exact hIn7)
+  have hIn6 : s6.InDag D := (PureBuilder.buildAugmentedWriterCheck ..).inDag hr7 hIn7
   obtain ⟨hIn4, h5x, h6x⟩ := dag_pushes hIn6 [hr5, hr6]
-  have hIn3 : s3.InDag D := (buildClockOutputs_extends ..).inDag (by rw [hr4]; exact hIn4)
-  have hIn2 : s2.InDag D := (buildEventCircuitryRaw_extends ..).inDag (by rw [hr3]; exact hIn3)
+  have hIn3 : s3.InDag D := (PureBuilder.buildClockOutputs ..).inDag hr4 hIn4
+  have hIn2 : s2.InDag D := (PureBuilder.buildEventCircuitryRaw ..).inDag hr3 hIn3
   have hIn1 : s1.InDag D := (buildCheckMemorySlice_extends ..).inDag (by rw [hr2]; exact hIn2)
   have hkOrig : 0 < kOrig := by simp [kOrig, RowAdjacency.busWidth]
   have hkWriter : 0 < kWriter := by simp [kWriter, RowAdjacency.busWidth]

@@ -837,14 +837,22 @@ private structure FrameLimits {K D : Type} [Fintype D] (T : BlockTables K D)
   nodes : x.n ≤ s
   suffix : x.suffix ≤ s
   width : x.cursor.widthBound ≤ s
-  registers : Capacity.registerScale x ≤ b
+  allocated : Capacity.CursorAllocated x.cursor
+  count : x.n ≤ b
+  span : 2 ^ x.suffix ≤ b
+  field : x.cursor.widthBound ≤ b
+  shapes : x.shapes ≤ b
+  guesses : x.cursor.guesses ≤ b
+  base : x.cursor.base ≤ b
   next : (x.nextCursor T (T.nextBases x.n)).base ≤ b
   raw : x.raw ≤ b
 
 private theorem FrameLimits.mono {K D : Type} [Fintype D] {T : BlockTables K D}
     {x : FrameLayout} {b s g : ℕ} (h : FrameLimits T x b s) (hbg : b ≤ g) :
     FrameLimits T x g s :=
-  ⟨h.nodes, h.suffix, h.width, h.registers.trans hbg, h.next.trans hbg, h.raw.trans hbg⟩
+  ⟨h.nodes, h.suffix, h.width, h.allocated, h.count.trans hbg, h.span.trans hbg,
+    h.field.trans hbg, h.shapes.trans hbg, h.guesses.trans hbg, h.base.trans hbg,
+    h.next.trans hbg, h.raw.trans hbg⟩
 
 /-- Recover the cursor and the dimension information shared by both register banks. -/
 private theorem lin_frame {α K D : Type} [Fintype D] (T : BlockTables K D)
@@ -852,12 +860,13 @@ private theorem lin_frame {α K D : Type} [Fintype D] (T : BlockTables K D)
     PolyBounded S (fun q => (f q).n) ∧ LinDim B S (fun q => (f q).suffix) ∧
     LinCursor B S (fun q => (f q).cursor) ∧ LinBig B S (fun q => (f q).shapes) ∧
     LinBig B S (fun q => (f q).raw) ∧ LinBig B S (fun q => (f q).frontier T) := by
-  have hIn : LinCols B S (fun q => LayoutForms.inputs (f q)) := fun j =>
-    .input fun q => ((Finset.le_sup (f := LayoutForms.inputs (f q)) (Finset.mem_univ j)).trans
-      (le_max_left ..)).trans (h q).registers
+  have base : LinBig B S (fun q => (f q).cursor.base) := .input fun q => (h q).base
   exact ⟨.of_le (fun q => (h q).nodes),
-    ⟨.of_le (fun q => (h q).suffix), .input (fun q => (le_max_right ..).trans (h q).registers)⟩,
-    ⟨⟨hIn 7, hIn 8, hIn 9, hIn 10⟩, hIn 3, hIn 4, hIn 5, .of_le fun q => (h q).width⟩, hIn 2,
+    ⟨.of_le (fun q => (h q).suffix), .input (fun q => (h q).span)⟩,
+    ⟨⟨base.of_le fun q => (h q).allocated.colors, base.of_le fun q => (h q).allocated.offsets,
+      base.of_le fun q => (h q).allocated.targets, base.of_le fun q => (h q).allocated.shifts⟩,
+      base, base.of_le fun q => (h q).allocated.widths, .input fun q => (h q).guesses,
+      .of_le fun q => (h q).width⟩, .input (fun q => (h q).shapes),
     .input (fun q => (h q).raw),
     .input (fun q => (Capacity.frontier_le_next T (f q)).trans (h q).next)⟩
 
@@ -1024,32 +1033,29 @@ private theorem rowPeak_le_of_bound {K D : Type} [Fintype D] (T : BlockTables K 
       Capacity.largest (Visit.inputs u) ≤ g := by
     intro u m x hx hRem hAddr
     refine Finset.sup_le fun j _ => ?_
-    have hIn : ∀ a : Fin 11, LayoutForms.inputs x a ≤ g := fun a =>
-      ((Finset.le_sup (f := LayoutForms.inputs x) (Finset.mem_univ a)).trans
-        (le_max_left ..)).trans hx.registers
     have hSufLe : u.suffix ≤ x.suffix := by
       change u.suffix ≤ T.inputLanes u.suffix m
       rw [T.inputLanes_eq]; omega
     fin_cases j
-    · exact hIn 0
+    · exact hx.count
     · exact hRem
-    · exact hIn 2
-    · exact hIn 3
-    · exact hIn 4
-    · exact hIn 5
-    · exact hIn 6
-    · exact hIn 7
-    · exact hIn 8
-    · exact hIn 9
-    · exact hIn 10
+    · exact hx.shapes
+    · exact hx.base
+    · exact hx.allocated.widths.trans hx.base
+    · exact hx.guesses
+    · exact hx.field
+    · exact hx.allocated.colors.trans hx.base
+    · exact hx.allocated.offsets.trans hx.base
+    · exact hx.allocated.targets.trans hx.base
+    · exact hx.allocated.shifts.trans hx.base
     · exact hx.raw
     · exact hAddr
-    · exact hSufLe.trans (hIn 1)
+    · exact hSufLe.trans ((Nat.lt_two_pow_self).le.trans hx.span)
   induction k generalizing st with
   | zero =>
     have hx := hSmall _ List.mem_cons_self
     have hAddr : st.address ≤ g := (Nat.le_add_right ..).trans hSpace
-    have hOne : 1 ≤ g := (Nat.two_pow_pos _).trans_le ((le_max_right ..).trans hx.registers)
+    have hOne : 1 ≤ g := (Nat.two_pow_pos _).trans_le hx.span
     have hSW := hStateWords (Visit.Control.counted st 0) 0 hx (Nat.zero_le _) hAddr
     exact hFit false ⟨Visit.Control.counted st 0, g, Smax, hx, Nat.zero_le _, Nat.zero_le _,
       hSW, hSW, hOne⟩
@@ -1071,7 +1077,7 @@ private theorem rowPeak_le_of_bound {K D : Type} [Fintype D] (T : BlockTables K 
     have hSWa := hStateWords a (k + 1) hx hk' hAddrA
     have hSWu := hStateWords u k hNext hk' hAdr
     have hStep := hFit true ⟨a, g, Smax, hx, hNext.nodes, hNext.suffix, hSWa, hSWu,
-      (le_max_right ..).trans hNext.registers⟩
+      hNext.span⟩
     exact max_le hStep (ih u hk' hAfter hTail)
 
 /-- Address, clock and stage bounds for admission at one layout. -/
@@ -1182,20 +1188,27 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
   let frame (p : ShiftIn) (x : FrameLayout)
       (hx : x ∈ publicLayouts T p.suffix (s p).shapes (d p) (h p) (s p).cursor (s p).raw) :
       FrameBoundIn T := by
-    have hAl := Capacity.layout_allocated T p.suffix (s p).shapes (d p) (h p) (s p).cursor
-      (s p).raw (hAlloc p) (hPos p) x hx
-    have hReg := Capacity.registerScale_le T v p.suffix (s p).shapes (d p) (h p) (s p).cursor
-      (s p).raw (hAlloc p) (hPos p) (hLow p) (hSafeG p) x hx
+    obtain ⟨allocated, _, pos⟩ := Capacity.layout_allocated T p.suffix (s p).shapes (d p) (h p)
+      (s p).cursor (s p).raw (hAlloc p) (hPos p) x hx
     have hNx : (x.nextCursor T (T.nextBases x.n)).base ≤ vs p :=
       ((Visit.Address.schedule_le T v p.suffix (s p).shapes (d p) (h p) (s p).cursor
         (s p).raw (hPos p) x hx).trans (Nat.le_add_right ..)).trans (Nat.le_add_right ..)
-    have hRanges := Visit.Address.layout_ranges T v p.suffix (s p).shapes (d p) (h p)
-      (s p).cursor (s p).raw x hx
-    have hBaseVS : (s p).cursor.base ≤ vs p :=
+    obtain ⟨vol, _, guesses, _, raw, shapes⟩ :=
+      Visit.Address.layout_ranges T v p.suffix (s p).shapes (d p) (h p)
+        (s p).cursor (s p).raw x hx
+    have base : x.cursor.base ≤ vs p := by
+      rw [Visit.Address.step_eq] at hNx
+      omega
+    have first : (s p).cursor.base ≤ vs p :=
       ((Nat.le_add_right ..).trans (Nat.le_add_right ..)).trans (Nat.le_add_right ..)
-    have hRawVS : x.raw ≤ vs p :=
-      (Nat.le_add_right x.raw (x.indexWords T)).trans (hRanges.2.2.2.2.1.trans
-        ((hSafeR p).trans hBaseVS))
+    have volume : h p * 2 ^ T.inputLanes p.suffix (d p) ≤ vs p :=
+      (Nat.le_add_left ..).trans (Nat.le_add_right ..)
+    have count := (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)).trans (vol.trans volume)
+    have bits : x.suffix ≤ laneBits T.port x.suffix T.degrees := by
+      rw [laneBits_eq]
+      exact Nat.le_add_left ..
+    have span := (Nat.pow_le_pow_right Nat.two_pos bits).trans
+      ((Nat.le_mul_of_pos_left _ pos).trans (vol.trans volume))
     have hWB := Capacity.widths_le T p.suffix (s p).shapes (d p) (h p) (s p).cursor (s p).raw x hx
     have hFG : 0 < T.fieldGrowth :=
       Nat.mul_pos (Nat.succ_pos _) (pow_pos (Nat.succ_pos _) _)
@@ -1204,7 +1217,10 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
     have hXn := publicLayouts_n_le T p.suffix (s p).shapes (d p) (h p) (s p).cursor (s p).raw x hx
     have hXsuf : x.suffix ≤ h p := publicLayouts_suffix_le T p.suffix (s p).shapes (d p) (h p)
       (s p).cursor (s p).raw x hx
-    refine ⟨x, vs p, S p, hAl.2.2, ⟨?_, ?_, ?_, hReg, hNx, hRawVS⟩⟩ <;>
+    refine ⟨x, vs p, S p, pos, ⟨?_, ?_, ?_, allocated, count, span,
+      hXwb.trans (Nat.le_add_left ..), shapes.trans_le ((hLow p).trans first),
+      (Nat.le_add_right ..).trans (guesses.trans ((hSafeG p).trans first)), base, hNx,
+      (Nat.le_add_right ..).trans (raw.trans ((hSafeR p).trans first))⟩⟩ <;>
       dsimp only [S] <;> omega
   have hTables : LinBig B S (fun p =>
       tableBound T i t p.suffix (s p).shapes (d p) (h p) (s p).cursor (s p).raw) := by

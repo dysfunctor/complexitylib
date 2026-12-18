@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmented
+public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagPrefix
 import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
 import CslibFrontier.Foundations.Data.List.Counting
 
@@ -68,58 +68,6 @@ private theorem cacheArity_comp {D : AugDag} {K : DagCache} (hD : D.ChildrenEarl
     K.arity i = K.arity c + K.arity d := by
   rw [cacheArity hK i, hD.code_eq hx, DagNode.eval, dagArity_compCode,
     cacheArity hK c, cacheArity hK d]
-
-/-! ### Embedding a `DagState` inside a final `AugDag` -/
-
-/-- `s.InDag D` means `D.nodes` extends `s.nodes` as a prefix. -/
-def DagState.InDag (s : DagState) (D : AugDag) : Prop :=
-  s.nodes.length ≤ D.nodes.length ∧ ∀ i < s.nodes.length, D.nodes[i]? = s.nodes[i]?
-
-theorem DagState.inDag_toDag (s : DagState) (r : ℕ) : s.InDag (s.toDag r) :=
-  ⟨le_rfl, fun _ _ => rfl⟩
-
-theorem DagState.Extends.inDag {s₁ s₂ : DagState} {D : AugDag}
-    (he : s₁.Extends s₂) (h : s₂.InDag D) : s₁.InDag D :=
-  ⟨le_trans he.1 h.1, fun i hi => (h.2 i (lt_of_lt_of_le hi he.1)).trans (he.2 i hi)⟩
-
-theorem DagState.inDag_push_getElem? {s : DagState} {x : AugNode} {D : AugDag}
-    (h : (s.push x).1.InDag D) : D.nodes[(s.push x).2]? = some x :=
-  (h.2 (s.push x).2 (push_lt s x)).trans (push_getElem?_self s x)
-
-theorem DagState.inDag_push_lt {s : DagState} {x : AugNode} {D : AugDag}
-    (h : (s.push x).1.InDag D) : (s.push x).2 < D.nodes.length :=
-  lt_of_lt_of_le (push_lt s x) h.1
-
-theorem DagState.inDag_push_prev {s : DagState} {x : AugNode} {D : AugDag}
-    (h : (s.push x).1.InDag D) : s.InDag D :=
-  (push_extends s x).inDag h
-
-/-- Split a push in the enclosing DAG into its preceding prefix and the new node's lookup. -/
-theorem DagState.InDag.of_push {s s' : DagState} {x : AugNode} {D : AugDag} {i : ℕ}
-    (h : s'.InDag D) (hp : s.push x = (s', i)) :
-    s.InDag D ∧ D.nodes[i]? = some x := by
-  have h' : (s.push x).1.InDag D := by
-    rw [hp]
-    exact h
-  refine ⟨inDag_push_prev h', ?_⟩
-  simpa only [hp] using inDag_push_getElem? h'
-
-/-- Read an earlier push while retaining the lookups already obtained for later pushes.
-Applying `unpush` in program order yields the lookups in the same order. -/
-theorem DagState.InDag.unpush {s s' : DagState} {x : AugNode} {D : AugDag} {i : ℕ} {P : Prop}
-    (hp : s.push x = (s', i)) (rest : s'.InDag D ∧ P) :
-    s.InDag D ∧ D.nodes[i]? = some x ∧ P := by
-  obtain ⟨prev, node⟩ := rest.1.of_push hp
-  exact ⟨prev, node, rest.2⟩
-
-/-- `dag_pushes h [p₁, ..., pₙ]` combines consecutive push equations in builder order.
-From membership `h` of the final state, it yields membership of the original state
-and one node lookup per equation, in that order. -/
-scoped syntax (name := dagPushes) "dag_pushes " term:max " [" term,+ "]" : term
-
-macro_rules
-  | `(dag_pushes $h [$p]) => `(DagState.InDag.of_push $h $p)
-  | `(dag_pushes $h [$p, $ps,*]) => `(DagState.InDag.unpush $p (dag_pushes $h [$ps,*]))
 
 /-! ### Compositional invariants on a fixed well-formed `AugDag` -/
 
@@ -2212,24 +2160,6 @@ private theorem buildChain_sort_one {D : AugDag}
             obtain ⟨j, hj⟩ := hhit
             rw [hmr] at hj; cases hj
 
-private theorem buildLayer_extends (s : DagState) (r n cmp : ℕ) :
-    s.Extends (s.buildLayer r n cmp).1 := by
-  dsimp only [DagState.buildLayer]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
-
-private theorem buildHalves_extends (s : DagState) (a b n r l rt : ℕ) :
-    s.Extends (s.buildHalves a b n r l rt).1 := by
-  dsimp only [DagState.buildHalves]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
-
-private theorem buildChain_extends (s : DagState) (input a b n m r fst snd : ℕ) :
-    s.Extends (s.buildChain input a b n m r fst snd).1 := by
-  dsimp only [DagState.buildChain]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
-
 /-- The two sorting roots, for the true and false comparator directions respectively.
 The preceding two indices in the builder result are the merge roots. -/
 abbrev sortTraceRoots (result : DagState × ℕ × ℕ × ℕ × ℕ) : ℕ × ℕ := result.2.2.2
@@ -2278,15 +2208,15 @@ theorem buildSortTraceAux_succ_cases {D : AugDag} {r cmpT cmpF d : ℕ} {st : Da
   rcases hr9 : s8.buildChain ((n + n) * r) (stz + stz) (mergeTraceSize (d + 1)) (n + n) (n + n) r
     hs mF' with ⟨s9, sF'⟩
   simp only [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9] at hIn
-  have hIn8 : s8.InDag D := (buildChain_extends ..).inDag (by rw [hr9]; exact hIn)
-  have hIn7 : s7.InDag D := (buildChain_extends ..).inDag (by rw [hr8]; exact hIn8)
-  have hIn6 : s6.InDag D := (buildHalves_extends ..).inDag (by rw [hr7]; exact hIn7)
-  have hIn5 : s5.InDag D := (buildChain_extends ..).inDag (by rw [hr6]; exact hIn6)
-  have hIn4 : s4.InDag D := (buildChain_extends ..).inDag (by rw [hr5]; exact hIn5)
-  have hIn3 : s3.InDag D := (buildHalves_extends ..).inDag (by rw [hr4]; exact hIn4)
-  have hIn2 : s2.InDag D := (buildHalves_extends ..).inDag (by rw [hr3]; exact hIn3)
-  have hIn1 : s1.InDag D := (buildLayer_extends ..).inDag (by rw [hr2]; exact hIn2)
-  have hIn0 : s0.InDag D := (buildLayer_extends ..).inDag (by rw [hr1]; exact hIn1)
+  have hIn8 : s8.InDag D := (PureBuilder.buildChain ..).inDag hr9 hIn
+  have hIn7 : s7.InDag D := (PureBuilder.buildChain ..).inDag hr8 hIn8
+  have hIn6 : s6.InDag D := (PureBuilder.buildHalves ..).inDag hr7 hIn7
+  have hIn5 : s5.InDag D := (PureBuilder.buildChain ..).inDag hr6 hIn6
+  have hIn4 : s4.InDag D := (PureBuilder.buildChain ..).inDag hr5 hIn5
+  have hIn3 : s3.InDag D := (PureBuilder.buildHalves ..).inDag hr4 hIn4
+  have hIn2 : s2.InDag D := (PureBuilder.buildHalves ..).inDag hr3 hIn3
+  have hIn1 : s1.InDag D := (PureBuilder.buildLayer ..).inDag hr2 hIn2
+  have hIn0 : s0.InDag D := (PureBuilder.buildLayer ..).inDag hr1 hIn1
   refine step s0 mT mF sT sF hr0 hIn0 s1 lT hr1 hIn1 s2 lF hr2 hIn2
     s3 hmT hr3 hIn3 s4 hmF hr4 hIn4 s5 mT' hr5 hIn5 s6 mF' hr6 hIn6
     s7 hs hr7 hIn7 s8 sT' hr8 hIn8 s9 sF' hr9 hIn ?_
@@ -2361,21 +2291,6 @@ private theorem buildChain_invariants_zeroA {D : AugDag}
   obtain ⟨hAG, hPre, hArg, -⟩ :=
     buildChain_bounds hD hB hK hIn (.inr ⟨rfl, hAGs⟩) hPref hPres hArgf hArgs hIns
   exact ⟨hAG, hPre, hArg⟩
-
-theorem buildSortTraceAux_extends (r cmpT cmpF : ℕ) :
-    ∀ d (s : DagState), s.Extends (DagState.buildSortTraceAux r cmpT cmpF d s).1
-  | 0, s => DagState.push_extends s _
-  | d + 1, s => by
-    dsimp only [DagState.buildSortTraceAux]
-    rcases hr0 : DagState.buildSortTraceAux r cmpT cmpF d s with ⟨s0, mT, mF, sT, sF⟩
-    dsimp only
-    have e0 : s.Extends s0 := by
-      have := buildSortTraceAux_extends r cmpT cmpF d s; rwa [hr0] at this
-    exact e0.trans ((buildLayer_extends _ _ _ _).trans ((buildLayer_extends _ _ _ _).trans
-      ((buildHalves_extends _ _ _ _ _ _ _).trans ((buildHalves_extends _ _ _ _ _ _ _).trans
-        ((buildChain_extends _ _ _ _ _ _ _ _ _).trans ((buildChain_extends _ _ _ _ _ _ _ _ _).trans
-          ((buildHalves_extends _ _ _ _ _ _ _).trans ((buildChain_extends _ _ _ _ _ _ _ _ _).trans
-            (buildChain_extends _ _ _ _ _ _ _ _ _)))))))))
 
 /-- Merge root for the true direction in a sorting trace. -/
 abbrev mergeTraceTrue (result : DagState × ℕ × ℕ × ℕ × ℕ) : ℕ := result.2.1
@@ -2932,12 +2847,6 @@ theorem buildSortTraceAux_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier) (hB 
       · exact step.truncated fl' bg stps tgt lo hi (min lim (K.arity sT + K.arity sF)) qHitLo qHitHi
           hparfl hfl'n hqlt hqle hhit hbg
 
-theorem buildSortTrace_extends (s : DagState) {k r : ℕ} (key : Fin k → Fin r) (d : ℕ) :
-    s.Extends (s.buildSortTrace key d).1 := by
-  dsimp only [DagState.buildSortTrace]
-  exact (DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
-    (buildSortTraceAux_extends r _ _ d _))
-
 /-- A sorting stage produces gates and its predecessor search succeeds whenever
 the budget covers the leaves outside a contiguous interval of hits. -/
 private structure HitSearch (D : AugDag) (K : DagCache) (idx r d : ℕ) : Prop where
@@ -2973,7 +2882,7 @@ private theorem buildSortTrace_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : 
   rcases hr1 : st.push (.leaf (r + r) (comparator key true).code) with ⟨s1, cmpT⟩
   rcases hr2 : s1.push (.leaf (r + r) (comparator key false).code) with ⟨s2, cmpF⟩
   simp only [hr1, hr2] at hIn ⊢
-  have hIn2 : s2.InDag D := (buildSortTraceAux_extends r cmpT cmpF d s2).inDag hIn
+  have hIn2 : s2.InDag D := ((PureBuilder.buildSortTraceAux r cmpT cmpF d).extends s2).inDag hIn
   obtain ⟨-, hcmpT, hcmpF⟩ := dag_pushes hIn2 [hr1, hr2]
   have hAux := buildSortTraceAux_invariants hD hB hK (budget := budget)
     (allGates_leaf hD hcmpT (comparator_props key true).1)
@@ -2989,12 +2898,6 @@ private theorem buildSortTrace_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : 
     obtain ⟨_, _, hAG, _, _, _, hPre, _, _, _, _, _, hArg, _, hInp, _⟩ := hAux.2 (by omega)
     refine ⟨fun _ => ⟨hAG, fun hr => ?_⟩, hPre, hArg.mono (by omega), hInp⟩
     exact (buildSortTraceAux_argPrevPred hD hB hK hr hcmpT hcmpF d' s2 hIn true).2.2.2
-
-theorem buildBitonicSort_extends (s : DagState) {k r : ℕ} (key : Fin k → Fin r) (d : ℕ) :
-    s.Extends (s.buildBitonicSort key d).1 := by
-  dsimp only [DagState.buildBitonicSort]
-  exact (buildSortTrace_extends s key d).trans
-    ((DagState.push_extends _ _).trans (DagState.push_extends _ _))
 
 private theorem buildBitonicSort_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget k r : ℕ} {key : Fin k → Fin r} {d : ℕ} {st : DagState}
@@ -3150,12 +3053,6 @@ theorem unchain_disjoint {D : AugDag} (hD : D.ChildrenEarlier)
     simp only [WireExpr.wire_eq_eval, idE, WireExpr.eval, Option.some.injEq] at ho
     omega
 
-theorem buildUnlayer_extends (s : DagState) (r n sw : ℕ) :
-    s.Extends (s.buildUnlayer r n sw).1 := by
-  dsimp only [DagState.buildUnlayer]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
-
 theorem buildUnlayer_invariants {D : AugDag}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded) {K : DagCache}
     (hK : K.Valid D) {budget r n sw : ℕ} {st : DagState}
@@ -3192,12 +3089,6 @@ theorem buildUnlayer_invariants {D : AugDag}
   have hArgIdx : ArgPrevOk D K budget idx 8 :=
     (argPrevOk_comp_outPre hD hB hK h5x hPreInner hArgInner hArgW hArgW.toInput).mono (by omega)
   exact ⟨hAGidx, hPreIdx, hArgIdx⟩
-
-theorem buildUnhalves_extends (s : DagState) (a b n r l rt : ℕ) :
-    s.Extends (s.buildUnhalves a b n r l rt).1 := by
-  dsimp only [DagState.buildUnhalves]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
 
 theorem buildUnhalves_invariants {D : AugDag}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded) {K : DagCache}
@@ -3247,12 +3138,6 @@ theorem buildUnhalves_invariants {D : AugDag}
     (argPrevOk_comp_outPre hD hB hK h7x hPreApp hArgApp hArgW hArgW.toInput).mono (by omega)
   exact ⟨hPreIdx, hArgIdx⟩
 
-theorem buildUnchain_extends (s : DagState) (a b n r fst snd : ℕ) :
-    s.Extends (s.buildUnchain a b n r fst snd).1 := by
-  dsimp only [DagState.buildUnchain]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
-
 theorem buildUnchain_invariants {D : AugDag}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded) {K : DagCache}
     (hK : K.Valid D) {budget a b n r fst snd Cf Cs : ℕ} {st : DagState}
@@ -3289,19 +3174,6 @@ theorem buildUnchain_invariants {D : AugDag}
     (argPrevOk_comp_outPre hD hB hK h5x hPreApp hArgApp hArgf hArgf.toInput).mono (by omega)
   exact ⟨hPreIdx, hArgIdx⟩
 
-theorem buildUnsortAux_extends (r sw : ℕ) :
-    ∀ d (s : DagState), s.Extends (DagState.buildUnsortAux r sw d s).1
-  | 0, s => DagState.push_extends s _
-  | d + 1, s => by
-    dsimp only [DagState.buildUnsortAux]
-    rcases hr0 : DagState.buildUnsortAux r sw d s with ⟨s0, um, us⟩
-    dsimp only
-    have e0 : s.Extends s0 := by have := buildUnsortAux_extends r sw d s; rwa [hr0] at this
-    exact e0.trans ((buildUnlayer_extends _ _ _ _).trans
-      ((buildUnhalves_extends _ _ _ _ _ _ _).trans
-      ((buildUnchain_extends _ _ _ _ _ _ _).trans ((buildUnhalves_extends _ _ _ _ _ _ _).trans
-        (buildUnchain_extends _ _ _ _ _ _ _)))))
-
 theorem buildUnsortAux_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget r sw : ℕ}
     (hAGsw : AllGatesTrue D sw) (hPreSw : OutPreBound D K sw 1)
@@ -3332,11 +3204,11 @@ theorem buildUnsortAux_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.
     rcases hr5 : s4.buildUnchain (stz + stz) (mergeTraceSize (d + 1)) (n + n) r uhs um' with
       ⟨s5, us'⟩
     simp only [hr1, hr2, hr3, hr4, hr5] at hIn ⊢
-    have hIn4 : s4.InDag D := (buildUnchain_extends ..).inDag (by rw [hr5]; exact hIn)
-    have hIn3 : s3.InDag D := (buildUnhalves_extends ..).inDag (by rw [hr4]; exact hIn4)
-    have hIn2 : s2.InDag D := (buildUnchain_extends ..).inDag (by rw [hr3]; exact hIn3)
-    have hIn1 : s1.InDag D := (buildUnhalves_extends ..).inDag (by rw [hr2]; exact hIn2)
-    have hIn0 : s0.InDag D := (buildUnlayer_extends ..).inDag (by rw [hr1]; exact hIn1)
+    have hIn4 : s4.InDag D := (PureBuilder.buildUnchain ..).inDag hr5 hIn
+    have hIn3 : s3.InDag D := (PureBuilder.buildUnhalves ..).inDag hr4 hIn4
+    have hIn2 : s2.InDag D := (PureBuilder.buildUnchain ..).inDag hr3 hIn3
+    have hIn1 : s1.InDag D := (PureBuilder.buildUnhalves ..).inDag hr2 hIn2
+    have hIn0 : s0.InDag D := (PureBuilder.buildUnlayer ..).inDag hr1 hIn1
     have hIH :=
       buildUnsortAux_invariants hD hB hK hAGsw hPreSw hArgSw d st (by rw [hr0]; exact hIn0)
     rw [hr0] at hIH; obtain ⟨hPum, hPus, hAum, hAus⟩ := hIH
@@ -3356,11 +3228,6 @@ theorem buildUnsortAux_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.
     have hsq : 10 * (d + 1) * (d + 1) = 10 * d * d + 20 * d + 10 := by ring
     omega
 
-theorem buildUnsort_extends (s : DagState) (width d : ℕ) :
-    s.Extends (s.buildUnsort width d).1 := by
-  dsimp only [DagState.buildUnsort]
-  exact (DagState.push_extends _ _).trans (buildUnsortAux_extends width _ d _)
-
 theorem buildUnsort_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget width d : ℕ} {st : DagState}
     (hIn : (st.buildUnsort width d).1.InDag D) :
@@ -3370,7 +3237,7 @@ theorem buildUnsort_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
   rcases hr1 : st.push (.leaf (2 + (width + width)) (compareSwapCircuit.switch width).code) with
     ⟨s1, sw⟩
   rw [hr1] at hIn; dsimp only at hIn ⊢
-  have hIn1 : s1.InDag D := (buildUnsortAux_extends width sw d s1).inDag hIn
+  have hIn1 : s1.InDag D := ((PureBuilder.buildUnsortAux width sw d).extends s1).inDag hIn
   obtain ⟨-, hswx⟩ := hIn1.of_push hr1
   have hAux := buildUnsortAux_invariants hD hB hK (budget := budget)
     (allGates_leaf hD hswx (switch_allGates width))
@@ -3396,12 +3263,6 @@ private theorem broadcastOutputExpr_inj (count h width : ℕ) :
       simp only [undo, broadcastCircuit.outputWire, Equiv.symm_apply_apply, id_eq,
         Fin.addCases_left, Fin.addCases_right]
   exact hinv.injective
-
-theorem buildBroadcast_extends (s : DagState) (count k width : ℕ) :
-    s.Extends (s.buildBroadcast count k width).1 := by
-  dsimp only [DagState.buildBroadcast]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
 
 theorem buildBroadcast_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget count k width : ℕ} {st : DagState}
@@ -3483,15 +3344,6 @@ theorem buildBroadcast_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.
       (by omega)
   exact ⟨hPreIdx, hArgIdx⟩
 
-theorem buildRouteValues_extends (s : DagState) (k d width : ℕ) :
-    s.Extends (s.buildRouteValues k d width).1 := by
-  dsimp only [DagState.buildRouteValues]
-  exact (buildSortTrace_extends _ _ _).trans ((buildBroadcast_extends _ _ _ _).trans
-    ((DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
-      ((DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
-        ((DagState.push_extends _ _).trans ((buildUnsort_extends _ _ _).trans
-          (DagState.push_extends _ _))))))))
-
 private theorem buildRouteValues_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget k d width : ℕ} {st : DagState}
     (hIn : (st.buildRouteValues k d width).1.InDag D) :
@@ -3514,9 +3366,9 @@ private theorem buildRouteValues_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB 
   rw [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9] at hIn
   dsimp only at hIn ⊢
   obtain ⟨hIn8, h9x⟩ := hIn.of_push hr9
-  have hIn7 : s7.InDag D := (buildUnsort_extends ..).inDag (by rw [hr8]; exact hIn8)
+  have hIn7 : s7.InDag D := (PureBuilder.buildUnsort ..).inDag hr8 hIn8
   obtain ⟨hIn2, h3x, h4x, h5x, h6x, h7x⟩ := dag_pushes hIn7 [hr3, hr4, hr5, hr6, hr7]
-  have hIn1 : s1.InDag D := (buildBroadcast_extends ..).inDag (by rw [hr2]; exact hIn2)
+  have hIn1 : s1.InDag D := (PureBuilder.buildBroadcast ..).inDag hr2 hIn2
   have hST := buildSortTrace_spec hD hB hK (budget := budget) (by rw [hr1]; exact hIn1)
   rw [hr1] at hST
   have hBC := buildBroadcast_invariants hD hB hK (budget := budget) (by rw [hr2]; exact hIn2)
@@ -3574,14 +3426,6 @@ theorem buildRouteValues_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier) (hB :
         (leafOverlapCount R lo hi qHitHi (2 ^ (d - 1)))) ≤ bg →
       D.argPrevPredDesc K D.allGates D.nodes.length fl bg idx stps tgt lo hi lim ≠ .unknown := by
   exact ((buildRouteValues_spec hD hB hK (budget := 0) hIn).1 hd).complete (by omega)
-
-theorem buildTraceCheck_extends (s : DagState) (d a w : ℕ) :
-    s.Extends (s.buildTraceCheck d a w).1 := by
-  dsimp only [DagState.buildTraceCheck]
-  exact (buildBitonicSort_extends _ _ _).trans ((DagState.push_extends _ _).trans
-    ((DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
-      ((DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
-        (DagState.push_extends _ _))))))
 
 private theorem buildTraceCheck_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget d a w : ℕ} {st : DagState}

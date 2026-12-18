@@ -2617,7 +2617,7 @@ private theorem buildSortTrace_ok {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.
   rcases hr2 : s1.push (.leaf (r + r) (comparator key false).code) with ⟨s2, cmpF⟩
   rcases hr3 : DagState.buildSortTraceAux r cmpT cmpF d s2 with ⟨s3, mT, mF, sT, sF⟩
   simp only [hr1, hr2, hr3] at hIn ⊢
-  have hIn2 : s2.InDag D := (buildSortTraceAux_extends ..).inDag (by rw [hr3]; exact hIn)
+  have hIn2 : s2.InDag D := (PureBuilder.buildSortTraceAux ..).inDag hr3 hIn
   obtain ⟨-, h1x, h2x⟩ := dag_pushes hIn2 [hr1, hr2]
   have hLenT : (comparator key true).code.2.length = 2 + (r + r) := by
     simp [Circuit.code]
@@ -2861,11 +2861,11 @@ private theorem buildUnsortAux_ok {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.
     rcases hr5 : s4.buildUnchain (stz + stz) (mergeTraceSize (d + 1)) (n + n) r uhs um' with
       ⟨s5, us'⟩
     simp only [hr0, hr1, hr2, hr3, hr4, hr5] at hIn ⊢
-    have hIn4 : s4.InDag D := (buildUnchain_extends ..).inDag (by rw [hr5]; exact hIn)
-    have hIn3 : s3.InDag D := (buildUnhalves_extends ..).inDag (by rw [hr4]; exact hIn4)
-    have hIn2 : s2.InDag D := (buildUnchain_extends ..).inDag (by rw [hr3]; exact hIn3)
-    have hIn1 : s1.InDag D := (buildUnhalves_extends ..).inDag (by rw [hr2]; exact hIn2)
-    have hIn0 : s0.InDag D := (buildUnlayer_extends ..).inDag (by rw [hr1]; exact hIn1)
+    have hIn4 : s4.InDag D := (PureBuilder.buildUnchain ..).inDag hr5 hIn
+    have hIn3 : s3.InDag D := (PureBuilder.buildUnhalves ..).inDag hr4 hIn4
+    have hIn2 : s2.InDag D := (PureBuilder.buildUnchain ..).inDag hr3 hIn3
+    have hIn1 : s1.InDag D := (PureBuilder.buildUnhalves ..).inDag hr2 hIn2
+    have hIn0 : s0.InDag D := (PureBuilder.buildUnlayer ..).inDag hr1 hIn1
     have hOSstep : 25 * (d + 1) * (d + 1) + 50 * (d + 1) + 1 =
         25 * d * d + 100 * d + 76 := by ring
     have hPSstep : 50 * (d + 1) * (d + 1) + 100 * (d + 1) + 1 =
@@ -2916,7 +2916,7 @@ private theorem buildUnsort_ok {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
     ⟨s1, sw⟩
   rcases hr2 : DagState.buildUnsortAux width sw d s1 with ⟨s2, um, us⟩
   simp only [hr1, hr2] at hIn ⊢
-  have hIn1 : s1.InDag D := (buildUnsortAux_extends ..).inDag (by rw [hr2]; exact hIn)
+  have hIn1 : s1.InDag D := (PureBuilder.buildUnsortAux ..).inDag hr2 hIn
   obtain ⟨-, h1x⟩ := hIn1.of_push hr1
   have hLenSw : (compareSwapCircuit.switch width).code.2.length = width + width := by
     simp [Circuit.code]
@@ -3030,9 +3030,9 @@ private theorem buildRouteValues_ok {D : AugDag} (hD : D.ChildrenEarlier) (hB : 
   rw [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9] at hIn
   dsimp only at hIn ⊢
   obtain ⟨hIn8, h9x⟩ := hIn.of_push hr9
-  have hIn7 : s7.InDag D := (buildUnsort_extends ..).inDag (by rw [hr8]; exact hIn8)
+  have hIn7 : s7.InDag D := (PureBuilder.buildUnsort ..).inDag hr8 hIn8
   obtain ⟨hIn2, h3x, h4x, h5x, h6x, h7x⟩ := dag_pushes hIn7 [hr3, hr4, hr5, hr6, hr7]
-  have hIn1 : s1.InDag D := (buildBroadcast_extends ..).inDag (by rw [hr2]; exact hIn2)
+  have hIn1 : s1.InDag D := (PureBuilder.buildBroadcast ..).inDag hr2 hIn2
   have hsq1 : 25 * d * d + 25 * d * d = 50 * d * d := by ring
   have hsq2 : 35 * d * d + 50 * d * d = 85 * d * d := by ring
   obtain ⟨hA1, hNsrt⟩ := buildSortTrace_ok hD hB hK (r := h + width) (d := d)
@@ -3241,7 +3241,7 @@ private theorem buildCompactLookupRaw_ok {D : AugDag} (hD : D.ChildrenEarlier) (
   rcases hr5 : s4.push (.comp (ticks * k) outw inner) with ⟨s5, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5] at hIn ⊢
   obtain ⟨hIn2, h3x, h4x, h5x⟩ := dag_pushes hIn [hr3, hr4, hr5]
-  have hIn1 : s1.InDag D := (buildRouteValues_extends ..).inDag (by rw [hr2]; exact hIn2)
+  have hIn1 : s1.InDag D := (PureBuilder.buildRouteValues ..).inDag hr2 hIn2
   obtain ⟨-, h1x⟩ := hIn1.of_push hr1
   have hN1 := nodeOk_subst (outSteps := outSteps) (cap := cap) hD hB hK h1x
     (nondeg_compactLookupSubstExprRaw w ticks L.progLen L.opcodes L.argsA L.argsB L.argsC)
@@ -3294,7 +3294,7 @@ private theorem buildAdviceTraceCheckSlice_ok {D : AugDag} (hD : D.ChildrenEarli
   rcases hr3 : s2.push (.comp inp tc sub) with ⟨s3, idx⟩
   simp only [hr1, hr2, hr3] at hIn ⊢
   obtain ⟨hIn2, h3x⟩ := hIn.of_push hr3
-  have hIn1 : s1.InDag D := (buildTraceCheck_extends ..).inDag (by rw [hr2]; exact hIn2)
+  have hIn1 : s1.InDag D := (PureBuilder.buildTraceCheck ..).inDag hr2 hIn2
   obtain ⟨-, h1x⟩ := hIn1.of_push hr1
   have hN1 := nodeOk_subst (outSteps := outSteps) (cap := cap) hD hB hK h1x
     (DagWires.nondeg_adviceSubstSliceExpr a w adviceLen n base addrsSlice valsSlice)
@@ -3873,10 +3873,10 @@ private theorem buildActionClockRaw_ok {D : AugDag} (hD : D.ChildrenEarlier) (hB
   rcases hr7 : s6.push (.comp inp fromR sh) with ⟨s7, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5, hr6, hr7] at hIn ⊢
   obtain ⟨hIn5, h6x, h7x⟩ := dag_pushes hIn [hr6, hr7]
-  have hIn4 : s4.InDag D := (buildAfterFetch_extends ..).inDag (by rw [hr5]; exact hIn5)
-  have hIn3 : s3.InDag D := (buildJointRaw_extends ..).inDag (by rw [hr4]; exact hIn4)
-  have hIn2 : s2.InDag D := (buildFetchRowsRaw_extends ..).inDag (by rw [hr3]; exact hIn3)
-  have hIn1 : s1.InDag D := (buildPrepare_extends ..).inDag (by rw [hr2]; exact hIn2)
+  have hIn4 : s4.InDag D := (PureBuilder.buildAfterFetch ..).inDag hr5 hIn5
+  have hIn3 : s3.InDag D := (PureBuilder.buildJointRaw ..).inDag hr4 hIn4
+  have hIn2 : s2.InDag D := (PureBuilder.buildFetchRowsRaw ..).inDag hr3 hIn3
+  have hIn1 : s1.InDag D := (PureBuilder.buildPrepare ..).inDag hr2 hIn2
   obtain ⟨hA1, hNsh⟩ := buildShiftRows_ok hD hB hK
     (by omega) (by omega) (by omega) (by rw [hr1]; exact hIn1) hAll
   rw [hr1] at hA1 hNsh
@@ -3977,8 +3977,8 @@ private theorem buildRowAux_ok {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
   rcases hr8 : s7.buildJoin inp t Dw S next slots with ⟨s8, ns⟩
   rcases hr9 : s8.buildJoin inp t Dw (Dw + S) prior ns with ⟨s9, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9] at hIn ⊢
-  have hIn8 : s8.InDag D := (buildJoin_extends ..).inDag (by rw [hr9]; exact hIn)
-  have hIn7 : s7.InDag D := (buildJoin_extends ..).inDag (by rw [hr8]; exact hIn8)
+  have hIn8 : s8.InDag D := (PureBuilder.buildJoin ..).inDag hr9 hIn
+  have hIn7 : s7.InDag D := (PureBuilder.buildJoin ..).inDag hr8 hIn8
   obtain ⟨hIn1, h2x, h3x, h4x, h5x, h6x, h7x⟩ := dag_pushes hIn7 [hr2, hr3, hr4, hr5, hr6, hr7]
   obtain ⟨hA1, hNsh⟩ := buildShiftRows_ok hD hB hK
     (by omega) (by omega) (by omega) (by rw [hr1]; exact hIn1) hAll
@@ -4214,8 +4214,8 @@ private theorem buildEventCircuitryRaw_ok {D : AugDag} (hD : D.ChildrenEarlier)
   have hIn5 : s5.InDag D := (buildEmitRowRaw_extends ..).inDag (by rw [hr6]; exact hIn6)
   obtain ⟨hIn4, h5x⟩ := hIn5.of_push hr5
   have hIn3 : s3.InDag D := (buildComparisonBankRaw_extends ..).inDag (by rw [hr4]; exact hIn4)
-  have hIn2 : s2.InDag D := (buildJoin_extends ..).inDag (by rw [hr3]; exact hIn3)
-  have hIn1 : s1.InDag D := (buildRowAux_extends ..).inDag (by rw [hr2]; exact hIn2)
+  have hIn2 : s2.InDag D := (PureBuilder.buildJoin ..).inDag hr3 hIn3
+  have hIn1 : s1.InDag D := (PureBuilder.buildRowAux ..).inDag hr2 hIn2
   have hActPSle : Bact * (Q + 113) + 96 ≤ preSteps := by
     have h1 : Bact * (Q + 113) ≤ Bec * (Q + 150) := Nat.mul_le_mul (by omega) (by omega)
     omega
@@ -4526,10 +4526,10 @@ theorem buildAugmentedGraphRaw_all_bounds {origL writL : ClockLeaves}
   set D := s10.toDag root
   have hIn10 : s10.InDag D := ⟨le_rfl, fun _ _ => rfl⟩
   obtain ⟨hIn7, h8x, h9x, h10x⟩ := dag_pushes hIn10 [hr8, hr9, hr10]
-  have hIn6 : s6.InDag D := (buildAugmentedWriterCheck_extends ..).inDag (by rw [hr7]; exact hIn7)
+  have hIn6 : s6.InDag D := (PureBuilder.buildAugmentedWriterCheck ..).inDag hr7 hIn7
   obtain ⟨hIn4, h5x, h6x⟩ := dag_pushes hIn6 [hr5, hr6]
-  have hIn3 : s3.InDag D := (buildClockOutputs_extends ..).inDag (by rw [hr4]; exact hIn4)
-  have hIn2 : s2.InDag D := (buildEventCircuitryRaw_extends ..).inDag (by rw [hr3]; exact hIn3)
+  have hIn3 : s3.InDag D := (PureBuilder.buildClockOutputs ..).inDag hr4 hIn4
+  have hIn2 : s2.InDag D := (PureBuilder.buildEventCircuitryRaw ..).inDag hr3 hIn3
   have hIn1 : s1.InDag D := (buildCheckMemorySlice_extends ..).inDag (by rw [hr2]; exact hIn2)
   have hkOrig : 0 < kOrig := by simp [kOrig, RowAdjacency.busWidth]
   have hkWriter : 0 < kWriter := by simp [kWriter, RowAdjacency.busWidth]

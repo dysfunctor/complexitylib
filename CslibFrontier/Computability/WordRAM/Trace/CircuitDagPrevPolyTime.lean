@@ -731,14 +731,13 @@ theorem buildAugmentedGraphRaw_fam_ok {origL writL : ClockLeaves}
   have hIn8 : p8.1.InDag D := DagState.inDag_push_prev hIn9
   have hIn7 : p7.1.InDag D := DagState.inDag_push_prev hIn8
   have hIn6 : p6.1.InDag D :=
-    (buildAugmentedWriterCheck_extends p6.1 (a := W + 1) (w := w) (t * 3) u nReads []
-      (DagWires.writerSourceExpr r W t) (PublicCount.writerBase r W t)).inDag hIn7
+    ((PureBuilder.buildAugmentedWriterCheck ..).extends p6.1).inDag hIn7
   have hIn5 : p5.1.InDag D := DagState.inDag_push_prev hIn6
   have hIn4 : p4.1.InDag D := DagState.inDag_push_prev hIn5
   have hIn3 : p3.1.InDag D :=
-    (buildClockOutputs_extends p3.1 x y nReads p2.1.2 p3.2).inDag hIn4
+    ((PureBuilder.buildClockOutputs ..).extends p3.1).inDag hIn4
   have hIn2 : p2.1.1.InDag D :=
-    (buildEventCircuitryRaw_extends p2.1.1 40 W kWriter u writL).inDag hIn3
+    ((PureBuilder.buildEventCircuitryRaw ..).extends p2.1.1).inDag hIn3
   have h1 : StateFamOk K cap p1.1 :=
     buildEventCircuitryRaw_famOk.mpr (by simp [StateFamOk, DagState.empty])
   have h2 : StateFamOk K cap p2.1.1 := by

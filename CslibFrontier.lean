@@ -2785,7 +2785,6 @@ public import CslibFrontier.Computability.Complexity.CookLevin.Tableau
 public import CslibFrontier.Languages.Electrical.NoiseFloor
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph
 public import CslibFrontier.Computability.Complexity.Problems.NCL.PSPACE.Edge
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShrinkRegisterGrowth
 public import CslibFrontier.Computability.Circuit.Rational.QuantumSeries
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Template
 public import CslibFrontier.Crypto.Game.Inversion
@@ -11538,7 +11537,6 @@ public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
 public import CslibFrontier.Computability.Machines.Turing.TM2.PolySpace
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian
 public import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePrefixForms
 public import CslibFrontier.Computability.Distributed.AtomicCommit.ThreePhaseCommit.Defs
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.SolveInput
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Amplification
@@ -11564,6 +11562,7 @@ public import CslibFrontier.Foundations.Data.BitString.Single
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.UniversalGen.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitialVectorCorrect
 public import CslibFrontier.Crypto.Protocols.PKE.ExplicitCoin.Correctness
+public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagPrefix
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Basic
 public import CslibFrontier.Foundations.Combinatorics.Design.ReedSolomon
 public import CslibFrontier.Probability.SmallBias.Correlation
@@ -14045,7 +14044,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corr
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.Driver
 public import CslibFrontier.Computability.Circuit.Rational.MatrixEval.Defs
 public import CslibFrontier.Computability.Circuit.Boolean.BatcherPayload
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeShrinkingForms
 public import CslibFrontier.Algorithms.Reachability.SavitchWalk
 public import CslibFrontier.Algorithms.Lean.EditDistance.LCS
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
