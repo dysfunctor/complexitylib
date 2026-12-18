@@ -85,16 +85,6 @@ theorem exists_zmod_linear_one (q : ℕ) [Fact q.Prime] (K : Type) [Field K] [Al
   have h1 := LinearMap.congr_fun hφ (1 : ZMod q)
   simpa using h1
 
-theorem linear_one_natCast {q : ℕ} [Fact q.Prime] {K : Type} [Field K] [Algebra (ZMod q) K]
-    (φ : K →ₗ[ZMod q] ZMod q) (h1 : φ 1 = 1) (m : ℕ) :
-    φ (m : K) = (m : ZMod q) := by
-  simpa only [nsmul_eq_mul, h1, mul_one] using map_nsmul φ m (1 : K)
-
-theorem linear_one_natCast_mul {q : ℕ} [Fact q.Prime] {K : Type} [Field K] [Algebra (ZMod q) K]
-    (φ : K →ₗ[ZMod q] ZMod q) (m : ℕ) (x : K) :
-    φ ((m : K) * x) = (m : ZMod q) * φ x := by
-  simpa only [nsmul_eq_mul] using map_nsmul φ m x
-
 /-- In positive characteristic the residue is obtained by projecting each monomial
 onto a coordinate that fixes the prime field. -/
 theorem reducesTo_linear_one {q : ℕ} [Fact q.Prime] {K : Type} [Field K] [Algebra (ZMod q) K]
@@ -102,8 +92,8 @@ theorem reducesTo_linear_one {q : ℕ} [Fact q.Prime] {K : Type} [Field K] [Alge
     CompressorMatrix.ReducesTo scalar (fun t => φ (∏ i, scalar i ^ t i)) cap := by
   intro ι _ w t k _ hk
   have h := congrArg φ hk
-  rw [map_sum, linear_one_natCast φ hφ] at h
-  simpa only [linear_one_natCast_mul] using h
+  rw [map_sum, map_natCast' φ hφ] at h
+  simpa only [← nsmul_eq_mul, map_nsmul] using h
 
 /-! ### `FreeWindowParams` builder for a single cursor-zero lane -/
 

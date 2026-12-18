@@ -65,9 +65,11 @@ theorem guardTape_reads (mem : ℕ → ℕ) (base : ℕ)
   have read (i : Fin (guardBitCount G outB deg r qDir Rc)) :
       mem (base + i.val) = (cB i 0).toNat :=
     (hRead i).trans (bitString_equivFin_one _)
+  unfold guardBitCount at read
   refine ⟨fun q => ?_, fun a' j => ?_, fun q => ?_⟩ <;>
     simp only [cAdmit, dir, flatAdmitBits, flatDirectoryRec, flatDirWidths, flatRecPayload,
-      ← read, Nat.add_assoc]
+      ← read, Fin.val_castAdd, Fin.val_natAdd, finProdFinEquiv_apply_val, Nat.add_assoc]
+  rw [Nat.mul_comm qDir, Nat.add_comm j.val]
 
 attribute [local instance] degreeIndexFintype
 attribute [local irreducible] BlockTables.widthIteration BlockTables.outputBases

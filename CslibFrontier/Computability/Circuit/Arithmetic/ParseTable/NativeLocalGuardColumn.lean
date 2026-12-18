@@ -70,30 +70,32 @@ theorem privateWeight_univ_toList_eq_ofFn {α : Type*} [Fintype α] {J n : ℕ} 
   rw [privateWeight_univ, privateWeight_ofFn]
   exact Fintype.prod_equiv e _ _ fun a => by rw [e.symm_apply_apply]
 
+section OrbitSegments
+
+variable {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [DecidableEq D]
+  {T : BlockTables K D} [IndexedTables T] (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
+  {r depth : ℕ} {hhigh : 2 ≤ T.inputLanes r depth}
+  {N : (paddedButterflyLevel (h := T.inputLanes r depth) hhigh T.degree).Network K}
+  {I : Type} {F : I → Level (T.outputBases depth (T.inputLanes r depth)) T.degree r}
+  {M : (i : I) → (F i).Network K}
+  {paths : (i : I) → VertexIteration T r depth (paddedButterflyLevel hhigh T.degree) (F i)}
+  {dec : SelectionDecoder (T.IterationTape r depth (T.inputLanes r depth)) I}
+  (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
+  (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
+  (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
+  (family : PublicControl.Family) (alu : ExactArithmetic.Family)
+  {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ)
+  (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
+  (dst : Fin 23) (checker innerProcessor : Desc)
+  (Wd root m padded qDir R wc sz low clock k m_lit : ℕ)
+  (startRow : RowAdjacency.Row 115 k) (ν : Param (n * 2) sz n →₀ ℕ)
+  (lam : List (List Bool))
+  (c : BitString (guessBitCharge T r depth (T.inputLanes r depth) Wd))
+  (x : NumberedPosition (T.outputBases depth (T.inputLanes r depth)) r)
+  (recv : List Bool) {digits : ℕ} (claim : Claim (ScalarIndex.size K) digits)
+
 /-- The `SegmentIssuer.Segments` record corresponding to `orbitLocalJob`. -/
-noncomputable def orbitLocalJobSegments
-    {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [DecidableEq D]
-    {T : BlockTables K D} [IndexedTables T] (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
-    {r depth : ℕ} {hhigh : 2 ≤ T.inputLanes r depth}
-    {N : (paddedButterflyLevel (h := T.inputLanes r depth) hhigh T.degree).Network K}
-    {I : Type} {F : I → Level (T.outputBases depth (T.inputLanes r depth)) T.degree r}
-    {M : (i : I) → (F i).Network K}
-    {paths : (i : I) → VertexIteration T r depth (paddedButterflyLevel hhigh T.degree) (F i)}
-    {dec : SelectionDecoder (T.IterationTape r depth (T.inputLanes r depth)) I}
-    (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ)
-    (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (checker innerProcessor : Desc)
-    (Wd root m padded qDir R wc sz low clock k m_lit : ℕ)
-    (startRow : RowAdjacency.Row 115 k) (ν : Param (n * 2) sz n →₀ ℕ)
-    (lam : List (List Bool))
-    (c : BitString (guessBitCharge T r depth (T.inputLanes r depth) Wd))
-    (x : NumberedPosition (T.outputBases depth (T.inputLanes r depth)) r)
-    (recv : List Bool) {digits : ℕ} (claim : Claim (ScalarIndex.size K) digits) :
-    Segments :=
+noncomputable def orbitLocalJobSegments : Segments :=
   localJobSegments
     (orbitLocalJobBase v e fixed checker innerProcessor Wd root m padded qDir low clock k wc m_lit
         startRow lam x.1,
@@ -103,28 +105,7 @@ noncomputable def orbitLocalJobSegments
     (orbitHaloWords v e hhigh c x)
     recv
 
-theorem orbitLocalJobSegments_bits
-    {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [DecidableEq D]
-    {T : BlockTables K D} [IndexedTables T] (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
-    {r depth : ℕ} {hhigh : 2 ≤ T.inputLanes r depth}
-    {N : (paddedButterflyLevel (h := T.inputLanes r depth) hhigh T.degree).Network K}
-    {I : Type} {F : I → Level (T.outputBases depth (T.inputLanes r depth)) T.degree r}
-    {M : (i : I) → (F i).Network K}
-    {paths : (i : I) → VertexIteration T r depth (paddedButterflyLevel hhigh T.degree) (F i)}
-    {dec : SelectionDecoder (T.IterationTape r depth (T.inputLanes r depth)) I}
-    (fixed : ∀ i, (paths i).MatchesGridWords T v N (M i) (dec.write i))
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ)
-    (origStartRow : List ℕ) (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (checker innerProcessor : Desc)
-    (Wd root m padded qDir R wc sz low clock k m_lit : ℕ)
-    (startRow : RowAdjacency.Row 115 k) (ν : Param (n * 2) sz n →₀ ℕ)
-    (lam : List (List Bool))
-    (c : BitString (guessBitCharge T r depth (T.inputLanes r depth) Wd))
-    (x : NumberedPosition (T.outputBases depth (T.inputLanes r depth)) r)
-    (recv : List Bool) {digits : ℕ} (claim : Claim (ScalarIndex.size K) digits) :
+theorem orbitLocalJobSegments_bits :
     (orbitLocalJobSegments v e fixed emit addr sel cmp family alu w n t p pc origStartRow
         adviceV dst checker innerProcessor Wd root m padded qDir R wc sz low clock k m_lit
         startRow ν lam c x recv claim).bits =
@@ -132,6 +113,8 @@ theorem orbitLocalJobSegments_bits
         adviceV dst checker innerProcessor Wd root m padded qDir R wc sz low clock k m_lit
         startRow ν lam c x recv claim) :=
   localJobSegments_bits ..
+
+end OrbitSegments
 
 /-! ### Flat bit-array reindexing for `(c, dir)` -/
 
@@ -143,31 +126,18 @@ def guardBitCount (G outB deg r qDir Rc : ℕ) : ℕ :=
 /-- Extract the admission tape `c : BitString G` from the first `G` bits of `cB`. -/
 def flatAdmitBits (G outB deg r qDir Rc : ℕ)
     (cB : Fin (guardBitCount G outB deg r qDir Rc) → BitString 1) : BitString G :=
-  fun i => cB ⟨i.val, by unfold guardBitCount; omega⟩ 0
+  fun i => cB ((i.castAdd (outB * deg * 2 ^ r * qDir)).castAdd Rc) 0
 
 /-- Extract the directory widths `dir.1` from positions `[G, G + outB * deg * 2^r * qDir)`. -/
 def flatDirWidths (G outB deg r qDir Rc : ℕ)
     (cB : Fin (guardBitCount G outB deg r qDir Rc) → BitString 1) :
     BinaryLane.Arc outB deg r → BitString qDir :=
-  fun a j =>
-    cB ⟨G + ((arcNumber outB deg r a).val * qDir + j.val), by
-      have hi := (arcNumber outB deg r a).isLt
-      have hj := j.isLt
-      have hmul : (arcNumber outB deg r a).val * qDir + j.val <
-          outB * deg * 2 ^ r * qDir := by
-        have hle := Nat.mul_le_mul_right qDir (Nat.succ_le_of_lt hi)
-        rw [Nat.succ_mul] at hle
-        omega
-      unfold guardBitCount
-      omega⟩ 0
+  fun a j => cB ((Fin.natAdd G (finProdFinEquiv (arcNumber outB deg r a, j))).castAdd Rc) 0
 
 /-- Extract the packed payload `dir.2` from the final `Rc` bits of `cB`. -/
 def flatRecPayload (G outB deg r qDir Rc : ℕ)
     (cB : Fin (guardBitCount G outB deg r qDir Rc) → BitString 1) : BitString Rc :=
-  fun i => cB ⟨G + outB * deg * 2 ^ r * qDir + i.val, by
-    have hi := i.isLt
-    unfold guardBitCount
-    omega⟩ 0
+  fun i => cB (Fin.natAdd (G + outB * deg * 2 ^ r * qDir) i) 0
 
 /-- Decode a flat guessed bit array `cB` into a `DirectoryTape.Rec`. -/
 def flatDirectoryRec (G outB deg r qDir Rc : ℕ)
@@ -198,25 +168,8 @@ noncomputable def flatGuardEquiv (G outB deg r qDir Rc : ℕ) :
 theorem flatGuardEquiv_apply (G outB deg r qDir Rc : ℕ)
     (cB : Fin (guardBitCount G outB deg r qDir Rc) → BitString 1) :
     flatGuardEquiv G outB deg r qDir Rc cB =
-      (flatAdmitBits G outB deg r qDir Rc cB, flatDirectoryRec G outB deg r qDir Rc cB) := by
-  refine Prod.ext ?_ (Prod.ext ?_ ?_)
-  · funext i
-    dsimp only [flatGuardEquiv, flatAdmitBits]
-    change cB _ 0 = cB _ 0
-    congr 2
-  · funext a j
-    dsimp only [flatGuardEquiv, flatDirectoryRec, flatDirWidths]
-    change cB _ 0 = cB _ 0
-    congr 2
-    apply Fin.ext
-    simp only [Equiv.symm_symm, finSumFinEquiv_apply_left, finSumFinEquiv_apply_right,
-      Fin.val_castAdd, Fin.val_natAdd, finProdFinEquiv_apply_val]
-    rw [Nat.mul_comm]
-    omega
-  · funext i
-    dsimp only [flatGuardEquiv, flatDirectoryRec, flatRecPayload]
-    change cB _ 0 = cB _ 0
-    congr 2
+      (flatAdmitBits G outB deg r qDir Rc cB, flatDirectoryRec G outB deg r qDir Rc cB) :=
+  rfl
 
 /-- Reindex the flat `(cA, cB)` sum guarded by `admit c ∧ PubOK dir` into the structured
 `(c, dir, claims)` local tally modulo `q`. -/
@@ -245,39 +198,13 @@ theorem flatGuard_sum_cast {q : ℕ} [Fact q.Prime] {scalars : ℕ}
       else 0 := by
   intro J pos
   push_cast
-  simp only [totals_guessedClaims pos, ← guessedClaimsEquiv_apply]
-  rw [Fintype.sum_equiv (guessedClaimsEquiv scalars digits pos) _
-    (fun claims => ∑ cB : Fin (guardBitCount G outB deg r qDir Rc) → BitString 1,
-      let c := flatAdmitBits G outB deg r qDir Rc cB
-      let dir := flatDirectoryRec G outB deg r qDir Rc cB
-      if admit c ∧ DirectoryTape.PubOK dir then
-        (eval (fun i => ∑ u, (claims u i).val) : ZMod q) *
-          (F c dir claims : ZMod q)
-      else 0) (fun _ => rfl)]
   rw [Finset.sum_comm]
-  rw [Fintype.sum_equiv (flatGuardEquiv G outB deg r qDir Rc) _
-    (fun p : BitString G × DirectoryTape.Rec outB deg r qDir Rc =>
-      ∑ claims : NumberedPosition outB r → Claim scalars digits,
-        if admit p.1 ∧ DirectoryTape.PubOK p.2 then
-          (eval (fun i => ∑ u, (claims u i).val) : ZMod q) *
-            (F p.1 p.2 claims : ZMod q)
-        else 0)
-    (fun cB => by simp only [flatGuardEquiv_apply])]
-  rw [Fintype.sum_prod_type]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  by_cases hc : admit c
-  · rw [ite_eq_left hc]
-    refine Finset.sum_congr rfl fun dir _ => ?_
-    by_cases hdir : DirectoryTape.PubOK dir
-    · rw [ite_eq_left hdir]
-      refine Finset.sum_congr rfl fun claims _ => ?_
-      rw [ite_eq_left ⟨hc, hdir⟩, mul_comm]
-    · rw [ite_eq_right hdir]
-      refine Finset.sum_eq_zero fun claims _ => ?_
-      exact ite_eq_right (fun h => hdir h.2)
-  · rw [ite_eq_right hc]
-    refine Finset.sum_eq_zero fun dir _ => Finset.sum_eq_zero fun claims _ => ?_
-    exact ite_eq_right (fun h => hc h.1)
+  simp only [Finset.ite_sum_zero]
+  conv_rhs => rw [← Fintype.sum_prod_type']
+  refine Fintype.sum_equiv (flatGuardEquiv G outB deg r qDir Rc) _ _ fun cB => ?_
+  refine Fintype.sum_equiv (guessedClaimsEquiv scalars digits pos) _ _ fun cA => ?_
+  simp only [flatGuardEquiv_apply, totals_guessedClaims pos, guessedClaimsEquiv_apply,
+    ite_and, mul_comm]
 
 /-! ### `D1` Master Identity: `freeDiagramCoefficient` = flat `SegmentIssuer` guard sum -/
 
@@ -430,51 +357,14 @@ theorem freeDiagramCoefficient_eq_localGuardFlatSum
     hLowRoot hFitsHid hClaimWidth hRoom _ hred
   rw [hB2]
   symm
-  have hseg_eq : ∀ cA cB,
-      privateWeight n P_loc ((segs cA cB).map Segments.bits) =
-        privateWeight n P_loc
-          ((Finset.univ.toList : List (NumberedPosition outB r)).map fun u =>
-            eLocalJob (job (flatAdmitBits G outB T.degree r qDir Rc cB) u
-              (flatDirectoryRec G outB T.degree r qDir Rc cB) (guessedClaims cA (pos u)))) := by
-    intro cA cB
-    rw [privateWeight_univ_toList_eq_ofFn pos]
-    congr 1
-    simp only [segs, List.map_ofFn]
-    congr 1
-    funext idx
-    simp only [Function.comp_apply, Equiv.apply_symm_apply]
-    exact orbitLocalJobSegments_bits v e fixed emit addr sel cmp family alu w n t p s.pc
-      origStartRow adviceV dst checker innerProcessor Wd root m padded qDir R wc sz low clock kBus
-      m_lit startRow ν _ _ _ _ _
-  have hcongr :
-      (∑ cA : Fin (ScalarIndex.size K * J) → BitString digits,
-        ∑ cB : Fin (guardBitCount G outB T.degree r qDir Rc) → BitString 1,
-          if admit (flatAdmitBits G outB T.degree r qDir Rc cB) ∧
-              DirectoryTape.PubOK (flatDirectoryRec G outB T.degree r qDir Rc cB) then
-            (eval (totals (guessedClaims cA)) : ℤ) *
-              privateWeight n P_loc ((segs cA cB).map Segments.bits)
-          else 0) =
-      ∑ cA : Fin (ScalarIndex.size K * J) → BitString digits,
-        ∑ cB : Fin (guardBitCount G outB T.degree r qDir Rc) → BitString 1,
-          let c := flatAdmitBits G outB T.degree r qDir Rc cB
-          let dir := flatDirectoryRec G outB T.degree r qDir Rc cB
-          if admit c ∧ DirectoryTape.PubOK dir then
-            (eval (totals (guessedClaims cA)) : ℤ) *
-              privateWeight n P_loc
-                ((Finset.univ.toList : List (NumberedPosition outB r)).map fun u =>
-                  eLocalJob (job c u dir (guessedClaims cA (pos u))))
-          else 0 := by
-    refine Finset.sum_congr rfl fun cA _ => Finset.sum_congr rfl fun cB _ => ?_
-    dsimp only
-    split_ifs with h
-    · rw [hseg_eq cA cB]
-    · rfl
-  rw [hcongr]
-  exact flatGuard_sum_cast (G := G) (outB := outB) (deg := T.degree) (r := r)
+  refine Eq.trans ?_ (flatGuard_sum_cast (G := G) (outB := outB) (deg := T.degree) (r := r)
     (qDir := qDir) (Rc := Rc) (digits := digits)
     eval admit
     (fun c dir claims => privateWeight n P_loc
       ((Finset.univ.toList : List (NumberedPosition outB r)).map fun u =>
-        eLocalJob (job c u dir (claims u))))
+        eLocalJob (job c u dir (claims u)))))
+  simp only [segs, job, pos, privateWeight_univ_toList_eq_ofFn (positionNumber outB r),
+    List.map_ofFn, Function.comp_def, Equiv.apply_symm_apply, orbitLocalJobSegments_bits]
+  rfl
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob

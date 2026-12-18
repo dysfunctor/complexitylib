@@ -13,12 +13,9 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDi
 /-!
 # The selected sum as a tally of local counts on the directory tape
 
-The tally of `NativeLocalTally` asks that a tape which is locally clean at every vertex be clean.
-On the directory received tape, cleanliness has a public part, `PubOK`, which no vertex reads:
-the bound on the total of the guessed widths and the zero tail. The variant here adds a public
-indicator `pub` to the tally. A tape passing the public check and locally clean at every vertex
-is clean, a nonzero count at a tape passing the public check forces the local cleanliness of its
-vertex, and the tapes failing the public check are dropped by the indicator.
+A tape is clean if it passes the public check and is locally clean at every vertex.
+The public check `PubOK` bounds the total guessed width and checks the zero tail.
+On a tape that passes it, a nonzero count at a vertex forces local cleanliness there.
 
 On the directory tape, the local cleanliness of a position is the agreement of the guessed
 widths of its departures with the true widths, which a job reads from its received list.
@@ -62,39 +59,24 @@ theorem value_eq_pubCleanTally {R V E Rec : Type} [CommSemiring R] [Fintype V] [
   classical
   let : Fintype E := Fintype.ofFinite E
   rw [value_eq_evaluate, evaluate]
-  let pack := Equiv.ofBijective _ onto
-  rw [← Fintype.sum_equiv pack (fun rec => ∏ u, M.tensor u (outside rec.val))
-    (fun bits => ∏ u, M.tensor u bits) (fun _ => rfl)]
-  have key (rec : Rec) :
-      (if pub rec then ∑ claims : V → Claim scalars digits,
-        (∏ u, (count u rec (claims u) : R)) * ∏ i, scalar i ^ ∑ u, (claims u i).val else 0) =
-      if clean rec then ∑ claims : V → Claim scalars digits,
-        (∏ u, (count u rec (claims u) : R)) * ∏ i, scalar i ^ ∑ u, (claims u i).val else 0 := by
-    by_cases tidy : clean rec
-    · rw [ite_eq_left (pub_of_clean rec tidy), ite_eq_left tidy]
-    · rw [ite_eq_right tidy]
-      split_ifs with passed
-      · obtain ⟨u, far⟩ : ∃ u, ¬ localClean u rec := by
-          by_contra all
-          push Not at all
-          exact tidy (clean_of_local rec passed all)
-        refine Finset.sum_eq_zero fun claims _ => ?_
-        have none : count u rec (claims u) = 0 := by
-          by_contra ne
-          exact far (stray u rec (claims u) passed ne)
-        rw [Finset.prod_eq_zero (Finset.mem_univ u) (by rw [none, Nat.cast_zero]), zero_mul]
-      · rfl
-  rw [Finset.sum_congr rfl fun rec _ => key rec, ← Finset.sum_filter,
-    Finset.sum_subtype (Finset.univ.filter clean) (p := clean) (by simp)]
-  refine Finset.sum_congr rfl fun rec _ => ?_
-  rw [← prod_sum_claims_eq_tally scalar fun u claim => (count u rec.val claim : R)]
-  exact Finset.prod_congr rfl fun u _ => expand u rec.val rec.property
+  rw [← Equiv.sum_comp (Equiv.ofBijective _ onto)]
+  refine Fintype.sum_of_injective Subtype.val Subtype.val_injective _ _ ?_ ?_
+  · -- Outside the clean tapes, a failed local check kills the whole product.
+    intro rec hbad
+    split_ifs with passed
+    · have dirty : ¬ clean rec := fun h => hbad ⟨⟨rec, h⟩, rfl⟩
+      obtain ⟨u, hu⟩ := not_forall.mp (mt (clean_of_local rec passed) dirty)
+      refine Finset.sum_eq_zero fun claims _ => ?_
+      have zero := not_not.mp (mt (stray u rec (claims u) passed) hu)
+      rw [Finset.prod_eq_zero (Finset.mem_univ u) (by rw [zero, Nat.cast_zero]), zero_mul]
+    · rfl
+  · intro rec
+    rw [ite_eq_left (pub_of_clean _ rec.property),
+      ← prod_sum_claims_eq_tally scalar fun u claim => (count u rec.val claim : R)]
+    exact Finset.prod_congr rfl fun u _ => expand u rec.val rec.property
 
-/-- **The selected sum as a tally over the tapes passing a public check.** As
-`sum_value_eq_globalTally`, with a public check `pub` of the received tape that every clean tape
-passes: a tape passing the public check that is locally clean at every vertex is clean, and a
-nonzero count at a tape passing the public check forces the local cleanliness of its vertex. The
-sum over the received tapes is then restricted to the tapes passing the public check. -/
+/-- Sum the clean tally over the selection tapes that decode to a network, restricting
+each inner sum to received tapes that pass the public check. -/
 theorem sum_value_eq_pubGlobalTally {R Ix Tape V E Rec : Type} [CommSemiring R] [Fintype Tape]
     [Fintype V] [DecidableEq V] [Finite E] [Fintype Rec] {src dst : Ix → E → V}
     (Ms : (j : Ix) → WidthNetwork (src j) (dst j) R) (read : Tape → Option Ix)
