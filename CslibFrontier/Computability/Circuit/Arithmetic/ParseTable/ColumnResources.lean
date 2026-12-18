@@ -7,17 +7,13 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphAdviceResources
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryWords
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
+public import CslibFrontier.Foundations.FieldTheory.Finite.LaurentGuesses
 
 /-!
 # Numerical widths of the boundary-column queries
 
-The coefficient field comes from a finite grid. The Frobenius power of the
-actual column determines both the width needed for its powered product and the
-size of its auxiliary torus field. Their binary widths have additive bounds in
-the binary width of the grid and the polynomial degree and test-box parameters.
+Given a grid cardinality bound and a bound on a Frobenius power, `column_grid_power_widths`
+gives explicit powers of two bounding the exponent and the size of the evaluation field.
 -/
 
 public section
@@ -26,12 +22,8 @@ namespace Cslib.Circuits.Arithmetic.ParseTable
 
 open FiniteField.Laurent
 
-open CartierRow Turing.MultiTapeTM
-
-/-- A grid bounded by `p * max D 1` has a logarithmic-size description. The
-same width gives an explicit bound for the Frobenius power and the extension
-used for every torus query. The natural powering operands have these widths
-even when the defining polynomials have exponentially many coefficients. -/
+/-- Bound the powering exponent and the evaluation field size using the grid, degree
+and test-box parameters. -/
 theorem column_grid_power_widths {E : Type*} [Field E] [Finite E] {p : ℕ}
     [Fact p.Prime] [CharP E p] (D h d H S u : ℕ)
     (hgrid : Nat.card E ≤ p * max D 1)
@@ -39,9 +31,7 @@ theorem column_grid_power_widths {E : Type*} [Field E] [Finite E] {p : ℕ}
     let K := Nat.clog 2 p + Nat.clog 2 (max D 1)
     let V := K + (h + 1) * Nat.clog 2 (d + 1) + Nat.clog 2 (max 1 ((h + 2) * H + S))
     let C := K + V + Nat.clog 2 (S + 1)
-    Nat.card E ≤ 2 ^ K ∧ p ^ u ≤ 2 ^ V ∧
-      Nat.card (EvaluationField E p ((p ^ u - 1) * S)) ≤ 2 ^ C ∧
-      (encNat (p ^ u)).length ≤ V + 1 := by
+    p ^ u ≤ 2 ^ V ∧ Nat.card (EvaluationField E p ((p ^ u - 1) * S)) ≤ 2 ^ C := by
   intro K V C
   let q := p ^ u
   have hq : 1 ≤ q := Nat.pow_pos (Fact.out : p.Prime).pos
@@ -62,7 +52,7 @@ theorem column_grid_power_widths {E : Type*} [Field E] [Finite E] {p : ℕ}
   have hW : (q - 1) * S + 1 ≤ q * (S + 1) := by
     rw [Nat.mul_add, Nat.mul_one]
     exact Nat.add_le_add (Nat.mul_le_mul_right S (Nat.sub_le q 1)) hq
-  refine ⟨hK, hV, ?_, length_encNat_le_of_le_two_pow hV⟩
+  refine ⟨hV, ?_⟩
   unfold C
   rw [Nat.add_assoc K, pow_add 2 K, pow_add 2 V]
   exact (evaluationField_card_bounds E p _).2.trans <|

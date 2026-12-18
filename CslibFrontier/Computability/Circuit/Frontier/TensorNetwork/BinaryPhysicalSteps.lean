@@ -8,16 +8,30 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryCompressorTables
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshFamily
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridNetwork
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshStep
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridExpansion
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshFamily
 
 /-!
 # Shrinking and refresh identities over a common coefficient field
 
-Choose the shrinking grid and its strict admission slope before choosing the port
-order. At each port order the coefficient field realizes both the physical shrinking
-expansion and the full refresh expansion on all plans. Extending the field transports
+The theorem `exists_binary_joint_family` fixes the shrinking grid and its admission
+slope before choosing the port order. For each order, a common field realizes the
+shrinking and refresh expansions for all plans. Extending the field transports
 each grouped port contraction, including its zeros for failed selector checks.
+
+## Main definitions
+
+* `Cslib.Circuits.Frontier.ShrinkPacking.HasJointSteps` records the two expansions and
+  their energy and width bounds for one port graph.
+
+## Main results
+
+* `Cslib.RotationMap.RefreshTable.map_grouped` transports a grouped contraction.
+* `Cslib.Circuits.Frontier.PortRefresh.BundlePlan.RefreshExpands.map` transports
+  refresh plans along a homomorphism of commutative semirings.
+* `Cslib.Circuits.Frontier.ShrinkPacking.exists_binary_joint_family` gives both
+  expansions with fixed degree and grid parameters under the ports hypothesis.
 -/
 
 public section
@@ -26,11 +40,11 @@ namespace Cslib.RotationMap.RefreshTable
 
 open Cslib.Circuits.Frontier SixPartyLayout PortRefresh PartyTensor Finset
 
-variable {V D K F : Type} [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
-    {G : RotationMap V D} {base : RefreshTie V → ℕ} [Field K] [Field F]
+variable {V D : Type} {K F : Type*} [Fintype V] [DecidableEq V] [Fintype D] [DecidableEq D]
+    {G : RotationMap V D} {base : RefreshTie V → ℕ} [CommSemiring K] [CommSemiring F]
 
-/-- The complete grouped contraction is preserved by applying a field homomorphism
-to the fixed port entries. All width tests and all summation indices stay literal. -/
+/-- A semiring homomorphism preserves the grouped contraction when applied to the port
+entries. Width tests and summation indices stay fixed. -/
 theorem map_grouped (S : RefreshTable G base K) (φ : K →+* F) (i₀ : D) (old : RefreshTie V → ℕ)
     (u s : ℕ)
     (x : (v : V) → WireEnds tieSrc tieDst old v) (p : V × D → ℕ) :
@@ -48,10 +62,11 @@ namespace Cslib.Circuits.Frontier.PortRefresh.BundlePlan
 
 open RotationMap PartyTensor Finset
 
-variable {K F D : Type} [Field K] [Field F] [Fintype D] [DecidableEq D] {n : ℕ}
+variable {D : Type} {K F : Type*} [CommSemiring K] [CommSemiring F]
+    [Fintype D] [DecidableEq D] {n : ℕ}
 
-/-- Extending the field preserves the full expansion and the old and new energy
-bounds for every refresh plan, with the original admission test and table shapes. -/
+/-- Mapping coefficients preserves the expansion and both energy bounds for each
+refresh plan, with the original admission test and table shapes. -/
 theorem RefreshExpands.map {G : RotationMap (Fin n) D} {i₀ : D} {d₀ B s : ℕ}
     {S : (z : RefreshTie (Fin n) → Fin (B + 1)) → RefreshTable G (fun a => s * (z a).val) K}
     {rate : ℚ} {A : ℕ} (h : RefreshExpands G i₀ d₀ B s S rate A) (φ : K →+* F) :

@@ -8,16 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPayloadWords
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
+public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 
 /-!
 # Native energy admission of a guessed shrinking payload
 
-The same two group scores used for layout selection give the supply side of the admission
-test. The code treats both parts of the signed slope as unsigned words and preserves the
-input tape. All intermediate word bounds follow from the demand score and the two final sides.
+The program reads two demand widths, the two layout scores and four rate parameters
+from registers 0 through 7. It compares the two sides after clearing a positive denominator.
+Given room for 80, the demand score and the two final sides, `exec` proves that the comparison
+finishes within 21 steps, leaves memory unchanged and accepts equality.
 -/
 
 public section
@@ -39,7 +40,7 @@ private abbrev lhs : Fin 14 := 9
 private abbrev rhs : Fin 14 := 10
 private abbrev demand : Fin 14 := 11
 private abbrev tmp : Fin 14 := 12
-/-- One exactly when the supply width vector passes the rational grid energy test. -/
+/-- Register holding the Boolean result of the rational energy test. -/
 abbrev result : Fin 14 := 13
 
 /-- A fixed exact program for any signed slope with nonzero public denominator. -/

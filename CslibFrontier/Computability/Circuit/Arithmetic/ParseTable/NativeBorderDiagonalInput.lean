@@ -343,7 +343,7 @@ theorem exists_diagonal_entry_code {F : Type} [Field F] [Finite F]
         (rawTorusEntryOfIndices axes B u S H W V' i j μ z code guess).accepts =
           decide (guess < polynomialEntryThreshold B u S H g (fun l => (μ l : ℤ)) i j z) := by
   intro K V E W g
-  obtain ⟨_, hV, hC, _⟩ := column_grid_power_widths D h (2 * n) H S u hgrid hu
+  obtain ⟨hV, hC⟩ := column_grid_power_widths D h (2 * n) H S u hgrid hu
   let : Module.Finite (ZMod p) E := Module.Finite.of_finite
   let b := Module.finrank (ZMod p) E
   let V' := Module.finBasis (ZMod p) E

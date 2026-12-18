@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridNetwork
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridExpansion
 
 /-!
 # Local field widths of a physical shrinking term
@@ -24,23 +24,9 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking
 
 open SixPartyLayout Geometry Finset
 
-private theorem balanced_le {n k W : ℕ} (i : Fin k) (hn : n ≤ k * W) :
-    Fin.balancedBlockSize n k i ≤ W := by
-  have hk : 0 < k := i.pos
-  have div_le : n / k ≤ W := (Nat.div_le_div_right hn).trans_eq (Nat.mul_div_cancel_left W hk)
-  unfold Fin.balancedBlockSize
-  split
-  next h =>
-    have hm := Nat.mod_add_div n k
-    by_contra! bad
-    have he : n / k = W := by omega
-    rw [he] at hm
-    omega
-  next => omega
-
 namespace Geometry.BundleOrder
 
-variable {X T L : Type} {d W : ℕ} [AddGroup T] {G : Geometry X T L d} (O : G.BundleOrder)
+variable {X T L : Type*} {d W : ℕ} [AddGroup T] {G : Geometry X T L d} (O : G.BundleOrder)
     (w : Dart X T L d → ℕ) (hw : ∀ e, w e ≤ W)
 include hw
 
@@ -54,7 +40,7 @@ theorem demandAt_le (m : G.Motif) (e : Demand) : O.demandAt w m e ≤ W := by
   let bi := O.motifOrder.symm m
   cases e with
   | ab =>
-    apply balanced_le
+    apply Cslib.ForMathlib.Fin.balancedBlockSize_le_of_le_mul
     exact (O.concatWidth_le w hw bi.1).trans (Nat.mul_le_mul_right W (by omega))
   | cd => exact hw (O.cdArc bi.1 bi.2)
 
@@ -62,7 +48,7 @@ end Geometry.BundleOrder
 
 namespace ShrinkGrid
 
-variable {K : Type} (S : ShrinkGrid K) {X T L : Type} {d W : ℕ} [AddGroup T]
+variable {K : Type*} (S : ShrinkGrid K) {X T L : Type*} {d W : ℕ} [AddGroup T]
     {G : Geometry X T L d} (O : G.BundleOrder) (w : Dart X T L d → ℕ) (hw : ∀ e, w e ≤ W)
 /-- Linear coefficient for surviving fields at the fixed grid. -/
 @[expose] def fieldFactor := S.power + univ.sup (fun z => (S.shape z).bound)
@@ -75,8 +61,8 @@ theorem copies_le (m : G.Motif) :
   Nat.add_le_add_right ((Nat.div_le_self _ _).trans
     (max_le (O.demandAt_le w hw m .ab) (O.demandAt_le w hw m .cd))) 1
 
-/-- Every padded target field in the grid tables has linear width at a fixed resolution
-and common base power. -/
+/-- The target widths across all copies sum to at most
+`(W + 1) * (S.power * S.resolution)`. -/
 theorem targetField_le (m : G.Motif) (z : Demand → Fin (S.resolution + 1)) (p : Party) :
     let u := gridCopies (O.demandAt w m) S.resolution S.power
     (∑ _ : Fin u, targetWidth (fun e => S.power * (z e).val) p) ≤
@@ -88,17 +74,17 @@ theorem targetField_le (m : G.Motif) (z : Demand → Fin (S.resolution + 1)) (p 
     | exact Nat.mul_le_mul_left _ (Nat.le_of_lt_succ (z _).isLt)
     | exact Nat.zero_le _
 
-/-- The selected supply field includes both the payload and its repeated selector headers. -/
+/-- Selector headers and payload together have width at most `(W + 1) * S.fieldFactor`. -/
 theorem supplyField_le (m : G.Motif) (z : Demand → Fin (S.resolution + 1)) (e : Supply)
     (v : AdmittedPayload (O.demandAt w m) S.rate S.allowance
       (gridCopies (O.demandAt w m) S.resolution S.power) S.power (S.shape z).bound) :
-    v.width e ≤ (W + 1) * (S.power + univ.sup (fun z' => (S.shape z').bound)) := by
+    v.width e ≤ (W + 1) * S.fieldFactor := by
   let u := gridCopies (O.demandAt w m) S.resolution S.power
   have hcap : (v.val e).val ≤ u * (S.shape z).bound := Nat.le_of_lt_succ (v.val e).isLt
   calc
     _ ≤ u * S.power + u * (S.shape z).bound := Nat.add_le_add_left hcap _
     _ = u * (S.power + (S.shape z).bound) := (Nat.mul_add ..).symm
-    _ ≤ _ := Nat.mul_le_mul (S.copies_le O w hw m)
+    _ ≤ (W + 1) * S.fieldFactor := Nat.mul_le_mul (S.copies_le O w hw m)
       (Nat.add_le_add_left (le_sup (f := fun z' => (S.shape z').bound) (mem_univ z)) _)
 
 /-- The same linear bound holds after balanced subdivision and zero-width padding. -/
@@ -107,7 +93,7 @@ theorem paddedField_le (first : Bool) {out : ℕ} (z : G.Motif → Demand → Fi
       (gridCopies (O.demandAt w m) S.resolution S.power) S.power (S.shape (z m)).bound)
     (a : G.PaddedSlot first out) :
     G.paddedWidth (fun m => (k m).width) a ≤
-      (W + 1) * (S.power + univ.sup (fun z' => (S.shape z').bound)) := by
+      (W + 1) * S.fieldFactor := by
   obtain ⟨e, m, i⟩ | pad := a
   · have h := S.supplyField_le O w hw m (z m) e (k m)
     apply le_trans _ h

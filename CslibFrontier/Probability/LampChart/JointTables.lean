@@ -8,15 +8,24 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.LampChart.MinimalClass
-public import CslibFrontier.Probability.MarkovChain.PortObstruction
 
 /-!
 # Simultaneously approximating two finite tables
 
-In the minimal subclass of [OpenAI2026HamiltonianPermanent, Theorem 6.1], each proper
-subclass avoiding a neighborhood of an allowed shape has ports. Common port graphs prevent two
-such subclasses from covering the minimal class. We test open neighborhoods at all positive
-scales, which also handles zero-diameter tuples.
+Given neighborhoods of two allowed distance tables, `exists_joint_placements` finds
+two tuples in a single space of a minimal subclass without ports. Their distance
+tables can be scaled independently into the two neighborhoods.
+
+This is the simultaneous approximation step in the proof of Theorem 6.1 of
+[OpenAI2026HamiltonianPermanent]. The paper normalizes nonzero tables by diameter.
+Testing all positive scales directly also covers a zero table. A space that misses one
+neighborhood lies in a proper subclass with ports. If no space works for both, a common
+port family for those two subclasses gives ports for the entire minimal class.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
+  proof of Theorem 6.1, pp. 29–30][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
