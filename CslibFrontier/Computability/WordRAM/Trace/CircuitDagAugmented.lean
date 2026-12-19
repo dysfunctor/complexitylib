@@ -117,16 +117,8 @@ private theorem advicePrefixSliceExpr_inl_lt (a w Z adviceLen n base : ℕ)
   dsimp only at he
   rw [SubstExpr.eval_cond] at he
   by_cases hlt : j < (Z + adviceLen) * ((a + w) + 1)
-  · simp only [Nat.mod_zero, hlt, ↓reduceIte] at he
-    rw [SubstExpr.eval_cond] at he
-    by_cases hz : j < Z * ((a + w) + 1)
-    · simp [hz] at he
-    · simp only [Nat.mod_zero, hz, ↓reduceIte] at he
-      rw [SubstExpr.eval_cond] at he
-      split_ifs at he
-      · cases he
-      · rw [SubstExpr.eval_cond] at he
-        split_ifs at he <;> cases he
+  · simp only [Nat.mod_zero, hlt, ↓reduceIte, SubstExpr.eval_cond] at he
+    split_ifs at he <;> simp at he
   · simp only [Nat.mod_zero, hlt, ↓reduceIte, SubstExpr.eval_inp, eval_affine,
       Sum.inl.injEq] at he
     rw [Nat.add_mul] at hj
@@ -140,34 +132,25 @@ theorem adviceSubstSliceExpr_inl_lt (a w adviceLen n base : ℕ)
     (he : (adviceSubstSliceExpr a w adviceLen n base addrsSlice valsSlice).eval o = .inl p) :
     p < n * ((a + w) + 1) := by
   set d := Nat.clog 2 (adviceLen + n)
-  set RW := (a + d) + ((a + (w + w)) + 1)
-  set raw := (a + w) + 1
   unfold adviceSubstSliceExpr at he
   dsimp only at he
   rw [SubstExpr.eval_bind] at he
   rcases hr : (recordExpr d a w).eval o with q | b
   · rw [hr] at he
-    have hq : q < 2 ^ d * raw := by
-      have ho' : o < BitonicSort.arity d * RW := ho
-      have hev := eval_recordExpr d a w ⟨o, ho'⟩
-      rw [hr] at hev
-      cases hsrc : Probe.recordSources d a w ⟨o, ho'⟩ with
-      | inl x =>
-        rw [hsrc, Sum.map_inl] at hev
-        have hx := x.isLt
-        injection hev with hxq
-        rw [hxq]
-        exact hx
-      | inr b' =>
-        rw [hsrc, Sum.map_inr] at hev
-        cases hev
-    have hpow : adviceLen + n ≤ 2 ^ d := Nat.le_pow_clog (by decide) _
-    have hsum : (2 ^ d - (adviceLen + n)) + adviceLen + n = 2 ^ d := by omega
-    rw [← hsum] at hq
-    exact advicePrefixSliceExpr_inl_lt a w (2 ^ d - (adviceLen + n)) adviceLen n base
-      addrsSlice valsSlice hq he
-  · rw [hr] at he
-    cases he
+    have hev := eval_recordExpr d a w ⟨o, ho⟩
+    rw [hr] at hev
+    cases hsrc : Probe.recordSources d a w ⟨o, ho⟩ with
+    | inl x =>
+      rw [hsrc, Sum.map_inl] at hev
+      injection hev with hxq
+      have hpow : adviceLen + n ≤ 2 ^ d := Nat.le_pow_clog (by decide) _
+      have hq : q < (2 ^ d - (adviceLen + n) + adviceLen + n) * ((a + w) + 1) := by
+        rw [show 2 ^ d - (adviceLen + n) + adviceLen + n = 2 ^ d by omega, hxq]
+        exact x.isLt
+      exact advicePrefixSliceExpr_inl_lt a w (2 ^ d - (adviceLen + n)) adviceLen n base
+        addrsSlice valsSlice hq he
+    | inr _ => rw [hsrc, Sum.map_inr] at hev; cases hev
+  · rw [hr] at he; cases he
 
 end Cslib.WordRAM.RegisterTrace.Compiler.DagWires
 
@@ -267,6 +250,31 @@ theorem compactLookupSubstExprRaw_ofFamilies (emit : EventOutput.Family) (addr :
 
 namespace DagState
 
+local syntax "chain_ext" "[" term,+ "]" : term
+local macro_rules
+  | `(chain_ext [$e]) => `($e)
+  | `(chain_ext [$e, $es,*]) => `(DagState.Extends.trans $e (chain_ext [$es,*]))
+
+private theorem push_wire_castAdd {s : DagState} (hV : s.Valid) (m n : ℕ) :
+    let res := s.push (.wire (m + n) m idE)
+    s.Extends res.1 ∧ res.1.Valid ∧
+      res.1.Has res.2 (Circuit.wiring signature (Fin.castAdd n : Fin m → Fin (m + n))) :=
+  push_with_extension <| push_wire hV idE (Fin.castAdd n) (fun _ => by simp [eval_affine])
+
+private theorem push_wire_natAdd {s : DagState} (hV : s.Valid) (m n : ℕ) :
+    let res := s.push (.wire (m + n) n (shiftE m))
+    s.Extends res.1 ∧ res.1.Valid ∧
+      res.1.Has res.2 (Circuit.wiring signature (Fin.natAdd m : Fin n → Fin (m + n))) :=
+  push_with_extension <| push_wire hV (shiftE m) (Fin.natAdd m)
+    (fun i => by simp [eval_affine]; omega)
+
+private theorem push_wire_rowPins {s : DagState} (hV : s.Valid) (a b t : ℕ) :
+    let res := s.push (.wire (t * a + t * b) (t * (a + b)) (DagWires.rowPinsExpr a b t))
+    s.Extends res.1 ∧ res.1.Valid ∧
+      res.1.Has res.2 (Circuit.wiring signature (rowPins a b t)) :=
+  push_with_extension <| push_wire_of_realizes hV (DagWires.rowPinsExpr a b t)
+    (Circuit.wiring signature (rowPins a b t)) (Dag.realizes_rowPins (push_getElem?_self _ _))
+
 /-! ### Per-component `DagState` builders -/
 
 /-- Build `PublicBuses.shiftRows D S t` in 5 nodes. -/
@@ -284,22 +292,14 @@ theorem buildShiftRows_spec {s : DagState} (hV : s.Valid) (D S t : ℕ) :
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (PublicBuses.shiftRows D S t) ∧
       res.1.nodes.length = s.nodes.length + 5 := by
   dsimp only [buildShiftRows]
-  set front := D + t * D
-  set inp := front + t * S
   obtain ⟨e1, v1, hpre⟩ := push_with_extension <|
-    push_wire_of_realizes hV idE
-      (Circuit.wiring signature (PublicBuses.prefixPins D t))
+    push_wire_of_realizes hV idE (Circuit.wiring signature (PublicBuses.prefixPins D t))
       (Dag.realizes_prefixPins (push_getElem?_self s _))
-  obtain ⟨e2, v2, hca⟩ := push_with_extension <|
-    push_wire v1 idE (Fin.castAdd (t * S) : Fin front → Fin inp)
-      (fun _ => by simp [eval_affine])
+  obtain ⟨e2, v2, hca⟩ := push_wire_castAdd v1 (D + t * D) (t * S)
   obtain ⟨e3, v3, hleft⟩ := push_with_extension (push_comp v2 hca (e2.has v1.1 hpre))
-  obtain ⟨e4, v4, hright⟩ := push_with_extension <|
-    push_wire v3 (shiftE front)
-      (Fin.natAdd front : Fin (t * S) → Fin inp) (fun i => by simp [eval_affine]; omega)
+  obtain ⟨e4, v4, hright⟩ := push_wire_natAdd v3 (D + t * D) (t * S)
   obtain ⟨e5, v5, hres⟩ := push_with_extension (push_append v4 (e4.has v3.1 hleft) hright)
-  refine ⟨e1.trans (e2.trans (e3.trans (e4.trans e5))), v5, hres, ?_⟩
-  simp only [push_length]
+  exact ⟨chain_ext [e1, e2, e3, e4, e5], v5, hres, by simp only [push_length]⟩
 
 /-- Build `PublicBuses.prepare r w k t h` in 12 nodes. -/
 def buildPrepare (s : DagState) (r w k t : ℕ) : DagState × ℕ :=
@@ -325,42 +325,29 @@ theorem buildPrepare_spec {s : DagState} (hV : s.Valid) (r w k t : ℕ) (h : w �
       res.1.nodes.length = s.nodes.length + 12 := by
   dsimp only [buildPrepare]
   set rowW := (r + 2) * k
-  set inp := t * rowW + t * (w + 1)
-  obtain ⟨e1, v1, hrows⟩ := push_with_extension <|
-    push_wire hV idE (Fin.castAdd (t * (w + 1)) : Fin (t * rowW) → Fin inp)
-      (fun _ => by simp [eval_affine])
-  obtain ⟨e2, v2, hslots⟩ := push_with_extension <|
-    push_wire v1 (shiftE (t * rowW))
-      (Fin.natAdd (t * rowW) : Fin (t * (w + 1)) → Fin inp) (fun i => by simp [eval_affine]; omega)
+  obtain ⟨e1, v1, hrows⟩ := push_wire_castAdd hV (t * rowW) (t * (w + 1))
+  obtain ⟨e2, v2, hslots⟩ := push_wire_natAdd v1 (t * rowW) (t * (w + 1))
   obtain ⟨e3, v3, hhp⟩ := push_with_extension <|
-    push_wire_of_realizes v2 idE
-      (Circuit.wiring signature (PublicBuses.headerPins r k))
+    push_wire_of_realizes v2 idE (Circuit.wiring signature (PublicBuses.headerPins r k))
       (Dag.realizes_headerPins (push_getElem?_self _ _))
   obtain ⟨e4, v4, hhpRep⟩ := push_with_extension (push_replicate v3 t hhp)
   obtain ⟨e5, v5, hhs⟩ := push_with_extension <|
-    push_comp v4 ((e2.trans (e3.trans e4)).has v1.1 hrows) hhpRep
+    push_comp v4 ((chain_ext [e2, e3, e4]).has v1.1 hrows) hhpRep
   obtain ⟨e6, v6, hrp⟩ := push_with_extension <|
     push_wire_of_realizes v5 (DagWires.regPinsExpr w k)
       (Circuit.wiring signature (PublicBuses.regPins r w k h))
       (Dag.realizes_regPins h (push_getElem?_self _ _))
   obtain ⟨e7, v7, hrpRep⟩ := push_with_extension (push_replicate v6 t hrp)
   obtain ⟨e8, v8, hrs⟩ := push_with_extension <|
-    push_comp v7
-      ((e2.trans (e3.trans (e4.trans (e5.trans (e6.trans e7))))).has v1.1 hrows) hrpRep
+    push_comp v7 ((chain_ext [e2, e3, e4, e5, e6, e7]).has v1.1 hrows) hrpRep
   obtain ⟨e9, v9, hrsSlots⟩ := push_with_extension <|
-    push_append v8 hrs
-      ((e3.trans (e4.trans (e5.trans (e6.trans (e7.trans e8))))).has v2.1 hslots)
-  obtain ⟨e10, v10, hrpins⟩ := push_with_extension <|
-    push_wire_of_realizes v9 (DagWires.rowPinsExpr (r * w) (w + 1) t)
-      (Circuit.wiring signature (rowPins (r * w) (w + 1) t))
-      (Dag.realizes_rowPins (push_getElem?_self _ _))
+    push_append v8 hrs ((chain_ext [e3, e4, e5, e6, e7, e8]).has v2.1 hslots)
+  obtain ⟨e10, v10, hrpins⟩ := push_wire_rowPins v9 (r * w) (w + 1) t
   obtain ⟨e11, v11, hright⟩ := push_with_extension (push_comp v10 (e10.has v9.1 hrsSlots) hrpins)
   obtain ⟨e12, v12, hres⟩ := push_with_extension <|
-    push_append v11
-      ((e6.trans (e7.trans (e8.trans (e9.trans (e10.trans e11))))).has v5.1 hhs) hright
-  refine ⟨e1.trans (e2.trans (e3.trans (e4.trans (e5.trans (e6.trans
-    (e7.trans (e8.trans (e9.trans (e10.trans (e11.trans e12)))))))))), v12, hres, ?_⟩
-  simp only [push_length]
+    push_append v11 ((chain_ext [e6, e7, e8, e9, e10, e11]).has v5.1 hhs) hright
+  exact ⟨chain_ext [e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12], v12, hres,
+    by simp only [push_length]⟩
 
 /-- Build `instructionDecoder w` in 5 nodes. -/
 def buildInstructionDecoder (s : DagState) (w : ℕ) : DagState × ℕ :=
@@ -377,19 +364,12 @@ theorem buildInstructionDecoder_spec {s : DagState} (hV : s.Valid) (w : ℕ) :
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (instructionDecoder w) ∧
       res.1.nodes.length = s.nodes.length + 5 := by
   dsimp only [buildInstructionDecoder]
-  set argsW := w + (w + w)
-  set inp := 5 + argsW
   obtain ⟨e1, v1, hmt⟩ := push_with_extension (push_leaf hV (mintermCircuit 5))
-  obtain ⟨e2, v2, hca⟩ := push_with_extension <|
-    push_wire v1 idE (Fin.castAdd argsW : Fin 5 → Fin inp)
-      (fun _ => by simp [eval_affine])
+  obtain ⟨e2, v2, hca⟩ := push_wire_castAdd v1 5 (w + (w + w))
   obtain ⟨e3, v3, hleft⟩ := push_with_extension (push_comp v2 hca (e2.has v1.1 hmt))
-  obtain ⟨e4, v4, hright⟩ := push_with_extension <|
-    push_wire v3 (shiftE 5) (Fin.natAdd 5 : Fin argsW → Fin inp)
-      (fun i => by simp [eval_affine]; omega)
+  obtain ⟨e4, v4, hright⟩ := push_wire_natAdd v3 5 (w + (w + w))
   obtain ⟨e5, v5, hres⟩ := push_with_extension (push_append v4 (e4.has v3.1 hleft) hright)
-  refine ⟨e1.trans (e2.trans (e3.trans (e4.trans e5))), v5, hres, ?_⟩
-  simp only [push_length]
+  exact ⟨chain_ext [e1, e2, e3, e4, e5], v5, hres, by simp only [push_length]⟩
 
 /-- Pure-data version of `buildCompactLookup`. -/
 def buildCompactLookupRaw (s : DagState) (w ticks : ℕ) (L : ClockLeaves) : DagState × ℕ :=
@@ -498,9 +478,8 @@ theorem buildJointRaw_spec {s : DagState} (hV : s.Valid) (emit : EventOutput.Fam
         simp [PublicControl.aluPins, eval_affine])
   obtain ⟨e4, v4, hright⟩ := push_with_extension (push_comp v3 hpins (e3.has v2.1 halu))
   obtain ⟨e5, v5, hres⟩ := push_with_extension <|
-    push_append v4 ((e2.trans (e3.trans e4)).has v1.1 hfam) hright
-  refine ⟨e1.trans (e2.trans (e3.trans (e4.trans e5))), v5, hres, ?_⟩
-  simp only [push_length]
+    push_append v4 ((chain_ext [e2, e3, e4]).has v1.1 hfam) hright
+  exact ⟨chain_ext [e1, e2, e3, e4, e5], v5, hres, by simp only [push_length]⟩
 
 /-- Build `afterFetch t rom c` in 8 nodes. -/
 def buildAfterFetch (s : DagState) (a q n t rom c : ℕ) : DagState × ℕ :=
@@ -521,27 +500,16 @@ theorem buildAfterFetch_spec {s : DagState} (hV : s.Valid) {a q n m t rom c : �
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (afterFetch t Crom Cc) ∧
       res.1.nodes.length = s.nodes.length + 8 := by
   dsimp only [buildAfterFetch]
-  set inp := t * a + t * n
-  obtain ⟨e1, v1, hca⟩ := push_with_extension <|
-    push_wire hV idE (Fin.castAdd (t * n) : Fin (t * a) → Fin inp)
-      (fun _ => by simp [eval_affine])
+  obtain ⟨e1, v1, hca⟩ := push_wire_castAdd hV (t * a) (t * n)
   obtain ⟨e2, v2, hleft⟩ := push_with_extension (push_comp v1 hca (e1.has hV.1 hrom))
-  obtain ⟨e3, v3, hright⟩ := push_with_extension <|
-    push_wire v2 (shiftE (t * a))
-      (Fin.natAdd (t * a) : Fin (t * n) → Fin inp) (fun i => by simp [eval_affine]; omega)
+  obtain ⟨e3, v3, hright⟩ := push_wire_natAdd v2 (t * a) (t * n)
   obtain ⟨e4, v4, happ⟩ := push_with_extension (push_append v3 (e3.has v2.1 hleft) hright)
-  obtain ⟨e5, v5, hrp⟩ := push_with_extension <|
-    push_wire_of_realizes v4 (DagWires.rowPinsExpr q n t)
-      (Circuit.wiring signature (rowPins q n t))
-      (Dag.realizes_rowPins (push_getElem?_self _ _))
+  obtain ⟨e5, v5, hrp⟩ := push_wire_rowPins v4 q n t
   obtain ⟨e6, v6, hmid⟩ := push_with_extension (push_comp v5 (e5.has v4.1 happ) hrp)
   obtain ⟨e7, v7, hrep⟩ := push_with_extension <|
-    push_replicate v6 t
-      ((e1.trans (e2.trans (e3.trans (e4.trans (e5.trans e6))))).has hV.1 hc)
+    push_replicate v6 t ((chain_ext [e1, e2, e3, e4, e5, e6]).has hV.1 hc)
   obtain ⟨e8, v8, hres⟩ := push_with_extension (push_comp v7 (e7.has v6.1 hmid) hrep)
-  refine ⟨e1.trans (e2.trans (e3.trans (e4.trans (e5.trans (e6.trans (e7.trans e8)))))),
-    v8, hres, ?_⟩
-  simp only [push_length]
+  exact ⟨chain_ext [e1, e2, e3, e4, e5, e6, e7, e8], v8, hres, by simp only [push_length]⟩
 
 /-- Build `PublicBuses.actionClock addr family alu w k t h p` from `ClockLeaves`. -/
 def buildActionClockRaw (s : DagState) (r w k t : ℕ) (L : ClockLeaves) : DagState × ℕ :=
@@ -573,11 +541,10 @@ theorem buildActionClockRaw_spec {s : DagState} (hV : s.Valid) (emit : EventOutp
   obtain ⟨e4, v4, hjt, hlen4⟩ := buildJointRaw_spec v3 emit addr sel cmp family alu w k p
   obtain ⟨e5, v5, hfa, hlen5⟩ := buildAfterFetch_spec v4 (e4.has v3.1 hfr) hjt
   obtain ⟨e6, v6, hfromR⟩ := push_with_extension <|
-    push_comp v5 ((e3.trans (e4.trans e5)).has v2.1 hpr) hfa
+    push_comp v5 ((chain_ext [e3, e4, e5]).has v2.1 hpr) hfa
   obtain ⟨e7, v7, hres⟩ := push_with_extension <|
-    push_comp v6
-      ((e2.trans (e3.trans (e4.trans (e5.trans e6)))).has v1.1 hsh) hfromR
-  refine ⟨e1.trans (e2.trans (e3.trans (e4.trans (e5.trans (e6.trans e7))))), v7, hres, ?_⟩
+    push_comp v6 ((chain_ext [e2, e3, e4, e5, e6]).has v1.1 hsh) hfromR
+  refine ⟨chain_ext [e1, e2, e3, e4, e5, e6, e7], v7, hres, ?_⟩
   rw [push_length, push_length, hlen5, hlen4, hlen3, hlen2, hlen1]
   omega
 
@@ -595,13 +562,9 @@ theorem buildJoin_spec {s : DagState} (hV : s.Valid) {n t a b l r : ℕ}
       res.1.nodes.length = s.nodes.length + 3 := by
   dsimp only [buildJoin]
   obtain ⟨e1, v1, happ⟩ := push_with_extension (push_append hV hl hr)
-  obtain ⟨e2, v2, hrp⟩ := push_with_extension <|
-    push_wire_of_realizes v1 (DagWires.rowPinsExpr a b t)
-      (Circuit.wiring signature (rowPins a b t))
-      (Dag.realizes_rowPins (push_getElem?_self _ _))
+  obtain ⟨e2, v2, hrp⟩ := push_wire_rowPins v1 a b t
   obtain ⟨e3, v3, hres⟩ := push_with_extension (push_comp v2 (e2.has v1.1 happ) hrp)
-  refine ⟨e1.trans (e2.trans e3), v3, hres, ?_⟩
-  simp only [push_length]
+  exact ⟨chain_ext [e1, e2, e3], v3, hres, by simp only [push_length]⟩
 
 /-- Build `PublicClock.rowAux D S t` in 17 nodes. -/
 def buildRowAux (s : DagState) (D S t : ℕ) : DagState × ℕ :=
@@ -621,44 +584,19 @@ theorem buildRowAux_spec {s : DagState} (hV : s.Valid) (D S t : ℕ) :
     s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (PublicClock.rowAux D S t) ∧
       res.1.nodes.length = s.nodes.length + 17 := by
   dsimp only [buildRowAux]
-  set inp := clockWidth D S t
   obtain ⟨e1, v1, hsh, hlen1⟩ := buildShiftRows_spec hV D S t
-  set s1 := (s.buildShiftRows D S t).1
-  set sh := (s.buildShiftRows D S t).2
-  obtain ⟨e2, v2, hca1⟩ := push_with_extension <|
-    push_wire v1 idE (Fin.castAdd (t * S) : Fin (t * D) → Fin (t * D + t * S))
-      (fun _ => by simp [eval_affine])
-  set s2 := (s1.push (.wire (t * D + t * S) (t * D) idE)).1
-  set ca1 := (s1.push (.wire (t * D + t * S) (t * D) idE)).2
+  obtain ⟨e2, v2, hca1⟩ := push_wire_castAdd v1 (t * D) (t * S)
   obtain ⟨e3, v3, hprior⟩ := push_with_extension (push_comp v2 (e2.has v1.1 hsh) hca1)
-  set s3 := (s2.push (.comp inp ca1 sh)).1
-  obtain ⟨e4, v4, hna1⟩ := push_with_extension <|
-    push_wire v3 (shiftE D) (Fin.natAdd D : Fin (t * D) → Fin (D + t * D))
-      (fun i => by simp [eval_affine]; omega)
-  set s4 := (s3.push (.wire (D + t * D) (t * D) (shiftE D))).1
-  set na1 := (s3.push (.wire (D + t * D) (t * D) (shiftE D))).2
-  obtain ⟨e5, v5, hca2⟩ := push_with_extension <|
-    push_wire v4 idE (Fin.castAdd (t * S) : Fin (D + t * D) → Fin inp)
-      (fun _ => by simp [eval_affine])
-  set s5 := (s4.push (.wire inp (D + t * D) idE)).1
-  set ca2 := (s4.push (.wire inp (D + t * D) idE)).2
+  obtain ⟨e4, v4, hna1⟩ := push_wire_natAdd v3 D (t * D)
+  obtain ⟨e5, v5, hca2⟩ := push_wire_castAdd v4 (D + t * D) (t * S)
   obtain ⟨e6, v6, hnext⟩ := push_with_extension (push_comp v5 hca2 (e5.has v4.1 hna1))
-  set s6 := (s5.push (.comp inp na1 ca2)).1
-  set next := (s5.push (.comp inp na1 ca2)).2
-  obtain ⟨e7, v7, hslots⟩ := push_with_extension <|
-    push_wire v6 (shiftE (D + t * D))
-      (Fin.natAdd (D + t * D) : Fin (t * S) → Fin inp) (fun i => by simp [eval_affine]; omega)
-  set s7 := (s6.push (.wire inp (t * S) (shiftE (D + t * D)))).1
-  set slots := (s6.push (.wire inp (t * S) (shiftE (D + t * D)))).2
+  obtain ⟨e7, v7, hslots⟩ := push_wire_natAdd v6 (D + t * D) (t * S)
   obtain ⟨e8, v8, hns, hlen8⟩ := buildJoin_spec v7 (e7.has v6.1 hnext) hslots
-  set ns := (s7.buildJoin inp t D S next slots).2
-  obtain ⟨e9, v9, hres, hlen9⟩ := buildJoin_spec v8
-    ((e4.trans (e5.trans (e6.trans (e7.trans e8)))).has v3.1 hprior) hns
-  refine ⟨e1.trans (e2.trans (e3.trans (e4.trans (e5.trans (e6.trans
-    (e7.trans (e8.trans e9))))))), v9, hres, ?_⟩
-  dsimp only [ns] at hlen9 ⊢
+  obtain ⟨e9, v9, hres, hlen9⟩ :=
+    buildJoin_spec v8 ((chain_ext [e4, e5, e6, e7, e8]).has v3.1 hprior) hns
+  refine ⟨chain_ext [e1, e2, e3, e4, e5, e6, e7, e8, e9], v9, hres, ?_⟩
   rw [hlen9, hlen8]
-  simp only [s7, s6, s5, s4, s3, s2, push_length]
+  simp only [push_length]
   omega
 
 /-- Build `OutputBuses.comparisonBank sel cmp r w k` in 6 nodes. -/
@@ -827,6 +765,44 @@ def buildCheckMemorySlice (s : DagState) (n checks t w adviceLen base : ℕ)
   let (s, app) := s.push (.append outW idOut chk)
   (s.push (.comp n app out), subIdx)
 
+private theorem buildCheckMemorySlice_aux {s : DagState} (hV : s.Valid)
+    {n checks t w adviceLen base out : ℕ} (addrsSlice valsSlice : List ℕ)
+    {Cout : Circuit signature n (checks + t * outputWidth w)} (hout : s.Has out Cout)
+    (P : Circuit signature (t * (((w + 1) + w) + 1)) 1 → Prop)
+    (hatcSpec : ∀ {s2 : DagState}, s2.Valid →
+      let ((next, root), subst) := s2.buildAdviceTraceCheckSlice (w + 1) w t adviceLen base
+        addrsSlice valsSlice
+      s2.Extends next ∧ next.Valid ∧ (∃ Catc, next.Has root Catc ∧ P Catc) ∧
+        subst = s2.nodes.length ∧
+        next.nodes.length = s2.nodes.length + 13 + 39 * Nat.clog 2 (adviceLen + t)) :
+    let ((next, root), subst) := s.buildCheckMemorySlice n checks t w adviceLen base
+      addrsSlice valsSlice out
+    s.Extends next ∧ next.Valid ∧
+      (∃ Catc, P Catc ∧ next.Has root
+        ((Circuit.append (Circuit.id signature (checks + t * outputWidth w))
+          (Catc.comp (Circuit.wiring signature (EventOutput.probePins checks t w)))).comp Cout)) ∧
+      subst = s.nodes.length + 2 ∧
+      next.nodes.length = s.nodes.length + 18 + 39 * Nat.clog 2 (adviceLen + t) := by
+  dsimp only [buildCheckMemorySlice]
+  set outW := checks + t * outputWidth w
+  obtain ⟨e1, v1, hidOut⟩ := push_with_extension (push_id hV outW)
+  obtain ⟨e2, v2, hpins⟩ := push_with_extension <|
+    push_wire_of_realizes v1 (DagWires.probePinsExpr checks w)
+      (Circuit.wiring signature (EventOutput.probePins checks t w))
+      (Dag.realizes_probePins (push_getElem?_self _ _))
+  have h3 := hatcSpec v2
+  dsimp only at h3
+  obtain ⟨e3, v3, ⟨Catc, hatc, hP⟩, hsub, hlen3⟩ := h3
+  obtain ⟨e4, v4, hchk⟩ := push_with_extension (push_comp v3 (e3.has v2.1 hpins) hatc)
+  obtain ⟨e5, v5, happ⟩ := push_with_extension <|
+    push_append v4 ((chain_ext [e2, e3, e4]).has v1.1 hidOut) hchk
+  obtain ⟨e6, v6, hres⟩ := push_with_extension <|
+    push_comp v5 ((chain_ext [e1, e2, e3, e4, e5]).has hV.1 hout) happ
+  refine ⟨chain_ext [e1, e2, e3, e4, e5, e6], v6, ⟨Catc, hP, hres⟩,
+    by rw [hsub, push_length, push_length], ?_⟩
+  rw [push_length, push_length, push_length, hlen3, push_length, push_length]
+  omega
+
 theorem buildCheckMemorySlice_has {s : DagState} (hV : s.Valid)
     {n checks t w adviceLen base out : ℕ}
     (addrsSlice valsSlice : List ℕ)
@@ -838,26 +814,13 @@ theorem buildCheckMemorySlice_has {s : DagState} (hV : s.Valid)
       (∃ C : Circuit signature n ((checks + t * outputWidth w) + 1), next.Has root C) ∧
       subst = s.nodes.length + 2 ∧
       next.nodes.length = s.nodes.length + 18 + 39 * Nat.clog 2 (adviceLen + t) := by
-  dsimp only [buildCheckMemorySlice]
-  set outW := checks + t * outputWidth w
-  obtain ⟨e1, v1, hidOut⟩ := push_with_extension (push_id hV outW)
-  obtain ⟨e2, v2, hpins⟩ := push_with_extension <|
-    push_wire_of_realizes v1 (DagWires.probePinsExpr checks w)
-      (Circuit.wiring signature (EventOutput.probePins checks t w))
-      (Dag.realizes_probePins (push_getElem?_self _ _))
-  have ht := buildAdviceTraceCheckSlice_has v2 (w + 1) w t adviceLen base addrsSlice valsSlice
-  dsimp only at ht
-  obtain ⟨e3, v3, ⟨Catc, hatc⟩, hsub, hlen3⟩ := ht
-  obtain ⟨e4, v4, hchk⟩ := push_with_extension (push_comp v3 (e3.has v2.1 hpins) hatc)
-  obtain ⟨e5, v5, happ⟩ := push_with_extension <|
-    push_append v4 ((e2.trans (e3.trans e4)).has v1.1 hidOut) hchk
-  obtain ⟨e6, v6, hres⟩ := push_with_extension <|
-    push_comp v5
-      ((e1.trans (e2.trans (e3.trans (e4.trans e5)))).has hV.1 hout) happ
-  refine ⟨e1.trans (e2.trans (e3.trans (e4.trans (e5.trans e6)))), v6, ⟨_, hres⟩, ?_, ?_⟩
-  · rw [hsub, push_length, push_length]
-  · rw [push_length, push_length, push_length, hlen3, push_length, push_length]
-    omega
+  obtain ⟨e, v, ⟨_, _, hres⟩, hsub, hlen⟩ :=
+    buildCheckMemorySlice_aux hV addrsSlice valsSlice hout (fun _ => True) fun {s2} hv2 => by
+      have h3 := buildAdviceTraceCheckSlice_has hv2 (w + 1) w t adviceLen base addrsSlice valsSlice
+      dsimp only at h3 ⊢
+      obtain ⟨e3, v3, ⟨C, hc⟩, hsub, hlen3⟩ := h3
+      exact ⟨e3, v3, ⟨C, hc, trivial⟩, hsub, hlen3⟩
+  exact ⟨e, v, ⟨_, hres⟩, hsub, hlen⟩
 
 theorem buildCheckMemorySlice_spec_full {s : DagState} (hV : s.Valid)
     {n checks t w out : ℕ}
@@ -869,31 +832,14 @@ theorem buildCheckMemorySlice_spec_full {s : DagState} (hV : s.Valid)
     s.Extends next ∧ next.Valid ∧ next.Has root (EventOutput.checkMemory advice Cout) ∧
       subst = s.nodes.length + 2 ∧
       next.nodes.length = s.nodes.length + 18 + 39 * Nat.clog 2 (advice.length + t) := by
-  dsimp only [buildCheckMemorySlice]
-  set outW := checks + t * outputWidth w
-  obtain ⟨e1, v1, hidOut⟩ := push_with_extension (push_id hV outW)
-  set s1 := (s.push (.wire outW outW idE)).1
-  obtain ⟨e2, v2, hpins⟩ := push_with_extension <|
-    push_wire_of_realizes v1 (DagWires.probePinsExpr checks w)
-      (Circuit.wiring signature (EventOutput.probePins checks t w))
-      (Dag.realizes_probePins (push_getElem?_self s1 _))
-  set s2 := (s1.push (.wire outW (t * probeWidth w) (DagWires.probePinsExpr checks w))).1
-  have hsubEq :
-      (s2.buildAdviceTraceCheckSlice (w + 1) w t advice.length 0
-        (advice.map (·.1.val)) (advice.map (·.2.val))).2 = s2.nodes.length := rfl
-  have hfull := buildAdviceTraceCheckSlice_full (s := s2) t advice
-  obtain ⟨e3, v3, hatc, hlen3⟩ := buildAdviceTraceCheck_spec v2 t advice
-  rw [← hfull] at e3 v3 hatc hlen3
-  obtain ⟨e4, v4, hchk⟩ := push_with_extension (push_comp v3 (e3.has v2.1 hpins) hatc)
-  obtain ⟨e5, v5, happ⟩ := push_with_extension <|
-    push_append v4 ((e2.trans (e3.trans e4)).has v1.1 hidOut) hchk
-  obtain ⟨e6, v6, hres⟩ := push_with_extension <|
-    push_comp v5
-      ((e1.trans (e2.trans (e3.trans (e4.trans e5)))).has hV.1 hout) happ
-  refine ⟨e1.trans (e2.trans (e3.trans (e4.trans (e5.trans e6)))), v6, hres, ?_, ?_⟩
-  · rw [hsubEq, push_length, push_length]
-  · rw [push_length, push_length, push_length, hlen3, push_length, push_length]
-    omega
+  obtain ⟨e, v, ⟨_, rfl, hres⟩, hsub, hlen⟩ :=
+    buildCheckMemorySlice_aux hV _ _ hout (· = Probe.adviceTraceCheck (w + 1) w t advice)
+      fun {s2} hv2 => by
+        dsimp only
+        obtain ⟨e3, v3, hatc, hlen3⟩ := buildAdviceTraceCheck_spec hv2 t advice
+        rw [← buildAdviceTraceCheckSlice_full (s := s2) t advice] at e3 v3 hatc hlen3
+        exact ⟨e3, v3, ⟨_, hatc, rfl⟩, rfl, hlen3⟩
+  exact ⟨e, v, hres, hsub, hlen⟩
 
 /-- Build `EventOutput.clockOutputs original writer` in 9 nodes. -/
 def buildClockOutputs (s : DagState) (x y n orig writ : ℕ) : DagState × ℕ :=
@@ -915,28 +861,18 @@ private theorem buildClockOutputs_spec {s : DagState} (hV : s.Valid) {x y o v n 
       res.1.Has res.2 (EventOutput.clockOutputs (n := n) Corig Cwrit) ∧
       res.1.nodes.length = s.nodes.length + 9 := by
   dsimp only [buildClockOutputs]
-  obtain ⟨e1, v1, hca1⟩ := push_with_extension <|
-    push_wire hV idE (Fin.castAdd y : Fin x → Fin (x + y))
-      (fun _ => by simp [eval_affine])
+  obtain ⟨e1, v1, hca1⟩ := push_wire_castAdd hV x y
   obtain ⟨e2, v2, hleft⟩ := push_with_extension (push_comp v1 hca1 (e1.has hV.1 ho))
-  obtain ⟨e3, v3, hna1⟩ := push_with_extension <|
-    push_wire v2 (shiftE x) (Fin.natAdd x : Fin y → Fin (x + y))
-      (fun i => by simp [eval_affine]; omega)
+  obtain ⟨e3, v3, hna1⟩ := push_wire_natAdd v2 x y
   obtain ⟨e4, v4, hright⟩ := push_with_extension <|
-    push_comp v3 hna1 ((e1.trans (e2.trans e3)).has hV.1 hw)
+    push_comp v3 hna1 ((chain_ext [e1, e2, e3]).has hV.1 hw)
   obtain ⟨e5, v5, happ1⟩ := push_with_extension <|
     push_append v4 ((e3.trans e4).has v2.1 hleft) hright
-  obtain ⟨e6, v6, hca2⟩ := push_with_extension <|
-    push_wire v5 idE (Fin.castAdd n : Fin (x + y) → Fin ((x + y) + n))
-      (fun _ => by simp [eval_affine])
+  obtain ⟨e6, v6, hca2⟩ := push_wire_castAdd v5 (x + y) n
   obtain ⟨e7, v7, hmid⟩ := push_with_extension (push_comp v6 hca2 (e6.has v5.1 happ1))
-  obtain ⟨e8, v8, hna2⟩ := push_with_extension <|
-    push_wire v7 (shiftE (x + y))
-      (Fin.natAdd (x + y) : Fin n → Fin ((x + y) + n)) (fun i => by simp [eval_affine]; omega)
+  obtain ⟨e8, v8, hna2⟩ := push_wire_natAdd v7 (x + y) n
   obtain ⟨e9, v9, hres⟩ := push_with_extension (push_append v8 (e8.has v7.1 hmid) hna2)
-  refine ⟨e1.trans (e2.trans (e3.trans (e4.trans (e5.trans (e6.trans
-    (e7.trans (e8.trans e9))))))), v9, hres, ?_⟩
-  simp only [push_length]
+  exact ⟨chain_ext [e1, e2, e3, e4, e5, e6, e7, e8, e9], v9, hres, by simp only [push_length]⟩
 
 /-- Build the full augmented public circuit from pure-data leaf tables and an advice slice.
 Returns `(dag, adviceSubIdx)`. -/
@@ -971,11 +907,18 @@ def buildAugmentedGraphRaw (origLeaves writerLeaves : ClockLeaves)
 
 end DagState
 
+/-- Index of the single advice-substitution node in `augmentedDagSlice` and `augmentedDag`. -/
+def augmentedDagAdviceSubIdx {r : ℕ} (t : ℕ) (p : List (Instruction .exact r)) : ℕ :=
+  104 + 68 * batchLookupCircuit.depth t (pcBits p.length)
+
+section AugmentedDag
+
+variable (emit : EventOutput.Family) (addr : AddressFamily)
+  (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
+  (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r))
+
 /-- Sliced `AugDag` for `PublicCount.augmentedGraphCircuit`. -/
-def augmentedDagSlice (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
-    (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
+def augmentedDagSlice (pc : ℕ) (dst : Fin 23)
     (adviceLen base : ℕ) (addrsSlice valsSlice : List ℕ) : AugDag :=
   let W := w + 1
   let kOrig := busWidth r W pc t
@@ -986,37 +929,21 @@ def augmentedDagSlice (emit : EventOutput.Family) (addr : AddressFamily)
     (ClockLeaves.ofFamilies emit addr sel cmp family alu W kWriter (writerInstructions dst))
     r w n t pc adviceLen base addrsSlice valsSlice).1
 
-/-- Index of the single advice-substitution node in `augmentedDagSlice` and `augmentedDag`. -/
-def augmentedDagAdviceSubIdx {r : ℕ} (t : ℕ) (p : List (Instruction .exact r)) : ℕ :=
-  104 + 68 * batchLookupCircuit.depth t (pcBits p.length)
-
 /-- Full `AugDag` realizing `PublicCount.augmentedGraphCircuit`. -/
-def augmentedDag (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
-    (p : List (Instruction .exact r)) (s : Registers r)
-    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) : AugDag :=
+def augmentedDag (s : Registers r)
+    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1)))) (dst : Fin 23) : AugDag :=
   augmentedDagSlice emit addr sel cmp family alu w n t p s.pc dst
     advice.length 0 (advice.map (·.1.val)) (advice.map (·.2.val))
 
-theorem augmentedDagSlice_full_eq (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
-    (p : List (Instruction .exact r)) (s : Registers r)
-    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) :
+theorem augmentedDagSlice_full_eq (s : Registers r)
+    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1)))) (dst : Fin 23) :
     augmentedDagSlice emit addr sel cmp family alu w n t p s.pc dst
         advice.length 0 (advice.map (·.1.val)) (advice.map (·.2.val)) =
       augmentedDag emit addr sel cmp family alu w n t p s advice dst := rfl
 
 -- Track any specification of the memory-checked clock through the writer construction.
 -- Slices need only a circuit witness, while the full table fixes the circuit exactly.
-private theorem augmentedDagSlice_spec (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
-    (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
-    (h : WriterFits r (w + 1) n t)
+private theorem augmentedDagSlice_spec (pc : ℕ) (dst : Fin 23) (h : WriterFits r (w + 1) n t)
     (adviceLen base : ℕ) (addrsSlice valsSlice : List ℕ) :
     let W := w + 1
     let k := busWidth r W pc t
@@ -1092,11 +1019,7 @@ private theorem augmentedDagSlice_spec (emit : EventOutput.Family) (addr : Addre
   omega
 
 /-- Every `augmentedDagSlice` is well-formed and has bounded wires for any advice slice. -/
-theorem augmentedDagSlice_valid (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
-    (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
-    (h : WriterFits r (w + 1) n t)
+theorem augmentedDagSlice_valid (pc : ℕ) (dst : Fin 23) (h : WriterFits r (w + 1) n t)
     (adviceLen base : ℕ) (addrsSlice valsSlice : List ℕ) :
     let D := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
       adviceLen base addrsSlice valsSlice
@@ -1111,17 +1034,13 @@ theorem augmentedDagSlice_valid (emit : EventOutput.Family) (addr : AddressFamil
   refine (augmentedDagSlice_spec emit addr sel cmp family alu w n t p pc dst h
     adviceLen base addrsSlice valsSlice (fun _ => True) ?_).1
   intro s clock hv hout
-  have hs := DagState.buildCheckMemorySlice_has (adviceLen := adviceLen) (base := base)
-    hv addrsSlice valsSlice hout
-  dsimp only at hs ⊢
-  obtain ⟨_, hv', ⟨C, hc⟩, _, hlen⟩ := hs
+  obtain ⟨_, hv', ⟨C, hc⟩, _, hlen⟩ :=
+    DagState.buildCheckMemorySlice_has (adviceLen := adviceLen) (base := base)
+      hv addrsSlice valsSlice hout
   exact ⟨hv', ⟨C, hc, trivial⟩, hlen⟩
 
 /-- `augmentedDag` realizes `PublicCount.augmentedGraphCircuit` with exact gate-code equality. -/
-theorem augmentedDag_realizes (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
-    (p : List (Instruction .exact r)) (s : Registers r)
+theorem augmentedDag_realizes (s : Registers r)
     (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
     (dst : Fin 23) (h : WriterFits r (w + 1) n t) :
     let D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
@@ -1131,18 +1050,13 @@ theorem augmentedDag_realizes (emit : EventOutput.Family) (addr : AddressFamily)
     advice.length 0 (advice.map (·.1.val)) (advice.map (·.2.val))
     (fun C => C = graphCircuit emit addr sel cmp family alu (w + 1) p t s advice) (by
       intro st clock hv hout
-      have hs := DagState.buildCheckMemorySlice_spec_full hv advice hout
-      dsimp only at hs ⊢
-      obtain ⟨_, hv', hc, _, hlen⟩ := hs
+      obtain ⟨_, hv', hc, _, hlen⟩ := DagState.buildCheckMemorySlice_spec_full hv advice hout
       exact ⟨hv', ⟨_, hc, rfl⟩, hlen⟩)
   obtain ⟨C, rfl, hreal⟩ := hs.2
   exact hreal
 
 /-- `augmentedDag`'s root code equals `(PublicCount.augmentedGraphCircuit ...).code`. -/
-theorem augmentedDag_rootCode (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
-    (p : List (Instruction .exact r)) (s : Registers r)
+theorem augmentedDag_rootCode (s : Registers r)
     (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
     (dst : Fin 23) (h : WriterFits r (w + 1) n t) :
     let D := augmentedDag emit addr sel cmp family alu w n t p s advice dst
@@ -1151,10 +1065,7 @@ theorem augmentedDag_rootCode (emit : EventOutput.Family) (addr : AddressFamily)
   (augmentedDag_realizes emit addr sel cmp family alu w n t p s advice dst h).code
 
 /-- The `adviceSubIdx` returned by `buildAugmentedGraphRaw` equals `augmentedDagAdviceSubIdx`. -/
-theorem buildAugmentedGraphRaw_subIdx (emit : EventOutput.Family) (addr : AddressFamily)
-    (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
-    (alu : ExactArithmetic.Family) {r : ℕ} (w n t : ℕ)
-    (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
+theorem buildAugmentedGraphRaw_subIdx (pc : ℕ) (dst : Fin 23)
     (adviceLen base : ℕ) (addrsSlice valsSlice : List ℕ) :
     let W := w + 1
     let kOrig := busWidth r W pc t
@@ -1172,5 +1083,7 @@ theorem buildAugmentedGraphRaw_subIdx (emit : EventOutput.Family) (addr : Addres
   simp only [DagState.push_index, DagState.push_length, DagState.empty, List.length_nil,
     Nat.zero_add] at h1 ⊢
   omega
+
+end AugmentedDag
 
 end Cslib.WordRAM.RegisterTrace.Compiler

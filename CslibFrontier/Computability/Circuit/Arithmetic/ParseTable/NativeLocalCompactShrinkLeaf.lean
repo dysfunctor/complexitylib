@@ -125,9 +125,13 @@ structure MotifBatchRegs (c : ℕ) where
   cop : Fin c → ℕ
   prog : List CompactReg
 
+section MotifBatch
+
+variable (res power : ℕ) {c : ℕ} (motif : Fin c → step.geometry.Motif)
+  (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg)
+
 /-- Emit `abTot`, `demAb`, and `copies` for a family of `c` motifs in `3 * c` registers. -/
-def emitMotifBatch (res power : ℕ) {c : ℕ} (motif : Fin c → step.geometry.Motif)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) : MotifBatchRegs c :=
+def emitMotifBatch : MotifBatchRegs c :=
   let r1 := emitFinRegs (fun i : Fin c =>
     .sum (List.ofFn fun k : Fin (quarter (2 ^ j)) => inReg (step.motifAbArc (motif i) k))) prog
   let r2 := emitFinRegs (fun i : Fin c =>
@@ -137,29 +141,22 @@ def emitMotifBatch (res power : ℕ) {c : ℕ} (motif : Fin c → step.geometry.
     .gridCopies [r2.1 i, inReg (step.motifCdArc (motif i))] (power * res)) r2.2
   ⟨r1.1, r2.1, r3.1, r3.2⟩
 
-theorem emitMotifBatch_prefix (res power : ℕ) {c : ℕ} (motif : Fin c → step.geometry.Motif)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) :
+theorem emitMotifBatch_prefix :
     prog <+: (step.emitMotifBatch res power motif inReg prog).prog :=
   ((emitFinRegs_prefix ..).trans (emitFinRegs_prefix ..)).trans (emitFinRegs_prefix ..)
 
-theorem emitMotifBatch_length (res power : ℕ) {c : ℕ} (motif : Fin c → step.geometry.Motif)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) :
+theorem emitMotifBatch_length :
     (step.emitMotifBatch res power motif inReg prog).prog.length = prog.length + 3 * c := by
-  unfold emitMotifBatch
-  simp only [emitFinRegs_length]
-  ring
+  unfold emitMotifBatch; simp only [emitFinRegs_length]; ring
 
-theorem emitMotifBatch_bounded (res power : ℕ) {c : ℕ} (motif : Fin c → step.geometry.Motif)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) {M L B_bits : ℕ}
-    (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
-    (hin : ∀ a, inReg a ≤ M)
+theorem emitMotifBatch_bounded {M L B_bits : ℕ}
+    (hp : ∀ g ∈ prog, g.Bounded M L B_bits) (hin : ∀ a, inReg a ≤ M)
     (hL : max (quarter (2 ^ j)) 2 ≤ L)
     (hM : max (prog.length + 3 * c) (max (3 * quarter (2 ^ j)) (power * res)) ≤ M) :
     let b := step.emitMotifBatch res power motif inReg prog
     (∀ g ∈ b.prog, g.Bounded M L B_bits) ∧
     (∀ i, b.abTot i ≤ M) ∧ (∀ i, b.demAb i ≤ M) ∧ (∀ i, b.cop i ≤ M) := by
-  unfold emitMotifBatch
-  extract_lets r1 r2 r3
+  unfold emitMotifBatch; extract_lets r1 r2 r3
   have hl3 : r3.2.length ≤ M :=
     (step.emitMotifBatch_length res power motif inReg prog).trans_le (le_of_max_le_left hM)
   obtain ⟨hl2, h3_le⟩ := emitFinRegs_le_of_length_le hl3
@@ -175,6 +172,8 @@ theorem emitMotifBatch_bounded (res power : ℕ) {c : ℕ} (motif : Fin c → st
   have hp3 : ∀ g ∈ r3.2, g.Bounded M L B_bits := emitFinRegs_bounded _ _ hp2 fun i =>
     ⟨by simpa using hL.2, by simpa [hin] using h2_le i, hpr⟩
   exact ⟨hp3, h1_le, h2_le, h3_le⟩
+
+end MotifBatch
 
 theorem emitMotifBatch_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     {c : ℕ} (motif : Fin c → step.geometry.Motif)
@@ -258,11 +257,17 @@ structure ShrinkFiberRegs (oc d : ℕ) where
   zeroR : ℕ
   prog : List CompactReg
 
+def shrinkFiberRegCount (oc j : ℕ) : ℕ :=
+  oc + 1 + oc * (2 ^ j + 2 ^ j) + 1
+
+section FiberRegs
+
+variable (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
+  {oc : ℕ} (owners : {u // step.place u = v} ≃ Fin oc)
+  (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg)
+
 /-- Emit `ownerW`, `fiberW`, `halfOff`, and `zeroR` for the fiber at `v`. -/
-def emitShrinkFiberRegs (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    {oc : ℕ} (owners : {u // step.place u = v} ≃ Fin oc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (prog : List CompactReg) : ShrinkFiberRegs oc (2 ^ j) :=
+def emitShrinkFiberRegs : ShrinkFiberRegs oc (2 ^ j) :=
   let r1 := emitFinRegs (fun o : Fin oc =>
     .sum (List.ofFn fun i : Fin (2 ^ j + 2 ^ j) => inReg (step.ownerHalfArc v owners o i))) prog
   let r2 := emitReg r1.2 (.sum (List.ofFn r1.1))
@@ -274,37 +279,24 @@ def emitShrinkFiberRegs (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
   let r0 := emitReg r3.2 (.const 0)
   ⟨r1.1, r2.1, r3.1, r0.1, r0.2⟩
 
-def shrinkFiberRegCount (oc j : ℕ) : ℕ :=
-  oc + 1 + oc * (2 ^ j + 2 ^ j) + 1
-
-theorem emitShrinkFiberRegs_prefix (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    {oc : ℕ} (owners : {u // step.place u = v} ≃ Fin oc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) :
+theorem emitShrinkFiberRegs_prefix :
     prog <+: (step.emitShrinkFiberRegs v owners inReg prog).prog :=
   (((emitFinRegs_prefix ..).trans (emitReg_prefix ..)).trans
     (emitFinRegs_prefix ..)).trans (emitReg_prefix ..)
 
-theorem emitShrinkFiberRegs_length (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    {oc : ℕ} (owners : {u // step.place u = v} ≃ Fin oc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) :
+theorem emitShrinkFiberRegs_length :
     (step.emitShrinkFiberRegs v owners inReg prog).prog.length =
       prog.length + shrinkFiberRegCount oc j := by
   unfold emitShrinkFiberRegs shrinkFiberRegCount
-  simp only [emitFinRegs_length, emitReg, List.length_append, List.length_singleton]
-  ring
+  simp only [emitFinRegs_length, emitReg, List.length_append, List.length_singleton]; ring
 
-theorem emitShrinkFiberRegs_bounded (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    {oc : ℕ} (owners : {u // step.place u = v} ≃ Fin oc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) {M L B_bits : ℕ}
-    (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
-    (hin : ∀ a, inReg a ≤ M)
-    (hL : oc + (2 ^ j + 2 ^ j) ≤ L)
-    (hM : prog.length + shrinkFiberRegCount oc j ≤ M) :
+theorem emitShrinkFiberRegs_bounded {M L B_bits : ℕ}
+    (hp : ∀ g ∈ prog, g.Bounded M L B_bits) (hin : ∀ a, inReg a ≤ M)
+    (hL : oc + (2 ^ j + 2 ^ j) ≤ L) (hM : prog.length + shrinkFiberRegCount oc j ≤ M) :
     let fib := step.emitShrinkFiberRegs v owners inReg prog
     (∀ g ∈ fib.prog, g.Bounded M L B_bits) ∧
     fib.fiberW ≤ M ∧ (∀ oi, fib.halfOff oi ≤ M) ∧ fib.zeroR ≤ M := by
-  unfold emitShrinkFiberRegs
-  extract_lets r1 r2 r3 r0
+  unfold emitShrinkFiberRegs; extract_lets r1 r2 r3 r0
   have hl0 : r0.2.length ≤ M :=
     (step.emitShrinkFiberRegs_length v owners inReg prog).trans_le hM
   have h0_le : r3.2.length ≤ M := (emitReg_prefix ..).length_le.trans hl0
@@ -318,14 +310,13 @@ theorem emitShrinkFiberRegs_bounded (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitStr
       List.forall_mem_ofFn_iff.mpr h1_le⟩
   have hp3 : ∀ g ∈ r3.2, g.Bounded M L B_bits := emitFinRegs_bounded _ _ hp2 fun oi =>
     ⟨by
-      have h1 := (finProdFinEquiv.symm oi).1.isLt
-      have h2 := (finProdFinEquiv.symm oi).2.isLt
-      simp only [List.length_append, List.length_ofFn]
-      omega,
+      have h1 := (finProdFinEquiv.symm oi).1.isLt; have h2 := (finProdFinEquiv.symm oi).2.isLt
+      simp only [List.length_append, List.length_ofFn]; omega,
     List.forall_mem_append.mpr ⟨List.forall_mem_ofFn_iff.mpr fun _ => h1_le _,
       List.forall_mem_ofFn_iff.mpr fun _ => hin _⟩⟩
-  have hp0 : ∀ g ∈ r0.2, g.Bounded M L B_bits := emitReg_bounded hp3 (Nat.zero_le _)
-  exact ⟨hp0, h2_le, h3_le, h0_le⟩
+  exact ⟨emitReg_bounded hp3 (Nat.zero_le _), h2_le, h3_le, h0_le⟩
+
+end FiberRegs
 
 -- Sum the two banks of half-wires first for one owner and then over the whole fiber.
 private theorem fiberWidth_bounds {K : Type} [Field K] (N : A.Network K)
@@ -420,14 +411,19 @@ structure ShrinkPrivRegs (pc : ℕ) where
   hiddenR : ℕ
   prog : List CompactReg
 
+def shrinkPrivRegCount (pc : ℕ) : ℕ :=
+  3 * pc + pc + 1 + pc + 1
+
+section PrivRegs
+
+variable (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {pc : ℕ}
+  (privOrder : ((a : step.geometry.LocalSite step.layout (step.outputNumbering.nodes.symm v)) ×
+    Private step.layout a.val.2) ≃ Fin pc)
+  (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
+  (payReg : step.geometry.Motif → Supply → ℕ) (fiberWReg : ℕ) (prog : List CompactReg)
+
 /-- Emit `privW`, `privateW`, `privOff`, and `hiddenR` for the private words at `v`. -/
-def emitShrinkPrivRegs (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    {pc : ℕ}
-    (privOrder : ((a : step.geometry.LocalSite step.layout (step.outputNumbering.nodes.symm v)) ×
-      Private step.layout a.val.2) ≃ Fin pc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (fiberWReg : ℕ) (prog : List CompactReg) : ShrinkPrivRegs pc :=
+def emitShrinkPrivRegs : ShrinkPrivRegs pc :=
   let b := step.emitMotifBatch res power (fun i : Fin pc => (privOrder.symm i).1.val.1) inReg prog
   let r1 := emitFinRegs (fun i : Fin pc =>
     .linear (b.cop i) power (payReg (privOrder.symm i).1.val.1 (privOrder.symm i).2.val)) b.prog
@@ -437,41 +433,19 @@ def emitShrinkPrivRegs (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × B
   let r4 := emitReg r3.2 (.sum [fiberWReg, r2.1])
   ⟨r1.1, r2.1, r3.1, r4.1, r4.2⟩
 
-def shrinkPrivRegCount (pc : ℕ) : ℕ :=
-  3 * pc + pc + 1 + pc + 1
-
-theorem emitShrinkPrivRegs_prefix (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    {pc : ℕ}
-    (privOrder : ((a : step.geometry.LocalSite step.layout (step.outputNumbering.nodes.symm v)) ×
-      Private step.layout a.val.2) ≃ Fin pc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (fiberWReg : ℕ) (prog : List CompactReg) :
+theorem emitShrinkPrivRegs_prefix :
     prog <+: (step.emitShrinkPrivRegs res power v privOrder inReg payReg fiberWReg prog).prog :=
   ((((step.emitMotifBatch_prefix ..).trans (emitFinRegs_prefix ..)).trans
     (emitReg_prefix ..)).trans (emitFinRegs_prefix ..)).trans (emitReg_prefix ..)
 
-theorem emitShrinkPrivRegs_length (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    {pc : ℕ}
-    (privOrder : ((a : step.geometry.LocalSite step.layout (step.outputNumbering.nodes.symm v)) ×
-      Private step.layout a.val.2) ≃ Fin pc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (fiberWReg : ℕ) (prog : List CompactReg) :
+theorem emitShrinkPrivRegs_length :
     (step.emitShrinkPrivRegs res power v privOrder inReg payReg fiberWReg prog).prog.length =
       prog.length + shrinkPrivRegCount pc := by
   unfold emitShrinkPrivRegs shrinkPrivRegCount
   simp only [emitFinRegs_length, emitReg, List.length_append, List.length_singleton,
-    step.emitMotifBatch_length]
-  ring
+    step.emitMotifBatch_length]; ring
 
-theorem emitShrinkPrivRegs_bounded (res power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {pc : ℕ}
-    (privOrder : ((a : step.geometry.LocalSite step.layout (step.outputNumbering.nodes.symm v)) ×
-      Private step.layout a.val.2) ≃ Fin pc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (fiberWReg : ℕ) (prog : List CompactReg) {M L B_bits : ℕ}
+theorem emitShrinkPrivRegs_bounded {M L B_bits : ℕ}
     (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
     (hin : ∀ a, inReg a ≤ M) (hpay : ∀ m e, payReg m e ≤ M) (hfib : fiberWReg ≤ M)
     (hL : max (quarter (2 ^ j)) (max (pc + 1) 2) ≤ L)
@@ -480,8 +454,7 @@ theorem emitShrinkPrivRegs_bounded (res power : ℕ)
     let priv := step.emitShrinkPrivRegs res power v privOrder inReg payReg fiberWReg prog
     (∀ g ∈ priv.prog, g.Bounded M L B_bits) ∧
     (∀ i, priv.privW i ≤ M) ∧ (∀ i, priv.privOff i ≤ M) ∧ priv.hiddenR ≤ M := by
-  unfold emitShrinkPrivRegs
-  extract_lets b r1 r2 r3 r4
+  unfold emitShrinkPrivRegs; extract_lets b r1 r2 r3 r4
   have hl4 : r4.2.length ≤ M :=
     (step.emitShrinkPrivRegs_length
       res power v privOrder inReg payReg fiberWReg prog).trans_le (le_of_max_le_left hM)
@@ -490,8 +463,7 @@ theorem emitShrinkPrivRegs_bounded (res power : ℕ)
   have h2_le : r1.2.length ≤ M := (emitReg_prefix ..).length_le.trans hl2
   obtain ⟨hb, h1_le⟩ := emitFinRegs_le_of_length_le h2_le
   simp only [max_le_iff] at hL hM
-  obtain ⟨hq, hpc, htwo⟩ := hL
-  obtain ⟨_, hq', hpr, hpow⟩ := hM
+  obtain ⟨hq, hpc, htwo⟩ := hL; obtain ⟨_, hq', hpr, hpow⟩ := hM
   obtain ⟨hpB, _, _, hcop⟩ := step.emitMotifBatch_bounded res power
     (fun i : Fin pc => (privOrder.symm i).1.val.1) inReg prog hp hin (max_le hq htwo)
     (max_le ((step.emitMotifBatch_length ..).symm.trans_le hb) (max_le hq' hpr))
@@ -505,6 +477,8 @@ theorem emitShrinkPrivRegs_bounded (res power : ℕ)
   have hp4 : ∀ g ∈ r4.2, g.Bounded M L B_bits := emitReg_bounded hp3
     ⟨by simpa using htwo, List.forall_mem_cons.mpr ⟨hfib, List.forall_mem_singleton.mpr h2_le⟩⟩
   exact ⟨hp4, h1_le, h3_le, h4_le⟩
+
+end PrivRegs
 
 theorem emitShrinkPrivRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
@@ -663,11 +637,17 @@ structure ShrinkOutRegs (out : ℕ) where
   recvOff : Fin (out + out) → ℕ
   prog : List CompactReg
 
+def shrinkOutRegCount (out : ℕ) : ℕ :=
+  6 * (out + out)
+
+section OutRegs
+
+variable (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
+  (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
+  (payReg : step.geometry.Motif → Supply → ℕ) (prog : List CompactReg)
+
 /-- Emit `outHalfW` and `recvOff` for all `out + out` oriented output half-wires at `v`. -/
-def emitShrinkOutRegs (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (prog : List CompactReg) : ShrinkOutRegs out :=
+def emitShrinkOutRegs : ShrinkOutRegs out :=
   let r1 := emitFinRegs (step.shrinkOutAbTotReg v inReg) prog
   let r2 := emitFinRegs (step.shrinkOutDemAbReg v r1.1) r1.2
   let r3 := emitFinRegs (step.shrinkOutCopReg res power v inReg r2.1) r2.2
@@ -677,32 +657,18 @@ def emitShrinkOutRegs (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × Bi
     .sum (List.ofFn fun i : Fin s.val => r5.1 (Fin.castLE s.isLt.le i))) r5.2
   ⟨r5.1, r6.1, r6.2⟩
 
-def shrinkOutRegCount (out : ℕ) : ℕ :=
-  6 * (out + out)
-
-theorem emitShrinkOutRegs_prefix (res power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ) (prog : List CompactReg) :
+theorem emitShrinkOutRegs_prefix :
     prog <+: (step.emitShrinkOutRegs res power v inReg payReg prog).prog :=
   (((((emitFinRegs_prefix ..).trans (emitFinRegs_prefix ..)).trans
     (emitFinRegs_prefix ..)).trans (emitFinRegs_prefix ..)).trans
     (emitFinRegs_prefix ..)).trans (emitFinRegs_prefix ..)
 
-theorem emitShrinkOutRegs_length (res power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ) (prog : List CompactReg) :
+theorem emitShrinkOutRegs_length :
     (step.emitShrinkOutRegs res power v inReg payReg prog).prog.length =
       prog.length + shrinkOutRegCount out := by
-  unfold emitShrinkOutRegs shrinkOutRegCount
-  simp only [emitFinRegs_length]
-  ring
+  unfold emitShrinkOutRegs shrinkOutRegCount; simp only [emitFinRegs_length]; ring
 
-theorem emitShrinkOutRegs_bounded (res power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ) (prog : List CompactReg) {M L B_bits : ℕ}
+theorem emitShrinkOutRegs_bounded {M L B_bits : ℕ}
     (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
     (hin : ∀ a, inReg a ≤ M) (hpay : ∀ m e, payReg m e ≤ M)
     (hL : max (quarter (2 ^ j)) (max (out + out) 2) ≤ L)
@@ -711,8 +677,7 @@ theorem emitShrinkOutRegs_bounded (res power : ℕ)
     let outR := step.emitShrinkOutRegs res power v inReg payReg prog
     (∀ g ∈ outR.prog, g.Bounded M L B_bits) ∧
     (∀ s, outR.outHalfW s ≤ M) ∧ (∀ s, outR.recvOff s ≤ M) := by
-  unfold emitShrinkOutRegs
-  extract_lets r1 r2 r3 r4 r5 r6
+  unfold emitShrinkOutRegs; extract_lets r1 r2 r3 r4 r5 r6
   have hl6 : r6.2.length ≤ M :=
     (step.emitShrinkOutRegs_length res power v inReg payReg prog).trans_le (le_of_max_le_left hM)
   obtain ⟨hl5, h6_le⟩ := emitFinRegs_le_of_length_le hl6
@@ -722,14 +687,12 @@ theorem emitShrinkOutRegs_bounded (res power : ℕ)
   obtain ⟨hl1, h2_le⟩ := emitFinRegs_le_of_length_le hl2
   obtain ⟨-, h1_le⟩ := emitFinRegs_le_of_length_le hl1
   simp only [max_le_iff] at hL hM
-  obtain ⟨hq, hout, htwo⟩ := hL
-  obtain ⟨_, hq', hmax, hpr, hpow⟩ := hM
+  obtain ⟨hq, hout, htwo⟩ := hL; obtain ⟨_, hq', hmax, hpr, hpow⟩ := hM
   refine ⟨emitFinRegs_bounded _ _ ?_ (fun s =>
     ⟨by simpa using s.isLt.le.trans hout,
       List.forall_mem_ofFn_iff.mpr fun _ => h5_le _⟩), h5_le, h6_le⟩
   iterate 5 refine emitFinRegs_bounded _ _ ?_ ?_
   · exact hp
-  -- Each batch emits zero at padding slots.
   all_goals
     intro s
     simp only [shrinkOutAbTotReg, shrinkOutDemAbReg, shrinkOutCopReg,
@@ -742,9 +705,10 @@ theorem emitShrinkOutRegs_bounded (res power : ℕ)
       (((relativeBundleOrder step.geometry).motifOrder.symm m).2.isLt).le.trans hq'⟩
   · exact ⟨by simpa using htwo, by simpa [hin] using h2_le s, hpr⟩
   · exact ⟨h3_le s, hpow, hpay m e⟩
-  · have hkc : keptCount (2 ^ j) out step.layout e ≤ M :=
-      (keptCount_le_maxKeptCount j out step.layout e).trans hmax
+  · have hkc := (keptCount_le_maxKeptCount j out step.layout e).trans hmax
     exact ⟨h4_le s, hkc, idx.isLt.le.trans hkc⟩
+
+end OutRegs
 
 theorem emitShrinkOutRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
@@ -884,10 +848,14 @@ structure ShrinkMapDirRegs (mc : ℕ) where
   abOff : Fin mc → ℕ
   prog : List CompactReg
 
+section AbOffRegs
+
+variable (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
+  (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
+  (abTot : Fin mc → ℕ) (prog : List CompactReg)
+
 /-- Helper emitting `abOff` (balanced-block prefix sums of `abTot`) for each local map. -/
-def emitShrinkAbOffRegs (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
-    (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
-    (abTot : Fin mc → ℕ) (prog : List CompactReg) : (Fin mc → ℕ) × List CompactReg :=
+def emitShrinkAbOffRegs : (Fin mc → ℕ) × List CompactReg :=
   let r3 := emitFinRegs (fun kt : Fin (mc * (3 * quarter (2 ^ j))) =>
     let p := finProdFinEquiv.symm kt
     .balanced (abTot p.1) (3 * quarter (2 ^ j)) p.2.val) prog
@@ -897,30 +865,22 @@ def emitShrinkAbOffRegs (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc :
       r3.1 (finProdFinEquiv (k, Fin.castLE bi.2.isLt.le t)))) r3.2
   (r4.1, r4.2)
 
-theorem emitShrinkAbOffRegs_prefix (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
-    (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
-    (abTot : Fin mc → ℕ) (prog : List CompactReg) :
+theorem emitShrinkAbOffRegs_prefix :
     prog <+: (step.emitShrinkAbOffRegs v mapOrder abTot prog).2 :=
   (emitFinRegs_prefix ..).trans (emitFinRegs_prefix ..)
 
-theorem emitShrinkAbOffRegs_length (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
-    (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
-    (abTot : Fin mc → ℕ) (prog : List CompactReg) :
+theorem emitShrinkAbOffRegs_length :
     (step.emitShrinkAbOffRegs v mapOrder abTot prog).2.length =
       prog.length + mc * (3 * quarter (2 ^ j)) + mc := by
-  unfold emitShrinkAbOffRegs
-  simp only [emitFinRegs_length]
+  unfold emitShrinkAbOffRegs; simp only [emitFinRegs_length]
 
-theorem emitShrinkAbOffRegs_bounded (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
-    (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
-    (abTot : Fin mc → ℕ) (prog : List CompactReg) {M L B_bits : ℕ}
+theorem emitShrinkAbOffRegs_bounded {M L B_bits : ℕ}
     (hp : ∀ g ∈ prog, g.Bounded M L B_bits) (htot : ∀ k, abTot k ≤ M)
     (hL : 3 * quarter (2 ^ j) ≤ L)
     (hM : max (prog.length + mc * (3 * quarter (2 ^ j)) + mc) (3 * quarter (2 ^ j)) ≤ M) :
     (∀ g ∈ (step.emitShrinkAbOffRegs v mapOrder abTot prog).2, g.Bounded M L B_bits) ∧
     (∀ k, (step.emitShrinkAbOffRegs v mapOrder abTot prog).1 k ≤ M) := by
-  unfold emitShrinkAbOffRegs
-  extract_lets r3 r4
+  unfold emitShrinkAbOffRegs; extract_lets r3 r4
   have hl4 : r4.2.length ≤ M :=
     (step.emitShrinkAbOffRegs_length v mapOrder abTot prog).trans_le (le_of_max_le_left hM)
   obtain ⟨hl3, h4_le⟩ := emitFinRegs_le_of_length_le hl4
@@ -935,6 +895,8 @@ theorem emitShrinkAbOffRegs_bounded (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitStr
         (mapOrder.symm k).motif).2.isLt.le.trans hL,
       List.forall_mem_ofFn_iff.mpr fun _ => h3_le _⟩
   exact ⟨hp4, h4_le⟩
+
+end AbOffRegs
 
 theorem emitShrinkAbOffRegs_sound {K : Type} [Field K] (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
@@ -1003,12 +965,17 @@ theorem emitShrinkAbOffRegs_sound {K : Type} [Field K] (N : A.Network K)
   have hval := regVal_runCompactRegs_of_prefix hpref (emitFinRegs_lt ..) (hr4_val k)
   exact hval.trans (by rw [hextent k, horder])
 
+def shrinkMapDirRegCount (mc j : ℕ) : ℕ :=
+  3 * mc + mc + mc + mc * (3 * quarter (2 ^ j)) + mc
+
+section MapDirRegs
+
+variable (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
+  (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
+  (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg)
+
 /-- Emit motif batch, `(dirAb, dirCd)`, and balanced AB slice offsets for all `mc` local maps. -/
-def emitShrinkMapDirRegs (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    {mc : ℕ}
-    (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (prog : List CompactReg) : ShrinkMapDirRegs mc :=
+def emitShrinkMapDirRegs : ShrinkMapDirRegs mc :=
   let b := step.emitMotifBatch res power (fun k : Fin mc => (mapOrder.symm k).motif) inReg prog
   let r1 := emitFinRegs (fun k : Fin mc => .gridDir (b.demAb k) (b.cop k) power) b.prog
   let r2 := emitFinRegs (fun k : Fin mc =>
@@ -1016,33 +983,19 @@ def emitShrinkMapDirRegs (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) ×
   let ab := step.emitShrinkAbOffRegs v mapOrder b.abTot r2.2
   ⟨b.demAb, b.cop, r1.1, r2.1, ab.1, ab.2⟩
 
-def shrinkMapDirRegCount (mc j : ℕ) : ℕ :=
-  3 * mc + mc + mc + mc * (3 * quarter (2 ^ j)) + mc
-
-theorem emitShrinkMapDirRegs_prefix (res power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
-    (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) :
+theorem emitShrinkMapDirRegs_prefix :
     prog <+: (step.emitShrinkMapDirRegs res power v mapOrder inReg prog).prog :=
   (((step.emitMotifBatch_prefix ..).trans (emitFinRegs_prefix ..)).trans
     (emitFinRegs_prefix ..)).trans (step.emitShrinkAbOffRegs_prefix ..)
 
-theorem emitShrinkMapDirRegs_length (res power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
-    (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) :
+theorem emitShrinkMapDirRegs_length :
     (step.emitShrinkMapDirRegs res power v mapOrder inReg prog).prog.length =
       prog.length + shrinkMapDirRegCount mc j := by
   unfold emitShrinkMapDirRegs shrinkMapDirRegCount
-  simp only [emitFinRegs_length, step.emitMotifBatch_length, step.emitShrinkAbOffRegs_length]
-  ring
+  simp only [emitFinRegs_length, step.emitMotifBatch_length, step.emitShrinkAbOffRegs_length]; ring
 
-theorem emitShrinkMapDirRegs_bounded (res power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
-    (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) {M L B_bits : ℕ}
-    (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
-    (hin : ∀ a, inReg a ≤ M)
+theorem emitShrinkMapDirRegs_bounded {M L B_bits : ℕ}
+    (hp : ∀ g ∈ prog, g.Bounded M L B_bits) (hin : ∀ a, inReg a ≤ M)
     (hL : max (3 * quarter (2 ^ j)) 2 ≤ L)
     (hM : max (prog.length + shrinkMapDirRegCount mc j)
       (max (3 * quarter (2 ^ j)) (max (power * res) power)) ≤ M) :
@@ -1050,8 +1003,7 @@ theorem emitShrinkMapDirRegs_bounded (res power : ℕ)
     (∀ g ∈ d.prog, g.Bounded M L B_bits) ∧
     (∀ k, d.demAb k ≤ M) ∧ (∀ k, d.cop k ≤ M) ∧
     (∀ k, d.dirAb k ≤ M) ∧ (∀ k, d.dirCd k ≤ M) ∧ (∀ k, d.abOff k ≤ M) := by
-  unfold emitShrinkMapDirRegs
-  extract_lets b r1 r2 ab
+  unfold emitShrinkMapDirRegs; extract_lets b r1 r2 ab
   have hfinal : ab.2.length ≤ M :=
     (step.emitShrinkMapDirRegs_length res power v mapOrder inReg prog).trans_le
       (le_of_max_le_left hM)
@@ -1073,6 +1025,8 @@ theorem emitShrinkMapDirRegs_bounded (res power : ℕ)
   have habB := step.emitShrinkAbOffRegs_bounded v mapOrder b.abTot r2.2 hp2 htot
     hL.1 (max_le ((step.emitShrinkAbOffRegs_length ..).symm.trans_le hfinal) hq)
   exact ⟨habB.1, hdem, hcop, h1_le, h2_le, habB.2⟩
+
+end MapDirRegs
 
 theorem emitShrinkMapDirRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
@@ -1175,14 +1129,19 @@ structure ShrinkMapPadRegs (mc : ℕ) where
   supW : Fin (mc * 8) → ℕ
   prog : List CompactReg
 
+def shrinkMapPadRegCount (mc : ℕ) : ℕ :=
+  3 * mc + mc * 8
+
+section MapPadRegs
+
+variable (power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
+  (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
+  (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
+  (payReg : step.geometry.Motif → Supply → ℕ)
+  (zeroR : ℕ) (dirR : ShrinkMapDirRegs mc) (prog : List CompactReg)
+
 /-- Emit `chunk`, `padded`, `pad`, and `supW` (for all 8 supplies of each local map). -/
-def emitShrinkMapPadRegs (power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    {mc : ℕ}
-    (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (zeroR : ℕ) (dirR : ShrinkMapDirRegs mc)
-    (prog : List CompactReg) : ShrinkMapPadRegs mc :=
+def emitShrinkMapPadRegs : ShrinkMapPadRegs mc :=
   let r1 := emitFinRegs (fun k : Fin mc =>
     shrinkChunkReg power zeroR (dirR.dirAb k) (dirR.dirCd k) (mapOrder.symm k).party) prog
   let r2 := emitFinRegs (fun k : Fin mc => .mul (dirR.cop k) (r1.1 k)) r1.2
@@ -1194,37 +1153,17 @@ def emitShrinkMapPadRegs (power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × Bit
     .linear (dirR.cop p.1) power (payReg (mapOrder.symm p.1).motif (finSupply p.2))) r3.2
   ⟨r3.1, r4.1, r4.2⟩
 
-def shrinkMapPadRegCount (mc : ℕ) : ℕ :=
-  3 * mc + mc * 8
-
-theorem emitShrinkMapPadRegs_prefix (power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
-    (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (zeroR : ℕ) (dirR : ShrinkMapDirRegs mc) (prog : List CompactReg) :
+theorem emitShrinkMapPadRegs_prefix :
     prog <+: (step.emitShrinkMapPadRegs power v mapOrder inReg payReg zeroR dirR prog).prog :=
   (((emitFinRegs_prefix ..).trans (emitFinRegs_prefix ..)).trans
     (emitFinRegs_prefix ..)).trans (emitFinRegs_prefix ..)
 
-theorem emitShrinkMapPadRegs_length (power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
-    (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (zeroR : ℕ) (dirR : ShrinkMapDirRegs mc) (prog : List CompactReg) :
+theorem emitShrinkMapPadRegs_length :
     (step.emitShrinkMapPadRegs power v mapOrder inReg payReg zeroR dirR prog).prog.length =
       prog.length + shrinkMapPadRegCount mc := by
-  unfold emitShrinkMapPadRegs shrinkMapPadRegCount
-  simp only [emitFinRegs_length]
-  ring
+  unfold emitShrinkMapPadRegs shrinkMapPadRegCount; simp only [emitFinRegs_length]; ring
 
-theorem emitShrinkMapPadRegs_bounded (power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {mc : ℕ}
-    (mapOrder : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃ Fin mc)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (zeroR : ℕ) (dirR : ShrinkMapDirRegs mc) (prog : List CompactReg) {M L B_bits : ℕ}
+theorem emitShrinkMapPadRegs_bounded {M L B_bits : ℕ}
     (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
     (hin : ∀ a, inReg a ≤ M) (hpay : ∀ m e, payReg m e ≤ M) (hzero : zeroR ≤ M)
     (hdemAb : ∀ k, dirR.demAb k ≤ M) (hcop : ∀ k, dirR.cop k ≤ M)
@@ -1233,8 +1172,7 @@ theorem emitShrinkMapPadRegs_bounded (power : ℕ)
     let padR := step.emitShrinkMapPadRegs power v mapOrder inReg payReg zeroR dirR prog
     (∀ g ∈ padR.prog, g.Bounded M L B_bits) ∧
     (∀ k, padR.pad k ≤ M) ∧ (∀ ks, padR.supW ks ≤ M) := by
-  unfold emitShrinkMapPadRegs
-  extract_lets r1 r2 r3 r4
+  unfold emitShrinkMapPadRegs; extract_lets r1 r2 r3 r4
   have hl4 : r4.2.length ≤ M :=
     (step.emitShrinkMapPadRegs_length
       power v mapOrder inReg payReg zeroR dirR prog).trans_le (le_of_max_le_left hM)
@@ -1254,6 +1192,8 @@ theorem emitShrinkMapPadRegs_bounded (power : ℕ)
   have hp4 : ∀ g ∈ r4.2, g.Bounded M L B_bits := emitFinRegs_bounded _ _ hp3 fun ks =>
     ⟨hcop _, le_of_max_le_right hM, hpay _ _⟩
   exact ⟨hp4, h3_le, h4_le⟩
+
+end MapPadRegs
 
 theorem emitShrinkMapPadRegs_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
@@ -1442,16 +1382,17 @@ def shrinkRecPieces (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
       ⟨e.val, e.property.2, congrArg (SixPartyLayout.site step.layout) e.property.1⟩⟩
     [.hid (priv.privOff idx) (priv.privW idx)]
 
+section BuildShrinkOp
+
+variable (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) (O : step.ShrinkOrders v)
+  (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
+  (payReg : step.geometry.Motif → Supply → ℕ)
+  (fib : ShrinkFiberRegs O.ownerCount (2 ^ j)) (priv : ShrinkPrivRegs O.privCount)
+  (outR : ShrinkOutRegs out) (dirR : ShrinkMapDirRegs O.mapCount)
+  (padR : ShrinkMapPadRegs O.mapCount)
+
 /-- Build the `CompactOp.shrink` from already-emitted register bundles. -/
-def buildShrinkOp (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    (O : step.ShrinkOrders v)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (fib : ShrinkFiberRegs O.ownerCount (2 ^ j))
-    (priv : ShrinkPrivRegs O.privCount)
-    (outR : ShrinkOutRegs out)
-    (dirR : ShrinkMapDirRegs O.mapCount)
-    (padR : ShrinkMapPadRegs O.mapCount) : CompactOp :=
+def buildShrinkOp : CompactOp :=
   let fieldSpecs := List.ofFn fun i : Fin O.count =>
     step.shrinkRecPieces v O inReg fib priv outR dirR padR (O.order.symm i)
   let maps := List.ofFn fun k : Fin O.mapCount =>
@@ -1470,59 +1411,7 @@ def buildShrinkOp (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
         (inReg (step.ownerHalfArc v O.owners o i))
   .shrink ⟨priv.hiddenR, fieldSpecs, maps, oldOut⟩
 
-/-- Compile a single shrinking leaf at position `v` using input-arc width registers `inReg` and
-motif supply-payload registers `payReg`. -/
-def compileShrinkLeaf (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    (O : step.ShrinkOrders v)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (prog : List CompactReg) : CompactOp × List CompactReg :=
-  let fib := step.emitShrinkFiberRegs v O.owners inReg prog
-  let priv := step.emitShrinkPrivRegs res power v O.privOrder inReg payReg fib.fiberW fib.prog
-  let outR := step.emitShrinkOutRegs res power v inReg payReg priv.prog
-  let dirR := step.emitShrinkMapDirRegs res power v O.mapOrder inReg outR.prog
-  let padR := step.emitShrinkMapPadRegs power v O.mapOrder inReg payReg fib.zeroR dirR dirR.prog
-  (step.buildShrinkOp v O inReg payReg fib priv outR dirR padR, padR.prog)
-
-/-- Exact number of register instructions appended by `compileShrinkLeaf`. -/
-def shrinkLeafRegCount (oc pc mc j out : ℕ) : ℕ :=
-  shrinkFiberRegCount oc j + shrinkPrivRegCount pc + shrinkOutRegCount out +
-    shrinkMapDirRegCount mc j + shrinkMapPadRegCount mc
-
-theorem compileShrinkLeaf_prefix (res power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    (O : step.ShrinkOrders v)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (prog : List CompactReg) :
-    prog <+: (step.compileShrinkLeaf res power v O inReg payReg prog).2 :=
-  ((((step.emitShrinkFiberRegs_prefix ..).trans (step.emitShrinkPrivRegs_prefix ..)).trans
-    (step.emitShrinkOutRegs_prefix ..)).trans (step.emitShrinkMapDirRegs_prefix ..)).trans
-    (step.emitShrinkMapPadRegs_prefix ..)
-
-theorem compileShrinkLeaf_length (res power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    (O : step.ShrinkOrders v)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (prog : List CompactReg) :
-    (step.compileShrinkLeaf res power v O inReg payReg prog).2.length =
-      prog.length + shrinkLeafRegCount O.ownerCount O.privCount O.mapCount j out := by
-  unfold compileShrinkLeaf shrinkLeafRegCount
-  dsimp only
-  rw [step.emitShrinkMapPadRegs_length, step.emitShrinkMapDirRegs_length,
-    step.emitShrinkOutRegs_length, step.emitShrinkPrivRegs_length, step.emitShrinkFiberRegs_length]
-  ring
-
-theorem buildShrinkOp_bounded (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    (O : step.ShrinkOrders v)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (fib : ShrinkFiberRegs O.ownerCount (2 ^ j))
-    (priv : ShrinkPrivRegs O.privCount)
-    (outR : ShrinkOutRegs out)
-    (dirR : ShrinkMapDirRegs O.mapCount)
-    (padR : ShrinkMapPadRegs O.mapCount) {M L : ℕ}
+theorem buildShrinkOp_bounded {M L : ℕ}
     (hin : ∀ a, inReg a ≤ M) (hpay : ∀ m e, payReg m e ≤ M)
     (hhalfOff : ∀ oi, fib.halfOff oi ≤ M) (hzero : fib.zeroR ≤ M)
     (hprivW : ∀ i, priv.privW i ≤ M) (hprivOff : ∀ i, priv.privOff i ≤ M) (hhidR : priv.hiddenR ≤ M)
@@ -1555,33 +1444,60 @@ theorem buildShrinkOp_bounded (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
         cases p <;> simp [h1, h2, hidx, hL_q, habOff, hdemAb, hzero, hin, hpad]
       · have hkept := (keptCount_le_maxKeptCount j out step.layout e.val).trans hL_kept
         by_cases ha : firstGroup e.val = step.layout <;>
-          simp [shrinkRecPieces, ha,
-            h1, hidx, hkept, hprivOff, hprivW, hzero, hsupW]
+          simp [shrinkRecPieces, ha, h1, hidx, hkept, hprivOff, hprivW, hzero, hsupW]
       · simp [shrinkRecPieces, h1, hprivOff, hprivW]
   · intro k
     refine ⟨(partyIdx_le _).trans (by omega), hcop k, by simp [h2], ?_,
       (Fin.isLt _).le.trans (hM_inc _), hL_inc _, fun _ => hidx _,
       by simp [allSupplies]; omega, ?_, hidx _⟩
     · simp [hdirAb, hdirCd]
-    · intro c hc
-      obtain ⟨e, _, rfl⟩ := List.mem_map.mp hc
-      exact hpay _ e
+    · intro c hc; obtain ⟨e, _, rfl⟩ := List.mem_map.mp hc; exact hpay _ e
   · exact fun _ => ⟨hL_deg, fun _ => ⟨hhalfOff _, hin _⟩⟩
 
-theorem compileShrinkLeaf_bounded (res power : ℕ)
-    (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
-    (O : step.ShrinkOrders v)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (prog : List CompactReg) {M L B_bits : ℕ}
+end BuildShrinkOp
+
+/-- Exact number of register instructions appended by `compileShrinkLeaf`. -/
+def shrinkLeafRegCount (oc pc mc j out : ℕ) : ℕ :=
+  shrinkFiberRegCount oc j + shrinkPrivRegCount pc + shrinkOutRegCount out +
+    shrinkMapDirRegCount mc j + shrinkMapPadRegCount mc
+
+section CompileShrinkLeaf
+
+variable (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
+  (O : step.ShrinkOrders v) (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
+  (payReg : step.geometry.Motif → Supply → ℕ) (prog : List CompactReg)
+
+/-- Compile a single shrinking leaf at position `v` using input-arc width registers `inReg` and
+motif supply-payload registers `payReg`. -/
+def compileShrinkLeaf : CompactOp × List CompactReg :=
+  let fib := step.emitShrinkFiberRegs v O.owners inReg prog
+  let priv := step.emitShrinkPrivRegs res power v O.privOrder inReg payReg fib.fiberW fib.prog
+  let outR := step.emitShrinkOutRegs res power v inReg payReg priv.prog
+  let dirR := step.emitShrinkMapDirRegs res power v O.mapOrder inReg outR.prog
+  let padR := step.emitShrinkMapPadRegs power v O.mapOrder inReg payReg fib.zeroR dirR dirR.prog
+  (step.buildShrinkOp v O inReg payReg fib priv outR dirR padR, padR.prog)
+
+theorem compileShrinkLeaf_prefix :
+    prog <+: (step.compileShrinkLeaf res power v O inReg payReg prog).2 :=
+  ((((step.emitShrinkFiberRegs_prefix ..).trans (step.emitShrinkPrivRegs_prefix ..)).trans
+    (step.emitShrinkOutRegs_prefix ..)).trans (step.emitShrinkMapDirRegs_prefix ..)).trans
+    (step.emitShrinkMapPadRegs_prefix ..)
+
+theorem compileShrinkLeaf_length :
+    (step.compileShrinkLeaf res power v O inReg payReg prog).2.length =
+      prog.length + shrinkLeafRegCount O.ownerCount O.privCount O.mapCount j out := by
+  unfold compileShrinkLeaf shrinkLeafRegCount; dsimp only
+  rw [step.emitShrinkMapPadRegs_length, step.emitShrinkMapDirRegs_length,
+    step.emitShrinkOutRegs_length, step.emitShrinkPrivRegs_length, step.emitShrinkFiberRegs_length]
+  ring
+
+theorem compileShrinkLeaf_bounded {M L B_bits : ℕ}
     (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
     (hin : ∀ a, inReg a ≤ M) (hpay : ∀ m e, payReg m e ≤ M)
     (hL_fib : O.ownerCount + (2 ^ j + 2 ^ j) ≤ L)
-    (hL_priv : O.privCount + 1 ≤ L)
-    (hL_out : out + out ≤ L)
+    (hL_priv : O.privCount + 1 ≤ L) (hL_out : out + out ≤ L)
     (hL_q : 3 * quarter (2 ^ j) ≤ L)
-    (hL_cnt : O.count ≤ L) (hL_map : O.mapCount ≤ L)
-    (hL_inc : ∀ p, O.incCount p ≤ L)
+    (hL_cnt : O.count ≤ L) (hL_map : O.mapCount ≤ L) (hL_inc : ∀ p, O.incCount p ≤ L)
     (hL_kept : maxKeptCount j out ≤ L) (hL_8 : 8 ≤ L)
     (hM_prog : prog.length + shrinkLeafRegCount O.ownerCount O.privCount O.mapCount j out ≤ M)
     (hM_q : 3 * quarter (2 ^ j) ≤ M) (hM_kept : maxKeptCount j out ≤ M)
@@ -1589,8 +1505,7 @@ theorem compileShrinkLeaf_bounded (res power : ℕ)
     (hM_cnt : O.count ≤ M) (hM_inc : ∀ p, O.incCount p ≤ M) (hM_6 : 6 ≤ M) :
     (∀ g ∈ (step.compileShrinkLeaf res power v O inReg payReg prog).2, g.Bounded M L B_bits) ∧
       (step.compileShrinkLeaf res power v O inReg payReg prog).1.Bounded M L := by
-  unfold compileShrinkLeaf
-  extract_lets fib priv outR dirR padR
+  unfold compileShrinkLeaf; extract_lets fib priv outR dirR padR
   have finalLength : padR.prog.length ≤ M :=
     (step.compileShrinkLeaf_length res power v O inReg payReg prog).trans_le hM_prog
   have padCap : dirR.prog.length + shrinkMapPadRegCount O.mapCount ≤ M :=
@@ -1626,6 +1541,8 @@ theorem compileShrinkLeaf_bounded (res power : ℕ)
     hin hpay halfOff zero privW privOff hidden outHalfW recvOff demAb copies dirAb dirCd abOff
     pad supW hL_cnt (Nat.le_of_add_right_le hL_fib) hL_map hL_inc (Nat.le_of_add_left_le hL_fib)
     quarterLen hL_kept hL_8 hM_cnt hM_inc hM_6⟩
+
+end CompileShrinkLeaf
 
 /-- **Exact soundness of `compileShrinkLeaf`**: on any register extension `prog'` whose input-arc
 widths on `step.HaloDart` and motif payloads at motifs with a site at `v` match `(N, term, grid)`,

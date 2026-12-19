@@ -153,7 +153,7 @@ namespace BinaryLane
 open NativeOwnerSchedule PlacementTable.NativeBlock SixPartyLayout.NativeShrinkLookupBatch
   BlockTables
 
-theorem RefreshNumbering.emitRefreshRecvRegs_restoredW_lt {D : Type} [Fintype D]
+theorem RefreshNumbering.emitRefreshRecvRegs_restoredW_lt {D : Type}
     {n p r d₀ pad : ℕ} (L_lvl : Level n (2 ^ p) (p + r))
     (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)
     (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
@@ -397,20 +397,24 @@ theorem compileShrinksLeafAt_cons_succ_of_lt
 
 end ShrinkStep
 
-theorem compileShrinksLeafAt_prefix {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
-    (T : BlockTables K D) [IndexedGrid T.grid] {port suffix : ℕ}
-    {js : List ℕ} {n : ℕ}
-    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-    {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-    {hist : ShrinkVertexHistory port suffix js A C}
-    {N : A.Network K} {M : C.Network K}
-    {words : PayloadTape (guessRows port suffix js n)}
-    (sel : SelectedShrinks T.grid port suffix hist N M words)
-    (old : RecordFamily (NumberedPosition n (laneBits port suffix js)))
-    (ord : AddrOrder old)
-    (v : NumberedPosition (beforeRefresh js n) (port + suffix))
-    (wMap : ℕ → ℕ → ℕ) (rMap : Fin (guessRows port suffix js n) → Fin 8 → ℕ)
-    (p : List ℕ) (prog : List CompactReg) :
+section ShrinksLeaf
+
+variable {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
+  (T : BlockTables K D) [IndexedGrid T.grid] {port suffix : ℕ}
+  {js : List ℕ} {n : ℕ}
+  {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
+  {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
+  {hist : ShrinkVertexHistory port suffix js A C}
+  {N : A.Network K} {M : C.Network K}
+  {words : PayloadTape (guessRows port suffix js n)}
+  (sel : SelectedShrinks T.grid port suffix hist N M words)
+  (old : RecordFamily (NumberedPosition n (laneBits port suffix js)))
+  (ord : AddrOrder old)
+  (v : NumberedPosition (beforeRefresh js n) (port + suffix))
+  (wMap : ℕ → ℕ → ℕ) (rMap : Fin (guessRows port suffix js n) → Fin 8 → ℕ)
+  (p : List ℕ) (prog : List CompactReg)
+
+theorem compileShrinksLeafAt_prefix :
     prog <+: (compileShrinksLeafAt T sel old ord v wMap rMap p prog).2 := by
   induction sel generalizing wMap p prog with
   | nil _ _ => exact compileIdentityLeaf_prefix ..
@@ -421,26 +425,12 @@ theorem compileShrinksLeafAt_prefix {K D : Type} [Field K] [ScalarIndex K] [Fint
       cases k with
       | zero => rw [compileShrinksLeafAt_cons_zero]; exact ih ..
       | succ i =>
-        rw [compileShrinksLeafAt_cons_succ]
-        dsimp only
+        rw [compileShrinksLeafAt_cons_succ]; dsimp only
         split_ifs
         · exact ShrinkVertexStep.compileShrinkLeaf_prefix ..
         · exact List.prefix_refl prog
 
-theorem compileShrinksLeafAt_length_le {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
-    (T : BlockTables K D) [IndexedGrid T.grid] {port suffix : ℕ}
-    {js : List ℕ} {n : ℕ}
-    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-    {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-    {hist : ShrinkVertexHistory port suffix js A C}
-    {N : A.Network K} {M : C.Network K}
-    {words : PayloadTape (guessRows port suffix js n)}
-    (sel : SelectedShrinks T.grid port suffix hist N M words)
-    (old : RecordFamily (NumberedPosition n (laneBits port suffix js)))
-    (ord : AddrOrder old)
-    (v : NumberedPosition (beforeRefresh js n) (port + suffix))
-    (wMap : ℕ → ℕ → ℕ) (rMap : Fin (guessRows port suffix js n) → Fin 8 → ℕ)
-    (p : List ℕ) (prog : List CompactReg) :
+theorem compileShrinksLeafAt_length_le :
     (compileShrinksLeafAt T sel old ord v wMap rMap p prog).2.length ≤
       prog.length + shrinksMaxRegCount port js := by
   induction sel generalizing wMap p prog with
@@ -454,8 +444,7 @@ theorem compileShrinksLeafAt_length_le {K D : Type} [Field K] [ScalarIndex K] [F
         rw [compileShrinksLeafAt_cons_zero]
         exact (ih ..).trans (Nat.add_le_add_left (le_max_right ..) _)
       | succ i =>
-        rw [compileShrinksLeafAt_cons_succ]
-        dsimp only
+        rw [compileShrinksLeafAt_cons_succ]; dsimp only
         split_ifs with h
         · rw [ShrinkVertexStep.compileShrinkLeaf_length]
           set u := ((later.bundle (laneOrders canonicalOrders) (step.terminalRecords old)
@@ -469,28 +458,12 @@ theorem compileShrinksLeafAt_length_le {K D : Type} [Field K] [ScalarIndex K] [F
 
 private theorem count_eq_card {V : Type} {R : RecordFamily V} (ord : AddrOrder R) (v : V) :
     ord.count v = R.card v := by
-  rw [← Nat.card_fin (ord.count v), ← Nat.card_congr (ord.order v)]
-  rfl
+  rw [← Nat.card_fin (ord.count v), ← Nat.card_congr (ord.order v)]; rfl
 
-theorem compileShrinksLeafAt_bounded {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
-    (T : BlockTables K D) [IndexedGrid T.grid] {port suffix : ℕ}
-    {js : List ℕ} {n : ℕ}
-    {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-    {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-    {hist : ShrinkVertexHistory port suffix js A C}
-    {N : A.Network K} {M : C.Network K}
-    {words : PayloadTape (guessRows port suffix js n)}
-    (sel : SelectedShrinks T.grid port suffix hist N M words)
-    (old : RecordFamily (NumberedPosition n (laneBits port suffix js)))
-    (ord : AddrOrder old)
-    (v : NumberedPosition (beforeRefresh js n) (port + suffix))
-    (wMap : ℕ → ℕ → ℕ) (rMap : Fin (guessRows port suffix js n) → Fin 8 → ℕ)
-    (p : List ℕ) (prog : List CompactReg) {a M_bd L_bd B_bits : ℕ}
-    (ha : 0 < a) (hold : ∀ u, old.card u ≤ a)
-    (hrec : prefixRecordFactor port js * a ≤ M_bd)
+theorem compileShrinksLeafAt_bounded {a M_bd L_bd B_bits : ℕ}
+    (ha : 0 < a) (hold : ∀ u, old.card u ≤ a) (hrec : prefixRecordFactor port js * a ≤ M_bd)
     (hp : ∀ g ∈ prog, g.Bounded M_bd L_bd B_bits)
-    (hw : ∀ s arc, wMap s arc ≤ M_bd)
-    (hr : ∀ row c, rMap row c ≤ M_bd)
+    (hw : ∀ s arc, wMap s arc ≤ M_bd) (hr : ∀ row c, rMap row c ≤ M_bd)
     (hL : shrinksMaxL port js ≤ L_bd)
     (hMprog : prog.length + shrinksMaxRegCount port js ≤ M_bd)
     (hMconst : max (shrinksMaxConst port js) (max (T.grid.power * T.grid.resolution) T.grid.power) ≤
@@ -531,8 +504,7 @@ theorem compileShrinksLeafAt_bounded {K D : Type} [Field K] [ScalarIndex K] [Fin
           (max_le ((le_max_right ..).trans ((le_max_left ..).trans hMconst))
             ((le_max_right ..).trans hMconst))
       | succ i =>
-        rw [compileShrinksLeafAt_cons_succ]
-        dsimp only
+        rw [compileShrinksLeafAt_cons_succ]; dsimp only
         split_ifs with h
         · set u := ((later.bundle (laneOrders canonicalOrders) (step.terminalRecords old)
             (step.addrOrder ((laneOrders canonicalOrders).shrink step) ord) v
@@ -557,6 +529,8 @@ theorem compileShrinksLeafAt_bounded {K D : Type} [Field K] [ScalarIndex K] [Fin
             (count.trans recordSize) (fun p' => (inc p').trans eightSize)
             ((by decide : 6 ≤ 8).trans eightSize)
         · exact ⟨hp, Nat.zero_le _, Nat.zero_le _⟩
+
+end ShrinksLeaf
 
 /-- Extend the register program while identifying the stored value with its decoded quantity. -/
 private theorem readKey_of_prefix {p q : List CompactReg} {bound k v x W : ℕ}
@@ -834,22 +808,84 @@ theorem compileShrinksLeafAt_sound {K D : Type} [Field K] [ScalarIndex K] [Finty
 
 /-! ### Part 4: Recursive iterated-block leaf compiler `compileBlocksLeafAt` -/
 
+/-- Uniform structural list-length bound for all leaves and routes of a depth-`k`
+`SelectedBlocks` tree. -/
+def blocksLeafMaxL {K D : Type} [Fintype D] (T : BlockTables K D) : ℕ :=
+  max (shrinksMaxL T.port T.degrees)
+    (max (2 ^ T.port + 2 ^ T.port)
+      (max (T.degree + T.degree)
+        (max (tieEnum T.port).length
+          (max (refreshRecordCount (2 ^ T.port) T.degree (Fintype.card D))
+            (max (2 ^ T.port * Fintype.card D) (max (4 * (2 ^ T.port) ^ 2) 2))))))
+
+/-- Uniform structural constant bound for all leaves of a `SelectedBlocks` tree. -/
+def blocksLeafMaxConst {K D : Type} [Fintype D] (T : BlockTables K D) : ℕ :=
+  max (shrinksMaxConst T.port T.degrees)
+    (max (T.grid.power * T.grid.resolution)
+      (max T.grid.power
+        (max (T.resolution * T.power)
+          (max T.power
+            (max (2 ^ T.port)
+              (max (refreshRecordCount (2 ^ T.port) T.degree (Fintype.card D))
+                (2 ^ T.port * Fintype.card D)))))))
+
+private theorem compileRefreshLeafAt_bounded_of_T {K D : Type} [Field K] [Fintype D]
+    [DecidableEq D] (T : BlockTables K D) (v_valid : T.Valid) {n r : ℕ}
+    (L_lvl : Level n (2 ^ T.port) (T.port + r))
+    (u : Fin (n * 2 ^ T.port) × BitString r)
+    (midReg : Arc n (2 ^ T.port) (T.port + r) → ℕ) (refWordReg : Fin (2 ^ T.port) → D → ℕ)
+    (prog : List CompactReg) {M_bd L_bd B_bits : ℕ}
+    (hp : ∀ g ∈ prog, g.Bounded M_bd L_bd B_bits)
+    (hmid : ∀ a, midReg a ≤ M_bd) (href : ∀ k d, refWordReg k d ≤ M_bd)
+    (hL : blocksLeafMaxL T ≤ L_bd)
+    (hMprog : prog.length + blocksMaxRegCount T ≤ M_bd)
+    (hMconst : blocksLeafMaxConst T ≤ M_bd) :
+    let O := (laneOrders canonicalOrders).refresh T.graph (T.degree - (1 + Fintype.card D)) u
+    let anc := (O.inc.symm ⟨((finProdFinEquiv.symm u.1).2, T.slot₀), Or.inl rfl⟩).val
+    (∀ g ∈ (RefreshNumbering.compileRefreshLeafAt L_lvl T.graph v_valid.portOrder
+        v_valid.loopless T.slots T.resolution T.power anc u O midReg refWordReg prog).2,
+      g.Bounded M_bd L_bd B_bits) ∧
+    (RefreshNumbering.compileRefreshLeafAt L_lvl T.graph v_valid.portOrder
+        v_valid.loopless T.slots T.resolution T.power anc u O midReg refWordReg prog).1.Bounded
+      M_bd L_bd := by
+  let O := (laneOrders canonicalOrders).refresh T.graph (T.degree - (1 + Fintype.card D)) u
+  let anc := (O.inc.symm ⟨((finProdFinEquiv.symm u.1).2, T.slot₀), Or.inl rfl⟩).val
+  obtain ⟨count, dirs, inc, tie⟩ := RefreshNumbering.refreshOrders_bounds T v_valid u O
+  have hanc : anc ≤ 2 ^ T.port * Fintype.card D := (Fin.isLt _).le.trans inc
+  simp only [blocksLeafMaxL, blocksLeafMaxConst, max_le_iff] at hL hMconst
+  obtain ⟨_, halves, wires, enum, records, slots, ties, pair⟩ := hL
+  obtain ⟨_, _, _, copies, exponent, ports, recordSize, slotSize⟩ := hMconst
+  have hreg : RefreshNumbering.refreshLeafRegCount T.port T.degree ≤ blocksMaxRegCount T :=
+    (Nat.le_succ _).trans ((le_max_right ..).trans (le_max_left ..))
+  refine RefreshNumbering.compileRefreshLeafAt_bounded L_lvl T.graph v_valid.portOrder
+    v_valid.loopless T.slots T.resolution T.power anc u O midReg refWordReg prog hp hmid href ?_ ?_
+  · simp only [max_le_iff]
+    exact ⟨halves, wires, enum, count.le.trans records, inc.trans slots, tie.trans ties,
+      by rw [dirs]; exact slots, pair⟩
+  · simp only [max_le_iff]
+    exact ⟨(Nat.add_le_add_left hreg _).trans hMprog, copies, exponent, ports,
+      count.le.trans recordSize, hanc.trans slotSize⟩
+
+section BlockLowerLeaf
+
+variable {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
+  [DecidableEq D] (T : BlockTables K D) [IndexedGrid T.grid]
+  (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
+  {r k n : ℕ} {L_lvl : Level n T.degree (T.inputLanes r (k + 1))}
+  {A : Level (T.nextBases n) T.degree (T.inputLanes r k)}
+  {block : BlockVertexHistory T.graph v.portOrder v.loopless T.slots T.degrees L_lvl A}
+  {input : L_lvl.Network K} {middle : block.middle.Network K}
+  {tape : PayloadTape (guessRows T.port (T.inputLanes r k) T.degrees n)}
+  (shrinking : SelectedShrinks T.grid T.port (T.inputLanes r k) block.shrinking input middle tape)
+  (old : RecordFamily (NumberedPosition n (T.inputLanes r (k + 1))))
+  (ord : AddrOrder old)
+  (u : NumberedPosition (T.nextBases n) (T.inputLanes r k))
+  (qMap : T.HaloQuantity r (k + 1) n → ℕ)
+  (pq : List ℕ) (prog : List CompactReg)
+
 /-- Compile a single block's lower leaf (either its refresh leaf at `0 :: _` or its shrinking
 leaf at `(_ + 1) :: q'`). -/
-noncomputable def compileBlockLowerLeaf {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
-    [DecidableEq D] (T : BlockTables K D) [IndexedGrid T.grid]
-    (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
-    {r k n : ℕ} {L_lvl : Level n T.degree (T.inputLanes r (k + 1))}
-    {A : Level (T.nextBases n) T.degree (T.inputLanes r k)}
-    {block : BlockVertexHistory T.graph v.portOrder v.loopless T.slots T.degrees L_lvl A}
-    {input : L_lvl.Network K} {middle : block.middle.Network K}
-    {tape : PayloadTape (guessRows T.port (T.inputLanes r k) T.degrees n)}
-    (shrinking : SelectedShrinks T.grid T.port (T.inputLanes r k) block.shrinking input middle tape)
-    (old : RecordFamily (NumberedPosition n (T.inputLanes r (k + 1))))
-    (ord : AddrOrder old)
-    (u : NumberedPosition (T.nextBases n) (T.inputLanes r k))
-    (qMap : T.HaloQuantity r (k + 1) n → ℕ)
-    (pq : List ℕ) (prog : List CompactReg) : CompactOp × List CompactReg :=
+noncomputable def compileBlockLowerLeaf : CompactOp × List CompactReg :=
   match pq with
   | [] => (.identity 0 0, prog)
   | 0 :: _ =>
@@ -869,6 +905,64 @@ noncomputable def compileBlockLowerLeaf {K D : Type} [Field K] [ScalarIndex K] [
       (fun s a => qMap (shrinkQuantity v (.inl (s, a))))
       (fun row c => qMap (shrinkQuantity v (.inr (row, c))))
       q' prog
+
+theorem compileBlockLowerLeaf_prefix :
+    prog <+: (compileBlockLowerLeaf T v e shrinking old ord u qMap pq prog).2 := by
+  cases pq with
+  | nil => exact List.prefix_refl prog
+  | cons k' q' =>
+    cases k' with
+    | zero => exact RefreshNumbering.compileRefreshLeafAt_prefix ..
+    | succ _ => exact compileShrinksLeafAt_prefix T shrinking ..
+
+theorem compileBlockLowerLeaf_length_le :
+    (compileBlockLowerLeaf T v e shrinking old ord u qMap pq prog).2.length ≤
+      prog.length + blocksMaxRegCount T := by
+  cases pq with
+  | nil => exact Nat.le_add_right ..
+  | cons k' q' =>
+    cases k' with
+    | zero =>
+      have hlen : (compileBlockLowerLeaf T v e shrinking old ord u qMap (0 :: q') prog).2.length =
+          prog.length + RefreshNumbering.refreshLeafRegCount T.port T.degree :=
+        RefreshNumbering.compileRefreshLeafAt_length ..
+      have h1 : RefreshNumbering.refreshLeafRegCount T.port T.degree ≤ blocksMaxRegCount T :=
+        (Nat.le_succ _).trans ((le_max_right ..).trans (le_max_left ..))
+      exact hlen.le.trans (Nat.add_le_add_left h1 _)
+    | succ _ =>
+      exact (compileShrinksLeafAt_length_le T shrinking ..).trans
+        (Nat.add_le_add_left ((le_max_left ..).trans (le_max_left ..)) _)
+
+private theorem compileBlockLowerLeaf_bounded {a M_bd L_bd B_bits : ℕ}
+    (ha : 0 < a) (hold : ∀ w, old.card w ≤ a) (hrec_blk : T.blockRecordFactor * a ≤ M_bd)
+    (hp : ∀ g ∈ prog, g.Bounded M_bd L_bd B_bits) (hq : ∀ q, qMap q ≤ M_bd)
+    (hL : blocksLeafMaxL T ≤ L_bd) (hMprog : prog.length + blocksMaxRegCount T ≤ M_bd)
+    (hMconst : blocksLeafMaxConst T ≤ M_bd) :
+    (∀ g ∈ (compileBlockLowerLeaf T v e shrinking old ord u qMap pq prog).2,
+      g.Bounded M_bd L_bd B_bits) ∧
+    (compileBlockLowerLeaf T v e shrinking old ord u qMap pq prog).1.Bounded M_bd L_bd := by
+  have hpref_rec : prefixRecordFactor T.port T.degrees * a ≤ M_bd := by
+    have h1 : prefixRecordFactor T.port T.degrees ≤ T.blockRecordFactor := by
+      unfold BlockTables.blockRecordFactor
+      exact Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+    exact (Nat.mul_le_mul_right a h1).trans hrec_blk
+  cases pq with
+  | nil => exact ⟨hp, Nat.zero_le _, Nat.zero_le _⟩
+  | cons k' q' =>
+    cases k' with
+    | zero =>
+      exact compileRefreshLeafAt_bounded_of_T T v block.middle _ _ _ prog hp
+        (fun _ => hq _) (fun _ _ => hq _) hL hMprog hMconst
+    | succ _ =>
+      have hreg : shrinksMaxRegCount T.port T.degrees ≤ blocksMaxRegCount T :=
+        (le_max_left ..).trans (le_max_left ..)
+      simp only [blocksLeafMaxConst, max_le_iff] at hMconst
+      obtain ⟨shrinks, copies, exponent, _⟩ := hMconst
+      exact compileShrinksLeafAt_bounded T shrinking old ord _ _ _ q' prog ha hold
+        hpref_rec hp (fun _ _ => hq _) (fun _ _ => hq _) (le_of_max_le_left hL)
+        ((Nat.add_le_add_left hreg _).trans hMprog) (max_le shrinks (max_le copies exponent))
+
+end BlockLowerLeaf
 
 /-- Compile the leaf at path `p` of a `SelectedBlocks` local-data tree using precomputed halo
 quantity registers `qMap`. -/
@@ -1017,38 +1111,22 @@ theorem compileBlocksLeafAt_cons_zero_succ {K D : Type} [Field K] [ScalarIndex K
         (block.addrOrder (laneOrders canonicalOrders) ord) x (fun q' => qMap q'.lift) q prog :=
   rfl
 
-theorem compileBlockLowerLeaf_prefix {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
-    [DecidableEq D] (T : BlockTables K D) [IndexedGrid T.grid]
-    (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
-    {r k n : ℕ} {L_lvl : Level n T.degree (T.inputLanes r (k + 1))}
-    {A : Level (T.nextBases n) T.degree (T.inputLanes r k)}
-    {block : BlockVertexHistory T.graph v.portOrder v.loopless T.slots T.degrees L_lvl A}
-    {input : L_lvl.Network K} {middle : block.middle.Network K}
-    {tape : PayloadTape (guessRows T.port (T.inputLanes r k) T.degrees n)}
-    (shrinking : SelectedShrinks T.grid T.port (T.inputLanes r k) block.shrinking input middle tape)
-    (old : RecordFamily (NumberedPosition n (T.inputLanes r (k + 1))))
-    (ord : AddrOrder old) (u : NumberedPosition (T.nextBases n) (T.inputLanes r k))
-    (qMap : T.HaloQuantity r (k + 1) n → ℕ) (pq : List ℕ) (prog : List CompactReg) :
-    prog <+: (compileBlockLowerLeaf T v e shrinking old ord u qMap pq prog).2 := by
-  cases pq with
-  | nil => exact List.prefix_refl prog
-  | cons k' q' =>
-    cases k' with
-    | zero => exact RefreshNumbering.compileRefreshLeafAt_prefix ..
-    | succ _ => exact compileShrinksLeafAt_prefix T shrinking ..
+section BlocksLeaf
 
-theorem compileBlocksLeafAt_prefix {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
-    [DecidableEq D] (T : BlockTables K D) [IndexedGrid T.grid]
-    (v : T.Valid) (e : D ≃ Fin (Fintype.card D)) {r : ℕ}
-    {t n : ℕ} {A : Level n T.degree (T.inputLanes r t)}
-    {F : Level (T.outputBases t n) T.degree r}
-    {history : VertexIteration T r t A F}
-    {input : A.Network K} {output : F.Network K} {tape : T.IterationTape r t n}
-    (sel : SelectedBlocks v r history input output tape)
-    (old : RecordFamily (NumberedPosition n (T.inputLanes r t)))
-    (ord : AddrOrder old)
-    (x : NumberedPosition (T.outputBases t n) r)
-    (qMap : T.HaloQuantity r t n → ℕ) (p : List ℕ) (prog : List CompactReg) :
+variable {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
+  [DecidableEq D] (T : BlockTables K D) [IndexedGrid T.grid]
+  (v : T.Valid) (e : D ≃ Fin (Fintype.card D)) {r : ℕ}
+  {t n : ℕ} {A : Level n T.degree (T.inputLanes r t)}
+  {F : Level (T.outputBases t n) T.degree r}
+  {history : VertexIteration T r t A F}
+  {input : A.Network K} {output : F.Network K} {tape : T.IterationTape r t n}
+  (sel : SelectedBlocks v r history input output tape)
+  (old : RecordFamily (NumberedPosition n (T.inputLanes r t)))
+  (ord : AddrOrder old)
+  (x : NumberedPosition (T.outputBases t n) r)
+  (qMap : T.HaloQuantity r t n → ℕ) (p : List ℕ) (prog : List CompactReg)
+
+theorem compileBlocksLeafAt_prefix :
     prog <+: (compileBlocksLeafAt T v e sel old ord x qMap p prog).2 := by
   induction sel generalizing p prog with
   | nil _ _ => exact (emitFinRegs_prefix ..).trans (compileIdentityLeaf_prefix ..)
@@ -1063,12 +1141,9 @@ theorem compileBlocksLeafAt_prefix {K D : Type} [Field K] [ScalarIndex K] [Finty
           rw [compileBlocksLeafAt_cons_zero_zero]
           exact (RefreshNumbering.emitRefreshRecvRegs_prefix ..).trans
             (compileIdentityLeaf_prefix ..)
-        | succ _ =>
-          rw [compileBlocksLeafAt_cons_zero_succ]
-          exact ih ..
+        | succ _ => rw [compileBlocksLeafAt_cons_zero_succ]; exact ih ..
       | succ i =>
-        rw [compileBlocksLeafAt_cons_succ]
-        unfold ScalarIndex.withBank
+        rw [compileBlocksLeafAt_cons_succ]; unfold ScalarIndex.withBank
         split
         case isFalse => exact List.prefix_refl prog
         dsimp only
@@ -1076,47 +1151,7 @@ theorem compileBlocksLeafAt_prefix {K D : Type} [Field K] [ScalarIndex K] [Finty
         · exact compileBlockLowerLeaf_prefix T v e shrinking ..
         · exact List.prefix_refl prog
 
-theorem compileBlockLowerLeaf_length_le {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
-    [DecidableEq D] (T : BlockTables K D) [IndexedGrid T.grid]
-    (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
-    {r k n : ℕ} {L_lvl : Level n T.degree (T.inputLanes r (k + 1))}
-    {A : Level (T.nextBases n) T.degree (T.inputLanes r k)}
-    {block : BlockVertexHistory T.graph v.portOrder v.loopless T.slots T.degrees L_lvl A}
-    {input : L_lvl.Network K} {middle : block.middle.Network K}
-    {tape : PayloadTape (guessRows T.port (T.inputLanes r k) T.degrees n)}
-    (shrinking : SelectedShrinks T.grid T.port (T.inputLanes r k) block.shrinking input middle tape)
-    (old : RecordFamily (NumberedPosition n (T.inputLanes r (k + 1))))
-    (ord : AddrOrder old) (u : NumberedPosition (T.nextBases n) (T.inputLanes r k))
-    (qMap : T.HaloQuantity r (k + 1) n → ℕ) (pq : List ℕ) (prog : List CompactReg) :
-    (compileBlockLowerLeaf T v e shrinking old ord u qMap pq prog).2.length ≤
-      prog.length + blocksMaxRegCount T := by
-  cases pq with
-  | nil => exact Nat.le_add_right ..
-  | cons k' q' =>
-    cases k' with
-    | zero =>
-      have hlen : (compileBlockLowerLeaf T v e shrinking old ord u qMap (0 :: q') prog).2.length =
-          prog.length + RefreshNumbering.refreshLeafRegCount T.port T.degree :=
-        RefreshNumbering.compileRefreshLeafAt_length ..
-      have h1 : RefreshNumbering.refreshLeafRegCount T.port T.degree ≤ blocksMaxRegCount T :=
-        (Nat.le_succ _).trans ((le_max_right ..).trans (le_max_left ..))
-      exact hlen.le.trans (Nat.add_le_add_left h1 _)
-    | succ _ =>
-      exact (compileShrinksLeafAt_length_le T shrinking ..).trans
-        (Nat.add_le_add_left ((le_max_left ..).trans (le_max_left ..)) _)
-
-theorem compileBlocksLeafAt_length_le {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
-    [DecidableEq D] (T : BlockTables K D) [IndexedGrid T.grid]
-    (v : T.Valid) (e : D ≃ Fin (Fintype.card D)) {r : ℕ}
-    {t n : ℕ} {A : Level n T.degree (T.inputLanes r t)}
-    {F : Level (T.outputBases t n) T.degree r}
-    {history : VertexIteration T r t A F}
-    {input : A.Network K} {output : F.Network K} {tape : T.IterationTape r t n}
-    (sel : SelectedBlocks v r history input output tape)
-    (old : RecordFamily (NumberedPosition n (T.inputLanes r t)))
-    (ord : AddrOrder old)
-    (x : NumberedPosition (T.outputBases t n) r)
-    (qMap : T.HaloQuantity r t n → ℕ) (p : List ℕ) (prog : List CompactReg) :
+theorem compileBlocksLeafAt_length_le :
     (compileBlocksLeafAt T v e sel old ord x qMap p prog).2.length ≤
       prog.length + blocksMaxRegCount T := by
   induction sel generalizing p prog with
@@ -1146,12 +1181,9 @@ theorem compileBlocksLeafAt_length_le {K D : Type} [Field K] [ScalarIndex K] [Fi
               blocksMaxRegCount T :=
             (le_max_right ..).trans (le_max_left ..)
           omega
-        | succ _ =>
-          rw [compileBlocksLeafAt_cons_zero_succ]
-          exact ih ..
+        | succ _ => rw [compileBlocksLeafAt_cons_zero_succ]; exact ih ..
       | succ i =>
-        rw [compileBlocksLeafAt_cons_succ]
-        unfold ScalarIndex.withBank
+        rw [compileBlocksLeafAt_cons_succ]; unfold ScalarIndex.withBank
         split
         case isFalse => exact Nat.le_add_right ..
         dsimp only
@@ -1159,129 +1191,11 @@ theorem compileBlocksLeafAt_length_le {K D : Type} [Field K] [ScalarIndex K] [Fi
         · exact compileBlockLowerLeaf_length_le T v e shrinking ..
         · exact Nat.le_add_right ..
 
-/-- Uniform structural list-length bound for all leaves and routes of a depth-`k`
-`SelectedBlocks` tree. -/
-def blocksLeafMaxL {K D : Type} [Fintype D] (T : BlockTables K D) : ℕ :=
-  max (shrinksMaxL T.port T.degrees)
-    (max (2 ^ T.port + 2 ^ T.port)
-      (max (T.degree + T.degree)
-        (max (tieEnum T.port).length
-          (max (refreshRecordCount (2 ^ T.port) T.degree (Fintype.card D))
-            (max (2 ^ T.port * Fintype.card D) (max (4 * (2 ^ T.port) ^ 2) 2))))))
-
-/-- Uniform structural constant bound for all leaves of a `SelectedBlocks` tree. -/
-def blocksLeafMaxConst {K D : Type} [Fintype D] (T : BlockTables K D) : ℕ :=
-  max (shrinksMaxConst T.port T.degrees)
-    (max (T.grid.power * T.grid.resolution)
-      (max T.grid.power
-        (max (T.resolution * T.power)
-          (max T.power
-            (max (2 ^ T.port)
-              (max (refreshRecordCount (2 ^ T.port) T.degree (Fintype.card D))
-                (2 ^ T.port * Fintype.card D)))))))
-
-private theorem compileRefreshLeafAt_bounded_of_T {K D : Type} [Field K] [Fintype D]
-    [DecidableEq D] (T : BlockTables K D) (v_valid : T.Valid) {n r : ℕ}
-    (L_lvl : Level n (2 ^ T.port) (T.port + r))
-    (u : Fin (n * 2 ^ T.port) × BitString r)
-    (midReg : Arc n (2 ^ T.port) (T.port + r) → ℕ) (refWordReg : Fin (2 ^ T.port) → D → ℕ)
-    (prog : List CompactReg) {M_bd L_bd B_bits : ℕ}
-    (hp : ∀ g ∈ prog, g.Bounded M_bd L_bd B_bits)
-    (hmid : ∀ a, midReg a ≤ M_bd) (href : ∀ k d, refWordReg k d ≤ M_bd)
-    (hL : blocksLeafMaxL T ≤ L_bd)
-    (hMprog : prog.length + blocksMaxRegCount T ≤ M_bd)
-    (hMconst : blocksLeafMaxConst T ≤ M_bd) :
-    let O := (laneOrders canonicalOrders).refresh T.graph (T.degree - (1 + Fintype.card D)) u
-    let anc := (O.inc.symm ⟨((finProdFinEquiv.symm u.1).2, T.slot₀), Or.inl rfl⟩).val
-    (∀ g ∈ (RefreshNumbering.compileRefreshLeafAt L_lvl T.graph v_valid.portOrder
-        v_valid.loopless T.slots T.resolution T.power anc u O midReg refWordReg prog).2,
-      g.Bounded M_bd L_bd B_bits) ∧
-    (RefreshNumbering.compileRefreshLeafAt L_lvl T.graph v_valid.portOrder
-        v_valid.loopless T.slots T.resolution T.power anc u O midReg refWordReg prog).1.Bounded
-      M_bd L_bd := by
-  let O := (laneOrders canonicalOrders).refresh T.graph (T.degree - (1 + Fintype.card D)) u
-  let anc := (O.inc.symm ⟨((finProdFinEquiv.symm u.1).2, T.slot₀), Or.inl rfl⟩).val
-  obtain ⟨count, dirs, inc, tie⟩ := RefreshNumbering.refreshOrders_bounds T v_valid u O
-  have hanc : anc ≤ 2 ^ T.port * Fintype.card D := (Fin.isLt _).le.trans inc
-  simp only [blocksLeafMaxL, blocksLeafMaxConst, max_le_iff] at hL hMconst
-  obtain ⟨_, halves, wires, enum, records, slots, ties, pair⟩ := hL
-  obtain ⟨_, _, _, copies, exponent, ports, recordSize, slotSize⟩ := hMconst
-  have hreg : RefreshNumbering.refreshLeafRegCount T.port T.degree ≤ blocksMaxRegCount T :=
-    (Nat.le_succ _).trans ((le_max_right ..).trans (le_max_left ..))
-  refine RefreshNumbering.compileRefreshLeafAt_bounded L_lvl T.graph v_valid.portOrder
-    v_valid.loopless T.slots T.resolution T.power anc u O midReg refWordReg prog hp hmid href ?_ ?_
-  · simp only [max_le_iff]
-    exact ⟨halves, wires, enum, count.le.trans records, inc.trans slots, tie.trans ties,
-      by rw [dirs]; exact slots, pair⟩
-  · simp only [max_le_iff]
-    exact ⟨(Nat.add_le_add_left hreg _).trans hMprog, copies, exponent, ports,
-      count.le.trans recordSize, hanc.trans slotSize⟩
-
-private theorem compileBlockLowerLeaf_bounded {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
-    [DecidableEq D] (T : BlockTables K D) [IndexedGrid T.grid]
-    (v : T.Valid) (e : D ≃ Fin (Fintype.card D))
-    {r k n : ℕ} {L_lvl : Level n T.degree (T.inputLanes r (k + 1))}
-    {A : Level (T.nextBases n) T.degree (T.inputLanes r k)}
-    {block : BlockVertexHistory T.graph v.portOrder v.loopless T.slots T.degrees L_lvl A}
-    {input : L_lvl.Network K} {middle : block.middle.Network K}
-    {tape : PayloadTape (guessRows T.port (T.inputLanes r k) T.degrees n)}
-    (shrinking : SelectedShrinks T.grid T.port (T.inputLanes r k) block.shrinking input middle tape)
-    (old : RecordFamily (NumberedPosition n (T.inputLanes r (k + 1))))
-    (ord : AddrOrder old) (u : NumberedPosition (T.nextBases n) (T.inputLanes r k))
-    (qMap : T.HaloQuantity r (k + 1) n → ℕ) (pq : List ℕ) (prog : List CompactReg)
-    {a M_bd L_bd B_bits : ℕ}
-    (ha : 0 < a) (hold : ∀ w, old.card w ≤ a)
-    (hrec_blk : T.blockRecordFactor * a ≤ M_bd)
-    (hp : ∀ g ∈ prog, g.Bounded M_bd L_bd B_bits)
-    (hq : ∀ q, qMap q ≤ M_bd)
-    (hL : blocksLeafMaxL T ≤ L_bd)
-    (hMprog : prog.length + blocksMaxRegCount T ≤ M_bd)
-    (hMconst : blocksLeafMaxConst T ≤ M_bd) :
-    (∀ g ∈ (compileBlockLowerLeaf T v e shrinking old ord u qMap pq prog).2,
-      g.Bounded M_bd L_bd B_bits) ∧
-    (compileBlockLowerLeaf T v e shrinking old ord u qMap pq prog).1.Bounded M_bd L_bd := by
-  have hpref_rec : prefixRecordFactor T.port T.degrees * a ≤ M_bd := by
-    have h1 : prefixRecordFactor T.port T.degrees ≤ T.blockRecordFactor := by
-      unfold BlockTables.blockRecordFactor
-      exact Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-    exact (Nat.mul_le_mul_right a h1).trans hrec_blk
-  cases pq with
-  | nil => exact ⟨hp, Nat.zero_le _, Nat.zero_le _⟩
-  | cons k' q' =>
-    cases k' with
-    | zero =>
-      exact compileRefreshLeafAt_bounded_of_T T v block.middle _ _ _ prog hp
-        (fun _ => hq _) (fun _ _ => hq _) hL hMprog hMconst
-    | succ _ =>
-      have hreg : shrinksMaxRegCount T.port T.degrees ≤ blocksMaxRegCount T :=
-        (le_max_left ..).trans (le_max_left ..)
-      simp only [blocksLeafMaxConst, max_le_iff] at hMconst
-      obtain ⟨shrinks, copies, exponent, _⟩ := hMconst
-      exact compileShrinksLeafAt_bounded T shrinking old ord _ _ _ q' prog ha hold
-        hpref_rec hp (fun _ _ => hq _) (fun _ _ => hq _) (le_of_max_le_left hL)
-        ((Nat.add_le_add_left hreg _).trans hMprog) (max_le shrinks (max_le copies exponent))
-
-theorem compileBlocksLeafAt_bounded {K D : Type} [Field K] [ScalarIndex K] [Fintype D]
-    [DecidableEq D] (T : BlockTables K D) [IndexedGrid T.grid]
-    (v : T.Valid) (e : D ≃ Fin (Fintype.card D)) {r : ℕ}
-    {t n W : ℕ} {A : Level n T.degree (T.inputLanes r t)}
-    {F : Level (T.outputBases t n) T.degree r}
-    {history : VertexIteration T r t A F}
-    {input : A.Network K} {output : F.Network K} {tape : T.IterationTape r t n}
-    (sel : SelectedBlocks v r history input output tape)
-    (old : RecordFamily (NumberedPosition n (T.inputLanes r t)))
-    (ord : AddrOrder old)
-    (x : NumberedPosition (T.outputBases t n) r)
-    (qMap : T.HaloQuantity r t n → ℕ) (p : List ℕ) (prog : List CompactReg)
-    {a M_bd L_bd B_bits : ℕ}
-    (hW0 : t = 0 → ∀ arc, input.width arc ≤ W)
-    (hB : W.size ≤ B_bits)
-    (ha : 0 < a) (hold : ∀ u, old.card u ≤ a)
-    (hrec : T.blockRecordFactor ^ t * a ≤ M_bd)
-    (hp : ∀ g ∈ prog, g.Bounded M_bd L_bd B_bits)
-    (hq : ∀ q, qMap q ≤ M_bd)
-    (hL : blocksLeafMaxL T ≤ L_bd)
-    (hMprog : prog.length + blocksMaxRegCount T ≤ M_bd)
+theorem compileBlocksLeafAt_bounded {W a M_bd L_bd B_bits : ℕ}
+    (hW0 : t = 0 → ∀ arc, input.width arc ≤ W) (hB : W.size ≤ B_bits)
+    (ha : 0 < a) (hold : ∀ u, old.card u ≤ a) (hrec : T.blockRecordFactor ^ t * a ≤ M_bd)
+    (hp : ∀ g ∈ prog, g.Bounded M_bd L_bd B_bits) (hq : ∀ q, qMap q ≤ M_bd)
+    (hL : blocksLeafMaxL T ≤ L_bd) (hMprog : prog.length + blocksMaxRegCount T ≤ M_bd)
     (hMconst : blocksLeafMaxConst T ≤ M_bd) :
     (∀ g ∈ (compileBlocksLeafAt T v e sel old ord x qMap p prog).2,
       g.Bounded M_bd L_bd B_bits) ∧
@@ -1301,8 +1215,7 @@ theorem compileBlocksLeafAt_bounded {K D : Type} [Field K] [ScalarIndex K] [Fint
     have hlen := (Nat.add_le_add_left hreg prog.length).trans hMprog
     refine compileIdentityLeaf_bounded (ord.count x) _ _ hrW_bd ?_ hcnt hLd ?_
     · exact fun i => (Nat.add_le_add_left i.isLt.le _).trans hlen
-    · rw [emitFinRegs_length]
-      exact hlen
+    · rw [emitFinRegs_length]; exact hlen
   | @cons k n L_lvl A F block rest _ _ _ _ _ _ shrinking later ih =>
     have hblk_card : ∀ u, (block.terminalRecords old).card u ≤ T.blockRecordFactor * a :=
       fun u => by
@@ -1340,10 +1253,9 @@ theorem compileBlocksLeafAt_bounded {K D : Type} [Field K] [ScalarIndex K] [Fint
                 T.slots).nodes.symm x
               qMap (.word (Sum.inl (refreshWord e (T.inputLanes r 0) n here.1 portIdx dir))))
             prog hp (fun _ => hq _) (fun _ _ => hq _)
-            (max_le hL2p (max_le hLd hLte))
-            (max_le hMrcv (max_le hMrp hMp))
-          refine compileIdentityLeaf_bounded _ _ _ hrcv.1 hrcv.2.2.2.1 hcnt hLd ?_
-          exact (RefreshNumbering.emitRefreshRecvRegs_length ..).le.trans hMrcv
+            (max_le hL2p (max_le hLd hLte)) (max_le hMrcv (max_le hMrp hMp))
+          exact compileIdentityLeaf_bounded _ _ _ hrcv.1 hrcv.2.2.2.1 hcnt hLd
+            ((RefreshNumbering.emitRefreshRecvRegs_length ..).le.trans hMrcv)
         | succ k' =>
           rw [compileBlocksLeafAt_cons_zero_succ]
           exact ih (block.terminalRecords old)
@@ -1351,8 +1263,7 @@ theorem compileBlocksLeafAt_bounded {K D : Type} [Field K] [ScalarIndex K] [Fint
             (fun h0 => absurd h0 (Nat.succ_ne_zero k')) hpos hblk_card hrec_later hp
             (fun q' => hq q'.lift) hMprog
       | succ i =>
-        rw [compileBlocksLeafAt_cons_succ]
-        unfold ScalarIndex.withBank
+        rw [compileBlocksLeafAt_cons_succ]; unfold ScalarIndex.withBank
         split
         case isFalse => exact ⟨hp, Nat.zero_le _, Nat.zero_le _⟩
         dsimp only
@@ -1360,6 +1271,8 @@ theorem compileBlocksLeafAt_bounded {K D : Type} [Field K] [ScalarIndex K] [Fint
         · exact compileBlockLowerLeaf_bounded T v e shrinking old ord _ qMap q prog ha hold
             hrec_blk hp hq hL hMprog hMconst
         · exact ⟨hp, Nat.zero_le _, Nat.zero_le _⟩
+
+end BlocksLeaf
 
 /-- Helper for soundness of a single block's lower leaf (either its refresh leaf at `0 :: _` or
 its shrinking leaf at `(_ + 1) :: q'`). -/
@@ -1751,24 +1664,17 @@ theorem decodeCompactRecipe_orbitCompactHead
       ∀ hg₁ : sel₁.AllFollowGrid,
       TapeFits v e r k n Wd tape₁ →
       tape₁ = ((iterationBits v e r k n Wd).symm (c ∘ bitShift v e x.2 k n Wd)).val →
+      let x₀ : Fin (T.outputBases k n) × BitString r := (x.1, 0)
+      let resQ := (paths j₀).compileQuantities v e N Wd x₀
+      let d₀ := (decodedSelection v fixed j₀).extract (laneOrders canonicalOrders) x₀
+        (decodedBank v fixed j₀ x₀)
+      let resL := d₀.compileWith
+        (compileBlocksLeafAt T v e (decodedSelection v fixed j₀) (RecordFamily.original _)
+          (AddrOrder.original _) x₀ resQ.2) resQ.1
       decodeCompactRecipe (compactCatalog T) root
-          ((paths j₀).appendDepartureWidths v e N (x.1, 0)
-            ((paths j₀).compileQuantities v e N Wd (x.1, 0)).2
-            (((decodedSelection v fixed j₀).extract (laneOrders canonicalOrders) (x.1, 0)
-                (decodedBank v fixed j₀ (x.1, 0))).compileWith
-              (compileBlocksLeafAt T v e (decodedSelection v fixed j₀) (RecordFamily.original _)
-                (AddrOrder.original _) (x.1, 0)
-                ((paths j₀).compileQuantities v e N Wd (x.1, 0)).2)
-              ((paths j₀).compileQuantities v e N Wd (x.1, 0)).1).2,
-           (((decodedSelection v fixed j₀).extract (laneOrders canonicalOrders) (x.1, 0)
-                (decodedBank v fixed j₀ (x.1, 0))).compileWith
-              (compileBlocksLeafAt T v e (decodedSelection v fixed j₀) (RecordFamily.original _)
-                (AddrOrder.original _) (x.1, 0)
-                ((paths j₀).compileQuantities v e N Wd (x.1, 0)).2)
-              ((paths j₀).compileQuantities v e N Wd (x.1, 0)).1).1)
-          (List.ofFn ((c ∘ bitShift v e x.2 k n Wd) ∘ unionEmbedding v e L Wd (x.1, 0))) =
-        (sel₁.extract (laneOrders canonicalOrders) (x.1, 0)
-          (sel₁.indexBank _ hg₁ (x.1, 0))).recipe := by
+          ((paths j₀).appendDepartureWidths v e N x₀ resQ.2 resL.2, resL.1)
+          (List.ofFn ((c ∘ bitShift v e x.2 k n Wd) ∘ unionEmbedding v e L Wd x₀)) =
+        (sel₁.extract (laneOrders canonicalOrders) x₀ (sel₁.indexBank _ hg₁ x₀)).recipe := by
     intro F₁ h₁ M₁ tape₁ sel₁ hlay hg₁ hfits₁ ht₁
     obtain ⟨rfl, same⟩ := VertexIteration.eq_of_layouts (paths j₀) h₁ hlay
     cases eq_of_heq same

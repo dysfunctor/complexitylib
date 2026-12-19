@@ -30,12 +30,15 @@ open Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 open SixPartyLayout NativeShrinkLookupBatch BlockTables PlacementTable.NativeBlock PortRefresh
   RotationMap RefreshNumbering
 
+section Geometric
+
+variable {D : Type} {n p r d₀ pad : ℕ}
+  (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
+  (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
+
 /-- Pure geometric incoming-bundle side at a refresh vertex, definitionally equal to
 `RefreshNumbering.incSide L_lvl N ports hn nl slots v` for any network `N`. -/
-def refreshIncSide {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (v : Fin (n * 2 ^ p) × BitString r) : Fin d₀ ⊕ Fin d₀ :=
+def refreshIncSide (v : Fin (n * 2 ^ p) × BitString r) : Fin d₀ ⊕ Fin d₀ :=
   let outNum := output L_lvl ports hn nl slots
   let next := L_lvl.refresh ports hn nl slots
   let ((_, port), _) := next.route (outNum.edges ((base L_lvl).symm (outNum.nodes.symm v), .inl ()))
@@ -54,12 +57,8 @@ structure RefreshHidRegs (p : ℕ) where
   prog : List CompactReg
 
 /-- Emit the hidden-wire totals, zero register, and half-wire offsets for a refresh vertex `v`. -/
-def emitRefreshHidRegs {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (v : Fin (n * 2 ^ p) × BitString r)
-    (midReg : Arc n (2 ^ p) (p + r) → ℕ)
-    (prog : List CompactReg) : RefreshHidRegs p :=
+def emitRefreshHidRegs (v : Fin (n * 2 ^ p) × BitString r)
+    (midReg : Arc n (2 ^ p) (p + r) → ℕ) (prog : List CompactReg) : RefreshHidRegs p :=
   let outNum := output L_lvl ports hn nl slots
   let here := outNum.nodes.symm v
   let outHalfW : Fin (2 ^ p) → ℕ :=
@@ -82,33 +81,24 @@ def emitRefreshHidRegs {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
 def refreshHidRegCount (p : ℕ) : ℕ :=
   4 + 2 ^ p + 2 ^ p
 
-theorem emitRefreshHidRegs_prefix {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (v : Fin (n * 2 ^ p) × BitString r) (midReg : Arc n (2 ^ p) (p + r) → ℕ)
-    (prog : List CompactReg) :
+theorem emitRefreshHidRegs_prefix (v : Fin (n * 2 ^ p) × BitString r)
+    (midReg : Arc n (2 ^ p) (p + r) → ℕ) (prog : List CompactReg) :
     prog <+: (emitRefreshHidRegs L_lvl ports hn nl slots v midReg prog).prog := by
   unfold emitRefreshHidRegs
   exact (((((emitReg_prefix ..).trans (emitReg_prefix ..)).trans
     (emitReg_prefix ..)).trans (emitReg_prefix ..)).trans
     (emitFinRegs_prefix ..)).trans (emitFinRegs_prefix ..)
 
-theorem emitRefreshHidRegs_length {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (v : Fin (n * 2 ^ p) × BitString r) (midReg : Arc n (2 ^ p) (p + r) → ℕ)
-    (prog : List CompactReg) :
+theorem emitRefreshHidRegs_length (v : Fin (n * 2 ^ p) × BitString r)
+    (midReg : Arc n (2 ^ p) (p + r) → ℕ) (prog : List CompactReg) :
     (emitRefreshHidRegs L_lvl ports hn nl slots v midReg prog).prog.length =
       prog.length + refreshHidRegCount p := by
   unfold emitRefreshHidRegs refreshHidRegCount
   simp only [emitFinRegs_length, emitReg, List.length_append, List.length_singleton]
   ring
 
-theorem emitRefreshHidRegs_bounded {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (v : Fin (n * 2 ^ p) × BitString r) (midReg : Arc n (2 ^ p) (p + r) → ℕ)
-    (prog : List CompactReg) {M L B_bits : ℕ}
+theorem emitRefreshHidRegs_bounded (v : Fin (n * 2 ^ p) × BitString r)
+    (midReg : Arc n (2 ^ p) (p + r) → ℕ) (prog : List CompactReg) {M L B_bits : ℕ}
     (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
     (hmid : ∀ a, midReg a ≤ M)
     (hL : max (2 ^ p + 1) 2 ≤ L)
@@ -155,10 +145,7 @@ structure RefreshRecvRegs (p d₀ : ℕ) where
   prog : List CompactReg
 
 /-- Single register instruction computing the restored width of oriented half-wire `s` at `v`. -/
-def refreshRestoredReg {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (power copiesR : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
+def refreshRestoredReg (power copiesR : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
     (midReg : Arc n (2 ^ p) (p + r) → ℕ) (refWordReg : Fin (2 ^ p) → D → ℕ)
     (s : Fin (d₀ + d₀)) : CompactReg :=
   let outNum := output L_lvl ports hn nl slots
@@ -170,10 +157,7 @@ def refreshRestoredReg {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
   | (_, .inr (.inr _)) => .const 0
 
 /-- Emit the template copies/directions, restored half-wire widths/offsets, and tie offsets. -/
-def emitRefreshRecvRegs {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (res power : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
+def emitRefreshRecvRegs (res power : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
     (midReg : Arc n (2 ^ p) (p + r) → ℕ) (refWordReg : Fin (2 ^ p) → D → ℕ)
     (prog : List CompactReg) : RefreshRecvRegs p d₀ :=
   let outNum := output L_lvl ports hn nl slots
@@ -204,10 +188,7 @@ def emitRefreshRecvRegs {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
 def refreshRecvRegCount (p d₀ : ℕ) : ℕ :=
   1 + (tieEnum p).length + (d₀ + d₀) + (d₀ + d₀) + 2 ^ p + 2 ^ p
 
-theorem emitRefreshRecvRegs_prefix {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (res power : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
+theorem emitRefreshRecvRegs_prefix (res power : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
     (midReg : Arc n (2 ^ p) (p + r) → ℕ) (refWordReg : Fin (2 ^ p) → D → ℕ)
     (prog : List CompactReg) :
     prog <+: (emitRefreshRecvRegs L_lvl ports hn nl slots res power v midReg
@@ -217,10 +198,7 @@ theorem emitRefreshRecvRegs_prefix {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
     (emitFinRegs_prefix ..)).trans (emitFinRegs_prefix ..)).trans
     (emitFinRegs_prefix ..)).trans (emitFinRegs_prefix ..)
 
-theorem emitRefreshRecvRegs_length {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (res power : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
+theorem emitRefreshRecvRegs_length (res power : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
     (midReg : Arc n (2 ^ p) (p + r) → ℕ) (refWordReg : Fin (2 ^ p) → D → ℕ)
     (prog : List CompactReg) :
     (emitRefreshRecvRegs L_lvl ports hn nl slots res power v midReg refWordReg prog).prog.length =
@@ -229,10 +207,7 @@ theorem emitRefreshRecvRegs_length {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
   simp only [emitFinRegs_length, emitReg, List.length_append, List.length_singleton]
   ring
 
-theorem emitRefreshRecvRegs_bounded {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (res power : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
+theorem emitRefreshRecvRegs_bounded (res power : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
     (midReg : Arc n (2 ^ p) (p + r) → ℕ) (refWordReg : Fin (2 ^ p) → D → ℕ)
     (prog : List CompactReg) {M L B_bits : ℕ}
     (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
@@ -288,10 +263,7 @@ theorem emitRefreshRecvRegs_bounded {D : Type} [Fintype D] {n p r d₀ pad : ℕ
 /-! ### Part 3: Full refresh leaf compiler -/
 
 /-- Compact piece list for one immediate refresh record at `v`. -/
-def refreshRecPieces {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (v : Fin (n * 2 ^ p) × BitString r)
+def refreshRecPieces (v : Fin (n * 2 ^ p) × BitString r)
     (midReg : Arc n (2 ^ p) (p + r) → ℕ)
     (hid : RefreshHidRegs p) (rcv : RefreshRecvRegs p d₀) :
     Records (ports := ports) (pad := pad) v → List CompactPiece
@@ -329,10 +301,7 @@ def refreshRecPieces {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
     [.recv (rcv.recvOff (finSumFinEquiv s)) (rcv.restoredW (finSumFinEquiv s))]
 
 /-- Build the `CompactOp.refresh` from already-emitted hidden and received register bundles. -/
-def buildRefreshOp {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (anchorIdx : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
+def buildRefreshOp (anchorIdx : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
     (O : RefreshOrders ports pad v)
     (midReg : Arc n (2 ^ p) (p + r) → ℕ)
     (refWordReg : Fin (2 ^ p) → D → ℕ)
@@ -358,10 +327,7 @@ def buildRefreshOp {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
 
 /-- Compile a single refresh leaf at position `v` using pre-refresh arc width registers `midReg`
 and refresh-word registers `refWordReg`. -/
-def compileRefreshLeafAt {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (res power anchorIdx : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
+def compileRefreshLeafAt (res power anchorIdx : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
     (O : RefreshOrders ports pad v)
     (midReg : Arc n (2 ^ p) (p + r) → ℕ)
     (refWordReg : Fin (2 ^ p) → D → ℕ)
@@ -374,10 +340,7 @@ def compileRefreshLeafAt {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
 def refreshLeafRegCount (p d₀ : ℕ) : ℕ :=
   refreshHidRegCount p + refreshRecvRegCount p d₀
 
-theorem compileRefreshLeafAt_prefix {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (res power anchorIdx : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
+theorem compileRefreshLeafAt_prefix (res power anchorIdx : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
     (O : RefreshOrders ports pad v)
     (midReg : Arc n (2 ^ p) (p + r) → ℕ) (refWordReg : Fin (2 ^ p) → D → ℕ)
     (prog : List CompactReg) :
@@ -385,10 +348,7 @@ theorem compileRefreshLeafAt_prefix {D : Type} [Fintype D] {n p r d₀ pad : ℕ
       midReg refWordReg prog).2 :=
   (emitRefreshHidRegs_prefix ..).trans (emitRefreshRecvRegs_prefix ..)
 
-theorem compileRefreshLeafAt_length {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (res power anchorIdx : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
+theorem compileRefreshLeafAt_length (res power anchorIdx : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
     (O : RefreshOrders ports pad v)
     (midReg : Arc n (2 ^ p) (p + r) → ℕ) (refWordReg : Fin (2 ^ p) → D → ℕ)
     (prog : List CompactReg) :
@@ -398,10 +358,7 @@ theorem compileRefreshLeafAt_length {D : Type} [Fintype D] {n p r d₀ pad : ℕ
   dsimp only
   rw [emitRefreshRecvRegs_length, emitRefreshHidRegs_length, Nat.add_assoc]
 
-theorem buildRefreshOp_bounded {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (anchorIdx : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
+theorem buildRefreshOp_bounded (anchorIdx : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
     (O : RefreshOrders ports pad v)
     (midReg : Arc n (2 ^ p) (p + r) → ℕ) (refWordReg : Fin (2 ^ p) → D → ℕ)
     (hid : RefreshHidRegs p) (rcv : RefreshRecvRegs p d₀) {M L : ℕ}
@@ -441,10 +398,7 @@ theorem buildRefreshOp_bounded {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
   · exact ⟨(Fin.isLt _).le.trans hM_2p, hcop, hL_tEnum, hdir, hM_anc, hL_inc, fun _ => hidx _,
       hL_dir, fun _ => href _ _, hL_tie, fun _ => hidx _, hL_tie, fun _ => hmid _⟩
 
-theorem compileRefreshLeafAt_bounded {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (res power anchorIdx : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
+theorem compileRefreshLeafAt_bounded (res power anchorIdx : ℕ) (v : Fin (n * 2 ^ p) × BitString r)
     (O : RefreshOrders ports pad v)
     (midReg : Arc n (2 ^ p) (p + r) → ℕ) (refWordReg : Fin (2 ^ p) → D → ℕ)
     (prog : List CompactReg) {M L B_bits : ℕ}
@@ -481,10 +435,12 @@ theorem compileRefreshLeafAt_bounded {D : Type} [Fintype D] {n p r d₀ pad : �
   exact ⟨recvRegs, buildRefreshOp_bounded L_lvl ports hn nl slots anchorIdx v O midReg refWordReg
     hid rcv hmid href hidden zero outOff inOff count dirs restored offsets outTie inTie hLop hMop⟩
 
+end Geometric
+
 /-! ### Part 4: Exact soundness of `compileRefreshLeafAt` -/
 
 /-- Soundness of the hidden-wire register bundle. -/
-theorem emitRefreshHidRegs_sound {K D : Type} [Field K] [Fintype D]
+theorem emitRefreshHidRegs_sound {K D : Type} [Field K]
     {n p r d₀ pad : ℕ}
     (L_lvl : Level n (2 ^ p) (p + r)) (N : L_lvl.Network K)
     (ports : RotationMap (Fin (2 ^ p)) D) (hn : 2 ≤ 2 ^ p)

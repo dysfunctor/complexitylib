@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagQueryPolyTime
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmentedDensity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 
@@ -153,7 +154,7 @@ theorem outPreimagesDesc_eq_nil_of_ge {D : AugDag} (hD : D.ChildrenEarlier) (hB 
   rw [← (hK i).1] at hlt
   exact hw.not_gt hlt
 
-private theorem list_getD_false_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+theorem list_getD_false_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {l : γ → List Bool} {i : γ → ℕ}
     (hl : ComputableInPolyTime l encIn (encList encBool))
     (hi : ComputableInPolyTime i encIn encUnary) :
@@ -906,25 +907,8 @@ theorem outPreimagesBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       6 * U x + 6 * B x + 2 * cap x * (2 * B x + 1) +
         steps x * (20 * U x + 20 * B x + 4 * (cap x * cap x + cap x) * (2 * B x + 1) + 57) + 16)
     (by
-      have hfPB := hfuel.polyBounded
-      have hiPB := hi.polyBounded
-      have hcapPB := hcap.polyBounded
-      have hstPB := hsteps.polyBounded
-      have hwPB := (binary_size.comp hw).polyBounded
-      have hwcPB := (binary_size.comp hwcap).polyBounded
-      have hUPB : PolyBounded (fun x => (encIn x).length) U :=
-        (((augDag_nodes_polyTime hD).polyBounded_length.add hfPB).add hiPB).add
-          (PolyBounded.const 4)
-      have hBPB : PolyBounded (fun x => (encIn x).length) B :=
-        ((((augDag_nodes_polyTime hD).polyBounded_length.add hK.polyBounded_length).add
-          ((PolyBounded.const 2).mul hwcPB)).add hwPB).add (PolyBounded.const 4)
-      have h2B1 := ((PolyBounded.const 2).mul hBPB).add (PolyBounded.const 1)
-      have hCC := (hcapPB.mul hcapPB).add hcapPB
-      exact (((((PolyBounded.const 6).mul hUPB).add ((PolyBounded.const 6).mul hBPB)).add
-        (((PolyBounded.const 2).mul hcapPB).mul h2B1)).add
-        (hstPB.mul (((((PolyBounded.const 20).mul hUPB).add ((PolyBounded.const 20).mul hBPB)).add
-          (((PolyBounded.const 4).mul hCC).mul h2B1)).add (PolyBounded.const 57)))).add
-        (PolyBounded.const 16))
+      have := augDag_nodes_polyTime hD
+      growth_poly)
     (fun x s st hs hok => by
       have hle := length_ePreState_le hok
       have hmul := Nat.mul_le_mul_right
@@ -2965,27 +2949,53 @@ variable {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
 
 include hD hB hK
 
+private theorem nodeOk_leaf_max1 (outSteps cap : ℕ) {i n : ℕ} {code : RawCode}
+    (hx : D.nodes[i]? = some (.leaf n code)) (hcap : max 1 code.2.length ≤ cap) :
+    NodeOk D K outSteps cap i 1 (max 1 code.2.length) 1 :=
+  (nodeOk_leaf hD hB hK hx ((le_max_right 1 _).trans hcap)).mono le_rfl (le_max_right 1 _) le_rfl
+
+private theorem nodeOk_wire_le (outSteps cap : ℕ) {i n m F : ℕ} {e : WireExpr}
+    (hx : D.nodes[i]? = some (.wire n m e)) (hnd : e.Nondeg)
+    (hfan : e.fanout ≤ F) (hcap : F ≤ cap) :
+    NodeOk D K outSteps cap i 1 F 1 :=
+  (nodeOk_wire hD hB hK hx hnd (hfan.trans hcap)).mono le_rfl hfan le_rfl
+
+private theorem nodeOk_subst_comp_allGates {outSteps cap preSteps inp mid osSub psSub : ℕ}
+    {expr : SubstExpr} {st s1 s2 s3 : DagState} {sub subRoot idx : ℕ}
+    (hr1 : st.push (.subst inp mid expr) = (s1, sub))
+    (hr3 : s2.push (.comp inp subRoot sub) = (s3, idx))
+    (hIn3 : s3.InDag D) (hIn1 : s1.InDag D)
+    (hnd : expr.Nondeg) (hcap : substFanoutPos expr ≤ cap)
+    (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps)
+    (hSub : AllNodesOk D K s1.nodes.length outSteps cap preSteps →
+      AllNodesOk D K s2.nodes.length outSteps cap preSteps ∧
+        AllGatesTrue D subRoot ∧ NodeOk D K outSteps cap subRoot osSub 1 psSub)
+    (hOS : osSub + 3 ≤ outSteps) (hPS : psSub + 1 ≤ preSteps) :
+    AllNodesOk D K s3.nodes.length outSteps cap preSteps ∧
+      AllGatesTrue D idx ∧ NodeOk D K outSteps cap idx (osSub + 3) 1 (psSub + 1) := by
+  obtain ⟨_, h3x⟩ := hIn3.of_push hr3
+  obtain ⟨-, h1x⟩ := hIn1.of_push hr1
+  have hN1 := nodeOk_subst (outSteps := outSteps) (cap := cap) hD hB hK h1x hnd hcap
+  have hA1 := hAll.push hr1 hN1 (by omega) (by omega)
+  obtain ⟨hA2, hAG, hNsub⟩ := hSub hA1
+  have hN3 : NodeOk D K outSteps cap idx (osSub + 3) 1 (psSub + 1) :=
+    (nodeOk_comp_allGates hD hB hK h3x hAG hNsub hN1).mono (by omega) le_rfl le_rfl
+  exact ⟨hA2.push hr3 hN3 (by omega) (by omega), allGates_comp_left hD h3x hAG, hN3⟩
+
 private theorem buildCompactLookupRaw_ok {outSteps cap preSteps w ticks : ℕ} {L : ClockLeaves}
     {st : DagState} (hticks : 1 ≤ ticks)
     (hcap : 6 * (pcBits L.progLen + 1 + (5 + (w + (w + w)))) + 11 ≤ cap)
-    (hOS : 50 * batchLookupCircuit.depth ticks (pcBits L.progLen) *
-      batchLookupCircuit.depth ticks (pcBits L.progLen) +
-      100 * batchLookupCircuit.depth ticks (pcBits L.progLen) + 33 ≤ outSteps)
-    (hPS : 85 * batchLookupCircuit.depth ticks (pcBits L.progLen) *
-      batchLookupCircuit.depth ticks (pcBits L.progLen) +
-      170 * batchLookupCircuit.depth ticks (pcBits L.progLen) + 45 ≤ preSteps)
+    (hOS : let d := batchLookupCircuit.depth ticks (pcBits L.progLen)
+      50 * d * d + 100 * d + 33 ≤ outSteps)
+    (hPS : let d := batchLookupCircuit.depth ticks (pcBits L.progLen)
+      85 * d * d + 170 * d + 45 ≤ preSteps)
     (hIn : (st.buildCompactLookupRaw w ticks L).1.InDag D)
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
+    let d := batchLookupCircuit.depth ticks (pcBits L.progLen)
     AllNodesOk D K (st.buildCompactLookupRaw w ticks L).1.nodes.length outSteps cap preSteps ∧
       NodeOk D K outSteps cap (st.buildCompactLookupRaw w ticks L).2
-        (50 * batchLookupCircuit.depth ticks (pcBits L.progLen) *
-          batchLookupCircuit.depth ticks (pcBits L.progLen) +
-          100 * batchLookupCircuit.depth ticks (pcBits L.progLen) + 33)
-        1
-        (85 * batchLookupCircuit.depth ticks (pcBits L.progLen) *
-          batchLookupCircuit.depth ticks (pcBits L.progLen) +
-          170 * batchLookupCircuit.depth ticks (pcBits L.progLen) + 45) := by
-  dsimp only [DagState.buildCompactLookupRaw] at hIn ⊢
+        (50 * d * d + 100 * d + 33) 1 (85 * d * d + 170 * d + 45) := by
+  dsimp only [DagState.buildCompactLookupRaw] at hIn hOS hPS ⊢
   set k := pcBits L.progLen
   set v := 5 + (w + (w + w))
   set R := k + 1 + v
@@ -3001,46 +3011,39 @@ private theorem buildCompactLookupRaw_ok {outSteps cap preSteps w ticks : ℕ} {
   rcases hr4 : s3.push (.wire (arity d * v) (ticks * v) idE) with ⟨s4, outw⟩
   rcases hr5 : s4.push (.comp (ticks * k) outw inner) with ⟨s5, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5] at hIn ⊢
-  obtain ⟨hIn2, h3x, h4x, h5x⟩ := dag_pushes hIn [hr3, hr4, hr5]
+  obtain ⟨hIn3, h4x, h5x⟩ := dag_pushes hIn [hr4, hr5]
+  obtain ⟨hIn2, _⟩ := hIn3.of_push hr3
   have hIn1 : s1.InDag D := (PureBuilder.buildRouteValues ..).inDag hr2 hIn2
-  obtain ⟨-, h1x⟩ := hIn1.of_push hr1
-  have hN1 := nodeOk_subst (outSteps := outSteps) (cap := cap) hD hB hK h1x
+  obtain ⟨hA3, -, hN3⟩ := nodeOk_subst_comp_allGates hD hB hK hr1 hr3 hIn3 hIn1
     (nondeg_compactLookupSubstExprRaw w ticks L.progLen L.opcodes L.argsA L.argsB L.argsC)
     ((substFanoutPos_compactLookupSubstExprRaw w ticks L.progLen L.opcodes L.argsA L.argsB
       L.argsC).trans (by omega))
-  have hA1 := hAll.push hr1 hN1 (by omega) (by omega)
-  obtain ⟨hA2, hNrt⟩ := buildRouteValues_ok hD hB hK (k := k) (d := d) (width := v)
-    (by omega) (by omega) (by omega) (by omega) (by rw [hr2]; exact hIn2) hA1
-  rw [hr2] at hA2 hNrt
-  have hAGrt : AllGatesTrue D rt := by
-    have h := buildRouteValues_allGates hD hB hK hd (by rw [hr2]; exact hIn2); rwa [hr2] at h
-  have hN3 : NodeOk D K outSteps cap inner (50 * d * d + 100 * d + 30) 1
-      (85 * d * d + 170 * d + 39) :=
-    (nodeOk_comp_allGates hD hB hK h3x hAGrt hNrt hN1).mono (by omega) le_rfl (by omega)
+    hAll (fun hA1 => by
+      obtain ⟨hA2, hNrt⟩ := buildRouteValues_ok hD hB hK (k := k) (d := d) (width := v)
+        (by omega) (by omega) (by omega) (by omega) (by rw [hr2]; exact hIn2) hA1
+      rw [hr2] at hA2 hNrt
+      have hAGrt : AllGatesTrue D rt := by
+        have h := buildRouteValues_allGates hD hB hK hd (by rw [hr2]; exact hIn2); rwa [hr2] at h
+      exact ⟨hA2, hAGrt, hNrt⟩) (by omega) (by omega)
   have hN4 := nodeOk_idE (outSteps := outSteps) (cap := cap) hD hB hK h4x (by omega)
   have hN5 : NodeOk D K outSteps cap idx (50 * d * d + 100 * d + 33) 1
       (85 * d * d + 170 * d + 45) :=
     (nodeOk_comp_one hD hB hK h5x hN4 hN3 (by omega)).mono (by omega) le_rfl (by omega)
-  have hA5 := checked_pushes hA2 [(hr3, hN3), (hr4, hN4), (hr5, hN5)]
-  exact ⟨hA5, hN5⟩
+  exact ⟨checked_pushes hA3 [(hr4, hN4), (hr5, hN5)], hN5⟩
 
 private theorem buildAdviceTraceCheckSlice_ok {outSteps cap preSteps a w n adviceLen base : ℕ}
     {addrsSlice valsSlice : List ℕ} {st : DagState}
     (hd : 1 ≤ Nat.clog 2 (adviceLen + n))
     (hcap : 20 * ((a + Nat.clog 2 (adviceLen + n)) + ((a + (w + w)) + 1)) + 10 ≤ cap)
-    (hOS : 25 * Nat.clog 2 (adviceLen + n) * Nat.clog 2 (adviceLen + n) +
-      54 * Nat.clog 2 (adviceLen + n) + 23 ≤ outSteps)
-    (hPS : 35 * Nat.clog 2 (adviceLen + n) * Nat.clog 2 (adviceLen + n) +
-      70 * Nat.clog 2 (adviceLen + n) + 13 ≤ preSteps)
+    (hOS : let d := Nat.clog 2 (adviceLen + n); 25 * d * d + 54 * d + 23 ≤ outSteps)
+    (hPS : let d := Nat.clog 2 (adviceLen + n); 35 * d * d + 70 * d + 13 ≤ preSteps)
     (hIn : (st.buildAdviceTraceCheckSlice a w n adviceLen base addrsSlice valsSlice).1.1.InDag D)
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     let res := st.buildAdviceTraceCheckSlice a w n adviceLen base addrsSlice valsSlice
+    let d := Nat.clog 2 (adviceLen + n)
     AllNodesOk D K res.1.1.nodes.length outSteps cap preSteps ∧
-      AllGatesTrue D res.1.2 ∧
-      NodeOk D K outSteps cap res.1.2
-        (25 * Nat.clog 2 (adviceLen + n) * Nat.clog 2 (adviceLen + n) +
-          54 * Nat.clog 2 (adviceLen + n) + 23) 1 3 := by
-  dsimp only [DagState.buildAdviceTraceCheckSlice] at hIn ⊢
+      AllGatesTrue D res.1.2 ∧ NodeOk D K outSteps cap res.1.2 (25 * d * d + 54 * d + 23) 1 3 := by
+  dsimp only [DagState.buildAdviceTraceCheckSlice] at hIn hOS hPS ⊢
   set d := Nat.clog 2 (adviceLen + n)
   set inp := n * ((a + w) + 1)
   set RW := (a + d) + ((a + (w + w)) + 1)
@@ -3050,40 +3053,33 @@ private theorem buildAdviceTraceCheckSlice_ok {outSteps cap preSteps a w n advic
   rcases hr2 : s1.buildTraceCheck d a w with ⟨s2, tc⟩
   rcases hr3 : s2.push (.comp inp tc sub) with ⟨s3, idx⟩
   simp only [hr1, hr2, hr3] at hIn ⊢
-  obtain ⟨hIn2, h3x⟩ := hIn.of_push hr3
+  obtain ⟨hIn2, _⟩ := hIn.of_push hr3
   have hIn1 : s1.InDag D := (PureBuilder.buildTraceCheck ..).inDag hr2 hIn2
-  obtain ⟨-, h1x⟩ := hIn1.of_push hr1
-  have hN1 := nodeOk_subst (outSteps := outSteps) (cap := cap) hD hB hK h1x
+  exact nodeOk_subst_comp_allGates hD hB hK hr1 hr3 hIn hIn1
     (DagWires.nondeg_adviceSubstSliceExpr a w adviceLen n base addrsSlice valsSlice)
     ((substFanoutPos_adviceSubstSliceExpr a w adviceLen n base addrsSlice valsSlice).trans
       (by omega))
-  have hA1 := hAll.push hr1 hN1 (by omega) (by omega)
-  obtain ⟨hA2, hNtc⟩ := buildTraceCheck_ok hD hB hK (d := d) (a := a) (w := w)
-    (by omega) (by omega) (by omega) (by rw [hr2]; exact hIn2) hA1
-  rw [hr2] at hA2 hNtc
-  have hAGtc : AllGatesTrue D tc := by
-    have h := buildTraceCheck_allGates hD hB hK hd (by rw [hr2]; exact hIn2); rwa [hr2] at h
-  have hAGidx : AllGatesTrue D idx := allGates_comp_left hD h3x hAGtc
-  have hN3 : NodeOk D K outSteps cap idx (25 * d * d + 54 * d + 23) 1 3 :=
-    (nodeOk_comp_allGates hD hB hK h3x hAGtc hNtc hN1).mono (by omega) le_rfl le_rfl
-  have hA3 := hA2.push hr3 hN3 (by omega) (by omega)
-  exact ⟨hA3, hAGidx, hN3⟩
+    hAll (fun hA1 => by
+      obtain ⟨hA2, hNtc⟩ := buildTraceCheck_ok hD hB hK (d := d) (a := a) (w := w)
+        (by omega) (by omega) (by omega) (by rw [hr2]; exact hIn2) hA1
+      rw [hr2] at hA2 hNtc
+      have hAGtc : AllGatesTrue D tc := by
+        have h := buildTraceCheck_allGates hD hB hK hd (by rw [hr2]; exact hIn2); rwa [hr2] at h
+      exact ⟨hA2, hAGtc, hNtc⟩) (by omega) (by omega)
 
 private theorem buildAdviceTraceCheck_ok {outSteps cap preSteps a w n : ℕ}
     {advice : List (Fin (2 ^ a) × Fin (2 ^ w))} {st : DagState}
     (hd : 1 ≤ Nat.clog 2 (advice.length + n))
     (hcap : 20 * ((a + Nat.clog 2 (advice.length + n)) + ((a + (w + w)) + 1)) + 10 ≤ cap)
-    (hOS : 25 * Nat.clog 2 (advice.length + n) * Nat.clog 2 (advice.length + n) +
-      54 * Nat.clog 2 (advice.length + n) + 23 ≤ outSteps)
-    (hPS : 35 * Nat.clog 2 (advice.length + n) * Nat.clog 2 (advice.length + n) +
-      70 * Nat.clog 2 (advice.length + n) + 13 ≤ preSteps)
+    (hOS : let d := Nat.clog 2 (advice.length + n); 25 * d * d + 54 * d + 23 ≤ outSteps)
+    (hPS : let d := Nat.clog 2 (advice.length + n); 35 * d * d + 70 * d + 13 ≤ preSteps)
     (hIn : (st.buildAdviceTraceCheck n advice).1.InDag D)
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
+    let d := Nat.clog 2 (advice.length + n)
     AllNodesOk D K (st.buildAdviceTraceCheck n advice).1.nodes.length outSteps cap preSteps ∧
       AllGatesTrue D (st.buildAdviceTraceCheck n advice).2 ∧
       NodeOk D K outSteps cap (st.buildAdviceTraceCheck n advice).2
-        (25 * Nat.clog 2 (advice.length + n) * Nat.clog 2 (advice.length + n) +
-          54 * Nat.clog 2 (advice.length + n) + 23) 1 3 := by
+        (25 * d * d + 54 * d + 23) 1 3 := by
   have hfull := DagState.buildAdviceTraceCheckSlice_full (s := st) n advice
   rw [← hfull] at hIn ⊢
   exact buildAdviceTraceCheckSlice_ok hD hB hK hd hcap hOS hPS hIn hAll
@@ -3093,94 +3089,70 @@ private theorem buildAugmentedReadCheck_ok {outSteps cap preSteps a w u n base :
     (hd : 1 ≤ Nat.clog 2 (advice.length + (u + n)))
     (hcap : 20 * ((a + Nat.clog 2 (advice.length + (u + n))) +
       ((a + ((w + 1) + (w + 1))) + 1)) + 10 ≤ cap)
-    (hOS : 25 * Nat.clog 2 (advice.length + (u + n)) * Nat.clog 2 (advice.length + (u + n)) +
-      54 * Nat.clog 2 (advice.length + (u + n)) + 26 ≤ outSteps)
-    (hPS : 35 * Nat.clog 2 (advice.length + (u + n)) * Nat.clog 2 (advice.length + (u + n)) +
-      70 * Nat.clog 2 (advice.length + (u + n)) + 13 ≤ preSteps)
+    (hOS : let d := Nat.clog 2 (advice.length + (u + n)); 25 * d * d + 54 * d + 26 ≤ outSteps)
+    (hPS : let d := Nat.clog 2 (advice.length + (u + n)); 35 * d * d + 70 * d + 13 ≤ preSteps)
     (hIn : (st.buildAugmentedReadCheck u n advice base).1.InDag D)
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
+    let d := Nat.clog 2 (advice.length + (u + n))
     AllNodesOk D K (st.buildAugmentedReadCheck u n advice base).1.nodes.length outSteps cap
         preSteps ∧
       AllGatesTrue D (st.buildAugmentedReadCheck u n advice base).2 ∧
       NodeOk D K outSteps cap (st.buildAugmentedReadCheck u n advice base).2
-        (25 * Nat.clog 2 (advice.length + (u + n)) * Nat.clog 2 (advice.length + (u + n)) +
-          54 * Nat.clog 2 (advice.length + (u + n)) + 26) 1 4 := by
-  dsimp only [DagState.buildAugmentedReadCheck] at hIn ⊢
-  set raw := (a + (w + 1)) + 1
-  set inp := u * raw + n
-  set mid := (u + n) * raw
+        (25 * d * d + 54 * d + 26) 1 4 := by
+  dsimp only [DagState.buildAugmentedReadCheck] at hIn hOS hPS ⊢
+  set raw := (a + (w + 1)) + 1; set inp := u * raw + n; set mid := (u + n) * raw
   set d := Nat.clog 2 (advice.length + (u + n))
-  change 25 * d * d + 54 * d + 26 ≤ outSteps at hOS
   rcases hr1 : st.push (.subst inp mid (DagWires.readTraceExpr a w u base)) with ⟨s1, subR⟩
   rcases hr2 : s1.buildAdviceTraceCheck (a := a) (w := w + 1) (u + n) advice with ⟨s2, atc⟩
   rcases hr3 : s2.push (.comp inp atc subR) with ⟨s3, idx⟩
   simp only [hr1, hr2, hr3] at hIn ⊢
-  obtain ⟨hIn2, h3x⟩ := hIn.of_push hr3
+  obtain ⟨hIn2, _⟩ := hIn.of_push hr3
   have hIn1 : s1.InDag D := (buildAdviceTraceCheck_extends ..).inDag (by rw [hr2]; exact hIn2)
-  obtain ⟨-, h1x⟩ := hIn1.of_push hr1
-  have hN1 := nodeOk_subst (outSteps := outSteps) (cap := cap) hD hB hK h1x
+  exact nodeOk_subst_comp_allGates hD hB hK hr1 hr3 hIn hIn1
     (DagWires.nondeg_readTraceExpr a w u base)
     ((substFanoutPos_readTraceExpr a w u base).trans (by omega))
-  have hA1 := hAll.push hr1 hN1 (by omega) (by omega)
-  obtain ⟨hA2, hAGatc, hNatc⟩ := buildAdviceTraceCheck_ok hD hB hK
-    (a := a) (w := w + 1) (n := u + n) (advice := advice) hd hcap
-    (by change 25 * d * d + 54 * d + 23 ≤ outSteps; omega) hPS (by rw [hr2]; exact hIn2) hA1
-  rw [hr2] at hA2 hAGatc hNatc
-  have hAGidx : AllGatesTrue D idx := allGates_comp_left hD h3x hAGatc
-  have hN3 : NodeOk D K outSteps cap idx (25 * d * d + 54 * d + 26) 1 4 :=
-    (nodeOk_comp_allGates hD hB hK h3x hAGatc hNatc hN1).mono
-      (by change (25 * d * d + 54 * d + 23) + 1 + 2 ≤ _; omega) le_rfl le_rfl
-  have hA3 := hA2.push hr3 hN3 (by omega) (by omega)
-  exact ⟨hA3, hAGidx, hN3⟩
+    hAll (fun hA1 => by
+      have h := buildAdviceTraceCheck_ok hD hB hK (a := a) (w := w + 1) (n := u + n)
+        (advice := advice) hd hcap (show 25 * d * d + 54 * d + 23 ≤ outSteps by omega) hPS
+        (by rw [hr2]; exact hIn2) hA1
+      rwa [hr2] at h) (by omega) (by omega)
 
 private theorem buildAugmentedWriterCheck_ok {outSteps cap preSteps a w d_cmd u n base : ℕ}
     {advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))} {srcE : WireExpr} {st : DagState}
     (hd : 1 ≤ Nat.clog 2 (advice.length + ((d_cmd + u) + n)))
     (hcap : 20 * ((a + Nat.clog 2 (advice.length + ((d_cmd + u) + n))) +
       ((a + ((w + 1) + (w + 1))) + 1)) + 10 ≤ cap)
-    (hOS : 25 * Nat.clog 2 (advice.length + ((d_cmd + u) + n)) *
-      Nat.clog 2 (advice.length + ((d_cmd + u) + n)) +
-      54 * Nat.clog 2 (advice.length + ((d_cmd + u) + n)) + 29 ≤ outSteps)
-    (hPS : 35 * Nat.clog 2 (advice.length + ((d_cmd + u) + n)) *
-      Nat.clog 2 (advice.length + ((d_cmd + u) + n)) +
-      70 * Nat.clog 2 (advice.length + ((d_cmd + u) + n)) + 13 ≤ preSteps)
+    (hOS : let d := Nat.clog 2 (advice.length + ((d_cmd + u) + n))
+      25 * d * d + 54 * d + 29 ≤ outSteps)
+    (hPS : let d := Nat.clog 2 (advice.length + ((d_cmd + u) + n))
+      35 * d * d + 70 * d + 13 ≤ preSteps)
     (hIn : (st.buildAugmentedWriterCheck d_cmd u n advice srcE base).1.InDag D)
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
+    let d := Nat.clog 2 (advice.length + ((d_cmd + u) + n))
     AllNodesOk D K (st.buildAugmentedWriterCheck d_cmd u n advice srcE base).1.nodes.length
         outSteps cap preSteps ∧
       AllGatesTrue D (st.buildAugmentedWriterCheck d_cmd u n advice srcE base).2 ∧
       NodeOk D K outSteps cap (st.buildAugmentedWriterCheck d_cmd u n advice srcE base).2
-        (25 * Nat.clog 2 (advice.length + ((d_cmd + u) + n)) *
-          Nat.clog 2 (advice.length + ((d_cmd + u) + n)) +
-          54 * Nat.clog 2 (advice.length + ((d_cmd + u) + n)) + 29) 1 5 := by
-  dsimp only [DagState.buildAugmentedWriterCheck] at hIn ⊢
-  set raw := (a + (w + 1)) + 1
-  set inp := d_cmd + (u * raw + n)
-  set mid := (d_cmd + u) * raw + n
+        (25 * d * d + 54 * d + 29) 1 5 := by
+  dsimp only [DagState.buildAugmentedWriterCheck] at hIn hOS hPS ⊢
+  set raw := (a + (w + 1)) + 1; set inp := d_cmd + (u * raw + n); set mid := (d_cmd + u) * raw + n
   set d := Nat.clog 2 (advice.length + ((d_cmd + u) + n))
-  change 25 * d * d + 54 * d + 29 ≤ outSteps at hOS
   rcases hr1 : st.push (.subst inp mid (DagWires.commandExpr a w d_cmd u srcE)) with ⟨s1, subC⟩
   rcases hr2 : s1.buildAugmentedReadCheck (a := a) (w := w) (d_cmd + u) n advice base with
     ⟨s2, rc⟩
   rcases hr3 : s2.push (.comp inp rc subC) with ⟨s3, idx⟩
   simp only [hr1, hr2, hr3] at hIn ⊢
-  obtain ⟨hIn2, h3x⟩ := hIn.of_push hr3
+  obtain ⟨hIn2, _⟩ := hIn.of_push hr3
   have hIn1 : s1.InDag D := (buildAugmentedReadCheck_extends ..).inDag (by rw [hr2]; exact hIn2)
-  obtain ⟨-, h1x⟩ := hIn1.of_push hr1
-  have hN1 := nodeOk_subst (outSteps := outSteps) (cap := cap) hD hB hK h1x
+  exact nodeOk_subst_comp_allGates hD hB hK hr1 hr3 hIn hIn1
     (DagWires.nondeg_commandExpr a w d_cmd u srcE)
     ((substFanoutPos_commandExpr a w d_cmd u srcE).trans (by omega))
-  have hA1 := hAll.push hr1 hN1 (by omega) (by omega)
-  obtain ⟨hA2, hAGrc, hNrc⟩ := buildAugmentedReadCheck_ok hD hB hK
-    (a := a) (w := w) (u := d_cmd + u) (n := n) (base := base) (advice := advice) hd hcap
-    (by change 25 * d * d + 54 * d + 26 ≤ outSteps; omega) hPS (by rw [hr2]; exact hIn2) hA1
-  rw [hr2] at hA2 hAGrc hNrc
-  have hAGidx : AllGatesTrue D idx := allGates_comp_left hD h3x hAGrc
-  have hN3 : NodeOk D K outSteps cap idx (25 * d * d + 54 * d + 29) 1 5 :=
-    (nodeOk_comp_allGates hD hB hK h3x hAGrc hNrc hN1).mono
-      (by change (25 * d * d + 54 * d + 26) + 1 + 2 ≤ _; omega) le_rfl le_rfl
-  have hA3 := hA2.push hr3 hN3 (by omega) (by omega)
-  exact ⟨hA3, hAGidx, hN3⟩
+    hAll (fun hA1 => by
+      have h := buildAugmentedReadCheck_ok hD hB hK (a := a) (w := w) (u := d_cmd + u) (n := n)
+        (base := base) (advice := advice) hd hcap
+        (show 25 * d * d + 54 * d + 26 ≤ outSteps by omega) hPS
+        (by rw [hr2]; exact hIn2) hA1
+      rwa [hr2] at h) (by omega) (by omega)
 
 private theorem buildShiftRows_ok {outSteps cap preSteps width S t : ℕ} {st : DagState}
     (hcap : 2 ≤ cap) (hOS : 6 ≤ outSteps) (hPS : 12 ≤ preSteps)
@@ -3246,23 +3218,19 @@ private theorem buildPrepare_ok {outSteps cap preSteps r w k t : ℕ} {st : DagS
   have hN4 : NodeOk D K outSteps cap hpRep 3 1 3 := nodeOk_replicate hD hB hK h4x hN3
   have hN5 : NodeOk D K outSteps cap hs 6 1 9 :=
     (nodeOk_comp_one hD hB hK h5x hN4 hN1 (by omega)).mono (by omega) le_rfl (by omega)
-  have hN6 : NodeOk D K outSteps cap rp 1 (w + 1) 1 :=
-    (nodeOk_wire (outSteps := outSteps) (cap := cap) hD hB hK h6x
-      (DagWires.nondeg_regPinsExpr hk) ((DagWires.fanout_regPinsExpr w k).trans (by omega))).mono
-      le_rfl (DagWires.fanout_regPinsExpr w k) le_rfl
+  have hN6 := nodeOk_wire_le hD hB hK outSteps cap h6x (DagWires.nondeg_regPinsExpr hk)
+    (DagWires.fanout_regPinsExpr w k) (by omega)
   have hN7 : NodeOk D K outSteps cap rpRep 3 (w + 1) 3 := nodeOk_replicate hD hB hK h7x hN6
   have hN8 : NodeOk D K outSteps cap rs 6 (w + 1) 9 :=
     nodeOk_comp_one hD hB hK h8x hN7 hN1 (by omega)
   have hN9 : NodeOk D K outSteps cap rsSlots 8 (w + 2) 14 :=
     (nodeOk_append hD hB hK h9x hN8 hN2 (by omega)).mono (by omega) (by omega) (by omega)
-  have hN10 : NodeOk D K outSteps cap rpins 1 fRP 1 :=
-    (nodeOk_wire (outSteps := outSteps) (cap := cap) hD hB hK h10x
-      (DagWires.nondeg_rowPinsExpr t (Nat.mul_pos hr hw) (by omega))
-      ((DagWires.fanout_rowPinsExpr (r * w) (w + 1) t).trans (by omega))).mono
-      le_rfl (DagWires.fanout_rowPinsExpr (r * w) (w + 1) t) le_rfl
+  have hN10 := nodeOk_wire_le hD hB hK outSteps cap h10x
+    (DagWires.nondeg_rowPinsExpr t (Nat.mul_pos hr hw) (by omega))
+    (DagWires.fanout_rowPinsExpr (r * w) (w + 1) t) (by omega)
   have hN11 : NodeOk D K outSteps cap right 11 ((w + 2) * fRP) (2 * w + 22) :=
-    (nodeOk_comp_pos hD hB hK h11x hN10 hN9 (by omega) (by omega) (by omega)).mono
-      (by omega) le_rfl (by omega)
+    (nodeOk_comp_pos hD hB hK h11x hN10 hN9 (by omega)
+      (by omega) (show (w + 2) * fRP ≤ cap by omega)).mono (by omega) le_rfl (by omega)
   have hN12 : NodeOk D K outSteps cap idx 13 (1 + (w + 2) * fRP) (2 * w + 35) :=
     (nodeOk_append hD hB hK h12x hN5 hN11 (by omega)).mono (by omega) le_rfl (by omega)
   have hA12 := checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5),
@@ -3297,30 +3265,26 @@ private theorem buildInstructionDecoder_ok {outSteps cap preSteps w : ℕ} {st :
   have hA5 := checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)]
   exact ⟨hA5, hN5⟩
 
+private abbrev clkOS (t p c : ℕ) : ℕ :=
+  let d := batchLookupCircuit.depth t (pcBits p)
+  50 * d * d + 100 * d + c
+
+private abbrev clkPS (t p c : ℕ) : ℕ :=
+  let d := batchLookupCircuit.depth t (pcBits p)
+  85 * d * d + 170 * d + c
+
 private theorem buildFetchRaw_ok {outSteps cap preSteps w ticks : ℕ} {L : ClockLeaves}
     {st : DagState} (hticks : 1 ≤ ticks)
     (hcap : max (6 * (pcBits L.progLen + 1 + (5 + (w + (w + w)))) + 11) 33 ≤ cap)
-    (hOS : 50 * batchLookupCircuit.depth ticks (pcBits L.progLen) *
-      batchLookupCircuit.depth ticks (pcBits L.progLen) +
-      100 * batchLookupCircuit.depth ticks (pcBits L.progLen) + 43 ≤ outSteps)
-    (hPS : 85 * batchLookupCircuit.depth ticks (pcBits L.progLen) *
-      batchLookupCircuit.depth ticks (pcBits L.progLen) +
-      170 * batchLookupCircuit.depth ticks (pcBits L.progLen) + 64 ≤ preSteps)
+    (hOS : clkOS ticks L.progLen 43 ≤ outSteps)
+    (hPS : clkPS ticks L.progLen 64 ≤ preSteps)
     (hIn : (st.buildFetchRaw w ticks L).1.InDag D)
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     AllNodesOk D K (st.buildFetchRaw w ticks L).1.nodes.length outSteps cap preSteps ∧
       NodeOk D K outSteps cap (st.buildFetchRaw w ticks L).2
-        (50 * batchLookupCircuit.depth ticks (pcBits L.progLen) *
-          batchLookupCircuit.depth ticks (pcBits L.progLen) +
-          100 * batchLookupCircuit.depth ticks (pcBits L.progLen) + 43)
-        33
-        (85 * batchLookupCircuit.depth ticks (pcBits L.progLen) *
-          batchLookupCircuit.depth ticks (pcBits L.progLen) +
-          170 * batchLookupCircuit.depth ticks (pcBits L.progLen) + 64) := by
-  dsimp only [DagState.buildFetchRaw] at hIn ⊢
+        (clkOS ticks L.progLen 43) 33 (clkPS ticks L.progLen 64) := by
+  dsimp only [DagState.buildFetchRaw, clkOS, clkPS] at hOS hPS hIn ⊢
   set k := pcBits L.progLen; set v := 5 + (w + (w + w)); set d := batchLookupCircuit.depth ticks k
-  change 50 * d * d + 100 * d + 43 ≤ outSteps at hOS
-  change 85 * d * d + 170 * d + 64 ≤ preSteps at hPS
   rcases hr1 : st.buildCompactLookupRaw w ticks L with ⟨s1, cl⟩
   rcases hr2 : s1.buildInstructionDecoder w with ⟨s2, dec⟩
   rcases hr3 : s2.push (.replicate v ticks dec) with ⟨s3, rep⟩
@@ -3349,31 +3313,18 @@ private theorem buildFetchRowsRaw_ok {outSteps cap preSteps w k ticks : ℕ} {L 
     {st : DagState} (hticks : 1 ≤ ticks)
     (hcap : max (6 * (pcBits L.progLen + 1 + (5 + (w + (w + w)))) + 11)
       (max 1 L.addrCode.2.length * 33) ≤ cap)
-    (hOS : 50 * batchLookupCircuit.depth ticks (pcBits L.progLen) *
-      batchLookupCircuit.depth ticks (pcBits L.progLen) +
-      100 * batchLookupCircuit.depth ticks (pcBits L.progLen) + 48 ≤ outSteps)
-    (hPS : max 1 L.addrCode.2.length *
-      (85 * batchLookupCircuit.depth ticks (pcBits L.progLen) *
-        batchLookupCircuit.depth ticks (pcBits L.progLen) +
-        170 * batchLookupCircuit.depth ticks (pcBits L.progLen) + 65) + 7 ≤ preSteps)
+    (hOS : clkOS ticks L.progLen 48 ≤ outSteps)
+    (hPS : max 1 L.addrCode.2.length * clkPS ticks L.progLen 65 + 7 ≤ preSteps)
     (hIn : (st.buildFetchRowsRaw w k ticks L).1.InDag D)
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     AllNodesOk D K (st.buildFetchRowsRaw w k ticks L).1.nodes.length outSteps cap preSteps ∧
       NodeOk D K outSteps cap (st.buildFetchRowsRaw w k ticks L).2
-        (50 * batchLookupCircuit.depth ticks (pcBits L.progLen) *
-          batchLookupCircuit.depth ticks (pcBits L.progLen) +
-          100 * batchLookupCircuit.depth ticks (pcBits L.progLen) + 48)
-        (max 1 L.addrCode.2.length * 33)
-        (max 1 L.addrCode.2.length *
-          (85 * batchLookupCircuit.depth ticks (pcBits L.progLen) *
-            batchLookupCircuit.depth ticks (pcBits L.progLen) +
-            170 * batchLookupCircuit.depth ticks (pcBits L.progLen) + 65) + 7) := by
-  dsimp only [DagState.buildFetchRowsRaw] at hIn ⊢
+        (clkOS ticks L.progLen 48) (max 1 L.addrCode.2.length * 33)
+        (max 1 L.addrCode.2.length * clkPS ticks L.progLen 65 + 7) := by
+  dsimp only [DagState.buildFetchRowsRaw, clkOS, clkPS] at hOS hPS hIn ⊢
   set Bad := max 1 L.addrCode.2.length
   set kp := pcBits L.progLen
   set d := batchLookupCircuit.depth ticks kp
-  change 50 * d * d + 100 * d + 48 ≤ outSteps at hOS
-  change Bad * (85 * d * d + 170 * d + 65) + 7 ≤ preSteps at hPS
   have hBad : 1 ≤ Bad := le_max_left _ _
   have h33le : 33 ≤ Bad * 33 := Nat.le_mul_of_pos_left _ hBad
   have hBadle : Bad ≤ Bad * 33 := Nat.le_mul_of_pos_right _ (by decide)
@@ -3387,9 +3338,7 @@ private theorem buildFetchRowsRaw_ok {outSteps cap preSteps w k ticks : ℕ} {L 
   obtain ⟨hIn3, h4x⟩ := hIn.of_push hr4
   have hIn2 : s2.InDag D := (buildFetchRaw_extends ..).inDag (by rw [hr3]; exact hIn3)
   obtain ⟨-, h1x, h2x⟩ := dag_pushes hIn2 [hr1, hr2]
-  have hN1 : NodeOk D K outSteps cap ad 1 Bad 1 :=
-    (nodeOk_leaf (outSteps := outSteps) (cap := cap) hD hB hK h1x
-      (le_trans (le_max_right 1 _) (by omega))).mono le_rfl (le_max_right 1 _) le_rfl
+  have hN1 := nodeOk_leaf_max1 hD hB hK outSteps cap h1x (by omega)
   have hA1 := hAll.push hr1 hN1 (by omega) (by omega)
   have hN2 : NodeOk D K outSteps cap rep 3 Bad 3 := nodeOk_replicate hD hB hK h2x hN1
   have hA2 := hA1.push hr2 hN2 (by omega) (by omega)
@@ -3425,12 +3374,8 @@ private theorem buildJointRaw_ok {outSteps cap preSteps r w : ℕ} {L : ClockLea
   rcases hr5 : s4.push (.append inp fam right) with ⟨s5, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x⟩ := dag_pushes hIn [hr1, hr2, hr3, hr4, hr5]
-  have hN1 : NodeOk D K outSteps cap fam 1 Bf 1 :=
-    (nodeOk_leaf (outSteps := outSteps) (cap := cap) hD hB hK h1x
-      (le_trans (le_max_right 1 _) (by omega))).mono le_rfl (le_max_right 1 _) le_rfl
-  have hN2 : NodeOk D K outSteps cap aluN 1 Ba 1 :=
-    (nodeOk_leaf (outSteps := outSteps) (cap := cap) hD hB hK h2x
-      (le_trans (le_max_right 1 _) (by omega))).mono le_rfl (le_max_right 1 _) le_rfl
+  have hN1 := nodeOk_leaf_max1 hD hB hK outSteps cap h1x (by omega)
+  have hN2 := nodeOk_leaf_max1 hD hB hK outSteps cap h2x (by omega)
   have hN3 := nodeOk_idE (outSteps := outSteps) (cap := cap) hD hB hK h3x (by omega)
   have hN4 : NodeOk D K outSteps cap right 4 Ba 7 :=
     nodeOk_comp_one hD hB hK h4x hN2 hN3 (by omega)
@@ -3480,14 +3425,11 @@ private theorem buildAfterFetch_ok {outSteps cap preSteps a q n t rom c osR Br p
   have hN3 := nodeOk_shiftE (outSteps := outSteps) (cap := cap) hD hB hK h3x (by omega)
   have hN4 : NodeOk D K outSteps cap app (osR + 5) (Br + 1) (psR + 11) :=
     (nodeOk_append hD hB hK h4x hN2 hN3 (by omega)).mono (by omega) le_rfl (by omega)
-  have hN5 : NodeOk D K outSteps cap rp 1 fRP 1 :=
-    (nodeOk_wire (outSteps := outSteps) (cap := cap) hD hB hK h5x
-      (DagWires.nondeg_rowPinsExpr t hq hn)
-      ((DagWires.fanout_rowPinsExpr q n t).trans (by omega))).mono
-      le_rfl (DagWires.fanout_rowPinsExpr q n t) le_rfl
+  have hN5 := nodeOk_wire_le hD hB hK outSteps cap h5x
+    (DagWires.nondeg_rowPinsExpr t hq hn) (DagWires.fanout_rowPinsExpr q n t) (by omega)
   have hN6 : NodeOk D K outSteps cap mid (osR + 8) Bmid (psR + 2 * Br + 17) :=
-    (nodeOk_comp_pos hD hB hK h6x hN5 hN4 (by omega) (by omega) (by omega)).mono
-      (by omega) le_rfl (by omega)
+    (nodeOk_comp_pos hD hB hK h6x hN5 hN4 (by omega)
+      (by omega) (show Bmid ≤ cap by omega)).mono (by omega) le_rfl (by omega)
   have hN7 : NodeOk D K outSteps cap rep (osC + 2) Bc (psC + 2) :=
     nodeOk_replicate hD hB hK h7x hC
   have hN8 : NodeOk D K outSteps cap idx (osC + osR + 12) (Bmid * Bc)
@@ -3503,32 +3445,19 @@ private theorem buildActionClockRaw_ok {outSteps cap preSteps r w k t : ℕ} {L 
     {st : DagState} (hr : 0 < r) (hw : 0 < w) (hk : 0 < k) (ht : 1 ≤ t)
     (hcap : max (6 * (pcBits L.progLen + 1 + (5 + (w + (w + w)))) + 11)
       (actionClockOutPreBound L r w) ≤ cap)
-    (hOS : 50 * batchLookupCircuit.depth t (pcBits L.progLen) *
-      batchLookupCircuit.depth t (pcBits L.progLen) +
-      100 * batchLookupCircuit.depth t (pcBits L.progLen) + 89 ≤ outSteps)
-    (hPS : actionClockOutPreBound L r w *
-      (85 * batchLookupCircuit.depth t (pcBits L.progLen) *
-        batchLookupCircuit.depth t (pcBits L.progLen) +
-        170 * batchLookupCircuit.depth t (pcBits L.progLen) + 113) + 96 ≤ preSteps)
+    (hOS : clkOS t L.progLen 89 ≤ outSteps)
+    (hPS : actionClockOutPreBound L r w * clkPS t L.progLen 113 + 96 ≤ preSteps)
     (hIn : (st.buildActionClockRaw r w k t L).1.InDag D)
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     AllNodesOk D K (st.buildActionClockRaw r w k t L).1.nodes.length outSteps cap preSteps ∧
       NodeOk D K outSteps cap (st.buildActionClockRaw r w k t L).2
-        (50 * batchLookupCircuit.depth t (pcBits L.progLen) *
-          batchLookupCircuit.depth t (pcBits L.progLen) +
-          100 * batchLookupCircuit.depth t (pcBits L.progLen) + 89)
-        (actionClockOutPreBound L r w)
-        (actionClockOutPreBound L r w *
-          (85 * batchLookupCircuit.depth t (pcBits L.progLen) *
-            batchLookupCircuit.depth t (pcBits L.progLen) +
-            170 * batchLookupCircuit.depth t (pcBits L.progLen) + 113) + 96) := by
-  dsimp only [DagState.buildActionClockRaw] at hIn ⊢
+        (clkOS t L.progLen 89) (actionClockOutPreBound L r w)
+        (actionClockOutPreBound L r w * clkPS t L.progLen 113 + 96) := by
+  dsimp only [DagState.buildActionClockRaw, clkOS, clkPS] at hOS hPS hIn ⊢
   set rowW := (r + 2) * k
   set inp := (rowW + t * rowW) + t * (w + 1)
   set midIn := t * rowW + t * (w + 1)
   set kp := pcBits L.progLen; set d := batchLookupCircuit.depth t kp
-  change 50 * d * d + 100 * d + 89 ≤ outSteps at hOS
-  change actionClockOutPreBound L r w * (85 * d * d + 170 * d + 113) + 96 ≤ preSteps at hPS
   set Bad := max 1 L.addrCode.2.length
   set Bpr := 1 + (w + 2) * (2 * (r * w + (w + 1)) + 2)
   set Bfr := Bad * 33
@@ -3649,11 +3578,8 @@ private theorem buildJoin_ok {outSteps cap preSteps n t a b l r osL Bl psL osR B
   obtain ⟨-, h1x, h2x, h3x⟩ := dag_pushes hIn [hr1, hr2, hr3]
   have hN1 : NodeOk D K outSteps cap app (max osL osR + 2) (Bl + Br) (psL + psR + 4) :=
     nodeOk_append hD hB hK h1x hL hR (by omega)
-  have hN2 : NodeOk D K outSteps cap rp 1 fRP 1 :=
-    (nodeOk_wire (outSteps := outSteps) (cap := cap) hD hB hK h2x
-      (DagWires.nondeg_rowPinsExpr t ha hb)
-      ((DagWires.fanout_rowPinsExpr a b t).trans (by omega))).mono
-      le_rfl (DagWires.fanout_rowPinsExpr a b t) le_rfl
+  have hN2 := nodeOk_wire_le hD hB hK outSteps cap h2x
+    (DagWires.nondeg_rowPinsExpr t ha hb) (DagWires.fanout_rowPinsExpr a b t) (by omega)
   have hN3 : NodeOk D K outSteps cap idx (max osL osR + 5) ((Bl + Br) * fRP)
       (psL + psR + 2 * (Bl + Br) + 8) :=
     (nodeOk_comp_pos hD hB hK h3x hN2 hN1 hBlPos (by omega) (by omega)).mono
@@ -3755,18 +3681,12 @@ private theorem buildComparisonBankRaw_ok {outSteps cap preSteps r w k : ℕ} {L
   rcases hr6 : s5.push (.comp inp repN allN) with ⟨s6, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5, hr6] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x, h6x⟩ := dag_pushes hIn [hr1, hr2, hr3, hr4, hr5, hr6]
-  have hN1 : NodeOk D K outSteps cap allN 1 Ball 1 :=
-    (nodeOk_leaf (outSteps := outSteps) (cap := cap) hD hB hK h1x
-      (le_trans (le_max_right 1 _) (by omega))).mono le_rfl (le_max_right 1 _) le_rfl
-  have hN2 : NodeOk D K outSteps cap selN 1 Bsel 1 :=
-    (nodeOk_leaf (outSteps := outSteps) (cap := cap) hD hB hK h2x
-      (le_trans (le_max_right 1 _) (by omega))).mono le_rfl (le_max_right 1 _) le_rfl
-  have hN3 : NodeOk D K outSteps cap cmpN 1 Bcmp 1 :=
-    (nodeOk_leaf (outSteps := outSteps) (cap := cap) hD hB hK h3x
-      (le_trans (le_max_right 1 _) (by omega))).mono le_rfl (le_max_right 1 _) le_rfl
+  have hN1 := nodeOk_leaf_max1 hD hB hK outSteps cap h1x (by omega)
+  have hN2 := nodeOk_leaf_max1 hD hB hK outSteps cap h2x (by omega)
+  have hN3 := nodeOk_leaf_max1 hD hB hK outSteps cap h3x (by omega)
   have hN4 : NodeOk D K outSteps cap compN 4 (Bsel * Bcmp) (2 * Bsel + 5) :=
-    (nodeOk_comp_pos hD hB hK h4x hN3 hN2 hBsel (by omega) (by omega)).mono
-      (by omega) le_rfl (by omega)
+    (nodeOk_comp_pos hD hB hK h4x hN3 hN2 hBsel (by omega)
+      (show Bsel * Bcmp ≤ cap by omega)).mono (by omega) le_rfl (by omega)
   have hN5 : NodeOk D K outSteps cap repN 6 (Bsel * Bcmp) (2 * Bsel + 7) :=
     nodeOk_replicate hD hB hK h5x hN4
   have hN6 : NodeOk D K outSteps cap idx 9 Bcb (10 * Bcb + 5) :=
@@ -3796,14 +3716,9 @@ private theorem buildEmitRowRaw_ok {outSteps cap preSteps r w k : ℕ} {L : Cloc
   rcases hr3 : s2.push (.comp inp em pins) with ⟨s3, idx⟩
   simp only [hr2, hr3] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x⟩ := dag_pushes hIn [hr1, hr2, hr3]
-  have hN1 : NodeOk D K outSteps cap pins 1 2 1 :=
-    (nodeOk_wire (outSteps := outSteps) (cap := cap) hD hB hK h1x
-      (DagWires.nondeg_emitterPinsExpr r w k)
-      (by rw [DagWires.fanout_emitterPinsExpr]; omega)).mono
-      le_rfl (by rw [DagWires.fanout_emitterPinsExpr]) le_rfl
-  have hN2 : NodeOk D K outSteps cap em 1 Bem 1 :=
-    (nodeOk_leaf (outSteps := outSteps) (cap := cap) hD hB hK h2x
-      (le_trans (le_max_right 1 _) (by omega))).mono le_rfl (le_max_right 1 _) le_rfl
+  have hN1 := nodeOk_wire_le hD hB hK outSteps cap h1x
+    (DagWires.nondeg_emitterPinsExpr r w k) (DagWires.fanout_emitterPinsExpr r w k).le (by omega)
+  have hN2 := nodeOk_leaf_max1 hD hB hK outSteps cap h2x (by omega)
   have hN3 : NodeOk D K outSteps cap idx 4 (2 * Bem) 9 :=
     (nodeOk_comp_pos hD hB hK h3x hN2 hN1 (by decide) (by omega) (by omega)).mono
       (by omega) le_rfl le_rfl
@@ -3814,34 +3729,21 @@ private theorem buildEventCircuitryRaw_ok {outSteps cap preSteps r w k t : ℕ} 
     {st : DagState} (hr : 0 < r) (hw : 0 < w) (hk : 0 < k) (ht : 1 ≤ t)
     (hcap : max (6 * (pcBits L.progLen + 1 + (5 + (w + (w + w)))) + 11)
       (eventCircuitryOutPreBound L r w k) ≤ cap)
-    (hOS : 50 * batchLookupCircuit.depth t (pcBits L.progLen) *
-      batchLookupCircuit.depth t (pcBits L.progLen) +
-      100 * batchLookupCircuit.depth t (pcBits L.progLen) + 109 ≤ outSteps)
-    (hPS : eventCircuitryOutPreBound L r w k *
-      (85 * batchLookupCircuit.depth t (pcBits L.progLen) *
-        batchLookupCircuit.depth t (pcBits L.progLen) +
-        170 * batchLookupCircuit.depth t (pcBits L.progLen) + 150) + 160 ≤ preSteps)
+    (hOS : clkOS t L.progLen 109 ≤ outSteps)
+    (hPS : eventCircuitryOutPreBound L r w k * clkPS t L.progLen 150 + 160 ≤ preSteps)
     (hIn : (st.buildEventCircuitryRaw r w k t L).1.InDag D)
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     AllNodesOk D K (st.buildEventCircuitryRaw r w k t L).1.nodes.length outSteps cap preSteps ∧
       NodeOk D K outSteps cap (st.buildEventCircuitryRaw r w k t L).2
-        (50 * batchLookupCircuit.depth t (pcBits L.progLen) *
-          batchLookupCircuit.depth t (pcBits L.progLen) +
-          100 * batchLookupCircuit.depth t (pcBits L.progLen) + 109)
-        (eventCircuitryOutPreBound L r w k)
-        (eventCircuitryOutPreBound L r w k *
-          (85 * batchLookupCircuit.depth t (pcBits L.progLen) *
-            batchLookupCircuit.depth t (pcBits L.progLen) +
-            170 * batchLookupCircuit.depth t (pcBits L.progLen) + 150) + 160) := by
-  dsimp only [DagState.buildEventCircuitryRaw] at hIn ⊢
+        (clkOS t L.progLen 109) (eventCircuitryOutPreBound L r w k)
+        (eventCircuitryOutPreBound L r w k * clkPS t L.progLen 150 + 160) := by
+  dsimp only [DagState.buildEventCircuitryRaw, clkOS, clkPS] at hOS hPS hIn ⊢
   set Dw := OutputBuses.rowWidth r k
   set inp := PublicClock.clockWidth Dw (w + 1) t
   set auxW := Dw + (Dw + (w + 1))
   set rowIn := OutputBuses.actionWidth r w + auxW
   set kp := pcBits L.progLen; set d := batchLookupCircuit.depth t kp
   set Q := 85 * d * d + 170 * d
-  change 50 * d * d + 100 * d + 109 ≤ outSteps at hOS
-  change eventCircuitryOutPreBound L r w k * (Q + 150) + 160 ≤ preSteps at hPS
   have hBactPos0 : 1 ≤ actionClockOutPreBound L r w := actionClockOutPreBound_pos L r w
   have hBecDef : eventCircuitryOutPreBound L r w k =
       ((actionClockOutPreBound L r w +
@@ -3975,39 +3877,32 @@ private theorem buildCheckMemorySlice_ok
     {addrsSlice valsSlice : List ℕ} {st : DagState}
     (hd : 1 ≤ Nat.clog 2 (adviceLen + t)) (hBoutPos : 1 ≤ Bout)
     (hOut : NodeOk D K outSteps cap out osOut Bout psOut)
-    (hcap : max (20 * (((w + 1) + Nat.clog 2 (adviceLen + t)) +
-      (((w + 1) + (w + w)) + 1)) + 10) (Bout * 2) ≤ cap)
-    (hOS : osOut + 25 * Nat.clog 2 (adviceLen + t) * Nat.clog 2 (adviceLen + t) +
-      54 * Nat.clog 2 (adviceLen + t) + 30 ≤ outSteps)
-    (hPS : max (35 * Nat.clog 2 (adviceLen + t) * Nat.clog 2 (adviceLen + t) +
-      70 * Nat.clog 2 (adviceLen + t) + 13) (psOut + Bout * 10 + 4) ≤ preSteps)
+    (hcap : let d := Nat.clog 2 (adviceLen + t)
+      max (20 * (((w + 1) + d) + (((w + 1) + (w + w)) + 1)) + 10) (Bout * 2) ≤ cap)
+    (hOS : let d := Nat.clog 2 (adviceLen + t)
+      osOut + 25 * d * d + 54 * d + 30 ≤ outSteps)
+    (hPS : let d := Nat.clog 2 (adviceLen + t)
+      max (35 * d * d + 70 * d + 13) (psOut + Bout * 10 + 4) ≤ preSteps)
     (hIn : (st.buildCheckMemorySlice n checks t w adviceLen base
       addrsSlice valsSlice out).1.1.InDag D)
     (hAll : AllNodesOk D K st.nodes.length outSteps cap preSteps) :
     let res := st.buildCheckMemorySlice n checks t w adviceLen base addrsSlice valsSlice out
+    let d := Nat.clog 2 (adviceLen + t)
     AllNodesOk D K res.1.1.nodes.length outSteps cap preSteps ∧
-      NodeOk D K outSteps cap res.1.2
-        (osOut + 25 * Nat.clog 2 (adviceLen + t) * Nat.clog 2 (adviceLen + t) +
-          54 * Nat.clog 2 (adviceLen + t) + 30)
+      NodeOk D K outSteps cap res.1.2 (osOut + 25 * d * d + 54 * d + 30)
         (Bout * 2) (psOut + Bout * 10 + 4) := by
-  dsimp only [DagState.buildCheckMemorySlice] at hIn ⊢
+  dsimp only [DagState.buildCheckMemorySlice] at hcap hOS hPS hIn ⊢
   set outW := checks + t * EventOutput.outputWidth w
   set d := Nat.clog 2 (adviceLen + t)
-  change max (20 * (((w + 1) + d) + (((w + 1) + (w + w)) + 1)) + 10) (Bout * 2) ≤ cap at hcap
-  change osOut + 25 * d * d + 54 * d + 30 ≤ outSteps at hOS
-  change max (35 * d * d + 70 * d + 13) (psOut + Bout * 10 + 4) ≤ preSteps at hPS
   rcases hr1 : st.push (.wire outW outW idE) with ⟨s1, idOut⟩
-  rw [hr1] at hIn; dsimp only at hIn ⊢
   rcases hr2 : s1.push (.wire outW (t * EventOutput.probeWidth w) (DagWires.probePinsExpr checks w))
     with ⟨s2, pins⟩
-  rw [hr2] at hIn; dsimp only at hIn ⊢
   rcases hr3 : s2.buildAdviceTraceCheckSlice (w + 1) w t adviceLen base addrsSlice valsSlice
     with ⟨⟨s3, atc⟩, subIdx⟩
-  rw [hr3] at hIn; dsimp only at hIn ⊢
   rcases hr4 : s3.push (.comp outW atc pins) with ⟨s4, chk⟩
   rcases hr5 : s4.push (.append outW idOut chk) with ⟨s5, app⟩
   rcases hr6 : s5.push (.comp n app out) with ⟨s6, idx⟩
-  simp only [hr4, hr5, hr6] at hIn ⊢
+  simp only [hr1, hr2, hr3, hr4, hr5, hr6] at hIn ⊢
   obtain ⟨hIn3, h4x, h5x, h6x⟩ := dag_pushes hIn [hr4, hr5, hr6]
   have hIn2 : s2.InDag D := (buildAdviceTraceCheckSlice_extends ..).inDag (by rw [hr3]; exact hIn3)
   obtain ⟨-, h1x, h2x⟩ := dag_pushes hIn2 [hr1, hr2]
@@ -4015,11 +3910,8 @@ private theorem buildCheckMemorySlice_ok
   have hA1 := hAll.push hr1 hN1 (by omega) (by omega)
   have hPWle : EventOutput.probeWidth w ≤ cap := by
     simp only [EventOutput.probeWidth]; omega
-  have hN2 : NodeOk D K outSteps cap pins 1 (EventOutput.probeWidth w) 1 :=
-    (nodeOk_wire (outSteps := outSteps) (cap := cap) hD hB hK h2x
-      (DagWires.nondeg_probePinsExpr checks w)
-      (by rw [DagWires.fanout_probePinsExpr]; exact hPWle)).mono
-      le_rfl (by rw [DagWires.fanout_probePinsExpr]) le_rfl
+  have hN2 := nodeOk_wire_le hD hB hK outSteps cap h2x
+    (DagWires.nondeg_probePinsExpr checks w) (DagWires.fanout_probePinsExpr checks w).le hPWle
   have hA2 := hA1.push hr2 hN2 (by omega) (by omega)
   obtain ⟨hA3, hAGatc, hNatc⟩ := buildAdviceTraceCheckSlice_ok hD hB hK
     (a := w + 1) (w := w) (n := t) (adviceLen := adviceLen) (base := base) hd

@@ -1253,20 +1253,30 @@ end Evaluator
 
 section BucketLiterals
 
+@[local fun_prop]
 private theorem boolToNat_polyTime {γ : Type} {encIn : γ ↪ List Bool} {b : γ → Bool}
     (hb : Turing.MultiTapeTM.ComputableInPolyTime b encIn encBool) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => (b x).toNat) encIn encNat :=
   (hb.ite (const (encOut := encNat) 1) (const 0)).of_enc_eq fun x => by
     apply congrArg encNat; cases b x <;> rfl
 
-private theorem binary_testBit_bin_w {γ : Type} {encIn : γ ↪ List Bool} {v i : γ → ℕ}
-    (hv : Turing.MultiTapeTM.ComputableInPolyTime v encIn encNat)
-    (hi : Turing.MultiTapeTM.ComputableInPolyTime i encIn encNat) :
-    Turing.MultiTapeTM.ComputableInPolyTime (fun x => (v x).testBit (i x)) encIn encBool :=
-  (binary_beq' (binary_and' (binary_shiftRight' hv hi) (const 1)) (const 1)).of_enc_eq fun x => by
-    apply congrArg encBool
-    simp [Nat.testBit]
+attribute [local fun_prop] binary_testBit_bin bitsGetD_polyTime processorRowLiteralBits_polyTime
+  processorSlotAddrFastBits_polyTime augFreeInputAt_polyTime augFreeOutputAt_polyTime
+  augFreeInputCount_polyTime augFreeSiteCount_polyTime augInputCount_polyTime
+  augOutputCount_polyTime evalAugInputPin_polyTime evalAugOutputPin_polyTime opMask_polyTime
+  writerTicks_polyTime bitCount_polyTime
+  binary_add' binary_sub' binary_mul' binary_div' binary_mod' binary_lt' binary_le' binary_eq'
+  decide_eq_binary_polyTime ite_decide option_some_polyTime
+  eFreeWindowParams_w_polyTime eFreeWindowParams_n_polyTime eFreeWindowParams_t_polyTime
+  eFreeWindowParams_pc_polyTime eFreeWindowParams_origStartRow_polyTime
+  eFreeWindowParams_adviceLen_polyTime eFreeWindowParams_R_polyTime eFreeWindowParams_sz_polyTime
+  eFreeWindowParams_wc_polyTime eFreeWindowParams_first_polyTime eFreeWindowParams_count_polyTime
+  eFreeWindowParams_baseL_polyTime eFreeWindowParams_addrsL_polyTime
+  eFreeWindowParams_valsL_polyTime eFreeWindowParams_baseG_polyTime
+  eFreeWindowParams_addrsG_polyTime eFreeWindowParams_valsG_polyTime
+  eFreeWindowParams_querySlice_polyTime
 
+@[local fun_prop]
 private theorem pickPairWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {tup : γ → ℕ × ℕ × ℕ × ℕ} {q : γ → ℕ}
     (htup : Turing.MultiTapeTM.ComputableInPolyTime tup encIn ePairWords4)
@@ -1274,10 +1284,9 @@ private theorem pickPairWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => pickPairWord (tup x) (q x))
       encIn encNat := by
   unfold pickPairWord
-  poly_fields ⟨h0, h1, h2, h3⟩ := htup
-  exact ite_decide (binary_eq' hq (const 0)) h0
-    (ite_decide (binary_eq' hq (const 1)) h1 (ite_decide (binary_eq' hq (const 2)) h2 h3))
+  fun_prop
 
+@[local fun_prop]
 private theorem packedAddress_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {n head v f : γ → ℕ}
     (hn : Turing.MultiTapeTM.ComputableInPolyTime n encIn encNat)
@@ -1287,11 +1296,9 @@ private theorem packedAddress_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun x => PackedAddress.address (n x) (head x) (v x) (f x))
       encIn (encProd encNat encNat) := by
-  unfold PackedAddress.address
-  have hcap := binary_div' hn (const 24)
-  exact (binary_div' hv hcap).prod
-    (binary_add' (binary_add' hh (binary_mul' (const 12) (binary_mod' hv hcap))) hf)
+  unfold PackedAddress.address; fun_prop
 
+@[local fun_prop]
 private theorem packedEndpoint_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {n head raw : γ → ℕ}
     (hn : Turing.MultiTapeTM.ComputableInPolyTime n encIn encNat)
@@ -1300,10 +1307,9 @@ private theorem packedEndpoint_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun x => PackedAddress.endpoint (n x) (head x) (raw x))
       encIn (encProd encNat encNat) := by
-  unfold PackedAddress.endpoint
-  exact packedAddress_polyTime hn hh (binary_div' hraw (const 3))
-    (binary_add' (const 9) (binary_mod' hraw (const 3)))
+  unfold PackedAddress.endpoint; fun_prop
 
+@[local fun_prop]
 private theorem counterSpan_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {m s n : γ → ℕ}
     (hm : Turing.MultiTapeTM.ComputableInPolyTime m encIn encNat)
@@ -1311,18 +1317,18 @@ private theorem counterSpan_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hn : Turing.MultiTapeTM.ComputableInPolyTime n encIn encNat) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => counterSpan (m x) (s x) (n x))
       encIn encNat := by
-  unfold counterSpan
-  fun_prop
+  unfold counterSpan; fun_prop
 
+@[local fun_prop]
 private theorem selectParity_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {a : γ → ℕ} {slot : γ → ℕ × ℕ}
     (ha : Turing.MultiTapeTM.ComputableInPolyTime a encIn encNat)
     (hslot : Turing.MultiTapeTM.ComputableInPolyTime slot encIn (encProd encNat encNat)) :
     Turing.MultiTapeTM.ComputableInPolyTime
-      (fun x => if a x % 2 = 0 then (slot x).1 else (slot x).2) encIn encNat :=
-  ite_decide (binary_eq' (binary_mod' ha (const 2)) (const 0))
-    ((fst encNat encNat).comp hslot) ((snd encNat encNat).comp hslot)
+      (fun x => if a x % 2 = 0 then (slot x).1 else (slot x).2) encIn encNat := by
+  fun_prop
 
+@[local fun_prop]
 private theorem evalAugBand1_polyTime (emit : EventOutput.Family)
     (addr : PublicWiring.AddressFamily) (sel : PublicWiring.SelectFamily)
     (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -1338,17 +1344,12 @@ private theorem evalAugBand1_polyTime (emit : EventOutput.Family)
       (fun z => evalAugBand1 emit addr sel cmp family alu p dst (chkLen z) (x z) (inputs z)
         (wireCount z) (a z)) encIn encNat := by
   unfold evalAugBand1
-  have hw := eFreeWindowParams_w_polyTime hx
-  have hn := eFreeWindowParams_n_polyTime hx
-  have ht := eFreeWindowParams_t_polyTime hx
-  have hpc := eFreeWindowParams_pc_polyTime hx
-  have hadv := eFreeWindowParams_adviceLen_polyTime hx
-  have hbaseL := eFreeWindowParams_baseL_polyTime hx
-  have haddrsL := eFreeWindowParams_addrsL_polyTime hx
-  have hvalsL := eFreeWindowParams_valsL_polyTime hx
-  have hopt := augSlicePairWords_polyTime emit addr sel cmp family alu p dst hw hn ht hpc hadv
-    hbaseL haddrsL hvalsL hinp hwc (binary_div' ha (const 8))
-  have hidx := binary_mod' (binary_div' ha (const 2)) (const 4)
+  have hopt := augSlicePairWords_polyTime emit addr sel cmp family alu p dst
+    (eFreeWindowParams_w_polyTime hx) (eFreeWindowParams_n_polyTime hx)
+    (eFreeWindowParams_t_polyTime hx) (eFreeWindowParams_pc_polyTime hx)
+    (eFreeWindowParams_adviceLen_polyTime hx) (eFreeWindowParams_baseL_polyTime hx)
+    (eFreeWindowParams_addrsL_polyTime hx) (eFreeWindowParams_valsL_polyTime hx)
+    hinp hwc (binary_div' ha (const 8))
   have hraw : Turing.MultiTapeTM.ComputableInPolyTime
       (fun z => match augSlicePairWords emit addr sel cmp family alu (x z).w (x z).n (x z).t p
           (x z).pc dst (x z).adviceLen (x z).baseL (x z).addrsL (x z).valsL (inputs z)
@@ -1356,14 +1357,12 @@ private theorem evalAugBand1_polyTime (emit : EventOutput.Family)
         | some tup => pickPairWord tup ((a z / 2) % 4)
         | none => 0) encIn encNat :=
     (optionElimPair hopt (const (encOut := encNat) 0)
-      (pickPairWord_polyTime (snd encIn ePairWords4) (hidx.comp (fst _ _)))).of_enc_eq
-      fun z => by
-        apply congrArg encNat
-        cases augSlicePairWords emit addr sel cmp family alu (x z).w (x z).n (x z).t p (x z).pc dst
-          (x z).adviceLen (x z).baseL (x z).addrsL (x z).valsL (inputs z) (wireCount z)
-          (a z / 8) <;> rfl
-  exact selectParity_polyTime ha (packedEndpoint_polyTime hn hchkLen hraw)
+      (pickPairWord_polyTime (snd _ _)
+        (binary_mod' (binary_div' (ha.comp (fst _ _)) (const 2)) (const 4)))).of_enc_eq fun z => by
+      apply congrArg encNat; cases augSlicePairWords .. <;> rfl
+  exact selectParity_polyTime ha (packedEndpoint_polyTime (by fun_prop) hchkLen hraw)
 
+@[local fun_prop]
 private theorem evalAugBand2_polyTime (r : ℕ)
     {γ : Type} {encIn : γ ↪ List Bool}
     {chkLen procLen : γ → ℕ} {x : γ → FreeWindowParams}
@@ -1379,24 +1378,12 @@ private theorem evalAugBand2_polyTime (r : ℕ)
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun z => evalAugBand2 r (chkLen z) (procLen z) (x z) (inputs z) (Csize z) (Lcount z)
         (checkerCount z) (a z)) encIn encNat := by
-  unfold evalAugBand2
-  have hw := eFreeWindowParams_w_polyTime hx
-  have hn := eFreeWindowParams_n_polyTime hx
-  have ht := eFreeWindowParams_t_polyTime hx
-  have hW := unary_to_binary.comp (unary_add' hw (const 1))
-  have hq8 := binary_div' hn (const 8)
-  have hi := binary_div' (binary_sub' ha (binary_mul' (const 8) hL)) (const 4)
-  obtain ⟨ho1, hf1⟩ := clockOutputWidths_polyTime r hW ht
-  obtain ⟨ho2, hf2⟩ := clockOutputWidths_polyTime 40 hW (writerTicks_polyTime hW hn ht)
-  have houtIdx := binary_add' (binary_add' (binary_add' (binary_add' ho1 hf1) (const 1))
-    (binary_add' ho2 hf2)) hi
-  have hs0 := packedAddress_polyTime hn hchkLen
-    (binary_add' (binary_add' hinp hC) houtIdx) (const 10)
-  have hs1 := (binary_add' hChk (binary_div' hi hq8)).prod
-    (processorSlotAddrFastBits_polyTime hprocLen hn (binary_mod' hi hq8))
-  have hfirst := binary_eq' (binary_mod' (binary_div' ha (const 2)) (const 2)) (const 0)
-  exact selectParity_polyTime ha (ite_decide hfirst hs0 hs1)
+  unfold evalAugBand2 EventOutput.outputWidth EventOutput.probeWidth
+  have hW : Turing.MultiTapeTM.ComputableInPolyTime (fun z => (x z).w + 1) encIn encNat :=
+    unary_to_binary.comp (unary_add' (eFreeWindowParams_w_polyTime hx) (const 1))
+  fun_prop
 
+@[local fun_prop]
 private theorem evalAugBand3_polyTime (emit : EventOutput.Family)
     (addr : PublicWiring.AddressFamily) (sel : PublicWiring.SelectFamily)
     (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -1416,27 +1403,22 @@ private theorem evalAugBand3_polyTime (emit : EventOutput.Family)
       (fun z => evalAugBand3 emit addr sel cmp family alu p dst (chkLen z) (x z) (inputs z)
         (Csize z) (wireCount z) (links z) (freeIn z) (a z)) encIn encNat := by
   unfold evalAugBand3
-  have hw := eFreeWindowParams_w_polyTime hx
-  have hn := eFreeWindowParams_n_polyTime hx
-  have ht := eFreeWindowParams_t_polyTime hx
-  have hpc := eFreeWindowParams_pc_polyTime hx
-  have hadv := eFreeWindowParams_adviceLen_polyTime hx
-  have hheadLen := hchkLen
-  have hidx := binary_sub' (binary_div' ha (const 4)) hlinks
-  have hinpC := binary_add' hinp hC
-  have htpOpt := augSliceTerminalPort_polyTime emit addr sel cmp family alu p dst hw hn ht hpc hadv
-    (const 0) (const (encOut := encList encNat) []) (const (encOut := encList encNat) []) hwc hidx
-  have hraw := optionGetDWithInput htpOpt (const 0)
-  have hsTerm := packedEndpoint_polyTime hn hheadLen hraw
-  have hsIn := packedAddress_polyTime hn hheadLen
-    (augFreeInputAt_polyTime r hw hn ht hpc (binary_sub' hidx hinpC)) (const 9)
-  have hsOut := packedAddress_polyTime hn hheadLen
-    (binary_add' hinpC (augFreeOutputAt_polyTime r hw hn ht
-      (binary_sub' hidx (binary_add' hinpC hfreeIn)))) (const 10)
-  have hslot := ite_decide (binary_lt' hidx hinpC) hsTerm
-    (ite_decide (binary_lt' hidx (binary_add' hinpC hfreeIn)) hsIn hsOut)
-  exact selectParity_polyTime ha hslot
+  have hW : Turing.MultiTapeTM.ComputableInPolyTime (fun z => (x z).w + 1) encIn encNat :=
+    unary_to_binary.comp (unary_add' (eFreeWindowParams_w_polyTime hx) (const 1))
+  have hraw : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun z => (augSliceTerminalPort emit addr sel cmp family alu (x z).w (x z).n (x z).t p
+        (x z).pc dst (x z).adviceLen 0 [] [] (wireCount z) (a z / 4 - links z)).getD 0)
+      encIn encNat :=
+    optionGetDWithInput (augSliceTerminalPort_polyTime emit addr sel cmp family alu p dst
+      (eFreeWindowParams_w_polyTime hx) (eFreeWindowParams_n_polyTime hx)
+      (eFreeWindowParams_t_polyTime hx) (eFreeWindowParams_pc_polyTime hx)
+      (eFreeWindowParams_adviceLen_polyTime hx) (const 0)
+      (const (encOut := encList encNat) []) (const (encOut := encList encNat) []) hwc
+      (binary_sub' (binary_div' ha (const 4)) hlinks)) (const 0)
+  dsimp only
+  fun_prop
 
+@[local fun_prop]
 private theorem evalAugBand5_polyTime (emit : EventOutput.Family)
     (addr : PublicWiring.AddressFamily) (sel : PublicWiring.SelectFamily)
     (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -1459,67 +1441,59 @@ private theorem evalAugBand5_polyTime (emit : EventOutput.Family)
         (inputs z) (Csize z) (wireCount z) (V z) (checkerCount z) (litBase z) (a z))
       encIn encNat := by
   unfold evalAugBand5
-  have hw := eFreeWindowParams_w_polyTime hx
-  have hn := eFreeWindowParams_n_polyTime hx
-  have ht := eFreeWindowParams_t_polyTime hx
-  have hpc := eFreeWindowParams_pc_polyTime hx
-  have hstart := eFreeWindowParams_origStartRow_polyTime hx
-  have hadv := eFreeWindowParams_adviceLen_polyTime hx
-  have hbaseG := eFreeWindowParams_baseG_polyTime hx
-  have haddrsG := eFreeWindowParams_addrsG_polyTime hx
-  have hvalsG := eFreeWindowParams_valsG_polyTime hx
+  have hW : Turing.MultiTapeTM.ComputableInPolyTime (fun z => (x z).w + 1) encIn encNat :=
+    unary_to_binary.comp (unary_add' (eFreeWindowParams_w_polyTime hx) (const 1))
   have hheadLen : Turing.MultiTapeTM.ComputableInPolyTime (fun z => (chkHdr z).length)
-      encIn encNat :=
-    unary_to_binary.comp (length_bits.comp hchkHdr)
-  have hcap := binary_div' hn (const 24)
-  have hrel := binary_sub' ha hlit
-  have hrow := binary_div' hrel hn
-  have hcol := binary_mod' hrel hn
-  have hoff := binary_sub' hcol hheadLen
-  have hloc := binary_div' hoff (const 12)
-  have hf := binary_mod' hoff (const 12)
-  have hv := binary_add' (binary_mul' hrow hcap) hloc
-  have hgdOpt := augSliceGateDesc_polyTime emit addr sel cmp family alu p dst hw hn ht hpc hadv
-    hbaseG haddrsG hvalsG (binary_sub' hv hinp)
+      encIn encNat := unary_to_binary.comp (length_bits.comp hchkHdr)
+  have hv : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun z => (a z - litBase z) / (x z).n * ((x z).n / 24) +
+        ((a z - litBase z) % (x z).n - (chkHdr z).length) / 12) encIn encNat := by fun_prop
+  have hgdOpt := augSliceGateDesc_polyTime emit addr sel cmp family alu p dst
+    (eFreeWindowParams_w_polyTime hx) (eFreeWindowParams_n_polyTime hx)
+    (eFreeWindowParams_t_polyTime hx) (eFreeWindowParams_pc_polyTime hx)
+    (eFreeWindowParams_adviceLen_polyTime hx) (eFreeWindowParams_baseG_polyTime hx)
+    (eFreeWindowParams_addrsG_polyTime hx) (eFreeWindowParams_valsG_polyTime hx)
+    (binary_sub' hv hinp)
   have hgateMask : Turing.MultiTapeTM.ComputableInPolyTime
       (fun z => match augSliceGateDesc emit addr sel cmp family alu (x z).w (x z).n (x z).t p
           (x z).pc dst (x z).adviceLen (x z).baseG (x z).addrsG (x z).valsG
           ((a z - litBase z) / (x z).n * ((x z).n / 24) +
-            ((a z - litBase z) % (x z).n - (chkHdr z).length) / 12 -
-            inputs z) with
+            ((a z - litBase z) % (x z).n - (chkHdr z).length) / 12 - inputs z) with
         | some (op, _) => opMask op
         | none => 0) encIn encNat :=
     (optionElimPair hgdOpt (const (encOut := encNat) 0)
-      (opMask_polyTime ((fst encOp (encList encNat)).comp (snd encIn encGate)))).of_enc_eq
-      fun z => by
-        apply congrArg encNat
-        cases augSliceGateDesc emit addr sel cmp family alu (x z).w (x z).n (x z).t p (x z).pc dst
-          (x z).adviceLen (x z).baseG (x z).addrsG (x z).valsG _ <;> rfl
-  have hmask := ite_decide (binary_lt' hv hinp) (const 165)
-    (ite_decide (binary_lt' hv (binary_add' hinp hC)) hgateMask
-      (ite_decide (binary_lt' hv hwc) (const 153) (const 129)))
-  have hmaskBit := boolToNat_polyTime (binary_testBit_bin_w hmask (binary_sub' hf (const 1)))
-  have hinPinOpt := evalAugInputPin_polyTime r hw hn ht hpc hstart hv
-  have hinPinVal := boolToNat_polyTime (optionGetDWithInput hinPinOpt (const false))
-  have houtPinOpt := evalAugOutputPin_polyTime r hw hn ht (binary_sub' hv (binary_add' hinp hC))
-  have houtPinVal := boolToNat_polyTime (optionGetDWithInput houtPinOpt (const false))
-  have hbr10 := (bool_and' (binary_le' (binary_add' hinp hC) hv) (binary_lt' hv hwc)).ite
-    houtPinVal (const 0)
-  have hbr9 := ite_decide (binary_lt' hv hinp) hinPinVal (const 0)
-  have hf10 := (binary_beq' hf (const 10)).ite hbr10 (const 0)
-  have hf9 := (binary_beq' hf (const 9)).ite hbr9 hf10
-  have hf8 := ite_decide (binary_le' hf (const 8)) hmaskBit hf9
-  have hf0 := (binary_beq' hf (const 0)).ite (const 1) hf8
-  have hcell := (bool_and' (binary_lt' hloc hcap) (binary_lt' hv hV)).ite hf0 (const 0)
-  have hfull := ite_decide (binary_le' hChk hrow)
-    (boolToNat_polyTime (processorRowLiteralBits_polyTime hprocHdr hn hcol))
-    (ite_decide (binary_lt' hcol hheadLen)
-      (boolToNat_polyTime (bitsGetD_polyTime false hchkHdr hcol))
-      hcell)
-  refine hfull.of_enc_eq fun z => ?_
-  apply congrArg encNat
+      (opMask_polyTime (fst' (snd encIn encGate)))).of_enc_eq fun z => by
+        apply congrArg encNat; cases augSliceGateDesc .. <;> rfl
+  have hinPinVal : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun z => (evalAugInputPin r ((x z).w + 1) (x z).n (x z).t (x z).pc (x z).origStartRow
+        ((a z - litBase z) / (x z).n * ((x z).n / 24) +
+          ((a z - litBase z) % (x z).n - (chkHdr z).length) / 12)).getD false) encIn encBool :=
+    optionGetDWithInput (evalAugInputPin_polyTime r (eFreeWindowParams_w_polyTime hx)
+      (eFreeWindowParams_n_polyTime hx) (eFreeWindowParams_t_polyTime hx)
+      (eFreeWindowParams_pc_polyTime hx) (eFreeWindowParams_origStartRow_polyTime hx) hv)
+      (const false)
+  have houtPinVal : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun z => (evalAugOutputPin r ((x z).w + 1) (x z).n (x z).t
+        ((a z - litBase z) / (x z).n * ((x z).n / 24) +
+          ((a z - litBase z) % (x z).n - (chkHdr z).length) / 12 -
+          (inputs z + Csize z))).getD false) encIn encBool :=
+    optionGetDWithInput (evalAugOutputPin_polyTime r (eFreeWindowParams_w_polyTime hx)
+      (eFreeWindowParams_n_polyTime hx) (eFreeWindowParams_t_polyTime hx)
+      (binary_sub' hv (binary_add' hinp hC))) (const false)
+  have hcond1 : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun z => decide (inputs z + Csize z ≤ (a z - litBase z) / (x z).n * ((x z).n / 24) +
+        ((a z - litBase z) % (x z).n - (chkHdr z).length) / 12 ∧
+        (a z - litBase z) / (x z).n * ((x z).n / 24) +
+          ((a z - litBase z) % (x z).n - (chkHdr z).length) / 12 < wireCount z))
+      encIn encBool := decide_and_polyTime (by fun_prop) (by fun_prop)
+  have hcond2 : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun z => decide (((a z - litBase z) % (x z).n - (chkHdr z).length) / 12 < (x z).n / 24 ∧
+        (a z - litBase z) / (x z).n * ((x z).n / 24) +
+          ((a z - litBase z) % (x z).n - (chkHdr z).length) / 12 < V z))
+      encIn encBool := decide_and_polyTime (by fun_prop) (by fun_prop)
   dsimp only
-  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+  repeat' apply ite_decide
+  all_goals fun_prop
 
 theorem evalAugFreeInput_polyTime (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
     (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
@@ -1529,60 +1503,73 @@ theorem evalAugFreeInput_polyTime (emit : EventOutput.Family) (addr : PublicWiri
       (fun q : (List Bool × List Bool) × (FreeWindowParams × ℕ) =>
         evalAugFreeInput emit addr sel cmp family alu p dst q.1.1 q.1.2 q.2.1 q.2.2)
       (encProd (encProd encBits encBits) (encProd eFreeWindowParams encNat)) encNat := by
-  let encH := encProd encBits encBits
-  let encXN := encProd eFreeWindowParams encNat
-  let encQ := encProd encH encXN
-  poly_fields ⟨⟨hchkHdr, hprocHdr⟩, hx, ha⟩ from encQ
-  have hchkLen := unary_to_binary.comp (length_bits.comp hchkHdr)
-  have hprocLen := unary_to_binary.comp (length_bits.comp hprocHdr)
-  have hw := eFreeWindowParams_w_polyTime hx
-  have hn := eFreeWindowParams_n_polyTime hx
-  have ht := eFreeWindowParams_t_polyTime hx
-  have hpc := eFreeWindowParams_pc_polyTime hx
-  have hadv := eFreeWindowParams_adviceLen_polyTime hx
-  have hR := eFreeWindowParams_R_polyTime hx
-  have hsz := eFreeWindowParams_sz_polyTime hx
-  have hfirst := eFreeWindowParams_first_polyTime hx
-  have hqSlice := eFreeWindowParams_querySlice_polyTime hx
+  let encQ := encProd (encProd encBits encBits) (encProd eFreeWindowParams encNat)
   unfold evalAugFreeInput
-  have hW := unary_to_binary.comp (unary_add' hw (const 1))
-  have hD0 := augmentedDagSlice_polyTime emit addr sel cmp family alu p dst hw hn ht hpc hadv
-    (const 0) (const (encOut := encList encNat) []) (const (encOut := encList encNat) [])
+  have hx : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × (FreeWindowParams × ℕ) => q.2.1) encQ eFreeWindowParams :=
+    (snd _ _).fst'
+  have ha : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × (FreeWindowParams × ℕ) => q.2.2) encQ encNat :=
+    (snd _ _).snd'
+  have hchkHdr := (fst _ _).fst' (encIn := encQ)
+  have hprocHdr := (fst _ _).snd' (encIn := encQ)
+  have hchkLen : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × (FreeWindowParams × ℕ) => q.1.1.length) encQ encNat :=
+    unary_to_binary.comp (length_bits.comp hchkHdr)
+  have hprocLen : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × (FreeWindowParams × ℕ) => q.1.2.length) encQ encNat :=
+    unary_to_binary.comp (length_bits.comp hprocHdr)
+  have hw := eFreeWindowParams_w_polyTime hx
+  have hW : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × (FreeWindowParams × ℕ) => q.2.1.w + 1) encQ encNat :=
+    unary_to_binary.comp (unary_add' hw (const 1))
+  have hD0 := augmentedDagSlice_polyTime emit addr sel cmp family alu p dst
+    hw (eFreeWindowParams_n_polyTime hx)
+    (eFreeWindowParams_t_polyTime hx) (eFreeWindowParams_pc_polyTime hx)
+    (eFreeWindowParams_adviceLen_polyTime hx) (const 0)
+    (const (encOut := encList encNat) []) (const (encOut := encList encNat) [])
   have hK0 := dag_cache_polyTime hD0
   have hroot := augDag_root_polyTime hD0
-  have hinputs := augInputCount_polyTime r hw hn ht hpc
-  have houtputs := augOutputCount_polyTime r hw hn ht
   have hCsize := listGetDWithInput (eDagCache_sizes_polyTime hK0) hroot 0
-  have hArity := listGetDWithInput (eDagCache_arities_polyTime hK0) hroot 0
-  have hOutC := listGetDWithInput (eDagCache_outputs_polyTime hK0) hroot 0
-  have hLcount := binary_add' hArity hOutC
-  have hwireCount := binary_add' (binary_add' hinputs hCsize) houtputs
-  have hV := binary_add' hwireCount hLcount
-  have hcap := binary_div' hn (const 24)
+  have hLcount := binary_add' (listGetDWithInput (eDagCache_arities_polyTime hK0) hroot 0)
+    (listGetDWithInput (eDagCache_outputs_polyTime hK0) hroot 0)
+  have hinp := augInputCount_polyTime r hw (eFreeWindowParams_n_polyTime hx)
+    (eFreeWindowParams_t_polyTime hx) (eFreeWindowParams_pc_polyTime hx)
+  have hout := augOutputCount_polyTime r hw (eFreeWindowParams_n_polyTime hx)
+    (eFreeWindowParams_t_polyTime hx)
+  have hwc := binary_add' (binary_add' hinp hCsize) hout
+  have hV := binary_add' hwc hLcount
+  have hcap := binary_div' (eFreeWindowParams_n_polyTime hx) (const 24)
   have hChk := binary_div' (binary_sub' (binary_add' hV hcap) (const 1)) hcap
-  have hbits := bitCount_polyTime hW hn ht
-  have hlinks := binary_add' (binary_mul' (const 2) hLcount) hbits
-  have hfreeIn := augFreeInputCount_polyTime r hw hn ht hpc
-  have hfree := augFreeSiteCount_polyTime r hw hn ht hpc hCsize
-  have hlitBase := binary_mul' (binary_mul' hR (binary_sub' (binary_mul' (const 2) hn) (const 1)))
-    (const 6)
-  have hqBase := binary_add' hlitBase (binary_mul' hR hn)
-  have hB1 := evalAugBand1_polyTime emit addr sel cmp family alu p dst hchkLen hx hinputs hwireCount
-    ha
-  have hB2 := evalAugBand2_polyTime r hchkLen hprocLen hx hinputs hCsize hLcount hChk ha
-  have hB3 := evalAugBand3_polyTime emit addr sel cmp family alu p dst hchkLen hx hinputs hCsize
-    hwireCount hlinks hfreeIn ha
-  have hB5 := evalAugBand5_polyTime emit addr sel cmp family alu p dst hchkHdr hprocHdr hx hinputs
-    hCsize hwireCount hV hChk hlitBase ha
-  have hB6 := listGetD_binary (encA := encNat) (encL := encList encNat) 0 hqSlice
-    (binary_sub' ha (DagPolyTime.binary_max' hfirst hqBase))
-  have hqEnd := binary_add' hqBase (counterSpan_polyTime (binary_mul' hn (const 2)) hsz hn)
-  exact ite_decide (binary_lt' ha (binary_mul' (const 8) hLcount)) hB1
-    (ite_decide (binary_lt' ha (binary_mul' (const 4) hlinks)) hB2
-      (ite_decide (binary_lt' ha (binary_mul' (const 4) (binary_add' hlinks hfree))) hB3
-        (ite_decide (binary_lt' ha hlitBase) (const 0)
-          (ite_decide (binary_lt' ha hqBase) hB5
-            (ite_decide (binary_lt' ha hqEnd) hB6 (const 0))))))
+  have hlinks := binary_add' (binary_mul' (const 2) hLcount)
+    (bitCount_polyTime hW (eFreeWindowParams_n_polyTime hx) (eFreeWindowParams_t_polyTime hx))
+  have hfreeIn := augFreeInputCount_polyTime r hw (eFreeWindowParams_n_polyTime hx)
+    (eFreeWindowParams_t_polyTime hx) (eFreeWindowParams_pc_polyTime hx)
+  have hfree := augFreeSiteCount_polyTime r hw (eFreeWindowParams_n_polyTime hx)
+    (eFreeWindowParams_t_polyTime hx) (eFreeWindowParams_pc_polyTime hx) hCsize
+  have hlit : Turing.MultiTapeTM.ComputableInPolyTime
+      (fun q : (List Bool × List Bool) × (FreeWindowParams × ℕ) =>
+        q.2.1.R * (2 * q.2.1.n - 1) * 6) encQ encNat := by fun_prop
+  have hqBase := binary_add' hlit (binary_mul' (eFreeWindowParams_R_polyTime hx)
+    (eFreeWindowParams_n_polyTime hx))
+  have hB6 := listGetD_binary (encA := encNat) (encL := encList encNat) 0
+    (eFreeWindowParams_querySlice_polyTime hx)
+    (binary_sub' ha (DagPolyTime.binary_max' (eFreeWindowParams_first_polyTime hx) hqBase))
+  exact ite_decide (binary_lt' ha (binary_mul' (const 8) hLcount))
+    (evalAugBand1_polyTime emit addr sel cmp family alu p dst hchkLen hx hinp hwc ha)
+    (ite_decide (binary_lt' ha (binary_mul' (const 4) hlinks))
+      (evalAugBand2_polyTime r hchkLen hprocLen hx hinp hCsize hLcount hChk ha)
+      (ite_decide (binary_lt' ha (binary_mul' (const 4) (binary_add' hlinks hfree)))
+        (evalAugBand3_polyTime emit addr sel cmp family alu p dst
+          hchkLen hx hinp hCsize hwc hlinks hfreeIn ha)
+        (ite_decide (binary_lt' ha hlit) (const 0)
+          (ite_decide (binary_lt' ha hqBase)
+            (evalAugBand5_polyTime emit addr sel cmp family alu p dst
+              hchkHdr hprocHdr hx hinp hCsize hwc hV hChk hlit ha)
+            (ite_decide (binary_lt' ha (binary_add' hqBase
+              (counterSpan_polyTime (binary_mul' (eFreeWindowParams_n_polyTime hx) (const 2))
+                (eFreeWindowParams_sz_polyTime hx) (eFreeWindowParams_n_polyTime hx))))
+              hB6 (const 0))))))
 
 /-- Polynomial-time emission of `WordEmitter.digits v bits` (high-bit-first). -/
 theorem wordDigits_polyTime {γ : Type} {encIn : γ ↪ List Bool} {v bits : γ → ℕ}
@@ -1594,7 +1581,7 @@ theorem wordDigits_polyTime {γ : Type} {encIn : γ ↪ List Bool} {v bits : γ 
       (fun x => (List.range (bits x)).map fun j => (v x).testBit (bits x - 1 - j))
       encIn encBits :=
     mapToBitsWithInput (range_binary.comp hbits)
-      (binary_testBit_bin_w (hv.comp (fst encIn encNat))
+      (binary_testBit_bin (hv.comp (fst encIn encNat))
         (binary_sub' (binary_sub' ((unary_to_binary.comp hbits).comp (fst encIn encNat)) (const 1))
           (snd encIn encNat)))
   refine hmap.of_enc_eq fun x => ?_

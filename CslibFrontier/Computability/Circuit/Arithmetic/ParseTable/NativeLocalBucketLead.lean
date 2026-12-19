@@ -221,16 +221,7 @@ theorem bucketLeadCuts_polyTime {D F L : α → ℕ} (hD : ComputableInPolyTime 
     ComputableInPolyTime (fun a => bucketLeadCuts (D a) (F a) (L a)) input
       (encPi RawCut.encoding) := by
   refine pi fun i => ?_
-  fin_cases i
-  · exact rawCut_polyTime true (binary_mul' (const 0) hD) hD
-  · exact rawCut_polyTime true (binary_mul' (const 1) hD) hD
-  · exact rawCut_polyTime true (binary_mul' (const 2) hD) hD
-  · exact rawCut_polyTime true (binary_mul' (const 3) hD) hD
-  · exact rawCut_polyTime false (const 0) hF
-  · exact rawCut_polyTime false hF hL
-  · exact rawCut_polyTime false (const 0) (const 0)
-  · exact rawCut_polyTime false (const 0) (const 0)
-  · exact rawCut_polyTime false (const 0) (const 0)
+  fin_cases i <;> exact rawCut_polyTime _ (by fun_prop) (by fun_prop)
 
 /-- The thirteen scalars of computed constants and a computed binary lane. -/
 theorem BucketConsts.base_polyTime {c : α → BucketConsts} {ℓ : α → ℕ}
@@ -248,30 +239,17 @@ theorem bucketLeadC_polyTime {c : α → BucketConsts} {ℓ : α → ℕ} {lits 
     (hlits : ComputableInPolyTime lits input encBits) :
     ComputableInPolyTime (fun a => bucketLeadC (c a) (ℓ a) (lits a)) input encBits := by
   have hb := BucketConsts.base_polyTime hc hℓ
-  have hwidth : ComputableInPolyTime (fun a => 2 * (c a).w + 16) input encUnary :=
-    unary_add' (unary_mul' (const 2) (eBucketConsts_w_polyTime hc)) (const 16)
   have hcuts := bucketLeadCuts_polyTime (BucketExpr.eval_polyTime hb portE)
     (BucketExpr.eval_polyTime hb fixedRowE) (unary_to_binary.comp (length_bits_comp hlits))
-  have htuple : ComputableInPolyTime
-      (fun a => (bucketHeadList ((c a).base (ℓ a)), (bucketLeadCuts (portE.eval ((c a).base (ℓ a)))
-        (fixedRowE.eval ((c a).base (ℓ a))) (lits a).length,
-        (0, (ProgramTape.words (Memory.ordinary program), (c a).fixedRow ++ lits a)))))
-      input rawFrameTupleEncoding :=
-    (bucketHeadList_polyTime hb).prod (hcuts.prod ((const 0).prod ((const _).prod
+  have htuple := (bucketHeadList_polyTime hb).prod (hcuts.prod ((const (encOut := encNat) 0).prod
+    ((const (encOut := encList encNat) (ProgramTape.words (Memory.ordinary program))).prod
       (bitsAppend (eBucketConsts_fixedRow_polyTime hc) hlits))))
-  have hfun : (fun a => bucketLeadC (c a) (ℓ a) (lits a)) = fun a =>
-      delimit (encUnary (2 * (c a).w + 16)) ++
-        delimit (encNat (bucketTicksExpr.eval ((c a).base (ℓ a)))) ++
-        delimit (rawFrameTupleEncoding (bucketHeadList ((c a).base (ℓ a)),
-          (bucketLeadCuts (portE.eval ((c a).base (ℓ a))) (fixedRowE.eval ((c a).base (ℓ a)))
-            (lits a).length,
-          (0, (ProgramTape.words (Memory.ordinary program), (c a).fixedRow ++ lits a))))) := by
-    funext a
-    simp only [bucketLeadC, rawFrame_encoding_eq, bucketFrameC]
-  rw [hfun]
-  exact bitsAppend (bitsAppend ((bitsFrame encUnary).comp hwidth)
-    ((bitsFrame encNat).comp (bucketTicksExpr_polyTime hb)))
-    ((bitsFrame rawFrameTupleEncoding).comp htuple)
+  exact (bitsAppend (bitsAppend ((bitsFrame encUnary).comp
+      (unary_add' (unary_mul' (const 2) (eBucketConsts_w_polyTime hc)) (const 16)))
+      ((bitsFrame encNat).comp (bucketTicksExpr_polyTime hb)))
+      ((bitsFrame rawFrameTupleEncoding).comp htuple)).of_enc_eq fun a => by
+    apply congrArg encBits
+    simp only [bucketLeadC, rawFrame_encoding_eq, bucketFrameC, Function.comp_apply]
 
 end PolyTime
 

@@ -319,10 +319,14 @@ structure MotifDemandRegs where
   copiesReg : ℕ
   prog : List CompactReg
 
+section MotifDemand
+
+variable (res power : ℕ) (m : step.geometry.Motif)
+  (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg)
+
 /-- Emit `abTotal`, `demAb`, and `copies` for shrinking motif `m` using input-arc register map
 `inReg`. Appends exactly 3 instructions (`sum`, `balanced`, `gridCopies`). -/
-def emitMotifDemand (res power : ℕ) (m : step.geometry.Motif)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) : MotifDemandRegs :=
+def emitMotifDemand : MotifDemandRegs :=
   let bi := (relativeBundleOrder step.geometry).motifOrder.symm m
   let abRegs := List.ofFn fun i : Fin (quarter (2 ^ j)) => inReg (step.motifAbArc m i)
   let (rTot, p1) := emitReg prog (.sum abRegs)
@@ -331,15 +335,14 @@ def emitMotifDemand (res power : ℕ) (m : step.geometry.Motif)
   let (rCop, p3) := emitReg p2 (.gridCopies [rAb, rCd] (power * res))
   ⟨rTot, rAb, rCd, rCop, p3⟩
 
-theorem emitMotifDemand_prefix (res power : ℕ) (m : step.geometry.Motif)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) :
-    prog <+: (step.emitMotifDemand res power m inReg prog).prog :=
+theorem emitMotifDemand_prefix : prog <+: (step.emitMotifDemand res power m inReg prog).prog :=
   (emitReg_prefix ..).trans ((emitReg_prefix ..).trans (emitReg_prefix ..))
 
-theorem emitMotifDemand_length (res power : ℕ) (m : step.geometry.Motif)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg) :
+theorem emitMotifDemand_length :
     (step.emitMotifDemand res power m inReg prog).prog.length = prog.length + 3 := by
   simp [emitMotifDemand, emitReg]
+
+end MotifDemand
 
 theorem emitMotifDemand_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     (m : step.geometry.Motif) (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
@@ -410,11 +413,14 @@ theorem emitMotifDemand_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Net
   · rw [getD_runCompactRegs_of_prefix hpref_23 (by simp [p2]), hp2_ab]
   · rw [getD_runCompactRegs_of_prefix hpref_23 (hinCd.1.trans (by simp [p2, p1])), hp2_cd]
 
+section ArcWidth
+
+variable (res power : ℕ) (arc : Arc (n * 2 ^ tagBits (2 ^ j)) out r)
+  (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
+  (payReg : step.geometry.Motif → Supply → ℕ) (prog : List CompactReg)
+
 /-- Emit a single shrinking output arc's width (appends at most 5 registers). -/
-def emitArcWidth (res power : ℕ) (arc : Arc (n * 2 ^ tagBits (2 ^ j)) out r)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ)
-    (prog : List CompactReg) : ℕ × List CompactReg :=
+def emitArcWidth : ℕ × List CompactReg :=
   match step.outputNumbering.edges.symm arc with
   | .inr _ => emitReg prog (.const 0)
   | .inl ⟨e, m, idx⟩ =>
@@ -422,41 +428,27 @@ def emitArcWidth (res power : ℕ) (arc : Arc (n * 2 ^ tagBits (2 ^ j)) out r)
     let (rSup, p1) := emitReg d.prog (.linear d.copiesReg power (payReg m e))
     emitReg p1 (.balanced rSup (keptCount (2 ^ j) out step.layout e) idx.val)
 
-theorem emitArcWidth_prefix (res power : ℕ) (arc : Arc (n * 2 ^ tagBits (2 ^ j)) out r)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ) (prog : List CompactReg) :
-    prog <+: (step.emitArcWidth res power arc inReg payReg prog).2 := by
+theorem emitArcWidth_prefix : prog <+: (step.emitArcWidth res power arc inReg payReg prog).2 := by
   unfold emitArcWidth
-  cases step.outputNumbering.edges.symm arc with
-  | inr _ => exact emitReg_prefix ..
-  | inl s =>
-    rcases s with ⟨e, m, idx⟩
-    exact (step.emitMotifDemand_prefix ..).trans ((emitReg_prefix ..).trans (emitReg_prefix ..))
+  rcases step.outputNumbering.edges.symm arc with ⟨e, m, idx⟩ | _
+  · exact (step.emitMotifDemand_prefix ..).trans ((emitReg_prefix ..).trans (emitReg_prefix ..))
+  · exact emitReg_prefix ..
 
-theorem emitArcWidth_lt (res power : ℕ) (arc : Arc (n * 2 ^ tagBits (2 ^ j)) out r)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ) (prog : List CompactReg) :
+theorem emitArcWidth_lt :
     (step.emitArcWidth res power arc inReg payReg prog).1 <
       (step.emitArcWidth res power arc inReg payReg prog).2.length := by
   unfold emitArcWidth
-  cases step.outputNumbering.edges.symm arc with
-  | inr _ => exact emitReg_lt ..
-  | inl s =>
-    rcases s with ⟨e, m, idx⟩
-    exact emitReg_lt ..
+  rcases step.outputNumbering.edges.symm arc with ⟨e, m, idx⟩ | _ <;> exact emitReg_lt ..
 
-theorem emitArcWidth_length_le (res power : ℕ) (arc : Arc (n * 2 ^ tagBits (2 ^ j)) out r)
-    (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
-    (payReg : step.geometry.Motif → Supply → ℕ) (prog : List CompactReg) :
+theorem emitArcWidth_length_le :
     (step.emitArcWidth res power arc inReg payReg prog).2.length ≤ prog.length + 5 := by
   unfold emitArcWidth
-  cases step.outputNumbering.edges.symm arc with
-  | inr _ => simp [emitReg]
-  | inl s =>
-    rcases s with ⟨e, m, idx⟩
-    simp only [emitReg, List.length_append, List.length_singleton,
-      step.emitMotifDemand_length]
+  rcases step.outputNumbering.edges.symm arc with ⟨e, m, idx⟩ | _
+  · simp only [emitReg, List.length_append, List.length_singleton, step.emitMotifDemand_length]
     omega
+  · simp [emitReg]
+
+end ArcWidth
 
 theorem emitArcWidth_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Network K)
     (term : step.geometry.PackedTerm (step.inputNetwork N) step.layout out
@@ -597,14 +589,17 @@ theorem emitRegionCopies_sound {K : Type} {n p r : ℕ} (L : Level n (2 ^ p) (p 
   have hle := regionCopies_le L N res power y (fun a => (hmid a).2.2)
   exact getD_runCompactRegs_append_last heval (hle.trans hbd)
 
+section RestoredArcWidth
+
+variable {D : Type} {n p r d₀ pad : ℕ}
+  (L : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
+  (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
+  (res power : ℕ) (arc : Arc (n * 2 ^ p) d₀ r)
+  (midReg : Arc n (2 ^ p) (p + r) → ℕ)
+  (refWordReg : (Fin n × BitString r) → Fin (2 ^ p) → D → ℕ) (prog : List CompactReg)
+
 /-- Emit the restored width of a refresh output arc `arc` (appends at most 2 registers). -/
-def emitRestoredArcWidth {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (res power : ℕ) (arc : Arc (n * 2 ^ p) d₀ r)
-    (midReg : Arc n (2 ^ p) (p + r) → ℕ)
-    (refWordReg : (Fin n × BitString r) → Fin (2 ^ p) → D → ℕ)
-    (prog : List CompactReg) : ℕ × List CompactReg :=
+def emitRestoredArcWidth : ℕ × List CompactReg :=
   match (output L ports hn nl slots).edges.symm arc with
   | ((y, portIdx), .inl ()) =>
     let extRegs := List.ofFn fun k : Fin (2 ^ p) =>
@@ -616,52 +611,28 @@ def emitRestoredArcWidth {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
   | (_, .inr (.inr _)) =>
     emitReg prog (.const 0)
 
-theorem emitRestoredArcWidth_prefix {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (res power : ℕ) (arc : Arc (n * 2 ^ p) d₀ r)
-    (midReg : Arc n (2 ^ p) (p + r) → ℕ)
-    (refWordReg : (Fin n × BitString r) → Fin (2 ^ p) → D → ℕ)
-    (prog : List CompactReg) :
+theorem emitRestoredArcWidth_prefix :
     prog <+: (emitRestoredArcWidth L ports hn nl slots res power arc midReg refWordReg prog).2 := by
   unfold emitRestoredArcWidth
-  cases (output L ports hn nl slots).edges.symm arc with
-  | mk vp s =>
-    rcases s with ⟨⟩ | dir | pad
-    · exact emitReg_prefix ..
-    · exact (emitReg_prefix ..).trans (emitReg_prefix ..)
-    · exact emitReg_prefix ..
+  rcases (output L ports hn nl slots).edges.symm arc with ⟨_, ⟨⟩ | _ | _⟩
+  · exact emitReg_prefix ..
+  · exact (emitReg_prefix ..).trans (emitReg_prefix ..)
+  · exact emitReg_prefix ..
 
-theorem emitRestoredArcWidth_lt {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (res power : ℕ) (arc : Arc (n * 2 ^ p) d₀ r)
-    (midReg : Arc n (2 ^ p) (p + r) → ℕ)
-    (refWordReg : (Fin n × BitString r) → Fin (2 ^ p) → D → ℕ)
-    (prog : List CompactReg) :
+theorem emitRestoredArcWidth_lt :
     (emitRestoredArcWidth L ports hn nl slots res power arc midReg refWordReg prog).1 <
       (emitRestoredArcWidth L ports hn nl slots res power arc midReg refWordReg prog).2.length := by
   unfold emitRestoredArcWidth
-  cases (output L ports hn nl slots).edges.symm arc with
-  | mk vp s =>
-    rcases s with ⟨⟩ | dir | pad <;> exact emitReg_lt ..
+  rcases (output L ports hn nl slots).edges.symm arc with ⟨_, ⟨⟩ | _ | _⟩ <;> exact emitReg_lt ..
 
-theorem emitRestoredArcWidth_length_le {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
-    (L : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
-    (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
-    (res power : ℕ) (arc : Arc (n * 2 ^ p) d₀ r)
-    (midReg : Arc n (2 ^ p) (p + r) → ℕ)
-    (refWordReg : (Fin n × BitString r) → Fin (2 ^ p) → D → ℕ)
-    (prog : List CompactReg) :
+theorem emitRestoredArcWidth_length_le :
     (emitRestoredArcWidth L ports hn nl slots res power arc midReg refWordReg prog).2.length ≤
       prog.length + 2 := by
   unfold emitRestoredArcWidth
-  cases (output L ports hn nl slots).edges.symm arc with
-  | mk vp s =>
-    rcases s with ⟨⟩ | dir | pad
-    · simp [emitReg]
-    · simp [emitRegionCopies, emitReg]
-    · simp [emitReg]
+  rcases (output L ports hn nl slots).edges.symm arc with ⟨_, ⟨⟩ | _ | _⟩ <;>
+    simp [emitRegionCopies, emitReg]
+
+end RestoredArcWidth
 
 theorem emitRestoredArcWidth_sound {K D : Type} [Field K] [Fintype D]
     {n p r d₀ pad : ℕ} (L : Level n (2 ^ p) (p + r)) (N : L.Network K)

@@ -18,6 +18,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PublicSlotTape
 import all CslibFrontier.Computability.WordRAM.Trace.JobChunks
 import all CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -334,12 +335,12 @@ end DagStatePrimitives
 
 /-! #### Wire/Subst expressions used by `buildAugmentedGraphRaw` -/
 
-attribute [local fun_prop] wireExpr_affine_polyTime wireExpr_digits_polyTime
+attribute [local fun_prop] wireExpr_idE_polyTime wireExpr_affine_polyTime wireExpr_digits_polyTime
   wireExpr_cond_polyTime wireExpr_comp_polyTime wireExpr_shiftE_polyTime
   wireExpr_divE_polyTime wireExpr_modE_polyTime substExpr_inp_polyTime
   substExpr_const_polyTime substExpr_bit_polyTime substExpr_adv_polyTime
   substExpr_bitLsb_polyTime substExpr_advLsb_polyTime substExpr_cond_polyTime
-  substExpr_bind_polyTime
+  substExpr_bind_polyTime pcBits_polyTime
 
 section ConcreteExprs
 
@@ -384,23 +385,22 @@ private theorem scansWireExpr_polyTime {count width : γ → ℕ}
   let encSt := encProd encUnary eWireExpr
   have hstep : ComputableInPolyTime (fun q : (ℕ × ℕ) × (ℕ × WireExpr) => scansStep q.1 q.2)
       (encProd encPar encSt) encSt := by
-    poly_fields ⟨⟨hcP, hwP⟩, hrem, hacc⟩ from encProd encPar encSt
-    have hrem1 := unary_add' hrem (const 1)
-    have hbit := unary_to_binary.comp (unary_sub' hwP hrem1)
-    have hwB := unary_to_binary.comp hwP
-    have hlo := wireExpr_cond_polyTime (const 0) hcP
-      (wireExpr_shiftE_polyTime (binary_mul' hbit hcP))
-      (wireExpr_shiftE_polyTime (binary_mul' hwB hcP))
-    exact hrem1.prod (wireExpr_cond_polyTime (const 0) (binary_mul' (const 2) hcP) hlo hacc)
-  have hinit : ComputableInPolyTime (fun _ : γ => ((0 : ℕ), WireExpr.idE)) encIn encSt :=
-    (const (encOut := encUnary) 0).prod wireExpr_idE_polyTime
-  have hiter := iterateWith_of_bounded_growth (step := scansStep) (hc.prod hw) hw hinit hstep
-    ((PolyBounded.const 20).mul ((hc.polyBounded_length.add hw.polyBounded).add (.const 20)))
+    unfold scansStep
+    have hrem : ComputableInPolyTime (fun q : (ℕ × ℕ) × (ℕ × WireExpr) => q.2.1)
+        (encProd encPar encSt) encUnary := (snd encPar encSt).fst'
+    have hwP : ComputableInPolyTime (fun q : (ℕ × ℕ) × (ℕ × WireExpr) => q.1.2)
+        (encProd encPar encSt) encUnary := (fst encPar encSt).snd'
+    have hbit : ComputableInPolyTime (fun q : (ℕ × ℕ) × (ℕ × WireExpr) => q.1.2 - (q.2.1 + 1))
+        (encProd encPar encSt) encNat :=
+      unary_to_binary.comp (unary_sub' hwP (unary_add' hrem (const 1)))
+    have hwB : ComputableInPolyTime (fun q : (ℕ × ℕ) × (ℕ × WireExpr) => q.1.2)
+        (encProd encPar encSt) encNat := unary_to_binary.comp hwP
+    fun_prop
+  have hiter := iterateWith_of_bounded_growth (step := scansStep) (hc.prod hw) hw
+    ((const (encOut := encUnary) 0).prod wireExpr_idE_polyTime) hstep (by growth_poly)
     (fun x => scansStep_growth (count x) (width x))
-  have hres := (snd encUnary eWireExpr).comp hiter
-  refine hres.of_enc_eq fun x => ?_
-  congr 1
-  simp only [Function.comp_apply, scansStep_iter]
+  exact ((snd encUnary eWireExpr).comp hiter).of_enc_eq fun x => by
+    simp only [Function.comp_apply, scansStep_iter]
 
 private theorem broadcastOutputExpr_polyTime {count hdr width : γ → ℕ}
     (hc : ComputableInPolyTime count encIn encNat)
@@ -408,28 +408,17 @@ private theorem broadcastOutputExpr_polyTime {count hdr width : γ → ℕ}
     (hwidth : ComputableInPolyTime width encIn encNat) :
     ComputableInPolyTime (fun x => broadcastOutputExpr (count x) (hdr x) (width x))
       encIn eWireExpr := by
-  have hR := binary_add' hhw hwidth
-  have hnz := wireExpr_cond_polyTime hR hhw wireExpr_idE_polyTime
-    (wireExpr_digits_polyTime hR
-      (wireExpr_affine_polyTime (const 1) (binary_mul' hc hR))
-      (wireExpr_affine_polyTime hc (const 0)))
-  have h := (binary_beq' hc (const 0)).ite wireExpr_idE_polyTime hnz
-  refine h.of_enc_eq fun x => ?_
-  congr 1
   unfold broadcastOutputExpr
-  by_cases hcx : count x = 0 <;> simp [hcx]
+  refine ite_decide (decide_eq_binary_polyTime hc (const 0)) wireExpr_idE_polyTime ?_
+  fun_prop
 
 private theorem answerWiringExpr_polyTime {h width : γ → ℕ}
     (hh : ComputableInPolyTime h encIn encNat)
     (hw : ComputableInPolyTime width encIn encNat) :
     ComputableInPolyTime (fun x => answerWiringExpr (h x) (width x)) encIn eWireExpr := by
-  have hnz := wireExpr_digits_polyTime hw
-    (wireExpr_affine_polyTime (binary_add' hh hw) hh) wireExpr_idE_polyTime
-  have hres := (binary_beq' hw (const 0)).ite wireExpr_idE_polyTime hnz
-  refine hres.of_enc_eq fun x => ?_
-  congr 1
   unfold answerWiringExpr
-  by_cases hwx : width x = 0 <;> simp [hwx]
+  refine ite_decide (decide_eq_binary_polyTime hw (const 0)) wireExpr_idE_polyTime ?_
+  fun_prop
 
 private theorem rowPinsExpr_polyTime {q n ticks : γ → ℕ}
     (hq : ComputableInPolyTime q encIn encNat)
@@ -517,35 +506,32 @@ private theorem compactLookupSubstExprRaw_polyTime {w ticks progLen : γ → ℕ
     ComputableInPolyTime
       (fun x => compactLookupSubstExprRaw (w x) (ticks x) (progLen x)
         (opcodes x) (argsA x) (argsB x) (argsC x)) encIn eSubstExpr := by
+  unfold compactLookupSubstExprRaw
   have hkU := pcBits_polyTime hpl
-  have hk := unary_to_binary.comp hkU
-  have hv := binary_add' (const 5) (binary_add' hw (binary_add' hw hw))
-  have hR := binary_add' (binary_add' hk (const 1)) hv
-  have hsrc := binary_two_pow.comp hkU
+  have hk : ComputableInPolyTime (fun x => pcBits (progLen x)) encIn encNat :=
+    unary_to_binary.comp hkU
+  have hsrc : ComputableInPolyTime (fun x => 2 ^ pcBits (progLen x)) encIn encNat :=
+    binary_two_pow.comp hkU
+  have hR := binary_add' (binary_add' hk (const 1))
+    (binary_add' (const 5) (binary_add' hw (binary_add' hw hw)))
   have hdiv := wireExpr_divE_polyTime hR
   have hmod := wireExpr_modE_polyTime hR
-  have hqk := (binary_beq' hk (const 0)).ite (substExpr_const_polyTime (const false))
+  have hF := substExpr_const_polyTime (encIn := encIn) (const false)
+  have hT := substExpr_const_polyTime (encIn := encIn) (const true)
+  have hqk := ite_decide (decide_eq_binary_polyTime hk (const 0)) hF
     (substExpr_inp_polyTime (wireExpr_digits_polyTime hR
       (wireExpr_affine_polyTime hk (const 0)) wireExpr_idE_polyTime))
-  have hqrow := substExpr_cond_polyTime hR hk hqk
-    (substExpr_cond_polyTime hR (const 1) (substExpr_const_polyTime (const true))
-      (substExpr_const_polyTime (const false)))
-  have hsval := substExpr_cond_polyTime hR (const 5)
+  have hqRow := substExpr_cond_polyTime hR hk hqk (substExpr_cond_polyTime hR (const 1) hT hF)
+  have hsVal := substExpr_cond_polyTime hR (const 5)
     (substExpr_advLsb_polyTime (const 0) hop hdiv hmod)
     (substExpr_cond_polyTime hR hw (substExpr_advLsb_polyTime (const 0) haA hdiv hmod)
       (substExpr_cond_polyTime hR hw (substExpr_advLsb_polyTime (const 0) haB hdiv hmod)
         (substExpr_advLsb_polyTime (const 0) haC hdiv hmod)))
-  have hsrow := substExpr_cond_polyTime hR hk (substExpr_bitLsb_polyTime hdiv hmod)
-    (substExpr_cond_polyTime hR (const 1) (substExpr_const_polyTime (const false)) hsval)
-  have hprow := substExpr_cond_polyTime hR hk (substExpr_const_polyTime (const false))
-    (substExpr_cond_polyTime hR (const 1) (substExpr_const_polyTime (const true))
-      (substExpr_const_polyTime (const false)))
-  have hres := substExpr_cond_polyTime (const 0) (binary_mul' ht hR) hqrow
-    (substExpr_cond_polyTime (const 0) (binary_mul' hsrc hR) hsrow hprow)
-  refine hres.of_enc_eq fun x => ?_
-  congr 1
-  unfold compactLookupSubstExprRaw
-  by_cases hkz : pcBits (progLen x) = 0 <;> simp [hkz]
+  have hsRow := substExpr_cond_polyTime hR hk (substExpr_bitLsb_polyTime hdiv hmod)
+    (substExpr_cond_polyTime hR (const 1) hF hsVal)
+  have hpRow := substExpr_cond_polyTime hR hk hF (substExpr_cond_polyTime hR (const 1) hT hF)
+  exact substExpr_cond_polyTime (const 0) (binary_mul' ht hR) hqRow
+    (substExpr_cond_polyTime (const 0) (binary_mul' hsrc hR) hsRow hpRow)
 
 end ConcreteExprs
 
@@ -808,32 +794,19 @@ private theorem length_buildUnchain_enc (s : DagState) (a b n r fst snd : ℕ)
   enc_len [eAugNode, Function.Embedding.coeFn_mk, augNodeToData, eAugNodeData_apply,
     eAugNodeData_toSum, length_encNat_eq_size]
 
-attribute [local fun_prop] pcBits_polyTime arity_polyTime
+attribute [local fun_prop] arity_polyTime mergeTraceSize_polyTime sortTraceSize_polyTime
+  batchLookupDepth_polyTime answerWiringExpr_polyTime compactLookupSubstExprRaw_polyTime
 
 section BuildersPolyTime
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
 
-private theorem builderOutputs {α : Type} {enc : α ↪ List Bool}
-    {build : γ → DagState × α}
-    (run : ComputableInPolyTime build encIn (encProd eDagState enc)) :
-    ComputableInPolyTime (fun x => (build x).1) encIn eDagState ∧
-      ComputableInPolyTime (fun x => (build x).2) encIn enc :=
-  ⟨fst' run, snd' run⟩
-
-/-- The next builder needs both the extended state and the new node index. -/
-private theorem pushNode {s : γ → DagState} {nd : γ → AugNode}
-    (hs : ComputableInPolyTime s encIn eDagState)
-    (hnd : ComputableInPolyTime nd encIn eAugNode) :
-    ComputableInPolyTime (fun x => ((s x).push (nd x)).1) encIn eDagState ∧
-      ComputableInPolyTime (fun x => ((s x).push (nd x)).2) encIn encUnary :=
-  builderOutputs (dagState_push_polyTime hs hnd)
-
 attribute [local fun_prop] dagState_push_polyTime augNode_leaf_polyTime augNode_comp_polyTime
   augNode_append_polyTime augNode_replicate_polyTime augNode_parallel_polyTime augNode_wire_polyTime
-  augNode_subst_polyTime augNode_pi_polyTime augNode_propagate_polyTime rowPinsExpr_polyTime
-  adviceSubstSliceExpr_polyTime
+  augNode_subst_polyTime augNode_pi_polyTime augNode_balanced_polyTime augNode_propagate_polyTime
+  rowPinsExpr_polyTime adviceSubstSliceExpr_polyTime augFamily_adjacentRow_polyTime
 
+@[local fun_prop]
 private theorem buildLayer_polyTime {s : γ → DagState} {r n cmp : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hr : ComputableInPolyTime r encIn encNat)
@@ -844,6 +817,7 @@ private theorem buildLayer_polyTime {s : γ → DagState} {r n cmp : γ → ℕ}
   unfold DagState.buildLayer DagSort.gatherExpr DagSort.layerScatterExpr
   fun_prop
 
+@[local fun_prop]
 private theorem buildHalves_polyTime {s : γ → DagState} {a b n r l rt : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (ha : ComputableInPolyTime a encIn encNat)
@@ -857,6 +831,7 @@ private theorem buildHalves_polyTime {s : γ → DagState} {a b n r l rt : γ �
   unfold DagState.buildHalves DagSort.collectExpr
   fun_prop
 
+@[local fun_prop]
 private theorem buildChain_polyTime {s : γ → DagState} {input a b n m r fstI sndI : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hinp : ComputableInPolyTime input encIn encNat)
@@ -897,18 +872,12 @@ private theorem iterateTraceLevels {π ι : Type} {encPar : π ↪ List Bool}
         rate * ((s x).nodes.length + 1 + nodes * d x + (r x).size + 50)) :
     ComputableInPolyTime (fun x => ((step (par x))^[d x] (0, init x)).2)
       encIn (encProd eDagState encRoots) := by
-  have hN := (hs.polyBounded_length.add (PolyBounded.const 1)).add
-    ((PolyBounded.const nodes).mul hd.polyBounded)
-  have hB := (hN.add hr.polyBounded_length).add (PolyBounded.const 50)
-  have htotal := (fst' hinit).polyBounded_length.add
-    (hd.polyBounded.mul ((PolyBounded.const rate).mul hB))
   have hsize : PolyBounded (fun x => (encIn x).length) (fun x =>
       let N := (eDagState (s x)).length + 1 + nodes * d x
       let B := N + (encNat (r x)).length + 50
-      2 * d x + 2 * ((eDagState (init x).1).length + d x * (rate * B)) + weight * N + 20) :=
-    ((((PolyBounded.const 2).mul hd.polyBounded).add
-      ((PolyBounded.const 2).mul htotal)).add ((PolyBounded.const weight).mul hN)).add
-        (PolyBounded.const 20)
+      2 * d x + 2 * ((eDagState (init x).1).length + d x * (rate * B)) + weight * N + 20) := by
+    have := fst' hinit
+    growth_poly
   refine snd' (iterateWith_spec (step := step) hpar hd ((const 0).prod hinit) hstep
     (fun x k st =>
       let (j, state, roots) := st
@@ -995,29 +964,28 @@ private theorem buildSortTraceAux_polyTime {s : γ → DagState} {r cmpT cmpF d 
     have hmt := mergeTraceSize_polyTime hdP
     have hstz := sortTraceSize_polyTime hdP
     have hd1 := unary_add' hdP (const 1)
-    have hmt1 := mergeTraceSize_polyTime hd1
     have h2n := binary_add' hn hn
     have hinp := binary_mul' h2n hrP
-    obtain ⟨hs1, hlT⟩ := builderOutputs <| buildLayer_polyTime hsP hrP hn hcTP
-    obtain ⟨hs2, hlF⟩ := builderOutputs <| buildLayer_polyTime hs1 hrP hn hcFP
-    obtain ⟨hs3, hhmT⟩ := builderOutputs <| buildHalves_polyTime hs2 hmt hmt hn hrP hmT hmT
-    obtain ⟨hs4, hhmF⟩ := builderOutputs <| buildHalves_polyTime hs3 hmt hmt hn hrP hmF hmF
-    obtain ⟨hs5, hmT'⟩ := builderOutputs <|
-      buildChain_polyTime hs4 hinp hn (binary_add' hmt hmt) h2n h2n hrP hlT hhmT
-    obtain ⟨hs6, hmF'⟩ := builderOutputs <|
-      buildChain_polyTime hs5 hinp hn (binary_add' hmt hmt) h2n h2n hrP hlF hhmF
-    obtain ⟨hs7, hhs⟩ := builderOutputs <| buildHalves_polyTime hs6 hstz hstz hn hrP hsT hsF
-    obtain ⟨hs8, hsT'⟩ := builderOutputs <|
-      buildChain_polyTime hs7 hinp (binary_add' hstz hstz) hmt1 h2n h2n hrP hhs hmT'
-    obtain ⟨hs9, hsF'⟩ := builderOutputs <|
-      buildChain_polyTime hs8 hinp (binary_add' hstz hstz) hmt1 h2n h2n hrP hhs hmF'
+    have h1 := buildLayer_polyTime hsP hrP hn hcTP
+    have h2 := buildLayer_polyTime h1.fst' hrP hn hcFP
+    have h3 := buildHalves_polyTime h2.fst' hmt hmt hn hrP hmT hmT
+    have h4 := buildHalves_polyTime h3.fst' hmt hmt hn hrP hmF hmF
+    have h5 := buildChain_polyTime h4.fst' hinp hn (binary_add' hmt hmt) h2n h2n hrP
+      h1.snd' h3.snd'
+    have h6 := buildChain_polyTime h5.fst' hinp hn (binary_add' hmt hmt) h2n h2n hrP
+      h2.snd' h4.snd'
+    have h7 := buildHalves_polyTime h6.fst' hstz hstz hn hrP hsT hsF
+    have h8 := buildChain_polyTime h7.fst' hinp (binary_add' hstz hstz)
+      (mergeTraceSize_polyTime hd1) h2n h2n hrP h7.snd' h5.snd'
+    have h9 := buildChain_polyTime h8.fst' hinp (binary_add' hstz hstz)
+      (mergeTraceSize_polyTime hd1) h2n h2n hrP h7.snd' h6.snd'
     dsimp only [sortTraceAuxStep]
-    exact hd1.prod (hs9.prod (hmT'.prod (hmF'.prod (hsT'.prod hsF'))))
+    exact hd1.prod (h9.fst'.prod (h5.snd'.prod (h6.snd'.prod (h8.snd'.prod h9.snd'))))
   have hinit0 : ComputableInPolyTime
       (fun x => DagState.buildSortTraceAux (r x) (cmpT x) (cmpF x) 0 (s x)) encIn encRes := by
     unfold DagState.buildSortTraceAux
-    obtain ⟨hs0, hid⟩ := pushNode hs (augNode_wire_polyTime hr hr wireExpr_idE_polyTime)
-    exact hs0.prod (hid.prod (hid.prod (hid.prod hid)))
+    have h := dagState_push_polyTime hs (augNode_wire_polyTime hr hr wireExpr_idE_polyTime)
+    exact (fst' h).prod ((snd' h).prod ((snd' h).prod ((snd' h).prod (snd' h))))
   have hres := iterateTraceLevels (step := sortTraceAuxStep) hs hr hd (hr.prod (hcT.prod hcF))
     hinit0 hstep (nodes := 39) (rate := 40000) (weight := 16)
     (fun n ⟨mT, mF, sT, sF⟩ => mT ≤ n ∧ mF ≤ n ∧ sT ≤ n ∧ sF ≤ n)
@@ -1070,13 +1038,11 @@ private theorem buildSortTrace_polyTime {s : γ → DagState} {k r : γ → ℕ}
     ComputableInPolyTime (fun x => (s x).buildSortTrace (key x) (d x))
       encIn (encProd eDagState encUnary) := by
   unfold DagState.buildSortTrace
-  have h2r := binary_add' hr hr
-  obtain ⟨hs1, hcmpT⟩ := pushNode hs (augNode_leaf_polyTime h2r hcT)
-  obtain ⟨hs2, hcmpF⟩ := pushNode hs1 (augNode_leaf_polyTime h2r hcF)
-  have haux := buildSortTraceAux_polyTime hs2 hr hcmpT hcmpF hd (fun x => by
+  have h1 := dagState_push_polyTime hs (augNode_leaf_polyTime (binary_add' hr hr) hcT)
+  have h2 := dagState_push_polyTime (fst' h1) (augNode_leaf_polyTime (binary_add' hr hr) hcF)
+  have haux := buildSortTraceAux_polyTime (fst' h2) hr (snd' h1) (snd' h2) hd (fun x => by
     simp [DagState.push_length, DagState.push_index]; omega)
-  exact ((fst _ _).comp haux).prod
-    ((fst _ _).comp ((snd _ _).comp ((snd _ _).comp ((snd _ _).comp haux))))
+  fun_prop
 
 private theorem buildBitonicSort_polyTime {s : γ → DagState} {k r : γ → ℕ}
     {key : (x : γ) → Fin (k x) → Fin (r x)} {d : γ → ℕ}
@@ -1088,13 +1054,10 @@ private theorem buildBitonicSort_polyTime {s : γ → DagState} {k r : γ → �
     ComputableInPolyTime (fun x => (s x).buildBitonicSort (key x) (d x))
       encIn (encProd eDagState encUnary) := by
   unfold DagState.buildBitonicSort
-  obtain ⟨hs1, hst⟩ := builderOutputs <| buildSortTrace_polyTime hs hr hcT hcF hd
-  have hst2 := binary_mul' (sortTraceSize_polyTime hd) (const 2)
-  have har := binary_mul' (arity_polyTime hd) hr
-  obtain ⟨hs2, hw⟩ := pushNode hs1
-    (augNode_wire_polyTime (binary_add' hst2 har) har (wireExpr_shiftE_polyTime hst2))
-  exact dagState_push_polyTime hs2 (augNode_comp_polyTime har hw hst)
+  have hst := buildSortTrace_polyTime hs hr hcT hcF hd
+  fun_prop
 
+@[local fun_prop]
 private theorem buildUnlayer_polyTime {s : γ → DagState} {r n sw : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hr : ComputableInPolyTime r encIn encNat)
@@ -1105,6 +1068,7 @@ private theorem buildUnlayer_polyTime {s : γ → DagState} {r n sw : γ → ℕ
   unfold DagState.buildUnlayer DagSort.unlayerGatherExpr DagSort.scatterExpr
   fun_prop
 
+@[local fun_prop]
 private theorem buildUnhalves_polyTime {s : γ → DagState} {a b n r l rt : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (ha : ComputableInPolyTime a encIn encNat)
@@ -1118,6 +1082,7 @@ private theorem buildUnhalves_polyTime {s : γ → DagState} {a b n r l rt : γ 
   unfold DagState.buildUnhalves DagSort.selectExpr
   fun_prop
 
+@[local fun_prop]
 private theorem buildUnchain_polyTime {s : γ → DagState} {a b n r fstI sndI : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (ha : ComputableInPolyTime a encIn encNat)
@@ -1174,22 +1139,20 @@ private theorem buildUnsortAux_polyTime {s : γ → DagState} {r sw d : γ → �
     have hmt := mergeTraceSize_polyTime hdP
     have hstz := sortTraceSize_polyTime hdP
     have hd1 := unary_add' hdP (const 1)
-    have hmt1 := mergeTraceSize_polyTime hd1
     have h2n := binary_add' hn hn
-    obtain ⟨hs1, hul⟩ := builderOutputs <| buildUnlayer_polyTime hsP hrP hn hswP
-    obtain ⟨hs2, huhm⟩ := builderOutputs <| buildUnhalves_polyTime hs1 hmt hmt hn hrP hum hum
-    obtain ⟨hs3, hum'⟩ := builderOutputs <|
-      buildUnchain_polyTime hs2 hn (binary_add' hmt hmt) h2n hrP hul huhm
-    obtain ⟨hs4, huhs⟩ := builderOutputs <| buildUnhalves_polyTime hs3 hstz hstz hn hrP hus hus
-    obtain ⟨hs5, hus'⟩ := builderOutputs <|
-      buildUnchain_polyTime hs4 (binary_add' hstz hstz) hmt1 h2n hrP huhs hum'
+    have h1 := buildUnlayer_polyTime hsP hrP hn hswP
+    have h2 := buildUnhalves_polyTime h1.fst' hmt hmt hn hrP hum hum
+    have h3 := buildUnchain_polyTime h2.fst' hn (binary_add' hmt hmt) h2n hrP h1.snd' h2.snd'
+    have h4 := buildUnhalves_polyTime h3.fst' hstz hstz hn hrP hus hus
+    have h5 := buildUnchain_polyTime h4.fst' (binary_add' hstz hstz)
+      (mergeTraceSize_polyTime hd1) h2n hrP h4.snd' h3.snd'
     dsimp only [unsortAuxStep]
-    exact hd1.prod (hs5.prod (hum'.prod hus'))
+    exact hd1.prod (h5.fst'.prod (h3.snd'.prod h5.snd'))
   have hinit0 : ComputableInPolyTime
       (fun x => DagState.buildUnsortAux (r x) (sw x) 0 (s x)) encIn encRes := by
     unfold DagState.buildUnsortAux
-    obtain ⟨hs0, hid⟩ := pushNode hs (augNode_wire_polyTime hr hr wireExpr_idE_polyTime)
-    exact hs0.prod (hid.prod hid)
+    have h := dagState_push_polyTime hs (augNode_wire_polyTime hr hr wireExpr_idE_polyTime)
+    exact (fst' h).prod ((snd' h).prod (snd' h))
   have hres := iterateTraceLevels (step := unsortAuxStep) hs hr hd (hr.prod hsw)
     hinit0 hstep (nodes := 29) (rate := 25000) (weight := 6)
     (fun n ⟨um, us⟩ => um ≤ n ∧ us ≤ n)
@@ -1221,6 +1184,7 @@ private theorem buildUnsortAux_polyTime {s : γ → DagState} {r sw d : γ → �
   refine hres.of_enc_eq fun x => ?_
   simp only [unsortAuxStep_iter]
 
+@[local fun_prop]
 private theorem buildUnsort_polyTime {s : γ → DagState} {width d : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hw : ComputableInPolyTime width encIn encUnary)
@@ -1229,16 +1193,16 @@ private theorem buildUnsort_polyTime {s : γ → DagState} {width d : γ → ℕ
       encIn (encProd eDagState encUnary) := by
   unfold DagState.buildUnsort
   have hwB := unary_to_binary.comp hw
-  obtain ⟨hs1, hsw⟩ := pushNode hs
-    (augNode_leaf_polyTime (binary_add' (const 2) (binary_add' hwB hwB))
-      (switch_code_polyTime hw))
-  have haux := buildUnsortAux_polyTime hs1 hwB hsw hd (fun x => by
+  have h1 := dagState_push_polyTime hs
+    (augNode_leaf_polyTime (binary_add' (const 2) (binary_add' hwB hwB)) (switch_code_polyTime hw))
+  have haux := buildUnsortAux_polyTime (fst' h1) hwB (snd' h1) hd (fun x => by
     simp [DagState.push_length, DagState.push_index])
-  exact ((fst _ _).comp haux).prod ((snd _ _).comp ((snd _ _).comp haux))
+  exact (fst' haux).prod (snd' (snd' haux))
 
 attribute [local fun_prop] augFamily_broadcastSources_polyTime augFamily_broadcastLinks_polyTime
   scansWireExpr_polyTime broadcastOutputExpr_polyTime
 
+@[local fun_prop]
 private theorem buildBroadcast_polyTime {s : γ → DagState} {count k width : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hc : ComputableInPolyTime count encIn encNat)
@@ -1251,6 +1215,7 @@ private theorem buildBroadcast_polyTime {s : γ → DagState} {count k width : �
   have hwB := unary_to_binary.comp hw
   fun_prop
 
+@[local fun_prop]
 private theorem buildRouteValues_polyTime {s : γ → DagState} {k d width : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hk : ComputableInPolyTime k encIn encUnary)
@@ -1265,19 +1230,19 @@ private theorem buildRouteValues_polyTime {s : γ → DagState} {k d width : γ 
   have hn := arity_polyTime hd
   have hnhw := binary_mul' hn hhw
   have htr := binary_mul' (sortTraceSize_polyTime hd) (const 2)
-  obtain ⟨hs1, hst⟩ := builderOutputs <| buildSortTrace_polyTime hs hhw
-    (comparator_matching_code_polyTime true hk hw)
+  have h1 := buildSortTrace_polyTime hs hhw (comparator_matching_code_polyTime true hk hw)
     (comparator_matching_code_polyTime false hk hw) hd
-  obtain ⟨hs2, hbc⟩ := builderOutputs <| buildBroadcast_polyTime hs1 hn hk hw
-  obtain ⟨hs3, haw⟩ := pushNode hs2
-    (augNode_wire_polyTime hnhw (binary_mul' hn hwB) (answerWiringExpr_polyTime hh hwB))
-  obtain ⟨hs4, hans⟩ := pushNode hs3 (augNode_comp_polyTime hnhw haw hbc)
-  obtain ⟨hs5, hidn⟩ := pushNode hs4 (augNode_wire_polyTime htr htr wireExpr_idE_polyTime)
-  obtain ⟨hs6, hpar⟩ := pushNode hs5 (augNode_parallel_polyTime htr hnhw hidn hans)
-  obtain ⟨hs7, hmid⟩ := pushNode hs6 (augNode_comp_polyTime hnhw hpar hst)
-  obtain ⟨hs8, hus⟩ := builderOutputs <| buildUnsort_polyTime hs7 hw hd
-  exact dagState_push_polyTime hs8 (augNode_comp_polyTime hnhw hus hmid)
+  have h2 := buildBroadcast_polyTime h1.fst' hn hk hw
+  have h3 := dagState_push_polyTime h2.fst' (augNode_wire_polyTime hnhw (binary_mul' hn hwB)
+    (answerWiringExpr_polyTime hh hwB))
+  have h4 := dagState_push_polyTime h3.fst' (augNode_comp_polyTime hnhw h3.snd' h2.snd')
+  have h5 := dagState_push_polyTime h4.fst' (augNode_wire_polyTime htr htr wireExpr_idE_polyTime)
+  have h6 := dagState_push_polyTime h5.fst' (augNode_parallel_polyTime htr hnhw h5.snd' h4.snd')
+  have h7 := dagState_push_polyTime h6.fst' (augNode_comp_polyTime hnhw h6.snd' h1.snd')
+  have h8 := buildUnsort_polyTime h7.fst' hw hd
+  exact dagState_push_polyTime h8.fst' (augNode_comp_polyTime hnhw h8.snd' h7.snd')
 
+@[local fun_prop]
 private theorem buildShiftRows_polyTime {s : γ → DagState} {D S t : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hD : ComputableInPolyTime D encIn encNat)
@@ -1288,6 +1253,7 @@ private theorem buildShiftRows_polyTime {s : γ → DagState} {D S t : γ → �
   unfold DagState.buildShiftRows
   fun_prop
 
+@[local fun_prop]
 private theorem buildPrepare_polyTime {s : γ → DagState} {r w k t : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hr : ComputableInPolyTime r encIn encNat)
@@ -1299,6 +1265,7 @@ private theorem buildPrepare_polyTime {s : γ → DagState} {r w k t : γ → �
   unfold DagState.buildPrepare DagWires.regPinsExpr
   fun_prop
 
+@[local fun_prop]
 private theorem buildInstructionDecoder_polyTime {s : γ → DagState} {w : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hw : ComputableInPolyTime w encIn encNat) :
@@ -1307,6 +1274,7 @@ private theorem buildInstructionDecoder_polyTime {s : γ → DagState} {w : γ �
   unfold DagState.buildInstructionDecoder
   fun_prop
 
+@[local fun_prop]
 private theorem buildCompactLookupRaw_polyTime {s : γ → DagState} {w ticks : γ → ℕ}
     {L : γ → ClockLeaves}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -1315,31 +1283,28 @@ private theorem buildCompactLookupRaw_polyTime {s : γ → DagState} {w ticks : 
     (hL : ComputableInPolyTime L encIn eClockLeaves) :
     ComputableInPolyTime (fun x => (s x).buildCompactLookupRaw (w x) (ticks x) (L x))
       encIn (encProd eDagState encUnary) := by
+  unfold DagState.buildCompactLookupRaw
   have hpl := eClockLeaves_progLen_polyTime hL
-  have hop := eClockLeaves_opcodes_polyTime hL
-  have haA := eClockLeaves_argsA_polyTime hL
-  have haB := eClockLeaves_argsB_polyTime hL
-  have haC := eClockLeaves_argsC_polyTime hL
   have hkU := pcBits_polyTime hpl
-  have hk := unary_to_binary.comp hkU
+  have hk : ComputableInPolyTime (fun x => pcBits (L x).progLen) encIn encNat :=
+    unary_to_binary.comp hkU
+  have hwB : ComputableInPolyTime (fun x => w x) encIn encNat := unary_to_binary.comp hw
   have hvU := unary_add' (const 5) (unary_add' hw (unary_add' hw hw))
   have hv := unary_to_binary.comp hvU
-  have hwB := unary_to_binary.comp hw
   have hdU := batchLookupDepth_polyTime ht hkU
   have har := arity_polyTime hdU
   have htk := binary_mul' ht hk
-  have hsubExpr := compactLookupSubstExprRaw_polyTime hwB ht hpl hop haA haB haC
-  obtain ⟨hs1, hsub⟩ := pushNode hs
-    (augNode_subst_polyTime htk (binary_mul' har (binary_add' (binary_add' hk (const 1)) hv))
-      hsubExpr)
-  obtain ⟨hs2, hrt⟩ := builderOutputs <| buildRouteValues_polyTime hs1 hkU hdU hvU
-  obtain ⟨hs3, hinner⟩ := pushNode hs2 (augNode_comp_polyTime htk hrt hsub)
-  obtain ⟨hs4, houtw⟩ := pushNode hs3
+  have h1 := dagState_push_polyTime hs (augNode_subst_polyTime htk
+    (binary_mul' har (binary_add' (binary_add' hk (const 1)) hv))
+    (compactLookupSubstExprRaw_polyTime hwB ht hpl (eClockLeaves_opcodes_polyTime hL)
+      (eClockLeaves_argsA_polyTime hL) (eClockLeaves_argsB_polyTime hL)
+      (eClockLeaves_argsC_polyTime hL)))
+  have h2 := buildRouteValues_polyTime h1.fst' hkU hdU hvU
+  have h3 := dagState_push_polyTime h2.fst' (augNode_comp_polyTime htk h2.snd' h1.snd')
+  have h4 := dagState_push_polyTime h3.fst'
     (augNode_wire_polyTime (binary_mul' har hv) (binary_mul' ht hv) wireExpr_idE_polyTime)
-  have hres := dagState_push_polyTime hs4 (augNode_comp_polyTime htk houtw hinner)
-  refine hres.of_enc_eq fun x => ?_
-  apply congrArg (encProd eDagState encUnary)
-  dsimp only [Function.comp_apply, DagState.buildCompactLookupRaw]
+  exact (dagState_push_polyTime h4.fst' (augNode_comp_polyTime htk h4.snd' h3.snd')).of_enc_eq
+    fun _ => rfl
 
 @[local fun_prop]
 private theorem buildFetchRaw_polyTime {s : γ → DagState} {w ticks : γ → ℕ} {L : γ → ClockLeaves}
@@ -1349,17 +1314,19 @@ private theorem buildFetchRaw_polyTime {s : γ → DagState} {w ticks : γ → �
     (hL : ComputableInPolyTime L encIn eClockLeaves) :
     ComputableInPolyTime (fun x => (s x).buildFetchRaw (w x) (ticks x) (L x))
       encIn (encProd eDagState encUnary) := by
-  have hk := unary_to_binary.comp (pcBits_polyTime (eClockLeaves_progLen_polyTime hL))
-  have hwB := unary_to_binary.comp hw
-  have hv := binary_add' (const 5) (binary_add' hwB (binary_add' hwB hwB))
-  obtain ⟨hs1, hcl⟩ := builderOutputs <| buildCompactLookupRaw_polyTime hs hw ht hL
-  obtain ⟨hs2, hdec⟩ := builderOutputs <| buildInstructionDecoder_polyTime hs1 hwB
-  obtain ⟨hs3, hrep⟩ := pushNode hs2 (augNode_replicate_polyTime hv ht hdec)
-  have hres := dagState_push_polyTime hs3 (augNode_comp_polyTime (binary_mul' ht hk) hrep hcl)
-  refine hres.of_enc_eq fun x => ?_
-  apply congrArg (encProd eDagState encUnary)
-  dsimp only [Function.comp_apply, DagState.buildFetchRaw]
+  dsimp only [DagState.buildFetchRaw]
+  have hk : ComputableInPolyTime (fun x => pcBits (L x).progLen) encIn encNat :=
+    unary_to_binary.comp (pcBits_polyTime (eClockLeaves_progLen_polyTime hL))
+  have hwB : ComputableInPolyTime w encIn encNat := unary_to_binary.comp hw
+  have h1 := buildCompactLookupRaw_polyTime hs hw ht hL
+  have h2 := buildInstructionDecoder_polyTime h1.fst' hwB
+  have h3 := dagState_push_polyTime h2.fst'
+    (augNode_replicate_polyTime (binary_add' (const 5) (binary_add' hwB (binary_add' hwB hwB))) ht
+      h2.snd')
+  exact dagState_push_polyTime h3.fst'
+    (augNode_comp_polyTime (binary_mul' ht hk) h3.snd' h1.snd')
 
+@[local fun_prop]
 private theorem buildFetchRowsRaw_polyTime {s : γ → DagState} {w k ticks : γ → ℕ}
     {L : γ → ClockLeaves}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -1373,6 +1340,7 @@ private theorem buildFetchRowsRaw_polyTime {s : γ → DagState} {w k ticks : γ
   have hwB := unary_to_binary.comp hw
   fun_prop
 
+@[local fun_prop]
 private theorem buildJointRaw_polyTime {s : γ → DagState} {r w : γ → ℕ} {L : γ → ClockLeaves}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hr : ComputableInPolyTime r encIn encNat)
@@ -1383,6 +1351,7 @@ private theorem buildJointRaw_polyTime {s : γ → DagState} {r w : γ → ℕ} 
   unfold DagState.buildJointRaw aluWidth
   fun_prop
 
+@[local fun_prop]
 private theorem buildAfterFetch_polyTime {s : γ → DagState} {a q n t rom c : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (ha : ComputableInPolyTime a encIn encNat)
@@ -1396,6 +1365,7 @@ private theorem buildAfterFetch_polyTime {s : γ → DagState} {a q n t rom c : 
   unfold DagState.buildAfterFetch
   fun_prop
 
+@[local fun_prop]
 private theorem buildActionClockRaw_polyTime {s : γ → DagState} {r w k t : γ → ℕ}
     {L : γ → ClockLeaves}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -1407,24 +1377,23 @@ private theorem buildActionClockRaw_polyTime {s : γ → DagState} {r w k t : γ
     ComputableInPolyTime (fun x => (s x).buildActionClockRaw (r x) (w x) (k x) (t x) (L x))
       encIn (encProd eDagState encUnary) := by
   dsimp only [DagState.buildActionClockRaw, aluWidth]
-  have hwB := unary_to_binary.comp hw
+  have hwB : ComputableInPolyTime (fun x => w x) encIn encNat := unary_to_binary.comp hw
   have hrowW := binary_mul' (binary_add' hr (const 2)) hk
   have hw1 := binary_add' hwB (const 1)
-  have htRow := binary_mul' ht hrowW
-  have htw1 := binary_mul' ht hw1
-  have hmidIn := binary_add' htRow htw1
-  have hinp := binary_add' (binary_add' hrowW htRow) htw1
-  obtain ⟨hs1, hsh⟩ := builderOutputs <| buildShiftRows_polyTime hs hrowW hw1 ht
-  obtain ⟨hs2, hpr⟩ := builderOutputs <| buildPrepare_polyTime hs1 hr hwB hk ht
-  obtain ⟨hs3, hfr⟩ := builderOutputs <| buildFetchRowsRaw_polyTime hs2 hw hk ht hL
-  obtain ⟨hs4, hjt⟩ := builderOutputs <| buildJointRaw_polyTime hs3 hr hwB hL
-  have haluW := binary_add' (const 32) (binary_add' hwB (binary_add' hwB hwB))
-  obtain ⟨hs5, hfa⟩ := builderOutputs <|
-    buildAfterFetch_polyTime hs4 (binary_mul' (const 2) hk) haluW
-      (binary_add' (binary_mul' hr hwB) hw1) ht hfr hjt
-  obtain ⟨hs6, hfromR⟩ := pushNode hs5 (augNode_comp_polyTime hmidIn hfa hpr)
-  exact dagState_push_polyTime hs6 (augNode_comp_polyTime hinp hfromR hsh)
+  have hmidIn := binary_add' (binary_mul' ht hrowW) (binary_mul' ht hw1)
+  have h1 := buildShiftRows_polyTime hs hrowW hw1 ht
+  have h2 := buildPrepare_polyTime h1.fst' hr hwB hk ht
+  have h3 := buildFetchRowsRaw_polyTime h2.fst' hw hk ht hL
+  have h4 := buildJointRaw_polyTime h3.fst' hr hwB hL
+  have h5 := buildAfterFetch_polyTime h4.fst' (binary_mul' (const 2) hk)
+    (binary_add' (const 32) (binary_add' hwB (binary_add' hwB hwB)))
+    (binary_add' (binary_mul' hr hwB) hw1) ht h3.snd' h4.snd'
+  have h6 := dagState_push_polyTime h5.fst' (augNode_comp_polyTime hmidIn h5.snd' h2.snd')
+  exact dagState_push_polyTime h6.fst'
+    (augNode_comp_polyTime (binary_add' (binary_add' hrowW (binary_mul' ht hrowW))
+      (binary_mul' ht hw1)) h6.snd' h1.snd')
 
+@[local fun_prop]
 private theorem buildJoin_polyTime {s : γ → DagState} {n t a b l r : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hn : ComputableInPolyTime n encIn encNat)
@@ -1438,8 +1407,7 @@ private theorem buildJoin_polyTime {s : γ → DagState} {n t a b l r : γ → �
   unfold DagState.buildJoin
   fun_prop
 
-attribute [local fun_prop] buildJoin_polyTime buildShiftRows_polyTime
-
+@[local fun_prop]
 private theorem buildRowAux_polyTime {s : γ → DagState} {D S t : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hD : ComputableInPolyTime D encIn encNat)
@@ -1450,6 +1418,7 @@ private theorem buildRowAux_polyTime {s : γ → DagState} {D S t : γ → ℕ}
   unfold DagState.buildRowAux clockWidth
   fun_prop
 
+@[local fun_prop]
 private theorem buildComparisonBankRaw_polyTime {s : γ → DagState} {r w k : γ → ℕ}
     {L : γ → ClockLeaves}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -1462,6 +1431,7 @@ private theorem buildComparisonBankRaw_polyTime {s : γ → DagState} {r w k : �
   unfold DagState.buildComparisonBankRaw actionWidth packetWidth rowWidth
   fun_prop
 
+@[local fun_prop]
 private theorem buildEmitRowRaw_polyTime {s : γ → DagState} {r w k : γ → ℕ}
     {L : γ → ClockLeaves}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -1471,10 +1441,10 @@ private theorem buildEmitRowRaw_polyTime {s : γ → DagState} {r w k : γ → �
     (hL : ComputableInPolyTime L encIn eClockLeaves) :
     ComputableInPolyTime (fun x => (s x).buildEmitRowRaw (r x) (w x) (k x) (L x))
       encIn (encProd eDagState encUnary) := by
-  unfold DagState.buildEmitRowRaw actionWidth packetWidth rowWidth
-  unfold DagWires.emitterPinsExpr
+  unfold DagState.buildEmitRowRaw actionWidth packetWidth rowWidth DagWires.emitterPinsExpr
   fun_prop
 
+@[local fun_prop]
 private theorem buildEventCircuitryRaw_polyTime {s : γ → DagState} {r w k t : γ → ℕ}
     {L : γ → ClockLeaves}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -1486,25 +1456,26 @@ private theorem buildEventCircuitryRaw_polyTime {s : γ → DagState} {r w k t :
     ComputableInPolyTime (fun x => (s x).buildEventCircuitryRaw (r x) (w x) (k x) (t x) (L x))
       encIn (encProd eDagState encUnary) := by
   dsimp only [DagState.buildEventCircuitryRaw, rowWidth, clockWidth, actionWidth, packetWidth]
-  have hwB := unary_to_binary.comp hw
+  have hwB : ComputableInPolyTime (fun x => w x) encIn encNat := unary_to_binary.comp hw
   have hw1 := binary_add' hwB (const 1)
-  have hpw := binary_add' (const 4) (binary_add' hw1 (binary_add' hw1 hw1))
-  have haw := binary_add' hpw (binary_add' (binary_mul' hr hwB) (const 1))
+  have haw := binary_add' (binary_add' (const 4) (binary_add' hw1 (binary_add' hw1 hw1)))
+    (binary_add' (binary_mul' hr hwB) (const 1))
   have hD := binary_mul' (binary_add' hr (const 2)) hk
   have hinp := binary_add' (binary_add' hD (binary_mul' ht hD)) (binary_mul' ht hw1)
   have hauxW := binary_add' hD (binary_add' hD hw1)
   have hrowIn := binary_add' haw hauxW
-  obtain ⟨hs1, hact⟩ := builderOutputs <| buildActionClockRaw_polyTime hs hr hw hk ht hL
-  obtain ⟨hs2, haux⟩ := builderOutputs <| buildRowAux_polyTime hs1 hD hw1 ht
-  obtain ⟨hs3, hjoined⟩ := builderOutputs <| buildJoin_polyTime hs2 hinp ht haw hauxW hact haux
-  obtain ⟨hs4, hcbank⟩ := builderOutputs <| buildComparisonBankRaw_polyTime hs3 hr hwB hk hL
-  obtain ⟨hs5, hbankRep⟩ := pushNode hs4 (augNode_replicate_polyTime hrowIn ht hcbank)
-  obtain ⟨hs6, hem⟩ := builderOutputs <| buildEmitRowRaw_polyTime hs5 hr hwB hk hL
-  obtain ⟨hs7, hemRep⟩ := pushNode hs6 (augNode_replicate_polyTime hrowIn ht hem)
-  obtain ⟨hs8, hboth⟩ := pushNode hs7
-    (augNode_append_polyTime (binary_mul' ht hrowIn) hbankRep hemRep)
-  exact dagState_push_polyTime hs8 (augNode_comp_polyTime hinp hboth hjoined)
+  have h1 := buildActionClockRaw_polyTime hs hr hw hk ht hL
+  have h2 := buildRowAux_polyTime h1.fst' hD hw1 ht
+  have h3 := buildJoin_polyTime h2.fst' hinp ht haw hauxW h1.snd' h2.snd'
+  have h4 := buildComparisonBankRaw_polyTime h3.fst' hr hwB hk hL
+  have h5 := dagState_push_polyTime h4.fst' (augNode_replicate_polyTime hrowIn ht h4.snd')
+  have h6 := buildEmitRowRaw_polyTime h5.fst' hr hwB hk hL
+  have h7 := dagState_push_polyTime h6.fst' (augNode_replicate_polyTime hrowIn ht h6.snd')
+  have h8 := dagState_push_polyTime h7.fst'
+    (augNode_append_polyTime (binary_mul' ht hrowIn) h5.snd' h7.snd')
+  exact dagState_push_polyTime h8.fst' (augNode_comp_polyTime hinp h8.snd' h3.snd')
 
+@[local fun_prop]
 private theorem buildTraceCheck_polyTime {s : γ → DagState} {d a w : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hd : ComputableInPolyTime d encIn encUnary)
@@ -1521,27 +1492,23 @@ private theorem buildTraceCheck_polyTime {s : γ → DagState} {d a w : γ → �
   have h2d := binary_two_pow.comp hd
   have hinp := binary_mul' (arity_polyTime hd) hkrB
   have h2dr := binary_mul' h2d hrB
-  obtain ⟨hs1, hsrt⟩ := builderOutputs <| buildBitonicSort_polyTime hs hkrB
-    (comparator_prefix_code_polyTime true hkU hrU)
+  have h1 := buildBitonicSort_polyTime hs hkrB (comparator_prefix_code_polyTime true hkU hrU)
     (comparator_prefix_code_polyTime false hkU hrU) hd
-  obtain ⟨hs2, hpin⟩ := pushNode hs1
+  have h2 := dagState_push_polyTime h1.fst'
     (augNode_wire_polyTime hinp h2dr (answerWiringExpr_polyTime hkB hrB))
-  obtain ⟨hs3, hmid⟩ := pushNode hs2 (augNode_comp_polyTime hinp hpin hsrt)
-  obtain ⟨hs4, hop⟩ := pushNode hs3
+  have h3 := dagState_push_polyTime h2.fst' (augNode_comp_polyTime hinp h2.snd' h1.snd')
+  have h4 := dagState_push_polyTime h3.fst'
     (augNode_leaf_polyTime (const 2)
       (const (encOut := encCode) (Circuit.oneGate (σ := signature) .and id).code))
   have hunitCode : ComputableInPolyTime
       (fun x => (Formula.const (n := 2 ^ d x * ((a x + (w x + w x)) + 1)) true).toCircuit.code)
-      encIn encCode := by
-    have h := (const (encOut := encList encGate)
-      [(Circuits.Boolean.Op.const true, ([] : List ℕ))]).prod (cons' h2dr (const []))
-    exact h.of_enc_eq fun x => congrArg encCode (formula_const_true_code _).symm
-  obtain ⟨hs5, hunit⟩ := pushNode hs4 (augNode_leaf_polyTime h2dr hunitCode)
-  obtain ⟨hs6, hadj⟩ := pushNode hs5
-    (augNode_balanced_polyTime h2dr hop hunit h2d (augFamily_adjacentRow_polyTime h2d ha hw))
-  exact dagState_push_polyTime hs6 (augNode_comp_polyTime hinp hadj hmid)
-
-attribute [local fun_prop] buildTraceCheck_polyTime
+      encIn encCode :=
+    ((const (encOut := encList encGate) [(Circuits.Boolean.Op.const true, ([] : List ℕ))]).prod
+      (cons' h2dr (const []))).of_enc_eq fun _ => congrArg encCode (formula_const_true_code _).symm
+  have h5 := dagState_push_polyTime h4.fst' (augNode_leaf_polyTime h2dr hunitCode)
+  have h6 := dagState_push_polyTime h5.fst'
+    (augNode_balanced_polyTime h2dr h4.snd' h5.snd' h2d (augFamily_adjacentRow_polyTime h2d ha hw))
+  exact dagState_push_polyTime h6.fst' (augNode_comp_polyTime hinp h6.snd' h3.snd')
 
 @[local fun_prop]
 private theorem buildAdviceTraceCheckSlice_polyTime {s : γ → DagState}
@@ -1563,6 +1530,7 @@ private theorem buildAdviceTraceCheckSlice_polyTime {s : γ → DagState}
   have hwB := unary_to_binary.comp hw
   fun_prop
 
+@[local fun_prop]
 private theorem buildCheckMemorySlice_polyTime {s : γ → DagState}
     {n checks t w adviceLen base out : γ → ℕ} {addrs vals : γ → List ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -1582,6 +1550,7 @@ private theorem buildCheckMemorySlice_polyTime {s : γ → DagState}
   unfold DagState.buildCheckMemorySlice DagWires.probePinsExpr outputWidth probeWidth
   fun_prop
 
+@[local fun_prop]
 private theorem buildClockOutputs_polyTime {s : γ → DagState} {x y n orig writ : γ → ℕ}
     (hs : ComputableInPolyTime s encIn eDagState)
     (hx : ComputableInPolyTime x encIn encNat)
@@ -1594,6 +1563,11 @@ private theorem buildClockOutputs_polyTime {s : γ → DagState} {x y n orig wri
   unfold DagState.buildClockOutputs
   fun_prop
 
+attribute [local fun_prop] writerSourceExpr_polyTime writerInputsExpr_polyTime
+  commandExpr_polyTime readTraceExpr_polyTime busWidth_polyTime writerTicks_polyTime
+  bitCount_polyTime writerBase_polyTime dagState_nodes_polyTime augDag_mk_polyTime
+
+@[local fun_prop]
 private theorem buildAugmentedWriterCheckEmpty_polyTime {s : γ → DagState}
     {a w d u n base : γ → ℕ} {src : γ → WireExpr}
     (hs : ComputableInPolyTime s encIn eDagState)
@@ -1608,36 +1582,17 @@ private theorem buildAugmentedWriterCheckEmpty_polyTime {s : γ → DagState}
       (fun x => (s x).buildAugmentedWriterCheck (a := a x) (w := w x)
         (d x) (u x) (n x) [] (src x) (base x))
       encIn (encProd eDagState encUnary) := by
-  have haB := unary_to_binary.comp ha
-  have hwB := unary_to_binary.comp hw
-  have hw1U := unary_add' hw (const 1)
-  have hw1B := unary_to_binary.comp hw1U
-  have hR := binary_add' (binary_add' haB hw1B) (const 1)
-  have hinp := binary_add' hd (binary_add' (binary_mul' hu hR) hn)
-  have hmid := binary_add' (binary_mul' (binary_add' hd hu) hR) hn
-  obtain ⟨hs1, hsub1⟩ := pushNode hs
-    (augNode_subst_polyTime hinp hmid (commandExpr_polyTime haB hwB hd hu hsrc))
-  have hdu := binary_add' hd hu
-  have hmid2 := binary_mul' (binary_add' hdu hn) hR
-  obtain ⟨hs2, hsub2⟩ := pushNode hs1
-    (augNode_subst_polyTime hmid hmid2 (readTraceExpr_polyTime haB hwB hdu hbase))
-  have h3 := buildAdviceTraceCheckSlice_polyTime hs2 ha hw1U (binary_add' hdu hn)
-    (const 0) (const 0) (const []) (const [])
-  have hs3 := (fst _ _).comp ((fst _ _).comp h3); have hatc := (snd _ _).comp ((fst _ _).comp h3)
-  obtain ⟨hs4, hrc⟩ := pushNode hs3 (augNode_comp_polyTime hmid hatc hsub2)
-  have hres := dagState_push_polyTime hs4 (augNode_comp_polyTime hinp hrc hsub1)
-  refine hres.of_enc_eq fun x => ?_
-  apply congrArg (encProd eDagState encUnary)
-  dsimp only [Function.comp_apply, DagState.buildAugmentedWriterCheck,
-    DagState.buildAugmentedReadCheck]
-  generalize (s x).push _ = p1; rcases p1 with ⟨s1, sub1⟩
-  generalize s1.push _ = p2; rcases p2 with ⟨s2, sub2⟩
-  have heq : (s2.buildAdviceTraceCheckSlice (a x) (w x + 1) (d x + u x + n x) 0 0 [] []).1 =
-      s2.buildAdviceTraceCheck (a := a x) (w := w x + 1) (d x + u x + n x) [] := by
+  have heq (st : DagState) (a' w' m : ℕ) :
+      st.buildAdviceTraceCheck (a := a') (w := w') m [] =
+        (st.buildAdviceTraceCheckSlice a' w' m 0 0 [] []).1 := by
     simp only [DagState.buildAdviceTraceCheck, DagState.buildAdviceTraceCheckSlice,
       DagWires.adviceSubstSliceExpr, DagWires.advicePrefixSliceExpr, DagWires.adviceSubstExpr,
       DagWires.advicePrefixExpr, List.length_nil, List.map_nil]
-  rw [heq]
+  unfold DagState.buildAugmentedWriterCheck DagState.buildAugmentedReadCheck
+  simp only [heq]
+  have haB : ComputableInPolyTime (fun x => a x) encIn encNat := unary_to_binary.comp ha
+  have hwB : ComputableInPolyTime (fun x => w x) encIn encNat := unary_to_binary.comp hw
+  fun_prop
 
 theorem buildAugmentedGraphRaw_polyTime {origL writL : γ → ClockLeaves}
     {r w n t pc adviceLen base : γ → ℕ} {addrs vals : γ → List ℕ}
@@ -1659,14 +1614,17 @@ theorem buildAugmentedGraphRaw_polyTime {origL writL : γ → ClockLeaves}
   dsimp only [DagState.buildAugmentedGraphRaw, clockWidth, rowWidth, outputWidth, probeWidth,
     DagState.toDag]
   have hWU := unary_add' hw (const 1)
-  have hWB := unary_to_binary.comp hWU
-  have hrB := unary_to_binary.comp hr
-  have hkOrig := unary_to_binary.comp (busWidth_polyTime hr hWU hpc ht)
+  have hWB : ComputableInPolyTime (fun z => w z + 1) encIn encNat := unary_to_binary.comp hWU
+  have hrB : ComputableInPolyTime (fun z => r z) encIn encNat := unary_to_binary.comp hr
+  have hwB : ComputableInPolyTime (fun z => w z) encIn encNat := unary_to_binary.comp hw
+  have hkOrig : ComputableInPolyTime (fun z => busWidth (r z) (w z + 1) (pc z) (t z))
+      encIn encNat := unary_to_binary.comp (busWidth_polyTime hr hWU hpc ht)
   have hu := writerTicks_polyTime hWB hn ht
-  have hkWriter := unary_to_binary.comp
-    (busWidth_polyTime (const (encOut := encUnary) 40) hWU (const 0) hu)
+  have hkWriter : ComputableInPolyTime
+      (fun z => busWidth 40 (w z + 1) 0 (writerTicks (w z + 1) (n z) (t z))) encIn encNat :=
+    unary_to_binary.comp (busWidth_polyTime (const (encOut := encUnary) 40) hWU (const 0) hu)
   have hDorig := binary_mul' (binary_add' hrB (const 2)) hkOrig
-  have hDwrit := binary_mul' (const 42) hkWriter
+  have hDwrit := binary_mul' (binary_add' (const 40) (const 2)) hkWriter
   have hW1 := binary_add' hWB (const 1)
   have hx := binary_add' (binary_add' hDorig (binary_mul' ht hDorig)) (binary_mul' ht hW1)
   have hy := binary_add' (binary_add' hDwrit (binary_mul' hu hDwrit)) (binary_mul' hu hW1)
@@ -1674,37 +1632,31 @@ theorem buildAugmentedGraphRaw_polyTime {origL writL : γ → ClockLeaves}
   have howW := binary_add' hpwW (const 3)
   have hchkO := binary_mul' ht (binary_mul' (binary_add' hrB (const 2)) (const 1))
   have ho := binary_add' (binary_add' hchkO (binary_mul' ht howW)) (const 1)
-  have hc := binary_mul' hu (const 42)
-  have hv := binary_add' hc (binary_mul' hu howW)
+  have hc := binary_mul' hu (binary_mul' (binary_add' (const 40) (const 2)) (const 1))
   have hnReads := bitCount_polyTime hWB hn ht
-  have houtW := binary_add' (binary_add' ho hv) hnReads
-  have h0 : ComputableInPolyTime (fun _ : γ => DagState.empty) encIn eDagState := const _
-  obtain ⟨hs1, horigClock⟩ := builderOutputs <|
-    buildEventCircuitryRaw_polyTime h0 hrB hWU hkOrig ht horig
-  have h2 := buildCheckMemorySlice_polyTime hs1 hx hchkO ht hWU hadv hbase haddrs hvals horigClock
-  poly_fields ⟨⟨hs2, horigN⟩, hsubIdx⟩ := h2
-  obtain ⟨hs3, hwritN⟩ := builderOutputs <|
-    buildEventCircuitryRaw_polyTime hs2 (const 40) hWU hkWriter hu hwrit
-  obtain ⟨hs4, hclkOut⟩ := builderOutputs <|
-    buildClockOutputs_polyTime hs3 hx hy hnReads horigN hwritN
-  obtain ⟨hs5, hidOut⟩ := pushNode hs4 (augNode_wire_polyTime houtW houtW wireExpr_idE_polyTime)
+  have houtW := binary_add' (binary_add' ho (binary_add' hc (binary_mul' hu howW))) hnReads
   have ht3 := binary_mul' ht (const 3)
   have hwSrc := writerSourceExpr_polyTime hrB hWB ht
-  have hwB := unary_to_binary.comp hw
-  obtain ⟨hs6, hwIn⟩ := pushNode hs5
+  poly_fields ⟨hs1, horigClock⟩ :=
+    buildEventCircuitryRaw_polyTime (const DagState.empty) hrB hWU hkOrig ht horig
+  poly_fields ⟨⟨hs2, horigN⟩, hsubIdx⟩ :=
+    buildCheckMemorySlice_polyTime hs1 hx hchkO ht hWU hadv hbase haddrs hvals horigClock
+  poly_fields ⟨hs3, hwritN⟩ :=
+    buildEventCircuitryRaw_polyTime hs2 (const 40) hWU hkWriter hu hwrit
+  poly_fields ⟨hs4, hclkOut⟩ := buildClockOutputs_polyTime hs3 hx hy hnReads horigN hwritN
+  poly_fields ⟨hs5, hidOut⟩ :=
+    dagState_push_polyTime hs4 (augNode_wire_polyTime houtW houtW wireExpr_idE_polyTime)
+  poly_fields ⟨hs6, hwIn⟩ := dagState_push_polyTime hs5
     (augNode_wire_polyTime houtW (binary_add' ht3 (binary_add' (binary_mul' hu hpwW) hnReads))
       (writerInputsExpr_polyTime ht3 ho hc hu hwB hwSrc))
-  obtain ⟨hs7, hwChk⟩ := builderOutputs <|
-    buildAugmentedWriterCheckEmpty_polyTime hs6 (unary_add' hWU (const 1)) hw ht3 hu
-      hnReads hwSrc (writerBase_polyTime hrB hWB ht)
-  obtain ⟨hs8, hchk⟩ := pushNode hs7 (augNode_comp_polyTime houtW hwChk hwIn)
-  obtain ⟨hs9, happ⟩ := pushNode hs8 (augNode_append_polyTime houtW hidOut hchk)
-  obtain ⟨hs10, hroot⟩ := pushNode hs9
+  poly_fields ⟨hs7, hwChk⟩ := buildAugmentedWriterCheckEmpty_polyTime hs6
+    (unary_add' hWU (const 1)) hw ht3 hu hnReads hwSrc (writerBase_polyTime hrB hWB ht)
+  poly_fields ⟨hs8, hchk⟩ := dagState_push_polyTime hs7 (augNode_comp_polyTime houtW hwChk hwIn)
+  poly_fields ⟨hs9, happ⟩ := dagState_push_polyTime hs8 (augNode_append_polyTime houtW hidOut hchk)
+  poly_fields ⟨hs10, hroot⟩ := dagState_push_polyTime hs9
     (augNode_comp_polyTime (binary_add' (binary_add' hx hy) hnReads) happ hclkOut)
-  have hresult := (augDag_mk_polyTime (dagState_nodes_polyTime hs10) hroot).prod hsubIdx
-  refine hresult.of_enc_eq fun z => ?_
-  apply congrArg (encProd eAugDag encUnary)
-  dsimp only [Function.comp_apply, id]
+  exact ((augDag_mk_polyTime (dagState_nodes_polyTime hs10) hroot).prod hsubIdx).of_enc_eq fun _ =>
+    by apply congrArg (encProd eAugDag encUnary); dsimp only [Function.comp_apply, id]
 
 private theorem augmentedClockLeaves_polyTime (emit : EventOutput.Family) (addr : AddressFamily)
     (sel : SelectFamily) (cmp : RowAdjacency.Family) (family : PublicControl.Family)
@@ -1984,9 +1936,7 @@ private theorem dagTable_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (size := fun z =>
       let L := (encList eAugNode (D z).nodes).length
       L * (2 * (15 * L) + 1))
-    (by
-      have hL := hns.polyBounded_length
-      exact hL.mul (((PolyBounded.const 2).mul ((PolyBounded.const 15).mul hL)).add (.const 1)))
+    (by growth_poly)
     (fun z consumed acc hpref ⟨hlen, hacc⟩ => by
       have hpre : (encList eAugNode consumed).length ≤ (encList eAugNode (D z).nodes).length := by
         obtain ⟨tail, ht⟩ := hpref
@@ -1998,126 +1948,87 @@ private theorem dagTable_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       rw [length_encNat_eq_size]
       exact (hacc v hv).trans (Nat.mul_le_mul_left 15 hpre))).1
 
+section CacheAndAllGates
+
+attribute [local fun_prop]
+  augFamily_memberCode_polyTime augFamily_sizeSum_polyTime augFamily_outputSum_polyTime
+  augFamily_aritySum_polyTime augFamily_outputsAllGates_polyTime
+
+@[local fun_prop]
+private theorem list_getD_0_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {l : γ → List ℕ} {i : γ → ℕ}
+    (hl : ComputableInPolyTime l encIn (encList encNat))
+    (hi : ComputableInPolyTime i encIn encUnary) :
+    ComputableInPolyTime (fun x => (l x).getD (i x) 0) encIn encNat :=
+  listGetDWithInput hl hi 0
+
+@[local fun_prop]
+private theorem list_getD_bool_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {l : γ → List Bool} {i : γ → ℕ}
+    (hl : ComputableInPolyTime l encIn (encList encBool))
+    (hi : ComputableInPolyTime i encIn encUnary) :
+    ComputableInPolyTime (fun x => (l x).getD (i x) false) encIn encBool :=
+  listGetDWithInput hl hi false
+
+@[local fun_prop]
+private theorem code_gates_len_polyTime {γ : Type} {encIn : γ ↪ List Bool} {cd : γ → RawCode}
+    (hcd : ComputableInPolyTime cd encIn encCode) :
+    ComputableInPolyTime (fun x => (cd x).1.length) encIn encNat :=
+  unary_to_binary.comp ((length_list encGate).comp (fst' hcd))
+
+@[local fun_prop]
+private theorem code_outs_len_polyTime {γ : Type} {encIn : γ ↪ List Bool} {cd : γ → RawCode}
+    (hcd : ComputableInPolyTime cd encIn encCode) :
+    ComputableInPolyTime (fun x => (cd x).2.length) encIn encNat :=
+  unary_to_binary.comp ((length_list encNat).comp (snd' hcd))
+
+@[local fun_prop]
+private theorem code_arity_polyTime {γ : Type} {encIn : γ ↪ List Bool} {cd : γ → RawCode}
+    (hcd : ComputableInPolyTime cd encIn encCode) :
+    ComputableInPolyTime (fun x => dagArity (cd x).1) encIn encNat :=
+  unary_to_binary.comp (dagArity_unary_polyTime (fst' hcd))
+
+@[local fun_prop]
+private theorem all_ge_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {n : γ → ℕ} {os : γ → List ℕ}
+    (hn : ComputableInPolyTime n encIn encNat)
+    (hos : ComputableInPolyTime os encIn (encList encNat)) :
+    ComputableInPolyTime (fun x => (os x).all fun w => decide (n x ≤ w)) encIn encBool :=
+  allWithInput (test := fun x w => decide (n x ≤ w)) hos
+    (binary_le' (hn.comp (fst encIn encNat)) (snd encIn encNat))
+
 theorem dag_cache_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → AugDag} (hD : ComputableInPolyTime D encIn eAugDag) :
     ComputableInPolyTime (fun z => (D z).cache) encIn eDagCache := by
-  let encL := encList encNat
-  -- All three tables read the same coded payloads and child indices.
-  have leaf := (snd encNat encCode).comp (snd encL (encProd encNat encCode))
-  have gen := snd' (snd encL (encProd encNat (encProd eAugFamily encNat)))
-  have member := augFamily_memberCode_polyTime (fst' gen) (snd' gen)
-  let pair := encProd encNat (encProd encUnary encUnary)
-  have children := snd' (snd encL pair)
-  have first := listGetDWithInput (fst encL pair) (fst' children) 0
-  have second := listGetDWithInput (fst encL pair) (snd' children) 0
-  let rep := encProd encNat (encProd encNat encUnary)
-  have copies := snd' (snd encL rep)
-  have replicated := binary_mul' (fst' copies) (listGetDWithInput (fst encL rep) (snd' copies) 0)
-  let parallel := encProd encNat (encProd encNat (encProd encUnary encUnary))
-  have sides := snd' (snd' (snd encL parallel))
-  have parallelSum := binary_add' (listGetDWithInput (fst encL parallel) (fst' sides) 0)
-    (listGetDWithInput (fst encL parallel) (snd' sides) 0)
-  have family := snd' (snd encL (encProd encNat (encProd encNat eAugFamily)))
-  let bal := encProd encNat (encProd encUnary (encProd encUnary (encProd encNat eAugFamily)))
-  poly_fields ⟨cache, _, opIndex, unitIndex, count, members⟩ from encProd encL bal
-  have op := listGetDWithInput cache opIndex 0
-  have unit := listGetDWithInput cache unitIndex 0
-  have joins := binary_mul' (binary_sub' count (const 1)) op
-  have node := (fst encL eAugNode).prod (augNodeToData_polyTime (snd encL eAugNode))
-  have hsizeStep : ComputableInPolyTime
-      (fun p : List ℕ × AugNode => p.2.sizeStepFast (fun j => p.1.getD j 0))
-      (encProd encL eAugNode) encNat := by
-    have hcases := (eAugNodeData_elim_polyTime
-      (unary_to_binary.comp ((length_list encGate).comp (fst' leaf)))
-      (unary_to_binary.comp ((length_list encGate).comp (fst' member)))
-      (binary_add' second first)
-      (binary_add' first second)
-      replicated
-      parallelSum
-      (const (encOut := encNat) 0)
-      (const (encOut := encNat) 2)
-      (augFamily_sizeSum_polyTime (snd' family) (fst' family))
-      ((binary_beq' count (const 0)).ite unit
-        (binary_add' (augFamily_sizeSum_polyTime members count) joins))
-      (by
-        have hc := snd encL encNat
-        exact binary_add' (const 1) (binary_mul' (const 2) hc))).comp node
-    refine hcases.of_enc_eq fun p => ?_
-    congr 1
-    rcases p with ⟨acc, x⟩
-    cases x with
-    | balanced n op unit k fam =>
-      simp only [Function.comp_apply, augNodeToData, eAugNodeData_elim, eAugNodeData_toSum,
-        Sum.elim_inr, Sum.elim_inl, DagNode.sizeStepFast, DagCodeFamilySums.memberSizeSum,
-        beq_iff_eq]
-    | _ =>
-      simp [augNodeToData, eAugNodeData_elim, eAugNodeData_toSum, DagNode.sizeStepFast,
-        DagNode.sizeStep, DagCodeFamily.member, DagCodeFamilySums.memberSizeSum]
-  have houtStep : ComputableInPolyTime
-      (fun p : List ℕ × AugNode => p.2.outputsStepFast (fun j => p.1.getD j 0))
-      (encProd encL eAugNode) encNat := by
-    have hcases := (eAugNodeData_elim_polyTime
-      (unary_to_binary.comp ((length_list encNat).comp (snd' leaf)))
-      (unary_to_binary.comp ((length_list encNat).comp (snd' member)))
-      first
-      (binary_add' first second)
-      replicated
-      parallelSum
-      ((fst encNat eWireExpr).comp ((snd encNat _).comp
-        (snd encL (encProd encNat (encProd encNat eWireExpr)))))
-      ((fst encNat eSubstExpr).comp ((snd encNat _).comp
-        (snd encL (encProd encNat (encProd encNat eSubstExpr)))))
-      (augFamily_outputSum_polyTime (snd' family) (fst' family))
-      ((binary_beq' count (const 0)).ite unit
-        ((binary_beq' count (const 1)).ite (augFamily_outputSum_polyTime members (const 1)) op))
-      (snd encL encNat)).comp node
-    refine hcases.of_enc_eq fun p => ?_
-    congr 1
-    rcases p with ⟨acc, x⟩
-    cases x with
-    | balanced n op unit k fam =>
-      simp only [Function.comp_apply, augNodeToData, eAugNodeData_elim, eAugNodeData_toSum,
-        Sum.elim_inr, Sum.elim_inl, DagNode.outputsStepFast, DagCodeFamilySums.memberOutputSum,
-        beq_iff_eq]
-    | _ =>
-      simp [augNodeToData, eAugNodeData_elim, eAugNodeData_toSum, DagNode.outputsStepFast,
-        DagNode.outputsStep, DagCodeFamily.member, DagCodeFamilySums.memberOutputSum]
-  have harityStep : ComputableInPolyTime
-      (fun p : List ℕ × AugNode => p.2.aritySumStepFast (fun j => p.1.getD j 0))
-      (encProd encL eAugNode) encNat := by
-    have hcases := (eAugNodeData_elim_polyTime
-      (unary_to_binary.comp (dagArity_unary_polyTime (fst' leaf)))
-      (unary_to_binary.comp (dagArity_unary_polyTime (fst' member)))
-      (binary_add' second first)
-      (binary_add' first second)
-      replicated
-      parallelSum
-      (const (encOut := encNat) 0)
-      (const (encOut := encNat) 0)
-      (augFamily_aritySum_polyTime (snd' family) (fst' family))
-      ((binary_beq' count (const 0)).ite unit
-        (binary_add' (augFamily_aritySum_polyTime members count) joins))
-      (by
-        have hc := snd encL encNat
-        exact binary_mul' (const 4) hc)).comp node
-    refine hcases.of_enc_eq fun p => ?_
-    congr 1
-    rcases p with ⟨acc, x⟩
-    cases x with
-    | balanced n op unit k fam =>
-      simp only [Function.comp_apply, augNodeToData, eAugNodeData_elim, eAugNodeData_toSum,
-        Sum.elim_inr, Sum.elim_inl, DagNode.aritySumStepFast, DagCodeFamilySums.memberAritySum,
-        beq_iff_eq]
-    | _ =>
-      simp [augNodeToData, eAugNodeData_elim, eAugNodeData_toSum, DagNode.aritySumStepFast,
-        DagNode.aritySumStep, DagCodeFamily.member, DagCodeFamilySums.memberAritySum]
-  exact eDagCache_mk_polyTime
-    (dagTable_nat_polyTime hD DagNode.sizeStepFast hsizeStep fun x acc B h =>
+  have stepCases {f : List ℕ × AugNode → ℕ}
+      (h : ComputableInPolyTime (fun p : List ℕ × AugNode =>
+        DagNode.casesOn p.2
+          (fun n cd => f (p.1, .leaf n cd)) (fun n fam t => f (p.1, .gen n fam t))
+          (fun n d c => f (p.1, .comp n d c)) (fun n c d => f (p.1, .append n c d))
+          (fun n k c => f (p.1, .replicate n k c)) (fun n a b c => f (p.1, .parallel n a b c))
+          (fun n m e => f (p.1, .wire n m e)) (fun n m ρ => f (p.1, .subst n m ρ))
+          (fun n k fam => f (p.1, .pi n k fam))
+          (fun n op unit k fam => f (p.1, .balanced n op unit k fam))
+          (fun cnt => f (p.1, .propagate cnt))) (encProd (encList encNat) eAugNode) encNat) :
+      ComputableInPolyTime f (encProd (encList encNat) eAugNode) encNat :=
+    h.of_enc_eq fun ⟨_, x⟩ => by cases x <;> rfl
+  refine eDagCache_mk_polyTime
+    (dagTable_nat_polyTime hD DagNode.sizeStepFast ?_ fun x acc B h =>
       (stepFast_size_le x acc B h).1)
-    (dagTable_nat_polyTime hD DagNode.outputsStepFast houtStep fun x acc B h =>
+    (dagTable_nat_polyTime hD DagNode.outputsStepFast ?_ fun x acc B h =>
       (stepFast_size_le x acc B h).2.1)
-    (dagTable_nat_polyTime hD DagNode.aritySumStepFast harityStep fun x acc B h =>
+    (dagTable_nat_polyTime hD DagNode.aritySumStepFast ?_ fun x acc B h =>
       (stepFast_size_le x acc B h).2.2)
+  all_goals
+    refine stepCases ?_
+    apply augNode_cases_polyTime (snd _ _)
+    all_goals dsimp only [DagNode.sizeStepFast, DagNode.outputsStepFast, DagNode.aritySumStepFast,
+      DagNode.sizeStep, DagNode.outputsStep, DagNode.aritySumStep, DagCodeFamily.member,
+      DagCodeFamilySums.memberSizeSum, DagCodeFamilySums.memberOutputSum,
+      DagCodeFamilySums.memberAritySum, AugFamily.instDagCodeFamily,
+      AugFamily.instDagCodeFamilySums]
+    all_goals repeat' (first | apply ite_decide | apply decide_eq_binary_polyTime)
+    all_goals fun_prop
 
 /-- A polynomial-time Boolean node step gives a polynomial-time table.
 Each node adds exactly one bit, so no growth estimate for the step is needed. -/
@@ -2138,91 +2049,21 @@ theorem dagTable_bool_polyTime {γ : Type} {encIn : γ ↪ List Bool}
 theorem dag_allGates_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → AugDag} (hD : ComputableInPolyTime D encIn eAugDag) :
     ComputableInPolyTime (fun z => (D z).allGates) encIn (encList encBool) := by
-  let encL := encList encBool
-  have hstep : ComputableInPolyTime
-      (fun p : List Bool × AugNode => p.2.allGatesStep (fun j => p.1.getD j false))
-      (encProd encL eAugNode) encBool := by
-    have hcases := (eAugNodeData_elim_polyTime
-      (by
-        let encLf := encProd encNat encCode
-        have hn := (fst encNat encCode).comp (snd encL encLf)
-        have hos := (snd (encList encGate) (encList encNat)).comp
-          ((snd encNat encCode).comp (snd encL encLf))
-        exact allWithInput (test := fun p w => decide (p.2.1 ≤ w)) hos
-          (binary_le' (hn.comp (fst (encProd encL encLf) encNat)) (snd _ _)))
-      (by
-        let encG := encProd encNat (encProd eAugFamily encNat)
-        have hn := (fst _ _).comp (snd encL encG)
-        have hfam := (fst _ _).comp ((snd _ _).comp (snd encL encG))
-        have ht := (snd _ _).comp ((snd _ _).comp (snd encL encG))
-        have hos := (snd (encList encGate) (encList encNat)).comp
-          (augFamily_memberCode_polyTime hfam ht)
-        exact allWithInput (test := fun p w => decide (p.2.1 ≤ w)) hos
-          (binary_le' (hn.comp (fst (encProd encL encG) encNat)) (snd _ _)))
-      (by
-        let encC := encProd encNat (encProd encUnary encUnary)
-        have hacc := fst encL encC
-        have hd := (fst _ _).comp ((snd _ _).comp (snd encL encC))
-        have hc := (snd _ _).comp ((snd _ _).comp (snd encL encC))
-        exact bool_or' (listGetDWithInput hacc hd false) (listGetDWithInput hacc hc false))
-      (by
-        let encA := encProd encNat (encProd encUnary encUnary)
-        have hacc := fst encL encA
-        have hc := (fst _ _).comp ((snd _ _).comp (snd encL encA))
-        have hd := (snd _ _).comp ((snd _ _).comp (snd encL encA))
-        exact bool_and' (listGetDWithInput hacc hc false) (listGetDWithInput hacc hd false))
-      (by
-        let encR := encProd encNat (encProd encNat encUnary)
-        have hacc := fst encL encR
-        have hc := (snd _ _).comp ((snd _ _).comp (snd encL encR))
-        exact listGetDWithInput hacc hc false)
-      (by
-        let encP := encProd encNat (encProd encNat (encProd encUnary encUnary))
-        have hacc := fst encL encP
-        have ha := (fst _ _).comp ((snd _ _).comp ((snd _ _).comp (snd encL encP)))
-        have hb := (snd _ _).comp ((snd _ _).comp ((snd _ _).comp (snd encL encP)))
-        exact bool_and' (listGetDWithInput hacc ha false) (listGetDWithInput hacc hb false))
-      (by
-        let encW := encProd encNat (encProd encNat eWireExpr)
-        have hm := (fst _ _).comp ((snd _ _).comp (snd encL encW))
-        exact binary_beq' hm (const 0))
-      (by
-        let encS := encProd encNat (encProd encNat eSubstExpr)
-        have hm := (fst _ _).comp ((snd _ _).comp (snd encL encS))
-        exact binary_beq' hm (const 0))
-      (by
-        let encPi := encProd encNat (encProd encNat eAugFamily)
-        have hn := (fst _ _).comp (snd encL encPi)
-        have hfam := (snd _ _).comp ((snd _ _).comp (snd encL encPi))
-        exact augFamily_outputsAllGates_polyTime (m := fun p => p.2.2.1) hfam hn)
-      (by
-        let encB := encProd encNat (encProd encUnary (encProd encUnary (encProd encNat eAugFamily)))
-        have hacc := fst encL encB
-        have hn := (fst _ _).comp (snd encL encB)
-        have hpl := (snd _ _).comp (snd encL encB)
-        have hop := (fst _ _).comp hpl
-        have hunit := (fst _ _).comp ((snd _ _).comp hpl)
-        have hk := (fst _ _).comp ((snd _ _).comp ((snd _ _).comp hpl))
-        have hfam := (snd _ _).comp ((snd _ _).comp ((snd _ _).comp hpl))
-        have hos0 := (snd (encList encGate) (encList encNat)).comp
-          (augFamily_memberCode_polyTime hfam (const 0))
-        have hall0 := allWithInput (test := fun p w => decide (p.2.1 ≤ w)) hos0
-          (binary_le' (hn.comp (fst (encProd encL encB) encNat)) (snd _ _))
-        exact (binary_beq' hk (const 0)).ite (listGetDWithInput hacc hunit false)
-          ((binary_beq' hk (const 1)).ite hall0 (listGetDWithInput hacc hop false)))
-      (const true)).comp
-      ((fst encL eAugNode).prod (augNodeToData_polyTime (snd encL eAugNode)))
-    refine hcases.of_enc_eq fun p => ?_
-    congr 1
-    rcases p with ⟨acc, x⟩
-    cases x with
-    | balanced n op unit k fam =>
-      simp only [Function.comp_apply, augNodeToData, eAugNodeData_elim, eAugNodeData_toSum,
-        Sum.elim_inr, Sum.elim_inl, DagNode.allGatesStep, DagCodeFamily.member, beq_iff_eq]
-    | _ =>
-      simp [augNodeToData, eAugNodeData_elim, eAugNodeData_toSum, DagNode.allGatesStep,
-        DagCodeFamily.member]
-  exact dagTable_bool_polyTime hD DagNode.allGatesStep hstep
+  refine dagTable_bool_polyTime hD DagNode.allGatesStep ?_
+  unfold DagNode.allGatesStep DagCodeFamily.member
+  unfold_matches
+  apply augNode_cases_polyTime (snd _ _)
+  all_goals try dsimp only [AugFamily.instDagCodeFamily]
+  all_goals repeat' (first
+    | apply ite_decide
+    | apply decide_eq_binary_polyTime
+    | apply bool_and'
+    | apply bool_or')
+  all_goals first
+    | exact augFamily_outputsAllGates_polyTime (m := fun p => p.2.2.1) (by fun_prop) (by fun_prop)
+    | fun_prop
+
+end CacheAndAllGates
 
 /-! #### `adviceGateSliceRange`, `adviceLinkSliceRange`, `augOutPreBound`, `augRemBound` -/
 
@@ -2238,11 +2079,10 @@ private theorem actionClockOutPreBound_polyTime {γ : Type} {encIn : γ ↪ List
     (hw : ComputableInPolyTime w encIn encUnary) :
     ComputableInPolyTime (fun x => actionClockOutPreBound (L x) (r x) (w x)) encIn encUnary := by
   unfold actionClockOutPreBound aluWidth
-  have haddrCode := rawCodeOutputs_length_polyTime (eClockLeaves_addrCode_polyTime hL)
-  have hfamilyCode := rawCodeOutputs_length_polyTime (eClockLeaves_familyCode_polyTime hL)
-  have haluCode := rawCodeOutputs_length_polyTime (eClockLeaves_aluCode_polyTime hL)
-  dsimp only
-  fun_prop
+  have h1 := rawCodeOutputs_length_polyTime (eClockLeaves_addrCode_polyTime hL)
+  have h2 := rawCodeOutputs_length_polyTime (eClockLeaves_familyCode_polyTime hL)
+  have h3 := rawCodeOutputs_length_polyTime (eClockLeaves_aluCode_polyTime hL)
+  dsimp only; fun_prop
 
 private theorem actionClockArgPrevBound_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {L : γ → ClockLeaves} {r w t : γ → ℕ}
@@ -2253,11 +2093,9 @@ private theorem actionClockArgPrevBound_polyTime {γ : Type} {encIn : γ ↪ Lis
     ComputableInPolyTime (fun x => actionClockArgPrevBound (L x) (r x) (w x) (t x))
       encIn encUnary := by
   unfold actionClockArgPrevBound aluWidth
-  have hkp := pcBits_polyTime (eClockLeaves_progLen_polyTime hL)
-  have hd := batchLookupDepth_polyTime ht hkp
-  have haddrCode := rawCodeOutputs_length_polyTime (eClockLeaves_addrCode_polyTime hL)
-  dsimp only
-  fun_prop
+  have h1 := batchLookupDepth_polyTime ht (pcBits_polyTime (eClockLeaves_progLen_polyTime hL))
+  have h2 := rawCodeOutputs_length_polyTime (eClockLeaves_addrCode_polyTime hL)
+  dsimp only; fun_prop
 
 private theorem eventCircuitryOutPreBound_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {L : γ → ClockLeaves} {r w k : γ → ℕ}
@@ -2268,13 +2106,12 @@ private theorem eventCircuitryOutPreBound_polyTime {γ : Type} {encIn : γ ↪ L
     ComputableInPolyTime (fun x => eventCircuitryOutPreBound (L x) (r x) (w x) (k x))
       encIn encUnary := by
   unfold eventCircuitryOutPreBound rowWidth actionWidth packetWidth
-  have hBact := actionClockOutPreBound_polyTime hL hr hw
-  have hallInputsCode := rawCodeOutputs_length_polyTime (eClockLeaves_allInputsCode_polyTime hL)
-  have hselCode := rawCodeOutputs_length_polyTime (eClockLeaves_selCode_polyTime hL)
-  have hcmpCode := rawCodeOutputs_length_polyTime (eClockLeaves_cmpCode_polyTime hL)
-  have hemitCode := rawCodeOutputs_length_polyTime (eClockLeaves_emitCode_polyTime hL)
-  dsimp only
-  fun_prop
+  have h0 := actionClockOutPreBound_polyTime hL hr hw
+  have h1 := rawCodeOutputs_length_polyTime (eClockLeaves_allInputsCode_polyTime hL)
+  have h2 := rawCodeOutputs_length_polyTime (eClockLeaves_selCode_polyTime hL)
+  have h3 := rawCodeOutputs_length_polyTime (eClockLeaves_cmpCode_polyTime hL)
+  have h4 := rawCodeOutputs_length_polyTime (eClockLeaves_emitCode_polyTime hL)
+  dsimp only; fun_prop
 
 private theorem eventCircuitryArgPrevBound_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {L : γ → ClockLeaves} {r w k t : γ → ℕ}
@@ -2286,12 +2123,11 @@ private theorem eventCircuitryArgPrevBound_polyTime {γ : Type} {encIn : γ ↪ 
     ComputableInPolyTime (fun x => eventCircuitryArgPrevBound (L x) (r x) (w x) (k x) (t x))
       encIn encUnary := by
   unfold eventCircuitryArgPrevBound rowWidth actionWidth packetWidth
-  have hBact := actionClockOutPreBound_polyTime hL hr hw
-  have hCact := actionClockArgPrevBound_polyTime hL hr hw ht
-  have hallInputsCode := rawCodeOutputs_length_polyTime (eClockLeaves_allInputsCode_polyTime hL)
-  have hselCode := rawCodeOutputs_length_polyTime (eClockLeaves_selCode_polyTime hL)
-  dsimp only
-  fun_prop
+  have h0 := actionClockOutPreBound_polyTime hL hr hw
+  have h1 := actionClockArgPrevBound_polyTime hL hr hw ht
+  have h2 := rawCodeOutputs_length_polyTime (eClockLeaves_allInputsCode_polyTime hL)
+  have h3 := rawCodeOutputs_length_polyTime (eClockLeaves_selCode_polyTime hL)
+  dsimp only; fun_prop
 
 /-- Unary `augOutPreBound` (polynomial in `|ClockLeaves|, r, w, log t`). -/
 theorem augOutPreBound_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -2308,12 +2144,11 @@ theorem augOutPreBound_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       encIn encUnary := by
   unfold augOutPreBound
   have hW := unary_add' hw (const 1)
-  have hkOrig := busWidth_polyTime hr hW hpc ht
   have hu := writerTicks_polyTime (unary_to_binary.comp hW) hn ht
-  have hkWriter := busWidth_polyTime (const (encOut := encUnary) 40) hW (const 0) hu
-  have hBo := unary_mul' (eventCircuitryOutPreBound_polyTime horig hr hW hkOrig) (const 2)
-  have hBw := eventCircuitryOutPreBound_polyTime hwrit (const (encOut := encUnary) 40) hW hkWriter
-  exact unary_mul' (unary_add' (unary_add' hBo hBw) (const 1)) (const 2)
+  have h1 := eventCircuitryOutPreBound_polyTime horig hr hW (busWidth_polyTime hr hW hpc ht)
+  have h2 := eventCircuitryOutPreBound_polyTime hwrit (const (encOut := encUnary) 40) hW
+    (busWidth_polyTime (const (encOut := encUnary) 40) hW (const 0) hu)
+  exact unary_mul' (unary_add' (unary_add' (unary_mul' h1 (const 2)) h2) (const 1)) (const 2)
 
 /-- Unary `augRemBound` (polynomial in `|ClockLeaves|, r, w, log(adviceLen + t + n)`). -/
 theorem augRemBound_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -2331,39 +2166,38 @@ theorem augRemBound_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       encIn encUnary := by
   unfold augRemBound probeWidth
   have hW := unary_add' hw (const 1)
-  have hWB := unary_to_binary.comp hW
-  have hkOrig := busWidth_polyTime hr hW hpc ht
+  have hWB : ComputableInPolyTime (fun z => w z + 1) encIn encNat := unary_to_binary.comp hW
   have hu := writerTicks_polyTime hWB hn ht
-  have hkWriter := busWidth_polyTime (const (encOut := encUnary) 40) hW (const 0) hu
   have hnReads := bitCount_polyTime hWB hn ht
-  have hBorigClk := eventCircuitryOutPreBound_polyTime horig hr hW hkOrig
-  have hCorigClk := eventCircuitryArgPrevBound_polyTime horig hr hW hkOrig ht
-  have hdAdv := binary_clog_two.comp (binary_add' hadv ht)
-  have hW1 := unary_add' hW (const 1)
-  have hRWadv := unary_add' (unary_add' hW1 hdAdv)
-    (unary_add' (unary_add' hW1 (unary_add' hW hW)) (const 1))
-  have hCatc := unary_add' (unary_mul' (unary_mul' (const 4) hRWadv)
-    (unary_add' (unary_mul' (const 49) hdAdv) (const 80))) (const 2)
-  have hpw := unary_add' (unary_add' hW1 hW) (const 1)
-  have hCappAdv := unary_add' (unary_mul' hpw hCatc) (const 4)
-  have hBo := unary_mul' hBorigClk (const 2)
-  have hCo := unary_add' (unary_add' (const 1) (unary_mul' hBorigClk hCappAdv)) hCorigClk
+  have hkOrig := busWidth_polyTime hr hW hpc ht
+  have hkWriter := busWidth_polyTime (const (encOut := encUnary) 40) hW (const 0) hu
+  have hdAdv : ComputableInPolyTime (fun z => Nat.clog 2 (adviceLen z + t z)) encIn encUnary :=
+    binary_clog_two.comp (binary_add' hadv ht)
+  have hdW : ComputableInPolyTime
+      (fun z => Nat.clog 2 (t z * 3 + writerTicks (w z + 1) (n z) (t z) +
+        StreamPipeline.bitCount (w z + 1) (n z) (t z))) encIn encUnary :=
+    binary_clog_two.comp (binary_add' (binary_add' (binary_mul' ht (const 3)) hu) hnReads)
+  have hBorig := eventCircuitryOutPreBound_polyTime horig hr hW hkOrig
+  have hCorig := eventCircuitryArgPrevBound_polyTime horig hr hW hkOrig ht
   have hBw := eventCircuitryOutPreBound_polyTime hwrit (const (encOut := encUnary) 40) hW hkWriter
-  have hCw := eventCircuitryArgPrevBound_polyTime hwrit (const (encOut := encUnary) 40) hW
-    hkWriter hu
-  have hBclk := unary_add' (unary_add' hBo hBw) (const 1)
-  have hCclk := unary_add' (unary_add' hCo hCw) (const 9)
-  have hrawW := unary_add' (unary_add' hW1 hW) (const 1)
-  have hdW := binary_clog_two.comp
-    (binary_add' (binary_add' (binary_mul' ht (const 3)) hu) hnReads)
-  have hRWw := unary_add' (unary_add' hW1 hdW)
-    (unary_add' (unary_add' hW1 (unary_add' hW hW)) (const 1))
-  have hCwChk := unary_add' (unary_mul' (unary_add' (const 2) hrawW)
-    (unary_add' (unary_mul' (unary_add' (const 1) hrawW)
-      (unary_add' (unary_mul' (unary_mul' (const 4) hRWw)
-        (unary_add' (unary_mul' (const 49) hdW) (const 80))) (const 2)))
-      (const 2))) (const 2)
-  have hCappW := unary_add' (unary_mul' (unary_add' (const 4) hpw) hCwChk) (const 4)
-  exact unary_add' (unary_add' (const 1) (unary_mul' hBclk hCappW)) hCclk
+  have hCw := eventCircuitryArgPrevBound_polyTime hwrit
+    (const (encOut := encUnary) 40) hW hkWriter hu
+  have hW1 := unary_add' hW (const 1)
+  have hpw := unary_add' (unary_add' hW1 hW) (const 1)
+  have hCatc {f : γ → ℕ} (hf : ComputableInPolyTime f encIn encUnary) :
+      ComputableInPolyTime (fun z =>
+        4 * ((w z + 1 + 1 + f z) + ((w z + 1 + 1 + (w z + 1 + (w z + 1))) + 1)) *
+          (49 * f z + 80) + 2) encIn encUnary :=
+    unary_add' (unary_mul' (unary_mul' (const 4)
+      (unary_add' (unary_add' hW1 hf) (unary_add' (unary_add' hW1 (unary_add' hW hW)) (const 1))))
+      (unary_add' (unary_mul' (const 49) hf) (const 80))) (const 2)
+  have hCo := unary_add' (unary_add' (const 1)
+    (unary_mul' hBorig (unary_add' (unary_mul' hpw (hCatc hdAdv)) (const 4)))) hCorig
+  have hCwChk := unary_add' (unary_mul' (unary_add' (const 2) hpw)
+    (unary_add' (unary_mul' (unary_add' (const 1) hpw) (hCatc hdW)) (const 2))) (const 2)
+  exact unary_add' (unary_add' (const 1)
+    (unary_mul' (unary_add' (unary_add' (unary_mul' hBorig (const 2)) hBw) (const 1))
+      (unary_add' (unary_mul' (unary_add' (const 4) hpw) hCwChk) (const 4))))
+    (unary_add' (unary_add' hCo hCw) (const 9))
 
 end Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime

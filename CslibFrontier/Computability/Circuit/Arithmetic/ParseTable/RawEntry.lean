@@ -103,87 +103,71 @@ enc_structure encRawTorusEntry : RawTorusEntry where
   (a.axes.all (rawTorusAxisValid a.modulus a.one.length a.digits) &&
     acceptsProjectedModularEval (((a.modulus, a.inputs, a.code), a.weights), a.guess))
 
-private theorem checkedPower_polyTime :
-    ComputableInPolyTime (fun a : RawTorusAxis => a.1.checkedPower) encRawTorusAxis
-      (Turing.MultiTapeTM.encOption encNat) :=
-  computableInPolyTime_entryCoordinateCheckedPower.comp (fst _ _)
-
 private theorem rawTorusAxisValid_polyTime :
     ComputableInPolyTime
       (fun q : (ℕ × ℕ × ℕ) × RawTorusAxis => rawTorusAxisValid q.1.1 q.1.2.1 q.1.2.2 q.2)
       (encProd (encProd encNat (encProd encUnary encUnary)) encRawTorusAxis) encBool := by
   let enc := encProd (encProd encNat (encProd encUnary encUnary)) encRawTorusAxis
   have hp : ComputableInPolyTime (fun q => q.1.1) enc encNat := (fst _ _).fst'
-  have hb : ComputableInPolyTime (fun q => q.1.2.1) enc encUnary := (fst _ _).snd'.fst'
-  have hw : ComputableInPolyTime (fun q => q.1.2.2) enc encUnary := (fst _ _).snd'.snd'
   have hpoint : ComputableInPolyTime (fun q => q.2.2) enc (encList encNat) := (snd _ _).snd'
-  have hpower := checkedPower_polyTime.comp (snd (encProd encNat (encProd encUnary encUnary)) _)
-  have hres : ComputableInPolyTime (fun q => q.2.2.all fun x => decide (x < q.1.1))
-      enc encBool :=
-    allWith (test := fun r : ℕ × ℕ => decide (r.2 < r.1))
-      (binary_lt' (snd _ _) (fst _ _)) hp hpoint
-  have hnonzero : ComputableInPolyTime (fun q => q.2.2.any fun x => decide (0 < x))
-      enc encBool :=
-    anyWithInput hpoint (binary_lt' (const 0) (snd _ _))
-  apply bool_and' (bool_and' (unary_decide_eq
-    ((ComputableInPolyTime.length encNat).comp hpoint) hb) hres)
-  exact bool_and' hnonzero
-    (bool_and' (optionIsSome hpower) (unary_le' (binary_size.comp (optionGetDWithInput hpower
-      (const 0))) hw))
+  have hpower : ComputableInPolyTime (fun q : (ℕ × ℕ × ℕ) × RawTorusAxis => q.2.1.checkedPower)
+      enc (Turing.MultiTapeTM.encOption encNat) :=
+    computableInPolyTime_entryCoordinateCheckedPower.comp (snd _ _).fst'
+  have hres := allWith (test := fun r : ℕ × ℕ => decide (r.2 < r.1))
+    (binary_lt' (snd _ _) (fst _ _)) hp hpoint
+  have hnz := anyWithInput (test := fun _ x => decide (0 < x)) hpoint
+    (binary_lt' (const 0) (snd enc encNat))
+  unfold rawTorusAxisValid
+  exact bool_and' (bool_and' (unary_decide_eq (by fun_prop) (by fun_prop)) hres)
+    (bool_and' hnz (bool_and' (optionIsSome hpower)
+      (unary_le' (binary_size.comp (optionGetDWithInput hpower (const 0))) (by fun_prop))))
 
 private theorem rawTorusAxisInputs_polyTime :
     ComputableInPolyTime (fun q : (ℕ × List ℕ) × RawTorusAxis =>
       rawTorusAxisInputs q.1.1 q.1.2 q.2)
       (encProd (encProd encUnary (encList encNat)) encRawTorusAxis) (encList encNat) := by
   let enc := encProd (encProd encUnary (encList encNat)) encRawTorusAxis
-  have hw : ComputableInPolyTime (fun q => q.1.1) enc encUnary := (fst _ _).fst'
   have hone : ComputableInPolyTime (fun q => q.1.2) enc (encList encNat) := (fst _ _).snd'
-  have hpoint : ComputableInPolyTime (fun q => q.2.2) enc (encList encNat) := (snd _ _).snd'
-  have hpower := checkedPower_polyTime.comp (snd (encProd encUnary (encList encNat)) _)
-  have hdigit : ComputableInPolyTime (fun q : ((ℕ × List ℕ) × RawTorusAxis) × ℕ =>
-      if (q.1.2.1.checkedPower.getD 0).testBit q.2 then q.1.1.2
-      else List.replicate q.1.1.2.length 0)
-      (encProd enc encUnary) (encList encNat) := by
-    have ht := binary_testBit
-      ((optionGetDWithInput hpower (const 0)).comp (fst enc encUnary)) (snd enc encUnary)
-    exact ite ht (hone.comp (fst _ _))
-      (replicate (((ComputableInPolyTime.length encNat).comp hone).comp (fst _ _)) (const 0))
-  exact listAppend' hpoint ((flatten encNat).comp (mapWithInput (range.comp hw) hdigit))
+  have hpower : ComputableInPolyTime (fun q : (ℕ × List ℕ) × RawTorusAxis => q.2.1.checkedPower)
+      enc (Turing.MultiTapeTM.encOption encNat) :=
+    computableInPolyTime_entryCoordinateCheckedPower.comp (snd _ _).fst'
+  have hdigit := ite
+    (binary_testBit ((optionGetDWithInput hpower (const 0)).comp (fst enc encUnary))
+      (snd enc encUnary))
+    (hone.comp (fst enc encUnary))
+    (replicate (((ComputableInPolyTime.length encNat).comp hone).comp (fst enc encUnary)) (const 0))
+  exact listAppend' (by fun_prop) ((flatten encNat).comp (mapWithInput (by fun_prop) hdigit))
 
 /-- Raw box checks, basis lookups, powering-digit initialization and modular comparison are
 one polynomial-time Boolean computation. -/
 theorem computableInPolyTime_RawTorusEntry_accepts :
     ComputableInPolyTime RawTorusEntry.accepts encRawTorusEntry encBool := by
-  have h := id' (encIn := encRawTorusEntry)
-  have hp := encRawTorusEntry_modulus_polyTime h
-  have hw := encRawTorusEntry_digits_polyTime h
-  have ha := encRawTorusEntry_axes_polyTime h
-  have hone := encRawTorusEntry_one_polyTime h
-  have hsr := encRawTorusEntry_sourceRows_polyTime h
-  have htr := encRawTorusEntry_targetRows_polyTime h
-  have hsi := encRawTorusEntry_source_polyTime h
-  have hti := encRawTorusEntry_target_polyTime h
-  have hc := encRawTorusEntry_code_polyTime h
-  have hg := encRawTorusEntry_guess_polyTime h
-  have hb := (ComputableInPolyTime.length encNat).comp hone
-  have haxes := allWith rawTorusAxisValid_polyTime (hp.prod (hb.prod hw)) ha
-  have haxis : ComputableInPolyTime
-      (fun a : RawTorusEntry × RawTorusAxis => rawTorusAxisInputs a.1.digits a.1.one a.2)
-      (encProd encRawTorusEntry encRawTorusAxis) (encList encNat) :=
-    rawTorusAxisInputs_polyTime.comp (((hw.prod hone).comp (fst _ _)).prod (snd _ _))
+  unfold RawTorusEntry.accepts RawTorusEntry.inputs RawTorusEntry.weights
+  have haxes := allWith rawTorusAxisValid_polyTime
+    (by fun_prop : ComputableInPolyTime
+      (fun a : RawTorusEntry => (a.modulus, a.one.length, a.digits))
+      encRawTorusEntry (encProd encNat (encProd encUnary encUnary)))
+    (encRawTorusEntry_axes_polyTime id')
   have haxisInputs := mapWithInput (encA := encRawTorusAxis) (encB := encList encNat)
-    (f := fun (a : RawTorusEntry) axis => rawTorusAxisInputs a.digits a.one axis) ha haxis
-  have hinit : ComputableInPolyTime RawTorusEntry.inputs encRawTorusEntry (encList encNat) :=
-    listAppend' ((flatten encNat).comp haxisInputs) (listGetD_binary [] hsr hsi)
-  have hweights : ComputableInPolyTime RawTorusEntry.weights encRawTorusEntry (encList encNat) :=
-    listGetD_binary [] htr hti
-  have hsCount := unary_to_binary.comp ((ComputableInPolyTime.length (encList encNat)).comp hsr)
-  have htCount := unary_to_binary.comp ((ComputableInPolyTime.length (encList encNat)).comp htr)
-  have hs := binary_lt' hsi hsCount
-  have ht := binary_lt' hti htCount
-  exact bool_and' (bool_and' (bool_and' (binary_lt' hg hp) hs) ht)
-    (bool_and' haxes (computableInPolyTime_acceptsProjectedModularEval.comp
-      (((hp.prod (hinit.prod hc)).prod hweights).prod hg)))
+    (f := fun (a : RawTorusEntry) axis => rawTorusAxisInputs a.digits a.one axis)
+    (encRawTorusEntry_axes_polyTime id')
+    (rawTorusAxisInputs_polyTime.comp
+      ((((encRawTorusEntry_digits_polyTime id').prod
+        (encRawTorusEntry_one_polyTime id')).comp (fst _ _)).prod (snd _ _)))
+  have hinit : ComputableInPolyTime
+      (fun a : RawTorusEntry =>
+        (a.axes.map (rawTorusAxisInputs a.digits a.one)).flatten ++ a.sourceRows.getD a.source [])
+      encRawTorusEntry (encList encNat) :=
+    listAppend' ((flatten encNat).comp haxisInputs) (listGetD_binary [] (by fun_prop) (by fun_prop))
+  have hweights : ComputableInPolyTime (fun a : RawTorusEntry => a.targetRows.getD a.target [])
+      encRawTorusEntry (encList encNat) :=
+    listGetD_binary [] (by fun_prop) (by fun_prop)
+  have hsCount : ComputableInPolyTime (fun a : RawTorusEntry => a.sourceRows.length)
+      encRawTorusEntry encNat := unary_to_binary.comp (by fun_prop)
+  have htCount : ComputableInPolyTime (fun a : RawTorusEntry => a.targetRows.length)
+      encRawTorusEntry encNat := unary_to_binary.comp (by fun_prop)
+  exact bool_and' (bool_and' (bool_and' (by fun_prop) (by fun_prop)) (by fun_prop))
+    (bool_and' haxes (computableInPolyTime_acceptsProjectedModularEval.comp (by fun_prop)))
 
 
 /-- A uniform input length bound gives a fixed scratch reservation and clock.

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -363,7 +364,7 @@ theorem list_getElem?_augNode_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   ComputableInPolyTime.getElem? (encA := eAugNode) hl hi
 
 @[local fun_prop]
-private theorem list_getElem?_binary_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+theorem list_getElem?_binary_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {l : γ → List ℕ} {i : γ → ℕ}
     (hl : ComputableInPolyTime l encIn (encList encNat))
     (hi : ComputableInPolyTime i encIn encNat) :
@@ -458,6 +459,7 @@ private theorem balArgStep_polyTime :
     | apply ite_decide
     | apply sum_inl_polyTime
     | apply sum_inr_polyTime
+    | apply prod
     | apply binary_lt'
     | apply binary_le'
     | apply binary_add'
@@ -658,18 +660,8 @@ private theorem balArgRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
         fuel x * delta x + (eAugFamily (fam x)).length + 30
       16 * B + 20)
     (by
-      have hfuelPB := hfuel.polyBounded
-      have hllPB := (binary_size.comp (binary_add' hlo hlen)).polyBounded
-      have hlenPB := (binary_size.comp hlen).polyBounded
-      have hsopPB := (binary_size.comp hsop).polyBounded
-      have hiPB := (binary_size.comp hi).polyBounded
-      have hgPB := (binary_size.comp hgOff).polyBounded
-      have hfamPB := hfam.polyBounded_length
-      have hdelPB : PolyBounded (fun x => (encIn x).length) delta :=
-        (((hllPB.add hlenPB).add hsopPB).add hfamPB).add (PolyBounded.const 30)
-      have hBPB := ((((hllPB.add hiPB).add hgPB).add (hfuelPB.mul hdelPB)).add hfamPB).add
-        (PolyBounded.const 30)
-      exact ((PolyBounded.const 16).mul hBPB).add (PolyBounded.const 20))
+      have := binary_add' hlo hlen
+      growth_poly)
     (fun x s st hs hok => by
       dsimp only [balArgBound] at hok
       have hsd : s * delta x ≤ fuel x * delta x := Nat.mul_le_mul_right _ hs
@@ -1024,19 +1016,7 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (size := fun x =>
       let B := i x + N x + (k x).size + fuel x * stepB x + 40
       8 * B + 20)
-    (by
-      have hiPB := hi.polyBounded
-      have hfuelPB := hfuel.polyBounded
-      have hkPB := (binary_size.comp hk).polyBounded
-      have hNPB : PolyBounded (fun x => (encIn x).length) N :=
-        ((augDag_nodes_polyTime hD).polyBounded_length.add hK.polyBounded_length).add
-          (PolyBounded.const 30)
-      have hstepPB : PolyBounded (fun x => (encIn x).length) stepB :=
-        (hNPB.add (PolyBounded.const 4)).mul
-          ((((PolyBounded.const 4).mul hNPB).add hkPB).add (PolyBounded.const 40))
-      have hBPB := (((hiPB.add hNPB).add hkPB).add (hfuelPB.mul hstepPB)).add
-        (PolyBounded.const 40)
-      exact ((PolyBounded.const 8).mul hBPB).add (PolyBounded.const 20))
+    (by growth_poly [augDag_nodes_polyTime hD])
     (fun x s st hs hok => by
       have hsm : s * stepB x ≤ fuel x * stepB x := Nat.mul_le_mul_right _ hs
       cases st with
@@ -2018,7 +1998,7 @@ private theorem outCont_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool}
     (id'.prod hk)).of_enc_eq fun x => by
       dsimp only [Function.comp_apply]; cases k x <;> simp [eOutCont_elim, eOutCont_toSum]
 
-private theorem outState_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool} {encB : β ↪ List Bool}
+theorem outState_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool} {encB : β ↪ List Bool}
     {st : γ → OutState}
     {fCall : γ → ℕ → ℕ → ℕ → List OutCont → β}
     {fRet : γ → Option ℕ → List OutCont → β} {fFail : γ → β}
@@ -2433,19 +2413,7 @@ theorem outRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
         (fun _ hw => (Nat.size_le_size hw).trans (by omega)) (outStateInv_size.mpr hok)))
     (size := fun x =>
       6 * U x + 6 * B x + (L0 x + 2 * steps x) * (20 * U x + 40 * B x + 41) + 12)
-    (by
-      have hstPB : PolyBounded (fun x => (encIn x).length) L0 := hst0.polyBounded_length
-      have hstP := hsteps.polyBounded
-      have hcapPB := (binary_size.comp hcap).polyBounded
-      have hUPB : PolyBounded (fun x => (encIn x).length) U :=
-        ((augDag_nodes_polyTime hD).polyBounded_length.add hstPB).add (PolyBounded.const 4)
-      have hBPB : PolyBounded (fun x => (encIn x).length) B :=
-        ((((augDag_nodes_polyTime hD).polyBounded_length.add hK.polyBounded_length).add
-          hcapPB).add hstPB).add (PolyBounded.const 4)
-      exact ((((PolyBounded.const 6).mul hUPB).add ((PolyBounded.const 6).mul hBPB)).add
-        ((hstPB.add ((PolyBounded.const 2).mul hstP)).mul
-          ((((PolyBounded.const 20).mul hUPB).add ((PolyBounded.const 40).mul hBPB)).add
-            (PolyBounded.const 41)))).add (PolyBounded.const 12))
+    (by growth_poly [augDag_nodes_polyTime hD])
     (fun x s st hs hok => by
       have hle := length_eOutState_le hok
       have hmul : (L0 x + 2 * s) * (20 * U x + 40 * B x + 41) ≤
@@ -3071,6 +3039,7 @@ private theorem balGateStep_polyTime :
     | apply ite_decide
     | apply sum_inl_polyTime
     | apply sum_inr_polyTime
+    | apply prod
     | apply binary_lt'
     | apply binary_le'
     | apply binary_add'
@@ -3208,27 +3177,7 @@ private theorem balGateRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
         (by dsimp only [B, B0]; omega) le_rfl hok)
     (size := fun x =>
       6 * U x + 10 * B x + (L0 x + bf x) * (20 * U x + 40 * B x + 41) + 16)
-    (by
-      have hksPB : PolyBounded (fun x => (encIn x).length) L0 := hks.polyBounded_length
-      have hfPB := hf.polyBounded
-      have hbnPB := hbn.polyBounded
-      have hbfPB := hbf.polyBounded
-      have hnPB := (binary_size.comp hn).polyBounded
-      have hsopPB := (binary_size.comp hsop).polyBounded
-      have hloPB := (binary_size.comp hlo).polyBounded
-      have hlenPB := (binary_size.comp hlen).polyBounded
-      have hgPB := (binary_size.comp hg).polyBounded
-      have hUPB : PolyBounded (fun x => (encIn x).length) U :=
-        (((hfPB.add hbnPB).add hbfPB).add hksPB).add (PolyBounded.const 4)
-      have hB0PB : PolyBounded (fun x => (encIn x).length) B0 :=
-        ((((hnPB.add hloPB).add hlenPB).add hgPB).add hksPB).add (PolyBounded.const 4)
-      have hBPB : PolyBounded (fun x => (encIn x).length) B :=
-        ((((PolyBounded.const 2).mul hB0PB).add hfam.polyBounded_length).add hsopPB).add
-          (PolyBounded.const 30)
-      exact ((((PolyBounded.const 6).mul hUPB).add ((PolyBounded.const 10).mul hBPB)).add
-        ((hksPB.add hbfPB).mul
-          ((((PolyBounded.const 20).mul hUPB).add ((PolyBounded.const 40).mul hBPB)).add
-            (PolyBounded.const 41)))).add (PolyBounded.const 16))
+    (by growth_poly)
     (fun x s st hs hok => by
       have hok' : balGateStateOk (L0 x + s) (U x) (B x) st := by
         cases st with
@@ -3253,50 +3202,14 @@ private theorem balGateRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   cases (balGateStep ((n x, sop x, fam x), (f x, bn x)))^[bf x]
       (.inl (bf x, lo x, len x, g x, ks x)) <;> rfl
 
-private theorem balGateRun_fst_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {n sop : γ → ℕ} {fam : γ → AugFamily} {f bn bf lo len g : γ → ℕ} {ks : γ → List OutCont}
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hsop : ComputableInPolyTime sop encIn encNat)
-    (hfam : ComputableInPolyTime fam encIn eAugFamily)
-    (hf : ComputableInPolyTime f encIn encUnary)
-    (hbn : ComputableInPolyTime bn encIn encUnary)
-    (hbf : ComputableInPolyTime bf encIn encUnary)
-    (hlo : ComputableInPolyTime lo encIn encNat)
-    (hlen : ComputableInPolyTime len encIn encNat)
-    (hg : ComputableInPolyTime g encIn encNat)
-    (hks : ComputableInPolyTime ks encIn (encList eOutCont)) :
-    ComputableInPolyTime
-      (fun x => (balGateRun (n x) (sop x) (fam x) (f x) (bn x) (bf x)
-        (lo x) (len x) (g x) (ks x)).1)
-      encIn (encSum (encProd encNat encNat) encNat) :=
-  fst' (balGateRun_polyTime hn hsop hfam hf hbn hbf hlo hlen hg hks)
-
-@[local fun_prop]
-private theorem balGateRun_snd_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {n sop : γ → ℕ} {fam : γ → AugFamily} {f bn bf lo len g : γ → ℕ} {ks : γ → List OutCont}
-    (hn : ComputableInPolyTime n encIn encNat)
-    (hsop : ComputableInPolyTime sop encIn encNat)
-    (hfam : ComputableInPolyTime fam encIn eAugFamily)
-    (hf : ComputableInPolyTime f encIn encUnary)
-    (hbn : ComputableInPolyTime bn encIn encUnary)
-    (hbf : ComputableInPolyTime bf encIn encUnary)
-    (hlo : ComputableInPolyTime lo encIn encNat)
-    (hlen : ComputableInPolyTime len encIn encNat)
-    (hg : ComputableInPolyTime g encIn encNat)
-    (hks : ComputableInPolyTime ks encIn (encList eOutCont)) :
-    ComputableInPolyTime
-      (fun x => (balGateRun (n x) (sop x) (fam x) (f x) (bn x) (bf x)
-        (lo x) (len x) (g x) (ks x)).2)
-      encIn (encList eOutCont) :=
-  snd' (balGateRun_polyTime hn hsop hfam hf hbn hbf hlo hlen hg hks)
-
 private theorem gateDescStep_polyTime :
     ComputableInPolyTime (fun q : (AugDag × DagCache) × GateDescState => gateDescStep q.1 q.2)
       (encProd (encProd eAugDag eDagCache) eGateDescState) eGateDescState := by
   unfold gateDescStep eGateDescState
   unfold_matches
   repeat' (first
-    | apply balGateRun_fst_polyTime
+    | (apply fst'; apply balGateRun_polyTime)
+    | (apply snd'; apply balGateRun_polyTime)
     | apply sum_cases_polyTime
     | apply nat_cases_unary_polyTime
     | apply option_cases_polyTime
@@ -3305,6 +3218,7 @@ private theorem gateDescStep_polyTime :
     | apply decide_and_polyTime
     | apply sum_inl_polyTime
     | apply sum_inr_polyTime
+    | apply prod
     | apply binary_lt'
     | apply binary_eq'
     | polytime)
@@ -3527,20 +3441,7 @@ theorem gateDescBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       rwa [heq] at hstep)
     (size := fun x =>
       6 * U x + 6 * B x + (fuel x * U x) * (20 * U x + 40 * B x + 41) + 16)
-    (by
-      have hfPB := hfuel.polyBounded
-      have hiPB := hi.polyBounded
-      have hgPB := (binary_size.comp hg).polyBounded
-      have hUPB : PolyBounded (fun x => (encIn x).length) U :=
-        (((augDag_nodes_polyTime hD).polyBounded_length.add hfPB).add hiPB).add
-          (PolyBounded.const 4)
-      have hBPB : PolyBounded (fun x => (encIn x).length) B :=
-        ((((PolyBounded.const 3).mul (augDag_nodes_polyTime hD).polyBounded_length).add
-          hK.polyBounded_length).add hgPB).add (PolyBounded.const 30)
-      exact ((((PolyBounded.const 6).mul hUPB).add ((PolyBounded.const 6).mul hBPB)).add
-        ((hfPB.mul hUPB).mul
-          ((((PolyBounded.const 20).mul hUPB).add ((PolyBounded.const 40).mul hBPB)).add
-            (PolyBounded.const 41)))).add (PolyBounded.const 16))
+    (by growth_poly [augDag_nodes_polyTime hD])
     (fun x s st hs hok => by
       have hle := length_eGateDescState_le hok
       have hmul1 : s * U x ≤ fuel x * U x := Nat.mul_le_mul_right _ hs

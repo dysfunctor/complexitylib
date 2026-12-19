@@ -557,33 +557,40 @@ private theorem buildSortTraceAux_one_code_eq {D : AugDag} (hD : D.ChildrenEarli
   exact ⟨(hChainLeftId s7 s8 sT' hs mT' hS1 hIn8 hhs).trans hmT1,
     (hChainLeftId s8 s9 sF' hs mF' hS2 hIn hhs).trans hmF1⟩
 
+/-- The last two chains of a nontrivial sort both use the parallel pair from the
+preceding sort. The node equations also record the intermediate wires used for gate counts. -/
+private def SortChainNodes (D : AugDag) (r d sT sF sX : ℕ) : Prop :=
+  let n := arity (d + 1)
+  let a := sortTraceSize (d + 1)
+  let b := BitonicSort.mergeTraceSize (d + 2)
+  ∃ (hs mX w1 inner par idn w2 parH : ℕ),
+    D.nodes[sX]? = some (.comp ((n + n) * r) w1 inner) ∧
+    D.nodes[w1]? = some (.wire ((a + a) * 2 + (b * 2 + (n + n) * r))
+      (((a + a) + b) * 2 + (n + n) * r) idE) ∧
+    D.nodes[inner]? = some (.comp ((n + n) * r) par hs) ∧
+    D.nodes[par]? = some (.parallel ((a + a) * 2) ((n + n) * r) idn mX) ∧
+    D.nodes[idn]? = some (.wire ((a + a) * 2) ((a + a) * 2) idE) ∧
+    D.nodes[hs]? = some (.comp ((n + n) * r) w2 parH) ∧
+    D.nodes[w2]? = some (.wire (a * 2 + n * r + (a * 2 + n * r)) ((a + a) * 2 + (n + n) * r)
+      (DagSort.collectExpr a a n r)) ∧
+    D.nodes[parH]? = some (.parallel (n * r) (n * r) sT sF)
+
+private theorem SortChainNodes.children {D : AugDag} {r d sT sF sX : ℕ}
+    (nodes : SortChainNodes D r d sT sF sX) : sortTraceChildren D sX = some (sT, sF) := by
+  obtain ⟨_, _, _, _, _, _, _, _, hxSX, -, hxIn, -, -, hxHs, -, hxParH⟩ := nodes
+  simp [sortTraceChildren, compChild?, parallelChildren?, hxSX, hxIn, hxHs, hxParH]
+
 private theorem buildSortTraceAux_step_leafSpec {D : AugDag}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {r d' sT sF hs mX sX : ℕ}
-    (hAGhs : AllGatesTrue D hs)
-    (hpar : sortTraceChildren D sX = some (sT, sF))
-    (hsX : ∃ (w1 inner par idn w2 parH : ℕ),
-      D.nodes[sX]? = some (.comp ((arity (d' + 1) + arity (d' + 1)) * r) w1 inner) ∧
-      D.nodes[w1]? = some (.wire ((sortTraceSize (d' + 1) + sortTraceSize (d' + 1)) * 2 +
-        (BitonicSort.mergeTraceSize (d' + 2) * 2 + (arity (d' + 1) + arity (d' + 1)) * r))
-        (((sortTraceSize (d' + 1) + sortTraceSize (d' + 1)) + BitonicSort.mergeTraceSize (d' + 2)) *
-          2 + (arity (d' + 1) + arity (d' + 1)) * r) idE) ∧
-      D.nodes[inner]? = some (.comp ((arity (d' + 1) + arity (d' + 1)) * r) par hs) ∧
-      D.nodes[par]? = some (.parallel ((sortTraceSize (d' + 1) + sortTraceSize (d' + 1)) * 2)
-        ((arity (d' + 1) + arity (d' + 1)) * r) idn mX) ∧
-      D.nodes[idn]? = some (.wire ((sortTraceSize (d' + 1) + sortTraceSize (d' + 1)) * 2)
-        ((sortTraceSize (d' + 1) + sortTraceSize (d' + 1)) * 2) idE) ∧
-      D.nodes[hs]? = some (.comp ((arity (d' + 1) + arity (d' + 1)) * r) w2 parH) ∧
-      D.nodes[w2]? = some (.wire (sortTraceSize (d' + 1) * 2 + arity (d' + 1) * r +
-        (sortTraceSize (d' + 1) * 2 + arity (d' + 1) * r))
-        ((sortTraceSize (d' + 1) + sortTraceSize (d' + 1)) * 2 +
-          (arity (d' + 1) + arity (d' + 1)) * r)
-        (DagSort.collectExpr (sortTraceSize (d' + 1)) (sortTraceSize (d' + 1))
-          (arity (d' + 1)) r)) ∧
-      D.nodes[parH]? = some (.parallel (arity (d' + 1) * r) (arity (d' + 1) * r) sT sF))
-    (hL : SortLeafSpec D K r (d' + 1) sT) (hR : SortLeafSpec D K r (d' + 1) sF) :
-    SortLeafSpec D K r (d' + 2) sX := by
-  obtain ⟨w1, inner, par, idn, w2, parH, hxSX, hxW1, hxIn, hxPar, hxIdn, hxHs, hxW2, hxParH⟩ := hsX
+    {K : DagCache} (hK : K.Valid D) {r d' sT sF sX : ℕ}
+    (nodes : SortChainNodes D r d' sT sF sX)
+    (hL : SortLeafSpec D K r (d' + 1) sT) (hR : SortLeafSpec D K r (d' + 1) sF)
+    (hGL : AllGatesTrue D sT) (hGR : AllGatesTrue D sF) :
+    SortLeafSpec D K r (d' + 2) sX ∧ AllGatesTrue D sX := by
+  have hpar := nodes.children
+  obtain ⟨hs, mX, w1, inner, par, idn, w2, parH, hxSX, hxW1, hxIn, hxPar, hxIdn,
+    hxHs, hxW2, hxParH⟩ := nodes
+  have hAGhs := allGates_comp_right hD hxHs (allGates_parallel hD hxParH hGL hGR)
   set N := arity (d' + 1) * r
   have h2N : (arity (d' + 1) + arity (d' + 1)) * r = N + N := by ring
   have hpow2 : 2 ^ (d' + 2) * r = N + N := by
@@ -686,7 +693,8 @@ private theorem buildSortTraceAux_step_leafSpec {D : AugDag}
     refine ⟨by simp at h ⊢; omega, ?_, ?_⟩
     · rw [offset]; omega
     · rw [offsetEnd]; omega
-  refine ⟨hL.gates.step hR.gates hpar hSXge, hL.args.step hR.args hpar hSXage, ?_, ?_, ?_⟩
+  refine ⟨⟨hL.gates.step hR.gates hpar hSXge, hL.args.step hR.args hpar hSXage, ?_, ?_, ?_⟩,
+    allGates_comp_right hD hxSX (allGates_comp_right hD hxIn hAGhs)⟩
   · intro g op args hg u hu huLt
     rw [hpow2] at huLt
     rw [hSXGates, List.getElem?_append] at hg
@@ -776,29 +784,6 @@ private theorem buildSortTraceAux_step_leafSpec {D : AugDag}
           show K.arity sT + k' + 1 ≤ K.arity sT + K.arity sF by omega, ↓reduceIte,
           show K.arity sT + k' + 1 - K.arity sT = k' + 1 by omega, hk'Leaf]
         omega
-
-/-- The last two chains of a nontrivial sort both use the parallel pair from the
-preceding sort. The node equations also record the intermediate wires used for gate counts. -/
-private def SortChainNodes (D : AugDag) (r d sT sF sX : ℕ) : Prop :=
-  let n := arity (d + 1)
-  let a := sortTraceSize (d + 1)
-  let b := BitonicSort.mergeTraceSize (d + 2)
-  ∃ (hs mX w1 inner par idn w2 parH : ℕ),
-    D.nodes[sX]? = some (.comp ((n + n) * r) w1 inner) ∧
-    D.nodes[w1]? = some (.wire ((a + a) * 2 + (b * 2 + (n + n) * r))
-      (((a + a) + b) * 2 + (n + n) * r) idE) ∧
-    D.nodes[inner]? = some (.comp ((n + n) * r) par hs) ∧
-    D.nodes[par]? = some (.parallel ((a + a) * 2) ((n + n) * r) idn mX) ∧
-    D.nodes[idn]? = some (.wire ((a + a) * 2) ((a + a) * 2) idE) ∧
-    D.nodes[hs]? = some (.comp ((n + n) * r) w2 parH) ∧
-    D.nodes[w2]? = some (.wire (a * 2 + n * r + (a * 2 + n * r)) ((a + a) * 2 + (n + n) * r)
-      (DagSort.collectExpr a a n r)) ∧
-    D.nodes[parH]? = some (.parallel (n * r) (n * r) sT sF)
-
-private theorem SortChainNodes.children {D : AugDag} {r d sT sF sX : ℕ}
-    (nodes : SortChainNodes D r d sT sF sX) : sortTraceChildren D sX = some (sT, sF) := by
-  obtain ⟨_, _, _, _, _, _, _, _, hxSX, -, hxIn, -, -, hxHs, -, hxParH⟩ := nodes
-  simp [sortTraceChildren, compChild?, parallelChildren?, hxSX, hxIn, hxHs, hxParH]
 
 private theorem buildSortTraceAux_chains {D : AugDag} {r cmpT cmpF d : ℕ} {st : DagState}
     (hIn : (DagState.buildSortTraceAux r cmpT cmpF (d + 2) st).1.InDag D) :
@@ -906,19 +891,8 @@ theorem buildSortTraceAux_leafSpec {D : AugDag} (hD : D.ChildrenEarlier) (hB : D
       intro st _ hIn
       obtain ⟨hPrev, hT', hF'⟩ := buildSortTraceAux_chains hIn
       obtain ⟨hL, hR, hGL, hGR⟩ := ih st (by omega) hPrev
-      have mkStep {sT sF sX : ℕ} (nodes : SortChainNodes D r d'' sT sF sX)
-          (hl : SortLeafSpec D K r (d'' + 1) sT) (hr : SortLeafSpec D K r (d'' + 1) sF)
-          (hgl : AllGatesTrue D sT) (hgr : AllGatesTrue D sF) :
-          SortLeafSpec D K r (d'' + 2) sX ∧ AllGatesTrue D sX := by
-        have hch := nodes.children
-        obtain ⟨hs, mX, w1, inner, par, idn, w2, parH, hxSX, hxW1, hxIn, hxPar, hxIdn,
-          hxHs, hxW2, hxParH⟩ := nodes
-        have hAGhs := allGates_comp_right hD hxHs (allGates_parallel hD hxParH hgl hgr)
-        exact ⟨buildSortTraceAux_step_leafSpec hD hB hK hAGhs hch
-          ⟨w1, inner, par, idn, w2, parH, hxSX, hxW1, hxIn, hxPar, hxIdn, hxHs, hxW2, hxParH⟩
-          hl hr, allGates_comp_right hD hxSX (allGates_comp_right hD hxIn hAGhs)⟩
-      obtain ⟨hST, hGT⟩ := mkStep hT' hL hR hGL hGR
-      obtain ⟨hSF, hGF⟩ := mkStep hF' hL hR hGL hGR
+      obtain ⟨hST, hGT⟩ := buildSortTraceAux_step_leafSpec hD hB hK hT' hL hR hGL hGR
+      obtain ⟨hSF, hGF⟩ := buildSortTraceAux_step_leafSpec hD hB hK hF' hL hR hGL hGR
       exact ⟨hST, hSF, hGT, hGF⟩
 
 /-! ### Section 4: `buildAugmentedGraphRaw_sameExcept` and flat-code comparison at `D.root` -/
@@ -1917,40 +1891,6 @@ private theorem augmentedDagSlice_code_structure
 
 /-! ### Section 5: Public slice-locality theorems for `augmentedDagSlice` and `augmentedDag` -/
 
-/-- All slices of `augmentedDagSlice` share the same `root`, node count, non-`subIdx` nodes,
-`cache`, and `allGates`. -/
-theorem augmentedDagSlice_cache_eq
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
-    (adviceLen base₁ base₂ : ℕ) (addrs₁ vals₁ addrs₂ vals₂ : List ℕ) :
-    let D₁ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base₁ addrs₁ vals₁
-    let D₂ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base₂ addrs₂ vals₂
-    let subIdx := augmentedDagAdviceSubIdx t p
-    D₁.root = D₂.root ∧ D₁.nodes.length = D₂.nodes.length ∧
-      (∀ i, i ≠ subIdx → D₁.nodes[i]? = D₂.nodes[i]?) ∧
-      D₁.cache = D₂.cache ∧ D₁.allGates = D₂.allGates := by
-  dsimp only
-  rw [augmentedDagSlice_eq_raw, augmentedDagSlice_eq_raw]
-  set W := w + 1
-  set kOrig := RowAdjacency.busWidth r W pc t
-  set u := writerTicks W n t
-  set kWriter := RowAdjacency.busWidth 40 W 0 u
-  set origL := ClockLeaves.ofFamilies emit addr sel cmp family alu W kOrig p
-  set writL :=
-    ClockLeaves.ofFamilies emit addr sel cmp family alu W kWriter (writerInstructions dst)
-  have hSE := buildAugmentedGraphRaw_sameExcept origL writL r w n t pc adviceLen base₁ base₂
-    addrs₁ vals₁ addrs₂ vals₂
-  dsimp only at hSE
-  have hsub := buildAugmentedGraphRaw_subIdx emit addr sel cmp family alu w n t p pc dst
-    adviceLen base₁ addrs₁ vals₁
-  dsimp only at hsub
-  rw [hsub] at hSE
-  exact ⟨hSE.2.1, hSE.2.2.1, hSE.2.2.2.1, hSE.2.2.2.2.1, hSE.2.2.2.2.2.1⟩
-
 /-- The paths to the sort root and its children never inspect substitution data. -/
 private theorem sortTrace_eq_of_subst_diff {D₁ D₂ : AugDag}
     {subIdx inp mid : ℕ} {ρ₁ ρ₂ : SubstExpr}
@@ -1974,95 +1914,6 @@ private theorem sortTrace_eq_of_subst_diff {D₁ D₂ : AugDag}
   · unfold sortTraceOfAtc; rw [comp]
   · unfold sortTraceChildren; rw [comp, par]
 
-private theorem augmentedDagSlice_subIdx_node
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
-    (adviceLen base : ℕ) (addrs vals : List ℕ) :
-    let D := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base addrs vals
-    let W := w + 1
-    let d := Nat.clog 2 (adviceLen + t)
-    let RW := ((W + 1) + d) + (((W + 1) + (W + W)) + 1)
-    D.nodes[augmentedDagAdviceSubIdx t p]? = some (.subst (t * (((W + 1) + W) + 1))
-      (arity d * RW) (DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base addrs vals)) := by
-  dsimp only
-  rw [augmentedDagSlice_eq_raw]
-  set W := w + 1
-  set kOrig := RowAdjacency.busWidth r W pc t
-  set u := writerTicks W n t
-  set kWriter := RowAdjacency.busWidth 40 W 0 u
-  set origL := ClockLeaves.ofFamilies emit addr sel cmp family alu W kOrig p
-  set writL :=
-    ClockLeaves.ofFamilies emit addr sel cmp family alu W kWriter (writerInstructions dst)
-  have hSE := buildAugmentedGraphRaw_sameExcept origL writL r w n t pc adviceLen base base
-    addrs vals addrs vals
-  dsimp only at hSE
-  have hsub := buildAugmentedGraphRaw_subIdx emit addr sel cmp family alu w n t p pc dst
-    adviceLen base addrs vals
-  dsimp only at hsub
-  rw [hsub] at hSE
-  exact hSE.2.2.2.2.2.2
-
-/-- `adviceGateSliceRange` is invariant across slices (hence can be computed on the empty slice). -/
-theorem adviceGateSliceRange_eq
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
-    (adviceLen base₁ base₂ : ℕ) (addrs₁ vals₁ addrs₂ vals₂ : List ℕ) (gLo cnt : ℕ) :
-    let D₁ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base₁ addrs₁ vals₁
-    let D₂ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base₂ addrs₂ vals₂
-    let subIdx := augmentedDagAdviceSubIdx t p
-    adviceGateSliceRange D₁ D₁.cache subIdx adviceLen t gLo cnt =
-      adviceGateSliceRange D₂ D₂.cache subIdx adviceLen t gLo cnt := by
-  dsimp only
-  have hC := augmentedDagSlice_cache_eq emit addr sel cmp family alu w n t p pc dst
-    adviceLen base₁ base₂ addrs₁ vals₁ addrs₂ vals₂
-  dsimp only at hC
-  have hs₁ := augmentedDagSlice_subIdx_node emit addr sel cmp family alu w n t p pc dst
-    adviceLen base₁ addrs₁ vals₁
-  have hs₂ := augmentedDagSlice_subIdx_node emit addr sel cmp family alu w n t p pc dst
-    adviceLen base₂ addrs₂ vals₂
-  dsimp only at hs₁ hs₂
-  unfold adviceGateSliceRange adviceSliceRange
-  dsimp only
-  obtain ⟨hroot, hchildren⟩ := sortTrace_eq_of_subst_diff hC.2.2.1 hs₁ hs₂
-  unfold findLeafForGate
-  rw [hC.2.2.2.1, hroot, hchildren]
-
-/-- `adviceLinkSliceRange` is invariant across slices (hence can be computed on the empty slice). -/
-theorem adviceLinkSliceRange_eq
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
-    (adviceLen base₁ base₂ : ℕ) (addrs₁ vals₁ addrs₂ vals₂ : List ℕ) (kLo cnt : ℕ) :
-    let D₁ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base₁ addrs₁ vals₁
-    let D₂ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base₂ addrs₂ vals₂
-    let subIdx := augmentedDagAdviceSubIdx t p
-    adviceLinkSliceRange D₁ D₁.cache subIdx adviceLen t kLo cnt =
-      adviceLinkSliceRange D₂ D₂.cache subIdx adviceLen t kLo cnt := by
-  dsimp only
-  have hC := augmentedDagSlice_cache_eq emit addr sel cmp family alu w n t p pc dst
-    adviceLen base₁ base₂ addrs₁ vals₁ addrs₂ vals₂
-  dsimp only at hC
-  have hs₁ := augmentedDagSlice_subIdx_node emit addr sel cmp family alu w n t p pc dst
-    adviceLen base₁ addrs₁ vals₁
-  have hs₂ := augmentedDagSlice_subIdx_node emit addr sel cmp family alu w n t p pc dst
-    adviceLen base₂ addrs₂ vals₂
-  dsimp only at hs₁ hs₂
-  unfold adviceLinkSliceRange adviceSliceRange
-  dsimp only
-  obtain ⟨hroot, hchildren⟩ := sortTrace_eq_of_subst_diff hC.2.2.1 hs₁ hs₂
-  unfold findLeafForArg
-  rw [hC.2.2.2.1, hroot, hchildren]
-
 private theorem LeafCountSpec.range_len {d width : ℕ} {count : ℕ → ℕ}
     (h : LeafCountSpec d width count) (N Z lo cnt off back : ℕ) :
     min N (2 * count (lo + cnt - off) - Z) -
@@ -2072,46 +1923,6 @@ private theorem LeafCountSpec.range_len {d width : ℕ} {count : ℕ → ℕ}
     omega
   · have := (h.lip (lo - off + 1) (lo + cnt - off) (by omega)).1
     omega
-
-/-- The advice slice computed by `adviceGateSliceRange` has length at most `2 * cnt + 2`. -/
-theorem adviceGateSliceRange_len_le
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
-    (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
-    (adviceLen base : ℕ) (addrs vals : List ℕ) (gLo cnt : ℕ) :
-    let D := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base addrs vals
-    (adviceGateSliceRange D D.cache (augmentedDagAdviceSubIdx t p) adviceLen t gLo cnt).2 ≤
-      2 * cnt + 2 := by
-  dsimp only
-  obtain ⟨st, hST, hLeaf, _⟩ := (augmentedDagSlice_decomp emit addr sel cmp family alu
-    w n t p pc dst hfit adviceLen base addrs vals _ rfl).2 ht
-  unfold adviceGateSliceRange adviceSliceRange
-  dsimp only
-  rw [hST, Option.getD_some]
-  exact hLeaf.gates.range_len _ _ _ _ _ 1
-
-/-- The advice slice computed by `adviceLinkSliceRange` has length at most `2 * cnt + 4`. -/
-theorem adviceLinkSliceRange_len_le
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
-    (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
-    (adviceLen base : ℕ) (addrs vals : List ℕ) (kLo cnt : ℕ) :
-    let D := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
-      adviceLen base addrs vals
-    (adviceLinkSliceRange D D.cache (augmentedDagAdviceSubIdx t p) adviceLen t kLo cnt).2 ≤
-      2 * cnt + 4 := by
-  dsimp only
-  obtain ⟨st, hST, hLeaf, _⟩ := (augmentedDagSlice_decomp emit addr sel cmp family alu
-    w n t p pc dst hfit adviceLen base addrs vals _ rfl).2 ht
-  unfold adviceLinkSliceRange adviceSliceRange
-  dsimp only
-  rw [hST, Option.getD_some]
-  exact hLeaf.args.range_len _ _ _ _ _ 2
 
 /-- Both gate and argument windows select pairs of consecutive rows.
 Clipping the row interval to the advice leaves every selected slot either
@@ -2128,13 +1939,202 @@ private theorem covered_of_leaf {width Z adviceLen first last base len q o : ℕ
   have := (Nat.div_lt_iff_lt_mul hw).2 ho₂
   omega
 
+/-- Past the sorting trace the last leaf supplies both constants. -/
+private theorem SliceAgreement.prev_eq {D₁ D₂ : AugDag}
+    {st subIdx W adviceLen t base₁ base₂ w0 : ℕ} {addrs₁ vals₁ addrs₂ vals₂ : List ℕ}
+    (h : SliceAgreement D₁ D₂ st subIdx (Nat.clog 2 (adviceLen + t))
+      (((W + 1) + Nat.clog 2 (adviceLen + t)) + (((W + 1) + (W + W)) + 1)) w0
+      (DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base₁ addrs₁ vals₁)
+      (DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base₂ addrs₂ vals₂))
+    (ht : 2 ≤ t) {k : ℕ} (wire : ℕ)
+    (hkGe : D₁.cache.arity (subIdx - 3) + D₁.cache.arity st ≤ k) :
+    listPrevIdx (argWires (D₁.code D₁.root) ++ (D₁.code D₁.root).2) (· == wire) k =
+      listPrevIdx (argWires (D₂.code D₂.root) ++ (D₂.code D₂.root).2) (· == wire) k := by
+  set d := Nat.clog 2 (adviceLen + t)
+  set RW := ((W + 1) + d) + (((W + 1) + (W + W)) + 1)
+  set A_orig := D₁.cache.arity (subIdx - 3)
+  refine listPrevIdx_eq_of_common_hits h.arguments h.outputs h.diff ?_
+  intro j _ hne c
+  have hj : A_orig ≤ j ∧ j < A_orig + D₁.cache.arity st := by
+    have hout := mt (h.arg_out j) hne
+    omega
+  have hd : 1 ≤ d := le_trans (by decide : 1 ≤ Nat.clog 2 2) (Nat.clog_mono_right 2 (by omega))
+  have hpow := Nat.two_pow_pos (d - 1)
+  let qLast := 2 ^ (d - 1) - 1
+  obtain ⟨i, hi, hleaf, hx, hy⟩ := h.hit qLast (by omega) c
+  refine ⟨A_orig + i, ?_, by omega, hx, hy⟩
+  by_contra hlt
+  apply hne
+  have heq := h.arg_in (j - A_orig) (by omega) ?_
+  · rwa [Nat.add_sub_cancel' hj.1] at heq
+  · have hmono := (h.leaves.args.lip (i + 1) (j - A_orig + 1) (by omega)).2
+    rw [hleaf] at hmono
+    intro _ o ho _
+    refine adviceSubstSliceExpr_eval_eq_of_ge ?_
+    dsimp only
+    have hrow : 2 * qLast ≤ o / RW := (Nat.le_div_iff_mul_le (by omega)).2
+      ((Nat.mul_le_mul_right RW (by omega)).trans ho)
+    have hpow2 := mul_pow_sub_one (Nat.ne_of_gt hd) (2 : ℕ)
+    have hclog : adviceLen + t ≤ 2 ^ d := Nat.le_pow_clog (by decide) _
+    dsimp only [RW, d, qLast] at hrow hpow2 hclog ⊢
+    omega
+
+private theorem argSlots_eq_of_gate_arities_eq {g₁ g₂ : List (Circuits.Boolean.Op × List ℕ)}
+    (h : g₁.map (fun x => x.2.length) = g₂.map (fun x => x.2.length)) :
+    argSlots g₁ = argSlots g₂ := by
+  induction g₁ generalizing g₂ with
+  | nil => cases g₂ with | nil => rfl | cons _ _ => simp at h
+  | cons x xs ih =>
+    cases g₂ with
+    | nil => simp at h
+    | cons y ys =>
+      simp only [List.map_cons, List.cons.injEq] at h
+      simp only [argSlots, h.1, ih h.2]
+
+section SliceLocality
+
+variable (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
+  (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
+  (family : PublicControl.Family) (alu : ExactArithmetic.Family)
+  {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
+
+/-- All slices of `augmentedDagSlice` share the same `root`, node count, non-`subIdx` nodes,
+`cache`, and `allGates`. -/
+theorem augmentedDagSlice_cache_eq
+    (adviceLen base₁ base₂ : ℕ) (addrs₁ vals₁ addrs₂ vals₂ : List ℕ) :
+    let D₁ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
+      adviceLen base₁ addrs₁ vals₁
+    let D₂ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
+      adviceLen base₂ addrs₂ vals₂
+    let subIdx := augmentedDagAdviceSubIdx t p
+    D₁.root = D₂.root ∧ D₁.nodes.length = D₂.nodes.length ∧
+      (∀ i, i ≠ subIdx → D₁.nodes[i]? = D₂.nodes[i]?) ∧
+      D₁.cache = D₂.cache ∧ D₁.allGates = D₂.allGates := by
+  dsimp only
+  rw [augmentedDagSlice_eq_raw, augmentedDagSlice_eq_raw]
+  set W := w + 1
+  set u := writerTicks W n t
+  have hSE := buildAugmentedGraphRaw_sameExcept
+    (ClockLeaves.ofFamilies emit addr sel cmp family alu W (RowAdjacency.busWidth r W pc t) p)
+    (ClockLeaves.ofFamilies emit addr sel cmp family alu W (RowAdjacency.busWidth 40 W 0 u)
+      (writerInstructions dst)) r w n t pc adviceLen base₁ base₂ addrs₁ vals₁ addrs₂ vals₂
+  dsimp only at hSE
+  have hsub := buildAugmentedGraphRaw_subIdx emit addr sel cmp family alu w n t p pc dst
+    adviceLen base₁ addrs₁ vals₁
+  dsimp only at hsub
+  rw [hsub] at hSE
+  exact ⟨hSE.2.1, hSE.2.2.1, hSE.2.2.2.1, hSE.2.2.2.2.1, hSE.2.2.2.2.2.1⟩
+
+private theorem augmentedDagSlice_subIdx_node (adviceLen base : ℕ) (addrs vals : List ℕ) :
+    let D := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
+      adviceLen base addrs vals
+    let W := w + 1
+    let d := Nat.clog 2 (adviceLen + t)
+    let RW := ((W + 1) + d) + (((W + 1) + (W + W)) + 1)
+    D.nodes[augmentedDagAdviceSubIdx t p]? = some (.subst (t * (((W + 1) + W) + 1))
+      (arity d * RW) (DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base addrs vals)) := by
+  dsimp only
+  rw [augmentedDagSlice_eq_raw]
+  set W := w + 1
+  set u := writerTicks W n t
+  have hSE := buildAugmentedGraphRaw_sameExcept
+    (ClockLeaves.ofFamilies emit addr sel cmp family alu W (RowAdjacency.busWidth r W pc t) p)
+    (ClockLeaves.ofFamilies emit addr sel cmp family alu W (RowAdjacency.busWidth 40 W 0 u)
+      (writerInstructions dst)) r w n t pc adviceLen base base addrs vals addrs vals
+  dsimp only at hSE
+  have hsub := buildAugmentedGraphRaw_subIdx emit addr sel cmp family alu w n t p pc dst
+    adviceLen base addrs vals
+  dsimp only at hsub
+  rw [hsub] at hSE
+  exact hSE.2.2.2.2.2.2
+
+private theorem adviceSliceRange_eq (weight : DagCache → ℕ → ℕ) (off : DagCache → ℕ) (back : ℕ)
+    (adviceLen base₁ base₂ : ℕ) (addrs₁ vals₁ addrs₂ vals₂ : List ℕ) (lo cnt : ℕ) :
+    let D₁ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
+      adviceLen base₁ addrs₁ vals₁
+    let D₂ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
+      adviceLen base₂ addrs₂ vals₂
+    let subIdx := augmentedDagAdviceSubIdx t p
+    adviceSliceRange D₁ (countSortLeaves (sortTraceChildren D₁) (weight D₁.cache))
+        (off D₁.cache) back subIdx adviceLen t lo cnt =
+      adviceSliceRange D₂ (countSortLeaves (sortTraceChildren D₂) (weight D₂.cache))
+        (off D₂.cache) back subIdx adviceLen t lo cnt := by
+  dsimp only
+  have hC := augmentedDagSlice_cache_eq emit addr sel cmp family alu w n t p pc dst
+    adviceLen base₁ base₂ addrs₁ vals₁ addrs₂ vals₂
+  have hs₁ := augmentedDagSlice_subIdx_node emit addr sel cmp family alu w n t p pc dst
+    adviceLen base₁ addrs₁ vals₁
+  have hs₂ := augmentedDagSlice_subIdx_node emit addr sel cmp family alu w n t p pc dst
+    adviceLen base₂ addrs₂ vals₂
+  dsimp only at hC hs₁ hs₂
+  obtain ⟨hroot, hchildren⟩ := sortTrace_eq_of_subst_diff hC.2.2.1 hs₁ hs₂
+  unfold adviceSliceRange
+  dsimp only
+  rw [hC.2.2.2.1, hroot, hchildren]
+
+/-- `adviceGateSliceRange` is invariant across slices (hence can be computed on the empty slice). -/
+theorem adviceGateSliceRange_eq
+    (adviceLen base₁ base₂ : ℕ) (addrs₁ vals₁ addrs₂ vals₂ : List ℕ) (gLo cnt : ℕ) :
+    let D₁ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
+      adviceLen base₁ addrs₁ vals₁
+    let D₂ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
+      adviceLen base₂ addrs₂ vals₂
+    let subIdx := augmentedDagAdviceSubIdx t p
+    adviceGateSliceRange D₁ D₁.cache subIdx adviceLen t gLo cnt =
+      adviceGateSliceRange D₂ D₂.cache subIdx adviceLen t gLo cnt :=
+  adviceSliceRange_eq emit addr sel cmp family alu w n t p pc dst
+    DagCache.size (fun K => K.size (augmentedDagAdviceSubIdx t p - 3) + 2) 1
+    adviceLen base₁ base₂ addrs₁ vals₁ addrs₂ vals₂ gLo cnt
+
+/-- `adviceLinkSliceRange` is invariant across slices (hence can be computed on the empty slice). -/
+theorem adviceLinkSliceRange_eq
+    (adviceLen base₁ base₂ : ℕ) (addrs₁ vals₁ addrs₂ vals₂ : List ℕ) (kLo cnt : ℕ) :
+    let D₁ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
+      adviceLen base₁ addrs₁ vals₁
+    let D₂ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
+      adviceLen base₂ addrs₂ vals₂
+    let subIdx := augmentedDagAdviceSubIdx t p
+    adviceLinkSliceRange D₁ D₁.cache subIdx adviceLen t kLo cnt =
+      adviceLinkSliceRange D₂ D₂.cache subIdx adviceLen t kLo cnt :=
+  adviceSliceRange_eq emit addr sel cmp family alu w n t p pc dst
+    DagCache.arity (fun K => K.arity (augmentedDagAdviceSubIdx t p - 3)) 2
+    adviceLen base₁ base₂ addrs₁ vals₁ addrs₂ vals₂ kLo cnt
+
+/-- The advice slice computed by `adviceGateSliceRange` has length at most `2 * cnt + 2`. -/
+theorem adviceGateSliceRange_len_le
+    (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
+    (adviceLen base : ℕ) (addrs vals : List ℕ) (gLo cnt : ℕ) :
+    let D := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
+      adviceLen base addrs vals
+    (adviceGateSliceRange D D.cache (augmentedDagAdviceSubIdx t p) adviceLen t gLo cnt).2 ≤
+      2 * cnt + 2 := by
+  dsimp only
+  obtain ⟨st, hST, hLeaf, _⟩ := (augmentedDagSlice_decomp emit addr sel cmp family alu
+    w n t p pc dst hfit adviceLen base addrs vals _ rfl).2 ht
+  unfold adviceGateSliceRange adviceSliceRange
+  dsimp only
+  rw [hST, Option.getD_some]
+  exact hLeaf.gates.range_len _ _ _ _ _ 1
+
+/-- The advice slice computed by `adviceLinkSliceRange` has length at most `2 * cnt + 4`. -/
+theorem adviceLinkSliceRange_len_le
+    (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
+    (adviceLen base : ℕ) (addrs vals : List ℕ) (kLo cnt : ℕ) :
+    let D := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
+      adviceLen base addrs vals
+    (adviceLinkSliceRange D D.cache (augmentedDagAdviceSubIdx t p) adviceLen t kLo cnt).2 ≤
+      2 * cnt + 4 := by
+  dsimp only
+  obtain ⟨st, hST, hLeaf, _⟩ := (augmentedDagSlice_decomp emit addr sel cmp family alu
+    w n t p pc dst hfit adviceLen base addrs vals _ rfl).2 ht
+  unfold adviceLinkSliceRange adviceSliceRange
+  dsimp only
+  rw [hST, Option.getD_some]
+  exact hLeaf.args.range_len _ _ _ _ _ 2
+
 /-- `gateDesc` at the root agrees on `[gLo, gLo + cnt)` between the slice given by
 `adviceGateSliceRange` and the full advice. -/
 theorem augmentedDagSlice_gateDesc_eq
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
     (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
     (adviceLen : ℕ) (addrsFull valsFull : List ℕ) (gLo cnt g : ℕ)
     (hg1 : gLo ≤ g) (hg2 : g < gLo + cnt) :
@@ -2195,58 +2195,11 @@ theorem augmentedDagSlice_gateDesc_eq
       exact adviceSubstSliceExpr_eval_eq_of_covered
         (covered_of_leaf hr1 hr2 hqLo hqHi ho₁ ho₂)
 
-/-- Past the sorting trace the last leaf supplies both constants. -/
-private theorem SliceAgreement.prev_eq {D₁ D₂ : AugDag}
-    {st subIdx W adviceLen t base₁ base₂ w0 : ℕ} {addrs₁ vals₁ addrs₂ vals₂ : List ℕ}
-    (h : SliceAgreement D₁ D₂ st subIdx (Nat.clog 2 (adviceLen + t))
-      (((W + 1) + Nat.clog 2 (adviceLen + t)) + (((W + 1) + (W + W)) + 1)) w0
-      (DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base₁ addrs₁ vals₁)
-      (DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base₂ addrs₂ vals₂))
-    (ht : 2 ≤ t) {k : ℕ} (wire : ℕ)
-    (hkGe : D₁.cache.arity (subIdx - 3) + D₁.cache.arity st ≤ k) :
-    listPrevIdx (argWires (D₁.code D₁.root) ++ (D₁.code D₁.root).2) (· == wire) k =
-      listPrevIdx (argWires (D₂.code D₂.root) ++ (D₂.code D₂.root).2) (· == wire) k := by
-  set d := Nat.clog 2 (adviceLen + t)
-  set RW := ((W + 1) + d) + (((W + 1) + (W + W)) + 1)
-  set A_orig := D₁.cache.arity (subIdx - 3)
-  refine listPrevIdx_eq_of_common_hits h.arguments h.outputs h.diff ?_
-  intro j _ hne c
-  have hj : A_orig ≤ j ∧ j < A_orig + D₁.cache.arity st := by
-    have hout := mt (h.arg_out j) hne
-    omega
-  have hd : 1 ≤ d := le_trans (by decide : 1 ≤ Nat.clog 2 2) (Nat.clog_mono_right 2 (by omega))
-  have hpow := Nat.two_pow_pos (d - 1)
-  let qLast := 2 ^ (d - 1) - 1
-  obtain ⟨i, hi, hleaf, hx, hy⟩ := h.hit qLast (by omega) c
-  refine ⟨A_orig + i, ?_, by omega, hx, hy⟩
-  -- Every argument from the last common hit to the end of the trace lies
-  -- in the final leaf, beyond the advice rows.
-  by_contra hlt
-  apply hne
-  have heq := h.arg_in (j - A_orig) (by omega) ?_
-  · rwa [Nat.add_sub_cancel' hj.1] at heq
-  · have hmono := (h.leaves.args.lip (i + 1) (j - A_orig + 1) (by omega)).2
-    rw [hleaf] at hmono
-    intro _ o ho _
-    refine adviceSubstSliceExpr_eval_eq_of_ge ?_
-    dsimp only
-    have hrow : 2 * qLast ≤ o / RW := (Nat.le_div_iff_mul_le (by omega)).2
-      ((Nat.mul_le_mul_right RW (by omega)).trans ho)
-    have hpow2 := mul_pow_sub_one (Nat.ne_of_gt hd) (2 : ℕ)
-    have hclog : adviceLen + t ≤ 2 ^ d := Nat.le_pow_clog (by decide) _
-    dsimp only [RW, d, qLast] at hrow hpow2 hclog ⊢
-    omega
-
 /-- At the proved budget, lookup on a slice always returns the exact previous
 consumer port, or the source port of the wire if there is no previous consumer. -/
 private theorem upstreamWith_eq_listPrevIdx
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
     (hr : 1 ≤ r) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
-    {adviceLen base : ℕ} {addrs vals : List ℕ}
-    {rem : ℕ}
+    {adviceLen base : ℕ} {addrs vals : List ℕ} {rem : ℕ}
     (hrem : augRemBound
       (ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1)
         (RowAdjacency.busWidth r (w + 1) pc t) p)
@@ -2280,10 +2233,6 @@ private theorem upstreamWith_eq_listPrevIdx
 /-- `terminalPortWith` at the root agrees for EVERY wire across ANY two advice slices (including
 the empty slice `(0, [], [])`) at `budget = 4` and `rem ≥ augRemBound`. -/
 theorem augmentedDagSlice_terminalPortWith_eq
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
     (hr : 1 ≤ r) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
     (adviceLen base₁ base₂ : ℕ) (addrs₁ vals₁ addrs₂ vals₂ : List ℕ)
     {rem wireCount wire : ℕ}
@@ -2318,28 +2267,9 @@ theorem augmentedDagSlice_terminalPortWith_eq
     hr ht hfit hrem hD₁eq, upstreamWith_eq_listPrevIdx emit addr sel cmp family alu w n t p pc dst
     hr ht hfit hrem hD₂eq, hprev']
 
-private theorem argSlots_eq_of_gate_arities_eq {g₁ g₂ : List (Circuits.Boolean.Op × List ℕ)}
-    (h : g₁.map (fun x => x.2.length) = g₂.map (fun x => x.2.length)) :
-    argSlots g₁ = argSlots g₂ := by
-  induction g₁ generalizing g₂ with
-  | nil =>
-    cases g₂ with
-    | nil => rfl
-    | cons _ _ => simp at h
-  | cons x xs ih =>
-    cases g₂ with
-    | nil => simp at h
-    | cons y ys =>
-      simp only [List.map_cons, List.cons.injEq] at h
-      simp only [argSlots, h.1, ih h.2]
-
 /-- `pairWordsWith` at the root agrees on `[kLo, kLo + cnt)` between the slice given by
 `adviceLinkSliceRange` and the full advice, at `budget = 4` and `rem ≥ augRemBound`. -/
 theorem augmentedDagSlice_pairWordsWith_eq
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (pc : ℕ) (dst : Fin 23)
     (hr : 1 ≤ r) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
     (adviceLen : ℕ) (addrsFull valsFull : List ℕ)
     {rem inp wireCount kLo cnt k : ℕ} (hk1 : kLo ≤ k) (hk2 : k < kLo + cnt)
@@ -2391,7 +2321,6 @@ theorem augmentedDagSlice_pairWordsWith_eq
     dsimp only
     rw [h.trace, Option.getD_some]
     exact ⟨rfl, rfl⟩
-  -- The slice preserves all argument slots in the selected leaves.
   have hSlotCov : ∀ j, A_orig ≤ j → j < A_orig + D₁.cache.arity st →
       qStart ≤ findLeafForArg D₁ D₁.cache d st (j - A_orig + 1) - 1 →
       findLeafForArg D₁ D₁.cache d st (j - A_orig + 1) ≤ qEnd →
@@ -2402,10 +2331,9 @@ theorem augmentedDagSlice_pairWordsWith_eq
     · set q := findLeafForArg D₁ D₁.cache d st (j - A_orig + 1) - 1
       have hpos : 1 ≤ findLeafForArg D₁ D₁.cache d st (j - A_orig + 1) :=
         h.leaves.args.pos (j - A_orig + 1) (by omega)
-      have hlast : q < qEnd := by omega
       intro _ o ho₁ ho₂
       exact adviceSubstSliceExpr_eval_eq_of_covered
-        (covered_of_leaf hrange.1 hrange.2 hq1 hlast ho₁ ho₂)
+        (covered_of_leaf hrange.1 hrange.2 hq1 (by omega) ho₁ ho₂)
   have hSlotsEq : argSlots (D₁.code D₁.root).1 = argSlots (D₂.code D₂.root).1 :=
     argSlots_eq_of_gate_arities_eq h.arities
   have hLkEq : L₁[k]? = L₂[k]? := by
@@ -2424,7 +2352,6 @@ theorem augmentedDagSlice_pairWordsWith_eq
     refine listPrevIdx_eq_of_common_hits h.arguments h.outputs h.diff ?_
     intro j hj hne c
     have hjA : A_orig ≤ j := le_of_not_gt fun hj => hne (h.arg_out j (.inl hj))
-    -- Disagreements are strictly before the extra lookback leaf.
     have hjLeaf : findLeafForArg D₁ D₁.cache d st (j - A_orig + 1) ≤ qStart := by
       by_contra hbad
       exact hne (hSlotCov j hjA (by omega) (by omega)
@@ -2440,10 +2367,8 @@ theorem augmentedDagSlice_pairWordsWith_eq
     · by_contra hbad
       have := (h.leaves.args.lip (kLo' + 1) (i + 1) (by omega)).2
       omega
-  -- The consumer, the current wire and its preceding occurrence determine all four words.
   have hupEq : ∀ wire, (D₁.upstreamWith D₁.cache D₁.allGates 4 rem D₁.root wireCount wire k).1 =
-      (D₂.upstreamWith D₂.cache D₂.allGates 4 rem D₂.root wireCount wire k).1 := by
-    intro wire
+      (D₂.upstreamWith D₂.cache D₂.allGates 4 rem D₂.root wireCount wire k).1 := fun wire => by
     rw [upstreamWith_eq_listPrevIdx emit addr sel cmp family alu w n t p pc dst
       hr ht hfit hrem hD₁eq, upstreamWith_eq_listPrevIdx emit addr sel cmp family alu w n t p pc dst
       hr ht hfit hrem hD₂eq, hPrevEq wire]
@@ -2458,17 +2383,22 @@ theorem augmentedDagSlice_pairWordsWith_eq
     hCons, hWire, hSize]
   simp only [hupEq]
 
+end SliceLocality
+
 /-! ### Exact corollaries connecting sliced queries to `augmentedDag` and `augmentedGraphCircuit` -/
+
+section FullDagCorollaries
+
+variable (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
+  (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
+  (family : PublicControl.Family) (alu : ExactArithmetic.Family)
+  {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (s : Registers r)
+  (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1)))) (dst : Fin 23)
 
 /-- `gateDesc` on the `adviceGateSliceRange` slice equals `gateDesc` on `augmentedDag` for every
 `g ∈ [gLo, gLo + cnt)`. -/
 theorem augmentedDag_gateDesc_eq_slice
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (s : Registers r)
-    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
+    (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
     (gLo cnt g : ℕ) (hg1 : gLo ≤ g) (hg2 : g < gLo + cnt) :
     let D0 := augmentedDagSlice emit addr sel cmp family alu w n t p s.pc dst advice.length 0 [] []
     let range :=
@@ -2480,22 +2410,15 @@ theorem augmentedDag_gateDesc_eq_slice
     D₁.gateDesc D₁.cache D₁.nodes.length D₁.root g =
       D.gateDesc D.cache D.nodes.length D.root g := by
   dsimp only
-  have hfull := augmentedDagSlice_full_eq emit addr sel cmp family alu w n t p s advice dst
   have h := augmentedDagSlice_gateDesc_eq emit addr sel cmp family alu w n t p s.pc dst ht hfit
     advice.length (advice.map (·.1.val)) (advice.map (·.2.val)) gLo cnt g hg1 hg2
   dsimp only at h
-  rw [hfull] at h
-  exact h
+  rwa [augmentedDagSlice_full_eq] at h
 
 /-- `terminalPortWith` on the **empty-slice** DAG equals `PairSweep.upstream` at `L.count` for
 every wire `w` of `augmentedGraphCircuit`! -/
 theorem augmentedDag_terminalPort_eq_empty_slice
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (s : Registers r)
-    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (hr : 1 ≤ r) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
+    (hr : 1 ≤ r) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
     {L : PairSweep.Layout}
     (hcount : L.count = (PairSweep.orderedConsumers
       (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst hfit)).length)
@@ -2524,12 +2447,7 @@ theorem augmentedDag_terminalPort_eq_empty_slice
 /-- `pairWordsWith` on the `adviceLinkSliceRange` slice equals `PairSweep.pairWords` for every
 `k ∈ [kLo, kLo + cnt)` with `k < L.count`! -/
 theorem augmentedDag_pairWords_eq_slice
-    (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-    (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-    (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-    {r : ℕ} (w n t : ℕ) (p : List (Instruction .exact r)) (s : Registers r)
-    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1))))
-    (dst : Fin 23) (hr : 1 ≤ r) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
+    (hr : 1 ≤ r) (ht : 2 ≤ t) (hfit : WriterFits r (w + 1) n t)
     {L : PairSweep.Layout}
     (hcount : L.count = (PairSweep.orderedConsumers
       (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst hfit)).length)
@@ -2567,5 +2485,7 @@ theorem augmentedDag_pairWords_eq_slice
   rw [h1]
   exact augmentedDag_pairWords_eq emit addr sel cmp family alu w n t p s advice dst
     hr ht hfit hcount rest hk hrem
+
+end FullDagCorollaries
 
 end Cslib.WordRAM.RegisterTrace.Compiler

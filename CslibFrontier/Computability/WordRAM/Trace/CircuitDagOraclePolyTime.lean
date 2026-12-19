@@ -14,7 +14,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagBuildPolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagQueryPolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.CircuitDagPrevPolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time previous-consumer queries on a circuit DAG
@@ -326,68 +328,72 @@ def argPrevStep (par : ArgPrevPar) : ArgPrevState → ArgPrevState
     let cap := (Prod.fst ∘ Prod.snd ∘ Prod.snd ∘ Prod.snd) par
     if k = 0 then .ret .miss r ks
     else match D.nodes[balNode]? with
-    | some (.balanced n op _ _ fam) =>
-      if len ≤ 1 then
-        .ret (PrevResult.ofOption
-          (listPrevIdx (argWires (DagCodeFamily.member fam lo)) (· == w) k))
-          r ks
-      else
-        let mid := len / 2
-        let lenR := len - mid
-        let sop := K.size op
-        let oop := K.outputCount op
-        let aop := K.arity op
-        let sL := dagBalSize sop fam lo mid
-        let sR := dagBalSize sop fam (lo + mid) lenR
-        let oL := dagBalOutputs oop fam lo mid
-        let oR := dagBalOutputs oop fam (lo + mid) lenR
-        let aL := dagBalArity aop fam lo mid
-        let aR := dagBalArity aop fam (lo + mid) lenR
-        if n + sL + sR ≤ w then
-          if k ≤ aL + aR then .ret .miss r ks
-          else .call fuel r op (oL + oR + (w - (n + sL + sR))) (k - (aL + aR))
-            (.shift (aL + aR) :: ks)
-        else if n + sL ≤ w then
-          if oR ≤ cap then
-            let os := if k ≤ aL + aR then []
-              else balOutPreList D K outSteps cap D.nodes.length balNode bf (lo + mid) lenR
-                (w - sL) oR oL
-            match os with
-            | [] =>
-              .ret .miss r
-                (.balOpList balNode fuel bf lo len w k ts 0 aL aR sL op .miss [] :: ks)
-            | o0 :: os' =>
-              .call fuel r op o0 (k - (aL + aR))
-                (.balOpList balNode fuel bf lo len w k ts 0 aL aR sL op .miss os' :: ks)
-          else .ret .unknown r ks
-        else if n ≤ w then
-          if oL ≤ cap then
-            let os := if k ≤ aL + aR then []
-              else balOutPreList D K outSteps cap D.nodes.length balNode bf lo mid w oL 0
-            match os with
-            | [] =>
-              .ret .miss r
-                (.balOpList balNode fuel bf lo len w k ts 1 aL aR sL op .miss [] :: ks)
-            | o0 :: os' =>
-              .call fuel r op o0 (k - (aL + aR))
-                (.balOpList balNode fuel bf lo len w k ts 1 aL aR sL op .miss os' :: ks)
-          else .ret .unknown r ks
+    | none => .ret .unknown r ks
+    | some nd =>
+      match nd with
+      | .balanced n op _ _ fam =>
+        if len ≤ 1 then
+          .ret (PrevResult.ofOption
+            (listPrevIdx (argWires (DagCodeFamily.member fam lo)) (· == w) k))
+            r ks
         else
-          if !(ts.any fun t => decide (lo ≤ t ∧ t < lo + len)) then .ret .miss r ks
-          else if oL ≤ cap ∧ oR ≤ cap then
-            let os := if k ≤ aL + aR then []
-              else
-                balOutPreList D K outSteps cap D.nodes.length balNode bf lo mid w oL 0 ++
-                balOutPreList D K outSteps cap D.nodes.length balNode bf (lo + mid) lenR w oR oL
-            match os with
-            | [] =>
-              .ret .miss r
-                (.balOpList balNode fuel bf lo len w k ts 2 aL aR sL op .miss [] :: ks)
-            | o0 :: os' =>
-              .call fuel r op o0 (k - (aL + aR))
-                (.balOpList balNode fuel bf lo len w k ts 2 aL aR sL op .miss os' :: ks)
-          else .ret .unknown r ks
-    | _ => .ret .unknown r ks
+          let mid := len / 2
+          let lenR := len - mid
+          let sop := K.size op
+          let oop := K.outputCount op
+          let aop := K.arity op
+          let sL := dagBalSize sop fam lo mid
+          let sR := dagBalSize sop fam (lo + mid) lenR
+          let oL := dagBalOutputs oop fam lo mid
+          let oR := dagBalOutputs oop fam (lo + mid) lenR
+          let aL := dagBalArity aop fam lo mid
+          let aR := dagBalArity aop fam (lo + mid) lenR
+          if n + sL + sR ≤ w then
+            if k ≤ aL + aR then .ret .miss r ks
+            else .call fuel r op (oL + oR + (w - (n + sL + sR))) (k - (aL + aR))
+              (.shift (aL + aR) :: ks)
+          else if n + sL ≤ w then
+            if oR ≤ cap then
+              let os := if k ≤ aL + aR then []
+                else balOutPreList D K outSteps cap D.nodes.length balNode bf (lo + mid) lenR
+                  (w - sL) oR oL
+              match os with
+              | [] =>
+                .ret .miss r
+                  (.balOpList balNode fuel bf lo len w k ts 0 aL aR sL op .miss [] :: ks)
+              | o0 :: os' =>
+                .call fuel r op o0 (k - (aL + aR))
+                  (.balOpList balNode fuel bf lo len w k ts 0 aL aR sL op .miss os' :: ks)
+            else .ret .unknown r ks
+          else if n ≤ w then
+            if oL ≤ cap then
+              let os := if k ≤ aL + aR then []
+                else balOutPreList D K outSteps cap D.nodes.length balNode bf lo mid w oL 0
+              match os with
+              | [] =>
+                .ret .miss r
+                  (.balOpList balNode fuel bf lo len w k ts 1 aL aR sL op .miss [] :: ks)
+              | o0 :: os' =>
+                .call fuel r op o0 (k - (aL + aR))
+                  (.balOpList balNode fuel bf lo len w k ts 1 aL aR sL op .miss os' :: ks)
+            else .ret .unknown r ks
+          else
+            if !(ts.any fun t => decide (lo ≤ t ∧ t < lo + len)) then .ret .miss r ks
+            else if oL ≤ cap ∧ oR ≤ cap then
+              let os := if k ≤ aL + aR then []
+                else
+                  balOutPreList D K outSteps cap D.nodes.length balNode bf lo mid w oL 0 ++
+                  balOutPreList D K outSteps cap D.nodes.length balNode bf (lo + mid) lenR w oR oL
+              match os with
+              | [] =>
+                .ret .miss r
+                  (.balOpList balNode fuel bf lo len w k ts 2 aL aR sL op .miss [] :: ks)
+              | o0 :: os' =>
+                .call fuel r op o0 (k - (aL + aR))
+                  (.balOpList balNode fuel bf lo len w k ts 2 aL aR sL op .miss os' :: ks)
+            else .ret .unknown r ks
+      | .leaf .. | .gen .. | .comp .. | .append .. | .replicate .. | .parallel ..
+      | .wire .. | .subst .. | .pi .. | .propagate .. => .ret .unknown r ks
 
 /-- Step-bounded `argPrevDesc` evaluator at fixed fallback budget `4`. -/
 def argPrevBounded (D : AugDag) (K : DagCache) (AG : List Bool)
@@ -1044,20 +1050,23 @@ theorem argPrevBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBou
 
 /-! #### Polynomial-time computability of `argPrevStep` and `argPrevBounded` -/
 
-/-- Testing the head and tail dispatches exactly the same way as matching on the candidates. -/
-private theorem dispatch_eq_match (bn fuel bf r lo len w k : ℕ) (ts : List ℕ)
-    (mode aL aR sL op : ℕ) (ks : List ArgPrevCont) (os : List ℕ) :
-    (if os.isEmpty then ArgPrevState.ret .miss r
-       (.balOpList bn fuel bf lo len w k ts mode aL aR sL op .miss [] :: ks)
-     else .call fuel r op (os.headD 0) (k - (aL + aR))
-       (.balOpList bn fuel bf lo len w k ts mode aL aR sL op .miss os.tail :: ks)) =
-    match os with
-    | [] => ArgPrevState.ret .miss r
-        (.balOpList bn fuel bf lo len w k ts mode aL aR sL op .miss [] :: ks)
-    | o :: tail => .call fuel r op o (k - (aL + aR))
-        (.balOpList bn fuel bf lo len w k ts mode aL aR sL op .miss tail :: ks) := by
-  cases os <;> rfl
+attribute [local fun_prop]
+  binary_eq' binary_lt' binary_le' binary_add' binary_sub' binary_mul' binary_div' binary_mod'
+  binary_min' unary_add' unary_sub' bool_and' bool_or'
+  option_some_polyTime dagCodeFamily_member_polyTime list_getElem?_augNode_polyTime
+  dagCache_size_polyTime dagCache_outputCount_polyTime dagCache_arity_polyTime
+  dagBalFuel_polyTime dagBalSize_polyTime dagBalOutputs_polyTime dagBalArity_polyTime
+  augFamily_sizeSum_polyTime augFamily_aritySum_polyTime
+  augDag_nodes_polyTime outPreimagesBounded_polyTime outSupportDesc_polyTime
+  preWireCap_polyTime argPrevPredBounded_polyTime balOutPreList_polyTime
+  prevResult_ofOption_polyTime prevResult_shift_polyTime prevResult_max_polyTime
+  ePrevResult_hit_polyTime ePredStep_out_polyTime
+  eArgPrevCont_shift_polyTime eArgPrevCont_appFallback_polyTime eArgPrevCont_compList_polyTime
+  eArgPrevCont_balOpList_polyTime eArgPrevCont_balLeftFallback_polyTime
+  eArgPrevState_call_polyTime eArgPrevState_balCall_polyTime eArgPrevState_ret_polyTime
+  decide_and_polyTime decide_or_polyTime decide_eq_binary_polyTime
 
+@[local fun_prop]
 private theorem resume_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {val : γ → PrevResult} {off rem : γ → ℕ} {ks : γ → List ArgPrevCont}
     {retry : γ → ArgPrevState}
@@ -1067,16 +1076,10 @@ private theorem resume_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hf : ComputableInPolyTime retry encIn eArgPrevState) :
     ComputableInPolyTime (fun x => ArgPrevState.resume (val x) (off x) (rem x) (ks x) (retry x))
       encIn eArgPrevState := by
-  have h := (ePrevResult_elim_polyTime
-    (eArgPrevState_ret_polyTime
-      (ePrevResult_hit_polyTime (binary_add' (ho.comp (fst encIn encNat)) (snd encIn encNat)))
-      (hr.comp (fst encIn encNat)) (hk.comp (fst encIn encNat)))
-    (hf.comp (fst encIn encUnit))
-    ((eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .unknown)
-      hr hk).comp (fst encIn encUnit))).comp (id'.prod hv)
-  refine h.of_enc_eq fun x => ?_
-  cases hval : val x <;> simp [hval, ArgPrevState.resume, ePrevResult_elim, ePrevResult_toSum]
+  unfold ArgPrevState.resume; unfold_matches
+  apply prevResult_cases_polyTime hv <;> polytime
 
+@[local fun_prop]
 private theorem augDag_nodeCount_polyTime {γ : Type} {encIn : γ ↪ List Bool} {D : γ → AugDag}
     (hD : ComputableInPolyTime D encIn eAugDag) :
     ComputableInPolyTime (fun x => (D x).nodes.length) encIn encUnary :=
@@ -1084,6 +1087,7 @@ private theorem augDag_nodeCount_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (augDag_nodes_polyTime hD)
 
 /-- Search the argument wires of one explicit code, including a generated family member. -/
+@[local fun_prop]
 private theorem wirePrev_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {code : γ → RawCode} {w k : γ → ℕ}
     (hc : ComputableInPolyTime code encIn encCode)
@@ -1095,6 +1099,7 @@ private theorem wirePrev_polyTime {γ : Type} {encIn : γ ↪ List Bool}
 
 /-- Restrict the predecessor search to one member and translate its answer back to the
 argument numbering of the family. -/
+@[local fun_prop]
 private theorem memberPrev_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {code : γ → RawCode} {w k off : γ → ℕ}
     (hc : ComputableInPolyTime code encIn encCode)
@@ -1107,31 +1112,157 @@ private theorem memberPrev_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   exact optionMapPair hprev (binary_add' (hoff.comp (fst _ _)) (snd _ _))
 
 -- A propagation block picks a candidate before testing the search cutoff.
+@[local fun_prop]
 private theorem dagPropagatePrev_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {count w k : γ → ℕ} (hcnt : ComputableInPolyTime count encIn encNat)
     (hw : ComputableInPolyTime w encIn encNat) (hk : ComputableInPolyTime k encIn encNat) :
     ComputableInPolyTime (fun x => dagPropagatePrev (count x) (w x) (k x))
       encIn (encOption encNat) := by
-  have h2c := binary_mul' (const 2) hcnt
-  have h4c := binary_mul' (const 4) hcnt
-  have hd0 := binary_sub' hw h2c
-  have hpair := binary_mul' (const 4) (binary_div' hd0 (const 2))
-  have hcand := ite_decide (binary_lt' hw hcnt)
-    ((optionSome encNat).comp (binary_add' (binary_mul' (const 4) hw) (const 2)))
-    (ite_decide (binary_lt' hw h2c)
-      ((optionSome encNat).comp (binary_mul' (const 4) (binary_sub' hw hcnt)))
-      (ite_decide (binary_lt' hw h4c)
-        (ite_decide (binary_beq' (binary_mod' hd0 (const 2)) (const 0))
-          ((optionSome encNat).comp (binary_add' hpair (const 1)))
-          ((optionSome encNat).comp (binary_add' hpair (const 3))))
-        (const (encOut := encOption encNat) none)))
-  have hres := optionElimPair hcand (const (encOut := encOption encNat) none)
-    (ite_decide (binary_lt' (snd _ _) (binary_min' (hk.comp (fst _ _))
-        (h4c.comp (fst _ _))))
-      ((optionSome encNat).comp (snd _ _)) (const (encOut := encOption encNat) none))
-  refine hres.of_enc_eq fun x => ?_
-  simp only [dagPropagatePrev, Function.comp_apply]
-  cases (if w x < count x then _ else _) <;> rfl
+  unfold dagPropagatePrev; unfold_matches
+  repeat' (first
+    | apply option_cases_polyTime
+    | apply ite_decide
+    | apply option_some_polyTime
+    | apply binary_lt'
+    | apply binary_eq'
+    | apply binary_add'
+    | apply binary_mul'
+    | polytime)
+
+@[local fun_prop]
+private theorem dagLocate_sizeSum_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {fam : γ → AugFamily} {m g : γ → ℕ}
+    (hfam : ComputableInPolyTime fam encIn eAugFamily)
+    (hm : ComputableInPolyTime m encIn encNat)
+    (hg : ComputableInPolyTime g encIn encNat) :
+    ComputableInPolyTime (fun x => dagLocate (fam x).sizeSum (m x) (g x)) encIn encNat :=
+  dagLocate_polyTime hfam hm hg
+    (augFamily_sizeSum_polyTime (fst eAugFamily encNat) (snd eAugFamily encNat))
+
+@[local fun_prop]
+private theorem filteredInputMembers_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {fam : γ → AugFamily} {n m w : γ → ℕ}
+    (hfam : ComputableInPolyTime fam encIn eAugFamily)
+    (hn : ComputableInPolyTime n encIn encNat)
+    (hm : ComputableInPolyTime m encIn encNat)
+    (hw : ComputableInPolyTime w encIn encNat) :
+    ComputableInPolyTime
+      (fun x => (augFamilyInputMembersBounded (fam x) (n x) (m x) (w x)).filter (· < m x))
+      encIn (encList encNat) :=
+  filterWithInput (augFamily_inputMembersBounded_polyTime hfam hn hm hw)
+    (binary_lt' (snd encIn encNat) (hm.comp (fst encIn encNat)))
+
+@[local fun_prop]
+private theorem piInputPrev_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {fam : γ → AugFamily} {n m w k : γ → ℕ}
+    (hfam : ComputableInPolyTime fam encIn eAugFamily)
+    (hn : ComputableInPolyTime n encIn encNat)
+    (hm : ComputableInPolyTime m encIn encNat)
+    (hw : ComputableInPolyTime w encIn encNat)
+    (hk : ComputableInPolyTime k encIn encNat) :
+    ComputableInPolyTime
+      (fun x =>
+        maxOptList (((augFamilyInputMembersBounded (fam x) (n x) (m x) (w x)).filter
+          (· < m x)).map fun t =>
+            let aOff := (fam x).aritySum t
+            if k x ≤ aOff then none
+            else
+              let mem := DagCodeFamily.member (fam x) t
+              (listPrevIdx (argWires mem) (· == w x)
+                (min (dagArity mem.1) (k x - aOff))).map (aOff + ·)))
+      encIn (encOption encNat) := by
+  refine maxOptList_polyTime (mapWithInput (filteredInputMembers_polyTime hfam hn hm hw) ?_)
+  poly_fields ⟨hx, ht⟩ from encProd encIn encNat
+  exact ite_decide (binary_le' (hk.comp hx) (augFamily_aritySum_polyTime (hfam.comp hx) ht))
+    (const (encOut := encOption encNat) none)
+    (memberPrev_polyTime (augFamily_memberCode_polyTime (hfam.comp hx) ht)
+      (hw.comp hx) (hk.comp hx) (augFamily_aritySum_polyTime (hfam.comp hx) ht))
+
+@[local fun_prop]
+private theorem preListGuard_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {o0 : γ → ℕ} {os : γ → List ℕ} {cap wcap : γ → ℕ}
+    (ho0 : ComputableInPolyTime o0 encIn encNat)
+    (hos : ComputableInPolyTime os encIn (encList encNat))
+    (hcap : ComputableInPolyTime cap encIn encUnary)
+    (hwcap : ComputableInPolyTime wcap encIn encNat) :
+    ComputableInPolyTime
+      (fun x => decide ((o0 x :: os x).length ≤ cap x ∧
+        (o0 x :: os x).all (fun o => decide (o ≤ wcap x)) = true))
+      encIn encBool := by
+  have hl := cons' ho0 hos
+  have hlen : ComputableInPolyTime (fun x => (o0 x :: os x).length) encIn encUnary :=
+    (length_list encNat).comp hl
+  have hall := allWithInput (test := fun x o => decide (o ≤ wcap x)) hl
+    (binary_le' (snd encIn encNat) (hwcap.comp (fst encIn encNat)))
+  exact (bool_and' (unary_le' hlen hcap) hall).of_enc_eq fun x => by
+    cases (o0 x :: os x).all (fun o => decide (o ≤ wcap x)) <;> simp
+
+@[local fun_prop]
+private theorem tsNotAnyInRange_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {ts : γ → List ℕ} {lo len : γ → ℕ}
+    (hts : ComputableInPolyTime ts encIn (encList encNat))
+    (hlo : ComputableInPolyTime lo encIn encNat)
+    (hlen : ComputableInPolyTime len encIn encNat) :
+    ComputableInPolyTime
+      (fun x => !((ts x).any fun t => decide (lo x ≤ t ∧ t < lo x + len x))) encIn encBool :=
+  bool_not.comp (anyWithInput (test := fun x t => decide (lo x ≤ t ∧ t < lo x + len x)) hts
+    (decide_and_polyTime (binary_le' (hlo.comp (fst _ _)) (snd _ _))
+      (binary_lt' (snd _ _) (binary_add' (hlo.comp (fst _ _)) (hlen.comp (fst _ _))))))
+
+@[local fun_prop]
+private theorem list_append_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {a b : γ → List ℕ}
+    (ha : ComputableInPolyTime a encIn (encList encNat))
+    (hb : ComputableInPolyTime b encIn (encList encNat)) :
+    ComputableInPolyTime (fun x => a x ++ b x) encIn (encList encNat) :=
+  (listAppend encNat).comp (ha.prod hb)
+
+private theorem binary_le_unary_polyTime {γ : Type} {encIn : γ ↪ List Bool} {a b : γ → ℕ}
+    (ha : ComputableInPolyTime a encIn encNat) (hb : ComputableInPolyTime b encIn encUnary) :
+    ComputableInPolyTime (fun x => decide (a x ≤ b x)) encIn encBool :=
+  binary_le' ha (unary_to_binary.comp hb)
+
+private theorem argPrevCont_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool}
+    {encB : β ↪ List Bool} {k : γ → ArgPrevCont}
+    {fShift : γ → ℕ → β} {fApp : γ → ℕ → ℕ → ℕ → ℕ → β}
+    {fComp : γ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → PrevResult → List ℕ → β}
+    {fBalOp : γ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → List ℕ → ℕ → ℕ → ℕ → ℕ → ℕ →
+      PrevResult → List ℕ → β}
+    {fBalL : γ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → List ℕ → β}
+    (hk : ComputableInPolyTime k encIn eArgPrevCont)
+    (hShift : ComputableInPolyTime (fun p : γ × ℕ => fShift p.1 p.2) (encProd encIn encNat) encB)
+    (hApp : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ =>
+      fApp p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
+      (encProd encIn (encProd encUnary (encProd encUnary (encProd encNat encNat)))) encB)
+    (hComp : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × PrevResult × List ℕ =>
+      fComp p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1
+        p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2)
+      (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary
+        (encProd encNat (encProd encNat (encProd encNat
+          (encProd ePrevResult (encList encNat))))))))) encB)
+    (hBalOp : ComputableInPolyTime
+      (fun p : γ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × List ℕ × ℕ × ℕ × ℕ × ℕ × ℕ ×
+          PrevResult × List ℕ =>
+        fBalOp p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1
+          p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.2.1
+          p.2.2.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+          p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2)
+      (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary
+        (encProd encNat (encProd encNat (encProd encNat (encProd encNat
+          (encProd (encList encNat) (encProd encUnary (encProd encNat (encProd encNat
+            (encProd encNat (encProd encUnary
+              (encProd ePrevResult (encList encNat)))))))))))))))) encB)
+    (hBalL : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × List ℕ =>
+      fBalL p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1
+        p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2)
+      (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary
+        (encProd encNat (encProd encNat (encProd encNat (encProd encNat
+          (encList encNat))))))))) encB) :
+    ComputableInPolyTime (fun x => ArgPrevCont.casesOn (k x) (fShift x) (fApp x) (fComp x)
+      (fBalOp x) (fBalL x)) encIn encB :=
+  ((eArgPrevCont_elim_polyTime hShift hApp hComp hBalOp hBalL).comp
+    (id'.prod hk)).of_enc_eq fun x => by
+      dsimp only [Function.comp_apply]; cases k x <;> simp [eArgPrevCont_elim, eArgPrevCont_toSum]
 
 private abbrev encArgCall :=
   encProd eArgPrevPar (encProd encUnary (encProd encUnary (encProd encUnary
@@ -1144,248 +1275,33 @@ private theorem argPrevStep_call_polyTime :
       let (f, r, i, w, k, ks) := p.2
       argPrevStep p.1 (.call f r i w k ks))
       encArgCall eArgPrevState := by
-  poly_fields ⟨⟨⟨hD1, hK1⟩, _⟩, hf, hr, hi, _, hk, hks⟩ from encArgCall
-  have hf' := unary_sub' hf (const 1)
-  have hr' := unary_sub' hr (const 1)
-  have hget := ComputableInPolyTime.getElem? (encA := eAugNode) (augDag_nodes_polyTime hD1) hi
-  have hmiss := eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .miss) hr' hks
-  have hunk := eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .unknown) hr' hks
-  let encN := encProd encArgCall eAugNode
-  poly_fields ⟨hp2, hnd⟩ from encN
-  have hK2 := hK1.comp hp2
-  have hf2 := hf'.comp hp2
-  have hr2 := hr'.comp hp2
-  poly_fields ⟨_, _, _, hi2, hw2, hk2, hks2⟩ := hp2
-  have hmiss2 := hmiss.comp hp2
-  have hunk2 := hunk.comp hp2
-  have helim := (eAugNodeData_elim_polyTime
-      -- 1. leaf (n, cd)
-      (by
-        poly_fields ⟨hp3, _, hcd⟩ from encProd encN (encProd encNat encCode)
-        have hlp := wirePrev_polyTime hcd (hw2.comp hp3) (hk2.comp hp3)
-        exact eArgPrevState_ret_polyTime (prevResult_ofOption_polyTime hlp) (hr2.comp hp3)
-          (hks2.comp hp3))
-      -- 2. gen (n, fam, t)
-      (by
-        poly_fields ⟨hp3, _, hfam, ht⟩ from
-          encProd encN (encProd encNat (encProd eAugFamily encNat))
-        have hcd := augFamily_memberCode_polyTime hfam ht
-        have hlp := wirePrev_polyTime hcd (hw2.comp hp3) (hk2.comp hp3)
-        exact eArgPrevState_ret_polyTime (prevResult_ofOption_polyTime hlp) (hr2.comp hp3)
-          (hks2.comp hp3))
-      -- 3. comp (n, d, c)
-      (by
-        let encCmp := encProd encN (encProd encNat (encProd encUnary encUnary))
-        poly_fields ⟨hp3, hn, hd, hc⟩ from encCmp
-        poly_fields ⟨⟨⟨hD3, hK3⟩, hAG3, hOS3, hcap3, hPS3⟩, _, _, _, hw3, hk3, hks3⟩ :=
-          hp2.comp hp3
-        have hf3 := hf2.comp hp3
-        have hr3 := hr2.comp hp3
-        have hAc := dagCache_arity_polyTime hK3 hc
-        have hsc := dagCache_size_polyTime hK3 hc
-        have hoc := dagCache_outputCount_polyTime hK3 hc
-        have hbr1 := ite_decide (binary_le' hk3 hAc) (hmiss2.comp hp3)
-          (eArgPrevState_call_polyTime hf3 hr3 hd
-            (binary_add' hoc (binary_sub' hw3 (binary_add' hn hsc)))
-            (binary_sub' hk3 hAc) (cons' (eArgPrevCont_shift_polyTime hAc) hks3))
-        have hbr2 := eArgPrevState_call_polyTime hf3 hr3 hc hw3 hk3 hks3
-        have hpre := outPreimagesBounded_polyTime hD3 hK3 hAG3 hOS3 hcap3 hPS3 hf3 hc hw3
-        have hsup := outSupportDesc_polyTime hD3 hK3 hf3 hc hw3
-        have hlenD := augDag_nodeCount_polyTime hD3
-        have hpred := argPrevPredBounded_polyTime 4 hD3 hK3 hAG3 hOS3 hlenD hf3 hd
-          (cons' (ePredStep_out_polyTime hc (const (encOut := encOption encNat) none))
-            (const (encOut := encList ePredStep) []))
-          hw3 (fst' hsup) (snd' hsup) (binary_sub' hk3 hAc)
-        have hretry := eArgPrevState_call_polyTime hf3 hr3 hc hw3 hAc hks3
-        have hSomeNone := resume_polyTime hpred hAc hr3 hks3 hretry
-        poly_fields ⟨hq, hos⟩ from encProd encCmp (encList encNat)
-        have hwcap := preWireCap_polyTime (hD3.comp hq) (hK3.comp hq) (hf3.comp hq)
-          (hw3.comp hq)
-        have hlenOs : ComputableInPolyTime (fun p => p.2.length)
-            (encProd encCmp (encList encNat)) encUnary := by fun_prop
-        have hall : ComputableInPolyTime
-            (fun p => p.2.all fun o => decide (o ≤ preWireCap p.1.1.1.1.1.1
-              p.1.1.1.1.1.2 (p.1.1.1.2.1 - 1) p.1.1.1.2.2.2.2.1))
-            (encProd encCmp (encList encNat)) encBool :=
-          allWithInput hos (binary_le' (snd _ _) (hwcap.comp (fst _ _)))
-        have hguard := bool_and' (unary_le' hlenOs (hcap3.comp hq)) hall
-        have ho0 := listHeadDWithInput hos (const 0)
-        have hos' := (listTail encNat).comp hos
-        have hconsBr := hguard.ite
-          (eArgPrevState_call_polyTime (hf3.comp hq) (hr3.comp hq) (hd.comp hq) ho0
-            (binary_sub' (hk3.comp hq) (hAc.comp hq))
-            (cons' (eArgPrevCont_compList_polyTime (hf3.comp hq) (hc.comp hq) (hd.comp hq)
-              (hw3.comp hq) (hAc.comp hq) (binary_sub' (hk3.comp hq) (hAc.comp hq))
-              (const (encOut := ePrevResult) .miss) hos') (hks3.comp hq)))
-          ((hunk2.comp hp3).comp hq)
-        have hSomeSome := ((listIsEmpty' encNat).comp hos).ite (hretry.comp hq) hconsBr
-        have hSome := optionElimPair (snd encCmp (encOption (encList encNat)))
-          (hSomeNone.comp (fst encCmp (encOption (encList encNat))))
-          (hSomeSome.comp (((fst encCmp (encOption (encList encNat))).comp
-            (fst _ _)).prod (snd _ _)))
-        have hbr3 := optionElimPair hpre (hunk2.comp hp3) hSome
-        exact ite_decide (binary_le' (binary_add' hn hsc) hw3) hbr1
-          (ite_decide (binary_le' hk3 hAc) hbr2 hbr3))
-      -- 4. append (n, c, d)
-      (by
-        poly_fields ⟨hp3, hn, hc, hd⟩ from
-          encProd encN (encProd encNat (encProd encUnary encUnary))
-        have hAc := dagCache_arity_polyTime (hK2.comp hp3) hc
-        have hsc := dagCache_size_polyTime (hK2.comp hp3) hc
-        have hw3 := hw2.comp hp3; have hk3 := hk2.comp hp3
-        have hf3 := hf2.comp hp3; have hr3 := hr2.comp hp3; have hks3 := hks2.comp hp3
-        have hbr1 := eArgPrevState_call_polyTime hf3 hr3 hc hw3 (binary_min' hk3 hAc) hks3
-        have hbr2 := ite_decide (binary_le' hk3 hAc) (hmiss2.comp hp3)
-          (eArgPrevState_call_polyTime hf3 hr3 hd (binary_sub' hw3 hsc) (binary_sub' hk3 hAc)
-            (cons' (eArgPrevCont_shift_polyTime hAc) hks3))
-        have hbr3 := ite_decide (binary_le' hk3 hAc)
-          (eArgPrevState_call_polyTime hf3 hr3 hc hw3 hk3 hks3)
-          (eArgPrevState_call_polyTime hf3 hr3 hd hw3 (binary_sub' hk3 hAc)
-            (cons' (eArgPrevCont_appFallback_polyTime hf3 hc hw3 hAc) hks3))
-        exact (bool_and' (binary_le' hn hw3) (binary_lt' hw3 (binary_add' hn hsc))).ite
-          hbr1 (ite_decide (binary_le' (binary_add' hn hsc) hw3) hbr2 hbr3))
-      -- 5. replicate (n, m, c)
-      (by
-        poly_fields ⟨hp3, hn, hm, hc⟩ from encProd encN (encProd encNat (encProd encNat encUnary))
-        have hAc := dagCache_arity_polyTime (hK2.comp hp3) hc
-        have hsc := dagCache_size_polyTime (hK2.comp hp3) hc
-        have hf3 := hf2.comp hp3; have hr3 := hr2.comp hp3
-        have hw3 := hw2.comp hp3; have hk3 := hk2.comp hp3; have hks3 := hks2.comp hp3
-        have hq1 := binary_div' hw3 hn; have hu1 := binary_mod' hw3 hn
-        have hbr1 := ite_decide (binary_beq' hn (const 0)) (hmiss2.comp hp3)
-          (ite_decide (binary_le' hk3 (binary_mul' hq1 hAc)) (hmiss2.comp hp3)
-            (eArgPrevState_call_polyTime hf3 hr3 hc hu1
-              (binary_min' hAc (binary_sub' hk3 (binary_mul' hq1 hAc)))
-              (cons' (eArgPrevCont_shift_polyTime (binary_mul' hq1 hAc)) hks3)))
-        have hq2 := binary_div' (binary_sub' hw3 (binary_mul' hm hn)) hsc
-        have hu2 := binary_add' hn (binary_mod' (binary_sub' hw3 (binary_mul' hm hn)) hsc)
-        have hbr2 := ite_decide (binary_beq' hsc (const 0)) (hmiss2.comp hp3)
-          ((bool_or' (binary_le' hm hq2) (binary_le' hk3 (binary_mul' hq2 hAc))).ite
-            (hmiss2.comp hp3)
-            (eArgPrevState_call_polyTime hf3 hr3 hc hu2
-              (binary_min' hAc (binary_sub' hk3 (binary_mul' hq2 hAc)))
-              (cons' (eArgPrevCont_shift_polyTime (binary_mul' hq2 hAc)) hks3)))
-        exact (bool_or' (binary_beq' hAc (const 0)) (binary_beq' hm (const 0))).ite
-          (hmiss2.comp hp3)
-          (ite_decide (binary_lt' hw3 (binary_mul' hm hn)) hbr1 hbr2))
-      -- 6. parallel (n, p, a, b)
-      (by
-        poly_fields ⟨hp3, hn, hp, ha, hb⟩ from
-          encProd encN (encProd encNat (encProd encNat (encProd encUnary encUnary)))
-        have hAa := dagCache_arity_polyTime (hK2.comp hp3) ha
-        have hsa := dagCache_size_polyTime (hK2.comp hp3) ha
-        have hw3 := hw2.comp hp3; have hk3 := hk2.comp hp3
-        have hf3 := hf2.comp hp3; have hr3 := hr2.comp hp3; have hks3 := hks2.comp hp3
-        have hbr1 := eArgPrevState_call_polyTime hf3 hr3 ha hw3 (binary_min' hk3 hAa) hks3
-        have hbr2 := ite_decide (binary_le' hk3 hAa) (hmiss2.comp hp3)
-          (eArgPrevState_call_polyTime hf3 hr3 hb (binary_sub' hw3 hn) (binary_sub' hk3 hAa)
-            (cons' (eArgPrevCont_shift_polyTime hAa) hks3))
-        have hbr3 := eArgPrevState_call_polyTime hf3 hr3 ha (binary_sub' hw3 hp)
-          (binary_min' hk3 hAa) hks3
-        have hbr4 := ite_decide (binary_le' hk3 hAa) (hmiss2.comp hp3)
-          (eArgPrevState_call_polyTime hf3 hr3 hb (binary_sub' (binary_sub' hw3 hn) hsa)
-            (binary_sub' hk3 hAa) (cons' (eArgPrevCont_shift_polyTime hAa) hks3))
-        exact ite_decide (binary_lt' hw3 hn) hbr1
-          (ite_decide (binary_lt' hw3 (binary_add' hn hp)) hbr2
-            (ite_decide (binary_lt' hw3 (binary_add' (binary_add' hn hp) hsa)) hbr3 hbr4)))
-      -- 7. wire
-      (hmiss2.comp (fst encN _))
-      -- 8. subst
-      (hmiss2.comp (fst encN _))
-      -- 9. pi (n, m, fam)
-      (by
-        let encPi := encProd encN (encProd encNat (encProd encNat eAugFamily))
-        poly_fields ⟨hp3, hn, hm, hfam⟩ from encPi
-        poly_fields ⟨_, _, _, _, hw3, hk3, hks3⟩ := hp2.comp hp3
-        have hr3 := hr2.comp hp3
-        have hg := binary_sub' hw3 hn
-        have ht := dagLocate_polyTime hfam hm hg
-          (augFamily_sizeSum_polyTime (fst eAugFamily encNat) (snd eAugFamily encNat))
-        have haOff := augFamily_aritySum_polyTime hfam ht
-        have hsOff := augFamily_sizeSum_polyTime hfam ht
-        have hmem := augFamily_memberCode_polyTime hfam ht
-        have hmap1 := memberPrev_polyTime hmem (binary_sub' hw3 hsOff) hk3 haOff
-        have hbr1 := ite_decide (binary_lt' hg (augFamily_sizeSum_polyTime hfam hm))
-          (ite_decide (binary_le' hk3 haOff) (hmiss2.comp hp3)
-            (eArgPrevState_ret_polyTime (prevResult_ofOption_polyTime hmap1) hr3 hks3))
-          (hmiss2.comp hp3)
-        have htsRaw := augFamily_inputMembersBounded_polyTime hfam hn hm hw3
-        have hts := filterWithInput htsRaw (test := fun q t => decide (t < q.2.2.1))
-          (binary_lt' (snd encPi encNat) (hm.comp (fst encPi encNat)))
-        have hmapTs : ComputableInPolyTime
-            (fun q => ((augFamilyInputMembersBounded q.2.2.2 q.2.1 q.2.2.1
-                q.1.1.2.2.2.2.1).filter (· < q.2.2.1)).map fun t =>
-              let aOff := q.2.2.2.aritySum t
-              if q.1.1.2.2.2.2.2.1 ≤ aOff then none
-              else
-                let mem := DagCodeFamily.member q.2.2.2 t
-                (listPrevIdx (argWires mem) (· == q.1.1.2.2.2.2.1)
-                  (min (dagArity mem.1) (q.1.1.2.2.2.2.2.1 - aOff))).map (aOff + ·))
-            encPi (encList (encOption encNat)) := by
-          refine mapWithInput hts ?_
-          poly_fields ⟨hq, ht'⟩ from encProd encPi encNat
-          have haOff' := augFamily_aritySum_polyTime (hfam.comp hq) ht'
-          have hmem' := augFamily_memberCode_polyTime (hfam.comp hq) ht'
-          have hsh' := memberPrev_polyTime hmem' (hw3.comp hq) (hk3.comp hq) haOff'
-          exact ite_decide (binary_le' (hk3.comp hq) haOff')
-            (const (encOut := encOption encNat) none) hsh'
-        have hbr2 := eArgPrevState_ret_polyTime
-          (prevResult_ofOption_polyTime (maxOptList_polyTime hmapTs)) hr3 hks3
-        exact ite_decide (binary_le' hn hw3) hbr1 hbr2)
-      -- balanced (n, op, unit, m, fam)
-      (by
-        let encBal := encProd encN
-          (encProd encNat (encProd encUnary (encProd encUnary (encProd encNat eAugFamily))))
-        poly_fields ⟨hp3, hn, _, hunit, hm, hfam⟩ from encBal
-        have hf3 := hf2.comp hp3; have hr3 := hr2.comp hp3; have hi3 := hi2.comp hp3
-        have hw3 := hw2.comp hp3; have hk3 := hk2.comp hp3; have hks3 := hks2.comp hp3
-        have htsRaw := augFamily_inputMembersBounded_polyTime hfam hn hm hw3
-        have htsFilt := filterWithInput htsRaw (test := fun q t => decide (t < q.2.2.2.2.1))
-          (binary_lt' (snd encBal encNat) (hm.comp (fst encBal encNat)))
-        have hts := ite_decide (binary_lt' hw3 hn) htsFilt (const [])
-        exact ite_decide (binary_beq' hm (const 0))
-          (eArgPrevState_call_polyTime hf3 hr3 hunit hw3 hk3 hks3)
-          (eArgPrevState_balCall_polyTime hi3 hf3 (dagBalFuel_polyTime hm) hr3
-            (const 0) hm hw3 hk3 hts hks3))
-      -- propagate (count)
-      (by
-        poly_fields ⟨hp3, hcnt⟩ from encProd encN encNat
-        have hp := dagPropagatePrev_polyTime hcnt (hw2.comp hp3) (hk2.comp hp3)
-        exact eArgPrevState_ret_polyTime (prevResult_ofOption_polyTime hp)
-          (hr2.comp hp3) (hks2.comp hp3))).comp
-      (id'.prod (augNodeToData_polyTime hnd))
-  have hnodeCase := optionElimPair hget hmiss helim
-  have hfull := ite_decide (decide_eq' hf (const 0))
-    (eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .unknown) hr hks)
-    (ite_decide (decide_eq' hr (const 0))
-      (eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .unknown) (const 0) hks)
-      (ite_decide (binary_beq' hk (const 0)) hmiss hnodeCase))
-  refine hfull.of_enc_eq fun p => ?_
-  apply congrArg eArgPrevState
-  rcases p with ⟨par, ⟨f, r, i, w, k, ks⟩⟩
-  cases f with
-  | zero => rfl
-  | succ f' =>
-    cases r with
-    | zero => rfl
-    | succ r' =>
-      simp only [argPrevStep, Function.comp_apply, Nat.succ_ne_zero, ↓reduceIte,
-        Nat.add_sub_cancel, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
-      cases par.1.1.nodes[i]? with
-      | none => rfl
-      | some node =>
-        cases node with
-        | comp n d c =>
-          simp only [Option.elim_some, augNodeToData, eAugNodeData_elim, eAugNodeData_toSum,
-            Sum.elim_inl, Sum.elim_inr]
-          cases outPreimagesBounded par.1.1 par.1.2 par.2.1 par.2.2.1 par.2.2.2.1 par.2.2.2.2
-              f' c w with
-          | none => rfl
-          | some pre =>
-            cases pre with
-            | some os => cases os <;> rfl
-            | none => rfl
-        | _ => rfl
+  unfold argPrevStep encArgCall eArgPrevPar
+  dsimp only [Function.comp_apply]
+  unfold_matches
+  repeat' (first
+    | apply outPreimagesBounded_polyTime
+    | apply nat_cases_unary_polyTime
+    | apply option_cases_polyTime
+    | apply list_cases_polyTime
+    | apply augNode_cases_polyTime
+    | apply resume_polyTime
+    | apply ite_decide
+    | apply preListGuard_polyTime
+    | apply decide_and_polyTime
+    | apply decide_or_polyTime
+    | apply binary_lt'
+    | apply binary_le'
+    | apply binary_eq')
+  all_goals (first
+    | (apply eArgPrevState_call_polyTime <;> polytime)
+    | (apply eArgPrevState_balCall_polyTime
+       all_goals first
+         | (apply ite_decide
+            · apply binary_lt' <;> fun_prop
+            · apply filteredInputMembers_polyTime <;> fun_prop
+            · fun_prop)
+         | polytime)
+    | polytime)
 
 private abbrev encArgBal :=
   encProd eArgPrevPar
@@ -1400,110 +1316,87 @@ private theorem argPrevStep_balCall_polyTime :
       let (bn, f, bf, r, lo, len, w, k, ts, ks) := p.2
       argPrevStep p.1 (.balCall bn f bf r lo len w k ts ks))
       encArgBal eArgPrevState := by
-  poly_fields ⟨⟨⟨hD1, _⟩, _⟩, hbn, _, hbf, hr, _, _, _, hk, _, hks⟩ from encArgBal
-  have hbf' := unary_sub' hbf (const 1)
-  have hr' := unary_sub' hr (const 1)
-  have hget := ComputableInPolyTime.getElem? (encA := eAugNode) (augDag_nodes_polyTime hD1) hbn
-  have hmiss := eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .miss) hr' hks
-  have hunk := eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .unknown) hr' hks
-  let encN := encProd encArgBal eAugNode
-  poly_fields ⟨hp2, hnd⟩ from encN
-  have hbal := eAugNodeData_balanced_payload?_polyTime.comp (augNodeToData_polyTime hnd)
-  have hunk2 := hunk.comp hp2
-  have helim := optionElimPair hbal hunk2 (by
-      let encBD := encProd encN
-        (encProd encNat (encProd encUnary (encProd encUnary (encProd encNat eAugFamily))))
-      poly_fields ⟨hp3, hn, hop, _, _, hfam⟩ from encBD
-      have hcall := hp2.comp hp3
-      poly_fields ⟨⟨⟨hD3, hK3⟩, _, hOS3, hcap3, _⟩, hbn3, hf3, _, _,
-        hlo3, hlen3, hw3, hk3, hts3, hks3⟩ := hcall
-      have hbf3 := hbf'.comp hcall
-      have hr3 := hr'.comp hcall
-      have hlenD := augDag_nodeCount_polyTime hD3
-      have hmem := augFamily_memberCode_polyTime hfam hlo3
-      have hlp1 := wirePrev_polyTime hmem hw3 hk3
-      have hbaseBr := eArgPrevState_ret_polyTime (prevResult_ofOption_polyTime hlp1) hr3 hks3
-      have hmid := binary_div' hlen3 (const 2)
-      have hlenR := binary_sub' hlen3 hmid
-      have hloR := binary_add' hlo3 hmid
-      have hsop := dagCache_size_polyTime hK3 hop
-      have hoop := dagCache_outputCount_polyTime hK3 hop
-      have haop := dagCache_arity_polyTime hK3 hop
-      have hsL := dagBalSize_polyTime hsop hfam hlo3 hmid
-      have hsR := dagBalSize_polyTime hsop hfam hloR hlenR
-      have hoL := dagBalOutputs_polyTime hoop hfam hlo3 hmid
-      have hoR := dagBalOutputs_polyTime hoop hfam hloR hlenR
-      have haL := dagBalArity_polyTime haop hfam hlo3 hmid
-      have haR := dagBalArity_polyTime haop hfam hloR hlenR
-      have haLR := binary_add' haL haR
-      have hcapB := unary_to_binary.comp hcap3
-      have hbr1 := ite_decide (binary_le' hk3 haLR) (hmiss.comp hcall)
-        (eArgPrevState_call_polyTime hf3 hr3 hop
+  unfold argPrevStep encArgBal eArgPrevPar
+  dsimp only [Function.comp_apply]
+  unfold_matches
+  apply nat_cases_unary_polyTime (by fun_prop) (by fun_prop)
+  apply nat_cases_unary_polyTime (by fun_prop) (by fun_prop)
+  apply ite_decide (by apply binary_eq' <;> fun_prop) (by fun_prop)
+  apply option_cases_polyTime (by fun_prop) (by fun_prop)
+  apply augNode_cases_polyTime (snd _ _)
+  all_goals try (apply eArgPrevState_ret_polyTime <;> fun_prop)
+  -- Remaining goal: the single `.balanced` arm after peeling `bf + 1`, `r + 1`, `k ≠ 0`, `some nd`.
+  let encCtx := encProd (encProd (encProd (encProd encArgBal encUnary) encUnary) eAugNode)
+    (encProd encNat (encProd encUnary (encProd encUnary (encProd encNat eAugFamily))))
+  poly_fields ⟨⟨⟨⟨⟨⟨⟨hD, hK⟩, _, houtS, hcap, _⟩, hbn, hf, _, _, hlo, hlen, hw, hk, hts, hks⟩,
+    hbf⟩, hr⟩, _⟩, hn, hop, _, _, hfam⟩ from encCtx
+  have hmid := binary_div' hlen (const 2)
+  have hloM := binary_add' hlo hmid
+  have hlenR := binary_sub' hlen hmid
+  have hsL := dagBalSize_polyTime (dagCache_size_polyTime hK hop) hfam hlo hmid
+  have hsR := dagBalSize_polyTime (dagCache_size_polyTime hK hop) hfam hloM hlenR
+  have hoL := dagBalOutputs_polyTime (dagCache_outputCount_polyTime hK hop) hfam hlo hmid
+  have hoR := dagBalOutputs_polyTime (dagCache_outputCount_polyTime hK hop) hfam hloM hlenR
+  have haL := dagBalArity_polyTime (dagCache_arity_polyTime hK hop) hfam hlo hmid
+  have haR := dagBalArity_polyTime (dagCache_arity_polyTime hK hop) hfam hloM hlenR
+  have haLR := binary_add' haL haR
+  have hkLe := binary_le' hk haLR
+  have hunk := eArgPrevState_ret_polyTime (const .unknown) hr hks
+  have hmiss := eArgPrevState_ret_polyTime (const .miss) hr hks
+  have lift {α : Type} {enc : α ↪ List Bool} {f} (h : ComputableInPolyTime f encCtx enc) :
+      ComputableInPolyTime (fun p : (_ × ℕ) × List ℕ => f p.1.1)
+        (encProd (encProd encCtx encNat) (encList encNat)) enc :=
+    h.comp (fst' (fst (encProd encCtx encNat) (encList encNat)))
+  have hdisp (mode : ℕ) {os} (hos : ComputableInPolyTime os encCtx (encList encNat)) :=
+    list_cases_polyTime
+      (fCons := fun a o0 os' =>
+        let sop := a.1.1.1.1.1.1.2.size a.2.2.1
+        let aop := a.1.1.1.1.1.1.2.arity a.2.2.1
+        let lo := a.1.1.1.1.2.2.2.2.2.1
+        let len := a.1.1.1.1.2.2.2.2.2.2.1
+        let aL := dagBalArity aop a.2.2.2.2.2 lo (len / 2)
+        let aR := dagBalArity aop a.2.2.2.2.2 (lo + len / 2) (len - len / 2)
+        let sL := dagBalSize sop a.2.2.2.2.2 lo (len / 2)
+        ArgPrevState.call a.1.1.1.1.2.2.1 a.1.1.2 a.2.2.1 o0
+          (a.1.1.1.1.2.2.2.2.2.2.2.2.1 - (aL + aR))
+          (.balOpList a.1.1.1.1.2.1 a.1.1.1.1.2.2.1 a.1.1.1.2 lo len
+            a.1.1.1.1.2.2.2.2.2.2.2.1 a.1.1.1.1.2.2.2.2.2.2.2.2.1 a.1.1.1.1.2.2.2.2.2.2.2.2.2.1
+            mode aL aR sL a.2.2.1 .miss os' :: a.1.1.1.1.2.2.2.2.2.2.2.2.2.2))
+      hos
+      (eArgPrevState_ret_polyTime (const .miss) hr (cons'
+        (eArgPrevCont_balOpList_polyTime hbn hf hbf hlo hlen hw hk hts (const mode) haL haR hsL
+          hop (const PrevResult.miss) (const [])) hks))
+      (eArgPrevState_call_polyTime (lift hf) (lift hr) (lift hop) (snd' (fst _ _))
+        (binary_sub' (lift hk) (lift haLR))
+        (cons' (eArgPrevCont_balOpList_polyTime (lift hbn) (lift hf) (lift hbf) (lift hlo)
+          (lift hlen) (lift hw) (lift hk) (lift hts) (const mode) (lift haL) (lift haR) (lift hsL)
+          (lift hop) (const PrevResult.miss) (snd _ _)) (lift hks)))
+  have hpreL := balOutPreList_polyTime hD hK houtS hcap (augDag_nodeCount_polyTime hD) hbn hbf
+    hlo hmid hw hoL (const 0)
+  have hpreR := balOutPreList_polyTime hD hK houtS hcap (augDag_nodeCount_polyTime hD) hbn hbf
+    hloM hlenR (binary_sub' hw hsL) hoR hoL
+  have hpreR0 := balOutPreList_polyTime hD hK houtS hcap (augDag_nodeCount_polyTime hD) hbn hbf
+    hloM hlenR hw hoR hoL
+  exact ite_decide (binary_le' hlen (const 1))
+    (eArgPrevState_ret_polyTime
+      (prevResult_ofOption_polyTime (wirePrev_polyTime (dagCodeFamily_member_polyTime hfam hlo)
+        hw hk)) hr hks)
+    (ite_decide (binary_le' (binary_add' (binary_add' hn hsL) hsR) hw)
+      (ite_decide hkLe hmiss
+        (eArgPrevState_call_polyTime hf hr hop
           (binary_add' (binary_add' hoL hoR)
-            (binary_sub' hw3 (binary_add' (binary_add' hn hsL) hsR)))
-          (binary_sub' hk3 haLR) (cons' (eArgPrevCont_shift_polyTime haLR) hks3))
-      let mkDisp (mVal : ℕ) {fOs : _}
-          (hos : ComputableInPolyTime fOs encBD (encList encNat)) :=
-        ((listIsEmpty' encNat).comp hos).ite
-          (eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .miss) hr3
-            (cons' (eArgPrevCont_balOpList_polyTime hbn3 hf3 hbf3 hlo3 hlen3 hw3 hk3 hts3
-              (const mVal) haL haR hsL hop (const (encOut := ePrevResult) .miss) (const []))
-              hks3))
-          (eArgPrevState_call_polyTime hf3 hr3 hop (listHeadDWithInput hos (const 0))
-            (binary_sub' hk3 haLR)
-            (cons' (eArgPrevCont_balOpList_polyTime hbn3 hf3 hbf3 hlo3 hlen3 hw3 hk3 hts3
-              (const mVal) haL haR hsL hop (const (encOut := ePrevResult) .miss)
-              ((listTail encNat).comp hos)) hks3))
-      have hos0 := ite_decide (binary_le' hk3 haLR) (const [])
-        (balOutPreList_polyTime hD3 hK3 hOS3 hcap3 hlenD hbn3 hbf3 hloR hlenR
-          (binary_sub' hw3 hsL) hoR hoL)
-      have hbr2 := ite_decide (binary_le' hoR hcapB) (mkDisp 0 hos0) (hunk2.comp hp3)
-      have hos1 := ite_decide (binary_le' hk3 haLR) (const [])
-        (balOutPreList_polyTime hD3 hK3 hOS3 hcap3 hlenD hbn3 hbf3 hlo3 hmid hw3 hoL (const 0))
-      have hbr3 := ite_decide (binary_le' hoL hcapB) (mkDisp 1 hos1) (hunk2.comp hp3)
-      have htsAny : ComputableInPolyTime
-          (fun q => q.1.1.2.2.2.2.2.2.2.2.2.1.any fun t =>
-            decide (q.1.1.2.2.2.2.2.1 ≤ t ∧ t < q.1.1.2.2.2.2.2.1 + q.1.1.2.2.2.2.2.2.1))
-          encBD encBool :=
-        anyWithInput hts3 (bool_and' (binary_le' (hlo3.comp (fst _ _)) (snd _ _))
-          (binary_lt' (snd _ _) (binary_add' (hlo3.comp (fst _ _)) (hlen3.comp (fst _ _)))))
-      have hos2 := ite_decide (binary_le' hk3 haLR) (const [])
-        (append'
-          (balOutPreList_polyTime hD3 hK3 hOS3 hcap3 hlenD hbn3 hbf3 hlo3 hmid hw3 hoL (const 0))
-          (balOutPreList_polyTime hD3 hK3 hOS3 hcap3 hlenD hbn3 hbf3 hloR hlenR hw3 hoR hoL))
-      have hbr4 := (bool_not.comp htsAny).ite (hmiss.comp hcall)
-        ((bool_and' (binary_le' hoL hcapB) (binary_le' hoR hcapB)).ite
-          (mkDisp 2 hos2) (hunk2.comp hp3))
-      exact ite_decide (binary_le' hlen3 (const 1)) hbaseBr
-        (ite_decide (binary_le' (binary_add' (binary_add' hn hsL) hsR) hw3) hbr1
-          (ite_decide (binary_le' (binary_add' hn hsL) hw3) hbr2
-            (ite_decide (binary_le' hn hw3) hbr3 hbr4))))
-  have hnodeCase := optionElimPair hget hunk helim
-  have hfull := ite_decide (decide_eq' hbf (const 0))
-    (eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .unknown) hr hks)
-    (ite_decide (decide_eq' hr (const 0))
-      (eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .unknown) (const 0) hks)
-      (ite_decide (binary_beq' hk (const 0)) hmiss hnodeCase))
-  refine hfull.of_enc_eq fun p => ?_
-  apply congrArg eArgPrevState
-  rcases p with ⟨par, ⟨bn, f, bf, r, lo, len, w, k, ts, ks⟩⟩
-  cases bf with
-  | zero => rfl
-  | succ bf' =>
-    cases r with
-    | zero => rfl
-    | succ r' =>
-      simp only [argPrevStep, Function.comp_apply, Nat.succ_ne_zero, ↓reduceIte,
-        Nat.add_sub_cancel, Bool.and_eq_true, decide_eq_true_eq]
-      cases par.1.1.nodes[bn]? with
-      | none => rfl
-      | some node =>
-        cases node with
-        | balanced _ _ _ _ _ =>
-          simp only [Option.elim_some, augNodeToData, eAugNodeData_balanced_payload?,
-            dispatch_eq_match]
-          rfl
-        | _ => rfl
+            (binary_sub' hw (binary_add' (binary_add' hn hsL) hsR)))
+          (binary_sub' hk haLR) (cons' (eArgPrevCont_shift_polyTime haLR) hks)))
+      (ite_decide (binary_le' (binary_add' hn hsL) hw)
+        (ite_decide (binary_le_unary_polyTime hoR hcap)
+          (hdisp 0 (ite_decide hkLe (const []) hpreR)) hunk)
+        (ite_decide (binary_le' hn hw)
+          (ite_decide (binary_le_unary_polyTime hoL hcap)
+            (hdisp 1 (ite_decide hkLe (const []) hpreL)) hunk)
+          (ite_decide (tsNotAnyInRange_polyTime hts hlo hlen) hmiss
+            (ite_decide (decide_and_polyTime (binary_le_unary_polyTime hoL hcap)
+                (binary_le_unary_polyTime hoR hcap))
+              (hdisp 2 (ite_decide hkLe (const []) (append' hpreL hpreR0))) hunk)))))
 
 private abbrev encArgRet :=
   encProd eArgPrevPar (encProd ePrevResult (encProd encUnary (encList eArgPrevCont)))
@@ -1514,94 +1407,23 @@ private theorem argPrevStep_ret_polyTime :
       let (val, rem, ks) := p.2
       argPrevStep p.1 (.ret val rem ks))
       encArgRet eArgPrevState := by
-  poly_fields ⟨_, hval, hrem, hks⟩ from encArgRet
-  have hnilBr := eArgPrevState_ret_polyTime hval hrem (const [])
-  have hk0 := listHeadDWithInput hks (const (.shift 0))
-  have htl := (listTail eArgPrevCont).comp hks
-  have hconsBr := (eArgPrevCont_elim_polyTime
-    -- shift off
-    (eArgPrevState_ret_polyTime
-      (prevResult_shift_polyTime (snd encArgRet encNat) (hval.comp (fst encArgRet encNat)))
-      (hrem.comp (fst encArgRet encNat)) (htl.comp (fst encArgRet encNat)))
-    -- appFallback (fuel, c, w, Ac)
-    (by
-      let encA := encProd encArgRet (encProd encUnary (encProd encUnary (encProd encNat encNat)))
-      poly_fields ⟨hp, hf, hc, hw, hAc⟩ from encA
-      have hrem' := hrem.comp hp
-      have htl' := htl.comp hp
-      exact resume_polyTime (hval.comp hp) hAc hrem' htl'
-        (eArgPrevState_call_polyTime hf hrem' hc hw hAc htl'))
-    -- compList (fuel, c, d, w, Ac, lim, acc, os)
-    (by
-      let encCL := encProd encArgRet (encProd encUnary (encProd encUnary (encProd encUnary
-        (encProd encNat (encProd encNat (encProd encNat
-          (encProd ePrevResult (encList encNat))))))))
-      poly_fields ⟨hp, hf, hc, hdN, hw, hAc, hlim, hacc, hos⟩ from encCL
-      have hacc' := prevResult_max_polyTime hacc (hval.comp hp)
-      have hrem' := hrem.comp hp; have htl' := htl.comp hp
-      have hdone := resume_polyTime hacc' hAc hrem' htl'
-        (eArgPrevState_call_polyTime hf hrem' hc hw hAc htl')
-      have hmore := eArgPrevState_call_polyTime hf hrem' hdN
-        (listHeadDWithInput hos (const 0)) hlim
-        (cons' (eArgPrevCont_compList_polyTime hf hc hdN hw hAc hlim hacc'
-          ((listTail encNat).comp hos)) htl')
-      exact ((listIsEmpty' encNat).comp hos).ite hdone hmore)
-    -- balOpList
-    (by
-      let encBO := encProd encArgRet (encProd encUnary (encProd encUnary (encProd encUnary
-        (encProd encNat (encProd encNat (encProd encNat (encProd encNat
-          (encProd (encList encNat) (encProd encUnary (encProd encNat (encProd encNat
-            (encProd encNat (encProd encUnary (encProd ePrevResult (encList encNat)))))))))))))))
-      poly_fields ⟨hp, hbn, hf, hbf, hlo, hlen, hw, hk, hts, hmode, haL, haR,
-        hsL, hop, hacc, hos⟩ from encBO
-      have hacc' := prevResult_max_polyTime hacc (hval.comp hp)
-      have hrem' := hrem.comp hp; have htl' := htl.comp hp
-      have haLR := binary_add' haL haR
-      have hmid := binary_div' hlen (const 2)
-      have hlenR := binary_sub' hlen hmid
-      have hmissBr := ite_decide (decide_eq' hmode (const 0))
-        (ite_decide (binary_le' hk haL)
-          (eArgPrevState_ret_polyTime (const (encOut := ePrevResult) .miss) hrem' htl')
-          (eArgPrevState_balCall_polyTime hbn hf hbf hrem' (binary_add' hlo hmid) hlenR
-            (binary_sub' hw hsL) (binary_min' haR (binary_sub' hk haL)) hts
-            (cons' (eArgPrevCont_shift_polyTime haL) htl')))
-        (ite_decide (hmode.beq (const 1))
-          (eArgPrevState_balCall_polyTime hbn hf hbf hrem' hlo hmid hw (binary_min' hk haL)
-            hts htl')
-          (ite_decide (binary_le' hk haL)
-            (eArgPrevState_balCall_polyTime hbn hf hbf hrem' hlo hmid hw hk hts htl')
-            (eArgPrevState_balCall_polyTime hbn hf hbf hrem' (binary_add' hlo hmid) hlenR hw
-              (binary_min' haR (binary_sub' hk haL)) hts
-              (cons' (eArgPrevCont_balLeftFallback_polyTime hbn hf hbf hlo hmid hw haL hts)
-                htl'))))
-      have hdone := resume_polyTime hacc' haLR hrem' htl' hmissBr
-      have hmore := eArgPrevState_call_polyTime hf hrem' hop (listHeadDWithInput hos (const 0))
-        (binary_sub' hk haLR)
-        (cons' (eArgPrevCont_balOpList_polyTime hbn hf hbf hlo hlen hw hk hts hmode haL haR
-          hsL hop hacc' ((listTail encNat).comp hos)) htl')
-      exact ((listIsEmpty' encNat).comp hos).ite hdone hmore)
-    -- balLeftFallback
-    (by
-      let encBL := encProd encArgRet (encProd encUnary (encProd encUnary (encProd encUnary
-        (encProd encNat (encProd encNat (encProd encNat (encProd encNat (encList encNat))))))))
-      poly_fields ⟨hp, hbn, hf, hbf, hlo, hmid, hw, haL, hts⟩ from encBL
-      have hrem' := hrem.comp hp
-      have htl' := htl.comp hp
-      exact resume_polyTime (hval.comp hp) haL hrem' htl'
-        (eArgPrevState_balCall_polyTime hbn hf hbf hrem' hlo hmid hw haL hts htl'))).comp
-      (id'.prod hk0)
-  exact (((listIsEmpty' eArgPrevCont).comp hks).ite hnilBr hconsBr).of_enc_eq fun p => by
-    apply congrArg eArgPrevState
-    rcases p with ⟨par, ⟨val, rem, ks⟩⟩
-    cases ks with
-    | nil => rfl
-    | cons k0 ks' =>
-      simp only [Function.comp_apply, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
-        List.headD_cons, List.tail_cons, argPrevStep]
-      cases k0 with
-      | compList _ _ _ _ _ _ _ os | balOpList _ _ _ _ _ _ _ _ _ _ _ _ _ _ os =>
-        cases os <;> rfl
-      | _ => rfl
+  unfold argPrevStep encArgRet eArgPrevPar
+  dsimp only [Function.comp_apply]
+  unfold_matches
+  repeat' (first
+    | apply list_cases_polyTime
+    | apply argPrevCont_cases_polyTime
+    | apply resume_polyTime
+    | apply ite_decide
+    | apply eArgPrevState_call_polyTime
+    | apply eArgPrevState_balCall_polyTime
+    | apply eArgPrevState_ret_polyTime
+    | apply eArgPrevCont_balOpList_polyTime
+    | apply cons'
+    | apply binary_le'
+    | apply binary_sub'
+    | apply binary_add')
+  all_goals polytime
 
 private theorem argPrevStep_polyTime :
     ComputableInPolyTime (fun p : ArgPrevPar × ArgPrevState => argPrevStep p.1 p.2)
@@ -2360,33 +2182,9 @@ theorem argPrevBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
           T x * (128 * U x + 128 * (B x + 2 * T x) + 16 * U x * (B x + 2 * T x + 1) +
             32 * cap x * (B x + 2 * T x + 1) + 162) + 40)
       (by
-        have hNodesPB := (augDag_nodes_polyTime hD).polyBounded_length
-        have hKPB := hK.polyBounded_length
-        have hWCPB := (binary_size.comp (dagWireCap_polyTime hD hK)).polyBounded
-        have hcapPB := hcap.polyBounded
-        have hfPB := hfuel.polyBounded
-        have hrPB := hrem.polyBounded
-        have hiPB := hi.polyBounded
-        have hwPB := (binary_size.comp hw).polyBounded
-        have hkPB := (binary_size.comp hk).polyBounded
-        have hUPB : PolyBounded (fun x => (encIn x).length) U :=
-          (((hNodesPB.add hfPB).add hrPB).add hiPB).add (PolyBounded.const 4)
-        have hBPB : PolyBounded (fun x => (encIn x).length) B :=
-          ((((((((PolyBounded.const 4).mul hUPB).add ((PolyBounded.const 4).mul hNodesPB)).add
-            ((PolyBounded.const 4).mul hKPB)).add ((PolyBounded.const 2).mul hWCPB)).add
-            ((PolyBounded.const 2).mul hcapPB)).add hwPB).add hkPB).add (PolyBounded.const 40)
-        have hTPB : PolyBounded (fun x => (encIn x).length) T :=
-          ((((PolyBounded.const 4).mul hcapPB).add (PolyBounded.const 5)).mul hrPB).add
-            (PolyBounded.const 1)
-        have hBT := hBPB.add ((PolyBounded.const 2).mul hTPB)
-        have hBT1 := hBT.add (PolyBounded.const 1)
-        exact (((((PolyBounded.const 32).mul hUPB).add ((PolyBounded.const 32).mul hBT)).add
-          (((PolyBounded.const 4).mul hUPB).mul hBT1)).add
-          (hTPB.mul ((((((PolyBounded.const 128).mul hUPB).add
-            ((PolyBounded.const 128).mul hBT)).add
-            (((PolyBounded.const 16).mul hUPB).mul hBT1)).add
-            (((PolyBounded.const 32).mul hcapPB).mul hBT1)).add (PolyBounded.const 162)))).add
-          (PolyBounded.const 40))
+        have := augDag_nodes_polyTime hD
+        have := dagWireCap_polyTime hD hK
+        growth_poly)
       (fun x s st hs hok => by
         have hle := length_eArgPrevState_le hok
         have hsT : s ≤ T x := hs
@@ -2436,11 +2234,14 @@ def prevConsumerBounded (D : AugDag) (K : DagCache) (AG : List Bool)
     let limOut := min (k - Ai) Oi
     if limOut = 0 then argPrevBounded D K AG outSteps cap preSteps fuel rem i w Ai
     else match outPreimagesBounded D K AG outSteps cap preSteps fuel i w with
-      | some (some os) =>
-        match maxOptList ((os.filter fun o => decide (o < limOut)).map some) with
-        | some o => .hit (Ai + o)
-        | none => argPrevBounded D K AG outSteps cap preSteps fuel rem i w Ai
-      | _ => .unknown
+      | none => .unknown
+      | some opt =>
+        match opt with
+        | none => .unknown
+        | some os =>
+          match maxOptList ((os.filter fun o => decide (o < limOut)).map some) with
+          | some o => .hit (Ai + o)
+          | none => argPrevBounded D K AG outSteps cap preSteps fuel rem i w Ai
 
 theorem prevConsumerBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap preSteps rem i w k : ℕ}
@@ -2468,6 +2269,24 @@ theorem prevConsumerBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
         | some o => rfl
         | none => exact argPrevBounded_eq hD hB hK hAll hFam le_rfl (Or.inr hi)
 
+attribute [local fun_prop]
+  binary_eq' binary_lt' binary_le' binary_add' binary_sub' binary_mul' binary_min'
+  option_some_polyTime dagCache_size_polyTime dagCache_outputCount_polyTime dagCache_arity_polyTime
+  augDag_nodeCount_polyTime outPreimagesBounded_polyTime ePrevResult_hit_polyTime
+  argPrevBounded_polyTime argDesc_polyTime gateDescBounded_polyTime outDescBounded_polyTime
+
+@[local fun_prop]
+private theorem maxOptFilter_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {os : γ → List ℕ} {lim : γ → ℕ}
+    (hos : ComputableInPolyTime os encIn (encList encNat))
+    (hlim : ComputableInPolyTime lim encIn encNat) :
+    ComputableInPolyTime
+      (fun x => maxOptList (((os x).filter fun o => decide (o < lim x)).map some))
+      encIn (encOption encNat) :=
+  maxOptList_polyTime (mapWithInput
+    (filterWithInput hos (binary_lt' (snd encIn encNat) (hlim.comp (fst encIn encNat))))
+    ((optionSome encNat).comp (snd encIn encNat)))
+
 theorem prevConsumerBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → AugDag} {K : γ → DagCache} {AG : γ → List Bool}
     {outSteps cap preSteps rem i : γ → ℕ} {w k : γ → ℕ}
@@ -2485,57 +2304,15 @@ theorem prevConsumerBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun x => prevConsumerBounded (D x) (K x) (AG x) (outSteps x) (cap x) (preSteps x)
         (rem x) (i x) (w x) (k x))
       encIn ePrevResult := by
-  have hfuel := augDag_nodeCount_polyTime hD
-  have hAi := dagCache_arity_polyTime hK hi
-  have hOi := dagCache_outputCount_polyTime hK hi
-  have hlim := binary_min' (binary_sub' hk hAi) hOi
-  have hargK := argPrevBounded_polyTime hD hK hAG hOS hcap hPS hfuel hrem hi hw hk
-  have hargA := argPrevBounded_polyTime hD hK hAG hOS hcap hPS hfuel hrem hi hw hAi
-  have hpre := outPreimagesBounded_polyTime hD hK hAG hOS hcap hPS hfuel hi hw
-  have hSomeSome : ComputableInPolyTime
-      (fun p : γ × List ℕ =>
-        match maxOptList ((p.2.filter fun o =>
-            decide (o < min (k p.1 - (K p.1).arity (i p.1))
-              ((K p.1).outputCount (i p.1)))).map some) with
-        | some o => PrevResult.hit ((K p.1).arity (i p.1) + o)
-        | none => argPrevBounded (D p.1) (K p.1) (AG p.1) (outSteps p.1) (cap p.1) (preSteps p.1)
-            (D p.1).nodes.length (rem p.1) (i p.1) (w p.1) ((K p.1).arity (i p.1)))
-      (encProd encIn (encList encNat)) ePrevResult := by
-    poly_fields ⟨hx, hos⟩ from encProd encIn (encList encNat)
-    have hfilt := filterWithInput hos
-      (test := fun p o => decide (o < min (k p.1 - (K p.1).arity (i p.1))
-        ((K p.1).outputCount (i p.1))))
-      (binary_lt' (snd _ _) (hlim.comp (hx.comp (fst _ _))))
-    have hmap := mapWithInput hfilt (f := fun _ o => some o)
-      ((optionSome encNat).comp (snd (encProd encIn (encList encNat)) encNat))
-    have hmax := maxOptList_polyTime hmap
-    exact (optionElimPair hmax (hargA.comp hx)
-      (ePrevResult_hit_polyTime (binary_add' (hAi.comp (hx.comp (fst _ _))) (snd _ _)))).of_enc_eq
-      fun p => by
-        apply congrArg ePrevResult
-        cases maxOptList ((p.2.filter fun o =>
-            decide (o < min (k p.1 - (K p.1).arity (i p.1))
-              ((K p.1).outputCount (i p.1)))).map some) <;> rfl
-  have hSome := optionElimPair (snd encIn (encOption (encList encNat)))
-    (const (encOut := ePrevResult) .unknown)
-    (hSomeSome.comp ((fst encIn (encOption (encList encNat))).comp (fst _ _) |>.prod (snd _ _)))
-  have hPreBr := optionElimPair hpre (const (encOut := ePrevResult) .unknown) hSome
-  have hfull := ite_decide (binary_le' hk hAi) hargK
-    (ite_decide (binary_beq' hlim (const 0)) hargA hPreBr)
-  refine hfull.of_enc_eq fun x => ?_
-  apply congrArg ePrevResult
-  unfold prevConsumerBounded
-  dsimp only [Function.comp_apply]
-  by_cases h1 : k x ≤ (K x).arity (i x)
-  · simp [h1]
-  · simp only [h1, ↓reduceIte]
-    by_cases h2 : min (k x - (K x).arity (i x)) ((K x).outputCount (i x)) = 0
-    · simp [h2]
-    · simp only [h2, ↓reduceIte]
-      cases outPreimagesBounded (D x) (K x) (AG x) (outSteps x) (cap x) (preSteps x)
-          (D x).nodes.length (i x) (w x) with
-      | none => rfl
-      | some v => cases v <;> rfl
+  unfold prevConsumerBounded; unfold_matches
+  repeat' (first
+    | apply outPreimagesBounded_polyTime
+    | apply maxOptFilter_polyTime
+    | apply option_cases_polyTime
+    | apply ite_decide
+    | apply binary_le'
+    | apply binary_eq'
+    | polytime)
 
 /-- Polynomial-time bounded evaluator for `Dag.upstreamWith` at fixed fallback budget `4`. -/
 def upstreamBounded (D : AugDag) (K : DagCache) (AG : List Bool)
@@ -2556,6 +2333,8 @@ theorem upstreamBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBo
   dsimp only
   cases (D.prevConsumerWith K D.allGates 4 rem i w k).1 <;> rfl
 
+attribute [local fun_prop] prevConsumerBounded_polyTime
+
 theorem upstreamBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → AugDag} {K : γ → DagCache} {AG : γ → List Bool}
     {outSteps cap preSteps rem i : γ → ℕ} {wireCount w k : γ → ℕ}
@@ -2574,20 +2353,8 @@ theorem upstreamBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun x => upstreamBounded (D x) (K x) (AG x) (outSteps x) (cap x) (preSteps x)
         (rem x) (i x) (wireCount x) (w x) (k x))
       encIn (encOption encNat) := by
-  have hpc := prevConsumerBounded_polyTime hD hK hAG hOS hcap hPS hrem hi hw hk
-  have hres := (ePrevResult_elim_polyTime
-    ((optionSome encNat).comp (binary_add' (binary_mul' (const 3)
-      (binary_add' (hwc.comp (fst encIn encNat)) (snd encIn encNat))) (const 2)))
-    ((optionSome encNat).comp (binary_add' (binary_mul' (const 3)
-      (hw.comp (fst encIn encUnit))) (const 2)))
-    (const (encOut := encOption encNat) none)).comp (id'.prod hpc)
-  refine hres.of_enc_eq fun x => ?_
-  apply congrArg (encOption encNat)
-  unfold upstreamBounded
-  dsimp only [Function.comp_apply]
-  cases prevConsumerBounded (D x) (K x) (AG x) (outSteps x) (cap x) (preSteps x)
-      (rem x) (i x) (w x) (k x) <;>
-    simp [ePrevResult_elim, ePrevResult_toSum]
+  unfold upstreamBounded; unfold_matches
+  apply prevResult_cases_polyTime <;> polytime
 
 /-- Polynomial-time bounded evaluator for `Dag.terminalPortWith` at fixed fallback budget `4`. -/
 def terminalPortBounded (D : AugDag) (K : DagCache) (AG : List Bool)
@@ -2649,13 +2416,16 @@ def pairWordsBounded (D : AugDag) (K : DagCache) (AG : List Bool)
   else if k - Ai < Oi then
     let o := k - Ai
     match outDescBounded D K outSteps fuel i o with
-    | some (some w) =>
-      match upstreamBounded D K AG outSteps cap preSteps rem i wireCount w k with
+    | none => none
+    | some val =>
+      match val with
       | none => none
-      | some u =>
-        let vertex := wireCount + k
-        some (u, 3 * vertex, 3 * vertex + 1, 3 * (n + Si + o))
-    | _ => none
+      | some w =>
+        match upstreamBounded D K AG outSteps cap preSteps rem i wireCount w k with
+        | none => none
+        | some u =>
+          let vertex := wireCount + k
+          some (u, 3 * vertex, 3 * vertex + 1, 3 * (n + Si + o))
   else none
 
 theorem pairWordsBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
@@ -2697,6 +2467,18 @@ theorem pairWordsBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresB
     | none => rfl
     | some u => simp [PairSweep.dagConsumerOwner]
 
+attribute [local fun_prop] upstreamBounded_polyTime
+
+@[local fun_prop]
+private theorem gateWireBind_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {g : γ → Option (Circuits.Boolean.Op × List ℕ)} {a : γ → ℕ}
+    (hg : ComputableInPolyTime g encIn (encOption encGate))
+    (ha : ComputableInPolyTime a encIn encNat) :
+    ComputableInPolyTime (fun x => (g x).bind fun y => y.2[a x]?) encIn (encOption encNat) :=
+  (optionElimPair hg (const (encOut := encOption encNat) none)
+    (listGetElem?_binary (snd' (snd encIn encGate)) (ha.comp (fst encIn encGate)))).of_enc_eq
+    fun x => by cases g x <;> rfl
+
 theorem pairWordsBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {D : γ → AugDag} {K : γ → DagCache} {AG : γ → List Bool}
     {outSteps cap preSteps rem i : γ → ℕ} {n wireCount k : γ → ℕ}
@@ -2715,162 +2497,17 @@ theorem pairWordsBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (fun x => pairWordsBounded (D x) (K x) (AG x) (outSteps x) (cap x) (preSteps x)
         (rem x) (n x) (i x) (wireCount x) (k x))
       encIn (encOption ePairWords4) := by
-  have hfuel := augDag_nodeCount_polyTime hD
-  have hAi := dagCache_arity_polyTime hK hi
-  have hOi := dagCache_outputCount_polyTime hK hi
-  have hSi := dagCache_size_polyTime hK hi
-  -- Branch 1: k < Ai
-  have hBr1 : ComputableInPolyTime
-      (fun x =>
-        match (D x).argDesc (K x) (D x).nodes.length (i x) (k x) with
-        | none => none
-        | some (g, a) =>
-          match (gateDescBounded (D x) (K x) (outSteps x) (D x).nodes.length (i x) g).bind
-              fun y => y.2[a]? with
-          | none => none
-          | some w =>
-            match upstreamBounded (D x) (K x) (AG x) (outSteps x) (cap x) (preSteps x)
-                (rem x) (i x) (wireCount x) w (k x) with
-            | none => none
-            | some u =>
-              let vertex := wireCount x + k x
-              some (u, 3 * vertex, 3 * vertex + 1, 3 * (n x + g) + a))
-      encIn (encOption ePairWords4) := by
-    have harg := argDesc_polyTime hD hK hfuel hi hk
-    let encGA := encProd encIn (encProd encNat encNat)
-    poly_fields ⟨hx, hg, ha⟩ from encGA
-    have hgate := gateDescBounded_polyTime (hD.comp hx) (hK.comp hx) (hOS.comp hx)
-      (hfuel.comp hx) (hi.comp hx) hg
-    have hwire : ComputableInPolyTime
-        (fun p : γ × (ℕ × ℕ) =>
-          (gateDescBounded (D p.1) (K p.1) (outSteps p.1) (D p.1).nodes.length (i p.1) p.2.1).bind
-            fun y => y.2[p.2.2]?)
-        encGA (encOption encNat) := by
-      let encG := encProd encGA encGate
-      poly_fields ⟨hp, _, hl⟩ from encG
-      have hlenL : ComputableInPolyTime (fun q => q.2.2.length) encG encUnary := by fun_prop
-      have ha' := ha.comp hp
-      have hgetU : ComputableInPolyTime (fun q => q.2.2[min q.2.2.length (q.1.2.2)]?)
-          encG (encOption encNat) := by
-        have hmin := binary_min_unary' hlenL ha'
-        fun_prop
-      have hbody : ComputableInPolyTime (fun q => q.2.2[q.1.2.2]?) encG (encOption encNat) :=
-        (ite_decide (binary_lt' ha' (unary_to_binary.comp hlenL))
-          hgetU (const (encOut := encOption encNat) none)).of_enc_eq fun q => by
-          apply congrArg (encOption encNat)
-          by_cases hlt : q.1.2.2 < q.2.2.length
-          · simp [hlt, Nat.min_eq_right hlt.le]
-          · simp [hlt]
-      exact (optionElimPair hgate (const (encOut := encOption encNat) none) hbody).of_enc_eq
-        fun p => by
-          apply congrArg (encOption encNat)
-          cases hg1 : gateDescBounded (D p.1) (K p.1) (outSteps p.1) (D p.1).nodes.length (i p.1)
-              p.2.1 <;> simp [hg1]
-    have hup := optionElimPair hwire (const (encOut := encOption ePairWords4) none)
-      (by
-        let encW := encProd encGA encNat
-        poly_fields ⟨hp, hw⟩ from encW
-        have hu := upstreamBounded_polyTime (hD.comp (hx.comp hp)) (hK.comp (hx.comp hp))
-          (hAG.comp (hx.comp hp)) (hOS.comp (hx.comp hp)) (hcap.comp (hx.comp hp))
-          (hPS.comp (hx.comp hp)) (hrem.comp (hx.comp hp)) (hi.comp (hx.comp hp))
-          (hwc.comp (hx.comp hp)) hw (hk.comp (hx.comp hp))
-        have hmk := optionElimPair hu (const (encOut := encOption ePairWords4) none)
-          (by
-            poly_fields ⟨hq, huV⟩ from encProd encW encNat
-            have hv := binary_add' (hwc.comp (hx.comp (hp.comp hq)))
-              (hk.comp (hx.comp (hp.comp hq)))
-            have h3v := binary_mul' (const 3) hv
-            have hown := binary_add'
-              (binary_mul' (const 3) (binary_add' (hn.comp (hx.comp (hp.comp hq)))
-                (hg.comp (hp.comp hq))))
-              (ha.comp (hp.comp hq))
-            exact (optionSome ePairWords4).comp
-              (huV.prod (h3v.prod ((binary_add' h3v (const 1)).prod hown))))
-        exact hmk)
-    exact (optionElimPair harg (const (encOut := encOption ePairWords4) none) hup).of_enc_eq
-      fun x => by
-        apply congrArg (encOption ePairWords4)
-        cases h1 : (D x).argDesc (K x) (D x).nodes.length (i x) (k x) with
-        | none => rfl
-        | some ga =>
-          dsimp only [Function.comp_apply, Option.elim_some]
-          cases h2 : (gateDescBounded (D x) (K x) (outSteps x) (D x).nodes.length (i x) ga.1).bind
-              fun y => y.2[ga.2]? with
-          | none => rfl
-          | some w =>
-            dsimp only [Function.comp_apply, Option.elim_some]
-            cases h3 : upstreamBounded (D x) (K x) (AG x) (outSteps x) (cap x) (preSteps x)
-                (rem x) (i x) (wireCount x) w (k x) <;> simp
-  -- Branch 2: k - Ai < Oi
-  have hBr2 : ComputableInPolyTime
-      (fun x =>
-        let o := k x - (K x).arity (i x)
-        match outDescBounded (D x) (K x) (outSteps x) (D x).nodes.length (i x) o with
-        | some (some w) =>
-          match upstreamBounded (D x) (K x) (AG x) (outSteps x) (cap x) (preSteps x)
-              (rem x) (i x) (wireCount x) w (k x) with
-          | none => none
-          | some u =>
-            let vertex := wireCount x + k x
-            some (u, 3 * vertex, 3 * vertex + 1, 3 * (n x + (K x).size (i x) + o))
-        | _ => none)
-      encIn (encOption ePairWords4) := by
-    have ho := binary_sub' hk hAi
-    have hout := outDescBounded_polyTime hD hK hOS hfuel hi ho
-    have hSomeW : ComputableInPolyTime
-        (fun p : γ × ℕ =>
-          match upstreamBounded (D p.1) (K p.1) (AG p.1) (outSteps p.1) (cap p.1) (preSteps p.1)
-              (rem p.1) (i p.1) (wireCount p.1) p.2 (k p.1) with
-          | none => none
-          | some u =>
-            let vertex := wireCount p.1 + k p.1
-            some (u, 3 * vertex, 3 * vertex + 1,
-              3 * (n p.1 + (K p.1).size (i p.1) + (k p.1 - (K p.1).arity (i p.1)))))
-        (encProd encIn encNat) (encOption ePairWords4) := by
-      let encW := encProd encIn encNat
-      poly_fields ⟨hx, hw⟩ from encW
-      have hu := upstreamBounded_polyTime (hD.comp hx) (hK.comp hx) (hAG.comp hx) (hOS.comp hx)
-        (hcap.comp hx) (hPS.comp hx) (hrem.comp hx) (hi.comp hx) (hwc.comp hx) hw (hk.comp hx)
-      exact (optionElimPair hu (const (encOut := encOption ePairWords4) none)
-        (by
-          poly_fields ⟨hq, huV⟩ from encProd encW encNat
-          have hv := binary_add' (hwc.comp (hx.comp hq)) (hk.comp (hx.comp hq))
-          have h3v := binary_mul' (const 3) hv
-          have hown := binary_mul' (const 3)
-            (binary_add' (binary_add' (hn.comp (hx.comp hq)) (hSi.comp (hx.comp hq)))
-              (ho.comp (hx.comp hq)))
-          exact (optionSome ePairWords4).comp
-            (huV.prod (h3v.prod ((binary_add' h3v (const 1)).prod hown))))).of_enc_eq fun p => by
-          apply congrArg (encOption ePairWords4)
-          cases h1 : upstreamBounded (D p.1) (K p.1) (AG p.1) (outSteps p.1) (cap p.1)
-              (preSteps p.1) (rem p.1) (i p.1) (wireCount p.1) p.2 (k p.1) <;>
-            simp [h1]
-    have hInner := optionElimPair (snd encIn (encOption encNat))
-      (const (encOut := encOption ePairWords4) none)
-      (hSomeW.comp ((fst encIn (encOption encNat)).comp (fst _ _) |>.prod (snd _ _)))
-    have hres := optionElimPair hout (const (encOut := encOption ePairWords4) none) hInner
-    exact hres.of_enc_eq fun x => by
-      apply congrArg (encOption ePairWords4)
-      cases h1 : outDescBounded (D x) (K x) (outSteps x) (D x).nodes.length (i x)
-          (k x - (K x).arity (i x)) with
-      | none => simp [h1]
-      | some v =>
-        dsimp only [Function.comp_apply, Option.elim_some]
-        cases v with
-        | none => simp [h1]
-        | some w => simp [h1]
-  have hfull := ite_decide (binary_lt' hk hAi) hBr1
-    (ite_decide (binary_lt' (binary_sub' hk hAi) hOi) hBr2
-      (const (encOut := encOption ePairWords4) none))
-  refine hfull.of_enc_eq fun x => ?_
-  apply congrArg (encOption ePairWords4)
-  unfold pairWordsBounded; dsimp only [Function.comp_apply]
-  by_cases h1 : k x < (K x).arity (i x)
-  · simp [h1]
-  · simp only [h1, ↓reduceIte]
-    by_cases h2 : k x - (K x).arity (i x) < (K x).outputCount (i x)
-    · simp only [h2, ↓reduceIte]; rfl
-    · simp [h2]
+  unfold pairWordsBounded ePairWords4; unfold_matches
+  repeat' (first
+    | apply argDesc_polyTime
+    | apply gateWireBind_polyTime
+    | apply upstreamBounded_polyTime
+    | apply outDescBounded_polyTime
+    | apply option_cases_polyTime
+    | apply ite_decide
+    | apply option_some_polyTime
+    | apply binary_lt')
+  all_goals polytime
 
 /-! #### End-to-end polynomial-time sliced oracles on `augmentedDagSlice` -/
 

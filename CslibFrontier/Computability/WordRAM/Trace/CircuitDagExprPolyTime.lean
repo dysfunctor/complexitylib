@@ -24,6 +24,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Init
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
@@ -92,6 +94,11 @@ public meta def unfoldMatchesTarget : Lean.Elab.Tactic.TacticM Unit :=
 
 /-- Tactic wrapper for `unfoldMatchesTarget`. -/
 scoped elab "unfold_matches" : tactic => unfoldMatchesTarget
+
+/-- `Nat.size` agrees with binary encoded length, letting `growth_poly` close bit-size bounds. -/
+@[growth_poly]
+theorem nat_size_eq_encNat_length (n : ℕ) : n.size = (encNat n).length :=
+  (length_encNat_eq_size n).symm
 
 /-! ### Section 1: Binary, list, and bisection PolyTime helpers -/
 
@@ -893,9 +900,7 @@ theorem polyBounded_encStacks {α : Type} {size C V P B : α → ℕ}
     (hC : PolyBounded size C) (hV : PolyBounded size V)
     (hP : PolyBounded size P) (hB : PolyBounded size B) :
     PolyBounded size fun x => 2 * (C x * (2 * P x + 1)) + V x * (2 * B x + 1) + 1 := by
-  have hc := hC.mul (((PolyBounded.const 2).mul hP).add (PolyBounded.const 1))
-  have hv := hV.mul (((PolyBounded.const 2).mul hB).add (PolyBounded.const 1))
-  exact (((PolyBounded.const 2).mul hc).add hv).add (PolyBounded.const 1)
+  growth_poly
 
 theorem size_add_le_max (a b : ℕ) : (a + b).size ≤ max a.size b.size + 1 :=
   Nat.size_add_le_max a b

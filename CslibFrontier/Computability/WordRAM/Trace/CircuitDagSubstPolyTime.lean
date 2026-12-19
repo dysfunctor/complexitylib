@@ -1691,32 +1691,18 @@ theorem equalBitsCodeAffine_polyTime {frontier a0 b0 k : γ → ℕ}
     (hk : ComputableInPolyTime k encIn encUnary) :
     ComputableInPolyTime (fun x => equalBitsCodeAffine (frontier x) (a0 x) (b0 x) (k x))
       encIn (encList encGate) := by
+  unfold equalBitsCodeAffine EqualBitsCode.bitTest
   have hrng : ComputableInPolyTime (fun x => List.range (k x)) encIn (encList encUnary) := by
     fun_prop
-  have hheads := flatMapPair hrng (by
-    have h1 := fst encIn encUnary
-    have hj := unary_to_binary.comp (snd encIn encUnary)
-    have hfr := binary_add' (hf.comp h1) (binary_mul' (const 5) hj)
-    have haj := binary_add' (ha.comp h1) hj
-    have hbj := binary_add' (hb.comp h1) hj
-    exact cons' (gate_mk_polyTime .and (cons' haj (cons' hbj (const []))))
-      (cons' (gate_mk_polyTime .not (cons' haj (const [])))
-        (cons' (gate_mk_polyTime .not (cons' hbj (const [])))
-          (cons' (gate_mk_polyTime .and
-              (cons' (binary_add' hfr (const 1)) (cons' (binary_add' hfr (const 2)) (const []))))
-            (cons' (gate_mk_polyTime .or
-                (cons' hfr (cons' (binary_add' hfr (const 3)) (const [])))) (const []))))))
-  have hjoins := mapPair hrng (by
-    have h1 := fst encIn encUnary
-    have hj := unary_to_binary.comp (snd encIn encUnary)
-    have hkB := unary_to_binary.comp (hk.comp h1)
-    have hsub := binary_sub' (binary_sub' hkB (const 1)) hj
-    have hw1 := binary_add' (binary_add' (hf.comp h1) (binary_mul' (const 5) hsub)) (const 4)
-    have hw2 := binary_add' (binary_add' (hf.comp h1) (binary_mul' (const 5) hkB)) hj
-    exact gate_mk_polyTime .and (cons' hw1 (cons' hw2 (const []))))
-  have hmid : ComputableInPolyTime (fun _ : γ => [(Circuits.Boolean.Op.const true, ([] : List ℕ))])
-      encIn (encList encGate) := const _
-  exact (append' (append' hheads hmid) hjoins).of_enc_eq fun x => rfl
+  refine append' (append' (flatMapWithInput hrng ?_) (const _)) (mapWithInput hrng ?_)
+  · have : ComputableInPolyTime (fun p : γ × ℕ => p.2) (encProd encIn encUnary) encNat :=
+      unary_to_binary.comp (snd encIn encUnary)
+    polytime
+  · have : ComputableInPolyTime (fun p : γ × ℕ => p.2) (encProd encIn encUnary) encNat :=
+      unary_to_binary.comp (snd encIn encUnary)
+    have : ComputableInPolyTime (fun p : γ × ℕ => k p.1) (encProd encIn encUnary) encNat :=
+      unary_to_binary.comp (hk.comp (fst encIn encUnary))
+    polytime
 
 /-- Explicit binary/unary formula for `(Probe.AdjacentCode.row a w t frontier).gates`. -/
 private def adjacentRowCodeAux (a w t frontier : ℕ) : RawCode :=
@@ -1806,48 +1792,33 @@ theorem augFamily_memberCode_polyTime {fam : γ → AugFamily} {t : γ → ℕ}
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun x => (fam x).memberCode (t x)) encIn encCode := by
   let payload := encProd encNat (encProd encUnary encUnary)
-  poly_fields ⟨input, count, a, width⟩ from encProd encIn payload
-  have aB := unary_to_binary.comp a
-  have widthB := unary_to_binary.comp width
-  have broadcast := binary_add' (binary_add' aB (const 1)) widthB
-  have adjacent := binary_add' (binary_add' aB (binary_add' widthB widthB)) (const 1)
-  have inputs := binary_mul' count broadcast
-  have index := ht.comp input
-  have bit := binary_div' index count
-  have offset := binary_mul' broadcast (binary_mod' index count)
-  have tag := binary_add' aB offset
-  have value := binary_add' (binary_add' (binary_add' aB (const 1)) bit) offset
-  have gates := cons' (gate_mk_polyTime .not (cons' tag (const [])))
-    (cons' (gate_mk_polyTime .and (cons' inputs (cons' value (const [])))) (const []))
-  have base := (const (encOut := encList encGate)
-    [(Circuits.Boolean.Op.const false, [])]).prod (cons' inputs (const []))
-  have prev := binary_mul' broadcast (binary_sub' index (const 1))
-  have next := binary_mul' broadcast index
-  have link := (equalBitsCodeAffine_polyTime inputs prev next a).prod
-    (cons' (binary_add' inputs (binary_mul' (const 6) aB)) (const []))
-  have hcases := (eAugFamily_elim_polyTime
-    (gates.prod (cons' (binary_add' inputs (const 1)) (const [])))
-    ((binary_beq' index (const 0)).ite base link)
-    (adjacentRowCodeAux_polyTime a width index (binary_mul' count adjacent))).comp
-      (id'.prod hfam)
-  refine hcases.of_enc_eq fun x => ?_
-  congr 1
-  cases hf : fam x with
-  | broadcastSources count k width =>
-    simp [hf, eAugFamily_elim, eAugFamily_toSum, AugFamily.memberCode, BroadcastNative.sourcePair]
+  have ha : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => p.2.2.1)
+      (encProd encIn payload) encNat := unary_to_binary.comp (by polytime)
+  have hw : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => p.2.2.2)
+      (encProd encIn payload) encNat := unary_to_binary.comp (by polytime)
+  have hcases : ComputableInPolyTime (fun x => AugFamily.casesOn (fam x)
+      (fun count k width =>
+        let r := (k + 1) + width; let n := count * r; let off := r * (t x % count)
+        ([(.not, [k + off]), (.and, [n, (k + 1) + t x / count + off])], [n + 1]))
+      (fun count k width =>
+        let r := (k + 1) + width; let n := count * r
+        if t x = 0 then ([(.const false, [])], [n])
+        else (equalBitsCodeAffine n (r * (t x - 1)) (r * t x) k, [n + 6 * k]))
+      (fun n a w => adjacentRowCodeAux a w (t x) (n * ((a + (w + w)) + 1)))) encIn encCode := by
+    refine augFamily_cases_polyTime hfam (by polytime) ?_
+      (adjacentRowCodeAux_polyTime (by polytime) (by polytime) (by polytime) (by polytime))
+    refine ite_decide (by polytime) (by polytime) ?_
+    exact prod (equalBitsCodeAffine_polyTime (by polytime) (by polytime) (by polytime)
+      (by polytime)) (by polytime)
+  refine hcases.of_enc_eq fun x => congrArg encCode ?_
+  cases fam x with
+  | broadcastSources count k width => simp [AugFamily.memberCode, BroadcastNative.sourcePair]
   | broadcastLinks count k width =>
-    simp only [hf, eAugFamily_elim, eAugFamily_toSum, Sum.elim_inr, Sum.elim_inl,
-      Function.comp_apply, AugFamily.memberCode, beq_iff_eq]
+    dsimp only [AugFamily.memberCode]
     split_ifs with ht0
     · rfl
-    · rw [equalBitsCodeAffine_eq]
-      congr 2
-      · funext j; exact Nat.add_comm _ _
-      · funext j; exact Nat.add_comm _ _
-  | adjacentRow n a w =>
-    simp only [hf, eAugFamily_elim, eAugFamily_toSum, Sum.elim_inr, Function.comp_apply,
-      AugFamily.memberCode]
-    exact (adjacentRowCodeAux_eq a w (t x) (n * ((a + (w + w)) + 1))).symm
+    · rw [equalBitsCodeAffine_eq]; congr 2 <;> (funext j; exact Nat.add_comm _ _)
+  | adjacentRow n a w => exact (adjacentRowCodeAux_eq a w (t x) (n * ((a + (w + w)) + 1))).symm
 
 /-- Each family uses the same two unary fields for its size and arity formulas. -/
 private theorem augFamily_size_arity_polyTime {fam : γ → AugFamily} {m : γ → ℕ}

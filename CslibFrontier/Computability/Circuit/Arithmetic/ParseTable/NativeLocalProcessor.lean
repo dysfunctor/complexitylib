@@ -73,27 +73,11 @@ theorem capWindowCount_eq {root : ℕ} {x : FreeWindowParams} (h : x.count ≤ r
 theorem computableInPolyTime_capWindowCount :
     ComputableInPolyTime (fun p : ℕ × FreeWindowParams => capWindowCount p.1 p.2)
       (encProd encUnary eFreeWindowParamsBin) eFreeWindowParams := by
-  have hroot := fst encUnary eFreeWindowParamsBin
-  have hx := snd encUnary eFreeWindowParamsBin
-  exact eFreeWindowParams_mk_polyTime
-    (eFreeWindowParamsBin_w_polyTime hx)
-    (eFreeWindowParamsBin_n_polyTime hx)
-    (eFreeWindowParamsBin_t_polyTime hx)
-    (eFreeWindowParamsBin_pc_polyTime hx)
-    (eFreeWindowParamsBin_origStartRow_polyTime hx)
-    (eFreeWindowParamsBin_adviceLen_polyTime hx)
-    (eFreeWindowParamsBin_R_polyTime hx)
-    (eFreeWindowParamsBin_sz_polyTime hx)
-    (eFreeWindowParamsBin_wc_polyTime hx)
-    (eFreeWindowParamsBin_first_polyTime hx)
-    (cappedValue_polyTime 10 hroot (eFreeWindowParamsBin_count_polyTime hx))
-    (eFreeWindowParamsBin_baseL_polyTime hx)
-    (eFreeWindowParamsBin_addrsL_polyTime hx)
-    (eFreeWindowParamsBin_valsL_polyTime hx)
-    (eFreeWindowParamsBin_baseG_polyTime hx)
-    (eFreeWindowParamsBin_addrsG_polyTime hx)
-    (eFreeWindowParamsBin_valsG_polyTime hx)
-    (eFreeWindowParamsBin_querySlice_polyTime hx)
+  unfold capWindowCount
+  have : ComputableInPolyTime (fun p : ℕ × FreeWindowParams => cappedValue 10 p.1 p.2.count)
+      (encProd encUnary eFreeWindowParamsBin) encUnary :=
+    cappedValue_polyTime 10 (by fun_prop) (by fun_prop)
+  fun_prop
 
 /-- Evaluate an optional cursor-zero literal window, returning `[]` for non-cursor-zero owners. -/
 def evalOptionWindowLits (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
@@ -114,23 +98,12 @@ theorem computableInPolyTime_evalOptionWindowLits (emit : EventOutput.Family)
         evalOptionWindowLits emit addr sel cmp family alu p dst q.1.1.1 q.1.1.2 q.1.2 q.2)
       (encProd (encProd (encProd encBits encBits) encUnary) (encOption eFreeWindowParamsBin))
       encBits := by
-  let encH := encProd encBits encBits
-  let encHR := encProd encH encUnary
-  let encIn := encProd encHR (encOption eFreeWindowParamsBin)
   unfold evalOptionWindowLits
-  refine (snd encHR (encOption eFreeWindowParamsBin)).optionElimWithInput (const []) ?_
-  have hhdr : ComputableInPolyTime
-      (fun q : (((List Bool × List Bool) × ℕ) × Option FreeWindowParams) × FreeWindowParams =>
-        q.1.1.1)
-      (encProd encIn eFreeWindowParamsBin) encH :=
-    (fst encIn eFreeWindowParamsBin).fst'.fst'
-  have harg : ComputableInPolyTime
-      (fun q : (((List Bool × List Bool) × ℕ) × Option FreeWindowParams) × FreeWindowParams =>
-        (q.1.1.2, q.2))
-      (encProd encIn eFreeWindowParamsBin) (encProd encUnary eFreeWindowParamsBin) :=
-    (fst encIn eFreeWindowParamsBin).fst'.snd'.prod (snd encIn eFreeWindowParamsBin)
+  refine (snd _ (encOption eFreeWindowParamsBin)).optionElimWithInput (const []) ?_
   exact ((augmentedBucketLiterals_polyTime emit addr sel cmp family alu p dst).comp
-    (hhdr.prod (computableInPolyTime_capWindowCount.comp harg))).of_enc_eq fun _ => rfl
+    ((fst _ _).fst'.fst'.prod
+      (computableInPolyTime_capWindowCount.comp ((fst _ _).fst'.snd'.prod (snd _ _))))).of_enc_eq
+        fun _ => rfl
 
 /-! ### Local job structure, encoding, and `SegmentIssuer` agreement -/
 
@@ -266,12 +239,8 @@ def localJobLen (j : LocalJob) : ℕ :=
   cappedValue 10 base.root base.capBin
 
 theorem computableInPolyTime_localJobLen :
-    ComputableInPolyTime localJobLen eLocalJob encUnary := by
-  have hbase := (fst eLocalJobStatic
-    (encProd (encProd (encList encNat) (encProd (encList encNat) encUnit))
-      (encProd encBits encUnit))).fst'
-  exact cappedValue_polyTime 10 (eLocalJobBase_root_polyTime hbase)
-    (eLocalJobBase_capBin_polyTime hbase)
+    ComputableInPolyTime localJobLen eLocalJob encUnary :=
+  cappedValue_polyTime 10 (by fun_prop) (by fun_prop)
 
 /-- Check that the first `d` parsed directory blocks carry the departure widths computed in the
 final `d` registers of `runCompactRegs`. -/
@@ -313,44 +282,22 @@ theorem computableInPolyTime_localJobVerdict (cat : CompactCatalog) (d : ℕ) (b
       (localJobVerdict cat d bucket relay emit addr sel cmp family alu p dst)
       (encProd eLocalJob encBits) encBool := by
   let encIn := encProd eLocalJob encBits
-  have hj := fst eLocalJob encBits
-  have hw := snd eLocalJob encBits
-  have hbase := hj.fst'.fst'
-  have hlane := hj.fst'.snd'
-  have hclaims := hj.snd'.fst'.fst'
-  have hhaloWords := hj.snd'.fst'.snd'.fst'
-  have hrecv := hj.snd'.snd'.fst'
-  have hroot := eLocalJobBase_root_polyTime hbase
-  have hclockBin := eLocalJobBase_clockBin_polyTime hbase
-  have hcapBin := eLocalJobBase_capBin_polyTime hbase
-  have hqDir := eLocalJobBase_qDir_polyTime hbase
-  have hhead := eLocalJobBase_head_polyTime hbase
-  have hconsts := eLocalJobBase_consts_polyTime hbase
-  have hchkHdr := eLocalJobBase_checkerHdr_polyTime hbase
-  have hprocHdr := eLocalJobBase_procHdr_polyTime hbase
-  have hseeds := eLocalJobBase_seeds_polyTime hbase
-  have hshift := eLocalJobLane_shift_polyTime hlane
-  have hwinParams := eLocalJobLane_windowParams_polyTime hlane
   have hhalo : ComputableInPolyTime
       (fun x : LocalJob × List Bool => x.1.2.1.2.1.map fun w => decide (w ≠ 0))
       encIn encBits :=
-    mapToBitsWithInput hhaloWords (decide_ne (snd encIn encNat) (const 0))
-  have hbound : ComputableInPolyTime (fun x : LocalJob × List Bool => x.1.1.1.root ^ 10)
-      encIn encUnary :=
-    (unary_pow 10).comp hroot
+    mapToBitsWithInput (by fun_prop) (decide_ne (snd encIn encNat) (const 0))
   have hregs : ComputableInPolyTime
       (fun x : LocalJob × List Bool =>
         runCompactRegs (x.1.1.1.root ^ 10) (x.1.2.1.2.1.map fun w => decide (w ≠ 0))
           x.1.1.1.head.1)
       encIn (encList encNat) :=
-    computableInPolyTime_runCompactRegs.comp ((hbound.prod hhalo).prod hhead.fst')
+    computableInPolyTime_runCompactRegs.comp
+      ((((unary_pow 10).comp (by fun_prop)).prod hhalo).prod (by fun_prop))
   have hblocks : ComputableInPolyTime
       (fun x : LocalJob × List Bool => DirectoryTape.parseBlocks x.1.1.1.qDir (d + d) x.1.2.2.1)
       encIn (encList (encProd encBits encBits)) :=
-    (parseBlocks_polyTime (d + d)).comp (hqDir.prod hrecv)
-  have hprogLen : ComputableInPolyTime (fun x : LocalJob × List Bool => x.1.1.1.head.1.length)
-      encIn encUnary :=
-    (length eCompactReg).comp hhead.fst'
+    (parseBlocks_polyTime (d + d)).comp ((by fun_prop : ComputableInPolyTime
+      (fun x : LocalJob × List Bool => x.1.1.1.qDir) encIn encUnary).prod (by fun_prop))
   have hdepOK : ComputableInPolyTime
       (fun x : LocalJob × List Bool =>
         departureWidthsOK d x.1.1.1.head.1.length
@@ -360,34 +307,51 @@ theorem computableInPolyTime_localJobVerdict (cat : CompactCatalog) (d : ℕ) (b
       encIn encBool := by
     unfold departureWidthsOK
     refine allConst (List.finRange d) fun k _ => ?_
-    have hblk := listGetDWithInput hblocks (const k.val) ([], [])
-    have hval := lsbValue_polyTime hblk.fst'
-    have hreg := listGetDWithInput hregs
-      (unary_add' (unary_sub' hprogLen (const d)) (const k.val)) 0
-    have heq := decide_eq' hval hreg
-    refine heq.of_enc_eq fun x => ?_
-    apply congrArg encBool
-    exact Bool.eq_iff_iff.mpr (by simp [beq_iff_eq])
+    have hidx : ComputableInPolyTime
+        (fun x : LocalJob × List Bool => x.1.1.1.head.1.length - d + k.val) encIn encUnary := by
+      fun_prop
+    have heq := decide_eq'
+      (lsbValue_polyTime (listGetDWithInput hblocks (const k.val) ([], [])).fst')
+      (listGetDWithInput hregs hidx 0)
+    exact heq.of_enc_eq fun x => congrArg encBool (Bool.eq_iff_iff.mpr (by simp [beq_iff_eq]))
   have hrecSlices : ComputableInPolyTime
       (fun x : LocalJob × List Bool =>
         ((DirectoryTape.parseBlocks x.1.1.1.qDir (d + d) x.1.2.2.1).map Prod.snd).flatten)
       encIn encBits :=
     bitsFlatten ((map (snd encBits encBits)).comp hblocks)
+  have hlitsArgs : ComputableInPolyTime
+      (fun p : (LocalJob × List Bool) × Option FreeWindowParams =>
+        (((p.1.1.1.1.checkerHdr, p.1.1.1.1.procHdr), p.1.1.1.1.root), p.2))
+      (encProd encIn (encOption eFreeWindowParamsBin))
+      (encProd (encProd (encProd encBits encBits) encUnary) (encOption eFreeWindowParamsBin)) := by
+    fun_prop
   have hlits : ComputableInPolyTime
       (fun x : LocalJob × List Bool =>
         x.1.1.2.windowParams.map
           (evalOptionWindowLits emit addr sel cmp family alu p dst x.1.1.1.checkerHdr
             x.1.1.1.procHdr x.1.1.1.root))
       encIn (encList encBits) :=
-    mapWithInput hwinParams
-      ((computableInPolyTime_evalOptionWindowLits emit addr sel cmp family alu p dst).comp
-        ((((hchkHdr.prod hprocHdr).prod hroot).comp (fst encIn _)).prod (snd encIn _)))
-  have hcore := (computableInPolyTime_compactLocalVerdict cat bucket relay).comp
-    (((hroot.prod (hclockBin.prod hcapBin)).prod
-      ((hhead.prod hhalo).prod
-        ((hclaims.prod hrecSlices).prod
-          (hconsts.prod (hseeds.prod (hshift.prod hlits)))))).prod hw)
-  exact bool_and' hdepOK hcore
+    mapWithInput (by fun_prop)
+      (((computableInPolyTime_evalOptionWindowLits emit addr sel cmp family alu p dst).comp
+        hlitsArgs).of_enc_eq fun _ => rfl)
+  have h1 : ComputableInPolyTime
+      (fun x : LocalJob × List Bool => (x.1.1.1.root, x.1.1.1.clockBin, x.1.1.1.capBin))
+      encIn (encProd encUnary (encProd encNat encNat)) := by fun_prop
+  have h2 := (by fun_prop : ComputableInPolyTime
+      (fun x : LocalJob × List Bool => x.1.1.1.head) encIn eCompactHead).prod hhalo
+  have h3 := (by fun_prop : ComputableInPolyTime
+      (fun x : LocalJob × List Bool => x.1.2.1.1) encIn (encList encNat)).prod hrecSlices
+  have h4 := (by fun_prop : ComputableInPolyTime
+      (fun x : LocalJob × List Bool => x.1.1.1.consts) encIn eOwnerConsts).prod
+    ((by fun_prop : ComputableInPolyTime
+        (fun x : LocalJob × List Bool => x.1.1.1.seeds) encIn
+          (encList (encProd encNat encBits))).prod
+      ((by fun_prop : ComputableInPolyTime
+          (fun x : LocalJob × List Bool => x.1.1.2.shift) encIn encBits).prod hlits))
+  exact (bool_and' hdepOK
+    ((computableInPolyTime_compactLocalVerdict cat bucket relay).comp
+      ((h1.prod (h2.prod (h3.prod h4))).prod (snd eLocalJob encBits)))).of_enc_eq
+    fun x => by simp only [localJobVerdict, Function.comp_apply]
 
 /-- **One fixed-before-`n` private signed processor** for the full compact local job verdict. -/
 theorem exists_localProcessor (cat : CompactCatalog) (d : ℕ) (bucket relay : Desc)

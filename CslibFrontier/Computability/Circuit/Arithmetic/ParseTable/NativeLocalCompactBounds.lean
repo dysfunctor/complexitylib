@@ -459,7 +459,7 @@ theorem emitRegionCopies_bounded {n p r : ℕ} (L_lvl : Level n (2 ^ p) (p + r))
   obtain ⟨a, _, rfl⟩ := List.mem_map.mp hx
   exact hmid _
 
-theorem emitRestoredArcWidth_bounded {D : Type} [Fintype D] {n p r d₀ pad : ℕ}
+theorem emitRestoredArcWidth_bounded {D : Type} {n p r d₀ pad : ℕ}
     (L_lvl : Level n (2 ^ p) (p + r)) (ports : RotationMap (Fin (2 ^ p)) D)
     (hn : 2 ≤ 2 ^ p) (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
     (res power : ℕ) (arc : Arc (n * 2 ^ p) d₀ r)

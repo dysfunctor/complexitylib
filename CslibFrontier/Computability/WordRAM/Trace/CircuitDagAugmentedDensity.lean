@@ -1086,6 +1086,57 @@ private theorem argPrevOk_comp_mul {D : AugDag} (hD : D.ChildrenEarlier) (hB : D
   have h1 : Cd ≤ Bc * Cd := by simpa using Nat.mul_le_mul_right Cd hBc
   omega
 
+private abbrev NodeBounds (D : AugDag) (K : DagCache) (budget i B C : ℕ) : Prop :=
+  OutPreBound D K i B ∧ ArgPrevOk D K budget i C
+
+private theorem nb_mono {D : AugDag} {K : DagCache} {budget i B1 B2 C1 C2 : ℕ}
+    (h : NodeBounds D K budget i B1 C1) (hB : B1 ≤ B2) (hC : C1 ≤ C2) :
+    NodeBounds D K budget i B2 C2 :=
+  ⟨outPreBound_mono h.1 hB, h.2.mono hC⟩
+
+private theorem nb_wire {D : AugDag} {K : DagCache} {budget i n m B : ℕ} {e : WireExpr}
+    (hx : D.nodes[i]? = some (.wire n m e)) (hnd : e.Nondeg) (hfan : e.fanout ≤ B) :
+    NodeBounds D K budget i B 1 :=
+  ⟨outPreBound_mono (outPreBound_wire hx hnd) hfan, argPrevOk_wire hx⟩
+
+private theorem nb_wire1 {D : AugDag} {K : DagCache} {budget i n m : ℕ} {e : WireExpr}
+    (hx : D.nodes[i]? = some (.wire n m e))
+    (hnd : e.Nondeg := by simp [WireExpr.Nondeg])
+    (hfan : e.fanout ≤ 1 := by simp [WireExpr.fanout]) :
+    NodeBounds D K budget i 1 1 :=
+  nb_wire hx hnd hfan
+
+private theorem nb_leaf {D : AugDag} {K : DagCache} {budget i n : ℕ} {code : RawCode}
+    (hx : D.nodes[i]? = some (.leaf n code)) :
+    NodeBounds D K budget i (max 1 code.2.length) 1 :=
+  ⟨outPreBound_mono (outPreBound_leaf hx) (le_max_right _ _), argPrevOk_leaf hx⟩
+
+private theorem nb_rep {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
+    {budget i n k c B C : ℕ} (hx : D.nodes[i]? = some (.replicate n k c))
+    (hc : NodeBounds D K budget c B C) :
+    NodeBounds D K budget i B (C + 1) :=
+  ⟨outPreBound_replicate hD hx hc.1, (argPrevOk_replicate hD hx hc.2).mono (by omega)⟩
+
+private theorem nb_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    {K : DagCache} (hK : K.Valid D) {budget i n d c Bc Cc Bd Cd : ℕ}
+    (hx : D.nodes[i]? = some (.comp n d c)) (hBc : 1 ≤ Bc)
+    (hc : NodeBounds D K budget c Bc Cc) (hd : NodeBounds D K budget d Bd Cd) :
+    NodeBounds D K budget i (Bc * Bd) (1 + Bc * Cd + Cc) :=
+  ⟨outPreBound_comp_mul hD hx hBc hc.1 hd.1, argPrevOk_comp_mul hD hB hK hx hBc hc.1 hc.2 hd.2⟩
+
+private theorem nb_comp1 {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    {K : DagCache} (hK : K.Valid D) {budget i n d c Bd Cd : ℕ}
+    (hx : D.nodes[i]? = some (.comp n d c))
+    (hc : NodeBounds D K budget c 1 1) (hd : NodeBounds D K budget d Bd Cd) :
+    NodeBounds D K budget i Bd (Cd + 2) :=
+  nb_mono (nb_comp hD hB hK hx le_rfl hc hd) (by simp) (by omega)
+
+private theorem nb_append {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
+    {budget i n l r Bl Cl Br Cr : ℕ} (hx : D.nodes[i]? = some (.append n l r))
+    (hl : NodeBounds D K budget l Bl Cl) (hr : NodeBounds D K budget r Br Cr) :
+    NodeBounds D K budget i (Bl + Br) (1 + Cl + Cr) :=
+  ⟨outPreBound_append hD hx hl.1 hr.1, argPrevOk_append hD hx hl.2 hr.2⟩
+
 theorem buildShiftRows_invariants {Dg : AugDag} (hD : Dg.ChildrenEarlier) (hB : Dg.WiresBounded)
     {K : DagCache} (hK : K.Valid Dg) {budget D S t : ℕ} {st : DagState}
     (hIn : (st.buildShiftRows D S t).1.InDag Dg) :
@@ -1101,15 +1152,7 @@ theorem buildShiftRows_invariants {Dg : AugDag} (hD : Dg.ChildrenEarlier) (hB : 
   rcases hr5 : s4.push (.append inp left right) with ⟨s5, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x⟩ := dag_pushes hIn [hr1, hr2, hr3, hr4, hr5]
-  have hP1 : OutPreBound Dg K pre 1 := outPreBound_wire h1x (by simp [WireExpr.Nondeg])
-  have hP2 : OutPreBound Dg K ca 1 := outPreBound_wire h2x (by simp [WireExpr.Nondeg])
-  have hP3 : OutPreBound Dg K left 1 := outPreBound_comp_mul hD h3x le_rfl hP2 hP1
-  have hP4 : OutPreBound Dg K right 1 := outPreBound_wire h4x (by simp [WireExpr.Nondeg])
-  have hA1 : ArgPrevOk Dg K budget pre 1 := argPrevOk_wire h1x
-  have hA2 : ArgPrevOk Dg K budget ca 1 := argPrevOk_wire h2x
-  have hA3 : ArgPrevOk Dg K budget left 3 := argPrevOk_comp_mul hD hB hK h3x le_rfl hP2 hA2 hA1
-  have hA4 : ArgPrevOk Dg K budget right 1 := argPrevOk_wire h4x
-  exact ⟨outPreBound_append hD h5x hP3 hP4, argPrevOk_append hD h5x hA3 hA4⟩
+  exact nb_append hD h5x (nb_comp1 hD hB hK h3x (nb_wire1 h2x) (nb_wire1 h1x)) (nb_wire1 h4x)
 
 theorem buildPrepare_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget r w k t : ℕ} {st : DagState}
@@ -1137,39 +1180,16 @@ theorem buildPrepare_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
   simp only [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9, hr10, hr11, hr12] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x, h6x, h7x, h8x, h9x, h10x, h11x, h12x⟩ :=
     dag_pushes hIn [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9, hr10, hr11, hr12]
-  have hP1 : OutPreBound D K rows 1 := outPreBound_wire h1x (by simp [WireExpr.Nondeg])
-  have hP2 : OutPreBound D K slots 1 := outPreBound_wire h2x (by simp [WireExpr.Nondeg])
-  have hP3 : OutPreBound D K hp 1 := outPreBound_wire h3x (by simp [WireExpr.Nondeg])
-  have hP4 : OutPreBound D K hpRep 1 := outPreBound_replicate hD h4x hP3
-  have hP5 : OutPreBound D K hs 1 := outPreBound_comp_mul hD h5x le_rfl hP1 hP4
-  have hP6 : OutPreBound D K rp (w + 1) :=
-    outPreBound_mono
-      (outPreBound_wire h6x (DagWires.nondeg_regPinsExpr hk)) (DagWires.fanout_regPinsExpr w k)
-  have hP7 : OutPreBound D K rpRep (w + 1) := outPreBound_replicate hD h7x hP6
-  have hP8 : OutPreBound D K rs (w + 1) := by
-    simpa using outPreBound_comp_mul hD h8x le_rfl hP1 hP7
-  have hP9 : OutPreBound D K rsSlots (w + 2) :=
-    outPreBound_mono (outPreBound_append hD h9x hP8 hP2) (by omega)
-  have hP10 : OutPreBound D K rpins (2 * (r * w + (w + 1)) + 2) :=
-    outPreBound_mono
-      (outPreBound_wire h10x (DagWires.nondeg_rowPinsExpr t (Nat.mul_pos hr hw) (by omega)))
-      (DagWires.fanout_rowPinsExpr (r * w) (w + 1) t)
-  have hP11 : OutPreBound D K right ((w + 2) * (2 * (r * w + (w + 1)) + 2)) :=
-    outPreBound_comp_mul hD h11x (by omega) hP9 hP10
-  have hA1 : ArgPrevOk D K budget rows 1 := argPrevOk_wire h1x
-  have hA2 : ArgPrevOk D K budget slots 1 := argPrevOk_wire h2x
-  have hA3 : ArgPrevOk D K budget hp 1 := argPrevOk_wire h3x
-  have hA4 : ArgPrevOk D K budget hpRep 2 := argPrevOk_replicate hD h4x hA3
-  have hA5 : ArgPrevOk D K budget hs 4 := argPrevOk_comp_mul hD hB hK h5x le_rfl hP1 hA1 hA4
-  have hA6 : ArgPrevOk D K budget rp 1 := argPrevOk_wire h6x
-  have hA7 : ArgPrevOk D K budget rpRep 2 := argPrevOk_replicate hD h7x hA6
-  have hA8 : ArgPrevOk D K budget rs 4 := argPrevOk_comp_mul hD hB hK h8x le_rfl hP1 hA1 hA7
-  have hA9 : ArgPrevOk D K budget rsSlots 6 := argPrevOk_append hD h9x hA8 hA2
-  have hA10 : ArgPrevOk D K budget rpins 1 := argPrevOk_wire h10x
-  have hA11 : ArgPrevOk D K budget right (w + 9) :=
-    (argPrevOk_comp_mul hD hB hK h11x (by omega) hP9 hA9 hA10).mono (by omega)
-  exact ⟨outPreBound_append hD h12x hP5 hP11,
-    (argPrevOk_append hD h12x hA5 hA11).mono (by omega)⟩
+  have h1 := nb_wire1 (K := K) (budget := budget) h1x
+  have h5 := nb_comp1 hD hB hK h5x h1 (nb_rep hD h4x (nb_wire1 h3x))
+  have h6 := nb_wire (K := K) (budget := budget) h6x
+    (DagWires.nondeg_regPinsExpr hk) (DagWires.fanout_regPinsExpr w k)
+  have h9 := nb_append hD h9x (nb_comp1 hD hB hK h8x h1 (nb_rep hD h7x h6)) (nb_wire1 h2x)
+  have h10 := nb_wire (K := K) (budget := budget) h10x
+    (DagWires.nondeg_rowPinsExpr t (Nat.mul_pos hr hw) (by omega))
+    (DagWires.fanout_rowPinsExpr (r * w) (w + 1) t)
+  have h11 := nb_comp hD hB hK h11x (by omega) h9 h10
+  exact nb_mono (nb_append hD h12x h5 h11) le_rfl (by omega)
 
 theorem buildInstructionDecoder_extends (s : DagState) (w : ℕ) :
     s.Extends (s.buildInstructionDecoder w).1 := by
@@ -1193,18 +1213,10 @@ theorem buildInstructionDecoder_invariants {D : AugDag}
   rcases hr5 : s4.push (.append inp left right) with ⟨s5, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x⟩ := dag_pushes hIn [hr1, hr2, hr3, hr4, hr5]
-  have hP1 : OutPreBound D K mt 32 := by
-    have hlen : (mintermCircuit 5).code.2.length = 32 := by simp [Circuit.code]
-    simpa [hlen] using outPreBound_leaf (K := K) h1x
-  have hP2 : OutPreBound D K ca 1 := outPreBound_wire h2x (by simp [WireExpr.Nondeg])
-  have hP3 : OutPreBound D K left 32 := by
-    simpa using outPreBound_comp_mul hD h3x le_rfl hP2 hP1
-  have hP4 : OutPreBound D K right 1 := outPreBound_wire h4x (by simp [WireExpr.Nondeg])
-  have hA1 : ArgPrevOk D K budget mt 1 := argPrevOk_leaf h1x
-  have hA2 : ArgPrevOk D K budget ca 1 := argPrevOk_wire h2x
-  have hA3 : ArgPrevOk D K budget left 3 := argPrevOk_comp_mul hD hB hK h3x le_rfl hP2 hA2 hA1
-  have hA4 : ArgPrevOk D K budget right 1 := argPrevOk_wire h4x
-  exact ⟨outPreBound_append hD h5x hP3 hP4, argPrevOk_append hD h5x hA3 hA4⟩
+  have h1 : NodeBounds D K budget mt 32 1 :=
+    ⟨by simpa [show (mintermCircuit 5).code.2.length = 32 by simp [Circuit.code]] using
+      outPreBound_leaf (K := K) h1x, argPrevOk_leaf h1x⟩
+  exact nb_append hD h5x (nb_comp1 hD hB hK h3x (nb_wire1 h2x) h1) (nb_wire1 h4x)
 
 theorem buildFetchRaw_extends (s : DagState) (w ticks : ℕ) (L : ClockLeaves) :
     s.Extends (s.buildFetchRaw w ticks L).1 := by
@@ -1240,11 +1252,8 @@ theorem buildFetchRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
   have hDec := buildInstructionDecoder_invariants hD hB hK (budget := budget)
     (by rw [hr2]; exact hIn2)
   rw [hr2] at hDec; dsimp only at hDec
-  have hPrep : OutPreBound D K rep 33 := outPreBound_replicate hD h3x hDec.1
-  have hArep : ArgPrevOk D K budget rep 6 := argPrevOk_replicate hD h3x hDec.2
-  refine ⟨by simpa using outPreBound_comp_mul hD h4x le_rfl hCL.2.1 hPrep,
-    (argPrevOk_comp_mul hD hB hK h4x le_rfl hCL.2.1 hCL.2.2 hArep).mono
-      (by change 1 + 1 * 6 + (R * (10 * d * d + 58 * d + 4 * v + 19) + 5) ≤ _; omega)⟩
+  exact nb_mono (nb_comp hD hB hK h4x le_rfl hCL.2 (nb_rep hD h3x hDec)) (by omega)
+    (by change 1 + 1 * 6 + (R * (10 * d * d + 58 * d + 4 * v + 19) + 5) ≤ _; omega)
 
 theorem buildFetchRowsRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget w k ticks : ℕ} {L : ClockLeaves} {st : DagState}
@@ -1273,15 +1282,10 @@ theorem buildFetchRowsRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB :
   obtain ⟨hIn3, h4x⟩ := hIn.of_push hr4
   have hIn2 : s2.InDag D := (buildFetchRaw_extends ..).inDag (by rw [hr3]; exact hIn3)
   obtain ⟨-, h1x, h2x⟩ := dag_pushes hIn2 [hr1, hr2]
-  have hPad : OutPreBound D K ad Bad := outPreBound_mono (outPreBound_leaf h1x) (le_max_right _ _)
-  have hPrep : OutPreBound D K rep Bad := outPreBound_replicate hD h2x hPad
-  have hAad : ArgPrevOk D K budget ad 1 := argPrevOk_leaf h1x
-  have hArep : ArgPrevOk D K budget rep 2 := argPrevOk_replicate hD h2x hAad
   have hFt := buildFetchRaw_invariants hD hB hK hbg hticks (by rw [hr3]; exact hIn3)
   rw [hr3] at hFt; dsimp only at hFt
-  exact ⟨outPreBound_comp_mul hD h4x (le_max_left _ _) hPrep hFt.1,
-    (argPrevOk_comp_mul hD hB hK h4x (le_max_left _ _) hPrep hArep hFt.2).mono
-      (by change 1 + Bad * Cft + 2 ≤ Bad * Cft + 3; omega)⟩
+  exact nb_mono (nb_comp hD hB hK h4x (le_max_left _ _) (nb_rep hD h2x (nb_leaf h1x)) hFt)
+    le_rfl (by change 1 + Bad * Cft + 2 ≤ Bad * Cft + 3; omega)
 
 theorem buildJointRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget r w : ℕ} {L : ClockLeaves} {st : DagState}
@@ -1299,18 +1303,7 @@ theorem buildJointRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
   rcases hr5 : s4.push (.append inp fam right) with ⟨s5, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x⟩ := dag_pushes hIn [hr1, hr2, hr3, hr4, hr5]
-  have hP1 : OutPreBound D K fam (max 1 L.familyCode.2.length) :=
-    outPreBound_mono (outPreBound_leaf h1x) (le_max_right _ _)
-  have hP2 : OutPreBound D K aluN (max 1 L.aluCode.2.length) :=
-    outPreBound_mono (outPreBound_leaf h2x) (le_max_right _ _)
-  have hP3 : OutPreBound D K pins 1 := outPreBound_wire h3x (by simp [WireExpr.Nondeg])
-  have hP4 : OutPreBound D K right (max 1 L.aluCode.2.length) := by
-    simpa using outPreBound_comp_mul hD h4x le_rfl hP3 hP2
-  have hA1 : ArgPrevOk D K budget fam 1 := argPrevOk_leaf h1x
-  have hA2 : ArgPrevOk D K budget aluN 1 := argPrevOk_leaf h2x
-  have hA3 : ArgPrevOk D K budget pins 1 := argPrevOk_wire h3x
-  have hA4 : ArgPrevOk D K budget right 3 := argPrevOk_comp_mul hD hB hK h4x le_rfl hP3 hA3 hA2
-  exact ⟨outPreBound_append hD h5x hP1 hP4, argPrevOk_append hD h5x hA1 hA4⟩
+  exact nb_append hD h5x (nb_leaf h1x) (nb_comp1 hD hB hK h4x (nb_wire1 h3x) (nb_leaf h2x))
 
 theorem buildAfterFetch_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget a q n t rom c Brom Crom Bc Cc : ℕ} {st : DagState}
@@ -1337,30 +1330,12 @@ theorem buildAfterFetch_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D
   simp only [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x, h6x, h7x, h8x⟩ :=
     dag_pushes hIn [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8]
-  have hP1 : OutPreBound D K ca 1 := outPreBound_wire h1x (by simp [WireExpr.Nondeg])
-  have hP2 : OutPreBound D K left Brom := by
-    simpa using outPreBound_comp_mul hD h2x le_rfl hP1 hBrom
-  have hP3 : OutPreBound D K right 1 := outPreBound_wire h3x (by simp [WireExpr.Nondeg])
-  have hP4 : OutPreBound D K app (Brom + 1) := outPreBound_append hD h4x hP2 hP3
-  have hP5 : OutPreBound D K rp (2 * (q + n) + 2) :=
-    outPreBound_mono (outPreBound_wire h5x (DagWires.nondeg_rowPinsExpr t hq hn))
-      (DagWires.fanout_rowPinsExpr q n t)
-  have hP6 : OutPreBound D K mid Bmid := outPreBound_comp_mul hD h6x (by omega) hP4 hP5
-  have hP7 : OutPreBound D K rep Bc := outPreBound_replicate hD h7x hBc
-  have hA1 : ArgPrevOk D K budget ca 1 := argPrevOk_wire h1x
-  have hA2 : ArgPrevOk D K budget left (Crom + 2) :=
-    (argPrevOk_comp_mul hD hB hK h2x le_rfl hP1 hA1 hCrom).mono (by omega)
-  have hA3 : ArgPrevOk D K budget right 1 := argPrevOk_wire h3x
-  have hA4 : ArgPrevOk D K budget app (Crom + 4) :=
-    (argPrevOk_append hD h4x hA2 hA3).mono (by omega)
-  have hA5 : ArgPrevOk D K budget rp 1 := argPrevOk_wire h5x
-  have hA6 : ArgPrevOk D K budget mid (Brom + Crom + 6) :=
-    (argPrevOk_comp_mul hD hB hK h6x (by omega) hP4 hA4 hA5).mono (by omega)
-  have hA7 : ArgPrevOk D K budget rep (Cc + 1) :=
-    (argPrevOk_replicate hD h7x hCc).mono (by omega)
-  have hBmidPos : 1 ≤ Bmid := Nat.mul_pos (by omega) (by omega)
-  exact ⟨outPreBound_comp_mul hD h8x hBmidPos hP6 hP7,
-    argPrevOk_comp_mul hD hB hK h8x hBmidPos hP6 hA6 hA7⟩
+  have h4 := nb_append hD h4x (nb_comp1 hD hB hK h2x (nb_wire1 h1x) ⟨hBrom, hCrom⟩) (nb_wire1 h3x)
+  have h5 := nb_wire (K := K) (budget := budget) h5x
+    (DagWires.nondeg_rowPinsExpr t hq hn) (DagWires.fanout_rowPinsExpr q n t)
+  have h6 : NodeBounds D K budget mid Bmid (Brom + Crom + 6) :=
+    nb_mono (nb_comp hD hB hK h6x (by omega) h4 h5) le_rfl (by omega)
+  exact nb_comp hD hB hK h8x (Nat.mul_pos (by omega) (by omega)) h6 (nb_rep hD h7x ⟨hBc, hCc⟩)
 
 theorem buildJoin_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget n t a b l r Bl Cl Br Cr : ℕ} {st : DagState}
@@ -1378,14 +1353,10 @@ theorem buildJoin_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wires
   rcases hr3 : s2.push (.comp n rp app) with ⟨s3, idx⟩
   simp only [hr1, hr2, hr3] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x⟩ := dag_pushes hIn [hr1, hr2, hr3]
-  have hP1 : OutPreBound D K app (Bl + Br) := outPreBound_append hD h1x hBl hBr
-  have hP2 : OutPreBound D K rp (2 * (a + b) + 2) :=
-    outPreBound_mono (outPreBound_wire h2x (DagWires.nondeg_rowPinsExpr t ha hb))
-      (DagWires.fanout_rowPinsExpr a b t)
-  have hA1 : ArgPrevOk D K budget app (1 + Cl + Cr) := argPrevOk_append hD h1x hCl hCr
-  have hA2 : ArgPrevOk D K budget rp 1 := argPrevOk_wire h2x
-  exact ⟨outPreBound_comp_mul hD h3x hBlPos hP1 hP2,
-    (argPrevOk_comp_mul hD hB hK h3x hBlPos hP1 hA1 hA2).mono (by omega)⟩
+  have h2 := nb_wire (K := K) (budget := budget) h2x
+    (DagWires.nondeg_rowPinsExpr t ha hb) (DagWires.fanout_rowPinsExpr a b t)
+  exact nb_mono (nb_comp hD hB hK h3x hBlPos (nb_append hD h1x ⟨hBl, hCl⟩ ⟨hBr, hCr⟩) h2)
+    le_rfl (by omega)
 
 theorem buildRowAux_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget Dw S t : ℕ} {st : DagState}
@@ -1413,25 +1384,15 @@ theorem buildRowAux_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
   obtain ⟨hIn1, h2x, h3x, h4x, h5x, h6x, h7x⟩ := dag_pushes hIn7 [hr2, hr3, hr4, hr5, hr6, hr7]
   have hSh := buildShiftRows_invariants hD hB hK (budget := budget) (by rw [hr1]; exact hIn1)
   rw [hr1] at hSh; dsimp only at hSh
-  have hP2 : OutPreBound D K ca1 1 := outPreBound_wire h2x (by simp [WireExpr.Nondeg])
-  have hP3 : OutPreBound D K prior 2 := by
-    simpa using outPreBound_comp_mul hD h3x (by omega) hSh.1 hP2
-  have hP4 : OutPreBound D K na1 1 := outPreBound_wire h4x (by simp [WireExpr.Nondeg])
-  have hP5 : OutPreBound D K ca2 1 := outPreBound_wire h5x (by simp [WireExpr.Nondeg])
-  have hP6 : OutPreBound D K next 1 := outPreBound_comp_mul hD h6x le_rfl hP5 hP4
-  have hP7 : OutPreBound D K slots 1 := outPreBound_wire h7x (by simp [WireExpr.Nondeg])
-  have hA2 : ArgPrevOk D K budget ca1 1 := argPrevOk_wire h2x
-  have hA3 : ArgPrevOk D K budget prior 8 :=
-    (argPrevOk_comp_mul hD hB hK h3x (by omega) hSh.1 hSh.2 hA2).mono (by omega)
-  have hA4 : ArgPrevOk D K budget na1 1 := argPrevOk_wire h4x
-  have hA5 : ArgPrevOk D K budget ca2 1 := argPrevOk_wire h5x
-  have hA6 : ArgPrevOk D K budget next 3 := argPrevOk_comp_mul hD hB hK h6x le_rfl hP5 hA5 hA4
-  have hA7 : ArgPrevOk D K budget slots 1 := argPrevOk_wire h7x
-  have hNs := buildJoin_invariants hD hB hK hDw hS (by omega) hP6 hA6 hP7 hA7
+  have h3 : NodeBounds D K budget prior 2 8 :=
+    nb_mono (nb_comp hD hB hK h3x (by omega) hSh (nb_wire1 h2x)) (by omega) (by omega)
+  have h6 := nb_comp1 (budget := budget) hD hB hK h6x (nb_wire1 h5x) (nb_wire1 h4x)
+  have h7 := nb_wire1 (K := K) (budget := budget) h7x
+  have hNs := buildJoin_invariants hD hB hK hDw hS (by omega) h6.1 h6.2 h7.1 h7.2
     (by rw [hr8]; exact hIn8)
   rw [hr8] at hNs; dsimp only at hNs
   have hRes := buildJoin_invariants hD hB hK (a := Dw) (b := Dw + S) hDw (by omega) (by omega)
-    hP3 hA3 hNs.1 hNs.2 (by rw [hr9]; exact hIn)
+    h3.1 h3.2 hNs.1 hNs.2 (by rw [hr9]; exact hIn)
   rw [hr9] at hRes; dsimp only at hRes
   exact ⟨hRes.1, hRes.2.mono (by omega)⟩
 
@@ -1456,7 +1417,6 @@ theorem buildComparisonBankRaw_invariants {D : AugDag}
     (OutputBuses.rowWidth r k + (OutputBuses.rowWidth r k + (w + 1)))
   set Ball := max 1 L.allInputsCode.2.length
   set Bsel := max 1 L.selCode.2.length
-  set Bcmp := max 1 L.cmpCode.2.length
   rcases hr1 : st.push (.leaf inp L.allInputsCode) with ⟨s1, allN⟩
   rcases hr2 : s1.push (.leaf (13 * k) L.selCode) with ⟨s2, selN⟩
   rcases hr3 : s2.push (.leaf (10 * k) L.cmpCode) with ⟨s3, cmpN⟩
@@ -1465,22 +1425,11 @@ theorem buildComparisonBankRaw_invariants {D : AugDag}
   rcases hr6 : s5.push (.comp inp repN allN) with ⟨s6, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5, hr6] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x, h6x⟩ := dag_pushes hIn [hr1, hr2, hr3, hr4, hr5, hr6]
-  have hP1 : OutPreBound D K allN Ball := outPreBound_mono (outPreBound_leaf h1x) (le_max_right _ _)
-  have hP2 : OutPreBound D K selN Bsel := outPreBound_mono (outPreBound_leaf h2x) (le_max_right _ _)
-  have hP3 : OutPreBound D K cmpN Bcmp := outPreBound_mono (outPreBound_leaf h3x) (le_max_right _ _)
-  have hP4 : OutPreBound D K compN (Bsel * Bcmp) :=
-    outPreBound_comp_mul hD h4x (le_max_left _ _) hP2 hP3
-  have hP5 : OutPreBound D K repN (Bsel * Bcmp) := outPreBound_replicate hD h5x hP4
-  have hA1 : ArgPrevOk D K budget allN 1 := argPrevOk_leaf h1x
-  have hA2 : ArgPrevOk D K budget selN 1 := argPrevOk_leaf h2x
-  have hA3 : ArgPrevOk D K budget cmpN 1 := argPrevOk_leaf h3x
-  have hA4 : ArgPrevOk D K budget compN (Bsel + 2) :=
-    (argPrevOk_comp_mul hD hB hK h4x (le_max_left _ _) hP2 hA2 hA3).mono (by omega)
-  have hA5 : ArgPrevOk D K budget repN (Bsel + 3) :=
-    (argPrevOk_replicate hD h5x hA4).mono (by omega)
-  exact ⟨outPreBound_comp_mul hD h6x (le_max_left _ _) hP1 hP5,
-    (argPrevOk_comp_mul hD hB hK h6x (le_max_left _ _) hP1 hA1 hA5).mono
-      (by change 1 + Ball * (Bsel + 3) + 1 ≤ Ball * (Bsel + 3) + 2; omega)⟩
+  have h5 : NodeBounds D K budget repN (Bsel * max 1 L.cmpCode.2.length) (Bsel + 3) :=
+    nb_mono (nb_rep hD h5x
+      (nb_comp hD hB hK h4x (le_max_left _ _) (nb_leaf h2x) (nb_leaf h3x))) le_rfl (by omega)
+  exact nb_mono (nb_comp hD hB hK h6x (le_max_left _ _) (nb_leaf h1x) h5) le_rfl
+    (by change 1 + Ball * (Bsel + 3) + 1 ≤ Ball * (Bsel + 3) + 2; omega)
 
 theorem buildEmitRowRaw_extends (s : DagState) (r w k : ℕ) (L : ClockLeaves) :
     s.Extends (s.buildEmitRowRaw r w k L).1 := by
@@ -1503,15 +1452,9 @@ theorem buildEmitRowRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D
   rcases hr3 : s2.push (.comp inp em pins) with ⟨s3, idx⟩
   simp only [hr2, hr3] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x⟩ := dag_pushes hIn [hr1, hr2, hr3]
-  have hP1 : OutPreBound D K pins 2 := by
-    simpa [DagWires.fanout_emitterPinsExpr] using
-      outPreBound_wire (K := K) h1x (DagWires.nondeg_emitterPinsExpr r w k)
-  have hP2 : OutPreBound D K em (max 1 L.emitCode.2.length) :=
-    outPreBound_mono (outPreBound_leaf h2x) (le_max_right _ _)
-  have hA1 : ArgPrevOk D K budget pins 1 := argPrevOk_wire h1x
-  have hA2 : ArgPrevOk D K budget em 1 := argPrevOk_leaf h2x
-  exact ⟨outPreBound_comp_mul hD h3x (by omega) hP1 hP2,
-    (argPrevOk_comp_mul hD hB hK h3x (by omega) hP1 hA1 hA2).mono (by omega)⟩
+  have h1 := nb_wire (K := K) (budget := budget) (B := 2) h1x
+    (DagWires.nondeg_emitterPinsExpr r w k) (DagWires.fanout_emitterPinsExpr r w k).le
+  exact nb_mono (nb_comp hD hB hK h3x (by omega) h1 (nb_leaf h2x)) le_rfl (by omega)
 
 /-- Pure-data polynomial `OutPreBound` for `buildActionClockRaw`. -/
 def actionClockOutPreBound (L : ClockLeaves) (r w : ℕ) : ℕ :=
@@ -1583,10 +1526,7 @@ theorem buildActionClockRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB
     (n := r * w + (w + 1)) (t := t) (by unfold aluWidth; omega) (by omega)
     hFr.1 hFr.2 hJt.1 hJt.2 (by rw [hr5]; exact hIn5)
   rw [hr5] at hFa; dsimp only at hFa
-  have hPfromR := outPreBound_comp_mul hD h6x (by omega) hPr.1 hFa.1
-  have hAfromR := argPrevOk_comp_mul hD hB hK h6x (by omega) hPr.1 hPr.2 hFa.2
-  exact ⟨outPreBound_comp_mul hD h7x (by omega) hSh.1 hPfromR,
-    argPrevOk_comp_mul hD hB hK h7x (by omega) hSh.1 hSh.2 hAfromR⟩
+  exact nb_comp hD hB hK h7x (by omega) hSh (nb_comp hD hB hK h6x (by omega) hPr hFa)
 
 /-- Pure-data polynomial `OutPreBound` for `buildEventCircuitryRaw`. -/
 def eventCircuitryOutPreBound (L : ClockLeaves) (r w k : ℕ) : ℕ :=
@@ -1672,21 +1612,15 @@ theorem buildEventCircuitryRaw_invariants {D : AugDag}
   rw [hr4] at hCb; dsimp only at hCb
   have hEm := buildEmitRowRaw_invariants hD hB hK (budget := budget) (by rw [hr6]; exact hIn6)
   rw [hr6] at hEm; dsimp only at hEm
-  have hPbank : OutPreBound D K bankRep _ := outPreBound_replicate hD h5x hCb.1
-  have hAbank : ArgPrevOk D K budget bankRep _ := argPrevOk_replicate hD h5x hCb.2
-  have hPem : OutPreBound D K emRep _ := outPreBound_replicate hD h7x hEm.1
-  have hAem : ArgPrevOk D K budget emRep 5 := (argPrevOk_replicate hD h7x hEm.2).mono (by omega)
-  have hPboth := outPreBound_append hD h8x hPbank hPem
-  have hAboth : ArgPrevOk D K budget both (max 1 L.allInputsCode.2.length *
-      (max 1 L.selCode.2.length + 3) + 2 + 7) :=
-    (argPrevOk_append hD h8x hAbank hAem).mono (by omega)
+  have hBoth : NodeBounds D K budget both _
+      (max 1 L.allInputsCode.2.length * (max 1 L.selCode.2.length + 3) + 2 + 7) :=
+    nb_mono (nb_append hD h8x (nb_rep hD h5x hCb) (nb_rep hD h7x hEm)) le_rfl (by omega)
   have hBjoinPos : 1 ≤ (actionClockOutPreBound L r w +
       (2 + 2 * (2 * (Dw + (w + 1)) + 2)) * (2 * (Dw + (Dw + (w + 1))) + 2)) *
       (2 * (OutputBuses.actionWidth r w + auxW) + 2) :=
     Nat.mul_pos
       (lt_of_lt_of_le (actionClockOutPreBound_pos L r w) (Nat.le_add_right _ _)) (by omega)
-  exact ⟨outPreBound_comp_mul hD h9x hBjoinPos hJoin.1 hPboth,
-    argPrevOk_comp_mul hD hB hK h9x hBjoinPos hJoin.1 hJoin.2 hAboth⟩
+  exact nb_comp hD hB hK h9x hBjoinPos hJoin hBoth
 
 theorem buildCheckMemorySlice_extends (s : DagState) (n checks t w adviceLen base : ℕ)
     (addrsSlice valsSlice : List ℕ) (out : ℕ) :
@@ -1736,22 +1670,15 @@ theorem buildCheckMemorySlice_invariants {D : AugDag} (hD : D.ChildrenEarlier) (
   obtain ⟨-, h1x, h2x⟩ := dag_pushes hIn2 [hr1, hr2]
   have hATC := buildAdviceTraceCheckSlice_invariants hD hB hK hbg hd (by rw [hr3]; exact hIn3)
   rw [hr3] at hATC; dsimp only at hATC
-  have hP1 : OutPreBound D K idOut 1 := outPreBound_wire h1x (by simp [WireExpr.Nondeg])
-  have hP2 : OutPreBound D K pins (EventOutput.probeWidth w) := by
-    simpa [DagWires.fanout_probePinsExpr] using
-      outPreBound_wire (K := K) h2x (DagWires.nondeg_probePinsExpr checks w)
-  have hP4 : OutPreBound D K chk 1 := outPreBound_comp_allGates hD h4x hATC.1 hATC.2.1
-  have hP5 : OutPreBound D K app 2 := outPreBound_append hD h5x hP1 hP4
-  have hA1 : ArgPrevOk D K budget idOut 1 := argPrevOk_wire h1x
-  have hA2 : ArgPrevOk D K budget pins 1 := argPrevOk_wire h2x
-  have hA4 : ArgPrevOk D K budget chk (EventOutput.probeWidth w * Catc + 2) :=
-    (argPrevOk_comp_mul hD hB hK h4x (by simp [EventOutput.probeWidth]) hP2 hA2 hATC.2.2).mono
-      (by change 1 + EventOutput.probeWidth w * Catc + 1 ≤ EventOutput.probeWidth w * Catc + 2
-          omega)
-  have hA5 : ArgPrevOk D K budget app Capp :=
-    (argPrevOk_append hD h5x hA1 hA4).mono (by omega)
-  exact ⟨outPreBound_comp_mul hD h6x hBoutPos hBout hP5,
-    argPrevOk_comp_mul hD hB hK h6x hBoutPos hBout hCout hA5⟩
+  have h2 := nb_wire (K := K) (budget := budget) (B := EventOutput.probeWidth w) h2x
+    (DagWires.nondeg_probePinsExpr checks w) (DagWires.fanout_probePinsExpr checks w).le
+  have h4 : NodeBounds D K budget chk 1 (EventOutput.probeWidth w * Catc + 2) :=
+    ⟨outPreBound_comp_allGates hD h4x hATC.1 hATC.2.1,
+      (argPrevOk_comp_mul hD hB hK h4x (by simp [EventOutput.probeWidth]) h2.1 h2.2 hATC.2.2).mono
+        (by change 1 + EventOutput.probeWidth w * Catc + 1 ≤ _; omega)⟩
+  have h5 : NodeBounds D K budget app 2 Capp :=
+    nb_mono (nb_append hD h5x (nb_wire1 h1x) h4) le_rfl (by omega)
+  exact nb_comp hD hB hK h6x hBoutPos ⟨hBout, hCout⟩ h5
 
 theorem buildClockOutputs_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget x y n orig writ Bo Co Bw Cw : ℕ} {st : DagState}
@@ -1773,28 +1700,10 @@ theorem buildClockOutputs_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB :
   simp only [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x, h6x, h7x, h8x, h9x⟩ :=
     dag_pushes hIn [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9]
-  have hP1 : OutPreBound D K ca1 1 := outPreBound_wire h1x (by simp [WireExpr.Nondeg])
-  have hP2 : OutPreBound D K left Bo := by simpa using outPreBound_comp_mul hD h2x le_rfl hP1 hBo
-  have hP3 : OutPreBound D K na1 1 := outPreBound_wire h3x (by simp [WireExpr.Nondeg])
-  have hP4 : OutPreBound D K right Bw := by simpa using outPreBound_comp_mul hD h4x le_rfl hP3 hBw
-  have hP5 : OutPreBound D K app1 (Bo + Bw) := outPreBound_append hD h5x hP2 hP4
-  have hP6 : OutPreBound D K ca2 1 := outPreBound_wire h6x (by simp [WireExpr.Nondeg])
-  have hP7 : OutPreBound D K mid (Bo + Bw) := by
-    simpa using outPreBound_comp_mul hD h7x le_rfl hP6 hP5
-  have hP8 : OutPreBound D K na2 1 := outPreBound_wire h8x (by simp [WireExpr.Nondeg])
-  have hA1 : ArgPrevOk D K budget ca1 1 := argPrevOk_wire h1x
-  have hA2 : ArgPrevOk D K budget left (Co + 2) :=
-    (argPrevOk_comp_mul hD hB hK h2x le_rfl hP1 hA1 hCo).mono (by omega)
-  have hA3 : ArgPrevOk D K budget na1 1 := argPrevOk_wire h3x
-  have hA4 : ArgPrevOk D K budget right (Cw + 2) :=
-    (argPrevOk_comp_mul hD hB hK h4x le_rfl hP3 hA3 hCw).mono (by omega)
-  have hA5 : ArgPrevOk D K budget app1 (Co + Cw + 5) :=
-    (argPrevOk_append hD h5x hA2 hA4).mono (by omega)
-  have hA6 : ArgPrevOk D K budget ca2 1 := argPrevOk_wire h6x
-  have hA7 : ArgPrevOk D K budget mid (Co + Cw + 7) :=
-    (argPrevOk_comp_mul hD hB hK h7x le_rfl hP6 hA6 hA5).mono (by omega)
-  have hA8 : ArgPrevOk D K budget na2 1 := argPrevOk_wire h8x
-  exact ⟨outPreBound_append hD h9x hP7 hP8, (argPrevOk_append hD h9x hA7 hA8).mono (by omega)⟩
+  have h5 := nb_append hD h5x (nb_comp1 hD hB hK h2x (nb_wire1 h1x) ⟨hBo, hCo⟩)
+    (nb_comp1 hD hB hK h4x (nb_wire1 h3x) ⟨hBw, hCw⟩)
+  exact nb_mono (nb_append hD h9x (nb_comp1 hD hB hK h7x (nb_wire1 h6x) h5) (nb_wire1 h8x))
+    le_rfl (by omega)
 
 /-! ### Part C: Top-level polynomial step bound and completeness for `augmentedDagSlice` -/
 
@@ -1974,27 +1883,16 @@ theorem buildAugmentedGraphRaw_invariants {origL writL : ClockLeaves}
   have hWChk := buildAugmentedWriterCheck_nil_invariants hD hB hK (budget := 4)
     (by omega) (by omega) (by omega) hbasePos hbaseLt hsrcLt hRW (by rw [hr7]; exact hIn7)
   rw [hr7] at hWChk; dsimp only at hWChk
-  have hP5 : OutPreBound D K idOut 1 := outPreBound_wire h5x (by simp [WireExpr.Nondeg])
-  have hP6 : OutPreBound D K wIn (4 + EventOutput.probeWidth W) := by
-    simpa [W, DagWires.fanout_writerInputsExpr] using outPreBound_wire (K := K) h6x
-      (DagWires.nondeg_writerInputsExpr _ _ _ _ _ (DagWires.nondeg_writerSourceExpr _ _ _))
-  have hP8 : OutPreBound D K chk 1 := outPreBound_comp_allGates hD h8x hWChk.1 hWChk.2.1
-  have hP9 : OutPreBound D K app 2 := outPreBound_append hD h9x hP5 hP8
-  have hA5 : ArgPrevOk D K 4 idOut 1 := argPrevOk_wire h5x
-  have hA6 : ArgPrevOk D K 4 wIn 1 := argPrevOk_wire h6x
-  have hA8 := argPrevOk_comp_mul hD hB hK h8x (by omega) hP6 hA6 hWChk.2.2
-  have hA9 : ArgPrevOk D K 4 app ((4 + EventOutput.probeWidth W) *
-      ((2 + ((W + 1) + W + 1)) * ((1 + ((W + 1) + W + 1)) *
-        (4 * ((W + 1) + Nat.clog 2 ((t * 3 + u) + nReads) + ((W + 1) + (W + W) + 1)) *
-          (49 * Nat.clog 2 ((t * 3 + u) + nReads) + 80) + 2) + 2) + 2) + 4) := by
-    refine (argPrevOk_append hD h9x hA5 hA8).mono ?_
-    change 1 + 1 + (1 + (4 + EventOutput.probeWidth W) *
-      ((2 + ((W + 1) + W + 1)) * ((1 + ((W + 1) + W + 1)) *
-        (4 * ((W + 1) + Nat.clog 2 ((t * 3 + u) + nReads) + ((W + 1) + (W + W) + 1)) *
-          (49 * Nat.clog 2 ((t * 3 + u) + nReads) + 80) + 2) + 2) + 2) + 1) ≤ _
-    omega
-  exact ⟨outPreBound_comp_mul hD h10x (by omega) hClk.1 hP9,
-    argPrevOk_comp_mul hD hB hK h10x (by omega) hClk.1 hClk.2 hA9⟩
+  have h6 := nb_wire (K := K) (budget := 4) (B := 4 + EventOutput.probeWidth W) h6x
+    (DagWires.nondeg_writerInputsExpr _ _ _ _ _ (DagWires.nondeg_writerSourceExpr _ _ _))
+    (by simp [W, DagWires.fanout_writerInputsExpr])
+  have h8 : NodeBounds D K 4 chk 1 _ :=
+    ⟨outPreBound_comp_allGates hD h8x hWChk.1 hWChk.2.1,
+      argPrevOk_comp_mul hD hB hK h8x (by omega) h6.1 h6.2 hWChk.2.2⟩
+  have h9 := nb_append hD h9x (nb_wire1 h5x) h8
+  exact nb_mono (nb_comp hD hB hK h10x (by omega) hClk h9) le_rfl
+    (Nat.add_le_add_right
+      (Nat.add_le_add_left (Nat.mul_le_mul_left _ (by dsimp only [W]; omega)) 1) _)
 
 /-- Combining `OutPreBound` and `ArgPrevOk` proves `prevConsumerWith` never returns `.unknown`. -/
 theorem prevConsumerWith_ne_unknown {D : AugDag} {K : DagCache} {budget i B C rem w k : ℕ}

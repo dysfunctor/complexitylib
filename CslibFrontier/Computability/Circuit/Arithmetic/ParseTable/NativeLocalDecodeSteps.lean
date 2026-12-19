@@ -292,22 +292,18 @@ variable {γ : Type} {encIn : γ ↪ List Bool}
 /-- The direct sources of a computed piece. -/
 @[fun_prop]
 theorem Piece.direct_polyTime {p : γ → Piece} (hp : ComputableInPolyTime p encIn ePiece) :
-    ComputableInPolyTime (fun x => (p x).direct) encIn (encList eSrc) := by
-  have h := ePiece_elim_polyTime (encP := encIn) (encE := encList eSrc)
-    (g0 := fun q : γ × (ℕ × ℕ) => (List.range q.2.2).map fun i => Src.hid (q.2.1 + i))
-    (g1 := fun q : γ × (ℕ × ℕ) => (List.range q.2.2).map fun i => Src.recv (q.2.1 + i))
-    (g2 := fun q : γ × ℕ => List.replicate q.2 (Src.const false))
-    (g3 := fun _ : γ × (List ℕ × ℕ × ℕ) => ([] : List Src))
-    (mapWithInput (unary_range' (by fun_prop))
-      (eSrc_hid_polyTime (unary_add' (by fun_prop) (snd _ _))))
-    (mapWithInput (unary_range' (by fun_prop))
-      (eSrc_recv_polyTime (unary_add' (by fun_prop) (snd _ _))))
-    (replicate (snd _ _) (eSrc_const_polyTime (const false))) (const [])
-  convert h.comp (id'.prod hp) using 1
-  funext x
-  simp only [Function.comp_apply]
-  generalize p x = q
-  cases q <;> rfl
+    ComputableInPolyTime (fun x => (p x).direct) encIn (encList eSrc) :=
+  ((ePiece_elim_polyTime (encP := encIn) (encE := encList eSrc)
+    (mapWithInput (f := fun (q : γ × ℕ × ℕ) i => Src.hid (q.2.1 + i))
+      (unary_range' (snd encIn (encProd encUnary encUnary)).snd')
+      (eSrc_hid_polyTime (unary_add' (fst _ _).snd'.fst' (snd _ _))))
+    (mapWithInput (f := fun (q : γ × ℕ × ℕ) i => Src.recv (q.2.1 + i))
+      (unary_range' (snd encIn (encProd encUnary encUnary)).snd')
+      (eSrc_recv_polyTime (unary_add' (fst _ _).snd'.fst' (snd _ _))))
+    (replicate (snd _ _) (eSrc_const_polyTime (const false))) (const [])).comp
+      (id'.prod hp)).of_enc_eq fun x => by
+    apply congrArg (encList eSrc); dsimp only [Function.comp_apply]
+    cases p x <;> simp [ePiece_elim, ePiece_toSum, Piece.direct]
 
 /-- The direct sources of field `k` of computed pieces. -/
 @[fun_prop]
@@ -324,27 +320,21 @@ theorem Piece.resolve_polyTime {fields : γ → List (List Piece)} {p : γ → P
     (hf : ComputableInPolyTime fields encIn eFieldPieces)
     (hp : ComputableInPolyTime p encIn ePiece) :
     ComputableInPolyTime (fun x => (p x).resolve (fields x)) encIn (encList eSrc) := by
-  have hslice : ComputableInPolyTime (fun q : γ × (List ℕ × ℕ × ℕ) =>
-      ((q.2.1.flatMap (baseField (fields q.1))).drop q.2.2.1).take q.2.2.2)
-      (encProd encIn (encProd (encList encUnary) (encProd encUnary encUnary)))
-      (encList eSrc) := by
-    refine listTakeWithInput (listDropWithInput (flatMapWithInput (by fun_prop)
-      (baseField_polyTime (hf.comp ((fst _ _).comp (fst _ _))) (snd _ _))) (by fun_prop))
-      (by fun_prop)
-  have h := ePiece_elim_polyTime (encP := encIn) (encE := encList eSrc)
-    (g0 := fun q : γ × (ℕ × ℕ) => (Piece.hid q.2.1 q.2.2).direct)
-    (g1 := fun q : γ × (ℕ × ℕ) => (Piece.recv q.2.1 q.2.2).direct)
-    (g2 := fun q : γ × ℕ => (Piece.zero q.2).direct)
-    (g3 := fun q : γ × (List ℕ × ℕ × ℕ) =>
-      ((q.2.1.flatMap (baseField (fields q.1))).drop q.2.2.1).take q.2.2.2)
-    (Piece.direct_polyTime (ePiece_hid_polyTime (by fun_prop) (by fun_prop)))
-    (Piece.direct_polyTime (ePiece_recv_polyTime (by fun_prop) (by fun_prop)))
-    (Piece.direct_polyTime (ePiece_zero_polyTime (by fun_prop))) hslice
-  convert h.comp (id'.prod hp) using 1
-  funext x
-  simp only [Function.comp_apply]
-  generalize p x = q
-  cases q <;> rfl
+  have h2 := snd encIn (encProd encUnary encUnary)
+  have h3 := snd encIn (encProd (encList encUnary) (encProd encUnary encUnary))
+  have hbf : ComputableInPolyTime
+      (fun q : (γ × List ℕ × ℕ × ℕ) × ℕ => baseField (fields q.1.1) q.2)
+      (encProd (encProd encIn (encProd (encList encUnary) (encProd encUnary encUnary))) encUnary)
+      (encList eSrc) := baseField_polyTime (hf.comp (fst _ _).fst') (snd _ _)
+  refine ((ePiece_elim_polyTime (encP := encIn) (encE := encList eSrc)
+    (Piece.direct_polyTime (ePiece_hid_polyTime h2.fst' h2.snd'))
+    (Piece.direct_polyTime (ePiece_recv_polyTime h2.fst' h2.snd'))
+    (Piece.direct_polyTime (ePiece_zero_polyTime (snd encIn encUnary)))
+    (listTakeWithInput (listDropWithInput
+      (flatMapWithInput (f := fun (q : γ × List ℕ × ℕ × ℕ) k => baseField (fields q.1) k)
+        h3.fst' hbf) h3.snd'.fst') h3.snd'.snd')).comp (id'.prod hp)).of_enc_eq fun x => ?_
+  apply congrArg (encList eSrc); dsimp only [Function.comp_apply]
+  cases p x <;> simp [ePiece_elim, ePiece_toSum, Piece.resolve]
 
 /-- The sources of computed field pieces. -/
 @[fun_prop]
@@ -362,18 +352,19 @@ theorem MapSpec.toSelectorMap_polyTime {fields : γ → List (List Piece)} {d : 
     (hd : ComputableInPolyTime d encIn eMapSpec) :
     ComputableInPolyTime (fun x => (d x).toSelectorMap (fields x)) encIn eSelectorMap := by
   unfold MapSpec.toSelectorMap
-  have hsupply : ComputableInPolyTime (fun x => (d x).supply.map fun k =>
-      fieldSrc (fields x) ((fields x).getD k [])) encIn (encList (encList eSrc)) :=
-    mapWithInput (by fun_prop)
-      (fieldSrc_polyTime (hf.comp (fst _ _)) (listGetDWithInput (hf.comp (fst _ _)) (snd _ _) []))
-  have hdemand : ComputableInPolyTime (fun x => (List.range (d x).copies).map fun i =>
+  have hf' : ComputableInPolyTime (fun p : γ × ℕ => fields p.1)
+      (encProd encIn encUnary) eFieldPieces := hf.comp (fst encIn encUnary)
+  have hd' : ComputableInPolyTime (fun p : γ × ℕ => d p.1)
+      (encProd encIn encUnary) eMapSpec := hd.comp (fst encIn encUnary)
+  have hsupply := mapWithInput (f := fun x k => fieldSrc (fields x) ((fields x).getD k []))
+    (eMapSpec_supply_polyTime hd) (fieldSrc_polyTime hf' (listGetDWithInput hf' (snd _ _) []))
+  have hdemand := mapWithInput (f := fun x i =>
       ((fieldSrc (fields x) ((fields x).getD (d x).demand [])).drop (i * (d x).chunk)).take
-        (d x).chunk) encIn (encList (encList eSrc)) := by
-    have hd' := hd.comp (fst encIn encUnary)
-    have hf' := hf.comp (fst encIn encUnary)
-    refine mapWithInput (unary_range' (by fun_prop)) (listTakeWithInput (listDropWithInput
-      (fieldSrc_polyTime hf' (listGetDWithInput hf' (by fun_prop) [])) ?_) (by fun_prop))
-    exact unary_mul' (snd _ _) (by fun_prop)
+        (d x).chunk)
+    (unary_range' (eMapSpec_copies_polyTime hd))
+    (listTakeWithInput (listDropWithInput
+      (fieldSrc_polyTime hf' (listGetDWithInput hf' (eMapSpec_demand_polyTime hd') []))
+      (unary_mul' (snd _ _) (eMapSpec_chunk_polyTime hd'))) (eMapSpec_chunk_polyTime hd'))
   exact eSelectorMap_mk_polyTime (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) hsupply
     (by fun_prop) (by fun_prop) hdemand (by fun_prop)
 
@@ -385,13 +376,12 @@ theorem CopyMapSpec.toSelectorMap_polyTime {fields : γ → List (List Piece)}
     (hd : ComputableInPolyTime d encIn eCopyMapSpec) :
     ComputableInPolyTime (fun x => (d x).toSelectorMap (fields x)) encIn eSelectorMap := by
   unfold CopyMapSpec.toSelectorMap
-  have hsupply : ComputableInPolyTime (fun x => (d x).supply.map fun k =>
-      fieldSrc (fields x) ((fields x).getD k [])) encIn (encList (encList eSrc)) :=
-    mapWithInput (by fun_prop)
-      (fieldSrc_polyTime (hf.comp (fst _ _)) (listGetDWithInput (hf.comp (fst _ _)) (snd _ _) []))
-  have hdemand : ComputableInPolyTime (fun x => (d x).demand.map (fieldSrc (fields x))) encIn
-      (encList (encList eSrc)) :=
-    mapWithInput (by fun_prop) (fieldSrc_polyTime (hf.comp (fst _ _)) (snd _ _))
+  have hf' : ComputableInPolyTime (fun p : γ × ℕ => fields p.1)
+      (encProd encIn encUnary) eFieldPieces := hf.comp (fst encIn encUnary)
+  have hsupply := mapWithInput (f := fun x k => fieldSrc (fields x) ((fields x).getD k []))
+    (eCopyMapSpec_supply_polyTime hd) (fieldSrc_polyTime hf' (listGetDWithInput hf' (snd _ _) []))
+  have hdemand := mapWithInput (f := fun x ps => fieldSrc (fields x) ps)
+    (eCopyMapSpec_demand_polyTime hd) (fieldSrc_polyTime (hf.comp (fst _ _)) (snd _ _))
   exact eSelectorMap_mk_polyTime (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) hsupply
     (by fun_prop) (by fun_prop) hdemand (by fun_prop)
 
@@ -437,21 +427,14 @@ theorem Src.subst_polyTime {hidden offset : γ → ℕ} {received : γ → ℕ �
     (hr : ComputableInPolyTime (fun p : γ × ℕ => received p.1 p.2) (encProd encIn encUnary)
       eSrc)
     (hs : ComputableInPolyTime s encIn eSrc) :
-    ComputableInPolyTime (fun x => (s x).subst (hidden x) (offset x) (received x)) encIn eSrc := by
-  have h := eSrc_elim_polyTime (encP := encIn) (encE := eSrc)
-    (g0 := fun q : γ × ℕ =>
-      if q.2 < hidden q.1 then Src.hid (offset q.1 + q.2) else .const false)
-    (g1 := fun q : γ × ℕ => received q.1 q.2)
-    (g2 := fun q : γ × Bool => Src.const q.2)
+    ComputableInPolyTime (fun x => (s x).subst (hidden x) (offset x) (received x)) encIn eSrc :=
+  ((eSrc_elim_polyTime (encP := encIn) (encE := eSrc)
     (ite_decide (unary_lt' (snd _ _) (hh.comp (fst _ _)))
       (eSrc_hid_polyTime (unary_add' (ho.comp (fst _ _)) (snd _ _)))
-      (eSrc_const_polyTime (ComputableInPolyTime.const false))) hr
-    (eSrc_const_polyTime (snd _ _))
-  convert h.comp (id'.prod hs) using 1
-  funext x
-  simp only [Function.comp_apply]
-  generalize s x = t
-  cases t <;> rfl
+      (eSrc_const_polyTime (ComputableInPolyTime.const false)))
+    hr (eSrc_const_polyTime (snd _ _))).comp (id'.prod hs)).of_enc_eq fun x => by
+    apply congrArg eSrc; dsimp only [Function.comp_apply]
+    cases s x <;> simp [eSrc_elim, eSrc_toSum, Src.subst]
 
 /-- A substituted computed selector map. -/
 theorem SelectorMap.subst_polyTime {d : γ → SelectorMap} {f : γ → Src → Src}
@@ -543,22 +526,24 @@ theorem routeField_polyTime {r : γ → ℕ ⊕ ℕ × ℕ}
     (hRa : ComputableInPolyTime Ra encIn (encList eLocalRecipe))
     (hr : ComputableInPolyTime r encIn (encSum encUnary (encProd encUnary encUnary))) :
     ComputableInPolyTime (fun x => routeField (Rb x) (Ra x) (r x)) encIn (encList eSrc) := by
-  have hRb' := hRb.comp (fst encIn encUnary)
-  have hRb'' := hRb.comp (fst encIn (encProd encUnary encUnary))
-  have hRa'' := hRa.comp (fst encIn (encProd encUnary encUnary))
-  have h := sumElimWithInput (left := fun x (p : ℕ) => ((Rb x).fields.getD p []).map
-      (Rb x).upperSubst)
-    (right := fun x (iq : ℕ × ℕ) => ((lowerAt (Ra x) iq.1).fields.getD iq.2 []).map
+  have hRb' : ComputableInPolyTime (fun p : γ × ℕ => Rb p.1) (encProd encIn encUnary)
+      eLocalRecipe := hRb.comp (fst encIn encUnary)
+  have hRb'' : ComputableInPolyTime (fun p : γ × ℕ × ℕ => Rb p.1)
+      (encProd encIn (encProd encUnary encUnary)) eLocalRecipe := hRb.comp (fst _ _)
+  have hRa'' : ComputableInPolyTime (fun p : γ × ℕ × ℕ => Ra p.1)
+      (encProd encIn (encProd encUnary encUnary)) (encList eLocalRecipe) := hRa.comp (fst _ _)
+  have hp := snd encIn (encProd encUnary encUnary)
+  exact (sumElimWithInput
+    (right := fun x iq => ((lowerAt (Ra x) iq.1).fields.getD iq.2 []).map
       (lowerSubst (Rb x) (Ra x) iq.1)) hr
-    (mapWithInput (listGetDWithInput (fields_polyTime hRb') (snd _ _) [])
+    (mapWithInput (f := fun p s => (Rb p.1).upperSubst s)
+      (listGetDWithInput (fields_polyTime hRb') (snd _ _) [])
       (upperSubst_polyTime (hRb'.comp (fst _ _)) (snd _ _)))
-    (mapWithInput (listGetDWithInput (fields_polyTime (lowerAt_polyTime hRa'' (by fun_prop)))
-      (by fun_prop) []) (lowerSubst_polyTime (hRb''.comp (fst _ _)) (hRa''.comp (fst _ _))
-        (by fun_prop) (snd _ _)))
-  convert h using 1
-  funext x
-  generalize r x = t
-  rcases t with p | ⟨i, q⟩ <;> rfl
+    (mapWithInput (f := fun p s => lowerSubst (Rb p.1) (Ra p.1) p.2.1 s)
+      (listGetDWithInput (fields_polyTime (lowerAt_polyTime hRa'' hp.fst')) hp.snd' [])
+      (lowerSubst_polyTime (hRb''.comp (fst _ _)) (hRa''.comp (fst _ _))
+        (hp.fst'.comp (fst _ _)) (snd _ _)))).of_enc_eq fun x => by
+    apply congrArg (encList eSrc); rcases r x with p | ⟨i, q⟩ <;> rfl
 
 /-- One computed composite old output. -/
 @[fun_prop]
@@ -621,39 +606,30 @@ theorem computableInPolyTime_step :
   have htail {δ : Type} {encD : δ ↪ List Bool} :
       ComputableInPolyTime (fun q : (List ℕ × List LocalRecipe) × δ => q.1.2.tail)
         (encProd eRegsStack encD) eStack := (listTail eLocalRecipe).comp hstack
-  have h := eTOp_elim_polyTime (encP := eRegsStack) (encE := eStack)
-    (g0 := fun q : (List ℕ × List LocalRecipe) × (List ℕ × List (List ℕ × StageData)) =>
-      ((q.2.2.lookup (keyOfRegs q.1.1 q.2.1)).map StageData.recipe).getD .empty :: q.1.2)
-    (g1 := fun q : (List ℕ × List LocalRecipe) ×
-        (List ℕ × List (List ℕ × CopyStageData)) =>
-      ((q.2.2.lookup (keyOfRegs q.1.1 q.2.1)).map CopyStageData.recipe).getD .empty :: q.1.2)
-    (g2 := fun q : (List ℕ × List LocalRecipe) × (ℕ × List ℕ × List (List ℕ × ℕ)) =>
-      LocalRecipe.identity q.2.1 ((q.2.2.2.lookup (keyOfRegs q.1.1 q.2.2.1)).getD 0) :: q.1.2)
-    (g3 := fun q : (List ℕ × List LocalRecipe) × List (Option ℕ) =>
-      (q.1.2.headD .empty).rekey q.2 :: q.1.2.tail)
-    (g4 := fun q : (List ℕ × List LocalRecipe) × (ℕ × LocalRecipe.Route) =>
-      (q.1.2.headD .empty).compose (q.1.2.tail.take q.2.1).reverse q.2.2 ::
-        q.1.2.tail.drop q.2.1)
-    ((cons eLocalRecipe).comp ((optionGetDWithInput (optionMapWithInput
-      (lookup_polyTime (keyOfRegs_polyTime hregs (by fun_prop)) (by fun_prop))
-      (StageData.recipe_polyTime (snd _ _))) (const _)).prod hstack))
-    ((cons eLocalRecipe).comp ((optionGetDWithInput (optionMapWithInput
-      (lookup_polyTime (keyOfRegs_polyTime hregs (by fun_prop)) (by fun_prop))
-      (CopyStageData.recipe_polyTime (snd _ _))) (const _)).prod hstack))
-    ((cons eLocalRecipe).comp ((LocalRecipe.identity_polyTime (by fun_prop)
-      (optionGetDWithInput (lookup_polyTime (keyOfRegs_polyTime hregs (by fun_prop))
-        (by fun_prop)) (const 0))).prod hstack))
-    ((cons eLocalRecipe).comp ((LocalRecipe.rekey_polyTime (listHeadDWithInput hstack (const _))
-      (snd _ _)).prod htail))
-    ((cons eLocalRecipe).comp ((LocalRecipe.compose_polyTime
-      (listHeadDWithInput hstack (const _))
-      ((listReverse eLocalRecipe).comp (listTakeWithInput htail (by fun_prop)))
-      (by fun_prop)).prod
-      (listDropWithInput htail (by fun_prop))))
-  convert h using 1
-  funext p
-  obtain ⟨⟨regs, stack⟩, o⟩ := p
-  cases o <;> rfl
+  have hs0 := snd eRegsStack
+    (encProd (encList encUnary) (encList (encProd (encList encNat) eStageData)))
+  have hs1 := snd eRegsStack
+    (encProd (encList encUnary) (encList (encProd (encList encNat) eCopyStageData)))
+  have hs2 := snd eRegsStack (encProd encUnary
+    (encProd (encList encUnary) (encList (encProd (encList encNat) encUnary))))
+  have hs4 := snd eRegsStack (encProd encUnary eRoute)
+  exact (eTOp_elim_polyTime (encP := eRegsStack) (encE := eStack)
+    (cons' (optionGetDWithInput (optionMapWithInput (f := fun _ => StageData.recipe)
+      (lookup_polyTime (keyOfRegs_polyTime hregs hs0.fst') hs0.snd')
+      (StageData.recipe_polyTime (snd _ _))) (const LocalRecipe.empty)) hstack)
+    (cons' (optionGetDWithInput (optionMapWithInput (f := fun _ => CopyStageData.recipe)
+      (lookup_polyTime (keyOfRegs_polyTime hregs hs1.fst') hs1.snd')
+      (CopyStageData.recipe_polyTime (snd _ _))) (const LocalRecipe.empty)) hstack)
+    (cons' (LocalRecipe.identity_polyTime hs2.fst'
+      (optionGetDWithInput (lookup_polyTime (keyOfRegs_polyTime hregs hs2.snd'.fst') hs2.snd'.snd')
+        (const 0))) hstack)
+    (cons' (LocalRecipe.rekey_polyTime (listHeadDWithInput hstack (const LocalRecipe.empty))
+      (snd _ _)) htail)
+    (cons' (LocalRecipe.compose_polyTime (listHeadDWithInput hstack (const LocalRecipe.empty))
+      ((listReverse eLocalRecipe).comp (listTakeWithInput htail hs4.fst')) hs4.snd')
+      (listDropWithInput htail hs4.fst'))).of_enc_eq fun ⟨⟨_, _⟩, o⟩ => by
+    apply congrArg eStack
+    cases o <;> simp [eTOp_elim, eTOp_toSum, TOp.step, Function.comp_apply]
 
 /-! ### Register programs -/
 
