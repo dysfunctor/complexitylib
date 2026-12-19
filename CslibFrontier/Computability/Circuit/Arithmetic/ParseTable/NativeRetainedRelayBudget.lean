@@ -133,9 +133,9 @@ theorem relayBudget_of_border {n R h low t k w recordCap fieldGain : ℕ}
   have enc : (RelayScan.requestEncoding (W, ticks, words)).length ≤ 9 * n ^ 3 := by
     simp only [RelayScan.requestEncoding, length_encProd, encUnary_apply, List.length_replicate]
     omega
-  have square : 36 ≤ n ^ 2 := by nlinarith
-  have encoded : 4 * (RelayScan.requestEncoding (W, ticks, words)).length ≤ n ^ 18 := calc
-    _ ≤ 36 * n ^ 3 := (Nat.mul_le_mul_left 4 enc).trans_eq (by ring)
+  have square : 9 ≤ n ^ 2 := by nlinarith
+  have encoded : (RelayScan.requestEncoding (W, ticks, words)).length ≤ n ^ 18 := calc
+    _ ≤ 9 * n ^ 3 := enc
     _ ≤ n ^ 2 * n ^ 3 := Nat.mul_le_mul_right _ square
     _ = n ^ 5 := by rw [← pow_add]
     _ ≤ _ := Nat.pow_le_pow_right (by omega) (by decide : 5 ≤ 18)

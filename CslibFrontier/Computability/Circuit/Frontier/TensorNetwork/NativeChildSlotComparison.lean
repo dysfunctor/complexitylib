@@ -126,13 +126,13 @@ theorem exec_retained {w : ℕ} (outgoing : Bool) (e : Supply) (a : (G).Motif)
     (hKey : Fits w (9 * arcCount n j r * out)) :
     let slot : (G).PaddedSlot step.layout out := .inl ⟨e, a, i⟩
     let src := relativeArcNumber n j r 0 a.val
-    Ready n j r out 0 src (step.slotGroup outgoing slot) (supplyNumbers.symm e) i.val x →
+    Ready n j r out 0 src (step.slotGroup outgoing slot) (supplyOrder.symm e) i.val x →
     ∃ y, ExecWithin w code x y 15 ∧ y.mem = x.mem ∧
       y.regs score = (step.childSlotKey outgoing slot).val := by
   intro slot src ready
   have exactKey := step.childSlotKey_real outgoing e a i
   change (step.childSlotKey outgoing slot).val =
-    realSlotWord n j r out src (step.slotGroup outgoing slot) (supplyNumbers.symm e) i.val
+    realSlotWord n j r out src (step.slotGroup outgoing slot) (supplyOrder.symm e) i.val
       at exactKey
   have keyFits := hKey.of_le ((step.childSlotKey outgoing slot).isLt.le.trans
     (compactCapacity_le n j r out))

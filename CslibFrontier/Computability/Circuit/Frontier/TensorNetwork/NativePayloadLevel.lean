@@ -145,7 +145,6 @@ theorem exec {K I : Type} {S : ShrinkGrid K} {count w : ℕ} (idx : S.GuessIndex
     (inBefore : T.guesses + count * 8 ≤ T.widths)
     (gridBefore : T.shapes + (S.resolution + 1) * (S.resolution + 1) ≤ T.widths)
     (room : Fits w (T.widths + count * 8)) (big : Fits w 80)
-    (wordFit : ∀ (i : Fin count) (j : Fin 8), Fits w (x.mem (T.guesses + i.val * 8 + j.val)))
     (budget : ∀ i, RowFits idx w i) :
     let words (i : Fin count) (j : Fin 8) := x.mem (T.guesses + i.val * 8 + j.val)
     let copies (i : Fin count) := gridCopies (idx.demand i) S.resolution S.power
@@ -233,8 +232,7 @@ theorem exec {K I : Type} {S : ShrinkGrid K} {count w : ℕ} (idx : S.GuessIndex
       (fun z => (S.shape z).bound) (s.comap bank) pc pb pn abAt cdAt ps pd pt
       ppos pneg pden pa shape
       resPos powPos S.rate.den_pos (endFit.of_le (by omega)) span copyFit (endFit.of_le gridBefore)
-      (si.trans (Nat.le_add_right ..)) (room.of_le ti) big
-      (fun j => (raw j).symm ▸ wordFit i j) wf df lf rf
+      (si.trans (Nat.le_add_right ..)) (room.of_le ti) big wf df lf rf
     obtain ⟨t, run, ⟨pass, thisBit, values, outside⟩, leave⟩ :=
       ExecWithin.rename_post (Fin.castAdd_injective 37 16) row
     have stable (k : Fin 53) (hk : 37 ≤ k.val) : t.regs k = z.regs k := by

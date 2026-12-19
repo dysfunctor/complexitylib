@@ -70,13 +70,13 @@ theorem weighted_history_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll) {
     (degrees : AdmissibleDegrees S ρ C port js) {n : ℕ} (hn : 0 < n)
     (A : Level n (2 ^ js.headD port) (laneBits port suffix js))
     (w : Arc n (2 ^ js.headD port) (laneBits port suffix js) → ℕ)
-    (tree : HasRoutingTree supplyNumbers ports slots js A) :
+    (tree : HasRoutingTree supplyOrder ports slots js A) :
     let P := n * 2 ^ laneBits port suffix js
     ∃ (I : Type) (_ : Fintype I) (B : I → Level (beforeRefresh js n) (2 ^ port) (port + suffix))
       (placement : (i : I) → ShrinkVertexHistory port suffix js A (B i))
       (codec : PayloadCodec (guessRows port suffix js n) I)
       (cw : I → Arc (beforeRefresh js n) (2 ^ port) (port + suffix) → ℕ),
-      (∀ i, HasRoutingTree supplyNumbers ports slots [] (B i)) ∧
+      (∀ i, HasRoutingTree supplyOrder ports slots [] (B i)) ∧
       (∀ i v, Nat.card {u // (placement i).place u = v} = divisor js) ∧
       Nonempty I ∧
       ∀ N : A.Network K, N.width = w →

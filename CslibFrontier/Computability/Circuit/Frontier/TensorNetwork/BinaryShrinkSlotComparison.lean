@@ -78,7 +78,7 @@ def slotReference (outgoing : Bool) (a : Id) : Id :=
 
 /-- The comparison part of the slot record, in the actual binary numbering. -/
 def childSlotKey (outgoing : Bool) (a : Id) : Fin (compactCapacity n d k r out) :=
-  (G).compactIdentifierKey supplyNumbers step.layout out
+  (G).compactIdentifierKey supplyOrder step.layout out
     (step.slotReference outgoing a)
 
 /-- Numeric form of a real slot's reference key from its actual old CD source ordinal. -/
@@ -138,13 +138,13 @@ theorem childSlotKey_real (outgoing : Bool) (e : Supply) (a : (G).Motif)
     let slot : Id := .inl ⟨e, a, i⟩
     (step.childSlotKey outgoing slot).val =
       realSlotWord n j r out (relativeArcNumber n j r 0 a.val)
-        (step.slotGroup outgoing slot) (supplyNumbers.symm e) i.val := by
+        (step.slotGroup outgoing slot) (supplyOrder.symm e) i.val := by
   let slot : Id := .inl ⟨e, a, i⟩
   let v := (G).paddedEnd pad step.layout outgoing slot
-  change ((G).compactIdentifierKey supplyNumbers step.layout out
+  change ((G).compactIdentifierKey supplyOrder step.layout out
     (.inl ⟨e, (G).shiftMotif (-laneCoord v) a, i⟩)).val = _
   rw [compactIdentifierKey_real, BitString.neg_eq_self]
-  change ((supplyNumbers.symm e).val * compactDartCapacity n d k r +
+  change ((supplyOrder.symm e).val * compactDartCapacity n d k r +
     (compactDart (shiftDart (laneCoord v) a.val)).val) * out + i.val = _
   rw [compactDart_relative, compactDartCapacity_eq]
   unfold realSlotWord
@@ -162,7 +162,7 @@ theorem childSlotKey_padding (outgoing : Bool)
         (step.slotGroup outgoing slot) i.val := by
   let slot : Id := .inr (a, i)
   let v := (G).paddedEnd pad step.layout outgoing slot
-  change ((G).compactIdentifierKey supplyNumbers step.layout out
+  change ((G).compactIdentifierKey supplyOrder step.layout out
     (.inr (shiftPosition (-laneCoord v) a, i))).val = _
   rw [compactIdentifierKey_padding, compactDartCapacity_eq, BitString.neg_eq_self,
     step.compactPosition_eq_slotPositionNumber]

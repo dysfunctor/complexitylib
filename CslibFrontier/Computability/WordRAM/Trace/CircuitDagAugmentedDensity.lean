@@ -34,8 +34,7 @@ open Jobs PublicCount
 private theorem allGates_subst {D : AugDag} (hD : D.ChildrenEarlier) {i n m : ℕ} {ρ : SubstExpr}
     (hx : D.nodes[i]? = some (.subst n m ρ)) (hm : 0 < m) :
     D.allGates.getD i false = false := by
-  rw [allGates_getD_eq_fold, D.fold_of_getElem? DagNode.allGatesStep false hx
-    (fun _ => hD.lt hx) (fun _ _ h => DagNode.allGatesStep_congr _ h)]
+  rw [hD.allGates_eq hx]
   simp [DagNode.allGatesStep]
   omega
 

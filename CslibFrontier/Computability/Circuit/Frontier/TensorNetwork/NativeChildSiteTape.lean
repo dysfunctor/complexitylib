@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildSourceRows
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalPortRecords
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRelativeArcOrder
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TerminalFieldTape
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TerminalFieldTape
+public import CslibFrontier.Foundations.Data.BitString.FieldTape
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalPortRecords
 
@@ -36,7 +35,7 @@ variable {K : Type} {n d r : ℕ} {B : Level n d r} (M : B.Network K)
 local notation "Arcs" => n * d * 2 ^ r
 
 /-- The canonical child tape has one field per actual numbered departing arc. -/
-@[expose] def tape : FieldTape (Arc n d r) Arcs :=
+@[expose] def tape : BitString.FieldTape (Arc n d r) Arcs :=
   ⟨arcNumber n d r, M.width⟩
 
 -- Match the three native register banks with the checked component initializers.

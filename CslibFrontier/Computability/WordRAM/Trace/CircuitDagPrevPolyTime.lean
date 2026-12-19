@@ -799,10 +799,10 @@ def predMachineStep
     else match D.nodes[i]? with
     | none | some (.wire ..) | some (.subst ..) => .unwind .miss frames
     | some (.leaf n cd) =>
-      .unwind (PrevResult.ofOption (listPrevIdx (argWires cd)
+      .unwind (PrevResult.ofOption (listPrevIdx? (argWires cd)
         (fun u => decide (u < n) && evalPredBounded D K outSteps outFuel steps target u) k)) frames
     | some (.gen n fam t) =>
-      .unwind (PrevResult.ofOption (listPrevIdx (argWires (DagCodeFamily.member fam t))
+      .unwind (PrevResult.ofOption (listPrevIdx? (argWires (DagCodeFamily.member fam t))
         (fun u => decide (u < n) && evalPredBounded D K outSteps outFuel steps target u) k)) frames
     | some (.append _ c d) =>
       let Ac := K.arity c
@@ -1229,7 +1229,7 @@ private theorem codePrevPred_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hk : ComputableInPolyTime k encIn encNat)
     (hcd : ComputableInPolyTime cd encIn encCode) :
     ComputableInPolyTime (fun x => PrevResult.ofOption
-      (listPrevIdx (argWires (cd x)) (fun u => decide (u < n x) &&
+      (listPrevIdx? (argWires (cd x)) (fun u => decide (u < n x) &&
         evalPredBounded (D x) (K x) (outSteps x) (outFuel x) (steps x) (target x) u) (k x)))
       encIn ePrevResult := by
   have hp := fst encIn encNat
@@ -1465,9 +1465,8 @@ private theorem size_sub_le (a b : ℕ) : (a - b).size ≤ a.size :=
   Nat.size_le_size (Nat.sub_le a b)
 
 private theorem listPrevIdx_lt {l : List ℕ} {P : ℕ → Bool} {k j : ℕ}
-    (h : listPrevIdx l P k = some j) : j < k := by
-  have h1 := (listPrevIdx_eq_some_iff.1 h).1
-  omega
+    (h : listPrevIdx? l P k = some j) : j < k :=
+  (listPrevIdx?_eq_some_iff.mp h).1
 
 private def predFramesHitOk (kTop : ℕ) : ℕ → List PredFrame → Prop
   | kCur, [] => kCur ≤ kTop
@@ -1567,8 +1566,8 @@ private theorem predRunWith_hit_lt
             | none => exact empty
             | some node =>
               have lookup (ws : List ℕ) (test : ℕ → Bool) :
-                  valid (.unwind (PrevResult.ofOption (listPrevIdx ws test k)) frs) := by
-                cases hget : listPrevIdx ws test k with
+                  valid (.unwind (PrevResult.ofOption (listPrevIdx? ws test k)) frs) := by
+                cases hget : listPrevIdx? ws test k with
                 | none => exact empty
                 | some idx => exact predFramesHitOk_mono (listPrevIdx_lt hget) h
               have push (c : ℕ) (hc : K.arity c ≤ k) :
@@ -1734,9 +1733,9 @@ private theorem predMachineStep_ok
             (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hx))
           have lookup (ws : List ℕ) (test : ℕ → Bool) :
               predStateOk L0 (s + 1) U B
-                (.unwind (PrevResult.ofOption (listPrevIdx ws test k)) frs) := by
+                (.unwind (PrevResult.ofOption (listPrevIdx? ws test k)) frs) := by
             refine ⟨?_, by omega, hfrs'⟩
-            cases h : listPrevIdx ws test k with
+            cases h : listPrevIdx? ws test k with
             | none => trivial
             | some j =>
               have := Nat.size_le_size (listPrevIdx_lt h).le

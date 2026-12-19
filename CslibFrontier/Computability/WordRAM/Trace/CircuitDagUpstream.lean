@@ -31,7 +31,7 @@ and past the last consumer the final one. This module connects these queries dir
 ## Main results
 
 * `upstream_circuitConsumerMemory_eq_listPrevIdx`: `PairSweep.upstream` on
-  `circuitConsumerMemory C` equals the `listPrevIdx` decoding on `argWires C.code ++ C.code.2`.
+  `circuitConsumerMemory C` equals the `listPrevIdx?` decoding on `argWires C.code ++ C.code.2`.
 * `Dag.upstreamWith_eq`, `Dag.terminalPortWith_eq`, `Dag.pairWordsWith_eq`: whenever the budgeted
   `Dag` query returns `some`, it matches `PairSweep.upstream` / `PairSweep.pairWords` identically.
 -/
@@ -43,21 +43,19 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
 open Circuits Circuits.Boolean Circuits.Circuit
 
 private theorem listPrevIdx_succ_of_lt {l : List ℕ} {P : ℕ → Bool} {k : ℕ} (hk : k < l.length) :
-    listPrevIdx l P (k + 1) = if (l[k]?).any P then some k else listPrevIdx l P k := by
-  simp only [listPrevIdx, Nat.min_eq_left (Nat.succ_le_of_lt hk), Nat.min_eq_left hk.le,
-    List.range_succ, List.filter_append, List.filter_cons, List.filter_nil]
-  split_ifs with h
-  · simp
-  · simp
+    listPrevIdx? l P (k + 1) = if (l[k]?).any P then some k else listPrevIdx? l P k := by
+  rw [listPrevIdx?, List.take_succ_eq_append_getElem hk, List.findLastMatchIdx?_append_singleton,
+    List.length_take, Nat.min_eq_left hk.le, List.getElem?_eq_getElem hk, Option.any_some]
+  rfl
 
 /-- `PairSweep.upstream` on `circuitConsumerMemory` in the canonical order `consumerOrder C`
-is determined by `listPrevIdx` on `argWires C.code ++ C.code.2`. -/
+is determined by `listPrevIdx?` on `argWires C.code ++ C.code.2`. -/
 theorem upstream_circuitConsumerMemory_eq_listPrevIdx {n m : ℕ} (C : Circuit signature n m)
     {L : Layout} (hcount : L.count = (orderedConsumers C).length) (rest : ℕ → ℕ) (wire : ℕ) :
     ∀ k ≤ L.count,
       upstream L (circuitConsumerMemory C L ((finCongr hcount).trans (consumerOrder C)) rest)
           wire k =
-        match listPrevIdx (argWires C.code ++ C.code.2) (· == wire) k with
+        match listPrevIdx? (argWires C.code ++ C.code.2) (· == wire) k with
         | some j => 3 * (L.wireCount + j) + 2
         | none => 3 * wire + 2 := by
   set order : Fin L.count ≃ CircuitConsumer C := (finCongr hcount).trans (consumerOrder C)

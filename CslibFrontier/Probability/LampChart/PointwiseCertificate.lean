@@ -92,7 +92,7 @@ theorem exists_pointwiseCertificate_of_not_hasPorts (M : HadamardClass) (hi : M.
           M.Mem Cn ∧ (∀ i, dist K.tip (u i) = 1) ∧ K.Centered u ∧
           (∀ f, dist K.tip (Z f) ^ 2 ≤ C * log (2 * d * Fintype.card D)) ∧
           ∀ f, ∀ i ∈ S f, c * √(log (2 * d)) ≤ pairing K.tip (u i) (Z f) := by
-  obtain ⟨L, hL, _, _⟩ := M.exists_product_subclass hi hu hn
+  obtain ⟨L, hL, _, _⟩ := M.exists_product_subclass_of_not_hasPorts hi hu hn
   obtain ⟨cstar, hcstar, c, hc, C, hC, cert⟩ :=
     exists_certificate_eventually_of_lampSources L.toLampSources
   refine ⟨cstar, hcstar, c, hc, C, hC, fun α η Cη hα hη hsum => ?_⟩

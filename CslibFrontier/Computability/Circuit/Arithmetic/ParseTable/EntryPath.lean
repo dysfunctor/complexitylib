@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryPipeline
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PublicTorusPins
-public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.Pipeline
+public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 

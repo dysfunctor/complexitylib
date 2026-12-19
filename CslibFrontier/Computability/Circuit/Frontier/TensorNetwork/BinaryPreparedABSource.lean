@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedCDSource
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeOrderedAssembly
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkExteriorPlacement
+public import CslibFrontier.Foundations.Data.BitString.FieldTape
 
 /-!
 # Read the actual ordered thick-wire arguments of a prepared AB demand
@@ -131,13 +132,28 @@ theorem sourceWord_abHalf (i : Fin wires) :
     rfl
 
 /-- The physical concatenation of the thick old words in the selected bundle. -/
-abbrev abTape : FieldTape (Fin wires) wires := ⟨Equiv.refl _, size⟩
+abbrev abTape : BitString.FieldTape (Fin wires) wires := ⟨Equiv.refl _, size⟩
+
+/-- With identity ordering, the tape concatenates the fields in bundle order. -/
+theorem pack_eq_sliceFields_symm {k : ℕ} (width : Fin k → ℕ)
+    (words : (i : Fin k) → BitString (width i)) :
+    (BitString.FieldTape.mk (Equiv.refl _) width).pack words = (sliceFields width).symm words := by
+  apply (sliceFields width).injective
+  rw [Equiv.apply_symm_apply]
+  funext i j
+  have h := (BitString.FieldTape.mk (Equiv.refl _) width).read_slice words i
+  rw [BitString.FieldTape.slice_start] at h
+  let x := (BitString.FieldTape.mk (Equiv.refl _) width).pack words
+  refine (sliceFields_apply width x i j).trans ?_
+  exact (BitString.sliceBits_apply_of_lt x j
+    ((Nat.add_lt_add_left j.isLt _).trans_le (Packing.offset_add_le_sum width id i))).symm.trans
+      (congrFun h j)
 
 local notation "tape" => step.abTape v N term m
 
 local notation "piece" => Prod.snd (term.order.motifOrder.symm m.motif)
 local notation "chunks" =>
-  fun i : Fin (3 * wires) => Fin.balancedBlockSize (FieldTape.extent (tape)) (3 * wires) i
+  fun i : Fin (3 * wires) => Fin.balancedBlockSize (BitString.FieldTape.extent (tape)) (3 * wires) i
 local notation "old" => term.order.demandAt wide m.motif
 
 omit [Field K] in
@@ -165,7 +181,9 @@ theorem abDemand_bit (partyEq : m.party = abParty outgoing) (b : Fin (targetWidt
     change (⟨targetWidth old m.party,
       term.order.fieldsAt wide (srcField (extendArgs h.1))
         (dstField (extendArgs h.1)) m.motif m.party⟩ : PreparedWord) = _
-    rw [partyEq]
+    have pack : (tape).pack (oldWords) = (sliceFields size).symm (oldWords) :=
+      pack_eq_sliceFields_symm size (oldWords)
+    rw [partyEq, pack]
     exact Geometry.BundleOrder.fieldsAt_ab term.order wide (extendArgs h.1)
       m.motif outgoing
   have transfer (u v : PreparedWord) (eq : u = v) (a : Fin u.1) (c : Fin v.1)

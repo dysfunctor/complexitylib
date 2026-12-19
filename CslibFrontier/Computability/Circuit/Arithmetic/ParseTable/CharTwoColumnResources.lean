@@ -142,7 +142,7 @@ theorem HasEffectiveGraphColumn.exists_signedColumnAdvice.{v} {p : ℕ} [Fact p.
       let g := a.equations
       HasSignedBinaryColumn.{0, v} Q B eParam (Equiv.refl _) g (2 * n) ∧
       (∑ i, (g i).totalDegree) ≤ h * (2 * n) ∧
-      Nat.card F ≤ p * max (graphAdviceFieldBudget m s n) 1 ∧
+      Nat.card F ≤ p * max (graphDisplacementFieldBudget m s n) 1 ∧
       Module.finrank (ZMod p) F ≤ columnGridWidth M ∧
       (graphColumnAdviceWords B a).length ≤ columnAdviceBudget M := by
   intro m F B

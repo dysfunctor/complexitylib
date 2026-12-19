@@ -90,7 +90,7 @@ theorem noPortsDictionaryBound_of_memberPrices {K : Type} [Field K] [Infinite K]
     (hn : ¬RotationMap.HasPorts fun i : Member M => i.Y)
     (hprice : ∀ (Y : Type) [MetricSpace Y], M.Mem Y → IsPrice K (dist : Y → Y → ℝ)) :
     NoPortsDictionaryBound K := by
-  obtain ⟨L, hL, hiso, hultra⟩ := M.exists_product_subclass hi hu hn
+  obtain ⟨L, hL, hiso, hultra⟩ := M.exists_product_subclass_of_not_hasPorts hi hu hn
   exact noPortsDictionaryBound_of_conePrices L.toHadamardClass hiso hultra L.noPorts
     (fun _ _ _ hY C => isPrice_padded_of_product_subclass L (fun Y _ hy => hprice Y (hL hy)) hY C)
 

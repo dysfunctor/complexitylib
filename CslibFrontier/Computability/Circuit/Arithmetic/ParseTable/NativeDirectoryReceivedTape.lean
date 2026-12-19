@@ -178,7 +178,7 @@ variable {K : Type} {L : Level n d r} (M : L.Network K)
 /-- At a clean tape, the guessed start of an arc is the start of its packed slice. -/
 theorem slice_start_eq {rec : Rec n d r q Rc} (clean : Clean M.width rec) (e : Arc n d r) :
     ((ShrinkVertexStep.NativeChildSiteTape.tape M).slice e).start = start rec e := by
-  rw [NativeMotifInput.FieldTape.slice_start, start]
+  rw [BitString.FieldTape.slice_start, start]
   congr 1
   funext i
   exact (clean.1 _).symm

@@ -40,7 +40,7 @@ widths `w`. Each selected child retains its routing tree and the value and resou
 theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
     {n j : ℕ} {js : List ℕ} (A : Level n (2 ^ j) (laneBits port suffix (j :: js)))
     (w : Arc n (2 ^ j) (laneBits port suffix (j :: js)) → ℕ)
-    (tree : HasRoutingTree supplyNumbers ports slots (j :: js) A)
+    (tree : HasRoutingTree supplyOrder ports slots (j :: js) A)
     (pos : ∀ e, 0 < slotCount (2 ^ (2 * 2 ^ j + 1) * 2 ^ j) (2 ^ j) (2 ^ js.headD port) e)
     {ρ C : ℝ} (rate : BundleOrder.PhysicalBound S.rate S.allowance ρ C (2 ^ j) (js.headD port)) :
     let nextN := n * 2 ^ tagBits (2 ^ j)
@@ -50,7 +50,7 @@ theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
       (B : I → Level nextN (2 ^ js.headD port) (laneBits port suffix js))
       (placement : (i : I) → ShrinkVertexStep A (B i)) (idx : S.GuessIndex count I)
       (cw : I → Arc nextN (2 ^ js.headD port) (laneBits port suffix js) → ℕ),
-      (∀ i, HasRoutingTree supplyNumbers ports slots js (B i)) ∧
+      (∀ i, HasRoutingTree supplyOrder ports slots js (B i)) ∧
       (∀ i v, Nat.card {u // (placement i).place u = v} = 2 ^ (2 * 2 ^ j + 1) * 2 ^ j) ∧
       Nonempty I ∧
       ∀ N : A.Network K, N.width = w →

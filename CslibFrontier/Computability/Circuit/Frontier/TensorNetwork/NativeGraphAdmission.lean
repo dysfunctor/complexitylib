@@ -148,8 +148,7 @@ theorem exists_deciding_builder : ∃ (k C : ℕ)
     (fun t => ⟨(rows t).1, (rows t).2.1⟩) grid resPos powPos span
     (le_refl _) (guessEnd.trans (baseLe.trans (Nat.le_add_right ..)))
     (shapeEnd.trans (baseLe.trans (Nat.le_add_right ..))) room big
-    (fun i c => (readWords i c).symm ▸ fit _) (NativePayloadLevel.rowFits_of_width_bound idx
-      oldBound wf df lf rf)
+    (NativePayloadLevel.rowFits_of_width_bound idx oldBound wf df lf rf)
   obtain ⟨y, second, yes, binary, vals, preserved⟩ := scan
   obtain ⟨z, run, regs, same⟩ := NativeOrdered.followedBy_exec_right first second
   have keep (a : ℕ) (ha : a < dst + m * 4) : z.mem a = x.mem a :=

@@ -1859,9 +1859,9 @@ theorem augFamily_aritySum_polyTime {fam : γ → AugFamily} {m : γ → ℕ}
 theorem augFamily_outputsAllGates_polyTime {fam : γ → AugFamily} {n m : γ → ℕ}
     (hfam : ComputableInPolyTime fam encIn eAugFamily)
     (hn : ComputableInPolyTime n encIn encNat) :
-    ComputableInPolyTime (fun x => DagCodeFamilyPrev.outputsAllGates (fam x) (n x) (m x))
+    ComputableInPolyTime (fun x => DagCodeFamilyGates.outputsAllGates (fam x) (n x) (m x))
       encIn encBool := by
-  dsimp only [DagCodeFamilyPrev.outputsAllGates]
+  dsimp only [DagCodeFamilyGates.outputsAllGates]
   unfold_matches
   refine augFamily_cases_polyTime hfam ?_ ?_ ?_ <;>
     (have ha : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => p.2.2.1)

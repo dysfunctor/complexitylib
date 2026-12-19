@@ -1378,10 +1378,21 @@ private theorem evalAugBand2_polyTime (r : ℕ)
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun z => evalAugBand2 r (chkLen z) (procLen z) (x z) (inputs z) (Csize z) (Lcount z)
         (checkerCount z) (a z)) encIn encNat := by
-  unfold evalAugBand2 EventOutput.outputWidth EventOutput.probeWidth
-  have hW : Turing.MultiTapeTM.ComputableInPolyTime (fun z => (x z).w + 1) encIn encNat :=
-    unary_to_binary.comp (unary_add' (eFreeWindowParams_w_polyTime hx) (const 1))
-  fun_prop
+  unfold evalAugBand2
+  have hn := eFreeWindowParams_n_polyTime hx
+  have ht := eFreeWindowParams_t_polyTime hx
+  have hW := unary_to_binary.comp (unary_add' (eFreeWindowParams_w_polyTime hx) (const 1))
+  have hi := binary_div' (binary_sub' ha (binary_mul' (const 8) hL)) (const 4)
+  obtain ⟨ho1, hf1⟩ := clockOutputWidths_polyTime r hW ht
+  obtain ⟨ho2, hf2⟩ := clockOutputWidths_polyTime 40 hW (writerTicks_polyTime hW hn ht)
+  have houtIdx := binary_add' (binary_add' (binary_add' (binary_add' ho1 hf1) (const 1))
+    (binary_add' ho2 hf2)) hi
+  have hs0 := packedAddress_polyTime hn hchkLen
+    (binary_add' (binary_add' hinp hC) houtIdx) (const 10)
+  have hq8 := binary_div' hn (const 8)
+  have hs1 := (binary_add' hChk (binary_div' hi hq8)).prod
+    (processorSlotAddrFastBits_polyTime hprocLen hn (binary_mod' hi hq8))
+  exact selectParity_polyTime ha (ite_decide (by fun_prop) hs0 hs1)
 
 @[local fun_prop]
 private theorem evalAugBand3_polyTime (emit : EventOutput.Family)

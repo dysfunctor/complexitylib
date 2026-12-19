@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyClockCount
-import all CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
 import all CslibFrontier.Computability.WordRAM.Trace.RowAdjacency
 
 /-!
@@ -73,7 +72,7 @@ private theorem replay_literals (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)
   simp only [literals, List.map_append, List.map_replicate, Function.comp_def,
     Fin.append_left, readProbe_probeBits, Bool.false_eq_true, ↓reduceIte, Fin.val_zero,
     List.map_map, replayMemory_append, pad, Option.bind_some]
-  exact Probe.replay_advice _ _
+  exact Probe.replay_writes advice (fun e => e.1.val) (fun e => e.2.val) _
 
 /-- Fixed public word at a prefix address. -/
 def literalAt (pre : List (BitString (EventOutput.outputWidth w))) (i : Fin (2 ^ (h + low))) :

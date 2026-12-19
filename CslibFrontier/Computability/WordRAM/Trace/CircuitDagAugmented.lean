@@ -481,7 +481,7 @@ theorem buildJointRaw_spec {s : DagState} (hV : s.Valid) (emit : EventOutput.Fam
     push_append v4 ((chain_ext [e2, e3, e4]).has v1.1 hfam) hright
   exact ⟨chain_ext [e1, e2, e3, e4, e5], v5, hres, by simp only [push_length]⟩
 
-/-- Build `afterFetch t rom c` in 8 nodes. -/
+/-- Build `Circuit.mapBatch t rom c` in 8 nodes. -/
 def buildAfterFetch (s : DagState) (a q n t rom c : ℕ) : DagState × ℕ :=
   let inp := t * a + t * n
   let (s, ca) := s.push (.wire inp (t * a) idE)
@@ -497,7 +497,7 @@ theorem buildAfterFetch_spec {s : DagState} (hV : s.Valid) {a q n m t rom c : �
     {Crom : Circuit signature (t * a) (t * q)} {Cc : Circuit signature (q + n) m}
     (hrom : s.Has rom Crom) (hc : s.Has c Cc) :
     let res := s.buildAfterFetch a q n t rom c
-    s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (afterFetch t Crom Cc) ∧
+    s.Extends res.1 ∧ res.1.Valid ∧ res.1.Has res.2 (Circuit.mapBatch t Crom Cc) ∧
       res.1.nodes.length = s.nodes.length + 8 := by
   dsimp only [buildAfterFetch]
   obtain ⟨e1, v1, hca⟩ := push_wire_castAdd hV (t * a) (t * n)

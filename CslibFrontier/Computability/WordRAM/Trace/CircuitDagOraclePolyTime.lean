@@ -224,9 +224,9 @@ def argPrevStep (par : ArgPrevPar) : ArgPrevState → ArgPrevState
     else match D.nodes[i]? with
     | none | some (.wire ..) | some (.subst ..) => .ret .miss r ks
     | some (.leaf _ cd) =>
-      .ret (PrevResult.ofOption (listPrevIdx (argWires cd) (· == w) k)) r ks
+      .ret (PrevResult.ofOption (listPrevIdx? (argWires cd) (· == w) k)) r ks
     | some (.gen _ fam t) =>
-      .ret (PrevResult.ofOption (listPrevIdx (argWires (DagCodeFamily.member fam t)) (· == w) k))
+      .ret (PrevResult.ofOption (listPrevIdx? (argWires (DagCodeFamily.member fam t)) (· == w) k))
         r ks
     | some (.propagate count) => .ret (PrevResult.ofOption (dagPropagatePrev count w k)) r ks
     | some (.append n c d) =>
@@ -280,7 +280,7 @@ def argPrevStep (par : ArgPrevPar) : ArgPrevState → ArgPrevState
             let mem := DagCodeFamily.member fam t
             let lim := min (dagArity mem.1) (k - aOff)
             .ret (PrevResult.ofOption
-              ((listPrevIdx (argWires mem) (· == w - sOff) lim).map (aOff + ·))) r ks
+              ((listPrevIdx? (argWires mem) (· == w - sOff) lim).map (aOff + ·))) r ks
         else .ret .miss r ks
       else
         let ts := (augFamilyInputMembersBounded fam n m w).filter (· < m)
@@ -289,7 +289,7 @@ def argPrevStep (par : ArgPrevPar) : ArgPrevState → ArgPrevState
           if k ≤ aOff then none
           else
             let mem := DagCodeFamily.member fam t
-            (listPrevIdx (argWires mem) (· == w) (min (dagArity mem.1) (k - aOff))).map
+            (listPrevIdx? (argWires mem) (· == w) (min (dagArity mem.1) (k - aOff))).map
               (aOff + ·))
         .ret (PrevResult.ofOption res) r ks
     | some (.comp n d c) =>
@@ -334,7 +334,7 @@ def argPrevStep (par : ArgPrevPar) : ArgPrevState → ArgPrevState
       | .balanced n op _ _ fam =>
         if len ≤ 1 then
           .ret (PrevResult.ofOption
-            (listPrevIdx (argWires (DagCodeFamily.member fam lo)) (· == w) k))
+            (listPrevIdx? (argWires (DagCodeFamily.member fam lo)) (· == w) k))
             r ks
         else
           let mid := len / 2
@@ -1092,7 +1092,7 @@ private theorem wirePrev_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {code : γ → RawCode} {w k : γ → ℕ}
     (hc : ComputableInPolyTime code encIn encCode)
     (hw : ComputableInPolyTime w encIn encNat) (hk : ComputableInPolyTime k encIn encNat) :
-    ComputableInPolyTime (fun x => listPrevIdx (argWires (code x)) (· == w x) (k x))
+    ComputableInPolyTime (fun x => listPrevIdx? (argWires (code x)) (· == w x) (k x))
       encIn (encOption encNat) :=
   listPrevIdx_polyTime (P := fun x u => u == w x) (argWires_polyTime hc)
     (binary_beq' (snd _ _) (hw.comp (fst _ _))) hk
@@ -1105,7 +1105,7 @@ private theorem memberPrev_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hc : ComputableInPolyTime code encIn encCode)
     (hw : ComputableInPolyTime w encIn encNat) (hk : ComputableInPolyTime k encIn encNat)
     (hoff : ComputableInPolyTime off encIn encNat) :
-    ComputableInPolyTime (fun x => (listPrevIdx (argWires (code x)) (· == w x)
+    ComputableInPolyTime (fun x => (listPrevIdx? (argWires (code x)) (· == w x)
       (min (dagArity (code x).1) (k x - off x))).map (off x + ·)) encIn (encOption encNat) := by
   have ha := unary_to_binary.comp (dagArity_unary_polyTime (fst' hc))
   have hprev := wirePrev_polyTime hc hw (binary_min' ha (binary_sub' hk hoff))
@@ -1168,7 +1168,7 @@ private theorem piInputPrev_polyTime {γ : Type} {encIn : γ ↪ List Bool}
             if k x ≤ aOff then none
             else
               let mem := DagCodeFamily.member (fam x) t
-              (listPrevIdx (argWires mem) (· == w x)
+              (listPrevIdx? (argWires mem) (· == w x)
                 (min (dagArity mem.1) (k x - aOff))).map (aOff + ·)))
       encIn (encOption encNat) := by
   refine maxOptList_polyTime (mapWithInput (filteredInputMembers_polyTime hfam hn hm hw) ?_)
@@ -1457,8 +1457,8 @@ private theorem ResultBound.max {B : ℕ} {a b : PrevResult}
   · exact h.symm ▸ hb
 
 private theorem ResultBound.lookup {B k : ℕ} {l : List ℕ} {P : ℕ → Bool}
-    (h : k.size ≤ B) : ResultBound B (PrevResult.ofOption (listPrevIdx l P k)) := by
-  cases e : listPrevIdx l P k with
+    (h : k.size ≤ B) : ResultBound B (PrevResult.ofOption (listPrevIdx? l P k)) := by
+  cases e : listPrevIdx? l P k with
   | none => trivial
   | some _ => exact (Nat.size_le_size (listPrevIdx_lt e).le).trans h
 
@@ -1821,7 +1821,7 @@ private theorem argStateOk.call_step {fuel rem i w k : ℕ} {ks : List ArgPrevCo
               exact shifted hc (by omega) (min_le_right _ _) (not_or.mp hgate).2
           | pi n m fam =>
             have below {l : List ℕ} {P : ℕ → Bool} {off len v : ℕ}
-                (found : (listPrevIdx l P (min len (k - off))).map (off + ·) = some v) :
+                (found : (listPrevIdx? l P (min len (k - off))).map (off + ·) = some v) :
                 v < k := by
               obtain ⟨j, hit, rfl⟩ := Option.map_eq_some_iff.mp found
               have := (listPrevIdx_lt hit).trans_le (Nat.min_le_right _ _)

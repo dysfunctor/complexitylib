@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePayloadColumns
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePayloadEnergy
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeLayoutScore
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMapAdmission
 import CslibFrontier.Computability.WordRAM.Call
@@ -86,15 +87,14 @@ private theorem compare_exec {w p pos neg den A : ℕ} (old : Demand → ℕ) (w
   exact ⟨y, prep.seq (scan.seq (transfer.seq test)), ym.trans sm,
     answer.trans (congrArg Bool.toNat (energyCheck_eq_admitsWidths hd old width).symm)⟩
 
-/-- Decide legality on arbitrary word-sized guesses. The width and score budgets depend only on
+/-- Decide legality on arbitrary guesses. The width and score budgets depend only on
 the public rectangle and demand lengths. The eight emitted widths are available to later stages. -/
 theorem exec {w input output pos neg den A u power bound : ℕ} (old : Demand → ℕ) (x : Data 24)
     (srcAt : x.regs 0 = input) (dstAt : x.regs 1 = output) (headerAt : x.regs 2 = u * power)
     (boundAt : x.regs 3 = u * bound) (ab : x.regs 10 = old .ab) (cd : x.regs 11 = old .cd)
     (plus : x.regs 14 = pos) (minus : x.regs 15 = neg) (divisor : x.regs 16 = den)
     (allowance : x.regs 17 = A) (hd : 0 < den) (before : input + 8 ≤ output)
-    (space : Fits w (output + 8)) (big : Fits w 80)
-    (data : ∀ j : Fin 8, Fits w (x.mem (input + j.val))) :
+    (space : Fits w (output + 8)) (big : Fits w 80) :
     let W := u * power + u * bound
     let D := demandScore old
     let words (j : Fin 8) := x.mem (input + j.val)
@@ -111,7 +111,7 @@ theorem exec {w input output pos neg den A u power bound : ℕ} (old : Demand �
   have prep : ExecWithin w setup x a 2 := by
     wram_exec [setup]
   have columns := NativePayloadColumns.exec (a.comap low) srcAt dstAt headerAt boundAt
-    before space wf data
+    before space wf
   obtain ⟨z, read, ⟨accepted, bit, row, frame⟩, keep⟩ :=
     ExecWithin.rename_post (Fin.castAdd_injective 10 14) columns
   have highSame (i : Fin 24) (hi : 10 ≤ i.val := by decide) : z.regs i = a.regs i :=
@@ -157,7 +157,8 @@ theorem exec {w input output pos neg den A u power bound : ℕ} (old : Demand �
     obtain ⟨y, test, mem, ans⟩ := compare_exec old width z ((highSame result).trans dstAt) args
       cols space hd big df scoreFit (lf.of_le (Nat.add_le_add_right supply _)) rf
     have cont : ¬(Cond.eq rect zero).Holds z := by change z.regs rect ≠ z.regs zero; omega
-    refine ⟨y, prep.seq (read.seq (ExecWithin.branch_neg (pos := reject) cont test)), ?_, ?_,
+    have run := prep.seq (read.seq (ExecWithin.branch_neg (pos := reject) cont test))
+    refine ⟨y, run.mono (by decide), ?_, ?_,
       fun j => (congrFun mem _).trans (row j), fun k hk => (congrFun mem _).trans (frame k hk)⟩
     · change _ ↔ (∀ j, words j ≤ u * bound) ∧ energyCheck pos neg den A old width = true
       rw [ans]

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketProgramInput
-import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorPrivateMachine
+public import CslibFrontier.Computability.WordRAM.Realization.Program
 import CslibFrontier.Computability.WordRAM.Turing
 import Mathlib.Data.List.GetD
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketInput

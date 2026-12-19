@@ -200,7 +200,7 @@ theorem eventually_border_diagonalVerifier_inputs {σ ρ : ℝ} (hσ : 0 < σ) (
         ∃ (u : ℕ) (seed : Index (Param (n * 2) s n) (Fin a) H),
           p₀ ^ u ≤ Nat.card F * max 1 ((2 * n + 1) ^ (h + 1) * ((h + 2) * H + S)) ∧
           diagonalSeedDisagreement B param g u seed ∧
-          S ≤ h * (2 * n) ∧ Nat.card F ≤ p₀ * max (graphAdviceFieldBudget (n * 2) s n) 1 ∧
+          S ≤ h * (2 * n) ∧ Nat.card F ≤ p₀ * max (graphDisplacementFieldBudget (n * 2) s n) 1 ∧
           a ≤ columnGridWidth M ∧
           (graphColumnAdviceWords B e).length ≤ columnAdviceBudget M ∧
           2 * H < 2 ^ V ∧ a ≤ 2 ^ V ∧ L < 2 ^ V ∧

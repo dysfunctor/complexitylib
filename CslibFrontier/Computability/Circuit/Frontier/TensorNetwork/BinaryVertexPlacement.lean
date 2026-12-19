@@ -25,7 +25,7 @@ its vertex map is an equivalence.
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 
 open BitString (zmodEquivFin)
-open Geometry PortRefresh RotationMap
+open SixPartyLayout Geometry PortRefresh RotationMap
 
 /-- A shrinking level consumes a mask, a slot and a tag before the given suffix. -/
 abbrev shrinkBits (j r : ℕ) := (2 * 2 ^ j + 1) + (j + (tagBits (2 ^ j) + r))
@@ -58,7 +58,7 @@ structure ShrinkVertexStep {n j r out : ℕ} (A : Level n (2 ^ j) (shrinkBits j 
   /-- The selected layout's outgoing slots use the numbered child route. -/
   outputRoute :
     let k := tagBits (2 ^ j)
-    letI := geometry.compactIdentifierOrder supplyNumbers layout out
+    letI := geometry.compactIdentifierOrder supplyOrder layout out
     let ids := ((packedNumbers n k).prodCongr (Equiv.refl (Fin out))).prodCongr
       (Equiv.refl (BitString r))
     ∀ dart, B.route (ids dart) =
@@ -86,7 +86,7 @@ def outputNumbering :
       (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))) step.layout true)
       (step.geometry.paddedEnd (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))) step.layout false)
       site (site ∘ B.route) := by
-  letI := step.geometry.compactIdentifierOrder supplyNumbers step.layout out
+  letI := step.geometry.compactIdentifierOrder supplyOrder step.layout out
   refine GeometryNumbering.outputNumbering step.geometry step.commute step.layout
     (cyclicTag (zmodEquivFin (tagBits (2 ^ j)))) (packedNumbers n (tagBits (2 ^ j))) B ?_
   unfold GeometryNumbering.darts

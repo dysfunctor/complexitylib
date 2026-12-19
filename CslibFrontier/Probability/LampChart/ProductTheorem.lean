@@ -10,13 +10,25 @@ module
 public import CslibFrontier.Probability.LampChart.JointTables
 
 /-!
-# Finite products in a subclass without ports
+# A product-closure step for the no-ports argument
 
-Theorem 6.1 of [OpenAI2026HamiltonianPermanent] constructs a subclass closed under finite
-Euclidean products. Repetitions in disjoint blocks of a power realize the sum of two squared
-tables with integer weights. Rescaling and taking limits yields real weights. Joint approximation
-in a minimal subclass then gives products of arbitrary allowed tables and, by the finite-table
-membership criterion, products of spaces.
+For the pointwise certificate in the circuit lower bound, we need a subclass in
+which finite Euclidean products are available. We follow the finite-table argument
+of Theorem 6.1 in [OpenAI2026HamiltonianPermanent]. Repetitions in disjoint blocks of
+one power give sums of squared distances with integer weights. Rescaling and taking
+limits gives real weights. Joint approximation in a minimal subclass then gives
+products of allowed tables, and the finite-table criterion gives products of spaces.
+
+## Main results
+
+* `exists_nontrivial_member_of_not_hasPorts` supplies two distinct points in one member.
+* `exists_product_subclass_of_not_hasPorts` supplies a product-closed class for the
+  pointwise certificate.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
+  Theorem 6.1][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -32,15 +44,10 @@ private noncomputable def copies (r : ℝ) (n : ℕ) := ⌊((n : ℝ) + 1) * r�
 
 private theorem tendsto_copies {r : ℝ} (hr : 0 ≤ r) :
     Tendsto (fun n : ℕ => (copies r n : ℝ) / (n + 1)) atTop (𝓝 r) := by
-  have lim : Tendsto (fun n : ℕ => r + 1 / ((n : ℝ) + 1)) atTop (𝓝 r) := by
-    simpa using tendsto_one_div_add_atTop_nhds_zero_nat.const_add r
-  apply tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds lim
-  · intro n
-    rw [le_div_iff₀ (by positivity)]
-    simpa [copies, mul_comm r] using (Nat.lt_floor_add_one (((n : ℝ) + 1) * r)).le
-  · intro n
-    rw [div_le_iff₀ (by positivity), add_mul, div_mul_cancel₀ _ (by positivity), mul_comm r]
-    simpa [copies] using add_le_add_right (Nat.floor_le (by positivity : 0 ≤ ((n : ℝ) + 1) * r)) 1
+  have h : Tendsto (fun n : ℕ => (n : ℝ) + 1) atTop atTop :=
+    tendsto_atTop_add_const_right _ _ tendsto_natCast_atTop_atTop
+  simpa [copies, add_div, mul_comm r, Function.comp_def] using
+    ((tendsto_nat_floor_mul_div_atTop hr).comp h).add tendsto_one_div_add_atTop_nhds_zero_nat
 
 private theorem allowed_scaled_pair {M C : HadamardClass} (hmin : Minimal (IsNoPortsSubclass M) C)
     {A : Type*} [Finite A] (i : Member C) (f g : A → i.Y) (a b : ℝ) :
@@ -75,7 +82,8 @@ private theorem allowed_scaled_pair {M C : HadamardClass} (hmin : Minimal (IsNoP
 
 /-- Two arbitrary allowed tables on the same labels combine by adding squared distances
 in a minimal subclass without ports. -/
-theorem allowed_l2_pair_of_minimal {M C : HadamardClass} (hmin : Minimal (IsNoPortsSubclass M) C)
+private theorem allowed_l2_pair_of_minimal {M C : HadamardClass}
+    (hmin : Minimal (IsNoPortsSubclass M) C)
     {n : ℕ} {d t : Fin n → Fin n → ℝ} (hd : C.Allowed d) (ht : C.Allowed t) :
     C.Allowed (fun i j => √(d i j ^ 2 + t i j ^ 2)) := by
   let mix (p : (Fin n → Fin n → ℝ) × (Fin n → Fin n → ℝ)) (i j : Fin n) :=
@@ -104,10 +112,11 @@ theorem exists_nontrivial_member_of_not_hasPorts (C : HadamardClass)
   have hd (x y : i.Y) : dist x y = 0 := dist_eq_zero.mpr ((h i).allEq x y)
   simp [hd]
 
-/-- **Product theorem** (Theorem 6.1 of [OpenAI2026HamiltonianPermanent]). An isometry-invariant
-Hadamard class closed under all pointed ultralimits, without ports, contains a nonempty subclass
-with those properties and without ports which is closed under all finite `ℓ²` products. -/
-theorem exists_product_subclass (M : HadamardClass) (hi : M.IsometryInvariant)
+/-- Intermediate step for the pointwise certificate, after Theorem 6.1 of
+[OpenAI2026HamiltonianPermanent]. Inside an isometry-invariant Hadamard class
+closed under pointed ultralimits and without ports, choose a subclass with the same
+properties that is also closed under finite Euclidean products. -/
+theorem exists_product_subclass_of_not_hasPorts (M : HadamardClass) (hi : M.IsometryInvariant)
     (hu : M.ClosedUnderUltralimits) (hn : ¬RotationMap.HasPorts fun i : Member M => i.Y) :
     ∃ L : LampClass, L.toHadamardClass ≤ M ∧ L.toHadamardClass.IsometryInvariant ∧
       L.toHadamardClass.ClosedUnderUltralimits := by

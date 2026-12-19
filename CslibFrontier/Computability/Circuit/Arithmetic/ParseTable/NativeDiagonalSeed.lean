@@ -66,7 +66,7 @@ theorem exists_diagonal_output_at
     let S := ∑ i, (g i).totalDegree
     let colL := Fintype.card (Fin R) * (2 * n - 1)
     let H := 4 * (colL + S + 2)
-    let D := graphAdviceFieldBudget (n * 2) sz n
+    let D := graphDisplacementFieldBudget (n * 2) sz n
     let M := sz + n + wc
     let lim := diagonalVerifierBudget prog.length pad M
     ∀ seed : Index (Param (n * 2) sz n) (Fin a) H,

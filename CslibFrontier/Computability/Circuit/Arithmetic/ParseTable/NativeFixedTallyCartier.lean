@@ -987,12 +987,10 @@ private theorem exec_cartierStage23 {rPipe w R : ℕ}
     cfg.guessBase (n + 1)
   let ν := PMF.uniformOfFintype Bits
   let eqvBits := Equiv.arrowCongr (finCongr hChoiceLen) (Equiv.refl (Fin 2))
-  obtain ⟨hnEntry, hFrameRead, hEntry⟩ := GuessFrame.installed_spec encPublicTorusEntry rPipe
-    pinsGuess y1.mem cfg.guessBase (entry ∘ eqvBits) hWords
-  change ∀ bits, (encPublicTorusEntry (entry (eqvBits bits))).length = n at hnEntry
-  change Function.FactorsThrough (entry ∘ eqvBits) frame at hEntry
+  have injective : Function.Injective frame :=
+    GuessFrame.install_injective 11 pinsGuess y1.mem cfg.guessBase
   obtain ⟨acceptMem, hAccept⟩ := (Function.factorsThrough_iff _).mp
-    (hEntry.comp_left fun a => a.raw.accepts)
+    (injective.factorsThrough fun bits => (entry (eqvBits bits)).raw.accepts)
   have hAcceptMem (b : Bits) : acceptMem (frame b) = (entry (eqvBits b)).raw.accepts :=
     congrFun hAccept.symm b
   have hc6 : y1.mem (cfgPtr + 6) = cfg.pipeCfg := hStored.2.2.2.2.2.2
@@ -1015,7 +1013,9 @@ private theorem exec_cartierStage23 {rPipe w R : ℕ}
     have hPipeRun : ∃ v, ExecWithin w pipeCode (y2a.comap (cartierBankPipe rPipe)) v (TPipe n) ∧
         v.regs pipeOut = (entry (eqvBits bits)).raw.accepts.toNat ∧
         ∀ z, z < cfg.guessBase ∨ cfg.guessBase + res ≤ z → v.mem z = y2.mem z := by
-      have hn' := hnEntry bits
+      have hn' : (encPublicTorusEntry (entry (eqvBits bits))).length = n := by
+        simpa only [GuessFrame.length_wordsOfPins, List.length_map] using
+          (congrArg List.length (hWords bits)).symm
       have pipe : PipeCfgStored (y2a.comap (cartierBankPipe rPipe)).mem cfg.pipeCfg
           cfg.guessBase n (sd n) (U n) (se (U n)) := by
         simpa (disch := omega) only [PipeCfgStored, Data.comap_mem, hLoadMem, hy2Below]
@@ -1032,7 +1032,9 @@ private theorem exec_cartierStage23 {rPipe w R : ℕ}
           rw [hn'] at hq
           change y2a.mem (cfg.guessBase + q) = _
           rw [hLoadMem, ← hmemEq]
-          exact hFrameRead bits q hq)
+          unfold frame
+          rw [ScratchInput.installPrefix_read (Nat.lt_succ_of_le hq), hWords]
+          rfl)
       exact ⟨v, by simpa only [hn'] using hv, hout,
         by simpa only [hn', Data.comap_mem, hLoadMem] using hframe⟩
     obtain ⟨y3, hy3, ⟨hy3Out, hy3Frame⟩, _⟩ := ExecWithin.rename_post hbankPipe hPipeRun

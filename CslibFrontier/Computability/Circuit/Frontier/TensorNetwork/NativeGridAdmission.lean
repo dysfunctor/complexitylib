@@ -75,8 +75,7 @@ theorem exec {w p B N input output base pos neg den A : ℕ}
     (posB : 0 < B) (posN : 0 < N) (posD : 0 < den) (ptrFit : Fits w (p + 3))
     (mulFit : Fits w (N * B)) (copyFit : Fits w ((max (old .ab) (old .cd) + 1) * N))
     (tableFit : Fits w (base + (B + 1) * (B + 1))) (before : input + 8 ≤ output)
-    (space : Fits w (output + 8)) (big : Fits w 80)
-    (data : ∀ j : Fin 8, Fits w (x.mem (input + j.val))) :
+    (space : Fits w (output + 8)) (big : Fits w 80) :
     let u := gridCopies old B N
     let W := u * N + u * bound z
     let D := demandScore old
@@ -137,7 +136,7 @@ theorem exec {w p B N input output base pos neg den A : ℕ}
     ((fixed 28).trans ((highSame 28).trans minus))
     ((fixed 29).trans ((highSame 29).trans divisor))
     ((fixed 30).trans ((highSame 30).trans allowance))
-    posD before space big (fun j => by change Fits w (t.mem _); rw [tm]; exact data j) wf df lf rf
+    posD before space big wf df lf rf
   obtain ⟨y, run, ⟨accept, bit, vals, frame⟩, _⟩ :=
     ExecWithin.rename_post (Fin.natAdd_injective 24 13) test
   refine ⟨y, grid.seq (transfer.seq run), ?_, bit, fun j => ?_, fun k hk => ?_⟩

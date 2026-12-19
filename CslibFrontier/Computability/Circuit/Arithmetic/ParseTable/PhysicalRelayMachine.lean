@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalRelayClock
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorPrivateMachine
+public import CslibFrontier.Computability.WordRAM.Realization.Program
 
 /-!
 # A fixed binary multitape machine for the physical relay
@@ -61,7 +62,7 @@ theorem exists_private_machine :
       ∀ n w T words value, n₀ ≤ n → InputFits w words →
         (∃ t ≤ T, Executes w processor (.init words) value t) →
         words.length ≤ n^2 → T ≤ n^2 → w+1 ≤ n →
-        4 * (requestEncoding (w, T, words)).length ≤ n^18 →
+        (requestEncoding (w, T, words)).length ≤ n^18 →
         let last := tm.runFrom (tm.initCfg (requestEncoding (w, T, words))) (n^20)
         last.Halted ∧ last.output = encNat value := by
   exact Circuits.Frontier.SixPartyLayout.NativeRawLocalJob.exists_framed_privateClock
@@ -88,7 +89,7 @@ theorem exists_physical_machine :
         (∀ b s, mem (L.outBase b + ordinal s) = (out b s).toNat) →
         (∀ b s, mem (L.incBase b + ordinal s) = (inc b s).toNat) →
         words.length ≤ n ^ 2 → T ≤ n ^ 2 → w + 1 ≤ n →
-        4 * (requestEncoding (w,T,words)).length ≤ n ^ 18 →
+        (requestEncoding (w,T,words)).length ≤ n ^ 18 →
         last.Halted ∧ (last.output = encNat 1 ↔ Butterfly.checks
           (mask (Stationary.schedule side (Batcher.schedule key h low))) (fun _ _ => true)
           v out inc) := by
