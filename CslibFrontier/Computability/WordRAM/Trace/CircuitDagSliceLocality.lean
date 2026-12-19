@@ -132,7 +132,7 @@ def adviceGateSliceRange (D : AugDag) (K : DagCache) (subIdx adviceLen t gLo cnt
 def adviceLinkSliceRange (D : AugDag) (K : DagCache) (subIdx adviceLen t kLo cnt : ℕ) : ℕ × ℕ :=
   adviceSliceRange D (findLeafForArg D K) (K.arity (subIdx - 3)) 2 subIdx adviceLen t kLo cnt
 
-/-! ### Section 2: `listPrevIdx` locality, structural equality, and substitution locality -/
+/-! ### Section 2: `listPrevIdx?` locality, structural equality, and substitution locality -/
 
 /-- Only the two constant wires can change across slices. A changed argument
 cannot affect the last occurrence if both constants occur again in common slots
@@ -145,12 +145,12 @@ private theorem listPrevIdx_eq_of_common_hits {xs ys outs₁ outs₂ : List ℕ}
     (hit : ∀ j, j < k → xs[j]? ≠ ys[j]? → ∀ b : Bool,
       ∃ i, j ≤ i ∧ i < k ∧ xs[i]? = some (w₀ + if b then 1 else 0) ∧
         ys[i]? = some (w₀ + if b then 1 else 0)) :
-    listPrevIdx (xs ++ outs₁) (· == w) k = listPrevIdx (ys ++ outs₂) (· == w) k := by
+    listPrevIdx? (xs ++ outs₁) (· == w) k = listPrevIdx? (ys ++ outs₂) (· == w) k := by
   apply eq_of_exists_mem_ge_iff
   intro a
-  rw [exists_mem_listPrevIdx_append_iff, exists_mem_listPrevIdx_append_iff, hlen, hout]
+  rw [exists_mem_listPrevIdx?_append_iff, exists_mem_listPrevIdx?_append_iff, hlen, hout]
   refine or_congr ?_ Iff.rfl
-  rw [exists_mem_listPrevIdx_iff, exists_mem_listPrevIdx_iff]
+  rw [exists_mem_listPrevIdx?_iff, exists_mem_listPrevIdx?_iff]
   simp only [beq_iff_eq, exists_eq_right]
   have common (j : ℕ) (hj : j < k) (hw : xs[j]? = some w ∨ ys[j]? = some w) :
       ∃ i, j ≤ i ∧ i < k ∧ xs[i]? = some w ∧ ys[i]? = some w := by
@@ -167,11 +167,11 @@ private theorem listPrevIdx_eq_of_common_hits {xs ys outs₁ outs₂ : List ℕ}
     · simpa using hit j hj h true
   constructor
   · rintro ⟨j, haj, hj, hw⟩
-    obtain ⟨i, hji, hi, _, hy⟩ := common j (by omega) (.inl hw)
-    exact ⟨i, haj.trans hji, lt_min hi (List.getElem?_eq_some_iff.mp hy).1, hy⟩
+    obtain ⟨i, hji, hi, _, hy⟩ := common j hj (.inl hw)
+    exact ⟨i, haj.trans hji, hi, hy⟩
   · rintro ⟨j, haj, hj, hw⟩
-    obtain ⟨i, hji, hi, hx, _⟩ := common j (by omega) (.inr hw)
-    exact ⟨i, haj.trans hji, lt_min hi (List.getElem?_eq_some_iff.mp hx).1, hx⟩
+    obtain ⟨i, hji, hi, hx, _⟩ := common j hj (.inr hw)
+    exact ⟨i, haj.trans hji, hi, hx⟩
 
 private theorem table_eq_of_subst_diff {α : Type} {D₁ D₂ : AugDag}
     (step : AugNode → (ℕ → α) → α) (junk : α)
@@ -636,7 +636,7 @@ private theorem buildSortTraceAux_step_leafSpec {D : AugDag}
     omega
   have hHsOutGe : ∀ w ∈ (D.code hs).2, N + N ≤ w := by
     intro w hw
-    have hge := allGates_spec hD hB hs hAGhs w hw
+    have hge := allGates_spec hD hB.gateOutputArities hs hAGhs w hw
     rw [D.inputs_of_getElem? hxHs, DagNode.inputs, h2N] at hge
     exact hge
   have hCompGe : ∀ w, N + N ≤ Circuit.compCodeWire (N + N) (D.code hs) w := by
@@ -1524,7 +1524,7 @@ private theorem augmentedDagSlice_decomp
     · have hmem : (D.code midN).2[w'] ∈ (D.code midN).2 := List.getElem_mem hlt
       have hget : (D.code midN).2[w']? = some (D.code midN).2[w'] := List.getElem?_eq_getElem hlt
       rw [List.getD_eq_getElem?_getD, hget, Option.getD_some]
-      have hge := allGates_spec hV.1 hV.2.1 midN hAGmid _ hmem
+      have hge := allGates_spec hV.1 hV.2.1.gateOutputArities midN hAGmid _ hmem
       rwa [D.inputs_of_getElem? hxMid, DagNode.inputs] at hge
     · omega
   -- `Realizes` facts for `origClock`, `tcN`, `writN`, `wChk`:
@@ -1582,7 +1582,7 @@ private theorem augmentedDagSlice_decomp
     rfl
   · rw [← hTrace]
     intro w' hw'
-    have hge := allGates_spec hV.1 hV.2.1 tcN hAGtc w' hw'
+    have hge := allGates_spec hV.1 hV.2.1.gateOutputArities tcN hAGtc w' hw'
     rwa [D.inputs_of_getElem? hxTc, DagNode.inputs] at hge
   · rw [← hTrace, hTcGates, (hKD stN).1, List.take_left]
   · intro g hg op args hget w' hw'
@@ -2204,8 +2204,8 @@ private theorem SliceAgreement.prev_eq {D₁ D₂ : AugDag}
       (DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base₂ addrs₂ vals₂))
     (ht : 2 ≤ t) {k : ℕ} (wire : ℕ)
     (hkGe : D₁.cache.arity (subIdx - 3) + D₁.cache.arity st ≤ k) :
-    listPrevIdx (argWires (D₁.code D₁.root) ++ (D₁.code D₁.root).2) (· == wire) k =
-      listPrevIdx (argWires (D₂.code D₂.root) ++ (D₂.code D₂.root).2) (· == wire) k := by
+    listPrevIdx? (argWires (D₁.code D₁.root) ++ (D₁.code D₁.root).2) (· == wire) k =
+      listPrevIdx? (argWires (D₂.code D₂.root) ++ (D₂.code D₂.root).2) (· == wire) k := by
   set d := Nat.clog 2 (adviceLen + t)
   set RW := ((W + 1) + d) + (((W + 1) + (W + W)) + 1)
   set A_orig := D₁.cache.arity (subIdx - 3)
@@ -2256,7 +2256,7 @@ private theorem upstreamWith_eq_listPrevIdx
     {D : AugDag} (h : augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
       adviceLen base addrs vals = D) (wireCount wire k : ℕ) :
     (D.upstreamWith D.cache D.allGates 4 rem D.root wireCount wire k).1 =
-      some (match listPrevIdx (argWires (D.code D.root) ++ (D.code D.root).2) (· == wire) k with
+      some (match listPrevIdx? (argWires (D.code D.root) ++ (D.code D.root).2) (· == wire) k with
         | some j => 3 * (wireCount + j) + 2
         | none => 3 * wire + 2) := by
   have valid := augmentedDagSlice_valid emit addr sel cmp family alu w n t p pc dst hfit
@@ -2417,7 +2417,7 @@ theorem augmentedDagSlice_pairWordsWith_eq
       exact hSlotCov k (by omega) (by omega) (by omega)
         (h.leaves.args.lip (k - A_orig + 1) kHi' (by omega)).2
     · rfl
-  have hPrevEq : ∀ wire, listPrevIdx L₁ (· == wire) k = listPrevIdx L₂ (· == wire) k := by
+  have hPrevEq : ∀ wire, listPrevIdx? L₁ (· == wire) k = listPrevIdx? L₂ (· == wire) k := by
     intro wire
     by_cases hkGe : A_orig + D₁.cache.arity st ≤ k
     · exact h.prev_eq ht wire hkGe

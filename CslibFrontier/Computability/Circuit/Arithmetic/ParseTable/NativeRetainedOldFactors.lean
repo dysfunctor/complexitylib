@@ -119,7 +119,7 @@ def VerifiesOldRelay {tapes : ℕ} {Q : Type} (threshold : ℕ)
     let last := tm.runFrom (tm.initCfg (RelayScan.requestEncoding (W, ticks, words))) (n ^ 20)
     threshold ≤ n → Fits W (relayBase + 4 * port + 2 * (h + low)) →
     InputFits W words → words.length ≤ n ^ 2 → ticks ≤ n ^ 2 → W + 1 ≤ n →
-    4 * (RelayScan.requestEncoding (W, ticks, words)).length ≤ n ^ 18 →
+    (RelayScan.requestEncoding (W, ticks, words)).length ≤ n ^ 18 →
     last.Halted ∧ (last.output = encNat 1 ↔
       (physicalNetwork pre cap cmp control alu p start
         (fun a => (BucketTerminal.haltOne a : K))).tensor v bits = 1)
@@ -167,7 +167,7 @@ structure RelayBudget (n W h low k w : ℕ) (words : List ℕ) : Prop where
   /-- The private word width fits the ambient bound. -/
   width : W + 1 ≤ n
   /-- The encoded input fits the fixed private simulation clock. -/
-  encoded : 4 * (RelayScan.requestEncoding
+  encoded : (RelayScan.requestEncoding
     (W, 55 * inputPortSize h low 115 k w + 58, words)).length ≤ n ^ 18
 
 section Prepared

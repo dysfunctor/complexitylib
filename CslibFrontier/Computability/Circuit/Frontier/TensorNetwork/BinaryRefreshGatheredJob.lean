@@ -23,7 +23,6 @@ selected scalar coordinates through the same references and record order.
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
 
 open Cslib.WordRAM PartyTensor PortRefresh RotationMap
-open SixPartyLayout.NativeMotifInput
 
 variable {K D : Type} [Field K] {n p r d₀ pad : ℕ}
   {L : Level n (2 ^ p) (p + r)} {N : L.Network K}

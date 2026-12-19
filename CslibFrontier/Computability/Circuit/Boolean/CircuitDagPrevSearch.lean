@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPrevConsumer
+public import CslibFrontier.Foundations.Data.List.PrevIdx
 import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Tactic.IntervalCases
@@ -19,7 +20,7 @@ This module completes the `Dag` previous-consumer interpreter started in
 `CircuitDagPrevConsumer.lean`. It defines:
 
 * `PrevResult` (`hit j | miss | unknown`) with unconditional soundness `PrevResult.Sound`: every
-  `hit j` certifies `listPrevIdx ... = some j`, and every `miss` certifies `listPrevIdx ... = none`.
+  `hit j` certifies `listPrevIdx? ... = some j`, and `miss` certifies `listPrevIdx? ... = none`.
 * `PredStep` and `Dag.evalPred`: first-order representation of wire-trace predicates pushed through
   `parallel`, `replicate`, and `comp` nodes without higher-order closures.
 * `Dag.argPrevPredDesc`: finds the largest argument slot `< k` reading an input wire satisfying a
@@ -30,7 +31,7 @@ This module completes the `Dag` previous-consumer interpreter started in
   reading wire `w`, using `outPreimagesDesc` for bounded-fanout wires and switching to
   `argPrevPredDesc` when `outPreimagesDesc` returns `none` on a shared `.subst` constant gate.
 * `Dag.prevConsumerWith`: largest consumer `< k` of node `i` reading wire `w` (over all consumers
-  when `k` is their number), sound against `listPrevIdx (argWires (D.code i) ++ (D.code i).2)`.
+  when `k` is their number), sound against `listPrevIdx? (argWires (D.code i) ++ (D.code i).2)`.
 -/
 
 @[expose] public section
@@ -38,6 +39,85 @@ This module completes the `Dag` previous-consumer interpreter started in
 namespace Cslib.Circuits.Boolean
 
 open Circuit
+
+/-! ### Previous-index searches on circuit wires -/
+
+/-- An optional maximum is determined by which lower bounds it reaches. -/
+theorem eq_of_exists_mem_ge_iff {β : Type*} [PartialOrder β] {x y : Option β}
+    (h : ∀ a, (∃ i ∈ x, a ≤ i) ↔ ∃ i ∈ y, a ≤ i) : x = y := by
+  cases x <;> cases y
+  · rfl
+  · rename_i j
+    simpa using h j
+  · rename_i i
+    simpa using h i
+  · rename_i i j
+    apply congrArg some
+    exact le_antisymm (by simpa using (h i).mp ⟨i, rfl, le_rfl⟩)
+      (by simpa using (h j).mpr ⟨j, rfl, le_rfl⟩)
+
+theorem listPrevIdx_congr {l : List ℕ} {P Q : ℕ → Bool} {k : ℕ}
+    (h : ∀ x ∈ l, P x = Q x) : listPrevIdx? l P k = listPrevIdx? l Q k := by
+  apply eq_of_exists_mem_ge_iff
+  intro a
+  simp only [exists_mem_listPrevIdx?_iff]
+  exact exists_congr fun j => and_congr_right fun _ => and_congr_right fun _ =>
+    exists_congr fun w => and_congr_right fun hw => by rw [h w (List.mem_of_getElem? hw)]
+
+private theorem listPrevIdx_map (f : ℕ → ℕ) (l : List ℕ) (P : ℕ → Bool) (k : ℕ) :
+    listPrevIdx? (l.map f) P k = listPrevIdx? l (fun x => P (f x)) k := by
+  apply eq_of_exists_mem_ge_iff
+  intro a
+  simp only [exists_mem_listPrevIdx?_iff, List.getElem?_map]
+  refine exists_congr fun j => and_congr_right fun _ => and_congr_right fun _ => ?_
+  cases l[j]? <;> simp
+
+private theorem listPrevIdx_eq_none_of_all_false {l : List ℕ} {P : ℕ → Bool} {k : ℕ}
+    (h : ∀ x ∈ l, P x = false) : listPrevIdx? l P k = none :=
+  listPrevIdx?_eq_none_iff.mpr fun x hx => h x (List.mem_of_mem_take hx)
+
+private theorem listPrevIdx_min (l : List ℕ) (P : ℕ → Bool) (k : ℕ) :
+    listPrevIdx? l P (min l.length k) = listPrevIdx? l P k := by
+  by_cases h : l.length ≤ k
+  · simp [listPrevIdx?, Nat.min_eq_left h, List.take_of_length_le h]
+  · rw [Nat.min_eq_right (le_of_not_ge h)]
+
+private theorem listPrevIdx_of_le {l : List ℕ} {P : ℕ → Bool} {k : ℕ} (h : l.length ≤ k) :
+    listPrevIdx? l P k = listPrevIdx? l P l.length := by
+  simp [listPrevIdx?, List.take_of_length_le h]
+
+theorem listPrevIdx_zero (l : List ℕ) (P : ℕ → Bool) : listPrevIdx? l P 0 = none := by
+  simp [listPrevIdx?]
+
+/-- Maximum of two optional indices. -/
+def maxOpt : Option ℕ → Option ℕ → Option ℕ
+  | none, b => b
+  | a, none => a
+  | some a, some b => some (max a b)
+
+theorem exists_mem_maxOpt_iff {x y : Option ℕ} {a : ℕ} :
+    (∃ i ∈ maxOpt x y, a ≤ i) ↔ (∃ i ∈ x, a ≤ i) ∨ ∃ i ∈ y, a ≤ i := by
+  cases x <;> cases y <;> simp [maxOpt, le_max_iff]
+
+/-- Maximum over a list of optional indices. -/
+def maxOptList : List (Option ℕ) → Option ℕ
+  | [] => none
+  | x :: xs => maxOpt x (maxOptList xs)
+
+theorem exists_mem_maxOptList_map_iff {xs : List ℕ} {f : ℕ → Option ℕ} {a : ℕ} :
+    (∃ i ∈ maxOptList (xs.map f), a ≤ i) ↔ ∃ t ∈ xs, ∃ i ∈ f t, a ≤ i := by
+  induction xs with
+  | nil => simp [maxOptList]
+  | cons x xs ih =>
+    rw [List.map_cons, maxOptList, exists_mem_maxOpt_iff, ih]
+    simp
+
+private theorem maxOptList_eq_foldr (xs : List (Option ℕ)) : maxOptList xs = xs.foldr max none := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.foldr_cons, maxOptList, ih]
+    cases x <;> cases xs.foldr max none <;> simp [maxOpt]
 
 /-! ### Sound three-valued previous-index result -/
 
@@ -116,19 +196,19 @@ private theorem sound_pred_append {off budget k : ℕ} {l r : List ℕ} {P : ℕ
     {left right : PrevResult} {skipRight skipLeft : Prop}
     [Decidable skipRight] [Decidable skipLeft] {fallback : ℕ → PrevResult}
     (hlen : l.length = off) (hshort : k ≤ off → skipRight)
-    (hprune : skipRight → off < k → listPrevIdx r P (k - off) = none)
-    (hl : skipRight → left.Sound (listPrevIdx l P k))
-    (hr : right.Sound (listPrevIdx r P (k - off)))
-    (hs : skipLeft → listPrevIdx l P off = none)
-    (hf : ∀ b, (fallback b).Sound (listPrevIdx l P off)) :
+    (hprune : skipRight → off < k → listPrevIdx? r P (k - off) = none)
+    (hl : skipRight → left.Sound (listPrevIdx? l P k))
+    (hr : right.Sound (listPrevIdx? r P (k - off)))
+    (hs : skipLeft → listPrevIdx? l P off = none)
+    (hf : ∀ b, (fallback b).Sound (listPrevIdx? l P off)) :
     (if skipRight then left else
       match (generalizing := false) right with
       | hit j => hit (off + j)
       | unknown => unknown
       | miss => if skipLeft then miss else match budget with
         | 0 => unknown
-        | b + 1 => fallback b).Sound (listPrevIdx (l ++ r) P k) := by
-  rw [listPrevIdx_append, hlen]
+        | b + 1 => fallback b).Sound (listPrevIdx? (l ++ r) P k) := by
+  rw [listPrevIdx?_append, hlen]
   by_cases hk : k ≤ off
   · rw [ite_eq_left hk, ite_eq_left (hshort hk)]
     exact hl (hshort hk)
@@ -151,15 +231,15 @@ private theorem sound_pred_append {off budget k : ℕ} {l r : List ℕ} {P : ℕ
 
 end PrevResult
 
-/-! ### Helper lemmas for `argWires`, `maxOptList`, and `listPrevIdx` -/
+/-! ### Helper lemmas for `argWires`, `maxOptList`, and `listPrevIdx?` -/
 
 theorem listPrevIdx_eq_of_mem_iff {l : List ℕ} {w k : ℕ} {os : List ℕ}
     (hos : ∀ o, o ∈ os ↔ o < l.length ∧ l[o]? = some w) :
-    listPrevIdx l (· == w) k =
+    listPrevIdx? l (· == w) k =
       maxOptList ((os.filter fun o => decide (o < min k l.length)).map some) := by
   apply eq_of_exists_mem_ge_iff
   intro a
-  rw [exists_mem_listPrevIdx_iff, exists_mem_maxOptList_map_iff]
+  rw [← listPrevIdx_min, min_comm, exists_mem_listPrevIdx?_iff, exists_mem_maxOptList_map_iff]
   simp only [List.mem_filter, decide_eq_true_eq, hos, Option.mem_def, Option.some.injEq,
     exists_eq_left', beq_iff_eq, exists_eq_right]
   exact exists_congr fun i => by simp [and_assoc, and_left_comm, and_comm]
@@ -170,15 +250,15 @@ theorem listPrevIdx_eq_of_mem_iff {l : List ℕ} {w k : ℕ} {os : List ℕ}
 /-- A block contributes precisely its local hits, with cutoffs and lower bounds
 translated by the lengths of the preceding blocks. -/
 private theorem exists_mem_flatMap_range_iff {B : ℕ → List ℕ} {P : ℕ → Bool} {k a b : ℕ} :
-    (∃ i ∈ listPrevIdx ((List.range k).flatMap B) P b, a ≤ i) ↔
+    (∃ i ∈ listPrevIdx? ((List.range k).flatMap B) P b, a ≤ i) ↔
       ∃ t < k,
         let off := ((List.range t).flatMap B).length
-        ∃ i ∈ listPrevIdx (B t) P (b - off), a - off ≤ i := by
+        ∃ i ∈ listPrevIdx? (B t) P (b - off), a - off ≤ i := by
   induction k with
-  | zero => simp [listPrevIdx]
+  | zero => simp [listPrevIdx?]
   | succ k ih =>
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton,
-      exists_mem_listPrevIdx_append_iff, ih]
+      exists_mem_listPrevIdx?_append_iff, ih]
     simp only [Nat.lt_succ_iff_lt_or_eq, or_and_right, exists_or, exists_eq_left]
 
 /-- Truncate a family of equal-length blocks at a support cutoff, or earlier
@@ -186,8 +266,8 @@ when the slot bound already ends the search. -/
 private theorem listPrevIdx_clip_blocks {B : ℕ → List ℕ} {L m hi k : ℕ} {P : ℕ → Bool}
     (hlen : ∀ q, (B q).length = L) (hL : 0 < L) (hhi : hi ≤ m)
     (hout : ∀ q, hi ≤ q → ∀ x ∈ B q, P x = false) :
-    listPrevIdx ((List.range m).flatMap B) P k =
-      listPrevIdx ((List.range (min hi ((k - 1) / L + 1))).flatMap B) P k := by
+    listPrevIdx? ((List.range m).flatMap B) P k =
+      listPrevIdx? ((List.range (min hi ((k - 1) / L + 1))).flatMap B) P k := by
   apply eq_of_exists_mem_ge_iff
   intro a
   rw [exists_mem_flatMap_range_iff, exists_mem_flatMap_range_iff]
@@ -206,11 +286,11 @@ private theorem listPrevIdx_clip_blocks {B : ℕ → List ℕ} {L m hi k : ℕ} 
 theorem listPrevIdx_flatMap_range_var (B : ℕ → List ℕ) (k : ℕ) (P : ℕ → Bool) (bound : ℕ)
     (ts : List ℕ)
     (hcover : ∀ s < k, s ∉ ts → ∀ x ∈ B s, P x = false) :
-    listPrevIdx ((List.range k).flatMap B) P bound =
+    listPrevIdx? ((List.range k).flatMap B) P bound =
       maxOptList ((ts.filter (· < k)).map fun t =>
         let off := ((List.range t).flatMap B).length
         if bound ≤ off then none
-        else (listPrevIdx (B t) P (min (B t).length (bound - off))).map (off + ·)) := by
+        else (listPrevIdx? (B t) P (min (B t).length (bound - off))).map (off + ·)) := by
   apply eq_of_exists_mem_ge_iff
   intro a
   rw [exists_mem_flatMap_range_iff, exists_mem_maxOptList_map_iff]
@@ -220,8 +300,8 @@ theorem listPrevIdx_flatMap_range_var (B : ℕ → List ℕ) (k : ℕ) (P : ℕ 
   by_cases ht : t < k
   · let off := ((List.range t).flatMap B).length
     have block : (if bound ≤ off then none else
-        (listPrevIdx (B t) P (min (B t).length (bound - off))).map (off + ·)) =
-        (listPrevIdx (B t) P (bound - off)).map (off + ·) := by
+        (listPrevIdx? (B t) P (min (B t).length (bound - off))).map (off + ·)) =
+        (listPrevIdx? (B t) P (bound - off)).map (off + ·) := by
       split
       · next h => simp [Nat.sub_eq_zero_of_le h, listPrevIdx_zero]
       · rw [listPrevIdx_min]
@@ -238,16 +318,16 @@ theorem listPrevIdx_flatMap_range_var (B : ℕ → List ℕ) (k : ℕ) (P : ℕ 
 /-- If every block fails the predicate, no cutoff can return a hit. -/
 private theorem listPrevIdx_empty_blocks {B : ℕ → List ℕ} {P : ℕ → Bool} {m k : ℕ}
     (empty : ∀ t < m, ∀ x ∈ B t, P x = false) :
-    listPrevIdx ((List.range m).flatMap B) P k = none := by
+    listPrevIdx? ((List.range m).flatMap B) P k = none := by
   rw [listPrevIdx_flatMap_range_var B m P k [] (fun t ht _ => empty t ht)]
   rfl
 
 theorem listPrevIdx_flatMap_range {B : ℕ → List ℕ} {L : ℕ} (hL : ∀ t, (B t).length = L)
     (k : ℕ) (P : ℕ → Bool) (bound : ℕ) :
     ∀ t < k, (∀ s < k, s ≠ t → ∀ x ∈ B s, P x = false) →
-      listPrevIdx ((List.range k).flatMap B) P bound =
+      listPrevIdx? ((List.range k).flatMap B) P bound =
         if bound ≤ t * L then none
-        else (listPrevIdx (B t) P (min L (bound - t * L))).map (t * L + ·) := by
+        else (listPrevIdx? (B t) P (min L (bound - t * L))).map (t * L + ·) := by
   intro t ht hother
   rw [listPrevIdx_flatMap_range_var B k P bound [t] (by simpa using hother)]
   simp [ht, List.length_flatMap, hL, maxOptList]
@@ -255,20 +335,20 @@ theorem listPrevIdx_flatMap_range {B : ℕ → List ℕ} {L : ℕ} (hL : ∀ t, 
 /-- A wire with a unique preimage in the list can be searched before renaming. -/
 private theorem listPrevIdx_rename {f : ℕ → ℕ} {l : List ℕ} {w u k : ℕ}
     (h : ∀ x ∈ l, f x = w ↔ x = u) :
-    listPrevIdx (l.map f) (· == w) k = listPrevIdx l (· == u) k := by
+    listPrevIdx? (l.map f) (· == w) k = listPrevIdx? l (· == u) k := by
   rw [listPrevIdx_map]
   apply listPrevIdx_congr
   intro x hx
   rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, h x hx]
 
 private theorem listPrevIdx_of_not_mem {l : List ℕ} {w k : ℕ} (h : w ∉ l) :
-    listPrevIdx l (· == w) k = none :=
+    listPrevIdx? l (· == w) k = none :=
   listPrevIdx_eq_none_of_all_false fun _ hx => beq_eq_false_iff_ne.mpr fun e => h (e ▸ hx)
 
 /-- No right-hand occurrence can change the result of a left-hand search. -/
-private theorem listPrevIdx_append_left {l r : List ℕ} {w k : ℕ} (h : w ∉ r) :
-    listPrevIdx (l ++ r) (· == w) k = listPrevIdx l (· == w) (min k l.length) := by
-  rw [listPrevIdx_append]
+private theorem listPrevIdx?_append_left {l r : List ℕ} {w k : ℕ} (h : w ∉ r) :
+    listPrevIdx? (l ++ r) (· == w) k = listPrevIdx? l (· == w) (min k l.length) := by
+  rw [listPrevIdx?_append]
   split
   · next hk => rw [Nat.min_eq_left hk]
   · next hk =>
@@ -279,22 +359,22 @@ length of the left part. This also handles a cutoff inside the left part. -/
 private theorem sound_right {l r : List ℕ} {f : ℕ → ℕ} {w u off k b : ℕ}
     {res : PrevResult × ℕ} (hlen : l.length = off) (hl : w ∉ l)
     (hr : ∀ x ∈ r, f x = w ↔ x = u)
-    (hs : res.1.Sound (listPrevIdx r (· == u) (k - off))) :
+    (hs : res.1.Sound (listPrevIdx? r (· == u) (k - off))) :
     (if k ≤ off then (PrevResult.miss, b) else (res.1.shift off, res.2)).1.Sound
-      (listPrevIdx (l ++ r.map f) (· == w) k) := by
-  simp only [listPrevIdx_append, hlen, listPrevIdx_rename hr, listPrevIdx_of_not_mem hl]
+      (listPrevIdx? (l ++ r.map f) (· == w) k) := by
+  simp only [listPrevIdx?_append, hlen, listPrevIdx_rename hr, listPrevIdx_of_not_mem hl]
   split
   · rfl
   · have h := PrevResult.sound_shift off hs
-    cases e : listPrevIdx r (· == u) (k - off) <;> rw [e] at h <;> exact h
+    cases e : listPrevIdx? r (· == u) (k - off) <;> rw [e] at h <;> exact h
 
 /-- In a repeated circuit, each wire has at most one possible copy and local number.
 A copy outside the repetition range contributes no hit. -/
 private theorem listPrevIdx_copies (l : List ℕ) (f : ℕ → ℕ → ℕ) (m q w u k : ℕ)
     (h : ∀ t < m, ∀ x ∈ l, f t x = w ↔ t = q ∧ x = u) :
-    listPrevIdx ((List.range m).flatMap fun t => l.map (f t)) (· == w) k =
+    listPrevIdx? ((List.range m).flatMap fun t => l.map (f t)) (· == w) k =
       if m ≤ q ∨ k ≤ q * l.length then none
-      else (listPrevIdx l (· == u) (min l.length (k - q * l.length))).map (q * l.length + ·) := by
+      else (listPrevIdx? l (· == u) (min l.length (k - q * l.length))).map (q * l.length + ·) := by
   have exclude (t : ℕ) (ht : t < m) (hne : t ≠ q) (x : ℕ) (hx : x ∈ l.map (f t)) :
       (x == w) = false := by
     obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
@@ -324,7 +404,7 @@ def dagPropagatePrev (count w k : ℕ) : Option ℕ :=
   | none => none
 
 theorem listPrevIdx_dagPropagateCode (count w k : ℕ) :
-    listPrevIdx (argWires (dagPropagateCode count)) (· == w) k = dagPropagatePrev count w k := by
+    listPrevIdx? (argWires (dagPropagateCode count)) (· == w) k = dagPropagatePrev count w k := by
   unfold dagPropagatePrev
   extract_lets d cand
   set wires := argWires (dagPropagateCode count)
@@ -351,7 +431,7 @@ theorem listPrevIdx_dagPropagateCode (count w k : ℕ) :
     and_congr_right fun hj => unique j (lt_min_iff.mp hj).2
   apply eq_of_exists_mem_ge_iff
   intro a
-  rw [exists_mem_listPrevIdx_iff]
+  rw [← listPrevIdx_min, min_comm, exists_mem_listPrevIdx?_iff]
   simp only [beq_iff_eq, exists_eq_right, ← len, hit]
   cases cand with
   | none => simp
@@ -481,16 +561,16 @@ theorem replicatePrevLoop_sound {n Ac lo hi qLo qBound : ℕ} {B : ℕ → List 
     {search : ℕ → ℕ → ℕ → ℕ → ℕ → PrevResult}
     (hsearch : ∀ b q lim, qLo ≤ q → q ≤ qBound → 0 < lim → lim ≤ Ac →
       (search b q (if q = qLo then lo - q * n else 0) (min n (hi - q * n)) lim).Sound
-        (listPrevIdx (B q) Q lim)) :
+        (listPrevIdx? (B q) Q lim)) :
     ∀ budget q lim, qLo ≤ q → q ≤ qBound → 0 < lim → lim ≤ Ac →
       (replicatePrevLoop n Ac lo hi qLo search budget q lim).Sound
-        (listPrevIdx ((List.range (q + 1)).flatMap B) Q (q * Ac + lim))
+        (listPrevIdx? ((List.range (q + 1)).flatMap B) Q (q * Ac + lim))
   | budget, q, lim, hqLo, hqHi, hlim0, hlimLe => by
     unfold replicatePrevLoop; dsimp only
     have hprefLen : ((List.range q).flatMap B).length = q * Ac := by
       simp [List.length_flatMap, hLen]
     have hstep := hsearch budget q lim hqLo hqHi hlim0 hlimLe
-    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, listPrevIdx_append,
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, listPrevIdx?_append,
       hprefLen, ite_eq_right (not_le_of_gt (Nat.lt_add_of_pos_right hlim0)),
       Nat.add_sub_cancel_left]
     cases hr : search budget q (if q = qLo then lo - q * n else 0) (min n (hi - q * n)) lim with
@@ -530,10 +610,10 @@ def argPrevPredDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Boo
     else match D.nodes[i]? with
     | none => .miss
     | some (.leaf n cd) =>
-      PrevResult.ofOption (listPrevIdx (argWires cd)
+      PrevResult.ofOption (listPrevIdx? (argWires cd)
         (fun u => decide (u < n) && D.evalPred K outFuel steps target u) k)
     | some (.gen n fam t) =>
-      PrevResult.ofOption (listPrevIdx (argWires (DagCodeFamily.member fam t))
+      PrevResult.ofOption (listPrevIdx? (argWires (DagCodeFamily.member fam t))
         (fun u => decide (u < n) && D.evalPred K outFuel steps target u) k)
     | some (.wire ..) | some (.subst ..) => .miss
     | some (.append _ c d) =>
@@ -601,7 +681,7 @@ private theorem arity_eq_argWires_length {D : Dag WireExpr SubstExpr F} {K : Dag
     (hK : K.Valid D) (i : ℕ) : K.arity i = (argWires (D.code i)).length := by
   rw [(hK i).2.2, length_argSlots, length_argWires, dagArity]
 
-/-- Soundness of `Dag.argPrevPredDesc`: every `hit` and `miss` matches `listPrevIdx` over
+/-- Soundness of `Dag.argPrevPredDesc`: every `hit` and `miss` matches `listPrevIdx?` over
 `argWires (D.code i)` for input wires satisfying `evalPred`. -/
 theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
@@ -610,7 +690,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
       ∀ (steps : List PredStep) (target lo hi k : ℕ),
       (∀ u < D.inputs i, D.evalPred K outFuel steps target u = true → lo ≤ u ∧ u < hi) →
       (D.argPrevPredDesc K D.allGates outFuel fuel budget i steps target lo hi k).Sound
-        (listPrevIdx (argWires (D.code i))
+        (listPrevIdx? (argWires (D.code i))
           (fun u => decide (u < D.inputs i) && D.evalPred K outFuel steps target u) k)
   | 0, _, i, hi, _, _, _, _, _, _, _ => absurd hi (Nat.not_lt_zero i)
   | fuel + 1, budget, i, hi, hfo, steps, target, lo, hiB, k, hsup => by
@@ -619,7 +699,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
     have noHit {j l h : ℕ} {path : List PredStep}
         (support : ∀ u < D.inputs j, D.evalPred K outFuel path target u = true → l ≤ u ∧ u < h)
         (empty : h ≤ l) (m : ℕ) :
-        listPrevIdx (argWires (D.code j))
+        listPrevIdx? (argWires (D.code j))
           (fun u => decide (u < D.inputs j) && D.evalPred K outFuel path target u) m = none := by
       refine listPrevIdx_eq_none_of_all_false fun u _ => Bool.eq_false_iff.mpr fun hit => ?_
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hit
@@ -641,7 +721,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
         -- The left child of an append or composition uses the parent's entire input range.
         have sameInputs {j : ℕ} (hj : j < i) (size : D.inputs j = x.inputs) (b k : ℕ) :
             (D.argPrevPredDesc K D.allGates outFuel fuel b j steps target lo hiB k).Sound
-              (listPrevIdx (argWires (D.code j))
+              (listPrevIdx? (argWires (D.code j))
                 (fun u => decide (u < x.inputs) && D.evalPred K outFuel steps target u) k) := by
           rw [← size]
           exact ih b j hj steps target lo hiB k (fun u hu => hsup u (size ▸ hu))
@@ -649,9 +729,9 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
         have mapInputs (j n : ℕ) (wire : ℕ → ℕ) (steps' : List PredStep)
             (agree : ∀ u, (decide (wire u < n) && D.evalPred K outFuel steps target (wire u)) =
               (decide (u < D.inputs j) && D.evalPred K outFuel steps' target u)) (lim : ℕ) :
-            listPrevIdx ((argWires (D.code j)).map wire)
+            listPrevIdx? ((argWires (D.code j)).map wire)
               (fun u => decide (u < n) && D.evalPred K outFuel steps target u) lim =
-            listPrevIdx (argWires (D.code j))
+            listPrevIdx? (argWires (D.code j))
               (fun u => decide (u < D.inputs j) && D.evalPred K outFuel steps' target u) lim := by
           rw [listPrevIdx_map]
           exact listPrevIdx_congr fun u _ => agree u
@@ -661,8 +741,8 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
           exact PrevResult.sound_ofOption _
         | gen n fam t =>
           exact PrevResult.sound_ofOption _
-        | wire n m f => simp [DagNode.eval, PrevResult.Sound, listPrevIdx]
-        | subst n m ρ => simp [DagNode.eval, argWires, PrevResult.Sound, listPrevIdx]
+        | wire n m f => simp [DagNode.eval, PrevResult.Sound, listPrevIdx?]
+        | subst n m ρ => simp [DagNode.eval, argWires, PrevResult.Sound, listPrevIdx?]
         | append n c d =>
           have hc := hlt c (by simp [DagNode.children])
           have hd := hlt d (by simp [DagNode.children])
@@ -756,7 +836,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
             cases hcu : (D.code c).2[u]? with
             | none => simp
             | some w =>
-              have hge := allGates_spec hD hB c hag w (List.mem_of_getElem? hcu)
+              have hge := allGates_spec hD hB.gateOutputArities c hag w (List.mem_of_getElem? hcu)
               simp [← hcn, not_lt_of_ge hge]
           · intro _
             rw [← listPrevIdx_min, ← hAc, min_comm]
@@ -783,7 +863,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
           simp only [DagNode.eval, argWires_replicateCode]
           set Q : ℕ → Bool := fun u => decide (u < m * n) && D.evalPred K outFuel steps target u
           change (if K.arity c = 0 ∨ m = 0 ∨ n = 0 then PrevResult.miss else _).Sound
-            (listPrevIdx ((List.range m).flatMap fun q =>
+            (listPrevIdx? ((List.range m).flatMap fun q =>
               (argWires (D.code c)).map (replicateWire n (D.code c).1.length m q)) Q k)
           set B : ℕ → List ℕ := fun q =>
             (argWires (D.code c)).map (replicateWire n (D.code c).1.length m q)
@@ -807,8 +887,8 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
             · have hnil : (List.range m).flatMap B = [] := by
                 rw [List.eq_nil_iff_length_eq_zero, List.length_flatMap]
                 simp [hBlen, hAc0]
-              simp [hnil, PrevResult.Sound, listPrevIdx]
-            · simp [PrevResult.Sound, listPrevIdx]
+              simp [hnil, PrevResult.Sound, listPrevIdx?]
+            · simp [PrevResult.Sound, listPrevIdx?]
             · exact listPrevIdx_eq_none_of_all_false fun x _ => by simp [Q]
           · rw [ite_eq_right hdeg]
             have hAcPos : 0 < K.arity c := by omega
@@ -836,7 +916,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
               (fun q h => outside q (.inr h))]
             let stop := min qHi ((k - 1) / K.arity c + 1)
             have empty (h : stop ≤ qLo) :
-                listPrevIdx ((List.range stop).flatMap B) Q k = none :=
+                listPrevIdx? ((List.range stop).flatMap B) Q k = none :=
               listPrevIdx_empty_blocks fun q hq => hlo_empty q (hq.trans_le h)
             by_cases hqEmpty : qHi ≤ qLo
             · rw [ite_eq_left hqEmpty]
@@ -899,9 +979,11 @@ the first new gate, a search is exactly a search over the output preimage. -/
 private theorem listPrevIdx_comp {n w k : ℕ} {c : List (Op × List ℕ) × List ℕ}
     {os : List ℕ} (l : List ℕ) (hw : w < n + c.1.length)
     (hos : ∀ u, u ∈ os ↔ u < c.2.length ∧ c.2[u]? = some w) :
-    listPrevIdx (l.map (compCodeWire n c)) (· == w) k =
-      maxOptList (os.map fun u => listPrevIdx l (· == u) k) := by
-  rw [listPrevIdx_map, ← listPrevIdx_any_mem]
+    listPrevIdx? (l.map (compCodeWire n c)) (· == w) k =
+      maxOptList (os.map fun u => listPrevIdx? l (· == u) k) := by
+  rw [listPrevIdx_map, maxOptList_eq_foldr]
+  change _ = (os.map fun o => listPrevIdx? l (fun x => decide (x = o)) k).foldr max none
+  rw [← listPrevIdx?_any_mem]
   refine listPrevIdx_congr fun u _ => ?_
   rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, hos, compCodeWire_eq_iff_of_lt hw]
 
@@ -911,16 +993,16 @@ private theorem sound_op_fallback {n w k off rem : ℕ} {c : List (Op × List �
     {l os : List ℕ} {fallback : ℕ → PrevResult × ℕ}
     {opPrev : ℕ → ℕ → ℕ → PrevResult × ℕ} (hlen : (argWires c).length = off)
     (hw : w < n + c.1.length)
-    (hop : ∀ b u j, (opPrev b u j).1.Sound (listPrevIdx l (· == u) j))
+    (hop : ∀ b u j, (opPrev b u j).1.Sound (listPrevIdx? l (· == u) j))
     (hos : ∀ u, u ∈ os ↔ u < c.2.length ∧ c.2[u]? = some w)
-    (hf : ∀ b, (fallback b).1.Sound (listPrevIdx (argWires c) (· == w) k)) :
+    (hf : ∀ b, (fallback b).1.Sound (listPrevIdx? (argWires c) (· == w) k)) :
     (match (if k ≤ off then (PrevResult.miss, rem)
             else argPrevList (fun b u => opPrev b u (k - off)) rem os) with
      | (.hit j, b) => (PrevResult.hit (off + j), b)
      | (.unknown, b) => (PrevResult.unknown, b)
      | (.miss, b) => fallback b).1.Sound
-      (listPrevIdx (argWires c ++ l.map (compCodeWire n c)) (· == w) k) := by
-  rw [listPrevIdx_append, hlen]
+      (listPrevIdx? (argWires c ++ l.map (compCodeWire n c)) (· == w) k) := by
+  rw [listPrevIdx?_append, hlen]
   by_cases hk : k ≤ off
   · rw [ite_eq_left hk, ite_eq_left hk]
     exact hf rem
@@ -1044,7 +1126,7 @@ def dagBalArgPrev (n : ℕ) (fam : F) (sop oop aop : ℕ)
   | balFuel + 1, rem + 1, lo, len, w, k =>
     if k = 0 then (.miss, rem)
     else if len ≤ 1 then
-      (PrevResult.ofOption (listPrevIdx (argWires (DagCodeFamily.member fam lo)) (· == w) k), rem)
+      (PrevResult.ofOption (listPrevIdx? (argWires (DagCodeFamily.member fam lo)) (· == w) k), rem)
     else
       let mid := len / 2
       let lenR := len - mid
@@ -1118,7 +1200,7 @@ omit [DagCodeFamilyPrev F] in
 theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ) × List ℕ)
     {opOut : ℕ → Option ℕ} {opPrev : ℕ → ℕ → ℕ → PrevResult × ℕ} {ts : List ℕ} {m : ℕ}
     (hopOut : ∀ o, opOut o = opc.2[o]?)
-    (hopPrev : ∀ rem u lim, (opPrev rem u lim).1.Sound (listPrevIdx (argWires opc) (· == u) lim))
+    (hopPrev : ∀ rem u lim, (opPrev rem u lim).1.Sound (listPrevIdx? (argWires opc) (· == u) lim))
     (hOpB : CodeBounded (opc.2.length + opc.2.length) opc)
     (hfamB : ∀ t < m, CodeBounded n (DagCodeFamily.member fam t) ∧
       (DagCodeFamily.member fam t).2.length = opc.2.length) :
@@ -1128,7 +1210,7 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
         t ∈ ts) →
       (dagBalArgPrev n fam opc.1.length opc.2.length (dagArity opc.1) opOut opPrev ts
         balFuel rem lo len w k).1.Sound
-        (listPrevIdx (argWires (dagBalancedRange n opc unit (DagCodeFamily.member fam) lo len))
+        (listPrevIdx? (argWires (dagBalancedRange n opc unit (DagCodeFamily.member fam) lo len))
           (· == w) k)
   | 0, _, _, _, _, _, _, _, hpow, _ => absurd hpow (by rw [pow_zero]; omega)
   | _ + 1, 0, _, _, _, _, _, _, _, _ => trivial
@@ -1212,7 +1294,8 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
             simp only [map_shiftCodeWire_eq_some]
             simp [hLout, h2, not_lt.mpr h3]
           · intro b
-            rw [argWires_appendCode, listPrevIdx_append_left (not_mem_shifted h3 (lt_of_not_ge h2))]
+            rw [argWires_appendCode,
+              listPrevIdx?_append_left (not_mem_shifted h3 (lt_of_not_ge h2))]
             exact ihL b w _ (fun h => by omega)
         rw [ite_eq_right h3]
         -- Shared inputs can occur on both sides. Check the support before recursing.
@@ -1225,7 +1308,7 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
             simp only [map_shiftCodeWire_eq_some]
             simp [hLout, hRout, hwn, h2]
           · intro b
-            rw [argWires_appendCode, listPrevIdx_append]
+            rw [argWires_appendCode, listPrevIdx?_append]
             by_cases hk : k ≤ (argWires L).length
             · rw [ite_eq_left hk, ite_eq_left hk]
               exact ihL b w k hts
@@ -1256,9 +1339,9 @@ def argPrevDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
     else match D.nodes[i]? with
     | none => (.miss, rem)
     | some (.leaf _ cd) =>
-      (PrevResult.ofOption (listPrevIdx (argWires cd) (· == w) k), rem)
+      (PrevResult.ofOption (listPrevIdx? (argWires cd) (· == w) k), rem)
     | some (.gen _ fam t) =>
-      (PrevResult.ofOption (listPrevIdx (argWires (DagCodeFamily.member fam t)) (· == w) k), rem)
+      (PrevResult.ofOption (listPrevIdx? (argWires (DagCodeFamily.member fam t)) (· == w) k), rem)
     | some (.wire ..) | some (.subst ..) => (.miss, rem)
     | some (.propagate count) => (PrevResult.ofOption (dagPropagatePrev count w k), rem)
     | some (.append n c d) =>
@@ -1327,7 +1410,7 @@ def argPrevDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
           else
             let mem := DagCodeFamily.member fam t
             let lim := min (dagArity mem.1) (k - aOff)
-            (PrevResult.ofOption ((listPrevIdx (argWires mem) (· == w - sOff) lim).map (aOff + ·)),
+            (PrevResult.ofOption ((listPrevIdx? (argWires mem) (· == w - sOff) lim).map (aOff + ·)),
               rem)
         else (.miss, rem)
       else
@@ -1337,7 +1420,7 @@ def argPrevDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
           if k ≤ aOff then none
           else
             let mem := DagCodeFamily.member fam t
-            (listPrevIdx (argWires mem) (· == w) (min (dagArity mem.1) (k - aOff))).map
+            (listPrevIdx? (argWires mem) (· == w) (min (dagArity mem.1) (k - aOff))).map
               (aOff + ·))
         (PrevResult.ofOption res, rem)
     | some (.comp n d c) =>
@@ -1376,14 +1459,14 @@ def argPrevDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bool)
           (fun r u lim => D.argPrevDesc K AG outFuel budget fuel r op u lim)
           ts (dagBalFuel m) rem 0 m w k
 
-/-- Soundness of `Dag.argPrevDesc`: every `hit` and `miss` matches `listPrevIdx` over
+/-- Soundness of `Dag.argPrevDesc`: every `hit` and `miss` matches `listPrevIdx?` over
 `argWires (D.code i)`. -/
 theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) (outFuel budget : ℕ) :
     ∀ fuel rem i, i < fuel → fuel ≤ outFuel → ∀ w k,
       (D.argPrevDesc K D.allGates outFuel budget fuel rem i w k).1.Sound
-        (listPrevIdx (argWires (D.code i)) (· == w) k)
+        (listPrevIdx? (argWires (D.code i)) (· == w) k)
   | 0, _, i, hi, _, _, _ => absurd hi (Nat.not_lt_zero i)
   | _ + 1, 0, _, _, _, _, _ => trivial
   | fuel + 1, rem + 1, i, hi, hfo, w, k => by
@@ -1402,8 +1485,8 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
         cases x with
         | leaf _ _ => exact PrevResult.sound_ofOption _
         | gen _ _ _ => exact PrevResult.sound_ofOption _
-        | wire _ _ _ => simp [DagNode.eval, PrevResult.Sound, listPrevIdx]
-        | subst _ _ _ => simp [DagNode.eval, argWires, PrevResult.Sound, listPrevIdx]
+        | wire _ _ _ => simp [DagNode.eval, PrevResult.Sound, listPrevIdx?]
+        | subst _ _ _ => simp [DagNode.eval, argWires, PrevResult.Sound, listPrevIdx?]
         | propagate count =>
           simp only [DagNode.eval, listPrevIdx_dagPropagateCode]
           exact PrevResult.sound_ofOption _
@@ -1416,14 +1499,14 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
           have hsc : K.size c = (D.code c).1.length := (hK c).1
           simp only [DagNode.eval, argWires_appendCode, hAc, hsc]
           by_cases h1 : n ≤ w ∧ w < n + (D.code c).1.length
-          · rw [ite_eq_left h1, listPrevIdx_append_left (not_mem_shifted h1.1 h1.2)]
+          · rw [ite_eq_left h1, listPrevIdx?_append_left (not_mem_shifted h1.1 h1.2)]
             exact ih rem c hc w _
           rw [ite_eq_right h1]
           by_cases h2 : n + (D.code c).1.length ≤ w
           · rw [ite_eq_left h2]
             exact sound_right rfl (fun hw => h2.not_gt (hBc.1 w hw))
               (fun _ _ => shiftCodeWire_gate h2) (ih rem d hd _ _)
-          rw [ite_eq_right h2, listPrevIdx_append]
+          rw [ite_eq_right h2, listPrevIdx?_append]
           split
           · exact ih rem c hc w k
           · refine PrevResult.sound_fallback ?_ (fun r => ih r c hc w _)
@@ -1442,9 +1525,9 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
               (n + p ≤ w ∧ w < n + p + (D.code a).1.length ∧ u = w - p)) :
               (D.argPrevDesc K D.allGates outFuel budget fuel rem a u
                 (min k (argWires (D.code a)).length)).1.Sound
-              (listPrevIdx ((argWires (D.code a)).map (shiftCodeWire n p) ++
+              (listPrevIdx? ((argWires (D.code a)).map (shiftCodeWire n p) ++
                 (argWires (D.code b)).map right) (· == w) k) := by
-            rw [listPrevIdx_append_left, List.length_map, listPrevIdx_rename (u := u)]
+            rw [listPrevIdx?_append_left, List.length_map, listPrevIdx_rename (u := u)]
             · exact ih rem a ha u _
             · intro x _
               rw [shiftCodeWire_eq_iff]
@@ -1491,8 +1574,8 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
           · rw [ite_eq_left hdeg]
             rcases hdeg with h | rfl
             · have hc : l = [] := List.length_eq_zero_iff.mp h
-              simp [hc, PrevResult.Sound, listPrevIdx]
-            · simp [PrevResult.Sound, listPrevIdx]
+              exact listPrevIdx_empty_blocks fun _ _ _ hx => by simp [hc] at hx
+            · simp [PrevResult.Sound, listPrevIdx?]
           rw [ite_eq_right hdeg]
           by_cases hw : w < m * n
           · have hn : n ≠ 0 := by rintro rfl; simp at hw
@@ -1571,8 +1654,8 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
               rintro rfl
               exact hnot (DagCodeFamilyPrev.mem_inputMembers fam n m u s (lt_of_not_ge hwn) hs
                 (Or.inr hu))
-            have localHit (t lim) : listPrevIdx (B t) (· == w) lim =
-                listPrevIdx (argWires (DagCodeFamily.member fam t)) (· == w) lim :=
+            have localHit (t lim) : listPrevIdx? (B t) (· == w) lim =
+                listPrevIdx? (argWires (DagCodeFamily.member fam t)) (· == w) lim :=
               listPrevIdx_rename fun _ _ => shiftCodeWire_input (lt_of_not_ge hwn)
             rw [listPrevIdx_flatMap_range_var B m (· == w) k _ hcover]
             simp only [hprefLen, hBlen, localHit]
@@ -1593,7 +1676,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
             · exact (Nat.not_lt.mpr hge) (hBc.1 w hw)
             · exact fun _ _ => compCodeWire_eq_iff_of_le hBc.2 hge
           · rw [ite_eq_right hge]
-            rw [listPrevIdx_append]
+            rw [listPrevIdx?_append]
             by_cases hk : k ≤ (argWires (D.code c)).length
             · rw [ite_eq_left hk, ite_eq_left hk]; exact ih rem c hc w k
             · rw [ite_eq_right hk, ite_eq_right hk]
@@ -1671,19 +1754,19 @@ theorem prevConsumerWith_sound {D : Dag WireExpr SubstExpr F}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) (budget rem i w k : ℕ) :
     (D.prevConsumerWith K D.allGates budget rem i w k).1.Sound
-      (listPrevIdx (argWires (D.code i) ++ (D.code i).2) (· == w) k) := by
+      (listPrevIdx? (argWires (D.code i) ++ (D.code i).2) (· == w) k) := by
   have args (j : ℕ) :
       (D.argPrevDesc K D.allGates D.nodes.length budget D.nodes.length rem i w j).1.Sound
-        (listPrevIdx (argWires (D.code i)) (· == w) j) := by
+        (listPrevIdx? (argWires (D.code i)) (· == w) j) := by
     by_cases hi : i < D.nodes.length
     · exact argPrevDesc_sound hD hB hK _ budget _ rem i hi le_rfl w j
     have hn := List.getElem?_eq_none (l := D.nodes) (Nat.le_of_not_gt hi)
     rw [D.code_of_getElem?_eq_none hn]
     generalize D.nodes.length = fuel
-    cases fuel <;> cases rem <;> simp [argPrevDesc, hn, PrevResult.Sound, listPrevIdx]
+    cases fuel <;> cases rem <;> simp [argPrevDesc, hn, PrevResult.Sound, listPrevIdx?]
   unfold prevConsumerWith
   dsimp only
-  rw [arity_eq_argWires_length hK, (hK i).2.1, listPrevIdx_append]
+  rw [arity_eq_argWires_length hK, (hK i).2.1, listPrevIdx?_append]
   split
   · exact args k
   split

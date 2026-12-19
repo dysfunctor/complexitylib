@@ -163,7 +163,7 @@ theorem place_shiftNum (u : Fin n × BitString (shrinkBits j r)) :
 theorem outputEdges_shiftSlot (a : step.geometry.PaddedSlot step.layout out) :
     step.outputNumbering.edges (step.geometry.shiftSlot t a) =
       shiftNum t (step.outputNumbering.edges a) := by
-  let _ := step.geometry.compactIdentifierOrder supplyNumbers step.layout out
+  let _ := step.geometry.compactIdentifierOrder supplyOrder step.layout out
   have h := step.geometry.relativeSlots_shift step.commute step.layout true
     (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) t a
   change GeometryNumbering.darts _ (baseCoordinates (step.geometry.relativeSlots step.commute

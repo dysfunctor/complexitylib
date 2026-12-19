@@ -36,11 +36,11 @@ abbrev Arc.slot {n d r : ℕ} : Arc n d r → Fin d
   | ((_, k), _) => k
 
 /-- Exact variable-width local tensors on the numbered level. -/
-abbrev Level.Network {n d r : ℕ} (A : Level n d r) (K : Type) :=
+abbrev Level.Network {n d r : ℕ} (A : Level n d r) (K : Type*) :=
   WidthNetwork site (site ∘ A.route) K
 
 /-- Numberings of vertices and edges that preserve the two oriented incidences. -/
-structure Numbering {V E V' E' : Type} (src dst : E → V) (src' dst' : E' → V') where
+structure Numbering {V E V' E' : Type*} (src dst : E → V) (src' dst' : E' → V') where
   /-- Numbered vertex coordinates. -/
   nodes : V ≃ V'
   /-- Numbered outgoing edge coordinates. -/
@@ -52,7 +52,7 @@ structure Numbering {V E V' E' : Type} (src dst : E → V) (src' dst' : E' → V
 
 namespace Numbering
 
-variable {V E V' E' K : Type} {src dst : E → V} {src' dst' : E' → V'}
+variable {V E V' E' K : Type*} {src dst : E → V} {src' dst' : E' → V'}
     (I : Numbering src dst src' dst') (N : WidthNetwork src dst K)
 
 /-- Send all vertex entries and widths through one physical numbering. -/
@@ -71,7 +71,7 @@ end Numbering
 
 /-- Split the old lane of every dart and every vertex. This transports arbitrary
 incoming tensor values on the flat graph to the actual shrinking geometry. -/
-def inputNumbering {n d r : ℕ} {T L : Type} (A : Level n d r) (G : Geometry (Fin n) T L d)
+def inputNumbering {n d r : ℕ} {T L : Type*} (A : Level n d r) (G : Geometry (Fin n) T L d)
     (read : BitString r ≃ (Fin (2 * d + 1) → Bool) × (Fin d × (T × L)))
     (old : ∀ a g, G.move (a, read g) = (A.base a, read (g + A.shift a))) :
     Numbering site (site ∘ A.route) oldPosition (oldPosition ∘ G.move) where
@@ -86,7 +86,7 @@ def inputNumbering {n d r : ℕ} {T L : Type} (A : Level n d r) (G : Geometry (F
 
 namespace GeometryNumbering
 
-variable {X T : Type} {d r out : ℕ} [AddGroup T] [Fintype X] [Fintype T]
+variable {X T : Type*} {d r out : ℕ} [AddGroup T] [Fintype X] [Fintype T]
     [DecidableEq X] [DecidableEq T] (G : Geometry X T (BitString r) d)
     (commute : ∀ a g t, G.rest a (g + t) = G.rest a g + t)
     (first : Bool) [LinearOrder (G.PaddedSlot first out)] (pad : Equiv.Perm T)
@@ -116,13 +116,9 @@ def outputNumbering (next : Level n out r)
   source_eq := fun _ => rfl
   target_eq := by
     intro e
-    let src := G.relativeSlots (out := out) commute first true pad
-    change site (next.route (darts nodes (baseCoordinates (src e)))) = _
-    rw [route]
-    have h : G.inBaseCoordinates commute first pad (baseCoordinates (src e)) =
-        baseCoordinates (G.relativeSlots commute first false pad e) := by
-      simp [inBaseCoordinates, relativeRoute, src]
-    rw [h]
+    change site (next.route (darts nodes (baseCoordinates
+      (G.relativeSlots commute first true pad e)))) = _
+    rw [route, G.inBaseCoordinates_baseCoordinates]
     rfl
 
 end GeometryNumbering

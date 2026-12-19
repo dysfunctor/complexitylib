@@ -17,7 +17,7 @@ import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 
 Sections 17–19 of [OpenAI2026HamiltonianPermanent] use the same field for slice
 coefficients, compressed graph cuts and nonsingular displacement. A finite extension
-of the selected prime field just above the largest of their three thresholds suffices.
+of the selected prime field above the displacement budget suffices for all three.
 -/
 
 public section
@@ -25,12 +25,6 @@ public section
 namespace Cslib.Circuits.Arithmetic.ParseTable
 
 open MvPolynomial Turing.MultiTapeTM.Universal.Signed
-
-/-- Joint field-size threshold for displacement, section relations and compressed cuts. -/
-@[expose] def graphAdviceFieldBudget (m s n : ℕ) : ℕ :=
-  let h := Fintype.card (Param m s n)
-  max (graphDisplacementFieldBudget m s n)
-    (max (((2 * n) ^ h) ^ 2 + 1) ((2 * n) ^ h * ((n + 1) ^ m + h)))
 
 /-- Polynomial bit bound for the common field threshold, in the number of parameters,
 variables and degree. -/
@@ -40,8 +34,8 @@ variables and degree. -/
   u * (2 * h + m + 5)
 
 /-- The explicit grid used by the signed column has polynomial binary width. -/
-theorem clog_graphAdviceFieldBudget_le (m s n : ℕ) :
-    Nat.clog 2 (max (graphAdviceFieldBudget m s n) 1) ≤ graphAdviceGridBits m s n := by
+theorem clog_graphDisplacementFieldBudget_le (m s n : ℕ) :
+    Nat.clog 2 (max (graphDisplacementFieldBudget m s n) 1) ≤ graphAdviceGridBits m s n := by
   let h := Fintype.card (Param m s n)
   let R := graphRationalDegreeBudget m s n
   let u := R * (h + 2) + 2 * n + m + h + 8
@@ -56,31 +50,14 @@ theorem clog_graphAdviceFieldBudget_le (m s n : ℕ) :
   have hmono {a b : ℕ} (hab : a ≤ b) : B ^ a ≤ B ^ b :=
     Nat.pow_le_pow_right (by omega) hab
   apply (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr
-  change max (max ((h + 2) * (R * (h + 2) + 1) ^ (h + 1) + 1)
-    (max (((2 * n) ^ h) ^ 2 + 1) ((2 * n) ^ h * ((n + 1) ^ m + h)))) 1 ≤
-      2 ^ (u * (2 * h + m + 5))
+  change max ((h + 2) * (R * (h + 2) + 1) ^ (h + 1) + 1) 1 ≤ 2 ^ (u * (2 * h + m + 5))
   rw [pow_mul]
   have hR : R * (h + 2) + 1 ≤ B := hsmall (by dsimp [u]; omega)
   have hh : h + 2 ≤ B := hsmall (by dsimp [u]; omega)
-  have hn : 2 * n ≤ B := hsmall (by dsimp [u]; omega)
-  have hn' : n + 1 ≤ B := hsmall (by dsimp [u]; omega)
-  refine max_le (max_le ?_ (max_le ?_ ?_)) (Nat.one_le_pow _ _ (by omega : 0 < B))
-  · have h₁ := (Nat.pow_le_pow_left hR (h + 1))
-    have h₂ := Nat.mul_le_mul hh h₁
-    rw [← pow_succ'] at h₂
-    exact ((Nat.add_le_add_right h₂ 1).trans (hs _)).trans (hmono (by omega))
-  · rw [← pow_mul]
-    exact ((Nat.add_le_add_right (Nat.pow_le_pow_left hn _) 1).trans (hs _)).trans
-      (hmono (by omega))
-  · have hm : (n + 1) ^ m ≤ B ^ (m + 1) := (Nat.pow_le_pow_left hn' _).trans (hmono (by omega))
-    have hh' : h ≤ B ^ (m + 1) :=
-      (show h ≤ B from by omega).trans (by simpa using hmono (show 1 ≤ m + 1 by omega))
-    have hsum : (n + 1) ^ m + h ≤ B ^ (m + 1 + 1) := by
-      rw [pow_succ]
-      nlinarith [Nat.mul_le_mul_left (B ^ (m + 1)) hB]
-    have hprod := Nat.mul_le_mul (Nat.pow_le_pow_left hn h) hsum
-    rw [← pow_add] at hprod
-    exact hprod.trans (hmono (by omega))
+  refine max_le ?_ (Nat.one_le_pow _ _ (by omega : 0 < B))
+  have h₂ := Nat.mul_le_mul hh (Nat.pow_le_pow_left hR (h + 1))
+  rw [← pow_succ'] at h₂
+  exact ((Nat.add_le_add_right h₂ 1).trans (hs _)).trans (hmono (by omega))
 
 noncomputable section
 
@@ -95,12 +72,12 @@ abbrev GraphEvaluatorAdvice.equations {m s n : ℕ} {F : Type} [Field F]
 
 /-- Take the first extension of the prime field larger than the grid threshold. -/
 abbrev graphAdviceField (p m s n : ℕ) [Fact p.Prime] :=
-  GaloisField p (Nat.log p (max (graphAdviceFieldBudget m s n) 1) + 1)
+  GaloisField p (Nat.log p (max (graphDisplacementFieldBudget m s n) 1) + 1)
 
 /-- The grid gives enough evaluation points and overshoots the threshold by at most
 a factor of the chosen prime. -/
 theorem graphAdviceField_card (p m s n : ℕ) [Fact p.Prime] :
-    let D := graphAdviceFieldBudget m s n
+    let D := graphDisplacementFieldBudget m s n
     D < Nat.card (graphAdviceField p m s n) ∧
       Nat.card (graphAdviceField p m s n) ≤ p * max D 1 := by
   intro D
@@ -119,7 +96,7 @@ theorem graphAdviceField_width {p P : ℕ} [Fact p.Prime] (m s n : ℕ) (hp : p 
     unfold K
     rw [pow_add]
     exact (graphAdviceField_card p m s n).2.trans (Nat.mul_le_mul hp
-      ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mp (clog_graphAdviceFieldBudget_le m s n)))
+      ((Nat.clog_le_iff_le_pow Nat.one_lt_two).mp (clog_graphDisplacementFieldBudget_le m s n)))
   refine ⟨(Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hc, ?_⟩
   apply (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
   rw [Module.natCard_eq_pow_finrank (K := ZMod p), Nat.card_eq_fintype_card (α := ZMod p),
@@ -183,7 +160,7 @@ theorem effective_binary_column_of_signed_coefficient_closure_charP
     HasEffectiveGraphColumn Q eParam p := by
   classical
   let m := n * 2
-  let D := graphAdviceFieldBudget m s n
+  let D := graphDisplacementFieldBudget m s n
   let c (v : DegreeIndex m n) := (rename (wordVariable n) (polynomial n)).coeff v.val
   let F := graphAdviceField p m s n
   let L := AlgebraicClosure K
@@ -192,12 +169,9 @@ theorem effective_binary_column_of_signed_coefficient_closure_charP
   have hgt : D < Nat.card F := (graphAdviceField_card p m s n).1
   obtain ⟨j, P, _, hP⟩ := exists_graph_point_of_coefficientClosure m s n c
     (coefficientClosure_baseChange (K := L) m s n c hclosure)
-  have he : Fintype.card (Param m s n) = h := (Fintype.card_congr eParam).trans (Fintype.card_fin h)
-  have hg := (le_max_right _ _).trans_lt hgt
   obtain ⟨r, v, hcol⟩ := exists_binary_column_of_marked_graph_cut_budget (Q := Q)
     ι.toRingHom (Module.finBasis (ZMod p) F) eParam (Equiv.refl _) hn j P hP
-    ((le_max_left _ _).trans_lt hgt) (he ▸ (le_max_left _ _).trans_lt hg)
-    (he ▸ (le_max_right _ _).trans_lt hg)
+    hgt.le
   exact ⟨⟨j, r, v⟩, hcol⟩
 
 /-- Signed closure in characteristic zero produces compressed graph advice and a signed

@@ -1318,8 +1318,11 @@ theorem clockFreeInputAt_polyTime (r : ℕ) {γ : Type} {encIn : γ ↪ List Boo
     (hidx : Turing.MultiTapeTM.ComputableInPolyTime idx encIn encNat) :
     Turing.MultiTapeTM.ComputableInPolyTime (fun x => clockFreeInputAt r (k x) (T x) (idx x))
       encIn encNat := by
-  unfold clockFreeInputAt
-  fun_prop
+  have row := binary_mul' (const (r + 2)) hk
+  have cutoff := binary_mul' (binary_sub' hT (const 1)) row
+  exact ite_decide (binary_lt' hidx cutoff) (binary_add' row hidx)
+    (binary_add' (binary_add' (binary_mul' hT row) (binary_mul' (const 2) hk))
+      (binary_sub' hidx cutoff))
 
 attribute [local fun_prop] clockFreeInputCount_polyTime clockFreeInputAt_polyTime
 

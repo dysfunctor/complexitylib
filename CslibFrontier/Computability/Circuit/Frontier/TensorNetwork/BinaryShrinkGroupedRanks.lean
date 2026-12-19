@@ -23,7 +23,7 @@ source or destination rank used in the selected numbered child graph.
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
-open Geometry
+open SixPartyLayout Geometry
 
 variable {n j r out : ℕ} {A : Level n (2 ^ j) (shrinkBits j r)}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) out r} (step : ShrinkVertexStep A B)
@@ -35,7 +35,7 @@ local notation "Id" => Geometry.PaddedSlot G (ShrinkVertexStep.layout step) out
 
 /-- The order on this term's actual physical identifiers. -/
 @[instance_reducible] def slotOrder : LinearOrder Id :=
-  (G).compactIdentifierOrder supplyNumbers step.layout out
+  (G).compactIdentifierOrder supplyOrder step.layout out
 
 /-- The actual endpoint and local rank in the direction chosen for the scan. -/
 def rankedEndpoint (outgoing : Bool) : Id ≃
@@ -71,9 +71,9 @@ theorem rankedEndpoint_lt (outgoing : Bool) (a b : Id)
       (step.rankedEndpoint outgoing i.val).2 = ref (move i) :=
     step.rankedEndpoint_ref outgoing v i
   rw [show a = aa.val from rfl, show b = bb.val from rfl, rank aa, rank bb, ref.lt_iff_lt]
-  change ((G).compactIdentifierKey supplyNumbers step.layout out
+  change ((G).compactIdentifierKey supplyOrder step.layout out
       ((G).shiftSlot (-laneCoord v) a) : Fin _) <
-    (G).compactIdentifierKey supplyNumbers step.layout out
+    (G).compactIdentifierKey supplyOrder step.layout out
       ((G).shiftSlot (-laneCoord v) b) ↔ _
   unfold childSlotKey slotReference
   rw [← same]

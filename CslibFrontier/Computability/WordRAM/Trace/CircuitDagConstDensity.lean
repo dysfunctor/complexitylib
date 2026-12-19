@@ -121,19 +121,11 @@ theorem InputArgPrevOk.mono {D : AugDag} {K : DagCache} {budget i c₁ c₂ : �
 
 /-! ### `AllGatesTrue` constructor lemmas -/
 
-private theorem allGates_eval {D : AugDag} (hD : D.ChildrenEarlier) {i : ℕ} {x : AugNode}
-    (hx : D.nodes[i]? = some x) :
-    D.allGates.getD i false = x.allGatesStep (fun j => D.allGates.getD j false) := by
-  rw [allGates_getD_eq_fold]
-  rw [D.fold_of_getElem? DagNode.allGatesStep false hx (fun _ => hD.lt hx)
-    (fun _ _ h => x.allGatesStep_congr h)]
-  exact x.allGatesStep_congr fun j _ => (allGates_getD_eq_fold D j).symm
-
 theorem allGates_leaf {D : AugDag} (hD : D.ChildrenEarlier) {i n : ℕ} {cd : RawCode}
     (hx : D.nodes[i]? = some (.leaf n cd)) (hall : ∀ w ∈ cd.2, n ≤ w) :
     AllGatesTrue D i := by
   unfold AllGatesTrue
-  rw [allGates_eval hD hx]
+  rw [hD.allGates_eq hx]
   simp only [DagNode.allGatesStep, List.all_eq_true, decide_eq_true_eq]
   exact hall
 
@@ -141,48 +133,48 @@ theorem allGates_comp_left {D : AugDag} (hD : D.ChildrenEarlier) {i n d c : ℕ}
     (hx : D.nodes[i]? = some (.comp n d c)) (hd : AllGatesTrue D d) :
     AllGatesTrue D i := by
   unfold AllGatesTrue at hd ⊢
-  rw [allGates_eval hD hx]
+  rw [hD.allGates_eq hx]
   simp only [DagNode.allGatesStep, hd, Bool.true_or]
 
 theorem allGates_comp_right {D : AugDag} (hD : D.ChildrenEarlier) {i n d c : ℕ}
     (hx : D.nodes[i]? = some (.comp n d c)) (hc : AllGatesTrue D c) :
     AllGatesTrue D i := by
   unfold AllGatesTrue at hc ⊢
-  rw [allGates_eval hD hx]
+  rw [hD.allGates_eq hx]
   simp only [DagNode.allGatesStep, hc, Bool.or_true]
 
 theorem allGates_append {D : AugDag} (hD : D.ChildrenEarlier) {i n c d : ℕ}
     (hx : D.nodes[i]? = some (.append n c d)) (hc : AllGatesTrue D c) (hd : AllGatesTrue D d) :
     AllGatesTrue D i := by
   unfold AllGatesTrue at hc hd ⊢
-  rw [allGates_eval hD hx]
+  rw [hD.allGates_eq hx]
   simp only [DagNode.allGatesStep, hc, hd, Bool.and_self]
 
 theorem allGates_parallel {D : AugDag} (hD : D.ChildrenEarlier) {i n p a b : ℕ}
     (hx : D.nodes[i]? = some (.parallel n p a b)) (ha : AllGatesTrue D a) (hb : AllGatesTrue D b) :
     AllGatesTrue D i := by
   unfold AllGatesTrue at ha hb ⊢
-  rw [allGates_eval hD hx]
+  rw [hD.allGates_eq hx]
   simp only [DagNode.allGatesStep, ha, hb, Bool.and_self]
 
 theorem allGates_replicate {D : AugDag} (hD : D.ChildrenEarlier) {i n k c : ℕ}
     (hx : D.nodes[i]? = some (.replicate n k c)) (hc : AllGatesTrue D c) :
     AllGatesTrue D i := by
   unfold AllGatesTrue at hc ⊢
-  rw [allGates_eval hD hx]
+  rw [hD.allGates_eq hx]
   simp only [DagNode.allGatesStep, hc]
 
 theorem allGates_propagate {D : AugDag} (hD : D.ChildrenEarlier) {i count : ℕ}
     (hx : D.nodes[i]? = some (.propagate count)) : AllGatesTrue D i := by
   unfold AllGatesTrue
-  rw [allGates_eval hD hx]
+  rw [hD.allGates_eq hx]
   rfl
 
 theorem allGates_pi {D : AugDag} (hD : D.ChildrenEarlier) {i n k : ℕ} {fam : AugFamily}
     (hx : D.nodes[i]? = some (.pi n k fam))
-    (h : DagCodeFamilyPrev.outputsAllGates fam n k = true) : AllGatesTrue D i := by
+    (h : DagCodeFamilyGates.outputsAllGates fam n k = true) : AllGatesTrue D i := by
   unfold AllGatesTrue
-  rw [allGates_eval hD hx]
+  rw [hD.allGates_eq hx]
   exact h
 
 theorem allGates_balanced {D : AugDag}
@@ -192,7 +184,7 @@ theorem allGates_balanced {D : AugDag}
     (h1 : k = 1 → ∀ w ∈ (DagCodeFamily.member fam 0).2, n ≤ w)
     (h2 : 2 ≤ k → AllGatesTrue D op) : AllGatesTrue D i := by
   unfold AllGatesTrue at h0 h2 ⊢
-  rw [allGates_eval hD hx]
+  rw [hD.allGates_eq hx]
   simp only [DagNode.allGatesStep]
   split_ifs with hk0 hk1
   · exact h0 hk0
@@ -322,7 +314,7 @@ theorem outPreBound_append_allGates {D : AugDag} (hD : D.ChildrenEarlier) (hB : 
   intro w hw
   left
   intro o ho
-  have hge := allGates_spec hD hB i (allGates_append hD hx hAGc hAGd) w
+  have hge := allGates_spec hD hB.gateOutputArities i (allGates_append hD hx hAGc hAGd) w
   rw [D.inputs_of_getElem? hx, DagNode.inputs, hD.code_eq hx] at hge
   exact hw.not_ge (hge (List.mem_append_left _ (List.mem_of_getElem? ho)))
 
@@ -446,7 +438,7 @@ theorem outPreBound_comp {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache} {i
 
 theorem outPreBound_pi_allGates_one {D : AugDag} {K : DagCache} {i n k : ℕ} {fam : AugFamily}
     (hx : D.nodes[i]? = some (.pi n k fam))
-    (hAG : DagCodeFamilyPrev.outputsAllGates fam n k = true)
+    (hAG : DagCodeFamilyGates.outputsAllGates fam n k = true)
     (hout : ∀ t, (DagCodeFamily.member fam t).2.length = 1) :
     OutPreBound D K i 1 := by
   intro fuel w hf _
@@ -474,7 +466,7 @@ theorem outPreBound_pi_allGates_one {D : AugDag} {K : DagCache} {i n k : ℕ} {f
         intro r _
         simp only [beq_iff_eq]
         intro heq
-        have hge := DagCodeFamilyPrev.outputsAllGates_spec fam n k hAG t htk w
+        have hge := DagCodeFamilyGates.outputsAllGates_spec fam n k hAG t htk w
           (List.mem_of_getElem? heq)
         omega
       rw [hnil]; simp
@@ -799,7 +791,8 @@ theorem inputArgPrevOk_comp_allGates {D : AugDag} (hD : D.ChildrenEarlier) (hB :
             | nil => rfl
             | cons o rest =>
               have hmem := (hspec o).1 List.mem_cons_self
-              have hge := allGates_spec hD hB c hAGc w (List.mem_of_getElem? hmem.2)
+              have hge := allGates_spec hD hB.gateOutputArities c hAGc w
+                (List.mem_of_getElem? hmem.2)
               omega
           rw [hos, hnil]; dsimp only
           obtain ⟨hne, hge⟩ := hcIn fl r w (K.arity c) hclt hfn' (hcn ▸ hw) (by omega)
@@ -1666,7 +1659,7 @@ private theorem buildChain_bounds {D : AugDag}
     · exact allGates_comp_right hD h3x hAGf
     · refine allGates_comp_left hD h3x (allGates_parallel hD h2x ?_ hAGs)
       unfold AllGatesTrue
-      rw [allGates_eval hD h1x]
+      rw [hD.allGates_eq h1x]
       simp [DagNode.allGatesStep, ha]
   have hPreId : OutPreBound D K idn 1 := by
     simpa [WireExpr.fanout] using outPreBound_wire (K := K) h1x (by simp [WireExpr.Nondeg])
@@ -1768,7 +1761,7 @@ private theorem buildHalves_id_props {D : AugDag} (hD : D.ChildrenEarlier)
     K.arity h = 0 ∧ K.outputCount h = (1 + 1) * r ∧ D.allGates.getD h false = false ∧
     ∀ u < r + r, D.outDesc K D.nodes.length h u = some u := by
   have hid0_AG : D.allGates.getD id0 false = false := by
-    rw [allGates_eval hD hid0x]; simp only [DagNode.allGatesStep, beq_eq_false_iff_ne]; omega
+    rw [hD.allGates_eq hid0x]; simp only [DagNode.allGatesStep, beq_eq_false_iff_ne]; omega
   dsimp only [DagState.buildHalves] at hHIn ⊢
   rcases hr1 : sc.push (.parallel (1 * r) (1 * r) id0 id0) with ⟨sc1, par⟩
   rcases hr2 : sc1.push (.wire (0 * 2 + 1 * r + (0 * 2 + 1 * r)) ((0 + 0) * 2 + (1 + 1) * r)
@@ -1792,11 +1785,11 @@ private theorem buildHalves_id_props {D : AugDag} (hD : D.ChildrenEarlier)
     rw [(hK _).2.1, hD.code_eq h3x, DagNode.eval, length_compCode_outputs, hD.code_eq h2x]
     simp [DagNode.eval]
   have hpar_AG : D.allGates.getD par false = false := by
-    rw [allGates_eval hD h1x]; simp only [DagNode.allGatesStep, hid0_AG, Bool.and_self]
+    rw [hD.allGates_eq h1x]; simp only [DagNode.allGatesStep, hid0_AG, Bool.and_self]
   have hw_AG : D.allGates.getD w false = false := by
-    rw [allGates_eval hD h2x]; simp only [DagNode.allGatesStep, beq_eq_false_iff_ne]; omega
+    rw [hD.allGates_eq h2x]; simp only [DagNode.allGatesStep, beq_eq_false_iff_ne]; omega
   have hres_AG : D.allGates.getD (sc2.push (.comp ((1 + 1) * r) w par)).2 false = false := by
-    rw [allGates_eval hD h3x]; simp only [DagNode.allGatesStep, hw_AG, hpar_AG, Bool.or_self]
+    rw [hD.allGates_eq h3x]; simp only [DagNode.allGatesStep, hw_AG, hpar_AG, Bool.or_self]
   refine ⟨⟨w, par, h3x⟩, hres_A, hres_O, hres_AG, fun u hu => ?_⟩
   rw [D.outDesc_eq hD hK D.nodes.length _ h3lt u, hD.code_eq h3x]
   have hid0Code : D.code id0 = ([], List.range r) := by
@@ -1877,7 +1870,7 @@ private theorem buildLayer_one_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier)
   have hAGinner : AllGatesTrue D inner := allGates_comp_left hD h3x hAGrep
   have hAGl : AllGatesTrue D l := allGates_comp_right hD h5x hAGinner
   have hAGg : D.allGates.getD g false = false := by
-    rw [allGates_eval hD h1x]; simp only [DagNode.allGatesStep, beq_eq_false_iff_ne]; omega
+    rw [hD.allGates_eq h1x]; simp only [DagNode.allGatesStep, beq_eq_false_iff_ne]; omega
   have hAg := cacheArity_wire hD hK h1x
   have hArep : K.arity rep = K.arity cmp := by
     rw [cacheArity hK rep, hD.code_eq h2x, cacheArity hK cmp]
@@ -1969,7 +1962,7 @@ private theorem buildLayer_one_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier)
             simp only [hsupG.1, hnt4, ↓reduceIte, hcmpL]
             set Q := fun u => decide (u < r + r) &&
               D.evalPred K D.nodes.length (.shift 0 :: .out g (some ((1 + 1) * r)) :: stps) tgt u
-            cases hopt : listPrevIdx (argWires (comparator key asc).code) Q
+            cases hopt : listPrevIdx? (argWires (comparator key asc).code) Q
                 (min lim' (K.arity cmp)) with
             | none =>
               simp only [PrevResult.ofOption]
@@ -1987,9 +1980,8 @@ private theorem buildLayer_one_argPrevPred {D : AugDag} (hD : D.ChildrenEarlier)
                 simp only [Q, decide_eq_true hu, Bool.true_and, evalPred_shift, Nat.zero_add,
                   evalPred_out_some, hgOut u hu, decide_eq_true (show u < (1 + 1) * r by omega),
                   Bool.true_and, hev]
-              obtain ⟨idx, hidx, hget⟩ := List.mem_iff_getElem.1 hmem
-              have hF := (listPrevIdx_eq_none_iff.1 hopt) idx (by omega) u
-                (by rw [List.getElem?_eq_getElem hidx, hget])
+              have hF := (listPrevIdx?_eq_none_iff.mp hopt) u (by
+                rwa [List.take_of_length_le (by omega)])
               rw [hQu] at hF; cases hF
             | some j =>
               simp only [PrevResult.ofOption, Nat.zero_add]
@@ -2097,7 +2089,7 @@ private theorem buildChain_sort_one {D : AugDag}
   simp only [hr1, hr2, hr3, hr4, hr5] at hSIn ⊢
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x⟩ := dag_pushes hSIn [hr1, hr2, hr3, hr4, hr5]
   have hAGidn : AllGatesTrue D idn := by
-    unfold AllGatesTrue; rw [allGates_eval hD h1x]; simp [DagNode.allGatesStep]
+    unfold AllGatesTrue; rw [hD.allGates_eq h1x]; simp [DagNode.allGatesStep]
   have hAGpar : AllGatesTrue D par := allGates_parallel hD h2x hAGidn hAGm
   have hAGinner : AllGatesTrue D inner := allGates_comp_left hD h3x hAGpar
   have hAidn := cacheArity_wire hD hK h1x
@@ -3289,18 +3281,18 @@ theorem buildBroadcast_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x, h6x, h7x, h8x, h9x, h10x, h11x, h12x⟩ :=
     dag_pushes hIn [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9, hr10, hr11, hr12]
   have hAGsrcs : AllGatesTrue D srcs :=
-    allGates_pi hD h1x (by simp [DagCodeFamilyPrev.outputsAllGates, inp, R])
+    allGates_pi hD h1x (by simp [DagCodeFamilyGates.outputsAllGates, inp, R])
   have hAGlnks : AllGatesTrue D lnks :=
-    allGates_pi hD h2x (by simp [DagCodeFamilyPrev.outputsAllGates, inp, R])
+    allGates_pi hD h2x (by simp [DagCodeFamilyGates.outputsAllGates, inp, R])
   have hAGprop : AllGatesTrue D prop := allGates_propagate hD h4x
   have hAGrep : AllGatesTrue D rep := allGates_replicate hD h5x hAGprop
   have hAGscans : AllGatesTrue D scans := allGates_comp_left hD h7x hAGrep
   have hAGvals : AllGatesTrue D vals := allGates_comp_left hD h8x hAGscans
   have hPreSrcs : OutPreBound D K srcs 1 :=
-    outPreBound_pi_allGates_one h1x (by simp [DagCodeFamilyPrev.outputsAllGates, inp, R])
+    outPreBound_pi_allGates_one h1x (by simp [DagCodeFamilyGates.outputsAllGates, inp, R])
       (fun t => by simp [DagCodeFamily.member, AugFamily.memberCode])
   have hPreLnks : OutPreBound D K lnks 1 :=
-    outPreBound_pi_allGates_one h2x (by simp [DagCodeFamilyPrev.outputsAllGates, inp, R])
+    outPreBound_pi_allGates_one h2x (by simp [DagCodeFamilyGates.outputsAllGates, inp, R])
       (fun t => by simp [DagCodeFamily.member, AugFamily.memberCode]; split_ifs <;> simp)
   have hPreApp1 : OutPreBound D K app1 1 := by
     simpa using outPreBound_append_allGates hD hB hK h3x hAGsrcs hAGlnks hPreSrcs hPreLnks
@@ -3317,7 +3309,7 @@ theorem buildBroadcast_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.
     have h := outPreBound_append_disj hD hB hK h10x hPreIdn hPreVals fun wire hw => by
       right
       intro o ho
-      have hge := allGates_spec hD hB vals hAGvals wire (List.mem_of_getElem? ho)
+      have hge := allGates_spec hD hB.gateOutputArities vals hAGvals wire (List.mem_of_getElem? ho)
       have hvin : D.inputs vals = inp := by rw [D.inputs_of_getElem? h8x]; rfl
       omega
     simpa using h

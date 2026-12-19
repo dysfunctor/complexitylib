@@ -40,7 +40,7 @@ This module defines compact binary/unary encodings for `WireExpr`, `SubstExpr`, 
 polynomial-time helpers and `WireExpr` evaluators:
 
 * binary arithmetic, list deduplication, binary indexing, `listSum_binary`, `dagLocate`,
-  `maxOptList`, `listPrevIdx`, `argWires`, `dagArity`, and `argSlots`;
+  `maxOptList`, `listPrevIdx?`, `argWires`, `dagArity`, and `argSlots`;
 * `WireExpr` constructors, `WireExpr.eval`, `WireExpr.rangeBound`, `WireExpr.inputImage`, and
   capped `wireCandsBounded` / `wirePreimagesBounded`.
 
@@ -231,13 +231,34 @@ theorem maxOptList_polyTime {l : γ → List (Option ℕ)}
   | nil => rfl
   | cons v vs ih => rw [List.foldr_cons, maxOptList, ih]
 
-/-- `listPrevIdx l (P x) k` in polynomial time for any polytime list `l`, predicate `P`, and
+-- The circuit machine computes the last match by filtering a bounded list of indices.
+private theorem prev_eq_last (l : List ℕ) (P : ℕ → Bool) (k : ℕ) :
+    listPrevIdx? l P k =
+      ((List.range (min k l.length)).filter fun j => (l[j]?).any P).getLast? := by
+  apply eq_of_exists_mem_ge_iff
+  intro a
+  rw [exists_mem_listPrevIdx?_iff]
+  let xs := (List.range (min k l.length)).filter fun m => (l[m]?).any P
+  have mem (j : ℕ) : j ∈ xs ↔ j < min k l.length ∧ ∃ w, l[j]? = some w ∧ P w = true := by
+    simp [xs, Option.any_eq_true]
+  constructor
+  · rintro ⟨j, haj, hj, w, hw, hP⟩
+    have hlt := (List.getElem?_eq_some_iff.mp hw).1
+    have hm := (mem j).mpr ⟨lt_min hj hlt, w, hw, hP⟩
+    have hs : xs.Pairwise (· ≤ ·) := (List.pairwise_lt_range.filter _).imp Nat.le_of_lt
+    exact ⟨_, List.getLast?_eq_some_getLast (List.ne_nil_of_mem hm),
+      haj.trans (hs.rel_getLast hm)⟩
+  · rintro ⟨i, hi, hai⟩
+    obtain ⟨hlt, hit⟩ := (mem i).mp (List.mem_of_getLast? hi)
+    exact ⟨i, hai, (lt_min_iff.mp hlt).1, hit⟩
+
+/-- `listPrevIdx? l (P x) k` in polynomial time for any polytime list `l`, predicate `P`, and
 binary bound `k`. -/
 theorem listPrevIdx_polyTime {l : γ → List ℕ} {P : γ → ℕ → Bool} {k : γ → ℕ}
     (hl : ComputableInPolyTime l encIn (encList encNat))
     (hP : ComputableInPolyTime (fun p : γ × ℕ => P p.1 p.2) (encProd encIn encNat) encBool)
     (hk : ComputableInPolyTime k encIn encNat) :
-    ComputableInPolyTime (fun x => listPrevIdx (l x) (P x) (k x)) encIn (encOption encNat) := by
+    ComputableInPolyTime (fun x => listPrevIdx? (l x) (P x) (k x)) encIn (encOption encNat) := by
   have hrange := range_binary' (binary_min_unary' (length_list' hl) hk)
   have hfilt := filterWithInput (test := fun x j => ((l x)[j]?).any (P x)) hrange (by
     poly_fields ⟨hx, hj⟩ from encProd encIn encNat
@@ -249,7 +270,7 @@ theorem listPrevIdx_polyTime {l : γ → List ℕ} {P : γ → ℕ → Bool} {k 
     cases (l p.1)[p.2]? <;> rfl)
   have hlast := (ComputableInPolyTime.head? encNat).comp (listReverseWithInput hfilt)
   refine hlast.of_enc_eq fun x => ?_
-  simp only [listPrevIdx, Function.comp_apply, List.head?_reverse, Nat.min_comm (k x)]
+  simp only [prev_eq_last, Function.comp_apply, List.head?_reverse, Nat.min_comm (k x)]
 
 /-- `argWires` of a raw circuit code in polynomial time. -/
 theorem argWires_polyTime {c : γ → RawCode}

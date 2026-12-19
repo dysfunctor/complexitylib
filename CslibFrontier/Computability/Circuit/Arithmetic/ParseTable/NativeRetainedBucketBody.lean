@@ -9,13 +9,11 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeOldFactorDispatch
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketInput
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TerminalFieldTape
 public import CslibFrontier.Computability.WordRAM.CopyExact
 public import CslibFrontier.Computability.WordRAM.Trace.JobArrayEmitter
 public import CslibFrontier.Computability.WordRAM.UniformRecord
 import all CslibFrontier.Computability.WordRAM.UniformRecord
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeOldFactorDispatch
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TerminalFieldTape
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketReplay
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyNativeWeightedBucket
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyPhysicalClock

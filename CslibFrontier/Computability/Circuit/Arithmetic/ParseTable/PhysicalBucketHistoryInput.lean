@@ -113,7 +113,7 @@ theorem historyRawFrame_preparation_of_footprint {h low r k w hidden m n T : ℕ
     16 ≤ n → m + 1 ≤ n → T ≤ n ^ 2 → hidden ≤ n ^ 2 →
     (frameWords frame).length + 1 ≤ n ^ 2 → Fits m ((frameWords frame).length + 1) →
     (∀ i, Fits m (head i)) → (∀ ins ∈ p, FitsFields m (fields (some ins))) →
-    4 * (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 := by
+    (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 := by
   intro frame hn hm hT hHidden hCells hEnd hRegs hFields
   exact packet_preparation_of_footprint head p (historyPacketRefs cut)
     (publicTape start slice) tape (historyRawFrame_length head v start slice p cut tape bits hCut)
@@ -176,7 +176,7 @@ theorem exists_history_private_machine :
       hTime hRows hK hW hArith hTwo hSmall
   have execution := serializedProcessor_exec words y hRun
   rw [Nat.add_right_comm 3877 _ 1] at execution
-  have hSetup : 4 * (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 :=
+  have hSetup : (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 :=
     historyRawFrame_preparation_of_footprint head v start slice p cut history bits hCut
       h16 hWidth hTicks hHistory hCells hEnd hHead hFields
   obtain ⟨halt, out⟩ := machine n m T frame (y.regs inputVerdict) hThreshold

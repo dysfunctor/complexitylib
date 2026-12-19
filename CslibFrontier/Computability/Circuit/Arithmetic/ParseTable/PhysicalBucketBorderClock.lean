@@ -92,7 +92,7 @@ theorem packet_preparation_of_footprint {ports f c hidden r m n T : ℕ}
     16 ≤ n → m + 1 ≤ n → T ≤ n ^ 2 → (frameWords frame).length + 1 ≤ n ^ 2 →
     Fits m ((frameWords frame).length + 1) → (∀ i, Fits m (head i)) →
     (∀ ins ∈ p, FitsFields m (fields (some ins))) → (hidden ≤ n ^ 2 ∨ hidden ≤ 4 * ports) →
-    4 * (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 := by
+    (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 := by
   intro frame len hn hm hT hCells hEnd hRegs hFields hHidden
   unfold inputBase at len
   have hHead : InputFits m (List.ofFn head) := by

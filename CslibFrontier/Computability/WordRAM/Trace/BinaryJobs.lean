@@ -18,6 +18,21 @@ memory records without reading mutable memory. A single address-sorted verifier 
 the public clock checks the entire memory record. The resulting sum identity works
 for any additive weight assigned to the accepted job lists.
 
+## Main definitions
+
+* `nativeJobs` records commands during native random execution.
+* `generateWith` builds a trace from a single-tick function. `generate` uses `nativeEvent`.
+* `clockRows` pads the log to a public length. `sortGenerated` checks it with a circuit.
+* `verifyJobs` combines generation and sorting. `JobPath.accepted` decodes successful jobs.
+
+## Main results
+
+* `generateWith_eq` allows bounded-register replacement of the tick implementation.
+* `generate_log_bound` bounds the probe count, addresses and values.
+* `sortGenerated_eq_replay` characterizes acceptance by memory replay.
+* `sum_verifyJobs` identifies the slot sum with the native execution sum.
+* `JobPath.accepted_cost` bounds the encoded size of accepted jobs.
+
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 14,
@@ -32,12 +47,14 @@ open Jobs
 
 variable {B : Basis} {r : ℕ}
 
-private def view : RandCfg r → Result r
+/-- Forget mutable memory and retain the register, halt or fault result. -/
+@[expose] def view : RandCfg r → Result r
   | .running s => .next ⟨s.pc, s.data.regs⟩
   | .halted v _ => .halt v
   | .faulted => .fault
 
-private def emitAt (p : List (Instruction B r)) : Result r → Option (List Command)
+/-- Read commands from a running state. A terminal state emits no commands. -/
+@[expose] def emitAt (p : List (Instruction B r)) : Result r → Option (List Command)
   | .next s => emit p s
   | _ => some []
 
@@ -48,12 +65,13 @@ structure JobPath (r : ℕ) where
   /-- All private job commands, in issue order. -/
   commands : List Command
 
-private def prepend (es : List Command) (z : JobPath r) : JobPath r :=
+/-- Prefix a path with the commands of an earlier tick. -/
+@[expose] def prepend (es : List Command) (z : JobPath r) : JobPath r :=
   ⟨z.result, es ++ z.commands⟩
 
 /-- Native oracle execution recording the job instructions from the registers seen on
 this particular path. A malformed append rejects the path. -/
-def nativeJobs (w : ℕ) (p : List (Instruction B r)) :
+@[expose] def nativeJobs (w : ℕ) (p : List (Instruction B r)) :
     ℕ → RandCfg r → ProbComp (Option (JobPath r))
   | 0, c => pure (some ⟨view c, []⟩)
   | t + 1, c =>
@@ -120,24 +138,50 @@ structure Generated (r : ℕ) extends JobPath r where
   /-- The memory probes produced by the local instructions in public order. -/
   log : List Probe
 
-/-- Prepend one tick’s commands and probes to its chronological suffix. -/
+/-- Prepend one tick's commands and probes to its chronological suffix. -/
 @[expose] def consLog (es : List Command) (ps : List Probe) (z : Generated r) : Generated r :=
   ⟨⟨z.result, es ++ z.commands⟩, ps ++ z.log⟩
 
-/-- Trace generation uses only register state, program and supplied slots. The memory
-word carried by a load is supplied by its slot. -/
-def generate (w : ℕ) (p : List (Instruction B r)) :
+/-- One transaction of a running public path. -/
+structure Event (r : ℕ) where
+  /-- Continuing register state, halt, or fault. -/
+  next : Result r
+  /-- Memory accesses in this tick, at most one. -/
+  log : List Probe
+  /-- Job instructions emitted by this tick, at most one. -/
+  commands : List Command
+
+/-- The single-tick interface used by the bounded path and job checker. -/
+@[expose] def nativeEvent (w : ℕ) (p : List (Instruction B r)) (s : Registers r) (x : Slot w) :
+    Option (Event r) := do
+  let cmds ← emit p s
+  if (loadAddress (erase p) s).isSome ∨ x.2.val = 0 then
+    let u ← localTick w (erase p) s x.2.val x.1
+    some ⟨u, probes (erase p) s x.2.val, cmds⟩
+  else none
+
+/-- Generate a complete chronological trace from a single-tick implementation.
+A terminal slot has exactly one padding choice. -/
+@[expose] def generateWith (w : ℕ) (event : Registers r → Slot w → Option (Event r)) :
     (t : ℕ) → (Fin t → Slot w) → Result r → Option (Generated r)
   | 0, _, z => some ⟨⟨z, []⟩, []⟩
-  | t + 1, xs, z =>
-    let x := xs 0
-    match z with
-    | .next s => (emit p s).bind fun es =>
-      if (loadAddress (erase p) s).isSome ∨ x.2.val = 0 then
-        (localTick w (erase p) s x.2.val x.1).bind fun u =>
-          (generate w p t (Fin.tail xs) u).map (consLog es (probes (erase p) s x.2.val))
-      else none
-    | u => if x = (false, 0) then generate w p t (Fin.tail xs) u else none
+  | t + 1, xs, .next s => (event s (xs 0)).bind fun e =>
+    (generateWith w event t (Fin.tail xs) e.next).map (consLog e.commands e.log)
+  | t + 1, xs, u => if xs 0 = (false, 0) then generateWith w event t (Fin.tail xs) u else none
+
+/-- Generate a trace from the native single-tick function without reading mutable memory. -/
+@[expose] def generate (w : ℕ) (p : List (Instruction B r)) :=
+  generateWith w (nativeEvent w p)
+
+private theorem generate_next (w : ℕ) (p : List (Instruction B r)) (t : ℕ)
+    (xs : Fin (t + 1) → Slot w) (s : Registers r) :
+    generate w p (t + 1) xs (.next s) = (emit p s).bind fun es =>
+      if (loadAddress (erase p) s).isSome ∨ (xs 0).2.val = 0 then
+        (localTick w (erase p) s (xs 0).2.val (xs 0).1).bind fun u =>
+          (generate w p t (Fin.tail xs) u).map (consLog es (probes (erase p) s (xs 0).2.val))
+      else none := by
+  simp only [generate, generateWith, nativeEvent]
+  cases emit p s <;> cases localTick w (erase p) s (xs 0).2.val (xs 0).1 <;> split <;> rfl
 
 private def reviewed (m : ℕ → ℕ) (o : Option (Generated r)) : Option (JobPath r) :=
   o.bind fun z => if (Probe.replayMemory z.log m).isSome then some z.toJobPath else none
@@ -164,15 +208,15 @@ private theorem reviewed_generate (w : ℕ) (p : List (Instruction B r)) (t : �
     (c : RandCfg r) (m : ℕ → ℕ) (hc : Compatible c m) :
     reviewed m (generate w p t xs (view c)) = replayJobs w p t xs c := by
   induction t generalizing c m with
-  | zero => simp [generate, reviewed, Probe.replayMemory, replayJobs]
+  | zero => simp [generate, generateWith, reviewed, Probe.replayMemory, replayJobs]
   | succ t ih =>
     cases c with
     | halted v d | faulted =>
       rw [replayJobs, checkSlot_terminal _ _ _ (by simp) (xs 0)]
-      simp only [view, generate, emitAt, Option.bind_some]
+      simp only [view, generate, generateWith, emitAt, Option.bind_some]
       split
       · simpa only [Option.bind_some, show prepend ([] : List Command) = @id (JobPath r) from rfl,
-          Option.map_id_fun, view, id_eq] using ih (Fin.tail xs) _ m hc
+          Option.map_id_fun, view, generate, id_eq] using ih (Fin.tail xs) _ m hc
       · rfl
     | running st =>
       obtain rfl := hc st rfl
@@ -183,7 +227,7 @@ private theorem reviewed_generate (w : ℕ) (p : List (Instruction B r)) (t : �
       change reviewed mem (generate w p (t + 1) xs (.next s)) =
         replayJobs w p (t + 1) xs (.running (s.attach mem))
       rw [replayJobs, checkSlot_running]
-      simp only [generate, view, emitAt, Registers.attach]
+      simp only [generate_next, view, emitAt, Registers.attach]
       cases he : emit p s with
       | none => rfl
       | some es =>
@@ -215,33 +259,6 @@ private def Bounded (w : ℕ) : Result r → Prop
   | .next s => ∀ i, Fits w (s.regs i)
   | _ => True
 
-/-- One transaction of a running public path. -/
-structure Event (r : ℕ) where
-  /-- Continuing register state, halt, or fault. -/
-  next : Result r
-  /-- Memory accesses in this tick, at most one. -/
-  log : List Probe
-  /-- Job instructions emitted by this tick, at most one. -/
-  commands : List Command
-
-/-- The single-tick interface used by the bounded path and job checker. -/
-@[expose] def nativeEvent (w : ℕ) (p : List (Instruction B r)) (s : Registers r) (x : Slot w) :
-    Option (Event r) := do
-  let cmds ← emit p s
-  if (loadAddress (erase p) s).isSome ∨ x.2.val = 0 then
-    let u ← localTick w (erase p) s x.2.val x.1
-    some ⟨u,probes (erase p) s x.2.val,cmds⟩
-  else none
-
-/-- Generate a complete chronological trace from a single-tick implementation.
-A terminal slot has exactly one padding choice. -/
-@[expose] def generateWith (w : ℕ) (event : Registers r → Slot w → Option (Event r)) :
-    (t : ℕ) → (Fin t → Slot w) → Result r → Option (Generated r)
-  | 0, _, z => some ⟨⟨z, []⟩, []⟩
-  | t + 1, xs, .next s => (event s (xs 0)).bind fun e =>
-    (generateWith w event t (Fin.tail xs) e.next).map (consLog e.commands e.log)
-  | t + 1, xs, u => if xs 0 = (false, 0) then generateWith w event t (Fin.tail xs) u else none
-
 /-- Replacing native ticks by equal bounded-register events preserves every path's
 terminal result, probe log and command stream, including rejected slot assignments. -/
 theorem generateWith_eq (w : ℕ) (p : List (Instruction B r))
@@ -264,9 +281,9 @@ theorem generateWith_eq (w : ℕ) (p : List (Instruction B r))
     | next st =>
       rw [generateWith, hevent _ _ hb]
       cases he : emit p st with
-      | none => simp [nativeEvent, generate, he]
+      | none => simp [nativeEvent, generate_next, he]
       | some es =>
-        simp only [nativeEvent, generate, he, Option.bind_some]
+        simp only [nativeEvent, generate_next, he, Option.bind_some]
         split
         · rename_i hg
           cases hu : localTick w (erase p) st (xs 0).2.val (xs 0).1 with
@@ -284,21 +301,21 @@ private theorem generate_bounds (w : ℕ) (p : List (Instruction B r)) (t : ℕ)
     z.log.length ≤ t ∧ ∀ a ∈ z.log, Fits w a.address ∧ Fits w a.value := by
   induction t generalizing s z with
   | zero =>
-    simp only [generate, Option.some.injEq] at hz
+    simp only [generate, generateWith, Option.some.injEq] at hz
     subst z; simp
   | succ t ih =>
     cases s with
     | halt v | fault =>
-      simp only [generate] at hz
+      simp only [generate, generateWith] at hz
       split at hz
       · obtain ⟨hl, hp⟩ := ih _ _ hs _ hz
         exact ⟨hl.trans (Nat.le_succ _), hp⟩
       · contradiction
     | next s =>
       cases he : emit p s with
-      | none => simp [generate, he] at hz
+      | none => simp [generate_next, he] at hz
       | some es =>
-        simp only [generate, he, Option.bind_some] at hz
+        simp only [generate_next, he, Option.bind_some] at hz
         split at hz
         · rename_i hg
           cases hu : localTick w (erase p) s (xs 0).2.val (xs 0).1 with
@@ -329,12 +346,12 @@ theorem generate_log_bound (w : ℕ) (p : List (Instruction B r)) (t : ℕ) (xs 
     (s : Registers r) (hs : ∀ i, Fits w (s.regs i)) {z : Generated r}
     (hz : generate w p t xs (.next s) = some z) :
     z.log.length ≤ t ∧ ∀ a ∈ z.log, Fits w a.address ∧ Fits w a.value := by
-  obtain ⟨hl, hb⟩ := generate_bounds w p t xs (.next s) hs z hz
-  exact ⟨hl, hb⟩
+  exact generate_bounds w p t xs (.next s) hs z hz
 
 open Circuits.Boolean Probe
 
-private def clockRows (t : ℕ) (log : List Probe) (m : ℕ → ℕ) : Fin (2 ^ Nat.clog 2 t) → Probe :=
+/-- Pad the chronological log to the next power of two determined by the clock. -/
+@[expose] def clockRows (t : ℕ) (log : List Probe) (m : ℕ → ℕ) : Fin (2 ^ Nat.clog 2 t) → Probe :=
   fun i => ((padded (Nat.clog 2 t) log m)[i.val]?).getD (.read 0 (m 0))
 
 private theorem ofFn_clockRows (t : ℕ) (log : List Probe) (m : ℕ → ℕ) (h : log.length ≤ t) :
@@ -351,7 +368,7 @@ private theorem eval_clockRows (w t : ℕ) (log : List Probe) (m : ℕ → ℕ) 
     (traceCheck d w w).eval interpretation (traceInput d w w (clockRows t log m) m) 0 = true ↔
       (replayMemory log m).isSome := by
   have hrow (i) : (clockRows t log m i) = .read 0 (m 0) ∨ clockRows t log m i ∈ log := by
-    have hh := List.mem_ofFn.mpr (show ∃ j, clockRows t log m j = clockRows t log m i from ⟨i,rfl⟩)
+    have hh := List.mem_ofFn.mpr (show ∃ j, clockRows t log m j = clockRows t log m i from ⟨i, rfl⟩)
     rw [ofFn_clockRows _ _ _ hlen, padded] at hh
     exact (List.mem_append.mp hh).imp_left List.eq_of_mem_replicate
   have hfit (i) : Fits w (clockRows t log m i).address ∧ Fits w (clockRows t log m i).value := by
@@ -363,7 +380,8 @@ private theorem eval_clockRows (w t : ℕ) (log : List Probe) (m : ℕ → ℕ) 
 
 /-- Apply the public clock's sorter to a supplied chronological path and retain its
 issued commands when the shared memory check accepts. -/
-def sortGenerated (w t : ℕ) (m : ℕ → ℕ) (o : Option (Generated r)) : Option (JobPath r) := do
+@[expose] def sortGenerated (w t : ℕ) (m : ℕ → ℕ)
+    (o : Option (Generated r)) : Option (JobPath r) := do
   let z ← o
   let d := Nat.clog 2 t
   if (traceCheck d w w).eval interpretation (traceInput d w w (clockRows t z.log m) m) 0 then
@@ -409,7 +427,7 @@ theorem sum_verifyJobs {M : Type*} [AddCommMonoid M] (w : ℕ) (p : List (Instru
 
 /-- The issued private inputs on a successful public path. Require output one and
 parse the entire path's command stream under its private input bound. -/
-def JobPath.accepted (cap : ℕ) (z : JobPath r) : Option (List (List Bool)) :=
+@[expose] def JobPath.accepted (cap : ℕ) (z : JobPath r) : Option (List (List Bool)) :=
   match z.result with
   | .halt 1 => decode cap z.commands
   | _ => none

@@ -960,8 +960,8 @@ theorem emitShrinkAbOffRegs_sound {K : Type} [Field K] (N : A.Network K)
   have hextent : ∀ k, (step.abTape v N term (mapOrder.symm k)).extent =
       ∑ i : Fin (quarter (2 ^ j)), N.width (step.motifAbArc (mapOrder.symm k).motif i) := by
     intro k
-    unfold SixPartyLayout.NativeMotifInput.FieldTape.extent
-      SixPartyLayout.NativeMotifInput.FieldTape.lengths abTape
+    unfold BitString.FieldTape.extent
+      BitString.FieldTape.lengths abTape
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [horder]
     rfl

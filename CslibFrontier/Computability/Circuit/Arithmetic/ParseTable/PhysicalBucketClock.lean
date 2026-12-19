@@ -36,7 +36,7 @@ theorem exists_serialized_private_machine :
       ∀ n w T frame value, n₀ ≤ n → InputFits w (frameWords frame) →
         (∃ t ≤ T, Executes w serializedProcessor (.init (frameWords frame)) value t) →
         (frameWords frame).length ≤ n ^ 2 → T ≤ n ^ 2 → w + 1 ≤ n →
-        4 * (requestEncoding (w, T, frame)).length + frameCost frame ≤ n ^ 18 →
+        (requestEncoding (w, T, frame)).length + frameCost frame ≤ n ^ 18 →
         let last := tm.runFrom (tm.initCfg (requestEncoding (w, T, frame))) (n ^ 20)
         last.Halted ∧ last.output = encNat value := by
   exact Circuits.Frontier.SixPartyLayout.NativeRawLocalJob.exists_framed_privateClock
@@ -49,7 +49,7 @@ open Layers Clock Chronological.Fetch
 theorem request_preparation_bound {m T n : ℕ} (frame : RawFrame × List Bool)
     (hCost : frameCost frame ≤ 120 * ((framedInput frame).length + 1))
     (hn : 16 ≤ n) (hLength : (requestEncoding (m, T, frame)).length ≤ n ^ 16) :
-    4 * (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 := by
+    (requestEncoding (m, T, frame)).length + frameCost frame ≤ n ^ 18 := by
   let length := (requestEncoding (m, T, frame)).length
   have hFrame : (framedInput frame).length ≤ length := by
     simp only [length, length_encProd]

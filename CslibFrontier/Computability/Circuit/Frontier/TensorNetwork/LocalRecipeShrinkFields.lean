@@ -229,7 +229,9 @@ theorem read_abPieces (outgoing : Bool) (partyEq : m.party = abParty outgoing) :
     exact ofFn_snd_of_eq (step.sourceWord_abHalf v N term m outgoing S grid z bits partyEq i)
   have packed : (List.ofFn fun i => List.ofFn (oldWords i)).flatten =
       List.ofFn ((step.abTape v N term m).pack oldWords) := by
-    exact (ofFn_sliceFields_symm (step.abTape v N term m).lengths fun i => oldWords i).symm
+    let widths := (step.abTape v N term m).lengths
+    exact (ofFn_sliceFields_symm widths oldWords).symm.trans
+      (congrArg List.ofFn (pack_eq_sliceFields_symm widths oldWords).symm)
   rw [words, packed]
   have stop := pieceOffset_add_le (step.abTape v N term m).extent
     (term.order.motifOrder.symm m.motif).2

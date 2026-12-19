@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.AugmentedReadTrace
-import all CslibFrontier.Computability.WordRAM.Trace.AugmentedReadTrace
 import CslibFrontier.Foundations.Logic.Function.FoldlUpdate
 
 /-!
@@ -16,7 +15,8 @@ import CslibFrontier.Foundations.Logic.Function.FoldlUpdate
 
 Publicly selected command wires are initialization writes to fixed native source
 addresses. Their values, the writer's live probes, and the final output reads go
-through the same sorted memory checker.
+through the same sorted memory checker. Source and destination addresses may repeat.
+The final reads check the requested bits against the memory left by replay.
 
 ## References
 
@@ -49,19 +49,12 @@ theorem commandMemory_eq_extend {a d : ℕ} (src : Fin d → Fin (2 ^ a))
   exact Function.foldl_update_eq_extend (Fin.val_injective.comp hsrc) _
     (fun i => List.mem_ofFn.mpr ⟨i, rfl⟩) m
 
-private theorem replay_write_pairs (ws : List (ℕ × ℕ)) (m : ℕ → ℕ) :
-    replayMemory (ws.map fun q => .write q.1 q.2) m =
-      some (ws.foldl (fun mem cell => Function.update mem cell.1 cell.2) m) := by
-  induction ws generalizing m with
-  | nil => rfl
-  | cons q ws ih => exact ih (Function.update m q.1 q.2)
-
 private theorem replay_commandWrites {a d : ℕ} (src : Fin d → Fin (2 ^ a)) (zs : BitString d)
     (m : ℕ → ℕ) :
     replayMemory (List.ofFn fun i => .write (src i) (zs i).toNat) m =
       some (commandMemory src zs m) := by
-  simpa [commandMemory, List.map_ofFn, Function.comp_def] using replay_write_pairs
-    (List.ofFn fun i => ((src i).val, (zs i).toNat)) m
+  simpa [commandMemory, List.map_ofFn, Function.comp_def] using replay_writes
+    (List.ofFn fun i => ((src i).val, (zs i).toNat)) Prod.fst Prod.snd m
 
 private def commandPins {a w d u n : ℕ} (src : Fin d → Fin (2 ^ a)) :
     Fin ((d + u) * ((a + (w + 1)) + 1) + n) →
@@ -131,17 +124,15 @@ private theorem prefixRows_probes {a w d u : ℕ} (src : Fin d → Fin (2 ^ a)) 
 
 /-- The suffix of the memory trace reads the actual final values after checking
 all live probes from the memory seeded by the command wires. -/
-theorem eval_augmentedWriterCheck {a w d u n base : ℕ}
-    (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))) (hfit : base + n ≤ 2 ^ a)
+theorem eval_augmentedWriterCheck {a w d u n : ℕ}
+    (advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))) (dst : Fin n → Fin (2 ^ a))
     (src : Fin d → Fin (2 ^ a)) (zs : BitString d)
     (xs : BitString (u * ((a + (w + 1)) + 1))) (ys : BitString n) :
-    let dst (i : Fin n) : Fin (2 ^ a) := ⟨base + i, by have := i.isLt; omega⟩
     (augmentedWriterCheck a w d u n advice src dst).eval interpretation
       (Fin.append zs (Fin.append xs ys)) 0 = true ↔
       ∃ mem, replayMemory (List.ofFn (Probe.readProbe a (w + 1) ∘ BitString.block xs))
         (commandMemory src zs (adviceMemory advice)) = some mem ∧
-        ∀ i : Fin n, mem (base + i) = (ys i).toNat := by
-  intro dst
+        ∀ i : Fin n, mem (dst i) = (ys i).toNat := by
   have he := eval_augmentedReadCheck advice dst (prefixRows src zs xs) ys
   simp only [augmentedWriterCheck, Circuit.eval_comp, eval_substituteCircuit, eval_commandPins]
   rw [he, prefixRows_probes, replayMemory_append, replay_commandWrites, Option.bind_some]
@@ -155,5 +146,14 @@ theorem size_augmentedWriterCheck (a w d u n : ℕ)
       (traceCheck (Nat.clog 2 (advice.length + ((d + u) + n))) a (w + 1)).size + 6 := by
   rw [augmentedWriterCheck, Circuit.size_comp, size_augmentedReadCheck, size_substituteCircuit]
   omega
+
+-- Two commands write false and then true to cell zero. With no live probes, both
+-- reads see the last write, so a disagreeing second claim is rejected.
+private example (b : Bool) :
+    (augmentedWriterCheck 1 0 2 0 2 [] (fun _ => 0) (fun _ => 0)).eval interpretation
+      (Fin.append ![false, true] (Fin.append (fun _ : Fin 0 => false) ![true, b])) 0 = true ↔
+      b = true := by
+  rw [eval_augmentedWriterCheck (u := 0)]
+  cases b <;> simp [List.ofFn_succ, replayMemory, commandMemory, Fin.forall_fin_succ]
 
 end Cslib.WordRAM.RegisterTrace.Jobs

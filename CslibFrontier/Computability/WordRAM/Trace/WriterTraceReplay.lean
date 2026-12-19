@@ -90,13 +90,13 @@ private theorem generate_halt_replay (w : ℕ) (p : List (Instruction B r))
     haltMemory mem (generate w p t xs (view c)) =
       (replay w (erase p) t xs c).bind haltedMemory := by
   induction t generalizing c mem with
-  | zero => cases c <;> simp_all [generate, replay, view, haltMemory, haltedMemory, MemoryAgrees,
-      replayMemory]
+  | zero => cases c <;> simp_all [generate, generateWith, replay, view, haltMemory,
+      haltedMemory, MemoryAgrees, replayMemory]
   | succ t ih =>
     cases c with
     | halted v d | faulted =>
       rw [replay, checkSlot_terminal _ _ _ (by simp) (xs 0)]
-      simp only [view, generate]
+      simp only [view, generate, generateWith]
       split
       · simp only [Option.bind_some]
         exact ih _ _ _ hc
@@ -112,7 +112,7 @@ private theorem generate_halt_replay (w : ℕ) (p : List (Instruction B r))
       change haltMemory mem (generate w p (t + 1) xs (.next s)) =
         (replay w (erase p) (t + 1) xs (.running (s.attach mem))).bind haltedMemory
       rw [replay, checkSlot_running]
-      simp only [generate, hcmd, Option.bind_some]
+      simp only [generate_next, hcmd, Option.bind_some]
       change haltMemory mem (if (loadAddress (erase p) s).isSome ∨ x.2.val = 0 then
         (localTick w (erase p) s x.2.val x.1).bind (fun u =>
           (generate w p t qs u).map (consLog [] (probes (erase p) s x.2.val))) else none) =

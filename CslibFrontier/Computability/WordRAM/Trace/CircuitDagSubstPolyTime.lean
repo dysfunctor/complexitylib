@@ -2212,7 +2212,7 @@ theorem augFamily_aritySum_polyTime {fam : γ → AugFamily} {m : γ → ℕ}
 theorem augFamily_outputsAllGates_polyTime {fam : γ → AugFamily} {n m : γ → ℕ}
     (hfam : ComputableInPolyTime fam encIn eAugFamily)
     (hn : ComputableInPolyTime n encIn encNat) :
-    ComputableInPolyTime (fun x => DagCodeFamilyPrev.outputsAllGates (fam x) (n x) (m x))
+    ComputableInPolyTime (fun x => DagCodeFamilyGates.outputsAllGates (fam x) (n x) (m x))
       encIn encBool := by
   let payload := encProd encNat (encProd encUnary encUnary)
   poly_fields ⟨input, count, a, width⟩ from encProd encIn payload
@@ -2228,7 +2228,7 @@ theorem augFamily_outputsAllGates_polyTime {fam : γ → AugFamily} {n m : γ �
   refine hcases.of_enc_eq fun x => ?_
   congr 1
   cases hf : fam x <;>
-    simp [hf, eAugFamily_elim, eAugFamily_toSum, DagCodeFamilyPrev.outputsAllGates]
+    simp [hf, eAugFamily_elim, eAugFamily_toSum, DagCodeFamilyGates.outputsAllGates]
 
 /-- Well-formedness condition guaranteeing that `AugFamily.inputMembers` avoids its exponential
 `List.range m` fallback branch. -/

@@ -188,7 +188,7 @@ theorem weighted_block_widthOnly (v : B.Valid) {n r : ℕ} (hn : 0 < n)
         (∀ i, (M i).energy ≤ N.energy / 4 + B.charge * (P : ℝ) ^ 2) ∧
         (∀ W, (∀ e, N.width e ≤ W) → ∀ i e, (M i).width e + 1 ≤ B.fieldGrowth * (W + 1)) := by
   classical
-  have tree := hasRoutingTree supplyNumbers B.graph v.portOrder v.loopless B.slots B.degrees L
+  have tree := hasRoutingTree supplyOrder B.graph v.portOrder v.loopless B.slots B.degrees L
   obtain ⟨I, fi, F, histories, codec, cw, _, _, ⟨first⟩, spec⟩ :=
     weighted_history_widthOnly B.grid v.shrinking
       v.shrinkNonneg v.shrinkLt.le v.chargeNonneg B.degrees v.admissible hn L w tree

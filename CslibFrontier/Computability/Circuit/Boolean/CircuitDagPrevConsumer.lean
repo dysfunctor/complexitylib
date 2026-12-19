@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagConsumer
+public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagGateOutputs
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagWireSort
 public import CslibFrontier.Computability.Circuit.Boolean.WireExprSupport
 import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
@@ -38,7 +39,7 @@ in three cooperating descents:
 
 ## Main definitions
 
-* `argWires`, `listPrevIdx`: semantic flat wire list and previous-index specification.
+* `argWires` lists the argument wires in consumer order.
 * `CodeBounded`, `Dag.WiresBounded`: wire-range invariant satisfied by every typed `Circuit.code`.
 * `DagCodeFamilyPrev`: preimage/all-gates interface for code families (`pi` and `balanced`).
 * `PrevResult`, `Dag.allGates`, `Dag.outSupportDesc`, `Dag.outPreimagesDesc`,
@@ -59,15 +60,6 @@ open Circuit Cslib.Algorithms.Lean
 
 @[simp] theorem WireExpr.wire_eq_eval (f : WireExpr) (j : ℕ) :
     DagWireMap.wire f j = f.eval j := rfl
-
-/-- The number of inputs of a DAG node, with zero for missing nodes. -/
-def Dag.inputs {W S F : Type*} (D : Dag W S F) (i : ℕ) : ℕ :=
-  (D.nodes[i]?.map DagNode.inputs).getD 0
-
-theorem Dag.inputs_of_getElem? {W S F : Type*} (D : Dag W S F) {i : ℕ} {x : DagNode W S F}
-    (h : D.nodes[i]? = some x) : D.inputs i = x.inputs := by
-  rw [inputs, h]
-  rfl
 
 /-- Locate the block containing position `x` among `k` blocks with prefix sums `S`. -/
 def dagLocate (S : ℕ → ℕ) (k x : ℕ) : ℕ :=
@@ -185,187 +177,6 @@ theorem Dag.consumerWire_eq_allWires {W S F : Type} [DagWireMap W] [DagSubstMap 
     · rw [List.getElem?_map, List.getElem?_eq_none (by simp; omega), Option.map_none,
         Option.bind_none, List.getElem?_eq_none (by omega)]
 
-/-! ### Semantic previous index in a list -/
-
-/-- The largest index `j < min k l.length` where `P (l[j]) = true`. -/
-def listPrevIdx (l : List ℕ) (P : ℕ → Bool) (k : ℕ) : Option ℕ :=
-  ((List.range (min k l.length)).filter fun j => (l[j]?).any P).getLast?
-
-/-- An optional maximum is determined by which lower bounds it reaches. -/
-theorem eq_of_exists_mem_ge_iff {x y : Option ℕ}
-    (h : ∀ a, (∃ i ∈ x, a ≤ i) ↔ ∃ i ∈ y, a ≤ i) : x = y := by
-  cases x <;> cases y
-  · rfl
-  · simpa using h 0
-  · simpa using h 0
-  · rename_i i j
-    apply congrArg some
-    exact le_antisymm (by simpa using (h i).mp ⟨i, rfl, le_rfl⟩)
-      (by simpa using (h j).mpr ⟨j, rfl, le_rfl⟩)
-
-/-- A lower bound on the last hit is witnessed by any matching slot above that
-bound. This avoids choosing a last hit separately in every block of a circuit. -/
-theorem exists_mem_listPrevIdx_iff {l : List ℕ} {P : ℕ → Bool} {k a : ℕ} :
-    (∃ i ∈ listPrevIdx l P k, a ≤ i) ↔
-      ∃ j, a ≤ j ∧ j < min k l.length ∧ ∃ w, l[j]? = some w ∧ P w = true := by
-  unfold listPrevIdx
-  let xs := (List.range (min k l.length)).filter fun m => (l[m]?).any P
-  have mem (j : ℕ) : j ∈ xs ↔ j < min k l.length ∧ ∃ w, l[j]? = some w ∧ P w = true := by
-    simp [xs, Option.any_eq_true]
-  constructor
-  · rintro ⟨i, hi, hai⟩
-    exact ⟨i, hai, (mem i).mp (List.mem_of_getLast? hi)⟩
-  · rintro ⟨j, haj, hj⟩
-    have hm := (mem j).mpr hj
-    have hs : xs.Pairwise (· ≤ ·) := (List.pairwise_lt_range.filter _).imp Nat.le_of_lt
-    exact ⟨_, List.getLast?_eq_some_getLast (List.ne_nil_of_mem hm),
-      haj.trans (hs.rel_getLast hm)⟩
-
-theorem listPrevIdx_eq_none_iff {l : List ℕ} {P : ℕ → Bool} {k : ℕ} :
-    listPrevIdx l P k = none ↔
-      ∀ j < min k l.length, ∀ w, l[j]? = some w → P w = false := by
-  have h := not_congr (exists_mem_listPrevIdx_iff (l := l) (P := P) (k := k) (a := 0))
-  cases he : listPrevIdx l P k <;> simpa [he] using h
-
-theorem listPrevIdx_eq_some_iff {l : List ℕ} {P : ℕ → Bool} {k j : ℕ} :
-    listPrevIdx l P k = some j ↔
-      j < min k l.length ∧ (∃ w, l[j]? = some w ∧ P w = true) ∧
-        ∀ j', j < j' → j' < min k l.length → ∀ w, l[j']? = some w → P w = false := by
-  constructor
-  · intro heq
-    have bound (i) (hi : i < min k l.length) (w) (hw : l[i]? = some w)
-        (hP : P w = true) : i ≤ j := by
-      have h := (exists_mem_listPrevIdx_iff (P := P)).mpr ⟨i, le_rfl, hi, w, hw, hP⟩
-      simpa [heq] using h
-    obtain ⟨i, hji, hi, w, hw, hP⟩ := exists_mem_listPrevIdx_iff.mp ⟨j, heq, le_rfl⟩
-    obtain rfl := le_antisymm hji (bound i hi w hw hP)
-    exact ⟨hi, ⟨w, hw, hP⟩, fun i hij hi w hw =>
-      Bool.eq_false_iff.mpr fun hP => hij.not_ge (bound i hi w hw hP)⟩
-  · rintro ⟨hj, hw, hmax⟩
-    apply eq_of_exists_mem_ge_iff
-    intro a
-    rw [exists_mem_listPrevIdx_iff]
-    simp only [Option.mem_def, Option.some.injEq, exists_eq_left']
-    constructor
-    · rintro ⟨i, hai, hi, w, hwi, hP⟩
-      exact hai.trans (le_of_not_gt fun h => by simpa [hP] using hmax i h hi w hwi)
-    · exact fun h => ⟨j, h, hj, hw⟩
-
-theorem listPrevIdx_congr {l : List ℕ} {P Q : ℕ → Bool} {k : ℕ}
-    (h : ∀ x ∈ l, P x = Q x) : listPrevIdx l P k = listPrevIdx l Q k := by
-  unfold listPrevIdx
-  congr 1
-  refine List.filter_congr fun j hj => ?_
-  have hjlt : j < l.length := lt_of_lt_of_le (List.mem_range.1 hj) (Nat.min_le_right _ _)
-  simp [List.getElem?_eq_getElem hjlt, h l[j] (List.getElem_mem hjlt)]
-
-theorem listPrevIdx_map (f : ℕ → ℕ) (l : List ℕ) (P : ℕ → Bool) (k : ℕ) :
-    listPrevIdx (l.map f) P k = listPrevIdx l (fun x => P (f x)) k := by
-  unfold listPrevIdx
-  rw [List.length_map]
-  congr 1
-  refine List.filter_congr fun j hj => ?_
-  have hjlt : j < l.length := lt_of_lt_of_le (List.mem_range.1 hj) (Nat.min_le_right _ _)
-  simp [List.getElem?_eq_getElem hjlt]
-
-theorem listPrevIdx_eq_none_of_all_false {l : List ℕ} {P : ℕ → Bool} {k : ℕ}
-    (h : ∀ x ∈ l, P x = false) : listPrevIdx l P k = none :=
-  listPrevIdx_eq_none_iff.2 fun _ _ w hw => h w (List.mem_of_getElem? hw)
-
-theorem listPrevIdx_min (l : List ℕ) (P : ℕ → Bool) (k : ℕ) :
-    listPrevIdx l P (min l.length k) = listPrevIdx l P k := by
-  simp [listPrevIdx, min_comm]
-
-theorem listPrevIdx_of_le {l : List ℕ} {P : ℕ → Bool} {k : ℕ} (h : l.length ≤ k) :
-    listPrevIdx l P k = listPrevIdx l P l.length := by
-  simp [listPrevIdx, Nat.min_eq_right h]
-
-/-- A hit in an append comes from either side. Right-hand indices are local,
-so both the lower bound and the cutoff move by the length of the left list. -/
-theorem exists_mem_listPrevIdx_append_iff {l r : List ℕ} {P : ℕ → Bool} {k a : ℕ} :
-    (∃ i ∈ listPrevIdx (l ++ r) P k, a ≤ i) ↔
-      (∃ i ∈ listPrevIdx l P k, a ≤ i) ∨
-      ∃ i ∈ listPrevIdx r P (k - l.length), a - l.length ≤ i := by
-  simp only [exists_mem_listPrevIdx_iff, List.length_append]
-  constructor
-  · rintro ⟨i, hai, hi, w, hw, hP⟩
-    by_cases h : i < l.length
-    · rw [List.getElem?_append_left h] at hw
-      exact Or.inl ⟨i, hai, by omega, w, hw, hP⟩
-    · rw [List.getElem?_append_right (by omega)] at hw
-      exact Or.inr ⟨i - l.length, by omega, by omega, w, hw, hP⟩
-  · rintro (⟨i, hai, hi, w, hw, hP⟩ | ⟨i, hai, hi, w, hw, hP⟩)
-    · exact ⟨i, hai, by omega, w, (List.getElem?_append_left (by omega)).trans hw, hP⟩
-    · refine ⟨l.length + i, by omega, by omega, w, ?_, hP⟩
-      rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left, hw]
-
-theorem listPrevIdx_append (l₁ l₂ : List ℕ) (P : ℕ → Bool) (k : ℕ) :
-    listPrevIdx (l₁ ++ l₂) P k =
-      if k ≤ l₁.length then listPrevIdx l₁ P k
-      else match listPrevIdx l₂ P (k - l₁.length) with
-        | some j => some (l₁.length + j)
-        | none => listPrevIdx l₁ P l₁.length := by
-  apply eq_of_exists_mem_ge_iff
-  intro a
-  rw [exists_mem_listPrevIdx_append_iff]
-  by_cases hk : k ≤ l₁.length
-  · simp [hk, Nat.sub_eq_zero_of_le hk, listPrevIdx]
-  · rw [ite_eq_right hk, listPrevIdx_of_le (le_of_not_ge hk)]
-    cases he : listPrevIdx l₂ P (k - l₁.length) with
-    | none => simp
-    | some j =>
-      have h : (∃ i ∈ listPrevIdx l₁ P l₁.length, a ≤ i) → a ≤ l₁.length + j := by
-        rw [exists_mem_listPrevIdx_iff]
-        rintro ⟨i, hai, hi, _⟩
-        omega
-      simp only [Option.mem_def, Option.some.injEq, exists_eq_left', Nat.sub_le_iff_le_add']
-      exact or_iff_right_of_imp h
-
-theorem listPrevIdx_zero (l : List ℕ) (P : ℕ → Bool) : listPrevIdx l P 0 = none := by
-  simp [listPrevIdx]
-
-/-- Maximum of two optional indices. -/
-def maxOpt : Option ℕ → Option ℕ → Option ℕ
-  | none, b => b
-  | a, none => a
-  | some a, some b => some (max a b)
-
-theorem exists_mem_maxOpt_iff {x y : Option ℕ} {a : ℕ} :
-    (∃ i ∈ maxOpt x y, a ≤ i) ↔ (∃ i ∈ x, a ≤ i) ∨ ∃ i ∈ y, a ≤ i := by
-  cases x <;> cases y <;> simp [maxOpt, le_max_iff]
-
-theorem listPrevIdx_or (l : List ℕ) (P Q : ℕ → Bool) (k : ℕ) :
-    listPrevIdx l (fun x => P x || Q x) k = maxOpt (listPrevIdx l P k) (listPrevIdx l Q k) := by
-  apply eq_of_exists_mem_ge_iff
-  intro a
-  simp only [exists_mem_maxOpt_iff, exists_mem_listPrevIdx_iff, Bool.or_eq_true,
-    and_or_left, exists_or]
-
-/-- Maximum over a list of optional indices. -/
-def maxOptList : List (Option ℕ) → Option ℕ
-  | [] => none
-  | x :: xs => maxOpt x (maxOptList xs)
-
-theorem exists_mem_maxOptList_map_iff {xs : List ℕ} {f : ℕ → Option ℕ} {a : ℕ} :
-    (∃ i ∈ maxOptList (xs.map f), a ≤ i) ↔ ∃ t ∈ xs, ∃ i ∈ f t, a ≤ i := by
-  induction xs with
-  | nil => simp [maxOptList]
-  | cons x xs ih =>
-    rw [List.map_cons, maxOptList, exists_mem_maxOpt_iff, ih]
-    simp
-
-theorem listPrevIdx_any_mem (l : List ℕ) (os : List ℕ) (k : ℕ) :
-    listPrevIdx l (fun x => decide (x ∈ os)) k =
-      maxOptList (os.map fun o => listPrevIdx l (· == o) k) := by
-  induction os with
-  | nil =>
-    simpa [maxOptList] using listPrevIdx_eq_none_of_all_false (l := l) (k := k) fun _ _ => rfl
-  | cons o os ih =>
-    simp only [List.map_cons, maxOptList, ← ih]
-    rw [← listPrevIdx_or]
-    refine listPrevIdx_congr fun x _ => ?_
-    by_cases h1 : x = o <;> by_cases h2 : x ∈ os <;> simp [h1, h2]
-
 /-! ### Wire-range invariant for raw codes -/
 
 /-- Every argument wire and every output wire of `cd` lies below `n + cd.1.length`. -/
@@ -412,7 +223,7 @@ def Dag.WiresBounded {W S F : Type} [DagWireMap W] [DagSubstMap S] [DagCodeFamil
 /-! ### Family preimage interface -/
 
 /-- Preimage and output-kind queries on a `DagCodeFamily`, used by `pi` and `balanced` nodes. -/
-class DagCodeFamilyPrev (F : Type) [DagCodeFamily F] where
+class DagCodeFamilyPrev (F : Type) [DagCodeFamily F] extends DagCodeFamilyGates F where
   /-- Members `t < k` whose code can reference input wire `w < n` (in gates or outputs). -/
   inputMembers : F → ℕ → ℕ → ℕ → List ℕ
   /-- Every member `t < k` referencing input wire `w < n` in its outputs or gate arguments is
@@ -420,180 +231,16 @@ class DagCodeFamilyPrev (F : Type) [DagCodeFamily F] where
   mem_inputMembers : ∀ (fam : F) (n k w t : ℕ), w < n → t < k →
     (w ∈ (DagCodeFamily.member fam t).2 ∨ w ∈ argWires (DagCodeFamily.member fam t)) →
     t ∈ inputMembers fam n k w
-  /-- Whether every output wire of every member `t < k` is a gate wire (`≥ n`). -/
-  outputsAllGates : F → ℕ → ℕ → Bool
-  /-- Soundness of `outputsAllGates`. -/
-  outputsAllGates_spec : ∀ (fam : F) (n k : ℕ), outputsAllGates fam n k = true →
-    ∀ t < k, ∀ w ∈ (DagCodeFamily.member fam t).2, n ≤ w
 
-/-! ### Cached all-gates table -/
-
-namespace DagNode
-
-variable {W S F : Type} [DagCodeFamily F] [DagCodeFamilyPrev F]
-
-/-- Conservative test: whether every output wire of this node is a gate wire (`≥ inputs`). -/
-def allGatesStep (x : DagNode W S F) (get : ℕ → Bool) : Bool :=
-  match x with
-  | .leaf n cd => cd.2.all fun w => decide (n ≤ w)
-  | .gen n fam t => (DagCodeFamily.member fam t).2.all fun w => decide (n ≤ w)
-  | .comp _ d c => get d || get c
-  | .append _ c d => get c && get d
-  | .replicate _ _ c => get c
-  | .parallel _ _ a b => get a && get b
-  | .wire _ m _ => m == 0
-  | .subst _ m _ => m == 0
-  | .pi n k fam => DagCodeFamilyPrev.outputsAllGates fam n k
-  | .balanced n op unit k fam =>
-    if k = 0 then get unit
-    else if k = 1 then (DagCodeFamily.member fam 0).2.all fun w => decide (n ≤ w)
-    else get op
-  | .propagate _ => true
-
-theorem allGatesStep_congr (x : DagNode W S F) {g g' : ℕ → Bool}
-    (h : ∀ j ∈ x.children, g j = g' j) : x.allGatesStep g = x.allGatesStep g' := by
-  cases x <;> simp_all [allGatesStep, children]
-
-end DagNode
-
-namespace Dag
-
-variable {W S F : Type} [DagWireMap W] [DagSubstMap S] [DagCodeFamily F] [DagCodeFamilyPrev F]
-
-/-- Per-node Boolean table: `true` guarantees every output wire of node `i` is `≥ D.inputs i`. -/
-def allGates (D : Dag W S F) : List Bool :=
-  D.table DagNode.allGatesStep false
-
-omit [DagWireMap W] [DagSubstMap S] in
-theorem allGates_getD_eq_fold (D : Dag W S F) (i : ℕ) :
-    D.allGates.getD i false = D.fold DagNode.allGatesStep false i :=
-  D.getD_table DagNode.allGatesStep false i
-
-/-- Soundness of `Dag.allGates`: if entry `i` is `true`, every output of node `i` is a gate wire. -/
-theorem allGates_spec {D : Dag W S F}
-    (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (i : ℕ)
-    (h : D.allGates.getD i false = true) :
-    ∀ w ∈ (D.code i).2, D.inputs i ≤ w := by
-  induction i using Nat.strong_induction_on with
-  | _ i ih =>
-    rw [allGates_getD_eq_fold] at h
-    rcases hx : D.nodes[i]? with _ | x
-    · rw [D.fold_of_getElem?_eq_none _ _ hx] at h; cases h
-    · rw [D.fold_of_getElem? _ _ hx (fun _ => hD.lt hx) fun _ _ => x.allGatesStep_congr] at h
-      rw [hD.code_eq hx, D.inputs_of_getElem? hx]
-      have ih' (j) (hj : j ∈ x.children) (hfj : D.fold DagNode.allGatesStep false j = true) :=
-        ih j (hD.lt hx hj) (by rwa [allGates_getD_eq_fold])
-      have ⟨_, hComp, hAppend, hRep, hPar, hBal, _⟩ := hB
-      cases x with
-      | leaf | gen => simpa [DagNode.allGatesStep, DagNode.eval, DagNode.inputs] using h
-      | comp n d c =>
-        intro w hw
-        simp only [DagNode.eval, Circuit.compCode, List.mem_map] at hw
-        obtain ⟨u, hu, rfl⟩ := hw
-        simp only [DagNode.allGatesStep, Bool.or_eq_true] at h
-        obtain ⟨hcn, hdIn⟩ := hComp i n d c hx
-        rcases h with hd | hc
-        · have hge := ih' d (by simp [DagNode.children]) hd u hu
-          rw [hdIn] at hge
-          simp only [compCodeWire, show ¬ u < (D.code c).2.length by omega, ↓reduceIte,
-            DagNode.inputs]
-          omega
-        · have hge := ih' c (by simp [DagNode.children]) hc
-          simp only [compCodeWire, DagNode.inputs]
-          split_ifs with hlt
-          · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
-            exact hcn ▸ hge _ (List.getElem_mem hlt)
-          · omega
-      | append n c d =>
-        intro w hw
-        simp only [DagNode.allGatesStep, Bool.and_eq_true] at h
-        obtain ⟨hcn, hdn⟩ := hAppend i n c d hx
-        simp only [DagNode.eval, Circuit.appendCode, List.mem_append, List.mem_map,
-          DagNode.inputs] at hw ⊢
-        rcases hw with hw | ⟨u, hu, rfl⟩
-        · exact hcn ▸ ih' c (by simp [DagNode.children]) h.1 w hw
-        · have := hdn ▸ ih' d (by simp [DagNode.children]) h.2 u hu
-          simp [shiftCodeWire, show ¬ u < n by omega]; omega
-      | replicate n k c =>
-        intro w hw
-        have hcn := hRep i n k c hx
-        simp only [DagNode.eval, Circuit.replicateCode, List.mem_flatMap, List.mem_range,
-          List.mem_map, DagNode.inputs] at hw ⊢
-        obtain ⟨q, hq, u, hu, rfl⟩ := hw
-        have := hcn ▸ ih' c (by simp [DagNode.children]) h u hu
-        simp [replicateWire, show ¬ u < n by omega]; omega
-      | parallel n p a b =>
-        intro w hw
-        simp only [DagNode.allGatesStep, Bool.and_eq_true] at h
-        obtain ⟨han, hbp⟩ := hPar i n p a b hx
-        simp only [DagNode.eval, parallelCode_eq_shift, shiftCode, Circuit.appendCode,
-          List.mem_append, List.mem_map, DagNode.inputs] at hw ⊢
-        rcases hw with ⟨u, hu, rfl⟩ | ⟨u, ⟨v, hv, rfl⟩, rfl⟩
-        · have := han ▸ ih' a (by simp [DagNode.children]) h.1 u hu
-          simpa [shiftCodeWire, show ¬ u < n by omega] using this
-        · have := hbp ▸ ih' b (by simp [DagNode.children]) h.2 v hv
-          simp [shiftCodeWire, show ¬ v + n < n + p by omega]; omega
-      | wire | subst =>
-        simp only [DagNode.allGatesStep, beq_iff_eq] at h
-        subst h
-        simp [DagNode.eval]
-      | pi n k fam =>
-        intro w hw
-        simp only [DagNode.eval, DagNode.inputs] at hw ⊢
-        rw [List.mem_iff_getElem?] at hw
-        obtain ⟨o, ho⟩ := hw
-        by_cases hlt : o < dagPrefix (·.2.length) (DagCodeFamily.member fam) k
-        · obtain ⟨ht, hlo, hhi⟩ := dagLocate_prefix hlt
-          rw [familyOutput n _ ht hlo hhi] at ho
-          simp only [Option.map_eq_some_iff] at ho
-          obtain ⟨u, hu, rfl⟩ := ho
-          have hge := DagCodeFamilyPrev.outputsAllGates_spec fam n k h _ ht u
-            (List.mem_of_getElem? hu)
-          simp [shiftCodeWire, show ¬ u < n by omega]; omega
-        · rw [List.getElem?_eq_none (by
-            simpa [List.length_flatMap, dagPrefix, Function.comp_def] using (not_lt.1 hlt))] at ho
-          cases ho
-      | balanced n op unit k fam =>
-        simp only [DagNode.allGatesStep, DagNode.eval, DagNode.inputs] at h ⊢
-        obtain ⟨hunitIn, hopIn, hfam⟩ := hBal i n op unit k fam hx
-        split_ifs at h with hk0 hk1
-        · subst hk0
-          simpa [balancedCode_eq_balancedFold, hunitIn] using
-            ih' unit (by simp [DagNode.children]) h
-        · subst hk1
-          intro w hw
-          simp only [balancedCode_eq_balancedFold, List.range_one, List.map_singleton,
-            List.balancedFold_singleton, id_eq] at hw
-          simp only [List.all_eq_true, decide_eq_true_eq] at h
-          exact h w hw
-        · intro w hw
-          rw [List.range_eq_range', ← dagBalancedRange,
-            dagBalancedRange_split _ _ _ _ (by omega)] at hw
-          simp only [Circuit.compCode, List.mem_map] at hw
-          obtain ⟨u, hu, rfl⟩ := hw
-          have hge := ih' op (by simp [DagNode.children]) h u hu
-          have hlen : (Circuit.appendCode n
-              (dagBalancedRange n (D.code op) (D.code unit) (DagCodeFamily.member fam) 0 (k / 2))
-              (dagBalancedRange n (D.code op) (D.code unit) (DagCodeFamily.member fam) (k / 2)
-                (k - k / 2))).2.length = D.inputs op := by
-            rw [length_appendCode_outputs, hopIn]
-            congr 1
-            · by_cases h1 : k / 2 = 1
-              · rw [h1, dagBalancedRange_one]; exact (hfam 0 (by omega)).2
-              · rw [dagBalancedRange, length_balancedCode_outputs _ _ _ (by simp; omega)]
-            · by_cases h1 : k - k / 2 = 1
-              · rw [h1, dagBalancedRange_one]; exact (hfam (k / 2) (by omega)).2
-              · rw [dagBalancedRange, length_balancedCode_outputs _ _ _ (by simp; omega)]
-          rw [compCodeWire, ite_eq_right (by rw [Nat.zero_add, hlen]; omega)]
-          omega
-      | propagate count =>
-        intro w hw
-        simp only [DagNode.eval, dagPropagateCode, List.mem_map, List.mem_range,
-          DagNode.inputs] at hw ⊢
-        obtain ⟨j, _, rfl⟩ := hw
-        omega
-
-end Dag
+/-- The wire bounds include the arity agreements needed by the gate-output cache. -/
+theorem Dag.WiresBounded.gateOutputArities {W S F : Type} [DagWireMap W] [DagSubstMap S]
+    [DagCodeFamily F] {D : Dag W S F} (h : D.WiresBounded) : D.GateOutputArities := by
+  obtain ⟨_, comp, app, rep, par, bal, _⟩ := h
+  refine ⟨comp, app, rep, par, ?_, ?_⟩
+  · exact fun i n op unit fam hx => (bal i n op unit 0 fam hx).1
+  · intro i n op unit k fam hx _
+    obtain ⟨_, hop, rows⟩ := bal i n op unit k fam hx
+    exact ⟨hop, fun t ht => (rows t ht).2⟩
 
 /-! ### Output support intervals and bounded-fanout output preimages -/
 
@@ -990,7 +637,7 @@ theorem outPreimagesDesc_spec {D : Dag WireExpr SubstExpr F}
           subst os
           simp only [List.not_mem_nil, false_iff, not_and, Option.map_eq_some_iff]
           rintro _ ⟨u, hu, hcw⟩
-          have hgeu := allGates_spec hD hB d hag u (List.mem_of_getElem? hu)
+          have hgeu := allGates_spec hD hB.gateOutputArities d hag u (List.mem_of_getElem? hu)
           rw [(hComp i n d c hx).2] at hgeu
           exact hgeu.not_gt ((compCodeWire_eq_iff_of_lt (lt_of_not_ge hge)).mp hcw).1
         · cases hC : D.outPreimagesDesc K D.allGates fuel c w with

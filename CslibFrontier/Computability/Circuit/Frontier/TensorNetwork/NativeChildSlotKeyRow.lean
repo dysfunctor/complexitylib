@@ -196,14 +196,11 @@ theorem exec {w row desc : ℕ} (outgoing : Bool) (width : (G).Motif → Supply 
   | inl a =>
     obtain ⟨e, m, s⟩ := a
     let i := step.motifAt.symm m
-    have c : supplyOrder.symm e = supplyNumbers.symm e := by cases e <;> rfl
     have hKind : x.mem row = 0 := by
       have eq : x.mem (row + 0) = 0 := stored 0
       simpa only [Nat.add_zero] using eq
-    have hCol : x.mem (row + 2) = (supplyNumbers.symm e).val :=
-      (stored 2).trans (congrArg Fin.val c)
     obtain ⟨a, load, mem, aKind, aSource, aColumn, aIndex, aReady⟩ :=
-      fields_exec x ready hKind (stored 1) hCol (stored 3) hRow
+      fields_exec x ready hKind (stored 1) (stored 2) (stored 3) hRow
     have cd : a.mem (desc + i.val * 4 + 2) = (relativeArcNumber n j r 0 m.val).val := by
       rw [mem, motifs i, Equiv.apply_symm_apply, motifArc_relative step]
     obtain ⟨b, follow, bMem, bReady⟩ :=

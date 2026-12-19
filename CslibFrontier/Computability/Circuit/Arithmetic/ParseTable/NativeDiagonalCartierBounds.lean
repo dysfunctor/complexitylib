@@ -65,7 +65,7 @@ private theorem clog_two_le_add_of_le_mul_pow {x c k : ℕ} (hx : x ≤ c * 2 ^ 
     (seed : Index (Param (n * 2) s n) (Fin a) (4 * (R * (2 * n - 1) + S + 2)))
     (circuit : List (ArithOp ℕ × List ℕ) × List ℕ),
     let M := s + n + wc
-    let D := graphAdviceFieldBudget (n * 2) s n
+    let D := graphDisplacementFieldBudget (n * 2) s n
     let colL := R * (2 * n - 1)
     let H := 4 * (colL + S + 2)
     let I_e := Nat.clog 2 (2 * H + 1)
@@ -167,7 +167,7 @@ theorem exists_cartier_poly_budget
     have hIe_le : I_e ≤ IB M :=
       (clog_two_le_add_of_le_mul_pow h2H1_le).trans (Nat.add_le_add_left hwcM _)
     have hK_le : K_col ≤ 1 + aB M := by
-      have h2 := clog_graphAdviceFieldBudget_le (n * 2) s n
+      have h2 := clog_graphDisplacementFieldBudget_le (n * 2) s n
       have hg := signedColumn_gridBits_le hnM hsM
       dsimp only [K_col, D, aB]; omega
     have hClog2n : Nat.clog 2 (2 * n + 1) ≤ 2 * M + 1 :=

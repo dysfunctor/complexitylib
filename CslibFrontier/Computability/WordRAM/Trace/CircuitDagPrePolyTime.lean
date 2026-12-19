@@ -2935,13 +2935,13 @@ private theorem buildBroadcast_ok {outSteps cap preSteps count k width : ℕ} {s
     dag_pushes hIn [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9, hr10, hr11, hr12]
   have hOut1 : OutPreBound D K srcs 1 :=
     outPreBound_pi_allGates_one h1x
-      (by simp [DagCodeFamilyPrev.outputsAllGates, inp, R])
+      (by simp [DagCodeFamilyGates.outputsAllGates, inp, R])
       (fun t => by simp [DagCodeFamily.member, AugFamily.memberCode])
   have hN1 := nodeOk_pi (outSteps := outSteps) (cap := cap) hD hB hK h1x
     ⟨by omega, le_rfl, le_rfl⟩ hOut1 (by omega)
   have hOut2 : OutPreBound D K lnks 1 :=
     outPreBound_pi_allGates_one h2x
-      (by simp [DagCodeFamilyPrev.outputsAllGates, inp, R])
+      (by simp [DagCodeFamilyGates.outputsAllGates, inp, R])
       (fun t => by simp only [DagCodeFamily.member, AugFamily.memberCode]; split_ifs <;> simp)
   have hN2 := nodeOk_pi (outSteps := outSteps) (cap := cap) hD hB hK h2x le_rfl hOut2 (by omega)
   have hN3 := nodeOk_append hD hB hK h3x hN1 hN2 (by omega)

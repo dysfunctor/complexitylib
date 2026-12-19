@@ -23,15 +23,6 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane
 
 open SixPartyLayout Geometry PortRefresh RotationMap
 
-/-- Public order of the eight supply edges used in the relative slot sort. -/
-def supplyNumbers : Fin 8 ≃ Supply where
-  toFun := ![.ac, .am, .cm, .dn, .bc, .bn, .cn, .dm]
-  invFun
-    | .ac => 0 | .am => 1 | .cm => 2 | .dn => 3
-    | .bc => 4 | .bn => 5 | .cn => 6 | .dm => 7
-  left_inv i := by fin_cases i <;> rfl
-  right_inv e := by cases e <;> rfl
-
 /-- Reserve a mask, a numbered slot and a tag at each shrink, then one port at refresh. -/
 def laneBits (port suffix : ℕ) : List ℕ → ℕ
   | [] => port + suffix
@@ -105,7 +96,7 @@ def HasRoutingTree {D : Type} {port d₀ pad suffix : ℕ} (supply : Fin 8 ≃ S
           HasRoutingTree supply ports slots js next
 
 /-- Every loop-free flat input level admits the full layout tree for this degree list.
-All leaves use the specified expander and restore the specified degree. -/
+All leaves use the specified port graph and restore the specified degree. -/
 theorem hasRoutingTree {D : Type} {port d₀ pad suffix : ℕ} (supply : Fin 8 ≃ Supply)
     (ports : RotationMap (Fin (2 ^ port)) D) (hn : 2 ≤ 2 ^ port)
     (nl : ∀ v i, ports.neighbor v i ≠ v) (slots : Slot D pad ≃ Fin d₀)
@@ -126,7 +117,7 @@ def RoutesDegrees {D : Type} [Fintype D] {port : ℕ} (ports : RotationMap (Fin 
     (d₀ : ℕ) (js : List ℕ) : Prop :=
   ∃ slots : Slot D (d₀ - (1 + Fintype.card D)) ≃ Fin d₀, ∀ suffix n
     (A : Level n (2 ^ js.headD port) (laneBits port suffix js)),
-    HasRoutingTree supplyNumbers ports slots js A
+    HasRoutingTree supplyOrder ports slots js A
 
 /-- A fixed port graph and restored degree suffice to route every branch of the block. -/
 theorem routesDegrees {D : Type} [Fintype D] {port d₀ : ℕ}
@@ -134,6 +125,6 @@ theorem routesDegrees {D : Type} [Fintype D] {port d₀ : ℕ}
     (nl : ∀ v i, ports.neighbor v i ≠ v) (hf : 1 + Fintype.card D ≤ d₀) (js : List ℕ) :
     RoutesDegrees ports d₀ js := by
   let slots := Fintype.equivFinOfCardEq (card_slot hf)
-  exact ⟨slots, fun _ _ A => hasRoutingTree supplyNumbers ports hn nl slots js A⟩
+  exact ⟨slots, fun _ _ A => hasRoutingTree supplyOrder ports hn nl slots js A⟩
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane

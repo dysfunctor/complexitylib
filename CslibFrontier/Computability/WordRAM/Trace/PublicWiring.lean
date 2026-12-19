@@ -354,7 +354,7 @@ theorem comparison_uniform (sel : SelectFamily) (cmp : RowAdjacency.Family) :
     (alu : ExactArithmetic.Family) {r : ℕ} (w k t : ℕ) (p : List (Instruction .exact r)) :
     Circuit signature (t * (2 * k) + t * (r * w + (w + 1)))
       (t * ((4 + ((w + 1) + ((w + 1) + (w + 1)))) + (r * w + 1))) :=
-  afterFetch t (fetchRows addr w k t p) (PublicControl.joint family alu r w)
+  Circuit.mapBatch t (fetchRows addr w k t p) (PublicControl.joint family alu r w)
 
 /-- The shared frontend pays once for instruction fetch, plus one address and one running
 datapath circuit for each clock slot. -/
@@ -363,7 +363,7 @@ theorem size_fetchActions (addr : AddressFamily) (family : PublicControl.Family)
     (fetchActions addr family alu w k t p).size ≤ (fetch w t p).size +
       t * (addr.bound.eval (2 * (encNat p.length).length + 1 + k) +
         (family.bound.eval (2 * r + 1 + w) + alu.bound.eval (2 * r + 1 + w))) := by
-  rw [fetchActions, size_afterFetch]
+  rw [fetchActions, Circuit.size_mapBatch]
   have h : (PublicControl.joint family alu r w).size ≤
       family.bound.eval (2 * r + 1 + w) + alu.bound.eval (2 * r + 1 + w) := by
     simpa [PublicControl.size_joint, length_encProd, encUnary_apply] using
@@ -385,7 +385,7 @@ theorem actionSignals_running (addr : AddressFamily) (family : PublicControl.Fam
     (alu : ExactArithmetic.Family) {r k w t : ℕ} (p : List (Instruction .exact r))
     (ys : Fin t → Row r k) (xs : Fin t → Slot w) (j : Fin t) (h : ((ys j) .status).val = 0) :
     actionSignals addr family alu p ys xs j = signals family alu w p (candidate (ys j)) (xs j) := by
-  simp only [actionSignals, fetchActions, block_afterFetch, fetchRows_correct, h, ite_true,
+  simp only [actionSignals, fetchActions, Circuit.block_mapBatch, fetchRows_correct, h, ite_true,
     PublicControl.block_slotsBus, signals, PublicControl.encodeInputs, candidate]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PublicWiring

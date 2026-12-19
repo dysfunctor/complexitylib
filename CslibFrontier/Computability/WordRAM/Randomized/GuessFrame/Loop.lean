@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryPathCount
 import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Fixed-program guess-frame writer reading a table from memory
@@ -23,8 +25,14 @@ of `GuessFrame.Loop.code` is independent of the frame length.
 * `tag = 2`: draw one fair bit (`rand value one`) and write it;
 * `tag = 3`: load `*arg` and write it.
 
-`law_and_depth` proves the memory law after the length word is written and counts each
-fair request.
+## Main definitions
+
+* `pinTag` and `pinArg` give the two words of each descriptor in `Table`.
+* `Ready` tracks the loop registers of the fixed program `code`.
+
+## Main results
+
+* `law_and_depth` gives the memory law after writing the length word and counts fair requests.
 -/
 
 public section
@@ -76,6 +84,18 @@ private abbrev value : Fin 11 := 10
   ∀ i (hi : i < pins.length),
     mem (table + 2 * i) = pinTag pins[i] ∧ mem (table + 2 * i + 1) = pinArg pins[i]
 
+private theorem Table.update_of_le {mem : ℕ → ℕ} {p cur : ℕ} {pins : List Pin}
+    (h : Table mem p pins) (hsep : p + 2 * pins.length ≤ cur) (v : ℕ) :
+    Table (Function.update mem cur v) p pins := by
+  intro i hi
+  update_simp using h i hi
+
+private theorem Table.tail {mem : ℕ → ℕ} {p : ℕ} {pin : Pin} {pins : List Pin}
+    (h : Table mem p (pin :: pins)) : Table mem (p + 2) pins := by
+  intro i hi
+  simpa only [show p + 2 * (i + 1) = p + 2 + 2 * i by omega, List.getElem_cons_succ]
+    using h (i + 1) (Nat.succ_lt_succ hi)
+
 private def readEntry : Code .exact 11 := ram_exact[
   tag ← *ptr; ptr ← ptr + one; arg ← *ptr; ptr ← ptr + one
 ]
@@ -107,25 +127,23 @@ private theorem exec_readEntry {w : ℕ} (pin : Pin) (x : Data 11) {cur p rem : 
     (hr : Ready x cur p rem) (hptr : Fits w (p + 2))
     (ht : x.mem p = pinTag pin) (ha : x.mem (p + 1) = pinArg pin) :
     let y := (((x.set tag (pinTag pin)).set ptr (p + 1)).set arg (pinArg pin)).set ptr (p + 2)
-    ExecWithin w readEntry x y 4 ∧
-      y.regs zero = 0 ∧ y.regs one = 1 ∧ y.regs two = 2 ∧ y.regs three = 3 ∧
-      y.regs cursor = cur ∧ y.regs ptr = p + 2 ∧ y.regs remaining = rem ∧
+    ExecWithin w readEntry x y 4 ∧ Ready y cur (p + 2) rem ∧
       y.regs tag = pinTag pin ∧ y.regs arg = pinArg pin ∧ y.mem = x.mem := by
-  have hp1 : Fits w (p + 1) := hptr.of_le (by omega)
+  have hp1 : Fits w (p + 1) := by fits
   rcases hr with ⟨h0, h1, h2, h3, hcur, hpr, hrem⟩
   dsimp only
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl⟩
+  refine ⟨?_, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, rfl⟩
   · wram_exec [readEntry, h1, hpr, hp1, hptr, ht, ha]
   all_goals wram_simp [h0, h1, h2, h3, hcur, hpr, hrem]
 
 private theorem exec_writeStep {w : ℕ} (x : Data 11) {cur p rem v : ℕ}
-    (h0 : x.regs zero = 0) (h1 : x.regs one = 1) (h2 : x.regs two = 2) (h3 : x.regs three = 3)
-    (hcur : x.regs cursor = cur) (hp : x.regs ptr = p) (hrem : x.regs remaining = rem + 1)
+    (hr : Ready x cur p (rem + 1))
     (hv : x.regs value = v) (hcurFit : Fits w (cur + 1)) (hremFit : Fits w rem) :
     let y := (((x.write cur v).set cursor (cur + 1)).set remaining rem)
     ExecWithin w writeStep x y 3 ∧ Ready y (cur + 1) p rem ∧
       y.mem = Function.update x.mem cur v := by
-  have hcur0 : Fits w cur := hcurFit.of_le (by omega)
+  obtain ⟨h0, h1, h2, h3, hcur, hp, hrem⟩ := hr
+  have hcur0 : Fits w cur := by fits
   have hsub : rem + 1 - 1 = rem := Nat.add_sub_cancel rem 1
   dsimp only
   refine ⟨?_, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl⟩
@@ -133,6 +151,31 @@ private theorem exec_writeStep {w : ℕ} (x : Data 11) {cur p rem v : ℕ}
   all_goals wram_simp [h0, h1, h2, h3, hcur, hp, hrem]
 
 open RegisterTrace.BinaryChoice (AtDepth)
+
+/-- A deterministic prefix leaves the binary depth of its continuation unchanged. -/
+private theorem atDepth_seq_det {B : Basis} {w r T U R d : ℕ} {a b : Code B r}
+    {x y : Data r} {P : Data r → Prop} (ha : ExecWithin w a x y T)
+    (hb : ExecRandWithin w b y P U R) (hd : AtDepth d (codeComp w b y)) :
+    AtDepth d (codeComp w (.seq a b) x) := by
+  have h := ha.execRandWithin (P := (· = y)) rfl
+  simpa only [Nat.zero_add] using h.atDepth_seq h.atDepth_zero
+    (fun u hu => by subst u; exact hb) (fun u hu => by subst u; exact hd)
+
+/-- A successful loop iteration adds the depth of the body to that of the remaining loop. -/
+private theorem atDepth_loop_iter {B : Basis} {r w T R T' R' : ℕ} {c : Code B r}
+    {x : Data r} {P Q : Data r → Prop} {cond : Cond r} {n m : ℕ}
+    (h : ExecRandWithin w c x P T R)
+    (hc : cond.Holds x) (hd : AtDepth n (codeComp w c x))
+    (hl : ∀ y, P y → ExecRandWithin w (.loop cond c) y Q T' R')
+    (hdl : ∀ y, P y → AtDepth m (codeComp w (.loop cond c) y)) :
+    AtDepth (n + m) (codeComp w (.loop cond c) x) := by
+  obtain ⟨p, hp, _, hs⟩ := h
+  have run (z : Data r × ℕ) (hz : z ∈ p.support) :
+      ExecRand w (.loop cond c) z.1 (codeComp w (.loop cond c) z.1) :=
+    codeComp_execRand ((hl z.1 (hs z hz).1).imp fun _ hq => hq.1)
+  rw [hp.codeComp_eq] at hd
+  rw [(ExecRand.loop_iter hc hp run).codeComp_eq]
+  exact hd.bindMap (fun z hz => hdl z.1 (hs z hz).1) _
 
 private noncomputable def pinLaw (mem : ℕ → ℕ) : Pin → PMF ℕ
   | .literal b => PMF.pure b.toNat
@@ -155,62 +198,27 @@ private theorem pick_law {w : ℕ} (pin : Pin) (y : Data 11)
     exact ⟨h.congr_law (by wram_simp), h.execRandWithin.atDepth_zero⟩
   cases pin with
   | literal b =>
-    have hc : (Cond.lt tag two).Holds y := by
-      change y.regs tag < y.regs two
-      rw [hytag, hy2]
-      cases b <;> decide
-    have ht : pinTag (.literal b) = b.toNat := by cases b <;> rfl
     refine det b.toNat ?_
-    apply ExecWithin.mono (T := 2) _ (by decide)
-    apply ExecWithin.branch_pos hc
-    simpa only [hytag, ht] using
-      (ExecWithin.copy (B := .exact) (w := w) (x := y) (d := value) (s := tag))
+    cases b <;> wram_exec [pickValue, hytag, hy2, pinTag] <;> rfl
   | read src =>
-    have hc1 : ¬ (Cond.lt tag two).Holds y := by
-      change ¬ y.regs tag < y.regs two
-      rw [hytag, hy2]
-      simp [pinTag]
-    have hc2 : ¬ (Cond.lt tag three).Holds y := by
-      change ¬ y.regs tag < y.regs three
-      rw [hytag, hy3]
-      simp [pinTag]
     refine det (y.mem src) ?_
-    apply ExecWithin.branch_neg hc1
-    apply ExecWithin.branch_neg hc2
-    simpa only [hyarg, pinArg] using
-      (ExecWithin.load (B := .exact) (w := w) (x := y) (d := value) (a := arg))
+    wram_exec [pickValue, hytag, hy2, hy3, hyarg, pinTag, pinArg]
   | choose =>
-    have hc1 : ¬ (Cond.lt tag two).Holds y := by
-      change ¬ y.regs tag < y.regs two
-      rw [hytag, hy2]
-      simp [pinTag]
-    have hc2 : (Cond.lt tag three).Holds y := by
-      change y.regs tag < y.regs three
-      rw [hytag, hy3]
-      simp [pinTag]
-    have honeFit : Fits w (y.regs one) := by rw [hy1]; exact hfit3.of_le (by decide)
-    have hrandE : ExecRand (B := .exact) w (.rand value one) y _ := ExecRand.rand honeFit
-    have hpickE : ExecRand w pickValue y _ :=
-      ExecRand.branch_neg hc1 (ExecRand.branch_pos hc2 hrandE)
-    have hpickD : RegisterTrace.BinaryChoice.AtDepth 1 (codeComp w pickValue y) := by
-      rw [hpickE.codeComp_eq]
-      exact ((hrandE.atDepth_rand_one hy1).map _).map _
-    have hpickLaw : ExecRandLaw w pickValue y
-        (fun u => ∃ b : Fin 2, u = y.set value b.val) 4 1 (fun u => u.regs value)
-        ((PMF.uniformOfFintype (Fin 2)).map Fin.val) := by
-      have hrand0 := ExecRandLaw.rand (B := .exact) (dst := value) (src := one) (w := w) (x := y)
-        (P := fun u => ∃ b : Fin 2, u = y.set value b.val)
-        (f := fun u => u.regs value) honeFit
-        (fun k => ⟨⟨k.val, by have := k.isLt; omega⟩, rfl⟩)
-      refine (ExecRandLaw.branch_neg hc1 (ExecRandLaw.branch_pos hc2 hrand0)).congr_law ?_
-      have hval : (fun k : Fin (y.regs one + 1) => (y.set value k.val).regs value) = Fin.val := by
-        funext k; wram_simp
-      rw [hval]
-      have h1 : y.regs one = 1 := hy1
-      revert h1; generalize y.regs one = m; rintro rfl; rfl
-    refine ⟨hpickLaw.mono ?_ (by decide) le_rfl, hpickD⟩
-    rintro _ ⟨b, rfl⟩
-    exact ⟨b.val, rfl⟩
+    have hc1 : ¬ (Cond.lt tag two).Holds y := by simp [Cond.Holds, hytag, hy2, pinTag]
+    have hc2 : (Cond.lt tag three).Holds y := by simp [Cond.Holds, hytag, hy3, pinTag]
+    have hf : Fits w (y.regs one) := by rw [hy1]; fits
+    have draw := ExecRandLaw.rand (B := .exact) (dst := value) (src := one)
+      (P := fun u => ∃ v, u = y.set value v) (f := fun u => u.regs value)
+      hf (fun k => ⟨k.val, rfl⟩)
+    constructor
+    · refine ((ExecRandLaw.branch_neg hc1 (ExecRandLaw.branch_pos hc2 draw)).mono
+        (fun _ h => h) (by decide) le_rfl).congr_law ?_
+      simp only [Data.set, Function.update_self, pinLaw]
+      exact congrArg (fun n => (PMF.uniformOfFintype (Fin (n + 1))).map Fin.val) hy1
+    · obtain ⟨m, hm, _⟩ := draw
+      have he : ExecRand w pickValue y _ := ExecRand.branch_neg hc1 (ExecRand.branch_pos hc2 hm)
+      rw [he.codeComp_eq]
+      exact ((hm.atDepth_rand_one hy1).map _).map _
 
 private theorem body_law {w : ℕ} (pin : Pin) (pins : List Pin) (x : Data 11) {cur p : ℕ}
     (hr : Ready x cur p (pin :: pins).length)
@@ -223,43 +231,29 @@ private theorem body_law {w : ℕ} (pin : Pin) (pins : List Pin) (x : Data 11) {
       12 (choiceCount [pin]) (·.mem)
       ((pinLaw x.mem pin).bind fun v => PMF.pure (Function.update x.mem cur v)) ∧
     AtDepth (choiceCount [pin]) (codeComp w body x) := by
-  have ht0 : x.mem p = pinTag pin := by
-    simpa only [Nat.mul_zero, Nat.add_zero, List.getElem_cons_zero] using
-      (htable 0 (Nat.zero_lt_succ _)).1
-  have ha0 : x.mem (p + 1) = pinArg pin := by
-    simpa only [Nat.mul_zero, Nat.add_zero, List.getElem_cons_zero] using
-      (htable 0 (Nat.zero_lt_succ _)).2
-  obtain ⟨hre, hy0, hy1, hy2, hy3, hycur, hyp, hyrem, hytag, hyarg, hymem⟩ :=
-    exec_readEntry pin x hr hptr2 ht0 ha0
+  have hhead := htable 0 (Nat.zero_lt_succ _)
+  obtain ⟨hre, hy, hytag, hyarg, hymem⟩ := exec_readEntry pin x hr hptr2 hhead.1 hhead.2
   set y := (((x.set tag (pinTag pin)).set ptr (p + 1)).set arg (pinArg pin)).set ptr (p + 2)
+  have ⟨_, hy1, hy2, hy3, _⟩ := hy
   obtain ⟨hpick, hd⟩ := pick_law pin y hy1 hy2 hy3 hytag hyarg hfit3
   rw [hymem] at hpick
   let post := fun z => Ready z (cur + 1) (p + 2) pins.length ∧
     ∃ v, z.mem = Function.update x.mem cur v
   have hwrite (u : Data 11) (hu : ∃ v, u = y.set value v) :
       ExecRandLaw w writeStep u post 3 0 (·.mem)
-        (PMF.pure (Function.update x.mem cur (u.regs value))) ∧
-      AtDepth 0 (codeComp w writeStep u) := by
+        (PMF.pure (Function.update x.mem cur (u.regs value))) := by
     rcases hu with ⟨v, rfl⟩
-    obtain ⟨hws, hzR, hzM⟩ :=
-      exec_writeStep (cur := cur) (p := p + 2) (rem := pins.length) (v := v)
-        (y.set value v)
-        (by wram_simp [hy0]) (by wram_simp [hy1]) (by wram_simp [hy2]) (by wram_simp [hy3])
-        (by wram_simp [hycur]) (by wram_simp [hyp])
-        (by wram_simp [hyrem, List.length_cons]) (by wram_simp) hcur1 hremFit
+    have huR : Ready (y.set value v) cur (p + 2) (pins.length + 1) := by
+      simpa [Ready, Data.set, value, zero, one, two, three, cursor, ptr, remaining] using hy
+    obtain ⟨hws, hzR, hzM⟩ := exec_writeStep _ (v := v) huR (by wram_simp) hcur1 hremFit
     rw [show (y.set value v).mem = x.mem from hymem] at hzM
     have hw := ExecRandLaw.of_execWithin (P := post) (f := (·.mem)) hws ⟨hzR, v, hzM⟩
-    exact ⟨hw.congr_law (by rw [hzM]; wram_simp), hw.execRandWithin.atDepth_zero⟩
+    exact hw.congr_law (by rw [hzM]; wram_simp)
   have hpw := ExecRandLaw.seq (κ := fun v => PMF.pure (Function.update x.mem cur v))
-    hpick (fun u hu => (hwrite u hu).1)
-  have hpwD := hpick.execRandWithin.atDepth_seq hd (fun u hu => (hwrite u hu).1.execRandWithin)
-    (fun u hu => (hwrite u hu).2)
-  refine ⟨ExecRandLaw.seq_det hre hpw, ?_⟩
-  have hreLaw : ExecRandLaw w readEntry x (· = y) 4 0 (fun _ => ()) (PMF.pure ()) :=
-    ExecRandLaw.of_execWithin hre rfl
-  simpa only [body, Nat.zero_add, Nat.add_zero] using hreLaw.execRandWithin.atDepth_seq
-    hreLaw.execRandWithin.atDepth_zero (fun u hu => by subst hu; exact hpw.execRandWithin)
-    (fun u hu => by subst hu; exact hpwD)
+    hpick hwrite
+  have hpwD := hpick.execRandWithin.atDepth_seq hd (fun u hu => (hwrite u hu).execRandWithin)
+    (fun u hu => (hwrite u hu).execRandWithin.atDepth_zero)
+  exact ⟨ExecRandLaw.seq_det hre hpw, atDepth_seq_det hre hpw.execRandWithin hpwD⟩
 
 private theorem loop_law {w : ℕ} (pins : List Pin) (x : Data 11) {cur p : ℕ}
     (hr : Ready x cur p pins.length)
@@ -275,66 +269,36 @@ private theorem loop_law {w : ℕ} (pins : List Pin) (x : Data 11) {cur p : ℕ}
   induction pins generalizing x cur p with
   | nil =>
     have hstop : ¬ (Cond.lt zero remaining).Holds x := by
-      change ¬ x.regs zero < x.regs remaining
       obtain ⟨h0, _, _, _, _, _, hrem⟩ := hr
-      rw [h0, hrem]
-      exact Nat.lt_irrefl 0
+      simp [Cond.Holds, h0, hrem]
     have h := ExecRandLaw.loop_exit (w := w) (body := body) (f := (·.mem))
       (P := fun u => Ready u cur p 0) hstop hr
     simpa [choiceCount, memoryLaw] using And.intro h h.execRandWithin.atDepth_zero
   | cons pin pins ih =>
     have hgo : (Cond.lt zero remaining).Holds x := by
-      change x.regs zero < x.regs remaining
       obtain ⟨h0, _, _, _, _, _, hrem⟩ := hr
-      rw [h0, hrem]
-      simp
-    have hremFit : Fits w pins.length := hcur.of_le (by simp only [List.length_cons]; omega)
-    have hcur1 : Fits w (cur + 1) := hcur.of_le (by simp only [List.length_cons]; omega)
-    have hptr2 : Fits w (p + 2) := hptr.of_le (by simp only [List.length_cons]; omega)
-    obtain ⟨hbody, hd⟩ := body_law pin pins x hr hfit3 hptr2 hcur1 hremFit htable
-    have htableNext (v : ℕ) : Table (Function.update x.mem cur v) (p + 2) pins := by
-      intro i hi
-      have horig := htable (i + 1) (by simp; omega)
-      have hne1 : p + 2 * (i + 1) ≠ cur := by simp only [List.length_cons] at hsep; omega
-      have hne2 : p + 2 * (i + 1) + 1 ≠ cur := by simp only [List.length_cons] at hsep; omega
-      constructor
-      · rw [show p + 2 + 2 * i = p + 2 * (i + 1) by omega, Function.update_of_ne hne1]
-        exact horig.1
-      · rw [show p + 2 + 2 * i + 1 = p + 2 * (i + 1) + 1 by omega, Function.update_of_ne hne2]
-        exact horig.2
-    have hcurEq : cur + 1 + pins.length = cur + (pin :: pins).length := by
-      rw [List.length_cons]; omega
-    have hptrEq : p + 2 + 2 * pins.length = p + 2 * (pin :: pins).length := by
-      rw [List.length_cons]; omega
-    have hcurNext : Fits w (cur + 1 + pins.length) := hcurEq.symm ▸ hcur
-    have hptrNext : Fits w (p + 2 + 2 * pins.length) := hptrEq.symm ▸ hptr
-    have hsepNext : p + 2 + 2 * pins.length ≤ cur + 1 := hptrEq ▸ Nat.le_succ_of_le hsep
+      simp [Cond.Holds, h0, hrem]
+    simp only [List.length_cons] at hcur hptr hsep ⊢
+    obtain ⟨hbody, hd⟩ := body_law pin pins x hr hfit3
+      (by fits) (by fits) (by fits) htable
     have htail (z : Data 11) (hz : Ready z (cur + 1) (p + 2) pins.length ∧
         ∃ v, z.mem = Function.update x.mem cur v) :=
       match hz with
       | ⟨hzR, v, hzM⟩ =>
-        ih z hzR hptrNext hcurNext hsepNext (hzM ▸ htableNext v)
-    have hc : choiceCount (pin :: pins) = choiceCount [pin] + choiceCount pins := by
-      change choiceCount ([pin] ++ pins) = _
+        ih z hzR (by fits) (by fits) (by omega) (hzM ▸ (htable.update_of_le hsep v).tail)
+    have hc : choiceCount ([pin] ++ pins) = choiceCount [pin] + choiceCount pins := by
       simp only [choiceCount, List.filter_append, List.length_append]
-    rw [hc]
+    rw [show choiceCount (pin :: pins) = _ from hc]
     constructor
     · have hiter := ExecRandLaw.loop_iter (κ := fun m => memoryLaw pins m (cur + 1))
         hgo hbody (fun z hz => (htail z hz).1)
       refine (hiter.mono ?_ ?_ le_rfl).congr_law ?_
       · intro z hz
-        simpa only [hcurEq, hptrEq] using hz
-      · simp only [List.length_cons]; omega
+        simpa only [Nat.mul_succ, Nat.add_assoc, Nat.add_comm 1, Nat.add_comm 2] using hz
+      · omega
       · cases pin <;> simp [pinLaw, memoryLaw, PMF.bind_bind, PMF.bind_map]
-    · obtain ⟨m, hm, _, hs, _⟩ := hbody
-      rw [hm.codeComp_eq] at hd
-      have hrun (z : Data 11 × ℕ) (hz : z ∈ m.support) :
-          ExecRand w (.loop (.lt zero remaining) body) z.1
-            (codeComp w (.loop (.lt zero remaining) body) z.1) := by
-        obtain ⟨_, h, _, _, _⟩ := (htail z.1 (hs z hz).1).1
-        exact h.codeComp_eq ▸ h
-      rw [(ExecRand.loop_iter hgo hm hrun).codeComp_eq]
-      exact hd.bindMap (fun z hz => (htail z.1 (hs z hz).1).2) _
+    · exact atDepth_loop_iter hbody.execRandWithin hgo hd
+        (fun z hz => (htail z hz).1.execRandWithin) (fun z hz => (htail z hz).2)
 
 /-- The same loop run determines the output distribution and the exact number of binary
 choices used to obtain it. -/
@@ -349,38 +313,18 @@ theorem law_and_depth {w : ℕ} (pins : List Pin) (x : Data 11)
       (14 * pins.length + 8) (choiceCount pins) (·.mem)
       (memoryLaw pins (Function.update x.mem (x.regs base) pins.length) (x.regs base + 1)) ∧
     AtDepth (choiceCount pins) (codeComp w code x) := by
-  have hfit0 : Fits w 0 := hfit3.of_le (by decide)
-  have hfit1 : Fits w 1 := hfit3.of_le (by decide)
-  have hfit2 : Fits w 2 := hfit3.of_le (by decide)
-  have hb0 : Fits w (x.regs base) := hbase.of_le (by omega)
-  have hb1 : Fits w (x.regs base + 1) := hbase.of_le (by omega)
-  have hptr : Fits w (x.regs ptr + 2 * pins.length) := hbase.of_le (by omega)
-  have hlenFit : Fits w pins.length := hbase.of_le (by omega)
   let x1 := (((((x.set zero 0).set one 1).set two 2).set three 3).write (x.regs base)
     pins.length).set cursor (x.regs base + 1)
   have hpre : ExecWithin w ram_exact[
       zero ← #0; one ← #1; two ← #2; three ← #3;
       *base ← remaining; cursor ← base + one] x x1 6 := by
-    wram_exec [x1, hfit0, hfit1, hfit2, hfit3, hb0, hb1, hrem, hlenFit]
+    wram_exec [x1, hrem]
   have hx1R : Ready x1 (x.regs base + 1) (x.regs ptr) pins.length := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp [x1, hrem]
-  have hx1Table : Table x1.mem (x.regs ptr) pins := by
-    intro i hi
-    have horig := htable i hi
-    have hne1 : x.regs ptr + 2 * i ≠ x.regs base := by omega
-    have hne2 : x.regs ptr + 2 * i + 1 ≠ x.regs base := by omega
-    exact ⟨by simp [x1, Function.update_of_ne hne1, horig.1],
-      by simp [x1, Function.update_of_ne hne2, horig.2]⟩
-  have hpreLaw : ExecRandLaw w ram_exact[
-      zero ← #0; one ← #1; two ← #2; three ← #3;
-      *base ← remaining; cursor ← base + one] x (· = x1) 6 0 (fun _ => ()) (PMF.pure ()) :=
-    ExecRandLaw.of_execWithin hpre rfl
-  have hloop := loop_law pins x1 hx1R hfit3 hptr hbase (by omega) hx1Table
-  refine ⟨(ExecRandLaw.seq_det hpre hloop.1).mono (fun _ h => h) (by omega) le_rfl, ?_⟩
-  unfold code
-  simpa only [Nat.zero_add] using hpreLaw.execRandWithin.atDepth_seq
-    hpreLaw.execRandWithin.atDepth_zero (fun u hu => by subst hu; exact hloop.1.execRandWithin)
-    (fun u hu => by subst hu; exact hloop.2)
+  have hloop := loop_law pins x1 hx1R hfit3 (by fits) hbase (by omega)
+    (htable.update_of_le hsep pins.length)
+  exact ⟨(ExecRandLaw.seq_det hpre hloop.1).mono (fun _ h => h) (by omega) le_rfl,
+    atDepth_seq_det hpre hloop.1.execRandWithin hloop.2⟩
 
 end Loop
 
