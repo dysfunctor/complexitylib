@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagExprPolyTime
+import CslibFrontier.Tactic.PolyTime
 import all CslibFrontier.Computability.WordRAM.Trace.BroadcastSourceCode
 import CslibFrontier.Computability.WordRAM.Trace.AdjacentRowCode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
@@ -63,7 +64,19 @@ theorem gate_mk_polyTime (op : Circuits.Boolean.Op) {ws : γ → List ℕ}
     ComputableInPolyTime (fun x => (op, ws x)) encIn encGate :=
   (const (encOut := encOp) op).prod hws
 
+private theorem list_getD_zero_polyTime {l : γ → List ℕ} {i : γ → ℕ}
+    (hl : ComputableInPolyTime l encIn (encList encNat))
+    (hi : ComputableInPolyTime i encIn encNat) :
+    ComputableInPolyTime (fun x => (l x).getD (i x) 0) encIn encNat :=
+  listGetD_binary (encA := encNat) (encL := encList encNat) 0 hl hi
+
 end Helpers
+
+attribute [local fun_prop] list_getD_zero_polyTime bool_beq' binary_beq' binary_testBit_binary
+  wireExpr_eval_polyTime wireExpr_rangeBound_polyTime wireExpr_inputImage_polyTime
+  wireCandsBounded_polyTime shiftInterval_polyTime intervalUnion_polyTime listTakeWithInput
+  decide_and_polyTime decide_or_polyTime decide_eq_binary_polyTime gate_mk_polyTime
+  binary_lt' binary_le' binary_min' binary_max' binary_sub' binary_mod' unary_add'
 
 section SubstExprCtors
 
@@ -180,27 +193,36 @@ enc_inductive eSEvalCmd : SEvalCmd where
 attribute [nolint defsWithUnderscore] eSEvalCmd_toSum eSEvalCmd_elim
 
 /-- One stack-machine step for `SubstExpr.eval`. -/
-def sEvalStep (toks : List SubstTok) :
-    List SEvalCmd × List (ℕ ⊕ Bool) → List SEvalCmd × List (ℕ ⊕ Bool)
-  | ([], vs) => ([], vs)
-  | (.eval pos j :: cs, vs) =>
-    match toks[pos]? with
-    | none => (cs, .inr false :: vs)
-    | some (.inp f) => (cs, .inl (f.eval j) :: vs)
-    | some (.const b) => (cs, .inr b :: vs)
-    | some (.bit f c g) => (cs, .inr ((f.eval j).testBit (c - g.eval j)) :: vs)
-    | some (.adv base sl f c g) =>
-      (cs, .inr ((sl.getD (f.eval j - base) 0).testBit (c - g.eval j)) :: vs)
-    | some (.bitLsb f g) => (cs, .inr ((f.eval j).testBit (g.eval j)) :: vs)
-    | some (.advLsb base sl f g) =>
-      (cs, .inr ((sl.getD (f.eval j - base) 0).testBit (g.eval j)) :: vs)
-    | some (.cond R c loSz) =>
-      if j % R < c then (.eval (pos + 1) j :: cs, vs)
-      else (.eval (pos + 1 + loSz) (j - c) :: cs, vs)
-    | some (.bind sSz) => (.eval (pos + 1) j :: .bindRight (pos + 1 + sSz) :: cs, vs)
-  | (.bindRight pos :: cs, .inl p :: vs) => (.eval pos p :: cs, vs)
-  | (.bindRight _ :: cs, .inr b :: vs) => (cs, .inr b :: vs)
-  | (.bindRight _ :: cs, []) => (cs, [])
+def sEvalStep (toks : List SubstTok) (st : List SEvalCmd × List (ℕ ⊕ Bool)) :
+    List SEvalCmd × List (ℕ ⊕ Bool) :=
+  match st.1 with
+  | [] => ([], st.2)
+  | cmd :: cs =>
+    match cmd with
+    | .eval pos j =>
+      match toks[pos]? with
+      | none => (cs, .inr false :: st.2)
+      | some tok =>
+        match tok with
+        | .inp f => (cs, .inl (f.eval j) :: st.2)
+        | .const b => (cs, .inr b :: st.2)
+        | .bit f c g => (cs, .inr ((f.eval j).testBit (c - g.eval j)) :: st.2)
+        | .adv base sl f c g =>
+          (cs, .inr ((sl.getD (f.eval j - base) 0).testBit (c - g.eval j)) :: st.2)
+        | .bitLsb f g => (cs, .inr ((f.eval j).testBit (g.eval j)) :: st.2)
+        | .advLsb base sl f g =>
+          (cs, .inr ((sl.getD (f.eval j - base) 0).testBit (g.eval j)) :: st.2)
+        | .cond R c loSz =>
+          if j % R < c then (.eval (pos + 1) j :: cs, st.2)
+          else (.eval (pos + 1 + loSz) (j - c) :: cs, st.2)
+        | .bind sSz => (.eval (pos + 1) j :: .bindRight (pos + 1 + sSz) :: cs, st.2)
+    | .bindRight pos =>
+      match st.2 with
+      | [] => (cs, [])
+      | v :: vs =>
+        match v with
+        | .inl p => (.eval pos p :: cs, vs)
+        | .inr b => (cs, .inr b :: vs)
 
 /-- Stack-machine evaluation of `SubstExpr.eval` starting at token `pos`. -/
 def sEvalRun (toks : List SubstTok) (pos j : ℕ) : ℕ ⊕ Bool :=
@@ -291,144 +313,45 @@ private theorem sEvalStep_ok (toks : List SubstTok) {C V P B : ℕ}
         exact ⟨by omega, by omega, ⟨⟨by omega, hvs'.1⟩, hrest⟩, hvs'.2⟩
       · exact pop
 
+private theorem sEvalCmd_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool}
+    {encOut : β ↪ List Bool} {c : γ → SEvalCmd}
+    {fEval : γ → ℕ → ℕ → β} {fBind : γ → ℕ → β}
+    (hc : ComputableInPolyTime c encIn eSEvalCmd)
+    (hEval : ComputableInPolyTime (fun p : γ × ℕ × ℕ => fEval p.1 p.2.1 p.2.2)
+      (encProd encIn (encProd encUnary encNat)) encOut)
+    (hBind : ComputableInPolyTime (fun p : γ × ℕ => fBind p.1 p.2)
+      (encProd encIn encUnary) encOut) :
+    ComputableInPolyTime (fun x => SEvalCmd.casesOn (c x) (fEval x) (fBind x)) encIn encOut :=
+  ((eSEvalCmd_elim_polyTime hEval hBind).comp (id'.prod hc)).of_enc_eq fun x => by
+    dsimp only [Function.comp_apply]; cases c x <;> rfl
+
 private theorem sEvalStep_polyTime :
     ComputableInPolyTime
       (fun q : List SubstTok × (List SEvalCmd × List (ℕ ⊕ Bool)) => sEvalStep q.1 q.2)
       (encProd (encList eSubstTok) (encProd (encList eSEvalCmd) (encList (encSum encNat encBool))))
       (encProd (encList eSEvalCmd) (encList (encSum encNat encBool))) := by
-  let encVal := encSum encNat encBool
-  let encToks := encList eSubstTok
-  let encSt := encProd (encList eSEvalCmd) (encList encVal)
-  let encQ := encProd encToks encSt
-  poly_fields ⟨htoks, hcs, hvs⟩ from encQ
-  have hhd := (head? eSEvalCmd).comp hcs
-  have htl := (listTail eSEvalCmd).comp hcs
-  have hcases := optionElimPair hhd ((const []).prod hvs) (eSEvalCmd_elim_polyTime
-    (by
-      let encE := encProd encQ (encProd encUnary encNat)
-      poly_fields ⟨hq, hpos, hj⟩ from encE
-      have hget := ComputableInPolyTime.getElem? (encA := eSubstTok) (htoks.comp hq) hpos
-      exact optionElimPair hget
-        ((htl.comp hq).prod
-          (cons' ((sumInr encNat encBool).comp (const false)) (hvs.comp hq)))
-        (eSubstTok_elim_polyTime
-          (by
-            poly_fields ⟨hp, hf⟩ from encProd encE eWireExpr
-            exact (htl.comp (hq.comp hp)).prod
-              (cons' ((sumInl encNat encBool).comp (wireExpr_eval_polyTime hf (hj.comp hp)))
-                (hvs.comp (hq.comp hp))))
-          (by
-            poly_fields ⟨hp, hb⟩ from encProd encE encBool
-            exact (htl.comp (hq.comp hp)).prod
-              (cons' ((sumInr encNat encBool).comp hb) (hvs.comp (hq.comp hp))))
-          (by
-            let encB := encProd eWireExpr (encProd encNat eWireExpr)
-            have hp := fst encE encB
-            have hf := (fst _ _).comp (snd encE encB)
-            have hc := (fst _ _).comp ((snd _ _).comp (snd encE encB))
-            have hg := (snd _ _).comp ((snd _ _).comp (snd encE encB))
-            have hbit := binary_testBit_binary (wireExpr_eval_polyTime hf (hj.comp hp))
-              (binary_sub' hc (wireExpr_eval_polyTime hg (hj.comp hp)))
-            exact (htl.comp (hq.comp hp)).prod
-              (cons' ((sumInr encNat encBool).comp hbit) (hvs.comp (hq.comp hp))))
-          (by
-            let encA := encProd encNat (encProd (encList encNat)
-              (encProd eWireExpr (encProd encNat eWireExpr)))
-            poly_fields ⟨hp, hpl⟩ from encProd encE encA
-            have hbase := (fst _ _).comp hpl
-            have hsl := (fst _ _).comp ((snd _ _).comp hpl)
-            have hf := (fst _ _).comp ((snd _ _).comp ((snd _ _).comp hpl))
-            have hc := (fst _ _).comp ((snd _ _).comp ((snd _ _).comp ((snd _ _).comp hpl)))
-            have hg := (snd _ _).comp ((snd _ _).comp ((snd _ _).comp ((snd _ _).comp hpl)))
-            have hwd := listGetD_binary (encA := encNat) (encL := encList encNat) 0 hsl
-              (binary_sub' (wireExpr_eval_polyTime hf (hj.comp hp)) hbase)
-            have hbit := binary_testBit_binary hwd
-              (binary_sub' hc (wireExpr_eval_polyTime hg (hj.comp hp)))
-            exact (htl.comp (hq.comp hp)).prod
-              (cons' ((sumInr encNat encBool).comp hbit) (hvs.comp (hq.comp hp))))
-          (by
-            let encB := encProd eWireExpr eWireExpr
-            have hp := fst encE encB
-            have hf := (fst _ _).comp (snd encE encB)
-            have hg := (snd _ _).comp (snd encE encB)
-            have hbit := binary_testBit_binary (wireExpr_eval_polyTime hf (hj.comp hp))
-              (wireExpr_eval_polyTime hg (hj.comp hp))
-            exact (htl.comp (hq.comp hp)).prod
-              (cons' ((sumInr encNat encBool).comp hbit) (hvs.comp (hq.comp hp))))
-          (by
-            let encA := encProd encNat (encProd (encList encNat) (encProd eWireExpr eWireExpr))
-            poly_fields ⟨hp, hpl⟩ from encProd encE encA
-            have hbase := (fst _ _).comp hpl
-            have hsl := (fst _ _).comp ((snd _ _).comp hpl)
-            have hf := (fst _ _).comp ((snd _ _).comp ((snd _ _).comp hpl))
-            have hg := (snd _ _).comp ((snd _ _).comp ((snd _ _).comp hpl))
-            have hwd := listGetD_binary (encA := encNat) (encL := encList encNat) 0 hsl
-              (binary_sub' (wireExpr_eval_polyTime hf (hj.comp hp)) hbase)
-            have hbit := binary_testBit_binary hwd (wireExpr_eval_polyTime hg (hj.comp hp))
-            exact (htl.comp (hq.comp hp)).prod
-              (cons' ((sumInr encNat encBool).comp hbit) (hvs.comp (hq.comp hp))))
-          (by
-            let encC := encProd encNat (encProd encNat encUnary)
-            have hp := fst encE encC
-            have hR := (fst _ _).comp (snd encE encC)
-            have hc := (fst _ _).comp ((snd _ _).comp (snd encE encC))
-            have hlo := (snd _ _).comp ((snd _ _).comp (snd encE encC))
-            have hcond := binary_lt' (binary_mod' (hj.comp hp) hR) hc
-            have hp1 := unary_add' (hpos.comp hp) (const 1)
-            have hp2 := unary_add' hp1 hlo
-            exact ite_decide hcond
-              ((cons' (eSEvalCmd_eval_polyTime hp1 (hj.comp hp))
-                (htl.comp (hq.comp hp))).prod (hvs.comp (hq.comp hp)))
-              ((cons' (eSEvalCmd_eval_polyTime hp2 (binary_sub' (hj.comp hp) hc))
-                (htl.comp (hq.comp hp))).prod (hvs.comp (hq.comp hp))))
-          (by
-            poly_fields ⟨hp, hsSz⟩ from encProd encE encUnary
-            have hp1 := unary_add' (hpos.comp hp) (const 1)
-            have hp2 := unary_add' hp1 hsSz
-            exact (cons' (eSEvalCmd_eval_polyTime hp1 (hj.comp hp))
-              (cons' (eSEvalCmd_bindRight_polyTime hp2)
-                (htl.comp (hq.comp hp)))).prod (hvs.comp (hq.comp hp)))))
-    (by
-      poly_fields ⟨hq, hpos⟩ from encProd encQ encUnary
-      have hvh := (head? encVal).comp (hvs.comp hq)
-      have hvt := (listTail encVal).comp (hvs.comp hq)
-      exact optionElimPair hvh ((htl.comp hq).prod (const [])) (by
-        poly_fields ⟨hp, hv⟩ from encProd (encProd encQ encUnary) encVal
-        exact sumElimPair hv
-          (by
-            poly_fields ⟨hr, hval⟩ from encProd (encProd (encProd encQ encUnary) encVal) encNat
-            exact (cons' (eSEvalCmd_eval_polyTime (hpos.comp (hp.comp hr)) hval)
-              (htl.comp (hq.comp (hp.comp hr)))).prod (hvt.comp (hp.comp hr)))
-          (by
-            poly_fields ⟨hr, hb⟩ from encProd (encProd (encProd encQ encUnary) encVal) encBool
-            exact (htl.comp (hq.comp (hp.comp hr))).prod
-              (cons' ((sumInr encNat encBool).comp hb) (hvt.comp (hp.comp hr)))))))
-  refine hcases.of_enc_eq fun q => ?_
-  congr 1
-  rcases q with ⟨toks, ⟨cs, vs⟩⟩
-  cases cs with
-  | nil => rfl
-  | cons cmd rest =>
-    cases cmd with
-    | eval pos j =>
-      simp only [Function.comp_apply, List.head?_cons, Option.elim_some, eSEvalCmd_elim,
-        eSEvalCmd_toSum, Sum.elim_inl, sEvalStep]
-      cases h : toks[pos]? with
-      | none => rfl
-      | some tok => cases tok <;> simp [eSubstTok_elim, eSubstTok_toSum]
-    | bindRight pos =>
-      cases vs with
-      | nil => rfl
-      | cons v vs' => cases v <;> rfl
+  unfold sEvalStep
+  unfold_matches
+  repeat' (first
+    | apply list_cases_polyTime
+    | apply sEvalCmd_cases_polyTime
+    | apply option_cases_polyTime
+    | apply substTok_cases_polyTime
+    | apply sum_cases_polyTime
+    | polytime)
 
 -- Substitution steps may invoke the nested wire machine.
 private theorem substCost_bound (overhead : ℕ) :
     PolyBounded id (fun L => 3 * L * (L + overhead) + 6) :=
   (((PolyBounded.const 3).mul .self).mul (PolyBounded.self.add (.const overhead))).add (.const 6)
 
+/-- Encoding of `((toks, pos), j)` inputs to substitution-expression stack runs. -/
+abbrev encSubstRunPar : (List SubstTok × ℕ) × ℕ ↪ List Bool :=
+  encProd (encProd (encList eSubstTok) encUnary) encNat
+
 theorem sEvalRun_polyTime :
     ComputableInPolyTime (fun q : (List SubstTok × ℕ) × ℕ => sEvalRun q.1.1 q.1.2 q.2)
-      (encProd (encProd (encList eSubstTok) encUnary) encNat) (encSum encNat encBool) := by
+      encSubstRunPar (encSum encNat encBool) := by
   exact stackRun_polyTime eSubstTok eSEvalCmd (encSum encNat encBool) (.inr false) SEvalCmd.eval
     sEvalStep sEvalCmdOk sEvalValOk 1 4 4 _ (substCost_bound 4) (fun _ _ => ⟨le_rfl, le_rfl⟩)
     length_eSEvalCmd_le length_encSum_evalVal_le sEvalStep_ok
@@ -508,22 +431,39 @@ enc_inductive eSRangeCmd : SRangeCmd where
 
 attribute [nolint defsWithUnderscore] eSRangeCmd_toSum eSRangeCmd_elim
 
+attribute [local fun_prop] eSRangeCmd_maxOp_polyTime
+
 /-- One stack-machine step for `SubstExpr.rangeBound`. -/
-def sRangeStep (toks : List SubstTok) : List SRangeCmd × List ℕ → List SRangeCmd × List ℕ
-  | ([], vs) => ([], vs)
-  | (.eval pos n :: cs, vs) =>
-    match toks[pos]? with
-    | none => (cs, 0 :: vs)
-    | some (.inp f) => (cs, f.rangeBound n :: vs)
-    | some (.const _) | some (.bit ..) | some (.adv ..)
-    | some (.bitLsb ..) | some (.advLsb ..) => (cs, 0 :: vs)
-    | some (.cond _ _ loSz) =>
-      (.eval (pos + 1) n :: .eval (pos + 1 + loSz) n :: .maxOp :: cs, vs)
-    | some (.bind sSz) => (.eval (pos + 1) n :: .apply (pos + 1 + sSz) :: cs, vs)
-  | (.apply pos :: cs, v :: vs) => (.eval pos v :: cs, vs)
-  | (.apply _ :: cs, []) => (cs, [])
-  | (.maxOp :: cs, v2 :: v1 :: vs) => (cs, (max v1 v2) :: vs)
-  | (.maxOp :: cs, vs) => (cs, vs)
+def sRangeStep (toks : List SubstTok) (st : List SRangeCmd × List ℕ) : List SRangeCmd × List ℕ :=
+  match st.1 with
+  | [] => ([], st.2)
+  | cmd :: cs =>
+    match cmd with
+    | .eval pos n =>
+      match toks[pos]? with
+      | none => (cs, 0 :: st.2)
+      | some tok =>
+        match tok with
+        | .inp f => (cs, f.rangeBound n :: st.2)
+        | .const _ => (cs, 0 :: st.2)
+        | .bit _ _ _ => (cs, 0 :: st.2)
+        | .adv _ _ _ _ _ => (cs, 0 :: st.2)
+        | .bitLsb _ _ => (cs, 0 :: st.2)
+        | .advLsb _ _ _ _ => (cs, 0 :: st.2)
+        | .cond _ _ loSz =>
+          (.eval (pos + 1) n :: .eval (pos + 1 + loSz) n :: .maxOp :: cs, st.2)
+        | .bind sSz => (.eval (pos + 1) n :: .apply (pos + 1 + sSz) :: cs, st.2)
+    | .apply pos =>
+      match st.2 with
+      | [] => (cs, [])
+      | v :: vs => (.eval pos v :: cs, vs)
+    | .maxOp =>
+      match st.2 with
+      | [] => (cs, [])
+      | v2 :: vs1 =>
+        match vs1 with
+        | [] => (cs, [v2])
+        | v1 :: vs => (cs, (max v1 v2) :: vs)
 
 /-- Stack-machine evaluation of `SubstExpr.rangeBound` starting at token `pos`. -/
 def sRangeRun (toks : List SubstTok) (pos n : ℕ) : ℕ :=
@@ -610,94 +550,50 @@ theorem sRangeRun_size_le (toks : List SubstTok) (pos n : ℕ) :
   exact StackBounds.headD_size_le sRangeCmdOk (sRangeStep toks) 2 _ _
     (show sRangeCmdOk pos n.size (.eval pos n) from ⟨le_rfl, le_rfl⟩) (sRangeStep_ok toks) _
 
+private theorem sRangeCmd_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool}
+    {encOut : β ↪ List Bool} {c : γ → SRangeCmd}
+    {fEval : γ → ℕ → ℕ → β} {fApply : γ → ℕ → β} {fMax : γ → β}
+    (hc : ComputableInPolyTime c encIn eSRangeCmd)
+    (hEval : ComputableInPolyTime (fun p : γ × ℕ × ℕ => fEval p.1 p.2.1 p.2.2)
+      (encProd encIn (encProd encUnary encNat)) encOut)
+    (hApply : ComputableInPolyTime (fun p : γ × ℕ => fApply p.1 p.2)
+      (encProd encIn encUnary) encOut)
+    (hMax : ComputableInPolyTime (fun p : γ × Unit => fMax p.1) (encProd encIn encUnit) encOut) :
+    ComputableInPolyTime (fun x => SRangeCmd.casesOn (c x) (fEval x) (fApply x) (fMax x))
+      encIn encOut :=
+  ((eSRangeCmd_elim_polyTime hEval hApply hMax).comp (id'.prod hc)).of_enc_eq fun x => by
+    dsimp only [Function.comp_apply]; cases c x <;> rfl
+
 private theorem sRangeStep_polyTime :
     ComputableInPolyTime (fun q : List SubstTok × (List SRangeCmd × List ℕ) => sRangeStep q.1 q.2)
       (encProd (encList eSubstTok) (encProd (encList eSRangeCmd) (encList encNat)))
       (encProd (encList eSRangeCmd) (encList encNat)) := by
-  let encToks := encList eSubstTok
-  let encSt := encProd (encList eSRangeCmd) (encList encNat)
-  let encQ := encProd encToks encSt
-  poly_fields ⟨htoks, hcs, hvs⟩ from encQ
-  have hhd := (head? eSRangeCmd).comp hcs
-  have htl := (listTail eSRangeCmd).comp hcs
-  have hcases := optionElimPair hhd ((const []).prod hvs) (eSRangeCmd_elim_polyTime
-    (by
-      let encE := encProd encQ (encProd encUnary encNat)
-      poly_fields ⟨hq, hpos, hn⟩ from encE
-      have hget := ComputableInPolyTime.getElem? (encA := eSubstTok) (htoks.comp hq) hpos
-      have hzero {α : Type} (encX : α ↪ List Bool) :
-          ComputableInPolyTime
-            (fun p : ((List SubstTok × (List SRangeCmd × List ℕ)) × (ℕ × ℕ)) × α =>
-              (p.1.1.2.1.tail, 0 :: p.1.1.2.2))
-            (encProd encE encX) encSt :=
-        (htl.comp (hq.comp (fst encE encX))).prod
-          (cons' (const (encOut := encNat) 0) (hvs.comp (hq.comp (fst encE encX))))
-      exact optionElimPair hget
-        ((htl.comp hq).prod (cons' (const (encOut := encNat) 0) (hvs.comp hq)))
-        (eSubstTok_elim_polyTime
-          (by
-            poly_fields ⟨hp, hf⟩ from encProd encE eWireExpr
-            exact (htl.comp (hq.comp hp)).prod
-              (cons' (wireExpr_rangeBound_polyTime hf (hn.comp hp)) (hvs.comp (hq.comp hp))))
-          (hzero encBool)
-          (hzero (encProd eWireExpr (encProd encNat eWireExpr)))
-          (hzero (encProd encNat (encProd (encList encNat)
-            (encProd eWireExpr (encProd encNat eWireExpr)))))
-          (hzero (encProd eWireExpr eWireExpr))
-          (hzero (encProd encNat (encProd (encList encNat) (encProd eWireExpr eWireExpr))))
-          (by
-            let encC := encProd encNat (encProd encNat encUnary)
-            have hp := fst encE encC
-            have hlo := (snd _ _).comp ((snd _ _).comp (snd encE encC))
-            have hp1 := unary_add' (hpos.comp hp) (const 1)
-            have hp2 := unary_add' hp1 hlo
-            exact (cons' (eSRangeCmd_eval_polyTime hp1 (hn.comp hp))
-              (cons' (eSRangeCmd_eval_polyTime hp2 (hn.comp hp))
-                (cons' eSRangeCmd_maxOp_polyTime (htl.comp (hq.comp hp))))).prod
-              (hvs.comp (hq.comp hp)))
-          (by
-            poly_fields ⟨hp, hsSz⟩ from encProd encE encUnary
-            have hp1 := unary_add' (hpos.comp hp) (const 1)
-            have hp2 := unary_add' hp1 hsSz
-            exact (cons' (eSRangeCmd_eval_polyTime hp1 (hn.comp hp))
-              (cons' (eSRangeCmd_apply_polyTime hp2) (htl.comp (hq.comp hp)))).prod
-              (hvs.comp (hq.comp hp)))))
-    (by
-      poly_fields ⟨hq, hpos⟩ from encProd encQ encUnary
-      have hvh := (head? encNat).comp (hvs.comp hq)
-      have hvt := (listTail encNat).comp (hvs.comp hq)
-      exact optionElimPair hvh ((htl.comp hq).prod (const [])) (by
-        poly_fields ⟨hp, hv⟩ from encProd (encProd encQ encUnary) encNat
-        exact (cons' (eSRangeCmd_eval_polyTime (hpos.comp hp) hv)
-          (htl.comp (hq.comp hp))).prod (hvt.comp hp)))
-    (by
-      have args := snd encQ (encProd encNat encNat)
-      exact (binaryStackWithInput htl hvs (binary_max' (fst' args) (snd' args))).comp
-        (fst encQ encUnit)))
-  refine hcases.of_enc_eq fun q => ?_
-  congr 1
-  rcases q with ⟨toks, ⟨cs, vs⟩⟩
-  cases cs with
-  | nil => rfl
-  | cons cmd rest =>
-    cases cmd with
-    | eval pos n =>
-      simp only [Function.comp_apply, List.head?_cons, Option.elim_some, eSRangeCmd_elim,
-        eSRangeCmd_toSum, Sum.elim_inl, sRangeStep]
-      cases h : toks[pos]? with
-      | none => rfl
-      | some tok => cases tok <;> simp [eSubstTok_elim, eSubstTok_toSum]
-    | apply pos => cases vs <;> rfl
-    | maxOp => cases vs with | nil => rfl | cons _ vs1 => cases vs1 <;> rfl
+  unfold sRangeStep
+  unfold_matches
+  repeat' (first
+    | apply list_cases_polyTime
+    | apply sRangeCmd_cases_polyTime
+    | apply option_cases_polyTime
+    | apply substTok_cases_polyTime
+    | polytime)
 
 theorem sRangeRun_polyTime :
     ComputableInPolyTime (fun q : (List SubstTok × ℕ) × ℕ => sRangeRun q.1.1 q.1.2 q.2)
-      (encProd (encProd (encList eSubstTok) encUnary) encNat) encNat := by
+      encSubstRunPar encNat := by
   exact stackRun_polyTime eSubstTok eSRangeCmd encNat 0 SRangeCmd.eval sRangeStep sRangeCmdOk
     (fun B v => v.size ≤ B) 2 4 4 _ (substCost_bound 6)
     (fun _ _ => ⟨le_rfl, le_rfl⟩) length_eSRangeCmd_le
     (by intros; rw [length_encNat_eq_size]; omega) sRangeStep_ok
     (eSRangeCmd_eval_polyTime (fst _ _) (snd _ _)) sRangeStep_polyTime
+
+@[local fun_prop]
+private theorem sRangeRun_polyTime' {γ : Type} {encIn : γ ↪ List Bool}
+    {toks : γ → List SubstTok} {pos n : γ → ℕ}
+    (ht : ComputableInPolyTime toks encIn (encList eSubstTok))
+    (hp : ComputableInPolyTime pos encIn encUnary)
+    (hn : ComputableInPolyTime n encIn encNat) :
+    ComputableInPolyTime (fun x => sRangeRun (toks x) (pos x) (n x)) encIn encNat :=
+  sRangeRun_polyTime.comp ((ht.prod hp).prod hn)
 
 private theorem sRangeStep_run (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
     (hsub : ∀ k < (substToFlat s).length, toks[pos + k]? = (substToFlat s)[k]?)
@@ -753,26 +649,43 @@ enc_inductive eSConstCmd : SConstCmd where
 
 attribute [nolint defsWithUnderscore] eSConstCmd_toSum eSConstCmd_elim
 
+attribute [local fun_prop] eSConstCmd_union_polyTime
+
 /-- One stack-machine step for `SubstExpr.constSupport`. -/
-def sConstStep (par : List SubstTok × Bool) :
-    List SConstCmd × List (ℕ × ℕ) → List SConstCmd × List (ℕ × ℕ)
-  | ([], vs) => ([], vs)
-  | (.eval pos m :: cs, vs) =>
-    match par.1[pos]? with
-    | none => (cs, (0, 0) :: vs)
-    | some (.inp _) => (cs, (0, 0) :: vs)
-    | some (.const b') => (cs, (if b' == par.2 then (0, m) else (0, 0)) :: vs)
-    | some (.bit ..) | some (.adv ..) | some (.bitLsb ..)
-    | some (.advLsb ..) | some (.bind _) => (cs, (0, m) :: vs)
-    | some (.cond R c loSz) =>
-      if R = 0 then
-        (.eval (pos + 1) (min c m) :: .eval (pos + 1 + loSz) (m - c) ::
-          .shift c :: .union :: cs, vs)
-      else (cs, (0, m) :: vs)
-  | (.shift c :: cs, r :: vs) => (cs, shiftInterval c r :: vs)
-  | (.shift _ :: cs, []) => (cs, [])
-  | (.union :: cs, r2 :: r1 :: vs) => (cs, intervalUnion r1 r2 :: vs)
-  | (.union :: cs, vs) => (cs, vs)
+def sConstStep (par : List SubstTok × Bool) (st : List SConstCmd × List (ℕ × ℕ)) :
+    List SConstCmd × List (ℕ × ℕ) :=
+  match st.1 with
+  | [] => ([], st.2)
+  | cmd :: cs =>
+    match cmd with
+    | .eval pos m =>
+      match par.1[pos]? with
+      | none => (cs, (0, 0) :: st.2)
+      | some tok =>
+        match tok with
+        | .inp _ => (cs, (0, 0) :: st.2)
+        | .const b' => (cs, (if b' == par.2 then (0, m) else (0, 0)) :: st.2)
+        | .bit _ _ _ => (cs, (0, m) :: st.2)
+        | .adv _ _ _ _ _ => (cs, (0, m) :: st.2)
+        | .bitLsb _ _ => (cs, (0, m) :: st.2)
+        | .advLsb _ _ _ _ => (cs, (0, m) :: st.2)
+        | .cond R c loSz =>
+          if R = 0 then
+            (.eval (pos + 1) (min c m) :: .eval (pos + 1 + loSz) (m - c) ::
+              .shift c :: .union :: cs, st.2)
+          else (cs, (0, m) :: st.2)
+        | .bind _ => (cs, (0, m) :: st.2)
+    | .shift c =>
+      match st.2 with
+      | [] => (cs, [])
+      | r :: vs => (cs, shiftInterval c r :: vs)
+    | .union =>
+      match st.2 with
+      | [] => (cs, [])
+      | r2 :: vs1 =>
+        match vs1 with
+        | [] => (cs, [r2])
+        | r1 :: vs => (cs, intervalUnion r1 r2 :: vs)
 
 /-- Stack-machine evaluation of `SubstExpr.constSupport`. -/
 def sConstRun (toks : List SubstTok) (b : Bool) (pos m : ℕ) : ℕ × ℕ :=
@@ -855,98 +768,35 @@ private theorem sConstStep_ok (par : List SubstTok × Bool) {C V P B : ℕ}
         simp only [sConstStep, StackBounds, List.forall_mem_cons, List.length_cons]
         exact ⟨by omega, by omega, hrest, ⟨by omega, by omega⟩, hvs'.2.2⟩
 
+private theorem sConstCmd_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool}
+    {encOut : β ↪ List Bool} {c : γ → SConstCmd}
+    {fEval : γ → ℕ → ℕ → β} {fShift : γ → ℕ → β} {fUnion : γ → β}
+    (hc : ComputableInPolyTime c encIn eSConstCmd)
+    (hEval : ComputableInPolyTime (fun p : γ × ℕ × ℕ => fEval p.1 p.2.1 p.2.2)
+      (encProd encIn (encProd encUnary encNat)) encOut)
+    (hShift : ComputableInPolyTime (fun p : γ × ℕ => fShift p.1 p.2)
+      (encProd encIn encNat) encOut)
+    (hUnion : ComputableInPolyTime (fun p : γ × Unit => fUnion p.1)
+      (encProd encIn encUnit) encOut) :
+    ComputableInPolyTime (fun x => SConstCmd.casesOn (c x) (fEval x) (fShift x) (fUnion x))
+      encIn encOut :=
+  ((eSConstCmd_elim_polyTime hEval hShift hUnion).comp (id'.prod hc)).of_enc_eq fun x => by
+    dsimp only [Function.comp_apply]; cases c x <;> rfl
+
 private theorem sConstStep_polyTime :
     ComputableInPolyTime
       (fun q : (List SubstTok × Bool) × (List SConstCmd × List (ℕ × ℕ)) => sConstStep q.1 q.2)
       (encProd (encProd (encList eSubstTok) encBool)
         (encProd (encList eSConstCmd) (encList (encProd encNat encNat))))
       (encProd (encList eSConstCmd) (encList (encProd encNat encNat))) := by
-  let encInt := encProd encNat encNat
-  let encPar := encProd (encList eSubstTok) encBool
-  let encSt := encProd (encList eSConstCmd) (encList encInt)
-  let encQ := encProd encPar encSt
-  poly_fields ⟨⟨htoks, hb⟩, hcs, hvs⟩ from encQ
-  have hhd := (head? eSConstCmd).comp hcs
-  have htl := (listTail eSConstCmd).comp hcs
-  have hcases := optionElimPair hhd ((const []).prod hvs) (eSConstCmd_elim_polyTime
-    (by
-      let encE := encProd encQ (encProd encUnary encNat)
-      poly_fields ⟨hq, hpos, hm⟩ from encE
-      have hget := ComputableInPolyTime.getElem? (encA := eSubstTok) (htoks.comp hq) hpos
-      have hfull {α : Type} (encX : α ↪ List Bool) :
-          ComputableInPolyTime
-            (fun p : (((List SubstTok × Bool) × (List SConstCmd × List (ℕ × ℕ))) × (ℕ × ℕ)) × α =>
-              (p.1.1.2.1.tail, (0, p.1.2.2) :: p.1.1.2.2))
-            (encProd encE encX) encSt :=
-        (htl.comp (hq.comp (fst encE encX))).prod
-          (cons' ((const (encOut := encNat) 0).prod (hm.comp (fst encE encX)))
-            (hvs.comp (hq.comp (fst encE encX))))
-      exact optionElimPair hget
-        ((htl.comp hq).prod (cons' (const (encOut := encInt) (0, 0)) (hvs.comp hq)))
-        (eSubstTok_elim_polyTime
-          (by
-            have hp := fst encE eWireExpr
-            exact (htl.comp (hq.comp hp)).prod
-              (cons' (const (encOut := encInt) (0, 0)) (hvs.comp (hq.comp hp))))
-          (by
-            poly_fields ⟨hp, hb'⟩ from encProd encE encBool
-            have hcond := bool_beq' hb' (hb.comp (hq.comp hp))
-            exact (htl.comp (hq.comp hp)).prod
-              (cons' (hcond.ite ((const (encOut := encNat) 0).prod (hm.comp hp))
-                (const (encOut := encInt) (0, 0))) (hvs.comp (hq.comp hp))))
-          (hfull (encProd eWireExpr (encProd encNat eWireExpr)))
-          (hfull (encProd encNat (encProd (encList encNat)
-            (encProd eWireExpr (encProd encNat eWireExpr)))))
-          (hfull (encProd eWireExpr eWireExpr))
-          (hfull (encProd encNat (encProd (encList encNat) (encProd eWireExpr eWireExpr))))
-          (by
-            let encC := encProd encNat (encProd encNat encUnary)
-            have hp := fst encE encC
-            have hR := (fst _ _).comp (snd encE encC)
-            have hc := (fst _ _).comp ((snd _ _).comp (snd encE encC))
-            have hlo := (snd _ _).comp ((snd _ _).comp (snd encE encC))
-            have hR0 := binary_beq' hR (const 0)
-            have hp1 := unary_add' (hpos.comp hp) (const 1)
-            have hp2 := unary_add' hp1 hlo
-            exact hR0.ite
-              ((cons' (eSConstCmd_eval_polyTime hp1 (binary_min' hc (hm.comp hp)))
-                (cons' (eSConstCmd_eval_polyTime hp2 (binary_sub' (hm.comp hp) hc))
-                  (cons' (eSConstCmd_shift_polyTime hc)
-                    (cons' eSConstCmd_union_polyTime (htl.comp (hq.comp hp)))))).prod
-                (hvs.comp (hq.comp hp)))
-              ((htl.comp (hq.comp hp)).prod
-                (cons' ((const (encOut := encNat) 0).prod (hm.comp hp))
-                  (hvs.comp (hq.comp hp)))))
-          (hfull encUnary)))
-    (by
-      have hq := fst encQ encNat
-      have hp := fst (encProd encQ encNat) encInt
-      exact unaryStackWithInput (htl.comp hq) (hvs.comp hq)
-        (shiftInterval_polyTime (snd' hp) (snd _ _)))
-    (by
-      have args := snd encQ (encProd encInt encInt)
-      exact (binaryStackWithInput htl hvs
-        (intervalUnion_polyTime (fst' args) (snd' args))).comp (fst encQ encUnit)))
-  refine hcases.of_enc_eq fun q => ?_
-  congr 1
-  rcases q with ⟨⟨toks, b⟩, ⟨cs, vs⟩⟩
-  cases cs with
-  | nil => rfl
-  | cons cmd rest =>
-    cases cmd with
-    | eval pos m =>
-      simp only [Function.comp_apply, List.head?_cons, Option.elim_some, eSConstCmd_elim,
-        eSConstCmd_toSum, Sum.elim_inl, sConstStep]
-      cases h : toks[pos]? with
-      | none => rfl
-      | some tok =>
-        cases tok with
-        | cond R c loSz =>
-          simp only [Option.elim_some, List.tail_cons, eSubstTok_elim, eSubstTok_toSum,
-            Sum.elim_inr, Sum.elim_inl, beq_iff_eq]
-        | _ => simp [eSubstTok_elim, eSubstTok_toSum]
-    | shift c => cases vs <;> rfl
-    | union => cases vs with | nil => rfl | cons _ vs1 => cases vs1 <;> rfl
+  unfold sConstStep
+  unfold_matches
+  repeat' (first
+    | apply list_cases_polyTime
+    | apply sConstCmd_cases_polyTime
+    | apply option_cases_polyTime
+    | apply substTok_cases_polyTime
+    | polytime)
 
 theorem sConstRun_polyTime :
     ComputableInPolyTime
@@ -1035,28 +885,47 @@ enc_inductive eSImgCmd : SImgCmd where
 
 attribute [nolint defsWithUnderscore] eSImgCmd_toSum eSImgCmd_elim
 
+attribute [local fun_prop] eSImgCmd_union_polyTime
+
 /-- One stack-machine step for `SubstExpr.inputImage`. -/
-def sImgStep (toks : List SubstTok) :
-    List SImgCmd × List (ℕ × ℕ) → List SImgCmd × List (ℕ × ℕ)
-  | ([], vs) => ([], vs)
-  | (.eval pos m lo hi :: cs, vs) =>
-    match toks[pos]? with
-    | none => (cs, (0, 0) :: vs)
-    | some (.inp f) => (cs, f.inputImage m lo hi :: vs)
-    | some (.const _) | some (.bit ..) | some (.adv ..)
-    | some (.bitLsb ..) | some (.advLsb ..) => (cs, (0, 0) :: vs)
-    | some (.cond R c loSz) =>
-      (.eval (pos + 1) (if R = 0 then min c m else m) lo hi ::
-        .eval (pos + 1 + loSz) (m - c) lo hi :: .shift c :: .union :: cs, vs)
-    | some (.bind sSz) =>
-      (.eval (pos + 1 + sSz) (sRangeRun toks (pos + 1) m) lo hi ::
-        .bindLeft (pos + 1) m :: cs, vs)
-  | (.shift c :: cs, r :: vs) => (cs, shiftInterval c r :: vs)
-  | (.shift _ :: cs, []) => (cs, [])
-  | (.union :: cs, r2 :: r1 :: vs) => (cs, intervalUnion r1 r2 :: vs)
-  | (.union :: cs, vs) => (cs, vs)
-  | (.bindLeft pos m :: cs, r :: vs) => (.eval pos m r.1 r.2 :: cs, vs)
-  | (.bindLeft _ _ :: cs, []) => (cs, [])
+def sImgStep (toks : List SubstTok) (st : List SImgCmd × List (ℕ × ℕ)) :
+    List SImgCmd × List (ℕ × ℕ) :=
+  match st.1 with
+  | [] => ([], st.2)
+  | cmd :: cs =>
+    match cmd with
+    | .eval pos m lo hi =>
+      match toks[pos]? with
+      | none => (cs, (0, 0) :: st.2)
+      | some tok =>
+        match tok with
+        | .inp f => (cs, f.inputImage m lo hi :: st.2)
+        | .const _ => (cs, (0, 0) :: st.2)
+        | .bit _ _ _ => (cs, (0, 0) :: st.2)
+        | .adv _ _ _ _ _ => (cs, (0, 0) :: st.2)
+        | .bitLsb _ _ => (cs, (0, 0) :: st.2)
+        | .advLsb _ _ _ _ => (cs, (0, 0) :: st.2)
+        | .cond R c loSz =>
+          (.eval (pos + 1) (if R = 0 then min c m else m) lo hi ::
+            .eval (pos + 1 + loSz) (m - c) lo hi :: .shift c :: .union :: cs, st.2)
+        | .bind sSz =>
+          (.eval (pos + 1 + sSz) (sRangeRun toks (pos + 1) m) lo hi ::
+            .bindLeft (pos + 1) m :: cs, st.2)
+    | .shift c =>
+      match st.2 with
+      | [] => (cs, [])
+      | r :: vs => (cs, shiftInterval c r :: vs)
+    | .union =>
+      match st.2 with
+      | [] => (cs, [])
+      | r2 :: vs1 =>
+        match vs1 with
+        | [] => (cs, [r2])
+        | r1 :: vs => (cs, intervalUnion r1 r2 :: vs)
+    | .bindLeft pos m =>
+      match st.2 with
+      | [] => (cs, [])
+      | r :: vs => (.eval pos m r.1 r.2 :: cs, vs)
 
 /-- Stack-machine evaluation of `SubstExpr.inputImage`. -/
 def sImgRun (toks : List SubstTok) (pos m lo hi : ℕ) : ℕ × ℕ :=
@@ -1161,117 +1030,44 @@ private theorem sImgStep_ok (toks : List SubstTok) {C V P B : ℕ}
         simp only [sImgStep, StackBounds, List.length_cons, List.forall_mem_cons, sImgCmdOk]
         exact ⟨by omega, by omega, ⟨⟨by omega, by omega, hr⟩, hrest⟩, ht⟩
 
+private theorem sImgCmd_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool}
+    {encOut : β ↪ List Bool} {c : γ → SImgCmd}
+    {fEval : γ → ℕ → ℕ → ℕ → ℕ → β} {fShift : γ → ℕ → β} {fUnion : γ → β}
+    {fBindLeft : γ → ℕ → ℕ → β}
+    (hc : ComputableInPolyTime c encIn eSImgCmd)
+    (hEval : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ =>
+      fEval p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
+      (encProd encIn (encProd encUnary (encProd encNat (encProd encNat encNat)))) encOut)
+    (hShift : ComputableInPolyTime (fun p : γ × ℕ => fShift p.1 p.2)
+      (encProd encIn encNat) encOut)
+    (hUnion : ComputableInPolyTime (fun p : γ × Unit => fUnion p.1)
+      (encProd encIn encUnit) encOut)
+    (hBindLeft : ComputableInPolyTime (fun p : γ × ℕ × ℕ => fBindLeft p.1 p.2.1 p.2.2)
+      (encProd encIn (encProd encUnary encNat)) encOut) :
+    ComputableInPolyTime (fun x => SImgCmd.casesOn (c x)
+      (fEval x) (fShift x) (fUnion x) (fBindLeft x)) encIn encOut :=
+  ((eSImgCmd_elim_polyTime hEval hShift hUnion hBindLeft).comp (id'.prod hc)).of_enc_eq fun x => by
+    dsimp only [Function.comp_apply]; cases c x <;> rfl
+
 private theorem sImgStep_polyTime :
     ComputableInPolyTime
       (fun q : List SubstTok × (List SImgCmd × List (ℕ × ℕ)) => sImgStep q.1 q.2)
       (encProd (encList eSubstTok) (encProd (encList eSImgCmd) (encList (encProd encNat encNat))))
       (encProd (encList eSImgCmd) (encList (encProd encNat encNat))) := by
-  let encInt := encProd encNat encNat
-  let encToks := encList eSubstTok
-  let encSt := encProd (encList eSImgCmd) (encList encInt)
-  let encQ := encProd encToks encSt
-  poly_fields ⟨htoks, hcs, hvs⟩ from encQ
-  have hhd := (head? eSImgCmd).comp hcs
-  have htl := (listTail eSImgCmd).comp hcs
-  have hcases := optionElimPair hhd ((const []).prod hvs) (eSImgCmd_elim_polyTime
-    (by
-      let encE := encProd encQ (encProd encUnary (encProd encNat (encProd encNat encNat)))
-      poly_fields ⟨hq, hpos, hm, hlo, hhi⟩ from encE
-      have hget := ComputableInPolyTime.getElem? (encA := eSubstTok) (htoks.comp hq) hpos
-      have hempty {α : Type} (encX : α ↪ List Bool) :
-          ComputableInPolyTime
-            (fun p : ((List SubstTok × (List SImgCmd × List (ℕ × ℕ))) × (ℕ × ℕ × ℕ × ℕ)) × α =>
-              (p.1.1.2.1.tail, (0, 0) :: p.1.1.2.2))
-            (encProd encE encX) encSt :=
-        (htl.comp (hq.comp (fst encE encX))).prod
-          (cons' (const (encOut := encInt) (0, 0)) (hvs.comp (hq.comp (fst encE encX))))
-      exact optionElimPair hget
-        ((htl.comp hq).prod (cons' (const (encOut := encInt) (0, 0)) (hvs.comp hq)))
-        (eSubstTok_elim_polyTime
-          (by
-            poly_fields ⟨hp, hf⟩ from encProd encE eWireExpr
-            exact (htl.comp (hq.comp hp)).prod
-              (cons' (wireExpr_inputImage_polyTime hf (hm.comp hp) (hlo.comp hp) (hhi.comp hp))
-                (hvs.comp (hq.comp hp))))
-          (hempty encBool)
-          (hempty (encProd eWireExpr (encProd encNat eWireExpr)))
-          (hempty (encProd encNat (encProd (encList encNat)
-            (encProd eWireExpr (encProd encNat eWireExpr)))))
-          (hempty (encProd eWireExpr eWireExpr))
-          (hempty (encProd encNat (encProd (encList encNat) (encProd eWireExpr eWireExpr))))
-          (by
-            let encC := encProd encNat (encProd encNat encUnary)
-            have hp := fst encE encC
-            have hR := (fst _ _).comp (snd encE encC)
-            have hc := (fst _ _).comp ((snd _ _).comp (snd encE encC))
-            have hloSz := (snd _ _).comp ((snd _ _).comp (snd encE encC))
-            have hR0 := binary_beq' hR (const 0)
-            have hp1 := unary_add' (hpos.comp hp) (const 1)
-            have hp2 := unary_add' hp1 hloSz
-            have hleft := hR0.ite (binary_min' hc (hm.comp hp)) (hm.comp hp)
-            exact (cons' (eSImgCmd_eval_polyTime hp1 hleft (hlo.comp hp) (hhi.comp hp))
-              (cons' (eSImgCmd_eval_polyTime hp2 (binary_sub' (hm.comp hp) hc)
-                  (hlo.comp hp) (hhi.comp hp))
-                (cons' (eSImgCmd_shift_polyTime hc)
-                  (cons' eSImgCmd_union_polyTime (htl.comp (hq.comp hp)))))).prod
-              (hvs.comp (hq.comp hp)))
-          (by
-            poly_fields ⟨hp, hsSz⟩ from encProd encE encUnary
-            have hp1 := unary_add' (hpos.comp hp) (const 1)
-            have hp2 := unary_add' hp1 hsSz
-            have hrb := sRangeRun_polyTime.comp
-              (((htoks.comp (hq.comp hp)).prod hp1).prod (hm.comp hp))
-            exact (cons' (eSImgCmd_eval_polyTime hp2 hrb (hlo.comp hp) (hhi.comp hp))
-              (cons' (eSImgCmd_bindLeft_polyTime hp1 (hm.comp hp))
-                (htl.comp (hq.comp hp)))).prod (hvs.comp (hq.comp hp)))))
-    (by
-      have hq := fst encQ encNat
-      have hp := fst (encProd encQ encNat) encInt
-      exact unaryStackWithInput (htl.comp hq) (hvs.comp hq)
-        (shiftInterval_polyTime (snd' hp) (snd _ _)))
-    (by
-      have args := snd encQ (encProd encInt encInt)
-      exact (binaryStackWithInput htl hvs
-        (intervalUnion_polyTime (fst' args) (snd' args))).comp (fst encQ encUnit))
-    (by
-      let encBL := encProd encQ (encProd encUnary encNat)
-      have hq := fst encQ (encProd encUnary encNat)
-      have hpos := (fst encUnary encNat).comp (snd encQ (encProd encUnary encNat))
-      have hm := (snd encUnary encNat).comp (snd encQ (encProd encUnary encNat))
-      have hvh := (head? encInt).comp (hvs.comp hq)
-      have hvt := (listTail encInt).comp (hvs.comp hq)
-      exact optionElimPair hvh ((htl.comp hq).prod (const [])) (by
-        poly_fields ⟨hp, hr⟩ from encProd encBL encInt
-        exact (cons' (eSImgCmd_eval_polyTime (hpos.comp hp) (hm.comp hp)
-            ((fst encNat encNat).comp hr) ((snd encNat encNat).comp hr))
-          (htl.comp (hq.comp hp))).prod (hvt.comp hp))))
-  refine hcases.of_enc_eq fun q => ?_
-  congr 1
-  rcases q with ⟨toks, ⟨cs, vs⟩⟩
-  cases cs with
-  | nil => rfl
-  | cons cmd rest =>
-    cases cmd with
-    | eval pos m lo hi =>
-      simp only [Function.comp_apply, List.head?_cons, Option.elim_some, eSImgCmd_elim,
-        eSImgCmd_toSum, Sum.elim_inl, sImgStep]
-      cases h : toks[pos]? with
-      | none => rfl
-      | some tok =>
-        cases tok with
-        | cond R c loSz =>
-          simp only [Option.elim_some, List.tail_cons, eSubstTok_elim, eSubstTok_toSum,
-            Sum.elim_inr, Sum.elim_inl, beq_iff_eq]
-        | _ => simp [eSubstTok_elim, eSubstTok_toSum]
-    | shift c => cases vs <;> rfl
-    | union => cases vs with | nil => rfl | cons _ vs1 => cases vs1 <;> rfl
-    | bindLeft pos m => cases vs <;> rfl
+  unfold sImgStep
+  unfold_matches
+  repeat' (first
+    | apply list_cases_polyTime
+    | apply sImgCmd_cases_polyTime
+    | apply option_cases_polyTime
+    | apply substTok_cases_polyTime
+    | polytime)
 
 theorem sImgRun_polyTime :
     ComputableInPolyTime
       (fun q : ((List SubstTok × ℕ) × ℕ) × (ℕ × ℕ) =>
         sImgRun q.1.1.1 q.1.1.2 q.1.2 q.2.1 q.2.2)
-      (encProd (encProd (encProd (encList eSubstTok) encUnary) encNat) (encProd encNat encNat))
+      (encProd encSubstRunPar (encProd encNat encNat))
       (encProd encNat encNat) := by
   let encInt := encProd encNat encNat
   let encQ := encProd (encProd (encProd (encList eSubstTok) encUnary) encNat) encInt
@@ -1439,28 +1235,46 @@ enc_inductive eSCandCmd : SCandCmd where
 
 attribute [nolint defsWithUnderscore] eSCandCmd_toSum eSCandCmd_elim
 
+attribute [local fun_prop] eSCandCmd_append_polyTime
+
 /-- One stack-machine step for capped `SubstExpr.cands`. -/
-def sCandStep (toks : List SubstTok) (cap : ℕ) :
-    List SCandCmd × List (List ℕ) → List SCandCmd × List (List ℕ)
-  | ([], vs) => ([], vs)
-  | (.cands pos y n :: cs, vs) =>
-    match toks[pos]? with
-    | none => (cs, [] :: vs)
-    | some (.inp f) => (cs, wireCandsBounded f cap y n :: vs)
-    | some (.const _) | some (.bit ..) | some (.adv ..)
-    | some (.bitLsb ..) | some (.advLsb ..) => (cs, [] :: vs)
-    | some (.cond _ c loSz) =>
-      (.cands (pos + 1) y n :: .cands (pos + 1 + loSz) y n :: .mapAdd c :: .append :: cs, vs)
-    | some (.bind sSz) =>
-      (.cands (pos + 1 + sSz) y (sRangeRun toks (pos + 1) n) :: .flatMap (pos + 1) n :: cs, vs)
-  | (.mapAdd c :: cs, xs :: vs) => (cs, ((xs.map (· + c)).take cap) :: vs)
-  | (.mapAdd _ :: cs, []) => (cs, [])
-  | (.append :: cs, r :: l :: vs) => (cs, ((l ++ r).take cap) :: vs)
-  | (.append :: cs, vs) => (cs, vs)
-  | (.flatMap pos n :: cs, zs :: vs) =>
-    let spawned := (zs.take cap).flatMap fun z => [.cands pos z n, .append]
-    (spawned ++ cs, [] :: vs)
-  | (.flatMap _ _ :: cs, []) => (cs, [])
+def sCandStep (toks : List SubstTok) (cap : ℕ) (st : List SCandCmd × List (List ℕ)) :
+    List SCandCmd × List (List ℕ) :=
+  match st.1 with
+  | [] => ([], st.2)
+  | cmd :: cs =>
+    match cmd with
+    | .cands pos y n =>
+      match toks[pos]? with
+      | none => (cs, [] :: st.2)
+      | some tok =>
+        match tok with
+        | .inp f => (cs, wireCandsBounded f cap y n :: st.2)
+        | .const _ => (cs, [] :: st.2)
+        | .bit _ _ _ => (cs, [] :: st.2)
+        | .adv _ _ _ _ _ => (cs, [] :: st.2)
+        | .bitLsb _ _ => (cs, [] :: st.2)
+        | .advLsb _ _ _ _ => (cs, [] :: st.2)
+        | .cond _ c loSz =>
+          (.cands (pos + 1) y n :: .cands (pos + 1 + loSz) y n :: .mapAdd c :: .append :: cs, st.2)
+        | .bind sSz =>
+          (.cands (pos + 1 + sSz) y (sRangeRun toks (pos + 1) n) :: .flatMap (pos + 1) n :: cs,
+            st.2)
+    | .mapAdd c =>
+      match st.2 with
+      | [] => (cs, [])
+      | xs :: vs => (cs, ((xs.map (· + c)).take cap) :: vs)
+    | .append =>
+      match st.2 with
+      | [] => (cs, [])
+      | r :: vs1 =>
+        match vs1 with
+        | [] => (cs, [r])
+        | l :: vs => (cs, ((l ++ r).take cap) :: vs)
+    | .flatMap pos n =>
+      match st.2 with
+      | [] => (cs, [])
+      | zs :: vs => (((zs.take cap).flatMap fun z => [.cands pos z n, .append]) ++ cs, [] :: vs)
 
 /-- Capped stack-machine runner for `SubstExpr.cands`. -/
 def sCandRun (toks : List SubstTok) (cap pos y n : ℕ) : List ℕ :=
@@ -1597,6 +1411,22 @@ private theorem sCandStep_ok (toks : List SubstTok) (cap : ℕ) {C V P By Bn : �
           · exact ⟨by omega, by omega, by omega⟩
           · trivial
 
+private theorem sCandCmd_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool}
+    {encOut : β ↪ List Bool} {c : γ → SCandCmd}
+    {fCands : γ → ℕ → ℕ → ℕ → β} {fAdd : γ → ℕ → β} {fApp : γ → β} {fFlatMap : γ → ℕ → ℕ → β}
+    (hc : ComputableInPolyTime c encIn eSCandCmd)
+    (hCands : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => fCands p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encProd encIn (encProd encUnary (encProd encNat encNat))) encOut)
+    (hAdd : ComputableInPolyTime (fun p : γ × ℕ => fAdd p.1 p.2)
+      (encProd encIn encNat) encOut)
+    (hApp : ComputableInPolyTime (fun p : γ × Unit => fApp p.1) (encProd encIn encUnit) encOut)
+    (hFlatMap : ComputableInPolyTime (fun p : γ × ℕ × ℕ => fFlatMap p.1 p.2.1 p.2.2)
+      (encProd encIn (encProd encUnary encNat)) encOut) :
+    ComputableInPolyTime (fun x => SCandCmd.casesOn (c x)
+      (fCands x) (fAdd x) (fApp x) (fFlatMap x)) encIn encOut :=
+  ((eSCandCmd_elim_polyTime hCands hAdd hApp hFlatMap).comp (id'.prod hc)).of_enc_eq fun x => by
+    dsimp only [Function.comp_apply]; cases c x <;> rfl
+
 private theorem sCandStep_polyTime :
     ComputableInPolyTime
       (fun q : (List SubstTok × ℕ) × (List SCandCmd × List (List ℕ)) =>
@@ -1604,103 +1434,14 @@ private theorem sCandStep_polyTime :
       (encProd (encProd (encList eSubstTok) encUnary)
         (encProd (encList eSCandCmd) (encList (encList encNat))))
       (encProd (encList eSCandCmd) (encList (encList encNat))) := by
-  let encPar := encProd (encList eSubstTok) encUnary
-  let encSt := encProd (encList eSCandCmd) (encList (encList encNat))
-  let encQ := encProd encPar encSt
-  poly_fields ⟨⟨htoks, hcap⟩, hcs, hvs⟩ from encQ
-  have hhd := (head? eSCandCmd).comp hcs
-  have htl := (listTail eSCandCmd).comp hcs
-  have hcases := optionElimPair hhd ((const []).prod hvs) (eSCandCmd_elim_polyTime
-    (by
-      let encE := encProd encQ (encProd encUnary (encProd encNat encNat))
-      poly_fields ⟨hq, hpos, hy, hn⟩ from encE
-      have hget := ComputableInPolyTime.getElem? (encA := eSubstTok) (htoks.comp hq) hpos
-      have hnil {α : Type} (encX : α ↪ List Bool) :
-          ComputableInPolyTime
-            (fun p : (((List SubstTok × ℕ) × (List SCandCmd × List (List ℕ))) × (ℕ × ℕ × ℕ)) × α =>
-              (p.1.1.2.1.tail, ([] : List ℕ) :: p.1.1.2.2))
-            (encProd encE encX) encSt :=
-        (htl.comp (hq.comp (fst encE encX))).prod
-          (cons' (const (encOut := encList encNat) []) (hvs.comp (hq.comp (fst encE encX))))
-      exact optionElimPair hget
-        ((htl.comp hq).prod (cons' (const (encOut := encList encNat) []) (hvs.comp hq)))
-        (eSubstTok_elim_polyTime
-          (by
-            poly_fields ⟨hp, hf⟩ from encProd encE eWireExpr
-            exact (htl.comp (hq.comp hp)).prod
-              (cons' (wireCandsBounded_polyTime hf (hcap.comp (hq.comp hp))
-                (hy.comp hp) (hn.comp hp)) (hvs.comp (hq.comp hp))))
-          (hnil encBool)
-          (hnil (encProd eWireExpr (encProd encNat eWireExpr)))
-          (hnil (encProd encNat (encProd (encList encNat)
-            (encProd eWireExpr (encProd encNat eWireExpr)))))
-          (hnil (encProd eWireExpr eWireExpr))
-          (hnil (encProd encNat (encProd (encList encNat) (encProd eWireExpr eWireExpr))))
-          (by
-            let encC := encProd encNat (encProd encNat encUnary)
-            have hp := fst encE encC
-            have hc := (fst _ _).comp ((snd _ _).comp (snd encE encC))
-            have hlo := (snd _ _).comp ((snd _ _).comp (snd encE encC))
-            have hp1 := unary_add' (hpos.comp hp) (const 1)
-            have hp2 := unary_add' hp1 hlo
-            exact (cons' (eSCandCmd_cands_polyTime hp1 (hy.comp hp) (hn.comp hp))
-              (cons' (eSCandCmd_cands_polyTime hp2 (hy.comp hp) (hn.comp hp))
-                (cons' (eSCandCmd_mapAdd_polyTime hc)
-                  (cons' eSCandCmd_append_polyTime (htl.comp (hq.comp hp)))))).prod
-              (hvs.comp (hq.comp hp)))
-          (by
-            poly_fields ⟨hp, hsSz⟩ from encProd encE encUnary
-            have hp1 := unary_add' (hpos.comp hp) (const 1)
-            have hp2 := unary_add' hp1 hsSz
-            have hrb := sRangeRun_polyTime.comp
-              (((htoks.comp (hq.comp hp)).prod hp1).prod (hn.comp hp))
-            exact (cons' (eSCandCmd_cands_polyTime hp2 (hy.comp hp) hrb)
-              (cons' (eSCandCmd_flatMap_polyTime hp1 (hn.comp hp))
-                (htl.comp (hq.comp hp)))).prod (hvs.comp (hq.comp hp)))))
-    (by
-      have hq := fst encQ encNat
-      poly_fields ⟨hp, hxs⟩ from encProd (encProd encQ encNat) (encList encNat)
-      have hmap := mapPair hxs (binary_add' (snd _ _) ((snd' hp).comp (fst _ _)))
-      exact unaryStackWithInput (htl.comp hq) (hvs.comp hq)
-        (listTakeWithInput hmap (hcap.comp (hq.comp hp))))
-    (by
-      let encLN := encList encNat
-      have args := snd encQ (encProd encLN encLN)
-      have cap := hcap.comp (fst encQ (encProd encLN encLN))
-      exact (binaryStackWithInput htl hvs
-        (listTakeWithInput (append' (fst' args) (snd' args)) cap)).comp (fst encQ encUnit))
-    (by
-      let encFM := encProd encQ (encProd encUnary encNat)
-      have hq := fst encQ (encProd encUnary encNat)
-      have hpos := (fst encUnary encNat).comp (snd encQ (encProd encUnary encNat))
-      have hn := (snd encUnary encNat).comp (snd encQ (encProd encUnary encNat))
-      have hvh := (head? (encList encNat)).comp (hvs.comp hq)
-      have hvt := (listTail (encList encNat)).comp (hvs.comp hq)
-      exact optionElimPair hvh ((htl.comp hq).prod (const [])) (by
-        poly_fields ⟨hp, hzs⟩ from encProd encFM (encList encNat)
-        have htake := listTakeWithInput hzs (hcap.comp (hq.comp hp))
-        have hspawn := flatMapPair htake (by
-          poly_fields ⟨hr, hz⟩ from encProd (encProd encFM (encList encNat)) encNat
-          exact cons' (eSCandCmd_cands_polyTime (hpos.comp (hp.comp hr)) hz (hn.comp (hp.comp hr)))
-            (cons' eSCandCmd_append_polyTime (const [])))
-        exact (append' hspawn (htl.comp (hq.comp hp))).prod
-          (cons' (const (encOut := encList encNat) []) (hvt.comp hp)))))
-  refine hcases.of_enc_eq fun q => ?_
-  congr 1
-  rcases q with ⟨⟨toks, cap⟩, ⟨cs, vs⟩⟩
-  cases cs with
-  | nil => rfl
-  | cons cmd rest =>
-    cases cmd with
-    | cands pos y n =>
-      simp only [Function.comp_apply, List.head?_cons, Option.elim_some, eSCandCmd_elim,
-        eSCandCmd_toSum, Sum.elim_inl, sCandStep]
-      cases h : toks[pos]? with
-      | none => rfl
-      | some tok => cases tok <;> simp [eSubstTok_elim, eSubstTok_toSum]
-    | mapAdd c => cases vs <;> rfl
-    | append => cases vs with | nil => rfl | cons _ vs1 => cases vs1 <;> rfl
-    | flatMap pos n => cases vs <;> rfl
+  unfold sCandStep
+  unfold_matches
+  repeat' (first
+    | apply list_cases_polyTime
+    | apply sCandCmd_cases_polyTime
+    | apply option_cases_polyTime
+    | apply substTok_cases_polyTime
+    | polytime)
 
 theorem sCandRun_polyTime :
     ComputableInPolyTime
@@ -2029,6 +1770,8 @@ private theorem adjacentRowCodeAux_eq (a w t frontier : ℕ) :
       equalBitsCodeAffine_eq, EqualBitsCode.length_gates, List.append_assoc, Nat.add_zero,
       Nat.add_assoc]
 
+attribute [local fun_prop] equalBitsCodeAffine_polyTime
+
 private theorem adjacentRowCodeAux_polyTime {a w t frontier : γ → ℕ}
     (ha : ComputableInPolyTime a encIn encUnary)
     (hw : ComputableInPolyTime w encIn encUnary)
@@ -2036,82 +1779,27 @@ private theorem adjacentRowCodeAux_polyTime {a w t frontier : γ → ℕ}
     (hf : ComputableInPolyTime frontier encIn encNat) :
     ComputableInPolyTime (fun x => adjacentRowCodeAux (a x) (w x) (t x) (frontier x))
       encIn encCode := by
-  have haB := unary_to_binary.comp ha
-  have hwB := unary_to_binary.comp hw
-  have hr := binary_add' (binary_add' haB (binary_add' hwB hwB)) (const 1)
-  have hhere := binary_mul' hr ht
-  have hbefore := binary_mul' hr (binary_sub' ht (const 1))
-  have ht0 := binary_beq' ht (const 0)
-  have h6a := binary_mul' (const 6) haB
-  have h6w := binary_mul' (const 6) hwB
-  have hzero : ComputableInPolyTime
-      (fun x =>
-        let r := (a x + (w x + w x)) + 1
-        let here := r * t x
-        let firstG := equalBitsCodeAffine (frontier x) (here + a x + 1) (here + a x + w x + 1) (w x)
-        (firstG ++ [(.or, [here, frontier x + 6 * w x])], [frontier x + (6 * w x + 1)]))
-      encIn encCode := by
-    have hfg := equalBitsCodeAffine_polyTime hf
-      (binary_add' (binary_add' hhere haB) (const 1))
-      (binary_add' (binary_add' (binary_add' hhere haB) hwB) (const 1)) hw
-    have hg := append' hfg (cons' (gate_mk_polyTime .or
-      (cons' hhere (cons' (binary_add' hf h6w) (const [])))) (const []))
-    have ho := cons' (binary_add' hf (binary_add' h6w (const 1))) (const [])
-    exact hg.prod ho
-  have hnz : ComputableInPolyTime
-      (fun x =>
-        let r := (a x + (w x + w x)) + 1
-        let here := r * t x
-        let before := r * (t x - 1)
-        let f1 := frontier x
-        let same1G := equalBitsCodeAffine f1 (before + 1) (here + 1) (a x)
-        let f2 := f1 + (6 * a x + 1)
-        let prevG := equalBitsCodeAffine f2 (here + a x + 1) (before + a x + 1) (w x)
-        let f3 := f2 + (6 * w x + 1)
-        let f4 := f3 + 1
-        let same2G := equalBitsCodeAffine f4 (before + 1) (here + 1) (a x)
-        let f5 := f4 + (6 * a x + 1)
-        let f6 := f5 + 1
-        let firstG := equalBitsCodeAffine f6 (here + a x + 1) (here + a x + w x + 1) (w x)
-        let f7 := f6 + (6 * w x + 1)
-        let f8 := f7 + 1
-        let f9 := f8 + 1
-        (same1G ++ prevG ++ [(.and, [f1 + 6 * a x, f2 + 6 * w x])] ++
-          (same2G ++ [(.not, [f4 + 6 * a x])] ++ firstG ++ [(.and, [f5, f6 + 6 * w x])]) ++
-          [(.or, [f3, f7])] ++ [(.or, [here, f8])], [f9]))
-      encIn encCode := by
-    have hf2 := binary_add' hf (binary_add' h6a (const 1))
-    have hf3 := binary_add' hf2 (binary_add' h6w (const 1))
-    have hf4 := binary_add' hf3 (const 1)
-    have hf5 := binary_add' hf4 (binary_add' h6a (const 1))
-    have hf6 := binary_add' hf5 (const 1)
-    have hf7 := binary_add' hf6 (binary_add' h6w (const 1))
-    have hf8 := binary_add' hf7 (const 1)
-    have hf9 := binary_add' hf8 (const 1)
-    have hb1 := binary_add' hbefore (const 1)
-    have hh1 := binary_add' hhere (const 1)
-    have hha1 := binary_add' (binary_add' hhere haB) (const 1)
-    have hba1 := binary_add' (binary_add' hbefore haB) (const 1)
-    have hhaw1 := binary_add' (binary_add' (binary_add' hhere haB) hwB) (const 1)
-    have hs1 := equalBitsCodeAffine_polyTime hf hb1 hh1 ha
-    have hp1 := equalBitsCodeAffine_polyTime hf2 hha1 hba1 hw
-    have hg1 := cons' (gate_mk_polyTime .and
-      (cons' (binary_add' hf h6a) (cons' (binary_add' hf2 h6w) (const [])))) (const [])
-    have hs2 := equalBitsCodeAffine_polyTime hf4 hb1 hh1 ha
-    have hg2 := cons' (gate_mk_polyTime .not (cons' (binary_add' hf4 h6a) (const []))) (const [])
-    have hfg := equalBitsCodeAffine_polyTime hf6 hha1 hhaw1 hw
-    have hg3 := cons' (gate_mk_polyTime .and
-      (cons' hf5 (cons' (binary_add' hf6 h6w) (const [])))) (const [])
-    have hg4 := cons' (gate_mk_polyTime .or (cons' hf3 (cons' hf7 (const [])))) (const [])
-    have hg5 := cons' (gate_mk_polyTime .or (cons' hhere (cons' hf8 (const [])))) (const [])
-    have hpart2 := append' (append' (append' hs2 hg2) hfg) hg3
-    have hall := append' (append' (append' (append' (append' hs1 hp1) hg1) hpart2) hg4) hg5
-    exact hall.prod (cons' hf9 (const []))
-  have h := ht0.ite hzero hnz
-  refine h.of_enc_eq fun x => ?_
-  congr 1
+  have haB : ComputableInPolyTime a encIn encNat := unary_to_binary.comp ha
+  have hwB : ComputableInPolyTime w encIn encNat := unary_to_binary.comp hw
   unfold adjacentRowCodeAux
-  by_cases htx : t x = 0 <;> simp [htx]
+  refine ite_decide (by polytime) (by polytime) ?_
+  repeat' (first | apply prod | apply equalBitsCodeAffine_polyTime | apply append' | apply cons' |
+    apply binary_add' | polytime)
+
+private theorem augFamily_cases_polyTime {β : Type} {encOut : β ↪ List Bool}
+    {fam : γ → AugFamily}
+    {fSrc fLnk fAdj : γ → ℕ → ℕ → ℕ → β}
+    (hfam : ComputableInPolyTime fam encIn eAugFamily)
+    (hSrc : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => fSrc p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encProd encIn (encProd encNat (encProd encUnary encUnary))) encOut)
+    (hLnk : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => fLnk p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encProd encIn (encProd encNat (encProd encUnary encUnary))) encOut)
+    (hAdj : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => fAdj p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encProd encIn (encProd encNat (encProd encUnary encUnary))) encOut) :
+    ComputableInPolyTime (fun x => AugFamily.casesOn (fam x) (fSrc x) (fLnk x) (fAdj x))
+      encIn encOut :=
+  ((eAugFamily_elim_polyTime hSrc hLnk hAdj).comp (id'.prod hfam)).of_enc_eq fun x => by
+    dsimp only [Function.comp_apply]; cases fam x <;> rfl
 
 theorem augFamily_memberCode_polyTime {fam : γ → AugFamily} {t : γ → ℕ}
     (hfam : ComputableInPolyTime fam encIn eAugFamily)
@@ -2167,29 +1855,17 @@ private theorem augFamily_size_arity_polyTime {fam : γ → AugFamily} {m : γ �
     (hm : ComputableInPolyTime m encIn encNat) :
     ComputableInPolyTime (fun x => ((fam x).sizeSum (m x), (fam x).aritySum (m x)))
       encIn (encProd encNat encNat) := by
-  let payload := encProd encNat (encProd encUnary encUnary)
-  have count := hm.comp (fst encIn payload)
-  have fields := snd' (snd encIn payload)
-  have a := unary_to_binary.comp (fst' fields)
-  have w := unary_to_binary.comp (snd' fields)
-  have empty := binary_beq' count (const 0)
-  have rest := binary_sub' count (const 1)
-  have row (c : ℕ) := empty.ite (const 0)
-    (binary_add' (binary_add' (binary_mul' (const c) w) (const 2))
-      (binary_mul' rest
-        (binary_add' (binary_add' (binary_mul' (const (2 * c)) a)
-          (binary_mul' (const (2 * c)) w)) (const 9))))
-  have size := empty.ite (const 0) (binary_add' (const 1)
-    (binary_mul' rest (binary_add' (binary_mul' (const 6) a) (const 1))))
-  have arity := empty.ite (const 0) (binary_mul' rest (binary_mul' (const 10) a))
-  have cases := (eAugFamily_elim_polyTime
-    ((binary_mul' (const 2) count).prod (binary_mul' (const 3) count))
-    (size.prod arity) ((row 6).prod (row 10))).comp (id'.prod hfam)
-  refine cases.of_enc_eq fun x => ?_
-  congr 1
-  cases hf : fam x <;>
-    simp only [hf, eAugFamily_elim, eAugFamily_toSum, Sum.elim_inr, Sum.elim_inl,
-      Function.comp_apply, AugFamily.sizeSum, AugFamily.aritySum, beq_iff_eq]
+  refine prod ?_ ?_ <;>
+    (first | unfold AugFamily.sizeSum | unfold AugFamily.aritySum) <;>
+    unfold_matches <;>
+    refine augFamily_cases_polyTime hfam ?_ ?_ ?_ <;>
+    (have ha : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => p.2.2.1)
+      (encProd encIn (encProd encNat (encProd encUnary encUnary))) encNat :=
+      unary_to_binary.comp (by polytime)
+     have hw : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => p.2.2.2)
+      (encProd encIn (encProd encNat (encProd encUnary encUnary))) encNat :=
+      unary_to_binary.comp (by polytime)
+     polytime)
 
 theorem augFamily_sizeSum_polyTime {fam : γ → AugFamily} {m : γ → ℕ}
     (hfam : ComputableInPolyTime fam encIn eAugFamily)
@@ -2214,21 +1890,16 @@ theorem augFamily_outputsAllGates_polyTime {fam : γ → AugFamily} {n m : γ �
     (hn : ComputableInPolyTime n encIn encNat) :
     ComputableInPolyTime (fun x => DagCodeFamilyPrev.outputsAllGates (fam x) (n x) (m x))
       encIn encBool := by
-  let payload := encProd encNat (encProd encUnary encUnary)
-  poly_fields ⟨input, count, a, width⟩ from encProd encIn payload
-  have aB := unary_to_binary.comp a
-  have widthB := unary_to_binary.comp width
-  have broadcast := binary_add' (binary_add' aB (const 1)) widthB
-  have adjacent := binary_add' (binary_add' aB (binary_add' widthB widthB)) (const 1)
-  have inputs := binary_mul' count broadcast
-  have hcases := (eAugFamily_elim_polyTime
-    (binary_le' (hn.comp input) (binary_add' inputs (const 1)))
-    (binary_le' (hn.comp input) inputs)
-    (binary_le' (hn.comp input) (binary_mul' count adjacent))).comp (id'.prod hfam)
-  refine hcases.of_enc_eq fun x => ?_
-  congr 1
-  cases hf : fam x <;>
-    simp [hf, eAugFamily_elim, eAugFamily_toSum, DagCodeFamilyPrev.outputsAllGates]
+  dsimp only [DagCodeFamilyPrev.outputsAllGates]
+  unfold_matches
+  refine augFamily_cases_polyTime hfam ?_ ?_ ?_ <;>
+    (have ha : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => p.2.2.1)
+      (encProd encIn (encProd encNat (encProd encUnary encUnary))) encNat :=
+      unary_to_binary.comp (by polytime)
+     have hw : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => p.2.2.2)
+      (encProd encIn (encProd encNat (encProd encUnary encUnary))) encNat :=
+      unary_to_binary.comp (by polytime)
+     polytime)
 
 /-- Well-formedness condition guaranteeing that `AugFamily.inputMembers` avoids its exponential
 `List.range m` fallback branch. -/
@@ -2291,45 +1962,16 @@ theorem augFamily_inputMembersBounded_polyTime {fam : γ → AugFamily} {n m w :
     (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime (fun x => augFamilyInputMembersBounded (fam x) (n x) (m x) (w x))
       encIn (encList encNat) := by
-  let payload := encProd encNat (encProd encUnary encUnary)
-  poly_fields ⟨input, count, a, width⟩ from encProd encIn payload
-  have aB := unary_to_binary.comp a
-  have widthB := unary_to_binary.comp width
-  have broadcast := binary_add' (binary_add' aB (const 1)) widthB
-  have adjacent := binary_add' (binary_add' aB (binary_add' widthB widthB)) (const 1)
-  have outside := binary_lt' (binary_mul' count broadcast) (hn.comp input)
-  have bad := bool_or' (binary_beq' count (const 0))
-    (bool_or' outside (binary_lt' (binary_mul' widthB count) (hm.comp input)))
-  have row := binary_div' (hw.comp input) broadcast
-  have offset := binary_mod' (hw.comp input) broadcast
-  have bits : ComputableInPolyTime (fun p : γ × (ℕ × ℕ × ℕ) => List.range p.2.2.2)
-      (encProd encIn payload) (encList encUnary) := by fun_prop
-  have sources := mapPair bits (by
-    have hp := fst (encProd encIn payload) encUnary
-    have bit := unary_to_binary.comp (snd (encProd encIn payload) encUnary)
-    exact binary_add' (row.comp hp) (binary_mul' (count.comp hp) bit))
-  have single := cons' (binary_add' row
-    (binary_mul' count (binary_sub' offset (binary_add' aB (const 1))))) (const [])
-  have other := binary_div' (hw.comp input) adjacent
-  have hcases := (eAugFamily_elim_polyTime
-    (bad.ite (const []) ((binary_beq' offset aB).ite sources
-      (ite_decide (binary_le' (binary_add' aB (const 1)) offset) single (const []))))
-    (ite_decide outside (const []) (ite_decide (binary_lt' offset aB)
-      (cons' row (cons' (binary_add' row (const 1)) (const []))) (const [])))
-    (ite_decide (binary_lt' (binary_mul' count adjacent) (hn.comp input)) (const [])
-      (cons' other (cons' (binary_add' other (const 1)) (const []))))).comp (id'.prod hfam)
-  refine hcases.of_enc_eq fun x => ?_
-  congr 1
-  cases hf : fam x with
-  | broadcastSources count k width =>
-    simp only [hf, eAugFamily_elim, eAugFamily_toSum, Sum.elim_inl, Function.comp_apply,
-      augFamilyInputMembersBounded, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
-  | broadcastLinks count k width =>
-    simp only [hf, eAugFamily_elim, eAugFamily_toSum, Sum.elim_inr, Sum.elim_inl,
-      Function.comp_apply, augFamilyInputMembersBounded]
-  | adjacentRow n' a w =>
-    simp only [hf, eAugFamily_elim, eAugFamily_toSum, Sum.elim_inr, Function.comp_apply,
-      augFamilyInputMembersBounded]
+  unfold augFamilyInputMembersBounded
+  unfold_matches
+  refine augFamily_cases_polyTime hfam ?_ ?_ ?_ <;>
+    (have ha : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => p.2.2.1)
+      (encProd encIn (encProd encNat (encProd encUnary encUnary))) encNat :=
+      unary_to_binary.comp (by polytime)
+     have hw' : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => p.2.2.2)
+      (encProd encIn (encProd encNat (encProd encUnary encUnary))) encNat :=
+      unary_to_binary.comp (by polytime)
+     repeat' (first | apply ite_decide | apply decide_or_polyTime | apply binary_lt' | polytime))
 
 end AugFamilyPolyTime
 
