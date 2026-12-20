@@ -80,22 +80,25 @@ private def LinCols {α ι : Type} (B S : α → ℕ) (f : α → ι → ℕ) : 
 private theorem LinBig.of_small {α : Type} {B S f : α → ℕ} (hf : PolyBounded S f) :
     LinBig B S f := by
   obtain ⟨C, e, hC⟩ := hf.exists_le
-  refine ⟨C, e, fun x => (hC x).trans ?_⟩
-  exact Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+  exact ⟨C, e, fun x => (hC x).trans (Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)))⟩
 
-private theorem LinBig.literal {α : Type} {B S : α → ℕ} (v : ℕ) : LinBig B S (fun _ => v) :=
+section Lin
+
+variable {α : Type} {B S : α → ℕ}
+
+private theorem LinBig.literal (v : ℕ) : LinBig B S (fun _ => v) :=
   LinBig.of_small (.const v)
 
-private theorem LinBig.of_le {α : Type} {B S f g : α → ℕ}
-    (hg : LinBig B S g) (h : ∀ x, f x ≤ g x) : LinBig B S f := by
+private theorem LinBig.of_le {f g : α → ℕ} (hg : LinBig B S g) (h : ∀ x, f x ≤ g x) :
+    LinBig B S f := by
   obtain ⟨C, e, hC⟩ := hg
   exact ⟨C, e, fun x => (h x).trans (hC x)⟩
 
-private theorem LinBig.input {α : Type} {B S f : α → ℕ} (h : ∀ x, f x ≤ B x) : LinBig B S f :=
+private theorem LinBig.input {f : α → ℕ} (h : ∀ x, f x ≤ B x) : LinBig B S f :=
   ⟨1, 0, fun x => by simpa using (h x).trans (Nat.le_succ _)⟩
 
-private theorem LinBig.add {α : Type} {B S f g : α → ℕ}
-    (hf : LinBig B S f) (hg : LinBig B S g) : LinBig B S (fun x => f x + g x) := by
+private theorem LinBig.add {f g : α → ℕ} (hf : LinBig B S f) (hg : LinBig B S g) :
+    LinBig B S (fun x => f x + g x) := by
   obtain ⟨C₁, e₁, h₁⟩ := hf
   obtain ⟨C₂, e₂, h₂⟩ := hg
   refine ⟨C₁ + C₂, max e₁ e₂, fun x => ?_⟩
@@ -104,8 +107,8 @@ private theorem LinBig.add {α : Type} {B S f g : α → ℕ}
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left ..)))
     (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right ..))))
 
-private theorem LinBig.mul_small_left {α : Type} {B S f g : α → ℕ}
-    (hf : PolyBounded S f) (hg : LinBig B S g) : LinBig B S (fun x => f x * g x) := by
+private theorem LinBig.mul_small_left {f g : α → ℕ} (hf : PolyBounded S f) (hg : LinBig B S g) :
+    LinBig B S (fun x => f x * g x) := by
   obtain ⟨C₁, e₁, h₁⟩ := hf.exists_le
   obtain ⟨C₂, e₂, h₂⟩ := hg
   refine ⟨C₁ * C₂, e₁ + e₂, fun x => ?_⟩
@@ -113,77 +116,72 @@ private theorem LinBig.mul_small_left {α : Type} {B S f g : α → ℕ}
       ≤ (C₁ * (S x + 1) ^ e₁) * (C₂ * (B x + 1) * (S x + 1) ^ e₂) := Nat.mul_le_mul (h₁ x) (h₂ x)
     _ = (C₁ * C₂) * (B x + 1) * (S x + 1) ^ (e₁ + e₂) := by rw [pow_add]; ring
 
-private theorem LinBig.mul_small_right {α : Type} {B S f g : α → ℕ}
-    (hf : LinBig B S f) (hg : PolyBounded S g) : LinBig B S (fun x => f x * g x) := by
+private theorem LinBig.mul_small_right {f g : α → ℕ} (hf : LinBig B S f) (hg : PolyBounded S g) :
+    LinBig B S (fun x => f x * g x) := by
   simpa only [Nat.mul_comm] using LinBig.mul_small_left hg hf
 
 /-- Addresses for the second dart table are built from the same three linear quantities. -/
-private theorem LinBig.dartBase {α : Type} {B S base positions arcs : α → ℕ}
+private theorem LinBig.dartBase {base positions arcs : α → ℕ}
     (hb : LinBig B S base) (hp : LinBig B S positions) (ha : LinBig B S arcs) :
     LinBig B S (fun x => NativeChildDartTable.dartBase (base x) (positions x) (arcs x)) := by
   have h := LinBig.mul_small_left (PolyBounded.const 2) ha
   exact (((((hb.add h).add hp).add h).add (.literal 1)).add h).add ha
 
-private theorem LinBig.max {α : Type} {B S f g : α → ℕ}
-    (hf : LinBig B S f) (hg : LinBig B S g) : LinBig B S (fun x => max (f x) (g x)) :=
+private theorem LinBig.max {f g : α → ℕ} (hf : LinBig B S f) (hg : LinBig B S g) :
+    LinBig B S (fun x => max (f x) (g x)) :=
   (hf.add hg).of_le fun _ => max_le (Nat.le_add_right ..) (Nat.le_add_left ..)
 
-private theorem LinDim.literal {α : Type} {B S : α → ℕ} (v : ℕ) : LinDim B S (fun _ => v) :=
+private theorem LinDim.literal (v : ℕ) : LinDim B S (fun _ => v) :=
   ⟨.const v, LinBig.literal (2 ^ v)⟩
 
-private theorem LinDim.add {α : Type} {B S f : α → ℕ} (v : ℕ) (hf : LinDim B S f) :
+private theorem LinDim.add {f : α → ℕ} (v : ℕ) (hf : LinDim B S f) :
     LinDim B S (fun x => v + f x) :=
   ⟨(PolyBounded.const v).add hf.val, by
     simpa only [pow_add] using LinBig.mul_small_left (.const (2 ^ v)) hf.span⟩
 
-private theorem LinDim.add_right {α : Type} {B S f : α → ℕ} (hf : LinDim B S f) (v : ℕ) :
-    LinDim B S (fun x => f x + v) :=
-  ⟨hf.val.add (.const v), by
-    simpa only [pow_add] using LinBig.mul_small_right hf.span (.const (2 ^ v))⟩
+private theorem LinDim.add_right {f : α → ℕ} (hf : LinDim B S f) (v : ℕ) :
+    LinDim B S (fun x => f x + v) := by
+  simpa only [Nat.add_comm] using hf.add v
 
-private theorem LinCols.apply {α ι : Type} {B S : α → ℕ} {f : α → ι → ℕ}
-    (i : ι) (h : LinCols B S f) : LinBig B S (fun x => f x i) := h i
+private theorem LinCols.apply {ι : Type} {f : α → ι → ℕ} (i : ι) (h : LinCols B S f) :
+    LinBig B S (fun x => f x i) := h i
 
-private theorem LinCols.constant {α ι : Type} {B S : α → ℕ} (f : ι → ℕ) :
-    LinCols B S (fun _ => f) := fun i => LinBig.literal (f i)
+private theorem LinCols.constant {ι : Type} (f : ι → ℕ) : LinCols B S (fun _ => f) :=
+  fun i => LinBig.literal (f i)
 
-private theorem LinCols.cons {α : Type} {r : ℕ} {B S : α → ℕ} {f : α → ℕ} {g : α → Fin r → ℕ}
+private theorem LinCols.cons {r : ℕ} {f : α → ℕ} {g : α → Fin r → ℕ}
     (hf : LinBig B S f) (hg : LinCols B S g) :
     LinCols B S (fun x => Matrix.vecCons (f x) (g x)) :=
   Fin.cases hf fun i => hg i
 
-private theorem LinCols.snoc {α : Type} {r : ℕ} {B S : α → ℕ} {f : α → Fin r → ℕ} {g : α → ℕ}
+private theorem LinCols.snoc {r : ℕ} {f : α → Fin r → ℕ} {g : α → ℕ}
     (hf : LinCols B S f) (hg : LinBig B S g) :
-    LinCols B S (fun x => Fin.snoc (f x) (g x)) := by
-  intro i
-  refine Fin.lastCases ?_ (fun j => ?_) i
-  · simpa only [Fin.snoc_last] using hg
-  · simpa only [Fin.snoc_castSucc] using hf j
+    LinCols B S (fun x => Fin.snoc (f x) (g x)) :=
+  Fin.lastCases (by simpa only [Fin.snoc_last] using hg)
+    fun j => by simpa only [Fin.snoc_castSucc] using hf j
 
-private theorem LinCols.append {α : Type} {a b : ℕ} {B S : α → ℕ}
-    {f : α → Fin a → ℕ} {g : α → Fin b → ℕ} (hf : LinCols B S f) (hg : LinCols B S g) :
-    LinCols B S (fun x => Fin.append (f x) (g x)) := by
-  intro i
-  refine Fin.addCases (fun j => ?_) (fun j => ?_) i
-  · simpa only [Fin.append_left] using hf j
-  · simpa only [Fin.append_right] using hg j
+private theorem LinCols.append {a b : ℕ} {f : α → Fin a → ℕ} {g : α → Fin b → ℕ}
+    (hf : LinCols B S f) (hg : LinCols B S g) :
+    LinCols B S (fun x => Fin.append (f x) (g x)) :=
+  Fin.addCases (fun j => by simpa only [Fin.append_left] using hf j)
+    fun j => by simpa only [Fin.append_right] using hg j
 
-private theorem LinCols.update {α ι : Type} [DecidableEq ι] {B S : α → ℕ}
-    {f : α → ι → ℕ} {g : α → ℕ} (i : ι) (hf : LinCols B S f) (hg : LinBig B S g) :
-    LinCols B S (fun x => Function.update (f x) i (g x)) := by
-  intro j
+private theorem LinCols.update {ι : Type} [DecidableEq ι] {f : α → ι → ℕ} {g : α → ℕ}
+    (i : ι) (hf : LinCols B S f) (hg : LinBig B S g) :
+    LinCols B S (fun x => Function.update (f x) i (g x)) := fun j => by
   by_cases h : j = i
   · subst h; simpa only [Function.update_self] using hg
   · simpa only [Function.update_of_ne h] using hf j
 
-private theorem LinCols.largest {α ι : Type} [Fintype ι] {B S : α → ℕ} {f : α → ι → ℕ}
-    (h : LinCols B S f) : LinBig B S (fun x => Capacity.largest (f x)) := by
+private theorem LinCols.largest {ι : Type} [Fintype ι] {f : α → ι → ℕ} (h : LinCols B S f) :
+    LinBig B S (fun x => Capacity.largest (f x)) := by
   classical
   choose C e hCe using (show ∀ i, ∃ C e : ℕ, ∀ x, f x i ≤ C * (B x + 1) * (S x + 1) ^ e from h)
-  refine ⟨Finset.univ.sup C, Finset.univ.sup e, fun x => ?_⟩
-  refine Finset.sup_le fun i hi => (hCe i x).trans ?_
+  refine ⟨Finset.univ.sup C, Finset.univ.sup e, fun x => Finset.sup_le fun i hi => (hCe i x).trans ?_⟩
   exact Nat.mul_le_mul (Nat.mul_le_mul_right _ (Finset.le_sup (f := C) hi))
     (Nat.pow_le_pow_right (Nat.succ_pos _) (Finset.le_sup (f := e) hi))
+
+end Lin
 
 private structure LinGraph {α : Type} (B S : α → ℕ) (T : α → Tables) : Prop where
   colors : LinBig B S (fun x => (T x).colors)
@@ -229,19 +227,26 @@ macro_rules
   | (with_reducible apply LinBig.of_small; small_arith)
   | with_reducible apply LinBig.dartBase <;> lin_arith
   | with_reducible apply LinBig.add <;> lin_arith
+  | with_reducible apply LinBig.max <;> lin_arith
   | (with_reducible apply LinBig.mul_small_left; small_arith; lin_arith)
   | (with_reducible apply LinBig.mul_small_right; lin_arith; small_arith)
   | with_reducible apply LinDim.literal
   | with_reducible apply LinDim.add <;> lin_arith
   | with_reducible apply LinDim.add_right <;> lin_arith
   | with_reducible apply LinDim.span <;> with_reducible assumption
+  | with_reducible apply LinCols.largest; lin_arith
+  | with_reducible apply LinCols.update <;> lin_arith
   | with_reducible apply LinCols.append <;> lin_arith
   | with_reducible apply LinCols.snoc <;> lin_arith
   | with_reducible apply LinCols.cons <;> lin_arith)
 
 /-! ### Part 2: Linear-in-`B` bounds for shrinking, refresh, and decision banks -/
 
-private theorem lin_arena {α : Type} {B S : α → ℕ} (j out : ℕ) {n r base : α → ℕ}
+section Banks
+
+variable {α : Type} {B S : α → ℕ}
+
+private theorem lin_arena (j out : ℕ) {n r base : α → ℕ}
     (hn : PolyBounded S n) (hr : LinDim B S r) (hb : LinBig B S base) :
     LinArena B S (fun x => arena (n x) j (r x) out (base x)) := by
   have eq : (fun x => arena (n x) j (r x) out (base x)) =
@@ -251,19 +256,25 @@ private theorem lin_arena {α : Type} {B S : α → ℕ} (j out : ℕ) {n r base
   have hProd : LinBig B S (fun x => n x * 2 ^ r x) := LinBig.mul_small_left hn hr.span
   constructor <;> dsimp only [ArenaSetup.layout] <;> lin_arith
 
-private theorem lin_lanes {α : Type} {B S : α → ℕ} (port : ℕ) (js : List ℕ) {r : α → ℕ}
-    (hr : LinDim B S r) : LinDim B S (fun x => laneBits port (r x) js) := by
+private theorem lin_lanes (port : ℕ) (js : List ℕ) {r : α → ℕ} (hr : LinDim B S r) :
+    LinDim B S (fun x => laneBits port (r x) js) := by
   have eq : (fun x => laneBits port (r x) js) = (fun x => laneBits port 0 js + r x) :=
     funext fun _ => laneBits_eq ..
   rw [eq]
   exact LinDim.add (laneBits port 0 js) hr
 
-private theorem lin_shrinkBits {α : Type} {B S : α → ℕ} (j : ℕ) {r : α → ℕ}
-    (hr : LinDim B S r) : LinDim B S (fun x => shrinkBits j (r x)) := by
-  dsimp only [shrinkBits]
-  lin_arith
+private theorem lin_shrinkBits (j : ℕ) {r : α → ℕ} (hr : LinDim B S r) :
+    LinDim B S (fun x => shrinkBits j (r x)) := by
+  dsimp only [shrinkBits]; lin_arith
 
-private theorem lin_advance {α K : Type} {B S : α → ℕ} (Sgrid : ShrinkGrid K) (j next : ℕ)
+private theorem lin_nodes {K D : Type} [Fintype D] (T : BlockTables K D) {f : α → FrameLayout}
+    (hn : PolyBounded S (fun x => (f x).n)) : PolyBounded S (fun x => (f x).nodes T) := by
+  have eq : (fun x => (f x).nodes T) =
+      fun x => (f x).n * beforeRefresh T.degrees.tail (2 ^ tagBits T.degree) :=
+    funext fun x => beforeRefresh_scale T.degrees.tail (f x).n _
+  rw [eq]; small_arith
+
+private theorem lin_advance {K : Type} (Sgrid : ShrinkGrid K) (j next : ℕ)
     {c : α → Cursor} {n tail : α → ℕ}
     (hc : LinCursor B S c) (hn : PolyBounded S n) (ht : LinDim B S tail) :
     LinCursor B S (fun x => advance Sgrid (c x) (n x) j next (tail x)) := by
@@ -278,9 +289,8 @@ private theorem lin_advance {α K : Type} {B S : α → ℕ} (Sgrid : ShrinkGrid
   · dsimp only [advance]; lin_arith
   · dsimp only [advance]; small_arith
 
-private theorem lin_arcBank {α : Type} {B S : α → ℕ} (j : ℕ) {G : α → Tables}
-    {r count base : α → ℕ} (hg : LinGraph B S G) (hr : LinDim B S r)
-    (hc : LinBig B S count) (hb : LinBig B S base) :
+private theorem lin_arcBank (j : ℕ) {G : α → Tables} {r count base : α → ℕ}
+    (hg : LinGraph B S G) (hr : LinDim B S r) (hc : LinBig B S count) (hb : LinBig B S base) :
     LinCols B S (fun x => (NativeArc.initial (G x) j (r x) 0 (count x) (base x)
       (fun _ => 0)).regs) := by
   obtain ⟨colors, offsets, targets, shifts⟩ := hg
@@ -289,60 +299,33 @@ private theorem lin_arcBank {α : Type} {B S : α → ℕ} (j : ℕ) {G : α →
   have hSB := (lin_shrinkBits j hr).span
   intro i
   dsimp only [NativeArc.initial]
-  by_cases zero : i = 0
-  · simp only [ite_eq_left zero]; lin_arith
-  by_cases small : i.val < 15
-  · simp only [ite_eq_right zero, dite_eq_left small]
-    exact LinCols.apply (⟨i.val, small⟩ : Fin 15) (by lin_arith)
-  by_cases atCount : i = 15
-  · simpa only [ite_eq_right zero, dite_eq_right small, ite_eq_left atCount] using hc
-  by_cases atBase : i = 16
-  · simpa only [ite_eq_right zero, dite_eq_right small, ite_eq_right atCount,
-      ite_eq_left atBase] using hb
-  simp only [ite_eq_right zero, dite_eq_right small, ite_eq_right atCount, ite_eq_right atBase]
-  lin_arith
+  split_ifs with h0 h15
+  · lin_arith
+  · exact LinCols.apply (⟨i.val, h15⟩ : Fin 15) (by lin_arith)
+  all_goals lin_arith
 
-private theorem lin_sortBank {α : Type} {B S : α → ℕ} (k : ℕ) {R : ℕ}
-    {src dst base : α → ℕ} {start : α → Data R}
+private theorem lin_sortBank (k : ℕ) {R : ℕ} {src dst base : α → ℕ} {start : α → Data R}
     (hs : LinBig B S src) (hd : LinBig B S dst) (hb : LinBig B S base)
     (args : LinCols B S (fun x => (start x).regs)) :
     LinCols B S (fun x => (NativeKeySort.initial k (src x) (dst x) (base x) (start x)).regs) := by
-  dsimp only [NativeKeySort.initial]
-  apply LinCols.append args
-  apply LinCols.append _ (LinCols.constant _)
-  apply LinCols.snoc _ hb
-  intro i
-  fin_cases i
-  · exact hd
-  · exact hs
-  · exact LinBig.literal 2
-  · exact LinBig.literal 0
-  · exact hb
+  dsimp only [NativeKeySort.initial]; lin_arith
 
-private theorem lin_pieceBank {α : Type} {B S : α → ℕ} (k j : ℕ) {G : α → Tables}
-    {n r base wb : α → ℕ} (hg : LinGraph B S G) (hn : PolyBounded S n) (hr : LinDim B S r)
+private theorem lin_pieceBank (k j : ℕ) {G : α → Tables} {n r base wb : α → ℕ}
+    (hg : LinGraph B S G) (hn : PolyBounded S n) (hr : LinDim B S r)
     (hb : LinBig B S base) (hw : LinBig B S wb) :
     LinCols B S (fun x => (NativePieceTable.initial k (G x) (n x) j (r x) (base x) (wb x)
       (fun _ => 0)).regs) := by
   have hSB := (lin_shrinkBits j hr).span
-  have hSrc : LinBig B S (fun x => arcCount (n x) j (r x)) := by
-    dsimp only [arcCount]; lin_arith
+  have hSrc : LinBig B S (fun x => arcCount (n x) j (r x)) := by dsimp only [arcCount]; lin_arith
   have hDst : LinBig B S (fun x => bundleCount (n x) j (r x)) := by
     dsimp only [bundleCount]; lin_arith
-  have hOrd : LinCols B S (fun x =>
-      (NativeOrdered.initial k (G x) (n x) j (r x) (base x) (fun _ => 0)).regs) := by
-    dsimp only [NativeOrdered.initial, NativeOrdered.banks]
-    apply LinCols.append
-    · apply LinCols.append
-      · exact lin_sortBank k hSrc hDst hb (lin_arcBank j hg hr hSrc hb)
-      · exact lin_arcBank j hg hr hSrc (by lin_arith)
-    · dsimp only [NativeOrdered.scatterRegs]; lin_arith
-  dsimp only [NativePieceTable.initial, NativeOrdered.banks]
-  apply LinCols.append hOrd
-  dsimp only [NativePieceTable.regs, bundleCount, arcCount]
+  have := lin_sortBank k hSrc hDst hb (lin_arcBank j hg hr hSrc hb)
+  have := lin_arcBank j hg hr hSrc (by lin_arith)
+  dsimp only [NativePieceTable.initial, NativeOrdered.initial, NativeOrdered.banks,
+    NativeOrdered.scatterRegs, NativePieceTable.regs, bundleCount, arcCount]
   lin_arith
 
-private theorem lin_dartBank {α : Type} {B S : α → ℕ} (k j out : ℕ) (flag : Bool)
+private theorem lin_dartBank (k j out : ℕ) (flag : Bool)
     {G : α → Tables} {n r positions arcs slots desc base : α → ℕ}
     (hg : LinGraph B S G) (hn : PolyBounded S n) (hr : LinDim B S r)
     (hp : LinBig B S positions) (ha : LinBig B S arcs)
@@ -353,36 +336,21 @@ private theorem lin_dartBank {α : Type} {B S : α → ℕ} (k j out : ℕ) (fla
   have hSB := (lin_shrinkBits j hr).span
   have hOwn : LinCols B S (fun x =>
       (NativeOwner.queryInitial (G x) j (r x) flag 0 (fun _ => 0)).regs) := by
-    dsimp only [NativeOwner.queryInitial]
-    apply LinCols.update _ _ (LinBig.literal _)
-    apply LinCols.update _ _ (LinBig.literal _)
-    lin_arith
-  have hEnd : LinCols B S (fun x =>
-      (NativeEndpointRows.publicInitial (G x) j (r x) flag (arcs x)
-        (slots x) (desc x) (base x) (fun _ => 0)).regs) := by
-    dsimp only [NativeEndpointRows.publicInitial]
-    apply LinCols.append (LinCols.constant _)
-    apply LinCols.append
-    · exact fun i => hOwn (i.castAdd 3)
-    · lin_arith
-  have hSlotR : ∀ {ord key : α → ℕ}, LinBig B S ord → LinBig B S key →
-      LinCols B S (fun x => (NativeGatheredSlotRanks.initial (n x) j (r x) out (arcs x)
-        (slots x) (desc x) (ord x) (key x) (fun _ => 0)).regs) := by
-    intro ord key hOrd hKey
-    dsimp only [NativeGatheredSlotRanks.initial, NativeChildSlotKeyRows.initial,
-      NativeChildSlotKeyRow.initial, NativeChildSlotComparison.initial,
-      GroupedRanks.initial, arcCount]
-    lin_arith
-  dsimp only [NativeChildDartTable.initial, NativeOrdered.banks, NativeChildRankProducer.initial]
-  apply LinCols.append
-  · apply LinCols.append
-    · exact lin_sortBank k ha hp hb hEnd
-    · exact hSlotR (by lin_arith) (by lin_arith)
-  · dsimp only [NativeRankedAddresses.initial, NativeChildDartTable.dartBase,
-      NativeChildRankProducer.rankBase]
-    lin_arith
+    dsimp only [NativeOwner.queryInitial]; lin_arith
+  have hEnd : LinCols B S (fun x => (NativeEndpointRows.publicInitial (G x) j (r x) flag (arcs x)
+      (slots x) (desc x) (base x) (fun _ => 0)).regs) := by
+    have : LinCols B S (fun x => fun i : Fin 14 =>
+        (NativeOwner.queryInitial (G x) j (r x) flag 0 (fun _ => 0)).regs (i.castAdd 3)) :=
+      fun i => hOwn (i.castAdd 3)
+    dsimp only [NativeEndpointRows.publicInitial]; lin_arith
+  have := lin_sortBank k ha hp hb hEnd
+  dsimp only [NativeChildDartTable.initial, NativeOrdered.banks, NativeChildRankProducer.initial,
+    NativeGatheredSlotRanks.initial, NativeChildSlotKeyRows.initial, NativeChildSlotKeyRow.initial,
+    NativeChildSlotComparison.initial, GroupedRanks.initial, arcCount,
+    NativeRankedAddresses.initial, NativeChildDartTable.dartBase, NativeChildRankProducer.rankBase]
+  lin_arith
 
-private theorem lin_child {α : Type} {B S : α → ℕ} (k₁ k₂ j out : ℕ) (flag : Bool)
+private theorem lin_child (k₁ k₂ j out : ℕ) (flag : Bool)
     {G : α → Tables} {n r slots desc base : α → ℕ}
     (hg : LinGraph B S G) (hn : PolyBounded S n) (hr : LinDim B S r)
     (hs : LinBig B S slots) (hd : LinBig B S desc) (hb : LinBig B S base) :
@@ -398,113 +366,90 @@ private theorem lin_child {α : Type} {B S : α → ℕ} (k₁ k₂ j out : ℕ)
   have hNodes : PolyBounded S nodes := hn.mul (.const _)
   have hPos : LinBig B S positions := LinBig.mul_small_left hNodes hr.span
   have hArcs : LinBig B S arcs := LinBig.mul_small_left (hNodes.mul (.const out)) hr.span
-  have hSrc : LinBig B S src := hb.dartBase hPos hArcs
-  apply LinCols.append
-  · exact lin_dartBank k₁ j out flag hg hn hr hPos hArcs hs hd hb
-  · exact lin_dartBank k₂ j out flag hg hn hr hPos hArcs hs hd (hSrc.add hArcs)
+  exact LinCols.append (lin_dartBank k₁ j out flag hg hn hr hPos hArcs hs hd hb)
+    (lin_dartBank k₂ j out flag hg hn hr hPos hArcs hs hd ((hb.dartBase hPos hArcs).add hArcs))
 
-private theorem lin_interiorChild {α : Type} {B S : α → ℕ} (k₁ k₂ j next : ℕ) (flag : Bool)
+private theorem lin_interiorChild (k₁ k₂ j next : ℕ) (flag : Bool)
     {G : α → Tables} {n tail slots desc base : α → ℕ}
     (hg : LinGraph B S G) (hn : PolyBounded S n) (ht : LinDim B S tail)
     (hs : LinBig B S slots) (hd : LinBig B S desc) (hb : LinBig B S base) :
     LinCols B S (fun x => (NativeShrinkTransition.childInitial k₁ k₂ (n x) j next (tail x)
       (slots x) (desc x) (base x) (G x) flag (fun _ => 0)).regs) := by
   have hR := lin_shrinkBits next ht
-  dsimp only [NativeShrinkTransition.childInitial, NativeOrdered.banks]
-  apply LinCols.append
-  · apply LinCols.append (lin_child k₁ k₂ j (2 ^ next) flag hg hn hR hs hd hb)
-    dsimp only [NativeNumberedChild.initial, NativeChildScatter.initial, NativeRoutedBase.initial,
-      NativeChildGraph.rawGraph, NativeOrdered.banks]
-    have hSB := hR.span
-    lin_arith
-  · dsimp only [NativeNextLabels.initial, NativeIncidences.initial, NativeBaseColors.initial,
-      NativeOffsets.initial, NativeNextLabels.coloring, NativeNextLabels.scratchBase,
-      NativeNextLabels.output, NativeNextLabels.labelBase, NativeChildGraph.rawGraph]
-    lin_arith
+  have := lin_child k₁ k₂ j (2 ^ next) flag hg hn hR hs hd hb
+  have hSB := hR.span
+  dsimp only [NativeShrinkTransition.childInitial, NativeOrdered.banks, NativeNumberedChild.initial,
+    NativeChildScatter.initial, NativeRoutedBase.initial, NativeChildGraph.rawGraph,
+    NativeNextLabels.initial, NativeIncidences.initial, NativeBaseColors.initial,
+    NativeOffsets.initial, NativeNextLabels.coloring, NativeNextLabels.scratchBase,
+    NativeNextLabels.output, NativeNextLabels.labelBase]
+  lin_arith
 
-private theorem lin_terminalChild {α : Type} {B S : α → ℕ} (k₁ k₂ j out : ℕ) (flag : Bool)
+private theorem lin_terminalChild (k₁ k₂ j out : ℕ) (flag : Bool)
     {G : α → Tables} {n r slots desc base : α → ℕ}
     (hg : LinGraph B S G) (hn : PolyBounded S n) (hr : LinDim B S r)
     (hs : LinBig B S slots) (hd : LinBig B S desc) (hb : LinBig B S base) :
     LinCols B S (fun x => (NativeTerminalTransition.childInitial k₁ k₂ (n x) j (r x) out
       (slots x) (desc x) (base x) (G x) flag (fun _ => 0)).regs) := by
-  dsimp only [NativeTerminalTransition.childInitial, NativeOrdered.banks]
-  apply LinCols.append (lin_child k₁ k₂ j out flag hg hn hr hs hd hb)
-  dsimp only [NativeChildScatter.initial, NativeRoutedBase.initial, NativeOrdered.banks]
+  have := lin_child k₁ k₂ j out flag hg hn hr hs hd hb
+  dsimp only [NativeTerminalTransition.childInitial, NativeOrdered.banks,
+    NativeChildScatter.initial, NativeRoutedBase.initial]
   lin_arith
 
-private theorem lin_admissionBank {α K : Type} {B S : α → ℕ} (Sgrid : ShrinkGrid K)
-    {m desc guesses shapes widths : α → ℕ}
-    (hm : LinBig B S m) (hd : LinBig B S desc) (hg : LinBig B S guesses)
-    (hs : LinBig B S shapes) (hw : LinBig B S widths) :
+private theorem lin_admissionBank {K : Type} (Sgrid : ShrinkGrid K)
+    {m desc guesses shapes widths : α → ℕ} (hm : LinBig B S m) (hd : LinBig B S desc)
+    (hg : LinBig B S guesses) (hs : LinBig B S shapes) (hw : LinBig B S widths) :
     LinCols B S (fun x => NativeGraphAdmission.regs Sgrid (m x)
-      ⟨desc x, guesses x, shapes x, widths x⟩) := by
-  intro i
-  by_cases inside : i.val - 38 < 11
-  · simp only [NativeGraphAdmission.regs, inside, ↓reduceDIte, NativePayloadLevel.arguments]
-    exact LinCols.apply (⟨i.val - 38, inside⟩ : Fin 11) (by lin_arith)
-  · simp only [NativeGraphAdmission.regs, inside, ↓reduceDIte]
-    lin_arith
+      ⟨desc x, guesses x, shapes x, widths x⟩) := fun i => by
+  dsimp only [NativeGraphAdmission.regs]
+  split_ifs with h
+  · dsimp only [NativePayloadLevel.arguments]
+    exact LinCols.apply (⟨i.val - 38, h⟩ : Fin 11) (by lin_arith)
+  · lin_arith
 
-private theorem lin_slotBank {α : Type} {B S : α → ℕ} (j out : ℕ) (first : Bool)
-    {n r wb table dst : α → ℕ} (hn : PolyBounded S n) (hr : LinDim B S r)
+private theorem lin_slotBank (j out : ℕ) (first : Bool) {n r wb table dst : α → ℕ}
+    (hn : PolyBounded S n) (hr : LinDim B S r)
     (hw : LinBig B S wb) (ht : LinBig B S table) (hd : LinBig B S dst) :
     LinCols B S (fun x => NativeSlotTable.arguments (n x) j (r x) out first (wb x) (table x)
-      (dst x)) := by
-  intro i
-  by_cases inside : i.val - 29 < 9
-  · simp only [NativeSlotTable.arguments, inside, ↓reduceDIte]
-    have hBun : LinBig B S (fun x => bundleCount (n x) j (r x)) := by
+      (dst x)) := fun i => by
+  dsimp only [NativeSlotTable.arguments]
+  split_ifs with h
+  · have hBun : LinBig B S (fun x => bundleCount (n x) j (r x)) := by
       dsimp only [bundleCount]; lin_arith
-    exact LinCols.apply (⟨i.val - 29, inside⟩ : Fin 9) (by lin_arith)
-  · simp only [NativeSlotTable.arguments, inside, ↓reduceDIte]
-    lin_arith
+    exact LinCols.apply (⟨i.val - 29, h⟩ : Fin 9) (by lin_arith)
+  · lin_arith
 
-private theorem lin_prefixBank {α K : Type} {B S : α → ℕ} (Sgrid : ShrinkGrid K) (p : Params)
-    (j out : ℕ) {c : α → Cursor} {n r shapes : α → ℕ}
-    (hc : LinCursor B S c) (hn : PolyBounded S n) (hr : LinDim B S r)
-    (hs : LinBig B S shapes) :
+private theorem lin_prefixBank {K : Type} (Sgrid : ShrinkGrid K) (p : Params) (j out : ℕ)
+    {c : α → Cursor} {n r shapes : α → ℕ} (hc : LinCursor B S c) (hn : PolyBounded S n)
+    (hr : LinDim B S r) (hs : LinBig B S shapes) :
     LinCols B S (fun x => (prefixState Sgrid p (c x) (n x) j (r x) out (shapes x)
       (fun _ => 0)).regs) := by
   obtain ⟨graph, base, width, guesses, _⟩ := hc
   obtain ⟨motifs, desc, slots, _, _, _, _⟩ := lin_arena j out hn hr base
+  have := lin_pieceBank p.k j graph hn hr base width
+  have := lin_admissionBank Sgrid motifs desc guesses hs (by lin_arith)
   dsimp only [prefixState, NativeSelectedSlots.initial, NativeOrdered.banks,
     NativeSelectedSlots.params]
-  apply LinCols.append
-  · apply LinCols.append
-    · apply LinCols.append
-      · apply LinCols.append (lin_pieceBank p.k j graph hn hr base width)
-        exact lin_admissionBank Sgrid motifs desc guesses hs (by lin_arith)
-      · lin_arith
-    · lin_arith
-  · apply LinCols.append <;> exact lin_slotBank j out _ hn hr (by lin_arith) (by lin_arith)
-      (by lin_arith)
+  refine LinCols.append (by lin_arith) (LinCols.append ?_ ?_) <;>
+    exact lin_slotBank j out _ hn hr (by lin_arith) (by lin_arith) (by lin_arith)
 
-private theorem lin_decPrefixBank {α K : Type} {B S : α → ℕ} (Sgrid : ShrinkGrid K) (k j out : ℕ)
-    {c : α → Cursor} {n r shapes : α → ℕ}
-    (hc : LinCursor B S c) (hn : PolyBounded S n) (hr : LinDim B S r)
-    (hs : LinBig B S shapes) :
+private theorem lin_decPrefixBank {K : Type} (Sgrid : ShrinkGrid K) (k j out : ℕ)
+    {c : α → Cursor} {n r shapes : α → ℕ} (hc : LinCursor B S c) (hn : PolyBounded S n)
+    (hr : LinDim B S r) (hs : LinBig B S shapes) :
     LinCols B S (fun x => (NativeDecidingGraph.initial k Sgrid (c x) (n x) j (r x) out
       (shapes x) (fun _ => 0)).regs) := by
   obtain ⟨graph, base, width, guesses, _⟩ := hc
   obtain ⟨motifs, desc, slots, _, _, _, _⟩ := lin_arena j out hn hr base
-  dsimp only [NativeDecidingGraph.initial, NativeDecidingSlots.start,
-    NativeSelectedSlots.initial, NativeOrdered.banks, NativeSelectedSlots.params]
-  apply LinCols.append
-  · apply LinCols.append (lin_pieceBank k j graph hn hr base width)
-    exact lin_admissionBank Sgrid motifs desc guesses hs (by lin_arith)
-  · apply LinCols.append
-    · apply LinCols.append
-      · apply LinCols.append
-        · lin_arith
-        · dsimp only [bundleCount]; lin_arith
-      · lin_arith
-    · apply LinCols.append <;> exact lin_slotBank j out _ hn hr (by lin_arith) (by lin_arith)
-        (by lin_arith)
+  have := lin_pieceBank k j graph hn hr base width
+  have := lin_admissionBank Sgrid motifs desc guesses hs (by lin_arith)
+  dsimp only [NativeDecidingGraph.initial, NativeDecidingSlots.start, NativeSelectedSlots.initial,
+    NativeOrdered.banks, NativeSelectedSlots.params, bundleCount]
+  refine LinCols.append (by lin_arith) (LinCols.append (by lin_arith) (LinCols.append ?_ ?_)) <;>
+    exact lin_slotBank j out _ hn hr (by lin_arith) (by lin_arith) (by lin_arith)
 
 /-- The shrinking and deciding passes follow the same degree list, with different
 prefix registers. At each step they share the child banks and the next cursor. -/
-private theorem lin_arguments {α K : Type} {B S : α → ℕ} (Sgrid : ShrinkGrid K) (i t : Params)
+private theorem lin_arguments {K : Type} (Sgrid : ShrinkGrid K) (i t : Params)
     (port : ℕ) (js : List ℕ) (j : ℕ) {c : α → Cursor} {n suffix shapes : α → ℕ}
     (hc : LinCursor B S c) (hn : PolyBounded S n) (hr : LinDim B S suffix)
     (hs : LinBig B S shapes) :
@@ -534,20 +479,13 @@ private theorem lin_arguments {α K : Type} {B S : α → ℕ} (Sgrid : ShrinkGr
       apply LinCols.append <;>
         exact lin_interiorChild _ _ _ _ _ hc.graph hn tail slots desc ranks
 
-private theorem lin_decision_bank {α K D : Type} [Fintype D] {B S : α → ℕ} (T : BlockTables K D)
-    (i t : Params) {f : α → FrameLayout}
-    (hn : PolyBounded S (fun x => (f x).n))
-    (hr : LinDim B S (fun x => (f x).suffix))
-    (hraw : LinBig B S (fun x => (f x).raw))
-    (hshapes : LinBig B S (fun x => (f x).shapes))
-    (hc : LinCursor B S (fun x => (f x).cursor)) :
+private theorem lin_decision_bank {K D : Type} [Fintype D] (T : BlockTables K D)
+    (i t : Params) {f : α → FrameLayout} (hn : PolyBounded S (fun x => (f x).n))
+    (hr : LinDim B S (fun x => (f x).suffix)) (hraw : LinBig B S (fun x => (f x).raw))
+    (hshapes : LinBig B S (fun x => (f x).shapes)) (hc : LinCursor B S (fun x => (f x).cursor)) :
     LinCols B S (fun x => (initialState T i t (f x) (fun _ => 0)).regs) := by
   let p := TerminalArena.plan T.port T.degrees.tail (T.degrees.headD T.port)
-  have hNodes : PolyBounded S (fun x => (f x).nodes T) := by
-    have eq : (fun x => (f x).nodes T) =
-        (fun x => (f x).n * beforeRefresh T.degrees.tail (2 ^ tagBits T.degree)) :=
-      funext fun x => beforeRefresh_scale T.degrees.tail (f x).n _
-    rw [eq]; small_arith
+  have hNodes := lin_nodes T hn
   have hBase := hc.base
   have hAtBase : LinBig B S (fun x => p.base (f x).n (f x).suffix (f x).cursor.base) := by
     dsimp only [TerminalArena.Plan.base]; lin_arith
@@ -564,37 +502,23 @@ private theorem lin_decision_bank {α K D : Type} [Fintype D] {B S : α → ℕ}
   have hPortSuf := (LinDim.add T.port hr).span
   have hMid : PolyBounded S (fun x => middleBound T (f x)) := by
     dsimp only [middleBound]; small_arith
-  have hScan : LinCols B S (fun x =>
-      let a := (f x).arena T
-      let nodes := (f x).nodes T
-      (RefreshNumbering.NativeGraphAdmission.initial (refreshArrays a) nodes T.port (f x).suffix
-        T.resolution T.power T.degree T.portCharge (Fintype.card D) (middleBound T (f x))
-        (f x).raw (refreshCopies a nodes (f x).suffix) (refreshDemands a nodes (f x).suffix)
-        T.portRate (fun _ => 0)).regs) := by
-    dsimp only [RefreshNumbering.NativeGraphAdmission.initial, NativeShape.initial,
-      ClearExact.input, NativeRegionScan.initial, NativeGridCopies.initial,
-      NativeDemandTable.initial, NativeAdmissionLoop.initial, NativeAdmissionLoop.Layout.row,
-      NativeTableAdmission.initial, NativeRegionAdmission.initial, NativeScore.initial,
-      refreshCopies, refreshDemands, refreshArrays, NativeRefreshDecoder.layout,
-      NativeOrdered.banks]
-    lin_arith
-  have hWriter : LinCols B S (fun x => (f x).refreshWords T) := by
-    dsimp only [FrameLayout.refreshWords, FrameLayout.work, workspace,
-      NativePortTables.handoffInitial, NativePortTables.initial, NativePortTables.writerInput,
-      NativeShape.handoffInitial, NativeShape.initial, NativeShape.scanArrays,
-      ClearExact.input, NativeRegionScan.initial, NativeGridCopies.initial,
-      NativeIndexedPayload.handoffInitial, NativeIndexedPayload.initial,
-      NativeIndexedPayload.copyRegs, NativeSelectedHeaders.initial, NativeHandoff.initial,
-      NativeWidths.initial, NativeRoute.initial, NativeOrdered.banks]
-    lin_arith
-  dsimp only [initialState, NativeOrdered.banks]
-  apply LinCols.append _ hWriter
-  apply LinCols.append _ hScan
-  exact (lin_arguments T.grid i t T.port T.degrees.tail
-    (T.degrees.headD T.port) hc hn hr hshapes).2
+  have := (lin_arguments T.grid i t T.port T.degrees.tail (T.degrees.headD T.port)
+    hc hn hr hshapes).2
+  dsimp only [initialState, NativeOrdered.banks,
+    RefreshNumbering.NativeGraphAdmission.initial, NativeShape.initial,
+    ClearExact.input, NativeRegionScan.initial, NativeGridCopies.initial,
+    NativeDemandTable.initial, NativeAdmissionLoop.initial, NativeAdmissionLoop.Layout.row,
+    NativeTableAdmission.initial, NativeRegionAdmission.initial, NativeScore.initial,
+    refreshCopies, refreshDemands, refreshArrays, NativeRefreshDecoder.layout,
+    FrameLayout.refreshWords, FrameLayout.work, workspace,
+    NativePortTables.handoffInitial, NativePortTables.initial, NativePortTables.writerInput,
+    NativeShape.handoffInitial, NativeShape.scanArrays,
+    NativeIndexedPayload.handoffInitial, NativeIndexedPayload.initial,
+    NativeIndexedPayload.copyRegs, NativeSelectedHeaders.initial, NativeHandoff.initial,
+    NativeWidths.initial, NativeRoute.initial]
+  lin_arith
 
-private theorem lin_label_bank {α : Type} {B S : α → ℕ} (j : ℕ)
-    {n r routes base : α → ℕ}
+private theorem lin_label_bank (j : ℕ) {n r routes base : α → ℕ}
     (hn : PolyBounded S n) (hr : LinDim B S r)
     (hRoutes : LinBig B S routes) (hBase : LinBig B S base) :
     LinCols B S (fun x => labelRegs (n x) j (r x) (routes x) (base x)) := by
@@ -606,6 +530,8 @@ private theorem lin_label_bank {α : Type} {B S : α → ℕ} (j : ℕ)
     NativeOrdered.banks]
   lin_arith
 
+end Banks
+
 /-! ### Part 3: Shifted clock, layout stages, max width, and `shiftedBound` -/
 
 /-- Exact analogue of `DecisionRoot.clock_le` for the `workBase`-shifted `decisionClock`. -/
@@ -616,40 +542,26 @@ theorem shifted_decisionClock_le {K D : Type} [Field K] [Fintype D] [DecidableEq
         DecisionRoot.ticksPerPosition T i t per W :=
   DecisionRoot.clock_le_at T v i t per (shiftedSource workBase (k + 1)) r k W
 
+private theorem maxWidth_step_le {F n w a b w' : ℕ}
+    (ha : a ≤ F * (w + 1)) (hb : b ≤ (F + 1) ^ n * (w' + 1)) (hw : w' ≤ F * (w + 1)) :
+    max a b ≤ (F + 1) ^ (n + 1) * (w + 1) := by
+  refine max_le (ha.trans (Nat.mul_le_mul_right _ ?_)) (hb.trans ?_)
+  · exact (Nat.le_succ F).trans (by
+      simpa using Nat.pow_le_pow_right (Nat.succ_pos F) (Nat.succ_pos n))
+  · calc (F + 1) ^ n * (w' + 1)
+        ≤ (F + 1) ^ n * ((F + 1) * (w + 1)) := Nat.mul_le_mul_left _ (by nlinarith)
+      _ = (F + 1) ^ (n + 1) * (w + 1) := by rw [pow_succ]; ring
+
 private theorem blockMaxWidth_le {K : Type} (Sgrid : ShrinkGrid K) (port suffix : ℕ) :
     ∀ (js : List ℕ) (n : ℕ) (c : Cursor),
       blockMaxWidth Sgrid port suffix js n c ≤
         (Sgrid.fieldFactor + 1) ^ js.length * (c.widthBound + 1)
   | [], _, _ => Nat.zero_le _
-  | j :: js, n, c => by
-    unfold blockMaxWidth
-    apply max_le
-    · have h1 : Sgrid.fieldFactor ≤ (Sgrid.fieldFactor + 1) ^ (j :: js).length := by
-        calc Sgrid.fieldFactor ≤ Sgrid.fieldFactor + 1 := Nat.le_succ _
-          _ = (Sgrid.fieldFactor + 1) ^ 1 := (pow_one _).symm
-          _ ≤ (Sgrid.fieldFactor + 1) ^ (j :: js).length :=
-              Nat.pow_le_pow_right (Nat.succ_pos _) (by simp)
-      calc (c.widthBound + 1) * Sgrid.fieldFactor
-          = Sgrid.fieldFactor * (c.widthBound + 1) := Nat.mul_comm ..
-        _ ≤ (Sgrid.fieldFactor + 1) ^ (j :: js).length * (c.widthBound + 1) :=
-            Nat.mul_le_mul_right _ h1
-    · have ih := blockMaxWidth_le Sgrid port suffix js (n * 2 ^ tagBits (2 ^ j))
-        (advance Sgrid c n j (js.headD port) (laneBits port suffix js.tail))
-      have hwb : (advance Sgrid c n j (js.headD port)
-          (laneBits port suffix js.tail)).widthBound + 1 ≤
-          (Sgrid.fieldFactor + 1) * (c.widthBound + 1) := by
-        change (c.widthBound + 1) * Sgrid.fieldFactor + 1 ≤ _
-        have : 1 ≤ c.widthBound + 1 := Nat.succ_pos _
-        nlinarith
-      calc blockMaxWidth Sgrid port suffix js _ _
-          ≤ (Sgrid.fieldFactor + 1) ^ js.length *
-              ((advance Sgrid c n j (js.headD port)
-                (laneBits port suffix js.tail)).widthBound + 1) := ih
-        _ ≤ (Sgrid.fieldFactor + 1) ^ js.length *
-              ((Sgrid.fieldFactor + 1) * (c.widthBound + 1)) :=
-            Nat.mul_le_mul_left _ hwb
-        _ = (Sgrid.fieldFactor + 1) ^ (j :: js).length * (c.widthBound + 1) := by
-            simp only [List.length_cons, pow_succ]; ring
+  | j :: js, n, c =>
+    maxWidth_step_le (Nat.mul_comm ..).le
+      (blockMaxWidth_le Sgrid port suffix js (n * 2 ^ tagBits (2 ^ j))
+        (advance Sgrid c n j (js.headD port) (laneBits port suffix js.tail)))
+      (Nat.mul_comm ..).le
 
 private theorem iterationMaxWidth_le {K D : Type} [Fintype D] (T : BlockTables K D)
     (r shapes : ℕ) : ∀ (depth n : ℕ) (c : Cursor) (raw : ℕ),
@@ -657,29 +569,12 @@ private theorem iterationMaxWidth_le {K D : Type} [Fintype D] (T : BlockTables K
   | 0, _, _, _ => Nat.zero_le _
   | k + 1, n, c, raw => by
     let f : FrameLayout := ⟨n, T.inputLanes r k, c, raw, shapes⟩
-    unfold iterationMaxWidth
-    apply max_le
-    · have h1 := blockMaxWidth_le T.grid T.port f.suffix T.degrees n c
-      have hfg : (T.grid.fieldFactor + 1) ^ T.degrees.length ≤ T.fieldGrowth := by
-        unfold BlockTables.fieldGrowth
-        exact Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-      have hpow : T.fieldGrowth ≤ (T.fieldGrowth + 1) ^ (k + 1) := by
-        calc T.fieldGrowth ≤ T.fieldGrowth + 1 := Nat.le_succ _
-          _ = (T.fieldGrowth + 1) ^ 1 := (pow_one _).symm
-          _ ≤ (T.fieldGrowth + 1) ^ (k + 1) := Nat.pow_le_pow_right (Nat.succ_pos _) (by omega)
-      exact h1.trans (Nat.mul_le_mul_right _ (hfg.trans hpow))
-    · have ih := iterationMaxWidth_le T r shapes k (T.nextBases n)
-        (f.nextCursor T (T.nextBases n)) (raw + f.indexWords T)
-      have hwb : (f.nextCursor T (T.nextBases n)).widthBound + 1 ≤
-          (T.fieldGrowth + 1) * (c.widthBound + 1) := by
-        change T.fieldGrowth * (c.widthBound + 1) + 1 ≤ _
-        have : 1 ≤ c.widthBound + 1 := Nat.succ_pos _
-        nlinarith
-      calc iterationMaxWidth T r shapes k _ _ _
-          ≤ (T.fieldGrowth + 1) ^ k * ((f.nextCursor T (T.nextBases n)).widthBound + 1) := ih
-        _ ≤ (T.fieldGrowth + 1) ^ k * ((T.fieldGrowth + 1) * (c.widthBound + 1)) :=
-            Nat.mul_le_mul_left _ hwb
-        _ = (T.fieldGrowth + 1) ^ (k + 1) * (c.widthBound + 1) := by rw [pow_succ]; ring
+    exact maxWidth_step_le
+      ((blockMaxWidth_le T.grid T.port f.suffix T.degrees n c).trans
+        (Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))))
+      (iterationMaxWidth_le T r shapes k (T.nextBases n)
+        (f.nextCursor T (T.nextBases n)) (raw + f.indexWords T))
+      le_rfl
 
 private def blockMotifUnit (port : ℕ) : List ℕ → ℕ
   | [] => 0
@@ -890,14 +785,9 @@ private theorem frameBounds_linBig {K D : Type} [Fintype D] (T : BlockTables K D
   have hwb := hc.widthBound
   have hnext : LinBig B S (fun q => (q.x.nextCursor T (T.nextBases q.x.n)).base) :=
     .input fun q => q.limits.next
-  have hnodes : PolyBounded S (fun q => q.x.nodes T) := by
-    have eq : (fun q : FrameBoundIn T => q.x.nodes T) =
-        fun q => q.x.n * beforeRefresh T.degrees.tail (2 ^ tagBits T.degree) :=
-      funext fun q => beforeRefresh_scale ..
-    rw [eq]; small_arith
-  have hshrink : LinBig B S (fun q => Capacity.largest (q.x.shrinkWords T i t)) := by
-    apply LinCols.largest
-    exact (lin_arguments T.grid i t T.port T.degrees.tail
+  have hnodes := lin_nodes T hn
+  have hshrink : LinBig B S (fun q => Capacity.largest (q.x.shrinkWords T i t)) :=
+    LinCols.largest (lin_arguments T.grid i t T.port T.degrees.tail
       (T.degrees.headD T.port) hc hn hr hshapes).1
   have hroom : LinBig B S (fun q => Capacity.room T.grid T.port q.x.suffix T.degrees.tail q.x.n
       (T.degrees.headD T.port) q.x.cursor) := by
@@ -919,41 +809,27 @@ private theorem frameBounds_linBig {K D : Type} [Fintype D] (T : BlockTables K D
         (Fintype.card D) T.resolution T.power
         ((T.grid.fieldFactor + 1) ^ (T.degrees.tail.length + 1) *
           (q.x.cursor.widthBound + 1))) := by
-    change LinBig B S (fun q => [q.x.frontier T, 1, 2 ^ T.port, 2 ^ q.x.suffix, T.degree,
-      2 ^ T.port * T.degree, 2 ^ T.port * Fintype.card D, T.power, T.power * T.resolution,
-      (T.grid.fieldFactor + 1) ^ (T.degrees.tail.length + 1) *
-        (q.x.cursor.widthBound + 1) + 1].sum)
-    simp only [List.sum_cons, List.sum_nil]
+    dsimp only [NativeShape.wordEnvelope, FrameLayout.work, workspace, List.sum_cons, List.sum_nil]
     lin_arith
   have hStage : LinBig B S (fun q => Capacity.largest (Capacity.stage T i t q.x)) := by
-    apply LinCols.largest
     have hcb := hc.base
-    dsimp only [Capacity.stage]
-    lin_arith
+    dsimp only [Capacity.stage]; lin_arith
   have hMid : PolyBounded S (fun q => middleBound T q.x) := by
     dsimp only [middleBound]; small_arith
   have hScan : LinBig B S (fun q => Capacity.largest (scanBounds T q.x)) := by
-    apply LinCols.largest
     have hArenaEnd : LinBig B S (fun q => (q.x.arena T).routes + (q.x.arena T).count) :=
       hfront.of_le fun q => Capacity.arenaEnd_le_frontier T q.x
     have hReg : LinBig B S (fun q => q.x.nodes T * 2 ^ q.x.suffix) :=
       LinBig.mul_small_left hnodes hspan
-    have hDem : LinBig B S (fun q =>
-        refreshDemands (q.x.arena T) (q.x.nodes T) q.x.suffix) := by
-      dsimp only [refreshDemands, refreshCopies, refreshArrays]
-      have hPort := (LinDim.add T.port hr).span
-      have hArR : LinBig B S (fun q => (q.x.arena T).routes) :=
-        hArenaEnd.of_le fun _ => Nat.le_add_right ..
-      have hArC : LinBig B S (fun q => (q.x.arena T).count) :=
-        hArenaEnd.of_le fun _ => Nat.le_add_left ..
-      lin_arith
-    dsimp only [scanBounds, sq]
+    have hPort := (LinDim.add T.port hr).span
+    have hArR : LinBig B S (fun q => (q.x.arena T).routes) :=
+      hArenaEnd.of_le fun _ => Nat.le_add_right ..
+    have hArC : LinBig B S (fun q => (q.x.arena T).count) :=
+      hArenaEnd.of_le fun _ => Nat.le_add_left ..
+    dsimp only [scanBounds, sq, refreshDemands, refreshCopies, refreshArrays]
     lin_arith
-  have hAll : LinBig B S (fun q => Capacity.largest (frameBounds T i t q.x)) := by
-    apply LinCols.largest
-    dsimp only [frameBounds]
-    lin_arith
-  exact hAll
+  change LinBig B S (fun q => Capacity.largest (frameBounds T i t q.x))
+  dsimp only [frameBounds]; lin_arith
 
 private structure RowBoundIn {K D : Type} [Fintype D] (T : BlockTables K D)
     (i t : Params) (link : Bool) where
@@ -1158,15 +1034,11 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
     omega
   have hRaw : LinBig B S (fun p => (s p).raw) := hShapes.of_le fun _ => Nat.le_add_right ..
   have hCB : LinBig B S (fun p => (s p).cursor.base) := by
-    have hEq : (fun p : ShiftIn => (s p).cursor.base) = fun p =>
-        (rootBase (h p) (2 ^ j) (DecisionRoot.widthBase T.grid (s p).shapes) +
-          h p * 2 ^ j + h p * 2 ^ j + h p * 2 ^ j) + 2 * (h p * 2 ^ j) + h p + h p +
-          ForbiddenRows.length (2 ^ j) := by
-      funext p
-      rfl
-    rw [hEq]
-    dsimp only [rootBase, DecisionRoot.widthBase]
-    lin_arith
+    change LinBig B S (fun p =>
+      (rootBase (h p) (2 ^ j) (DecisionRoot.widthBase T.grid (s p).shapes) +
+        h p * 2 ^ j + h p * 2 ^ j + h p * 2 ^ j) + 2 * (h p * 2 ^ j) + h p + h p +
+        ForbiddenRows.length (2 ^ j))
+    dsimp only [rootBase, DecisionRoot.widthBase]; lin_arith
   let vs (p : ShiftIn) := Capacity.visitScale T p.suffix (d p) (h p) (s p).cursor
   have hsN : PolyBounded S (fun p => (s p).n) := hH
   have hsRem : PolyBounded S (fun p => (s p).remaining) := hD
@@ -1260,7 +1132,6 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
   have hPrep : LinBig B S (fun p =>
       Capacity.largest (prepareState T extra (s p) p.port p.workBase
         (shiftedSource p.workBase (d p)) (fun _ => 0)).regs) := by
-    apply LinCols.largest
     have hVeq : LinBig B S (fun p => (s p).n * 2 ^ T.inputLanes (s p).suffix (s p).remaining) :=
       hVol
     dsimp only [prepareState, packingState, PackingRows.initial, PackingRows.controls,
@@ -1268,7 +1139,6 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
     lin_arith
   have hDecide : LinBig B S (fun p =>
       Capacity.largest (decisionState T i t (s p) p.workBase (fun _ => 0)).regs) := by
-    apply LinCols.largest
     dsimp only [decisionState, NativeOrdered.banks, Loop.initial, DecisionLoop.initial]
     lin_arith
   have hRoot : LinBig B S (fun p =>
@@ -1276,8 +1146,7 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
     have hRegB : LinBig B S (fun p =>
         Startup.registerBound (h p) j p.port
           (DecisionRoot.widthBase T.grid (s p).shapes)) := by
-      dsimp only [Startup.registerBound, rootBase, DecisionRoot.widthBase]
-      lin_arith
+      dsimp only [Startup.registerBound, rootBase, DecisionRoot.widthBase]; lin_arith
     have hHigh : LinCols B S (fun p =>
         (rootInitial (h p) j
           (laneBits T.port (T.inputLanes p.suffix p.k) T.degrees.tail) p.port
@@ -1286,27 +1155,17 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
         change _ = laneBits T.port (T.inputLanes p.suffix p.k) T.degrees
         conv_rhs => rw [degrees_cons v]
         rfl) a
-    apply LinCols.largest
-    change LinCols B S (fun p => Fin.append (![(s p).shapes, 0, 1] : Fin 3 → ℕ) _)
-    apply LinCols.append _ hHigh
+    change LinBig B S (fun p => Capacity.largest (Fin.append (![(s p).shapes, 0, 1] : Fin 3 → ℕ) _))
     lin_arith
   have hShifted : LinBig B S (fun p =>
       shiftedBound T i t extra p.workBase p.suffix p.k p.port) := by
-    unfold shiftedBound DecisionRoot.boundAt
-    apply LinCols.largest
-    exact LinCols.cons (LinBig.literal _) (LinCols.cons (LinBig.literal _)
-      (LinCols.cons hLanes (LinCols.cons (LinBig.literal _) (LinCols.cons hCB
-        (LinCols.cons hRows (LinCols.cons hTables (LinCols.cons hRoot
-          (LinCols.cons hPrep (LinCols.cons hDecide (LinCols.constant _))))))))))
-  have hStageProd : LinBig B S (fun p =>
-      (V p * blockMotifUnit T.port T.degrees) * (41 * Capacity.width T (d p) p.port ^ 2)) := by
-    lin_arith
+    dsimp only [shiftedBound, DecisionRoot.boundAt]; lin_arith
   have hMaster : LinBig B S (fun p =>
       max (shiftedBound T i t extra p.workBase p.suffix p.k p.port)
         (max (vs p)
           ((V p * blockMotifUnit T.port T.degrees) *
-            (41 * Capacity.width T (d p) p.port ^ 2)))) :=
-    hShifted.max (hVS.max hStageProd)
+            (41 * Capacity.width T (d p) p.port ^ 2)))) := by
+    lin_arith
   obtain ⟨C0, e0, hC0⟩ := hMaster
   refine ⟨max C0 (blockMotifUnit T.port T.degrees), e0, fun workBase r k W => ?_⟩
   let p : ShiftIn := ⟨workBase, r, k, W⟩

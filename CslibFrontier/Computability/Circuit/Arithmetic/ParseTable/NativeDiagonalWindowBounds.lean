@@ -51,24 +51,16 @@ theorem findLeafRec_zero (tbl : List (ℕ × ℕ)) : findLeafRec tbl 0 = 0 := by
 theorem findLeafRec_mono (tbl : List (ℕ × ℕ)) {g₁ g₂ : ℕ} (h : g₁ ≤ g₂) :
     findLeafRec tbl g₁ ≤ findLeafRec tbl g₂ := by
   induction tbl generalizing g₁ g₂ with
-  | nil =>
-    simp only [findLeafRec]
-    split_ifs <;> omega
+  | nil => simp only [findLeafRec]; split_ifs <;> omega
   | cons p rest ih =>
     rcases p with ⟨wL, wR⟩
     simp only [findLeafRec]
-    split_ifs with h1 h2 h3 h4 h5 h6
+    split_ifs <;> try omega
     · exact ih h
     · exact (findLeafRec_le rest g₁).trans (Nat.le_add_right _ _)
     · exact (findLeafRec_le rest g₁).trans (Nat.pow_le_pow_right (by decide) (Nat.le_succ _))
-    · omega
     · exact Nat.add_le_add_left (ih (by omega)) _
-    · have hle := findLeafRec_le rest (g₁ - wL)
-      rw [pow_succ, Nat.mul_two]
-      omega
-    · omega
-    · omega
-    · exact le_rfl
+    · have := findLeafRec_le rest (g₁ - wL); rw [pow_succ, Nat.mul_two]; omega
 
 /-- Charge each lane to the increase of a bounded cursor over `K` lanes, plus fixed overhead.
 Splitting the same prefix at `K` and at `N` leaves only the last `K` cursor values to pay for. -/
@@ -388,10 +380,11 @@ private theorem encoded_words_le {xs : List ℕ} {B n : ℕ}
   (length_encList_le_mul Cslib.Encoding.encNat xs (b := B) hB).trans
     (Nat.mul_le_mul_right _ hlen)
 
-private theorem sum_map_bits_le {xs : List ℕ} {B a b : ℕ} (hB : ∀ v ∈ xs, v.bits.length ≤ B) :
-    (xs.map fun v => a * v.bits.length + b).sum ≤ xs.length * (a * B + b) := by
-  exact Cslib.Tactic.CircuitBound.sum_map_le_length_mul fun v hv =>
-    Nat.add_le_add_right (Nat.mul_le_mul_left a (hB v hv)) b
+private theorem sum_map_bits_le {xs : List ℕ} {B n a b : ℕ}
+    (hlen : xs.length ≤ n) (hB : ∀ v ∈ xs, v.bits.length ≤ B) :
+    (xs.map fun v => a * v.bits.length + b).sum ≤ n * (a * B + b) :=
+  (Cslib.Tactic.CircuitBound.sum_map_le_length_mul fun v hv =>
+    Nat.add_le_add_right (Nat.mul_le_mul_left a (hB v hv)) b).trans (Nat.mul_le_mul_right _ hlen)
 
 /-- Linear bound on `(eFreeWindowParamsBin win).length` in terms of `lenL`, `lenG`, `qLen`, and a
 uniform bit-width bound `B`. -/
@@ -410,16 +403,10 @@ theorem eFreeWindowParamsBin_length_le (win : FreeWindowParams) (prefLen B lenL 
       prefLen + 8 * B + 12 + (8 * B + 4) * (lenL + lenG) + (2 * B + 1) * qLen := by
   rw [eFreeWindowParamsBin_eq]
   simp only [List.length_append, hPref, Cslib.Encoding.length_delimit, Cslib.Encoding.encNat_apply]
-  have h1 := encoded_words_le hAL hALb
-  have h2 := encoded_words_le hVL hVLb
-  have h3 := encoded_words_le hAG hAGb
-  have h4 := encoded_words_le hVG hVGb
-  have h5 := encoded_words_le hQ hQb
-  have hMul : (8 * B + 4) * (lenL + lenG) =
-      2 * (lenL * (2 * B + 1)) + 2 * (lenL * (2 * B + 1)) +
-      2 * (lenG * (2 * B + 1)) + 2 * (lenG * (2 * B + 1)) := by ring
-  have hQMul : (2 * B + 1) * qLen = qLen * (2 * B + 1) := Nat.mul_comm ..
-  omega
+  have := encoded_words_le hAL hALb; have := encoded_words_le hVL hVLb
+  have := encoded_words_le hAG hAGb; have := encoded_words_le hVG hVGb
+  have := encoded_words_le hQ hQb
+  nlinarith
 
 /-- Linear bound on `WriteFreeWindow.ticks dSub1 prefLen win` in terms of `dSub1`, `prefLen`,
 `lenL`, `lenG`, `qLen`, and a uniform bit-width bound `B`. -/
@@ -440,18 +427,12 @@ theorem writeFreeWindow_ticks_le (dSub1 prefLen B lenL lenG qLen : ℕ) (win : F
   unfold WriteFreeWindow.ticks ComputeWindowRanges.ticks EmitFreeWindow.ticks
     CopyBits.ticks WriteDelimitNat.ticks WriteDelimitListNatProg.ticks
     WriteDelimitListNatMem.ticks WriteEncListNatMem.ticks
-  have h1 := (sum_map_bits_le (a := 12) (b := 11) hProgL).trans
-    (Nat.mul_le_mul_right _ (List.length_range'.trans_le hAL))
-  have h2 := (sum_map_bits_le (a := 12) (b := 11) hVLb).trans (Nat.mul_le_mul_right _ hVL)
-  have h3 := (sum_map_bits_le (a := 12) (b := 11) hProgG).trans
-    (Nat.mul_le_mul_right _ (List.length_range'.trans_le hAG))
-  have h4 := (sum_map_bits_le (a := 12) (b := 11) hVGb).trans (Nat.mul_le_mul_right _ hVG)
-  have h5 := (sum_map_bits_le (a := 8) (b := 9) hQb).trans (Nat.mul_le_mul_right _ hQ)
-  have hMul : (24 * B + 22) * (lenL + lenG) =
-      lenL * (12 * B + 11) + lenL * (12 * B + 11) +
-      lenG * (12 * B + 11) + lenG * (12 * B + 11) := by ring
-  have hQMul : (8 * B + 9) * qLen = qLen * (8 * B + 9) := Nat.mul_comm ..
-  omega
+  have := sum_map_bits_le (a := 12) (b := 11) (List.length_range'.trans_le hAL) hProgL
+  have := sum_map_bits_le (a := 12) (b := 11) hVL hVLb
+  have := sum_map_bits_le (a := 12) (b := 11) (List.length_range'.trans_le hAG) hProgG
+  have := sum_map_bits_le (a := 12) (b := 11) hVG hVGb
+  have := sum_map_bits_le (a := 8) (b := 9) hQ hQb
+  nlinarith
 
 private theorem eLocalJobLane_length (lane : LocalJobLane) :
     (eLocalJobLane lane).length =
@@ -469,6 +450,20 @@ private theorem eLocalJobLane_length (lane : LocalJobLane) :
   | some win =>
     simp only [List.length_append, List.length_cons, List.length_nil, Cslib.Encoding.length_delimit]
     omega
+
+private theorem sum_map_linear {α : Type*} (l : List α) (f : α → ℕ) (a b : ℕ) :
+    (l.map fun x => a * f x + b).sum = a * (l.map f).sum + b * l.length := by
+  rw [List.sum_map_add, List.sum_map_mul_left, List.map_const', List.sum_replicate, smul_eq_mul,
+    Nat.mul_comm l.length]
+
+private theorem mul_sum_windowParams (c : ℕ) (xs : List (Option FreeWindowParams)) :
+    c * (xs.map fun ow =>
+      match ow with | none => 1 | some win => 2 * (eFreeWindowParamsBin win).length + 3).sum =
+    (xs.map fun ow =>
+      match ow with | none => c | some win => 2 * c * (eFreeWindowParamsBin win).length + 3 * c).sum := by
+  rw [← List.sum_map_mul_left]
+  congr 1; apply List.map_congr_left; intro ow _
+  cases ow <;> dsimp only <;> ring
 
 /-- Linear bound on `LocalDirectoryGather.totalTicks` separating uniform per-vertex costs from the
 orbit-wide sum over all `windowParams` entries. -/
@@ -516,8 +511,7 @@ theorem localDirectoryGather_totalTicks_le (gcfg : GatherCfg) (wcfg : WindowCfg)
     refine Finset.sum_le_sum fun k _ => ?_
     have hk : (BitString.equivFin gcfg.rVal (e k)).val = k.val := by
       simp only [e, Equiv.trans_apply, Equiv.apply_symm_apply, finCongr_apply, Fin.val_cast]
-    dsimp only [cost]
-    rw [hk]
+    dsimp only [cost]; rw [hk]
     simp only [LocalDirectoryGather.slotTicks, dite_eq_left k.isLt, LocalDirectoryGather.jobTicks,
       WriteLocalJobLane.ticks, WriteShiftDelim.ticks, CopyBits.ticks, CopyDelimitedBits.ticks,
       GatherHalo.ticks, GatherRecv.ticks, eLocalJobLane_length, List.length_append,
@@ -525,11 +519,10 @@ theorem localDirectoryGather_totalTicks_le (gcfg : GatherCfg) (wcfg : WindowCfg)
     have hRecvSum (l : List ℕ) :
         (l.map fun len => 7 * gcfg.qDir + 7 * len + 36).sum =
           l.length * (7 * gcfg.qDir + 36) + 7 * l.sum := by
-      induction l with
-      | nil => simp
-      | cons a l ih =>
-        simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.add_mul, Nat.one_mul]
-        omega
+      have h := sum_map_linear l id 7 (7 * gcfg.qDir + 36)
+      simp only [id, List.map_id] at h
+      rw [show (fun len => 7 * gcfg.qDir + 7 * len + 36) =
+        (fun len => 7 * len + (7 * gcfg.qDir + 36)) from funext fun _ => by omega, h]; ring
     rw [hRecvSum, List.length_map]
     have hRecv := Nat.mul_le_mul_right (7 * gcfg.qDir + 36) (hRecvL b)
     have hWinSplit :
@@ -539,21 +532,13 @@ theorem localDirectoryGather_totalTicks_le (gcfg : GatherCfg) (wcfg : WindowCfg)
             | none => 1
             | some win => 2 * (eFreeWindowParamsBin win).length + 3).sum =
         ((wps b (e k)).map winCost).sum := by
-      rw [← List.sum_map_mul_left, ← List.sum_map_add]
-      congr 1
-      apply List.map_congr_left
-      intro ow _
-      cases ow with
-      | none => simp [winCost]
-      | some win => simp only [winCost]; omega
+      rw [mul_sum_windowParams 17, ← List.sum_map_add]
+      rfl
     have hs : e k = (BitString.equivFin gcfg.rVal).symm
         ⟨k.val, by rw [← hTwoPow]; exact k.isLt⟩ :=
       (BitString.equivFin gcfg.rVal).eq_symm_apply.mpr (Fin.ext hk)
     rw [← hWinSplit, hs]
-    have hb := hBase b
-    have hh := hHalo b
-    dsimp only [C]
-    omega
+    have := hBase b; have := hHalo b; dsimp only [C]; omega
   simp only [LocalDirectoryGather.totalTicks, List.sum_map_range gcfg.outB,
     Fin.isLt, dite_true, Fin.eta]
   refine (Nat.add_le_add_left (Finset.sum_le_sum fun b _ => Nat.add_le_add_left (row b) 8)
@@ -565,9 +550,7 @@ theorem localDirectoryGather_totalTicks_le (gcfg : GatherCfg) (wcfg : WindowCfg)
 private theorem numbersBits_length (xs : List ℕ) :
     (SegmentIssuer.numbersBits xs).length = (xs.map fun v => 8 * v.bits.length + 4).sum := by
   rw [SegmentIssuer.numbersBits, List.length_flatMap]
-  congr 1
-  apply List.map_congr_left
-  intro x _
+  congr 1; apply List.map_congr_left; intro x _
   have hd : (SegmentIssuer.digitBits x).length = 8 * x.bits.length := by
     rw [SegmentIssuer.digitBits, Nat.mul_comm 8]
     exact List.length_flatMap_of_forall_length_eq fun _ _ => rfl
@@ -583,11 +566,8 @@ theorem jobArena_le_bits_length (s : Segments) :
     LocalDirectoryGather.jobArena s ≤ s.bits.length := by
   have hAdm : s.adm.length ≤ (SegmentIssuer.numbersBits s.adm).length := by
     rw [numbersBits_length]
-    induction s.adm with
-    | nil => simp
-    | cons x l ih =>
-      simp only [List.length_cons, List.map_cons, List.sum_cons]
-      omega
+    exact (by simp : s.adm.length = (s.adm.map fun _ => 1).sum).trans_le
+      (List.sum_le_sum fun _ _ => by omega)
   have hTag := tagged_length s.recv
   simp only [LocalDirectoryGather.jobArena, Segments.bits, List.length_append, hTag,
     List.length_cons, List.length_nil]
@@ -613,59 +593,18 @@ theorem localJobSegments_bits_length_le (base : LocalJobBase) (lane : LocalJobLa
         | some win => 4 * (eFreeWindowParamsBin win).length + 6).sum := by
   have hPre : (localJobSegments (base, lane) claims haloWords recv).pre.length =
       4 * (eLocalJobBase base).length + 2 * (eLocalJobLane lane).length + 3 := by
-    have hSt : (eLocalJobStatic (base, lane)).length =
-        2 * (eLocalJobBase base).length + 1 + (eLocalJobLane lane).length := by
-      change (Cslib.Encoding.delimit (eLocalJobBase base) ++ eLocalJobLane lane).length = _
-      rw [List.length_append, Cslib.Encoding.length_delimit]
-    change (Cslib.Encoding.delimit (eLocalJobStatic (base, lane))).length = _
-    rw [Cslib.Encoding.length_delimit, hSt]
-    omega
-  have hTag := tagged_length recv
-  have hCl : (SegmentIssuer.numbersBits claims).length ≤ claimsLen * (8 * claimBits + 4) := by
-    rw [numbersBits_length]
-    exact (sum_map_bits_le (a := 8) (b := 4) hClaimsB).trans (Nat.mul_le_mul_right _ hClaimsL)
+    change (Cslib.Encoding.delimit (Cslib.Encoding.delimit (eLocalJobBase base) ++
+      eLocalJobLane lane)).length = _
+    simp only [Cslib.Encoding.length_delimit, List.length_append]; omega
+  have hCl : (SegmentIssuer.numbersBits claims).length ≤ claimsLen * (8 * claimBits + 4) :=
+    numbersBits_length claims ▸ sum_map_bits_le (a := 8) (b := 4) hClaimsL hClaimsB
   have hHa : (SegmentIssuer.numbersBits haloWords).length ≤ 12 * haloLen := by
-    rw [numbersBits_length]
-    have := (sum_map_bits_le (a := 8) (b := 4) hHaloB).trans (Nat.mul_le_mul_right _ hHaloL)
+    have := numbersBits_length haloWords ▸ sum_map_bits_le (a := 8) (b := 4) hHaloL hHaloB
     omega
-  have hBits : (localJobSegments (base, lane) claims haloWords recv).bits.length =
-      (localJobSegments (base, lane) claims haloWords recv).pre.length +
-      (SegmentIssuer.numbersBits claims).length + 2 +
-      (SegmentIssuer.numbersBits haloWords).length + 3 + (2 * recv.length + 1) := by
-    simp only [Segments.bits, List.length_append, localJobSegments, List.length_cons,
-      List.length_nil, hTag]
-    omega
-  have hLane := eLocalJobLane_length lane
-  calc (localJobSegments (base, lane) claims haloWords recv).bits.length
-      = 4 * (eLocalJobBase base).length + 2 * (eLocalJobLane lane).length + 3 +
-          (SegmentIssuer.numbersBits claims).length + 2 +
-          (SegmentIssuer.numbersBits haloWords).length + 3 + (2 * recv.length + 1) := by
-        rw [hBits, hPre]
-    _ = 4 * (eLocalJobBase base).length + 4 * lane.shift.length +
-          (SegmentIssuer.numbersBits claims).length +
-          (SegmentIssuer.numbersBits haloWords).length + 2 * recv.length + 11 +
-          2 * (lane.windowParams.map fun ow =>
-            match ow with
-            | none => 1
-            | some win => 2 * (eFreeWindowParamsBin win).length + 3).sum := by
-        rw [hLane]; omega
-    _ = 4 * (eLocalJobBase base).length + 4 * lane.shift.length +
-          (SegmentIssuer.numbersBits claims).length +
-          (SegmentIssuer.numbersBits haloWords).length + 2 * recv.length + 11 +
-          (lane.windowParams.map fun ow =>
-            match ow with
-            | none => 2
-            | some win => 4 * (eFreeWindowParamsBin win).length + 6).sum := by
-        congr 1
-        rw [← List.sum_map_mul_left]
-        congr 1
-        apply List.map_congr_left
-        intro ow _
-        cases ow with
-        | none => rfl
-        | some win => dsimp only; omega
-    _ ≤ _ := by
-        exact Nat.add_le_add (by omega) (le_refl _)
+  have hMul := mul_sum_windowParams 2 lane.windowParams
+  simp only [Segments.bits, List.length_append, localJobSegments, List.length_cons,
+    List.length_nil, tagged_length, hPre, eLocalJobLane_length] at hMul ⊢
+  omega
 
 /-- Combined bound on `(segs.map jobArena).sum` and `(segs.map (·.ticks + 1)).sum + 2` from a
 total bit-length bound across `segs`. -/
@@ -677,9 +616,7 @@ theorem segments_arena_and_ticks_le (segs : List Segments) (B : ℕ)
   have ht : (segs.map fun sg => sg.ticks + 1).sum ≤
       (segs.map fun sg => 5 * sg.bits.length + 41).sum :=
     List.sum_le_sum fun sg _ => Nat.succ_le_succ (Segments.ticks_le sg)
-  conv_rhs at ht =>
-    rw [List.sum_map_add, List.sum_map_mul_left, List.map_const', List.sum_replicate,
-      smul_eq_mul, Nat.mul_comm segs.length]
+  rw [sum_map_linear] at ht
   omega
 
 /-! ### Window tables, `FitsSpec`, Cartier pins, and Region-0 static bounds -/
@@ -815,35 +752,19 @@ theorem computeWindowRanges_fitsSpec_of_bounds
     (hArgSums : ∀ p ∈ argTbl, p.1 + p.2 ≤ X)
     (hGateSums : ∀ p ∈ gateTbl, p.1 + p.2 ≤ X)
     (hQEnd : cfg.qBase + cfg.qSpan ≤ X) :
-    ComputeWindowRanges.FitsSpec V cfg0 out0 ℓ cfg argTbl gateTbl where
-  fit24 := hX.of_le h24
-  fitCfg := hX.of_le hCfg
-  fitOut := hX.of_le hOut
-  fitBase := hX.of_le hBase
-  fitFirstCount := hX.of_le hFirstCount
-  fitArgTab := hX.of_le hArgTab
-  fitGateTab := hX.of_le hGateTab
-  fitPow := hX.of_le hPow
-  fitArgSums p hp := hX.of_le (hArgSums p hp)
-  fitGateSums p hp := hX.of_le (hGateSums p hp)
-  fitVert := hX.of_le <| by
-    have h1 := vertBound_le_self cfg.litBase cfg.nVal cfg.headLen
-      (min cfg.mLit (ℓ * cfg.twoLow - cfg.pad))
-    have h2 : min cfg.mLit (ℓ * cfg.twoLow - cfg.pad) ≤ cfg.mLit := min_le_left ..
-    omega
-  fitQEnd := hX.of_le hQEnd
-  fitFirst := hX.of_le <| by
-    have : min cfg.mLit (ℓ * cfg.twoLow - cfg.pad) ≤ cfg.mLit := min_le_left ..
-    omega
-  fitGOff := hX.of_le <| by
-    have h1 := vertBound_le_self cfg.litBase cfg.nVal cfg.headLen
-      (min cfg.mLit (ℓ * cfg.twoLow - cfg.pad))
-    have h2 : min cfg.mLit (ℓ * cfg.twoLow - cfg.pad) ≤ cfg.mLit := min_le_left ..
-    omega
-  fitKOff := hX.of_le <| by
-    have h1 : min cfg.mLit (ℓ * cfg.twoLow - cfg.pad) / 8 ≤ cfg.mLit :=
-      (Nat.div_le_self _ 8).trans (min_le_left ..)
-    omega
+    ComputeWindowRanges.FitsSpec V cfg0 out0 ℓ cfg argTbl gateTbl := by
+  have hm : min cfg.mLit (ℓ * cfg.twoLow - cfg.pad) ≤ cfg.mLit := min_le_left ..
+  have hv := (vertBound_le_self cfg.litBase cfg.nVal cfg.headLen _).trans hm
+  have hd : min cfg.mLit (ℓ * cfg.twoLow - cfg.pad) / 8 ≤ cfg.mLit := (Nat.div_le_self _ 8).trans hm
+  exact
+    { fit24 := hX.of_le h24, fitCfg := hX.of_le hCfg, fitOut := hX.of_le hOut
+      fitBase := hX.of_le hBase, fitFirstCount := hX.of_le hFirstCount
+      fitArgTab := hX.of_le hArgTab, fitGateTab := hX.of_le hGateTab, fitPow := hX.of_le hPow
+      fitArgSums := fun p hp => hX.of_le (hArgSums p hp)
+      fitGateSums := fun p hp => hX.of_le (hGateSums p hp)
+      fitVert := hX.of_le (by omega), fitQEnd := hX.of_le hQEnd
+      fitFirst := hX.of_le (by omega), fitGOff := hX.of_le (by omega)
+      fitKOff := hX.of_le (by omega) }
 
 /-- Upper bounds on every `(entryTag, entryArg)` in `TorusEntryInput.pins`. -/
 theorem torusInputPins_bounds {ι : Type*} {h c I M A : ℕ}

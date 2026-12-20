@@ -150,9 +150,7 @@ mutual
 theorem LocalData.compileWith_prefix (f : List ℕ → List CompactReg → CompactOp × List CompactReg)
     (hf : ∀ p prog, prog <+: (f p prog).2) :
     ∀ (d : LocalData) (prog : List CompactReg), prog <+: (d.compileWith f prog).2
-  | .shrink _, prog => hf [] prog
-  | .refresh _, prog => hf [] prog
-  | .identity _ _, prog => hf [] prog
+  | .shrink _, prog | .refresh _, prog | .identity _ _, prog => hf [] prog
   | .rekey data _, prog =>
     data.compileWith_prefix (fun p => f (0 :: p)) (fun p q => hf (0 :: p) q) prog
   | .append upper lower _, prog =>
@@ -179,10 +177,7 @@ theorem LocalData.compileWith_lengths (f : List ℕ → List CompactReg → Comp
     ∀ (d : LocalData) (prog : List CompactReg),
       (d.compileWith f prog).1.length = d.opsCount ∧
       (d.compileWith f prog).2.length ≤ prog.length + d.leafCount * C
-  | .shrink _, prog => ⟨rfl, by simpa [LocalData.leafCount, LocalData.compileWith] using hf [] prog⟩
-  | .refresh _, prog =>
-    ⟨rfl, by simpa [LocalData.leafCount, LocalData.compileWith] using hf [] prog⟩
-  | .identity _ _, prog =>
+  | .shrink _, prog | .refresh _, prog | .identity _ _, prog =>
     ⟨rfl, by simpa [LocalData.leafCount, LocalData.compileWith] using hf [] prog⟩
   | .rekey data _, prog => by
     have ih := data.compileWith_lengths (fun p => f (0 :: p)) C (fun p q => hf (0 :: p) q) prog
@@ -227,12 +222,7 @@ theorem LocalData.compileWith_bounded {M L B_bits C : ℕ}
       prog.length + d.leafCount * C ≤ M →
       (∀ g ∈ (d.compileWith f prog).2, g.Bounded M L B_bits) ∧
       (∀ op ∈ (d.compileWith f prog).1, op.Bounded M L)
-  | .shrink _, prog, _, hp, hlen => by
-    have h := hf_bd [] prog hp (by simpa [LocalData.leafCount] using hlen)
-    exact ⟨h.1, List.forall_mem_singleton.mpr h.2⟩
-  | .refresh _, prog, _, hp, hlen => by
-    have h := hf_bd [] prog hp (by simpa [LocalData.leafCount] using hlen)
-    exact ⟨h.1, List.forall_mem_singleton.mpr h.2⟩
+  | .shrink _, prog, _, hp, hlen | .refresh _, prog, _, hp, hlen
   | .identity _ _, prog, _, hp, hlen => by
     have h := hf_bd [] prog hp (by simpa [LocalData.leafCount] using hlen)
     exact ⟨h.1, List.forall_mem_singleton.mpr h.2⟩
@@ -302,23 +292,17 @@ theorem LocalData.evalOps_compileWith (cat : CompactCatalog) (bound : ℕ) (halo
           (CompactOp.materialize cat bound (runCompactRegs bound halo prog'))).foldl
         (TOp.step []) stack = d'.recipe :: stack
   | .shrink _, d', prog, prog', stack, hskel, hpref, hleaf => by
-    rcases d' with d' | d' | ⟨_, _⟩ | ⟨_, _⟩ | ⟨_, _, _⟩ <;>
-      simp only [LocalData.skel, reduceCtorEq] at hskel
+    cases d' <;> simp only [LocalData.skel, reduceCtorEq] at hskel
     simpa [LocalData.compileWith] using
-      yields_compactOp_any_regs
-        (hleaf [] (.shrink d') prog rfl (List.prefix_refl prog) hpref) stack
+      yields_compactOp_any_regs (hleaf [] _ prog rfl (List.prefix_refl prog) hpref) stack
   | .refresh _, d', prog, prog', stack, hskel, hpref, hleaf => by
-    rcases d' with d' | d' | ⟨_, _⟩ | ⟨_, _⟩ | ⟨_, _, _⟩ <;>
-      simp only [LocalData.skel, reduceCtorEq] at hskel
+    cases d' <;> simp only [LocalData.skel, reduceCtorEq] at hskel
     simpa [LocalData.compileWith] using
-      yields_compactOp_any_regs (hleaf [] (.refresh d') prog rfl (List.prefix_refl prog) hpref)
-        stack
+      yields_compactOp_any_regs (hleaf [] _ prog rfl (List.prefix_refl prog) hpref) stack
   | .identity _ _, d', prog, prog', stack, hskel, hpref, hleaf => by
-    rcases d' with d' | d' | ⟨f', w'⟩ | ⟨_, _⟩ | ⟨_, _, _⟩ <;>
-      simp only [LocalData.skel, reduceCtorEq] at hskel
+    cases d' <;> simp only [LocalData.skel, reduceCtorEq] at hskel
     simpa [LocalData.compileWith] using
-      yields_compactOp_any_regs
-        (hleaf [] (.identity f' w') prog rfl (List.prefix_refl prog) hpref) stack
+      yields_compactOp_any_regs (hleaf [] _ prog rfl (List.prefix_refl prog) hpref) stack
   | .rekey data route, d', prog, prog', stack, hskel, hpref, hleaf => by
     rcases d' with _ | _ | ⟨_, _⟩ | ⟨data', route'⟩ | ⟨_, _, _⟩ <;>
       simp only [LocalData.skel, LocalData.rekey.injEq, reduceCtorEq] at hskel
@@ -425,13 +409,14 @@ namespace BinaryLane
 
 open PlacementTable.NativeBlock
 
+private theorem card_filter_mem_eq_ncard {α : Type*} [Fintype α] (S : Set α)
+    [DecidablePred (· ∈ S)] : (Finset.univ.filter (· ∈ S)).card = S.ncard := by
+  rw [Set.ncard_eq_toFinset_card']
+  congr 1; ext a; simp
+
 theorem length_arcNums {n d r : ℕ} (W : Set (Arc n d r)) : (arcNums W).length = W.ncard := by
   classical
-  unfold arcNums
-  rw [List.length_map, Finset.length_toList, Set.ncard_eq_toFinset_card']
-  congr 1
-  ext a
-  simp
+  simpa only [arcNums, List.length_map, Finset.length_toList] using card_filter_mem_eq_ncard W
 
 namespace ShrinkVertexHistory
 
@@ -493,17 +478,9 @@ theorem VertexIteration.length_wordList_le (v : T.Valid) (e : D ≃ Fin (Fintype
         (rest.wordList v e W X).map Sum.inr).length ≤
       (8 + 2 ^ T.port * Fintype.card D) *
         (block.readCount (rest.need W X) {y | rest.place y ∈ X} + rest.readCount W X)
-    rw [List.length_append, List.length_map, List.length_map, Finset.length_toList, Nat.mul_add]
-    refine Nat.add_le_add ?_ (rest.length_wordList_le v e W X)
-    have hcard : (Finset.univ.filter (· ∈ blockWords v e block (rest.need W X)
-        {y | rest.place y ∈ X})).card =
-        (blockWords v e block (rest.need W X) {y | rest.place y ∈ X}).ncard := by
-      rw [Set.ncard_eq_toFinset_card']
-      congr 1
-      ext a
-      simp
-    rw [hcard]
-    exact ncard_blockWords_le v e block _ _
+    rw [List.length_append, List.length_map, List.length_map, Finset.length_toList, Nat.mul_add,
+      card_filter_mem_eq_ncard]
+    exact Nat.add_le_add (ncard_blockWords_le v e block _ _) (rest.length_wordList_le v e W X)
 
 omit [Fintype K] in
 theorem VertexIteration.length_widthList_le (v : T.Valid) {r : ℕ} :
@@ -645,20 +622,16 @@ theorem shrinkOrders_bounds (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
   have hsite := step.card_localSite_le v
   have hsup : Nat.card Supply = 8 := by rw [Nat.card_eq_fintype_card]; decide
   have hpar : Nat.card Party = 6 := by rw [Nat.card_eq_fintype_card]; decide
-  refine ⟨(card_fin_of_equiv O.owners).trans (step.card_fiber v), ?_, ?_, ?_, ?_⟩
-  · rw [card_fin_of_equiv O.privOrder]
-    refine (card_sigma_subtype_le _).trans ?_
-    rw [Nat.mul_comm, hsup]
-    exact Nat.mul_le_mul_left _ hsite
-  · rw [card_fin_of_equiv O.mapOrder]
-    refine (card_sigma_subtype_le _).trans ?_
-    rw [Nat.mul_comm, hpar]
-    exact Nat.mul_le_mul_left _ hsite
-  · intro p
-    rw [card_fin_of_equiv (O.inc p).symm, ← hsup]
-    exact Nat.card_le_card_of_injective Subtype.val Subtype.val_injective
-  · rw [card_fin_of_equiv O.order]
-    exact step.card_records_le v
+  have hbound {β : Type} [Finite β] {P : _ → β → Prop} {c m : ℕ}
+      (e : ((a : _) × {b : β // P a b}) ≃ Fin m) (hc : Nat.card β = c) :
+      m ≤ c * (3 * roleCount j) := by
+    rw [card_fin_of_equiv e]
+    exact (card_sigma_subtype_le _).trans (by rw [Nat.mul_comm, hc]; exact Nat.mul_le_mul_left _ hsite)
+  refine ⟨(card_fin_of_equiv O.owners).trans (step.card_fiber v),
+    hbound O.privOrder hsup, hbound O.mapOrder hpar, fun p => ?_,
+    (card_fin_of_equiv O.order).trans_le (step.card_records_le v)⟩
+  rw [card_fin_of_equiv (O.inc p).symm, ← hsup]
+  exact Nat.card_le_card_of_injective Subtype.val Subtype.val_injective
 
 end ShrinkVertexStep
 
@@ -966,13 +939,13 @@ theorem NativeOwnerSchedule.SelectedShrinks.bundle_bounds {K : Type} [Field K] {
       step.leafBundle N term S grid mid.val (orders.shrink step mid.val) (bank.lower mid).unrekey
     let lb := fun mid : {z // rest.place z = v} =>
       Recipe.Bundle.rekey _ _ (earlier.order mid.val) (inner mid)
-    have routes (mid) : (lb mid).data.RoutesBounded M_bd L_bd := by
-      refine Recipe.Bundle.rekey_routesBounded _ _ _ _ trivial ?_ ?_
-      · rw [card_fin_of_equiv (earlier.order mid.val)]
-        exact (hnext_card mid.val).trans (hstep.trans (min_le_right ..))
-      · rw [card_fin_of_equiv (inner mid).order]
-        exact Nat.le_of_add_right_le ((step.recordCost_le old.card ha hold mid.val).trans
-          (hstep.trans (min_le_left ..)))
+    have routes (mid) : (lb mid).data.RoutesBounded M_bd L_bd :=
+      Recipe.Bundle.rekey_routesBounded _ _ _ _ trivial
+        ((card_fin_of_equiv (earlier.order mid.val)).trans_le
+          ((hnext_card mid.val).trans (hstep.trans (min_le_right ..))))
+        ((card_fin_of_equiv (inner mid).order).trans_le
+          (Nat.le_of_add_right_le ((step.recordCost_le old.card ha hold mid.val).trans
+            (hstep.trans (min_le_left ..)))))
     have total : divisor js * fiberCount j ≤ min M_bd L_bd := by
       rw [Nat.mul_comm]
       exact hdiv
@@ -1043,12 +1016,10 @@ theorem BlockTables.BlockSelection.bundle_bounds {K D : Type} [Field K] [Fintype
         fun z => Subtype.ext ((vertices.symm_apply_eq).mpr z.property.symm).symm⟩
     have cost := (hist.recordCost_le old.card ha hold v).trans hrec
     have hub_fld := (hist.card_terminalRecords old v).le.trans cost
-    have hub_rt : ub.data.RoutesBounded M_bd L_bd := by
-      refine Recipe.Bundle.rekey_routesBounded _ _ _ _ trivial ?_ ?_
-      · rw [card_fin_of_equiv order]
-        exact hub_fld.trans (min_le_right ..)
-      · rw [card_fin_of_equiv inner.order]
-        exact Nat.le_of_add_right_le (cost.trans (min_le_left ..))
+    have hub_rt : ub.data.RoutesBounded M_bd L_bd :=
+      Recipe.Bundle.rekey_routesBounded _ _ _ _ trivial
+        ((card_fin_of_equiv order).trans_le (hub_fld.trans (min_le_right ..)))
+        ((card_fin_of_equiv inner.order).trans_le (Nat.le_of_add_right_le (cost.trans (min_le_left ..))))
     let lb := fun mid : {z // vertices z = v} =>
       shrinking.bundle orders old ord mid.val (bank.lower mid)
     have hlf_fld (mid) : (shrink.terminalRecords old).card mid ≤ M_bd := by

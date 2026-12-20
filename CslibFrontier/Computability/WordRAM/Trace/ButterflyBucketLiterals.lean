@@ -117,8 +117,8 @@ private theorem initial_fixed (L : Layout) (i b i' b' : ℕ) (m m' : ℕ → ℕ
     (j : Fin 14) (h : 2 ≤ j.val) :
     (initial L i b m).regs j = (initial L i' b' m').regs j := by
   rcases j with ⟨_ | _ | k, hk⟩
-  · omega
-  · omega
+  · simp at h
+  · simp at h
   · rfl
 
 /-- The accessor can reuse any scratch image left by previous calls. -/
@@ -178,29 +178,27 @@ theorem expected_emit {w fixed : ℕ} (start pad first tape i : ℕ) (mem : ℕ 
     rw [ht, ite_eq_right (by omega)]
     split
     · rfl
-    · simp only [show ¬ fixed + (w + 1 + w + 1 + p.val) = fixed by omega,
-        show ¬ fixed + (w + 1 + w + 1 + p.val) < fixed + 1 + (w + 1) by omega,
-        show ¬ fixed + (w + 1 + w + 1 + p.val) < fixed + 1 + (w + 1) + w by omega, ↓reduceIte]
+    · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]; rfl
   · change (if fixed < fixed then _ else if i < pad then 0 else if fixed = fixed then 1 else _) =
       (decide (pad ≤ i)).toNat
     by_cases hh : i < pad <;> simp [hh, show (pad ≤ i) ↔ ¬ (i < pad) by omega]
   · have hj := a.isLt
     rw [ite_eq_right (by omega)]
     by_cases hh : i < pad
-    · simp only [hh, ↓reduceIte, BitString.highBits_apply_testBit addr.isLt, ha,
-        Nat.sub_eq_zero_of_le hh.le, Nat.zero_testBit, Bool.toNat_false]
-    · simp only [hh, ↓reduceIte, show ¬ fixed + (a.val + 1) = fixed by omega,
-        show fixed + (a.val + 1) < fixed + 1 + (w + 1) by omega,
+    · rw [ite_eq_left hh, BitString.highBits_apply_testBit addr.isLt, ha,
+        Nat.sub_eq_zero_of_le hh.le]
+      simp only [Nat.zero_testBit, Bool.toNat_false]
+    · rw [ite_eq_right hh, ite_eq_right (by omega), ite_eq_left (by omega),
         BitString.highBits_apply_testBit addr.isLt, ha,
         show fixed + 1 + (w + 1) - (fixed + (a.val + 1) + 1) = w + 1 - (a.val + 1) by omega]
+      rfl
   · have hj := b.isLt
     rw [ite_eq_right (by omega)]
     by_cases hh : i < pad
-    · simp only [hh, ↓reduceIte, BitString.highBits_apply_testBit val.isLt, hz hh,
-        Nat.zero_testBit, Bool.toNat_false]
-    · simp only [hh, ↓reduceIte, show ¬ fixed + (w + 1 + b.val + 1) = fixed by omega,
-        show ¬ fixed + (w + 1 + b.val + 1) < fixed + 1 + (w + 1) by omega,
-        show fixed + (w + 1 + b.val + 1) < fixed + 1 + (w + 1) + w by omega,
+    · rw [ite_eq_left hh, BitString.highBits_apply_testBit val.isLt, hz hh]
+      simp only [Nat.zero_testBit, Bool.toNat_false]
+    · rw [ite_eq_right hh, ite_eq_right (by omega), ite_eq_right (by omega),
+        ite_eq_left (by omega),
         show fixed + (w + 1 + b.val + 1) - (fixed + 1 + (w + 1)) = b.val by omega]
       exact hTape (Nat.le_of_not_gt hh) b
 
@@ -416,15 +414,17 @@ private theorem step {w : ℕ} (G : Geometry) (L : Layout) (ready : Ready G L w)
     (hi.trans_le ((Nat.mul_le_mul_left G.rows ready.chron).trans (Nat.le_add_left ..)))
   apply WP.exists_execWithin
   unfold body
-  wram_call (read_exec G L ready x F hi) with y hy ⟨hm, hyb, hyt, hyr⟩
+  have hRead := read_exec G L ready x F hi
+  dsimp only at hRead
+  wram_call hRead with y ⟨hm, hyb, hyt, hyr⟩
   have aArgs : Arguments L (G.time + i) j (y.comap accessBank) := by
     intro k hk
     rcases k with ⟨_ | _ | k', hk'⟩
     · exact hyb
     · exact hyt
     · have hlo : 2 ≤ k' + 2 := by omega
-      have he := (hy.regs_eq (read_preserves_args ⟨k' + 2, hk'⟩ hlo)).trans
-        (fixed_reg F _ (Or.inl ⟨hlo, hk⟩))
+      have he := (ExecWithin.regs_eq ‹ExecWithin w readCode x y 7›
+          (read_preserves_args ⟨k' + 2, hk'⟩ hlo)).trans (fixed_reg F _ (Or.inl ⟨hlo, hk⟩))
       exact (show y.regs (accessBank ⟨k' + 2, hk'⟩) = (BucketLiterals.initial L 0 0 x.mem).regs _ by
         simpa only [initial, Fin.addCases_left] using he).trans
         (initial_fixed L _ _ _ _ _ _ ⟨k' + 2, hk'⟩ hlo)
@@ -435,7 +435,7 @@ private theorem step {w : ℕ} (G : Geometry) (L : Layout) (ready : Ready G L w)
   have hOne : z.regs one = 1 := (by regs_frame : z.regs one = x.regs one).trans (fixed_reg F one)
   have hv : z.regs verdict = x.regs verdict := by regs_frame
   wram_exec [compareCode, hr, hzv, hIdx, hOne, hv, hf, fits_zero w] <;>
-    wram_simp [hc, hzm, hm]
+    (wram_simp [hzm, hm]; simp_all)
 
 /-- All inactive chronological bits are compared in physical row order, from arbitrary scratch. -/
 theorem exec {w : ℕ} (G : Geometry) (L : Layout) (ready : Ready G L w) (mem : ℕ → ℕ) :

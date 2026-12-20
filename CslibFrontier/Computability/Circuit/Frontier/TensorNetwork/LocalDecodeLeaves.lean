@@ -130,7 +130,9 @@ theorem leafBundle_match {N N' : A.Network K}
     (bank' : (step.preparedTerm N' term' S grid').ScalarBank v scalar) :
     Bundle.Match (step.leafBundle N term S grid v O bank)
       (step.leafBundle N' term' S grid' v O bank') :=
-  ⟨LocalData.skel_shrink _ _, fun _ => rfl, fun _ => rfl⟩
+  ⟨LocalData.skel_shrink _ _,
+    fun a => (val_trans_finCongr O.order _ a).trans (val_trans_finCongr O.order _ a).symm,
+    fun u => (val_trans_finCongr O.owners _ u).trans (val_trans_finCongr O.owners _ u).symm⟩
 
 end ShrinkVertexStep
 
@@ -230,8 +232,9 @@ variable {n j : ℕ} {js : List ℕ}
 local notation "earlierOrd" => step.addrOrder (orders.shrink step) ord
 local notation "selCons" => SelectedShrinks.cons term order layout grid stored later
 local notation "selCons'" => SelectedShrinks.cons term' order' layout' grid' stored' later'
-local notation "laterBun" b => later.bundle orders (step.terminalRecords old) earlierOrd v b
-local notation "laterBun'" b => later'.bundle orders (step.terminalRecords old) earlierOrd v b
+local notation "laterBun" => fun b => later.bundle orders (step.terminalRecords old) earlierOrd v b
+local notation "laterBun'" =>
+  fun b => later'.bundle orders (step.terminalRecords old) earlierOrd v b
 
 theorem keysAt_cons_zero (q : List ℕ) :
     keysAt orders selCons old ord v (0 :: q) =
@@ -247,7 +250,7 @@ theorem keysAt_cons_succ (i : ℕ) (q : List ℕ) :
 
 omit [ScalarIndex K] [IndexedGrid S] in
 theorem stageValue_lift (p : StageQuantity port suffix js (n * 2 ^ tagBits (2 ^ j))) :
-    selCons.stageValue (StageQuantity.lift p) = later.stageValue p := by
+    (selCons).stageValue (StageQuantity.lift p) = later.stageValue p := by
   rcases p with p | p <;> rfl
 
 /-- The keys of a lower stage are the step keys of its owner. -/
@@ -283,15 +286,15 @@ theorem keysAt_cons_eq
 /-- **The leaves of a step agree** when the remaining steps agree on theirs: the upper stage by
 the lifted keys, and each lower stage by the step keys of its owner. -/
 theorem leafAgree_cons
-    (bank : (selCons.prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
-    (bank' : (selCons'.prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (bank : ((selCons).prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (bank' : ((selCons').prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
     (hU : Bundle.Match (laterBun bank.upper) (laterBun' bank'.upper))
     (hUleaf : LocalData.LeafAgree (laterBun bank.upper).data (laterBun' bank'.upper).data
         (later.keysAt orders _ earlierOrd v) later.stageValue later'.stageValue)
     (h₀ : Bundle.Match (laterBun bank.upper) (laterBun (later.indexBank _ v))) :
-    LocalData.LeafAgree (selCons.bundle orders old ord v bank).data
-      (selCons'.bundle orders old ord v bank').data (selCons.keysAt orders old ord v)
-      selCons.stageValue selCons'.stageValue := by
+    LocalData.LeafAgree ((selCons).bundle orders old ord v bank).data
+      ((selCons').bundle orders old ord v bank').data ((selCons).keysAt orders old ord v)
+      (selCons).stageValue (selCons').stageValue := by
   refine Bundle.leafAgree_append _ _ hU ?_ fun mid => ?_
   · rw [show (fun p => keysAt orders selCons old ord v (0 :: p)) =
         fun p => (later.keysAt orders _ earlierOrd v p).map StageQuantity.lift from
@@ -314,11 +317,11 @@ theorem leafAgree_cons
 omit [IndexedGrid S] in
 /-- Appended bundles of a step match when the bundles of the remaining steps match. -/
 theorem bundle_match_cons
-    (bank : (selCons.prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
-    (bank' : (selCons'.prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (bank : ((selCons).prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
+    (bank' : ((selCons').prepared old).ScalarBank v (ScalarIndex.scalar (K := K)))
     (hU : Bundle.Match (laterBun bank.upper) (laterBun' bank'.upper)) :
-    Bundle.Match (selCons.bundle orders old ord v bank)
-      (selCons'.bundle orders old ord v bank') :=
+    Bundle.Match ((selCons).bundle orders old ord v bank)
+      ((selCons').bundle orders old ord v bank') :=
   Bundle.Match.append _ _ hU fun _ =>
     Bundle.Match.rekey _ _ _ (step.leafBundle_match S grid grid' _ _ _ _)
 
@@ -382,7 +385,10 @@ theorem leafBundle_match {N N' : L.Network K} (term : (plan L N).PortTerm (G := 
     (bank' : (preparedTerm (hn := hn) (nl := nl) (slots := slots) term').ScalarBank v scalar) :
     Bundle.Match (leafBundle L N ports hn nl slots v term O bank)
       (leafBundle L N' ports hn nl slots v term' O bank') :=
-  ⟨LocalData.skel_refresh _ _, fun _ => rfl, fun _ => rfl⟩
+  ⟨LocalData.skel_refresh _ _,
+    fun a => (val_trans_finCongr O.order _ a).trans (val_trans_finCongr O.order _ a).symm,
+    fun u => (val_trans_finCongr (ownerOrder L ports hn nl slots v) _ u).trans
+      (val_trans_finCongr (ownerOrder L ports hn nl slots v) _ u).symm⟩
 
 end RefreshNumbering
 
@@ -453,7 +459,9 @@ include hwid hwid' hword hword'
 omit [ScalarIndex K] [IndexedGrid B.grid] in
 private theorem refreshDataAgree_of_keys (fc : choice.FollowsFixedGrid B)
     (fc' : choice'.FollowsFixedGrid B) (v : NumberedPosition (B.nextBases n) (B.inputLanes r k))
-    (hk : ∀ q ∈ refreshKeys valid e block v, val q = val' q) :=
+    (hk : ∀ q ∈ refreshKeys valid e block v, val q = val' q) :
+    RefreshDataAgree (L := block.middle) (N := choice.middle) (N' := choice'.middle)
+      (ports := B.graph) valid.portOrder valid.loopless B.slots v choice.term choice'.term :=
   choice.refreshDataAgree choice' fc fc' v
     (regionWidthsAgree_of_keys valid e choice choice' hwid hwid' v hk)
     (refreshWords_eq_of_keys valid e choice choice' hword hword' v hk)
@@ -472,8 +480,9 @@ theorem refreshData_eq_of_keys (fc : choice.FollowsFixedGrid B) (fc' : choice'.F
         choice.term O bank =
       refreshData block.middle choice'.middle B.graph valid.portOrder valid.loopless B.slots v
         choice'.term O bank' :=
-  (refreshDataAgree_of_keys valid e choice choice' hwid hwid' hword hword' fc fc' v hk).refreshData_eq
-    O (fun x => ScalarIndex.number x) ScalarIndex.label_scalar bank bank'
+  (refreshDataAgree_of_keys valid e choice choice' hwid hwid' hword hword'
+    fc fc' v hk).refreshData_eq O (fun x => ScalarIndex.number x)
+    ScalarIndex.label_scalar bank bank'
 
 omit [ScalarIndex K] [IndexedGrid B.grid] in
 /-- **The output widths of a block at a restored position are fixed by its refresh keys.** -/

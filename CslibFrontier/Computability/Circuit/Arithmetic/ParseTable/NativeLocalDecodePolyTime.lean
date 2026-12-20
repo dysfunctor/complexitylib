@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalDecodeSteps
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Postfix recipe programs run in polynomial time
@@ -160,18 +161,12 @@ structure SelectorMap.Small (S : ℕ) (d : SelectorMap) : Prop where
 /-- A small selector map is at most `81 * (S + 1) ^ 3` long. -/
 theorem length_eSelectorMap_le {S : ℕ} {d : SelectorMap} (h : d.Small S) :
     (eSelectorMap d).length ≤ 81 * (S + 1) ^ 3 := by
-  have h1 := length_encList_srcs_le h.supplyLength h.supply
-  have h2 := length_encList_srcs_le h.demandLength h.demand
-  have h3 : S + 1 ≤ (S + 1) ^ 3 := Nat.le_self_pow (by omega) _
-  have := h.copies
-  have := h.headerBits
-  have := h.selectors
-  have := h.anchor
-  have := h.widths
-  have := h.checks
-  have := h.table
-  simp only [eSelectorMap_apply, length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  have := length_encList_srcs_le h.supplyLength h.supply
+  have := length_encList_srcs_le h.demandLength h.demand
+  have : S + 1 ≤ (S + 1) ^ 3 := Nat.le_self_pow (by omega) _
+  have := h.copies; have := h.headerBits; have := h.selectors; have := h.anchor
+  have := h.widths; have := h.checks; have := h.table
+  enc_len [eSelectorMap_apply]
 
 /-- A recipe whose hidden width, list lengths, sources and maps are bounded by `S`. -/
 structure LocalRecipe.Small (S : ℕ) (R : LocalRecipe) : Prop where
@@ -186,17 +181,15 @@ structure LocalRecipe.Small (S : ℕ) (R : LocalRecipe) : Prop where
 /-- **A small recipe is at most `376 * (S + 1) ^ 4` long.** -/
 theorem length_eLocalRecipe_le {S : ℕ} {R : LocalRecipe} (h : R.Small S) :
     (eLocalRecipe R).length ≤ 376 * (S + 1) ^ 4 := by
-  have hf := length_encList_srcs_le h.fieldsLength h.fields
-  have ho := length_encList_srcs_le h.oldOutLength h.oldOut
-  have hm : (encList eSelectorMap R.maps).length ≤ 163 * (S + 1) ^ 4 :=
+  have := length_encList_srcs_le h.fieldsLength h.fields
+  have := length_encList_srcs_le h.oldOutLength h.oldOut
+  have : (encList eSelectorMap R.maps).length ≤ 163 * (S + 1) ^ 4 :=
     length_encList_le_pow eSelectorMap (c := 81) (k := 3) h.mapsLength
       fun d hd => length_eSelectorMap_le (h.maps d hd)
-  have h3 : (S + 1) ^ 3 ≤ (S + 1) ^ 4 := Nat.pow_le_pow_right (by omega) (by omega)
-  have h1 : S + 1 ≤ (S + 1) ^ 4 := Nat.le_self_pow (by omega) _
+  have : (S + 1) ^ 3 ≤ (S + 1) ^ 4 := Nat.pow_le_pow_right (by omega) (by omega)
+  have : S + 1 ≤ (S + 1) ^ 4 := Nat.le_self_pow (by omega) _
   have := h.hidden
-  simp only [eLocalRecipe_apply, LocalRecipe.tuple, length_encProd, encUnary_apply,
-    List.length_replicate]
-  omega
+  enc_len [eLocalRecipe_apply, LocalRecipe.tuple]
 
 namespace SelectorMap.Small
 
@@ -218,24 +211,16 @@ theorem mono (h : d.Small S) (hST : S ≤ T) : d.Small T where
 /-- Substituting sources keeps a map small, when the substituted sources are small. -/
 theorem subst (h : d.Small S) {f : Src → Src}
     (hsup : ∀ l ∈ d.supply, ∀ s ∈ l, (f s).idx ≤ S)
-    (hdem : ∀ l ∈ d.demand, ∀ s ∈ l, (f s).idx ≤ S) : (d.subst f).Small S where
-  copies := h.copies
-  headerBits := h.headerBits
-  selectors := h.selectors
-  anchor := h.anchor
-  widths := h.widths
-  checks := h.checks
-  table := h.table
-  supplyLength := by simpa [SelectorMap.subst] using h.supplyLength
-  demandLength := by simpa [SelectorMap.subst] using h.demandLength
-  supply l hl := by
-    simp only [SelectorMap.subst, List.mem_map] at hl
-    obtain ⟨l', hl', rfl⟩ := hl
-    exact SrcsSmall.map (h.supply l' hl').1 (hsup l' hl')
-  demand l hl := by
-    simp only [SelectorMap.subst, List.mem_map] at hl
-    obtain ⟨l', hl', rfl⟩ := hl
-    exact SrcsSmall.map (h.demand l' hl').1 (hdem l' hl')
+    (hdem : ∀ l ∈ d.demand, ∀ s ∈ l, (f s).idx ≤ S) : (d.subst f).Small S :=
+  { h with
+    supplyLength := by simpa [SelectorMap.subst] using h.supplyLength
+    demandLength := by simpa [SelectorMap.subst] using h.demandLength
+    supply := fun l hl => by
+      obtain ⟨l', hl', rfl⟩ := List.mem_map.mp hl
+      exact SrcsSmall.map (h.supply l' hl').1 (hsup l' hl')
+    demand := fun l hl => by
+      obtain ⟨l', hl', rfl⟩ := List.mem_map.mp hl
+      exact SrcsSmall.map (h.demand l' hl').1 (hdem l' hl') }
 
 end SelectorMap.Small
 
@@ -269,19 +254,14 @@ theorem small_lowerAt {S : ℕ} {Ra : List LocalRecipe} (h : ∀ R ∈ Ra, R.Sma
 
 /-- A rekeyed small recipe is small, for a route of at most `S` fields. -/
 theorem Small.rekey {S : ℕ} {R : LocalRecipe} (h : R.Small S) {route : List (Option ℕ)}
-    (hroute : route.length ≤ S) : (R.rekey route).Small S where
-  hidden := h.hidden
-  fieldsLength := by simpa using hroute
-  oldOutLength := h.oldOutLength
-  mapsLength := h.mapsLength
-  fields l hl := by
-    simp only [LocalRecipe.rekey, List.mem_map] at hl
-    obtain ⟨o, -, rfl⟩ := hl
-    cases o with
-    | none => exact SrcsSmall.nil S
-    | some p => exact SrcsSmall.getD h.fields p
-  oldOut := h.oldOut
-  maps := h.maps
+    (hroute : route.length ≤ S) : (R.rekey route).Small S :=
+  { h with
+    fieldsLength := by simpa using hroute
+    fields := fun l hl => by
+      obtain ⟨o, -, rfl⟩ := List.mem_map.mp hl
+      cases o with
+      | none => exact SrcsSmall.nil S
+      | some p => exact SrcsSmall.getD h.fields p }
 
 /-- An identity recipe with at most `S` fields and width is small, for positive `S`. -/
 theorem small_identity {S fields width : ℕ} (hf : fields ≤ S) (hw : width ≤ S) (hS : 1 ≤ S) :
@@ -320,10 +300,7 @@ theorem lowerOffset_le (Rb : LocalRecipe) (Ra : List LocalRecipe) (n : ℕ) :
 
 theorem idx_upperSubst_le (Rb : LocalRecipe) (s : Src) : (Rb.upperSubst s).idx ≤ s.idx := by
   cases s with
-  | hid i =>
-    by_cases hi : i < Rb.hidden
-    · simp [upperSubst, Src.subst, hi, Src.idx]
-    · simp [upperSubst, Src.subst, hi, Src.idx]
+  | hid i => dsimp only [upperSubst, Src.subst]; split_ifs <;> simp [Src.idx]
   | recv i => simp [upperSubst, Src.subst, Src.idx]
   | const b => simp [upperSubst, Src.subst, Src.idx]
 
@@ -348,6 +325,16 @@ theorem idx_lowerSubst_le (hb : Rb.Small S) (hh : Rb.hidden + (Ra.map (·.hidden
       exact Nat.zero_le _
   | const b => simp [lowerSubst, Src.subst, Src.idx]
 
+theorem compose_hidden_le (Rb : LocalRecipe) (Ra : List LocalRecipe) (route : Route) :
+    (Rb.compose Ra route).hidden ≤ Rb.hidden + (Ra.map (·.hidden)).sum :=
+  lowerOffset_le Rb Ra _
+
+theorem compose_maps_le (Rb : LocalRecipe) (Ra : List LocalRecipe) (route : Route) :
+    (Rb.compose Ra route).maps.length ≤ Rb.maps.length + (Ra.map (·.maps.length)).sum := by
+  have := sum_range_lowerAt_le (·.maps.length) rfl Ra Rb.oldOut.length
+  simp only [LocalRecipe.compose, List.length_append, List.length_map, List.length_flatMap]
+  omega
+
 /-- **Composition keeps recipes small**, when the hidden widths and the maps of the upper and
 lower recipes add up to at most `S` and the route lists have at most `S` entries. -/
 theorem Small.compose (hb : Rb.Small S) (ha : ∀ R ∈ Ra, R.Small S)
@@ -355,24 +342,19 @@ theorem Small.compose (hb : Rb.Small S) (ha : ∀ R ∈ Ra, R.Small S)
     (hm : Rb.maps.length + (Ra.map (·.maps.length)).sum ≤ S) {route : Route}
     (hf : route.fields.length ≤ S) (ho : route.old.length ≤ S) :
     (Rb.compose Ra route).Small S where
-  hidden := (lowerOffset_le Rb Ra _).trans hh
+  hidden := (compose_hidden_le Rb Ra route).trans hh
   fieldsLength := by simpa [LocalRecipe.compose] using hf
   oldOutLength := by simpa [LocalRecipe.compose] using ho
-  mapsLength := by
-    have := sum_range_lowerAt_le (·.maps.length) rfl Ra Rb.oldOut.length
-    simp only [LocalRecipe.compose, List.length_append, List.length_map, List.length_flatMap]
-    omega
+  mapsLength := (compose_maps_le Rb Ra route).trans hm
   fields l hl := by
-    simp only [LocalRecipe.compose, List.mem_map] at hl
-    obtain ⟨r, -, rfl⟩ := hl
+    obtain ⟨r, -, rfl⟩ := List.mem_map.mp hl
     rcases r with p | ⟨i, q⟩
     · have hp := SrcsSmall.getD hb.fields p
       exact SrcsSmall.map hp.1 fun s hs => (idx_upperSubst_le Rb s).trans (hp.2 s hs)
     · exact SrcsSmall.map (SrcsSmall.getD (small_lowerAt ha i).fields q).1
         fun s _ => idx_lowerSubst_le hb hh i s
   oldOut l hl := by
-    simp only [LocalRecipe.compose, List.mem_map] at hl
-    obtain ⟨r, -, rfl⟩ := hl
+    obtain ⟨r, -, rfl⟩ := List.mem_map.mp hl
     exact SrcsSmall.map (SrcsSmall.getD (small_lowerAt ha r.1).oldOut r.2).1
       fun s _ => idx_lowerSubst_le hb hh r.1 s
   maps d hd := by
@@ -383,16 +365,6 @@ theorem Small.compose (hb : Rb.Small S) (ha : ∀ R ∈ Ra, R.Small S)
         (fun l hl s hs => (idx_upperSubst_le Rb s).trans ((h'.demand l hl).2 s hs))
     · exact ((small_lowerAt ha i).maps d' hd').subst (fun _ _ s _ => idx_lowerSubst_le hb hh i s)
         (fun _ _ s _ => idx_lowerSubst_le hb hh i s)
-
-theorem compose_hidden_le (Rb : LocalRecipe) (Ra : List LocalRecipe) (route : Route) :
-    (Rb.compose Ra route).hidden ≤ Rb.hidden + (Ra.map (·.hidden)).sum :=
-  lowerOffset_le Rb Ra _
-
-theorem compose_maps_le (Rb : LocalRecipe) (Ra : List LocalRecipe) (route : Route) :
-    (Rb.compose Ra route).maps.length ≤ Rb.maps.length + (Ra.map (·.maps.length)).sum := by
-  have := sum_range_lowerAt_le (·.maps.length) rfl Ra Rb.oldOut.length
-  simp only [LocalRecipe.compose, List.length_append, List.length_map, List.length_flatMap]
-  omega
 
 end LocalRecipe
 
@@ -407,17 +379,11 @@ theorem length_resolve_le (fields : List (List Piece)) (p : Piece) :
 theorem idx_le_of_mem_direct {p : Piece} {s : Src} (h : s ∈ p.direct) :
     s.idx ≤ (ePiece p).length := by
   rcases p with ⟨off, w⟩ | ⟨off, w⟩ | w | ⟨ks, off, w⟩
-  · simp only [Piece.direct, List.mem_map, List.mem_range] at h
-    obtain ⟨i, hi, rfl⟩ := h
-    simp [Src.idx, ePiece_apply, ePiece_toSum]
-    omega
-  · simp only [Piece.direct, List.mem_map, List.mem_range] at h
-    obtain ⟨i, hi, rfl⟩ := h
-    simp [Src.idx, ePiece_apply, ePiece_toSum]
-    omega
-  · simp only [Piece.direct, List.mem_replicate] at h
-    rw [h.2]
-    exact Nat.zero_le _
+  · obtain ⟨i, hi, rfl⟩ := by simpa [Piece.direct] using h
+    simp [Src.idx, ePiece_apply, ePiece_toSum]; omega
+  · obtain ⟨i, hi, rfl⟩ := by simpa [Piece.direct] using h
+    simp [Src.idx, ePiece_apply, ePiece_toSum]; omega
+  · rw [(List.mem_replicate.mp h).2]; exact Nat.zero_le _
   · simp [Piece.direct] at h
 
 theorem length_fieldSrc_le (fields : List (List Piece)) (pieces : List Piece) :
@@ -433,20 +399,16 @@ theorem idx_le_of_mem_fieldSrc {fields : List (List Piece)} {pieces : List Piece
     (hp : ∀ p ∈ pieces, (ePiece p).length ≤ B)
     (hf : ∀ f ∈ fields, ∀ p ∈ f, (ePiece p).length ≤ B) {s : Src}
     (hs : s ∈ fieldSrc fields pieces) : s.idx ≤ B := by
-  simp only [fieldSrc, List.mem_flatMap] at hs
-  obtain ⟨p, hp', hs⟩ := hs
-  rcases p with ⟨off, w⟩ | ⟨off, w⟩ | w | ⟨ks, off, w⟩
-  · exact (idx_le_of_mem_direct hs).trans (hp _ hp')
-  · exact (idx_le_of_mem_direct hs).trans (hp _ hp')
-  · exact (idx_le_of_mem_direct hs).trans (hp _ hp')
-  · simp only [Piece.resolve] at hs
+  obtain ⟨p, hp', hs⟩ := List.mem_flatMap.mp hs
+  cases p with
+  | slice ks off w =>
     have hs := List.mem_of_mem_drop (List.mem_of_mem_take hs)
     simp only [List.mem_flatMap, baseField] at hs
     obtain ⟨k, -, p', hp'', hs⟩ := hs
     rcases List.getD_mem_or fields k [] with hk | hk
     · exact (idx_le_of_mem_direct hs).trans (hf _ hk p' hp'')
-    · rw [hk] at hp''
-      simp at hp''
+    · rw [hk] at hp''; simp at hp''
+  | _ => exact (idx_le_of_mem_direct hs).trans (hp _ hp')
 
 /-- The pieces of an entry of field pieces read with the empty default. -/
 theorem length_getD_le (fields : List (List Piece)) (k : ℕ) :
@@ -632,40 +594,36 @@ theorem StackInv.push {S : ℕ} {c : List TOp} {st : List LocalRecipe} (h : Stac
     · exact hL.mono hS
     · exact h.small R hR
 
+private theorem small_lookup_leaf {α : Type} (enc : α ↪ List Bool) (recipe : α → LocalRecipe)
+    (hSmall : ∀ D, (recipe D).Small (enc D).length) {B : ℕ} (alts : List (List ℕ × α))
+    (key : List ℕ) (hB : (encList (encProd (encList encNat) enc) alts).length ≤ B) :
+    (((alts.lookup key).map recipe).getD .empty).Small B := by
+  rcases hl : alts.lookup key with _ | D
+  · exact LocalRecipe.small_empty _
+  · exact (hSmall D).mono ((length_le_of_lookup (encList encNat) enc hl).trans hB)
+
 theorem small_shrinkLeaf (regs keys : List ℕ) (alts : List (List ℕ × StageData)) :
     (((alts.lookup (keyOfRegs regs keys)).map StageData.recipe).getD .empty).Small
-      (eTOp (.shrink keys alts)).length := by
-  rcases hl : alts.lookup (keyOfRegs regs keys) with _ | D
-  · exact LocalRecipe.small_empty _
-  · refine (StageData.small_recipe D).mono
-      ((length_le_of_lookup (encList encNat) eStageData hl).trans ?_)
-    simp [eTOp_apply, eTOp_toSum]
-    omega
+      (eTOp (.shrink keys alts)).length :=
+  small_lookup_leaf eStageData StageData.recipe StageData.small_recipe alts _ (by
+    enc_len [eTOp_apply, eTOp_toSum])
 
 theorem small_refreshLeaf (regs keys : List ℕ) (alts : List (List ℕ × CopyStageData)) :
     (((alts.lookup (keyOfRegs regs keys)).map CopyStageData.recipe).getD .empty).Small
-      (eTOp (.refresh keys alts)).length := by
-  rcases hl : alts.lookup (keyOfRegs regs keys) with _ | D
-  · exact LocalRecipe.small_empty _
-  · refine (CopyStageData.small_recipe D).mono
-      ((length_le_of_lookup (encList encNat) eCopyStageData hl).trans ?_)
-    simp [eTOp_apply, eTOp_toSum]
-    omega
+      (eTOp (.refresh keys alts)).length :=
+  small_lookup_leaf eCopyStageData CopyStageData.recipe CopyStageData.small_recipe alts _ (by
+    enc_len [eTOp_apply, eTOp_toSum])
 
 theorem small_identityLeaf (regs keys : List ℕ) (fields : ℕ) (alts : List (List ℕ × ℕ)) :
     (LocalRecipe.identity fields ((alts.lookup (keyOfRegs regs keys)).getD 0)).Small
       (eTOp (.identity fields keys alts)).length := by
   have hlen : fields + (encList (encProd (encList encNat) encUnary) alts).length + 1 ≤
-      (eTOp (.identity fields keys alts)).length := by
-    simp [eTOp_apply, eTOp_toSum]
-    omega
+      (eTOp (.identity fields keys alts)).length := by enc_len [eTOp_apply, eTOp_toSum]
   refine LocalRecipe.small_identity (by omega) ?_ (by omega)
   rcases hl : alts.lookup (keyOfRegs regs keys) with _ | w
   · exact Nat.zero_le _
   · have := length_le_of_lookup (encList encNat) encUnary hl
-    simp only [encUnary_apply, List.length_replicate] at this
-    simp only [Option.getD_some]
-    omega
+    simp only [encUnary_apply, List.length_replicate, Option.getD_some] at this ⊢; omega
 
 /-- Splitting a stack at an append: its head, the reversed lower recipes and the rest. -/
 theorem sum_split_append (f : LocalRecipe → ℕ) (hf : f .empty = 0) (st : List LocalRecipe)
@@ -680,64 +638,39 @@ theorem StackInv.step {S : ℕ} {c : List TOp} {st : List LocalRecipe} (h : Stac
     (regs : List ℕ) (o : TOp) (hS : (eTOp o).length ≤ S) (hc : opsWeight c ≤ S) :
     StackInv S (c ++ [o]) (o.step regs st) := by
   have hhead := small_headD h.small
-  have hle : opsWeight c ≤ opsWeight (c ++ [o]) := by
-    rw [opsWeight_append_singleton]
-    omega
+  have hle : opsWeight c ≤ opsWeight (c ++ [o]) := by rw [opsWeight_append_singleton]; omega
+  have hH := h.hidden; have hM := h.maps; have hL := h.length
   cases o with
   | shrink keys alts => exact h.push (small_shrinkLeaf regs keys alts) hS
   | refresh keys alts => exact h.push (small_refreshLeaf regs keys alts) hS
   | identity fields keys alts => exact h.push (small_identityLeaf regs keys fields alts) hS
   | rekey route =>
-    have hroute : route.length ≤ S := by
-      refine le_trans ?_ hS
-      simp [eTOp_apply, eTOp_toSum]
-      omega
-    have hsh := sum_map_headD_tail (·.hidden) rfl st
-    have hsm := sum_map_headD_tail (·.maps.length) rfl st
-    have := h.hidden
-    have := h.maps
-    have := h.length
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · simp only [TOp.step, List.length_cons, List.length_tail, List.length_append]
-      omega
-    · simp only [TOp.step, List.map_cons, List.sum_cons, LocalRecipe.rekey]
-      omega
-    · simp only [TOp.step, List.map_cons, List.sum_cons, LocalRecipe.rekey]
-      omega
-    · intro R hR
-      simp only [TOp.step, List.mem_cons] at hR
-      rcases hR with rfl | hR
-      · exact hhead.rekey hroute
-      · exact h.small R (List.mem_of_mem_tail hR)
+    have hroute : route.length ≤ S := le_trans (by simp [eTOp_apply, eTOp_toSum]; omega) hS
+    have := sum_map_headD_tail (·.hidden) rfl st
+    have := sum_map_headD_tail (·.maps.length) rfl st
+    refine ⟨by simp only [TOp.step, List.length_cons, List.length_tail, List.length_append]; omega,
+      by simp only [TOp.step, List.map_cons, List.sum_cons, LocalRecipe.rekey]; omega,
+      by simp only [TOp.step, List.map_cons, List.sum_cons, LocalRecipe.rekey]; omega,
+      fun R hR => ?_⟩
+    rcases List.mem_cons.mp hR with rfl | hR
+    · exact hhead.rekey hroute
+    · exact h.small R (List.mem_of_mem_tail hR)
   | append lower route =>
-    have hroute : route.fields.length + route.old.length ≤ S := by
-      refine le_trans ?_ hS
-      simp [eTOp_apply, eTOp_toSum, eRoute_apply]
-      omega
-    have hsh := sum_split_append (·.hidden) rfl st lower
-    have hsm := sum_split_append (·.maps.length) rfl st lower
-    have hch := LocalRecipe.compose_hidden_le (st.headD .empty) (st.tail.take lower).reverse
-      route
-    have hcm := LocalRecipe.compose_maps_le (st.headD .empty) (st.tail.take lower).reverse
-      route
-    have := h.hidden
-    have := h.maps
-    have := h.length
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · simp only [TOp.step, List.length_cons, List.length_drop, List.length_tail,
-        List.length_append]
-      omega
-    · simp only [TOp.step, List.map_cons, List.sum_cons]
-      omega
-    · simp only [TOp.step, List.map_cons, List.sum_cons]
-      omega
-    · intro R hR
-      simp only [TOp.step, List.mem_cons] at hR
-      rcases hR with rfl | hR
-      · refine hhead.compose (fun R hR => h.small R ?_) (by omega) (by omega) (by omega)
-          (by omega)
-        exact List.mem_of_mem_tail (List.mem_of_mem_take (List.mem_reverse.1 hR))
-      · exact h.small R (List.mem_of_mem_tail (List.mem_of_mem_drop hR))
+    have hroute : route.fields.length + route.old.length ≤ S :=
+      le_trans (by simp [eTOp_apply, eTOp_toSum, eRoute_apply]; omega) hS
+    have := sum_split_append (·.hidden) rfl st lower
+    have := sum_split_append (·.maps.length) rfl st lower
+    have := LocalRecipe.compose_hidden_le (st.headD .empty) (st.tail.take lower).reverse route
+    have := LocalRecipe.compose_maps_le (st.headD .empty) (st.tail.take lower).reverse route
+    refine ⟨by simp only [TOp.step, List.length_cons, List.length_drop, List.length_tail,
+        List.length_append]; omega,
+      by simp only [TOp.step, List.map_cons, List.sum_cons]; omega,
+      by simp only [TOp.step, List.map_cons, List.sum_cons]; omega, fun R hR => ?_⟩
+    rcases List.mem_cons.mp hR with rfl | hR
+    · exact hhead.compose (fun R hR => h.small R
+        (List.mem_of_mem_tail (List.mem_of_mem_take (List.mem_reverse.1 hR))))
+        (by omega) (by omega) (by omega) (by omega)
+    · exact h.small R (List.mem_of_mem_tail (List.mem_of_mem_drop hR))
 
 /-- A stack satisfying the invariant for a prefix of a program is at most
 `753 * (S + 1) ^ 5` long, for `S` the encoded length of the program. -/
