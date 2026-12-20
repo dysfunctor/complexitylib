@@ -245,16 +245,17 @@ theorem scan_exec {r w rows width ticks : ℕ} {index limit verdict : Fin r}
   obtain ⟨y, run, hm, hb, hv⟩ := BucketCopies.check_all
     (body := body) (count := rows * width) fixed
     (fun m i => test m (i / width) (i % width)) x init start accept size keep advance
-  refine ⟨y, run, hm, hb, hv.trans ?_⟩
-  let pair := @finProdFinEquiv rows width
-  change (∀ k < rows * width, test x.mem (k / width) (k % width)) ↔ _
-  constructor
-  · intro all i hi b hb
-    have read (k : Fin (rows * width)) :
-        test x.mem (pair.symm k).1.val (pair.symm k).2.val := all _ k.isLt
-    simpa only [Equiv.symm_apply_apply] using read (pair (⟨i, hi⟩, ⟨b, hb⟩))
-  · intro all k hk
-    exact all _ (pair.symm ⟨k, hk⟩).1.isLt _ (pair.symm ⟨k, hk⟩).2.isLt
+  refine ⟨y, run, hm, hb, hv.trans ⟨fun all i hi b hb => ?_, fun all k hk => ?_⟩⟩
+  · have hlt : i * width + b < rows * width := calc
+      _ < i * width + width := Nat.add_lt_add_left hb _
+      _ = (i + 1) * width := (Nat.succ_mul ..).symm
+      _ ≤ rows * width := Nat.mul_le_mul_right _ hi
+    have hq : (i * width + b) / width = i := by
+      rw [Nat.mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt hb), Nat.div_eq_of_lt hb, Nat.add_zero]
+    have hr : (i * width + b) % width = b := by
+      rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hb]
+    simpa only [hq, hr] using all (i * width + b) hlt
+  · exact all _ (finProdFinEquiv.symm ⟨k, hk⟩).1.isLt _ (finProdFinEquiv.symm ⟨k, hk⟩).2.isLt
 
 /-- The native scan compares all event fields of every physical source row.
 The padding and the chronological register fields are left untouched. -/
@@ -303,27 +304,17 @@ theorem physical_ready {h low r k w m base : ℕ} (v : Position h)
   let L := physical v.1 v.2 low r k w base
   let W := Clock.tickWidth r k w + Clock.memoryWidth h low w
   let slotCount := (cells h low + h) * W
-  have hS : 2 ^ low ≤ cells h low + h := by
-    unfold cells
-    calc
-      2 ^ low ≤ ((h + low) * (h + low) + 1) * 2 ^ low :=
-        Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-      _ ≤ _ := Nat.le_add_right ..
-  have hRange : 2 ^ low * W ≤ slotCount := Nat.mul_le_mul_right _ hS
+  have hRange : 2 ^ low * W ≤ slotCount := Nat.mul_le_mul_right _ <|
+    (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans (Nat.le_add_right ..)
   have hSrc : Fits m (L.source + L.rows * L.width) := hMem.of_le (by
-    change base + (decide (low = 0)).toNat * slotCount + 2 ^ low * W ≤
-      base + 2 * slotCount
     have hSide := Nat.mul_le_mul_right slotCount (Bool.toNat_le (decide (low = 0)))
-    rw [Nat.one_mul] at hSide
+    change base + (decide (low = 0)).toNat * slotCount + 2 ^ low * W ≤ base + 2 * slotCount
     omega)
-  have hPos := Nat.two_pow_pos low
-  refine ⟨?_, hSrc, hTime.of_le ?_, hSrc.of_le ?_⟩
-  · exact Nat.add_le_add_left (Nat.le_add_right (EventOutput.probeWidth w) 3) L.raw
-  · change v.2.val * 2 ^ low + 2 ^ low ≤ 2 ^ (h + low)
-    rw [← Nat.succ_mul, pow_add]
-    exact Nat.mul_le_mul_right _ v.2.isLt
-  · change W ≤ L.source + 2 ^ low * W
-    exact (Nat.le_mul_of_pos_left W hPos).trans (Nat.le_add_left ..)
+  refine ⟨Nat.add_le_add_left (Nat.le_add_right (EventOutput.probeWidth w) 3) L.raw, hSrc,
+    hTime.of_le (by
+      change v.2.val * 2 ^ low + 2 ^ low ≤ 2 ^ (h + low)
+      rw [← Nat.succ_mul, pow_add]; exact Nat.mul_le_mul_right _ v.2.isLt),
+    hSrc.of_le ((Nat.le_mul_of_pos_left W (Nat.two_pow_pos low)).trans (Nat.le_add_left ..))⟩
 
 /-- Read the chronological probe word from a selected layer-zero row. -/
 def sourceProbe {h low r k w : ℕ}
@@ -349,12 +340,13 @@ theorem source_read {h low r k w base : ℕ} (v : Position h) (hv : v.1.val = 0)
     (out (((Neighbors.mask (Clock.physicalSchedule h low r k w)
       (.inl (0, o, b))).val).testBit v.1.val) (.inl (0, o, b))).toNat
   rw [show ((Neighbors.mask (Clock.physicalSchedule h low r k w)
-    (.inl (0, o, b))).val).testBit v.1.val = _ from hs]
-  rw [← image]
-  have ho : ordinal (h := h) (.inl (0, o, b)) = o.val * W + b.val := by
-    simp only [ordinal, Fin.val_zero, Nat.zero_mul, Nat.zero_add, W]
-  rw [ho, Layout.row, show L.width = W from rfl,
-    show L.source = P.outBase (decide (low = 0)) from rfl, Nat.add_assoc]
+    (.inl (0, o, b))).val).testBit v.1.val = _ from hs, ← image]
+  have hW : L.width = W := by
+    simp only [L, W, physical, Layout.width, Layout.suffix, Layout.key, Clock.tickWidth,
+      Clock.memoryWidth, Memory.fields]
+  rw [Layout.row, hW]
+  simp only [ordinal, Fin.val_zero, Nat.zero_mul, Nat.zero_add, L, P, physical, W,
+    Clock.tickWidth, Clock.memoryWidth, Memory.fields, Nat.add_assoc]
 
 /-- The bitwise comparison is the exact layer-zero probe/key tie of the clock network. -/
 theorem physical_exec {h low r k w m base : ℕ} (v : Position h) (hv : v.1.val = 0)
@@ -391,27 +383,24 @@ theorem physical_exec {h low r k w m base : ℕ} (v : Position h) (hv : v.1.val 
       rw [Nat.mul_comm (2 ^ low), Nat.add_comm]
     simp only [expected, show L.address = w + 1 from rfl, show L.key = w + 1 + (h + low) from rfl,
       show L.blank = w + 1 + (h + low) + (w + 1 + w + 1) from rfl, ht]
-    split
-    · rename_i ha
-      have hj : j.val + 1 < EventOutput.probeWidth w := by unfold EventOutput.probeWidth; omega
+    split_ifs with ha hk hp
+    · have hj : j.val + 1 < EventOutput.probeWidth w := by unfold EventOutput.probeWidth; omega
       simpa only [Nat.add_comm 1 j.val, Probe.rawBit, hj, ↓reduceDIte] using
         probeBit o ⟨j.val + 1, hj⟩
-    · split
-      · rfl
-      · split
-        · rename_i hk hp
-          have hj : j.val - (w + 1 + (h + low)) < EventOutput.probeWidth w := by
-            unfold EventOutput.probeWidth; omega
-          simpa only [Probe.rawBit, hj, ↓reduceDIte] using
-            probeBit o ⟨j.val - (w + 1 + (h + low)), hj⟩
-        · rfl
+    · rfl
+    · have hj : j.val - (w + 1 + (h + low)) < EventOutput.probeWidth w := by
+        unfold EventOutput.probeWidth; omega
+      simpa only [Probe.rawBit, hj, ↓reduceDIte] using
+        probeBit o ⟨j.val - (w + 1 + (h + low)), hj⟩
+    · rfl
   obtain ⟨y, he, hm, hb, hTest⟩ := exec L ready mem
   refine ⟨y, he, hm, hb, hTest.trans ⟨fun pass o => funext fun j => ?_, fun pass i hi j hj => ?_⟩⟩
-  · have equality := pass o.val o.isLt j.val j.isLt
-    rw [suffixBit o j, field o j] at equality
-    cases h1 : src o (Fin.natAdd (Clock.tickWidth r k w) j) <;>
-      cases h2 : routedProbe (h + low) (w + 1) w (Batcher.row v.2 o) (sourceProbe src o) j <;>
-      simp_all
+  · have heq := (suffixBit o j).symm.trans ((pass o.val o.isLt j.val j.isLt).trans (field o j))
+    dsimp only [Function.comp_apply]
+    revert heq
+    cases src o (Fin.natAdd (Clock.tickWidth r k w) j) <;>
+      cases routedProbe (h + low) (w + 1) w (Batcher.row v.2 o) (sourceProbe src o) j <;>
+      decide
   · exact (suffixBit ⟨i, hi⟩ ⟨j, hj⟩).trans
       ((congrArg Bool.toNat (congrFun (pass ⟨i, hi⟩) ⟨j, hj⟩)).trans (field ⟨i, hi⟩ ⟨j, hj⟩).symm)
 
@@ -423,28 +412,16 @@ private theorem localRows_tied {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t 
     src o ∘ Fin.natAdd (Clock.tickWidth r k w) =
       routedProbe (h + low) (w + 1) w (Batcher.row l o) (sourceProbe src o) := by
   intro src
-  let event := Clock.field pre cap.le (@Clock.Tick.event r k w) (fun _ => literal o) l z o
-  let raw := event ∘ Fin.castAdd 3
-  let row := Clock.field pre cap.le (@Clock.Tick.row r k w) (fun _ => start) l z o
-  let slot := Clock.field pre cap.le (fun x : Clock.Tick r k w => x.1)
-    (fun _ => (false, 0)) l z o
-  let suffix := Memory.eventWord (fun (_ : Lane h) (_ : ℕ) (_ : Offset low) => raw) l 0 o
-  have hSource : sourceProbe src o = raw := by
-    change Clock.eventPart (Fin.append (Clock.pack row slot event) suffix ∘
-      Fin.castAdd (Clock.memoryWidth h low w)) ∘ Fin.castAdd 3 = event ∘ Fin.castAdd 3
-    have hLeft : Fin.append (Clock.pack row slot event) suffix ∘
-        Fin.castAdd (Clock.memoryWidth h low w) = Clock.pack row slot event := by
-      funext j
-      exact Fin.append_left _ _ _
-    exact congrArg (· ∘ Fin.castAdd 3) ((congrArg Clock.eventPart hLeft).trans
-      (Clock.event_pack row slot event))
-  rw [hSource]
-  have hRight : src o ∘ Fin.natAdd (Clock.tickWidth r k w) =
-      Memory.eventWord (fun (_ : Lane h) (_ : ℕ) (_ : Offset low) => raw) l 0 o := by
-    funext j
-    exact Fin.append_right _ _ _
-  rw [hRight]
-  exact keyedRow_readProbe (h + low) (w + 1) w (Batcher.row l o) raw
+  have hSource : sourceProbe src o =
+      Clock.field pre cap.le (@Clock.Tick.event r k w) (fun _ => literal o) l z o ∘
+        Fin.castAdd 3 := by
+    have hLeft : src o ∘ Fin.castAdd (Clock.memoryWidth h low w) = _ :=
+      funext fun _ => Fin.append_left ..
+    exact congrArg (· ∘ Fin.castAdd 3)
+      ((congrArg Clock.eventPart hLeft).trans (Clock.event_pack ..))
+  rw [hSource, show src o ∘ Fin.natAdd (Clock.tickWidth r k w) = _ from
+    funext fun _ => Fin.append_right ..]
+  exact keyedRow_readProbe (h + low) (w + 1) w (Batcher.row l o) _
 
 /-- Split the launch row equation into its chronological literal part and the event ties
 verified by the native physical scan. Both parts together imply the original equation. -/
@@ -460,29 +437,21 @@ theorem launch_iff {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t = 2 ^ (h + l
       (∀ o, src o ∘ Fin.natAdd (Clock.tickWidth r k w) =
         routedProbe (h + low) (w + 1) w (Batcher.row l o) (sourceProbe src o)) := by
   intro z rows
-  constructor
-  · intro he
-    refine ⟨fun o => congrArg (fun f => f o ∘ Fin.castAdd (Clock.memoryWidth h low w)) he,
-      fun o => ?_⟩
-    rw [← he]
-    exact localRows_tied pre cap start l literal z o
-  · intro ⟨left, tie⟩
-    funext o j
-    refine Fin.addCases (fun b => congrFun (left o) b) (fun b => ?_) j
-    have hRaw : sourceProbe rows o = sourceProbe src o := by
-      exact congrArg (fun word => Clock.eventPart word ∘ Fin.castAdd 3) (left o)
-    have eqn := localRows_tied pre cap start l literal z o
-    change rows o ∘ Fin.natAdd (Clock.tickWidth r k w) =
-      routedProbe (h + low) (w + 1) w (Batcher.row l o) (sourceProbe rows o) at eqn
-    rw [hRaw] at eqn
-    exact congrFun (eqn.trans (tie o).symm) b
+  refine ⟨fun he => ⟨fun o => congrArg (fun f => f o ∘ Fin.castAdd _) he,
+      fun o => he ▸ localRows_tied pre cap start l literal z o⟩,
+    fun ⟨left, tie⟩ => funext fun o => funext <| Fin.addCases (congrFun (left o)) fun b => ?_⟩
+  have hRaw : sourceProbe rows o = sourceProbe src o :=
+    congrArg (fun word => Clock.eventPart word ∘ Fin.castAdd 3) (left o)
+  have hT := localRows_tied pre cap start l literal z o
+  change rows o ∘ _ = routedProbe _ _ _ _ (sourceProbe rows o) at hT
+  rw [hRaw] at hT
+  exact congrFun (hT.trans (tie o).symm) b
 
 private theorem pack_readback {r k w : ℕ} (src : BitString (Clock.tickWidth r k w)) :
     Clock.pack (Clock.rowPart src) (Clock.slotPart src) (Clock.eventPart src) = src := by
   let regs := src ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.castAdd (w + 1)
   have hregs : RowAdjacency.packedRow (Clock.rowPart src) = regs := by
-    apply BitString.blocksEquiv.injective
-    funext i
+    apply BitString.blocksEquiv.injective; funext i
     change BitString.block (RowAdjacency.packedRow (Clock.rowPart src)) i = BitString.block regs i
     rw [RowAdjacency.block_packedRow]
     refine Fin.cases ?_ (fun j => Fin.cases ?_ (fun b => ?_) j) i <;>
@@ -490,21 +459,17 @@ private theorem pack_readback {r k w : ℕ} (src : BitString (Clock.tickWidth r 
         Equiv.symm_apply_apply, regs]
   let slot := src ∘ Fin.castAdd (EventOutput.outputWidth w) ∘ Fin.natAdd ((r + 2) * k)
   have hslot : Fin.append ((BitString.equivFin w).symm (Clock.slotPart src).2)
-      (fun _ : Fin 1 => (Clock.slotPart src).1) = slot := by
-    funext i
-    refine Fin.addCases (fun j => ?_) (fun j => ?_) i
-    · simp only [Clock.slotPart, Equiv.symm_apply_apply, Fin.append_left, Function.comp_apply, slot]
-    · have hj : j = 0 := Subsingleton.elim ..
-      subst j
-      simp only [Clock.slotPart, Fin.append_right, Function.comp_apply, slot]
-      rfl
+      (fun _ : Fin 1 => (Clock.slotPart src).1) = slot :=
+    funext <| Fin.addCases
+      (fun _ => by simp only [Clock.slotPart, Equiv.symm_apply_apply, Fin.append_left,
+        Function.comp_apply, slot])
+      (fun j => by
+        obtain rfl : j = 0 := Subsingleton.elim ..
+        simp only [Fin.append_right, Clock.slotPart, Function.comp_apply, slot]; rfl)
   rw [Clock.pack, hregs, hslot]
-  funext i
-  refine Fin.addCases (fun j => ?_) (fun j => ?_) i
-  · refine Fin.addCases (fun b => ?_) (fun b => ?_) j
-    · simp only [Fin.append_left, Function.comp_apply, regs]
-    · simp only [Fin.append_left, Fin.append_right, Function.comp_apply, slot]
-  · simp only [Fin.append_right, Clock.eventPart, Function.comp_apply]
+  exact funext <| Fin.addCases
+    (Fin.addCases (fun _ => by simp [regs]) (fun _ => by simp [slot]))
+    (fun _ => by simp [Clock.eventPart])
 
 /-- The active chronological rows impose no additional literal comparison.
 At every prefix row the start state, zero slot and issued literal must all match. -/
@@ -524,36 +489,26 @@ theorem chronological_iff {h low t r k w : ℕ} (pre : ℕ) (cap : pre + t = 2 ^
       rows o ∘ Fin.castAdd (Clock.memoryWidth h low w) =
         Clock.pack (Clock.field pre cap.le (@Clock.Tick.row r k w) (fun _ => start) l z o)
           (Clock.field pre cap.le (fun x : Clock.Tick r k w => x.1) (fun _ => (false, 0)) l z o)
-          (Clock.field pre cap.le (@Clock.Tick.event r k w) (fun _ => literal o) l z o) := by
-    funext j
-    exact Fin.append_left _ _ _
+          (Clock.field pre cap.le (@Clock.Tick.event r k w) (fun _ => literal o) l z o) :=
+    funext fun _ => Fin.append_left ..
   have inactive (o : Offset low) (ho : (Batcher.row l o).val < pre) :
       rows o ∘ Fin.castAdd (Clock.memoryWidth h low w) =
         Clock.pack start (false, 0) (literal o) := by
-    have hn : ¬ (pre ≤ (Batcher.row l o).val ∧ (Batcher.row l o).val < pre + t) := by omega
     rw [chronological]
-    simp only [Clock.field, hn, ↓reduceDIte]
-  constructor
-  · exact fun h o ho => (h o).symm.trans (inactive o ho)
-  · intro lit o
-    by_cases ho : (Batcher.row l o).val < pre
-    · exact (inactive o ho).trans (lit o ho).symm
-    · let time := Batcher.row l o
-      have ha : pre ≤ time.val ∧ time.val < pre + t := by
-        rw [cap]; exact ⟨Nat.le_of_not_gt ho, time.isLt⟩
-      let j : Fin t := ⟨time.val - pre, by omega⟩
-      have hb : (Batcher.coordinates h low (Clock.position pre cap.le j)).2 = o := by
-        rw [show Clock.position pre cap.le j = time from
-          Fin.ext (by change pre + (time.val - pre) = _; omega), Batcher.coordinates_row]
-      rw [chronological]
-      simp only [Clock.field, show pre ≤ (Batcher.row l o).val ∧
-        (Batcher.row l o).val < pre + t from ha, z, Clock.recoverTicks]
-      change Clock.pack (Clock.rowPart (src (Batcher.coordinates h low
-        (Clock.position pre cap.le j)).2 ∘ Fin.castAdd (Clock.memoryWidth h low w)))
-        (Clock.slotPart (src (Batcher.coordinates h low
-          (Clock.position pre cap.le j)).2 ∘ Fin.castAdd (Clock.memoryWidth h low w)))
-        (Clock.eventPart (src (Batcher.coordinates h low
-          (Clock.position pre cap.le j)).2 ∘ Fin.castAdd (Clock.memoryWidth h low w))) = _
-      rw [hb, pack_readback]
+    simp only [Clock.field, show ¬ (pre ≤ (Batcher.row l o).val ∧
+      (Batcher.row l o).val < pre + t) by omega, ↓reduceDIte]
+  refine ⟨fun h o ho => (h o).symm.trans (inactive o ho), fun lit o => ?_⟩
+  by_cases ho : (Batcher.row l o).val < pre
+  · exact (inactive o ho).trans (lit o ho).symm
+  · have ha : pre ≤ (Batcher.row l o).val ∧ (Batcher.row l o).val < pre + t :=
+      ⟨Nat.le_of_not_gt ho, by have := (Batcher.row l o).isLt; omega⟩
+    have hb : (Batcher.coordinates h low (Clock.position pre cap.le
+        ⟨(Batcher.row l o).val - pre, by omega⟩)).2 = o := by
+      rw [show Clock.position pre cap.le ⟨(Batcher.row l o).val - pre, by omega⟩ = Batcher.row l o
+        from Fin.ext (by change pre + ((Batcher.row l o).val - pre) = _; omega),
+        Batcher.coordinates_row]
+    rw [chronological]
+    simp only [Clock.field, ha.1, ha.2, and_self, ↓reduceDIte, z, Clock.recoverTicks, hb,
+      Clock.Tick.row, Clock.Tick.event, pack_readback]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketEvents

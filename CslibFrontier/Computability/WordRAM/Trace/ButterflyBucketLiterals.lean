@@ -116,10 +116,7 @@ def Arguments (L : Layout) (i b : ℕ) (x : Data 14) : Prop :=
 private theorem initial_fixed (L : Layout) (i b i' b' : ℕ) (m m' : ℕ → ℕ)
     (j : Fin 14) (h : 2 ≤ j.val) :
     (initial L i b m).regs j = (initial L i' b' m').regs j := by
-  rcases j with ⟨_ | _ | k, hk⟩
-  · simp at h
-  · simp at h
-  · rfl
+  fin_cases j <;> first | (dsimp at h; omega) | rfl
 
 /-- The accessor can reuse any scratch image left by previous calls. -/
 theorem exec_from {w i b : ℕ} (L : Layout) (ready : Ready L i w) (x : Data 14)
@@ -175,31 +172,21 @@ theorem expected_emit {w fixed : ℕ} (start pad first tape i : ℕ) (mem : ℕ 
     Fin.val_zero]
   · rw [ite_eq_left j.isLt]; exact hFixed j
   · have ht : EventOutput.probeWidth w = w + 1 + w + 1 := rfl
-    rw [ht, ite_eq_right (by omega)]
-    split
-    · rfl
-    · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]; rfl
-  · change (if fixed < fixed then _ else if i < pad then 0 else if fixed = fixed then 1 else _) =
-      (decide (pad ≤ i)).toNat
-    by_cases hh : i < pad <;> simp [hh, show (pad ≤ i) ↔ ¬ (i < pad) by omega]
+    rw [ht]; split_ifs <;> first | rfl | omega
+  · split_ifs <;> first | omega | simp [show ¬ pad ≤ i by omega] | simp [show pad ≤ i by omega]
   · have hj := a.isLt
-    rw [ite_eq_right (by omega)]
-    by_cases hh : i < pad
-    · rw [ite_eq_left hh, BitString.highBits_apply_testBit addr.isLt, ha,
-        Nat.sub_eq_zero_of_le hh.le]
-      simp only [Nat.zero_testBit, Bool.toNat_false]
-    · rw [ite_eq_right hh, ite_eq_right (by omega), ite_eq_left (by omega),
-        BitString.highBits_apply_testBit addr.isLt, ha,
-        show fixed + 1 + (w + 1) - (fixed + (a.val + 1) + 1) = w + 1 - (a.val + 1) by omega]
-      rfl
+    split_ifs with _ hh
+    all_goals try omega
+    · rw [BitString.highBits_apply_testBit addr.isLt]
+      simp [ha, Nat.sub_eq_zero_of_le hh.le]
+    · rw [BitString.highBits_apply_testBit addr.isLt, ha,
+        show fixed + 1 + (w + 1) - (fixed + (a.val + 1) + 1) = a.rev.val by
+          simp [Fin.val_rev]; omega]
   · have hj := b.isLt
-    rw [ite_eq_right (by omega)]
-    by_cases hh : i < pad
-    · rw [ite_eq_left hh, BitString.highBits_apply_testBit val.isLt, hz hh]
-      simp only [Nat.zero_testBit, Bool.toNat_false]
-    · rw [ite_eq_right hh, ite_eq_right (by omega), ite_eq_right (by omega),
-        ite_eq_left (by omega),
-        show fixed + (w + 1 + b.val + 1) - (fixed + 1 + (w + 1)) = b.val by omega]
+    split_ifs with _ hh
+    all_goals try omega
+    · rw [BitString.highBits_apply_testBit val.isLt, hz hh]; simp
+    · rw [show fixed + (w + 1 + b.val + 1) - (fixed + 1 + (w + 1)) = b.val by omega]
       exact hTape (Nat.le_of_not_gt hh) b
 
 /-- The fixed register and zero-slot columns transmitted once per bucket. -/
@@ -237,56 +224,33 @@ theorem expected_issued {h low t r k w : ℕ}
   rw [hPre] at ho
   by_cases hp : i < pad
   · have he : emit = Fin.append (probeBits false 0 0) (fun _ => false) := by
-      have h := hTime ▸ hp
-      change (if base + o.val < pad then _ else _) = _
-      rw [ite_eq_left h]
-    rw [he]
-    have h := expected_emit fixedAt pad (pad + first) tape i mem (fixedWord w start)
-      0 0 (by change 0 = i - pad; omega) (fun _ => rfl) fixed
-      (fun hh => (Nat.not_le_of_gt hp hh).elim) b
-    simpa only [Clock.pack, fixedWord, show ¬ pad ≤ i from Nat.not_le_of_gt hp, decide_false]
-      using h
-  · have hlo : base ≤ i := hTime.symm ▸ Nat.le_add_right base o.val
-    have hup : i < base + 2 ^ low := hTime.symm ▸ Nat.add_lt_add_left o.isLt base
-    have hPad := Nat.le_of_not_gt hp
+      change (if base + o.val < pad then _ else _) = _; rw [← hTime, ite_eq_left hp]
+    simpa only [he, Clock.pack, fixedWord, show ¬ pad ≤ i from Nat.not_le_of_gt hp, decide_false]
+      using expected_emit fixedAt pad (pad + first) tape i mem (fixedWord w start) 0 0
+        (by change 0 = i - pad; omega) (fun _ => rfl) fixed
+        (fun hh => (Nat.not_le_of_gt hp hh).elim) b
+  · have hPad := Nat.le_of_not_gt hp
     let a := i - pad
     have ha : a < advice.length := by omega
-    have hRow : pad + a = i := Nat.add_sub_of_le hPad
     let count := LiteralSlices.count pad advice.length base (2 ^ low)
-    have memSlice : first ≤ a ∧ a < first + count :=
-      LiteralSlices.mem_iff.mpr ⟨ha, hRow ▸ hlo, hRow ▸ hup⟩
-    have hidx : a - first < (Clock.bucketAdvice h low t advice l).length := by
-      rw [Clock.bucketAdvice_length]
-      change a - first < count
-      omega
-    let j : Fin (Clock.bucketAdvice h low t advice l).length := ⟨a - first, hidx⟩
-    let e := advice[a]
-    have hj : j.val < count := by change a - first < count; omega
-    have hGet : (Clock.bucketAdvice h low t advice l)[j.val]? = some e := by
+    have memSlice : first ≤ a ∧ a < first + count := LiteralSlices.mem_iff.mpr
+      ⟨ha, by have := o.isLt; omega, by have := o.isLt; omega⟩
+    let j : Fin (Clock.bucketAdvice h low t advice l).length :=
+      ⟨a - first, by rw [Clock.bucketAdvice_length]; change a - first < count; omega⟩
+    have hGet : (Clock.bucketAdvice h low t advice l)[j.val]? = some advice[a] := by
       change ((advice.drop first).take count)[j.val]? = _
-      rw [List.getElem?_take_of_lt hj, List.getElem?_drop]
-      have he : first + j.val = a := Nat.add_sub_of_le memSlice.1
-      rw [he, List.getElem?_eq_getElem ha]
-    have hGet' : (Clock.bucketAdvice h low t advice l)[j] = e := by
-      change (Clock.bucketAdvice h low t advice l)[j.val] = e
-      rw [List.getElem?_eq_getElem j.isLt] at hGet
-      exact Option.some.inj hGet
-    have he : emit = Fin.append (probeBits true e.1 e.2) (fun _ => false) := by
-      change (if base + o.val < pad then _ else _) = _
-      rw [← hTime, ite_eq_right hp]
-      change ((Clock.bucketAdvice h low t advice l)[j.val]?).elim _ _ = _
-      rw [hGet]
-      rfl
-    have hv (c : Fin w) : mem (tape + (i - (pad + first)) * w + c.val) =
-        (BitString.highBits w e.2.val c).toNat := by
-      have hi : i - (pad + first) = j.val := by change i - (pad + first) = a - first; omega
-      have h := literal j c
-      rw [hGet'] at h
-      rwa [hi]
-    rw [he]
-    have h := expected_emit fixedAt pad (pad + first) tape i mem (fixedWord w start)
-      e.1 e.2 (dense ⟨a, ha⟩) (fun bad => (hp bad).elim) fixed (fun _ => hv) b
-    simpa only [Clock.pack, fixedWord, hPad, decide_true] using h
+      rw [List.getElem?_take_of_lt (by change a - first < count; omega), List.getElem?_drop,
+        Nat.add_sub_of_le memSlice.1, List.getElem?_eq_getElem ha]
+    have hGet' : (Clock.bucketAdvice h low t advice l)[j] = advice[a] :=
+      Option.some.inj ((List.getElem?_eq_getElem j.isLt).symm.trans hGet)
+    have he : emit = Fin.append (probeBits true advice[a].1 advice[a].2) (fun _ => false) := by
+      change (if base + o.val < pad then _ else _) = _; rw [← hTime, ite_eq_right hp]
+      change ((Clock.bucketAdvice h low t advice l)[j.val]?).elim _ _ = _; rw [hGet]; rfl
+    simpa only [he, Clock.pack, fixedWord, hPad, decide_true] using
+      expected_emit fixedAt pad (pad + first) tape i mem (fixedWord w start) advice[a].1 advice[a].2
+        (dense ⟨a, ha⟩) (fun bad => (hp bad).elim) fixed (fun _ c => by
+          simpa only [hGet', show i - (pad + first) = j.val by
+            change i - (pad + first) = a - first; omega] using literal j c) b
 
 namespace Scan
 
@@ -501,23 +465,17 @@ theorem physical_exec {h low t r k w m base : ℕ} (v : Position h) (hv : v.1.va
     have hl := expected_issued (t := t) advice dense v.2 start fixedAt tape mem fixed image o ho b
     have ho := BucketEvents.source_read v hv mem out o (Fin.castAdd (Clock.memoryWidth h low w) b)
       ports
-    change mem (G.source + o.val * G.stride + b.val) =
-      (src o (Fin.castAdd (Clock.memoryWidth h low w) b)).toNat at ho
-    change expected L mem (Batcher.row v.2 o).val b.val =
-      (Clock.pack start (false, 0) (issued o) b).toNat at hl
+    change mem (G.source + o.val * G.stride + b.val) = _ at ho
+    change expected L mem (Batcher.row v.2 o).val b.val = _ at hl
     rw [ho, hl]
-    cases src o (Fin.castAdd (Clock.memoryWidth h low w) b) <;>
-      cases Clock.pack start (false, 0) (issued o) b <;> decide
+    exact (show ∀ a b : Bool, a.toNat = b.toNat ↔ a = b from fun a b => by
+      cases a <;> cases b <;> decide) _ _
   obtain ⟨y, he, hm, hb, hv⟩ := exec G L ready mem
-  refine ⟨y, he, hm, hb, hv.trans ?_⟩
-  constructor
-  · intro h o ho
-    funext b
-    exact (hCompare o ho b).mp (h o.val ((hRow o).mpr ho) b.val b.isLt)
-  · intro h i hi b hb
-    let o : Offset low := ⟨i, hi.trans_le hRange⟩
-    have ho := (hRow o).mp hi
-    exact (hCompare o ho ⟨b, hb⟩).mpr (congrFun (h o ho) ⟨b, hb⟩)
+  exact ⟨y, he, hm, hb, hv.trans
+    ⟨fun h o ho => funext fun b => (hCompare o ho b).mp (h o.val ((hRow o).mpr ho) b.val b.isLt),
+     fun h i hi b hb =>
+      let o : Offset low := ⟨i, hi.trans_le hRange⟩
+      (hCompare o ((hRow o).mp hi) ⟨b, hb⟩).mpr (congrFun (h o ((hRow o).mp hi)) ⟨b, hb⟩)⟩⟩
 
 end Scan
 

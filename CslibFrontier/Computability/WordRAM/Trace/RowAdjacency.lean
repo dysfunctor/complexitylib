@@ -108,38 +108,25 @@ private def onBus (r : ℕ) (v : Fin 10 → ℕ) : Bool :=
 /-- Physical Boolean output on the ten adjacent-row input buses. -/
 def cellTape (r k : ℕ) (u : List Bool) : List Bool := [onBus r (readBus k u)]
 
+@[local fun_prop]
+private theorem readBus_poly {α : Type} {enc : α ↪ List Bool} {k : α → ℕ} {u : α → List Bool}
+    (hk : ComputableInPolyTime k enc encUnary) (hu : ComputableInPolyTime u enc encBits)
+    (i : Fin 10) : ComputableInPolyTime (fun x => readBus (k x) (u x) i) enc encNat :=
+  bitsToNat.comp (bitsTakeWithInput (bitsDropWithInput hu (unary_mul' (const i.val) hk)) hk)
+
 private theorem run_poly :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => cellTape p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) encBits) encBits := by
-  have par := fst (encProd encUnary encUnary) encBits
-  have hr := unary_to_binary.comp ((fst encUnary encUnary).comp par)
-  have hk := (snd encUnary encUnary).comp par
-  have hu := snd (encProd encUnary encUnary) encBits
-  have hread (i : Fin 10) : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × List Bool => readBus p.1.2 p.2 i)
-      (encProd (encProd encUnary encUnary) encBits) encNat :=
-    bitsToNat.comp (bitsTakeWithInput (bitsDropWithInput hu (unary_mul' (const i.val) hk)) hk)
+  have hr := unary_to_binary.comp ((fst encUnary encUnary).comp
+    (fst (encProd encUnary encUnary) encBits))
   have hcell : ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool =>
       let v := readBus p.1.2 p.2
       cell p.1.1 (v 0) (v 1) (v 2) (v 3) (v 4) (v 5) (v 6) (v 7) (v 8))
       (encProd (encProd encUnary encUnary) encBits) encNat := by
-    dsimp only
-    unfold cell pick
-    dsimp only
-    have hh0 := hread 0
-    have hh1 := hread 1
-    have hh2 := hread 2
-    have hh3 := hread 3
-    have hh4 := hread 4
-    have hh5 := hread 5
-    have hh6 := hread 6
-    have hh7 := hread 7
-    have hh8 := hread 8
-    fun_prop
+    unfold cell pick; dsimp only; fun_prop
+  dsimp only at hcell
   unfold cellTape onBus
   apply bitsCons _ (const [])
-  have hh9 := hread 9
-  dsimp only at hcell
   fun_prop
 
 /-- A word comparator with native polynomial-time gate-code generation. -/
@@ -158,15 +145,15 @@ structure Family where
 
 /-- Compile the physical comparison, including the PC carry and indexed register updates. -/
 theorem exists_family : Nonempty Family := by
-  let n := fun q : ℕ × ℕ => 10 * q.2
-  have hn : ComputableInPolyTime n (encProd encUnary encUnary) encUnary := by unfold n; fun_prop
-  obtain ⟨cs,P,hc,hs,ho⟩ := Complexity.CircuitValue.exists_uniformCircuitFamily_exact
-    hn (const (encOut := encUnary) 1) run_poly (fun _ _ _ => rfl)
-  refine ⟨⟨fun r k => cs (r,k), hc, P, ?_, ?_⟩⟩
-  · intro r k
-    simpa [length_encProd, encUnary_apply] using hs (r,k)
-  · intro r k x
-    simpa only [Complexity.evalCircuitOutputs_code] using ho (r,k) (List.ofFn x) (by simp [n])
+  obtain ⟨cs, P, hc, hs, ho⟩ := Complexity.CircuitValue.exists_uniformCircuitFamily_exact
+    (by fun_prop : ComputableInPolyTime (fun q : ℕ × ℕ => 10 * q.2)
+      (encProd encUnary encUnary) encUnary)
+    (const (encOut := encUnary) 1) run_poly (fun _ _ _ => rfl)
+  exact ⟨⟨fun r k => cs (r, k), hc, P,
+    fun r k => by simpa [length_encProd, encUnary_apply] using hs (r, k),
+    fun r k x => by
+      simpa only [Complexity.evalCircuitOutputs_code] using
+        ho (r, k) (List.ofFn x) List.length_ofFn⟩⟩
 
 /-- Lay out ten equal-width input buses in the order read by the circuit. -/
 @[expose] def encode (k : ℕ) (v : Fin 10 → ℕ) : BitString (10 * k) :=
@@ -286,23 +273,17 @@ theorem checks_iff (f : Family) {r : ℕ} (k : ℕ) (z : Signals r) (h : z.FitsB
   have hword (c : Column r) :
       (f.circuitry r k).eval interpretation
         (encode k (input z.action z.current z.arithmetic z.fault c (y c).val)) 0 = true ↔
-      c.observe z.successor = (y c).val := by
-    apply f.check_word
-    intro i
-    by_cases hi : i = 9
-    · subst i; exact (y c).isLt
-    · have he : input z.action z.current z.arithmetic z.fault c (y c).val i =
-          input z.action z.current z.arithmetic z.fault c 0 i := by
-        fin_cases i <;> simp_all [input]
-      rw [he]; exact h.1 c i
-  constructor
-  · intro hg
-    funext c
-    apply Fin.ext
-    simpa [Signals.row, Nat.mod_eq_of_lt (h.2 c)] using ((hword c).mp (hg c)).symm
-  · rintro rfl c
-    apply (hword c).mpr
-    simp [Signals.row, Nat.mod_eq_of_lt (h.2 c)]
+      c.observe z.successor = (y c).val :=
+    f.check_word k _ _ _ _ _ _ fun i => by
+      by_cases h9 : i = 9
+      · subst h9; exact (y c).isLt
+      · have h0 : input z.action z.current z.arithmetic z.fault c (y c).val i =
+            input z.action z.current z.arithmetic z.fault c 0 i := by
+          fin_cases i <;> simp_all [input]
+        exact h0 ▸ h.1 c i
+  exact ⟨fun hg => funext fun c => Fin.ext <| by
+      simpa [Signals.row, Nat.mod_eq_of_lt (h.2 c)] using ((hword c).mp (hg c)).symm,
+    fun hy c => (hword c).mpr <| by simp [hy, Signals.row, Nat.mod_eq_of_lt (h.2 c)]⟩
 
 /-- Interpret guessed words as the predecessor of the following physical comparison. -/
 @[expose] def readRow {r k : ℕ} (y : Row r k) : Option (Result r) :=
@@ -349,25 +330,19 @@ theorem checksPath_iff (f : Family) {r k w : ℕ} (step : Option (Result r) → 
   | zero => exact ⟨fun _ => Subsingleton.elim _ _, fun _ => trivial⟩
   | succ t ih =>
     let z := step start (xs 0)
-    have h0 : z.FitsBus k := hf 0
     have ht (j : Fin t) : (trajectory step t (Fin.tail xs) z.successor j).FitsBus k := by
       simpa only [trajectory, Fin.cons_succ] using hf j.succ
-    constructor
-    · rintro ⟨hfirst,hrest⟩
-      have he := (checks_iff f k z h0 (ys 0)).mp hfirst
-      rw [he, read_computed z h0] at hrest
+    refine ⟨fun ⟨hfirst, hrest⟩ => ?_, fun hy => ?_⟩
+    · have he := (checks_iff f k z (hf 0) (ys 0)).mp hfirst
+      rw [he, read_computed z (hf 0)] at hrest
       have htail := (ih (Fin.tail xs) z.successor (Fin.tail ys) ht).mp hrest
-      funext j
-      refine Fin.cases ?_ (fun i => ?_) j
-      · exact he
-      · simpa only [trajectory, Fin.cons_succ, Fin.tail, z] using congrFun htail i
-    · rintro rfl
-      refine ⟨(checks_iff f k z h0 _).mpr rfl, ?_⟩
+      exact funext <| Fin.cases he fun i => by
+        simpa only [trajectory, Fin.cons_succ, Fin.tail, z] using congrFun htail i
+    · subst hy
+      refine ⟨(checks_iff f k z (hf 0) _).mpr rfl, ?_⟩
       change ChecksPath f step t (Fin.tail xs) (readRow (z.row k)) _
-      rw [read_computed z h0]
-      apply (ih (Fin.tail xs) z.successor _ ht).mpr
-      funext i
-      simp [trajectory, Fin.tail, z]
+      rw [read_computed z (hf 0)]
+      exact (ih (Fin.tail xs) z.successor _ ht).mpr (funext fun i => rfl)
 
 /-- An inactive row uses a constant action and zero register and arithmetic lanes. -/
 @[expose] def paddingSignals {r : ℕ} (mode value : ℕ) : Signals r :=
@@ -427,15 +402,11 @@ private theorem small_succ {r B : ℕ} (z : Signals r) (hb : 3 ≤ B) (hz : Smal
 private theorem small_inputs {r B : ℕ} (z : Signals r) (hB : 3 ≤ B) (hr : r + 1 ≤ B)
     (hz : Small z B) (c : Column r) (i : Fin 10) :
     input z.action z.current z.arithmetic z.fault c 0 i ≤ B := by
-  rcases hz with ⟨hm,ha,hb,hc,hp,ho,hv⟩
-  have hl : c.index ≤ B := by
-    cases c with
-    | status => exact Nat.zero_le _
-    | value => change 1 ≤ B; omega
-    | reg i => simp only [Column.index]; omega
+  rcases hz with ⟨hm, ha, hb, hc, hp, ho, hv⟩
+  have hl : c.index ≤ B := by cases c <;> simp only [Column.index] <;> omega
   have hro : c.readReg z.current.regs ≤ B := by cases c <;> simp [Column.readReg, ho]
   have hrv : c.readReg z.arithmetic ≤ B := by cases c <;> simp [Column.readReg, hv]
-  have hf : z.fault.toNat ≤ B := by cases z.fault <;> simp; omega
+  have hf : z.fault.toNat ≤ B := (Bool.toNat_le _).trans (by omega)
   fin_cases i <;> simp_all [input]
 
 private theorem small_clock (family : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -449,23 +420,18 @@ private theorem small_clock (family : PublicControl.Family) (alu : ExactArithmet
     cases u with
     | halt v =>
       have hv : v ≤ B := h .value
-      by_cases hx : x = (false,0) <;> simp [clockSignals, hx, paddingSignals, Small, hv]; omega
+      by_cases hx : x = (false, 0) <;> simp [clockSignals, hx, paddingSignals, Small, hv]; omega
     | fault =>
-      by_cases hx : x = (false,0) <;> simp [clockSignals, hx, paddingSignals, Small]; omega
+      by_cases hx : x = (false, 0) <;> simp [clockSignals, hx, paddingSignals, Small]; omega
     | next s =>
-      let z := signals family alu w p s x
-      have he : z.action.mode < 16 ∧ Fits (w + 1) z.action.a ∧
-          Fits (w + 1) z.action.b ∧ Fits (w + 1) z.action.c := unpack_bounds w _
-      have ha (i : Fin r) : Fits w (z.arithmetic i) := (BitString.equivFin w _).isLt
-      change Small z B
-      rcases he with ⟨hm,ha',hb',hc'⟩
-      unfold Fits at ha' hb' hc'
-      refine ⟨by omega, by omega, by omega, by omega, h .value, fun i => h (.reg i), ?_⟩
-      intro i
-      have hv := ha i
-      unfold Fits at hv
+      dsimp only [clockSignals, signals, tap, Small]
+      obtain ⟨hm, ha', hb', hc'⟩ := unpack_bounds w (fun i => (joint family alu r w).eval
+        interpretation (encodeInputs (decoded w (fields p[s.pc]?)) (stateBus w s) x.1
+          ((BitString.equivFin w).symm x.2)) (Fin.castAdd (r * w + 1) i))
       have hw := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_succ w)
-      omega
+      refine ⟨by omega, by exact ha'.le.trans (by omega), by exact hb'.le.trans (by omega),
+        by exact hc'.le.trans (by omega), h .value, fun i => h (.reg i), fun i =>
+          ((BitString.equivFin w _).isLt.le.trans hw).trans (by omega)⟩
 
 private theorem trajectory_fits (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {r : ℕ} (w : ℕ) (p : List (Instruction .exact r)) (t B k : ℕ) (xs : Fin t → Slot w)
@@ -505,12 +471,8 @@ theorem clock_fits (family : PublicControl.Family) (alu : ExactArithmetic.Family
   | status => exact Nat.zero_le _
   | value => exact Nat.le_add_left _ _
   | reg i =>
-    have h := hs i
-    unfold Fits at h
-    change s.regs i ≤ B
-    dsimp [B]
     have hw := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_succ w)
-    omega
+    exact ((hs i).le.trans hw).trans (by dsimp [B]; omega)
 
 /-- A parallel gate bank for the supplied word comparisons. Connect a block of ten
 input words for each status, PC/return value, or register coordinate to be checked. -/
@@ -678,33 +640,31 @@ private theorem generateRows_eq (cmp : Family) (family : PublicControl.Family)
   | zero => rfl
   | succ t ih =>
     let z := clockSignals family alu w p (some cur) (xs 0)
-    obtain ⟨hc,ht⟩ := hy
-    have he := (checks_iff cmp k z (hf 0) _).mp hc
-    have hnext : readRow (ys 0) = z.successor := he ▸ read_computed z (hf 0)
+    have hnext : readRow (ys 0) = z.successor :=
+      (checks_iff cmp k z (hf 0) _).mp hy.1 ▸ read_computed z (hf 0)
     have htail {u : Result r} (hu : z.successor = some u) :
         generateRows family alu w p t (Fin.tail xs) u (Fin.tail ys) =
-        generateWith w (compiledEvent family alu w p) t (Fin.tail xs) u := by
-      apply ih
-      · intro j
-        have hh := hf j.succ
-        change (trajectory _ t (Fin.tail xs) z.successor j).FitsBus k at hh
-        simpa only [hu] using hh
-      · simpa only [hnext,hu] using ht
-    have hback := hnext.symm
-    rw [show z.successor = _ from clockSignals_successor family alu w p (some cur) (xs 0)] at hnext
+        generateWith w (compiledEvent family alu w p) t (Fin.tail xs) u :=
+      ih (Fin.tail xs) u (Fin.tail ys)
+        (fun j => by simpa only [trajectory, Fin.cons_succ, z, hu] using hf j.succ)
+        (by simpa only [hnext, hu] using hy.2)
+    have hsucc : z.successor = _ := clockSignals_successor family alu w p (some cur) (xs 0)
     cases cur with
     | next s =>
       cases he : compiledEvent family alu w p s (xs 0) with
       | none => simp [generateRows, generateWith, he]
       | some e =>
-        have hq : readRow (ys 0) = some e.next := by simpa [he] using hnext
-        have hz : z.successor = some e.next := by
-          simp [z, clockSignals, signals_successor, he]
-        simp [generateRows, generateWith, he, hq, htail hz]
-    | halt v | fault =>
-      by_cases hx : xs 0 = (false,0)
-      · simp only [Option.bind_some, hx, ite_true] at hnext
-        simp [generateRows, generateWith, hx, hnext, htail (hback.trans hnext)]
+        have hz : z.successor = some e.next := by simp [hsucc, he]
+        simp [generateRows, generateWith, he, hnext.trans hz, htail hz]
+    | halt v =>
+      by_cases hx : xs 0 = (false, 0)
+      · have hz : z.successor = some (.halt v) := by simp [hsucc, hx]
+        simp [generateRows, generateWith, hx, hnext.trans hz, htail hz]
+      · simp [generateRows, generateWith, hx]
+    | fault =>
+      by_cases hx : xs 0 = (false, 0)
+      · have hz : z.successor = some .fault := by simp [hsucc, hx]
+        simp [generateRows, generateWith, hx, hnext.trans hz, htail hz]
       · simp [generateRows, generateWith, hx]
 
 /-- A generated log from accepted physical rows has at most one bounded access per tick. -/

@@ -119,7 +119,7 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
     let f := fields p[s.pc]?
     (packet f (register s f.first) (register s f.second) x.1 x.2.val).event s
       arithmetic = nativeEvent w p s x := by
-  rcases x with ⟨bit,q⟩
+  rcases x with ⟨bit, q⟩
   dsimp only
   cases hp : p[s.pc]? with
   | none =>
@@ -128,66 +128,50 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
         Registers.attach, forget, getElem?_erase, hp, packet, fields, dispatch, Packet.event, hq]
   | some ins =>
     have he : (erase p)[s.pc]? = some (ins.erase s.pc) := by rw [getElem?_erase, hp]; rfl
+    have htag (op : BinOp) : Uniform.binaryTag op ≠ 0 ∧ Uniform.binaryTag op < 14 ∧
+        Uniform.binaryTag op ≠ 14 ∧ Uniform.binaryTag op ≠ 20 := by cases op <;> decide
     cases ins with
-    | native i =>
-      cases i with
-      | op o =>
-        cases o with
-        | const d v | copy d v =>
-          have heq : arithmetic = tick w (erase p) s q.val := by
-            exact har _ (by trivial) hp
-          rw [heq]
-          cases bit <;> by_cases hq : q.val = 0 <;>
-            simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, Op.probes, he, hp,
-              Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq]
-        | alu op d args =>
-          cases op with
-          | width =>
-            rw [har _ (by trivial) hp]
-            cases bit <;> by_cases hq : q.val = 0 <;>
-              simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, Op.probes, he, hp,
-                Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq]
-          | bin op =>
-            rw [har _ (by trivial) hp]
-            have hpos : 0 < Uniform.binaryTag op := by cases op <;> decide
-            have hlt : Uniform.binaryTag op < 14 := by cases op <;> decide
-            cases bit <;> by_cases hq : q.val = 0 <;>
-              simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, Op.probes, he, hp,
-                Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq,
-                show Uniform.binaryTag op ≠ 0 by omega, show Uniform.binaryTag op ≠ 14 by omega,
-                show Uniform.binaryTag op ≠ 20 by omega, hlt]
-        | load d a | store d a =>
-          cases bit <;> by_cases hq : q.val = 0 <;>
-            simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, Op.probes, he, hp,
-              Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq,
-              register_at, tick, step, Registers.attach, forget, Data.set, Data.write, d.isLt]
-      | jump v | halt v =>
-        cases bit <;> by_cases hq : q.val = 0 <;>
-          simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp, Instruction.erase,
-            packet, fields, Uniform.record, dispatch, Packet.event, hq, register_at, tick, step,
-            Registers.attach, forget]
-      | branch cond v =>
-        cases cond <;> cases bit <;> by_cases hq : q.val = 0 <;>
-          simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp,
-            Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, register_at,
-            tick, step, Registers.attach, forget, hq]
-        all_goals split_ifs <;> rfl
-      | rand d a =>
-        have hfit (h : s.regs a = 1) : Fits w 1 := h ▸ hs a
-        cases bit <;> by_cases hq : q.val = 0 <;> by_cases hb : s.regs a = 1 <;>
-          simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp, Instruction.erase,
-            packet, fields, Uniform.record, dispatch, Packet.event, hq, register_at, hb, hs, hfit,
-            d.isLt]
     | beginJob | endJob =>
       cases bit <;> by_cases hq : q.val = 0 <;>
         simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp, Instruction.erase,
           packet, fields, dispatch, Packet.event, hq, tick, step, Registers.attach, forget]
     | appendBit i =>
-      cases bit <;> by_cases hq : q.val = 0 <;>
-        rcases hv : s.regs i with _ | _ | v <;>
-          simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp,
-            Instruction.erase, packet, fields, dispatch, Packet.event, hq, register_at, hv, tick,
-            step, Registers.attach, forget]
+      cases bit <;> by_cases hq : q.val = 0 <;> rcases hv : s.regs i with _ | _ | v <;>
+        simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp, Instruction.erase,
+          packet, fields, dispatch, Packet.event, hq, register_at, hv, tick, step,
+          Registers.attach, forget]
+    | native i =>
+      cases i with
+      | jump _ | halt _ =>
+        cases bit <;> by_cases hq : q.val = 0 <;>
+          simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp, Instruction.erase,
+            packet, fields, Uniform.record, dispatch, Packet.event, hq, register_at, tick, step,
+            Registers.attach, forget]
+      | branch cond _ =>
+        cases cond with
+        | eq i j =>
+          cases bit <;> by_cases hq : q.val = 0 <;> by_cases hc : s.regs i = s.regs j <;>
+            simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp,
+              Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq,
+              register_at, hc, tick, step, Registers.attach, forget]
+        | lt i j =>
+          cases bit <;> by_cases hq : q.val = 0 <;> by_cases hc : s.regs i < s.regs j <;>
+            simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp,
+              Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq,
+              register_at, hc, tick, step, Registers.attach, forget]
+      | rand _ a =>
+        have hfit (h : s.regs a = 1) : Fits w 1 := h ▸ hs a
+        cases bit <;> by_cases hq : q.val = 0 <;> by_cases hc : s.regs a = 1 <;>
+          simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, he, hp, Instruction.erase,
+            packet, fields, Uniform.record, dispatch, Packet.event, hq, register_at, hc, hs, hfit]
+      | op o =>
+        rcases o with ⟨_, _⟩ | ⟨_, _⟩ | ⟨⟨⟩ | _, _, _⟩ | ⟨_, _⟩ | ⟨_, _⟩
+        all_goals
+          try rw [har _ (by trivial) hp]
+          cases bit <;> by_cases hq : q.val = 0 <;>
+            simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, Op.probes, he, hp,
+              Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq,
+              register_at, tick, step, Registers.attach, forget, Data.set, Data.write, htag]
 
 /-- Encode the four-bit action and its three word operands. One spare operand bit
 represents the choice value even at zero word width. -/
@@ -260,10 +244,8 @@ private theorem dispatch_poly {α : Type} {enc : α ↪ List Bool} {w t d c a b 
     (hq : ComputableInPolyTime q enc encNat) :
     ComputableInPolyTime (fun x => dispatch (pack (w x)) (t x) (d x) (c x) (a x) (b x)
       (bit x) (q x)) enc encBits := by
-  have hn : ComputableInPolyTime (fun x => (bit x).toNat) enc encNat := by
-    have he (x : α) : (bit x).toNat = if bit x then 1 else 0 := by cases bit x <;> rfl
-    simp only [he]
-    exact ite' hbit (const 1) (const 0)
+  have hn : ComputableInPolyTime (fun x => (bit x).toNat) enc encNat :=
+    (ite' hbit (const 1) (const 0)).of_enc_eq fun x => by cases bit x <;> rfl
   unfold dispatch
   repeat' apply ite_decide (by fun_prop)
   all_goals apply pack_poly hw <;> fun_prop
@@ -331,23 +313,23 @@ structure Family where
 
 /-- Compile the tape evaluator without a program-size factor in each control circuit. -/
 theorem exists_family : Nonempty Family := by
-  let n := fun q : ℕ × ℕ => aluWidth q.2 + (q.1 * q.2 + (q.2 + 1))
-  let m := fun q : ℕ × ℕ => 4 + ((q.2 + 1) + ((q.2 + 1) + (q.2 + 1)))
-  have hn : ComputableInPolyTime n (encProd encUnary encUnary) encUnary := by
-    unfold n aluWidth; fun_prop
-  have hm : ComputableInPolyTime m (encProd encUnary encUnary) encUnary := by
-    unfold m; fun_prop
-  have hlen (q : ℕ × ℕ) (u : List Bool) : (runTape q.1 q.2 u).length = m q := by
-    have he (mode a b c : ℕ) : (pack q.2 mode a b c).length = m q := by simp [m,pack]
-    simp only [runTape, ExactArithmetic.withDecoded, dispatch, apply_ite List.length, he, ite_self]
-  obtain ⟨cs,P,hcode,hsize,hout⟩ := Complexity.CircuitValue.exists_uniformCircuitFamily_exact
-    hn hm runTape_poly (fun q u _ => hlen q u)
-  refine ⟨⟨fun r w => cs (r,w), hcode, P, ?_, ?_⟩⟩
-  · intro r w
-    simpa [length_encProd, encUnary_apply] using hsize (r,w)
-  · intro r w x
-    simpa only [Complexity.evalCircuitOutputs_code] using
-      hout (r,w) (List.ofFn x) (by simp [n, Nat.add_assoc])
+  obtain ⟨cs, P, hcode, hsize, hout⟩ := Complexity.CircuitValue.exists_uniformCircuitFamily_exact
+    (by unfold aluWidth; fun_prop : ComputableInPolyTime
+      (fun q : ℕ × ℕ => aluWidth q.2 + (q.1 * q.2 + (q.2 + 1)))
+      (encProd encUnary encUnary) encUnary)
+    (by fun_prop : ComputableInPolyTime
+      (fun q : ℕ × ℕ => 4 + ((q.2 + 1) + ((q.2 + 1) + (q.2 + 1))))
+      (encProd encUnary encUnary) encUnary)
+    runTape_poly (fun q u _ => by
+      have he (mode a b c : ℕ) :
+          (pack q.2 mode a b c).length = 4 + ((q.2 + 1) + ((q.2 + 1) + (q.2 + 1))) := by simp [pack]
+      simp only [runTape, ExactArithmetic.withDecoded, dispatch, apply_ite List.length, he,
+        ite_self])
+  exact ⟨⟨fun r w => cs (r, w), hcode, P,
+    fun r w => by simpa [length_encProd, encUnary_apply] using hsize (r, w),
+    fun r w x => by
+      simpa only [Complexity.evalCircuitOutputs_code] using
+        hout (r, w) (List.ofFn x) (by simp [Nat.add_assoc])⟩⟩
 
 /-- The circuit's physical output bits decode to the native tick's actions, probes and job
 commands, on every branch and every claimed load. -/
