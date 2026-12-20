@@ -18,7 +18,7 @@ terms whose local data agree, up to the transport of these widths, have the same
 at that position. Widths at other darts and other motifs may differ.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking
 

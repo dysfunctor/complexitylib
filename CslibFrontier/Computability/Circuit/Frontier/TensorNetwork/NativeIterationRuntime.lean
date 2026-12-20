@@ -17,7 +17,7 @@ depth. The position divisor covers the register reload and loop overhead as well
 shrinking, refresh and relabeling code.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock
 

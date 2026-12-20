@@ -18,7 +18,7 @@ actual stable placement row, with departures before arrivals for each owner.
 A final order on the local party records extends this exact prefix.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep
 
