@@ -211,7 +211,7 @@ noncomputable def freeCoefficientClock {w s n p links free high low degree : ℕ
   let row := PublicBuses.initialRow (RowAdjacency.busWidth 115 w 0 clock)
     (⟨0, x.regs⟩ : Registers 115)
   paddedButterflyPhysicalNetwork hh hd (Clock.literals high low clock advice)
-    (Clock.length_literals advice cap) cmp control alu (Memory.ordinary program) row
+    (Clock.length_literals advice cap) cmp control alu (program.map Jobs.Instruction.native) row
     (fun a => (BucketTerminal.haltOne a : R))
 
 /-- The combined wiring-polynomial coefficient (equivalently, the sum over all exterior
@@ -239,7 +239,7 @@ theorem free_coeff_cast_eq_coefficientClock {w s n p links free high low degree 
   have live : clock ≤ 2 ^ (high + low) := by omega
   have hcount : (wiringPolynomial s F.word).coeff ν =
       ((∑ xs : Fin clock → BinaryChoice.Slot w, Butterfly.Memory.pathWeight high low w clock
-        (Butterfly.Memory.ordinary program) regs x.mem Butterfly.Memory.accepts xs : ℕ) : ℤ) := by
+        (program.map Jobs.Instruction.native) regs x.mem Butterfly.Memory.accepts xs : ℕ) : ℤ) := by
     rw [free_coeff_eq_diagram_count F ν hn hf hq clock ht]
     apply congrArg Nat.cast
     unfold traceCount
@@ -249,7 +249,7 @@ theorem free_coeff_cast_eq_coefficientClock {w s n p links free high low degree 
     cases replay w program clock xs (.running ⟨0, x⟩) with
     | none => rfl
     | some y => cases h : y.accepts <;> simp [h]
-  have hsum := Butterfly.Memory.sum_native hhigh w clock (Butterfly.Memory.ordinary program)
+  have hsum := Butterfly.Memory.sum_native hhigh w clock (program.map Jobs.Instruction.native)
     regs x.mem Butterfly.Memory.accepts live hb
   have red := Clock.contraction_paths hhigh emit addr sel cmp control alu w _ (operands_fit hop)
     clock regs hb.1 advice ha cap (fun a => (BucketTerminal.haltOne a : R))

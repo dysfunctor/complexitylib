@@ -205,22 +205,6 @@ _IMPORT_RE = re.compile(
     re.M,
 )
 
-_LEGACY_CHECK_CLAUSE_RE = re.compile(
-    r"(?:^|[.;]\s*)("
-    r"Outside(?:-fleet)?(?:\s+(?:agent|six-point|scan))*\s+source\s+checks?[^.:]*:\s*.+"
-    r"|Independent(?:\s+(?:outside-fleet|agent))*\s+source\s+(?:check|review)s?[^.:]*:\s*.+"
-    r"|(?:Non-author\s+)?source\s+checks?\s*:\s*.+"
-    r")",
-    re.I,
-)
-_INLINE_OUTSIDE_CHECK_RE = re.compile(
-    r"\((outside(?:-fleet)?\s+(?:agent\s+)?source\s+check\s+on\s+PR\s+#\d+[^)]*)\)",
-    re.I,
-)
-_PENDING_CHECK_RE = re.compile(
-    r"\b(?:awaits?|awaiting|pending|not\s+yet|todo|tbd|unverified)\b",
-    re.I,
-)
 _AGENT_NOTE_RE = re.compile(
     r"(?:"
     r"\b(?:outside-fleet\s+agent|non-author\s+agent|independent\s+agent)\b"
@@ -233,8 +217,7 @@ _AGENT_NOTE_RE = re.compile(
 )
 _UNVERIFIED_LOCATOR_RE = re.compile(r"\b(?:unverified|not\s+verified)\b", re.I)
 
-# Pre-existing reviewed `register_result` entries (explicit `review` != `.recorded` or legacy
-# `Source check:` prose in `scope`) whose `sources` still carry `unverified` theorem/locator
+# Pre-existing explicitly reviewed entries whose sources still carry unverified theorem/locator
 # markers or `(pagination unverified)` caveats (#12173). New reviewed entries must verify every
 # entry in `sources` (keep paywalled/unverified historical credit in `scope` or `reviewNote`);
 # fixing a legacy entry needs no edit here to pass validation (this allowlist may only shrink).
@@ -242,7 +225,6 @@ LEGACY_UNVERIFIED_REVIEWED_IDS = frozenset({
     "allender-koucky-word-problem-amplification",
     "almost-entropic-cone-convex",
     "almost-entropic-cone-non-polyhedral",
-    "alternation-atime-dspace",
     "babai-szemeredi-reachability",
     "black-white-pebbling-pyramid-klawe",
     "bonet-galesi-ordering-principle-resolution-separation",
@@ -251,8 +233,6 @@ LEGACY_UNVERIFIED_REVIEWED_IDS = frozenset({
     "gold-superfinite-not-identifiable",
     "his-sparse-np-e-ne",
     "jockusch-soare-low-basis",
-    "lokam-matrix-rigidity-upper-bound",
-    "lokam-random-matrix-rigidity-finite-field",
     "markov-brothers-higher-derivative",
     "markov-duffin-schaeffer-higher-derivative",
     "markov-inversion-complexity",
@@ -289,43 +269,6 @@ def unmapped_topics(entries: list[dict]) -> dict[str, list[str]]:
         if not resolve_topic(raw)[2]:
             missing[raw].append(entry["id"])
     return dict(sorted(missing.items()))
-
-
-def infer_review(entry: dict) -> tuple[str, str]:
-    """Determine `(effective_review_status, review_note)` without ever upgrading an agent check
-    to `human_reviewed`.
-
-    Explicit non-`recorded` tiers set on `register_result` take precedence. For legacy entries
-    left at `recorded`, completed `Source check:` / `Outside-fleet source check:` clauses in
-    `scope` are classified as `external_agent_reviewed` or `agent_reviewed`, never
-    `human_reviewed`; pending/awaiting wording stays `recorded`.
-    """
-    declared = entry.get("source_review") or "recorded"
-    explicit_note = (entry.get("review_note") or "").strip()
-    if declared != "recorded":
-        return declared, explicit_note
-    normalized = " ".join((entry.get("scope") or "").split())
-    match = _LEGACY_CHECK_CLAUSE_RE.search(normalized)
-    if match:
-        clause = match.group(1).strip()
-        head, _, body = clause.partition(":")
-        body = body.strip()
-        if body and not _PENDING_CHECK_RE.search(head) and not re.match(
-            r"^(?:none|pending|awaits?|awaiting|tbd|todo)\b", body, re.I
-        ):
-            lower = clause.lower()
-            tier = (
-                "external_agent_reviewed"
-                if ("outside-fleet" in lower or lower.startswith("outside "))
-                else "agent_reviewed"
-            )
-            return tier, explicit_note or clause
-    inline = _INLINE_OUTSIDE_CHECK_RE.search(normalized)
-    if inline:
-        clause = inline.group(1).strip()
-        if not _PENDING_CHECK_RE.search(clause):
-            return "external_agent_reviewed", explicit_note or clause
-    return "recorded", explicit_note
 
 
 def _source_locator_verified(ref: dict) -> bool:
@@ -399,7 +342,6 @@ def enrich_entry(
     original = bool(out.get("original", False))
     corollaries = list(out.get("corollaries") or [])
     corollary_modules = dict(out.get("corollary_modules") or {})
-    review_status, review_note = infer_review(out)
     reg_file = out.get("registry_file") or None
     reg_line = out.get("registry_line")
     if not reg_file:
@@ -409,8 +351,9 @@ def enrich_entry(
     out["canonical_topic"] = canonical
     out["area"] = area
     out["original"] = original
-    out["review_status"] = review_status
-    out["review_note"] = review_note
+    # Preserve the JSON field for consumers, with Lean as the sole authority for review credit.
+    out["review_status"] = out.get("source_review", "recorded")
+    out.setdefault("review_note", "")
     out["corollaries"] = corollaries
     if corollary_modules:
         out["corollary_modules"] = corollary_modules
@@ -428,35 +371,57 @@ def module_path(module: str, root: Path) -> Path:
     return root / (module.replace(".", "/") + ".lean")
 
 
-def load_lean_registry(root: Path = ROOT) -> dict:
+def load_lean_registry(
+    root: Path = ROOT,
+    *,
+    check_build: bool = True,
+    results_export: Path | None = None,
+) -> dict:
     """Export canonical Lean entries only after Lake confirms their outputs are current.
 
-    Checked declarations do not establish paper correspondence: recorded citations still
-    require source review, independently of successful elaboration and export.
+    When `results_export` is provided, read the precomputed `scripts/ExportResults.lean` JSON
+    payload from disk instead of invoking Lake/Lean again. Checked declarations do not establish
+    paper correspondence: recorded citations still require source review, independently of
+    successful elaboration and export.
     """
-    subprocess.run(
-        ["lake", "build", "--no-build", "CslibFrontierResults"],
-        cwd=root,
-        text=True,
-        check=True,
-        capture_output=True,
-    )
-    exported = subprocess.run(
-        ["lake", "env", "lean", "--run", "scripts/ExportResults.lean"],
-        cwd=root,
-        text=True,
-        check=True,
-        capture_output=True,
-    )
+    if results_export is not None:
+        raw = results_export.read_text(encoding="utf-8")
+    else:
+        if check_build:
+            subprocess.run(
+                ["lake", "build", "--no-build", "CslibFrontierResults"],
+                cwd=root,
+                text=True,
+                check=True,
+                capture_output=True,
+            )
+        exported = subprocess.run(
+            ["lake", "env", "lean", "--run", "scripts/ExportResults.lean"],
+            cwd=root,
+            text=True,
+            check=True,
+            capture_output=True,
+        )
+        raw = exported.stdout
     try:
-        manifest = json.loads(exported.stdout)
+        manifest = json.loads(raw)
     except (json.JSONDecodeError, TypeError) as error:
         raise ValueError("Lean registry exporter did not produce valid JSON") from error
     return manifest
 
 
-def collect(root: Path = ROOT) -> list[dict]:
-    manifest = load_lean_registry(root)
+def collect(
+    root: Path = ROOT,
+    *,
+    check_build: bool = True,
+    results_export: Path | None = None,
+) -> list[dict]:
+    if check_build and results_export is None:
+        manifest = load_lean_registry(root)
+    else:
+        manifest = load_lean_registry(
+            root, check_build=check_build, results_export=results_export
+        )
     if not isinstance(manifest, dict) or manifest.get("schema_version") != 1:
         raise ValueError("Unsupported registry schema")
     if not isinstance(manifest.get("results"), list):
@@ -519,21 +484,19 @@ def validate(
         if source_review not in REVIEW_STATUSES:
             raise ValueError(f"Unsupported source_review status {source_review!r}: {entry['id']}")
         review_status = entry.get("review_status", source_review)
-        if review_status not in REVIEW_STATUSES:
-            raise ValueError(f"Unsupported review_status {review_status!r}: {entry['id']}")
+        if review_status != source_review:
+            raise ValueError(f"review_status must match source_review: {entry['id']}")
         review_note = entry.get("review_note", "")
         if not isinstance(review_note, str):
             raise ValueError(f"Result review_note must be a string: {entry['id']}")
         if review_note and not review_note.strip():
             raise ValueError(f"Result review_note must not be whitespace-only: {entry['id']}")
-        if source_review != "recorded" or review_status != "recorded":
+        if source_review != "recorded":
             if not review_note.strip():
                 raise ValueError(
                     f"Non-recorded review status requires a nonempty review_note: {entry['id']}"
                 )
-        if "human_reviewed" in (source_review, review_status) and _AGENT_NOTE_RE.search(
-            review_note
-        ):
+        if source_review == "human_reviewed" and _AGENT_NOTE_RE.search(review_note):
             raise ValueError(
                 f"Agent review must not be recorded as human_reviewed: {entry['id']}"
             )
@@ -608,11 +571,8 @@ def validate(
             locator = reference.get("locator")
             if locator is not None and (not isinstance(locator, str) or not locator.strip()):
                 raise ValueError(f"Invalid source locator: {key}")
-        effective_review = (
-            review_status if review_status != "recorded" else infer_review(entry)[0]
-        )
         if (
-            effective_review != "recorded"
+            source_review != "recorded"
             and not locators_verified(entry)
             and entry["id"] not in legacy_unverified_reviewed
         ):
@@ -622,7 +582,7 @@ def validate(
                 if not _source_locator_verified(ref)
             )
             raise ValueError(
-                f"Reviewed result {entry['id']!r} ({effective_review}) has unverified source "
+                f"Reviewed result {entry['id']!r} ({source_review}) has unverified source "
                 f"theorem/locator for {unverified_keys}: keep paywalled or unverified historical "
                 "credit in `scope` or `reviewNote` (not `sources`), move `pagination unverified` "
                 "caveats out of `locator` into `reviewNote`/`scope`, or keep "
@@ -646,14 +606,15 @@ def validate_constants(entries: list[dict], constants: dict[str, dict]) -> None:
                 raise ValueError(f"Not a public theorem defined in {expected_mod}: {name}")
 
 
-def compiled_constants(entries: list[dict]) -> dict[str, dict]:
+def compiled_constants(entries: list[dict], *, check_build: bool = True) -> dict[str, dict]:
     mod_set = {e["module"] for e in entries}
     for entry in entries:
         mod_set.update((entry.get("corollary_modules") or {}).values())
     modules = sorted(mod_set)
-    # Do not certify a renamed/removed declaration from stale local output. CI has already
-    # built these modules, so this is a cheap freshness assertion rather than another build.
-    lean_outputs.run(["lake", "build", "--no-build", *modules], capture_output=True)
+    if check_build:
+        # Do not certify a renamed/removed declaration from stale local output. CI has already
+        # built these modules, so this is a cheap freshness assertion rather than another build.
+        lean_outputs.run(["lake", "build", "--no-build", *modules], capture_output=True)
     constants, _ = lean_outputs.load_constants(lean_outputs.DEFAULT_BUILD_DIR, modules)
     return constants
 
@@ -954,7 +915,7 @@ def bibliography_links(root: Path) -> dict[str, str]:
 
 
 def _format_sources_line(entry: dict, links: dict[str, str]) -> str:
-    review = entry.get("review_status") or entry.get("source_review") or "recorded"
+    review = entry.get("source_review", "recorded")
     is_original = bool(entry.get("original", False))
     if not entry["sources"] and is_original:
         label = f"Provenance ({review}): library-original result (no external source endpoint)"
@@ -1128,13 +1089,42 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="fail if any entry uses a freeform topic absent from CANONICAL_TOPICS",
     )
+    parser.add_argument(
+        "--no-build-check",
+        action="store_true",
+        help="skip `lake build --no-build` freshness checks (caller already verified build outputs)",
+    )
+    parser.add_argument(
+        "--results-export",
+        type=Path,
+        default=None,
+        metavar="FILE",
+        help="read precomputed `scripts/ExportResults.lean` JSON output from FILE instead of spawning Lean",
+    )
     args = parser.parse_args(argv)
-    if args.from_source and (args.compiled or args.markdown or args.papers):
-        parser.error("--from-source cannot be combined with --compiled, --markdown, or --papers")
+    if args.from_source and (
+        args.compiled or args.markdown or args.papers or args.results_export is not None
+    ):
+        parser.error(
+            "--from-source cannot be combined with --compiled, --markdown, --papers, or --results-export"
+        )
     try:
-        entries = collect_from_source() if args.from_source else collect()
+        if args.from_source:
+            entries = collect_from_source()
+        elif not args.no_build_check and args.results_export is None:
+            entries = collect()
+        else:
+            entries = collect(
+                check_build=not args.no_build_check,
+                results_export=args.results_export,
+            )
         if args.compiled:
-            validate_constants(entries, compiled_constants(entries))
+            constants = (
+                compiled_constants(entries)
+                if not args.no_build_check
+                else compiled_constants(entries, check_build=False)
+            )
+            validate_constants(entries, constants)
         missing = unmapped_topics(entries)
         if missing and (args.warn_unmapped_topics or args.strict_topics):
             for raw, ids in missing.items():

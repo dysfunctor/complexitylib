@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Expand
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Nat.ModEq
 
 /-!
@@ -58,6 +58,7 @@ affine lines and parameterized curves for correlated-agreement proximity gaps.
 ## Main results
 
 * `Cslib.Crypto.Protocols.FRI.cosetPoint_injective`,
+  `Cslib.Crypto.Protocols.FRI.cosetPoint_pow_injective`,
   `Cslib.Crypto.Protocols.FRI.cosetEval_injective`,
   `Cslib.Crypto.Protocols.FRI.cosetEval_pow_two_pow`,
   `Cslib.Crypto.Protocols.FRI.cosetEval_sq`,
@@ -121,6 +122,15 @@ root of unity with nonzero offset. -/
 theorem cosetPoint_injective {g ω : F} {n : ℕ} (hg : g ≠ 0) (hω : IsPrimitiveRoot ω n) :
     Function.Injective (cosetPoint g ω n) :=
   fun _ _ hij => Fin.ext (hω.pow_inj (Fin.isLt _) (Fin.isLt _) (mul_left_cancel₀ hg hij))
+
+/-- Distinct indices yield distinct evaluation points on the `a`-th powered coset
+`cosetPoint (g ^ a) (ω ^ a) N` when `g ≠ 0`, `0 < a`, and `ω` is a primitive `(a * N)`-th root of
+unity. -/
+theorem cosetPoint_pow_injective {g ω : F} {a N : ℕ}
+    (hg : g ≠ 0) (ha_pos : 0 < a) (hω : IsPrimitiveRoot ω (a * N)) :
+    Function.Injective (cosetPoint (g ^ a) (ω ^ a) N) :=
+  cosetPoint_injective (pow_ne_zero a hg)
+    (by simpa only [Nat.mul_div_cancel_left N ha_pos] using hω.pow_of_dvd ha_pos.ne' ⟨N, rfl⟩)
 
 /-- Raising a coset point of size `a * N` to the `a`-th power lands in the powered coset of size
 `N` at index `j % N`. -/
@@ -645,23 +655,16 @@ at most `a - 1` times on any finite subset `Z ⊆ F`. -/
 private theorem card_filter_poly_eq_le {a : ℕ} (u v : Fin a → F) (hne : u ≠ v) (Z : Finset F) :
     (Z.filter fun z => (∑ r : Fin a, z ^ r.val * u r) = ∑ r : Fin a, z ^ r.val * v r).card ≤
       a - 1 := by
-  classical
   let P : F[X] := ∑ r : Fin a, Polynomial.monomial r.val (u r - v r)
   have hP_ne : P ≠ 0 := by
     obtain ⟨r, hr⟩ := Function.ne_iff.mp hne
     refine fun h0 => hr (sub_eq_zero.mp ?_)
     simpa [P, finsetSum_coeff, coeff_monomial, Finsupp.single_apply, Fin.val_inj] using
       congrArg (·.coeff r.val) h0
-  have hsub : (Z.filter fun z =>
-      (∑ r : Fin a, z ^ r.val * u r) = ∑ r : Fin a, z ^ r.val * v r) ⊆ P.roots.toFinset := by
-    intro z hz
-    rw [Multiset.mem_toFinset, mem_roots hP_ne, IsRoot.def]
-    rw [← sub_eq_zero.mpr (Finset.mem_filter.mp hz).2]
-    sum_ring [P, eval_finsetSum, eval_monomial]
-  calc _ ≤ P.roots.toFinset.card := Finset.card_le_card hsub
-    _ ≤ P.roots.card := Multiset.toFinset_card_le _
-    _ ≤ P.natDegree := card_roots' P
-    _ ≤ a - 1 := by nat_degree
+  refine (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hP_ne fun z hz => ?_).trans
+    (by nat_degree)
+  rw [← sub_eq_zero.mpr (Finset.mem_filter.mp hz).2]
+  sum_ring [P, eval_finsetSum, eval_monomial]
 
 /-- **Integer-weighted curve union bound**: given `a ≥ 1`, integer weights `W : ι → ℕ`, and two
 degree-`(a - 1)` curves `u, v : Fin a → ι → F`, if more than `(a - 1) * |{i | 0 < W i}|` scalars

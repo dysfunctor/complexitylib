@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalCoefficient
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorClaimWords
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorClaims
 public import CslibFrontier.Computability.WordRAM.Trace.JobSegmentIssuer
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeFreeDiagramEvaluator
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDirectoryTally
@@ -25,7 +25,7 @@ In `freeDiagramCoefficient_eq_localGuardFlatSum`, the coefficient clock gives th
 count in the compressor field. Its width plan expands the network over decoded tapes.
 `DirectoryTape.sum_value_eq_directoryTally` then sums over admitted tapes, valid directories
 and per-vertex claims. Every counted witness verifies its departure widths, so inconsistent
-directories contribute zero. Finally, `privateWeight_polyJobs` combines the local counts.
+directories contribute zero. Finally, `privateWeight_univ` combines the local counts.
 The residue evaluator weights each term by its total exponents.
 -/
 
@@ -409,12 +409,9 @@ theorem freeDiagramCoefficient_eq_localGuardFlatSum
     (fun c rec claims => privateWeight n P_loc (Finset.univ.toList.map fun u =>
       eLocalJob (job c u rec (claims u)))) ?_ (Nat.lt_succ_self _) _ ?_
   · intro c hadm rec hpub claims
-    rw [privateWeight_polyJobs eLocalJob localJobLen
-      (localJobVerdict (compactCatalog T) T.degree
-        (desc eBucket eBit bucketMachine) (desc eRelay eBit relayMachine)
-        emit addr sel cmp family alu p dst)
-      hLoc n (fun u => job c u rec (claims u)) (hRoom c hadm rec hpub claims), Nat.cast_prod]
-    rfl
+    rw [privateWeight_univ, Nat.cast_prod]
+    exact Finset.prod_congr rfl fun u _ =>
+      hLoc (job c u rec (claims u)) n (hRoom c hadm rec hpub claims u)
   simp only [Nat.cast_prod]
   refine hstep1.trans ?_
   change N.value = _

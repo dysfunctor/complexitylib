@@ -56,6 +56,10 @@ class DocNameTests(unittest.TestCase):
     def test_listed_names_resolve(self) -> None:
         self.assertEqual(self.check(MODULE + "-/\n"), [])
 
+    def test_known_names_accepts_streaming_iterable(self) -> None:
+        streamed = c.known_names(ilean for ilean in ILEANS.values())
+        self.assertEqual(streamed, c.known_names(ILEANS))
+
     def test_module_doc_examples_in_literals_and_comments_are_ignored(self) -> None:
         doc = "/-!\n## Main results\n\n* `Missing.example`: example only.\n-/"
         for text in (f'def text := "{doc}"\n', f'def text := r##"{doc}"##\n',
@@ -370,6 +374,8 @@ class ExposeSectionTests(unittest.TestCase):
                      "syntax \"my_tac\" : tactic", "elab \"my_elab\" : tactic => pure ()",
                      "register_simp_attr my_simps", "declare_aesop_rule_sets [MyRule]",
                      "enc_structure encS : S where\n  x : encUnary",
+                     "word_enc_structure wS : S where x : wordNat",
+                     "enc_inductive encTag : Tag where | tag",
                      "@[simp [a]] noncomputable def f := 1",
                      "open Classical in noncomputable def f := 1",
                      "mutual\n  private def a := 1\n  def b := a\nend",

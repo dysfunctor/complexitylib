@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalCompactCompile
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeFreeDiagramWindow
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDirectoryReceivedTape
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativePolyTimeProcessor
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PrivateWeight
 public import CslibFrontier.Computability.WordRAM.Trace.JobSegmentIssuer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 
@@ -31,8 +31,8 @@ single fixed-before-`n` private signed processor (`exists_localProcessor`):
   the public segment issuer emits valid encoded `LocalJob` words directly.
 * `DirectoryTape.parseBlocks` is certified polynomial-time for any fixed block count `k` by
   capping each slice length by the remaining buffer length (`parseBlocks_polyTime`).
-* `exists_localProcessor` applies `exists_processor_of_polyTime` once, before `n`, `ε`, `ρ`, or
-  `m` are chosen, producing a single fixed `(c_loc, d_loc, P_loc)`.
+* `exists_localProcessor` applies `exists_privateWeight_eq_card_of_polyTime` once, before `n`,
+  `ε`, `ρ`, or `m` are chosen, producing a single fixed `(c_loc, d_loc, P_loc)`.
 -/
 
 @[expose] public section
@@ -359,15 +359,19 @@ theorem exists_localProcessor (cat : CompactCatalog) (d : ℕ) (bucket relay : D
     (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
     (family : PublicControl.Family) (alu : ExactArithmetic.Family)
     {r : ℕ} (p : List (Instruction .exact r)) (dst : Fin 23) :
-    ∃ (c_loc d_loc : ℕ) (P_loc : Desc), Signed.valid P_loc ∧ ∀ (j : LocalJob) (n : ℕ),
+    ∃ (c_loc d_loc : ℕ) (P_loc : Desc), ∀ (j : LocalJob) (n : ℕ),
       c_loc * ((eLocalJob j).length + localJobLen j + 1) ^ d_loc ≤ n ^ 20 →
         privateWeight n P_loc [eLocalJob j] =
           (Nat.card {g : BitString (localJobLen j) //
             localJobVerdict cat d bucket relay emit addr sel cmp family alu p dst
-              (j, List.ofFn g) = true} : ℤ) :=
-  exists_processor_of_polyTime eLocalJob localJobLen computableInPolyTime_localJobLen
+              (j, List.ofFn g) = true} : ℤ) := by
+  obtain ⟨c, d', P, h⟩ := exists_privateWeight_eq_card_of_polyTime eLocalJob localJobLen
+    computableInPolyTime_localJobLen
     (localJobVerdict cat d bucket relay emit addr sel cmp family alu p dst)
-    (computableInPolyTime_localJobVerdict cat d bucket relay emit addr sel cmp family alu p dst)
+    ((computableInPolyTime_localJobVerdict cat d bucket relay emit addr sel cmp family alu p
+      dst).comp (ComputableInPolyTime.of_eq fun _ => rfl))
+  exact ⟨c, d', P, fun j n room =>
+    h j n ((Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega) d')).trans room)⟩
 
 /-! ### Encoding-length upper bounds for `LocalJob` -/
 

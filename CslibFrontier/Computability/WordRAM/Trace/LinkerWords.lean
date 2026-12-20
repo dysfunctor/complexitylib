@@ -7,23 +7,57 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords
+public import CslibFrontier.Computability.WordRAM.Trace.BinaryPathCount
+import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Tactic.FinCases
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.SuppCases
 
 /-!
-# Native linked processor words
+# Guessing the linked bits of a processor wiring
 
-The already generated endpoint tape has four physical words per link, giving the processor and
-bit offset at each end. A fixed loop draws once per link and writes its bit to both slots. All
-other cells, including exterior literals, stay as supplied by the literal template.
+A wiring diagram on `p` processors of `n` bits each pairs some of the `p * n` bit slots by links
+and gives every slot a literal bit. Under an assignment of one bit to each link, a
+processor bit reads the bit of its link if it is a link endpoint, and its literal otherwise
+(`word`). The processor bits are stored row-major in a rectangle of memory cells (`address`).
+
+A fixed ten-register word-RAM loop (`code`) reads the processor and bit offset of both endpoints
+of each link from a tape, four words per link. For each link it draws one fair bit and writes it
+to both endpoint cells. The final memory is that of a uniformly random link assignment
+(`install`), and the loop makes exactly one fair binary choice per link. If the rectangle already
+holds the literals, it ends up holding the processor words of the assignment. Distinct
+assignments leave distinct memories.
+
+## Main definitions
+
+* `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.Diagram`: the links, as an embedding of their
+  endpoints into the processor slots, and the literal of every slot.
+* `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.word`: the processor words under a link
+  assignment.
+* `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.address`: the row-major address of a
+  processor bit.
+* `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.EndpointTape`,
+  `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.LiteralTape`: the input layout of the
+  endpoint coordinates and of the literals.
+* `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.install`: the memory after the link bits are
+  written to their endpoints.
+* `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.code`: the linker loop, started from the
+  registers `initial` and running within `ticks` steps.
+
+## Main results
+
+* `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.exec`: the final memory of the linker is
+  `install` of a uniformly random assignment, after exactly one fair binary choice per link.
+* `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.install_word`: over a literal tape, the
+  installed memory holds the processor words of the assignment.
+* `Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords.install_injective`: the installed memory
+  determines the assignment.
 
 ## References
 
-* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
-  two public clocks and counting a coefficient of the contraction][OpenAI2026HamiltonianPermanent]
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, §16.2, proof of
+  Lemma 16.2, “guess the linked bit values” (p. 66)][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -32,76 +66,86 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords
 
 open Cslib.Probability BinaryChoice GuessFrame
 
-/-- Physical processor and bit offset of a literal or link endpoint. -/
+/-- The processor and bit offset of a processor bit. -/
 abbrev Slot (p n : ℕ) := Fin p × Fin n
 
-/-- The paired positions of a well-formed wiring. Every occupied endpoint occurs once. -/
+/-- A wiring of `p` processors of `n` bits by `links` links. No slot is the endpoint of two
+links, or twice the endpoint of one link. -/
 structure Diagram (p n links : ℕ) where
-  /-- Both ends of every link occupy distinct processor slots. -/
+  /-- The slots of the two endpoints of every link. -/
   endpoint : (Fin links × Fin 2) ↪ Slot p n
-  /-- The supplied literal at each unpaired slot. -/
+  /-- The literal bit of each slot, read where the slot is not a link endpoint. -/
   literal : Slot p n → Bool
 
-/-- The row-major physical address of a bit in the processor rectangle. -/
+/-- The row-major address of a processor bit in the rectangle starting at `base`. -/
 @[expose] def address {p n : ℕ} (base : ℕ) (site : Slot p n) : ℕ :=
   base + site.1.val * n + site.2.val
 
-/-- Each processor bit occupies a cell of the allocated rectangle. -/
-theorem address_lt {p n : ℕ} (base : ℕ) (site : Slot p n) : address base site < base + p * n := by
-  have hi := Nat.mul_le_mul_right n (Nat.succ_le_of_lt site.1.isLt)
-  rw [Nat.succ_mul] at hi
-  have hj := site.2.isLt
-  unfold address
-  omega
+attribute [local wram_arith] address
 
-/-- Physical addresses distinguish the processor and bit coordinates. -/
+/-- Every processor bit lies in the rectangle of `p * n` cells. -/
+theorem address_lt {p n : ℕ} (base : ℕ) (site : Slot p n) : address base site < base + p * n := by
+  have := site.1.isLt
+  have := site.2.isLt
+  stride_omega
+
+/-- Distinct processor bits have distinct addresses. -/
 theorem address_injective {p n : ℕ} (base : ℕ) :
     Function.Injective (address (p := p) (n := n) base) := by
   intro i j h
-  apply finProdFinEquiv.injective
-  apply Fin.ext
-  simp only [address] at h
-  simp only [finProdFinEquiv_apply_val, Nat.mul_comm n]
-  omega
+  have := i.2.isLt
+  have := j.2.isLt
+  unfold address at h
+  exact Prod.ext (Fin.ext (by stride_omega)) (Fin.ext (by stride_omega))
 
-/-- The wiring word seen by a signed processor under a global linker assignment. -/
+/-- The bit of processor `i` at offset `j` under the link assignment `bits`: the bit of its link
+at a link endpoint, and its literal elsewhere. -/
 noncomputable def word {p n links : ℕ} (D : Diagram p n links)
     (bits : BitString links) (i : Fin p) (j : Fin n) : Bool :=
   Function.extend D.endpoint (fun e => bits e.1) D.literal (i, j)
 
-/-- The canonical physical tape of generated endpoint coordinates. -/
+/-- A link endpoint reads the bit of its link. -/
+theorem word_endpoint {p n links : ℕ} (D : Diagram p n links) (bits : BitString links)
+    (u : Fin links × Fin 2) : word D bits (D.endpoint u).1 (D.endpoint u).2 = bits u.1 :=
+  D.endpoint.injective.extend_apply (fun e => bits e.1) D.literal u
+
+/-- A slot that is not a link endpoint reads its literal. -/
+theorem word_of_notMem {p n links : ℕ} (D : Diagram p n links) (bits : BitString links)
+    (s : Slot p n) (hs : s ∉ Set.range D.endpoint) : word D bits s.1 s.2 = D.literal s :=
+  Function.extend_apply' _ _ _ hs
+
+/-- The endpoint tape at `src`: four words per link, the processor and the bit offset of each of
+its two endpoints. -/
 structure EndpointTape {p n links : ℕ} (D : Diagram p n links) (src : ℕ) (mem : ℕ → ℕ) : Prop where
   /-- The processor of an endpoint is the first word of its two-word record. -/
   processor : ∀ u : Fin links × Fin 2,
     mem (src + 4 * u.1.val + 2 * u.2.val) = (D.endpoint u).1.val
-  /-- The literal bit offset is the second word. -/
+  /-- The bit offset of an endpoint is the second word of its record. -/
   slot : ∀ u : Fin links × Fin 2,
     mem (src + 4 * u.1.val + 2 * u.2.val + 1) = (D.endpoint u).2.val
 
-/-- Every unpaired slot is already supplied by the literal processor template. -/
+/-- The rectangle at `base` holds the literal of every slot that is not a link endpoint. -/
 @[expose] def LiteralTape {p n links : ℕ} (D : Diagram p n links) (base : ℕ) (mem : ℕ → ℕ) : Prop :=
   ∀ s, s ∉ Set.range D.endpoint → mem (address base s) = (D.literal s).toNat
 
-/-- Fill the matched endpoint cells with their unique common bits, keeping all other cells. -/
+/-- The memory `mem` with the bit of each link written at the addresses of both its endpoints. -/
 noncomputable def install {p n links : ℕ} (D : Diagram p n links) (base : ℕ)
     (mem : ℕ → ℕ) (bits : BitString links) : ℕ → ℕ :=
   Function.extend (address base ∘ D.endpoint) (fun u => (bits u.1).toNat) mem
 
-/-- Each physical processor word is the literal word of the signed contraction. -/
+/-- Over a literal tape, the installed rectangle holds the processor words of the assignment. -/
 theorem install_word {p n links : ℕ} (D : Diagram p n links) (base : ℕ)
     (mem : ℕ → ℕ) (hlit : LiteralTape D base mem) (bits : BitString links) (i : Fin p) (j : Fin n) :
     install D base mem bits (address base (i, j)) = (word D bits i j).toNat := by
-  classical
   by_cases h : (i, j) ∈ Set.range D.endpoint
   · obtain ⟨u, hu⟩ := h
-    have hi := (address_injective base).comp D.endpoint.injective
-    unfold word
-    rw [← hu, install, show address base (D.endpoint u) = (address base ∘ D.endpoint) u from rfl,
-      hi.extend_apply, D.endpoint.injective.extend_apply]
-  · have ho : ¬∃ u, (address base ∘ D.endpoint) u = address base (i, j) := by
-      rintro ⟨u, hu⟩
-      exact h ⟨u, address_injective base hu⟩
-    rw [install, Function.extend_apply' _ _ _ ho, word, Function.extend_apply' _ _ _ h]
+    have hw : word D bits i j = bits u.1 := by simpa only [hu] using word_endpoint D bits u
+    rw [hw, ← hu, install,
+      show address base (D.endpoint u) = (address base ∘ D.endpoint) u from rfl,
+      ((address_injective base).comp D.endpoint.injective).extend_apply]
+  · have ho : ¬∃ u, (address base ∘ D.endpoint) u = address base (i, j) :=
+      fun ⟨u, hu⟩ => h ⟨u, address_injective base hu⟩
+    rw [install, Function.extend_apply' _ _ _ ho, word_of_notMem D bits (i, j) h]
     exact hlit _ h
 
 /-- Endpoints sharing an address must write the bit of the same link. -/
@@ -121,12 +165,12 @@ private theorem installed_injective {p n k : ℕ} {e : Fin k × Fin 2 → Slot p
   rw [(slotValues he base a).extend_apply, (slotValues he base b).extend_apply] at hh
   exact (by decide : Function.Injective Bool.toNat) hh
 
-/-- The complete assignment can be read back from either endpoint of every link. -/
+/-- The installed memory determines the link assignment. -/
 theorem install_injective {p n links : ℕ} (D : Diagram p n links) (base : ℕ) (mem : ℕ → ℕ) :
     Function.Injective (install D base mem) :=
   installed_injective (D.endpoint.injective.factorsThrough Prod.fst) base mem
 
-/-- Only linked endpoint cells can change. -/
+/-- Installing changes no cell outside the link endpoints. -/
 theorem install_unlinked {p n links : ℕ} (D : Diagram p n links) (base : ℕ) (mem : ℕ → ℕ)
     (bits : BitString links) {a : ℕ} (h : a ∉ Set.range (address base ∘ D.endpoint)) :
     install D base mem bits a = mem a :=
@@ -153,10 +197,12 @@ private def putBit : Code .exact 10 := ram_exact[
 private def draw : Code .exact 10 := .seq (.rand bit one) putBit
 private def body : Code .exact 10 := .seq readPair draw
 
-/-- Fixed program assigning a fair bit to every pair of slots in the prepared public wiring. -/
+/-- The linker loop: while links remain, read the addresses of both endpoints of the next link
+from the tape, draw a fair bit and write it at both addresses. -/
 def code : Code .exact 10 := .loop (.lt zero remaining) body
 
-/-- Native linker registers from the endpoint tape and the output rectangle. -/
+/-- The registers of the linker: the endpoint tape at `src`, the number of links, and the
+rectangle at `base` of processors of `n` bits. -/
 @[expose] def initial (src links base n : ℕ) (mem : ℕ → ℕ) : Data 10 :=
   ⟨![src, links, base, n, 0, 1, 0, 0, 0, 0], mem⟩
 
@@ -207,20 +253,7 @@ private theorem readPair_exec {p n w base : ℕ} (q : State) (a : Pair p n)
     Exec w readPair (q.data base n) ((prepared q base a).data base n) 14 := by
   have hleft := hfit.of_le (address_lt base a.1).le
   have hright := hfit.of_le (address_lt base a.2).le
-  have hl : Fits w (a.1.1.val * n + a.1.2.val) := hleft.of_le (by unfold address; omega)
-  have hr : Fits w (a.2.1.val * n + a.2.2.val) := hright.of_le (by unfold address; omega)
-  have hmulL := hl.of_le (Nat.le_add_right (a.1.1.val * n) a.1.2.val)
-  have hmulR := hr.of_le (Nat.le_add_right (a.2.1.val * n) a.2.2.val)
-  have hc1 : Fits w (q.cursor + 1) := hsrc.of_le (by omega)
-  have hc2 : Fits w (q.cursor + 2) := hsrc.of_le (by omega)
-  have hc3 : Fits w (q.cursor + 3) := hsrc.of_le (by omega)
-  have hp2 : q.cursor + 1 + 1 = q.cursor + 2 := by omega
-  have hp3 : q.cursor + 2 + 1 = q.cursor + 3 := by omega
-  have hp4 : q.cursor + 3 + 1 = q.cursor + 4 := by omega
-  have hla : Fits w (base + (a.1.1.val * n + a.1.2.val)) := by
-    simpa only [address, Nat.add_assoc] using hleft
-  have hra : Fits w (base + (a.2.1.val * n + a.2.2.val)) := by
-    simpa only [address, Nat.add_assoc] using hright
+  unfold address at hleft hright
   have ho : (![q.cursor, q.remaining, base, n, 0, 1, q.left, q.right, q.offset, q.bit] :
       Fin 10 → ℕ) one = 1 := rfl
   have hw : (![q.cursor, q.remaining, base, n, 0, 1, q.left, q.right, q.offset, q.bit] :
@@ -228,8 +261,7 @@ private theorem readPair_exec {p n w base : ℕ} (q : State) (a : Pair p n)
   have hb : (![q.cursor, q.remaining, base, n, 0, 1, q.left, q.right, q.offset, q.bit] :
       Fin 10 → ℕ) baseReg = base := rfl
   refine WP.Exact.exec ?_
-  wram_exec [readPair, readEndpoint, State.data, ho, hw, hb, h0, h1, h2, h3,
-    hmulL, hmulR, hl, hr, hla, hra, hc1, hc2, hc3, hsrc, hp2, hp3, hp4]
+  wram_exec [readPair, readEndpoint, State.data, ho, hw, hb, h0, h1, h2, h3]
   · apply Data.ext
     · funext i
       fin_cases i <;>
@@ -242,14 +274,10 @@ private theorem readPair_exec {p n w base : ℕ} (q : State) (a : Pair p n)
 private theorem putBit_exec {w base n : ℕ} (q : State) (b : Bool)
     (hp : 0 < q.remaining) (hc : Fits w q.remaining) :
     Exec w putBit ((q.data base n).set bit b.toNat) ((writeState q b).data base n) 3 := by
-  have hsub := hc.of_le (Nat.sub_le q.remaining 1)
   refine WP.Exact.exec ?_
-  wram_exec [putBit, State.data, hsub, (by omega : 1 ≤ q.remaining)]
-  · apply Data.ext
-    · funext i
-      fin_cases i <;> rfl
-    · rfl
-  · exact Nat.succ_le_of_lt hp
+  wram_exec [putBit, State.data]
+  · exact Data.ext (by funext i; fin_cases i <;> rfl) rfl
+  · exact hp
 
 private theorem draw_exec {w base n : ℕ} (q : State) (h₁ : Fits w 1)
     (hp : 0 < q.remaining) (hc : Fits w q.remaining) :
@@ -257,29 +285,21 @@ private theorem draw_exec {w base n : ℕ} (q : State) (h₁ : Fits w 1)
       ((fun b : Fin 2 => ((writeState q (finTwoEquiv b)).data base n, 4)) <$>
         ProbComp.unifFin 1) := by
   let x := q.data base n
-  let m : ProbComp (Data 10 × ℕ) := do
-    let b ← ProbComp.unifFin 1
-    pure (x.set bit b.val, 1)
   let next (y : Data 10) : ProbComp (Data 10 × ℕ) :=
     pure ((writeState q (decide (y.regs bit = 1))).data base n, 3)
-  have hdraw : ExecRand (B := .exact) w (.rand bit one) x m := ExecRand.rand h₁
-  have hstep (a : Data 10 × ℕ) (ha : a ∈ m.support) : ExecRand w putBit a.1 (next a.1) := by
-    obtain ⟨b, _, hb⟩ := OracleComp.mem_supportWith_bind_iff.mp ha
-    have he := OracleComp.eq_of_mem_supportWith_pure hb
-    subst a
-    have hval : (finTwoEquiv b).toNat = b.val := by fin_cases b <;> rfl
-    have htest : decide ((x.set bit b.val).regs bit = 1) = finTwoEquiv b := by
-      fin_cases b <;> rfl
-    simp only [next, htest]
-    rw [← hval]
-    exact (putBit_exec q (finTwoEquiv b) hp hc).execRand
-  have hrun := ExecRand.seq (m₂ := next) hdraw hstep
+  have hrun := ExecRand.seq (ExecRand.rand (B := .exact) (dst := bit) (src := one) (x := x) h₁)
+    (m₂ := next) fun a ha => by
+      supp_cases ha with ⟨b, rfl⟩
+      have hval : (finTwoEquiv b).toNat = b.val := by fin_cases b <;> rfl
+      have htest : decide ((x.set bit b.val).regs bit = 1) = finTwoEquiv b := by
+        fin_cases b <;> rfl
+      simp only [next, htest]
+      rw [← hval]
+      exact (putBit_exec q (finTwoEquiv b) hp hc).execRand
   unfold draw
   convert hrun using 1
-  simp only [m, next, ← bind_pure_comp, bind_assoc, pure_bind]
-  apply congrArg (fun k => ProbComp.unifFin 1 >>= k)
-  funext b
-  fin_cases b <;> rfl
+  simp only [next, ← bind_pure_comp, bind_assoc, pure_bind]
+  exact congrArg (ProbComp.unifFin 1 >>= ·) (funext fun b => by fin_cases b <;> rfl)
 
 private def Pair.row {p n : ℕ} (a : Pair p n) : Fin 4 → ℕ :=
   ![a.1.1.val, a.1.2.val, a.2.1.val, a.2.2.val]
@@ -291,7 +311,7 @@ private theorem body_exec {p n w base : ℕ} (q : State) (a : Pair p n)
     ExecRand w body (q.data base n)
       ((fun b : Fin 2 => ((step q base a (finTwoEquiv b)).data base n, 18)) <$>
         ProbComp.unifFin 1) := by
-  have h₁ : Fits w 1 := hsrc.of_le (by omega)
+  have h₁ : Fits w 1 := by fits
   have hread := readPair_exec q a hsrc hfit (hin 0) (hin 1) (hin 2) (hin 3)
   have h := hread.seqRand (draw_exec (base := base) (n := n) (prepared q base a) h₁ hp hc)
   unfold body
@@ -333,44 +353,37 @@ private theorem loop_exec {p n w base k : ℕ} (q : State) (pairs : Fin k → Pa
     have hgo : (Cond.lt zero remaining).Holds (q.data base n) := by
       change 0 < q.remaining
       omega
-    have hc : Fits w q.remaining := hfit.of_le (by omega)
-    have hs : Fits w (q.cursor + 4) := hfit.of_le (by omega)
+    have hc : Fits w q.remaining := by fits
+    have hs : Fits w (q.cursor + 4) := by fits
     have hrow (f : Fin 4) : q.mem (q.cursor + f.val) = (pairs 0).row f := by
       simpa only [Fin.val_zero, Nat.mul_zero, Nat.add_zero] using hin 0 f
     have hbody := body_exec q (pairs 0) hgo hc hs hfit hrow
     let next (x : Data 10) := (fun bits =>
       ((finish (asState x) base (pairs ∘ Fin.succ) bits).data base n, 20 * k + 2)) <$>
         PackedWords.orderedBits k
-    have h := ExecRand.loop_iter (ml := next) hgo hbody (by
-      intro z hz
-      obtain ⟨b, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
+    have h := ExecRand.loop_iter (ml := next) hgo hbody fun z hz => by
+      supp_cases hz with ⟨b, rfl⟩
       simp only [next, asState_data]
       let q' := step q base (pairs 0) (finTwoEquiv b)
       have hnext : q'.cursor = q.cursor + 4 := rfl
-      have hremain : q'.remaining = k := by
-        change q.remaining - 1 = k
-        omega
-      have hsep' : q'.cursor + 4 * k ≤ base := by rw [hnext]; omega
-      refine ih q' (pairs ∘ Fin.succ) hremain hsep' ?_
-      intro i f
+      refine ih q' (pairs ∘ Fin.succ) (by change q.remaining - 1 = k; omega)
+        (by rw [hnext]; omega) fun i f => ?_
       rw [hnext]
       have hj : q.cursor + 4 + 4 * i.val + f.val < base := by
         have h := i.isLt
         have hf := f.isLt
         omega
-      rw [step_mem _ _ _ _ (by unfold address; omega) (by unfold address; omega)]
+      rw [step_mem _ _ _ _ (by wram_omega) (by wram_omega)]
       have hi := hin i.succ f
       rw [Fin.val_succ] at hi
       simpa only [Function.comp_apply,
-        show q.cursor + 4 * (i.val + 1) = q.cursor + 4 + 4 * i.val by omega] using hi)
+        show q.cursor + 4 * (i.val + 1) = q.cursor + 4 + 4 * i.val by omega] using hi
     unfold code
     convert h using 1
     simp only [PackedWords.orderedBits_succ, next, ← bind_pure_comp, bind_assoc, pure_bind,
       asState_data, finish_cons]
-    apply congrArg (fun h => ProbComp.unifFin 1 >>= h)
-    funext b
-    apply congrArg (fun h => PackedWords.orderedBits k >>= h)
-    funext bits
+    refine congrArg (ProbComp.unifFin 1 >>= ·) (funext fun b =>
+      congrArg (PackedWords.orderedBits k >>= ·) (funext fun bits => ?_))
     congr 2
     omega
 
@@ -440,7 +453,7 @@ private theorem finish_mem {p n k : ℕ} {e : Fin k × Fin 2 → Slot p n}
   · rw [Function.extend_apply' _ _ _ h]
     exact hframe j (fun u hu => h ⟨u, hu.symm⟩)
 
-/-- Twenty ticks per link and two final loop-exit ticks. -/
+/-- The running time of the linker: twenty steps per link and two to exit the loop. -/
 @[expose] def ticks (links : ℕ) : ℕ := 20 * links + 2
 
 private theorem exec_slots {p n links : ℕ} (e : Fin links × Fin 2 → Slot p n)
@@ -448,9 +461,7 @@ private theorem exec_slots {p n links : ℕ} (e : Fin links × Fin 2 → Slot p 
     (hsep : src + 4 * links ≤ base) (hfit : Fits w (base + p * n))
     (hproc : ∀ u, mem (src + 4 * u.1.val + 2 * u.2.val) = (e u).1.val)
     (hslot : ∀ u, mem (src + 4 * u.1.val + 2 * u.2.val + 1) = (e u).2.val) :
-    ExecRandLaw w code (initial src links base n mem)
-      (fun y => ∀ j, j ∉ Set.range (address base ∘ e) → y.mem j = mem j)
-      (ticks links) links (·.mem)
+    ExecRandLaw w code (initial src links base n mem) (fun _ => True) (ticks links) links (·.mem)
       ((PMF.uniformOfFintype (BitString links)).map fun bits =>
         Function.extend (address base ∘ e) (fun u => (bits u.1).toNat) mem) ∧
     AtDepth links (codeComp w code (initial src links base n mem)) := by
@@ -469,38 +480,33 @@ private theorem exec_slots {p n links : ℕ} (e : Fin links × Fin 2 → Slot p 
   have hr : ExecRand w code (initial src links base n mem) m :=
     loop_exec q (pairsOf e) rfl hsep hfit hin
   have hd : AtDepth links m := (PackedWords.orderedBits_depth links).map obs
-  refine ⟨⟨m, hr, PackedWords.depth_bounded hd, ?_, ?_⟩,
-    hr.codeComp_eq.symm ▸ hd⟩
+  refine ⟨⟨m, hr, hd.isQueryBounded, ?_, ?_⟩, hr.codeComp_eq.symm ▸ hd⟩
   · intro z hz
-    obtain ⟨bits, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
-    refine ⟨fun j hj => ?_, le_rfl⟩
-    change (finish q base (pairsOf e) bits).mem j = mem j
-    rw [finish_mem he]
-    exact Function.extend_apply' _ _ _ hj
+    supp_cases hz [m] with ⟨bits, -, rfl⟩
+    exact ⟨trivial, le_rfl⟩
   · simp only [m, Functor.map_map, ProbComp.eval_map, PackedWords.orderedBits_eval, obs, State.data,
       finish_mem he, q]
 
-/-- The native program draws exactly once per link. Its memory law has one occurrence per
-assignment and every cell outside the linked endpoints is preserved. -/
+/-- The linker halts within `ticks links` steps and makes exactly one fair binary choice per
+link. Its final memory is `install` of a uniformly random link assignment. The postcondition is
+trivial: the law determines the final memory on every path, so `ExecRandLaw.withSupport` and
+`install_unlinked` give that every cell outside the link endpoints is unchanged. -/
 theorem exec {p n links : ℕ} (D : Diagram p n links) (w src base : ℕ) (mem : ℕ → ℕ)
     (hsep : src + 4 * links ≤ base) (hfit : Fits w (base + p * n))
     (htape : EndpointTape D src mem) :
-    ExecRandLaw w code (initial src links base n mem)
-      (fun y => ∀ j, j ∉ Set.range (address base ∘ D.endpoint) → y.mem j = mem j)
-      (ticks links) links (·.mem)
+    ExecRandLaw w code (initial src links base n mem) (fun _ => True) (ticks links) links (·.mem)
       ((PMF.uniformOfFintype (BitString links)).map (install D base mem)) ∧
     AtDepth links (codeComp w code (initial src links base n mem)) :=
   exec_slots D.endpoint (D.endpoint.injective.factorsThrough Prod.fst) w src base mem
     hsep hfit htape.processor htape.slot
 
-/-- Inputs are word-sized under the physical endpoint and counter bounds. -/
-theorem initial_fits {p n links w : ℕ} (src base : ℕ) (mem : ℕ → ℕ)
-    (hsep : src + 4 * links ≤ base) (hfit : Fits w (base + p * n))
-    (hn : Fits w n) (h₁ : Fits w 1) (i : Fin 10) :
-    Fits w ((initial src links base n mem).regs i) := by
-  have hs : Fits w src := hfit.of_le (by omega)
-  have hk : Fits w links := hfit.of_le (by omega)
-  have hb : Fits w base := hfit.of_le (by omega)
+/-- If the endpoint tape lies below the rectangle, the initial registers of the linker fit in a
+word when the rectangle base, the processor width and the constant one do. -/
+theorem initial_fits {n links w : ℕ} (src base : ℕ) (mem : ℕ → ℕ)
+    (hsep : src + 4 * links ≤ base) (hb : Fits w base) (hn : Fits w n) (h₁ : Fits w 1)
+    (i : Fin 10) : Fits w ((initial src links base n mem).regs i) := by
+  have hs : Fits w src := by fits
+  have hk : Fits w links := by fits
   have hz := fits_zero w
   fin_cases i <;> first | exact hs | exact hk | exact hb | exact hz | exact h₁ | exact hn
 

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictiona
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SpectralDiagonal
 import CslibFrontier.Foundations.Geometry.CAT0.ProdLp
 public import CslibFrontier.Probability.SupplierNearStar
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Vandermonde
 
 /-!
 # Packing at centered unit stars
@@ -51,10 +52,8 @@ theorem exists_vandermonde_matrix_near_star (S : SpectralSpace K X) (C : SiteCon
   obtain ⟨ξ, hξ, _, hbound⟩ := S.exists_vandermonde_near_star C hhom hconv
     finProdFinEquiv.symm hdim (by omega) hq u hbar hunit θ (by simpa using hM) (fun _ => rfl)
   refine ⟨ξ, hξ, ?_⟩
-  have hmat : (rectVandermonde ξ 1 (d * q / 2)).transpose = vandMat (d * q / 2) ξ := by
-    ext r i
-    simp [Matrix.transpose_apply, rectVandermonde_apply, vandMat, powVec]
-  rw [hmat, exteriorValue_eq_supplierValue S _ (iSup_colSub_vandMat ξ hξ (by omega))]
+  rw [exteriorValue_eq_supplierValue S _
+    (iSup_colSub_transpose_rectVandermonde ξ hξ (by omega))]
   apply EReal.coe_le_coe
   change ∑ l, Real.softplus (θ l) - _ ≤ S.supplierValue _ _
   have heq : (↑(d * q) : ℝ) / (q : ℝ) ^ 2 = (d : ℝ) / q := by

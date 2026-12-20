@@ -12,6 +12,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
+import CslibFrontier.Probability.Guessing.UniformList
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum
@@ -468,7 +469,8 @@ private theorem heapBcsFlagged_step_bad_le [BEq Stmt] [BEq Chal] [Fintype Chal] 
       change ((BitString.uniformList σ).map fun a => (a, (qMT, a) :: trMT)).toOuterMeasure _ ≤ _
       rw [PMF.toOuterMeasure_map_apply]
       refine ((BitString.uniformList σ).toOuterMeasure.mono fun ans hans => ?_).trans
-        ((toOuterMeasure_uniformList_mem_list_le σ (bcsForbiddenDigests r (trMT, trFS))).trans ?_)
+        ((PMF.toOuterMeasure_uniformList_mem_list_le σ
+          (bcsForbiddenDigests r (trMT, trFS))).trans ?_)
       · simpa only [Set.mem_preimage, Set.mem_ofPred_eq, FlagBad, true_and,
           decide_eq_true_eq] using hans
       · gcongr
@@ -841,7 +843,7 @@ private theorem heapWitness5Verify_mem_support :
     dsimp only [StateT.run]
     refine ⟨(0, [((false, [sib], []), 0)]), ?_,
       Prod.ext (funext fun i => Fin.eq_zero i ▸ rfl) rfl⟩
-    rw [memoize_of_none _ _ _ rfl]
+    rw [memoize_nil]
     simp only [pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
     exact ⟨0, hunif 0, rfl⟩
   · simp only [RandomOracle.run_interpret_memoizeSum_liftLeft, heapBcsVerifyOpeningsProg, prf,

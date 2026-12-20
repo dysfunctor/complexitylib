@@ -28,7 +28,7 @@ public section
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler.LinkerWords
 
-open Cslib.Probability BinaryChoice GuessFrame
+open Cslib.Probability BinaryChoice
 
 /-- A well-formed wiring diagram together with an embedded family of free exterior sites
 disjoint from all linked endpoints. -/
@@ -134,7 +134,7 @@ theorem word_endpoint (F : FreeDiagram p n links free) (bits : BitString (links 
       bits (Fin.castAdd free u.1) := by
   unfold word
   simpa only [VerifierDiagram.assignedDiagram_endpoint] using
-    VerifierDiagram.word_endpoint
+    LinkerWords.word_endpoint
       (ExteriorChoices.assignedDiagram F.diagram F.site (fun k => bits (Fin.natAdd links k)))
       (fun l => bits (Fin.castAdd free l)) u
 
@@ -149,7 +149,7 @@ theorem word_site (F : FreeDiagram p n links free) (bits : BitString (links + fr
     rintro ⟨u, hu⟩
     rw [VerifierDiagram.assignedDiagram_endpoint] at hu
     exact F.disjoint k u hu.symm
-  rw [VerifierDiagram.word_of_not_linked _ _ _ hnot]
+  rw [LinkerWords.word_of_notMem _ _ _ hnot]
   exact VerifierDiagram.assignedDiagram_literal_site F.diagram F.site _ k
 
 /-- Any remaining slot reads the diagram's template literal. -/
@@ -162,7 +162,7 @@ theorem word_of_not_mem (F : FreeDiagram p n links free) (bits : BitString (link
       (ExteriorChoices.assignedDiagram F.diagram F.site
         (fun k => bits (Fin.natAdd links k))).endpoint := by
     simpa only [VerifierDiagram.assignedDiagram_endpoint] using hs.1
-  rw [VerifierDiagram.word_of_not_linked _ _ _ hnot]
+  rw [LinkerWords.word_of_notMem _ _ _ hnot]
   exact VerifierDiagram.assignedDiagram_literal_of_not_site F.diagram F.site _ s hs.2
 
 /-- The canonical physical tape of endpoint and self-link coordinates. -/
@@ -239,8 +239,7 @@ theorem exec (F : FreeDiagram p n links free) (w src base : ℕ) (mem : ℕ → 
     (hsep : src + 4 * (links + free) ≤ base) (hfit : Fits w (base + p * n))
     (htape : F.EndpointTape src mem) :
     ExecRandLaw w code (initial src (links + free) base n mem)
-      (fun y => ∀ j, j ∉ Set.range (address base ∘ F.endpointSlot) → y.mem j = mem j)
-      (ticks (links + free)) (links + free) (·.mem)
+      (fun _ => True) (ticks (links + free)) (links + free) (·.mem)
       ((PMF.uniformOfFintype (BitString (links + free))).map (F.install base mem)) ∧
     AtDepth (links + free) (codeComp w code (initial src (links + free) base n mem)) := by
   exact exec_slots F.endpointSlot F.slot_fst w src base mem hsep hfit htape.processor htape.slot

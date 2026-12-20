@@ -304,7 +304,7 @@ instance : DagCodeFamilySums AugFamily where
     induction k with
     | zero => cases fam <;> rfl
     | succ m ih =>
-      rw [Dag.dagPrefix_succ, ← ih]
+      rw [dagPrefix_succ, ← ih]
       cases fam with
       | broadcastSources count k width =>
         simp [sizeSum, DagCodeFamily.member, memberCode, sourcePair]; omega
@@ -327,7 +327,7 @@ instance : DagCodeFamilySums AugFamily where
     induction k with
     | zero => rfl
     | succ m ih =>
-      rw [Dag.dagPrefix_succ, ← ih]
+      rw [dagPrefix_succ, ← ih]
       cases fam with
       | broadcastSources _ _ _ => simp [outputSum, DagCodeFamily.member, memberCode]
       | broadcastLinks _ _ _ =>
@@ -338,7 +338,7 @@ instance : DagCodeFamilySums AugFamily where
     induction k with
     | zero => cases fam <;> rfl
     | succ m ih =>
-      rw [Dag.dagPrefix_succ, ← ih]
+      rw [dagPrefix_succ, ← ih]
       cases fam with
       | broadcastSources count k width =>
         simp [aritySum, DagCodeFamily.member, memberCode, sourcePair, dagArity]; omega

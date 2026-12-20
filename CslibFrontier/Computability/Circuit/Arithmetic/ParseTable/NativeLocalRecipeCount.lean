@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorClaimRowEncoding
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeTypedHistoryClaims
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipe
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorClaims
-import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativePaidPadding
+import CslibFrontier.Foundations.Data.BitString.Prefix
 import Mathlib.Data.Fin.Tuple.Take
 import Mathlib.Data.List.GetD
 
@@ -35,7 +34,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.Recipe
 
-open Cslib.Circuits.Arithmetic.ParseTable CompressorClaims NativePaidPadding
+open Cslib.Circuits.Arithmetic.ParseTable CompressorClaims
 
 /-- Accept a padded guess `word` for the claim words `claim` and the received bits `rec`:
 the hidden width fits, the bits beyond it are zero, the recipe admits the hidden word, each
@@ -122,10 +121,12 @@ theorem card_recipeVerdict (rep : Represents R eval v bank recOf lowerRec order 
     exact (all_drop_ofFn_iff R.hidden w).mp h.1.2
   unfold CompressorClaims.multiplicity
   refine Nat.card_congr (((Equiv.subtypeSubtypeEquivSubtype tail).symm).trans
-    (Equiv.subtypeEquiv ((paddedEquiv fits).symm.trans rep.word.symm) fun p => ?_))
+    (Equiv.subtypeEquiv ((BitString.zeroExtendEquiv fits).symm.trans rep.word.symm)
+      fun p => ?_))
   rw [eval.claimTest_eq_some_iff v bank bits oldOk width, ← checks_iff rep bits oldOk old oldSpec]
-  have front : List.ofFn (rep.word (((paddedEquiv fits).symm.trans rep.word.symm) p)) =
-      (List.ofFn p.val).take R.hidden := by
+  have front :
+      List.ofFn (rep.word (((BitString.zeroExtendEquiv fits).symm.trans rep.word.symm) p)) =
+        (List.ofFn p.val).take R.hidden := by
     simp only [Equiv.trans_apply, Equiv.apply_symm_apply]
     exact Fin.ofFn_take_eq_take_ofFn fits p.val
   rw [front, recipeVerdict, decide_eq_true fits, (all_drop_ofFn_iff R.hidden p.val).mpr p.property,

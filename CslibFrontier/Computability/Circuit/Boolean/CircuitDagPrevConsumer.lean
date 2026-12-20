@@ -13,125 +13,106 @@ public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagWireSort
 public import CslibFrontier.Computability.Circuit.Boolean.WireExprSupport
 import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
 import CslibFrontier.Computability.Circuit.Encoding.FamilyLookup
-import CslibFrontier.Algorithms.Lean.Query.BinarySearch.FlatMap
 
 /-!
-# Previous and last consumer queries on a `Dag`
+# Argument wires and output preimages of a circuit DAG node
 
-To reconstruct the fanout chain links (`PairSweep.upstream`) and terminal port locations of a
-circuit realized by a `Dag` without building its code, we need, for a wire `w` and consumer bound
-`k`, the largest consumer `k' < k` reading `w`.
+A wire of a circuit code is read by the gate arguments and by the outputs. A search for the
+previous reader of a wire, before a given position in this order, has to locate those readers
+in a shared `Dag` without building its code. This file supplies the pieces that do not involve
+the search itself.
 
-Argument wires of a raw code `cd` form the flat list `argWires cd := cd.1.flatMap Prod.snd`, and
-consumer `k` reads `(argWires cd ++ cd.2)[k]?`. We compute the largest index `< k` matching `w`
-in three cooperating descents:
+Argument wires form the flat list `argWires cd`, and position `k` among the readers of node `i`
+holds `(argWires (D.code i) ++ (D.code i).2)[k]?`. The wire-range invariant `Dag.WiresBounded`
+extends the arity agreements `Dag.GateOutputArities`: every code in a `Dag` numbers its wires
+below its input and gate count, and so does every member of a family node.
 
-* `Dag.allGates`: a cached Boolean table marking nodes whose every output is a gate wire (`≥ n`).
-  When the later child `d` of `comp n d c` has `allGates d = true`, no output of `comp` can carry
-  a wire of `c`; when the earlier child `c` has `allGates c = true`, `d` reads no input wire of
-  `comp` at all.
-* `Dag.outPreimagesDesc`: exact output preimage enumeration for bounded-fanout wires, returning
-  `none` when hitting a shared constant gate of a `.subst` node.
-* `Dag.argPrevPredDesc` and `Dag.argPrevDesc`: return a `PrevResult` (`hit j`, `miss`, or
-  `unknown`), using a sound support interval `[lo, hi)` and a fallback budget on `parallel` nodes
-  to answer constant-wire queries in `O(|nodes| ^ (budget + 1))` calls while guaranteeing that
-  every `hit` and `miss` is unconditionally exact.
+At a composition `comp n d c`, a wire `w` of the earlier part `c` reaches an output only through
+outputs of `c` that carry `w`. `Dag.outPreimagesDesc` lists those outputs by descent. It answers
+`none` when `w` is a constant of a substitution node, since such a gate may be shared by many
+outputs. Families of codes supply the members that can read an input wire through
+`DagCodeFamilyPrev`. `Dag.outSupportDesc` returns an interval that contains every output carrying
+`w`, without that restriction.
 
 ## Main definitions
 
-* `argWires` lists the argument wires in consumer order.
-* `CodeBounded`, `Dag.WiresBounded`: wire-range invariant satisfied by every typed `Circuit.code`.
-* `DagCodeFamilyPrev`: preimage/all-gates interface for code families (`pi` and `balanced`).
-* `PrevResult`, `Dag.allGates`, `Dag.outSupportDesc`, `Dag.outPreimagesDesc`,
-  `Dag.argPrevPredDesc`, `Dag.argPrevDesc`.
+* `argWires`: the argument wires of a raw code in reading order.
+* `CodeBounded`, `Dag.WiresBounded`: the wire-range invariant of codes and `Dag`s.
+* `DagCodeFamilyPrev`: the members of a code family that may read an input wire.
+* `Dag.outSupportDesc`: an interval of outputs containing every output carrying a wire.
+* `Dag.outPreimagesDesc`: the outputs carrying a wire, by descent.
 
 ## Main results
 
-* `Dag.consumerWire_eq_allWires`: `consumerWire` reads `argWires (D.code i) ++ (D.code i).2`.
-* `Dag.allGates_spec`, `Dag.outSupportDesc_spec`, `Dag.outPreimagesDesc_spec`.
-* `Dag.argPrevPredDesc_sound`, `Dag.argPrevDesc_sound`.
+* `Dag.consumerWire_eq_allWires`: `Dag.consumerWire` reads argument wires, then outputs.
+* `codeBounded_circuit`: the code of a typed circuit satisfies the wire-range invariant.
+* `Dag.WiresBounded.balanced_pos`: the operator arity and member bounds at a nonempty balanced
+  node.
+* `Dag.outSupportDesc_spec`: every output carrying the wire lies in the interval.
+* `Dag.outPreimagesDesc_spec`: an answer `some os` lists exactly the outputs carrying the wire.
 -/
 
 @[expose] public section
 
 namespace Cslib.Circuits.Boolean
 
-open Circuit Cslib.Algorithms.Lean
+open Circuit
 
-@[simp] theorem WireExpr.wire_eq_eval (f : WireExpr) (j : ℕ) :
-    DagWireMap.wire f j = f.eval j := rfl
-
-/-- Locate the block containing position `x` among `k` blocks with prefix sums `S`. -/
-def dagLocate (S : ℕ → ℕ) (k x : ℕ) : ℕ :=
-  lowerBound (fun j => decide (S (j + 1) ≤ x)) 0 (k - 1)
-
-/-- The prefix interval containing an in-range entry. -/
-theorem Dag.dagLocate_prefix {q : List (Op × List ℕ) × List ℕ → ℕ}
-    {B : ℕ → List (Op × List ℕ) × List ℕ} {k x : ℕ} (hx : x < dagPrefix q B k) :
-    dagLocate (dagPrefix q B) k x < k ∧ dagPrefix q B (dagLocate (dagPrefix q B) k x) ≤ x ∧
-      x < dagPrefix q B (dagLocate (dagPrefix q B) k x + 1) := by
-  have hk : 0 < k := Nat.pos_of_ne_zero fun h => by simp [h, dagPrefix] at hx
-  obtain ⟨_, hj, hl, hr⟩ := lowerBound_bracket (fun t => dagPrefix q B t ≤ x)
-    (Nat.zero_le (k - 1)) (by simp [dagPrefix]) (by simpa [Nat.sub_add_cancel hk] using hx)
-  exact ⟨Nat.lt_of_le_pred hk hj, hl, lt_of_not_ge hr⟩
-
-private theorem familyOutput (n : ℕ) (B : ℕ → List (Op × List ℕ) × List ℕ) {k i j : ℕ}
-    (hj : j < k) (hlo : dagPrefix (·.2.length) B j ≤ i)
-    (hhi : i < dagPrefix (·.2.length) B (j + 1)) :
-    (Circuit.appendCodes n ((List.range k).map B)).2[i]? =
-      ((B j).2[i - dagPrefix (·.2.length) B j]?).map
-        (shiftCodeWire n (dagPrefix (·.1.length) B j)) := by
-  have hmem : ((List.range k).map B)[j]'(by simpa using hj) = B j := by simp
-  simpa only [hmem, dagPrefix] using!
-    (getElem?_appendCodes_snd n (isCodePrefix_range B k Prod.fst)
-      (isCodePrefix_range B k Prod.snd) i).1 j (by simpa using hj) hlo hhi
-
-/-! ### Flat argument wires and previous-index specification -/
+/-! ### Flat argument wires -/
 
 /-- All gate argument wires of a raw code, in gate-by-gate operand order. -/
 def argWires (cd : List (Op × List ℕ) × List ℕ) : List ℕ :=
   cd.1.flatMap Prod.snd
 
+/-- There is one argument wire for each argument slot. -/
 @[simp] theorem length_argWires (cd : List (Op × List ℕ) × List ℕ) :
     (argWires cd).length = dagArity cd.1 := by
   simp [argWires, dagArity, List.length_flatMap]
 
+/-- A code without gates has no argument wires. -/
 @[simp] theorem argWires_nil_fst (outs : List ℕ) : argWires ([], outs) = [] := rfl
 
+/-- A gate contributes its arguments before the argument wires of the later gates. -/
 @[simp] theorem argWires_cons_fst (x : Op × List ℕ) (xs : List (Op × List ℕ)) (outs : List ℕ) :
     argWires (x :: xs, outs) = x.2 ++ argWires (xs, outs) := rfl
 
+/-- Concatenating gate lists concatenates their argument wires. -/
 theorem argWires_append_fst (l₁ l₂ : List (Op × List ℕ)) (outs : List ℕ) :
     argWires (l₁ ++ l₂, outs) = argWires (l₁, []) ++ argWires (l₂, []) := by
   simp [argWires, List.flatMap_append]
 
+/-- Relabeling the gates relabels each argument wire. -/
 theorem argWires_map_dagRelabel (f : ℕ → ℕ) (l : List (Op × List ℕ)) (outs : List ℕ) :
     argWires (l.map (dagRelabel f), outs) = (argWires (l, [])).map f := by
   simp [argWires, dagRelabel, List.flatMap_map, List.map_flatMap]
 
+/-- A composition reads the earlier part's wires, then the later part's wires renamed. -/
 theorem argWires_compCode (n : ℕ) (d c : List (Op × List ℕ) × List ℕ) :
     argWires (Circuit.compCode n d c) = argWires c ++ (argWires d).map (compCodeWire n c) := by
   simp only [Circuit.compCode, argWires, List.flatMap_append, List.flatMap_map, List.map_flatMap]
 
+/-- An appended code reads the first part's wires, then the second part's wires shifted. -/
 theorem argWires_appendCode (n : ℕ) (c d : List (Op × List ℕ) × List ℕ) :
     argWires (Circuit.appendCode n c d) =
       argWires c ++ (argWires d).map (shiftCodeWire n c.1.length) := by
   simp only [Circuit.appendCode, argWires, List.flatMap_append, List.flatMap_map, List.map_flatMap]
 
-theorem argWires_dagParallelCode (n p : ℕ) (a b : List (Op × List ℕ) × List ℕ) :
+/-- A parallel code reads both parts' wires, each moved to its own input block. -/
+theorem argWires_parallelCode (n p : ℕ) (a b : List (Op × List ℕ) × List ℕ) :
     argWires (parallelCode n p a b) =
       (argWires a).map (shiftCodeWire n p) ++
         (argWires b).map (shiftCodeWire (n + p) a.1.length ∘ shiftCodeWire 0 n) := by
   rw [parallelCode_eq_shift, argWires_appendCode]
   simp only [shiftCode, argWires, List.length_map, List.flatMap_map, List.map_flatMap, List.map_map]
 
+/-- Copy `q` of a replicated code reads the copied wires renamed into copy `q`. -/
 theorem argWires_replicateCode (n k : ℕ) (c : List (Op × List ℕ) × List ℕ) :
     argWires (Circuit.replicateCode n k c) =
       (List.range k).flatMap fun q => (argWires c).map (replicateWire n c.1.length k q) := by
   simp only [Circuit.replicateCode, argWires, List.flatMap_assoc, List.flatMap_map,
     List.map_flatMap]
 
-theorem argWires_dagPropagateGates (count processed : ℕ) :
+private theorem argWires_dagPropagateGates (count processed : ℕ) :
     argWires (dagPropagateGates count processed, []) =
       (List.range processed).flatMap fun j =>
         [count + j, 2 * count + 2 * j, j, 2 * count + 2 * j + 1] := by
@@ -142,12 +123,14 @@ theorem argWires_dagPropagateGates (count processed : ℕ) :
       List.flatMap_singleton]
     rfl
 
+/-- Step `j` of the propagation circuit reads four wires. -/
 theorem argWires_dagPropagateCode (count : ℕ) :
     argWires (dagPropagateCode count) =
       (List.range count).flatMap fun j =>
         [count + j, 2 * count + 2 * j, j, 2 * count + 2 * j + 1] :=
   argWires_dagPropagateGates count count
 
+/-- Member `t` of an appended family contributes its wires, shifted by its gate prefix. -/
 theorem argWires_appendCodes (n : ℕ) (k : ℕ) (B : ℕ → List (Op × List ℕ) × List ℕ) :
     argWires (Circuit.appendCodes n ((List.range k).map B)) =
       (List.range k).flatMap fun t =>
@@ -162,7 +145,7 @@ theorem argWires_appendCodes (n : ℕ) (k : ℕ) (B : ℕ → List (Op × List �
 
 /-- The wire read by consumer `k` of node `i` is entry `k` of
 `argWires (D.code i) ++ (D.code i).2`. -/
-theorem Dag.consumerWire_eq_allWires {W S F : Type} [DagWireMap W] [DagSubstMap S]
+theorem Dag.consumerWire_eq_allWires {W S F : Type*} [DagWireMap W] [DagSubstMap S]
     [DagCodeFamily F] [DagCodeFamilySums F] {D : Dag W S F} (hD : D.ChildrenEarlier) (i k : ℕ) :
     D.consumerWire i k = (argWires (D.code i) ++ (D.code i).2)[k]? := by
   rw [Dag.consumerWire_eq_slots hD, Dag.consumerAt_eq_slots hD, List.getElem?_append,
@@ -177,7 +160,7 @@ theorem Dag.consumerWire_eq_allWires {W S F : Type} [DagWireMap W] [DagSubstMap 
     · rw [List.getElem?_map, List.getElem?_eq_none (by simp; omega), Option.map_none,
         Option.bind_none, List.getElem?_eq_none (by omega)]
 
-/-! ### Wire-range invariant for raw codes -/
+/-! ### Wire-range invariant -/
 
 /-- Every argument wire and every output wire of `cd` lies below `n + cd.1.length`. -/
 def CodeBounded (n : ℕ) (cd : List (Op × List ℕ) × List ℕ) : Prop :=
@@ -185,68 +168,152 @@ def CodeBounded (n : ℕ) (cd : List (Op × List ℕ) × List ℕ) : Prop :=
 
 /-- Every typed `Circuit.code` has bounded wires. -/
 theorem codeBounded_circuit {n m : ℕ} (C : Circuit signature n m) : CodeBounded n C.code := by
-  constructor
-  · intro w hw
-    simp only [argWires, Circuit.code, Program.code_eq_ofFn_lines, List.mem_flatMap,
-      List.mem_ofFn] at hw
-    obtain ⟨_, ⟨g, rfl⟩, hg⟩ := hw
-    simp only [Line.code, List.mem_ofFn] at hg
-    obtain ⟨a, rfl⟩ := hg
-    have hlt := ((C.program.lines g).wires a).toNat_lt
-    simp only [Circuit.code, Program.code_eq_ofFn_lines, List.length_ofFn]
-    omega
-  · intro w hw
-    simp only [Circuit.code, List.mem_ofFn] at hw
-    obtain ⟨o, rfl⟩ := hw
-    simpa [Circuit.code, Program.code_eq_ofFn_lines] using (C.outputs o).toNat_lt
+  obtain ⟨gates, -, outs⟩ := Circuit.isSome_ofCode_iff.1
+    (Option.isSome_iff_exists.2 ⟨C, Circuit.ofCode_code C⟩)
+  refine ⟨fun w hw => ?_, outs⟩
+  obtain ⟨g, hg, hwg⟩ := List.mem_flatMap.1 hw
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hg
+  exact ((gates.getElem j hj).2 w hwg).trans_le (by omega)
 
-/-- Well-formedness of wire ranges and child input/output arities across a `Dag`. -/
-def Dag.WiresBounded {W S F : Type} [DagWireMap W] [DagSubstMap S] [DagCodeFamily F]
-    (D : Dag W S F) : Prop :=
-  (∀ i : ℕ, CodeBounded (D.inputs i) (D.code i)) ∧
-  (∀ (i : ℕ) n d c, D.nodes[i]? = some (DagNode.comp n d c) →
-    D.inputs c = n ∧ D.inputs d = (D.code c).2.length) ∧
-  (∀ (i : ℕ) n c d, D.nodes[i]? = some (DagNode.append n c d) →
-    D.inputs c = n ∧ D.inputs d = n) ∧
-  (∀ (i : ℕ) n k c, D.nodes[i]? = some (DagNode.replicate n k c) → D.inputs c = n) ∧
-  (∀ (i : ℕ) n p a b, D.nodes[i]? = some (DagNode.parallel n p a b) →
-    D.inputs a = n ∧ D.inputs b = p) ∧
-  (∀ (i : ℕ) n op unit k fam, D.nodes[i]? = some (DagNode.balanced n op unit k fam) →
-    D.inputs unit = n ∧ D.inputs op = (D.code op).2.length + (D.code op).2.length ∧
-      (∀ t < k, CodeBounded n (DagCodeFamily.member fam t) ∧
-        (DagCodeFamily.member fam t).2.length = (D.code op).2.length)) ∧
-  (∀ (i : ℕ) n k fam, D.nodes[i]? = some (DagNode.pi n k fam) →
-    ∀ t < k, CodeBounded n (DagCodeFamily.member fam t)) ∧
-  (∀ (i : ℕ) n m ρ, D.nodes[i]? = some (DagNode.subst n m ρ) →
-    ∀ o < m, ∀ p, DagSubstMap.subst ρ o = .inl p → p < n)
+/-- Wire ranges across a `Dag`, on top of the arity agreements of its combining nodes. -/
+structure Dag.WiresBounded {W S F : Type*} [DagWireMap W] [DagSubstMap S] [DagCodeFamily F]
+    (D : Dag W S F) : Prop extends Dag.GateOutputArities D where
+  /-- Every node reads and outputs wires below its input and gate count. -/
+  code : ∀ i : ℕ, CodeBounded (D.inputs i) (D.code i)
+  /-- Every member of a balanced family reads the node's inputs. -/
+  balanced : ∀ (i : ℕ) n op unit k fam, D.nodes[i]? = some (DagNode.balanced n op unit k fam) →
+    ∀ t < k, CodeBounded n (DagCodeFamily.member fam t)
+  /-- A one-member family also has the operator arities of `join`, so that arguments over
+  subintervals of a family need not treat it apart. -/
+  single : ∀ (i : ℕ) n op unit fam, D.nodes[i]? = some (DagNode.balanced n op unit 1 fam) →
+    D.inputs op = (D.code op).2.length + (D.code op).2.length ∧
+      (DagCodeFamily.member fam 0).2.length = (D.code op).2.length
+  /-- Every member of a family node reads the node's inputs. -/
+  pi : ∀ (i : ℕ) n k fam, D.nodes[i]? = some (DagNode.pi n k fam) →
+    ∀ t < k, CodeBounded n (DagCodeFamily.member fam t)
+  /-- A substitution selects inputs below its input count. -/
+  subst : ∀ (i : ℕ) n m ρ, D.nodes[i]? = some (DagNode.subst n m ρ) →
+    ∀ o < m, ∀ p, DagSubstMap.subst ρ o = .inl p → p < n
 
-/-! ### Family preimage interface -/
+/-- At a balanced node with a nonempty family, the operator reads two outputs' worth of wires,
+and every member is bounded with the operator's output width. -/
+theorem Dag.WiresBounded.balanced_pos {W S F : Type*} [DagWireMap W] [DagSubstMap S]
+    [DagCodeFamily F] {D : Dag W S F} (h : D.WiresBounded) {i n op unit k : ℕ} {fam : F}
+    (hx : D.nodes[i]? = some (DagNode.balanced n op unit k fam)) (hk : 0 < k) :
+    D.inputs op = (D.code op).2.length + (D.code op).2.length ∧
+      ∀ t < k, CodeBounded n (DagCodeFamily.member fam t) ∧
+        (DagCodeFamily.member fam t).2.length = (D.code op).2.length := by
+  have widths : D.inputs op = (D.code op).2.length + (D.code op).2.length ∧
+      ∀ t < k, (DagCodeFamily.member fam t).2.length = (D.code op).2.length := by
+    rcases Nat.lt_or_ge k 2 with hk1 | hk2
+    · obtain rfl : k = 1 := by omega
+      obtain ⟨hop, hlen⟩ := h.single i n op unit fam hx
+      exact ⟨hop, fun t ht => (show t = 0 by omega) ▸ hlen⟩
+    · exact h.join i n op unit k fam hx hk2
+  exact ⟨widths.1, fun t ht => ⟨h.balanced i n op unit k fam hx t ht, widths.2 t ht⟩⟩
 
-/-- Preimage and output-kind queries on a `DagCodeFamily`, used by `pi` and `balanced` nodes. -/
-class DagCodeFamilyPrev (F : Type) [DagCodeFamily F] extends DagCodeFamilyGates F where
-  /-- Members `t < k` whose code can reference input wire `w < n` (in gates or outputs). -/
+/-! ### Family members reading an input wire -/
+
+/-- Members of a `DagCodeFamily` that may read an input wire, used by `pi` nodes. -/
+class DagCodeFamilyPrev (F : Type*) [DagCodeFamily F] extends DagCodeFamilyGates F where
+  /-- Members `t < k` whose code may read input wire `w < n`, in gates or outputs. -/
   inputMembers : F → ℕ → ℕ → ℕ → List ℕ
-  /-- Every member `t < k` referencing input wire `w < n` in its outputs or gate arguments is
+  /-- Every member `t < k` reading input wire `w < n` in its outputs or gate arguments is
   listed. -/
   mem_inputMembers : ∀ (fam : F) (n k w t : ℕ), w < n → t < k →
     (w ∈ (DagCodeFamily.member fam t).2 ∨ w ∈ argWires (DagCodeFamily.member fam t)) →
     t ∈ inputMembers fam n k w
 
-/-- The wire bounds include the arity agreements needed by the gate-output cache. -/
-theorem Dag.WiresBounded.gateOutputArities {W S F : Type} [DagWireMap W] [DagSubstMap S]
-    [DagCodeFamily F] {D : Dag W S F} (h : D.WiresBounded) : D.GateOutputArities := by
-  obtain ⟨_, comp, app, rep, par, bal, _⟩ := h
-  refine ⟨comp, app, rep, par, ?_, ?_⟩
-  · exact fun i n op unit fam hx => (bal i n op unit 0 fam hx).1
-  · intro i n op unit k fam hx _
-    obtain ⟨_, hop, rows⟩ := bal i n op unit k fam hx
-    exact ⟨hop, fun t ht => (rows t ht).2⟩
+/-! ### Output preimages through lists and appended families -/
 
-/-! ### Output support intervals and bounded-fanout output preimages -/
+/-- Collect optional output-preimage lists across a list of intermediate outputs. -/
+def outPreimagesCollect (f : ℕ → Option (List ℕ)) : List ℕ → Option (List ℕ)
+  | [] => some []
+  | o :: rest =>
+    match f o, outPreimagesCollect f rest with
+    | some xs, some ys => some (xs ++ ys)
+    | _, _ => none
+
+private theorem outPreimagesCollect_spec {P : ℕ → ℕ → Prop}
+    {f : ℕ → Option (List ℕ)} (hf : ∀ o os, f o = some os → ∀ x, x ∈ os ↔ P o x) :
+    ∀ (l : List ℕ) (res : List ℕ),
+      outPreimagesCollect f l = some res →
+      ∀ x, x ∈ res ↔ ∃ o ∈ l, P o x
+  | [], res, h, x => by
+    simp only [outPreimagesCollect, Option.some.injEq] at h
+    subst h; simp
+  | o :: rest, res, h, x => by
+    simp only [outPreimagesCollect] at h
+    split at h
+    · rename_i xs ys hx hy
+      obtain rfl := Option.some.inj h
+      rw [List.mem_append, hf o xs hx, outPreimagesCollect_spec hf rest ys hy]
+      simp
+    · contradiction
+
+private theorem dagPrefix_mono {q : List (Op × List ℕ) × List ℕ → ℕ}
+    {B : ℕ → List (Op × List ℕ) × List ℕ} : Monotone (dagPrefix q B) :=
+  monotone_nat_of_le_succ fun t => by rw [dagPrefix_succ]; exact Nat.le_add_right _ _
+
+/-- A gate wire of an appended family belongs to the block found by prefix search.
+Inputs may be shared, which is why the lower bound `n ≤ w` matters here. -/
+theorem dagLocate_of_shiftCodeWire {B : ℕ → List (Op × List ℕ) × List ℕ}
+    {n k t w u : ℕ} (ht : t < k) (hw : n ≤ w) (hu : u < n + (B t).1.length)
+    (he : shiftCodeWire n (dagPrefix (·.1.length) B t) u = w) :
+    w - n < dagPrefix (·.1.length) B k ∧
+      dagLocate (dagPrefix (·.1.length) B) k (w - n) = t := by
+  let S := dagPrefix (fun c => c.1.length) B
+  rw [shiftCodeWire_eq_iff] at he
+  have hlo : S t ≤ w - n := by unfold S; omega
+  have hhi : w - n < S (t + 1) := by unfold S; rw [dagPrefix_succ]; omega
+  have htot := hhi.trans_le (dagPrefix_mono ht)
+  refine ⟨htot, ?_⟩
+  obtain ⟨_, hl, hr⟩ := dagLocate_spec htot (Nat.zero_le _)
+  apply le_antisymm
+  · exact le_of_not_gt fun h => hhi.not_ge ((dagPrefix_mono h).trans hl)
+  · exact le_of_not_gt fun h => hr.not_ge ((dagPrefix_mono h).trans hlo)
+
+/-- Output `o` of an appended family carries `w` exactly when it is output `r` of a member `t`
+whose relocated wire is `w`, with `o` the output prefix of `t` plus `r`. -/
+private theorem appendCodes_output_iff {n k w o : ℕ} {B : ℕ → List (Op × List ℕ) × List ℕ} :
+    (o < (Circuit.appendCodes n ((List.range k).map B)).2.length ∧
+      (Circuit.appendCodes n ((List.range k).map B)).2[o]? = some w) ↔
+      ∃ t < k, ∃ r, (r < (B t).2.length ∧
+        (B t).2[r]?.map (shiftCodeWire n (dagPrefix (·.1.length) B t)) = some w) ∧
+        dagPrefix (·.2.length) B t + r = o := by
+  have hlen : (Circuit.appendCodes n ((List.range k).map B)).2.length =
+      dagPrefix (·.2.length) B k := by
+    simp [List.length_flatMap, dagPrefix, Function.comp_def]
+  have out {t i : ℕ} (ht : t < k) (hlo : dagPrefix (·.2.length) B t ≤ i)
+      (hhi : i < dagPrefix (·.2.length) B (t + 1)) :
+      (Circuit.appendCodes n ((List.range k).map B)).2[i]? =
+        ((B t).2[i - dagPrefix (·.2.length) B t]?).map
+          (shiftCodeWire n (dagPrefix (·.1.length) B t)) := by
+    have hmem : ((List.range k).map B)[t]'(by simpa using ht) = B t := by simp
+    simpa only [hmem, dagPrefix] using!
+      (getElem?_appendCodes_snd n (isCodePrefix_range B k Prod.fst)
+        (isCodePrefix_range B k Prod.snd) i).1 t (by simpa using ht) hlo hhi
+  rw [hlen]
+  constructor
+  · rintro ⟨ho, he⟩
+    obtain ⟨ht, hlo, hhi⟩ := dagLocate_spec ho (Nat.zero_le _)
+    rw [out ht hlo hhi] at he
+    rw [dagPrefix_succ] at hhi
+    exact ⟨_, ht, _, ⟨by omega, he⟩, by omega⟩
+  · rintro ⟨t, ht, r, ⟨hr, he⟩, rfl⟩
+    have hhi : dagPrefix (·.2.length) B t + r < dagPrefix (·.2.length) B (t + 1) := by
+      rw [dagPrefix_succ]
+      omega
+    refine ⟨hhi.trans_le (dagPrefix_mono ht), ?_⟩
+    rw [out ht (by omega) hhi, Nat.add_sub_cancel_left, he]
+
+/-! ### Output support intervals -/
 
 namespace Dag
 
-variable {F : Type} [DagCodeFamily F] [DagCodeFamilySums F] [DagCodeFamilyPrev F]
+section Support
+
+variable {F : Type*} [DagCodeFamily F]
 
 /-- Conservative interval `[lo, hi)` containing every output `o` of node `i` carrying wire `w`. -/
 def outSupportDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) : ℕ → ℕ → ℕ → ℕ × ℕ
@@ -267,24 +334,29 @@ def outSupportDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) : ℕ → ℕ �
       | _ => (0, K.outputCount i)
     | _ => (0, K.outputCount i)
 
-omit [DagCodeFamilySums F] [DagCodeFamilyPrev F] in
+/-- Every output of node `i` carrying wire `w` lies in `D.outSupportDesc K fuel i w`, for any
+fuel. Only the arities at compositions and the range of substitutions matter. -/
 theorem outSupportDesc_spec {D : Dag WireExpr SubstExpr F}
-    (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hD : D.ChildrenEarlier) (hA : D.GateOutputArities)
+    (hS : ∀ (i : ℕ) n m ρ, D.nodes[i]? = some (DagNode.subst n m ρ) →
+      ∀ o < m, ∀ p, DagSubstMap.subst ρ o = .inl p → p < n)
     {K : DagCache} (hK : K.Valid D) :
-    ∀ fuel i w o, o < (D.code i).2.length → (D.code i).2[o]? = some w →
+    ∀ fuel i w o, (D.code i).2[o]? = some w →
       (D.outSupportDesc K fuel i w).1 ≤ o ∧ o < (D.outSupportDesc K fuel i w).2
-  | 0, i, _, o, ho, _ => ⟨Nat.zero_le _, by simp only [outSupportDesc, (hK i).2.1]; exact ho⟩
-  | fuel + 1, i, w, o, ho, hwo => by
-    have ⟨_, hComp, _, _, _, _, _, hSub⟩ := hB
+  | 0, i, _, o, hwo => ⟨Nat.zero_le _, by
+    simp only [outSupportDesc, (hK i).2.1]; exact (List.getElem?_eq_some_iff.1 hwo).1⟩
+  | fuel + 1, i, w, o, hwo => by
+    have ho := (List.getElem?_eq_some_iff.1 hwo).1
+    have dflt : 0 ≤ o ∧ o < K.outputCount i := ⟨Nat.zero_le _, by rw [(hK i).2.1]; exact ho⟩
     rcases hx : D.nodes[i]? with _ | x
-    · simp only [outSupportDesc, hx, (hK i).2.1]; exact ⟨Nat.zero_le _, ho⟩
+    · simp only [outSupportDesc, hx]; exact dflt
     · cases x with
       | subst n m ρ =>
         simp only [outSupportDesc, hx]
         rw [hD.code_eq hx] at ho hwo
         simp only [DagNode.eval, List.length_map, List.length_range] at ho
         simp only [DagNode.eval, getElem?_map_range, ho, ↓reduceIte, Option.some.injEq] at hwo
-        have hinl := hSub i n m ρ hx o ho
+        have hinl := hS i n m ρ hx o ho
         rw [← hwo, SubstExpr.subst_eq_eval]
         rcases hr : ρ.eval o with p | b
         · have hp := hinl p hr
@@ -293,7 +365,7 @@ theorem outSupportDesc_spec {D : Dag WireExpr SubstExpr F}
       | comp n d c =>
         simp only [outSupportDesc, hx]
         rcases hxd : D.nodes[d]? with _ | xd
-        · simp only [(hK i).2.1]; exact ⟨Nat.zero_le _, ho⟩
+        · exact dflt
         · cases xd with
           | subst n' m' ρ' =>
             split_ifs with hlt
@@ -304,15 +376,15 @@ theorem outSupportDesc_spec {D : Dag WireExpr SubstExpr F}
               simp only [DagNode.eval, getElem?_map_range, ho, ↓reduceIte, Option.map_some,
                 Option.some.injEq] at hwo
               have hdIn : n' = (D.code c).2.length := by
-                have := (hComp i n d c hx).2
+                have := (hA.comp i n d c hx).2
                 rwa [D.inputs_of_getElem? hxd, DagNode.inputs] at this
-              have hinl := hSub d n' m' ρ' hxd o ho
+              have hinl := hS d n' m' ρ' hxd o ho
               rcases hr : ρ'.eval o with p | b
               · have hpn : p < (D.code c).2.length := hdIn ▸ hinl p hr
                 simp only [SubstExpr.subst_eq_eval, dagSubstWire, hr, Sum.elim_inl, id_eq,
                   compCodeWire, hpn, ↓reduceIte, List.getD_eq_getElem?_getD,
                   List.getElem?_eq_getElem hpn, Option.getD_some] at hwo
-                have hrec := outSupportDesc_spec hD hB hK fuel c w p hpn
+                have hrec := outSupportDesc_spec hD hA hS hK fuel c w p
                   (by rw [List.getElem?_eq_getElem hpn, hwo])
                 exact ρ'.inputImage_spec ho hr hrec.1 hrec.2
               · simp only [SubstExpr.subst_eq_eval, dagSubstWire, hr, Sum.elim_inr,
@@ -320,21 +392,15 @@ theorem outSupportDesc_spec {D : Dag WireExpr SubstExpr F}
                 have hge : ¬ n' + (if b then 1 else 0) < (D.code c).2.length := by omega
                 rw [ite_eq_right hge, ← (hK c).1] at hwo
                 omega
-            · simp only [(hK i).2.1]; exact ⟨Nat.zero_le _, ho⟩
-          | _ =>
-            simp only [(hK i).2.1]; exact ⟨Nat.zero_le _, ho⟩
-      | _ =>
-        simp only [outSupportDesc, hx, (hK i).2.1]; exact ⟨Nat.zero_le _, ho⟩
+            · exact dflt
+          | _ => exact dflt
+      | _ => simp only [outSupportDesc, hx]; exact dflt
 
-/-! ### Bounded-fanout output preimages -/
+end Support
 
-/-- Collect optional output-preimage lists across a list of intermediate outputs. -/
-def outPreimagesCollect (f : ℕ → Option (List ℕ)) : List ℕ → Option (List ℕ)
-  | [] => some []
-  | o :: rest =>
-    match f o, outPreimagesCollect f rest with
-    | some xs, some ys => some (xs ++ ys)
-    | _, _ => none
+/-! ### Output preimages -/
+
+variable {F : Type*} [DagCodeFamily F] [DagCodeFamilySums F] [DagCodeFamilyPrev F]
 
 /-- Exact list of outputs `o < (D.code i).2.length` carrying wire `w`, or `none` if `w` hits a
 shared constant gate of a `.subst` node. Uses `AG` (`D.allGates`) to skip `comp` nodes whose later
@@ -420,303 +486,275 @@ def outPreimagesDesc (D : Dag WireExpr SubstExpr F) (K : DagCache) (AG : List Bo
         let outs := if k = 1 then K.outputCount i else K.outputCount op
         some ((List.range outs).filter fun o => D.outDesc K (fuel + 1) i o == some w)
 
-private theorem outPreimagesCollect_spec {P : ℕ → ℕ → Prop}
-    {f : ℕ → Option (List ℕ)} (hf : ∀ o os, f o = some os → ∀ x, x ∈ os ↔ P o x) :
-    ∀ (l : List ℕ) (res : List ℕ),
-      outPreimagesCollect f l = some res →
-      ∀ x, x ∈ res ↔ ∃ o ∈ l, P o x
-  | [], res, h, x => by
-    simp only [outPreimagesCollect, Option.some.injEq] at h
-    subst h; simp
-  | o :: rest, res, h, x => by
-    simp only [outPreimagesCollect] at h
-    split at h
-    · rename_i xs ys hx hy
-      obtain rfl := Option.some.inj h
-      rw [List.mem_append, hf o xs hx, outPreimagesCollect_spec hf rest ys hy]
-      simp
-    · contradiction
+/-! #### Soundness at each kind of combining node -/
 
-theorem dagPrefix_succ (q : List (Op × List ℕ) × List ℕ → ℕ)
-    (B : ℕ → List (Op × List ℕ) × List ℕ) (t : ℕ) :
-    dagPrefix q B (t + 1) = dagPrefix q B t + q (B t) := by
-  simp [dagPrefix, List.range_succ]
+variable {D : Dag WireExpr SubstExpr F} {K : DagCache} {fuel i : ℕ}
 
-theorem dagPrefix_mono {q : List (Op × List ℕ) × List ℕ → ℕ}
-    {B : ℕ → List (Op × List ℕ) × List ℕ} {a b : ℕ} (h : a ≤ b) :
-    dagPrefix q B a ≤ dagPrefix q B b := by
-  induction h with
-  | refl => exact le_rfl
-  | step _ ih => rw [dagPrefix_succ]; exact ih.trans (Nat.le_add_right _ _)
+/-- At a parallel node, an answer `some os` is exact if the answers at both children are. -/
+private theorem outPreimagesDesc_spec_parallel {n p a b : ℕ}
+    (hx : D.nodes[i]? = some (.parallel n p a b)) (hK : K.Valid D)
+    (hBa : CodeBounded n (D.code a))
+    (iha : ∀ w os, D.outPreimagesDesc K D.allGates fuel a w = some os →
+      ∀ o, o ∈ os ↔ o < (D.code a).2.length ∧ (D.code a).2[o]? = some w)
+    (ihb : ∀ w os, D.outPreimagesDesc K D.allGates fuel b w = some os →
+      ∀ o, o ∈ os ↔ o < (D.code b).2.length ∧ (D.code b).2[o]? = some w)
+    {w : ℕ} {os : List ℕ} (hres : D.outPreimagesDesc K D.allGates (fuel + 1) i w = some os)
+    (o : ℕ) :
+    o ∈ os ↔ o < (parallelCode n p (D.code a) (D.code b)).2.length ∧
+      (parallelCode n p (D.code a) (D.code b)).2[o]? = some w := by
+  simp only [outPreimagesDesc, hx, (hK a).1, (hK a).2.1] at hres
+  simp only [parallelCode_eq_shift, shiftCode, appendCode_output_iff,
+    List.length_map, List.getElem?_map, Option.map_map]
+  simp only [map_shiftCodeWire_parallelRight_eq_some, map_shiftCodeWire_eq_some]
+  split_ifs at hres with h1 h2 h3
+  · have h2 : ¬ n + p ≤ w := by omega
+    have h3 : ¬ n + p + (D.code a).1.length ≤ w := by omega
+    simp [iha _ os hres, h1, not_le.mpr h1, h2, h3]
+  · obtain ⟨osB, hBres, rfl⟩ := Option.map_eq_some_iff.mp hres
+    have h3 : ¬ n + p + (D.code a).1.length ≤ w := by omega
+    simp [ihb _ osB hBres, h1, le_of_not_gt h1, h2, not_le.mpr h2, h3]
+  · simp [iha _ os hres, h1, h2, le_of_not_gt h2, not_le.mpr h3]
+  · obtain ⟨osB, hBres, rfl⟩ := Option.map_eq_some_iff.mp hres
+    have hleft : (D.code a).2[o]? ≠ some (w - p) := fun he =>
+      (show n + (D.code a).1.length ≤ w - p by omega).not_gt
+        (hBa.2 _ (List.mem_of_getElem? he))
+    simp [ihb _ osB hBres, hleft, h1, h2, le_of_not_gt h3]
 
-/-- A gate wire of an appended family belongs to the block found by prefix search.
-Inputs may be shared, which is why the lower bound `n ≤ w` matters here. -/
-theorem dagLocate_of_shiftCodeWire {B : ℕ → List (Op × List ℕ) × List ℕ}
-    {n k t w u : ℕ} (ht : t < k) (hw : n ≤ w) (hu : u < n + (B t).1.length)
-    (he : shiftCodeWire n (dagPrefix (·.1.length) B t) u = w) :
-    w - n < dagPrefix (·.1.length) B k ∧
-      dagLocate (dagPrefix (·.1.length) B) k (w - n) = t := by
-  let S := dagPrefix (fun c => c.1.length) B
-  have mono : Monotone S := fun _ _ h => dagPrefix_mono h
-  rw [shiftCodeWire_eq_iff] at he
-  have hlo : S t ≤ w - n := by unfold S; omega
-  have hhi : w - n < S (t + 1) := by unfold S; rw [dagPrefix_succ]; omega
-  have htot := hhi.trans_le (mono ht)
-  refine ⟨htot, ?_⟩
-  obtain ⟨_, hl, hr⟩ := dagLocate_prefix htot
-  apply le_antisymm
-  · exact le_of_not_gt fun h => hhi.not_ge ((mono h).trans hl)
-  · exact le_of_not_gt fun h => hr.not_ge ((mono h).trans hlo)
+/-- At a replicated node, an answer `some os` is exact if the answers at the copied child are. -/
+private theorem outPreimagesDesc_spec_replicate {n k c : ℕ}
+    (hx : D.nodes[i]? = some (.replicate n k c)) (hK : K.Valid D)
+    (hBc : CodeBounded n (D.code c))
+    (ihc : ∀ w os, D.outPreimagesDesc K D.allGates fuel c w = some os →
+      ∀ o, o ∈ os ↔ o < (D.code c).2.length ∧ (D.code c).2[o]? = some w)
+    {w : ℕ} {os : List ℕ} (hres : D.outPreimagesDesc K D.allGates (fuel + 1) i w = some os)
+    (o : ℕ) :
+    o ∈ os ↔ o < (replicateCode n k (D.code c)).2.length ∧
+      (replicateCode n k (D.code c)).2[o]? = some w := by
+  simp only [outPreimagesDesc, hx, (hK c).1, (hK c).2.1] at hres
+  -- Input and gate wires use different copy indices but the same output offsets.
+  have copy (q u : ℕ) (hq : q < k)
+      (unique : ∀ t < k, ∀ v < n + (D.code c).1.length,
+        replicateWire n (D.code c).1.length k t v = w ↔ t = q ∧ v = u)
+      (res : List ℕ) (run : (D.outPreimagesDesc K D.allGates fuel c u).map
+        (·.map (q * (D.code c).2.length + ·)) = some res) :
+      o ∈ res ↔ o < (replicateCode n k (D.code c)).2.length ∧
+        (replicateCode n k (D.code c)).2[o]? = some w := by
+    obtain ⟨xs, hxs, rfl⟩ := Option.map_eq_some_iff.mp run
+    simp only [List.mem_map, ihc u xs hxs, length_replicateCode_outputs,
+      getElem?_replicateCode_snd]
+    constructor
+    · rintro ⟨r, ⟨hr, he⟩, rfl⟩
+      have hpos := Nat.zero_lt_of_lt hr
+      obtain ⟨hdiv, hmod⟩ := (Nat.div_mod_unique (a := q * (D.code c).2.length + r)
+        (d := q) hpos).mpr ⟨by ac_rfl, hr⟩
+      refine ⟨(Nat.div_lt_iff_lt_mul hpos).1 (by rw [hdiv]; exact hq), ?_⟩
+      rw [hdiv, ite_eq_left ⟨hpos, hq⟩, hmod, he, Option.map_some]
+      exact congrArg some ((unique q hq u (hBc.2 _ (List.mem_of_getElem? he))).2 ⟨rfl, rfl⟩)
+    · rintro ⟨-, he⟩
+      split_ifs at he with hdiv
+      obtain ⟨v, hv, hw⟩ := Option.map_eq_some_iff.mp he
+      obtain ⟨rfl, rfl⟩ := (unique _ hdiv.2 v (hBc.2 _ (List.mem_of_getElem? hv))).1 hw
+      exact ⟨_, ⟨Nat.mod_lt _ hdiv.1, hv⟩, Nat.div_add_mod' _ _⟩
+  split_ifs at hres with h1 h2 h3
+  · subst h2; simp at h1
+  · have hn := Nat.pos_of_ne_zero h2
+    refine copy (w / n) (w % n) ((Nat.div_lt_iff_lt_mul hn).2 h1) ?_ os hres
+    intro t ht v hv
+    simp [replicateWire_eq_iff ht hv, h1, hn, not_le.mpr h1]
+  · refine copy _ _ h3.2 ?_ os hres
+    intro t ht v hv
+    simp [replicateWire_eq_iff ht hv, h1, le_of_not_gt h1, h3.1]
+  · simp only [Option.some.injEq] at hres; subst hres
+    simp only [List.not_mem_nil, false_iff, not_and, getElem?_replicateCode_snd]
+    intro _ heq
+    split_ifs at heq with hdiv
+    · rw [Option.map_eq_some_iff] at heq
+      obtain ⟨u, hu, hrep⟩ := heq
+      have hub := hBc.2 u (List.mem_of_getElem? hu)
+      rw [replicateWire_eq_iff hdiv.2 hub] at hrep
+      rcases hrep with ⟨hlt2, _⟩ | ⟨_, hsc, hqeq, _⟩
+      · exact h1 hlt2
+      · exact h3 ⟨hsc, hqeq ▸ hdiv.2⟩
 
-private theorem length_appendCodes_snd (n k : ℕ) (B : ℕ → List (Op × List ℕ) × List ℕ) :
-    (Circuit.appendCodes n ((List.range k).map B)).2.length = dagPrefix (·.2.length) B k := by
-  simp [List.length_flatMap, dagPrefix, Function.comp_def]
+/-- At a composition, an answer `some os` is exact if the answers at both parts are. -/
+private theorem outPreimagesDesc_spec_comp (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    (hK : K.Valid D) {n d c : ℕ} (hx : D.nodes[i]? = some (.comp n d c))
+    (ihd : ∀ w os, D.outPreimagesDesc K D.allGates fuel d w = some os →
+      ∀ o, o ∈ os ↔ o < (D.code d).2.length ∧ (D.code d).2[o]? = some w)
+    (ihc : ∀ w os, D.outPreimagesDesc K D.allGates fuel c w = some os →
+      ∀ o, o ∈ os ↔ o < (D.code c).2.length ∧ (D.code c).2[o]? = some w)
+    {w : ℕ} {os : List ℕ} (hres : D.outPreimagesDesc K D.allGates (fuel + 1) i w = some os)
+    (o : ℕ) :
+    o ∈ os ↔ o < (compCode n (D.code d) (D.code c)).2.length ∧
+      (compCode n (D.code d) (D.code c)).2[o]? = some w := by
+  have hComp := hB.comp i n d c hx
+  have hBc : CodeBounded n (D.code c) := hComp.1 ▸ hB.code c
+  simp only [outPreimagesDesc, hx, (hK c).1, (hK c).2.1] at hres
+  simp only [length_compCode_outputs, getElem?_compCode_snd]
+  split_ifs at hres with hge hag
+  · simp only [ihd _ os hres, Option.map_eq_some_iff,
+      compCodeWire_eq_iff_of_le hBc.2 hge, exists_eq_right]
+  · simp only [Option.some.injEq] at hres
+    subst os
+    simp only [List.not_mem_nil, false_iff, not_and, Option.map_eq_some_iff]
+    rintro _ ⟨u, hu, hcw⟩
+    have hgeu := allGates_spec hD hB.toGateOutputArities d hag u (List.mem_of_getElem? hu)
+    rw [hComp.2] at hgeu
+    exact hgeu.not_gt ((compCodeWire_eq_iff_of_lt (lt_of_not_ge hge)).mp hcw).1
+  · cases hC : D.outPreimagesDesc K D.allGates fuel c w with
+    | none => simp [hC] at hres
+    | some osC =>
+      rw [hC, Option.map_eq_some_iff] at hres
+      obtain ⟨raw, hraw, rfl⟩ := hres
+      have hcol := outPreimagesCollect_spec
+        (f := D.outPreimagesDesc K D.allGates fuel d)
+        (P := fun p x => x < (D.code d).2.length ∧ (D.code d).2[x]? = some p)
+        (fun p xs hxs => ihd p xs hxs) osC raw hraw o
+      rw [List.mem_dedup, hcol]
+      simp only [ihc w osC hC, Option.map_eq_some_iff,
+        compCodeWire_eq_iff_of_lt (lt_of_not_ge hge)]
+      constructor
+      · rintro ⟨p, hp, ho, he⟩
+        exact ⟨ho, p, he, hp⟩
+      · rintro ⟨ho, p, he, hp⟩
+        exact ⟨p, hp, ho, he⟩
 
-private theorem appendCodes_output_iff {n k w o : ℕ} {B : ℕ → List (Op × List ℕ) × List ℕ} :
-    (o < (Circuit.appendCodes n ((List.range k).map B)).2.length ∧
-      (Circuit.appendCodes n ((List.range k).map B)).2[o]? = some w) ↔
-      ∃ t < k, ∃ r, (r < (B t).2.length ∧
-        (B t).2[r]?.map (shiftCodeWire n (dagPrefix (·.1.length) B t)) = some w) ∧
-        dagPrefix (·.2.length) B t + r = o := by
-  rw [length_appendCodes_snd]
-  constructor
-  · rintro ⟨ho, he⟩
-    obtain ⟨ht, hlo, hhi⟩ := dagLocate_prefix ho
-    rw [familyOutput n _ ht hlo hhi] at he
-    rw [dagPrefix_succ] at hhi
-    exact ⟨_, ht, _, ⟨by omega, he⟩, by omega⟩
-  · rintro ⟨t, ht, r, ⟨hr, he⟩, rfl⟩
-    have hhi : dagPrefix (·.2.length) B t + r < dagPrefix (·.2.length) B (t + 1) := by
-      rw [dagPrefix_succ]
-      omega
-    refine ⟨hhi.trans_le (dagPrefix_mono ht), ?_⟩
-    rw [familyOutput n _ ht (by omega) hhi, Nat.add_sub_cancel_left, he]
+/-- At a family node, every answer `some os` is exact. -/
+private theorem outPreimagesDesc_spec_pi {n k : ℕ} {fam : F}
+    (hx : D.nodes[i]? = some (.pi n k fam))
+    (hfam : ∀ t < k, CodeBounded n (DagCodeFamily.member fam t))
+    {w : ℕ} {os : List ℕ} (hres : D.outPreimagesDesc K D.allGates (fuel + 1) i w = some os)
+    (o : ℕ) :
+    o ∈ os ↔
+      o < (appendCodes n ((List.range k).map (DagCodeFamily.member fam))).2.length ∧
+        (appendCodes n ((List.range k).map (DagCodeFamily.member fam))).2[o]? = some w := by
+  simp only [outPreimagesDesc, hx] at hres
+  simp only [funext (DagCodeFamilySums.memberSizeSum_eq fam),
+    funext (DagCodeFamilySums.memberOutputSum_eq fam)] at hres
+  simp only [appendCodes_output_iff]
+  split_ifs at hres with hwn hg
+  · obtain ⟨ht, _, _⟩ := dagLocate_spec hg (Nat.zero_le _)
+    obtain rfl := Option.some.inj hres
+    simp only [List.mem_map, List.mem_filter, List.mem_range, beq_iff_eq]
+    constructor
+    · exact fun h => ⟨_, ht, h⟩
+    · rintro ⟨s, hs, r, ⟨hr, he⟩, ho⟩
+      obtain ⟨u, hu, hw⟩ := Option.map_eq_some_iff.mp he
+      have eq := (dagLocate_of_shiftCodeWire hs hwn
+        ((hfam s hs).2 u (List.mem_of_getElem? hu)) hw).2
+      rw [eq]
+      exact ⟨r, ⟨hr, he⟩, ho⟩
+  · obtain rfl := Option.some.inj hres
+    simp only [List.not_mem_nil, false_iff]
+    rintro ⟨s, hs, r, ⟨_, he⟩, _⟩
+    obtain ⟨u, hu, hw⟩ := Option.map_eq_some_iff.mp he
+    exact hg (dagLocate_of_shiftCodeWire hs hwn
+      ((hfam s hs).2 u (List.mem_of_getElem? hu)) hw).1
+  · obtain rfl := Option.some.inj hres
+    have hlt : w < n := lt_of_not_ge hwn
+    simp only [List.mem_dedup, List.mem_flatMap, List.mem_filter, List.mem_map,
+      List.mem_range, beq_iff_eq, decide_eq_true_eq, map_shiftCodeWire_eq_some,
+      hlt, true_and, show ∀ a, ¬ n + a ≤ w from fun a => by omega, false_and, or_false]
+    constructor
+    · exact fun ⟨t, ⟨_, ht⟩, h⟩ => ⟨t, ht, h⟩
+    · rintro ⟨t, ht, r, ⟨hr, he⟩, ho⟩
+      exact ⟨t, ⟨DagCodeFamilyPrev.mem_inputMembers fam n k w t hlt ht
+        (Or.inl (List.mem_of_getElem? he)), ht⟩, r, ⟨hr, he⟩, ho⟩
+
+/-- At a balanced node, an answer `some os` is exact if the answers at the unit are and the node
+lies below the fuel. -/
+private theorem outPreimagesDesc_spec_balanced (hD : D.ChildrenEarlier) (hK : K.Valid D)
+    {n op unit k : ℕ} {fam : F} (hx : D.nodes[i]? = some (.balanced n op unit k fam))
+    (hi : i ≤ fuel)
+    (ihu : ∀ w os, D.outPreimagesDesc K D.allGates fuel unit w = some os →
+      ∀ o, o ∈ os ↔ o < (D.code unit).2.length ∧ (D.code unit).2[o]? = some w)
+    {w : ℕ} {os : List ℕ} (hres : D.outPreimagesDesc K D.allGates (fuel + 1) i w = some os)
+    (o : ℕ) :
+    o ∈ os ↔ o < (D.code i).2.length ∧ (D.code i).2[o]? = some w := by
+  simp only [outPreimagesDesc, hx] at hres
+  by_cases hk0 : k = 0
+  · rw [ite_eq_left hk0] at hres
+    subst hk0
+    rw [hD.code_eq hx]
+    simpa [DagNode.eval, balancedCode_eq_balancedFold] using ihu w os hres o
+  · rw [ite_eq_right hk0] at hres
+    simp only [Option.some.injEq] at hres
+    subst hres
+    have houtLen : (if k = 1 then K.outputCount i else K.outputCount op) =
+        (D.code i).2.length := by
+      split_ifs with hk1
+      · exact (hK i).2.1
+      · rw [(hK op).2.1, hD.code_eq hx, DagNode.eval,
+          length_balancedCode_outputs _ _ _ (by simp; omega)]
+    simp only [houtLen, List.mem_filter, List.mem_range, beq_iff_eq,
+      outDesc_eq hD hK (fuel + 1) i (Nat.lt_succ_of_le hi)]
 
 /-- Soundness of `Dag.outPreimagesDesc`: whenever it returns `some os`, `os` contains precisely
 the output indices of node `i` carrying wire `w`. -/
-theorem outPreimagesDesc_spec {D : Dag WireExpr SubstExpr F}
-    (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) :
+theorem outPreimagesDesc_spec (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D) :
     ∀ fuel i, i < fuel → ∀ w os,
       D.outPreimagesDesc K D.allGates fuel i w = some os →
-      ∀ o, o ∈ os ↔ o < (D.code i).2.length ∧ (D.code i).2[o]? = some w
-  | 0, i, h, _, _, _, _ => absurd h (Nat.not_lt_zero i)
-  | fuel + 1, i, hi, w, os, hres, o => by
-    have ih (j) (hj : j < i) := outPreimagesDesc_spec hD hB hK fuel j (by omega)
-    rcases hx : D.nodes[i]? with _ | x
-    · simp only [outPreimagesDesc, hx, Option.some.injEq] at hres
-      subst hres
-      rw [D.code_of_getElem?_eq_none hx]
-      simp
-    · have hlt : ∀ j ∈ x.children, j < i := fun j hj => hD.lt hx hj
-      rw [hD.code_eq hx]
-      have ⟨hBound, hComp, _, hRep, hPar, _, hPi, _⟩ := hB
-      cases x with
-      | leaf | gen =>
-        simp only [outPreimagesDesc, hx, Option.some.injEq] at hres
-        subst hres
-        simp [DagNode.eval]
-      | wire n m f =>
-        simp only [outPreimagesDesc, hx, Option.some.injEq] at hres
-        subst os
-        simp only [DagNode.eval, WireExpr.mem_preimages, List.length_map, List.length_range,
-          getElem?_map_range, WireExpr.wire_eq_eval]
-        exact and_congr_right fun ho => by simp [ho]
-      | subst n m ρ =>
-        simp only [outPreimagesDesc, hx] at hres
-        split at hres
-        · rename_i hw
-          obtain rfl := Option.some.inj hres
-          simp only [DagNode.eval, SubstExpr.mem_preimages, List.length_map, List.length_range,
-            getElem?_map_range, SubstExpr.subst_eq_eval]
-          refine and_congr_right fun ho => ?_
-          have far (j : ℕ) : n + j ≠ w := (hw.trans_le (Nat.le_add_right _ j)).ne'
-          cases ρ.eval o <;> simp [ho, dagSubstWire, far]
-        · contradiction
-      | propagate count =>
-        simp only [outPreimagesDesc, hx] at hres
-        simp only [DagNode.eval, dagPropagateCode, List.length_map, List.length_range,
-          getElem?_map_range]
-        split at hres <;> obtain rfl := Option.some.inj hres <;>
-          by_cases ho : o < count <;> simp [ho] <;> omega
-      | append n c d =>
-        have hc := hlt c (by simp [DagNode.children])
-        have hd := hlt d (by simp [DagNode.children])
-        simp only [outPreimagesDesc, hx, (hK c).1, (hK c).2.1] at hres
-        split at hres
-        · rename_i osL osR hL hR
-          obtain rfl := Option.some.inj hres
-          simp only [DagNode.eval, appendCode_output_iff, map_shiftCodeWire_eq_some,
-            List.mem_append, ih c hc _ _ hL, List.mem_map]
-          split_ifs at hR with hw1 hw2
-          · simp [ih d hd _ _ hR, hw1, show ¬ n + (D.code c).1.length ≤ w by omega]
-          · obtain rfl := Option.some.inj hR
-            simp [hw1, not_le.mpr hw2]
-          · simp [ih d hd _ _ hR, hw1, le_of_not_gt hw2]
-        · contradiction
-      | parallel n p a b =>
-        have ha := hlt a (by simp [DagNode.children])
-        have hb := hlt b (by simp [DagNode.children])
-        simp only [outPreimagesDesc, hx, (hK a).1, (hK a).2.1] at hres
-        simp only [DagNode.eval, parallelCode_eq_shift, shiftCode, appendCode_output_iff,
-          List.length_map, List.getElem?_map, Option.map_map]
-        simp only [map_shiftCodeWire_parallelRight_eq_some, map_shiftCodeWire_eq_some]
-        split_ifs at hres with h1 h2 h3
-        · have h2 : ¬ n + p ≤ w := by omega
-          have h3 : ¬ n + p + (D.code a).1.length ≤ w := by omega
-          simp [ih a ha _ os hres, h1, not_le.mpr h1, h2, h3]
-        · obtain ⟨osB, hBres, rfl⟩ := Option.map_eq_some_iff.mp hres
-          have h3 : ¬ n + p + (D.code a).1.length ≤ w := by omega
-          simp [ih b hb _ osB hBres, h1, le_of_not_gt h1, h2, not_le.mpr h2, h3]
-        · simp [ih a ha _ os hres, h1, h2, le_of_not_gt h2, not_le.mpr h3]
-        · obtain ⟨osB, hBres, rfl⟩ := Option.map_eq_some_iff.mp hres
-          have hBa : CodeBounded n (D.code a) := (hPar i n p a b hx).1 ▸ hBound a
-          have hleft : (D.code a).2[o]? ≠ some (w - p) := fun he =>
-            (show n + (D.code a).1.length ≤ w - p by omega).not_gt
-              (hBa.2 _ (List.mem_of_getElem? he))
-          simp [ih b hb _ osB hBres, hleft, h1, h2, le_of_not_gt h3]
-      | replicate n k c =>
-        have hc := hlt c (by simp [DagNode.children])
-        have hBc : CodeBounded n (D.code c) := hRep i n k c hx ▸ hBound c
-        simp only [outPreimagesDesc, hx, (hK c).1, (hK c).2.1] at hres
-        -- Input and gate wires use different copy indices but the same output offsets.
-        have copy (q u : ℕ) (hq : q < k)
-            (unique : ∀ t < k, ∀ v < n + (D.code c).1.length,
-              replicateWire n (D.code c).1.length k t v = w ↔ t = q ∧ v = u)
-            (res : List ℕ) (run : (D.outPreimagesDesc K D.allGates fuel c u).map
-              (·.map (q * (D.code c).2.length + ·)) = some res) :
-            o ∈ res ↔ o < (replicateCode n k (D.code c)).2.length ∧
-              (replicateCode n k (D.code c)).2[o]? = some w := by
-          obtain ⟨xs, hxs, rfl⟩ := Option.map_eq_some_iff.mp run
-          simp only [List.mem_map, ih c hc u xs hxs, length_replicateCode_outputs,
-            getElem?_replicateCode_snd]
-          constructor
-          · rintro ⟨r, ⟨hr, he⟩, rfl⟩
-            have hpos := Nat.zero_lt_of_lt hr
-            obtain ⟨hdiv, hmod⟩ := (Nat.div_mod_unique (a := q * (D.code c).2.length + r)
-              (d := q) hpos).mpr ⟨by ac_rfl, hr⟩
-            refine ⟨(Nat.div_lt_iff_lt_mul hpos).1 (by rw [hdiv]; exact hq), ?_⟩
-            rw [hdiv, ite_eq_left ⟨hpos, hq⟩, hmod, he, Option.map_some]
-            exact congrArg some ((unique q hq u (hBc.2 _ (List.mem_of_getElem? he))).2 ⟨rfl, rfl⟩)
-          · rintro ⟨-, he⟩
-            split_ifs at he with hdiv
-            obtain ⟨v, hv, hw⟩ := Option.map_eq_some_iff.mp he
-            obtain ⟨rfl, rfl⟩ := (unique _ hdiv.2 v (hBc.2 _ (List.mem_of_getElem? hv))).1 hw
-            exact ⟨_, ⟨Nat.mod_lt _ hdiv.1, hv⟩, Nat.div_add_mod' _ _⟩
-        simp only [DagNode.eval]
-        split_ifs at hres with h1 h2 h3
-        · subst h2; simp at h1
-        · have hn := Nat.pos_of_ne_zero h2
-          refine copy (w / n) (w % n) ((Nat.div_lt_iff_lt_mul hn).2 h1) ?_ os hres
-          intro t ht v hv
-          simp [replicateWire_eq_iff ht hv, h1, hn, not_le.mpr h1]
-        · refine copy _ _ h3.2 ?_ os hres
-          intro t ht v hv
-          simp [replicateWire_eq_iff ht hv, h1, le_of_not_gt h1, h3.1]
-        · simp only [Option.some.injEq] at hres; subst hres
-          simp only [List.not_mem_nil, false_iff, not_and, getElem?_replicateCode_snd]
-          intro _ heq
-          split_ifs at heq with hdiv
-          · rw [Option.map_eq_some_iff] at heq
-            obtain ⟨u, hu, hrep⟩ := heq
-            have hub := hBc.2 u (List.mem_of_getElem? hu)
-            rw [replicateWire_eq_iff hdiv.2 hub] at hrep
-            rcases hrep with ⟨hlt2, _⟩ | ⟨_, hsc, hqeq, _⟩
-            · exact h1 hlt2
-            · exact h3 ⟨hsc, hqeq ▸ hdiv.2⟩
-      | comp n d c =>
-        have hd := hlt d (by simp [DagNode.children])
-        have hc := hlt c (by simp [DagNode.children])
-        have hBc : CodeBounded n (D.code c) := (hComp i n d c hx).1 ▸ hBound c
-        simp only [outPreimagesDesc, hx, (hK c).1, (hK c).2.1] at hres
-        simp only [DagNode.eval, length_compCode_outputs, getElem?_compCode_snd]
-        split_ifs at hres with hge hag
-        · simp only [ih d hd _ os hres, Option.map_eq_some_iff,
-            compCodeWire_eq_iff_of_le hBc.2 hge, exists_eq_right]
-        · simp only [Option.some.injEq] at hres
-          subst os
-          simp only [List.not_mem_nil, false_iff, not_and, Option.map_eq_some_iff]
-          rintro _ ⟨u, hu, hcw⟩
-          have hgeu := allGates_spec hD hB.gateOutputArities d hag u (List.mem_of_getElem? hu)
-          rw [(hComp i n d c hx).2] at hgeu
-          exact hgeu.not_gt ((compCodeWire_eq_iff_of_lt (lt_of_not_ge hge)).mp hcw).1
-        · cases hC : D.outPreimagesDesc K D.allGates fuel c w with
-          | none => simp [hC] at hres
-          | some osC =>
-            rw [hC] at hres
-            rw [Option.map_eq_some_iff] at hres
-            obtain ⟨raw, hraw, rfl⟩ := hres
-            have hCspec := ih c hc w osC hC
-            have hcol := outPreimagesCollect_spec
-              (f := D.outPreimagesDesc K D.allGates fuel d)
-              (P := fun p x => x < (D.code d).2.length ∧ (D.code d).2[x]? = some p)
-              (fun p xs hxs => ih d hd p xs hxs) osC raw hraw o
-            rw [List.mem_dedup, hcol]
-            simp only [hCspec, Option.map_eq_some_iff,
-              compCodeWire_eq_iff_of_lt (lt_of_not_ge hge)]
-            constructor
-            · rintro ⟨p, hp, ho, he⟩
-              exact ⟨ho, p, he, hp⟩
-            · rintro ⟨ho, p, he, hp⟩
-              exact ⟨p, hp, ho, he⟩
-      | pi n k fam =>
-        have hfam := hPi i n k fam hx
-        simp only [outPreimagesDesc, hx] at hres
-        simp only [funext (DagCodeFamilySums.memberSizeSum_eq fam),
-          funext (DagCodeFamilySums.memberOutputSum_eq fam)] at hres
-        simp only [DagNode.eval, appendCodes_output_iff]
-        split_ifs at hres with hwn hg
-        · obtain ⟨ht, _, _⟩ := dagLocate_prefix hg
-          obtain rfl := Option.some.inj hres
-          simp only [List.mem_map, List.mem_filter, List.mem_range, beq_iff_eq]
-          constructor
-          · exact fun h => ⟨_, ht, h⟩
-          · rintro ⟨s, hs, r, ⟨hr, he⟩, ho⟩
-            obtain ⟨u, hu, hw⟩ := Option.map_eq_some_iff.mp he
-            have eq := (dagLocate_of_shiftCodeWire hs hwn
-              ((hfam s hs).2 u (List.mem_of_getElem? hu)) hw).2
-            rw [eq]
-            exact ⟨r, ⟨hr, he⟩, ho⟩
-        · obtain rfl := Option.some.inj hres
-          simp only [List.not_mem_nil, false_iff]
-          rintro ⟨s, hs, r, ⟨_, he⟩, _⟩
-          obtain ⟨u, hu, hw⟩ := Option.map_eq_some_iff.mp he
-          exact hg (dagLocate_of_shiftCodeWire hs hwn
-            ((hfam s hs).2 u (List.mem_of_getElem? hu)) hw).1
-        · obtain rfl := Option.some.inj hres
-          have hlt : w < n := lt_of_not_ge hwn
-          simp only [List.mem_dedup, List.mem_flatMap, List.mem_filter, List.mem_map,
-            List.mem_range, beq_iff_eq, decide_eq_true_eq, map_shiftCodeWire_eq_some,
-            hlt, true_and, show ∀ a, ¬ n + a ≤ w from fun a => by omega, false_and, or_false]
-          constructor
-          · exact fun ⟨t, ⟨_, ht⟩, h⟩ => ⟨t, ht, h⟩
-          · rintro ⟨t, ht, r, ⟨hr, he⟩, ho⟩
-            exact ⟨t, ⟨DagCodeFamilyPrev.mem_inputMembers fam n k w t hlt ht
-              (Or.inl (List.mem_of_getElem? he)), ht⟩, r, ⟨hr, he⟩, ho⟩
-      | balanced n op unit k fam =>
-        simp only [outPreimagesDesc, hx] at hres
-        by_cases hk0 : k = 0
-        · rw [ite_eq_left hk0] at hres
-          subst hk0
-          have hunit := hlt unit (by simp [DagNode.children])
-          simpa [DagNode.eval, balancedCode_eq_balancedFold] using ih unit hunit w os hres o
-        · rw [ite_eq_right hk0] at hres
-          simp only [Option.some.injEq] at hres
-          subst hres
-          have houtLen : (if k = 1 then K.outputCount i else K.outputCount op) =
-              (DagNode.eval D.code (DagNode.balanced n op unit k fam :
-                DagNode WireExpr SubstExpr F)).2.length := by
-            rw [← hD.code_eq hx]
-            split_ifs with hk1
-            · exact (hK i).2.1
-            · rw [(hK op).2.1, hD.code_eq hx, DagNode.eval,
-                length_balancedCode_outputs _ _ _ (by simp; omega)]
-          have houtEq : ∀ r, D.outDesc K (fuel + 1) i r =
-              (DagNode.eval D.code (DagNode.balanced n op unit k fam :
-                DagNode WireExpr SubstExpr F)).2[r]? := fun r => by
-            rw [← hD.code_eq hx]
-            exact outDesc_eq hD hK (fuel + 1) i hi r
-          simp only [houtLen, List.mem_filter, List.mem_range, beq_iff_eq, houtEq]
+      ∀ o, o ∈ os ↔ o < (D.code i).2.length ∧ (D.code i).2[o]? = some w := by
+  refine desc_of_step (desc := fun fuel i w => D.outPreimagesDesc K D.allGates fuel i w)
+    (P := fun c w r => ∀ os, r = some os → ∀ o, o ∈ os ↔ o < c.2.length ∧ c.2[o]? = some w)
+    hD (fun fuel i hx w os hres o => ?_) (fun fuel i x hx hi ih w os hres o => ?_)
+  · simp only [outPreimagesDesc, hx, Option.some.injEq] at hres
+    subst hres
+    simp
+  cases x with
+  | leaf | gen =>
+    simp only [outPreimagesDesc, hx, Option.some.injEq] at hres
+    simp [← hres, DagNode.eval]
+  | wire n m f =>
+    simp only [outPreimagesDesc, hx, Option.some.injEq] at hres
+    subst os
+    simp only [DagNode.eval, WireExpr.mem_preimages, List.length_map, List.length_range,
+      getElem?_map_range, WireExpr.wire_eq_eval]
+    exact and_congr_right fun ho => by simp [ho]
+  | subst n m ρ =>
+    simp only [outPreimagesDesc, hx] at hres
+    split at hres
+    · rename_i hw
+      obtain rfl := Option.some.inj hres
+      simp only [DagNode.eval, SubstExpr.mem_preimages, List.length_map, List.length_range,
+        getElem?_map_range, SubstExpr.subst_eq_eval]
+      refine and_congr_right fun ho => ?_
+      have far (j : ℕ) : n + j ≠ w := (hw.trans_le (Nat.le_add_right _ j)).ne'
+      cases ρ.eval o <;> simp [ho, dagSubstWire, far]
+    · contradiction
+  | propagate count =>
+    simp only [outPreimagesDesc, hx] at hres
+    simp only [DagNode.eval, dagPropagateCode, List.length_map, List.length_range,
+      getElem?_map_range]
+    split at hres <;> obtain rfl := Option.some.inj hres <;>
+      by_cases ho : o < count <;> simp [ho] <;> omega
+  | append n c d =>
+    simp only [outPreimagesDesc, hx, (hK c).1, (hK c).2.1] at hres
+    split at hres
+    · rename_i osL osR hL hR
+      obtain rfl := Option.some.inj hres
+      simp only [DagNode.eval, appendCode_output_iff, map_shiftCodeWire_eq_some,
+        List.mem_append, ih c (by simp [DagNode.children]) _ _ hL, List.mem_map]
+      have ihd := ih d (by simp [DagNode.children])
+      split_ifs at hR with hw1 hw2
+      · simp [ihd _ _ hR, hw1, show ¬ n + (D.code c).1.length ≤ w by omega]
+      · obtain rfl := Option.some.inj hR
+        simp [hw1, not_le.mpr hw2]
+      · simp [ihd _ _ hR, hw1, le_of_not_gt hw2]
+    · contradiction
+  | parallel n p a b =>
+    exact outPreimagesDesc_spec_parallel hx hK ((hB.parallel i n p a b hx).1 ▸ hB.code a)
+      (ih a (by simp [DagNode.children])) (ih b (by simp [DagNode.children])) hres o
+  | replicate n k c =>
+    exact outPreimagesDesc_spec_replicate hx hK (hB.replicate i n k c hx ▸ hB.code c)
+      (ih c (by simp [DagNode.children])) hres o
+  | comp n d c =>
+    exact outPreimagesDesc_spec_comp hD hB hK hx (ih d (by simp [DagNode.children]))
+      (ih c (by simp [DagNode.children])) hres o
+  | pi n k fam => exact outPreimagesDesc_spec_pi hx (hB.pi i n k fam hx) hres o
+  | balanced n op unit k fam =>
+    rw [← hD.code_eq hx]
+    exact outPreimagesDesc_spec_balanced hD hK hx hi (ih unit (by simp [DagNode.children])) hres o
 
 end Dag
 

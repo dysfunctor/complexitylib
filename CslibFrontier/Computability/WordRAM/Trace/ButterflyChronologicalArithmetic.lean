@@ -221,7 +221,7 @@ theorem signal_writeback {r w : ℕ} (control : Family) (alu : ExactArithmetic.F
   have hm : regWords rbits = pred.regs := PublicControl.stateBus_value w s
   have hn (i : ℕ) : ExactArithmetic.readReg r w i (List.ofFn rbits) = register pred i := by
     rw [PublicControl.readReg_total s.pc rbits i, hm]
-  have hw := alu.writeback rbits f (fields_opcode_lt _) left mid right
+  have hw := ExactArithmetic.writeback (alu.correct r w) rbits f left mid right
   simp only [z, RowAdjacency.signals, RowAdjacency.tap,
     Action.decoded_bounded w (fields p[s.pc]?), eval_joint, Fin.append_right]
   simpa only [hn, hm] using hw

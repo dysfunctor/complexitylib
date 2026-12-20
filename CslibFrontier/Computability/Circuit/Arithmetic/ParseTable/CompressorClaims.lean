@@ -7,55 +7,109 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.ClaimColumns
-public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
+public import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.BitString.Block
 
 /-!
-# Public exponent claims and independent private completions
+# Public exponent claims for the compressor scalars
 
-For a fixed history and assignment of shared bits, a private job rejects its hidden
-assignment or returns the exponent vector of its local monomial. The public path
-guesses one vector per position and adds the exponents. Partitioning the hidden
-assignments by these guesses gives precisely the weighted private completion count.
+The public machine guesses one fixed-width exponent for each compressor scalar and each
+position, and hands that claim to the private job at the position. Public counters add up the
+claimed exponents of each scalar. For each claim, the private job at a position has some number
+of accepting paths. For fixed claims these counts multiply, and the public weight is the scalar
+monomial of the summed exponents. Summing over all claims recovers the product of the local
+contractions.
+
+The guesses arrive as one array of words with exactly the exponent width, stored scalar by
+scalar. Every such array is a claim assignment, and every claim assignment arises from exactly
+one array, whatever the numbering of the positions.
+
+## Main definitions
+
+* `Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims.Claim`: one exponent below
+  `2 ^ bits` for each scalar.
+* `Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims.totals`: the public total of each
+  scalar's exponents.
+* `Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims.guessedClaims`: the claims stored in an
+  array of exact-width words.
+* `Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims.guessedClaimsEquiv`: the bijection from
+  exact-width arrays to claim assignments, cut into blocks by `Cslib.BitString.blocksEquiv`. Its
+  interface lemmas are
+  `Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims.guessedClaimsEquiv_apply`, which reads
+  the claims stored in the array, and
+  `Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims.totals_guessedClaims`, which says that
+  the public totals of an array are those of the assignment it encodes.
+
+## Main results
+
+* `Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims.prod_sum_claim_eq_sum_prod`: the product
+  over positions of the local claim expansions is one sum over claim assignments.
 
 ## References
 
 * [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
-  Section 14, checking the private counts][OpenAI2026HamiltonianPermanent]
+  §14.3, proof of Theorem 14.1(2), the exponent claims and “Checking the private counts”
+  (pp. 62–63)][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
 
 namespace Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims
 
-/-- An exponent for each scalar, supplied in a fixed-width word. -/
-abbrev Claim (scalars width : ℕ) := Fin scalars → Fin (2 ^ width)
-
-/-- Number of hidden witnesses that accept the local job and verify the claimed vector. -/
-noncomputable def multiplicity {G A : Type*} (test : A → Option G) (claim : G) : ℕ :=
-  Nat.card {x : A // test x = some claim}
-
-/-- Summing a weight over successful local assignments can be done by publicly claiming
-the label and independently counting the private witnesses that verify it. -/
-theorem sum_by_claim {G A R : Type*} [Fintype G] [Fintype A] [Semiring R]
-    (test : A → Option G) (weight : G → R) :
-    ∑ x, (test x).elim 0 weight = ∑ g, (multiplicity test g : R) * weight g := by
-  classical
-  rw [← Fintype.sum_fiberwise' test (fun g => g.elim 0 weight), Fintype.sum_option]
-  simp [multiplicity, Nat.card_eq_fintype_card, nsmul_eq_mul]
+/-- An exponent for each of `k` scalars, supplied in a word of `bits` bits. -/
+abbrev Claim (k bits : ℕ) := Fin k → Fin (2 ^ bits)
 
 /-- Tally obtained by adding all local exponents of each compressor scalar. -/
-@[expose] def totals {P : Type*} [Fintype P] {k bits : ℕ} (claims : P → Claim k bits)
+@[expose] def totals {V : Type*} [Fintype V] {k bits : ℕ} (claims : V → Claim k bits)
     (i : Fin k) : ℕ :=
-  ∑ j, (claims j i).val
+  ∑ v, (claims v i).val
 
-/-- Even the maximal public guesses fit if the counter holds the number of positions
-times the maximum single exponent. This bound includes rejected guesses. -/
-theorem totals_le {P : Type*} [Fintype P] {k bits : ℕ} (claims : P → Claim k bits) (i : Fin k) :
-    totals claims i ≤ Fintype.card P * (2 ^ bits - 1) := by
-  simpa [totals] using Finset.sum_le_card_nsmul Finset.univ (fun j => (claims j i).val)
-    (2 ^ bits - 1) (fun j _ => Nat.le_sub_one_of_lt (claims j i).isLt)
+/-- A product over positions of local claim expansions is a sum over one claim per position of
+the product of the counts times the scalar monomial of the summed exponents. -/
+theorem prod_sum_claim_eq_sum_prod {R V : Type*} [CommSemiring R] [Fintype V] [DecidableEq V]
+    {k bits : ℕ} (scalar : Fin k → R) (count : V → Claim k bits → R) :
+    ∏ v, ∑ claim, count v claim * ∏ i, scalar i ^ (claim i).val =
+      ∑ claims : V → Claim k bits,
+        (∏ v, count v (claims v)) * ∏ i, scalar i ^ ∑ v, (claims v i).val := by
+  rw [Fintype.prod_sum]
+  refine Finset.sum_congr rfl (fun claims _ => ?_)
+  rw [Finset.prod_mul_distrib, Finset.prod_comm]
+  exact congrArg _ (Finset.prod_congr rfl fun i _ => Finset.prod_pow_eq_pow_sum _ _ _)
+
+/-- The claims stored in an array of exact-width words. The entry of scalar `i` at job `j` is at
+offset `i * jobs + j`. -/
+@[expose] def guessedClaims {k jobs bits : ℕ} (xs : Fin (k * jobs) → BitString bits)
+    (j : Fin jobs) : Claim k bits :=
+  fun i => BitString.equivFin bits (xs ⟨i.val * jobs + j.val, by
+    rw [Nat.mul_comm i.val]
+    exact Nat.mul_add_lt_mul_of_lt_of_lt i.isLt j.isLt⟩)
+
+/-- Exact-width arrays enumerate all claim assignments in any numbering of the jobs. -/
+def guessedClaimsEquiv (k bits : ℕ) {jobs : ℕ} {V : Type*} (e : V ≃ Fin jobs) :
+    (Fin (k * jobs) → BitString bits) ≃ (V → Claim k bits) :=
+  BitString.blocksEquiv.trans <| (Equiv.piComm fun _ _ => BitString bits).trans <|
+    Equiv.arrowCongr e.symm (Equiv.arrowCongr (Equiv.refl _) (BitString.equivFin bits))
+
+/-- The bijection reads the claims of the job numbered by each position. -/
+theorem guessedClaimsEquiv_apply (k bits : ℕ) {jobs : ℕ} {V : Type*} (e : V ≃ Fin jobs)
+    (xs : Fin (k * jobs) → BitString bits) :
+    guessedClaimsEquiv k bits e xs = fun v => guessedClaims xs (e v) := by
+  funext v i
+  simp only [guessedClaimsEquiv, guessedClaims, Equiv.trans_apply, BitString.blocksEquiv_apply,
+    Equiv.piComm_apply, Equiv.arrowCongr_apply, BitString.block_apply, Equiv.symm_symm,
+    Equiv.refl_symm, Equiv.refl_apply, Function.comp_apply]
+  congr 2
+  ext
+  simp only [finProdFinEquiv_apply_val]
+  rw [Nat.mul_comm, Nat.add_comm]
+
+/-- The public totals of an array are the totals of the claim assignment it encodes, in any
+numbering of the jobs. -/
+theorem totals_guessedClaims {k jobs bits : ℕ} {V : Type*} [Fintype V]
+    (e : V ≃ Fin jobs) (xs : Fin (k * jobs) → BitString bits) :
+    totals (guessedClaims xs) = fun i => ∑ v, (guessedClaimsEquiv k bits e xs v i).val := by
+  rw [guessedClaimsEquiv_apply]
+  funext i
+  exact (Fintype.sum_equiv e _ _ (fun _ => rfl)).symm
 
 end Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims

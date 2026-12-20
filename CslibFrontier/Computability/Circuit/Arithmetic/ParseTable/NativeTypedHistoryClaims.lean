@@ -9,11 +9,31 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorClaims
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedGlobalMonomial
+public import Mathlib.SetTheory.Cardinal.Finite
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedGlobalMonomial
+import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Data.Fintype.BigOperators
 
 /-! # Exact local claim fibers of the numbered terminal contraction -/
 
 public section
+
+namespace Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims
+
+/-- Number of hidden witnesses that accept the local job and verify the claimed vector. -/
+@[expose] noncomputable def multiplicity {G A : Type*} (test : A → Option G) (claim : G) : ℕ :=
+  Nat.card {x : A // test x = some claim}
+
+/-- Summing a weight over successful local assignments can be done by publicly claiming
+the label and independently counting the private witnesses that verify it. -/
+theorem sum_by_claim {G A R : Type*} [Fintype G] [Fintype A] [Semiring R]
+    (test : A → Option G) (weight : G → R) :
+    ∑ x, (test x).elim 0 weight = ∑ g, (multiplicity test g : R) * weight g := by
+  classical
+  rw [← Fintype.sum_fiberwise' test (fun g => g.elim 0 weight), Fintype.sum_option]
+  simp [multiplicity, Nat.card_eq_fintype_card, nsmul_eq_mul]
+
+end Cslib.Circuits.Arithmetic.ParseTable.CompressorClaims
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.PreparedContraction
 

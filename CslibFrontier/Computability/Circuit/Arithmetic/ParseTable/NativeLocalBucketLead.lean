@@ -116,7 +116,7 @@ def fixedRowE : BucketExpr 13 := (115 + 2) * vK + (vW + 1)
 the nine cuts, no scratch, the program words, and the fixed row followed by `lits`. -/
 def bucketFrameC (c : BucketConsts) (ℓ : ℕ) (lits : List Bool) : RawFrame :=
   ⟨bucketHeadList (c.base ℓ), bucketLeadCuts (portE.eval (c.base ℓ)) (fixedRowE.eval (c.base ℓ))
-    lits.length, 0, ProgramTape.words (Memory.ordinary program), c.fixedRow ++ lits⟩
+    lits.length, 0, ProgramTape.words (program.map Jobs.Instruction.native), c.fixedRow ++ lits⟩
 
 /-- **The lead of the cursor-zero bucket at lane `ℓ`** with literal bits `lits`: the framed unary
 width `2 * w + 16`, the framed binary clock, and the framed serialized frame. -/
@@ -164,7 +164,7 @@ theorem bucketLead_eq_bucketLeadC {h low t k w : ℕ}
   have hhead := ofFn_retainedBucketHead t k low pos zero advice
   have hticks := bucketTicksExpr_eval h low k w t advice.length pos.2.val pos rfl
   have hframe : historyRawFrame h low (retainedBucketHead t k pos advice low) start slice
-      (Memory.ordinary program)
+      (program.map Jobs.Instruction.native)
       (startCuts (inputPortSize h low 115 k w) (portStarts (inputPortSize h low 115 k w))) =
       bucketFrameC c pos.2.val (retainedBucketLiterals slice) := by
     unfold bucketFrameC
@@ -242,7 +242,8 @@ theorem bucketLeadC_polyTime {c : α → BucketConsts} {ℓ : α → ℕ} {lits 
   have hcuts := bucketLeadCuts_polyTime (BucketExpr.eval_polyTime hb portE)
     (BucketExpr.eval_polyTime hb fixedRowE) (unary_to_binary.comp (length_bits_comp hlits))
   have htuple := (bucketHeadList_polyTime hb).prod (hcuts.prod ((const (encOut := encNat) 0).prod
-    ((const (encOut := encList encNat) (ProgramTape.words (Memory.ordinary program))).prod
+    ((const (encOut := encList encNat)
+      (ProgramTape.words (program.map Jobs.Instruction.native))).prod
       (bitsAppend (eBucketConsts_fixedRow_polyTime hc) hlits))))
   exact (bitsAppend (bitsAppend ((bitsFrame encUnary).comp
       (unary_add' (unary_mul' (const 2) (eBucketConsts_w_polyTime hc)) (const 16)))

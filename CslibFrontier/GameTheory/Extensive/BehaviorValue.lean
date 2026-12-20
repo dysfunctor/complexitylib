@@ -34,6 +34,8 @@ leaf reached with positive probability attains it (`payoff_eq_of_le_evalBehavior
 * `Cslib.GameTheory.Extensive.payoff_eq_of_le_evalBehavior`,
   `Cslib.GameTheory.Extensive.payoff_eq_of_evalBehavior_le`: a value equal to a bound on the leaves
   reached with positive probability forces every such leaf to that bound.
+* `Cslib.GameTheory.Extensive.terminalProbBehavior_congr_occursInfoSet`: the probability of a
+  terminal path depends only on the strategies at the information sets occurring in the tree.
 * `Cslib.GameTheory.Extensive.isBehaviorStrategy_update`: a unilateral deviation to a behavior
   strategy keeps a profile of behavior strategies, as every lemma here assumes.
 -/
@@ -66,6 +68,21 @@ theorem sum_terminalProbBehavior (hβ : ∀ i, IsBehaviorStrategy (β i)) :
   | .decision i h next => by
     rw [sum_terminal_decision]
     simp [← mul_sum, sum_terminalProbBehavior hβ, (hβ i h).sum_eq_one]
+
+omit [∀ i h, Fintype (Act i h)] in
+/-- The probability of a terminal path depends only on the strategies at the information sets
+occurring in the tree. -/
+theorem terminalProbBehavior_congr_occursInfoSet {β₁ β₂ : ∀ i, ∀ h : H i, Act i h → ℝ} :
+    ∀ {T : ExtensiveTree ι H Act} (z : Terminal T),
+      (∀ i h, T.OccursInfoSet i h → β₁ i h = β₂ i h) →
+      terminalProbBehavior β₁ z = terminalProbBehavior β₂ z
+  | _, .leaf, _ => by simp
+  | _, .chance c sub, hβ => by
+    rw [terminalProbBehavior_chance, terminalProbBehavior_chance,
+      terminalProbBehavior_congr_occursInfoSet sub fun i h ⟨v, hv⟩ => hβ i h ⟨.chance c v, hv⟩]
+  | _, .decision a sub, hβ => by
+    rw [terminalProbBehavior_decision, terminalProbBehavior_decision, hβ _ _ ⟨.here, rfl⟩,
+      terminalProbBehavior_congr_occursInfoSet sub fun i h ⟨v, hv⟩ => hβ i h ⟨.decision a v, hv⟩]
 
 /-- Replacing one player's strategy in a profile of behavior strategies by a behavior strategy
 gives a profile of behavior strategies. -/
@@ -139,5 +156,27 @@ theorem payoff_eq_of_evalBehavior_le (hβ : ∀ i, IsBehaviorStrategy (β i))
     (by simpa [mul_sub, ← sum_mul, sum_terminalProbBehavior hβ] using hle) (sum_nonneg hnn)
   have := (sum_eq_zero_iff_of_nonneg hnn).1 h0 z (mem_univ z)
   linarith [(mul_eq_zero.1 this).resolve_left hz]
+
+omit [∀ i h, Fintype (Act i h)] in
+/-- A terminal path of nonzero probability under a profile is reached by each player's
+strategy. -/
+theorem realizationProbBehavior_ne_zero_of_terminalProbBehavior [DecidableEq ι]
+    {T : ExtensiveTree ι H Act} {β : ∀ i, ∀ h : H i, Act i h → ℝ} {z : Terminal T}
+    (hz : terminalProbBehavior β z ≠ 0) (i : ι) :
+    realizationProbBehavior (β i) (z.seq i) ≠ 0 := by
+  induction z with
+  | leaf => simp
+  | chance c sub ih =>
+    rw [terminalProbBehavior_chance] at hz
+    rw [Terminal.seq_chance]
+    exact ih (right_ne_zero_of_mul hz)
+  | @decision j h next a sub ih =>
+    rw [terminalProbBehavior_decision] at hz
+    by_cases hji : j = i
+    · subst hji
+      rw [Terminal.seq_decision_self, realizationProbBehavior_cons]
+      exact mul_ne_zero (left_ne_zero_of_mul hz) (ih (right_ne_zero_of_mul hz))
+    · rw [Terminal.seq_decision_ne hji]
+      exact ih (right_ne_zero_of_mul hz)
 
 end Cslib.GameTheory.Extensive

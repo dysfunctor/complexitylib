@@ -31,7 +31,7 @@ open Cslib.WordRAM.RegisterTrace.Compiler LinkerWords
 open scoped Nat
 
 private def tailCode : Code .exact 105 := PackedWords.checked NativeVerifier.code
-private abbrev tailOut : Fin 105 := PackedWords.checkedOut (13 : Fin 97)
+private abbrev tailOut : Fin 105 := Fin.castAdd 8 (13 : Fin 97)
 
 /-- The fixed native program draws both the actual links and the raw parse certificates. -/
 def program : WordRAM.Program .exact 115 := (linked tailCode).program (linkedOut tailOut)
@@ -74,7 +74,7 @@ private theorem tailInput_replace_mem (w s n k p : ℕ) (mem mem' : ℕ → ℕ)
   have h := congrArg Data.regs (NativeVerifier.initial_replace_mem (packedLayout s n k p)
     s n k p mem mem')
   apply Data.ext
-  · simp only [tailInput, PackedWords.checkedInput, PackedWords.initial]
+  · simp only [tailInput, PackedWords.checkedInput, Data.banks, PackedWords.initial]
     change (NativeVerifier.initial (packedLayout s n k p) s n k p mem).regs =
       (NativeVerifier.initial (packedLayout s n k p) s n k p mem').regs at h
     rw [h]
@@ -97,15 +97,6 @@ private theorem wire_end_fit {w s n k p : ℕ} (h : Fits w (space s n k p)) :
     Fits w ((packedLayout s n k p).wires + p * n) :=
   h.of_le (packedLayout_query_le_space s n k p)
 
-/-- The dense query remains available to later stages, as does memory above the workspace. -/
-def framed (s n k p a : ℕ) : Prop :=
-  let L := packedLayout s n k p
-  (L.query ≤ a ∧ a < L.leaves) ∨ space s n k p ≤ a
-
-private theorem framed.query_le {s n k p a : ℕ} (ha : framed s n k p a) :
-    (packedLayout s n k p).query ≤ a :=
-  ha.elim And.left (fun high => (packedLayout_query_le_space s n k p).trans high)
-
 private theorem tailInput_bounded {w s n k p : ℕ} (ν : Param (n * 2) s n →₀ ℕ)
     (mem : ℕ → ℕ) (hp : Fits w p) (hc : Fits w (space s n k p))
     (hstride : Fits w (6 * (k + 1))) (hq : ∀ a, Fits w (ν a)) (hmem : ∀ j, Fits w (mem j)) :
@@ -120,7 +111,8 @@ private theorem tailInput_bounded {w s n k p : ℕ} (ν : Param (n * 2) s n →�
     refine ⟨fun i => ?_, hmem⟩
     have hi := congrFun hr i
     exact hi ▸ h.1 i
-  exact PackedWords.checkedInput_bounded _ hb (records_fit hc) (hstride.of_le (by omega))
+  exact PackedWords.checkedInput_bounded _ hb (fits_zero w)
+    ((records_fit hc).of_le (Nat.le_add_left _ _)) (hstride.of_le (by omega))
 
 /-- When the endpoint tape precedes the wires, the verifier's workspace and stride
 bounds cover the linked initial registers as well. -/
@@ -143,7 +135,7 @@ private theorem suffix_exec {w s n k p : ℕ} {ι : Type}
     (hquery : ∀ a, mem ((packedLayout s n k p).query + (counterIndex (n * 2) s n a).val) = ν a) :
     let x : Data 105 := ⟨(tailInput w s n k p mem).regs, before⟩
     ExecRandLaw w tailCode x
-      (fun y => y.regs tailOut ≤ 1 ∧ ∀ j, framed s n k p j → y.mem j = x.mem j)
+      (fun y => y.regs tailOut ≤ 1)
       (PackedWords.ticks w (p * k * 6) + NativeVerifier.ticks s n k p) (w * (p * k * 6))
       (fun y => decide (y.regs tailOut = 1))
       ((PMF.uniformOfFintype (Fin (p * k * 6) → BitString w)).map fun z =>
@@ -162,16 +154,13 @@ private theorem suffix_exec {w s n k p : ℕ} {ι : Type}
       ((Nat.le_add_right L.query _).trans_eq hu.symm)
   have run (z : Fin (p * k * 6) → BitString w) : ∃ y,
       ExecWithin w NativeVerifier.code ⟨x.regs, PackedWords.install x.mem 0 z⟩ y
-        (NativeVerifier.ticks s n k p) ∧ y.regs 13 = (accepts z).toNat ∧
-      ∀ j, framed s n k p j → y.mem j = PackedWords.install x.mem 0 z j := by
-    obtain ⟨y, check, verdict, frame⟩ := NativeVerifier.exec_installed (certificateEquiv p k w z)
+        (NativeVerifier.ticks s n k p) ∧ y.regs 13 = (accepts z).toNat := by
+    obtain ⟨y, check, verdict, -⟩ := NativeVerifier.exec_installed (certificateEquiv p k w z)
       words ν before hp hc hn hs hwire hq
-    simp only [installCertificate, Equiv.symm_apply_apply] at check frame
-    exact ⟨y, check, verdict, fun j hj => frame j (hj.imp And.right id)⟩
+    simp only [installCertificate, Equiv.symm_apply_apply] at check
+    exact ⟨y, check, verdict⟩
   obtain ⟨hlaw, hd⟩ := PackedWords.checked_exec NativeVerifier.code (13 : Fin 97) w 0
-    (p * k * 6) (NativeVerifier.ticks s n k p) x accepts (framed s n k p)
-    (records_fit hc) (fun _ h => Or.inr
-      ((Nat.zero_add _).le.trans ((Nat.le_add_right _ (p * n)).trans h.query_le))) run
+    (p * k * 6) (NativeVerifier.ticks s n k p) x accepts (records_fit hc) run
   rw [tailInput_replace_mem w s n k p mem before]
   exact ⟨hlaw, hd⟩
 
@@ -211,7 +200,7 @@ theorem traceCount_eq_of_install {w s n k p links : ℕ} {ι : Type} {P : Data 1
     ((Nat.add_assoc ..).le.trans ht) (fun bits => by
       obtain ⟨he, hd⟩ := suffix_exec ν mem (word bits) endpoint hn hs hp hc
         (wires bits) (keep bits) hquery
-      exact ⟨he.mono (fun _ h => h.1) le_rfl le_rfl, hd⟩) wanted
+      exact ⟨he, hd⟩) wanted
   unfold traceCount program start
   refine hh.trans (Nat.card_congr ?_)
   refine ((Equiv.refl _).prodCongr e).subtypeEquiv (fun z => ?_)

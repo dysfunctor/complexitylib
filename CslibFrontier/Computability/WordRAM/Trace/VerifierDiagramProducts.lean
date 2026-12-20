@@ -308,8 +308,8 @@ private theorem verifierDiagram_word_target
     unfold D' verifierDiagram
     dsimp only
     rw [assignedDiagram_endpoint, pinnedDiagram_endpoint]
-  have h1 := word_endpoint D' β (Fin.natAdd _ i, 1)
-  have h0 := word_endpoint D' β (Fin.natAdd _ i, 0)
+  have h1 := LinkerWords.word_endpoint D' β (Fin.natAdd _ i, 1)
+  have h0 := LinkerWords.word_endpoint D' β (Fin.natAdd _ i, 0)
   rw [hE] at h1 h0
   rw [rectangleDiagram_source hn hh hp pins hpin description hcap i] at h0
   exact h1.trans h0.symm

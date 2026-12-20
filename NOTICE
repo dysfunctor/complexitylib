@@ -167,6 +167,14 @@ https://github.com/AxiomMath/DedekindZetaZeroFree, revision
 Copyright (c) 2026 Axiom Math.
 Authors: Axiom Math.
 
+The logarithmic-growth and dyadic-shell estimates in
+CslibFrontier/Foundations/Analysis/SpecialFunctions/Log/{ExpGrowth,Dyadic}.lean adapt the
+corresponding modules under PrimeNumberTheoremAnd/Mathlib/Analysis/SpecialFunctions/Log/ in
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Matteo Cipollina.
+Authors: Matteo Cipollina.
+
 The Complex Gamma strip, right-half-plane Stirling, and Deligne archimedean factor bounds in
 CslibFrontier/Foundations/Analysis/SpecialFunctions/Gamma/StripBounds.lean adapt
 `GammaBounds.lean` and `Gamma/{IntegralBounds,GammaStirlingAux,StripBounds}.lean` (all
@@ -178,3 +186,75 @@ https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
 471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
 Copyright (c) 2026 Matteo Cipollina, PrimeNumberTheoremAnd contributors.
 Authors: Matteo Cipollina, PrimeNumberTheoremAnd contributors.
+
+The classical `C^n` integrable-derivative function-space definitions in
+CslibFrontier/Foundations/Analysis/Sobolev.lean and the Fourier-transform and
+oscillatory-integral decay bounds in
+CslibFrontier/Foundations/Analysis/Fourier/SobolevDecay.lean adapt
+PrimeNumberTheoremAnd/{Sobolev,Fourier}.lean from "Prime Number Theorem and More"
+(https://github.com/AlexKontorovich/PrimeNumberTheoremAnd), revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2024–2026 Alex Kontorovich, Terence Tao, and PrimeNumberTheoremAnd Contributors.
+Authors: Alex Kontorovich, Terence Tao, PrimeNumberTheoremAnd Contributors.
+
+The dyadic radial logarithmic-kernel averaging bounds, Weierstrass inverse-factor bounds, and
+infinite-product exponential lower/inverse bounds in
+CslibFrontier/Foundations/Analysis/Complex/{CartanBound,CartanInverseFactorBound,CartanProductBound}.lean
+adapt Mathlib/Analysis/Complex/{CartanBound,CartanInverseFactorBound,CartanProductBound}.lean
+(and the single-line positive-log lower bound from Mathlib/Analysis/SpecialFunctions/Log/PosLog.lean)
+from https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Matteo Cipollina.
+Authors: Matteo Cipollina.
+
+The divisor-indexed canonical product, fiber-complement splitting, quotient convergence,
+removable-singularity extension, and exact zero-multiplicity results in
+CslibFrontier/Foundations/Analysis/Complex/{DivisorCanonicalProduct,DivisorQuotient}.lean adapt
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Matteo Cipollina.
+Authors: Matteo Cipollina, Abdulrahman Diaa.
+
+The cocompact-quotient Borel relatively-compact fundamental domains and ambient-to-domain L¹
+norm-mass transfer lemmas in
+CslibFrontier/Foundations/MeasureTheory/Group/CocompactFundamentalDomain.lean adapt
+https://github.com/AxiomMath/DedekindZetaZeroFree, revision
+15f9d0d31f2336fbc38f8c111e8d3b46e337bfe4, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Axiom Math.
+Authors: Axiom Math.
+Port, unification, and generalizations (including finite-measure L¹ periodization unfolding) by
+Abdulrahman Diaa.
+
+The Dirichlet sinc-kernel and bilateral Laplace/Mellin-variable vertical-line
+inversion results in
+CslibFrontier/Foundations/Analysis/LaplaceTransform/{DirichletSincKernel,BilateralInversion}.lean
+adapt PrimeNumberTheoremAnd/LaplaceInversion.lean from
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Robby Sneiderman, PrimeNumberTheoremAnd.
+Authors: Robby Sneiderman, PrimeNumberTheoremAnd Contributors.
+
+The Hadamard quotient and divisor-index exponential-growth summability lemmas in
+CslibFrontier/Foundations/Analysis/Complex/{HadamardQuotient,HadamardSummability}.lean adapt
+`PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization.lean` and
+`PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization/Summability.lean` from
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Matteo Cipollina.
+Authors: Matteo Cipollina, Abdulrahman Diaa.
+
+The right-half-plane zeta bound and order-one finite-order theorems in
+CslibFrontier/Foundations/NumberTheory/ZetaFiniteOrder.lean adapt
+`PrimeNumberTheoremAnd/Mathlib/NumberTheory/LSeries/ZetaFiniteOrder.lean` in
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Matteo Cipollina.
+Authors: Matteo Cipollina.
+
+The Kadiri pointwise vertical-line Laplace inversion helper in
+CslibFrontier/Foundations/NumberTheory/Kadiri/PointwiseInversion.lean adapts
+PrimeNumberTheoremAnd/IEANTN/{KadiriEq11Reduction,KadiriSupport,KadiriEq12Foundations}.lean
+from https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2024-2026 Alex Kontorovich, Terence Tao, and PrimeNumberTheoremAnd Contributors.
+Authors: Alex Kontorovich, Terence Tao, PrimeNumberTheoremAnd Contributors.

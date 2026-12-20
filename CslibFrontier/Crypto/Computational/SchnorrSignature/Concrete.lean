@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
+import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle.Concrete
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -107,99 +108,31 @@ private enc_structure encSchnorrConcretePassInput : SchnorrConcretePassInput whe
 
 section ConcreteForkPass
 
-private def schnorrConcreteForkStep (q : ℕ) (banks : SchnorrForkBanks)
-    (request : Bool × List Bool) (state : SchnorrForkState) : List Bool × SchnorrForkState :=
-  if state.used < q then schnorrForkStep banks request state else ([], state)
-
-private theorem computableInPolyTime_schnorrConcreteForkStep :
-    ComputableInPolyTime
-      (fun x : (ℕ × SchnorrForkBanks) × (Bool × List Bool) × SchnorrForkState =>
-        schnorrConcreteForkStep x.1.1 x.1.2 x.2.1 x.2.2)
-      (encProd (encProd encUnary encSchnorrForkBanks)
-        (encProd (encProd encBool encBits) encSchnorrForkState))
-      (encProd encBits encSchnorrForkState) := by
-  have _ := computableInPolyTime_schnorrForkStep
-  realize_ppt [schnorrConcreteForkStep]
-
-private noncomputable def schnorrConcreteForkRun {k : ℕ} {Control : Type}
-    (machine : MultiTapePTM k Bool Control Bool) (input : SchnorrConcretePassInput) :
-    ProbComp ((List Bool × List Bool) × SchnorrForkState) :=
-  if input.pk.length ≤ input.pkLen then
-    let run := (OracleComp.interpret
-      (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-        fun req st => pure (schnorrConcreteForkStep input.queryBound input.banks req st))
-      (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
-        (input.tape.take input.clock) (encProd encUnary encBits (input.security, input.pk)))).run
-      { table := [], log := [], count := 0, used := 0 }
-    (fun (raw, st) => ((Decoder.bits.pair Decoder.bits).decode raw, st)) <$> run
-  else pure (([], []), { table := [], log := [], count := 0, used := 0 })
-
 private noncomputable def schnorrConcreteForkPass (F : PrimeOrderGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (d : F.Desc)
     (input : SchnorrConcretePassInput) : ProbComp (ℕ × List Bool × List Bool) :=
   F.schnorrForkFinish d input.pk input.banks.answers <$>
-    schnorrConcreteForkRun machine input
-
-private theorem forkInvariant_schnorrConcreteForkStep (q : ℕ) (banks : SchnorrForkBanks)
-    (request : Bool × List Bool) (state : SchnorrForkState) (h : ForkInvariant banks state) :
-    ForkInvariant banks (schnorrConcreteForkStep q banks request state).2 ∧
-      (schnorrConcreteForkStep q banks request state).1.length ≤
-        2 * (encSchnorrForkBanks banks).length + 1 ∧
-      (encSchnorrForkState (schnorrConcreteForkStep q banks request state).2).length ≤
-        (encSchnorrForkState state).length +
-          40 * ((encSchnorrForkBanks banks).length + request.2.length + 1) := by
-  by_cases hlt : state.used < q
-  · simp only [schnorrConcreteForkStep, hlt, ite_true]
-    exact forkInvariant_schnorrForkStep banks request state h
-  · simp only [schnorrConcreteForkStep, hlt, ite_false]
-    exact ⟨h, by simp, by simp⟩
-
-private theorem isPPTOn_schnorrConcreteForkRunRaw {k : ℕ} {Control : Type} [Finite Control]
-    (machine : MultiTapePTM k Bool Control Bool) :
-    IsPPTOn encSchnorrConcretePassInput (encProd encBits encSchnorrForkState)
-      (fun input : SchnorrConcretePassInput =>
-        (OracleComp.interpret
-          (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-            fun req st => pure (schnorrConcreteForkStep input.queryBound input.banks req st))
-          (machine.runCoins (fun op word => ProbOracleComp.query (op, word))
-            (input.tape.take input.clock)
-            (encProd encUnary encBits (input.security, input.pk)))).run
-          { table := [], log := [], count := 0, used := 0 }) := by
-  have _ := computableInPolyTime_schnorrConcreteForkStep
-  exact machine.isOraclePPTOn_runCoins.run_interpret_preprocess
-    (input := encSchnorrConcretePassInput) (operationEncoding := encBool)
-    (stateEncoding := encSchnorrForkState)
-    (handler := fun caller request state =>
-      pure (schnorrConcreteForkStep caller.queryBound caller.banks request state))
-    (prepare := fun caller : SchnorrConcretePassInput =>
-      (caller.tape.take caller.clock,
-        encProd encUnary encBits (caller.security, caller.pk)))
-    (initial := fun _ => (⟨[], [], 0, 0⟩ : SchnorrForkState))
-    (resources := fun caller word =>
-      40 * ((encSchnorrConcretePassInput caller).length + word.length + 1))
-    (by realize_ppt) (by realize_ppt) (ComputableInPolyTime.const _)
-    (fun caller state => ForkInvariant caller.banks state) (fun _ _ => by simp)
-    (by fun_prop) fun caller request state hstate result hresult => by
-      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-      subst hresult
-      obtain ⟨hinv, hreply, hgrowth⟩ := forkInvariant_schnorrConcreteForkStep caller.queryBound
-        caller.banks request state hstate
-      have hbanks := encSchnorrConcretePassInput_banks_length_le caller
-      exact ⟨hinv, by omega, by omega⟩
-
-private theorem isPPTOn_schnorrConcreteForkRun {k : ℕ} {Control : Type} [Finite Control]
-    (machine : MultiTapePTM k Bool Control Bool) :
-    IsPPTOn encSchnorrConcretePassInput (encProd (encProd encBits encBits) encSchnorrForkState)
-      (schnorrConcreteForkRun machine) := by
-  have _ := isPPTOn_schnorrConcreteForkRunRaw machine
-  realize_ppt [schnorrConcreteForkRun]
+    concreteForkRun machine SchnorrForkState.used (schnorrForkStep input.banks) ⟨[], [], 0, 0⟩
+      input.pkLen input.clock input.queryBound input.security input.pk input.tape
 
 private theorem isPPTOn_schnorrConcreteForkPass (F : PrimeOrderGroupFamily)
     {k : ℕ} {Control : Type} [Finite Control] (machine : MultiTapePTM k Bool Control Bool) :
     IsPPTOn (encProd F.encDesc encSchnorrConcretePassInput)
       (encProd encUnary (encProd encBits encBits))
       (fun (d, input) => F.schnorrConcreteForkPass machine d input) := by
-  have _ := isPPTOn_schnorrConcreteForkRun machine
+  have _ := computableInPolyTime_schnorrForkStep
+  have _ : IsPPTOn encSchnorrConcretePassInput
+      (encProd (encProd encBits encBits) encSchnorrForkState)
+      (fun a : SchnorrConcretePassInput =>
+        concreteForkRun machine SchnorrForkState.used (schnorrForkStep a.banks) ⟨[], [], 0, 0⟩
+          a.pkLen a.clock a.queryBound a.security a.pk a.tape) :=
+    isPPTOn_concreteForkRun machine (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (fun a st => ForkInvariant a.banks st) (fun _ _ => by simp) 40 1 fun a req st hst => by
+        obtain ⟨hinv, _, hgrowth⟩ := forkInvariant_schnorrForkStep a.banks req st hst
+        have hbanks := encSchnorrConcretePassInput_banks_length_le a
+        rw [pow_one]
+        exact ⟨hinv, by omega⟩
   have _ := F.computableInPolyTime_schnorrForkFinish
   realize_ppt [schnorrConcreteForkPass]
 
@@ -209,39 +142,24 @@ section Agreement
 
 open OracleComp
 
-private theorem schnorrForkStep_used (banks : SchnorrForkBanks) (req : Bool × List Bool)
-    (st : SchnorrForkState) :
-    (schnorrForkStep banks req st).2.used = st.used + 1 := by
-  obtain ⟨hash, word⟩ := req
-  cases hash with
-  | false => rfl
-  | true =>
-    simp only [schnorrForkStep, ite_true]
-    cases st.table.find? (fun entry => entry.point == word) <;>
-      cases banks.answers[st.count]? <;> rfl
-
 private theorem run_interpret_handler_concreteForge (F : PrimeOrderGroupFamily) {m k : ℕ}
     {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (pkLen clock q n : ℕ)
-    (d : F.Desc) (y : F.Carrier d) (coins : List Bool) (hpk : (F.encode d y).length ≤ pkLen)
-    (st : SchnorrTypedState m) :
+    (d : F.Desc) (y : F.Carrier d) (coins : List Bool) (st : SchnorrTypedState m) :
     (OracleComp.interpret (ForkingReduction.handler (FiatShamir.signer (Z := List Bool)
         (encProd encBits encBits)))
       ((F.schnorrDecodedForger d (concreteCoinForger machine (encBitString m)
         pkLen clock q n)).forge y coins)).run st =
       Prod.map (Prod.map id (Decoder.bits.pair Decoder.bits).decode) id <$>
-        (OracleComp.interpret schnorrTypedRawStep ((Decoder.bits.pair Decoder.bits).decode <$>
-          capRawWord q (machine.runCoins (fun op word =>
-            OracleComp.query (spec := RawWordSpec) (op, word))
-            coins (encProd encUnary encBits (n, F.encode d y))))).run st := by
+        (OracleComp.interpret schnorrTypedRawStep
+          (concreteRawProg machine pkLen q n (F.encode d y) coins)).run st := by
   unfold schnorrTypedRawStep
-  simp only [schnorrDecodedForger, concreteCoinForger, hpk, ↓reduceIte,
-    OracleComp.interpret_map, OracleComp.interpret_interpret, StateT.run_map, Functor.map_map]
+  simp only [schnorrDecodedForger, concreteCoinForger_forge_eq_interpret_concreteRawProg,
+    OracleComp.interpret_map, OracleComp.interpret_interpret, StateT.run_map]
   rfl
 
 private theorem eval_schnorrConcreteForkPass (F : PrimeOrderGroupFamily) {m k : ℕ} {Control : Type}
     (machine : MultiTapePTM k Bool Control Bool) (pkLen clock q n : ℕ) (d : F.Desc)
     (y : F.Carrier d) (tape : List Bool) (htape : tape.length = clock)
-    (hpk : (F.encode d y).length ≤ pkLen)
     (trs : List (List Bool × BitString m × List Bool)) (htrs : q ≤ trs.length)
     (answers : Fin (q + 1) → BitString m) (default : BitString m) :
     ProbComp.eval (F.schnorrConcreteForkPass machine d
@@ -251,28 +169,14 @@ private theorem eval_schnorrConcreteForkPass (F : PrimeOrderGroupFamily) {m k : 
         (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d m)
           (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString m)
             pkLen clock q n))) (y, tape, trs) answers)) := by
-  let banks : SchnorrForkBanks := ⟨trs.map transcriptWords, (List.ofFn answers).map List.ofFn⟩
-  let rawCoins := capRawWord q (machine.runCoins (fun op word =>
-    OracleComp.query (spec := RawWordSpec) (op, word))
-    tape (encProd encUnary encBits (n, F.encode d y)))
-  let rawProg : OracleComp RawWordSpec (List Bool × List Bool) :=
-    (Decoder.bits.pair Decoder.bits).decode <$> rawCoins
-  have htake : tape.take clock = tape := List.take_of_length_le htape.le
-  have hrun : ProbComp.eval (schnorrConcreteForkRun machine
-      ⟨n, clock, q, pkLen, F.encode d y, tape, banks⟩) =
-      ProbComp.eval ((OracleComp.interpret (schnorrForkHandler banks) rawProg).run
-        ⟨[], [], 0, 0⟩) := by
-    simp only [schnorrConcreteForkRun, schnorrConcreteForkStep, hpk,
-      ↓reduceIte, htake, ProbComp.eval_map, interpret_sumHandler_runCoins,
-      run_interpret_capStep_eq_capRawWord SchnorrForkState.used (schnorrForkStep banks)
-        (schnorrForkStep_used banks), Nat.sub_zero,
-      rawProg, rawCoins, OracleComp.interpret_map, StateT.run_map]
-  rw [schnorrConcreteForkPass, ProbComp.eval_map, hrun, ← ProbComp.eval_map]
+  rw [schnorrConcreteForkPass,
+    concreteForkRun_eq_run_interpret machine SchnorrForkState.used (schnorrForkStep _)
+      (schnorrForkStep_used _) rfl pkLen clock q n (F.encode d y) tape htape.le]
   exact eval_schnorrForkPass_of_raw F d y
     (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString m) pkLen clock q n))
-    tape trs htrs answers default rawProg
-    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (isQueryBounded_capRawWord _ _))
-    (F.run_interpret_handler_concreteForge machine pkLen clock q n d y tape hpk)
+    tape trs htrs answers default (concreteRawProg machine pkLen q n (F.encode d y) tape)
+    (isQueryBounded_concreteRawProg machine pkLen q n (F.encode d y) tape)
+    (F.run_interpret_handler_concreteForge machine pkLen clock q n d y tape)
 
 end Agreement
 
@@ -370,65 +274,6 @@ private theorem coe_schnorrConcreteError (q n m : ℕ) (ε_DL : ℝ≥0) :
   simp only [schnorrConcreteError, NNReal.coe_add, NNReal.coe_div, NNReal.coe_natCast,
     NNReal.coe_pow, NNReal.coe_ofNat, hsq]
 
-private theorem map_eval_schnorrConcreteForkingAdversary (F : PrimeOrderGroupFamily)
-    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
-    (n clock q pkLen : ℕ) (d : F.Desc)
-    (u : F.Carrier d) (hpk : (F.encode d u).length ≤ pkLen) :
-    (ProbComp.eval (F.schnorrConcreteForkingAdversary machine width clock q pkLen n
-        (d, F.encode d u))).map (fun guess => (ofBits guess : ZMod (F.order d))) =
-      FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d (width n))
-        (schnorrSampledSimulate n d) (F.schnorrWordExtract d) 0
-        (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString (width n))
-          pkLen clock q n))
-        q q u := by
-  simp only [schnorrConcreteForkingAdversary, schnorrConcreteForkCore, ProbComp.eval_bind,
-    ProbComp.eval_pure, BitString.eval_sampleList, eval_replicate_schnorrSimulatedTranscript,
-    ProbComp.eval_replicate_sampleList, PMF.bind_map, FiatShamir.reduction,
-    Probability.Forking.fork, FiatShamir.coins]
-  simp only [pmf_norm, Function.comp_def]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun tape htape => ?_
-  have hlen : tape.length = clock := BitString.length_of_mem_support_uniformList htape
-  refine congrArg _ (funext fun transcripts =>
-    congrArg _ (funext fun answers => congrArg _ (funext fun answers' => ?_)))
-  rw [eval_schnorrTwoPassFork_of_pass d
-    (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n))) (q + 1)
-      (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d (width n))
-        (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString (width n))
-          pkLen clock q n))))
-    (u, tape, List.ofFn transcripts) answers answers'
-    (fun bank : List (List Bool) => F.schnorrConcreteForkPass machine d
-      ⟨n, clock, q, pkLen, F.encode d u, tape,
-        ⟨(List.ofFn transcripts).map transcriptWords, bank⟩⟩)
-    (fun ans => F.eval_schnorrConcreteForkPass machine pkLen clock q n d u tape hlen hpk
-      (List.ofFn transcripts) (by simp) ans (Classical.arbitrary _))]
-  cases Probability.Forking.onTapes
-      (OracleComp.forkingAlgorithm (Classical.arbitrary (BitString (width n))) (q + 1)
-        (FiatShamir.forkingProgram (encProd encBits encBits) (F.schnorrWordSigma d (width n))
-          (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString (width n))
-            pkLen clock q n))))
-      (u, tape, List.ofFn transcripts) answers answers' <;>
-    rfl
-
-private theorem discreteLogGame_schnorrConcreteForkingAdversary (F : PrimeOrderGroupFamily)
-    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool) (width : ℕ → ℕ)
-    (n clock q pkLen : ℕ) (d : F.Desc)
-    (hpk : ∀ u : F.Carrier d, (F.encode d u).length ≤ pkLen) :
-    F.discreteLogGame (fun _ => PMF.pure d)
-        (F.schnorrConcreteForkingAdversary machine width clock q pkLen) n =
-      oneWayGame (schnorrKeyGen (F.generator d)) (fun α u => α • F.generator d = u)
-        (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d (width n))
-          (schnorrSampledSimulate n d) (F.schnorrWordExtract d) 0
-          (F.schnorrDecodedForger d (concreteCoinForger machine (encBitString (width n))
-            pkLen clock q n))
-          q q) := by
-  rw [oneWayGame_schnorrKeyGen_eq]
-  simp only [discreteLogGame, pmf_norm]
-  refine congrArg _ (funext fun α => ?_)
-  rw [← F.map_eval_schnorrConcreteForkingAdversary machine width n clock q pkLen d
-      (α • F.generator d) (hpk _),
-    PMF.map_comp, ← PMF.bind_pure_comp]
-  rfl
-
 private theorem keyGen_length_le_of_encode_le (F : PrimeOrderGroupFamily) (n m pkLen : ℕ)
     (d : F.Desc) (hpk : ∀ u : F.Carrier d, (F.encode d u).length ≤ pkLen) :
     ∀ keys ∈ (F.schnorrNativeROMScheme n d m).keyGen.support, keys.1.length ≤ pkLen := by
@@ -465,33 +310,26 @@ theorem succProbability_wordEufCmaGame_schnorrNativeROMScheme_le (F : PrimeOrder
     (F.schnorrNativeROMScheme n d (width n)) machine
     (keyGen_length_le_of_encode_le F n (width n) pkLen d hpk) hq hadv
   have hcall := callBounded_concreteCoinForger machine (encBitString (width n)) pkLen clock q n
-  have hworld := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
-    (Game.closeTo_iff_advantage_le.mp
-      (F.closeTo_eufCmaGame_schnorrNativeROMScheme d n (width n) A hcall)))
-  have hsampled := F.succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le n d hm
-    (F.schnorrDecodedForger d A) (F.callBounded_schnorrDecodedForger d hcall)
-  rw [← F.discreteLogGame_schnorrConcreteForkingAdversary machine width n clock q pkLen d hpk]
-    at hsampled
-  have hord : ((q * (q + q) : ℕ) : ℝ) / (F.order d : ℝ) ≤
-      ((2 * q ^ 2 : ℕ) : ℝ) / (2 ^ width n : ℝ) := by
-    have hq_le : ((q * (q + q) : ℕ) : ℝ) ≤ ((2 * q ^ 2 : ℕ) : ℝ) := by
-      exact_mod_cast (show q * (q + q) ≤ 2 * q ^ 2 by nlinarith)
-    exact div_le_div₀ (by positivity) hq_le (by positivity) (by exact_mod_cast hm)
-  push_cast at hord
-  have hδ : ((((q + 1 : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ) =
-      (q + 1 : ℕ) / (2 ^ n : ℝ) := by
-    push_cast; ring
-  rw [← NNReal.coe_le_coe, heq, coe_schnorrConcreteError]
-  dsimp only [A] at hworld hsampled
-  rw [hδ] at hworld
-  push_cast at hworld hsampled ⊢
-  have hdiv_n : ((q : ℝ) + (q : ℝ)) / (2 ^ n : ℝ) + ((q : ℝ) + 1) / (2 ^ n : ℝ) =
-      (3 * (q : ℝ) + 1) / (2 ^ n : ℝ) := by
-    ring
-  have hdiv_m : (2 * (q : ℝ) ^ 2) / (2 ^ width n : ℝ) + ((q : ℝ) + 1) / (2 ^ width n : ℝ) =
-      (2 * (q : ℝ) ^ 2 + (q : ℝ) + 1) / (2 ^ width n : ℝ) := by
-    ring
-  linarith
+  have hdl : F.discreteLogGame (fun _ => PMF.pure d)
+      (F.schnorrConcreteForkingAdversary machine width clock q pkLen) n =
+      oneWayGame (schnorrKeyGen (F.generator d)) (fun α u => α • F.generator d = u)
+        (FiatShamir.reduction (encProd encBits encBits) (F.schnorrWordSigma d (width n))
+          (schnorrSampledSimulate n d) (F.schnorrWordExtract d) 0
+          (F.schnorrDecodedForger d A) q q) :=
+    discreteLogGame_eq_oneWayGame_of_map_eval (F := F) rfl fun u => by
+      rw [FiatShamir.reduction]
+      refine (map_eval_schnorrTwoPassAdversary (n := n) d u A rfl rfl
+        (fun tape trs bank => F.schnorrConcreteForkPass machine d
+          ⟨n, clock, q, pkLen, F.encode d u, tape, ⟨trs, bank⟩⟩)
+        (fun tape hlen trs htrs ans =>
+          F.eval_schnorrConcreteForkPass machine pkLen clock q n d u tape hlen trs htrs ans
+            (Classical.arbitrary _))).trans ?_
+      exact congrArg (PMF.map · _) (funext fun r => by cases r <;> rfl)
+  rw [← NNReal.coe_le_coe, heq, coe_schnorrConcreteError, hdl]
+  exact succProbability_le_of_closeTo_sampled_bound n d hm
+    (F.closeTo_eufCmaGame_schnorrNativeROMScheme d n (width n) A hcall)
+    (succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le n d hm
+      (F.schnorrDecodedForger d A) (F.callBounded_schnorrDecodedForger d hcall))
 
 /-- **Concrete reduction certificate from `ComputesOracleInTime`.** Unpacking
 `ComputesOracleInTime` once yields a single machine and uniform runtime constants `(C, D)` valid
@@ -531,10 +369,8 @@ theorem exists_schnorrConcreteForkingReduction_of_computesOracleInTime
       (pkLen n) (description n) (hwq n) (hpk n) (adv n) (hq n)
       fun pk hpk_len State oracle s => ?_⟩
   obtain ⟨hlaw, hhalt⟩ := hmach (n, pk) State oracle s
-  have hcfg := run_interpret_runOracleConfigFrom_eq_of_halted machine oracle
-    (machine.initialConfig (encProd encUnary encBits (n, pk))) (hclock pk.length hpk_len) s hhalt
-  rw [hlaw, MultiTapePTM.runOracle_eq_map, MultiTapePTM.runOracle_eq_map,
-    ProbOracleComp.runWith_map, ProbOracleComp.runWith_map, hcfg]
+  rw [hlaw, ← run_interpret_runOracle_eq_of_halted machine oracle _ (hclock pk.length hpk_len) s
+    hhalt]
 
 end ConcreteSecurity
 

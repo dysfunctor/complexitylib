@@ -13,6 +13,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.ButterflySlotDirection
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketProgramInput
 import all CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalFetch
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalCoefficient
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
 # Weighted-bucket dimensions on the border clock grid
@@ -154,12 +155,13 @@ open Filter Real
 /-- The actual fixed coefficient program fits whenever its global operand bound
 and the five-bit opcode fit. -/
 theorem fixedInstructionFields_fit {m : ℕ} (hOp : 5 ≤ m) (hWords : Fits m operandBound) :
-    ∀ ins ∈ Memory.ordinary program, Chronological.Fetch.FitsFields m (fields (some ins)) := by
+    ∀ ins ∈ program.map RegisterTrace.Jobs.Instruction.native,
+      Chronological.Fetch.FitsFields m (fields (some ins)) := by
   intro ins hMem
   obtain ⟨i, hIndex, rfl⟩ := List.mem_iff_getElem.mp hMem
   have bounds := operands_fit hWords i
   rw [List.getElem?_eq_getElem hIndex] at bounds
-  have tag : Fits m (fields (some (Memory.ordinary program)[i])).opcode :=
+  have tag : Fits m (fields (some (program.map RegisterTrace.Jobs.Instruction.native)[i])).opcode :=
     (fields_opcode_lt _).trans_le (Nat.pow_le_pow_right (by decide : 0 < 2) hOp)
   exact ⟨tag, bounds⟩
 

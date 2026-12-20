@@ -16,8 +16,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkF
 
 These families include the old fields, concatenations and subdivisions,
 padded demand fields, selector headers, and the corresponding copy arguments.
-Their indices use the actual grid direction and announced payload. The copy
-count is the degree bound for the symbolic map entries.
+Their indices use the actual grid direction and announced payload.
 -/
 
 @[expose] public section
@@ -150,7 +149,7 @@ private theorem kernelFieldWidth_le {W : ℕ} (hw : ∀ e, w e ≤ W)
   | slot a => exact scale (S.paddedField_le O w hw first z t a) factor
 
 /-- The selected shrinking term retains its physical wire and kernel-field lengths. -/
-noncomputable def kernelWidths
+def kernelWidths
     (first : Bool) (out : ℕ) :
     KernelWidthHistory w (G.paddedWidth (first := first) (out := out) (fun m => (t m).width))
       (S.kernelFactor d) where
@@ -159,14 +158,6 @@ noncomputable def kernelWidths
   width := S.kernelFieldWidth O w z t
   MapLabel := G.Motif × Party
   copies := fun (m, _) => gridCopies (O.demandAt w m) S.resolution S.power
-  Parameters := fun (m, _) => S.PartyParameters (z m)
-  Arguments := fun (m, p) =>
-    BitString (targetWidth (O.demandAt w m) p) × SourceFields ((t m).width) p
-  polynomial := fun (m, p) (x, bits) =>
-    S.partyEntryPolynomial (O.demandAt w m) (z m) (t m).val p x bits
-  monomial := by
-    rintro ⟨m, p⟩ ⟨x, bits⟩
-    exact S.partyEntryPolynomial_monomial (O.demandAt w m) (z m) (t m).val p x bits
   bounds W hW h := by
     let cap := W - 1
     have hcap : cap + 1 = W := Nat.sub_add_cancel hW
@@ -279,7 +270,7 @@ private theorem kernelFieldWidth_le {W : ℕ} (hw : ∀ e j, P.width e j ≤ W)
   | slot a => exact slots a
 
 /-- The resources of one physical refresh child on its literal restored slots. -/
-noncomputable def kernelWidths [DecidableEq D] (hn : 0 < n) (i₀ : D)
+def kernelWidths [DecidableEq D] (hn : 0 < n) (i₀ : D)
     (pad : ℕ) :
     KernelWidthHistory (fun e : (X × Fin n) × Fin n => P.width e.1 e.2)
       (P.slotWidth (pad := pad) (fun x => (t x).arcWidth)) (kernelFactor S) where
@@ -288,16 +279,6 @@ noncomputable def kernelWidths [DecidableEq D] (hn : 0 < n) (i₀ : D)
   width := P.kernelFieldWidth S z t
   MapLabel := X × Fin n
   copies := fun (x, _) => WireEnergyGrid.copies (univ.sup (P.blockWidth x)) B s
-  Parameters := fun (x, _) => (S (z x)).PortParameter
-  Arguments := fun (x, v) => WireEnds tieSrc tieDst (P.blockWidth x) v ×
-    ((e : G.PortArcs v) → BitString ((t x).arcWidth e.val))
-  polynomial := fun (x, v) (exterior, bits) =>
-    (S (z x)).portEntryPolynomialAt i₀ (P.blockWidth x)
-      (fun e => ((t x).val e).val) v bits exterior
-  monomial := by
-    rintro ⟨x, v⟩ ⟨exterior, bits⟩
-    exact (S (z x)).portEntryPolynomialAt_monomial i₀ (P.blockWidth x)
-      (fun e => ((t x).val e).val) v bits exterior
   bounds W hW h := by
     let cap := W - 1
     have hcap : cap + 1 = W := Nat.sub_add_cancel hW

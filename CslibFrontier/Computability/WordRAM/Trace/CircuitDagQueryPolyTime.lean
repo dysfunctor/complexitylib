@@ -1340,7 +1340,7 @@ theorem dagWireCap_outputCount_lt {D : AugDag} {K : DagCache} {j : ℕ} :
 theorem dagWireCap_code_out_lt {D : AugDag} (hB : D.WiresBounded) {K : DagCache} (hK : K.Valid D)
     {j w : ℕ} (hj : j < D.nodes.length) (hw : w ∈ (D.code j).2) :
     w < dagWireCap D K := by
-  have h1 := (hB.1 j).2 w hw
+  have h1 := (hB.code j).2 w hw
   rw [← (hK j).1] at h1
   exact lt_trans h1 (dagWireCap_inputs_add_size_lt hj)
 
@@ -1542,7 +1542,7 @@ private theorem dagBalSize_halves (sop : ℕ) (fam : AugFamily) (lo : ℕ) {len 
 private theorem dagBalSize_one (sop : ℕ) (fam : AugFamily) (lo : ℕ) :
     dagBalSize sop fam lo 1 = (DagCodeFamily.member fam lo).1.length := by
   rw [dagBalSize, DagCodeFamilySums.memberSizeSum_eq, DagCodeFamilySums.memberSizeSum_eq,
-    Dag.dagPrefix_succ, Nat.add_sub_cancel_left]
+    dagPrefix_succ, Nat.add_sub_cancel_left]
   simp
 
 private theorem dagBalSize_code {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
@@ -1590,7 +1590,7 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
               (D.outDesc K f op) bf lo len w)) ks ∧
           dagBalWire n fam (K.size op) (K.outputCount op) (D.outDesc K f op) bf lo len w <
             n + dagBalSize (K.size op) fam lo len := by
-  have hWB := hB.2.2.2.2.2.1 balNode n op unit k fam hbal
+  have hWB := fun hk : 0 < k => hB.balanced_pos hbal hk
   have hopOut : ∀ o, D.outDesc K f op o = (D.code op).2[o]? :=
     fun o => D.outDesc_eq hD hK f op hopLt o
   intro bf
@@ -1617,7 +1617,7 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
       unfold dagBalOutputs
       split_ifs
       · rw [DagCodeFamilySums.memberOutputSum_eq, DagCodeFamilySums.memberOutputSum_eq,
-          Dag.dagPrefix_succ, Nat.add_sub_cancel_left, (hWB.2.2 start (by omega)).2]
+          dagPrefix_succ, Nat.add_sub_cancel_left, ((hWB (by omega)).2 start (by omega)).2]
       · exact (hK op).2.1
     have hoL_eq : oL = (D.code op).2.length := outputs lo h (by omega)
     have hoR_eq : oR = (D.code op).2.length := outputs (lo + h) (len - h) (by omega)
@@ -1646,7 +1646,7 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
       rw [dagBalOut]
       split
       · obtain rfl : count = 1 := by omega
-        obtain ⟨bounded, length⟩ := hWB.2.2 start (by omega)
+        obtain ⟨bounded, length⟩ := (hWB (by omega)).2 start (by omega)
         have hindex : u < (DagCodeFamily.member fam start).2.length := by rwa [length]
         rw [List.getElem?_eq_getElem hindex, dagBalSize_one]
         exact ⟨_, rfl, bounded.2 _ (List.getElem_mem hindex), fun h => (h le_rfl).elim⟩
@@ -1655,8 +1655,8 @@ theorem outRun_bal_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
         have eval := hOpEval u (.bal f balNode bf' start count :: stack) (hu.le.trans hopCap)
         rw [hop] at eval
         obtain ⟨s, hs, run⟩ := eval
-        have bound := (hB.1 op).2 _ (List.getElem_mem hu)
-        rw [hWB.2.1] at bound
+        have bound := (hB.code op).2 _ (List.getElem_mem hu)
+        rw [(hWB (by omega)).1] at bound
         obtain ⟨t, ht, finish, hv⟩ := ih start count (by omega) fits depth _ stack bound
         rw [hop, Option.map_some]
         refine ⟨_, rfl, hv, fun _ => ⟨t + s, by omega, ?_⟩⟩
@@ -1923,8 +1923,8 @@ theorem outRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
           · intro w hopv _
             have hopLt : op < fuel := by have := hch op hopMem; omega
             rw [D.outDesc_eq hD hK fuel op hopLt o] at hopv
-            have hwLt := (hB.1 op).2 w (List.mem_of_getElem? hopv)
-            rw [(hB.2.2.2.2.2.1 i n op unit k fam hx).2.1] at hwLt
+            have hwLt := (hB.code op).2 w (List.mem_of_getElem? hopv)
+            rw [(hB.balanced_pos hx (by omega)).1] at hwLt
             have hpow : 2 * k ≤ 2 ^ ((dagBalFuel k - 1) + 1) := by
               rw [← hbfPos]; exact two_mul_le_two_pow_dagBalFuel k
             obtain ⟨s, hs, result, _⟩ := outRun_bal_eval hD hB hK hcap hx hiN hopLt
@@ -2787,7 +2787,7 @@ private theorem GateDescResult.returned {D : AugDag} (hD : D.ChildrenEarlier)
   refine ⟨label, eq, fun gate hg w hw => ?_⟩
   rw [D.gateDesc_eq hD hK fuel i hi g, hg, Option.map_some] at eq
   have bound : label w < D.inputs i + (D.code i).1.length :=
-    codeBounded_gate_arg (hB.1 i) (List.mem_of_getElem? eq) (List.mem_map.2 ⟨w, hw, rfl⟩)
+    codeBounded_gate_arg (hB.code i) (List.mem_of_getElem? eq) (List.mem_map.2 ⟨w, hw, rfl⟩)
   obtain ⟨s, hs, finish⟩ := run gate hg w hw (bound.le.trans cap)
   exact ⟨s, hs, finish, bound⟩
 
@@ -2946,7 +2946,7 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
         · exact fun _ _ _ => ⟨0, le_rfl, rfl⟩
       · have hopLt : op < fuel := by have := hch op hopMem; omega
         have hopLtN : op < D.nodes.length := by have := hch op hopMem; omega
-        have hWB := hB.2.2.2.2.2.1 i n op unit k fam hx
+        have hWB := hB.balanced_pos hx (Nat.pos_of_ne_zero hk0)
         have hBalSpec := balGateRun_spec hD hB hK hcap hx hiN hopLt
           (outRun_eval hD hB hK hcap fuel op hopLt hopLtN)
           (dagBalFuel k) 0 k (by omega) (by omega) (two_mul_le_two_pow_dagBalFuel k) g ks
@@ -2971,7 +2971,7 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
             · intro gate hg w hw _
               simp only [gateLeafLookup, hx] at hg
               have hwLt : w < n + (DagCodeFamily.member fam lo').1.length :=
-                codeBounded_gate_arg (hWB.2.2 lo' (by omega)).1 (List.mem_of_getElem? hg) hw
+                codeBounded_gate_arg (hWB.2 lo' (by omega)).1 (List.mem_of_getElem? hg) hw
               obtain ⟨s, hs, hrun, _⟩ := hRun w hwLt
               refine ⟨s, ?_, hrun⟩
               rw [hSteps, dagOutStepsStep]
@@ -2998,7 +2998,7 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
               conv_rhs => rw [hbfPos, Nat.add_mul, Nat.one_mul]
               omega
             · intro w hw _
-              rw [hWB.2.1] at hw
+              rw [hWB.1] at hw
               obtain ⟨steps, time, result, _⟩ := hRun w hw
               exact ⟨steps, time, result⟩
 
@@ -3290,8 +3290,9 @@ private theorem gateDescStep_ok (D : AugDag) (K : DagCache) {L U B : ℕ}
           · have hmsEq : memberSizeSum fam =
                 dagPrefix (fun c => c.1.length) (DagCodeFamily.member fam) :=
               funext (DagCodeFamilySums.memberSizeSum_eq fam)
-            have hloc := Dag.dagLocate_prefix (q := fun c => c.1.length)
-              (B := DagCodeFamily.member fam) (by rwa [← hmsEq])
+            have hloc := dagLocate_spec
+              (S := dagPrefix (fun c => c.1.length) (DagCodeFamily.member fam)) (by rwa [← hmsEq])
+              (Nat.zero_le _)
             have htLt : dagLocate (memberSizeSum fam) k g < k := by rw [hmsEq]; exact hloc.1
             have hmsLe : memberSizeSum fam (dagLocate (memberSizeSum fam) k g) ≤ g := by
               rw [hmsEq]; exact hloc.2.1

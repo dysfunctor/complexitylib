@@ -102,17 +102,27 @@ def addressedMap (reads : ContractionReads (step.Records v) K)
   reads.scalar (step.partyKey v m (.inl ())) (term.entry m.motif m.party
     (step.demandWord v N term reads a m) (step.supplyWords v N term reads m supply))
 
+open scoped Classical in
 /-- Evaluate the packed coefficient with the actual typed keys for all its local argument reads. -/
 noncomputable def addressedTerm :
     AddressedEvaluation N (step.outputNumbering.network term.network) step.place step.Records where
-  read v old reads bits := term.evaluateWith (step.outputNumbering.nodes.symm v)
-    (fun a _ u => old ((step.fiberEquiv v).symm u)
-      (step.originalArguments N v u (step.addressedHalves v N reads a u)))
-    (fun a y m => step.addressedMap v N term reads (step.addressedHalves v N reads a) m
-      (step.geometry.localMapInput term.width term.kept_pos
-        (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) _
-        (fun e => reads.field (step.incidentSlotKey v e) _ (step.packedArguments term v bits e))
-        (step.addressedPrivate v N term reads y) m))
+  read v old reads bits :=
+    letI := fiberEnumeration (G := step.geometry) (w := (step.inputNetwork N).width) step.layout
+      (step.outputNumbering.nodes.symm v)
+    ∑ a : step.geometry.FiberArgs (step.inputNetwork N).width step.layout
+        (step.outputNumbering.nodes.symm v),
+      ∑ y : step.geometry.LocalPrivateFields step.layout term.width
+        (step.outputNumbering.nodes.symm v),
+      (∏ u : {u // step.geometry.relocate step.layout u = step.outputNumbering.nodes.symm v},
+          old ((step.fiberEquiv v).symm u)
+            (step.originalArguments N v u (step.addressedHalves v N reads a u))) *
+        ∏ m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v),
+          step.addressedMap v N term reads (step.addressedHalves v N reads a) m
+            (step.geometry.localMapInput term.width term.kept_pos
+              (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) _
+              (fun e => reads.field (step.incidentSlotKey v e) _
+                (step.packedArguments term v bits e))
+              (step.addressedPrivate v N term reads y) m)
   correct v bits := (step.termEvaluation N term).correct v bits
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

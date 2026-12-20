@@ -70,21 +70,22 @@ jobs:
       - uses: ./.github/actions/install-lean
       - name: Restore Mathlib cache with retries
         if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
-        continue-on-error: true
         timeout-minutes: 10
         run: python3 -B scripts/cache/get_mathlib.py --lean-action
       - name: Restore build outputs from the remote cache
         if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
-        continue-on-error: true
         timeout-minutes: 10
         run: scripts/cache/get-missing.sh
       # The linter reads the compiled default targets. Warnings are the business of
       # lean_action_ci.yml, so this build does not pass `--wfail`.
       - name: "lake build"
         id: build
-        run: lake build @cslib-frontier
+        run: lake build @cslib-frontier CslibFrontierResults
       - name: "lake lint"
-        run: lake lint
+        run: |
+          set -e
+          lake lint
+          lake lint -- CslibFrontierResults.Registry
       # Report-only: each step needs the build, runs even when `lake lint` failed, and never fails
       # the job, so it never opens the issue below.
       - name: "Security premise report"

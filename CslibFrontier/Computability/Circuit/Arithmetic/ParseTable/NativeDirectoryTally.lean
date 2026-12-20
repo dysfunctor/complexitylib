@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeClaimTally
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorClaims
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDirectoryReceivedTape
 
 /-!
@@ -72,7 +72,7 @@ theorem value_eq_pubCleanTally {R V E Rec : Type} [CommSemiring R] [Fintype V] [
     · rfl
   · intro rec
     rw [ite_eq_left (pub_of_clean _ rec.property),
-      ← prod_sum_claims_eq_tally scalar fun u claim => (count u rec.val claim : R)]
+      ← prod_sum_claim_eq_sum_prod scalar fun u claim => (count u rec.val claim : R)]
     exact Finset.prod_congr rfl fun u _ => expand u rec.val rec.property
 
 /-- Sum the clean tally over the selection tapes that decode to a network, restricting

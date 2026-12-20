@@ -425,10 +425,6 @@ namespace BinaryLane
 
 open PlacementTable.NativeBlock
 
-theorem divisor_pos : ∀ js : List ℕ, 0 < divisor js
-  | [] => Nat.zero_lt_one
-  | _ :: js => Nat.mul_pos (by positivity) (divisor_pos js)
-
 theorem length_arcNums {n d r : ℕ} (W : Set (Arc n d r)) : (arcNums W).length = W.ncard := by
   classical
   unfold arcNums

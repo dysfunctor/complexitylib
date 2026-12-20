@@ -585,13 +585,13 @@ private theorem bal_dagBalOutputs_eq {D : AugDag} (hB : D.WiresBounded)
     (hbal : D.nodes[balNode]? = some (.balanced n op unit m fam))
     (_hlen : 1 ≤ len) (hlo : lo + len ≤ m) :
     dagBalOutputs (K.outputCount op) fam lo len = K.outputCount op := by
-  have hfamB := (hB.2.2.2.2.2.1 balNode n op unit m fam hbal).2.2
+  have hfamB := (hB.balanced_pos hbal (by omega)).2
   unfold dagBalOutputs
   by_cases h1 : len = 1
   · simp only [h1, ↓reduceIte]
     have hlt : lo < m := by omega
     rw [DagCodeFamilySums.memberOutputSum_eq, DagCodeFamilySums.memberOutputSum_eq,
-      Dag.dagPrefix_succ, Nat.add_sub_cancel_left, (hfamB lo hlt).2, (hK op).2.1]
+      dagPrefix_succ, Nat.add_sub_cancel_left, (hfamB lo hlt).2, (hK op).2.1]
   · simp only [h1, ↓reduceIte]
 
 private theorem argPrevList_skip (skip : Prop) [Decidable skip]

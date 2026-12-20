@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.StatisticalDistance.BindBad
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 
@@ -296,6 +295,8 @@ coalitions `C` ([DodisRabin2007], Definition 8.1, p. 183). -/
 structure RealModel (ι : Type u) (In Out : ι → Type u) where
   /-- Admitted real-world adversaries controlling coalition `C`. -/
   Adv : Finset ι → Type v
+  /-- A baseline execution for every coalition, including the all-honest case. -/
+  baseline : ∀ C, Adv C
   /-- Output type of adversary `A` controlling coalition `C`. -/
   AdvOut : {C : Finset ι} → Adv C → Type u
   /-- Real joint execution distribution `REAL_{A, π}(t)`. -/
@@ -577,7 +578,8 @@ pp. 184–185): vocabulary predicate for a security-parameterized protocol famil
 `real : ℕ → RealModel ι In Out` against an admitted adversary-family class `AdvAdm`,
 simulator-family class `SimAdm`, and distinguisher-family class `DistAdm`. For every coalition `C`
 with `C.card ≤ k` and every admitted adversary family `A`, there exists an admitted simulator
-family `S` such that for every input profile `t`, the real and ideal transcript ensembles are
+family `S` such that for every sequence of input profiles `t` (without a length bound in this
+abstract model), the real and ideal transcript ensembles are
 `Game.Indistinguishable` against `DistAdm`. -/
 @[expose] def ComputationallyMaliciousSecure {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
     (g : OutputGuarantee) (k : ℕ) (real : ℕ → RealModel ι In Out)
@@ -591,10 +593,10 @@ family `S` such that for every input profile `t`, the real and ideal transcript 
   ∀ (C : Finset ι), C.card ≤ k → ∀ (A : (lam : ℕ) → (real lam).Adv C), AdvAdm C A →
     ∃ S : (lam : ℕ) → IdealSimulator g ι In Out C ((real lam).AdvOut (A lam)),
       SimAdm C A S ∧
-      ∀ t : ∀ i, In i,
+      ∀ t : ℕ → ∀ i, In i,
         Game.Indistinguishable
-          (fun D lam => ((real lam).exec (A lam) t).bind (D lam))
-          (fun D lam => (idealExec g f C (S lam) t).bind (D lam))
+          (fun D lam => ((real lam).exec (A lam) (t lam)).bind (D lam))
+          (fun D lam => (idealExec g f C (S lam) (t lam)).bind (D lam))
           (DistAdm C A)
 
 /-! ### Hierarchy and invariant theorems -/
@@ -732,17 +734,7 @@ theorem StatisticallyMaliciousSecure.computationallySecure {g : OutputGuarantee}
   choose S hS using fun lam => hstat lam C hC (A lam)
   refine ⟨S, trivial, fun t D _ => ?_⟩
   exact negligible_of_le hneg fun lam =>
-    Game.closeTo_iff_advantage_le.mp ((hS lam t).bind_left (D lam))
-
-/-- If `μ` is `ε`-close to `ν` and every point in `ν.support` satisfies `P`, then the `μ`-mass of
-`{x | ¬ P x}` is at most `ε`. -/
-private theorem toOuterMeasure_not_le_of_closeTo_support {α : Type u} {μ ν : PMF α} {ε : ℝ≥0∞}
-    {P : α → Prop} (hclose : CloseTo μ ν ε) (hsupp : ∀ x ∈ ν.support, P x) :
-    μ.toOuterMeasure {x | ¬ P x} ≤ ε := by
-  have hzero : ν.toOuterMeasure {x | ¬ P x} = 0 :=
-    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support ν fun x hx hmem =>
-      hmem (hsupp x hx)
-  simpa [hzero] using hclose {x | ¬ P x}
+    Game.closeTo_iff_advantage_le.mp ((hS lam (t lam)).bind_left (D lam))
 
 /-- Under statistical output-delivery security with error `ε`, the real execution fails to deliver
 all honest outputs with probability at most `ε`. -/
@@ -752,7 +744,7 @@ theorem StatisticallyMaliciousSecure.prob_not_delivered_le {k : ℕ} {ε : ℝ�
     {C : Finset ι} (hC : C.card ≤ k) (A : real.Adv C) (t : ∀ i, In i) :
     (real.exec A t).toOuterMeasure {o | ¬ o.Delivered} ≤ ε :=
   let ⟨_, hS⟩ := h C hC A
-  toOuterMeasure_not_le_of_closeTo_support (hS t) fun _ => delivered_of_mem_support_idealDelivery
+  (hS t).toOuterMeasure_not_le_of_support fun _ => delivered_of_mem_support_idealDelivery
 
 /-- Under perfect output-delivery security, every outcome in the support of the real execution
 delivers outputs to all honest parties. -/
@@ -774,8 +766,7 @@ theorem StatisticallyMaliciousSecure.prob_not_delivered_empty_le {g : OutputGuar
     (h : StatisticallyMaliciousSecure g k ε real f) (A : real.Adv ∅) (t : ∀ i, In i) :
     (real.exec A t).toOuterMeasure {o | ¬ o.Delivered} ≤ ε :=
   let ⟨_, hS⟩ := h ∅ (Nat.zero_le k) A
-  toOuterMeasure_not_le_of_closeTo_support (hS t) fun _ =>
-    delivered_of_mem_support_idealExec_empty
+  (hS t).toOuterMeasure_not_le_of_support fun _ => delivered_of_mem_support_idealExec_empty
 
 /-- Under perfect malicious security (for any output guarantee `g` and threshold `k`), every
 outcome in the support of an all-honest execution (`C = ∅`) delivers outputs to all parties. -/
@@ -796,7 +787,7 @@ theorem StatisticallyMaliciousSecure.prob_unfair_le {k : ℕ} {ε : ℝ≥0∞}
     {C : Finset ι} (hC : C.card ≤ k) (A : real.Adv C) (t : ∀ i, In i) :
     (real.exec A t).toOuterMeasure {o | ¬ o.IsFair} ≤ ε :=
   let ⟨_, hS⟩ := h C hC A
-  toOuterMeasure_not_le_of_closeTo_support (hS t) fun _ => isFair_of_mem_support_idealFair
+  (hS t).toOuterMeasure_not_le_of_support fun _ => isFair_of_mem_support_idealFair
 
 /-- Under perfect fair security, every outcome in the support of the real execution satisfies
 all-or-nothing fairness (`o.IsFair`). -/
@@ -844,7 +835,9 @@ the protocol aborts without output (`none` on delivery). -/
 /-- Real-world execution model for a fair MPC protocol with **detectable abort**. -/
 structure DetectableFairModel (ι : Type u) (In Out : ι → Type u) where
   /-- Admitted real-world adversaries controlling coalition `C`. -/
-  Adv : Finset ι → Type u
+  Adv : Finset ι → Type v
+  /-- A baseline execution for every coalition, including the all-honest case. -/
+  baseline : ∀ C, Adv C
   /-- Output type of adversary `A`. -/
   AdvOut : {C : Finset ι} → Adv C → Type u
   /-- Real joint execution distribution including the detected cheater `blame`. -/
@@ -852,11 +845,18 @@ structure DetectableFairModel (ι : Type u) (In Out : ι → Type u) where
     PMF (DetectableOutcome ι Out C (AdvOut A))
 
 /-- Forget the `blame` field to view a `DetectableFairModel` as an ordinary `RealModel`. -/
-noncomputable def DetectableFairModel.toRealModel {ι : Type u} {In Out : ι → Type u}
-    (real : DetectableFairModel ι In Out) : RealModel.{u, u} ι In Out where
+@[expose] noncomputable def DetectableFairModel.toRealModel {ι : Type u} {In Out : ι → Type u}
+    (real : DetectableFairModel.{u, v} ι In Out) : RealModel.{u, v} ι In Out where
   Adv := real.Adv
+  baseline := real.baseline
   AdvOut := real.AdvOut
   exec A t := (real.exec A t).map DetectableOutcome.outcome
+
+/-- Projection lemma for `DetectableFairModel.toRealModel.exec`. -/
+@[simp, scoped grind =]
+theorem DetectableFairModel.toRealModel_exec {ι : Type u} {In Out : ι → Type u}
+    (real : DetectableFairModel.{u, v} ι In Out) {C : Finset ι} (A : real.Adv C) (t : ∀ i, In i) :
+    real.toRealModel.exec A t = (real.exec A t).map DetectableOutcome.outcome := rfl
 
 /-- Ideal-world simulator for **detectable-abort fair MPC**: on early abort, the simulator must
 designate a blamed cheater `p : C` (necessarily inside the corrupted coalition `C`, so no honest
@@ -945,10 +945,10 @@ theorem map_outcome_idealFairDetectable {ι : Type u} {In Out : ι → Type u} [
   ∀ (C : Finset ι), C.card ≤ k → ∀ (A : (lam : ℕ) → (real lam).Adv C), AdvAdm C A →
     ∃ S : (lam : ℕ) → DetectableFairSimulator ι In Out C ((real lam).AdvOut (A lam)),
       SimAdm C A S ∧
-      ∀ t : ∀ i, In i,
+      ∀ t : ℕ → ∀ i, In i,
         Game.Indistinguishable
-          (fun D lam => ((real lam).exec (A lam) t).bind (D lam))
-          (fun D lam => (idealFairDetectable f C (S lam) t).bind (D lam))
+          (fun D lam => ((real lam).exec (A lam) (t lam)).bind (D lam))
+          (fun D lam => (idealFairDetectable f C (S lam) (t lam)).bind (D lam))
           (DistAdm C A)
 
 /-- Every supported outcome of `idealFairDetectable` either delivers all honest outputs with
@@ -1044,6 +1044,7 @@ noncomputable def Protocol.toPassiveRealModel {m : ℕ} {spec : MultiOracleSpec}
     (proto : Protocol m spec sc In Coins Out) (W : MultiOracleWorld spec) :
     RealModel.{0, 0} (Fin m) In Out where
   Adv _ := PUnit
+  baseline _ := PUnit.unit
   AdvOut {C} _ := (i : C) → PartyView In Coins sc i
   exec {C} _ x :=
     (proto.realJoint W C x).map fun ⟨views, outs⟩ =>

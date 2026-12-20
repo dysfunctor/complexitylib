@@ -63,7 +63,7 @@ theorem diagonal_border_of_machines
   -- Choose the program, descriptions and polynomial costs before the input length.
   let prog := P.program
   let rV := P.registerCount
-  obtain ⟨c_loc, d_loc, P_loc, _, hLoc⟩ := exists_localProcessor (compactCatalog T) T.degree
+  obtain ⟨c_loc, d_loc, P_loc, hLoc⟩ := exists_localProcessor (compactCatalog T) T.degree
     (desc P.eBucket eBit P.bucketMachine) (desc P.eRelay eBit P.relayMachine)
     P.emit P.addr P.sel P.cmp P.family P.alu prog P.dst
   obtain ⟨checker, innerProcessor, threshold, _, _, _, hcheck, _, hag⟩ :=

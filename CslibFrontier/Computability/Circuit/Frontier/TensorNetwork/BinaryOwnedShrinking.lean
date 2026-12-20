@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexPlacement
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.OwnedContraction
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkLocalEvaluator
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkNetworkTerms
 
 /-!
 # Evaluate a selected shrinking term through its numbered ownership fiber
@@ -57,38 +57,38 @@ def packedArguments
   ((Equiv.piCongrLeft' (fun e => BitString (term.network.width e))
     step.outputNumbering.edges).symm bits) e.val
 
+open scoped Classical in
 /-- Evaluate the selected numbered term with callbacks to its actual old owners. -/
 noncomputable def termEvaluation :
     OwnedEvaluation N (step.outputNumbering.network term.network) step.place where
-  read v old bits := term.evaluateWith (step.outputNumbering.nodes.symm v)
-    (fun a _ u => old ((step.fiberEquiv v).symm u) (step.originalArguments N v u (a u)))
-    (fun a y m => partyMaps term.order (step.inputNetwork N).width term.width
-      term.entry (extendArgs a) m.motif m.party
-        (step.geometry.localMapInput term.width term.kept_pos
-          (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) _
-          (step.packedArguments term v bits) y m))
+  read v old bits :=
+    letI := fiberEnumeration (G := step.geometry) (w := (step.inputNetwork N).width) step.layout
+      (step.outputNumbering.nodes.symm v)
+    ∑ a : step.geometry.FiberArgs (step.inputNetwork N).width step.layout
+        (step.outputNumbering.nodes.symm v),
+      ∑ y : step.geometry.LocalPrivateFields step.layout term.width
+        (step.outputNumbering.nodes.symm v),
+      (∏ u : {u // step.geometry.relocate step.layout u = step.outputNumbering.nodes.symm v},
+          old ((step.fiberEquiv v).symm u) (step.originalArguments N v u (a u))) *
+        ∏ m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v),
+          partyMaps term.order (step.inputNetwork N).width term.width term.entry (extendArgs a)
+            m.motif m.party (step.geometry.localMapInput term.width term.kept_pos
+              (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) _
+              (step.packedArguments term v bits) y m)
   correct v bits := by
     let physical := step.outputNumbering.nodes.symm v
-    let args := step.packedArguments term v bits
-    let old (a : step.geometry.FiberArgs (step.inputNetwork N).width step.layout physical)
-        (_ : step.geometry.LocalPrivateFields step.layout term.width physical)
-        (u : {u // step.geometry.relocate step.layout u = physical}) :=
-      N.tensor ((step.fiberEquiv v).symm u).val (step.originalArguments N v u (a u))
-    let maps (a : step.geometry.FiberArgs (step.inputNetwork N).width step.layout physical)
-        (y : step.geometry.LocalPrivateFields step.layout term.width physical)
-        (m : step.geometry.LocalMap step.layout physical) :=
-      partyMaps term.order (step.inputNetwork N).width term.width term.entry
-        (extendArgs a) m.motif m.party
-        (step.geometry.localMapInput term.width term.kept_pos
-          (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j)))) physical args y m)
-    have hOld (a y u) : (step.geometry.inputTensor (step.inputNetwork N) u.val) (a u) =
-        old a y u := rfl
+    have hOld (a : step.geometry.FiberArgs (step.inputNetwork N).width step.layout physical)
+        (u : {u // step.geometry.relocate step.layout u = physical}) :
+        N.tensor ((step.fiberEquiv v).symm u).val (step.originalArguments N v u (a u)) =
+          step.geometry.inputTensor (step.inputNetwork N) u.val (a u) := rfl
     have physicalTensor : (step.outputNumbering.network term.network).tensor v bits =
         packedTensor term.order (step.inputNetwork N).width term.width
           term.kept_pos _ (step.geometry.inputTensor (step.inputNetwork N)) term.entry
-          physical args := rfl
-    have hEval := term.packedTensor_eq_evaluateWith physical args old maps hOld (fun _ _ _ => rfl)
-    change term.evaluateWith physical old maps = _
-    exact hEval.symm.trans physicalTensor.symm
+          physical (step.packedArguments term v bits) := rfl
+    rw [physicalTensor, packedTensor_eq_sum_localMaps]
+    refine Finset.sum_congr rfl fun a _ =>
+      Finset.sum_congr (by ext; simp only [Finset.mem_univ]) fun y _ => ?_
+    exact congrArg₂ (· * ·) (Finset.prod_congr rfl fun u _ => hOld a u)
+      (Finset.prod_congr (by ext; simp only [Finset.mem_univ]) fun _ _ => rfl)
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

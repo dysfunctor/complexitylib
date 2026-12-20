@@ -11,7 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
-import CslibFrontier.Languages.Probabilistic.Simulation
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Coupling
 import CslibFrontier.Probability.PMF.Support
 
@@ -40,6 +40,8 @@ bounded cache for every query still to come. Private samples use none.
   types.
 * `Cslib.ProbOracleComp.snd_eq_of_mem_support_runWith_zero`: a `0`-query program leaves the
   initial oracle state unchanged on every support element of `runWith`.
+* `Cslib.ProbOracleComp.runWith_map_state_of_budget_invariant`: budget- and query-predicate-indexed
+  state bisimulation for `runWith` on a query-bounded program.
 -/
 
 public section
@@ -73,18 +75,16 @@ theorem IsQueryBounded.run_interpret_bind_comm_of_invariant {σ₁ σ₂ γ : Ty
     ∀ res s', (res, s') ∈ ((OracleComp.interpret
       (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) h₁)
       program).run s).support → inv 0 s' := by
-  have hzero : ∀ r s, inv r s → inv 0 s := by
-    intro r
+  have hzero : ∀ r s, inv r s → inv 0 s := fun r => by
     induction r with
     | zero => exact fun _ h => h
     | succ r ih => exact fun s h => ih s (hweaken r s h)
   induction hq generalizing s with
   | pure a rem =>
-    refine ⟨?_, fun res s' hm => ?_⟩
-    · simp only [interp_norm, pmf_norm, PMF.map]
-    · simp only [OracleComp.run_interpret_pure, Probability.PMF.monad_pure_eq_pure] at hm
-      obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hm)
-      exact hzero rem _ hinv
+    refine ⟨by simp only [interp_norm, pmf_norm, PMF.map], fun res s' hm => ?_⟩
+    simp only [OracleComp.run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+    exact hm.2 ▸ hzero rem _ hinv
   | liftBind q cont rem _ ih =>
     have hcall : Probability.PMF.HiddenCoupling
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) h₁ q s) (exp s)
@@ -95,14 +95,12 @@ theorem IsQueryBounded.run_interpret_bind_comm_of_invariant {σ₁ σ₂ γ : Ty
       cases q with
       | inl n =>
         simp only [Sum.elim_inl, Nat.add_zero] at hinv
-        refine ⟨?_, fun ⟨ans, s'⟩ hm => ?_⟩
-        · change ((ProbComp.unifOracle n).map (·, s)).bind _ =
-            (exp s).bind fun k => ((ProbComp.unifOracle n).map (·, rep s)).map _
-          simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-          exact PMF.bind_comm _ _ _
-        · change (ans, s') ∈ ((ProbComp.unifOracle n).map (·, s)).support at hm
-          have heq : s' = s := Probability.PMF.snd_eq_of_mem_support_map_pair hm
-          exact heq.symm ▸ hinv
+        refine ⟨?_, fun ⟨ans, s'⟩ hm =>
+          (Probability.PMF.snd_eq_of_mem_support_map_pair hm).symm ▸ hinv⟩
+        change ((ProbComp.unifOracle n).map (·, s)).bind _ =
+          (exp s).bind fun k => ((ProbComp.unifOracle n).map (·, rep s)).map _
+        simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+        exact PMF.bind_comm _ _ _
       | inr q =>
         simp only [Sum.elim_inr] at hinv
         exact ⟨(hstep rem q s hinv).1, fun x hx => (hstep rem q s hinv).2 x.1 x.2 hx⟩
@@ -177,5 +175,49 @@ theorem snd_eq_of_mem_support_runWith_zero {State : Type}
     (fun r _ ⟨hr, _⟩ => absurd hr (Nat.succ_ne_zero r))
     (fun rem _ _ ⟨hr, _⟩ => absurd hr (Nat.succ_ne_zero rem))
     h ⟨rfl, rfl⟩ res.1 res.2 hm).2
+
+/-- Budget- and query-predicate-indexed state bisimulation for `ProbOracleComp.runWith`: when
+every external query `q` satisfying `pred q` from an invariant state at step `k < Q` maps via
+`rep` to `h₂` and preserves `inv (k + 1)`, `runWith h₁` maps via `rep` to `runWith h₂` along any
+`Q`-bounded program whose queries satisfy `pred`. -/
+theorem runWith_map_state_of_budget_invariant {σ₁ σ₂ : Type}
+    (h₁ : (q : Query) → StateT σ₁ PMF (spec q))
+    (h₂ : (q : Query) → StateT σ₂ PMF (spec q))
+    (rep : σ₁ → σ₂) (inv : ℕ → σ₁ → Prop) (pred : Query → Prop) (Q : ℕ)
+    (hstep : ∀ k q s, k < Q → pred q → inv k s →
+      PMF.map (Prod.map id rep) (h₁ q s) = h₂ q (rep s) ∧
+      ∀ a s', (a, s') ∈ (h₁ q s).support → inv (k + 1) s')
+    {prog : ProbOracleComp spec α} {rem : ℕ}
+    (hqb : prog.IsQueryBounded rem)
+    (hql : prog.QueriesSatisfy pred)
+    {k : ℕ} (hk : k + rem ≤ Q) {s : σ₁} (hs : inv k s) :
+    PMF.map (Prod.map id rep) (ProbOracleComp.runWith h₁ prog s) =
+      ProbOracleComp.runWith h₂ prog (rep s) := by
+  induction hqb generalizing k s with
+  | pure a rem =>
+    simp only [ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map, id_eq]
+  | liftBind q cont rem _ ih =>
+    obtain ⟨hqSat, hqlCont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hql
+    cases q with
+    | inl m =>
+      simp only [Sum.elim_inl, Nat.add_zero] at hk ⊢
+      simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm, PMF.map,
+        Function.comp_def]
+      exact congrArg (PMF.bind _) (funext fun x => by
+        simpa only [ProbOracleComp.runWith_eq_run_interpret, PMF.map, Function.comp_def] using
+          ih x (hqlCont x) hk hs)
+    | inr q =>
+      simp only [Sum.elim_inr] at hk hqSat ⊢
+      simp only [ProbOracleComp.runWith_eq_run_interpret, interp_norm, pmf_norm, PMF.map,
+        Function.comp_def, StateT.run]
+      dsimp only [Bind.bind, StateT.bind]
+      obtain ⟨hEq, hInvNext⟩ := hstep k q s (by omega) hqSat hs
+      have hEq' : ((h₁ q s).bind fun x => PMF.pure (x.1, rep x.2)) = h₂ q (rep s) := by
+        simpa only [PMF.map, Prod.map, id_eq, Function.comp_def] using hEq
+      rw [← hEq']
+      simp only [pmf_norm]
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨ans, s'⟩ hmem => ?_
+      simpa only [ProbOracleComp.runWith_eq_run_interpret, PMF.map, Function.comp_def,
+        StateT.run] using ih ans (hqlCont ans) (by omega) (hInvNext ans s' hmem)
 
 end Cslib.ProbOracleComp

@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts/cache"))
 spec = importlib.util.spec_from_file_location("get_mathlib", REPO / "scripts/cache/get_mathlib.py")
 cache = importlib.util.module_from_spec(spec)
@@ -255,7 +256,19 @@ class MathlibCacheTests(unittest.TestCase):
 
 
 class WorkflowWiringTests(unittest.TestCase):
-    def test_only_optional_cache_step_is_relaxed_and_validation_remains(self):
+    def test_restore_commands_propagate_unconfirmed_shutdown(self):
+        for name in ("lean_action_ci", "docs", "daily-lint", "guide"):
+            with self.subTest(workflow=name):
+                steps = (REPO / f".github/workflows/{name}.yml").read_text().split("      - name: ")
+                commands = ["python3 -B scripts/cache/get_mathlib.py" +
+                            ("" if name == "guide" else " --lean-action")]
+                if name != "lean_action_ci":  # CI explicitly handles the remote step's exit status.
+                    commands.append("scripts/cache/get-missing.sh")
+                for command in commands:
+                    step, = (s for s in steps if f"run: {command}\n" in s)
+                    self.assertNotIn("continue-on-error", step)
+
+    def test_install_and_validation_remain_strict(self):
         for name in ("lean_action_ci.yml", "docs.yml", "daily-lint.yml"):
             with self.subTest(workflow=name):
                 text = (REPO / ".github/workflows" / name).read_text()
@@ -267,7 +280,6 @@ class WorkflowWiringTests(unittest.TestCase):
                 # A release outage must not fail CI: elan comes only from install-lean.
                 self.assertNotIn("leanprover/lean-action", text)
                 step = text.split("      - name: Restore Mathlib cache with retries\n", 1)[1].split("      - ", 1)[0]
-                self.assertIn("continue-on-error: true", step)
                 self.assertIn("timeout-minutes: 10", step)
                 self.assertIn("python3 -B scripts/cache/get_mathlib.py --lean-action", step)
         # Lean CI skips the download only after an exact packages hit (#12389).
@@ -285,13 +297,18 @@ class WorkflowWiringTests(unittest.TestCase):
             if not line.lstrip().startswith("#")
         )
         for command in (
-            "lake build --wfail --iofail @cslib-frontier CslibFrontierTests",
+            "lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests",
             "lake lint",
+            "python3 -B scripts/ci/run_post_build.py --base \"$BASE\"",
             "lake exe mk_all --check",
-            "lake exe lint-style",
-            "lake exe checkInitImports",
+            "python3 -B scripts/lint_style.py --no-build",
         ):
             self.assertIn(command, ci)
+        from scripts.ci import run_post_build as post_build
+        self.assertIn(
+            ("lake", "exe", "checkInitImports"),
+            [check.command for check in post_build.CHECKS],
+        )
         docs = (REPO / ".github/workflows/docs.yml").read_text()
         self.assertLess(docs.index("run: scripts/cache/get-missing.sh"),
                         docs.index("      - name: Generate API documentation"))

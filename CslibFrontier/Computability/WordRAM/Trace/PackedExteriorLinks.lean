@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.PhysicalCheckerPorts
+public import CslibFrontier.Computability.WordRAM.Trace.PackedCheckerGraph
+public import CslibFrontier.Computability.WordRAM.Trace.PackedAddress
 public import CslibFrontier.Computability.WordRAM.Trace.ChunkProcessor
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweep
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepCircuit

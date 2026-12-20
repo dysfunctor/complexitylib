@@ -735,7 +735,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
               (fun u => decide (u < D.inputs j) && D.evalPred K outFuel steps' target u) lim := by
           rw [listPrevIdx_map]
           exact listPrevIdx_congr fun u _ => agree u
-        have ⟨_, hComp, hAppend, hRep, hPar, _⟩ := hB
+        have ⟨hComp, hAppend, hRep, hPar, _, _⟩ := hB.toGateOutputArities
         cases x with
         | leaf n cd =>
           exact PrevResult.sound_ofOption _
@@ -766,7 +766,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
           obtain ⟨han, hbp⟩ := hPar i n p a b hx
           have hAa := arity_eq_argWires_length hK a
           dsimp +instances only [DagNode.inputs] at hsup ⊢
-          simp only [DagNode.eval, argWires_dagParallelCode]
+          simp only [DagNode.eval, argWires_parallelCode]
           have hAmap := mapInputs a (n + p) (shiftCodeWire n p) steps fun u => by
             unfold shiftCodeWire; split_ifs with hun
             · simp [han, hun, show u < n + p by omega]
@@ -836,7 +836,7 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
             cases hcu : (D.code c).2[u]? with
             | none => simp
             | some w =>
-              have hge := allGates_spec hD hB.gateOutputArities c hag w (List.mem_of_getElem? hcu)
+              have hge := allGates_spec hD hB.toGateOutputArities c hag w (List.mem_of_getElem? hcu)
               simp [← hcn, not_lt_of_ge hge]
           · intro _
             rw [← listPrevIdx_min, ← hAc, min_comm]
@@ -1481,7 +1481,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
         exact listPrevIdx_eq_none_of_all_false fun _ h => by simp at h
       · have hlt : ∀ j ∈ x.children, j < i := fun j hj => hD.lt hx hj
         rw [hD.code_eq hx]
-        have ⟨hBound, hComp, hAppend, hRep, hPar, hBal, hPi, _⟩ := hB
+        have ⟨⟨hComp, hAppend, hRep, hPar, _, _⟩, hBound, _, _, hPi, _⟩ := hB
         cases x with
         | leaf _ _ => exact PrevResult.sound_ofOption _
         | gen _ _ _ => exact PrevResult.sound_ofOption _
@@ -1518,7 +1518,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
           obtain ⟨han, _⟩ := hPar i n p a b hx
           have hBa : CodeBounded n (D.code a) := han ▸ hBound a
           have hAa := arity_eq_argWires_length hK a
-          simp only [DagNode.eval, argWires_dagParallelCode, hAa, (hK a).1]
+          simp only [DagNode.eval, argWires_parallelCode, hAa, (hK a).1]
           -- Inputs and gates on the same side use the same child search.
           let right := shiftCodeWire (n + p) (D.code a).1.length ∘ shiftCodeWire 0 n
           have leftSearch (u : ℕ) (hw : (w < n ∧ u = w) ∨
@@ -1627,7 +1627,7 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
               exact dagLocate_of_shiftCodeWire hs hwn ((hfam s hs).1 u hu) hit
             by_cases hg : w - n < dagPrefix (·.1.length) (DagCodeFamily.member fam) m
             · rw [ite_eq_left hg]
-              obtain ⟨ht, hlo, hhi⟩ := dagLocate_prefix hg
+              obtain ⟨ht, hlo, hhi⟩ := dagLocate_spec hg (Nat.zero_le _)
               set t := dagLocate (dagPrefix (·.1.length) (DagCodeFamily.member fam)) m (w - n)
               have hcover : ∀ s < m, s ∉ [t] → ∀ x ∈ B s, (x == w) = false :=
                 fun s hs hne x hx => beq_eq_false_iff_ne.mpr fun hit =>
@@ -1699,8 +1699,8 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
                 have hPS := argPrevPredDesc_sound hD hB hK outFuel fuel budget d (by omega)
                   (by omega) [.out c none] w (D.outSupportDesc K fuel c w).1
                   (D.outSupportDesc K fuel c w).2 (k - (argWires (D.code c)).length)
-                  (fun o ho hit => outSupportDesc_spec hD hB hK fuel c w o
-                    (hdn ▸ ho) ((test o).mp hit))
+                  (fun o _ hit => outSupportDesc_spec hD hB.toGateOutputArities hB.subst hK
+                    fuel c w o ((test o).mp hit))
                 rw [listPrevIdx_map]
                 have agree (u : ℕ) : (compCodeWire n (D.code c) u == w) =
                     (decide (u < D.inputs d) && D.evalPred K outFuel [.out c none] w u) := by
@@ -1714,12 +1714,12 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
         | balanced n op unit m fam =>
           have hop := hlt op (by simp [DagNode.children])
           have hunit := hlt unit (by simp [DagNode.children])
-          obtain ⟨hunitIn, hopIn, hfamB⟩ := hBal i n op unit m fam hx
           simp only [DagNode.eval]
           by_cases hm0 : m = 0
           · rw [ite_eq_left hm0]; subst hm0
             simpa [balancedCode_eq_balancedFold] using ih rem unit hunit w k
-          · rw [ite_eq_right hm0, List.range_eq_range', ← dagBalancedRange, (hK op).1,
+          · obtain ⟨hopIn, hfamB⟩ := hB.balanced_pos hx (Nat.pos_of_ne_zero hm0)
+            rw [ite_eq_right hm0, List.range_eq_range', ← dagBalancedRange, (hK op).1,
               (hK op).2.1, (hK op).2.2, length_argSlots]
             refine dagBalArgPrev_sound n fam (D.code op) (D.code unit)
               (fun o => outDesc_eq hD hK outFuel op (by omega) o)

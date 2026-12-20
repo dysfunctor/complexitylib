@@ -39,7 +39,7 @@ open Butterfly.NativeWeightedBucket
 open Butterfly.Chronological.Fetch
 open Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked (program)
 
-local notation "P" => Memory.ordinary program
+local notation "P" => program.map RegisterTrace.Jobs.Instruction.native
 
 def eventIndex (i : Fin 242) : Fin 1936 :=
   ⟨1255 + i.val, by have := i.isLt; omega⟩

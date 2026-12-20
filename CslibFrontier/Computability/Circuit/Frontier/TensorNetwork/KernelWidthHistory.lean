@@ -7,7 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CompressorMapDegree
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshConversion
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridNetwork
+public import Mathlib.Algebra.MvPolynomial.Degrees
 public import Mathlib.Data.Nat.Basic
 
 /-!
@@ -36,14 +38,6 @@ structure KernelWidthHistory {E F : Type} (input : E → ℕ) (output : F → �
   MapLabel : Type
   /-- Repetitions of the base map in one occurrence. -/
   copies : MapLabel → ℕ
-  /-- Parameter labels for the installed base table at a map occurrence. -/
-  Parameters : MapLabel → Type
-  /-- The actual local argument fields of a map occurrence. -/
-  Arguments : MapLabel → Type
-  /-- The symbolic map entry on its literal arguments. -/
-  polynomial : (l : MapLabel) → Arguments l → MvPolynomial (Parameters l) ℤ
-  /-- The parameter expression of each accepted entry has exactly the copy degree. -/
-  monomial : ∀ l x, IsCopyMonomial (copies l) (polynomial l x)
   /-- All these lengths are bounded using an input envelope that includes one
   extra unit at every wire. -/
   bounds : ∀ W, 0 < W → (∀ e, input e + 1 ≤ W) →
@@ -55,16 +49,12 @@ namespace KernelWidthHistory
 variable {E F G : Type} {w : E → ℕ} {x : F → ℕ} {y : G → ℕ} {a b : ℕ}
 
 /-- A history of zero stages has just the original wires and no new map occurrences. -/
-noncomputable def identity (w : E → ℕ) : KernelWidthHistory w w 1 where
+def identity (w : E → ℕ) : KernelWidthHistory w w 1 where
   growth_pos := Nat.one_pos
   FieldLabel := E
   width := w
   MapLabel := Empty
   copies := fun _ => 0
-  Parameters := fun _ => Empty
-  Arguments := fun _ => Unit
-  polynomial := fun _ _ => 0
-  monomial := fun _ _ => Or.inl rfl
   bounds W _ h := ⟨fun e => by simpa using h e, fun e => by have := h e; omega,
     fun l => l.elim⟩
 
@@ -77,15 +67,6 @@ def append (first : KernelWidthHistory w x a) (last : KernelWidthHistory x y b) 
   width := Sum.elim first.width last.width
   MapLabel := first.MapLabel ⊕ last.MapLabel
   copies := Sum.elim first.copies last.copies
-  Parameters := Sum.elim first.Parameters last.Parameters
-  Arguments := Sum.elim first.Arguments last.Arguments
-  polynomial
-    | .inl l => first.polynomial l
-    | .inr l => last.polynomial l
-  monomial := by
-    rintro (l | l) x
-    · exact first.monomial l x
-    · exact last.monomial l x
   bounds W hW h := by
     obtain ⟨middle, hw, hc⟩ := first.bounds W hW h
     obtain ⟨final, fw, fc⟩ := last.bounds (a * W) (Nat.mul_pos first.growth_pos hW) middle
@@ -113,10 +94,6 @@ def reindex {E' F' : Type} {w' : E' → ℕ} {x' : F' → ℕ}
   width := history.width
   MapLabel := history.MapLabel
   copies := history.copies
-  Parameters := history.Parameters
-  Arguments := history.Arguments
-  polynomial := history.polynomial
-  monomial := history.monomial
   bounds W hW h := by
     have ho (e : E) : w e + 1 ≤ W := by
       rw [← src.apply_symm_apply e, old]

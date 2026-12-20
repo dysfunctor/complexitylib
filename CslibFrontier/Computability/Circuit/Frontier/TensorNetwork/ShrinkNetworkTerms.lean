@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CompressorFieldBounds
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPhysicalEnergy
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkLocalEvaluator
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkLocalExpansion
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VariableWidthNetwork
 
 /-!
 # Variable-width network expansion for a shrinking term
@@ -29,6 +30,41 @@ namespace Geometry
 
 variable {X T L K : Type} {d : ℕ} [AddGroup T] {G : Geometry X T L d}
     [Fintype X] [Fintype T] [Fintype L]
+
+section
+
+variable [DecidableEq X] [DecidableEq T] [DecidableEq L]
+    {R : Type} [CommSemiring R] {first : Bool} {out : ℕ}
+
+/-- Fixed numerical and map data of one physical shrinking summand, with the
+actual incoming network and selected layout as indices. -/
+structure PackedTerm (G : Geometry X T L d) (N : G.InputNetwork R)
+    (first : Bool) (out : ℕ) (next : Equiv.Perm T) where
+  /-- The bundle order used when reading the original demand arguments. -/
+  order : G.BundleOrder
+  /-- The announced supply fields of each motif. -/
+  width : G.Motif → Supply → ℕ
+  /-- Every shared field has a positive number of subdivisions. -/
+  kept_pos : ∀ e : Shared first, 0 < keptCount d out first e
+  /-- The installed map entry at its own literal demand and supply arguments. -/
+  entry : (m : G.Motif) → (p : Party) → BitString (targetWidth (order.demandAt N.width m) p) →
+    SourceFields (width m) p → R
+
+namespace PackedTerm
+
+variable {N : G.InputNetwork R} {next : Equiv.Perm T}
+    (term : G.PackedTerm N first out next)
+
+/-- The local tensors on the actual regularized slots of this summand. -/
+def network : WidthNetwork (G.paddedEnd (out := out) next first true)
+    (G.paddedEnd next first false) R :=
+  WidthNetwork.ofLocal (G.paddedWidth term.width)
+    (packedTensor term.order N.width term.width term.kept_pos next
+      (G.inputTensor N) term.entry)
+
+end PackedTerm
+
+end
 
 /-- Local tensor network on the actual regularized slots of a selected layout. -/
 abbrev OutputNetwork (G : Geometry X T L d) (first : Bool) (out : ℕ) (pad : Equiv.Perm T)

@@ -54,7 +54,7 @@ private theorem dagArity_replicateCode (n k : ℕ)
 private theorem dagArity_dagParallelCode (n p : ℕ)
     (a b : List (Circuits.Boolean.Op × List ℕ) × List ℕ) :
     dagArity (parallelCode n p a b).1 = dagArity a.1 + dagArity b.1 := by
-  rw [← length_argWires, argWires_dagParallelCode]
+  rw [← length_argWires, argWires_parallelCode]
   simp
 
 private theorem cacheArity_wire {D : AugDag} {K : DagCache} (hD : D.ChildrenEarlier)
@@ -264,7 +264,7 @@ theorem outPreBound_append_disj {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
     have hclt : c < f := by have := hD.lt hx (j := c) (by simp [DagNode.children]); omega
     have hdlt : d < f := by have := hD.lt hx (j := d) (by simp [DagNode.children]); omega
     have hfn' : f ≤ D.nodes.length := by omega
-    obtain ⟨hcn, _⟩ := hB.2.2.1 i n c d hx
+    obtain ⟨hcn, _⟩ := hB.append i n c d hx
     obtain ⟨osL, hL, hlL⟩ := hc f w hclt hfn'
     have empty {j : ℕ} {os : List ℕ} (hj : j < f)
         (he : D.outPreimagesDesc K D.allGates f j w = some os)
@@ -285,7 +285,7 @@ theorem outPreBound_append_disj {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
     · exact ⟨_, rfl, by simp; omega⟩
     · obtain ⟨osR, hR, hlR⟩ := hd f (w - K.size c) hdlt hfn'
       have hmiss (o : ℕ) (ho : (D.code c).2[o]? = some w) : False := by
-        have hcb := (hB.1 c).2 w (List.mem_of_getElem? ho)
+        have hcb := (hB.code c).2 w (List.mem_of_getElem? ho)
         rw [← (hK c).1] at hcb
         omega
       rw [hR, empty hclt hL hmiss]
@@ -301,7 +301,7 @@ theorem outPreBound_append_allGates {D : AugDag} (hD : D.ChildrenEarlier) (hB : 
   intro w hw
   left
   intro o ho
-  have hge := allGates_spec hD hB.gateOutputArities i (allGates_append hD hx hAGc hAGd) w
+  have hge := allGates_spec hD hB.toGateOutputArities i (allGates_append hD hx hAGc hAGd) w
   rw [D.inputs_of_getElem? hx, DagNode.inputs, hD.code_eq hx] at hge
   exact hw.not_ge (hge (List.mem_append_left _ (List.mem_of_getElem? ho)))
 
@@ -694,7 +694,7 @@ private theorem argPrevOk_comp_of_candidates {D : AugDag}
     argPrevDesc_of_pos (by omega) hi hlen hcost fun fl r hf hfn hfn' hrem hk0 => by
       have hclt : c < fl := (hD.lt hx (j := c) (by simp [DagNode.children])).trans_le hf
       have hdlt : d < fl := (hD.lt hx (j := d) (by simp [DagNode.children])).trans_le hf
-      have hdInputs : D.inputs d = (D.code c).2.length := (hB.2.1 i n d c hx).2
+      have hdInputs : D.inputs d = (D.code c).2.length := (hB.comp i n d c hx).2
       simp only [argPrevDesc, hk0, ↓reduceIte, hx]
       split_ifs
       · exact ⟨by simp, by omega⟩
@@ -761,7 +761,7 @@ theorem inputArgPrevOk_comp_allGates {D : AugDag} (hD : D.ChildrenEarlier) (hB :
   fun fuel rem w k hi hlen hw hcost =>
     argPrevDesc_of_pos (by omega) hi hlen hcost fun fl r hf hfn hfn' hrem hk0 => by
       rw [D.inputs_of_getElem? hx, DagNode.inputs] at hw
-      have hcn : D.inputs c = n := (hB.2.1 i n d c hx).1
+      have hcn : D.inputs c = n := (hB.comp i n d c hx).1
       have hclt : c < fl := (hD.lt hx (j := c) (by simp [DagNode.children])).trans_le hf
       · simp only [argPrevDesc, hk0, ↓reduceIte, hx]
         have hnotge : ¬ n + K.size c ≤ w := by omega
@@ -778,7 +778,7 @@ theorem inputArgPrevOk_comp_allGates {D : AugDag} (hD : D.ChildrenEarlier) (hB :
             | nil => rfl
             | cons o rest =>
               have hmem := (hspec o).1 List.mem_cons_self
-              have hge := allGates_spec hD hB.gateOutputArities c hAGc w
+              have hge := allGates_spec hD hB.toGateOutputArities c hAGc w
                 (List.mem_of_getElem? hmem.2)
               omega
           rw [hos, hnil]; dsimp only
@@ -1597,7 +1597,7 @@ theorem buildHalves_invariants {D : AugDag}
   have h3x := DagState.inDag_push_getElem? hIn
   have h2In := DagState.inDag_push_prev hIn
   have h1x := DagState.inDag_push_getElem? (DagState.inDag_push_prev h2In)
-  obtain ⟨hlIn, hrIn⟩ := hB.2.2.2.2.1 _ _ _ _ _ h1x
+  obtain ⟨hlIn, hrIn⟩ := hB.parallel _ _ _ _ _ h1x
   have hAGpar := allGates_parallel hD h1x hAGl hAGr
   have hPrePar := outPreBound_parallel hD h1x hPrel hPrer
   have hInPar := inputArgPrevOk_parallel hD h1x hlIn hrIn hInl hInr
@@ -1628,7 +1628,7 @@ private theorem buildChain_bounds {D : AugDag}
   rcases hr5 : s4.push (.comp input w inner) with ⟨s5, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x⟩ := dag_pushes hIn [hr1, hr2, hr3, hr4, hr5]
-  obtain ⟨hidIn, hsndIn⟩ := hB.2.2.2.2.1 par (a * 2) (n * r) idn snd h2x
+  obtain ⟨hidIn, hsndIn⟩ := hB.parallel par (a * 2) (n * r) idn snd h2x
   have hAGinner : AllGatesTrue D inner := by
     rcases hAG with hAGf | ⟨ha, hAGs⟩
     · exact allGates_comp_right hD h3x hAGf
@@ -3237,7 +3237,7 @@ theorem buildBroadcast_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.
       fun wire hw => by
         right
         intro o ho
-        have hge := allGates_spec hD hB.gateOutputArities vals hAGvals wire
+        have hge := allGates_spec hD hB.toGateOutputArities vals hAGvals wire
           (List.mem_of_getElem? ho)
         have hvin : D.inputs vals = inp := by rw [D.inputs_of_getElem? h8x]; rfl
         omega

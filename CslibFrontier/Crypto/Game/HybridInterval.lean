@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.BoundedUniform
-import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Probability.PMF.Option.Bind
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop.HybridStep
 
 /-!
 # Hybrid hops at an index drawn by bounded rejection sampling
@@ -27,6 +27,9 @@ advantage apart, plus `2^-t`: given success, the index is uniform, and
 
 * `Cslib.Crypto.Game.advantage_hybrid_interval_le`: `adv(G 0, G L) ≤ L · adv + 2^-t`, where `adv`
   compares the experiments that run `G j` and `G (j + 1)` at the drawn index `j`.
+* `Cslib.Crypto.Game.eval_bind_sampleUniformInterval_elim`: commutes an outer draw `p` with a
+  `ProbComp.sampleUniformInterval d n` branch into the form expected by
+  `advantage_hybrid_interval_le`.
 -/
 
 public section
@@ -68,9 +71,8 @@ theorem advantage_hybrid_interval_le (L t : ℕ) (games : ℕ → Game) :
       ENNReal.toReal_mul, ENNReal.coe_toReal, PMF.bind_map, Function.comp_def]
   set a := (advantage (U.bind fun i => games i.val) (U.bind fun i => games (i.val + 1)) : ℝ)
   have hend : (advantage (games 0) (games L) : ℝ) = L * a := by
-    have h := advantage_hybrid_average games L L le_rfl
-    simp only [Fin.isLt, ↓reduceIte] at h
-    rw [h, NNReal.coe_mul, NNReal.coe_natCast]
+    dsimp only [a, U]
+    hybrid_step
   have hred : (advantage (μ.bind fun j? => j?.elim (PMF.pure false) games)
       (μ.bind fun j? => j?.elim (PMF.pure false) fun j => games (j + 1)) : ℝ) = s * a := by
     rw [coe_advantage, havg, havg, ← mul_sub, abs_mul, abs_of_nonneg s.coe_nonneg, ← coe_advantage]
@@ -82,5 +84,24 @@ theorem advantage_hybrid_interval_le (L t : ℕ) (games : ℕ → Game) :
   rw [← NNReal.coe_le_coe, NNReal.coe_add, NNReal.coe_mul, hend, hred, NNReal.coe_natCast,
     NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat]
   nlinarith [mul_le_mul_of_nonneg_left hle (ENNReal.toReal_nonneg (a := μ none))]
+
+/-- Commuting an outer PMF `p` with a `ProbComp.sampleUniformInterval d n` index draw into the
+form expected by `Game.advantage_hybrid_interval_le`. -/
+theorem eval_bind_sampleUniformInterval_elim {α : Type*} {d : ℕ} (n : ℕ)
+    (p : PMF α) (k : Option ℕ → α → ProbComp Bool) (g : ℕ → Game)
+    (hnone : ∀ a, ProbComp.eval (k none a) = PMF.pure false)
+    (hsome : ∀ j : Fin d, p.bind (fun a => ProbComp.eval (k (some j.val) a)) = g j.val) :
+    (p.bind (fun a => ProbComp.eval (ProbComp.sampleUniformInterval d n >>= fun j? => k j? a)) :
+        Game) =
+    (ProbComp.eval (ProbComp.sampleUniformInterval d n)).bind fun j? =>
+      j?.elim (PMF.pure false) g := by
+  simp only [ProbComp.eval_bind]
+  rw [PMF.bind_comm]
+  refine PMF.bind_congr_on_support _ _ _ fun j? hj? => ?_
+  cases j? with
+  | none => simp [hnone, PMF.bind_const]
+  | some j =>
+    have hj := ProbComp.lt_of_mem_support_sampleUniformInterval hj?
+    simpa only [Option.elim_some] using hsome ⟨j, hj⟩
 
 end Cslib.Crypto.Game

@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryI
 # Joint bounds for the local contractions of binary compression
 
 The same weighted summands carry their physical vertex owners, intermediate
-fields, symbolic map entries, and recursive record counts. A single block
-amplification controls all the local resources.
+fields and recursive record counts. A single block amplification controls all
+the local resources.
 -/
 
 @[expose] public section
@@ -25,7 +25,7 @@ open Compressor Finset
 
 variable {K D : Type} [Fintype D] (B : BlockTables K D)
 
-/-- Common block amplification for vertex records, widths and parameter degrees. -/
+/-- Common block amplification for vertex records and widths. -/
 def contractionGrowth := max B.recordGrowth B.kernelGrowth
 
 variable [Field K]

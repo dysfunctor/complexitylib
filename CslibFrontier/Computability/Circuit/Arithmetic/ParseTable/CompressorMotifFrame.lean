@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Clo
 import CslibFrontier.Computability.WordRAM.Turing.Overhead
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ZeroWords
 import CslibFrontier.Foundations.Data.List.RowMajor
-
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
@@ -124,7 +124,7 @@ theorem frameWords_inO :
   have head := d.fst'.of_encIn_eq (encD := framedInput) rebase (fun _ => rfl)
   have claim := d.snd'.snd'.snd'.fst'.of_encIn_eq (encD := framedInput) rebase (fun _ => rfl)
   have pad := d.snd'.snd'.fst'.of_encIn_eq (encD := framedInput) rebase (fun _ => rfl)
-  have tail := (zeroWords_inO.comp pad).listAppend' claim
+  have tail := (ComputableInOWithOutput.zeroWords_inO.comp pad).listAppend' claim
   have full := head.listAppend' ((frame_fields_inO (List.finRange 9)).listAppend' tail)
   have hEq := full.of_enc_eq (g := frameWords) (encC := encList encNat) (fun a => by
     simp only [frameWords, rebase, RawFrame.rep, Function.comp_apply, List.append_assoc])
@@ -153,7 +153,7 @@ theorem RawFrame.encoding_length {w : ℕ} (f : RawFrame)
   have hCuts' := length_encPi_le RawCut.encoding f.cuts (bound := 5 * w + 5)
     (fun i => by
       obtain ⟨ha, hb, hc⟩ := hCut i
-      exact (f.cuts i).encoding_length ha hb hc)
+      exact (f.cuts i).length_encoding_le ha hb hc)
   simp only [Fintype.card_fin] at hCuts'
   change (frameRepEncoding f.rep).length ≤ _
   simp only [RawFrame.rep, length_encProd, encBits_apply]
@@ -176,7 +176,7 @@ theorem frameCost_le {w cap : ℕ} (f : RawFrame) (guess : List Bool)
   apply Finset.sum_le_sum
   intro i _
   obtain ⟨ha, hb, hc⟩ := hCuts i
-  have hEnc := (f.cuts i).encoding_length ha hb hc
+  have hEnc := (f.cuts i).length_encoding_le ha hb hc
   have hi := hCap i
   simp only [cutCost, RawFrame.cutInput, cutEncoding, length_encProd, encBits_apply]
   omega

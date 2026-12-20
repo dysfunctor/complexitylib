@@ -48,7 +48,8 @@ theorem linkedInput_bounded {r p n links w : ℕ} (src base : ℕ) (x : Data r)
   · intro j
     simpa only [linkedInput, Fin.addCases_left] using hx.1 j
   · intro j
-    simpa only [linkedInput, Fin.addCases_right] using initial_fits src base x.mem hsep hfit hn h₁ j
+    simpa only [linkedInput, Fin.addCases_right] using
+      initial_fits src base x.mem hsep (hfit.of_le (Nat.le_add_right _ _)) hn h₁ j
 
 /-- A suffix only needs the memory law of the linker, a way to recover its bits,
 and agreement on the cells protected by the suffix. -/

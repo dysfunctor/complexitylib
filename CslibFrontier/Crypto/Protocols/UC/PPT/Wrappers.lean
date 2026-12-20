@@ -48,6 +48,8 @@ model (not Definition 6 of [Canetti2020]).
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.WordInterface.unitBits`: single-channel identity word interface over
+  bitstring queries and replies (`Unit × List Bool → List Bool`).
 * `Cslib.Crypto.Protocols.UC.WordInterface.PortMap`: polynomial-time word-level translation between
   two `WordInterface`s.
 * `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.adapt`: typed `ProbOracleComp.simulate` adapter
@@ -101,6 +103,25 @@ namespace Cslib.Crypto.Protocols.UC
 open Probability Turing.MultiTapeTM
 
 /-! ### Word-level port maps and lowered-program adaptation -/
+
+/-- Library construction (no cited definition): the single-channel identity word interface over
+bitstring queries and replies (`Unit × List Bool → List Bool`), passing requests and replies
+unchanged so lowering at bound `L` truncates each oracle reply to `L` bits. -/
+abbrev WordInterface.unitBits : WordInterface (fun _ : Unit × List Bool => List Bool) where
+  Channel := Unit
+  channel _ := ()
+  request q := q.2
+  decodeQuery _ w := ((), w)
+  decodeQuery_request _ := rfl
+  reply _ := encBits
+  decodeReply _ w := w
+  decodeReply_reply _ _ := rfl
+  replyNormalize _ w := w
+  reply_decodeReply _ _ := rfl
+  computable_replyNormalize := ComputableInPolyTime.snd (encFinite Unit) encBits
+  requestNormalize _ w := w
+  request_decodeQuery _ _ := ⟨rfl, rfl⟩
+  computable_requestNormalize := ComputableInPolyTime.snd (encFinite Unit) encBits
 
 /-- Library construction (no cited definition): a polynomial-time translation between two
 word-backed oracle interfaces, expressing a query-translating `ProbOracleComp.simulate` adapter on
@@ -467,7 +488,9 @@ private theorem CertifiedStep.cond
     · simp only [hbw, ↓reduceIte] at hresult; exact hT.preserve p ch w s result hresult
     · simp only [hbw] at hresult; exact hF.preserve p ch w s result hresult
 
-private theorem CertifiedStep.condHead
+/-- Library infrastructure (no cited result): branch between two certified steps on the leading
+bit `w.headD false` of the request word. -/
+theorem CertifiedStep.condHead
     {stepT stepF : PPTParam n → chOut → List Bool → List Bool →
       FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (hT : CertifiedStep cert iK g stepT) (hF : CertifiedStep cert iK g stepF) :
@@ -488,7 +511,9 @@ private theorem CertifiedStep.mapReply
     obtain ⟨out, hout, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
     exact h.preserve p ch w s out hout
 
-private theorem CertifiedStep.tagReply
+/-- Library infrastructure (no cited result): prepend a constant tag bit `b` to the reply word
+produced by a certified step. -/
+theorem CertifiedStep.tagReply
     {step : PPTParam n → chOut → List Bool → List Bool →
       FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (b : Bool) (h : CertifiedStep cert iK g step) :
@@ -752,14 +777,19 @@ of its subroutine. No implication to or from `HybridProtocol.PolyBounded` is cla
     (subParty : WordPort (Fin n × SubIn) (Option SubOut)) : Prop :=
   Machine.IsPPTFamily ρ (WordInterface.net subParty) (WordInterface.protocol party net)
 
-private theorem certifiedStep_hybridWrapWith
-    {n : ℕ} {In Out NetQ NetR NQ NR : Type}
+private theorem certifiedStep_hybridWrapWithEquiv
+    {n : ℕ} {In Out NetQ NetR CompNetQ NQ NR : Type}
     {ιI ιO : Type} {I : ιI → Type} {O : ιO → Type}
     {M : ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR)}
     {iI : WordInterface I} {iO : WordInterface O}
     {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR} {nq : WordPort NQ NR}
+    (compNet : WordPort CompNetQ (NetR ⊕ NR))
     (lift : ∀ {α : Type}, ProbOracleComp I α → ProbOracleComp O α)
+    (splitNet : CompNetQ → NetQ ⊕ NQ)
     (subQuery : NQ → ProbOracleComp O NR)
+    (hsplit : ∀ w, splitNet (compNet.queryDecoder.decode w) =
+      (WordPort.sum net nq).queryDecoder.decode w)
+    (hreply : ∀ r, compNet.reply r = (WordPort.sum net nq).reply r)
     (m : WordInterface.PortMap iI iO)
     (hm_reply : ∀ c w, m.replyMap c w = w)
     (hlift : ∀ {α : Type} (prog : ProbOracleComp I α), m.adapt prog = lift prog)
@@ -770,12 +800,12 @@ private theorem certifiedStep_hybridWrapWith
           ProbOracleComp.lowerWith iO limit (ProbOracleComp.query (iO.decodeQuery fwdCh w)))
     (cert : PPTCertificate M iI (WordInterface.protocol party net)) :
     CertifiedStep cert iO
-      (chOut := (WordInterface.protocol party (WordPort.sum net nq)).Channel)
+      (chOut := (WordInterface.protocol party compNet).Channel)
       (fun p w => cert.growth p w + cert.growth p w.tail)
       (fun p ch w state =>
         wordHandle
-          (fun κ C => UC.hybridWrapWith (CompNetQ := NetQ ⊕ NQ) lift (fun x => x) subQuery (M κ C))
-          iO (WordInterface.protocol party (WordPort.sum net nq)) cert.codec p (ch, w) state) := by
+          (fun κ C => UC.hybridWrapWith lift splitNet subQuery (M κ C))
+          iO (WordInterface.protocol party compNet) cert.codec p (ch, w) state) := by
   have hfit : ∀ (p : PPTParam n) c w,
       (m.replyMap c (List.take p.replyBound w)).length ≤ p.replyBound :=
     fun p c w => by rw [hm_reply]; exact List.length_take_le p.replyBound w
@@ -799,16 +829,18 @@ private theorem certifiedStep_hybridWrapWith
     rw [hlift]
     simp only [Functor.map_map]
     dsimp only [wordHandle, WordInterface.protocol, WordInterface.sum, WordInterface.net,
-      WordPort.sum, Decoder.sum, UC.hybridWrapWith]
+      UC.hybridWrapWith]
+    rw [hsplit]
+    dsimp only [WordPort.sum, Decoder.sum]
     cases w.headD false
     · rw [ite_eq_right Bool.false_ne_true]
       simp only [Bool.false_eq_true, ↓reduceIte, StateT.run_map, hlift_map]
       simp only [StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-        Functor.map_map, encSum_inl]
+        Functor.map_map, hreply, WordPort.sum, encSum_inl]
       rfl
     · rw [ite_eq_left rfl]
       simp only [↓reduceIte, StateT.run_lift, bind_pure_comp, ProbOracleComp.lowerWith,
-        ProbOracleComp.simulate_map, Functor.map_map, encSum_inr]
+        ProbOracleComp.simulate_map, Functor.map_map, hreply, WordPort.sum, encSum_inr]
       have hs := hsub p.replyBound w.tail
       simp only [ProbOracleComp.lowerWith] at hs
       let encSt := (cert.codec p.secParam p.corrupted).enc
@@ -820,6 +852,44 @@ private theorem certifiedStep_hybridWrapWith
       have h2 : (fun r => (true :: iO.reply (iO.decodeQuery fwdCh w.tail) r, encSt)) =
           (fun u => (true :: u, encSt)) ∘ iO.reply (iO.decodeQuery fwdCh w.tail) := rfl
       rw [h1, h2, comp_map, comp_map, hs]
+
+/-- Library construction (no cited definition): lift a `PPTCertificate` through `UC.hybridWrapWith`
+for any composed network port `compNet` whose query decoder splits via `splitNet` and whose reply
+encoding matches `WordPort.sum net nq`. -/
+@[expose] def PPTCertificate.hybridWrapWithEquiv
+    {n : ℕ} {In Out NetQ NetR CompNetQ NQ NR : Type}
+    {ιI ιO : Type} {I : ιI → Type} {O : ιO → Type}
+    {M : ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR)}
+    {iI : WordInterface I} {iO : WordInterface O}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR} {nq : WordPort NQ NR}
+    (compNet : WordPort CompNetQ (NetR ⊕ NR))
+    (lift : ∀ {α : Type}, ProbOracleComp I α → ProbOracleComp O α)
+    (splitNet : CompNetQ → NetQ ⊕ NQ)
+    (subQuery : NQ → ProbOracleComp O NR)
+    (hsplit : ∀ w, splitNet (compNet.queryDecoder.decode w) =
+      (WordPort.sum net nq).queryDecoder.decode w)
+    (hreply : ∀ r, compNet.reply r = (WordPort.sum net nq).reply r)
+    (m : WordInterface.PortMap iI iO)
+    (hm_reply : ∀ c w, m.replyMap c w = w)
+    (hlift : ∀ {α : Type} (prog : ProbOracleComp I α), m.adapt prog = lift prog)
+    (fwdCh : iO.Channel)
+    (hsub : ∀ (limit : ℕ) (w : List Bool),
+      nq.reply <$> ProbOracleComp.lowerWith iO limit (subQuery (nq.queryDecoder.decode w)) =
+        iO.reply (iO.decodeQuery fwdCh w) <$>
+          ProbOracleComp.lowerWith iO limit (ProbOracleComp.query (iO.decodeQuery fwdCh w)))
+    (cert : PPTCertificate M iI (WordInterface.protocol party net)) :
+    PPTCertificate
+      (fun κ C => UC.hybridWrapWith lift splitNet subQuery (M κ C))
+      iO (WordInterface.protocol party compNet) where
+  codec := cert.codec
+  init := cert.init
+  normalize := cert.normalize
+  growth p w := cert.growth p w + cert.growth p w.tail
+  growth_poly := by exact polyBounded_add_tail cert.growth_poly
+  handle := by exact (certifiedStep_hybridWrapWithEquiv compNet lift splitNet subQuery hsplit
+    hreply m hm_reply hlift fwdCh hsub cert).ppt
+  preserve p req := by exact (certifiedStep_hybridWrapWithEquiv compNet lift splitNet subQuery
+    hsplit hreply m hm_reply hlift fwdCh hsub cert).preserve p req.1 req.2
 
 /-- Library construction (no cited definition): lift a `PPTCertificate` through `UC.hybridWrapWith`
 (for `splitNet = id`), preserving the state codec when `lift` agrees with an identity-reply
@@ -843,16 +913,9 @@ private theorem certifiedStep_hybridWrapWith
     (cert : PPTCertificate M iI (WordInterface.protocol party net)) :
     PPTCertificate
       (fun κ C => UC.hybridWrapWith (CompNetQ := NetQ ⊕ NQ) lift (fun x => x) subQuery (M κ C))
-      iO (WordInterface.protocol party (WordPort.sum net nq)) where
-  codec := cert.codec
-  init := cert.init
-  normalize := cert.normalize
-  growth p w := cert.growth p w + cert.growth p w.tail
-  growth_poly := by exact polyBounded_add_tail cert.growth_poly
-  handle := by exact (certifiedStep_hybridWrapWith lift subQuery m hm_reply hlift fwdCh hsub
-    cert).ppt
-  preserve p req := by exact (certifiedStep_hybridWrapWith lift subQuery m hm_reply hlift fwdCh
-    hsub cert).preserve p req.1 req.2
+      iO (WordInterface.protocol party (WordPort.sum net nq)) :=
+  cert.hybridWrapWithEquiv (WordPort.sum net nq) lift (fun x => x) subQuery
+    (fun _ => rfl) (fun _ => rfl) m hm_reply hlift fwdCh hsub
 
 /-- Library construction (no cited definition): lift a hybrid protocol's `PPTCertificate` through
 `hybridWrap`, preserving the state codec; subroutine-network requests are forwarded and leave the

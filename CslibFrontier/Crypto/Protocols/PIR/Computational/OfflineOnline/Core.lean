@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bo
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
-import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
 
@@ -72,7 +71,8 @@ reason about the exact same samplers and state transitions.
 * `Cslib.Crypto.Protocols.PIR.Computational.OfflineOnlineCPIR.totalComm_le_of_bounds`: exact
   amortized total wire bound `B_setup κ + B_hint κ + Q * (B_up κ + B_down κ)`.
 * `Cslib.Crypto.Protocols.PIR.Computational.OfflineOnlineCPIR.multiQueryAdvantage_ideal_le_sum`,
-  `stateless_multiQueryAdvantage_le`: generic stateless `Q`-query adaptive hybrid lifting.
+  `stateless_multiQueryAdvantage_le`, `closeTo_runStatelessSuffix_approx`: generic stateless
+  `Q`-query adaptive hybrid lifting and adaptive suffix `CloseTo` bound.
 
 ## Scope and modeling boundaries
 
@@ -806,11 +806,10 @@ theorem multiQueryAdvantage_ideal_le_sum {P : OfflineOnlineCPIR ι β} {κ Q : �
     rw [← hcast _ hEq hEq.le _, hsp]
     cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, pmf_norm, hintWire]
   rw [← h0, ← hQ]
-  refine (Game.advantage_hybrid_le_sum hyb Q).trans_eq ?_
-  rw [← Fin.sum_univ_eq_sum_range]
-  exact Finset.sum_congr rfl fun t _ => by
-    rw [← hstep t false, ← hstep t true]
-    rfl
+  hybrid_step
+  intro t
+  rw [← hstep t false, ← hstep t true]
+  exact le_rfl
 
 /-- **Generic stateless `Q`-query adaptive privacy lifting (`stateless_multiQueryAdvantage_le`)**:
 triangle inequality through `idealMultiQueryView sim` bounds `multiQueryAdvantage` by the sum of
@@ -839,6 +838,26 @@ theorem stateless_multiQueryAdvantage_le {P : OfflineOnlineCPIR ι β} {κ Q : �
     (add_le_add (multiQueryAdvantage_ideal_le_sum hstateless) ?_)
   rw [Game.advantage_comm]
   exact multiQueryAdvantage_ideal_le_sum hstateless
+
+/-- Adaptive stateless-suffix statistical closeness bound under per-query `CloseTo` distance `δ`. -/
+theorem closeTo_runStatelessSuffix_approx {P : OfflineOnlineCPIR ι β}
+    {κ numQueries : ℕ} (crs : P.CRS κ) (setupWire hintWire : List Bool)
+    (strat : AdaptiveQueryStrategy P κ numQueries)
+    (qLaw₁ qLaw₂ : ι → ProbComp (List Bool)) {δ : ℝ≥0}
+    (hq : ∀ i, CloseTo (ProbComp.eval (qLaw₁ i)) (ProbComp.eval (qLaw₂ i)) δ)
+    (m rem : ℕ) (hle : m + rem ≤ numQueries) (hist : Fin m → List Bool) :
+    CloseTo
+      (ProbComp.eval (runStatelessSuffix crs setupWire hintWire strat qLaw₁ m rem hle hist))
+      (ProbComp.eval (runStatelessSuffix crs setupWire hintWire strat qLaw₂ m rem hle hist))
+      (((rem : ℝ≥0) * δ : ℝ≥0) : ℝ≥0∞) := by
+  induction rem with
+  | zero => simp [runStatelessSuffix, CloseTo.refl]
+  | succ rem ih =>
+    simp only [runStatelessSuffix, pmf_norm]
+    refine ((ih (by omega)).bind fun qs _ =>
+      (hq (strat.choose ⟨m + rem, hle⟩ crs setupWire hintWire qs)).map _).mono ?_
+    push_cast [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
+    exact le_rfl
 
 end OfflineOnlineCPIR
 

@@ -186,7 +186,8 @@ def geomE (edge : E) : Fin 41 → E :=
   Fin.append (fun i : Fin 24 => BucketExpr.lit i.val)
     (![rows * vLane, stride, baseE + (depth * depth * rows) * stride, edge, fixedE, pre,
       pre + vT, vK, 117 * vK + (vW + 1), vK + vK, clipE + clip * vW,
-      .lit (Memory.ordinary program).length, 115, vRadix, vW + 1, vW, vKPow] : Fin 17 → E)
+      .lit (program.map RegisterTrace.Jobs.Instruction.native).length, 115,
+      vRadix, vW + 1, vW, vKPow] : Fin 17 → E)
 
 /-- The 24 seed words of the sorted-memory row, `SortedMemoryStartup.Bank.formed`. -/
 def formedE : Fin 24 → E :=
@@ -287,7 +288,7 @@ theorem eval_launchE (m : Fin 41) :
 
 theorem eval_geomE (edge : BucketExpr 13) (m : Fin 41) :
     (geomE edge m).eval B = bucketGeometryScalars h low t k w A ℓ (edge.eval B)
-      (Memory.ordinary program).length m := by
+      (program.map RegisterTrace.Jobs.Instruction.native).length m := by
   fin_cases m <;> rfl
 
 theorem eval_terminalE (j : Fin 19) :

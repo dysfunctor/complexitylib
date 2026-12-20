@@ -48,12 +48,12 @@ structure BorderBucketBounds (n R h low t k w recordCap fieldGain : ℕ) : Prop 
   /-- The processor register arity fits. -/
   arity : 117 ≤ 2 ^ w
   /-- The serialized instruction array fits. -/
-  programLength : 4 * (Memory.ordinary program).length ≤ 2 ^ w
+  programLength : 4 * (program.map Jobs.Instruction.native).length ≤ 2 ^ w
   /-- Every opcode and operand fits the private word. -/
-  opcodes : ∀ ins ∈ Memory.ordinary program, FitsFields (2 * w + 16) (fields (some ins))
+  opcodes : ∀ ins ∈ program.map Jobs.Instruction.native, FitsFields (2 * w + 16) (fields (some ins))
   /-- The expanded header, ports, clipped advice and code fit the native budget. -/
   cells : inputBase + 6 * inputPortSize h low 115 k w +
-      4 * (Memory.ordinary program).length ≤ n ^ 2
+      4 * (program.map Jobs.Instruction.native).length ≤ n ^ 2
   /-- The uniform bucket verification clock fits the native budget. -/
   ticks : 3878 + 3000 * (117 * inputPortSize h low 115 k w) ≤ n ^ 2
   /-- The private word width plus one bit is at most the ambient order. -/
@@ -95,7 +95,7 @@ theorem exists_local_border_bucket_bounds_mul (amplification lanes kernelGain th
             ((D + 1 : ℕ) : ℝ) ≤ (m : ℝ) ^ (8 : ℝ)⁻¹ ∧
             (tape : ℝ) ≤ (m : ℝ) ^ (7 / 40 : ℝ) ∧
             BorderBucketBounds m R h low t k w (amplification ^ depth) (kernelGain ^ depth) := by
-  let p := Memory.ordinary program
+  let p := program.map Jobs.Instruction.native
   obtain ⟨divisor, positiveDivisor, depthBound⟩ :=
     exists_border_compressor_depth_mul amplification lanes mult (by omega)
   obtain ⟨M₀, hM₀⟩ := eventually_atTop.mp (depthBound.and

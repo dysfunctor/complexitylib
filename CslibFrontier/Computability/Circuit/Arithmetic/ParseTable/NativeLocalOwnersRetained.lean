@@ -98,7 +98,7 @@ def startCuts (port : ℕ) (starts : Fin 4 → ℕ) :
   fun i => ⟨starts i, Nat.add_le_add_right
     (Finset.single_le_sum (fun j _ => Nat.zero_le (starts j)) (Finset.mem_univ i)) port⟩
 
-local notation "P" => Memory.ordinary program
+local notation "P" => program.map Jobs.Instruction.native
 
 /-- The literal bucket request of the original bucket `bucket` before its packed tape: the unary
 word width, the binary clock and the framed raw frame with port slices at `starts`. -/
@@ -169,11 +169,11 @@ variable {h d low t k w : ℕ} {K W E : Type} [Field K]
   {src dst : E → W} {M : WidthNetwork src dst K}
   {place : NumberedPosition h h → W} {records : RecordFamily W}
 
-local notation "P" => Memory.ordinary program
+local notation "P" => program.map Jobs.Instruction.native
 
 variable (eval : PreparedContraction (paddedButterflyPhysicalNetwork hh hd
     (Clock.literals h low t advice) (Clock.length_literals advice cover) cmp control alu
-    (Memory.ordinary program) start (fun a => (BucketTerminal.haltOne a : K)))
+    P start (fun a => (BucketTerminal.haltOne a : K)))
     M place records.Address)
   (ports : OriginalPortRecords eval) (v : W) (R : LocalRecipe)
   (order : records.Address v ≃ Fin R.fields.length)
@@ -182,7 +182,7 @@ variable {scalars : ℕ} {scalar : Fin scalars → K} {bank : eval.ScalarBank v 
   {recOf : ((e : E) → BitString (M.width e)) → List Bool}
   {lowerRec : {u // place u = v} → ((e : Arc h d h) → BitString ((paddedButterflyPhysicalNetwork
     hh hd (Clock.literals h low t advice) (Clock.length_literals advice cover) cmp control alu
-    (Memory.ordinary program) start (fun a => (BucketTerminal.haltOne a : K))).width e)) →
+    P start (fun a => (BucketTerminal.haltOne a : K))).width e)) →
     List Bool}
   {oldOrder : {u // place u = v} ≃ Fin R.oldOut.length}
 

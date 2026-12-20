@@ -7,17 +7,52 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.AdviceColumn
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.GraphAdviceResources
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PlaceColumn
 public import Mathlib.FieldTheory.Finite.GaloisField
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.AdviceColumn
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 
 /-!
-# Effective finite-field advice from signed coefficient closure
+# A signed binary column over one explicit finite field
 
-Sections 17–19 of [OpenAI2026HamiltonianPermanent] use the same field for slice
-coefficients, compressed graph cuts and nonsingular displacement. A finite extension
-of the selected prime field above the displacement budget suffices for all three.
+The proof of Proposition 17.2 of [OpenAI2026HamiltonianPermanent] chooses all hyperplane
+coefficients, cut parameters and the displacement in one finite extension of the prime field,
+larger than the degree of every product of equations that the choices must avoid, with binary
+length polynomial in the size of the circuit. This module fixes that extension: it is the
+Galois field `graphAdviceField p m s n` of least degree over `ZMod p` with more than
+`graphDisplacementFieldBudget m s n` elements. Over this field the signed coefficients in the
+closure of the coefficient image give compressed graph advice whose cleared equations have a
+signed binary column. The advice, written in a basis over `ZMod p`, has binary length bounded in
+terms of the number of parameters and the binary lengths of `p` and of the budget.
+
+## Main definitions
+
+* `graphAdviceGridBits`: an explicit bound on the binary length of the displacement budget.
+* `graphAdviceField`: the Galois field of least degree over `ZMod p` that exceeds the budget.
+* `GraphEvaluatorAdvice.equations`: the cleared equations described by graph evaluator advice.
+* `HasEffectiveGraphColumn`: some graph evaluator advice over `graphAdviceField` has cleared
+  equations with a signed binary column.
+
+## Main results
+
+* `Cslib.Circuits.Arithmetic.ParseTable.graphAdviceField_width`: the field's binary width and
+  its dimension over `ZMod p` are at most the bits of `p` plus `graphAdviceGridBits`.
+* `Cslib.Circuits.Arithmetic.ParseTable.HasEffectiveGraphColumn.exists_encoded_advice`: an
+  effective column supplies its advice, with bounds on equation degrees and encoded lengths that
+  hold for any advice over `graphAdviceField`.
+* `Cslib.Circuits.Arithmetic.ParseTable.hasEffectiveGraphColumn_of_coefficientClosure`: in
+  characteristic `p`, signed coefficients in the closure of the coefficient image give an
+  effective column at `p`.
+* `Cslib.Circuits.Arithmetic.ParseTable.exists_prime_hasEffectiveGraphColumn_of_coefficientClosure`:
+  in characteristic zero they give a bounded prime that avoids a given factor and an effective
+  column at that prime.
+
+## References
+
+* [OpenAI, *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*,
+  Section 17.1, Lemma 17.1, and Section 17.2, proof of
+  Proposition 17.2][OpenAI2026HamiltonianPermanent]
 -/
 
 public section
@@ -26,14 +61,14 @@ namespace Cslib.Circuits.Arithmetic.ParseTable
 
 open MvPolynomial Turing.MultiTapeTM.Universal.Signed
 
-/-- Polynomial bit bound for the common field threshold, in the number of parameters,
-variables and degree. -/
+/-- An explicit bound on the binary length of the displacement budget
+`graphDisplacementFieldBudget m s n`, polynomial in `m`, `s` and `n`. -/
 @[expose] def graphAdviceGridBits (m s n : ℕ) : ℕ :=
   let h := Fintype.card (Param m s n)
   let u := graphRationalDegreeBudget m s n * (h + 2) + 2 * n + m + h + 8
   u * (2 * h + m + 5)
 
-/-- The explicit grid used by the signed column has polynomial binary width. -/
+/-- The binary length of the displacement budget is at most `graphAdviceGridBits`. -/
 theorem clog_graphDisplacementFieldBudget_le (m s n : ℕ) :
     Nat.clog 2 (max (graphDisplacementFieldBudget m s n) 1) ≤ graphAdviceGridBits m s n := by
   let h := Fintype.card (Param m s n)
@@ -61,21 +96,21 @@ theorem clog_graphDisplacementFieldBudget_le (m s n : ℕ) :
 
 noncomputable section
 
-/-- Enumerate the finite set of output coordinates of a fixed degree. -/
-local instance degreeIndexFintype (m n : ℕ) : Fintype (DegreeIndex m n) :=
-  @Fintype.ofFinite _ (Finsupp.finite_of_degree_eq (σ := Fin m) n).to_subtype
+attribute [local instance] degreeIndexFintype
 
-/-- The cleared polynomials represented by all rows of a compressed graph. -/
+/-- The cleared equation of each row of the advice on its chart, displaced by the advice's
+displacement for that row. -/
 abbrev GraphEvaluatorAdvice.equations {m s n : ℕ} {F : Type} [Field F]
     (a : GraphEvaluatorAdvice (Param m s n) F) (i : Param m s n) :=
   (a.rows i).equation a.chart i (a.displacement i)
 
-/-- Take the first extension of the prime field larger than the grid threshold. -/
+/-- The Galois field of least degree over `ZMod p` with more than
+`graphDisplacementFieldBudget m s n` elements. -/
 abbrev graphAdviceField (p m s n : ℕ) [Fact p.Prime] :=
   GaloisField p (Nat.log p (max (graphDisplacementFieldBudget m s n) 1) + 1)
 
-/-- The grid gives enough evaluation points and overshoots the threshold by at most
-a factor of the chosen prime. -/
+/-- `graphAdviceField p m s n` has more than `D = graphDisplacementFieldBudget m s n` elements,
+and at most `p * max D 1`. -/
 theorem graphAdviceField_card (p m s n : ℕ) [Fact p.Prime] :
     let D := graphDisplacementFieldBudget m s n
     D < Nat.card (graphAdviceField p m s n) ∧
@@ -86,7 +121,8 @@ theorem graphAdviceField_card (p m s n : ℕ) [Fact p.Prime] :
   rw [pow_succ']
   exact Nat.mul_le_mul_left _ (Nat.pow_log_le_self _ (by omega))
 
-/-- The field's bit width and basis dimension both fit in the grid budget. -/
+/-- If `p ≤ 2 ^ P`, the binary width of `graphAdviceField p m s n` and its dimension over
+`ZMod p` are both at most `P + graphAdviceGridBits m s n`. -/
 theorem graphAdviceField_width {p P : ℕ} [Fact p.Prime] (m s n : ℕ) (hp : p ≤ 2 ^ P) :
     let F := graphAdviceField p m s n
     let K := P + graphAdviceGridBits m s n
@@ -103,7 +139,9 @@ theorem graphAdviceField_width {p P : ℕ} [Fact p.Prime] (m s n : ℕ) (hp : p 
     ZMod.card] at hc
   exact (Nat.pow_le_pow_left (Fact.out : p.Prime).two_le _).trans hc
 
-/-- Compressed graph advice on the chosen grid yielding a disagreeing signed column. -/
+/-- Some graph evaluator advice over `graphAdviceField p (n * 2) s n` has cleared equations with
+a signed binary column of degree bound `2 * n`, for the basis `Module.finBasis` of the field over
+`ZMod p` and the parameter numbering `eParam`. -/
 def HasEffectiveGraphColumn.{v} (Q : Type*) [Fintype Q]
     {n s h : ℕ} (eParam : Param (n * 2) s n ≃ Fin h) (p : ℕ) [Fact p.Prime] : Prop :=
   let F := graphAdviceField p (n * 2) s n
@@ -111,8 +149,10 @@ def HasEffectiveGraphColumn.{v} (Q : Type*) [Fintype Q]
     HasSignedBinaryColumn.{0, v} Q (Module.finBasis (ZMod p) F) eParam
       (Equiv.refl _) a.equations (2 * n)
 
-/-- The actual binary advice for the chosen column fits the graph-row and arithmetic-table
-budgets, and the sum of cleared equation degrees is at most twice n per parameter. -/
+/-- An effective column supplies its advice, together with bounds that hold for any advice over
+`graphAdviceField` when `p ≤ 2 ^ P`: the total degrees of the cleared equations sum to at most
+`h * (2 * n)`, and the binary encoding of the advice and the field arithmetic advice have the
+stated lengths. -/
 theorem HasEffectiveGraphColumn.exists_encoded_advice.{v} {Q : Type*} [Fintype Q]
     {n s h p P : ℕ} [Fact p.Prime] {eParam : Param (n * 2) s n ≃ Fin h}
     (hc : HasEffectiveGraphColumn.{v} Q eParam p) (hp : p ≤ 2 ^ P) (hn : 1 ≤ n) :
@@ -148,36 +188,34 @@ theorem HasEffectiveGraphColumn.exists_encoded_advice.{v} {Q : Type*} [Fintype Q
     apply (length_basisArithmeticAdvice_le B).trans
     gcongr
 
-/-- Signed closure over any field of positive characteristic gives the bounded advice
-column at that same prime, also when the original field omits the graph point. -/
-theorem effective_binary_column_of_signed_coefficient_closure_charP
-    {K : Type} [Field K] {p : ℕ} [Fact p.Prime] [CharP K p]
+/-- In characteristic `p`, if the signed coefficients lie in the Zariski closure of the
+coefficient image, there is an effective column at `p`. The base field may be finite and need
+not contain a graph point above the coefficients. -/
+theorem hasEffectiveGraphColumn_of_coefficientClosure
+    {K : Type*} [Field K] {p : ℕ} [Fact p.Prime] [CharP K p]
     {Q : Type*} [Fintype Q] {n s h : ℕ} (hn : 1 ≤ n)
     (eParam : Param (n * 2) s n ≃ Fin h)
     (hclosure : (fun v : DegreeIndex (n * 2) n =>
       (((rename (wordVariable n) (polynomial n)).coeff v.val : ℤ) : K)) ∈
       zeroLocus K (vanishingIdeal K (coefficientImage K (n * 2) s n))) :
     HasEffectiveGraphColumn Q eParam p := by
-  classical
   let m := n * 2
-  let D := graphDisplacementFieldBudget m s n
   let c (v : DegreeIndex m n) := (rename (wordVariable n) (polynomial n)).coeff v.val
   let F := graphAdviceField p m s n
   let L := AlgebraicClosure K
   let : Algebra (ZMod p) L := ZMod.algebra _ _
   let ι : F →ₐ[ZMod p] L := IsAlgClosed.lift
-  have hgt : D < Nat.card F := (graphAdviceField_card p m s n).1
   obtain ⟨j, P, _, hP⟩ := exists_graph_point_of_coefficientClosure m s n c
     (coefficientClosure_baseChange (K := L) m s n c hclosure)
   obtain ⟨r, v, hcol⟩ := exists_binary_column_of_marked_graph_cut_budget (Q := Q)
     ι.toRingHom (Module.finBasis (ZMod p) F) eParam (Equiv.refl _) hn j P hP
-    hgt.le
+    (graphAdviceField_card p m s n).1.le
   exact ⟨⟨j, r, v⟩, hcol⟩
 
-/-- Signed closure in characteristic zero produces compressed graph advice and a signed
-column over a finite field of size at most the chosen prime times the grid budget.
-The extension degree is fixed by the budget and the selected prime. -/
-theorem exists_effective_binary_column_of_signed_coefficient_closure
+/-- In characteristic zero, if the signed coefficients lie in the Zariski closure of the
+coefficient image, then for every positive `E` there are a prime `p` with the stated bound that
+does not divide `E` and an effective column at `p`. -/
+theorem exists_prime_hasEffectiveGraphColumn_of_coefficientClosure
     {L₀ Q : Type*} [Field L₀] [CharZero L₀] [Fintype Q]
     {n s h : ℕ} (E : ℕ) (hE : 0 < E) (hn : 1 ≤ n)
     (eParam : Param (n * 2) s n ≃ Fin h)
@@ -192,7 +230,6 @@ theorem exists_effective_binary_column_of_signed_coefficient_closure
       letI : Fact p.Prime := ⟨hp⟩
       p ≤ 2 ^ (2 * (Nat.clog 2 E + B₀ * d + (d + 1) * (h₀ + 1) * (h₀ + 1) * 3 + 8)) ∧
       ¬p ∣ E ∧ HasEffectiveGraphColumn Q eParam p := by
-  classical
   intro m h₀ d B₀
   let c (v : DegreeIndex m n) := (rename (wordVariable n) (polynomial n)).coeff v.val
   obtain ⟨p, hp, hpb, hpE, hcl⟩ :=
@@ -200,7 +237,7 @@ theorem exists_effective_binary_column_of_signed_coefficient_closure
   let : Fact p.Prime := ⟨hp⟩
   refine ⟨p, hp, ?_, hpE, ?_⟩
   · simpa only [h₀, card_param] using hpb
-  exact effective_binary_column_of_signed_coefficient_closure_charP hn eParam
+  exact hasEffectiveGraphColumn_of_coefficientClosure hn eParam
     (hcl (AlgebraicClosure (ZMod p)))
 
 end

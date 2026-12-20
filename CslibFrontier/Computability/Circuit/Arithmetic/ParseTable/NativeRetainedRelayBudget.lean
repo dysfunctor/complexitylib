@@ -109,7 +109,7 @@ theorem relayBudget_of_border {n R h low t k w recordCap fieldGain : ℕ}
   have cells : words.length ≤ n ^ 2 := by
     rw [show words.length = 25 + 4 * port from relayWords_length pos ports]
     have budget := profile.cells
-    change 1937 + 6 * port + 4 * (Memory.ordinary program).length ≤ n ^ 2 at budget
+    change 1937 + 6 * port + 4 * (program.map Jobs.Instruction.native).length ≤ n ^ 2 at budget
     omega
   have clock : ticks ≤ n ^ 2 := by
     have budget := profile.ticks

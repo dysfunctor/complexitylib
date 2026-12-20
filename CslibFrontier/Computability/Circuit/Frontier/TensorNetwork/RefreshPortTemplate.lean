@@ -7,7 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CompressorMapDegree
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshConversion
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkGridNetwork
+public import Mathlib.Algebra.MvPolynomial.Degrees
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedContraction
 
 /-!

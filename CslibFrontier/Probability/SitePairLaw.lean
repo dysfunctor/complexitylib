@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.SiteApproximation
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogisticDifference
 public import Mathlib.MeasureTheory.Integral.Layercake
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRecovery
 
 /-!
 # Prices in the pair law of two site flags

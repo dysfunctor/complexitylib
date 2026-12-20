@@ -236,7 +236,7 @@ theorem diagonalStartRegs_eq {rD dw : ℕ} (D : Stored rD dw) (rAdm rCartier w a
   rw [hP]
   simp only [diagonalStartRegs, NativeJobColumnGuess.initial, NativeJobColumnSingleton.caller,
     LocalGuardTail.initialCaller, Cslib.WordRAM.ArrayCompare.initial, PackedWords.checkedInput,
-    NativeColumnGuessCopy.initial, NativeColumnGuess.initial, NativeColumnGuess.stages,
+    Data.banks, NativeColumnGuessCopy.initial, NativeColumnGuess.initial, NativeColumnGuess.stages,
     BoundedWordScan.initial, DescriptionCopy.Append.initial, PackedWords.initial, high, x]
   congr 1
   funext i

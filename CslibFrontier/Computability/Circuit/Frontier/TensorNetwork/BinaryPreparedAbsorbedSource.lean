@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedSourceImage
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkLocalEvaluator
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkLocalExpansion
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedSourceImage
 
 /-!

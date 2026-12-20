@@ -24,7 +24,16 @@ register bits when the physical row is wider than a RAM word.
 
 public section
 
-namespace Cslib.WordRAM.RegisterTrace.Compiler.PublicBuses
+namespace Cslib.WordRAM.RegisterTrace.Compiler
+
+/-- Interleave one fetched row and its auxiliary input block at each time slot. -/
+@[expose] def rowPins (q n ticks : ℕ) : Fin (ticks * (q + n)) → Fin (ticks * q + ticks * n) :=
+  fun ij =>
+    let pair := finProdFinEquiv.symm ij
+    Fin.addCases (fun i => Fin.castAdd _ (finProdFinEquiv (pair.1,i)))
+      (fun i => Fin.natAdd _ (finProdFinEquiv (pair.1,i))) pair.2
+
+namespace PublicBuses
 
 open Circuits Circuits.Boolean BinaryChoice Jobs RowAdjacency PublicWiring
 
@@ -244,4 +253,6 @@ theorem read_initialRow {r : ℕ} (w t : ℕ) (s : Registers r)
   change readRow (initialRow k s) = _
   simp only [readRow, hv, Column.observe]
 
-end Cslib.WordRAM.RegisterTrace.Compiler.PublicBuses
+end PublicBuses
+
+end Cslib.WordRAM.RegisterTrace.Compiler

@@ -10,14 +10,15 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.ConeSources
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.EuclideanSiteCone
 import CslibFrontier.Foundations.Geometry.FiniteHilbertCoordinates
-public import CslibFrontier.Probability.LampChart.PointwiseCertificate
+public import CslibFrontier.Probability.LampChart.ProductTheorem
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.RelativePatch
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.SpectralConvexity
 
 /-!
 # The no-ports dictionary bound from prices on the padded Euclidean cones
 
-The ambient Hadamard class gives the pointwise lamp certificate by the product theorem.
+A product class without ports gives the pointwise lamp certificate through its lamp sources,
+and the ambient Hadamard class contains such a class by the product theorem.
 The lower and upper prices for the same dictionary then give the count in Section 9 of
 [Anonymous2026MonotoneCNF]. If the original member metrics are wire prices over the field,
 finite products in the no-ports subclass realize every finite configuration on the Hilbert-padded
@@ -30,11 +31,10 @@ namespace Cslib.Circuits
 
 open Cslib.CAT0 Cslib.PartyTensor Cslib.DiagonalRate Cslib.Probability.LampChart
 
-/-- The Section 9 dictionary bound over an infinite field, for an ambient class without ports
+/-- The Section 9 dictionary bound over an infinite field, for a product class without ports
 whose Hilbert-padded cone metrics are wire prices over the field. -/
 theorem noPortsDictionaryBound_of_conePrices {K : Type} [Field K] [Infinite K]
-    (M : HadamardClass) (hi : M.IsometryInvariant) (hu : M.ClosedUnderUltralimits)
-    (hn : ¬RotationMap.HasPorts fun i : Member M => i.Y)
+    (M : LampClass)
     (hprice : ∀ (Y : Type) [MetricSpace Y] [DecidableEq (WithLp 2 (Y × SpareHilbert))],
       M.Mem Y → EuclideanCone Y → IsPrice K (dist : WithLp 2 (Y × SpareHilbert) → _ → ℝ)) :
     NoPortsDictionaryBound K := by
@@ -53,7 +53,7 @@ theorem noPortsDictionaryBound_of_conePrices {K : Type} [Field K] [Infinite K]
         rw [abs_of_pos ht, C'.dist_dilate_dilate ht.le]) hgeo
     exact ⟨Q, C'.toSiteCone, rfl, hh, hQ, Q.diagonalAxioms_of_geodesicConvexPrice _ hQ hgeo⟩
   obtain ⟨κ, hκ, lamp, hlamp, radius, hradius, hcert⟩ :=
-    M.exists_pointwiseCertificate_of_not_hasPorts hi hu hn
+    Placement.exists_certificate_eventually_of_lampSources M.toLampSources
   exact noPortsDictionaryBound_of_dictionarySources
     (dictionarySourcesOfConeCertificates M.Mem M.cat0 hreal hκ hlamp hradius hcert)
 
@@ -90,8 +90,8 @@ theorem noPortsDictionaryBound_of_memberPrices {K : Type} [Field K] [Infinite K]
     (hn : ¬RotationMap.HasPorts fun i : Member M => i.Y)
     (hprice : ∀ (Y : Type) [MetricSpace Y], M.Mem Y → IsPrice K (dist : Y → Y → ℝ)) :
     NoPortsDictionaryBound K := by
-  obtain ⟨L, hL, hiso, hultra⟩ := M.exists_product_subclass_of_not_hasPorts hi hu hn
-  exact noPortsDictionaryBound_of_conePrices L.toHadamardClass hiso hultra L.noPorts
+  obtain ⟨L, hL, -, -⟩ := M.exists_product_subclass_of_not_hasPorts hi hu hn
+  exact noPortsDictionaryBound_of_conePrices L
     (fun _ _ _ hY C => isPrice_padded_of_product_subclass L (fun Y _ hy => hprice Y (hL hy)) hY C)
 
 end Cslib.Circuits

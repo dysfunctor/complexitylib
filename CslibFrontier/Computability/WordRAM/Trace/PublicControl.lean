@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.ExactArithmetic
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
+import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -113,7 +114,7 @@ theorem fits_register {w : ℕ} (s : Registers r) (hs : ∀ i, Fits w (s.regs i)
 paths, including the forced zero slots and rejection of nonbinary requests and nonbit appends. -/
 theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers r) (x : Slot w)
     (hs : ∀ i, Fits w (s.regs i)) (arithmetic : Result r)
-    (har : ∀ o, ExactArithmetic.Writes o → p[s.pc]? = some (.native (.op o)) →
+    (har : ∀ o, IsRegOnlyOp o → p[s.pc]? = some (.native (.op o)) →
       arithmetic = tick w (erase p) s x.2.val) :
     let f := fields p[s.pc]?
     (packet f (register s f.first) (register s f.second) x.1 x.2.val).event s
@@ -134,7 +135,7 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
         cases o with
         | const d v | copy d v =>
           have heq : arithmetic = tick w (erase p) s q.val := by
-            first | exact har _ (.literal _ _) hp | exact har _ (.copy _ _) hp
+            exact har _ (by trivial) hp
           rw [heq]
           cases bit <;> by_cases hq : q.val = 0 <;>
             simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, Op.probes, he, hp,
@@ -142,22 +143,12 @@ theorem event_packet (w : ℕ) (p : List (Instruction .exact r)) (s : Registers 
         | alu op d args =>
           cases op with
           | width =>
-            have heq : (![] : Fin 0 → Fin r) = args := Subsingleton.elim _ _
-            have hw : ExactArithmetic.Writes (.alu .width d args) := by
-              simpa only [Op.exactWidth, heq] using ExactArithmetic.Writes.width d
-            rw [har _ hw hp]
+            rw [har _ (by trivial) hp]
             cases bit <;> by_cases hq : q.val = 0 <;>
               simp [nativeEvent, emit, loadAddress, localTick_fetch, probes, Op.probes, he, hp,
                 Instruction.erase, packet, fields, Uniform.record, dispatch, Packet.event, hq]
           | bin op =>
-            change Fin 2 → Fin r at args
-            have heq : ![args 0, args 1] = args := by
-              rw [funext_iff, Fin.forall_fin_two]
-              exact ⟨rfl, rfl⟩
-            have hw : ExactArithmetic.Writes (.alu (.bin op) d args) := by
-              simpa only [Op.exactBin, heq] using
-                ExactArithmetic.Writes.binary op d (args 0) (args 1)
-            rw [har _ hw hp]
+            rw [har _ (by trivial) hp]
             have hpos : 0 < Uniform.binaryTag op := by cases op <;> decide
             have hlt : Uniform.binaryTag op < 14 := by cases op <;> decide
             cases bit <;> by_cases hq : q.val = 0 <;>
@@ -301,7 +292,7 @@ including the default zero outside the register file. -/
 theorem readReg_total {r w : ℕ} (pc : ℕ) (regs : BitString (r * w)) (i : ℕ) :
     ExactArithmetic.readReg r w i (List.ofFn regs) = register ⟨pc,regWords regs⟩ i := by
   by_cases hi : i < r
-  · simpa [register, hi] using ExactArithmetic.readReg_eq regs (⟨i,hi⟩ : Fin r)
+  · simpa [register, hi] using ExactArithmetic.readReg_ofFn regs (⟨i,hi⟩ : Fin r)
   · have hd : (List.ofFn regs).drop (r * w) = [] := List.drop_eq_nil_of_le (by simp)
     simp [ExactArithmetic.readReg, Nat.min_eq_left (by omega : r ≤ i), hd, register, hi, ofBits]
 
@@ -380,7 +371,9 @@ theorem Family.event_row (family : Family) (alu : ExactArithmetic.Family) {r w :
   have he : (erase p)[pc]? = some (.op o) := by rw [getElem?_erase,hpc]; rfl
   dsimp only [f] at hd hi hc ⊢
   rw [hpc] at hd hi hc ⊢
-  exact congrArg forget (alu.step_row (erase p) pc regs (fun _ => q.val) o ho he hd hi hc).symm
+  exact congrArg forget
+    (ExactArithmetic.step_row (alu.correct r w) (erase p) pc regs (fun _ => q.val) o ho he hd hi
+      hc).symm
 
 private def aluPins (r w : ℕ) : Fin (aluWidth w + r * w) →
     Fin (aluWidth w + (r * w + (w + 1))) :=

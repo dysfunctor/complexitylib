@@ -273,7 +273,7 @@ open Chronological.Fetch
 variable {h w : ℕ} (v : Position h) (low t k : ℕ)
   (advice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
 
-local notation "Program" => Memory.ordinary program
+local notation "Program" => program.map RegisterTrace.Jobs.Instruction.native
 local notation "Pre" => List.length (Clock.literals h low t advice)
 local notation "Fixed" => inputFixed h low 115 k w
 local notation "L" => Chronological.physical v low 115 k w inputBase Fixed Pre t

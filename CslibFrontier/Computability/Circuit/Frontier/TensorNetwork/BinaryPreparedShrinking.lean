@@ -178,24 +178,18 @@ private theorem tensor_eq_preparedNested
   let physical := step.outputNumbering.nodes.symm v
   let w := (step.inputNetwork N).width
   let First := step.geometry.FiberArgs w step.layout physical
-  let Second := step.geometry.LocalPrivateFields step.layout term.width physical
-  let Map := step.geometry.LocalMap step.layout physical
   let Fiber := {u // step.geometry.relocate step.layout u = physical}
-  let prior (a : First) (_ : Second) (q : Fiber) :=
+  let prior (a : First) (q : Fiber) :=
     N.tensor ((step.fiberEquiv v).symm q).val (step.originalArguments N v q (a q))
-  let maps (a : First) (y : Second) (m : Map) :=
-    step.preparedMapFactor N term v (a, y) bits m
-  have tensor : (step.outputNumbering.network term.network).tensor v bits =
-      term.evaluateWith physical prior maps :=
-    ((step.termEvaluation N term).correct v bits).symm
-  refine tensor.trans ?_
-  unfold PackedTerm.evaluateWith contractLocalFactors
+  refine (step.geometry.packedTensor_eq_sum_localMaps term.width term.kept_pos _ physical
+    (step.packedArguments term v bits) term.order w
+    (step.geometry.inputTensor (step.inputNetwork N)) term.entry).trans ?_
   let := fiberEnumeration (G := step.geometry) (w := w) step.layout physical
   let : Fintype {u // step.place u = v} := Fintype.ofFinite _
   refine sum_congr (by ext a; simp only [mem_univ]) fun a _ =>
     sum_congr (by ext y; simp only [mem_univ]) fun y _ => ?_
   refine congrArg₂ (· * ·) ?_ (prod_congr (by ext m; simp only [mem_univ]) fun _ _ => rfl)
-  exact Fintype.prod_equiv (step.fiberEquiv v).symm (prior a y)
+  exact Fintype.prod_equiv (step.fiberEquiv v).symm (prior a)
     (step.preparedOldFactor N v a) fun q =>
       congrArg (fun u => N.tensor ((step.fiberEquiv v).symm q).val
         (step.originalArguments N v u (a u))) ((step.fiberEquiv v).apply_symm_apply q).symm

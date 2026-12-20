@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.ExteriorStar
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierDilate
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRank
 
 /-!
@@ -62,7 +63,8 @@ theorem dim_add_atom_atom (j k : Y × ℝ) :
   change V.rank (colSub P.P) (fun s => labOf C (P.lab s)) = _
   have hc : colSub P.P = Sum.elim (fun _ : Unit => ⊤) (fun _ : Unit => ⊤) := by
     funext s
-    rcases s with ⟨⟩ | ⟨⟩ <;> exact span_singleton_one_eq_top
+    rcases s with ⟨⟩ | ⟨⟩ <;>
+      exact (Submodule.span_singleton_eq_top_iff K _).mpr fun v => ⟨v (), by ext; simp [P]⟩
   have hl : (fun s => labOf C (P.lab s)) =
       Sum.elim (fun _ : Unit => j) (fun _ : Unit => k) := by
     funext s

@@ -77,7 +77,7 @@ theorem effective_column_of_signed_border_charP {K : Type} [Field K] {p : ℕ} [
   have hL := map_border (algebraMap K L) hc
   rw [map_map, Subsingleton.elim ((algebraMap K L).comp (Int.castRingHom K))
     (Int.castRingHom L)] at hL
-  exact effective_binary_column_of_signed_coefficient_closure_charP hn eParam
+  exact hasEffectiveGraphColumn_of_coefficientClosure hn eParam
     (signed_coefficients_mem_closure hn hL)
 
 /-- In characteristic zero a signed border circuit gives a bounded prime outside the
@@ -95,7 +95,7 @@ theorem exists_effective_column_of_signed_border_charZero
       letI : Fact p.Prime := ⟨hp⟩
       p ≤ 2 ^ (2 * (Nat.clog 2 E + B₀ * d + (d + 1) * (h₀ + 1) * (h₀ + 1) * 3 + 8)) ∧
       ¬p ∣ E ∧ HasEffectiveGraphColumn Q eParam p := by
-  exact exists_effective_binary_column_of_signed_coefficient_closure E hE hn eParam
+  exact exists_prime_hasEffectiveGraphColumn_of_coefficientClosure E hE hn eParam
     (signed_coefficients_mem_closure hn hc)
 
 end Cslib.Circuits.Arithmetic.ParseTable

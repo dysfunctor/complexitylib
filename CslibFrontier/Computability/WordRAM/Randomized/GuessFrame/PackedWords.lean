@@ -12,7 +12,9 @@ public import CslibFrontier.Computability.WordRAM.ScratchInput
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -34,6 +36,8 @@ first, and stores it directly in the next cell. All words have the same digit co
 
 * `orderedBits_depth` and `orderedBits_eval` give the exact depth and uniform law of each draw.
 * `exec` proves the uniform memory law and exact number of binary choices.
+* `exec_rename` runs the generator in any injected register bank of a larger machine, as one
+  uniform draw of the word array followed by a function of the draw.
 * `initial_fits` bounds the registers. The memory lemmas `install_read`, `install_outside`,
   `install_fits` and `install_injective` describe the written interval.
 -/
@@ -59,14 +63,6 @@ private theorem replicateFin_eval {α : Type} [Fintype α] [Nonempty α] {coin :
     (h : coin.eval = PMF.uniformOfFintype α) (n : ℕ) :
     ProbComp.eval (replicateFin n coin) = PMF.uniformOfFintype (Fin n → α) := by
   rw [ProbComp.eval_replicateFin, h, PMF.pi_uniformOfFintype]
-
-/-- A computation with exact depth satisfies the same query bound. -/
-theorem depth_bounded {α : Type} {m : ProbComp α} {d : ℕ} (h : AtDepth d m) :
-    m.IsQueryBounded d := by
-  induction h with
-  | pure a => exact .pure a 0
-  | @bit n next _ ih =>
-    simpa only [Nat.add_comm] using (ProbComp.isQueryBounded_unifFin 1).bind ih
 
 private noncomputable def fairBit : ProbComp Bool := finTwoEquiv <$> ProbComp.unifFin 1
 
@@ -148,6 +144,8 @@ private theorem asState_data (q : State) (w : ℕ) : asState (q.data w) = q := b
 private def appendBit (q : State) (b : Bool) : State :=
   { q with index := q.index + 1, value := q.value + b.toNat * 2 ^ q.index }
 
+attribute [local grind =] appendBit
+
 private theorem appendBit_lt (q : State) (b : Bool) (hv : q.value < 2 ^ q.index) :
     (appendBit q b).value < 2 ^ (appendBit q b).index := by
   change q.value + b.toNat * 2 ^ q.index < 2 ^ (q.index + 1)
@@ -164,7 +162,8 @@ private theorem stepBit_exec {w d : ℕ} (q : State) (b : Bool) (hd : d ≤ w)
   have hidx : Fits w (q.index + 1) := Nat.lt_two_pow_self.trans_le' hmon
   refine WP.Exact.exec ?_
   wram_exec [stepBit, State.data, Nat.shiftLeft_eq, hshift, hsum, hidx]
-  · exact Data.ext (by funext i; fin_cases i <;> rfl) rfl
+  · refine Data.ext (funext fun i => ?_) rfl
+    fin_cases i <;> rfl
   all_goals assumption
 
 private theorem bitBody_exec {w d : ℕ} (q : State) (hd : d ≤ w)
@@ -173,27 +172,17 @@ private theorem bitBody_exec {w d : ℕ} (q : State) (hd : d ≤ w)
   have h₁ : Fits w 1 := Nat.one_lt_two_pow_iff.mpr (by omega)
   have hbit (b : Fin 2) : (finTwoEquiv b).toNat = b.val := by fin_cases b <;> rfl
   let x := q.data d
-  let m : ProbComp (Data 8 × ℕ) := do
-    let b ← ProbComp.unifFin 1
-    pure (x.set digit b.val, 1)
-  have hdraw : ExecRand (B := .exact) w (.rand digit one) x m := ExecRand.rand h₁
-  have hstep (a : Data 8 × ℕ) (ha : a ∈ m.support) :
-      ExecRand w stepBit a.1 (pure ((appendBit q (decide (a.1.regs digit = 1))).data d, 4)) := by
-    obtain ⟨b, _, hb⟩ := OracleComp.mem_supportWith_bind_iff.mp ha
-    have he := OracleComp.eq_of_mem_supportWith_pure hb
-    subst a
-    have hb : decide ((x.set digit b.val).regs digit = 1) = finTwoEquiv b := by
-      fin_cases b <;> rfl
-    rw [hb, ← hbit b]
-    exact (stepBit_exec q (finTwoEquiv b) hd hi hv).execRand
-  have hrun := ExecRand.seq (m₂ := fun y =>
-    pure ((appendBit q (decide (y.regs digit = 1))).data d, 4)) hdraw hstep
+  have hrun := ExecRand.seq (ExecRand.rand (B := .exact) (dst := digit) (src := one) (x := x) h₁)
+    (m₂ := fun y => pure ((appendBit q (decide (y.regs digit = 1))).data d, 4)) fun a ha => by
+      supp_cases ha with ⟨b, rfl⟩
+      have hb : decide ((x.set digit b.val).regs digit = 1) = finTwoEquiv b := by
+        fin_cases b <;> rfl
+      rw [hb, ← hbit b]
+      exact (stepBit_exec q (finTwoEquiv b) hd hi hv).execRand
   unfold bitBody
   convert hrun using 1
-  simp only [fairBit, m, ← bind_pure_comp, bind_assoc, pure_bind]
-  apply congrArg (fun k => ProbComp.unifFin 1 >>= k)
-  funext b
-  fin_cases b <;> rfl
+  simp only [fairBit, ← bind_pure_comp, bind_assoc, pure_bind]
+  exact congrArg (ProbComp.unifFin 1 >>= ·) (funext fun b => by fin_cases b <;> rfl)
 
 private def takeBits (q : State) {d : ℕ} (bits : BitString d) : State :=
   { q with
@@ -230,19 +219,16 @@ private theorem bitLoop_exec {w d : ℕ} (k : ℕ) (q : State) (hd : d ≤ w)
     have hgo : (Cond.lt index width).Holds (q.data d) := hi
     let next (a : Data 8) :=
       (fun bits => ((takeBits (asState a) bits).data d, 7 * k + 2)) <$> orderedBits k
-    have h := ExecRand.loop_iter (ml := next) hgo (bitBody_exec q hd hi hv) (by
-      intro z hz
-      obtain ⟨b, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
-      simp only [next, asState_data]
-      exact ih (appendBit q b) (by dsimp [appendBit]; omega) (appendBit_lt q b hv))
+    have h := ExecRand.loop_iter (ml := next) hgo (bitBody_exec q hd hi hv) fun z hz => by
+      supp_cases hz with ⟨b, -, rfl⟩
+      simpa only [next, asState_data, bitLoop] using
+        ih (appendBit q b) (by grind) (appendBit_lt q b hv)
     unfold bitLoop
     convert h using 1
     simp only [orderedBits_succ, fairBit, next, ← bind_pure_comp, bind_assoc, pure_bind,
       asState_data, takeBits_cons]
-    apply congrArg (fun k => ProbComp.unifFin 1 >>= k)
-    funext b
-    apply congrArg (fun j => orderedBits k >>= j)
-    funext bits
+    refine congrArg (ProbComp.unifFin 1 >>= ·) (funext fun b =>
+      congrArg (orderedBits k >>= ·) (funext fun bits => ?_))
     congr 2
     omega
 
@@ -252,7 +238,8 @@ private theorem reset_exec {w : ℕ} (d : ℕ) (q : State) :
     Exec w reset (q.data d) ((resetState q).data d) 2 := by
   refine WP.Exact.exec ?_
   wram_exec [reset, State.data]
-  exact Data.ext (by funext i; fin_cases i <;> rfl) rfl
+  refine Data.ext (funext fun i => ?_) rfl
+  fin_cases i <;> rfl
 
 private def written (q : State) : State :=
   { q with
@@ -266,7 +253,8 @@ private theorem written_exec {w : ℕ} (d : ℕ) (q : State) (hp : 0 < q.remaini
   have hsub : Fits w (q.remaining - 1) := by fits
   refine WP.Exact.exec ?_
   wram_exec [put, State.data, hc, hsub, (by omega : 1 ≤ q.remaining)]
-  · exact Data.ext (by funext i; fin_cases i <;> rfl) rfl
+  · refine Data.ext (funext fun i => ?_) rfl
+    fin_cases i <;> rfl
   all_goals assumption
 
 private def wordState (q : State) {w : ℕ} (bits : BitString w) : State :=
@@ -285,17 +273,15 @@ private theorem wordBody_exec {w d : ℕ} (q : State) (hd : d ≤ w) (hp : 0 < q
   let next (x : Data 8) : ProbComp (Data 8 × ℕ) := pure ((written (asState x)).data d, 3)
   have hinner := bitLoop_exec d (resetState q) hd
     (by simp [resetState]) (by simp [resetState])
-  have hseq := ExecRand.seq (m₂ := next) hinner (by
-    intro a ha
-    obtain ⟨bits, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ha
-    simp only [next, asState_data]
-    exact (written_exec d (takeBits (resetState q) bits) hp hc hr).execRand)
+  have hseq := ExecRand.seq (m₂ := next) hinner fun a ha => by
+    supp_cases ha with ⟨bits, -, rfl⟩
+    simpa only [next, asState_data] using
+      (written_exec d (takeBits (resetState q) bits) hp hc hr).execRand
   have hrun := (reset_exec d q).seqRand hseq
   unfold wordBody
   convert hrun using 1
   simp only [next, ← bind_pure_comp, bind_assoc, pure_bind, asState_data, wordState]
-  apply congrArg (fun k => orderedBits d >>= k)
-  funext bits
+  refine congrArg (orderedBits d >>= ·) (funext fun bits => ?_)
   congr 2
   omega
 
@@ -329,20 +315,22 @@ private theorem wordsLoop_exec {w d : ℕ} (count : ℕ) (q : State) (hd : d ≤
     let next (x : Data 8) :=
       (fun bits => ((wordsState (asState x) bits).data d, (7 * d + 9) * k + 2)) <$>
         replicateFin k (orderedBits d)
-    have hr := ExecRand.loop_iter (ml := next) hgo hbody (by
-      intro z hz
-      obtain ⟨bits, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
-      simp only [next, asState_data]
-      exact ih (wordState q bits) (by change q.remaining - 1 = k; omega)
-        (by change Fits w (q.cursor + 1 + k); fits))
+    have hr := ExecRand.loop_iter (ml := next) hgo hbody fun z hz => by
+      supp_cases hz with ⟨bits, -, rfl⟩
+      simpa only [next, asState_data, code] using
+        ih (wordState q bits)
+          (by
+            change q.remaining - 1 = k
+            omega)
+          (by
+            change Fits w (q.cursor + 1 + k)
+            fits)
     unfold code
     convert hr using 1
     simp only [replicateFin_succ, next, ← bind_pure_comp, bind_assoc, pure_bind,
       asState_data, wordsState_cons]
-    apply congrArg (fun h => orderedBits d >>= h)
-    funext bits
-    apply congrArg (fun h => replicateFin k (orderedBits d) >>= h)
-    funext rest
+    refine congrArg (orderedBits d >>= ·) (funext fun bits =>
+      congrArg (replicateFin k (orderedBits d) >>= ·) (funext fun rest => ?_))
     rw [Nat.mul_succ]
     congr 2
     omega
@@ -393,12 +381,10 @@ theorem install_fits {w d n : ℕ} (hd : d ≤ w) (mem : ℕ → ℕ) (base : �
     (bits : Fin n → BitString d) (hmem : ∀ j, Fits w (mem j)) (j : ℕ) :
     Fits w (install mem base bits j) := by
   by_cases h : j < base ∨ base + n ≤ j
-  · rw [install_outside _ _ _ h]
-    exact hmem j
-  · let i : Fin n := ⟨j - base, by omega⟩
-    have hj : j = base + i.val := by dsimp [i]; omega
+  · exact install_outside _ _ _ h ▸ hmem j
+  · have hj : j = base + (⟨j - base, by omega⟩ : Fin n).val := by grind
     rw [hj, install_read]
-    exact (BitString.equivFin d (bits i)).isLt.trans_le (Nat.pow_le_pow_right (by decide) hd)
+    exact (BitString.equivFin d _).isLt.trans_le (Nat.pow_le_pow_right (by decide) hd)
 
 /-- Two distinct raw guess arrays give distinct physical certificate memories. -/
 theorem install_injective {w n : ℕ} (mem : ℕ → ℕ) (base : ℕ) :
@@ -415,9 +401,8 @@ private theorem wordsState_mem {w n : ℕ} (q : State) (bits : Fin n → BitStri
   funext j
   by_cases h : j < q.cursor ∨ q.cursor + n ≤ j
   · rw [hframe j h, install_outside _ _ _ h]
-  · let i : Fin n := ⟨j - q.cursor, by omega⟩
-    have hi : j = q.cursor + i.val := by dsimp [i]; omega
-    rw [hi, hread i, install_read]
+  · have hi : j = q.cursor + (⟨j - q.cursor, by omega⟩ : Fin n).val := by grind
+    rw [hi, hread, install_read]
 
 /-- Number of execution ticks on every branch of the packed-word generator. -/
 @[expose] def ticks (d count : ℕ) : ℕ := (7 * d + 9) * count + 2
@@ -435,12 +420,33 @@ theorem exec (w d base n : ℕ) (mem : ℕ → ℕ) (hd : d ≤ w) (hfit : Fits 
     replicateFin n (orderedBits d)
   have he : ExecRand w code (initial d base n mem) m := wordsLoop_exec n q hd rfl hfit
   have hdepth : AtDepth (d * n) m := (replicateFin_depth (orderedBits_depth d) n).map _
-  refine ⟨⟨m, he, depth_bounded hdepth, ?_, ?_⟩, he.codeComp_eq.symm ▸ hdepth⟩
+  refine ⟨⟨m, he, hdepth.isQueryBounded, ?_, ?_⟩, he.codeComp_eq.symm ▸ hdepth⟩
   · intro z hz
     obtain ⟨bits, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
     exact ⟨fun j hj => (wordsState_spec q bits).2 j hj, le_rfl⟩
   · simp only [m, Functor.map_map, ProbComp.eval_map,
       replicateFin_eval (orderedBits_eval d) n, State.data, wordsState_mem, q]
+
+/-- The generator renamed into the injected register bank `bank` of a larger machine runs as
+one uniform draw of `n` words of `d` bits, using exactly `d * n` binary choices on every branch,
+followed by a function of the drawn array. Each final state has the array installed at `base`
+and keeps every register outside the bank. -/
+theorem exec_rename {r : ℕ} (w d base n : ℕ) (bank : Fin 8 ↪ Fin r) (x : Data r)
+    (hd : d ≤ w) (hfit : Fits w (base + n))
+    (hx : x.comap bank = initial d base n x.mem) :
+    ∃ (draw : ProbComp (Fin n → BitString d)) (state : (Fin n → BitString d) → Data r),
+      ExecRand w (code.rename bank) x ((fun bits => (state bits, ticks d n)) <$> draw) ∧
+      AtDepth (d * n) draw ∧ draw.eval = PMF.uniformOfFintype (Fin n → BitString d) ∧
+      ∀ bits, (state bits).mem = install x.mem base bits ∧
+        ∀ i, (∀ j, bank j ≠ i) → (state bits).regs i = x.regs i := by
+  let q : State := ⟨base, n, 0, 0, x.mem⟩
+  have hRun : ExecRand w code (x.comap bank)
+      ((fun bits => ((wordsState q bits).data d, ticks d n)) <$>
+        replicateFin n (orderedBits d)) := hx ▸ wordsLoop_exec n q hd rfl hfit
+  refine ⟨replicateFin n (orderedBits d), fun bits => ((wordsState q bits).data d).extend bank x,
+    ?_, replicateFin_depth (orderedBits_depth d) n, replicateFin_eval (orderedBits_eval d) n,
+    fun bits => ⟨wordsState_mem q bits, fun i hi => Data.extend_regs_of_forall_ne _ _ _ hi⟩⟩
+  simpa only [Functor.map_map, Function.comp_def] using hRun.rename bank.injective
 
 /-- When the binary request word fits, all initialized writer registers fit as well. -/
 theorem initial_fits (w d base n : ℕ) (mem : ℕ → ℕ) (hd : d ≤ w)

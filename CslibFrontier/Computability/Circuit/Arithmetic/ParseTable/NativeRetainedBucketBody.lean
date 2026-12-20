@@ -34,7 +34,7 @@ section Bucket
 
 variable {h low t k w : ℕ}
 
-local notation "P" => Memory.ordinary program
+local notation "P" => program.map Jobs.Instruction.native
 
 /-- The original processor's register image depends on the numbered bucket position and
 the public clock material. The retained candidate enters through the four cut starts. -/
@@ -61,7 +61,7 @@ variable {d : ℕ} {K W E : Type} [Field K]
 
 variable (eval : PreparedContraction (paddedButterflyPhysicalNetwork hh hd
     (Clock.literals h low t advice) (Clock.length_literals advice cover) cmp control alu
-    (Memory.ordinary program) start (fun a => (BucketTerminal.haltOne a : K)))
+    P start (fun a => (BucketTerminal.haltOne a : K)))
     M place records.Address)
   (ports : OriginalPortRecords eval) (v : W) (hidden : eval.Hidden v)
   (edgeBits : (e : E) → BitString (M.width e)) {count : ℕ}

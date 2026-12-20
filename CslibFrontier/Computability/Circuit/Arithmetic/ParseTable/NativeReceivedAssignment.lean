@@ -7,8 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativePaidPadding
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeChildSiteTape
+import CslibFrontier.Foundations.Data.BitString.Prefix
 
 /-! # The terminal assignment on a received tape of public length
 
@@ -49,6 +49,6 @@ theorem receivedAssignment_bijective {size : ℕ}
     Function.Bijective fun word : {word : BitString size // ∀ i : Fin size,
       (NativeChildSiteTape.tape M).extent ≤ i.val → word i = false} =>
         receivedAssignment M fits word.val :=
-  ((NativePaidPadding.paddedEquiv fits).symm.trans (NativeChildSiteTape.tape M).pack.symm).bijective
+  ((BitString.zeroExtendEquiv fits).symm.trans (NativeChildSiteTape.tape M).pack.symm).bijective
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeHistoryLiteralWindow

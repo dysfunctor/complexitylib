@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.SiteCentering
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.ColumnRank
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierDilate
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRecovery
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Vandermonde
 
 /-!
 # The exterior near-star estimate from two-line prices
@@ -147,7 +150,7 @@ theorem exists_vandermonde_near_star [Infinite K] [CompleteCAT0Space Z]
     (hθ : ∀ i, θ i = -M + (2 * ((slots i).2 : ℝ) + 1) * M / q) (hp : V.HasPairPrices) :
     ∃ t : Fin N → K, Function.Injective t ∧
       let loss := ∑ i, Real.softplus (θ i) -
-        V.val (colSub (vandMat b t)) (fun i => (y (slots i).1, θ i))
+        V.val (colSub (Matrix.rectVandermonde t 1 b).transpose) (fun i => (y (slots i).1, θ i))
       0 ≤ loss ∧ loss ≤ 200 * M * (1 + N / (q : ℝ) ^ 2) * Real.log N := by
   have hN : 2 ≤ N := by omega
   have hn : (1 : ℝ) < N := by exact_mod_cast (by omega : 1 < N)
@@ -165,7 +168,7 @@ theorem exists_vandermonde_near_star [Infinite K] [CompleteCAT0Space Z]
   obtain ⟨t, ht, hbound⟩ := V.exists_vandermonde_deficit_le_of_site_prices reflect hNb hb hq
     hlevels y hbar θ hpos href hy hp
   exact ⟨t, ht, sub_nonneg.mpr (V.val_columns_le_sum_budget _ _ θ
-    (iSup_colSub_vandMat t ht (by omega)) (fun i => hy (slots i).1) hp),
+    (iSup_colSub_transpose_rectVandermonde t ht (by omega)) (fun i => hy (slots i).1) hp),
     hbound.trans (dyadic_deficit_bound hN (by omega) hq hM)⟩
 
 end Cslib.SubspaceExpr.AdditiveSupplierValue

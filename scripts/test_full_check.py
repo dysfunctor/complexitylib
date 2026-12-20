@@ -9,9 +9,9 @@ replaces by the merge base of `--base`; any other line is reported. So is a step
 does not reproduce (anything outside `MIRRORED_KEYS`, such as `shell`, `continue-on-error` or
 `timeout-minutes`), a working directory or literal environment that differs from CI's, an
 environment value taken from GitHub context other than `CONTEXT_ENV`, a job-level `defaults` or
-literal `env`, and mirrored steps out of order within either CI job. A step's `if:` condition is
-not compared: the local run always runs a mirrored step, which is the stricter direction for steps
-that CI runs only on some events. `ParityProblemTests` mutates the workflow to check that each kind
+literal `env`, and mirrored steps out of order within either CI job. Local checks run unconditionally.
+The tests below pin which steps CI may gate and the corresponding event conditions.
+`ParityProblemTests` mutates the workflow to check that each kind
 of drift is reported. Separate aggregator tests require both jobs to succeed and check that its
 publication output is forwarded from `lean-checks`.
 """
@@ -36,6 +36,7 @@ full = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = full
 SPEC.loader.exec_module(full)
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
 WORKFLOW = REPO / ".github/workflows/lean_action_ci.yml"
 EXECUTION_JOBS = ("source-checks", "lean-checks")
 ADVISORY_JOBS = ("pr-notices",)
@@ -73,15 +74,22 @@ PR_NOTICE_NAMES = frozenset({
 # base commit, which `full_check.py` passes as `BASE` instead.
 PLUMBING = frozenset({
     "set -e",
-    "BASE=",
-    'if [ "$GITHUB_EVENT_NAME" = pull_request ]; then',
-    "BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)",
-    "fi",
-    "BASE=${BASE:-$RECORDED_BASE}",
-    'git fetch --no-tags --depth=1 origin "$BASE"',
+    "BASE=$(bash scripts/ci/comparison_base.sh)",
 })
-# Step keys the local run accounts for: `if` is deliberately not reproduced (see above), and `id`
-# only names the step for later steps.
+# Every other mirrored step runs unconditionally, except PR ratchets using --base.
+CONDITIONS = {
+    "Documentation pins": "!(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') && "
+                          "!(github.event_name == 'pull_request' && github.base_ref == 'bump/next')",
+    "lake build": "github.event_name != 'merge_group'",
+    "lake lint": "github.event_name == 'workflow_dispatch'",
+    "Post-build audits": "${{ !cancelled() && (steps.build.outcome == 'success' || "
+                         "steps.build-fail-fast.outcome == 'success') }}",
+    **dict.fromkeys((
+        "Test Lake build handoff reuse", "Test real Lake interrupt cleanup",
+        "Test real Lake cache publication staging", "Test post-build Python tooling",
+        "Test command-line tools", "Test import generation with custom source directories",
+    ), "needs.select-checks.outputs.tooling == 'true'"),
+}
 MIRRORED_KEYS = frozenset({"name", "run", "working-directory", "env", "if", "id"})
 # Environment a mirrored step may take from GitHub context: CI's base commit, replaced by `BASE`.
 CONTEXT_ENV = frozenset({"RECORDED_BASE"})
@@ -204,6 +212,11 @@ def parity_problems(text: str) -> list[str]:
         ci = named.get(name)
         if ci is None:
             continue
+        expected = CONDITIONS.get(name)
+        if name in SOURCE_CHECK_NAMES and any("--base " in c for c in commands):
+            expected = "github.event_name == 'pull_request'"
+        if ci.get("if") != expected:
+            problems.append(f"{name}: expected if condition {expected!r}, got {ci.get('if')!r}")
         extra = sorted(set(ci) - MIRRORED_KEYS)
         if extra:
             hint = "; advisory steps stay CI-only" if "continue-on-error" in extra else ""
@@ -252,7 +265,7 @@ class WorkflowParityTests(unittest.TestCase):
         lean_names = [step["name"] for step in self.named_by_job["lean-checks"]]
         self.assertEqual(set(source_names), SOURCE_CHECK_NAMES)
         self.assertEqual(set(notice_names), PR_NOTICE_NAMES)
-        self.assertIn("Tidy statement ratchet", names)
+        self.assertIn("Post-build audits", names)
         self.assertIn("lake build", lean_names)
         self.assertGreater(len(names), 25)
         handoff = next(step for step in self.named if step["name"] == "Test Lake build handoff reuse")
@@ -272,30 +285,30 @@ class WorkflowParityTests(unittest.TestCase):
 
     def test_post_build_audits_follow_the_build(self):
         names = [step.name for step in full.STEPS]
-        for audit in ("Tidy statement ratchet", "Result registry references",
+        self.assertGreater(names.index("Post-build audits"), names.index("lake build"))
+        from scripts.ci import run_post_build as post_build
+        audit_names = {check.name for check in post_build.CHECKS}
+        for audit in ("Tidy statement ratchet", "Security premise report (changed modules)",
+                      "Reduction witness ratchet (changed modules)",
+                      "Named assumptions (whole library)", "Result registry references",
                       "Changed-file lints", "Dead code (changed files)",
-                      "Projection chain ratchet (changed modules)"):
-            self.assertGreater(names.index(audit), names.index("lake build"))
+                      "Projection chain ratchet (changed modules)", "Projection chain report",
+                      "checkInitImports"):
+            self.assertIn(audit, audit_names)
 
     def test_only_pull_requests_and_manual_runs_lint(self):
         # Merge groups and `main` pushes skip `lake lint`; daily-lint.yml lints `main` daily.
         lean = {step["name"]: step for step in self.named_by_job["lean-checks"]}
         self.assertEqual(lean["lake lint (affected modules)"]["if"], "github.event_name == 'pull_request'")
-        self.assertEqual(lean["lake lint"]["if"], "github.event_name == 'workflow_dispatch'")
         self.assertIn("python3 -B scripts/quick_check.py --lint-only --base \"$BASE\"",
                       lean["lake lint (affected modules)"]["run"])
-        self.assertEqual(lean["lake lint"]["run"], "lake lint")
+        self.assertEqual(script_lines(lean["lake lint"]["run"]),
+                         ("lake lint", "lake lint -- CslibFrontierResults.Registry"))
 
     def test_documentation_pins_stays_strict_outside_bump_next(self):
         source = {step["name"]: step for step in self.named_by_job["source-checks"]}
-        strict = source["Documentation pins"]
         bump = source["Documentation pins (bump/next)"]
-        self.assertEqual(strict["run"], "python3 -B scripts/check_docs.py --config-only")
-        self.assertEqual(
-            strict["if"],
-            "!(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bump/next') && "
-            "!(github.event_name == 'pull_request' && github.base_ref == 'bump/next')",
-        )
+        self.assertEqual(source["Documentation pins"]["run"], "python3 -B scripts/check_docs.py --config-only")
         self.assertEqual(
             bump["run"],
             "python3 -B scripts/check_docs.py --config-only --allow-toolchain-lag",
@@ -310,8 +323,9 @@ class WorkflowParityTests(unittest.TestCase):
         text = (REPO / ".github/workflows/daily-lint.yml").read_text()
         self.assertRegex(text, r'(?m)^  schedule:\n    - cron: "\d+ \d+ \* \* \*"$')
         steps = {step["name"]: step for step in job_steps(text, "lint") if "name" in step}
-        self.assertEqual(steps["lake build"]["run"], "lake build @cslib-frontier")
-        self.assertEqual(steps["lake lint"]["run"], "lake lint")
+        self.assertEqual(steps["lake build"]["run"], "lake build @cslib-frontier CslibFrontierResults")
+        self.assertEqual(script_lines(steps["lake lint"]["run"]),
+                         ("lake lint", "lake lint -- CslibFrontierResults.Registry"))
         names = list(steps)
         self.assertLess(names.index("lake build"), names.index("lake lint"))
         report = steps["Open or update the failure issue"]
@@ -349,23 +363,11 @@ class WorkflowParityTests(unittest.TestCase):
     def test_fused_build_and_tooling_gates(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))
         self.assertIn("tooling: ${{ steps.select.outputs.tooling }}", select_header)
-        source_header = "\n".join(
-            job_lines(self.text, "source-checks")[
-                :job_lines(self.text, "source-checks").index("    steps:")])
-        self.assertNotIn("needs:", source_header)
+        source = job_lines(self.text, "source-checks")
+        self.assertNotIn("needs:", "\n".join(source[:source.index("    steps:")]))
         lean = {step["name"]: step for step in self.named_by_job["lean-checks"]}
         self.assertIn("CslibFrontierTests", lean["lake build"]["run"])
         self.assertNotIn("lake test", lean)
-        for name in (
-            "Test Lake build handoff reuse",
-            "Test real Lake interrupt cleanup",
-            "Test real Lake cache publication staging",
-            "Test post-build Python tooling",
-            "Test import generation with custom source directories",
-        ):
-            with self.subTest(step=name):
-                self.assertEqual(lean[name]["if"],
-                                 "needs.select-checks.outputs.tooling == 'true'")
 
     def test_whole_library_reports_run_only_in_the_daily_workflow(self):
         # The three reports never gate a merge; daily-lint.yml prints them once a day
@@ -406,7 +408,6 @@ class WorkflowParityTests(unittest.TestCase):
         full_build = lean["lake build"]
         fail_fast = lean["lake build (merge group, fail fast)"]
         self.assertEqual((full_build["id"], fail_fast["id"]), ("build", "build-fail-fast"))
-        self.assertEqual(full_build["if"], "github.event_name != 'merge_group'")
         self.assertEqual(fail_fast["if"], "github.event_name == 'merge_group'")
         self.assertEqual(set(fail_fast), {"name", "id", "if", "run"})
         words = full_build["run"].split()
@@ -471,6 +472,21 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
             return (result, dict(line.split("=", 1) for line in output.read_text().splitlines()),
                     arguments.read_text().strip() if arguments.exists() else None)
 
+    def test_mathlib_miss_allows_build_but_unsafe_shutdown_blocks_later_writers(self):
+        index = next(i for i, step in enumerate(self.steps) if step.get("id") == "mathlib-cache")
+        step = self.steps[index]
+        self.assertNotIn("continue-on-error", step)
+        self.assertLess(index, self.index)
+        for status in (0, 125):
+            result, _, _ = self.run_script(step["run"], status)
+            self.assertEqual(result.returncode, status)
+        # Actions skips later steps on failure unless a status function overrides success().
+        for later in self.steps[index + 1:]:
+            condition = later.get("if", "")
+            if re.search(r"always\(\)|cancelled\(\)|failure\(\)", condition):
+                if "steps.build.outcome == 'success'" not in condition:
+                    self.assertIn("steps.mathlib-cache.outcome != 'failure'", condition)
+
     def test_optional_step_records_the_handoff_exit_status(self):
         self.assertEqual(self.restore.get("id"), "ancestor-handoff")
         self.assertEqual(self.restore.get("continue-on-error"), "true")
@@ -522,7 +538,10 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
             if step["id"] == "pr-publication":  # Uses gh only, never the ranged build downloader.
                 self.assertIn("steps.remote-cache.outputs.miss == 'true'", step["if"])
                 self.assertIn("runner.environment == 'github-hosted'", step["if"])
-                self.assertIn("github.base_ref == 'main'", step["if"])
+                self.assertIn("github.base_ref != 'bump/next'", step["if"])
+                self.assertIn("github.base_ref == 'main' || "
+                              "github.event.pull_request.head.repo.full_name == github.repository",
+                              step["if"])
                 self.assertNotIn("continue-on-error", step)
             else:
                 self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
@@ -597,7 +616,7 @@ class AggregatorTests(unittest.TestCase):
                 with self.subTest(expected=expected, selection=selection, source=source, lean=lean):
                     result = subprocess.run(["bash", "-e", "-c", script], env={
                         **os.environ, "SELECTION_RESULT": selection, "SOURCE_RESULT": source,
-                        "EXPECTED_LEAN": expected, "LEAN_RESULT": lean})
+                        "EXPECTED_LEAN": expected, "LEAN_RESULT": lean}, capture_output=True)
                     self.assertEqual(result.returncode == 0,
                                      selection == source == "success" and lean == expected)
 
@@ -624,6 +643,118 @@ class HandoffOrderingTests(unittest.TestCase):
         self.assertIn("steps.pr-handoff.outputs.restored != 'true'", remote_step["if"])
         self.assertIn("steps.main-handoff.outputs.restored != 'true'", remote_step["if"])
         self.assertNotIn("steps.ancestor-handoff", remote_step["if"])
+
+    def test_draft_prs_gate_lean_checks_and_cold_miss_fails_fast(self):
+        text = WORKFLOW.read_text()
+        trigger = "\n".join(
+            line for line in text.split("jobs:\n", 1)[0].splitlines()
+            if not line.lstrip().startswith("#")
+        )
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", trigger)
+        self.assertNotIn("labeled", trigger)
+        self.assertNotIn("edited", trigger)
+
+        # Draft gate (with `run-ci` opt-in) matches across select-checks probe, cold-cache-gate,
+        # and lean-checks, while leaving non-draft stacked PRs enabled.
+        probe = next(s for s in job_steps(text, "select-checks") if s.get("id") == "cold-cache")
+        gate_lines = job_lines(text, "cold-cache-gate")
+        gate_header = " ".join(
+            line.strip() for line in gate_lines[:gate_lines.index("    steps:")]
+            if not line.lstrip().startswith("#")
+        )
+        lean_lines = job_lines(text, "lean-checks")
+        lean_header = " ".join(
+            line.strip() for line in lean_lines[:lean_lines.index("    steps:")]
+            if not line.lstrip().startswith("#")
+        )
+        for clause in (probe["if"], gate_header, lean_header):
+            self.assertIn("!github.event.pull_request.draft", clause)
+            self.assertIn("contains(github.event.pull_request.labels.*.name, 'run-ci')", clause)
+        self.assertIn("github.event_name != 'pull_request'", lean_header)
+        self.assertNotIn("github.base_ref == 'main'", lean_header)
+
+        # `remote-cache` records exit-status, stops on 125 before `pr-publication`, and lets
+        # `pr-publication` recover on non-125 failures before the fail-fast guard runs.
+        steps = job_steps(text, "lean-checks")
+        names = [step.get("name") for step in steps]
+        remote_idx = names.index("Restore build outputs from the remote cache")
+        stop_idx = names.index("Stop after an unconfirmed remote-cache shutdown")
+        pub_idx = names.index("Recover a cold PR from the main publication")
+        guard_idx = names.index("Fail fast on total PR cache miss")
+        build_idx = names.index("lake build")
+        self.assertEqual(stop_idx, remote_idx + 1)
+        self.assertLess(stop_idx, pub_idx)
+        self.assertLess(pub_idx, guard_idx)
+        self.assertLess(guard_idx, build_idx)
+
+        # Only BASE_FIRST emits miss=true, including upper layers with old pins.
+        remote_env = " ".join(steps[remote_idx]["env"])
+        self.assertIn("COMPLEXITYLIB_CACHE_BASE_FIRST", remote_env)
+        self.assertIn("github.base_ref != 'bump/next'", remote_env)
+        self.assertIn("github.base_ref == 'main' || "
+                      "github.event.pull_request.head.repo.full_name == github.repository",
+                      remote_env)
+        self.assertIn('echo "exit-status=$status" >> "$GITHUB_OUTPUT"', steps[remote_idx]["run"])
+        stop = steps[stop_idx]
+        self.assertEqual(set(stop), {"name", "if", "run"})
+        self.assertEqual(stop["if"], "steps.remote-cache.outputs.exit-status == '125'")
+        self.assertIn("exit 125", stop["run"])
+
+        pub_if = steps[pub_idx]["if"]
+        for fragment in (
+            "steps.remote-cache.outputs.miss == 'true'",
+            "steps.remote-cache.outcome == 'failure'",
+            "steps.remote-cache.outputs.exit-status != '125'",
+        ):
+            self.assertIn(fragment, pub_if)
+
+        guard = steps[guard_idx]
+        self.assertNotIn("continue-on-error", guard)
+        for fragment in (
+            "github.event_name == 'pull_request'",
+            "github.base_ref != 'bump/next'",
+            "github.event.pull_request.head.repo.full_name == github.repository",
+            "runner.environment == 'github-hosted'",
+            "(github.base_ref != 'main' || steps.packages-cache.outputs.cache-hit == 'true')",
+            "steps.pr-handoff.outputs.restored != 'true'",
+            "steps.remote-cache.outputs.miss == 'true'",
+            "steps.remote-cache.outcome == 'failure'",
+            "vars.ALLOW_COLD_PR_BUILD != 'true'",
+            "vars.ALLOW_COLD_PR_BUILD != '1'",
+        ):
+            self.assertIn(fragment, guard["if"])
+
+        with tempfile.TemporaryDirectory(prefix="cold-miss-guard-") as tmp:
+            root = Path(tmp)
+            base_env = {k: v for k, v in os.environ.items() if k != "LAKE_CACHE_DIR"}
+
+            def check_guard(**env):
+                return subprocess.run(
+                    ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", guard["run"]],
+                    cwd=root, env={**base_env, **env}, capture_output=True, text=True,
+                )
+
+            miss = check_guard(GITHUB_BASE_REF="lower")
+            self.assertEqual(miss.returncode, 1)
+            self.assertIn("::error title=PR build cache unavailable::", miss.stdout)
+            self.assertIn("Base lower", miss.stdout)
+            pub_dir = root / ".lake/pr-cache-123"
+            pub_dir.mkdir(parents=True)
+            self.assertEqual(check_guard(LAKE_CACHE_DIR=str(pub_dir)).returncode, 0)
+            (root / ".lake/build/lib/lean/CslibFrontier").mkdir(parents=True)
+            self.assertEqual(check_guard().returncode, 0)
+
+        # `ci-checks` stays fail-closed on a skipped draft PR and prints a clear diagnostic.
+        agg_step = job_steps(text, AGGREGATOR_JOB)[0]
+        draft_res = subprocess.run(
+            ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", agg_step["run"]],
+            env={**os.environ, "SELECTION_RESULT": "success", "SOURCE_RESULT": "success",
+                 "EXPECTED_LEAN": "success", "LEAN_RESULT": "skipped", "PR_DRAFT": "true"},
+            capture_output=True, text=True,
+        )
+        self.assertEqual(draft_res.returncode, 1)
+        self.assertIn("::notice title=lean-checks deferred for draft PR::", draft_res.stdout)
+        self.assertIn("run-ci", draft_res.stdout)
 
 
 class SplitLakeRestoreTests(unittest.TestCase):
@@ -807,9 +938,11 @@ class SplitLakeRestoreTests(unittest.TestCase):
                 self.assertNotIn("actions/cache/save", text)
 
 
-TIDY = "          python3 -B scripts/check_tidy_surface.py --no-build-check\n"
-REGISTRY = ('      - name: "Result registry references"\n'
-            "        run: python3 -B scripts/results_registry.py --compiled\n")
+POST_BUILD = '          python3 -B scripts/ci/run_post_build.py --base "$BASE"\n'
+MK_ALL = ('      - name: "lake exe mk_all --check"\n'
+          "        run: |\n"
+          "          set -e\n"
+          "          lake exe mk_all --check\n")
 
 
 class ParityProblemTests(unittest.TestCase):
@@ -830,12 +963,15 @@ class ParityProblemTests(unittest.TestCase):
         for line in ("bash scripts/ci/extra_gate.sh", "cd scripts", "export TIDY_STRICT=1",
                      "python3 -B scripts/extra_gate.py", "if true; then"):
             with self.subTest(line=line):
-                problems = self.report((TIDY, f"          {line}\n{TIDY}"))
-                self.assertReported(problems, "Tidy statement ratchet", line)
+                problems = self.report((POST_BUILD, f"          {line}\n{POST_BUILD}"))
+                self.assertReported(problems, "Post-build audits", line)
 
     def test_changed_arguments(self):
-        problems = self.report((REGISTRY, REGISTRY.replace("--compiled", "--compiled --strict")))
-        self.assertReported(problems, "Result registry references", "--strict")
+        old_cmd = "          lake exe mk_all --check\n"
+        new_cmd = "          lake exe mk_all --check --strict\n"
+        problems = self.report((MK_ALL, MK_ALL.replace(old_cmd, new_cmd, 1)))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertReported(problems, "lake exe mk_all --check", "CI runs", "--strict")
 
     def test_step_settings_the_local_run_does_not_reproduce(self):
         for setting, fragment in (("working-directory: scripts", "working-directory"),
@@ -845,23 +981,28 @@ class ParityProblemTests(unittest.TestCase):
                                   ("continue-on-error: true", "advisory"),
                                   ("timeout-minutes: 5", "timeout-minutes")):
             with self.subTest(setting=setting):
-                problems = self.report((REGISTRY, f"{REGISTRY}        {setting}\n"))
-                self.assertReported(problems, "Result registry references", fragment)
+                problems = self.report((MK_ALL, f"{MK_ALL}        {setting}\n"))
+                self.assertReported(problems, "lake exe mk_all --check", fragment)
 
     def test_mirrored_step_becomes_an_action(self):
-        problems = self.report((REGISTRY, '      - name: "Result registry references"\n'
-                                          "        uses: ./.github/actions/registry\n"))
-        self.assertReported(problems, "Result registry references", "uses")
+        problems = self.report((MK_ALL, '      - name: "lake exe mk_all --check"\n'
+                                        "        uses: ./.github/actions/mk-all\n"))
+        self.assertReported(problems, "lake exe mk_all --check", "uses")
 
     def test_unclassified_unnamed_removed_and_reordered_steps(self):
         new = '      - name: "New gate"\n        run: python3 -B scripts/new_gate.py\n'
-        self.assertReported(self.report((REGISTRY, new + REGISTRY)), "New gate", "CI_ONLY")
+        self.assertReported(self.report((MK_ALL, new + MK_ALL)), "New gate", "CI_ONLY")
         unnamed = "      - run: python3 -B scripts/new_gate.py\n"
-        self.assertReported(self.report((REGISTRY, unnamed + REGISTRY)), "unnamed")
-        self.assertReported(self.report((REGISTRY, "")), "Result registry references",
+        self.assertReported(self.report((MK_ALL, unnamed + MK_ALL)), "unnamed")
+        self.assertReported(self.report((MK_ALL, "")), "lake exe mk_all --check",
                             "no longer")
-        tidy = '      - name: "Tidy statement ratchet"\n'
-        self.assertReported(self.report((REGISTRY, ""), (tidy, REGISTRY + tidy)), "order")
+        post_build = '      - name: "Post-build audits"\n'
+        self.assertReported(self.report((MK_ALL, ""), (post_build, MK_ALL + post_build)), "order")
+
+    def test_source_steps_cannot_be_disabled(self):
+        for step in ('"Source hygiene"', 'Operator manual links and excerpts'):
+            header = f'      - name: {step}\n'
+            self.assertReported(self.report((header, header + "        if: false\n")), "if condition")
 
     def test_preflight_drift(self):
         command = "python3 -B scripts/check_operator_manual.py"
@@ -877,7 +1018,7 @@ class ParityProblemTests(unittest.TestCase):
 
     def test_misindented_key_is_not_absorbed(self):
         with self.assertRaisesRegex(ValueError, "unparsed workflow line"):
-            self.report((REGISTRY, REGISTRY.replace("      - name", "      -   name")))
+            self.report((MK_ALL, MK_ALL.replace("      - name", "      -   name")))
 
 
 class RunnerTests(unittest.TestCase):
@@ -907,6 +1048,21 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("ok    third\n", out)
         self.assertIn("Full logs: ", out)
         self.assertEqual(len(leftover), 1)
+
+    def test_local_post_build_ignores_inherited_push_event(self):
+        from scripts.ci import run_post_build as post_build
+
+        step = next(step for step in full.STEPS if step.name == "Post-build audits")
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "push"}), \
+             patch.object(full, "run_logged", return_value=subprocess.CompletedProcess([], 0)) as run:
+            status, _, _ = self.run_steps((step,))
+            self.assertEqual(status, 0)
+            env = run.call_args.kwargs["env"]
+            with patch.dict(os.environ, env, clear=True):
+                selected = post_build.select_checks(None, env["BASE"])
+            self.assertEqual(len(selected), 9)
+            self.assertEqual(selected, post_build.select_checks("pull_request", env["BASE"]))
+            self.assertEqual(os.environ["GITHUB_EVENT_NAME"], "push")
 
     def test_success_removes_the_logs(self):
         status, out, leftover = self.run_steps((full.Step("only", ("true",)),))
@@ -1246,8 +1402,7 @@ class AdvisoryNoticeTests(unittest.TestCase):
         self.assertEqual(tactic_idx, parallel_idx + 1)
         self.assertEqual(pure_idx, tactic_idx + 1)
         self.assertEqual(upload_idx, pure_idx + 1)
-        self.assertLess(upload_idx, names.index("Tidy statement ratchet"))
-        self.assertLess(upload_idx, names.index("Changed-file lints"))
+        self.assertLess(upload_idx, names.index("Post-build audits"))
         parallel_step = lean_steps[parallel_idx]
         tactic_step = lean_steps[tactic_idx]
         pure_step = lean_steps[pure_idx]
@@ -1283,7 +1438,8 @@ class AdvisoryNoticeTests(unittest.TestCase):
                            cwd=work, check=True, env=env_git)
             base_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=work, text=True).strip()
             subprocess.run(["git", "push", "-q", "origin", "HEAD:refs/heads/main"], cwd=work, check=True)
-            (work / "scripts").mkdir()
+            (work / "scripts/ci").mkdir(parents=True)
+            shutil.copy(REPO / "scripts/ci/comparison_base.sh", work / "scripts/ci")
 
             def run_step(stub_body: str, recorded_base: str = base_sha) -> tuple[int, str, str, str]:
                 (work / "scripts/parallel_defs.py").write_text(stub_body, encoding="utf-8")
@@ -1297,7 +1453,7 @@ class AdvisoryNoticeTests(unittest.TestCase):
                     cwd=work,
                     env={**os.environ, "RUNNER_TEMP": str(runner_temp),
                          "GITHUB_STEP_SUMMARY": str(step_summary),
-                         "RECORDED_BASE": recorded_base},
+                         "GITHUB_EVENT_NAME": "pull_request", "RECORDED_BASE": recorded_base},
                     capture_output=True, text=True,
                 )
                 artifact_md = (runner_temp / "lean-advisory-notices.md").read_text(encoding="utf-8")
@@ -1342,32 +1498,33 @@ class AdvisoryNoticeTests(unittest.TestCase):
             self.assertIn("### Duplicate-statement notice (advisory)", artifact_md)
             self.assertIn("**Incomplete advisory check:**", summary_md)
 
-            # 3. If `git fetch` of the base commit fails, status is non-zero and artifact records it.
-            subprocess.run(["git", "commit", "--allow-empty", "-qm", "second"],
-                           cwd=work, check=True, env=env_git)
-            # Shallow graft or unfetchable Recorded Base: force fetch failure via missing SHA.
+            # A missing commit must leave both scans explicitly incomplete.
             subprocess.run(["git", "remote", "set-url", "origin", str(tmp_path / "missing.git")],
                            cwd=work, check=True)
-            rc, _, artifact_md, summary_md = run_step(clean_stub)
+            rc, _, artifact_md, summary_md = run_step(clean_stub, "0" * 40)
             self.assertNotEqual(rc, 0)
-            self.assertIn("**Incomplete advisory check:** `git fetch` of comparison base",
+            self.assertIn("**Incomplete advisory check:** resolution of comparison base",
                           artifact_md)
             self.assertIn("neither duplication scan ran", summary_md)
 
+            # The first parent is local and wins over a stale PR event even during an outage.
+            subprocess.run(["git", "commit", "--allow-empty", "-qm", "second"],
+                           cwd=work, check=True, env=env_git)
+            self.assertEqual(run_step(clean_stub, "0" * 40)[0], 0)
+            # A group must still compare against its recorded base.
+            group = subprocess.run(["bash", "scripts/ci/comparison_base.sh"], cwd=work,
+                                   env={**os.environ, "GITHUB_EVENT_NAME": "merge_group",
+                                        "RECORDED_BASE": "0" * 40}, capture_output=True)
+            self.assertNotEqual(group.returncode, 0)
+
 
 # Lean/Lake-dependent Python test modules under `scripts/` that are intentionally NOT separately
-# wired into `full_check.STEPS` / `full_check.LOCAL_STEPS`, with a brief justification for each.
+# wired into mirrored `full_check.STEPS`, with a brief justification for each.
 LEAN_TEST_ALLOWLIST = {
     "scripts/test_cache_mirrors.py":
         "RealLakeMirrorTests uses a self-contained loopback HTTP + Lake fixture without "
         "`.lake/packages` and already runs under 'Test Python tooling' when lake, curl and git "
         "are installed.",
-    "scripts/test_diff_test_sat.py":
-        "LiveSatLratDifferentialTests requires optional SAT executables (`.lake/build/bin/cdcl` "
-        "and `lrat_check`) that default `lake build` does not build.",
-    "scripts/test_diff_test_sql.py":
-        "LiveSqlEvalDifferentialTests requires optional SQL executable "
-        "(`.lake/build/bin/sql_eval`) that default `lake build` does not build.",
     "scripts/test_quick_check.py":
         "NativeLeanTests uses a self-contained dependency-free Lake fixture and already runs under "
         "'Test Python tooling' whenever the repository toolchain is installed via elan.",
@@ -1596,23 +1753,14 @@ class LeanTestCoverageParityTests(unittest.TestCase):
     """Every Lean/Lake-gated `scripts/test_*.py` module must be wired into `full_check` or allowlisted."""
 
     def test_repository_lean_test_modules_are_wired_or_allowlisted(self):
-        steps = full.STEPS + full.LOCAL_STEPS
-        problems = lean_test_coverage_problems(
-            REPO / "scripts", REPO, steps, LEAN_TEST_ALLOWLIST
-        )
+        problems = lean_test_coverage_problems(REPO / "scripts", REPO, full.STEPS, LEAN_TEST_ALLOWLIST)
         self.assertEqual(problems, [], "\n".join(problems))
-        wired = wired_test_modules(steps)
-        # Confirm newly wired suites are present post-build with required environment.
-        build_idx = next(i for i, step in enumerate(steps) if step.name == "lake build")
-        self.assertIn("scripts/test_lean_outputs.py", wired)
-        self.assertTrue(any(idx > build_idx for idx, _, _ in wired["scripts/test_lean_outputs.py"]))
-        self.assertIn("scripts/test_tidy_usage.py", wired)
-        self.assertTrue(
-            any(
-                idx > build_idx and env.get("TIDY_USAGE_NATIVE") == "1"
-                for idx, _, env in wired["scripts/test_tidy_usage.py"]
-            )
-        )
+        wired = wired_test_modules(full.STEPS)
+        build = next(i for i, step in enumerate(full.STEPS) if step.name == "lake build")
+        for suite in ("lean_outputs", "tidy_usage", "diff_test_sat", "diff_test_sql", "pb_cli"):
+            with self.subTest(suite=suite):
+                entries = wired[f"scripts/test_{suite}.py"]
+                self.assertTrue(any(i > build for i, _, _ in entries))
 
     def test_unwired_missing_env_prebuild_and_stale_allowlist_are_reported(self):
         with tempfile.TemporaryDirectory(prefix="lean-test-parity-") as tmp:

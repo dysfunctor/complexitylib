@@ -37,7 +37,7 @@ other on one shared physical memory. -/
   ⟨Fin.append left.regs x.regs, x.mem⟩
 
 /-- The emitted accept bit and a preserved zero for a real flat branch. -/
-abbrev accept (q : ℕ) : Fin (61 + q) := Fin.castAdd q (PackedWords.checkedOut verdict)
+abbrev accept (q : ℕ) : Fin (61 + q) := Fin.castAdd q (Fin.castAdd 8 verdict)
 
 /-- The packed writer retains its zero register. -/
 abbrev zero (q : ℕ) : Fin (61 + q) := Fin.castAdd q (Fin.natAdd 53 (3 : Fin 8))
@@ -63,7 +63,8 @@ theorem initial_bounded_of_layout {reserved base : ℕ} (P : DescriptionCopy.App
     simp only [words]
     omega)
   have hSmall := NativeColumnGuessCopy.initial_bounded P x.mem hx.2 valid hFit hH hb hbpos hL
-  have hLeft := PackedWords.checkedInput_bounded _ hSmall hFit hOne
+  have hLeft := PackedWords.checkedInput_bounded _ hSmall (hFit.of_le (Nat.le_add_right _ _))
+    (hFit.of_le (Nat.le_add_left _ _)) hOne
   refine ⟨fun j => ?_, hx.2⟩
   refine Fin.addCases (motive := fun i =>
     Fits w ((initial w h b H L base P x).regs i)) ?_ ?_ j
@@ -125,7 +126,7 @@ theorem exact_prefix {reserved : ℕ} (D : Stored r dw) (param : ι ≃ Fin h)
   have hGuessStart : prep.comap guessBank = s0.data w := by
     apply Data.ext
     · funext j
-      simp only [prep, guessBank, checkedInput, Data.comap_regs, Fin.addCases_right]
+      simp only [prep, guessBank, checkedInput, Data.banks, Data.comap_regs, Fin.addCases_right]
       rfl
     · rfl
   have hDraw : ExecRand w PackedWords.code (s0.data w)
@@ -150,7 +151,7 @@ theorem exact_prefix {reserved : ℕ} (D : Stored r dw) (param : ι ≃ Fin h)
     · funext j
       exact (Data.extend_regs_of_notMem (gd raw) prep
         (by rintro ⟨i, hi⟩; exact hSep i j hi)).trans
-        (by simp only [prep, copyBank, checkedInput, Fin.addCases_left])
+        (by simp only [prep, copyBank, checkedInput, Data.banks, Fin.addCases_left])
     · exact hFetched raw
   have hCopy (raw : Raw w h) :
       ∃ (y : Data 53) (time : ℕ), time ≤ NativeColumnGuessCopy.ticks h P ∧

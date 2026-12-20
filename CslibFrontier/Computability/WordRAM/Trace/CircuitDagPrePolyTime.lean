@@ -133,7 +133,7 @@ theorem outPreimagesDesc_isSome_of_noSubst {D : AugDag} (hD : D.ChildrenEarlier)
         | cons o rest ihr =>
           obtain ⟨_, ho⟩ := Option.isSome_iff_exists.mp (hd o)
           obtain ⟨_, hr⟩ := Option.isSome_iff_exists.mp ihr
-          simp only [Dag.outPreimagesCollect, ho, hr, Option.isSome_some]
+          simp only [outPreimagesCollect, ho, hr, Option.isSome_some]
 
 /-- On any sub-DAG without `.subst` nodes, `outPreimagesDesc` returns `some []` for every wire
 `w ≥ D.inputs i + K.size i`. -/
@@ -150,7 +150,7 @@ theorem outPreimagesDesc_eq_nil_of_ge {D : AugDag} (hD : D.ChildrenEarlier) (hB 
   apply List.eq_nil_iff_forall_not_mem.mpr
   intro o ho
   have hspec := (D.outPreimagesDesc_spec hD hB hK fuel i hi w os hres o).1 ho
-  have hlt := (hB.1 i).2 w (List.mem_of_getElem? hspec.2)
+  have hlt := (hB.code i).2 w (List.mem_of_getElem? hspec.2)
   rw [← (hK i).1] at hlt
   exact hw.not_gt hlt
 
@@ -1311,7 +1311,7 @@ theorem preExecBound_replicate {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
     hiN hwCap hsh => by
       have hcLt : c < i := hD.lt hx (by simp [DagNode.children])
       have hcLtN : c < D.nodes.length := by omega
-      have hWB := hB.2.2.2.1 i n k c hx
+      have hWB := hB.replicate i n k c hx
       have hfMul : f * K.outputs.foldl max 0 ≤ (f + 1) * K.outputs.foldl max 0 :=
         Nat.mul_le_mul_right _ (Nat.le_succ f)
       set par : PrePar := (((D, K), (D.allGates, dagNoSubst D)), (outSteps, cap, wireCap))
@@ -1497,7 +1497,7 @@ private theorem preRun_compNext_eval {D : AugDag}
       acc.length + xs.length + rem.length * cap ≤ cap * cap + cap →
       xs.length ≤ cap →
       let par : PrePar := (((D, K), (D.allGates, dagNoSubst D)), (outSteps, cap, wireCap))
-      match Dag.outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) rem with
+      match outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) rem with
       | none =>
         ∃ s ≤ rem.length * (sd + 1) + 1,
           (preRunStep par)^[s] (.ret (some xs) (.compNext f d acc rem :: ks)) = .ret none []
@@ -1511,7 +1511,7 @@ private theorem preRun_compNext_eval {D : AugDag}
   induction rem with
   | nil =>
     intro acc xs ks _ _ _
-    simp only [Dag.outPreimagesCollect, List.append_nil, List.length_nil, Nat.zero_mul,
+    simp only [outPreimagesCollect, List.append_nil, List.length_nil, Nat.zero_mul,
       Nat.zero_add]
     intro hlen hall
     refine ⟨1, le_rfl, ?_⟩
@@ -1531,7 +1531,7 @@ private theorem preRun_compNext_eval {D : AugDag}
       simp only [par, preRunStep, Function.comp_apply, show o ≤ wireCap by omega, haccLen,
         and_self, ↓reduceIte]
     have hDo := hD' f o wireCap (.compNext f d (acc ++ xs) rest :: ks) hdLt hfN hwc hoCap
-    simp only [Dag.outPreimagesCollect, List.length_cons, Nat.succ_mul]
+    simp only [outPreimagesCollect, List.length_cons, Nat.succ_mul]
     cases hdv : D.outPreimagesDesc K D.allGates f d o with
     | none =>
       rw [hdv] at hDo; obtain ⟨s1, hs1, hr1⟩ := hDo
@@ -1543,7 +1543,7 @@ private theorem preRun_compNext_eval {D : AugDag}
       have hRest := ih (acc ++ xs) xs1 ks
         (fun o' ho' => hremCap o' (List.mem_cons_of_mem _ ho'))
         (by omega) hxs1L
-      cases hrv : Dag.outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) rest with
+      cases hrv : outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) rest with
       | none =>
         rw [hrv] at hRest; obtain ⟨s2, hs2, hr2⟩ := hRest
         refine ⟨s2 + (s1 + 1), ?_, ?_⟩
@@ -1607,7 +1607,7 @@ theorem preExecBound_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBou
               match D.outPreimagesDesc K D.allGates f c w with
               | none => none
               | some os =>
-                (Dag.outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) os).map
+                (outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) os).map
                   List.dedup := by
             simp only [Dag.outPreimagesDesc, hx, h1, hAGf, Bool.false_eq_true, ↓reduceIte]; rfl
           rw [hEq]
@@ -1625,7 +1625,7 @@ theorem preExecBound_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBou
               omega
             cases os with
             | nil =>
-              simp only [Dag.outPreimagesCollect, Option.map_some, List.dedup_nil]
+              simp only [outPreimagesCollect, Option.map_some, List.dedup_nil]
               refine ⟨Nat.zero_le _, s1 + 2, by omega, ?_⟩
               rw [Function.iterate_succ_apply', Function.iterate_succ_apply, hStep1, hr1]
               rfl
@@ -1640,7 +1640,7 @@ theorem preExecBound_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBou
                 rw [Function.iterate_succ_apply', Function.iterate_succ_apply, hStep1, hr1, hStep2]
               have hDo := hD' f o wireCap (.compNext f d [] rest :: ks)
                 (by omega) (by omega) hwc hoCap
-              dsimp only [Dag.outPreimagesCollect]
+              dsimp only [outPreimagesCollect]
               cases hdv : D.outPreimagesDesc K D.allGates f d o with
               | none =>
                 rw [hdv] at hDo; obtain ⟨s2, hs2, hr2⟩ := hDo
@@ -1664,7 +1664,7 @@ theorem preExecBound_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBou
                 have hmul : (rest.length + 1) * (sd + 1) ≤ max Bc 1 * (sd + 1) :=
                   Nat.mul_le_mul_right _ (le_trans (by simpa using hosBc) (le_max_left Bc 1))
                 rw [Nat.succ_mul] at hmul
-                cases hrv : Dag.outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) rest with
+                cases hrv : outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) rest with
                 | none =>
                   rw [hrv] at hRest; obtain ⟨s3, hs3, hr3⟩ := hRest
                   refine ⟨s3 + (s2 + (s1 + 2)), by omega, ?_⟩
@@ -1673,7 +1673,7 @@ theorem preExecBound_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBou
                   rw [hrv] at hRest
                   have hFull : D.outPreimagesDesc K D.allGates (f + 1) i w =
                       some (xs0 ++ ys).dedup := by
-                    rw [hEq, hcv]; simp only [Dag.outPreimagesCollect, hdv, hrv, Option.map_some]
+                    rw [hEq, hcv]; simp only [outPreimagesCollect, hdv, hrv, Option.map_some]
                   have hL := (hLenI (f + 1) w _ hi hfn hFull).trans hBcap
                   have hall :
                       (([] ++ xs0 ++ ys).dedup.all fun v => decide (v ≤ wireCap)) = true := by
@@ -2078,14 +2078,14 @@ private theorem nodeOk_comp {outSteps cap i n d c osD osC Bd Bc psD psC : ℕ}
         · cases he
         · rename_i xs hcv
           have hLc := hC.preB f w xs (by omega) (by omega) hcv
-          have hcol : ∀ ys zs, Dag.outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) ys =
+          have hcol : ∀ ys zs, outPreimagesCollect (D.outPreimagesDesc K D.allGates f d) ys =
               some zs → zs.length ≤ ys.length * Bd := by
             intro ys
             induction ys with
-            | nil => intro zs hz; simp only [Dag.outPreimagesCollect] at hz; cases hz; simp
+            | nil => intro zs hz; simp only [outPreimagesCollect] at hz; cases hz; simp
             | cons o rest ih =>
               intro zs hz
-              rw [Dag.outPreimagesCollect] at hz
+              rw [outPreimagesCollect] at hz
               split at hz
               · rename_i first tail hf ht
                 cases hz

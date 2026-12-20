@@ -1,6 +1,6 @@
 # Results and reference inventory
 
-The canonical collection lives under `CslibFrontierResults/` (existing entries in [Entries.lean](../CslibFrontierResults/Entries.lean) and topic modules under `CslibFrontierResults/Entries/`, aggregated into [CslibFrontierResults.lean](../CslibFrontierResults.lean) by `lake exe mk_all`): readable Lean
+The canonical collection lives under `CslibFrontierResults/` (existing entries in [Entries.lean](../CslibFrontierResults/Entries.lean) and topic modules under `CslibFrontierResults/Entries/`, discovered automatically by Lake via a `.submodules` glob): readable Lean
 commands with real theorem identifiers. This is the initial collection for
 [#2012](https://github.com/cslib-community/cslib-frontier/issues/2012), not a complete inventory
 or a claim that every cited paper is fully formalized.
@@ -40,8 +40,15 @@ expected-time and expander-concentration gaps and identify literal source defect
 Its Chapter 11 connectivity milestone records the exact total edge-query lower bound and its
 empty-graph conventions; it does not establish the other chapter endpoints.
 The native BP·NP = AM milestone identifies the bounded-error NP operator with AM for
-arbitrary instance encodings and derives NP advice. Registry admission awaits an independent source check; randomized reduction to 3SAT and the
-nondeterministic circuit endpoint remain open.
+arbitrary instance encodings and derives NP advice.
+[`setOf_bpReducible_ThreeSAT` and `AMk_two_eq_setOf_bpReducible_ThreeSAT`](../CslibFrontier/Computability/Complexity/Classes/ArthurMerlin/RandomizedReduction.lean)
+identify the languages admitting randomized reductions to 3SAT with both BP·NP and AM[2].
+For bit-string languages this correspondence, [`BPOp_NP_subset_NPPoly`](../CslibFrontier/Computability/Complexity/Classes/ArthurMerlin/Operators.lean)
+and [`Rudich.exists_nondetCircuit_of_mem_NPPoly`](../CslibFrontier/Computability/Circuit/Boolean/NaturalProof/Rudich.lean)
+give the forward inclusion in [Chapter 7, Exercise 5](arora-barak-2007-exercises.md) by composition.
+Every such language has polynomial-size nondeterministic circuits.
+The full circuit characterization of NP/poly remains open. Registry admission for BP·NP = AM
+awaits an independent source check.
 Its chapters 8–10 record distinguishes constant-round protocols, counting-oracle interfaces
 and quantitative crypto bounds. The native `dip-eq-np` entry covers deterministic interaction in the oracle-PPT IP model;
 `perfect-soundness-ip-subset-np` covers perfect soundness with any positive completeness.
@@ -82,6 +89,22 @@ The [Katz–Lindell citation index](katz-lindell-2020.md), contributed by Jonath
 items from *Introduction to Modern Cryptography* (3rd ed., `KatzLindell2020`) cited in Lean
 and records their formalization status. The list is searchable on the
 [Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html#book=katz-lindell).
+
+Three curated cryptographic standards catalogs index formalized IETF/IRTF-CFRG, NIST, and C2SP
+specifications on `main` (each pairing pinned spec references, exact Lean modules and headline
+declarations, test vectors/witnesses, security games, reductions, hardness assumptions, and a
+Spec-Author Review Guide), rendered interactively on the
+[Standards page](https://www.cslib.io/cslib-frontier/viz/standards.html):
+
+- [IETF & IRTF-CFRG standards catalog](standards-ietf-cfrg.md) (RFC 9497 OPRF/VOPRF/POPRF,
+  RFC 9591 FROST, CFRG CPace & PQ-PAKE, RFC 9381 DLEQ-VRF, CFRG BBS/BBS+ & BLS, RFC 9180 DH-KEM
+  foundations, RFC 2104/4231 HMAC, RFC 8017 `I2OSP`/`MGF1`, and `VOLE-ACT` anonymous tokens)
+- [NIST standards & PQC portfolio catalog](standards-nist.md) (FIPS 203 ML-KEM, FIPS 204 ML-DSA,
+  FIPS 205 SLH-DSA, Draft FIPS 206 / Falcon v1.2, FIPS 202 SHA-3/SHAKE, FIPS 180-4 SHA-2,
+  FIPS 198-1 HMAC, FIPS 197 AES S-box/Canright, SP 800-38D GHASH, SP 800-38B CMAC, SP 800-38A
+  modes, SP 800-90A CTR_DRBG, HQC, FAEST, UOV, Classic McEliece, and additional PQC signatures)
+- [C2SP specifications & shared foundations catalog](standards-c2sp.md) (verified `main`
+  foundations and open spec layers for `tlog-tiles`/`tlog-checkpoint`, `X-Wing`, `age`, and `CCTV`)
 
 ## Source-pinned coverage audits and notes
 
@@ -155,8 +178,11 @@ Four optional clauses extend `register_result` while keeping existing entries un
   theorems without relaxing the single-module ownership invariant on primary `theorems`.
 - **`review := .recorded | .agentReviewed | .externalAgentReviewed | .humanReviewed`** (default
   `.recorded`) and **`reviewNote := "..."`**: explicit source-review provenance. Every tier above
-  `.recorded` requires a non-empty `reviewNote` naming who checked the statement and what source
-  version was read; agent reviews are never recorded as `.humanReviewed`. Every tier above
+  `.recorded` requires a non-empty `reviewNote` naming who checked the statement, the source
+  version (here or in `sources`), and a link to the evidence.
+  Use the weakest tier supported across all headline theorems and explain any differences in coverage in the
+  note. Changing `scope` never confers review credit. The exported `review_status` mirrors
+  `source_review` exactly. Agent reviews are never recorded as `.humanReviewed`. Every tier above
   `.recorded` also requires verified `theorem` and `locator` fields for every entry in `sources`
   (keep paywalled or unverified historical credit in `scope` or `reviewNote`, not `sources`, and
   move `pagination unverified` caveats out of `locator`).
@@ -169,14 +195,14 @@ imports or renamed declarations. The command also rejects private names, non-pro
 repeated IDs/references and theorem lists spanning different defining modules. It derives fully
 qualified names and module ownership; these are not maintained as duplicate strings.
 
-`CslibFrontierResults` is a separate local documentation library, included in the default
-`lake build` targets. Mathematical modules do not import the registry. Compiled environment
-entries survive imports and are exported by [ExportResults.lean](../scripts/ExportResults.lean).
-Place new `register_result` entries in topic modules under `CslibFrontierResults/Entries/`
-(importing `CslibFrontierResults.Registry` and the defining library module) and regenerate
-[CslibFrontierResults.lean](../CslibFrontierResults.lean) with `lake exe mk_all`, which
-`scripts/restack_mechanical.py` merges automatically, so concurrent pull requests do not collide on
-[Entries.lean](../CslibFrontierResults/Entries.lean).
+`CslibFrontierResults` is a separate local documentation library built from a Lake `.submodules`
+glob (`lake build CslibFrontierResults`). Mathematical modules do not import the registry. Compiled
+environment entries survive imports and are exported by
+[ExportResults.lean](../scripts/ExportResults.lean), which discovers every `.lean` module under
+`CslibFrontierResults/` directly. Place new `register_result` entries in topic modules under
+`CslibFrontierResults/Entries/` (importing `CslibFrontierResults.Registry` and the defining library
+module) so concurrent pull requests touch only their own topic module and never collide on
+[Entries.lean](../CslibFrontierResults/Entries.lean) or a shared root aggregator.
 JSON is generated output; there is no hand-maintained `registry.json`.
 
 ## Reading and checking
@@ -248,7 +274,7 @@ There is no committed meaning-hash baseline file. By default, `--check-stale` (e
 `--fail-on-stale` is set) compares every audited entry (`review_status != "recorded"`) dynamically
 against its recorded audit commit—the newest explicit commit SHA in `reviewNote` that is an
 ancestor of `HEAD`, or otherwise the newest commit from `git blame` on the entry's
-`review`/`reviewNote` (or legacy check) lines in `registry_file`—and reports `recorded` entries as
+`review`/`reviewNote` lines in `registry_file`—and reports `recorded` entries as
 `unaudited`. Introduce a digit-only abbreviated SHA with `commit`, as in
 `re-audited at commit 9494601326`. Git must resolve the prefix uniquely to a commit.
 Pass `--since REF` to compare all headlines
@@ -276,8 +302,8 @@ current bibliography by the Python validator, rather than frozen when a Lean mod
   null corresponds to the explicit Lean `unverified` marker.
 - **`agent_reviewed`** / **`external_agent_reviewed`**: a non-author agent (within or outside the
   authoring fleet) checked the statement and opened definitions against the cited source and
-  recorded the review link (either via `review` / `reviewNote` or legacy `Source check:` prose in
-  `scope`). Agent review is never classified as `human_reviewed`.
+  recorded the tier and evidence using `review` and `reviewNote`. Agent review is never classified
+  as `human_reviewed`.
 - **`human_reviewed`**: a human reviewer verified the statement, opened definitions and locator
   against the pinned primary source, recorded in `reviewNote`.
 

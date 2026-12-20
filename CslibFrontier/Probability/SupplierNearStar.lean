@@ -82,7 +82,8 @@ theorem exists_vandermonde_near_star [Infinite K] [CompleteCAT0Space X]
     (hθ : ∀ i, θ i = -M + (2 * ((slots i).2 : ℝ) + 1) * M / q) :
     ∃ t : Fin N → K, Function.Injective t ∧
       let loss := ∑ i, Real.softplus (θ i) -
-        S.supplierValue (colSub (vandMat b t)) (fun i => (y (slots i).1, θ i))
+        S.supplierValue (colSub (Matrix.rectVandermonde t 1 b).transpose)
+          (fun i => (y (slots i).1, θ i))
       0 ≤ loss ∧ loss ≤ 200 * M * (1 + N / (q : ℝ) ^ 2) * Real.log N := by
   have h :=
     (S.toAdditiveSupplierValue C hd hc S.hasDiminishingIncrements).exists_vandermonde_near_star

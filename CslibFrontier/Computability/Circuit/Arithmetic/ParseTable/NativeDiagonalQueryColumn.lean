@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDi
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalVerifierStages
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalGuardBranch
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-! # Exact verifier decomposition indexed by coefficient queries -/
 
@@ -264,8 +265,9 @@ theorem diagonal_column_queries (P_loc : Desc) {C e budget hdrBound c_loc d_loc 
         ?_, ?_, ?_⟩
       · intro i
         apply hscale.directory.totals.of_le
-        refine (totals_le (guessedClaims cA) i).trans ?_
-        rw [Fintype.card_fin]
+        refine (Finset.sum_le_card_nsmul Finset.univ (fun j => (guessedClaims cA j i).val) _
+          fun j _ => Nat.le_sub_one_of_lt (guessedClaims cA j i).isLt).trans ?_
+        rw [smul_eq_mul, Finset.card_univ, Fintype.card_fin]
         exact Nat.mul_le_mul_left _ (Nat.sub_le _ _)
       · intro i j
         have hidx : i.val * L.J + j.val < ScalarIndex.size K * L.J := by

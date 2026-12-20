@@ -85,10 +85,9 @@ private def localTable {base : RefreshTie (Fin n) → ℕ} (S : RefreshTable G b
     (payload : Fin n × D → ℕ)
     (v : Fin n) (y : WireEnds tieSrc tieDst old v)
     (bits : (a : G.PortArcs v) → BitString (u * s + payload a.val)) : K :=
-  let exterior (j : Fin n) : WireEnds tieSrc tieDst old j :=
-    if h : v = j then h ▸ y else fun _ _ _ => false
   G.portMap (u := u) (s := s) i₀ S.width payload
-    (fun i k j => S.entry k j (demandSlice (u := u) tieSrc tieDst old base exterior i j)) v bits
+    (fun i k j => S.entry k j (demandSlice (u := u) tieSrc tieDst old base
+      (Function.update (fun _ _ _ _ => false) v y) i j)) v bits
 
 omit [DecidableEq D] in
 private theorem localTable_eq {base : RefreshTie (Fin n) → ℕ} (S : RefreshTable G base K)
@@ -106,7 +105,7 @@ private theorem localTable_eq {base : RefreshTie (Fin n) → ℕ} (S : RefreshTa
   · refine prod_congr rfl fun i _ => ?_
     congr 1
     funext a j
-    simp only [demandSlice, dite_true]
+    simp only [demandSlice, Function.update_self]
 
 variable (S : (z : RefreshTie (Fin n) → Fin (B + 1)) →
   RefreshTable G (fun a => s * (z a).val) K)
@@ -246,8 +245,8 @@ private def chosenTerm (i₀ : D) (fits : ∀ x a, P.blockWidth x a ≤
       fun a => ((t x).val a).val, fun _ => rfl⟩
   entry_eq v ext bits := by
     unfold localTable LocalMapParameters.value PortTemplate.parameters PortTemplate.select
-    exact ((S (z v.1)).eval_portParameterLabels (u := copies (B := B) (s := s) P v.1)
-      (s := s) i₀ (P.blockWidth v.1) _ _ _ _).symm
+    exact (S (z v.1)).portMap_eq_evalEntry (u := copies (B := B) (s := s) P v.1)
+      (s := s) i₀ (P.blockWidth v.1) _ _ _ _
 
 private def chosenTerm_indexed (i₀ : D) (fits : ∀ x a, P.blockWidth x a ≤
     ∑ _ : Fin (copies (B := B) (s := s) P x), s * (z x a).val)

@@ -61,7 +61,9 @@ theorem ReducesTo.directoryTally {scalar : Fin s → K} {eval : (Fin s → ℕ) 
   let X := A × R × (V → Claim s digits)
   let w : X → ℕ := fun ⟨a, r, g⟩ => if admit a ∧ pub r then count a r g else 0
   let t : X → Fin s → ℕ := fun x i => ∑ v, (x.2.2 v i).val
-  have ht (x : X) (i : Fin s) : t x i < b := (totals_le x.2.2 i).trans_lt hfit
+  have ht (x : X) (i : Fin s) : t x i < b :=
+    (Finset.sum_le_card_nsmul Finset.univ (fun v => (x.2.2 v i).val) (2 ^ digits - 1)
+      fun v _ => Nat.le_sub_one_of_lt (x.2.2 v i).isLt).trans_lt (by simpa using hfit)
   refine (red X w t k ht ?_).symm.trans ?_ <;>
     simp +contextual [X, Fintype.sum_prod_type, w, t, Nat.cast_ite, ite_and, ite_mul,
       Finset.sum_ite_irrel, htally, hw]

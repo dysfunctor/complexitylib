@@ -327,7 +327,7 @@ variable {h d low t k w : ℕ} {K : Type} [Field K]
   (cover : advice.length + t ≤ 2 ^ (h + low))
   (start : RowAdjacency.Row 115 k)
 
-local notation "P" => Memory.ordinary program
+local notation "P" => program.map Jobs.Instruction.native
 local notation "pre" => Clock.literals h low t advice
 local notation "cap" => Clock.length_literals advice cover
 local notation "haltOne" => (fun a => (BucketTerminal.haltOne a : K))
@@ -337,7 +337,7 @@ variable {W E : Type} {src dst : E → W} {M : WidthNetwork src dst K}
   {place : NumberedPosition h h → W} {A : W → Type}
   {eval : PreparedContraction (paddedButterflyPhysicalNetwork hh hd
     (Clock.literals h low t advice) (Clock.length_literals advice cover) cmp control alu
-    (Memory.ordinary program) start (fun a => (BucketTerminal.haltOne a : K))) M place A}
+    P start (fun a => (BucketTerminal.haltOne a : K))) M place A}
   {v : W} {R : LocalRecipe} {scalars : ℕ} {scalar : Fin scalars → K}
   {bank : eval.ScalarBank v scalar} {recOf : ((e : E) → BitString (M.width e)) → List Bool}
   {order : A v ≃ Fin R.fields.length} {owners : {u // place u = v} ≃ Fin R.oldOut.length}

@@ -33,14 +33,14 @@ open Cslib.WordRAM.RegisterTrace.Compiler LinkerWords Butterfly
 
 /-- One constant bounds all decoded data operands of the fixed coefficient verifier. -/
 def operandBound : ℕ :=
-  ((Memory.ordinary program).map fun i => let f := fields (some i)
+  ((program.map Jobs.Instruction.native).map fun i => let f := fields (some i)
     max f.first (max f.second f.third)).sum
 
 private theorem operands_fit {w : ℕ} (hw : Fits w operandBound) (pc : ℕ) :
-    let f := fields (Memory.ordinary program)[pc]?
+    let f := fields (program.map Jobs.Instruction.native)[pc]?
     Fits w f.first ∧ Fits w f.second ∧ Fits w f.third := by
   dsimp only
-  cases hi : (Memory.ordinary program)[pc]? with
+  cases hi : (program.map Jobs.Instruction.native)[pc]? with
   | none => simp [fields, Fits]
   | some i =>
     let f := fields (some i)

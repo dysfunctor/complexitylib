@@ -15,20 +15,23 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
-import html
 import json
 from pathlib import Path
-import posixpath
 import re
 import subprocess
 import sys
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import quote
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from check_docs import API_DOCS_URL, effective_page_dir
+from site_pages import discover_subsite_pages, doc_exists, esc, guide_pages, resolve_verified_decl_url
+from site_search import (
+    build_search_index, discover_guide_entries, parse_class_inclusions, write_search_indexes,
+)
+from site_workflows import WORKFLOW_SPECS, build_workflows, parse_assumptions_inventory
 
 
 ROOT = SCRIPTS_DIR.parent
@@ -65,19 +68,7 @@ DATA_JSON_RE = re.compile(
     r'<script\s+id="data"\s+type="application/json">(.*?)</script>',
     re.DOTALL,
 )
-ID_ATTR_RE = re.compile(r'id="([^"]*)"')
-TITLE_RE = re.compile(r"<title>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 BIB_ENTRY_RE = re.compile(r"^\s*@\w+\s*\{\s*([^,\s]+)\s*,", re.MULTILINE)
-FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-REF_DEF_RE = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*<?([^\s>]+)>?\s*$")
-HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
-HR_RE = re.compile(r"^(?: {0,3}[-*_][ \t]*){3,}$")
-TABLE_SEP_RE = re.compile(r"^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$")
-LIST_ITEM_RE = re.compile(r"^( *)([-+*]|[0-9]{1,9}[.)])[ \t]+(.*)$")
-ALERT_RE = re.compile(r"^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$", re.IGNORECASE)
-CODE_SPAN_RE = re.compile(r"(`+)(.+?)\1", re.DOTALL)
-HTML_ANCHOR_RE = re.compile(r'<a\s+id=["\']([^"\']+)["\']\s*>\s*</a>', re.IGNORECASE)
-REF_LINK_RE = re.compile(r"\[([^\[\]]+)\]\[([^\[\]\n]*)\]")
 
 DOCGEN_SHELL_PAGES = (
     "api.html",
@@ -85,33 +76,6 @@ DOCGEN_SHELL_PAGES = (
     "foundational_types.html",
     "tactics.html",
     "references.html",
-)
-
-# (output filename under workflows/, repo-relative source path, short nav title, group)
-WORKFLOW_SPECS: tuple[tuple[str, str, str, str], ...] = (
-    ("index.html", "manual/workflows/index.md", "Overview & reading route", "Start here"),
-    ("getting-started.html", "manual/workflows/getting-started.md", "Get oriented and build", "Workflows"),
-    ("choosing-models.html", "manual/workflows/choosing-models.md", "Choose a model", "Workflows"),
-    ("deterministic-workflows.html", "manual/workflows/deterministic-workflows.md", "Deterministic bounds", "Workflows"),
-    (
-        "probabilistic-workflows.html",
-        "manual/workflows/probabilistic-workflows.md",
-        "Randomized & oracle programs",
-        "Workflows",
-    ),
-    ("finding-results.html", "manual/workflows/finding-results.md", "Find and apply a result", "Workflows"),
-    ("troubleshooting.html", "manual/workflows/troubleshooting.md", "Troubleshooting", "Workflows"),
-    ("contributing.html", "manual/workflows/contributing.md", "Contribute and review", "Workflows"),
-    ("agent-operations.html", "manual/workflows/agent-operations.md", "Agent operations", "Workflows"),
-    ("manual.html", "manual/README.md", "Operator's Manual map", "Reference & registries"),
-    ("commands.html", "manual/COMMANDS.md", "Commands and vocabulary", "Reference & registries"),
-    ("build.html", "manual/BUILD.md", "Build and site surfaces", "Reference & registries"),
-    (
-        "assumptions.html",
-        "manual/programs-crypto-and-probability/assumptions.md",
-        "Assumptions inventory",
-        "Reference & registries",
-    ),
 )
 
 # Curated cross-area flagship results. Each entry resolves via the compiled results inventory
@@ -195,15 +159,6 @@ FLAGSHIP_SPECS: tuple[dict[str, str], ...] = (
         "area": "Languages & SQL",
         "source": "Cslib.SQL",
     },
-)
-
-GUIDE_CHAPTER_ORDER: tuple[tuple[str, str], ...] = (
-    ("First-Steps", "First Steps"),
-    ("SQL-Query-Semantics", "SQL Query Semantics"),
-    ("NP-Completeness", "NP-Completeness"),
-    ("Unweighted-Graph-Matching", "Graph Matching"),
-    ("Streaming-and-Sketching", "Streaming & Sketching"),
-    ("First-Order-Logic-with-Operators", "FO Logic & Operators"),
 )
 
 
@@ -367,7 +322,7 @@ SITE_SHELL_CSS = """/* cslib-frontier shared site shell, search palette, homepag
   gap: 6px;
   flex: none;
 }
-.csf-search-btn, .csf-theme-btn {
+.csf-search-btn, .csf-cite-btn, .csf-theme-btn {
   appearance: none;
   border: 1px solid var(--csf-line);
   background: var(--csf-plane);
@@ -382,7 +337,7 @@ SITE_SHELL_CSS = """/* cslib-frontier shared site shell, search palette, homepag
   gap: 6px;
   white-space: nowrap;
 }
-.csf-search-btn:hover, .csf-theme-btn:hover {
+.csf-search-btn:hover, .csf-cite-btn:hover, .csf-theme-btn:hover {
   color: var(--csf-ink);
   border-color: var(--csf-axis);
 }
@@ -395,7 +350,7 @@ SITE_SHELL_CSS = """/* cslib-frontier shared site shell, search palette, homepag
   padding: 1px 4px;
 }
 @media (max-width: 640px) {
-  .csf-search-label, .csf-search-btn kbd { display: none; }
+  .csf-search-label, .csf-cite-label, .csf-search-btn kbd { display: none; }
 }
 .csf-topbar a:focus-visible, .csf-topbar button:focus-visible,
 .csf-modal button:focus-visible, .csf-modal a:focus-visible, .csf-modal input:focus-visible {
@@ -1361,11 +1316,50 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
     updateThemeLabel();
   }
 
+  let citeLoader = null;
+
+  function openCiteModal(triggerEl) {
+    closePalette();
+    const opts = {
+      root,
+      sha: (bar && bar.getAttribute("data-csf-sha")) || "",
+      buildDate: (bar && bar.getAttribute("data-csf-date")) || "",
+      triggerEl: triggerEl || document.activeElement,
+    };
+    if (window.__csfCite && typeof window.__csfCite.open === "function") {
+      window.__csfCite.open(opts);
+      return;
+    }
+    if (!citeLoader) {
+      citeLoader = new Promise((resolve, reject) => {
+        const sc = document.createElement("script");
+        sc.src = new URL(resolveUrl("site-cite.js"), document.baseURI).href;
+        sc.onload = () => resolve();
+        sc.onerror = () => {
+          citeLoader = null;
+          reject(new Error("site-cite.js unavailable"));
+        };
+        (document.head || document.documentElement).appendChild(sc);
+      });
+    }
+    citeLoader.then(() => {
+      if (window.__csfCite && typeof window.__csfCite.open === "function") {
+        window.__csfCite.open(opts);
+      }
+    }).catch(() => {});
+  }
+
   document.addEventListener("click", (ev) => {
     const t = ev.target && ev.target.closest && ev.target.closest("[data-csf-toggle-theme]");
     if (t) {
       ev.preventDefault();
       applyTheme(effectiveDark() ? "light" : "dark", true);
+      return;
+    }
+    const c = ev.target && ev.target.closest && ev.target.closest("[data-csf-open-cite]");
+    if (c) {
+      ev.preventDefault();
+      openCiteModal(c);
       return;
     }
     const s = ev.target && ev.target.closest && ev.target.closest("[data-csf-open-search]");
@@ -1710,6 +1704,9 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
   }
 
   function openPalette() {
+    if (window.__csfCite && typeof window.__csfCite.close === "function") {
+      window.__csfCite.close();
+    }
     ensureModal();
     lastFocused = document.activeElement;
     backdrop.hidden = false;
@@ -1746,13 +1743,879 @@ SITE_SHELL_JS = """// cslib-frontier shared navigation, theme synchronization an
 """
 
 
+SITE_CITE_JS = r"""// cslib-frontier client-side BibTeX citation generator and modal (lazy-loaded on demand).
+(function () {
+  "use strict";
+  if (window.__csfCite) return;
+
+  const DEFAULT_META = {
+    title: "cslib-frontier",
+    author: "The cslib-frontier contributors",
+    siteUrl: "https://www.cslib.io/cslib-frontier/",
+    repoUrl: "https://github.com/cslib-community/cslib-frontier",
+    sha: "",
+    buildDate: "",
+  };
+
+  const TEXT_MAP = {
+    "\\": "\\textbackslash{}",
+    "{": "\\{",
+    "}": "\\}",
+    "&": "\\&",
+    "%": "\\%",
+    "$": "\\$",
+    "#": "\\#",
+    "_": "\\_",
+    "^": "\\^{}",
+    "~": "\\~{}",
+    "\u2013": "--",
+    "\u2014": "---",
+    "\u2018": "`",
+    "\u2019": "'",
+    "\u201c": "``",
+    "\u201d": "''",
+    "\u00b7": "--",
+  };
+
+  const SUB_MAP = {
+    "\u2080": "0",
+    "\u2081": "1",
+    "\u2082": "2",
+    "\u2083": "3",
+    "\u2084": "4",
+    "\u2085": "5",
+    "\u2086": "6",
+    "\u2087": "7",
+    "\u2088": "8",
+    "\u2089": "9",
+    "\u208a": "+",
+    "\u208b": "-",
+    "\u1d62": "i",
+    "\u2096": "k",
+    "\u2097": "l",
+    "\u2098": "m",
+    "\u2099": "n",
+    "\u1d65": "v",
+  };
+
+  const SUP_MAP = {
+    "\u2070": "0",
+    "\u00b9": "1",
+    "\u00b2": "2",
+    "\u00b3": "3",
+    "\u2074": "4",
+    "\u2075": "5",
+    "\u2076": "6",
+    "\u2077": "7",
+    "\u2078": "8",
+    "\u2079": "9",
+    "\u207a": "+",
+    "\u207b": "-",
+    "\u2071": "i",
+    "\u1d4f": "k",
+    "\u207f": "n",
+    "\u1d56": "p",
+  };
+
+  const MATH_MAP = {
+    "\u2286": "\\subseteq ",
+    "\u228a": "\\subsetneq ",
+    "\u2282": "\\subset ",
+    "\u2260": "\\neq ",
+    "\u2264": "\\leq ",
+    "\u2265": "\\geq ",
+    "\u2229": "\\cap ",
+    "\u222a": "\\cup ",
+    "\u2192": "\\to ",
+    "\u2295": "\\oplus ",
+    "\u00d7": "\\times ",
+    "\u00ac": "\\neg ",
+    "\u2200": "\\forall ",
+    "\u2203": "\\exists ",
+    "\u211d": "\\mathbb{R}",
+    "\u2124": "\\mathbb{Z}",
+    "\u2113": "\\ell ",
+    "\u03a3": "\\Sigma",
+    "\u03a0": "\\Pi",
+    "\u0394": "\\Delta",
+    "\u0393": "\\Gamma",
+    "\u0398": "\\Theta",
+    "\u039b": "\\Lambda",
+    "\u03a9": "\\Omega",
+    "\u03b1": "\\alpha",
+    "\u03b2": "\\beta",
+    "\u03b3": "\\gamma",
+    "\u03b4": "\\delta",
+    "\u03b5": "\\varepsilon",
+    "\u03b6": "\\zeta",
+    "\u03b7": "\\eta",
+    "\u03b8": "\\theta",
+    "\u03b9": "\\iota",
+    "\u03ba": "\\kappa",
+    "\u03bb": "\\lambda",
+    "\u03bc": "\\mu",
+    "\u03c0": "\\pi",
+    "\u03c1": "\\rho",
+    "\u03c3": "\\sigma",
+    "\u03c4": "\\tau",
+    "\u03c6": "\\varphi",
+    "\u03d5": "\\phi",
+    "\u03c7": "\\chi",
+    "\u03c8": "\\psi",
+    "\u03c9": "\\omega",
+  };
+
+  const KEY_TRANSLITERATE = {
+    "\u03a3": "_sigma_",
+    "\u03a0": "_pi_",
+    "\u0394": "_delta_",
+    "\u0393": "_gamma_",
+    "\u0398": "_theta_",
+    "\u039b": "_lambda_",
+    "\u03a9": "_omega_",
+    "\u03b1": "_alpha_",
+    "\u03b2": "_beta_",
+    "\u03b3": "_gamma_",
+    "\u03b4": "_delta_",
+    "\u03b5": "_epsilon_",
+    "\u03b6": "_zeta_",
+    "\u03b7": "_eta_",
+    "\u03b8": "_theta_",
+    "\u03b9": "_iota_",
+    "\u03ba": "_kappa_",
+    "\u03bb": "_lambda_",
+    "\u03bc": "_mu_",
+    "\u03c0": "_pi_",
+    "\u03c1": "_rho_",
+    "\u03c3": "_sigma_",
+    "\u03c4": "_tau_",
+    "\u03c6": "_phi_",
+    "\u03d5": "_phi_",
+    "\u03c7": "_chi_",
+    "\u03c8": "_psi_",
+    "\u03c9": "_omega_",
+    "\u2295": "_parity_",
+    "\u2203": "_exists_",
+    "\u2200": "_forall_",
+    "\u00ac": "_not_",
+    "\u2286": "_subseteq_",
+    "\u228a": "_ssubset_",
+    "\u2282": "_subset_",
+    "\u2260": "_neq_",
+    "\u2264": "_le_",
+    "\u2265": "_ge_",
+    "\u2229": "_cap_",
+    "\u222a": "_cup_",
+    "\u2192": "_to_",
+    "\u22a5": "_bot_",
+    "\u211d": "_r_",
+    "#": "_sharp_",
+    "=": "_eq_",
+  };
+
+  const CITE_STYLE_CSS = `
+.csf-cite-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  background: rgba(0, 0, 0, 0.46);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 8vh 14px 20px;
+  font: 14px/1.45 var(--csf-font, system-ui, -apple-system, "Segoe UI", sans-serif);
+  color: var(--csf-ink, var(--text-color, #111111));
+}
+.csf-cite-backdrop[hidden] { display: none !important; }
+.csf-cite-modal {
+  width: min(680px, 100%);
+  max-height: 82vh;
+  background: var(--csf-raised, var(--body-bg, #ffffff));
+  color: var(--csf-ink, var(--text-color, #111111));
+  border: 1px solid var(--csf-line, rgba(128, 128, 128, 0.35));
+  border-radius: 12px;
+  box-shadow: var(--csf-shadow, 0 8px 32px rgba(0, 0, 0, 0.28));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.csf-cite-modal *, .csf-cite-modal *::before, .csf-cite-modal *::after { box-sizing: border-box; }
+.csf-cite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--csf-line, rgba(128, 128, 128, 0.28));
+}
+.csf-cite-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 640;
+  color: var(--csf-ink, var(--text-color, #111111));
+}
+.csf-cite-close {
+  border: 1px solid var(--csf-line, rgba(128, 128, 128, 0.35));
+  background: var(--csf-surface, var(--header-bg, #f6f6f4));
+  color: var(--csf-ink2, var(--text-color, #444444));
+  border-radius: 5px;
+  padding: 3px 8px;
+  font: 11.5px/1.2 var(--csf-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  cursor: pointer;
+}
+.csf-cite-scopes {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--csf-line, rgba(128, 128, 128, 0.25));
+  background: var(--csf-surface, var(--header-bg, #f6f6f4));
+}
+.csf-cite-scopes[hidden] { display: none !important; }
+.csf-cite-scope-btn {
+  border: 1px solid var(--csf-line, rgba(128, 128, 128, 0.35));
+  background: transparent;
+  color: var(--csf-ink2, var(--text-color, #444444));
+  border-radius: 999px;
+  padding: 3px 10px;
+  font: 12.5px/1.35 var(--csf-font, system-ui, -apple-system, sans-serif);
+  cursor: pointer;
+}
+.csf-cite-scope-btn[aria-pressed="true"] {
+  background: var(--csf-hover, rgba(128, 128, 128, 0.14));
+  color: var(--csf-ink, var(--text-color, #111111));
+  border-color: var(--csf-axis, rgba(128, 128, 128, 0.55));
+  font-weight: 620;
+}
+.csf-cite-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  flex: 1;
+}
+.csf-cite-note {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--csf-ink2, var(--text-color, #52514e));
+}
+.csf-cite-note[hidden] { display: none !important; }
+.csf-cite-pre {
+  margin: 0;
+  padding: 11px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--csf-line, rgba(128, 128, 128, 0.28));
+  background: var(--csf-code-bg, var(--code-bg, #f3f3f3));
+  color: var(--csf-ink, var(--text-color, #111111));
+  font: 12.5px/1.5 var(--csf-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  overflow-x: auto;
+  white-space: pre;
+  user-select: all;
+}
+.csf-cite-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.csf-cite-act {
+  appearance: none;
+  border: 1px solid var(--csf-line, rgba(128, 128, 128, 0.35));
+  background: var(--csf-surface, var(--header-bg, #f6f6f4));
+  color: var(--csf-ink, var(--text-color, #111111));
+  border-radius: 6px;
+  padding: 5px 11px;
+  font: 13px/1.3 var(--csf-font, system-ui, -apple-system, sans-serif);
+  font-weight: 560;
+  cursor: pointer;
+}
+.csf-cite-act-primary {
+  background: var(--csf-link, var(--link-color, #256abf));
+  border-color: var(--csf-link, var(--link-color, #256abf));
+  color: #ffffff;
+}
+.csf-cite-act:hover { filter: brightness(0.96); }
+.csf-cite-status {
+  font-size: 12.5px;
+  color: var(--csf-ink2, var(--text-color, #52514e));
+}
+.csf-cite-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  border-top: 1px solid var(--csf-line, rgba(128, 128, 128, 0.25));
+  background: var(--csf-surface, var(--header-bg, #f6f6f4));
+  font-size: 12px;
+  color: var(--csf-muted, var(--text-color, #666666));
+}
+.csf-cite-foot a {
+  color: var(--csf-link, var(--link-color, #256abf));
+  text-decoration: none;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.csf-cite-foot a:hover { text-decoration: underline; }
+.csf-cite-modal button:focus-visible, .csf-cite-modal a:focus-visible {
+  outline: 2px solid var(--csf-focus, #2a78d6);
+  outline-offset: 2px;
+}
+`;
+
+  function escapeBibTeX(raw) {
+    const text = String(raw || "").replace(/\s+/g, " ").trim();
+    let out = "";
+    let inMath = false;
+    let subBuf = "";
+    let supBuf = "";
+    let atomHasSub = false;
+    let atomHasSup = false;
+
+    const flushSub = () => {
+      if (!subBuf) return;
+      out = out.replace(/ +$/, "");
+      if (atomHasSub) {
+        out += "{}";
+        atomHasSup = false;
+      }
+      out += subBuf.length === 1 ? "_" + subBuf : "_{" + subBuf + "}";
+      subBuf = "";
+      atomHasSub = true;
+    };
+
+    const flushSup = () => {
+      if (!supBuf) return;
+      out = out.replace(/ +$/, "");
+      if (atomHasSup) {
+        out += "{}";
+        atomHasSub = false;
+      }
+      out += supBuf.length === 1 ? "^" + supBuf : "^{" + supBuf + "}";
+      supBuf = "";
+      atomHasSup = true;
+    };
+
+    const closeMath = () => {
+      flushSub();
+      flushSup();
+      if (inMath) {
+        out = out.replace(/ +$/, "") + "$";
+        inMath = false;
+        atomHasSub = false;
+        atomHasSup = false;
+      }
+    };
+
+    for (const ch of text) {
+      if (Object.prototype.hasOwnProperty.call(SUB_MAP, ch)) {
+        if (!inMath) { out += "$"; inMath = true; }
+        flushSup();
+        subBuf += SUB_MAP[ch];
+      } else if (Object.prototype.hasOwnProperty.call(SUP_MAP, ch)) {
+        if (!inMath) { out += "$"; inMath = true; }
+        flushSub();
+        supBuf += SUP_MAP[ch];
+      } else if (Object.prototype.hasOwnProperty.call(MATH_MAP, ch)) {
+        if (!inMath) { out += "$"; inMath = true; }
+        flushSub();
+        flushSup();
+        out += MATH_MAP[ch];
+        atomHasSub = false;
+        atomHasSup = false;
+      } else if (ch === "\u0304" && !inMath && out.length > 0 && /[A-Za-z]$/.test(out)) {
+        out = out.slice(0, -1) + "\\={" + out.slice(-1) + "}";
+      } else {
+        closeMath();
+        out += Object.prototype.hasOwnProperty.call(TEXT_MAP, ch) ? TEXT_MAP[ch] : ch;
+      }
+    }
+    closeMath();
+    return out;
+  }
+
+  function sanitizeBibUrl(raw) {
+    return String(raw || "")
+      .trim()
+      .replace(/\s+/g, "%20")
+      .replace(/\{/g, "%7B")
+      .replace(/\}/g, "%7D")
+      .replace(/\\/g, "%5C");
+  }
+
+  function makeKey(prefix, suffix) {
+    const transliterate = (s) => {
+      let out = "";
+      for (const ch of String(s || "")) {
+        out += Object.prototype.hasOwnProperty.call(KEY_TRANSLITERATE, ch)
+          ? KEY_TRANSLITERATE[ch]
+          : ch;
+      }
+      return out;
+    };
+    const clean = (s) =>
+      transliterate(s)
+        .normalize("NFKD")
+        .replace(/\u0304/g, "_bar_")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^A-Za-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .toLowerCase();
+    const p = clean(prefix) || "cslib_frontier";
+    const trimmed = String(suffix || "").replace(/^cslib(?:frontier)?\./i, "");
+    const s = clean(trimmed).slice(0, 48).replace(/_+$/g, "");
+    return s ? p + "_" + s : p;
+  }
+
+  function todayIso() {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function extractGhSha() {
+    const a = document.querySelector(".gh_nav_link a[href]");
+    if (!a) return "";
+    const m = String(a.getAttribute("href") || "").match(
+      /github\.com\/[^/]+\/[^/]+\/blob\/([0-9a-f]{7,40})\//i
+    );
+    return m ? m[1] : "";
+  }
+
+  function cleanPageTitle(raw, siteTitle) {
+    let t = String(raw || "").replace(/\s+/g, " ").trim();
+    const escTitle = String(siteTitle || "cslib-frontier").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    t = t.replace(new RegExp("\\s*(?:[\u00b7\u2014\u2013|\\-])\\s*" + escTitle + "\\s*$", "i"), "");
+    t = t.replace(new RegExp("^" + escTitle + "\\s*(?:[\u00b7\u2014\u2013|\\-])\\s*", "i"), "");
+    return t.trim();
+  }
+
+  function canonicalUrl(root, siteUrl, hashOverride) {
+    const baseHref = String(siteUrl || DEFAULT_META.siteUrl).replace(/\/+$/, "") + "/";
+    let cur;
+    try {
+      cur = new URL(window.location.href);
+    } catch (_) {
+      return baseHref;
+    }
+    if (hashOverride !== undefined) {
+      cur.hash = hashOverride
+        ? (String(hashOverride).startsWith("#") ? String(hashOverride) : "#" + String(hashOverride))
+        : "";
+    }
+    const isLocal =
+      cur.protocol === "file:" ||
+      cur.hostname === "" ||
+      cur.hostname === "localhost" ||
+      cur.hostname === "127.0.0.1" ||
+      cur.hostname === "[::1]";
+    let out = cur.href;
+    if (isLocal) {
+      try {
+        const rootUrl = new URL(root || "./", document.baseURI);
+        const rootBase = rootUrl.origin + rootUrl.pathname.replace(/\/?$/, "/");
+        const curFull = cur.origin + cur.pathname;
+        let rel = "";
+        if (curFull.startsWith(rootBase)) {
+          rel = curFull.slice(rootBase.length);
+        } else if (curFull + "/" === rootBase) {
+          rel = "";
+        } else {
+          rel = cur.pathname.replace(/^\/+/, "");
+        }
+        if (rel === "index.html") rel = "";
+        out = baseHref + rel + cur.search + cur.hash;
+      } catch (_) {
+        out = baseHref + cur.search + cur.hash;
+      }
+    } else if (out === baseHref + "index.html") {
+      out = baseHref;
+    }
+    return out;
+  }
+
+  function buildBibTeX(entry, meta) {
+    const m = Object.assign({}, DEFAULT_META, meta || {});
+    const today = todayIso();
+    const buildDate = /^\d{4}-\d{2}-\d{2}$/.test(String(m.buildDate || "")) ? String(m.buildDate) : "";
+    const year = buildDate ? buildDate.slice(0, 4) : today.slice(0, 4);
+    const sha = /^[0-9a-f]{7,40}$/i.test(String(m.sha || "")) ? String(m.sha) : "";
+    const shortSha = sha ? sha.slice(0, 12) : "";
+    const url = sanitizeBibUrl(entry.url || m.siteUrl);
+    const noteParts = [];
+    if (shortSha) {
+      noteParts.push("Commit " + shortSha + (buildDate ? " (built " + buildDate + ")" : ""));
+    } else if (buildDate) {
+      noteParts.push("Built " + buildDate);
+    }
+    noteParts.push("accessed " + today);
+    let note = escapeBibTeX(noteParts.join(", "));
+    if (entry.sourceUrl) {
+      note += "; source: \\url{" + sanitizeBibUrl(entry.sourceUrl) + "}";
+    } else if (entry.scope === "library" && m.repoUrl) {
+      note += "; repository: \\url{" + sanitizeBibUrl(m.repoUrl) + "}";
+    }
+    const key = entry.key || makeKey("cslib_frontier", "");
+    return [
+      "@misc{" + key + ",",
+      "  author       = {{" + escapeBibTeX(entry.author || m.author) + "}},",
+      "  title        = {{" + escapeBibTeX(entry.title || m.title) + "}},",
+      "  howpublished = {\\url{" + url + "}},",
+      "  url          = {" + url + "},",
+      "  year         = {" + year + "},",
+      "  urldate      = {" + today + "},",
+      "  note         = {" + note + "}",
+      "}",
+    ].join("\n");
+  }
+
+  function detectEntries(meta, opts) {
+    const root = (opts && opts.root) || "./";
+    const siteTitle = meta.title || DEFAULT_META.title;
+    const isHome = document.documentElement.getAttribute("data-site-shell") === "home";
+    const entries = [];
+
+    let custom = null;
+    if (typeof window.__csfCiteContext === "function") {
+      try {
+        custom = window.__csfCiteContext();
+      } catch (_) {
+        custom = null;
+      }
+    }
+
+    const modHeaderEl = document.querySelector("header .header_filename");
+    const modName = modHeaderEl ? modHeaderEl.textContent.replace(/\s+/g, "").trim() : "";
+    const ghNavA = document.querySelector(".gh_nav_link a[href]");
+    const modSourceUrl = ghNavA ? ghNavA.href : "";
+
+    let declId = (opts && opts.declId) || "";
+    let declSourceUrl = (opts && opts.declSourceUrl) || "";
+    if (!declId && !custom && window.location.hash && window.location.hash.length > 1) {
+      const rawHash = window.location.hash.slice(1);
+      let hashId = rawHash;
+      try { hashId = decodeURIComponent(rawHash); } catch (_) {}
+      const el = document.getElementById(hashId) || document.getElementById(rawHash);
+      if (el && el.classList && el.classList.contains("decl")) {
+        declId = el.id || hashId;
+        const link = el.querySelector(".gh_link a[href]");
+        if (link) declSourceUrl = link.href;
+      }
+    }
+
+    if (declId) {
+      entries.push({
+        scope: "decl",
+        label: "This declaration",
+        key: makeKey("cslib_frontier", declId),
+        title: declId + (modName ? " (" + modName + ", " + siteTitle + ")" : " (" + siteTitle + ")"),
+        url: canonicalUrl(root, meta.siteUrl, declId),
+        sourceUrl: declSourceUrl || modSourceUrl,
+        disclaimer: "",
+      });
+    }
+
+    if (custom && custom.title) {
+      const pageUrl = custom.url
+        ? String(custom.url)
+        : canonicalUrl(root, meta.siteUrl, custom.hash);
+      const t = cleanPageTitle(custom.title, siteTitle) || String(custom.title);
+      entries.push({
+        scope: "page",
+        label: custom.label || "This entry",
+        key: makeKey("cslib_frontier", custom.keySuffix || t),
+        title: t + " (" + siteTitle + ")",
+        url: pageUrl,
+        sourceUrl: custom.sourceUrl || "",
+        disclaimer: custom.disclaimer || "",
+      });
+    } else if (!isHome) {
+      let pageTitle = "";
+      let keyHint = "";
+      let hashOverride = undefined;
+      if (modName) {
+        pageTitle = modName;
+        keyHint = modName;
+        hashOverride = "";
+      } else {
+        const h1 = document.querySelector("main h1");
+        pageTitle = cleanPageTitle(
+          (h1 && h1.textContent) || document.title || window.location.pathname,
+          siteTitle
+        );
+        keyHint = pageTitle || window.location.pathname.replace(/\/index\.html$/, "").split("/").filter(Boolean).slice(-2).join("_");
+      }
+      if (pageTitle) {
+        entries.push({
+          scope: "page",
+          label: modName ? "This module" : "This page",
+          key: makeKey("cslib_frontier", keyHint),
+          title: pageTitle + " (" + siteTitle + ")",
+          url: canonicalUrl(root, meta.siteUrl, hashOverride),
+          sourceUrl: modSourceUrl,
+          disclaimer: "",
+        });
+      }
+    }
+
+    entries.push({
+      scope: "library",
+      label: "Whole library",
+      key: makeKey("cslib_frontier", ""),
+      title: siteTitle,
+      url: String(meta.siteUrl || DEFAULT_META.siteUrl).replace(/\/+$/, "") + "/",
+      sourceUrl: "",
+      disclaimer: "",
+    });
+
+    return entries;
+  }
+
+  let metaCache = null;
+  let metaPromise = null;
+
+  function resolveMeta(opts) {
+    const bar = document.getElementById("csf-topbar");
+    const syncSha =
+      (opts && opts.sha) ||
+      (bar && bar.getAttribute("data-csf-sha")) ||
+      extractGhSha() ||
+      "";
+    const syncDate =
+      (opts && opts.buildDate) ||
+      (bar && bar.getAttribute("data-csf-date")) ||
+      "";
+    return Object.assign(
+      {},
+      DEFAULT_META,
+      metaCache || {},
+      syncSha && !(metaCache && metaCache.sha) ? { sha: syncSha } : {},
+      syncDate && !(metaCache && metaCache.buildDate) ? { buildDate: syncDate } : {}
+    );
+  }
+
+  function loadSiteMeta(root) {
+    if (metaCache) return Promise.resolve(metaCache);
+    if (!metaPromise) {
+      let url = "";
+      try {
+        url = new URL("site-meta.json", new URL(root || "./", document.baseURI)).href;
+      } catch (_) {
+        return Promise.resolve(null);
+      }
+      if (url.startsWith("file:")) return Promise.resolve(null);
+      metaPromise = fetch(url)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && typeof data === "object") metaCache = data;
+          return metaCache;
+        })
+        .catch(() => null);
+    }
+    return metaPromise;
+  }
+
+  let backdrop = null;
+  let scopesEl = null;
+  let noteEl = null;
+  let codeEl = null;
+  let statusEl = null;
+  let cffLinkEl = null;
+  let closeBtnEl = null;
+  let copyBtnEl = null;
+  let dlBtnEl = null;
+  let lastFocused = null;
+  let curOpts = null;
+  let curEntries = [];
+  let activeScope = "";
+  let curBibtex = "";
+  let curKey = "cslib_frontier";
+
+  function ensureStyle() {
+    if (document.getElementById("csf-cite-style")) return;
+    const st = document.createElement("style");
+    st.id = "csf-cite-style";
+    st.textContent = CITE_STYLE_CSS;
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function ensureModal() {
+    ensureStyle();
+    if (backdrop) return;
+    backdrop = document.createElement("div");
+    backdrop.className = "csf-cite-backdrop";
+    backdrop.hidden = true;
+    backdrop.innerHTML =
+      '<div class="csf-cite-modal" role="dialog" aria-modal="true" aria-labelledby="csf-cite-heading">' +
+        '<div class="csf-cite-head">' +
+          '<h2 id="csf-cite-heading" class="csf-cite-title">Cite in BibTeX</h2>' +
+          '<button type="button" class="csf-cite-close" aria-label="Close citation dialog">Esc</button>' +
+        '</div>' +
+        '<div class="csf-cite-scopes" role="group" aria-label="Citation scope" hidden></div>' +
+        '<div class="csf-cite-body">' +
+          '<p class="csf-cite-note" hidden></p>' +
+          '<pre class="csf-cite-pre"><code class="csf-cite-code"></code></pre>' +
+          '<div class="csf-cite-actions">' +
+            '<button type="button" class="csf-cite-act csf-cite-act-primary" data-csf-cite-copy>Copy BibTeX</button>' +
+            '<button type="button" class="csf-cite-act" data-csf-cite-download>Download .bib</button>' +
+            '<span class="csf-cite-status" role="status" aria-live="polite"></span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="csf-cite-foot">' +
+          '<span>Check file <code>Authors:</code> headers &amp; <code>NOTICE</code> for module-level credit.</span>' +
+          '<a class="csf-cite-cff" href="' + DEFAULT_META.repoUrl + '/blob/main/CITATION.cff" target="_blank" rel="noopener">CITATION.cff ↗</a>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(backdrop);
+    scopesEl = backdrop.querySelector(".csf-cite-scopes");
+    noteEl = backdrop.querySelector(".csf-cite-note");
+    codeEl = backdrop.querySelector(".csf-cite-code");
+    statusEl = backdrop.querySelector(".csf-cite-status");
+    cffLinkEl = backdrop.querySelector(".csf-cite-cff");
+    closeBtnEl = backdrop.querySelector(".csf-cite-close");
+    copyBtnEl = backdrop.querySelector("[data-csf-cite-copy]");
+    dlBtnEl = backdrop.querySelector("[data-csf-cite-download]");
+
+    closeBtnEl.addEventListener("click", close);
+    backdrop.addEventListener("click", (ev) => {
+      if (ev.target === backdrop) close();
+    });
+    copyBtnEl.addEventListener("click", copyCurrent);
+    dlBtnEl.addEventListener("click", downloadCurrent);
+  }
+
+  function renderModal() {
+    if (!backdrop) return;
+    const meta = resolveMeta(curOpts);
+    curEntries = detectEntries(meta, curOpts);
+    if (!curEntries.some((e) => e.scope === activeScope)) {
+      activeScope = curEntries[0].scope;
+    }
+    const chosen = curEntries.find((e) => e.scope === activeScope) || curEntries[0];
+    curKey = chosen.key;
+    curBibtex = buildBibTeX(chosen, meta);
+
+    if (curEntries.length > 1) {
+      scopesEl.hidden = false;
+      scopesEl.innerHTML = "";
+      curEntries.forEach((entry) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "csf-cite-scope-btn";
+        b.setAttribute("data-scope", entry.scope);
+        b.setAttribute("aria-pressed", entry.scope === chosen.scope ? "true" : "false");
+        b.textContent = entry.label;
+        b.addEventListener("click", () => {
+          activeScope = entry.scope;
+          statusEl.textContent = "";
+          renderModal();
+        });
+        scopesEl.appendChild(b);
+      });
+    } else {
+      scopesEl.hidden = true;
+      scopesEl.innerHTML = "";
+    }
+
+    if (chosen.disclaimer) {
+      noteEl.hidden = false;
+      noteEl.textContent = chosen.disclaimer;
+    } else {
+      noteEl.hidden = true;
+      noteEl.textContent = "";
+    }
+
+    codeEl.textContent = curBibtex;
+    const shaRef = /^[0-9a-f]{7,40}$/i.test(String(meta.sha || "")) ? meta.sha : "main";
+    const rawRepo = String(meta.repoUrl || "").trim();
+    const repoBase = (/^https?:\/\//i.test(rawRepo) ? rawRepo : DEFAULT_META.repoUrl).replace(/\/+$/, "");
+    cffLinkEl.href = repoBase + "/blob/" + shaRef + "/CITATION.cff";
+  }
+
+  function copyCurrent() {
+    const finish = (ok) => {
+      statusEl.textContent = ok ? "Copied BibTeX to clipboard." : "Copy failed — select and copy manually.";
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(curBibtex).then(() => finish(true), () => fallbackCopy(finish));
+    } else {
+      fallbackCopy(finish);
+    }
+  }
+
+  function fallbackCopy(finish) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = curBibtex;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      finish(!!ok);
+    } catch (_) {
+      finish(false);
+    }
+  }
+
+  function downloadCurrent() {
+    const filename = (curKey || "cslib_frontier") + ".bib";
+    try {
+      const blob = new Blob([curBibtex + "\n"], { type: "application/x-bibtex;charset=utf-8" });
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+      statusEl.textContent = "Downloaded " + filename + ".";
+    } catch (_) {
+      statusEl.textContent = "Download unavailable — use Copy BibTeX.";
+    }
+  }
+
+  function open(opts) {
+    ensureModal();
+    curOpts = opts || {};
+    activeScope = "";
+    lastFocused = (curOpts && curOpts.triggerEl) || document.activeElement;
+    statusEl.textContent = "";
+    renderModal();
+    backdrop.hidden = false;
+    copyBtnEl.focus();
+    loadSiteMeta(curOpts.root || "./").then((loaded) => {
+      if (loaded && backdrop && !backdrop.hidden) renderModal();
+    });
+  }
+
+  function close() {
+    if (!backdrop || backdrop.hidden) return;
+    backdrop.hidden = true;
+    if (lastFocused && typeof lastFocused.focus === "function") {
+      try { lastFocused.focus(); } catch (_) {}
+    }
+  }
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && backdrop && !backdrop.hidden) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      close();
+    }
+  }, true);
+
+  window.__csfCite = { open, close, buildBibTeX, escapeBibTeX, makeKey, sanitizeBibUrl };
+})();
+"""
+
+
 # ---------------------------------------------------------------------------
 # Path and HTML helpers
 # ---------------------------------------------------------------------------
-
-def esc(text: object) -> str:
-    return html.escape(str(text), quote=True)
-
 
 def fmt_int(value: int) -> str:
     return f"{int(value):,}"
@@ -1766,19 +2629,6 @@ def fmt_compact(value: int) -> str:
     return f"{value:,}"
 
 
-def slugify_heading(raw_heading: str, counts: dict[str, int]) -> str:
-    """GitHub-style Markdown heading slug matching `scripts/check_operator_manual.py`."""
-    cleaned = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", raw_heading)
-    cleaned = re.sub(r"\[([^\]]+)\]\[[^\]]*\]", r"\1", cleaned)
-    cleaned = cleaned.replace("`", "")
-    cleaned = re.sub(r"<[^>]+>", "", html.unescape(cleaned)).lower()
-    slug = re.sub(r"[^\w\-\s]", "", cleaned).strip().replace(" ", "-")
-    slug = slug or "section"
-    number = counts.get(slug, 0)
-    counts[slug] = number + 1
-    return slug if number == 0 else f"{slug}-{number}"
-
-
 def root_prefix_for_page(rel_page: str, text: str) -> str:
     """Relative URL prefix ending in `/` that points from `rel_page` to the site root."""
     eff_dir = effective_page_dir(rel_page, text)
@@ -1786,55 +2636,6 @@ def root_prefix_for_page(rel_page: str, text: str) -> str:
         return "./"
     depth = len([part for part in eff_dir.split("/") if part and part != "."])
     return "../" * depth if depth else "./"
-
-
-def doc_exists(docs: Path, rel_url: str) -> bool:
-    """Whether root-relative `rel_url` (optional query/hash) resolves to a file in `docs`."""
-    path_part = rel_url.split("#", 1)[0].split("?", 1)[0].lstrip("/")
-    norm = posixpath.normpath(path_part) if path_part else "index.html"
-    if norm in ("", "."):
-        norm = "index.html"
-    if norm == ".." or norm.startswith("../"):
-        return False
-    docs_root = docs.resolve()
-    target = docs_root / norm
-    if target.is_dir():
-        target = target / "index.html"
-    try:
-        resolved = target.resolve()
-    except OSError:
-        return False
-    return resolved.is_relative_to(docs_root) and resolved.is_file()
-
-
-def page_has_anchor(page: Path, anchor: str, cache: dict[Path, set[str]]) -> bool:
-    ids = cache.get(page)
-    if ids is None:
-        ids = {html.unescape(m) for m in ID_ATTR_RE.findall(page.read_text(encoding="utf-8"))}
-        cache[page] = ids
-    return anchor in ids
-
-
-def normalize_search_url(raw_url: str) -> str | None:
-    """Normalize a root-relative URL for `site-search.json`, rejecting external/escaping paths."""
-    cleaned = raw_url.strip()
-    if not cleaned:
-        return None
-    split = urlsplit(cleaned)
-    if split.scheme or split.netloc:
-        return None
-    rel_path = split.path.lstrip("/")
-    if rel_path.startswith("./"):
-        rel_path = rel_path[2:]
-    if rel_path:
-        trailing_slash = rel_path.endswith("/")
-        norm = posixpath.normpath(rel_path)
-        if norm == ".." or norm.startswith("../"):
-            return None
-        rel_path = "" if norm == "." else (norm + "/" if trailing_slash else norm)
-    q = f"?{split.query}" if split.query else ""
-    f = f"#{split.fragment}" if split.fragment else ""
-    return f"{rel_path}{q}{f}"
 
 
 def git_head_sha(repo: Path) -> str:
@@ -1862,10 +2663,6 @@ def extract_embedded_json(page: Path) -> dict | None:
     except json.JSONDecodeError:
         return None
     return data if isinstance(data, dict) else None
-
-
-def clean_html_text(fragment: str) -> str:
-    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", fragment)).split())
 
 
 # ---------------------------------------------------------------------------
@@ -1913,892 +2710,6 @@ def load_bibliography_keys(docs: Path, repo: Path) -> set[str]:
     return set()
 
 
-def parse_assumptions_inventory(
-    repo: Path, docs: Path, decl_links: dict[str, str], anchor_cache: dict[Path, set[str]],
-) -> list[dict[str, str]]:
-    """Parse `manual/programs-crypto-and-probability/assumptions.md` tables."""
-    path = repo / "manual/programs-crypto-and-probability/assumptions.md"
-    if not path.is_file():
-        return []
-    entries: list[dict[str, str]] = []
-    current_section = "Assumptions"
-    in_table = False
-    for line in path.read_text(encoding="utf-8").splitlines():
-        hm = HEADING_RE.match(line)
-        if hm:
-            if len(hm.group(1)) == 2:
-                current_section = hm.group(2).strip()
-            in_table = False
-            continue
-        stripped = line.strip()
-        if not stripped.startswith("|"):
-            in_table = False
-            continue
-        cells = split_table_row(stripped)
-        if len(cells) < 3:
-            continue
-        if cells[0].strip() == "Assumption" and cells[1].strip() == "Status":
-            in_table = True
-            continue
-        if TABLE_SEP_RE.match(stripped):
-            continue
-        if not in_table:
-            continue
-        raw_name = cells[0].strip().strip("`")
-        status = cells[1].strip().strip("`")
-        source = strip_markdown_inline(cells[2].strip())
-        if not raw_name:
-            continue
-        full_name = raw_name if raw_name.startswith("Cslib.") else f"Cslib.Crypto.{raw_name}"
-        decl_url = resolve_verified_decl_url(docs, decl_links, anchor_cache, full_name, raw_name)
-        row_id = "assumption-" + re.sub(r"[^a-z0-9]+", "-", raw_name.lower()).strip("-")
-        entries.append({
-            "name": raw_name,
-            "full_name": full_name,
-            "status": status,
-            "source": source if source != "—" else "",
-            "section": current_section,
-            "row_id": row_id,
-            "decl_url": decl_url or "",
-        })
-    return entries
-
-
-def resolve_verified_decl_url(
-    docs: Path,
-    decl_links: dict[str, str],
-    anchor_cache: dict[Path, set[str]],
-    *candidates: str,
-) -> str | None:
-    """Resolve the first candidate declaration whose API page and anchor exist in `docs`."""
-    for cand in candidates:
-        if not cand:
-            continue
-        link = decl_links.get(cand)
-        if not link:
-            continue
-        path_part, _, frag = link.partition("#")
-        page = docs / unquote(path_part)
-        if not page.is_file():
-            continue
-        anchor = unquote(frag) if frag else ""
-        if anchor and not page_has_anchor(page, anchor, anchor_cache):
-            continue
-        return link
-    return None
-
-
-def base_class_label(title: str) -> str:
-    """Strip an optional trailing `' (decl)'` suffix from a complexity-class search title."""
-    cleaned = " ".join(title.split())
-    if cleaned.endswith(")") and " (" in cleaned:
-        return cleaned.rsplit(" (", 1)[0].strip()
-    return cleaned
-
-
-def parse_class_inclusions(docs: Path) -> dict[str, object]:
-    """Extract complexity class names and theorem links from `class-inclusions/`."""
-    page = docs / "class-inclusions/index.html"
-    idx_file = docs / "class-inclusions/search-index.json"
-    classes: list[str] = []
-    seen: set[str] = set()
-    theorems: list[tuple[str, str, str]] = []
-    if page.is_file():
-        text = page.read_text(encoding="utf-8")
-        # Small tabs list classes as grid row headers; large tabs only in the inspector's dropdown.
-        selects = "".join(re.findall(
-            r'<select class="zoo-insp-select"[^>]*>(.*?)</select>', text, re.DOTALL))
-        labels = [m.group(1) for m in re.finditer(
-            r'<th scope="row"(?:\s[^>]*)?>(.*?)</th>', text, re.DOTALL)]
-        labels += re.findall(r'<option value="[^"]+">(.*?)</option>', selects, re.DOTALL)
-        for raw_label in labels:
-            label = clean_html_text(raw_label)
-            if label and label not in seen:
-                seen.add(label)
-                classes.append(label)
-        for match in re.finditer(
-            r'<tr(?:\s[^>]*)?><td(?:\s[^>]*)?>([^<]+)</td>'
-            r'<td(?:\s[^>]*)?><a\b[^>]*?\bhref="([^"]+)"[^>]*><code>([^<]+)</code></a></td></tr>',
-            text,
-        ):
-            stmt = html.unescape(match.group(1)).strip()
-            raw_href = html.unescape(match.group(2)).strip()
-            decl = html.unescape(match.group(3)).strip()
-            path_part, has_hash, frag = raw_href.partition("#")
-            norm = posixpath.normpath(posixpath.join("class-inclusions", unquote(path_part)))
-            if not norm.startswith("../") and doc_exists(docs, norm):
-                url = f"{norm}#{frag}" if has_hash and frag else norm
-                theorems.append((stmt, decl, url))
-    if idx_file.is_file():
-        try:
-            raw_rows = json.loads(idx_file.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            raw_rows = []
-        if isinstance(raw_rows, list):
-            for row in raw_rows:
-                if not isinstance(row, dict):
-                    continue
-                rkind = str(row.get("kind", "")).strip().lower()
-                base = base_class_label(str(row.get("title", "")))
-                if rkind in ("class", "complexity-class") and base and base not in seen:
-                    seen.add(base)
-                    classes.append(base)
-    return {"classes": classes, "theorems": theorems}
-
-
-def discover_guide_entries(docs: Path) -> tuple[list[tuple[str, str]], list[dict[str, str]]]:
-    """Return `(top_chapters, search_items)` discovered from `docs/guide/`."""
-    guide_dir = docs / "guide"
-    if not (guide_dir / "index.html").is_file():
-        return [], []
-    chapters: list[tuple[str, str]] = []
-    seen_slugs: set[str] = set()
-    for slug, short_label in GUIDE_CHAPTER_ORDER:
-        if (guide_dir / slug / "index.html").is_file():
-            chapters.append((f"guide/{slug}/", short_label))
-            seen_slugs.add(slug)
-    for child in sorted(guide_dir.iterdir()):
-        if (
-            child.is_dir()
-            and child.name not in seen_slugs
-            and not child.name.startswith("-")
-            and child.name != "find"
-            and (child / "index.html").is_file()
-        ):
-            title = extract_page_title(child / "index.html") or child.name.replace("-", " ")
-            title = re.sub(r"\s*[—–-]\s*A Guide to cslib-frontier.*$", "", title).strip()
-            chapters.append((f"guide/{child.name}/", title))
-
-    search_items: list[dict[str, str]] = []
-    for html_page in sorted(guide_dir.rglob("*.html")):
-        rel = html_page.relative_to(docs).as_posix()
-        parts = rel.split("/")
-        if any(p.startswith("-") or p == "find" for p in parts[1:]):
-            continue
-        text = html_page.read_text(encoding="utf-8")
-        title = extract_page_title(html_page, text)
-        if not title:
-            continue
-        clean_title = re.sub(r"\s*[—–-]\s*A Guide to cslib-frontier.*$", "", title).strip()
-        url = rel[:-len("index.html")] if rel.endswith("/index.html") else rel
-        depth = len(parts) - 2  # guide/index.html -> 0, guide/Chap/index.html -> 1
-        subtitle = "Checked Lean guide" if depth <= 0 else (
-            "Guide chapter" if depth == 1 else f"Guide · {parts[1].replace('-', ' ')}"
-        )
-        search_items.append({
-            "title": clean_title or title,
-            "kind": "Guide",
-            "subtitle": subtitle,
-            "url": url,
-            "keywords": " ".join(p.replace("-", " ") for p in parts[1:-1]),
-        })
-    return chapters, search_items
-
-
-def extract_page_title(page: Path, text: str | None = None) -> str:
-    content = text if text is not None else page.read_text(encoding="utf-8")
-    match = TITLE_RE.search(content)
-    if match:
-        return clean_html_text(match.group(1))
-    h1 = re.search(r"<h1\b[^>]*>(.*?)</h1>", content, re.IGNORECASE | re.DOTALL)
-    return clean_html_text(h1.group(1)) if h1 else ""
-
-
-def discover_subsite_pages(docs: Path, subsite: str) -> list[tuple[str, str]]:
-    """Return `[(url, label)]` for sibling pages inside `maps/` or `playground/`."""
-    sub_dir = docs / subsite
-    if not sub_dir.is_dir():
-        return []
-    found: list[tuple[str, str]] = []
-    for page in sorted(sub_dir.glob("*.html")):
-        if page.name == "index.html":
-            continue
-        title = extract_page_title(page) or page.stem.replace("-", " ").title()
-        title = re.sub(r"\s*[·—–-]\s*cslib-frontier.*$", "", title).strip()
-        found.append((f"{subsite}/{page.name}", title))
-    for child in sorted(sub_dir.iterdir()):
-        if child.is_dir() and not child.name.startswith(("-", "_")) and (child / "index.html").is_file():
-            title = extract_page_title(child / "index.html") or child.name.replace("-", " ").title()
-            title = re.sub(r"\s*[·—–-]\s*cslib-frontier.*$", "", title).strip()
-            found.append((f"{subsite}/{child.name}/", title))
-    return found
-
-
-# ---------------------------------------------------------------------------
-# Pure-stdlib Markdown renderer for maintained procedure docs -> /workflows/
-# ---------------------------------------------------------------------------
-
-def split_table_row(line: str) -> list[str]:
-    """Split a Markdown pipe table row while keeping `|` inside code spans intact."""
-    s = line.strip()
-    if s.startswith("|"):
-        s = s[1:]
-    if s.endswith("|") and not s.endswith(r"\|"):
-        s = s[:-1]
-    cells: list[str] = []
-    buf: list[str] = []
-    i = 0
-    tick_len = 0
-    while i < len(s):
-        ch = s[i]
-        if ch == "\\" and i + 1 < len(s) and tick_len == 0:
-            if s[i + 1] == "|":
-                buf.append("|")
-                i += 2
-                continue
-            buf.append(s[i:i + 2])
-            i += 2
-            continue
-        if ch == "`":
-            j = i
-            while j < len(s) and s[j] == "`":
-                j += 1
-            run = j - i
-            if tick_len == 0:
-                tick_len = run
-            elif run == tick_len:
-                tick_len = 0
-            buf.append(s[i:j])
-            i = j
-            continue
-        if ch == "|" and tick_len == 0:
-            cells.append("".join(buf).strip())
-            buf = []
-            i += 1
-            continue
-        buf.append(ch)
-        i += 1
-    cells.append("".join(buf).strip())
-    return cells
-
-
-def parse_table_alignments(sep_line: str) -> list[str]:
-    aligns: list[str] = []
-    for cell in split_table_row(sep_line):
-        c = cell.strip()
-        if c.startswith(":") and c.endswith(":"):
-            aligns.append("center")
-        elif c.endswith(":"):
-            aligns.append("right")
-        else:
-            aligns.append("")
-    return aligns
-
-
-def strip_markdown_inline(text: str) -> str:
-    cleaned = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
-    cleaned = re.sub(r"\[([^\]]+)\]\[[^\]]*\]", r"\1", cleaned)
-    cleaned = cleaned.replace("`", "").replace("**", "")
-    return " ".join(cleaned.split())
-
-
-def scan_inline_links(text: str, render_cb) -> str:
-    """Replace Markdown `[label](url)` links (handling balanced parentheses in URLs)."""
-    out: list[str] = []
-    i = 0
-    n = len(text)
-    while i < n:
-        lb = text.find("[", i)
-        if lb == -1:
-            out.append(text[i:])
-            break
-        out.append(text[i:lb])
-        # Find matching `]` without nested unescaped `[`.
-        depth = 1
-        j = lb + 1
-        while j < n and depth > 0:
-            if text[j] == "[":
-                depth += 1
-            elif text[j] == "]":
-                depth -= 1
-            j += 1
-        if depth != 0 or j >= n or text[j] != "(":
-            out.append("[")
-            i = lb + 1
-            continue
-        label = text[lb + 1:j - 1]
-        k = j + 1
-        while k < n and text[k] in " \t\n":
-            k += 1
-        if k < n and text[k] == "<":
-            gt = text.find(">", k + 1)
-            if gt == -1:
-                out.append("[")
-                i = lb + 1
-                continue
-            url = text[k + 1:gt].strip()
-            end = text.find(")", gt + 1)
-            if end == -1:
-                out.append("[")
-                i = lb + 1
-                continue
-            out.append(render_cb(label, url))
-            i = end + 1
-            continue
-        pdepth = 1
-        url_start = k
-        while k < n and pdepth > 0:
-            ch = text[k]
-            if ch in " \t\n" and pdepth == 1:
-                break
-            if ch == "(":
-                pdepth += 1
-            elif ch == ")":
-                pdepth -= 1
-                if pdepth == 0:
-                    break
-            k += 1
-        url = text[url_start:k]
-        # Skip optional link title until closing `)`.
-        while k < n and pdepth > 0:
-            if text[k] == ")":
-                pdepth -= 1
-                if pdepth == 0:
-                    break
-            k += 1
-        if pdepth != 0 or not url:
-            out.append("[")
-            i = lb + 1
-            continue
-        out.append(render_cb(label, url))
-        i = k + 1
-    return "".join(out)
-
-
-class WorkflowLinkRewriter:
-    """Rewrites relative manual links into sibling `/workflows/` pages, API docs or GitHub URLs."""
-
-    def __init__(
-        self,
-        *,
-        repo: Path,
-        docs: Path,
-        sha: str,
-        repo_url: str,
-        workflow_map: dict[Path, str],
-    ):
-        self.repo = repo.resolve()
-        self.docs = docs.resolve()
-        self.sha = sha
-        self.repo_url = repo_url.rstrip("/")
-        self.workflow_map = workflow_map
-
-    def rewrite(self, source_md: Path, raw_url: str) -> str | None:
-        unescaped = html.unescape(raw_url.strip())
-        if not unescaped:
-            return None
-        if unescaped.startswith("#"):
-            return unescaped
-        if unescaped.startswith(API_DOCS_URL):
-            suffix = unescaped[len(API_DOCS_URL):]
-            if not suffix or suffix.startswith("#"):
-                return "../" + suffix
-            if doc_exists(self.docs, suffix):
-                return "../" + suffix.lstrip("/")
-            return None
-        split = urlsplit(unescaped)
-        if split.scheme or split.netloc:
-            scheme = split.scheme.lower()
-            if scheme in ("http", "https") and split.netloc:
-                return unescaped
-            if scheme == "mailto" and not split.netloc:
-                return unescaped
-            return None
-        rel_path = unquote(split.path)
-        frag = f"#{split.fragment}" if split.fragment else ""
-        if not rel_path:
-            return frag or None
-        target = (source_md.parent / rel_path).resolve()
-        try:
-            repo_rel = target.relative_to(self.repo).as_posix()
-        except ValueError:
-            return None
-        if target in self.workflow_map:
-            return f"{self.workflow_map[target]}{frag}"
-        if (
-            (repo_rel == "CslibFrontier.lean" or repo_rel.startswith("CslibFrontier/"))
-            and repo_rel.endswith(".lean")
-            and not split.fragment
-        ):
-            api_rel = repo_rel[:-len(".lean")] + ".html"
-            if (self.docs / api_rel).is_file():
-                return f"../{api_rel}"
-        kind = "tree" if target.is_dir() else "blob"
-        quoted_rel = "/".join(quote(p) for p in repo_rel.split("/"))
-        return f"{self.repo_url}/{kind}/{quote(self.sha)}/{quoted_rel}{frag}"
-
-
-def render_inline(
-    raw: str,
-    *,
-    source_md: Path,
-    ref_defs: dict[str, str],
-    rewriter: WorkflowLinkRewriter,
-) -> str:
-    """Render inline Markdown to safe HTML, protecting code spans and explicit `<a id>` anchors."""
-    tokens: list[str] = []
-
-    def stash(rendered_html: str) -> str:
-        idx = len(tokens)
-        tokens.append(rendered_html)
-        return f"\x00T{idx}\x00"
-
-    def restore(s: str) -> str:
-        return re.sub(r"\x00T(\d+)\x00", lambda m: tokens[int(m.group(1))], s)
-
-    work = HTML_ANCHOR_RE.sub(lambda m: stash(f'<a id="{esc(m.group(1))}"></a>'), raw)
-    code_plain: dict[str, str] = {}
-
-    def replace_code(m: re.Match[str]) -> str:
-        body = m.group(2)
-        if len(body) >= 2 and body.startswith(" ") and body.endswith(" ") and body.strip():
-            body = body[1:-1]
-        ph = stash(f"<code>{esc(body)}</code>")
-        code_plain[ph] = body
-        return ph
-
-    work = CODE_SPAN_RE.sub(replace_code, work)
-
-    def format_label(label_text: str) -> str:
-        escaped = esc(label_text)
-        escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
-        escaped = re.sub(r"(?<!\w)\*([^\s*](?:.*?[^\s*])?)\*(?!\w)", r"<em>\1</em>", escaped)
-        return restore(escaped)
-
-    def build_link(label: str, url: str) -> str:
-        href = rewriter.rewrite(source_md, url)
-        inner = format_label(label)
-        if href is None:
-            return stash(inner)
-        return stash(f'<a href="{esc(href)}">{inner}</a>')
-
-    work = scan_inline_links(work, build_link)
-
-    def replace_ref_link(m: re.Match[str]) -> str:
-        label = m.group(1)
-        raw_key = m.group(2) or label
-        for ph, plain in code_plain.items():
-            raw_key = raw_key.replace(ph, f"`{plain}`")
-        key = " ".join(raw_key.split()).casefold()
-        url = ref_defs.get(key)
-        if url is None:
-            return m.group(0)
-        return build_link(label, url)
-
-    work = REF_LINK_RE.sub(replace_ref_link, work)
-    escaped = esc(work)
-    escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped, flags=re.DOTALL)
-    escaped = re.sub(
-        r"(?<![\w*])\*([^\s*](?:[^*]*?[^\s*])?)\*(?![\w*])",
-        r"<em>\1</em>",
-        escaped,
-    )
-    return restore(escaped)
-
-
-def render_markdown_document(
-    md_text: str,
-    *,
-    source_md: Path,
-    rewriter: WorkflowLinkRewriter,
-    assumption_lookup: dict[str, dict[str, str]] | None = None,
-) -> tuple[str, str, list[tuple[str, str]]]:
-    """Render Markdown `md_text` into `(title, body_html, [(h2_slug, h2_title)])`."""
-    lines = md_text.splitlines()
-    ref_defs: dict[str, str] = {}
-    fence: str | None = None
-    for line in lines:
-        fm = FENCE_RE.match(line)
-        if fence is not None:
-            if fm and fm.group(1)[0] == fence[0] and len(fm.group(1)) >= len(fence):
-                fence = None
-            continue
-        if fm:
-            fence = fm.group(1)
-            continue
-        rm = REF_DEF_RE.match(line)
-        if rm:
-            ref_defs[" ".join(rm.group(1).split()).casefold()] = rm.group(2)
-
-    heading_counts: dict[str, int] = {}
-    toc: list[tuple[str, str]] = []
-    doc_title = ""
-
-    def inline(s: str) -> str:
-        return render_inline(s, source_md=source_md, ref_defs=ref_defs, rewriter=rewriter)
-
-    def render_blocks(block_lines: list[str], *, allow_h1: bool = True) -> str:
-        nonlocal doc_title
-        out: list[str] = []
-        i = 0
-        n = len(block_lines)
-        while i < n:
-            line = block_lines[i]
-            stripped = line.strip()
-            if not stripped or REF_DEF_RE.match(line):
-                i += 1
-                continue
-            if stripped == "<!-- worked-example -->":
-                i += 1
-                inner: list[str] = []
-                while i < n and block_lines[i].strip() != "<!-- /worked-example -->":
-                    inner.append(block_lines[i])
-                    i += 1
-                if i < n:
-                    i += 1
-                out.append(
-                    '<aside class="csf-callout">'
-                    f"{render_blocks(inner, allow_h1=False)}</aside>"
-                )
-                continue
-            if stripped.startswith("<!--") and stripped.endswith("-->"):
-                i += 1
-                continue
-            fm = FENCE_RE.match(line)
-            if fm:
-                marker = fm.group(1)
-                lang = fm.group(2).strip().split()[0] if fm.group(2).strip() else ""
-                i += 1
-                code_lines: list[str] = []
-                while i < n:
-                    cm = FENCE_RE.match(block_lines[i])
-                    if cm and cm.group(1)[0] == marker[0] and len(cm.group(1)) >= len(marker):
-                        i += 1
-                        break
-                    code_lines.append(block_lines[i])
-                    i += 1
-                cls = f' class="language-{esc(lang)}"' if lang else ""
-                out.append(f"<pre><code{cls}>{esc(chr(10).join(code_lines))}</code></pre>")
-                continue
-            hm = HEADING_RE.match(line)
-            if hm:
-                level = len(hm.group(1))
-                raw_h = hm.group(2).strip()
-                slug = slugify_heading(raw_h, heading_counts)
-                rendered_h = inline(raw_h)
-                plain_h = clean_html_text(rendered_h)
-                if level == 1 and allow_h1 and not doc_title:
-                    doc_title = plain_h
-                    out.append(f'<h1 id="{esc(slug)}">{rendered_h}</h1>')
-                else:
-                    if level == 2 and allow_h1:
-                        toc.append((slug, plain_h))
-                    anchor = (
-                        f'<a class="csf-hanchor" href="#{esc(slug)}" '
-                        f'aria-label="Permalink to {esc(plain_h)}">#</a>'
-                        if level in (2, 3, 4) else ""
-                    )
-                    out.append(f'<h{level} id="{esc(slug)}">{rendered_h}{anchor}</h{level}>')
-                i += 1
-                continue
-            if HR_RE.match(line):
-                out.append("<hr/>")
-                i += 1
-                continue
-            if stripped.startswith(">"):
-                q_lines: list[str] = []
-                while i < n and block_lines[i].strip().startswith(">"):
-                    q_lines.append(re.sub(r"^\s*>\s?", "", block_lines[i]))
-                    i += 1
-                am = ALERT_RE.match(q_lines[0].strip()) if q_lines else None
-                if am:
-                    kind = am.group(1).upper()
-                    rest_first = am.group(2).strip()
-                    body_q = ([rest_first] if rest_first else []) + q_lines[1:]
-                    extra = (
-                        " csf-callout-caution" if kind == "CAUTION"
-                        else " csf-callout-warn" if kind == "WARNING"
-                        else " csf-callout-tip" if kind == "TIP"
-                        else ""
-                    )
-                    out.append(
-                        f'<aside class="csf-callout{extra}">'
-                        f'<p class="csf-callout-label">{esc(kind.title())}</p>'
-                        f"{render_blocks(body_q, allow_h1=False)}</aside>"
-                    )
-                else:
-                    out.append(f"<blockquote>{render_blocks(q_lines, allow_h1=False)}</blockquote>")
-                continue
-            if (
-                stripped.startswith("|")
-                and i + 1 < n
-                and TABLE_SEP_RE.match(block_lines[i + 1])
-            ):
-                headers = split_table_row(block_lines[i])
-                aligns = parse_table_alignments(block_lines[i + 1])
-                i += 2
-                rows_html: list[str] = []
-                is_assumption_tbl = (
-                    assumption_lookup is not None
-                    and len(headers) >= 2
-                    and headers[0].strip() == "Assumption"
-                    and headers[1].strip() == "Status"
-                )
-                while i < n and block_lines[i].strip().startswith("|"):
-                    cells = split_table_row(block_lines[i])
-                    row_attr = ""
-                    tds: list[str] = []
-                    for idx, h_cell in enumerate(headers):
-                        val = cells[idx] if idx < len(cells) else ""
-                        align = aligns[idx] if idx < len(aligns) else ""
-                        style = f' style="text-align:{align}"' if align else ""
-                        if is_assumption_tbl and idx == 0:
-                            key = val.strip().strip("`")
-                            ainfo = assumption_lookup.get(key) if assumption_lookup else None
-                            if ainfo:
-                                row_attr = f' id="{esc(ainfo["row_id"])}"'
-                                if ainfo["decl_url"]:
-                                    cell_html = (
-                                        f'<a href="../{esc(ainfo["decl_url"])}">'
-                                        f"<code>{esc(key)}</code></a>"
-                                    )
-                                    tds.append(f"<td{style}>{cell_html}</td>")
-                                    continue
-                        tds.append(f"<td{style}>{inline(val)}</td>")
-                    rows_html.append(f"<tr{row_attr}>{''.join(tds)}</tr>")
-                    i += 1
-                ths = "".join(
-                    f'<th scope="col"'
-                    f'{f" style=\"text-align:{aligns[idx]}\"" if idx < len(aligns) and aligns[idx] else ""}>'
-                    f"{inline(h)}</th>"
-                    for idx, h in enumerate(headers)
-                )
-                out.append(
-                    '<div class="csf-table-wrap"><table>'
-                    f"<thead><tr>{ths}</tr></thead>"
-                    f"<tbody>{''.join(rows_html)}</tbody></table></div>"
-                )
-                continue
-            lm = LIST_ITEM_RE.match(line)
-            if lm:
-                html_list, i = render_list(block_lines, i)
-                out.append(html_list)
-                continue
-            # Paragraph
-            para: list[str] = [line]
-            i += 1
-            while i < n:
-                nxt = block_lines[i]
-                ns = nxt.strip()
-                if (
-                    not ns
-                    or REF_DEF_RE.match(nxt)
-                    or ns.startswith("<!--")
-                    or FENCE_RE.match(nxt)
-                    or HEADING_RE.match(nxt)
-                    or HR_RE.match(nxt)
-                    or ns.startswith(">")
-                    or LIST_ITEM_RE.match(nxt)
-                    or (ns.startswith("|") and i + 1 < n and TABLE_SEP_RE.match(block_lines[i + 1]))
-                ):
-                    break
-                para.append(nxt)
-                i += 1
-            out.append(f"<p>{inline(chr(10).join(para))}</p>")
-        return "\n".join(out)
-
-    def render_list(block_lines: list[str], start: int) -> tuple[str, int]:
-        first = LIST_ITEM_RE.match(block_lines[start])
-        assert first is not None
-        base_indent = len(first.group(1))
-        ordered = first.group(2)[0].isdigit()
-        tag = "ol" if ordered else "ul"
-        start_attr = ""
-        if ordered:
-            first_num = int(re.match(r"\d+", first.group(2))[0])
-            if first_num != 1:
-                start_attr = f' start="{first_num}"'
-        items_html: list[str] = []
-        i = start
-        n = len(block_lines)
-        while i < n:
-            m = LIST_ITEM_RE.match(block_lines[i])
-            if not m or len(m.group(1)) != base_indent:
-                break
-            if (m.group(2)[0].isdigit()) != ordered:
-                break
-            item_text = [m.group(3)]
-            sub_chunks: list[str] = []
-            i += 1
-            while i < n:
-                cur = block_lines[i]
-                cs = cur.strip()
-                if not cs:
-                    # Stay inside list only if the next non-blank line is another same-level
-                    # item or indented continuation.
-                    k = i + 1
-                    while k < n and not block_lines[k].strip():
-                        k += 1
-                    if k >= n:
-                        i = k
-                        break
-                    nxt = block_lines[k]
-                    nm = LIST_ITEM_RE.match(nxt)
-                    nxt_indent = len(nxt) - len(nxt.lstrip(" "))
-                    if nm and len(nm.group(1)) == base_indent:
-                        i = k
-                        break
-                    if nxt_indent > base_indent:
-                        i = k
-                        continue
-                    i = k
-                    break
-                if REF_DEF_RE.match(cur):
-                    i += 1
-                    continue
-                nm = LIST_ITEM_RE.match(cur)
-                if nm:
-                    ind = len(nm.group(1))
-                    if ind <= base_indent:
-                        break
-                    sub_html, i = render_list(block_lines, i)
-                    sub_chunks.append(sub_html)
-                    continue
-                cur_indent = len(cur) - len(cur.lstrip(" "))
-                fm = FENCE_RE.match(cur)
-                if fm and cur_indent > base_indent:
-                    marker = fm.group(1)
-                    lang = fm.group(2).strip().split()[0] if fm.group(2).strip() else ""
-                    i += 1
-                    clines: list[str] = []
-                    while i < n:
-                        cm = FENCE_RE.match(block_lines[i])
-                        if cm and cm.group(1)[0] == marker[0] and len(cm.group(1)) >= len(marker):
-                            i += 1
-                            break
-                        clines.append(block_lines[i][min(cur_indent, len(block_lines[i])):])
-                        i += 1
-                    cls = f' class="language-{esc(lang)}"' if lang else ""
-                    sub_chunks.append(f"<pre><code{cls}>{esc(chr(10).join(clines))}</code></pre>")
-                    continue
-                if cur_indent > base_indent or not (
-                    HEADING_RE.match(cur) or HR_RE.match(cur) or cs.startswith(("|", ">", "<!--"))
-                ):
-                    item_text.append(cur.strip())
-                    i += 1
-                    continue
-                break
-            body = inline(" ".join(t for t in item_text if t))
-            if sub_chunks:
-                body = body + "\n" + "\n".join(sub_chunks)
-            items_html.append(f"<li>{body}</li>")
-        return f"<{tag}{start_attr}>{''.join(items_html)}</{tag}>", i
-
-    rendered = render_blocks(lines, allow_h1=True)
-    return doc_title, rendered, toc
-
-
-def build_workflows(
-    *,
-    docs: Path,
-    repo: Path,
-    sha: str,
-    repo_url: str,
-    assumptions: list[dict[str, str]],
-) -> list[dict[str, str]]:
-    """Render maintained procedure docs to `docs/workflows/` and return search index entries."""
-    available: list[tuple[str, Path, str, str, str]] = []
-    workflow_map: dict[Path, str] = {}
-    for out_name, rel_src, nav_label, group in WORKFLOW_SPECS:
-        src = (repo / rel_src).resolve()
-        if src.is_file():
-            available.append((out_name, src, rel_src, nav_label, group))
-            workflow_map[src] = out_name
-    if not available:
-        return []
-
-    wf_dir = docs / "workflows"
-    wf_dir.mkdir(parents=True, exist_ok=True)
-    rewriter = WorkflowLinkRewriter(
-        repo=repo, docs=docs, sha=sha, repo_url=repo_url, workflow_map=workflow_map,
-    )
-    assumption_lookup = {a["name"]: a for a in assumptions}
-    search_items: list[dict[str, str]] = []
-
-    def sidebar_html(current_out: str) -> str:
-        chunks: list[str] = []
-        last_group = None
-        for out_name, _, _, nav_label, group in available:
-            if group != last_group:
-                chunks.append(f'<div class="csf-wf-group">{esc(group)}</div>')
-                last_group = group
-            cur = ' aria-current="page"' if out_name == current_out else ""
-            chunks.append(f'<a href="{esc(out_name)}"{cur}>{esc(nav_label)}</a>')
-        return "\n".join(chunks)
-
-    directory_cards = ""
-    if len(available) > 1:
-        cards = [
-            f'<a class="csf-wf-card" href="{esc(out_name)}">'
-            f"<b>{esc(nav_label)}</b><span><code>{esc(rel_src)}</code></span></a>"
-            for out_name, _, rel_src, nav_label, _ in available
-            if out_name != "index.html"
-        ]
-        directory_cards = (
-            '<h2 id="published-pages">Maintained pages published here</h2>\n'
-            f'<div class="csf-wf-cards">{"".join(cards)}</div>'
-        )
-
-    favicon_link = '<link rel="icon" href="../favicon.svg">\n' if (docs / "favicon.svg").is_file() else ""
-    short_sha = sha[:12]
-    for out_name, src, rel_src, nav_label, group in available:
-        raw_md = src.read_text(encoding="utf-8")
-        title, body_html, toc = render_markdown_document(
-            raw_md,
-            source_md=src,
-            rewriter=rewriter,
-            assumption_lookup=(assumption_lookup if out_name == "assumptions.html" else None),
-        )
-        page_title = title or nav_label
-        toc_html = ""
-        if len(toc) >= 3:
-            items = "".join(f'<li><a href="#{esc(slug)}">{esc(lbl)}</a></li>' for slug, lbl in toc)
-            toc_html = (
-                '<details class="csf-wf-toc"><summary>On this page</summary>'
-                f"<ul>{items}</ul></details>\n"
-            )
-        extra_tail = f"\n{directory_cards}" if out_name == "index.html" else ""
-        src_url = f"{repo_url}/blob/{quote(sha)}/{rel_src}"
-        page_html = (
-            "<!doctype html>\n"
-            '<html lang="en" data-csf-surface="workflows"><head>\n'
-            '<meta charset="utf-8">\n'
-            '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-            f"<title>{esc(page_title)} · cslib-frontier workflows</title>\n"
-            f"{favicon_link}"
-            "</head><body>\n"
-            '<div class="csf-wf-layout">\n'
-            f'<aside class="csf-wf-side" aria-label="Workflow pages">\n{sidebar_html(out_name)}\n</aside>\n'
-            '<article class="csf-wf-article">\n'
-            '<div class="csf-wf-meta">'
-            f"<span>Maintained procedure · <code>{esc(rel_src)}</code></span>"
-            f'<a href="{esc(src_url)}">Markdown source at <code>{esc(short_sha)}</code></a>'
-            "</div>\n"
-            f"{toc_html}{body_html}{extra_tail}\n"
-            "</article>\n"
-            "</div>\n"
-            "</body></html>\n"
-        )
-        (wf_dir / out_name).write_text(page_html, encoding="utf-8")
-        page_url = "workflows/" if out_name == "index.html" else f"workflows/{out_name}"
-        search_items.append({
-            "title": page_title,
-            "kind": "Workflow",
-            "subtitle": f"{group} · {rel_src}",
-            "url": page_url,
-            "keywords": f"{nav_label} {rel_src} manual workflow",
-        })
-        for slug, sec_title in toc:
-            search_items.append({
-                "title": sec_title,
-                "kind": "Workflow",
-                "subtitle": page_title,
-                "url": f"{page_url}#{slug}",
-                "keywords": f"{nav_label} {rel_src}",
-            })
-    return search_items
-
-
 # ---------------------------------------------------------------------------
 # Navigation bar and shell injection
 # ---------------------------------------------------------------------------
@@ -2809,6 +2720,8 @@ def site_nav_items(docs: Path) -> list[tuple[str, str, str]]:
         ("guide", "Guide", "guide/"),
         ("results", "Results", "viz/results.html"),
         ("textbooks", "Textbooks", "viz/textbooks.html"),
+        ("standards", "Standards", "viz/standards.html"),
+        ("crypto-graph", "Crypto Graph", "viz/crypto-graph.html"),
         ("classes", "Classes", "class-inclusions/"),
         ("maps", "Maps", "maps/"),
         ("playground", "Playgrounds", "playground/"),
@@ -2832,6 +2745,10 @@ def active_nav_key(rel_page: str) -> str:
         return "results"
     if rel_page == "viz/textbooks.html":
         return "textbooks"
+    if rel_page == "viz/standards.html":
+        return "standards"
+    if rel_page == "viz/crypto-graph.html":
+        return "crypto-graph"
     if rel_page.startswith("class-inclusions/"):
         return "classes"
     if rel_page.startswith("maps/"):
@@ -2861,17 +2778,26 @@ def detect_surface(rel_page: str, text: str) -> str:
     return "subsite"
 
 
-def render_topbar(root: str, nav_items: list[tuple[str, str, str]], active: str) -> str:
+def render_topbar(
+    root: str,
+    nav_items: list[tuple[str, str, str]],
+    active: str,
+    *,
+    sha: str = "",
+    build_date: str = "",
+) -> str:
     home_cur = ' aria-current="page"' if active == "home" else ""
     links = "".join(
         f'<a href="{esc(root + url)}"'
         f'{" aria-current=\"page\"" if key == active else ""}>{esc(label)}</a>'
         for key, label, url in nav_items
     )
+    sha_attr = f' data-csf-sha="{esc(sha)}"' if sha else ""
+    date_attr = f' data-csf-date="{esc(build_date)}"' if build_date else ""
     return (
         f"{SHELL_BAR_START}"
         f'<div id="csf-topbar" class="csf-topbar" role="navigation" '
-        f'aria-label="cslib-frontier site" data-csf-root="{esc(root)}">'
+        f'aria-label="cslib-frontier site" data-csf-root="{esc(root)}"{sha_attr}{date_attr}>'
         '<div class="csf-topbar-inner">'
         f'<a class="csf-brand" href="{esc(root)}"{home_cur}>cslib-frontier</a>'
         f'<div class="csf-links">{links}</div>'
@@ -2880,6 +2806,9 @@ def render_topbar(root: str, nav_items: list[tuple[str, str, str]], active: str)
         'aria-label="Search site (Command or Control K)">'
         '<span aria-hidden="true">⌕</span><span class="csf-search-label">Search</span>'
         '<kbd data-csf-kbd>⌘K</kbd></button>'
+        '<button type="button" class="csf-cite-btn" data-csf-open-cite '
+        'aria-label="Cite this page (BibTeX)" title="Cite this page (BibTeX)">'
+        '<span aria-hidden="true">❝</span><span class="csf-cite-label">Cite</span></button>'
         '<button type="button" class="csf-theme-btn" data-csf-toggle-theme '
         'aria-label="Switch light or dark theme">◐</button>'
         "</div></div></div>"
@@ -2904,7 +2833,12 @@ def render_head_injection(root: str) -> str:
 
 
 def inject_shell_into_page(
-    page: Path, docs: Path, nav_items: list[tuple[str, str, str]],
+    page: Path,
+    docs: Path,
+    nav_items: list[tuple[str, str, str]],
+    *,
+    sha: str = "",
+    build_date: str = "",
 ) -> bool:
     """Inject (or idempotently refresh) the global top bar and shell assets in `page`."""
     rel_page = page.relative_to(docs).as_posix()
@@ -2928,7 +2862,7 @@ def inject_shell_into_page(
 
     updated = re.sub(r"<html\b[^>]*>", set_html_surface, cleaned, count=1, flags=re.IGNORECASE)
     head_block = render_head_injection(root)
-    bar_block = render_topbar(root, nav_items, active)
+    bar_block = render_topbar(root, nav_items, active, sha=sha, build_date=build_date)
     updated = re.sub(r"</head>", lambda _: head_block + "</head>", updated, count=1, flags=re.IGNORECASE)
     updated = re.sub(
         r"<body\b[^>]*>",
@@ -2992,315 +2926,6 @@ def preserve_api_index(docs: Path) -> None:
     api_page.write_text(updated, encoding="utf-8")
 
 
-DROPIN_KIND_MAP: dict[str, str] = {
-    "result": "Result",
-    "results": "Result",
-    "theorem": "Result",
-    "guide": "Guide",
-    "chapter": "Guide",
-    "tutorial": "Guide",
-    "class": "Class",
-    "classes": "Class",
-    "complexity-class": "Class",
-    "separation": "Class",
-    "inclusion": "Class",
-    "assumption": "Assumption",
-    "assumptions": "Assumption",
-    "crypto-assumption": "Assumption",
-    "hardness-assumption": "Assumption",
-    "textbook": "Textbook",
-    "textbooks": "Textbook",
-    "book": "Textbook",
-    "audit": "Textbook",
-    "map": "Map",
-    "maps": "Map",
-    "problem": "Map",
-    "reduction": "Map",
-    "encoding": "Map",
-    "crypto-scheme": "Map",
-    "algorithm": "Map",
-    "data-structure": "Map",
-    "model": "Map",
-    "blueprint": "Map",
-    "errata": "Map",
-    "playground": "Playground",
-    "playgrounds": "Playground",
-    "sandbox": "Playground",
-    "demo": "Playground",
-    "workflow": "Workflow",
-    "workflows": "Workflow",
-    "manual": "Workflow",
-    "procedure": "Workflow",
-    "page": "Page",
-    "pages": "Page",
-    "observatory": "Page",
-    "stats": "Page",
-}
-
-
-def normalize_dropin_kind(raw_kind: object, default_kind: str) -> tuple[str, str]:
-    """Map sub-site `search-index.json` `kind` values to canonical palette categories.
-
-    Returns `(canonical_kind, extra_keywords)` so domain-specific labels such as `"errata"`,
-    `"crypto-scheme"`, `"encoding"`, or `"separation"` remain searchable by keyword while still
-    surfacing under standard filter chips.
-    """
-    raw = " ".join(str(raw_kind or "").split())
-    if not raw:
-        return default_kind, ""
-    low = raw.lower()
-    canonical = DROPIN_KIND_MAP.get(low, default_kind)
-    if low == canonical.lower():
-        return canonical, ""
-    spaced = low.replace("-", " ").replace("_", " ")
-    extra = f"{low} {spaced}" if spaced != low else low
-    return canonical, extra
-
-
-def coerce_keywords(raw_keywords: object) -> str:
-    """Flatten string or sequence `keywords` fields from `search-index.json` files."""
-    if raw_keywords is None:
-        return ""
-    if isinstance(raw_keywords, (list, tuple, set)):
-        return " ".join(str(item) for item in raw_keywords if item is not None)
-    return str(raw_keywords)
-
-def build_search_index(
-    *,
-    docs: Path,
-    nav_items: list[tuple[str, str, str]],
-    viz_results_data: dict | None,
-    viz_textbooks_data: dict | None,
-    class_info: dict[str, object],
-    assumptions: list[dict[str, str]],
-    guide_items: list[dict[str, str]],
-    workflow_items: list[dict[str, str]],
-    decl_links: dict[str, str],
-    anchor_cache: dict[Path, set[str]],
-) -> list[dict[str, str]]:
-    """Build the compact root-relative search index written to `site-search.json`."""
-    items: list[dict[str, str]] = []
-    seen: set[tuple[str, str, str]] = set()
-    seen_page_urls: set[str] = set()
-
-    def canonical_page_url(norm_url: str) -> str:
-        before_hash, has_hash, frag = norm_url.partition("#")
-        path_part, has_q, query = before_hash.partition("?")
-        if path_part == "index.html":
-            path_part = ""
-        elif path_part.endswith("/index.html"):
-            path_part = path_part[:-len("index.html")]
-        q = f"?{query}" if has_q and query else ""
-        f = f"#{frag}" if has_hash and frag else ""
-        return f"{path_part}{q}{f}"
-
-    def add(title: str, kind: str, subtitle: str, url: str, keywords: str = "") -> None:
-        norm_url = normalize_search_url(url)
-        clean_title = " ".join(title.split())
-        if not clean_title or norm_url is None:
-            return
-        if not doc_exists(docs, norm_url):
-            return
-        if kind == "Page":
-            canon_url = canonical_page_url(norm_url)
-            if canon_url in seen_page_urls:
-                return
-            seen_page_urls.add(canon_url)
-        key = (kind, clean_title, norm_url)
-        if key in seen:
-            return
-        seen.add(key)
-        entry = {
-            "title": clean_title,
-            "kind": kind,
-            "subtitle": " ".join(subtitle.split())[:180],
-            "url": norm_url,
-            "keywords": " ".join(keywords.split())[:220],
-        }
-        items.append(entry)
-
-    # 1. Core site pages
-    add("cslib-frontier Home", "Page", "Project landing page, tracks and flagship results", "./")
-    for _, label, url in nav_items:
-        add(label, "Page", f"cslib-frontier · {url or 'home'}", url)
-    for extra_title, extra_sub, extra_url in (
-        ("API Declaration Search", "Search every CslibFrontier and Cslib declaration", "search.html"),
-        ("Tactics Reference", "Custom tactics documented by doc-gen4", "tactics.html"),
-        ("Foundational Types", "Foundational Lean types overview", "foundational_types.html"),
-        ("Bibliography", "Cited textbooks and papers (references.bib)", "references.html"),
-        ("Modules Explorer", "Dependency counts and declarations per module", "viz/modules.html"),
-        ("Library Areas", "Growth and structure across research areas", "viz/areas.html"),
-        ("Pull Requests", "Pull request history and activity view", "viz/prs.html"),
-        ("Worker Activity", "Disclosed contributor and agent activity", "viz/agents.html"),
-        ("Source History Dashboard", "Daily Tokei line-count series and CSV/JSON exports", "stats/"),
-    ):
-        add(extra_title, "Page", extra_sub, extra_url)
-
-    # 2. Checked guide chapters & sections
-    for gi in guide_items:
-        add(gi["title"], "Guide", gi["subtitle"], gi["url"], gi.get("keywords", ""))
-
-    # 3. Maintained workflow pages & sections
-    for wi in workflow_items:
-        add(wi["title"], "Workflow", wi["subtitle"], wi["url"], wi.get("keywords", ""))
-
-    # 4. Drop-in `<subsite>/search-index.json` files (used by `/maps/`, `/playground/`, etc.)
-    dropin_class_titles: set[str] = set()
-    dropin_assumption_titles: set[str] = set()
-    for idx_file in sorted(docs.glob("*/search-index.json")):
-        try:
-            raw_list = json.loads(idx_file.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(raw_list, list):
-            continue
-        sub = idx_file.parent.name
-        default_kind = (
-            "Map" if sub == "maps"
-            else "Playground" if sub == "playground"
-            else "Class" if sub == "class-inclusions"
-            else "Guide" if sub == "guide"
-            else "Result" if sub == "viz"
-            else "Page"
-        )
-        for row in raw_list:
-            if not isinstance(row, dict):
-                continue
-            canonical_kind, extra_kw = normalize_dropin_kind(row.get("kind"), default_kind)
-            kw_str = coerce_keywords(row.get("keywords"))
-            combined_kw = f"{kw_str} {extra_kw}".strip() if extra_kw else kw_str
-            row_title = " ".join(str(row.get("title", "")).split())
-            before_len = len(items)
-            add(
-                row_title,
-                canonical_kind,
-                str(row.get("subtitle", "")),
-                str(row.get("url", "")),
-                combined_kw,
-            )
-            if len(items) > before_len:
-                if canonical_kind == "Class":
-                    dropin_class_titles.add(row_title)
-                    dropin_class_titles.add(base_class_label(row_title))
-                elif canonical_kind == "Assumption":
-                    dropin_assumption_titles.add(row_title)
-
-    # 5. Sibling pages in `maps/` and `playground/` (fallback when no search-index.json entry)
-    for sub, kind in (("maps", "Map"), ("playground", "Playground")):
-        for url, label in discover_subsite_pages(docs, sub):
-            add(label, kind, f"Interactive {kind.lower()}", url, sub)
-
-    # 6. Complexity classes & proved class-relation theorems
-    classes: list[str] = class_info.get("classes", [])  # type: ignore[assignment]
-    for cls_name in classes:
-        if cls_name in dropin_class_titles:
-            continue
-        add(
-            cls_name,
-            "Class",
-            "Complexity class · inclusion and separation grid",
-            "class-inclusions/",
-            f"complexity class {cls_name} subset separation",
-        )
-    class_theorems: list[tuple[str, str, str]] = class_info.get("theorems", [])  # type: ignore[assignment]
-    for stmt, decl, url in class_theorems:
-        add(stmt, "Class", decl, url, f"complexity inclusion separation {decl}")
-
-    # 7. Cryptographic hardness & security assumptions
-    has_assumptions_page = doc_exists(docs, "workflows/assumptions.html")
-    for a in assumptions:
-        if a["name"] in dropin_assumption_titles or a["full_name"] in dropin_assumption_titles:
-            continue
-        target = a["decl_url"] or (
-            f"workflows/assumptions.html#{a['row_id']}" if has_assumptions_page else ""
-        )
-        if not target:
-            continue
-        sub_parts = [a["status"], a["section"]]
-        if a["source"]:
-            sub_parts.append(a["source"][:90])
-        add(
-            a["name"],
-            "Assumption",
-            " · ".join(p for p in sub_parts if p),
-            target,
-            f"crypto assumption {a['full_name']} {a['status']}",
-        )
-
-    # 8. Registered cited results
-    has_viz_results = doc_exists(docs, "viz/results.html")
-    if viz_results_data:
-        r_rows = viz_results_data.get("results", {}).get("results", [])
-        if isinstance(r_rows, list):
-            for r in r_rows:
-                if not isinstance(r, dict):
-                    continue
-                rid = str(r.get("id", ""))
-                title = str(r.get("title", ""))
-                topic = str(r.get("topic", ""))
-                sources = r.get("sources") or []
-                src_label = ""
-                bib_keys: list[str] = []
-                for s in sources:
-                    if isinstance(s, list) and s:
-                        bib = str(s[0] or "")
-                        thm = str(s[1] or "") if len(s) > 1 else ""
-                        if bib:
-                            bib_keys.append(bib)
-                        if not src_label:
-                            src_label = f"{bib} {thm}".strip()
-                thms = r.get("theorems") or []
-                thm_names = [str(t[0]) for t in thms if isinstance(t, list) and t and t[0]]
-                target_url = f"viz/results.html#r={quote(rid)}" if (has_viz_results and rid) else ""
-                if not target_url and thm_names:
-                    target_url = resolve_verified_decl_url(
-                        docs, decl_links, anchor_cache, *thm_names
-                    ) or ""
-                if not target_url:
-                    continue
-                subtitle = " · ".join(p for p in (topic, src_label) if p)
-                short_thms = " ".join(n.rsplit(".", 1)[-1] for n in thm_names[:4])
-                add(
-                    title,
-                    "Result",
-                    subtitle,
-                    target_url,
-                    f"{rid} {' '.join(bib_keys)} {short_thms}",
-                )
-
-    # 9. Textbook audit entries
-    if viz_textbooks_data and doc_exists(docs, "viz/textbooks.html"):
-        books = viz_textbooks_data.get("textbooks", {}).get("books", [])
-        if isinstance(books, list):
-            for book in books:
-                if not isinstance(book, dict):
-                    continue
-                bkey = str(book.get("key", "")).strip()
-                btitle = str(book.get("title", "Textbook"))
-                rows = book.get("rows") or []
-                for row in rows:
-                    if not isinstance(row, list) or len(row) < 8:
-                        continue
-                    item_id, _ch, row_title, _cls, status, _line, thms, rids = row[:8]
-                    label = f"{btitle.split('(')[0].strip()} {item_id}"
-                    if row_title:
-                        label = f"{label}: {row_title}"
-                    if isinstance(rids, list) and rids and has_viz_results:
-                        url = f"viz/results.html#r={quote(str(rids[0]), safe='')}"
-                    elif bkey:
-                        item_str = str(item_id or "").strip()
-                        url = (
-                            f"viz/textbooks.html#book={quote(bkey, safe='')}&q={quote(item_str, safe='')}"
-                            if item_str else f"viz/textbooks.html#book={quote(bkey, safe='')}"
-                        )
-                    else:
-                        url = "viz/textbooks.html"
-                    kw_thms = " ".join(str(t) for t in (thms or [])[:3])
-                    add(label, "Textbook", f"{status} · {btitle}", url, kw_thms)
-
-    return items
-
-
 # ---------------------------------------------------------------------------
 # Project landing page (`/index.html`)
 # ---------------------------------------------------------------------------
@@ -3360,6 +2985,7 @@ def collect_site_metrics(
     viz_index_data: dict | None,
     viz_results_data: dict | None,
     viz_textbooks_data: dict | None,
+    viz_standards_data: dict | None = None,
     class_info: dict[str, object],
     assumptions: list[dict[str, str]],
     bib_keys: set[str],
@@ -3436,6 +3062,29 @@ def collect_site_metrics(
                     if cls_val.startswith("Covered"):
                         audited_covered += 1
 
+    standards_count = 0
+    standards_foundations = 0
+    standards_test_vectors = 0
+    standards_security_proofs = 0
+    if viz_standards_data:
+        sp = viz_standards_data.get("standards") or {}
+        if isinstance(sp, dict):
+            slist = sp.get("standards")
+            if isinstance(slist, list):
+                for s in slist:
+                    if not isinstance(s, dict):
+                        continue
+                    bs = s.get("badges") or []
+                    is_foundations = bool(s.get("foundations_only")) or ("Foundations only" in bs)
+                    if is_foundations:
+                        standards_foundations += 1
+                        continue
+                    standards_count += 1
+                    if "Test Vectors" in bs:
+                        standards_test_vectors += 1
+                    if "Security Proof" in bs:
+                        standards_security_proofs += 1
+
     std_assumptions = sum(1 for a in assumptions if a["status"] == "standard")
     return {
         "sha": sha,
@@ -3449,6 +3098,10 @@ def collect_site_metrics(
         "audited_total": audited_total,
         "audited_formalizable": audited_formalizable,
         "audited_covered": audited_covered,
+        "standards_count": standards_count,
+        "standards_foundations": standards_foundations,
+        "standards_test_vectors": standards_test_vectors,
+        "standards_security_proofs": standards_security_proofs,
         "class_count": len(class_info.get("classes", [])),  # type: ignore[arg-type]
         "class_theorems": len(class_info.get("theorems", [])),  # type: ignore[arg-type]
         "assumptions_count": len(assumptions),
@@ -3492,37 +3145,31 @@ def render_homepage(
     ctas: list[str] = []
     if doc_exists(docs, "guide/"):
         ctas.append('<a class="csf-btn csf-btn-primary" href="guide/">Read the Guide</a>')
-    if doc_exists(docs, "viz/results.html"):
-        ctas.append('<a class="csf-btn" href="viz/results.html">Explore Results</a>')
-    if doc_exists(docs, "class-inclusions/"):
-        ctas.append('<a class="csf-btn" href="class-inclusions/">Complexity Classes</a>')
-    if doc_exists(docs, "maps/"):
-        ctas.append('<a class="csf-btn" href="maps/">Domain Maps</a>')
-    if doc_exists(docs, "playground/"):
-        ctas.append('<a class="csf-btn" href="playground/">Playgrounds</a>')
-    if doc_exists(docs, "search.html"):
-        ctas.append('<a class="csf-btn" href="search.html">API Search</a>')
-    if doc_exists(docs, "workflows/"):
-        ctas.append('<a class="csf-btn" href="workflows/">Contributor Workflows</a>')
+    for url, label in (
+        ("viz/results.html", "Explore Results"),
+        ("viz/standards.html", "Crypto Standards"),
+        ("class-inclusions/", "Complexity Classes"),
+        ("maps/", "Domain Maps"),
+        ("playground/", "Playgrounds"),
+        ("search.html", "API Search"),
+        ("workflows/", "Contributor Workflows"),
+    ):
+        if doc_exists(docs, url):
+            ctas.append(f'<a class="csf-btn" href="{url}">{label}</a>')
 
     # Live metric tiles
     metric_tiles: list[str] = []
 
     def add_metric(val: str, lbl: str, sub: str, url: str) -> None:
+        contents = (
+            f'<span class="csf-metric-val">{esc(val)}</span>'
+            f'<span class="csf-metric-lbl">{esc(lbl)}</span>'
+            f'<span class="csf-metric-sub">{esc(sub)}</span>'
+        )
         if url and doc_exists(docs, url):
-            metric_tiles.append(
-                f'<a class="csf-metric" href="{esc(url)}">'
-                f'<span class="csf-metric-val">{esc(val)}</span>'
-                f'<span class="csf-metric-lbl">{esc(lbl)}</span>'
-                f'<span class="csf-metric-sub">{esc(sub)}</span></a>'
-            )
+            metric_tiles.append(f'<a class="csf-metric" href="{esc(url)}">{contents}</a>')
         else:
-            metric_tiles.append(
-                '<div class="csf-metric">'
-                f'<span class="csf-metric-val">{esc(val)}</span>'
-                f'<span class="csf-metric-lbl">{esc(lbl)}</span>'
-                f'<span class="csf-metric-sub">{esc(sub)}</span></div>'
-            )
+            metric_tiles.append(f'<div class="csf-metric">{contents}</div>')
 
     if int(metrics["modules"]):  # type: ignore[arg-type]
         sub = (
@@ -3558,6 +3205,19 @@ def render_homepage(
             "Registered cited results",
             sub,
             "viz/results.html",
+        )
+    if int(metrics.get("standards_count") or 0):  # type: ignore[arg-type]
+        stv = int(metrics.get("standards_test_vectors") or 0)  # type: ignore[arg-type]
+        ssp = int(metrics.get("standards_security_proofs") or 0)  # type: ignore[arg-type]
+        sfo = int(metrics.get("standards_foundations") or 0)  # type: ignore[arg-type]
+        std_sub = f"{stv} test vectors · {ssp} security proofs"
+        if sfo:
+            std_sub += f" · {sfo} foundations-only"
+        add_metric(
+            fmt_int(int(metrics["standards_count"])),  # type: ignore[arg-type]
+            "Cryptographic standards",
+            std_sub,
+            "viz/standards.html",
         )
     if int(metrics["class_count"]):  # type: ignore[arg-type]
         ct = int(metrics["class_theorems"])  # type: ignore[arg-type]
@@ -3597,17 +3257,31 @@ def render_homepage(
             "and fixed-point logic.",
             guide_links,
         ))
-    if doc_exists(docs, "viz/results.html") or doc_exists(docs, "viz/textbooks.html"):
+    if (
+        doc_exists(docs, "viz/results.html")
+        or doc_exists(docs, "viz/textbooks.html")
+        or doc_exists(docs, "viz/standards.html")
+    ):
+        has_standards = doc_exists(docs, "viz/standards.html")
         track_cards.append(card(
             "--csf-s2",
-            "Explore Results & Books",
-            "viz/results.html" if doc_exists(docs, "viz/results.html") else "viz/textbooks.html",
+            "Explore Results, Books & Standards" if has_standards else "Explore Results & Books",
+            (
+                "viz/results.html" if doc_exists(docs, "viz/results.html")
+                else "viz/standards.html" if has_standards
+                else "viz/textbooks.html"
+            ),
             "Inspect registered theorems alongside their source citations, explicit scope notes, "
             "and transitive declaration cones, or track chapter-by-chapter formalization status "
-            "against Arora–Barak and Goldreich.",
+            + (
+                "across textbooks and browse IETF/CFRG, NIST, and C2SP cryptographic standards."
+                if has_standards
+                else "across textbooks."
+            ),
             [
                 ("viz/results.html", "Registered results"),
                 ("viz/textbooks.html", "Textbook coverage"),
+                ("viz/standards.html", "Crypto standards"),
                 ("references.html", "Bibliography"),
             ],
         ))
@@ -3677,6 +3351,7 @@ def render_homepage(
             "request history, disclosed worker activity, and daily Tokei line-count exports.",
             [
                 ("viz/", "Nightly briefing"),
+                ("viz/crypto-graph.html", "Crypto graph"),
                 ("viz/modules.html", "Modules"),
                 ("viz/areas.html", "Areas"),
                 ("viz/prs.html", "Pull requests"),
@@ -3745,6 +3420,7 @@ def render_homepage(
         ("workflows/agent-operations.html", "Agent operations"),
     ])
 
+    cff_ref = quote(sha) if re.fullmatch(r"[0-9a-f]{7,40}", sha) else "main"
     return (
         "<!doctype html>\n"
         '<html lang="en" data-site-shell="home" data-csf-surface="home"><head>\n'
@@ -3804,7 +3480,8 @@ def render_homepage(
         "</div>\n"
         "</main>\n"
         '<footer class="csf-footer">'
-        f"<span>Built from commit {commit_link}{when_note} · Apache 2.0 license.</span>"
+        f"<span>Built from commit {commit_link}{when_note} · Apache 2.0 license · "
+        f'<a href="{esc(repo_url)}/blob/{esc(cff_ref)}/CITATION.cff">CITATION.cff</a>.</span>'
         f'<a class="csf-footer-badge" href="{esc(NAMESPACE_URL)}">'
         f'<img src="{esc(NAMESPACE_BADGE_URL)}" alt="CI powered by Namespace" height="20"></a>'
         f'<span><a href="{esc(repo_url)}">cslib-community/cslib-frontier</a> · '
@@ -3820,21 +3497,8 @@ def render_homepage(
 
 def collect_shell_target_pages(docs: Path) -> list[Path]:
     """Return all HTML pages that receive the shared global top navigation bar."""
-    targets: list[Path] = []
-    index_page = docs / "index.html"
-    if index_page.is_file():
-        targets.append(index_page)
-    for name in DOCGEN_SHELL_PAGES:
-        p = docs / name
-        if p.is_file():
-            targets.append(p)
-    guide_dir = docs / "guide"
-    if guide_dir.is_dir():
-        for p in sorted(guide_dir.rglob("*.html")):
-            parts = p.relative_to(guide_dir).parts
-            if any(part.startswith("-") or part == "find" for part in parts):
-                continue
-            targets.append(p)
+    targets = [docs / name for name in ("index.html", *DOCGEN_SHELL_PAGES) if (docs / name).is_file()]
+    targets.extend(guide_pages(docs))
     for sub in ("viz", "class-inclusions", "stats", "workflows", "maps", "playground"):
         sub_dir = docs / sub
         if not sub_dir.is_dir():
@@ -3845,6 +3509,42 @@ def collect_shell_target_pages(docs: Path) -> list[Path]:
                 continue
             targets.append(p)
     return targets
+
+
+def load_citation_meta(repo: Path) -> dict[str, str]:
+    """Read title, collective author, site URL and repository URL from `CITATION.cff` if present."""
+    meta = {
+        "title": "cslib-frontier",
+        "author": "The cslib-frontier contributors",
+        "siteUrl": API_DOCS_URL,
+        "repoUrl": DEFAULT_REPO_URL,
+    }
+    cff_path = repo / "CITATION.cff"
+    if not cff_path.is_file():
+        return meta
+    in_authors = False
+    for raw_line in cff_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not raw_line.strip() or raw_line.lstrip().startswith("#"):
+            continue
+        if not raw_line[0].isspace():
+            in_authors = raw_line.startswith("authors:")
+            m = re.match(r"^(title|url|repository-code):\s*(.+?)\s*$", raw_line)
+            if m:
+                val = m.group(2).strip().strip("'\"")
+                if m.group(1) == "title" and val:
+                    meta["title"] = val
+                elif m.group(1) == "url" and val:
+                    meta["siteUrl"] = val.rstrip("/") + "/"
+                elif m.group(1) == "repository-code" and val:
+                    meta["repoUrl"] = val.rstrip("/")
+        elif in_authors:
+            m = re.match(r"^\s*-\s+name:\s*(.+?)\s*$", raw_line)
+            if m:
+                val = m.group(1).strip().strip("'\"")
+                if val:
+                    meta["author"] = val
+                    in_authors = False
+    return meta
 
 
 def build_site_shell(
@@ -3865,12 +3565,14 @@ def build_site_shell(
     # Write shared static shell assets first so link checks see them immediately.
     (docs / "site-shell.css").write_text(SITE_SHELL_CSS, encoding="utf-8")
     (docs / "site-shell.js").write_text(SITE_SHELL_JS, encoding="utf-8")
+    (docs / "site-cite.js").write_text(SITE_CITE_JS, encoding="utf-8")
 
     decl_links, decl_counts = load_declaration_index(docs)
     bib_keys = load_bibliography_keys(docs, repo)
     viz_index_data = extract_embedded_json(docs / "viz/index.html")
     viz_results_data = extract_embedded_json(docs / "viz/results.html")
     viz_textbooks_data = extract_embedded_json(docs / "viz/textbooks.html")
+    viz_standards_data = extract_embedded_json(docs / "viz/standards.html")
     class_info = parse_class_inclusions(docs)
     assumptions = parse_assumptions_inventory(repo, docs, decl_links, anchor_cache)
     guide_chapters, guide_items = discover_guide_entries(docs)
@@ -3882,10 +3584,29 @@ def build_site_shell(
         viz_index_data=viz_index_data,
         viz_results_data=viz_results_data,
         viz_textbooks_data=viz_textbooks_data,
+        viz_standards_data=viz_standards_data,
         class_info=class_info,
         assumptions=assumptions,
         bib_keys=bib_keys,
         fallback_sha=fallback_sha,
+    )
+
+    cite_meta = load_citation_meta(repo)
+    raw_sha = str(metrics["sha"])
+    clean_sha = raw_sha if re.fullmatch(r"[0-9a-f]{7,40}", raw_sha) else ""
+    raw_date = str(metrics["build_date"]).split()[0] if metrics["build_date"] else ""
+    clean_date = raw_date if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_date) else ""
+    site_meta_payload = {
+        "title": cite_meta["title"],
+        "author": cite_meta["author"],
+        "siteUrl": cite_meta["siteUrl"],
+        "repoUrl": str(metrics["repo_url"]) or cite_meta["repoUrl"],
+        "sha": clean_sha,
+        "buildDate": clean_date,
+    }
+    (docs / "site-meta.json").write_text(
+        json.dumps(site_meta_payload, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
     )
 
     workflow_items = build_workflows(
@@ -3918,6 +3639,7 @@ def build_site_shell(
         nav_items=nav_items,
         viz_results_data=viz_results_data,
         viz_textbooks_data=viz_textbooks_data,
+        viz_standards_data=viz_standards_data,
         class_info=class_info,
         assumptions=assumptions,
         guide_items=guide_items,
@@ -3925,29 +3647,22 @@ def build_site_shell(
         decl_links=decl_links,
         anchor_cache=anchor_cache,
     )
-    core_search_items = [row for row in search_items if row.get("kind") != "Textbook"]
-    textbook_search_items = [row for row in search_items if row.get("kind") == "Textbook"]
-    (docs / "site-search.json").write_text(
-        json.dumps(core_search_items, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
-    textbooks_index_path = docs / "site-search-textbooks.json"
-    if textbook_search_items:
-        textbooks_index_path.write_text(
-            json.dumps(textbook_search_items, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
-        )
-    elif textbooks_index_path.is_file() or textbooks_index_path.is_symlink():
-        textbooks_index_path.unlink()
+    search_count, textbook_count = write_search_indexes(docs, search_items)
 
     targets = collect_shell_target_pages(docs)
-    injected = sum(1 for page in targets if inject_shell_into_page(page, docs, nav_items))
+    injected = sum(
+        1
+        for page in targets
+        if inject_shell_into_page(
+            page, docs, nav_items, sha=clean_sha, build_date=clean_date,
+        )
+    )
     return {
         "pages_with_shell": len(targets),
         "pages_updated": injected,
         "workflow_pages": len(list((docs / "workflows").glob("*.html"))) if (docs / "workflows").is_dir() else 0,
-        "search_entries": len(core_search_items),
-        "textbook_search_entries": len(textbook_search_items),
+        "search_entries": search_count,
+        "textbook_search_entries": textbook_count,
         "flagship_cards": len(flagships),
     }
 

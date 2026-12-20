@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLo
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalDirectoryGather
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeFixedTallyCartier
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeJobColumnSingleton
-public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.NarrowWords
+public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords
 import CslibFrontier.Computability.WordRAM.Trace.NativeJobTerminal
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
@@ -23,8 +23,8 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 This module assembles the single constant-size, fixed-before-`n` job-column tail `localGuardTail`
 for `NativeJobColumnSingleton.program` from the seven stages:
 
-1. `PackedWords.code` (`NarrowWords`) drawing `cA : Fin (K * J) → BitString digits`,
-2. `PackedWords.code` (`NarrowWords`) drawing `cB : Fin guardBits → BitString 1`,
+1. `PackedWords.code` (`PackedWords.exec_rename`) drawing `cA : Fin (K * J) → BitString digits`,
+2. `PackedWords.code` (`PackedWords.exec_rename`) drawing `cB : Fin guardBits → BitString 1`,
 3. `AdmissionAndDirectory.code` (`D2b`) + branch to a rejecting halt when `¬(admit c ∧ PubOK dir)`,
 4. `LocalDirectoryGather.code` (`D4b`) populating all `J` `SegmentIssuer.Stored` records,
 5. `SegmentIssuer.code` emitting all `J` jobs,
@@ -1082,7 +1082,7 @@ theorem localGuard_tail_sum
   rw [hFuel1, hEm1a.nativeJobs_eq_of_nil]
   -- Stage 1b: PackedWords for cA
   obtain ⟨drawA, stateA, hExecA, hDepthA, hLawA, hSpecA⟩ :=
-    PackedWords.exec_width_at w digits tcfg.cABase (Kcard * J) (bankGuess rAdm rCartier) y0a
+    PackedWords.exec_rename w digits tcfg.cABase (Kcard * J) (bankGuess rAdm rCartier) y0a
       hDigW hFitCAEnd
       (by rw [hInitA, hDig, hKJ, hm0a])
   have hCardA : Fintype.card (Fin (Kcard * J) → BitString digits) = 2 ^ (digits * (Kcard * J)) := by
@@ -1114,7 +1114,7 @@ theorem localGuard_tail_sum
   rw [hFuel2, hEm2a.nativeJobs_eq_of_nil]
   -- Stage 2b: PackedWords for cB
   obtain ⟨drawB, stateB, hExecB, hDepthB, hLawB, hSpecB⟩ :=
-    PackedWords.exec_width_at w 1 tcfg.cBBase guardBits (bankGuess rAdm rCartier) y1a
+    PackedWords.exec_rename w 1 tcfg.cBBase guardBits (bankGuess rAdm rCartier) y1a
       h1W hFitCBEnd
       (by rw [hInitB, hGB, hm1a])
   have hCardB : Fintype.card (Fin guardBits → BitString 1) = 2 ^ (1 * guardBits) := by

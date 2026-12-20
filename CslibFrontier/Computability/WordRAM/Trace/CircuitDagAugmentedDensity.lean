@@ -85,8 +85,8 @@ private theorem subst_const_hit {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
     · simp [h]
     · simp [h]
       omega
-  obtain ⟨lo, hi⟩ := outSupportDesc_spec hD hB hK fuel i (w := wire) (o := pos)
-    (by rw [hD.code_eq hx]; simpa [DagNode.eval] using hp) hout
+  obtain ⟨lo, hi⟩ := outSupportDesc_spec hD hB.toGateOutputArities hB.subst hK fuel i
+    (w := wire) (o := pos) hout
   refine ⟨lo, hi, ?_⟩
   have hi' := (List.getElem?_eq_some_iff.mp hx).1
   rw [evalPred_out_none, D.outDesc_eq hD hK _ _ hi', hout]

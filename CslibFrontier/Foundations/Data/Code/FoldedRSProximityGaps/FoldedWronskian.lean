@@ -10,16 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Eval.SMul
-import Mathlib.Algebra.Polynomial.Roots
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dimension.Finrank
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
-import Mathlib.LinearAlgebra.Vandermonde
-import Mathlib.RingTheory.Coprime.Lemmas
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
@@ -67,7 +60,7 @@ private noncomputable def foldedWronskianMat {F : Type*} [CommRing F] {d : ℕ} 
 /-- Coefficient formula for `p(a * X)`. -/
 private theorem coeff_comp_C_mul_X {F : Type*} [CommRing F] (p : F[X]) (a : F) (n : ℕ) :
     (p.comp (Polynomial.C a * Polynomial.X)).coeff n = p.coeff n * a ^ n := by
-  rw [Polynomial.comp_eq_sum_left, Polynomial.sum_def, coeff_finset_sum]
+  rw [Polynomial.comp_eq_sum_left, Polynomial.sum_def, Polynomial.finsetSum_coeff]
   simp only [mul_pow, ← Polynomial.C_pow, ← mul_assoc, ← Polynomial.C_mul,
     Polynomial.coeff_C_mul_X_pow]
   by_cases h : p.coeff n = 0 <;> simp [h]
@@ -193,7 +186,7 @@ theorem folded_wronskian_nullity_bound {F : Type*} [Field F] (P : FRSParams F)
         (Matrix.vandermonde (fun u : Fin d => P.γ ^ e u)).det := by
     have hdet := natDegree_det_le_and_coeff_eq (foldedWronskianMat P.γ v)
       (Matrix.vandermonde (fun u : Fin d => P.γ ^ e u))ᵀ E fun π => by
-      have hprod := natDegree_prod_le_and_coeff_sum Finset.univ
+      have hprod := Cslib.ForMathlib.Polynomial.natDegree_prod_le_and_coeff_sum Finset.univ
         (fun u : Fin d => foldedWronskianMat P.γ v (π u) u) e
         (fun u _ => (natDegree_comp_C_mul_X_le _ _).trans (le_of_eq (hv_deg u)))
       refine ⟨hprod.left, ?_⟩
@@ -351,7 +344,7 @@ theorem exists_tight_frs_polys {F : Type*} [Field F] (P : FRSParams F)
       simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Matrix.vandermonde_apply,
         Pi.zero_apply]
       have hcm := congrArg (fun p : F[X] => p.coeff (P.s - (m : ℕ))) hc
-      rw [coeff_finset_sum, Polynomial.coeff_zero] at hcm
+      rw [Polynomial.finsetSum_coeff, Polynomial.coeff_zero] at hcm
       have hfactor : ∑ i : Fin d, (c i • v i).coeff (P.s - (m : ℕ)) =
           Ps.coeff (P.s - (m : ℕ)) * ∑ i : Fin d, (α i : F) ^ (m : ℕ) * c i := by
         sum_ring [Polynomial.smul_eq_C_mul, Polynomial.coeff_C_mul,

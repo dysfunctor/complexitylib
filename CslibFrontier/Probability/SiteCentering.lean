@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Finset.Expect
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogisticBias
 public import CslibFrontier.Probability.SiteDistance
 public import CslibFrontier.Probability.FlagCone
+import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Vandermonde
 
 /-!
 # Centered indicators at midpoint biases
@@ -277,7 +278,8 @@ theorem exists_vandermonde_deficit_le_of_site_prices [Infinite K] (W : AdditiveS
     (hM : 0 < M) (hθ : ∀ i, θ i = M - (((slots i).2 : ℝ) + 1 / 2) * (2 * M / q))
     (hunit : ∀ i, dist (y i) cone.tip = 1) (hprice : W.HasPairPrices) :
     ∃ t : Fin N → K, Function.Injective t ∧
-      ∑ i, Real.softplus (θ i) - W.val (colSub (vandMat b t)) (fun i => (y (slots i).1, θ i)) ≤
+      ∑ i, Real.softplus (θ i) -
+          W.val (colSub (Matrix.rectVandermonde t 1 b).transpose) (fun i => (y (slots i).1, θ i)) ≤
         2 * (M * (1 + 2 * 1 + (L + 2) *
           ((√(5 * (N : ℝ)) + (1 / q + 2 * Real.exp (-(M / 4)) / M) * N) ^ 2 / (2 * N)))) +
           (N + b) * Real.exp (-M) := by
@@ -289,9 +291,9 @@ theorem exists_vandermonde_deficit_le_of_site_prices [Infinite K] (W : AdditiveS
       Logistic.measure.real (Set.Ioi t) := by
     rw [hatom, Measure.real, Logistic.measure_Ioi, ENNReal.toReal_ofReal
       (Real.sigmoid_nonneg _)]
-  apply W.exists_vandermonde_deficit_le (fun i => y (slots i).1) θ hNb hb hM
-    hNL _ _ _ (fun t ht => ⟨hprice.tendsto_rootVal_sub W _ _,
-      hprice.tendsto_rootVal W _ _ (iSup_colSub_vandMat t ht (by omega))⟩)
+  apply W.exists_vandermonde_deficit_le_of_centering (fun i => y (slots i).1) θ hNb hb
+    hNL _ _ _ (fun t ht =>
+      hprice.tendsto_rootVal W _ _ (iSup_colSub_transpose_rectVandermonde t ht (by omega)))
   · intro i
     rw [hθ, abs_le]
     have hu : (((slots i).2 : ℕ) : ℝ) + 1 ≤ q := by exact_mod_cast (slots i).2.isLt
@@ -301,8 +303,7 @@ theorem exists_vandermonde_deficit_le_of_site_prices [Infinite K] (W : AdditiveS
     constructor
     · linarith
     · exact sub_le_self _ (by positivity)
-  · intro i s
-    rw [← W.dim_atom, hatom]
+  · exact fun i s => hatom _ _
   · intro j hj _ σ hσ Q
     have hpow : (2 : ℝ) ≤ 2 ^ j := by
       simpa using pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hj
@@ -316,7 +317,7 @@ theorem exists_vandermonde_deficit_le_of_site_prices [Infinite K] (W : AdditiveS
     have hcent := FlagCompletion.sum_pair_nonpos (D := W.toDimCalculus) W.siteLimit
       (W.dist_siteLimit_of_pair_prices hprice)
       W.siteLimit_tip y hbar Q
-    simpa only [he, colAtom, FlagCompletion.insertionSpace] using
+    simpa only [he, FlagCompletion.insertionSpace] using
       W.mean_centeredInd_le_of_site_centering slots y hM hs hq θ hθ hlaw Q hcent
 
 end NearStar

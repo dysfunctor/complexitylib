@@ -2,7 +2,8 @@
 """Keep the named assumptions of security theorems cited, or documented as novel (#5578).
 
 Usage: python3 scripts/check_hardness_assumptions.py [--report | --list] [--update-baseline]
-           [--json FILE] [--summary-json] [--no-build-check] [--baseline FILE]
+           [--json FILE] [--summary-json] [--no-build-check] [--scan-output FILE]
+           [--results-export FILE] [--baseline FILE]
        python3 scripts/check_hardness_assumptions.py --check-locator-ratchet [--base REF]
            [--root DIR] [--baseline FILE] [--inventory FILE]
 
@@ -31,8 +32,9 @@ The check fails when
   key of `references.bib`; a novel or vocabulary row does not say how it relates to standard
   assumptions; or a nonvacuity file or test it names does not exist;
 * a named assumption that some scanned theorem assumes is not in the inventory;
-* a standard assumption's docstring cites none of its row's keys, or a novel assumption's docstring
-  does not say "novel to this library";
+* a standard assumption's docstring cites none of its row's keys (for upstream CSLib context
+  modules outside `CslibFrontier.`, the assumption's module docstring also counts), or a novel
+  assumption's docstring does not say "novel to this library";
 * a row of any status says "locator not verified";
 * a theorem that rests on a novel assumption does not mention it in its name, or its docstring
   presents a cited result (it cites a `references.bib` key, or its first sentence says "theorem" or
@@ -151,10 +153,12 @@ class Row:
 
 @dataclass
 class Reading:
-    """The reader's output: named assumptions as `name -> (module, line, docstring)` and the
-    scanned theorems that rest on them as `name -> (module, line, docstring, assumptions)`."""
+    """The reader's output: named assumptions as `name -> (module, line, docstring)`, upstream
+    context module docstrings as `module -> docstring`, and the scanned theorems that rest on them
+    as `name -> (module, line, docstring, assumptions)`."""
     assumptions: dict[str, tuple[str, int, str]] = field(default_factory=dict)
     theorems: dict[str, tuple[str, int, str, tuple[str, ...]]] = field(default_factory=dict)
+    module_docs: dict[str, str] = field(default_factory=dict)
     summary: dict = field(default_factory=dict)
 
 
@@ -229,11 +233,22 @@ def exported_result_theorems(manifest: dict) -> set[str]:
     return names
 
 
-def registered_result_theorems(root: Path = ROOT, check_build: bool = True) -> set[str]:
+def registered_result_theorems(
+    root: Path = ROOT,
+    check_build: bool = True,
+    results_export: Path | None = None,
+) -> set[str]:
     """Load resolved registered theorem names from the compiled `CslibFrontierResults` library,
     covering `Entries.lean`, topic submodules under `CslibFrontierResults/Entries/`, and short
     identifiers resolved under `open` or `namespace`."""
-    if check_build:
+    if results_export is not None:
+        try:
+            manifest = json.loads(results_export.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            sys.exit(f"{results_export}: failed to read ExportResults output: {exc}")
+        if not isinstance(manifest, dict):
+            sys.exit(f"{results_export}: expected JSON object from ExportResults")
+    elif check_build:
         manifest = rr.load_lean_registry(root)
     else:
         exported = subprocess.run(["lake", "env", "lean", "--run", "scripts/ExportResults.lean"],
@@ -581,12 +596,18 @@ def read(output: str) -> Reading:
     reading = Reading()
     for line in output.splitlines():
         row = json.loads(line)
+        if not isinstance(row, dict):
+            raise TypeError(f"expected JSON object row, got {type(row).__name__}")
         if "a" in row:
             reading.assumptions[row["a"]] = (row["m"], row["l"], row["doc"])
+            if row.get("mdoc"):
+                reading.module_docs[row["m"]] = row["mdoc"]
         elif "t" in row:
             reading.theorems[row["t"]] = (row["m"], row["l"], row["doc"], tuple(row["u"]))
-        else:
+        elif {"theorems", "modules", "missing"} <= row.keys():
             reading.summary = row
+        else:
+            raise ValueError(f"unexpected assumptions scan row keys: {sorted(row)}")
     return reading
 
 
@@ -594,6 +615,30 @@ def context_modules(build: Path) -> list[str]:
     """CSLib's modules, as `<dir>\\t<module>` lines: definitions are followed into them."""
     return [f"{build}\t{'.'.join(p.relative_to(build).with_suffix('').parts)}"
             for p in sorted(build.glob("Cslib/**/*.olean"))]
+
+
+def _reading_from_output(output: str, source: str = csp.TOOL) -> Reading:
+    """Parse `scripts/SecurityPremises.lean --assumptions` output and fail closed on missing
+    build outputs."""
+    reading = read(output)
+    if not reading.summary or "missing" not in reading.summary:
+        sys.exit(f"{source} produced incomplete output (missing summary row)")
+    if reading.summary.get("missing"):
+        sys.exit(f"build outputs are missing for {len(reading.summary['missing'])} module(s), "
+                 f"e.g. {reading.summary['missing'][0]}; run `lake build CslibFrontier` first")
+    return reading
+
+
+def load_scan_output(path: Path) -> Reading:
+    """Read precomputed `scripts/SecurityPremises.lean --assumptions` stdout from `path`."""
+    try:
+        output = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        sys.exit(f"cannot read scan output {path}: {exc}")
+    try:
+        return _reading_from_output(output, source=str(path))
+    except (ValueError, KeyError, TypeError) as exc:
+        sys.exit(f"{path}: invalid SecurityPremises --assumptions scan output: {exc}")
 
 
 def scan(root: Path, build_dir: Path, upstream: Path) -> Reading:
@@ -604,11 +649,7 @@ def scan(root: Path, build_dir: Path, upstream: Path) -> Reading:
                          capture_output=True, text=True)
     if out.returncode:
         sys.exit(f"{csp.TOOL} failed:\n{out.stderr or out.stdout}")
-    reading = read(out.stdout)
-    if reading.summary.get("missing"):
-        sys.exit(f"build outputs are missing for {len(reading.summary['missing'])} module(s), "
-                 f"e.g. {reading.summary['missing'][0]}; run `lake build CslibFrontier` first")
-    return reading
+    return _reading_from_output(out.stdout)
 
 
 def short(name: str) -> str:
@@ -685,12 +726,15 @@ def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set
     for name, row in registered.items():
         if name not in reading.assumptions:
             continue
-        doc = reading.assumptions[name][2]
+        mod, _, doc = reading.assumptions[name]
         if unverified_locator_match(row.source):
             gaps["locators"][name] = "locator not verified"
         if row.status == "standard":
             row_keys = cited_keys(row.source, keys)
-            if row_keys and not set(row_keys) & set(cited_keys(doc, keys)):
+            doc_keys = set(cited_keys(doc, keys))
+            if not mod.startswith("CslibFrontier."):
+                doc_keys |= set(cited_keys(reading.module_docs.get(mod, ""), keys))
+            if row_keys and not set(row_keys) & doc_keys:
                 gaps["docstrings"][name] = f"docstring cites none of {', '.join(row_keys)}"
         elif row.status == "novel":
             if NOVEL not in " ".join(doc.split()).lower():
@@ -998,6 +1042,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="print compact JSON metrics and stale-baseline entries to stdout")
     parser.add_argument("--no-build-check", action="store_true",
                         help="do not check that the build outputs are current")
+    parser.add_argument("--scan-output", type=Path, default=None, metavar="FILE",
+                        help="read precomputed `scripts/SecurityPremises.lean --assumptions` "
+                             "output from FILE instead of spawning Lean")
+    parser.add_argument("--results-export", type=Path, default=None, metavar="FILE",
+                        help="read precomputed `scripts/ExportResults.lean` JSON output from FILE "
+                             "instead of spawning Lean")
     parser.add_argument("--root", type=Path, default=None,
                         help="repository root (default: checkout root)")
     parser.add_argument("--baseline", type=Path, default=None)
@@ -1006,9 +1056,12 @@ def main(argv: list[str] | None = None) -> int:
     if (args.report or args.list or args.json or args.summary_json) and args.update_baseline:
         parser.error("--report, --list, --json and --summary-json do not combine with "
                      "--update-baseline")
-    if args.check_locator_ratchet and (args.update_baseline or args.json or args.summary_json):
+    if args.check_locator_ratchet and (
+        args.update_baseline or args.json or args.summary_json
+        or args.scan_output is not None or args.results_export is not None
+    ):
         parser.error("--check-locator-ratchet does not combine with "
-                     "--update-baseline, --json or --summary-json")
+                     "--update-baseline, --json, --summary-json, --scan-output or --results-export")
     if args.root is not None and not args.check_locator_ratchet:
         parser.error("--root requires --check-locator-ratchet")
     if args.json == "-" and args.summary_json:
@@ -1048,7 +1101,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_build_check and not lo.lake_outputs_current(targets):
         sys.exit(f"build outputs are missing or stale; run `lake build {' '.join(targets)}` "
                  "(or pass --no-build-check)")
-    reading = scan(root, lo.DEFAULT_BUILD_DIR, UPSTREAM_BUILD)
+    reading = (load_scan_output(args.scan_output)
+               if args.scan_output is not None else scan(root, lo.DEFAULT_BUILD_DIR, UPSTREAM_BUILD))
     rows, format_errors = parse_inventory(inventory_path.read_text(encoding="utf-8"))
     keys = bibliography_keys(BIBLIOGRAPHY.read_text(encoding="utf-8"))
     stdout_json = args.json == "-" or args.summary_json
@@ -1060,7 +1114,13 @@ def main(argv: list[str] | None = None) -> int:
         elif not stdout_json:
             print(listing(rows, reading))
         return 0
-    results = registered_result_theorems(root, check_build=not args.no_build_check)
+    results = (
+        registered_result_theorems(
+            root, check_build=not args.no_build_check, results_export=args.results_export
+        )
+        if args.results_export is not None
+        else registered_result_theorems(root, check_build=not args.no_build_check)
+    )
     problems = check(rows, format_errors, reading, keys, results, inventory_path.parent)
     baseline = load_baseline(baseline_path) if baseline_path.exists() else \
         {s: {} for s in SECTIONS}

@@ -304,9 +304,9 @@ private theorem portParameterLabelsAt_eq_decodeFields :
         (fun e => (SelectorField.equivBits u s (payload e.val)).symm (bits e))
         (fun i a j => sliceFields (fun _ : Fin u => base a) (BitString.zeroExtend (exterior a j)) i)
         (fun sel src o => (⟨sel, v, o, src⟩ : S.PortParameter)) := by
-  unfold RefreshTable.portParameterLabelsAt RefreshTable.portParameterLabels readPortSelectors
-    decodeFields
-  dsimp only
+  unfold RefreshTable.portParameterLabelsAt RefreshTable.portParameterLabels
+    packedPortEntries readPortSelectors decodeFields
+  simp only [Option.map_map]
   rw [apply_ite (Option.map _)]
   symm
   refine ite_congr rfl (fun _ => ?_) (fun _ => rfl)
@@ -315,8 +315,7 @@ private theorem portParameterLabelsAt_eq_decodeFields :
   simp only [Function.comp_apply, Option.map_dite]
   refine dite_congr rfl (fun _ => ?_) (fun _ => rfl)
   unfold demandSlice
-  dsimp only
-  rw [dite_eq_left rfl]
+  rw [Function.update_self]
 
 /-- A selector map decodes an actual refresh port map at its own exterior word.
 

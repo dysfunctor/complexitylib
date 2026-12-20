@@ -450,8 +450,8 @@ theorem dagBalOutBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresB
       rw [hop] at run
       obtain ⟨s, hs, start⟩ := run
       rw [D.outDesc_eq hD hK f op hopLt o] at hop
-      have hw := (hB.1 op).2 w (List.mem_of_getElem? hop)
-      rw [(hB.2.2.2.2.2.1 balNode n op unit k fam hbal).2.1] at hw
+      have hw := (hB.code op).2 w (List.mem_of_getElem? hop)
+      rw [(hB.balanced_pos hbal (by omega)).1] at hw
       obtain ⟨t, ht, finish, _⟩ := outRun_bal_eval hD hB hK (Nat.le_add_right _ _) hbal
         hbalLt hopLt evalOp bf lo len (by omega) hlo hpow w [] hw
       have done := (Function.iterate_add_apply _ t s _).trans

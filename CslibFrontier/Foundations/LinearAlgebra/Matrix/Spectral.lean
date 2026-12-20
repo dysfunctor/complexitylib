@@ -22,13 +22,15 @@ and `Mathlib.Analysis.Matrix.Order`.
 
 * **Isometry conjugation:** `Matrix.isometry_mul_conjTranspose_mul`,
   `Matrix.trace_isometry_mul_conjTranspose`, `Matrix.sum_norm_sq_isometry_mulVec`.
-* **Spectral functional calculus:** `Matrix.IsHermitian.cfc_affine`,
+* **Spectral functional calculus:** `Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix`,
+  `Matrix.IsHermitian.cfc_affine`,
   `Matrix.IsHermitian.re_trace_cfc`,
   `Matrix.IsHermitian.re_trace_mul_self_eq_sum_eigenvalues_sq`,
   `Matrix.IsHermitian.cfc_le_cfc_iff`, `Matrix.IsHermitian.posDef_cfc_iff`,
   `Matrix.IsHermitian.inv_cfc`, `Matrix.IsHermitian.le_smul_one_iff_eigenvalues_le`,
   `Matrix.IsHermitian.smul_one_le_iff_le_eigenvalues`.
 * **Hermitian trace and Frobenius bounds:** `Matrix.IsHermitian.ofReal_re_trace`,
+  `Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul`,
   `Matrix.IsHermitian.eq_zero_of_re_trace_mul_self_eq_zero`,
   `Matrix.sq_re_trace_mul_conjTranspose_le`.
 * **Quadratic forms, coercivity, and Gram vectors:**
@@ -49,6 +51,26 @@ public section
 
 open Finset
 open scoped MatrixOrder ComplexOrder InnerProductSpace
+
+namespace Cslib.ForMathlib.Matrix
+
+/-- Every real function is continuous on the finite real spectrum of a matrix. -/
+theorem continuousOn_spectrum_matrix {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜]
+    (A : _root_.Matrix n n 𝕜) (f : ℝ → ℝ) : ContinuousOn f (spectrum ℝ A) := by
+  rw [continuousOn_iff_continuous_domRestrict]
+  fun_prop
+
+/-- The trace of a product of two Hermitian matrices is real:
+`((RCLike.re (A * B).trace : ℝ) : 𝕜) = (A * B).trace`. -/
+theorem IsHermitian.ofReal_re_trace_mul {n 𝕜 : Type*} [Fintype n] [RCLike 𝕜]
+    {A B : _root_.Matrix n n 𝕜} (hA : A.IsHermitian) (hB : B.IsHermitian) :
+    ((RCLike.re (A * B).trace : ℝ) : 𝕜) = (A * B).trace := by
+  have hstar : star (A * B).trace = (A * B).trace := by
+    rw [← _root_.Matrix.trace_conjTranspose, _root_.Matrix.conjTranspose_mul, hA.eq, hB.eq,
+      _root_.Matrix.trace_mul_comm]
+  exact RCLike.conj_eq_iff_re.mp (by simpa only [RCLike.star_def] using hstar)
+
+end Cslib.ForMathlib.Matrix
 
 namespace Matrix
 
@@ -157,12 +179,9 @@ end TraceAndFrobenius
 
 section SpectralCFC
 
-variable {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜] {A : Matrix n n 𝕜}
+open Cslib.ForMathlib.Matrix (continuousOn_spectrum_matrix)
 
-private theorem continuousOn_spectrum_matrix (A : Matrix n n 𝕜) (f : ℝ → ℝ) :
-    ContinuousOn f (spectrum ℝ A) := by
-  rw [continuousOn_iff_continuous_domRestrict]
-  fun_prop
+variable {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜] {A : Matrix n n 𝕜}
 
 private theorem IsHermitian.cfc_eq_mul_diagonal_conjTranspose (hA : A.IsHermitian) (f : ℝ → ℝ) :
     cfc f A = (hA.eigenvectorUnitary : Matrix n n 𝕜) *

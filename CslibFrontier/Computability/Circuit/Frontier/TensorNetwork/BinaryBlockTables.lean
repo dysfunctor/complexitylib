@@ -113,16 +113,15 @@ theorem exists_encoded {𝕜 : Type} [Field 𝕜] (𝒯 : TableFields 𝕜)
     ∃ (e : ℕ) (_ : 0 < e) (D : Type) (_ : Fintype D) (_ : DecidableEq D)
       (B : BlockTables (𝒯.carrier e) D), B.Valid ∧ B.Encoding := by
   classical
-  obtain ⟨S, D, _, _, i₀, s, f, γ, H, ρ, C, gridRes, gridPow, counts, _, _, hf,
-    hγ, hρ, hr, quarter, div, hC, degrees, G, _, loopless, joint, routes⟩ :=
+  obtain ⟨S, D, _, _, i₀, s, f, γ, H, ρ, C, gridRes, gridPow, counts, hf,
+    hγ, hρ, hr, quarter, div, hC, degrees, G, loopless, joint⟩ :=
     exists_binary_block_degrees 𝒯 h
   obtain ⟨R, p, e, table, a, rate, A, res, pow, he, hlo, hhi, _, expand, tables, refresh⟩ :=
     joint
   let js := (List.range s).map f
   have head : js.headD (f s) = f 0 := head_degree_list f s
-  obtain ⟨slots, _⟩ := routes
   have slots' : Slot D (2 ^ js.headD (f s) - (1 + Fintype.card D)) ≃ Fin (2 ^ js.headD (f s)) :=
-    head.symm ▸ slots
+    Fintype.equivFinOfCardEq (card_slot (by rw [head]; exact hf))
   let B : BlockTables (𝒯.carrier e) D :=
     ⟨js, f s, G, i₀, slots', S.withScalars a, R, p, table, ρ, C, rate, A⟩
   have coeff : B.refreshFactor = ((2 ^ f 0 : ℕ) : ℝ) + 2 * (rate : ℝ) := by
@@ -136,8 +135,7 @@ theorem exists_encoded {𝕜 : Type} [Field 𝕜] (𝒯 : TableFields 𝕜)
     exact loopless j i₀ (Fin.ext (by have := (G.neighbor j i₀).isLt; dsimp [j]; omega))
   refine ⟨e, he, D, ‹Fintype D›, ‹DecidableEq D›, B, ?_,
     gridRes, gridPow, res, pow, counts, fun z => (tables z).1, fun z => (tables z).2⟩
-  refine ⟨hport, head ▸ hf, loopless,
-    (divisor_degree_list f s).symm ▸ div, hρ.le, hr, hC, ?_, ?_, ?_, expand, ?_⟩
+  refine ⟨hport, head ▸ hf, loopless, div, hρ.le, hr, hC, ?_, ?_, ?_, expand, ?_⟩
   · rw [coeff]; positivity
   · rw [coeff]
     change _ * ρ ^ ((List.range s).map f).length ≤ _

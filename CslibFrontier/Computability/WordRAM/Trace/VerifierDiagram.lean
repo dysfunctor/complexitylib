@@ -58,17 +58,6 @@ theorem pinnedDiagram_endpoint (D : Diagram p n links) (pin : Slot p n → Optio
 theorem pinnedDiagram_literal (D : Diagram p n links) (pin : Slot p n → Option Bool)
     (s : Slot p n) : (pinnedDiagram D pin).literal s = (pin s).getD (D.literal s) := rfl
 
-/-- A linked cell reads its link bit. -/
-theorem word_endpoint (D : Diagram p n links) (bits : BitString links)
-    (u : Fin links × Fin 2) :
-    word D bits (D.endpoint u).1 (D.endpoint u).2 = bits u.1 :=
-  D.endpoint.injective.extend_apply (fun e => bits e.1) D.literal u
-
-/-- An unlinked cell reads its literal. -/
-theorem word_of_not_linked (D : Diagram p n links) (bits : BitString links) (s : Slot p n)
-    (hs : s ∉ Set.range D.endpoint) : word D bits s.1 s.2 = D.literal s :=
-  Function.extend_apply' _ _ _ hs
-
 /-- An assigned site reads its assigned bit as a literal. -/
 @[simp]
 theorem assignedDiagram_literal_site {k : ℕ} (D : Diagram p n links) (sites : Fin k ↪ Slot p n)
@@ -116,7 +105,7 @@ theorem word_assigned_pinnedDiagram {k : ℕ} (D : Diagram p n links)
     (bits : BitString links) (s : Slot p n) (hs : s ∉ Set.range D.endpoint) :
     word (assignedDiagram (pinnedDiagram D pin) sites τ) bits s.1 s.2 =
       Function.extend sites τ (fun s => (pin s).getD (D.literal s)) s :=
-  word_of_not_linked _ bits s hs
+  word_of_notMem _ bits s hs
 
 end Pins
 

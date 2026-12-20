@@ -191,7 +191,7 @@ local notation "cap" => Clock.length_literals advice cover
 
 variable (eval : PreparedContraction
     (paddedButterflyPhysicalNetwork hh hd (Clock.literals h low t advice)
-      (Clock.length_literals advice cover) cmp control alu (Memory.ordinary program) start
+      cap cmp control alu (program.map Jobs.Instruction.native) start
       (fun a => (BucketTerminal.haltOne a : K))) M place records.Address)
   (ports : OriginalPortRecords eval) (v : W) (hidden : eval.Hidden v)
   (edgeBits : (e : E) → BitString (M.width e))

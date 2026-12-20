@@ -643,7 +643,7 @@ private theorem buildSortTraceAux_step_leafSpec {D : AugDag}
     omega
   have hHsOutGe : ∀ w ∈ (D.code hs).2, N + N ≤ w := by
     intro w hw
-    have hge := allGates_spec hD hB.gateOutputArities hs hAGhs w hw
+    have hge := allGates_spec hD hB.toGateOutputArities hs hAGhs w hw
     rw [D.inputs_of_getElem? hxHs, DagNode.inputs, h2N] at hge
     exact hge
   have hCompGe : ∀ w, N + N ≤ Circuit.compCodeWire (N + N) (D.code hs) w := by
@@ -1498,7 +1498,7 @@ private theorem augmentedDagSlice_decomp
     · have hmem : (D.code midN).2[w'] ∈ (D.code midN).2 := List.getElem_mem hlt
       have hget : (D.code midN).2[w']? = some (D.code midN).2[w'] := List.getElem?_eq_getElem hlt
       rw [List.getD_eq_getElem?_getD, hget, Option.getD_some]
-      have hge := allGates_spec hV.1 hV.2.1.gateOutputArities midN hAGmid _ hmem
+      have hge := allGates_spec hV.1 hV.2.1.toGateOutputArities midN hAGmid _ hmem
       rwa [D.inputs_of_getElem? hxMid, DagNode.inputs] at hge
     · omega
   -- `Realizes` facts for `origClock`, `tcN`, `writN`, `wChk`:
@@ -1556,7 +1556,7 @@ private theorem augmentedDagSlice_decomp
     rfl
   · rw [← hTrace]
     intro w' hw'
-    have hge := allGates_spec hV.1 hV.2.1.gateOutputArities tcN hAGtc w' hw'
+    have hge := allGates_spec hV.1 hV.2.1.toGateOutputArities tcN hAGtc w' hw'
     rwa [D.inputs_of_getElem? hxTc, DagNode.inputs] at hge
   · rw [← hTrace, hTcGates, (hKD stN).1, List.take_left]
   · intro g hg op args hget w' hw'

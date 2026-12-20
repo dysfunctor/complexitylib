@@ -81,7 +81,8 @@ def push (s : DagState) (x : AugNode) : DagState × ℕ :=
 /-! ### Basic properties of `empty`, `Extends`, and `push` -/
 
 theorem empty_valid : empty.Valid := by
-  refine ⟨fun i hi => by simp [empty, toDag] at hi, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨fun i hi => by simp [empty, toDag] at hi, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+  rotate_left 6
   · intro i
     have hnone : (empty.toDag 0).nodes[i]? = none := by simp [empty, toDag]
     rw [Dag.code_of_getElem?_eq_none _ hnone]
@@ -158,14 +159,15 @@ theorem toDag_wf {s : DagState} (h : s.Valid) (r : ℕ) : (s.toDag r).ChildrenEa
 theorem toDag_wiresBounded {s : DagState} (h : s.Valid) (r : ℕ) : (s.toDag r).WiresBounded := by
   have hcode : ∀ i, (s.toDag r).code i = (s.toDag 0).code i := code_toDag_congr s r 0
   have hin : ∀ i, (s.toDag r).inputs i = (s.toDag 0).inputs i := fun _ => rfl
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h.2
-  refine ⟨fun i => by rw [hin, hcode]; exact h1 i,
-    fun i n d c hx => by rw [hin, hin, hcode]; exact h2 i n d c hx,
+  obtain ⟨⟨h2, h3, h4, h5, hE, hJ⟩, h1, h6, h6', h7, h8⟩ := h.2
+  refine ⟨⟨fun i n d c hx => by rw [hin, hin, hcode]; exact h2 i n d c hx,
     fun i n c d hx => by rw [hin, hin]; exact h3 i n c d hx,
     fun i n k c hx => by rw [hin]; exact h4 i n k c hx,
     fun i n p a b hx => by rw [hin, hin]; exact h5 i n p a b hx,
-    fun i n op unit k fam hx => by rw [hin, hin, hcode]; exact h6 i n op unit k fam hx,
-    h7, h8⟩
+    fun i n op unit fam hx => by rw [hin]; exact hE i n op unit fam hx,
+    fun i n op unit k fam hx hk => by rw [hin, hcode]; exact hJ i n op unit k fam hx hk⟩,
+    fun i => by rw [hin, hcode]; exact h1 i, h6,
+    fun i n op unit fam hx => by rw [hin, hcode]; exact h6' i n op unit fam hx, h7, h8⟩
 
 theorem toDag_realizes {s : DagState} {i n m : ℕ} {C : Circuit signature n m}
     (h : s.Has i C) (r : ℕ) : (s.toDag r).Realizes i C := by
@@ -218,7 +220,8 @@ private theorem push_wiresBounded_aux {s : DagState} (hV : s.Valid) {x : AugNode
     (s.push x).1.WiresBounded := by
   have hext := push_extends s x
   have hWF := hV.1
-  obtain ⟨oldCode, oldComp, oldApp, oldRep, oldPar, oldBal, oldPi, oldSub⟩ := hV.2
+  obtain ⟨⟨oldComp, oldApp, oldRep, oldPar, oldEmpty, oldJoin⟩, oldCode, oldBal, oldSingle, oldPi,
+    oldSub⟩ := hV.2
   have hget_lt : ∀ i, i < s.nodes.length →
       ((s.push x).1.toDag 0).nodes[i]? = (s.toDag 0).nodes[i]? :=
     fun i hi => hext.2 i hi
@@ -239,13 +242,7 @@ private theorem push_wiresBounded_aux {s : DagState} (hV : s.Valid) {x : AugNode
       exact ⟨heq ▸ hch, .inr heq⟩
     · rw [hget_gt i hgt] at hy
       cases hy
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro i
-    rcases lt_trichotomy i s.nodes.length with hlt | rfl | hgt
-    · rw [hext.inputs_eq hlt, hext.code_eq hWF i hlt]; exact oldCode i
-    · rw [← push_index s x, push_inputs_self, push_code_self hWF hch]; exact hCB
-    · rw [Dag.code_of_getElem?_eq_none _ (hget_gt i hgt)]
-      exact ⟨fun _ h => by simp [argWires] at h, fun _ h => by simp at h⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
   · intro i n d c hx
     obtain ⟨hlt, h⟩ := lookup hx
     have hc := hlt c (by simp [DagNode.children])
@@ -268,12 +265,31 @@ private theorem push_wiresBounded_aux {s : DagState} (hV : s.Valid) {x : AugNode
     have hb := hlt b (by simp [DagNode.children])
     rw [hext.inputs_eq ha, hext.inputs_eq hb]
     exact h.elim (oldPar i n p a b) (hPar n p a b)
-  · intro i n op unit k fam hx
+  · intro i n op unit fam hx
+    obtain ⟨hlt, h⟩ := lookup hx
+    rw [hext.inputs_eq (hlt unit (by simp [DagNode.children]))]
+    exact h.elim (oldEmpty i n op unit fam) fun e => (hBal n op unit 0 fam e).1
+  · intro i n op unit k fam hx hk
     obtain ⟨hlt, h⟩ := lookup hx
     have hop := hlt op (by simp [DagNode.children])
-    have hunit := hlt unit (by simp [DagNode.children])
-    rw [hext.inputs_eq hunit, hext.inputs_eq hop, hext.code_eq hWF op hop]
-    exact h.elim (oldBal i n op unit k fam) (hBal n op unit k fam)
+    rw [hext.inputs_eq hop, hext.code_eq hWF op hop]
+    exact h.elim (fun e => oldJoin i n op unit k fam e hk) fun e =>
+      ⟨(hBal n op unit k fam e).2.1, fun t ht => ((hBal n op unit k fam e).2.2 t ht).2⟩
+  · intro i
+    rcases lt_trichotomy i s.nodes.length with hlt | rfl | hgt
+    · rw [hext.inputs_eq hlt, hext.code_eq hWF i hlt]; exact oldCode i
+    · rw [← push_index s x, push_inputs_self, push_code_self hWF hch]; exact hCB
+    · rw [Dag.code_of_getElem?_eq_none _ (hget_gt i hgt)]
+      exact ⟨fun _ h => by simp [argWires] at h, fun _ h => by simp at h⟩
+  · intro i n op unit k fam hx
+    exact (lookup hx).2.elim (oldBal i n op unit k fam) fun e t ht =>
+      ((hBal n op unit k fam e).2.2 t ht).1
+  · intro i n op unit fam hx
+    obtain ⟨hlt, h⟩ := lookup hx
+    have hop := hlt op (by simp [DagNode.children])
+    rw [hext.inputs_eq hop, hext.code_eq hWF op hop]
+    exact h.elim (oldSingle i n op unit fam) fun e =>
+      ⟨(hBal n op unit 1 fam e).2.1, ((hBal n op unit 1 fam e).2.2 0 Nat.one_pos).2⟩
   · intro i n k fam hx
     exact (lookup hx).2.elim (oldPi i n k fam) (hPi n k fam)
   · intro i n m ρ hx
