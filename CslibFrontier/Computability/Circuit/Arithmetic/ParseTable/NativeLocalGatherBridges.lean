@@ -421,7 +421,8 @@ private theorem sumPerm_val_of_ge {a b : ℕ} (p : Equiv.Perm (Fin a)) (q : Equi
   rfl
 
 private theorem prodCongr_refl_val {a b : ℕ} (p : Equiv.Perm (Fin a)) (i : Fin (a * b)) :
-    ((finProdFinEquiv.symm.trans ((p.prodCongr (Equiv.refl (Fin b))).trans finProdFinEquiv)) i).val =
+    (((finProdFinEquiv.symm.trans (p.prodCongr (Equiv.refl (Fin b)))).trans
+      finProdFinEquiv) i).val =
       (p ⟨i.val / b, Nat.div_lt_of_lt_mul (Nat.mul_comm a b ▸ i.isLt)⟩).val * b +
         i.val % b := by
   simp only [Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_apply, Equiv.refl_apply,
@@ -553,13 +554,10 @@ private theorem wordShift_val_eq {T : BlockTables K D} (v : T.Valid)
   split_ifs with h
   · have hL' : i.val < guessRows T.port rB (T.degrees.headD T.port :: T.degrees.tail) n * 8 := by
       rw [← hCounted]; exact h
-    change (sumPerm _ _ i).val = _
+    dsimp only [wordShift]
     erw [sumPerm_val_of_lt _ _ i hL']
-    simp only [matrixPerm, Equiv.trans_apply, Equiv.symm_trans_apply, Equiv.prodCongr_apply,
-      Equiv.prodCongr_symm, Equiv.refl_apply, Equiv.refl_symm, Prod.map_fst, Prod.map_snd,
-      finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, finCongr_apply, finCongr_symm,
-      Fin.val_cast, Fin.divNat, Fin.modNat]
-    have hr := rowsPerm_val_eq (isPrefixZeroEmbed_comp hf (isPrefixZeroEmbed_refreshLaneEmbed T.port rB))
+    have hr := rowsPerm_val_eq
+      (isPrefixZeroEmbed_comp hf (isPrefixZeroEmbed_refreshLaneEmbed T.port rB))
       T.degrees n ⟨i.val / 8, by omega⟩ s
     dsimp only [Function.comp_apply, scaleAffine] at hr ⊢
     change i.val % 8 + 8 * (rowsPerm T.port rB T.degrees n (refreshLaneEmbed T.port rB (f s))
@@ -567,23 +565,29 @@ private theorem wordShift_val_eq {T : BlockTables K D} (v : T.Valid)
     rw [hr]; ring
   · set cols := 2 ^ T.port * Fintype.card D
     set rel := i.val - lenL
-    have hGe' : ¬ i.val < BitInput.gCount T rB n := by
-      simpa only [BitInput.gCount, ← hCounted] using h
-    change (sumPerm _ _ i).val = _
-    erw [sumPerm_val_of_ge _ _ i hGe']
+    set iR : Fin (beforeRefresh T.degrees n * 2 ^ rB * cols) := ⟨rel, by
+      have hi := i.isLt
+      dsimp only [headWords, BitInput.gCount, BitInput.iCount, rel, lenL, cols] at hi ⊢
+      omega⟩
+    have hiEq : i = Fin.natAdd _ iR := Fin.ext (by
+      dsimp only [iR, rel, lenL, BitInput.gCount, Fin.val_natAdd]
+      rw [← hCounted]; omega)
+    conv_lhs => rw [hiEq]
+    change (sumPerm _ _ (Fin.natAdd _ iR)).val = _
+    erw [sumPerm_natAdd, Fin.val_natAdd]
     dsimp only [addAffine, scaleAffine]
-    simp only [BitInput.gCount, ← hCounted, matrixPerm, regionIndex, Equiv.trans_apply,
-      Equiv.symm_trans_apply, Equiv.prodCongr_apply, Equiv.prodCongr_symm, Equiv.refl_apply,
-      Equiv.refl_symm, Prod.map_fst, Prod.map_snd, lanePerm, Equiv.coe_fn_mk, shiftNum,
-      finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, Equiv.apply_symm_apply, Fin.divNat,
-      Fin.modNat]
+    rw [BitInput.gCount, ← hCounted]
+    simp only [matrixPerm, regionIndex, Equiv.trans_apply, Equiv.symm_trans_apply,
+      Equiv.prodCongr_apply, Equiv.prodCongr_symm, Equiv.refl_apply, Equiv.refl_symm,
+      Prod.map_fst, Prod.map_snd, lanePerm, Equiv.coe_fn_mk, shiftNum,
+      finProdFinEquiv_apply_val, finProdFinEquiv_symm_apply, Equiv.apply_symm_apply,
+      Fin.divNat, Fin.modNat, iR]
     set reg := rel / cols
     set g : BitString rB :=
       (BitString.equivFin rB).symm ⟨reg % 2 ^ rB, Nat.mod_lt _ (Nat.two_pow_pos _)⟩
     have hadd := equivFin_add_prefixZeroEmbed hf g s
     simp only [g, Equiv.apply_symm_apply] at hadd
-    change lenL + (rel % cols + cols * (reg / 2 ^ rB * 2 ^ rB + _)) = _
-    rw [hadd]
+    rw [Nat.mod_add_div, hadd]
     dsimp only [cols, reg, rel, lenL]
     ring
 

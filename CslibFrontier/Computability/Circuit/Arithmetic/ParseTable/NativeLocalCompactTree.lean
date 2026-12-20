@@ -622,11 +622,13 @@ theorem shrinkOrders_bounds (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
   have hsite := step.card_localSite_le v
   have hsup : Nat.card Supply = 8 := by rw [Nat.card_eq_fintype_card]; decide
   have hpar : Nat.card Party = 6 := by rw [Nat.card_eq_fintype_card]; decide
-  have hbound {β : Type} [Finite β] {P : _ → β → Prop} {c m : ℕ}
-      (e : ((a : _) × {b : β // P a b}) ≃ Fin m) (hc : Nat.card β = c) :
+  let S := step.geometry.LocalSite step.layout (step.outputNumbering.nodes.symm v)
+  have hbound {β : Type} [Finite β] {P : S → β → Prop} {c m : ℕ}
+      (e : ((a : S) × {b : β // P a b}) ≃ Fin m) (hc : Nat.card β = c) :
       m ≤ c * (3 * roleCount j) := by
     rw [card_fin_of_equiv e]
-    exact (card_sigma_subtype_le _).trans (by rw [Nat.mul_comm, hc]; exact Nat.mul_le_mul_left _ hsite)
+    exact (card_sigma_subtype_le _).trans (by
+      rw [Nat.mul_comm, hc]; exact Nat.mul_le_mul_left _ hsite)
   refine ⟨(card_fin_of_equiv O.owners).trans (step.card_fiber v),
     hbound O.privOrder hsup, hbound O.mapOrder hpar, fun p => ?_,
     (card_fin_of_equiv O.order).trans_le (step.card_records_le v)⟩
@@ -1019,7 +1021,8 @@ theorem BlockTables.BlockSelection.bundle_bounds {K D : Type} [Field K] [Fintype
     have hub_rt : ub.data.RoutesBounded M_bd L_bd :=
       Recipe.Bundle.rekey_routesBounded _ _ _ _ trivial
         ((card_fin_of_equiv order).trans_le (hub_fld.trans (min_le_right ..)))
-        ((card_fin_of_equiv inner.order).trans_le (Nat.le_of_add_right_le (cost.trans (min_le_left ..))))
+        ((card_fin_of_equiv inner.order).trans_le
+          (Nat.le_of_add_right_le (cost.trans (min_le_left ..))))
     let lb := fun mid : {z // vertices z = v} =>
       shrinking.bundle orders old ord mid.val (bank.lower mid)
     have hlf_fld (mid) : (shrink.terminalRecords old).card mid ≤ M_bd := by
