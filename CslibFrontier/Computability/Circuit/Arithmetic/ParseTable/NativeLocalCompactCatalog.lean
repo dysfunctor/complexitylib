@@ -158,6 +158,76 @@ theorem emitReg_lt (prog : List CompactReg) (g : CompactReg) :
     (emitReg prog g).1 < (emitReg prog g).2.length := by
   simp [emitReg]
 
+theorem getD_ofFn {α : Type*} {n i : ℕ} (f : Fin n → α) (d : α) (h : i < n) :
+    (List.ofFn f).getD i d = f ⟨i, h⟩ := by
+  rw [List.getD_eq_getElem _ _ (by rw [List.length_ofFn]; exact h), List.getElem_ofFn]
+
+/-- Register `r` is in bounds in `prog` and holds value `v` under `runCompactRegs`. -/
+def RegHolds (bound : ℕ) (input : List Bool) (prog : List CompactReg) (r v : ℕ) : Prop :=
+  r < prog.length ∧ (runCompactRegs bound input prog).getD r 0 = v
+
+namespace RegHolds
+
+variable {bound : ℕ} {input : List Bool} {prog prog' : List CompactReg} {r v : ℕ}
+
+theorem mono (hp : prog <+: prog') (h : RegHolds bound input prog r v) :
+    RegHolds bound input prog' r v :=
+  ⟨h.1.trans_le hp.length_le, (getD_runCompactRegs_of_prefix hp h.1).trans h.2⟩
+
+theorem getD (hp : prog <+: prog') (h : RegHolds bound input prog r v) :
+    (runCompactRegs bound input prog').getD r 0 = v :=
+  (h.mono hp).2
+
+theorem regVal (hp : prog <+: prog') (h : RegHolds bound input prog r v) :
+    Recipe.regVal bound (runCompactRegs bound input prog') r = v :=
+  regVal_runCompactRegs_of_prefix hp h.1 h.2
+
+theorem of_emitReg {g : CompactReg}
+    (hv : g.evalRaw input (runCompactRegs bound input prog) = v) (hle : v ≤ bound) :
+    RegHolds bound input (emitReg prog g).2 (emitReg prog g).1 v :=
+  ⟨emitReg_lt prog g, getD_runCompactRegs_append_last hv hle⟩
+
+theorem emitReg_const (hle : v ≤ bound) :
+    RegHolds bound input (emitReg prog (.const v)).2 (emitReg prog (.const v)).1 v :=
+  .of_emitReg rfl hle
+
+theorem emitReg_sum_ofFn {n : ℕ} {reg val : Fin n → ℕ}
+    (h : ∀ i, RegHolds bound input prog (reg i) (val i)) (hle : ∑ i, val i ≤ bound) :
+    RegHolds bound input (emitReg prog (.sum (List.ofFn reg))).2
+      (emitReg prog (.sum (List.ofFn reg))).1 (∑ i, val i) :=
+  .of_emitReg (CompactReg.evalRaw_sum_ofFn fun i => (h i).2) hle
+
+theorem emitReg_sum_pair {r₁ r₂ v₁ v₂ : ℕ}
+    (h₁ : RegHolds bound input prog r₁ v₁) (h₂ : RegHolds bound input prog r₂ v₂)
+    (hle : v₁ + v₂ ≤ bound) :
+    RegHolds bound input (emitReg prog (.sum [r₁, r₂])).2
+      (emitReg prog (.sum [r₁, r₂])).1 (v₁ + v₂) :=
+  .of_emitReg (by simp only [CompactReg.evalRaw, List.map_cons, List.map_nil, List.sum_cons,
+    List.sum_nil, Nat.add_zero, h₁.2, h₂.2]) hle
+
+theorem emitReg_balanced {p i : ℕ} (h : RegHolds bound input prog r v)
+    (hle : v / p + (if i < v % p then 1 else 0) ≤ bound) :
+    RegHolds bound input (emitReg prog (.balanced r p i)).2
+      (emitReg prog (.balanced r p i)).1 (v / p + if i < v % p then 1 else 0) :=
+  .of_emitReg (by simp only [CompactReg.evalRaw, h.2]) hle
+
+theorem emitReg_linear {m a vm va c : ℕ}
+    (hm : RegHolds bound input prog m vm) (ha : RegHolds bound input prog a va)
+    (hle : vm * c + va ≤ bound) :
+    RegHolds bound input (emitReg prog (.linear m c a)).2
+      (emitReg prog (.linear m c a)).1 (vm * c + va) :=
+  .of_emitReg (by simp only [CompactReg.evalRaw, hm.2, ha.2]) hle
+
+theorem emitReg_gridCopies_pair {r₁ r₂ v₁ v₂ d : ℕ}
+    (h₁ : RegHolds bound input prog r₁ v₁) (h₂ : RegHolds bound input prog r₂ v₂)
+    (hle : max v₁ v₂ / d + 1 ≤ bound) :
+    RegHolds bound input (emitReg prog (.gridCopies [r₁, r₂] d)).2
+      (emitReg prog (.gridCopies [r₁, r₂] d)).1 (max v₁ v₂ / d + 1) :=
+  .of_emitReg (by simp only [CompactReg.evalRaw, List.map_cons, List.map_nil, listMax_pair,
+    h₁.2, h₂.2]) hle
+
+end RegHolds
+
 /-! ### Compact postfix flattening of `LocalData` -/
 
 end Recipe
@@ -292,14 +362,10 @@ theorem lookup_numberedCatalog_shrink {K D : Type} [Fintype D] (label : K → �
     (numberedCatalog label T).shrink.lookup (shrinkCatalogKey p z) =
       some (shrinkCatalogEntry label T.grid p z) := by
   classical
-  exact Recipe.lookup_realized
-    (J := Party × (Demand → Fin (T.grid.resolution + 1)))
-    (P := fun _ => True)
+  refine Recipe.lookup_realized (P := fun _ => True)
     (key := fun x => shrinkCatalogKey x.1 x.2)
-    (val := fun x => shrinkCatalogEntry label T.grid x.1 x.2)
-    (fun x y _ _ hk =>
-      congrArg (fun p : Party × (Demand → Fin (T.grid.resolution + 1)) =>
-        shrinkCatalogEntry label T.grid p.1 p.2) (shrinkCatalogKey_injective hk))
+    (fun _ _ _ _ hk => congrArg (fun q => shrinkCatalogEntry label T.grid q.1 q.2)
+      (shrinkCatalogKey_injective hk))
     (j := (p, z)) trivial
 
 theorem lookup_numberedCatalog_refresh {K D : Type} [Fintype D] (label : K → ℕ)
@@ -308,15 +374,10 @@ theorem lookup_numberedCatalog_refresh {K D : Type} [Fintype D] (label : K → �
     (numberedCatalog label T).refresh.lookup (refreshCatalogKey T.port portIdx z) =
       some (refreshCatalogEntry label T portIdx z) := by
   classical
-  exact Recipe.lookup_realized
-    (J := Fin (2 ^ T.port) × (RefreshTie (Fin (2 ^ T.port)) → Fin (T.resolution + 1)))
-    (P := fun _ => True)
+  refine Recipe.lookup_realized (P := fun _ => True)
     (key := fun x => refreshCatalogKey T.port x.1 x.2)
-    (val := fun x => refreshCatalogEntry label T x.1 x.2)
-    (fun x y _ _ hk =>
-      congrArg (fun p : Fin (2 ^ T.port) ×
-          (RefreshTie (Fin (2 ^ T.port)) → Fin (T.resolution + 1)) =>
-        refreshCatalogEntry label T p.1 p.2) (refreshCatalogKey_injective T.port hk))
+    (fun _ _ _ _ hk => congrArg (fun q => refreshCatalogEntry label T q.1 q.2)
+      (refreshCatalogKey_injective T.port hk))
     (j := (portIdx, z)) trivial
 
 /-! ### Agreement between `CompactMapSpec.materialize` and `ShrinkVertexStep.mapSpec` -/
@@ -477,22 +538,18 @@ theorem compactCopyMapSpec_materialize_eq {K D : Type} [Field K] [Fintype D]
   case e_checks =>
     unfold RefreshNumbering.refreshChecksOf
     congr 1
-    -- Use the same row-major index for the catalog widths and the template payload.
     simp only [List.flatMap_ofFn_prod, List.length_ofFn]
     refine List.ext_getElem (by rw [List.length_map, List.length_range, List.length_ofFn]; rfl)
       fun i hi _ => ?_
     rw [List.length_map, List.length_range] at hi
     let p : Fin (2 ^ T.port * Nat.card D) := ⟨i, hi⟩
     let ad := finProdFinEquiv.symm p
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-    rw [List.getD_eq_getElem _ _ (by rw [List.length_ofFn]; exact hi), List.getElem_ofFn]
+    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, getD_ofFn _ _ hi]
     refine Prod.ext (hwidthRow (ad.1, (canonicalDirs D).symm ad.2)) ?_
     have hidx : ad.1.val * Nat.card D + ad.2.val = i := by
       simpa only [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm] using
         congrArg Fin.val (finProdFinEquiv.apply_symm_apply p)
-    have hcell := hpay.2 ad.1 ad.2
-    rw [hidx] at hcell
-    exact hcell
+    have hcell := hpay.2 ad.1 ad.2; rw [hidx] at hcell; exact hcell
   case e_demand =>
     rw [hcopies]
     refine List.map_congr_left fun i _ => ?_
@@ -503,9 +560,8 @@ theorem compactCopyMapSpec_materialize_eq {K D : Type} [Field K] [Fintype D]
       fun q hq _ => ?_
     rw [List.length_map, List.length_range] at hq
     simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn]
-    rw [List.getD_eq_getElem _ _ (by rw [List.length_ofFn]; exact hq), List.getElem_ofFn,
-      List.getD_eq_getElem _ _ (by rw [List.length_ofFn]; exact hq), List.getElem_ofFn,
-      htieWidths.2 ⟨q, hq⟩, congrFun hbase (O.ties ⟨q, hq⟩).1]
+    rw [getD_ofFn _ _ hq, getD_ofFn (n := Nat.card _) _ _ hq, htieWidths.2 ⟨q, hq⟩,
+      congrFun hbase (O.ties ⟨q, hq⟩).1]
     rfl
 
 end BinaryLane

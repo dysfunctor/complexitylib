@@ -175,14 +175,8 @@ theorem runCompactRegs_take (bound : ℕ) (input : List Bool) (prog : List Compa
   | nil => simp
   | append_singleton prog g ih =>
     rw [runCompactRegs_concat]
-    rcases Nat.lt_or_ge i (prog.length + 1) with hi | hi
-    · rcases Nat.lt_or_ge i prog.length with hi' | hi'
-      · rw [List.take_append_of_le_length hi'.le, ih,
-          List.take_append_of_le_length (by simpa using hi'.le)]
-      · have hi'' : i = prog.length := by omega
-        subst hi''
-        rw [List.take_append_of_le_length le_rfl, List.take_length,
-          List.take_append_of_le_length (by simp), List.take_of_length_le (by simp)]
+    rcases le_or_gt i prog.length with hi | hi
+    · rw [List.take_append_of_le_length hi, ih, List.take_append_of_le_length (by simpa using hi)]
     · rw [List.take_of_length_le (by simpa using hi), List.take_of_length_le (by simpa using hi),
         runCompactRegs_concat]
 
@@ -739,23 +733,18 @@ theorem computableInPolyTime_compactLocalVerdict (cat : CompactCatalog) (bucket 
                 (encProd (encList (encProd encNat encBits))
                   (encProd encBits (encList encBits)))))))
         encBits) encBool := by
-  let encJob :=
-    encProd (encProd encUnary (encProd encNat encNat))
-      (encProd (encProd eCompactHead encBits)
-        (encProd (encProd (encList encNat) encBits)
-          (encProd eOwnerConsts
-            (encProd (encList (encProd encNat encBits))
-              (encProd encBits (encList encBits))))))
-  have hjob := fst encJob encBits
-  have hword := snd encJob encBits
+  let encJob := encProd (encProd encUnary (encProd encNat encNat))
+    (encProd (encProd eCompactHead encBits) (encProd (encProd (encList encNat) encBits)
+      (encProd eOwnerConsts (encProd (encList (encProd encNat encBits))
+        (encProd encBits (encList encBits))))))
+  have hjob := fst encJob encBits; have hword := snd encJob encBits
   have hown := hjob.snd'.snd'.snd'
   have hR := (computableInPolyTime_decodeCompactRecipe cat).comp
     (hjob.fst'.fst'.prod (hjob.snd'.fst'.fst'.prod hjob.snd'.fst'.snd'))
-  have hplan := ownerPlan_polyTime hown.fst' hR hown.snd'.fst' hown.snd'.snd'.fst'
-    hown.snd'.snd'.snd'
   exact recipeVerdict_polyTime hR (cappedValue_polyTime 10 hjob.fst'.fst' hjob.fst'.snd'.snd')
     hjob.snd'.snd'.fst'.fst' hjob.snd'.snd'.fst'.snd' hword
-    (ownerVerdictRoot_polyTime bucket relay hjob.fst'.snd'.fst' hjob.fst'.fst' hplan
+    (ownerVerdictRoot_polyTime bucket relay hjob.fst'.snd'.fst' hjob.fst'.fst'
+      (ownerPlan_polyTime hown.fst' hR hown.snd'.fst' hown.snd'.snd'.fst' hown.snd'.snd'.snd')
       ((bitsTakeWithInput hword (LocalRecipe.hidden_polyTime hR)).prod hjob.snd'.snd'.fst'.snd'))
 
 end MaterializePolyTime
@@ -777,21 +766,23 @@ def CompactReg.Bounded (M L B : ℕ) : CompactReg → Prop
   | .mul a b => a ≤ M ∧ b ≤ M
   | .sub a b => a ≤ M ∧ b ≤ M
 
+theorem length_encList_encUnary_le {M L : ℕ} {l : List ℕ}
+    (hl : l.length ≤ L) (hm : ∀ x ∈ l, x ≤ M) :
+    (encList encUnary l).length ≤ L * (2 * M + 1) :=
+  (length_encList_le_mul encUnary l (b := M) (by simpa [encUnary_apply] using hm)).trans
+    (Nat.mul_le_mul_right _ hl)
+
 /-- A bounded compact register instruction has encoding length linear in `L * M + B` (logarithmic
 in `W`, with zero unary `W` dependence). -/
 theorem length_eCompactReg_le {M L B : ℕ} {g : CompactReg} (hg : g.Bounded M L B) :
     (eCompactReg g).length ≤ 2 * (L * (2 * M + 1)) + 5 * M + B + 16 := by
-  have hlist {l : List ℕ} (hl : l.length ≤ L) (hm : ∀ x ∈ l, x ≤ M) :
-      (encList encUnary l).length ≤ L * (2 * M + 1) := by
-    have h1 := length_encList_le_mul encUnary l (b := M) (by simpa [encUnary_apply] using hm)
-    exact h1.trans (Nat.mul_le_mul_right _ hl)
   cases g <;>
     simp only [CompactReg.Bounded, eCompactReg_apply, eCompactReg_toSum, encSum,
       Function.Embedding.coeFn_mk, Sum.elim_inl, Sum.elim_inr, List.length_cons,
       length_encProd, encUnary_apply, List.length_replicate, encNat_apply,
       Nat.size_eq_bits_len] at hg ⊢
-  case' word | sum => have := hlist hg.1 hg.2
-  case' gridCopies => have := hlist hg.1 hg.2.1
+  case' word | sum => have := length_encList_encUnary_le hg.1 hg.2
+  case' gridCopies => have := length_encList_encUnary_le hg.1 hg.2.1
   all_goals omega
 
 /-- A compact head whose register program is bounded by `(M, L, B)` and whose ops each encode

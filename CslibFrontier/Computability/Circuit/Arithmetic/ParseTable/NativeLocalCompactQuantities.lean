@@ -146,6 +146,11 @@ theorem NativeOwnerSchedule.SelectedBlocks.widthAt_le {K D : Type} [Field K] [Fi
     sel.widthAt b s a ≤ B.fieldGrowth ^ k * (W + 1) :=
   Nat.le_of_succ_le (sel.widthAt_add_one_le hW b s a)
 
+private theorem stageBits_step_le {K D : Type} [Fintype D] (T : BlockTables K D) (Wd k : ℕ) :
+    stageBits T (T.fieldGrowth * (Wd + 1)) + k * growthBits T ≤
+      stageBits T Wd + (k + 1) * growthBits T := by
+  have := stageBits_next T Wd; rw [Nat.add_mul, Nat.one_mul]; omega
+
 /-- Every word in a tape satisfying `TapeFits` is strictly below
 `2 ^ (stageBits T Wd + k * growthBits T)`. -/
 theorem tapeWord_lt_of_tapeFits {K D : Type} [Field K] [Fintype D] [DecidableEq D]
@@ -155,17 +160,11 @@ theorem tapeWord_lt_of_tapeFits {K D : Type} [Field K] [Fintype D] [DecidableEq 
       ∀ q : T.IterationWord r k n,
         tapeWord v e tape q < 2 ^ (stageBits T Wd + k * growthBits T)
   | 0, _, _, _, _, q => (q : Empty).elim
-  | k + 1, n, Wd, tape, hfits, .inl i => by
-    have h1 : visitOrder v e (T.inputLanes r k) n tape.1 i < 2 ^ stageBits T Wd := hfits.1 i
-    exact h1.trans_le (Nat.pow_le_pow_right (by decide) (Nat.le_add_right _ _))
-  | k + 1, n, Wd, tape, hfits, .inr q => by
-    have ih := tapeWord_lt_of_tapeFits hfits.2 q
-    have hsb := stageBits_next T Wd
-    have hexp : stageBits T (T.fieldGrowth * (Wd + 1)) + k * growthBits T ≤
-        stageBits T Wd + (k + 1) * growthBits T := by
-      have hmul : (k + 1) * growthBits T = growthBits T + k * growthBits T := by ring
-      omega
-    exact ih.trans_le (Nat.pow_le_pow_right (by decide) hexp)
+  | _ + 1, _, _, _, hfits, .inl i =>
+    (hfits.1 i).trans_le (Nat.pow_le_pow_right (by decide) (Nat.le_add_right _ _))
+  | k + 1, _, Wd, _, hfits, .inr q =>
+    (tapeWord_lt_of_tapeFits hfits.2 q).trans_le
+      (Nat.pow_le_pow_right (by decide) (stageBits_step_le T Wd k))
 
 /-- Bit length of any word position list `wordPos` is at most
 `stageBits T Wd + k * growthBits T`. -/
@@ -173,15 +172,12 @@ theorem length_wordBits_le {K D : Type} [Fintype D] (T : BlockTables K D) {r : �
     ∀ {k n Wd : ℕ} (q : T.IterationWord r k n),
       (T.wordBits Wd q).length ≤ stageBits T Wd + k * growthBits T
   | 0, _, _, q => (q : Empty).elim
-  | k + 1, _, Wd, .inl _ => by
-    simp only [BlockTables.wordBits, List.length_ofFn]
-    exact Nat.le_add_right _ _
+  | _ + 1, _, _, .inl _ => by
+      simp only [BlockTables.wordBits, List.length_ofFn]
+      exact Nat.le_add_right _ _
   | k + 1, _, Wd, .inr q => by
     simp only [BlockTables.wordBits, List.length_map]
-    have ih := length_wordBits_le T q (Wd := T.fieldGrowth * (Wd + 1))
-    have hsb := stageBits_next T Wd
-    have hmul : (k + 1) * growthBits T = growthBits T + k * growthBits T := by ring
-    omega
+    exact (length_wordBits_le T q (Wd := T.fieldGrowth * (Wd + 1))).trans (stageBits_step_le T Wd k)
 
 theorem length_wordPos_le {K D : Type} [Field K] [Fintype D] [DecidableEq D]
     {T : BlockTables K D} (v : T.Valid) (e : D ≃ Fin (Fintype.card D)) {r k n : ℕ}
@@ -369,49 +365,28 @@ theorem emitMotifDemand_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Net
     regs.getD res.copiesReg 0 =
       gridCopies ((relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m)
         S.resolution S.power := by
-  dsimp only [emitMotifDemand, emitReg]
-  set bi := (relativeBundleOrder step.geometry).motifOrder.symm m
-  set abRegs := List.ofFn fun i : Fin (quarter (2 ^ j)) => inReg (step.motifAbArc m i)
-  set p1 := prog ++ [.sum abRegs]
-  set p2 := p1 ++ [.balanced prog.length (3 * quarter (2 ^ j)) bi.2.val]
-  set p3 := p2 ++ [.gridCopies [p1.length, inReg (step.motifCdArc m)] (S.power * S.resolution)]
+  let r1 := emitReg prog (.sum (List.ofFn fun i => inReg (step.motifAbArc m i)))
+  let r2 := emitReg r1.2 (.balanced r1.1 (3 * quarter (2 ^ j))
+    ((relativeBundleOrder step.geometry).motifOrder.symm m).2.val)
+  let r3 := emitReg r2.2 (.gridCopies [r2.1, inReg (step.motifCdArc m)] (S.power * S.resolution))
   have hsize := step.motifBounds S N m (fun i => (hinAb i).2.2) hinCd.2.2
   have htotal : quarter (2 ^ j) * Wmax ≤ bound := by omega
-  have hp1_tot : (runCompactRegs bound input p1).getD prog.length 0 =
-      ∑ i : Fin (quarter (2 ^ j)), N.width (step.motifAbArc m i) :=
-    getD_runCompactRegs_append_last (CompactReg.evalRaw_sum_ofFn fun i => (hinAb i).2.1)
-      (hsize.total.trans htotal)
-  have habVal : (CompactReg.balanced prog.length (3 * quarter (2 ^ j)) bi.2.val).evalRaw input
-      (runCompactRegs bound input p1) =
-      (relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m .ab := by
-    dsimp only [CompactReg.evalRaw]
-    rw [hp1_tot, step.demandAt_ab_eq N m]
-    rfl
-  have hp2_ab : (runCompactRegs bound input p2).getD p1.length 0 =
-      (relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m .ab :=
-    getD_runCompactRegs_append_last habVal (hsize.ab.trans htotal)
-  have hpref_02 : prog <+: p2 := (List.prefix_append prog _).trans (List.prefix_append p1 _)
-  have hpref_13 : p1 <+: p3 := (List.prefix_append p1 _).trans (List.prefix_append p2 _)
-  have hpref_23 : p2 <+: p3 := List.prefix_append p2 _
-  have hp2_cd : (runCompactRegs bound input p2).getD (inReg (step.motifCdArc m)) 0 =
-      (relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m .cd := by
-    rw [getD_runCompactRegs_of_prefix hpref_02 hinCd.1, hinCd.2.1, step.demandAt_cd_eq N m]
-  have hcopVal :
-      (CompactReg.gridCopies [p1.length, inReg (step.motifCdArc m)]
-          (S.power * S.resolution)).evalRaw input (runCompactRegs bound input p2) =
-        gridCopies ((relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m)
-          S.resolution S.power := by
-    simp only [CompactReg.evalRaw, List.map_cons, List.map_nil, hp2_ab, hp2_cd, listMax_pair,
-      gridCopies, WireEnergyGrid.copies]
-  have hp3_cop : (runCompactRegs bound input p3).getD p2.length 0 =
-      gridCopies ((relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m)
-        S.resolution S.power :=
-    getD_runCompactRegs_append_last hcopVal (hsize.copies.trans hbd)
-  refine ⟨by simp [p3, p2, p1], by simp [p3, p2, p1],
-    hinCd.1.trans (by simp [p3, p2, p1]), by simp [p3], ?_, ?_, ?_, hp3_cop⟩
-  · rw [getD_runCompactRegs_of_prefix hpref_13 (by simp [p1]), hp1_tot]
-  · rw [getD_runCompactRegs_of_prefix hpref_23 (by simp [p2]), hp2_ab]
-  · rw [getD_runCompactRegs_of_prefix hpref_23 (hinCd.1.trans (by simp [p2, p1])), hp2_cd]
+  have h1 : RegHolds bound input r1.2 r1.1 _ :=
+    RegHolds.emitReg_sum_ofFn (fun i => ⟨(hinAb i).1, (hinAb i).2.1⟩) (hsize.total.trans htotal)
+  have h2 : RegHolds bound input r2.2 r2.1 _ := RegHolds.emitReg_balanced h1
+    (p := 3 * quarter (2 ^ j)) (i := ((relativeBundleOrder step.geometry).motifOrder.symm m).2.val)
+    (hsize.ab.trans htotal)
+  have hcd2 : RegHolds bound input r2.2 (inReg (step.motifCdArc m))
+      ((relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m .cd) :=
+    RegHolds.mono ((emitReg_prefix ..).trans (emitReg_prefix ..)) ⟨hinCd.1, hinCd.2.1⟩
+  have h3 : RegHolds bound input r3.2 r3.1 _ :=
+    RegHolds.emitReg_gridCopies_pair h2 hcd2 (d := S.power * S.resolution) (hsize.copies.trans hbd)
+  have h13 : RegHolds bound input r3.2 r1.1 _ :=
+    h1.mono ((emitReg_prefix ..).trans (emitReg_prefix ..))
+  have h23 : RegHolds bound input r3.2 r2.1 _ := h2.mono (emitReg_prefix ..)
+  have hcd3 : RegHolds bound input r3.2 (inReg (step.motifCdArc m)) _ :=
+    hcd2.mono (emitReg_prefix ..)
+  exact ⟨h13.1, h23.1, hcd3.1, h3.1, h13.2, h23.2, hcd3.2, h3.2⟩
 
 section ArcWidth
 
@@ -471,12 +446,9 @@ theorem emitArcWidth_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Networ
     (runCompactRegs bound input res.2).getD res.1 0 =
       (step.outputNumbering.network term.network).width arc := by
   dsimp only [emitArcWidth]
+  change _ = step.geometry.paddedWidth term.width (step.outputNumbering.edges.symm arc)
   cases hedge : step.outputNumbering.edges.symm arc with
-  | inr pad =>
-    change (runCompactRegs bound input (prog ++ [.const 0])).getD prog.length 0 =
-      step.geometry.paddedWidth term.width (step.outputNumbering.edges.symm arc)
-    rw [hedge]
-    exact getD_runCompactRegs_append_last rfl (Nat.zero_le bound)
+  | inr pad => exact (RegHolds.emitReg_const (Nat.zero_le bound)).2
   | inl s =>
     rcases s with ⟨e, m, idx⟩
     have hbd1 : quarter (2 ^ j) * Wmax + Wmax + 1 ≤ bound :=
@@ -485,34 +457,17 @@ theorem emitArcWidth_sound {K : Type} [Field K] (S : ShrinkGrid K) (N : A.Networ
     have hab (i) := hin (step.motifAbArc m i) ⟨e, m, idx, hedge, step.demandDart_motifAbArc m i⟩
     have hcd := hin (step.motifCdArc m) ⟨e, m, idx, hedge, step.demandDart_motifCdArc m⟩
     have hdem := step.emitMotifDemand_sound S N m inReg hab hcd hbd1
-    set d := step.emitMotifDemand S.resolution S.power m inReg prog
     have hpay' := hpay e m idx hedge
-    have hpay_d : (runCompactRegs bound input d.prog).getD (payReg m e) 0 =
-        ((grid.choice m).val e).val := by
-      rw [getD_runCompactRegs_of_prefix (step.emitMotifDemand_prefix ..) hpay'.1, hpay'.2.1]
-    have hsupVal : (CompactReg.linear d.copiesReg S.power (payReg m e)).evalRaw input
-        (runCompactRegs bound input d.prog) = term.width m e := by
-      dsimp only [CompactReg.evalRaw]
-      rw [hdem.2.2.2.2.2.2.2, hpay_d, step.term_width_eq_grid S N term horder grid]
-    have hsize := step.motifBounds S N m (fun i => (hab i).2.2) hcd.2.2
-    have hsupLe := (hsize.width horder grid hpay'.2.2).trans hbd
-    set p1 := d.prog ++ [.linear d.copiesReg S.power (payReg m e)]
-    have hp1_sup : (runCompactRegs bound input p1).getD d.prog.length 0 = term.width m e :=
-      getD_runCompactRegs_append_last hsupVal hsupLe
-    have harcVal : (CompactReg.balanced d.prog.length (keptCount (2 ^ j) out step.layout e)
-        idx.val).evalRaw input (runCompactRegs bound input p1) =
-        (step.outputNumbering.network term.network).width arc := by
-      dsimp only [CompactReg.evalRaw]
-      rw [hp1_sup]
-      change Fin.balancedBlockSize (term.width m e) (keptCount (2 ^ j) out step.layout e) idx =
-        step.geometry.paddedWidth term.width (step.outputNumbering.edges.symm arc)
-      rw [hedge]
-      rfl
-    have harcLe : (step.outputNumbering.network term.network).width arc ≤ term.width m e := by
-      change step.geometry.paddedWidth term.width (step.outputNumbering.edges.symm arc) ≤ _
-      rw [hedge]
-      exact (Nat.le_add_left ..).trans (pieceOffset_add_le (term.width m e) idx)
-    exact getD_runCompactRegs_append_last harcVal (harcLe.trans hsupLe)
+    have hpay_d : RegHolds bound input (step.emitMotifDemand S.resolution S.power m inReg prog).prog
+        (payReg m e) ((grid.choice m).val e).val :=
+      RegHolds.mono (step.emitMotifDemand_prefix ..) ⟨hpay'.1, hpay'.2.1⟩
+    have hsupLe := ((step.motifBounds S N m (fun i => (hab i).2.2) hcd.2.2).width
+      horder grid hpay'.2.2).trans hbd
+    have hsup := RegHolds.emitReg_linear ⟨hdem.2.2.2.1, hdem.2.2.2.2.2.2.2⟩ hpay_d (c := S.power)
+      (by rwa [← step.term_width_eq_grid S N term horder grid])
+    rw [← step.term_width_eq_grid S N term horder grid] at hsup
+    exact (RegHolds.emitReg_balanced hsup (p := keptCount (2 ^ j) out step.layout e) (i := idx.val)
+      (((Nat.le_add_left ..).trans (pieceOffset_add_le (term.width m e) idx)).trans hsupLe)).2
 
 end ShrinkVertexStep
 
@@ -660,63 +615,41 @@ theorem emitRestoredArcWidth_sound {K D : Type} [Field K] [Fintype D]
     (runCompactRegs bound inp res'.2).getD res'.1 0 =
       (termNetwork L N hn nl slots term).width arc := by
   dsimp only [emitRestoredArcWidth]
+  change _ = (plan L N).slotWidth term.width ((output L ports hn nl slots).edges.symm arc)
   cases hedge : (output L ports hn nl slots).edges.symm arc with
   | mk vp s =>
     rcases vp with ⟨y, portIdx⟩
-    rw [hedge] at hmid href
-    dsimp only at hmid href
+    rw [hedge] at hmid href; dsimp only at hmid href
     rcases s with ⟨⟩ | dir | pad
     · have hport (k : Fin (2 ^ p)) :=
         hmid ((input L).edges.symm ((y, portIdx), k)) (by simp [incidentArcs])
-      have hsum : (CompactReg.sum (List.ofFn fun k : Fin (2 ^ p) =>
-          midReg ((input L).edges.symm ((y, portIdx), k)))).evalRaw inp
-          (runCompactRegs bound inp prog) =
-          (termNetwork L N hn nl slots term).width arc := by
-        change _ = (plan L N).slotWidth term.width ((output L ports hn nl slots).edges.symm arc)
-        rw [hedge]
-        exact CompactReg.evalRaw_sum_ofFn fun k => (hport k).2.1
-      have hle : (termNetwork L N hn nl slots term).width arc ≤ 2 ^ p * Wmax := by
-        change (plan L N).slotWidth term.width ((output L ports hn nl slots).edges.symm arc) ≤ _
-        rw [hedge]
-        calc ∑ k : Fin (2 ^ p), (plan L N).width (y, portIdx) k
-            ≤ ∑ _ : Fin (2 ^ p), Wmax := Finset.sum_le_sum fun k _ => (hport k).2.2
-          _ = 2 ^ p * Wmax := by simp
+      have hle : ∑ k : Fin (2 ^ p), N.width ((input L).edges.symm ((y, portIdx), k)) ≤
+          2 ^ p * Wmax := by
+        simpa using Finset.sum_le_sum (s := Finset.univ) fun k _ => (hport k).2.2
       have hle2 : 2 ^ p * Wmax ≤ (2 ^ p + 1) * Wmax := Nat.mul_le_mul_right Wmax (Nat.le_succ _)
-      exact getD_runCompactRegs_append_last hsum (by omega)
+      exact (RegHolds.emitReg_sum_ofFn (fun k => ⟨(hport k).1, (hport k).2.1⟩)
+        (hle.trans (hle2.trans (by omega)))).2
     · have htie (a : RefreshTie (Fin (2 ^ p))) :=
         hmid (planTieArc L y a) (planTieArc_incident L y a)
-      have hbd_cop : Wmax + 1 ≤ bound := by
-        have h1 : Wmax + 1 ≤ (Wmax + 1) * (power + 1) :=
-          Nat.le_mul_of_pos_right _ (Nat.succ_pos power)
-        omega
-      have hcop := emitRegionCopies_sound L N res power y midReg htie hbd_cop
-      set rCop := emitRegionCopies L res power y midReg prog
+      have hbd_cop : Wmax + 1 ≤ bound :=
+        (Nat.le_mul_of_pos_right _ (Nat.succ_pos power)).trans
+          ((Nat.le_add_left ..).trans ((Nat.le_add_right ..).trans hbd))
+      have hcop : RegHolds bound inp (emitRegionCopies L res power y midReg prog).2
+          (emitRegionCopies L res power y midReg prog).1 _ :=
+        ⟨emitReg_lt .., emitRegionCopies_sound L N res power y midReg htie hbd_cop⟩
       have href' := href portIdx dir
-      have href_p1 : (runCompactRegs bound inp rCop.2).getD (refWordReg y portIdx dir) 0 =
-          ((indexed.indices y).val (portIdx, dir)).val := by
-        dsimp only [rCop, emitRegionCopies]
-        rw [getD_runCompactRegs_of_prefix (emitReg_prefix prog _) href'.1, href'.2.1]
-      have hlin : (CompactReg.linear rCop.1 power (refWordReg y portIdx dir)).evalRaw inp
-          (runCompactRegs bound inp rCop.2) =
-          (termNetwork L N hn nl slots term).width arc := by
-        dsimp only [CompactReg.evalRaw]
-        rw [hcop, href_p1]
-        change _ = (plan L N).slotWidth term.width ((output L ports hn nl slots).edges.symm arc)
-        rw [hedge]
-        exact (term.width_eq_indexed indexed y (portIdx, dir)).symm
-      have hcopLe := regionCopies_le L N res power y (fun a => (htie a).2.2)
-      have hle : (termNetwork L N hn nl slots term).width arc ≤ bound := by
-        change (plan L N).slotWidth term.width ((output L ports hn nl slots).edges.symm arc) ≤ _
-        rw [hedge]
-        change term.width y (portIdx, dir) ≤ bound
+      have href_p1 : RegHolds bound inp (emitRegionCopies L res power y midReg prog).2
+          (refWordReg y portIdx dir) ((indexed.indices y).val (portIdx, dir)).val :=
+        RegHolds.mono (emitReg_prefix ..) ⟨href'.1, href'.2.1⟩
+      have hle : term.width y (portIdx, dir) ≤ bound := by
         rw [term.width_eq_indexed indexed y (portIdx, dir)]
-        have hmul := Nat.mul_le_mul hcopLe (Nat.le_succ power)
+        have hmul := Nat.mul_le_mul (regionCopies_le L N res power y (fun a => (htie a).2.2))
+          (Nat.le_succ power)
         exact (Nat.add_le_add (hmul.trans (Nat.le_add_left ..)) href'.2.2).trans hbd
-      exact getD_runCompactRegs_append_last hlin hle
-    · change (runCompactRegs bound inp (prog ++ [.const 0])).getD prog.length 0 =
-        (plan L N).slotWidth term.width ((output L ports hn nl slots).edges.symm arc)
-      rw [hedge]
-      exact getD_runCompactRegs_append_last rfl (Nat.zero_le bound)
+      have hlin := RegHolds.emitReg_linear hcop href_p1 (c := power)
+        (by rwa [← term.width_eq_indexed indexed y (portIdx, dir)])
+      exact hlin.2.trans (term.width_eq_indexed indexed y (portIdx, dir)).symm
+    · exact (RegHolds.emitReg_const (Nat.zero_le bound)).2
 
 end RefreshNumbering
 
@@ -818,65 +751,44 @@ theorem emitShrinkHistoryWidth_sound {S : ShrinkGrid K} {port suffix : ℕ} :
       .cons (step := step) (rest := rest) term order layout grid stored later, 0, a, wReg, rowReg,
       bound, Wmax, WordMax, input, prog, hdeps, hbd => by
     change (let r :=
-              match decodeArc (n * 2 ^ tagBits (2 ^ j)) (2 ^ js.headD port)
-                  (laneBits port suffix js) a with
-              | none => emitReg prog (.const 0)
-              | some arc => step.emitArcWidth S.resolution S.power arc
-                  (fun a' => wReg 0 (ShrinkVertexStep.arcNumber _ _ _ a'))
-                  (fun m sup => rowReg (Fin.castAdd (guessRows port suffix js _)
-                    (step.motifAt.symm m)) (supplyOrder.symm sup)) prog
-            (runCompactRegs bound input r.2).getD r.1 0) = later.widthAt 0 a
-    rw [later.widthAt_zero]
-    change _ =
-      (Option.map (step.outputNumbering.network term.network).width
-        (decodeArc (n * 2 ^ tagBits (2 ^ j)) (2 ^ js.headD port)
-          (laneBits port suffix js) a)).getD 0
+      match decodeArc (n * 2 ^ tagBits (2 ^ j)) (2 ^ js.headD port) (laneBits port suffix js) a with
+      | none => emitReg prog (.const 0)
+      | some arc => step.emitArcWidth S.resolution S.power arc
+          (fun a' => wReg 0 (ShrinkVertexStep.arcNumber _ _ _ a'))
+          (fun m sup => rowReg (Fin.castAdd (guessRows port suffix js _)
+            (step.motifAt.symm m)) (supplyOrder.symm sup)) prog
+      (runCompactRegs bound input r.2).getD r.1 0) = later.widthAt 0 a
+    rw [later.widthAt_zero]; unfold widthNum; simp only [List.headD_cons]
     cases harc : decodeArc (n * 2 ^ tagBits (2 ^ j)) (2 ^ js.headD port)
         (laneBits port suffix js) a with
-    | none =>
-      dsimp only [Option.map_none, Option.getD_none]
-      change (runCompactRegs bound input (prog ++ [.const 0])).getD prog.length 0 = 0
-      exact getD_runCompactRegs_append_last rfl (Nat.zero_le bound)
+    | none => exact (RegHolds.emitReg_const (Nat.zero_le bound)).2
     | some arc =>
       dsimp only [Option.map_some, Option.getD_some]
       have hbd' : (quarter (2 ^ j) * Wmax + Wmax + 1) * (S.power + 1) + WordMax ≤ bound := by
         refine le_trans ?_ hbd
         rw [Nat.add_mul, Nat.one_mul, ← Nat.succ_mul (quarter (2 ^ j)) Wmax]
-        gcongr
-        exact Nat.succ_le_succ (quarter_head_le_maxStageDeg port j js)
+        gcongr; exact Nat.succ_le_succ (quarter_head_le_maxStageDeg port j js)
       classical
+      have deps (p) (hp : p ∈ ShrinkVertexHistory.stepDeps step a) := hdeps p hp
       have harc' : decodeArc (n * 2 ^ tagBits (2 ^ (j :: js).headD port)) (2 ^ js.headD port)
             (laneBits port suffix js) a = some arc := harc
-      have deps (p) (hp : p ∈ ShrinkVertexHistory.stepDeps step a) := hdeps p hp
       simp only [ShrinkVertexHistory.stepDeps, harc'] at deps
       obtain ⟨widths, rows⟩ := ShrinkVertexHistory.forall_stepInputs.mp deps
-      refine step.emitArcWidth_sound S N term order grid arc _ _ ?_ ?_ hbd'
-      · intro a' ha'
-        obtain ⟨before, read, small⟩ := widths a' ha'
+      refine step.emitArcWidth_sound S N term order grid arc _ _ (fun a' ha' => ?_)
+        (fun sup m idx hs => ?_) hbd'
+      · obtain ⟨before, read, small⟩ := widths a' ha'
         have val := widthNum_arcNumber N a'
         exact ⟨before, read.trans val, val.ge.trans small⟩
-      · intro sup m idx hs
-        have h := rows (step.motifAt.symm m) ⟨sup, idx, by rwa [Equiv.apply_symm_apply]⟩
+      · have h := rows (step.motifAt.symm m) ⟨sup, idx, by rwa [Equiv.apply_symm_apply]⟩
           (supplyOrder.symm sup)
         have hst := stored (step.motifAt.symm m) sup
-        rw [Equiv.apply_symm_apply] at hst
-        simpa [hst] using h
+        rw [Equiv.apply_symm_apply] at hst; simpa [hst] using h
   | j :: js, n, A, C, _, N, M, words,
-      .cons (step := step) (rest := rest) term order layout grid stored later, s + 1, a, wReg,
-      rowReg, bound, Wmax, WordMax, input, prog, hdeps, hbd => by
-    exact emitShrinkHistoryWidth_sound later s a
-      (fun s' a' => wReg (s' + 1) a')
-      (fun i c => rowReg (Fin.natAdd (ShrinkVertexStep.bundleCount n j (laneBits port suffix js) *
-        (3 * quarter (2 ^ j))) i) c)
-      (fun p hp => by
-        have hmem : p.lift ∈ (ShrinkVertexHistory.cons step rest).depsAt (s + 2) a :=
-          List.mem_map_of_mem hp
-        have h := hdeps _ hmem
-        rcases p with ⟨s', a'⟩ | ⟨i, c⟩ <;> exact h)
-      (by
-        refine le_trans ?_ hbd
-        gcongr
-        exact maxStageDeg_tail_le port j js)
+      .cons (step := step) (rest := rest) _ _ _ _ _ later, s + 1, a, wReg,
+      rowReg, bound, Wmax, WordMax, input, prog, hdeps, hbd =>
+    emitShrinkHistoryWidth_sound later s a _ _
+      (fun p hp => by rcases p with ⟨s', a'⟩ | ⟨i, c⟩ <;> exact hdeps _ (List.mem_map_of_mem hp))
+      (le_trans (by gcongr; exact maxStageDeg_tail_le port j js) hbd)
 
 /-- Emit a non-input stage width `(b, s)` (with `b > 0 ∨ s > 0`) for `history` given `qMap`. -/
 noncomputable def VertexIteration.emitPosWidth :
@@ -974,68 +886,49 @@ theorem VertexIteration.emitPosWidth_sound :
       hbd => by
     by_cases hbs : b = 0 ∧ s = 0
     · obtain ⟨rfl, rfl⟩ := hbs
-      change (let result :=
-                match decodeArc (T.nextBases n) T.degree (T.inputLanes r k) a with
-                | none => emitReg prog (.const 0)
-                | some arc => RefreshNumbering.emitRestoredArcWidth block.middle T.graph
-                    v.portOrder v.loopless T.slots T.resolution T.power arc
-                    (fun a' => qMap (.width 0 T.degrees.length
-                      (ShrinkVertexStep.arcNumber _ _ _ a')))
-                    (fun y portIdx dir =>
-                      qMap (.word (.inl (refreshWord e (T.inputLanes r k) n y portIdx dir)))) prog
-              (runCompactRegs bound input result.2).getD result.1 0) = later.widthAt 0 0 a
-      rw [later.widthAt_zero_zero]
-      unfold widthNum
+      change (let res :=
+        match decodeArc (T.nextBases n) T.degree (T.inputLanes r k) a with
+        | none => emitReg prog (.const 0)
+        | some arc => RefreshNumbering.emitRestoredArcWidth block.middle T.graph v.portOrder
+            v.loopless T.slots T.resolution T.power arc
+            (fun a' => qMap (.width 0 T.degrees.length (ShrinkVertexStep.arcNumber _ _ _ a')))
+            (fun y portIdx dir =>
+              qMap (.word (.inl (refreshWord e (T.inputLanes r k) n y portIdx dir)))) prog
+        (runCompactRegs bound input res.2).getD res.1 0) = later.widthAt 0 0 a
+      rw [later.widthAt_zero_zero]; unfold widthNum
       cases harc : decodeArc (T.nextBases n) T.degree (T.inputLanes r k) a with
-      | none =>
-        change (runCompactRegs bound input (prog ++ [.const 0])).getD prog.length 0 = 0
-        exact getD_runCompactRegs_append_last rfl (Nat.zero_le bound)
+      | none => exact (RegHolds.emitReg_const (Nat.zero_le bound)).2
       | some arc =>
         simp only [Option.map_some, Option.getD_some]
-        have hout : _ = (RefreshNumbering.termNetwork block.middle choice.middle
-            v.portOrder v.loopless T.slots choice.term).width arc :=
-          Level.Network.width_eq_of_heq block.restored.symm choice.output arc
-        rw [hout]
+        rw [Level.Network.width_eq_of_heq block.restored.symm choice.output arc]
         have hbd1 : (2 ^ T.port + 1) * Wmax + (Wmax + 1) * (T.power + 1) + WordMax ≤ bound := by
-          refine le_trans ?_ hbd
-          unfold qtyValFactor
-          ring_nf
-          omega
+          refine le_trans ?_ hbd; unfold qtyValFactor; ring_nf; omega
         simp only [VertexIteration.deps, ite_true, and_self, refreshDeps, harc] at hdeps
         obtain ⟨widths, payload⟩ :=
           (forall_refreshKeys v e (block := block) (v := BinaryLane.site arc)).mp hdeps
         refine RefreshNumbering.emitRestoredArcWidth_sound block.middle choice.middle T.graph
-          v.portOrder v.loopless T.slots choice.term choice.indexed arc _ _ ?_ ?_ hbd1
-        · intro a' ha'
-          obtain ⟨before, read, _⟩ := widths a' ha'
-          have val : (SelectedBlocks.cons (tape := tape) choice words shrinking later).value e
-              (.width 0 T.degrees.length (ShrinkVertexStep.arcNumber _ _ _ a')) =
-              choice.middle.width a' :=
-            (SelectedBlocks.value_mid_width e _).trans (widthNum_arcNumber choice.middle a')
+          v.portOrder v.loopless T.slots choice.term choice.indexed arc _ _ (fun a' ha' => ?_)
+          (fun portIdx dir => ?_) hbd1
+        · obtain ⟨before, read, _⟩ := widths a' ha'
+          have val := (SelectedBlocks.value_mid_width (tape := tape) (choice := choice)
+            (words := words) (shrinking := shrinking) (later := later) e _).trans
+            (widthNum_arcNumber choice.middle a')
           exact ⟨before, read.trans val, val.ge.trans (hwMax 0 T.degrees.length _)⟩
-        · intro portIdx dir
-          obtain ⟨before, read, _⟩ := payload portIdx dir
+        · obtain ⟨before, read, _⟩ := payload portIdx dir
           let y := (refreshPort block (BinaryLane.site arc)).1
-          have val : (SelectedBlocks.cons (tape := tape) choice words shrinking later).value e
-              (.word (.inl (refreshWord e (T.inputLanes r k) n y portIdx dir))) =
-              ((choice.indexed.indices y).val (portIdx, dir)).val :=
-            SelectedBlocks.value_refreshWord e y portIdx dir
+          have val := SelectedBlocks.value_refreshWord (tape := tape) (choice := choice)
+            (words := words) (shrinking := shrinking) (later := later) e y portIdx dir
           exact ⟨before, read.trans val, val.ge.trans (hwordMax _)⟩
-    · have hstep_eq : (VertexIteration.cons block rest).emitPosWidth v e (b + 1) s a qMap prog =
-          rest.emitPosWidth v e b s a (fun q' => qMap q'.lift) prog := by
-        change (if b = 0 ∧ s = 0 then _ else _) = _
-        rw [ite_eq_right hbs]
-      change (runCompactRegs bound input _).getD _ 0 = later.widthAt b s a
-      rw [hstep_eq]
+    · change (let res := if b = 0 ∧ s = 0 then _ else
+          emitPosWidth v e rest b s a (fun q' => qMap q'.lift) prog
+        (runCompactRegs bound input res.2).getD res.1 0) = later.widthAt b s a
+      rw [ite_eq_right hbs]
       refine emitPosWidth_sound later b s a hbs (fun q' => qMap q'.lift) (fun p hp => ?_)
         (fun b' s' a' => hwMax (b' + 1) s' a') (fun w => hwordMax (.inr w)) hbd
-      have hmem : p.lift ∈ (VertexIteration.cons block rest).deps v e (.width (b + 1) s a) := by
+      have hd := hdeps _ (by
         simp only [VertexIteration.deps, ite_eq_right hbs]
-        exact List.mem_map_of_mem hp
-      have hd := hdeps _ hmem
-      have hv := SelectedBlocks.value_lift e choice words shrinking later p
-      rw [hv] at hd
-      exact hd
+        exact List.mem_map_of_mem hp)
+      rwa [SelectedBlocks.value_lift e choice words shrinking later p] at hd
 
 /-- Emit a single halo quantity `q` for `history` given `qMap`. -/
 noncomputable def VertexIteration.emitQuantity {k n : ℕ}
@@ -1047,6 +940,17 @@ noncomputable def VertexIteration.emitQuantity {k n : ℕ}
   | .word w => emitReg prog (.word (wordPos v e L Wd x w))
   | .width 0 0 a => emitReg prog (.const (widthNum N a))
   | .width b s a => history.emitPosWidth v e b s a qMap prog
+
+theorem VertexIteration.emitQuantity_width_of_ne {k n : ℕ}
+    {L : Level n T.degree (T.inputLanes r k)} {F : Level (T.outputBases k n) T.degree r}
+    (history : VertexIteration T r k L F) (N : L.Network K) (Wd : ℕ)
+    (x : Fin (T.outputBases k n) × BitString r) {b s : ℕ} (a : ℕ) (hbs : ¬ (b = 0 ∧ s = 0))
+    (qMap : T.HaloQuantity r k n → ℕ) (prog : List CompactReg) :
+    history.emitQuantity v e N Wd x (.width b s a) qMap prog =
+      history.emitPosWidth v e b s a qMap prog := by
+  cases b with
+  | zero => cases s with | zero => exact absurd ⟨rfl, rfl⟩ hbs | succ _ => rfl
+  | succ _ => rfl
 
 section Quantity
 
@@ -1174,89 +1078,53 @@ theorem VertexIteration.runCompactRegs_compileQuantities {k n W Wd : ℕ}
       (∀ q ∈ suf, q ∈ history.quantities v e ∅ {x}) →
       (∀ q ∈ suf, ∀ p ∈ history.deps v e q, p ∈ qs ∨ (p ∈ suf ∧ p.rank < q.rank)) →
       suf.Pairwise (fun p q => p.rank ≤ q.rank) →
-      (∀ p ∈ qs, qMap p < prog.length ∧
-        (runCompactRegs bound halo prog).getD (qMap p) 0 = sel.value e p) →
+      (∀ p ∈ qs, RegHolds bound halo prog (qMap p) (sel.value e p)) →
       let res := history.compileQuantityList v e N Wd x suf prog qMap
-      ∀ p ∈ qs ++ suf, res.2 p < res.1.length ∧
-        (runCompactRegs bound halo res.1).getD (res.2 p) 0 = sel.value e p := by
+      ∀ p ∈ qs ++ suf, RegHolds bound halo res.1 (res.2 p) (sel.value e p) := by
     intro qs suf
     induction suf generalizing qs with
     | nil =>
-      intro prog qMap _ _ _ hinv
-      dsimp only [compileQuantityList]
-      intro p hp
-      rw [List.append_nil] at hp
-      exact hinv p hp
+      intro prog qMap _ _ _ hinv; dsimp only; intro p hp
+      simpa [compileQuantityList] using hinv p (by simpa using hp)
     | cons q suf ih =>
       intro prog qMap hsuf hdep hpw hinv
       have hq_mem : q ∈ history.quantities v e ∅ {x} := hsuf q List.mem_cons_self
-      have hq_deps : ∀ p ∈ history.deps v e q, p ∈ qs := by
-        intro p hp
+      have hq_deps : ∀ p ∈ history.deps v e q, p ∈ qs := fun p hp => by
         rcases hdep q List.mem_cons_self p hp with h1 | ⟨h2, hlt⟩
         · exact h1
         · rcases List.mem_cons.mp h2 with rfl | hmem
           · exact absurd hlt (lt_irrefl _)
-          · have hle := (List.pairwise_cons.mp hpw).1 p hmem
-            omega
-      have hq_val :
-          let r := history.emitQuantity v e N Wd x q qMap prog
-          r.1 < r.2.length ∧
-          (runCompactRegs bound halo r.2).getD r.1 0 = sel.value e q := by
+          · have := (List.pairwise_cons.mp hpw).1 p hmem; omega
+      have hq_val : RegHolds bound halo (history.emitQuantity v e N Wd x q qMap prog).2
+          (history.emitQuantity v e N Wd x q qMap prog).1 (sel.value e q) := by
         refine ⟨history.emitQuantity_lt v e N Wd x q qMap prog, ?_⟩
         cases q with
         | word w =>
           have hw' : w ∈ history.haloWords v e ∅ {x} := by
             rcases (history.mem_quantities v e ∅ {x} _).mp hq_mem with h | h
             · obtain ⟨w', hw', he⟩ := List.mem_map.mp h
-              cases he
-              exact (history.mem_wordList v e ∅ {x} _).mp hw'
+              cases he; exact (history.mem_wordList v e ∅ {x} _).mp hw'
             · exact absurd (history.rank_pos_of_mem_widthList h) (lt_irrefl 0)
           have heval : (CompactReg.word (wordPos v e L Wd x w)).evalRaw halo
               (runCompactRegs bound halo prog) = sel.value e (.word w) := by
-            change (Recipe.Reg.word (wordPos v e L Wd x w)).eval halo
-              (runCompactRegs bound halo prog) = tapeWord v e tape w
+            change (Recipe.Reg.word (wordPos v e L Wd x w)).eval halo [] = tapeWord v e tape w
             rw [history.eval_wordPos_of_mem v e hw' t, ← ht]
           exact getD_runCompactRegs_append_last heval ((hvalLe (.word w)).trans hmax)
         | width b s a =>
           by_cases hbs : b = 0 ∧ s = 0
           · obtain ⟨rfl, rfl⟩ := hbs
-            have heval : (CompactReg.const (widthNum N a)).evalRaw halo
-                (runCompactRegs bound halo prog) = sel.value e (.width 0 0 a) := by
-              simp only [CompactReg.evalRaw, SelectedBlocks.value_width,
-                SelectedBlocks.widthAt_zero_zero]
-            exact getD_runCompactRegs_append_last heval ((hvalLe (.width 0 0 a)).trans hmax)
-          · have hemit : history.emitQuantity v e N Wd x (.width b s a) qMap prog =
-                history.emitPosWidth v e b s a qMap prog := by
-              cases b with
-              | zero =>
-                cases s with
-                | zero => exact absurd ⟨rfl, rfl⟩ hbs
-                | succ s => rfl
-              | succ b => rfl
-            rw [hemit]
-            refine history.emitPosWidth_sound v e sel b s a hbs qMap (fun p hp => ?_)
+            exact getD_runCompactRegs_append_last
+              (by simp only [CompactReg.evalRaw, SelectedBlocks.value_width,
+                SelectedBlocks.widthAt_zero_zero])
+              ((hvalLe (.width 0 0 a)).trans hmax)
+          · rw [history.emitQuantity_width_of_ne v e N Wd x a hbs]
+            exact history.emitPosWidth_sound v e sel b s a hbs qMap
+              (fun p hp => let h := hinv p (hq_deps p hp); ⟨h.1, h.2, hvalLe p⟩)
               hwMax hwordMax hbd
-            have h1 := hinv p (hq_deps p hp)
-            exact ⟨h1.1, h1.2, hvalLe p⟩
-      let rq := (history.emitQuantity v e N Wd x q qMap prog).1
-      let prog1 := (history.emitQuantity v e N Wd x q qMap prog).2
-      let qMap1 := fun p => @ite _ (p = q) (Classical.propDecidable _) rq (qMap p)
-      have hpref : prog <+: prog1 := history.emitQuantity_prefix v e N Wd x q qMap prog
-      have hinv1 : ∀ p ∈ qs ++ [q], qMap1 p < prog1.length ∧
-          (runCompactRegs bound halo prog1).getD (qMap1 p) 0 = sel.value e p := by
-        intro p hp
-        by_cases hpq : p = q
-        · subst hpq
-          simpa [qMap1] using hq_val
-        · have hp' : p ∈ qs := by
-            rcases List.mem_append.mp hp with h | h
-            · exact h
-            · simp only [List.mem_singleton] at h; exact absurd h hpq
-          have h1 := hinv p hp'
-          simp only [qMap1, ite_eq_right hpq]
-          exact ⟨h1.1.trans_le hpref.length_le,
-            (getD_runCompactRegs_of_prefix hpref h1.1).trans h1.2⟩
-      have hres := ih (qs ++ [q]) prog1 qMap1
+      let r1 := history.emitQuantity v e N Wd x q qMap prog
+      let qMap1 := fun p => @ite _ (p = q) (Classical.propDecidable _) r1.1 (qMap p)
+      have hpref : prog <+: r1.2 := history.emitQuantity_prefix v e N Wd x q qMap prog
+      have hres := ih (qs ++ [q]) r1.2 qMap1
         (fun q' hq' => hsuf q' (List.mem_cons_of_mem q hq'))
         (fun q' hq' p hp => by
           rcases hdep q' (List.mem_cons_of_mem q hq') p hp with h1 | ⟨h2, hlt⟩
@@ -1264,31 +1132,25 @@ theorem VertexIteration.runCompactRegs_compileQuantities {k n W Wd : ℕ}
           · rcases List.mem_cons.mp h2 with rfl | hmem
             · exact Or.inl (List.mem_append_right _ List.mem_cons_self)
             · exact Or.inr ⟨hmem, hlt⟩)
-        (List.pairwise_cons.mp hpw).2 hinv1
-      dsimp only [VertexIteration.compileQuantityList]
-      intro p hp
-      have hp' : p ∈ (qs ++ [q]) ++ suf := by simpa [List.append_assoc] using hp
-      exact hres p hp'
-  have hbase : ∀ p ∈ ([] : List (T.HaloQuantity r k n)),
-      (0 : ℕ) < ([CompactReg.const 0] : List CompactReg).length ∧
-      (runCompactRegs bound halo [.const 0]).getD 0 0 = sel.value e p := by
-    intro p hp; simp at hp
+        (List.pairwise_cons.mp hpw).2
+        (fun p hp => by
+          by_cases hpq : p = q
+          · subst hpq; simpa [qMap1] using hq_val
+          · simp only [qMap1, ite_eq_right hpq]
+            exact (hinv p (by simpa [hpq] using hp)).mono hpref)
+      dsimp only; intro p hp
+      exact hres p (by simpa [List.append_assoc] using hp)
   have hall := hstep [] (history.quantities v e ∅ {x}) [.const 0] (fun _ => 0)
-    (fun q hq => hq)
+    (fun _ h => h)
     (fun q hq p hp => by
       rcases q with w | ⟨b, s, a⟩
       · simp [VertexIteration.deps_word] at hp
       · exact Or.inr (history.deps_mem_quantities v e ∅ {x} hq p hp))
-    (history.pairwise_quantities v e ∅ {x}) hbase
-  have hpref0 : [CompactReg.const 0] <+: (history.compileQuantities v e N Wd x).1 :=
-    history.compileQuantityList_prefix v e N Wd x _ _ _
-  have h0len : 0 < (history.compileQuantities v e N Wd x).1.length :=
-    lt_of_lt_of_le (by simp) hpref0.length_le
-  have h0val :
-      (runCompactRegs bound halo (history.compileQuantities v e N Wd x).1).getD 0 0 = 0 := by
-    rw [getD_runCompactRegs_of_prefix hpref0 (by simp)]
-    simp [runCompactRegs, CompactReg.evalRaw]
-  exact ⟨h0len, h0val, fun q hq => hall q (by simpa using hq)⟩
+    (history.pairwise_quantities v e ∅ {x}) (fun _ h => nomatch h)
+  have h0 : RegHolds bound halo (history.compileQuantities v e N Wd x).1 0 0 :=
+    RegHolds.mono (history.compileQuantityList_prefix v e N Wd x _ _ _)
+      ⟨by simp, by simp [runCompactRegs, CompactReg.evalRaw]⟩
+  exact ⟨h0.1, h0.2, fun q hq => hall q (by simpa using hq)⟩
 
 /-! ### Appending the `T.degree` terminal departure widths -/
 
@@ -1438,69 +1300,52 @@ theorem VertexIteration.runCompactRegs_appendDepartureWidths {k n W Wd : ℕ}
         M.width ((x.1, d), x.2) := by
   let Wmax := T.fieldGrowth ^ k * (W + 1)
   let WordMax := 2 ^ (stageBits T Wd + k * growthBits T)
-  have hwMax : ∀ b s a, sel.widthAt b s a ≤ Wmax := sel.widthAt_le hW
-  have hwordMax : ∀ w, tapeWord v e tape w ≤ WordMax := fun w =>
-    (tapeWord_lt_of_tapeFits hfits w).le
+  have hwMax := sel.widthAt_le hW
+  have hwordMax (w) : tapeWord v e tape w ≤ WordMax := (tapeWord_lt_of_tapeFits hfits w).le
   have hmax : max Wmax WordMax ≤ bound := (max_le_qtyCeiling T k W Wd).trans hbound
-  have hMle : ∀ d : Fin T.degree, M.width ((x.1, d), x.2) ≤ bound := fun d => by
-    have h1 := SelectedBlocks.widthAt_terminal v sel ((x.1, d), x.2)
-    have h2 : M.width ((x.1, d), x.2) ≤ Wmax := h1 ▸ hwMax k 0 _
-    exact h2.trans ((le_max_left _ _).trans hmax)
-  have hemit : ∀ (d : Fin T.degree) (p : List CompactReg), prog <+: p →
+  have hMle (d : Fin T.degree) : M.width ((x.1, d), x.2) ≤ bound :=
+    ((SelectedBlocks.widthAt_terminal v sel ((x.1, d), x.2) ▸ hwMax k 0 _).trans
+      (le_max_left ..)).trans hmax
+  have hemit (d : Fin T.degree) (p : List CompactReg) (hp : prog <+: p) :
       let r := history.emitDepartureArc v e N x qMap d p
       (runCompactRegs bound input r.2).getD r.1 0 = M.width ((x.1, d), x.2) := by
-    intro d p hp
     cases sel with
-    | nil N tape =>
-      exact getD_runCompactRegs_append_last rfl (hMle d)
+    | nil _ _ => exact (RegHolds.emitReg_const (hMle d)).2
     | @cons k' _ _ _ _ block rest _ _ _ _ choice words shrinking later =>
-      have hwidth := SelectedBlocks.widthAt_terminal v
-        (SelectedBlocks.cons choice words shrinking later) ((x.1, d), x.2)
-      rw [← hwidth]
-      refine VertexIteration.emitPosWidth_sound v e
-        (SelectedBlocks.cons choice words shrinking later) (k' + 1) 0
-        (ShrinkVertexStep.arcNumber _ _ _ ((x.1, d), x.2)) (by omega) qMap
-        (fun q' hq' => ?_) hwMax hwordMax hbound
-      have hmem := VertexIteration.deps_departure_mem_quantities v e (.cons block rest) x d hq'
-      have h1 := hq q' hmem
-      refine ⟨h1.1.trans_le hp.length_le, (getD_runCompactRegs_of_prefix hp h1.1).trans h1.2, ?_⟩
-      cases q' with
-      | word w => exact (hwordMax w).trans (le_max_right ..)
-      | width b' s' a' => exact (hwMax b' s' a').trans (le_max_left ..)
+      rw [← SelectedBlocks.widthAt_terminal v (.cons choice words shrinking later) ((x.1, d), x.2)]
+      refine VertexIteration.emitPosWidth_sound v e (.cons choice words shrinking later) (k' + 1) 0
+        (ShrinkVertexStep.arcNumber _ _ _ ((x.1, d), x.2)) (by omega) qMap (fun q' hq' => ?_)
+        hwMax hwordMax hbound
+      have h1 := RegHolds.mono hp (hq q' (VertexIteration.deps_departure_mem_quantities v e
+        (.cons block rest) x d hq'))
+      exact ⟨h1.1, h1.2, by cases q' with
+        | word w => exact (hwordMax w).trans (le_max_right ..)
+        | width b' s' a' => exact (hwMax b' s' a').trans (le_max_left ..)⟩
   have hfold : ∀ (ds : List (Fin T.degree)) (p : List CompactReg), prog <+: p →
       let res := history.emitDepartureArcs v e N x qMap ds p
       ∀ i (hi : i < ds.length),
-        res.2.getD i 0 < res.1.length ∧
-        (runCompactRegs bound input res.1).getD (res.2.getD i 0) 0 =
-          M.width ((x.1, ds[i]), x.2) := by
-    intro ds
-    induction ds with
-    | nil => exact fun _ _ i hi => absurd hi (Nat.not_lt_zero i)
+        RegHolds bound input res.1 (res.2.getD i 0) (M.width ((x.1, ds[i]), x.2)) := by
+    intro ds; induction ds with
+    | nil => exact fun _ _ _ hi => absurd hi (Nat.not_lt_zero _)
     | cons d ds ih =>
-      intro p hp
-      rw [emitDepartureArcs_cons]
+      intro p hp; dsimp only; rw [emitDepartureArcs_cons]
       let head := history.emitDepartureArc v e N x qMap d p
       obtain ⟨first, valid, _⟩ := history.emitDepartureArc_spec v e N x qMap d p
       obtain ⟨tail, _, _⟩ := history.emitDepartureArcs_spec v e N x qMap ds head.2
-      dsimp only
       rintro (_ | i) hi
-      · exact ⟨valid.trans_le tail.length_le,
-          (getD_runCompactRegs_of_prefix tail valid).trans (hemit d p hp)⟩
+      · exact RegHolds.mono tail ⟨valid, hemit d p hp⟩
       · exact ih head.2 (hp.trans first) i (Nat.lt_of_succ_lt_succ hi)
   have hvals_f := hfold (List.finRange T.degree) prog (List.prefix_refl prog)
   let step := history.emitDepartureArcs v e N x qMap (List.finRange T.degree) prog
   obtain ⟨_, _, count⟩ := history.emitDepartureArcs_spec v e N x qMap (List.finRange T.degree) prog
-  have hstepLen : step.2.length = T.degree := count.trans List.length_finRange
   simp only [appendDepartureWidths, List.length_append, List.length_map, count,
     List.length_finRange, Nat.add_sub_cancel]
   refine ⟨Nat.le_add_left .., fun d => ?_⟩
-  have hd : d.val < step.2.length := d.isLt.trans_eq hstepLen.symm
-  have hval : step.2.getD d.val 0 < step.1.length ∧
-      (runCompactRegs bound input step.1).getD (step.2.getD d.val 0) 0 =
-        M.width ((x.1, d), x.2) := by
+  have hd : d.val < step.2.length := d.isLt.trans_eq (count.trans List.length_finRange).symm
+  have hval : RegHolds bound input step.1 (step.2.getD d.val 0) (M.width ((x.1, d), x.2)) := by
     simpa [List.getElem_finRange] using hvals_f d.val (by simp)
-  refine getD_runCompactRegs_append_at (by simpa only [List.length_map] using hd) ?_ (hMle d)
-  intro rs agree
+  refine getD_runCompactRegs_append_at (by simpa only [List.length_map] using hd)
+    (fun rs agree => ?_) (hMle d)
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hd, Option.getD_some] at hval
   simp only [List.getElem_map, CompactReg.evalRaw, List.map_cons, List.map_nil,
     List.sum_cons, List.sum_nil, Nat.add_zero]
