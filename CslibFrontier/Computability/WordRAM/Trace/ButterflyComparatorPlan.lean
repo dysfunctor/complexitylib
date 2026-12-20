@@ -215,9 +215,8 @@ private theorem metadata_exec {h low r k w base m : ℕ} {v : Position h} (x : D
   intro d s j e P
   have args : ComparatorArguments.Args d low (Batcher.row v.2 o).val t.val o.val
       (x.comap metadata) := fun q hq => by
-    have : q = Fin.castAdd 9 ⟨q.val, by omega⟩ := Fin.ext rfl
-    rw [this]
-    fin_cases (⟨q.val, by omega⟩ : Fin 7)
+    obtain ⟨q', rfl⟩ : ∃ q' : Fin 7, q = Fin.castAdd 9 q' := ⟨⟨q.val, by omega⟩, Fin.ext rfl⟩
+    fin_cases q'
     · exact ht
     · exact arg H depth
     · exact arg H lowWidth
@@ -292,9 +291,8 @@ private theorem address_exec {h low r k w base m : ℕ} {v : Position h} (x : Da
     B.memory.of_le ((Nat.add_le_add_left hStamp _).trans (portFit b))
   have aArgs : Address.Args (h + low) low c.val l.val i.val W src (x.comap (address kind)) :=
     fun q hq => by
-      have : q = Fin.castAdd 8 ⟨q.val, by omega⟩ := Fin.ext rfl
-      rw [this]
-      fin_cases (⟨q.val, by omega⟩ : Fin 8)
+      obtain ⟨q', rfl⟩ : ∃ q' : Fin 8, q = Fin.castAdd 8 q' := ⟨⟨q.val, by omega⟩, Fin.ext rfl⟩
+      fin_cases q'
       · cases kind <;> exact arg H depth
       · cases kind <;> exact arg H size
       · cases kind <;> first | exact arg H outShift | exact arg H inShift
@@ -365,47 +363,52 @@ theorem exec {h low r k w base m : ℕ} {v : Position h} (x : Data 48)
     ∃ y, ExecWithin m code x y 74 ∧ y.mem = x.mem ∧
       y.regs cursor = x.regs cursor ∧ y.regs verdict = x.regs verdict ∧
       Ready v low r k w base y ∧ Args v low r k w base t o y := by
-  have hReady : ∀ {z : Data 48} {c : Code .exact 48} {T : ℕ},
-      Ready v low r k w base z → (∀ j : Fin 48, j.val ≤ 17 → c.Preserves j) →
-      ∀ {y : Data 48}, ExecWithin m c z y T → Ready v low r k w base y :=
-    fun R hp _ run j hj hk => (run.regs_eq (hp j hk)).trans (R j hj hk)
+  have hReady : ∀ {z y : Data 48} {c : Code .exact 48} {T : ℕ},
+      Ready v low r k w base z → ExecWithin m c z y T →
+      (∀ j : Fin 48, j.val ≤ 17 → c.Preserves j) → Ready v low r k w base y :=
+    fun R run hp j hj hk => (run.regs_eq (hp j hk)).trans (R j hj hk)
   have cap {n : ℕ} (h : Fits m (n + (tickWidth r k w + memoryWidth h low w))) :
       Fits m (n + tickWidth r k w) := h.of_le (Nat.add_le_add_left (Nat.le_add_right ..) _)
   apply WP.exists_execWithin
   unfold code
-  wram_call (locate_exec x H B t o ht ho) with a ha ⟨ham, hal, hao, hai, han⟩
-  have aReady := hReady H (by decide) ha
-  wram_call (metadata_exec a aReady B t o hal hao hai) with b hb ⟨hbm, bRun, bHigh, bDir, bOff⟩
-  have bReady := hReady aReady (by decide) hb
+  wram_call (locate_exec x H B t o ht ho) with a ⟨ham, hal, hao, hai, han⟩
+  have aReady := hReady H ‹ExecWithin m locate x a 4› (by decide)
+  wram_call (metadata_exec a aReady B t o hal hao hai) with b ⟨hbm, bRun, bHigh, bDir, bOff⟩
+  have bReady := hReady aReady ‹ExecWithin m _ a b 20› (by decide)
   wram_call (address_exec b bReady B t o .own (by regs_frame) (by regs_frame)
-      (by regs_frame) bOff) with u hu ⟨hum, hua, hue⟩
-  have uReady := hReady bReady (by decide) hu
+      (by regs_frame) bOff) with u ⟨hum, hua, hue⟩
+  have uReady := hReady bReady ‹ExecWithin m _ b u 14› (by decide)
   wram_call (address_exec u uReady B t o .peer (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame)) with s hs ⟨hsm, hsb, hse⟩
-  have sReady := hReady uReady (by decide) hs
+      (by regs_frame) (by regs_frame)) with s ⟨hsm, hsb, hse⟩
+  have sReady := hReady uReady ‹ExecWithin m _ u s 14› (by decide)
   wram_call (address_exec s sReady B t o .destination (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame)) with z hz ⟨hzm, hzc, hze⟩
-  have zReady := hReady sReady (by decide) hz
+      (by regs_frame) (by regs_frame)) with z ⟨hzm, hzc, hze⟩
+  have zReady := hReady sReady ‹ExecWithin m _ s z 14› (by decide)
+  dsimp only [sideResult, sideCursor, sideBase, sideLayer, sideOffset] at hua hue hsb hse hzc hze
   have hChron : z.regs chronWidth = tickWidth r k w := arg zReady chronWidth
   have hZero : z.regs zero = 0 := arg zReady zero
   have za : z.regs own = _ := (by regs_frame : z.regs own = u.regs own).trans hua
   have zb : z.regs peer = _ := (by regs_frame : z.regs peer = s.regs peer).trans hsb
+  have hfitO : Fits m (z.regs own + tickWidth r k w) := by rw [za, ← hua]; exact cap hue
+  have hfitP : Fits m (z.regs peer + tickWidth r k w) := by rw [zb, ← hsb]; exact cap hse
+  have hfitD : Fits m (z.regs destination + tickWidth r k w) := cap hze
   have zHigh : z.regs upper = ((Batcher.row v.2 o).val.testBit
       (t.val / (h + low) - t.val % (h + low))).toNat := by regs_frame
   cases hFlag : (Batcher.row v.2 o).val.testBit (t.val / (h + low) - t.val % (h + low))
   all_goals
     rw [hFlag] at zHigh
-    wram_exec [finish, hChron, hZero, za, zb, hzc, zHigh,
-      cap (hua ▸ hue), cap (hsb ▸ hse), cap (hzc ▸ hze)]
-    refine ⟨by omega, hzm.trans (hsm.trans (hum.trans (hbm.trans ham))),
+    wram_exec [finish, hChron, hZero, zHigh, hfitO, hfitP, hfitD]
+    refine ⟨hzm.trans (hsm.trans (hum.trans (hbm.trans ham))),
       by wram_simp; regs_frame, by wram_simp; regs_frame,
       fun j hj hk => by
-        rw [Data.set_regs_of_ne _ _ _ _ (by omega), Data.set_regs_of_ne _ _ _ _ (by omega),
-          Data.set_regs_of_ne _ _ _ _ (by omega), Data.set_regs_of_ne _ _ _ _ (by omega),
-          Data.set_regs_of_ne _ _ _ _ (by omega)]
+        have ne (r : Fin 48) (hr : 17 < r.val := by decide) : j ≠ r := Fin.ne_of_val_ne (by omega)
+        simp only [Data.set_regs, Function.update_of_ne (ne secondKey),
+          Function.update_of_ne (ne firstKey), Function.update_of_ne (ne destSuffix),
+          Function.update_of_ne (ne peerSuffix), Function.update_of_ne (ne ownSuffix)]
         exact zReady j hj hk,
-      ⟨by wram_simp [za], by wram_simp [zb], by wram_simp [hzc], by wram_simp [za],
-        by wram_simp [zb], by wram_simp [hzc], by wram_simp [za, zb, hFlag],
-        by wram_simp [za, zb, hFlag], by wram_simp; regs_frame, by wram_simp; regs_frame⟩⟩
+      ⟨by wram_simp [za], by wram_simp [zb], by wram_simp [hzc],
+        by wram_simp, by wram_simp, by wram_simp,
+        by wram_simp [hFlag, Bool.false_eq_true], by wram_simp [hFlag, Bool.false_eq_true],
+        by wram_simp; regs_frame, by wram_simp; regs_frame⟩⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.ComparatorPlan
