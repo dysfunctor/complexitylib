@@ -180,7 +180,9 @@ theorem selected_recipe_hidden_le {K D : Type} [Field K] [ScalarIndex K] [Fintyp
   have hc_rpow : ((c : ℝ) ^ (1 / 10 : ℝ)) ^ (10 : ℕ) = (c : ℝ) := by
     rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg c)]; norm_num
   have hc_le : c ≤ r₀ ^ 10 := by
-    exact_mod_cast hc_rpow ▸ pow_le_pow_left₀ (by positivity) (Nat.le_ceil _) 10
+    have hpow := pow_le_pow_left₀ (by positivity) (Nat.le_ceil ((c : ℝ) ^ (1 / 10 : ℝ))) 10
+    rw [hc_rpow] at hpow
+    exact_mod_cast hpow
   have hr₀_le : r₀ ^ 10 ≤ 1024 * (c + 1) := by
     have hr1 : (r₀ : ℝ) ≤ 2 * max ((c : ℝ) ^ (1 / 10 : ℝ)) 1 := by
       have := (Nat.ceil_lt_add_one (a := (c : ℝ) ^ (1 / 10 : ℝ)) (by positivity)).le
@@ -191,9 +193,10 @@ theorem selected_recipe_hidden_le {K D : Type} [Field K] [ScalarIndex K] [Fintyp
       rcases le_total ((c : ℝ) ^ (1 / 10 : ℝ)) 1 with hle | hle
       · rw [max_eq_right hle, one_pow]; linarith [Nat.cast_nonneg (α := ℝ) c]
       · rw [max_eq_left hle, hc_rpow]; linarith
-    have hpow := (pow_le_pow_left₀ (Nat.cast_nonneg r₀) hr1 10).trans
-      (by rw [mul_pow, show (2 : ℝ) ^ (10 : ℕ) = 1024 by norm_num]
-          exact mul_le_mul_of_nonneg_left hmax10 (by positivity))
+    have hpow : (r₀ : ℝ) ^ (10 : ℕ) ≤ 1024 * ((c : ℝ) + 1) :=
+      (pow_le_pow_left₀ (Nat.cast_nonneg r₀) hr1 10).trans <| by
+        rw [mul_pow, show (2 : ℝ) ^ (10 : ℕ) = 1024 by norm_num]
+        exact mul_le_mul_of_nonneg_left hmax10 (by positivity)
     exact_mod_cast hpow
   have hdec := decodeCompactRecipe_orbitCompactHead v e fixed bound hd hN hW hc_le
     ((chargedDecoder v e dec bound).read_write i) x (decodedBank v fixed i x)
@@ -234,7 +237,8 @@ private noncomputable def copyCount (eval : PreparedContraction N M place A) (v 
 private theorem copyCount_rekey {B : W → Type} (eval : PreparedContraction N M place A)
     (embed : ∀ v, A v → B v) (recover : ∀ v, B v → Option (A v)) (v : W) :
     copyCount (eval.rekey embed recover) v = copyCount eval v := by
-  classical; unfold copyCount; simp only [PreparedContraction.rekey]; congr 1
+  classical
+  unfold copyCount; simp only [PreparedContraction.rekey]; congr 1
 
 private theorem copyCount_of_isEmpty (eval : PreparedContraction N M place A) (v : W)
     (h : IsEmpty (eval.Map v)) : copyCount eval v = 0 :=
@@ -314,7 +318,7 @@ private theorem shrinks_copySum_le {K : Type} [Field K] {S : ShrinkGrid K} {port
           (fun _ => (Sum.inl : sStep.Records _ → (sStep.terminalRecords old).Address _))
           (fun _ => Sum.elim some (fun _ => none))) z.val ≤ 6 * (3 * roleCount j) * (W + 1) := by
       intro z
-      rw [copyCount_rekey]
+      rw [copyCount_rekey (sStep.preparedTerm N term S grid)]
       let instM : Fintype (sStep.geometry.LocalMap sStep.layout
           (sStep.outputNumbering.nodes.symm z.val)) :=
         @Fintype.ofFinite _ ((sStep.preparedTerm N term S grid).mapFinite z.val)

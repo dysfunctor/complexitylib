@@ -251,18 +251,16 @@ variable {α : Type} {B S : α → ℕ}
 private theorem lin_arena (j out : ℕ) {n r base : α → ℕ}
     (hn : PolyBounded S n) (hr : LinDim B S r) (hb : LinBig B S base) :
     LinArena B S (fun x => arena (n x) j (r x) out (base x)) := by
-  have eq : (fun x => arena (n x) j (r x) out (base x)) =
-      (fun x => ArenaSetup.layout (ArenaSetup.scales j out) (n x * 2 ^ r x) (base x)) :=
-    funext fun _ => (ArenaSetup.layout_eq ..).symm
-  rw [eq]
+  rw [show (fun x => arena (n x) j (r x) out (base x)) =
+      fun x => ArenaSetup.layout (ArenaSetup.scales j out) (n x * 2 ^ r x) (base x) from
+    funext fun _ => (ArenaSetup.layout_eq ..).symm]
   have hProd : LinBig B S (fun x => n x * 2 ^ r x) := LinBig.mul_small_left hn hr.span
   constructor <;> dsimp only [ArenaSetup.layout] <;> lin_arith
 
 private theorem lin_lanes (port : ℕ) (js : List ℕ) {r : α → ℕ} (hr : LinDim B S r) :
     LinDim B S (fun x => laneBits port (r x) js) := by
-  have eq : (fun x => laneBits port (r x) js) = (fun x => laneBits port 0 js + r x) :=
-    funext fun _ => laneBits_eq ..
-  rw [eq]
+  rw [show (fun x => laneBits port (r x) js) = fun x => laneBits port 0 js + r x from
+    funext fun _ => laneBits_eq ..]
   exact LinDim.add (laneBits port 0 js) hr
 
 private theorem lin_shrinkBits (j : ℕ) {r : α → ℕ} (hr : LinDim B S r) :
@@ -271,10 +269,10 @@ private theorem lin_shrinkBits (j : ℕ) {r : α → ℕ} (hr : LinDim B S r) :
 
 private theorem lin_nodes {K D : Type} [Fintype D] (T : BlockTables K D) {f : α → FrameLayout}
     (hn : PolyBounded S (fun x => (f x).n)) : PolyBounded S (fun x => (f x).nodes T) := by
-  have eq : (fun x => (f x).nodes T) =
-      fun x => (f x).n * beforeRefresh T.degrees.tail (2 ^ tagBits T.degree) :=
-    funext fun x => beforeRefresh_scale T.degrees.tail (f x).n _
-  rw [eq]; small_arith
+  rw [show (fun x => (f x).nodes T) =
+      fun x => (f x).n * beforeRefresh T.degrees.tail (2 ^ tagBits T.degree) from
+    funext fun x => beforeRefresh_scale T.degrees.tail (f x).n _]
+  small_arith
 
 private theorem lin_advance {K : Type} (Sgrid : ShrinkGrid K) (j next : ℕ)
     {c : α → Cursor} {n tail : α → ℕ}
@@ -311,13 +309,9 @@ private theorem lin_sortBank (k : ℕ) {R : ℕ} {src dst base : α → ℕ} {st
     (args : LinCols B S (fun x => (start x).regs)) :
     LinCols B S (fun x => (NativeKeySort.initial k (src x) (dst x) (base x) (start x)).regs) := by
   dsimp only [NativeKeySort.initial]
-  refine LinCols.append args (LinCols.append (LinCols.snoc (fun i => ?_) hb) (LinCols.constant _))
-  fin_cases i
-  · exact hd
-  · exact hs
-  · exact LinBig.literal 2
-  · exact LinBig.literal 0
-  · exact hb
+  refine LinCols.append args (LinCols.append (LinCols.snoc (fun i => by
+    fin_cases i <;> first | exact hd | exact hs | exact hb | exact .literal _) hb)
+    (LinCols.constant _))
 
 private theorem lin_pieceBank (k j : ℕ) {G : α → Tables} {n r base wb : α → ℕ}
     (hg : LinGraph B S G) (hn : PolyBounded S n) (hr : LinDim B S r)
@@ -598,23 +592,11 @@ private theorem blockLayoutStages_motifs_sum_le {K : Type} (Sgrid : ShrinkGrid K
         n * 2 ^ suffix * blockMotifUnit port js
   | [], _, _ => by simp [blockLayoutStages, blockMotifUnit]
   | j :: js, n, c => by
-    simp only [blockLayoutStages, List.map_cons, List.sum_cons, blockMotifUnit]
-    have hHead : (arena n j (laneBits port suffix js) (2 ^ js.headD port) c.base).motifs =
-        n * 2 ^ suffix *
-          (2 ^ j * 2 ^ tagBits (2 ^ j) * 2 ^ laneBits port 0 js * (3 * quarter (2 ^ j))) := by
-      dsimp only [arena, bundleCount]
-      rw [laneBits_eq port suffix js, pow_add]
-      ring
+    simp only [blockLayoutStages, List.map_cons, List.sum_cons, blockMotifUnit, arena, bundleCount]
+    rw [laneBits_eq port suffix js, pow_add]
     have ih := blockLayoutStages_motifs_sum_le Sgrid port suffix js (n * 2 ^ tagBits (2 ^ j))
       (advance Sgrid c n j (js.headD port) (laneBits port suffix js.tail))
-    rw [hHead]
-    calc _ ≤ n * 2 ^ suffix *
-              (2 ^ j * 2 ^ tagBits (2 ^ j) * 2 ^ laneBits port 0 js * (3 * quarter (2 ^ j))) +
-            n * 2 ^ tagBits (2 ^ j) * 2 ^ suffix * blockMotifUnit port js :=
-          Nat.add_le_add_left ih _
-      _ = n * 2 ^ suffix *
-            (2 ^ j * 2 ^ tagBits (2 ^ j) * 2 ^ laneBits port 0 js * (3 * quarter (2 ^ j)) +
-              2 ^ tagBits (2 ^ j) * blockMotifUnit port js) := by ring
+    linarith [ih]
 
 private theorem iterationLayoutStages_motifs_sum_le {K D : Type} [Field K] [Fintype D]
     [DecidableEq D] (T : BlockTables K D) (v : T.Valid) (r shapes : ℕ) :
@@ -625,23 +607,15 @@ private theorem iterationLayoutStages_motifs_sum_le {K D : Type} [Field K] [Fint
   | k + 1, n, c, raw => by
     let f : FrameLayout := ⟨n, T.inputLanes r k, c, raw, shapes⟩
     simp only [iterationLayoutStages, List.map_append, List.sum_append]
-    have hHead := blockLayoutStages_motifs_sum_le T.grid T.port f.suffix T.degrees n c
+    have hHead := (blockLayoutStages_motifs_sum_le T.grid T.port f.suffix T.degrees n c).trans
+      (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (T.le_nextBases n)))
     have hTail := iterationLayoutStages_motifs_sum_le T v r shapes k (T.nextBases n)
       (f.nextCursor T (T.nextBases n)) (raw + f.indexWords T)
-    have hGrow : n ≤ T.nextBases n := T.le_nextBases n
-    have hHead' : n * 2 ^ f.suffix * blockMotifUnit T.port T.degrees ≤
-        T.nextBases n * 2 ^ f.suffix * blockMotifUnit T.port T.degrees :=
-      Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hGrow)
     have hSize : n * 2 ^ T.inputLanes r (k + 1) =
         T.nextBases n * 2 ^ f.suffix * divisor T.degrees := T.positions_eq n f.suffix
-    have hDiv : 2 ≤ divisor T.degrees := v.positions.le
-    calc _ ≤ T.nextBases n * 2 ^ f.suffix * blockMotifUnit T.port T.degrees +
-            T.nextBases n * 2 ^ f.suffix * blockMotifUnit T.port T.degrees :=
-          Nat.add_le_add (hHead.trans hHead') hTail
-      _ = T.nextBases n * 2 ^ f.suffix * 2 * blockMotifUnit T.port T.degrees := by ring
-      _ ≤ T.nextBases n * 2 ^ f.suffix * divisor T.degrees * blockMotifUnit T.port T.degrees :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hDiv)
-      _ = n * 2 ^ T.inputLanes r (k + 1) * blockMotifUnit T.port T.degrees := by rw [← hSize]
+    have hDiv : 2 * (T.nextBases n * 2 ^ f.suffix) ≤ n * 2 ^ T.inputLanes r (k + 1) := by
+      rw [hSize, Nat.mul_comm 2]; exact Nat.mul_le_mul_left _ v.positions.le
+    nlinarith only [hHead, hTail, hDiv]
 
 private theorem arena_supply_end_le_routes (n j r out base : ℕ) :
     let a := arena n j r out base
@@ -654,20 +628,17 @@ private theorem blockLayoutStages_end_le {K : Type} (S : ShrinkGrid K) (port suf
       p ∈ blockLayoutStages S port suffix (j :: js) n c →
       p.1 + 8 * p.2 ≤ (finalArena S port suffix js n j c).routes
   | [], j, n, c, p, hp => by
-    rw [blockLayoutStages, blockLayoutStages] at hp
-    simp only [List.mem_singleton] at hp
+    simp only [blockLayoutStages, List.mem_singleton] at hp
     rcases hp with rfl
     exact arena_supply_end_le_routes n j (laneBits port suffix []) (2 ^ port) c.base
   | next :: js, j, n, c, p, hp => by
-    rw [blockLayoutStages] at hp
-    rw [List.mem_cons] at hp
+    rw [blockLayoutStages, List.mem_cons] at hp
     rcases hp with rfl | hp
-    · have h1 := arena_supply_end_le_routes n j (laneBits port suffix (next :: js))
-        (2 ^ next) c.base
-      have h2 := tapes_before_advance S c n j next (laneBits port suffix js)
-      have h3 := (final_layout S port suffix js (n * 2 ^ tagBits (2 ^ j)) next
-        (advance S c n j next (laneBits port suffix js))).2.2
-      exact h1.trans ((Nat.le_add_right ..).trans (h2.trans h3))
+    · exact (arena_supply_end_le_routes n j (laneBits port suffix (next :: js)) (2 ^ next) c.base)
+        |>.trans ((Nat.le_add_right ..).trans
+          ((tapes_before_advance S c n j next (laneBits port suffix js)).trans
+            (final_layout S port suffix js (n * 2 ^ tagBits (2 ^ j)) next
+              (advance S c n j next (laneBits port suffix js))).2.2))
     · exact blockLayoutStages_end_le S port suffix js next _ _ p hp
 
 private theorem mem_iterationLayoutStages_exists_frame {K D : Type} [Fintype D]
@@ -691,20 +662,13 @@ private theorem iterationLayoutStages_end_le {K D : Type} [Field K] [Fintype D] 
     (hn : 0 < n) (p : ℕ × ℕ) (hp : p ∈ iterationLayoutStages T r shapes depth n c raw) :
     p.1 + 8 * p.2 ≤ Capacity.visitScale T r depth n c := by
   obtain ⟨x, hx, hpx⟩ := mem_iterationLayoutStages_exists_frame T r shapes depth n c raw p hp
-  have hDeg : T.degrees = T.degrees.headD T.port :: T.degrees.tail := degrees_cons v
-  have hpx' : p ∈ blockLayoutStages T.grid T.port x.suffix
-      (T.degrees.headD T.port :: T.degrees.tail) x.n x.cursor := by rwa [← hDeg]
-  have hEnd := blockLayoutStages_end_le T.grid T.port x.suffix T.degrees.tail
-    (T.degrees.headD T.port) x.n x.cursor p hpx'
-  have hFr : (x.arena T).routes ≤ x.frontier T :=
-    (Nat.le_add_right ..).trans (Capacity.arenaEnd_le_frontier T x)
-  have hNx : x.frontier T ≤ (x.nextCursor T (T.nextBases x.n)).base :=
-    Capacity.frontier_le_next T x
-  have hSch : (x.nextCursor T (T.nextBases x.n)).base ≤
-      c.base + 2 * (n * 2 ^ T.inputLanes r depth) * Visit.Address.unit T :=
-    Visit.Address.schedule_le T v r shapes depth n c raw hn x hx
-  exact hEnd.trans (hFr.trans (hNx.trans (hSch.trans
-    ((Nat.le_add_right ..).trans (Nat.le_add_right ..)))))
+  rw [degrees_cons v] at hpx
+  exact (blockLayoutStages_end_le T.grid T.port x.suffix T.degrees.tail
+      (T.degrees.headD T.port) x.n x.cursor p hpx).trans <|
+    ((Nat.le_add_right ..).trans (Capacity.arenaEnd_le_frontier T x)).trans <|
+    (Capacity.frontier_le_next T x).trans <|
+    (Visit.Address.schedule_le T v r shapes depth n c raw hn x hx).trans
+      ((Nat.le_add_right ..).trans (Nat.le_add_right ..))
 
 private theorem publicLayouts_n_le {K D : Type} [Fintype D] (T : BlockTables K D)
     (r shapes : ℕ) : ∀ (depth n : ℕ) (c : Cursor) (raw : ℕ),
@@ -925,49 +889,36 @@ private theorem rowPeak_le_of_bound {K D : Type} [Fintype D] (T : BlockTables K 
     have hSufLe : u.suffix ≤ x.suffix := by
       change u.suffix ≤ T.inputLanes u.suffix m
       rw [T.inputLanes_eq]; omega
-    fin_cases j
-    · exact hx.count
-    · exact hRem
-    · exact hx.shapes
-    · exact hx.base
-    · exact hx.allocated.widths.trans hx.base
-    · exact hx.guesses
-    · exact hx.field
-    · exact hx.allocated.colors.trans hx.base
-    · exact hx.allocated.offsets.trans hx.base
-    · exact hx.allocated.targets.trans hx.base
-    · exact hx.allocated.shifts.trans hx.base
-    · exact hx.raw
-    · exact hAddr
-    · exact hSufLe.trans ((Nat.lt_two_pow_self).le.trans hx.span)
+    fin_cases j <;> first
+      | exact hx.count | exact hRem | exact hx.shapes | exact hx.base
+      | exact hx.guesses | exact hx.field | exact hx.raw | exact hAddr
+      | exact hx.allocated.widths.trans hx.base | exact hx.allocated.colors.trans hx.base
+      | exact hx.allocated.offsets.trans hx.base | exact hx.allocated.targets.trans hx.base
+      | exact hx.allocated.shifts.trans hx.base
+      | exact hSufLe.trans ((Nat.lt_two_pow_self).le.trans hx.span)
   induction k generalizing st with
   | zero =>
     have hx := hSmall _ List.mem_cons_self
-    have hAddr : st.address ≤ g := (Nat.le_add_right ..).trans hSpace
-    have hOne : 1 ≤ g := (Nat.two_pow_pos _).trans_le hx.span
-    have hSW := hStateWords (Visit.Control.counted st 0) 0 hx (Nat.zero_le _) hAddr
+    have hSW := hStateWords (Visit.Control.counted st 0) 0 hx (Nat.zero_le _)
+      ((Nat.le_add_right ..).trans hSpace)
     exact hFit false ⟨Visit.Control.counted st 0, g, Smax, hx, Nat.zero_le _, Nat.zero_le _,
-      hSW, hSW, hOne⟩
+      hSW, hSW, (Nat.two_pow_pos _).trans_le hx.span⟩
   | succ k ih =>
     let a := Visit.Control.counted st k
     let u := advanceRow T i t a
     have hx := hSmall _ List.mem_cons_self
     have hTail : ∀ y ∈ publicLayouts T u.suffix u.shapes (k + 1) u.n u.cursor u.raw,
-        FrameLimits T y g Smax :=
-      fun y hy => hSmall y (List.mem_cons_of_mem _ hy)
+        FrameLimits T y g Smax := fun y hy => hSmall y (List.mem_cons_of_mem _ hy)
     have hNext := hTail _ List.mem_cons_self
     have hAfter : u.address + rowSize T i t * (k + 1) ≤ g := by
       change st.address + rowSize T i t + rowSize T i t * (k + 1) ≤ g
       rw [Nat.add_right_comm, Nat.add_assoc]
       rwa [Nat.mul_succ (rowSize T i t) (k + 1)] at hSpace
-    have hAdr : u.address ≤ g := (Nat.le_add_right ..).trans hAfter
     have hk' : k ≤ g := (Nat.le_succ k).trans hk
-    have hAddrA : a.address ≤ g := (Nat.le_add_right ..).trans hSpace
-    have hSWa := hStateWords a (k + 1) hx hk' hAddrA
-    have hSWu := hStateWords u k hNext hk' hAdr
-    have hStep := hFit true ⟨a, g, Smax, hx, hNext.nodes, hNext.suffix, hSWa, hSWu,
-      hNext.span⟩
-    exact max_le hStep (ih u hk' hAfter hTail)
+    exact max_le (hFit true ⟨a, g, Smax, hx, hNext.nodes, hNext.suffix,
+        hStateWords a (k + 1) hx hk' ((Nat.le_add_right ..).trans hSpace),
+        hStateWords u k hNext hk' ((Nat.le_add_right ..).trans hAfter), hNext.span⟩)
+      (ih u hk' hAfter hTail)
 
 /-- Address, clock and stage bounds for admission at one layout. -/
 @[expose] def DiagonalAdmissionAt {K D : Type} [Field K] [Fintype D] [DecidableEq D]
@@ -1020,14 +971,14 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
     .of_le fun p => by dsimp only [S]; omega
   have hOutB : PolyBounded S (fun p => T.outputBases (d p) (h p)) :=
     .of_le fun p => by dsimp only [S]; omega
-  have hWB_in : LinBig B S (fun p => p.workBase) := LinBig.input fun _ => Nat.le_add_right ..
-  have hVol : LinBig B S V := LinBig.input fun _ =>
+  have hWB_in : LinBig B S (fun p => p.workBase) := .input fun _ => Nat.le_add_right ..
+  have hVol : LinBig B S V := .input fun _ =>
     (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans (Nat.le_add_left ..)
   have hLanes : LinBig B S (fun p => 2 ^ h p) :=
     hVol.of_le fun p => Nat.le_mul_of_pos_left _ (hPos p)
   have hCharge : LinBig B S (fun p => guessBitCharge T p.suffix (d p) (h p) p.port) := by
-    have hBound : LinBig B S (fun p => 2 * (guessUnit T + indexUnit T) * B p) := by lin_arith
-    refine hBound.of_le fun p => (guessBitCharge_le T v p.suffix (d p) (h p) p.port).trans ?_
+    refine (show LinBig B S (fun p => 2 * (guessUnit T + indexUnit T) * B p) by lin_arith).of_le
+      fun p => (guessBitCharge_le T v p.suffix (d p) (h p) p.port).trans ?_
     rw [Nat.mul_comm (h p * 2 ^ h p), Nat.mul_assoc]
     exact Nat.mul_le_mul_left _ ((Nat.mul_le_mul_left _ (Nat.le_succ _)).trans (Nat.le_add_left ..))
   have hSrc : LinBig B S (fun p => shiftedSource p.workBase (d p)) := by
@@ -1036,9 +987,8 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
   have hGuesses : LinBig B S (fun p => (s p).cursor.guesses) := by
     change LinBig B S (fun p => (s p).address + rowSize T i t * d p); lin_arith
   have hShapes : LinBig B S (fun p => (s p).shapes) := by
-    have hBound : LinBig B S (fun p => (s p).cursor.guesses + V p * (2 * selectionUnit T i t)) := by
-      lin_arith
-    refine hBound.of_le fun p => ?_
+    refine (show LinBig B S (fun p => (s p).cursor.guesses + V p * (2 * selectionUnit T i t)) by
+      lin_arith).of_le fun p => ?_
     have endAt := inputEnd_le T v i t 0 p.suffix (d p) (h p) (hPos p)
     change 0 + _ * _ + guessSize T p.suffix (d p) (h p) + indexSize T p.suffix (d p) (h p) ≤
       0 + V p * (2 * selectionUnit T i t) at endAt
@@ -1065,10 +1015,6 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
     Capacity.entry_allocated _ _ _ _ _ _ ((Nat.le_add_right ..).trans (Nat.le_add_right ..))
   have hLow (p : ShiftIn) : (s p).shapes ≤ (s p).cursor.base :=
     DecisionRoot.shapes_le_cursor T.grid _ _ _ _ _
-  have hSafeG (p : ShiftIn) : (s p).cursor.guesses + guessSize T p.suffix (d p) (h p) ≤
-      (s p).cursor.base := (Nat.le_add_right ..).trans (hLow p)
-  have hSafeR (p : ShiftIn) : (s p).raw + indexSize T p.suffix (d p) (h p) ≤
-      (s p).cursor.base := hLow p
   -- Both the frame evaluator and the row writer use the same layout estimates.
   let frame (p : ShiftIn) (x : FrameLayout)
       (hx : x ∈ publicLayouts T p.suffix (s p).shapes (d p) (h p) (s p).cursor (s p).raw) :
@@ -1081,31 +1027,26 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
     obtain ⟨vol, _, guesses, _, raw, shapes⟩ :=
       Visit.Address.layout_ranges T v p.suffix (s p).shapes (d p) (h p)
         (s p).cursor (s p).raw x hx
-    have base : x.cursor.base ≤ vs p := by
-      rw [Visit.Address.step_eq] at hNx
-      omega
+    have base : x.cursor.base ≤ vs p := by rw [Visit.Address.step_eq] at hNx; omega
     have first : (s p).cursor.base ≤ vs p :=
       ((Nat.le_add_right ..).trans (Nat.le_add_right ..)).trans (Nat.le_add_right ..)
-    have volume : h p * 2 ^ T.inputLanes p.suffix (d p) ≤ vs p :=
-      (Nat.le_add_left ..).trans (Nat.le_add_right ..)
-    have count := (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)).trans (vol.trans volume)
-    have bits : x.suffix ≤ laneBits T.port x.suffix T.degrees := by
-      rw [laneBits_eq]
-      exact Nat.le_add_left ..
-    have span := (Nat.pow_le_pow_right Nat.two_pos bits).trans
-      ((Nat.le_mul_of_pos_left _ pos).trans (vol.trans volume))
-    have hWB := Capacity.widths_le T p.suffix (s p).shapes (d p) (h p) (s p).cursor (s p).raw x hx
-    have hFG : 0 < T.fieldGrowth :=
-      Nat.mul_pos (Nat.succ_pos _) (pow_pos (Nat.succ_pos _) _)
+    have volVs : x.n * 2 ^ laneBits T.port x.suffix T.degrees ≤ vs p :=
+      vol.trans ((Nat.le_add_left ..).trans (Nat.le_add_right ..))
     have hXwb : x.cursor.widthBound ≤ Capacity.width T (d p) p.port :=
-      (Nat.le_succ _).trans ((Nat.le_mul_of_pos_left _ hFG).trans hWB)
+      (Nat.le_succ _).trans ((Nat.le_mul_of_pos_left _
+        (Nat.mul_pos (Nat.succ_pos _) (pow_pos (Nat.succ_pos _) _))).trans
+        (Capacity.widths_le T p.suffix (s p).shapes (d p) (h p) (s p).cursor (s p).raw x hx))
     have hXn := publicLayouts_n_le T p.suffix (s p).shapes (d p) (h p) (s p).cursor (s p).raw x hx
-    have hXsuf : x.suffix ≤ h p := publicLayouts_suffix_le T p.suffix (s p).shapes (d p) (h p)
-      (s p).cursor (s p).raw x hx
-    refine ⟨x, vs p, S p, pos, ⟨?_, ?_, ?_, allocated, count, span,
+    have hXsuf : x.suffix ≤ h p :=
+      publicLayouts_suffix_le T p.suffix (s p).shapes (d p) (h p) (s p).cursor (s p).raw x hx
+    refine ⟨x, vs p, S p, pos, ⟨?_, ?_, ?_, allocated,
+      (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)).trans volVs,
+      (Nat.pow_le_pow_right Nat.two_pos (by rw [laneBits_eq]; exact Nat.le_add_left ..)).trans
+        ((Nat.le_mul_of_pos_left _ pos).trans volVs),
       hXwb.trans (Nat.le_add_left ..), shapes.trans_le ((hLow p).trans first),
-      (Nat.le_add_right ..).trans (guesses.trans ((hSafeG p).trans first)), base, hNx,
-      (Nat.le_add_right ..).trans (raw.trans ((hSafeR p).trans first))⟩⟩ <;>
+      (Nat.le_add_right ..).trans (guesses.trans ((Nat.le_add_right ..).trans
+        ((hLow p).trans first))), base, hNx,
+      (Nat.le_add_right ..).trans (raw.trans ((hLow p).trans first))⟩⟩ <;>
       dsimp only [S] <;> omega
   have hTables : LinBig B S (fun p =>
       tableBound T i t p.suffix (s p).shapes (d p) (h p) (s p).cursor (s p).raw) := by
@@ -1126,13 +1067,13 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
     apply rowPeak_le_of_bound T (g := gScale p) (Smax := S p)
       (fun b s => max (Cf * (b + 1) * (s + 1) ^ ef) (Ct * (b + 1) * (s + 1) ^ et))
     · intro link q
-      cases link with
-      | false => exact (hf q).trans (le_max_left ..)
-      | true => exact (ht q).trans (le_max_right ..)
+      cases link
+      · exact (hf q).trans (le_max_left ..)
+      · exact (ht q).trans (le_max_right ..)
     · dsimp only [gScale, d]; omega
     · dsimp only [gScale, d]; omega
-    · intro x hx
-      exact (frame p x hx).limits.mono (show vs p ≤ gScale p by dsimp only [gScale]; omega)
+    · exact fun x hx =>
+        (frame p x hx).limits.mono (show vs p ≤ gScale p by dsimp only [gScale]; omega)
   -- Initial register banks of `rootState`, `prepareState`, `decisionState`
   have hInBank : LinCols B S (fun p => Visit.inputs (s p)) := by
     have cw := hCB.of_le fun p => (hAlloc p).widths
@@ -1174,48 +1115,29 @@ theorem exists_shiftedAdmission_bounds {K D : Type} [Field K] [Fintype D] [Decid
   have hShifted : LinBig B S (fun p =>
       shiftedBound T i t extra p.workBase p.suffix p.k p.port) := by
     unfold shiftedBound DecisionRoot.boundAt
-    exact LinCols.largest (LinCols.cons (LinBig.literal _) (LinCols.cons (LinBig.literal _)
-      (LinCols.cons hLanes (LinCols.cons (LinBig.literal _) (LinCols.cons hCB
-        (LinCols.cons hRows (LinCols.cons hTables (LinCols.cons hRoot
-          (LinCols.cons hPrep (LinCols.cons hDecide (LinCols.constant _)))))))))))
-  have hMaster : LinBig B S (fun p =>
+    exact LinCols.largest (LinCols.cons (.literal _) (LinCols.cons (.literal _)
+      (LinCols.cons hLanes (LinCols.cons (.literal _) (LinCols.cons hCB (LinCols.cons hRows
+        (LinCols.cons hTables (LinCols.cons hRoot (LinCols.cons hPrep
+          (LinCols.cons hDecide (.constant _)))))))))))
+  obtain ⟨C0, e0, hC0⟩ : LinBig B S (fun p =>
       max (shiftedBound T i t extra p.workBase p.suffix p.k p.port)
         (max (vs p)
           ((V p * blockMotifUnit T.port T.degrees) *
-            (41 * Capacity.width T (d p) p.port ^ 2)))) := by
-    lin_arith
-  obtain ⟨C0, e0, hC0⟩ := hMaster
+            (41 * Capacity.width T (d p) p.port ^ 2)))) := by lin_arith
   refine ⟨max C0 (blockMotifUnit T.port T.degrees), e0, fun workBase r k W => ?_⟩
   let p : ShiftIn := ⟨workBase, r, k, W⟩
-  have hM := hC0 p
-  have hC0_le : C0 * (B p + 1) * (S p + 1) ^ e0 ≤
-      max C0 (blockMotifUnit T.port T.degrees) * (B p + 1) * (S p + 1) ^ e0 :=
-    Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (le_max_left ..))
-  have hMaxW : shiftedMaxWidth T i t workBase r k W ≤ Capacity.width T (d p) W :=
-    iterationMaxWidth_le T r (s p).shapes (d p) (h p) (s p).cursor (s p).raw
-  have hSumM : ((shiftedLayoutStages T i t workBase r k W).map Prod.snd).sum ≤
-      V p * blockMotifUnit T.port T.degrees :=
-    iterationLayoutStages_motifs_sum_le T v r (s p).shapes (d p) (h p) (s p).cursor (s p).raw
-  refine ⟨(le_max_left ..).trans (hM.trans hC0_le),
-    shifted_decisionClock_le T v i t per workBase r k W, ?_, ?_⟩
-  · calc ((shiftedLayoutStages T i t workBase r k W).map Prod.snd).sum
-        ≤ V p * blockMotifUnit T.port T.degrees := hSumM
-      _ = blockMotifUnit T.port T.degrees * V p := Nat.mul_comm ..
-      _ ≤ max C0 (blockMotifUnit T.port T.degrees) * (V p + 1) :=
-          Nat.mul_le_mul (le_max_right ..) (Nat.le_succ _)
-  · intro st hst
-    constructor
-    · have hEnd := iterationLayoutStages_end_le T v r (s p).shapes (d p) (h p) (s p).cursor
-        (s p).raw (hPos p) st hst
-      exact hEnd.trans (((le_max_left ..).trans (le_max_right ..)).trans (hM.trans hC0_le))
-    · have hMem : st.2 ≤ ((shiftedLayoutStages T i t workBase r k W).map Prod.snd).sum :=
-        List.le_sum_of_mem (List.mem_map_of_mem hst)
-      calc st.2 * (41 * shiftedMaxWidth T i t workBase r k W ^ 2)
-          ≤ (V p * blockMotifUnit T.port T.degrees) *
-              (41 * Capacity.width T (d p) W ^ 2) :=
-            Nat.mul_le_mul (hMem.trans hSumM)
-              (Nat.mul_le_mul_left 41 (Nat.pow_le_pow_left hMaxW 2))
-        _ ≤ _ := ((le_max_right ..).trans (le_max_right ..)).trans (hM.trans hC0_le)
+  have hM : _ ≤ max C0 (blockMotifUnit T.port T.degrees) * (B p + 1) * (S p + 1) ^ e0 :=
+    (hC0 p).trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (le_max_left ..)))
+  have hMaxW := iterationMaxWidth_le T r (s p).shapes (d p) (h p) (s p).cursor (s p).raw
+  have hSumM := iterationLayoutStages_motifs_sum_le T v r (s p).shapes (d p) (h p) (s p).cursor
+    (s p).raw
+  refine ⟨(le_max_left ..).trans hM, shifted_decisionClock_le T v i t per workBase r k W,
+    hSumM.trans ((Nat.mul_comm ..).le.trans (Nat.mul_le_mul (le_max_right ..) (Nat.le_succ _))),
+    fun st hst => ⟨(iterationLayoutStages_end_le T v r (s p).shapes (d p) (h p) (s p).cursor
+        (s p).raw (hPos p) st hst).trans (((le_max_left ..).trans (le_max_right ..)).trans hM),
+      (Nat.mul_le_mul ((List.le_sum_of_mem (List.mem_map_of_mem hst)).trans hSumM)
+          (Nat.mul_le_mul_left 41 (Nat.pow_le_pow_left hMaxW 2))).trans
+        (((le_max_right ..).trans (le_max_right ..)).trans hM)⟩⟩
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 

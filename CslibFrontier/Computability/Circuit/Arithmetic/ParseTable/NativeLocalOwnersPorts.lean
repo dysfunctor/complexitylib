@@ -76,7 +76,7 @@ def portTape (fields : Fin 4 → BitString D) : BitString (4 * D) :=
 theorem portTape_apply (fields : Fin 4 → BitString D) (i : Fin 4) (j : Fin D)
     (lt : i.val * D + j.val < 4 * D) : portTape fields ⟨i.val * D + j.val, lt⟩ = fields i j := by
   have pos : 0 < D := Nat.pos_of_ne_zero fun zero => by subst zero; exact j.elim0
-  congr 1 <;> ext
+  refine congrArg₂ fields (Fin.ext ?_) (Fin.ext ?_)
   · change (i.val * D + j.val) / D = i.val
     rw [Nat.add_comm, Nat.add_mul_div_right _ _ pos, Nat.div_eq_of_lt j.isLt, Nat.zero_add]
   · change (i.val * D + j.val) % D = j.val
@@ -178,7 +178,8 @@ theorem levelRec_paddedButterfly
     cases s with
     | inl i => exact slot
     | inr i =>
-      exact slot.trans_eq (congrArg Fin.val (paddedButterfly_route_symm_slot hh ((u.1, i), u.2)).symm)
+      exact slot.trans_eq
+        (congrArg Fin.val (paddedButterfly_route_symm_slot hh ((u.1, i), u.2)).symm)
   have split : levelRec L u words = (List.ofFn fun i => g (.inl i)).flatten ++
       (List.ofFn fun i => g (.inr i)).flatten := by
     unfold levelRec
@@ -379,8 +380,9 @@ theorem VerifiesHistoryBucket.run_of_border_bounds {tapes : ℕ} {Q : Type} {thr
     ((Nat.add_le_add_left (serializedTicks_le_portSize pos low t 115 k w advice.length) _).trans
       profile.ticks)
     profile.wordWidth (by omega)
-  change (tm.runFrom (tm.initCfg (lead ++ List.ofFn (portTape fields))) (n ^ 20)).Halted ∧ _
-  rwa [← bucketLead_append advice start pos (portStarts D) (portCut D) (portTape fields)
+  change (tm.runFrom (tm.initCfg (lead ++ List.ofFn (portTape fields))) (n ^ 20)).Halted ∧
+    (tm.runFrom (tm.initCfg (lead ++ List.ofFn (portTape fields))) (n ^ 20)).output = _
+  rwa [← bucketLead_append (t := t) advice start pos (portStarts D) (portCut D) (portTape fields)
     (fun _ => rfl)]
 
 end Machines
@@ -479,9 +481,9 @@ theorem portRelay_accepts {relayTapes : ℕ} {RQ : Type} [Fintype RQ] (eRelay : 
         if b then delimit (encNat 1) else delimit (encNat 0)) =
       RelayScan.requestEncoding (2 * w + 16, 55 * inputPortSize h low 115 k w + 58,
         relayWords pos fields) := by
-    rw [ofFn_portTape, ← List.ofFn_eq_map, ← List.flatMap_def]
-    simp only [RelayScan.requestEncoding, relayWords, List.map_flatMap, List.map_ofFn,
-      encProd_apply, encList_append, encList_map_toNat, relayLead, List.append_assoc]
+    rw [ofFn_portTape, List.ofFn_eq_map, ← List.flatMap_def]
+    simp only [RelayScan.requestEncoding, relayWords, encProd_apply, encList_append,
+      relayLead, List.append_assoc, ← encList_map_toNat, List.map_flatMap, List.map_ofFn]
     rfl
   obtain ⟨halted, verdict⟩ := relay (K := K) n pre cap cmp control alu P start pos hv
     (readPaddedButterflyBits hd words) fields (paddedPorts_apply hd words pos)

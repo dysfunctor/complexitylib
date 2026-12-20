@@ -57,7 +57,7 @@ private theorem vecCons_le {s a cap : ℕ} {f : Fin s → ℕ} (ha : a ≤ cap)
     (hf : ∀ i, f i ≤ cap) : ∀ i, Matrix.vecCons a f i ≤ cap :=
   Fin.cases ha (by simpa only [Matrix.cons_val_succ] using hf)
 
-private theorem vecEmpty_le (cap : ℕ) : ∀ i : Fin 0, (![] : Fin 0 → ℕ) i ≤ cap := Fin.elim0
+private theorem vecEmpty_le (cap : ℕ) : ∀ i : Fin 0, (![] : Fin 0 → ℕ) i ≤ cap := fun i => i.elim0
 
 private theorem const_le {s a cap : ℕ} (ha : a ≤ cap) : ∀ _ : Fin s, a ≤ cap := fun _ => ha
 
@@ -133,6 +133,12 @@ private theorem prefix_registers_le {h low t r k w : ℕ} (v : Position h)
   have hClip : inputClip h low r k w ≤ inputBase + 5 * D := by
     change inputBase + 4 * D + plen ≤ _; omega
   have hSlotWord : (C + h) * W = D := rfl
+  have hG : G.source = E.source ∧ G.time = v.2.val * S ∧ G.rows ≤ S ∧ G.chron ≤ W ∧
+      G.stride = W := ⟨rfl, rfl, Nat.min_le_left .., Nat.le_add_right .., rfl⟩
+  have hET : E.time = v.2.val * S ∧ E.rows = S ∧ E.address = w + 1 ∧ E.raw = plen ∧
+      E.chron = tickWidth r k w ∧ E.width = W := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hOut (b : Bool) : P.outBase b = inputBase + b.toNat * D := rfl
+  have hInc (b : Bool) : P.incBase b = inputBase + (2 + b.toNat) * D := rfl
   change ∀ i, (BucketLaunch.pair (BucketLaunch.initial P (h * W) copies last E G L mem)
     (ComparatorLoop.initial v low r k w inputBase mem)).regs i ≤ cap
   rw [BucketLaunch.initial, ComparatorLoop.initial]
@@ -147,10 +153,9 @@ private theorem prefix_registers_le {h low t r k w : ℕ} (v : Position h)
   all_goals
     first
     | exact Nat.zero_le _
-    | simp only [cap, L, copies, last, BucketLiterals.Layout.commandStart, inputFixed,
-        RelayScan.physical, BucketEvents.physical, BucketLiterals.Scan.physical, Bool.toNat,
-        Bool.cond_false, Bool.cond_true, Nat.zero_mul, Nat.one_mul, Nat.add_zero]
-      try simp only [hSlotWord]
+    | simp only [cap, L, copies, last, hOut, hInc, BucketLiterals.Layout.commandStart, inputFixed,
+        Bool.toNat, Bool.cond_false, Bool.cond_true, Nat.zero_mul, Nat.one_mul, Nat.add_zero]
+      try dsimp only [P, RelayScan.physical, Bool.toNat, Bool.cond_false, Bool.cond_true]
       first | omega | (dsimp only [d, S, C, D, W, E, G, P, plen] at *; omega)
 
 local macro "bound_vector" : tactic =>
@@ -339,13 +344,12 @@ theorem serialized_registers_le {h low t r k w : ℕ} (v : Position h) (programL
     ∀ i, header.regs i ≤ inputBase + 8 * D + 2 * (h + low) + 2 ^ (h + low) +
       r + 2 + 4 * programLength + 2 ^ k + Chronological.Arithmetic.budget w := by
   intro D fixedAt tape slice dispatch header
-  let d := h + low
   let W := tickWidth r k w + memoryWidth h low w
   let S := 2 ^ low
   let pre := (Clock.literals h low t advice).length
   let L := Chronological.physical v low r k w inputBase fixedAt pre t
   let M := SortedMemoryGeometry.layout v low r k w inputBase
-  let cap := inputBase + 8 * D + 2 * d + 2 ^ d + r + 2 + 4 * programLength +
+  let cap := inputBase + 8 * D + 2 * (h + low) + 2 ^ (h + low) + r + 2 + 4 * programLength +
     2 ^ k + Chronological.Arithmetic.budget w
   have hFixed : fixedAt = inputBase + 4 * D := rfl
   have hWpos : 1 ≤ W := by dsimp only [W, Clock.tickWidth]; omega
@@ -359,24 +363,28 @@ theorem serialized_registers_le {h low t r k w : ℕ} (v : Position h) (programL
     change (Clock.bucketAdvice h low t advice v.2).length ≤ _
     rw [Clock.bucketAdvice_length]; exact LiteralSlices.count_le ..
   have hClip : slice.length * w ≤ D := (Nat.mul_le_mul hSlice (by omega)).trans hRows
-  have hA : dispatch.argA = inputBase + 4 * D + ((r + 2) * k + (w + 1)) + slice.length * w := rfl
   have hBudget : 3 * w + 32 ≤ Chronological.Arithmetic.budget w := by
     have := Nat.lt_two_pow_self (n := w); dsimp only [Chronological.Arithmetic.budget]; omega
   have hWord : 2 ^ w ≤ Chronological.Arithmetic.budget w := by
     dsimp only [Chronological.Arithmetic.budget]; omega
-  have hStop : pre + t = 2 ^ d := Clock.length_literals advice cover
+  have hStop : pre + t = 2 ^ (h + low) := Clock.length_literals advice cover
+  have h2k : 0 < 2 ^ k := Nat.two_pow_pos k
   have hGeom : ∀ j, (Chronological.initial L 0 mem).regs j ≤ cap := by
     obtain ⟨hO, hSt, hT, hE⟩ := chronological_physical_bounds v low r k w fixedAt pre t
-    dsimp only [Chronological.initial]; bound_vector
+    have : L.start = fixedAt ∧ L.first = pre ∧ L.stop = pre + t := ⟨rfl, rfl, rfl⟩
+    dsimp only [Chronological.initial, L] at this ⊢; bound_vector
   have hMemGeom : ∀ j, (Chronological.initial M 0 mem).regs j ≤ cap := by
     obtain ⟨hO, hSt, hT, hE⟩ := chronological_physical_bounds v low r k w 0 0 0
+    have : M.start = (Chronological.physical v low r k w inputBase 0 0 0).terminal ∧
+      M.first = 0 ∧ M.stop = 2 ^ (h + low) := ⟨rfl, rfl, rfl⟩
     dsimp only [Chronological.initial, M, SortedMemoryGeometry.layout]; bound_vector
   change ∀ i, header.regs i ≤ cap
   simp only [header, initialWith, BucketReplay.initialWith]
   refine pair_le (r := 1735) (s := 201)
     (pair_le (r := 163) (s := 1572)
       (fun j => (prefix_registers_le v advice mem cover j).trans (by omega))
-      (chronological_templates_le dispatch L low mem hGeom (by omega)
+      (chronological_templates_le dispatch L low mem hGeom
+        (by change inputBase + 4 * D + ((r + 2) * k + (w + 1)) + slice.length * w ≤ cap; omega)
         (by change programLength ≤ _; omega)
         (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)))
     (pair_le (r := 182) (s := 19)
@@ -396,11 +404,11 @@ theorem serialized_registers_le {h low t r k w : ℕ} (v : Position h) (programL
         (BucketTerminal.last h low).2.val * W ≤ _
       omega
   have hLast := Bool.toNat_le (decide (v.2 = (BucketTerminal.last h low).1))
-  rw [BucketTerminal.initial, BucketTerminal.headerInput, Header.initial]
-  exact pair_le (r := 16) (s := 3)
-    (pair_le (r := 8) (s := 8) (scan_le _ k mem (by omega) (by omega))
-      (scan_le _ k mem (by omega) (by omega)))
-    (by dsimp only [BucketTerminal.controlInput]; bound_vector)
+  rw [BucketTerminal.initial, BucketTerminal.headerInput]
+  apply pair_le (r := 16) (s := 3)
+  · rw [Header.initial]
+    apply pair_le (r := 8) (s := 8) <;> exact scan_le _ k mem (by omega) (by omega)
+  · dsimp only [BucketTerminal.controlInput]; bound_vector
 
 /-- The whole physical header fits in the same private word as the exact arithmetic.
 The additional inputs are the border buffer and the static appended program lengths. -/

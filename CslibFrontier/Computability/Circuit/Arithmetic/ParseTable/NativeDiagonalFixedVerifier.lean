@@ -343,10 +343,9 @@ theorem computeRangesSpec_eq_freeWindowForLane
   have hBaseG : win.baseG = res.2.2.2.2.1 := congrArg Prod.fst hG
   have hAddrsLLen : win.addrsL.length = res.2.2.2.1 := hSlice hL hLBound
   have hAddrsGLen : win.addrsG.length = res.2.2.2.2.2.1 := hSlice hG hGBound
-  have hQLen : win.querySlice.length = res.2.2.2.2.2.2.2 := by
-    simp only [win, freeWindowForLane, res, computeRangesSpec, cfg, mkWindowCfg, List.length_map,
-      List.length_range]; rfl
-  exact ⟨rfl, rfl, hBaseL, hAddrsLLen, hBaseG, hAddrsGLen, hQLen,
+  exact ⟨rfl, rfl, hBaseL, hAddrsLLen, hBaseG, hAddrsGLen,
+    by simp only [win, freeWindowForLane, cfg, mkWindowCfg, List.length_map,
+        List.length_range]; rfl,
     by rw [hBaseL, hAddrsLLen]; exact hLBound, by rw [hBaseG, hAddrsGLen]; exact hGBound,
     by rw [hL, hAddrsLLen], by rw [hG, hAddrsGLen]⟩
 
@@ -433,13 +432,12 @@ theorem orbitSeedSpec {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [Decida
         (BitString.equivFin r s).val (T.inputLanes r depth - r) mem
         (seedPairs[i.val]!).1 (seedPairs[i.val]!).2 wps[i.val] := by
   intro prefBits cfg argTbl gateTbl rawSeeds seedPairs wps i
-  have hLenEq : wps.length = rawSeeds.length := by
-    simp only [wps, orbitLocalJobLane, rawSeeds, List.length_map]
-  have hiRaw : i.val < rawSeeds.length := hLenEq ▸ i.isLt
+  have hiRaw : i.val < rawSeeds.length := by
+    simpa only [wps, orbitLocalJobLane, rawSeeds, List.length_map] using i.isLt
   have hSP : seedPairs[i.val]! = (rawSeeds[i.val].1, BitString.lsbValue rawSeeds[i.val].2) := by
-    have hlt : i.val < seedPairs.length := by simp only [seedPairs, List.length_map]; exact hiRaw
-    rw [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
-    simp only [seedPairs, List.getElem_map]
+    rw [List.getElem!_eq_getElem?_getD,
+      List.getElem?_eq_getElem (by simpa only [seedPairs, List.length_map] using hiRaw)]
+    simp only [seedPairs, List.getElem_map, Option.getD_some]
   have hWP : wps[i.val] =
       if rawSeeds[i.val].1 = 0 then
         some (freeWindowForLane emit addr sel cmp family alu w n t p pc origStartRow adviceV dst
@@ -448,66 +446,49 @@ theorem orbitSeedSpec {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [Decida
             (List.ofFn (T.iterationLaneEmbed r depth s)))))
       else none := by
     simp only [wps, orbitLocalJobLane, rawSeeds, List.getElem_map]
-  rw [hSP, hWP]
-  dsimp only
+  rw [hSP, hWP]; dsimp only
   by_cases hCur : rawSeeds[i.val].1 = 0
   · rw [ite_eq_left hCur]
-    have hSeedLen : rawSeeds[i.val].2.length = T.inputLanes r depth :=
-      orbitSeedBits_snd_length v fixed b _ _ (List.getElem_mem hiRaw)
-    have hPrefZero := isPrefixZeroEmbed_iterationLaneEmbed T r depth
-    have hEllEq : BitString.lsbValue (laneXor rawSeeds[i.val].2
-          (List.ofFn (T.iterationLaneEmbed r depth s))) =
-        BitString.lsbValue rawSeeds[i.val].2 ^^^
-          ((BitString.equivFin r s).val <<< (T.inputLanes r depth - r)) :=
-      lsbValue_laneXor_prefixZeroEmbed hPrefZero hSeedLen s
+    have hSeedLen := orbitSeedBits_snd_length v fixed b _ _ (List.getElem_mem hiRaw)
+    have hEllEq := lsbValue_laneXor_prefixZeroEmbed (isPrefixZeroEmbed_iterationLaneEmbed T r depth)
+      hSeedLen s
     have hEllLt : BitString.lsbValue rawSeeds[i.val].2 ^^^
         ((BitString.equivFin r s).val <<< (T.inputLanes r depth - r)) <
         2 ^ T.inputLanes r depth := by
       rw [← hEllEq]
-      have hLaneLen : (laneXor rawSeeds[i.val].2
-          (List.ofFn (T.iterationLaneEmbed r depth s))).length = T.inputLanes r depth := by
-        simp only [laneXor, List.length_zipWith, hSeedLen, List.length_ofFn, min_self]
-      simpa only [hLaneLen] using BitString.lsbValue_lt
-        (laneXor rawSeeds[i.val].2 (List.ofFn (T.iterationLaneEmbed r depth s)))
+      simpa only [laneXor, List.length_zipWith, hSeedLen, List.length_ofFn, min_self] using
+        BitString.lsbValue_lt
+          (laneXor rawSeeds[i.val].2 (List.ofFn (T.iterationLaneEmbed r depth s)))
     rw [hEllEq]
     set ℓ := BitString.lsbValue rawSeeds[i.val].2 ^^^
       ((BitString.equivFin r s).val <<< (T.inputLanes r depth - r))
     set win := freeWindowForLane emit addr sel cmp family alu w n t p pc origStartRow adviceV dst
       checker R wc sz (T.inputLanes r depth) low clock mLit ν ℓ
-    have hRng := computeRangesSpec_eq_freeWindowForLane emit addr sel cmp family alu w n t p pc dst
-      origStartRow adviceV checker R wc sz (T.inputLanes r depth) low clock mLit ν ℓ
-      winConstPtr prefBits.length argTblPtr gateTblPtr mBase ht hfit
-    obtain ⟨hW0, hW1, hW2, hW3, hW4, hW5, hW6, hLB0, hGB0, hL2, hG2⟩ := hRng
+    obtain ⟨hW0, hW1, hW2, hW3, hW4, hW5, hW6, hLB0, hGB0, hL2, hG2⟩ :=
+      computeRangesSpec_eq_freeWindowForLane emit addr sel cmp family alu w n t p pc dst
+        origStartRow adviceV checker R wc sz (T.inputLanes r depth) low clock mLit ν ℓ
+        winConstPtr prefBits.length argTblPtr gateTblPtr mBase ht hfit
     have hLB : win.baseL + win.addrsL.length ≤ adviceV.length := hLB0
     have hGB : win.baseG + win.addrsG.length ≤ adviceV.length := hGB0
     let qOff := cfg.queryOffset argTbl gateTbl ℓ
     let qBase := R * (2 * n - 1) * 6 + R * n
     have hQOff : qOff = max win.first qBase - qBase := rfl
-    have hQLen : win.querySlice.length =
-        min (win.first + win.count) (qBase + counterSpan (n * 2) sz n) - max win.first qBase := by
-      rw [hW6]; rfl
     have hQSum : qOff + win.querySlice.length ≤ counterSpan (n * 2) sz n := by
       have hFirst : win.first ≤ mLit := Nat.min_le_left ..
       change mLit = qBase + counterSpan (n * 2) sz n at hmLit
-      rw [hQOff, hQLen]
+      change (max win.first qBase - qBase) + _ ≤ _; rw [hW6]
+      change _ + (min (win.first + win.count) (qBase + counterSpan (n * 2) sz n) -
+        max win.first qBase) ≤ _
       omega
     have hQEnd : cfg.mBase + qOff + win.querySlice.length ≤ mBase + counterSpan (n * 2) sz n :=
       (Nat.add_assoc ..).le.trans (Nat.add_le_add_left hQSum _)
-    have hLenVL : win.valsL.length = win.addrsL.length := by
-      simp only [win, freeWindowForLane, List.length_take, List.length_drop, List.length_map]
-    have hLenVG : win.valsG.length = win.addrsG.length := by
-      simp only [win, freeWindowForLane, List.length_take, List.length_drop, List.length_map]
     have fitsSlice (base len : ℕ) : ∀ x ∈ ((adviceV.map (·.2.val)).drop base).take len,
-        Fits wMem x := by
-      intro x hx
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp (List.mem_of_mem_drop (List.mem_of_mem_take hx))
-      exact hFitVals e he
-    have hWinIn : win ∈ wps.filterMap id := by
-      rw [List.mem_filterMap]
-      refine ⟨some win, ?_, rfl⟩
-      have hmem : wps[i.val] ∈ wps := List.getElem_mem i.isLt
-      rw [hWP, ite_eq_left hCur, hEllEq] at hmem
-      exact hmem
+        Fits wMem x := fun _ hx =>
+      let ⟨e, he, hEq⟩ := List.mem_map.mp (List.mem_of_mem_drop (List.mem_of_mem_take hx))
+      hEq ▸ hFitVals e he
+    have hWinIn : win ∈ wps.filterMap id := List.mem_filterMap.mpr
+      ⟨some win, by have h := List.getElem_mem i.isLt; rwa [hWP, ite_eq_left hCur, hEllEq] at h,
+        rfl⟩
     have addrsRange {base len len' : ℕ} (hEq : len = len') (hB : base + len' ≤ adviceV.length) :
         ((adviceV.map (·.1.val)).drop base).take len = List.range' base len' := by
       rw [hAddrs, hEq]; exact drop_take_range_eq_range' hB
@@ -515,34 +496,33 @@ theorem orbitSeedSpec {K D : Type} [Field K] [ScalarIndex K] [Fintype D] [Decida
         (k : Fin (((adviceV.map (·.2.val)).drop base).take len).length) :
         mem (inp0 + base + k.val) = (((adviceV.map (·.2.val)).drop base).take len)[k.val] := by
       have hk : base + k.val < adviceV.length := by
-        have := k.isLt
-        simp only [List.length_take, List.length_drop, List.length_map] at this; omega
+        have := k.isLt; simp only [List.length_take, List.length_drop, List.length_map] at this
+        omega
       rw [Nat.add_assoc, hVals (base + k.val) hk, List.getElem_take, List.getElem_drop]
+    have hVLen : win.valsL.length = win.addrsL.length ∧ win.valsG.length = win.addrsG.length :=
+      ⟨by simp only [win, freeWindowForLane, List.length_take, List.length_drop, List.length_map],
+       by simp only [win, freeWindowForLane, List.length_take, List.length_drop, List.length_map]⟩
     refine WriteLocalJobLane.SeedSpec.mkSome win hCur rfl
-      ⟨hW0, hW1, hW2, hW3, hW4, hW5, hW6⟩ (addrsRange hL2 hLB) (addrsRange hG2 hGB) hLenVL hLenVG
-      (valsRead hL2 hLB) (valsRead hG2 hGB) ?_ (by omega) (by omega)
-      (hQEnd.trans hBelowM)
-      hFitShift (hFit2H.of_le (le_of_lt hEllLt)) (hFitComp ℓ hEllLt)
+      ⟨hW0, hW1, hW2, hW3, hW4, hW5, hW6⟩ (addrsRange hL2 hLB) (addrsRange hG2 hGB)
+      hVLen.1 hVLen.2 (valsRead hL2 hLB) (valsRead hG2 hGB) ?_ (by omega) (by omega)
+      (hQEnd.trans hBelowM) hFitShift (hFit2H.of_le (le_of_lt hEllLt)) (hFitComp ℓ hEllLt)
       (hFitAdvLen.of_le hLB) (hFitAdvLen.of_le hGB) (fitsSlice _ _) (fitsSlice _ _) ?_
       (hFitInpEnd.of_le (by omega)) (hFitInpEnd.of_le (by omega))
       (hFitMEnd.of_le hQEnd) (hFitWinBuf win hWinIn)
-    · intro k
-      have hIdxLt := (Nat.add_lt_add_left k.isLt qOff).trans_le hQSum
-      change mem (mBase + qOff + k.val) = win.querySlice[k.val]
+    · rintro ⟨k, hk⟩
+      have hIdxLt := (Nat.add_lt_add_left hk qOff).trans_le hQSum
+      change mem (mBase + qOff + k) = win.querySlice[k]
       rw [Nat.add_assoc, hMBase ⟨_, hIdxLt⟩]
-      have hWinQ : win.querySlice[k.val] =
-          if ha : max win.first qBase + k.val - qBase < counterSpan (n * 2) sz n then
-            ν ((counterIndex (n * 2) sz n).symm ⟨_, ha⟩)
-          else 0 := by
-        simp only [win, qBase, freeWindowForLane, List.getElem_map, List.getElem_range]
-      rw [hWinQ]
-      simp only [Nat.sub_add_comm (le_max_right ..),
-        show max win.first qBase - qBase = qOff from rfl, dite_eq_left hIdxLt]
+      have hSub : max win.first qBase + k - qBase = qOff + k := by
+        rw [Nat.sub_add_comm (le_max_right ..), ← hQOff]
+      simp only [win, freeWindowForLane, List.getElem_map, List.getElem_range] at hk hSub ⊢
+      simp only [qBase] at hSub
+      simp only [hSub, dite_eq_left hIdxLt]
     · intro x hx
       simp only [win, freeWindowForLane, List.mem_map, List.mem_range] at hx
       obtain ⟨k, _, rfl⟩ := hx
       split
-      · rename_i hk; exact hFitNu ⟨_, hk⟩
+      · exact hFitNu ⟨_, ‹_›⟩
       · exact hFit2H.of_le (Nat.zero_le _)
   · rw [ite_eq_right hCur]
     exact WriteLocalJobLane.SeedSpec.mkNone (Nat.pos_of_ne_zero hCur)
@@ -633,35 +613,26 @@ private theorem compileWith_congr_skel
     (hfg : ∀ p prog, f p prog = g p prog) :
     ∀ (d₁ d₂ : LocalData) (prog : List CompactReg),
       d₁.skel = d₂.skel → d₁.compileWith f prog = d₂.compileWith g prog
-  | .shrink _, .shrink _, prog, _ | .refresh _, .refresh _, prog, _
-  | .identity _ _, .identity _ _, prog, _ => by simp only [LocalData.compileWith, hfg]
-  | .rekey d₁ r₁, .rekey d₂ r₂, prog, h => by
-    simp only [LocalData.skel, LocalData.rekey.injEq] at h
+  | .shrink _, d₂, prog, h | .refresh _, d₂, prog, h | .identity _ _, d₂, prog, h => by
+    cases d₂ <;> simp only [LocalData.skel, reduceCtorEq] at h
+    simp only [LocalData.compileWith, hfg]
+  | .rekey d₁ r₁, d₂, prog, h => by
+    rcases d₂ with _ | _ | ⟨_, _⟩ | ⟨d₂, r₂⟩ | ⟨_, _, _⟩ <;>
+      simp only [LocalData.skel, LocalData.rekey.injEq, reduceCtorEq] at h
     rcases h with ⟨hd, rfl⟩
     simp only [LocalData.compileWith]
     rw [compileWith_congr_skel (fun p => f (0 :: p)) (fun p => g (0 :: p))
       (fun p => hfg (0 :: p)) d₁ d₂ prog hd]
-  | .append u₁ l₁ r₁, .append u₂ l₂ r₂, prog, h => by
-    simp only [LocalData.skel, LocalData.append.injEq] at h
+  | .append u₁ l₁ r₁, d₂, prog, h => by
+    rcases d₂ with _ | _ | ⟨_, _⟩ | ⟨_, _⟩ | ⟨u₂, l₂, r₂⟩ <;>
+      simp only [LocalData.skel, LocalData.append.injEq, reduceCtorEq] at h
     rcases h with ⟨hu, hl, rfl⟩
     have hLen : l₁.length = l₂.length := by
-      have := congrArg List.length hl
-      simpa only [LocalData.length_skelList] using this
+      simpa only [LocalData.length_skelList] using congrArg List.length hl
     simp only [LocalData.compileWith, hLen]
     rw [compileWithList_congr_skel f g hfg l₁ l₂ 0 prog hl,
       compileWith_congr_skel (fun p => f (0 :: p)) (fun p => g (0 :: p))
         (fun p => hfg (0 :: p)) u₁ u₂ _ hu]
-  | .shrink _, .refresh _, _, h | .shrink _, .identity _ _, _, h
-  | .shrink _, .rekey _ _, _, h | .shrink _, .append _ _ _, _, h
-  | .refresh _, .shrink _, _, h | .refresh _, .identity _ _, _, h
-  | .refresh _, .rekey _ _, _, h | .refresh _, .append _ _ _, _, h
-  | .identity _ _, .shrink _, _, h | .identity _ _, .refresh _, _, h
-  | .identity _ _, .rekey _ _, _, h | .identity _ _, .append _ _ _, _, h
-  | .rekey _ _, .shrink _, _, h | .rekey _ _, .refresh _, _, h
-  | .rekey _ _, .identity _ _, _, h | .rekey _ _, .append _ _ _, _, h
-  | .append _ _ _, .shrink _, _, h | .append _ _ _, .refresh _, _, h
-  | .append _ _ _, .identity _ _, _, h | .append _ _ _, .rekey _ _, _, h => by
-    simp [LocalData.skel] at h
 
 private theorem compileWithList_congr_skel
     (f g : List ℕ → List CompactReg → CompactOp × List CompactReg)
@@ -748,41 +719,33 @@ private theorem compileBlocksLeafAt_eq_of_pair {K D : Type} [Field K] [ScalarInd
         compileBlocksLeafAt T v eD sel₂ old ord x qMap p prog
   | 0, _, _, _, _, _, _, _, _, _, _, .nil .., .nil .., _, _, hW, _, _, _, _, _, _ => by
     simp only [compileBlocksLeafAt, hW rfl]
+  | _, _, _, _, _, _, _, _, _, _, _, .cons .., .cons .., _, _, _, _, _, _, _, [], _ => by
+    rw [compileBlocksLeafAt_cons_nil, compileBlocksLeafAt_cons_nil]
+  | 1, _, _, _, _, _, _, _, _, _, _, .cons .., .cons .., _, _, _, _, _, _, _, 0 :: _, _ => by
+    rw [compileBlocksLeafAt_cons_zero_zero, compileBlocksLeafAt_cons_zero_zero]
+  | k + 2, _, _, _, _, _, _, _, _, _, _, .cons _ _ _ later₁, .cons _ _ _ later₂,
+      hg₁, hg₂, _, _, _, x, _, 0 :: q, prog => by
+    rw [compileBlocksLeafAt_cons_zero_succ, compileBlocksLeafAt_cons_zero_succ]
+    exact compileBlocksLeafAt_eq_of_pair T v eD later₁ later₂ hg₁.2 hg₂.2
+      (fun h => by omega) _ _ x _ q prog
   | k + 1, _, _, _, _, _, _, _, _, _, _,
       .cons (block := block) _ _ shrinking₁ later₁,
-      .cons _ _ shrinking₂ later₂, hg₁, hg₂, _, old, ord, x, qMap, p, prog => by
-    cases p with
-    | nil =>
-      rw [compileBlocksLeafAt_cons_nil, compileBlocksLeafAt_cons_nil]
-    | cons i q =>
-      cases i with
-      | zero =>
-        cases k with
-        | zero =>
-          rw [compileBlocksLeafAt_cons_zero_zero, compileBlocksLeafAt_cons_zero_zero]
-        | succ k =>
-          rw [compileBlocksLeafAt_cons_zero_succ, compileBlocksLeafAt_cons_zero_succ]
-          exact compileBlocksLeafAt_eq_of_pair T v eD later₁ later₂ hg₁.2 hg₂.2
-            (fun h => by omega) _ _ x _ q prog
-      | succ i =>
-        classical
-        rw [compileBlocksLeafAt_cons_succ, compileBlocksLeafAt_cons_succ]
-        rw [ScalarIndex.withBank_eq (later₁.indexBank (block.terminalRecords old) hg₁.2 x),
-          ScalarIndex.withBank_eq (later₂.indexBank (block.terminalRecords old) hg₂.2 x)]
-        dsimp only
-        have hM := (later₁.bundle_pair eD (laneOrders canonicalOrders) later₂ hg₁.2 hg₂.2
-          (block.terminalRecords old) (block.addrOrder (laneOrders canonicalOrders) ord) x
-          (later₁.indexBank _ hg₁.2 x) (later₂.indexBank _ hg₂.2 x)).1
-        rcases owner_cases hM.owners i with ⟨hi, hi2, hOwn⟩ | ⟨hi, hi2⟩
-        · rw [dite_eq_left hi, dite_eq_left hi2, hOwn]
-          cases q with
-          | nil => rfl
-          | cons j q' =>
-            cases j with
-            | zero => rfl
-            | succ j =>
-              exact compileShrinksLeafAt_eq_of_pair T shrinking₁ shrinking₂ _ _ _ _ _ q' prog
-        · rw [dite_eq_right hi, dite_eq_right hi2]
+      .cons _ _ shrinking₂ later₂, hg₁, hg₂, _, old, ord, x, _, (i + 1) :: q, prog => by
+    classical
+    rw [compileBlocksLeafAt_cons_succ, compileBlocksLeafAt_cons_succ,
+      ScalarIndex.withBank_eq (later₁.indexBank (block.terminalRecords old) hg₁.2 x),
+      ScalarIndex.withBank_eq (later₂.indexBank (block.terminalRecords old) hg₂.2 x)]
+    dsimp only
+    have hM := (later₁.bundle_pair eD (laneOrders canonicalOrders) later₂ hg₁.2 hg₂.2
+      (block.terminalRecords old) (block.addrOrder (laneOrders canonicalOrders) ord) x
+      (later₁.indexBank _ hg₁.2 x) (later₂.indexBank _ hg₂.2 x)).1
+    rcases owner_cases hM.owners i with ⟨hi, hi2, hOwn⟩ | ⟨hi, hi2⟩
+    · rw [dite_eq_left hi, dite_eq_left hi2, hOwn]
+      rcases q with _ | ⟨_ | _, q'⟩
+      · rfl
+      · rfl
+      · exact compileShrinksLeafAt_eq_of_pair T shrinking₁ shrinking₂ _ _ _ _ _ q' prog
+    · rw [dite_eq_right hi, dite_eq_right hi2]
 
 private theorem emitDepartureArc_eq_of_width_eq {K D : Type} [Field K] [Fintype D]
     [DecidableEq D] {T : BlockTables K D} (v : T.Valid) (eD : D ≃ Fin (Fintype.card D))
@@ -889,27 +852,33 @@ theorem packLayouts_ptrs_length (cur : ℕ) (fs : List (ℕ → List ℕ)) :
   | nil => rfl
   | cons f fs ih => simp only [packLayouts, List.length_cons, ih]
 
-private theorem packLayouts_ptr_bounds (cur : ℕ) (fs : List (ℕ → List ℕ))
-    {i : ℕ} (hi : i < fs.length) :
+theorem packLayouts_ptr_add_le (cur : ℕ) (fs : List (ℕ → List ℕ)) {i : ℕ} (hi : i < fs.length) :
     let p := (packLayouts cur fs).1[i]'(by rw [packLayouts_ptrs_length]; exact hi)
-    cur ≤ p ∧ p + (fs[i] p).length ≤ cur + (packLayouts cur fs).2.length := by
+    p + (fs[i] p).length ≤ cur + (packLayouts cur fs).2.length := by
   induction fs generalizing cur i with
   | nil => simp at hi
   | cons f fs ih =>
     cases i with
-    | zero =>
-      simp only [packLayouts, List.getElem_cons_zero, List.length_append]
-      omega
+    | zero => simp only [packLayouts, List.getElem_cons_zero, List.length_append]; omega
     | succ i =>
       simp only [packLayouts, List.getElem_cons_succ, List.length_append]
-      have h := ih (cur + (f cur).length) (i := i) (Nat.lt_of_succ_lt_succ hi)
-      dsimp only at h
-      omega
+      have h := ih (cur + (f cur).length) (Nat.lt_of_succ_lt_succ hi)
+      dsimp only at h; omega
 
-theorem packLayouts_ptr_add_le (cur : ℕ) (fs : List (ℕ → List ℕ)) {i : ℕ} (hi : i < fs.length) :
-    let p := (packLayouts cur fs).1[i]'(by rw [packLayouts_ptrs_length]; exact hi)
-    p + (fs[i] p).length ≤ cur + (packLayouts cur fs).2.length := by
-  exact (packLayouts_ptr_bounds cur fs hi).2
+private theorem packLayouts_words_length (cur : ℕ) (fs : List (ℕ → List ℕ)) (lens : List ℕ)
+    (hlen : fs.length = lens.length)
+    (hEq : ∀ (i : ℕ) (hi : i < fs.length) c, (fs[i] c).length = lens[i]'(by omega)) :
+    (packLayouts cur fs).2.length = lens.sum := by
+  induction fs generalizing cur lens with
+  | nil => cases lens with | nil => rfl | cons _ _ => simp at hlen
+  | cons f fs ih =>
+    cases lens with
+    | nil => simp at hlen
+    | cons l ls =>
+      simp only [packLayouts, List.length_append, List.sum_cons]
+      have h0 : (f cur).length = l := hEq 0 (Nat.succ_pos _) cur
+      rw [h0, ih (cur + l) ls (by simpa using hlen) fun i hi c =>
+        hEq (i + 1) (Nat.succ_lt_succ hi) c]
 
 theorem packLayouts_read (mem : ℕ → ℕ) (cur : ℕ) (fs : List (ℕ → List ℕ))
     (hRead : ∀ k (hk : k < (packLayouts cur fs).2.length),
@@ -1121,12 +1090,6 @@ theorem packOneLayout_spec {outB : ℕ} (baseTbl0 : ℕ) (mem : ℕ → ℕ)
         Fin.val_zero, Nat.add_zero, List.getElem_cons_zero, List.length_map] using ends 0,
       pairWords_length _ ▸ ends 1, tripleWords_length _ ▸ ends 2, pairWords_length _ ▸ ends 3⟩
 
-private theorem sum_flatMap_nat {α : Type*} (l : List α) (f : α → List ℕ) :
-    (l.flatMap f).sum = (l.map fun a => (f a).sum).sum := by
-  induction l with
-  | nil => rfl
-  | cons a ls ih => simp only [List.flatMap_cons, List.sum_append, List.map_cons, List.sum_cons, ih]
-
 theorem packOneLayout_length {outB : ℕ} (baseTbl0 : ℕ)
     (baseObjs : Fin outB → LocalJobBase)
     (seeds : Fin outB → List (ℕ × ℕ))
@@ -1139,13 +1102,11 @@ theorem packOneLayout_length {outB : ℕ} (baseTbl0 : ℕ)
             2 * (seeds b).length + 3 * (halos b).length + 2 * (recvs b).length) := by
   dsimp only [packOneLayout]
   rw [List.length_append, flatMap_fixed_length (c := 7) _ (fun _ => rfl), packBlocks_words_length,
-    List.map_flatMap, sum_flatMap_nat, ← Fin.sum_univ_def]
+    List.map_flatMap, List.flatMap_def, List.sum_flatten, List.map_map, ← Fin.sum_univ_def,
+    ← List.sum_ofFn, List.ofFn_eq_map]
   congr 1
-  rw [← List.sum_ofFn]
-  congr 1
-  rw [List.ofFn_eq_map]
-  refine List.map_congr_left fun b _ => ?_
-  simp only [baseBlobs, List.map_cons, List.map_nil, List.sum_cons,
+  refine congrArg List.sum (List.map_congr_left fun b _ => ?_)
+  simp only [Function.comp_apply, baseBlobs, List.map_cons, List.map_nil, List.sum_cons,
     List.sum_nil, boolWords, List.length_map, pairWords_length, tripleWords_length]
   omega
 
@@ -1178,20 +1139,16 @@ theorem packOneLayout_mem_fits {outB w : ℕ} (baseTbl0 : ℕ)
       hEnd.of_le (packedRow_end (c := 4) (baseTbl0 + 7 * outB) row (fun _ => rfl) b k)
     have ptr (k : Fin 4) := (fits k).of_le (Nat.le_add_right _ _)
     have len (k : Fin 4) := (fits k).of_le (Nat.le_add_left _ _)
+    have hSeedLen : Fits w (seeds b).length :=
+      (pairWords_length (seeds b) ▸ len 1).of_le (by omega)
+    have hHaloLen : Fits w (halos b).length :=
+      (tripleWords_length (halos b) ▸ len 2).of_le (by omega)
     simp only [BaseEntry.toList, List.forall_mem_cons, List.not_mem_nil, false_implies,
       forall_const, and_true]
     exact ⟨ptr 0,
       by simpa only [entries, packOneLayout, row, baseBlobs, boolWords, Fin.val_zero,
         List.getElem_cons_zero, List.length_map] using len 0,
-      ptr 1, (len 1).of_le (by
-        have h1 : ((row b)[(1 : Fin 4).val]'(by simp [row, baseBlobs])).length =
-            2 * (seeds b).length := pairWords_length _
-        dsimp only [entries, packOneLayout]; omega),
-      ptr 2, (len 2).of_le (by
-        have h2 : ((row b)[(2 : Fin 4).val]'(by simp [row, baseBlobs])).length =
-            3 * (halos b).length := tripleWords_length _
-        dsimp only [entries, packOneLayout]; omega),
-      ptr 3⟩
+      ptr 1, hSeedLen, ptr 2, hHaloLen, ptr 3⟩
   · dsimp only [packed]
     rw [packBlocks_words, List.forall_mem_flatten, List.forall_mem_flatMap]
     intro b _
@@ -1436,23 +1393,26 @@ theorem StaticRegionInput.hdrWords_length (inp : StaticRegionInput) :
     FixedClaimFieldTally.TallyCfg.words, FixedCartierEntry.CartierCfg.words,
     StaticRegionInput.pipeWords, List.length_cons, List.length_nil, List.length_ofFn]
 
+private theorem StaticRegionInput.layoutFns_length (inp : StaticRegionInput) :
+    inp.layoutFns.length = inp.numLayouts :=
+  List.length_ofFn
+
 private theorem StaticRegionInput.layoutFns_getElem (inp : StaticRegionInput)
     (lam : Fin inp.numLayouts) :
-    inp.layoutFns[lam.val]'(by rw [StaticRegionInput.layoutFns, List.length_ofFn]; exact lam.isLt) =
+    inp.layoutFns[lam.val]'(by rw [inp.layoutFns_length]; exact lam.isLt) =
       fun p => (packOneLayout p (inp.baseObjs lam) (inp.seeds lam)
         (inp.halos lam) (inp.recvs lam)).2 :=
   List.getElem_ofFn ..
 
 private theorem StaticRegionInput.ptrs_length (inp : StaticRegionInput) :
     inp.layoutsPacked.1.length = inp.numLayouts := by
-  rw [layoutsPacked, packLayouts_ptrs_length, layoutFns, List.length_ofFn]
+  rw [layoutsPacked, packLayouts_ptrs_length, inp.layoutFns_length]
 
 private theorem StaticRegionInput.ptr_eq (inp : StaticRegionInput) (lam : Fin inp.numLayouts) :
     (packLayouts inp.allLayoutsPtr inp.layoutFns).1[lam.val]'(by
-      rw [packLayouts_ptrs_length, layoutFns, List.length_ofFn]; exact lam.isLt) =
+      rw [packLayouts_ptrs_length, inp.layoutFns_length]; exact lam.isLt) =
       inp.layoutPtrs lam := by
-  rw [layoutPtrs, List.getElem?_eq_getElem (by rw [inp.ptrs_length]; exact lam.isLt)]
-  rfl
+  rw [layoutPtrs, List.getElem?_eq_getElem (by rw [inp.ptrs_length]; exact lam.isLt)]; rfl
 
 private theorem StaticRegionInput.end_eq (inp : StaticRegionInput) :
     inp.topPtr + inp.rawWords.length = inp.allLayoutsPtr + inp.layoutsPacked.2.length := by
@@ -1484,12 +1444,11 @@ private theorem StaticRegionInput.layout_end (inp : StaticRegionInput) (lam : Fi
     inp.layoutPtrs lam + (packOneLayout (inp.layoutPtrs lam) (inp.baseObjs lam)
       (inp.seeds lam) (inp.halos lam) (inp.recvs lam)).2.length ≤
       inp.topPtr + inp.rawWords.length := by
-  have hi : lam.val < inp.layoutFns.length := by rw [layoutFns, List.length_ofFn]; exact lam.isLt
-  have h := packLayouts_ptr_add_le inp.allLayoutsPtr inp.layoutFns hi
+  have h := packLayouts_ptr_add_le inp.allLayoutsPtr inp.layoutFns
+    (by rw [inp.layoutFns_length]; exact lam.isLt)
   dsimp only at h
   rw [inp.ptr_eq lam, inp.layoutFns_getElem lam] at h
-  rw [inp.end_eq]
-  exact h
+  rwa [inp.end_eq]
 
 /-- Exact length of the packed Region-0 word list. -/
 theorem packStaticRegion_length (inp : StaticRegionInput) :
@@ -1513,51 +1472,21 @@ theorem packStaticRegion_length (inp : StaticRegionInput) :
     simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
       pairWords_length, boolWords, List.length_map, bitFrameWords_length, guessFrameWords_length]
     omega
-  have hLWords : inp.layoutsPacked.2.length =
-      ∑ lam : Fin inp.numLayouts,
-        (7 * inp.outB +
-          ∑ b : Fin inp.outB,
-            ((tagged (Cslib.Encoding.delimit (eLocalJobBase (inp.baseObjs lam b)))).length +
-              2 * (inp.seeds lam b).length + 3 * (inp.halos lam b).length +
-              2 * (inp.recvs lam b).length)) := by
-    suffices hL : ∀ (cur : ℕ) (fs : List (ℕ → List ℕ)) (lens : List ℕ)
-        (hlen : fs.length = lens.length),
-        (∀ (i : ℕ) (hi : i < fs.length) c, (fs[i] c).length = lens[i]'(by omega)) →
-        (packLayouts cur fs).2.length = lens.sum by
-      rw [StaticRegionInput.layoutsPacked, hL inp.allLayoutsPtr inp.layoutFns
-        (List.ofFn fun lam : Fin inp.numLayouts =>
-          7 * inp.outB +
-            ∑ b : Fin inp.outB,
-              ((tagged (Cslib.Encoding.delimit (eLocalJobBase (inp.baseObjs lam b)))).length +
-                2 * (inp.seeds lam b).length + 3 * (inp.halos lam b).length +
-                2 * (inp.recvs lam b).length))
-        (by simp [StaticRegionInput.layoutFns])
-        (fun i hi c => by
-          have h1 := congrFun (inp.layoutFns_getElem ⟨i, by
-            simpa only [StaticRegionInput.layoutFns, List.length_ofFn] using hi⟩) c
-          rw [h1, List.getElem_ofFn]
-          exact packOneLayout_length c _ _ _ _),
-        List.sum_ofFn]
-    intro cur fs
-    induction fs generalizing cur with
-    | nil =>
-      intro lens hlen _
-      cases lens with
-      | nil => rfl
-      | cons _ _ => simp at hlen
-    | cons f fs ih =>
-      intro lens hlen hEq
-      cases lens with
-      | nil => simp at hlen
-      | cons l ls =>
-        simp only [packLayouts, List.length_append, List.sum_cons]
-        have h0 := hEq 0 (Nat.succ_pos _) cur
-        simp only [List.getElem_cons_zero] at h0
-        rw [h0, ih (cur + l) ls (by simpa using hlen)
-          (fun i hi c => by simpa using hEq (i + 1) (Nat.succ_lt_succ hi) c)]
+  have hLWords := (packLayouts_words_length inp.allLayoutsPtr inp.layoutFns
+    (List.ofFn fun lam : Fin inp.numLayouts =>
+      7 * inp.outB +
+        ∑ b : Fin inp.outB,
+          ((tagged (Cslib.Encoding.delimit (eLocalJobBase (inp.baseObjs lam b)))).length +
+            2 * (inp.seeds lam b).length + 3 * (inp.halos lam b).length +
+            2 * (inp.recvs lam b).length))
+    (by rw [inp.layoutFns_length, List.length_ofFn])
+    (fun i hi c => by
+      have hi' : i < inp.numLayouts := by rwa [inp.layoutFns_length] at hi
+      rw [congrFun (inp.layoutFns_getElem ⟨i, hi'⟩) c, List.getElem_ofFn]
+      exact packOneLayout_length c _ _ _ _)).trans List.sum_ofFn
   change inp.rawWords.length = _
   rw [StaticRegionInput.rawWords, List.length_append, List.length_append, List.length_append,
-    inp.hdrWords_length, hLeaf, inp.ptrs_length, hLWords]
+    inp.hdrWords_length, hLeaf, inp.ptrs_length, StaticRegionInput.layoutsPacked, hLWords]
   omega
 
 theorem packStaticRegion_baseTagLen (inp : StaticRegionInput)
@@ -1724,10 +1653,8 @@ theorem packStaticRegion_read (inp : StaticRegionInput) (mem : ℕ → ℕ)
       WordRAM.Block.HoldsList (inp.layoutPtrs lam)
         (packOneLayout (inp.layoutPtrs lam) (inp.baseObjs lam) (inp.seeds lam)
           (inp.halos lam) (inp.recvs lam)).2 mem := by
-    have hi : lam.val < inp.layoutFns.length := by
-      rw [StaticRegionInput.layoutFns, List.length_ofFn]
-      exact lam.isLt
-    have h := @packLayouts_read mem inp.allLayoutsPtr inp.layoutFns layouts.get lam.val hi
+    have h := @packLayouts_read mem inp.allLayoutsPtr inp.layoutFns layouts.get lam.val
+      (by rw [inp.layoutFns_length]; exact lam.isLt)
     dsimp only at h
     rw [inp.ptr_eq lam, inp.layoutFns_getElem lam] at h
     exact fun j => h j.isLt
@@ -1840,16 +1767,12 @@ theorem packStaticRegion_mem_fits {w : ℕ} (inp : StaticRegionInput)
   change Fits w (inp.topPtr + inp.rawWords.length) at hEnd
   have leafPtr (i : Fin 9) := hEnd.of_le ((Nat.le_add_right ..).trans (inp.leaf_end i))
   have leafLen (i : Fin 9) := hEnd.of_le ((Nat.le_add_left ..).trans (inp.leaf_end i))
-  have hStagesLen : Fits w inp.stages.length :=
-    (leafLen 1).of_le ((Nat.le_mul_of_pos_left _ (by decide)).trans_eq (pairWords_length _).symm)
-  have hPrefLen : Fits w inp.prefBits.length :=
-    List.length_map (f := Bool.toNat) ▸ leafLen 6
-  have hBitLen : Fits w inp.pinsBit.length :=
-    (leafLen 7).of_le
-      ((Nat.le_mul_of_pos_left _ (by decide)).trans_eq (bitFrameWords_length _).symm)
-  have hGuessLen : Fits w inp.pinsGuess.length :=
-    (leafLen 8).of_le
-      ((Nat.le_mul_of_pos_left _ (by decide)).trans_eq (guessFrameWords_length _).symm)
+  have halfLen {m : ℕ} (i : Fin 9) (h : (inp.leafBlocks[i.val]'i.isLt).length = 2 * m) :
+      Fits w m := (leafLen i).of_le (by omega)
+  have hStagesLen := halfLen 1 (pairWords_length _)
+  have hPrefLen : Fits w inp.prefBits.length := List.length_map (f := Bool.toNat) ▸ leafLen 6
+  have hBitLen := halfLen 7 (bitFrameWords_length _)
+  have hGuessLen := halfLen 8 (guessFrameWords_length _)
   rcases hHdrFields with
     ⟨hCA, hKJ, hDig, hCB, hGB, hSrc, hGLen, hDir, hPay, hW, hSt, hE, hQDir, hRc, hInp, hOutF,
      hWBuf, hLBuf, hRecsEnd, hAr, hOutB, hTwoPow, hR, hPrefZ, hRecvC, hClSp, hJ, hK, hOneC, hQ,
@@ -1863,21 +1786,22 @@ theorem packStaticRegion_mem_fits {w : ℕ} (inp : StaticRegionInput)
   change ∀ x ∈ inp.rawWords, Fits w x
   simp only [StaticRegionInput.rawWords, StaticRegionInput.hdrWords, List.append_assoc,
     List.forall_mem_append]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp only [LocalGuardTail.TailCfg.words, List.forall_mem_cons]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, by simp [hFit1, hZero], by simp [hFit1, hZero], ?_, ?_, ?_⟩
+  · simp only [LocalGuardTail.TailCfg.words, List.forall_mem_cons, List.not_mem_nil, false_implies,
+      forall_const, and_true]
     exact ⟨hCA, hKJ, hDig, hCB, hGB, header (k := 12) (by decide), header (k := 25) (by decide),
-      hRecsBaseFit, hRecsEnd, hJ, header (k := 68) (by decide), header (k := 77) (by decide),
-      List.forall_mem_nil _⟩
+      hRecsBaseFit, hRecsEnd, hJ, header (k := 68) (by decide), header (k := 77) (by decide)⟩
   · simp only [LocalGuardTail.AdmCfg.words, List.forall_mem_ofFn_iff]
-    intro i
-    fin_cases i <;> first
-      | exact hCB | exact hSrc | exact hGLen | exact leafPtr 0 | exact leafPtr 1
-      | exact hStagesLen | exact hDir | exact hPay | exact hW | exact hSt
-      | exact hE | exact hQDir | exact hRc
-  · simp only [GatherCfg.toList, List.forall_mem_cons]
+    intro i; fin_cases i <;> dsimp only [LocalGuardTail.AdmCfg.valAt, StaticRegionInput.acfg] <;>
+      first
+      | exact leafPtr 0 | exact leafPtr 1 | exact hCB | exact hSrc | exact hGLen
+      | exact hStagesLen | exact hDir | exact hPay | exact hW | exact hSt | exact hE
+      | exact hQDir | exact hRc
+  · simp only [GatherCfg.toList, List.forall_mem_cons, List.not_mem_nil, false_implies,
+      forall_const, and_true]
     exact ⟨hCA, hCB, hDir, hPay, hW, hSt, hInp, header (k := 48) (by decide), hOutF, hWBuf,
       hLBuf, header (k := 90) (by decide), header (k := 92) (by decide), hRecsBaseFit, hAr,
-      hLTblPtrFit, hOutB, hTwoPow, hR, hPrefZ, hQDir, hRecvC, hClSp, List.forall_mem_nil _⟩
+      hLTblPtrFit, hOutB, hTwoPow, hR, hPrefZ, hQDir, hRecvC, hClSp⟩
   · simp only [WindowCfg.toList, List.forall_mem_cons] at hWcfg ⊢
     obtain ⟨_, _, lit, pad, lo, adv, litBase, n, head, inputs, g, k, z, d, pow, _, _,
       qBase, qSpan, m, _⟩ := hWcfg
@@ -1886,16 +1810,16 @@ theorem packStaticRegion_mem_fits {w : ℕ} (inp : StaticRegionInput)
   · have hPhi := hEnd.of_le (inp.field_end hFieldLen)
     change Fits w (inp.q + (inp.scanBase + inp.scalars.length + 2 * (inp.q * inp.q))) at hPhi
     simp only [StaticRegionInput.tallyCfg, FixedClaimFieldTally.TallyCfg.words,
-      List.forall_mem_cons]
-    exact ⟨hCA, hJ, hK, leafPtr 2, leafPtr 3, hPhi.of_le (by omega),
-      hPhi.of_le (by omega), hOneC, hQ, List.forall_mem_nil _⟩
-  · simp only [FixedCartierEntry.CartierCfg.words, List.forall_mem_cons]
+      List.forall_mem_cons, List.not_mem_nil, false_implies, forall_const, and_true]
+    exact ⟨hCA, hJ, hK, leafPtr 2, leafPtr 3, hPhi.of_le (by omega), hPhi.of_le (by omega),
+      hOneC, hQ⟩
+  · simp only [FixedCartierEntry.CartierCfg.words, List.forall_mem_cons, List.not_mem_nil,
+      false_implies, forall_const, and_true]
     exact ⟨hGBase.of_le (Nat.le_add_right ..), leafPtr 7, hBitLen, hGBase, leafPtr 8,
-      hGuessLen, header (k := 84) (by decide), List.forall_mem_nil _⟩
-  · simp only [StaticRegionInput.pipeWords, List.forall_mem_cons]
-    exact ⟨hGBase, hDecBase, hSd, hRawBase, hEvalBase, hSe, List.forall_mem_nil _⟩
-  · simp [hFit1, hZero]
-  · simp [hFit1, hZero]
+      hGuessLen, header (k := 84) (by decide)⟩
+  · simp only [StaticRegionInput.pipeWords, List.forall_mem_cons, List.not_mem_nil,
+      false_implies, forall_const, and_true]
+    exact ⟨hGBase, hDecBase, hSd, hRawBase, hEvalBase, hSe⟩
   · rw [StaticRegionInput.leafPacked, packBlocks_words, List.forall_mem_flatten]
     simp only [StaticRegionInput.leafBlocks, pairWords, boolWords, bitFrameWords, guessFrameWords,
       List.forall_mem_cons, List.forall_mem_map, List.forall_mem_flatMap,
@@ -1904,14 +1828,13 @@ theorem packStaticRegion_mem_fits {w : ℕ} (inp : StaticRegionInput)
       fun bit _ => hFit1.of_le (Bool.toNat_le bit), hBit, hGuess⟩
   · rw [List.forall_mem_iff_forall_getElem, StaticRegionInput.layoutsPacked]
     intro i hi
-    let lam : Fin inp.numLayouts := ⟨i, by
-      simpa only [packLayouts_ptrs_length, StaticRegionInput.layoutFns, List.length_ofFn] using hi⟩
+    let lam : Fin inp.numLayouts :=
+      ⟨i, by rwa [packLayouts_ptrs_length, inp.layoutFns_length] at hi⟩
     rw [inp.ptr_eq lam]
     exact hEnd.of_le ((Nat.le_add_right ..).trans (inp.layout_end lam))
   · intro x hx
     obtain ⟨i, hi, h⟩ := packLayouts_mem_words (cur := inp.allLayoutsPtr) (fs := inp.layoutFns) hx
-    let lam : Fin inp.numLayouts := ⟨i, by
-      simpa only [StaticRegionInput.layoutFns, List.length_ofFn] using hi⟩
+    let lam : Fin inp.numLayouts := ⟨i, inp.layoutFns_length ▸ hi⟩
     dsimp only at h
     rw [inp.ptr_eq lam, inp.layoutFns_getElem lam] at h
     exact packOneLayout_mem_fits _ _ _ _ _ (hEnd.of_le (inp.layout_end lam))
