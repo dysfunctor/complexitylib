@@ -91,43 +91,34 @@ theorem outPreimagesDesc_isSome_of_noSubst {D : AugDag} (hD : D.ChildrenEarlier)
     | propagate | pi => dsimp only; split_ifs <;> rfl
     | balanced _ op unit k fam =>
       simp only [dagNodeNoSubst, Bool.and_eq_true] at hns'
-      dsimp only
-      split_ifs
+      dsimp only; split_ifs
       · exact ih unit (by simp [DagNode.children]) hns'.2 w
-      · rfl
-      · rfl
+      all_goals rfl
     | replicate n k c =>
       have hc := ih c (by simp [DagNode.children]) hns'
-      dsimp only
-      split_ifs <;> simp only [Option.isSome_some, Option.isSome_map, hc]
+      dsimp only; split_ifs <;> simp only [Option.isSome_some, Option.isSome_map, hc]
     | parallel n p a b =>
       simp only [dagNodeNoSubst, Bool.and_eq_true] at hns'
       have ha := ih a (by simp [DagNode.children]) hns'.1
       have hb := ih b (by simp [DagNode.children]) hns'.2
-      dsimp only
-      split_ifs <;> simp only [Option.isSome_map, ha, hb]
+      dsimp only; split_ifs <;> simp only [Option.isSome_map, ha, hb]
     | append n c d =>
       simp only [dagNodeNoSubst, Bool.and_eq_true] at hns'
       obtain ⟨_, hc⟩ := Option.isSome_iff_exists.mp (ih c (by simp [DagNode.children]) hns'.1 w)
       have hd := ih d (by simp [DagNode.children]) hns'.2
-      dsimp only
-      rw [hc]
+      dsimp only; rw [hc]
       split_ifs
-      · obtain ⟨_, he⟩ := Option.isSome_iff_exists.mp (hd w)
-        rw [he]; rfl
+      · obtain ⟨_, he⟩ := Option.isSome_iff_exists.mp (hd w); rw [he]; rfl
       · rfl
-      · obtain ⟨_, he⟩ := Option.isSome_iff_exists.mp (hd (w - K.size c))
-        rw [he]; rfl
+      · obtain ⟨_, he⟩ := Option.isSome_iff_exists.mp (hd (w - K.size c)); rw [he]; rfl
     | comp n d c =>
       simp only [dagNodeNoSubst, Bool.and_eq_true] at hns'
       have hd := ih d (by simp [DagNode.children]) hns'.1
-      dsimp only
-      split_ifs
+      dsimp only; split_ifs
       · exact hd _
       · rfl
       · obtain ⟨os, hc⟩ := Option.isSome_iff_exists.mp (ih c (by simp [DagNode.children]) hns'.2 w)
-        simp only [hc, Option.isSome_map]
-        clear hc
+        simp only [hc, Option.isSome_map]; clear hc
         induction os with
         | nil => rfl
         | cons o rest ihr =>
@@ -698,10 +689,10 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
       preStateOk (L + 1) U B cap (preRetList cap wireCap xs ks) := fun xs ks hl hks => by
     unfold preRetList
     split_ifs with hcond
-    · refine ⟨hcond.1, fun v hv => ?_, hl, hks⟩
-      have hall := List.all_eq_true.1 hcond.2 v hv
-      exact (Nat.size_le_size (of_decide_eq_true hall)).trans (by omega)
+    · exact ⟨hcond.1, fun v hv => (Nat.size_le_size (of_decide_eq_true
+        (List.all_eq_true.1 hcond.2 v hv))).trans (by omega), hl, hks⟩
     · trivial
+  have hCapB : ∀ {u}, u ≤ wireCap → u.size ≤ B := fun hu => (Nat.size_le_size hu).trans (by omega)
   cases st with
   | fail => trivial
   | ret val ks =>
@@ -713,17 +704,15 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
       | nil => exact ⟨hxsL, hxsM, by simp, by simp⟩
       | cons k rest =>
         obtain ⟨hk, hrest⟩ := List.forall_mem_cons.mp hks
-        rw [List.length_cons] at hlen
-        have htail : rest.length ≤ L := by omega
+        have htail : rest.length ≤ L := by simp at hlen; omega
         have hrl := htail.trans (Nat.le_succ _)
         cases k with
         | mapAdd | appJoin => exact hRetOk _ rest hrl hrest
         | appSecond f d wR oc =>
-          obtain ⟨hf, hd, hwR, hoc⟩ := hk
+          obtain ⟨hf, hd, _, hoc⟩ := hk
           dsimp only [preRunStep, Function.comp_apply]
           split_ifs with h1
-          · refine ⟨hf, hd, (Nat.size_le_size h1).trans (by omega), preContOk.cons htail hrest ?_⟩
-            exact ⟨hxsL, hxsM, hoc⟩
+          · exact ⟨hf, hd, hCapB h1, preContOk.cons htail hrest ⟨hxsL, hxsM, hoc⟩⟩
           · trivial
         | compCollect f d =>
           obtain ⟨hf, hd⟩ := hk
@@ -731,28 +720,26 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
           cases xs with
           | nil => exact ⟨by simp, by simp, hrl, hrest⟩
           | cons o tl =>
-            dsimp only
-            split_ifs with h1
-            · refine ⟨hf, hd, (Nat.size_le_size h1).trans (by omega), preContOk.cons htail hrest ?_⟩
-              exact ⟨hf, hd, by simp, by simp at hxsL; omega, by simp,
-                fun v hv => hxsM v (List.mem_cons_of_mem _ hv)⟩
+            dsimp only; split_ifs with h1
+            · exact ⟨hf, hd, hCapB h1, preContOk.cons htail hrest
+                ⟨hf, hd, by simp, by simp at hxsL; omega, by simp,
+                  fun v hv => hxsM v (List.mem_cons_of_mem _ hv)⟩⟩
             · trivial
         | compNext f d acc rem =>
-          obtain ⟨hf, hd, haL, hrL, haM, hrM⟩ := hk
+          obtain ⟨hf, hd, _, hrL, haM, hrM⟩ := hk
           dsimp only [preRunStep, Function.comp_apply]
           cases rem with
           | nil => exact hRetOk _ rest hrl hrest
           | cons o tl =>
-            dsimp only
-            split_ifs with h1
-            · refine ⟨hf, hd, (Nat.size_le_size h1.1).trans (by omega),
-                preContOk.cons htail hrest ?_⟩
-              exact ⟨hf, hd, h1.2, by simp at hrL; omega, List.forall_mem_append.mpr ⟨haM, hxsM⟩,
-                (List.forall_mem_cons.mp hrM).2⟩
+            dsimp only; split_ifs with h1
+            · exact ⟨hf, hd, hCapB h1.1, preContOk.cons htail hrest
+                ⟨hf, hd, h1.2, by simp at hrL; omega, List.forall_mem_append.mpr ⟨haM, hxsM⟩,
+                  (List.forall_mem_cons.mp hrM).2⟩⟩
             · trivial
   | call fuel i w ks =>
     obtain ⟨hf, hi, hw, hlen, hks⟩ := hok
     have hkl : ks.length ≤ L + 1 := by omega
+    have hsub : ∀ m, (w - m).size ≤ B := fun m => (Nat.size_le_size (Nat.sub_le w m)).trans hw
     dsimp only [preRunStep, Function.comp_apply]
     by_cases hwCap : w ≤ wireCap
     · simp only [hwCap, ↓reduceIte]
@@ -760,8 +747,7 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
       cases fuel with
       | zero => exact ⟨by simp, by simp⟩
       | succ f =>
-        dsimp only
-        split_ifs
+        dsimp only; split_ifs
         · exact ⟨by simp, by simp, hkl, hks⟩
         · cases hnd : D.nodes[i]? with
           | none => exact ⟨by simp, by simp, hkl, hks⟩
@@ -770,76 +756,57 @@ private theorem preRunStep_ok (par : PrePar) {L U B : ℕ}
               (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hnd))
             cases nd with
             | leaf | gen | wire => exact hRetOk _ ks hkl hks
-            | subst n m ρ =>
-              dsimp only; split_ifs
-              · exact hRetOk _ ks hkl hks
-              · exact ⟨by simp, by simp⟩
-            | propagate count =>
-              dsimp only; split_ifs
-              · exact hRetOk _ ks hkl hks
-              · exact ⟨by simp, by simp, hkl, hks⟩
-            | pi n k fam =>
-              dsimp only; split_ifs
-              · exact hRetOk _ ks hkl hks
-              · exact ⟨by simp, by simp, hkl, hks⟩
-              · exact hRetOk _ ks hkl hks
+            | subst | propagate | pi =>
+              dsimp only; split_ifs <;>
+                first | exact hRetOk _ ks hkl hks | exact ⟨by simp, by simp, hkl, hks⟩
+                      | exact ⟨by simp, by simp⟩
             | balanced n op unit k fam =>
-              dsimp only at hfields
-              dsimp only; split_ifs
-              · exact ⟨by omega, by omega, hw, hkl, hks⟩
-              · exact hRetOk _ ks hkl hks
-              · trivial
-              · exact hRetOk _ ks hkl hks
-              · trivial
+              dsimp only at hfields ⊢; split_ifs <;>
+                first | exact hRetOk _ ks hkl hks | exact ⟨by omega, by omega, hw, hkl, hks⟩
+                      | trivial
             | append n c d =>
-              dsimp only at hfields
+              dsimp only at hfields ⊢
               have hoc := size_dagCache_outputCount_le K c
-              dsimp only; split_ifs
-              · refine ⟨by omega, by omega, hw, preContOk.cons hlen hks ?_⟩
-                exact ⟨by omega, by omega, hw, by omega⟩
+              split_ifs
+              · exact ⟨by omega, by omega, hw,
+                  preContOk.cons hlen hks ⟨by omega, by omega, hw, by omega⟩⟩
               · exact ⟨by omega, by omega, hw, hkl, hks⟩
-              · refine ⟨by omega, by omega, hw, preContOk.cons hlen hks ?_⟩
-                exact ⟨by omega, by omega, (Nat.size_le_size (Nat.sub_le _ _)).trans hw,
-                  by omega⟩
+              · exact ⟨by omega, by omega, hw,
+                  preContOk.cons hlen hks ⟨by omega, by omega, hsub _, by omega⟩⟩
             | parallel n p a b =>
-              dsimp only at hfields
+              dsimp only at hfields ⊢
               have hoa := size_dagCache_outputCount_le K a
-              dsimp only; split_ifs
+              split_ifs
               · exact ⟨by omega, by omega, hw, hkl, hks⟩
-              · refine ⟨by omega, by omega, (Nat.size_le_size (Nat.sub_le _ _)).trans hw,
-                  preContOk.cons hlen hks ?_⟩
-                dsimp only [preContOk]; omega
-              · exact ⟨by omega, by omega, (Nat.size_le_size (Nat.sub_le _ _)).trans hw,
-                  hkl, hks⟩
-              · refine ⟨by omega, by omega, (Nat.size_le_size (Nat.sub_le _ _)).trans hw,
-                  preContOk.cons hlen hks ?_⟩
-                dsimp only [preContOk]; omega
+              · exact ⟨by omega, by omega, hsub _,
+                  preContOk.cons hlen hks (by dsimp [preContOk]; omega)⟩
+              · exact ⟨by omega, by omega, hsub _, hkl, hks⟩
+              · exact ⟨by omega, by omega, hsub _,
+                  preContOk.cons hlen hks (by dsimp [preContOk]; omega)⟩
             | replicate n k c =>
-              dsimp only at hfields
+              dsimp only at hfields ⊢
               have hoc := size_dagCache_outputCount_le K c
-              dsimp only; split_ifs with h1 h2 h3 h4
+              split_ifs with h1 h2 h3 h4
               · exact ⟨by simp, by simp, hkl, hks⟩
               · refine ⟨by omega, by omega, (Nat.size_le_size (Nat.mod_le _ _)).trans hw,
                   preContOk.cons hlen hks ?_⟩
-                have hmulS := size_mul_le (w / n) (K.outputCount c)
-                have hdivS := Nat.size_le_size (Nat.div_le_self w n)
+                have := size_mul_le (w / n) (K.outputCount c)
+                have := Nat.size_le_size (Nat.div_le_self w n)
                 dsimp only [preContOk]; omega
-              · refine ⟨by omega, by omega, (Nat.size_le_size h4).trans (by omega),
-                  preContOk.cons hlen hks ?_⟩
-                have hmulS := size_mul_le ((w - k * n) / K.size c) (K.outputCount c)
-                have hdivS := (Nat.size_le_size (Nat.div_le_self (w - k * n) (K.size c))).trans
+              · refine ⟨by omega, by omega, hCapB h4, preContOk.cons hlen hks ?_⟩
+                have := size_mul_le ((w - k * n) / K.size c) (K.outputCount c)
+                have := (Nat.size_le_size (Nat.div_le_self (w - k * n) (K.size c))).trans
                   (Nat.size_le_size (Nat.sub_le w (k * n)))
                 dsimp only [preContOk]; omega
               · trivial
               · exact ⟨by simp, by simp, hkl, hks⟩
             | comp n d c =>
-              dsimp only at hfields
-              dsimp only; split_ifs with h1 h2 h3
-              · exact ⟨by omega, by omega, (Nat.size_le_size h2).trans (by omega), hkl, hks⟩
+              dsimp only at hfields ⊢
+              split_ifs with h1 h2 h3
+              · exact ⟨by omega, by omega, hCapB h2, hkl, hks⟩
               · trivial
               · exact ⟨by simp, by simp, hkl, hks⟩
-              · refine ⟨by omega, by omega, hw, preContOk.cons hlen hks ?_⟩
-                exact ⟨by omega, by omega⟩
+              · exact ⟨by omega, by omega, hw, preContOk.cons hlen hks ⟨by omega, by omega⟩⟩
     · simp only [hwCap, ↓reduceIte]; trivial
 
 private theorem length_ePreState_le {L U B C : ℕ} {st : PreState} (hok : preStateOk L U B C st) :
@@ -983,21 +950,25 @@ theorem outPreimagesBounded_eq {D : AugDag} {K : DagCache} {outSteps cap steps f
     obtain ⟨_, _, hs, hrun⟩ := h
     rw [iterate_add_of_fixed _ hrun rfl hs]
 
+private theorem all_le_wireCap_of_outPre {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    {K : DagCache} (hK : K.Valid D) {fuel i w wireCap : ℕ} {os : List ℕ}
+    (hi : i < fuel) (hwc : dagWireCap D K ≤ wireCap)
+    (hres : D.outPreimagesDesc K D.allGates fuel i w = some os) :
+    (os.all fun v => decide (v ≤ wireCap)) = true := by
+  rw [List.all_eq_true]
+  intro o ho
+  have hlt := ((D.outPreimagesDesc_spec hD hB hK fuel i hi w os hres o).1 ho).1
+  have hko := dagWireCap_outputCount_lt (D := D) (K := K) (j := i)
+  rw [(hK i).2.1] at hko
+  exact decide_eq_true (by omega)
+
 private theorem preRetList_of_outPre {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {fuel i w cap wireCap : ℕ} {os : List ℕ} {ks : List PreCont}
     (hi : i < fuel) (hwc : dagWireCap D K ≤ wireCap)
     (hres : D.outPreimagesDesc K D.allGates fuel i w = some os)
     (hlen : os.length ≤ cap) :
     preRetList cap wireCap os ks = .ret (some os) ks := by
-  unfold preRetList
-  have hall : os.all (fun v => decide (v ≤ wireCap)) = true := by
-    rw [List.all_eq_true]
-    intro o ho
-    have hlt := ((D.outPreimagesDesc_spec hD hB hK fuel i hi w os hres o).1 ho).1
-    have hko := dagWireCap_outputCount_lt (D := D) (K := K) (j := i)
-    rw [(hK i).2.1] at hko
-    exact decide_eq_true (by omega)
-  simp only [hlen, hall, and_self, ↓reduceIte]
+  simp only [preRetList, hlen, all_le_wireCap_of_outPre hD hB hK hi hwc hres, and_self, ↓reduceIte]
 
 private theorem preRunStep_noSubst_short {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap wireCap fuel i w : ℕ} {ks : List PreCont}
@@ -1113,43 +1084,49 @@ private theorem PreExecBound.of_not_short {D : AugDag} (hD : D.ChildrenEarlier)
     | zero => omega
     | succ f => exact h f w wireCap ks hi hfn hwc hw hiN hwCap hsh
 
+private theorem PreCallResult.of_ret {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
+    {K : DagCache} (hK : K.Valid D) {outSteps cap wireCap fuel i w steps : ℕ}
+    {os : List ℕ} {ks : List PreCont}
+    (hi : i < fuel) (hwc : dagWireCap D K ≤ wireCap) (hs : 1 ≤ steps)
+    (hres : D.outPreimagesDesc K D.allGates fuel i w = some os) (hlen : os.length ≤ cap)
+    (hStep : preRunStep (((D, K), (D.allGates, dagNoSubst D)), (outSteps, cap, wireCap))
+      (.call fuel i w ks) = preRetList cap wireCap os ks) :
+    PreCallResult (((D, K), (D.allGates, dagNoSubst D)), (outSteps, cap, wireCap))
+      cap steps (.call fuel i w ks) ks (D.outPreimagesDesc K D.allGates fuel i w) := by
+  rw [hres]
+  exact ⟨hlen, 1, hs, by
+    rw [Function.iterate_one, hStep]; exact preRetList_of_outPre hD hB hK hi hwc hres hlen⟩
+
+private theorem PreCallResult.of_nil {par : PrePar} {cap steps : ℕ} {start : PreState}
+    {ks : List PreCont} {res : Option (List ℕ)} (hs : 1 ≤ steps)
+    (hres : res = some []) (hStep : preRunStep par start = .ret (some []) ks) :
+    PreCallResult par cap steps start ks res := by
+  rw [hres]; exact ⟨Nat.zero_le _, 1, hs, by rw [Function.iterate_one, hStep]⟩
+
 theorem preExecBound_leaf {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i n : ℕ} {cd : RawCode}
     (hx : D.nodes[i]? = some (.leaf n cd)) (hcap : cd.2.length ≤ cap) :
     PreExecBound D K outSteps cap i 1 :=
-  PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi hfn hwc hw
-    hiN hwCap hsh => by
-      set os := (List.range cd.2.length).filter fun o => cd.2[o]? == some w
-      have hres : D.outPreimagesDesc K D.allGates (f + 1) i w = some os := by
-        simp only [Dag.outPreimagesDesc, hx, os]
-      have hlen : os.length ≤ cap :=
-        (List.length_filter_le _ _).trans (by rw [List.length_range]; exact hcap)
-      rw [hres]
-      refine ⟨hlen, 1, le_rfl, ?_⟩
-      simp only [Function.iterate_one, preRunStep, Function.comp_apply, hwCap, hsh,
-        Bool.false_eq_true, ↓reduceIte, hx]
-      exact preRetList_of_outPre hD hB hK hi hwc hres hlen
+  PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi _ hwc _ _ hwCap hsh =>
+    PreCallResult.of_ret hD hB hK hi hwc le_rfl (by simp only [Dag.outPreimagesDesc, hx]; rfl)
+      ((List.length_filter_le _ _).trans (by rw [List.length_range]; exact hcap))
+      (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true, ↓reduceIte,
+        hx])
 
 theorem preExecBound_wire {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i n m : ℕ} {e : WireExpr}
     (hx : D.nodes[i]? = some (.wire n m e)) (hnd : e.Nondeg) (hfan : e.fanout ≤ cap) :
     PreExecBound D K outSteps cap i 1 :=
-  PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi hfn hwc hw
-    hiN hwCap hsh => by
-      have hres : D.outPreimagesDesc K D.allGates (f + 1) i w = some (e.preimages w m) := by
-        simp only [Dag.outPreimagesDesc, hx]
-      have hlen : (e.preimages w m).length ≤ cap :=
-        (WireExpr.length_preimages_le hnd w m).trans hfan
-      rw [hres]
-      refine ⟨hlen, 1, le_rfl, ?_⟩
-      simp only [Function.iterate_one, preRunStep, Function.comp_apply, hwCap, hsh,
-        Bool.false_eq_true, ↓reduceIte, hx, wirePreimagesBounded_eq hnd hfan]
-      exact preRetList_of_outPre hD hB hK hi hwc hres hlen
+  PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi _ hwc _ _ hwCap hsh =>
+    PreCallResult.of_ret hD hB hK hi hwc le_rfl (by simp only [Dag.outPreimagesDesc, hx])
+      ((WireExpr.length_preimages_le hnd w m).trans hfan)
+      (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true, ↓reduceIte,
+        hx, wirePreimagesBounded_eq hnd hfan])
 
 theorem preExecBound_subst {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i n m : ℕ} {ρ : SubstExpr}
     (hx : D.nodes[i]? = some (.subst n m ρ)) (hnd : ρ.Nondeg) (hfan : substFanoutPos ρ ≤ cap) :
-    PreExecBound D K outSteps cap i 1 := fun fuel w wireCap ks hi hfn hwc hw => by
+    PreExecBound D K outSteps cap i 1 := fun fuel w wireCap ks hi _ hwc hw => by
   have hwCap : w ≤ wireCap := by omega
   have hnsF : (dagNoSubst D).getD i false = false := by
     rw [dagNoSubst_getD_of_getElem? hD hx]; rfl
@@ -1157,44 +1134,31 @@ theorem preExecBound_subst {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBo
   | zero => omega
   | succ f =>
     by_cases hwn : w < n
-    · have hres : D.outPreimagesDesc K D.allGates (f + 1) i w = some (ρ.preimages w m) := by
-        simp only [Dag.outPreimagesDesc, hx, hwn, ↓reduceIte]
-      have hlen : (ρ.preimages w m).length ≤ cap :=
-        ((SubstExpr.length_preimages_le hnd w m).trans (fanout_le_substFanoutPos ρ)).trans hfan
-      rw [hres]
-      refine ⟨hlen, 1, le_rfl, ?_⟩
-      simp only [Function.iterate_one, preRunStep, Function.comp_apply, hwCap, hnsF,
-        Bool.false_and, Bool.false_eq_true, ↓reduceIte, hx, hwn, substPreimagesBounded_eq hnd hfan]
-      exact preRetList_of_outPre hD hB hK hi hwc hres hlen
-    · have hres : D.outPreimagesDesc K D.allGates (f + 1) i w = none := by
-        simp only [Dag.outPreimagesDesc, hx, hwn, ↓reduceIte]
-      rw [hres]
-      refine ⟨1, le_rfl, ?_⟩
-      simp only [Function.iterate_one, preRunStep, Function.comp_apply, hwCap, hnsF,
-        Bool.false_and, Bool.false_eq_true, ↓reduceIte, hx, hwn]
+    · exact PreCallResult.of_ret hD hB hK hi hwc le_rfl
+        (by simp only [Dag.outPreimagesDesc, hx, hwn, ↓reduceIte])
+        (((SubstExpr.length_preimages_le hnd w m).trans (fanout_le_substFanoutPos ρ)).trans hfan)
+        (by simp only [preRunStep, Function.comp_apply, hwCap, hnsF, Bool.false_and,
+          Bool.false_eq_true, ↓reduceIte, hx, hwn, substPreimagesBounded_eq hnd hfan])
+    · simp only [Dag.outPreimagesDesc, hx, hwn, ↓reduceIte]
+      exact ⟨1, le_rfl, by simp only [Function.iterate_one, preRunStep, Function.comp_apply, hwCap,
+        hnsF, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hx, hwn]⟩
 
 theorem preExecBound_propagate {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i count : ℕ}
     (hx : D.nodes[i]? = some (.propagate count)) (hcap : 1 ≤ cap) :
     PreExecBound D K outSteps cap i 1 :=
-  PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi hfn hwc hw
-    hiN hwCap hsh => by
-      by_cases hp :
-          2 * count + 2 ≤ w ∧ (w - 2 * count) % 2 = 0 ∧ (w - 2 * count) / 2 - 1 < count
-      · have hres : D.outPreimagesDesc K D.allGates (f + 1) i w =
-            some [(w - 2 * count) / 2 - 1] := by
-          simp only [Dag.outPreimagesDesc, hx, hp.1, hp.2.1, hp.2.2, and_self, ↓reduceIte]
-        rw [hres]
-        refine ⟨by simp [hcap], 1, le_rfl, ?_⟩
-        simp only [Function.iterate_one, preRunStep, Function.comp_apply, hwCap, hsh,
-          Bool.false_eq_true, ↓reduceIte, hx, hp.1, hp.2.1, hp.2.2, and_self]
-        exact preRetList_of_outPre hD hB hK hi hwc hres (by simp [hcap])
-      · have hres : D.outPreimagesDesc K D.allGates (f + 1) i w = some [] := by
-          simp only [Dag.outPreimagesDesc, hx, hp, ↓reduceIte]
-        rw [hres]
-        refine ⟨Nat.zero_le _, 1, le_rfl, ?_⟩
-        simp only [Function.iterate_one, preRunStep, Function.comp_apply, hwCap, hsh,
-          Bool.false_eq_true, ↓reduceIte, hx, hp]
+  PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi _ hwc _ _ hwCap hsh => by
+    by_cases hp :
+        2 * count + 2 ≤ w ∧ (w - 2 * count) % 2 = 0 ∧ (w - 2 * count) / 2 - 1 < count
+    · exact PreCallResult.of_ret hD hB hK hi hwc le_rfl
+        (by simp only [Dag.outPreimagesDesc, hx, hp.1, hp.2.1, hp.2.2, and_self, ↓reduceIte]; rfl)
+        (by simp [hcap])
+        (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true, ↓reduceIte,
+          hx, hp.1, hp.2.1, hp.2.2, and_self])
+    · exact PreCallResult.of_nil le_rfl
+        (by simp only [Dag.outPreimagesDesc, hx, hp, ↓reduceIte])
+        (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true, ↓reduceIte,
+          hx, hp])
 
 theorem preExecBound_pi {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i n k B : ℕ} {fam : AugFamily}
@@ -1202,27 +1166,20 @@ theorem preExecBound_pi {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBound
     (hvb : augFamilyValidBounds fam n k)
     (hOut : OutPreBound D K i B) (hBcap : B ≤ cap) :
     PreExecBound D K outSteps cap i 1 :=
-  PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi hfn hwc hw
-    hiN hwCap hsh => by
-      obtain ⟨os, hres, hosL⟩ := hOut (f + 1) w hi hfn
-      have hres0 := hres
-      have hlen : os.length ≤ cap := hosL.trans hBcap
-      rw [hres]
-      refine ⟨hlen, 1, le_rfl, ?_⟩
-      simp only [Function.iterate_one, preRunStep, Function.comp_apply, hwCap, hsh,
-        Bool.false_eq_true, ↓reduceIte, hx]
-      simp only [Dag.outPreimagesDesc, hx] at hres
-      by_cases hnw : n ≤ w
-      · simp only [hnw, ↓reduceIte] at hres ⊢
-        by_cases hg : w - n < memberSizeSum fam k
-        · simp only [hg, ↓reduceIte, Option.some.injEq] at hres ⊢
-          rw [hres]
-          exact preRetList_of_outPre hD hB hK hi hwc hres0 hlen
-        · simp only [hg, ↓reduceIte, Option.some.injEq] at hres ⊢
-          rw [hres]
-      · simp only [hnw, ↓reduceIte, Option.some.injEq] at hres ⊢
-        rw [augFamilyInputMembersBounded_eq hvb, hres]
-        exact preRetList_of_outPre hD hB hK hi hwc hres0 hlen
+  PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi hfn hwc _ _ hwCap hsh => by
+    obtain ⟨os, hres, hosL⟩ := hOut (f + 1) w hi hfn
+    have hres0 := hres
+    have hlen : os.length ≤ cap := hosL.trans hBcap
+    rw [hres]
+    refine ⟨hlen, 1, le_rfl, ?_⟩
+    simp only [Function.iterate_one, preRunStep, Function.comp_apply, hwCap, hsh,
+      Bool.false_eq_true, ↓reduceIte, hx]
+    simp only [Dag.outPreimagesDesc, hx] at hres
+    split_ifs at hres ⊢
+    · cases hres; exact preRetList_of_outPre hD hB hK hi hwc hres0 hlen
+    · cases hres; rfl
+    · cases hres; rw [augFamilyInputMembersBounded_eq hvb]
+      exact preRetList_of_outPre hD hB hK hi hwc hres0 hlen
 
 theorem preExecBound_balanced_pos {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i n op unit k : ℕ} {fam : AugFamily}
@@ -1230,135 +1187,88 @@ theorem preExecBound_balanced_pos {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.
     (houts : (if k = 1 then K.outputCount i else K.outputCount op) ≤ cap)
     (hOS : dagOutSteps D i ≤ outSteps) :
     PreExecBound D K outSteps cap i 1 :=
-  PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi hfn hwc hw
-    hiN hwCap hsh => by
-      set outs := if k = 1 then K.outputCount i else K.outputCount op
-      set os := (List.range outs).filter fun o => D.outDesc K (f + 1) i o == some w
-      have hres : D.outPreimagesDesc K D.allGates (f + 1) i w = some os := by
-        simp only [Dag.outPreimagesDesc, hx, hk, ↓reduceIte, outs, os]
-      have hlen : os.length ≤ cap :=
-        (List.length_filter_le _ _).trans (by rw [List.length_range]; exact houts)
-      rw [hres]
-      refine ⟨hlen, 1, le_rfl, ?_⟩
-      simp only [Function.iterate_one, preRunStep, Function.comp_apply, hwCap, hsh,
-        Bool.false_eq_true, ↓reduceIte, hx, hk]
-      have houtsLe : (if k = 1 then K.outputCount i else K.outputCount op) ≤ cap := houts
-      simp only [houtsLe, ↓reduceIte]
-      have hfiltEq : (List.range cap).filter (fun o =>
-          decide (o < outs) &&
-            (outDescBounded D K outSteps (f + 1) i o == some (some w))) = os := by
-        rw [filter_range_cap_eq houts]
-        refine List.filter_congr fun o _ => ?_
-        rw [outDescBounded_eq hD hB hK hi hiN hOS]
-        cases D.outDesc K (f + 1) i o <;> simp
-      change preRetList cap wireCap ((List.range cap).filter fun o =>
-        decide (o < outs) && (outDescBounded D K outSteps (f + 1) i o == some (some w))) ks = _
-      rw [hfiltEq]
-      exact preRetList_of_outPre hD hB hK hi hwc hres hlen
+  PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi _ hwc _ hiN hwCap hsh => by
+    set outs := if k = 1 then K.outputCount i else K.outputCount op
+    set os := (List.range outs).filter fun o => D.outDesc K (f + 1) i o == some w
+    refine PreCallResult.of_ret hD hB hK hi hwc le_rfl
+      (by simp only [Dag.outPreimagesDesc, hx, hk, ↓reduceIte]; rfl)
+      ((List.length_filter_le _ _).trans (by rw [List.length_range]; exact houts)) ?_
+    have hfiltEq : (List.range cap).filter (fun o =>
+        decide (o < outs) &&
+          (outDescBounded D K outSteps (f + 1) i o == some (some w))) = os := by
+      rw [filter_range_cap_eq houts]
+      refine List.filter_congr fun o _ => ?_
+      rw [outDescBounded_eq hD hB hK hi hiN hOS]
+      cases D.outDesc K (f + 1) i o <;> simp
+    have houtsLe : (if k = 1 then K.outputCount i else K.outputCount op) ≤ cap := houts
+    simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true, ↓reduceIte, hx, hk,
+      houtsLe]
+    change preRetList cap wireCap _ ks = _
+    rw [hfiltEq]
 
 theorem preExecBound_parallel {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i n p a b sa sb : ℕ}
     (hx : D.nodes[i]? = some (.parallel n p a b))
     (hA : PreExecBound D K outSteps cap a sa) (hB' : PreExecBound D K outSteps cap b sb) :
     PreExecBound D K outSteps cap i (max sa sb + 2) :=
-  PreExecBound.of_not_short hD hB hK (by omega) fun f w wireCap ks hi hfn hwc hw
-    hiN hwCap hsh => by
-      have haLt : a < i := hD.lt hx (by simp [DagNode.children])
-      have hbLt : b < i := hD.lt hx (by simp [DagNode.children])
-      have hfMul : f * K.outputs.foldl max 0 ≤ (f + 1) * K.outputs.foldl max 0 :=
-        Nat.mul_le_mul_right _ (Nat.le_succ f)
-      set par : PrePar := (((D, K), (D.allGates, dagNoSubst D)), (outSteps, cap, wireCap))
-      by_cases h1 : w < n
-      · have hStep1 : preRunStep par (.call (f + 1) i w ks) = .call f a w ks := by
-          simp only [par, preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
-            ↓reduceIte, hx, h1]
-        simp only [Dag.outPreimagesDesc, hx, h1, ↓reduceIte]
-        exact hA.tailCall hStep1 (by omega) (by omega) hwc (by omega) (by omega)
-      · by_cases h2 : w < n + p
-        · have hStep1 : preRunStep par (.call (f + 1) i w ks) =
-              .call f b (w - n) (.mapAdd (K.outputCount a) :: ks) := by
-            simp only [par, preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
-              ↓reduceIte, hx, h1, h2]
-          have hEq : D.outPreimagesDesc K D.allGates (f + 1) i w =
-              (D.outPreimagesDesc K D.allGates f b (w - n)).map
-                (·.map (K.outputCount a + ·)) := by
-            simp only [Dag.outPreimagesDesc, hx, h1, h2, ↓reduceIte]
-          exact PreExecBound.mapAdd hD hB hK hB' hStep1 hEq hi (by omega) (by omega)
-            hwc (by omega) (by omega)
-        · by_cases h3 : w < n + p + K.size a
-          · have hStep1 : preRunStep par (.call (f + 1) i w ks) = .call f a (w - p) ks := by
-              simp only [par, preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
-                ↓reduceIte, hx, h1, h2, h3]
-            simp only [Dag.outPreimagesDesc, hx, h1, h2, h3, ↓reduceIte]
-            exact hA.tailCall hStep1 (by omega) (by omega) hwc (by omega) (by omega)
-          · have hStep1 : preRunStep par (.call (f + 1) i w ks) =
-                .call f b (w - (n + K.size a)) (.mapAdd (K.outputCount a) :: ks) := by
-              simp only [par, preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
-                ↓reduceIte, hx, h1, h2, h3]
-            have hEq : D.outPreimagesDesc K D.allGates (f + 1) i w =
-                (D.outPreimagesDesc K D.allGates f b (w - (n + K.size a))).map
-                  (·.map (K.outputCount a + ·)) := by
-              simp only [Dag.outPreimagesDesc, hx, h1, h2, h3, ↓reduceIte]
-            exact PreExecBound.mapAdd hD hB hK hB' hStep1 hEq hi (by omega) (by omega)
-              hwc (by omega) (by omega)
+  PreExecBound.of_not_short hD hB hK (by omega) fun f w wireCap ks hi hfn hwc hw _ hwCap hsh => by
+    have haLt : a < i := hD.lt hx (by simp [DagNode.children])
+    have hbLt : b < i := hD.lt hx (by simp [DagNode.children])
+    have hfMul : f * K.outputs.foldl max 0 ≤ (f + 1) * K.outputs.foldl max 0 :=
+      Nat.mul_le_mul_right _ (Nat.le_succ f)
+    by_cases h1 : w < n
+    · simp only [Dag.outPreimagesDesc, hx, h1, ↓reduceIte]
+      exact hA.tailCall (by simp only [preRunStep, Function.comp_apply, hwCap, hsh,
+        Bool.false_eq_true, ↓reduceIte, hx, h1]) (by omega) (by omega) hwc (by omega) (by omega)
+    · by_cases h2 : w < n + p
+      · exact PreExecBound.mapAdd hD hB hK hB'
+          (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
+            ↓reduceIte, hx, h1, h2]; rfl)
+          (by simp only [Dag.outPreimagesDesc, hx, h1, h2, ↓reduceIte])
+          hi (by omega) (by omega) hwc (by omega) (by omega)
+      · by_cases h3 : w < n + p + K.size a
+        · simp only [Dag.outPreimagesDesc, hx, h1, h2, h3, ↓reduceIte]
+          exact hA.tailCall (by simp only [preRunStep, Function.comp_apply, hwCap, hsh,
+            Bool.false_eq_true, ↓reduceIte, hx, h1, h2, h3])
+            (by omega) (by omega) hwc (by omega) (by omega)
+        · exact PreExecBound.mapAdd hD hB hK hB'
+            (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
+              ↓reduceIte, hx, h1, h2, h3]; rfl)
+            (by simp only [Dag.outPreimagesDesc, hx, h1, h2, h3, ↓reduceIte])
+            hi (by omega) (by omega) hwc (by omega) (by omega)
 
 theorem preExecBound_replicate {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap i n k c sc : ℕ}
     (hx : D.nodes[i]? = some (.replicate n k c))
     (hC : PreExecBound D K outSteps cap c sc) :
     PreExecBound D K outSteps cap i (sc + 2) :=
-  PreExecBound.of_not_short hD hB hK (by omega) fun f w wireCap ks hi hfn hwc hw
-    hiN hwCap hsh => by
-      have hcLt : c < i := hD.lt hx (by simp [DagNode.children])
-      have hcLtN : c < D.nodes.length := by omega
-      have hWB := hB.replicate i n k c hx
-      have hfMul : f * K.outputs.foldl max 0 ≤ (f + 1) * K.outputs.foldl max 0 :=
-        Nat.mul_le_mul_right _ (Nat.le_succ f)
-      set par : PrePar := (((D, K), (D.allGates, dagNoSubst D)), (outSteps, cap, wireCap))
-      by_cases h1 : w < k * n
-      · by_cases hn0 : n = 0
-        · subst hn0; simp at h1
-        · have hStep1 : preRunStep par (.call (f + 1) i w ks) =
-              .call f c (w % n) (.mapAdd (w / n * K.outputCount c) :: ks) := by
-            simp only [par, preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
-              ↓reduceIte, hx, h1, hn0]
-          have hEq : D.outPreimagesDesc K D.allGates (f + 1) i w =
-              (D.outPreimagesDesc K D.allGates f c (w % n)).map
-                (·.map (w / n * K.outputCount c + ·)) := by
-            simp only [Dag.outPreimagesDesc, hx, h1, hn0, ↓reduceIte]
-          exact PreExecBound.mapAdd hD hB hK hC hStep1 hEq hi (by omega) (by omega)
-            hwc (by have := Nat.mod_le w n; omega) le_rfl
-      · by_cases h2 : 0 < K.size c ∧ (w - k * n) / K.size c < k
-        · set q := (w - k * n) / K.size c
-          set u := n + (w - k * n) % K.size c
-          have huLt : u < D.inputs c + K.size c := by
-            rw [hWB]; have := Nat.mod_lt (w - k * n) h2.1; omega
-          have huCap : u < dagWireCap D K := lt_trans huLt (dagWireCap_inputs_add_size_lt hcLtN)
-          have huLeW : u ≤ w := by
-            have hkn : n ≤ k * n := by
-              have hqLt : (w - k * n) / K.size c < k := h2.2
-              have hkPos : 1 ≤ k := Nat.pos_of_ne_zero fun hk0 => by
-                rw [hk0] at hqLt; exact Nat.not_lt_zero _ hqLt
-              calc n = 1 * n := (Nat.one_mul n).symm
-                _ ≤ k * n := Nat.mul_le_mul_right n hkPos
-            have hmod := Nat.mod_le (w - k * n) (K.size c)
-            omega
-          have hStep1 : preRunStep par (.call (f + 1) i w ks) =
-              .call f c u (.mapAdd (q * K.outputCount c) :: ks) := by
-            simp only [par, preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
-              ↓reduceIte, hx, h1,
-              h2.1, h2.2, and_self, show u ≤ wireCap by omega, q, u]
-          have hEq : D.outPreimagesDesc K D.allGates (f + 1) i w =
-              (D.outPreimagesDesc K D.allGates f c u).map (·.map (q * K.outputCount c + ·)) := by
-            simp only [Dag.outPreimagesDesc, hx, h1, h2.1, h2.2, and_self, ↓reduceIte, q, u]
-          exact PreExecBound.mapAdd hD hB hK hC hStep1 hEq hi (by omega) (by omega)
-            hwc (by omega) le_rfl
-        · have hres : D.outPreimagesDesc K D.allGates (f + 1) i w = some [] := by
-            simp only [Dag.outPreimagesDesc, hx, h1, h2, ↓reduceIte]
-          rw [hres]
-          refine ⟨Nat.zero_le _, 1, by omega, ?_⟩
-          simp only [Function.iterate_one, par, preRunStep, Function.comp_apply, hwCap, hsh,
-            Bool.false_eq_true, ↓reduceIte, hx, h1, h2]
+  PreExecBound.of_not_short hD hB hK (by omega) fun f w wireCap ks hi hfn hwc hw _ hwCap hsh => by
+    have hcLt : c < i := hD.lt hx (by simp [DagNode.children])
+    have hfMul : f * K.outputs.foldl max 0 ≤ (f + 1) * K.outputs.foldl max 0 :=
+      Nat.mul_le_mul_right _ (Nat.le_succ f)
+    by_cases h1 : w < k * n
+    · by_cases hn0 : n = 0
+      · subst hn0; simp at h1
+      · exact PreExecBound.mapAdd hD hB hK hC
+          (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
+            ↓reduceIte, hx, h1, hn0]; rfl)
+          (by simp only [Dag.outPreimagesDesc, hx, h1, hn0, ↓reduceIte])
+          hi (by omega) (by omega) hwc (by have := Nat.mod_le w n; omega) le_rfl
+    · by_cases h2 : 0 < K.size c ∧ (w - k * n) / K.size c < k
+      · have hkn : n ≤ k * n := Nat.le_mul_of_pos_left n
+          (Nat.pos_of_ne_zero fun hk0 => by simp [hk0] at h2)
+        have hmod := Nat.mod_le (w - k * n) (K.size c)
+        have huLeW : n + (w - k * n) % K.size c ≤ w := by omega
+        exact PreExecBound.mapAdd hD hB hK hC
+          (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
+            ↓reduceIte, hx, h1, h2.1, h2.2, and_self,
+            show n + (w - k * n) % K.size c ≤ wireCap by omega]; rfl)
+          (by simp only [Dag.outPreimagesDesc, hx, h1, h2.1, h2.2, and_self, ↓reduceIte])
+          hi (by omega) (by omega) hwc (by omega) le_rfl
+      · exact PreCallResult.of_nil (by omega)
+          (by simp only [Dag.outPreimagesDesc, hx, h1, h2, ↓reduceIte])
+          (by simp only [preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
+            ↓reduceIte, hx, h1, h2])
 
 -- An append evaluates the left child and, outside its internal wires,
 -- the right child. Allow the two budgets to depend on the queried wire:
@@ -1481,12 +1391,10 @@ theorem preExecBound_comp_allGates {D : AugDag} (hD : D.ChildrenEarlier) (hB : D
         simp only [Dag.outPreimagesDesc, hx, h1, ↓reduceIte]
         exact hD'.tailCall hStep1 (by omega) (by omega) hwc hwNext le_rfl
       · have hAG' : D.allGates.getD d false = true := hAG
-        have hres : D.outPreimagesDesc K D.allGates (f + 1) i w = some [] := by
-          simp only [Dag.outPreimagesDesc, hx, h1, hAG', ↓reduceIte]
-        rw [hres]
-        refine ⟨Nat.zero_le _, 1, by omega, ?_⟩
-        simp only [Function.iterate_one, par, preRunStep, Function.comp_apply, hwCap, hsh,
-          Bool.false_eq_true, ↓reduceIte, hx, h1, hAG']
+        exact PreCallResult.of_nil (by omega)
+          (by simp only [Dag.outPreimagesDesc, hx, h1, hAG', ↓reduceIte])
+          (by simp only [par, preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
+            ↓reduceIte, hx, h1, hAG'])
 
 private theorem preRun_compNext_eval {D : AugDag}
     {K : DagCache} {outSteps cap wireCap f d sd : ℕ}
@@ -1590,12 +1498,10 @@ theorem preExecBound_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBou
         have := Nat.mul_le_mul_right (sd + 1) (le_max_right Bc 1)
         exact hD'.tailCall hStep1 (by omega) (by omega) hwc hwNext (by omega)
       · by_cases hAG : D.allGates.getD d false = true
-        · have hres : D.outPreimagesDesc K D.allGates (f + 1) i w = some [] := by
-            simp only [Dag.outPreimagesDesc, hx, h1, hAG, ↓reduceIte]
-          rw [hres]
-          refine ⟨Nat.zero_le _, 1, by omega, ?_⟩
-          simp only [Function.iterate_one, par, preRunStep, Function.comp_apply, hwCap, hsh,
-            Bool.false_eq_true, ↓reduceIte, hx, h1, hAG]
+        · exact PreCallResult.of_nil (by omega)
+            (by simp only [Dag.outPreimagesDesc, hx, h1, hAG, ↓reduceIte])
+            (by simp only [par, preRunStep, Function.comp_apply, hwCap, hsh, Bool.false_eq_true,
+              ↓reduceIte, hx, h1, hAG])
         · have hAGf : D.allGates.getD d false = false := Bool.eq_false_iff.2 hAG
           have hStep1 : preRunStep par (.call (f + 1) i w ks) =
               .call f c w (.compCollect f d :: ks) := by
@@ -1675,16 +1581,8 @@ theorem preExecBound_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBou
                       some (xs0 ++ ys).dedup := by
                     rw [hEq, hcv]; simp only [outPreimagesCollect, hdv, hrv, Option.map_some]
                   have hL := (hLenI (f + 1) w _ hi hfn hFull).trans hBcap
-                  have hall :
-                      (([] ++ xs0 ++ ys).dedup.all fun v => decide (v ≤ wireCap)) = true := by
-                    rw [List.all_eq_true]
-                    intro v hv
-                    simp only [List.nil_append] at hv
-                    have hlt := ((D.outPreimagesDesc_spec hD hB hK (f + 1) i hi w _ hFull v).1 hv).1
-                    have hko := dagWireCap_outputCount_lt (D := D) (K := K) (j := i)
-                    rw [(hK i).2.1] at hko
-                    exact decide_eq_true (by omega)
-                  obtain ⟨s3, hs3, hr3⟩ := hRest (by simpa using hL) hall
+                  have hall := all_le_wireCap_of_outPre hD hB hK hi hwc hFull
+                  obtain ⟨s3, hs3, hr3⟩ := hRest (by simpa using hL) (by simpa using hall)
                   refine ⟨hL, s3 + (s2 + (s1 + 2)), by omega, ?_⟩
                   simp only [List.nil_append] at hr3
                   rw [Function.iterate_add_apply, Function.iterate_add_apply, hCall, hr2, hr3]
@@ -1892,7 +1790,7 @@ private theorem preLenBound_of_out {D : AugDag} {K : DagCache} {i B : ℕ}
 section Nodes
 
 variable {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-  {K : DagCache} (hK : K.Valid D)
+  {K : DagCache} (hK : K.Valid D) {outSteps cap : ℕ}
 
 include hD hB hK
 
@@ -1958,7 +1856,7 @@ private theorem nodeOk_pi (outSteps cap : ℕ) {i n k B : ℕ} {fam : AugFamily}
   ⟨by rw [dagOutSteps_of_getElem? hD hx]; exact le_rfl,
    preLenBound_of_out hOut, preExecBound_pi hD hB hK hx hvb hOut hBcap⟩
 
-private theorem nodeOk_parallel {outSteps cap i n p a b osA osB Ba Bb psA psB : ℕ}
+private theorem nodeOk_parallel {i n p a b osA osB Ba Bb psA psB : ℕ}
     (hx : D.nodes[i]? = some (.parallel n p a b))
     (hA : NodeOk D K outSteps cap a osA Ba psA) (hB' : NodeOk D K outSteps cap b osB Bb psB) :
     NodeOk D K outSteps cap i (max osA osB + 2) (max Ba Bb) (max psA psB + 2) := by
@@ -1980,7 +1878,7 @@ private theorem nodeOk_parallel {outSteps cap i n p a b osA osB Ba Bb psA psB : 
       · obtain ⟨xs, hv, rfl⟩ := Option.map_eq_some_iff.mp he
         simpa using (hB'.preB f _ xs (by omega) (by omega) hv).trans (le_max_right _ _)
 
-private theorem nodeOk_replicate {outSteps cap i n k c osC Bc psC : ℕ}
+private theorem nodeOk_replicate {i n k c osC Bc psC : ℕ}
     (hx : D.nodes[i]? = some (.replicate n k c))
     (hC : NodeOk D K outSteps cap c osC Bc psC) :
     NodeOk D K outSteps cap i (osC + 2) Bc (psC + 2) := by
@@ -2000,7 +1898,7 @@ private theorem nodeOk_replicate {outSteps cap i n k c osC Bc psC : ℕ}
         simpa using hC.preB f _ xs (by omega) (by omega) hv
       · cases he; simp
 
-private theorem nodeOk_append {outSteps cap i n c d osC osD Bc Bd psC psD : ℕ}
+private theorem nodeOk_append {i n c d osC osD Bc Bd psC psD : ℕ}
     (hx : D.nodes[i]? = some (.append n c d))
     (hC : NodeOk D K outSteps cap c osC Bc psC) (hD' : NodeOk D K outSteps cap d osD Bd psD)
     (hBcap : Bc + Bd ≤ cap) :
@@ -2029,7 +1927,7 @@ private theorem nodeOk_append {outSteps cap i n c d osC osD Bc Bd psC psD : ℕ}
   rw [dagOutSteps_of_getElem? hD hx]; simp only [dagOutStepsStep]
   have := hC.outS; have := hD'.outS; omega
 
-private theorem nodeOk_comp_allGates {outSteps cap i n d c osD osC Bd Bc psD psC : ℕ}
+private theorem nodeOk_comp_allGates {i n d c osD osC Bd Bc psD psC : ℕ}
     (hx : D.nodes[i]? = some (.comp n d c)) (hAG : AllGatesTrue D d)
     (hD' : NodeOk D K outSteps cap d osD Bd psD) (hC : NodeOk D K outSteps cap c osC Bc psC) :
     NodeOk D K outSteps cap i (osD + osC + 2) Bd (psD + 1) := by
@@ -2047,7 +1945,7 @@ private theorem nodeOk_comp_allGates {outSteps cap i n d c osD osC Bd Bc psD psC
       · exact hD'.preB f _ osL (by omega) (by omega) he
       · cases he; simp
 
-private theorem nodeOk_comp {outSteps cap i n d c osD osC Bd Bc psD psC : ℕ}
+private theorem nodeOk_comp {i n d c osD osC Bd Bc psD psC : ℕ}
     (hx : D.nodes[i]? = some (.comp n d c))
     (hD' : NodeOk D K outSteps cap d osD Bd psD) (hC : NodeOk D K outSteps cap c osC Bc psC)
     (hBccap : Bc ≤ cap) (hBcap : max Bd (Bc * Bd) ≤ cap) :
@@ -2088,7 +1986,7 @@ private theorem nodeOk_comp {outSteps cap i n d c osD osC Bd Bc psD psC : ℕ}
   rw [dagOutSteps_of_getElem? hD hx]; simp only [dagOutStepsStep]
   have := hD'.outS; have := hC.outS; omega
 
-private theorem nodeOk_comp_of_out {outSteps cap i n d c osD osC Bd Bc B psD psC : ℕ}
+private theorem nodeOk_comp_of_out {i n d c osD osC Bd Bc B psD psC : ℕ}
     (hx : D.nodes[i]? = some (.comp n d c))
     (hD' : NodeOk D K outSteps cap d osD Bd psD) (hC : NodeOk D K outSteps cap c osC Bc psC)
     (hOut : OutPreBound D K i B) (hBccap : Bc ≤ cap) (hBcap : B ≤ cap) :
@@ -2111,7 +2009,7 @@ private theorem nodeOk_shiftE (outSteps cap : ℕ) {i n m s : ℕ}
   nodeOk_wire_le hD hB hK outSteps cap hx (by simp [WireExpr.Nondeg]) (by simp [WireExpr.fanout])
     hcap
 
-private theorem nodeOk_comp_pos {outSteps cap i n d c osD osC Bd Bc psD psC : ℕ}
+private theorem nodeOk_comp_pos {i n d c osD osC Bd Bc psD psC : ℕ}
     (hx : D.nodes[i]? = some (.comp n d c))
     (hD' : NodeOk D K outSteps cap d osD Bd psD) (hC : NodeOk D K outSteps cap c osC Bc psC)
     (hpos : 1 ≤ Bc) (hc : Bc ≤ cap) (hcap : Bc * Bd ≤ cap) :
@@ -2120,7 +2018,7 @@ private theorem nodeOk_comp_pos {outSteps cap i n d c osD osC Bd Bc psD psC : �
   have h := nodeOk_comp hD hB hK hx hD' hC hc (hmax.le.trans hcap)
   rwa [hmax, max_eq_left hpos] at h
 
-private theorem nodeOk_comp_one {outSteps cap i n d c osD osC Bd psD psC : ℕ}
+private theorem nodeOk_comp_one {i n d c osD osC Bd psD psC : ℕ}
     (hx : D.nodes[i]? = some (.comp n d c))
     (hD' : NodeOk D K outSteps cap d osD Bd psD) (hC : NodeOk D K outSteps cap c osC 1 psC)
     (hcap : max 1 Bd ≤ cap) :
@@ -2235,9 +2133,9 @@ private theorem buildLayer_ok {r n cmp : ℕ} {st : DagState}
   have hN3 := nodeOk_comp_allGates hD hB hK h3x (allGates_replicate hD h2x hAGcmp) hN2 hN1
   have hN4 := nodeOk_wire_inj hD hB hK outSteps cap h4x (DagSort.nondeg_layerScatterExpr n r)
     ((fanout_layerScatterExpr n r).trans (by omega)) (layerScatterExpr_inj n r)
-  have hN5 : NodeOk D K outSteps cap res 9 1 10 :=
-    (nodeOk_comp_one hD hB hK h5x hN4 hN3 (by omega)).mono (by omega) le_rfl (by omega)
-  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)], hN5⟩
+  have hN5 := nodeOk_comp_one hD hB hK h5x hN4 hN3 (by omega)
+  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)],
+    hN5.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildHalves_ok {a b n r l rt osL osR psL psR : ℕ} {st : DagState}
     (hcap : 4 ≤ cap) (hOS : max osL osR + 5 ≤ outSteps) (hPS : max psL psR + 8 ≤ preSteps)
@@ -2253,13 +2151,12 @@ private theorem buildHalves_ok {a b n r l rt osL osR psL psR : ℕ} {st : DagSta
   rcases hr3 : s2.push (.comp ((n + n) * r) w par) with ⟨s3, res⟩
   simp only [hr1, hr2, hr3] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x⟩ := dag_pushes hIn [hr1, hr2, hr3]
-  have hN1 : NodeOk D K outSteps cap par (max osL osR + 2) 1 (max psL psR + 2) :=
-    (nodeOk_parallel hD hB hK h1x hL hR).mono le_rfl (by simp) le_rfl
+  have hN1 := nodeOk_parallel hD hB hK h1x hL hR
   have hN2 := nodeOk_wire_inj hD hB hK outSteps cap h2x (DagSort.nondeg_collectExpr a b n r)
     (by rw [fanout_collectExpr]; omega) (fun _ _ _ _ heq => collectExpr_injective a b n r heq)
-  have hN3 : NodeOk D K outSteps cap res (max osL osR + 5) 1 (max psL psR + 8) :=
-    (nodeOk_comp_one hD hB hK h3x hN2 hN1 (by omega)).mono (by omega) le_rfl (by omega)
-  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3)], hN3⟩
+  have hN3 := nodeOk_comp_one hD hB hK h3x hN2 hN1 (by omega)
+  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3)],
+    hN3.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildChain_ok {input a b n m r fst snd osF osS psF psS : ℕ} {st : DagState}
     (hcap : 1 ≤ cap) (hOS : osF + osS + 8 ≤ outSteps) (hPS : psF + psS + 14 ≤ preSteps)
@@ -2277,14 +2174,12 @@ private theorem buildChain_ok {input a b n m r fst snd osF osS psF psS : ℕ} {s
   simp only [hr1, hr2, hr3, hr4, hr5] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x⟩ := dag_pushes hIn [hr1, hr2, hr3, hr4, hr5]
   have hN1 := nodeOk_idE hD hB hK outSteps cap h1x hcap
-  have hN2 : NodeOk D K outSteps cap par (osS + 3) 1 (psS + 3) :=
-    (nodeOk_parallel hD hB hK h2x hN1 hS).mono (by omega) (by simp) (by omega)
-  have hN3 : NodeOk D K outSteps cap inner (osF + osS + 5) 1 (psF + psS + 8) :=
-    (nodeOk_comp_one hD hB hK h3x hN2 hF (max_le hcap hcap)).mono (by omega) le_rfl (by omega)
+  have hN2 := nodeOk_parallel hD hB hK h2x hN1 hS
+  have hN3 := nodeOk_comp_one hD hB hK h3x hN2 hF (max_le hcap hcap)
   have hN4 := nodeOk_idE hD hB hK outSteps cap h4x hcap
-  have hN5 : NodeOk D K outSteps cap res (osF + osS + 8) 1 (psF + psS + 14) :=
-    (nodeOk_comp_one hD hB hK h5x hN4 hN3 (max_le hcap hcap)).mono (by omega) le_rfl (by omega)
-  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)], hN5⟩
+  have hN5 := nodeOk_comp_one hD hB hK h5x hN4 hN3 (max_le hcap hcap)
+  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)],
+    hN5.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildSortTraceAux_ok {r cmpT cmpF : ℕ} (hcap : 4 * r + 4 ≤ cap)
     (hAGcT : AllGatesTrue D cmpT) (hAGcF : AllGatesTrue D cmpF)
@@ -2321,38 +2216,25 @@ private theorem buildSortTraceAux_ok {r cmpT cmpF : ℕ} (hcap : 4 * r + 4 ≤ c
     obtain ⟨hA0, hNmT, hNmF, hNsT, hNsF⟩ := buildSortTraceAux_ok hcap
       hAGcT hAGcF hCmpT hCmpF d st (by omega) (by omega) (by rw [hr0]; exact hIn0) hAll
     rw [hr0] at hA0 hNmT hNmF hNsT hNsF
-    obtain ⟨hA1, hNlT⟩ := buildLayer_ok hD hB hK hcap (by omega) (by omega)
-      (by rw [hr1]; exact hIn1) hA0 hAGcT hCmpT
-    rw [hr1] at hA1 hNlT
-    obtain ⟨hA2, hNlF⟩ := buildLayer_ok hD hB hK hcap (by omega) (by omega)
-      (by rw [hr2]; exact hIn2) hA1 hAGcF hCmpF
-    rw [hr2] at hA2 hNlF
-    obtain ⟨hA3, hNhmT⟩ := buildHalves_ok hD hB hK (by omega) (by omega) (by omega)
-      (by rw [hr3]; exact hIn3) hA2 hNmT hNmT
-    rw [hr3] at hA3 hNhmT
-    obtain ⟨hA4, hNhmF⟩ := buildHalves_ok hD hB hK (by omega) (by omega) (by omega)
-      (by rw [hr4]; exact hIn4) hA3 hNmF hNmF
-    rw [hr4] at hA4 hNhmF
-    obtain ⟨hA5, hNmT'⟩ := buildChain_ok hD hB hK (by omega) (by omega) (by omega)
-      (by rw [hr5]; exact hIn5) hA4 hNlT hNhmT
-    rw [hr5] at hA5 hNmT'
-    obtain ⟨hA6, hNmF'⟩ := buildChain_ok hD hB hK (by omega) (by omega) (by omega)
-      (by rw [hr6]; exact hIn6) hA5 hNlF hNhmF
-    rw [hr6] at hA6 hNmF'
-    obtain ⟨hA7, hNhs⟩ := buildHalves_ok hD hB hK (by omega) (by omega) (by omega)
-      (by rw [hr7]; exact hIn7) hA6 hNsT hNsF
-    rw [hr7] at hA7 hNhs
-    have hNmT'' : NodeOk D K outSteps cap mT' (25 * (d + 1) + 1) 1 (35 * (d + 1) + 1) :=
-      hNmT'.mono (by omega) le_rfl (by omega)
-    have hNmF'' : NodeOk D K outSteps cap mF' (25 * (d + 1) + 1) 1 (35 * (d + 1) + 1) :=
-      hNmF'.mono (by omega) le_rfl (by omega)
-    obtain ⟨hA8, hNsT'⟩ := buildChain_ok hD hB hK (by omega) (by omega) (by omega)
-      (by rw [hr8]; exact hIn8) hA7 hNhs hNmT''
-    rw [hr8] at hA8 hNsT'
-    obtain ⟨hA9, hNsF'⟩ := buildChain_ok hD hB hK (by omega) (by omega) (by omega)
-      (by rw [hr9]; exact hIn) hA8 hNhs hNmF''
-    rw [hr9] at hA9 hNsF'
-    exact ⟨hA9, hNmT'', hNmF'',
+    step_ok hA1 hNlT := hr1 hIn1 hA0
+      (buildLayer_ok hD hB hK hcap (by omega) (by omega) · · hAGcT hCmpT)
+    step_ok hA2 hNlF := hr2 hIn2 hA1
+      (buildLayer_ok hD hB hK hcap (by omega) (by omega) · · hAGcF hCmpF)
+    step_ok hA3 hNhmT := hr3 hIn3 hA2
+      (buildHalves_ok hD hB hK (by omega) (by omega) (by omega) · · hNmT hNmT)
+    step_ok hA4 hNhmF := hr4 hIn4 hA3
+      (buildHalves_ok hD hB hK (by omega) (by omega) (by omega) · · hNmF hNmF)
+    step_ok hA5 hNmT' := hr5 hIn5 hA4
+      (buildChain_ok hD hB hK (by omega) (by omega) (by omega) · · hNlT hNhmT)
+    step_ok hA6 hNmF' := hr6 hIn6 hA5
+      (buildChain_ok hD hB hK (by omega) (by omega) (by omega) · · hNlF hNhmF)
+    step_ok hA7 hNhs := hr7 hIn7 hA6
+      (buildHalves_ok hD hB hK (by omega) (by omega) (by omega) · · hNsT hNsF)
+    step_ok hA8 hNsT' := hr8 hIn8 hA7
+      (buildChain_ok hD hB hK (by omega) (by omega) (by omega) · · hNhs hNmT')
+    step_ok hA9 hNsF' := hr9 hIn hA8
+      (buildChain_ok hD hB hK (by omega) (by omega) (by omega) · · hNhs hNmF')
+    exact ⟨hA9, hNmT'.mono (by omega) le_rfl (by omega), hNmF'.mono (by omega) le_rfl (by omega),
       hNsT'.mono (by omega) le_rfl (by omega), hNsF'.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildSortTrace_ok {k r d : ℕ} {key : Fin k → Fin r} {st : DagState}
@@ -2394,9 +2276,8 @@ private theorem buildBitonicSort_ok {k r d : ℕ} {key : Fin k → Fin r} {st : 
   step_ok hA1 hNsrt := hr1 hIn1 hAll
     (buildSortTrace_ok hD hB hK (d := d) hcap (by omega) (by omega))
   have hN2 := nodeOk_shiftE hD hB hK outSteps cap h2x (by omega)
-  have hN3 : NodeOk D K outSteps cap res (25 * d * d + 50 * d + 4) 1 (35 * d * d + 70 * d + 7) :=
-    (nodeOk_comp_one hD hB hK h3x hN2 hNsrt (by omega)).mono (by omega) le_rfl (by omega)
-  exact ⟨checked_pushes hA1 [(hr2, hN2), (hr3, hN3)], hN3⟩
+  have hN3 := nodeOk_comp_one hD hB hK h3x hN2 hNsrt (by omega)
+  exact ⟨checked_pushes hA1 [(hr2, hN2), (hr3, hN3)], hN3.mono (by omega) le_rfl (by omega)⟩
 
 /-! ### `buildUnlayer`, `buildUnhalves`, `buildUnchain`, and `buildUnsort` bounds -/
 
@@ -2422,11 +2303,11 @@ private theorem buildUnlayer_ok {r n sw : ℕ} {st : DagState}
   have hN3 := nodeOk_comp_allGates hD hB hK h3x (allGates_replicate hD h2x hAGsw) hN2 hN1
   have hN4 := nodeOk_wire_inj hD hB hK outSteps cap h4x (DagSort.nondeg_scatterExpr n r)
     ((fanout_scatterExpr n r).trans (by omega)) (scatterExpr_inj n r)
-  have hN5 : NodeOk D K outSteps cap res 9 1 10 :=
-    (nodeOk_comp_one hD hB hK h5x hN4 hN3 (by omega)).mono (by omega) le_rfl (by omega)
+  have hN5 := nodeOk_comp_one hD hB hK h5x hN4 hN3 (by omega)
   exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)],
     dagNoSubst_comp hD h5x (dagNoSubst_wire hD h4x)
-      (dagNoSubst_comp hD h3x (dagNoSubst_replicate hD h2x hNSsw) (dagNoSubst_wire hD h1x)), hN5⟩
+      (dagNoSubst_comp hD h3x (dagNoSubst_replicate hD h2x hNSsw) (dagNoSubst_wire hD h1x)),
+    hN5.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildUnhalves_ok {a b n r l rt osL osR psL psR : ℕ} {st : DagState}
     (hcap : 2 ≤ cap) (hOS : max osL osR + 8 ≤ outSteps) (hPS : max psL psR + 19 ≤ preSteps)
@@ -2456,10 +2337,8 @@ private theorem buildUnhalves_ok {a b n r l rt osL osR psL psR : ℕ} {st : DagS
   have hN2 := nodeOk_wire_inj hD hB hK outSteps cap h2x (DagSort.nondeg_selectExpr _ _ _ _ _)
     (by rw [fanout_selectExpr]; omega)
     (fun _ _ _ _ h => (strictMono_selectExpr (by omega)).injective h)
-  have hN3 : NodeOk D K outSteps cap lc (osL + 3) 1 (psL + 6) :=
-    (nodeOk_comp_one hD hB hK h3x hL hN1 (by omega)).mono (by omega) le_rfl (by omega)
-  have hN4 : NodeOk D K outSteps cap rc (osR + 3) 1 (psR + 6) :=
-    (nodeOk_comp_one hD hB hK h4x hR hN2 (by omega)).mono (by omega) le_rfl (by omega)
+  have hN3 := nodeOk_comp_one hD hB hK h3x hL hN1 (by omega)
+  have hN4 := nodeOk_comp_one hD hB hK h4x hR hN2 (by omega)
   have hNSlc := dagNoSubst_comp hD h3x hNSl (dagNoSubst_wire hD h1x)
   have hNSrc := dagNoSubst_comp hD h4x hNSr (dagNoSubst_wire hD h2x)
   have hdisjPre (wire : ℕ) (_ : wire < inp) := selectExpr_disjoint a b n r wire
@@ -2473,11 +2352,11 @@ private theorem buildUnhalves_ok {a b n r l rt osL osR psL psR : ℕ} {st : DagS
     rw [dagOutSteps_of_getElem? hD h5x]; simp only [dagOutStepsStep]
     have := hN3.outS; have := hN4.outS; omega
   have hN6 := nodeOk_idE hD hB hK outSteps cap h6x (by omega)
-  have hN7 : NodeOk D K outSteps cap res (max osL osR + 8) 1 (max psL psR + 19) :=
-    (nodeOk_comp_one hD hB hK h7x hN6 hN5 (by omega)).mono (by omega) le_rfl (by omega)
+  have hN7 := nodeOk_comp_one hD hB hK h7x hN6 hN5 (by omega)
   exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5),
       (hr6, hN6), (hr7, hN7)],
-    dagNoSubst_comp hD h7x (dagNoSubst_wire hD h6x) (dagNoSubst_append hD h5x hNSlc hNSrc), hN7⟩
+    dagNoSubst_comp hD h7x (dagNoSubst_wire hD h6x) (dagNoSubst_append hD h5x hNSlc hNSrc),
+    hN7.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildUnchain_ok {a b n r fst snd osF osS psF psS : ℕ} {st : DagState}
     (hcap : 2 ≤ cap) (hOS : osF + osS + 7 ≤ outSteps) (hPS : psF + psS + 16 ≤ preSteps)
@@ -2501,8 +2380,7 @@ private theorem buildUnchain_ok {a b n r fst snd osF osS psF psS : ℕ} {st : Da
   have hN2 := nodeOk_wire_inj hD hB hK outSteps cap h2x (DagSort.nondeg_selectExpr _ _ _ _ _)
     (by rw [fanout_selectExpr]; omega)
     (fun _ _ _ _ h => (strictMono_selectExpr (by omega)).injective h)
-  have hN3 : NodeOk D K outSteps cap sc (osS + 3) 1 (psS + 6) :=
-    (nodeOk_comp_one hD hB hK h3x hS hN2 (by omega)).mono (by omega) le_rfl (by omega)
+  have hN3 := nodeOk_comp_one hD hB hK h3x hS hN2 (by omega)
   have hNSw := dagNoSubst_wire hD h1x
   have hNSsc := dagNoSubst_comp hD h3x hNSs (dagNoSubst_wire hD h2x)
   have hLenApp := preLenBound_of_out (outPreBound_append_disj hD hB hK h4x
@@ -2512,10 +2390,10 @@ private theorem buildUnchain_ok {a b n r fst snd osF osS psF psS : ℕ} {st : Da
       (by omega)).mono (by omega)⟩
     rw [dagOutSteps_of_getElem? hD h4x]; simp only [dagOutStepsStep]
     have := hN1.outS; have := hN3.outS; omega
-  have hN5 : NodeOk D K outSteps cap res (osF + osS + 7) 1 (psF + psS + 16) :=
-    (nodeOk_comp_one hD hB hK h5x hF hN4 (by omega)).mono (by omega) le_rfl (by omega)
+  have hN5 := nodeOk_comp_one hD hB hK h5x hF hN4 (by omega)
   exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)],
-    dagNoSubst_comp hD h5x hNSf (dagNoSubst_append hD h4x hNSw hNSsc), hN5⟩
+    dagNoSubst_comp hD h5x hNSf (dagNoSubst_append hD h4x hNSw hNSsc),
+    hN5.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildUnsortAux_ok {r sw : ℕ} (hr : 0 < r) (hcap : 6 * r + 6 ≤ cap)
     (hNSsw : (dagNoSubst D).getD sw false = true) (hAGsw : AllGatesTrue D sw)
@@ -2562,24 +2440,18 @@ private theorem buildUnsortAux_ok {r sw : ℕ} (hr : 0 < r) (hcap : 6 * r + 6 �
     obtain ⟨hA0, hNSum, hNSus, hNum, hNus⟩ := buildUnsortAux_ok hr hcap hNSsw hAGsw hSw d st
       (by omega) (by omega) (by rw [hr0]; exact hIn0) hAll
     rw [hr0] at hA0 hNSum hNSus hNum hNus
-    obtain ⟨hA1, hNSul, hNul⟩ := buildUnlayer_ok hD hB hK hr hcap (by omega) (by omega)
-      (by rw [hr1]; exact hIn1) hA0 hNSsw hAGsw hSw
-    rw [hr1] at hA1 hNSul hNul
-    obtain ⟨hA2, hNSuhm, hNuhm⟩ := buildUnhalves_ok hD hB hK (by omega) (by omega) (by omega)
-      (by rw [hr2]; exact hIn2) hA1 hNSum hNSum hNum hNum
-    rw [hr2] at hA2 hNSuhm hNuhm
-    obtain ⟨hA3, hNSum', hNum'⟩ := buildUnchain_ok hD hB hK (by omega) (by omega) (by omega)
-      (by rw [hr3]; exact hIn3) hA2 hNSul hNSuhm hNul hNuhm
-    rw [hr3] at hA3 hNSum' hNum'
-    obtain ⟨hA4, hNSuhs, hNuhs⟩ := buildUnhalves_ok hD hB hK (by omega) (by omega) (by omega)
-      (by rw [hr4]; exact hIn4) hA3 hNSus hNSus hNus hNus
-    rw [hr4] at hA4 hNSuhs hNuhs
-    have hNum'' : NodeOk D K outSteps cap um' (25 * (d + 1) + 1) 1 (50 * (d + 1) + 1) :=
-      hNum'.mono (by omega) le_rfl (by omega)
-    obtain ⟨hA5, hNSus', hNus'⟩ := buildUnchain_ok hD hB hK (by omega) (by omega) (by omega)
-      (by rw [hr5]; exact hIn) hA4 hNSuhs hNSum' hNuhs hNum''
-    rw [hr5] at hA5 hNSus' hNus'
-    exact ⟨hA5, hNSum', hNSus', hNum'', hNus'.mono (by omega) le_rfl (by omega)⟩
+    step_ok3 hA1 hNSul hNul := hr1 hIn1 hA0
+      (buildUnlayer_ok hD hB hK hr hcap (by omega) (by omega) · · hNSsw hAGsw hSw)
+    step_ok3 hA2 hNSuhm hNuhm := hr2 hIn2 hA1
+      (buildUnhalves_ok hD hB hK (by omega) (by omega) (by omega) · · hNSum hNSum hNum hNum)
+    step_ok3 hA3 hNSum' hNum' := hr3 hIn3 hA2
+      (buildUnchain_ok hD hB hK (by omega) (by omega) (by omega) · · hNSul hNSuhm hNul hNuhm)
+    step_ok3 hA4 hNSuhs hNuhs := hr4 hIn4 hA3
+      (buildUnhalves_ok hD hB hK (by omega) (by omega) (by omega) · · hNSus hNSus hNus hNus)
+    step_ok3 hA5 hNSus' hNus' := hr5 hIn hA4
+      (buildUnchain_ok hD hB hK (by omega) (by omega) (by omega) · · hNSuhs hNSum' hNuhs hNum')
+    exact ⟨hA5, hNSum', hNSus', hNum'.mono (by omega) le_rfl (by omega),
+      hNus'.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildUnsort_ok {width d : ℕ} {st : DagState}
     (hw : 0 < width) (hcap : 6 * width + 6 ≤ cap)
@@ -2651,11 +2523,10 @@ private theorem buildBroadcast_ok {count k width : ℕ} {st : DagState}
   have hN11 := nodeOk_wire hD hB hK outSteps cap h11x
     (nondeg_broadcastOutputExpr count (k + 1) width)
     ((fanout_broadcastOutputExpr count (k + 1) width).trans (by omega))
-  have hN12 : NodeOk D K outSteps cap res 16 1 18 :=
-    (nodeOk_comp_of_out hD hB hK h12x hN11 hN10 hInv.1 (by omega) (by omega)).mono
-      (by omega) le_rfl (by simp only [show max (1 + 1) 1 = 2 by decide]; omega)
+  have hN12 := nodeOk_comp_of_out hD hB hK h12x hN11 hN10 hInv.1 (by omega) (by omega)
   exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5),
-    (hr6, hN6), (hr7, hN7), (hr8, hN8), (hr9, hN9), (hr10, hN10), (hr11, hN11), (hr12, hN12)], hN12⟩
+    (hr6, hN6), (hr7, hN7), (hr8, hN8), (hr9, hN9), (hr10, hN10), (hr11, hN11), (hr12, hN12)],
+    hN12.mono (by omega) le_rfl (by simp only [show max (1 + 1) 1 = 2 by decide]; omega)⟩
 
 private theorem buildRouteValues_ok {k d width : ℕ} {st : DagState}
     (hw : 0 < width) (hcap : 6 * (k + 1 + width) + 6 ≤ cap)
@@ -2693,20 +2564,15 @@ private theorem buildRouteValues_ok {k d width : ℕ} {st : DagState}
   have hN3 := nodeOk_wire_inj hD hB hK outSteps cap h3x (nondeg_answerWiringExpr h width)
     ((fanout_answerWiringExpr h width).trans (by omega))
     (fun _ _ _ _ heq => (strictMono_answerWiringExpr h width).injective heq)
-  have hN4 : NodeOk D K outSteps cap ans 19 1 24 :=
-    (nodeOk_comp_one hD hB hK h4x hN3 hNbc (by omega)).mono (by omega) le_rfl (by omega)
+  have hN4 := nodeOk_comp_one hD hB hK h4x hN3 hNbc (by omega)
   have hN5 := nodeOk_idE hD hB hK outSteps cap h5x (by omega)
-  have hN6 : NodeOk D K outSteps cap par 21 1 26 :=
-    (nodeOk_parallel hD hB hK h6x hN5 hN4).mono (by omega) (by simp) (by omega)
-  have hN7 : NodeOk D K outSteps cap mid (25 * d * d + 50 * d + 24) 1 (35 * d * d + 70 * d + 32) :=
-    (nodeOk_comp_one hD hB hK h7x hN6 hNsrt (by omega)).mono (by omega) le_rfl (by omega)
+  have hN6 := nodeOk_parallel hD hB hK h6x hN5 hN4
+  have hN7 := nodeOk_comp_one hD hB hK h7x hN6 hNsrt (by omega)
   have hA7 := checked_pushes hA2 [(hr3, hN3), (hr4, hN4), (hr5, hN5), (hr6, hN6), (hr7, hN7)]
   step_ok hA8 hNus := hr8 hIn8 hA7
     (buildUnsort_ok hD hB hK (width := width) (d := d) hw (by omega) (by omega) (by omega))
-  have hN9 : NodeOk D K outSteps cap res (50 * d * d + 100 * d + 27) 1
-      (85 * d * d + 170 * d + 38) :=
-    (nodeOk_comp_one hD hB hK h9x hNus hN7 (by omega)).mono (by omega) le_rfl (by omega)
-  exact ⟨hA8.push hr9 hN9 (by omega) (by omega), hN9⟩
+  have hN9 := nodeOk_comp_one hD hB hK h9x hNus hN7 (by omega)
+  exact ⟨hA8.push hr9 hN9 (by omega) (by omega), hN9.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildTraceCheck_ok {d a w : ℕ} {st : DagState}
     (hcap : 4 * ((a + d) + ((a + (w + w)) + 1)) + 4 ≤ cap)
@@ -2733,14 +2599,9 @@ by
   have hN2 := nodeOk_wire_inj hD hB hK outSteps cap h2x (nondeg_payloadPinExpr k r)
     ((fanout_answerWiringExpr k r).trans (by omega))
     (fun _ _ _ _ heq => (strictMono_answerWiringExpr k r).injective heq)
-  have hN3 : NodeOk D K outSteps cap mid (25 * d * d + 50 * d + 7) 1 (35 * d * d + 70 * d + 13) :=
-    (nodeOk_comp_one hD hB hK h3x hN2 hNsrt (by omega)).mono (by omega) le_rfl (by omega)
-  have hN4 : NodeOk D K outSteps cap op 1 1 1 :=
-    (nodeOk_leaf hD hB hK outSteps cap h4x (by simp [Circuit.code]; omega)).mono
-      le_rfl (by simp [Circuit.code]) le_rfl
-  have hN5 : NodeOk D K outSteps cap unit 1 1 1 :=
-    (nodeOk_leaf hD hB hK outSteps cap h5x (by simp [Circuit.code]; omega)).mono
-      le_rfl (by simp [Circuit.code]) le_rfl
+  have hN3 := nodeOk_comp_one hD hB hK h3x hN2 hNsrt (by omega)
+  have hN4 := nodeOk_leaf hD hB hK outSteps cap h4x (by simp [Circuit.code]; omega)
+  have hN5 := nodeOk_leaf hD hB hK outSteps cap h5x (by simp [Circuit.code]; omega)
   have hKop : K.outputCount op = 1 := by
     rw [(hK op).2.1, hD.code_eq h4x]; simp [DagNode.eval, Circuit.code_oneGate]
   have hKadj : K.outputCount adj = 1 := by
@@ -2768,10 +2629,9 @@ by
       simp only [DagCodeFamily.member, AugFamily.memberCode, List.mem_singleton] at hw0
       rw [hw0, AugFamily.output_row]; dsimp only [r]; omega)
     (fun _ => allGates_leaf hD h4x fun w0 hw0 => by simp [Circuit.code_oneGate] at hw0; omega)
-  have hN7 : NodeOk D K outSteps cap res (25 * d * d + 54 * d + 20) 1 2 :=
-    (nodeOk_comp_allGates hD hB hK h7x hAGadj hN6 hN3).mono (by omega) le_rfl le_rfl
+  have hN7 := nodeOk_comp_allGates hD hB hK h7x hAGadj hN6 hN3
   exact ⟨checked_pushes hA1 [(hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5), (hr6, hN6),
-    (hr7, hN7)], hN7⟩
+    (hr7, hN7)], hN7.mono (by omega) le_rfl le_rfl⟩
 
 end SortBuilders
 
@@ -2841,9 +2701,9 @@ private theorem nodeOk_subst_comp_allGates {inp mid osSub psSub : ℕ}
   obtain ⟨-, h1x⟩ := hIn1.of_push hr1
   have hN1 := nodeOk_subst hD hB hK outSteps cap h1x hnd hcap
   obtain ⟨hA2, hAG, hNsub⟩ := hSub (hAll.push hr1 hN1 (by omega) (by omega))
-  have hN3 : NodeOk D K outSteps cap idx (osSub + 3) 1 (psSub + 1) :=
-    (nodeOk_comp_allGates hD hB hK h3x hAG hNsub hN1).mono (by omega) le_rfl le_rfl
-  exact ⟨hA2.push hr3 hN3 (by omega) (by omega), allGates_comp_left hD h3x hAG, hN3⟩
+  have hN3 := nodeOk_comp_allGates hD hB hK h3x hAG hNsub hN1
+  exact ⟨hA2.push hr3 hN3 (by omega) (by omega), allGates_comp_left hD h3x hAG,
+    hN3.mono (by omega) le_rfl le_rfl⟩
 
 private theorem buildCompactLookupRaw_ok {w ticks : ℕ} {L : ClockLeaves} {st : DagState}
     (hticks : 1 ≤ ticks)
@@ -2882,10 +2742,8 @@ private theorem buildCompactLookupRaw_ok {w ticks : ℕ} {L : ClockLeaves} {st :
       have hAGrt := buildRouteValues_allGates hD hB hK hd (by rw [hr2]; exact hIn2)
       rw [hr2] at hAGrt; exact ⟨hA2, hAGrt, hNrt⟩) (by omega) (by omega)
   have hN4 := nodeOk_idE hD hB hK outSteps cap h4x (by omega)
-  have hN5 : NodeOk D K outSteps cap idx (50 * d * d + 100 * d + 33) 1
-      (85 * d * d + 170 * d + 45) :=
-    (nodeOk_comp_one hD hB hK h5x hN4 hN3 (by omega)).mono (by omega) le_rfl (by omega)
-  exact ⟨checked_pushes hA3 [(hr4, hN4), (hr5, hN5)], hN5⟩
+  have hN5 := nodeOk_comp_one hD hB hK h5x hN4 hN3 (by omega)
+  exact ⟨checked_pushes hA3 [(hr4, hN4), (hr5, hN5)], hN5.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildAdviceTraceCheckSlice_ok {a w n adviceLen base : ℕ}
     {addrsSlice valsSlice : List ℕ} {st : DagState}
@@ -3014,12 +2872,11 @@ private theorem buildShiftRows_ok {width S t : ℕ} {st : DagState}
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x⟩ := dag_pushes hIn [hr1, hr2, hr3, hr4, hr5]
   have hN1 := nodeOk_idE hD hB hK outSteps cap h1x (by omega)
   have hN2 := nodeOk_idE hD hB hK outSteps cap h2x (by omega)
-  have hN3 : NodeOk D K outSteps cap left 4 1 7 :=
-    (nodeOk_comp_one hD hB hK h3x hN1 hN2 (by omega)).mono (by omega) le_rfl (by omega)
+  have hN3 := nodeOk_comp_one hD hB hK h3x hN1 hN2 (by omega)
   have hN4 := nodeOk_shiftE hD hB hK outSteps cap h4x (by omega)
-  have hN5 : NodeOk D K outSteps cap idx 6 2 12 :=
-    (nodeOk_append hD hB hK h5x hN3 hN4 (by omega)).mono (by omega) le_rfl (by omega)
-  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)], hN5⟩
+  have hN5 := nodeOk_append hD hB hK h5x hN3 hN4 (by omega)
+  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)],
+    hN5.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildPrepare_ok {r w k t : ℕ} {st : DagState}
     (hr : 0 < r) (hw : 0 < w) (hk : 0 < k)
@@ -3052,26 +2909,22 @@ private theorem buildPrepare_ok {r w k t : ℕ} {st : DagState}
   have hN1 := nodeOk_idE hD hB hK outSteps cap h1x (by omega)
   have hN2 := nodeOk_shiftE hD hB hK outSteps cap h2x (by omega)
   have hN3 := nodeOk_idE hD hB hK outSteps cap h3x (by omega)
-  have hN4 : NodeOk D K outSteps cap hpRep 3 1 3 := nodeOk_replicate hD hB hK h4x hN3
-  have hN5 : NodeOk D K outSteps cap hs 6 1 9 :=
-    (nodeOk_comp_one hD hB hK h5x hN4 hN1 (by omega)).mono (by omega) le_rfl (by omega)
+  have hN4 := nodeOk_replicate hD hB hK h4x hN3
+  have hN5 := nodeOk_comp_one hD hB hK h5x hN4 hN1 (by omega)
   have hN6 := nodeOk_wire_le hD hB hK outSteps cap h6x (DagWires.nondeg_regPinsExpr hk)
     (DagWires.fanout_regPinsExpr w k) (by omega)
-  have hN7 : NodeOk D K outSteps cap rpRep 3 (w + 1) 3 := nodeOk_replicate hD hB hK h7x hN6
-  have hN8 : NodeOk D K outSteps cap rs 6 (w + 1) 9 :=
-    nodeOk_comp_one hD hB hK h8x hN7 hN1 (by omega)
-  have hN9 : NodeOk D K outSteps cap rsSlots 8 (w + 2) 14 :=
-    (nodeOk_append hD hB hK h9x hN8 hN2 (by omega)).mono (by omega) (by omega) (by omega)
+  have hN7 := nodeOk_replicate hD hB hK h7x hN6
+  have hN8 := nodeOk_comp_one hD hB hK h8x hN7 hN1 (by omega)
+  have hN9 := nodeOk_append hD hB hK h9x hN8 hN2 (by omega)
   have hN10 := nodeOk_wire_le hD hB hK outSteps cap h10x
     (DagWires.nondeg_rowPinsExpr t (Nat.mul_pos hr hw) (by omega))
     (DagWires.fanout_rowPinsExpr (r * w) (w + 1) t) (by omega)
-  have hN11 : NodeOk D K outSteps cap right 11 ((w + 2) * fRP) (2 * w + 22) :=
-    (nodeOk_comp_pos hD hB hK h11x hN10 hN9 (by omega) (by omega)
-      (show (w + 2) * fRP ≤ cap by omega)).mono (by omega) le_rfl (by omega)
-  have hN12 : NodeOk D K outSteps cap idx 13 (1 + (w + 2) * fRP) (2 * w + 35) :=
-    (nodeOk_append hD hB hK h12x hN5 hN11 (by omega)).mono (by omega) le_rfl (by omega)
+  have hN11 := nodeOk_comp_pos hD hB hK h11x hN10 hN9 (by omega) (by omega)
+    (by change (w + 2) * fRP ≤ cap; omega)
+  have hN12 := nodeOk_append hD hB hK h12x hN5 hN11 (by change 1 + (w + 2) * fRP ≤ cap; omega)
   exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5),
-    (hr6, hN6), (hr7, hN7), (hr8, hN8), (hr9, hN9), (hr10, hN10), (hr11, hN11), (hr12, hN12)], hN12⟩
+    (hr6, hN6), (hr7, hN7), (hr8, hN8), (hr9, hN9), (hr10, hN10), (hr11, hN11), (hr12, hN12)],
+    hN12.mono (by omega) (by change 1 + (w + 2) * fRP ≤ _; omega) (by omega)⟩
 
 private theorem buildInstructionDecoder_ok {w : ℕ} {st : DagState}
     (hcap : 33 ≤ cap) (hOS : 6 ≤ outSteps) (hPS : 12 ≤ preSteps)
@@ -3091,12 +2944,11 @@ private theorem buildInstructionDecoder_ok {w : ℕ} {st : DagState}
     (nodeOk_leaf hD hB hK outSteps cap h1x (by simp [Circuit.code]; omega)).mono
       le_rfl (by simp [Circuit.code]) le_rfl
   have hN2 := nodeOk_idE hD hB hK outSteps cap h2x (by omega)
-  have hN3 : NodeOk D K outSteps cap left 4 32 7 :=
-    nodeOk_comp_one hD hB hK h3x hN1 hN2 (by omega)
+  have hN3 := nodeOk_comp_one hD hB hK h3x hN1 hN2 (by omega)
   have hN4 := nodeOk_shiftE hD hB hK outSteps cap h4x (by omega)
-  have hN5 : NodeOk D K outSteps cap idx 6 33 12 :=
-    (nodeOk_append hD hB hK h5x hN3 hN4 (by omega)).mono (by omega) le_rfl (by omega)
-  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)], hN5⟩
+  have hN5 := nodeOk_append hD hB hK h5x hN3 hN4 (by omega)
+  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)],
+    hN5.mono (by omega) le_rfl (by omega)⟩
 
 private abbrev clkOS (t p c : ℕ) : ℕ :=
   let d := batchLookupCircuit.depth t (pcBits p); 50 * d * d + 100 * d + c
@@ -3127,11 +2979,12 @@ private theorem buildFetchRaw_ok {w ticks : ℕ} {L : ClockLeaves} {st : DagStat
       (by change 85 * d * d + 170 * d + 45 ≤ preSteps; omega))
   step_ok hA2 hNdec := hr2 hIn2 hA1
     (buildInstructionDecoder_ok hD hB hK (by omega) (by omega) (by omega))
-  have hN3 : NodeOk D K outSteps cap rep 8 33 14 := nodeOk_replicate hD hB hK h3x hNdec
+  have hN3 := nodeOk_replicate hD hB hK h3x hNdec
   have hN4 : NodeOk D K outSteps cap idx (50 * d * d + 100 * d + 43) 33
       (85 * d * d + 170 * d + 64) :=
     (nodeOk_comp_one hD hB hK h4x hN3 hNcl (by omega)).mono
-      (by change 8 + (50 * d * d + 100 * d + 33) + 2 ≤ _; omega) le_rfl le_rfl
+      (by change 8 + (50 * d * d + 100 * d + 33) + 2 ≤ _; omega) le_rfl
+      (by change (85 * d * d + 170 * d + 45) + 14 + 5 ≤ _; omega)
   exact ⟨checked_pushes hA2 [(hr3, hN3), (hr4, hN4)], hN4⟩
 
 private theorem buildFetchRowsRaw_ok {w k ticks : ℕ} {L : ClockLeaves} {st : DagState}
@@ -3162,7 +3015,7 @@ private theorem buildFetchRowsRaw_ok {w k ticks : ℕ} {L : ClockLeaves} {st : D
   obtain ⟨-, h1x, h2x⟩ :=
     dag_pushes ((buildFetchRaw_extends ..).inDag (by rw [hr3]; exact hIn3)) [hr1, hr2]
   have hN1 := nodeOk_leaf_max1 hD hB hK outSteps cap h1x (by omega)
-  have hN2 : NodeOk D K outSteps cap rep 3 Bad 3 := nodeOk_replicate hD hB hK h2x hN1
+  have hN2 := nodeOk_replicate hD hB hK h2x hN1
   have hA2 := checked_pushes hAll [(hr1, hN1), (hr2, hN2)]
   step_ok hA3 hNft := hr3 hIn3 hA2
     (buildFetchRaw_ok hD hB hK (w := w) (ticks := ticks) (L := L) hticks (by omega)
@@ -3195,11 +3048,10 @@ private theorem buildJointRaw_ok {r w : ℕ} {L : ClockLeaves} {st : DagState}
   have hN1 := nodeOk_leaf_max1 hD hB hK outSteps cap h1x (by omega)
   have hN2 := nodeOk_leaf_max1 hD hB hK outSteps cap h2x (by omega)
   have hN3 := nodeOk_idE hD hB hK outSteps cap h3x (by omega)
-  have hN4 : NodeOk D K outSteps cap right 4 Ba 7 :=
-    nodeOk_comp_one hD hB hK h4x hN2 hN3 (by omega)
-  have hN5 : NodeOk D K outSteps cap idx 6 (Bf + Ba) 12 :=
-    (nodeOk_append hD hB hK h5x hN1 hN4 (by omega)).mono (by omega) le_rfl (by omega)
-  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)], hN5⟩
+  have hN4 := nodeOk_comp_one hD hB hK h4x hN2 hN3 (by omega)
+  have hN5 := nodeOk_append hD hB hK h5x hN1 hN4 (by omega)
+  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5)],
+    hN5.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildAfterFetch_ok {a q n t rom c osR Br psR osC Bc psC : ℕ}
     {st : DagState} (hq : 0 < q) (hn : 0 < n) (hBc : 1 ≤ Bc)
@@ -3233,16 +3085,14 @@ private theorem buildAfterFetch_ok {a q n t rom c osR Br psR osC Bc psC : ℕ}
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x, h6x, h7x, h8x⟩ :=
     dag_pushes hIn [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8]
   have hN1 := nodeOk_idE hD hB hK outSteps cap h1x (by omega)
-  have hN2 : NodeOk D K outSteps cap left (osR + 3) Br (psR + 6) :=
-    (nodeOk_comp_one hD hB hK h2x hRom hN1 (by omega)).mono le_rfl le_rfl (by omega)
+  have hN2 := nodeOk_comp_one hD hB hK h2x hRom hN1 (by omega)
   have hN3 := nodeOk_shiftE hD hB hK outSteps cap h3x (by omega)
-  have hN4 : NodeOk D K outSteps cap app (osR + 5) (Br + 1) (psR + 11) :=
-    (nodeOk_append hD hB hK h4x hN2 hN3 (by omega)).mono (by omega) le_rfl (by omega)
+  have hN4 := nodeOk_append hD hB hK h4x hN2 hN3 (by omega)
   have hN5 := nodeOk_wire_le hD hB hK outSteps cap h5x
     (DagWires.nondeg_rowPinsExpr t hq hn) (DagWires.fanout_rowPinsExpr q n t) (by omega)
   have hN6 : NodeOk D K outSteps cap mid (osR + 8) Bmid (psR + 2 * Br + 17) :=
     (nodeOk_comp_pos hD hB hK h6x hN5 hN4 (by omega) (by omega)
-      (show Bmid ≤ cap by omega)).mono (by omega) le_rfl (by omega)
+      (by change Bmid ≤ cap; omega)).mono (by omega) le_rfl (by omega)
   have hN7 : NodeOk D K outSteps cap rep (osC + 2) Bc (psC + 2) :=
     nodeOk_replicate hD hB hK h7x hC
   have hN8 : NodeOk D K outSteps cap idx (osC + osR + 12) (Bmid * Bc)
@@ -3282,27 +3132,16 @@ private theorem buildActionClockRaw_ok {r w k t : ℕ} {L : ClockLeaves}
   have hBjtBfa : Bjt ≤ Bfa := Nat.le_mul_of_pos_left Bjt hBmidPos
   have hBfaPrFa : Bfa ≤ Bpr * Bfa := Nat.le_mul_of_pos_left Bfa hBprPos
   have hBprPrFa : Bpr ≤ Bpr * Bfa := Nat.le_mul_of_pos_right Bpr hBfaPos
-  have hPrFaAct : Bpr * Bfa ≤ actionClockOutPreBound L r w := by omega
   have hw2Bpr : w + 2 ≤ Bpr := by
     have := Nat.le_mul_of_pos_right (w + 2) (show 0 < 2 * (r * w + (w + 1)) + 2 by omega); omega
   set Q := 85 * d * d + 170 * d
   have hPrFaPS : (2 * w + 35) + Bpr * (Bfa * (Q + 82) + 28 + 1) + 4 ≤
-      (Bpr * Bfa) * (Q + 113) + 39 := by
-    have : Bpr * (Bfa * (Q + 82) + 28 + 1) = (Bpr * Bfa) * (Q + 82) + Bpr * 29 := by ring
-    have := Nat.mul_le_mul_right 31 hBprPrFa
-    have : (Bpr * Bfa) * (Q + 113) = (Bpr * Bfa) * (Q + 82) + (Bpr * Bfa) * 31 := by ring
-    omega
+      (Bpr * Bfa) * (Q + 113) + 39 := by nlinarith
   have hFaPS : (Bad * (Q + 65) + 7) + 2 * Bfr + Bmid * (12 + 3) + 21 ≤ Bfa * (Q + 82) + 28 := by
-    have := Nat.mul_le_mul_right (Q + 65) (hBadBfr.trans (hBfrBmid.trans hBmidBfa))
-    have := Nat.mul_le_mul_right 15 hBmidBfa
-    have : Bfa * (Q + 82) = Bfa * (Q + 65) + Bfa * 17 := by ring
-    omega
+    nlinarith
   have hActPS : 12 + 2 * ((Bpr * Bfa) * (Q + 113) + 39 + 1) + 4 ≤
-      actionClockOutPreBound L r w * (Q + 113) + 96 := by
-    rw [hBactEq]; have : 2 * (Bpr * Bfa) * (Q + 113) = 2 * ((Bpr * Bfa) * (Q + 113)) := by ring
-    omega
-  have hBfaQ : Bfa * (Q + 82) + 28 ≤ (Bpr * Bfa) * (Q + 113) + 39 := by
-    have := Nat.mul_le_mul hBfaPrFa (show Q + 82 ≤ Q + 113 by omega); omega
+      actionClockOutPreBound L r w * (Q + 113) + 96 := by rw [hBactEq]; nlinarith
+  have hBfaQ : Bfa * (Q + 82) + 28 ≤ (Bpr * Bfa) * (Q + 113) + 39 := by nlinarith
   rcases hr1 : st.buildShiftRows rowW (w + 1) t with ⟨s1, sh⟩
   rcases hr2 : s1.buildPrepare r w k t with ⟨s2, pr⟩
   rcases hr3 : s2.buildFetchRowsRaw w k t L with ⟨s3, fr⟩
@@ -3336,11 +3175,9 @@ private theorem buildActionClockRaw_ok {r w k t : ℕ} {L : ClockLeaves}
       ((Bpr * Bfa) * (Q + 113) + 39) :=
     (nodeOk_comp_pos hD hB hK h6x hNfa hNpr hBprPos (by omega)
       (by change Bpr * Bfa ≤ cap; omega)).mono (by omega) le_rfl hPrFaPS
-  have hN7 : NodeOk D K outSteps cap idx (50 * d * d + 100 * d + 89) (actionClockOutPreBound L r w)
-      (actionClockOutPreBound L r w * (Q + 113) + 96) :=
-    (nodeOk_comp_pos hD hB hK h7x hN6 hNsh (by decide) (by omega) (by omega)).mono
-      (by omega) hBactEq.ge hActPS
-  exact ⟨checked_pushes hA5 [(hr6, hN6), (hr7, hN7)], hN7⟩
+  have hN7 := nodeOk_comp_pos hD hB hK h7x hN6 hNsh (by decide) (by omega) (by omega)
+  exact ⟨checked_pushes hA5 [(hr6, hN6), (hr7, hN7)],
+    hN7.mono (by omega) hBactEq.ge hActPS⟩
 
 private theorem buildJoin_ok {n t a b l r osL Bl psL osR Br psR : ℕ}
     {st : DagState} (ha : 0 < a) (hb : 0 < b) (hBlPos : 1 ≤ Bl + Br)
@@ -3361,15 +3198,12 @@ private theorem buildJoin_ok {n t a b l r osL Bl psL osR Br psR : ℕ}
   rcases hr3 : s2.push (.comp n rp app) with ⟨s3, idx⟩
   simp only [hr1, hr2, hr3] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x⟩ := dag_pushes hIn [hr1, hr2, hr3]
-  have hN1 : NodeOk D K outSteps cap app (max osL osR + 2) (Bl + Br) (psL + psR + 4) :=
-    nodeOk_append hD hB hK h1x hL hR (by omega)
+  have hN1 := nodeOk_append hD hB hK h1x hL hR (by omega)
   have hN2 := nodeOk_wire_le hD hB hK outSteps cap h2x
     (DagWires.nondeg_rowPinsExpr t ha hb) (DagWires.fanout_rowPinsExpr a b t) (by omega)
-  have hN3 : NodeOk D K outSteps cap idx (max osL osR + 5) ((Bl + Br) * fRP)
-      (psL + psR + 2 * (Bl + Br) + 8) :=
-    (nodeOk_comp_pos hD hB hK h3x hN2 hN1 hBlPos (by omega) (by omega)).mono
-      (by omega) le_rfl (by omega)
-  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3)], hN3⟩
+  have hN3 := nodeOk_comp_pos hD hB hK h3x hN2 hN1 hBlPos (by omega) (by omega)
+  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3)],
+    hN3.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildRowAux_ok {Dw S t : ℕ} {st : DagState} (hDw : 0 < Dw) (hS : 0 < S)
     (hcap : (2 + 2 * (2 * (Dw + S) + 2)) * (2 * (Dw + (Dw + S)) + 2) ≤ cap)
@@ -3404,8 +3238,7 @@ private theorem buildRowAux_ok {Dw S t : ℕ} {st : DagState} (hDw : 0 < Dw) (hS
       (by omega) (by simp) (by omega)
   have hN4 := nodeOk_shiftE hD hB hK outSteps cap h4x (by omega)
   have hN5 := nodeOk_idE hD hB hK outSteps cap h5x (by omega)
-  have hN6 : NodeOk D K outSteps cap next 4 1 7 :=
-    (nodeOk_comp_one hD hB hK h6x hN4 hN5 (by omega)).mono (by omega) le_rfl (by omega)
+  have hN6 := nodeOk_comp_one hD hB hK h6x hN4 hN5 (by omega)
   have hN7 := nodeOk_shiftE hD hB hK outSteps cap h7x (by omega)
   have hA7 := checked_pushes hA1 [(hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5), (hr6, hN6),
     (hr7, hN7)]
@@ -3439,10 +3272,6 @@ private theorem buildComparisonBankRaw_ok {r w k : ℕ} {L : ClockLeaves} {st : 
   have hBcmpSC : Bcmp ≤ Bsel * Bcmp := Nat.le_mul_of_pos_left _ hBsel
   have hSCcb : Bsel * Bcmp ≤ Bcb := Nat.le_mul_of_pos_left _ hBall
   have hBallcb : Ball ≤ Bcb := Nat.le_mul_of_pos_right _ (Nat.mul_pos hBsel hBcmp)
-  have hPScb : 1 + Ball * (2 * Bsel + 7 + 1) + 4 ≤ 10 * Bcb + 5 := by
-    have := Nat.mul_le_mul_left Ball (show 2 * Bsel + 7 + 1 ≤ 10 * (Bsel * Bcmp) by omega)
-    have : Ball * (10 * (Bsel * Bcmp)) = 10 * Bcb := by ring
-    omega
   rcases hr1 : st.push (.leaf inp L.allInputsCode) with ⟨s1, allN⟩
   rcases hr2 : s1.push (.leaf (13 * k) L.selCode) with ⟨s2, selN⟩
   rcases hr3 : s2.push (.leaf (10 * k) L.cmpCode) with ⟨s3, cmpN⟩
@@ -3456,12 +3285,14 @@ private theorem buildComparisonBankRaw_ok {r w k : ℕ} {L : ClockLeaves} {st : 
   have hN3 := nodeOk_leaf_max1 hD hB hK outSteps cap h3x (by omega)
   have hN4 : NodeOk D K outSteps cap compN 4 (Bsel * Bcmp) (2 * Bsel + 5) :=
     (nodeOk_comp_pos hD hB hK h4x hN3 hN2 hBsel (by omega)
-      (show Bsel * Bcmp ≤ cap by omega)).mono (by omega) le_rfl (by omega)
-  have hN5 : NodeOk D K outSteps cap repN 6 (Bsel * Bcmp) (2 * Bsel + 7) :=
-    nodeOk_replicate hD hB hK h5x hN4
+      (by change Bsel * Bcmp ≤ cap; omega)).mono (by omega) le_rfl (by omega)
+  have hN5 := nodeOk_replicate hD hB hK h5x hN4
   have hN6 : NodeOk D K outSteps cap idx 9 Bcb (10 * Bcb + 5) :=
-    (nodeOk_comp_pos hD hB hK h6x hN5 hN1 hBall (by omega) (by omega)).mono
-      (by omega) le_rfl hPScb
+    (nodeOk_comp_pos hD hB hK h6x hN5 hN1 hBall (by omega)
+      (by change Bcb ≤ cap; omega)).mono (by omega) le_rfl
+      (by change 1 + Ball * (2 * Bsel + 7 + 1) + 4 ≤ 10 * Bcb + 5
+          linarith [Nat.mul_le_mul_left Ball (show 2 * Bsel + 8 ≤ 10 * (Bsel * Bcmp) by omega),
+            show Ball * (10 * (Bsel * Bcmp)) = 10 * Bcb by ring])
   exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5),
     (hr6, hN6)], hN6⟩
 
@@ -3484,10 +3315,9 @@ private theorem buildEmitRowRaw_ok {r w k : ℕ} {L : ClockLeaves} {st : DagStat
   have hN1 := nodeOk_wire_le hD hB hK outSteps cap h1x
     (DagWires.nondeg_emitterPinsExpr r w k) (DagWires.fanout_emitterPinsExpr r w k).le (by omega)
   have hN2 := nodeOk_leaf_max1 hD hB hK outSteps cap h2x (by omega)
-  have hN3 : NodeOk D K outSteps cap idx 4 (2 * Bem) 9 :=
-    (nodeOk_comp_pos hD hB hK h3x hN2 hN1 (by decide) (by omega) (by omega)).mono
-      (by omega) le_rfl le_rfl
-  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3)], hN3⟩
+  have hN3 := nodeOk_comp_pos hD hB hK h3x hN2 hN1 (by decide) (by omega) (by omega)
+  exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3)],
+    hN3.mono (by omega) le_rfl le_rfl⟩
 
 private theorem buildEventCircuitryRaw_ok {r w k t : ℕ} {L : ClockLeaves}
     {st : DagState} (hr : 0 < r) (hw : 0 < w) (hk : 0 < k) (ht : 1 ≤ t)
@@ -3528,23 +3358,12 @@ private theorem buildEventCircuitryRaw_ok {r w k t : ℕ} {L : ClockLeaves}
   have hJoinBec : Bjoin ≤ Bec := by rw [hBecDef]; exact Nat.le_mul_of_pos_right Bjoin (by omega)
   have hBothBec : Bcb + Bem ≤ Bec := by rw [hBecDef]; exact Nat.le_mul_of_pos_left _ hBjoinPos
   have hJoinPS : (Bact * (Q + 113) + 96) + (2 * Bns + 52) + 2 * (Bact + Baux) + 8 ≤
-      Bjoin * (Q + 117) + 156 := by
-    have := Nat.mul_le_mul_right (Q + 113) (le_trans (Nat.le_add_right Bact Baux) hSumJoin)
-    have : Bjoin * (Q + 117) = Bjoin * (Q + 113) + Bjoin * 4 := by ring
-    omega
-  have hCbPS : 10 * Bcb + 22 ≤ Bec * (Q + 150) + 160 := by
-    have := Nat.mul_le_mul_left Bec (Nat.le_add_left 150 Q); omega
+      Bjoin * (Q + 117) + 156 := by nlinarith only [hSumJoin, hBnsAux]
+  have hCbPS : 10 * Bcb + 22 ≤ Bec * (Q + 150) + 160 := by nlinarith only [hBothBec]
   have hIdxPS : (Bjoin * (Q + 117) + 156) + Bjoin * (10 * Bcb + 22 + 1) + 4 ≤
       Bec * (Q + 150) + 160 := by
-    have h1 : Bjoin * (10 * Bcb + 22 + 1) = 10 * (Bjoin * Bcb) + Bjoin * 23 := by ring
-    have h2 : 10 * (Bjoin * Bcb) ≤ 10 * Bec :=
-      Nat.mul_le_mul_left 10
-        (by rw [hBecDef]; exact Nat.mul_le_mul_left Bjoin (Nat.le_add_right _ _))
-    have h4 : Bjoin * (Q + 140) ≤ Bec * (Q + 140) := Nat.mul_le_mul_right _ hJoinBec
-    calc (Bjoin * (Q + 117) + 156) + Bjoin * (10 * Bcb + 22 + 1) + 4
-        = (Bjoin * (Q + 140) + 10 * (Bjoin * Bcb)) + 160 := by rw [h1]; ring
-      _ ≤ (Bec * (Q + 140) + 10 * Bec) + 160 := Nat.add_le_add_right (Nat.add_le_add h4 h2) 160
-      _ = Bec * (Q + 150) + 160 := by ring
+    have hmul : Bjoin * Bcb ≤ Bec := by rw [hBecDef]; exact Nat.mul_le_mul_left Bjoin (by omega)
+    nlinarith only [hJoinBec, hmul]
   rcases hr1 : st.buildActionClockRaw r w k t L with ⟨s1, act⟩
   rcases hr2 : s1.buildRowAux Dw (w + 1) t with ⟨s2, aux⟩
   rcases hr3 : s2.buildJoin inp t (OutputBuses.actionWidth r w) auxW act aux with ⟨s3, joined⟩
@@ -3561,41 +3380,37 @@ private theorem buildEventCircuitryRaw_ok {r w k t : ℕ} {L : ClockLeaves}
   have hIn3 := (buildComparisonBankRaw_extends ..).inDag (by rw [hr4]; exact hIn4)
   have hIn2 := (PureBuilder.buildJoin ..).inDag hr3 hIn3
   have hIn1 := (PureBuilder.buildRowAux ..).inDag hr2 hIn2
-  have hActPSle : Bact * (Q + 113) + 96 ≤ preSteps := by
-    have := Nat.mul_le_mul (show Bact ≤ Bec by omega) (show Q + 113 ≤ Q + 150 by omega); omega
-  have hAuxPSle : 2 * Bns + 52 ≤ preSteps := by
-    have := Nat.mul_le_mul_left Bec (show 2 ≤ Q + 150 by omega); omega
-  have hJoinPSle : Bjoin * (Q + 117) + 156 ≤ preSteps :=
-    le_trans (Nat.add_le_add (Nat.mul_le_mul hJoinBec (by omega)) (by decide : 156 ≤ 160)) hPS
+  have hBecCap : Bec ≤ cap := le_trans (le_max_right _ _) hcap
+  have hCbPSle : 10 * Bcb + 22 ≤ preSteps := le_trans hCbPS hPS
   step_ok hA1 hNact := hr1 hIn1 hAll
     (buildActionClockRaw_ok hD hB hK (r := r) (w := w) (k := k) (t := t) (L := L) hr hw hk ht
       (by rw [hBactG]; omega) (by change 50 * d * d + 100 * d + 89 ≤ outSteps; omega)
-      (by rw [hBactG]; change Bact * (Q + 113) + 96 ≤ preSteps; exact hActPSle))
+      (by rw [hBactG]; change Bact * (Q + 113) + 96 ≤ preSteps
+          nlinarith only [hSumJoin, hJoinBec, hPS]))
   rw [hBactG] at hNact
-  have hBecCap : Bec ≤ cap := le_trans (le_max_right _ _) hcap
-  have hCbPSle : 10 * Bcb + 22 ≤ preSteps := le_trans hCbPS hPS
   step_ok hA2 hNaux := hr2 hIn2 hA1
     (buildRowAux_ok hD hB hK (Dw := Dw) (S := w + 1) (t := t) (Nat.mul_pos (by omega) hk)
-      (by omega) (by change Baux ≤ cap; omega) (by omega) hAuxPSle)
+      (by omega) (by change Baux ≤ cap; omega) (by omega)
+      (by change 2 * Bns + 52 ≤ preSteps; nlinarith only [hBnsAux, hSumJoin, hJoinBec, hPS]))
   step_ok hA3 hNjoin0 := hr3 hIn3 hA2
     (buildJoin_ok hD hB hK (a := OutputBuses.actionWidth r w) (b := auxW)
       (by simp [OutputBuses.actionWidth]) (by omega) (by omega) hNact hNaux
       (by change Bjoin ≤ cap; omega)
       (by change max (50 * d * d + 100 * d + 89) 14 + 5 ≤ outSteps; omega)
-      (le_trans hJoinPS hJoinPSle))
+      (by change (Bact * (Q + 113) + 96) + (2 * Bns + 52) + 2 * (Bact + Baux) + 8 ≤ preSteps
+          nlinarith only [hJoinPS, hJoinBec, hPS]))
   have hNjoin : NodeOk D K outSteps cap joined (50 * d * d + 100 * d + 94) Bjoin
       (Bjoin * (Q + 117) + 156) :=
     hNjoin0.mono (by change max (50 * d * d + 100 * d + 89) 14 + 5 ≤ _; omega) le_rfl hJoinPS
   step_ok hA4 hNcb := hr4 hIn4 hA3
     (buildComparisonBankRaw_ok hD hB hK (r := r) (w := w) (k := k) (L := L) (by omega) (by omega)
       (by omega))
-  have hN5 : NodeOk D K outSteps cap bankRep 11 Bcb (10 * Bcb + 7) :=
-    nodeOk_replicate hD hB hK h5x hNcb
+  have hN5 := nodeOk_replicate hD hB hK h5x hNcb
   have hA5 := hA4.push hr5 hN5 (by omega) (by omega)
   step_ok hA6 hNem := hr6 hIn6 hA5
     (buildEmitRowRaw_ok hD hB hK (r := r) (w := w) (k := k) (L := L)
       (by omega) (by omega) (by omega))
-  have hN7 : NodeOk D K outSteps cap emRep 6 Bem 11 := nodeOk_replicate hD hB hK h7x hNem
+  have hN7 := nodeOk_replicate hD hB hK h7x hNem
   have hN8 : NodeOk D K outSteps cap both 13 (Bcb + Bem) (10 * Bcb + 22) :=
     (nodeOk_append hD hB hK h8x hN5 hN7 (le_trans hBothBec hBecCap)).mono
       (by omega) le_rfl (by omega)
@@ -3651,13 +3466,10 @@ private theorem buildCheckMemorySlice_ok
   have hN4 : NodeOk D K outSteps cap chk (25 * d * d + 54 * d + 26) 1 4 :=
     (nodeOk_comp_allGates hD hB hK h4x hAGatc hNatc hN2).mono
       (by change (25 * d * d + 54 * d + 23) + 1 + 2 ≤ _; omega) le_rfl le_rfl
-  have hN5 : NodeOk D K outSteps cap app (25 * d * d + 54 * d + 28) 2 9 :=
-    (nodeOk_append hD hB hK h5x hN1 hN4 (by omega)).mono (by omega) le_rfl (by omega)
-  have hN6 : NodeOk D K outSteps cap idx (osOut + 25 * d * d + 54 * d + 30) (Bout * 2)
-      (psOut + Bout * 10 + 4) :=
-    (nodeOk_comp_pos hD hB hK h6x hN5 hOut hBoutPos (by omega) (by omega)).mono
-      (by omega) le_rfl le_rfl
-  exact ⟨checked_pushes hA3 [(hr4, hN4), (hr5, hN5), (hr6, hN6)], hN6⟩
+  have hN5 := nodeOk_append hD hB hK h5x hN1 hN4 (by omega)
+  have hN6 := nodeOk_comp_pos hD hB hK h6x hN5 hOut hBoutPos (by omega) (by omega)
+  exact ⟨checked_pushes hA3 [(hr4, hN4), (hr5, hN5), (hr6, hN6)],
+    hN6.mono (by omega) le_rfl (by omega)⟩
 
 private theorem buildClockOutputs_ok {x y n orig writ osO Bo psO osW Bw psW : ℕ} {st : DagState}
     (hO : NodeOk D K outSteps cap orig osO Bo psO) (hW : NodeOk D K outSteps cap writ osW Bw psW)
@@ -3680,21 +3492,16 @@ private theorem buildClockOutputs_ok {x y n orig writ osO Bo psO osW Bw psW : �
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x, h6x, h7x, h8x, h9x⟩ :=
     dag_pushes hIn [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9]
   have hN1 := nodeOk_idE hD hB hK outSteps cap h1x (by omega)
-  have hN2 : NodeOk D K outSteps cap left (osO + 3) Bo (psO + 6) :=
-    (nodeOk_comp_one hD hB hK h2x hO hN1 (by omega)).mono le_rfl le_rfl (by omega)
+  have hN2 := nodeOk_comp_one hD hB hK h2x hO hN1 (by omega)
   have hN3 := nodeOk_shiftE hD hB hK outSteps cap h3x (by omega)
-  have hN4 : NodeOk D K outSteps cap right (osW + 3) Bw (psW + 6) :=
-    (nodeOk_comp_one hD hB hK h4x hW hN3 (by omega)).mono le_rfl le_rfl (by omega)
-  have hN5 : NodeOk D K outSteps cap app1 (max osO osW + 5) (Bo + Bw) (psO + psW + 16) :=
-    (nodeOk_append hD hB hK h5x hN2 hN4 (by omega)).mono (by omega) le_rfl (by omega)
+  have hN4 := nodeOk_comp_one hD hB hK h4x hW hN3 (by omega)
+  have hN5 := nodeOk_append hD hB hK h5x hN2 hN4 (by omega)
   have hN6 := nodeOk_idE hD hB hK outSteps cap h6x (by omega)
-  have hN7 : NodeOk D K outSteps cap mid (max osO osW + 8) (Bo + Bw) (psO + psW + 22) :=
-    (nodeOk_comp_one hD hB hK h7x hN5 hN6 (by omega)).mono le_rfl le_rfl (by omega)
+  have hN7 := nodeOk_comp_one hD hB hK h7x hN5 hN6 (by omega)
   have hN8 := nodeOk_shiftE hD hB hK outSteps cap h8x (by omega)
-  have hN9 : NodeOk D K outSteps cap idx (max osO osW + 10) (Bo + Bw + 1) (psO + psW + 27) :=
-    (nodeOk_append hD hB hK h9x hN7 hN8 (by omega)).mono (by omega) le_rfl (by omega)
+  have hN9 := nodeOk_append hD hB hK h9x hN7 hN8 (by omega)
   exact ⟨checked_pushes hAll [(hr1, hN1), (hr2, hN2), (hr3, hN3), (hr4, hN4), (hr5, hN5),
-    (hr6, hN6), (hr7, hN7), (hr8, hN8), (hr9, hN9)], hN9⟩
+    (hr6, hN6), (hr7, hN7), (hr8, hN8), (hr9, hN9)], hN9.mono (by omega) le_rfl (by omega)⟩
 
 end ClockBuilders
 
