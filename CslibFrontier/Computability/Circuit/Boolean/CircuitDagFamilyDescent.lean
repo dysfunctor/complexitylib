@@ -7,9 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
+public import CslibFrontier.Algorithms.Lean.Query.BinarySearch.FlatMap
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagCache
-import CslibFrontier.Algorithms.Lean.Query.BinarySearch.FlatMap
 import CslibFrontier.Computability.Circuit.Encoding.FamilyLookup
 
 /-!
@@ -22,12 +21,11 @@ cases, even when output or argument counts were used for the search.
 
 ## Main definitions
 
-* `dagLocate` finds the block containing a position by bisection on prefix sums.
+* `DagCodeFamily.lookup` uses `Cslib.Algorithms.Lean.locateBlock` to select a member.
 * `DagCodeFamily.gateAt`, `outAt` and `argAt` read one entry without building the whole code.
 
 ## Main results
 
-* `dagLocate_spec`: a position in range lies in the block that the search returns.
 * `gateAt_eq`, `outAt_eq` and `argAt_eq` identify the results with indexing the appended
   code, including out-of-range positions and families with empty members.
 -/
@@ -38,20 +36,6 @@ namespace Cslib.Circuits.Boolean
 
 open Cslib.Algorithms.Lean
 
-/-- The block containing position `x` among `k` blocks with prefix sums `S`, by bisection.
-The search skips repeated prefix values at or below `x`, including runs of empty blocks. -/
-@[expose] def dagLocate (S : ℕ → ℕ) (k x : ℕ) : ℕ :=
-  lowerBound (fun j => decide (S (j + 1) ≤ x)) 0 (k - 1)
-
-/-- A position in `[S 0, S k)` lies in block `dagLocate S k x`, which is one of the `k` blocks.
-No monotonicity of `S` is needed. -/
-theorem dagLocate_spec {S : ℕ → ℕ} {k x : ℕ} (hx : x < S k) (h₀ : S 0 ≤ x) :
-    dagLocate S k x < k ∧ S (dagLocate S k x) ≤ x ∧ x < S (dagLocate S k x + 1) := by
-  have hk : 0 < k := Nat.pos_of_ne_zero fun h => by subst h; omega
-  obtain ⟨_, hj, hl, hr⟩ := lowerBound_bracket (fun t => S t ≤ x)
-    (Nat.zero_le (k - 1)) h₀ (by simpa [Nat.sub_add_cancel hk] using hx)
-  exact ⟨Nat.lt_of_le_pred hk hj, hl, lt_of_not_ge hr⟩
-
 namespace DagCodeFamily
 
 open Circuit
@@ -60,7 +44,7 @@ open Circuit
 @[expose] def lookup {α : Type*} (pref : ℕ → ℕ) (k i : ℕ) (read : ℕ → ℕ → Option α) :
     Option α :=
   if i < pref k then
-    let j := dagLocate pref k i
+    let j := locateBlock pref k i
     read j (i - pref j)
   else none
 
@@ -71,7 +55,7 @@ private theorem lookup_eq {α : Type*} {pref : ℕ → ℕ} {k i : ℕ} {read : 
     lookup pref k i read = entry := by
   unfold lookup
   split_ifs with hi
-  · obtain ⟨hj, hl, hr⟩ := dagLocate_spec hi (by omega)
+  · obtain ⟨hj, hl, hr⟩ := locateBlock_spec hi (by omega)
     exact (spec.1 _ hj hl hr).symm
   · exact (spec.2 (le_of_not_gt hi)).symm
 

@@ -15,10 +15,8 @@ import all CslibFrontier.Computability.WordRAM.Trace.CheckerSlots
 import all CslibFrontier.Computability.WordRAM.Trace.PackedCheckerGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PackedVertex
 import all CslibFrontier.Computability.WordRAM.Trace.StreamReadback
-import all CslibFrontier.Computability.WordRAM.Trace.PackedGraphContraction
 import all CslibFrontier.Computability.WordRAM.Trace.PackedAugmentedPublicCount
-import all CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
-import all CslibFrontier.Computability.WordRAM.Trace.AugmentedExteriorLinks
+import CslibFrontier.Computability.WordRAM.Trace.PackedExteriorLinks
 import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords.PackedGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PairSweepMatching
 import all CslibFrontier.Computability.WordRAM.Trace.NativeRectangleLinker
@@ -208,8 +206,7 @@ private theorem rectangleDiagram_endpoint_cases
   | right i =>
     fin_cases j
     · left
-      refine ⟨(outputVertex C (pins i)
-        (nativeLayout C (rectangle C checker processor src n R).circuitBase).consumers, 1), ?_⟩
+      refine ⟨(outputVertex C (pins i), 1), ?_⟩
       dsimp only [D, rectangleDiagram, id_eq]
       rw [appendEndpoints_right]
       apply Prod.ext <;> apply Fin.ext <;> rfl
@@ -235,8 +232,7 @@ private theorem rectangleDiagram_source
     let D := rectangleDiagram C checker processor src n R count hn hh hp pins hpin description hcap
     D.endpoint (Fin.natAdd _ i, 0) = liftSlots ((Nat.le_add_right ..).trans hcap)
       (packedIncidenceSlot checker n (a + C.size + o + (orderedConsumers C).length) (by omega) hh
-        (outputVertex C (pins i)
-          (nativeLayout C (rectangle C checker processor src n R).circuitBase).consumers, 1)) := by
+        (outputVertex C (pins i), 1)) := by
   intro D
   dsimp only [D, rectangleDiagram, id_eq]
   rw [appendEndpoints_right]
@@ -300,8 +296,7 @@ private theorem verifierDiagram_word_target
     LinkerWords.word (verifierDiagram spec hn hh hp pins hpin description hcap τ) β
         (D.endpoint (Fin.natAdd _ i, 1)).1 (D.endpoint (Fin.natAdd _ i, 1)).2 =
       verifierPorts spec hn hh hp pins hpin description hcap τ β
-        (outputVertex C (pins i)
-          (nativeLayout C (rectangle C checker processor src n R).circuitBase).consumers) 1 := by
+        (outputVertex C (pins i)) 1 := by
   intro D
   let D' := verifierDiagram spec hn hh hp pins hpin description hcap τ
   have hE : D'.endpoint = D.endpoint := by

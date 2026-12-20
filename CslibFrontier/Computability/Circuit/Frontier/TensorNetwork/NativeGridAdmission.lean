@@ -136,10 +136,10 @@ theorem exec {w p B N input output base pos neg den A : ℕ}
     ((fixed 28).trans ((highSame 28).trans minus))
     ((fixed 29).trans ((highSame 29).trans divisor))
     ((fixed 30).trans ((highSame 30).trans allowance))
-    posD before space big wf df lf rf
+    posD before space big df lf rf
   obtain ⟨y, run, ⟨accept, bit, vals, frame⟩, _⟩ :=
     ExecWithin.rename_post (Fin.natAdd_injective 24 13) test
-  refine ⟨y, grid.seq (transfer.seq run), ?_, bit, fun j => ?_, fun k hk => ?_⟩
+  refine ⟨y, (grid.seq (transfer.seq run)).mono (by decide), ?_, bit, fun j => ?_, fun k hk => ?_⟩
   · change y.regs result = 1 ↔ LegalPayload pos neg den A u N (bound z) old (fun j => x.mem _)
     change y.regs result = 1 ↔ LegalPayload pos neg den A u N (bound z) old
       (fun j => t.mem _) at accept

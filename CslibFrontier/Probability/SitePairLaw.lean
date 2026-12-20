@@ -189,7 +189,7 @@ include hν hx hz
 
 private theorem pairDim_eq_joint_mass {a b : ℕ → ℝ} (ha : Monotone a) (hb : Monotone b)
     {k l m n : ℕ} (hk : k < m + 1) (hl : l < n + 1) :
-    (siteFlag y a ha m).pairDim (siteFlag z b hb n) V.toDimCalculus k l =
+    (siteFlag y a m ⟨a, ha⟩).pairDim (siteFlag z b n ⟨b, hb⟩) V.toDimCalculus k l =
       ν.real (Prod.fst ⁻¹' gridCut a k ∩ Prod.snd ⁻¹' gridCut b l) := by
   cases k with
   | zero =>
@@ -222,14 +222,14 @@ private theorem pairDim_eq_joint_mass {a b : ℕ → ℝ} (ha : Monotone a) (hb 
 /-- The pairing on two finite site grids is the mixed moment of their rounded coordinates. -/
 theorem IsSitePairLaw.pairing_eq_integral {a b : ℕ → ℝ} (ha : Monotone a) (hb : Monotone b)
     (m n : ℕ) :
-    (siteFlag y a ha m).pairing (siteFlag z b hb n) V.toDimCalculus =
+    (siteFlag y a m ⟨a, ha⟩).pairing (siteFlag z b n ⟨b, hb⟩) V.toDimCalculus =
       ∫ x, gridValue a m x.1 * gridValue b n x.2 ∂ν := by
   rw [Flag.pairing, integral_gridSample_mul ν Prod.fst Prod.snd measurable_fst measurable_snd
     a b a b m n]
   refine sum_congr rfl fun k hk => sum_congr rfl fun l hl => ?_
   have hk' := mem_range.mp hk
   have hl' := mem_range.mp hl
-  rw [delta_siteFlag y ha hk' ⟨a, ha⟩, delta_siteFlag z hb hl' ⟨b, hb⟩,
+  rw [delta_siteFlag y a hk' ⟨a, ha⟩, delta_siteFlag z b hl' ⟨b, hb⟩,
     pairDim_eq_joint_mass V hν hx hz ha hb hk' hl']
   rfl
 
@@ -237,7 +237,7 @@ theorem IsSitePairLaw.pairing_eq_integral {a b : ℕ → ℝ} (ha : Monotone a) 
 difference between the rounded coordinates. -/
 theorem IsSitePairLaw.sqDist_eq_integral {a b : ℕ → ℝ} (ha : Monotone a) (hb : Monotone b)
     (m n : ℕ) :
-    (siteFlag y a ha m).sqDist (siteFlag z b hb n) V.toDimCalculus =
+    (siteFlag y a m ⟨a, ha⟩).sqDist (siteFlag z b n ⟨b, hb⟩) V.toDimCalculus =
       ∫ x, (gridValue a m x.1 - gridValue b n x.2) ^ 2 ∂ν := by
   let f := gridValue a m
   let g := gridValue b n

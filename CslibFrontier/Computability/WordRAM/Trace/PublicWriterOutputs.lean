@@ -13,7 +13,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PhysicalWriterCount
 import all CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
 import all CslibFrontier.Computability.WordRAM.Trace.BinaryChoice
-import all CslibFrontier.Computability.WordRAM.Trace.WriterTraceReplay
+import CslibFrontier.Computability.WordRAM.Trace.WriterTraceReplay
 
 /-!
 # The augmented public graph counts through its fixed read outputs

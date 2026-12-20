@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.WordRAM.Trace.WriterTraceReplay
 public import CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PublicCount
 import all CslibFrontier.Computability.WordRAM.Trace.PublicGraph
-import all CslibFrontier.Computability.WordRAM.Trace.WriterTraceReplay
 import all CslibFrontier.Computability.WordRAM.Trace.RowAdjacency
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 
@@ -96,7 +95,8 @@ theorem clockHaltMemory_eq (emit : EventOutput.Family) (addr : AddressFamily)
       | some (.halt v) => (replayMemory (List.ofFn (EventOutput.readProbe w ∘ events)) m).map
           (fun m' => (v, m'))
       | _ => none) = _
-    rw [← haltMemory_generate_eq_replay w p hcmd t xs s m, ← hg, ← hresult]
+    rw [← haltMemory_generate_eq_replay w p (fun s => ⟨[], hcmd s⟩) t xs s m,
+      ← hg, ← hresult]
     cases hz : path with
     | none => simp [haltMemory]
     | some z =>

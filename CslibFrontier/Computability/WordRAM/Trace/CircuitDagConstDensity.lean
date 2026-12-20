@@ -243,7 +243,6 @@ theorem outPreBound_append_disj {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
   · omega
   have hclt : c < f := by have := hD.lt hx (j := c) (by simp [DagNode.children]); omega
   have hdlt : d < f := by have := hD.lt hx (j := d) (by simp [DagNode.children]); omega
-  obtain ⟨hcn, _⟩ := hB.append i n c d hx
   obtain ⟨osL, hL, hlL⟩ := hc f w hclt (by omega)
   have empty {j : ℕ} {os : List ℕ} (hj : j < f)
       (he : D.outPreimagesDesc K D.allGates f j w = some os)
@@ -251,17 +250,17 @@ theorem outPreBound_append_disj {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
     List.eq_nil_iff_forall_not_mem.mpr fun o ho =>
       hmiss o ((outPreimagesDesc_spec hD hB hK f j hj w os he o).1 ho).2
   unfold outPreimagesDesc; rw [hx]; dsimp only; rw [hL]
-  split_ifs with h1 h2
+  by_cases hw : w < n
   · obtain ⟨osR, hR, hlR⟩ := hd f w hdlt (by omega)
-    rw [hR]
-    rcases hdisj w h1 with hLnone | hRnone
+    rw [ite_eq_left (by omega : w < n + K.size c), ite_eq_left hw, hR]
+    rcases hdisj w hw with hLnone | hRnone
     · rw [empty hclt hL hLnone]; exact ⟨_, rfl, by simp; omega⟩
     · rw [empty hdlt hR hRnone]; exact ⟨_, rfl, by simp; omega⟩
+  rw [ite_eq_right hw]
+  split_ifs
   · exact ⟨_, rfl, by simp; omega⟩
   · obtain ⟨osR, hR, hlR⟩ := hd f (w - K.size c) hdlt (by omega)
-    have hmiss (o : ℕ) (ho : (D.code c).2[o]? = some w) : False := by
-      have hcb := (hB.code c).2 w (List.mem_of_getElem? ho); rw [← (hK c).1] at hcb; omega
-    rw [hR, empty hclt hL hmiss]; exact ⟨_, rfl, by simp; omega⟩
+    rw [hR]; exact ⟨_, rfl, by simp; omega⟩
 
 theorem outPreBound_append_allGates {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {i n c d Bc Bd : ℕ}
@@ -284,8 +283,12 @@ theorem outPreBound_append {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache} 
   have hdlt : d < f := by have := hD.lt hx (j := d) (by simp [DagNode.children]); omega
   obtain ⟨osL, hL, hlL⟩ := hc f w hclt (by omega)
   unfold outPreimagesDesc; rw [hx]; dsimp only; rw [hL]
-  split_ifs with h1 h2
-  · obtain ⟨osR, hR, hlR⟩ := hd f w hdlt (by omega); rw [hR]; exact ⟨_, rfl, by simp; omega⟩
+  by_cases hw : w < n
+  · obtain ⟨osR, hR, hlR⟩ := hd f w hdlt (by omega)
+    rw [ite_eq_left (by omega : w < n + K.size c), ite_eq_left hw, hR]
+    exact ⟨_, rfl, by simp; omega⟩
+  rw [ite_eq_right hw]
+  split_ifs
   · exact ⟨_, rfl, by simp; omega⟩
   · obtain ⟨osR, hR, hlR⟩ := hd f (w - K.size c) hdlt (by omega)
     rw [hR]; exact ⟨_, rfl, by simp; omega⟩
@@ -315,7 +318,6 @@ theorem outPreBound_replicate {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCach
   have hclt : c < f := by have := hD.lt hx (j := c) (by simp [DagNode.children]); omega
   unfold outPreimagesDesc; rw [hx]; dsimp only
   split_ifs
-  · exact ⟨[], rfl, Nat.zero_le _⟩
   · obtain ⟨os, h, hl⟩ := hc f (w % n) hclt (by omega); rw [h]; exact ⟨_, rfl, by simpa using hl⟩
   · obtain ⟨os, h, hl⟩ := hc f (n + (w - k * n) % K.size c) hclt (by omega)
     rw [h]; exact ⟨_, rfl, by simpa using hl⟩
@@ -396,13 +398,13 @@ theorem outPreBound_pi_allGates_one {D : AugDag} {K : DagCache} {i n k : ℕ} {f
 theorem outPreBound_balanced_pos {D : AugDag} {K : DagCache}
     {i n op unit k : ℕ} {fam : AugFamily}
     (hx : D.nodes[i]? = some (.balanced n op unit k fam)) (hk : 1 ≤ k)
-    (hop : K.outputCount op = 1) (hi : K.outputCount i = 1) :
+    (hi : K.outputCount i = 1) :
     OutPreBound D K i 1 := by
   rintro (_ | f) w hf _
   · omega
   unfold outPreimagesDesc; rw [hx]; dsimp only; rw [ite_eq_right (by omega)]
   refine ⟨_, rfl, (List.length_filter_le _ _).trans ?_⟩
-  split_ifs <;> simp [hop, hi]
+  simp [hi]
 
 /-! ### `ArgPrevOk` constructor lemmas -/
 
@@ -725,7 +727,7 @@ theorem argPrevOk_comp_subst {D : AugDag}
       refine Or.inr ⟨?_, fun k => hPred (f + 1) w k (by omega) hf (by omega) (by omega)⟩
       obtain _ | f := f
       · omega
-      simp [outPreimagesDesc, hxc, hwn]
+      simp [outPreimagesDesc, hxc, hwn, show w < n + 2 by omega]
 
 private theorem filter_interval_split (ts : List ℕ) (lo len : ℕ) :
     (ts.filter fun t => decide (lo ≤ t ∧ t < lo + len)).length =
@@ -3032,7 +3034,7 @@ private theorem buildTraceCheck_spec {D : AugDag} (hD : D.ChildrenEarlier) (hB :
     (argPrevOk_leaf (budget := budget) h4x)
   exact ⟨fun hd => ((hBS.1 hd).comp_right hD h3x).comp_right hD h7x,
     outPreBound_comp_one hD h7x hPreMid
-      (outPreBound_balanced_pos h6x (Nat.two_pow_pos d) hOpOut hAdjOut),
+      (outPreBound_balanced_pos h6x (Nat.two_pow_pos d) hAdjOut),
     (argPrevOk_comp_one hD hB hK h7x hPreMid hArgMid hArgAdj).mono
       (by simp [dagBalFuel]; omega)⟩
 

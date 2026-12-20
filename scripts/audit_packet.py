@@ -51,9 +51,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
+import bib_loader  # noqa: E402
 import check_hardness_assumptions as cha  # noqa: E402
 import check_hygiene  # noqa: E402
 import proof_lengths  # noqa: E402
+import sources_format  # noqa: E402
 import results_registry as rr  # noqa: E402
 
 REPOSITORY = rr.REPOSITORY
@@ -120,7 +122,6 @@ _YEAR_RE = re.compile(r"\b(19\d\d|20\d\d)\b")
 _PREPRINT_2026_KEY_RE = re.compile(r"(?:202[6-9]|(?<![0-9])2[6-9])(?=[A-Za-z]*$)")
 _CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
-_BIB_START_RE = re.compile(r"^@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,", re.M)
 
 
 def _normalize_url(url: str) -> str:
@@ -142,6 +143,7 @@ class BibEntry:
     end_line: int
     raw: str
     fields: dict[str, str]
+    source_file: str = "references.bib"
 
     @property
     def year(self) -> int | None:
@@ -198,78 +200,13 @@ class BibEntry:
         return False
 
 
-def _parse_bib_fields(body: str) -> dict[str, str]:
-    fields: dict[str, str] = {}
-    i = 0
-    n = len(body)
-    while i < n:
-        while i < n and body[i] in " \t\r\n,":
-            i += 1
-        if i >= n or body[i] == "}":
-            break
-        m = re.match(r"([A-Za-z][A-Za-z0-9_-]*)\s*=\s*", body[i:])
-        if not m:
-            nl = body.find("\n", i)
-            i = n if nl == -1 else nl + 1
-            continue
-        name = m.group(1).lower()
-        i += m.end()
-        if i >= n:
-            break
-        if body[i] == "{":
-            depth = 1
-            i += 1
-            start = i
-            while i < n and depth > 0:
-                if body[i] == "{":
-                    depth += 1
-                elif body[i] == "}":
-                    depth -= 1
-                i += 1
-            val = body[start : i - 1]
-        elif body[i] == '"':
-            i += 1
-            start = i
-            while i < n and not (body[i] == '"' and body[i - 1] != "\\"):
-                i += 1
-            val = body[start:i]
-            i += 1
-        else:
-            start = i
-            while i < n and body[i] not in ",}\r\n":
-                i += 1
-            val = body[start:i]
-        fields[name] = " ".join(val.split())
-    return fields
-
-
 def parse_bibtex(root: Path) -> dict[str, BibEntry]:
-    bib_path = root / "references.bib"
-    if not bib_path.is_file():
-        return {}
-    text = bib_path.read_text(encoding="utf-8")
     entries: dict[str, BibEntry] = {}
-    for match in _BIB_START_RE.finditer(text):
-        etype = match.group(1).lower()
-        key = match.group(2)
-        if etype in {"comment", "preamble", "string"}:
-            continue
-        brace_open = text.find("{", match.start())
-        depth = 1
-        i = brace_open + 1
-        n = len(text)
-        while i < n and depth > 0:
-            ch = text[i]
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-            i += 1
-        raw = text[match.start() : i].strip()
-        start_line = text.count("\n", 0, match.start()) + 1
-        end_line = text.count("\n", 0, i) + 1
-        fields = _parse_bib_fields(text[match.end() : max(match.end(), i - 1)])
-        entries[key] = BibEntry(key, etype, start_line, end_line, raw, fields)
+    for raw in bib_loader.iter_raw_entries(root, errors="strict"):
+        fields = bib_loader.parse_bib_fields(raw.body, normalize_ws=True)
+        entries[raw.key] = BibEntry(
+            raw.key, raw.entry_type, raw.line, raw.end_line, raw.raw, fields, raw.source_file
+        )
     return entries
 
 
@@ -279,10 +216,11 @@ class SourceNote:
     start_line: int
     end_line: int
     text: str
+    source_file: str = "manual/sources.md"
 
 
 class SourcesIndex:
-    """Fast lookup into `manual/sources.md` by key, alias, DOI, arXiv/ePrint, or URL."""
+    """Fast lookup into `manual/sources.md` and `manual/sources/*.md` by key, DOI, arXiv, or URL."""
 
     def __init__(self, root: Path):
         self.by_key: dict[str, SourceNote] = {}
@@ -290,39 +228,39 @@ class SourcesIndex:
         self.by_arxiv: dict[str, SourceNote] = {}
         self.by_eprint: dict[str, SourceNote] = {}
         self.by_url: dict[str, SourceNote] = {}
-        path = root / "manual/sources.md"
-        if not path.is_file():
-            return
-        text = path.read_text(encoding="utf-8")
-        headings = list(re.finditer(r"^##\s+(\S+)\s*$", text, re.M))
-        for idx, hm in enumerate(headings):
-            slug = hm.group(1)
-            sec_start = hm.start()
-            sec_end = headings[idx + 1].start() if idx + 1 < len(headings) else len(text)
-            body = text[hm.end() : sec_end].strip()
-            body = re.sub(r"\n*<a id=\"[^\"]+\"></a>\s*$", "", body).strip()
-            start_line = text.count("\n", 0, sec_start) + 1
-            end_line = start_line + max(0, text[sec_start:sec_end].rstrip().count("\n"))
-            note = SourceNote(slug, start_line, end_line, body)
-            self.by_key.setdefault(slug.lower(), note)
-            for token in _CODE_SPAN_RE.findall(body):
-                if re.fullmatch(r"[A-Za-z]+[0-9]{2,4}[A-Za-z0-9]*", token):
-                    self.by_key.setdefault(token.lower(), note)
-            for km in re.finditer(
-                r"\b(?:bibliography\s+key|Key)\s+`?([A-Za-z]+[0-9]{2,4}[A-Za-z0-9]*)`?", body
-            ):
-                self.by_key.setdefault(km.group(1).lower(), note)
-            for dm in _DOI_RE.finditer(body):
-                self.by_doi.setdefault(dm.group(0).rstrip(".").lower(), note)
-            for am in _ARXIV_RE.finditer(body):
-                base = re.sub(r"v\d+$", "", am.group(1).lower())
-                self.by_arxiv.setdefault(base, note)
-            for em in _EPRINT_RE.finditer(body):
-                self.by_eprint.setdefault(em.group(1).lower(), note)
-            for um in _URL_RE.finditer(body):
-                norm_u = _normalize_url(um.group(0))
-                if norm_u and not norm_u.startswith("github.com/cslib-community/cslib-frontier/"):
-                    self.by_url.setdefault(norm_u, note)
+        for rel, path in sources_format.iter_sources_files(root):
+            text = path.read_text(encoding="utf-8")
+            headings = list(re.finditer(r"^##\s+(\S+)\s*$", text, re.M))
+            line_no, prev_pos = 1, 0
+            for idx, hm in enumerate(headings):
+                slug = hm.group(1)
+                sec_start = hm.start()
+                line_no += text.count("\n", prev_pos, sec_start)
+                prev_pos = sec_start
+                sec_end = headings[idx + 1].start() if idx + 1 < len(headings) else len(text)
+                body = text[hm.end() : sec_end].strip()
+                body = re.sub(r"\n*<a id=\"[^\"]+\"></a>\s*$", "", body).strip()
+                end_line = line_no + max(0, text[sec_start:sec_end].rstrip().count("\n"))
+                note = SourceNote(slug, line_no, end_line, body, rel)
+                self.by_key.setdefault(slug.lower(), note)
+                for token in _CODE_SPAN_RE.findall(body):
+                    if re.fullmatch(r"[A-Za-z]+[0-9]{2,4}[A-Za-z0-9]*", token):
+                        self.by_key.setdefault(token.lower(), note)
+                for km in re.finditer(
+                    r"\b(?:bibliography\s+key|Key)\s+`?([A-Za-z]+[0-9]{2,4}[A-Za-z0-9]*)`?", body
+                ):
+                    self.by_key.setdefault(km.group(1).lower(), note)
+                for dm in _DOI_RE.finditer(body):
+                    self.by_doi.setdefault(dm.group(0).rstrip(".").lower(), note)
+                for am in _ARXIV_RE.finditer(body):
+                    base = re.sub(r"v\d+$", "", am.group(1).lower())
+                    self.by_arxiv.setdefault(base, note)
+                for em in _EPRINT_RE.finditer(body):
+                    self.by_eprint.setdefault(em.group(1).lower(), note)
+                for um in _URL_RE.finditer(body):
+                    norm_u = _normalize_url(um.group(0))
+                    if norm_u and not norm_u.startswith("github.com/cslib-community/cslib-frontier/"):
+                        self.by_url.setdefault(norm_u, note)
 
     def lookup(self, bib_key: str, bib: BibEntry | None) -> SourceNote | None:
         lower = bib_key.lower()
@@ -387,11 +325,11 @@ def assess_edition_pinning(bib: BibEntry | None, note: SourceNote | None) -> str
         lower = note.text.lower()
         sha = re.search(r"sha-256\s+`?([0-9a-f]{16,64})`?", note.text, re.I)
         if sha:
-            parts.append(f"PDF/source SHA-256 recorded in `manual/sources.md` (`{sha.group(1)[:16]}…`)")
+            parts.append(f"PDF/source SHA-256 recorded in `{note.source_file}` (`{sha.group(1)[:16]}…`)")
         elif "checked firsthand" in lower or "checked against" in lower or "read in " in lower:
-            parts.append("prior text inspection recorded in `manual/sources.md`")
+            parts.append(f"prior text inspection recorded in `{note.source_file}`")
         elif "not inspected" in lower or "bibliographic metadata only" in lower:
-            parts.append("WARNING: `manual/sources.md` notes full text was not previously inspected")
+            parts.append(f"WARNING: `{note.source_file}` notes full text was not previously inspected")
     else:
         parts.append("no `manual/sources.md` provenance entry matched")
     return "; ".join(parts) if parts else "standard bibliographic citation"
@@ -4685,7 +4623,7 @@ def build_packet(
             "bib_key": bkey,
             "source_theorem": ref.get("source_theorem"),
             "locator": ref.get("locator"),
-            "bib_file": "references.bib" if bib else None,
+            "bib_file": bib.source_file if bib else None,
             "bib_start_line": bib.start_line if bib else None,
             "bib_end_line": bib.end_line if bib else None,
             "bibtex": bib.raw if bib else None,
@@ -4695,7 +4633,7 @@ def build_packet(
             "edition_note": assess_edition_pinning(bib, snote),
             "sources_md": {
                 "heading": snote.heading,
-                "file": "manual/sources.md",
+                "file": snote.source_file,
                 "start_line": snote.start_line,
                 "end_line": snote.end_line,
                 "text": snote.text,
@@ -5009,7 +4947,7 @@ def render_packet_markdown(packet: dict) -> str:
         if sn:
             lines.extend([
                 "",
-                f"**Provenance note in `manual/sources.md`** "
+                f"**Provenance note in `{sn['file']}`** "
                 f"({_repo_link(sn['file'], sn['start_line'], sn['end_line'])}):",
                 "",
                 *(f"> {ln}" if ln else ">" for ln in sn["text"].splitlines()),

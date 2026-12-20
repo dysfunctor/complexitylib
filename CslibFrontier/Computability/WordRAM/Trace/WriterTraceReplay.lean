@@ -8,12 +8,25 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
-import all CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
-import all CslibFrontier.Computability.WordRAM.Trace.BinaryChoice
-import all CslibFrontier.Computability.WordRAM.Randomized.Defs
 
 /-!
 # Recovering final memory from a checked native job trace
+
+This comparison applies to programs with no `appendBit` instructions. The hypothesis that
+`Jobs.emit` succeeds at every register state is equivalent to that restriction. At any
+`appendBit` instruction, a state with the selected register set to 2 would fail, even if
+the actual path never visits that state. Native instructions, `beginJob` and `endJob`
+always emit successfully.
+
+## Main definitions
+
+* `haltMemory` replays the probes of a generated path and retains its halt word and memory.
+* `haltedMemory` reads the word and memory from a halted native configuration.
+
+## Main results
+
+* `haltMemory_generate_eq_replay` gives equality of the two optional results for every
+  slot assignment under the instruction restriction above.
 -/
 
 public section
@@ -25,14 +38,14 @@ open Jobs Probe
 variable {B : Basis} {r : ℕ}
 
 /-- Retain a halted run's actual word together with its replayed final memory. -/
-def haltMemory (mem : ℕ → ℕ) (path : Option (Generated r)) : Option (ℕ × (ℕ → ℕ)) :=
+@[expose] def haltMemory (mem : ℕ → ℕ) (path : Option (Generated r)) : Option (ℕ × (ℕ → ℕ)) :=
   path.bind fun z =>
     match z.result with
     | .halt v => (replayMemory z.log mem).map fun m => (v, m)
     | _ => none
 
 /-- Retain the output word and all memory when the native clock has halted. -/
-def haltedMemory : RandCfg r → Option (ℕ × (ℕ → ℕ))
+@[expose] def haltedMemory : RandCfg r → Option (ℕ × (ℕ → ℕ))
   | .halted v d => some (v, d.mem)
   | _ => none
 
@@ -85,7 +98,7 @@ private theorem restored_mem_agrees (w : ℕ) (p : Program B r) (s : Registers r
     · contradiction
 
 private theorem generate_halt_replay (w : ℕ) (p : List (Instruction B r))
-    (hcmd : ∀ s : Registers r, emit p s = some []) (t : ℕ) (xs : Fin t → Slot w)
+    (hcmd : ∀ s : Registers r, ∃ es, emit p s = some es) (t : ℕ) (xs : Fin t → Slot w)
     (c : RandCfg r) (mem : ℕ → ℕ) (hc : MemoryAgrees c mem) :
     haltMemory mem (generate w p t xs (view c)) =
       (replay w (erase p) t xs c).bind haltedMemory := by
@@ -112,36 +125,30 @@ private theorem generate_halt_replay (w : ℕ) (p : List (Instruction B r))
       change haltMemory mem (generate w p (t + 1) xs (.next s)) =
         (replay w (erase p) (t + 1) xs (.running (s.attach mem))).bind haltedMemory
       rw [replay, checkSlot_running]
-      simp only [generate_next, hcmd, Option.bind_some]
-      change haltMemory mem (if (loadAddress (erase p) s).isSome ∨ x.2.val = 0 then
-        (localTick w (erase p) s x.2.val x.1).bind (fun u =>
-          (generate w p t qs u).map (consLog [] (probes (erase p) s x.2.val))) else none) =
-        (((if (loadAddress (erase p) s).isSome ∨ x.2.val = 0 then
-          replayMemory (probes (erase p) s x.2.val) mem else none).bind
-          (fun m' => (localTick w (erase p) s x.2.val x.1).map
-            (fun u => RandCfg.ofOutcome (s.attach mem).data (restore m' u)))).bind
-          (fun d => replay w (erase p) t qs d)).bind haltedMemory
+      obtain ⟨es, he⟩ := hcmd s
+      simp only [generate, generateWith, nativeEvent, he, Option.bind_eq_bind, Option.bind_some]
       by_cases hg : (loadAddress (erase p) s).isSome ∨ x.2.val = 0
       · rw [ite_eq_left hg, ite_eq_left hg]
         cases hu : localTick w (erase p) s x.2.val x.1 with
         | none =>
           cases replayMemory (probes (erase p) s x.2.val) mem <;> simp [haltMemory]
         | some u =>
-          rw [Option.bind_some, haltMemory_cons]
+          simp only [Option.bind_some, haltMemory_cons]
           cases hm : replayMemory (probes (erase p) s x.2.val) mem with
           | none => rfl
           | some m' =>
             have hb := restored_mem_agrees w (erase p) s x.2.val x.1 u hu mem m' hg hm
             have hh := ih qs _ m' hb
-            rw [(view_restore s mem m' u).1] at hh
-            simpa only [Option.bind_some, Option.map_some] using hh
+            cases u <;> simpa only [Option.bind_some, Option.map_some, view, restore,
+              RandCfg.ofOutcome, Registers.attach, generate] using hh
       · rw [ite_eq_right hg, ite_eq_right hg]
         rfl
 
-/-- In a checked clock with no job instructions, verifying all native probe claims and
-retaining final memory gives the exact same result as native slot replay. -/
+/-- For programs without `appendBit`, checking the generated probe log gives the same halt
+word and final memory as native slot replay. The premise requires emission to succeed at
+every register state, equivalently excluding every `appendBit` instruction, even off the path. -/
 theorem haltMemory_generate_eq_replay (w : ℕ) (p : List (Instruction B r))
-    (hcmd : ∀ s : Registers r, emit p s = some []) (t : ℕ) (xs : Fin t → Slot w)
+    (hcmd : ∀ s : Registers r, ∃ es, emit p s = some es) (t : ℕ) (xs : Fin t → Slot w)
     (s : Registers r) (mem : ℕ → ℕ) :
     haltMemory mem (generate w p t xs (.next s)) =
       (replay w (erase p) t xs (.running (s.attach mem))).bind haltedMemory :=

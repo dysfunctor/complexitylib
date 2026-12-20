@@ -130,8 +130,7 @@ theorem exec (idx : (plan L N).RawIndex S degree rate C I) (e : D ≃ Fin (Finty
     (Nat.add_le_add_left (Nat.mul_le_mul_right rc (regionIndex n r x).isLt.le) raw)
   obtain ⟨d, check, dm, ok⟩ := NativeRefreshDecoder.exec idx (regionIndex n r) e (Nat.two_pow_pos _)
     degreePos (Nat.pos_of_ne_zero (fun h => den (by simp [h]))) words old raw copies W c.mem
-    oldAt rawReads countAt (blockWidth_le W bound) (valueFit.of_le (by omega))
-    (copyFit.of_le (Nat.le_add_left ..))
+    oldAt rawReads countAt (blockWidth_le W bound)
     oldFit (cap.spanRaw.of_le (Nat.le_add_right ..)) copyFit space
   obtain ⟨y, run, regs, memory⟩ := NativeOrdered.followedBy_exec_right
     (regs := (NativeAdmissionLoop.initial

@@ -53,8 +53,8 @@ the same layout reach the same level and are equal. -/
 theorem eq_of_layout {B₁ B₂ : Level (n * 2 ^ tagBits (2 ^ j)) out r}
     (s₁ : ShrinkVertexStep A B₁) (s₂ : ShrinkVertexStep A B₂) (h : s₁.layout = s₂.layout) :
     B₁ = B₂ ∧ HEq s₁ s₂ := by
-  obtain ⟨g₁, c₁, cm₁, ir₁, l₁, or₁⟩ := s₁
-  obtain ⟨g₂, c₂, cm₂, ir₂, l₂, or₂⟩ := s₂
+  obtain ⟨g₁, c₁, l₁, or₁⟩ := s₁
+  obtain ⟨g₂, c₂, l₂, or₂⟩ := s₂
   subst c₁ c₂
   change l₁ = l₂ at h
   subst h

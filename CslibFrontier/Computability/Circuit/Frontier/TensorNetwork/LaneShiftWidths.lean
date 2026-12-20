@@ -118,8 +118,8 @@ theorem demandAt_motifAt_congr {out₁ out₂ : ℕ} {B₁ : Level (n * 2 ^ tagB
         (s₂.motifAt i) =
       (relativeBundleOrder s₁.geometry).demandAt (WidthNetwork.width (s₁.inputNetwork N))
         (s₁.motifAt i) := by
-  obtain ⟨g₁, c₁, _, _, _, _⟩ := s₁
-  obtain ⟨g₂, c₂, _, _, _, _⟩ := s₂
+  obtain ⟨g₁, c₁, _, _⟩ := s₁
+  obtain ⟨g₂, c₂, _, _⟩ := s₂
   subst c₁ c₂
   rfl
 

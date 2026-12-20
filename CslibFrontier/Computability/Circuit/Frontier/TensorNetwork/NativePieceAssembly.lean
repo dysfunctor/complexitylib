@@ -86,8 +86,8 @@ theorem PieceImage.of_other {K : Type} {n j r out out' : ℕ}
     {step : ShrinkVertexStep A B} (other : ShrinkVertexStep A B')
     {N : A.Network K} {desc : ℕ} {mem : ℕ → ℕ}
     (image : PieceImage step N desc mem) : PieceImage other N desc mem := by
-  obtain ⟨G, canon, commute, route, first, output⟩ := step
-  obtain ⟨H, same, commute', route', first', output'⟩ := other
+  obtain ⟨G, canon, first, output⟩ := step
+  obtain ⟨H, same, first', output'⟩ := other
   subst G
   subst H
   exact ⟨image.before, image.ordered, image.offsets⟩

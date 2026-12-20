@@ -76,9 +76,9 @@ theorem last_run (v : T.Valid) {i t : Params}
 
 private theorem source_exists {n j r out : ℕ} (A : Level n (2 ^ j) (shrinkBits j r)) :
     ∃ F : Level (n * 2 ^ tagBits (2 ^ j)) out r, Nonempty (ShrinkVertexStep A F) := by
-  obtain ⟨commute, old, layouts⟩ := A.canonical_shrink supplyOrder
+  obtain ⟨_, _, layouts⟩ := A.canonical_shrink supplyOrder
   obtain ⟨F, route⟩ := layouts false out
-  exact ⟨F, ⟨⟨A.shrinkGeometry, rfl, commute, old, false, route⟩⟩⟩
+  exact ⟨F, ⟨⟨A.shrinkGeometry, rfl, false, route⟩⟩⟩
 
 /-- The hypotheses for an interior label pass are public address and word bounds. -/
 structure LinkRoom (w : ℕ) (f : FrameLayout) (suffix : ℕ) : Prop where

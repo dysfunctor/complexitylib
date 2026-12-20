@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifFrame
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyNativeWeightedBucket
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifFrame
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMotifSlice
 
 /-!
 # Physical tape references of the private bucket descriptor
@@ -258,7 +256,7 @@ theorem rawFrame_encoding_length_le {ports f c ext hid m : ℕ} (head suffix : L
     have hTape : ext + hid ≤ cap := by dsimp only [cap]; omega
     have h := hi.trans hTape
     exact ⟨hCap.of_le (by omega), hCap.of_le (by omega), hCap.of_le (by omega)⟩
-  have hDesc := RawFrame.encoding_length F hHead' hSuffix'
+  have hDesc := RawFrame.encoding_length F hHead'.2 hSuffix'.2
     (show Fits cap F.scratch from Nat.two_pow_pos _) hFields
   change (RawFrame.encoding F).length ≤
     (List.ofFn pub).length + (head.length + suffix.length) * (4 * cap + 2) +
@@ -284,9 +282,8 @@ theorem rawFrame_cost_le {ports f c ext hid : ℕ} (head suffix : List ℕ)
     exact ⟨hCap.of_le (by omega), hCap.of_le (by omega), hCap.of_le (by omega)⟩
   have hCost := frameCost_le F (List.ofFn guess) hFields hEndpoint
   have hExterior : ext ≤ (RawFrame.encoding F).length := by
-    change ext ≤ (frameRepEncoding F.rep).length
-    simp only [RawFrame.rep, length_encProd, encBits_apply, F, rawFrame, List.length_ofFn]
-    omega
+    simpa only [encBits_apply, F, rawFrame, List.length_ofFn] using
+      RawFrame.encoding_exterior_length_le F
   have hLen : cap ≤ (framedInput (F, List.ofFn guess)).length := by
     change cap ≤ (encProd RawFrame.encoding encBits (F, List.ofFn guess)).length
     simp only [length_encProd, encBits_apply, List.length_ofFn, cap]

@@ -12,7 +12,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.AugmentedPublicGraph
 import all CslibFrontier.Computability.WordRAM.Trace.PublicSlotTape
 import all CslibFrontier.Computability.WordRAM.Trace.PublicStreamPipeline
 import all CslibFrontier.Computability.WordRAM.Trace.SlotInstaller
-import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
+import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
 import all CslibFrontier.Computability.WordRAM.Trace.StreamFinalRead
 

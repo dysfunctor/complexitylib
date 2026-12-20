@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Finset.Expect
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogisticBias
 public import CslibFrontier.Probability.SiteDistance
 public import CslibFrontier.Probability.FlagCone
+public import CslibFrontier.Probability.ExteriorStar
 import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Vandermonde
 
 /-!
@@ -115,7 +116,7 @@ private theorem sample_endpoints (a d : ℝ) (hd : 0 ≤ d) (q : ℕ) (x : ℝ) 
 /-- The finite site flag whose scalar representative rounds to the nearest grid point.
 The thresholds are at cell midpoints and the displayed values are cell endpoints. -/
 private noncomputable def midpointFlag (y : Y) (a d : ℝ) (hd : 0 ≤ d) (q : ℕ) : Flag K (Y × ℝ) :=
-  siteFlag y (boundaries a d) (mono_boundaries a hd) q (endpoints a d hd)
+  siteFlag y (boundaries a d) q (endpoints a d hd)
 
 private theorem pairing_midpointFlag (y : Y) (Q : Flag K (Y × ℝ)) (a d : ℝ) (hd : 0 ≤ d)
     (q : ℕ) :
@@ -129,7 +130,7 @@ private theorem pairing_midpointFlag (y : Y) (Q : Flag K (Y × ℝ)) (a d : ℝ)
   rw [sum_range_succ', add_comm, Finset.mul_sum]
   congr 1
   · have hz : delta F.lev 0 = a := by
-      refine (delta_siteFlag y (mono_boundaries a hd) (Nat.zero_lt_succ q)
+      refine (delta_siteFlag y (boundaries a d) (Nat.zero_lt_succ q)
         (endpoints a d hd)).trans ?_
       change a + (0 : ℕ) * d = a
       simp
@@ -138,11 +139,12 @@ private theorem pairing_midpointFlag (y : Y) (Q : Flag K (Y × ℝ)) (a d : ℝ)
   refine sum_congr rfl fun k hk => ?_
   have hk' := mem_range.mp hk
   rw [show delta F.lev (k + 1) = d from
-    (delta_siteFlag y (mono_boundaries a hd) (by omega : k + 1 < q + 1) (endpoints a d hd)).trans
+    (delta_siteFlag y (boundaries a d) (by omega : k + 1 < q + 1) (endpoints a d hd)).trans
       (delta_endpoints a d hd k)]
   congr 1
   refine sum_congr rfl fun l _ => congrArg _ ?_
-  exact (V.dim_siteFlag_inf y (mono_boundaries a hd) hk' (Q.thr l)).trans (by rw [boundary_succ])
+  exact (V.dim_siteFlag_inf y (mono_boundaries a hd) (levels := endpoints a d hd)
+    hk' (Q.thr l)).trans (by rw [boundary_succ])
 
 private theorem mean_indicator_pair (y : Y) (Q : Flag K (Y × ℝ)) {M : ℝ} (hM : 0 < M)
     (s : ℝ) {q : ℕ} (hq : 0 < q) :

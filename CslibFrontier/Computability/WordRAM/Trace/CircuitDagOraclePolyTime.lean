@@ -36,6 +36,7 @@ graph and its circuit.
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime
 
+open Cslib.Algorithms.Lean
 open Circuits Circuits.Boolean Circuits.Boolean.WireExpr Circuits.Boolean.Dag
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.Compiler
@@ -272,7 +273,7 @@ def argPrevStep (par : ArgPrevPar) : ArgPrevState → ArgPrevState
       if n ≤ w then
         let g := w - n
         if g < fam.sizeSum m then
-          let t := dagLocate fam.sizeSum m g
+          let t := locateBlock fam.sizeSum m g
           let aOff := fam.aritySum t
           let sOff := fam.sizeSum t
           if k ≤ aOff then .ret .miss r ks
@@ -1130,13 +1131,13 @@ private theorem dagPropagatePrev_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     | polytime)
 
 @[local fun_prop]
-private theorem dagLocate_sizeSum_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+private theorem locateBlock_sizeSum_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {fam : γ → AugFamily} {m g : γ → ℕ}
     (hfam : ComputableInPolyTime fam encIn eAugFamily)
     (hm : ComputableInPolyTime m encIn encNat)
     (hg : ComputableInPolyTime g encIn encNat) :
-    ComputableInPolyTime (fun x => dagLocate (fam x).sizeSum (m x) (g x)) encIn encNat :=
-  dagLocate_polyTime hfam hm hg
+    ComputableInPolyTime (fun x => locateBlock (fam x).sizeSum (m x) (g x)) encIn encNat :=
+  locateBlock_polyTime hfam hm hg
     (augFamily_sizeSum_polyTime (fst eAugFamily encNat) (snd eAugFamily encNat))
 
 @[local fun_prop]

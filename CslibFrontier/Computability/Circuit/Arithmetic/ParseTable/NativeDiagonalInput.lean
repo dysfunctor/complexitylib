@@ -7,7 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CharTwoColumnResources
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedColumnResources
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeBoundaryDescription
 public import CslibFrontier.Computability.WordRAM.Trace.AdviceRecords
 import CslibFrontier.Foundations.Logic.Function.FoldlUpdate

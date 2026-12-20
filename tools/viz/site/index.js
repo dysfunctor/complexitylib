@@ -67,9 +67,32 @@
       int, H.standards, 0, 0, sub, "standards.html");
   }
 
+  if (H.quality_proof_lines != null) {
+    const campSaved = H.quality_campaign_saved;
+    const refSaved = H.quality_refactor_saved;
+    const sub = `<b>${Number(H.quality_grind_pct || 0).toFixed(1)}%</b> grind · ` +
+      `<b>${int(H.quality_monoliths_1500 || 0)}</b> ≥1.5K` +
+      (campSaved != null ? ` · <b>${signed(-campSaved, human)}</b> #18835` : "") +
+      (refSaved != null ? ` · <b>${signed(-refSaved, human)}</b> refactors` : "");
+    tile("Quality observatory", null,
+      `proof lines (median ${H.quality_proof_median ?? 0}, p95 ${H.quality_proof_p95 ?? 0}) · 6 health metrics`,
+      human, H.quality_proof_lines, 0, 0, sub, "quality.html");
+  }
+
   tile("Commits, last 24 hours", rows.map((r) => r.commits), "touching Lean files; trend per UTC day",
     int, R.commits["1"], 0, 0, `<b>${int(R.commits["7"])}</b> in 7 days`,
     meta.prs ? "prs.html" : "#what-changed");
+
+  if (H.arch_area_pairs != null) {
+    const leaks = H.arch_upward_leaks || 0;
+    const crit = H.arch_critical_hubs || 0;
+    const mono = H.arch_monoliths_gt_2000 || 0;
+    tile("Architecture bridges", null,
+      "layered area graph, Foundations upward leaks, hubs & monolith burn-down",
+      int, H.arch_area_pairs, 0, 0,
+      `<b>${int(leaks)}</b> upward leaks · <b>${int(crit)}</b> ≥1K hubs · <b>${int(mono)}</b> &gt;2K monoliths`,
+      "architecture.html");
+  }
 
   const auditBooks = data.audit_books || Object.keys(data.audit_daily).map((k) => ({
     key: k,

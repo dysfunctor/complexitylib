@@ -41,6 +41,8 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.PositiveRealCertificate
 
 open Complex Matrix Cslib.LinearAlgebra
+open Cslib.ForMathlib.Matrix (IsHurwitz)
+open Cslib.ForMathlib.LTISystem (IsPassive sinusoid feedback wellPosed_of_D_eq_zero)
 open scoped ComplexOrder
 
 /-! ### A passive RLC one-port -/
@@ -58,7 +60,7 @@ def rlcCert : PositiveRealCert :=
 theorem rlc_check : rlcCert.check rlc = true := by decide +kernel
 
 /-- **The RLC one-port is passive**: `∫₀ᵀ ⟪u, y⟫ ≥ 0` from rest, for every continuous input. -/
-example : rlc.toSystem.IsPassive := PositiveRealCert.isPassive rlc_check
+example : IsPassive rlc.toSystem := PositiveRealCert.isPassive rlc_check
 
 /-- A Lyapunov certificate for `A`: `P = [[6, 4], [4, 7]]` with `-(Aᵀ P + P A) = 8 I`. -/
 def rlcStable : LyapunovCert := ⟨⟨[[1], [2 / 3, 1]], [6, 13 / 3]⟩, ⟨[[1], [0, 1]], [8, 8]⟩⟩
@@ -96,21 +98,21 @@ theorem opamp_witness_half : opampWitnessHalf.checkPassivity opamp = true := by 
 theorem opamp_stable : (⟨⟨[[1]], [1]⟩, ⟨[[1]], [2]⟩⟩ : LyapunovCert).check 1 opamp.A [[1]] = true :=
   by decide +kernel
 
-theorem opamp_isHurwitz : opamp.toSystem.A.IsHurwitz :=
+theorem opamp_isHurwitz : IsHurwitz opamp.toSystem.A :=
   isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check opamp_stable)
 
 /-- **The op-amp model is not passive.** -/
-example : ¬ opamp.toSystem.IsPassive :=
+example : ¬ IsPassive opamp.toSystem :=
   opampWitness.not_isPassive opamp_witness opamp_isHurwitz
 
 /-- **A violating sinusoid.** From rest, `u(t) = cos (t / 2)` delivers net power over every long
 horizon. -/
 example {x : ℝ → Fin 1 → ℝ} (hx : opamp.toSystem.IsSolutionOn
-    (LTISystem.sinusoid (opampWitnessHalf.vec 1) (opampWitnessHalf.ω : ℝ)) x (Set.Ici 0))
+    (sinusoid (opampWitnessHalf.vec 1) (opampWitnessHalf.ω : ℝ)) x (Set.Ici 0))
     (hx₀ : x 0 = 0) :
-    ∃ T₀, ∀ T ≥ T₀, ∫ t in 0..T, LTISystem.sinusoid (opampWitnessHalf.vec 1) (1 / 2) t ⬝ᵥ
+    ∃ T₀, ∀ T ≥ T₀, ∫ t in 0..T, sinusoid (opampWitnessHalf.vec 1) (1 / 2) t ⬝ᵥ
       (opamp.toSystem.C *ᵥ x t +
-        opamp.toSystem.D *ᵥ LTISystem.sinusoid (opampWitnessHalf.vec 1) (1 / 2) t) < 0 := by
+        opamp.toSystem.D *ᵥ sinusoid (opampWitnessHalf.vec 1) (1 / 2) t) < 0 := by
   simpa [opampWitnessHalf] using opampWitnessHalf.exists_integral_lt_zero opamp_witness_half
     opamp_isHurwitz (Or.inl (by norm_num [opampWitnessHalf])) hx hx₀
 
@@ -120,8 +122,8 @@ example {x : ℝ → Fin 1 → ℝ} (hx : opamp.toSystem.IsSolutionOn (fun _ => 
     (hx₀ : x 0 = 0) :
     ∃ T₀, ∀ T ≥ T₀, ∫ t in 0..T, (fun _ => (1 : ℝ)) ⬝ᵥ
       (opamp.toSystem.C *ᵥ x t + opamp.toSystem.D *ᵥ fun _ => 1) < 0 := by
-  have hu : LTISystem.sinusoid (opampWitness.vec 1) (opampWitness.ω : ℝ) = fun _ _ => 1 := by
-    ext t j; simp [LTISystem.sinusoid, opampWitness, GainWitness.vec]
+  have hu : sinusoid (opampWitness.vec 1) (opampWitness.ω : ℝ) = fun _ _ => 1 := by
+    ext t j; simp [sinusoid, opampWitness, GainWitness.vec]
   have := opampWitness.exists_integral_lt_zero opamp_witness opamp_isHurwitz (Or.inr fun _ => rfl)
     (x := x) (by rwa [hu]) hx₀
   simpa [hu] using this
@@ -150,7 +152,7 @@ theorem port₁_check : port₁Cert.check port₁ = true := by decide +kernel
 theorem port₂_check : port₂Cert.check port₂ = true := by decide +kernel
 
 /-- **Each port alone is passive.** -/
-example : port₁.toSystem.IsPassive ∧ port₂.toSystem.IsPassive :=
+example : IsPassive port₁.toSystem ∧ IsPassive port₂.toSystem :=
   ⟨PositiveRealCert.isPassive port₁_check, PositiveRealCert.isPassive port₂_check⟩
 
 /-- The single-port witnesses at `ω = 0` are rejected. -/
@@ -168,11 +170,11 @@ theorem twoPort_stable :
       [[1, 0], [0, 1]] = true := by
   decide +kernel
 
-theorem twoPort_isHurwitz : twoPort.toSystem.A.IsHurwitz :=
+theorem twoPort_isHurwitz : IsHurwitz twoPort.toSystem.A :=
   isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check twoPort_stable)
 
 /-- **The two-port is not passive**, although each of its ports is. -/
-example : ¬ twoPort.toSystem.IsPassive :=
+example : ¬ IsPassive twoPort.toSystem :=
   twoPortWitness.not_isPassive twoPort_witness twoPort_isHurwitz
 
 /-- A purely imaginary phasor at `ω = 0`, `v = i (1, -1)`, also has negative power; its own
@@ -184,7 +186,7 @@ theorem twoPort_witness_im : twoPortWitnessIm.checkPassivity twoPort = true ∧
     (⟨0, [1, 1], [1, -1]⟩ : GainWitness).checkPassivity twoPort = false := by
   decide +kernel
 
-example : ¬ twoPort.toSystem.IsPassive :=
+example : ¬ IsPassive twoPort.toSystem :=
   twoPortWitnessIm.not_isPassive twoPort_witness_im.1 twoPort_isHurwitz
 
 /-! ### Feedback -/
@@ -192,8 +194,8 @@ example : ¬ twoPort.toSystem.IsPassive :=
 theorem port₁_wf : port₁.check = true := by decide +kernel
 
 /-- **The negative-feedback loop of port 1 and the RLC one-port is passive.** -/
-example : (port₁.toSystem.feedback rlc.toSystem (-1)
-    (LTISystem.wellPosed_of_D_eq_zero _ _ (port₁.toSystem_D port₁_wf))).IsPassive :=
+example : IsPassive (feedback port₁.toSystem rlc.toSystem (-1)
+    (wellPosed_of_D_eq_zero _ _ (port₁.toSystem_D port₁_wf))) :=
   PositiveRealCert.isPassive_feedback port₁_check rlc_check _
 
 end CslibFrontierTests.PositiveRealCertificate

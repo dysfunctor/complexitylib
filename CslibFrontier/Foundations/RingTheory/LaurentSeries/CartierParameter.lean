@@ -31,9 +31,9 @@ field embeddings between perfect coefficient fields of the same exponential char
 
 public section
 
-namespace LaurentSeries
+namespace Cslib.ForMathlib.LaurentSeries
 
-open HahnSeries Finset Cslib.RingTheory.LaurentSeries
+open _root_.LaurentSeries HahnSeries Finset Cslib.RingTheory.LaurentSeries
 open scoped LaurentSeries
 
 variable {R : Type*} [CommRing R]
@@ -311,4 +311,4 @@ theorem cartier_map {K : Type*} [Field K] [ExpChar K p]
   | zero => simp only [cartier_zero_apply]
   | succ u ih => rw [cartier_succ, cartier_succ p u f, step, ih]
 
-end LaurentSeries
+end Cslib.ForMathlib.LaurentSeries

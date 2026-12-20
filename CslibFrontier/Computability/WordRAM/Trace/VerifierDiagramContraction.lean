@@ -344,8 +344,7 @@ private theorem incidenceCells_mem_range_endpoint_iff
   let D := rectangleDiagram C checker processor src n R count hn hh hp pins hpin description hcap
   let P := incidenceCells (C := C) (by omega) hh ((Nat.le_add_right ..).trans hcap)
   have hsrc (i : Fin (count * (n / 8))) : D.endpoint (Fin.natAdd _ i, 0) =
-      P (outputVertex C (pins i)
-        (nativeLayout C (rectangle C checker processor src n R).circuitBase).consumers, 1) :=
+      P (outputVertex C (pins i), 1) :=
     rectangleDiagram_source hn hh hp pins hpin description hcap i
   constructor
   · rintro ⟨⟨u, j⟩, hu⟩

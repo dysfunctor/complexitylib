@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeFreeDiagramWindow
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedBoundaryColumn
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CharTwoColumnResources
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedColumnResources
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordClock
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 

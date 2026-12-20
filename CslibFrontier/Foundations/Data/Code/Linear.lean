@@ -8,16 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.Basic
+public import CslibFrontier.Foundations.Data.Code.CoordinateErasures
 public import Mathlib.Algebra.Module.Submodule.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Pi
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.BitString.Parity.Complete
+import CslibFrontier.Foundations.Data.Code.ErasureDistance
 import CslibFrontier.Foundations.Data.Hamming
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.SetTheory.Cardinal.Finite
 
 /-!
@@ -66,8 +66,10 @@ code, `A(n, 2 t + 1) = A(n + 1, 2 t + 2)`
   `min (2 d₁) d₂`.
 * `Cslib.Code.card_linearCode_eq_pow_finrank`, `Cslib.Code.rate_linearCode_eq_finrank_div_card`:
   cardinality and rate of linear codes over finite fields.
-* `Cslib.Code.hammingNorm_extend`, `Cslib.Code.le_minDist_shorten`: shortening preserves Hamming
-  weights and cannot decrease minimum distance.
+* `Cslib.Code.disagreementsOutside_extend`, `Cslib.Code.hammingDist_extend`,
+  `Cslib.Code.hammingNorm_extend`: extending by zero transports the unerased error positions
+  and preserves distance and weight.
+* `Cslib.Code.le_minDist_shorten`: shortening cannot decrease minimum distance.
 * `Cslib.Code.minDist_le_minDist_puncture_add`: puncturing lowers the minimum distance by at most
   the number of deleted coordinates.
 * `Cslib.Code.exists_card_eq_and_two_mul_add_one_le_minDist_iff`: binary codes of odd minimum
@@ -123,41 +125,32 @@ theorem minDist_image2_sumElim_add {C₁ C₂ : Set (ι → M)} (h₁ : C₁.Non
     minDist (Set.image2 (fun u v => Sum.elim u (u + v)) C₁ C₂) =
       min (2 * minDist C₁) (minDist C₂) := by
   refine le_antisymm (le_min ?_ ?_) (le_minDist_iff.2 ?_)
-  · obtain ⟨v, hv⟩ := h₂
-    by_cases h : C₁.Nontrivial
-    · obtain ⟨u, hu, u', hu', huu', hd⟩ := exists_hammingDist_eq_minDist h
+  · rcases C₁.subsingleton_or_nontrivial with h | h
+    · simp [minDist_eq_top_iff.2 h]
+    · obtain ⟨v, hv⟩ := h₂
+      obtain ⟨u, hu, u', hu', huu', hd⟩ := exists_hammingDist_eq_minDist h
       refine (minDist_le_hammingDist (Set.mem_image2_of_mem hu hv) (Set.mem_image2_of_mem hu' hv)
-        fun h => huu' (by simpa using congrArg (fun w => w ∘ Sum.inl) h)).trans_eq ?_
-      simp only [hammingDist_sum_type, Sum.elim_inl, Sum.elim_inr]
-      rw [hammingDist_add_right, ← hd]
-      push_cast
-      ring
-    · rw [minDist_eq_top_iff.2 (Set.not_nontrivial_iff.1 h)]
-      simp
+        fun h => huu' (by simpa using congrArg (· ∘ Sum.inl) h)).trans_eq ?_
+      simp only [hammingDist_sum_type, Sum.elim_inl, Sum.elim_inr, hammingDist_add_right, ← hd,
+        Nat.cast_add, two_mul]
   · obtain ⟨u, hu⟩ := h₁
-    by_cases h : C₂.Nontrivial
-    · obtain ⟨v, hv, v', hv', hvv', hd⟩ := exists_hammingDist_eq_minDist h
-      refine (minDist_le_hammingDist (Set.mem_image2_of_mem hu hv) (Set.mem_image2_of_mem hu hv')
-        fun h => hvv' (by simpa using congrArg (fun w => w ∘ Sum.inr) h)).trans_eq ?_
-      simp only [hammingDist_sum_type, Sum.elim_inl, Sum.elim_inr]
-      rw [hammingDist_self, zero_add, hammingDist_add_left, hd]
-    · rw [minDist_eq_top_iff.2 (Set.not_nontrivial_iff.1 h)]
-      exact le_top
+    refine le_minDist_iff.2 fun v hv v' hv' hvv' =>
+      (minDist_le_hammingDist (Set.mem_image2_of_mem hu hv) (Set.mem_image2_of_mem hu hv')
+        fun h => hvv' (by simpa using congrArg (· ∘ Sum.inr) h)).trans_eq ?_
+    simp only [hammingDist_sum_type, Sum.elim_inl, Sum.elim_inr, hammingDist_self, zero_add,
+      hammingDist_add_left]
   · rintro _ ⟨u, hu, v, hv, rfl⟩ _ ⟨u', hu', v', hv', rfl⟩ hne
     simp only [hammingDist_sum_type, Sum.elim_inl, Sum.elim_inr]
     by_cases hvv : v = v'
     · subst hvv
-      have huu : u ≠ u' := by rintro rfl; exact hne rfl
+      have := minDist_le_hammingDist hu hu' fun h => hne (h ▸ rfl)
       rw [hammingDist_add_right]
-      have := minDist_le_hammingDist hu hu' huu
       push_cast
       exact (min_le_left _ _).trans (two_mul (minDist C₁) ▸ add_le_add this this)
-    · refine (min_le_right _ _).trans ((minDist_le_hammingDist hv hv' hvv).trans ?_)
-      have h3 : hammingDist (u' + v') (u + v') = hammingDist u u' := by
-        rw [hammingDist_add_right, hammingDist_comm]
-      have := hammingDist_triangle (u + v) (u' + v') (u + v')
-      rw [hammingDist_add_left, h3] at this
-      exact_mod_cast this.trans_eq (add_comm _ _)
+    · have htri := hammingDist_triangle (u + v) (u' + v') (u + v')
+      rw [hammingDist_add_left, hammingDist_add_right, hammingDist_comm u' u] at htri
+      exact (min_le_right _ _).trans
+        ((minDist_le_hammingDist hv hv' hvv).trans (by exact_mod_cast htri.trans_eq (add_comm _ _)))
 
 end PlotkinSum
 
@@ -193,13 +186,10 @@ section KerBounds
 theorem card_pow_le_card_ker_mul {ι κ R : Type*} [Fintype ι] [Fintype κ] [Ring R] [Fintype R]
     (f : (ι → R) →ₗ[R] (κ → R)) :
     Fintype.card R ^ Fintype.card ι ≤ Nat.card f.ker * Fintype.card R ^ Fintype.card κ := by
-  have h := AddSubgroup.card_ker_mul_card_range f.toAddMonoidHom
-  have hrange : Nat.card f.toAddMonoidHom.range ≤ Fintype.card R ^ Fintype.card κ :=
-    (Nat.card_le_card_of_injective _ Subtype.val_injective).trans_eq <| by
-      rw [Nat.card_fun, Nat.card_eq_fintype_card (α := R), Nat.card_eq_fintype_card (α := κ)]
-  rw [show Nat.card f.toAddMonoidHom.ker = Nat.card f.ker from rfl, Nat.card_fun,
-    Nat.card_eq_fintype_card (α := R), Nat.card_eq_fintype_card (α := ι)] at h
-  exact h ▸ Nat.mul_le_mul_left _ hrange
+  have h := (AddSubgroup.card_ker_mul_card_range f.toAddMonoidHom).symm.le.trans
+    (Nat.mul_le_mul_left _ (Nat.card_le_card_of_injective _ Subtype.val_injective))
+  simpa only [show Nat.card f.toAddMonoidHom.ker = Nat.card f.ker from rfl, Nat.card_fun,
+    Nat.card_eq_fintype_card] using h
 
 /-- Over a finite ring `R` (`|R| ≥ 1`), `|R| ^ (|ι| - |κ|) ≤ |ker f|`. -/
 theorem pow_sub_le_card_ker {ι κ R : Type*} [Fintype ι] [Fintype κ] [Ring R] [Fintype R]
@@ -217,10 +207,10 @@ theorem one_sub_card_div_card_le_rate_ker {ι κ R : Type*} [Fintype ι] [Fintyp
     1 - (Fintype.card κ : ℝ) / Fintype.card ι ≤ rate (f.ker : Set (ι → R)) := by
   have hpos : (0 : ℝ) < Nat.card f.ker := by exact_mod_cast Nat.card_pos (α := f.ker)
   have hR : (1 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.one_lt_card
-  have hpow : (Fintype.card R : ℝ) ^ Fintype.card ι ≤
-      Nat.card f.ker * (Fintype.card R : ℝ) ^ Fintype.card κ := by
-    exact_mod_cast card_pow_le_card_ker_mul f
-  have h1 := Real.logb_le_logb_of_le hR (by positivity) hpow
+  have h1 := Real.logb_le_logb_of_le hR (by positivity)
+    (show (Fintype.card R : ℝ) ^ Fintype.card ι ≤
+        Nat.card f.ker * (Fintype.card R : ℝ) ^ Fintype.card κ by
+      exact_mod_cast card_pow_le_card_ker_mul f)
   rw [Real.logb_mul hpos.ne' (by positivity),
     Real.logb_self_pow (zero_lt_one.trans hR) hR.ne',
     Real.logb_self_pow (zero_lt_one.trans hR) hR.ne'] at h1
@@ -232,39 +222,16 @@ end KerBounds
 
 section ExtendAndShorten
 
-/-- Extending a word `z : κ → M` by zero outside the image of an embedding `emb : κ ↪ ι`. -/
-noncomputable def extend {κ ι M : Type*} [Zero M]
-    (emb : κ ↪ ι) (z : κ → M) : ι → M :=
-  Function.extend emb z 0
-
-/-- Extension agrees with `z` on the retained coordinates. -/
-@[simp]
-theorem extend_emb {κ ι M : Type*} [Zero M]
-    (emb : κ ↪ ι) (z : κ → M) (j : κ) : extend emb z (emb j) = z j :=
-  emb.injective.extend_apply z 0 j
-
-/-- Extension vanishes outside the image of `emb`. -/
-theorem extend_of_notMem {κ ι M : Type*} [Zero M]
-    (emb : κ ↪ ι) (z : κ → M) {i : ι} (hi : ∀ j, emb j ≠ i) : extend emb z i = 0 :=
-  by simpa only [extend, Pi.zero_apply] using
-    Function.extend_apply' (f := emb) z 0 i (not_exists.2 hi)
-
 /-- Finite-sum representation of `extend emb z` as an indicator sum over `emb`. -/
 theorem extend_eq_sum {κ ι M : Type*} [Fintype κ] [DecidableEq ι] [AddCommMonoid M]
     (emb : κ ↪ ι) (z : κ → M) (i : ι) :
     extend emb z i = ∑ j : κ, if emb j = i then z j else 0 := by
   by_cases h : ∃ j, emb j = i
-  · rcases h with ⟨j, rfl⟩
-    rw [extend_emb, Finset.sum_eq_single j (fun _ _ hj' => by simp [emb.injective.ne hj'])
-      (by simp)]
-    simp
+  · obtain ⟨j, rfl⟩ := h
+    classical
+    simp [emb.injective.eq_iff]
   · push Not at h
     simp [extend_of_notMem emb z h, h]
-
-/-- Zero-extension along an embedding is injective. -/
-theorem extend_injective {κ ι M : Type*} [Zero M]
-    (emb : κ ↪ ι) : Function.Injective (extend (M := M) emb) := fun z₁ z₂ h =>
-  funext fun j => by simpa only [extend_emb] using congrFun h (emb j)
 
 /-- Zero-extension as an `R`-linear map `(κ → M) →ₗ[R] (ι → M)`. -/
 noncomputable def extendLinearMap {κ ι : Type*} (R M : Type*)
@@ -276,29 +243,24 @@ noncomputable def extendLinearMap {κ ι : Type*} (R M : Type*)
 theorem extendLinearMap_apply {κ ι : Type*} (R M : Type*)
     [Semiring R] [AddCommMonoid M] [Module R M] (emb : κ ↪ ι) (z : κ → M) :
     extendLinearMap R M emb z = extend emb z := by
+  rw [extend_eq]
   ext i
   exact Function.ExtendByZero.linearMap_apply R M emb z i
+
+/-- Zero-extension preserves Hamming distance for any pointed alphabet. -/
+theorem hammingDist_extend {κ ι M : Type*} [Fintype κ] [Fintype ι]
+    [Zero M] [DecidableEq M] (emb : κ ↪ ι) (z₁ z₂ : κ → M) :
+    hammingDist (extend emb z₁) (extend emb z₂) = hammingDist z₁ z₂ := by
+  classical
+  simpa only [Finset.map_empty, Finset.card_map, card_disagreementsOutside_empty] using
+    congrArg Finset.card (disagreementsOutside_extend emb ∅ z₁ z₂)
 
 /-- Zero-extension preserves Hamming weight. -/
 theorem hammingNorm_extend {κ ι M : Type*} [Fintype κ] [Fintype ι]
     [Zero M] [DecidableEq M] (emb : κ ↪ ι) (z : κ → M) :
     hammingNorm (extend emb z) = hammingNorm z := by
-  simp only [hammingNorm]
-  refine (Finset.card_bij (fun j _ => emb j) (fun j hj => ?_) (fun _ _ _ _ h => emb.injective h)
-    fun i hi => ?_).symm
-  · simpa only [Finset.mem_filter, Finset.mem_univ, true_and, extend_emb] using hj
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-    by_contra! hne
-    exact hi (extend_of_notMem emb z fun j hj => hne j (by rwa [← hj, extend_emb] at hi) hj)
-
-/-- Zero-extension preserves Hamming distance. -/
-theorem hammingDist_extend {κ ι M : Type*} [Fintype κ] [Fintype ι]
-    [AddCommGroup M] [DecidableEq M] (emb : κ ↪ ι) (z₁ z₂ : κ → M) :
-    hammingDist (extend emb z₁) (extend emb z₂) = hammingDist z₁ z₂ := by
-  rw [hammingDist_eq_hammingNorm, hammingDist_eq_hammingNorm,
-    ← extendLinearMap_apply ℤ M emb z₁, ← extendLinearMap_apply ℤ M emb z₂,
-    ← (extendLinearMap ℤ M emb).map_neg, ← (extendLinearMap ℤ M emb).map_add]
-  exact hammingNorm_extend emb (-z₁ + z₂)
+  have hz : extend emb (0 : κ → M) = 0 := by simp [extend_eq]
+  simpa only [hz, hammingDist_zero_right] using hammingDist_extend emb z 0
 
 /-- Puncturing a code `C` along coordinate map `emb : κ → ι`: restricting words to `emb`. -/
 def puncture {κ ι : Type*} {α : Type*} (C : Set (ι → α)) (emb : κ → ι) : Set (κ → α) :=
@@ -337,15 +299,13 @@ private theorem hammingDist_le_hammingDist_comp_add {κ ι α : Type*} [Fintype 
     hammingDist x y ≤
       hammingDist (x ∘ emb) (y ∘ emb) + (Finset.univ \ Finset.univ.image emb).card := by
   open Finset in
-  have hsub : ({i | x i ≠ y i} : Finset ι) ⊆
-      ({j | x (emb j) ≠ y (emb j)} : Finset κ).image emb ∪ (univ \ univ.image emb) := by
-    intro i hi
-    by_cases h : i ∈ univ.image emb
-    · obtain ⟨j, -, rfl⟩ := mem_image.1 h
-      exact mem_union_left _ (mem_image_of_mem emb (by simpa using hi))
-    · exact mem_union_right _ (mem_sdiff.2 ⟨mem_univ i, h⟩)
-  exact (Finset.card_le_card hsub).trans
-    ((Finset.card_union_le _ _).trans (Nat.add_le_add_right Finset.card_image_le _))
+  refine (card_le_card fun i hi => ?_).trans
+    ((card_union_le (({j | x (emb j) ≠ y (emb j)} : Finset κ).image emb)
+      (univ \ univ.image emb)).trans (Nat.add_le_add_right card_image_le _))
+  by_cases h : i ∈ univ.image emb
+  · obtain ⟨j, -, rfl⟩ := mem_image.1 h
+    exact mem_union_left _ (mem_image_of_mem emb (by simpa using hi))
+  · exact mem_union_right _ (mem_sdiff.2 ⟨mem_univ i, h⟩)
 
 /-- **Puncturing loses at most one unit of distance per deleted coordinate**: restricting the words
 of `C` along `emb` lowers the minimum distance by at most the number of coordinates outside the
@@ -354,13 +314,12 @@ puncturing merges codewords. -/
 theorem minDist_le_minDist_puncture_add {κ ι α : Type*} [Fintype κ] [Fintype ι]
     [DecidableEq ι] [DecidableEq α] (C : Set (ι → α)) (emb : κ → ι) :
     minDist C ≤ minDist (puncture C emb) + (Finset.univ \ Finset.univ.image emb).card := by
-  by_cases hP : (puncture C emb).Nontrivial
+  rcases (puncture C emb).subsingleton_or_nontrivial with hP | hP
+  · simp [minDist_eq_top_iff.2 hP]
   · obtain ⟨_, ⟨x, hx, rfl⟩, _, ⟨y, hy, rfl⟩, hxy, hd⟩ := exists_hammingDist_eq_minDist hP
     rw [← hd]
     exact (minDist_le_hammingDist hx hy fun h => hxy (h ▸ rfl)).trans
       (by exact_mod_cast hammingDist_le_hammingDist_comp_add emb x y)
-  · rw [minDist_eq_top_iff.2 (Set.not_nontrivial_iff.1 hP), top_add]
-    exact le_top
 
 /-- Shortening a code `C` along an embedding `emb : κ ↪ ι`: words whose zero-extension lies in
 `C`. -/
@@ -399,7 +358,7 @@ theorem coe_shortenLinear {κ ι R M : Type*} [Semiring R]
 
 /-- Shortening cannot decrease minimum distance. -/
 theorem le_minDist_shorten {κ ι M : Type*} [Fintype κ] [Fintype ι]
-    [AddCommGroup M] [DecidableEq M] (C : Set (ι → M)) (emb : κ ↪ ι) :
+    [Zero M] [DecidableEq M] (C : Set (ι → M)) (emb : κ ↪ ι) :
     minDist C ≤ minDist (shorten C emb) := by
   refine le_minDist_iff.2 fun z₁ hz₁ z₂ hz₂ hne => ?_
   rw [← hammingDist_extend emb z₁ z₂]
@@ -429,41 +388,34 @@ theorem exists_card_eq_and_two_mul_add_one_le_minDist_iff (n t M : ℕ) :
         ((2 * t + 2 : ℕ) : ℕ∞) ≤ minDist (D : Set (Fin (n + 1) → Bool)) := by
   constructor
   · rintro ⟨C, rfl, hC⟩
-    have hext : Function.Injective (BitString.parityComplete false (j := n)) := fun x y h => by
-      simpa only [BitString.parityComplete, Fin.init_snoc] using congrArg Fin.init h
-    refine ⟨C.image (BitString.parityComplete false), card_image_of_injective _ hext,
+    refine ⟨C.image (BitString.parityComplete false),
+      card_image_of_injective _ fun x y h => by
+        simpa only [BitString.parityComplete, Fin.init_snoc] using congrArg Fin.init h,
       le_minDist_iff.2 ?_⟩
     simp only [coe_image, Set.mem_image, mem_coe]
     rintro _ ⟨x, hx, rfl⟩ _ ⟨y, hy, rfl⟩ hxy
-    have hd := le_minDist_iff.1 hC x hx y hy fun h => hxy (h ▸ rfl)
+    have hd : 2 * t + 1 ≤ hammingDist x y := by
+      exact_mod_cast le_minDist_iff.1 hC x hx y hy fun h => hxy (h ▸ rfl)
     rw [BitString.hammingDist_parityComplete]
-    norm_cast at hd ⊢
-    omega
+    exact_mod_cast (by omega : 2 * t + 2 ≤ hammingDist x y + hammingDist x y % 2)
   · rintro ⟨D, rfl, hD⟩
     have hcard : #(univ \ univ.image (Fin.castSucc : Fin n → Fin (n + 1))) = 1 := by simp
     have hle := hcard ▸
       hammingDist_le_hammingDist_comp_add (α := Bool) (Fin.castSucc : Fin n → Fin (n + 1))
-    have hinj : Set.InjOn (fun u : Fin (n + 1) → Bool => u ∘ Fin.castSucc) D := by
-      intro u hu v hv huv
-      by_contra hne
-      have h2 := le_minDist_iff.1 hD u hu v hv hne
-      have h1 := hle u v
-      simp only at huv
-      rw [huv, hammingDist_self] at h1
-      norm_cast at h2
+    have hdist : ∀ u ∈ D, ∀ v ∈ D, u ≠ v →
+        2 * t + 1 ≤ hammingDist (u ∘ Fin.castSucc) (v ∘ Fin.castSucc) := fun u hu v hv huv => by
+      have h2 : 2 * t + 2 ≤ hammingDist u v := by
+        exact_mod_cast le_minDist_iff.1 hD u hu v hv huv
+      have := hle u v
       omega
-    refine ⟨D.image fun u => u ∘ Fin.castSucc, card_image_of_injOn hinj, ?_⟩
-    have hP := minDist_le_minDist_puncture_add (D : Set (Fin (n + 1) → Bool)) Fin.castSucc
-    rw [hcard] at hP
-    rw [coe_image]
-    change _ ≤ minDist (puncture (D : Set (Fin (n + 1) → Bool)) Fin.castSucc)
-    generalize minDist (puncture (D : Set (Fin (n + 1) → Bool)) Fin.castSucc) = m at hP ⊢
-    induction m using ENat.recTopCoe with
-    | top => exact le_top
-    | coe m =>
-      have := hD.trans hP
-      norm_cast at this ⊢
+    refine ⟨D.image (· ∘ Fin.castSucc),
+      card_image_of_injOn fun u hu v hv huv => by_contra fun hne => ?_, le_minDist_iff.2 ?_⟩
+    · have := hdist u hu v hv hne
+      simp only [huv, hammingDist_self] at this
       omega
+    · simp only [coe_image, Set.mem_image, mem_coe]
+      rintro _ ⟨u, hu, rfl⟩ _ ⟨v, hv, rfl⟩ hne
+      exact_mod_cast hdist u hu v hv fun h => hne (h ▸ rfl)
 
 end ParityExtension
 

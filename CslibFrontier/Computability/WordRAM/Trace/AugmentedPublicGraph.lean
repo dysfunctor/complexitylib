@@ -13,7 +13,7 @@ import all CslibFrontier.Computability.WordRAM.Trace.PublicStream
 import all CslibFrontier.Computability.WordRAM.Trace.PublicSlotTape
 import all CslibFrontier.Computability.WordRAM.Trace.PublicStreamPipeline
 import all CslibFrontier.Computability.WordRAM.Trace.SlotInstaller
-import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
+import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
 import all CslibFrontier.Computability.WordRAM.Trace.AugmentedWriterTrace
 import CslibFrontier.Computability.WordRAM.Trace.StreamTapeBounds
@@ -181,6 +181,11 @@ def augmentedReadOutputIndex (r w n t : ℕ) (i : Fin (StreamPipeline.bitCount w
       (writerTicks w n t * ((40 + 2) * 1) + writerTicks w n t * outputWidth w)) +
         StreamPipeline.bitCount w n t + 1) :=
   Fin.castSucc (Fin.natAdd _ i)
+
+/-- The augmented graph's late read pins are pairwise distinct and in flat stream order. -/
+theorem augmentedReadOutputIndex_injective (r w n t : ℕ) :
+    Function.Injective (augmentedReadOutputIndex r w n t) :=
+  (Fin.castSucc_injective _).comp (Fin.natAdd_injective _ _)
 
 /-- The designated read outputs reproduce the bit claims checked by the augmented verdict. -/
 theorem eval_augmentedGraphCircuit_read (emit : EventOutput.Family) (addr : AddressFamily)

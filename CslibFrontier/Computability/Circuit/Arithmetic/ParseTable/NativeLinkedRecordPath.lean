@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordPath
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeRecordClock
+public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords.Checked
 public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.Continuation
 public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.PackedGraph
 
@@ -34,7 +35,7 @@ private def tailCode : Code .exact 105 := PackedWords.checked NativeVerifier.cod
 private abbrev tailOut : Fin 105 := Fin.castAdd 8 (13 : Fin 97)
 
 /-- The fixed native program draws both the actual links and the raw parse certificates. -/
-def program : WordRAM.Program .exact 115 := (linked tailCode).program (linkedOut tailOut)
+def program : WordRAM.Program .exact 115 := (linked tailCode).program (Fin.castAdd 10 tailOut)
 
 private def tailInput (w s n k p : ℕ) (mem : ℕ → ℕ) : Data 105 :=
   PackedWords.checkedInput w 0 (p * k * 6)
@@ -121,7 +122,8 @@ theorem start_bounded {w s n k p : ℕ} (ν : Param (n * 2) s n →₀ ℕ) (mem
     (hstride : Fits w (6 * (k + 1))) (hn : Fits w n) (hq : ∀ a, Fits w (ν a))
     (hmem : ∀ j, Fits w (mem j)) (hsep : src + 4 * links ≤ (packedLayout s n k p).wires) :
     (start w s n k p links src mem).Bounded w :=
-  linkedInput_bounded src _ _ hsep (wire_end_fit hc) hn (hstride.of_le (by omega))
+  linkedInput_bounded src _ _ hsep ((wire_end_fit hc).of_le (Nat.le_add_right ..)) hn
+    (hstride.of_le (by omega))
     (tailInput_bounded ν mem hp hc hstride hq hmem)
 
 open Classical in
@@ -170,7 +172,7 @@ of non-endpoint cells are used by the suffix. -/
 theorem traceCount_eq_of_install {w s n k p links : ℕ} {ι : Type} {P : Data 10 → Prop}
     (ν : Param (n * 2) s n →₀ ℕ) (mem : ℕ → ℕ) (src clock : ℕ)
     (word : BitString links → Fin p → Fin n → Bool) (endpoint : ι → LinkerWords.Slot p n)
-    (frame : BitString links → ℕ → ℕ) (hinj : Function.Injective frame)
+    (frame : BitString links → ℕ → ℕ)
     (hp : Fits w p) (hc : Fits w (space s n k p)) (hstride : Fits w (6 * (k + 1)))
     (hs : Fits w s) (hn : Fits w n) (hq : ∀ a, Fits w (ν a)) (hmem : ∀ j, Fits w (mem j))
     (hsep : src + 4 * links ≤ (packedLayout s n k p).wires)
@@ -196,7 +198,7 @@ theorem traceCount_eq_of_install {w s n k p links : ℕ} {ι : Type} {P : Data 1
   have bounded := start_bounded ν mem src links hp hc hstride hn hq hmem hsep
   have hh := count_of_install tailCode tailOut w src base
     (PackedWords.ticks w (p * k * 6) + NativeVerifier.ticks s n k p) (w * (p * k * 6))
-    (w * (p * k * 6)) clock (tailInput w s n k p mem) accept hcard frame hinj linker bounded
+    (w * (p * k * 6)) clock (tailInput w s n k p mem) accept hcard frame linker bounded
     ((Nat.add_assoc ..).le.trans ht) (fun bits => by
       obtain ⟨he, hd⟩ := suffix_exec ν mem (word bits) endpoint hn hs hp hc
         (wires bits) (keep bits) hquery
@@ -221,7 +223,7 @@ theorem traceCount_eq {w s n k p links : ℕ} (D : Diagram p n links)
       {ab : BitString links × RawCertificate p k w //
         Matches (rawWords ab.2) (word D ab.1) ν ↔ wanted = true} :=
   traceCount_eq_of_install ν mem src clock (word D) D.endpoint (install D _ mem)
-    (install_injective D _ mem) hp hc hstride hs hn hq hmem hsep hquery ht wanted
+    hp hc hstride hs hn hq hmem hsep hquery ht wanted
     (LinkerWords.exec D w src _ mem hsep (wire_end_fit hc) htape)
     (install_word D _ mem hlit) (install_unlinked D _ mem)
 

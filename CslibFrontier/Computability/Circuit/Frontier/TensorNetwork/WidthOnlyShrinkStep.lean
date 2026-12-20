@@ -80,9 +80,9 @@ theorem weighted_shrink_widthOnly (S : ShrinkGrid K) (expands : S.ExpandsAll)
   let k := tagBits d
   let r := laneBits port suffix js
   let read := split (2 * d + 1) j k r
-  obtain ⟨G, comm, canonical, old, layouts⟩ := tree
+  obtain ⟨G, _, canonical, old, layouts⟩ := tree
   choose level routes subtree using layouts
-  let atLayout (b : Bool) : ShrinkVertexStep A (level b) := ⟨G, canonical, comm, old, b, routes b⟩
+  let atLayout (b : Bool) : ShrinkVertexStep A (level b) := ⟨G, canonical, b, routes b⟩
   let source : ShrinkVertexStep A (level false) := atLayout false
   let input := inputNumbering A G read old
   let wP : Dart (Fin n) (Fin k → ZMod 2) (BitString r) d → ℕ := fun e => w (input.edges.symm e)

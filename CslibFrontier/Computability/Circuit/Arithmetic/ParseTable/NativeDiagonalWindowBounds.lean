@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDi
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalRoom
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.AugmentedGraphReservation
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RawColumn
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CharTwoColumnResources
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedColumnResources
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeDiagonalAdmissionBounds
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalDirectoryGather
 import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalWindowGather

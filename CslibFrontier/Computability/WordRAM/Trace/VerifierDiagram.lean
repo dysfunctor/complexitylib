@@ -7,37 +7,41 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.WordRAM.Trace.NativeExteriorLiteralTape
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordWords
-import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords
-import all CslibFrontier.Computability.WordRAM.Trace.NativeExteriorLiteralTape
-import all CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedWiring
+public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords
 
 /-!
-# Generic pieces of the verifier diagram
+# Pinning and assigning literals in linker diagrams
 
-The verifier diagram supplies its exterior literals in two stages. First some cells of a
-template diagram are *pinned* to fixed literals (`pinnedDiagram`). Then a bit vector is
-*assigned* to an embedded set of free exterior sites (`ExteriorChoices.assignedDiagram`).
-Neither stage touches the links, and a linked cell always reads its link bit.
+Pins replace selected template literals. Assignments override the resulting literals on
+an embedded family of sites. Neither operation changes the endpoints of the links.
 
-The coefficient side of the diagonal argument indexes all word families by one fixed type
-`A`. A family indexed by a smaller type `B` embeds into `A` by giving every index outside the
-image one fixed word (`padFamily`). When `card A - card B` is even, the padding changes
-neither the signed contraction nor any coefficient count of the wiring polynomial modulo two.
+## Main definitions
 
-* `pinnedDiagram`: override the literal template at pinned cells.
-* `assignedDiagram_reindex`: the assigned diagram depends only on the image of the sites.
-* `padFamily`, `padFamily_apply_embedding`: the padded family agrees with the family on the image.
-* `ExteriorSpec`: pins (`some b`) and free sites (`none`) for the boundary cells of `a` inputs
-  and `o` outputs.
+* `VerifierDiagram.pinnedDiagram` overrides literals according to a partial assignment.
+* `ExteriorChoices.assignedDiagram` supplies a bit vector at distinct sites.
+
+## Main results
+
+* `assignedDiagram_reindex` preserves the diagram when sites and bits are permuted together.
 -/
 
 public section
 
+namespace Cslib.WordRAM.RegisterTrace.Compiler.ExteriorChoices
+
+open LinkerWords
+
+/-- A physical diagram with its selected exterior literals supplied by one assignment. -/
+noncomputable def assignedDiagram {p n k links : ℕ} (D : Diagram p n links)
+    (sites : Fin k ↪ Slot p n) (bits : BitString k) : Diagram p n links where
+  endpoint := D.endpoint
+  literal := Function.extend sites bits D.literal
+
+end Cslib.WordRAM.RegisterTrace.Compiler.ExteriorChoices
+
 namespace Cslib.WordRAM.RegisterTrace.Compiler.VerifierDiagram
 
-open Cslib.Circuits.Arithmetic.ParseTable LinkerWords ExteriorChoices
+open LinkerWords ExteriorChoices
 
 section Pins
 
@@ -81,23 +85,13 @@ theorem assignedDiagram_endpoint {k : ℕ} (D : Diagram p n links) (sites : Fin 
 theorem assignedDiagram_reindex {k k' : ℕ} (D : Diagram p n links) (sites : Fin k ↪ Slot p n)
     (σ : Fin k' ≃ Fin k) (bits : BitString k) :
     assignedDiagram D (σ.toEmbedding.trans sites) (bits ∘ σ) = assignedDiagram D sites bits := by
-  have hrange : Set.range (σ.toEmbedding.trans sites) = Set.range sites := by
-    ext s
-    constructor
-    · rintro ⟨i, rfl⟩
-      exact ⟨σ i, rfl⟩
-    · rintro ⟨i, rfl⟩
-      exact ⟨σ.symm i, by simp⟩
-  change Diagram.mk D.endpoint _ = Diagram.mk D.endpoint _
-  congr 1
-  funext s
-  by_cases hs : s ∈ Set.range sites
-  · obtain ⟨i, rfl⟩ := hs
-    have h := (σ.toEmbedding.trans sites).injective.extend_apply (bits ∘ σ) D.literal (σ.symm i)
-    simp only [Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.apply_symm_apply,
-      Function.comp_apply] at h
-    rw [h, sites.injective.extend_apply]
-  · rw [Function.extend_apply' _ _ _ hs, Function.extend_apply' _ _ _ fun h => hs (hrange ▸ h)]
+  change Diagram.mk D.endpoint (Function.extend (sites ∘ σ) (bits ∘ σ) D.literal) =
+    Diagram.mk D.endpoint (Function.extend sites bits D.literal)
+  rw [σ.injective.extend_comp sites.injective]
+  have h : Function.extend σ (bits ∘ σ) (D.literal ∘ sites) = bits := by
+    funext i
+    simp only [Equiv.extend_apply, Function.comp_apply, Equiv.apply_symm_apply]
+  rw [h]
 
 /-- The two-stage word: links first, then assigned sites, then pins, then the template. -/
 theorem word_assigned_pinnedDiagram {k : ℕ} (D : Diagram p n links)
@@ -108,104 +102,6 @@ theorem word_assigned_pinnedDiagram {k : ℕ} (D : Diagram p n links)
   word_of_notMem _ bits s hs
 
 end Pins
-
-section Padding
-
-variable {A B X : Type*}
-
-/-- Extend a family indexed by `B` along an embedding into `A`, giving every index outside
-the image the fixed value `w0`. -/
-noncomputable def padFamily (e : B ↪ A) (word : B → X) (w0 : X) : A → X :=
-  Function.extend e word fun _ => w0
-
-@[simp]
-theorem padFamily_apply_embedding (e : B ↪ A) (word : B → X) (w0 : X) (b : B) :
-    padFamily e word w0 (e b) = word b :=
-  e.injective.extend_apply _ _ b
-
-variable [Fintype A] [Fintype B] {P : Type*} [Fintype P] {n : ℕ}
-
-end Padding
-
-/-- The boundary cells of a verifier with `a` inputs and `o` outputs. Each cell is either a
-free exterior site (`none`) or pinned to a fixed literal (`some b`). -/
-structure ExteriorSpec (a o : ℕ) where
-  /-- The treatment of each input boundary cell. -/
-  input : Fin a → Option Bool
-  /-- The treatment of each output boundary cell. -/
-  output : Fin o → Option Bool
-
-namespace ExteriorSpec
-
-variable {a o p n : ℕ} (spec : ExteriorSpec a o)
-
-/-- The free input cells. -/
-abbrev FreeInput := {i : Fin a // spec.input i = none}
-
-/-- The free output cells. -/
-abbrev FreeOutput := {j : Fin o // spec.output j = none}
-
-/-- The cell-level pins of a spec placed at the given input and output cells. -/
-noncomputable def pin (inCell : Fin a → Slot p n) (outCell : Fin o → Slot p n) :
-    Slot p n → Option Bool :=
-  Function.extend inCell spec.input (Function.extend outCell spec.output fun _ => none)
-
-theorem pin_input {inCell : Fin a → Slot p n} (outCell : Fin o → Slot p n)
-    (hin : Function.Injective inCell) (i : Fin a) :
-    spec.pin inCell outCell (inCell i) = spec.input i :=
-  hin.extend_apply _ _ i
-
-theorem pin_output {inCell : Fin a → Slot p n} {outCell : Fin o → Slot p n}
-    (hout : Function.Injective outCell) (hdisj : ∀ i j, inCell i ≠ outCell j) (j : Fin o) :
-    spec.pin inCell outCell (outCell j) = spec.output j := by
-  rw [pin, Function.extend_apply' _ _ _ fun ⟨i, hi⟩ => hdisj i j hi]
-  exact hout.extend_apply _ _ j
-
-theorem pin_of_not_mem {inCell : Fin a → Slot p n} {outCell : Fin o → Slot p n} (s : Slot p n)
-    (hin : s ∉ Set.range inCell) (hout : s ∉ Set.range outCell) :
-    spec.pin inCell outCell s = none := by
-  rw [pin, Function.extend_apply' _ _ _ hin, Function.extend_apply' _ _ _ hout]
-
-/-- The exterior sites: `m` terminal cells followed by the free input and output cells. -/
-abbrev Site (m : ℕ) := Fin m ⊕ spec.FreeInput ⊕ spec.FreeOutput
-
-/-- Place the exterior sites at pairwise distinct cells. -/
-@[expose] def sites {m : ℕ} (terminal : Fin m ↪ Slot p n) (inCell : Fin a ↪ Slot p n)
-    (outCell : Fin o ↪ Slot p n) (hti : ∀ w i, terminal w ≠ inCell i)
-    (hto : ∀ w j, terminal w ≠ outCell j) (hio : ∀ i j, inCell i ≠ outCell j) :
-    spec.Site m ↪ Slot p n where
-  toFun := Sum.elim terminal (Sum.elim (fun i => inCell i.val) (fun j => outCell j.val))
-  inj' := by
-    rintro (w | i | j) (w' | i' | j') h <;>
-      simp only [Sum.elim_inl, Sum.elim_inr] at h
-    · exact congrArg Sum.inl (terminal.injective h)
-    · exact (hti w i' h).elim
-    · exact (hto w j' h).elim
-    · exact (hti w' i h.symm).elim
-    · exact congrArg (Sum.inr ∘ Sum.inl) (Subtype.ext (inCell.injective h))
-    · exact (hio i j' h).elim
-    · exact (hto w' j h.symm).elim
-    · exact (hio i' j h.symm).elim
-    · exact congrArg (Sum.inr ∘ Sum.inr) (Subtype.ext (outCell.injective h))
-
-section Sites
-
-variable {m : ℕ} (terminal : Fin m ↪ Slot p n) (inCell : Fin a ↪ Slot p n)
-  (outCell : Fin o ↪ Slot p n) (hti : ∀ w i, terminal w ≠ inCell i)
-  (hto : ∀ w j, terminal w ≠ outCell j) (hio : ∀ i j, inCell i ≠ outCell j)
-
-theorem sites_terminal (w : Fin m) :
-    spec.sites terminal inCell outCell hti hto hio (.inl w) = terminal w := rfl
-
-theorem sites_input (i : spec.FreeInput) :
-    spec.sites terminal inCell outCell hti hto hio (.inr (.inl i)) = inCell i.val := rfl
-
-theorem sites_output (j : spec.FreeOutput) :
-    spec.sites terminal inCell outCell hti hto hio (.inr (.inr j)) = outCell j.val := rfl
-
-end Sites
-
-end ExteriorSpec
 
 end Cslib.WordRAM.RegisterTrace.Compiler.VerifierDiagram
 

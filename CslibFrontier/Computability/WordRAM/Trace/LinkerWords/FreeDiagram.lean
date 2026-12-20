@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords.Continuation
-public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagram
+public import CslibFrontier.Computability.WordRAM.Trace.VerifierExteriorSpec
 import all CslibFrontier.Computability.WordRAM.Trace.LinkerWords
 
 /-!

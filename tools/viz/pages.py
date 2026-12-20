@@ -10,8 +10,10 @@ import json
 from pathlib import Path
 import shutil
 
+import architecture as architecture_mod
 import atlas as atlas_mod
 import history as h
+import quality as quality_mod
 import site_data as sd
 import style
 
@@ -42,7 +44,8 @@ _BODIES = {
 together with the API documentation. Every tile links onward: explore
 <a href="results.html">registered results</a>, <a href="textbooks.html">books</a>,
 <a href="standards.html">standards</a>,
-<a href="modules.html">modules</a>, <a href="areas.html">areas</a> and the
+<a href="modules.html">modules</a>, <a href="areas.html">areas</a>,
+<a href="architecture.html">architecture</a> and the
 <a href="atlas.html">interactive atlas</a>.</p>
 <div class="tiles" id="tiles"></div>
 <div id="tokei-section"></div>
@@ -208,6 +211,75 @@ selected window.</p>
 </details>
 """)
 
+_BODIES["architecture"] = ("Architecture", "Interactive library architecture and cross-domain dependency map: 12-area layered dependency graph with Foundations upward-leak highlighting, fan-in/fan-out hub explorer, clickable cross-domain bridges, and #18835/#18890 monolith burn-down curve.", """
+<div class="eyebrow">Explore</div>
+<h1>Library architecture &amp; dependency map</h1>
+<p class="sub">Cross-domain import architecture across all twelve top-level areas of
+<code>CslibFrontier/</code> (excluding <code>CslibFrontier.Init</code>): layered area dependency
+graph with <code>Foundations → Downstream</code> upward-leak highlighting matching
+<code>scripts/check_foundations_layering.py</code>, clickable cross-domain bridges, fan-in/fan-out
+unrestricted library reach (<code>history.reach</code>, matching <code>modules.html</code>; Lake 5
+private imports narrow actual rebuilds in <code>check_hub_impact.py</code>), and daily monolith
+burn-down alongside
+<a href="https://github.com/cslib-community/cslib-frontier/issues/18835" target="_blank" rel="noopener">#18835</a>/<a href="https://github.com/cslib-community/cslib-frontier/issues/18890" target="_blank" rel="noopener">#18890</a> progress.</p>
+<div class="tiles" id="arch-tiles"></div>
+<h2 id="arch-dag-section">Top-level area dependency graph &amp; cross-domain bridges</h2>
+<p class="sub">Areas are grouped into three architectural tiers. Arrows point from importing area to
+imported area; dashed crimson arrows mark reverse-layering imports from <code>Foundations</code>
+into downstream domains.</p>
+<div class="controls" id="arch-dag-controls"></div>
+<div class="card" id="arch-dag-wrap"></div>
+<div class="card arch-bridge-panel" id="arch-bridge-panel"></div>
+<h2 id="arch-burndown-section">Monolith burn-down &amp; #18835 / #18890 progress</h2>
+<p class="sub">Daily counts of over-cap (<code>&gt; 2,000L</code>, matching
+<code>scripts/check_hygiene.py --max-lines 2000</code>) and near-cap (<code>≥ 1,500L</code>)
+library modules from first-parent history, paired with linked campaign progress since baseline
+<code>913c03fc6f</code>.</p>
+<div class="card" id="arch-burndown-body"></div>
+<h2 id="arch-explorer-section">Hub, bridge, leak &amp; monolith explorer</h2>
+<div class="controls">
+  <div class="seg" id="arch-tabs" role="group" aria-label="Architecture drill-down view"></div>
+  <select id="arch-area" aria-label="Filter by area"></select>
+  <input type="search" id="arch-q" placeholder="Filter module, sub-area, or area…" aria-label="Filter table">
+</div>
+<p class="small" id="arch-count"></p>
+<div class="card arch-table-wrap" id="arch-table"></div>
+""")
+
+
+_BODIES["quality"] = ("Quality", "Continuous 6-metric Quality Observatory for cslib-frontier: proof-body health, #18835 compression savings, grind & idiom density, leaf/hub topology, monoliths, and allowlist/tooling footprint.", """
+<div class="eyebrow">Observatory</div>
+<h1>Quality observatory</h1>
+<p class="sub">Six continuous repository health metrics computed directly from <code>main</code>:
+<code>scripts/proof_lengths.py</code> proof-body totals and quantiles,
+<a href="https://github.com/cslib-community/cslib-frontier/issues/18835" target="_blank" rel="noopener">#18835</a>
+campaign progress (plus repository-wide refactor context) since <code>913c03fc6f</code>,
+comment/string-masked <code>grind</code> adoption and tactic-smell density, dependency topology
+and hub reach (excluding <code>CslibFrontier.Init</code>), monoliths (≥1,500L / &gt;2,000L), and
+allowlists &amp; <code>scripts/</code> footprint.</p>
+<div class="tiles" id="qual-tiles"></div>
+<h2 id="qual-campaign">#18835 Proof-compression progress</h2>
+<p class="sub">First-parent refactor savings replayed with <code>scripts/proof_lengths.py</code>
+(matching the <code>#18835</code> ledger methodology) against baseline <code>913c03fc6f</code>.</p>
+<div class="card" id="qual-campaign-body"></div>
+<h2 id="qual-areas">Health by area</h2>
+<p class="sub">Click any column header to sort, or click <em>filter</em> on an area to inspect its
+monoliths, hubs, longest proofs, and tactic-smell leads below.</p>
+<div class="card qual-table-wrap" id="qual-areas-table"></div>
+<h2 id="qual-explorer">Drill-down tables</h2>
+<div class="controls">
+  <div class="seg" id="qual-tabs" role="group" aria-label="Drill-down view"></div>
+  <select id="qual-area" aria-label="Filter by area"></select>
+  <input type="search" id="qual-q" placeholder="Filter module, path, or theorem…" aria-label="Filter table">
+</div>
+<p class="small" id="qual-count"></p>
+<div class="card qual-table-wrap" id="qual-explorer-table"></div>
+<h2 id="qual-tooling">Allowlists, baseline debt &amp; tooling footprint</h2>
+<p class="sub">Live counts from <code>scripts/*_allowlist.txt</code>, <code>scripts/*_baseline.json</code>,
+and repository tooling directories.</p>
+<div class="qual-tool-grid" id="qual-tooling-grid"></div>
+""")
+
 
 def _json(obj) -> str:
     # Safe inside <script>: escaping "<" prevents both "</script>" and HTML5 "<!-- <script>" breakouts.
@@ -233,7 +305,13 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
     }
     audits_mod = __import__("audits")
     ctx = sd.repo_context(H)
-    daily = sd.daily(H)
+    arch_burndown: list[dict] = []
+    daily = sd.daily(
+        H,
+        on_snapshot=lambda day, commit, tree: arch_burndown.append(
+            architecture_mod.monolith_burndown_row(H, day, commit, tree)
+        ),
+    )
     audit_rows, chapter_titles = audits_mod.load_with_chapters(H.repo)
     audit_daily = sd.audit_daily(H, daily["dates"])
     results = sd.results(H, census, audit_rows, ctx=ctx)
@@ -312,6 +390,25 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
     headline["standards_foundations"] = std_counts.get("foundations_only", 0)
     headline["standards_test_vectors"] = std_f_badges.get("Test Vectors", 0)
     headline["standards_security_proofs"] = std_f_badges.get("Security Proof", 0)
+    quality_data = quality_mod.build_quality_observatory(H.repo, ref=head.sha)
+    q_ph = quality_data["proof_health"]
+    q_camp = quality_data["campaign_18835"]
+    q_id = quality_data["idioms"]
+    q_mo = quality_data["monoliths"]
+    headline["quality_proof_lines"] = q_ph["total_proof_lines"]
+    headline["quality_proof_median"] = q_ph["median"]
+    headline["quality_proof_p95"] = q_ph["p95"]
+    headline["quality_grind_pct"] = q_id["grind_file_pct"]
+    headline["quality_monoliths_1500"] = q_mo["ge_1500_count"]
+    headline["quality_monoliths_gt2000"] = q_mo["gt_2000_count"]
+    headline["quality_campaign_saved"] = q_camp["campaign_tagged_saved"] if q_camp["available"] else None
+    headline["quality_refactor_saved"] = q_camp["refactor_net_saved"] if q_camp["available"] else None
+    arch_data = architecture_mod.build_architecture(H, burndown=arch_burndown)
+    arch_s = arch_data["summary"]
+    headline["arch_area_pairs"] = arch_s["area_edge_pairs"]
+    headline["arch_upward_leaks"] = arch_s["upward_leak_count"]
+    headline["arch_critical_hubs"] = arch_s["critical_hubs"]
+    headline["arch_monoliths_gt_2000"] = arch_s["monoliths_gt_2000"]
     payloads = {
         "index": {
             "daily": daily,
@@ -348,6 +445,8 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
             "changes": changes,
         },
         "atlas": {"atlas": atlas_data},
+        "architecture": {"architecture": arch_data},
+        "quality": {"quality": quality_data},
         "agents": {"activity": agents},
         "prs": {
             "prs": _pr_payload(pr_recs),
@@ -373,6 +472,8 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
             sd.search_index(
                 meta, modules, results, audit_books, textbooks["citation_indexes"],
                 standards_payload=standards_data,
+                architecture_payload=arch_data,
+                quality_payload=quality_data,
             ),
             separators=(",", ":"),
         )

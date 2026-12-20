@@ -8,17 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
-public import CslibFrontier.Computability.WordRAM.Compile
-import all CslibFrontier.Computability.WordRAM.Compile
-import all CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
-import all CslibFrontier.Computability.WordRAM.Trace.JobIssuance
 
 /-!
 # Deterministic public job output inside a native path
 
 A prefix certificate records the exact ticks, final public data and emitted commands.
 Its continuation can contain further public choices or rejection. The certificate
-counts that continuation with precisely the appended command sequence.
+preserves the distribution of the continuation and prepends the recorded commands.
 
 ## References
 
@@ -45,8 +41,8 @@ inductive Emission (w : ℕ) (p : List (Instruction B r)) :
       (left : Emission w p s u m xs) (right : Emission w p u v n ys) :
       Emission w p s v (m + n) (xs ++ ys)
 
-/-- Erasing ordinary instructions keeps their native semantics and emits no command. -/
-theorem Emission.native {s v : State r} {i : Instr B r} (atPC : p[s.pc]? = some (.native i))
+/-- A native instruction with a deterministic running step emits no command. -/
+private theorem Emission.native {s v : State r} {i : Instr B r} (atPC : p[s.pc]? = some (.native i))
     (run : stepRand w (erase p) (.running s) = pure (.running v)) :
     Emission w p s v 1 [] := by
   apply Emission.tick _ run
@@ -121,8 +117,8 @@ private theorem of_steps {a b : ℕ × Data r} {n : ℕ}
 when placed between arbitrary instructions of the extended job-emitting program. -/
 theorem Emission.assemble {c : Code B r} {x y : Data r} {n pc : ℕ} (he : Exec w c x y n)
     (placed : Cslib.Program.Contains p pc ((c.assemble pc).map Instruction.native)) :
-    Emission w p ⟨pc,x⟩ ⟨pc + c.size,y⟩ n [] := by
-  obtain ⟨pre,post,rfl,rfl⟩ := placed
+    Emission w p ⟨pc, x⟩ ⟨pc + c.size, y⟩ n [] := by
+  obtain ⟨pre, post, rfl, rfl⟩ := placed
   have run := Cslib.Program.Exec.runs (machine w B r) he pre post
   rw [assemble_machine] at run
   exact of_steps run
@@ -132,22 +128,21 @@ actual command list and leaving the continuation's random choices untouched. -/
 theorem Emission.nativeJobs_eq {s v : State r} {n : ℕ} {cs : List Command}
     (h : Emission w p s v n cs) (t : ℕ) :
     nativeJobs w p (n + t) (.running s) =
-      (Option.map (fun z => (⟨z.result, cs ++ z.commands⟩ : JobPath r))) <$>
+      Option.map (prepend cs) <$>
         nativeJobs w p t (.running v) := by
   induction h generalizing t with
   | nil s =>
-    simp only [Nat.zero_add, List.nil_append]
+    rw [Nat.zero_add]
     change _ = Option.map id <$> _
     simp
   | tick out run =>
     rw [Nat.one_add, nativeJobs]
     simp only [view, emitAt, out, run, pure_bind, bind_pure_comp]
-    rfl
   | seq left right ih₁ ih₂ =>
     rw [Nat.add_assoc, ih₁, ih₂, Functor.map_map]
     congr 1
     funext z
-    cases z <;> simp [List.append_assoc]
+    cases z <;> simp [prepend, List.append_assoc]
 
 /-- A deterministic segment that emits no commands leaves the continued paths unchanged. -/
 theorem Emission.nativeJobs_eq_of_nil {s v : State r} {n : ℕ}

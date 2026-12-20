@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.PublicSlotTape
 public import CslibFrontier.Computability.WordRAM.Trace.StreamFinalRead
-import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
+import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 import all CslibFrontier.Computability.WordRAM.Trace.SlotInstaller
 import all CslibFrontier.Computability.WordRAM.Trace.StreamFinalRead
 

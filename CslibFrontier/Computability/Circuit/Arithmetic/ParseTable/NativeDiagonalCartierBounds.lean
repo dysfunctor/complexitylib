@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RawColumn
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CharTwoColumnResources
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SignedColumnResources
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.TorusEntryCount
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.EntryPipeline
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.TorusEntryInput

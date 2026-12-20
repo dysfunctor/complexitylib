@@ -14,7 +14,7 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetw
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkNumbering
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkRefreshNumbering
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOriginalPortRecords
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexPlacement
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshPlacement
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshNetworkFields
 
 /-!

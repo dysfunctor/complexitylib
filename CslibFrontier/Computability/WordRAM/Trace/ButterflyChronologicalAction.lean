@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronological
-import all CslibFrontier.Computability.WordRAM.Trace.PublicControl
+import CslibFrontier.Computability.WordRAM.Trace.PublicControl
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.RegisterFrame
 

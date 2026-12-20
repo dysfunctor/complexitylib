@@ -22,9 +22,9 @@ import all CslibFrontier.Computability.WordRAM.Trace.PublicStreamPipeline
 import all CslibFrontier.Computability.WordRAM.Trace.RowAdjacency
 import all CslibFrontier.Computability.WordRAM.Trace.SlotInstaller
 import all CslibFrontier.Computability.WordRAM.Trace.StreamFinalRead
-import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
+import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
-import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagram
+import all CslibFrontier.Computability.WordRAM.Trace.VerifierExteriorSpec
 import all CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramRows
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.RowMajor
@@ -49,6 +49,7 @@ evaluators for:
 
 namespace Cslib.WordRAM.Probe.NativeTraceCheck
 
+open Cslib.Algorithms.Lean
 open Circuits.Boolean Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 open Turing.MultiTapeTM.ComputableInPolyTime
 open RegisterTrace RegisterTrace.Jobs RegisterTrace.Jobs.Writer RegisterTrace.Jobs.CheckerPins
@@ -599,11 +600,11 @@ end ComputableSites
 
 section Evaluators
 
-/-- `Nat.sqrt` is polynomial-time on binary naturals via `dagLocate` on `x ↦ x * x`. -/
+/-- `Nat.sqrt` is polynomial-time on binary naturals via `locateBlock` on `x ↦ x * x`. -/
 theorem natSqrt_polyTime {γ : Type} {encIn : γ ↪ List Bool} {f : γ → ℕ}
     (hf : ComputableInPolyTime f encIn encNat) :
     ComputableInPolyTime (fun x => (f x).sqrt) encIn encNat := by
-  have hloc := dagLocate_polyTime (S := fun (_ : Unit) (t : ℕ) => t * t)
+  have hloc := locateBlock_polyTime (S := fun (_ : Unit) (t : ℕ) => t * t)
     (const (encOut := encUnit) ()) (binary_add' hf (const 1)) hf
     (binary_mul' (snd encUnit encNat) (snd encUnit encNat))
   refine hloc.of_enc_eq fun x => congrArg encNat ?_

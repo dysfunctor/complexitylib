@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import all CslibFrontier.Computability.WordRAM.Trace.StreamTape
-import all CslibFrontier.Computability.WordRAM.Trace.StreamTapeInput
+import CslibFrontier.Computability.WordRAM.Call
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriter
 import CslibFrontier.Computability.WordRAM.Trace.StreamDispatch
 import all CslibFrontier.Computability.WordRAM.Trace.StreamWriterBatch
@@ -32,11 +32,7 @@ namespace Cslib.WordRAM.RegisterTrace.Jobs.Writer
 
 open DispatchReg
 
-private abbrev core (x : Data 19) := x.comap bank
-
-private theorem coreOpen (x : Data 19) : core (openData x) = beginData (core x) := openData_core x
-private theorem coreBit (x : Data 19) : core (bitData x) = appendData (core x) := bitData_core x
-private theorem coreEnd (x : Data 19) : core (endData x) = closeData (core x) := endData_core x
+local notation "core" => Data.comap bank
 
 private structure Params (n : ℕ) (x : Data 19) : Prop where
   width : (core x).regs Reg.width = headerWidth n
@@ -61,15 +57,16 @@ private theorem dispatch_core_params (x : Data 19) (r : Reg)
     (hr : r = Reg.width ∨ r = Reg.chunk ∨ r = Reg.largest ∨ r = Reg.one) :
     (core (dispatchData x)).regs r = (core x).regs r := by
   have hb : (core (openData x)).regs r = (core x).regs r := by
-    rw [coreOpen]
+    rw [openData_core]
     rcases hr with rfl | rfl | rfl | rfl <;> apply beginData_reg <;> decide
   have hd : (core (bitData x)).regs r = (core x).regs r := by
-    rw [coreBit]
+    rw [bitData_core]
     rcases hr with rfl | rfl | rfl | rfl <;> wram_simp [appendData]
   have he : (core (endData x)).regs r = (core x).regs r := by
-    rw [coreEnd]
+    rw [endData_core]
     rcases hr with rfl | rfl | rfl | rfl <;> apply closeData_reg <;> decide
-  have hf : core (x.set failed 1) = core x := core_set_outer _ _ _ (outside_bank (by decide))
+  have hf : core (x.set failed 1) = core x :=
+    Data.comap_set_of_forall_ne (f := bank) _ _ _ (by decide)
   unfold dispatchData
   split
   · rfl
@@ -110,15 +107,15 @@ private theorem begin_shape {n top : ℕ} (x : Data 19) (hp : Params n x) (hs : 
     rw [hlim, beginAddress, hp.chunk]
     split <;> have h := hp.largest <;> omega
   refine ⟨?_, ?_, ?_, fun _ => ?_, ?_⟩
-  · rw [coreOpen, hcursor, hp.width]
+  · rw [openData_core, hcursor, hp.width]
     omega
-  · rw [coreOpen, hlen]
+  · rw [openData_core, hlen]
     omega
-  · rw [coreOpen, hheader]
+  · rw [openData_core, hheader]
     omega
-  · rw [coreOpen, hcursor, hheader, hp.width, hlen, Nat.add_zero]
+  · rw [openData_core, hcursor, hheader, hp.width, hlen, Nat.add_zero]
     exact ⟨rfl, hroom⟩
-  · rwa [coreOpen]
+  · rwa [openData_core]
 
 private theorem append_shape {n top : ℕ} (x : Data 19) (hp : Params n x) (hs : Shape n top x)
     (ha : x.regs active = 1) (hl : (core x).regs Reg.len < x.regs cap) :
@@ -131,22 +128,22 @@ private theorem append_shape {n top : ℕ} (x : Data 19) (hp : Params n x) (hs :
     wram_simp [appendData]
   rw [hp.cap] at hl
   refine ⟨?_, ?_, ?_, fun _ => ?_, ?_⟩
-  · rw [coreBit, hnext, hlimit, hc]
+  · rw [bitData_core, hnext, hlimit, hc]
     omega
-  · rw [coreBit, hlen]
+  · rw [bitData_core, hlen]
     omega
-  · rw [coreBit, hheader, hlimit]
+  · rw [bitData_core, hheader, hlimit]
     exact hs.header
-  · rw [coreBit, hnext, hheader, hlen, hlimit, hc]
+  · rw [bitData_core, hnext, hheader, hlen, hlimit, hc]
     exact ⟨by omega, hh⟩
-  · rw [coreBit, hlimit]
+  · rw [bitData_core, hlimit]
     exact hs.limit.trans (by omega)
 
 private theorem end_shape {n top : ℕ} (x : Data 19) (hs : Shape n top x) :
     Shape n (top + n / 8) (endData x) := by
   have he (r : Reg) (hr : r = Reg.cursor ∨ r = Reg.len ∨ r = Reg.header ∨ r = Reg.limit) :
       (core (endData x)).regs r = (core x).regs r := by
-    rw [coreEnd]
+    rw [endData_core]
     rcases hr with rfl | rfl | rfl | rfl <;> apply closeData_reg <;> decide
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [he _ (.inl rfl), he _ (.inr (.inr (.inr rfl)))]
@@ -161,7 +158,8 @@ private theorem end_shape {n top : ℕ} (x : Data 19) (hs : Shape n top x) :
 
 private theorem rejected_shape {n top : ℕ} (x : Data 19) (hs : Shape n top x) :
     Shape n (top + n / 8) (x.set failed 1) := by
-  have hf : core (x.set failed 1) = core x := core_set_outer _ _ _ (outside_bank (by decide))
+  have hf : core (x.set failed 1) = core x :=
+    Data.comap_set_of_forall_ne (f := bank) _ _ _ (by decide)
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [hf]
     exact hs.cursor
@@ -197,8 +195,8 @@ private theorem dispatch_shape {n top : ℕ} (x : Data 19) (hp : Params n x) (hs
 private theorem params_feed {n : ℕ} (x : Data 23) (hp : Params n (x.comap tapeBank)) :
     Params n ((readPairData x).comap tapeBank) := by
   have ⟨ah, ac, al, ao, ap, az, atw, ath⟩ := hp
-  simp only [core, Data.comap_regs] at ah ac al ao ap az atw ath
-  constructor <;> wram_simp [core, Data.comap_regs, readPairData] <;> assumption
+  simp only [Data.comap_regs] at ah ac al ao ap az atw ath
+  constructor <;> wram_simp [Data.comap_regs, readPairData] <;> assumption
 
 private theorem shape_feed {n top : ℕ} (x : Data 23) (hs : Shape n top (x.comap tapeBank)) :
     Shape n top ((readPairData x).comap tapeBank) := by

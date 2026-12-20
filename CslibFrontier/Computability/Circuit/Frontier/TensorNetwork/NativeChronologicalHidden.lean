@@ -12,7 +12,7 @@ import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetw
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOwnedShrinking
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinarySelectedFiberCharge
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinarySelectedFiberCharge
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexPlacement
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshPlacement
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkLocalExpansion
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkOldWireKernel
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkPhysicalExpansion

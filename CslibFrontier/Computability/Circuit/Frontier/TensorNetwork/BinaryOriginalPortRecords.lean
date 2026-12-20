@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPreparedShrinking
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRecordAddresses
 import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryOwnedShrinking
-import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryVertexPlacement
+import all CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRefreshPlacement
 
 /-!
 # The numbered port records of original tensor callbacks
