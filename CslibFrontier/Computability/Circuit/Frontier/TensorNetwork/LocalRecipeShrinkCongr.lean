@@ -249,25 +249,21 @@ theorem halfWidth_eq : step.halfWidth N v owners = step.halfWidth N' v owners :=
     congrFun (h.slot (step.ownerAt v owners o)) (finSumFinEquiv.symm i)
 
 theorem fiberWidth_eq : step.fiberWidth N v owners = step.fiberWidth N' v owners := by
-  unfold fiberWidth ownerWidth
-  rw [h.halfWidth_eq owners]
+  unfold fiberWidth ownerWidth; rw [h.halfWidth_eq owners]
 
 theorem halfOffset_eq : step.halfOffset N v owners = step.halfOffset N' v owners := by
-  unfold halfOffset ownerWidth
-  rw [h.halfWidth_eq owners]
+  unfold halfOffset ownerWidth; rw [h.halfWidth_eq owners]
 
 theorem privWidth_eq : step.privWidth N term v privOrder = step.privWidth N' term' v privOrder :=
   funext fun i => congrFun (h.width (privOrder.symm i).1) (privOrder.symm i).2.val
 
 theorem privateWidth_eq :
     step.privateWidth N term v privOrder = step.privateWidth N' term' v privOrder := by
-  unfold privateWidth
-  rw [h.privWidth_eq privOrder]
+  unfold privateWidth; rw [h.privWidth_eq privOrder]
 
 theorem privOffset_eq :
     step.privOffset N term v owners privOrder = step.privOffset N' term' v owners privOrder := by
-  unfold privOffset
-  rw [h.fiberWidth_eq owners, h.privWidth_eq privOrder]
+  unfold privOffset; rw [h.fiberWidth_eq owners, h.privWidth_eq privOrder]
 
 end Hidden
 
@@ -275,52 +271,42 @@ end Hidden
 
 variable (O : step.ShrinkOrders v)
 
-theorem recvPiece_eq : step.recvPiece N term v = step.recvPiece N' term' v := by
-  funext s
-  unfold recvPiece
-  rw [h.recv]
+theorem recvPiece_eq : step.recvPiece N term v = step.recvPiece N' term' v :=
+  funext fun _ => by unfold recvPiece; rw [h.recv]
 
-theorem halfPiece_eq : step.halfPiece N v O = step.halfPiece N' v O := by
-  funext u s
-  unfold halfPiece
-  rw [h.halfOffset_eq O.owners, h.halfWidth_eq O.owners]
+theorem halfPiece_eq : step.halfPiece N v O = step.halfPiece N' v O :=
+  funext fun _ => funext fun _ => by
+    unfold halfPiece; rw [h.halfOffset_eq O.owners, h.halfWidth_eq O.owners]
 
-theorem privPiece_eq : step.privPiece N term v O = step.privPiece N' term' v O := by
-  funext x
-  unfold privPiece
-  rw [h.privOffset_eq O.owners O.privOrder, h.privWidth_eq O.privOrder]
+theorem privPiece_eq : step.privPiece N term v O = step.privPiece N' term' v O :=
+  funext fun _ => by
+    unfold privPiece; rw [h.privOffset_eq O.owners O.privOrder, h.privWidth_eq O.privOrder]
 
 variable (m : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v))
 
 theorem demandPad_eq : step.demandPad N term S grid v m = step.demandPad N' term' S grid' v m := by
-  unfold demandPad
-  rw [h.demandAt_motif m, h.direction_motif m]
+  unfold demandPad; rw [h.demandAt_motif m, h.direction_motif m]
 
 theorem abHalfKey_eq (outgoing : Bool) (partyEq : m.party = abParty outgoing)
     (i : Fin (quarter (2 ^ j))) :
     step.abHalfKey v N term m outgoing partyEq i =
       step.abHalfKey v N' term' m outgoing partyEq i := by
-  unfold abHalfKey
-  congr 1
-  rw [h.order]
+  unfold abHalfKey; congr 1; rw [h.order]
 
 theorem abTape_eq : step.abTape v N term m = step.abTape v N' term' m := by
-  unfold abTape
-  rw [h.abWidths_motif m]
+  unfold abTape; rw [h.abWidths_motif m]
 
 theorem abPieces_eq (outgoing : Bool) (partyEq : m.party = abParty outgoing) :
     step.abPieces N term S grid v O m outgoing partyEq =
       step.abPieces N' term' S grid' v O m outgoing partyEq := by
   unfold abPieces
-  simp only [h.abHalfKey_eq m outgoing partyEq, h.abTape_eq m, h.demandAt_motif m,
-    h.demandPad_eq m]
+  simp only [h.abHalfKey_eq m outgoing partyEq, h.abTape_eq m, h.demandAt_motif m, h.demandPad_eq m]
   rw [h.order]
 
 theorem cdPieces_eq (atC : Bool) (partyEq : m.party = cdParty atC) :
     step.cdPieces N term S grid v O m atC partyEq =
       step.cdPieces N' term' S grid' v O m atC partyEq := by
-  unfold cdPieces
-  rw [h.demandAt_motif m, h.demandPad_eq m]
+  unfold cdPieces; rw [h.demandAt_motif m, h.demandPad_eq m]
 
 theorem demandPieces_eq :
     step.demandPieces N term S grid v O m = step.demandPieces N' term' S grid' v O m := by
@@ -330,8 +316,7 @@ theorem demandPieces_eq :
   · exact h.abPieces_eq O _ false _
   · exact h.cdPieces_eq O _ true _
   · exact h.cdPieces_eq O _ false _
-  · exact congrArg (fun w => [Piece.zero w]) (h.demandPad_eq _)
-  · exact congrArg (fun w => [Piece.zero w]) (h.demandPad_eq _)
+  all_goals exact congrArg (fun w => [Piece.zero w]) (h.demandPad_eq _)
 
 theorem supplyPieces_eq (e : Incident m.party) :
     step.supplyPieces N term v O m e = step.supplyPieces N' term' v O m e := by
@@ -345,15 +330,13 @@ omit m
 theorem recordPieces_eq (key : step.Records v) :
     step.recordPieces N term S grid v O key = step.recordPieces N' term' S grid' v O key := by
   match key with
-  | .inl s => exact congrArg (fun f => [f s]) (h.recvPiece_eq)
+  | .inl s => exact congrArg (fun f => [f s]) h.recvPiece_eq
   | .inr (.inl (u, s)) => exact congrArg (fun f => [f u s]) (h.halfPiece_eq O)
   | .inr (.inr ⟨⟨_, _, .inl ()⟩, _⟩) => rfl
   | .inr (.inr ⟨⟨p, mo, .inr (.inl ())⟩, owner⟩) =>
-    exact h.demandPieces_eq O
-      ⟨⟨(mo, SixPartyLayout.site step.layout p), owner⟩, ⟨p, rfl⟩⟩
+    exact h.demandPieces_eq O ⟨⟨(mo, SixPartyLayout.site step.layout p), owner⟩, ⟨p, rfl⟩⟩
   | .inr (.inr ⟨⟨p, mo, .inr (.inr (.inl e))⟩, owner⟩) =>
-    exact h.supplyPieces_eq O
-      ⟨⟨(mo, SixPartyLayout.site step.layout p), owner⟩, ⟨p, rfl⟩⟩ e
+    exact h.supplyPieces_eq O ⟨⟨(mo, SixPartyLayout.site step.layout p), owner⟩, ⟨p, rfl⟩⟩ e
   | .inr (.inr ⟨⟨p, mo, .inr (.inr (.inr e))⟩, owner⟩) =>
     exact congrArg (fun f => [f ⟨⟨(mo, SixPartyLayout.site step.layout p), owner⟩,
       ⟨e.val, e.property.2, congrArg (SixPartyLayout.site step.layout) e.property.1⟩⟩])
@@ -361,8 +344,7 @@ theorem recordPieces_eq (key : step.Records v) :
 
 theorem shrinkFields_eq :
     step.shrinkFields N term S grid v O = step.shrinkFields N' term' S grid' v O := by
-  unfold shrinkFields
-  simp only [h.recordPieces_eq O]
+  simp only [shrinkFields, h.recordPieces_eq O]
 
 /-! #### Maps and the stage data -/
 
@@ -382,10 +364,8 @@ include hidx in
 /-- **Agreeing selections have equal stage data.** -/
 theorem shrinkData_eq :
     step.shrinkData N term S grid v O bank = step.shrinkData N' term' S grid' v O bank' := by
-  unfold shrinkData
-  rw [h.fiberWidth_eq O.owners, h.privateWidth_eq O.privOrder, h.shrinkFields_eq O,
-    h.halfPiece_eq O]
-  simp only [h.mapSpec_eq O idx hidx bank bank']
+  simp only [shrinkData, h.fiberWidth_eq O.owners, h.privateWidth_eq O.privOrder,
+    h.shrinkFields_eq O, h.halfPiece_eq O, h.mapSpec_eq O idx hidx bank bank']
 
 end ShrinkDataAgree
 

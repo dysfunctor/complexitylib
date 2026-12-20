@@ -125,10 +125,7 @@ theorem LocalData.leafAtList_eq (l : List LocalData) (i : ℕ) (p : List ℕ) :
 theorem LocalData.leafAtList_ofFn {n : ℕ} (f : Fin n → LocalData) (i : ℕ) (p : List ℕ) :
     LocalData.leafAtList (List.ofFn f) i p =
       if h : i < n then (f ⟨i, h⟩).leafAt p else none := by
-  rw [leafAtList_eq]
-  split_ifs with h
-  · simp [h]
-  · simp [h]
+  rw [leafAtList_eq]; split_ifs with h <;> simp [h]
 
 /-- A leaf is a stage-data or identity leaf. -/
 def LocalData.IsLeaf : LocalData → Prop
@@ -152,28 +149,22 @@ variable {Q : Type*} {keys : List ℕ → List Q} {val val' : Q → ℕ}
 
 theorem shrink {a b : StageData} (h : (∀ q ∈ keys [], val q = val' q) → a = b) :
     LeafAgree (.shrink a) (.shrink b) keys val val' := by
-  rintro (_ | _) ℓ ℓ' h₁ h₂ hk
-  · cases h₁; cases h₂; rw [h hk]
-  · cases h₁
+  rintro (_ | _) _ _ h₁ h₂ hk <;> cases h₁; cases h₂; rw [h hk]
 
 theorem refresh {a b : CopyStageData} (h : (∀ q ∈ keys [], val q = val' q) → a = b) :
     LeafAgree (.refresh a) (.refresh b) keys val val' := by
-  rintro (_ | _) ℓ ℓ' h₁ h₂ hk
-  · cases h₁; cases h₂; rw [h hk]
-  · cases h₁
+  rintro (_ | _) _ _ h₁ h₂ hk <;> cases h₁; cases h₂; rw [h hk]
 
 theorem identity {fields w w' : ℕ} (h : (∀ q ∈ keys [], val q = val' q) → w = w') :
     LeafAgree (.identity fields w) (.identity fields w') keys val val' := by
-  rintro (_ | _) ℓ ℓ' h₁ h₂ hk
-  · cases h₁; cases h₂; rw [h hk]
-  · cases h₁
+  rintro (_ | _) _ _ h₁ h₂ hk <;> cases h₁; cases h₂; rw [h hk]
 
 theorem rekey {d d' : LocalData} {r r' : List (Option ℕ)}
     (h : LeafAgree d d' (fun p => keys (0 :: p)) val val') :
     LeafAgree (.rekey d r) (.rekey d' r') keys val val' := by
-  rintro (_ | ⟨_ | i, p⟩) ℓ ℓ' h₁ h₂ hk
+  rintro (_ | ⟨_ | i, p⟩) _ _ h₁ h₂ hk
   · cases h₁
-  · exact h p ℓ ℓ' h₁ h₂ hk
+  · exact h p _ _ h₁ h₂ hk
   · cases h₁
 
 theorem append {u u' : LocalData} {l l' : List LocalData} {r r' : LocalRecipe.Route}
@@ -327,9 +318,8 @@ theorem Bundle.Match.ofHEq_left {X : Bundle eval' v bank' recOf' lowerRec'}
     (h : ∀ bank, Bundle.Match (b₀ bank) X) :
     Bundle.Match (Bundle.ofHEq hM he recOf₀ b₀ (bank' := bank'')) X := by
   obtain ⟨bank, hd, ho, hw⟩ := Bundle.ofHEq_spec hM he recOf₀ b₀ (bank'' := bank'')
-  refine ⟨?_, fun a => (ho a).trans ((h bank).order a), fun u => (hw u).trans ((h bank).owners u)⟩
-  rw [hd]
-  exact (h bank).skel
+  exact ⟨hd ▸ (h bank).skel, fun a => (ho a).trans ((h bank).order a),
+    fun u => (hw u).trans ((h bank).owners u)⟩
 
 /-- A bundle matching the bundle at every scalar bank matches the transported bundle. -/
 theorem Bundle.Match.ofHEq_right {X : Bundle eval' v bank' recOf' lowerRec'}
@@ -341,15 +331,13 @@ theorem Bundle.leafAgree_ofHEq_left {Q : Type*} {keys : List ℕ → List Q} {va
     {d : LocalData} (h : ∀ bank, LocalData.LeafAgree (b₀ bank).data d keys val val') :
     LocalData.LeafAgree (Bundle.ofHEq hM he recOf₀ b₀ (bank' := bank'')).data d keys val val' := by
   obtain ⟨bank, hd, -, -⟩ := Bundle.ofHEq_spec hM he recOf₀ b₀ (bank'' := bank'')
-  rw [hd]
-  exact h bank
+  exact hd ▸ h bank
 
 theorem Bundle.leafAgree_ofHEq_right {Q : Type*} {keys : List ℕ → List Q} {val val' : Q → ℕ}
     {d : LocalData} (h : ∀ bank, LocalData.LeafAgree d (b₀ bank).data keys val val') :
     LocalData.LeafAgree d (Bundle.ofHEq hM he recOf₀ b₀ (bank' := bank'')).data keys val val' := by
   obtain ⟨bank, hd, -, -⟩ := Bundle.ofHEq_spec hM he recOf₀ b₀ (bank'' := bank'')
-  rw [hd]
-  exact h bank
+  exact hd ▸ h bank
 
 end OfHEq
 

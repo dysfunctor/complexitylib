@@ -233,12 +233,8 @@ theorem compose_admit_iff (upper : ∀ s, (Rb.upperSubst s).read envC = s.read e
       Rb.admit envB = true ∧ ∀ i < Rb.oldOut.length, (lowerAt Ra i).admit (envs i) = true := by
   simp only [LocalRecipe.admit, compose, List.all_append, List.all_map, List.all_flatMap,
     Bool.and_eq_true, List.all_eq_true, List.mem_range, Function.comp_apply]
-  refine and_congr (forall₂_congr fun d _ => by rw [d.admit_subst upper]) ?_
-  refine forall_congr' fun i => ⟨fun h hi d hd => ?_, fun h hi d hd => ?_⟩
-  · rw [← d.admit_subst (lower i hi)]
-    exact h hi d hd
-  · rw [d.admit_subst (lower i hi)]
-    exact h hi d hd
+  refine and_congr (forall₂_congr fun d _ => by rw [d.admit_subst upper])
+    (forall_congr' fun i => forall₂_congr fun hi d => by rw [d.admit_subst (lower i hi)])
 
 /-- The labels of a composite recipe count as the upper labels plus the labels of every lower
 stage, on environments that agree with the substitutions. -/
@@ -287,13 +283,10 @@ theorem getD_joinWords_left (j : ℕ) (hj : j < h) :
   have hk : j < total := by omega
   rw [List.getD_ofFn_of_lt _ hk, List.getD_ofFn_of_lt _ hj]
   have hidx : (finSumFinEquiv.trans (finCongr eq)).symm ⟨j, hk⟩ = Sum.inl ⟨j, hj⟩ := by
-    rw [Equiv.symm_apply_eq]
-    ext
-    simp
+    rw [Equiv.symm_apply_eq]; ext; simp
   change (Equiv.sumArrowEquivProdArrow _ _ _).symm (x, (sliceFields w).symm y)
     ((finSumFinEquiv.trans (finCongr eq)).symm ⟨j, hk⟩) = x ⟨j, hj⟩
-  rw [hidx]
-  rfl
+  rw [hidx]; rfl
 
 /-- Word `i` of the family starts after the first word and the earlier words of the family. -/
 theorem getD_joinWords_right (i : Fin n) (off : ℕ)
@@ -302,17 +295,13 @@ theorem getD_joinWords_right (i : Fin n) (off : ℕ)
       (List.ofFn (y i)).getD j false := by
   have hp : (finSigmaFinEquiv (n := w) ⟨i, ⟨j, hj⟩⟩ : ℕ) =
       ∑ l : Fin i, w (Fin.castLE i.isLt.le l) + j := finSigmaFinEquiv_apply _
-  have hk : off + j < total := by
-    have := (finSigmaFinEquiv (n := w) ⟨i, ⟨j, hj⟩⟩).isLt
-    omega
+  have hk : off + j < total := by have := (finSigmaFinEquiv (n := w) ⟨i, ⟨j, hj⟩⟩).isLt; omega
   rw [List.getD_ofFn_of_lt _ hk, List.getD_ofFn_of_lt _ hj]
   have hidx : (finSumFinEquiv.trans (finCongr eq)).symm ⟨off + j, hk⟩ =
       Sum.inr (finSigmaFinEquiv (n := w) ⟨i, ⟨j, hj⟩⟩) := by
-    rw [Equiv.symm_apply_eq]
-    ext
+    rw [Equiv.symm_apply_eq]; ext
     simp only [Equiv.trans_apply, finSumFinEquiv_apply_right, finCongr_apply, Fin.val_cast,
-      Fin.val_natAdd, hp, hoff]
-    omega
+      Fin.val_natAdd, hp, hoff]; omega
   change (Equiv.sumArrowEquivProdArrow _ _ _).symm (x, (sliceFields w).symm y)
     ((finSumFinEquiv.trans (finCongr eq)).symm ⟨off + j, hk⟩) = y i ⟨j, hj⟩
   rw [hidx]
@@ -447,30 +436,24 @@ theorem Represents.append_field {route : Route}
       Src.readAll (List.ofFn (rb.appendWord ra z), recOf bits)
         (Rb.compose Ra route).fields[orderC key] := by
   have hget (r : ℕ ⊕ ℕ × ℕ) (hr : route.fields[(orderC key : ℕ)]? = some r) :
-      (Rb.compose Ra route).fields[orderC key] = routeField Rb Ra r := by
-    have h : (Rb.compose Ra route).fields[(orderC key : ℕ)]? = some (routeField Rb Ra r) := by
+      (Rb.compose Ra route).fields[orderC key] = routeField Rb Ra r :=
+    Option.some.inj ((List.getElem?_eq_getElem (orderC key).isLt).symm.trans (by
       change (route.fields.map (routeField Rb Ra))[(orderC key : ℕ)]? = _
-      rw [List.getElem?_map, hr]
-      rfl
-    rw [List.getElem?_eq_getElem (orderC key).isLt] at h
-    exact Option.some.inj h
+      rw [List.getElem?_map, hr]; rfl))
   cases hd : decode v key with
   | none =>
-    have hw : (a.append b earlierKey decode).sourceWord v z bits key =
-        b.sourceWord v z.1 bits key := by
-      simp only [sourceWord, PreparedContraction.append, hd]
-    rw [hget _ (fresh key hd), hw, rb.field z.1 bits key, routeField,
-      Src.readAll_map (rb.read_upperSubst ra z bits), List.getD_eq_getElem _ _ (orderB key).isLt]
-    rfl
+    rw [hget _ (fresh key hd), show (a.append b earlierKey decode).sourceWord v z bits key =
+      b.sourceWord v z.1 bits key by simp only [sourceWord, PreparedContraction.append, hd],
+      rb.field z.1 bits key, routeField, Src.readAll_map (rb.read_upperSubst ra z bits),
+      List.getD_eq_getElem _ _ (orderB key).isLt]; rfl
   | some p =>
     obtain ⟨mid, lk⟩ := p
-    have hw : (a.append b earlierKey decode).sourceWord v z bits key =
-        a.sourceWord mid.val (z.2 mid) (b.oldAssignment v z.1 bits mid) lk := by
-      simp only [sourceWord, PreparedContraction.append, hd]
-    rw [hget _ (inherited key mid lk hd), hw, (ra mid).field _ _ lk, routeField,
-      Src.readAll_map (rb.read_lowerSubst ra z bits mid _ rfl),
-      List.getD_eq_getElem _ _ (orderA mid lk).isLt]
-    rfl
+    rw [hget _ (inherited key mid lk hd),
+      show (a.append b earlierKey decode).sourceWord v z bits key =
+        a.sourceWord mid.val (z.2 mid) (b.oldAssignment v z.1 bits mid) lk by
+        simp only [sourceWord, PreparedContraction.append, hd],
+      (ra mid).field _ _ lk, routeField, Src.readAll_map (rb.read_lowerSubst ra z bits mid _ rfl),
+      List.getD_eq_getElem _ _ (orderA mid lk).isLt]; rfl
 
 /-- Each composite owner reads its received bits, on its old assignment, from its routed lower
 old output. -/
@@ -487,14 +470,10 @@ theorem Represents.append_old {route : Route}
         (Rb.compose Ra route).oldOut[ownersC u] := by
   let x := composeFiber first last v u
   have hget : (Rb.compose Ra route).oldOut[ownersC u] =
-      routeOld Rb Ra ((ownersB x.1 : ℕ), (ownersA _ x.2 : ℕ)) := by
-    have h : (Rb.compose Ra route).oldOut[(ownersC u : ℕ)]? =
-        some (routeOld Rb Ra ((ownersB x.1 : ℕ), (ownersA _ x.2 : ℕ))) := by
+      routeOld Rb Ra ((ownersB x.1 : ℕ), (ownersA _ x.2 : ℕ)) :=
+    Option.some.inj ((List.getElem?_eq_getElem (ownersC u).isLt).symm.trans (by
       change (route.old.map (routeOld Rb Ra))[(ownersC u : ℕ)]? = _
-      rw [List.getElem?_map, owners u]
-      rfl
-    rw [List.getElem?_eq_getElem (ownersC u).isLt] at h
-    exact Option.some.inj h
+      rw [List.getElem?_map, owners u]; rfl))
   rw [hget, routeOld, Src.readAll_map (rb.read_lowerSubst ra z bits x.1 _ rfl),
     List.getD_eq_getElem _ _ (ownersA _ x.2).isLt]
   exact (ra x.1).old (z.2 x.1) (b.oldAssignment v z.1 bits x.1) x.2

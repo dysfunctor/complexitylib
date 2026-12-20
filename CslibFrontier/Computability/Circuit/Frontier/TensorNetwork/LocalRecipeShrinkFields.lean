@@ -97,16 +97,13 @@ local notation "env" => step.shrinkEnv N term v O z bits
 
 theorem shrinkFields_getD (key : step.Records v) :
     (fields).getD (O.order key).val [] = step.recordPieces N term S grid v O key := by
-  rw [shrinkFields, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
-  simp
+  simp [shrinkFields, List.getD_eq_getElem?_getD]
 
 theorem recordPieces_inl (s : Fin out ⊕ Fin out) :
-    step.recordPieces N term S grid v O (.inl s) = [step.recvPiece N term v s] := by
-  rw [recordPieces]
+    step.recordPieces N term S grid v O (.inl s) = [step.recvPiece N term v s] := rfl
 
 theorem recordPieces_half (u : {u // step.place u = v}) (s : Fin (2 ^ j) ⊕ Fin (2 ^ j)) :
-    step.recordPieces N term S grid v O (.inr (.inl (u, s))) = [step.halfPiece N v O u s] := by
-  rw [recordPieces]
+    step.recordPieces N term S grid v O (.inr (.inl (u, s))) = [step.halfPiece N v O u s] := rfl
 
 theorem resolve_recvPiece (F : List (List Piece)) (s : Fin out ⊕ Fin out) :
     (step.recvPiece N term v s).resolve F = (step.recvPiece N term v s).direct := rfl
@@ -141,8 +138,7 @@ theorem readAll_halfPiece (u : {u // step.place u = v}) (s : Fin (2 ^ j) ⊕ Fin
       u' = u → s' = s →
       List.ofFn (step.geometry.oldSlot wide _ (z.1 (step.fiberEquiv v u')) s') =
         List.ofFn (step.geometry.oldSlot wide _ (z.1 (step.fiberEquiv v u)) s) := by
-    rintro _ _ rfl rfl
-    rfl
+    rintro _ _ rfl rfl; rfl
   unfold ownerAt
   exact key (O.owners.symm (O.owners u)) (finSumFinEquiv.symm (finSumFinEquiv s))
     (O.owners.symm_apply_apply u) (finSumFinEquiv.symm_apply_apply s)
@@ -277,17 +273,13 @@ theorem recordPieces_demand :
     step.recordPieces N term S grid v O (step.partyKey v m (.inr (.inl ()))) =
       step.demandPieces N term S grid v O m := by
   obtain ⟨⟨⟨motif, st⟩, hs⟩, ⟨p, hp⟩⟩ := m
-  change SixPartyLayout.site step.layout p = st at hp
-  subst st
-  rfl
+  change SixPartyLayout.site step.layout p = st at hp; subst st; rfl
 
 theorem recordPieces_supply (e : Incident m.party) :
     step.recordPieces N term S grid v O (step.partyKey v m (.inr (.inr (.inl e)))) =
       step.supplyPieces N term v O m e := by
   obtain ⟨⟨⟨motif, st⟩, hs⟩, ⟨p, hp⟩⟩ := m
-  change SixPartyLayout.site step.layout p = st at hp
-  subst st
-  rfl
+  change SixPartyLayout.site step.layout p = st at hp; subst st; rfl
 
 /-- The demand record of a local map reads its native padded demand. -/
 theorem read_demandRecord :
@@ -384,12 +376,8 @@ theorem read_oldOut (u : {u // step.place u = v}) :
   rw [readAll_fieldSrc, flatMap_ofFn, levelRec]
   refine congrArg List.flatten (congrArg List.ofFn (funext fun i => ?_))
   rw [resolve_halfPiece, readAll_halfPiece]
-  have old := step.prepare_oldHalf N term S grid v u (finSumFinEquiv.symm i) z bits
-  have word : (eval).sourceWord v z bits (step.halfKey v u (finSumFinEquiv.symm i)) =
-      ⟨_, (eval).oldAssignment v z bits u (A.halfArc u.val (finSumFinEquiv.symm i))⟩ := by
-    unfold PreparedContraction.sourceWord
-    rw [old, Option.getD_some]
-  exact (ofFn_snd_of_eq word).symm.trans
+  exact (ofFn_snd_of_eq (step.sourceWord_of_prepare N term S grid v z bits
+    (step.prepare_oldHalf N term S grid v u (finSumFinEquiv.symm i) z bits))).symm.trans
     (ofFn_snd_of_eq (step.sourceWord_half N term S grid v z bits u _))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.ShrinkVertexStep

@@ -95,9 +95,7 @@ omit R in
 theorem refreshCatalog_heq {base' : RefreshTie (Fin (2 ^ p)) → ℕ} (hb : base = base')
     {R : RefreshTable ports base K} {R' : RefreshTable ports base' K} (hR : HEq R R')
     (idx : K → ℕ) : refreshCatalog R j inc ties idx = refreshCatalog R' j inc ties idx := by
-  subst hb
-  cases hR
-  rfl
+  subst hb; cases hR; rfl
 
 end Catalog
 
@@ -142,9 +140,7 @@ theorem refreshMapSpecOf_congr {old' : RefreshTie (Fin (2 ^ p)) → ℕ}
     {ann' : Fin (2 ^ p) × D → ℕ} (ho : old = old') (ha : ann = ann')
     {T : ports.PortTemplate old ann K} {T' : ports.PortTemplate old' ann' K} (hT : HEq T T') :
     refreshMapSpecOf v O T idx = refreshMapSpecOf v O T' idx := by
-  subst ho ha
-  cases hT
-  rfl
+  subst ho ha; cases hT; rfl
 
 end MapSpecOf
 
@@ -201,19 +197,15 @@ theorem halfArc_incident_region {D : Type} {n p r d₀ pad : ℕ}
       (PortRefresh.route (base L_lvl) ports (finRotate (2 ^ p)) pad a).1 = here := by
   intro outNum next here a
   rcases s with i | i
-  · left
-    have hsrc := outNum.source_eq a
-    rw [Equiv.apply_symm_apply] at hsrc
-    have : outNum.nodes a.1 = v := hsrc.symm
-    exact (Equiv.eq_symm_apply _).mpr this
-  · right
+  · exact Or.inl ((Equiv.eq_symm_apply _).mpr (by
+      have h := outNum.source_eq a; rw [Equiv.apply_symm_apply] at h; exact h.symm))
+  · refine Or.inr ((Equiv.eq_symm_apply _).mpr ?_)
     have htgt := outNum.target_eq a
-    simp only [Function.comp_apply] at htgt
+    simp only [Function.comp_apply, a, Equiv.apply_symm_apply] at htgt
     have hsite : site (next.route (next.halfArc v (.inr i))) = v := by
       change site (next.route (next.route.symm ((v.1, i), v.2))) = v
       rw [Equiv.apply_symm_apply]; rfl
-    rw [Equiv.apply_symm_apply, hsite] at htgt
-    exact (Equiv.eq_symm_apply _).mpr htgt.symm
+    rw [hsite] at htgt; exact htgt.symm
 
 variable {K D : Type} [Field K] {n p r d₀ pad : ℕ}
   {L : Level n (2 ^ p) (p + r)} {N N' : L.Network K}
@@ -255,22 +247,19 @@ theorem inHalfWidth_eq :
 
 theorem hiddenWidth_eq :
     hiddenWidth L N ports hn nl slots v = hiddenWidth L N' ports hn nl slots v := by
-  unfold hiddenWidth
-  rw [h.outHalfWidth_eq, h.inHalfWidth_eq]
+  simp only [hiddenWidth, h.outHalfWidth_eq, h.inHalfWidth_eq]
 
 theorem halfPiece_eq :
-    halfPiece L N ports hn nl slots v = halfPiece L N' ports hn nl slots v := by
-  funext side k
-  unfold halfPiece
-  rw [h.outHalfWidth_eq, h.inHalfWidth_eq]
+    halfPiece L N ports hn nl slots v = halfPiece L N' ports hn nl slots v :=
+  funext fun _ => funext fun _ => by unfold halfPiece; rw [h.outHalfWidth_eq, h.inHalfWidth_eq]
 
 /-! #### The received bits -/
 
 /-- A restored half-wire of the position has the same width in both selections. -/
 theorem restoredWidth_halfArc_eq (s : Fin d₀ ⊕ Fin d₀) :
     restoredWidth L N ports hn nl slots term ((next).halfArc v s) =
-      restoredWidth L N' ports hn nl slots term' ((next).halfArc v s) := by
-  exact BundlePlan.slotWidth_eq_of_incident (P := plan L N) (P' := plan L N') (y := here)
+      restoredWidth L N' ports hn nl slots term' ((next).halfArc v s) :=
+  BundlePlan.slotWidth_eq_of_incident (P := plan L N) (P' := plan L N') (y := here)
     h.region h.width _ (halfArc_incident_region L ports hn nl slots v s)
 
 theorem levelRecWidth_eq :
@@ -279,16 +268,12 @@ theorem levelRecWidth_eq :
   funext fun i => h.restoredWidth_halfArc_eq (finSumFinEquiv.symm i)
 
 theorem recvPiece_eq :
-    recvPiece L N ports hn nl slots v term = recvPiece L N' ports hn nl slots v term' := by
-  funext s
-  unfold recvPiece
-  rw [h.levelRecWidth_eq]
+    recvPiece L N ports hn nl slots v term = recvPiece L N' ports hn nl slots v term' :=
+  funext fun _ => by unfold recvPiece; rw [h.levelRecWidth_eq]
 
 theorem recvOffset_eq :
-    recvOffset L N ports hn nl slots v term = recvOffset L N' ports hn nl slots v term' := by
-  funext s
-  unfold recvOffset
-  rw [h.levelRecWidth_eq]
+    recvOffset L N ports hn nl slots v term = recvOffset L N' ports hn nl slots v term' :=
+  funext fun _ => by unfold recvOffset; rw [h.levelRecWidth_eq]
 
 /-! #### The fields -/
 
@@ -306,26 +291,19 @@ theorem incWidth_fun_eq :
   funext h.incWidth_eq
 
 theorem tiePiece_eq :
-    tiePiece L N ports hn nl slots v term = tiePiece L N' ports hn nl slots v term' := by
-  funext q
-  obtain ⟨⟨t, j, k⟩, l⟩ := q
-  unfold tiePiece
-  simp only [h.halfPiece_eq, h.recvOffset_eq, h.bundleWidth_eq, h.incWidth_eq,
-    h.incWidth_fun_eq]
-  rfl
+    tiePiece L N ports hn nl slots v term = tiePiece L N' ports hn nl slots v term' :=
+  funext fun ⟨⟨_, _, _⟩, _⟩ => by
+    simp only [tiePiece, h.halfPiece_eq, h.recvOffset_eq, h.bundleWidth_eq, h.incWidth_eq,
+      h.incWidth_fun_eq]; rfl
 
 theorem recordPieces_eq :
-    recordPieces L N ports hn nl slots v term = recordPieces L N' ports hn nl slots v term' := by
-  funext key
-  unfold recordPieces
-  rw [h.recvPiece_eq, h.halfPiece_eq, h.tiePiece_eq]
-  rfl
+    recordPieces L N ports hn nl slots v term = recordPieces L N' ports hn nl slots v term' :=
+  funext fun _ => by simp only [recordPieces, h.recvPiece_eq, h.halfPiece_eq, h.tiePiece_eq]; rfl
 
 theorem refreshFields_eq (O : RefreshOrders ports pad v) :
     refreshFields L N ports hn nl slots v term O =
       refreshFields L N' ports hn nl slots v term' O := by
-  unfold refreshFields
-  rw [h.recordPieces_eq]
+  simp only [refreshFields, h.recordPieces_eq]
 
 /-! #### The map and the stage data -/
 
@@ -350,8 +328,8 @@ include hidx in
 theorem refreshData_eq :
     refreshData L N ports hn nl slots v term O bank =
       refreshData L N' ports hn nl slots v term' O bank' := by
-  unfold refreshData
-  rw [h.hiddenWidth_eq, h.refreshFields_eq O, h.mapSpec_eq O idx hidx bank bank']
+  simp only [refreshData, h.hiddenWidth_eq, h.refreshFields_eq O,
+    h.mapSpec_eq O idx hidx bank bank']
 
 end RefreshDataAgree
 

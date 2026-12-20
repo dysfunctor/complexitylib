@@ -73,23 +73,19 @@ theorem localEnds_word (t : Fin 2) (j k : Fin n)
         inc j⟩ := by
   obtain ⟨l, hl⟩ := l
   fin_cases l
-  · change j = v.2 at hl
-    subst hl
+  · change j = v.2 at hl; subst hl
     by_cases ht : t = 0
     · subst ht
       simp only [Fin.isValue, blockWidth, ↓dreduceIte, localEnds, Fin.zero_eta, ↓reduceDIte,
-        ↓reduceIte, Sigma.mk.injEq, heq_eq_eq, true_and]
-      rfl
+        ↓reduceIte, Sigma.mk.injEq, heq_eq_eq, true_and]; rfl
     · simp only [blockWidth, Fin.isValue, ht, localEnds, Fin.zero_eta, ↓reduceDIte, ↓reduceIte,
         Sigma.mk.injEq, true_and]
       exact mpr_heq _ _
-  · change k = v.2 at hl
-    subst hl
+  · change k = v.2 at hl; subst hl
     by_cases ht : t = 0
     · subst ht
       simp only [Fin.isValue, blockWidth, ↓dreduceIte, localEnds, Fin.mk_one, one_ne_zero,
-        ↓reduceDIte, ↓reduceIte, Sigma.mk.injEq, Prod.mk.eta, heq_eq_eq, true_and]
-      rfl
+        ↓reduceDIte, ↓reduceIte, Sigma.mk.injEq, Prod.mk.eta, heq_eq_eq, true_and]; rfl
     · simp only [blockWidth, Fin.isValue, ht, localEnds, Fin.mk_one, one_ne_zero, ↓reduceDIte,
         ↓reduceIte, Sigma.mk.injEq, Prod.mk.eta, true_and]
       exact mpr_heq _ _
@@ -196,19 +192,18 @@ theorem readAll_halfPiece (side : Fin 2) (k : Fin (2 ^ p)) (recv : List Bool) :
   have hin := Packing.offset_add_le_sum (inHalfWidth L N ports hn nl slots v) id k
   unfold halfPiece
   by_cases hs : side = 0
-  · rw [ite_eq_left hs, ite_eq_left hs, Piece.readAll_hid _ (by
-      rw [length_hiddenWord]; unfold hiddenWidth; omega), ofFn_hiddenWord,
+  · rw [ite_eq_left hs, ite_eq_left hs,
+      Piece.readAll_hid _ (by rw [length_hiddenWord]; unfold hiddenWidth; omega), ofFn_hiddenWord,
       drop_take_append_left _ _ (by rw [List.length_ofFn]; exact hout)]
     exact drop_take_ofFn_sliceFields_symm_block _ _ k
-  · rw [ite_eq_right hs, ite_eq_right hs, Piece.readAll_hid _ (by
-      rw [length_hiddenWord]; unfold hiddenWidth; omega), ofFn_hiddenWord]
+  · rw [ite_eq_right hs, ite_eq_right hs,
+      Piece.readAll_hid _ (by rw [length_hiddenWord]; unfold hiddenWidth; omega), ofFn_hiddenWord]
     have split := drop_take_append_right
       (List.ofFn ((sliceFields (outHalfWidth L N ports hn nl slots v)).symm z.1))
       (List.ofFn ((sliceFields (inHalfWidth L N ports hn nl slots v)).symm z.2))
       (Packing.offset (inHalfWidth L N ports hn nl slots v) id k)
       (inHalfWidth L N ports hn nl slots v k)
-    rw [List.length_ofFn] at split
-    rw [split]
+    rw [List.length_ofFn] at split; rw [split]
     exact drop_take_ofFn_sliceFields_symm_block _ _ k
 
 end Hidden
@@ -243,15 +238,13 @@ theorem halfArc_arcSide (e : ports.PortArcs (finProdFinEquiv.symm v.1).2) :
   unfold arcSide
   by_cases he : e.val.1 = (finProdFinEquiv.symm v.1).2
   · rw [ite_eq_left he]
-    refine (next).halfArc_inl_of_site (((outNum).source_eq _).trans ?_)
-    change (outNum).nodes ((here).1, e.val.1) = v
-    rw [he]
-    exact (outNum).nodes.apply_symm_apply v
+    exact (next).halfArc_inl_of_site (((outNum).source_eq _).trans
+      (by change (outNum).nodes ((here).1, e.val.1) = v
+          rw [he]; exact (outNum).nodes.apply_symm_apply v))
   · rw [ite_eq_right he]
-    refine (next).halfArc_inr_of_route (((outNum).target_eq _).trans ?_)
-    change (outNum).nodes ((here).1, (ports.rot e.val).1) = v
-    rw [e.property.resolve_left he]
-    exact (outNum).nodes.apply_symm_apply v
+    exact (next).halfArc_inr_of_route (((outNum).target_eq _).trans
+      (by change (outNum).nodes ((here).1, (ports.rot e.val).1) = v
+          rw [e.property.resolve_left he]; exact (outNum).nodes.apply_symm_apply v))
 
 end Arcs
 
@@ -364,18 +357,15 @@ theorem readAll_tiePiece (q : TieEnd (finProdFinEquiv.symm v.1).2) :
   have word := (P).localEnds_word (here) z (args bits).out (args bits).inc t j k l
   dsimp only [tiePiece]
   by_cases hl : l.val = 0 <;> by_cases ht : t = 0
-  · rw [ite_eq_left hl, ite_eq_left ht] at word
-    rw [ite_eq_left hl, ite_eq_left ht, readAll_halfPiece, ite_eq_left rfl]
+  · rw [ite_eq_left hl, ite_eq_left ht] at word ⊢
+    rw [readAll_halfPiece, ite_eq_left rfl]; exact (ShrinkVertexStep.ofFn_snd_of_eq word).symm
+  · rw [ite_eq_left hl, ite_eq_right ht] at word ⊢
+    rw [readAll_halfPiece, ite_eq_right (by decide)]
     exact (ShrinkVertexStep.ofFn_snd_of_eq word).symm
-  · rw [ite_eq_left hl, ite_eq_right ht] at word
-    rw [ite_eq_left hl, ite_eq_right ht, readAll_halfPiece, ite_eq_right (by decide)]
-    exact (ShrinkVertexStep.ofFn_snd_of_eq word).symm
-  · rw [ite_eq_right hl, ite_eq_left ht] at word
-    rw [ite_eq_right hl, ite_eq_left ht]
+  · rw [ite_eq_right hl, ite_eq_left ht] at word ⊢
     exact (readAll_outSegment L N ports hn nl slots v term bits z j).trans
       (ShrinkVertexStep.ofFn_snd_of_eq word).symm
-  · rw [ite_eq_right hl, ite_eq_right ht] at word
-    rw [ite_eq_right hl, ite_eq_right ht]
+  · rw [ite_eq_right hl, ite_eq_right ht] at word ⊢
     exact (readAll_incSegment L N ports hn nl slots v term bits z j).trans
       (ShrinkVertexStep.ofFn_snd_of_eq word).symm
 
@@ -424,41 +414,29 @@ theorem read_recordPieces (key : Records (ports := ports) (pad := pad) v) :
     rw [recordPieces, readAll_single _ _ _ rfl, readAll_recvPiece]
     by_cases hs : side = 0
     · subst hs
-      exact ShrinkVertexStep.ofFn_snd_of_eq
-        ((word_out L N ports hn nl slots v term bits).symm.trans
-          (sourceWord_of_prepare L N ports hn nl slots v term bits z rfl).symm)
+      exact ShrinkVertexStep.ofFn_snd_of_eq ((word_out L N ports hn nl slots v term bits).symm.trans
+        (sourceWord_of_prepare L N ports hn nl slots v term bits z rfl).symm)
     · rw [ite_eq_right hs]
-      have word : (eval).sourceWord v z bits (.bundle side) = ⟨_, (args bits).inc⟩ :=
-        sourceWord_of_prepare L N ports hn nl slots v term bits z (by
-          change (if side = 0 then _ else _) = _
-          rw [ite_eq_right hs])
-      exact ShrinkVertexStep.ofFn_snd_of_eq
-        ((word_inc L N ports hn nl slots v term bits).symm.trans word.symm)
+      exact ShrinkVertexStep.ofFn_snd_of_eq ((word_inc L N ports hn nl slots v term bits).symm.trans
+        (sourceWord_of_prepare L N ports hn nl slots v term bits z
+          (by change (if side = 0 then _ else _) = _; rw [ite_eq_right hs])).symm)
   | .half side k =>
     rw [recordPieces, readAll_single _ _ _ (resolve_halfPiece L N ports hn nl slots v _ side k),
       readAll_halfPiece]
     by_cases hs : side = 0
-    · subst hs
-      rfl
+    · subst hs; rfl
     · rw [ite_eq_right hs]
-      have word : (eval).sourceWord v z bits (.half side k) = ⟨_, z.2 k⟩ :=
-        sourceWord_of_prepare L N ports hn nl slots v term bits z (by
-          change (if side = 0 then _ else _) = _
-          rw [ite_eq_right hs])
-      exact ShrinkVertexStep.ofFn_snd_of_eq word.symm
+      exact ShrinkVertexStep.ofFn_snd_of_eq (sourceWord_of_prepare (key := .half side k)
+        (w := ⟨_, z.2 k⟩) L N ports hn nl slots v term bits z
+        (by change (if side = 0 then _ else _) = _; rw [ite_eq_right hs])).symm
   | .restored side slot =>
     rw [recordPieces, readAll_single _ _ _ rfl, readAll_recvPiece]
     by_cases hs : side = 0
-    · subst hs
-      rfl
+    · subst hs; rfl
     · rw [ite_eq_right hs]
-      have word : (eval).sourceWord v z bits (.restored side slot) =
-          ⟨_, bits ((next).halfArc v (.inr (slots slot)))⟩ :=
-        sourceWord_of_prepare L N ports hn nl slots v term bits z (by
-          change (if side = 0 then _ else _) = _
-          rw [ite_eq_right hs]
-          rfl)
-      exact ShrinkVertexStep.ofFn_snd_of_eq word.symm
+      exact ShrinkVertexStep.ofFn_snd_of_eq (sourceWord_of_prepare (key := .restored side slot)
+        (w := ⟨_, bits ((next).halfArc v (.inr (slots slot)))⟩) L N ports hn nl slots v term bits z
+        (by change (if side = 0 then _ else _) = _; rw [ite_eq_right hs]; rfl)).symm
   | .tie e l =>
     rw [recordPieces, readAll_single _ _ _ (resolve_tiePiece L N ports hn nl slots v term _ ⟨e, l⟩),
       readAll_tiePiece]
@@ -473,23 +451,22 @@ theorem read_recordPieces (key : Records (ports := ports) (pad := pad) v) :
 theorem read_oldOut (u : {u // vertices L ports hn nl slots u = v}) :
     levelRec L u.val ((eval).oldAssignment v z bits u) =
       Src.readAll env (fieldSrc fields [.hid 0 (hiddenWidth L N ports hn nl slots v)]) := by
-  rw [readAll_single _ _ _ rfl, Piece.readAll_hid _ (by
-    rw [Nat.zero_add, length_hiddenWord]), List.drop_zero,
-    List.take_of_length_le (by rw [length_hiddenWord])]
+  rw [readAll_single _ _ _ rfl, Piece.readAll_hid _ (by rw [Nat.zero_add, length_hiddenWord]),
+    List.drop_zero, List.take_of_length_le (by rw [length_hiddenWord])]
   change _ = List.ofFn (hiddenWord L N ports hn nl slots v z)
   rw [ofFn_hiddenWord_flatten]
   obtain ⟨u, rfl⟩ := u
   change levelRec L u (originalArguments L N hn nl slots _ z) = _
   rw [levelRec, List.ofFn_add, List.flatten_append]
   congr 1
-  · refine congrArg List.flatten (congrArg List.ofFn (funext fun k => ?_))
-    exact ShrinkVertexStep.ofFn_snd_of_eq ((word_congr (originalArguments L N hn nl slots _ z)
-      (congrArg (L.halfArc u) (finSumFinEquiv.symm_apply_eq.mpr (Fin.ext rfl)))).trans
-        (original_departure u k z))
-  · refine congrArg List.flatten (congrArg List.ofFn (funext fun k => ?_))
-    exact ShrinkVertexStep.ofFn_snd_of_eq ((word_congr (originalArguments L N hn nl slots _ z)
-      (congrArg (L.halfArc u) (finSumFinEquiv.symm_apply_eq.mpr (Fin.ext rfl)))).trans
-        (original_arrival u k z))
+  · refine congrArg List.flatten (congrArg List.ofFn (funext fun k =>
+      ShrinkVertexStep.ofFn_snd_of_eq ((word_congr (originalArguments L N hn nl slots _ z)
+        (congrArg (L.halfArc u) (finSumFinEquiv.symm_apply_eq.mpr (Fin.ext rfl)))).trans
+          (original_departure u k z))))
+  · refine congrArg List.flatten (congrArg List.ofFn (funext fun k =>
+      ShrinkVertexStep.ofFn_snd_of_eq ((word_congr (originalArguments L N hn nl slots _ z)
+        (congrArg (L.halfArc u) (finSumFinEquiv.symm_apply_eq.mpr (Fin.ext rfl)))).trans
+          (original_arrival u k z))))
 
 end Records
 
