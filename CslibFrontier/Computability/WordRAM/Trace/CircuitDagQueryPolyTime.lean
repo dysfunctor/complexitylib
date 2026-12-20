@@ -498,6 +498,10 @@ private theorem size_memberCode_len_le (fam : AugFamily) (t : ℕ) :
     simp only [AugFamily.memberCode, AugFamily.length_row_gates, List.length_singleton]
     split_ifs <;> omega
 
+private theorem length_eAugNode_of_getElem? {D : AugDag} {i : ℕ} {nd : AugNode}
+    (h : D.nodes[i]? = some nd) : (eAugNode nd).length ≤ (encList eAugNode D.nodes).length :=
+  length_le_encList_of_mem eAugNode (List.mem_of_getElem? h)
+
 private theorem mem_argSlots_lt :
     ∀ {xs : List (Circuits.Boolean.Op × List ℕ)} {g a : ℕ}, (g, a) ∈ argSlots xs →
       g < xs.length ∧ a < dagArity xs
@@ -505,19 +509,15 @@ private theorem mem_argSlots_lt :
   | x :: xs, g, a, h => by
     rw [argSlots, List.mem_append] at h
     rcases h with h1 | h2
-    · simp only [List.mem_map, List.mem_range] at h1
-      obtain ⟨j, hj, hpair⟩ := h1
-      simp only [Prod.mk.injEq] at hpair
+    · obtain ⟨j, hj, hpair⟩ := List.mem_map.mp h1
+      simp only [List.mem_range, Prod.mk.injEq] at hj hpair
       obtain ⟨rfl, rfl⟩ := hpair
-      simp only [List.length_cons, dagArity, List.map_cons, List.sum_cons]
-      omega
-    · simp only [List.mem_map] at h2
-      obtain ⟨⟨g', a'⟩, hmem, hpair⟩ := h2
+      simp only [List.length_cons, dagArity, List.map_cons, List.sum_cons]; omega
+    · obtain ⟨⟨g', a'⟩, hmem, hpair⟩ := List.mem_map.mp h2
       simp only [Prod.map_apply, Nat.succ_eq_add_one, id_eq, Prod.mk.injEq] at hpair
       obtain ⟨rfl, rfl⟩ := hpair
       have ih := mem_argSlots_lt hmem
-      simp only [List.length_cons, dagArity, List.map_cons, List.sum_cons] at ih ⊢
-      omega
+      simp only [List.length_cons, dagArity, List.map_cons, List.sum_cons] at ih ⊢; omega
 
 private theorem dagArity_memberCode_le (fam : AugFamily) (t : ℕ) :
     dagArity (DagCodeFamily.member fam t).1 ≤ (eAugFamily fam).length * 20 + 20 := by
@@ -612,21 +612,21 @@ private theorem balArgBound.step {fam : AugFamily} {sop lo len i gOff s : ℕ}
     · exact ⟨by omega, by omega, hi', by omega⟩
     · have hsL := size_dagBalSize_le sop fam lo' (len' / 2)
       have hadd := size_add_le_max gOff' (dagBalSize sop fam lo' (len' / 2))
-      have hll1 : (lo' + len' / 2).size ≤ (lo + len).size := Nat.size_le_size (by omega)
-      have hll2 : (len' / 2).size ≤ len.size := Nat.size_le_size (by omega)
+      have : (lo' + len' / 2).size ≤ (lo + len).size := Nat.size_le_size (by omega)
+      have : (len' / 2).size ≤ len.size := Nat.size_le_size (by omega)
       exact ⟨by omega, by omega, by omega, by omega⟩
-    · have hsL := size_dagBalSize_le sop fam lo' (len' / 2)
-      have hsR := size_dagBalSize_le sop fam (lo' + len' / 2) (len' - len' / 2)
-      have hadd1 := size_add_le_max (dagBalSize sop fam lo' (len' / 2))
+    · have := size_dagBalSize_le sop fam lo' (len' / 2)
+      have := size_dagBalSize_le sop fam (lo' + len' / 2) (len' - len' / 2)
+      have := size_add_le_max (dagBalSize sop fam lo' (len' / 2))
         (dagBalSize sop fam (lo' + len' / 2) (len' - len' / 2))
-      have hadd2 := size_add_le_max gOff'
+      have := size_add_le_max gOff'
         (dagBalSize sop fam lo' (len' / 2) +
           dagBalSize sop fam (lo' + len' / 2) (len' - len' / 2))
-      have hll1 : (lo' + len' / 2).size ≤ (lo + len).size := Nat.size_le_size (by omega)
-      have hll2 : (len' / 2).size ≤ len.size := Nat.size_le_size (by omega)
-      have hll3 : (lo' + len' / 2 + (len' - len' / 2)).size ≤ (lo + len).size :=
+      have : (lo' + len' / 2).size ≤ (lo + len).size := Nat.size_le_size (by omega)
+      have : (len' / 2).size ≤ len.size := Nat.size_le_size (by omega)
+      have : (lo' + len' / 2 + (len' - len' / 2)).size ≤ (lo + len).size :=
         Nat.size_le_size (by omega)
-      have hll4 : (len' - len' / 2).size ≤ len.size := Nat.size_le_size (by omega)
+      have : (len' - len' / 2).size ≤ len.size := Nat.size_le_size (by omega)
       exact ⟨by omega, by omega⟩
 
 @[local fun_prop]
@@ -688,13 +688,8 @@ private theorem balArgRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
           rcases ig with ⟨i', gOff'⟩
           have his : i'.size ≤ (i x).size := Nat.size_le_size hok.1
           enc_len [eBalArgState, length_encNat_eq_size])).1
-  have hfin := sumElimPair hiter
-    (const (encOut := encR) (.inl none))
-    (snd encIn encR)
-  refine hfin.of_enc_eq fun x => ?_
-  apply congrArg encR
-  unfold balArgRun
-  cases (balArgStep (fam x, sop x, aop x))^[fuel x] (.inl (lo x, len x, i x, gOff x)) <;> rfl
+  unfold balArgRun; unfold_matches
+  exact sum_cases_polyTime hiter (const (encOut := encR) (.inl none)) (snd encIn encR)
 
 /-- Iterative state for `Dag.argDesc`: active `(i, k, gOff)` or finished `Option (ℕ × ℕ)`. -/
 private abbrev ArgState := (ℕ × ℕ × ℕ) ⊕ Option (ℕ × ℕ)
@@ -820,7 +815,7 @@ private theorem argDescStep_polyTime :
     | apply binary_mul'
     | polytime)
 
-private theorem dagBalFuel_le_size_add_two (k : ℕ) : dagBalFuel k ≤ k.size + 2 := by
+theorem dagBalFuel_le_size_add_two (k : ℕ) : dagBalFuel k ≤ k.size + 2 := by
   apply Nat.add_le_add_right
   refine (Nat.log_le_clog 2 k).trans ?_
   rw [Nat.clog_le_iff_le_pow (by decide)]
@@ -909,108 +904,87 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
         cases hnd : (D x).nodes[i']? with
         | none => trivial
         | some nd =>
-          have hfields := (payload_le_length_eAugNode _).trans
-            (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hnd))
+          have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hnd)
           have member (fam : AugFamily) (t : ℕ) (hf : (eAugFamily fam).length ≤ N x)
               (g a : ℕ) (h : (g, a) ∈ argSlots (DagCodeFamily.member fam t).1) :
               g.size < s * stepB x + stepB x + 2 * N x + (k x).size + 20 ∧
                 a.size ≤ 2 * N x + 20 := by
-            have := member_argSlot_size h
-            omega
+            have := member_argSlot_size h; omega
           have hg := hg'.trans (Nat.le_add_right _ (stepB x))
           cases nd with
           | leaf n cd =>
             dsimp only at hfields
-            refine argResultBound.shifted (argSlots cd.1) k' gOff' (by omega) ?_
-            intro g a ha
+            refine argResultBound.shifted (argSlots cd.1) k' gOff' (by omega) fun g a ha => ?_
             have := mem_argSlots_lt ha
-            have hcdL : (encCode cd).length ≤ N x := by dsimp only [N]; omega
             have := dagArity_le_encCode cd
-            have := Nat.size_le_self g
-            have := Nat.size_le_self a
-            omega
+            have := Nat.size_le_self g; have := Nat.size_le_self a
+            dsimp only [N] at ⊢; omega
           | gen n fam t =>
             dsimp only at hfields
             exact argResultBound.shifted _ k' gOff' (by omega)
               (member fam t (by dsimp only [N]; omega))
           | comp _ d c | append _ c d | parallel _ _ c d =>
-            dsimp only at hfields
-            have hdc : c ≤ N x ∧ d ≤ N x := by dsimp only [N]; omega
-            dsimp only
+            dsimp only at hfields ⊢
             split_ifs
-            · exact ⟨le_trans hdc.1 (le_max_right _ _), hk', hg⟩
-            · have hsc := size_dagCache_size_le (K x) c
-              have hadd := size_add_le_max gOff' ((K x).size c)
+            · exact ⟨le_trans (by dsimp only [N]; omega) (le_max_right _ _), hk', hg⟩
+            · have := size_dagCache_size_le (K x) c
+              have := size_add_le_max gOff' ((K x).size c)
               dsimp only [N] at hsbGe ⊢
-              exact ⟨le_trans hdc.2 (le_max_right _ _), by omega, by omega⟩
+              exact ⟨le_trans (by omega) (le_max_right _ _), by omega, by omega⟩
           | replicate n m c =>
-            dsimp only at hfields
-            have hc : c ≤ N x := by dsimp only [N]; omega
-            dsimp only
+            dsimp only at hfields ⊢
             split_ifs with hrep
-            · have hsc := size_dagCache_size_le (K x) c
-              have hq : (k' / (K x).arity c).size ≤ (k x).size :=
-                Nat.size_le_size ((Nat.div_le_self _ _).trans hk')
-              have hqm := size_mul_le (k' / (K x).arity c) ((K x).size c)
-              have hadd := size_add_le_max gOff' (k' / (K x).arity c * (K x).size c)
-              have hmod : k' % (K x).arity c ≤ k x := (Nat.mod_le _ _).trans hk'
+            · have := size_dagCache_size_le (K x) c
+              have := (size_div_le k' ((K x).arity c)).trans (Nat.size_le_size hk')
+              have := size_mul_le (k' / (K x).arity c) ((K x).size c)
+              have := size_add_le_max gOff' (k' / (K x).arity c * (K x).size c)
               dsimp only [N] at hsbGe ⊢
-              exact ⟨le_trans hc (le_max_right _ _), hmod, by omega⟩
+              exact ⟨le_trans (by omega) (le_max_right _ _), (Nat.mod_le _ _).trans hk', by omega⟩
             · trivial
-          | wire _ _ _ => trivial
-          | subst _ _ _ => trivial
+          | wire _ _ _ | subst _ _ _ => trivial
           | pi n m fam =>
-            dsimp only at hfields
-            dsimp only
+            dsimp only at hfields ⊢
             split_ifs with hpi
             · set t := dagLocate (memberAritySum fam) m k'
-              have hfm : m.size + (eAugFamily fam).length ≤ N x := by dsimp only [N]; omega
               have htle : t ≤ m :=
                 (Cslib.Algorithms.Lean.lowerBound_bounds _ 0 (m - 1)).2.trans
                   (max_le (Nat.zero_le _) (Nat.sub_le ..))
-              have hts := Nat.size_le_size htle
-              have hsz := size_memberSizeSum_le fam t
-              have hoff := size_add_le_max gOff' (memberSizeSum fam t)
+              have := Nat.size_le_size htle
+              have := size_memberSizeSum_le fam t
+              have := size_add_le_max gOff' (memberSizeSum fam t)
               exact argResultBound.shifted _ (k' - memberAritySum fam t)
-                (gOff' + memberSizeSum fam t)
-                (by omega) (member fam t (by omega))
+                (gOff' + memberSizeSum fam t) (by dsimp only [N] at hsbGe ⊢; omega)
+                (member fam t (by dsimp only [N]; omega))
             · trivial
           | balanced n op unit m fam =>
-            dsimp only at hfields
-            have hbalL : op + unit + m.size + (eAugFamily fam).length ≤ N x := by
-              dsimp only [N]
-              omega
-            dsimp only
+            dsimp only at hfields ⊢
             split_ifs with hm0
-            · exact ⟨le_trans (by omega) (le_max_right _ _), hk', hg⟩
+            · exact ⟨le_trans (by dsimp only [N]; omega) (le_max_right _ _), hk', hg⟩
             · have hb := balArgRun_size_le fam ((K x).size op) ((K x).arity op)
                 (dagBalFuel m) 0 m k' gOff'
-              have hbf := dagBalFuel_le_size_add_two m
-              have hsop := size_dagCache_size_le (K x) op
+              have := dagBalFuel_le_size_add_two m
+              have := size_dagCache_size_le (K x) op
               have hprod : dagBalFuel m * ((0 + m).size + m.size + ((K x).size op).size +
                   (eAugFamily fam).length + 30) ≤ stepB x := by
                 simp only [Nat.zero_add]
-                have h1 : dagBalFuel m ≤ N x + 4 := by omega
-                have h2 : m.size + m.size + ((K x).size op).size + (eAugFamily fam).length + 30 ≤
-                    4 * N x + (k x).size + 40 := by dsimp only [N] at hbalL ⊢; omega
-                exact Nat.mul_le_mul h1 h2
+                exact Nat.mul_le_mul (by dsimp only [N]; omega) (by dsimp only [N]; omega)
               cases hr : balArgRun fam ((K x).size op) ((K x).arity op)
                   (dagBalFuel m) 0 m k' gOff' with
               | inl res =>
                 rw [hr] at hb
-                exact argResultBound.mono hb (by omega) (by omega)
+                exact argResultBound.mono hb (by dsimp only [N]; omega) (by dsimp only [N]; omega)
               | inr ig =>
                 rw [hr] at hb
-                rcases ig with ⟨k'', gOff''⟩
-                exact ⟨le_trans (by omega) (le_max_right _ _), hb.1.trans hk', by omega⟩
+                exact ⟨le_trans (by dsimp only [N]; omega) (le_max_right _ _),
+                  hb.1.trans hk', by omega⟩
           | propagate count =>
             dsimp only
             split_ifs with hpr
-            · have hidx : 2 * (k' / 4) + 1 + k' % 4 / 2 ≤ k x + 1 := by omega
-              have hval := (Nat.size_le_size hidx).trans (size_add_le_max (k x) 1)
-              rw [Nat.size_one] at hval
-              have hadd := size_add_le_max gOff' (2 * (k' / 4) + 1 + k' % 4 / 2)
-              have ha : (k' % 4 % 2).size ≤ 1 := Nat.size_le.2 (by omega)
+            · have := (Nat.size_le_size (show 2 * (k' / 4) + 1 + k' % 4 / 2 ≤ k x + 1 by
+                omega)).trans (size_add_le_max (k x) 1)
+              rw [Nat.size_one] at this
+              have := size_add_le_max gOff' (2 * (k' / 4) + 1 + k' % 4 / 2)
+              have : (k' % 4 % 2).size ≤ 1 := Nat.size_le.2 (by omega)
               exact ⟨by omega, by omega⟩
             · trivial)
     (size := fun x =>
@@ -1033,16 +1007,14 @@ theorem argDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
           dsimp only [argResultBound] at hok
           enc_len [eArgState, encOption_some, length_encNat_eq_size])).1
   have hfin := sumElimPair hiter (const (encOut := encR) none) (snd encIn encR)
-  refine hfin.of_enc_eq fun x => ?_
-  apply congrArg encR
+  refine hfin.of_enc_eq fun x => congrArg encR ?_
   have heq := argDesc_eq_iterate (D x) (K x) (fuel x) (i x) (k x) 0
   have hmap0 : ((D x).argDesc (K x) (fuel x) (i x) (k x)).map (dagSlotShift 0) =
       (D x).argDesc (K x) (fuel x) (i x) (k x) := by
     cases (D x).argDesc (K x) (fuel x) (i x) (k x) with
     | none => rfl
     | some p => rcases p with ⟨g, a⟩; simp [dagSlotShift_apply]
-  rw [hmap0] at heq
-  rw [heq]
+  rw [hmap0] at heq; rw [heq]
   cases (argDescStep (D x, K x))^[fuel x] (.inl (i x, k x, 0)) <;> rfl
 
 end ArgDesc
@@ -1183,8 +1155,7 @@ private theorem outSupDescStep_growth (D : AugDag) (K : DagCache) (w : ℕ) (st 
     cases hnd : D.nodes[i]? with
     | none => exact hfall
     | some nd =>
-      have hfields := (payload_le_length_eAugNode _).trans
-        (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hnd))
+      have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hnd)
       cases nd with
       | subst n m ρ =>
         dsimp only at hfields ⊢
@@ -1228,8 +1199,7 @@ private theorem outSupUnwindStep_growth (D : AugDag) (acc : ℕ × ℕ) (d : ℕ
   | some nd =>
     cases nd with
     | subst n m ρ =>
-      have hfields := (payload_le_length_eAugNode _).trans
-        (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hd))
+      have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hd)
       have him := substInputImage_size_le ρ m acc.1 acc.2
       dsimp only at hfields ⊢
       enc_len [length_encNat_eq_size]
@@ -1247,39 +1217,28 @@ theorem outSupportDesc_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       encIn (encProd encNat encNat) := by
   let encL := encProd encUnary (encList encUnary)
   let encR := encProd (encProd encNat encNat) (encList encUnary)
-  have hinit : ComputableInPolyTime (fun x => (Sum.inl (i x, ([] : List ℕ)) : OutSupState))
-      encIn eOutSupState :=
-    (sumInl encL encR).comp (hi.prod (const []))
   have hiter := iterateWith_of_bounded_growth (step := outSupDescStep)
-    ((hD.prod hK).prod hw) hfuel hinit outSupDescStep_polyTime
-    ((PolyBounded.const 6).mul
-      (((augDag_nodes_polyTime hD).polyBounded_length.add hK.polyBounded_length).add
-        (PolyBounded.const 1)))
+    ((hD.prod hK).prod hw) hfuel
+    ((sumInl encL encR).comp (hi.prod (const []))) outSupDescStep_polyTime
+    (growth := fun x => 6 * ((encList eAugNode (D x).nodes).length + (eDagCache (K x)).length + 1))
+    (by growth_poly [augDag_nodes_polyTime hD])
     (fun x st => outSupDescStep_growth (D x) (K x) (w x) st)
-  let pairFn : γ → (ℕ × ℕ) × List ℕ := fun x =>
-    match (outSupDescStep ((D x, K x), w x))^[fuel x] (.inl (i x, [])) with
-    | .inl (i', stk') => ((0, (K x).outputCount i'), stk')
-    | .inr (r, stk') => (r, stk')
-  have hpair : ComputableInPolyTime pairFn encIn encR := by
-    have h := sumElimPair hiter
-      ((((const 0).prod (dagCache_outputCount_polyTime (hK.comp (fst encIn encL))
-        (fst' (snd encIn encL)))).prod (snd' (snd encIn encL))))
-      (snd encIn encR)
-    refine h.of_enc_eq fun x => ?_
-    apply congrArg encR
-    dsimp only [pairFn]
-    cases (outSupDescStep ((D x, K x), w x))^[fuel x] (.inl (i x, [])) <;> rfl
+  have hpair : ComputableInPolyTime (fun x =>
+      match (outSupDescStep ((D x, K x), w x))^[fuel x] (.inl (i x, [])) with
+      | .inl (i', stk') => ((0, (K x).outputCount i'), stk')
+      | .inr (r, stk') => (r, stk')) encIn encR := by
+    unfold_matches
+    apply sum_cases_polyTime hiter <;> polytime
   poly_fields ⟨hr0, hstk0⟩ := hpair
   have hfold := foldlWith_of_bounded_growth (step := outSupUnwindStep) hD hstk0 hr0
     outSupUnwindStep_polyTime
-    ((PolyBounded.const 3).mul (augDag_nodes_polyTime hD).polyBounded_length)
+    (growth := fun x => 3 * (encList eAugNode (D x).nodes).length)
+    (by growth_poly [augDag_nodes_polyTime hD])
     (fun x acc d _ => outSupUnwindStep_growth (D x) acc d)
-  refine hfold.of_enc_eq fun x => ?_
-  apply congrArg (encProd encNat encNat)
+  refine hfold.of_enc_eq fun x => congrArg (encProd encNat encNat) ?_
   have heq := outSupportDesc_eq_iter (D x) (K x) (w x) (fuel x) (i x) []
   simp only [outSupUnwind, List.foldl_nil] at heq
   rw [heq]
-  dsimp only [pairFn]
   cases (outSupDescStep ((D x, K x), w x))^[fuel x] (.inl (i x, [])) <;> rfl
 
 end OutSupportDesc
@@ -1765,6 +1724,28 @@ private theorem OutReturns.map {D : AugDag} {K : DagCache} {wireCap budget cost 
     refine ⟨t + (s + 1), by omega, ?_⟩
     rw [Function.iterate_add_apply, Function.iterate_succ_apply, step, result, finish]
 
+private theorem OutReturns.tail {D : AugDag} {K : DagCache} {wireCap budget cost : ℕ}
+    {start child : OutState} {ks : List OutCont} {answer value : Option ℕ}
+    (bound : ∀ w, answer = some w → w ≤ wireCap)
+    (run : OutReturns D K wireCap cost child ks value)
+    (eq : answer = value) (room : cost + 1 ≤ budget)
+    (step : outRunStep ((D, K), wireCap) start = child) :
+    OutReturns D K wireCap budget start ks answer :=
+  OutReturns.map bound run id (by simpa using eq) (extra := 0) room step
+    fun _ _ _ => ⟨0, le_rfl, rfl⟩
+
+private theorem OutReturns.map1 {D : AugDag} {K : DagCache} {wireCap budget cost : ℕ}
+    {start child : OutState} {ks : List OutCont} {k : OutCont} {answer value : Option ℕ}
+    (bound : ∀ w, answer = some w → w ≤ wireCap)
+    (run : OutReturns D K wireCap cost child (k :: ks) value) (f : ℕ → ℕ)
+    (eq : answer = value.map f) (room : cost + 2 ≤ budget)
+    (step : outRunStep ((D, K), wireCap) start = child)
+    (frame : ∀ w, outRunStep ((D, K), wireCap) (.ret (some w) (k :: ks)) =
+      outRetWire wireCap (f w) ks) :
+    OutReturns D K wireCap budget start ks answer :=
+  OutReturns.map bound run f eq (extra := 1) room step
+    fun w _ hw => ⟨1, le_rfl, by rw [Function.iterate_one, frame]; simp [outRetWire, hw]⟩
+
 /-- The same composition frame handles output lookups and relabeling of gate arguments. -/
 private theorem run_comp_frame {D : AugDag} (hD : D.ChildrenEarlier)
     {K : DagCache} (hK : K.Valid D) {wireCap : ℕ} (hcap : dagWireCap D K ≤ wireCap)
@@ -1832,57 +1813,47 @@ theorem outRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
       split <;> rfl
     | append n c d =>
       by_cases hoc : o < K.outputCount c
-      · refine OutReturns.map hOutLt (ih c (by simp [DagNode.children]) o ks ho) id
-          ?_ (extra := 0) ?_ ?_ ?_
-        · simp [Dag.outDesc, hx, dagAppendOut, hoc]
-        · rw [hSteps, dagOutStepsStep]; omega
-        · simp [outRunStep, ho, hx, hoc]
-        · exact fun _ _ _ => ⟨0, le_rfl, rfl⟩
-      · refine OutReturns.map hOutLt
+      · exact OutReturns.tail hOutLt (ih c (by simp [DagNode.children]) o ks ho)
+          (by simp [Dag.outDesc, hx, dagAppendOut, hoc])
+          (by rw [hSteps, dagOutStepsStep]; omega) (by simp [outRunStep, ho, hx, hoc])
+      · exact OutReturns.map1 hOutLt
           (ih d (by simp [DagNode.children]) (o - K.outputCount c) (.shift n (K.size c) :: ks)
-            (by omega)) (Circuit.shiftCodeWire n (K.size c)) ?_ (extra := 1) ?_ ?_ ?_
-        · simp only [Dag.outDesc, hx, dagAppendOut, hoc, ↓reduceIte]
-        · rw [hSteps, dagOutStepsStep]; omega
-        · simp [outRunStep, ho, hx, hoc]
-        · exact fun w _ hw => ⟨1, le_rfl, by simp [outRunStep, outRetWire, hw]⟩
+            (by omega)) (Circuit.shiftCodeWire n (K.size c))
+          (by simp only [Dag.outDesc, hx, dagAppendOut, hoc, ↓reduceIte])
+          (by rw [hSteps, dagOutStepsStep]; omega) (by simp [outRunStep, ho, hx, hoc])
+          (fun _ => rfl)
     | parallel n p a b =>
       by_cases hoa : o < K.outputCount a
-      · refine OutReturns.map hOutLt (ih a (by simp [DagNode.children]) o (.parL n p :: ks) ho)
-          (shiftCodeWire n p) ?_ (extra := 1) ?_ ?_ ?_
-        · simp only [Dag.outDesc, hx, dagAppendOut, hoa, ↓reduceIte]
-        · rw [hSteps, dagOutStepsStep]; omega
-        · simp [outRunStep, ho, hx, hoa]
-        · exact fun w _ hw => ⟨1, le_rfl, by simp [outRunStep, outRetWire, hw]⟩
-      · refine OutReturns.map hOutLt
+      · exact OutReturns.map1 hOutLt
+          (ih a (by simp [DagNode.children]) o (.parL n p :: ks) ho) (shiftCodeWire n p)
+          (by simp only [Dag.outDesc, hx, dagAppendOut, hoa, ↓reduceIte])
+          (by rw [hSteps, dagOutStepsStep]; omega) (by simp [outRunStep, ho, hx, hoa])
+          (fun _ => rfl)
+      · exact OutReturns.map1 hOutLt
           (ih b (by simp [DagNode.children]) (o - K.outputCount a) (.parR n p (K.size a) :: ks)
             (by omega)) (fun w => Circuit.shiftCodeWire (n + p) (K.size a) (shiftCodeWire 0 n w))
-          ?_ (extra := 1) ?_ ?_ ?_
-        · simp only [Dag.outDesc, hx, dagAppendOut, hoa, ↓reduceIte, Option.map_map]; rfl
-        · rw [hSteps, dagOutStepsStep]; omega
-        · simp [outRunStep, ho, hx, hoa]
-        · exact fun w _ hw => ⟨1, le_rfl, by simp [outRunStep, outRetWire, hw]⟩
+          (by simp only [Dag.outDesc, hx, dagAppendOut, hoa, ↓reduceIte, Option.map_map]; rfl)
+          (by rw [hSteps, dagOutStepsStep]; omega) (by simp [outRunStep, ho, hx, hoa])
+          (fun _ => rfl)
     | replicate n k c =>
       by_cases hrep : 0 < K.outputCount c ∧ o / K.outputCount c < k
-      · refine OutReturns.map hOutLt
+      · exact OutReturns.map1 hOutLt
           (ih c (by simp [DagNode.children]) (o % K.outputCount c)
             (.rep n (K.size c) k (o / K.outputCount c) :: ks) ((Nat.mod_le _ _).trans ho))
-          (Circuit.replicateWire n (K.size c) k (o / K.outputCount c)) ?_ (extra := 1) ?_ ?_ ?_
-        · simp only [Dag.outDesc, hx, ite_eq_left hrep]
-        · rw [hSteps, dagOutStepsStep]
-        · simp [outRunStep, ho, hx, ite_eq_left hrep]
-        · exact fun w _ hw => ⟨1, le_rfl, by simp [outRunStep, outRetWire, hw]⟩
+          (Circuit.replicateWire n (K.size c) k (o / K.outputCount c))
+          (by simp only [Dag.outDesc, hx, ite_eq_left hrep])
+          (by rw [hSteps, dagOutStepsStep]) (by simp [outRunStep, ho, hx, ite_eq_left hrep])
+          (fun _ => rfl)
       · refine OutReturns.done hOutLt (by rw [hSteps, dagOutStepsStep]; omega) ?_
         simp [outRunStep, ho, hx, hrep, Dag.outDesc, outRetOpt]
     | comp n d c =>
       have hc : c ∈ (DagNode.comp n d c : AugNode).children := by simp [DagNode.children]
       refine OutReturns.map hOutLt (ih d (by simp [DagNode.children]) o
         (.compC fuel c n (K.size c) (K.outputCount c) :: ks) ho)
-        (dagCompWire n (K.size c) (K.outputCount c) (D.outDesc K fuel c)) ?_
-        (extra := dagOutSteps D c + 1) ?_ ?_ ?_
-      · simp only [Dag.outDesc, hx]
-      · rw [hSteps, dagOutStepsStep]; omega
-      · simp [outRunStep, ho, hx]
-      · exact fun w _ hw => run_comp_frame hD hK hcap (by have := hch c hc; omega)
+        (dagCompWire n (K.size c) (K.outputCount c) (D.outDesc K fuel c))
+        (by simp only [Dag.outDesc, hx]) (extra := dagOutSteps D c + 1)
+        (by rw [hSteps, dagOutStepsStep]; omega) (by simp [outRunStep, ho, hx])
+        fun w _ hw => run_comp_frame hD hK hcap (by have := hch c hc; omega)
           (fun v => ih c hc v ks) hw
     | balanced n op unit k fam =>
       have hopMem : op ∈ (DagNode.balanced n op unit k fam : AugNode).children := by
@@ -1891,12 +1862,9 @@ theorem outRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
         simp [DagNode.children]
       rw [hSteps]; simp only [dagOutStepsStep]
       by_cases hk0 : k = 0
-      · refine OutReturns.map hOutLt (ih unit hunitMem o ks ho) id
-          ?_ (extra := 0) ?_ ?_ ?_
-        · simp [Dag.outDesc, hx, hk0]
-        · rw [ite_eq_left hk0]
-        · simp [outRunStep, ho, hx, hk0]
-        · exact fun _ _ _ => ⟨0, le_rfl, rfl⟩
+      · exact OutReturns.tail hOutLt (ih unit hunitMem o ks ho)
+          (by simp [Dag.outDesc, hx, hk0]) (by rw [ite_eq_left hk0])
+          (by simp [outRunStep, ho, hx, hk0])
       · by_cases hk1 : k ≤ 1
         · simp only [hk0, hk1, ↓reduceIte]
           have hbfPos : 1 ≤ dagBalFuel k := by unfold dagBalFuel; omega
@@ -1969,35 +1937,6 @@ private theorem outRetOpt_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   unfold outRetOpt; unfold_matches
   apply option_cases_polyTime hval <;> polytime
 
-private theorem outCont_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool} {encB : β ↪ List Bool}
-    {k : γ → OutCont}
-    {fShift : γ → ℕ → ℕ → β} {fRep : γ → ℕ → ℕ → ℕ → ℕ → β}
-    {fParL : γ → ℕ → ℕ → β} {fParR : γ → ℕ → ℕ → ℕ → β}
-    {fCompC : γ → ℕ → ℕ → ℕ → ℕ → ℕ → β} {fBal : γ → ℕ → ℕ → ℕ → ℕ → ℕ → β}
-    (hk : ComputableInPolyTime k encIn eOutCont)
-    (hShift : ComputableInPolyTime (fun p : γ × ℕ × ℕ => fShift p.1 p.2.1 p.2.2)
-      (encProd encIn (encProd encNat encNat)) encB)
-    (hRep : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ =>
-      fRep p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encProd encIn (encProd encNat (encProd encNat (encProd encNat encNat)))) encB)
-    (hParL : ComputableInPolyTime (fun p : γ × ℕ × ℕ => fParL p.1 p.2.1 p.2.2)
-      (encProd encIn (encProd encNat encNat)) encB)
-    (hParR : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ => fParR p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd encIn (encProd encNat (encProd encNat encNat))) encB)
-    (hCompC : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ × ℕ =>
-      fCompC p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
-      (encProd encIn (encProd encUnary (encProd encUnary (encProd encNat
-        (encProd encNat encNat))))) encB)
-    (hBal : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ × ℕ =>
-      fBal p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2)
-      (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary
-        (encProd encNat encNat))))) encB) :
-    ComputableInPolyTime (fun x => OutCont.casesOn (k x) (fShift x) (fRep x) (fParL x)
-      (fParR x) (fCompC x) (fBal x)) encIn encB :=
-  ((eOutCont_elim_polyTime hShift hRep hParL hParR hCompC hBal).comp
-    (id'.prod hk)).of_enc_eq fun x => by
-      dsimp only [Function.comp_apply]; cases k x <;> simp [eOutCont_elim, eOutCont_toSum]
-
 theorem outState_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool} {encB : β ↪ List Bool}
     {st : γ → OutState}
     {fCall : γ → ℕ → ℕ → ℕ → List OutCont → β}
@@ -2048,7 +1987,7 @@ private theorem outRunStep_ret_polyTime :
   dsimp only [Function.comp_apply]
   unfold_matches
   repeat' (first
-    | apply outCont_cases_polyTime
+    | poly_cases eOutCont_elim_polyTime
     | apply option_cases_polyTime
     | apply list_cases_polyTime
     | apply nat_cases_unary_polyTime
@@ -2088,14 +2027,11 @@ def outContOk (U B : ℕ) : OutCont → Prop
 
 theorem length_eOutCont_le {U B : ℕ} {k : OutCont} (hk : outContOk U B k) :
     (eOutCont k).length ≤ 10 * U + 20 * B + 20 := by
-  cases k <;>
-    simp only [outContOk, eOutCont_apply, eOutCont_toSum, encSum_inr, encSum_inl,
-      List.length_cons, length_encProd, encUnary_apply, List.length_replicate,
-      length_encNat_eq_size] at hk ⊢
-  case' bal f bn bf lo len =>
-    have hlo : lo.size ≤ B := (Nat.size_le_size (Nat.le_add_right lo len)).trans hk.2.2.2
-    have hlen : len.size ≤ B := (Nat.size_le_size (Nat.le_add_left len lo)).trans hk.2.2.2
-  all_goals omega
+  cases k <;> dsimp only [outContOk] at hk
+  case' bal _ _ _ lo len =>
+    have : lo.size ≤ B := (Nat.size_le_size (Nat.le_add_right lo len)).trans hk.2.2.2
+    have : len.size ≤ B := (Nat.size_le_size (Nat.le_add_left len lo)).trans hk.2.2.2
+  all_goals enc_len [eOutCont_apply, eOutCont_toSum, length_encNat_eq_size]
 
 /-- Size invariant for an `OutState`. -/
 def outStateOk (L U B : ℕ) : OutState → Prop
@@ -2166,67 +2102,56 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
           cases hnd : D.nodes[bn]? with
           | none => trivial
           | some nd =>
-            have hfields := (payload_le_length_eAugNode _).trans
-              (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hnd))
+            have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hnd)
             cases nd with
             | balanced n op unit k' fam =>
-              dsimp only at hfields
-              dsimp only
+              dsimp only at hfields ⊢
               obtain ⟨hf', hbn', hbf', hll'⟩ := hk
-              by_cases h1 : w < dagBalOutputs (K.outputCount op) fam lo (len / 2) +
-                  dagBalOutputs (K.outputCount op) fam (lo + len / 2) (len - len / 2)
-              · simp only [h1, ↓reduceIte]
-                by_cases h2 : w < dagBalOutputs (K.outputCount op) fam lo (len / 2)
-                · simp only [h2, ↓reduceIte]
-                  cases bf with
+              split
+              · split
+                · cases bf with
                   | zero => exact ⟨hret 0 (Nat.zero_le _), hrl, hrest⟩
                   | succ bf' =>
                     dsimp only
                     split_ifs with h3 h4
                     · exact hRetOk _ rest hrl hrest
-                    · refine ⟨hf', by omega, (Nat.size_le_size h4).trans (by omega),
-                        outContOk.cons (by omega) hrest ?_⟩
-                      exact ⟨hf', hbn', by omega,
-                        (Nat.size_le_size (Nat.add_le_add_left (Nat.div_le_self len 2) lo)).trans
-                          hll'⟩
+                    · exact ⟨hf', by omega, (Nat.size_le_size h4).trans (by omega),
+                        outContOk.cons (by omega) hrest ⟨hf', hbn', by omega,
+                          (Nat.size_le_size (Nat.add_le_add_left (Nat.div_le_self len 2) lo)).trans
+                            hll'⟩⟩
                     · trivial
-                · simp only [h2, ↓reduceIte]
-                  cases bf with
+                · cases bf with
                   | zero => exact ⟨hret 0 (Nat.zero_le _), hrl, hrest⟩
                   | succ bf' =>
                     dsimp only
                     split_ifs with h3 h4
                     · exact hRetOk _ rest hrl hrest
                     · refine ⟨hf', by omega, (Nat.size_le_size h4.2).trans (by omega),
-                        by simp; omega,
-                        List.forall_mem_cons.mpr ⟨?_,
-                          List.forall_mem_cons.mpr ⟨?_, hrest⟩⟩⟩
-                      · have hsum : lo + len / 2 + (len - len / 2) = lo + len := by omega
-                        exact ⟨hf', hbn', by omega, by rw [hsum]; exact hll'⟩
-                      · exact ⟨by omega, (Nat.size_le_size h4.1).trans (by omega)⟩
+                        by simp; omega, List.forall_mem_cons.mpr ⟨?_,
+                          List.forall_mem_cons.mpr ⟨⟨by omega, (Nat.size_le_size h4.1).trans
+                            (by omega)⟩, hrest⟩⟩⟩
+                      exact ⟨hf', hbn', by omega, by rwa [show lo + len / 2 + (len - len / 2) =
+                        lo + len by omega]⟩
                     · trivial
-              · simp only [h1, ↓reduceIte]; exact hRetOk _ rest hrl hrest
+              · exact hRetOk _ rest hrl hrest
             | _ => trivial
   | call fuel i o ks =>
     obtain ⟨hf, hi, ho, hlen, hks⟩ := hok
     have hkl : ks.length ≤ L + 2 := by omega
     dsimp only [outRunStep, Function.comp_apply]
-    by_cases hoCap : o ≤ wireCap
-    · simp only [hoCap, ↓reduceIte]
-      cases fuel with
+    split_ifs with hoCap
+    · cases fuel with
       | zero => exact ⟨by simp, by simp⟩
       | succ f =>
         dsimp only
         cases hnd : D.nodes[i]? with
         | none => exact ⟨by simp, by simp⟩
         | some nd =>
-          have hfields := (payload_le_length_eAugNode _).trans
-            (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hnd))
+          have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hnd)
           cases nd with
           | leaf | gen => exact hRetOptOk _ ks hkl hks
           | wire | subst | propagate =>
-            dsimp only
-            split_ifs
+            dsimp only; split_ifs
             · exact hRetOk _ ks hkl hks
             · exact ⟨by simp, by simp⟩
           | pi n k fam =>
@@ -2235,50 +2160,41 @@ private theorem outRunStep_ok (D : AugDag) (K : DagCache) (wireCap : ℕ) {L U B
             · exact ⟨by simp, by simp⟩
           | comp n d c =>
             dsimp only at hfields
-            have hsc := size_dagCache_size_le K c
-            have hoc := size_dagCache_outputCount_le K c
-            refine ⟨by omega, by omega, ho, outContOk.cons (by omega) hks ?_⟩
-            exact ⟨by omega, by omega, by omega, by omega, by omega⟩
+            have := size_dagCache_size_le K c; have := size_dagCache_outputCount_le K c
+            exact ⟨by omega, by omega, ho,
+              outContOk.cons (by omega) hks ⟨by omega, by omega, by omega, by omega, by omega⟩⟩
           | append n c d =>
-            dsimp only at hfields
-            have hsc := size_dagCache_size_le K c
-            dsimp only
+            dsimp only at hfields ⊢
+            have := size_dagCache_size_le K c
             split_ifs
             · exact ⟨by omega, by omega, ho, hkl, hks⟩
-            · refine ⟨by omega, by omega, (Nat.size_le_size (Nat.sub_le _ _)).trans ho,
-                outContOk.cons (by omega) hks ?_⟩
-              exact ⟨by omega, by omega⟩
+            · exact ⟨by omega, by omega, (size_sub_le ..).trans ho,
+                outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
           | replicate n k c =>
-            dsimp only at hfields
-            have hsc := size_dagCache_size_le K c
-            dsimp only
+            dsimp only at hfields ⊢
+            have := size_dagCache_size_le K c
             split_ifs
-            · refine ⟨by omega, by omega, (Nat.size_le_size (Nat.mod_le _ _)).trans ho,
-                outContOk.cons (by omega) hks ?_⟩
-              exact ⟨by omega, by omega, by omega,
-                  (Nat.size_le_size (Nat.div_le_self _ _)).trans ho⟩
+            · exact ⟨by omega, by omega, (size_mod_le ..).trans ho,
+                outContOk.cons (by omega) hks
+                  ⟨by omega, by omega, by omega, (size_div_le ..).trans ho⟩⟩
             · exact ⟨by simp, by simp⟩
           | parallel n p a b =>
-            dsimp only at hfields
-            have hsa := size_dagCache_size_le K a
-            dsimp only
+            dsimp only at hfields ⊢
+            have := size_dagCache_size_le K a
             split_ifs
-            · refine ⟨by omega, by omega, ho, outContOk.cons (by omega) hks ?_⟩
-              exact ⟨by omega, by omega⟩
-            · refine ⟨by omega, by omega, (Nat.size_le_size (Nat.sub_le _ _)).trans ho,
-                outContOk.cons (by omega) hks ?_⟩
-              exact ⟨by omega, by omega, by omega⟩
+            · exact ⟨by omega, by omega, ho, outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
+            · exact ⟨by omega, by omega, (size_sub_le ..).trans ho,
+                outContOk.cons (by omega) hks ⟨by omega, by omega, by omega⟩⟩
           | balanced n op unit k fam =>
-            dsimp only at hfields
-            have hbf := dagBalFuel_le_size_add_two k
-            dsimp only
+            dsimp only at hfields ⊢
+            have := dagBalFuel_le_size_add_two k
             split_ifs
             · exact ⟨by omega, by omega, ho, hkl, hks⟩
             · exact hRetOptOk _ ks hkl hks
-            · refine ⟨by omega, by omega, ho, outContOk.cons (by omega) hks ?_⟩
-              exact ⟨by omega, hi, by omega,
-                  by simpa only [Nat.zero_add] using (by omega : k.size ≤ B)⟩
-    · simp only [hoCap, ↓reduceIte]; trivial
+            · exact ⟨by omega, by omega, ho, outContOk.cons (by omega) hks
+                ⟨by omega, hi, by omega,
+                  by simpa only [Nat.zero_add] using (by omega : k.size ≤ B)⟩⟩
+    · trivial
 
 /-- Every successful bounded output lookup respects the wire cap, even without
 a well-formedness assumption on the DAG or a sufficient step budget. -/
@@ -2293,27 +2209,16 @@ theorem outDescBounded_le {D : AugDag} {K : DagCache} {steps fuel i o w : ℕ}
       (outRun D K cap s (.call fuel i o [])) := by
     induction s with
     | zero =>
-      have ho : o.size ≤ cap.size := Nat.size_le_size (Nat.le_add_left ..)
-      have hindices : fuel ≤ U ∧ i ≤ U := by
-        unfold U
-        omega
-      have hsize : cap.size ≤ B := by
-        unfold B
-        omega
-      exact ⟨hindices.1, hindices.2, ho.trans hsize, by simp, by simp⟩
+      have := Nat.size_le_size (Nat.le_add_left o (dagWireCap D K))
+      exact ⟨by dsimp only [U]; omega, by dsimp only [U]; omega,
+        by dsimp only [B, cap] at this ⊢; omega, by simp, by simp⟩
     | succ s ih =>
-      have room : N + 4 ≤ U := by
-        unfold U
-        omega
       rw [outRun, Function.iterate_succ_apply', Nat.mul_succ]
-      exact outRunStep_ok D K cap room le_rfl (fun _ hv => hv) ih
+      exact outRunStep_ok D K cap (by dsimp only [U]; omega) le_rfl (fun _ hv => hv) ih
   have hok := state steps
   unfold outDescBounded at h
   split at h
-  · rename_i val hr
-    obtain rfl := Option.some.inj h
-    rw [hr] at hok
-    exact hok.1
+  · rename_i val hr; obtain rfl := Option.some.inj h; rw [hr] at hok; exact hok.1
   · cases h
 
 private theorem outContOk_mono {U U' B B' : ℕ} (hU : U ≤ U') (hB : B ≤ B') {k : OutCont}
@@ -2341,9 +2246,7 @@ private theorem outStateOk_of_enc {U B : ℕ} (st : OutState)
   | fail => trivial
   | call f i o ks =>
     refine ⟨?_, ?_, ?_, stack ks ?_ hU hB⟩ <;>
-      simp only [eOutState_apply, eOutState_toSum, encSum_inl, List.length_cons, length_encProd,
-        encUnary_apply, List.length_replicate, length_encNat_eq_size] at hU hB ⊢ <;>
-      omega
+      enc_len [eOutState_apply, eOutState_toSum, length_encNat_eq_size] at hU hB ⊢
   | ret val ks =>
     cases val with
     | none =>
@@ -2414,12 +2317,8 @@ theorem outRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (size := fun x =>
       6 * U x + 6 * B x + (L0 x + 2 * steps x) * (20 * U x + 40 * B x + 41) + 12)
     (by growth_poly [augDag_nodes_polyTime hD])
-    (fun x s st hs hok => by
-      have hle := length_eOutState_le hok
-      have hmul : (L0 x + 2 * s) * (20 * U x + 40 * B x + 41) ≤
-          (L0 x + 2 * steps x) * (20 * U x + 40 * B x + 41) :=
-        Nat.mul_le_mul_right _ (by omega)
-      omega)).1
+    (fun x s st hs hok =>
+      (length_eOutState_le hok).trans (by gcongr))).1
 
 /-- Polynomial-time computability of `outDescBounded` in unary `steps`, `fuel`, `i` and binary
 `o`. -/
@@ -2433,28 +2332,20 @@ theorem outDescBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (ho : ComputableInPolyTime o encIn encNat) :
     ComputableInPolyTime (fun x => outDescBounded (D x) (K x) (steps x) (fuel x) (i x) (o x))
       encIn (encOption (encOption encNat)) := by
-  have hcap := binary_add' (dagWireCap_polyTime hD hK) ho
-  have hst0 := eOutState_call_polyTime hfuel hi ho (const (encOut := encList eOutCont) [])
-  have hrun := outRun_polyTime hD hK hcap hsteps hst0
-  have hres := (eOutState_elim_polyTime
-    (const (encOut := encOption (encOption encNat)) none)
-    (by
-      have hp := snd encIn (encProd (encOption encNat) (encList eOutCont))
-      exact ((listIsEmpty' eOutCont).comp (snd' hp)).ite
-        ((optionSome (encOption encNat)).comp (fst' hp))
-        (const none))
-    (const none)).comp (id'.prod hrun)
-  refine hres.of_enc_eq fun x => ?_
-  apply congrArg (encOption (encOption encNat))
-  dsimp only [Function.comp_apply, outDescBounded]
+  have hrun := outRun_polyTime hD hK (binary_add' (dagWireCap_polyTime hD hK) ho) hsteps
+    (eOutState_call_polyTime hfuel hi ho (const []))
+  have hres : ComputableInPolyTime (fun x => OutState.casesOn
+      (outRun (D x) (K x) (dagWireCap (D x) (K x) + o x) (steps x) (.call (fuel x) (i x) (o x) []))
+      (fun _ _ _ _ => none) (fun val ks => List.casesOn ks (some val) fun _ _ => none) none)
+      encIn (encOption (encOption encNat)) := by
+    apply outState_cases_polyTime hrun (const none) _ (const none)
+    apply list_cases_polyTime <;> polytime
+  refine hres.of_enc_eq fun x => congrArg (encOption (encOption encNat)) ?_
+  dsimp only [outDescBounded]
   cases outRun (D x) (K x) (dagWireCap (D x) (K x) + o x) (steps x) (.call (fuel x) (i x) (o x) [])
     with
-  | fail => rfl
-  | call _ _ _ _ => rfl
-  | ret val ks =>
-    cases ks with
-    | nil => simp [eOutState_elim, eOutState_toSum]
-    | cons _ _ => simp [eOutState_elim, eOutState_toSum]
+  | ret val ks => cases ks <;> rfl
+  | _ => rfl
 
 end OutDescBounded
 
@@ -2815,6 +2706,30 @@ private theorem GateDescResult.relabel {D : AugDag} (hD : D.ChildrenEarlier)
     rw [Function.iterate_add_apply, childRun, finish]
     rfl
 
+private theorem GateDescResult.relabelId {D : AugDag} (hD : D.ChildrenEarlier)
+    (hB : D.WiresBounded) {K : DagCache} (hK : K.Valid D)
+    {wireCap fuel i g j g' : ℕ} {ks : List OutCont} {result : GateDescState}
+    (hi : i < fuel + 1) (cap : D.inputs i + (D.code i).1.length ≤ wireCap)
+    (child : GateDescResult D K wireCap fuel j g' ks result)
+    (eq : D.gateDesc K (fuel + 1) i g = D.gateDesc K fuel j g')
+    (room : dagOutSteps D j ≤ dagOutSteps D i) :
+    GateDescResult D K wireCap (fuel + 1) i g ks result :=
+  GateDescResult.relabel hD hB hK hi cap child id
+    (by simpa [dagRelabel_id] using eq) (cost := 0) room fun _ _ _ => ⟨0, le_rfl, rfl⟩
+
+private theorem GateDescResult.relabel1 {D : AugDag} (hD : D.ChildrenEarlier)
+    (hB : D.WiresBounded) {K : DagCache} (hK : K.Valid D)
+    {wireCap fuel i g j g' : ℕ} {ks : List OutCont} {k : OutCont} {result : GateDescState}
+    (hi : i < fuel + 1) (cap : D.inputs i + (D.code i).1.length ≤ wireCap)
+    (child : GateDescResult D K wireCap fuel j g' (k :: ks) result) (f : ℕ → ℕ)
+    (eq : D.gateDesc K (fuel + 1) i g = (D.gateDesc K fuel j g').map (dagRelabel f))
+    (room : dagOutSteps D j + 1 ≤ dagOutSteps D i)
+    (frame : ∀ w, outRunStep ((D, K), wireCap) (.ret (some w) (k :: ks)) =
+      outRetWire wireCap (f w) ks) :
+    GateDescResult D K wireCap (fuel + 1) i g ks result :=
+  GateDescResult.relabel hD hB hK hi cap child f eq (cost := 1) room
+    fun w _ hw => ⟨1, le_rfl, by rw [Function.iterate_one, frame]; simp [outRetWire, hw]⟩
+
 private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {wireCap : ℕ} (hcap : dagWireCap D K ≤ wireCap) :
     ∀ fuel i, i < fuel → i < D.nodes.length → ∀ g ks,
@@ -2864,71 +2779,59 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
       rw [hnd] at hx hSteps ih
       by_cases hgc : g < K.size c
       · simp only [gateDescStep, hx, hgc, ↓reduceIte]
-        refine GateDescResult.relabel hD hB hK hi hInpSizeCap
-          (ih c (by simp [DagNode.children]) g ks) id ?_ (cost := 0) ?_ ?_
-        · simp only [Dag.gateDesc, hx, dagAppendGate, hgc, ↓reduceIte, Option.map_id, id_eq,
-            dagRelabel_id]
-        · rw [hSteps, dagOutStepsStep]; omega
-        · exact fun _ _ _ => ⟨0, le_rfl, rfl⟩
+        exact GateDescResult.relabelId hD hB hK hi hInpSizeCap
+          (ih c (by simp [DagNode.children]) g ks)
+          (by simp only [Dag.gateDesc, hx, dagAppendGate, hgc, ↓reduceIte])
+          (by rw [hSteps, dagOutStepsStep]; omega)
       · simp only [gateDescStep, hx, hgc, ↓reduceIte]
-        refine GateDescResult.relabel hD hB hK hi hInpSizeCap
+        exact GateDescResult.relabel1 hD hB hK hi hInpSizeCap
           (ih d (by simp [DagNode.children]) (g - K.size c) (.shift n (K.size c) :: ks))
-          (Circuit.shiftCodeWire n (K.size c)) ?_ (cost := 1) ?_ ?_
-        · simp only [Dag.gateDesc, hx, dagAppendGate, hgc, ↓reduceIte]; rfl
-        · rw [hSteps, dagOutStepsStep]; omega
-        · exact fun w _ hw => ⟨1, le_rfl, by simp [outRunStep, outRetWire, hw]⟩
+          (Circuit.shiftCodeWire n (K.size c))
+          (by simp only [Dag.gateDesc, hx, dagAppendGate, hgc, ↓reduceIte]; rfl)
+          (by rw [hSteps, dagOutStepsStep]; omega) (fun _ => rfl)
     | parallel n p a b =>
       rw [hnd] at hx hSteps ih
       by_cases hga : g < K.size a
       · simp only [gateDescStep, hx, hga, ↓reduceIte]
-        refine GateDescResult.relabel hD hB hK hi hInpSizeCap
+        exact GateDescResult.relabel1 hD hB hK hi hInpSizeCap
           (ih a (by simp [DagNode.children]) g (.parL n p :: ks)) (shiftCodeWire n p)
-          ?_ (cost := 1) ?_ ?_
-        · simp only [Dag.gateDesc, hx, dagAppendGate, hga, ↓reduceIte]
-        · rw [hSteps, dagOutStepsStep]; omega
-        · exact fun w _ hw => ⟨1, le_rfl, by simp [outRunStep, outRetWire, hw]⟩
+          (by simp only [Dag.gateDesc, hx, dagAppendGate, hga, ↓reduceIte])
+          (by rw [hSteps, dagOutStepsStep]; omega) (fun _ => rfl)
       · simp only [gateDescStep, hx, hga, ↓reduceIte]
-        refine GateDescResult.relabel hD hB hK hi hInpSizeCap
+        exact GateDescResult.relabel1 hD hB hK hi hInpSizeCap
           (ih b (by simp [DagNode.children]) (g - K.size a) (.parR n p (K.size a) :: ks))
           (fun w => Circuit.shiftCodeWire (n + p) (K.size a) (shiftCodeWire 0 n w))
-          ?_ (cost := 1) ?_ ?_
-        · simp only [Dag.gateDesc, hx, dagAppendGate, hga, ↓reduceIte, Option.map_map]
-          congr 1
-          exact dagRelabel_comp _ _
-        · rw [hSteps, dagOutStepsStep]; omega
-        · exact fun w _ hw => ⟨1, le_rfl, by simp [outRunStep, outRetWire, hw]⟩
+          (by simp only [Dag.gateDesc, hx, dagAppendGate, hga, ↓reduceIte, Option.map_map]
+              congr 1; exact dagRelabel_comp _ _)
+          (by rw [hSteps, dagOutStepsStep]; omega) (fun _ => rfl)
     | replicate n k c =>
       rw [hnd] at hx hSteps ih
       by_cases hrep : 0 < K.size c ∧ g / K.size c < k
       · simp only [gateDescStep, hx, ite_eq_left hrep]
-        refine GateDescResult.relabel hD hB hK hi hInpSizeCap
+        exact GateDescResult.relabel1 hD hB hK hi hInpSizeCap
           (ih c (by simp [DagNode.children]) (g % K.size c)
             (.rep n (K.size c) k (g / K.size c) :: ks))
-          (Circuit.replicateWire n (K.size c) k (g / K.size c)) ?_ (cost := 1) ?_ ?_
-        · simp only [Dag.gateDesc, hx, ite_eq_left hrep]
-        · rw [hSteps, dagOutStepsStep]; omega
-        · exact fun w _ hw => ⟨1, le_rfl, by simp [outRunStep, outRetWire, hw]⟩
+          (Circuit.replicateWire n (K.size c) k (g / K.size c))
+          (by simp only [Dag.gateDesc, hx, ite_eq_left hrep])
+          (by rw [hSteps, dagOutStepsStep]; omega) (fun _ => rfl)
       · simp only [gateDescStep, hx, hrep, ↓reduceIte, gateDescStep_inr, Dag.gateDesc]
     | comp n d c =>
       rw [hnd] at hx hSteps hch ih
       by_cases hgc : g < K.size c
       · simp only [gateDescStep, hx, hgc, ↓reduceIte]
-        refine GateDescResult.relabel hD hB hK hi hInpSizeCap
-          (ih c (by simp [DagNode.children]) g ks) id ?_ (cost := 0) ?_ ?_
-        · simp only [Dag.gateDesc, hx, dagCompGate, hgc, ↓reduceIte, Option.map_id, id_eq,
-            dagRelabel_id]
-        · rw [hSteps, dagOutStepsStep]; omega
-        · exact fun _ _ _ => ⟨0, le_rfl, rfl⟩
+        exact GateDescResult.relabelId hD hB hK hi hInpSizeCap
+          (ih c (by simp [DagNode.children]) g ks)
+          (by simp only [Dag.gateDesc, hx, dagCompGate, hgc, ↓reduceIte])
+          (by rw [hSteps, dagOutStepsStep]; omega)
       · simp only [gateDescStep, hx, hgc, ↓reduceIte]
-        refine GateDescResult.relabel hD hB hK hi hInpSizeCap
+        have hc := hch c (by simp [DagNode.children])
+        exact GateDescResult.relabel hD hB hK hi hInpSizeCap
           (ih d (by simp [DagNode.children]) (g - K.size c)
             (.compC fuel c n (K.size c) (K.outputCount c) :: ks))
           (dagCompWire n (K.size c) (K.outputCount c) (D.outDesc K fuel c))
-          ?_ (cost := dagOutSteps D c + 1) ?_ ?_
-        · simp only [Dag.gateDesc, hx, dagCompGate, hgc, ↓reduceIte]; rfl
-        · rw [hSteps, dagOutStepsStep]; omega
-        · have hc := hch c (by simp [DagNode.children])
-          exact fun w _ hw => run_comp_frame hD hK hcap (by omega)
+          (by simp only [Dag.gateDesc, hx, dagCompGate, hgc, ↓reduceIte]; rfl)
+          (cost := dagOutSteps D c + 1) (by rw [hSteps, dagOutStepsStep]; omega)
+          fun w _ hw => run_comp_frame hD hK hcap (by omega)
             (fun v => outRun_eval hD hB hK hcap fuel c (by omega) (by omega) v ks) hw
     | balanced n op unit k fam =>
       rw [hnd] at hx hSteps hch ih
@@ -2938,12 +2841,10 @@ private theorem gateDescRun_eval {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
         simp [DagNode.children]
       by_cases hk0 : k = 0
       · simp only [gateDescStep, hx, hk0, ↓reduceIte]
-        refine GateDescResult.relabel hD hB hK hi hInpSizeCap
-          (ih unit hunitMem g ks) id ?_ (cost := 0) ?_ ?_
-        · simp only [Dag.gateDesc, hx, hk0, ↓reduceIte, Option.map_id, id_eq,
-            dagRelabel_id]
-        · rw [hSteps, dagOutStepsStep, ite_eq_left hk0]; omega
-        · exact fun _ _ _ => ⟨0, le_rfl, rfl⟩
+        exact GateDescResult.relabelId hD hB hK hi hInpSizeCap
+          (ih unit hunitMem g ks)
+          (by simp only [Dag.gateDesc, hx, hk0, ↓reduceIte])
+          (by rw [hSteps, dagOutStepsStep, ite_eq_left hk0]; omega)
       · have hopLt : op < fuel := by have := hch op hopMem; omega
         have hopLtN : op < D.nodes.length := by have := hch op hopMem; omega
         have hWB := hB.balanced_pos hx (Nat.pos_of_ne_zero hk0)
@@ -3180,27 +3081,14 @@ private theorem balGateRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (by growth_poly)
     (fun x s st hs hok => by
       have hok' : balGateStateOk (L0 x + s) (U x) (B x) st := by
-        cases st with
-        | inl y =>
-          rcases y with ⟨bf', lo', len', g', ks'⟩
-          obtain ⟨h1, h2, h3, h4, h5⟩ := hok
+        rcases st with ⟨bf', lo', len', g', ks'⟩ | ⟨_ | _, ks'⟩
+        · obtain ⟨h1, h2, h3, h4, h5⟩ := hok
           exact ⟨h1, by dsimp only [B]; omega, h3, h4, h5⟩
-        | inr r =>
-          rcases r with ⟨res, ks'⟩
-          cases res with
-          | inl p => exact hok
-          | inr g' => exact hok
-      have hle := length_eBalGateState_le hok'
-      have hmul : (L0 x + s) * (20 * U x + 40 * B x + 41) ≤
-          (L0 x + bf x) * (20 * U x + 40 * B x + 41) :=
-        Nat.mul_le_mul_right _ (by omega)
-      exact hle.trans (Nat.add_le_add_right (Nat.add_le_add_left hmul _) _))).1
-  have hres := sumElimPair hiter (const (encOut := encR) (.inl (0, 0), [])) (snd encIn encR)
-  refine hres.of_enc_eq fun x => ?_
-  apply congrArg encR
-  dsimp only [Function.comp_apply, balGateRun]
-  cases (balGateStep ((n x, sop x, fam x), (f x, bn x)))^[bf x]
-      (.inl (bf x, lo x, len x, g x, ks x)) <;> rfl
+        · exact hok
+        · exact hok
+      exact (length_eBalGateState_le hok').trans (by gcongr))).1
+  unfold balGateRun; unfold_matches
+  exact sum_cases_polyTime hiter (const (encOut := encR) (.inl (0, 0), [])) (snd encIn encR)
 
 private theorem gateDescStep_polyTime :
     ComputableInPolyTime (fun q : (AugDag × DagCache) × GateDescState => gateDescStep q.1 q.2)
@@ -3278,14 +3166,12 @@ private theorem gateDescStep_ok (D : AugDag) (K : DagCache) {L U B : ℕ}
       cases hnd : D.nodes[i]? with
       | none => exact ⟨by simp, by simp⟩
       | some nd =>
-        have hfields := (payload_le_length_eAugNode _).trans
-          (length_le_encList_of_mem eAugNode (List.mem_of_getElem? hnd))
+        have hfields := (payload_le_length_eAugNode _).trans (length_eAugNode_of_getElem? hnd)
         cases nd with
         | leaf | gen | subst | propagate => exact ⟨hi, by simp, hg, by omega, hks⟩
         | wire => exact ⟨by simp, by simp⟩
         | pi n k fam =>
-          dsimp only at hfields
-          dsimp only
+          dsimp only at hfields ⊢
           split_ifs with hpi
           · have hmsEq : memberSizeSum fam =
                 dagPrefix (fun c => c.1.length) (DagCodeFamily.member fam) :=
@@ -3293,68 +3179,51 @@ private theorem gateDescStep_ok (D : AugDag) (K : DagCache) {L U B : ℕ}
             have hloc := dagLocate_spec
               (S := dagPrefix (fun c => c.1.length) (DagCodeFamily.member fam)) (by rwa [← hmsEq])
               (Nat.zero_le _)
-            have htLt : dagLocate (memberSizeSum fam) k g < k := by rw [hmsEq]; exact hloc.1
-            have hmsLe : memberSizeSum fam (dagLocate (memberSizeSum fam) k g) ≤ g := by
-              rw [hmsEq]; exact hloc.2.1
-            refine ⟨hi, (Nat.size_le_size (le_of_lt htLt)).trans (by omega),
-              (Nat.size_le_size (Nat.sub_le _ _)).trans hg, outContOk.cons (by omega) hks ?_⟩
-            exact ⟨by omega, (Nat.size_le_size hmsLe).trans hg⟩
+            rw [← hmsEq] at hloc
+            exact ⟨hi, (Nat.size_le_size (le_of_lt hloc.1)).trans (by omega),
+              (size_sub_le ..).trans hg,
+              outContOk.cons (by omega) hks ⟨by omega, (Nat.size_le_size hloc.2.1).trans hg⟩⟩
           · exact ⟨by simp, by simp⟩
         | comp n d c =>
-          dsimp only at hfields
-          have hsc := size_dagCache_size_le K c
-          have hoc := size_dagCache_outputCount_le K c
-          dsimp only; split_ifs
+          dsimp only at hfields ⊢
+          have := size_dagCache_size_le K c; have := size_dagCache_outputCount_le K c
+          split_ifs
           · exact ⟨by omega, by omega, hg, by omega, hks⟩
-          · refine ⟨by omega, by omega, (Nat.size_le_size (Nat.sub_le _ _)).trans hg,
-              outContOk.cons (by omega) hks ?_⟩
-            exact ⟨by omega, by omega, by omega, by omega, by omega⟩
+          · exact ⟨by omega, by omega, (size_sub_le ..).trans hg,
+              outContOk.cons (by omega) hks ⟨by omega, by omega, by omega, by omega, by omega⟩⟩
         | append n c d =>
-          dsimp only at hfields
-          have hsc := size_dagCache_size_le K c
-          dsimp only; split_ifs
+          dsimp only at hfields ⊢
+          have := size_dagCache_size_le K c
+          split_ifs
           · exact ⟨by omega, by omega, hg, by omega, hks⟩
-          · refine ⟨by omega, by omega, (Nat.size_le_size (Nat.sub_le _ _)).trans hg,
-              outContOk.cons (by omega) hks ?_⟩
-            exact ⟨by omega, by omega⟩
+          · exact ⟨by omega, by omega, (size_sub_le ..).trans hg,
+              outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
         | replicate n k c =>
-          dsimp only at hfields
-          have hsc := size_dagCache_size_le K c
-          dsimp only; split_ifs
-          · refine ⟨by omega, by omega, (Nat.size_le_size (Nat.mod_le _ _)).trans hg,
-              outContOk.cons (by omega) hks ?_⟩
-            exact ⟨by omega, by omega, by omega,
-                (Nat.size_le_size (Nat.div_le_self _ _)).trans hg⟩
+          dsimp only at hfields ⊢
+          have := size_dagCache_size_le K c
+          split_ifs
+          · exact ⟨by omega, by omega, (size_mod_le ..).trans hg,
+              outContOk.cons (by omega) hks
+                ⟨by omega, by omega, by omega, (size_div_le ..).trans hg⟩⟩
           · exact ⟨by simp, by simp⟩
         | parallel n p a b =>
-          dsimp only at hfields
-          have hsa := size_dagCache_size_le K a
-          dsimp only; split_ifs
-          · refine ⟨by omega, by omega, hg, outContOk.cons (by omega) hks ?_⟩
-            exact ⟨by omega, by omega⟩
-          · refine ⟨by omega, by omega, (Nat.size_le_size (Nat.sub_le _ _)).trans hg,
-              outContOk.cons (by omega) hks ?_⟩
-            exact ⟨by omega, by omega, by omega⟩
+          dsimp only at hfields ⊢
+          have := size_dagCache_size_le K a
+          split_ifs
+          · exact ⟨by omega, by omega, hg, outContOk.cons (by omega) hks ⟨by omega, by omega⟩⟩
+          · exact ⟨by omega, by omega, (size_sub_le ..).trans hg,
+              outContOk.cons (by omega) hks ⟨by omega, by omega, by omega⟩⟩
         | balanced n op unit k fam =>
-          dsimp only at hfields
-          have hbf := dagBalFuel_le_size_add_two k
-          have hsop := size_dagCache_size_le K op
-          dsimp only
+          dsimp only at hfields ⊢
+          have := dagBalFuel_le_size_add_two k; have := size_dagCache_size_le K op
           split_ifs
           · exact ⟨by omega, by omega, hg, by omega, hks⟩
           · have hbr := balGateRun_ok n (K.size op) fam f i (dagBalFuel k) 0 k g ks
               (by omega) hi (by omega) (by omega) (by simp only [Nat.zero_add]; omega) hg hlen hks
-            cases hres : balGateRun n (K.size op) fam f i (dagBalFuel k) 0 k g ks with
-            | mk res ks' =>
-              rw [hres] at hbr
-              cases res with
-              | inl p =>
-                rcases p with ⟨lo', g'⟩
-                obtain ⟨h1, h2, h3, h4⟩ := hbr
-                exact ⟨hi, h1, h2, by omega, h4⟩
-              | inr g' =>
-                obtain ⟨h1, h2, h3⟩ := hbr
-                exact ⟨by omega, by omega, h1, by omega, h3⟩
+            rcases hres : balGateRun n (K.size op) fam f i (dagBalFuel k) 0 k g ks with
+              ⟨⟨lo', g'⟩ | g', ks'⟩ <;> rw [hres] at hbr
+            · exact ⟨hi, hbr.1, hbr.2.1, by omega, hbr.2.2.2⟩
+            · exact ⟨by omega, by omega, hbr.1, by omega, hbr.2.2⟩
 
 private theorem length_eGateDescState_le {L U B : ℕ} {st : GateDescState}
     (hok : gateDescStateOk L U B st) :
@@ -3443,56 +3312,27 @@ theorem gateDescBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (size := fun x =>
       6 * U x + 6 * B x + (fuel x * U x) * (20 * U x + 40 * B x + 41) + 16)
     (by growth_poly [augDag_nodes_polyTime hD])
-    (fun x s st hs hok => by
-      have hle := length_eGateDescState_le hok
-      have hmul1 : s * U x ≤ fuel x * U x := Nat.mul_le_mul_right _ hs
-      have hmul2 : (s * U x) * (20 * U x + 40 * B x + 41) ≤
-          (fuel x * U x) * (20 * U x + 40 * B x + 41) :=
-        Nat.mul_le_mul_right _ hmul1
-      exact hle.trans (Nat.add_le_add_right (Nat.add_le_add_left hmul2 _) _))).1
-  have hres := sumElimPair hiter (const (encOut := encOption encGate) none)
-    (by
-      let enc1 := encProd encIn encR
-      poly_fields ⟨hp1, hr1⟩ from enc1
-      exact optionElimPair (fst' hr1) (const (encOut := encOption encGate) none)
-        (by
-          let enc2 := encProd enc1 (encProd encUnary (encProd encNat encNat))
-          poly_fields ⟨hp2, htgt⟩ from enc2
-          have hD2 := hD.comp (hp1.comp hp2)
-          have hK2 := hK.comp (hp1.comp hp2)
-          have hsteps2 := hsteps.comp (hp1.comp hp2)
-          have hks2 := (snd' hr1).comp hp2
-          have hlk := gateLeafLookup_polyTime hD2 (fst' htgt) (fst' (snd' htgt))
-            (snd' (snd' htgt))
-          exact optionMapPair hlk
-            (by
-              poly_fields ⟨hp3, hgt3⟩ from encProd enc2 encGate
-              have hws := mapWithInput (snd' hgt3)
-                (f := fun p w =>
-                  outRetGet (outRun (D p.1.1.1) (K p.1.1.1)
-                    (dagWireCap (D p.1.1.1) (K p.1.1.1)) (steps p.1.1.1)
-                    (.ret (some w) p.1.1.2.2)))
-                (by
-                  poly_fields ⟨hp4, hw4⟩ from encProd (encProd enc2 encGate) encNat
-                  have hD4 := hD2.comp (hp3.comp hp4)
-                  have hK4 := hK2.comp (hp3.comp hp4)
-                  have hst4 := eOutState_ret_polyTime ((optionSome encNat).comp hw4)
-                    (hks2.comp (hp3.comp hp4))
-                  exact outRetGet_polyTime (outRun_polyTime hD4 hK4
-                    (dagWireCap_polyTime hD4 hK4) (hsteps2.comp (hp3.comp hp4)) hst4))
-              exact (fst' hgt3).prod hws)))
-  refine hres.of_enc_eq fun x => ?_
-  apply congrArg (encOption encGate)
-  dsimp only [Function.comp_apply, gateDescBounded]
-  cases (gateDescStep (D x, K x))^[fuel x] (.inl (fuel x, i x, g x, [])) with
-  | inl _ => rfl
-  | inr r =>
-    rcases r with ⟨opt, ks⟩
-    cases opt with
-    | none => rfl
-    | some p =>
-      rcases p with ⟨il, sub, gl⟩
-      simp only [Sum.elim_inr, Option.elim_some]
+    (fun x s st hs hok =>
+      (length_eGateDescState_le hok).trans (by gcongr))).1
+  have hres : ComputableInPolyTime (fun x =>
+      Sum.casesOn ((gateDescStep (D x, K x))^[fuel x] (.inl (fuel x, i x, g x, [])))
+        (fun _ => none) (fun r => Option.casesOn r.1 none fun p =>
+          (gateLeafLookup (D x) p.1 p.2.1 p.2.2).map fun gate =>
+            (gate.1, gate.2.map fun w =>
+              outRetGet (outRun (D x) (K x) (dagWireCap (D x) (K x)) (steps x)
+                (.ret (some w) r.2))))) encIn (encOption encGate) := by
+    apply sum_cases_polyTime hiter (const none)
+    apply option_cases_polyTime (by polytime) (const none)
+    refine optionMapWithInput
+      (gateLeafLookup_polyTime (by polytime) (by polytime) (by polytime) (by polytime)) ?_
+    refine (fst' (snd _ _)).prod (mapWithInput (snd' (snd _ _)) ?_)
+    exact outRetGet_polyTime (outRun_polyTime (by polytime) (by polytime)
+      (dagWireCap_polyTime (by polytime) (by polytime)) (by polytime)
+      (eOutState_ret_polyTime ((optionSome encNat).comp (by polytime)) (by polytime)))
+  refine hres.of_enc_eq fun x => congrArg (encOption encGate) ?_
+  dsimp only [gateDescBounded]
+  rcases (gateDescStep (D x, K x))^[fuel x] (.inl (fuel x, i x, g x, [])) with
+    _ | ⟨_ | ⟨il, sub, gl⟩, ks⟩ <;> rfl
 
 end GateDescBounded
 
