@@ -460,7 +460,9 @@ private theorem mul_sum_windowParams (c : ℕ) (xs : List (Option FreeWindowPara
     c * (xs.map fun ow =>
       match ow with | none => 1 | some win => 2 * (eFreeWindowParamsBin win).length + 3).sum =
     (xs.map fun ow =>
-      match ow with | none => c | some win => 2 * c * (eFreeWindowParamsBin win).length + 3 * c).sum := by
+      match ow with
+      | none => c
+      | some win => 2 * c * (eFreeWindowParamsBin win).length + 3 * c).sum := by
   rw [← List.sum_map_mul_left]
   congr 1; apply List.map_congr_left; intro ow _
   cases ow <;> dsimp only <;> ring
@@ -601,9 +603,17 @@ theorem localJobSegments_bits_length_le (base : LocalJobBase) (lane : LocalJobLa
   have hHa : (SegmentIssuer.numbersBits haloWords).length ≤ 12 * haloLen := by
     have := numbersBits_length haloWords ▸ sum_map_bits_le (a := 8) (b := 4) hHaloL hHaloB
     omega
-  have hMul := mul_sum_windowParams 2 lane.windowParams
-  simp only [Segments.bits, List.length_append, localJobSegments, List.length_cons,
-    List.length_nil, tagged_length, hPre, eLocalJobLane_length] at hMul ⊢
+  rw [Segments.bits, List.length_append, List.length_append, List.length_append, hPre,
+    eLocalJobLane_length, Nat.mul_add, Nat.mul_add, mul_sum_windowParams 2]
+  have hMap (f : Option FreeWindowParams → ℕ)
+      (hf : ∀ ow, f ow = ow.elim 2 fun win => 4 * (eFreeWindowParamsBin win).length + 6) :
+      lane.windowParams.map f =
+        lane.windowParams.map fun ow =>
+          ow.elim 2 fun win => 4 * (eFreeWindowParamsBin win).length + 6 :=
+    List.map_congr_left fun ow _ => hf ow
+  rw [hMap _ (fun ow => by cases ow <;> rfl)]
+  conv_rhs => rw [hMap _ (fun ow => by cases ow <;> rfl)]
+  simp only [localJobSegments, List.length_append, List.length_cons, List.length_nil, tagged_length]
   omega
 
 /-- Combined bound on `(segs.map jobArena).sum` and `(segs.map (·.ticks + 1)).sum + 2` from a

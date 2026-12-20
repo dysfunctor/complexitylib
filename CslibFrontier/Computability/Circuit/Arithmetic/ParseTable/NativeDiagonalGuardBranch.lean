@@ -387,8 +387,9 @@ private theorem verifier_gather_spec
         change L.cABase + (b.val * 2 ^ X.r + (BitString.equivFin X.r s).val) + L.Kcard * L.J ≤
           L.arenaBase
         rw [← hPosVal b s, Nat.add_right_comm, L.cABase_add_KJ_eq_cBBase]
-        have h3 : L.cBBase ≤ L.recsBase := L.cBBase_le_widthBase.trans (L.widthBase_le_tier3Base.trans
-          ((Nat.le_add_right L.tier3Base 8).trans (L.winBuf_le_laneBuf.trans L.laneBuf_le_recsBase)))
+        have h3 : L.cBBase ≤ L.recsBase := L.cBBase_le_widthBase.trans
+          (L.widthBase_le_tier3Base.trans ((Nat.le_add_right L.tier3Base 8).trans
+            (L.winBuf_le_laneBuf.trans L.laneBuf_le_recsBase)))
         exact (Nat.add_le_add h3 ((pos (b, s)).isLt.le.trans
           (Nat.le_mul_of_pos_left L.J (by decide)))).trans L.recsBase_add_le_arenaBase)
       fitXor := fun b s e he => by

@@ -1560,7 +1560,9 @@ private theorem buildHalves_id_props {D : AugDag} (hD : D.ChildrenEarlier)
       List.length_nil, Nat.one_mul, Prod.mk.injEq, true_and]
     rw [List.range_add]
     refine congrArg₂ (· ++ ·) (List.ext_getElem (by simp) fun i _ hi2 => by
-      simp [Circuit.compCodeWire, show i < r by simpa using hi2])
+      have hir : i < r := by simpa using hi2
+      simp only [List.getElem_map, List.getElem_range, Circuit.compCodeWire, List.length_range,
+        hir, ↓reduceIte, List.getD_eq_getElem?_getD, List.getElem?_range hir, Option.getD_some])
       (List.ext_getElem (by simp) fun i _ hi2 => by
         have hir : i < r := by simpa using hi2
         simp [Circuit.compCodeWire, Circuit.shiftCodeWire, hir, show r + i < r + r by omega])
