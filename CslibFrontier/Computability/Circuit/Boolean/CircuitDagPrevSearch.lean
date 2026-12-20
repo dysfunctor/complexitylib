@@ -47,27 +47,22 @@ theorem eq_of_exists_mem_ge_iff {β : Type*} [PartialOrder β] {x y : Option β}
     (h : ∀ a, (∃ i ∈ x, a ≤ i) ↔ ∃ i ∈ y, a ≤ i) : x = y := by
   cases x <;> cases y
   · rfl
-  · rename_i j
-    simpa using h j
-  · rename_i i
-    simpa using h i
+  · rename_i j; simpa using h j
+  · rename_i i; simpa using h i
   · rename_i i j
-    apply congrArg some
-    exact le_antisymm (by simpa using (h i).mp ⟨i, rfl, le_rfl⟩)
-      (by simpa using (h j).mpr ⟨j, rfl, le_rfl⟩)
+    exact congrArg some <| le_antisymm
+      (by simpa using (h i).mp ⟨i, rfl, le_rfl⟩) (by simpa using (h j).mpr ⟨j, rfl, le_rfl⟩)
 
 theorem listPrevIdx_congr {l : List ℕ} {P Q : ℕ → Bool} {k : ℕ}
     (h : ∀ x ∈ l, P x = Q x) : listPrevIdx? l P k = listPrevIdx? l Q k := by
-  apply eq_of_exists_mem_ge_iff
-  intro a
+  refine eq_of_exists_mem_ge_iff fun a => ?_
   simp only [exists_mem_listPrevIdx?_iff]
   exact exists_congr fun j => and_congr_right fun _ => and_congr_right fun _ =>
     exists_congr fun w => and_congr_right fun hw => by rw [h w (List.mem_of_getElem? hw)]
 
 private theorem listPrevIdx_map (f : ℕ → ℕ) (l : List ℕ) (P : ℕ → Bool) (k : ℕ) :
     listPrevIdx? (l.map f) P k = listPrevIdx? l (fun x => P (f x)) k := by
-  apply eq_of_exists_mem_ge_iff
-  intro a
+  refine eq_of_exists_mem_ge_iff fun a => ?_
   simp only [exists_mem_listPrevIdx?_iff, List.getElem?_map]
   refine exists_congr fun j => and_congr_right fun _ => and_congr_right fun _ => ?_
   cases l[j]? <;> simp
@@ -183,10 +178,8 @@ private theorem sound_fallback {off : ℕ} {r : PrevResult × ℕ} {x y : Option
       (match (generalizing := false) y with | some j => some (off + j) | none => x) := by
   obtain ⟨r, b⟩ := r
   cases r <;> simp only [Sound] at hr
-  · rw [hr]
-    rfl
-  · rw [hr]
-    exact hf b
+  · rw [hr]; rfl
+  · rw [hr]; exact hf b
   · trivial
 
 /-- Search a concatenation with a cutoff. Either the right part is pruned
@@ -210,23 +203,18 @@ private theorem sound_pred_append {off budget k : ℕ} {l r : List ℕ} {P : ℕ
         | b + 1 => fallback b).Sound (listPrevIdx? (l ++ r) P k) := by
   rw [listPrevIdx?_append, hlen]
   by_cases hk : k ≤ off
-  · rw [ite_eq_left hk, ite_eq_left (hshort hk)]
-    exact hl (hshort hk)
+  · rw [ite_eq_left hk, ite_eq_left (hshort hk)]; exact hl (hshort hk)
   rw [ite_eq_right hk]
   by_cases h : skipRight
   · rw [ite_eq_left h, hprune h (lt_of_not_ge hk)]
     simpa only [listPrevIdx_of_le (l := l) (k := k) (by omega), hlen] using hl h
   rw [ite_eq_right h]
   cases right <;> simp only [Sound] at hr
-  · rw [hr]
-    rfl
-  · rw [hr]
-    dsimp only
+  · rw [hr]; rfl
+  · rw [hr]; dsimp only
     split
     · exact hs ‹_›
-    · cases budget with
-      | zero => trivial
-      | succ b => exact hf b
+    · cases budget with | zero => trivial | succ b => exact hf b
   · trivial
 
 end PrevResult
@@ -237,8 +225,7 @@ theorem listPrevIdx_eq_of_mem_iff {l : List ℕ} {w k : ℕ} {os : List ℕ}
     (hos : ∀ o, o ∈ os ↔ o < l.length ∧ l[o]? = some w) :
     listPrevIdx? l (· == w) k =
       maxOptList ((os.filter fun o => decide (o < min k l.length)).map some) := by
-  apply eq_of_exists_mem_ge_iff
-  intro a
+  refine eq_of_exists_mem_ge_iff fun a => ?_
   rw [← listPrevIdx_min, min_comm, exists_mem_listPrevIdx?_iff, exists_mem_maxOptList_map_iff]
   simp only [List.mem_filter, decide_eq_true_eq, hos, Option.mem_def, Option.some.injEq,
     exists_eq_left', beq_iff_eq, exists_eq_right]
@@ -268,8 +255,7 @@ private theorem listPrevIdx_clip_blocks {B : ℕ → List ℕ} {L m hi k : ℕ} 
     (hout : ∀ q, hi ≤ q → ∀ x ∈ B q, P x = false) :
     listPrevIdx? ((List.range m).flatMap B) P k =
       listPrevIdx? ((List.range (min hi ((k - 1) / L + 1))).flatMap B) P k := by
-  apply eq_of_exists_mem_ge_iff
-  intro a
+  refine eq_of_exists_mem_ge_iff fun a => ?_
   rw [exists_mem_flatMap_range_iff, exists_mem_flatMap_range_iff]
   refine exists_congr fun q => ⟨fun h => ⟨?_, h.2⟩, fun h => ⟨by omega, h.2⟩⟩
   obtain ⟨_, i, hi', _⟩ := h
@@ -277,10 +263,9 @@ private theorem listPrevIdx_clip_blocks {B : ℕ → List ℕ} {L m hi k : ℕ} 
     by_contra hle
     simp [List.length_flatMap, hlen, Nat.sub_eq_zero_of_le (not_lt.mp hle),
       listPrevIdx_zero] at hi'
-  refine lt_min (lt_of_not_ge fun hq => ?_) (Nat.lt_succ_of_le ?_)
-  · rw [listPrevIdx_eq_none_of_all_false (hout q hq)] at hi'
-    cases hi'
-  · exact (Nat.le_div_iff_mul_le hL).2 (by omega)
+  refine lt_min (lt_of_not_ge fun hq => by
+      rw [listPrevIdx_eq_none_of_all_false (hout q hq)] at hi'; cases hi')
+    (Nat.lt_succ_of_le ((Nat.le_div_iff_mul_le hL).2 (by omega)))
 
 /-- Searching the selected blocks suffices if all omitted blocks fail the predicate. -/
 theorem listPrevIdx_flatMap_range_var (B : ℕ → List ℕ) (k : ℕ) (P : ℕ → Bool) (bound : ℕ)
@@ -291,11 +276,9 @@ theorem listPrevIdx_flatMap_range_var (B : ℕ → List ℕ) (k : ℕ) (P : ℕ 
         let off := ((List.range t).flatMap B).length
         if bound ≤ off then none
         else (listPrevIdx? (B t) P (min (B t).length (bound - off))).map (off + ·)) := by
-  apply eq_of_exists_mem_ge_iff
-  intro a
+  refine eq_of_exists_mem_ge_iff fun a => ?_
   rw [exists_mem_flatMap_range_iff, exists_mem_maxOptList_map_iff]
-  apply exists_congr
-  intro t
+  refine exists_congr fun t => ?_
   rw [List.mem_filter, decide_eq_true_eq]
   by_cases ht : t < k
   · let off := ((List.range t).flatMap B).length
@@ -303,13 +286,11 @@ theorem listPrevIdx_flatMap_range_var (B : ℕ → List ℕ) (k : ℕ) (P : ℕ 
         (listPrevIdx? (B t) P (min (B t).length (bound - off))).map (off + ·)) =
         (listPrevIdx? (B t) P (bound - off)).map (off + ·) := by
       split
-      · next h => simp [Nat.sub_eq_zero_of_le h, listPrevIdx_zero]
+      · simp [Nat.sub_eq_zero_of_le ‹_›, listPrevIdx_zero]
       · rw [listPrevIdx_min]
-    have shift (r : Option ℕ) :
-        (∃ i ∈ r.map (off + ·), a ≤ i) ↔ ∃ i ∈ r, a - off ≤ i := by
+    have shift (r : Option ℕ) : (∃ i ∈ r.map (off + ·), a ≤ i) ↔ ∃ i ∈ r, a - off ≤ i := by
       cases r <;> simp [add_comm]
-    dsimp only
-    rw [block, shift]
+    dsimp only; rw [block, shift]
     by_cases hm : t ∈ ts
     · simp only [ht, hm, true_and, off]
     · simp [hm, listPrevIdx_eq_none_of_all_false (hcover t ht hm)]
@@ -319,16 +300,14 @@ theorem listPrevIdx_flatMap_range_var (B : ℕ → List ℕ) (k : ℕ) (P : ℕ 
 private theorem listPrevIdx_empty_blocks {B : ℕ → List ℕ} {P : ℕ → Bool} {m k : ℕ}
     (empty : ∀ t < m, ∀ x ∈ B t, P x = false) :
     listPrevIdx? ((List.range m).flatMap B) P k = none := by
-  rw [listPrevIdx_flatMap_range_var B m P k [] (fun t ht _ => empty t ht)]
-  rfl
+  rw [listPrevIdx_flatMap_range_var B m P k [] (fun t ht _ => empty t ht)]; rfl
 
 theorem listPrevIdx_flatMap_range {B : ℕ → List ℕ} {L : ℕ} (hL : ∀ t, (B t).length = L)
     (k : ℕ) (P : ℕ → Bool) (bound : ℕ) :
     ∀ t < k, (∀ s < k, s ≠ t → ∀ x ∈ B s, P x = false) →
       listPrevIdx? ((List.range k).flatMap B) P bound =
         if bound ≤ t * L then none
-        else (listPrevIdx? (B t) P (min L (bound - t * L))).map (t * L + ·) := by
-  intro t ht hother
+        else (listPrevIdx? (B t) P (min L (bound - t * L))).map (t * L + ·) := fun t ht hother => by
   rw [listPrevIdx_flatMap_range_var B k P bound [t] (by simpa using hother)]
   simp [ht, List.length_flatMap, hL, maxOptList]
 
@@ -337,9 +316,7 @@ private theorem listPrevIdx_rename {f : ℕ → ℕ} {l : List ℕ} {w u k : ℕ
     (h : ∀ x ∈ l, f x = w ↔ x = u) :
     listPrevIdx? (l.map f) (· == w) k = listPrevIdx? l (· == u) k := by
   rw [listPrevIdx_map]
-  apply listPrevIdx_congr
-  intro x hx
-  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, h x hx]
+  exact listPrevIdx_congr fun x hx => by rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, h x hx]
 
 private theorem listPrevIdx_of_not_mem {l : List ℕ} {w k : ℕ} (h : w ∉ l) :
     listPrevIdx? l (· == w) k = none :=
@@ -350,9 +327,8 @@ private theorem listPrevIdx?_append_left {l r : List ℕ} {w k : ℕ} (h : w ∉
     listPrevIdx? (l ++ r) (· == w) k = listPrevIdx? l (· == w) (min k l.length) := by
   rw [listPrevIdx?_append]
   split
-  · next hk => rw [Nat.min_eq_left hk]
-  · next hk =>
-    rw [listPrevIdx_of_not_mem h, Nat.min_eq_right (by omega)]
+  · rw [Nat.min_eq_left ‹_›]
+  · rw [listPrevIdx_of_not_mem h, Nat.min_eq_right (by omega)]
 
 /-- If only the right part can read the wire, translate its local index by the
 length of the left part. This also handles a cutoff inside the left part. -/
@@ -381,9 +357,8 @@ private theorem listPrevIdx_copies (l : List ℕ) (f : ℕ → ℕ → ℕ) (m q
     exact beq_eq_false_iff_ne.mpr fun e => hne ((h t ht y hy).mp e).1
   by_cases hq : q < m
   · rw [listPrevIdx_flatMap_range (B := fun t => l.map (f t))
-      (fun t => List.length_map _) m _ _ q hq exclude]
-    have eq : ∀ x ∈ l, f q x = w ↔ x = u := fun x hx => by simpa using h q hq x hx
-    rw [listPrevIdx_rename eq]
+      (fun _ => List.length_map _) m _ _ q hq exclude,
+      listPrevIdx_rename (fun x hx => by simpa using h q hq x hx)]
     simp only [not_le.mpr hq, false_or]
   · rw [ite_eq_left (Or.inl (le_of_not_gt hq))]
     exact listPrevIdx_empty_blocks fun t ht => exclude t ht (ht.trans_le (le_of_not_gt hq)).ne
@@ -567,26 +542,17 @@ theorem replicatePrevLoop_sound {n Ac lo hi qLo qBound : ℕ} {B : ℕ → List 
         (listPrevIdx? ((List.range (q + 1)).flatMap B) Q (q * Ac + lim))
   | budget, q, lim, hqLo, hqHi, hlim0, hlimLe => by
     unfold replicatePrevLoop; dsimp only
-    have hprefLen : ((List.range q).flatMap B).length = q * Ac := by
-      simp [List.length_flatMap, hLen]
     have hstep := hsearch budget q lim hqLo hqHi hlim0 hlimLe
     rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, listPrevIdx?_append,
-      hprefLen, ite_eq_right (not_le_of_gt (Nat.lt_add_of_pos_right hlim0)),
-      Nat.add_sub_cancel_left]
+      show ((List.range q).flatMap B).length = q * Ac by simp [List.length_flatMap, hLen],
+      ite_eq_right (not_le_of_gt (Nat.lt_add_of_pos_right hlim0)), Nat.add_sub_cancel_left]
     cases hr : search budget q (if q = qLo then lo - q * n else 0) (min n (hi - q * n)) lim with
     | unknown => trivial
-    | hit j =>
-      rw [hr] at hstep
-      change _ = some j at hstep
-      rw [hstep]
-      rfl
+    | hit j => rw [hr] at hstep; change _ = some j at hstep; rw [hstep]; rfl
     | miss =>
-      rw [hr] at hstep
-      simp only [PrevResult.Sound] at hstep
-      rw [hstep]
+      rw [hr] at hstep; simp only [PrevResult.Sound] at hstep; rw [hstep]
       by_cases hle : q ≤ qLo
-      · rw [ite_eq_left hle]
-        exact listPrevIdx_empty_blocks fun s hs => hlow s (hs.trans_le hle)
+      · rw [ite_eq_left hle]; exact listPrevIdx_empty_blocks fun s hs => hlow s (hs.trans_le hle)
       rw [ite_eq_right hle]
       cases budget with
       | zero => trivial
@@ -737,29 +703,23 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
           exact listPrevIdx_congr fun u _ => agree u
         have ⟨hComp, hAppend, hRep, hPar, _, _⟩ := hB.toGateOutputArities
         cases x with
-        | leaf n cd =>
-          exact PrevResult.sound_ofOption _
-        | gen n fam t =>
-          exact PrevResult.sound_ofOption _
-        | wire n m f => simp [DagNode.eval, PrevResult.Sound, listPrevIdx?]
-        | subst n m ρ => simp [DagNode.eval, argWires, PrevResult.Sound, listPrevIdx?]
+        | leaf _ _ | gen _ _ _ => exact PrevResult.sound_ofOption _
+        | wire _ _ _ => simp [DagNode.eval, PrevResult.Sound, listPrevIdx?]
+        | subst _ _ _ => simp [DagNode.eval, argWires, PrevResult.Sound, listPrevIdx?]
         | append n c d =>
           have hc := hlt c (by simp [DagNode.children])
           have hd := hlt d (by simp [DagNode.children])
           obtain ⟨hcn, hdn⟩ := hAppend i n c d hx
-          have hAc := arity_eq_argWires_length hK c
           dsimp +instances only [DagNode.inputs] at hsup ⊢
           simp only [DagNode.eval, argWires_appendCode]
           have hDmap := mapInputs d n (shiftCodeWire n (D.code c).1.length) steps fun u => by
             unfold shiftCodeWire; split_ifs with hun
             · simp [hdn, hun]
             · simp [hdn, hun, show ¬ u + (D.code c).1.length < n by omega]
-          refine PrevResult.sound_pred_append hAc.symm id (fun h h' => (h'.not_ge h).elim)
-            (fun _ => sameInputs hc hcn budget k) ?_ ?_ (fun b => sameInputs hc hcn b _)
-          · rw [hDmap, hdn]
-            exact sameInputs hd hdn budget _
-          · intro h
-            rw [h, listPrevIdx_zero]
+          refine PrevResult.sound_pred_append (arity_eq_argWires_length hK c).symm id
+            (fun h h' => (h'.not_ge h).elim) (fun _ => sameInputs hc hcn budget k)
+            (by rw [hDmap, hdn]; exact sameInputs hd hdn budget _)
+            (fun h => by rw [h, listPrevIdx_zero]) (fun b => sameInputs hc hcn b _)
         | parallel n p a b =>
           have ha := hlt a (by simp [DagNode.children])
           have hb := hlt b (by simp [DagNode.children])
@@ -779,82 +739,59 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
             · simp [shiftCodeWire, hbp, hup, show ¬ u + n < n + p by omega,
                 show ¬ u + n + (D.code a).1.length < n + p by omega]
           have hsupA : ∀ u < D.inputs a,
-              D.evalPred K outFuel steps target u = true → lo ≤ u ∧ u < min hiB n := by
-            intro u hu hP
-            rw [han] at hu
-            have := hsup u (by omega) hP
-            omega
+              D.evalPred K outFuel steps target u = true → lo ≤ u ∧ u < min hiB n :=
+            fun u hu hP => by rw [han] at hu; have := hsup u (by omega) hP; omega
           have hsupB : ∀ u < D.inputs b,
               D.evalPred K outFuel (.shift n :: steps) target u = true →
-              lo - n ≤ u ∧ u < hiB - n := by
-            intro u hu hP
-            rw [hbp] at hu; rw [evalPred_shift] at hP
-            have := hsup (n + u) (by omega) hP
-            omega
-          refine PrevResult.sound_pred_append ((List.length_map _).trans hAa.symm)
-            Or.inl ?_ ?_ ?_ ?_ ?_
-          · intro h hk
-            have := h.resolve_left hk.not_ge
-            rw [hBmap]
-            exact noHit hsupB (by omega) _
-          · intro _
-            rw [hAmap, ← listPrevIdx_min, ← hAa, min_comm (K.arity a)]
-            exact ih budget a ha steps target lo (min hiB n) _ hsupA
-          · rw [hBmap]
-            exact ih budget b hb (.shift n :: steps) target (lo - n) (hiB - n) _ hsupB
-          · intro _
-            rw [hAmap]
-            exact noHit hsupA (by omega) _
-          · intro b'
-            rw [hAmap]
-            exact ih b' a ha steps target lo (min hiB n) _ hsupA
+              lo - n ≤ u ∧ u < hiB - n :=
+            fun u hu hP => by
+              rw [hbp] at hu; rw [evalPred_shift] at hP; have := hsup (n + u) (by omega) hP; omega
+          refine PrevResult.sound_pred_append ((List.length_map _).trans hAa.symm) Or.inl
+            (fun h hk => by
+              have := h.resolve_left hk.not_ge; rw [hBmap]; exact noHit hsupB (by omega) _)
+            (fun _ => by
+              rw [hAmap, ← listPrevIdx_min, ← hAa, min_comm (K.arity a)]
+              exact ih budget a ha steps target lo (min hiB n) _ hsupA)
+            (by
+              rw [hBmap]
+              exact ih budget b hb (.shift n :: steps) target (lo - n) (hiB - n) _ hsupB)
+            (fun _ => by rw [hAmap]; exact noHit hsupA (by omega) _)
+            (fun b' => by rw [hAmap]; exact ih b' a ha steps target lo (min hiB n) _ hsupA)
         | comp n d c =>
           have hd := hlt d (by simp [DagNode.children])
           have hc := hlt c (by simp [DagNode.children])
           obtain ⟨hcn, hdn⟩ := hComp i n d c hx
           have hAc := arity_eq_argWires_length hK c
-          have hcOut : ∀ o, D.outDesc K outFuel c o = (D.code c).2[o]? :=
-            fun o => outDesc_eq hD hK outFuel c (by omega) o
+          have hcOut (o) : D.outDesc K outFuel c o = (D.code c).2[o]? :=
+            outDesc_eq hD hK outFuel c (by omega) o
           dsimp +instances only [DagNode.inputs] at hsup ⊢
           simp only [DagNode.eval, argWires_compCode]
           have hDmap := mapInputs d n (compCodeWire n (D.code c))
               (.out c (some n) :: steps) fun u => by
-            rw [hdn, evalPred_out_some, hcOut]
-            unfold compCodeWire
+            rw [hdn, evalPred_out_some, hcOut]; unfold compCodeWire
             by_cases hu : u < (D.code c).2.length
             · rw [ite_eq_left hu, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hu,
-                Option.getD_some]
-              simp [hu]
+                Option.getD_some]; simp [hu]
             · rw [ite_eq_right hu]
               simp [hu, show ¬ n + (D.code c).1.length + (u - (D.code c).2.length) < n by omega]
-          refine PrevResult.sound_pred_append hAc.symm Or.inl ?_ ?_ ?_ ?_ ?_
-          · intro h hk
-            have hag := h.resolve_left hk.not_ge
-            rw [hDmap]
+          refine PrevResult.sound_pred_append hAc.symm Or.inl ?_
+            (fun _ => by rw [← listPrevIdx_min, ← hAc, min_comm]; exact sameInputs hc hcn budget _)
+            ?_ (fun h => by rw [h, listPrevIdx_zero]) (fun b => sameInputs hc hcn b _)
+          · intro h hk; have hag := h.resolve_left hk.not_ge; rw [hDmap]
             refine listPrevIdx_eq_none_of_all_false fun u _ => ?_
             rw [evalPred_out_some, hcOut]
-            cases hcu : (D.code c).2[u]? with
-            | none => simp
-            | some w =>
-              have hge := allGates_spec hD hB.toGateOutputArities c hag w (List.mem_of_getElem? hcu)
+            rcases hcu : (D.code c).2[u]? with _ | w
+            · simp
+            · have hge := allGates_spec hD hB.toGateOutputArities c hag w (List.mem_of_getElem? hcu)
               simp [← hcn, not_lt_of_ge hge]
-          · intro _
-            rw [← listPrevIdx_min, ← hAc, min_comm]
-            exact sameInputs hc hcn budget _
           · rw [hDmap]
-            refine ih budget d hd (.out c (some n) :: steps) target _ _ _ ?_
-            intro o ho hP
+            refine ih budget d hd (.out c (some n) :: steps) target _ _ _ fun o ho hP => ?_
             rw [evalPred_out_some, hcOut] at hP
-            cases hco : (D.code c).2[o]? with
-            | none => simp [hco] at hP
-            | some w =>
-              rw [hco] at hP
-              simp only [Bool.and_eq_true, decide_eq_true_eq] at hP
+            rcases hco : (D.code c).2[o]? with _ | w
+            · simp [hco] at hP
+            · rw [hco] at hP; simp only [Bool.and_eq_true, decide_eq_true_eq] at hP
               have hwb := hsup w hP.1 hP.2
               exact childSupportImage_spec hD hK (hdn ▸ ho) hco (hcn.symm ▸ hP.1) hwb.1 hwb.2
-          · intro h
-            rw [h, listPrevIdx_zero]
-          · exact fun b => sameInputs hc hcn b _
         | replicate n m c =>
           have hc := hlt c (by simp [DagNode.children])
           have hcn : D.inputs c = n := hRep i n m c hx
@@ -862,100 +799,80 @@ theorem argPrevPredDesc_sound {D : Dag WireExpr SubstExpr F}
           dsimp +instances only [DagNode.inputs] at hsup ⊢
           simp only [DagNode.eval, argWires_replicateCode]
           set Q : ℕ → Bool := fun u => decide (u < m * n) && D.evalPred K outFuel steps target u
-          change (if K.arity c = 0 ∨ m = 0 ∨ n = 0 then PrevResult.miss else _).Sound
-            (listPrevIdx? ((List.range m).flatMap fun q =>
-              (argWires (D.code c)).map (replicateWire n (D.code c).1.length m q)) Q k)
           set B : ℕ → List ℕ := fun q =>
             (argWires (D.code c)).map (replicateWire n (D.code c).1.length m q)
-          have hBlen : ∀ q, (B q).length = K.arity c := fun q => by
-            simp [B, hAc]
+          change (if K.arity c = 0 ∨ m = 0 ∨ n = 0 then PrevResult.miss else _).Sound
+            (listPrevIdx? ((List.range m).flatMap B) Q k)
+          have hBlen (q) : (B q).length = K.arity c := by simp [B, hAc]
           have input_lt {q u : ℕ} (hq : q < m) (hu : u < n) : q * n + u < m * n :=
-            (Nat.add_lt_add_left hu _).trans_le (by
-              rw [← Nat.succ_mul]
-              exact Nat.mul_le_mul_right n hq)
+            (Nat.add_lt_add_left hu _).trans_le
+              (by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right n hq)
           have hBmap (q : ℕ) (hqm : q < m) :=
             mapInputs c (m * n) (replicateWire n (D.code c).1.length m q)
               (.shift (q * n) :: steps) fun u => by
-              rw [evalPred_shift]
-              simp only [replicateWire]
+              rw [evalPred_shift]; simp only [replicateWire]
               split_ifs with hun
               · simp [hcn, hun, input_lt hqm hun]
               · simp [hcn, hun, show ¬ m * n + q * (D.code c).1.length + (u - n) < m * n by omega]
           by_cases hdeg : K.arity c = 0 ∨ m = 0 ∨ n = 0
           · rw [ite_eq_left hdeg]
             rcases hdeg with hAc0 | rfl | rfl
-            · have hnil : (List.range m).flatMap B = [] := by
-                rw [List.eq_nil_iff_length_eq_zero, List.length_flatMap]
-                simp [hBlen, hAc0]
-              simp [hnil, PrevResult.Sound, listPrevIdx?]
+            · exact listPrevIdx_empty_blocks fun q _ x hx => by
+                have := (hBlen q).trans hAc0; simp [List.length_eq_zero_iff.mp this] at hx
             · simp [PrevResult.Sound, listPrevIdx?]
-            · exact listPrevIdx_eq_none_of_all_false fun x _ => by simp [Q]
-          · rw [ite_eq_right hdeg]
-            have hAcPos : 0 < K.arity c := by omega
-            have hnPos : 0 < n := by omega
-            set qLo := lo / n
-            set qHi := min m ((hiB + n - 1) / n)
-            -- A hit must come from a copy meeting the support interval.
-            have outside : ∀ q, q < qLo ∨ qHi ≤ q → ∀ x ∈ B q, Q x = false := by
-              intro q hq x hx
-              obtain ⟨u, _, rfl⟩ := List.mem_map.mp hx
-              refine Bool.eq_false_iff.mpr fun hit => ?_
-              simp only [Q, Bool.and_eq_true, decide_eq_true_eq, replicateWire] at hit
-              split_ifs at hit with hu
-              · have hw := hsup _ hit.1 hit.2
-                have hqm := Nat.lt_of_mul_lt_mul_right (show q * n < m * n by omega)
-                have hL : lo / n < q + 1 := (Nat.div_lt_iff_lt_mul hnPos).2 (by
-                  rw [Nat.add_mul, Nat.one_mul]; omega)
-                have hR : q + 1 ≤ (hiB + n - 1) / n := (Nat.le_div_iff_mul_le hnPos).2 (by
-                  rw [Nat.add_mul, Nat.one_mul]; omega)
-                omega
-              · omega
-            have hlo_empty : ∀ q < qLo, ∀ x ∈ B q, Q x = false :=
-              fun q hq => outside q (.inl hq)
-            rw [listPrevIdx_clip_blocks hBlen hAcPos (show qHi ≤ m from Nat.min_le_left ..)
-              (fun q h => outside q (.inr h))]
-            let stop := min qHi ((k - 1) / K.arity c + 1)
-            have empty (h : stop ≤ qLo) :
-                listPrevIdx? ((List.range stop).flatMap B) Q k = none :=
-              listPrevIdx_empty_blocks fun q hq => hlo_empty q (hq.trans_le h)
-            by_cases hqEmpty : qHi ≤ qLo
-            · rw [ite_eq_left hqEmpty]
-              exact empty (by omega)
-            rw [ite_eq_right hqEmpty]
-            set qMax := min (qHi - 1) ((k - 1) / K.arity c)
-            by_cases hqSmall : qMax < qLo
-            · rw [ite_eq_left hqSmall]
-              exact empty (by omega)
-            rw [ite_eq_right hqSmall]
-            set lim := min (K.arity c) (k - qMax * K.arity c)
-            have hqMaxMul : qMax * K.arity c < k := by
-              have := (Nat.le_div_iff_mul_le hAcPos).1
-                (show qMax ≤ (k - 1) / K.arity c from Nat.min_le_right _ _)
+            · exact listPrevIdx_eq_none_of_all_false fun _ _ => by simp [Q]
+          rw [ite_eq_right hdeg]
+          have hAcPos : 0 < K.arity c := by omega
+          have hnPos : 0 < n := by omega
+          set qLo := lo / n
+          set qHi := min m ((hiB + n - 1) / n)
+          have outside (q) (hq : q < qLo ∨ qHi ≤ q) (x) (hx : x ∈ B q) : Q x = false := by
+            obtain ⟨u, _, rfl⟩ := List.mem_map.mp hx
+            refine Bool.eq_false_iff.mpr fun hit => ?_
+            simp only [Q, Bool.and_eq_true, decide_eq_true_eq, replicateWire] at hit
+            split_ifs at hit with hu
+            · have hw := hsup _ hit.1 hit.2
+              have hqm := Nat.lt_of_mul_lt_mul_right (show q * n < m * n by omega)
+              have hL := (Nat.div_lt_iff_lt_mul hnPos).2 (show lo < (q + 1) * n by
+                rw [Nat.add_mul, Nat.one_mul]; omega)
+              have hR := (Nat.le_div_iff_mul_le hnPos).2 (show (q + 1) * n ≤ hiB + n - 1 by
+                rw [Nat.add_mul, Nat.one_mul]; omega)
               omega
-            have hstop : min qHi ((k - 1) / K.arity c + 1) = qMax + 1 := by
-              have hpos : 0 < qHi := (Nat.zero_le qLo).trans_lt (lt_of_not_ge hqEmpty)
-              rw [← Nat.add_min_add_right, Nat.sub_add_cancel hpos]
-            rw [hstop, ← listPrevIdx_min]
-            have hlim : min ((List.range (qMax + 1)).flatMap B).length k =
-                qMax * K.arity c + lim := by
-              simp [List.length_flatMap, hBlen, Nat.succ_mul]
-              omega
-            rw [hlim]
-            refine replicatePrevLoop_sound (qBound := qMax) hBlen hlo_empty
-              (fun b q lim' _ hqLe _ _ => ?_) budget qMax lim (by omega)
-              le_rfl (by omega) (Nat.min_le_left _ _)
-            have hqm : q < m := by omega
-            rw [hBmap q hqm]
-            refine ih b c hc (.shift (q * n) :: steps) target
-              (if q = qLo then lo - q * n else 0) (min n (hiB - q * n)) lim' ?_
-            intro u hu hP
-            rw [hcn] at hu
-            rw [evalPred_shift] at hP
-            have hw := hsup _ (input_lt hqm hu) hP
-            split <;> omega
-        | pi _ _ _ => exact trivial
-        | balanced _ _ _ _ _ => exact trivial
-        | propagate _ => exact trivial
+            · omega
+          rw [listPrevIdx_clip_blocks hBlen hAcPos (Nat.min_le_left ..)
+            (fun q h => outside q (.inr h))]
+          have empty (h : min qHi ((k - 1) / K.arity c + 1) ≤ qLo) :
+              listPrevIdx? ((List.range (min qHi ((k - 1) / K.arity c + 1))).flatMap B) Q k =
+                none :=
+            listPrevIdx_empty_blocks fun q hq => outside q (.inl (hq.trans_le h))
+          by_cases hqEmpty : qHi ≤ qLo
+          · rw [ite_eq_left hqEmpty]; exact empty (by omega)
+          rw [ite_eq_right hqEmpty]
+          set qMax := min (qHi - 1) ((k - 1) / K.arity c)
+          by_cases hqSmall : qMax < qLo
+          · rw [ite_eq_left hqSmall]; exact empty (by omega)
+          rw [ite_eq_right hqSmall]
+          set lim := min (K.arity c) (k - qMax * K.arity c)
+          have hqMaxMul : qMax * K.arity c < k := by
+            have := (Nat.le_div_iff_mul_le hAcPos).1
+              (show qMax ≤ (k - 1) / K.arity c from Nat.min_le_right ..)
+            omega
+          rw [show min qHi ((k - 1) / K.arity c + 1) = qMax + 1 by
+              rw [← Nat.add_min_add_right,
+                Nat.sub_add_cancel ((Nat.zero_le qLo).trans_lt (lt_of_not_ge hqEmpty))],
+            ← listPrevIdx_min,
+            show min ((List.range (qMax + 1)).flatMap B).length k = qMax * K.arity c + lim by
+              simp [List.length_flatMap, hBlen, Nat.succ_mul]; omega]
+          refine replicatePrevLoop_sound (qBound := qMax) hBlen (fun q hq => outside q (.inl hq))
+            (fun b q lim' _ hqLe _ _ => ?_) budget qMax lim (by omega)
+            le_rfl (by omega) (Nat.min_le_left _ _)
+          have hqm : q < m := by omega
+          rw [hBmap q hqm]
+          refine ih b c hc (.shift (q * n) :: steps) target
+            (if q = qLo then lo - q * n else 0) (min n (hiB - q * n)) lim' fun u hu hP => ?_
+          rw [hcn] at hu; rw [evalPred_shift] at hP
+          have hw := hsup _ (input_lt hqm hu) hP; split <;> omega
+        | pi _ _ _ | balanced _ _ _ _ _ | propagate _ => exact trivial
 
 /-! ### Step-budgeted search for a specific wire across all argument slots -/
 
@@ -1249,82 +1166,63 @@ theorem dagBalArgPrev_sound (n : ℕ) (fam : F) (opc unit : List (Op × List ℕ
         set L := dagBalancedRange n opc unit (DagCodeFamily.member fam) lo (len / 2)
         set R := dagBalancedRange n opc unit (DagCodeFamily.member fam)
           (lo + len / 2) (len - len / 2)
-        have hAppB : CodeBounded n (Circuit.appendCode n L R) := codeBounded_appendCode hLB hRB
+        have hAppB := codeBounded_appendCode hLB hRB
         have hAppLen : (argWires (Circuit.appendCode n L R)).length =
             (argWires L).length + (argWires R).length := by
           rw [argWires_appendCode, List.length_append, List.length_map]
-        have hAppOutLen : (Circuit.appendCode n L R).2.length = L.2.length + R.2.length :=
-          length_appendCode_outputs n L R
-        have hAppSize : (Circuit.appendCode n L R).1.length = L.1.length + R.1.length :=
-          length_appendCode n L R
-        -- The operator creates its own gates above the two composed subcircuits.
         by_cases h1 : n + L.1.length + R.1.length ≤ w
         · rw [ite_eq_left h1]
-          have hw : n + (Circuit.appendCode n L R).1.length ≤ w := by omega
-          refine sound_right hAppLen (fun h => hw.not_gt (hAppB.1 w h)) ?_
+          have hw : n + (Circuit.appendCode n L R).1.length ≤ w := by
+            rw [length_appendCode]; omega
+          refine sound_right hAppLen (fun h => hw.not_gt (hAppB.1 w h)) (fun _ _ => ?_)
             (hopPrev rem (L.2.length + R.2.length + (w - (n + L.1.length + R.1.length))) _)
-          intro u _
-          rw [compCodeWire_eq_iff_of_le hAppB.2 hw, hAppSize, hAppOutLen, ← Nat.add_assoc]
+          rw [compCodeWire_eq_iff_of_le hAppB.2 hw, length_appendCode, length_appendCode_outputs,
+            ← Nat.add_assoc]
         rw [ite_eq_right h1]
-        have hw : w < n + (Circuit.appendCode n L R).1.length := by omega
-        -- A gate of the right half can only occur on that side.
+        have hw : w < n + (Circuit.appendCode n L R).1.length := by rw [length_appendCode]; omega
         by_cases h2 : n + L.1.length ≤ w
         · rw [ite_eq_left h2]
-          refine sound_op_fallback (c := Circuit.appendCode n L R) hAppLen hw hopPrev ?_ ?_
-          · intro u
-            have hleft : L.2[u]? ≠ some w :=
-              fun he => h2.not_gt (hLB.2 w (List.mem_of_getElem? he))
-            rw [appendCode_output_iff]
-            simp only [map_shiftCodeWire_eq_some]
-            simp [hRout, hleft, h2,
-              show ¬ w < n by omega]
-          · intro b
-            rw [argWires_appendCode]
-            refine sound_right rfl (fun h => h2.not_gt (hLB.1 w h))
-              (fun _ _ => shiftCodeWire_gate h2) ?_
-            rw [← listPrevIdx_min]
-            exact ihR b _ _ (fun h => by omega)
+          refine sound_op_fallback (c := Circuit.appendCode n L R) hAppLen hw hopPrev (fun u => ?_)
+            (fun b => by
+              rw [argWires_appendCode]
+              refine sound_right rfl (fun h => h2.not_gt (hLB.1 w h))
+                (fun _ _ => shiftCodeWire_gate h2) ?_
+              rw [← listPrevIdx_min]; exact ihR b _ _ (fun _ => by omega))
+          have hleft : L.2[u]? ≠ some w := fun he => h2.not_gt (hLB.2 w (List.mem_of_getElem? he))
+          rw [appendCode_output_iff]; simp only [map_shiftCodeWire_eq_some]
+          simp [hRout, hleft, h2, show ¬ w < n by omega]
         rw [ite_eq_right h2]
-        -- A gate of the left half cannot occur in the shifted right half.
         by_cases h3 : n ≤ w
         · rw [ite_eq_left h3]
-          refine sound_op_fallback (c := Circuit.appendCode n L R) hAppLen hw hopPrev ?_ ?_
-          · intro u
-            rw [appendCode_output_iff]
-            simp only [map_shiftCodeWire_eq_some]
-            simp [hLout, h2, not_lt.mpr h3]
-          · intro b
-            rw [argWires_appendCode,
-              listPrevIdx?_append_left (not_mem_shifted h3 (lt_of_not_ge h2))]
-            exact ihL b w _ (fun h => by omega)
+          refine sound_op_fallback (c := Circuit.appendCode n L R) hAppLen hw hopPrev
+            (fun u => by
+              rw [appendCode_output_iff]; simp only [map_shiftCodeWire_eq_some]
+              simp [hLout, h2, not_lt.mpr h3])
+            (fun b => by
+              rw [argWires_appendCode,
+                listPrevIdx?_append_left (not_mem_shifted h3 (lt_of_not_ge h2))]
+              exact ihL b w _ (fun _ => by omega))
         rw [ite_eq_right h3]
-        -- Shared inputs can occur on both sides. Check the support before recursing.
         have hwn : w < n := lt_of_not_ge h3
         by_cases hany : ts.any (fun t => decide (lo ≤ t ∧ t < lo + len)) = true
         · simp only [hany, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-          refine sound_op_fallback (c := Circuit.appendCode n L R) hAppLen hw hopPrev ?_ ?_
-          · intro u
-            rw [appendCode_output_iff]
-            simp only [map_shiftCodeWire_eq_some]
-            simp [hLout, hRout, hwn, h2]
-          · intro b
-            rw [argWires_appendCode, listPrevIdx?_append]
-            by_cases hk : k ≤ (argWires L).length
-            · rw [ite_eq_left hk, ite_eq_left hk]
-              exact ihL b w k hts
-            · rw [ite_eq_right hk, ite_eq_right hk,
-                listPrevIdx_rename (fun _ _ => shiftCodeWire_input hwn)]
-              have hR := ihR b w (min (argWires R).length (k - (argWires L).length)) hts
-              rw [listPrevIdx_min] at hR
-              exact PrevResult.sound_fallback hR (fun b' => ihL b' w (argWires L).length hts)
+          refine sound_op_fallback (c := Circuit.appendCode n L R) hAppLen hw hopPrev
+            (fun u => by
+              rw [appendCode_output_iff]; simp only [map_shiftCodeWire_eq_some]
+              simp [hLout, hRout, hwn, h2])
+            (fun b => by
+              rw [argWires_appendCode, listPrevIdx?_append]
+              by_cases hk : k ≤ (argWires L).length
+              · rw [ite_eq_left hk, ite_eq_left hk]; exact ihL b w k hts
+              · rw [ite_eq_right hk, ite_eq_right hk,
+                  listPrevIdx_rename (fun _ _ => shiftCodeWire_input hwn)]
+                have hR := ihR b w (min (argWires R).length (k - (argWires L).length)) hts
+                rw [listPrevIdx_min] at hR
+                exact PrevResult.sound_fallback hR (fun b' => ihL b' w (argWires L).length hts))
         · simp only [Bool.eq_false_iff.mpr hany, Bool.not_false, ↓reduceIte]
-          have hnoMem (t) (ht : lo ≤ t) (hl : t < lo + len) :
-              w ∉ (DagCodeFamily.member fam t).2 ∧ w ∉ argWires (DagCodeFamily.member fam t) := by
-            rw [← not_or]
-            exact fun h => hany (List.any_eq_true.mpr
-              ⟨t, hts hwn t (by omega) h, decide_eq_true ⟨ht, hl⟩⟩)
           have hnot := (dagBalancedRange_not_mem (opc := opc) (unit := unit) hwn len hlen lo
-            hnoMem).2
+            fun t ht hl => not_or.mp fun h => hany (List.any_eq_true.mpr
+              ⟨t, hts hwn t (by omega) h, decide_eq_true ⟨ht, hl⟩⟩)).2
           rw [dagBalancedRange_split n opc unit (DagCodeFamily.member fam) hge2,
             argWires_compCode] at hnot
           exact listPrevIdx_of_not_mem hnot
@@ -1483,21 +1381,16 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
         rw [hD.code_eq hx]
         have ⟨⟨hComp, hAppend, hRep, hPar, _, _⟩, hBound, _, _, hPi, _⟩ := hB
         cases x with
-        | leaf _ _ => exact PrevResult.sound_ofOption _
-        | gen _ _ _ => exact PrevResult.sound_ofOption _
+        | leaf _ _ | gen _ _ _ => exact PrevResult.sound_ofOption _
         | wire _ _ _ => simp [DagNode.eval, PrevResult.Sound, listPrevIdx?]
         | subst _ _ _ => simp [DagNode.eval, argWires, PrevResult.Sound, listPrevIdx?]
-        | propagate count =>
-          simp only [DagNode.eval, listPrevIdx_dagPropagateCode]
-          exact PrevResult.sound_ofOption _
+        | propagate _ =>
+          simp only [DagNode.eval, listPrevIdx_dagPropagateCode]; exact PrevResult.sound_ofOption _
         | append n c d =>
           have hc := hlt c (by simp [DagNode.children])
           have hd := hlt d (by simp [DagNode.children])
-          obtain ⟨hcn, _⟩ := hAppend i n c d hx
-          have hBc : CodeBounded n (D.code c) := hcn ▸ hBound c
-          have hAc := arity_eq_argWires_length hK c
-          have hsc : K.size c = (D.code c).1.length := (hK c).1
-          simp only [DagNode.eval, argWires_appendCode, hAc, hsc]
+          have hBc : CodeBounded n (D.code c) := (hAppend i n c d hx).1 ▸ hBound c
+          simp only [DagNode.eval, argWires_appendCode, arity_eq_argWires_length hK c, (hK c).1]
           by_cases h1 : n ≤ w ∧ w < n + (D.code c).1.length
           · rw [ite_eq_left h1, listPrevIdx?_append_left (not_mem_shifted h1.1 h1.2)]
             exact ih rem c hc w _
@@ -1515,11 +1408,8 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
         | parallel n p a b =>
           have ha := hlt a (by simp [DagNode.children])
           have hb := hlt b (by simp [DagNode.children])
-          obtain ⟨han, _⟩ := hPar i n p a b hx
-          have hBa : CodeBounded n (D.code a) := han ▸ hBound a
-          have hAa := arity_eq_argWires_length hK a
-          simp only [DagNode.eval, argWires_parallelCode, hAa, (hK a).1]
-          -- Inputs and gates on the same side use the same child search.
+          have hBa : CodeBounded n (D.code a) := (hPar i n p a b hx).1 ▸ hBound a
+          simp only [DagNode.eval, argWires_parallelCode, arity_eq_argWires_length hK a, (hK a).1]
           let right := shiftCodeWire (n + p) (D.code a).1.length ∘ shiftCodeWire 0 n
           have leftSearch (u : ℕ) (hw : (w < n ∧ u = w) ∨
               (n + p ≤ w ∧ w < n + p + (D.code a).1.length ∧ u = w - p)) :
@@ -1529,11 +1419,8 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
                 (argWires (D.code b)).map right) (· == w) k) := by
             rw [listPrevIdx?_append_left, List.length_map, listPrevIdx_rename (u := u)]
             · exact ih rem a ha u _
-            · intro x _
-              rw [shiftCodeWire_eq_iff]
-              omega
-            · intro hm
-              obtain ⟨x, _, he⟩ := List.mem_map.mp hm
+            · exact fun _ _ => by rw [shiftCodeWire_eq_iff]; omega
+            · intro hm; obtain ⟨x, _, he⟩ := List.mem_map.mp hm
               simp only [right, Function.comp_apply, shiftCodeWire_parallelRight_eq_iff] at he
               omega
           have rightSearch (v : ℕ) (hw : (n ≤ w ∧ w < n + p ∧ v = w - n) ∨
@@ -1542,53 +1429,42 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
               (List.length_map (as := argWires (D.code a)) (shiftCodeWire n p))
               (fun hm => by
                 obtain ⟨x, hmem, he⟩ := List.mem_map.mp hm
-                have := hBa.1 x hmem
-                rw [shiftCodeWire_eq_iff] at he
-                omega)
-              (fun x _ => by
-                simp only [right, Function.comp_apply, shiftCodeWire_parallelRight_eq_iff]
-                omega)
+                have := hBa.1 x hmem; rw [shiftCodeWire_eq_iff] at he; omega)
+              (fun _ _ => by
+                simp only [right, Function.comp_apply, shiftCodeWire_parallelRight_eq_iff]; omega)
               (ih rem b hb v _)
           by_cases hw : w < n
-          · rw [ite_eq_left hw]
-            exact leftSearch w (.inl ⟨hw, rfl⟩)
+          · rw [ite_eq_left hw]; exact leftSearch w (.inl ⟨hw, rfl⟩)
           rw [ite_eq_right hw]
           by_cases hp : w < n + p
-          · rw [ite_eq_left hp]
-            exact rightSearch (w - n) (.inl ⟨le_of_not_gt hw, hp, rfl⟩)
+          · rw [ite_eq_left hp]; exact rightSearch (w - n) (.inl ⟨le_of_not_gt hw, hp, rfl⟩)
           rw [ite_eq_right hp]
           split
           · exact leftSearch (w - p) (.inr ⟨le_of_not_gt hp, by assumption, rfl⟩)
-          · exact rightSearch (w - n - (D.code a).1.length)
-              (.inr ⟨le_of_not_gt (by assumption), rfl⟩)
+          · exact rightSearch (w - n - (D.code a).1.length) (.inr ⟨le_of_not_gt ‹_›, rfl⟩)
         | replicate n m c =>
           have hc := hlt c (by simp [DagNode.children])
-          have hcn : D.inputs c = n := hRep i n m c hx
-          have hBc : CodeBounded n (D.code c) := hcn ▸ hBound c
-          have hAc := arity_eq_argWires_length hK c
-          have hsc : K.size c = (D.code c).1.length := (hK c).1
-          simp only [DagNode.eval, argWires_replicateCode, hAc, hsc]
-          set l := argWires (D.code c)
-          set sc := (D.code c).1.length
+          have hBc : CodeBounded n (D.code c) := hRep i n m c hx ▸ hBound c
+          simp only [DagNode.eval, argWires_replicateCode, arity_eq_argWires_length hK c, (hK c).1]
+          set l := argWires (D.code c); set sc := (D.code c).1.length
           by_cases hdeg : l.length = 0 ∨ m = 0
           · rw [ite_eq_left hdeg]
             rcases hdeg with h | rfl
-            · have hc : l = [] := List.length_eq_zero_iff.mp h
-              exact listPrevIdx_empty_blocks fun _ _ _ hx => by simp [hc] at hx
+            · exact listPrevIdx_empty_blocks fun _ _ _ hx => by
+                simp [List.length_eq_zero_iff.mp h] at hx
             · simp [PrevResult.Sound, listPrevIdx?]
           rw [ite_eq_right hdeg]
           by_cases hw : w < m * n
           · have hn : n ≠ 0 := by rintro rfl; simp at hw
             have hq := (Nat.div_lt_iff_lt_mul (Nat.pos_of_ne_zero hn)).mpr hw
             rw [ite_eq_left hw, ite_eq_right hn,
-              listPrevIdx_copies l (replicateWire n sc m) m (w / n) w (w % n) k]
-            · simp only [not_le.mpr hq, false_or, l]
-              split
-              · rfl
-              · exact PrevResult.sound_shift _ (ih rem c hc _ _)
-            · intro t ht x hx
-              rw [replicateWire_eq_iff (sc := sc) ht (hBc.1 x hx)]
-              simp [hw, not_le.mpr hw, Nat.pos_of_ne_zero hn]
+              listPrevIdx_copies l (replicateWire n sc m) m (w / n) w (w % n) k fun t ht x hx => by
+                rw [replicateWire_eq_iff (sc := sc) ht (hBc.1 x hx)]
+                simp [hw, not_le.mpr hw, Nat.pos_of_ne_zero hn]]
+            simp only [not_le.mpr hq, false_or, l]
+            split
+            · rfl
+            · exact PrevResult.sound_shift _ (ih rem c hc _ _)
           rw [ite_eq_right hw]
           by_cases hs : sc = 0
           · rw [ite_eq_left hs]
@@ -1597,13 +1473,12 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
             rw [beq_eq_false_iff_ne, ne_eq, replicateWire_eq_iff (sc := sc) ht (hBc.1 u hu)]
             simp [hw, hs]
           rw [ite_eq_right hs, listPrevIdx_copies l (replicateWire n sc m) m
-            ((w - m * n) / sc) w (n + (w - m * n) % sc) k]
-          · split
-            · rfl
-            · exact PrevResult.sound_shift _ (ih rem c hc _ _)
-          · intro t ht x hx
-            rw [replicateWire_eq_iff (sc := sc) ht (hBc.1 x hx)]
-            simp [hw, le_of_not_gt hw, Nat.pos_of_ne_zero hs]
+            ((w - m * n) / sc) w (n + (w - m * n) % sc) k fun t ht x hx => by
+              rw [replicateWire_eq_iff (sc := sc) ht (hBc.1 x hx)]
+              simp [hw, le_of_not_gt hw, Nat.pos_of_ne_zero hs]]
+          split
+          · rfl
+          · exact PrevResult.sound_shift _ (ih rem c hc _ _)
         | pi n m fam =>
           have hfam := hPi i n m fam hx
           simp only [DagNode.eval, argWires_appendCodes,
@@ -1612,11 +1487,10 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
           set B : ℕ → List ℕ := fun t =>
             (argWires (DagCodeFamily.member fam t)).map
               (shiftCodeWire n (dagPrefix (·.1.length) (DagCodeFamily.member fam) t))
-          have hprefLen : ∀ t, ((List.range t).flatMap B).length =
-              dagPrefix (fun c => dagArity c.1) (DagCodeFamily.member fam) t := fun t => by
-            rw [List.length_flatMap]
-            simp only [B, dagPrefix, List.length_map, length_argWires]
-          have hBlen : ∀ t, (B t).length = dagArity (DagCodeFamily.member fam t).1 := fun t => by
+          have hprefLen (t) : ((List.range t).flatMap B).length =
+              dagPrefix (fun c => dagArity c.1) (DagCodeFamily.member fam) t := by
+            rw [List.length_flatMap]; simp only [B, dagPrefix, List.length_map, length_argWires]
+          have hBlen (t) : (B t).length = dagArity (DagCodeFamily.member fam t).1 := by
             simp [B, length_argWires]
           by_cases hwn : n ≤ w
           · rw [ite_eq_left hwn]
@@ -1629,88 +1503,78 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
             · rw [ite_eq_left hg]
               obtain ⟨ht, hlo, hhi⟩ := dagLocate_spec hg (Nat.zero_le _)
               set t := dagLocate (dagPrefix (·.1.length) (DagCodeFamily.member fam)) m (w - n)
-              have hcover : ∀ s < m, s ∉ [t] → ∀ x ∈ B s, (x == w) = false :=
-                fun s hs hne x hx => beq_eq_false_iff_ne.mpr fun hit =>
-                  hne (List.mem_singleton.mpr (locate s hs x hx hit).2.symm)
-              have hvar := listPrevIdx_flatMap_range_var B m (· == w) k [t] hcover
-              rw [hvar]
+              rw [listPrevIdx_flatMap_range_var B m (· == w) k [t] fun s hs hne x hx =>
+                beq_eq_false_iff_ne.mpr fun hit =>
+                  hne (List.mem_singleton.mpr (locate s hs x hx hit).2.symm)]
               simp only [List.filter_cons, decide_eq_true ht, ↓reduceIte, List.filter_nil,
                 List.map_singleton, maxOptList, maxOpt_none_right, hprefLen, hBlen]
               split
               · rfl
               · rw [listPrevIdx_rename
-                    (u := w - dagPrefix (·.1.length) (DagCodeFamily.member fam) t)]
-                · exact PrevResult.sound_ofOption _
-                · exact fun _ _ => shiftCodeWire_gate (by omega)
+                    (u := w - dagPrefix (·.1.length) (DagCodeFamily.member fam) t)
+                    fun _ _ => shiftCodeWire_gate (by omega)]
+                exact PrevResult.sound_ofOption _
             · rw [ite_eq_right hg]
               exact listPrevIdx_empty_blocks fun s hs x hx =>
                 beq_eq_false_iff_ne.mpr fun hit => hg (locate s hs x hx hit).1
           · rw [ite_eq_right hwn]
-            have hcover : ∀ s < m, s ∉ DagCodeFamilyPrev.inputMembers fam n m w →
-                ∀ x ∈ B s, (x == w) = false := by
-              intro s hs hnot x hx
+            have localHit (t lim) : listPrevIdx? (B t) (· == w) lim =
+                listPrevIdx? (argWires (DagCodeFamily.member fam t)) (· == w) lim :=
+              listPrevIdx_rename fun _ _ => shiftCodeWire_input (lt_of_not_ge hwn)
+            rw [listPrevIdx_flatMap_range_var B m (· == w) k _ fun s hs hnot x hx => by
               obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hx
               rw [beq_eq_false_iff_ne, ne_eq, shiftCodeWire_input (lt_of_not_ge hwn)]
               rintro rfl
               exact hnot (DagCodeFamilyPrev.mem_inputMembers fam n m u s (lt_of_not_ge hwn) hs
-                (Or.inr hu))
-            have localHit (t lim) : listPrevIdx? (B t) (· == w) lim =
-                listPrevIdx? (argWires (DagCodeFamily.member fam t)) (· == w) lim :=
-              listPrevIdx_rename fun _ _ => shiftCodeWire_input (lt_of_not_ge hwn)
-            rw [listPrevIdx_flatMap_range_var B m (· == w) k _ hcover]
-            simp only [hprefLen, hBlen, localHit]
-            exact PrevResult.sound_ofOption _
+                (Or.inr hu))]
+            simp only [hprefLen, hBlen, localHit]; exact PrevResult.sound_ofOption _
         | comp n d c =>
           have hd := hlt d (by simp [DagNode.children])
           have hc := hlt c (by simp [DagNode.children])
           obtain ⟨hcn, hdn⟩ := hComp i n d c hx
           have hBc : CodeBounded n (D.code c) := hcn ▸ hBound c
-          have hAc := arity_eq_argWires_length hK c
-          have hsc : K.size c = (D.code c).1.length := (hK c).1
-          have hoc : K.outputCount c = (D.code c).2.length := (hK c).2.1
-          simp only [DagNode.eval, argWires_compCode, hAc, hsc, hoc]
+          simp only [DagNode.eval, argWires_compCode, arity_eq_argWires_length hK c, (hK c).1,
+            (hK c).2.1]
           by_cases hge : n + (D.code c).1.length ≤ w
           · rw [ite_eq_left hge]
-            refine sound_right rfl (fun hw => ?_) ?_ (ih rem d hd
-              ((D.code c).2.length + (w - (n + (D.code c).1.length))) _)
-            · exact (Nat.not_lt.mpr hge) (hBc.1 w hw)
-            · exact fun _ _ => compCodeWire_eq_iff_of_le hBc.2 hge
-          · rw [ite_eq_right hge]
-            rw [listPrevIdx?_append]
-            by_cases hk : k ≤ (argWires (D.code c)).length
-            · rw [ite_eq_left hk, ite_eq_left hk]; exact ih rem c hc w k
-            · rw [ite_eq_right hk, ite_eq_right hk]
-              cases hpre : D.outPreimagesDesc K D.allGates fuel c w with
-              | some os =>
-                have hspec := outPreimagesDesc_spec hD hB hK fuel c (by omega) w os hpre
-                rw [listPrevIdx_comp _ (n := n) (lt_of_not_ge hge) hspec]
-                cases os with
-                | nil => exact ih rem c hc w _
-                | cons o os =>
-                  exact PrevResult.sound_fallback
-                    (argPrevList_sound (fun r u => ih r d hd u _) rem (o :: os))
-                    (fun r => ih r c hc w _)
-              | none =>
-                dsimp only
-                have test (o : ℕ) : D.evalPred K outFuel [.out c none] w o = true ↔
-                    (D.code c).2[o]? = some w := by
-                  rw [evalPred_out_none, outDesc_eq hD hK outFuel c (by omega)]
-                  cases (D.code c).2[o]? <;> simp [evalPred]
-                have hPS := argPrevPredDesc_sound hD hB hK outFuel fuel budget d (by omega)
-                  (by omega) [.out c none] w (D.outSupportDesc K fuel c w).1
-                  (D.outSupportDesc K fuel c w).2 (k - (argWires (D.code c)).length)
-                  (fun o _ hit => outSupportDesc_spec hD hB.toGateOutputArities hB.subst hK
-                    fuel c w o ((test o).mp hit))
-                rw [listPrevIdx_map]
-                have agree (u : ℕ) : (compCodeWire n (D.code c) u == w) =
-                    (decide (u < D.inputs d) && D.evalPred K outFuel [.out c none] w u) := by
+            exact sound_right rfl (fun hw => (Nat.not_lt.mpr hge) (hBc.1 w hw))
+              (fun _ _ => compCodeWire_eq_iff_of_le hBc.2 hge)
+              (ih rem d hd ((D.code c).2.length + (w - (n + (D.code c).1.length))) _)
+          rw [ite_eq_right hge, listPrevIdx?_append]
+          by_cases hk : k ≤ (argWires (D.code c)).length
+          · rw [ite_eq_left hk, ite_eq_left hk]; exact ih rem c hc w k
+          rw [ite_eq_right hk, ite_eq_right hk]
+          cases hpre : D.outPreimagesDesc K D.allGates fuel c w with
+          | some os =>
+            rw [listPrevIdx_comp _ (n := n) (lt_of_not_ge hge)
+              (outPreimagesDesc_spec hD hB hK fuel c (by omega) w os hpre)]
+            cases os with
+            | nil => exact ih rem c hc w _
+            | cons o os =>
+              exact PrevResult.sound_fallback
+                (argPrevList_sound (fun r u => ih r d hd u _) rem (o :: os))
+                (fun r => ih r c hc w _)
+          | none =>
+            dsimp only
+            have test (o : ℕ) : D.evalPred K outFuel [.out c none] w o = true ↔
+                (D.code c).2[o]? = some w := by
+              rw [evalPred_out_none, outDesc_eq hD hK outFuel c (by omega)]
+              cases (D.code c).2[o]? <;> simp [evalPred]
+            have hPS := argPrevPredDesc_sound hD hB hK outFuel fuel budget d (by omega)
+              (by omega) [.out c none] w (D.outSupportDesc K fuel c w).1
+              (D.outSupportDesc K fuel c w).2 (k - (argWires (D.code c)).length)
+              (fun o _ hit => outSupportDesc_spec hD hB.toGateOutputArities hB.subst hK
+                fuel c w o ((test o).mp hit))
+            rw [listPrevIdx_map,
+              listPrevIdx_congr
+                (Q := fun u => decide (u < D.inputs d) && D.evalPred K outFuel [.out c none] w u)
+                fun u _ => by
                   rw [Bool.eq_iff_iff, beq_iff_eq, compCodeWire_eq_iff_of_lt (lt_of_not_ge hge),
-                    Bool.and_eq_true, decide_eq_true_eq, test, hdn]
-                rw [listPrevIdx_congr (fun u _ => agree u)]
-                generalize D.argPrevPredDesc K _ _ _ _ d _ _ _ _ _ = r at hPS ⊢
-                have h := PrevResult.sound_fallback (off := (argWires (D.code c)).length)
-                  (r := (r, rem)) hPS (fun b => ih b c hc w (argWires (D.code c)).length)
-                cases r <;> exact h
+                    Bool.and_eq_true, decide_eq_true_eq, test, hdn]]
+            generalize D.argPrevPredDesc K _ _ _ _ d _ _ _ _ _ = r at hPS ⊢
+            have h := PrevResult.sound_fallback (off := (argWires (D.code c)).length)
+              (r := (r, rem)) hPS (fun b => ih b c hc w (argWires (D.code c)).length)
+            cases r <;> exact h
         | balanced n op unit m fam =>
           have hop := hlt op (by simp [DagNode.children])
           have hunit := hlt unit (by simp [DagNode.children])
@@ -1723,13 +1587,11 @@ theorem argPrevDesc_sound {D : Dag WireExpr SubstExpr F}
               (hK op).2.1, (hK op).2.2, length_argSlots]
             refine dagBalArgPrev_sound n fam (D.code op) (D.code unit)
               (fun o => outDesc_eq hD hK outFuel op (by omega) o)
-              (fun r u lim => ih r op hop u lim)
-              (hopIn ▸ hBound op)
-              hfamB
+              (fun r u lim => ih r op hop u lim) (hopIn ▸ hBound op) hfamB
               (dagBalFuel m) rem 0 m w k (by omega) (by omega) (two_mul_le_two_pow_dagBalFuel m)
-              (fun hwn t ht hmem => by
+              fun hwn t ht hmem => by
                 simp only [ite_eq_left hwn, List.mem_filter, decide_eq_true_eq]
-                exact ⟨DagCodeFamilyPrev.mem_inputMembers fam n m w t hwn ht hmem, ht⟩)
+                exact ⟨DagCodeFamilyPrev.mem_inputMembers fam n m w t hwn ht hmem, ht⟩
 
 /-! ### Top-level previous-consumer and last-consumer queries -/
 
