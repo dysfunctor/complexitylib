@@ -183,179 +183,167 @@ theorem length_row_gates (a w t frontier : ℕ) :
     (Probe.AdjacentCode.row a w t frontier).gates.length =
       if t = 0 then 6 * w + 2 else 12 * a + 12 * w + 9 := by
   unfold Probe.AdjacentCode.row
-  split_ifs with ht
-  · simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.input,
-      Probe.AdjacentCode.compare, EqualBitsCode.length_gates]
-  · simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.neg,
-      Probe.AdjacentCode.negate, Probe.AdjacentCode.input, Probe.AdjacentCode.compare,
-      EqualBitsCode.length_gates]; omega
+  split_ifs <;> simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.neg,
+    Probe.AdjacentCode.negate, Probe.AdjacentCode.input, Probe.AdjacentCode.compare,
+    EqualBitsCode.length_gates]
+  omega
 
 theorem output_row (a w t frontier : ℕ) :
     (Probe.AdjacentCode.row a w t frontier).output =
       frontier + (if t = 0 then 6 * w + 1 else 12 * a + 12 * w + 8) := by
   unfold Probe.AdjacentCode.row
-  split_ifs with ht
-  · simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.input,
-      Probe.AdjacentCode.compare, EqualBitsCode.length_gates]
-  · simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.neg,
-      Probe.AdjacentCode.negate, Probe.AdjacentCode.input, Probe.AdjacentCode.compare,
-      EqualBitsCode.length_gates]; omega
+  split_ifs <;> simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.neg,
+    Probe.AdjacentCode.negate, Probe.AdjacentCode.input, Probe.AdjacentCode.compare,
+    EqualBitsCode.length_gates]
+  omega
 
 theorem dagArity_row_gates (a w t frontier : ℕ) :
     dagArity (Probe.AdjacentCode.row a w t frontier).gates =
       if t = 0 then 10 * w + 2 else 20 * a + 20 * w + 9 := by
   unfold Probe.AdjacentCode.row
-  split_ifs with ht
-  · simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.input,
-      Probe.AdjacentCode.compare, dagArity_append, dagArity_cons, dagArity_nil,
-      dagArity_equalBitsCode_gates]
-  · simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.neg,
-      Probe.AdjacentCode.negate, Probe.AdjacentCode.input, Probe.AdjacentCode.compare,
-      dagArity_append, dagArity_cons, dagArity_nil, dagArity_equalBitsCode_gates]; omega
+  split_ifs <;> simp [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.neg,
+    Probe.AdjacentCode.negate, Probe.AdjacentCode.input, Probe.AdjacentCode.compare,
+    dagArity_append, dagArity_cons, dagArity_nil, dagArity_equalBitsCode_gates]
+  omega
+
+private def PlanWiresIn (P : ℕ → Prop) (p : Probe.AdjacentCode.Plan) : Prop :=
+  ∀ f, ((f ≤ (p f).output ∧ (p f).output < f + (p f).gates.length) ∨ P (p f).output) ∧
+    ∀ g ∈ (p f).gates, ∀ y ∈ g.2, (f ≤ y ∧ y < f + (p f).gates.length) ∨ P y
+
+private theorem planWiresIn_compare {P : ℕ → Prop} {k l r : ℕ}
+    (hl : ∀ y, l ≤ y → y < l + k → P y) (hr : ∀ y, r ≤ y → y < r + k → P y) :
+    PlanWiresIn P (Probe.AdjacentCode.compare k l r) := fun f => by
+  refine ⟨Or.inl (by simp [Probe.AdjacentCode.compare, EqualBitsCode.length_gates]),
+    fun g hg y hy => ?_⟩
+  rcases mem_argWires_equalBitsCode_gates (List.mem_flatMap.2 ⟨g, hg, hy⟩) with ⟨j, rfl | rfl⟩ | hge
+  · exact Or.inr (hl _ (by omega) (by have := j.isLt; omega))
+  · exact Or.inr (hr _ (by omega) (by have := j.isLt; omega))
+  · exact Or.inl (by simp [Probe.AdjacentCode.compare, EqualBitsCode.length_gates]; omega)
+
+private theorem planWiresIn_join {P : ℕ → Prop} {op : Circuits.Boolean.Op}
+    {a b : Probe.AdjacentCode.Plan} (ha : PlanWiresIn P a) (hb : PlanWiresIn P b) :
+    PlanWiresIn P (Probe.AdjacentCode.join op a b) := fun f => by
+  obtain ⟨hoa, hga⟩ := ha f
+  obtain ⟨hob, hgb⟩ := hb (f + (a f).gates.length)
+  simp only [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, List.length_append,
+    List.length_singleton, List.mem_append, List.mem_singleton]
+  refine ⟨Or.inl (by omega), fun g hg y hy => ?_⟩
+  rcases hg with (hg | hg) | rfl
+  · exact (hga g hg y hy).imp_left (by omega)
+  · exact (hgb g hg y hy).imp_left (by omega)
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
+    rcases hy with rfl | rfl
+    · exact hoa.imp_left (by omega)
+    · exact hob.imp_left (by omega)
+
+private theorem planWiresIn_neg {P : ℕ → Prop} {a : Probe.AdjacentCode.Plan}
+    (ha : PlanWiresIn P a) : PlanWiresIn P (Probe.AdjacentCode.neg a) := fun f => by
+  obtain ⟨hoa, hga⟩ := ha f
+  simp only [Probe.AdjacentCode.neg, Probe.AdjacentCode.negate, List.length_append,
+    List.length_singleton, List.mem_append, List.mem_singleton]
+  refine ⟨Or.inl (by omega), fun g hg y hy => ?_⟩
+  rcases hg with hg | rfl
+  · exact (hga g hg y hy).imp_left (by omega)
+  · simp only [List.mem_singleton] at hy; subst hy; exact hoa.imp_left (by omega)
 
 private theorem mem_argWires_row_lt (a w t frontier x : ℕ)
     (hx : x ∈ argWires ((Probe.AdjacentCode.row a w t frontier).gates, [])) :
     (frontier ≤ x ∧ x < frontier + (Probe.AdjacentCode.row a w t frontier).gates.length) ∨
       let R := (a + (w + w)) + 1
       (R * t ≤ x ∧ x < R * (t + 1)) ∨ (0 < t ∧ R * (t - 1) ≤ x ∧ x < R * t) := by
-  have hCmp : ∀ k l r f g, g ∈ (Probe.AdjacentCode.compare k l r f).gates → x ∈ g.2 →
-      (f ≤ x ∧ x < f + 6 * k) ∨ (l ≤ x ∧ x < l + k) ∨ (r ≤ x ∧ x < r + k) := by
-    intro k l r f g hg hxg
-    have hmem : x ∈ argWires (EqualBitsCode.gates f (fun i : Fin k => l + i.val)
-        (fun i => r + i.val), []) :=
-      List.mem_flatMap.2 ⟨g, hg, hxg⟩
-    rcases mem_argWires_equalBitsCode_gates hmem with ⟨j, rfl | rfl⟩ | hge
-    · exact Or.inr (Or.inl ⟨by omega, by have := j.isLt; omega⟩)
-    · exact Or.inr (Or.inr ⟨by omega, by have := j.isLt; omega⟩)
-    · exact Or.inl hge
-  rw [length_row_gates]
-  rw [argWires, List.mem_flatMap] at hx
-  obtain ⟨g, hg, hxg⟩ := hx
-  unfold Probe.AdjacentCode.row at hg
-  split_ifs at hg with ht
-  · subst ht
-    simp only [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.input,
-      List.nil_append, List.length_nil, Nat.mul_zero, Nat.zero_add, Nat.add_zero,
-      List.mem_append, List.mem_singleton] at hg
-    simp only [Nat.mul_zero, Nat.zero_add, ↓reduceIte, lt_self_iff_false, false_and, or_false]
-    rcases hg with hG | rfl
-    · rcases hCmp w (a + 1) (a + w + 1) frontier g hG hxg with h1 | h2 | h3
-      · exact Or.inl ⟨h1.1, by omega⟩
-      · exact Or.inr ⟨by omega, by omega⟩
-      · exact Or.inr ⟨by omega, by omega⟩
-    · simp only [Probe.AdjacentCode.compare, List.mem_cons, List.not_mem_nil, or_false] at hxg
-      rcases hxg with rfl | rfl
-      · exact Or.inr ⟨by omega, by omega⟩
-      · exact Or.inl ⟨by omega, by omega⟩
-  · have htPos : 0 < t := Nat.pos_of_ne_zero ht
-    simp only [ht, ↓reduceIte]
-    simp only [Probe.AdjacentCode.join, Probe.AdjacentCode.binary, Probe.AdjacentCode.neg,
-      Probe.AdjacentCode.negate, Probe.AdjacentCode.input, List.nil_append, List.length_nil,
-      Nat.add_zero, List.mem_append, List.mem_singleton] at hg
-    set R := a + (w + w) + 1
-    have hMul : R * (t + 1) = R * t + R := by rw [Nat.mul_add, Nat.mul_one]
-    have hSub : R * t = R * (t - 1) + R := by
-      conv_lhs => rw [show t = (t - 1) + 1 by omega, Nat.mul_add, Nat.mul_one]
-    rcases hg with ((((hSame1 | hPrev) | rfl) | (((hSame2 | rfl) | hFirst) | rfl)) | rfl) | rfl
-    · rcases hCmp a _ _ _ g hSame1 hxg with h1 | h2 | h3
-      · exact Or.inl ⟨by omega, by omega⟩
-      · exact Or.inr (Or.inr ⟨htPos, by omega, by omega⟩)
-      · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-    · rcases hCmp w _ _ _ g hPrev hxg with h1 | h2 | h3
-      · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates] at h1
-        exact Or.inl ⟨by omega, by omega⟩
-      · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-      · exact Or.inr (Or.inr ⟨htPos, by omega, by omega⟩)
-    · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.mem_cons,
-        List.not_mem_nil, or_false] at hxg
-      rcases hxg with rfl | rfl <;> exact Or.inl ⟨by omega, by omega⟩
-    · rcases hCmp a _ _ _ g hSame2 hxg with h1 | h2 | h3
-      · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.length_append,
-          List.length_singleton] at h1
-        exact Or.inl ⟨by omega, by omega⟩
-      · exact Or.inr (Or.inr ⟨htPos, by omega, by omega⟩)
-      · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-    · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.length_append,
-        List.length_singleton, List.mem_singleton] at hxg
-      subst hxg; exact Or.inl ⟨by omega, by omega⟩
-    · rcases hCmp w _ _ _ g hFirst hxg with h1 | h2 | h3
-      · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.length_append,
-          List.length_singleton] at h1
-        exact Or.inl ⟨by omega, by omega⟩
-      · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-      · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-    · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.length_append,
-        List.length_singleton, List.mem_cons, List.not_mem_nil, or_false] at hxg
-      rcases hxg with rfl | rfl <;> exact Or.inl ⟨by omega, by omega⟩
-    · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.length_append,
-        List.length_singleton, List.mem_cons, List.not_mem_nil, or_false] at hxg
-      rcases hxg with rfl | rfl <;> exact Or.inl ⟨by omega, by omega⟩
-    · simp only [Probe.AdjacentCode.compare, EqualBitsCode.length_gates, List.length_append,
-        List.length_singleton, List.mem_cons, List.not_mem_nil, or_false] at hxg
-      rcases hxg with rfl | rfl
-      · exact Or.inr (Or.inl ⟨by omega, by omega⟩)
-      · exact Or.inl ⟨by omega, by omega⟩
+  set R := (a + (w + w)) + 1
+  let P (y : ℕ) : Prop := (R * t ≤ y ∧ y < R * (t + 1)) ∨ (0 < t ∧ R * (t - 1) ≤ y ∧ y < R * t)
+  have hMul : R * (t + 1) = R * t + R := by rw [Nat.mul_add, Nat.mul_one]
+  have hSub (ht : t ≠ 0) : R * t = R * (t - 1) + R := by
+    conv_lhs => rw [show t = (t - 1) + 1 by omega, Nat.mul_add, Nat.mul_one]
+  have hcur {l k : ℕ} (h : R * t ≤ l ∧ l + k ≤ R * (t + 1)) : ∀ y, l ≤ y → y < l + k → P y :=
+    fun _ _ _ => Or.inl (by omega)
+  have hprev {l k : ℕ} (ht : t ≠ 0) (h : R * (t - 1) ≤ l ∧ l + k ≤ R * t) :
+      ∀ y, l ≤ y → y < l + k → P y := fun _ _ _ => Or.inr ⟨by omega, by omega⟩
+  have hIn (i : ℕ) (hi : P i) : PlanWiresIn P (Probe.AdjacentCode.input i) := fun _ =>
+    ⟨Or.inr hi, fun _ hg => by simp [Probe.AdjacentCode.input] at hg⟩
+  have hPlan : PlanWiresIn P (Probe.AdjacentCode.row a w t) := by
+    unfold Probe.AdjacentCode.row
+    dsimp only
+    have hR : a + (w + w) + 1 = R := rfl
+    simp only [hR]
+    split_ifs with ht
+    · exact planWiresIn_join (hIn _ (Or.inl (by omega)))
+        (planWiresIn_compare (hcur (by omega)) (hcur (by omega)))
+    · have hS := hSub ht
+      have hSame : PlanWiresIn P (Probe.AdjacentCode.compare a (R * (t - 1) + 1) (R * t + 1)) :=
+        planWiresIn_compare (hprev ht (by omega)) (hcur (by omega))
+      exact planWiresIn_join (hIn _ (Or.inl (by omega)))
+        (planWiresIn_join
+          (planWiresIn_join hSame (planWiresIn_compare (hcur (by omega)) (hprev ht (by omega))))
+          (planWiresIn_join (planWiresIn_neg hSame)
+            (planWiresIn_compare (hcur (by omega)) (hcur (by omega)))))
+  obtain ⟨g, hg, hxg⟩ := List.mem_flatMap.1 hx
+  exact (hPlan frontier).2 g hg x hxg
 
 /-! ### `DagCodeFamilySums` and `DagCodeFamilyPrev` instances -/
+
+private theorem dagPrefix_const_tail {w : List (Circuits.Boolean.Op × List ℕ) × List ℕ → ℕ}
+    {f : ℕ → List (Circuits.Boolean.Op × List ℕ) × List ℕ} {c₀ c₁ : ℕ}
+    (h0 : w (f 0) = c₀) (hs : ∀ m, w (f (m + 1)) = c₁) :
+    ∀ k, (if k = 0 then 0 else c₀ + (k - 1) * c₁) = dagPrefix w f k
+  | 0 => rfl
+  | 1 => by rw [dagPrefix_succ, dagPrefix, h0]; simp
+  | m + 2 => by
+    rw [dagPrefix_succ, ← dagPrefix_const_tail h0 hs (m + 1), hs]
+    simp only [Nat.succ_ne_zero, ↓reduceIte, show m + 2 - 1 = m + 1 from rfl,
+      show m + 1 - 1 = m from rfl]
+    ring
+
+private theorem dagPrefix_const {w : List (Circuits.Boolean.Op × List ℕ) × List ℕ → ℕ}
+    {f : ℕ → List (Circuits.Boolean.Op × List ℕ) × List ℕ} {c : ℕ} (hf : ∀ m, w (f m) = c) :
+    ∀ k, c * k = dagPrefix w f k
+  | 0 => rfl
+  | m + 1 => by rw [dagPrefix_succ, ← dagPrefix_const hf m, hf]; ring
 
 instance : DagCodeFamilySums AugFamily where
   memberSizeSum := sizeSum
   memberSizeSum_eq fam k := by
-    induction k with
-    | zero => cases fam <;> rfl
-    | succ m ih =>
-      rw [dagPrefix_succ, ← ih]
-      cases fam with
-      | broadcastSources count k width =>
-        simp [sizeSum, DagCodeFamily.member, memberCode, sourcePair]; omega
-      | broadcastLinks count k width =>
-        cases m with
-        | zero => simp [sizeSum, DagCodeFamily.member, memberCode]
-        | succ m =>
-          simp only [sizeSum, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel,
-            DagCodeFamily.member, memberCode, EqualBitsCode.length_gates]
-          ring
-      | adjacentRow n a w =>
-        cases m with
-        | zero => simp [sizeSum, DagCodeFamily.member, memberCode, length_row_gates]
-        | succ m =>
-          simp only [sizeSum, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel,
-            DagCodeFamily.member, memberCode, length_row_gates]
-          ring
+    cases fam with
+    | broadcastSources count k' width =>
+      exact dagPrefix_const (fun _ => by simp [DagCodeFamily.member, memberCode, sourcePair]) k
+    | broadcastLinks count k' width =>
+      exact dagPrefix_const_tail (by simp [DagCodeFamily.member, memberCode])
+        (fun _ => by simp [DagCodeFamily.member, memberCode, EqualBitsCode.length_gates]) k
+    | adjacentRow n a w =>
+      exact dagPrefix_const_tail (by simp [DagCodeFamily.member, memberCode, length_row_gates])
+        (fun _ => by simp [DagCodeFamily.member, memberCode, length_row_gates]) k
   memberOutputSum := outputSum
   memberOutputSum_eq fam k := by
-    induction k with
-    | zero => rfl
-    | succ m ih =>
-      rw [dagPrefix_succ, ← ih]
-      cases fam with
-      | broadcastSources _ _ _ => simp [outputSum, DagCodeFamily.member, memberCode]
-      | broadcastLinks _ _ _ =>
-        cases m <;> simp [outputSum, DagCodeFamily.member, memberCode]
-      | adjacentRow _ _ _ => simp [outputSum, DagCodeFamily.member, memberCode]
+    simpa [outputSum] using dagPrefix_const (c := 1) (fun m => by
+      cases fam <;> simp only [DagCodeFamily.member, memberCode]
+      · rfl
+      · split_ifs <;> rfl
+      · rfl) k
   memberAritySum := aritySum
   memberAritySum_eq fam k := by
-    induction k with
-    | zero => cases fam <;> rfl
-    | succ m ih =>
-      rw [dagPrefix_succ, ← ih]
-      cases fam with
-      | broadcastSources count k width =>
-        simp [aritySum, DagCodeFamily.member, memberCode, sourcePair, dagArity]; omega
-      | broadcastLinks count k width =>
-        cases m with
-        | zero => simp [aritySum, DagCodeFamily.member, memberCode, dagArity]
-        | succ m =>
-          simp only [aritySum, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel,
-            DagCodeFamily.member, memberCode, dagArity_equalBitsCode_gates]
-          ring
-      | adjacentRow n a w =>
-        cases m with
-        | zero => simp [aritySum, DagCodeFamily.member, memberCode, dagArity_row_gates]
-        | succ m =>
-          simp only [aritySum, Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel,
-            DagCodeFamily.member, memberCode, dagArity_row_gates]
-          ring
+    cases fam with
+    | broadcastSources count k' width =>
+      exact dagPrefix_const
+        (fun _ => by simp [DagCodeFamily.member, memberCode, sourcePair, dagArity]) k
+    | broadcastLinks count k' width =>
+      simpa [aritySum] using dagPrefix_const_tail (c₀ := 0) (c₁ := 10 * k')
+        (by simp [DagCodeFamily.member, memberCode, dagArity])
+        (fun _ => by simp [DagCodeFamily.member, memberCode, dagArity_equalBitsCode_gates]) k
+    | adjacentRow n a w =>
+      exact dagPrefix_const_tail (by simp [DagCodeFamily.member, memberCode, dagArity_row_gates])
+        (fun _ => by simp [DagCodeFamily.member, memberCode, dagArity_row_gates]) k
+
+private theorem add_mul_div_mod {a R q : ℕ} (ha : a < R) :
+    (a + R * q) % R = a ∧ (a + R * q) / R = q :=
+  ⟨by rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt ha],
+   by rw [Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt ha, Nat.zero_add]⟩
+
+private theorem div_eq_of_mul_le_lt {x R t : ℕ} (hR : 0 < R) (h1 : R * t ≤ x)
+    (h2 : x < R * (t + 1)) : x / R = t := by
+  have := (Nat.le_div_iff_mul_le hR).2 (Nat.mul_comm R t ▸ h1)
+  have := (Nat.div_lt_iff_lt_mul hR).2 (Nat.mul_comm R (t + 1) ▸ h2)
+  omega
 
 instance : DagCodeFamilyPrev AugFamily where
   inputMembers := inputMembers
@@ -365,119 +353,73 @@ instance : DagCodeFamilyPrev AugFamily where
       simp only [DagCodeFamily.member, memberCode, sourcePair, argWires, List.flatMap_cons,
         List.flatMap_nil, List.append_nil, List.mem_append, List.mem_cons, List.not_mem_nil,
         or_false] at hmem
-      unfold inputMembers
-      dsimp only
+      unfold inputMembers; dsimp only
       set R := k + 1 + width
-      have hRpos : 0 < R := by omega
       by_cases hbad : count = 0 ∨ count * R < n ∨ width * count < m
       · rw [ite_eq_left hbad]; exact List.mem_range.2 ht
       · rw [ite_eq_right hbad]
-        have hcPos : 0 < count := by omega
-        have hnLe : n ≤ count * R := by omega
-        have hmLe : m ≤ width * count := by omega
-        have hbit : t / count < width := by
-          rw [Nat.div_lt_iff_lt_mul hcPos]
-          exact lt_of_lt_of_le ht hmLe
+        have hbit : t / count < width :=
+          (Nat.div_lt_iff_lt_mul (by omega)).2 (lt_of_lt_of_le ht (by omega))
         have hrecomp : t % count + count * (t / count) = t := by
           have := Nat.div_add_mod t count; omega
         rcases hmem with rfl | rfl | rfl | rfl
         · omega
-        · have hmod : (k + R * (t % count)) % R = k := by
-            rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-          have hdiv : (k + R * (t % count)) / R = t % count := by
-            rw [Nat.add_mul_div_left _ _ hRpos, Nat.div_eq_of_lt (by omega), Nat.zero_add]
+        · obtain ⟨hmod, hdiv⟩ := add_mul_div_mod (a := k) (R := R) (q := t % count) (by omega)
           rw [hmod, ite_eq_left rfl, hdiv, List.mem_map]
           exact ⟨t / count, List.mem_range.2 hbit, hrecomp⟩
         · omega
-        · have hoffLt : k + 1 + t / count < R := by omega
-          have hmod : (k + 1 + t / count + R * (t % count)) % R = k + 1 + t / count := by
-            rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hoffLt]
-          have hdiv : (k + 1 + t / count + R * (t % count)) / R = t % count := by
-            rw [Nat.add_mul_div_left _ _ hRpos, Nat.div_eq_of_lt hoffLt, Nat.zero_add]
-          rw [hmod,
-            ite_eq_right (Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.lt_succ_self k)
-              (Nat.le_add_right (k + 1) (t / count)))),
-            ite_eq_left (Nat.le_add_right (k + 1) (t / count)), hdiv]
+        · obtain ⟨hmod, hdiv⟩ :=
+            add_mul_div_mod (a := k + 1 + t / count) (R := R) (q := t % count) (by omega)
+          have hne : k + 1 + t / count ≠ k :=
+            Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.lt_succ_self k) (Nat.le_add_right _ _))
+          rw [hmod, ite_eq_right hne, ite_eq_left (Nat.le_add_right _ _), hdiv]
           simp [hrecomp]
     | broadcastLinks count k width =>
       simp only [DagCodeFamily.member, memberCode] at hmem
-      unfold inputMembers
-      dsimp only
+      unfold inputMembers; dsimp only
       set R := k + 1 + width
-      have hRpos : 0 < R := by omega
       by_cases hbad : count * R < n
       · rw [ite_eq_left hbad]; exact List.mem_range.2 ht
       · rw [ite_eq_right hbad]
-        have hnLe : n ≤ count * R := by omega
         split_ifs at hmem with ht0
         · simp only [argWires, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-            List.mem_singleton, List.not_mem_nil, or_false] at hmem
-          omega
+            List.mem_singleton, List.not_mem_nil, or_false] at hmem; omega
         · rcases hmem with hout | harg
           · simp only [List.mem_singleton] at hout; omega
           · rcases mem_argWires_equalBitsCode_gates harg with ⟨j, rfl | rfl⟩ | hge
-            · have hj : j.val < k := j.isLt
-              have hmod : (j.val + R * (t - 1)) % R = j.val := by
-                rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-              have hdiv : (j.val + R * (t - 1)) / R = t - 1 := by
-                rw [Nat.add_mul_div_left _ _ hRpos, Nat.div_eq_of_lt (by omega), Nat.zero_add]
-              rw [hmod, ite_eq_left hj, hdiv]
-              simp [show t - 1 + 1 = t by omega]
-            · have hj : j.val < k := j.isLt
-              have hmod : (j.val + R * t) % R = j.val := by
-                rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
-              have hdiv : (j.val + R * t) / R = t := by
-                rw [Nat.add_mul_div_left _ _ hRpos, Nat.div_eq_of_lt (by omega), Nat.zero_add]
-              rw [hmod, ite_eq_left hj, hdiv]
-              simp
+            · obtain ⟨hmod, hdiv⟩ :=
+                add_mul_div_mod (a := j.val) (R := R) (q := t - 1) (by have := j.isLt; omega)
+              rw [hmod, ite_eq_left j.isLt, hdiv]; simp [show t - 1 + 1 = t by omega]
+            · obtain ⟨hmod, hdiv⟩ :=
+                add_mul_div_mod (a := j.val) (R := R) (q := t) (by have := j.isLt; omega)
+              rw [hmod, ite_eq_left j.isLt, hdiv]; simp
             · omega
     | adjacentRow n' a w =>
       simp only [DagCodeFamily.member, memberCode] at hmem
-      unfold inputMembers
-      dsimp only
+      unfold inputMembers; dsimp only
       set R := a + (w + w) + 1
-      have hRpos : 0 < R := by omega
       by_cases hbad : n' * R < n
       · rw [ite_eq_left hbad]; exact List.mem_range.2 ht
       · rw [ite_eq_right hbad]
-        have hnLe : n ≤ n' * R := by omega
         rcases hmem with hout | harg
         · simp only [List.mem_singleton, output_row] at hout; omega
         · rcases mem_argWires_row_lt a w t (n' * R) wire harg with hge | hcur | ⟨htPos, hprev⟩
           · omega
-          · have hdiv : wire / R = t := by
-              have h1 : t ≤ wire / R := by
-                rw [Nat.le_div_iff_mul_le hRpos]; rw [Nat.mul_comm]; exact hcur.1
-              have h2 : wire / R < t + 1 := by
-                rw [Nat.div_lt_iff_lt_mul hRpos]; rw [Nat.mul_comm]; exact hcur.2
-              omega
-            rw [hdiv]; simp
-          · have hdiv : wire / R = t - 1 := by
-              have h1 : t - 1 ≤ wire / R := by
-                rw [Nat.le_div_iff_mul_le hRpos]; rw [Nat.mul_comm]; exact hprev.1
-              have h2 : wire / R < t := by
-                rw [Nat.div_lt_iff_lt_mul hRpos]; rw [Nat.mul_comm]; exact hprev.2
-              omega
-            rw [hdiv]; simp [show t - 1 + 1 = t by omega]
+          · rw [div_eq_of_mul_le_lt (by omega) hcur.1 hcur.2]; simp
+          · rw [div_eq_of_mul_le_lt (by omega) hprev.1
+              (by simpa [R, show t - 1 + 1 = t by omega] using hprev.2)]
+            simp [show t - 1 + 1 = t by omega]
   outputsAllGates fam n _ :=
     match fam with
     | .broadcastSources count k width => decide (n ≤ count * (k + 1 + width) + 1)
     | .broadcastLinks count k width => decide (n ≤ count * (k + 1 + width))
     | .adjacentRow n' a w => decide (n ≤ n' * ((a + (w + w)) + 1))
   outputsAllGates_spec fam n m h t _ w hw := by
-    cases fam with
-    | broadcastSources count k width =>
-      simp only [decide_eq_true_eq] at h
-      simp only [DagCodeFamily.member, memberCode, List.mem_singleton] at hw
-      omega
-    | broadcastLinks count k width =>
-      simp only [decide_eq_true_eq] at h
+    cases fam <;> simp only [decide_eq_true_eq] at h <;>
       simp only [DagCodeFamily.member, memberCode] at hw
-      split_ifs at hw <;> simp only [List.mem_singleton] at hw <;> omega
-    | adjacentRow n' a w =>
-      simp only [decide_eq_true_eq] at h
-      simp only [DagCodeFamily.member, memberCode, List.mem_singleton, output_row] at hw
-      omega
+    · simp only [List.mem_singleton] at hw; omega
+    · split_ifs at hw <;> simp only [List.mem_singleton] at hw <;> omega
+    · simp only [List.mem_singleton, output_row] at hw; omega
 
 /-! ### Realization of `broadcastCircuit.sources`, `adjacentEqualityCircuit`, `adjacentCheck` -/
 

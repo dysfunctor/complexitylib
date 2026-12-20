@@ -83,8 +83,7 @@ private theorem flatMap_recordSlots_inr {α : Type} (vs : List (Kind × (Fin 3 �
     have hl : (recordSlots v.1 v.2).length = 12 := by simp [recordSlots]
     rw [List.flatMap_cons] at h
     by_cases hj : j < 12
-    · rw [List.getElem?_append_left (by omega)] at h
-      obtain ⟨c, hc⟩ := recordSlots_inr v.1 v.2 h
+    · obtain ⟨c, hc⟩ := recordSlots_inr v.1 v.2 (by rwa [List.getElem?_append_left (by omega)] at h)
       exact ⟨0, by simp, c, by omega⟩
     · rw [List.getElem?_append_right (by omega), hl] at h
       obtain ⟨k, hk, c, hc⟩ := ih h
@@ -102,14 +101,12 @@ private theorem checkerSlots_inr {α : Type} (program : Desc) (n : ℕ)
       vs.flatMap (fun v => recordSlots v.1 v.2)).length
   · rw [List.getElem?_append_left hj] at h
     by_cases hj' : j < (delimit (eDesc program)).length
-    · rw [List.getElem?_append_left (by simpa using hj')] at h
-      simp at h
-    · rw [List.getElem?_append_right (by simp only [List.length_map]; omega)] at h
-      simp only [List.length_map] at h
+    · rw [List.getElem?_append_left (by simpa using hj')] at h; simp at h
+    · rw [List.getElem?_append_right (by simp only [List.length_map]; omega),
+        List.length_map] at h
       obtain ⟨k, hk, c, hc⟩ := flatMap_recordSlots_inr vs h
       exact ⟨k, hk, c, by omega⟩
-  · rw [List.getElem?_append_right (by omega), ← List.replicate_succ,
-      List.getElem?_replicate] at h
+  · rw [List.getElem?_append_right (by omega), ← List.replicate_succ, List.getElem?_replicate] at h
     split at h <;> simp at h
 
 open scoped Nat in
@@ -119,49 +116,29 @@ private theorem checkerWords_inr {α : Type} (program : Desc) (n : ℕ)
     (h : ((checkerWords program n vs)[i]?).bind (fun word => word[j]?) = some (.inr x)) :
     ∃ v < vs.length, ∃ c : Fin 3, i = v / (n / 24) ∧
       j = (delimit (eDesc program)).length + 12 * (v % (n / 24)) + 9 + c.val := by
-  unfold checkerWords at h
-  rw [List.getElem?_map] at h
-  have hi : i < (vertexBatches n vs).length := by
-    by_contra hi
-    rw [List.getElem?_eq_none (by omega)] at h
-    simp at h
-  rw [List.getElem?_eq_getElem hi] at h
-  simp only [Option.map_some, Option.bind_some] at h
+  simp only [checkerWords, Option.bind_eq_some_iff, List.getElem?_map,
+    Option.map_eq_some_iff] at h
+  obtain ⟨_, ⟨_, hvi, rfl⟩, hword⟩ := h
+  obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp hvi
   have hb : (vertexBatches n vs)[i] = (vs.drop (n / 24 * i)).take (n / 24) :=
     splitReplicate_get (n / 24) _ i (by simpa only [vertexBatches_length] using hi) vs
-  rw [hb] at h
-  obtain ⟨k, hk, c, hc⟩ := checkerSlots_inr program n _ h
+  rw [hb] at hword
+  obtain ⟨k, hk, c, hc⟩ := checkerSlots_inr program n _ hword
   simp only [List.length_take, List.length_drop, Nat.lt_min] at hk
   have hcap : 0 < n / 24 := by omega
   refine ⟨n / 24 * i + k, by omega, c, ?_, ?_⟩
   · rw [Nat.mul_add_div hcap, Nat.div_eq_of_lt hk.1, Nat.add_zero]
-  · rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hk.1]
-    exact hc
-
-private theorem blocks_getElem? (k : ℕ) :
-    ∀ (m : ℕ) (l : List Bool) (c : ℕ), ((List.replicate m k).splitLengths l)[c]? =
-      if c < m then some ((l.drop (k * c)).take k) else none
-  | 0, _, _ => by simp
-  | m + 1, l, 0 => by simp [List.replicate_succ]
-  | m + 1, l, c + 1 => by
-    simp only [List.replicate_succ, List.splitLengths_cons, List.getElem?_cons_succ,
-      blocks_getElem? k m (l.drop k) c, List.drop_drop]
-    by_cases hc : c < m
-    · rw [ite_eq_left hc, ite_eq_left (by omega), Nat.mul_succ, Nat.add_comm (k * c) k]
-    · rw [ite_eq_right hc, ite_eq_right (by omega)]
+  · rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hk.1]; exact hc
 
 /-- The fixed-width blocks of a flat stream, indexed by chunk and bit. -/
 private theorem blocks_ofFn (k m : ℕ) (bits : Fin (m * k) → Bool) :
     (List.replicate m k).splitLengths (List.ofFn bits) =
       List.ofFn fun c : Fin m => List.ofFn fun b : Fin k => bits (finProdFinEquiv (c, b)) := by
-  apply List.ext_getElem?
-  intro c
-  rw [blocks_getElem?, List.getElem?_ofFn]
-  by_cases hc : c < m
-  · rw [ite_eq_left hc, dite_eq_left hc, Option.some.injEq]
-    rw [Nat.mul_comm k c]
-    exact BitString.listBlock_ofFn bits ⟨c, hc⟩
-  · rw [ite_eq_right hc, dite_eq_right hc]
+  apply List.ext_getElem (by simp)
+  intro c hc _
+  have hc' : c < m := by simpa using hc
+  rw [splitReplicate_get k m c hc', List.getElem_ofFn, Nat.mul_comm k c]
+  exact BitString.listBlock_ofFn bits ⟨c, hc'⟩
 
 end Templates
 
@@ -279,17 +256,11 @@ private theorem verifierDiagram_word_plain
   have hsite : s ∉ Set.range ((Fintype.equivFin _).symm.toEmbedding.trans
       (rectangleExteriorSites spec (by omega) hh description hR)) := by
     rintro ⟨x, hx⟩
-    obtain ⟨q, hq⟩ := rectangleExteriorSites_incidence spec (by omega) hh description hR
-      ((Fintype.equivFin _).symm x)
+    obtain ⟨q, hq⟩ := rectangleExteriorSites_incidence spec (by omega) hh description hR _
     exact hs1 q (hx.symm.trans hq)
   have hpin : rectanglePin spec (by omega) hh hR s = none := by
-    apply ExteriorSpec.pin_of_not_mem
-    · rintro ⟨i, hi⟩
-      exact hs1 _ hi.symm
-    · rintro ⟨j, hj⟩
-      exact hs1 _ hj.symm
-  unfold verifierDiagram
-  dsimp only
+    apply ExteriorSpec.pin_of_not_mem <;> exact fun ⟨_, h⟩ => hs1 _ h.symm
+  unfold verifierDiagram; dsimp only
   rw [word_assigned_pinnedDiagram _ _ _ _ _ s hlink, Function.extend_apply' _ _ _ hsite, hpin]
   rfl
 
@@ -305,9 +276,7 @@ private theorem verifierDiagram_word_target
   intro D
   let D' := verifierDiagram spec hn hh hp pins hpin description hcap τ
   have hE : D'.endpoint = D.endpoint := by
-    unfold D' verifierDiagram
-    dsimp only
-    rw [assignedDiagram_endpoint, pinnedDiagram_endpoint]
+    simp only [D', verifierDiagram, assignedDiagram_endpoint, pinnedDiagram_endpoint]; rfl
   have h1 := LinkerWords.word_endpoint D' β (Fin.natAdd _ i, 1)
   have h0 := LinkerWords.word_endpoint D' β (Fin.natAdd _ i, 0)
   rw [hE] at h1 h0
@@ -337,15 +306,12 @@ private theorem verifierDiagram_checkerRow :
   intro words x hx hxR
   let J := rectangle C checker processor src n R
   let hR : J.checkerCount ≤ R := (Nat.le_add_right ..).trans hcap
-  let V := a + C.size + o + (orderedConsumers C).length
-  let place := packedIncidenceSlot checker n V (by omega) hh
-  let ℓ := verifierPorts spec hn hh hp pins hpin description hcap τ β
+  let place := packedIncidenceSlot checker n (a + C.size + o + (orderedConsumers C).length)
+    (by omega) hh
   have hK : words.length = J.checkerCount := by
-    simp only [words, checkerWords_length, checkerRecords_length]
-    rfl
+    simp only [words, checkerWords_length, checkerRecords_length]; rfl
   have hwx : words[x].length = n := length_mem_checkerWords checker n _ hh (List.getElem_mem hx)
-  apply List.ext_getElem
-  · rw [List.length_ofFn, List.length_map, hwx]
+  apply List.ext_getElem (by rw [List.length_ofFn, List.length_map, hwx])
   intro j hj _
   rw [List.length_ofFn] at hj
   have hj' : j < words[x].length := hwx ▸ hj
@@ -354,44 +320,30 @@ private theorem verifierDiagram_checkerRow :
     rw [List.getElem?_eq_getElem hx, Option.bind_some, List.getElem?_eq_getElem hj']
   by_cases hinc : ∃ q, (place q).1.val = x ∧ (place q).2.val = j
   · obtain ⟨⟨v, k⟩, h1, h2⟩ := hinc
-    have hw : (words[x]?).bind (fun word => word[j]?) = some (.inr (3 * v.val + k.val)) := by
-      rw [← h1, ← h2]
-      exact checkerWords_incidence C checker n (by omega) hh v k
-    rw [hentry, Option.some.injEq] at hw
-    rw [hw, Sum.elim_inr, PortAssignment.raw_port C ℓ v k]
-    exact congrArg₂
-      (LinkerWords.word (verifierDiagram spec hn hh hp pins hpin description hcap τ) β)
-      (Fin.ext h1.symm : (⟨x, hxR⟩ : Fin R) = (liftSlots hR (place (v, k))).1)
-      (Fin.ext h2.symm : (⟨j, hj⟩ : Fin n) = (liftSlots hR (place (v, k))).2)
-  · have hs1 : ∀ q, ((⟨x, hxR⟩ : Fin R), (⟨j, hj⟩ : Fin n)) ≠ liftSlots hR (place q) := by
-      intro q hq
-      exact hinc ⟨q, (congrArg (fun s : LinkerWords.Slot R n => s.1.val) hq).symm,
-        (congrArg (fun s : LinkerWords.Slot R n => s.2.val) hq).symm⟩
-    have hs2 : ∀ i, ((⟨x, hxR⟩ : Fin R), (⟨j, hj⟩ : Fin n)) ≠
+    have hw : words[x][j] = .inr (3 * v.val + k.val) :=
+      Option.some.inj (hentry.symm.trans (by rw [← h1, ← h2]; exact checkerWords_incidence ..))
+    rw [hw, Sum.elim_inr, PortAssignment.raw_port]
+    exact congrArg₂ _ (Fin.ext h1.symm) (Fin.ext h2.symm)
+  · have hs1 q (hq : ((⟨x, hxR⟩ : Fin R), (⟨j, hj⟩ : Fin n)) = liftSlots hR (place q)) : False :=
+      hinc ⟨q, (congrArg (·.1.val) hq).symm, (congrArg (·.2.val) hq).symm⟩
+    have hs2 i (hi : ((⟨x, hxR⟩ : Fin R), (⟨j, hj⟩ : Fin n)) =
         (rectangleDiagram C checker processor src n R count hn hh hp pins hpin description
-          hcap).endpoint (Fin.natAdd _ i, 1) := by
-      intro i hi
-      have ht := (rectangleDiagram_target hn hh hp pins hpin description hcap i).1
-      have hrow : x = J.checkerCount + (finProdFinEquiv.symm i).1.val :=
-        (congrArg (fun s : LinkerWords.Slot R n => s.1.val) hi).trans ht
+          hcap).endpoint (Fin.natAdd _ i, 1)) : False := by
+      have : x = J.checkerCount + (finProdFinEquiv.symm i).1.val :=
+        (congrArg (·.1.val) hi).trans
+          (rectangleDiagram_target hn hh hp pins hpin description hcap i).1
       omega
-    have hplain := verifierDiagram_word_plain spec hn hh hp pins hpin description hcap τ β _ hs1 hs2
-    dsimp only at hplain
-    rw [hplain]
-    unfold rectangleLiteral
-    rw [ite_eq_left (show x < J.checkerCount by omega)]
-    unfold checkerLiteral
-    dsimp only
-    rw [List.getElem?_map, List.getElem?_eq_getElem hx, Option.map_some, Option.bind_some,
-      List.getElem?_map, List.getElem?_eq_getElem hj', Option.map_some, Option.getD_some]
+    rw [verifierDiagram_word_plain spec hn hh hp pins hpin description hcap τ β _ hs1 hs2]
+    unfold rectangleLiteral checkerLiteral; dsimp only
+    rw [ite_eq_left (show x < J.checkerCount by omega), List.getElem?_map,
+      List.getElem?_eq_getElem hx, Option.map_some, Option.bind_some, List.getElem?_map,
+      List.getElem?_eq_getElem hj', Option.map_some, Option.getD_some]
     cases he : words[x][j] with
     | inl b => rfl
     | inr raw =>
-      exfalso
-      rw [he] at hentry
+      exfalso; rw [he] at hentry
       obtain ⟨v, hv, c, h1, h2⟩ := checkerWords_inr checker n _ hentry
-      rw [checkerRecords_length] at hv
-      exact hinc ⟨(⟨v, hv⟩, c), h1.symm, h2.symm⟩
+      exact hinc ⟨(⟨v, by rwa [checkerRecords_length] at hv⟩, c), h1.symm, h2.symm⟩
 
 /-- All rows after the checker use the same processor template. A data slot reads its
 linked output while the chunk index is in range, and reads false on padding rows. -/
@@ -406,11 +358,9 @@ private theorem verifierDiagram_processorRow
         else false) := by
   let K := (rectangle C checker processor src n R).checkerCount
   let hR : K ≤ R := (Nat.le_add_right ..).trans hcap
-  let ℓ := verifierPorts spec hn hh hp pins hpin description hcap τ β
   rw [← processorSlots_eval]
   have hlen := processorSlots_length processor n hn hp
-  apply List.ext_getElem
-  · rw [List.length_ofFn, List.length_map, hlen]
+  apply List.ext_getElem (by rw [List.length_ofFn, List.length_map, hlen])
   intro j hj _
   rw [List.length_ofFn] at hj
   have hj' : j < (processorSlots processor n).length := by rw [hlen]; exact hj
@@ -424,41 +374,28 @@ private theorem verifierDiagram_processorRow
     obtain ⟨ht1, ht2⟩ := rectangleDiagram_target hn hh hp pins hpin description hcap i
     simp only [i, Equiv.symm_apply_apply] at ht1 ht2
     rw [Option.some.inj (hentry.symm.trans hb), Sum.elim_inr, dite_eq_left hx]
-    refine (congrArg₂
-      (LinkerWords.word (verifierDiagram spec hn hh hp pins hpin description hcap τ) β)
-      (Fin.ext ht1.symm) (Fin.ext (ht2.trans hjb.symm).symm)).trans ?_
+    refine (congrArg₂ _ (Fin.ext ht1.symm) (Fin.ext (ht2.trans hjb.symm).symm)).trans ?_
     rw [verifierDiagram_word_target spec hn hh hp pins hpin description hcap τ β i]
-    exact (PortAssignment.raw_port C ℓ _ 1).symm
-  have hs1 : ∀ q, ((⟨_, hxR⟩ : Fin R), (⟨j, hj⟩ : Fin n)) ≠ liftSlots hR
+    exact (PortAssignment.raw_port ..).symm
+  have hs1 q (hq : ((⟨_, hxR⟩ : Fin R), (⟨j, hj⟩ : Fin n)) = liftSlots hR
       (packedIncidenceSlot checker n (a + C.size + o + (orderedConsumers C).length)
-        (by omega) hh q) := by
-    intro q hq
-    have lower : K + x < K :=
-      (congrArg (fun s : LinkerWords.Slot R n => s.1.val) hq).trans_lt
-        (packedIncidenceSlot checker n (a + C.size + o + (orderedConsumers C).length)
-          (by omega) hh q).1.isLt
-    exact (Nat.not_lt_of_ge (Nat.le_add_right ..)) lower
-  have hs2 : ∀ i, ((⟨_, hxR⟩ : Fin R), (⟨j, hj⟩ : Fin n)) ≠
+        (by omega) hh q)) : False :=
+    (Nat.not_lt_of_ge (Nat.le_add_right ..))
+      ((congrArg (·.1.val) hq).trans_lt (packedIncidenceSlot checker n _ (by omega) hh q).1.isLt)
+  have hs2 i (hi : ((⟨_, hxR⟩ : Fin R), (⟨j, hj⟩ : Fin n)) =
       (rectangleDiagram C checker processor src n R count hn hh hp pins hpin description
-        hcap).endpoint (Fin.natAdd _ i, 1) := by
-    intro i hi
+        hcap).endpoint (Fin.natAdd _ i, 1)) : False := by
     obtain ⟨row, col⟩ := rectangleDiagram_target hn hh hp pins hpin description hcap i
-    have hx : x = (finProdFinEquiv.symm i).1.val :=
-      Nat.add_left_cancel ((congrArg (fun s : LinkerWords.Slot R n => s.1.val) hi).trans row)
-    have hjb : j = processorSlotAddress processor n (finProdFinEquiv.symm i).2 :=
-      (congrArg (fun s : LinkerWords.Slot R n => s.2.val) hi).trans col
-    exact linked ⟨hx.trans_lt (finProdFinEquiv.symm i).1.isLt, _, by
-      rw [hjb]; exact processorSlotAddress_source ..⟩
-  have hplain := verifierDiagram_word_plain spec hn hh hp pins hpin description hcap τ β _ hs1 hs2
-  dsimp only at hplain
-  rw [hplain]
+    have hx := Nat.add_left_cancel ((congrArg (·.1.val) hi).trans row)
+    exact linked ⟨hx.trans_lt (finProdFinEquiv.symm i).1.isLt, _,
+      ((congrArg (Fin.val ∘ Prod.snd) hi).trans col) ▸ processorSlotAddress_source ..⟩
+  rw [verifierDiagram_word_plain spec hn hh hp pins hpin description hcap τ β _ hs1 hs2]
   unfold rectangleLiteral
   rw [ite_eq_right (Nat.not_lt_of_ge (Nat.le_add_right K x)), List.getElem?_map, hentry]
   cases he : (processorSlots processor n)[j] with
   | inl => rfl
   | inr b =>
-    have hx : ¬ x < count := fun h => linked ⟨h, b, hentry.trans (congrArg some he)⟩
-    rw [Sum.elim_inr, dite_eq_right hx]
+    rw [Sum.elim_inr, dite_eq_right fun h => linked ⟨h, b, hentry.trans (congrArg some he)⟩]
     rfl
 
 /-! ### Row products -/
@@ -487,19 +424,17 @@ theorem prod_verifierDiagram_rows :
   let K := J.checkerCount
   let words := checkerWords checker n (checkerRecords C)
   let D' := verifierDiagram spec hn hh hp pins hpin description hcap τ
-  let F : ℕ → ℤ := fun x =>
+  let F (x : ℕ) : ℤ :=
     if h : x < R then Signed.universalCount (List.ofFn (LinkerWords.word D' β ⟨x, h⟩)) else 1
   have hK : words.length = K := by
-    simp only [words, checkerWords_length, checkerRecords_length]
-    rfl
+    simp only [words, checkerWords_length, checkerRecords_length]; rfl
   have hcap' : K + count ≤ R := hcap
   have hsplit := Finset.prod_range_add F (K + count) (R - (K + count))
   rw [Nat.add_sub_cancel' hcap', Finset.prod_range_add F K count] at hsplit
   have hrows : ∏ q : Fin R, Signed.universalCount (List.ofFn (LinkerWords.word D' β q)) =
       ∏ x ∈ Finset.range R, F x := by
     rw [← Fin.prod_univ_eq_prod_range]
-    refine Finset.prod_congr rfl fun q _ => ?_
-    simp only [F, q.isLt, dite_true]
+    exact Finset.prod_congr rfl fun q _ => by simp only [F, q.isLt, dite_true]
   change ∏ q : Fin R, Signed.universalCount (List.ofFn (LinkerWords.word D' β q)) = _
   rw [hrows, hsplit]
   refine congrArg₂ (· * ·) (congrArg₂ (· * ·) ?_ ?_) ?_
@@ -514,16 +449,12 @@ theorem prod_verifierDiagram_rows :
     simp only [F, hxR, dite_true]
     rw [verifierDiagram_processorRow spec hn hh hp pins hpin description hcap τ β c.val hxR]
     simp only [c.isLt, dite_true, Fin.eta, ℓ]
-  · have hb : ∀ x ∈ Finset.range (R - (K + count)), F (K + count + x) =
-        Signed.universalCount (processorWord processor n (List.replicate (n / 8) false)) := by
-      intro x hx
-      rw [Finset.mem_range] at hx
-      have hxR : K + (count + x) < R := by omega
-      rw [Nat.add_assoc]
-      simp only [F, hxR, dite_true]
-      rw [verifierDiagram_processorRow spec hn hh hp pins hpin description hcap τ β _ hxR]
-      simp [Nat.not_lt_of_ge (Nat.le_add_right count x)]
-    rw [Finset.prod_congr rfl hb, Finset.prod_const, Finset.card_range]
+  · rw [Finset.prod_congr rfl fun x hx => ?_, Finset.prod_const, Finset.card_range]
+    rw [Finset.mem_range] at hx
+    have hxR : K + (count + x) < R := by omega
+    rw [Nat.add_assoc]; simp only [F, hxR, dite_true]
+    rw [verifierDiagram_processorRow spec hn hh hp pins hpin description hcap τ β _ hxR]
+    simp [Nat.not_lt_of_ge (Nat.le_add_right count x)]
 
 /-- The reserved private processors of `streamProcessorWeight`, chunk by chunk. -/
 private theorem streamProcessorWeight_eq_prod (processor : Desc) (w n t : ℕ)
