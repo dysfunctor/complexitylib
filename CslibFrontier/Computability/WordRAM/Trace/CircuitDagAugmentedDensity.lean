@@ -34,9 +34,22 @@ open Jobs PublicCount
 private theorem allGates_subst {D : AugDag} (hD : D.ChildrenEarlier) {i n m : ℕ} {ρ : SubstExpr}
     (hx : D.nodes[i]? = some (.subst n m ρ)) (hm : 0 < m) :
     D.allGates.getD i false = false := by
-  rw [hD.allGates_eq hx]
-  simp [DagNode.allGatesStep]
-  omega
+  rw [hD.allGates_eq hx]; simp [DagNode.allGatesStep]; omega
+
+local macro "have_build " x:ident " := " hr:ident hIn:ident t:term : tactic =>
+  `(tactic| (have $x := ($t) (by rw [$hr:term]; exact $hIn)
+             rw [$hr:term] at $x:ident
+             dsimp only at $x:ident))
+
+private theorem mul_add_lt_mul {j col width stop : ℕ} (hj : j < stop) (hc : col < width) :
+    j * width + col < stop * width := by
+  have h := Nat.mul_le_mul_right width (show j + 1 ≤ stop from hj)
+  rw [Nat.add_mul, Nat.one_mul] at h; omega
+
+private theorem exists_testBit_true {x k : ℕ} (hpos : 0 < x) (hlt : x < 2 ^ k) :
+    ∃ bit < k, x.testBit bit = true :=
+  ⟨Nat.log 2 x, Nat.log_lt_of_lt_pow (by omega) hlt, by
+    simpa [Nat.log2_eq_log_two] using Nat.testBit_log2 hpos.ne'⟩
 
 /-! ### Bounding the number of comparator leaves meeting an interval -/
 
@@ -46,27 +59,19 @@ private theorem leafOverlapCount_le_of_subset {r lo hi qLo qHi start len : ℕ}
     leafOverlapCount r lo hi qLo qHi ≤ len := by
   unfold leafOverlapCount
   conv_rhs => rw [← List.length_range' (s := start) (step := 1) (n := len)]
-  apply (List.Nodup.filter _ (List.nodup_range' 1)).length_le_of_subset
-  intro q hq
+  refine (List.Nodup.filter _ (List.nodup_range' 1)).length_le_of_subset fun q hq => ?_
   rw [List.mem_filter, List.mem_range'_1, decide_eq_true_eq] at hq
-  obtain ⟨⟨h₁, h₂⟩, h₃, h₄⟩ := hq
-  exact List.mem_range'_1.mpr (subset q h₁ (by omega) h₃ h₄)
+  exact List.mem_range'_1.mpr (subset q hq.1.1 (by omega) hq.2.1 hq.2.2)
 
-private theorem leafOverlapCount_le_of_lo_ge {r lo hi qHi cut : ℕ}
-    (hlo : cut * r ≤ lo) :
-    leafOverlapCount r lo hi 0 qHi ≤ (2 * qHi - cut + 1) / 2 := by
-  apply leafOverlapCount_le_of_subset (start := cut / 2)
-  intro q _ hq hu _
-  have := Nat.lt_of_mul_lt_mul_right (hlo.trans_lt hu)
-  omega
+private theorem leafOverlapCount_le_of_lo_ge {r lo hi qHi cut : ℕ} (hlo : cut * r ≤ lo) :
+    leafOverlapCount r lo hi 0 qHi ≤ (2 * qHi - cut + 1) / 2 :=
+  leafOverlapCount_le_of_subset (start := cut / 2) fun q _ hq hu _ => by
+    have := Nat.lt_of_mul_lt_mul_right (hlo.trans_lt hu); omega
 
-private theorem leafOverlapCount_le_of_hi_le {r lo hi qLo qHi cut : ℕ}
-    (hhi : hi ≤ cut * r) :
-    leafOverlapCount r lo hi qLo qHi ≤ (cut - 2 * qLo + 1) / 2 := by
-  apply leafOverlapCount_le_of_subset (start := qLo)
-  intro q hq _ _ hu
-  have := Nat.lt_of_mul_lt_mul_right (hu.trans_le hhi)
-  omega
+private theorem leafOverlapCount_le_of_hi_le {r lo hi qLo qHi cut : ℕ} (hhi : hi ≤ cut * r) :
+    leafOverlapCount r lo hi qLo qHi ≤ (cut - 2 * qLo + 1) / 2 :=
+  leafOverlapCount_le_of_subset (start := qLo) fun q hq _ _ hu => by
+    have := Nat.lt_of_mul_lt_mul_right (hu.trans_le hhi); omega
 
 /-- An output selecting either constant is a hit, both in the over-approximating
 support and for the exact predecessor predicate. -/
@@ -83,13 +88,11 @@ private theorem subst_const_hit {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
       dagSubstWire, Option.some.injEq, hev]
     by_cases h : wire = n + 1
     · simp [h]
-    · simp [h]
-      omega
+    · simp [h]; omega
   obtain ⟨lo, hi⟩ := outSupportDesc_spec hD hB.toGateOutputArities hB.subst hK fuel i
     (w := wire) (o := pos) hout
   refine ⟨lo, hi, ?_⟩
-  have hi' := (List.getElem?_eq_some_iff.mp hx).1
-  rw [evalPred_out_none, D.outDesc_eq hD hK _ _ hi', hout]
+  rw [evalPred_out_none, D.outDesc_eq hD hK _ _ (List.getElem?_eq_some_iff.mp hx).1, hout]
   simp [evalPred]
 
 /-- Lift a hit through a substitution selecting an input. Use the same output
@@ -103,14 +106,12 @@ private theorem subst_input_hit {D : AugDag} (hD : D.ChildrenEarlier)
     image.1 ≤ pos ∧ pos < image.2 ∧
       D.evalPred K D.nodes.length (.out i (some n) :: steps) wire pos = true := by
   have hout : (D.code i).2[pos]? = some u := by
-    rw [hD.code_eq hx]
-    simp [DagNode.eval, hp, dagSubstWire, hev]
+    rw [hD.code_eq hx]; simp [DagNode.eval, hp, dagSubstWire, hev]
   obtain ⟨lo, hi⟩ := childSupportImage_spec hD hK (c := i) (lo := sup.1) (hi := sup.2)
     (o := pos) (u := u) (by rw [hD.code_eq hx]; simpa [DagNode.eval] using hp)
     hout (by rw [D.inputs_of_getElem? hx]; exact hu) hit.1 hit.2.1
   refine ⟨lo, hi, ?_⟩
-  have hi' := (List.getElem?_eq_some_iff.mp hx).1
-  rw [evalPred_out_some, D.outDesc_eq hD hK _ _ hi', hout]
+  rw [evalPred_out_some, D.outDesc_eq hD hK _ _ (List.getElem?_eq_some_iff.mp hx).1, hout]
   simp [hu, hit.2.2]
 
 /-- A substitution has no argument wires. Search continues directly in the other
@@ -127,23 +128,17 @@ private theorem search_comp_subst {D : AugDag} (hD : D.ChildrenEarlier)
       .unknown := by
   have hd := hD.lt hx (j := d) (by simp [DagNode.children])
   have hc0 : K.arity c = 0 := by
-    rw [cacheArity hK c, hD.code_eq hc]
-    simp [DagNode.eval, dagArity]
+    rw [cacheArity hK c, hD.code_eq hc]; simp [DagNode.eval, dagArity]
   cases fuel with
   | zero => omega
   | succ fuel =>
     by_cases he : lim = 0 ∨ hi ≤ lo
     · simp [argPrevPredDesc, he]
-    have hlim : ¬ (lim ≤ 0 ∨ false = true) := by
-      simp
-      omega
+    have hlim : ¬ (lim ≤ 0 ∨ false = true) := by simp; omega
     have h := next (by omega) (by omega)
     simp only [argPrevPredDesc, he, ↓reduceIte, hx, hc0, allGates_subst hD hc hm, hlim,
       Nat.sub_zero]
-    split
-    · simp
-    · contradiction
-    · simp
+    split <;> simp_all
 
 /-- An argument bound and a fanout bound suffice for substitution. The constant
 gates still need a search guarantee for their output supports. -/
@@ -157,13 +152,10 @@ private theorem argPrevOk_subst_bound {D : AugDag} (hD : D.ChildrenEarlier) (hB 
       D.argPrevPredDesc K D.allGates D.nodes.length fuel budget d [.out c none] wire
         sup.1 sup.2 k ≠ .unknown) :
     ArgPrevOk D K budget i (B * C + 2) := by
-  refine (argPrevOk_comp_subst hD hB hK hx hxc hnd hd hd.toInput ?_).mono ?_
-  · intro fl wire k hi hn
-    have := hD.lt hx (j := d) (by simp [DagNode.children])
+  refine (argPrevOk_comp_subst hD hB hK hx hxc hnd hd hd.toInput fun fl wire k hi hn => ?_).mono ?_
+  · have := hD.lt hx (j := d) (by simp [DagNode.children])
     exact hPred (fl - 1) wire k (by omega) (by omega)
-  · have h := Nat.mul_le_mul_right C hfan
-    have h' := Nat.mul_le_mul_right C hpos
-    omega
+  · have := Nat.mul_le_mul_right C hfan; have := Nat.mul_le_mul_right C hpos; omega
 
 /-- Every slot before the end of a valid comparator leaf is in the trace. -/
 theorem lt_traceWidth_of_lt_leaf_end {d q u R : ℕ} (hd : 1 ≤ d) (hq : q < 2 ^ (d - 1))
@@ -200,11 +192,8 @@ private theorem fanout_compactLookupSubstExprRaw (w ticks progLen : ℕ)
     (opcodes argsA argsB argsC : List ℕ) :
     (compactLookupSubstExprRaw w ticks progLen opcodes argsA argsB argsC).fanout ≤
       pcBits progLen + 1 + (5 + (w + (w + w))) := by
-  unfold compactLookupSubstExprRaw
-  dsimp only
-  by_cases hk : pcBits progLen = 0
-  · simp [hk, SubstExpr.fanout]
-  · simp [hk, SubstExpr.fanout, WireExpr.fanout]
+  unfold compactLookupSubstExprRaw; dsimp only
+  by_cases hk : pcBits progLen = 0 <;> simp [hk, SubstExpr.fanout, WireExpr.fanout]
 
 private theorem compactLookupSubstExprRaw_row_hit (w ticks progLen : ℕ)
     (opcodes argsA argsB argsC : List ℕ) (b : Bool) :
@@ -215,34 +204,22 @@ private theorem compactLookupSubstExprRaw_row_hit (w ticks progLen : ℕ)
     ∀ q < 2 ^ (d - 1), 1 ≤ d →
       ∃ u, 2 * q * R ≤ u ∧ u < (2 * q + 2) * R ∧
         (compactLookupSubstExprRaw w ticks progLen opcodes argsA argsB argsC).eval u = .inr b := by
-  dsimp only
-  set k := pcBits progLen
-  set v := 5 + (w + (w + w))
-  set R := k + 1 + v
+  dsimp only; set k := pcBits progLen; set v := 5 + (w + (w + w)); set R := k + 1 + v
   intro q _ _
-  have before {row stop col : ℕ} (hr : row < stop) (hc : col < R) :
-      col + R * row < stop * R := by
-    have h := Nat.mul_le_mul_right R (show row + 1 ≤ stop from hr)
-    rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm row] at h
-    omega
+  have before {row stop col : ℕ} (hr : row < stop) (hc : col < R) : col + R * row < stop * R := by
+    rw [Nat.add_comm, Nat.mul_comm]; exact mul_add_lt_mul hr hc
   have skip (start row col : ℕ) (h : start ≤ row) :
       col + R * row = start * R + (col + R * (row - start)) := by
-    rw [Nat.mul_sub, Nat.mul_comm start]
-    have := Nat.mul_le_mul_left R h
-    omega
-  -- Work with a row and column until the final conversion to a flat address.
+    rw [Nat.mul_sub, Nat.mul_comm start]; have := Nat.mul_le_mul_left R h; omega
   suffices ∃ row col, 2 * q ≤ row ∧ row < 2 * q + 2 ∧ col < R ∧
       (compactLookupSubstExprRaw w ticks progLen opcodes argsA argsB argsC).eval
         (col + R * row) = .inr b by
     obtain ⟨row, col, hlo, hhi, hc, he⟩ := this
-    have h := Nat.mul_le_mul_right R hlo
-    rw [Nat.mul_comm row] at h
+    have h := Nat.mul_le_mul_right R hlo; rw [Nat.mul_comm row] at h
     exact ⟨col + R * row, by omega, before hhi hc, he⟩
-  unfold compactLookupSubstExprRaw
-  dsimp only
+  unfold compactLookupSubstExprRaw; dsimp only
   cases b with
   | false =>
-    -- Query and padding rows have a false value bit. Source rows have a false marker.
     by_cases hq : 2 * q < ticks
     · refine ⟨2 * q, k + 1, le_rfl, by omega, by omega, ?_⟩
       rw [SubstExpr.eval_cond_zero_of_lt (before hq (by omega)), SubstExpr.eval_cond_add (by omega),
@@ -262,7 +239,6 @@ private theorem compactLookupSubstExprRaw_row_hit (w ticks progLen : ℕ)
         SubstExpr.eval_cond_add (by omega)]
       rfl
   | true =>
-    -- A query or padding row has a true marker. Otherwise the second source index is positive.
     by_cases hq : 2 * q < ticks
     · refine ⟨2 * q, k + 0, le_rfl, by omega, by omega, ?_⟩
       rw [SubstExpr.eval_cond_zero_of_lt (before hq (by omega)),
@@ -274,25 +250,21 @@ private theorem compactLookupSubstExprRaw_row_hit (w ticks progLen : ℕ)
         skip (2 ^ k) _ _ (by omega), SubstExpr.eval_cond_zero_add,
         SubstExpr.eval_cond_add (by omega), SubstExpr.eval_cond_of_lt (by omega)]
       rfl
-    · set s := 2 * q + 1 - ticks
-      have hsPos : 0 < s := by omega
-      have hsLt : s < 2 ^ k := by omega
-      set bit := Nat.log 2 s
-      have hbitLt : bit < k := Nat.log_lt_of_lt_pow (by omega) hsLt
-      have htest : s.testBit bit = true := by
-        simpa [bit, Nat.log2_eq_log_two] using Nat.testBit_log2 hsPos.ne'
+    · obtain ⟨bit, hbitLt, htest⟩ :=
+        exists_testBit_true (x := 2 * q + 1 - ticks) (k := k) (by omega) (by omega)
       refine ⟨2 * q + 1, bit, by omega, by omega, by omega, ?_⟩
       rw [skip ticks _ _ (by omega), SubstExpr.eval_cond_zero_add,
-        SubstExpr.eval_cond_zero_of_lt (before hsLt (by omega)), SubstExpr.eval_cond_of_lt hbitLt,
-        SubstExpr.eval_bitLsb, eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
+        SubstExpr.eval_cond_zero_of_lt (before (stop := 2 ^ k) (by omega) (by omega)),
+        SubstExpr.eval_cond_of_lt hbitLt, SubstExpr.eval_bitLsb,
+        eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
       simp only [eval_affine, one_mul, zero_mul, Nat.add_zero, Nat.zero_add, htest]
 
 theorem buildCompactLookupRaw_extends (s : DagState) (w ticks : ℕ) (L : ClockLeaves) :
     s.Extends (s.buildCompactLookupRaw w ticks L).1 := by
   dsimp only [DagState.buildCompactLookupRaw]
-  exact (DagState.push_extends _ _).trans (((PureBuilder.buildRouteValues ..).extends _).trans
-    ((DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
-      (DagState.push_extends _ _))))
+  exact (DagState.push_extends ..).trans (((PureBuilder.buildRouteValues ..).extends _).trans
+    ((DagState.push_extends ..).trans
+      ((DagState.push_extends ..).trans (DagState.push_extends ..))))
 
 theorem buildCompactLookupRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget w ticks : ℕ} {L : ClockLeaves} {st : DagState}
@@ -306,14 +278,9 @@ theorem buildCompactLookupRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (
     AllGatesTrue D idx ∧ OutPreBound D K idx 1 ∧
       ArgPrevOk D K budget idx (R * (10 * d * d + 58 * d + 4 * v + 19) + 5) := by
   dsimp only [DagState.buildCompactLookupRaw] at hIn ⊢
-  set k := pcBits L.progLen
-  set v := 5 + (w + (w + w))
-  set R := k + 1 + v
+  set k := pcBits L.progLen; set v := 5 + (w + (w + w)); set R := k + 1 + v
   set d := batchLookupCircuit.depth ticks k
-  have hd : 1 ≤ d := by
-    change 1 ≤ Nat.clog 2 (ticks + 2 ^ k)
-    have h2 : 1 < ticks + 2 ^ k := by have := Nat.two_pow_pos k; omega
-    exact (Nat.lt_clog_iff_pow_lt (by decide)).2 (by simpa using h2)
+  have hd : 1 ≤ d := (Nat.lt_clog_iff_pow_lt (by decide)).2 (by have := Nat.two_pow_pos k; omega)
   set expr := compactLookupSubstExprRaw w ticks L.progLen L.opcodes L.argsA L.argsB L.argsC
   rcases hr1 : st.push (.subst (ticks * k) (arity d * R) expr) with ⟨s1, sub⟩
   rcases hr2 : s1.buildRouteValues k d v with ⟨s2, rt⟩
@@ -322,31 +289,23 @@ theorem buildCompactLookupRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (
   rcases hr5 : s4.push (.comp (ticks * k) outw inner) with ⟨s5, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5] at hIn ⊢
   obtain ⟨hIn2, h3x, h4x, h5x⟩ := dag_pushes hIn [hr3, hr4, hr5]
-  have hIn1 : s1.InDag D := (PureBuilder.buildRouteValues ..).inDag hr2 hIn2
-  obtain ⟨-, h1x⟩ := hIn1.of_push hr1
-  have hAGrt : AllGatesTrue D rt := by
-    have h := buildRouteValues_allGates hD hB hK hd (by rw [hr2]; exact hIn2); rwa [hr2] at h
-  have hAGin : AllGatesTrue D inner := allGates_comp_left hD h3x hAGrt
-  have hAGidx : AllGatesTrue D idx := allGates_comp_right hD h5x hAGin
-  have hRV := buildRouteValues_invariants hD hB hK (budget := budget) (by rw [hr2]; exact hIn2)
-  rw [hr2] at hRV
+  obtain ⟨-, h1x⟩ := ((PureBuilder.buildRouteValues ..).inDag hr2 hIn2).of_push hr1
+  have_build hAGrt := hr2 hIn2 (buildRouteValues_allGates hD hB hK hd)
+  have_build hRV := hr2 hIn2 (buildRouteValues_invariants hD hB hK (budget := budget))
+  have_build hRVpred := hr2 hIn2 (buildRouteValues_argPrevPred hD hB hK hd)
   have hPreIn : OutPreBound D K inner 1 := outPreBound_comp_allGates hD h3x hAGrt hRV.1
   have hPreW : OutPreBound D K outw 1 := by
     simpa [WireExpr.fanout] using outPreBound_wire (K := K) h4x (by simp [WireExpr.Nondeg])
-  have hPreIdx : OutPreBound D K idx 1 := by simpa using outPreBound_comp hD h5x hPreIn hPreW
-  have hRVpred := buildRouteValues_argPrevPred hD hB hK hd (by rw [hr2]; exact hIn2)
-  rw [hr2] at hRVpred
-  have hArgIn : ArgPrevOk D K budget inner (R * (10 * d * d + 58 * d + 4 * v + 19) + 2) := by
-    refine argPrevOk_subst_all_hits hD hB hK (B := R) h3x h1x
-      (nondeg_compactLookupSubstExprRaw w ticks L.progLen L.opcodes L.argsA L.argsB L.argsC)
-      hRV.2 (fanout_compactLookupSubstExprRaw w ticks L.progLen L.opcodes L.argsA L.argsB L.argsC)
-      (by omega) hd hbg hRVpred ?_
-    exact fun b q hq => compactLookupSubstExprRaw_row_hit w ticks L.progLen
-      L.opcodes L.argsA L.argsB L.argsC b q hq hd
+  have hArgIn := argPrevOk_subst_all_hits hD hB hK (B := R) h3x h1x
+    (nondeg_compactLookupSubstExprRaw w ticks L.progLen L.opcodes L.argsA L.argsB L.argsC) hRV.2
+    (fanout_compactLookupSubstExprRaw w ticks L.progLen L.opcodes L.argsA L.argsB L.argsC)
+    (by omega) hd hbg hRVpred fun b q hq =>
+      compactLookupSubstExprRaw_row_hit w ticks L.progLen L.opcodes L.argsA L.argsB L.argsC
+        b q hq hd
   have hArgW : ArgPrevOk D K budget outw 1 := argPrevOk_wire h4x
-  have hArgIdx : ArgPrevOk D K budget idx (R * (10 * d * d + 58 * d + 4 * v + 19) + 5) :=
-    (argPrevOk_comp_outPre hD hB hK h5x hPreIn hArgIn hArgW hArgW.toInput).mono (by omega)
-  exact ⟨hAGidx, hPreIdx, hArgIdx⟩
+  exact ⟨allGates_comp_right hD h5x (allGates_comp_left hD h3x hAGrt),
+    by simpa using outPreBound_comp hD h5x hPreIn hPreW,
+    (argPrevOk_comp_outPre hD hB hK h5x hPreIn hArgIn hArgW hArgW.toInput).mono (by omega)⟩
 
 /-! ### Sites #2 & #6: `buildAdviceTraceCheckSlice` and `buildAdviceTraceCheck` (`budget ≥ 1`) -/
 
@@ -433,35 +392,25 @@ theorem buildAdviceTraceCheckSlice_invariants {D : AugDag}
     AllGatesTrue D idx ∧ OutPreBound D K idx 1 ∧
       ArgPrevOk D K budget idx (4 * RW * (49 * d + 80) + 2) := by
   dsimp only [DagState.buildAdviceTraceCheckSlice] at hIn ⊢
-  set d := Nat.clog 2 (adviceLen + n)
-  set inp := n * ((a + w) + 1)
-  set RW := (a + d) + ((a + (w + w)) + 1)
-  set mid := arity d * RW
+  set d := Nat.clog 2 (adviceLen + n); set inp := n * ((a + w) + 1)
+  set RW := (a + d) + ((a + (w + w)) + 1); set mid := arity d * RW
   set expr := DagWires.adviceSubstSliceExpr a w adviceLen n base addrsSlice valsSlice
   rcases hr1 : st.push (.subst inp mid expr) with ⟨s1, sub⟩
   rcases hr2 : s1.buildTraceCheck d a w with ⟨s2, tc⟩
   rcases hr3 : s2.push (.comp inp tc sub) with ⟨s3, idx⟩
   simp only [hr1, hr2, hr3] at hIn ⊢
   obtain ⟨hIn2, h3x⟩ := hIn.of_push hr3
-  have hIn1 : s1.InDag D := (PureBuilder.buildTraceCheck ..).inDag hr2 hIn2
-  obtain ⟨-, h1x⟩ := hIn1.of_push hr1
-  have hAGtc : AllGatesTrue D tc := by
-    have h := buildTraceCheck_allGates hD hB hK hd (by rw [hr2]; exact hIn2); rwa [hr2] at h
-  have hAGidx : AllGatesTrue D idx := allGates_comp_left hD h3x hAGtc
-  have hTC := buildTraceCheck_invariants hD hB hK (budget := budget) (by rw [hr2]; exact hIn2)
-  rw [hr2] at hTC
-  have hPreIdx : OutPreBound D K idx 1 := outPreBound_comp_allGates hD h3x hAGtc hTC.1
-  have hTCpred := buildTraceCheck_argPrevPred hD hB hK hd (by rw [hr2]; exact hIn2)
-  rw [hr2] at hTCpred
-  have hArgIdx : ArgPrevOk D K budget idx (4 * RW * (49 * d + 80) + 2) := by
-    refine argPrevOk_subst_all_hits hD hB hK h3x h1x
-      (DagWires.nondeg_adviceSubstSliceExpr a w adviceLen n base addrsSlice valsSlice)
-      hTC.2 (fanout_adviceSubstSliceExpr a w adviceLen n base addrsSlice valsSlice)
-      (by omega) hd hbg hTCpred ?_
-    intro b q _
-    obtain ⟨u, hu1, hu2, hev⟩ := adviceSubstSliceExpr_leaf_const (a := a) (w := w) hd b q
-    exact ⟨u, hu1, hu2, hev base addrsSlice valsSlice⟩
-  exact ⟨hAGidx, hPreIdx, hArgIdx⟩
+  obtain ⟨-, h1x⟩ := ((PureBuilder.buildTraceCheck ..).inDag hr2 hIn2).of_push hr1
+  have_build hAGtc := hr2 hIn2 (buildTraceCheck_allGates hD hB hK hd)
+  have_build hTC := hr2 hIn2 (buildTraceCheck_invariants hD hB hK (budget := budget))
+  have_build hTCpred := hr2 hIn2 (buildTraceCheck_argPrevPred hD hB hK hd)
+  refine ⟨allGates_comp_left hD h3x hAGtc, outPreBound_comp_allGates hD h3x hAGtc hTC.1,
+    argPrevOk_subst_all_hits hD hB hK h3x h1x
+      (DagWires.nondeg_adviceSubstSliceExpr a w adviceLen n base addrsSlice valsSlice) hTC.2
+      (fanout_adviceSubstSliceExpr a w adviceLen n base addrsSlice valsSlice)
+      (by omega) hd hbg hTCpred fun b q _ => ?_⟩
+  obtain ⟨u, hu1, hu2, hev⟩ := adviceSubstSliceExpr_leaf_const (a := a) (w := w) hd b q
+  exact ⟨u, hu1, hu2, hev base addrsSlice valsSlice⟩
 
 theorem buildAdviceTraceCheck_extends (s : DagState) {a w : ℕ} (n : ℕ)
     (advice : List (Fin (2 ^ a) × Fin (2 ^ w))) :
@@ -494,25 +443,24 @@ private def ImageBounds (lo hi lower upper : ℕ) (r : ℕ × ℕ) : Prop :=
 private theorem ImageBounds.union {lo hi lower left right : ℕ} {x y : ℕ × ℕ}
     (hx : ImageBounds lo hi lower left x) (hy : ImageBounds lo hi lower right y) :
     ImageBounds lo hi lower (max left right) (intervalUnion x y) := by
-  unfold ImageBounds at *
-  unfold intervalUnion
-  split_ifs <;> omega
+  unfold ImageBounds intervalUnion at *; split_ifs <;> omega
 
 private theorem ImageBounds.shift {lo hi lower upper : ℕ} {x : ℕ × ℕ}
     (hx : ImageBounds lo hi lower upper x) (c : ℕ) :
     ImageBounds lo hi lower (c + upper) (shiftInterval c x) := by
-  unfold ImageBounds at *
-  unfold shiftInterval
-  split <;> omega
+  unfold ImageBounds shiftInterval at *; split <;> omega
 
 private theorem inputImage_cond_of_pos {r : ℕ} (hr : 0 < r) (c : ℕ)
     (left right : SubstExpr) (m lo hi : ℕ) :
     SubstExpr.inputImage (.cond r c left right) m lo hi =
       intervalUnion (left.inputImage m lo hi)
         (shiftInterval c (right.inputImage (m - c) lo hi)) := by
-  cases r with
-  | zero => omega
-  | succ _ => rfl
+  cases r with | zero => omega | succ _ => rfl
+
+private theorem constSupport_cond_of_pos {r : ℕ} (hr : 0 < r) (c : ℕ)
+    (left right : SubstExpr) (m : ℕ) (b : Bool) :
+    SubstExpr.constSupport (.cond r c left right) m b = (0, m) := by
+  cases r with | zero => omega | succ _ => rfl
 
 private theorem recordExpr_inputImage_bounds (d a w m lo hi : ℕ) :
     let RW := (a + d) + ((a + (w + w)) + 1)
@@ -609,27 +557,13 @@ private theorem readTraceExpr_constSupport_bounds (a w u n base : ℕ) (b : Bool
     let raw := (a + (w + 1)) + 1
     let r := (DagWires.readTraceExpr a w u base).constSupport ((u + n) * raw) b
     (r.2 ≤ r.1 ∨ u * raw ≤ r.1) ∧ (r.2 ≤ r.1 ∨ r.2 ≤ (u + n) * raw) := by
-  dsimp only
-  set raw := (a + (w + 1)) + 1
-  have hcond : ∀ (c m' : ℕ) (lo hi : SubstExpr) (b' : Bool),
-      SubstExpr.constSupport (.cond raw c lo hi) m' b' = (0, m') := by
-    intro c m' lo hi b'
-    have hraw : raw = (raw - 1) + 1 := by omega
-    rw [hraw, SubstExpr.constSupport]
-  have hrt : DagWires.readTraceExpr a w u base =
-      .cond 0 (u * raw) (.inp idE)
-        (.cond raw 1 (.const false)
-          (.cond raw a (.bit (digits raw (affine 1 base) (affine 0 0)) (a - 1) (modE raw))
-            (.cond raw w (.const false)
-              (.inp (digits raw (affine 1 (u * raw)) (affine 0 0)))))) := rfl
-  rw [hrt, SubstExpr.constSupport, hcond]
+  dsimp only; unfold DagWires.readTraceExpr; dsimp only; set raw := (a + (w + 1)) + 1
+  rw [SubstExpr.constSupport, constSupport_cond_of_pos (r := raw) (by omega)]
   have h1 : SubstExpr.constSupport (.inp idE) (min (u * raw) ((u + n) * raw)) b = (0, 0) := rfl
-  rw [h1]
-  simp only [intervalUnion, shiftInterval, le_rfl, ↓reduceIte]
-  split_ifs with h0
+  rw [h1]; simp only [intervalUnion, shiftInterval, le_rfl, ↓reduceIte]
+  split_ifs
   · exact ⟨Or.inl le_rfl, Or.inl le_rfl⟩
-  · have hmul : (u + n) * raw = u * raw + n * raw := Nat.add_mul u n raw
-    exact ⟨Or.inr (by omega), Or.inr (by omega)⟩
+  · have := Nat.add_mul u n raw; exact ⟨Or.inr (by omega), Or.inr (by omega)⟩
 
 private theorem readTraceExpr_row_hit {a w u n base : ℕ}
     (hbasePos : 0 < base) (hbaseLt : base + n ≤ 2 ^ a) (b : Bool) :
@@ -637,32 +571,22 @@ private theorem readTraceExpr_row_hit {a w u n base : ℕ}
     ∀ j < n, ∃ col < raw,
       (DagWires.readTraceExpr a w u base).eval ((u + j) * raw + col) = .inr b ∧
       (col = 0 ∨ (1 ≤ col ∧ col < 1 + a)) := by
-  dsimp only
-  set raw := (a + (w + 1)) + 1
-  intro j hj
+  dsimp only; set raw := (a + (w + 1)) + 1; intro j hj
   cases b with
   | false =>
     refine ⟨0, by omega, ?_, Or.inl rfl⟩
     unfold DagWires.readTraceExpr; dsimp only
-    rw [show (u + j) * raw + 0 = u * raw + j * raw by rw [Nat.add_mul]; omega,
-      SubstExpr.eval_cond_zero_add]
-    have hre : j * raw = 0 + raw * j := by ring
-    rw [hre, SubstExpr.eval_cond_of_lt (by omega)]
-    rfl
+    rw [show (u + j) * raw + 0 = u * raw + (0 + raw * j) by rw [Nat.add_mul]; ring,
+      SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_of_lt (by omega)]; rfl
   | true =>
-    have hvalPos : 0 < base + j := by omega
-    have hvalLt : base + j < 2 ^ a := by omega
-    set bit := Nat.log 2 (base + j)
-    have hbitLt : bit < a := Nat.log_lt_of_lt_pow (by omega) hvalLt
-    have htest : (base + j).testBit bit = true := by
-      simpa [bit, Nat.log2_eq_log_two] using Nat.testBit_log2 hvalPos.ne'
+    obtain ⟨bit, hbitLt, htest⟩ :=
+      exists_testBit_true (x := base + j) (k := a) (by omega) (by omega)
     set s := a - 1 - bit
-    have hsLt : s < a := by omega
     refine ⟨1 + s, by omega, ?_, Or.inr ⟨by omega, by omega⟩⟩
     unfold DagWires.readTraceExpr; dsimp only
     rw [show (u + j) * raw + (1 + s) = u * raw + (1 + s + raw * j) by rw [Nat.add_mul]; ring,
       SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_add (by omega),
-      SubstExpr.eval_cond_of_lt hsLt, SubstExpr.eval_bit,
+      SubstExpr.eval_cond_of_lt (by omega), SubstExpr.eval_bit,
       eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
     simp [eval_affine, Nat.add_comm j base, show a - 1 - s = bit by omega, htest]
 
@@ -732,23 +656,18 @@ private theorem search_advice_rows {D : AugDag} (hD : D.ChildrenEarlier)
         D.evalPred K D.nodes.length steps wire (j * raw + col) = true) :
     D.argPrevPredDesc K D.allGates D.nodes.length fuel budget idx steps wire
       sup.1 sup.2 lim ≠ .unknown := by
-  set d := Nat.clog 2 n
-  set raw := a + w + 1
-  set RW := (a + d) + ((a + (w + w)) + 1)
-  set Z := 2 ^ d - n
+  set d := Nat.clog 2 n; set raw := a + w + 1
+  set RW := (a + d) + ((a + (w + w)) + 1); set Z := 2 ^ d - n
   have h2d := mul_pow_sub_one (Nat.ne_of_gt hd) (2 : ℕ)
   have hpow : n ≤ 2 ^ d := Nat.le_pow_clog (by decide) _
   simp only [DagState.buildAdviceTraceCheck, List.length_nil, Nat.zero_add] at build
   rcases hs : st.push (.subst (n * raw) (arity d * RW)
       (DagWires.adviceSubstExpr (a := a) (w := w) n [])) with ⟨s₁, sub⟩
   rcases ht : s₁.buildTraceCheck d a w with ⟨s₂, tc⟩
-  rw [hs, ht] at build
-  dsimp only at build
+  rw [hs, ht] at build; dsimp only at build
   obtain ⟨h₂, hcomp⟩ := hIn.of_push build
-  have htIn : (s₁.buildTraceCheck d a w).1.InDag D := by rw [ht]; exact h₂
-  obtain ⟨-, hsub⟩ := (((PureBuilder.buildTraceCheck ..).extends _).inDag htIn).of_push hs
-  have search := buildTraceCheck_argPrevPred hD hB hK hd htIn
-  rw [ht] at search
+  obtain ⟨-, hsub⟩ := ((PureBuilder.buildTraceCheck ..).inDag ht h₂).of_push hs
+  have_build search := ht h₂ (buildTraceCheck_argPrevPred hD hB hK hd)
   refine search_comp_subst hD hK hcomp hsub (Nat.mul_pos (by simp) (by omega)) hf ?_
   intro hne htc img
   by_cases hemp : img.2 ≤ img.1
@@ -757,55 +676,41 @@ private theorem search_advice_rows {D : AugDag} (hD : D.ChildrenEarlier)
     · simp [argPrevPredDesc, hemp]
   obtain ⟨hlo, hhi⟩ := bounds hne
   have hlt : start < stop := Nat.lt_of_mul_lt_mul_right ((hlo.trans_lt hne).trans_le hhi)
-  -- Cover the pairs of rows intersecting the specified interval.
-  set first := (Z + start) / 2
-  set last := (Z + stop + 1) / 2
+  set first := (Z + start) / 2; set last := (Z + stop + 1) / 2
   refine search (fuel - 1) budget _ wire img.1 img.2 lim first last htc (by omega)
     (by omega) (by omega) ?_ ?_
   · intro q hq₁ hq₂
-    let row := max (Z + start) (2 * q)
-    let j := row - Z
+    let row := max (Z + start) (2 * q); let j := row - Z
     have hrow : 2 * q ≤ row ∧ row < 2 * q + 2 := by omega
-    have hj : start ≤ j ∧ j < stop := by omega
-    obtain ⟨col, _, hflag, hit⟩ := rows j hj.1 hj.2
+    obtain ⟨col, _, hflag, hit⟩ := rows j (by omega) (by omega)
     obtain ⟨rcol, hrcol, hev⟩ := recordExpr_reads_raw_col d a w row col hflag
-    have hrowEq : row * raw + col = Z * raw + (j * raw + col) := by
-      rw [show row = Z + j by omega, Nat.add_mul, Nat.add_assoc]
     have hadv : (DagWires.adviceSubstExpr (a := a) (w := w) n []).eval (row * RW + rcol) =
         .inl (j * raw + col) := by
       simp only [DagWires.adviceSubstExpr, List.length_nil, List.map_nil, Nat.zero_add,
         SubstExpr.eval_bind]
-      rw [show Nat.clog 2 n = d from rfl, hev]
-      dsimp only [Sum.elim_inl]
-      rw [show a + w + 1 = raw from rfl, hrowEq]
+      rw [show Nat.clog 2 n = d from rfl, hev]; dsimp only [Sum.elim_inl]
+      rw [show a + w + 1 = raw from rfl,
+        show row * raw + col = Z * raw + (j * raw + col) by
+          rw [show row = Z + j by omega, Nat.add_mul, Nat.add_assoc]]
       exact advicePrefixExpr_nil_eval_live a w Z _
-    have hv : row * RW + rcol < (2 * q + 2) * RW :=
-      (Nat.add_lt_add_left hrcol _).trans_le (by
-        rw [← Nat.succ_mul]
-        exact Nat.mul_le_mul_right _ hrow.2)
-    have hp : row * RW + rcol < arity d * RW :=
-      lt_traceWidth_of_lt_leaf_end hd (by omega) hv
-    have hu := hit.2.1.trans_le (hhi.trans (Nat.mul_le_mul_right raw hend))
+    have hv := mul_add_lt_mul hrow.2 hrcol
     exact ⟨_, (Nat.mul_le_mul_right RW hrow.1).trans (Nat.le_add_right _ _), hv,
-      subst_input_hit hD hK hsub hp hadv hu (sup := sup) hit⟩
+      subst_input_hit hD hK hsub (lt_traceWidth_of_lt_leaf_end hd (by omega) hv) hadv
+        (hit.2.1.trans_le (hhi.trans (Nat.mul_le_mul_right raw hend))) (sup := sup) hit⟩
   · have himg : img = (DagWires.adviceSubstExpr (a := a) (w := w) n []).inputImage
         (arity d * RW) sup.1 sup.2 := by simp [img, childSupportImage, hsub, d, RW]
     have support := adviceSubstExpr_nil_inputImage_bounds (a := a) (w := w)
       (n := n) (m := arity d * RW) (lo := sup.1) (hi := sup.2) hRW
-    dsimp only at support
-    rw [← himg] at support
-    specialize support (lt_of_not_ge hemp)
+    dsimp only at support; rw [← himg] at support; specialize support (lt_of_not_ge hemp)
     have hdivLo := (Nat.le_div_iff_mul_le (show 0 < raw by omega)).2 hlo
     have hdivHi : (sup.2 + raw - 1) / raw < stop + 1 := by
-      rw [Nat.div_lt_iff_lt_mul (by omega), Nat.succ_mul]
-      omega
-    have left := (Nat.mul_le_mul_right RW
-      (show Z + start - 5 ≤ Z + sup.1 / raw - 5 by omega)).trans support.1
-    have right := support.2.trans (Nat.mul_le_mul_right RW
-      (show Z + (sup.2 + raw - 1) / raw + 1 ≤ Z + stop + 1 by omega))
-    have hl := leafOverlapCount_le_of_lo_ge (hi := img.2) (qHi := first) left
-    have hr := leafOverlapCount_le_of_hi_le (lo := img.1) (qLo := last)
-      (qHi := 2 ^ (d - 1)) right
+      rw [Nat.div_lt_iff_lt_mul (by omega), Nat.succ_mul]; omega
+    have hl := leafOverlapCount_le_of_lo_ge (hi := img.2) (qHi := first)
+      ((Nat.mul_le_mul_right RW (show Z + start - 5 ≤ Z + sup.1 / raw - 5 by omega)).trans
+        support.1)
+    have hr := leafOverlapCount_le_of_hi_le (lo := img.1) (qLo := last) (qHi := 2 ^ (d - 1))
+      (support.2.trans (Nat.mul_le_mul_right RW
+        (show Z + (sup.2 + raw - 1) / raw + 1 ≤ Z + stop + 1 by omega)))
     change max 1 (max (leafOverlapCount RW img.1 img.2 0 first)
       (leafOverlapCount RW img.1 img.2 last (2 ^ (d - 1)))) ≤ budget
     omega
@@ -836,95 +741,61 @@ theorem buildAugmentedReadCheck_nil_invariants {D : AugDag}
     AllGatesTrue D idx ∧ OutPreBound D K idx 1 ∧
       ArgPrevOk D K budget idx ((1 + raw) * (4 * RW * (49 * d + 80) + 2) + 2) := by
   dsimp only [DagState.buildAugmentedReadCheck] at hIn ⊢
-  set raw := (a + (w + 1)) + 1
-  set inp := u * raw + n
-  set mid := (u + n) * raw
-  set d := Nat.clog 2 (u + n)
-  set RW := (a + d) + ((a + ((w + 1) + (w + 1))) + 1)
+  set raw := (a + (w + 1)) + 1; set inp := u * raw + n; set mid := (u + n) * raw
+  set d := Nat.clog 2 (u + n); set RW := (a + d) + ((a + ((w + 1) + (w + 1))) + 1)
   rcases hr1 : st.push (.subst inp mid (DagWires.readTraceExpr a w u base)) with ⟨s1, subR⟩
   rcases hr2 : s1.buildAdviceTraceCheck (a := a) (w := w + 1) (u + n) [] with ⟨s2, atc⟩
   rcases hr3 : s2.push (.comp inp atc subR) with ⟨s3, idx⟩
   simp only [hr1, hr2, hr3] at hIn ⊢
   obtain ⟨hIn2, h3x⟩ := hIn.of_push hr3
-  have hIn1 : s1.InDag D := (buildAdviceTraceCheck_extends ..).inDag (by rw [hr2]; exact hIn2)
-  obtain ⟨-, h1x⟩ := hIn1.of_push hr1
-  have hATC := buildAdviceTraceCheck_invariants hD hB hK (budget := budget) (advice := [])
-    (by omega) (by simpa using hd) (by rw [hr2]; exact hIn2)
-  rw [hr2] at hATC
+  obtain ⟨-, h1x⟩ :=
+    ((buildAdviceTraceCheck_extends ..).inDag (by rw [hr2]; exact hIn2)).of_push hr1
+  have_build hATC := hr2 hIn2
+    (buildAdviceTraceCheck_invariants hD hB hK (budget := budget) (advice := []) (by omega)
+      (by simpa using hd))
   simp only [List.length_nil, Nat.zero_add] at hATC
-  have hAGidx : AllGatesTrue D idx := allGates_comp_left hD h3x hATC.1
-  have hPreIdx : OutPreBound D K idx 1 := outPreBound_comp_allGates hD h3x hATC.1 hATC.2.1
-  refine ⟨hAGidx, hPreIdx, argPrevOk_subst_bound hD hB hK h3x h1x
-    (DagWires.nondeg_readTraceExpr a w u base) hATC.2.2
-    (fanout_readTraceExpr a w u base) (by omega) ?_⟩
+  refine ⟨allGates_comp_left hD h3x hATC.1, outPreBound_comp_allGates hD h3x hATC.1 hATC.2.1,
+    argPrevOk_subst_bound hD hB hK h3x h1x (DagWires.nondeg_readTraceExpr a w u base) hATC.2.2
+      (fanout_readTraceExpr a w u base) (by omega) ?_⟩
   intro fl wire lim hfl hfln hw1 hw2 sup
   refine search_advice_rows hD hB hK (start := u) (stop := u + n) (sup := sup) hr2 hIn2
     hd hRW hbg hfl hfln le_rfl ?_ ?_
   · intro hne
-    have heq : sup = (DagWires.readTraceExpr a w u base).constSupport mid
-        (decide (wire = inp + 1)) := subst_const_support h1x (by omega) hw1 hw2
     have h := readTraceExpr_constSupport_bounds a w u n base (decide (wire = inp + 1))
     dsimp only at h
-    rw [← heq] at h
+    rw [← subst_const_support (K := K) (fuel := fl) h1x (by omega) hw1 hw2] at h
     exact ⟨h.1.resolve_left hne.not_ge, h.2.resolve_left hne.not_ge⟩
   · intro _ j hj hj'
     obtain ⟨col, hcol, hev, hflag⟩ := readTraceExpr_row_hit (u := u) (w := w)
       hbasePos hbaseLt (decide (wire = inp + 1)) (j - u) (by omega)
     rw [Nat.add_sub_of_le hj] at hev
-    have hp : j * raw + col < mid := by
-      have := Nat.mul_le_mul_right raw hj'
-      rw [Nat.succ_mul] at this
-      omega
-    exact ⟨col, hcol, hflag, subst_const_hit hD hB hK h1x fl hw1 hw2 hp hev⟩
+    exact ⟨col, hcol, hflag,
+      subst_const_hit hD hB hK h1x fl hw1 hw2 (mul_add_lt_mul hj' hcol) hev⟩
 
 private theorem commandExpr_constSupport_bounds (a w d u n : ℕ) (srcE : WireExpr) (b : Bool) :
     let raw := (a + (w + 1)) + 1
     let r := (DagWires.commandExpr a w d u srcE).constSupport ((d + u) * raw + n) b
     r.2 ≤ r.1 ∨ r.2 ≤ d * raw := by
-  dsimp only
-  set raw := (a + (w + 1)) + 1
-  have hcond : ∀ (c m' : ℕ) (lo hi : SubstExpr) (b' : Bool),
-      SubstExpr.constSupport (.cond raw c lo hi) m' b' = (0, m') := by
-    intro c m' lo hi b'
-    have hraw : raw = (raw - 1) + 1 := by omega
-    rw [hraw, SubstExpr.constSupport]
-  have hce : DagWires.commandExpr a w d u srcE =
-      .cond 0 ((d + u) * raw)
-        (.cond 0 (d * raw)
-          (.cond raw 1 (.const true)
-            (.cond raw a (.bit (comp srcE (divE raw)) (a - 1) (modE raw))
-              (.cond raw w (.const false) (.inp (divE raw)))))
-          (.inp (shiftE d)))
-        (.inp (shiftE (d + u * raw))) := rfl
+  dsimp only; unfold DagWires.commandExpr; dsimp only; set raw := (a + (w + 1)) + 1
   have h1 : SubstExpr.constSupport (.inp (shiftE (d + u * raw)))
       (((d + u) * raw + n) - (d + u) * raw) b = (0, 0) := rfl
   have h2 : SubstExpr.constSupport (.inp (shiftE d))
       (min ((d + u) * raw) ((d + u) * raw + n) - d * raw) b = (0, 0) := rfl
-  rw [hce, SubstExpr.constSupport, h1, SubstExpr.constSupport, h2, hcond]
-  simp only [shiftInterval, le_rfl, ↓reduceIte, intervalUnion]
-  split_ifs <;> omega
+  rw [SubstExpr.constSupport, h1, SubstExpr.constSupport, h2,
+    constSupport_cond_of_pos (r := raw) (by omega)]
+  simp only [shiftInterval, le_rfl, ↓reduceIte, intervalUnion]; split_ifs <;> omega
 
 private theorem readTraceExpr_inputImage_prefix {a w u base m lo hi : ℕ}
     (hhi : hi ≤ u * ((a + (w + 1)) + 1)) :
     let r := (DagWires.readTraceExpr a w u base).inputImage m lo hi
     r.2 ≤ r.1 ∨ r.2 ≤ hi := by
-  dsimp only
-  set raw := (a + (w + 1)) + 1
-  have hrt : DagWires.readTraceExpr a w u base =
-      .cond 0 (u * raw) (.inp idE)
-        (.cond raw 1 (.const false)
-          (.cond raw a (.bit (digits raw (affine 1 base) (affine 0 0)) (a - 1) (modE raw))
-            (.cond raw w (.const false)
-              (.inp (digits raw (affine 1 (u * raw)) (affine 0 0)))))) := rfl
-  rw [hrt, SubstExpr.inputImage]
-  simp only [inputImage_cond_of_pos (show 0 < raw by omega)]
+  dsimp only; unfold DagWires.readTraceExpr; dsimp only; set raw := (a + (w + 1)) + 1
+  rw [SubstExpr.inputImage]
+  simp only [inputImage_cond_of_pos (show 0 < raw by omega), SubstExpr.inputImage]
   have hdig (width : ℕ) :
-      (digits raw (affine 1 (u * raw)) (affine 0 0)).inputImage width lo hi =
-      (0, 0) := by
+      (digits raw (affine 1 (u * raw)) (affine 0 0)).inputImage width lo hi = (0, 0) := by
     have hne : ¬ (raw = 0 ∨ 1 = 0) := by omega
-    simp only [WireExpr.inputImage, hne, hhi, ↓reduceIte]
-    split_ifs <;> rfl
-  simp only [SubstExpr.inputImage]
+    simp only [WireExpr.inputImage, hne, hhi, ↓reduceIte]; split_ifs <;> rfl
   rw [hdig]
   simp only [shiftInterval, le_rfl, ↓reduceIte, intervalUnion, WireExpr.inputImage,
     Nat.one_ne_zero, Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one]
@@ -936,12 +807,8 @@ private theorem commandExpr_row_hit {a w d u : ℕ} {srcE : WireExpr}
     ∀ j < d, ∃ col < raw,
       (DagWires.commandExpr a w d u srcE).eval (j * raw + col) = .inr b ∧
       (col = 0 ∨ (1 ≤ col ∧ col < 1 + a)) := by
-  dsimp only
-  set raw := (a + (w + 1)) + 1
-  intro j hj
-  have hlt1 : ∀ col < raw, j * raw + col < d * raw := fun col hcol => by
-    have := Nat.mul_le_mul_right raw (show j + 1 ≤ d by omega)
-    rw [Nat.add_mul, Nat.one_mul] at this; omega
+  dsimp only; set raw := (a + (w + 1)) + 1; intro j hj
+  have hlt1 : ∀ col < raw, j * raw + col < d * raw := fun _ => mul_add_lt_mul hj
   have hlt2 : ∀ col < raw, j * raw + col < (d + u) * raw := fun col hcol =>
     (hlt1 col hcol).trans_le (Nat.mul_le_mul_right raw (Nat.le_add_right d u))
   cases b with
@@ -949,25 +816,21 @@ private theorem commandExpr_row_hit {a w d u : ℕ} {srcE : WireExpr}
     refine ⟨0, by omega, ?_, Or.inl rfl⟩
     unfold DagWires.commandExpr; dsimp only
     rw [SubstExpr.eval_cond_zero_of_lt (hlt2 0 (by omega)),
-      SubstExpr.eval_cond_zero_of_lt (hlt1 0 (by omega))]
-    have hre : j * raw + 0 = 0 + raw * j := by ring
-    rw [hre, SubstExpr.eval_cond_of_lt (by omega)]
-    rfl
+      SubstExpr.eval_cond_zero_of_lt (hlt1 0 (by omega)),
+      show j * raw + 0 = 0 + raw * j by ring, SubstExpr.eval_cond_of_lt (by omega)]; rfl
   | false =>
     refine ⟨1, by omega, ?_, Or.inr ⟨le_rfl, by omega⟩⟩
     unfold DagWires.commandExpr; dsimp only
     rw [SubstExpr.eval_cond_zero_of_lt (hlt2 1 (by omega)),
-      SubstExpr.eval_cond_zero_of_lt (hlt1 1 (by omega))]
-    have hre : j * raw + 1 = 1 + 0 + raw * j := by ring
-    rw [hre, SubstExpr.eval_cond_add (by omega),
+      SubstExpr.eval_cond_zero_of_lt (hlt1 1 (by omega)),
+      show j * raw + 1 = 1 + 0 + raw * j by ring, SubstExpr.eval_cond_add (by omega),
       SubstExpr.eval_cond_of_lt (by omega), SubstExpr.eval_bit,
       eval_comp, eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
     simp [eval_affine, Nat.testBit_eq_false_of_lt (hsrcLt j hj)]
 
 private theorem fanout_commandExpr (a w d u : ℕ) (srcE : WireExpr) :
     (DagWires.commandExpr a w d u srcE).fanout ≤ 2 + ((a + (w + 1)) + 1) := by
-  simp only [DagWires.commandExpr, SubstExpr.fanout, WireExpr.fanout]
-  split_ifs <;> omega
+  simp only [DagWires.commandExpr, SubstExpr.fanout, WireExpr.fanout]; split_ifs <;> omega
 
 theorem buildAugmentedWriterCheck_nil_invariants {D : AugDag}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
@@ -987,26 +850,19 @@ theorem buildAugmentedWriterCheck_nil_invariants {D : AugDag}
       ArgPrevOk D K budget idx
         ((2 + raw) * ((1 + raw) * (4 * RW * (49 * d + 80) + 2) + 2) + 2) := by
   dsimp only [DagState.buildAugmentedWriterCheck] at hIn ⊢
-  set raw := (a + (w + 1)) + 1
-  set inp := d_cmd + (u * raw + n)
-  set mid := (d_cmd + u) * raw + n
-  set mid2 := ((d_cmd + u) + n) * raw
-  set d := Nat.clog 2 ((d_cmd + u) + n)
-  set RW := (a + d) + ((a + ((w + 1) + (w + 1))) + 1)
+  set raw := (a + (w + 1)) + 1; set inp := d_cmd + (u * raw + n)
+  set mid := (d_cmd + u) * raw + n; set mid2 := ((d_cmd + u) + n) * raw
+  set d := Nat.clog 2 ((d_cmd + u) + n); set RW := (a + d) + ((a + ((w + 1) + (w + 1))) + 1)
   have hd : 1 ≤ d := (Nat.lt_clog_iff_pow_lt (by decide)).2 (by simp; omega)
   rcases hr1 : st.push (.subst inp mid (DagWires.commandExpr a w d_cmd u srcE)) with ⟨s1, subC⟩
   rcases hr2 : s1.buildAugmentedReadCheck (a := a) (w := w) (d_cmd + u) n [] base with ⟨s2, rc⟩
   rcases hr3 : s2.push (.comp inp rc subC) with ⟨s3, idx⟩
   simp only [hr1, hr2, hr3] at hIn ⊢
   obtain ⟨hIn2, h3x⟩ := hIn.of_push hr3
-  have hIn1 : s1.InDag D := (buildAugmentedReadCheck_extends ..).inDag (by rw [hr2]; exact hIn2)
-  obtain ⟨-, h1x⟩ := hIn1.of_push hr1
-  have hRC := buildAugmentedReadCheck_nil_invariants hD hB hK hbg hd hbasePos hbaseLt hRW
-    (by rw [hr2]; exact hIn2)
-  rw [hr2] at hRC
-  have hAGidx : AllGatesTrue D idx := allGates_comp_left hD h3x hRC.1
-  have hPreIdx : OutPreBound D K idx 1 := outPreBound_comp_allGates hD h3x hRC.1 hRC.2.1
-  -- On the command rows, the read substitution acts as the identity.
+  obtain ⟨-, h1x⟩ := ((buildAugmentedReadCheck_extends ..).inDag (by rw [hr2]; exact hIn2)).of_push
+    hr1
+  have_build hRC := hr2 hIn2
+    (buildAugmentedReadCheck_nil_invariants hD hB hK hbg hd hbasePos hbaseLt hRW)
   dsimp only [DagState.buildAugmentedReadCheck] at hr2
   rcases hb1 : s1.push (.subst mid mid2 (DagWires.readTraceExpr a w (d_cmd + u) base)) with
     ⟨sb1, subR⟩
@@ -1015,126 +871,107 @@ theorem buildAugmentedWriterCheck_nil_invariants {D : AugDag}
     ⟨sb2, atc⟩
   rw [hb2] at hr2; dsimp only at hr2
   obtain ⟨hInsb2, hrcx⟩ := hIn2.of_push hr2
-  have hInsb1 : sb1.InDag D := (buildAdviceTraceCheck_extends ..).inDag (by rw [hb2]; exact hInsb2)
-  obtain ⟨-, hsubRx⟩ := hInsb1.of_push hb1
-  refine ⟨hAGidx, hPreIdx, argPrevOk_subst_bound hD hB hK h3x h1x
-    (DagWires.nondeg_commandExpr a w d_cmd u srcE) hRC.2.2
-    (fanout_commandExpr a w d_cmd u srcE) (by omega) ?_⟩
+  obtain ⟨-, hsubRx⟩ :=
+    ((buildAdviceTraceCheck_extends ..).inDag (by rw [hb2]; exact hInsb2)).of_push hb1
+  refine ⟨allGates_comp_left hD h3x hRC.1, outPreBound_comp_allGates hD h3x hRC.1 hRC.2.1,
+    argPrevOk_subst_bound hD hB hK h3x h1x (DagWires.nondeg_commandExpr a w d_cmd u srcE) hRC.2.2
+      (fanout_commandExpr a w d_cmd u srcE) (by omega) ?_⟩
   intro fl wire lim hfl hfln hw1 hw2 sup
   refine search_comp_subst hD hK hrcx hsubRx (Nat.mul_pos (by omega) (by omega)) hfl ?_
   intro hne hatc img
-  refine search_advice_rows hD hB hK (start := 0) (stop := d_cmd) (sup := img) hb2 hInsb2
-    hd hRW hbg hatc (by omega) (by omega) ?_ ?_
+  refine search_advice_rows hD hB hK (start := 0) (stop := d_cmd) (sup := img)
+    hb2 hInsb2 hd hRW hbg hatc (by omega) (by omega) ?_ ?_
   · intro himg
-    have heq : sup = (DagWires.commandExpr a w d_cmd u srcE).constSupport mid
-        (decide (wire = inp + 1)) := subst_const_support h1x (by omega) hw1 hw2
     have h := commandExpr_constSupport_bounds a w d_cmd u n srcE (decide (wire = inp + 1))
     dsimp only at h
-    rw [← heq] at h
+    rw [← subst_const_support (K := K) (fuel := fl) h1x (by omega) hw1 hw2] at h
     have hhi := h.resolve_left hne.not_ge
     have h' := readTraceExpr_inputImage_prefix (a := a) (w := w) (u := d_cmd + u)
       (base := base) (m := mid2) (lo := sup.1) (hi := sup.2)
       (hhi.trans (Nat.mul_le_mul_right raw (Nat.le_add_right d_cmd u)))
     have heq' : img = (DagWires.readTraceExpr a w (d_cmd + u) base).inputImage
         mid2 sup.1 sup.2 := by simp [img, childSupportImage, hsubRx]
-    dsimp only at h'
-    rw [← heq'] at h'
+    dsimp only at h'; rw [← heq'] at h'
     exact ⟨by simp, (h'.resolve_left himg.not_ge).trans hhi⟩
   · intro _ j _ hj
     obtain ⟨col, hcol, hev, hflag⟩ := commandExpr_row_hit (w := w) (u := u) ha hsrcLt
       (decide (wire = inp + 1)) j hj
-    have hp : j * raw + col < (d_cmd + u) * raw := by
-      have := Nat.mul_le_mul_right raw (show j + 1 ≤ d_cmd + u by omega)
-      rw [Nat.succ_mul] at this
-      omega
+    have hp : j * raw + col < (d_cmd + u) * raw := mul_add_lt_mul (show j < d_cmd + u by omega) hcol
     have hp₁ : j * raw + col < mid := hp.trans_le (Nat.le_add_right _ _)
     have hp₂ : j * raw + col < mid2 :=
       hp.trans_le (Nat.mul_le_mul_right raw (Nat.le_add_right _ _))
     have hevR : (DagWires.readTraceExpr a w (d_cmd + u) base).eval (j * raw + col) =
         .inl (j * raw + col) := by
-      unfold DagWires.readTraceExpr
-      dsimp only
-      rw [SubstExpr.eval_cond_zero_of_lt hp]
-      simp [SubstExpr.eval_inp]
+      unfold DagWires.readTraceExpr; dsimp only
+      rw [SubstExpr.eval_cond_zero_of_lt hp]; simp [SubstExpr.eval_inp]
     exact ⟨col, hcol, hflag, subst_input_hit hD hK hsubRx hp₂ hevR hp₁ (sup := sup)
       (subst_const_hit hD hB hK h1x fl hw1 hw2 hp₁ hev)⟩
 
 /-! ### Part B: Compositional bounds for all remaining components of `buildAugmentedGraphRaw` -/
 
-private theorem outPreBound_mono {D : AugDag} {K : DagCache} {i B1 B2 : ℕ}
-    (h : OutPreBound D K i B1) (hle : B1 ≤ B2) : OutPreBound D K i B2 := by
-  intro fuel w hf hfn
-  obtain ⟨os, hos, hlen⟩ := h fuel w hf hfn
-  exact ⟨os, hos, hlen.trans hle⟩
-
-private theorem outPreBound_comp_mul {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
-    {i n d c Bc Bd : ℕ} (hx : D.nodes[i]? = some (.comp n d c))
-    (hBc : 1 ≤ Bc) (hc : OutPreBound D K c Bc) (hd : OutPreBound D K d Bd) :
-    OutPreBound D K i (Bc * Bd) := by
-  refine outPreBound_mono (outPreBound_comp hD hx hc hd) ?_
-  have h1 : Bd ≤ Bc * Bd := by simpa using Nat.mul_le_mul_right Bd hBc
-  exact max_le h1 le_rfl
-
-private theorem argPrevOk_comp_mul {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {budget i n d c Bc Cc Cd : ℕ}
-    (hx : D.nodes[i]? = some (.comp n d c)) (hBc : 1 ≤ Bc)
-    (hPre : OutPreBound D K c Bc) (hc : ArgPrevOk D K budget c Cc)
-    (hd : ArgPrevOk D K budget d Cd) :
-    ArgPrevOk D K budget i (1 + Bc * Cd + Cc) := by
-  refine (argPrevOk_comp_outPre hD hB hK hx hPre hc hd hd.toInput).mono ?_
-  have h1 : Cd ≤ Bc * Cd := by simpa using Nat.mul_le_mul_right Cd hBc
-  omega
-
 private abbrev NodeBounds (D : AugDag) (K : DagCache) (budget i B C : ℕ) : Prop :=
   OutPreBound D K i B ∧ ArgPrevOk D K budget i C
 
-private theorem nb_mono {D : AugDag} {K : DagCache} {budget i B1 B2 C1 C2 : ℕ}
-    (h : NodeBounds D K budget i B1 C1) (hB : B1 ≤ B2) (hC : C1 ≤ C2) :
-    NodeBounds D K budget i B2 C2 :=
-  ⟨outPreBound_mono h.1 hB, h.2.mono hC⟩
+section NodeBoundsHelpers
 
-private theorem nb_wire {D : AugDag} {K : DagCache} {budget i n m B : ℕ} {e : WireExpr}
-    (hx : D.nodes[i]? = some (.wire n m e)) (hnd : e.Nondeg) (hfan : e.fanout ≤ B) :
-    NodeBounds D K budget i B 1 :=
-  ⟨outPreBound_mono (outPreBound_wire hx hnd) hfan, argPrevOk_wire hx⟩
+variable {D : AugDag} {K : DagCache} {budget : ℕ}
 
-private theorem nb_wire1 {D : AugDag} {K : DagCache} {budget i n m : ℕ} {e : WireExpr}
-    (hx : D.nodes[i]? = some (.wire n m e))
+private theorem outPreBound_comp_mul (hD : D.ChildrenEarlier) {i n d c Bc Bd : ℕ}
+    (hx : D.nodes[i]? = some (.comp n d c)) (hBc : 1 ≤ Bc)
+    (hc : OutPreBound D K c Bc) (hd : OutPreBound D K d Bd) :
+    OutPreBound D K i (Bc * Bd) :=
+  (outPreBound_comp hD hx hc hd).mono (max_le (by simpa using Nat.mul_le_mul_right Bd hBc) le_rfl)
+
+private theorem argPrevOk_comp_mul (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
+    {i n d c Bc Cc Cd : ℕ} (hx : D.nodes[i]? = some (.comp n d c)) (hBc : 1 ≤ Bc)
+    (hPre : OutPreBound D K c Bc) (hc : ArgPrevOk D K budget c Cc)
+    (hd : ArgPrevOk D K budget d Cd) :
+    ArgPrevOk D K budget i (1 + Bc * Cd + Cc) :=
+  (argPrevOk_comp_outPre hD hB hK hx hPre hc hd hd.toInput).mono <| by
+    have : Cd ≤ Bc * Cd := by simpa using Nat.mul_le_mul_right Cd hBc
+    omega
+
+private theorem nb_mono {i B1 B2 C1 C2 : ℕ} (h : NodeBounds D K budget i B1 C1)
+    (hB : B1 ≤ B2) (hC : C1 ≤ C2) : NodeBounds D K budget i B2 C2 :=
+  ⟨h.1.mono hB, h.2.mono hC⟩
+
+private theorem nb_wire {i n m B : ℕ} {e : WireExpr} (hx : D.nodes[i]? = some (.wire n m e))
+    (hnd : e.Nondeg) (hfan : e.fanout ≤ B) : NodeBounds D K budget i B 1 :=
+  ⟨(outPreBound_wire hx hnd).mono hfan, argPrevOk_wire hx⟩
+
+private theorem nb_wire1 {i n m : ℕ} {e : WireExpr} (hx : D.nodes[i]? = some (.wire n m e))
     (hnd : e.Nondeg := by simp [WireExpr.Nondeg])
-    (hfan : e.fanout ≤ 1 := by simp [WireExpr.fanout]) :
-    NodeBounds D K budget i 1 1 :=
+    (hfan : e.fanout ≤ 1 := by simp [WireExpr.fanout]) : NodeBounds D K budget i 1 1 :=
   nb_wire hx hnd hfan
 
-private theorem nb_leaf {D : AugDag} {K : DagCache} {budget i n : ℕ} {code : RawCode}
-    (hx : D.nodes[i]? = some (.leaf n code)) :
+private theorem nb_leaf {i n : ℕ} {code : RawCode} (hx : D.nodes[i]? = some (.leaf n code)) :
     NodeBounds D K budget i (max 1 code.2.length) 1 :=
-  ⟨outPreBound_mono (outPreBound_leaf hx) (le_max_right _ _), argPrevOk_leaf hx⟩
+  ⟨(outPreBound_leaf hx).mono (le_max_right _ _), argPrevOk_leaf hx⟩
 
-private theorem nb_rep {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
-    {budget i n k c B C : ℕ} (hx : D.nodes[i]? = some (.replicate n k c))
-    (hc : NodeBounds D K budget c B C) :
+private theorem nb_rep (hD : D.ChildrenEarlier) {i n k c B C : ℕ}
+    (hx : D.nodes[i]? = some (.replicate n k c)) (hc : NodeBounds D K budget c B C) :
     NodeBounds D K budget i B (C + 1) :=
   ⟨outPreBound_replicate hD hx hc.1, (argPrevOk_replicate hD hx hc.2).mono (by omega)⟩
 
-private theorem nb_comp {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {budget i n d c Bc Cc Bd Cd : ℕ}
-    (hx : D.nodes[i]? = some (.comp n d c)) (hBc : 1 ≤ Bc)
+private theorem nb_comp (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
+    {i n d c Bc Cc Bd Cd : ℕ} (hx : D.nodes[i]? = some (.comp n d c)) (hBc : 1 ≤ Bc)
     (hc : NodeBounds D K budget c Bc Cc) (hd : NodeBounds D K budget d Bd Cd) :
     NodeBounds D K budget i (Bc * Bd) (1 + Bc * Cd + Cc) :=
   ⟨outPreBound_comp_mul hD hx hBc hc.1 hd.1, argPrevOk_comp_mul hD hB hK hx hBc hc.1 hc.2 hd.2⟩
 
-private theorem nb_comp1 {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
-    {K : DagCache} (hK : K.Valid D) {budget i n d c Bd Cd : ℕ}
-    (hx : D.nodes[i]? = some (.comp n d c))
+private theorem nb_comp1 (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
+    {i n d c Bd Cd : ℕ} (hx : D.nodes[i]? = some (.comp n d c))
     (hc : NodeBounds D K budget c 1 1) (hd : NodeBounds D K budget d Bd Cd) :
     NodeBounds D K budget i Bd (Cd + 2) :=
   nb_mono (nb_comp hD hB hK hx le_rfl hc hd) (by simp) (by omega)
 
-private theorem nb_append {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
-    {budget i n l r Bl Cl Br Cr : ℕ} (hx : D.nodes[i]? = some (.append n l r))
+private theorem nb_append (hD : D.ChildrenEarlier) {i n l r Bl Cl Br Cr : ℕ}
+    (hx : D.nodes[i]? = some (.append n l r))
     (hl : NodeBounds D K budget l Bl Cl) (hr : NodeBounds D K budget r Br Cr) :
     NodeBounds D K budget i (Bl + Br) (1 + Cl + Cr) :=
   ⟨outPreBound_append hD hx hl.1 hr.1, argPrevOk_append hD hx hl.2 hr.2⟩
+
+end NodeBoundsHelpers
 
 theorem buildShiftRows_invariants {Dg : AugDag} (hD : Dg.ChildrenEarlier) (hB : Dg.WiresBounded)
     {K : DagCache} (hK : K.Valid Dg) {budget D S t : ℕ} {st : DagState}
@@ -1142,8 +979,7 @@ theorem buildShiftRows_invariants {Dg : AugDag} (hD : Dg.ChildrenEarlier) (hB : 
     let idx := (st.buildShiftRows D S t).2
     OutPreBound Dg K idx 2 ∧ ArgPrevOk Dg K budget idx 5 := by
   dsimp only [DagState.buildShiftRows] at hIn ⊢
-  set front := D + t * D
-  set inp := front + t * S
+  set front := D + t * D; set inp := front + t * S
   rcases hr1 : st.push (.wire front (t * D) idE) with ⟨s1, pre⟩
   rcases hr2 : s1.push (.wire inp front idE) with ⟨s2, ca⟩
   rcases hr3 : s2.push (.comp inp pre ca) with ⟨s3, left⟩
@@ -1161,8 +997,7 @@ theorem buildPrepare_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
     OutPreBound D K idx (1 + (w + 2) * (2 * (r * w + (w + 1)) + 2)) ∧
       ArgPrevOk D K budget idx (w + 14) := by
   dsimp only [DagState.buildPrepare] at hIn ⊢
-  set rowW := (r + 2) * k
-  set inp := t * rowW + t * (w + 1)
+  set rowW := (r + 2) * k; set inp := t * rowW + t * (w + 1)
   rcases hr1 : st.push (.wire inp (t * rowW) idE) with ⟨s1, rows⟩
   rcases hr2 : s1.push (.wire inp (t * (w + 1)) (shiftE (t * rowW))) with ⟨s2, slots⟩
   rcases hr3 : s2.push (.wire rowW (2 * k) idE) with ⟨s3, hp⟩
@@ -1180,21 +1015,20 @@ theorem buildPrepare_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wi
   obtain ⟨-, h1x, h2x, h3x, h4x, h5x, h6x, h7x, h8x, h9x, h10x, h11x, h12x⟩ :=
     dag_pushes hIn [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9, hr10, hr11, hr12]
   have h1 := nb_wire1 (K := K) (budget := budget) h1x
-  have h5 := nb_comp1 hD hB hK h5x h1 (nb_rep hD h4x (nb_wire1 h3x))
   have h6 := nb_wire (K := K) (budget := budget) h6x
     (DagWires.nondeg_regPinsExpr hk) (DagWires.fanout_regPinsExpr w k)
   have h9 := nb_append hD h9x (nb_comp1 hD hB hK h8x h1 (nb_rep hD h7x h6)) (nb_wire1 h2x)
   have h10 := nb_wire (K := K) (budget := budget) h10x
     (DagWires.nondeg_rowPinsExpr t (Nat.mul_pos hr hw) (by omega))
     (DagWires.fanout_rowPinsExpr (r * w) (w + 1) t)
-  have h11 := nb_comp hD hB hK h11x (by omega) h9 h10
-  exact nb_mono (nb_append hD h12x h5 h11) le_rfl (by omega)
+  exact nb_mono (nb_append hD h12x (nb_comp1 hD hB hK h5x h1 (nb_rep hD h4x (nb_wire1 h3x)))
+    (nb_comp hD hB hK h11x (by omega) h9 h10)) le_rfl (by omega)
 
 theorem buildInstructionDecoder_extends (s : DagState) (w : ℕ) :
     s.Extends (s.buildInstructionDecoder w).1 := by
   dsimp only [DagState.buildInstructionDecoder]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
+  repeat refine .trans ?_ (DagState.push_extends ..)
+  exact .refl _
 
 theorem buildInstructionDecoder_invariants {D : AugDag}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
@@ -1203,8 +1037,7 @@ theorem buildInstructionDecoder_invariants {D : AugDag}
     let idx := (st.buildInstructionDecoder w).2
     OutPreBound D K idx 33 ∧ ArgPrevOk D K budget idx 5 := by
   dsimp only [DagState.buildInstructionDecoder] at hIn ⊢
-  set argsW := w + (w + w)
-  set inp := 5 + argsW
+  set argsW := w + (w + w); set inp := 5 + argsW
   rcases hr1 : st.push (.leaf 5 (mintermCircuit 5).code) with ⟨s1, mt⟩
   rcases hr2 : s1.push (.wire inp 5 idE) with ⟨s2, ca⟩
   rcases hr3 : s2.push (.comp inp mt ca) with ⟨s3, left⟩
@@ -1220,8 +1053,8 @@ theorem buildInstructionDecoder_invariants {D : AugDag}
 theorem buildFetchRaw_extends (s : DagState) (w ticks : ℕ) (L : ClockLeaves) :
     s.Extends (s.buildFetchRaw w ticks L).1 := by
   dsimp only [DagState.buildFetchRaw]
-  exact (buildCompactLookupRaw_extends _ _ _ _).trans ((buildInstructionDecoder_extends _ _).trans
-    ((DagState.push_extends _ _).trans (DagState.push_extends _ _)))
+  exact (buildCompactLookupRaw_extends ..).trans ((buildInstructionDecoder_extends ..).trans
+    ((DagState.push_extends ..).trans (DagState.push_extends ..)))
 
 theorem buildFetchRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget w ticks : ℕ} {L : ClockLeaves} {st : DagState}
@@ -1235,22 +1068,18 @@ theorem buildFetchRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
     OutPreBound D K idx 33 ∧
       ArgPrevOk D K budget idx (R * (10 * d * d + 58 * d + 4 * v + 19) + 12) := by
   dsimp only [DagState.buildFetchRaw] at hIn ⊢
-  set k := pcBits L.progLen
-  set v := 5 + (w + (w + w))
-  set R := k + 1 + v
-  set d := batchLookupCircuit.depth ticks k
+  set k := pcBits L.progLen; set v := 5 + (w + (w + w))
+  set R := k + 1 + v; set d := batchLookupCircuit.depth ticks k
   rcases hr1 : st.buildCompactLookupRaw w ticks L with ⟨s1, cl⟩
   rcases hr2 : s1.buildInstructionDecoder w with ⟨s2, dec⟩
   rcases hr3 : s2.push (.replicate v ticks dec) with ⟨s3, rep⟩
   rcases hr4 : s3.push (.comp (ticks * k) rep cl) with ⟨s4, idx⟩
   simp only [hr1, hr2, hr3, hr4] at hIn ⊢
   obtain ⟨hIn2, h3x, h4x⟩ := dag_pushes hIn [hr3, hr4]
-  have hIn1 : s1.InDag D := (buildInstructionDecoder_extends ..).inDag (by rw [hr2]; exact hIn2)
-  have hCL := buildCompactLookupRaw_invariants hD hB hK hbg hticks (by rw [hr1]; exact hIn1)
-  rw [hr1] at hCL; dsimp only at hCL
-  have hDec := buildInstructionDecoder_invariants hD hB hK (budget := budget)
-    (by rw [hr2]; exact hIn2)
-  rw [hr2] at hDec; dsimp only at hDec
+  have hIn1 := (buildInstructionDecoder_extends ..).inDag (by rw [hr2]; exact hIn2)
+  have_build hCL := hr1 hIn1 (buildCompactLookupRaw_invariants hD hB hK hbg hticks)
+  have_build hDec := hr2 hIn2
+    (buildInstructionDecoder_invariants hD hB hK (budget := budget))
   exact nb_mono (nb_comp hD hB hK h4x le_rfl hCL.2 (nb_rep hD h3x hDec)) (by omega)
     (by change 1 + 1 * 6 + (R * (10 * d * d + 58 * d + 4 * v + 19) + 5) ≤ _; omega)
 
@@ -1267,11 +1096,8 @@ theorem buildFetchRowsRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB :
     let Cft := R * (10 * d * d + 58 * d + 4 * v + 19) + 12
     OutPreBound D K idx (Bad * 33) ∧ ArgPrevOk D K budget idx (Bad * Cft + 3) := by
   dsimp only [DagState.buildFetchRowsRaw] at hIn ⊢
-  set Bad := max 1 L.addrCode.2.length
-  set kp := pcBits L.progLen
-  set v := 5 + (w + (w + w))
-  set R := kp + 1 + v
-  set d := batchLookupCircuit.depth ticks kp
+  set Bad := max 1 L.addrCode.2.length; set kp := pcBits L.progLen; set v := 5 + (w + (w + w))
+  set R := kp + 1 + v; set d := batchLookupCircuit.depth ticks kp
   set Cft := R * (10 * d * d + 58 * d + 4 * v + 19) + 12
   rcases hr1 : st.push (.leaf (2 * k) L.addrCode) with ⟨s1, ad⟩
   rcases hr2 : s1.push (.replicate (2 * k) ticks ad) with ⟨s2, rep⟩
@@ -1279,10 +1105,9 @@ theorem buildFetchRowsRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB :
   rcases hr4 : s3.push (.comp (ticks * (2 * k)) ft rep) with ⟨s4, idx⟩
   simp only [hr1, hr2, hr3, hr4] at hIn ⊢
   obtain ⟨hIn3, h4x⟩ := hIn.of_push hr4
-  have hIn2 : s2.InDag D := (buildFetchRaw_extends ..).inDag (by rw [hr3]; exact hIn3)
-  obtain ⟨-, h1x, h2x⟩ := dag_pushes hIn2 [hr1, hr2]
-  have hFt := buildFetchRaw_invariants hD hB hK hbg hticks (by rw [hr3]; exact hIn3)
-  rw [hr3] at hFt; dsimp only at hFt
+  obtain ⟨-, h1x, h2x⟩ :=
+    dag_pushes ((buildFetchRaw_extends ..).inDag (by rw [hr3]; exact hIn3)) [hr1, hr2]
+  have_build hFt := hr3 hIn3 (buildFetchRaw_invariants hD hB hK hbg hticks)
   exact nb_mono (nb_comp hD hB hK h4x (le_max_left _ _) (nb_rep hD h2x (nb_leaf h1x)) hFt)
     le_rfl (by change 1 + Bad * Cft + 2 ≤ Bad * Cft + 3; omega)
 
@@ -1293,8 +1118,7 @@ theorem buildJointRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.W
     OutPreBound D K idx (max 1 L.familyCode.2.length + max 1 L.aluCode.2.length) ∧
       ArgPrevOk D K budget idx 5 := by
   dsimp only [DagState.buildJointRaw] at hIn ⊢
-  set inp := aluWidth w + (r * w + (w + 1))
-  set aluIn := aluWidth w + r * w
+  set inp := aluWidth w + (r * w + (w + 1)); set aluIn := aluWidth w + r * w
   rcases hr1 : st.push (.leaf inp L.familyCode) with ⟨s1, fam⟩
   rcases hr2 : s1.push (.leaf aluIn L.aluCode) with ⟨s2, aluN⟩
   rcases hr3 : s2.push (.wire inp aluIn idE) with ⟨s3, pins⟩
@@ -1315,8 +1139,7 @@ theorem buildAfterFetch_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D
     OutPreBound D K idx (Bmid * Bc) ∧
       ArgPrevOk D K budget idx (1 + Bmid * (Cc + 1) + (Brom + Crom + 6)) := by
   dsimp only [DagState.buildAfterFetch] at hIn ⊢
-  set inp := t * a + t * n
-  set Bmid := (Brom + 1) * (2 * (q + n) + 2)
+  set inp := t * a + t * n; set Bmid := (Brom + 1) * (2 * (q + n) + 2)
   rcases hr1 : st.push (.wire inp (t * a) idE) with ⟨s1, ca⟩
   rcases hr2 : s1.push (.comp inp rom ca) with ⟨s2, left⟩
   rcases hr3 : s2.push (.wire inp (t * n) (shiftE (t * a))) with ⟨s3, right⟩
@@ -1366,8 +1189,7 @@ theorem buildRowAux_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
     OutPreBound D K idx ((2 + Bns) * (2 * (Dw + (Dw + S)) + 2)) ∧
       ArgPrevOk D K budget idx (2 + Bns + 20) := by
   dsimp only [DagState.buildRowAux] at hIn ⊢
-  set inp := PublicClock.clockWidth Dw S t
-  set Bns := 2 * (2 * (Dw + S) + 2)
+  set inp := PublicClock.clockWidth Dw S t; set Bns := 2 * (2 * (Dw + S) + 2)
   rcases hr1 : st.buildShiftRows Dw S t with ⟨s1, sh⟩
   rcases hr2 : s1.push (.wire (t * Dw + t * S) (t * Dw) idE) with ⟨s2, ca1⟩
   rcases hr3 : s2.push (.comp inp ca1 sh) with ⟨s3, prior⟩
@@ -1378,28 +1200,26 @@ theorem buildRowAux_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
   rcases hr8 : s7.buildJoin inp t Dw S next slots with ⟨s8, ns⟩
   rcases hr9 : s8.buildJoin inp t Dw (Dw + S) prior ns with ⟨s9, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9] at hIn ⊢
-  have hIn8 : s8.InDag D := (PureBuilder.buildJoin ..).inDag hr9 hIn
-  have hIn7 : s7.InDag D := (PureBuilder.buildJoin ..).inDag hr8 hIn8
+  have hIn8 := (PureBuilder.buildJoin ..).inDag hr9 hIn
+  have hIn7 := (PureBuilder.buildJoin ..).inDag hr8 hIn8
   obtain ⟨hIn1, h2x, h3x, h4x, h5x, h6x, h7x⟩ := dag_pushes hIn7 [hr2, hr3, hr4, hr5, hr6, hr7]
-  have hSh := buildShiftRows_invariants hD hB hK (budget := budget) (by rw [hr1]; exact hIn1)
-  rw [hr1] at hSh; dsimp only at hSh
+  have_build hSh := hr1 hIn1 (buildShiftRows_invariants hD hB hK (budget := budget))
   have h3 : NodeBounds D K budget prior 2 8 :=
     nb_mono (nb_comp hD hB hK h3x (by omega) hSh (nb_wire1 h2x)) (by omega) (by omega)
   have h6 := nb_comp1 (budget := budget) hD hB hK h6x (nb_wire1 h5x) (nb_wire1 h4x)
   have h7 := nb_wire1 (K := K) (budget := budget) h7x
-  have hNs := buildJoin_invariants hD hB hK hDw hS (by omega) h6.1 h6.2 h7.1 h7.2
-    (by rw [hr8]; exact hIn8)
-  rw [hr8] at hNs; dsimp only at hNs
-  have hRes := buildJoin_invariants hD hB hK (a := Dw) (b := Dw + S) hDw (by omega) (by omega)
-    h3.1 h3.2 hNs.1 hNs.2 (by rw [hr9]; exact hIn)
-  rw [hr9] at hRes; dsimp only at hRes
+  have_build hNs := hr8 hIn8
+    (buildJoin_invariants hD hB hK hDw hS (by omega) h6.1 h6.2 h7.1 h7.2)
+  have_build hRes := hr9 hIn
+    (buildJoin_invariants hD hB hK (a := Dw) (b := Dw + S) hDw (by omega) (by omega)
+      h3.1 h3.2 hNs.1 hNs.2)
   exact ⟨hRes.1, hRes.2.mono (by omega)⟩
 
 theorem buildComparisonBankRaw_extends (s : DagState) (r w k : ℕ) (L : ClockLeaves) :
     s.Extends (s.buildComparisonBankRaw r w k L).1 := by
   dsimp only [DagState.buildComparisonBankRaw]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
+  repeat refine .trans ?_ (DagState.push_extends ..)
+  exact .refl _
 
 theorem buildComparisonBankRaw_invariants {D : AugDag}
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
@@ -1414,8 +1234,7 @@ theorem buildComparisonBankRaw_invariants {D : AugDag}
   dsimp only [DagState.buildComparisonBankRaw] at hIn ⊢
   set inp := OutputBuses.actionWidth r w +
     (OutputBuses.rowWidth r k + (OutputBuses.rowWidth r k + (w + 1)))
-  set Ball := max 1 L.allInputsCode.2.length
-  set Bsel := max 1 L.selCode.2.length
+  set Ball := max 1 L.allInputsCode.2.length; set Bsel := max 1 L.selCode.2.length
   rcases hr1 : st.push (.leaf inp L.allInputsCode) with ⟨s1, allN⟩
   rcases hr2 : s1.push (.leaf (13 * k) L.selCode) with ⟨s2, selN⟩
   rcases hr3 : s2.push (.leaf (10 * k) L.cmpCode) with ⟨s3, cmpN⟩
@@ -1433,8 +1252,8 @@ theorem buildComparisonBankRaw_invariants {D : AugDag}
 theorem buildEmitRowRaw_extends (s : DagState) (r w k : ℕ) (L : ClockLeaves) :
     s.Extends (s.buildEmitRowRaw r w k L).1 := by
   dsimp only [DagState.buildEmitRowRaw]
-  repeat refine DagState.Extends.trans ?_ (DagState.push_extends _ _)
-  exact DagState.Extends.refl _
+  repeat refine .trans ?_ (DagState.push_extends ..)
+  exact .refl _
 
 theorem buildEmitRowRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget r w k : ℕ} {L : ClockLeaves} {st : DagState}
@@ -1446,10 +1265,9 @@ theorem buildEmitRowRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D
     (OutputBuses.rowWidth r k + (OutputBuses.rowWidth r k + (w + 1)))
   rcases hr1 : st.push (.wire inp (k + OutputBuses.packetWidth w) (DagWires.emitterPinsExpr r w k))
     with ⟨s1, pins⟩
-  rw [hr1] at hIn; dsimp only at hIn ⊢
   rcases hr2 : s1.push (.leaf (k + OutputBuses.packetWidth w) L.emitCode) with ⟨s2, em⟩
   rcases hr3 : s2.push (.comp inp em pins) with ⟨s3, idx⟩
-  simp only [hr2, hr3] at hIn ⊢
+  simp only [hr1, hr2, hr3] at hIn ⊢
   obtain ⟨-, h1x, h2x, h3x⟩ := dag_pushes hIn [hr1, hr2, hr3]
   have h1 := nb_wire (K := K) (budget := budget) (B := 2) h1x
     (DagWires.nondeg_emitterPinsExpr r w k) (DagWires.fanout_emitterPinsExpr r w k).le
@@ -1494,37 +1312,28 @@ theorem buildActionClockRaw_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB
     OutPreBound D K idx (actionClockOutPreBound L r w) ∧
       ArgPrevOk D K budget idx (actionClockArgPrevBound L r w t) := by
   dsimp only [DagState.buildActionClockRaw] at hIn ⊢
-  set rowW := (r + 2) * k
-  set inp := (rowW + t * rowW) + t * (w + 1)
+  set rowW := (r + 2) * k; set inp := (rowW + t * rowW) + t * (w + 1)
   set midIn := t * rowW + t * (w + 1)
   rcases hr1 : st.buildShiftRows rowW (w + 1) t with ⟨s1, sh⟩
   rcases hr2 : s1.buildPrepare r w k t with ⟨s2, pr⟩
   rcases hr3 : s2.buildFetchRowsRaw w k t L with ⟨s3, fr⟩
   rcases hr4 : s3.buildJointRaw r w L with ⟨s4, jt⟩
-  simp only [hr1, hr2, hr3, hr4] at hIn ⊢
-  rcases hr5 : s4.buildAfterFetch (2 * k) (aluWidth w) (r * w + (w + 1)) t fr jt
-    with ⟨s5, fa⟩
-  rw [hr5] at hIn; dsimp only at hIn ⊢
+  rcases hr5 : s4.buildAfterFetch (2 * k) (aluWidth w) (r * w + (w + 1)) t fr jt with ⟨s5, fa⟩
   rcases hr6 : s5.push (.comp midIn fa pr) with ⟨s6, fromR⟩
   rcases hr7 : s6.push (.comp inp fromR sh) with ⟨s7, idx⟩
-  simp only [hr6, hr7] at hIn ⊢
+  simp only [hr1, hr2, hr3, hr4, hr5, hr6, hr7] at hIn ⊢
   obtain ⟨hIn5, h6x, h7x⟩ := dag_pushes hIn [hr6, hr7]
-  have hIn4 : s4.InDag D := (PureBuilder.buildAfterFetch ..).inDag hr5 hIn5
-  have hIn3 : s3.InDag D := (PureBuilder.buildJointRaw ..).inDag hr4 hIn4
-  have hIn2 : s2.InDag D := (PureBuilder.buildFetchRowsRaw ..).inDag hr3 hIn3
-  have hIn1 : s1.InDag D := (PureBuilder.buildPrepare ..).inDag hr2 hIn2
-  have hSh := buildShiftRows_invariants hD hB hK (budget := budget) (by rw [hr1]; exact hIn1)
-  rw [hr1] at hSh; dsimp only at hSh
-  have hPr := buildPrepare_invariants hD hB hK (budget := budget) hr hw hk (by rw [hr2]; exact hIn2)
-  rw [hr2] at hPr; dsimp only at hPr
-  have hFr := buildFetchRowsRaw_invariants hD hB hK hbg ht (by rw [hr3]; exact hIn3)
-  rw [hr3] at hFr; dsimp only at hFr
-  have hJt := buildJointRaw_invariants hD hB hK (budget := budget) (by rw [hr4]; exact hIn4)
-  rw [hr4] at hJt; dsimp only at hJt
-  have hFa := buildAfterFetch_invariants hD hB hK (a := 2 * k) (q := aluWidth w)
-    (n := r * w + (w + 1)) (t := t) (by unfold aluWidth; omega) (by omega)
-    hFr.1 hFr.2 hJt.1 hJt.2 (by rw [hr5]; exact hIn5)
-  rw [hr5] at hFa; dsimp only at hFa
+  have hIn4 := (PureBuilder.buildAfterFetch ..).inDag hr5 hIn5
+  have hIn3 := (PureBuilder.buildJointRaw ..).inDag hr4 hIn4
+  have hIn2 := (PureBuilder.buildFetchRowsRaw ..).inDag hr3 hIn3
+  have hIn1 := (PureBuilder.buildPrepare ..).inDag hr2 hIn2
+  have_build hSh := hr1 hIn1 (buildShiftRows_invariants hD hB hK (budget := budget))
+  have_build hPr := hr2 hIn2 (buildPrepare_invariants hD hB hK (budget := budget) hr hw hk)
+  have_build hFr := hr3 hIn3 (buildFetchRowsRaw_invariants hD hB hK hbg ht)
+  have_build hJt := hr4 hIn4 (buildJointRaw_invariants hD hB hK (budget := budget))
+  have_build hFa := hr5 hIn5 (buildAfterFetch_invariants hD hB hK (a := 2 * k)
+    (q := aluWidth w) (n := r * w + (w + 1)) (t := t) (by unfold aluWidth; omega) (by omega)
+    hFr.1 hFr.2 hJt.1 hJt.2)
   exact nb_comp hD hB hK h7x (by omega) hSh (nb_comp hD hB hK h6x (by omega) hPr hFa)
 
 /-- Pure-data polynomial `OutPreBound` for `buildEventCircuitryRaw`. -/
@@ -1574,10 +1383,8 @@ theorem buildEventCircuitryRaw_invariants {D : AugDag}
     OutPreBound D K idx (eventCircuitryOutPreBound L r w k) ∧
       ArgPrevOk D K budget idx (eventCircuitryArgPrevBound L r w k t) := by
   dsimp only [DagState.buildEventCircuitryRaw] at hIn ⊢
-  set Dw := OutputBuses.rowWidth r k
-  set inp := PublicClock.clockWidth Dw (w + 1) t
-  set auxW := Dw + (Dw + (w + 1))
-  set rowIn := OutputBuses.actionWidth r w + auxW
+  set Dw := OutputBuses.rowWidth r k; set inp := PublicClock.clockWidth Dw (w + 1) t
+  set auxW := Dw + (Dw + (w + 1)); set rowIn := OutputBuses.actionWidth r w + auxW
   rcases hr1 : st.buildActionClockRaw r w k t L with ⟨s1, act⟩
   rcases hr2 : s1.buildRowAux Dw (w + 1) t with ⟨s2, aux⟩
   rcases hr3 : s2.buildJoin inp t (OutputBuses.actionWidth r w) auxW act aux with ⟨s3, joined⟩
@@ -1589,37 +1396,26 @@ theorem buildEventCircuitryRaw_invariants {D : AugDag}
   rcases hr9 : s8.push (.comp inp both joined) with ⟨s9, idx⟩
   simp only [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9] at hIn ⊢
   obtain ⟨hIn6, h7x, h8x, h9x⟩ := dag_pushes hIn [hr7, hr8, hr9]
-  have hIn5 : s5.InDag D := (buildEmitRowRaw_extends ..).inDag (by rw [hr6]; exact hIn6)
-  obtain ⟨hIn4, h5x⟩ := hIn5.of_push hr5
-  have hIn3 : s3.InDag D := (buildComparisonBankRaw_extends ..).inDag (by rw [hr4]; exact hIn4)
-  have hIn2 : s2.InDag D := (PureBuilder.buildJoin ..).inDag hr3 hIn3
-  have hIn1 : s1.InDag D := (PureBuilder.buildRowAux ..).inDag hr2 hIn2
-  have hAct := buildActionClockRaw_invariants hD hB hK hbg hr hw hk ht (by rw [hr1]; exact hIn1)
-  rw [hr1] at hAct; dsimp only at hAct
-  have hDwPos : 0 < Dw := Nat.mul_pos (by omega) hk
-  have hAux := buildRowAux_invariants hD hB hK (budget := budget) (Dw := Dw) (S := w + 1) (t := t)
-    hDwPos (by omega) (by rw [hr2]; exact hIn2)
-  rw [hr2] at hAux; dsimp only at hAux
-  have hActPos : 0 < OutputBuses.actionWidth r w := by simp [OutputBuses.actionWidth]
-  have hJoin := buildJoin_invariants hD hB hK (a := OutputBuses.actionWidth r w) (b := auxW)
-    hActPos (by omega)
+  obtain ⟨hIn4, h5x⟩ :=
+    ((buildEmitRowRaw_extends ..).inDag (by rw [hr6]; exact hIn6)).of_push hr5
+  have hIn3 := (buildComparisonBankRaw_extends ..).inDag (by rw [hr4]; exact hIn4)
+  have hIn2 := (PureBuilder.buildJoin ..).inDag hr3 hIn3
+  have hIn1 := (PureBuilder.buildRowAux ..).inDag hr2 hIn2
+  have_build hAct := hr1 hIn1 (buildActionClockRaw_invariants hD hB hK hbg hr hw hk ht)
+  have_build hAux := hr2 hIn2 (buildRowAux_invariants hD hB hK (budget := budget)
+    (Dw := Dw) (S := w + 1) (t := t) (Nat.mul_pos (by omega) hk) (by omega))
+  have_build hJoin := hr3 hIn3 (buildJoin_invariants hD hB hK
+    (a := OutputBuses.actionWidth r w) (b := auxW) (by simp [OutputBuses.actionWidth]) (by omega)
     (le_trans (actionClockOutPreBound_pos L r w) (Nat.le_add_right _ _))
-    hAct.1 hAct.2 hAux.1 hAux.2 (by rw [hr3]; exact hIn3)
-  rw [hr3] at hJoin; dsimp only at hJoin
-  have hCb :=
-    buildComparisonBankRaw_invariants hD hB hK (budget := budget) (by rw [hr4]; exact hIn4)
-  rw [hr4] at hCb; dsimp only at hCb
-  have hEm := buildEmitRowRaw_invariants hD hB hK (budget := budget) (by rw [hr6]; exact hIn6)
-  rw [hr6] at hEm; dsimp only at hEm
+    hAct.1 hAct.2 hAux.1 hAux.2)
+  have_build hCb := hr4 hIn4 (buildComparisonBankRaw_invariants hD hB hK (budget := budget))
+  have_build hEm := hr6 hIn6 (buildEmitRowRaw_invariants hD hB hK (budget := budget))
   have hBoth : NodeBounds D K budget both _
       (max 1 L.allInputsCode.2.length * (max 1 L.selCode.2.length + 3) + 2 + 7) :=
     nb_mono (nb_append hD h8x (nb_rep hD h5x hCb) (nb_rep hD h7x hEm)) le_rfl (by omega)
-  have hBjoinPos : 1 ≤ (actionClockOutPreBound L r w +
-      (2 + 2 * (2 * (Dw + (w + 1)) + 2)) * (2 * (Dw + (Dw + (w + 1))) + 2)) *
-      (2 * (OutputBuses.actionWidth r w + auxW) + 2) :=
-    Nat.mul_pos
-      (lt_of_lt_of_le (actionClockOutPreBound_pos L r w) (Nat.le_add_right _ _)) (by omega)
-  exact nb_comp hD hB hK h9x hBjoinPos hJoin hBoth
+  exact nb_comp hD hB hK h9x (Nat.mul_pos
+    (lt_of_lt_of_le (actionClockOutPreBound_pos L r w) (Nat.le_add_right _ _)) (by omega))
+    hJoin hBoth
 
 theorem buildCheckMemorySlice_extends (s : DagState) (n checks t w adviceLen base : ℕ)
     (addrsSlice valsSlice : List ℕ) (out : ℕ) :
@@ -1627,10 +1423,9 @@ theorem buildCheckMemorySlice_extends (s : DagState) (n checks t w adviceLen bas
       (sliceState (s.buildCheckMemorySlice n checks t w adviceLen base
         addrsSlice valsSlice out)) := by
   dsimp only [DagState.buildCheckMemorySlice]
-  exact (DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
-    ((buildAdviceTraceCheckSlice_extends _ _ _ _ _ _ _ _).trans
-      ((DagState.push_extends _ _).trans ((DagState.push_extends _ _).trans
-        (DagState.push_extends _ _)))))
+  exact (DagState.push_extends ..).trans ((DagState.push_extends ..).trans
+    ((buildAdviceTraceCheckSlice_extends ..).trans ((DagState.push_extends ..).trans
+      ((DagState.push_extends ..).trans (DagState.push_extends ..)))))
 
 theorem buildCheckMemorySlice_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget n checks t w adviceLen base out Bout Cout : ℕ}
@@ -1647,37 +1442,30 @@ theorem buildCheckMemorySlice_invariants {D : AugDag} (hD : D.ChildrenEarlier) (
     let Capp := EventOutput.probeWidth w * Catc + 4
     OutPreBound D K idx (Bout * 2) ∧ ArgPrevOk D K budget idx (1 + Bout * Capp + Cout) := by
   dsimp only [DagState.buildCheckMemorySlice] at hIn ⊢
-  set outW := checks + t * EventOutput.outputWidth w
-  set d := Nat.clog 2 (adviceLen + t)
-  set RW := ((w + 1) + d) + (((w + 1) + (w + w)) + 1)
-  set Catc := 4 * RW * (49 * d + 80) + 2
+  set outW := checks + t * EventOutput.outputWidth w; set d := Nat.clog 2 (adviceLen + t)
+  set RW := ((w + 1) + d) + (((w + 1) + (w + w)) + 1); set Catc := 4 * RW * (49 * d + 80) + 2
   set Capp := EventOutput.probeWidth w * Catc + 4
   rcases hr1 : st.push (.wire outW outW idE) with ⟨s1, idOut⟩
-  rw [hr1] at hIn; dsimp only at hIn ⊢
   rcases hr2 : s1.push (.wire outW (t * EventOutput.probeWidth w) (DagWires.probePinsExpr checks w))
     with ⟨s2, pins⟩
-  rw [hr2] at hIn; dsimp only at hIn ⊢
   rcases hr3 : s2.buildAdviceTraceCheckSlice (w + 1) w t adviceLen base addrsSlice valsSlice
     with ⟨⟨s3, atc⟩, subIdx⟩
-  rw [hr3] at hIn; dsimp only at hIn ⊢
   rcases hr4 : s3.push (.comp outW atc pins) with ⟨s4, chk⟩
   rcases hr5 : s4.push (.append outW idOut chk) with ⟨s5, app⟩
   rcases hr6 : s5.push (.comp n app out) with ⟨s6, idx⟩
-  simp only [hr4, hr5, hr6] at hIn ⊢
+  simp only [hr1, hr2, hr3, hr4, hr5, hr6] at hIn ⊢
   obtain ⟨hIn3, h4x, h5x, h6x⟩ := dag_pushes hIn [hr4, hr5, hr6]
-  have hIn2 : s2.InDag D := (buildAdviceTraceCheckSlice_extends ..).inDag (by rw [hr3]; exact hIn3)
-  obtain ⟨-, h1x, h2x⟩ := dag_pushes hIn2 [hr1, hr2]
-  have hATC := buildAdviceTraceCheckSlice_invariants hD hB hK hbg hd (by rw [hr3]; exact hIn3)
-  rw [hr3] at hATC; dsimp only at hATC
+  obtain ⟨-, h1x, h2x⟩ :=
+    dag_pushes ((buildAdviceTraceCheckSlice_extends ..).inDag (by rw [hr3]; exact hIn3)) [hr1, hr2]
+  have_build hATC := hr3 hIn3 (buildAdviceTraceCheckSlice_invariants hD hB hK hbg hd)
   have h2 := nb_wire (K := K) (budget := budget) (B := EventOutput.probeWidth w) h2x
     (DagWires.nondeg_probePinsExpr checks w) (DagWires.fanout_probePinsExpr checks w).le
   have h4 : NodeBounds D K budget chk 1 (EventOutput.probeWidth w * Catc + 2) :=
     ⟨outPreBound_comp_allGates hD h4x hATC.1 hATC.2.1,
       (argPrevOk_comp_mul hD hB hK h4x (by simp [EventOutput.probeWidth]) h2.1 h2.2 hATC.2.2).mono
         (by change 1 + EventOutput.probeWidth w * Catc + 1 ≤ _; omega)⟩
-  have h5 : NodeBounds D K budget app 2 Capp :=
-    nb_mono (nb_append hD h5x (nb_wire1 h1x) h4) le_rfl (by omega)
-  exact nb_comp hD hB hK h6x hBoutPos ⟨hBout, hCout⟩ h5
+  exact nb_comp hD hB hK h6x hBoutPos ⟨hBout, hCout⟩
+    (nb_mono (nb_append hD h5x (nb_wire1 h1x) h4) le_rfl (by omega))
 
 theorem buildClockOutputs_invariants {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {budget x y n orig writ Bo Co Bw Cw : ℕ} {st : DagState}
@@ -1717,30 +1505,20 @@ theorem writerFits_d_wchk_le {r W n t : ℕ} (hW : 1 ≤ W) (h : WriterFits r W 
   have hbase_ge : t * (2 * W + 9) + (2 * W + 2) ≤ writerBase r W t := by
     simp only [writerBase, writerInput, commandSource, EventOutput.outputWidth,
       EventOutput.probeWidth, Nat.zero_add, Nat.mul_one]
-    have hmul : t * (2 * W + 9) ≤ t * (r + 2) + t * (W + 1 + W + 1 + 3) + 2 * t := by
-      have : t * (2 * W + 9) = t * 2 + t * (W + 1 + W + 1 + 3) + 2 * t := by ring
-      have hr : t * 2 ≤ t * (r + 2) := Nat.mul_le_mul_left t (by omega)
-      omega
+    have : t * (2 * W + 9) = t * 2 + t * (W + 1 + W + 1 + 3) + 2 * t := by ring
+    have := Nat.mul_le_mul_left t (show 2 ≤ r + 2 by omega)
     omega
   have h8base : (16 * W + 57) * t + 11 ≤ 8 * writerBase r W t := by
-    have h1 : 8 * (t * (2 * W + 9) + (2 * W + 2)) ≤ 8 * writerBase r W t :=
-      Nat.mul_le_mul_left 8 hbase_ge
-    have h2 : (16 * W + 57) * t + 11 ≤ 8 * (t * (2 * W + 9) + (2 * W + 2)) := by
-      have : 8 * (t * (2 * W + 9) + (2 * W + 2)) = (16 * W + 72) * t + (16 * W + 16) := by ring
-      have : (16 * W + 57) * t ≤ (16 * W + 72) * t := Nat.mul_le_mul_right t (by omega)
-      omega
-    exact h2.trans h1
-  have hn8 : 5 * (n / 8) ≤ 5 * 2 ^ W := by
-    have h1 : n / 8 ≤ (t + 2) * (n / 8) := by
-      simpa using Nat.mul_le_mul_right (n / 8) (show 1 ≤ t + 2 by omega)
+    have := Nat.mul_le_mul_left 8 hbase_ge
+    have : 8 * (t * (2 * W + 9) + (2 * W + 2)) = (16 * W + 72) * t + (16 * W + 16) := by ring
+    have := Nat.mul_le_mul_right t (show 16 * W + 57 ≤ 16 * W + 72 by omega)
     omega
-  have hsum : (t * 3 + writerTicks W n t) + Jobs.Writer.StreamPipeline.bitCount W n t ≤
-      2 ^ (W + 4) := by
-    have hpow : 2 ^ (W + 4) = 16 * 2 ^ W := by rw [pow_add]; ring
-    have hwt : t * 3 + writerTicks W n t = (16 * W + 57) * t + 5 * (n / 8) + 11 := by
-      unfold writerTicks; ring
-    omega
-  exact (Nat.clog_le_iff_le_pow (by decide)).2 hsum
+  have hn8 : n / 8 ≤ (t + 2) * (n / 8) := by
+    simpa using Nat.mul_le_mul_right (n / 8) (show 1 ≤ t + 2 by omega)
+  have hpow : 2 ^ (W + 4) = 16 * 2 ^ W := by rw [pow_add]; ring
+  have hwt : t * 3 + writerTicks W n t = (16 * W + 57) * t + 5 * (n / 8) + 11 := by
+    unfold writerTicks; ring
+  exact (Nat.clog_le_iff_le_pow (by decide)).2 (by omega)
 
 /-- Pure-data polynomial `OutPreBound` for `buildAugmentedGraphRaw`. -/
 def augOutPreBound (origL writL : ClockLeaves) (r w n t pc : ℕ) : ℕ :=
@@ -1790,17 +1568,13 @@ theorem buildAugmentedGraphRaw_invariants {origL writL : ClockLeaves}
       ArgPrevOk D K 4 D.root (augRemBound origL writL r w n t pc adviceLen) := by
   subst hEq
   dsimp only [DagState.buildAugmentedGraphRaw, augOutPreBound, augRemBound] at hD hB hK ⊢
-  set W := w + 1
-  set kOrig := RowAdjacency.busWidth r W pc t
-  set u := writerTicks W n t
+  set W := w + 1; set kOrig := RowAdjacency.busWidth r W pc t; set u := writerTicks W n t
   set kWriter := RowAdjacency.busWidth 40 W 0 u
   set x := PublicClock.clockWidth (OutputBuses.rowWidth r kOrig) (W + 1) t
   set y := PublicClock.clockWidth (OutputBuses.rowWidth 40 kWriter) (W + 1) u
-  set o := t * ((r + 2) * 1) + t * EventOutput.outputWidth W + 1
-  set c := u * ((40 + 2) * 1)
+  set o := t * ((r + 2) * 1) + t * EventOutput.outputWidth W + 1; set c := u * ((40 + 2) * 1)
   set v := c + u * EventOutput.outputWidth W
-  set nReads := Jobs.Writer.StreamPipeline.bitCount W n t
-  set outW := (o + v) + nReads
+  set nReads := Jobs.Writer.StreamPipeline.bitCount W n t; set outW := (o + v) + nReads
   rcases hr1 : DagState.empty.buildEventCircuitryRaw r W kOrig t origL with ⟨s1, origClock⟩
   rcases hr2 : s1.buildCheckMemorySlice x (t * ((r + 2) * 1)) t W adviceLen base addrsSlice
       valsSlice origClock with ⟨⟨s2, orig⟩, subIdx⟩
@@ -1817,80 +1591,57 @@ theorem buildAugmentedGraphRaw_invariants {origL writL : ClockLeaves}
   rw [hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9, hr10] at hD hB hK
   dsimp only at hD hB hK ⊢
   set D := s10.toDag root
-  have hIn10 : s10.InDag D := ⟨le_rfl, fun _ _ => rfl⟩
-  obtain ⟨hIn7, h8x, h9x, h10x⟩ := dag_pushes hIn10 [hr8, hr9, hr10]
-  have hIn6 : s6.InDag D := (PureBuilder.buildAugmentedWriterCheck ..).inDag hr7 hIn7
-  obtain ⟨hIn4, h5x, h6x⟩ := dag_pushes hIn6 [hr5, hr6]
-  have hIn3 : s3.InDag D := (PureBuilder.buildClockOutputs ..).inDag hr4 hIn4
-  have hIn2 : s2.InDag D := (PureBuilder.buildEventCircuitryRaw ..).inDag hr3 hIn3
-  have hIn1 : s1.InDag D := (buildCheckMemorySlice_extends ..).inDag (by rw [hr2]; exact hIn2)
-  have hkOrig : 0 < kOrig := by simp [kOrig, RowAdjacency.busWidth]
-  have hkWriter : 0 < kWriter := by simp [kWriter, RowAdjacency.busWidth]
-  have huPos : 1 ≤ u := by simp [u, writerTicks]
-  have hOrigClk := buildEventCircuitryRaw_invariants hD hB hK (budget := 4)
+  obtain ⟨hIn7, h8x, h9x, h10x⟩ :=
+    dag_pushes (⟨le_rfl, fun _ _ => rfl⟩ : s10.InDag D) [hr8, hr9, hr10]
+  obtain ⟨hIn4, h5x, h6x⟩ :=
+    dag_pushes ((PureBuilder.buildAugmentedWriterCheck ..).inDag hr7 hIn7) [hr5, hr6]
+  have hIn3 := (PureBuilder.buildClockOutputs ..).inDag hr4 hIn4
+  have hIn2 := (PureBuilder.buildEventCircuitryRaw ..).inDag hr3 hIn3
+  have hIn1 := (buildCheckMemorySlice_extends ..).inDag (by rw [hr2]; exact hIn2)
+  have_build hOrigClk := hr1 hIn1 (buildEventCircuitryRaw_invariants hD hB hK (budget := 4)
     (r := r) (w := W) (k := kOrig) (t := t) (L := origL)
-    (by omega) (by omega) (by omega) hkOrig (by omega) (by rw [hr1]; exact hIn1)
-  rw [hr1] at hOrigClk; dsimp only at hOrigClk
+    (by omega) (by omega) (by omega) (by simp [kOrig, RowAdjacency.busWidth]) (by omega))
   have hdAdv : 1 ≤ Nat.clog 2 (adviceLen + t) :=
     le_trans (by decide : 1 ≤ Nat.clog 2 2) (Nat.clog_mono_right 2 (by omega))
-  have hOrig := buildCheckMemorySlice_invariants hD hB hK (by omega) hdAdv
-    (eventCircuitryOutPreBound_pos origL r W kOrig) hOrigClk.1 hOrigClk.2 (by rw [hr2]; exact hIn2)
-  rw [hr2] at hOrig; dsimp only at hOrig
-  have hWrit := buildEventCircuitryRaw_invariants hD hB hK (budget := 4)
-    (r := 40) (w := W) (k := kWriter) (t := u) (L := writL)
-    (by omega) (by omega) (by omega) hkWriter huPos (by rw [hr3]; exact hIn3)
-  rw [hr3] at hWrit; dsimp only at hWrit
-  have hClk := buildClockOutputs_invariants hD hB hK hOrig.1 hOrig.2 hWrit.1 hWrit.2
-    (by rw [hr4]; exact hIn4)
-  rw [hr4] at hClk; dsimp only at hClk
+  have_build hOrig := hr2 hIn2 (buildCheckMemorySlice_invariants hD hB hK (by omega) hdAdv
+    (eventCircuitryOutPreBound_pos origL r W kOrig) hOrigClk.1 hOrigClk.2)
+  have_build hWrit := hr3 hIn3 (buildEventCircuitryRaw_invariants hD hB hK (budget := 4)
+    (r := 40) (w := W) (k := kWriter) (t := u) (L := writL) (by omega) (by omega) (by omega)
+    (by simp [kWriter, RowAdjacency.busWidth]) (by simp [u, writerTicks]))
+  have_build hClk := hr4 hIn4
+    (buildClockOutputs_invariants hD hB hK hOrig.1 hOrig.2 hWrit.1 hWrit.2)
   have hbasePos : 0 < writerBase r W t := by
-    simp only [writerBase, writerInput, commandSource, EventOutput.probeWidth]
-    omega
+    simp only [writerBase, writerInput, commandSource, EventOutput.probeWidth]; omega
   have hbaseLt : writerBase r W t + nReads ≤ 2 ^ (W + 1) := by
-    have h1 : writerBase r W t + nReads < 2 ^ W :=
+    have : writerBase r W t + nReads < 2 ^ W :=
       hfit.of_le (Nat.add_le_add_left (le_max_right _ _) _)
-    have h2 : 2 ^ W ≤ 2 ^ (W + 1) := Nat.pow_le_pow_right (by decide) (Nat.le_succ W)
+    have := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.le_succ W)
     omega
   have hsrcLt : ∀ j < t * 3, (DagWires.writerSourceExpr r W t).eval j < 2 ^ ((W + 1) - 1) := by
     intro j hj
-    have hev := DagWires.eval_writerSourceExpr r W t ⟨j, hj⟩
-    have hbase : Fits W (writerBase r W t) := hfit.of_le (Nat.le_add_right _ _)
-    have hlt := (writerSource r W t hbase ⟨j, hj⟩).isLt
-    have hlt2 : (writerSourceIndex r W t ⟨j, hj⟩).val < writerBase r W t := by
-      have hi := (writerSource r W t hbase ⟨j, hj⟩)
-      have h1 : (writerSourceIndex r W t ⟨j, hj⟩).val < writerInput r W t := by
-        let p := finProdFinEquiv.symm (⟨j, hj⟩ : Fin (t * 3))
-        have hp : p.1.val * EventOutput.outputWidth W + p.2.val <
-            t * EventOutput.outputWidth W := by
-          have hm := Nat.mul_le_mul_right (EventOutput.outputWidth W)
-            (show p.1.val + 1 ≤ t from p.1.isLt)
-          rw [Nat.add_mul] at hm
-          have hs : 3 ≤ EventOutput.outputWidth W := by simp [EventOutput.outputWidth]
-          have := p.2.isLt
-          omega
-        simpa only [writerSourceIndex, p, physicalCommandIndex_val, writerInput, commandSource,
-          Nat.zero_add, Nat.add_assoc] using
-            Nat.add_lt_add_left hp (t * ((r + 2) * 1) + EventOutput.probeWidth W)
-      simp only [writerBase]
-      omega
-    have hfitB : writerBase r W t < 2 ^ W := hbase
-    simpa [hev] using hlt2.trans hfitB
+    let p := finProdFinEquiv.symm (⟨j, hj⟩ : Fin (t * 3))
+    have hp := mul_add_lt_mul p.1.isLt
+      (p.2.isLt.trans_le (by simp [EventOutput.outputWidth] : 3 ≤ EventOutput.outputWidth W))
+    have h1 : (writerSourceIndex r W t ⟨j, hj⟩).val < writerInput r W t := by
+      simpa only [writerSourceIndex, p, physicalCommandIndex_val, writerInput, commandSource,
+        Nat.zero_add, Nat.add_assoc] using
+          Nat.add_lt_add_left hp (t * ((r + 2) * 1) + EventOutput.probeWidth W)
+    have hfitB : writerBase r W t < 2 ^ W := hfit.of_le (Nat.le_add_right _ _)
+    simpa [DagWires.eval_writerSourceExpr r W t ⟨j, hj⟩] using
+      (show (writerSourceIndex r W t ⟨j, hj⟩).val < writerBase r W t by
+        simp only [writerBase]; omega).trans hfitB
   have hdW : Nat.clog 2 ((t * 3 + u) + nReads) ≤ W + 4 := writerFits_d_wchk_le (by omega) hfit
-  have hRW : 2 + (W + 1) + (((W + 1) + Nat.clog 2 ((t * 3 + u) + nReads)) +
-      (((W + 1) + ((w + 1) + (w + 1))) + 1)) ≤ 5 * (((W + 1) + (w + 1)) + 1) := by
-    omega
-  have hWChk := buildAugmentedWriterCheck_nil_invariants hD hB hK (budget := 4)
-    (by omega) (by omega) (by omega) hbasePos hbaseLt hsrcLt hRW (by rw [hr7]; exact hIn7)
-  rw [hr7] at hWChk; dsimp only at hWChk
+  have_build hWChk := hr7 hIn7 (buildAugmentedWriterCheck_nil_invariants hD hB hK
+    (budget := 4) (a := W + 1) (w := w) (d_cmd := t * 3) (u := u) (n := nReads)
+    (by omega) (by omega) (by omega) hbasePos hbaseLt hsrcLt (by omega))
   have h6 := nb_wire (K := K) (budget := 4) (B := 4 + EventOutput.probeWidth W) h6x
     (DagWires.nondeg_writerInputsExpr _ _ _ _ _ (DagWires.nondeg_writerSourceExpr _ _ _))
     (by simp [W, DagWires.fanout_writerInputsExpr])
   have h8 : NodeBounds D K 4 chk 1 _ :=
     ⟨outPreBound_comp_allGates hD h8x hWChk.1 hWChk.2.1,
       argPrevOk_comp_mul hD hB hK h8x (by omega) h6.1 h6.2 hWChk.2.2⟩
-  have h9 := nb_append hD h9x (nb_wire1 h5x) h8
-  exact nb_mono (nb_comp hD hB hK h10x (by omega) hClk h9) le_rfl
-    (Nat.add_le_add_right
+  exact nb_mono (nb_comp hD hB hK h10x (by omega) hClk (nb_append hD h9x (nb_wire1 h5x) h8))
+    le_rfl (Nat.add_le_add_right
       (Nat.add_le_add_left (Nat.mul_le_mul_left _ (by dsimp only [W]; omega)) 1) _)
 
 /-- Combining `OutPreBound` and `ArgPrevOk` proves `prevConsumerWith` never returns `.unknown`. -/
