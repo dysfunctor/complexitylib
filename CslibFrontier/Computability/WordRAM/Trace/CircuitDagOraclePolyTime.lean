@@ -101,9 +101,6 @@ private theorem prevResult_max_miss_left (a : PrevResult) : PrevResult.miss.max 
 private theorem prevResult_max_miss_right (a : PrevResult) : a.max PrevResult.miss = a := by
   cases a <;> rfl
 
-private theorem size_mod_le (a b : ℕ) : (a % b).size ≤ a.size :=
-  Nat.size_le_size (Nat.mod_le a b)
-
 /-- Bounded helper for `dagBalArgPrev` output-preimage list `os` on `[lo, lo + len)`. -/
 def balOutPreList (D : AugDag) (K : DagCache) (outSteps cap f balNode bf lo len target : ℕ)
     (oLen off : ℕ) : List ℕ :=
@@ -147,25 +144,13 @@ private theorem balOutPreList_polyTime {γ : Type} {encIn : γ ↪ List Bool}
         (lo x) (len x) (target x) (oLen x) (off x))
       encIn (encList encNat) := by
   unfold balOutPreList
-  have hmin : ComputableInPolyTime (fun x => min (cap x) (oLen x)) encIn encUnary :=
-    binary_min_unary' hcap hoLen
-  have hrng' : ComputableInPolyTime (fun x => List.range (min (cap x) (oLen x))) encIn
-      (encList encNat) :=
-    range_binary.comp hmin
-  have hfilt : ComputableInPolyTime
-      (fun x => (List.range (min (cap x) (oLen x))).filter fun o =>
-        dagBalOutBounded (D x) (K x) (outSteps x) (f x) (balNode x) (bf x)
-          (lo x) (len x) o == some (target x))
-      encIn (encList encNat) := by
-    refine filterWithInput hrng' (test := fun x o =>
-        dagBalOutBounded (D x) (K x) (outSteps x) (f x) (balNode x) (bf x)
-          (lo x) (len x) o == some (target x)) ?_
-    poly_fields ⟨hp, ho⟩ from encProd encIn encNat
-    have hout := dagBalOutBounded_polyTime (hD.comp hp) (hK.comp hp) (hOS.comp hp)
-      (hf.comp hp) (hbal.comp hp) (hbf.comp hp) (hlo.comp hp) (hlen.comp hp) ho
-    exact optionNat_beq_some_polyTime hout (htg.comp hp)
-  refine mapWithInput hfilt (f := fun x o => off x + o) ?_
-  exact binary_add' (hoff.comp (fst encIn encNat)) (snd encIn encNat)
+  refine mapWithInput (filterWithInput (range_binary.comp (binary_min_unary' hcap hoLen)) ?_)
+    (binary_add' (hoff.comp (fst encIn encNat)) (snd encIn encNat))
+  poly_fields ⟨hp, ho⟩ from encProd encIn encNat
+  exact optionNat_beq_some_polyTime
+    (dagBalOutBounded_polyTime (hD.comp hp) (hK.comp hp) (hOS.comp hp)
+      (hf.comp hp) (hbal.comp hp) (hbf.comp hp) (hlo.comp hp) (hlen.comp hp) ho)
+    (htg.comp hp)
 
 /-- Return a hit at the enclosing node's offset, preserve an unknown result, and
 retry the left child only after a definite miss. -/
@@ -746,6 +731,19 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
           simp only [argPrevStep, Function.comp_apply, par, hbal, dagBalArgPrev, ite_eq_right hk0,
             ite_eq_right hlen1]
             at step ⊢
+          have dispatch {mode : ℕ} (os : List ℕ) (fFall : ℕ → PrevResult × ℕ)
+              (hFall : ∀ rem stk, Returns par S rem stk (resume mode rem stk) (fFall rem) 4)
+              (first : argPrevStep par (.balCall balNode fuel (bf + 1) (r + 1) lo len w k ts ks) =
+                match os with
+                | [] => .ret .miss r
+                    (.balOpList balNode fuel bf lo len w k ts mode aL aR sL op .miss [] :: ks)
+                | o :: tail => .call fuel r op o (k - (aL + aR))
+                    (.balOpList balNode fuel bf lo len w k ts mode aL aR sL op .miss tail :: ks))
+              (hos : os.length ≤ 2 * cap) :=
+            argPrevStep_balList_start (S := S)
+              (fOp := fun r1 u => D.argPrevDesc K D.allGates D.nodes.length 4 fuel r1 op u
+                (k - (aL + aR)))
+              (fun r1 o ks1 => hOpCall r1 o (k - (aL + aR)) ks1) hFall os r ks first (by omega)
           by_cases h1 : n + sL + sR ≤ w
           · rw [ite_eq_left h1] at step ⊢
             by_cases hkA : k ≤ aL + aR
@@ -755,105 +753,75 @@ private theorem argPrevStep_balCall_exact {D : AugDag} (hD : D.ChildrenEarlier)
               exact Returns.shift (by omega) (hOpCall r _ _ _) (hnext.trans step)
           · rw [ite_eq_right h1] at step ⊢
             by_cases h2 : n + sL ≤ w
-            · set os := if k ≤ aL + aR then []
-                else balOutPreList D K outSteps cap D.nodes.length balNode bf (lo + mid) lenR
-                  (w - sL) oR oL
-              have hosLen : os.length ≤ cap := by
-                dsimp only [os]; split_ifs
-                · simp
-                · exact balOutPreList_length_le ..
-              have hFall : ∀ rem stk, Returns par S rem stk (resume 0 rem stk)
-                  (if k ≤ aL then (.miss, rem) else
-                    let ans := child rem (lo + mid) lenR (w - sL) (min aR (k - aL))
-                    (ans.1.shift aL, ans.2)) 4 := by
-                intro rem stk
-                by_cases hkL : k ≤ aL
-                · rw [ite_eq_left hkL]
-                  exact ⟨le_rfl, 0, Nat.zero_le _, by
-                    simp [resume, argPrevStep, ArgPrevState.resume, PrevResult.max, hkL]⟩
-                · rw [ite_eq_right hkL]
-                  obtain ⟨le, steps, time, run⟩ := right rem (w - sL) (.shift aL :: stk)
-                  refine ⟨le, steps + 1, ?_, ?_⟩
-                  · dsimp only [child]
-                    omega
-                  · rw [Function.iterate_succ_apply']
+            · rw [ite_eq_left h2] at step ⊢
+              rw [← hPreR (w - sL), argPrevList_skip]
+              refine dispatch (mode := 0) _
+                (fun rem => if k ≤ aL then (.miss, rem) else
+                  let ans := child rem (lo + mid) lenR (w - sL) (min aR (k - aL))
+                  (ans.1.shift aL, ans.2))
+                (fun rem stk => by
+                  by_cases hkL : k ≤ aL
+                  · rw [ite_eq_left hkL]
+                    exact ⟨le_rfl, 0, Nat.zero_le _, by
+                      simp [resume, argPrevStep, ArgPrevState.resume, PrevResult.max, hkL]⟩
+                  · rw [ite_eq_right hkL]
+                    obtain ⟨le, steps, time, run⟩ := right rem (w - sL) (.shift aL :: stk)
+                    refine ⟨le, steps + 1, by dsimp only [child]; omega, ?_⟩
+                    rw [Function.iterate_succ_apply']
                     simp only [resume, argPrevStep, ArgPrevState.resume, prevResult_max_miss_left,
                       hkL, ↓reduceIte, mid, lenR] at run ⊢
-                    rw [run]
-              rw [ite_eq_left h2] at step ⊢
-              rw [← hPreR (w - sL), argPrevList_skip]
-              refine argPrevStep_balList_start (S := S)
-                (fOp := fun r1 u => D.argPrevDesc K D.allGates D.nodes.length 4 fuel r1 op u
-                  (k - (aL + aR)))
-                (fun r1 o ks1 => hOpCall r1 o (k - (aL + aR)) ks1) hFall os r ks ?_ (by omega)
-              rw [ite_eq_left hoRCap] at step
-              exact hnext.trans step
+                    rw [run])
+                (by rw [ite_eq_left hoRCap] at step; exact hnext.trans step)
+                (by
+                  split_ifs
+                  · simp
+                  · exact (balOutPreList_length_le ..).trans (by omega))
             · rw [ite_eq_right h2] at step ⊢
               by_cases h3 : n ≤ w
-              · set os := if k ≤ aL + aR then []
-                  else balOutPreList D K outSteps cap D.nodes.length balNode bf lo mid w oL 0
-                have hosLen : os.length ≤ cap := by
-                  dsimp only [os]; split_ifs
-                  · simp
-                  · exact balOutPreList_length_le ..
-                have hFall : ∀ rem stk, Returns par S rem stk (resume 1 rem stk)
-                    (child rem lo mid w (min k aL)) 4 := by
-                  intro rem stk
-                  obtain ⟨le, steps, time, run⟩ := left rem (min k aL) stk
-                  exact ⟨le, steps, time.trans (Nat.add_le_add_left (by decide : 1 ≤ 4) _), run⟩
-                rw [ite_eq_left h3] at step ⊢
+              · rw [ite_eq_left h3] at step ⊢
                 rw [← hPreL w, argPrevList_skip]
-                refine argPrevStep_balList_start (S := S)
-                  (fOp := fun r1 u => D.argPrevDesc K D.allGates D.nodes.length 4 fuel r1 op u
-                    (k - (aL + aR)))
-                  (fun r1 o ks1 => hOpCall r1 o (k - (aL + aR)) ks1) hFall os r ks ?_ (by omega)
-                rw [ite_eq_left hoLCap] at step
-                exact hnext.trans step
+                refine dispatch (mode := 1) _ (fun rem => child rem lo mid w (min k aL))
+                  (fun rem stk => by
+                    obtain ⟨le, steps, time, run⟩ := left rem (min k aL) stk
+                    exact ⟨le, steps, time.trans (Nat.add_le_add_left (by decide : 1 ≤ 4) _), run⟩)
+                  (by rw [ite_eq_left hoLCap] at step; exact hnext.trans step)
+                  (by
+                    split_ifs
+                    · simp
+                    · exact (balOutPreList_length_le ..).trans (by omega))
               · rw [ite_eq_right h3] at step ⊢
                 by_cases hts : (!(ts.any fun t => decide (lo ≤ t ∧ t < lo + len))) = true
                 · rw [ite_eq_left hts] at step ⊢
                   exact Returns.done (hnext.trans step)
-                · set os := if k ≤ aL + aR then []
-                    else
-                      balOutPreList D K outSteps cap D.nodes.length balNode bf lo mid w oL 0 ++
-                      balOutPreList D K outSteps cap D.nodes.length balNode bf (lo + mid) lenR w oR
-                        oL
-                  have hosLen : os.length ≤ 2 * cap := by
-                    dsimp only [os]; split_ifs
-                    · simp
-                    · rw [List.length_append]
-                      have := balOutPreList_length_le D K outSteps cap D.nodes.length balNode bf
-                        lo mid w oL 0
-                      have := balOutPreList_length_le D K outSteps cap D.nodes.length balNode bf
-                        (lo + mid) lenR w oR oL
-                      omega
-                  have hFall : ∀ rem stk, Returns par S rem stk (resume 2 rem stk)
-                      (if k ≤ aL then child rem lo mid w k else
-                        match child rem (lo + mid) lenR w (min aR (k - aL)) with
-                        | (.hit j, rem2) => (.hit (aL + j), rem2)
-                        | (.unknown, rem2) => (.unknown, rem2)
-                        | (.miss, rem2) => child rem2 lo mid w aL) 4 := by
-                    intro rem stk
-                    by_cases hkL : k ≤ aL
-                    · rw [ite_eq_left hkL]
-                      obtain ⟨le, steps, time, run⟩ := left rem k stk
-                      refine ⟨le, steps, time.trans (Nat.add_le_add_left (by decide : 1 ≤ 4) _), ?_⟩
-                      simpa [resume, argPrevStep, ArgPrevState.resume, prevResult_max_miss_left,
-                        hkL, mid] using run
-                    · rw [ite_eq_right hkL]
-                      have search := Returns.fallback (off := aL)
-                        (right rem w (.balLeftFallback balNode fuel bf lo mid w aL ts :: stk))
-                        (fun rem => left rem aL stk) (by intros; rfl)
-                      simpa only [resume, argPrevStep, ArgPrevState.resume, Nat.reduceEqDiff,
-                        prevResult_max_miss_left, ↓reduceIte, hkL, mid, lenR] using search
-                  rw [ite_eq_right hts] at step ⊢
+                · rw [ite_eq_right hts] at step ⊢
                   rw [← hPreL w, ← hPreR w, argPrevList_skip]
-                  refine argPrevStep_balList_start (S := S)
-                    (fOp := fun r1 u => D.argPrevDesc K D.allGates D.nodes.length 4 fuel r1 op u
-                      (k - (aL + aR)))
-                    (fun r1 o ks1 => hOpCall r1 o (k - (aL + aR)) ks1) hFall os r ks ?_ (by omega)
-                  rw [ite_eq_left (And.intro hoLCap hoRCap)] at step
-                  exact hnext.trans step
+                  refine dispatch (mode := 2) _
+                    (fun rem => if k ≤ aL then child rem lo mid w k else
+                      match child rem (lo + mid) lenR w (min aR (k - aL)) with
+                      | (.hit j, rem2) => (.hit (aL + j), rem2)
+                      | (.unknown, rem2) => (.unknown, rem2)
+                      | (.miss, rem2) => child rem2 lo mid w aL)
+                    (fun rem stk => by
+                      by_cases hkL : k ≤ aL
+                      · rw [ite_eq_left hkL]
+                        obtain ⟨le, steps, time, run⟩ := left rem k stk
+                        refine ⟨le, steps, time.trans (Nat.add_le_add_left (by decide : 1 ≤ 4) _),
+                          ?_⟩
+                        simpa [resume, argPrevStep, ArgPrevState.resume, prevResult_max_miss_left,
+                          hkL, mid] using run
+                      · rw [ite_eq_right hkL]
+                        have search := Returns.fallback (off := aL)
+                          (right rem w (.balLeftFallback balNode fuel bf lo mid w aL ts :: stk))
+                          (fun rem => left rem aL stk) (by intros; rfl)
+                        simpa only [resume, argPrevStep, ArgPrevState.resume, Nat.reduceEqDiff,
+                          prevResult_max_miss_left, ↓reduceIte, hkL, mid, lenR] using search)
+                    (by rw [ite_eq_left (And.intro hoLCap hoRCap)] at step; exact hnext.trans step)
+                    (by
+                      split_ifs
+                      · simp
+                      · rw [List.length_append, two_mul]
+                        exact Nat.add_le_add (balOutPreList_length_le ..)
+                          (balOutPreList_length_le ..))
 
 private theorem argPrevStep_call_exact {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     {K : DagCache} (hK : K.Valid D) {outSteps cap preSteps : ℕ}
@@ -1210,59 +1178,10 @@ private theorem tsNotAnyInRange_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (binary_lt' (snd _ _) (binary_add' (hlo.comp (fst _ _)) (hlen.comp (fst _ _))))))
 
 @[local fun_prop]
-private theorem list_append_nat_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {a b : γ → List ℕ}
-    (ha : ComputableInPolyTime a encIn (encList encNat))
-    (hb : ComputableInPolyTime b encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => a x ++ b x) encIn (encList encNat) :=
-  (listAppend encNat).comp (ha.prod hb)
-
 private theorem binary_le_unary_polyTime {γ : Type} {encIn : γ ↪ List Bool} {a b : γ → ℕ}
     (ha : ComputableInPolyTime a encIn encNat) (hb : ComputableInPolyTime b encIn encUnary) :
     ComputableInPolyTime (fun x => decide (a x ≤ b x)) encIn encBool :=
   binary_le' ha (unary_to_binary.comp hb)
-
-private theorem argPrevCont_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool}
-    {encB : β ↪ List Bool} {k : γ → ArgPrevCont}
-    {fShift : γ → ℕ → β} {fApp : γ → ℕ → ℕ → ℕ → ℕ → β}
-    {fComp : γ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → PrevResult → List ℕ → β}
-    {fBalOp : γ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → List ℕ → ℕ → ℕ → ℕ → ℕ → ℕ →
-      PrevResult → List ℕ → β}
-    {fBalL : γ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → List ℕ → β}
-    (hk : ComputableInPolyTime k encIn eArgPrevCont)
-    (hShift : ComputableInPolyTime (fun p : γ × ℕ => fShift p.1 p.2) (encProd encIn encNat) encB)
-    (hApp : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ =>
-      fApp p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
-      (encProd encIn (encProd encUnary (encProd encUnary (encProd encNat encNat)))) encB)
-    (hComp : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × PrevResult × List ℕ =>
-      fComp p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1
-        p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2)
-      (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary
-        (encProd encNat (encProd encNat (encProd encNat
-          (encProd ePrevResult (encList encNat))))))))) encB)
-    (hBalOp : ComputableInPolyTime
-      (fun p : γ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × List ℕ × ℕ × ℕ × ℕ × ℕ × ℕ ×
-          PrevResult × List ℕ =>
-        fBalOp p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1
-          p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.2.1
-          p.2.2.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-          p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2)
-      (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary
-        (encProd encNat (encProd encNat (encProd encNat (encProd encNat
-          (encProd (encList encNat) (encProd encUnary (encProd encNat (encProd encNat
-            (encProd encNat (encProd encUnary
-              (encProd ePrevResult (encList encNat)))))))))))))))) encB)
-    (hBalL : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × List ℕ =>
-      fBalL p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1
-        p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2)
-      (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary
-        (encProd encNat (encProd encNat (encProd encNat (encProd encNat
-          (encList encNat))))))))) encB) :
-    ComputableInPolyTime (fun x => ArgPrevCont.casesOn (k x) (fShift x) (fApp x) (fComp x)
-      (fBalOp x) (fBalL x)) encIn encB :=
-  ((eArgPrevCont_elim_polyTime hShift hApp hComp hBalOp hBalL).comp
-    (id'.prod hk)).of_enc_eq fun x => by
-      dsimp only [Function.comp_apply]; cases k x <;> simp [eArgPrevCont_elim, eArgPrevCont_toSum]
 
 private abbrev encArgCall :=
   encProd eArgPrevPar (encProd encUnary (encProd encUnary (encProd encUnary
@@ -1319,84 +1238,28 @@ private theorem argPrevStep_balCall_polyTime :
   unfold argPrevStep encArgBal eArgPrevPar
   dsimp only [Function.comp_apply]
   unfold_matches
-  apply nat_cases_unary_polyTime (by fun_prop) (by fun_prop)
-  apply nat_cases_unary_polyTime (by fun_prop) (by fun_prop)
-  apply ite_decide (by apply binary_eq' <;> fun_prop) (by fun_prop)
-  apply option_cases_polyTime (by fun_prop) (by fun_prop)
-  apply augNode_cases_polyTime (snd _ _)
-  all_goals try (apply eArgPrevState_ret_polyTime <;> fun_prop)
-  -- Remaining goal: the single `.balanced` arm after peeling `bf + 1`, `r + 1`, `k ≠ 0`, `some nd`.
-  let encCtx := encProd (encProd (encProd (encProd encArgBal encUnary) encUnary) eAugNode)
-    (encProd encNat (encProd encUnary (encProd encUnary (encProd encNat eAugFamily))))
-  poly_fields ⟨⟨⟨⟨⟨⟨⟨hD, hK⟩, _, houtS, hcap, _⟩, hbn, hf, _, _, hlo, hlen, hw, hk, hts, hks⟩,
-    hbf⟩, hr⟩, _⟩, hn, hop, _, _, hfam⟩ from encCtx
-  have hmid := binary_div' hlen (const 2)
-  have hloM := binary_add' hlo hmid
-  have hlenR := binary_sub' hlen hmid
-  have hsL := dagBalSize_polyTime (dagCache_size_polyTime hK hop) hfam hlo hmid
-  have hsR := dagBalSize_polyTime (dagCache_size_polyTime hK hop) hfam hloM hlenR
-  have hoL := dagBalOutputs_polyTime (dagCache_outputCount_polyTime hK hop) hfam hlo hmid
-  have hoR := dagBalOutputs_polyTime (dagCache_outputCount_polyTime hK hop) hfam hloM hlenR
-  have haL := dagBalArity_polyTime (dagCache_arity_polyTime hK hop) hfam hlo hmid
-  have haR := dagBalArity_polyTime (dagCache_arity_polyTime hK hop) hfam hloM hlenR
-  have haLR := binary_add' haL haR
-  have hkLe := binary_le' hk haLR
-  have hunk := eArgPrevState_ret_polyTime (const .unknown) hr hks
-  have hmiss := eArgPrevState_ret_polyTime (const .miss) hr hks
-  have lift {α : Type} {enc : α ↪ List Bool} {f} (h : ComputableInPolyTime f encCtx enc) :
-      ComputableInPolyTime (fun p : (_ × ℕ) × List ℕ => f p.1.1)
-        (encProd (encProd encCtx encNat) (encList encNat)) enc :=
-    h.comp (fst' (fst (encProd encCtx encNat) (encList encNat)))
-  have hdisp (mode : ℕ) {os} (hos : ComputableInPolyTime os encCtx (encList encNat)) :=
-    list_cases_polyTime
-      (fCons := fun a o0 os' =>
-        let sop := a.1.1.1.1.1.1.2.size a.2.2.1
-        let aop := a.1.1.1.1.1.1.2.arity a.2.2.1
-        let lo := a.1.1.1.1.2.2.2.2.2.1
-        let len := a.1.1.1.1.2.2.2.2.2.2.1
-        let aL := dagBalArity aop a.2.2.2.2.2 lo (len / 2)
-        let aR := dagBalArity aop a.2.2.2.2.2 (lo + len / 2) (len - len / 2)
-        let sL := dagBalSize sop a.2.2.2.2.2 lo (len / 2)
-        ArgPrevState.call a.1.1.1.1.2.2.1 a.1.1.2 a.2.2.1 o0
-          (a.1.1.1.1.2.2.2.2.2.2.2.2.1 - (aL + aR))
-          (.balOpList a.1.1.1.1.2.1 a.1.1.1.1.2.2.1 a.1.1.1.2 lo len
-            a.1.1.1.1.2.2.2.2.2.2.2.1 a.1.1.1.1.2.2.2.2.2.2.2.2.1 a.1.1.1.1.2.2.2.2.2.2.2.2.2.1
-            mode aL aR sL a.2.2.1 .miss os' :: a.1.1.1.1.2.2.2.2.2.2.2.2.2.2))
-      hos
-      (eArgPrevState_ret_polyTime (const .miss) hr (cons'
-        (eArgPrevCont_balOpList_polyTime hbn hf hbf hlo hlen hw hk hts (const mode) haL haR hsL
-          hop (const PrevResult.miss) (const [])) hks))
-      (eArgPrevState_call_polyTime (lift hf) (lift hr) (lift hop) (snd' (fst _ _))
-        (binary_sub' (lift hk) (lift haLR))
-        (cons' (eArgPrevCont_balOpList_polyTime (lift hbn) (lift hf) (lift hbf) (lift hlo)
-          (lift hlen) (lift hw) (lift hk) (lift hts) (const mode) (lift haL) (lift haR) (lift hsL)
-          (lift hop) (const PrevResult.miss) (snd _ _)) (lift hks)))
-  have hpreL := balOutPreList_polyTime hD hK houtS hcap (augDag_nodeCount_polyTime hD) hbn hbf
-    hlo hmid hw hoL (const 0)
-  have hpreR := balOutPreList_polyTime hD hK houtS hcap (augDag_nodeCount_polyTime hD) hbn hbf
-    hloM hlenR (binary_sub' hw hsL) hoR hoL
-  have hpreR0 := balOutPreList_polyTime hD hK houtS hcap (augDag_nodeCount_polyTime hD) hbn hbf
-    hloM hlenR hw hoR hoL
-  exact ite_decide (binary_le' hlen (const 1))
-    (eArgPrevState_ret_polyTime
-      (prevResult_ofOption_polyTime (wirePrev_polyTime (dagCodeFamily_member_polyTime hfam hlo)
-        hw hk)) hr hks)
-    (ite_decide (binary_le' (binary_add' (binary_add' hn hsL) hsR) hw)
-      (ite_decide hkLe hmiss
-        (eArgPrevState_call_polyTime hf hr hop
-          (binary_add' (binary_add' hoL hoR)
-            (binary_sub' hw (binary_add' (binary_add' hn hsL) hsR)))
-          (binary_sub' hk haLR) (cons' (eArgPrevCont_shift_polyTime haLR) hks)))
-      (ite_decide (binary_le' (binary_add' hn hsL) hw)
-        (ite_decide (binary_le_unary_polyTime hoR hcap)
-          (hdisp 0 (ite_decide hkLe (const []) hpreR)) hunk)
-        (ite_decide (binary_le' hn hw)
-          (ite_decide (binary_le_unary_polyTime hoL hcap)
-            (hdisp 1 (ite_decide hkLe (const []) hpreL)) hunk)
-          (ite_decide (tsNotAnyInRange_polyTime hts hlo hlen) hmiss
-            (ite_decide (decide_and_polyTime (binary_le_unary_polyTime hoL hcap)
-                (binary_le_unary_polyTime hoR hcap))
-              (hdisp 2 (ite_decide hkLe (const []) (append' hpreL hpreR0))) hunk)))))
+  repeat' (first
+    | apply dagBalOutputs_polyTime
+    | apply dagBalSize_polyTime
+    | apply dagBalArity_polyTime
+    | apply nat_cases_unary_polyTime
+    | apply option_cases_polyTime (encA := eAugNode)
+    | apply augNode_cases_polyTime
+    | apply ite_decide
+    | apply list_cases_polyTime (encA := encNat)
+    | apply decide_and_polyTime
+    | apply tsNotAnyInRange_polyTime
+    | apply binary_eq'
+    | apply append'
+    | apply balOutPreList_polyTime
+    | apply eArgPrevState_call_polyTime
+    | apply eArgPrevState_ret_polyTime
+    | apply cons'
+    | apply eArgPrevCont_balOpList_polyTime
+    | apply eArgPrevCont_shift_polyTime)
+  all_goals first
+    | (apply binary_le' <;> polytime)
+    | polytime
 
 private abbrev encArgRet :=
   encProd eArgPrevPar (encProd ePrevResult (encProd encUnary (encList eArgPrevCont)))
@@ -1412,7 +1275,7 @@ private theorem argPrevStep_ret_polyTime :
   unfold_matches
   repeat' (first
     | apply list_cases_polyTime
-    | apply argPrevCont_cases_polyTime
+    | poly_cases eArgPrevCont_elim_polyTime
     | apply resume_polyTime
     | apply ite_decide
     | apply eArgPrevState_call_polyTime
@@ -2185,37 +2048,24 @@ theorem argPrevBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
         have := augDag_nodes_polyTime hD
         have := dagWireCap_polyTime hD hK
         growth_poly)
-      (fun x s st hs hok => by
-        have hle := length_eArgPrevState_le hok
-        have hsT : s ≤ T x := hs
-        have hB1 : B x + 2 * s + 1 ≤ B x + 2 * T x + 1 := by omega
-        have hM1 : 4 * U x * (B x + 2 * s + 1) ≤ 4 * U x * (B x + 2 * T x + 1) :=
-          Nat.mul_le_mul_left _ hB1
-        have hM2 : 16 * U x * (B x + 2 * s + 1) ≤ 16 * U x * (B x + 2 * T x + 1) :=
-          Nat.mul_le_mul_left _ hB1
-        have hM3 : 32 * cap x * (B x + 2 * s + 1) ≤ 32 * cap x * (B x + 2 * T x + 1) :=
-          Nat.mul_le_mul_left _ hB1
-        have hM4 : s * (128 * U x + 128 * (B x + 2 * s) + 16 * U x * (B x + 2 * s + 1) +
-              32 * cap x * (B x + 2 * s + 1) + 162) ≤
-            T x * (128 * U x + 128 * (B x + 2 * T x) + 16 * U x * (B x + 2 * T x + 1) +
-              32 * cap x * (B x + 2 * T x + 1) + 162) :=
-          Nat.mul_le_mul hsT (by omega)
-        omega)).1
-  have hres := (eArgPrevState_elim_polyTime
-    (const (encOut := ePrevResult) .unknown)
-    (const (encOut := ePrevResult) .unknown)
-    (by
-      have hrp := snd encIn (encProd ePrevResult (encProd encUnary (encList eArgPrevCont)))
-      exact ((listIsEmpty' eArgPrevCont).comp (snd' (snd' hrp))).ite (fst' hrp)
-        (const (encOut := ePrevResult) .unknown))).comp (id'.prod hiter)
-  refine hres.of_enc_eq fun x => ?_
-  apply congrArg ePrevResult
-  dsimp only [Function.comp_apply, argPrevBounded]
+      (fun x s st hs hok =>
+        (length_eArgPrevState_le hok).trans (by gcongr))).1
+  have hres : ComputableInPolyTime (fun x => ArgPrevState.casesOn
+      ((argPrevStep ((D x, K x), (AG x, outSteps x, cap x, preSteps x)))^[T x]
+        (.call (fuel x) (rem x) (i x) (w x) (k x) []))
+      (fun _ _ _ _ _ _ => .unknown) (fun _ _ _ _ _ _ _ _ _ _ => .unknown)
+      (fun val _ ks => List.casesOn ks val fun _ _ => .unknown)) encIn ePrevResult := by
+    poly_cases eArgPrevState_elim_polyTime
+    · exact hiter
+    · exact const PrevResult.unknown
+    · exact const PrevResult.unknown
+    · apply list_cases_polyTime <;> polytime
+  refine hres.of_enc_eq fun x => congrArg ePrevResult ?_
+  dsimp only [argPrevBounded]
   cases (argPrevStep ((D x, K x), (AG x, outSteps x, cap x, preSteps x)))^[T x]
       (.call (fuel x) (rem x) (i x) (w x) (k x) []) with
-  | call _ _ _ _ _ _ => rfl
-  | balCall _ _ _ _ _ _ _ _ _ _ => rfl
-  | ret val rem' ks => cases ks <;> simp [eArgPrevState_elim, eArgPrevState_toSum]
+  | ret val _ ks => cases ks <;> rfl
+  | _ => rfl
 
 end ArgPrevBounded
 
@@ -2251,23 +2101,18 @@ theorem prevConsumerBounded_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D.Wir
       (D.prevConsumerWith K D.allGates 4 rem i w k).1 := by
   unfold prevConsumerBounded Dag.prevConsumerWith
   dsimp only
-  by_cases hk : k ≤ K.arity i
-  · rw [ite_eq_left hk, ite_eq_left hk]
-    exact argPrevBounded_eq hD hB hK hAll hFam le_rfl (Or.inr hi)
-  · rw [ite_eq_right hk, ite_eq_right hk]
-    by_cases hlim : min (k - K.arity i) (K.outputCount i) = 0
-    · rw [ite_eq_left hlim, ite_eq_left hlim]
-      exact argPrevBounded_eq hD hB hK hAll hFam le_rfl (Or.inr hi)
-    · rw [ite_eq_right hlim, ite_eq_right hlim]
-      rw [outPreimagesBounded_eq (hAll i hi).2 hi le_rfl]
-      cases D.outPreimagesDesc K D.allGates D.nodes.length i w with
-      | none => rfl
-      | some os =>
-        dsimp only
-        cases maxOptList ((os.filter fun o =>
-            decide (o < min (k - K.arity i) (K.outputCount i))).map some) with
-        | some o => rfl
-        | none => exact argPrevBounded_eq hD hB hK hAll hFam le_rfl (Or.inr hi)
+  split_ifs
+  · exact argPrevBounded_eq hD hB hK hAll hFam le_rfl (Or.inr hi)
+  · exact argPrevBounded_eq hD hB hK hAll hFam le_rfl (Or.inr hi)
+  · rw [outPreimagesBounded_eq (hAll i hi).2 hi le_rfl]
+    cases D.outPreimagesDesc K D.allGates D.nodes.length i w with
+    | none => rfl
+    | some os =>
+      dsimp only
+      cases maxOptList ((os.filter fun o =>
+          decide (o < min (k - K.arity i) (K.outputCount i))).map some) with
+      | some o => rfl
+      | none => exact argPrevBounded_eq hD hB hK hAll hFam le_rfl (Or.inr hi)
 
 attribute [local fun_prop]
   binary_eq' binary_lt' binary_le' binary_add' binary_sub' binary_mul' binary_min'
@@ -2639,6 +2484,10 @@ theorem augSliceTerminalPort_polyTime (emit : EventOutput.Family)
     (augRemBound_polyTime horig hwrit (const r) hw hn ht hpc hadv)
     (augDag_root_polyTime hD) hwc hwire
 
+private theorem augPreCap_pos (origL writL : ClockLeaves) (r w n t pc adviceLen : ℕ) :
+    1 ≤ augPreCap origL writL r w n t pc adviceLen := by
+  unfold augPreCap; dsimp only; omega
+
 theorem augSliceTerminalPort_eq_empty_slice (emit : EventOutput.Family)
     (addr : PublicWiring.AddressFamily) (sel : PublicWiring.SelectFamily)
     (cmp : RowAdjacency.Family) (family : PublicControl.Family) (alu : ExactArithmetic.Family)
@@ -2655,20 +2504,11 @@ theorem augSliceTerminalPort_eq_empty_slice (emit : EventOutput.Family)
         (augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst hfit) L
         ((finCongr hcount).trans (PairSweep.consumerOrder _)) rest) wire L.count) := by
   dsimp only [augSliceTerminalPort]
-  set D0 := augmentedDagSlice emit addr sel cmp family alu w n t p s.pc dst advice.length 0 [] []
   have hV := augmentedDagSlice_valid emit addr sel cmp family alu w n t p s.pc dst hfit
     advice.length 0 [] []
   have hAll := buildAugmentedGraphRaw_all_bounds hr ht hV.1 hV.2.1 (Dag.cache_valid _) rfl
-  have hcapPos : 1 ≤ augPreCap
-      (ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1)
-        (RowAdjacency.busWidth r (w + 1) s.pc t) p)
-      (ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1)
-        (RowAdjacency.busWidth 40 (w + 1) 0 (PublicCount.writerTicks (w + 1) n t))
-        (writerInstructions dst))
-      r w n t s.pc advice.length := by
-    unfold augPreCap; dsimp only; omega
-  have hFam := buildAugmentedGraphRaw_fam_ok rfl hV.1 (Dag.cache_valid _) hcapPos
-  rw [terminalPortBounded_eq hV.1 hV.2.1 (Dag.cache_valid _) hAll hFam hV.2.2.1]
+  rw [terminalPortBounded_eq hV.1 hV.2.1 (Dag.cache_valid _) hAll
+    (buildAugmentedGraphRaw_fam_ok rfl hV.1 (Dag.cache_valid _) (augPreCap_pos ..)) hV.2.2.1]
   exact augmentedDag_terminalPort_eq_empty_slice emit addr sel cmp family alu w n t p s advice dst
     hr ht hfit hcount rest le_rfl
 
@@ -2762,16 +2602,8 @@ theorem augSlicePairWords_eq_slice (emit : EventOutput.Family)
     advice.length range.1 (((advice.map (·.1.val)).drop range.1).take range.2)
     (((advice.map (·.2.val)).drop range.1).take range.2)
   have hAll := buildAugmentedGraphRaw_all_bounds hr ht hV.1 hV.2.1 (Dag.cache_valid _) rfl
-  have hcapPos : 1 ≤ augPreCap
-      (ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1)
-        (RowAdjacency.busWidth r (w + 1) s.pc t) p)
-      (ClockLeaves.ofFamilies emit addr sel cmp family alu (w + 1)
-        (RowAdjacency.busWidth 40 (w + 1) 0 (PublicCount.writerTicks (w + 1) n t))
-        (writerInstructions dst))
-      r w n t s.pc advice.length := by
-    unfold augPreCap; dsimp only; omega
-  have hFam := buildAugmentedGraphRaw_fam_ok rfl hV.1 (Dag.cache_valid _) hcapPos
-  rw [pairWordsBounded_eq hV.1 hV.2.1 (Dag.cache_valid _) hAll hFam hV.2.2.1]
+  rw [pairWordsBounded_eq hV.1 hV.2.1 (Dag.cache_valid _) hAll
+    (buildAugmentedGraphRaw_fam_ok rfl hV.1 (Dag.cache_valid _) (augPreCap_pos ..)) hV.2.2.1]
   rw [augmentedDag_pairWords_eq_slice emit addr sel cmp family alu w n t p s advice dst hr ht hfit
     hcount rest hk1 hk2 hk le_rfl]
   rfl

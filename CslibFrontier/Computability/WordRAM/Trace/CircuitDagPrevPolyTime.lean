@@ -50,17 +50,6 @@ theorem prevResult_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool} {enc
     (hUnk.comp (fst encIn encUnit))).comp (id'.prod hr)).of_enc_eq fun x => by
       dsimp only [Function.comp_apply]; cases r x <;> simp [ePrevResult_elim, ePrevResult_toSum]
 
-/-- Dispatch polynomial-time computation over `PredStep`. -/
-private theorem predStep_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool} {encB : β ↪ List Bool}
-    {s : γ → PredStep} {fShift : γ → ℕ → β} {fOut : γ → ℕ → Option ℕ → β}
-    (hs : ComputableInPolyTime s encIn ePredStep)
-    (hShift : ComputableInPolyTime (fun p : γ × ℕ => fShift p.1 p.2) (encProd encIn encNat) encB)
-    (hOut : ComputableInPolyTime (fun p : γ × ℕ × Option ℕ => fOut p.1 p.2.1 p.2.2)
-      (encProd encIn (encProd encUnary (encOption encNat))) encB) :
-    ComputableInPolyTime (fun x => PredStep.casesOn (s x) (fShift x) (fOut x)) encIn encB :=
-  ((ePredStep_elim_polyTime hShift hOut).comp (id'.prod hs)).of_enc_eq fun x => by
-    dsimp only [Function.comp_apply]; cases s x <;> simp [ePredStep_elim, ePredStep_toSum]
-
 attribute [local fun_prop]
   binary_eq' binary_lt' binary_le' binary_add' binary_sub' binary_mul' binary_div' binary_mod'
   binary_min' unary_add' unary_sub' bool_and' bool_or' list_getD_false_polyTime
@@ -82,29 +71,22 @@ private theorem prevResult_fallback_polyTime {γ : Type} {encIn : γ ↪ List Bo
       | .hit j => PrevResult.hit (off x + j)
       | .unknown => .unknown
       | .miss => retry x) encIn ePrevResult := by
-  have h := (ePrevResult_elim_polyTime
-    (ePrevResult_hit_polyTime (binary_add' (hoff.comp (fst encIn encNat)) (snd encIn encNat)))
-    (hretry.comp (fst encIn encUnit))
-    (const (encOut := ePrevResult) .unknown)).comp (id'.prod hr)
-  refine h.of_enc_eq fun x => ?_
-  cases hrx : r x <;> simp [hrx, ePrevResult_elim, ePrevResult_toSum]
+  unfold_matches
+  apply prevResult_cases_polyTime hr <;> polytime
 
 theorem prevResult_shift_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {off : γ → ℕ} {r : γ → PrevResult}
     (hoff : ComputableInPolyTime off encIn encNat)
     (hr : ComputableInPolyTime r encIn ePrevResult) :
-    ComputableInPolyTime (fun x => (r x).shift (off x)) encIn ePrevResult := by
-  refine (prevResult_fallback_polyTime hr hoff (const .miss)).of_enc_eq fun x => ?_
-  cases r x <;> rfl
+    ComputableInPolyTime (fun x => (r x).shift (off x)) encIn ePrevResult :=
+  (prevResult_fallback_polyTime hr hoff (const .miss)).of_enc_eq fun x => by cases r x <;> rfl
 
 theorem prevResult_ofOption_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {o : γ → Option ℕ}
     (ho : ComputableInPolyTime o encIn (encOption encNat)) :
     ComputableInPolyTime (fun x => PrevResult.ofOption (o x)) encIn ePrevResult := by
-  have h := optionElimPair ho (const (encOut := ePrevResult) .miss)
-    (ePrevResult_hit_polyTime (snd encIn encNat))
-  refine h.of_enc_eq fun x => ?_
-  cases hox : o x <;> simp [PrevResult.ofOption]
+  unfold PrevResult.ofOption; unfold_matches
+  apply option_cases_polyTime ho <;> polytime
 
 theorem prevResult_max_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {a b : γ → PrevResult}
@@ -112,17 +94,9 @@ theorem prevResult_max_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hb : ComputableInPolyTime b encIn ePrevResult) :
     ComputableInPolyTime (fun x => (a x).max (b x)) encIn ePrevResult := by
   have h : ComputableInPolyTime
-      (fun x => match a x with
-        | .hit i => match b x with
-          | .hit j => PrevResult.hit (max i j)
-          | .miss => .hit i
-          | .unknown => .unknown
-        | .miss => match b x with
-          | .hit j => .hit j
-          | .miss => .miss
-          | .unknown => .unknown
-        | .unknown => .unknown) encIn ePrevResult := by
-    unfold_matches
+      (fun x => PrevResult.casesOn (a x)
+        (fun i => PrevResult.casesOn (b x) (fun j => .hit (max i j)) (.hit i) .unknown)
+        (PrevResult.casesOn (b x) .hit .miss .unknown) .unknown) encIn ePrevResult := by
     repeat' (first
       | apply prevResult_cases_polyTime
       | apply ePrevResult_hit_polyTime
@@ -218,7 +192,7 @@ private theorem evalPredStepBounded_polyTime {γ : Type} {encIn : γ ↪ List Bo
       encIn (encOption encNat) := by
   unfold evalPredStepBounded; unfold_matches
   repeat' (first
-    | apply predStep_cases_polyTime
+    | poly_cases ePredStep_elim_polyTime
     | apply option_cases_polyTime
     | apply ite_decide
     | apply binary_lt'
@@ -230,8 +204,7 @@ private def eEvalPredPar : EvalPredPar ↪ List Bool :=
 
 -- Fold the predicate steps from left to right. A failed lookup stays failed.
 private def evalPredFoldStep (par : EvalPredPar) (val : Option ℕ) (step : PredStep) : Option ℕ :=
-  let ((D, K), outSteps, outFuel) := par
-  val.elim none (evalPredStepBounded D K outSteps outFuel step)
+  val.elim none (evalPredStepBounded par.1.1 par.1.2 par.2.1 par.2.2 step)
 
 private theorem evalPredBounded_eq_foldl (D : AugDag) (K : DagCache) (outSteps outFuel : ℕ)
     (steps : List PredStep) (target u : ℕ) :
@@ -254,12 +227,11 @@ private theorem evalPredFoldStep_polyTime :
     ComputableInPolyTime
       (fun q : (EvalPredPar × Option ℕ) × PredStep => evalPredFoldStep q.1.1 q.1.2 q.2)
       (encProd (encProd eEvalPredPar (encOption encNat)) ePredStep) (encOption encNat) := by
-  let encQ := encProd (encProd eEvalPredPar (encOption encNat)) ePredStep
-  poly_fields ⟨⟨hpar, hval⟩, hs⟩ from encQ
-  have hp := fst encQ encNat
-  poly_fields ⟨⟨hD, hK⟩, hOS, hOF⟩ := hpar.comp hp
-  have heval := evalPredStepBounded_polyTime hD hK hOS hOF (hs.comp hp) (snd encQ encNat)
-  exact optionElimPair hval (const none) heval
+  unfold evalPredFoldStep Option.elim eEvalPredPar; unfold_matches
+  apply option_cases_polyTime (encA := encNat)
+  · polytime
+  · exact const none
+  · apply evalPredStepBounded_polyTime <;> polytime
 
 -- A shift adds an encoded offset, while a lookup is bounded by the wire cap
 -- plus the current value, even for a malformed graph or an insufficient clock.
@@ -301,16 +273,15 @@ theorem evalPredBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime
       (fun x => evalPredBounded (D x) (K x) (outSteps x) (outFuel x) (steps x) (target x) (u x))
       encIn encBool := by
-  have hpar : ComputableInPolyTime (fun x => ((D x, K x), (outSteps x, outFuel x)))
-      encIn eEvalPredPar := (hD.prod hK).prod (hOS.prod hOF)
-  have hfold := foldlWith_of_bounded_growth (step := evalPredFoldStep) hpar hsteps
-    ((optionSome encNat).comp hu) evalPredFoldStep_polyTime
-    ((hsteps.polyBounded_length.add (dagWireCap_polyTime hD hK).polyBounded_length).add (.const 1))
-    (fun x val step hmem => by
-      have hs := length_le_encList_of_mem ePredStep hmem
-      refine (evalPredFoldStep_growth (D x) (K x) (outSteps x) (outFuel x) val step).trans ?_
-      rw [length_encNat_eq_size]
-      omega)
+  have hfold := foldlWith_of_bounded_growth (step := evalPredFoldStep)
+    ((hD.prod hK).prod (hOS.prod hOF)) hsteps ((optionSome encNat).comp hu)
+    evalPredFoldStep_polyTime
+    (growth := fun x => (encList ePredStep (steps x)).length + (dagWireCap (D x) (K x)).size + 1)
+    (by growth_poly [dagWireCap_polyTime hD hK])
+    fun x val step hmem => by
+      have := length_le_encList_of_mem ePredStep hmem
+      exact (evalPredFoldStep_growth (D x) (K x) (outSteps x) (outFuel x) val step).trans
+        (by omega)
   simp only [evalPredBounded_eq_foldl]
   exact optionElimPair hfold (const false)
     (binary_beq' (snd encIn encNat) (htarget.comp (fst encIn encNat)))
@@ -481,13 +452,6 @@ private theorem push_famOk_iff {K : DagCache} {cap : ℕ} {s : DagState} {x : Au
     StateFamOk K cap (s.push x).1 ↔ StateFamOk K cap s ∧ AugNodeFamOk K cap x := by
   simp only [StateFamOk, DagState.push, List.forall_mem_append, List.forall_mem_singleton]
 
-private theorem buildBroadcast_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {count k width : ℕ} :
-    StateFamOk K cap (s.buildBroadcast count k width).1 ↔
-      StateFamOk K cap s ∧ count ≠ 0 := by
-  simp only [DagState.buildBroadcast, push_famOk_iff, AugNodeFamOk, augFamilyValidBounds,
-    le_refl, and_true]
-
 private theorem buildSortTraceAux_famOk {K : DagCache} {cap : ℕ} {s : DagState}
     {r cmpT cmpF d : ℕ} :
     StateFamOk K cap (DagState.buildSortTraceAux r cmpT cmpF d s).1 ↔ StateFamOk K cap s := by
@@ -497,18 +461,6 @@ private theorem buildSortTraceAux_famOk {K : DagCache} {cap : ℕ} {s : DagState
     simp only [DagState.buildSortTraceAux, DagState.buildLayer, DagState.buildHalves,
       DagState.buildChain, push_famOk_iff, AugNodeFamOk, and_true, ih]
 
-private theorem buildSortTrace_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {k r : ℕ} {key : Fin k → Fin r} {d : ℕ} :
-    StateFamOk K cap (s.buildSortTrace key d).1 ↔ StateFamOk K cap s := by
-  simp only [DagState.buildSortTrace, buildSortTraceAux_famOk, push_famOk_iff, AugNodeFamOk,
-    and_true]
-
-private theorem buildBitonicSort_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {k r : ℕ} {key : Fin k → Fin r} {d : ℕ} :
-    StateFamOk K cap (s.buildBitonicSort key d).1 ↔ StateFamOk K cap s := by
-  simp only [DagState.buildBitonicSort, buildSortTrace_famOk, push_famOk_iff, AugNodeFamOk,
-    and_true]
-
 private theorem buildUnsortAux_famOk {K : DagCache} {cap : ℕ} {s : DagState} {r sw d : ℕ} :
     StateFamOk K cap (DagState.buildUnsortAux r sw d s).1 ↔ StateFamOk K cap s := by
   induction d with
@@ -517,37 +469,23 @@ private theorem buildUnsortAux_famOk {K : DagCache} {cap : ℕ} {s : DagState} {
     simp only [DagState.buildUnsortAux, DagState.buildUnlayer, DagState.buildUnhalves,
       DagState.buildUnchain, push_famOk_iff, AugNodeFamOk, and_true, ih]
 
-private theorem buildRouteValues_famOk {K : DagCache} {cap : ℕ} {s : DagState} {k d width : ℕ} :
-    StateFamOk K cap (s.buildRouteValues k d width).1 ↔ StateFamOk K cap s := by
-  have hcount : BitonicSort.arity d ≠ 0 := by simp
-  simp only [DagState.buildRouteValues, DagState.buildUnsort, buildSortTrace_famOk,
-    buildBroadcast_famOk, buildUnsortAux_famOk, push_famOk_iff, AugNodeFamOk, and_true]
-  exact and_iff_left hcount
-
 private theorem buildTraceCheck_famOk {D : AugDag} (hD : D.ChildrenEarlier) {K : DagCache}
-    (hK : K.Valid D)
-    {cap : ℕ} (hcap : 1 ≤ cap) {s : DagState} {d a w : ℕ}
-    (hIn : (s.buildTraceCheck d a w).1.InDag D)
-    (hs : StateFamOk K cap s) :
+    (hK : K.Valid D) {cap : ℕ} (hcap : 1 ≤ cap) {s : DagState} {d a w : ℕ}
+    (hIn : (s.buildTraceCheck d a w).1.InDag D) (hs : StateFamOk K cap s) :
     StateFamOk K cap (s.buildTraceCheck d a w).1 := by
   unfold DagState.buildTraceCheck at hIn ⊢; dsimp only at hIn ⊢
   set p1 := s.buildBitonicSort _ d
-  have h1 : StateFamOk K cap p1.1 := buildBitonicSort_famOk.mpr hs
-  set p2 := p1.1.push _
-  set p3 := p2.1.push _
-  set p4 := p3.1.push (.leaf 2 (Circuit.oneGate (σ := signature) .and id).code)
+  set p4 := ((p1.1.push _).1.push _).1.push
+    (.leaf 2 (Circuit.oneGate (σ := signature) .and id).code)
   set p5 := p4.1.push _
   have h5 : StateFamOk K cap p5.1 := by
-    simpa only [p5, p4, p3, p2, push_famOk_iff, AugNodeFamOk, and_true] using h1
-  have hIn6 : (p5.1.push (.balanced (2 ^ d * ((a + (w + w)) + 1)) p4.2 p5.2 (2 ^ d)
-      (.adjacentRow (2 ^ d) a w))).1.InDag D := DagState.inDag_push_prev hIn
-  have hIn5 : p5.1.InDag D := DagState.inDag_push_prev hIn6
-  have hIn4 : p4.1.InDag D := DagState.inDag_push_prev hIn5
+    simpa only [p5, p4, p1, DagState.buildBitonicSort, DagState.buildSortTrace,
+      buildSortTraceAux_famOk, push_famOk_iff, AugNodeFamOk, and_true] using hs
   have hopNode : D.nodes[p4.2]? = some (.leaf 2 (Circuit.oneGate (σ := signature) .and id).code) :=
-    DagState.inDag_push_getElem? hIn4
+    DagState.inDag_push_getElem? (DagState.inDag_push_prev (DagState.inDag_push_prev
+      (DagState.inDag_push_prev hIn)))
   have hopOut : K.outputCount p4.2 = 1 := by
-    rw [(hK p4.2).2.1, hD.code_eq hopNode]
-    simp [DagNode.eval, Circuit.code]
+    rw [(hK p4.2).2.1, hD.code_eq hopNode]; simp [DagNode.eval, Circuit.code]
   exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨h5, ⟨le_rfl, Or.inr (by omega)⟩⟩, trivial⟩
 
 private theorem buildAdviceTraceCheckSlice_famOk {D : AugDag} (hD : D.ChildrenEarlier)
@@ -558,75 +496,34 @@ private theorem buildAdviceTraceCheckSlice_famOk {D : AugDag} (hD : D.ChildrenEa
     StateFamOk K cap
       (s.buildAdviceTraceCheckSlice a w n adviceLen base addrsSlice valsSlice).1.1 := by
   unfold DagState.buildAdviceTraceCheckSlice at hIn ⊢; dsimp only at hIn ⊢
-  set p1 := s.push _
-  have h1 : StateFamOk K cap p1.1 := push_famOk_iff.2 ⟨hs, trivial⟩
-  have hInTC : (p1.1.buildTraceCheck (Nat.clog 2 (adviceLen + n)) a w).1.InDag D :=
-    DagState.inDag_push_prev hIn
-  exact push_famOk_iff.2 ⟨buildTraceCheck_famOk hD hK hcap hInTC h1, trivial⟩
-
-private theorem buildAdviceTraceCheck_famOk {D : AugDag} (hD : D.ChildrenEarlier)
-    {K : DagCache} (hK : K.Valid D) {cap : ℕ} (hcap : 1 ≤ cap) {s : DagState}
-    {a w n : ℕ} {advice : List (Fin (2 ^ a) × Fin (2 ^ w))}
-    (hIn : (s.buildAdviceTraceCheck n advice).1.InDag D)
-    (hs : StateFamOk K cap s) :
-    StateFamOk K cap (s.buildAdviceTraceCheck n advice).1 := by
-  have hfull := DagState.buildAdviceTraceCheckSlice_full (s := s) n advice
-  rw [← hfull] at hIn ⊢
-  exact buildAdviceTraceCheckSlice_famOk hD hK hcap hIn hs
-
-private theorem buildAugmentedReadCheck_famOk {D : AugDag} (hD : D.ChildrenEarlier)
-    {K : DagCache} (hK : K.Valid D) {cap : ℕ} (hcap : 1 ≤ cap) {s : DagState}
-    {a w u n base : ℕ} {advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))}
-    (hIn : (s.buildAugmentedReadCheck u n advice base).1.InDag D)
-    (hs : StateFamOk K cap s) :
-    StateFamOk K cap (s.buildAugmentedReadCheck u n advice base).1 := by
-  unfold DagState.buildAugmentedReadCheck at hIn ⊢; dsimp only at hIn ⊢
-  set p1 := s.push _
-  have h1 : StateFamOk K cap p1.1 := push_famOk_iff.2 ⟨hs, trivial⟩
-  have hInATC : (p1.1.buildAdviceTraceCheck (a := a) (w := w + 1) (u + n) advice).1.InDag D :=
-    DagState.inDag_push_prev hIn
-  exact push_famOk_iff.2 ⟨buildAdviceTraceCheck_famOk hD hK hcap hInATC h1, trivial⟩
+  exact push_famOk_iff.2 ⟨buildTraceCheck_famOk hD hK hcap (DagState.inDag_push_prev hIn)
+    (push_famOk_iff.2 ⟨hs, trivial⟩), trivial⟩
 
 private theorem buildAugmentedWriterCheck_famOk {D : AugDag} (hD : D.ChildrenEarlier)
     {K : DagCache} (hK : K.Valid D) {cap : ℕ} (hcap : 1 ≤ cap) {s : DagState}
-    {a w d_cmd u n base : ℕ} {advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))}
-    {srcE : WireExpr}
+    {a w d_cmd u n base : ℕ} {advice : List (Fin (2 ^ a) × Fin (2 ^ (w + 1)))} {srcE : WireExpr}
     (hIn : (s.buildAugmentedWriterCheck d_cmd u n advice srcE base).1.InDag D)
     (hs : StateFamOk K cap s) :
     StateFamOk K cap (s.buildAugmentedWriterCheck d_cmd u n advice srcE base).1 := by
-  unfold DagState.buildAugmentedWriterCheck at hIn ⊢; dsimp only at hIn ⊢
-  set p1 := s.push _
-  have h1 : StateFamOk K cap p1.1 := push_famOk_iff.2 ⟨hs, trivial⟩
-  have hInRC :
-      (p1.1.buildAugmentedReadCheck (a := a) (w := w) (d_cmd + u) n advice base).1.InDag D :=
-    DagState.inDag_push_prev hIn
-  exact push_famOk_iff.2 ⟨buildAugmentedReadCheck_famOk hD hK hcap hInRC h1, trivial⟩
-
-private theorem buildClockOutputs_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {x y n orig writ : ℕ} :
-    StateFamOk K cap (s.buildClockOutputs x y n orig writ).1 ↔ StateFamOk K cap s := by
-  simp only [DagState.buildClockOutputs, push_famOk_iff, AugNodeFamOk, and_true]
-
-private theorem buildFetchRowsRaw_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {w k t : ℕ} {L : ClockLeaves} :
-    StateFamOk K cap (s.buildFetchRowsRaw w k t L).1 ↔ StateFamOk K cap s := by
-  simp only [DagState.buildFetchRowsRaw, DagState.buildFetchRaw, DagState.buildCompactLookupRaw,
-    DagState.buildInstructionDecoder, buildRouteValues_famOk, push_famOk_iff, AugNodeFamOk,
-    and_true]
-
-private theorem buildActionClockRaw_famOk {K : DagCache} {cap : ℕ} {s : DagState}
-    {r w k t : ℕ} {L : ClockLeaves} :
-    StateFamOk K cap (s.buildActionClockRaw r w k t L).1 ↔ StateFamOk K cap s := by
-  simp only [DagState.buildActionClockRaw, DagState.buildAfterFetch, DagState.buildJointRaw,
-    buildFetchRowsRaw_famOk, DagState.buildPrepare, DagState.buildShiftRows,
-    push_famOk_iff, AugNodeFamOk, and_true]
+  unfold DagState.buildAugmentedWriterCheck DagState.buildAugmentedReadCheck at hIn ⊢
+  dsimp only at hIn ⊢
+  have hIn' := DagState.inDag_push_prev (DagState.inDag_push_prev hIn)
+  rw [← DagState.buildAdviceTraceCheckSlice_full] at hIn' ⊢
+  exact push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨buildAdviceTraceCheckSlice_famOk hD hK hcap hIn'
+    (push_famOk_iff.2 ⟨push_famOk_iff.2 ⟨hs, trivial⟩, trivial⟩), trivial⟩, trivial⟩
 
 private theorem buildEventCircuitryRaw_famOk {K : DagCache} {cap : ℕ} {s : DagState}
     {r w k t : ℕ} {L : ClockLeaves} :
     StateFamOk K cap (s.buildEventCircuitryRaw r w k t L).1 ↔ StateFamOk K cap s := by
-  simp only [DagState.buildEventCircuitryRaw, buildActionClockRaw_famOk, DagState.buildRowAux,
-    DagState.buildShiftRows, DagState.buildJoin, DagState.buildComparisonBankRaw,
-    DagState.buildEmitRowRaw, push_famOk_iff, AugNodeFamOk, and_true]
+  dsimp only [DagState.buildEventCircuitryRaw, DagState.buildActionClockRaw,
+    DagState.buildAfterFetch, DagState.buildJointRaw, DagState.buildFetchRowsRaw,
+    DagState.buildFetchRaw, DagState.buildCompactLookupRaw, DagState.buildInstructionDecoder,
+    DagState.buildRouteValues, DagState.buildUnsort, DagState.buildSortTrace,
+    DagState.buildBroadcast, DagState.buildPrepare, DagState.buildShiftRows, DagState.buildRowAux,
+    DagState.buildJoin, DagState.buildComparisonBankRaw, DagState.buildEmitRowRaw]
+  simp only [buildSortTraceAux_famOk, buildUnsortAux_famOk, push_famOk_iff, AugNodeFamOk,
+    augFamilyValidBounds, le_refl, and_true]
+  exact and_iff_left (by simp)
 
 /-- Every `.pi` and `.balanced` node of `DagState.buildAugmentedGraphRaw` satisfies
 `AugNodeFamOk K cap` whenever `1 ≤ cap`. -/
@@ -687,7 +584,7 @@ theorem buildAugmentedGraphRaw_fam_ok {origL writL : ClockLeaves}
     simpa only [push_famOk_iff, AugNodeFamOk, and_true] using hATC
   have h3 : StateFamOk K cap p3.1 := buildEventCircuitryRaw_famOk.mpr h2
   have h6 : StateFamOk K cap p6.1 := by
-    simpa only [p6, p5, p4, push_famOk_iff, AugNodeFamOk, and_true, buildClockOutputs_famOk]
+    simpa only [p6, p5, p4, DagState.buildClockOutputs, push_famOk_iff, AugNodeFamOk, and_true]
       using h3
   have h7 : StateFamOk K cap p7.1 :=
     buildAugmentedWriterCheck_famOk hD hK hcap hIn7 h6
@@ -1144,56 +1041,54 @@ private theorem argPrevPredPair_eq {D : AugDag} (hD : D.ChildrenEarlier) (hB : D
             (fun b' q' lo' hi' lim' =>
               D.argPrevPredDesc K AG outFuel fuel b' c (.shift (q' * n) :: steps) target
                 lo' hi' lim')
-            b q Ac)
-  | 0 => by
-    have hf0 : ∀ fuel i steps target lo hi k,
+            b q Ac) := by
+  have runEq (b : ℕ) {lp lr}
+      (hlp : ∀ fuel i steps target lo hi k,
+        fuel ≤ D.nodes.length → i < fuel → PredStepsIn D.nodes.length steps →
+        predFallback lp ((D, K), (AG, outSteps, outFuel)) ((fuel, i), (steps, (target, lo, hi, k)))
+          = match (generalizing := false) b with
+            | 0 => .unknown
+            | t + 1 => D.argPrevPredDesc K AG outFuel fuel t i steps target lo hi k)
+      (hlr : ∀ n Ac lo hi qLo fuel c steps target q,
+        fuel ≤ D.nodes.length → c < fuel → PredStepsIn D.nodes.length steps →
+        predFallback lr ((D, K), (AG, outSteps, outFuel))
+            ((n, Ac, lo, hi, qLo), ((fuel, c), (steps, (target, q)))) =
+          match (generalizing := false) b with
+          | 0 => .unknown
+          | t + 1 => Dag.replicatePrevLoop n Ac lo hi qLo
+            (fun b' q' lo' hi' lim' =>
+              D.argPrevPredDesc K AG outFuel fuel b' c (.shift (q' * n) :: steps) target
+                lo' hi' lim')
+            t q Ac) :
+      ∀ fuel i steps target lo hi k,
         fuel ≤ D.nodes.length → (fuel = 0 ∨ i < fuel) → PredStepsIn D.nodes.length steps →
-        (argPrevPredPair 0).1 ((D, K), (AG, outSteps, outFuel))
+        predRunWith lp lr ((D, K), (AG, outSteps, outFuel))
             ((fuel, i), (steps, (target, lo, hi, k))) =
-          D.argPrevPredDesc K AG outFuel fuel 0 i steps target lo hi k := by
-      intro fuel i steps target lo hi k hfl hif hSt
-      obtain ⟨s, hs, hrun⟩ := predRunWith_steps_eq hD hB hK hOS hOF (AG := AG) (b := 0)
-        (lp := none) (lr := none) (by intros; rfl) (by intros; rfl)
-        fuel i steps target lo hi k [] hfl hif hSt
-      unfold argPrevPredPair predRunWith
-      dsimp only
-      rw [iterate_add_of_fixed _ hrun rfl hs]
-    refine ⟨hf0, ?_⟩
-    intro n Ac lo hi qLo fuel c steps target q hfl hcf hSt
-    have h1 := hf0 fuel c (.shift (q * n) :: steps) target
-      (if q = qLo then lo - q * n else 0) (min n (hi - q * n)) Ac hfl hcf
-      (predStepsIn_cons_shift hSt)
-    dsimp only [argPrevPredPair] at h1
-    unfold argPrevPredPair Dag.replicatePrevLoop
-    dsimp only [repRunWith, Function.comp_apply]
+          D.argPrevPredDesc K AG outFuel fuel b i steps target lo hi k := by
+    intro fuel i steps target lo hi k hfl hif hSt
+    obtain ⟨s, hs, hrun⟩ := predRunWith_steps_eq hD hB hK hOS hOF hlp hlr
+      fuel i steps target lo hi k [] hfl hif hSt
+    unfold predRunWith; dsimp only; rw [iterate_add_of_fixed _ hrun rfl hs]
+  intro b
+  induction b with
+  | zero =>
+    have hf0 := runEq 0 (lp := none) (lr := none) (by intros; rfl) (by intros; rfl)
+    refine ⟨hf0, fun n Ac lo hi qLo fuel c steps target q hfl hcf hSt => ?_⟩
+    have h1 := hf0 fuel c (.shift (q * n) :: steps) target (if q = qLo then lo - q * n else 0)
+      (min n (hi - q * n)) Ac hfl hcf (predStepsIn_cons_shift hSt)
+    unfold argPrevPredPair Dag.replicatePrevLoop; dsimp only [repRunWith, Function.comp_apply]
     rw [h1]
     cases D.argPrevPredDesc K AG outFuel fuel 0 c (.shift (q * n) :: steps) target _ _ Ac <;> rfl
-  | b' + 1 => by
-    obtain ⟨ihF, ihR⟩ := argPrevPredPair_eq hD hB hK hOS hOF b'
-    have hf1 : ∀ fuel i steps target lo hi k,
-        fuel ≤ D.nodes.length → (fuel = 0 ∨ i < fuel) → PredStepsIn D.nodes.length steps →
-        (argPrevPredPair (b' + 1)).1 ((D, K), (AG, outSteps, outFuel))
-            ((fuel, i), (steps, (target, lo, hi, k))) =
-          D.argPrevPredDesc K AG outFuel fuel (b' + 1) i steps target lo hi k := by
-      intro fuel i steps target lo hi k hfl hif hSt
-      obtain ⟨s, hs, hrun⟩ := predRunWith_steps_eq hD hB hK hOS hOF (AG := AG) (b := b' + 1)
-        (lp := some (argPrevPredPair b').1) (lr := some (argPrevPredPair b').2)
-        (fun fl i' st tg lo' hi' k' h1 h2 h3 =>
-          ihF fl i' st tg lo' hi' k' h1 (Or.inr h2) h3)
-        (fun n Ac lo' hi' qLo fl c' st tg q' h1 h2 h3 =>
-          ihR n Ac lo' hi' qLo fl c' st tg q' h1 (Or.inr h2) h3)
-        fuel i steps target lo hi k [] hfl hif hSt
-      unfold argPrevPredPair predRunWith
-      dsimp only
-      rw [iterate_add_of_fixed _ hrun rfl hs]
-    refine ⟨hf1, ?_⟩
-    intro n Ac lo hi qLo fuel c steps target q hfl hcf hSt
-    have h1 := hf1 fuel c (.shift (q * n) :: steps) target
-      (if q = qLo then lo - q * n else 0) (min n (hi - q * n)) Ac hfl hcf
-      (predStepsIn_cons_shift hSt)
-    dsimp only [argPrevPredPair] at h1
-    unfold argPrevPredPair Dag.replicatePrevLoop
-    dsimp only [repRunWith, Function.comp_apply]
+  | succ b' ih =>
+    obtain ⟨ihF, ihR⟩ := ih
+    have hf1 := runEq (b' + 1) (lp := some (argPrevPredPair b').1)
+      (lr := some (argPrevPredPair b').2)
+      (fun _ _ _ _ _ _ _ h1 h2 h3 => ihF _ _ _ _ _ _ _ h1 (Or.inr h2) h3)
+      (fun _ _ _ _ _ _ _ _ _ _ h1 h2 h3 => ihR _ _ _ _ _ _ _ _ _ _ h1 (Or.inr h2) h3)
+    refine ⟨hf1, fun n Ac lo hi qLo fuel c steps target q hfl hcf hSt => ?_⟩
+    have h1 := hf1 fuel c (.shift (q * n) :: steps) target (if q = qLo then lo - q * n else 0)
+      (min n (hi - q * n)) Ac hfl hcf (predStepsIn_cons_shift hSt)
+    unfold argPrevPredPair Dag.replicatePrevLoop; dsimp only [repRunWith, Function.comp_apply]
     rw [h1]
     cases D.argPrevPredDesc K AG outFuel fuel (b' + 1) c (.shift (q * n) :: steps) target _ _ Ac
     · rfl
@@ -1250,30 +1145,6 @@ attribute [local fun_prop]
   ePredFrame_shift_polyTime ePredFrame_fallback_polyTime ePredFrame_repFallback_polyTime
   ePredState_desc_polyTime ePredState_unwind_polyTime
   decide_and_polyTime decide_or_polyTime decide_eq_binary_polyTime
-
-private theorem predFrame_cases_polyTime {γ β : Type} {encIn : γ ↪ List Bool}
-    {encB : β ↪ List Bool} {fr : γ → PredFrame}
-    {fShift : γ → ℕ → β}
-    {fFb : γ → ℕ → ℕ → ℕ → List PredStep → ℕ → ℕ → ℕ → ℕ → β}
-    {fRep : γ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → List PredStep → ℕ → β}
-    (hfr : ComputableInPolyTime fr encIn ePredFrame)
-    (hShift : ComputableInPolyTime (fun p : γ × ℕ => fShift p.1 p.2) (encProd encIn encNat) encB)
-    (hFb : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × List PredStep × ℕ × ℕ × ℕ × ℕ =>
-      fFb p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1
-        p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2)
-      (encProd encIn (encProd encNat (encProd encUnary (encProd encUnary
-        (encProd (encList ePredStep) (encProd encNat (encProd encNat
-          (encProd encNat encNat)))))))) encB)
-    (hRep : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × List PredStep × ℕ =>
-      fRep p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1
-        p.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.2)
-      (encProd encIn (encProd encNat (encProd encNat (encProd encNat (encProd encNat
-        (encProd encNat (encProd encNat (encProd encUnary (encProd encUnary
-          (encProd (encList ePredStep) encNat)))))))))) encB) :
-    ComputableInPolyTime (fun x => PredFrame.casesOn (fr x) (fShift x) (fFb x) (fRep x))
-      encIn encB :=
-  ((ePredFrame_elim_polyTime hShift hFb hRep).comp (id'.prod hfr)).of_enc_eq fun x => by
-    dsimp only [Function.comp_apply]; cases fr x <;> simp [ePredFrame_elim, ePredFrame_toSum]
 
 @[local fun_prop]
 private theorem decide_bool_eq_true_polyTime {γ : Type} {encIn : γ ↪ List Bool} {b : γ → Bool}
@@ -1343,7 +1214,7 @@ private theorem predMachineStep_unwind_polyTime
   unfold_matches
   repeat' (first
     | apply list_cases_polyTime
-    | apply predFrame_cases_polyTime
+    | poly_cases ePredFrame_elim_polyTime
     | apply prevResult_cases_polyTime
     | apply ePredState_unwind_polyTime
     | apply hlp'
@@ -1376,11 +1247,9 @@ private def predStepOk (U B : ℕ) : PredStep → Prop
 
 private theorem length_ePredStep_le {U B : ℕ} {s : PredStep} (hs : predStepOk U B s) :
     (ePredStep s).length ≤ 2 * U + 2 * B + 8 := by
-  rcases s with off | ⟨c, _ | n⟩ <;>
-    simp only [predStepOk, ePredStep_apply, ePredStep_toSum, encSum_inl, encSum_inr,
-      length_encProd, encUnary_apply, List.length_replicate, encOption_none, encOption_some,
-      List.length_cons, List.length_nil, length_encNat_eq_size] at hs ⊢ <;>
-    omega
+  rcases s with off | ⟨c, _ | n⟩ <;> dsimp only [predStepOk] at hs <;>
+    enc_len [ePredStep_apply, ePredStep_toSum, encOption_none, encOption_some,
+      length_encNat_eq_size]
 
 /-- Size bound invariant for `PredFrame`. -/
 private def predFrameOk (S U B : ℕ) : PredFrame → Prop
@@ -1396,24 +1265,18 @@ private def predFrameOk (S U B : ℕ) : PredFrame → Prop
 
 private theorem predStepOk.mono {U B₁ B₂ : ℕ} {st : PredStep}
     (h : predStepOk U B₁ st) (hB : B₁ ≤ B₂) : predStepOk U B₂ st := by
-  cases st with
-  | shift _ => exact h.trans hB
-  | out _ lim =>
-    refine ⟨h.1, ?_⟩
-    cases lim with
-    | none => trivial
-    | some _ => exact h.2.trans hB
+  rcases st with _ | ⟨_, _ | _⟩ <;> simp only [predStepOk] at h ⊢ <;> omega
 
 private theorem predFrameOk_mono {S₁ S₂ U B₁ B₂ : ℕ}
     (hS : S₁ ≤ S₂) (hB : B₁ ≤ B₂)
     {fr : PredFrame} (h : predFrameOk S₁ U B₁ fr) : predFrameOk S₂ U B₂ fr := by
   cases fr with
-  | shift _ => exact h.trans hB
-  | fallback _ _ _ _ _ _ _ _ =>
+  | shift => exact h.trans hB
+  | fallback =>
     rcases h with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩
     exact ⟨h1.trans hB, h2, h3, h4.trans hS, fun x hx => (h5 x hx).mono hB,
       h6.trans hB, h7.trans hB, h8.trans hB, h9.trans hB⟩
-  | repFallback _ _ _ _ _ _ _ _ _ _ =>
+  | repFallback =>
     rcases h with ⟨h1, h2, h3, h4, h5, h6, h6m, h7, h8, h9, h10, h11⟩
     exact ⟨h1.trans hB, h2.trans hB, h3.trans hB, h4.trans hB, h5.trans hB, h6.trans hB,
       h6m.trans hB, h7, h8, h9.trans hS, fun x hx => (h10 x hx).mono hB, h11.trans hB⟩
@@ -1454,19 +1317,6 @@ private def predStateOk (L0 s U B : ℕ) : PredState → Prop
   | .unwind res frs =>
     (match res with | .hit j => j.size ≤ B + 2 * s | _ => True) ∧
     frs.length ≤ s ∧ (∀ fr ∈ frs, predFrameOk (L0 + s) U (B + 2 * s) fr)
-
-private theorem size_div_le (a b : ℕ) : (a / b).size ≤ a.size :=
-  Nat.size_le_size (Nat.div_le_self a b)
-
-private theorem size_min_le_left (a b : ℕ) : (min a b).size ≤ a.size :=
-  Nat.size_le_size (Nat.min_le_left a b)
-
-private theorem size_sub_le (a b : ℕ) : (a - b).size ≤ a.size :=
-  Nat.size_le_size (Nat.sub_le a b)
-
-private theorem listPrevIdx_lt {l : List ℕ} {P : ℕ → Bool} {k j : ℕ}
-    (h : listPrevIdx? l P k = some j) : j < k :=
-  (listPrevIdx?_eq_some_iff.mp h).1
 
 private def predFramesHitOk (kTop : ℕ) : ℕ → List PredFrame → Prop
   | kCur, [] => kCur ≤ kTop
@@ -1876,9 +1726,7 @@ private theorem length_ePredState_le {L0 s U B : ℕ} {st : PredState}
     have hfl := hFrsL frs hlen hall
     have hresL : (ePrevResult res).length ≤ B + 2 * s + 3 := by
       cases res <;>
-        simp only [ePrevResult_apply, ePrevResult_toSum, encSum_inl, encSum_inr, encUnit_apply,
-          List.length_cons, List.length_nil, length_encNat_eq_size] at hres ⊢ <;>
-        omega
+        enc_len [ePrevResult_apply, ePrevResult_toSum, encUnit_apply, length_encNat_eq_size]
     enc_len [ePredState_apply, ePredState_toSum]
   | desc fuel i steps target lo hi k frs =>
     rcases hok with ⟨hfl, hiU, hsl, hstOk, htg, hlo, hhi, hk, hfrLen, hall⟩
@@ -1889,11 +1737,12 @@ private theorem length_ePredState_le {L0 s U B : ℕ} {st : PredState}
 private theorem predStepOk_of_enc_le {U B : ℕ} {s : PredStep}
     (hU : (ePredStep s).length ≤ U) (hB : (ePredStep s).length ≤ B) :
     predStepOk U B s := by
-  rcases s with off | ⟨c, _ | n⟩ <;>
-    simp only [predStepOk, ePredStep_apply, ePredStep_toSum, encSum_inl, encSum_inr,
-      length_encProd, encUnary_apply, List.length_replicate, encOption_none, encOption_some,
-      List.length_cons, List.length_nil, length_encNat_eq_size, and_true] at hU hB ⊢ <;>
-    omega
+  rcases s with off | ⟨c, _ | n⟩ <;> dsimp only [predStepOk]
+  · enc_len [ePredStep_apply, ePredStep_toSum, length_encNat_eq_size] at hB ⊢
+  · exact ⟨by enc_len [ePredStep_apply, ePredStep_toSum, encOption_none] at hU ⊢, trivial⟩
+  · exact ⟨by enc_len [ePredStep_apply, ePredStep_toSum, encOption_some] at hU ⊢,
+      by enc_len [ePredStep_apply, ePredStep_toSum, encOption_some, length_encNat_eq_size]
+        at hB ⊢⟩
 
 /-- Every hit is in the requested prefix. This also bounds the size of the value
 that can be returned to the next step of the machine. -/
@@ -1951,35 +1800,23 @@ private theorem predRunWith_bound
       have := snd' (fst' hpar)
       have : ComputableInPolyTime L0 enc0 encUnary := by fun_prop
       growth_poly)
-    (fun p s st hs hok => by
-      have hle := length_ePredState_le hok
-      have hsT : s ≤ T p := hs
-      have hIn : U p + (B p + 2 * s) + 5 ≤ U p + (B p + 2 * T p) + 5 := by omega
-      have hM1 : 8 * (L0 p + s) * (U p + (B p + 2 * s) + 5) ≤
-          8 * (L0 p + T p) * (U p + (B p + 2 * T p) + 5) :=
-        Nat.mul_le_mul (by omega) hIn
-      have hM2 : 16 * (L0 p + s) * (U p + (B p + 2 * s) + 5) ≤
-          16 * (L0 p + T p) * (U p + (B p + 2 * T p) + 5) :=
-        Nat.mul_le_mul (by omega) hIn
-      have hM3 : s * (40 * U p + 128 * (B p + 2 * s) +
-            16 * (L0 p + s) * (U p + (B p + 2 * s) + 5) + 82) ≤
-          T p * (40 * U p + 128 * (B p + 2 * T p) +
-            16 * (L0 p + T p) * (U p + (B p + 2 * T p) + 5) + 82) :=
-        Nat.mul_le_mul hsT (by omega)
-      omega)).1
-  have hres := (ePredState_elim_polyTime
-    (const (encOut := ePrevResult) .unknown)
-    (by
-      have hp := snd enc0 (encProd ePrevResult (encList ePredFrame))
-      exact ((listIsEmpty' ePredFrame).comp (snd' hp)).ite (fst' hp)
-        (const (encOut := ePrevResult) .unknown))).comp (id'.prod hiter)
-  refine hres.of_enc_eq fun p => ?_
-  apply congrArg ePrevResult
-  dsimp only [Function.comp_apply, predRunWith]
+    (fun p s st hs hok =>
+      (length_ePredState_le hok).trans (by gcongr))).1
+  have hres : ComputableInPolyTime (fun p : PredPar × PredQuery => PredState.casesOn
+      ((predMachineStep lp lr p.1)^[2 * p.2.1.1 + 1]
+        (.desc p.2.1.1 p.2.1.2 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2 []))
+      (fun _ _ _ _ _ _ _ _ => .unknown)
+      (fun res frs => List.casesOn frs res fun _ _ => .unknown)) enc0 ePrevResult := by
+    poly_cases ePredState_elim_polyTime
+    · exact hiter
+    · exact const PrevResult.unknown
+    · apply list_cases_polyTime <;> polytime
+  refine hres.of_enc_eq fun p => congrArg ePrevResult ?_
+  dsimp only [predRunWith]
   cases (predMachineStep lp lr p.1)^[2 * p.2.1.1 + 1]
       (.desc p.2.1.1 p.2.1.2 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2 []) with
-  | desc _ _ _ _ _ _ _ _ => rfl
-  | unwind res frs => cases frs <;> simp [ePredState_elim, ePredState_toSum]
+  | desc => rfl
+  | unwind res frs => cases frs <;> rfl
 
 private theorem repRunWith_bound {search : PredPar → PredQuery → PrevResult}
     {retry : PredPar → RepQuery → PrevResult} (hs : PredBound search) (hr : RepBound retry) :
